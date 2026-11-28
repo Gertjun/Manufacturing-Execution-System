@@ -57,3 +57,14 @@ Bewijs 26 november 2026: integrale CI [#665](https://github.com/Gertjun/Manufact
 | ISA-95 operations-context | #113 native Engineering-portaal en gecontroleerde bronvoorbereiding | Geen volledige acht-activiteitenimplementatie; geen echte bronmigratie |
 
 De bovenste normmatrix blijft een ontwerp-/scopematrix; deze paragraaf legt technisch bewijs per concept vast. Concrete normeditie en clausuleverificatie ontbreken nog; geen formele ISA-, ISO- of SI-conformiteitsclaim. Definitieve integrale CI en technische acceptatie blijven open.
+
+## Fase 5 — ontwerpmapping Planning & Dispatching (geen conformiteitsbewijs)
+
+| Conceptuele normrelatie | Ontwerp | Afbakening |
+|---|---|---|
+| ISA-95 Part 3 detailed scheduling | production_order, work_schedule, work_request, job_order (#117/#118); bestaande dagplanning blijft naast het model (D120) | Geen ERP/APS; integratie dagplanning #147 |
+| ISA-95 Part 3 dispatching / OPC UA Job Control | job_dispatch, intrekking, job_response (#119) | Werkvrijgave is een afzonderlijke activiteit en de enige vrijgavelogica (D120) |
+| ISA-88 Master Recipe → Control Recipe | job order legt exacte receptvrijgave vast; Control Recipe pas fase 6 (#120) | Geen schaalberekening in fase 5 (#142) |
+
+Projectkeuzes (codes, statusnamen, herbevestiging, rollen) zijn geen letterlijke normclausules.
+

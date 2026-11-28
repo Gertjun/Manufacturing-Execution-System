@@ -91,7 +91,9 @@ Statushistorie append-only; dispatch en intrekking onveranderlijk; gepubliceerde
 
 ## 9. Aansluiting op bestaande planning en PoC
 
-- Legacy `planning.ts`, `stapplanning`, plannerbatches en lotvoorstellen blijven werken in fase 5 (D99, geen voortijdige verwijdering). Geen nieuwe functies erop.
+- D120: legacy `planning.ts`, `stapplanning`, plannerbatches en lotvoorstellen blijven werken in fase 5 (D99, geen voortijdige verwijdering). Geen nieuwe functies erop en geen tweede vrijgavelogica. Detailplanning en werkvrijgave blijven gescheiden activiteiten.
+- Omzeilingsguard (D120): legacy batch-, planning- en lotfuncties weigeren mutaties op batches met `job_order_id` en op job orders buiten de vrijgavefuncties om (aanmaken, starten, verplaatsen, vervallen, lotvorming). Afgedwongen in de database, getest als F5-119-N (legacyomzeiling). Bestaande batches zonder `job_order_id` blijven ongewijzigd werken.
+- Integratie en harmonisatie van de dagplanning met het nieuwe model: vervolgwerkpakket #147.
 - Nieuwe planning schrijft niet in `stapplanning`. Het Planning-portaal krijgt een nieuw blok "Productieorders en werkvrijgave" naast de bestaande dagplanning (centrale portaalregistratie, B+).
 - Operatorroute zonder werkopdracht blijft tot fase 6 #120 bestaan; die sluit de route bij omschakeling. In fase 5 toont het invoerscherm vrijgegeven werk als extra keuze (alleen lezen + starten van een dispatch-batch via bestaande startfunctie), niet als vervanging. Oudere offline wachtrijen blijven geldig.
 - W09-UX02 (openstaande staptoewijzingen, planbaar versus nog niet gereed) wordt ontwerpinput voor het nieuwe overzicht; W09-UX01 alleen voor zover het nieuwe model de bron levert.
@@ -117,16 +119,22 @@ Negatief: F5-117-N01 andere eenheid of niet-eindige/≤0 hoeveelheid geweigerd; 
 
 #118: F5-118-A/N gemengde revisies toegestaan, incompatibel verbod beide richtingen geweigerd, lotnorm 1–50 met verplichte afwijkingsreden en goedkeuring waar receptregel dat eist, capaciteit/beschikbaarheid alleen waarschuwing bij planning, onbekende capaciteit blijft onbekend (geen nul).
 
-#119: F5-119-A/N dispatch geeft één batch met systeemnummer; geen dispatch bij ingetrokken recept, technische blokkade middel of ontbrekende kwalificatie; gelijktijdige dispatch exact één winnaar; idempotente herhaling; intrekking vóór start, geweigerd na start; spoed zonder reden geweigerd; operator kan geen batch op niet-vrijgegeven job order maken; legacy-operatorroute blijft werken (regressie tot #120).
+Samenhang (D120): F5-119-I planning → werkvrijgave → start in het invoerscherm als één gezamenlijke regressie, naast de ongewijzigde legacy-dagplanning; ook onderdeel van de gecombineerde Windows-praktijkacceptatie.
 
-## 12. Besluitpunten vóór DDL (akkoord opdrachtgever nodig)
+#119: F5-119-A/N dispatch geeft één batch met systeemnummer; geen dispatch bij ingetrokken recept, technische blokkade middel of ontbrekende kwalificatie; gelijktijdige dispatch exact één winnaar; idempotente herhaling; intrekking vóór start, geweigerd na start; spoed zonder reden geweigerd; operator kan geen batch op niet-vrijgegeven job order maken; legacy-operatorroute blijft werken (regressie tot #120); legacy planning-, batch- en lotfuncties kunnen een batch of job order onder werkvrijgave niet aanmaken, starten, verplaatsen, laten vervallen of in een lot zetten (D120).
+
+## 12. Besluitpunten vóór DDL (B4 besloten in D120; overige open)
 
 - **B1 — Granulariteit:** één job order = één batch; één work request = één (toekomstig) lot. Alternatief: job order per processtap. Voorstel: per batch, stappen volgen uit het recept in fase 6.
 - **B2 — Rollen:** dispatch standaard bij Shift Supervisor, planner alleen met afzonderlijke grant; intrekking ook Manufacturing Manager.
 - **B3 — Herbevestiging:** wachtwoordbevestiging bij dispatch, intrekking en annulering met vrijgegeven werk. Alternatief: alleen bij spoed en intrekking (minder handelingen op de vloer).
-- **B4 — Legacy dagplanning:** in fase 5 ongewijzigd naast het nieuwe model laten (voorstel), of nieuwe plannerbatches via de oude route blokkeren zodra dispatch werkt. Blokkeren is functieverwijdering en vraagt expliciet akkoord.
+- **B4 — Legacy dagplanning:** besloten in D120: de bestaande dagplanning blijft in fase 5 naast het nieuwe model; de werkvrijgave is de enige vrijgavelogica en de oude route kan haar niet omzeilen. Integratie en harmonisatie volgen in #147.
 - **B5 — Batchnummer bij dispatch:** systeem geeft het nummer uit bij dispatch (voorstel; batch zichtbaar als `gepland` met `bron = planner`), of pas bij start op het invoerscherm.
+
+## 117.2 — intern fundament 0162
+
+0162 (onafhankelijk van open besluitpunten B1/B2/B3/B5): `production_order`, `work_schedule`, beide statushistories en `planning_code_counter`. Codes `PO-`/`WS-` + jaar (Europe/Amsterdam) + volgnummer door de database uitgegeven, eigen code geweigerd, maximaal 9999 per jaar. Hoeveelheid exact (eindig, > 0) met verplichte cataloguseenheid; product en hoeveelheid vast na `released`. Statushistorie is een aaneengesloten keten (vorige naar volgende stand, teller gelijk aan de order) en wordt bij commit afgedwongen; annuleren vereist een reden. Schedule: alleen area/cell (samengestelde FK op niveau), halfopen periode, geen overlap van gepubliceerde schedules per gebied (GiST), gepubliceerd = bevroren, nieuwe revisie verwijst expliciet naar de gepubliceerde vorige, vervangen alleen met gepubliceerde opvolger; een geannuleerd concept blokkeert geen latere opvolger. Geen delete, geen app-rechten, geen persoonlijke actorbinding of audit via `log_config` (volgt 117.3 met de mutatiefuncties). Overlap tussen een area en een onderliggende cell wordt niet geweigerd; beoordelen bij 117.3. Lokaal PostgreSQL 16: 1893/1893 databaseregels (70 nieuwe F5-117-controles), schema = migraties; CI-bewijs open.
 
 ## Open grenzen
 
-Geen migratie geschreven; schema blijft 0161. Geen Control Recipe, uitvoering, offline geldigheid of synchronisatie (fase 6). Geen ERP-koppeling (#6, fase 12). Geen formele ISA-conformiteit. Geen runtimebewijs, merge of release geclaimd.
+Schema 0162 (intern fundament orders en schedules); work requests, job orders en vrijgave wachten op B1/B2/B3/B5. Geen Control Recipe, uitvoering, offline geldigheid of synchronisatie (fase 6). Geen ERP-koppeling (#6, fase 12). Geen formele ISA-conformiteit. Geen runtimebewijs, merge of release geclaimd.

@@ -4369,6 +4369,147 @@ def main():
         check("F4-116-C03 geen directe app-mutatie "+table,
               not any(one("SELECT has_table_privilege('mes_app',%s,'INSERT'),has_table_privilege('mes_app',%s,'UPDATE'),has_table_privilege('mes_app',%s,'DELETE')",("fabriek."+table,)*3)))
 
+    print("\n#117.2 productieorders en work schedules (intern fundament)")
+    f117_tables=("planning_code_counter","production_order","production_order_status_history","work_schedule","work_schedule_status_history")
+    for table in f117_tables:
+        check("F5-117-N10 geen automatische legacy-koppeling "+table,val("SELECT count(*) FROM "+table)==0)
+        for privilege in ("SELECT","INSERT","UPDATE","DELETE"):
+            check("F5-117-N08 geen directe "+privilege+" "+table,
+                  not val("SELECT has_table_privilege('mes_app',%s,%s)",("fabriek."+table,privilege)))
+    for signature in ("planning_issue_code(text,timestamptz)","production_order_guard()","work_schedule_guard()"):
+        check("F5-117-N08 geen app-uitvoering "+signature,
+              not val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
+    con.execute("BEGIN")
+    try:
+        def f117(label,query,params=(),state=None,bevat=""):
+            con.execute("SAVEPOINT f117")
+            try:
+                faalt(label,query,params,bevat=bevat,sqlstate=state)
+            finally:
+                con.execute("ROLLBACK TO SAVEPOINT f117")
+                con.execute("RELEASE SAVEPOINT f117")
+        con.execute("INSERT INTO gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES ('f117.planner','pending',wachtwoord_hash('fictief-f117'))")
+        planner=val("SELECT id FROM gebruiker WHERE gebruikersnaam='f117.planner'")
+        prod=val("SELECT id FROM product WHERE actief ORDER BY code LIMIT 1")
+        other_prod=val("SELECT id FROM product WHERE actief AND id<>%s ORDER BY code LIMIT 1",(prod,))
+        dim=val("INSERT INTO quantity_dimension(length_exp,mass_exp,time_exp,current_exp,temperature_exp,amount_exp,luminous_exp) VALUES (0,1,0,0,0,0,0) ON CONFLICT DO NOTHING RETURNING id")
+        if dim is None:
+            dim=val("SELECT id FROM quantity_dimension WHERE (length_exp,mass_exp,time_exp,current_exp,temperature_exp,amount_exp,luminous_exp)=(0,1,0,0,0,0,0)")
+        kind=val("INSERT INTO quantity_kind(dimension_id,code,name,value_semantics) VALUES (%s,'F117-MASS','Massa','ratio') RETURNING id",(dim,))
+        kg=val("INSERT INTO measurement_unit(quantity_kind_id,code,symbol,name) VALUES (%s,'F117-KG','kg','Kilogram') RETURNING id",(kind,))
+        t0="2026-12-15 10:00+01"
+        def new_order(qty="12.500",due="2027-01-10 06:00+01"):
+            oid=val("""INSERT INTO production_order(product_id,requested_quantity,measurement_unit_id,due_at,priority,created_by,created_at)
+                       VALUES (%s,%s,%s,%s,5,%s,%s) RETURNING id""",(prod,qty,kg,due,planner,t0))
+            con.execute("INSERT INTO production_order_status_history(production_order_id,change_no,from_status,to_status,changed_by) VALUES (%s,0,NULL,'draft',%s)",(oid,planner))
+            return oid
+        o1=new_order(); o2=new_order()
+        con.execute("SET CONSTRAINTS ALL IMMEDIATE"); con.execute("SET CONSTRAINTS ALL DEFERRED")
+        codes=[val("SELECT code FROM production_order WHERE id=%s",(o,)) for o in (o1,o2)]
+        check("F5-117-A02 ordercodes door database uitgegeven en oplopend",codes==["PO-2026-0001","PO-2026-0002"],str(codes))
+        check("F5-117-A01 exacte hoeveelheid en eenheid behouden",
+              one("SELECT requested_quantity::text,measurement_unit_id FROM production_order WHERE id=%s",(o1,))==("12.500",kg))
+        f117("F5-117-A02 eigen ordercode geweigerd","INSERT INTO production_order(code,product_id,requested_quantity,measurement_unit_id,due_at,priority,created_by) VALUES ('PO-2026-9999',%s,1,%s,now(),5,%s)",(prod,kg,planner),"22023")
+        f117("F5-117-A02 ordercode onveranderlijk","UPDATE production_order SET code='PO-2026-0099',change_no=change_no+1 WHERE id=%s",(o1,),"55000")
+        for bad in ("0","-1","NaN","Infinity"):
+            f117("F5-117-N01 ongeldige hoeveelheid "+bad,"INSERT INTO production_order(product_id,requested_quantity,measurement_unit_id,due_at,priority,created_by) VALUES (%s,%s::numeric,%s,now(),5,%s)",(prod,bad,kg,planner),"23514")
+        f117("F5-117-N01 onbekende eenheid","INSERT INTO production_order(product_id,requested_quantity,measurement_unit_id,due_at,priority,created_by) VALUES (%s,1,gen_random_uuid(),now(),5,%s)",(prod,planner),"23503")
+        f117("F5-117-A05 nieuwe order niet direct vrijgegeven","INSERT INTO production_order(product_id,requested_quantity,measurement_unit_id,due_at,priority,created_by,status) VALUES (%s,1,%s,now(),5,%s,'released')",(prod,kg,planner),"22023")
+        con.execute("SAVEPOINT f117h")
+        try:
+            con.execute("INSERT INTO production_order(product_id,requested_quantity,measurement_unit_id,due_at,priority,created_by) VALUES (%s,1,%s,now(),5,%s)",(prod,kg,planner))
+            faalt("F5-117-A05 order zonder statushistorie geweigerd bij commit","SET CONSTRAINTS production_order_history_required IMMEDIATE",bevat="mist statushistorie",sqlstate="23514")
+        finally:
+            con.execute("ROLLBACK TO SAVEPOINT f117h"); con.execute("RELEASE SAVEPOINT f117h")
+        f117("F5-117-N06 verouderde wijzigingsteller","UPDATE production_order SET priority=1 WHERE id=%s",(o1,),"40001")
+        f117("F5-117-A05 ongeldige overgang concept naar afgesloten","UPDATE production_order SET status='closed',change_no=change_no+1 WHERE id=%s",(o1,),"22023")
+        con.execute("SAVEPOINT f117h")
+        try:
+            con.execute("UPDATE production_order SET status='released',change_no=change_no+1 WHERE id=%s",(o2,))
+            faalt("F5-117-A05 statuswijziging zonder historie geweigerd","SET CONSTRAINTS production_order_history_required IMMEDIATE",bevat="statushistorie",sqlstate="23514")
+        finally:
+            con.execute("ROLLBACK TO SAVEPOINT f117h"); con.execute("RELEASE SAVEPOINT f117h")
+        con.execute("UPDATE production_order SET due_at='2027-01-12 06:00+01',change_no=change_no+1 WHERE id=%s",(o1,))
+        con.execute("UPDATE production_order SET status='released',change_no=change_no+1 WHERE id=%s",(o1,))
+        f117("F5-117-A05 historie buiten de keten geweigerd","INSERT INTO production_order_status_history(production_order_id,change_no,from_status,to_status,changed_by) VALUES (%s,2,'released','closed',%s)",(o1,planner),"22023")
+        con.execute("INSERT INTO production_order_status_history(production_order_id,change_no,from_status,to_status,changed_by) VALUES (%s,2,'draft','released',%s)",(o1,planner))
+        con.execute("SET CONSTRAINTS ALL IMMEDIATE"); con.execute("SET CONSTRAINTS ALL DEFERRED")
+        check("F5-117-A05 vrijgave met historie en teller",one("SELECT status,change_no FROM production_order WHERE id=%s",(o1,))==("released",2))
+        f117("F5-117-A01 product ligt vast na vrijgave","UPDATE production_order SET product_id=%s,change_no=change_no+1 WHERE id=%s",(other_prod,o1),"55000")
+        f117("F5-117-A01 hoeveelheid ligt vast na vrijgave","UPDATE production_order SET requested_quantity=13,change_no=change_no+1 WHERE id=%s",(o1,),"55000")
+        con.execute("UPDATE production_order SET priority=2,change_no=change_no+1 WHERE id=%s",(o1,))
+        check("F5-117-A05 prioriteit na vrijgave aanpasbaar",val("SELECT priority FROM production_order WHERE id=%s",(o1,))==2)
+        f117("F5-117-A05 annuleren zonder reden geweigerd","""WITH u AS (UPDATE production_order SET status='cancelled',change_no=change_no+1 WHERE id=%s RETURNING change_no)
+             INSERT INTO production_order_status_history(production_order_id,change_no,from_status,to_status,changed_by) SELECT %s,change_no,'released','cancelled',%s FROM u""",(o1,o1,planner),"23514")
+        con.execute("UPDATE production_order SET status='cancelled',change_no=change_no+1 WHERE id=%s",(o1,))
+        con.execute("INSERT INTO production_order_status_history(production_order_id,change_no,from_status,to_status,changed_by,reason) VALUES (%s,4,'released','cancelled',%s,'Fictieve annulering')",(o1,planner))
+        f117("F5-117-A05 geannuleerde order onveranderlijk","UPDATE production_order SET priority=3,change_no=change_no+1 WHERE id=%s",(o1,),"55000")
+        f117("F5-117-A05 order niet verwijderbaar","DELETE FROM production_order WHERE id=%s",(o2,),"55000")
+        f117("F5-117-A05 historie onveranderlijk","UPDATE production_order_status_history SET reason='x' WHERE production_order_id=%s",(o1,),"55000")
+        f117("F5-117-A05 historie niet verwijderbaar","DELETE FROM production_order_status_history WHERE production_order_id=%s",(o1,),"55000")
+        con.execute("SET CONSTRAINTS ALL IMMEDIATE"); con.execute("SET CONSTRAINTS ALL DEFERRED")
+        check("F5-117-A05 volledige historieketen",
+              [r[0] for r in con.execute("SELECT coalesce(from_status,'-')||'>'||to_status FROM production_order_status_history WHERE production_order_id=%s ORDER BY change_no",(o1,)).fetchall()]==["->draft","draft>released","released>cancelled"])
+
+        # Work schedules op een fictief gebied.
+        ent=val("INSERT INTO equipment_hierarchy(code,name,level) VALUES ('F117-ENT','Enterprise','enterprise') RETURNING id")
+        site=val("INSERT INTO equipment_hierarchy(code,name,level,parent_id) VALUES ('F117-SITE','Site','site',%s) RETURNING id",(ent,))
+        area=val("INSERT INTO equipment_hierarchy(code,name,level,parent_id) VALUES ('F117-AREA','Hal','area',%s) RETURNING id",(site,))
+        def new_ws(frm,until,pred=None,rev=1,h=area,lvl="area"):
+            sid=val("""INSERT INTO work_schedule(hierarchy_id,hierarchy_level,period_from,period_until,revision,supersedes_id,created_by,created_at)
+                       VALUES (%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",(h,lvl,frm,until,rev,pred,planner,t0))
+            con.execute("INSERT INTO work_schedule_status_history(work_schedule_id,change_no,from_status,to_status,changed_by) VALUES (%s,0,NULL,'draft',%s)",(sid,planner))
+            return sid
+        def publish(sid):
+            n=val("UPDATE work_schedule SET status='published',change_no=change_no+1 WHERE id=%s RETURNING change_no",(sid,))
+            con.execute("INSERT INTO work_schedule_status_history(work_schedule_id,change_no,from_status,to_status,changed_by) VALUES (%s,%s,'draft','published',%s)",(sid,n,planner))
+        f117("F5-117-A03 schedule niet op siteniveau","INSERT INTO work_schedule(hierarchy_id,hierarchy_level,period_from,period_until,revision,created_by) VALUES (%s,'site','2027-01-04','2027-01-11',1,%s)",(site,planner),"23514")
+        f117("F5-117-A03 opgegeven niveau moet kloppen","INSERT INTO work_schedule(hierarchy_id,hierarchy_level,period_from,period_until,revision,created_by) VALUES (%s,'area','2027-01-04','2027-01-11',1,%s)",(site,planner),"23503")
+        f117("F5-117-A03 lege periode geweigerd","INSERT INTO work_schedule(hierarchy_id,hierarchy_level,period_from,period_until,revision,created_by) VALUES (%s,'area','2027-01-04','2027-01-04',1,%s)",(area,planner),"23514")
+        w1=new_ws("2027-01-04 00:00+01","2027-01-11 00:00+01")
+        check("F5-117-A02 schedulecode uitgegeven",val("SELECT code FROM work_schedule WHERE id=%s",(w1,))=="WS-2026-0001")
+        publish(w1)
+        w_next=new_ws("2027-01-11 00:00+01","2027-01-18 00:00+01")
+        publish(w_next)
+        check("F5-117-A03 aansluitende periodes toegestaan",val("SELECT count(*) FROM work_schedule WHERE status='published' AND hierarchy_id=%s",(area,))==2)
+        w_over=new_ws("2027-01-10 00:00+01","2027-01-12 00:00+01")
+        f117("F5-117-N04 overlappende gepubliceerde schedule geweigerd","UPDATE work_schedule SET status='published',change_no=change_no+1 WHERE id=%s",(w_over,),"23P01")
+        f117("F5-117-N05 gepubliceerde schedule bevroren","UPDATE work_schedule SET period_until='2027-01-12 00:00+01',change_no=change_no+1 WHERE id=%s",(w1,),"55000")
+        f117("F5-117-A03 revisie volgt gepubliceerde revisie","INSERT INTO work_schedule(hierarchy_id,hierarchy_level,period_from,period_until,revision,supersedes_id,created_by) VALUES (%s,'area','2027-01-04','2027-01-11',2,%s,%s)",(area,w_over,planner),"22023")
+        f117("F5-117-A03 revisienummer moet aansluiten","INSERT INTO work_schedule(hierarchy_id,hierarchy_level,period_from,period_until,revision,supersedes_id,created_by) VALUES (%s,'area','2027-01-04','2027-01-11',3,%s,%s)",(area,w1,planner),"22023")
+        # Geannuleerd concept blokkeert geen latere opvolger.
+        w_cancel=new_ws("2027-01-04 00:00+01","2027-01-11 00:00+01",pred=w1,rev=2)
+        n=val("UPDATE work_schedule SET status='cancelled',change_no=change_no+1 WHERE id=%s RETURNING change_no",(w_cancel,))
+        con.execute("INSERT INTO work_schedule_status_history(work_schedule_id,change_no,from_status,to_status,changed_by,reason) VALUES (%s,%s,'draft','cancelled',%s,'Fictief vervallen concept')",(w_cancel,n,planner))
+        w2=new_ws("2027-01-04 00:00+01","2027-01-11 00:00+01",pred=w1,rev=2)
+        f117("F5-117-A03 tweede open opvolger geweigerd","INSERT INTO work_schedule(hierarchy_id,hierarchy_level,period_from,period_until,revision,supersedes_id,created_by) VALUES (%s,'area','2027-01-04','2027-01-11',2,%s,%s)",(area,w1,planner),"23505")
+        con.execute("SAVEPOINT f117h")
+        try:
+            n=val("UPDATE work_schedule SET status='superseded',change_no=change_no+1 WHERE id=%s RETURNING change_no",(w1,))
+            con.execute("INSERT INTO work_schedule_status_history(work_schedule_id,change_no,from_status,to_status,changed_by) VALUES (%s,%s,'published','superseded',%s)",(w1,n,planner))
+            faalt("F5-117-A03 vervangen zonder gepubliceerde opvolger geweigerd","SET CONSTRAINTS work_schedule_history_required IMMEDIATE",bevat="zonder gepubliceerde opvolger",sqlstate="23514")
+        finally:
+            con.execute("ROLLBACK TO SAVEPOINT f117h"); con.execute("RELEASE SAVEPOINT f117h")
+        n=val("UPDATE work_schedule SET status='superseded',change_no=change_no+1 WHERE id=%s RETURNING change_no",(w1,))
+        con.execute("INSERT INTO work_schedule_status_history(work_schedule_id,change_no,from_status,to_status,changed_by) VALUES (%s,%s,'published','superseded',%s)",(w1,n,planner))
+        publish(w2)
+        con.execute("SET CONSTRAINTS ALL IMMEDIATE"); con.execute("SET CONSTRAINTS ALL DEFERRED")
+        check("F5-117-A03 revisie vervangt vorige expliciet",
+              con.execute("SELECT status FROM work_schedule WHERE id IN (%s,%s) ORDER BY revision",(w1,w2)).fetchall()==[("superseded",),("published",)])
+        f117("F5-117-A03 vervangen revisie onveranderlijk","UPDATE work_schedule SET description='x',change_no=change_no+1 WHERE id=%s",(w1,),"55000")
+        f117("F5-117-A03 gepubliceerde schedule niet annuleren","UPDATE work_schedule SET status='cancelled',change_no=change_no+1 WHERE id=%s",(w2,),"22023")
+        f117("F5-117-A03 schedule niet verwijderbaar","DELETE FROM work_schedule WHERE id=%s",(w_over,),"55000")
+        # Codes per jaar (Europe/Amsterdam): 31 dec 23:30 UTC is al 2027.
+        con.execute("SAVEPOINT f117h")
+        try:
+            check("F5-117-A02 jaargrens in fabriekstijdzone",val("SELECT planning_issue_code('PO','2026-12-31 23:30+00')")=="PO-2027-0001")
+            con.execute("UPDATE planning_code_counter SET last_no=9999 WHERE prefix='PO' AND year=2027")
+            faalt("F5-117-A02 codes op","SELECT planning_issue_code('PO','2027-06-01 12:00+01')",bevat="zijn op",sqlstate="54000")
+        finally:
+            con.execute("ROLLBACK TO SAVEPOINT f117h"); con.execute("RELEASE SAVEPOINT f117h")
+    finally:
+        con.execute("ROLLBACK")
+
     fout = [r for r in resultaten if not r[1]]
     print(f"\n{len(resultaten) - len(fout)} van {len(resultaten)} controles geslaagd")
     sys.exit(1 if fout else 0)

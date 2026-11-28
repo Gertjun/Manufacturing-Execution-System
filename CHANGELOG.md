@@ -7,6 +7,10 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- #117.2: migratie 0162 — intern fundament voor productieorders en work schedules: door de database uitgegeven codes, exacte hoeveelheid met eenheid, statusovergangen met verplichte aaneengesloten historie, geen overlappende gepubliceerde planning per gebied, gepubliceerde planning bevroren en revisies expliciet vervangen. Nog geen app-rechten, API of scherm. 70 nieuwe databaseregels; lokaal 1893/1893.
+
+- D120: bestaande dagplanning blijft in fase 5 naast de nieuwe werkvrijgave; de oude plannerroute mag de werkvrijgave niet omzeilen. Integratie van de dagplanning als vervolgwerkpakket #147.
+
 - #117.1: ontwerpcontract Planning & Dispatching (`docs/mes/PLANNING-DISPATCHING.md`): productieorders, work schedules, work requests en job orders vertaald naar entiteiten, cardinaliteiten, statussen, rechten, transacties en testscenario's, inclusief aansluiting op #118/#119 en de bestaande planning. Vijf besluitpunten voor de opdrachtgever; nog geen databasewijziging.
 
 - Fase 4 technisch geaccepteerd en gemerged (PR #13); D119 stelt uitsluitend Windows-praktijkacceptatie uit tot na fase 6. Fase 5 gestart via concept-PR #14. F4-115-E06 regressietest toegevoegd en gericht groen (baseline 938; 1823/1823 databaseregels), zonder productiecodewijziging.

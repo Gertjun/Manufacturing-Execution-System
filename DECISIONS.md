@@ -759,3 +759,17 @@ Opdrachtgever kiest: bestaande eindnotities bij processtapstilstand (0027, #31, 
 ## D119 – Gecombineerde Windows-praktijkacceptatie fasen 4–6 (28 november 2026)
 
 Opdrachtgever akkoord: [PR #13](https://github.com/Gertjun/Manufacturing-Execution-System/pull/13#issuecomment-7244897755). Fase 4 technisch geaccepteerd op be7a0d7e357f9d32fa49f4291b2a7a4106b83440, schema 0161; technisch gemerged naar 3b5d6d460a6c6a85f0bdd90ac2c7ecb8e1167869 met inhoudelijk identieke tree. Integrale CI 46182163208, diagramcontrole 46182163090 en documentatiecontrole 46182143224 geslaagd. Alleen de handmatige Windows-praktijkacceptatie wordt uitgesteld tot na fase 6. Afzonderlijke PR, audit, integrale automatische regressie en technische acceptatie per fase blijven verplicht. Beoordeel intrekking tijdens wachten op replay-lock (#115) vóór afhankelijke ontwikkeling; bij uitsluitend op Windows onderzoekbare blokkade uitstel heroverwegen. DOC6 na praktische validatie; gezamenlijke officiële release alleen na afzonderlijk akkoord; fase 7 pas na gezamenlijke acceptatie. D111/D112 aangevuld, geen pilotvrijgave. Officiële versie blijft 0.64.0.
+
+## D120 – Bestaande dagplanning naast nieuwe werkvrijgave in fase 5 (28 november 2026)
+
+Opdrachtgever akkoord met besluitpunt B4 uit het ontwerpcontract #117 (`docs/mes/PLANNING-DISPATCHING.md`). ISA-95 en ISA-88 blijven architectuuruitgangspunt. Gedetailleerde productieplanning (dag-, lot- en batchplanning) en werkvrijgave (dispatch) horen beide bij de MES-scope, maar zijn functioneel en technisch afzonderlijke activiteiten; een volledig ERP- of APS-systeem valt buiten de pilotscope.
+
+- De bestaande dagplanning en plannerfunctionaliteit (`stapplanning`, plannerbatches, lotvoorstellen, `planning.ts`) blijven in fase 5 werken. Geen verwijdering van gebruikersfunctionaliteit zonder afzonderlijke toestemming.
+- De nieuwe werkvrijgave wordt gebouwd volgens de scope van fase 5 (#117–#119) en is de enige vrijgavelogica: geen tweede of tegenstrijdige vrijgaveroute in de oude planning.
+- De oude plannerroute mag verplichte werkvrijgavecontroles niet omzeilen zodra die van toepassing zijn. Concreet: een batch of job order die onder de nieuwe werkvrijgave valt, kan niet via legacy-functies worden aangemaakt, gestart, verplaatst, vervallen verklaard of in een lot gezet buiten de vrijgavefuncties om; dit wordt in de database afgedwongen en met negatieve regressies getest.
+- Bestaande planningsgegevens en historische traceerbaarheid blijven ongewijzigd behouden; geen automatische omzetting of verzonnen koppeling van legacy-planning naar productieorders of job orders.
+- De uiteindelijke integratie en harmonisatie van de dagplanning met het nieuwe model is vervolgwerkpakket #147 in de ROADMAP.
+- De samenhang tussen planning, werkvrijgave en productie-uitvoering valt onder de regressietests van fase 5 en de gecombineerde Windows-praktijkacceptatie (D119).
+
+Besluitpunten B1, B2, B3 en B5 blijven open tot een afzonderlijk besluit; DDL die daarvan afhangt wacht daarop.
+

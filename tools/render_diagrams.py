@@ -219,6 +219,8 @@ PHYSICAL_DOMAINS = {
     "planning": """
         capaciteit_afwijking capaciteit_stap lot lot_voorstel lot_voorstel_batch
         ploeg rooster rooster_ploeg stapplanning
+        planning_code_counter production_order production_order_status_history
+        work_schedule work_schedule_status_history
     """.split(),
     "quality": "certificaat keuring specificatie specificatie_regel waarde".split(),
     "support": "config_log instelling melding melding_gelezen onderhoud_log pc pc_stap schema_versie".split(),

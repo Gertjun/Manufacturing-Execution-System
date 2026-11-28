@@ -167,11 +167,13 @@ Beperkingen: gelijktijdige dubbele aanvragen en reopened niet afzonderlijk prakt
 
 ## Fase 5 — Productieplanning en werkvrijgave (Planning & Dispatching)
 
-**Status:** gestart, concept-PR [#14](https://github.com/Gertjun/Manufacturing-Execution-System/pull/14), schema 0161. Gerichte PostgreSQL-baseline [938](https://github.com/Gertjun/Manufacturing-Execution-System/actions/runs/46183928086), job 141099552258, head `0bcb01ac6db105a91f5632dcfc73c390c4db7ef1`, base `3b5d6d460a6c6a85f0bdd90ac2c7ecb8e1167869`, schema 0161: 1823/1823 databaseregels geslaagd, inclusief F4-115-E06 (vier controles). Werkelijke advisory-lock waargenomen; eigenaarfixture simuleert gecommitteerde grantintrekking; replay als mes_app geweigerd met 42501; aantallen registratie/melding/audit ongewijzigd. Publieke intrekkingsinterface serialiseert op gebruikersrecord en is in dit specifieke race-scenario niet afzonderlijk uitgevoerd. Schema/migraties, security, API, beheertools en Linux-pakket groen. Geen integrale fase-5- of Windows-acceptatie. Documentatiecontrole 46183918791 groen op dezelfde head. Volgende stap: besluit B1–B5 uit het ontwerpcontract #117, daarna 117.2 intern fundament; nog geen functionele fase-5-code. Historische fase-4-voortgang hierboven is ontwikkelbewijs, vervangen als actuele status door de technische acceptatie.
+**Status:** gestart, concept-PR [#14](https://github.com/Gertjun/Manufacturing-Execution-System/pull/14), schema 0161. Gerichte PostgreSQL-baseline [938](https://github.com/Gertjun/Manufacturing-Execution-System/actions/runs/46183928086), job 141099552258, head `0bcb01ac6db105a91f5632dcfc73c390c4db7ef1`, base `3b5d6d460a6c6a85f0bdd90ac2c7ecb8e1167869`, schema 0161: 1823/1823 databaseregels geslaagd, inclusief F4-115-E06 (vier controles). Werkelijke advisory-lock waargenomen; eigenaarfixture simuleert gecommitteerde grantintrekking; replay als mes_app geweigerd met 42501; aantallen registratie/melding/audit ongewijzigd. Publieke intrekkingsinterface serialiseert op gebruikersrecord en is in dit specifieke race-scenario niet afzonderlijk uitgevoerd. Schema/migraties, security, API, beheertools en Linux-pakket groen. Geen integrale fase-5- of Windows-acceptatie. Documentatiecontrole 46183918791 groen op dezelfde head. Volgende stap: gerichte database-baseline op 0162; daarna 117.3 persoonlijke mutatiefuncties voor orders en schedules zodra B2/B3 besloten zijn. B4 besloten in D120. Historische fase-4-voortgang hierboven is ontwikkelbewijs, vervangen als actuele status door de technische acceptatie.
 
-- #117 **Productieorders, work schedules/requests, job orders** — 117.1 ontwerpcontract vastgelegd in [PLANNING-DISPATCHING.md](docs/mes/PLANNING-DISPATCHING.md): gap-analyse schema 0161, entiteiten en cardinaliteiten, identiteiten, statusovergangen, receptversies, autorisatie, transacties, historie, aansluiting legacy en test-ID's F5-117/118/119. Besluitpunten B1–B5 wachten op akkoord opdrachtgever vóór DDL; nog geen migratie of runtimebewijs.
+- #117 **Productieorders, work schedules/requests, job orders** — 117.1 ontwerpcontract vastgelegd in [PLANNING-DISPATCHING.md](docs/mes/PLANNING-DISPATCHING.md): gap-analyse schema 0161, entiteiten en cardinaliteiten, identiteiten, statusovergangen, receptversies, autorisatie, transacties, historie, aansluiting legacy en test-ID's F5-117/118/119. Besluitpunten B1, B2, B3 en B5 wachten op akkoord; B4 besloten (D120). 117.2: 0162 intern fundament productieorders en work schedules met statusketens, uitgegeven codes, periode-exclusie en bevroren publicatie; lokaal 1893/1893 databaseregels (PostgreSQL 16), CI-bewijs open. Work requests, job orders en vrijgave wachten op B1/B2/B3/B5.
 - #118 **Batch- en lotplanning, middelen en personeel, capaciteit** — Zie ontwerpdocumenten en acceptatiecriteria.
-- #119 **Werkvrijgave, intrekking, job responses en orderhistorie** — Zie ontwerpdocumenten en acceptatiecriteria. D98: geen zelfstandige ongeplande batchcreatie door operators; ook spoedwerk vereist vrijgave.
+- #119 **Werkvrijgave, intrekking, job responses en orderhistorie** — Zie ontwerpdocumenten en acceptatiecriteria. D98: geen zelfstandige ongeplande batchcreatie door operators; ook spoedwerk vereist vrijgave. D120: oude plannerroute kan de werkvrijgave niet omzeilen (databaseguard en negatieve regressies); samenhang planning, werkvrijgave en uitvoering in regressies en Windows-praktijkacceptatie.
+
+D120 (28 november 2026): bestaande dagplanning blijft in fase 5 werken naast de nieuwe werkvrijgave; detailplanning en werkvrijgave functioneel en technisch gescheiden; geen ERP/APS. B1, B2, B3 en B5 nog open.
 
 ## Fase 6 — Control Recipes en productie-uitvoering
 
@@ -182,6 +184,7 @@ Beperkingen: gelijktijdige dubbele aanvragen en reopened niet afzonderlijk prakt
 - #121 **Procedure-uitvoering, instructies, kwalificaties, middelen en ISA-88-statussen** — Zie ontwerpdocumenten en acceptatiecriteria.
 - #122 **Offline geldigheid, synchronisatie, conflicten en Production Execution-portaal** — Zie ontwerpdocumenten en acceptatiecriteria.
 - #104 **Routeversies en lotvorming door de hele keten** — Expliciete productrecepten, Control Recipes, historische voorwaarden, gemengde receptversies van hetzelfde product tenzij expliciet incompatibel, offline overgang.
+- #147 **Integratie en harmonisatie bestaande dagplanning (D120)** — Vervolg op fase 5: de dagplanning (`stapplanning`, plannerbatches, lotvoorstellen, capaciteit per stap) gecontroleerd laten aansluiten op productieorders, work requests en job orders. Eén planningsbron per handeling, behoud van historische planningsgegevens en traceerbaarheid, geen automatische omzetting of verzonnen koppelingen. Eventuele uitfasering van onderdelen uitsluitend na afzonderlijke toestemming. Faseplaatsing voorlopig hier (samen met #120 omschakeling); opdrachtgever bevestigt.
 - #105 **Productafhankelijke lotgrootte** — Norm 1–50, werkelijk aantal en afwijkingsreden, eventuele goedkeuring; capaciteit, lotvoorstellen en uitvoering aansluiten. Prototype PR #1 is niet gemerged.
 
 ## Fase 7 — Elektronische batchdossiers (EBR)
@@ -262,7 +265,7 @@ Beperkingen: gelijktijdige dubbele aanvragen en reopened niet afzonderlijk prakt
 
 ## Werkafspraken
 
-- Nieuwe taken met het volgende vrije nummer (nu #147); gebouwde nummers in CHANGELOG onder Unreleased, geen nieuwe versie zonder releaseverzoek.
+- Nieuwe taken met het volgende vrije nummer (nu #148); gebouwde nummers in CHANGELOG onder Unreleased, geen nieuwe versie zonder releaseverzoek.
 - Faseacceptatie volgens docs/mes/ACCEPTANCE-CRITERIA.md en D88; eigenaar merget. Geen automatische release.
 
 Fase 1 (0058): personeelsrechten en koppeling afgeschermd; gecontroleerde identiteitsoverdracht, kwalificaties, UI en testbewijs nog open.

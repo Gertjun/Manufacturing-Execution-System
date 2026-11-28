@@ -775,3 +775,15 @@ Fase 4 technisch geaccepteerd op `be7a0d7e357f9d32fa49f4291b2a7a4106b83440`, tre
 Gerichte PostgreSQL-baseline [938](https://github.com/Gertjun/Manufacturing-Execution-System/actions/runs/46183928086), job 141099552258, head `0bcb01ac6db105a91f5632dcfc73c390c4db7ef1`, base `3b5d6d460a6c6a85f0bdd90ac2c7ecb8e1167869`, schema 0161: 1823/1823 databaseregels geslaagd, inclusief F4-115-E06 (vier controles). Werkelijke advisory-lock waargenomen; eigenaarfixture simuleert gecommitteerde grantintrekking; replay als mes_app geweigerd met 42501; aantallen registratie/melding/audit ongewijzigd. Publieke intrekkingsinterface serialiseert op gebruikersrecord en is in dit specifieke race-scenario niet afzonderlijk uitgevoerd. Schema/migraties, security, API, beheertools en Linux-pakket groen. Geen integrale fase-5- of Windows-acceptatie. Documentatiecontrole 46183918791 groen op dezelfde head.
 
 Resterend: D117 historische schaalbroncode bij koppeling functioneel beoordelen; D118 offline beëindigen processtapstilstand zonder notitie praktisch testen; echte apparaten, fysieke 4K waar beschikbaar en fabrieksnetwerk afzonderlijk beoordelen. Eerdere openstaande integrale CI/diagramstatus is historisch. D119: geen uitstel van automatische regressies.
+
+## Fase 5 — Planning & Dispatching: acceptatiekader (28 november 2026)
+
+Ontwerpcontract en test-ID's in [PLANNING-DISPATCHING.md](PLANNING-DISPATCHING.md) (F5-117/118/119). Aanvullend door D120:
+
+- De bestaande dagplanning blijft werken: bestaande planning-, batch- en lotregressies blijven ongewijzigd groen.
+- Negatieve regressies tonen dat legacy-functies een batch of job order onder werkvrijgave niet buiten de vrijgavefuncties om kunnen aanmaken, starten, verplaatsen, laten vervallen of in een lot zetten.
+- Eén gezamenlijke regressie dekt planning → werkvrijgave → start in het invoerscherm (F5-119-I).
+- Gecombineerde Windows-praktijkacceptatie (D119) bevat de samenhang tussen dagplanning, werkvrijgave en uitvoering; tot die tijd niet uitgevoerd.
+
+Nulmeting fase 5 lokaal (PostgreSQL 16, ontwikkelbewijs): 1823/1823 databaseregels op `a967a19`. CI (PostgreSQL 18) blijft leidend.
+
