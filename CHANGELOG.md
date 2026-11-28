@@ -7,6 +7,8 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- #116.3e: migratie 0161 — de database weigert bij catalogusgebonden koppeling een andere eenheid dan de vastgelegde (capaciteit en equipmentschaalbron); voorheen werd een historische 10 kg na koppelen aan een gram-eigenschap stil 10 g (D117). SQL-capaciteitsregressies F4-116-C07 en eenheidsweigering F4-116-C06 toegevoegd, API-regressies (422, teller ongewijzigd) en OpenAPI-documentatietest voor de gekoppelde routes. `api/openapi.json` opnieuw gegenereerd (213 paden, inclusief fase 4). Lokaal op PostgreSQL 16: 1819/1819 SQL, 133/133 API, schema en migraties gelijk, upgrade 0035→161 en 0129→161, beheertools en security 16/16; GitHub-bewijs volgt.
+
 - #116.3d.4d: Chrome-regressie voor expliciete koppeling van een historische, ongekoppelde equipmentschaalbron in een afzonderlijk fictief concept: expliciete cataloguskeuze, cataloguseenheid zonder omzetting (andere eenheid geweigerd zonder API-verzoek), behouden bronidentiteit, opslag via de persoonlijke gekoppelde API met persoonlijke audit en blijvende complexe-schalingsblokkade. Hersteld: rechtenblok 0159 in `db/rechten.sql` (`DO $` in plaats van `DO $$`) blokkeerde het laden van de rechten; inloggen vanaf `#/` opende de startpagina niet (vaste regressie toegevoegd); de 116.3d.4c-regressie laadt de receptinhoud nu expliciet en zoekt keuzelijsten op labelbegin. Lokaal ontwikkelbewijs op PostgreSQL 16 (CI gebruikt 18): engineering-schermtest 3× groen, 1803/1803 SQL, 133/133 API; GitHub-runtimebewijs volgt.
 
 - #116.3e: SQL-gedragstests voor catalogusgebonden schaalbronnen en blijvende complexe-schalingsblokkade toegevoegd; uitvoering volgt.

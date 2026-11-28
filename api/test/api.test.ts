@@ -884,6 +884,13 @@ describe("documentatie", () => {
     for (const pad of ["/auth/login", "/registraties/{id}/waarden", "/lots/{lotnummer}/paspoort", "/beheer/velden"]) {
       assert.ok(spec.paths[pad], `ontbreekt: ${pad}`);
     }
+    // #116.3d: personal catalogue-linked recipe routes are documented with their exact methods.
+    for (const [pad, methode] of [
+      ["/recipes/versions/{id}/requirements/linked-equipment-requirements", "post"],
+      ["/recipes/versions/{id}/requirements/linked-equipment-requirements/{recordId}", "patch"],
+      ["/recipes/versions/{id}/scaling/linked-equipment-inputs", "post"],
+      ["/recipes/versions/{id}/scaling/linked-equipment-inputs/{recordId}", "patch"],
+    ]) assert.ok(spec.paths[pad]?.[methode], `ontbreekt: ${methode} ${pad}`);
   });
 });
 
@@ -2495,6 +2502,14 @@ describe("#111 receptvereisten-API", () => {
     assert.equal((await verzoek("PATCH",linked+"/"+created.body.id,scoped,payload)).status,409);
     const legacy={expected_change_no:17,procedural_element_id:root.body.id,code:"LINKED",equipment_class_code:"API-116-CLASS",description:"Fictief",required_count:2,minimum_capacity:precise,capacity_unit_id:unit.id};
     assert.equal((await verzoek("PATCH",base+"/equipment-requirements/"+created.body.id,scoped,legacy)).status,422);
+    // #116.3e/0161: an existing capacity never silently changes unit.
+    const {rows:[altUnit]}=await beheerDb.query("INSERT INTO fabriek.measurement_unit(quantity_kind_id,code,symbol,name) VALUES ($1,'API-116-ALT','g','Gram') RETURNING id",[kind.id]);
+    const {rows:[altProp]}=await beheerDb.query("INSERT INTO fabriek.equipment_property_definition(code,name,quantity_kind_id,measurement_unit_id) VALUES ('API-116-CAP-ALT','Fictieve capaciteit gram',$1,$2) RETURNING id",[kind.id,altUnit.id]);
+    const unitSwitch=await verzoek("PATCH",linked+"/"+created.body.id,scoped,{...payload,expected_change_no:17,capacity_property_definition_id:altProp.id});
+    assert.equal(unitSwitch.status,422,JSON.stringify(unitSwitch.body));
+    const unchanged=(await verzoek("GET",base,scoped)).body;
+    assert.equal(unchanged.change_no,17);
+    assert.equal(unchanged.equipment_requirements.find((x:any)=>x.id===created.body.id).capacity_unit_id,unit.id);
     const revised=await verzoek("PATCH",linked+"/"+created.body.id,scoped,{...payload,expected_change_no:17,required_count:3});
     assert.equal(revised.status,200,JSON.stringify(revised.body));
     assert.equal(revised.body.change_no,18);
@@ -2615,6 +2630,13 @@ describe("#141 schaalregel-API", () => {
     assert.equal(record.conversion_version_id,null);
     assert.equal(record.source_kind,"equipment_property");
     assert.equal((await verzoek("PATCH",linked+"/"+old.id,scoped,{...payload,expected_change_no:16})).status,409);
+    // #116.3e/0161: an existing scaling source never silently changes unit.
+    const {rows:[propG]}=await beheerDb.query("INSERT INTO fabriek.equipment_property_definition(code,name,quantity_kind_id,measurement_unit_id) VALUES ('API-116-SCALE-G','Fictieve schaalbron gram',$1,$2) RETURNING id",[kind.id,g.id]);
+    const sourceSwitch=await verzoek("PATCH",linked+"/"+old.id,scoped,{...payload,expected_change_no:17,equipment_property_definition_id:propG.id});
+    assert.equal(sourceSwitch.status,422,JSON.stringify(sourceSwitch.body));
+    const kept=(await verzoek("GET",base,scoped)).body;
+    assert.equal(kept.change_no,17);
+    assert.equal(kept.inputs.find((x:any)=>x.id===old.id).unit_id,kg.id);
     assert.equal((await verzoek("PATCH",base+"/inputs/"+old.id,scoped,{...inputBody,expected_change_no:17,rule_id:linkedRule.id})).status,422);
     const fresh=await verzoek("POST",linked,scoped,{...payload,expected_change_no:17,code:"SECOND"});
     assert.equal(fresh.status,201,JSON.stringify(fresh.body));
