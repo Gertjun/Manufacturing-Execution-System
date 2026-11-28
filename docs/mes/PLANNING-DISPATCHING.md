@@ -1,0 +1,132 @@
+# Fase 5 — Planning & Dispatching: ontwerpcontract 117.1
+
+Status: ontwerpcontract, nog geen DDL, API of runtimebewijs. Basis feature/mes-phase-5 `e47dcd8645ceeac04b14d8cddda218808c84fb20`, base main `3b5d6d460a6c6a85f0bdd90ac2c7ecb8e1167869`, schema 0161 (108 tabellen, 229 verbanden). Leidende besluiten: D89 (A06/A09, M01–M12, P06, R04/R11), D98, D99, D101, D106, D109, D110, D115, D117–D119. ROADMAP blijft enige planning, DATA-MODEL het conceptuele model. Geen formele ISA-conformiteitsclaim: de vertaling hieronder is een ontwerpbeoordeling op basis van openbare ISA-95/OPC UA-modellen.
+
+## 1. Gap-analyse (schema 0161)
+
+| Bestaand | Rol vandaag | Behandeling in fase 5 |
+|---|---|---|
+| `batch` (`bron` operator/planner, `status` gepland…vervallen, `geplande_dag`, `volgorde`, `gepland_door`) | Legacy batchidentiteit, planner- en operatorbatches | Blijft de enige batchidentiteit en uitvoeringsanker. Nieuwe koppeling uitsluitend additief (expand, D18/D23). Geen hernummering of backfill. |
+| `lot`, `lot_voorstel`, `lot_voorstel_batch` | Legacy lot en voorstel (vaste combinatie batches, D55 één product) | Lot blijft feitelijke identiteit. Lotplanning (#118) verwijst ernaar; voorstel blijft tijdelijke PoC-route. |
+| `stapplanning`, `capaciteit_stap`, `rooster`, `ploeg` | Dagplanning per processtap, capaciteit per stap/product, rooster | Tijdelijke PoC-planning. Geen uitbreiding (D99). Lezen voor overgang en vergelijking; zie besluitpunt B4. |
+| `planning.manage` (production_planner), `execution.batch.create` / `execution.lot.create` (operator, shift_supervisor) | Legacy planner- en operatorroutes onder MES-permissions (D101) | Blijven werken tot fase 6 #120 (D98). Nieuwe permissions apart, geen verruiming. |
+| `master_recipe`, `recipe_release`, `recipe_effective_release(recipe, at, known_at)`, `recipe_lot_rule`, `recipe_compatibility_rule` | Vrijgegeven MBR-revisies met ingangsdatum, lotnorm 1–50, gericht incompatibiliteitsverbod | Planning kiest altijd een exact vrijgegeven revisie via de bestaande selectiefunctie; geen eigen selectielogica. |
+| `equipment*`, `equipment_capability*`, `equipment_capacity`, `equipment_status_history`, `equipment_workstation`, `resource_*_scope` | Fase-4-middelen, eigenschappen, capaciteit, status, werkstations en scope | #118 leest deze; geen kopie. Dispatch toetst status; planning waarschuwt alleen. |
+| `qualification`, `personnel_qualification`, `recipe_personnel_requirement` | Kwalificaties en receptvereisten | #118 toetst vereisten bij dispatch; rooster is geen bewijs van inzet (D32/D76). |
+| `quantity_kind`, `measurement_unit` | Eenhedencatalogus (#141) | Alle geplande hoeveelheden met expliciete cataloguseenheid, exacte numeric. Geen conversie (D106/D117). |
+
+Conclusie: het ISA-95-planningsdomein (production_order, work_schedule, work_request, job_order, job_dispatch, job_response) ontbreekt volledig. Het wordt nieuw opgebouwd in Engelse namen (D89); legacy blijft beschermd en ongewijzigd tot de afgesproken omschakeling.
+
+## 2. Entiteiten, relaties en cardinaliteiten
+
+Vertaling naar het ISA-95 operations-schedulemodel (projectkeuze):
+
+| Entiteit | Betekenis | Belangrijkste velden | Cardinaliteit |
+|---|---|---|---|
+| `production_order` | Vraag van niveau 4 of handmatig: wat, hoeveel, wanneer gereed | UUID, stabiele code `PO-JJJJ-NNNN`, `product_id`, gevraagde hoeveelheid (numeric > 0) + `measurement_unit_id`, `due_at`, optionele externe referentie (tekst, geen koppeling), prioriteit, status, `change_no` | 1 product; 0..n work requests |
+| `work_schedule` | Gepubliceerde planning voor een periode en gebied | UUID, code, `hierarchy_id` (area of cell uit `equipment_hierarchy`), halfopen periode `[period_from, period_until)`, status, revisienummer | 0..n work requests; per gebied geen overlappende gepubliceerde periodes (GiST-exclusie, zoals 0132) |
+| `work_request` | Eén lot-eenheid binnen een order: wat samen één lot wordt | UUID, `production_order_id`, `work_schedule_id`, gepland aantal batches (1–50), toegepaste lotnorm-bron, afwijkingsreden, status | Precies 1 order, precies 1 schedule; 1..n job orders |
+| `job_order` | Eén planbaar werkpakket = één batch op één MBR-revisie | UUID, code, `work_request_id`, `recipe_release_id` (exacte vrijgave), geplande hoeveelheid + eenheid, gepland venster `[planned_start, planned_end)`, volgorde, status, `change_no` | Precies 1 work request; 0..n middel-/personeelsaanwijzingen (#118); 0..1 actieve dispatch (#119); 0..1 batch |
+| `job_order_equipment_plan` (#118) | Voorlopige middelaanwijzing per receptvereiste | `job_order_id`, `recipe_equipment_requirement_id`, `equipment_id`, venster | Per vereiste ≤ benodigd aantal; geen overlap per middel bij gepubliceerde planning (waarschuwing, geen blokkade, zie §5) |
+| `job_order_personnel_plan` (#118) | Voorlopige kwalificatiebehoefte en optioneel persoon | `job_order_id`, `recipe_personnel_requirement_id`, optioneel `gebruiker_id` | Geen bewijs van werkelijke inzet |
+| `job_dispatch` (#119) | Werkvrijgave: onveranderlijk feit | `job_order_id`, persoonlijke actor, `released_at`, `valid_until`, werkstation-/gebiedsscope, reden bij spoed, `request_id` (idempotentie) | Meerdere per job order in tijd, maximaal één niet-ingetrokken |
+| `job_dispatch_revocation` (#119) | Intrekking als afzonderlijk feit | `job_dispatch_id` uniek, actor, tijd, reden | 0..1 per dispatch |
+| `job_response` (#119) | Terugmelding: wat feitelijk gebeurde | `job_order_id`, `batch_id`, status (started/completed/aborted), tijdstip, bron | 0..n per job order, append-only |
+| `*_status_history` | Statushistorie per order, request en job | van, naar, actor, tijd, reden | Append-only |
+
+Lot (#118): een `work_request` met n job orders wordt bij lotvorming één feitelijk `lot`. De koppeling `work_request.lot_id` ontstaat pas bij lotvorming, niet bij planning. Gemengde MBR-revisies van hetzelfde product binnen één work request zijn toegestaan, tenzij `recipe_compatibility_rule` in één van beide richtingen een verbod bevat (bestaand uitgangspunt R11/0107). Een work request bevat uitsluitend job orders van het product van de order (D55).
+
+Batchidentiteit (D98): `batch` krijgt een nullable `job_order_id` (uniek, FK). Een batch met `job_order_id` ontstaat uitsluitend via de dispatchfunctie (#119); het systeem geeft het batchnummer uit. Bestaande batches blijven NULL; geen verzonnen koppelingen.
+
+## 3. Stabiele identiteiten
+
+- UUID is de technische identiteit; codes (`PO-`, `WS-`, `WR-`, `JO-` + jaar + volgnummer) worden door de database uitgegeven, uniek en onveranderlijk. Geen hergebruik na annulering.
+- Product, receptvrijgave, middel, eenheid en gebied worden met ID vastgelegd, nooit als tekst. Weergavenamen worden bij lezen opgehaald; besluitbewijs bewaart de exacte ID's.
+- Batchnummer blijft het bestaande formaat `B-JJJJ-NNNN` uit dezelfde reeks, zodat oudere invoerschermen en lijsten werken.
+
+## 4. Statusovergangen
+
+Alle overgangen via expliciete databasefuncties met persoonlijke actor, verwachte `change_no`, reden waar aangegeven en historierecord in dezelfde transactie. Geen directe tabelrechten voor `mes_app`.
+
+| Entiteit | Overgangen |
+|---|---|
+| production_order | `draft → released` (planbaar); `released → closed` (handmatig na afronding of annulering resterend werk); `draft/released → cancelled` (reden verplicht; alleen zonder actieve dispatch). Voortgang (gepland/vrijgegeven/gereed) is afgeleid, niet opgeslagen. |
+| work_schedule | `draft → published → superseded`; nieuwe revisie vervangt de vorige expliciet. Gepubliceerde inhoud is bevroren; wijzigen = nieuwe revisie. |
+| work_request | `planned → lot_formed` (#118, koppeling lot) of `cancelled` (reden). |
+| job_order | `planned → dispatched` (#119) `→ in_execution → completed` (afgeleid uit job_response, fase 6 vult in); `dispatched → planned` alleen via intrekking zonder gestarte batch; `planned → cancelled` (reden). Na batchstart geen intrekking meer via planning; dat wordt een operationele hold (fase 6/8). |
+
+## 5. Recept- en productversies
+
+- Bij aanmaken van een job order wordt de effectieve vrijgave gekozen met `recipe_effective_release(recipe, planned_start, now())`. Kiest de planner een andere vrijgegeven revisie, dan moet die op `planned_start` effectief zijn; anders weigering. Geen terugval naar een ingetrokken of vervangen revisie.
+- Bij dispatch wordt opnieuw getoetst op het dispatchmoment en het geplande begin: ingetrokken of niet meer effectief = dispatch geweigerd met gestructureerde code; de job order blijft bewaard ter herplanning. Geen stilzwijgende vervanging door een nieuwere revisie.
+- Een nieuwe MBR-revisie verandert bestaande job orders niet. Control Recipe-afleiding is fase 6 (#120); fase 5 legt alleen de exacte `recipe_release_id` vast.
+- Geplande hoeveelheid in de eenheid van de referentieformule van die revisie; een andere eenheid wordt geweigerd (D117, geen conversie). Schaalberekening volgt #142.
+
+## 6. Autorisatie en functiescheiding
+
+Nieuwe permissions (domein operations), geen automatische grants, geen uitbreiding van bestaande rollen behalve de hieronder voorgestelde roltoewijzing (zie B2):
+
+| Permission | Voorstel rol | Scope |
+|---|---|---|
+| `planning.order.manage` | production_planner | product |
+| `planning.schedule.manage` / `planning.schedule.publish` | production_planner | area (via bestaande `resource_area_scope`) |
+| `dispatch.release` | shift_supervisor; production_planner alleen bij expliciete grant (gedelegeerd, ROLES) | area + product |
+| `dispatch.revoke` | shift_supervisor, manufacturing_manager | area + product |
+| `planning.read` | planner, supervisor, manager, operator (eigen gebied) | area/product |
+
+Functiescheiding: technische en securityrollen krijgen geen planningsrechten (bestaande policy). Spoed (D98) gebruikt dezelfde dispatchfunctie met verplichte spoedreden; geen omweg. Herbevestiging van identiteit (wachtwoord, zoals 0120/0123) bij dispatch, intrekking en annulering van een order met vrijgegeven werk; voorstel in B3.
+
+## 7. Transactiegrenzen en concurrentie
+
+- Eén transactie per handeling, via `execution_bind_transaction` (0129) met exclusieve accountlock.
+- Vaste lockvolgorde om deadlocks te voorkomen: production_order → work_schedule → work_request → job_order → receptidentiteit (`master_recipe` rij, gelijk aan 0123) → equipment (oplopende UUID).
+- Optimistische `change_no` per order, schedule en job order; verouderde teller = 409, geen wijziging.
+- Dispatch is idempotent op `request_id` (uniek); herhaling met dezelfde inhoud geeft hetzelfde resultaat, met andere inhoud 409.
+- Uitgifte batchnummer en dispatchrecord in dezelfde transactie; rollback laat geen gat dat als batch zichtbaar is (nummergaten zijn toegestaan en worden niet hergebruikt).
+- Gelijktijdige dispatch van dezelfde job order: exact één slaagt (gedeeltelijke unieke index op niet-ingetrokken dispatch), zoals de bestaande release-racetests.
+
+## 8. Historische traceerbaarheid
+
+Statushistorie append-only; dispatch en intrekking onveranderlijk; gepubliceerde schedulerevisies bevroren; audit via bestaande `log_config` met persoonlijke actor. Geen delete op gebruikte identiteiten. Planning op peilmoment reproduceerbaar uit revisie + historie. Legacy batches, stapplanning en lotvoorstellen blijven ongewijzigd en leesbaar.
+
+## 9. Aansluiting op bestaande planning en PoC
+
+- Legacy `planning.ts`, `stapplanning`, plannerbatches en lotvoorstellen blijven werken in fase 5 (D99, geen voortijdige verwijdering). Geen nieuwe functies erop.
+- Nieuwe planning schrijft niet in `stapplanning`. Het Planning-portaal krijgt een nieuw blok "Productieorders en werkvrijgave" naast de bestaande dagplanning (centrale portaalregistratie, B+).
+- Operatorroute zonder werkopdracht blijft tot fase 6 #120 bestaan; die sluit de route bij omschakeling. In fase 5 toont het invoerscherm vrijgegeven werk als extra keuze (alleen lezen + starten van een dispatch-batch via bestaande startfunctie), niet als vervanging. Oudere offline wachtrijen blijven geldig.
+- W09-UX02 (openstaande staptoewijzingen, planbaar versus nog niet gereed) wordt ontwerpinput voor het nieuwe overzicht; W09-UX01 alleen voor zover het nieuwe model de bron levert.
+
+## 10. Uitvoeringsvolgorde
+
+| Stap | Inhoud |
+|---|---|
+| 117.1 | Dit ontwerpcontract en besluitpunten B1–B5 |
+| 117.2 | Migratie: intern fundament production_order, work_schedule, work_request, job_order + historie; geen app-grants |
+| 117.3 | Persoonlijke mutatiefuncties, permissions, ACL, audit; SQL-regressies |
+| 117.4 | API `/planning/orders…` en OpenAPI; API-regressies |
+| 117.5 | Planning-portaal: orders, schedules, job orders (B+); Chrome-regressie |
+| 118.1–118.5 | Lotplanning en lotnorm, middel- en personeelsaanwijzing, capaciteitstoets (waarschuwingen), regressies |
+| 119.1–119.5 | Dispatch, intrekking, batchuitgifte, job response, orderhistorie, invoerscherm-keuze, regressies |
+| 5.A | Integrale audit, testreview, databasedocumentatie, acceptatie-test, diagramcontrole |
+
+## 11. Acceptatiecriteria (voorgestelde test-ID's)
+
+Positief: F5-117-A01 order met exacte hoeveelheid/eenheid; A02 codes uitgegeven en onveranderlijk; A03 schedule-periode en publicatie; A04 job order op effectieve vrijgave; A05 statusovergangen met historie en audit; A06 persoonlijke scope; A07 schone installatie en upgrade 0161 → nieuw.
+
+Negatief: F5-117-N01 andere eenheid of niet-eindige/≤0 hoeveelheid geweigerd; N02 niet-vrijgegeven, ingetrokken of nog niet effectieve revisie geweigerd; N03 product van job ≠ product order; N04 overlappende gepubliceerde schedule in hetzelfde gebied; N05 wijziging gepubliceerde schedule; N06 verouderde `change_no` (409, niets gewijzigd); N07 zonder grant, verkeerde product-/gebiedsscope, ingetrokken grant tijdens wachten op lock (zoals F4-115-E06); N08 directe tabelmutatie als `mes_app`; N09 annuleren met actieve dispatch; N10 geen automatische koppeling van legacy batches.
+
+#118: F5-118-A/N gemengde revisies toegestaan, incompatibel verbod beide richtingen geweigerd, lotnorm 1–50 met verplichte afwijkingsreden en goedkeuring waar receptregel dat eist, capaciteit/beschikbaarheid alleen waarschuwing bij planning, onbekende capaciteit blijft onbekend (geen nul).
+
+#119: F5-119-A/N dispatch geeft één batch met systeemnummer; geen dispatch bij ingetrokken recept, technische blokkade middel of ontbrekende kwalificatie; gelijktijdige dispatch exact één winnaar; idempotente herhaling; intrekking vóór start, geweigerd na start; spoed zonder reden geweigerd; operator kan geen batch op niet-vrijgegeven job order maken; legacy-operatorroute blijft werken (regressie tot #120).
+
+## 12. Besluitpunten vóór DDL (akkoord opdrachtgever nodig)
+
+- **B1 — Granulariteit:** één job order = één batch; één work request = één (toekomstig) lot. Alternatief: job order per processtap. Voorstel: per batch, stappen volgen uit het recept in fase 6.
+- **B2 — Rollen:** dispatch standaard bij Shift Supervisor, planner alleen met afzonderlijke grant; intrekking ook Manufacturing Manager.
+- **B3 — Herbevestiging:** wachtwoordbevestiging bij dispatch, intrekking en annulering met vrijgegeven werk. Alternatief: alleen bij spoed en intrekking (minder handelingen op de vloer).
+- **B4 — Legacy dagplanning:** in fase 5 ongewijzigd naast het nieuwe model laten (voorstel), of nieuwe plannerbatches via de oude route blokkeren zodra dispatch werkt. Blokkeren is functieverwijdering en vraagt expliciet akkoord.
+- **B5 — Batchnummer bij dispatch:** systeem geeft het nummer uit bij dispatch (voorstel; batch zichtbaar als `gepland` met `bron = planner`), of pas bij start op het invoerscherm.
+
+## Open grenzen
+
+Geen migratie geschreven; schema blijft 0161. Geen Control Recipe, uitvoering, offline geldigheid of synchronisatie (fase 6). Geen ERP-koppeling (#6, fase 12). Geen formele ISA-conformiteit. Geen runtimebewijs, merge of release geclaimd.
