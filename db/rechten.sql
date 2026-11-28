@@ -1025,6 +1025,17 @@ BEGIN
  END IF;
 END $$;
 
+-- 0167: persoonlijke leesprojecties planning en werkvrijgave.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=167) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.planning_overview(boolean),
+     fabriek.planning_schedule_list(),
+     fabriek.planning_references(uuid),
+     fabriek.planning_job_detail(uuid) TO mes_app;
+ END IF;
+END $$;
+
 -- D100: controleer de geïnstalleerde SECURITY DEFINER-interface, niet alleen broncode.
 -- Een afwijkende eigenaar wordt niet automatisch gewijzigd: IT moet dit beoordelen.
 DO $$

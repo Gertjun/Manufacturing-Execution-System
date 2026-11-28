@@ -5190,6 +5190,45 @@ def main():
         con.execute("ROLLBACK")
         con.execute("RESET ROLE")
 
+    print("\n#117.4 leesprojecties en correctie vrijgegeven werk")
+    for signature in ("planning_overview(boolean)","planning_schedule_list()","planning_references(uuid)","planning_job_detail(uuid)"):
+        check("F5-117-A08 leesinterface "+signature.split("(")[0],val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
+    for signature in ("planning_can_read(uuid,uuid,uuid)","planning_job_json(uuid)"):
+        check("F5-117-N08 interne leeshulp afgesloten "+signature.split("(")[0],not val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
+    u1174={n:val("SELECT id FROM gebruiker WHERE gebruikersnaam=%s",("f119."+n,)) for n in ("planner","supervisor","sysadmin")}
+    p1174={n:val("SELECT session_proof FROM execution_session_login(%s,'fictief-f119',NULL)",("f119."+n,)) for n in u1174}
+    def bind1174(n): con.execute("SELECT execution_bind_transaction(%s,%s)",(p1174[n],u1174[n]))
+    con.execute("BEGIN")
+    try:
+        con.execute("SET LOCAL ROLE mes_app")
+        bind1174("supervisor")
+        ov=val("SELECT planning_overview(true)")
+        mine=[j for o in ov["orders"] for w in o["requests"] for j in w["jobs"] if j["id"] in cj]
+        check("F5-117-A08 overzicht toont batches met en zonder nummer",len(mine)==4 and all(j["batchnummer"] for j in mine))
+        check("F5-117-A08 exacte hoeveelheid als tekst in overzicht",all(j["planned_quantity"]=="1000" for j in mine))
+        bind1174("sysadmin")
+        check("F5-117-N07 technisch beheer ziet geen planning",val("SELECT planning_overview(true)")=={"orders":[]})
+        con.execute("SAVEPOINT r"); faalt("F5-117-N07 geen batchdetail zonder inzage","SELECT planning_job_detail(%s)",(cj[0],),sqlstate="42501"); con.execute("ROLLBACK TO SAVEPOINT r")
+        bind1174("planner")
+        jd=val("SELECT planning_job_detail(%s)",(cj[0],))
+        check("F5-119-A13 detail met historie, vrijgave en response",jd["history"][-1]["to_status"]=="dispatched" and len(jd["dispatches"])==1
+              and jd["responses"][0]["batch_status"]=="gepland")
+        con.execute("SAVEPOINT r")
+        faalt("F5-117-N08 geen directe leestoegang job_order voor app",
+              "SELECT planning_job_update(j.id,j.change_no,j.recipe_release_id,j.planned_quantity,j.measurement_unit_id,j.planned_start,j.planned_end,j.sequence) FROM (SELECT * FROM fabriek.job_order WHERE id=%s) j",(cj[0],),sqlstate="42501")
+        con.execute("ROLLBACK TO SAVEPOINT r")
+    finally:
+        con.execute("ROLLBACK")
+        con.execute("RESET ROLE")
+    con.execute("BEGIN")
+    try:
+        j=one("SELECT id,change_no,recipe_release_id,planned_quantity,measurement_unit_id,planned_start,planned_end,sequence FROM job_order WHERE id=%s",(cj[0],))
+        con.execute("SET LOCAL ROLE mes_app"); bind1174("planner")
+        faalt("F5-118-N10 wijziging zonder verschil op vrijgegeven werk geweigerd (status)","SELECT planning_job_update(%s,%s,%s,%s,%s,%s,%s,%s)",j,bevat="intrekking",sqlstate="55000")
+    finally:
+        con.execute("ROLLBACK")
+        con.execute("RESET ROLE")
+
     fout = [r for r in resultaten if not r[1]]
     print(f"\n{len(resultaten) - len(fout)} van {len(resultaten)} controles geslaagd")
     sys.exit(1 if fout else 0)

@@ -20,6 +20,7 @@ import lotRoutes from "./routes/lots.js";
 import beheerRoutes from "./routes/beheer.js";
 import analyseRoutes from "./routes/analyse.js";
 import planningRoutes from "./routes/planning.js";
+import workPlanningRoutes from "./routes/workPlanning.js";
 import wandschermRoutes from "./routes/wandscherm.js";
 import overdrachtRoutes from "./routes/overdracht.js";
 import pilotRoutes from "./routes/pilot.js";
@@ -140,6 +141,7 @@ export async function bouwApp({ db, jwtGeheim, logger = false, invoerMap, portaa
   await app.register(terugmeldingRoutes, { prefix: "/terugmeldingen" });
   await app.register(pilotRoutes, { prefix: "/pilot" });
   await app.register(planningRoutes, { prefix: "/planning" });
+  await app.register(workPlanningRoutes, { prefix: "/work-planning" });
   await app.register(wandschermRoutes, { prefix: "/wandscherm" });
   await app.register(overdrachtRoutes, { prefix: "/overdracht" });
   await app.register(meldingRoutes, { prefix: "/meldingen" });

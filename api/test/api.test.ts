@@ -3085,3 +3085,100 @@ describe("#115.6 middelenprojecties en beheercontracten", () => {
     await get("/resources/statuses",statusScoped,403);
   });
 });
+
+describe("#117.4/#118/#119 werkplanning en werkvrijgave API", () => {
+  test("orders, lots, batches, waarschuwingen, vrijgave met batchnummer, intrekking en annulering", async () => {
+    const prefix="mes.workplan.";
+    for (const [name,role] of [["planner","production_planner"],["supervisor","shift_supervisor"],["manager","manufacturing_manager"]] as const) {
+      await beheerDb.query("INSERT INTO fabriek.gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES ($1,'pending',fabriek.wachtwoord_hash('demo'))",[prefix+name]);
+      await beheerDb.query("INSERT INTO fabriek.authorization_grant(user_id,role_code) SELECT id,$2 FROM fabriek.gebruiker WHERE gebruikersnaam=$1",[prefix+name,role]);
+    }
+    const {rows:[{id:product}]}=await beheerDb.query("SELECT id FROM fabriek.product WHERE code='PRD-A'");
+    const {rows:[{id:planner}]}=await beheerDb.query("SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam=$1",[prefix+"planner"]);
+    // Eigenaarfixture: gebied, eenheid en een vrijgegeven receptrevisie (het MOC-/reviewpad is in fase 2 bewezen).
+    const c=await beheerDb.connect();
+    let hal:string, kg:string, rel:string;
+    try {
+      await c.query("BEGIN");
+      const q=async(sql:string,args:unknown[]=[])=>(await c.query(sql,args)).rows[0]?.id as string;
+      const ent=await q("INSERT INTO fabriek.equipment_hierarchy(code,name,level) VALUES ('WP-ENT','E','enterprise') RETURNING id");
+      const site=await q("INSERT INTO fabriek.equipment_hierarchy(code,name,level,parent_id) VALUES ('WP-SITE','S','site',$1) RETURNING id",[ent]);
+      hal=await q("INSERT INTO fabriek.equipment_hierarchy(code,name,level,parent_id) VALUES ('WP-HAL','Hal','area',$1) RETURNING id",[site]);
+      const dim=await q("INSERT INTO fabriek.quantity_dimension(length_exp,mass_exp,time_exp,current_exp,temperature_exp,amount_exp,luminous_exp) VALUES (0,1,0,0,0,0,0) ON CONFLICT DO NOTHING RETURNING id")
+        ?? await q("SELECT id FROM fabriek.quantity_dimension WHERE (length_exp,mass_exp,time_exp,current_exp,temperature_exp,amount_exp,luminous_exp)=(0,1,0,0,0,0,0)");
+      const kind=await q("INSERT INTO fabriek.quantity_kind(dimension_id,code,name,value_semantics) VALUES ($1,'WP-MASS','Massa','ratio') RETURNING id",[dim]);
+      kg=await q("INSERT INTO fabriek.measurement_unit(quantity_kind_id,code,symbol,name) VALUES ($1,'WP-KG','kg','Kilogram') RETURNING id",[kind]);
+      await c.query("SET LOCAL session_replication_role = replica");
+      const rec=await q("INSERT INTO fabriek.master_recipe(product_id,code,created_by) VALUES ($1,'WP-MAIN',$2) RETURNING id",[product,planner]);
+      const ver=await q("INSERT INTO fabriek.master_recipe_version(master_recipe_id,revision,name,created_by,lifecycle_status) VALUES ($1,1,'Fictief',$2,'released') RETURNING id",[rec,planner]);
+      await c.query("INSERT INTO fabriek.recipe_formula(recipe_version_id,reference_quantity,reference_unit,reference_unit_id) VALUES ($1,1000,'kg',$2)",[ver,kg]);
+      await c.query("INSERT INTO fabriek.recipe_lot_rule(recipe_version_id,nominal_batch_count,deviation_approval_required) VALUES ($1,4,false)",[ver]);
+      rel=await q("INSERT INTO fabriek.recipe_release(master_recipe_id,recipe_version_id,round_id,effective_from,released_at,released_by,reason) VALUES ($1,$2,gen_random_uuid(),'2026-01-01T00:00:00Z','2026-01-01T00:00:00Z',$3,'Fictief') RETURNING id",[rec,ver,planner]);
+      await c.query("COMMIT");
+    } finally { c.release(); }
+    const [pl,sv,mg,op]=[await login(prefix+"planner"),await login(prefix+"supervisor"),await login(prefix+"manager"),await login("mes.operator")];
+    const call=async(method:string,path:string,token:string,body?:object,status=200)=>{
+      const r=await verzoek(method,"/work-planning"+path,token,body);assert.equal(r.status,status,path+" "+JSON.stringify(r.body));return r.body;
+    };
+    assert.equal((await verzoek("GET","/work-planning/overview")).status,401);
+    await call("GET","/overview",op,undefined,200);
+    assert.deepEqual((await call("GET","/overview",op)).orders,[]);
+    const order={product_id:product,requested_quantity:"4000.500",measurement_unit_id:kg,due_at:"2027-05-31T04:00:00Z",priority:5,external_reference:null,description:""};
+    await call("POST","/orders",pl,{...order,requested_quantity:4000.5},400);
+    await call("POST","/orders",sv,order,403);
+    await call("POST","/orders",pl,{...order,actor_id:planner},400);
+    const o=await call("POST","/orders",pl,order,201);
+    assert.match(o.code,/^PO-\d{4}-\d{4}$/);
+    await call("POST",`/orders/${o.id}/release`,pl,{expected_change_no:0});
+    await call("POST",`/orders/${o.id}/release`,pl,{expected_change_no:0},409);
+    const refs=await call("GET",`/references/${product}`,pl);
+    assert.ok(refs.releases.some((r:any)=>r.id===rel && r.nominal_batch_count===4));
+    const wr=await call("POST","/requests",pl,{production_order_id:o.id,hierarchy_id:hal,norm_recipe_release_id:rel,nominal_batch_count:5,description:""},422);
+    assert.match(wr.fout,/lotregel/);
+    const r=await call("POST","/requests",pl,{production_order_id:o.id,hierarchy_id:hal,norm_recipe_release_id:rel,nominal_batch_count:4,description:"Lot"},201);
+    const job=(i:number)=>({work_request_id:r.id,recipe_release_id:rel,planned_quantity:"1000",measurement_unit_id:kg,
+      planned_start:`2027-05-0${i}T04:00:00Z`,planned_end:`2027-05-0${i}T12:00:00Z`,sequence:i});
+    const j1=await call("POST","/jobs",pl,job(1),201), j2=await call("POST","/jobs",pl,job(2),201), j3=await call("POST","/jobs",pl,job(3),201);
+    let ov=await call("GET","/overview",pl);
+    const jobs=()=>ov.orders.find((x:any)=>x.id===o.id).requests[0].jobs;
+    assert.deepEqual(jobs().map((j:any)=>[j.code,j.status,j.batchnummer]),[[j1.code,"planned",null],[j2.code,"planned",null],[j3.code,"planned",null]]);
+    assert.equal(jobs()[0].planned_quantity,"1000");
+    assert.deepEqual((await call("GET",`/jobs/${j1.id}/warnings`,pl)).warnings,[]);
+    await call("POST","/release-preview",pl,{job_order_ids:[j1.id]},403);
+    const pv=await call("POST","/release-preview",sv,{job_order_ids:[j1.id,j2.id]});
+    assert.deepEqual(pv.items.map((i:any)=>i.releasable),[true,true]);
+    const rel1={request_id:randomUUID(),job_order_ids:[j1.id,j2.id],expected_released_ids:[j1.id,j2.id],rush:false,reason:null,valid_until:null,password:"fout"};
+    await call("POST","/releases",sv,rel1,403);
+    assert.equal((await beheerDb.query("SELECT count(*)::int AS n FROM fabriek.inlogpoging WHERE lower(gebruikersnaam)=$1 AND uitkomst='mislukt'",[prefix+"supervisor"])).rows[0].n>=1,true);
+    await call("POST","/releases",sv,{...rel1,request_id:randomUUID(),rush:true,password:"demo"},422);
+    await call("POST","/releases",sv,{...rel1,request_id:randomUUID(),expected_released_ids:[j1.id],password:"demo"},409);
+    const out=await call("POST","/releases",sv,{...rel1,password:"demo"});
+    assert.equal(out.status,"completed");
+    const nrs=out.items.map((i:any)=>i.batchnummer);
+    assert.ok(nrs.every((n:string)=>/^B-\d{4}-\d{4}$/.test(n)) && nrs[0]!==nrs[1]);
+    const again=await call("POST","/releases",sv,{...rel1,password:"demo"});
+    assert.equal(again.status,"replayed"); assert.deepEqual(again.items.map((i:any)=>i.batchnummer).sort(),[...nrs].sort());
+    ov=await call("GET","/overview",pl);
+    assert.deepEqual(jobs().map((j:any)=>j.status),["dispatched","dispatched","planned"]);
+    assert.equal(jobs()[0].dispatch.released_by_name,prefix+"supervisor");
+    const {work_request_id:_w,...upd}=job(1);
+    await call("PATCH",`/jobs/${j1.id}`,pl,{...upd,expected_change_no:1,status:"planned"},400);
+    const frozen=await call("PATCH",`/jobs/${j1.id}`,pl,{...upd,expected_change_no:1},409);
+    assert.match(frozen.fout,/intrekking/);
+    await call("POST",`/jobs/${j1.id}/revoke`,pl,{expected_change_no:1,reason:"Herplannen",password:"demo"},403);
+    await call("POST",`/jobs/${j1.id}/revoke`,mg,{expected_change_no:1,reason:"Herplannen",password:"fout"},403);
+    const rv=await call("POST",`/jobs/${j1.id}/revoke`,mg,{expected_change_no:1,reason:"Herplannen",password:"demo"});
+    assert.equal(rv.batchnummer,nrs[0]);
+    const cn=await call("POST",`/jobs/${j2.id}/cancel-released`,sv,{expected_change_no:1,reason:"Vervalt",password:"demo"});
+    assert.equal(cn.status,"cancelled");
+    const detail=await call("GET",`/jobs/${j1.id}`,pl);
+    assert.deepEqual(detail.history.map((h:any)=>h.to_status),["planned","dispatched","planned"]);
+    assert.equal(detail.dispatches[0].revoke_reason,"Herplannen");
+    assert.equal(detail.responses[0].batchnummer,nrs[0]);
+    await call("POST",`/jobs/${j1.id}/cancel`,pl,{expected_change_no:2,reason:"x"},409);
+    await call("POST",`/orders/${o.id}/cancel`,pl,{expected_change_no:1,reason:"Open werk"},409);
+    await call("GET",`/jobs/${j1.id}`,op,undefined,403);
+    // Bestaande dagplanning blijft werken (D120).
+    assert.equal((await verzoek("GET","/planning/week",pl)).status!==404,true);
+  });
+});

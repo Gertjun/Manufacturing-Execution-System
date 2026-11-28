@@ -7,6 +7,8 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- #117.4: migratie 0167 en API `/work-planning` — overzicht van orders, lots en batches (ook nog zonder batchnummer), detail per batch met bezetting, waarschuwingen, historie en vrijgaven, en alle planning- en vrijgavehandelingen. De bestaande `/planning` blijft ongewijzigd. Foutmeldingen van databaseregels komen nu in gewone taal terug (ook bij bestaande eenheidscontroles). Correctie: een wijziging zonder verschil op vrijgegeven werk wordt geweigerd. OpenAPI bijgewerkt. Lokaal 2139/2139 databaseregels en 134/134 API.
+
 - #118.2–118.4: migratie 0166 — per batch middelen en personeel koppelen aan de receptvereisten. Een middel van de verkeerde klasse of buiten het gebied, of een persoon zonder geldige kwalificatie, wordt geweigerd. De planning toont waarschuwingen (onvolledige bezetting, geblokkeerd middel, te kleine of onbekende capaciteit, dubbel gebruik); de werkvrijgave blokkeert daarop. Lokaal 2126/2126 databaseregels.
 
 - D122 en #119.1: migratie 0165 — werkvrijgave. Bij de eerste vrijgave krijgt een batch zijn officiële nummer (zelfde notatie en reeks als nu); het nummer blijft bij intrekken, herplannen en opnieuw vrijgeven en wordt na annuleren nooit hergebruikt. Meerdere batches kunnen met één wachtwoord worden vrijgegeven, met vooraf een controle welke wel en niet, en per batch een eigen registratie. Intrekken en annuleren vragen wachtwoord en reden; gestart werk kan niet worden ingetrokken. De oude planning en het invoerscherm kunnen een vrijgegeven batch niet buiten de werkvrijgave om laten vervallen, verplaatsen of starten. Lokaal 2091/2091 databaseregels, inclusief gelijktijdige vrijgaven.
