@@ -95,7 +95,9 @@ function loginScherm() {
             // Tijdelijk wachtwoord (#76, D61): eerst een eigen wachtwoord; het tijdelijke token wordt niet bewaard.
             if (r.wachtwoordWijzigen) return wachtwoordScherm({ token: r.token, wachtwoord: ww.value });
             sessie.token = r.token;
-            location.hash = "#/";
+            // Staat de pagina al op #/, dan volgt geen hashchange: zelf opnieuw routeren.
+            if (location.hash === "#/") void route();
+            else location.hash = "#/";
           } catch (e) {
             fout.textContent =
               e instanceof ApiFout && e.status === 401 ? "Onjuiste gebruikersnaam of wachtwoord." : (e as Error).message;
