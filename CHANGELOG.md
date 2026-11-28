@@ -7,7 +7,9 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
-- #116.4: storingsnotities herbeoordeeld (D118). Bij het beëindigen van een processtapstilstand vraagt het invoerscherm geen notitie meer; herstelnotities horen bij de middelstilstand. Bestaande notities blijven zichtbaar met wie de stilstand beëindigde, en oudere pc's met een wachtrij kunnen nog een notitie meesturen. Hulp voor operators aangepast; flowtest controleert het venster zonder invoerveld. Lokaal: flow- en hulptest groen.
+- #116.4: storingsnotities herbeoordeeld (D118). Bij het beëindigen van een processtapstilstand vraagt het invoerscherm geen notitie meer; herstelnotities horen bij de middelstilstand. Bestaande notities blijven zichtbaar met wie de stilstand beëindigde, en oudere pc's met een wachtrij kunnen nog een notitie meesturen. Hulp voor operators aangepast; flowtest controleert het venster zonder invoerveld. Lokaal: flow- en hulptest groen. GitHub: flow 924 en Node22 925 op `0d0ce8e` groen.
+
+- #116.5: integratie- en auditreview Maintenance en middelenvereisten vastgelegd in de acceptatiecriteria (dekking per onderdeel, bewijs, resterende risico's).
 
 - #116.3e: migratie 0161 — de database weigert bij catalogusgebonden koppeling een andere eenheid dan de vastgelegde (capaciteit en equipmentschaalbron); voorheen werd een historische 10 kg na koppelen aan een gram-eigenschap stil 10 g (D117). SQL-capaciteitsregressies F4-116-C07 en eenheidsweigering F4-116-C06 toegevoegd, API-regressies (422, teller ongewijzigd) en OpenAPI-documentatietest voor de gekoppelde routes. `api/openapi.json` opnieuw gegenereerd (213 paden, inclusief fase 4). Lokaal op PostgreSQL 16: 1819/1819 SQL, 133/133 API, schema en migraties gelijk, upgrade 0035→161 en 0129→161, beheertools en security 16/16. GitHub op `d6c0987`: baseline 919 (PostgreSQL 18.7, zelfde uitkomsten plus Linux-laptoppakket, OpenAPI gelijk), Chrome 920 en Node22 921 groen; #116.3 technisch afgerond.
 
