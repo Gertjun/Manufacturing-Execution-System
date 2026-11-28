@@ -142,6 +142,9 @@ jobs:
           echo 'BEGIN_GENERATED_DATABASE'
           cat docs/DATABASE.md
           echo 'END_GENERATED_DATABASE'
+          # Exacte kopie van de momentopname in het log (D115), voor omgevingen zonder artefactdownload.
+          echo "BEGIN_GENERATED_ARCHIVE_SHA256 $(tar -C /tmp/mes-schema-documentatie --sort=name --owner=0 --group=0 --mtime=@0 -cf - . | sha256sum | cut -d' ' -f1)"
+          echo "BEGIN_GENERATED_ARCHIVE $(tar -C /tmp/mes-schema-documentatie --sort=name --owner=0 --group=0 --mtime=@0 -cf - . | gzip -n | base64 -w0)"
       - name: Bewaar gegenereerde momentopname (geen acceptatiebewijs)
         uses: actions/upload-artifact@v4
         with:
