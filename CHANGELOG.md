@@ -7,6 +7,8 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- Fase 5 integrale audit: migratie 0170 — de controle vooraf en het vrijgaveresultaat tonen voor batches buiten je bevoegdheid alleen nog 'geen bevoegdheid'. Databasedocumentatie (schema 0170, 123 tabellen, 275 verbanden) en het conceptuele datamodel met work schedules, lots (work requests), batches (job orders) en werkvrijgave bijgewerkt.
+
 - #119.2: migratie 0169 — het invoerscherm toont een batch uit de werkvrijgave alleen als startbaar zolang hij geldig is vrijgegeven; de operator start met het al toegekende batchnummer. Na intrekken verdwijnt de batch uit Klaar om te starten. Lokaal 2145/2145 databaseregels en 134/134 API.
 
 - #117.5: Planning-portaal — nieuw onderdeel Productieorders en werkvrijgave naast de bestaande dagplanning: orders, lots en batches plannen, middelen en personeel per batch koppelen met waarschuwingen, batches controleren en met één wachtwoord vrijgeven, intrekken en annuleren, en per batch de historie zien. Migratie 0168: menusignaal voor het onderdeel. Lokaal: Chrome-planning en formatentest groen.

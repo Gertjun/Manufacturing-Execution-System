@@ -5259,6 +5259,31 @@ def main():
         con.execute("ROLLBACK")
         con.execute("RESET ROLE")
 
+    print("\n#119 auditcorrectie 0170: geen planningsinformatie buiten eigen vrijgavescope")
+    con.execute("BEGIN")
+    try:
+        w_site=val("SELECT parent_id FROM equipment_hierarchy WHERE id=%s",(w_hal,))
+        w_hal_b=val("INSERT INTO equipment_hierarchy(code,name,level,parent_id) VALUES ('F1170-B','Hal B','area',%s) RETURNING id",(w_site,))
+        con.execute("INSERT INTO resource_area_scope(area_code,hierarchy_id) VALUES ('F1170-A',%s)",(w_hal,))
+        con.execute("INSERT INTO gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES ('f1170.sv','pending',wachtwoord_hash('fictief-f1170'))")
+        sv70=val("SELECT id FROM gebruiker WHERE gebruikersnaam='f1170.sv'")
+        con.execute("INSERT INTO authorization_grant(user_id,role_code,area_code) VALUES (%s,'shift_supervisor','F1170-A')",(sv70,))
+        con.execute("SET LOCAL ROLE mes_app"); bind1174("planner")
+        o=val("SELECT planning_order_create(%s,2000,%s,'2027-09-30 06:00+02',5,NULL,'')",(w_prod,w_kg))["id"]
+        con.execute("SELECT planning_order_release(%s,0)",(o,))
+        ja=val("SELECT planning_job_create((planning_request_create(%s,%s,%s,4,'')->>'id')::uuid,%s,1000,%s,'2027-09-01 06:00+02','2027-09-01 14:00+02',1)",(o,w_hal,w_rel,w_rel,w_kg))["id"]
+        jb=val("SELECT planning_job_create((planning_request_create(%s,%s,%s,4,'')->>'id')::uuid,%s,1000,%s,'2027-09-02 06:00+02','2027-09-02 14:00+02',1)",(o,w_hal_b,w_rel,w_rel,w_kg))["id"]
+        p70=val("SELECT session_proof FROM execution_session_login('f1170.sv','fictief-f1170',NULL)")
+        con.execute("SELECT execution_bind_transaction(%s,%s)",(p70,sv70))
+        pv=val("SELECT work_release_preview(%s::uuid[])",([ja,jb],))
+        check("F5-119-N19 eigen gebied: volledige controle",pv["items"][0]["releasable"] and pv["items"][0]["code"] is not None)
+        check("F5-119-N19 ander gebied: alleen geen bevoegdheid, geen code",pv["items"][1]["blockers"]==["no_permission"] and pv["items"][1]["code"] is None,str(pv))
+        out=val("SELECT work_release_confirmed(gen_random_uuid(),%s::uuid[],%s::uuid[],false,NULL,NULL,'fictief-f1170')",([ja,jb],[ja]))
+        check("F5-119-N19 gedeeltelijke vrijgave alleen binnen eigen gebied",[i["outcome"] for i in out["items"]]==["released","blocked"] and out["items"][1]["blockers"]==["no_permission"])
+    finally:
+        con.execute("ROLLBACK")
+        con.execute("RESET ROLE")
+
     fout = [r for r in resultaten if not r[1]]
     print(f"\n{len(resultaten) - len(fout)} van {len(resultaten)} controles geslaagd")
     sys.exit(1 if fout else 0)

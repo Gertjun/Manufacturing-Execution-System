@@ -169,9 +169,9 @@ def parse(source):
 
 CONCEPTUAL_GROUPS = (
     ("productie", "Recept, planning en productie-uitvoering", (
-        ("PRODUCT", "PRODUCTION_ORDER"),
-        ("MASTER_RECIPE", "JOB_ORDER"),
-        ("MASTER_RECIPE_VERSION",),
+        ("PRODUCT", "PRODUCTION_ORDER", "WORK_SCHEDULE"),
+        ("MASTER_RECIPE", "WORK_REQUEST"),
+        ("MASTER_RECIPE_VERSION", "JOB_ORDER", "JOB_DISPATCH"),
         ("RECIPE_PROCEDURAL_ELEMENT", "RECIPE_APPROVAL", "CONTROL_RECIPE"),
         ("CONTROL_RECIPE_REVISION", "EXECUTION"),
         ("STAPREGISTRATIE", "EBR_REVISION", "MATERIAL_TRANSFORMATION"),
