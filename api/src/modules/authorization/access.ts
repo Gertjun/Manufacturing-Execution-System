@@ -95,5 +95,13 @@ export async function permissionProjection(req: FastifyRequest) {
       return r?.allowed === true;
     });
   }
-  return { global, products, personal: req.user.rol !== "scherm", linkedPerson: !!person?.id, resourceCatalog, resourceStatus };
+  // #117.5: afzonderlijk menusignaal werkplanning, ook voor gebiedsgebonden grants.
+  let workPlanning = false;
+  if (req.user.rol !== "scherm" && req.user.sessionProof && !req.user.ww) {
+    workPlanning = await persoonlijkeTransactie(req.server.db, req, async tx => {
+      const {rows:[r]}=await tx.query<{allowed:boolean}>("SELECT planning_access() AS allowed");
+      return r?.allowed === true;
+    });
+  }
+  return { global, products, personal: req.user.rol !== "scherm", linkedPerson: !!person?.id, resourceCatalog, resourceStatus, workPlanning };
 }

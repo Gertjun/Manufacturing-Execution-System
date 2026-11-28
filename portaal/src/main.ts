@@ -8,6 +8,7 @@ import * as kwaliteit from "./kwaliteit/schermen";
 import * as productie from "./productie/schermen";
 import * as beheer from "./beheer/schermen";
 import * as planning from "./planning/schermen";
+import { werkvrijgave, batchBezetting } from "./planning/werkvrijgave";
 import * as engineering from "./engineering/schermen";
 import { middelen } from "./maintenance/middelen";
 import { capaciteiten, middelenstatus, werkstationkoppelingen, middelstilstand } from "./maintenance/inzetbaarheid";
@@ -268,7 +269,8 @@ async function route() {
   const deel = onderdeel || zichtbaar[0]?.pad || "";
   const alias = p.id === "productie" && ["stap","batch","lot"].includes(deel) ? "overzicht"
     : p.id === "kwaliteit" && deel === "certificaat" ? "lotpaspoort"
-    : p.id === "kwaliteit" && deel === "batch" ? "beoordelen" : deel;
+    : p.id === "kwaliteit" && deel === "batch" ? "beoordelen"
+    : p.id === "planning" && deel === "batch" ? "werkvrijgave" : deel;
   if (!zichtbaar.some(o => o.pad === alias)) return void (location.hash = "#/"+p.id);
   const a = arg ? decodeURIComponent(arg) : undefined;
   if (p.id === "maintenance") {
@@ -306,7 +308,7 @@ async function route() {
   }
   if (p.id === "planning") {
     const stuk = deel;
-    await tekenMenu(p.id, stuk);
+    await tekenMenu(p.id, stuk === "batch" ? "werkvrijgave" : stuk);
     const [, , , a1, a2] = location.hash.split("/").map(decodeURIComponent);
     switch (stuk) {
       case "week": return planning.week(a1);
@@ -316,6 +318,8 @@ async function route() {
       case "lots": return planning.lots();
       case "producten": return planning.producten(a1);
       case "capaciteit": return planning.capaciteit();
+      case "werkvrijgave": return werkvrijgave();
+      case "batch": return batchBezetting(a1);
       default: return void (location.hash = "#/planning");
     }
   }

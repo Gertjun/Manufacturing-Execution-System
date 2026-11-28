@@ -57,6 +57,8 @@ const routes: FastifyPluginAsyncTypebox = async app => {
   app.get("/overview", { preHandler: personalSession, schema: { tags,
     querystring: Type.Object({ include_closed: Type.Optional(Type.Boolean()) }, strict), response: { 200: Data } } },
     async req => fn(req, "SELECT planning_overview($1) AS data", [req.query.include_closed ?? false]));
+  app.get("/products", { preHandler: personalSession, schema: { tags, response: { 200: Type.Array(Data) } } },
+    async req => fn(req, "SELECT planning_products() AS data", []));
   app.get("/schedules", { preHandler: personalSession, schema: { tags, response: { 200: Type.Array(Data) } } },
     async req => fn(req, "SELECT planning_schedule_list() AS data", []));
   app.get("/references/:id", { preHandler: personalSession, schema: { tags, params: Params, response: { 200: Data } } },
