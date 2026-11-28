@@ -751,3 +751,18 @@ Bevindingen tijdens #116.3–116.5, hersteld: rechtenblok 0159 laadde niet (`DO 
 
 Resterende risico's en open punten (116.6): koppelen vervangt een afwijkende historische schaalbroncode door de catalogusdefinitie (samengestelde FK, D117); een offline beëindigde processtapstilstand heeft geen notitie meer (D118, Windows-praktijk); specifieke intrekking tijdens wachten op replay-lock (#115) nog niet afzonderlijk aangetoond; `docs/DATABASE.md` en technische diagrammen zijn momentopname 0129 en moeten vóór faseacceptatie via `schema-generatie` worden bijgewerkt; integrale testreview fase 4, `acceptatie-test` (Node 26, 8 viewports), Diagramcontrole en Windows-praktijkacceptatie open.
 
+## Fase 4 — integrale testreview vóór acceptatie (28 november 2026)
+
+Geïnventariseerd: alle door `tests.yml`, `documentatie.yml` en `diagrammen.yml` aangeroepen tests, `tests/test_schermen.sh` (17 schermscripts), fixtures (`tests/fixtures/scherm_grants.sql`, `db/seed_accounts_demo.sql`, testdata), schemaqueries en verwachtingen, getoetst aan D89–D118 en schema 0161. Niet aangeroepen: uitsluitend `portaal/e2e/demo.mjs` (historische browserdemo, bewust buiten scope, D99). De volledige acceptatie start `test_schermen.sh` in de uitgebreide matrix (8 formaten); triggers, base-ancestry en treebewijs ongewijzigd. Generatorindeling: alle 108 tabellen van schema 0161 zijn aan een diagramdomein toegewezen.
+
+Bevindingen en correcties:
+
+| Bevinding | Soort | Correctie |
+| --- | --- | --- |
+| Maintenance-schermen (`#/maintenance/*`) en scopemapping nooit met echte backend in schermformaten getest; navigatietest gebruikt een nagebootste API | Testdekking | Opgenomen in `formaten.mjs` met expliciete, na afloop ingetrokken fictieve rollen (geen automatische grants) |
+| Invoerscherm toonde op processtappen zonder middelencontext een rode foutmelding (403 op middelkeuzes) voor operators | Applicatie (regressie fase 4) | 403 = niet van toepassing: blok verborgen, server blijft weigeren; offline en andere fouten blijven zichtbaar; regressie F4-116.5 in `offline-rechten.mjs` |
+| Rolmatrix in `productie.mjs` miste Maintenance voor downtime-lezers (115.6e1) | Verouderde verwachting | Matrix volgens goedgekeurd ontwerp; `mes.security.a` blijft zonder portaal |
+| Rolgrants uit één schermtest lekten naar de volgende test in dezelfde dataset | Testontwerp | Rechten worden in `formaten.mjs` na afloop ingetrokken |
+
+Lokaal ontwikkelbewijs (PostgreSQL 16, Chrome): volledige `tests/test_schermen.sh` 17/17 in 8 formaten (528 s), B+ componenten, portaalnavigatie, CI-bewijsbeleid en rotatie 22/22, B+ contrast en accenten, `offline-rechten` 38 D101-controles. Geen testverzwakking; bedrijfsregeltests behouden. Resterende risico's: zie #116.5; daarnaast `docs/DATABASE.md` en diagrammen nog momentopname 0129 tot `schema-generatie`.
+

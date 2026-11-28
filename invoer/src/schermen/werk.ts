@@ -238,6 +238,9 @@ export async function middelstilstandBlok(s:Stap, opnieuw:()=>void, actueel:()=>
     choices=await stuur<MiddelKeuze[]>("GET",pad+"/keuzes?stapcode="+encodeURIComponent(s.code),undefined,{authorization:"Bearer "+token});
   }catch(e){
     if(!geldig())return null;
+    // 403: geen middelencontext voor dit werkstation of deze stap. Verwacht, geen fout voor de operator;
+    // de server blijft weigeren. Geen verbinding en andere fouten blijven zichtbaar.
+    if(e instanceof ApiFout&&e.status===403)return null;
     error.textContent=(e as Error).message;
     section.append(retry());return section;
   }

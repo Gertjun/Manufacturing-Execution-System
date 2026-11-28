@@ -7,6 +7,8 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- Fase 4 integrale testreview: Maintenance-schermen en scopemapping nu in de formatentest; het invoerscherm toont geen valse foutmelding meer op stappen zonder middelencontext (regressie uit fase 4); rolmatrix volgens 115.6e1; rollen uit de formatentest lekken niet meer naar volgende tests. Lokaal volledige schermsuite 17/17 in 8 formaten.
+
 - #116.4: storingsnotities herbeoordeeld (D118). Bij het beëindigen van een processtapstilstand vraagt het invoerscherm geen notitie meer; herstelnotities horen bij de middelstilstand. Bestaande notities blijven zichtbaar met wie de stilstand beëindigde, en oudere pc's met een wachtrij kunnen nog een notitie meesturen. Hulp voor operators aangepast; flowtest controleert het venster zonder invoerveld. Lokaal: flow- en hulptest groen. GitHub: flow 924 en Node22 925 op `0d0ce8e` groen.
 
 - #116.5: integratie- en auditreview Maintenance en middelenvereisten vastgelegd in de acceptatiecriteria (dekking per onderdeel, bewijs, resterende risico's).

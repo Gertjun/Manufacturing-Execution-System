@@ -70,14 +70,16 @@ try {
     const step={code:"PS1",naam:"Reactie",soort:"proces"};
     const eq={id:reg.id,code:"FICT-E",name:"Fictief middel",open_downtime_id:null};
     const sent=[];
-    let lose=true, fresh=true, refreshes=0, choiceReads=0;
+    let lose=true, fresh=true, refreshes=0, choiceReads=0, noContext=false;
     const originalFetch=window.fetch;
     const originalOnline=Object.getOwnPropertyDescriptor(navigator,"onLine");
     Object.defineProperty(navigator,"onLine",{configurable:true,get:()=>fresh});
     window.fetch=async(url,options)=>{
       if(url==="/auth/permissions")return originalFetch(url,options);
       if(url==="/stilstand/middelen/keuzes?stapcode=PS1"){
-        choiceReads++;return new Response(JSON.stringify([eq]));
+        choiceReads++;
+        if(noContext)return new Response(JSON.stringify({fout:"Geen geldige bevoegdheid voor deze handeling"}),{status:403});
+        return new Response(JSON.stringify([eq]));
       }
       if(url==="/stilstand/oorzaken")return new Response(JSON.stringify([{code:"STOR",naam:"Storing",categorie:"storing"}]));
       if(url==="/stilstand/middelen"&&options?.method==="POST"){
@@ -147,6 +149,12 @@ try {
       await render();
       check("F4-115-G geen gecachete middelkeuze offline",!button(screen,"Melden")&&screen.textContent.includes("Geen verbinding"));
       check("F4-115-G geen middelactie in IndexedDB",(await opslag.alle("wachtrij")).length===0);
+      // Phase 4 review: no resource context for this workstation/step (403) is not an operator error.
+      fresh=true;noContext=true;
+      const reads=choiceReads;
+      await render();
+      check("F4-116.5 geen middelencontext: geen blok en geen foutmelding",choiceReads===reads+1&&!screen.querySelector(".foutmelding")&&!screen.textContent.includes("Middelstilstand"));
+      noContext=false;
     }finally{
       window.fetch=originalFetch;
       if(originalOnline)Object.defineProperty(navigator,"onLine",originalOnline);

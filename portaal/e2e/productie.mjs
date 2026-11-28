@@ -289,16 +289,17 @@ try {
   await page.getByRole("heading",{name:"Inloggen",exact:true}).waitFor();
 
   // Verwachte bestemmingen uit de goedgekeurde rolgrants, niet uit het UI-register.
+  // Fase 4 (115.6e1): Maintenance toont Actuele middelstilstand bij downtime.read of maintenance.downtime.read.
   const matrix = {
-    "mes.operator":["invoer","productie","planning"],
-    "mes.supervisor":["invoer","productie","planning","nainvoeren"],
-    "mes.manager":["engineering","kwaliteit","productie","planning","beheer"],
+    "mes.operator":["invoer","maintenance","productie","planning"],
+    "mes.supervisor":["invoer","maintenance","productie","planning","nainvoeren"],
+    "mes.manager":["maintenance","engineering","kwaliteit","productie","planning","beheer"],
     "mes.planner":["productie","planning"],
     "mes.engineer":["engineering","planning","beheer"],
     "mes.eng.approver":["engineering"],
     "mes.quality":["invoer","kwaliteit"],
     "mes.quality.approver":["invoer","engineering","kwaliteit"],
-    "mes.maintenance":[],
+    "mes.maintenance":["maintenance"],
     "mes.system":["beheer"],
     "mes.security.a":[],
     "mes.security.b":[],
