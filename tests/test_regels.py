@@ -312,8 +312,10 @@ def main():
     check("Operator heeft uitvoeringsrecht", val("SELECT authorization_permits(%s,'execution.record',NULL,NULL,NULL)", (demo_operator,)))
     check("Operator heeft geen correctierecht", not val("SELECT authorization_permits(%s,'execution.correct',NULL,NULL,NULL)", (demo_operator,)))
 
-    check("Zeventien MES-rollen inclusief afzonderlijke statusinzage",
-          val("SELECT count(*) FROM authorization_role") == 17 and
+    check("Achttien MES-rollen inclusief afzonderlijke statusinzage en werkvrijgavedelegatie",
+          val("SELECT count(*) FROM authorization_role") == 18 and
+          val("SELECT domain FROM authorization_role WHERE code='work_release_delegate'")=="operations" and
+          val("SELECT count(*) FROM authorization_grant WHERE role_code='work_release_delegate'")==0 and
           val("SELECT domain FROM authorization_role WHERE code='resource_status_reader'")=="maintenance" and
           val("SELECT count(*) FROM authorization_grant WHERE role_code='resource_status_reader'")==0 and
           val("SELECT domain FROM authorization_role WHERE code='resource_status_manager'")=="maintenance" and
@@ -4392,9 +4394,8 @@ def main():
         planner=val("SELECT id FROM gebruiker WHERE gebruikersnaam='f117.planner'")
         prod=val("SELECT id FROM product WHERE actief ORDER BY code LIMIT 1")
         other_prod=val("SELECT id FROM product WHERE actief AND id<>%s ORDER BY code LIMIT 1",(prod,))
-        dim=val("INSERT INTO quantity_dimension(length_exp,mass_exp,time_exp,current_exp,temperature_exp,amount_exp,luminous_exp) VALUES (0,1,0,0,0,0,0) ON CONFLICT DO NOTHING RETURNING id")
-        if dim is None:
-            dim=val("SELECT id FROM quantity_dimension WHERE (length_exp,mass_exp,time_exp,current_exp,temperature_exp,amount_exp,luminous_exp)=(0,1,0,0,0,0,0)")
+        row=one("SELECT id FROM quantity_dimension WHERE (length_exp,mass_exp,time_exp,current_exp,temperature_exp,amount_exp,luminous_exp)=(0,1,0,0,0,0,0)")
+        dim=row[0] if row else val("INSERT INTO quantity_dimension(length_exp,mass_exp,time_exp,current_exp,temperature_exp,amount_exp,luminous_exp) VALUES (0,1,0,0,0,0,0) RETURNING id")
         kind=val("INSERT INTO quantity_kind(dimension_id,code,name,value_semantics) VALUES (%s,'F117-MASS','Massa','ratio') RETURNING id",(dim,))
         kg=val("INSERT INTO measurement_unit(quantity_kind_id,code,symbol,name) VALUES (%s,'F117-KG','kg','Kilogram') RETURNING id",(kind,))
         t0="2026-12-15 10:00+01"
@@ -4509,6 +4510,307 @@ def main():
             con.execute("ROLLBACK TO SAVEPOINT f117h"); con.execute("RELEASE SAVEPOINT f117h")
     finally:
         con.execute("ROLLBACK")
+
+    print("\n#117.3 rechten en persoonlijk planningsbeheer (D121)")
+    matrix=set(con.execute("""SELECT rp.role_code,rp.permission_code FROM authorization_role_permission rp
+        WHERE rp.permission_code IN ('planning.read','planning.order.manage','planning.schedule.manage','dispatch.release','dispatch.revoke')""").fetchall())
+    check("F5-117-A06 rolmatrix werkvrijgave volgens D121",matrix=={
+        ("production_planner","planning.read"),("shift_supervisor","planning.read"),("manufacturing_manager","planning.read"),
+        ("production_planner","planning.order.manage"),("production_planner","planning.schedule.manage"),
+        ("shift_supervisor","dispatch.release"),("work_release_delegate","dispatch.release"),
+        ("shift_supervisor","dispatch.revoke"),("manufacturing_manager","dispatch.revoke")},str(sorted(matrix)))
+    check("F5-117-A06 werkvrijgave los van recept- en kwaliteitsvrijgave",
+          val("""SELECT count(*) FROM authorization_role_permission WHERE permission_code IN ('dispatch.release','dispatch.revoke')
+                 AND role_code IN (SELECT role_code FROM authorization_role_permission WHERE permission_code IN ('recipe.release','inspection.decide'))""")==0)
+    check("F5-117-A06 geen technische of securityrol met planningsrecht",
+          val("""SELECT count(*) FROM authorization_role_permission rp JOIN authorization_role r ON r.code=rp.role_code
+                 WHERE r.domain IN ('technical','security') AND (rp.permission_code LIKE 'planning.%%' OR rp.permission_code LIKE 'dispatch.%%')""")==0)
+    f117_app=("planning_order_create(uuid,numeric,uuid,timestamptz,integer,text,text)","planning_order_update(uuid,integer,numeric,uuid,timestamptz,integer,text,text)",
+              "planning_order_release(uuid,integer)","planning_order_close(uuid,integer,text)","planning_order_cancel(uuid,integer,text)",
+              "planning_schedule_create(uuid,timestamptz,timestamptz,text)","planning_schedule_update(uuid,integer,timestamptz,timestamptz,text)",
+              "planning_schedule_revise(uuid,integer,timestamptz,timestamptz,text)","planning_schedule_publish(uuid,integer)","planning_schedule_cancel(uuid,integer,text)")
+    for signature in f117_app:
+        check("F5-117-A06 beperkte app-interface "+signature.split("(")[0],val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
+    for signature in ("planning_actor(text,uuid,uuid)","planning_area_code(uuid)","planning_order_lock(uuid,integer)","planning_order_transition(uuid,integer,text,text)","planning_schedule_lock(uuid,integer)"):
+        check("F5-117-N08 interne helper afgesloten "+signature.split("(")[0],not val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
+    con.execute("BEGIN")
+    try:
+        names=("planner","scoped","supervisor","manager","delegate","sysadmin","areaplanner")
+        for name in names:
+            con.execute("INSERT INTO gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES (%s,'pending',wachtwoord_hash('fictief-f1173'))",("f1173."+name,))
+        act={n:val("SELECT id FROM gebruiker WHERE gebruikersnaam=%s",("f1173."+n,)) for n in names}
+        prod=val("SELECT id FROM product WHERE actief ORDER BY code LIMIT 1")
+        other_prod=val("SELECT id FROM product WHERE actief AND id<>%s ORDER BY code LIMIT 1",(prod,))
+        con.execute("""INSERT INTO authorization_grant(user_id,role_code) VALUES (%s,'production_planner'),(%s,'shift_supervisor'),
+                       (%s,'manufacturing_manager'),(%s,'work_release_delegate'),(%s,'system_administrator')""",
+                    (act["planner"],act["supervisor"],act["manager"],act["manager"],act["sysadmin"]))
+        con.execute("INSERT INTO authorization_grant(user_id,role_code,product_id) VALUES (%s,'production_planner',%s)",(act["scoped"],prod))
+        con.execute("INSERT INTO authorization_grant(user_id,role_code,area_code) VALUES (%s,'production_planner','F1173-HAL')",(act["areaplanner"],))
+        con.execute("INSERT INTO authorization_grant(user_id,role_code) VALUES (%s,'production_planner')",(act["delegate"],))
+        con.execute("INSERT INTO authorization_grant(user_id,role_code) VALUES (%s,'work_release_delegate')",(act["delegate"],))
+        check("F5-117-A06 planner zonder delegatie geeft geen werk vrij",
+              not val("SELECT authorization_permits(%s,'dispatch.release',NULL,NULL,NULL)",(act["planner"],)) and
+              not val("SELECT authorization_permits(%s,'dispatch.revoke',NULL,NULL,NULL)",(act["planner"],)))
+        check("F5-117-A06 planner met afzonderlijke grant geeft vrij, trekt niet in",
+              val("SELECT authorization_permits(%s,'dispatch.release',NULL,NULL,NULL)",(act["delegate"],)) and
+              not val("SELECT authorization_permits(%s,'dispatch.revoke',NULL,NULL,NULL)",(act["delegate"],)))
+        check("F5-117-A06 supervisor geeft vrij en trekt in",
+              val("SELECT authorization_permits(%s,'dispatch.release',NULL,NULL,NULL) AND authorization_permits(%s,'dispatch.revoke',NULL,NULL,NULL)",(act["supervisor"],)*2))
+        check("F5-117-A06 manager trekt in en geeft alleen met afzonderlijke grant vrij",
+              val("SELECT authorization_permits(%s,'dispatch.revoke',NULL,NULL,NULL) AND authorization_permits(%s,'dispatch.release',NULL,NULL,NULL)",(act["manager"],)*2))
+        con.execute("SAVEPOINT f1173m")
+        con.execute("UPDATE authorization_grant SET revoked_at=now() WHERE user_id=%s AND role_code='work_release_delegate'",(act["manager"],))
+        check("F5-117-A06 manager zonder delegatie geeft niet vrij",not val("SELECT authorization_permits(%s,'dispatch.release',NULL,NULL,NULL)",(act["manager"],)))
+        con.execute("ROLLBACK TO SAVEPOINT f1173m"); con.execute("RELEASE SAVEPOINT f1173m")
+        check("F5-117-A06 technisch beheer zonder planningsrecht",
+              not val("SELECT authorization_permits(%s,'planning.order.manage',NULL,NULL,NULL) OR authorization_permits(%s,'dispatch.release',NULL,NULL,NULL)",(act["sysadmin"],)*2))
+        row=one("SELECT id FROM quantity_dimension WHERE (length_exp,mass_exp,time_exp,current_exp,temperature_exp,amount_exp,luminous_exp)=(0,1,0,0,0,0,0)")
+        dim=row[0] if row else val("INSERT INTO quantity_dimension(length_exp,mass_exp,time_exp,current_exp,temperature_exp,amount_exp,luminous_exp) VALUES (0,1,0,0,0,0,0) RETURNING id")
+        kind=val("INSERT INTO quantity_kind(dimension_id,code,name,value_semantics) VALUES (%s,'F1173-MASS','Massa','ratio') RETURNING id",(dim,))
+        kg=val("INSERT INTO measurement_unit(quantity_kind_id,code,symbol,name) VALUES (%s,'F1173-KG','kg','Kilogram') RETURNING id",(kind,))
+        ent=val("INSERT INTO equipment_hierarchy(code,name,level) VALUES ('F1173-ENT','Enterprise','enterprise') RETURNING id")
+        site=val("INSERT INTO equipment_hierarchy(code,name,level,parent_id) VALUES ('F1173-SITE','Site','site',%s) RETURNING id",(ent,))
+        hal=val("INSERT INTO equipment_hierarchy(code,name,level,parent_id) VALUES ('F1173-A','Hal A','area',%s) RETURNING id",(site,))
+        cell=val("INSERT INTO equipment_hierarchy(code,name,level,parent_id) VALUES ('F1173-A1','Cel A1','cell',%s) RETURNING id",(hal,))
+        hal_b=val("INSERT INTO equipment_hierarchy(code,name,level,parent_id) VALUES ('F1173-B','Hal B','area',%s) RETURNING id",(site,))
+        con.execute("INSERT INTO resource_area_scope(area_code,hierarchy_id) VALUES ('F1173-HAL',%s)",(hal,))
+        def d1173(label,query,params=(),state="42501",bevat=""):
+            con.execute("SAVEPOINT f1173")
+            try:
+                faalt(label,query,params,bevat=bevat,sqlstate=state)
+            finally:
+                con.execute("ROLLBACK TO SAVEPOINT f1173"); con.execute("RELEASE SAVEPOINT f1173")
+        con.execute("SET LOCAL ROLE mes_app")
+        con.execute("SELECT set_config('fabriek.execution_proof','',true)")
+        create="SELECT planning_order_create(%s,%s,%s,%s,5,%s,%s)"
+        d1173("F5-117-N07 zonder persoonlijk bewijs geweigerd",create,(prod,"10",kg,"2027-02-01 06:00+01",None,""))
+        proofs={n:val("SELECT session_proof FROM execution_session_login(%s,'fictief-f1173',NULL)",("f1173."+n,)) for n in names}
+        def bind(n): con.execute("SELECT execution_bind_transaction(%s,%s)",(proofs[n],act[n]))
+        def als_eigenaar(sql,p=()):
+            con.execute("RESET ROLE")
+            try:
+                return one(sql,p)
+            finally:
+                con.execute("SET LOCAL ROLE mes_app")
+        d1173("F5-117-N08 directe insert als mes_app geweigerd","INSERT INTO production_order(product_id,requested_quantity,measurement_unit_id,due_at,priority,created_by) VALUES (%s,1,%s,now(),5,%s)",(prod,kg,act["planner"]))
+        for n in ("supervisor","manager","sysadmin"):
+            bind(n); d1173("F5-117-N07 "+n+" maakt geen productieorder",create,(prod,"10",kg,"2027-02-01 06:00+01",None,""))
+        bind("planner")
+        r=val(create,(prod,"10.250",kg,"2027-02-01 06:00+01","  EXT-0001  ","Fictieve vraag"))
+        oid=r["id"]
+        check("F5-117-A06 planner maakt order met uitgegeven code",r["change_no"]==0 and r["code"].startswith("PO-"))
+        check("F5-117-A01 externe referentie getrimd en hoeveelheid exact",
+              als_eigenaar("SELECT external_reference,requested_quantity::text,created_by FROM production_order WHERE id=%s",(oid,))==("EXT-0001","10.250",act["planner"]))
+        check("F5-117-A05 persoonlijke audit bij aanmaak",
+              als_eigenaar("SELECT count(*) FROM config_log WHERE tabel='production_order' AND record_id=%s AND actor_user_id=%s AND actor_origin='personal'",(oid,act["planner"]))[0]==1)
+        bind("scoped")
+        d1173("F5-117-N07 productscope: ander product geweigerd",create,(other_prod,"1",kg,"2027-02-01 06:00+01",None,""))
+        own=val(create,(prod,"2",kg,"2027-02-02 06:00+01",None,""))["id"]
+        check("F5-117-A06 productscope: eigen product toegestaan",own is not None)
+        bind("planner")
+        other=val(create,(other_prod,"3",kg,"2027-02-03 06:00+01",None,""))["id"]
+        bind("scoped")
+        d1173("F5-117-N07 productscope: order van ander product niet wijzigen","SELECT planning_order_update(%s,0,4,%s,%s,5,NULL,'')",(other,kg,"2027-02-03 06:00+01"))
+        bind("planner")
+        d1173("F5-117-N06 verouderde teller bij wijzigen","SELECT planning_order_update(%s,5,11,%s,%s,5,NULL,'')",(oid,kg,"2027-02-01 06:00+01"),"40001")
+        d1173("F5-117-N01 nulhoeveelheid bij wijzigen","SELECT planning_order_update(%s,0,0,%s,%s,5,NULL,'')",(oid,kg,"2027-02-01 06:00+01"),"23514")
+        check("F5-117-A05 conceptwijziging zonder wachtwoord",val("SELECT planning_order_update(%s,0,11.5,%s,%s,4,NULL,'Aangepast')",(oid,kg,"2027-02-01 06:00+01"))==1)
+        check("F5-117-A05 vrijgeven voor planning",val("SELECT planning_order_release(%s,1)",(oid,))==2)
+        d1173("F5-117-A01 hoeveelheid vast na vrijgave","SELECT planning_order_update(%s,2,12,%s,%s,4,NULL,'')",(oid,kg,"2027-02-01 06:00+01"),"55000")
+        check("F5-117-A05 vervaldatum na vrijgave aanpasbaar",val("SELECT planning_order_update(%s,2,11.5,%s,%s,3,NULL,'Later')",(oid,kg,"2027-02-05 06:00+01"))==3)
+        d1173("F5-117-A05 annuleren zonder reden","SELECT planning_order_cancel(%s,3,'  ')",(oid,),"23514")
+        d1173("F5-117-A05 concept niet afsluiten","SELECT planning_order_close(%s,0,NULL)",(own,),"22023")
+        check("F5-117-A05 annuleren met reden",val("SELECT planning_order_cancel(%s,3,'Fictief vervallen vraag')",(oid,))==4)
+        con.execute("SET CONSTRAINTS ALL IMMEDIATE"); con.execute("SET CONSTRAINTS ALL DEFERRED")
+        con.execute("RESET ROLE")
+        check("F5-117-A05 historieketen met persoonlijke actor",
+              con.execute("SELECT coalesce(from_status,'-'),to_status,changed_by=%s,reason FROM production_order_status_history WHERE production_order_id=%s ORDER BY change_no",(act["planner"],oid)).fetchall()
+              ==[("-","draft",True,None),("draft","released",True,None),("released","cancelled",True,"Fictief vervallen vraag")])
+        con.execute("UPDATE authorization_grant SET revoked_at=now() WHERE user_id=%s AND role_code='production_planner'",(act["scoped"],))
+        con.execute("SET LOCAL ROLE mes_app")
+        bind("scoped")
+        d1173("F5-117-N07 ingetrokken grant geweigerd","SELECT planning_order_update(%s,0,5,%s,%s,5,NULL,'')",(own,kg,"2027-02-02 06:00+01"))
+
+        # Schedules met gebiedsscope uit de expliciete mapping.
+        sc="SELECT planning_schedule_create(%s,%s,%s,%s)"
+        bind("areaplanner")
+        w1=val(sc,(hal,"2027-03-01 00:00+01","2027-03-08 00:00+01","Week 9"))["id"]
+        wc=val(sc,(cell,"2027-03-01 00:00+01","2027-03-08 00:00+01",""))["id"]
+        check("F5-117-A06 gebiedsscope geldt ook voor onderliggende cel",wc is not None)
+        d1173("F5-117-N07 gebied zonder mapping buiten scope",sc,(hal_b,"2027-03-01 00:00+01","2027-03-08 00:00+01",""))
+        d1173("F5-117-N07 gebiedsplanner zonder area-context op siteniveau",sc,(site,"2027-03-01 00:00+01","2027-03-08 00:00+01",""))
+        bind("planner")
+        d1173("F5-117-A03 schedule op siteniveau geweigerd",sc,(site,"2027-03-01 00:00+01","2027-03-08 00:00+01",""),"23514")
+        bind("areaplanner")
+        bind("supervisor")
+        d1173("F5-117-N07 supervisor beheert geen schedule","SELECT planning_schedule_publish(%s,0)",(w1,))
+        bind("areaplanner")
+        check("F5-117-A03 publiceren zonder wachtwoord",val("SELECT planning_schedule_publish(%s,0)",(w1,))==1)
+        d1173("F5-117-N05 gepubliceerd niet wijzigen","SELECT planning_schedule_update(%s,1,%s,%s,'x')",(w1,"2027-03-01 00:00+01","2027-03-09 00:00+01"),"55000")
+        w2=val("SELECT planning_schedule_revise(%s,1,%s,%s,'Week 9 herzien')",(w1,"2027-03-01 00:00+01","2027-03-08 00:00+01"))
+        check("F5-117-A03 revisie als nieuw concept",w2["revision"]==2)
+        check("F5-117-A03 publiceren vervangt voorganger",val("SELECT planning_schedule_publish(%s,0)",(w2["id"],))==1)
+        con.execute("SET CONSTRAINTS ALL IMMEDIATE"); con.execute("SET CONSTRAINTS ALL DEFERRED")
+        check("F5-117-A03 voorganger vervangen met reden",
+              als_eigenaar("SELECT s.status,h.reason FROM work_schedule s JOIN work_schedule_status_history h ON h.work_schedule_id=s.id AND h.to_status='superseded' WHERE s.id=%s",(w1,))
+              ==("superseded","Vervangen door "+w2["code"]))
+        d1173("F5-117-A03 concept annuleren zonder reden","SELECT planning_schedule_cancel(%s,0,'')",(wc,),"23514")
+        check("F5-117-A03 concept annuleren met reden",val("SELECT planning_schedule_cancel(%s,0,'Fictief niet nodig')",(wc,))==1)
+        bind("planner")
+        d1173("F5-117-N04 overlap via persoonlijk pad geweigerd","SELECT planning_schedule_publish(((planning_schedule_create(%s,%s,%s,''))->>'id')::uuid,0)",(hal,"2027-03-07 00:00+01","2027-03-10 00:00+01"),"23P01")
+    finally:
+        con.execute("ROLLBACK")
+        con.execute("RESET ROLE")
+
+    print("\n#118.1 work requests (lot) en job orders (batch) (D121)")
+    for table in ("work_request","work_request_status_history","job_order","job_order_status_history"):
+        for privilege in ("SELECT","INSERT","UPDATE","DELETE"):
+            check("F5-118-N08 geen directe "+privilege+" "+table,
+                  not val("SELECT has_table_privilege('mes_app',%s,%s)",("fabriek."+table,privilege)))
+    for signature in ("planning_request_create(uuid,uuid,uuid,integer,text)","planning_request_update(uuid,integer,text,text)",
+                      "planning_request_cancel(uuid,integer,text)","planning_job_create(uuid,uuid,numeric,uuid,timestamptz,timestamptz,integer)",
+                      "planning_job_update(uuid,integer,uuid,numeric,uuid,timestamptz,timestamptz,integer)","planning_job_cancel(uuid,integer,text)"):
+        check("F5-118-A06 beperkte app-interface "+signature.split("(")[0],val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
+    for signature in ("planning_request_lock(uuid,integer)","planning_job_lock(uuid,integer)","planning_release_context(uuid)"):
+        check("F5-118-N08 interne helper afgesloten "+signature.split("(")[0],not val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
+    con.execute("BEGIN")
+    try:
+        names=("planner","areaplanner","supervisor")
+        for name in names:
+            con.execute("INSERT INTO gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES (%s,'pending',wachtwoord_hash('fictief-f118'))",("f118."+name,))
+        act={n:val("SELECT id FROM gebruiker WHERE gebruikersnaam=%s",("f118."+n,)) for n in names}
+        con.execute("INSERT INTO authorization_grant(user_id,role_code) VALUES (%s,'production_planner'),(%s,'shift_supervisor')",(act["planner"],act["supervisor"]))
+        con.execute("INSERT INTO authorization_grant(user_id,role_code,area_code) VALUES (%s,'production_planner','F118-HAL')",(act["areaplanner"],))
+        prod=val("SELECT id FROM product WHERE actief ORDER BY code LIMIT 1")
+        other_prod=val("SELECT id FROM product WHERE actief AND id<>%s ORDER BY code LIMIT 1",(prod,))
+        row=one("SELECT id FROM quantity_dimension WHERE (length_exp,mass_exp,time_exp,current_exp,temperature_exp,amount_exp,luminous_exp)=(0,1,0,0,0,0,0)")
+        dim=row[0] if row else val("INSERT INTO quantity_dimension(length_exp,mass_exp,time_exp,current_exp,temperature_exp,amount_exp,luminous_exp) VALUES (0,1,0,0,0,0,0) RETURNING id")
+        kind=val("INSERT INTO quantity_kind(dimension_id,code,name,value_semantics) VALUES (%s,'F118-MASS','Massa','ratio') RETURNING id",(dim,))
+        kg=val("INSERT INTO measurement_unit(quantity_kind_id,code,symbol,name) VALUES (%s,'F118-KG','kg','Kilogram') RETURNING id",(kind,))
+        g=val("INSERT INTO measurement_unit(quantity_kind_id,code,symbol,name) VALUES (%s,'F118-G','g','Gram') RETURNING id",(kind,))
+        ent=val("INSERT INTO equipment_hierarchy(code,name,level) VALUES ('F118-ENT','Enterprise','enterprise') RETURNING id")
+        site=val("INSERT INTO equipment_hierarchy(code,name,level,parent_id) VALUES ('F118-SITE','Site','site',%s) RETURNING id",(ent,))
+        hal=val("INSERT INTO equipment_hierarchy(code,name,level,parent_id) VALUES ('F118-A','Hal A','area',%s) RETURNING id",(site,))
+        hal_b=val("INSERT INTO equipment_hierarchy(code,name,level,parent_id) VALUES ('F118-B','Hal B','area',%s) RETURNING id",(site,))
+        con.execute("INSERT INTO resource_area_scope(area_code,hierarchy_id) VALUES ('F118-HAL',%s)",(hal,))
+        # Eigenaarfixture: vrijgegeven receptrevisies zonder het volledige MOC-/reviewpad (fase 2 heeft
+        # dat afzonderlijk bewezen). Triggers uitsluitend tijdens het klaarzetten uit; daarna gelden alle regels.
+        con.execute("SET LOCAL session_replication_role = replica")
+        def recipe(product,code):
+            return val("INSERT INTO master_recipe(product_id,code,created_by) VALUES (%s,%s,%s) RETURNING id",(product,code,act["planner"]))
+        def version(rec,rev,nominal,unit=None):
+            v=val("INSERT INTO master_recipe_version(master_recipe_id,revision,name,created_by,lifecycle_status) VALUES (%s,%s,'Fictief',%s,'released') RETURNING id",(rec,rev,act["planner"]))
+            con.execute("INSERT INTO recipe_formula(recipe_version_id,reference_quantity,reference_unit,reference_unit_id) VALUES (%s,1000,'kg',%s)",(v,unit or kg))
+            con.execute("INSERT INTO recipe_lot_rule(recipe_version_id,nominal_batch_count,deviation_approval_required) VALUES (%s,%s,false)",(v,nominal))
+            return v
+        def release(rec,v,eff,rel):
+            return val("INSERT INTO recipe_release(master_recipe_id,recipe_version_id,round_id,effective_from,released_at,released_by,reason) VALUES (%s,%s,gen_random_uuid(),%s,%s,%s,'Fictieve vrijgave') RETURNING id",(rec,v,eff,rel,act["planner"]))
+        main=recipe(prod,"F118-MAIN")
+        v1=version(main,1,4); v2=version(main,2,4); v3=version(main,3,4)
+        r1=release(main,v1,"2026-01-01 00:00+01","2026-01-01 00:00+01")
+        r2=release(main,v2,"2027-03-15 00:00+01","2026-11-01 00:00+01")
+        r3=release(main,v3,"2027-05-01 00:00+01","2026-11-02 00:00+01")
+        alt=recipe(prod,"F118-ALT"); va=version(alt,1,6); ra=release(alt,va,"2026-01-01 00:00+01","2026-01-01 00:00+01")
+        wd=recipe(prod,"F118-WD"); vw=version(wd,1,4); rw=release(wd,vw,"2026-01-01 00:00+01","2026-01-01 00:00+01")
+        con.execute("INSERT INTO recipe_release_withdrawal(release_id,withdrawn_at,withdrawn_by,reason) VALUES (%s,'2026-06-01 00:00+01',%s,'Fictief ingetrokken')",(rw,act["planner"]))
+        oth=recipe(other_prod,"F118-OTHER"); vo=version(oth,1,4); ro=release(oth,vo,"2026-01-01 00:00+01","2026-01-01 00:00+01")
+        gr=recipe(prod,"F118-GRAM"); vg=version(gr,1,4,unit=g); rg=release(gr,vg,"2026-01-01 00:00+01","2026-01-01 00:00+01")
+        con.execute("INSERT INTO recipe_compatibility_rule(recipe_version_id,other_recipe_version_id,reason) VALUES (%s,%s,'Fictief niet mengen')",(v2,v1))
+        con.execute("SET LOCAL session_replication_role = origin")
+        def d118(label,query,params=(),state="42501",bevat=""):
+            con.execute("SAVEPOINT f118")
+            try:
+                faalt(label,query,params,bevat=bevat,sqlstate=state)
+            finally:
+                con.execute("ROLLBACK TO SAVEPOINT f118"); con.execute("RELEASE SAVEPOINT f118")
+        con.execute("SET LOCAL ROLE mes_app")
+        proofs={n:val("SELECT session_proof FROM execution_session_login(%s,'fictief-f118',NULL)",("f118."+n,)) for n in names}
+        def bind(n): con.execute("SELECT execution_bind_transaction(%s,%s)",(proofs[n],act[n]))
+        def eigen(sql,p=()):
+            con.execute("RESET ROLE")
+            try:
+                return one(sql,p)
+            finally:
+                con.execute("SET LOCAL ROLE mes_app")
+        bind("planner")
+        o=val("SELECT planning_order_create(%s,4000,%s,'2027-03-31 06:00+01',5,NULL,'')",(prod,kg))["id"]
+        rq="SELECT planning_request_create(%s,%s,%s,%s,%s)"
+        d118("F5-118-N02 work request bij conceptorder geweigerd",rq,(o,hal,r1,4,""),"55000")
+        con.execute("SELECT planning_order_release(%s,0)",(o,))
+        d118("F5-118-N02 lotnorm wijkt af van lotregel",rq,(o,hal,r1,5,""),"23514")
+        d118("F5-118-N03 lotnorm van ander product",rq,(o,hal,ro,4,""),"23514")
+        d118("F5-118-N02 lotnorm van ingetrokken vrijgave",rq,(o,hal,rw,4,""),"23514")
+        bind("areaplanner")
+        d118("F5-118-N07 gebied buiten scope",rq,(o,hal_b,r1,4,""))
+        wr=val(rq,(o,hal,r1,4,"Lot 1"))
+        check("F5-118-A01 work request met uitgegeven code en expliciete lotnorm",wr["code"].startswith("WR-") and eigen("SELECT nominal_batch_count,norm_recipe_release_id FROM work_request WHERE id=%s",(wr["id"],))==(4,r1))
+        bind("supervisor")
+        jc="SELECT planning_job_create(%s,%s,%s,%s,%s,%s,%s)"
+        d118("F5-118-N07 supervisor plant geen batch",jc,(wr["id"],r1,"1000",kg,"2027-03-01 06:00+01","2027-03-01 14:00+01",1))
+        bind("planner")
+        j1=val(jc,(wr["id"],r1,"1000.000",kg,"2027-03-01 06:00+01","2027-03-01 14:00+01",1))
+        check("F5-118-A02 job order per batch met exacte hoeveelheid",j1["code"].startswith("JO-") and
+              eigen("SELECT planned_quantity::text,recipe_release_id,status FROM job_order WHERE id=%s",(j1["id"],))==("1000.000",r1,"planned"))
+        d118("F5-118-N02 niet-effectieve revisie op gepland begin (vervangen)",jc,(wr["id"],r1,"1000",kg,"2027-03-20 06:00+01","2027-03-20 14:00+01",2),"23514","effectieve")
+        d118("F5-118-N02 toekomstige revisie nog niet effectief",jc,(wr["id"],r2,"1000",kg,"2027-03-02 06:00+01","2027-03-02 14:00+01",2),"23514","effectieve")
+        d118("F5-118-N02 ingetrokken vrijgave",jc,(wr["id"],rw,"1000",kg,"2027-03-02 06:00+01","2027-03-02 14:00+01",2),"23514","effectieve")
+        d118("F5-118-N03 recept van ander product",jc,(wr["id"],ro,"1000",kg,"2027-03-02 06:00+01","2027-03-02 14:00+01",2),"23514","ander product")
+        d118("F5-118-N01 andere eenheid dan referentieformule",jc,(wr["id"],r1,"1000000",g,"2027-03-02 06:00+01","2027-03-02 14:00+01",2),"23514","eenheid")
+        d118("F5-118-N01 eenheid gram-recept met kg geweigerd",jc,(wr["id"],rg,"1",kg,"2027-03-02 06:00+01","2027-03-02 14:00+01",2),"23514","eenheid")
+        d118("F5-118-N01 nulhoeveelheid",jc,(wr["id"],r1,"0",kg,"2027-03-02 06:00+01","2027-03-02 14:00+01",2),"23514")
+        d118("F5-118-N01 eind voor begin",jc,(wr["id"],r1,"1",kg,"2027-03-02 14:00+01","2027-03-02 06:00+01",2),"23514")
+        d118("F5-118-N04 incompatibele revisies in één lot",jc,(wr["id"],r2,"1000",kg,"2027-03-20 06:00+01","2027-03-20 14:00+01",2),"23514","incompatibel")
+        j2=val(jc,(wr["id"],ra,"1000",kg,"2027-03-02 06:00+01","2027-03-02 14:00+01",2))
+        j3=val(jc,(wr["id"],r3,"1000",kg,"2027-05-02 06:00+01","2027-05-02 14:00+01",3))
+        check("F5-118-A03 gemengde receptversies van hetzelfde product toegestaan",
+              eigen("SELECT count(DISTINCT recipe_release_id) FROM job_order WHERE work_request_id=%s",(wr["id"],))[0]==3)
+        d118("F5-118-N05 dubbele volgorde in hetzelfde lot",jc,(wr["id"],r1,"1",kg,"2027-03-03 06:00+01","2027-03-03 14:00+01",1),"23505")
+        d118("F5-118-N06 verouderde teller",
+             "SELECT planning_job_update(%s,3,%s,1,%s,%s,%s,1)",(j1["id"],r1,kg,"2027-03-01 06:00+01","2027-03-01 14:00+01"),"40001")
+        d118("F5-118-N04 incompatibiliteit ook bij wijzigen",
+             "SELECT planning_job_update(%s,0,%s,1000,%s,%s,%s,3)",(j3["id"],r2,kg,"2027-03-20 06:00+01","2027-03-20 14:00+01"),"23514","incompatibel")
+        check("F5-118-A02 geplande batch wijzigen zonder wachtwoord",
+              val("SELECT planning_job_update(%s,0,%s,950.5,%s,%s,%s,1)",(j1["id"],r1,kg,"2027-03-01 07:00+01","2027-03-01 15:00+01"))==1)
+        check("F5-118-A03 variabel aantal batches met afwijkingsreden",
+              val("SELECT planning_request_update(%s,0,'Drie batches door fictieve vraag','Lot 1')",(wr["id"],))==1)
+        d118("F5-118-N09 work request met open batches niet annuleren","SELECT planning_request_cancel(%s,1,'Fictief')",(wr["id"],),"55000")
+        d118("F5-118-N09 order met open batches niet annuleren","SELECT planning_order_cancel(%s,1,'Fictief')",(o,),"55000")
+        d118("F5-118-A05 annuleren batch zonder reden","SELECT planning_job_cancel(%s,0,'')",(j3["id"],),"23514")
+        check("F5-118-A05 geplande batch annuleren met reden",val("SELECT planning_job_cancel(%s,0,'Fictief niet nodig')",(j3["id"],))==1)
+        j4=val(jc,(wr["id"],r3,"1000",kg,"2027-05-03 06:00+01","2027-05-03 14:00+01",3))
+        check("F5-118-N05 volgorde van geannuleerde batch herbruikbaar",j4["id"] is not None)
+        d118("F5-118-N08 directe insert als mes_app","INSERT INTO job_order(work_request_id,recipe_release_id,planned_quantity,measurement_unit_id,planned_start,planned_end,sequence,created_by) VALUES (%s,%s,1,%s,now(),now()+interval '1 hour',9,%s)",(wr["id"],r1,kg,act["planner"]))
+        # Vrijgegeven werk (statusovergang zoals #119 die gaat zetten) is materieel bevroren.
+        con.execute("RESET ROLE")
+        n=val("UPDATE job_order SET status='dispatched',change_no=change_no+1 WHERE id=%s RETURNING change_no",(j2["id"],))
+        con.execute("INSERT INTO job_order_status_history(job_order_id,change_no,from_status,to_status,changed_by) VALUES (%s,%s,'planned','dispatched',%s)",(j2["id"],n,act["supervisor"]))
+        d118("F5-118-N10 terug naar gepland zonder reden","""WITH u AS (UPDATE job_order SET status='planned',change_no=change_no+1 WHERE id=%s RETURNING change_no)
+             INSERT INTO job_order_status_history(job_order_id,change_no,from_status,to_status,changed_by) SELECT %s,change_no,'dispatched','planned',%s FROM u""",(j2["id"],j2["id"],act["supervisor"]),"23514")
+        d118("F5-118-N10 geannuleerd vanuit vrijgegeven niet direct","UPDATE job_order SET status='cancelled',change_no=change_no+1 WHERE id=%s",(j2["id"],),"22023")
+        fixture_lot=val("INSERT INTO lot(lotnummer) VALUES ('L-2099-0118') RETURNING id")
+        d118("F5-118-N09 lotvorming pas in fase 6","UPDATE work_request SET status='lot_formed',lot_id=%s,change_no=change_no+1 WHERE id=%s",(fixture_lot,wr["id"]),"0A000")
+        con.execute("SET LOCAL ROLE mes_app")
+        bind("planner")
+        d118("F5-118-N10 vrijgegeven batch niet materieel wijzigen",
+             "SELECT planning_job_update(%s,1,%s,999,%s,%s,%s,2)",(j2["id"],ra,kg,"2027-03-02 06:00+01","2027-03-02 14:00+01"),"55000")
+        d118("F5-118-N10 vrijgegeven batch niet via planning annuleren","SELECT planning_job_cancel(%s,1,'Fictief')",(j2["id"],),"55000","intrekken")
+        con.execute("SET CONSTRAINTS ALL IMMEDIATE"); con.execute("SET CONSTRAINTS ALL DEFERRED")
+        check("F5-118-A05 historieketen batch met persoonlijke actor",
+              con.execute("SELECT 1") is not None and eigen("""SELECT string_agg(coalesce(from_status,'-')||'>'||to_status||':'||(changed_by=%s)::text,',' ORDER BY change_no)
+                     FROM job_order_status_history WHERE job_order_id=%s""",(act["planner"],j3["id"]))[0]=="->planned:true,planned>cancelled:true")
+        check("F5-118-A05 persoonlijke audit job orders",
+              eigen("SELECT count(*) FROM config_log WHERE tabel='job_order' AND actor_origin='personal' AND actor_user_id=%s",(act["planner"],))[0]>=5)
+        con.execute("RESET ROLE")
+        con.execute("SAVEPOINT f118x")
+        try:
+            con.execute("UPDATE job_order SET sequence=8,change_no=change_no+1 WHERE id=%s",(j4["id"],))
+            con.execute("UPDATE job_order SET status='cancelled',change_no=change_no+1 WHERE id=%s",(j4["id"],))
+            faalt("F5-118-A05 statuswijziging zonder historie bij commit geweigerd","SET CONSTRAINTS job_order_history_required IMMEDIATE",bevat="statushistorie",sqlstate="23514")
+        finally:
+            con.execute("ROLLBACK TO SAVEPOINT f118x"); con.execute("RELEASE SAVEPOINT f118x")
+    finally:
+        con.execute("ROLLBACK")
+        con.execute("RESET ROLE")
 
     fout = [r for r in resultaten if not r[1]]
     print(f"\n{len(resultaten) - len(fout)} van {len(resultaten)} controles geslaagd")

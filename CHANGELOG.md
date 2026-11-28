@@ -7,6 +7,8 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- D121 en #117.3/#118.1: migratie 0163 — rechten voor werkvrijgave (Shift Supervisor vrijgeven/intrekken, manager intrekken, planner en manager vrijgeven alleen met de aparte rol `work_release_delegate`) en persoonlijk beheer van productieorders en work schedules (scope per product en gebied, statushistorie, audit). Correctie: de commitcontrole op de statushistorie werkt nu ook via de applicatie. Migratie 0164 — work requests (één per toekomstig lot, expliciete lotnorm) en job orders (één per batch op een exacte, op het geplande begin geldende receptvrijgave, in de eenheid van het recept, zonder incompatibele revisies in één lot); vrijgegeven werk is niet meer materieel te wijzigen. Lokaal 2014/2014 databaseregels.
+
 - #117.2: migratie 0162 — intern fundament voor productieorders en work schedules: door de database uitgegeven codes, exacte hoeveelheid met eenheid, statusovergangen met verplichte aaneengesloten historie, geen overlappende gepubliceerde planning per gebied, gepubliceerde planning bevroren en revisies expliciet vervangen. Nog geen app-rechten, API of scherm. 70 nieuwe databaseregels; lokaal 1893/1893.
 
 - D120: bestaande dagplanning blijft in fase 5 naast de nieuwe werkvrijgave; de oude plannerroute mag de werkvrijgave niet omzeilen. Integratie van de dagplanning als vervolgwerkpakket #147.

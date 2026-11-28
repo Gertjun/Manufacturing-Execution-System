@@ -789,3 +789,6 @@ Nulmeting fase 5 lokaal (PostgreSQL 16, ontwikkelbewijs): 1823/1823 databaserege
 
 117.2 (0162): baseline [944](https://github.com/Gertjun/Manufacturing-Execution-System/actions/runs/46186926526), job 141108838702, head `b64475f2bcaaf7bcbd86588982c82db2f35153e5`, base `3b5d6d460a6c6a85f0bdd90ac2c7ecb8e1167869`, PostgreSQL 18.7: 1893/1893 databaseregels, schema = migraties 0001–0162, security 16/16, autorisatie 11/11, 133/133 API, OpenAPI, upgrade 0035→162 en 0129→162, Linux-laptoppakket groen. Geen integrale fase-5-acceptatie.
 
+D121 aanvullend: positieve en negatieve tests voor rolmatrix (supervisor vrijgeven/intrekken, manager intrekken, planner/manager vrijgeven alleen met `work_release_delegate`, geen technisch beheer), herauthenticatie (verplicht bij vrijgave, spoed, intrekking, annulering vrijgegeven werk; niet bij reguliere planning), reden bij spoed/intrekking/annulering, statusovergangen en materiële bevriezing na vrijgave. Windows-praktijkacceptatie (D119): vrijgave en intrekking door de juiste rollen, wachtwoordvraag, gemengde receptversies in één lot en variabel aantal batches.
+
+117.3/118.1 lokaal (PostgreSQL 16, ontwikkelbewijs): 2014/2014 databaseregels, waarvan 59 F5-117-A06/N07/N08-controles op rechten en scope en 62 F5-118-controles op lot, batch, receptvrijgave, eenheid, compatibiliteit, statussen en audit. CI-bewijs volgt.

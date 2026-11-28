@@ -70,9 +70,9 @@ Nieuwe permissions (domein operations), geen automatische grants, geen uitbreidi
 |---|---|---|
 | `planning.order.manage` | production_planner | product |
 | `planning.schedule.manage` / `planning.schedule.publish` | production_planner | area (via bestaande `resource_area_scope`) |
-| `dispatch.release` | shift_supervisor; production_planner alleen bij expliciete grant (gedelegeerd, ROLES) | area + product |
+| `dispatch.release` | shift_supervisor; `work_release_delegate` (afzonderlijk toe te kennen aan planner of manager, D121) | area + product |
 | `dispatch.revoke` | shift_supervisor, manufacturing_manager | area + product |
-| `planning.read` | planner, supervisor, manager, operator (eigen gebied) | area/product |
+| `planning.read` | planner, supervisor, manager (operatorprojectie volgt #119) | area/product |
 
 Functiescheiding: technische en securityrollen krijgen geen planningsrechten (bestaande policy). Spoed (D98) gebruikt dezelfde dispatchfunctie met verplichte spoedreden; geen omweg. Herbevestiging van identiteit (wachtwoord, zoals 0120/0123) bij dispatch, intrekking en annulering van een order met vrijgegeven werk; voorstel in B3.
 
@@ -123,11 +123,11 @@ Samenhang (D120): F5-119-I planning → werkvrijgave → start in het invoersche
 
 #119: F5-119-A/N dispatch geeft één batch met systeemnummer; geen dispatch bij ingetrokken recept, technische blokkade middel of ontbrekende kwalificatie; gelijktijdige dispatch exact één winnaar; idempotente herhaling; intrekking vóór start, geweigerd na start; spoed zonder reden geweigerd; operator kan geen batch op niet-vrijgegeven job order maken; legacy-operatorroute blijft werken (regressie tot #120); legacy planning-, batch- en lotfuncties kunnen een batch of job order onder werkvrijgave niet aanmaken, starten, verplaatsen, laten vervallen of in een lot zetten (D120).
 
-## 12. Besluitpunten vóór DDL (B4 besloten in D120; overige open)
+## 12. Besluitpunten (B1–B3 D121, B4 D120; B5 open)
 
-- **B1 — Granulariteit:** één job order = één batch; één work request = één (toekomstig) lot. Alternatief: job order per processtap. Voorstel: per batch, stappen volgen uit het recept in fase 6.
-- **B2 — Rollen:** dispatch standaard bij Shift Supervisor, planner alleen met afzonderlijke grant; intrekking ook Manufacturing Manager.
-- **B3 — Herbevestiging:** wachtwoordbevestiging bij dispatch, intrekking en annulering met vrijgegeven werk. Alternatief: alleen bij spoed en intrekking (minder handelingen op de vloer).
+- **B1 — Granulariteit:** besloten in D121: één job order per batch, één work request per toekomstig lot; geen job order per processtap (uitbreiding niet uitgesloten).
+- **B2 — Rollen:** besloten in D121: Shift Supervisor geeft vrij en trekt in; Manufacturing Manager trekt in; planner en manager geven alleen vrij met de afzonderlijke rol `work_release_delegate`.
+- **B3 — Herbevestiging:** besloten in D121: wachtwoord bij normale en spoedvrijgave, intrekking en annulering van vrijgegeven werk; reden bij spoed, intrekking en annulering; collectieve vrijgave met één herauthenticatie waar praktisch.
 - **B4 — Legacy dagplanning:** besloten in D120: de bestaande dagplanning blijft in fase 5 naast het nieuwe model; de werkvrijgave is de enige vrijgavelogica en de oude route kan haar niet omzeilen. Integratie en harmonisatie volgen in #147.
 - **B5 — Batchnummer bij dispatch:** systeem geeft het nummer uit bij dispatch (voorstel; batch zichtbaar als `gepland` met `bron = planner`), of pas bij start op het invoerscherm.
 
@@ -135,6 +135,14 @@ Samenhang (D120): F5-119-I planning → werkvrijgave → start in het invoersche
 
 0162 (onafhankelijk van open besluitpunten B1/B2/B3/B5): `production_order`, `work_schedule`, beide statushistories en `planning_code_counter`. Codes `PO-`/`WS-` + jaar (Europe/Amsterdam) + volgnummer door de database uitgegeven, eigen code geweigerd, maximaal 9999 per jaar. Hoeveelheid exact (eindig, > 0) met verplichte cataloguseenheid; product en hoeveelheid vast na `released`. Statushistorie is een aaneengesloten keten (vorige naar volgende stand, teller gelijk aan de order) en wordt bij commit afgedwongen; annuleren vereist een reden. Schedule: alleen area/cell (samengestelde FK op niveau), halfopen periode, geen overlap van gepubliceerde schedules per gebied (GiST), gepubliceerd = bevroren, nieuwe revisie verwijst expliciet naar de gepubliceerde vorige, vervangen alleen met gepubliceerde opvolger; een geannuleerd concept blokkeert geen latere opvolger. Geen delete, geen app-rechten, geen persoonlijke actorbinding of audit via `log_config` (volgt 117.3 met de mutatiefuncties). Overlap tussen een area en een onderliggende cell wordt niet geweigerd; beoordelen bij 117.3. Lokaal PostgreSQL 16: 1893/1893 databaseregels (70 nieuwe F5-117-controles), schema = migraties. CI: baseline [944](https://github.com/Gertjun/Manufacturing-Execution-System/actions/runs/46186926526), job 141108838702, head `b64475f2bcaaf7bcbd86588982c82db2f35153e5`, base `3b5d6d460a6c6a85f0bdd90ac2c7ecb8e1167869`, PostgreSQL 18.7: 1893/1893 databaseregels, schema = migraties 0001–0162, security 16/16, autorisatie 11/11, 133/133 API, OpenAPI, upgrade 0035→162 en 0129→162, Linux-laptoppakket groen. Geen Chrome-, Node22- of integrale acceptatie op deze head.
 
+## 117.3 — rechten en persoonlijk beheer 0163
+
+Nieuwe rol `work_release_delegate` en permissions `planning.read`, `planning.order.manage`, `planning.schedule.manage`, `dispatch.release`, `dispatch.revoke` volgens D121; geen automatische grants. Persoonlijke functies voor aanmaken, wijzigen, vrijgeven voor planning, afsluiten en annuleren van orders en voor aanmaken, wijzigen, herzien, publiceren en annuleren van schedules. Scope: product van de order; gebied via de expliciete area-scopemapping (0136) boven het knooppunt. Reguliere planning zonder wachtwoord. Actor uit persoonlijk transactiebewijs, verwachte `change_no`, statushistorie en `log_config`-audit in dezelfde transactie. Publiceren van een revisie vervangt de voorganger in één transactie (lockvolgorde voorganger, opvolger). Correctie op 0162: de uitgestelde historiecontrole draait bij commit onder de applicatierol en kreeg daarom eigenaarrechten (`SECURITY DEFINER`, alleen-lezen controle); 0162 zelf is niet gewijzigd.
+
+## 118.1 — work requests en job orders 0164
+
+Ontwerpverfijning: een work request legt order, gebied (area/cell) en expliciete lotnorm vast; het schedulelidmaatschap volgt uit gebied en periode van gepubliceerde schedules, zodat een nieuwe schedulerevisie geen work requests hoeft te kopiëren. Lotnorm: verplicht exact de lotregel (0107) van een gekozen, niet-ingetrokken vrijgave van hetzelfde product; afwijkingsreden vastlegbaar, afdwinging van norm en goedkeuring bij lotvorming (fase 6). Job order: één batch op exacte `recipe_release_id`, product gelijk aan order, revisie effectief op het geplande begin (bestaande selectiefunctie, kennisgrens nu), eenheid exact die van de referentieformule (D117), positieve eindige hoeveelheid, halfopen venster, unieke volgorde per lot (geannuleerde vrijgegeven). Incompatibiliteit in beide richtingen geweigerd onder rijlock op het work request; gemengde revisies en receptidentiteiten van hetzelfde product toegestaan. Statussen na `planned` alleen via werkvrijgave/uitvoering; materiële wijziging alleen in `planned` (D121); annuleren van vrijgegeven werk via intrekking (#119). Order of work request niet afsluiten/annuleren met open batches. Lotvorming (`lot_formed`) geblokkeerd tot fase 6. Lokaal PostgreSQL 16: 2014/2014 databaseregels.
+
 ## Open grenzen
 
-Schema 0162 (intern fundament orders en schedules); work requests, job orders en vrijgave wachten op B1/B2/B3/B5. Geen Control Recipe, uitvoering, offline geldigheid of synchronisatie (fase 6). Geen ERP-koppeling (#6, fase 12). Geen formele ISA-conformiteit. Geen runtimebewijs, merge of release geclaimd.
+Schema 0164. Werkvrijgave, intrekking, batchuitgifte (B5 open), job responses, D120-omzeilingsguard, API en schermen volgen. Datamodeldiagrammen en `docs/DATABASE.md` worden volgens D115 vóór faseacceptatie gegenereerd; generatorclassificatie is bijgewerkt. Geen Control Recipe, uitvoering, offline geldigheid of synchronisatie (fase 6). Geen ERP-koppeling (#6, fase 12). Geen formele ISA-conformiteit. Geen runtimebewijs, merge of release geclaimd.

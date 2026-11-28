@@ -773,3 +773,16 @@ Opdrachtgever akkoord met besluitpunt B4 uit het ontwerpcontract #117 (`docs/mes
 
 Besluitpunten B1, B2, B3 en B5 blijven open tot een afzonderlijk besluit; DDL die daarvan afhangt wacht daarop.
 
+## D121 – Omvang job order, bevoegdheden en herauthenticatie werkvrijgave (28 november 2026)
+
+Opdrachtgever akkoord met besluitpunten B1, B2 en B3 uit `docs/mes/PLANNING-DISPATCHING.md`. ISA-88 en ISA-95 blijven leidend; geen onnodige uitbreiding van de pilotscope en geen ERP-, APS- of aanvullende gereguleerde compliancefunctionaliteit.
+
+**B1 – omvang.** Eén work request per toekomstig lot, één job order per batch. Processtappen blijven onderdeel van de batchspecifieke recept- en uitvoeringsstructuur (ISA-88). Het variabele aantal batches per lot en verschillende receptversies van hetzelfde product binnen één lot blijven ondersteund, tenzij expliciet incompatibel. Vrijgave, status, voortgang en traceerbaarheid worden per job order vastgelegd. Geen job order per processtap nu; het model sluit die uitbreiding niet uit (job order verwijst naar recept, niet naar stappen).
+
+**B2 – bevoegdheden.** Shift Supervisor geeft standaard werk vrij en trekt vrijgave in. Production Planner geeft uitsluitend vrij met de afzonderlijke rol `work_release_delegate`. Manufacturing Manager trekt in en geeft alleen vrij met diezelfde afzonderlijke rol. Technische beheerders krijgen geen operationele productierechten. Receptvrijgave (`recipe.release`), werkvrijgave (`dispatch.release`/`dispatch.revoke`) en kwaliteitsvrijgave blijven strikt gescheiden permissions. Alles server-side afgedwongen. Spoedvrijgave omzeilt geen productie-, recept-, kwaliteits- of veiligheidsvoorwaarden. Intrekking bij gestart werk onderbreekt de uitvoering niet ongecontroleerd en wist geen uitvoeringsgegevens; daarvoor zijn de gecontroleerde uitvoeringsprocessen (holds, fase 6/8).
+
+**B3 – herauthenticatie.** Persoonlijke wachtwoordbevestiging verplicht bij normale werkvrijgave, spoedvrijgave, intrekking en annulering van reeds vrijgegeven werk. Reden verplicht bij spoedvrijgave, intrekking en annulering. Reguliere planningshandelingen en conceptwijzigingen zonder wachtwoord. Materiële wijziging van vrijgegeven werk alleen na intrekking en een nieuwe geldige vrijgave. Collectieve vrijgave met één herauthenticatie waar praktisch, mits iedere batch afzonderlijk gevalideerd en in de audit vastgelegd; blijkt dat substantiële scope-uitbreiding, dan als vervolgwerkpakket registreren.
+
+Motivatie: per-batch job orders houden traceerbaarheid en vrijgave op het niveau van de batch, zonder een tweede procedurele structuur naast het recept; aparte permissions voorkomen dat recept-, werk- en kwaliteitsbesluiten in één bevoegdheid samenvallen; herauthenticatie alleen op besluiten die productie in gang zetten of stoppen houdt reguliere planning licht.
+
+Uitwerking: 0163 (rollen en permissions, persoonlijke order- en schedulefuncties), 0164 (work requests en job orders). B5 (moment van batchnummeruitgifte) blijft open en raakt alleen de werkvrijgave (#119).

@@ -972,6 +972,36 @@ BEGIN
  END IF;
 END $$;
 
+-- 0163: persoonlijk planningsbeheer (#117.3); interne helpers blijven afgesloten.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=163) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.planning_order_create(uuid,numeric,uuid,timestamptz,integer,text,text),
+     fabriek.planning_order_update(uuid,integer,numeric,uuid,timestamptz,integer,text,text),
+     fabriek.planning_order_release(uuid,integer),
+     fabriek.planning_order_close(uuid,integer,text),
+     fabriek.planning_order_cancel(uuid,integer,text),
+     fabriek.planning_schedule_create(uuid,timestamptz,timestamptz,text),
+     fabriek.planning_schedule_update(uuid,integer,timestamptz,timestamptz,text),
+     fabriek.planning_schedule_revise(uuid,integer,timestamptz,timestamptz,text),
+     fabriek.planning_schedule_publish(uuid,integer),
+     fabriek.planning_schedule_cancel(uuid,integer,text) TO mes_app;
+ END IF;
+END $$;
+
+-- 0164: persoonlijke planning van work requests en job orders (#118.1).
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=164) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.planning_request_create(uuid,uuid,uuid,integer,text),
+     fabriek.planning_request_update(uuid,integer,text,text),
+     fabriek.planning_request_cancel(uuid,integer,text),
+     fabriek.planning_job_create(uuid,uuid,numeric,uuid,timestamptz,timestamptz,integer),
+     fabriek.planning_job_update(uuid,integer,uuid,numeric,uuid,timestamptz,timestamptz,integer),
+     fabriek.planning_job_cancel(uuid,integer,text) TO mes_app;
+ END IF;
+END $$;
+
 -- D100: controleer de geïnstalleerde SECURITY DEFINER-interface, niet alleen broncode.
 -- Een afwijkende eigenaar wordt niet automatisch gewijzigd: IT moet dit beoordelen.
 DO $$

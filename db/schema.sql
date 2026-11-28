@@ -6429,7 +6429,7 @@ END $$;
 
 REVOKE EXECUTE ON FUNCTION verwerk_batch_besluit(),beslis_keuring(uuid,text,text,uuid,text),maak_herbewerking(text,text,text,uuid,uuid),trek_herbewerking_in(uuid,text,uuid) FROM PUBLIC;
 
-INSERT INTO schema_versie (nummer, naam) VALUES (1, 'basis'), (2, 'onderhoud'), (3, 'planning'), (4, 'wandscherm'), (5, 'grondstoffen'), (6, 'ploegoverdracht'), (7, 'meldingen'), (8, 'stilstand'), (9, 'capaciteit'), (10, 'certificaat'), (11, 'apparaattijd'), (12, 'tijdzone'), (13, 'inloggen'), (14, 'opruimen'), (15, 'decimalen'), (16, 'planningvolgorde'), (17, 'eigen_inlog'), (18, 'route_per_product'), (19, 'grenzen_per_product'), (20, 'capaciteit_per_stap'), (21, 'herbewerking'), (22, 'keuring'), (23, 'afgerond_door'), (24, 'nalevering'), (25, 'tijdelijk_wachtwoord'), (26, 'iets_melden'), (27, 'stilstand_notitie'), (28, 'pilotoverzicht'), (29, 'capaciteit_afwijking'), (30, 'capaciteit_route'), (31, 'keuringsstap'), (32, 'invoerconflict'), (33, 'ploegrooster'), (34, 'medewerker_ploeg'), (35, 'capaciteit_kg'), (36, 'authorization'), (37, 'personal_execution'), (38, 'authorization_approval'), (39, 'authorization_identity'), (40, 'credential_visibility'), (41, 'authorization_revocation'), (42, 'operator_identity_projection'), (43, 'mes_role_catalog'), (44, 'management_permissions'), (45, 'execution_permissions'), (46, 'execution_read_permissions'), (47, 'planning_permissions'), (48, 'operations_permissions'), (49, 'batch_lot_permissions'), (50, 'authentication_hardening'), (51, 'administrative_separation'), (52, 'legacy_role_guard'), (53, 'identity_reset_guard'), (54, 'controlled_bootstrap'), (55, 'controlled_recovery'), (56, 'session_version'), (57, 'recovery_readiness'), (58, 'personnel_separation'), (59, 'security_channel'), (60, 'security_identity_binding'), (61, 'security_binding_lifecycle'), (62, 'quality_confirmation'), (63, 'rework_order_required'), (64, 'rework_order_authorization'), (65, 'rework_execution_permission'), (66, 'execution_session_proof'), (67, 'execution_session_api'), (68, 'execution_transaction_identity'), (69, 'execution_measurement_identity'), (70, 'execution_conflict_identity'), (71, 'execution_paper_entry'), (72, 'execution_object_status'), (73, 'execution_legacy_batch_creation'), (74, 'execution_step_lifecycle'), (75, 'function_search_path_hardening'), (76, 'function_execute_allowlist'), (77, 'table_write_allowlist'), (78, 'table_read_allowlist'), (79, 'config_audit_write_guard'), (80, 'config_audit_actor'), (81, 'config_audit_identity'), (82, 'notification_authorization'), (83, 'configuration_authorization'), (84, 'operations_authorization'), (85, 'personnel_link'), (86, 'qualification_lifecycle'), (87, 'legacy_admin_retirement'), (88, 'inspection_permission_guards'), (89, 'correction_permission_guards'), (90, 'paper_entry_permissions'), (91, 'quality_rework_permissions'), (92, 'rework_search_path'), (93, 'security_channel_privileges'), (94, 'existing_identity_bootstrap'), (95, 'mes_demo_accounts'), (96, 'material_master'), (97, 'material_management'), (98, 'master_recipe'), (99, 'recipe_draft_edit'), (100, 'recipe_procedure'), (101, 'recipe_procedure_manage'), (102, 'recipe_parameters'), (103, 'recipe_formula'), (104, 'unit_catalog'), (105, 'recipe_scaling_rules'), (106, 'recipe_requirements'), (107, 'recipe_lot_rules'), (108, 'recipe_content_manage'), (109, 'recipe_requirements_manage'), (110, 'unit_catalog_manage'), (111, 'recipe_scaling_manage'), (112, 'recipe_scaling_expression'), (113, 'recipe_scaling_physical_validation'), (114, 'material_unit_mapping'), (115, 'recipe_lifecycle'), (116, 'recipe_change_request'), (117, 'recipe_comparison'), (118, 'recipe_review_matrix'), (119, 'recipe_review_round'), (120, 'recipe_review_workflow'), (121, 'recipe_release_validation'), (122, 'recipe_release_evidence'), (123, 'recipe_release_workflow'), (124, 'recipe_review_read'), (125, 'recipe_release_read'), (126, 'recipe_products'), (127, 'recipe_reference_catalog'), (128, 'recipe_review_history'), (129, 'personal_transaction_lock'), (130, 'equipment_hierarchy'), (131, 'equipment_catalog'), (132, 'physical_assets'), (133, 'resource_catalog_authorization'), (134, 'resource_catalog_objects'), (135, 'resource_catalog_assignments'), (136, 'resource_catalog_scopes'), (137, 'resource_scope_management'), (138, 'resource_catalog_read'), (139, 'equipment_capability'), (140, 'equipment_capability_manage'), (141, 'equipment_capacity'), (142, 'equipment_capacity_manage'), (143, 'equipment_suitability'), (144, 'equipment_status_history'), (145, 'equipment_status_manage'), (146, 'equipment_workstation'), (147, 'equipment_workstation_manage'), (148, 'downtime_equipment_context'), (149, 'resource_downtime'), (150, 'execution_session_workstation'), (151, 'resource_read_projections'), (152, 'resource_workstation_downtime_projections'), (153, 'resource_property_references'), (154, 'resource_downtime_replay_guard'), (155, 'resource_status_read'), (156, 'recipe_equipment_class_reference'), (157, 'recipe_equipment_property_reference'), (158, 'recipe_equipment_release_validation'), (159, 'recipe_equipment_linked_mutations'), (160, 'recipe_equipment_reference_catalog'), (161, 'recipe_equipment_unit_guard'), (162, 'planning_orders_schedules');
+INSERT INTO schema_versie (nummer, naam) VALUES (1, 'basis'), (2, 'onderhoud'), (3, 'planning'), (4, 'wandscherm'), (5, 'grondstoffen'), (6, 'ploegoverdracht'), (7, 'meldingen'), (8, 'stilstand'), (9, 'capaciteit'), (10, 'certificaat'), (11, 'apparaattijd'), (12, 'tijdzone'), (13, 'inloggen'), (14, 'opruimen'), (15, 'decimalen'), (16, 'planningvolgorde'), (17, 'eigen_inlog'), (18, 'route_per_product'), (19, 'grenzen_per_product'), (20, 'capaciteit_per_stap'), (21, 'herbewerking'), (22, 'keuring'), (23, 'afgerond_door'), (24, 'nalevering'), (25, 'tijdelijk_wachtwoord'), (26, 'iets_melden'), (27, 'stilstand_notitie'), (28, 'pilotoverzicht'), (29, 'capaciteit_afwijking'), (30, 'capaciteit_route'), (31, 'keuringsstap'), (32, 'invoerconflict'), (33, 'ploegrooster'), (34, 'medewerker_ploeg'), (35, 'capaciteit_kg'), (36, 'authorization'), (37, 'personal_execution'), (38, 'authorization_approval'), (39, 'authorization_identity'), (40, 'credential_visibility'), (41, 'authorization_revocation'), (42, 'operator_identity_projection'), (43, 'mes_role_catalog'), (44, 'management_permissions'), (45, 'execution_permissions'), (46, 'execution_read_permissions'), (47, 'planning_permissions'), (48, 'operations_permissions'), (49, 'batch_lot_permissions'), (50, 'authentication_hardening'), (51, 'administrative_separation'), (52, 'legacy_role_guard'), (53, 'identity_reset_guard'), (54, 'controlled_bootstrap'), (55, 'controlled_recovery'), (56, 'session_version'), (57, 'recovery_readiness'), (58, 'personnel_separation'), (59, 'security_channel'), (60, 'security_identity_binding'), (61, 'security_binding_lifecycle'), (62, 'quality_confirmation'), (63, 'rework_order_required'), (64, 'rework_order_authorization'), (65, 'rework_execution_permission'), (66, 'execution_session_proof'), (67, 'execution_session_api'), (68, 'execution_transaction_identity'), (69, 'execution_measurement_identity'), (70, 'execution_conflict_identity'), (71, 'execution_paper_entry'), (72, 'execution_object_status'), (73, 'execution_legacy_batch_creation'), (74, 'execution_step_lifecycle'), (75, 'function_search_path_hardening'), (76, 'function_execute_allowlist'), (77, 'table_write_allowlist'), (78, 'table_read_allowlist'), (79, 'config_audit_write_guard'), (80, 'config_audit_actor'), (81, 'config_audit_identity'), (82, 'notification_authorization'), (83, 'configuration_authorization'), (84, 'operations_authorization'), (85, 'personnel_link'), (86, 'qualification_lifecycle'), (87, 'legacy_admin_retirement'), (88, 'inspection_permission_guards'), (89, 'correction_permission_guards'), (90, 'paper_entry_permissions'), (91, 'quality_rework_permissions'), (92, 'rework_search_path'), (93, 'security_channel_privileges'), (94, 'existing_identity_bootstrap'), (95, 'mes_demo_accounts'), (96, 'material_master'), (97, 'material_management'), (98, 'master_recipe'), (99, 'recipe_draft_edit'), (100, 'recipe_procedure'), (101, 'recipe_procedure_manage'), (102, 'recipe_parameters'), (103, 'recipe_formula'), (104, 'unit_catalog'), (105, 'recipe_scaling_rules'), (106, 'recipe_requirements'), (107, 'recipe_lot_rules'), (108, 'recipe_content_manage'), (109, 'recipe_requirements_manage'), (110, 'unit_catalog_manage'), (111, 'recipe_scaling_manage'), (112, 'recipe_scaling_expression'), (113, 'recipe_scaling_physical_validation'), (114, 'material_unit_mapping'), (115, 'recipe_lifecycle'), (116, 'recipe_change_request'), (117, 'recipe_comparison'), (118, 'recipe_review_matrix'), (119, 'recipe_review_round'), (120, 'recipe_review_workflow'), (121, 'recipe_release_validation'), (122, 'recipe_release_evidence'), (123, 'recipe_release_workflow'), (124, 'recipe_review_read'), (125, 'recipe_release_read'), (126, 'recipe_products'), (127, 'recipe_reference_catalog'), (128, 'recipe_review_history'), (129, 'personal_transaction_lock'), (130, 'equipment_hierarchy'), (131, 'equipment_catalog'), (132, 'physical_assets'), (133, 'resource_catalog_authorization'), (134, 'resource_catalog_objects'), (135, 'resource_catalog_assignments'), (136, 'resource_catalog_scopes'), (137, 'resource_scope_management'), (138, 'resource_catalog_read'), (139, 'equipment_capability'), (140, 'equipment_capability_manage'), (141, 'equipment_capacity'), (142, 'equipment_capacity_manage'), (143, 'equipment_suitability'), (144, 'equipment_status_history'), (145, 'equipment_status_manage'), (146, 'equipment_workstation'), (147, 'equipment_workstation_manage'), (148, 'downtime_equipment_context'), (149, 'resource_downtime'), (150, 'execution_session_workstation'), (151, 'resource_read_projections'), (152, 'resource_workstation_downtime_projections'), (153, 'resource_property_references'), (154, 'resource_downtime_replay_guard'), (155, 'resource_status_read'), (156, 'recipe_equipment_class_reference'), (157, 'recipe_equipment_property_reference'), (158, 'recipe_equipment_release_validation'), (159, 'recipe_equipment_linked_mutations'), (160, 'recipe_equipment_reference_catalog'), (161, 'recipe_equipment_unit_guard'), (162, 'planning_orders_schedules'), (163, 'planning_order_schedule_manage'), (164, 'planning_work_requests_job_orders');
 
 -- ---------------------------------------------------------------------
 -- Elke functie werkt in schema fabriek, ongeacht de instelling van wie hem aanroept.
@@ -12608,5 +12608,680 @@ REVOKE ALL ON planning_code_counter, production_order, production_order_status_h
 REVOKE ALL ON FUNCTION planning_issue_code(text,timestamptz), production_order_guard(), production_order_history_guard(),
     production_order_history_required(), work_schedule_guard(), work_schedule_history_guard(),
     work_schedule_history_required() FROM PUBLIC;
+
+-- Migratie 0163: rechten fase 5 en persoonlijk beheer productieorders en work schedules (#117.3, D121).
+
+-- D121: werkvrijgave is een eigen bevoegdheid, los van receptvrijgave (recipe.release)
+-- en kwaliteitsvrijgave. Shift Supervisor geeft standaard vrij en trekt in; Manufacturing
+-- Manager trekt in. Planner en manager geven alleen vrij met de afzonderlijke rol
+-- work_release_delegate. Geen automatische grants.
+INSERT INTO authorization_role(code,domain) VALUES ('work_release_delegate','operations');
+INSERT INTO authorization_permission(code,domain) VALUES
+ ('planning.read','operations'),
+ ('planning.order.manage','operations'),
+ ('planning.schedule.manage','operations'),
+ ('dispatch.release','operations'),
+ ('dispatch.revoke','operations');
+INSERT INTO authorization_role_permission(role_code,permission_code) VALUES
+ ('production_planner','planning.read'),('shift_supervisor','planning.read'),('manufacturing_manager','planning.read'),
+ ('production_planner','planning.order.manage'),
+ ('production_planner','planning.schedule.manage'),
+ ('shift_supervisor','dispatch.release'),('work_release_delegate','dispatch.release'),
+ ('shift_supervisor','dispatch.revoke'),('manufacturing_manager','dispatch.revoke');
+
+-- Correctie op 0162: de uitgestelde historiecontrole draait bij commit, buiten de persoonlijke
+-- functie en dus onder de beperkte applicatierol. Eigenaarrechten zijn nodig om de order te lezen;
+-- de functie doet niets anders dan controleren.
+ALTER FUNCTION production_order_history_required() SECURITY DEFINER;
+ALTER FUNCTION work_schedule_history_required() SECURITY DEFINER;
+
+-- Gebiedscode uitsluitend uit de expliciete scopemapping van het area boven het knooppunt (0136).
+CREATE FUNCTION planning_area_code(p_hierarchy uuid) RETURNS text
+LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    WITH RECURSIVE ancestors AS (
+        SELECT id,parent_id,level FROM equipment_hierarchy WHERE id=p_hierarchy
+        UNION ALL
+        SELECT h.id,h.parent_id,h.level FROM equipment_hierarchy h JOIN ancestors a ON h.id=a.parent_id
+    )
+    SELECT s.area_code FROM ancestors a JOIN resource_area_scope s ON s.hierarchy_id=a.id WHERE a.level='area'
+$$;
+
+CREATE FUNCTION planning_actor(p_permission text,p_hierarchy uuid,p_product uuid) RETURNS uuid
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE actor uuid;
+BEGIN
+    actor:=execution_transaction_actor();
+    IF authorization_permits(actor,p_permission,
+         CASE WHEN p_hierarchy IS NULL THEN NULL ELSE planning_area_code(p_hierarchy) END,p_product,NULL) IS NOT TRUE THEN
+        RAISE EXCEPTION 'Geen actuele planningsbevoegdheid voor deze scope' USING ERRCODE='42501';
+    END IF;
+    RETURN actor;
+END $$;
+
+CREATE TRIGGER production_order_audit AFTER INSERT OR UPDATE ON production_order
+    FOR EACH ROW EXECUTE FUNCTION log_config();
+CREATE TRIGGER work_schedule_audit AFTER INSERT OR UPDATE ON work_schedule
+    FOR EACH ROW EXECUTE FUNCTION log_config();
+
+-- ---------------------------------------------------------------------
+-- Productieorders: reguliere planningshandelingen, geen wachtwoord (D121).
+-- ---------------------------------------------------------------------
+CREATE FUNCTION planning_order_create(p_product uuid,p_quantity numeric,p_unit uuid,p_due timestamptz,
+    p_priority integer,p_external text,p_description text) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE actor uuid; target production_order%ROWTYPE;
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM product WHERE id=p_product AND actief) THEN
+        RAISE EXCEPTION 'Onbekend of uitgezet product' USING ERRCODE='23503';
+    END IF;
+    actor:=planning_actor('planning.order.manage',NULL,p_product);
+    INSERT INTO production_order(product_id,requested_quantity,measurement_unit_id,due_at,priority,external_reference,description,created_by)
+    VALUES (p_product,p_quantity,p_unit,p_due,p_priority,nullif(btrim(p_external),''),coalesce(p_description,''),actor)
+    RETURNING * INTO target;
+    INSERT INTO production_order_status_history(production_order_id,change_no,from_status,to_status,changed_by)
+    VALUES (target.id,0,NULL,'draft',actor);
+    RETURN jsonb_build_object('id',target.id,'code',target.code,'change_no',0);
+END $$;
+
+-- Gedeelde lock- en scopecontrole; actuele productscope van de order is leidend.
+CREATE FUNCTION planning_order_lock(p_id uuid,p_expected integer) RETURNS production_order
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE o production_order%ROWTYPE;
+BEGIN
+    SELECT * INTO o FROM production_order WHERE id=p_id FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Onbekende productieorder' USING ERRCODE='23503'; END IF;
+    PERFORM planning_actor('planning.order.manage',NULL,o.product_id);
+    IF o.change_no IS DISTINCT FROM p_expected THEN
+        RAISE EXCEPTION 'Productieorder is intussen gewijzigd' USING ERRCODE='40001';
+    END IF;
+    RETURN o;
+END $$;
+
+CREATE FUNCTION planning_order_update(p_id uuid,p_expected integer,p_quantity numeric,p_unit uuid,p_due timestamptz,
+    p_priority integer,p_external text,p_description text) RETURNS integer
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE o production_order%ROWTYPE; result_no integer;
+BEGIN
+    o:=planning_order_lock(p_id,p_expected);
+    UPDATE production_order SET requested_quantity=p_quantity,measurement_unit_id=p_unit,due_at=p_due,priority=p_priority,
+        external_reference=nullif(btrim(p_external),''),description=coalesce(p_description,''),change_no=o.change_no+1
+     WHERE id=p_id RETURNING change_no INTO result_no;
+    RETURN result_no;
+END $$;
+
+CREATE FUNCTION planning_order_transition(p_id uuid,p_expected integer,p_to text,p_reason text) RETURNS integer
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE o production_order%ROWTYPE; actor uuid; result_no integer;
+BEGIN
+    IF p_to NOT IN ('released','closed','cancelled') THEN
+        RAISE EXCEPTION 'Onbekende orderovergang' USING ERRCODE='22023';
+    END IF;
+    o:=planning_order_lock(p_id,p_expected);
+    actor:=execution_transaction_actor();
+    IF p_to='cancelled' AND btrim(coalesce(p_reason,''))='' THEN
+        RAISE EXCEPTION 'Annuleren vereist een reden' USING ERRCODE='23514';
+    END IF;
+    UPDATE production_order SET status=p_to,change_no=o.change_no+1 WHERE id=p_id RETURNING change_no INTO result_no;
+    INSERT INTO production_order_status_history(production_order_id,change_no,from_status,to_status,changed_by,reason)
+    VALUES (p_id,result_no,o.status,p_to,actor,nullif(btrim(p_reason),''));
+    RETURN result_no;
+END $$;
+
+CREATE FUNCTION planning_order_release(p_id uuid,p_expected integer) RETURNS integer
+LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    SELECT planning_order_transition(p_id,p_expected,'released',NULL)
+$$;
+CREATE FUNCTION planning_order_close(p_id uuid,p_expected integer,p_reason text) RETURNS integer
+LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    SELECT planning_order_transition(p_id,p_expected,'closed',p_reason)
+$$;
+CREATE FUNCTION planning_order_cancel(p_id uuid,p_expected integer,p_reason text) RETURNS integer
+LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    SELECT planning_order_transition(p_id,p_expected,'cancelled',p_reason)
+$$;
+
+-- ---------------------------------------------------------------------
+-- Work schedules: gebiedsscope uit de expliciete scopemapping.
+-- ---------------------------------------------------------------------
+CREATE FUNCTION planning_schedule_create(p_hierarchy uuid,p_from timestamptz,p_until timestamptz,p_description text) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE actor uuid; lvl text; target work_schedule%ROWTYPE;
+BEGIN
+    SELECT level INTO lvl FROM equipment_hierarchy WHERE id=p_hierarchy;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Onbekend gebied' USING ERRCODE='23503'; END IF;
+    actor:=planning_actor('planning.schedule.manage',p_hierarchy,NULL);
+    INSERT INTO work_schedule(hierarchy_id,hierarchy_level,period_from,period_until,revision,description,created_by)
+    VALUES (p_hierarchy,lvl,p_from,p_until,1,coalesce(p_description,''),actor) RETURNING * INTO target;
+    INSERT INTO work_schedule_status_history(work_schedule_id,change_no,from_status,to_status,changed_by)
+    VALUES (target.id,0,NULL,'draft',actor);
+    RETURN jsonb_build_object('id',target.id,'code',target.code,'revision',1,'change_no',0);
+END $$;
+
+CREATE FUNCTION planning_schedule_lock(p_id uuid,p_expected integer) RETURNS work_schedule
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE s work_schedule%ROWTYPE;
+BEGIN
+    SELECT * INTO s FROM work_schedule WHERE id=p_id FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Onbekende work schedule' USING ERRCODE='23503'; END IF;
+    PERFORM planning_actor('planning.schedule.manage',s.hierarchy_id,NULL);
+    IF s.change_no IS DISTINCT FROM p_expected THEN
+        RAISE EXCEPTION 'Work schedule is intussen gewijzigd' USING ERRCODE='40001';
+    END IF;
+    RETURN s;
+END $$;
+
+CREATE FUNCTION planning_schedule_update(p_id uuid,p_expected integer,p_from timestamptz,p_until timestamptz,p_description text) RETURNS integer
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE s work_schedule%ROWTYPE; result_no integer;
+BEGIN
+    s:=planning_schedule_lock(p_id,p_expected);
+    UPDATE work_schedule SET period_from=p_from,period_until=p_until,description=coalesce(p_description,''),change_no=s.change_no+1
+     WHERE id=p_id RETURNING change_no INTO result_no;
+    RETURN result_no;
+END $$;
+
+-- Nieuwe conceptrevisie van een gepubliceerde schedule (zelfde gebied, expliciete voorganger).
+CREATE FUNCTION planning_schedule_revise(p_id uuid,p_expected integer,p_from timestamptz,p_until timestamptz,p_description text) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE s work_schedule%ROWTYPE; actor uuid; target work_schedule%ROWTYPE;
+BEGIN
+    s:=planning_schedule_lock(p_id,p_expected);
+    actor:=execution_transaction_actor();
+    INSERT INTO work_schedule(hierarchy_id,hierarchy_level,period_from,period_until,revision,supersedes_id,description,created_by)
+    VALUES (s.hierarchy_id,s.hierarchy_level,p_from,p_until,s.revision+1,s.id,coalesce(p_description,''),actor) RETURNING * INTO target;
+    INSERT INTO work_schedule_status_history(work_schedule_id,change_no,from_status,to_status,changed_by)
+    VALUES (target.id,0,NULL,'draft',actor);
+    RETURN jsonb_build_object('id',target.id,'code',target.code,'revision',target.revision,'change_no',0);
+END $$;
+
+-- Publiceren: een voorganger wordt in dezelfde transactie vervangen (lockvolgorde voorganger, opvolger).
+CREATE FUNCTION planning_schedule_publish(p_id uuid,p_expected integer) RETURNS integer
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE pred_id uuid; pred work_schedule%ROWTYPE; s work_schedule%ROWTYPE; actor uuid; result_no integer; pred_no integer;
+BEGIN
+    SELECT supersedes_id INTO pred_id FROM work_schedule WHERE id=p_id;
+    IF pred_id IS NOT NULL THEN
+        SELECT * INTO pred FROM work_schedule WHERE id=pred_id FOR UPDATE;
+    END IF;
+    s:=planning_schedule_lock(p_id,p_expected);
+    actor:=execution_transaction_actor();
+    IF s.status<>'draft' THEN RAISE EXCEPTION 'Alleen een concept wordt gepubliceerd' USING ERRCODE='22023'; END IF;
+    IF pred_id IS NOT NULL THEN
+        UPDATE work_schedule SET status='superseded',change_no=pred.change_no+1 WHERE id=pred_id RETURNING change_no INTO pred_no;
+        INSERT INTO work_schedule_status_history(work_schedule_id,change_no,from_status,to_status,changed_by,reason)
+        VALUES (pred_id,pred_no,'published','superseded',actor,'Vervangen door '||s.code);
+    END IF;
+    UPDATE work_schedule SET status='published',change_no=s.change_no+1 WHERE id=p_id RETURNING change_no INTO result_no;
+    INSERT INTO work_schedule_status_history(work_schedule_id,change_no,from_status,to_status,changed_by)
+    VALUES (p_id,result_no,'draft','published',actor);
+    RETURN result_no;
+END $$;
+
+CREATE FUNCTION planning_schedule_cancel(p_id uuid,p_expected integer,p_reason text) RETURNS integer
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE s work_schedule%ROWTYPE; actor uuid; result_no integer;
+BEGIN
+    s:=planning_schedule_lock(p_id,p_expected);
+    actor:=execution_transaction_actor();
+    IF btrim(coalesce(p_reason,''))='' THEN RAISE EXCEPTION 'Annuleren vereist een reden' USING ERRCODE='23514'; END IF;
+    UPDATE work_schedule SET status='cancelled',change_no=s.change_no+1 WHERE id=p_id RETURNING change_no INTO result_no;
+    INSERT INTO work_schedule_status_history(work_schedule_id,change_no,from_status,to_status,changed_by,reason)
+    VALUES (p_id,result_no,s.status,'cancelled',actor,p_reason);
+    RETURN result_no;
+END $$;
+
+REVOKE ALL ON FUNCTION planning_area_code(uuid),planning_actor(text,uuid,uuid),
+    planning_order_create(uuid,numeric,uuid,timestamptz,integer,text,text),planning_order_lock(uuid,integer),
+    planning_order_update(uuid,integer,numeric,uuid,timestamptz,integer,text,text),
+    planning_order_transition(uuid,integer,text,text),planning_order_release(uuid,integer),
+    planning_order_close(uuid,integer,text),planning_order_cancel(uuid,integer,text),
+    planning_schedule_create(uuid,timestamptz,timestamptz,text),planning_schedule_lock(uuid,integer),
+    planning_schedule_update(uuid,integer,timestamptz,timestamptz,text),
+    planning_schedule_revise(uuid,integer,timestamptz,timestamptz,text),
+    planning_schedule_publish(uuid,integer),planning_schedule_cancel(uuid,integer,text) FROM PUBLIC;
+
+-- Migratie 0164: work requests (toekomstig lot) en job orders (batch) (#118.1, D121).
+-- Eén work request per toekomstig lot, één job order per batch. Processtappen blijven
+-- onderdeel van recept en uitvoering (ISA-88); geen job order per stap. Geen werkvrijgave,
+-- batchkoppeling of lotvorming in deze migratie.
+
+ALTER TABLE planning_code_counter DROP CONSTRAINT planning_code_counter_prefix_check;
+ALTER TABLE planning_code_counter ADD CONSTRAINT planning_code_counter_prefix_check CHECK (prefix IN ('PO','WS','WR','JO'));
+
+-- ---------------------------------------------------------------------
+-- Work request: wat samen één lot wordt. Gebied expliciet; schedulelidmaatschap volgt
+-- uit gebied en periode van gepubliceerde schedules (geen kopie bij nieuwe revisie).
+-- ---------------------------------------------------------------------
+CREATE TABLE work_request (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    code text NOT NULL UNIQUE CHECK (code ~ '^WR-[0-9]{4}-[0-9]{4}$'),
+    production_order_id uuid NOT NULL REFERENCES production_order(id),
+    hierarchy_id uuid NOT NULL,
+    hierarchy_level text NOT NULL CHECK (hierarchy_level IN ('area','cell')),
+    -- Toegepaste lotnorm expliciet: de lotregel van deze vrijgegeven revisie (0107), geen automatische keuze.
+    norm_recipe_release_id uuid NOT NULL REFERENCES recipe_release(id),
+    nominal_batch_count integer NOT NULL CHECK (nominal_batch_count BETWEEN 1 AND 50),
+    deviation_reason text CHECK (deviation_reason ~ '[^[:space:]]' AND length(deviation_reason) <= 2000),
+    description text NOT NULL DEFAULT '' CHECK (length(description) <= 2000),
+    status text NOT NULL DEFAULT 'planned' CHECK (status IN ('planned','lot_formed','cancelled')),
+    lot_id uuid UNIQUE REFERENCES lot(id),
+    change_no integer NOT NULL DEFAULT 0 CHECK (change_no >= 0),
+    created_at timestamptz NOT NULL DEFAULT clock_timestamp() CHECK (isfinite(created_at)),
+    created_by uuid NOT NULL REFERENCES gebruiker(id),
+    FOREIGN KEY (hierarchy_id, hierarchy_level) REFERENCES equipment_hierarchy(id, level),
+    CHECK ((status = 'lot_formed') = (lot_id IS NOT NULL))
+);
+CREATE INDEX work_request_order_idx ON work_request(production_order_id);
+
+CREATE TABLE work_request_status_history (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    work_request_id uuid NOT NULL REFERENCES work_request(id),
+    change_no integer NOT NULL CHECK (change_no >= 0),
+    from_status text CHECK (from_status IN ('planned','lot_formed','cancelled')),
+    to_status text NOT NULL CHECK (to_status IN ('planned','lot_formed','cancelled')),
+    changed_by uuid NOT NULL REFERENCES gebruiker(id),
+    changed_at timestamptz NOT NULL DEFAULT clock_timestamp() CHECK (isfinite(changed_at)),
+    reason text CHECK (reason ~ '[^[:space:]]' AND length(reason) <= 2000),
+    UNIQUE (work_request_id, change_no),
+    CHECK ((from_status IS NULL AND to_status = 'planned' AND change_no = 0)
+        OR (from_status, to_status) IN (('planned','lot_formed'),('planned','cancelled'))),
+    CHECK (to_status <> 'cancelled' OR reason IS NOT NULL)
+);
+
+-- ---------------------------------------------------------------------
+-- Job order: één batch op één exacte receptvrijgave.
+-- Statussen na 'planned' worden uitsluitend door werkvrijgave/uitvoering gezet (#119, fase 6).
+-- ---------------------------------------------------------------------
+CREATE TABLE job_order (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    code text NOT NULL UNIQUE CHECK (code ~ '^JO-[0-9]{4}-[0-9]{4}$'),
+    work_request_id uuid NOT NULL REFERENCES work_request(id),
+    recipe_release_id uuid NOT NULL REFERENCES recipe_release(id),
+    planned_quantity numeric NOT NULL
+        CHECK (planned_quantity NOT IN ('NaN'::numeric,'Infinity'::numeric,'-Infinity'::numeric) AND planned_quantity > 0),
+    measurement_unit_id uuid NOT NULL REFERENCES measurement_unit(id),
+    planned_start timestamptz NOT NULL CHECK (isfinite(planned_start)),
+    planned_end timestamptz NOT NULL CHECK (isfinite(planned_end)),
+    sequence integer NOT NULL CHECK (sequence > 0),
+    status text NOT NULL DEFAULT 'planned' CHECK (status IN ('planned','dispatched','in_execution','completed','cancelled')),
+    change_no integer NOT NULL DEFAULT 0 CHECK (change_no >= 0),
+    created_at timestamptz NOT NULL DEFAULT clock_timestamp() CHECK (isfinite(created_at)),
+    created_by uuid NOT NULL REFERENCES gebruiker(id),
+    CHECK (planned_end > planned_start)
+);
+CREATE INDEX job_order_request_idx ON job_order(work_request_id);
+CREATE INDEX job_order_release_idx ON job_order(recipe_release_id);
+CREATE UNIQUE INDEX job_order_sequence_open ON job_order(work_request_id, sequence) WHERE status <> 'cancelled';
+
+CREATE TABLE job_order_status_history (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    job_order_id uuid NOT NULL REFERENCES job_order(id),
+    change_no integer NOT NULL CHECK (change_no >= 0),
+    from_status text CHECK (from_status IN ('planned','dispatched','in_execution','completed','cancelled')),
+    to_status text NOT NULL CHECK (to_status IN ('planned','dispatched','in_execution','completed','cancelled')),
+    changed_by uuid NOT NULL REFERENCES gebruiker(id),
+    changed_at timestamptz NOT NULL DEFAULT clock_timestamp() CHECK (isfinite(changed_at)),
+    reason text CHECK (reason ~ '[^[:space:]]' AND length(reason) <= 2000),
+    UNIQUE (job_order_id, change_no),
+    CHECK ((from_status IS NULL AND to_status = 'planned' AND change_no = 0)
+        OR (from_status, to_status) IN (('planned','dispatched'),('dispatched','planned'),('planned','cancelled'),
+                                        ('dispatched','in_execution'),('in_execution','completed'))),
+    CHECK (to_status <> 'cancelled' OR reason IS NOT NULL),
+    CHECK (NOT (from_status = 'dispatched' AND to_status = 'planned') OR reason IS NOT NULL)
+);
+
+-- Releasecontext van een job order: product, receptversie en eenheid van de referentieformule.
+CREATE FUNCTION planning_release_context(p_release uuid, OUT product_id uuid, OUT master_recipe_id uuid,
+    OUT recipe_version_id uuid, OUT unit_id uuid)
+LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    SELECT m.product_id, m.id, r.recipe_version_id, f.reference_unit_id
+      FROM recipe_release r JOIN master_recipe m ON m.id = r.master_recipe_id
+      LEFT JOIN recipe_formula f ON f.recipe_version_id = r.recipe_version_id
+     WHERE r.id = p_release
+$$;
+
+CREATE FUNCTION work_request_guard() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE o production_order%ROWTYPE; ctx record; norm integer;
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        RAISE EXCEPTION 'Work request wordt niet verwijderd; annuleer met reden' USING ERRCODE='55000';
+    END IF;
+    IF TG_OP = 'INSERT' THEN
+        IF NEW.code IS NOT NULL THEN
+            RAISE EXCEPTION 'Requestcode wordt door de database uitgegeven' USING ERRCODE='22023';
+        END IF;
+        IF NEW.status <> 'planned' OR NEW.change_no <> 0 OR NEW.lot_id IS NOT NULL THEN
+            RAISE EXCEPTION 'Nieuwe work request start als gepland zonder lot' USING ERRCODE='22023';
+        END IF;
+        SELECT * INTO o FROM production_order WHERE id = NEW.production_order_id FOR SHARE;
+        IF NOT FOUND THEN RAISE EXCEPTION 'Onbekende productieorder' USING ERRCODE='23503'; END IF;
+        IF o.status <> 'released' THEN
+            RAISE EXCEPTION 'Work requests alleen bij een voor planning vrijgegeven order' USING ERRCODE='55000';
+        END IF;
+        ctx := planning_release_context(NEW.norm_recipe_release_id);
+        IF EXISTS (SELECT 1 FROM recipe_release_withdrawal WHERE release_id = NEW.norm_recipe_release_id) THEN
+            RAISE EXCEPTION 'Lotnorm van een ingetrokken receptvrijgave' USING ERRCODE='23514';
+        END IF;
+        IF ctx.product_id IS DISTINCT FROM o.product_id THEN
+            RAISE EXCEPTION 'Lotnorm hoort bij een recept van een ander product' USING ERRCODE='23514';
+        END IF;
+        SELECT nominal_batch_count INTO norm FROM recipe_lot_rule WHERE recipe_version_id = ctx.recipe_version_id;
+        IF norm IS NULL OR norm <> NEW.nominal_batch_count THEN
+            RAISE EXCEPTION 'Lotnorm moet exact de lotregel van de gekozen receptrevisie zijn' USING ERRCODE='23514';
+        END IF;
+        NEW.code := planning_issue_code('WR', NEW.created_at);
+        RETURN NEW;
+    END IF;
+    IF (NEW.id, NEW.code, NEW.production_order_id, NEW.hierarchy_id, NEW.hierarchy_level, NEW.norm_recipe_release_id,
+        NEW.nominal_batch_count, NEW.created_at, NEW.created_by)
+       IS DISTINCT FROM (OLD.id, OLD.code, OLD.production_order_id, OLD.hierarchy_id, OLD.hierarchy_level,
+        OLD.norm_recipe_release_id, OLD.nominal_batch_count, OLD.created_at, OLD.created_by) THEN
+        RAISE EXCEPTION 'Identiteit, order, gebied en lotnorm van een work request liggen vast' USING ERRCODE='55000';
+    END IF;
+    IF NEW.change_no <> OLD.change_no + 1 THEN
+        RAISE EXCEPTION 'Verouderde of ongeldige wijzigingsteller' USING ERRCODE='40001';
+    END IF;
+    IF OLD.status <> 'planned' THEN
+        RAISE EXCEPTION 'Gevormd of geannuleerd work request is onveranderlijk' USING ERRCODE='55000';
+    END IF;
+    IF NEW.status <> OLD.status AND NOT (OLD.status, NEW.status) IN (('planned','lot_formed'),('planned','cancelled')) THEN
+        RAISE EXCEPTION 'Ongeldige statusovergang work request' USING ERRCODE='22023';
+    END IF;
+    IF NEW.status = 'cancelled' AND EXISTS (SELECT 1 FROM job_order WHERE work_request_id = NEW.id AND status <> 'cancelled') THEN
+        RAISE EXCEPTION 'Annuleer eerst de job orders van dit work request' USING ERRCODE='55000';
+    END IF;
+    IF NEW.status = 'lot_formed' THEN
+        RAISE EXCEPTION 'Lotvorming volgt met de uitvoering (fase 6)' USING ERRCODE='0A000';
+    END IF;
+    RETURN NEW;
+END $$;
+CREATE TRIGGER work_request_guard BEFORE INSERT OR UPDATE OR DELETE ON work_request
+    FOR EACH ROW EXECUTE FUNCTION work_request_guard();
+
+-- Een job order hoort bij het product van de order, gebruikt de op het geplande begin
+-- effectieve vrijgave van zijn recept, de eenheid van de referentieformule (D117) en
+-- botst niet met een incompatibiliteitsregel van een andere batch in hetzelfde toekomstige lot.
+CREATE FUNCTION job_order_guard() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE wr work_request%ROWTYPE; o production_order%ROWTYPE; ctx record; effective uuid;
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        RAISE EXCEPTION 'Job order wordt niet verwijderd; annuleer met reden' USING ERRCODE='55000';
+    END IF;
+    IF TG_OP = 'INSERT' THEN
+        IF NEW.code IS NOT NULL THEN
+            RAISE EXCEPTION 'Jobcode wordt door de database uitgegeven' USING ERRCODE='22023';
+        END IF;
+        IF NEW.status <> 'planned' OR NEW.change_no <> 0 THEN
+            RAISE EXCEPTION 'Nieuwe job order start als gepland' USING ERRCODE='22023';
+        END IF;
+        NEW.code := planning_issue_code('JO', NEW.created_at);
+    ELSE
+        IF (NEW.id, NEW.code, NEW.work_request_id, NEW.created_at, NEW.created_by)
+           IS DISTINCT FROM (OLD.id, OLD.code, OLD.work_request_id, OLD.created_at, OLD.created_by) THEN
+            RAISE EXCEPTION 'Identiteit van een job order is onveranderlijk' USING ERRCODE='55000';
+        END IF;
+        IF NEW.change_no <> OLD.change_no + 1 THEN
+            RAISE EXCEPTION 'Verouderde of ongeldige wijzigingsteller' USING ERRCODE='40001';
+        END IF;
+        IF OLD.status IN ('completed','cancelled') THEN
+            RAISE EXCEPTION 'Afgeronde of geannuleerde job order is onveranderlijk' USING ERRCODE='55000';
+        END IF;
+        IF NEW.status <> OLD.status AND NOT (OLD.status, NEW.status) IN
+            (('planned','dispatched'),('dispatched','planned'),('planned','cancelled'),('dispatched','in_execution'),('in_execution','completed')) THEN
+            RAISE EXCEPTION 'Ongeldige statusovergang job order' USING ERRCODE='22023';
+        END IF;
+        -- D121: materiële wijziging van vrijgegeven werk alleen na intrekking (terug naar planned).
+        IF (NEW.recipe_release_id, NEW.planned_quantity, NEW.measurement_unit_id, NEW.planned_start, NEW.planned_end, NEW.sequence)
+           IS DISTINCT FROM (OLD.recipe_release_id, OLD.planned_quantity, OLD.measurement_unit_id, OLD.planned_start, OLD.planned_end, OLD.sequence)
+           AND (OLD.status <> 'planned' OR NEW.status <> 'planned') THEN
+            RAISE EXCEPTION 'Vrijgegeven werk wijzigt alleen na intrekking van de vrijgave' USING ERRCODE='55000';
+        END IF;
+        IF NEW.status <> 'planned' OR (NEW.recipe_release_id, NEW.planned_quantity, NEW.measurement_unit_id, NEW.planned_start)
+           IS NOT DISTINCT FROM (OLD.recipe_release_id, OLD.planned_quantity, OLD.measurement_unit_id, OLD.planned_start) THEN
+            RETURN NEW;
+        END IF;
+    END IF;
+    -- Serialiseer per toekomstig lot voor de compatibiliteitscontrole.
+    SELECT * INTO wr FROM work_request WHERE id = NEW.work_request_id FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Onbekend work request' USING ERRCODE='23503'; END IF;
+    IF wr.status <> 'planned' THEN
+        RAISE EXCEPTION 'Work request is niet meer in planning' USING ERRCODE='55000';
+    END IF;
+    SELECT * INTO o FROM production_order WHERE id = wr.production_order_id;
+    IF o.status <> 'released' THEN
+        RAISE EXCEPTION 'Productieorder is niet vrijgegeven voor planning' USING ERRCODE='55000';
+    END IF;
+    ctx := planning_release_context(NEW.recipe_release_id);
+    IF ctx.product_id IS NULL THEN RAISE EXCEPTION 'Onbekende receptvrijgave' USING ERRCODE='23503'; END IF;
+    IF ctx.product_id <> o.product_id THEN
+        RAISE EXCEPTION 'Recept hoort bij een ander product dan de order' USING ERRCODE='23514';
+    END IF;
+    effective := recipe_effective_release(ctx.master_recipe_id, NEW.planned_start, clock_timestamp());
+    IF effective IS DISTINCT FROM ctx.recipe_version_id THEN
+        RAISE EXCEPTION 'Receptrevisie is op het geplande begin niet de effectieve vrijgave' USING ERRCODE='23514';
+    END IF;
+    IF ctx.unit_id IS NULL OR ctx.unit_id <> NEW.measurement_unit_id THEN
+        RAISE EXCEPTION 'Eenheid moet de eenheid van de referentieformule zijn; geen omzetting' USING ERRCODE='23514';
+    END IF;
+    IF EXISTS (
+        SELECT 1 FROM job_order j JOIN recipe_release r ON r.id = j.recipe_release_id
+         JOIN recipe_compatibility_rule c ON (c.recipe_version_id = r.recipe_version_id AND c.other_recipe_version_id = ctx.recipe_version_id)
+                                          OR (c.other_recipe_version_id = r.recipe_version_id AND c.recipe_version_id = ctx.recipe_version_id)
+         WHERE j.work_request_id = NEW.work_request_id AND j.status <> 'cancelled' AND j.id <> NEW.id) THEN
+        RAISE EXCEPTION 'Receptrevisies zijn expliciet incompatibel binnen één lot' USING ERRCODE='23514';
+    END IF;
+    RETURN NEW;
+END $$;
+CREATE TRIGGER job_order_guard BEFORE INSERT OR UPDATE OR DELETE ON job_order
+    FOR EACH ROW EXECUTE FUNCTION job_order_guard();
+
+-- Statushistorie als keten, zoals 0162.
+CREATE FUNCTION work_request_history_guard() RETURNS trigger
+LANGUAGE plpgsql SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE w work_request%ROWTYPE; prev work_request_status_history%ROWTYPE;
+BEGIN
+    IF TG_OP <> 'INSERT' THEN RAISE EXCEPTION 'Statushistorie is onveranderlijk' USING ERRCODE='55000'; END IF;
+    SELECT * INTO w FROM work_request WHERE id = NEW.work_request_id FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Onbekend work request' USING ERRCODE='23503'; END IF;
+    SELECT * INTO prev FROM work_request_status_history WHERE work_request_id = NEW.work_request_id ORDER BY change_no DESC LIMIT 1;
+    IF NEW.from_status IS DISTINCT FROM prev.to_status OR NEW.to_status <> w.status OR NEW.change_no <> w.change_no
+       OR (prev.id IS NOT NULL AND NEW.change_no <= prev.change_no) THEN
+        RAISE EXCEPTION 'Statushistorie sluit niet aan op het work request' USING ERRCODE='22023';
+    END IF;
+    RETURN NEW;
+END $$;
+CREATE TRIGGER work_request_history_guard BEFORE INSERT OR UPDATE OR DELETE ON work_request_status_history
+    FOR EACH ROW EXECUTE FUNCTION work_request_history_guard();
+
+CREATE FUNCTION job_order_history_guard() RETURNS trigger
+LANGUAGE plpgsql SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE j job_order%ROWTYPE; prev job_order_status_history%ROWTYPE;
+BEGIN
+    IF TG_OP <> 'INSERT' THEN RAISE EXCEPTION 'Statushistorie is onveranderlijk' USING ERRCODE='55000'; END IF;
+    SELECT * INTO j FROM job_order WHERE id = NEW.job_order_id FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Onbekende job order' USING ERRCODE='23503'; END IF;
+    SELECT * INTO prev FROM job_order_status_history WHERE job_order_id = NEW.job_order_id ORDER BY change_no DESC LIMIT 1;
+    IF NEW.from_status IS DISTINCT FROM prev.to_status OR NEW.to_status <> j.status OR NEW.change_no <> j.change_no
+       OR (prev.id IS NOT NULL AND NEW.change_no <= prev.change_no) THEN
+        RAISE EXCEPTION 'Statushistorie sluit niet aan op de job order' USING ERRCODE='22023';
+    END IF;
+    RETURN NEW;
+END $$;
+CREATE TRIGGER job_order_history_guard BEFORE INSERT OR UPDATE OR DELETE ON job_order_status_history
+    FOR EACH ROW EXECUTE FUNCTION job_order_history_guard();
+
+CREATE FUNCTION work_request_history_required() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE cur work_request%ROWTYPE; last_to text;
+BEGIN
+    SELECT * INTO cur FROM work_request WHERE id = NEW.id;
+    SELECT to_status INTO last_to FROM work_request_status_history WHERE work_request_id = NEW.id ORDER BY change_no DESC LIMIT 1;
+    IF last_to IS DISTINCT FROM cur.status OR (TG_OP = 'UPDATE' AND NEW.status <> OLD.status AND NOT EXISTS (
+        SELECT 1 FROM work_request_status_history WHERE work_request_id = NEW.id AND change_no = NEW.change_no AND to_status = NEW.status)) THEN
+        RAISE EXCEPTION 'Work request % zonder passende statushistorie', cur.code USING ERRCODE='23514';
+    END IF;
+    RETURN NULL;
+END $$;
+CREATE CONSTRAINT TRIGGER work_request_history_required AFTER INSERT OR UPDATE ON work_request
+    DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION work_request_history_required();
+
+CREATE FUNCTION job_order_history_required() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE cur job_order%ROWTYPE; last_to text;
+BEGIN
+    SELECT * INTO cur FROM job_order WHERE id = NEW.id;
+    SELECT to_status INTO last_to FROM job_order_status_history WHERE job_order_id = NEW.id ORDER BY change_no DESC LIMIT 1;
+    IF last_to IS DISTINCT FROM cur.status OR (TG_OP = 'UPDATE' AND NEW.status <> OLD.status AND NOT EXISTS (
+        SELECT 1 FROM job_order_status_history WHERE job_order_id = NEW.id AND change_no = NEW.change_no AND to_status = NEW.status)) THEN
+        RAISE EXCEPTION 'Job order % zonder passende statushistorie', cur.code USING ERRCODE='23514';
+    END IF;
+    RETURN NULL;
+END $$;
+CREATE CONSTRAINT TRIGGER job_order_history_required AFTER INSERT OR UPDATE ON job_order
+    DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION job_order_history_required();
+
+-- Order afsluiten of annuleren alleen als al het werk is afgerond of geannuleerd.
+CREATE FUNCTION production_order_open_work_guard() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+BEGIN
+    IF NEW.status IN ('closed','cancelled') AND NEW.status <> OLD.status AND EXISTS (
+        SELECT 1 FROM work_request w JOIN job_order j ON j.work_request_id = w.id
+         WHERE w.production_order_id = NEW.id AND j.status NOT IN ('completed','cancelled')) THEN
+        RAISE EXCEPTION 'Order heeft nog open job orders; annuleer of rond die eerst af' USING ERRCODE='55000';
+    END IF;
+    RETURN NEW;
+END $$;
+CREATE TRIGGER production_order_open_work_guard BEFORE UPDATE OF status ON production_order
+    FOR EACH ROW EXECUTE FUNCTION production_order_open_work_guard();
+
+CREATE TRIGGER work_request_audit AFTER INSERT OR UPDATE ON work_request FOR EACH ROW EXECUTE FUNCTION log_config();
+CREATE TRIGGER job_order_audit AFTER INSERT OR UPDATE ON job_order FOR EACH ROW EXECUTE FUNCTION log_config();
+
+-- ---------------------------------------------------------------------
+-- Persoonlijke planningsfuncties (reguliere planning, geen wachtwoord; D121).
+-- Scope: product van de order en gebied van het work request in één grantcontrole.
+-- ---------------------------------------------------------------------
+CREATE FUNCTION planning_request_create(p_order uuid,p_hierarchy uuid,p_norm_release uuid,p_nominal integer,p_description text) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE o production_order%ROWTYPE; lvl text; actor uuid; target work_request%ROWTYPE;
+BEGIN
+    SELECT * INTO o FROM production_order WHERE id=p_order FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Onbekende productieorder' USING ERRCODE='23503'; END IF;
+    SELECT level INTO lvl FROM equipment_hierarchy WHERE id=p_hierarchy;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Onbekend gebied' USING ERRCODE='23503'; END IF;
+    actor:=planning_actor('planning.order.manage',p_hierarchy,o.product_id);
+    INSERT INTO work_request(production_order_id,hierarchy_id,hierarchy_level,norm_recipe_release_id,nominal_batch_count,description,created_by)
+    VALUES (p_order,p_hierarchy,lvl,p_norm_release,p_nominal,coalesce(p_description,''),actor) RETURNING * INTO target;
+    INSERT INTO work_request_status_history(work_request_id,change_no,from_status,to_status,changed_by)
+    VALUES (target.id,0,NULL,'planned',actor);
+    RETURN jsonb_build_object('id',target.id,'code',target.code,'change_no',0);
+END $$;
+
+CREATE FUNCTION planning_request_lock(p_id uuid,p_expected integer) RETURNS work_request
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE w work_request%ROWTYPE; product uuid;
+BEGIN
+    SELECT o.product_id INTO product FROM work_request x JOIN production_order o ON o.id=x.production_order_id WHERE x.id=p_id;
+    PERFORM 1 FROM production_order o JOIN work_request x ON x.production_order_id=o.id WHERE x.id=p_id FOR UPDATE OF o;
+    SELECT * INTO w FROM work_request WHERE id=p_id FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Onbekend work request' USING ERRCODE='23503'; END IF;
+    PERFORM planning_actor('planning.order.manage',w.hierarchy_id,product);
+    IF p_expected IS NOT NULL AND w.change_no IS DISTINCT FROM p_expected THEN
+        RAISE EXCEPTION 'Work request is intussen gewijzigd' USING ERRCODE='40001';
+    END IF;
+    RETURN w;
+END $$;
+
+CREATE FUNCTION planning_request_update(p_id uuid,p_expected integer,p_deviation_reason text,p_description text) RETURNS integer
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE w work_request%ROWTYPE; result_no integer;
+BEGIN
+    w:=planning_request_lock(p_id,p_expected);
+    UPDATE work_request SET deviation_reason=nullif(btrim(p_deviation_reason),''),description=coalesce(p_description,''),change_no=w.change_no+1
+     WHERE id=p_id RETURNING change_no INTO result_no;
+    RETURN result_no;
+END $$;
+
+CREATE FUNCTION planning_request_cancel(p_id uuid,p_expected integer,p_reason text) RETURNS integer
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE w work_request%ROWTYPE; actor uuid; result_no integer;
+BEGIN
+    w:=planning_request_lock(p_id,p_expected);
+    actor:=execution_transaction_actor();
+    IF btrim(coalesce(p_reason,''))='' THEN RAISE EXCEPTION 'Annuleren vereist een reden' USING ERRCODE='23514'; END IF;
+    UPDATE work_request SET status='cancelled',change_no=w.change_no+1 WHERE id=p_id RETURNING change_no INTO result_no;
+    INSERT INTO work_request_status_history(work_request_id,change_no,from_status,to_status,changed_by,reason)
+    VALUES (p_id,result_no,'planned','cancelled',actor,p_reason);
+    RETURN result_no;
+END $$;
+
+CREATE FUNCTION planning_job_create(p_request uuid,p_release uuid,p_quantity numeric,p_unit uuid,
+    p_start timestamptz,p_end timestamptz,p_sequence integer) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE actor uuid; target job_order%ROWTYPE;
+BEGIN
+    PERFORM planning_request_lock(p_request,NULL);
+    actor:=execution_transaction_actor();
+    INSERT INTO job_order(work_request_id,recipe_release_id,planned_quantity,measurement_unit_id,planned_start,planned_end,sequence,created_by)
+    VALUES (p_request,p_release,p_quantity,p_unit,p_start,p_end,p_sequence,actor) RETURNING * INTO target;
+    INSERT INTO job_order_status_history(job_order_id,change_no,from_status,to_status,changed_by)
+    VALUES (target.id,0,NULL,'planned',actor);
+    RETURN jsonb_build_object('id',target.id,'code',target.code,'change_no',0);
+END $$;
+
+CREATE FUNCTION planning_job_lock(p_id uuid,p_expected integer) RETURNS job_order
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE j job_order%ROWTYPE; req uuid;
+BEGIN
+    SELECT work_request_id INTO req FROM job_order WHERE id=p_id;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Onbekende job order' USING ERRCODE='23503'; END IF;
+    PERFORM planning_request_lock(req,NULL);
+    SELECT * INTO j FROM job_order WHERE id=p_id FOR UPDATE;
+    IF j.change_no IS DISTINCT FROM p_expected THEN
+        RAISE EXCEPTION 'Job order is intussen gewijzigd' USING ERRCODE='40001';
+    END IF;
+    RETURN j;
+END $$;
+
+CREATE FUNCTION planning_job_update(p_id uuid,p_expected integer,p_release uuid,p_quantity numeric,p_unit uuid,
+    p_start timestamptz,p_end timestamptz,p_sequence integer) RETURNS integer
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE j job_order%ROWTYPE; result_no integer;
+BEGIN
+    j:=planning_job_lock(p_id,p_expected);
+    UPDATE job_order SET recipe_release_id=p_release,planned_quantity=p_quantity,measurement_unit_id=p_unit,
+        planned_start=p_start,planned_end=p_end,sequence=p_sequence,change_no=j.change_no+1
+     WHERE id=p_id RETURNING change_no INTO result_no;
+    RETURN result_no;
+END $$;
+
+-- Annuleren van nog niet vrijgegeven werk; vrijgegeven werk eerst intrekken (#119, wachtwoord).
+CREATE FUNCTION planning_job_cancel(p_id uuid,p_expected integer,p_reason text) RETURNS integer
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE j job_order%ROWTYPE; actor uuid; result_no integer;
+BEGIN
+    j:=planning_job_lock(p_id,p_expected);
+    actor:=execution_transaction_actor();
+    IF j.status<>'planned' THEN
+        RAISE EXCEPTION 'Vrijgegeven werk eerst intrekken via de werkvrijgave' USING ERRCODE='55000';
+    END IF;
+    IF btrim(coalesce(p_reason,''))='' THEN RAISE EXCEPTION 'Annuleren vereist een reden' USING ERRCODE='23514'; END IF;
+    UPDATE job_order SET status='cancelled',change_no=j.change_no+1 WHERE id=p_id RETURNING change_no INTO result_no;
+    INSERT INTO job_order_status_history(job_order_id,change_no,from_status,to_status,changed_by,reason)
+    VALUES (p_id,result_no,'planned','cancelled',actor,p_reason);
+    RETURN result_no;
+END $$;
+
+REVOKE ALL ON work_request, work_request_status_history, job_order, job_order_status_history FROM PUBLIC;
+REVOKE ALL ON FUNCTION planning_release_context(uuid), work_request_guard(), job_order_guard(),
+    work_request_history_guard(), job_order_history_guard(), work_request_history_required(), job_order_history_required(),
+    production_order_open_work_guard(),
+    planning_request_create(uuid,uuid,uuid,integer,text), planning_request_lock(uuid,integer),
+    planning_request_update(uuid,integer,text,text), planning_request_cancel(uuid,integer,text),
+    planning_job_create(uuid,uuid,numeric,uuid,timestamptz,timestamptz,integer), planning_job_lock(uuid,integer),
+    planning_job_update(uuid,integer,uuid,numeric,uuid,timestamptz,timestamptz,integer),
+    planning_job_cancel(uuid,integer,text) FROM PUBLIC;
 
 COMMIT;

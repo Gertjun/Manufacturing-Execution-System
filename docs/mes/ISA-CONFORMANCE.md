@@ -68,3 +68,4 @@ De bovenste normmatrix blijft een ontwerp-/scopematrix; deze paragraaf legt tech
 
 Projectkeuzes (codes, statusnamen, herbevestiging, rollen) zijn geen letterlijke normclausules.
 
+D121 (fase 5): work request = toekomstig lot, job order = batch; processtappen blijven in recept en uitvoering (ISA-88 procedureel model), geen job order per stap. Werk-, recept- en kwaliteitsvrijgave als afzonderlijke permissions; herauthenticatie en rollen zijn projectkeuzes. Implementatie 0163/0164, lokaal ontwikkelbewijs; geen conformiteitsclaim.
