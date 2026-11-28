@@ -4183,6 +4183,50 @@ def main():
                   val("SELECT count(*) FROM melding WHERE bron_id IN (%s,%s)",(rid,rid2))==1)
 
 
+    # F4-115-E06: forceer exact de advisory replay-lock, niet de accountlock.
+    # Eigenaarfixture simuleert een reeds gecommitteerde grantintrekking;
+    # de publieke intrekkingsinterface serialiseert zelf op het gebruikersrecord.
+    eq=val("INSERT INTO equipment(code,name,hierarchy_id) VALUES ('F115-E-REVOKE','Fictief',%s) RETURNING id",(ent,))
+    con.execute(ws_insert,(race_pc,eq,race_actor,"Race"))
+    rid=val("SELECT gen_random_uuid()")
+    replay_args=(rid,race_pc,race_step,eq,race_cause,"Test")
+    with psycopg.connect(DSN) as setup:
+        bind_e(setup)
+        setup.execute(race_open,replay_args)
+    before=one("SELECT (SELECT count(*) FROM stilstand WHERE id=%s),(SELECT count(*) FROM melding WHERE bron_id=%s),(SELECT count(*) FROM config_log WHERE tabel='stilstand' AND record_id=%s)",(rid,rid,rid))
+    with psycopg.connect(DSN) as blocker, psycopg.connect(DSN) as contender:
+        blocker.execute("SELECT pg_advisory_xact_lock(hashtextextended('resource-downtime:'||%s::text,0))",(rid,))
+        def revoked_replay():
+            try:
+                bind_e(contender)
+                contender.execute("SET LOCAL ROLE mes_app")
+                contender.execute(race_open,replay_args)
+                contender.commit()
+                return "committed"
+            except psycopg.Error as error:
+                contender.rollback()
+                return error.sqlstate
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            future=pool.submit(revoked_replay)
+            blocked=False
+            try:
+                deadline=time.monotonic()+10
+                while time.monotonic()<deadline and not future.done():
+                    if val("SELECT %s=ANY(pg_blocking_pids(%s)) AND EXISTS (SELECT 1 FROM pg_locks WHERE pid=%s AND locktype='advisory' AND NOT granted)",(blocker.info.backend_pid,contender.info.backend_pid,contender.info.backend_pid)):
+                        blocked=True
+                        break
+                    time.sleep(0.02)
+                check("F4-115-E06 wacht op exacte advisory replay-lock",blocked)
+                if blocked:
+                    blocker.execute("UPDATE fabriek.authorization_grant SET revoked_at=clock_timestamp() WHERE user_id=%s AND role_code='operator' AND revoked_at IS NULL",(race_actor,))
+                    check("F4-115-E06 intrekking raakt precies één grant",blocker.execute("SELECT count(*) FROM fabriek.authorization_grant WHERE user_id=%s AND role_code='operator' AND revoked_at IS NOT NULL",(race_actor,)).fetchone()[0]==1)
+            finally:
+                blocker.commit()
+            result=future.result(timeout=25)
+        check("F4-115-E06 replay na intrekking geweigerd",result=="42501",str(result))
+    check("F4-115-E06 historie en meldingen ongewijzigd",one("SELECT (SELECT count(*) FROM stilstand WHERE id=%s),(SELECT count(*) FROM melding WHERE bron_id=%s),(SELECT count(*) FROM config_log WHERE tabel='stilstand' AND record_id=%s)",(rid,rid,rid))==before)
+
+
     print("\n#115.6 gescheiden middelenleesprojecties")
     con.execute("BEGIN")
     try:
