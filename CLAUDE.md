@@ -8,6 +8,7 @@ Dit zijn de afspraken uit Geerts andere projecten (Vaste Lasten, Cryptotracker, 
 3. Koppel de GitHub-repository `Gertjun/Manufacturing-Execution-System` met schrijfrechten en haal de laatste versie op (`git fetch origin main`). Kijk of de laatste testrun op GitHub groen is.
 
 ## Tijdens het werk
+- **D119 / fase 5:** fase 4 technisch afgerond; fase 5 in concept-PR #14. Werk #117–119 logisch gebundeld af; afzonderlijke technische faseacceptatie behouden. Alleen Windows-praktijkacceptatie fasen 4–6 gecombineerd na fase 6. F4-115-E06 gericht groen op 0bcb01ac; geen nieuwe release zonder expliciete toestemming. Zie actuele ROADMAP en ACCEPTANCE-CRITERIA.
 - **Taal en uitleg:** Nederlands, kort en zonder vakjargon. Alle teksten in de schermen zijn ook Nederlands.
 - **"Hoe zou je…" of "nog niet bouwen":** eerst uitleggen en wachten op akkoord.
 - **Alleen fictieve gegevens.** Nooit echte fabrieksgegevens, wachtwoorden of tokens in code, tests, logs of commits. Testdata komt uit `tools/genereer_testdata.py`.
