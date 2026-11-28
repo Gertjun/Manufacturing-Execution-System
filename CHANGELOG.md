@@ -7,6 +7,8 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- #119.2: migratie 0169 — het invoerscherm toont een batch uit de werkvrijgave alleen als startbaar zolang hij geldig is vrijgegeven; de operator start met het al toegekende batchnummer. Na intrekken verdwijnt de batch uit Klaar om te starten. Lokaal 2145/2145 databaseregels en 134/134 API.
+
 - #117.5: Planning-portaal — nieuw onderdeel Productieorders en werkvrijgave naast de bestaande dagplanning: orders, lots en batches plannen, middelen en personeel per batch koppelen met waarschuwingen, batches controleren en met één wachtwoord vrijgeven, intrekken en annuleren, en per batch de historie zien. Migratie 0168: menusignaal voor het onderdeel. Lokaal: Chrome-planning en formatentest groen.
 
 - #117.4: migratie 0167 en API `/work-planning` — overzicht van orders, lots en batches (ook nog zonder batchnummer), detail per batch met bezetting, waarschuwingen, historie en vrijgaven, en alle planning- en vrijgavehandelingen. De bestaande `/planning` blijft ongewijzigd. Foutmeldingen van databaseregels komen nu in gewone taal terug (ook bij bestaande eenheidscontroles). Correctie: een wijziging zonder verschil op vrijgegeven werk wordt geweigerd. OpenAPI bijgewerkt. Lokaal 2139/2139 databaseregels en 134/134 API.

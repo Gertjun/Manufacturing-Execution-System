@@ -1044,6 +1044,14 @@ BEGIN
  END IF;
 END $$;
 
+-- 0169: werkvoorraad (invoker) toetst startbaarheid van vrijgegeven werk; alleen ja/nee.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=169) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.work_release_startable(uuid) TO mes_app;
+ END IF;
+END $$;
+
 -- D100: controleer de geïnstalleerde SECURITY DEFINER-interface, niet alleen broncode.
 -- Een afwijkende eigenaar wordt niet automatisch gewijzigd: IT moet dit beoordelen.
 DO $$

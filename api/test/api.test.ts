@@ -3180,7 +3180,19 @@ describe("#117.4/#118/#119 werkplanning en werkvrijgave API", () => {
     assert.deepEqual(detail.history.map((h:any)=>h.to_status),["planned","dispatched","planned"]);
     assert.equal(detail.dispatches[0].revoke_reason,"Herplannen");
     assert.equal(detail.responses[0].batchnummer,nrs[0]);
-    await call("POST",`/jobs/${j1.id}/cancel`,pl,{expected_change_no:2,reason:"x"},409);
+    // Start via de bestaande invoerroute met het toegekende nummer; ingetrokken werk start niet (D120/D122).
+    const {rows:[{code:eerste}]}=await beheerDb.query("SELECT code FROM fabriek.processtap WHERE id=fabriek.route_eerste($1,'batch')",[product]);
+    const opa=await login("operator.a","PC-01");
+    const geweigerd=await verzoek("POST","/registraties",opa,{stapcode:eerste,batchnummer:nrs[0]});
+    assert.equal(geweigerd.status,409,JSON.stringify(geweigerd.body)); assert.match(geweigerd.body.fout,/niet \(meer\) vrijgegeven/);
+    const opnieuw=await call("POST","/releases",sv,{request_id:randomUUID(),job_order_ids:[j1.id],expected_released_ids:[j1.id],rush:false,reason:null,valid_until:null,password:"demo"});
+    assert.equal(opnieuw.items[0].batchnummer,nrs[0]);
+    const gestart=await verzoek("POST","/registraties",opa,{stapcode:eerste,batchnummer:nrs[0]});
+    assert.equal(gestart.status,201,JSON.stringify(gestart.body));
+    assert.equal((await call("GET",`/jobs/${j1.id}`,pl)).job.status,"in_execution");
+    const lopend=await call("POST",`/jobs/${j1.id}/revoke`,mg,{expected_change_no:4,reason:"Te laat",password:"demo"},409);
+    assert.match(lopend.fout,/Gestart werk/);
+    await call("POST",`/jobs/${j1.id}/cancel`,pl,{expected_change_no:4,reason:"x"},409);
     await call("POST",`/orders/${o.id}/cancel`,pl,{expected_change_no:1,reason:"Open werk"},409);
     await call("GET",`/jobs/${j1.id}`,op,undefined,403);
     // Bestaande dagplanning blijft werken (D120).

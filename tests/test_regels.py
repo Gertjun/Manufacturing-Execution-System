@@ -5231,6 +5231,34 @@ def main():
         con.execute("ROLLBACK")
         con.execute("RESET ROLE")
 
+    print("\n#119 invoerscherm: werkvoorraad toont alleen geldig vrijgegeven werk")
+    check("F5-119-A14 startbaarheid alleen als ja/nee voor de app",val("SELECT has_function_privilege('mes_app','fabriek.work_release_startable(uuid)','EXECUTE')"))
+    w_rel,w_prod=one("SELECT r.id,m.product_id FROM recipe_release r JOIN master_recipe m ON m.id=r.master_recipe_id WHERE m.code='F119-MAIN'")
+    w_hal=val("SELECT id FROM equipment_hierarchy WHERE code='F119-A'"); w_kg=val("SELECT id FROM measurement_unit WHERE code='F119-KG'")
+    eerste=val("SELECT code FROM processtap WHERE id=route_eerste(%s,'batch')",(w_prod,))
+    con.execute("BEGIN")
+    try:
+        con.execute("SET LOCAL ROLE mes_app"); bind1174("planner")
+        o=val("SELECT planning_order_create(%s,1000,%s,now()+interval '2 days',5,NULL,'')",(w_prod,w_kg))["id"]
+        con.execute("SELECT planning_order_release(%s,0)",(o,))
+        wr=val("SELECT planning_request_create(%s,%s,%s,4,'')",(o,w_hal,w_rel))["id"]
+        jv=val("SELECT planning_job_create(%s,%s,1000,%s,now()-interval '1 hour',now()+interval '7 hours',1)",(wr,w_rel,w_kg))["id"]
+        bind1174("supervisor")
+        nr=val("SELECT work_release_confirmed(gen_random_uuid(),%s::uuid[],%s::uuid[],false,NULL,NULL,'fictief-f119')",([jv],[jv]))["items"][0]["batchnummer"]
+        lijst=lambda: [r[1] for r in con.execute("SELECT * FROM werkvoorraad(%s)",(eerste,)).fetchall()]
+        check("F5-119-A14 vrijgegeven batch staat klaar om te starten met toegekend nummer",nr in lijst(),str(nr))
+        con.execute("SELECT work_release_revoke_confirmed(%s,1,'Fictief','fictief-f119')",(jv,))
+        check("F5-119-N18 ingetrokken batch niet startbaar in het invoerscherm",nr not in lijst())
+        con.execute("RESET ROLE")
+        row=one("SELECT batchnummer FROM batch b WHERE status='gepland' AND geplande_dag<=current_date AND NOT EXISTS (SELECT 1 FROM job_order j WHERE j.batch_id=b.id) AND product_id=%s LIMIT 1",(w_prod,))
+        legacy=row[0] if row else val("INSERT INTO batch(batchnummer,bron,status,geplande_dag,product_id,gepland_door) VALUES ('B-2099-0119','planner','gepland',current_date,%s,%s) RETURNING batchnummer",(w_prod,u1174["planner"]))
+        if legacy:
+            con.execute("SET LOCAL ROLE mes_app")
+            check("F5-119-A09 geplande batch zonder job order blijft in de werkvoorraad",legacy in lijst())
+    finally:
+        con.execute("ROLLBACK")
+        con.execute("RESET ROLE")
+
     fout = [r for r in resultaten if not r[1]]
     print(f"\n{len(resultaten) - len(fout)} van {len(resultaten)} controles geslaagd")
     sys.exit(1 if fout else 0)
