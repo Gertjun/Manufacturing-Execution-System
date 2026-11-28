@@ -3120,6 +3120,11 @@ describe("#117.4/#118/#119 werkplanning en werkvrijgave API", () => {
     const call=async(method:string,path:string,token:string,body?:object,status=200)=>{
       const r=await verzoek(method,"/work-planning"+path,token,body);assert.equal(r.status,status,path+" "+JSON.stringify(r.body));return r.body;
     };
+    const perms=async(t:string)=>(await verzoek("GET","/auth/permissions",t)).body;
+    assert.deepEqual([(await perms(pl)).workPlanning,(await perms(sv)).workPlanning,(await perms(op)).workPlanning],[true,true,false]);
+    assert.ok((await call("GET","/products",pl)).some((p:any)=>p.id===product && p.can_manage));
+    assert.ok((await call("GET","/products",sv)).every((p:any)=>!p.can_manage));
+    assert.deepEqual(await call("GET","/products",op),[]);
     assert.equal((await verzoek("GET","/work-planning/overview")).status,401);
     await call("GET","/overview",op,undefined,200);
     assert.deepEqual((await call("GET","/overview",op)).orders,[]);

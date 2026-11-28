@@ -5193,6 +5193,8 @@ def main():
     print("\n#117.4 leesprojecties en correctie vrijgegeven werk")
     for signature in ("planning_overview(boolean)","planning_schedule_list()","planning_references(uuid)","planning_job_detail(uuid)"):
         check("F5-117-A08 leesinterface "+signature.split("(")[0],val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
+    for signature in ("planning_access()","planning_products()"):
+        check("F5-117-A08 menusignaal en productkeuze "+signature.split("(")[0],val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
     for signature in ("planning_can_read(uuid,uuid,uuid)","planning_job_json(uuid)"):
         check("F5-117-N08 interne leeshulp afgesloten "+signature.split("(")[0],not val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
     u1174={n:val("SELECT id FROM gebruiker WHERE gebruikersnaam=%s",("f119."+n,)) for n in ("planner","supervisor","sysadmin")}
