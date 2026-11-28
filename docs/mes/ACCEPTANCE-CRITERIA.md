@@ -787,3 +787,5 @@ Ontwerpcontract en test-ID's in [PLANNING-DISPATCHING.md](PLANNING-DISPATCHING.m
 
 Nulmeting fase 5 lokaal (PostgreSQL 16, ontwikkelbewijs): 1823/1823 databaseregels op `a967a19`. CI (PostgreSQL 18) blijft leidend.
 
+117.2 (0162): baseline [944](https://github.com/Gertjun/Manufacturing-Execution-System/actions/runs/46186926526), job 141108838702, head `b64475f2bcaaf7bcbd86588982c82db2f35153e5`, base `3b5d6d460a6c6a85f0bdd90ac2c7ecb8e1167869`, PostgreSQL 18.7: 1893/1893 databaseregels, schema = migraties 0001–0162, security 16/16, autorisatie 11/11, 133/133 API, OpenAPI, upgrade 0035→162 en 0129→162, Linux-laptoppakket groen. Geen integrale fase-5-acceptatie.
+
