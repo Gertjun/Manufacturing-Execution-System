@@ -727,3 +727,44 @@ Per documentatiepoort: versiegebonden Nederlandstalige modulaire Markdown-bron i
 ### Formele functionele acceptatie en releasevoorbereiding 27 november 2026
 
 [functionele acceptatie PR #9](https://github.com/Gertjun/Manufacturing-Execution-System/pull/9#issuecomment-7217036681): opdrachtgever accepteert fase 2 en 3 functioneel op broncommit `33b7a91fd6dcfd323148bd1505fb34c7bdc11f37`, schema 0129, inclusief alle vastgelegde beperkingen en voorgestelde indeling van 14 verbeterpunten. PR #9 gemerged naar `7459989465e01b7fbb8447bf68ceee7c6456a578`, uitsluitend zes Markdown-bestanden; documentatiecontrole 45990231367 geslaagd. Releasekandidaat 0.64.0 verandert uitsluitend versievelden en documentatie; geen nieuw functioneel Windows-bewijs geclaimd. D88 vereist volledige Node 22/26 op exacte nieuwe tree; merge en officiële publicatie afzonderlijk. Geen pilot/productie of fase 4 vrijgegeven.
+
+## D115-aanvulling — afgeleide databasedocumentatie
+
+Conceptontwikkeling: gegenereerde fysieke documentatie mag achterlopen en vermeldt de bron-schemaversie. SQL-migraties, schema-equivalentie, integriteits-, autorisatie-, security- en upgradecontroles blijven verplicht bij relevante wijzigingen. Vóór technische faseacceptatie en officiële release: actuele automatische DATABASE.md-generatie, gelijkheidscontrole in de integrale Node 26-suite, reproduceerbare SVG's en afzonderlijke geslaagde Diagramcontrole op dezelfde geaccepteerde tree. Geen vervanging van technische of praktische acceptatie; geen wijziging van historisch bewijs. Gerichte diagramcontrole blijft beschikbaar.
+
+Gerichte `database-baseline` blijft SQL, security, API, upgrade en OpenAPI testen, maar genereert geen databaseplaatje. Gebruik op een logisch documentatiemoment het label `schema-generatie` (afzonderlijke lichte generatiejob, artifact met broncommit, DATABASE.md en technische SVG's; geen acceptatiebewijs). Neem de output gecontroleerd op in de PR; daarna werkelijk `acceptatie-test` uitvoeren en Diagramcontrole verifiëren. Bij herhaling het generatielabel eerst verwijderen. Generatorclassificatie en domeinindeling vóór generatie actualiseren.
+
+## #116.5 — Integratie- en auditreview Maintenance en middelenvereisten (28 november 2026)
+
+Dekking per onderdeel (automatisch, fictieve gegevens):
+
+| Onderdeel | SQL | API | Chrome |
+| --- | --- | --- | --- |
+| 116.1 statusinzage (0155) | F4-116-A01–A02: aparte rol, geen automatische grants, scope en intrekking | `resourceStatus`, `resource_status_reader`: 401/403, globale en begrensde inzage | portal-navigation F4-116 (historie zonder mutatieformulier) |
+| 116.2 Maintenance-portaal | — | idem | portal-navigation F4-116.2: onafhankelijke status/stilstand, ontbrekend recht, geweigerde aanvraag, herstel |
+| 116.3 catalogusreferenties (0156–0161) | F4-116-C01–C07: constraints, beperkte app-interface, historische vorm, productscope, legacy-weigering, exacte waarde, serverafgeleide eenheid, geen eenheidswissel, verouderde teller, atomaire weigering, vrijgaveblokkades, persoonlijke audit | 116.3d.4a/4b + 0161: 400/403/409/422, strikte ID-body, teller ongewijzigd bij weigering, OpenAPI-routes | engineering 116.3d.4c/4d: expliciete keuzes, cataloguseenheid, geweigerde eenheidswissel zonder verzoek, persoonlijke API en audit, complexe-schalingsblokkade |
+| 116.4 storingsnotities (D118) | bestaande #31-regels (notitie alleen bij einde, onveranderlijk) | oudere wachtrij mag notitie meesturen (bestaande regressie) | flow: eindvenster zonder invoerveld, geen nieuwe notitie |
+
+Bewijs: baseline [919](https://github.com/Gertjun/Manufacturing-Execution-System/actions/runs/46174588954) op `d6c0987` (PostgreSQL 18.7: 1819/1819 SQL, schema = migraties, security 16/16, autorisatie 11/11, 133/133 API, beheertools, upgrade 0035→161 en 0129→161, Linux-laptoppakket, OpenAPI gelijk aan `api/openapi.json`); Chrome engineering [920](https://github.com/Gertjun/Manufacturing-Execution-System/actions/runs/46175093575) op `d6c0987`; Chrome flow [924](https://github.com/Gertjun/Manufacturing-Execution-System/actions/runs/46176907598) en Node22 met portaalnavigatie [925](https://github.com/Gertjun/Manufacturing-Execution-System/actions/runs/46177355307) op `0d0ce8e`. Tussen `d6c0987` en `0d0ce8e` zijn uitsluitend invoerscherm, operatorhulp, flowtest en documentatie gewijzigd; database-, API- en portaalbron zijn identiek. Lokaal aanvullend: hulptest (één A4) groen. Dit is gericht ontwikkelbewijs, geen integrale acceptatie.
+
+Bevindingen tijdens #116.3–116.5, hersteld: rechtenblok 0159 laadde niet (`DO $`); inloggen vanaf `#/` bleef op het inlogscherm; stille eenheidswissel bij koppelen (0161, D117); testontwerp 116.3d.4c.
+
+Resterende risico's en open punten (116.6): koppelen vervangt een afwijkende historische schaalbroncode door de catalogusdefinitie (samengestelde FK, D117); een offline beëindigde processtapstilstand heeft geen notitie meer (D118, Windows-praktijk); specifieke intrekking tijdens wachten op replay-lock (#115) nog niet afzonderlijk aangetoond; `docs/DATABASE.md` en technische diagrammen zijn momentopname 0129 en moeten vóór faseacceptatie via `schema-generatie` worden bijgewerkt; integrale testreview fase 4, `acceptatie-test` (Node 26, 8 viewports), Diagramcontrole en Windows-praktijkacceptatie open.
+
+## Fase 4 — integrale testreview vóór acceptatie (28 november 2026)
+
+Geïnventariseerd: alle door `tests.yml`, `documentatie.yml` en `diagrammen.yml` aangeroepen tests, `tests/test_schermen.sh` (17 schermscripts), fixtures (`tests/fixtures/scherm_grants.sql`, `db/seed_accounts_demo.sql`, testdata), schemaqueries en verwachtingen, getoetst aan D89–D118 en schema 0161. Niet aangeroepen: uitsluitend `portaal/e2e/demo.mjs` (historische browserdemo, bewust buiten scope, D99). De volledige acceptatie start `test_schermen.sh` in de uitgebreide matrix (8 formaten); triggers, base-ancestry en treebewijs ongewijzigd. Generatorindeling: alle 108 tabellen van schema 0161 zijn aan een diagramdomein toegewezen.
+
+Bevindingen en correcties:
+
+| Bevinding | Soort | Correctie |
+| --- | --- | --- |
+| Maintenance-schermen (`#/maintenance/*`) en scopemapping nooit met echte backend in schermformaten getest; navigatietest gebruikt een nagebootste API | Testdekking | Opgenomen in `formaten.mjs` met expliciete, na afloop ingetrokken fictieve rollen (geen automatische grants) |
+| Invoerscherm toonde op processtappen zonder middelencontext een rode foutmelding (403 op middelkeuzes) voor operators | Applicatie (regressie fase 4) | 403 = niet van toepassing: blok verborgen, server blijft weigeren; offline en andere fouten blijven zichtbaar; regressie F4-116.5 in `offline-rechten.mjs` |
+| Rolmatrix in `productie.mjs` miste Maintenance voor downtime-lezers (115.6e1) | Verouderde verwachting | Matrix volgens goedgekeurd ontwerp; `mes.security.a` blijft zonder portaal |
+| Rolgrants uit één schermtest lekten naar de volgende test in dezelfde dataset | Testontwerp | Rechten worden in `formaten.mjs` na afloop ingetrokken |
+
+Lokaal ontwikkelbewijs (PostgreSQL 16, Chrome): volledige `tests/test_schermen.sh` 17/17 in 8 formaten (528 s), B+ componenten, portaalnavigatie, CI-bewijsbeleid en rotatie 22/22, B+ contrast en accenten, `offline-rechten` 38 D101-controles. Geen testverzwakking; bedrijfsregeltests behouden. Resterende risico's: zie #116.5; daarnaast `docs/DATABASE.md` en diagrammen nog momentopname 0129 tot `schema-generatie`.
+
+Afgeleide databasedocumentatie (28 november 2026): eerste `schema-generatie` (run 64) faalde terecht op zes niet-ingedeelde fase 4-tabellen in `tools/render_diagrams.py`; ingedeeld volgens `tools/schema_plaatje.py`. Run 66 op `c18a973` leverde `DATABASE.md` (schema 0161, 108 tabellen, 229 verbanden) en twaalf SVG's; overgenomen uit het exacte logarchief (SHA-256 `04d8cc3e…0805` gecontroleerd). Drie ERD's gewijzigd (fysiek totaal, execution, master data). Lokaal: `DATABASE.md` identiek aan eigen generatie, `test_schema_plaatje.sh`, diagramrender en B+ diagramcontract groen. Byte-vergelijking van de SVG's met graphviz 14 gebeurt in Diagramcontrole bij de acceptatie.
+

@@ -161,6 +161,140 @@ try {
     parent=element.id;
   }
   await editRecipe("/content/formulas",{reference_quantity:"1000.125",reference_unit:"kg",reference_unit_id:unit.id});
+  // #116.3d.4c: explicitly link a historical equipment requirement in the UI.
+  const {rows:[cls]}=await db.query("INSERT INTO fabriek.equipment_class(code,name) VALUES ('E2E-116-CLASS','Fictieve mengerklasse') RETURNING id");
+  const {rows:[prop]}=await db.query("INSERT INTO fabriek.equipment_property_definition(code,name,quantity_kind_id,measurement_unit_id) VALUES ('E2E-116-CAP','Fictieve capaciteit',$1,$2) RETURNING id",[quantity.id,unit.id]);
+  const legacyEq=await editRecipe("/requirements/equipment-requirements",{
+    procedural_element_id:parent,code:"E2E-116-EQ",equipment_class_code:"E2E-116-CLASS",
+    description:"Fictieve capaciteitseis",required_count:2,minimum_capacity:"1000.125",capacity_unit_id:unit.id
+  });
+  const unlinked=await request("GET",releaseBase+"/release-validation",engineer,null,200);
+  assert.ok(unlinked.blockers.some(b=>b.code==="equipment_class_unverified"&&b.record_id===legacyEq.id));
+  await login("mes.engineer");
+  await route("recepten","Master Recipes");
+  await page.getByLabel("Product",{exact:true}).selectOption(product.id);
+  const linkedRecipe=page.locator("section.blok").filter({has:page.getByRole("heading",{name:code,exact:true})});
+  await linkedRecipe.getByText(`Revisie 1 — ${releasedName} · Concept`,{exact:true}).click();
+  await linkedRecipe.getByRole("button",{name:"Receptinhoud laden / vernieuwen",exact:true}).click();
+  await linkedRecipe.getByText("Wijzigingsteller: "+changeNo+" · Concept",{exact:true}).waitFor();
+  // Select the actual record summary, not an ancestor details container.
+  const eqSummary=linkedRecipe.locator("summary").filter({hasText:/^E2E-116-EQ — E2E-116-CLASS$/});
+  await eqSummary.click();
+  const eqDetails=eqSummary.locator("..");
+  await eqDetails.getByText("Historische, ongekoppelde middelklasse; expliciete koppeling vereist.",{exact:true}).waitFor();
+  await eqDetails.getByText("Equipmentvereiste wijzigen",{exact:true}).click();
+  const eqForm=eqDetails.locator("form");
+  assert.equal(await eqForm.getByLabel(/^Equipmentklasse/).inputValue(),"");
+  await eqForm.getByLabel(/^Equipmentklasse/).selectOption(cls.id);
+  await eqForm.getByLabel(/^Capaciteitseigenschap/).selectOption(prop.id);
+  await eqForm.getByText("Cataloguseenheid: kg",{exact:true}).waitFor();
+  const [eqResponse]=await Promise.all([
+    page.waitForResponse(r=>r.request().method()==="PATCH"&&new URL(r.url()).pathname===releaseBase+"/requirements/linked-equipment-requirements/"+legacyEq.id),
+    eqForm.getByRole("button",{name:"Opslaan",exact:true}).click()
+  ]);
+  assert.equal(eqResponse.status(),200,await eqResponse.text());
+  changeNo++;
+  const eqRead=await request("GET",releaseBase+"/requirements",engineer,null,200);
+  assert.equal(eqRead.change_no,changeNo);
+  assert.equal(eqRead.equipment_requirements[0].equipment_class_id,cls.id);
+  assert.equal(eqRead.equipment_requirements[0].capacity_property_definition_id,prop.id);
+  assert.equal(eqRead.equipment_requirements[0].minimum_capacity,"1000.125");
+  // #116.3d.4d: separate fictitious draft; explicit catalogue link of a historical equipment scaling source.
+  const scaleCode="E2E-116-SCALE";
+  const scaleName="Fictieve schaalbronkoppeling";
+  const scaleRecipeId=(await request("POST","/recipes/",engineer,{product_id:product.id,code:scaleCode,name:scaleName,description:""},201)).id;
+  const scaleVersion=(await request("GET","/recipes/?product_id="+product.id,engineer,null,200)).find(r=>r.id===scaleRecipeId).versions[0];
+  const scaleBase="/recipes/versions/"+scaleVersion.id;
+  const scalingRoot=scaleBase+"/scaling";
+  let scaleNo=scaleVersion.change_no;
+  const gram=await request("POST","/units/units",engineer,{quantity_kind_id:quantity.id,code:"E2E-G",symbol:"g",name:"Gram"},201);
+  const {rows:[scaleProp]}=await db.query("INSERT INTO fabriek.equipment_property_definition(code,name,quantity_kind_id,measurement_unit_id) VALUES ('E2E-116-SRC','Fictieve schaalbron',$1,$2) RETURNING id",[quantity.id,unit.id]);
+  const {rows:[gramProp]}=await db.query("INSERT INTO fabriek.equipment_property_definition(code,name,quantity_kind_id,measurement_unit_id) VALUES ('E2E-116-SRC-G','Fictieve schaalbron in gram',$1,$2) RETURNING id",[quantity.id,gram.id]);
+  const scaleRule=await request("POST",scalingRoot+"/rules",engineer,{expected_change_no:scaleNo++,code:"E2E-116-RULE",description:"Fictieve equipmentafhankelijke regel",
+    rule_kind:"equipment_dependent",output_unit_id:unit.id,source_reference:"Fictieve bron",applicability:"Fictieve toepassing"},201);
+  // Historical, unlinked source through the existing legacy interface (exact catalogue code, kg).
+  const legacyInput=await request("POST",scalingRoot+"/inputs",engineer,{expected_change_no:scaleNo++,rule_id:scaleRule.id,code:"E2E-116-IN",
+    source_kind:"equipment_property",parameter_id:null,equipment_property:"E2E-116-SRC",constant_value:null,unit_id:unit.id,conversion_version_id:null},201);
+  assert.equal(legacyInput.change_no,scaleNo);
+  const beforeLink=(await request("GET",scalingRoot,engineer,null,200)).inputs.find(i=>i.id===legacyInput.id);
+  assert.equal(beforeLink.equipment_property_definition_id,null);
+  const {rows:[engineerUser]}=await db.query("SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam='mes.engineer'");
+  async function openScaleSource(){
+    await route("recepten","Master Recipes");
+    await page.getByLabel("Product",{exact:true}).selectOption(product.id);
+    const scaleRecipe=page.locator("section.blok").filter({has:page.getByRole("heading",{name:scaleCode,exact:true})});
+    await scaleRecipe.getByText(`Revisie 1 — ${scaleName} · Concept`,{exact:true}).click();
+    await scaleRecipe.getByRole("button",{name:"Receptinhoud laden / vernieuwen",exact:true}).click();
+    await scaleRecipe.getByText("Wijzigingsteller: "+scaleNo+" · Concept",{exact:true}).waitFor();
+    await scaleRecipe.locator("summary").filter({hasText:/^E2E-116-RULE — Equipmentafhankelijk$/}).click();
+    const summary=scaleRecipe.locator("summary").filter({hasText:/^E2E-116-IN · Equipmenteigenschap$/});
+    await summary.click();
+    return {scaleRecipe,details:summary.locator("..")};
+  }
+  let {scaleRecipe,details:inputDetails}=await openScaleSource();
+  await inputDetails.getByText("Historische, ongekoppelde schaalbron; expliciete koppeling vereist.",{exact:true}).waitFor();
+  await inputDetails.getByText("E2E-116-SRC · kg",{exact:true}).waitFor();
+  await inputDetails.getByText("Geen conversie",{exact:true}).waitFor();
+  await inputDetails.getByText("Equipmentschaalbron koppelen of wijzigen",{exact:true}).click();
+  const sourceForm=inputDetails.locator("form");
+  assert.equal(await sourceForm.getByLabel("Code invoer",{exact:true}).inputValue(),"E2E-116-IN");
+  const propertySelect=sourceForm.getByLabel(/^Equipmenteigenschap/);
+  assert.equal(await propertySelect.inputValue(),"","Geen impliciete voorselectie van een catalogusdefinitie");
+  await sourceForm.getByText("Kies expliciet een middeleneigenschap.",{exact:true}).waitFor();
+  // A property in another unit must be refused in the UI without any request: no implicit conversion.
+  const scaleMutations=[];
+  const trackMutation=r=>{if(r.method()!=="GET"&&new URL(r.url()).pathname.startsWith(scalingRoot))scaleMutations.push(r.method()+" "+r.url());};
+  page.on("request",trackMutation);
+  await propertySelect.selectOption(gramProp.id);
+  await sourceForm.getByText("Cataloguseenheid: g — geen conversie.",{exact:true}).waitFor();
+  await sourceForm.getByRole("button",{name:"Opslaan",exact:true}).click();
+  await scaleRecipe.getByText("De bestaande schaalbron heeft een andere eenheid. Geen automatische omzetting; maak zo nodig een nieuwe invoer.",{exact:true}).waitFor();
+  assert.deepEqual(scaleMutations,[],"Geweigerde eenheidswissel mag geen API-mutatie versturen");
+  const afterRefusal=await request("GET",scalingRoot,engineer,null,200);
+  assert.equal(afterRefusal.change_no,scaleNo);
+  assert.equal(afterRefusal.inputs.find(i=>i.id===legacyInput.id).equipment_property_definition_id,null);
+  // Explicit selection of the matching catalogue property (kg).
+  await propertySelect.selectOption(scaleProp.id);
+  await sourceForm.getByText("Cataloguseenheid: kg — geen conversie.",{exact:true}).waitFor();
+  const linkedPath=scalingRoot+"/linked-equipment-inputs/"+legacyInput.id;
+  const [linkResponse]=await Promise.all([
+    page.waitForResponse(r=>r.request().method()==="PATCH"&&new URL(r.url()).pathname===linkedPath),
+    sourceForm.getByRole("button",{name:"Opslaan",exact:true}).click()
+  ]);
+  page.off("request",trackMutation);
+  assert.equal(linkResponse.status(),200,await linkResponse.text());
+  assert.deepEqual(scaleMutations,["PATCH "+BASIS+linkedPath],"Uitsluitend de persoonlijke gekoppelde route");
+  const sentBody=JSON.parse(linkResponse.request().postData());
+  assert.deepEqual(sentBody,{expected_change_no:scaleNo,rule_id:scaleRule.id,code:"E2E-116-IN",equipment_property_definition_id:scaleProp.id},"Strikte ID-body zonder eenheid");
+  const linkResult=await linkResponse.json();
+  assert.equal(linkResult.id,legacyInput.id);
+  assert.equal(linkResult.change_no,++scaleNo);
+  const afterLink=await request("GET",scalingRoot,engineer,null,200);
+  assert.equal(afterLink.change_no,scaleNo);
+  assert.equal(afterLink.inputs.length,1,"Geen nieuwe schaalinvoer naast de historische bron");
+  const linkedInput=afterLink.inputs[0];
+  assert.deepEqual(
+    [linkedInput.id,linkedInput.rule_id,linkedInput.code,linkedInput.source_kind,linkedInput.equipment_property],
+    [legacyInput.id,scaleRule.id,"E2E-116-IN","equipment_property","E2E-116-SRC"]
+  );
+  assert.equal(linkedInput.equipment_property_definition_id,scaleProp.id);
+  assert.equal(linkedInput.unit_id,unit.id);
+  assert.equal(linkedInput.conversion_version_id,null);
+  const {rows:[audit]}=await db.query("SELECT count(*)::int AS n FROM fabriek.config_log WHERE tabel='recipe_scaling_input' AND record_id=$1 AND actie='UPDATE' AND actor_user_id=$2 AND actor_origin='personal'",[legacyInput.id,engineerUser.id]);
+  assert.equal(audit.n,1,"Persoonlijke audit van de koppeling");
+  ({scaleRecipe,details:inputDetails}=await openScaleSource());
+  await inputDetails.getByText("Catalogusgebonden schaalbron",{exact:true}).waitFor();
+  await inputDetails.getByText("E2E-116-SRC · kg",{exact:true}).waitFor();
+  await inputDetails.getByText("Equipmentschaalbron koppelen of wijzigen",{exact:true}).click();
+  assert.equal(await inputDetails.locator("form").getByLabel(/^Equipmenteigenschap/).inputValue(),scaleProp.id);
+  // Complex scaling remains blocked for formal release.
+  const scaleValidation=await request("GET",scaleBase+"/release-validation",engineer,null,200);
+  assert.equal(scaleValidation.change_no,scaleNo);
+  assert.equal(scaleValidation.content_valid,false);
+  assert.ok(scaleValidation.blockers.some(b=>b.code==="complex_scaling_unproven"&&b.record_id===scaleRule.id),JSON.stringify(scaleValidation.blockers));
+  // Return to the independent review identity for the existing formal workflow.
+  await login("mes.eng.approver");
+
   await editRecipe("/requirements/lot-rules",{nominal_batch_count:6,deviation_approval_required:true});
   const releaseMoc=await editRecipe("/moc",{
     baseline_version_id:null,reason:"Fictieve receptwijziging",impact_description:"Fictieve impact"
@@ -290,6 +424,16 @@ try {
     assert.equal(await page.getByRole("heading",{name:"Receptbeoordelingen",exact:true}).count(),0);
     assert.equal(await page.getByText(/E2E-PE · revisie/).count(),0);
   }
+  // Login on an already active start hash (#/) must still open the start page (no hashchange).
+  await page.goto(BASIS+"/portaal/#/");
+  await page.evaluate(()=>localStorage.clear());
+  await page.reload();
+  await page.getByRole("button",{name:"Inloggen",exact:true}).waitFor();
+  assert.equal(new URL(page.url()).hash,"#/");
+  await page.getByLabel("Gebruikersnaam").fill("mes.engineer");
+  await page.getByLabel("Wachtwoord",{exact:true}).fill("demo");
+  await page.getByRole("button",{name:"Inloggen",exact:true}).click();
+  await page.locator(".starttegel-engineering").waitFor();
   assert.deepEqual(errors,[],"Browserfouten");
   console.log("Process Engineering: functionele schermregressies geslaagd.");
 } catch(e) {

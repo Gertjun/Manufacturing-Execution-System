@@ -200,7 +200,8 @@ PHYSICAL_DOMAINS = {
         qualification qualification_issue qualification_revocation
     """.split(),
     "master-data": """
-        grondstof master_recipe master_recipe_version material_class material_definition
+        equipment_hierarchy equipment equipment_class equipment_class_assignment physical_asset equipment_asset_assignment resource_area_scope resource_equipment_scope
+        equipment_property_definition equipment_capability equipment_capability_revision equipment_capacity equipment_workstation grondstof master_recipe master_recipe_version material_class material_definition
         material_definition_version measurement_unit processtap product product_stap
         quantity_dimension quantity_kind recipe_change_impact recipe_change_request
         recipe_compatibility_rule recipe_dependency recipe_equipment_requirement recipe_formula
@@ -211,7 +212,7 @@ PHYSICAL_DOMAINS = {
         stap_grondstof unit_conversion unit_conversion_version veld veld_product
     """.split(),
     "execution": """
-        batch batch_besluit execution_session geweigerde_invoer grondstof_gebruik
+        batch batch_besluit equipment_status_history execution_session geweigerde_invoer grondstof_gebruik
         herbewerking invoerconflict overdracht stapregistratie stilstand stilstand_oorzaak
         terugmelding
     """.split(),

@@ -4,8 +4,9 @@
 > `tools/schema_plaatje.py` (#100, D84). Niet met de hand wijzigen: `tests/test_schema_plaatje.sh` faalt als het niet bij is.
 > Opnieuw maken: `python3 tools/schema_plaatje.py "host=localhost user=postgres"`.
 > **Niet hier:** de regels in de database en waarom → `db/schema.sql` en [`DECISIONS.md`](../DECISIONS.md).
+> **Momentopname schema 0161:** tijdens conceptontwikkeling kan het actuele SQL-schema voorlopen; bij faseacceptatie en release wordt dit overzicht geverifieerd.
 
-Schema `fabriek`: 94 tabellen en 203 verbanden.
+Schema `fabriek`: 108 tabellen en 229 verbanden.
 
 ## Overzicht
 
@@ -52,6 +53,17 @@ erDiagram
     capaciteit_stap
     certificaat
     config_log
+    equipment
+    equipment_asset_assignment
+    equipment_capability
+    equipment_capability_revision
+    equipment_capacity
+    equipment_class
+    equipment_class_assignment
+    equipment_hierarchy
+    equipment_property_definition
+    equipment_status_history
+    equipment_workstation
     execution_session
     gebruiker
     geweigerde_invoer
@@ -79,6 +91,7 @@ erDiagram
     pc
     pc_stap
     personnel_qualification
+    physical_asset
     ploeg
     processtap
     product
@@ -110,6 +123,8 @@ erDiagram
     recipe_scaling_input
     recipe_scaling_rule
     recipe_specification_link
+    resource_area_scope
+    resource_equipment_scope
     rooster
     rooster_ploeg
     schema_versie
@@ -140,6 +155,23 @@ erDiagram
     batch ||--o{ lot_voorstel_batch : "batch_id"
     batch |o--o{ stapplanning : "batch_id"
     batch |o--o{ stapregistratie : "batch_id"
+    equipment ||--o{ equipment_asset_assignment : "equipment_id"
+    equipment ||--o{ equipment_capability : "equipment_id"
+    equipment ||--o{ equipment_class_assignment : "equipment_id"
+    equipment ||--o{ equipment_status_history : "equipment_id"
+    equipment ||--o{ equipment_workstation : "equipment_id"
+    equipment ||--o| resource_equipment_scope : "equipment_id"
+    equipment |o--o{ stilstand : "equipment_id"
+    equipment_capability ||--o{ equipment_capability_revision : "capability_id"
+    equipment_capability ||--o| equipment_capacity : "capability_id"
+    equipment_class ||--o{ equipment_class_assignment : "equipment_class_id"
+    equipment_class |o--o{ recipe_equipment_requirement : "equipment_class_code, equipment_class_id"
+    equipment_hierarchy ||--o{ equipment : "hierarchy_id"
+    equipment_hierarchy |o--o{ equipment_hierarchy : "parent_id, parent_level"
+    equipment_hierarchy |o--o{ resource_area_scope : "hierarchy_id, hierarchy_level"
+    equipment_property_definition ||--o{ equipment_capability : "property_definition_id"
+    equipment_property_definition |o--o{ recipe_equipment_requirement : "capacity_unit_id, capacity_property_definition_id"
+    equipment_property_definition |o--o{ recipe_scaling_input : "equipment_property, unit_id, equipment_property_definition_id"
     gebruiker ||--o{ authorization_bootstrap : "security_user_a"
     gebruiker ||--o{ authorization_bootstrap : "security_user_b"
     gebruiker ||--o{ authorization_bootstrap : "system_user_id"
@@ -160,6 +192,10 @@ erDiagram
     gebruiker ||--o{ batch_besluit : "besloten_door"
     gebruiker ||--o{ certificaat : "uitgegeven_door"
     gebruiker |o--o{ config_log : "actor_user_id"
+    gebruiker ||--o{ equipment_capability_revision : "created_by"
+    gebruiker ||--o{ equipment_status_history : "created_by"
+    gebruiker |o--o{ equipment_workstation : "closed_by"
+    gebruiker ||--o{ equipment_workstation : "opened_by"
     gebruiker ||--o{ execution_session : "user_id"
     gebruiker |o--o{ geweigerde_invoer : "gebruiker_id"
     gebruiker |o--o{ grondstof_gebruik : "gecorrigeerd_door"
@@ -229,6 +265,7 @@ erDiagram
     material_class |o--o{ material_definition_version : "material_class_id"
     material_definition ||--o{ material_definition_version : "material_definition_id"
     material_definition_version ||--o{ recipe_material_requirement : "material_version_id"
+    measurement_unit ||--o{ equipment_property_definition : "quantity_kind_id, measurement_unit_id"
     measurement_unit |o--o{ material_definition_version : "measurement_unit_id"
     measurement_unit |o--o{ recipe_equipment_requirement : "capacity_unit_id"
     measurement_unit |o--o{ recipe_formula : "reference_unit_id"
@@ -251,6 +288,8 @@ erDiagram
     operator |o--o{ stilstand : "operator_id"
     operator |o--o{ terugmelding : "operator_id"
     operator |o--o{ waarde : "ingevoerd_door"
+    pc ||--o{ equipment_workstation : "pc_id"
+    pc |o--o{ execution_session : "pc_id"
     pc |o--o{ geweigerde_invoer : "pc_id"
     pc |o--o{ invoerconflict : "pc_id"
     pc |o--o{ overdracht : "pc_id"
@@ -261,6 +300,7 @@ erDiagram
     pc |o--o{ terugmelding : "pc_id"
     personnel_qualification ||--o| qualification_issue : "qualification_id"
     personnel_qualification ||--o| qualification_revocation : "qualification_id"
+    physical_asset ||--o{ equipment_asset_assignment : "physical_asset_id"
     ploeg ||--o{ overdracht : "ploeg_id"
     processtap |o--o{ capaciteit_afwijking : "processtap_id"
     processtap ||--o{ capaciteit_stap : "processtap_id"
@@ -288,6 +328,7 @@ erDiagram
     qualification ||--o{ personnel_qualification : "qualification_code"
     qualification ||--o{ recipe_personnel_requirement : "qualification_code"
     quantity_dimension ||--o{ quantity_kind : "dimension_id"
+    quantity_kind ||--o{ equipment_property_definition : "quantity_kind_id"
     quantity_kind ||--o{ measurement_unit : "quantity_kind_id"
     quantity_kind ||--o{ unit_conversion : "quantity_kind_id"
     quantity_kind ||--o{ unit_conversion_version : "quantity_kind_id, value_semantics"
@@ -332,8 +373,8 @@ erDiagram
     classDef structuur fill:#E7EEF6,stroke:#0B2E59,color:#0B2E59
     classDef uitvoering fill:#FDEBD9,stroke:#B45309,color:#1B2430
     classDef ondersteuning fill:#F4F7F9,stroke:#6B7785,color:#1B2430
-    class activity_qualification,authorization_permission,authorization_role,authorization_role_permission,capaciteit_stap,gebruiker,grondstof,instelling,master_recipe,master_recipe_version,material_class,material_definition,material_definition_version,measurement_unit,operator,pc,pc_stap,ploeg,processtap,product,product_stap,qualification,quantity_dimension,quantity_kind,recipe_compatibility_rule,recipe_dependency,recipe_equipment_requirement,recipe_formula,recipe_instruction,recipe_lot_rule,recipe_material_requirement,recipe_parameter,recipe_parameter_limit,recipe_personnel_requirement,recipe_procedural_element,recipe_scaling_binding,recipe_scaling_expression,recipe_scaling_input,recipe_scaling_rule,recipe_specification_link,rooster,rooster_ploeg,specificatie,specificatie_regel,stap_grondstof,stilstand_oorzaak,unit_conversion,unit_conversion_version,veld,veld_product structuur
-    class authorization_decision,authorization_grant,authorization_personnel_link,authorization_request,authorization_revocation,batch,batch_besluit,capaciteit_afwijking,certificaat,execution_session,geweigerde_invoer,grondstof_gebruik,herbewerking,invoerconflict,keuring,lot,lot_voorstel,lot_voorstel_batch,melding,melding_gelezen,overdracht,personnel_qualification,qualification_issue,qualification_revocation,recipe_change_impact,recipe_change_request,recipe_release,recipe_release_withdrawal,recipe_review_decision,recipe_review_round,stapplanning,stapregistratie,stilstand,terugmelding,waarde uitvoering
+    class activity_qualification,authorization_permission,authorization_role,authorization_role_permission,capaciteit_stap,equipment,equipment_asset_assignment,equipment_capability,equipment_capability_revision,equipment_capacity,equipment_class,equipment_class_assignment,equipment_hierarchy,equipment_property_definition,equipment_workstation,gebruiker,grondstof,instelling,master_recipe,master_recipe_version,material_class,material_definition,material_definition_version,measurement_unit,operator,pc,pc_stap,physical_asset,ploeg,processtap,product,product_stap,qualification,quantity_dimension,quantity_kind,recipe_compatibility_rule,recipe_dependency,recipe_equipment_requirement,recipe_formula,recipe_instruction,recipe_lot_rule,recipe_material_requirement,recipe_parameter,recipe_parameter_limit,recipe_personnel_requirement,recipe_procedural_element,recipe_scaling_binding,recipe_scaling_expression,recipe_scaling_input,recipe_scaling_rule,recipe_specification_link,resource_area_scope,resource_equipment_scope,rooster,rooster_ploeg,specificatie,specificatie_regel,stap_grondstof,stilstand_oorzaak,unit_conversion,unit_conversion_version,veld,veld_product structuur
+    class authorization_decision,authorization_grant,authorization_personnel_link,authorization_request,authorization_revocation,batch,batch_besluit,capaciteit_afwijking,certificaat,equipment_status_history,execution_session,geweigerde_invoer,grondstof_gebruik,herbewerking,invoerconflict,keuring,lot,lot_voorstel,lot_voorstel_batch,melding,melding_gelezen,overdracht,personnel_qualification,qualification_issue,qualification_revocation,recipe_change_impact,recipe_change_request,recipe_release,recipe_release_withdrawal,recipe_review_decision,recipe_review_round,stapplanning,stapregistratie,stilstand,terugmelding,waarde uitvoering
     class authorization_bootstrap,authorization_channel_identity,authorization_channel_identity_revocation,authorization_legacy_snapshot,authorization_recovery,config_log,inlogpoging,onderhoud_log,schema_versie ondersteuning
 ```
 
@@ -363,7 +404,18 @@ erDiagram
 | [`capaciteit_stap`](#capaciteit_stap) | 5 | `processtap`, `product` | Capaciteit per stap en product (sinds migratie 0020, D55): hoeveel items een stap per dag aankan. |
 | [`certificaat`](#certificaat) | 6 | `gebruiker`, `lot` |  |
 | [`config_log`](#config_log) | 10 | `gebruiker` | Wijzigingslogboek voor configuratie. |
-| [`execution_session`](#execution_session) | 5 | `gebruiker` |  |
+| [`equipment`](#equipment) | 5 | `equipment_hierarchy` | Functionele identiteit, los van de later toegewezen fysieke asset. |
+| [`equipment_asset_assignment`](#equipment_asset_assignment) | 5 | `equipment`, `physical_asset` | Een asset kan op een gegeven moment maar aan één functioneel middel gekoppeld zijn. |
+| [`equipment_capability`](#equipment_capability) | 3 | `equipment`, `equipment_property_definition` |  |
+| [`equipment_capability_revision`](#equipment_capability_revision) | 7 | `equipment_capability`, `gebruiker` |  |
+| [`equipment_capacity`](#equipment_capacity) | 2 | `equipment_capability` | Geen tweede waarde of eenheid: beide volgen uit de capability. |
+| [`equipment_class`](#equipment_class) | 4 |  | Permanente classificatie-identiteit; nog geen receptvrijgavebewijs. |
+| [`equipment_class_assignment`](#equipment_class_assignment) | 3 | `equipment`, `equipment_class` | N:M classificatie; wijziging en intrekking vereisen later een lifecyclecontract. |
+| [`equipment_hierarchy`](#equipment_hierarchy) | 7 |  | Stabiele functionele hiërarchieknooppunten; geen fysieke assetidentiteit. |
+| [`equipment_property_definition`](#equipment_property_definition) | 5 | `measurement_unit`, `quantity_kind` |  |
+| [`equipment_status_history`](#equipment_status_history) | 7 | `equipment`, `gebruiker` |  |
+| [`equipment_workstation`](#equipment_workstation) | 9 | `equipment`, `gebruiker`, `pc` |  |
+| [`execution_session`](#execution_session) | 6 | `gebruiker`, `pc` |  |
 | [`gebruiker`](#gebruiker) | 8 |  | Persoonlijke accounts (ploegleider, beheerder, analist, planner) en het ene gedeelde operator-account. |
 | [`geweigerde_invoer`](#geweigerde_invoer) | 10 | `gebruiker`, `operator`, `pc` | Geweigerde invoer van een pc (#77, D66): de server legt vast wat hij weigerde, zodat het pilotoverzicht kan laten zien wat er misging. |
 | [`grondstof`](#grondstof) | 5 |  | Grondstoffen per batch (sinds migratie 0005, versie 0.11.0) Grondstoffen (configuratie, door de beheerder beheerd). |
@@ -390,6 +442,7 @@ erDiagram
 | [`pc`](#pc) | 4 |  |  |
 | [`pc_stap`](#pc_stap) | 2 | `pc`, `processtap` | Optioneel: welke stappen in de keuzelijst van een pc staan. |
 | [`personnel_qualification`](#personnel_qualification) | 6 | `gebruiker`, `qualification` | Persoonlijke kwalificatie met geldigheid en intrekking. |
+| [`physical_asset`](#physical_asset) | 4 |  |  |
 | [`ploeg`](#ploeg) | 6 |  | Ploegoverdracht (sinds migratie 0006, versie 0.12.0) |
 | [`processtap`](#processtap) | 8 |  |  |
 | [`product`](#product) | 5 |  | Producten (configuratie, door de planner beheerd; sinds migratie 0003) |
@@ -403,7 +456,7 @@ erDiagram
 | [`recipe_change_request`](#recipe_change_request) | 8 | `gebruiker`, `master_recipe_version` | Eén wijzigingsdossier per versie. |
 | [`recipe_compatibility_rule`](#recipe_compatibility_rule) | 4 | `master_recipe_version` | Incompatibiliteit is een verbod vanuit één exacte MBR-revisie naar een andere. |
 | [`recipe_dependency`](#recipe_dependency) | 4 | `master_recipe_version`, `recipe_procedural_element` | Expliciete voorganger/opvolger; voorlopig alleen binnen dezelfde siblinggroep. |
-| [`recipe_equipment_requirement`](#recipe_equipment_requirement) | 9 | `master_recipe_version`, `measurement_unit`, `recipe_procedural_element` | Voorlopig expliciete equipmentklasse-eis; definitieve resourcecatalogus en fysieke toewijzing volgen fase 4. |
+| [`recipe_equipment_requirement`](#recipe_equipment_requirement) | 11 | `equipment_class`, `equipment_property_definition`, `master_recipe_version`, `measurement_unit`, `recipe_procedural_element` | Voorlopig expliciete equipmentklasse-eis; definitieve resourcecatalogus en fysieke toewijzing volgen fase 4. |
 | [`recipe_formula`](#recipe_formula) | 5 | `master_recipe_version`, `measurement_unit` |  |
 | [`recipe_instruction`](#recipe_instruction) | 7 | `master_recipe_version`, `recipe_procedural_element` |  |
 | [`recipe_lot_rule`](#recipe_lot_rule) | 5 | `master_recipe_version` | Geen standaard vier batches. |
@@ -418,9 +471,11 @@ erDiagram
 | [`recipe_review_round`](#recipe_review_round) | 12 | `gebruiker`, `master_recipe_version` | Ronde is historisch bewijs; nog geen statusovergang of beslisfunctie. |
 | [`recipe_scaling_binding`](#recipe_scaling_binding) | 5 | `recipe_material_requirement`, `recipe_parameter_limit`, `recipe_scaling_rule` | Voorbereide uitgaande koppeling. |
 | [`recipe_scaling_expression`](#recipe_scaling_expression) | 5 | `recipe_scaling_rule` | Postfix-notatie (RPN), grammatica v1. |
-| [`recipe_scaling_input`](#recipe_scaling_input) | 10 | `measurement_unit`, `recipe_parameter`, `recipe_scaling_rule`, `unit_conversion_version` | Getypeerde invoerbronnen. |
+| [`recipe_scaling_input`](#recipe_scaling_input) | 11 | `equipment_property_definition`, `measurement_unit`, `recipe_parameter`, `recipe_scaling_rule`, `unit_conversion_version` | Getypeerde invoerbronnen. |
 | [`recipe_scaling_rule`](#recipe_scaling_rule) | 8 | `master_recipe_version`, `measurement_unit` | Een regel is een conceptdefinitie binnen één MBR-revisie. |
 | [`recipe_specification_link`](#recipe_specification_link) | 5 | `master_recipe_version`, `recipe_parameter_limit` | Kwaliteitseis verwijst naar de exacte versiegebonden specificatiegrens binnen het MBR, niet naar een dynamische 'laatste' PoC-specificatie. |
+| [`resource_area_scope`](#resource_area_scope) | 4 | `equipment_hierarchy` |  |
+| [`resource_equipment_scope`](#resource_equipment_scope) | 3 | `equipment` |  |
 | [`rooster`](#rooster) | 3 |  | Ploegen en rooster (sinds 0033, #86, D76). |
 | [`rooster_ploeg`](#rooster_ploeg) | 6 |  |  |
 | [`schema_versie`](#schema_versie) | 3 |  |  |
@@ -429,7 +484,7 @@ erDiagram
 | [`stap_grondstof`](#stap_grondstof) | 5 | `grondstof`, `processtap` | In welke stap welke grondstof wordt ingevoerd, en of dat verplicht is. |
 | [`stapplanning`](#stapplanning) | 10 | `batch`, `gebruiker`, `lot`, `lot_voorstel`, `processtap` |  |
 | [`stapregistratie`](#stapregistratie) | 20 | `batch`, `gebruiker`, `lot`, `operator`, `pc`, `processtap`, `product` |  |
-| [`stilstand`](#stilstand) | 11 | `gebruiker`, `operator`, `pc`, `processtap`, `stilstand_oorzaak` |  |
+| [`stilstand`](#stilstand) | 12 | `equipment`, `gebruiker`, `operator`, `pc`, `processtap`, `stilstand_oorzaak` |  |
 | [`stilstand_oorzaak`](#stilstand_oorzaak) | 5 |  | Storingen en stilstand (sinds migratie 0008, versie 0.14.0) |
 | [`terugmelding`](#terugmelding) | 12 | `gebruiker`, `operator`, `pc` | "Iets melden" (sinds migratie 0026, #78, D62): gebruikers typen kort wat misgaat of beter kan. |
 | [`unit_conversion`](#unit_conversion) | 4 | `measurement_unit`, `quantity_kind` |  |
@@ -661,6 +716,118 @@ PK = sleutel, FK = verwijst naar een andere tabel, UK = uniek. Zonder "leeg" is 
 | `actor_user_id` | uuid | FK leeg | `gebruiker` |
 | `actor_origin` | text |  |  |
 
+### equipment
+
+| Kolom | Type | | Verwijst naar |
+| --- | --- | --- | --- |
+| `id` | uuid | PK |  |
+| `code` | text | UK |  |
+| `name` | text |  |  |
+| `hierarchy_id` | uuid | FK | `equipment_hierarchy` |
+| `change_no` | int |  |  |
+
+### equipment_asset_assignment
+
+| Kolom | Type | | Verwijst naar |
+| --- | --- | --- | --- |
+| `id` | uuid | PK |  |
+| `equipment_id` | uuid | FK | `equipment` |
+| `physical_asset_id` | uuid | FK | `physical_asset` |
+| `valid_from` | timestamptz |  |  |
+| `valid_until` | timestamptz | leeg |  |
+
+### equipment_capability
+
+| Kolom | Type | | Verwijst naar |
+| --- | --- | --- | --- |
+| `id` | uuid | PK |  |
+| `equipment_id` | uuid | FK | `equipment` |
+| `property_definition_id` | uuid | FK | `equipment_property_definition` |
+
+### equipment_capability_revision
+
+| Kolom | Type | | Verwijst naar |
+| --- | --- | --- | --- |
+| `id` | uuid | PK |  |
+| `capability_id` | uuid | FK | `equipment_capability` |
+| `revision` | int |  |  |
+| `value` | numeric |  |  |
+| `created_by` | uuid | FK | `gebruiker` |
+| `created_at` | timestamptz |  |  |
+| `reason` | text |  |  |
+
+### equipment_capacity
+
+| Kolom | Type | | Verwijst naar |
+| --- | --- | --- | --- |
+| `id` | uuid | PK |  |
+| `capability_id` | uuid | FK UK | `equipment_capability` |
+
+### equipment_class
+
+| Kolom | Type | | Verwijst naar |
+| --- | --- | --- | --- |
+| `id` | uuid | PK |  |
+| `code` | text | UK |  |
+| `name` | text |  |  |
+| `change_no` | int |  |  |
+
+### equipment_class_assignment
+
+| Kolom | Type | | Verwijst naar |
+| --- | --- | --- | --- |
+| `equipment_id` | uuid | PK FK | `equipment` |
+| `equipment_class_id` | uuid | PK FK | `equipment_class` |
+| `id` | uuid | UK |  |
+
+### equipment_hierarchy
+
+| Kolom | Type | | Verwijst naar |
+| --- | --- | --- | --- |
+| `id` | uuid | PK |  |
+| `code` | text | UK |  |
+| `name` | text |  |  |
+| `level` | text |  |  |
+| `parent_id` | uuid | FK leeg | `equipment_hierarchy` |
+| `parent_level` | text | FK leeg | `equipment_hierarchy` |
+| `change_no` | int |  |  |
+
+### equipment_property_definition
+
+| Kolom | Type | | Verwijst naar |
+| --- | --- | --- | --- |
+| `id` | uuid | PK |  |
+| `code` | text | UK |  |
+| `name` | text |  |  |
+| `quantity_kind_id` | uuid | FK | `quantity_kind` |
+| `measurement_unit_id` | uuid | FK | `measurement_unit` |
+
+### equipment_status_history
+
+| Kolom | Type | | Verwijst naar |
+| --- | --- | --- | --- |
+| `id` | uuid | PK |  |
+| `equipment_id` | uuid | FK | `equipment` |
+| `revision` | int |  |  |
+| `status` | text |  |  |
+| `reason` | text |  |  |
+| `created_by` | uuid | FK | `gebruiker` |
+| `created_at` | timestamptz |  |  |
+
+### equipment_workstation
+
+| Kolom | Type | | Verwijst naar |
+| --- | --- | --- | --- |
+| `id` | uuid | PK |  |
+| `pc_id` | uuid | FK | `pc` |
+| `equipment_id` | uuid | FK | `equipment` |
+| `opened_by` | uuid | FK | `gebruiker` |
+| `opened_at` | timestamptz |  |  |
+| `open_reason` | text |  |  |
+| `closed_by` | uuid | FK leeg | `gebruiker` |
+| `closed_at` | timestamptz | leeg |  |
+| `close_reason` | text | leeg |  |
+
 ### execution_session
 
 | Kolom | Type | | Verwijst naar |
@@ -670,6 +837,7 @@ PK = sleutel, FK = verwijst naar een andere tabel, UK = uniek. Zonder "leeg" is 
 | `session_version` | bigint |  |  |
 | `issued_at` | timestamptz |  |  |
 | `expires_at` | timestamptz |  |  |
+| `pc_id` | uuid | FK leeg | `pc` |
 
 ### gebruiker
 
@@ -981,6 +1149,15 @@ PK = sleutel, FK = verwijst naar een andere tabel, UK = uniek. Zonder "leeg" is 
 | `valid_until` | timestamptz | leeg |  |
 | `revoked_at` | timestamptz | leeg |  |
 
+### physical_asset
+
+| Kolom | Type | | Verwijst naar |
+| --- | --- | --- | --- |
+| `id` | uuid | PK |  |
+| `code` | text | UK |  |
+| `name` | text |  |  |
+| `change_no` | int |  |  |
+
 ### ploeg
 
 | Kolom | Type | | Verwijst naar |
@@ -1121,11 +1298,13 @@ PK = sleutel, FK = verwijst naar een andere tabel, UK = uniek. Zonder "leeg" is 
 | `recipe_version_id` | uuid | FK | `recipe_procedural_element` |
 | `procedural_element_id` | uuid | FK | `recipe_procedural_element` |
 | `code` | text |  |  |
-| `equipment_class_code` | text |  |  |
+| `equipment_class_code` | text | FK | `equipment_class` |
 | `description` | text |  |  |
 | `required_count` | int |  |  |
 | `minimum_capacity` | numeric | leeg |  |
 | `capacity_unit_id` | uuid | FK leeg | `measurement_unit` |
+| `equipment_class_id` | uuid | FK leeg | `equipment_class` |
+| `capacity_property_definition_id` | uuid | FK leeg | `equipment_property_definition` |
 
 ### recipe_formula
 
@@ -1314,10 +1493,11 @@ PK = sleutel, FK = verwijst naar een andere tabel, UK = uniek. Zonder "leeg" is 
 | `code` | text |  |  |
 | `source_kind` | text |  |  |
 | `parameter_id` | uuid | FK leeg | `recipe_parameter` |
-| `equipment_property` | text | leeg |  |
+| `equipment_property` | text | FK leeg | `equipment_property_definition` |
 | `constant_value` | numeric | leeg |  |
 | `unit_id` | uuid | FK | `measurement_unit` |
 | `conversion_version_id` | uuid | FK leeg | `unit_conversion_version` |
+| `equipment_property_definition_id` | uuid | FK leeg | `equipment_property_definition` |
 
 ### recipe_scaling_rule
 
@@ -1341,6 +1521,23 @@ PK = sleutel, FK = verwijst naar een andere tabel, UK = uniek. Zonder "leeg" is 
 | `parameter_limit_id` | uuid | FK | `recipe_parameter_limit` |
 | `code` | text |  |  |
 | `description` | text |  |  |
+
+### resource_area_scope
+
+| Kolom | Type | | Verwijst naar |
+| --- | --- | --- | --- |
+| `id` | uuid | PK |  |
+| `area_code` | text | UK |  |
+| `hierarchy_id` | uuid | FK UK | `equipment_hierarchy` |
+| `hierarchy_level` | text | FK leeg | `equipment_hierarchy` |
+
+### resource_equipment_scope
+
+| Kolom | Type | | Verwijst naar |
+| --- | --- | --- | --- |
+| `id` | uuid | PK |  |
+| `equipment_code` | text | UK |  |
+| `equipment_id` | uuid | FK UK | `equipment` |
 
 ### rooster
 
@@ -1459,6 +1656,7 @@ PK = sleutel, FK = verwijst naar een andere tabel, UK = uniek. Zonder "leeg" is 
 | `gemeld_door` | uuid | FK | `gebruiker` |
 | `beeindigd_door` | uuid | FK leeg | `operator` |
 | `eind_notitie` | text | leeg |  |
+| `equipment_id` | uuid | FK leeg | `equipment` |
 
 ### stilstand_oorzaak
 
