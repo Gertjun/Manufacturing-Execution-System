@@ -7,6 +7,8 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- Fase 4 technisch geaccepteerd en gemerged (PR #13); D119 stelt uitsluitend Windows-praktijkacceptatie uit tot na fase 6. Fase 5 gestart via concept-PR #14. F4-115-E06 regressietest toegevoegd en gericht groen (baseline 938; 1823/1823 databaseregels), zonder productiecodewijziging.
+
 - Fase 4 afgeleide databasedocumentatie: `docs/DATABASE.md` en de technische SVG's bijgewerkt naar schema 0161 (108 tabellen, 229 verbanden); zes fase 4-tabellen ingedeeld in de fysieke ERD-domeinen; de generatiejob logt de momentopname nu ook als exact archief met SHA-256.
 
 - Fase 4 integrale testreview: Maintenance-schermen en scopemapping nu in de formatentest; het invoerscherm toont geen valse foutmelding meer op stappen zonder middelencontext (regressie uit fase 4); rolmatrix volgens 115.6e1; rollen uit de formatentest lekken niet meer naar volgende tests. Lokaal volledige schermsuite 17/17 in 8 formaten.
