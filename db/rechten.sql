@@ -1002,6 +1002,17 @@ BEGIN
  END IF;
 END $$;
 
+-- 0165: persoonlijke werkvrijgave, intrekking en annulering (#119); interne helpers afgesloten.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=165) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.work_release_preview(uuid[]),
+     fabriek.work_release_confirmed(uuid,uuid[],uuid[],boolean,text,timestamptz,text),
+     fabriek.work_release_revoke_confirmed(uuid,integer,text,text),
+     fabriek.work_release_cancel_confirmed(uuid,integer,text,text) TO mes_app;
+ END IF;
+END $$;
+
 -- D100: controleer de geïnstalleerde SECURITY DEFINER-interface, niet alleen broncode.
 -- Een afwijkende eigenaar wordt niet automatisch gewijzigd: IT moet dit beoordelen.
 DO $$

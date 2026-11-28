@@ -786,3 +786,19 @@ Opdrachtgever akkoord met besluitpunten B1, B2 en B3 uit `docs/mes/PLANNING-DISP
 Motivatie: per-batch job orders houden traceerbaarheid en vrijgave op het niveau van de batch, zonder een tweede procedurele structuur naast het recept; aparte permissions voorkomen dat recept-, werk- en kwaliteitsbesluiten in één bevoegdheid samenvallen; herauthenticatie alleen op besluiten die productie in gang zetten of stoppen houdt reguliere planning licht.
 
 Uitwerking: 0163 (rollen en permissions, persoonlijke order- en schedulefuncties), 0164 (work requests en job orders). B5 (moment van batchnummeruitgifte) blijft open en raakt alleen de werkvrijgave (#119).
+
+## D122 – Batchnummer bij eerste werkvrijgave en collectieve vrijgave (28 november 2026)
+
+Opdrachtgever akkoord met besluitpunt B5: het officiële batchnummer wordt bij de eerste succesvolle werkvrijgave toegekend, niet pas bij de start op het invoerscherm. ISA-88/95 blijven leidend.
+
+- Iedere job order heeft vanaf aanmaak een interne, stabiele identiteit (`JO-` code en UUID); middelen, personeel, capaciteit, receptversie en planningsgegevens worden vóór vrijgave gekoppeld. Geplande job orders zijn zonder batchnummer zichtbaar in de planning.
+- Statussen: gepland, vrijgegeven, in uitvoering, afgerond en geannuleerd (bestaand job-ordermodel 0164). Werkvrijgave is geen productiestart en geen kwaliteitsvrijgave; de batch staat na vrijgave als `gepland` met `bron = planner`.
+- Nummering: bestaande notatie `B-JJJJ-NNNN` en systematiek (zelfde reeks per jaar en dezelfde lock als de bestaande planning), centraal in de database. Uitgifte en vrijgave in één transactie; uniek en onveranderlijk. Het nummer blijft bij intrekking, herplanning en hervrijgave van dezelfde batch; geannuleerde batches vervallen met hun nummer en dat nummer wordt nooit opnieuw uitgegeven. Een nummer uit een teruggedraaide transactie is niet uitgegeven (er bestaat geen batch mee).
+- Herhaalde verzoeken met hetzelfde verzoek-ID geven de vastgelegde uitkomst terug zonder nieuwe uitgifte.
+- Collectieve vrijgave: meerdere job orders met één persoonlijke wachtwoordbevestiging; iedere job order afzonderlijk gevalideerd, eigen nummer, eigen vrijgaverecord met persoon en tijd. Gedeeltelijke vrijgave alleen als de vooraf getoonde controle (welke wel, welke niet) nog exact klopt; wijkt die af, dan gebeurt er niets.
+- D120-uitwerking: oude planner- en operatorroutes kunnen een batch onder werkvrijgave niet laten vervallen, verplaatsen naar een andere dag, van product wisselen, verwijderen of starten zonder geldige vrijgave; databasebewaking voor iedere gebruiker. Bij de daadwerkelijke start worden de actuele voorwaarden opnieuw getoetst (actieve vrijgave, niet verlopen, recept niet ingetrokken). Bestaande batches zonder job order, gestarte en historische batches blijven ongewijzigd werken; de bestaande dagplanning blijft (D120).
+- Geen ERP-, APS- of aanvullende nummeringsfunctionaliteit.
+
+Motivatie: een nummer bij vrijgave maakt vrijgegeven werk direct herkenbaar en traceerbaar voor de vloer en sluit aan op de bestaande plannerbatch, zonder dat planning nummers verbruikt voor werk dat nooit wordt vrijgegeven.
+
+Uitwerking in 0165. Gevolg: tests die een job order als vrijgegeven simuleren, moeten een batch meegeven.

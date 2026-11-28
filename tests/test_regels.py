@@ -4782,7 +4782,8 @@ def main():
         d118("F5-118-N08 directe insert als mes_app","INSERT INTO job_order(work_request_id,recipe_release_id,planned_quantity,measurement_unit_id,planned_start,planned_end,sequence,created_by) VALUES (%s,%s,1,%s,now(),now()+interval '1 hour',9,%s)",(wr["id"],r1,kg,act["planner"]))
         # Vrijgegeven werk (statusovergang zoals #119 die gaat zetten) is materieel bevroren.
         con.execute("RESET ROLE")
-        n=val("UPDATE job_order SET status='dispatched',change_no=change_no+1 WHERE id=%s RETURNING change_no",(j2["id"],))
+        fixture_batch=val("INSERT INTO batch(batchnummer,bron,status,geplande_dag,product_id,gepland_door) VALUES ('B-2099-0118','planner','gepland','2027-03-02',%s,%s) RETURNING id",(prod,act["supervisor"]))
+        n=val("UPDATE job_order SET status='dispatched',batch_id=%s,change_no=change_no+1 WHERE id=%s RETURNING change_no",(fixture_batch,j2["id"]))
         con.execute("INSERT INTO job_order_status_history(job_order_id,change_no,from_status,to_status,changed_by) VALUES (%s,%s,'planned','dispatched',%s)",(j2["id"],n,act["supervisor"]))
         d118("F5-118-N10 terug naar gepland zonder reden","""WITH u AS (UPDATE job_order SET status='planned',change_no=change_no+1 WHERE id=%s RETURNING change_no)
              INSERT INTO job_order_status_history(job_order_id,change_no,from_status,to_status,changed_by) SELECT %s,change_no,'dispatched','planned',%s FROM u""",(j2["id"],j2["id"],act["supervisor"]),"23514")
@@ -4811,6 +4812,258 @@ def main():
     finally:
         con.execute("ROLLBACK")
         con.execute("RESET ROLE")
+
+    print("\n#119 werkvrijgave, batchnummer, intrekking, annulering, collectief en D120")
+    import time as time119
+    from concurrent.futures import ThreadPoolExecutor as Pool119
+    for table in ("work_release_request","job_dispatch","job_dispatch_revocation","work_release_request_item"):
+        for privilege in ("SELECT","INSERT","UPDATE","DELETE"):
+            check("F5-119-N08 geen directe "+privilege+" "+table,not val("SELECT has_table_privilege('mes_app',%s,%s)",("fabriek."+table,privilege)))
+    for signature in ("work_release_preview(uuid[])","work_release_confirmed(uuid,uuid[],uuid[],boolean,text,timestamptz,text)",
+                      "work_release_revoke_confirmed(uuid,integer,text,text)","work_release_cancel_confirmed(uuid,integer,text,text)"):
+        check("F5-119-A06 beperkte app-interface "+signature.split("(")[0],val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
+    for signature in ("work_release_blockers(uuid,uuid)","work_release_next_batchnumber()","work_release_authenticate(uuid,text)","work_release_revoke_lock(uuid,integer)"):
+        check("F5-119-N08 interne helper afgesloten "+signature.split("(")[0],not val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
+
+    # Gedeelde fictieve fixture (gecommit, zodat ook de gelijktijdigheidstests met twee verbindingen werken).
+    names=("planner","supervisor","supervisor2","manager","delegate","sysadmin")
+    for name in names:
+        con.execute("INSERT INTO gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES (%s,'pending',wachtwoord_hash('fictief-f119'))",("f119."+name,))
+    act={n:val("SELECT id FROM gebruiker WHERE gebruikersnaam=%s",("f119."+n,)) for n in names}
+    con.execute("""INSERT INTO authorization_grant(user_id,role_code) VALUES (%s,'production_planner'),(%s,'shift_supervisor'),(%s,'shift_supervisor'),
+                   (%s,'manufacturing_manager'),(%s,'production_planner'),(%s,'work_release_delegate'),(%s,'system_administrator')""",
+                (act["planner"],act["supervisor"],act["supervisor2"],act["manager"],act["delegate"],act["delegate"],act["sysadmin"]))
+    prod=val("SELECT id FROM product WHERE actief ORDER BY code LIMIT 1")
+    row=one("SELECT id FROM quantity_dimension WHERE (length_exp,mass_exp,time_exp,current_exp,temperature_exp,amount_exp,luminous_exp)=(0,1,0,0,0,0,0)")
+    dim=row[0] if row else val("INSERT INTO quantity_dimension(length_exp,mass_exp,time_exp,current_exp,temperature_exp,amount_exp,luminous_exp) VALUES (0,1,0,0,0,0,0) RETURNING id")
+    kind=val("INSERT INTO quantity_kind(dimension_id,code,name,value_semantics) VALUES (%s,'F119-MASS','Massa','ratio') RETURNING id",(dim,))
+    kg=val("INSERT INTO measurement_unit(quantity_kind_id,code,symbol,name) VALUES (%s,'F119-KG','kg','Kilogram') RETURNING id",(kind,))
+    ent=val("INSERT INTO equipment_hierarchy(code,name,level) VALUES ('F119-ENT','Enterprise','enterprise') RETURNING id")
+    site=val("INSERT INTO equipment_hierarchy(code,name,level,parent_id) VALUES ('F119-SITE','Site','site',%s) RETURNING id",(ent,))
+    hal=val("INSERT INTO equipment_hierarchy(code,name,level,parent_id) VALUES ('F119-A','Hal A','area',%s) RETURNING id",(site,))
+    # Eigenaarfixture receptvrijgave (zie #118.1), uitsluitend tijdens klaarzetten zonder triggers.
+    with con.transaction():
+        con.execute("SET LOCAL session_replication_role = replica")
+        rec=val("INSERT INTO master_recipe(product_id,code,created_by) VALUES (%s,'F119-MAIN',%s) RETURNING id",(prod,act["planner"]))
+        ver=val("INSERT INTO master_recipe_version(master_recipe_id,revision,name,created_by,lifecycle_status) VALUES (%s,1,'Fictief',%s,'released') RETURNING id",(rec,act["planner"]))
+        con.execute("INSERT INTO recipe_formula(recipe_version_id,reference_quantity,reference_unit,reference_unit_id) VALUES (%s,1000,'kg',%s)",(ver,kg))
+        con.execute("INSERT INTO recipe_lot_rule(recipe_version_id,nominal_batch_count,deviation_approval_required) VALUES (%s,4,false)",(ver,))
+        rel=val("INSERT INTO recipe_release(master_recipe_id,recipe_version_id,round_id,effective_from,released_at,released_by,reason) VALUES (%s,%s,gen_random_uuid(),'2026-01-01 00:00+01','2026-01-01 00:00+01',%s,'Fictief') RETURNING id",(rec,ver,act["planner"]))
+        rec2=val("INSERT INTO master_recipe(product_id,code,created_by) VALUES (%s,'F119-WD',%s) RETURNING id",(prod,act["planner"]))
+        ver2=val("INSERT INTO master_recipe_version(master_recipe_id,revision,name,created_by,lifecycle_status) VALUES (%s,1,'Fictief',%s,'released') RETURNING id",(rec2,act["planner"]))
+        con.execute("INSERT INTO recipe_formula(recipe_version_id,reference_quantity,reference_unit,reference_unit_id) VALUES (%s,1000,'kg',%s)",(ver2,kg))
+        rel2=val("INSERT INTO recipe_release(master_recipe_id,recipe_version_id,round_id,effective_from,released_at,released_by,reason) VALUES (%s,%s,gen_random_uuid(),'2026-01-01 00:00+01','2026-01-01 00:00+01',%s,'Fictief') RETURNING id",(rec2,ver2,act["planner"]))
+    def session(n,c=None):
+        return val("SELECT session_proof FROM fabriek.execution_session_login(%s,'fictief-f119',NULL)",("f119."+n,)) if c is None else \
+               c.execute("SELECT session_proof FROM fabriek.execution_session_login(%s,'fictief-f119',NULL)",("f119."+n,)).fetchone()[0]
+    proofs={n:session(n) for n in names}
+    def bind(n,c=con): c.execute("SELECT fabriek.execution_bind_transaction(%s,%s)",(proofs[n],act[n]))
+    def setup_jobs(count,start="2027-04-01 06:00+02"):
+        with con.transaction():
+            con.execute("SET LOCAL ROLE mes_app"); bind("planner")
+            o=val("SELECT planning_order_create(%s,4000,%s,'2027-04-30 06:00+02',5,NULL,'')",(prod,kg))["id"]
+            con.execute("SELECT planning_order_release(%s,0)",(o,))
+            wr=val("SELECT planning_request_create(%s,%s,%s,4,'')",(o,hal,rel))["id"]
+            jobs=[val("SELECT planning_job_create(%s,%s,1000,%s,%s::timestamptz+(%s||' hours')::interval,%s::timestamptz+(%s||' hours')::interval,%s)",
+                      (wr,rel,kg,start,str(i*8),start,str(i*8+8),i+1))["id"] for i in range(count)]
+            con.execute("RESET ROLE")
+        return o,wr,jobs
+    def as_owner(sql,p=()):
+        con.execute("RESET ROLE")
+        try: return one(sql,p)
+        finally: con.execute("SET LOCAL ROLE mes_app")
+    release="SELECT work_release_confirmed(%s,%s::uuid[],%s::uuid[],%s,%s,%s,%s)"
+    o,wr,jobs=setup_jobs(5)
+    jw=None
+    with con.transaction():
+        con.execute("SET LOCAL ROLE mes_app"); bind("planner")
+        jw=val("SELECT planning_job_create(%s,%s,1000,%s,'2027-04-03 06:00+02','2027-04-03 14:00+02',9)",(wr,rel2,kg))["id"]
+        con.execute("RESET ROLE")
+    con.execute("BEGIN")
+    try:
+        def d119(label,query,params=(),state="42501",bevat=""):
+            con.execute("SAVEPOINT f119")
+            try: faalt(label,query,params,bevat=bevat,sqlstate=state)
+            finally:
+                con.execute("ROLLBACK TO SAVEPOINT f119"); con.execute("RELEASE SAVEPOINT f119")
+        # Ingetrokken recept na planning: zichtbaar als blokkade.
+        con.execute("SET LOCAL session_replication_role = replica")
+        con.execute("INSERT INTO recipe_release_withdrawal(release_id,withdrawn_at,withdrawn_by,reason) VALUES (%s,clock_timestamp(),%s,'Fictief')",(rel2,act["planner"]))
+        con.execute("SET LOCAL session_replication_role = origin")
+        con.execute("SET LOCAL ROLE mes_app")
+        batches_before=as_owner("SELECT count(*) FROM batch")[0]
+        bind("planner")
+        d119("F5-119-N07 planner zonder delegatie: geen controle","SELECT work_release_preview(%s::uuid[])",([jobs[0]],))
+        d119("F5-119-N07 planner zonder delegatie: geen vrijgave",release,(val("SELECT gen_random_uuid()"),[jobs[0]],[jobs[0]],False,None,None,"fictief-f119"))
+        bind("sysadmin")
+        d119("F5-119-N07 technisch beheer geeft geen werk vrij","SELECT work_release_preview(%s::uuid[])",([jobs[0]],))
+        bind("manager")
+        d119("F5-119-N07 manager zonder delegatie geeft niet vrij","SELECT work_release_preview(%s::uuid[])",([jobs[0]],))
+        bind("supervisor")
+        pv=val("SELECT work_release_preview(%s::uuid[])",([jobs[0],jobs[1],jw],))
+        check("F5-119-A01 controle vooraf: welke batches wel en niet",
+              [(i["releasable"],i["blockers"]) for i in pv["items"]]==[(True,[]),(True,[]),(False,["release_withdrawn","recipe_not_effective"])],str(pv))
+        check("F5-119-A01 controle wijzigt niets en geeft geen nummer",as_owner("SELECT count(*) FROM batch")[0]==batches_before)
+        r1=val("SELECT gen_random_uuid()")
+        out=val(release,(r1,[jobs[0]],[jobs[0]],False,None,None,"fout-wachtwoord"))
+        check("F5-119-N11 verkeerd wachtwoord: geweigerd zonder uitgifte",out=={"status":"denied"} and as_owner("SELECT count(*) FROM batch")[0]==batches_before
+              and as_owner("SELECT status FROM job_order WHERE id=%s",(jobs[0],))[0]=="planned")
+        d119("F5-119-N12 afwijkende verwachte set",release,(val("SELECT gen_random_uuid()"),[jobs[0],jw],[jobs[0],jw],False,None,None,"fictief-f119"),"40001")
+        d119("F5-119-N13 spoed zonder reden",release,(val("SELECT gen_random_uuid()"),[jobs[0]],[jobs[0]],True,"  ",None,"fictief-f119"),"23514")
+        out=val(release,(r1,[jobs[0]],[jobs[0]],False,None,None,"fictief-f119"))
+        nr0=out["items"][0]["batchnummer"]
+        check("F5-119-A02 eerste vrijgave kent officieel batchnummer toe",out["status"]=="completed" and out["items"][0]["outcome"]=="released"
+              and len(nr0)==11 and nr0.startswith("B-"),str(out))
+        b0=as_owner("SELECT id,bron,status,geplande_dag::text,product_id,gepland_door,gestart_op FROM batch WHERE batchnummer=%s",(nr0,))
+        check("F5-119-A02 batch gepland, niet gestart (vrijgave is geen start)",b0[1:]==("planner","gepland","2027-04-01",prod,act["supervisor"],None),str(b0))
+        check("F5-119-A02 job vrijgegeven met batchkoppeling en exacte inhoud",
+              as_owner("""SELECT j.status,j.batch_id=d.batch_id,d.released_by,d.recipe_release_id,d.planned_quantity::text,d.dispatch_no
+                          FROM job_order j JOIN job_dispatch d ON d.job_order_id=j.id WHERE j.id=%s""",(jobs[0],))==("dispatched",True,act["supervisor"],rel,"1000",1))
+        replay=val(release,(r1,[jobs[0]],[jobs[0]],False,None,None,"fictief-f119"))
+        check("F5-119-N14 herhaald verzoek: zelfde uitkomst, geen nieuw nummer",replay["status"]=="replayed" and replay["items"][0]["batchnummer"]==nr0
+              and as_owner("SELECT count(*) FROM batch")[0]==batches_before+1)
+        d119("F5-119-N14 verzoek-ID hergebruikt voor andere selectie",release,(r1,[jobs[1]],[jobs[1]],False,None,None,"fictief-f119"),"23505")
+        # Collectief, gedeeltelijk: twee wel, één niet; één herauthenticatie.
+        r2=val("SELECT gen_random_uuid()")
+        out=val(release,(r2,[jobs[1],jobs[2],jw],[jobs[1],jobs[2]],True,"Fictieve spoedopdracht",None,"fictief-f119"))
+        nums=[i.get("batchnummer") for i in out["items"]]
+        check("F5-119-A07 collectief: uitkomst per batch",[i["outcome"] for i in out["items"]]==["released","released","blocked"],str(out))
+        check("F5-119-A07 collectief: eigen opeenvolgend nummer per batch",nums[0]!=nums[1] and int(nums[1][7:])==int(nums[0][7:])+1 and int(nums[0][7:])==int(nr0[7:])+1,str(nums))
+        check("F5-119-A07 collectief: registratie per batch met persoon en tijd",
+              as_owner("SELECT count(*),count(DISTINCT dispatch_id),bool_and(outcome='released') FILTER (WHERE dispatch_id IS NOT NULL) FROM work_release_request_item WHERE request_id=%s",(r2,))==(3,2,True)
+              and as_owner("SELECT count(*) FROM job_dispatch WHERE request_id=%s AND released_by=%s AND rush AND reason='Fictieve spoedopdracht'",(r2,act["supervisor"]))[0]==2)
+        check("F5-119-A07 niet vrijgegeven batch blijft gepland zonder nummer",as_owner("SELECT status,batch_id FROM job_order WHERE id=%s",(jw,))==("planned",None))
+        bind("planner")
+        d119("F5-119-N10 vrijgegeven werk niet materieel wijzigen","SELECT planning_job_update(%s,1,%s,999,%s,'2027-04-01 06:00+02','2027-04-01 14:00+02',1)",(jobs[0],rel,kg),"55000")
+        d119("F5-119-N10 vrijgegeven werk niet via planning annuleren","SELECT planning_job_cancel(%s,1,'Fictief')",(jobs[0],),"55000")
+        d119("F5-119-N07 planner trekt niet in","SELECT work_release_revoke_confirmed(%s,1,'Fictief','fictief-f119')",(jobs[0],))
+        bind("manager")
+        d119("F5-119-A08 intrekken zonder reden","SELECT work_release_revoke_confirmed(%s,1,' ','fictief-f119')",(jobs[0],),"23514")
+        check("F5-119-N11 intrekken met verkeerd wachtwoord",val("SELECT work_release_revoke_confirmed(%s,1,'Fictief','fout')",(jobs[0],))=={"status":"denied"})
+        rv=val("SELECT work_release_revoke_confirmed(%s,1,'Fictief herplannen','fictief-f119')",(jobs[0],))
+        check("F5-119-A08 intrekking door manager, batchnummer behouden",rv["status"]=="revoked" and rv["batchnummer"]==nr0
+              and as_owner("SELECT status,batch_id FROM job_order WHERE id=%s",(jobs[0],))==("planned",b0[0]))
+        bind("planner")
+        d119("F5-119-N10 eerder vrijgegeven werk niet via planning annuleren","SELECT planning_job_cancel(%s,2,'Fictief')",(jobs[0],),"55000")
+        check("F5-119-A08 herplannen na intrekking",val("SELECT planning_job_update(%s,2,%s,1000,%s,'2027-04-05 06:00+02','2027-04-05 14:00+02',1)",(jobs[0],rel,kg))==3)
+        bind("delegate")
+        out=val(release,(val("SELECT gen_random_uuid()"),[jobs[0]],[jobs[0]],False,None,None,"fictief-f119"))
+        check("F5-119-A08 hervrijgave door planner met delegatie: zelfde nummer, nieuwe dag",out["items"][0]["batchnummer"]==nr0
+              and as_owner("SELECT geplande_dag::text FROM batch WHERE id=%s",(b0[0],))[0]=="2027-04-05"
+              and as_owner("SELECT max(dispatch_no) FROM job_dispatch WHERE job_order_id=%s",(jobs[0],))[0]==2)
+        # D120: bestaande routes kunnen de werkvrijgave niet omzeilen.
+        bind("planner")
+        d119("F5-119-N15 legacy laten vervallen van vrijgegeven batch geweigerd","SELECT execution_cancel_planned_batch(%s,'Legacy poging')",(nr0,),"55000","werkvrijgave")
+        con.execute("RESET ROLE")
+        d119("F5-119-N15 dag buiten job order om wijzigen geweigerd","UPDATE batch SET geplande_dag='2027-04-09' WHERE id=%s",(b0[0],),"55000")
+        d119("F5-119-N15 product wijzigen geweigerd","UPDATE batch SET product_id=(SELECT id FROM product WHERE id<>%s LIMIT 1) WHERE id=%s",(prod,b0[0]),"55000")
+        d119("F5-119-N15 batch onder werkvrijgave niet verwijderen","DELETE FROM batch WHERE id=%s",(b0[0],),"55000")
+        con.execute("SET LOCAL ROLE mes_app"); bind("manager")
+        con.execute("SELECT work_release_revoke_confirmed(%s,4,'Fictief stop','fictief-f119')",(jobs[0],))
+        con.execute("RESET ROLE")
+        d119("F5-119-N16 start van ingetrokken batch geweigerd","UPDATE batch SET status='in_productie' WHERE id=%s",(b0[0],),"55000","niet (meer) vrijgegeven")
+        legacy=val("SELECT id FROM batch WHERE NOT EXISTS (SELECT 1 FROM job_order j WHERE j.batch_id=batch.id) AND status='gepland' LIMIT 1")
+        if legacy:
+            con.execute("SAVEPOINT f119l")
+            con.execute("UPDATE batch SET geplande_dag=geplande_dag+1 WHERE id=%s",(legacy,))
+            check("F5-119-A09 legacy-batch zonder job order ongewijzigd planbaar",True)
+            con.execute("ROLLBACK TO SAVEPOINT f119l"); con.execute("RELEASE SAVEPOINT f119l")
+        # Start van vrijgegeven batch: actuele voorwaarden, job naar in uitvoering.
+        b1=as_owner("SELECT batch_id FROM job_order WHERE id=%s",(jobs[1],))[0]
+        con.execute("SET LOCAL ROLE mes_app"); bind("supervisor"); con.execute("RESET ROLE")
+        con.execute("UPDATE batch SET status='in_productie' WHERE id=%s",(b1,))
+        con.execute("SET CONSTRAINTS ALL IMMEDIATE"); con.execute("SET CONSTRAINTS ALL DEFERRED")
+        check("F5-119-A10 start gebruikt toegekend nummer en zet job in uitvoering",
+              one("SELECT j.status,h.changed_by FROM job_order j JOIN job_order_status_history h ON h.job_order_id=j.id AND h.to_status='in_execution' WHERE j.id=%s",(jobs[1],))==("in_execution",act["supervisor"]))
+        con.execute("SET LOCAL ROLE mes_app"); bind("supervisor")
+        d119("F5-119-N17 gestart werk niet intrekken","SELECT work_release_revoke_confirmed(%s,2,'Fictief','fictief-f119')",(jobs[1],),"55000","Gestart werk")
+        d119("F5-119-N17 gestart werk niet annuleren","SELECT work_release_cancel_confirmed(%s,2,'Fictief','fictief-f119')",(jobs[1],),"55000","Gestart werk")
+        # Annuleren van vrijgegeven werk: batch vervalt, nummer blijft en wordt niet hergebruikt.
+        nr2=as_owner("SELECT b.batchnummer FROM job_order j JOIN batch b ON b.id=j.batch_id WHERE j.id=%s",(jobs[2],))[0]
+        d119("F5-119-A11 annuleren met te korte reden","SELECT work_release_cancel_confirmed(%s,1,'x','fictief-f119')",(jobs[2],),"23514")
+        cn=val("SELECT work_release_cancel_confirmed(%s,1,'Fictief vervallen','fictief-f119')",(jobs[2],))
+        check("F5-119-A11 annulering vrijgegeven werk",cn["status"]=="cancelled" and cn["batchnummer"]==nr2
+              and as_owner("SELECT status,vervallen_reden FROM batch WHERE batchnummer=%s",(nr2,))==("vervallen","Fictief vervallen"))
+        out=val(release,(val("SELECT gen_random_uuid()"),[jobs[3]],[jobs[3]],False,None,None,"fictief-f119"))
+        check("F5-119-A11 geannuleerd nummer niet hergebruikt",int(out["items"][0]["batchnummer"][7:])==int(nr2[7:])+1,str(out))
+        # Verlopen vrijgave blokkeert de start.
+        until=val("SELECT clock_timestamp()+interval '1.5 seconds'")
+        out=val(release,(val("SELECT gen_random_uuid()"),[jobs[4]],[jobs[4]],False,None,until,"fictief-f119"))
+        con.execute("RESET ROLE")
+        b4=one("SELECT batch_id FROM job_order WHERE id=%s",(jobs[4],))[0]
+        b3=one("SELECT batch_id FROM job_order WHERE id=%s",(jobs[3],))[0]
+        time119.sleep(2)
+        d119("F5-119-N16 start na verlopen vrijgave geweigerd","UPDATE batch SET status='in_productie' WHERE id=%s",(b4,),"55000","verlopen")
+        con.execute("SET LOCAL session_replication_role = replica")
+        con.execute("INSERT INTO recipe_release_withdrawal(release_id,withdrawn_at,withdrawn_by,reason) VALUES (%s,clock_timestamp(),%s,'Fictief na vrijgave')",(rel,act["planner"]))
+        con.execute("SET LOCAL session_replication_role = origin")
+        d119("F5-119-N16 start met na vrijgave ingetrokken recept geweigerd","UPDATE batch SET status='in_productie' WHERE id=%s",(b3,),"55000","ingetrokken")
+        con.execute("SET CONSTRAINTS ALL IMMEDIATE"); con.execute("SET CONSTRAINTS ALL DEFERRED")
+        check("F5-119-A12 volledige historieketen batch met intrekking en hervrijgave",
+              [r[0] for r in con.execute("SELECT coalesce(from_status,'-')||'>'||to_status FROM job_order_status_history WHERE job_order_id=%s ORDER BY change_no",(jobs[0],)).fetchall()]
+              ==["->planned","planned>dispatched","dispatched>planned","planned>dispatched","dispatched>planned"])
+        check("F5-119-A12 batchnummers uniek en onveranderlijk",val("SELECT count(*)=count(DISTINCT batchnummer) FROM batch"))
+        d119("F5-119-A12 batchkoppeling onveranderlijk","UPDATE job_order SET batch_id=NULL,change_no=change_no+1 WHERE id=%s",(jobs[0],),"55000")
+        d119("F5-119-A12 vrijgavebewijs onveranderlijk","UPDATE job_dispatch SET reason='x' WHERE job_order_id=%s",(jobs[0],),"55000")
+    finally:
+        con.execute("ROLLBACK")
+        con.execute("RESET ROLE")
+
+    # Gelijktijdigheid en mislukte transacties met twee echte verbindingen (twee verschillende supervisors,
+    # zodat zij elkaar pas bij de vrijgave zelf tegenkomen en niet al bij de persoonlijke binding).
+    o,wr,cj=setup_jobs(4,start="2027-04-10 06:00+02")
+    def connect119(n):
+        c=psycopg.connect(DSN)
+        c.execute("SET search_path=fabriek"); c.execute("SET LOCAL statement_timeout='20s'")
+        c.execute("SET LOCAL ROLE mes_app")
+        c.execute("SELECT execution_bind_transaction(%s,%s)",(session(n,c),act[n]))
+        return c
+    def race119(label,job1,job2,expect2):
+        first=connect119("supervisor"); second=connect119("supervisor2")
+        try:
+            first.execute(release,(val("SELECT gen_random_uuid()"),[job1],[job1],False,None,None,"fictief-f119"))
+            def contender():
+                try:
+                    r=second.execute(release,(val("SELECT gen_random_uuid()"),[job2],[job2],False,None,None,"fictief-f119")).fetchone()[0]
+                    second.commit(); return r["status"]
+                except psycopg.Error as e:
+                    second.rollback(); return e.sqlstate
+            with Pool119(max_workers=1) as pool:
+                fut=pool.submit(contender)
+                blocked=False; deadline=time119.monotonic()+10
+                while time119.monotonic()<deadline and not fut.done():
+                    if val("SELECT %s=ANY(pg_blocking_pids(%s))",(first.info.backend_pid,second.info.backend_pid)):
+                        blocked=True; break
+                    time119.sleep(0.02)
+                check("F5-119-C01 waargenomen lock "+label,blocked)
+                first.commit()
+                result=fut.result(timeout=25)
+            check("F5-119-C01 uitkomst "+label,result==expect2,str(result))
+        finally:
+            first.close(); second.close()
+    race119("zelfde batch tegelijk",cj[0],cj[0],"40001")
+    check("F5-119-C01 zelfde batch: precies één vrijgave en één nummer",
+          one("SELECT count(*),count(DISTINCT batch_id) FROM job_dispatch WHERE job_order_id=%s",(cj[0],))==(1,1))
+    race119("andere batches tegelijk",cj[1],cj[2],"completed")
+    nr=[r[0] for r in con.execute("SELECT b.batchnummer FROM job_order j JOIN batch b ON b.id=j.batch_id WHERE j.id IN (%s,%s,%s) ORDER BY b.batchnummer",(cj[0],cj[1],cj[2])).fetchall()]
+    check("F5-119-C02 gelijktijdige vrijgaven: unieke opeenvolgende nummers",len(set(nr))==3 and [int(x[7:]) for x in nr]==list(range(int(nr[0][7:]),int(nr[0][7:])+3)),str(nr))
+    failed=connect119("supervisor")
+    try:
+        out=failed.execute(release,(val("SELECT gen_random_uuid()"),[cj[3]],[cj[3]],False,None,None,"fictief-f119")).fetchone()[0]
+        lost=out["items"][0]["batchnummer"]
+        failed.rollback()
+    finally:
+        failed.close()
+    check("F5-119-C03 mislukte transactie laat geen batch of vrijgave achter",
+          val("SELECT count(*) FROM batch WHERE batchnummer=%s",(lost,))==0 and val("SELECT status FROM job_order WHERE id=%s",(cj[3],))=="planned")
+    again=connect119("supervisor")
+    try:
+        out=again.execute(release,(val("SELECT gen_random_uuid()"),[cj[3]],[cj[3]],False,None,None,"fictief-f119")).fetchone()[0]
+        again.commit()
+    finally:
+        again.close()
+    check("F5-119-C03 na mislukte transactie één geldige uitgifte",val("SELECT count(*) FROM job_dispatch WHERE job_order_id=%s",(cj[3],))==1
+          and val("SELECT count(*)=count(DISTINCT batchnummer) FROM batch"))
 
     fout = [r for r in resultaten if not r[1]]
     print(f"\n{len(resultaten) - len(fout)} van {len(resultaten)} controles geslaagd")
