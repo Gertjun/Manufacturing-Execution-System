@@ -5065,6 +5065,131 @@ def main():
     check("F5-119-C03 na mislukte transactie één geldige uitgifte",val("SELECT count(*) FROM job_dispatch WHERE job_order_id=%s",(cj[3],))==1
           and val("SELECT count(*)=count(DISTINCT batchnummer) FROM batch"))
 
+    print("\n#118.2 middelen, personeel en capaciteit per batch")
+    for table in ("job_order_equipment_plan","job_order_personnel_plan"):
+        for privilege in ("SELECT","INSERT","UPDATE","DELETE"):
+            check("F5-118-N08 geen directe "+privilege+" "+table,not val("SELECT has_table_privilege('mes_app',%s,%s)",("fabriek."+table,privilege)))
+    for signature in ("planning_job_assign_equipment(uuid,integer,uuid,uuid)","planning_job_unassign_equipment(uuid,integer)",
+                      "planning_job_assign_personnel(uuid,integer,uuid,uuid)","planning_job_unassign_personnel(uuid,integer)","planning_job_warnings(uuid)"):
+        check("F5-118-A06 beperkte app-interface "+signature.split("(")[0],val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
+    check("F5-118-N08 interne toets afgesloten",not val("SELECT has_function_privilege('mes_app','fabriek.planning_resource_findings(uuid,boolean)','EXECUTE')"))
+    con.execute("BEGIN")
+    try:
+        names=("planner","supervisor","op1","op2")
+        for name in names:
+            con.execute("INSERT INTO gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES (%s,'pending',wachtwoord_hash('fictief-f1182'))",("f1182."+name,))
+        act={n:val("SELECT id FROM gebruiker WHERE gebruikersnaam=%s",("f1182."+n,)) for n in names}
+        con.execute("INSERT INTO authorization_grant(user_id,role_code) VALUES (%s,'production_planner'),(%s,'shift_supervisor')",(act["planner"],act["supervisor"]))
+        con.execute("INSERT INTO qualification(code,description) VALUES ('F1182-Q','Fictieve reactoroperatie')")
+        q_op1=val("INSERT INTO personnel_qualification(user_id,qualification_code,valid_from) VALUES (%s,'F1182-Q','2026-01-01') RETURNING id",(act["op1"],))
+        prod=val("SELECT id FROM product WHERE actief ORDER BY code LIMIT 1")
+        row=one("SELECT id FROM quantity_dimension WHERE (length_exp,mass_exp,time_exp,current_exp,temperature_exp,amount_exp,luminous_exp)=(0,1,0,0,0,0,0)")
+        dim=row[0] if row else val("INSERT INTO quantity_dimension(length_exp,mass_exp,time_exp,current_exp,temperature_exp,amount_exp,luminous_exp) VALUES (0,1,0,0,0,0,0) RETURNING id")
+        kind=val("INSERT INTO quantity_kind(dimension_id,code,name,value_semantics) VALUES (%s,'F1182-MASS','Massa','ratio') RETURNING id",(dim,))
+        kg=val("INSERT INTO measurement_unit(quantity_kind_id,code,symbol,name) VALUES (%s,'F1182-KG','kg','Kilogram') RETURNING id",(kind,))
+        ent=val("INSERT INTO equipment_hierarchy(code,name,level) VALUES ('F1182-ENT','Enterprise','enterprise') RETURNING id")
+        site=val("INSERT INTO equipment_hierarchy(code,name,level,parent_id) VALUES ('F1182-SITE','Site','site',%s) RETURNING id",(ent,))
+        hal=val("INSERT INTO equipment_hierarchy(code,name,level,parent_id) VALUES ('F1182-A','Hal A','area',%s) RETURNING id",(site,))
+        cell=val("INSERT INTO equipment_hierarchy(code,name,level,parent_id) VALUES ('F1182-A1','Cel A1','cell',%s) RETURNING id",(hal,))
+        hal_b=val("INSERT INTO equipment_hierarchy(code,name,level,parent_id) VALUES ('F1182-B','Hal B','area',%s) RETURNING id",(site,))
+        cls=val("INSERT INTO equipment_class(code,name) VALUES ('F1182-REACTOR','Reactor') RETURNING id")
+        other_cls=val("INSERT INTO equipment_class(code,name) VALUES ('F1182-MENGER','Menger') RETURNING id")
+        eq={}
+        for code,h,c in (("E1",cell,cls),("E2",cell,cls),("E3",hal_b,cls),("E4",cell,other_cls),("E5",cell,cls)):
+            eq[code]=val("INSERT INTO equipment(code,name,hierarchy_id) VALUES (%s,'Fictief',%s) RETURNING id",("F1182-"+code,h))
+            con.execute("INSERT INTO equipment_class_assignment(equipment_id,equipment_class_id) VALUES (%s,%s)",(eq[code],c))
+        cap=val("INSERT INTO equipment_property_definition(code,name,quantity_kind_id,measurement_unit_id) VALUES ('F1182-CAP','Capaciteit',%s,%s) RETURNING id",(kind,kg))
+        con.execute("SET LOCAL session_replication_role = replica")
+        for code,value in (("E1","2000"),("E2","500"),("E3","2000")):
+            c=val("INSERT INTO equipment_capability(equipment_id,property_definition_id) VALUES (%s,%s) RETURNING id",(eq[code],cap))
+            con.execute("INSERT INTO equipment_capability_revision(capability_id,revision,value,created_by,reason) VALUES (%s,1,%s,%s,'Fictief')",(c,value,act["planner"]))
+            con.execute("INSERT INTO equipment_capacity(capability_id) VALUES (%s)",(c,))
+        rec=val("INSERT INTO master_recipe(product_id,code,created_by) VALUES (%s,'F1182-MAIN',%s) RETURNING id",(prod,act["planner"]))
+        ver=val("INSERT INTO master_recipe_version(master_recipe_id,revision,name,created_by,lifecycle_status) VALUES (%s,1,'Fictief',%s,'released') RETURNING id",(rec,act["planner"]))
+        con.execute("INSERT INTO recipe_formula(recipe_version_id,reference_quantity,reference_unit,reference_unit_id) VALUES (%s,1000,'kg',%s)",(ver,kg))
+        con.execute("INSERT INTO recipe_lot_rule(recipe_version_id,nominal_batch_count,deviation_approval_required) VALUES (%s,4,false)",(ver,))
+        pe=val("INSERT INTO recipe_procedural_element(recipe_version_id,kind,code,name,position) VALUES (%s,'procedure','P','Procedure',1) RETURNING id",(ver,))
+        eqreq=val("""INSERT INTO recipe_equipment_requirement(recipe_version_id,procedural_element_id,code,equipment_class_code,description,required_count,
+                     minimum_capacity,capacity_unit_id,equipment_class_id,capacity_property_definition_id)
+                     VALUES (%s,%s,'R1','F1182-REACTOR','Reactor',1,1000,%s,%s,%s) RETURNING id""",(ver,pe,kg,cls,cap))
+        pereq=val("""INSERT INTO recipe_personnel_requirement(recipe_version_id,procedural_element_id,code,qualification_code,qualification_description,required_count)
+                     VALUES (%s,%s,'P1','F1182-Q','Fictieve reactoroperatie',1) RETURNING id""",(ver,pe))
+        rel=val("INSERT INTO recipe_release(master_recipe_id,recipe_version_id,round_id,effective_from,released_at,released_by,reason) VALUES (%s,%s,gen_random_uuid(),'2026-01-01 00:00+01','2026-01-01 00:00+01',%s,'Fictief') RETURNING id",(rec,ver,act["planner"]))
+        con.execute("SET LOCAL session_replication_role = origin")
+        def d1182(label,query,params=(),state="23514",bevat=""):
+            con.execute("SAVEPOINT f1182")
+            try: faalt(label,query,params,bevat=bevat,sqlstate=state)
+            finally:
+                con.execute("ROLLBACK TO SAVEPOINT f1182"); con.execute("RELEASE SAVEPOINT f1182")
+        con.execute("SET LOCAL ROLE mes_app")
+        proofs={n:val("SELECT session_proof FROM execution_session_login(%s,'fictief-f1182',NULL)",("f1182."+n,)) for n in ("planner","supervisor")}
+        def bind(n): con.execute("SELECT execution_bind_transaction(%s,%s)",(proofs[n],act[n]))
+        def owner(sql,p=()):
+            con.execute("RESET ROLE")
+            try: return one(sql,p)
+            finally: con.execute("SET LOCAL ROLE mes_app")
+        bind("planner")
+        o=val("SELECT planning_order_create(%s,3000,%s,'2027-06-30 06:00+02',5,NULL,'')",(prod,kg))["id"]
+        con.execute("SELECT planning_order_release(%s,0)",(o,))
+        wr=val("SELECT planning_request_create(%s,%s,%s,4,'')",(o,hal,rel))["id"]
+        jc="SELECT planning_job_create(%s,%s,1000,%s,%s,%s,%s)"
+        j1=val(jc,(wr,rel,kg,"2027-06-01 06:00+02","2027-06-01 14:00+02",1))["id"]
+        j2=val(jc,(wr,rel,kg,"2027-06-01 10:00+02","2027-06-01 18:00+02",2))["id"]
+        j3=val(jc,(wr,rel,kg,"2027-06-03 06:00+02","2027-06-03 14:00+02",3))["id"]
+        warn=lambda j: val("SELECT planning_job_warnings(%s)",(j,))["warnings"]
+        check("F5-118-A07 lege bezetting geeft waarschuwing, geen weigering",warn(j1)==["equipment_missing","personnel_missing"],str(warn(j1)))
+        ae="SELECT planning_job_assign_equipment(%s,%s,%s,%s)"
+        d1182("F5-118-N11 middel van andere klasse geweigerd",ae,(j1,0,eqreq,eq["E4"]),bevat="middelklasse")
+        d1182("F5-118-N11 middel buiten gebied van het lot geweigerd",ae,(j1,0,eqreq,eq["E3"]),bevat="buiten het gebied")
+        d1182("F5-118-N06 verouderde teller",ae,(j1,5,eqreq,eq["E1"]),"40001")
+        p2=val(ae,(j1,0,eqreq,eq["E2"]))
+        check("F5-118-A07 te kleine capaciteit: waarschuwing",warn(j1)==["personnel_missing","capacity_insufficient"],str(warn(j1)))
+        d1182("F5-118-N12 meer middelen dan vereist",ae,(j1,1,eqreq,eq["E1"]),bevat="al gepland")
+        check("F5-118-A08 middel ontkoppelen bewaart historie",val("SELECT planning_job_unassign_equipment(%s,1)",(p2["id"],))==2
+              and owner("SELECT removed_by FROM job_order_equipment_plan WHERE id=%s",(p2["id"],))[0]==act["planner"])
+        val(ae,(j1,2,eqreq,eq["E1"]))
+        ap="SELECT planning_job_assign_personnel(%s,%s,%s,%s)"
+        d1182("F5-118-N13 persoon zonder geldige kwalificatie",ap,(j1,3,pereq,act["op2"]),bevat="kwalificatie")
+        val(ap,(j1,3,pereq,act["op1"]))
+        check("F5-118-A07 volledige bezetting zonder waarschuwingen",warn(j1)==[],str(warn(j1)))
+        val(ae,(j2,0,eqreq,eq["E1"]))
+        val(ap,(j2,1,pereq,None))
+        check("F5-118-A07 overlap met ander gepland werk: waarschuwing",warn(j2)==["equipment_overlap"],str(warn(j2)))
+        bind("supervisor")
+        pv=val("SELECT work_release_preview(%s::uuid[])",([j1,j2,j3],))
+        check("F5-118-A09 vrijgavecontrole met middelen en personeel",
+              [i["blockers"] for i in pv["items"]]==[[],[],["equipment_missing","personnel_missing"]],str(pv))
+        out=val("SELECT work_release_confirmed(gen_random_uuid(),%s::uuid[],%s::uuid[],false,NULL,NULL,'fictief-f1182')",([j1],[j1]))
+        check("F5-118-A09 batch met volledige bezetting vrijgegeven",out["items"][0]["outcome"]=="released")
+        pv=val("SELECT work_release_preview(%s::uuid[])",([j2],))
+        check("F5-118-A09 dubbel geboekt middel met vrijgegeven werk blokkeert",pv["items"][0]["blockers"]==["equipment_conflict"],str(pv))
+        bind("planner")
+        d1182("F5-118-N10 middelen van vrijgegeven werk niet wijzigen",ae,(j1,5,eqreq,eq["E2"]),"55000")
+        plan_j1=owner("SELECT id FROM job_order_equipment_plan WHERE job_order_id=%s AND removed_at IS NULL",(j1,))[0]
+        d1182("F5-118-N10 middel van vrijgegeven werk niet ontkoppelen","SELECT planning_job_unassign_equipment(%s,5)",(plan_j1,),"55000")
+        val(ae,(j3,0,eqreq,eq["E5"]))
+        val(ap,(j3,1,pereq,act["op1"]))
+        check("F5-118-A07 onbekende capaciteit blijft onbekend",warn(j3)==["capacity_unknown"],str(warn(j3)))
+        con.execute("RESET ROLE")
+        con.execute("SET LOCAL session_replication_role = replica")
+        con.execute("INSERT INTO equipment_status_history(equipment_id,revision,status,reason,created_by) VALUES (%s,1,'blocked','Fictieve storing',%s)",(eq["E5"],act["planner"]))
+        con.execute("UPDATE personnel_qualification SET revoked_at=now() WHERE id=%s",(q_op1,))
+        con.execute("SET LOCAL session_replication_role = origin")
+        con.execute("SET LOCAL ROLE mes_app"); bind("supervisor")
+        pv=val("SELECT work_release_preview(%s::uuid[])",([j3],))
+        check("F5-118-A09 geblokkeerd middel, onbekende capaciteit en vervallen kwalificatie blokkeren vrijgave",
+              pv["items"][0]["blockers"]==["equipment_blocked","capacity_unknown","qualification_missing"],str(pv))
+        con.execute("RESET ROLE")
+        d1182("F5-118-N08 middelplanning niet verwijderen","DELETE FROM job_order_equipment_plan WHERE job_order_id=%s",(j3,),"55000")
+        d1182("F5-118-N08 verwijderde planning niet heractiveren","UPDATE job_order_equipment_plan SET removed_at=NULL,removed_by=NULL WHERE id=%s",(p2["id"],),"55000")
+        check("F5-118-A08 persoonlijke audit middel- en personeelsplanning",
+              val("SELECT count(*) FROM config_log WHERE tabel IN ('job_order_equipment_plan','job_order_personnel_plan') AND actor_origin='personal'")>=7)
+        check("F5-118-A09 vrijgavebewijs wijst exacte bezetting aan (teller)",
+              val("SELECT job_change_no FROM job_dispatch WHERE job_order_id=%s",(j1,))==val("SELECT change_no FROM job_order WHERE id=%s",(j1,)))
+    finally:
+        con.execute("ROLLBACK")
+        con.execute("RESET ROLE")
+
     fout = [r for r in resultaten if not r[1]]
     print(f"\n{len(resultaten) - len(fout)} van {len(resultaten)} controles geslaagd")
     sys.exit(1 if fout else 0)

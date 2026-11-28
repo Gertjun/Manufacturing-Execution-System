@@ -1013,6 +1013,18 @@ BEGIN
  END IF;
 END $$;
 
+-- 0166: persoonlijke middelen- en personeelsplanning per job order (#118.2).
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=166) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.planning_job_assign_equipment(uuid,integer,uuid,uuid),
+     fabriek.planning_job_unassign_equipment(uuid,integer),
+     fabriek.planning_job_assign_personnel(uuid,integer,uuid,uuid),
+     fabriek.planning_job_unassign_personnel(uuid,integer),
+     fabriek.planning_job_warnings(uuid) TO mes_app;
+ END IF;
+END $$;
+
 -- D100: controleer de geïnstalleerde SECURITY DEFINER-interface, niet alleen broncode.
 -- Een afwijkende eigenaar wordt niet automatisch gewijzigd: IT moet dit beoordelen.
 DO $$

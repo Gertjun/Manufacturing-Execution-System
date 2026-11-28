@@ -222,7 +222,7 @@ PHYSICAL_DOMAINS = {
         planning_code_counter production_order production_order_status_history
         work_schedule work_schedule_status_history work_request work_request_status_history
         job_order job_order_status_history work_release_request work_release_request_item
-        job_dispatch job_dispatch_revocation
+        job_dispatch job_dispatch_revocation job_order_equipment_plan job_order_personnel_plan
     """.split(),
     "quality": "certificaat keuring specificatie specificatie_regel waarde".split(),
     "support": "config_log instelling melding melding_gelezen onderhoud_log pc pc_stap schema_versie".split(),
