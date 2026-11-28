@@ -163,6 +163,8 @@ Beperkingen: gelijktijdige dubbele aanvragen en reopened niet afzonderlijk prakt
 
 **Overdracht 28 november 2026 — #116.1–116.5 gericht technisch geverifieerd, integrale testreview fase 4 afgerond:** review en correcties in ACCEPTANCE-CRITERIA; lokaal volledige schermsuite 17/17 in 8 formaten. Rest 116.6: `schema-generatie`, `acceptatie-test`, Diagramcontrole en Windows-praktijkacceptatie; merge en release alleen na akkoord. Fase 4 19/20 (95%), #116 5/6.
 
+**Overgang fase 4 → 5 (28 november 2026, D119):** fase 4 technisch geaccepteerd op be7a0d7, schema 0161; merge 3b5d6d4 met identieke inhoud. Integrale CI 46182163208, diagramcontrole 46182163090 en documentatiecontrole 46182143224 geslaagd. Windows-praktijkacceptatie gezamenlijk na fase 6; geen release. Fase 5 start met F4-115-E06 (gerichte replay-lock-regressie, test toegevoegd, uitvoering nog open); daarna #117. Zie DECISIONS D119.
+
 ## Fase 5 — Productieplanning en werkvrijgave (Planning & Dispatching)
 
 - #117 **Productieorders, work schedules/requests, job orders** — Zie ontwerpdocumenten en acceptatiecriteria.
