@@ -178,15 +178,13 @@ function stilstandBlok(st: Stilstand, s: Stap, magMelden: boolean, opnieuw: () =
       st.wacht ? h("span", { class: "label label-wacht" }, "Nog niet verstuurd") : null),
     magMelden
       ? h("button", { class: "knop knop-hoofd", onclick: async () => {
-          // #31: kort opschrijven wat het was en wat er is gedaan; mag leeg, zodat beëindigen snel blijft.
-          const r = await vraag("Stilstand beëindigen", [
-            { naam: "notitie", label: "Wat was het en wat is er gedaan?", type: "tekstvak", optioneel: true, maxLengte: 500,
-              hint: "Bijvoorbeeld: band gebroken, nieuwe band gelegd." },
-          ], "Beëindigen", `${s.naam} kan weer verder.`);
+          // D118 (#116.4): geen nieuwe eindnotitie bij processtapstilstand; herstelnotities horen bij de middelstilstand.
+          // Bestaande notities blijven historie; de server neemt een notitie van oudere wachtrijen nog aan (D18).
+          const r = await vraag("Stilstand beëindigen", [], "Beëindigen",
+            `${s.naam} kan weer verder. Wat er aan een middel is hersteld, leg je vast bij de middelstilstand.`);
           if (!r) return;
-          const notitie = r.notitie?.trim();
           await voegToe({ omschrijving: `Stilstand ${s.code} beëindigd`, methode: "POST", pad: `/stilstand/${st.id}/einde`,
-            body: { eind_op: new Date().toISOString(), ...(notitie ? { notitie } : {}) } });
+            body: { eind_op: new Date().toISOString() } });
           melding("Stilstand beëindigd", "ok");
           opnieuw();
         } }, "Stilstand beëindigen")

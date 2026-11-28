@@ -752,3 +752,7 @@ Gerichte `database-baseline` blijft SQL, security, API, upgrade en OpenAPI teste
 
 Bij het koppelen van een bestaande receptcapaciteit of equipmentschaalbron aan een catalogusdefinitie bepaalt de server de eenheid. Wijkt die af van de vastgelegde eenheid, dan weigert de database (0161, SQLSTATE 23514, HTTP 422); er wordt niets omgezet of geraden. Dit maakt de bestaande schermcontrole een databaseregel (D9). Een capaciteit in een andere eenheid vraagt eerst expliciet wissen en daarna nieuw vastleggen. Broncodes van historische schaalbronnen volgen de gekozen definitie (samengestelde FK); afwijkende historische codes worden niet automatisch vertaald.
 
+## D118 – Storingsnotities na herbeoordeling (#116.4, 28 november 2026)
+
+Opdrachtgever kiest: bestaande eindnotities bij processtapstilstand (0027, #31, D65) blijven onveranderd leesbaar als historie, met de oorspronkelijke persoon (`beeindigd_door`). Het huidige invoerscherm vraagt bij het beëindigen van een processtapstilstand geen notitie meer; herstelnotities horen bij de middelstilstand (0149, online). De API en de database blijven een notitie van oudere invoerschermen met een wachtrij aannemen en bewaren (D18); geen databaseweigering, geen gegevensverlies en geen automatische overzetting naar middelen (historische gegevens niet gokken). Gevolg: een processtapstilstand die offline wordt beëindigd, krijgt geen notitie meer; de middelstilstand werkt alleen online. Herzien als de offline vastlegging van herstel in de praktijk nodig blijkt (Windows-praktijktest).
+

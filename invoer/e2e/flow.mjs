@@ -294,12 +294,15 @@ try {
   check("Stilstand loopt in de database", stil1?.code === "STOR-MACH" && stil1.eind_op === null, JSON.stringify(stil1));
   await shot("10b-stilstand");
   await page.getByRole("button", { name: "Stilstand beëindigen" }).click();
-  await page.getByRole("dialog").getByLabel(/Wat was het en wat is er gedaan/).fill("band opnieuw uitgelijnd");
-  await page.getByRole("dialog").getByRole("button", { name: "Beëindigen" }).click();
+  // D118 (#116.4): no new end note for process-step downtime; repair notes belong to resource downtime.
+  const endDialog = page.getByRole("dialog");
+  await endDialog.getByText(/leg je vast bij de middelstilstand/).waitFor();
+  check("Geen nieuwe eindnotitie bij processtapstilstand (D118)", (await endDialog.locator("textarea, input, select").count()) === 0);
+  await endDialog.getByRole("button", { name: "Beëindigen" }).click();
   await page.getByRole("button", { name: "Stilstand melden" }).waitFor();
   await page.waitForTimeout(1200);
   const [stil2] = await q("SELECT x.eind_op, x.eind_notitie FROM fabriek.stilstand x JOIN fabriek.processtap s ON s.id = x.processtap_id WHERE s.code = 'PS4'");
-  check("Stilstand beëindigd, met wat er is gedaan (#31)", stil2?.eind_op !== null && stil2.eind_notitie === "band opnieuw uitgelijnd", JSON.stringify(stil2));
+  check("Stilstand beëindigd zonder nieuwe eindnotitie (D118)", stil2?.eind_op !== null && stil2.eind_notitie === null, JSON.stringify(stil2));
 
   console.log("\nF4-115-G: middelstilstand via het volledige operatorstapscherm");
   const [resourceActor] = await q("SELECT id FROM gebruiker WHERE gebruikersnaam='operator.a'");

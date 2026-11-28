@@ -31,7 +31,7 @@ Bestaande pc/pc_stap, processtap, capaciteit_stap en stilstand/oorzaak (0008, 00
 - 116.1: bestaande maintenance-rol en domein inspecteren; gescheiden lees-/mutatiebevoegdheden, geen automatisch adminrecht.
 - 116.2: native Maintenance-portaal voor technische beschikbaarheid, blokkades en middelenstatus; centrale registratie, B+ componenten, directe URL/API-weigering.
 - 116.3: recipe_equipment_requirement en voorlopige schaalbron gecontroleerd verbinden met catalogus. Geen historische MBR-mutatie buiten lifecycle; geen codegok, geen automatische vrijgave. 0121 blokkade uitsluitend voor aantoonbaar gevalideerde eisen aanpassen; onderscheid definitiegeldigheid en actuele beschikbaarheid. Complexe berekening blijft fase 6.
-- 116.4: D99 storingsnotities herbeoordelen, bestaande data/actor behouden; geen compleet CMMS.
+- 116.4: D99 storingsnotities herbeoordelen, bestaande data/actor behouden; geen compleet CMMS. Besluit D118: geen nieuwe eindnotitie bij processtapstilstand in het invoerscherm, herstelnotities bij middelstilstand; historie en compatibiliteit oudere wachtrijen behouden.
 - 116.5: integratie/audit, negatieve API- en SQL-tests, gerichte portaalregressie.
 - 116.6: integrale Node22/26, PostgreSQL, security, Chrome, pakket, diagrammen en audit; Windows-kandidaat en praktische acceptatie; expliciete technische merge en afzonderlijke releasebeslissing volgens D88. Geen pilotclaim.
 
