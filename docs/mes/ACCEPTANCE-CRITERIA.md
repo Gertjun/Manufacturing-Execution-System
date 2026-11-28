@@ -766,3 +766,5 @@ Bevindingen en correcties:
 
 Lokaal ontwikkelbewijs (PostgreSQL 16, Chrome): volledige `tests/test_schermen.sh` 17/17 in 8 formaten (528 s), B+ componenten, portaalnavigatie, CI-bewijsbeleid en rotatie 22/22, B+ contrast en accenten, `offline-rechten` 38 D101-controles. Geen testverzwakking; bedrijfsregeltests behouden. Resterende risico's: zie #116.5; daarnaast `docs/DATABASE.md` en diagrammen nog momentopname 0129 tot `schema-generatie`.
 
+Afgeleide databasedocumentatie (28 november 2026): eerste `schema-generatie` (run 64) faalde terecht op zes niet-ingedeelde fase 4-tabellen in `tools/render_diagrams.py`; ingedeeld volgens `tools/schema_plaatje.py`. Run 66 op `c18a973` leverde `DATABASE.md` (schema 0161, 108 tabellen, 229 verbanden) en twaalf SVG's; overgenomen uit het exacte logarchief (SHA-256 `04d8cc3e…0805` gecontroleerd). Drie ERD's gewijzigd (fysiek totaal, execution, master data). Lokaal: `DATABASE.md` identiek aan eigen generatie, `test_schema_plaatje.sh`, diagramrender en B+ diagramcontract groen. Byte-vergelijking van de SVG's met graphviz 14 gebeurt in Diagramcontrole bij de acceptatie.
+
