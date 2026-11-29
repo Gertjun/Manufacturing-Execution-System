@@ -17,15 +17,15 @@ interface LotRule {id:string;nominal_batch_count:number;deviation_approval_requi
 interface CompatibilityRule {id:string;other_recipe_version_id:string;reason:string}
 type RuleKind="nonlinear"|"parameter_dependent"|"equipment_dependent";
 interface ScalingRule {id:string;code:string;description:string;rule_kind:RuleKind;output_unit_id:string;source_reference:string;applicability:string}
-type SourceKind="batch_quantity"|"parameter"|"equipment_property"|"constant";
-interface ScalingInput {id:string;rule_id:string;code:string;source_kind:SourceKind;parameter_id:string|null;equipment_property:string|null;constant_value:string|null;unit_id:string;conversion_version_id:string|null;equipment_property_definition_id:string|null}
+type SourceKind="batch_quantity"|"parameter"|"equipment_property"|"constant"|"material_property";
+interface ScalingInput {id:string;rule_id:string;code:string;source_kind:SourceKind;parameter_id:string|null;equipment_property:string|null;constant_value:string|null;unit_id:string;conversion_version_id:string|null;equipment_property_definition_id:string|null;material_requirement_id?:string|null;material_property_kind?:"density"|"molar_mass"|null}
 type Operator="add"|"subtract"|"multiply"|"divide"|"power";
 type ScalingToken={op:"input";id:string}|{op:Operator};
 interface ScalingExpression {id:string;rule_id:string;grammar_version:1;tokens:ScalingToken[]}
 interface ScalingBinding {id:string;rule_id:string;parameter_limit_id:string|null;material_requirement_id:string|null}
 interface Scaling {change_no:number;rules:ScalingRule[];inputs:ScalingInput[];expressions:ScalingExpression[];bindings:ScalingBinding[]}
 const operators:Record<Operator,string>={add:"+",subtract:"−",multiply:"×",divide:"÷",power:"^"};
-const sourceKinds:Record<SourceKind,string>={batch_quantity:"Batchhoeveelheid",parameter:"Procesparameter",equipment_property:"Equipmenteigenschap",constant:"Constante"};
+const sourceKinds:Record<SourceKind,string>={batch_quantity:"Batchhoeveelheid",parameter:"Procesparameter",equipment_property:"Equipmenteigenschap",constant:"Constante",material_property:"Materiaaleigenschap"};
 const ruleKinds:Record<RuleKind,string>={nonlinear:"Niet-lineair",parameter_dependent:"Parameterafhankelijk",equipment_dependent:"Equipmentafhankelijk"};
 interface Requirements {lot_rules:LotRule[];compatibility_rules:CompatibilityRule[];change_no:number;equipment_requirements:EquipmentRequirement[];personnel_requirements:PersonnelRequirement[];instructions:Instruction[];specification_links:SpecificationLink[]}
 interface EquipmentClassReference {id:string;code:string;name:string}
@@ -350,7 +350,7 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
       }
       function scalingInputForm(rule:ScalingRule,r?:ScalingInput) {
         const code=input(r?.code??"",100);
-        const source=choice(Object.entries(sourceKinds).filter(([id])=>id!=="equipment_property").map(([id,label])=>({id,label})),r?.source_kind??"");
+        const source=choice(Object.entries(sourceKinds).filter(([id])=>id!=="equipment_property"&&id!=="material_property").map(([id,label])=>({id,label})),r?.source_kind??"");
         const parameter=choice(numericParameters.map(p=>({id:p.id,label:p.code+" — "+p.name+" ("+p.unit+")"})),r?.parameter_id??"",false);
         const constant=exact(r?.constant_value??"");
         const target=choice(unitOptions,r?.unit_id??"");
@@ -406,15 +406,26 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
           return {rule_id:rule.id,code:code.value.trim(),equipment_property_definition_id:p.id};
         },r?.id,scalingRoot);
       }
+      // #142 (D127/R2): dichtheid of molmassa van het materiaal van een materiaalvereiste; omzetting zichtbaar in de formule.
+      function materialScalingInputForm(rule:ScalingRule,r?:ScalingInput) {
+        const code=input(r?.code??"",100);
+        const req=choice(data.material_requirements.map(m=>({id:m.id,label:m.code})),r?.material_requirement_id??"");
+        const kind=choice([{id:"density",label:"Dichtheid (massa per volume)"},{id:"molar_mass",label:"Molmassa (massa per stofhoeveelheid)"}],r?.material_property_kind??"");
+        const eh=choice(unitOptions,r?.unit_id??"");
+        return save(r?"Materiaaleigenschap wijzigen":"Materiaaleigenschap als invoer",[field("Code invoer",code),field("Materiaalvereiste",req),field("Eigenschap",kind),field("Eenheid",eh),
+          h("p",{class:"sub"},"De waarde komt bij de werkvrijgave uit de laatste revisie van die eigenschap van de materiaalversie; de eenheid moet daaraan gelijk zijn.")],
+          "material-inputs",()=>({rule_id:rule.id,code:code.value.trim(),material_requirement_id:req.value,property_kind:kind.value,unit_id:eh.value}),r?.id,scalingRoot);
+      }
       function scalingInputView(rule:ScalingRule,r:ScalingInput) {
         const v=catalog.versions.find(v=>v.id===r.conversion_version_id);
         const p=data.parameters.find(p=>p.id===r.parameter_id);
-        const value=r.source_kind==="parameter"?(p?p.code+" — "+p.name:r.parameter_id):r.source_kind==="equipment_property"?r.equipment_property:r.source_kind==="constant"?r.constant_value:"Referentieformule";
+        const value=r.source_kind==="parameter"?(p?p.code+" — "+p.name:r.parameter_id):r.source_kind==="equipment_property"?r.equipment_property:r.source_kind==="constant"?r.constant_value
+          :r.source_kind==="material_property"?(data.material_requirements.find(m=>m.id===r.material_requirement_id)?.code??"")+" · "+(r.material_property_kind==="density"?"dichtheid":"molmassa"):"Referentieformule";
         return h("details",{},h("summary",{},r.code+" · "+sourceKinds[r.source_kind]),
           h("p",{},(value??"Onbekend")+" · "+(unit(r.unit_id)?.symbol??r.unit_id)),
           h("p",{class:"sub"},r.conversion_version_id?(v?conversionLabel(v):"Conversierevisie: "+r.conversion_version_id):"Geen conversie"),
           r.source_kind==="equipment_property"?h("p",{class:"sub"},r.equipment_property_definition_id?"Catalogusgebonden schaalbron":"Historische, ongekoppelde schaalbron; expliciete koppeling vereist."):null,
-          editable&&unitOptions.length?(r.source_kind==="equipment_property"?linkedScalingInputForm(rule,r):scalingInputForm(rule,r)):null,
+          editable&&unitOptions.length?(r.source_kind==="equipment_property"?linkedScalingInputForm(rule,r):r.source_kind==="material_property"?materialScalingInputForm(rule,r):scalingInputForm(rule,r)):null,
           editable?remove("inputs",r.id,"Schaalinvoer "+r.code,scalingRoot):null);
       }
       function expressionPane(rule:ScalingRule) {
@@ -627,7 +638,7 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
           h("h5",{},"Getypeerde invoer"),
           ...scaling.inputs.filter(i=>i.rule_id===r.id).map(i=>scalingInputView(r,i)),
           scaling.inputs.some(i=>i.rule_id===r.id)?null:h("p",{class:"leeg"},"Nog geen schaalinvoer."),
-          editable&&unitOptions.length?scalingInputForm(r):null,editable&&unitOptions.length?linkedScalingInputForm(r):null,expressionPane(r),bindingPane(r))),
+          editable&&unitOptions.length?scalingInputForm(r):null,editable&&unitOptions.length?linkedScalingInputForm(r):null,editable&&unitOptions.length&&data.material_requirements.length?materialScalingInputForm(r):null,expressionPane(r),bindingPane(r))),
         ...(scaling.rules.length?[]:[h("p",{class:"leeg"},"Nog geen geavanceerde schaalregels.")]),
         ...(editable&&unitOptions.length?[scalingRuleForm()]:[]),
         h("h4",{},"Koppeling met de uitvoering"),

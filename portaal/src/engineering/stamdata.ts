@@ -15,6 +15,10 @@ interface QuantityKind extends Class { dimension_id:Id; value_semantics:"ratio"|
 interface Unit extends Class { quantity_kind_id:Id; symbol:string }
 interface Conversion { id:Id; quantity_kind_id:Id; from_unit_id:Id; to_unit_id:Id }
 interface ConversionVersion { id:Id; conversion_id:Id; revision:number; factor_numerator:string; factor_denominator:string; additive_offset:string; source_reference:string; created_at:string; created_by:Id }
+// #142 (D127): SI-factor per eenheid en dichtheid/molmassa per materiaalversie voor receptberekeningen.
+interface CoherentFactor { id:Id; unit_id:Id; revision:number; factor_numerator:string; factor_denominator:string; source_reference:string; created_by:string; created_at:string }
+interface MaterialProperty { id:Id; material_version_id:Id; property_kind:"density"|"molar_mass"; revision:number; value:string; symbol:string; conditions:string; source_reference:string; created_at:string }
+const SOORT_EIGENSCHAP = { density:"Dichtheid", molar_mass:"Molmassa" } as const;
 interface Catalog { dimensions:Dimension[]; quantity_kinds:QuantityKind[]; units:Unit[]; conversions:Conversion[]; versions:ConversionVersion[] }
 type Field = {label:string; input:HTMLInputElement|HTMLSelectElement};
 type Cell = string|number|Node|null;
@@ -34,7 +38,7 @@ function table(headers:string[],rows:Cell[][]) {
     :h("p",{class:"leeg"},"Nog geen definities.");
 }
 function block(title:string,...nodes:Node[]) { return h("section",{class:"blok mes-kaart-structuur engineering-kaart"},h("h2",{},title),nodes); }
-function form(title:string,fields:Field[],path:string,body:()=>object,current:()=>boolean,reload:()=>Promise<void>,button="Opslaan") {
+function form(title:string,fields:Field[],path:string|(()=>string),body:()=>object,current:()=>boolean,reload:()=>Promise<void>,button="Opslaan") {
   const error=h("p",{class:"foutmelding",role:"alert"});
   const submit=h("button",{class:"knop knop-hoofd",type:"submit"},button);
   const f=h("form",{class:"formulier-blok",onsubmit:async(e:Event)=>{
@@ -42,7 +46,7 @@ function form(title:string,fields:Field[],path:string,body:()=>object,current:()
     if(!current()||!magMateriaalstamdata())return;
     error.textContent="";
     try {
-      await stuur("POST",path,body());
+      await stuur("POST",typeof path==="function"?path():path,body());
     } catch(e) {
       if(current())error.textContent=(e as Error).message;
       return;
@@ -69,7 +73,7 @@ export async function materialen() {
   if(!magMateriaalstamdata())return;
   toon(h("p",{class:"sub"},"Materiaalstamgegevens ophalen…"));
   try {
-    const [m,c]=await Promise.all([haal<Materials>("/materials/"),haal<Catalog>("/units/")]);
+    const [m,c,props]=await Promise.all([haal<Materials>("/materials/"),haal<Catalog>("/units/"),haal<MaterialProperty[]>("/materials/properties")]);
     if(!current())return;
     const code=text("Klassecode","",100),name=text("Naam");
     const matCode=text("Materiaalcode","",100),matName=text("Naam");
@@ -77,6 +81,18 @@ export async function materialen() {
     const unit=select("Cataloguseenheid",unitOpts(c));
     const unitName=(v:MaterialVersion)=>v.measurement_unit_id?c.units.find(u=>u.id===v.measurement_unit_id)?.code+" ("+v.unit+")":(v.unit??"—")+" — nog niet gekoppeld";
     const className=(id:Id|null)=>m.classes.find(x=>x.id===id)?.name??"—";
+    const eigenschappen=(v:MaterialVersion)=>{
+      const eigen=props.filter(x=>x.material_version_id===v.id);
+      const soort=select("Eigenschap",[{id:"density",label:"Dichtheid (massa per volume)"},{id:"molar_mass",label:"Molmassa (massa per stofhoeveelheid)"}]);
+      const waarde=decimal("Waarde",""),eh=select("Eenheid",unitOpts(c)),cond=text("Condities (bijvoorbeeld temperatuur)","",500),bron=text("Bron / onderbouwing","",500);
+      return h("div",{},h("h3",{},"Dichtheid en molmassa (revisie "+v.revision+")"),
+        h("p",{class:"sub"},"Voor receptberekeningen die massa omzetten naar volume of stofhoeveelheid. Een nieuwe waarde is een nieuwe revisie; bestaande Control Recipes rekenen niet opnieuw."),
+        eigen.length?table(["Eigenschap","Revisie","Waarde","Condities","Bron","Aangemaakt"],[...eigen].sort((a,b)=>a.property_kind.localeCompare(b.property_kind)||b.revision-a.revision)
+          .map(x=>[SOORT_EIGENSCHAP[x.property_kind],x.revision,x.value+" "+x.symbol,x.conditions,x.source_reference,x.created_at])):h("p",{class:"leeg"},"Nog geen dichtheid of molmassa."),
+        form("Nieuwe dichtheid of molmassa",[soort,waarde,eh,cond,bron],"/materials/versions/"+v.id+"/properties",()=>({property_kind:value(soort),
+          expected_revision:Math.max(0,...eigen.filter(x=>x.property_kind===value(soort)).map(x=>x.revision)),value:value(waarde),unit_id:value(eh),conditions:value(cond),source_reference:value(bron)}),
+          current,materialen,"Eigenschap opslaan"));
+    };
     toon(heading("Materiaalstamgegevens","Stabiele materiaalidentiteiten en onveranderlijke revisies.",materialen),
       block("Materiaalklassen",table(["Code","Naam"],m.classes.map(x=>[x.code,x.name])),
         form("Nieuwe materiaalklasse",[code,name],"/materials/classes",()=>({code:value(code),name:value(name)}),current,materialen)),
@@ -92,6 +108,7 @@ export async function materialen() {
         return block(d.code+(v?" — "+v.name:""),
           h("p",{class:"sub"},"Identiteit: "+d.id+(d.product_id?" · Product: "+d.product_id:"")+(d.raw_material_id?" · Grondstof: "+d.raw_material_id:"")),
           table(["Revisie","Naam","Klasse","Eenheid","Aangemaakt"],[...versions].sort((a,b)=>b.revision-a.revision).map(x=>[x.revision,x.name,className(x.material_class_id),unitName(x),x.created_at])),
+          ...(v?[eigenschappen(v)]:[]),
           v&&c.units.length?form("Nieuwe revisie",[n,cl,u],"/materials/definitions/"+d.id+"/versions/with-unit",()=>({expected_revision:v.revision,name:value(n),material_class_id:nullable(cl),measurement_unit_id:value(u)}),current,materialen,"Nieuwe revisie opslaan"):h("p",{class:"sub"},"Nieuwe revisie nog niet beschikbaar."));
       }));
   }catch(e){failure(e,current,materialen);}
@@ -109,8 +126,9 @@ export async function eenheden() {
   if(!magMateriaalstamdata())return;
   toon(h("p",{class:"sub"},"Eenhedencatalogus ophalen…"));
   try {
-    const c=await haal<Catalog>("/units/");
+    const [c,cf]=await Promise.all([haal<Catalog>("/units/"),haal<CoherentFactor[]>("/units/coherent-factors")]);
     if(!current())return;
+    const siUnit=select("Eenheid",unitOpts(c)),siNum=decimal("Teller","1"),siDen=decimal("Noemer","1"),siBron=text("Bron / onderbouwing","",2000);
     const exps=EXP.map((key,i)=>({label:EXP_LABEL[i],input:h("input",{type:"number",required:true,min:-32768,max:32767,step:1,value:0})}));
     const dim=select("SI-dimensie",c.dimensions.map(d=>({id:d.id,label:dimensionLabel(d)})));
     const kcode=text("Grootheidscode","",100),kn=text("Naam grootheid");
@@ -135,6 +153,12 @@ export async function eenheden() {
         c.quantity_kinds.length?form("Nieuwe eenheid",[kind,ucode,symbol,uname],"/units/units",()=>({quantity_kind_id:value(kind),code:value(ucode),symbol:value(symbol),name:value(uname)}),current,eenheden):h("p",{class:"sub"},"Maak eerst een grootheid aan.")),
       block("Conversie definiëren",h("p",{class:"sub"},"Doelwaarde = bronwaarde × teller / noemer + offset. Alleen dezelfde fysische grootheid; de database valideert de betekenis en factoren."),
         c.units.length>=2?form("Nieuwe conversie",[from,to,...f.fields],"/units/conversions",()=>({from_unit_id:value(from),to_unit_id:value(to),...f.body()}),current,eenheden):h("p",{class:"sub"},"Minstens twee eenheden nodig.")),
+      block("SI-factoren voor receptberekeningen",h("p",{class:"sub"},"Waarde in de samenhangende SI-eenheid = waarde × teller / noemer (bijvoorbeeld g: 1/1000, L: 1/1000 m³, kg/L: 1000 kg/m³). Nodig voor iedere eenheid in een complexe schaalregel."),
+        table(["Eenheid","Revisie","Teller","Noemer","Bron","Aangemaakt"],[...cf].sort((a,b)=>un(a.unit_id).localeCompare(un(b.unit_id))||b.revision-a.revision)
+          .map(x=>[un(x.unit_id),x.revision,x.factor_numerator,x.factor_denominator,x.source_reference,x.created_at])),
+        c.units.length?form("SI-factor vastleggen",[siUnit,siNum,siDen,siBron],()=>"/units/units/"+value(siUnit)+"/coherent-factor",
+          ()=>({expected_revision:Math.max(0,...cf.filter(x=>x.unit_id===value(siUnit)).map(x=>x.revision)),factor_numerator:value(siNum),factor_denominator:value(siDen),source_reference:value(siBron)}),
+          current,eenheden,"SI-factor opslaan"):h("p",{class:"sub"},"Maak eerst een eenheid aan.")),
       ...c.conversions.map(conv=>{
         const versions=c.versions.filter(v=>v.conversion_id===conv.id);
         const v=latest(versions),fields=factors(v);

@@ -6007,6 +6007,185 @@ def main():
         con.execute("ROLLBACK")
         con.execute("RESET ROLE")
 
+    print("\n#142 (0182): gecontroleerde receptberekeningen bij de werkvrijgave (D106/D127)")
+    for signature in ("unit_catalog_set_coherent_factor(uuid,integer,numeric,numeric,text)","unit_catalog_coherent_factors()",
+                      "material_property_append(uuid,text,integer,numeric,uuid,text,text)","material_property_list()",
+                      "recipe_save_scaling_input_material(uuid,integer,uuid,uuid,text,uuid,text,uuid)","control_recipe_calculations_read(uuid)"):
+        check("F6-142-00 smalle app-interface "+signature.split("(")[0],val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
+    for signature in ("control_recipe_rule_evaluate(uuid,uuid,uuid,numeric,numeric,uuid,jsonb)","control_recipe_rule_results(uuid,numeric)","recipe_scaling_rule_problem(uuid,uuid)"):
+        check("F6-142-00 interne functie afgesloten "+signature.split("(")[0],not val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
+    for table in ("measurement_unit_coherent_factor","material_property_value","control_recipe_calculation"):
+        check("F6-142-00 geen directe tabeltoegang "+table,not any(val("SELECT has_table_privilege('mes_app',%s,%s)",("fabriek."+table,pr)) for pr in ("SELECT","INSERT","UPDATE","DELETE")))
+    con.execute("BEGIN")
+    try:
+        owner=u1174["planner"]
+        u={}
+        for naam,rol in (("pe","process_engineer"),("op","operator")):
+            u[naam]=val("INSERT INTO gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES (%s,'pending',wachtwoord_hash('fictief-f142')) RETURNING id",("f142."+naam,))
+            con.execute("INSERT INTO authorization_grant(user_id,role_code) VALUES (%s,%s)",(u[naam],rol))
+        proof={n:val("SELECT session_proof FROM execution_session_login(%s,'fictief-f142',NULL)",("f142."+n,)) for n in u}
+        def als(n):
+            con.execute("SET LOCAL ROLE mes_app")
+            if n in u: con.execute("SELECT execution_bind_transaction(%s,%s)",(proof[n],u[n]))
+            else: bind1174(n)
+        def doe(n,sql,p=()):
+            als(n)
+            try: return val(sql,p)
+            finally: con.execute("RESET ROLE")
+        def d142(n,label,sql,p,bevat,state=None):
+            con.execute("SAVEPOINT f142")
+            try:
+                als(n); faalt(label,sql,p,bevat=bevat,sqlstate=state)
+            finally:
+                con.execute("ROLLBACK TO SAVEPOINT f142"); con.execute("RELEASE SAVEPOINT f142"); con.execute("RESET ROLE")
+        def dim(*e):
+            return (one("SELECT id FROM quantity_dimension WHERE (length_exp,mass_exp,time_exp,current_exp,temperature_exp,amount_exp,luminous_exp)=(%s,%s,%s,%s,%s,%s,%s)",e) or [None])[0] or \
+                val("INSERT INTO quantity_dimension(length_exp,mass_exp,time_exp,current_exp,temperature_exp,amount_exp,luminous_exp) VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING id",e)
+        def eigen(label,sql,p,bevat,state):
+            con.execute("SAVEPOINT f142b")
+            try: faalt(label,sql,p,bevat=bevat,sqlstate=state)
+            finally: con.execute("ROLLBACK TO SAVEPOINT f142b"); con.execute("RELEASE SAVEPOINT f142b")
+        def kind(code,d): return val("INSERT INTO quantity_kind(dimension_id,code,name,value_semantics) VALUES (%s,%s,%s,'ratio') RETURNING id",(d,code,code))
+        def unit(k,code,sym): return val("INSERT INTO measurement_unit(quantity_kind_id,code,symbol,name) VALUES (%s,%s,%s,%s) RETURNING id",(k,code,sym,code))
+        k_vol=kind("F142-VOL",dim(3,0,0,0,0,0,0)); k_den=kind("F142-DEN",dim(-3,1,0,0,0,0,0)); k_one=kind("F142-ONE",dim(0,0,0,0,0,0,0))
+        u_l=unit(k_vol,"F142-L","L"); u_kgl=unit(k_den,"F142-KGL","kg/L"); u_1=unit(k_one,"F142-1","1")
+        u_kgm=unit(k_vol,"F142-M3","m³")
+        sf="SELECT unit_catalog_set_coherent_factor(%s,%s,%s,%s,%s)"
+        d142("op","F6-142-A01 SI-factor alleen met materiaal- en catalogusbevoegdheid",sf,(u_l,0,1,1000,"Fictief"),"","42501")
+        r=doe("pe",sf,(u_l,0,1,1000,"Fictief: 1 L = 0,001 m³"))
+        check("F6-142-A01 SI-factor vastgelegd als revisie 1",r["revision"]==1)
+        d142("pe","F6-142-A01 verouderde revisie geweigerd",sf,(u_l,0,1,1000,"Fictief"),"gewijzigd","40001")
+        d142("pe","F6-142-A01 factor moet positief zijn",sf,(u_kgl,0,0,1,"Fictief"),"","23514")
+        for un,num,den in ((u_kgl,1000,1),(u_1,1,1),(w_kg,1,1)):
+            doe("pe",sf,(un,0,num,den,"Fictief"))
+        eigen("F6-142-A01 SI-factor onveranderlijk","UPDATE measurement_unit_coherent_factor SET factor_numerator=2 WHERE unit_id=%s",(u_l,),"","55000")
+        mid=val("INSERT INTO material_definition(code) VALUES ('F142-WATER') RETURNING id")
+        mv=val("INSERT INTO material_definition_version(material_definition_id,revision,name,created_by,unit,measurement_unit_id) VALUES (%s,1,'Fictief water',%s,'L',%s) RETURNING id",(mid,owner,u_l))
+        mp="SELECT material_property_append(%s,%s,%s,%s,%s,%s,%s)"
+        d142("pe","F6-142-A02 dichtheid vereist massa per volume",mp,(mv,"density",0,"0.998",u_l,"20 °C","Fictief"),"dichtheid","23514")
+        d142("op","F6-142-A02 materiaaleigenschap alleen met bevoegdheid",mp,(mv,"density",0,"0.998",u_kgl,"20 °C","Fictief"),"","42501")
+        r=doe("pe",mp,(mv,"density",0,"0.998",u_kgl,"20 °C","Fictief: tabelwaarde"))
+        check("F6-142-A02 dichtheid vastgelegd met condities",r["revision"]==1 and doe("pe","SELECT material_property_list()")[0]["conditions"]=="20 °C")
+        # Masterrecept: water (L) = batch (kg) × 0,4 ÷ dichtheid; DOSIS (kg) = middelcapaciteit × 0,5; SOLV (kg) = DOSIS × 2.
+        rec=val("INSERT INTO master_recipe(product_id,code,created_by) VALUES (%s,'F142-MBR',%s) RETURNING id",(w_prod,owner))
+        ver=val("INSERT INTO master_recipe_version(master_recipe_id,revision,name,created_by) VALUES (%s,1,'Fictief',%s) RETURNING id",(rec,owner))
+        pe_=val("INSERT INTO recipe_procedural_element(recipe_version_id,kind,code,name,position) VALUES (%s,'procedure','P','Procedure',1) RETURNING id",(ver,))
+        form=val("INSERT INTO recipe_formula(recipe_version_id,reference_quantity,reference_unit,reference_unit_id) VALUES (%s,1000,'kg',%s) RETURNING id",(ver,w_kg))
+        con.execute("INSERT INTO recipe_lot_rule(recipe_version_id,nominal_batch_count,deviation_approval_required) VALUES (%s,4,false)",(ver,))
+        mat={}
+        mid2=val("INSERT INTO material_definition(code) VALUES ('F142-SOLV') RETURNING id")
+        kgsym=val("SELECT symbol FROM measurement_unit WHERE id=%s",(w_kg,))
+        mv2=val("INSERT INTO material_definition_version(material_definition_id,revision,name,created_by,unit,measurement_unit_id) VALUES (%s,1,'Fictief oplosmiddel',%s,%s,%s) RETURNING id",(mid2,owner,kgsym,w_kg))
+        for code,versie,munit,eh,q in (("WATER",mv,u_l,"L",400),("SOLV",mv2,w_kg,kgsym,100)):
+            mat[code]=val("INSERT INTO recipe_material_requirement(recipe_version_id,formula_id,material_version_id,code,direction,quantity,unit,scaling,measurement_unit_id) VALUES (%s,%s,%s,%s,'input',%s,%s,'linear',%s) RETURNING id",(ver,form,versie,code,q,eh,munit))
+        dos=val("INSERT INTO recipe_parameter(recipe_version_id,procedural_element_id,code,name,data_type,unit,frequency,required,responsible_activity,critical,measurement_unit_id) VALUES (%s,%s,'DOSIS','Dosis','decimal',%s,'per batch',false,'productie',false,%s) RETURNING id",(ver,pe_,kgsym,w_kg))
+        lim={}
+        for cat,t,lo,hi in (("target",500,None,None),("process_limit",None,0,900)):
+            lim[cat]=val("INSERT INTO recipe_parameter_limit(recipe_version_id,parameter_id,data_type,category,target_value,lower_value,upper_value,scaling) VALUES (%s,%s,'decimal',%s,%s,%s,%s,'fixed') RETURNING id",(ver,dos,cat,t,lo,hi))
+        cls=val("INSERT INTO equipment_class(code,name) VALUES ('F142-PERS','Fictief') RETURNING id")
+        kk=val("SELECT quantity_kind_id FROM measurement_unit WHERE id=%s",(w_kg,))
+        capdef=val("INSERT INTO equipment_property_definition(code,name,quantity_kind_id,measurement_unit_id) VALUES ('F142-CAP','Capaciteit',%s,%s) RETURNING id",(kk,w_kg))
+        eqs={}
+        for code,cap in (("E1","1600"),("E2","2000")):
+            eqs[code]=val("INSERT INTO equipment(code,name,hierarchy_id) VALUES (%s,'Fictief',%s) RETURNING id",("F142-"+code,w_hal))
+            con.execute("INSERT INTO equipment_class_assignment(equipment_id,equipment_class_id) VALUES (%s,%s)",(eqs[code],cls))
+            c=val("INSERT INTO equipment_capability(equipment_id,property_definition_id) VALUES (%s,%s) RETURNING id",(eqs[code],capdef))
+            con.execute("INSERT INTO equipment_capability_revision(capability_id,revision,value,created_by,reason) VALUES (%s,1,%s,%s,'Fictief')",(c,cap,owner))
+        eqreq=val("""INSERT INTO recipe_equipment_requirement(recipe_version_id,procedural_element_id,code,equipment_class_code,description,required_count,equipment_class_id)
+                     VALUES (%s,%s,'R1','F142-PERS','Pers',1,%s) RETURNING id""",(ver,pe_,cls))
+        def rule(code,kind_,outu):
+            return val("INSERT INTO recipe_scaling_rule(recipe_version_id,code,description,rule_kind,output_unit_id,source_reference,applicability) VALUES (%s,%s,'Fictief',%s,%s,'Fictief','Fictief') RETURNING id",(ver,code,kind_,outu))
+        def inp(rl,code,kindsrc,unitid,**kw):
+            cols=["recipe_version_id","rule_id","code","source_kind","unit_id"]+list(kw); vals=[ver,rl,code,kindsrc,unitid]+list(kw.values())
+            return val("INSERT INTO recipe_scaling_input(%s) VALUES (%s) RETURNING id"%(",".join(cols),",".join(["%s"]*len(vals))),vals)
+        expr=lambda rl,toks: con.execute("INSERT INTO recipe_scaling_expression(recipe_version_id,rule_id,tokens) VALUES (%s,%s,%s)",(ver,rl,Json(toks)))
+        I=lambda i: {"op":"input","id":str(i)}; O=lambda o: {"op":o}
+        r1=rule("R1-WATER","nonlinear",u_l)
+        a=inp(r1,"BATCH","batch_quantity",w_kg); b=inp(r1,"AANDEEL","constant",u_1,constant_value=0.4)
+        c_=val("SELECT recipe_save_scaling_input_material(%s,%s,NULL,%s,'DICHT',%s,'density',%s)",(ver,val("SELECT change_no FROM master_recipe_version WHERE id=%s",(ver,)),r1,mat["WATER"],u_kgl))["id"]
+        expr(r1,[I(a),I(b),O("multiply"),I(c_),O("divide")])
+        con.execute("INSERT INTO recipe_scaling_binding(recipe_version_id,rule_id,material_requirement_id) VALUES (%s,%s,%s)",(ver,r1,mat["WATER"]))
+        eigen("F6-142-A03 invoer materiaaleigenschap vereist passende eenheid","INSERT INTO recipe_scaling_input(recipe_version_id,rule_id,code,source_kind,unit_id,material_requirement_id,material_property_kind) VALUES (%s,%s,'X','material_property',%s,%s,'density')",(ver,r1,u_l,mat["WATER"]),"materiaaleigenschap","23514")
+        r2=rule("R2-DOSIS","equipment_dependent",w_kg)
+        a2=inp(r2,"CAP","equipment_property",w_kg,equipment_property="F142-CAP",equipment_property_definition_id=capdef); b2=inp(r2,"HELFT","constant",u_1,constant_value=0.5)
+        expr(r2,[I(a2),I(b2),O("multiply")])
+        con.execute("INSERT INTO recipe_scaling_binding(recipe_version_id,rule_id,parameter_limit_id) VALUES (%s,%s,%s)",(ver,r2,lim["target"]))
+        r3=rule("R3-SOLV","parameter_dependent",w_kg)
+        a3=inp(r3,"DOS","parameter",w_kg,parameter_id=dos); b3=inp(r3,"TWEE","constant",u_1,constant_value=2)
+        expr(r3,[I(a3),I(b3),O("multiply")])
+        con.execute("INSERT INTO recipe_scaling_binding(recipe_version_id,rule_id,material_requirement_id) VALUES (%s,%s,%s)",(ver,r3,mat["SOLV"]))
+        prob=lambda rl: val("SELECT recipe_scaling_rule_problem(%s,%s)",(ver,rl))
+        check("F6-142-B01 volledige regels blokkeren de receptvrijgave niet",[prob(x) for x in (r1,r2,r3)]==[None,None,None] and
+              val("SELECT count(*) FROM recipe_release_blockers(%s) WHERE code='complex_scaling_unproven'",(ver,))==0)
+        r9=rule("R9-MACHT","nonlinear",u_1)
+        a9=inp(r9,"X","constant",u_1,constant_value=2); b9=inp(r9,"E","constant",u_1,constant_value=12)
+        expr(r9,[I(a9),I(b9),O("power")])
+        check("F6-142-B02 regel zonder koppeling en macht buiten -10..10 blokkeren",prob(r9)=="uitvoerkoppeling ontbreekt")
+        con.execute("INSERT INTO recipe_parameter(recipe_version_id,procedural_element_id,code,name,data_type,unit,frequency,required,responsible_activity,critical,measurement_unit_id) VALUES (%s,%s,'FACTOR','Factor','decimal','1','per batch',false,'productie',false,%s)",(ver,pe_,u_1))
+        fl=val("INSERT INTO recipe_parameter_limit(recipe_version_id,parameter_id,data_type,category,target_value,scaling) SELECT %s,id,'decimal','target',1,'fixed' FROM recipe_parameter WHERE recipe_version_id=%s AND code='FACTOR' RETURNING id",(ver,ver))
+        con.execute("INSERT INTO recipe_scaling_binding(recipe_version_id,rule_id,parameter_limit_id) VALUES (%s,%s,%s)",(ver,r9,fl))
+        check("F6-142-B02 macht met exponent 12 blokkeert",prob(r9).startswith("macht"),str(prob(r9)))
+        check("F6-142-B02 receptvrijgave noemt de reden",val("SELECT detail FROM recipe_release_blockers(%s) WHERE code='complex_scaling_unproven'",(ver,)).startswith("Schaalregel R9-MACHT niet uitvoerbaar: macht"))
+        con.execute("DELETE FROM recipe_scaling_binding WHERE rule_id=%s",(r9,)); con.execute("DELETE FROM recipe_scaling_expression WHERE rule_id=%s",(r9,))
+        con.execute("DELETE FROM recipe_scaling_input WHERE rule_id=%s",(r9,)); con.execute("DELETE FROM recipe_scaling_rule WHERE id=%s",(r9,))
+        con.execute("DELETE FROM recipe_parameter_limit WHERE id=%s",(fl,)); con.execute("DELETE FROM recipe_parameter WHERE recipe_version_id=%s AND code='FACTOR'",(ver,))
+        snap=val("SELECT recipe_review_snapshot(%s)",(ver,))
+        check("F6-142-B03 materiaalinvoer in momentopname; overige invoer zonder nieuwe velden",
+              [x.get("material_property_kind") for x in snap["recipe_scaling_input"] if x["source_kind"]=="material_property"]==["density"]
+              and all("material_requirement_id" not in x for x in snap["recipe_scaling_input"] if x["source_kind"]!="material_property"))
+        con.execute("SET LOCAL session_replication_role = replica")
+        con.execute("UPDATE master_recipe_version SET lifecycle_status='released' WHERE id=%s",(ver,))
+        rel=val("INSERT INTO recipe_release(master_recipe_id,recipe_version_id,round_id,effective_from,released_at,released_by,reason) VALUES (%s,%s,gen_random_uuid(),'2026-01-01 00:00+01','2026-01-01 00:00+01',%s,'Fictief') RETURNING id",(rec,ver,owner))
+        con.execute("SET LOCAL session_replication_role = origin")
+        als("planner")
+        o=val("SELECT planning_order_create(%s,4500,%s,'2027-10-30 06:00+01',5,NULL,'')",(w_prod,w_kg))["id"]
+        con.execute("SELECT planning_order_release(%s,0)",(o,))
+        wr=val("SELECT planning_request_create(%s,%s,%s,4,'')",(o,w_hal,rel))["id"]
+        jg=[val("SELECT planning_job_create(%s,%s,1500,%s,now()-interval '1 hour',now()+interval '7 hours',%s)",(wr,rel,w_kg,i+1))["id"] for i in range(3)]
+        con.execute("RESET ROLE")
+        bl=lambda j: val("SELECT control_recipe_blockers(%s)",(j,))
+        check("F6-142-C01 zonder toegewezen middel: berekening blokkeert de werkvrijgave",bl(jg[0])==["control_recipe_calculation_failed"],str(bl(jg[0])))
+        check("F6-142-C01 reden zichtbaar in de proefberekening",
+              "precies één" in doe("planner","SELECT control_recipe_calculations_read(%s)",(jg[0],))["preview"]["error"])
+        als("planner")
+        con.execute("SELECT planning_job_assign_equipment(%s,0,%s,%s)",(jg[0],eqreq,eqs["E1"]))
+        con.execute("SELECT planning_job_assign_equipment(%s,0,%s,%s)",(jg[1],eqreq,eqs["E2"]))
+        con.execute("RESET ROLE")
+        check("F6-142-C02 berekende doelwaarde buiten de procesgrens blokkeert",bl(jg[1])==["control_recipe_calculation_failed"]
+              and "buiten de procesgrens" in doe("planner","SELECT control_recipe_calculations_read(%s)",(jg[1],))["preview"]["error"])
+        check("F6-142-C03 met één middel uitvoerbaar",bl(jg[0])==[],str(bl(jg[0])))
+        als("supervisor")
+        val("SELECT work_release_confirmed(gen_random_uuid(),%s::uuid[],%s::uuid[],false,NULL,NULL,'fictief-f119')",([jg[0]],[jg[0]]))
+        con.execute("RESET ROLE")
+        ba=val("SELECT batch_id FROM job_order WHERE id=%s",(jg[0],))
+        rev=val("SELECT control_recipe_current_revision(%s)",(ba,))
+        mats={r_[0]:(r_[1],str(r_[2]),str(r_[3])) for r_ in con.execute("SELECT code,scaling,source_quantity,quantity FROM control_recipe_material WHERE revision_id=%s",(rev,)).fetchall()}
+        check("F6-142-D01 water: 1500 kg × 0,4 ÷ 0,998 kg/L, half weg van nul op 6 decimalen",mats["WATER"]==("rule","400","601.202405"),str(mats))
+        check("F6-142-D02 parameterafhankelijk: SOLV = berekende DOSIS × 2",mats["SOLV"]==("rule","100","1600.000000"),str(mats))
+        dl=con.execute("SELECT l.scaling,l.source_target::text,l.target_value::text FROM control_recipe_parameter_limit l JOIN control_recipe_parameter p ON p.id=l.parameter_id WHERE p.revision_id=%s AND p.code='DOSIS' AND l.category='target'",(rev,)).fetchone()
+        check("F6-142-D03 middelafhankelijke doelwaarde uit het toegewezen middel (1600 kg × 0,5)",dl==("rule","500","800.000000"),str(dl))
+        calc={r_[0]:r_[1:] for r_ in con.execute("SELECT rule_code,inputs,si_result,unrounded,result,output_unit FROM control_recipe_calculation WHERE revision_id=%s",(rev,)).fetchall()}
+        w=calc.get("R1-WATER")
+        check("F6-142-D04 herleiding vastgelegd: invoer, SI-tussenresultaat, onafgerond en afgerond",
+              w is not None and w[3]=="601.202405" and w[4]=="L" and w[2].startswith("601.2024048096192384")
+              and [x["code"] for x in w[0]]==["BATCH","AANDEEL","DICHT"] and w[0][2]["property_revision"]==1 and w[0][2]["conditions"]=="20 °C" and w[0][2]["si_value"]=="998.00000000000000000000",str(w))
+        check("F6-142-D04 middel en revisie in de herleiding",calc["R2-DOSIS"][0][0]["equipment_code"]=="F142-E1" and calc["R2-DOSIS"][0][0]["capability_revision"]==1)
+        doe("pe",mp,(mv,"density",1,"1.200",u_kgl,"20 °C","Fictief: herzien"))
+        check("F6-142-E01 nieuwe eigenschapsrevisie herberekent bestaande Control Recipe niet",
+              val("SELECT quantity::text FROM control_recipe_material WHERE revision_id=%s AND code='WATER'",(rev,))=="601.202405")
+        reg=val("INSERT INTO stapregistratie(processtap_id,batch_id,poging,pc_id,operator_id,gestart_op) SELECT r.processtap_id,%s,1,(SELECT id FROM pc ORDER BY naam LIMIT 1),(SELECT id FROM operator ORDER BY naam LIMIT 1),now() FROM route(%s) r JOIN processtap s ON s.id=r.processtap_id WHERE s.niveau='batch' ORDER BY r.plek LIMIT 1 RETURNING id",(ba,w_prod))
+        rs=val("SELECT control_recipe_current_revision(%s)",(ba,))
+        check("F6-142-E02 startbaseline neemt waarden en herleiding over zonder herberekening",rs!=rev
+              and val("SELECT quantity::text FROM control_recipe_material WHERE revision_id=%s AND code='WATER'",(rs,))=="601.202405"
+              and val("SELECT count(*) FROM control_recipe_calculation WHERE revision_id=%s",(rs,))==3)
+        lees=doe("planner","SELECT control_recipe_calculations_read(%s)",(jg[0],))
+        check("F6-142-E03 planning leest de herleiding per revisie",[(x["revision"],x["rule_code"]) for x in lees["calculations"]][:3]==[(1,"R1-WATER"),(1,"R2-DOSIS"),(1,"R3-SOLV")] and lees["preview"] is None,str(lees)[:300])
+        d142("op","F6-142-E03 herleiding alleen met planningsinzage","SELECT control_recipe_calculations_read(%s)",(jg[0],),"planningsinzage","42501")
+        eigen("F6-142-E04 herleiding onveranderlijk","UPDATE control_recipe_calculation SET result='1' WHERE revision_id=%s",(rev,),"onveranderlijk","55000")
+    finally:
+        con.execute("ROLLBACK")
+        con.execute("RESET ROLE")
+
     print("\n#149 (0181): vooraf goedgekeurde uitvoeringskeuzes en aanpasbare instructies (C7 klasse 1 en 2, D125)")
     for signature in ("recipe_execution_options_list(uuid)","recipe_set_instruction_adjustable(uuid,integer,uuid,boolean)",
                       "recipe_save_execution_option(uuid,integer,uuid,uuid,text,text,jsonb)","recipe_delete_execution_option(uuid,integer,uuid)",

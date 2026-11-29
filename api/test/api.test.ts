@@ -3595,3 +3595,55 @@ describe("#149 uitvoeringskeuzes en aanpasbare instructies API (C7 klasse 1 en 2
     assert.deepEqual(na.revisions[2].instructions.map((x:any)=>x.text),["Fictieve persinstructie"]);
   });
 });
+
+describe("#142 receptberekeningen API (D127)", () => {
+  test("SI-factor, materiaaleigenschap, invoer materiaaleigenschap en herleiding lezen", async () => {
+    const engineer=await login("mes.engineer");
+    const operator=await login("mes.operator");
+    const q=async(sql:string,args:unknown[]=[])=>(await beheerDb.query(sql,args)).rows[0]?.id as string;
+    const dim=async(...e:number[])=>(await q("SELECT id FROM fabriek.quantity_dimension WHERE (length_exp,mass_exp,time_exp,current_exp,temperature_exp,amount_exp,luminous_exp)=($1,$2,$3,$4,$5,$6,$7)",e))
+      ?? await q("INSERT INTO fabriek.quantity_dimension(length_exp,mass_exp,time_exp,current_exp,temperature_exp,amount_exp,luminous_exp) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id",e);
+    const kind=await q("INSERT INTO fabriek.quantity_kind(dimension_id,code,name,value_semantics) VALUES ($1,'API142-DEN','Dichtheid','ratio') RETURNING id",[await dim(-3,1,0,0,0,0,0)]);
+    const kgl=await q("INSERT INTO fabriek.measurement_unit(quantity_kind_id,code,symbol,name) VALUES ($1,'API142-KGL','kg/L','kg per liter') RETURNING id",[kind]);
+    const vkind=await q("INSERT INTO fabriek.quantity_kind(dimension_id,code,name,value_semantics) VALUES ($1,'API142-VOL','Volume','ratio') RETURNING id",[await dim(3,0,0,0,0,0,0)]);
+    const liter=await q("INSERT INTO fabriek.measurement_unit(quantity_kind_id,code,symbol,name) VALUES ($1,'API142-L','L','liter') RETURNING id",[vkind]);
+    const f={expected_revision:0,factor_numerator:"1000",factor_denominator:"1",source_reference:"Fictief"};
+    assert.equal((await verzoek("POST",`/units/units/${kgl}/coherent-factor`,operator,f)).status,403);
+    assert.equal((await verzoek("POST",`/units/units/${kgl}/coherent-factor`,engineer,{...f,factor_numerator:"-1"})).status,400);
+    const r1=await verzoek("POST",`/units/units/${kgl}/coherent-factor`,engineer,f);
+    assert.equal(r1.status,201,JSON.stringify(r1.body)); assert.equal(r1.body.revision,1);
+    assert.equal((await verzoek("POST",`/units/units/${kgl}/coherent-factor`,engineer,f)).status,409);
+    const lijst=await verzoek("GET","/units/coherent-factors",engineer);
+    assert.deepEqual(lijst.body.filter((x:any)=>x.unit_id===kgl).map((x:any)=>[x.revision,x.factor_numerator,x.factor_denominator]),[[1,"1000","1"]]);
+    const mid=await q("INSERT INTO fabriek.material_definition(code) VALUES ('API142-WATER') RETURNING id");
+    const {rows:[{id:planner}]}=await beheerDb.query("SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam='mes.engineer'");
+    const mv=await q("INSERT INTO fabriek.material_definition_version(material_definition_id,revision,name,created_by,unit,measurement_unit_id) VALUES ($1,1,'Water',$2,'L',$3) RETURNING id",[mid,planner,liter]);
+    const p={property_kind:"density",expected_revision:0,value:"0.998",unit_id:kgl,conditions:"20 °C",source_reference:"Fictief"};
+    assert.equal((await verzoek("POST",`/materials/versions/${mv}/properties`,engineer,{...p,unit_id:liter})).status,422);
+    const r2=await verzoek("POST",`/materials/versions/${mv}/properties`,engineer,p);
+    assert.equal(r2.status,201,JSON.stringify(r2.body));
+    const props=(await verzoek("GET","/materials/properties",engineer)).body.filter((x:any)=>x.material_version_id===mv);
+    assert.deepEqual(props.map((x:any)=>[x.property_kind,x.value,x.symbol,x.conditions]),[["density","0.998","kg/L","20 °C"]]);
+    // Concept-receptrevisie met een regel en een materiaalvereiste in liter.
+    const {rows:[{id:pa}]}=await beheerDb.query("SELECT id FROM fabriek.product WHERE code='PRD-A'");
+    const rec=await verzoek("POST","/recipes/",engineer,{product_id:pa,code:"API-CALC",name:"API-CALC",description:""});
+    const v=(await verzoek("GET","/recipes/?product_id="+pa,engineer)).body.find((x:any)=>x.id===rec.body.id).versions[0].id as string;
+    const {rows:[{id:kg}]}=await beheerDb.query("SELECT id FROM fabriek.measurement_unit WHERE symbol='kg' ORDER BY code LIMIT 1");
+    const form=await q("INSERT INTO fabriek.recipe_formula(recipe_version_id,reference_quantity,reference_unit,reference_unit_id) VALUES ($1,1000,'kg',$2) RETURNING id",[v,kg]);
+    const mat=await q("INSERT INTO fabriek.recipe_material_requirement(recipe_version_id,formula_id,material_version_id,code,direction,quantity,unit,scaling,measurement_unit_id) VALUES ($1,$2,$3,'WATER','input',400,'L','linear',$4) RETURNING id",[v,form,mv,liter]);
+    const rule=await q("INSERT INTO fabriek.recipe_scaling_rule(recipe_version_id,code,description,rule_kind,output_unit_id,source_reference,applicability) VALUES ($1,'R1','Fictief','nonlinear',$2,'Fictief','Fictief') RETURNING id",[v,liter]);
+    const {rows:[{change_no:n}]}=await beheerDb.query("SELECT change_no FROM fabriek.master_recipe_version WHERE id=$1",[v]);
+    const body={expected_change_no:n,rule_id:rule,code:"DICHT",material_requirement_id:mat,property_kind:"density",unit_id:kgl};
+    assert.equal((await verzoek("POST",`/recipes/versions/${v}/scaling/material-inputs`,engineer,{...body,unit_id:liter})).status,422);
+    const r3=await verzoek("POST",`/recipes/versions/${v}/scaling/material-inputs`,engineer,body);
+    assert.equal(r3.status,201,JSON.stringify(r3.body)); assert.equal(r3.body.change_no,n+1);
+    const sc=await verzoek("GET",`/recipes/versions/${v}/scaling`,engineer);
+    assert.equal(sc.status,200,JSON.stringify(sc.body));
+    assert.deepEqual(sc.body.inputs.map((x:any)=>[x.code,x.source_kind,x.material_requirement_id,x.material_property_kind]),[["DICHT","material_property",mat,"density"]]);
+    const val=await verzoek("GET",`/recipes/versions/${v}/release-validation`,engineer);
+    if (val.status===200) assert.ok(val.body.blockers.some((x:any)=>x.code==="complex_scaling_unproven"&&/formule ontbreekt/.test(x.detail)),JSON.stringify(val.body.blockers));
+    // Herleiding lezen: zonder planningsinzage geweigerd.
+    const {rows:[job]}=await beheerDb.query("SELECT id FROM fabriek.job_order ORDER BY id LIMIT 1");
+    if (job) assert.equal((await verzoek("GET",`/work-planning/jobs/${job.id}/control-recipe/calculations`,operator)).status,403);
+  });
+});

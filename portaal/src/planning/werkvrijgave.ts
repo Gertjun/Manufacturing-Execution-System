@@ -223,7 +223,8 @@ export async function batchBezetting(id?: string) {
   if (!id || !magWerkplanning()) return toon(h("p", { class: "leeg", role: "alert" }, "Geen batch of geen actuele planningsbevoegdheid."));
   toon(h("div", { class: "kop" }, h("h1", {}, "Bezetting batch")), laden());
   try {
-    const [d, cr] = await Promise.all([haal<Detail>("/work-planning/jobs/" + id), haal<ControlRecipe>("/work-planning/jobs/" + id + "/control-recipe")]);
+    const [d, cr, calc] = await Promise.all([haal<Detail>("/work-planning/jobs/" + id), haal<ControlRecipe>("/work-planning/jobs/" + id + "/control-recipe"),
+      haal<Berekeningen>("/work-planning/jobs/" + id + "/control-recipe/calculations")]);
     if (!actueel()) return;
     const j = d.job, open = j.status === "planned";
     const opnieuw = async (t: string) => { melding(t, "ok"); if (actueel()) await batchBezetting(id); };
@@ -252,6 +253,7 @@ export async function batchBezetting(id?: string) {
       h("section", { class: "blok mes-kaart-structuur" }, h("h2", {}, "Middelen"), tabel(["Vereiste", "Omschrijving", "Gepland", "Middelen", "Toevoegen"], d.equipment_requirements.map(r => vereiste(r, "equipment")))),
       h("section", { class: "blok mes-kaart-structuur" }, h("h2", {}, "Personeel"), tabel(["Vereiste", "Kwalificatie", "Gepland", "Personen", "Toevoegen"], d.personnel_requirements.map(r => vereiste(r, "personnel")))),
       controlRecipeBlok(cr, tabel),
+      berekeningBlok(calc, tabel),
       h("section", { class: "blok mes-kaart-uitvoering" }, h("h2", {}, "Historie"),
         tabel(["Moment", "Van", "Naar", "Door", "Reden"], d.history.map(x => h("tr", {}, h("td", {}, datum(x.changed_at)), h("td", {}, x.from_status ? STATUS[x.from_status] ?? x.from_status : "—"),
           h("td", {}, STATUS[x.to_status] ?? x.to_status), h("td", {}, x.changed_by_name), h("td", {}, x.reason ?? "—")))),
@@ -281,7 +283,31 @@ function controlRecipeBlok(cr: ControlRecipe, tabel: (koppen: string[], rijen: N
       h("summary", {}, `Revisie ${r.revision} · ${BASELINE[r.baseline] ?? r.baseline} · ${r.planned_quantity} ${r.unit} (referentie ${r.reference_quantity} ${r.unit}) · ${r.created_by_name} ${datum(r.created_at)}`),
       tabel(["Receptfase", "Processtap", "Verplicht"], r.steps.map(s => h("tr", {}, h("td", {}, `${s.element_code} — ${s.element_name}`), h("td", {}, s.processtap_code ? `${s.processtap_code} ${s.processtap_naam}` : "Niet gekoppeld"), h("td", {}, s.required ? "Ja" : "Nee")))),
       tabel(["Parameter", "Invoerveld", "Voorwaarde", "Waarde", "Bron in recept", "Omrekening"], r.parameters.flatMap(p => p.limits.map(l => h("tr", {}, h("td", {}, `${p.code} — ${p.name}`),
-        h("td", {}, p.veld_code ?? "—"), h("td", {}, CATEGORIE[l.category] ?? l.category), h("td", {}, waarde(l) + (p.unit ? " " + p.unit : "")), h("td", {}, bron(l)), h("td", {}, l.scaling === "linear" ? "Lineair" : "Vast"))))),
+        h("td", {}, p.veld_code ?? "—"), h("td", {}, CATEGORIE[l.category] ?? l.category), h("td", {}, waarde(l) + (p.unit ? " " + p.unit : "")), h("td", {}, bron(l)), h("td", {}, OMREKENING[l.scaling] ?? l.scaling))))),
       tabel(["Materiaal", "Richting", "Gepland", "Bron in recept", "Omrekening"], r.materials.map(m => h("tr", {}, h("td", {}, m.code), h("td", {}, m.direction === "output" ? "Uit" : "In"),
-        h("td", {}, `${m.quantity} ${m.unit}`), h("td", {}, `${m.source_quantity} ${m.unit}`), h("td", {}, m.scaling === "linear" ? "Lineair" : "Vast")))))));
+        h("td", {}, `${m.quantity} ${m.unit}`), h("td", {}, `${m.source_quantity} ${m.unit}`), h("td", {}, OMREKENING[m.scaling] ?? m.scaling)))))));
+}
+
+// #142 (D127): herleiding van berekende waarden; vóór de vrijgave een proefberekening met uitkomst of reden.
+const OMREKENING: Record<string, string> = { fixed: "Vast", linear: "Lineair", rule: "Berekend (regel)" };
+interface Invoer { code: string; source_kind: string; source_value: string; unit: string; si_value: string; parameter_code?: string; equipment_code?: string;
+  material_requirement_code?: string; property_kind?: string; property_revision?: number; conditions?: string; capability_revision?: number }
+interface Resultaat { rule_code: string; target_kind: string; target_code: string; value?: string; result?: string; unrounded: string; output_unit: string; inputs: Invoer[]; revision?: number }
+interface Berekeningen { preview: { ok: boolean; error?: string; results?: Resultaat[] } | null; calculations: Resultaat[] }
+const BRON: Record<string, string> = { batch_quantity: "Batchhoeveelheid", constant: "Constante", parameter: "Doelwaarde", equipment_property: "Middel", material_property: "Materiaal" };
+function invoerTekst(i: Invoer) {
+  const extra = i.parameter_code ?? (i.equipment_code ? `${i.equipment_code} r${i.capability_revision}` : i.material_requirement_code
+    ? `${i.material_requirement_code} ${i.property_kind === "density" ? "dichtheid" : "molmassa"} r${i.property_revision}, ${i.conditions}` : "");
+  return `${i.code}: ${BRON[i.source_kind] ?? i.source_kind}${extra ? " (" + extra + ")" : ""} ${i.source_value} ${i.unit}`;
+}
+function berekeningBlok(b: Berekeningen, tabel: (koppen: string[], rijen: Node[]) => Node) {
+  const rijen = (xs: Resultaat[]) => xs.map(x => h("tr", {}, ...(x.revision !== undefined ? [h("td", {}, String(x.revision))] : []), h("td", {}, x.rule_code),
+    h("td", {}, (x.target_kind === "material_requirement" ? "Materiaal " : "Doelwaarde ") + x.target_code), h("td", {}, x.inputs.map(invoerTekst).join(" · ")),
+    h("td", {}, `${x.result ?? x.value} ${x.output_unit}`), h("td", {}, x.unrounded)));
+  if (!b.preview && !b.calculations.length) return null;
+  return h("section", { class: "blok mes-kaart-structuur" }, h("h2", {}, "Berekeningen"),
+    h("p", { class: "sub" }, "Berekend bij de werkvrijgave in SI-eenheden, afgerond half weg van nul op 6 decimalen; daarna nooit opnieuw berekend."),
+    b.preview ? (b.preview.ok ? tabel(["Regel", "Uitkomst voor", "Invoer", "Proefuitkomst", "Onafgerond"], rijen(b.preview.results ?? []))
+      : h("p", { class: "foutmelding", role: "alert" }, "Proefberekening lukt niet: " + b.preview.error)) : "",
+    b.calculations.length ? tabel(["Revisie", "Regel", "Uitkomst voor", "Invoer", "Uitkomst", "Onafgerond"], rijen(b.calculations)) : "");
 }

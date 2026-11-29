@@ -155,7 +155,13 @@ const ScalingRuleBody = Type.Object({ expected_change_no: Expected, ...ScalingRu
 const ScalingRuleRecord = Type.Object({ id: Id, recipe_version_id: Id, ...ScalingRuleFields });
 const ScalingInputFields = { rule_id: Id, code: Code, source_kind: SourceKind, parameter_id: OptId, equipment_property: Type.Union([Nonblank,Type.Null()]), constant_value: NullableDecimal, unit_id: Id, conversion_version_id: OptId };
 const ScalingInputBody = Type.Object({ expected_change_no: Expected, ...ScalingInputFields }, { additionalProperties: false });
-const ScalingInputRecord = Type.Object({ id: Id, recipe_version_id: Id, ...ScalingInputFields, equipment_property_definition_id: OptId });
+// #142: invoer materiaaleigenschap (dichtheid of molmassa van een materiaalvereiste) heeft een eigen opslagroute.
+const RecordSourceKind = Type.Union([SourceKind, Type.Literal("material_property")]);
+const PropertyKind = Type.Union([Type.Literal("density"), Type.Literal("molar_mass")]);
+const ScalingInputRecord = Type.Object({ id: Id, recipe_version_id: Id, ...ScalingInputFields, source_kind: RecordSourceKind, equipment_property_definition_id: OptId,
+  material_requirement_id: Type.Optional(OptId), material_property_kind: Type.Optional(Type.Union([PropertyKind, Type.Null()])) });
+const MaterialScalingInputBody = Type.Object({ expected_change_no: Expected, rule_id: Id, code: Code, material_requirement_id: Id, property_kind: PropertyKind, unit_id: Id },
+  { additionalProperties: false });
 const LinkedScalingInputBody = Type.Object({ expected_change_no: Expected, rule_id: Id, code: Code, equipment_property_definition_id: Id }, { additionalProperties: false });
 const ScalingBindingFields = { rule_id: Id, parameter_limit_id: OptId, material_requirement_id: OptId };
 const ScalingBindingBody = Type.Object({ expected_change_no: Expected, ...ScalingBindingFields }, { additionalProperties: false });
@@ -806,6 +812,28 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
     return persoonlijkeTransactie(app.db,req,async tx =>
       (await tx.query("SELECT recipe_save_scaling_input_linked($1,$2,$3,$4,$5,$6) AS data",
         [req.params.id,b.expected_change_no,req.params.recordId,b.rule_id,b.code,b.equipment_property_definition_id])).rows[0].data);
+  });
+
+  app.post("/versions/:id/scaling/material-inputs", {
+    preHandler: personalSession,
+    schema: { tags: ["recepten"], params: Type.Object({ id: Id }), body: MaterialScalingInputBody, response: { 201: ChangedId },
+      description: "Invoer uit de dichtheid of molmassa van het materiaal van een materiaalvereiste (#142, D127)." },
+  }, async (req,reply) => {
+    const b=req.body;
+    const result=await persoonlijkeTransactie(app.db,req,async tx =>
+      (await tx.query("SELECT recipe_save_scaling_input_material($1,$2,NULL,$3,$4,$5,$6,$7) AS data",
+        [req.params.id,b.expected_change_no,b.rule_id,b.code,b.material_requirement_id,b.property_kind,b.unit_id])).rows[0].data);
+    return reply.code(201).send(result);
+  });
+
+  app.patch("/versions/:id/scaling/material-inputs/:recordId", {
+    preHandler: personalSession,
+    schema: { tags: ["recepten"], params: Type.Object({ id: Id, recordId: Id }), body: MaterialScalingInputBody, response: { 200: ChangedId } },
+  }, async req => {
+    const b=req.body;
+    return persoonlijkeTransactie(app.db,req,async tx =>
+      (await tx.query("SELECT recipe_save_scaling_input_material($1,$2,$3,$4,$5,$6,$7,$8) AS data",
+        [req.params.id,b.expected_change_no,req.params.recordId,b.rule_id,b.code,b.material_requirement_id,b.property_kind,b.unit_id])).rows[0].data);
   });
 
   app.post("/versions/:id/scaling/inputs", {

@@ -268,6 +268,21 @@ try {
   const optRead=await request("GET",releaseBase+"/execution-options",engineer,null,200);
   assert.equal(optRead.change_no,changeNo);
   assert.deepEqual([optRead.adjustable_instruction_ids,optRead.options.map(o=>[o.parameter_code,o.code,o.name,o.target_value])],[[optIns.id],[["E2E-149-DRUK","HOOG","Hoge druk","85.5"]]]);
+  // #142 (D127): SI-factor vastleggen via het scherm.
+  await route("eenheden","Eenhedencatalogus");
+  const kgUnit=unit;
+  const siBlok=page.locator("section.blok").filter({has:page.getByRole("heading",{name:"SI-factoren voor receptberekeningen",exact:true})});
+  const siSummary=siBlok.locator("summary").filter({hasText:/^SI-factor vastleggen$/});
+  await siSummary.click();
+  const siForm=siSummary.locator("..").locator("form");
+  await siForm.getByLabel(/^Eenheid/).selectOption(kgUnit.id);
+  await siForm.getByLabel("Bron / onderbouwing").fill("Fictief: SI-eenheid");
+  const [siResponse]=await Promise.all([
+    page.waitForResponse(r=>r.request().method()==="POST"&&new URL(r.url()).pathname==="/units/units/"+kgUnit.id+"/coherent-factor"),
+    siForm.getByRole("button",{name:"SI-factor opslaan",exact:true}).click()
+  ]);
+  assert.equal(siResponse.status(),201,await siResponse.text());
+  await siBlok.locator("td",{hasText:"Fictief: SI-eenheid"}).waitFor();
   // #116.3d.4d: separate fictitious draft; explicit catalogue link of a historical equipment scaling source.
   const scaleCode="E2E-116-SCALE";
   const scaleName="Fictieve schaalbronkoppeling";

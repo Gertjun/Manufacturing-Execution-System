@@ -1105,6 +1105,16 @@ BEGIN
  END IF;
 END $$;
 
+-- 0182: receptberekeningen (#142): SI-factoren, materiaaleigenschappen, invoer materiaaleigenschap en herleiding lezen.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=182) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.unit_catalog_set_coherent_factor(uuid,integer,numeric,numeric,text),fabriek.unit_catalog_coherent_factors(),
+     fabriek.material_property_append(uuid,text,integer,numeric,uuid,text,text),fabriek.material_property_list(),
+     fabriek.recipe_save_scaling_input_material(uuid,integer,uuid,uuid,text,uuid,text,uuid),fabriek.control_recipe_calculations_read(uuid) TO mes_app;
+ END IF;
+END $$;
+
 -- D100: controleer de geïnstalleerde SECURITY DEFINER-interface, niet alleen broncode.
 -- Een afwijkende eigenaar wordt niet automatisch gewijzigd: IT moet dit beoordelen.
 DO $$
