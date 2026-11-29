@@ -5544,6 +5544,109 @@ def main():
         con.execute("ROLLBACK")
         con.execute("RESET ROLE")
 
+    print("\n#120.4 (0176): startbaseline, revisiekoppeling en kwalificatie bij uitvoering (D124/C1, C6)")
+    for signature in ("control_recipe_start_baseline(uuid,uuid)","control_recipe_start_findings(uuid)","control_recipe_execution_guard()","control_recipe_current_revision(uuid)"):
+        check("F6-120-D00 interne functie afgesloten "+signature.split("(")[0],not val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
+    for table in ("control_recipe_execution_link","control_recipe_qualification_check"):
+        check("F6-120-D00 geen directe schrijftoegang "+table,not any(val("SELECT has_table_privilege('mes_app',%s,%s)",("fabriek."+table,pr)) for pr in ("SELECT","INSERT","UPDATE","DELETE")))
+    con.execute("BEGIN")
+    try:
+        owner=u1174["planner"]
+        stap,stapcode=one("SELECT s.id,s.code FROM route(%s) r JOIN processtap s ON s.id=r.processtap_id WHERE s.niveau='batch' ORDER BY r.plek LIMIT 1",(w_prod,))
+        pc=val("SELECT id FROM pc ORDER BY naam LIMIT 1")
+        veld_d=val("INSERT INTO veld(processtap_id,code,naam,soort,eenheid,volgnummer,decimalen) VALUES (%s,'F1204-TEMP','Temperatuur','procesparameter','°C',(SELECT coalesce(max(volgnummer),0)+1 FROM veld WHERE processtap_id=%s),1) RETURNING id",(stap,stap))
+        con.execute("INSERT INTO qualification(code,description) VALUES ('f1204_mengen','Fictieve mengtraining')")
+        gebruikers={}
+        for naam in ("op_ok","op_ander","op_geen","op_verlopen","op_ingetrokken"):
+            gid=val("INSERT INTO gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES (%s,'pending',wachtwoord_hash('fictief-f1204')) RETURNING id",("f1204."+naam,))
+            oid=val("INSERT INTO operator(naam,actief,gebruiker_id) VALUES (%s,true,%s) RETURNING id",("F1204 "+naam,gid))
+            gebruikers[naam]=(gid,oid)
+        zonder=val("INSERT INTO operator(naam,actief) VALUES ('F1204 zonder account',true) RETURNING id")
+        con.execute("SET LOCAL session_replication_role = replica")
+        for naam,vu,rv in (("op_ok",None,None),("op_ander",None,None),("op_verlopen","now()-interval '1 day'",None),("op_ingetrokken",None,"now()-interval '1 hour'")):
+            con.execute(f"INSERT INTO personnel_qualification(user_id,qualification_code,valid_from,valid_until,revoked_at) VALUES (%s,'f1204_mengen',now()-interval '30 days',{vu or 'NULL'},{rv or 'NULL'})",(gebruikers[naam][0],))
+        rec=val("INSERT INTO master_recipe(product_id,code,created_by) VALUES (%s,'F1204-MBR',%s) RETURNING id",(w_prod,owner))
+        ver=val("INSERT INTO master_recipe_version(master_recipe_id,revision,name,created_by,lifecycle_status) VALUES (%s,1,'Fictief',%s,'released') RETURNING id",(rec,owner))
+        root=val("INSERT INTO recipe_procedural_element(recipe_version_id,kind,code,name,position) VALUES (%s,'procedure','P','Procedure',1) RETURNING id",(ver,))
+        up=val("INSERT INTO recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES (%s,%s,'procedure','unit_procedure','UP','Eenheid',1) RETURNING id",(ver,root))
+        op_=val("INSERT INTO recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES (%s,%s,'unit_procedure','operation','OP','Operatie',1) RETURNING id",(ver,up))
+        ph=val("INSERT INTO recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES (%s,%s,'operation','phase','PH','Mengen',1) RETURNING id",(ver,op_))
+        con.execute("INSERT INTO recipe_formula(recipe_version_id,reference_quantity,reference_unit,reference_unit_id) VALUES (%s,1000,'kg',%s)",(ver,w_kg))
+        con.execute("INSERT INTO recipe_lot_rule(recipe_version_id,nominal_batch_count,deviation_approval_required) VALUES (%s,4,false)",(ver,))
+        temp=val("INSERT INTO recipe_parameter(recipe_version_id,procedural_element_id,code,name,data_type,unit,frequency,required,responsible_activity,critical) VALUES (%s,%s,'TEMP','Temperatuur','decimal','°C','per batch',true,'productie',true) RETURNING id",(ver,ph))
+        con.execute("INSERT INTO recipe_parameter_limit(recipe_version_id,parameter_id,data_type,category,target_value,scaling) VALUES (%s,%s,'decimal','target',80,'fixed')",(ver,temp))
+        preq=val("INSERT INTO recipe_personnel_requirement(recipe_version_id,procedural_element_id,code,qualification_code,qualification_description,required_count) VALUES (%s,%s,'MENGER','f1204_mengen','Fictieve mengtraining',1) RETURNING id",(ver,ph))
+        con.execute("INSERT INTO recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam) SELECT %s,%s,s.id,s.code,s.naam FROM processtap s WHERE s.id=%s",(ver,ph,stap))
+        con.execute("""INSERT INTO recipe_parameter_binding(recipe_version_id,parameter_id,veld_id,veld_processtap_id,veld_code,veld_naam,veld_soort,veld_eenheid,veld_decimalen)
+                       SELECT %s,%s,f.id,f.processtap_id,f.code,f.naam,f.soort,f.eenheid,f.decimalen FROM veld f WHERE f.id=%s""",(ver,temp,veld_d))
+        rel=val("INSERT INTO recipe_release(master_recipe_id,recipe_version_id,round_id,effective_from,released_at,released_by,reason) VALUES (%s,%s,gen_random_uuid(),'2026-01-01 00:00+01','2026-01-01 00:00+01',%s,'Fictief') RETURNING id",(rec,ver,owner))
+        con.execute("SET LOCAL session_replication_role = origin")
+        con.execute("SET LOCAL ROLE mes_app"); bind1174("planner")
+        o=val("SELECT planning_order_create(%s,8000,%s,'2027-12-30 06:00+01',5,NULL,'')",(w_prod,w_kg))["id"]
+        con.execute("SELECT planning_order_release(%s,0)",(o,))
+        wr=val("SELECT planning_request_create(%s,%s,%s,4,'')",(o,w_hal,rel))["id"]
+        jd=[val("SELECT planning_job_create(%s,%s,1000,%s,now()-interval '1 hour',now()+interval '7 hours',%s)",(wr,rel,w_kg,i+1))["id"] for i in range(4)]
+        for j_ in jd:  # geplande persoon (personeelsplanning is vrijgavevoorwaarde, fase 5)
+            con.execute("SELECT planning_job_assign_personnel(%s,0,%s,%s)",(j_,preq,gebruikers["op_ok"][0]))
+        bind1174("supervisor")
+        val("SELECT work_release_confirmed(gen_random_uuid(),%s::uuid[],%s::uuid[],false,NULL,NULL,'fictief-f119')",(jd,jd))
+        con.execute("RESET ROLE")
+        batch=lambda j: val("SELECT batch_id FROM job_order WHERE id=%s",(j,))
+        def start1204(j,operator,label=None,bevat="",state=None):
+            sql="INSERT INTO stapregistratie(processtap_id,batch_id,poging,pc_id,operator_id,gestart_op) VALUES (%s,%s,1,%s,%s,now()) RETURNING id"
+            if label is None: return val(sql,(stap,batch(j),pc,operator))
+            con.execute("SAVEPOINT f1204")
+            try: faalt(label,sql,(stap,batch(j),pc,operator),bevat=bevat,sqlstate=state)
+            finally:
+                con.execute("ROLLBACK TO SAVEPOINT f1204"); con.execute("RELEASE SAVEPOINT f1204")
+        start1204(jd[1],gebruikers["op_geen"][1],"F6-120-D05 operator zonder vereiste kwalificatie geblokkeerd","Geen geldige kwalificatie","42501")
+        start1204(jd[1],gebruikers["op_verlopen"][1],"F6-120-D06 verlopen kwalificatie geblokkeerd","Geen geldige kwalificatie","42501")
+        start1204(jd[1],gebruikers["op_ingetrokken"][1],"F6-120-D06 ingetrokken kwalificatie geblokkeerd","Geen geldige kwalificatie","42501")
+        start1204(jd[1],zonder,"F6-120-D11 uitvoerder niet vast te stellen geblokkeerd","niet worden vastgesteld","42501")
+        check("F6-120-D05 geweigerde start laat batch gepland en maakt geen startbaseline",
+              val("SELECT status FROM batch WHERE id=%s",(batch(jd[1]),))=="gepland" and val("SELECT count(*) FROM control_recipe_revision r JOIN control_recipe c ON c.id=r.control_recipe_id WHERE c.job_order_id=%s",(jd[1],))==1)
+        reg=start1204(jd[0],gebruikers["op_ok"][1])
+        revs=one("SELECT array_agg(r.baseline ORDER BY r.revision) FROM control_recipe_revision r JOIN control_recipe c ON c.id=r.control_recipe_id WHERE c.job_order_id=%s",(jd[0],))[0]
+        check("F6-120-D01 batchstart legt onveranderlijke startbaseline vast naast de vrijgavebaseline",revs==["release","start"],str(revs))
+        con.execute("SET LOCAL ROLE mes_app"); bind1174("supervisor")
+        crd=val("SELECT control_recipe_read(%s)",(jd[0],))
+        con.execute("RESET ROLE")
+        strip=lambda r: {k:v for k,v in r.items() if k not in ("id","revision","baseline","job_dispatch_id","created_at","created_by_name")}
+        check("F6-120-D01 startbaseline inhoudelijk gelijk aan de vrijgavebaseline",strip(crd["revisions"][0])==strip(crd["revisions"][1]))
+        check("F6-120-D01 startbaseline persoonlijk vastgelegd",crd["revisions"][1]["created_by_name"]=="f119.supervisor")
+        check("F6-120-D02 stapregistratie gekoppeld aan de startbaseline",
+              val("SELECT r.baseline FROM control_recipe_execution_link l JOIN control_recipe_revision r ON r.id=l.revision_id WHERE l.stapregistratie_id=%s",(reg,))=="start")
+        planned=val("SELECT cardinality(planned_user_ids) FROM control_recipe_personnel_requirement p JOIN control_recipe_revision r ON r.id=p.revision_id JOIN control_recipe c ON c.id=r.control_recipe_id WHERE c.job_order_id=%s AND r.revision=1",(jd[0],))
+        check("F6-120-D03 gekwalificeerde operator: kwalificatietoets vastgelegd met gebruikte kwalificatie",
+              one("SELECT result,action,performer_id FROM control_recipe_qualification_check WHERE stapregistratie_id=%s",(reg,))==("qualified","start",gebruikers["op_ok"][0]) and planned==1)
+        reg2=start1204(jd[2],gebruikers["op_ander"][1])
+        check("F6-120-D04 andere gekwalificeerde operator dan gepland toegestaan, afwijking vastgelegd",
+              val("SELECT result FROM control_recipe_qualification_check WHERE stapregistratie_id=%s",(reg2,))=="qualified_not_planned")
+        con.execute("SAVEPOINT f1204c")
+        faalt("F6-120-D08 afronding door ongekwalificeerde andere persoon geblokkeerd","UPDATE stapregistratie SET afgerond_op=now(),afgerond_door=%s,status='afgerond' WHERE id=%s",(gebruikers["op_geen"][1],reg),"Geen geldige kwalificatie","42501")
+        con.execute("ROLLBACK TO SAVEPOINT f1204c"); con.execute("RELEASE SAVEPOINT f1204c")
+        con.execute("UPDATE stapregistratie SET afgerond_op=now(),afgerond_door=%s,status='afgerond' WHERE id=%s",(gebruikers["op_ander"][1],reg))
+        check("F6-120-D08 persoonswisseling bij afronding opnieuw getoetst",
+              one("SELECT action,performer_id FROM control_recipe_qualification_check WHERE stapregistratie_id=%s AND action='complete'",(reg,))==("complete",gebruikers["op_ander"][0]))
+        con.execute("SET LOCAL session_replication_role = replica")
+        con.execute("UPDATE personnel_qualification SET revoked_at=now() WHERE user_id=%s",(gebruikers["op_ok"][0],))
+        con.execute("SET LOCAL session_replication_role = origin")
+        check("F6-120-D07 later ingetrokken kwalificatie maakt eerdere handeling niet ongeldig",
+              val("SELECT count(*) FROM control_recipe_qualification_check WHERE stapregistratie_id=%s AND action='start'",(reg,))==1)
+        con.execute("SAVEPOINT f1204d")
+        faalt("F6-120-D07 kwalificatietoets onveranderlijk","DELETE FROM control_recipe_qualification_check WHERE stapregistratie_id=%s",(reg,),"onveranderlijk","55000")
+        con.execute("ROLLBACK TO SAVEPOINT f1204d"); con.execute("RELEASE SAVEPOINT f1204d")
+        con.execute("UPDATE veld SET decimalen=3 WHERE id=%s",(veld_d,))
+        start1204(jd[1],gebruikers["op_ander"][1],"F6-120-D09 gewijzigde velddefinitie na vrijgave blokkeert de start","binding_field_changed","55000")
+        stap2=val("SELECT s.id FROM route(%s) r JOIN processtap s ON s.id=r.processtap_id WHERE s.niveau='batch' ORDER BY r.plek OFFSET 1 LIMIT 1",(w_prod,))
+        reg3=val("INSERT INTO stapregistratie(processtap_id,batch_id,poging,pc_id,operator_id,gestart_op) VALUES (%s,%s,1,%s,%s,now()) RETURNING id",(stap2,batch(jd[0]),pc,gebruikers["op_ander"][1]))
+        check("F6-120-D10 volgende registratie op gestarte batch: geen nieuwe baseline, gekoppeld aan geldende revisie",
+              val("SELECT count(*) FROM control_recipe_revision r JOIN control_recipe c ON c.id=r.control_recipe_id WHERE c.job_order_id=%s",(jd[0],))==2
+              and val("SELECT r.baseline FROM control_recipe_execution_link l JOIN control_recipe_revision r ON r.id=l.revision_id WHERE l.stapregistratie_id=%s",(reg3,))=="start")
+    finally:
+        con.execute("ROLLBACK")
+        con.execute("RESET ROLE")
+
     fout = [r for r in resultaten if not r[1]]
     print(f"\n{len(resultaten) - len(fout)} van {len(resultaten)} controles geslaagd")
     sys.exit(1 if fout else 0)

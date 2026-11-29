@@ -520,6 +520,13 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
                              JOIN fabriek.job_order_status_history h ON h.job_order_id=j.id AND h.to_status='in_execution'
                              JOIN fabriek.gebruiker g ON g.id=h.changed_by WHERE b.batchnummer=$1`, [vandaag.batchnummer]);
   check("Start: batch in productie, job in uitvoering, persoonlijk vastgelegd op de operator", start && start.batch === "in_productie" && start.job === "in_execution" && start.door === "operator.a", JSON.stringify(start));
+  const [crStart] = await q(`SELECT array_agg(r.baseline ORDER BY r.revision) AS baselines,
+                               (SELECT r2.baseline FROM fabriek.control_recipe_execution_link l JOIN fabriek.control_recipe_revision r2 ON r2.id=l.revision_id
+                                  JOIN fabriek.stapregistratie s ON s.id=l.stapregistratie_id WHERE s.batch_id=c.batch_id LIMIT 1) AS gekoppeld
+                               FROM fabriek.control_recipe c JOIN fabriek.control_recipe_revision r ON r.control_recipe_id=c.id
+                               JOIN fabriek.batch b ON b.id=c.batch_id WHERE b.batchnummer=$1 GROUP BY c.batch_id`, [vandaag.batchnummer]);
+  check("Start via het invoerscherm legt de startbaseline vast en koppelt de registratie (D124/C1)",
+    crStart && crStart.baselines.join(",") === "release,start" && crStart.gekoppeld === "start", JSON.stringify(crStart));
 
   await page.evaluate(() => localStorage.clear());
   await inloggen("ploegleider1");
