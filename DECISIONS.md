@@ -846,3 +846,14 @@ Uitwerking van D125 binnen het mandaat; volledige regels in [docs/mes/CONTROL-RE
 - Klasse 2 = aanpasbare instructie bij een receptfase, gemarkeerd in het masterrecept; alleen de tekst, door de Shift Supervisor met reden en wachtwoord, alleen bij een gestarte batch en zolang de stap niet gestart is; geen goedkeuring.
 - Beide direct actief als revisie `change` in dezelfde aanvraagtabel als klasse 3/4; niet zolang een aanvraag van klasse 3/4 openstaat.
 - Herzien als de pilot andere soorten keuzes nodig blijkt te hebben.
+
+## D127 – Receptberekeningen #142: besluitpunten R1–R7 (29 november 2026)
+
+Opdrachtgever (29 november 2026) op het ontwerpcontract [CONTROL-RECIPE-EXECUTION.md](docs/mes/CONTROL-RECIPE-EXECUTION.md) §18:
+
+- R1: alle vier invoersoorten in de pilot (batchhoeveelheid, constante, doelwaarde van een andere parameter, eigenschap van het ene toegewezen middel van de vereiste klasse met een geldige waarde bij vrijgave).
+- R2: afwijkend van het voorstel **wel** omzetting massa ↔ volume en massa ↔ stofhoeveelheid, uitsluitend met een versiegebonden dichtheid of molmassa van de materiaalversie (met eenheid en condities); ontbrekende of ongeldige eigenschap blokkeert. Overige conversies alleen via de vastgelegde conversieversie (factor en verschuiving; verschuiving alleen bij absolute waarden).
+- R3: exacte decimalen; eindresultaat half weg van nul op 6 decimalen; daarna toetsen tegen de overige grenzen.
+- R5: alleen rekenen bij de werkvrijgave, volledig herleidbaar vastgelegd; nooit herberekenen (ook niet bij batchstart of na C7-wijzigingen).
+- R4, R6 en R7 volgens voorstel (doelwaarden van andere parameters zonder kring; vrijgaveblokkade alleen bij onvolledige of ongeldige regel; geen scripts of procesbesturing).
+
