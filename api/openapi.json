@@ -33913,7 +33913,7 @@
         "tags": [
           "planning"
         ],
-        "description": "Plant een aantal batches op een dag. Het systeem geeft de volgende vrije batchnummers.",
+        "description": "Gesloten (D130/L4, #147): nieuwe batches ontstaan alleen bij de werkvrijgave. Blijft bestaan voor oudere schermen (D18) en geeft dan 409 met uitleg.",
         "requestBody": {
           "required": true,
           "content": {
@@ -35821,6 +35821,7 @@
         "tags": [
           "planning"
         ],
+        "description": "Gesloten (D130/L4, #147): geeft 409; een lot ontstaat uit een work request in de lotstap.",
         "requestBody": {
           "required": true,
           "content": {
@@ -35995,6 +35996,7 @@
         "tags": [
           "planning"
         ],
+        "description": "Gesloten (D130/L4, #147): een open voorstel wijzigen geeft 409; gebruiken of laten vervallen kan nog.",
         "requestBody": {
           "required": true,
           "content": {

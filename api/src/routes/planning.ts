@@ -393,7 +393,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       preHandler: requiresPermission("planning.manage"),
       schema: {
         tags: ["planning"],
-        description: "Plant een aantal batches op een dag. Het systeem geeft de volgende vrije batchnummers.",
+        description: "Gesloten (D130/L4, #147): nieuwe batches ontstaan alleen bij de werkvrijgave. Blijft bestaan voor oudere schermen (D18) en geeft dan 409 met uitleg.",
         body: Type.Object({
           dag: Dag,
           aantal: Type.Integer({ minimum: 1, maximum: 50 }),
@@ -1020,7 +1020,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
     "/lotvoorstellen",
     {
       preHandler: requiresPermission("planning.manage"),
-      schema: { tags: ["planning"], body: VoorstelInvoer, response: { 201: Voorstel } },
+      schema: { tags: ["planning"], description: "Gesloten (D130/L4, #147): geeft 409; een lot ontstaat uit een work request in de lotstap.", body: VoorstelInvoer, response: { 201: Voorstel } },
     },
     async (req, reply) => {
       const id = await persoonlijkeTransactie(app.db, req, async (tx) => {
@@ -1037,7 +1037,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
     "/lotvoorstellen/:nummer",
     {
       preHandler: requiresPermission("planning.manage"),
-      schema: { tags: ["planning"], params: Type.Object({ nummer: Type.Integer() }), body: VoorstelInvoer, response: { 200: Voorstel } },
+      schema: { tags: ["planning"], description: "Gesloten (D130/L4, #147): een open voorstel wijzigen geeft 409; gebruiken of laten vervallen kan nog.", params: Type.Object({ nummer: Type.Integer() }), body: VoorstelInvoer, response: { 200: Voorstel } },
     },
     async (req) => {
       await persoonlijkeTransactie(app.db, req, async (tx) => {

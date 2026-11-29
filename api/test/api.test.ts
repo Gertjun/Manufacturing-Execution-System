@@ -39,6 +39,24 @@ async function login(naam: string, pc?: string): Promise<string> {
   return r.body.token;
 }
 
+/** D130/L4 (#147): plannerbatches en lotvoorstellen ontstaan niet meer via de app. Bestaande
+ * dagplanning blijft getest met eigenaarfixtures (fictief, zoals tools/genereer_testdata.py). */
+async function planFixture(aantal: number, dag: string, productId: string | null = null, opmerking: string | null = null): Promise<string[]> {
+  const { rows } = await beheerDb.query(
+    "SELECT fabriek.plan_batches($1, $2::date, $3, $4, (SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam = 'planner1')) AS nr",
+    [aantal, dag, productId, opmerking]);
+  return rows.map((r) => r.nr as string);
+}
+async function voorstelFixture(batchnummers: string[], opmerking: string | null = null): Promise<number> {
+  const { rows: [v] } = await beheerDb.query(
+    `SELECT fabriek.bewaar_lot_voorstel(NULL,
+       (SELECT array_agg(b.id ORDER BY array_position($1::text[], b.batchnummer)) FROM fabriek.batch b WHERE b.batchnummer = ANY($1::text[])),
+       $2, (SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam = 'planner1')) AS id`,
+    [batchnummers, opmerking]);
+  const { rows: [n] } = await beheerDb.query("SELECT nummer FROM fabriek.lot_voorstel WHERE id = $1", [v.id]);
+  return n.nummer as number;
+}
+
 /** Normale fictieve waarden voor alle velden van een registratie. */
 function waardenVoor(reg: any, afwijkend: Record<string, [number | null, number]> = {}) {
   return reg.velden.map((v: any) => {
@@ -963,6 +981,13 @@ describe("Portaal Planning", () => {
   test("alleen planner en beheerder mogen plannen; iedereen mag kijken", async () => {
     assert.equal((await verzoek("POST", "/planning/batches", op, { dag: vandaag, aantal: 1 })).status, 403);
     assert.equal((await verzoek("POST", "/planning/batches", await login("kwaliteit1"), { dag: vandaag, aantal: 1 })).status, 403);
+    // D130/L4 (#147): ook de planner maakt geen nieuwe batches of lotvoorstellen meer; oudere schermen krijgen uitleg.
+    const tel = async () => (await beheerDb.query("SELECT count(*)::int AS n FROM fabriek.batch")).rows[0].n as number;
+    const voor = await tel();
+    const nieuw = await verzoek("POST", "/planning/batches", planner, { dag: vandaag, aantal: 1 });
+    assert.equal(nieuw.status, 409, JSON.stringify(nieuw.body));
+    assert.match(nieuw.body.fout, /alleen bij de werkvrijgave/);
+    assert.equal(await tel(), voor, "geweigerd verzoek maakt geen batch");
     assert.equal((await verzoek("POST", "/planning/producten", op, { code: "X", naam: "x" })).status, 403);
     assert.equal((await verzoek("GET", "/planning/vandaag?stap=PS1", op)).status, 200);
     assert.equal((await verzoek("GET", "/planning/lotvoorstellen", op)).status, 200);
@@ -972,9 +997,7 @@ describe("Portaal Planning", () => {
 
   test("het systeem nummert door na het hoogste batchnummer van dit jaar", async () => {
     const prod = await verzoek("GET", "/planning/producten", planner);
-    const r = await verzoek("POST", "/planning/batches", planner, { dag: vandaag, aantal: 8, productId: prod.body[0].id, opmerking: "test" });
-    assert.equal(r.status, 201, JSON.stringify(r.body));
-    gepland = r.body.batchnummers;
+    gepland = await planFixture(8, vandaag, prod.body[0].id, "test");
     assert.equal(gepland.length, 8);
     const jaar = vandaag.slice(0, 4);
     const { rows } = await beheerDb.query(
@@ -1014,8 +1037,7 @@ describe("Portaal Planning", () => {
   });
 
   test("batch voor morgen staat vandaag niet klaar; vervallen kan alleen vóór de start", async () => {
-    const r = await verzoek("POST", "/planning/batches", planner, { dag: morgen, aantal: 1 });
-    const [nr] = r.body.batchnummers;
+    const [nr] = await planFixture(1, morgen);
     const ps1 = await verzoek("GET", "/werkvoorraad/PS1", op);
     assert.ok(!ps1.body.wachtend.some((w: any) => w.nummer === nr));
     assert.equal((await verzoek("POST", `/planning/batches/${nr}/vervallen`, planner, { reden: "order geannuleerd" })).status, 204);
@@ -1071,13 +1093,17 @@ describe("Portaal Planning", () => {
 
   test("lotvoorstel: gebruikt bij gelijke samenstelling, afwijken alleen met reden", async () => {
     const [a, b, c, d, e, f, g, h] = gepland;
-    const p1 = await verzoek("POST", "/planning/lotvoorstellen", planner, { batchnummers: [a, b, c, d] });
-    assert.equal(p1.status, 201, JSON.stringify(p1.body));
-    const dubbel = await verzoek("POST", "/planning/lotvoorstellen", planner, { batchnummers: [d, e, f, g] });
-    assert.equal(dubbel.status, 422);
-    const p2 = await verzoek("POST", "/planning/lotvoorstellen", planner, { batchnummers: [e, f, g, h] });
-    assert.equal(p2.status, 201);
+    // D130/L4: via de app geen nieuw voorstel meer (planner 409, operator 403); bestaande voorstellen als eigenaarfixture.
+    const nieuw = await verzoek("POST", "/planning/lotvoorstellen", planner, { batchnummers: [a, b, c, d] });
+    assert.equal(nieuw.status, 409, JSON.stringify(nieuw.body));
+    assert.match(nieuw.body.fout, /Lotvoorstellen maken of wijzigen kan niet meer/);
     assert.equal((await verzoek("POST", "/planning/lotvoorstellen", op, { batchnummers: [e, f, g, h] })).status, 403);
+    const p1 = { body: { nummer: await voorstelFixture([a, b, c, d]) } };
+    // Een batch zit in hoogstens één open voorstel: die regel blijft in de database.
+    await assert.rejects(voorstelFixture([d, e, f, g]), /al in een ander open voorstel/);
+    const p2 = { body: { nummer: await voorstelFixture([e, f, g, h]) } };
+    const wijzig = await verzoek("PUT", `/planning/lotvoorstellen/${p2.body.nummer}`, planner, { batchnummers: [h, g, f, e] });
+    assert.equal(wijzig.status, 409, "een open voorstel wijzigen kan niet meer");
 
     await doorloop(op, a, "batch", 2, 15);
     for (const nr of [b, c, d, e, f, g, h]) await doorloop(op, nr, "batch", 1, 15);
@@ -1107,10 +1133,8 @@ describe("Portaal Planning", () => {
   });
 
   test("lotvoorstel exact gevolgd wordt 'gebruikt'", async () => {
-    const r = await verzoek("POST", "/planning/batches", planner, { dag: vandaag, aantal: 4 });
-    const nrs: string[] = r.body.batchnummers;
-    const p = await verzoek("POST", "/planning/lotvoorstellen", planner, { batchnummers: nrs });
-    assert.equal(p.status, 201);
+    const nrs = await planFixture(4, vandaag);
+    const p = { body: { nummer: await voorstelFixture(nrs) } };
     const plan = await verzoek("PUT", "/planning/stappen", planner, { dag: vandaag, stap: "PS16", items: [{ nummer: String(p.body.nummer) }] });
     assert.equal(plan.body[0].status, "gepland");
     for (const nr of nrs) await doorloop(op, nr, "batch", 1, 15);
@@ -1144,8 +1168,7 @@ describe("Portaal Planning", () => {
     // Hier zonder keuringsstappen (die doet Kwaliteit, #80); daarna weer de route uit de instellingen.
     const metKeuring = c.route;
     assert.equal((await verzoek("PUT", `/planning/producten/${c.id}/route`, engineer, { stappen: metKeuring.filter((x: string) => x.startsWith("PS")) })).status, 200);
-    const r = await verzoek("POST", "/planning/batches", planner, { dag: vandaag, aantal: 1, productId: c.id });
-    const [nr] = r.body.batchnummers;
+    const [nr] = await planFixture(1, vandaag, c.id);
     await doorloop(op, nr, "batch", 1, 5);
     const ps6 = await verzoek("POST", "/registraties", op, { stapcode: "PS6", batchnummer: nr });
     assert.equal(ps6.status, 422);
@@ -1184,8 +1207,8 @@ describe("Portaal Planning", () => {
     const prod = (await verzoek("GET", "/planning/producten", planner)).body;
     const a = prod.find((p: any) => p.code === "PRD-A").id;
     const b = prod.find((p: any) => p.code === "PRD-B").id;
-    const na = (await verzoek("POST", "/planning/batches", planner, { dag: vandaag, aantal: 2, productId: a })).body.batchnummers;
-    const nb = (await verzoek("POST", "/planning/batches", planner, { dag: vandaag, aantal: 1, productId: b })).body.batchnummers;
+    const na = await planFixture(2, vandaag, a);
+    const nb = await planFixture(1, vandaag, b);
     const plan = await verzoek("PUT", "/planning/stappen", planner, { dag: morgen, stap: "PS2", items: [...na, ...nb].map((nummer: string) => ({ nummer })) });
     assert.equal(plan.status, 200, JSON.stringify(plan.body));
     const stap = async () => (await verzoek("GET", `/planning/stappen?dag=${morgen}`, planner)).body.find((s: any) => s.code === "PS2").capaciteit;
@@ -1597,15 +1620,19 @@ describe("Capaciteit", () => {
     // Een maandag ver in de toekomst, zodat er nog niets op staat. PS1 (eerste stap) kan 8 aan van PRD-A en PRD-C, 3 van PRD-B.
     const dag = "2027-03-01";
     const prdB = (await verzoek("GET", "/planning/producten", t)).body.find((p: any) => p.code === "PRD-B").id;
-    assert.equal((await verzoek("POST", "/planning/batches", t, { dag, aantal: 3, productId: prdB })).body.waarschuwing, null);
-    assert.equal((await verzoek("POST", "/planning/batches", t, { dag, aantal: 1, productId: prdB })).body.waarschuwing,
-      "PRD-B heeft deze dag nu 4 batches; de capaciteit is 3");
+    // D130/L4: bestaande plannerbatches als eigenaarfixture; de week toont de starts tegen de capaciteit.
+    const telPRDB = async (d: string) => (await verzoek("GET", `/planning/week?van=${d}&dagen=1`, t)).body.dagen[0].producten.find((p: any) => p.product === "PRD-B");
+    await planFixture(3, dag, prdB);
+    assert.deepEqual([(await telPRDB(dag)).aantal, (await telPRDB(dag)).max], [3, 3], "precies vol");
+    await planFixture(1, dag, prdB);
+    assert.deepEqual([(await telPRDB(dag)).aantal, (await telPRDB(dag)).max], [4, 3], "boven de capaciteit van de eerste stap");
     // Onderhoud aan de lijn van PRD-B: twee dagen geen productie van PRD-B.
     const a = await verzoek("POST", "/planning/capaciteit/afwijkingen", t, { van: dag, tot: "2027-03-02", stap: null, product: "PRD-B", procent: 0, reden: "onderhoud lijn 2" });
     assert.equal(a.status, 201, JSON.stringify(a.body));
     assert.deepEqual({ ...a.body, id: undefined }, { id: undefined, van: dag, tot: "2027-03-02", stap: null, product: "PRD-B", procent: 0, reden: "onderhoud lijn 2" });
-    assert.equal((await verzoek("POST", "/planning/batches", t, { dag: "2027-03-02", aantal: 1, productId: prdB })).body.waarschuwing,
-      "PRD-B wordt deze dag niet gemaakt (onderhoud lijn 2)");
+    await planFixture(1, "2027-03-02", prdB);
+    assert.deepEqual(await telPRDB("2027-03-02"), { product: "PRD-B", naam: "Product B fijn", aantal: 1, max: 0, reden: "onderhoud lijn 2" },
+      "deze dag geen productie van PRD-B");
     // Een halve dag voor PS1, alle producten: 8 -> 4 en 3 -> 1.
     assert.equal((await verzoek("POST", "/planning/capaciteit/afwijkingen", t, { van: "2027-03-03", stap: "PS1", product: null, procent: 50, reden: "korte dag" })).status, 201);
     const w = await verzoek("GET", `/planning/week?van=${dag}&dagen=7`, t);

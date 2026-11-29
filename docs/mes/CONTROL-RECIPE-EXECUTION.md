@@ -322,3 +322,15 @@ Testscenario's na besluit: batch volgt zijn Control Recipe ook na routewijziging
 | Lot-Control Recipe | `lot_control_recipe`: norm, werkelijk aantal, reden, of goedkeuring vereist was en door wie, samenstelling (batch, job order, Control Recipe en revisie, MBR-versie) en lotroute (lotstappen van de productroute op dat moment); onveranderlijk; leesbaar via `lot_control_recipe_read`. |
 | Lotstappen (L3) | Volgen de productroute zoals voorheen. |
 
+
+**Uitwerking L4 (#147, migratie 0186):**
+
+| Onderdeel | Regel |
+|---|---|
+| Plaats van de regel | In de databasefuncties zelf (`plan_batches`, `bewaar_lot_voorstel`), niet alleen in de API of het scherm (D9). Een gedeelde controle `legacy_planning_retired_guard` weigert met 55000 (API 409) tenzij de sessie de **eigenaar** van het schema `fabriek` is en geen andere rol heeft aangenomen (`SET ROLE`). |
+| Waarom de eigenaar | De applicatie kan nooit als eigenaar draaien: de API weigert bij het starten een login met eigendom of extra rollen (D24, `controleerRuntimeRechten`). Directe tabelrechten op `batch`, `lot_voorstel` en `lot_voorstel_batch` heeft `mes_app` niet (0077/0084). Testfixtures, `tools/genereer_testdata.py` en `db/seed_demo.sql` draaien als eigenaar en blijven werken. Omdat ook `SET ROLE mes_app` binnen een eigenaarsessie geweigerd wordt, is de weigering ook in `tests/test_regels.py` aantoonbaar. |
+| Batches plannen | `POST /planning/batches` blijft bestaan voor oudere schermen (D18) maar geeft altijd 409 met uitleg. Bestaande plannerbatches: verschuiven, andere dag, opmerking, laten vervallen, starten en afronden blijven zoals ze waren. De werkvrijgave maakt haar batches zelf (0165/0175) en raakt deze regel niet. |
+| Lotvoorstellen | `POST` en `PUT /planning/lotvoorstellen` geven 409: geen nieuw voorstel en ook geen andere samenstelling van een open voorstel. Een open voorstel kan nog in Stappen plannen (lotstap), in de lotstap worden gebruikt (exact of met reden afwijkend) of laten vervallen. De historie blijft zichtbaar. |
+| Blijft | Stappen plannen (ook de lotstap voor bestaande voorstellen), Dagoverzicht, Batchroute, capaciteit per stap en afwijkende dagen, etiketten. PoC-lotvorming met precies 4 batches alleen nog voor batches zonder Control Recipe (al in 0185). |
+| Schermen | Portaal Planning: knoppen "Batches plannen" (kop en per dag) en "Nieuw lotvoorstel" en "Aanpassen" weg; uitleg verwijst naar Productieorders en werkvrijgave en naar de lotstap. Menunaam "Batches plannen" blijft (D68); hernoemen is een open voorstel. Hulpteksten bijgewerkt. |
+| Tests | API- en Chrome-tests die plannerbatches of lotvoorstellen via API of scherm maakten, maken ze nu als eigenaarfixture; per pad blijft een weigeringstest (planner 409, operator/kwaliteit/engineer 403). De bedrijfsregels van bestaande plannerbatches en voorstellen (nummering, volgorde, vervallen, vrijgave voor PS1, afwijken met reden, gebruikt, capaciteit) blijven getest. |

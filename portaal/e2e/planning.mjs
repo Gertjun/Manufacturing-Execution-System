@@ -55,20 +55,31 @@ const inloggen = async (naam) => {
   await page.locator(".starttegel-planning").click();
 };
 
+// D130/L4 (#147): plannerbatches en lotvoorstellen ontstaan niet meer via de app. Bestaande dagplanning als
+// eigenaarfixture (fictief, zoals tools/genereer_testdata.py); de app krijgt per pad een weigering.
+const planFixture = async (aantal, product) => (await q(
+  `SELECT fabriek.plan_batches($1, current_date, (SELECT id FROM fabriek.product WHERE code = $2), NULL,
+     (SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam = 'planner1')) AS nr`, [aantal, product])).map((r) => r.nr);
+const tokenVan = () => page.evaluate(() => localStorage.getItem("portaal.token"));
+const write = (method,pad,token,body) => fetch(BASIS+pad,{method,headers:{authorization:"Bearer "+token,"content-type":"application/json"},body:JSON.stringify(body)});
+
 try {
-  console.log("\nBatches plannen");
+  console.log("\nBatches plannen (bestaande batches, D130/L4)");
+  const nummers = await planFixture(6, "PRD-A");
   await inloggen("planner1");
   await page.getByRole("heading", { name: /^Week van/ }).waitFor();
   check("Planner komt in het Portaal Planning", page.url().includes("#/planning"));
-
-  await page.locator(".kop").getByRole("button", { name: "Batches plannen" }).click();
-  await dialoog().getByLabel("Aantal batches").fill("6");
-  await dialoog().getByLabel(/Product/).selectOption({ label: "PRD-A – Product A standaard" });
-  await dialoog().getByRole("button", { name: "Plannen" }).click();
-  await page.locator("#melding", { hasText: "gepland" }).waitFor();
   await page.locator(".dagkaart.vandaag .planrij").nth(5).waitFor();
-  const nummers = await page.locator(".dagkaart.vandaag .planrij .sterk").allInnerTexts();
-  check("Zes batches vandaag, doorlopend genummerd", nummers.length === 6 && /^B-\d{4}-0001$/.test(nummers[0]) && nummers[5].endsWith("0006"), nummers.join(" "));
+  const getoond = await page.locator(".dagkaart.vandaag .planrij .sterk").allInnerTexts();
+  check("Zes bestaande batches vandaag, doorlopend genummerd", getoond.join() === nummers.join() && /^B-\d{4}-0001$/.test(nummers[0]) && nummers[5].endsWith("0006"), getoond.join(" "));
+  check("Geen knop meer om batches te plannen; wel naar de werkvrijgave",
+    (await page.getByRole("button", { name: "Batches plannen" }).count()) === 0 && (await page.locator(".kop").getByRole("link", { name: "Naar werkvrijgave" }).count()) === 1);
+  check("Uitleg: nieuwe batches ontstaan bij de werkvrijgave", (await page.locator(".kop").first().innerText()).includes("Nieuwe batches ontstaan bij de werkvrijgave"));
+  const batchesVoor = (await q("SELECT count(*)::int AS n FROM fabriek.batch"))[0].n;
+  const geweigerd = await write("POST", "/planning/batches", await tokenVan(), { dag: new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Amsterdam" }), aantal: 1 });
+  const gw = await geweigerd.json();
+  check("Planner kan via de API geen batch meer plannen (409 met uitleg)", geweigerd.status === 409 && /alleen bij de werkvrijgave/.test(gw.fout), JSON.stringify(gw));
+  check("Geweigerd verzoek maakt geen batch", (await q("SELECT count(*)::int AS n FROM fabriek.batch"))[0].n === batchesVoor);
 
   await page.getByRole("button", { name: `${nummers[1]} eerder` }).click();
   await page.locator("#melding", { hasText: "eerder" }).waitFor();
@@ -112,13 +123,9 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   const prdA = () => page.locator(".dagkaart.vandaag .startrij", { hasText: "PRD-A" });
   check("Vandaag PRD-A 5 van de 8 (vervallen telt niet)", (await prdA().locator(".bezetting").innerText()) === "5 / 8");
   check("Kop van de dag: 5 batches", (await page.locator(".dagkaart.vandaag .dagkaart-kop .bezetting").innerText()) === "5 batches");
-  await page.locator(".kop").getByRole("button", { name: "Batches plannen" }).click();
-  await page.getByRole("dialog").getByLabel("Aantal batches").fill("4");
-  await page.getByRole("dialog").getByLabel(/Product/).selectOption({ label: "PRD-A – Product A standaard" });
-  await page.getByRole("dialog").getByRole("button", { name: "Plannen" }).click();
-  await page.getByRole("dialog").getByRole("heading", { name: "Meer dan de capaciteit?" }).waitFor();
-  check("Waarschuwing vóór het plannen boven de capaciteit", (await page.getByRole("dialog").innerText()).includes("PRD-A heeft op"));
-  await page.getByRole("dialog").getByRole("button", { name: "Toch plannen" }).click();
+  // Vier bestaande batches erbij (fixture): boven de capaciteit van de eerste stap.
+  await planFixture(4, "PRD-A");
+  await page.reload();
   await page.locator(".dagkaart.vandaag.te-vol").waitFor();
   check("PRD-A staat als te vol", (await prdA().locator(".bezetting").innerText()) === "⚠ 9 / 8");
   await shot("05b-te-vol");
@@ -257,16 +264,21 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   await page.locator("tr", { hasText: nummers[1] }).getByRole("button", { name: "Weghalen" }).click();
   await page.locator("#melding", { hasText: "uit de planning gehaald" }).waitFor();
 
-  console.log("\nLotvoorstellen");
+  console.log("\nLotvoorstellen (bestaande voorstellen, D130/L4)");
+  const voorstelIds = (await q("SELECT id FROM fabriek.batch WHERE batchnummer = ANY($1) ORDER BY batchnummer", [nummers.slice(0, 4)])).map((r) => r.id);
+  await q("SELECT fabriek.bewaar_lot_voorstel(NULL, $1::uuid[], 'Fictief', (SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam = 'planner1'))", [voorstelIds]);
   await page.getByRole("link", { name: "Lotvoorstellen" }).click();
-  await page.getByRole("button", { name: "Nieuw lotvoorstel" }).click();
-  const kies = dialoog().getByRole("button", { name: "Kiezen" });
-  check("Kiezen pas mogelijk bij 4 batches", await kies.isDisabled());
-  for (const n of nummers.slice(0, 4)) await dialoog().getByLabel(new RegExp(n)).check();
-  await kies.click();
-  await dialoog().getByRole("button", { name: "Voorstel maken" }).click();
   await page.getByRole("heading", { name: "Lotvoorstel 1" }).waitFor();
-  check("Voorstel 1 met 4 batches", (await page.locator(".voorstel-batches li").count()) === 4);
+  check("Bestaand voorstel 1 met 4 batches zichtbaar", (await page.locator(".voorstel-batches li").count()) === 4);
+  check("Geen knoppen meer voor een nieuw voorstel of andere batches; laten vervallen blijft",
+    (await page.getByRole("button", { name: "Nieuw lotvoorstel" }).count()) === 0 && (await page.getByRole("button", { name: "Batches wijzigen" }).count()) === 0
+      && (await page.getByRole("button", { name: "Laten vervallen" }).count()) === 1);
+  const vg = await write("POST", "/planning/lotvoorstellen", await tokenVan(), { batchnummers: nummers.slice(1, 5) });
+  check("Planner kan via de API geen lotvoorstel meer maken (409)", vg.status === 409 && /Lotvoorstellen maken of wijzigen kan niet meer/.test((await vg.json()).fout));
+  const vw = await write("PUT", "/planning/lotvoorstellen/1", await tokenVan(), { batchnummers: [...nummers.slice(0, 4)].reverse() });
+  check("Planner kan een open lotvoorstel niet meer wijzigen (409)", vw.status === 409);
+  check("Voorstel ongewijzigd", (await q("SELECT count(*)::int AS n FROM fabriek.lot_voorstel_batch WHERE batch_id = ANY($1::uuid[])", [voorstelIds]))[0].n === 4
+    && (await q("SELECT count(*)::int AS n FROM fabriek.lot_voorstel"))[0].n === 1);
   await shot("03-lotvoorstellen");
 
   console.log("\nProducten: planner leest, engineer beheert");
@@ -274,9 +286,8 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   await page.getByRole("heading", { name: "Producten", exact: true }).waitFor();
   await page.locator("tr", { hasText: "PRD-A" }).waitFor();
   check("Planner heeft geen productbeheerknoppen", await page.getByRole("button", { name: "Product toevoegen" }).count() === 0 && await page.getByRole("button", { name: "Naam wijzigen" }).count() === 0);
-  const plannerToken = await page.evaluate(() => localStorage.getItem("portaal.token"));
+  const plannerToken = await tokenVan();
   const [prodA] = await q("SELECT id FROM fabriek.product WHERE code = 'PRD-A'");
-  const write = (method,pad,token,body) => fetch(BASIS+pad,{method,headers:{authorization:"Bearer "+token,"content-type":"application/json"},body:JSON.stringify(body)});
   check("Planner mag geen product toevoegen via API",(await write("POST","/planning/producten",plannerToken,{code:"PRD-D",naam:"Niet toegestaan"})).status===403);
   check("Planner mag geen route wijzigen via API",(await write("PUT","/planning/producten/"+prodA.id+"/route",plannerToken,{stappen:null})).status===403);
   await page.locator("tr",{hasText:"PRD-A"}).getByRole("link",{name:"Route bekijken"}).click();

@@ -6801,6 +6801,56 @@ def main():
         con.execute("ROLLBACK")
         con.execute("RESET ROLE")
 
+    print("\n#147 (0186): Batches plannen en lotvoorstellen maken geen nieuw werk meer (D130/L4)")
+    check("F6-147-00 weigerfunctie niet uitvoerbaar voor de app",not val("SELECT has_function_privilege('mes_app','fabriek.legacy_planning_retired_guard(text)','EXECUTE')"))
+    con.execute("BEGIN")
+    try:
+        prd_a=val("SELECT id FROM product WHERE code='PRD-A'")
+        planner=val("SELECT id FROM gebruiker WHERE gebruikersnaam='mes.planner'")
+        # Eigenaar zonder SET ROLE: fixtures en testdata blijven werken.
+        nrs=[r[0] for r in con.execute("SELECT plan_batches(5,current_date+3,%s,'Fictief F6-147',%s)",(prd_a,planner))]
+        check("F6-147-A01 eigenaar maakt nog plannerbatches (fixture, testdata)",len(nrs)==5)
+        ids=[val("SELECT id FROM batch WHERE batchnummer=%s",(n,)) for n in nrs]
+        vid=val("SELECT bewaar_lot_voorstel(NULL,%s,'Fictief F6-147',%s)",(ids[:4],planner))
+        vnr=val("SELECT nummer FROM lot_voorstel WHERE id=%s",(vid,))
+        check("F6-147-A02 eigenaar maakt nog een lotvoorstel (fixture)",val("SELECT status FROM lot_voorstel WHERE id=%s",(vid,))=="open")
+        aantal=lambda: (val("SELECT count(*) FROM batch"),val("SELECT count(*) FROM lot_voorstel"),val("SELECT count(*) FROM lot_voorstel_batch"))
+        voor=aantal()
+        def f147(label,sql,params=(),bevat="",sqlstate=None):
+            con.execute("SAVEPOINT f147")
+            faalt(label,sql,params,bevat,sqlstate)
+            con.execute("ROLLBACK TO SAVEPOINT f147")
+            con.execute("RELEASE SAVEPOINT f147")
+        # De app (en een eigenaarsessie met SET ROLE mes_app) wordt geweigerd.
+        con.execute("SET ROLE mes_app")
+        proof=val("SELECT session_proof FROM execution_session_login('mes.planner','demo',NULL)")
+        con.execute("SELECT set_config('fabriek.execution_proof',%s,false)",(proof,))
+        try:
+            f147("F6-147-B01 planner plant geen nieuwe batches meer (alleen werkvrijgave)",
+                  "SELECT execution_plan_legacy_batches(1,current_date+3,%s,NULL)",(prd_a,),bevat="alleen bij de werkvrijgave",sqlstate="55000")
+            f147("F6-147-B02 planner maakt geen nieuw lotvoorstel meer",
+                  "SELECT planning_save_legacy_proposal(NULL,%s,NULL)",([ids[1],ids[2],ids[3],ids[4]],),bevat="Lotvoorstellen maken of wijzigen kan niet meer",sqlstate="55000")
+            f147("F6-147-B03 planner wijzigt een open lotvoorstel niet meer",
+                  "SELECT planning_save_legacy_proposal(%s,%s,'anders')",(vid,[ids[1],ids[2],ids[3],ids[4]]),bevat="Lotvoorstellen maken of wijzigen kan niet meer",sqlstate="55000")
+            f147("F6-147-B05 basisfunctie blijft eigenaar-only","SELECT plan_batches(1,current_date,NULL,NULL,NULL)",bevat="permission denied")
+            check("F6-147-B04 niets aangemaakt of gewijzigd",aantal()==voor
+                  and val("SELECT array_agg(batch_id ORDER BY batch_id) FROM lot_voorstel_batch WHERE voorstel_id=%s",(vid,))==sorted(ids[:4]))
+            con.execute("SELECT execution_cancel_planned_batch(%s,'Fictief: order vervallen')",(nrs[4],))
+            check("F6-147-C01 bestaande plannerbatch kan nog vervallen",val("SELECT status FROM batch WHERE id=%s",(ids[4],))=="vervallen")
+            con.execute("UPDATE batch SET geplande_dag=current_date+4 WHERE id=%s",(ids[3],))
+            check("F6-147-C02 bestaande plannerbatch kan nog naar een andere dag",val("SELECT geplande_dag=current_date+4 FROM batch WHERE id=%s",(ids[3],)))
+            check("F6-147-C03 open lotvoorstel kan nog vervallen",val("SELECT planning_cancel_legacy_proposal(%s)",(vnr,))==vid
+                  and val("SELECT status FROM lot_voorstel WHERE id=%s",(vid,))=="vervallen")
+        finally:
+            con.execute("RESET fabriek.execution_proof")
+            con.execute("RESET ROLE")
+        vrijgave=val("SELECT pg_get_functiondef('fabriek.work_release_confirmed(uuid,uuid[],uuid[],boolean,text,timestamptz,text)'::regprocedure)")
+        check("F6-147-B06 werkvrijgave maakt haar eigen batches, buiten plan_batches om",
+              "INSERT INTO batch(" in vrijgave and "plan_batches" not in vrijgave)
+    finally:
+        con.execute("ROLLBACK")
+        con.execute("RESET ROLE")
+
     fout = [r for r in resultaten if not r[1]]
     print(f"\n{len(resultaten) - len(fout)} van {len(resultaten)} controles geslaagd")
     sys.exit(1 if fout else 0)

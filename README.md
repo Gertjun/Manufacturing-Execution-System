@@ -98,11 +98,11 @@ Bij de analyses en in het lotpaspoort staat in de filterbalk een gele productkeu
 ### Portaal Planning
 | Onderdeel | Wat je kunt doen |
 | --- | --- |
-| Batches plannen | Batches per dag plannen, de dagen onder elkaar, per product de starts tegen de capaciteit; het systeem geeft de nummers. Verschuiven of laten vervallen met reden (D29) |
+| Batches plannen | Bestaande batches per dag, de dagen onder elkaar, per product de starts tegen de capaciteit. Verschuiven of laten vervallen met reden (D29). Nieuwe batches ontstaan alleen bij de werkvrijgave (D130/L4) |
 | Stappen plannen | Per dag en stap welke batches of lots gedaan moeten worden. Bij Toevoegen staat apart wat klaar is, wat op tijd klaar komt en waarvan de vorige stap niet op tijd is; dat laatste mag, met ⚠ (D52) |
 | Dagoverzicht | Alle stappen van één dag onder elkaar, met ⚠ waar de vorige stap niet op tijd is (D52); naar een dag springen met de kalender (#97) |
 | Batchroute | Per batch die nog niet in een lot zit: per stap klaar, bezig of de geplande dag, met ⚠ en een filter (D52, #48) |
-| Lotvoorstellen | Voorstellen welke 4 batches samen een lot worden |
+| Lotvoorstellen | Bestaande voorstellen van 4 batches bekijken of laten vervallen; nieuwe komen er niet meer bij (D130/L4) |
 | Producten | Producten toevoegen, hernoemen of uitzetten, en per product de route: welke stappen het doorloopt en in welke volgorde (D55) |
 | Capaciteit | Per product elke stap van zijn route met wat die stap aankan in kg per uur, dag en maand (één invullen, D80), met het gewicht per batch en hoeveel batches of lots per dag dat zijn, elke dag gelijk; een stap zonder capaciteit staat op "nog invullen" en telt in het menu (D71). De eerste stap van de route bepaalt hoeveel batches van een product per dag starten (D55, D69). Afwijkende dagen voor een product en/of stap als percentage (0 % = geen productie). Waarschuwing bij te vol in Batches plannen, Stappen plannen en het Dagoverzicht; plannen mag wel (D36) |
 | Etiketten | Etiketten per dag printen: etiketprinter 100 × 50 mm of A4-vel 3 × 7 (D35) |
