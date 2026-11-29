@@ -121,6 +121,13 @@ export const RegistratieDetail = Type.Intersect([
     conflicten: Type.Optional(Type.Array(Conflict, { description: "Open conflicten in deze stap (sinds 0.52.0, #85)" })),
     control_recipe: Type.Optional(Type.Union([Type.Null(), Type.Object({
       code: Type.String(), revisie: Type.Integer(), baseline: Type.String(), actuele_revisie: Type.Integer(),
+      instructies: Type.Optional(Type.Array(Type.Object({
+        code: Type.String(), element: Type.String(), receptfase: Type.Boolean(), tekst: Type.String(), bevestigen: Type.Boolean(),
+        bevestigd_op: Type.Union([Type.String(), Type.Null()]), bevestigd_door: Type.Union([Type.String(), Type.Null()]),
+      }), { description: "Instructies van deze stap uit de geldende revisie (#121/U1); bevestigingsplichtige moeten vóór het afronden bevestigd zijn" })),
+      middelen: Type.Optional(Type.Array(Type.Object({ eis: Type.String(), middel: Type.String(), status: Type.String() }),
+        { description: "Toegewezen middelen voor deze receptfase met actuele status (#121/U2)" })),
+      vastgehouden: Type.Optional(Type.Boolean({ description: "De ploegleider houdt de batch vast; geen nieuwe stap (#121/U3)" })),
     })], { description: "Control Recipe-revisie die voor deze registratie geldt (#120.7); leeg zonder Control Recipe" })),
   }),
 ]);

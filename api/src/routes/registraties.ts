@@ -1,7 +1,7 @@
 import { personalSession, requireTransactionPermission } from "../modules/authorization/access.js";
 import { Type } from "@fastify/type-provider-typebox";
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
-import { invoerContext, invoerTransactie } from "../auth.js";
+import { apparaatMoment, invoerContext, invoerTransactie } from "../auth.js";
 import { lees, type Db, type Tx } from "../db.js";
 import { ApiFout, niet } from "../fouten.js";
 import { BatchNummer, LotNummer, RegistratieDetail, RegistratieKort, REGISTRATIE_SQL, StapCode, NulGetal } from "./schemas.js";
@@ -13,7 +13,10 @@ const Id = Type.Object({ id: Type.String({ format: "uuid" }) });
 type Getal = number | null;
 interface ControlRecipeProjectie { code: string; revision: number; baseline: string; current_revision: number;
   fields: { veld_code: string; parameter_code: string; target_value: Getal; operating_lower: Getal; operating_upper: Getal; process_lower: Getal;
-    process_upper: Getal; specification_lower: Getal; specification_upper: Getal; statistical_lower: Getal; statistical_upper: Getal }[] }
+    process_upper: Getal; specification_lower: Getal; specification_upper: Getal; statistical_lower: Getal; statistical_upper: Getal }[];
+  instructions?: { code: string; element_code: string; phase: boolean; text: string; confirmation_required: boolean;
+    confirmed_at: string | null; confirmed_by_name: string | null }[];
+  equipment?: { requirement_code: string; equipment_code: string; status: string }[]; held?: boolean }
 
 export async function registratieDetail(db: Db, id: string) {
   const [reg] = await lees(db, `${REGISTRATIE_SQL} WHERE r.id = $1`, [id]);
@@ -79,7 +82,11 @@ export async function registratieDetail(db: Db, id: string) {
       }
     }
   }
-  const control_recipe = projectie ? { code: projectie.code, revisie: projectie.revision, baseline: projectie.baseline, actuele_revisie: projectie.current_revision } : null;
+  const control_recipe = projectie ? { code: projectie.code, revisie: projectie.revision, baseline: projectie.baseline, actuele_revisie: projectie.current_revision,
+    instructies: (projectie.instructions ?? []).map(i => ({ code: i.code, element: i.element_code, receptfase: i.phase, tekst: i.text,
+      bevestigen: i.confirmation_required, bevestigd_op: i.confirmed_at, bevestigd_door: i.confirmed_by_name })),
+    middelen: (projectie.equipment ?? []).map(e => ({ eis: e.requirement_code, middel: e.equipment_code, status: e.status })),
+    vastgehouden: projectie.held ?? false } : null;
   return { ...reg, velden, grondstoffen, keuring: keuring ?? null, conflicten, control_recipe };
 }
 
@@ -295,6 +302,34 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       await invoerTransactie(app.db, req, async (tx) => {
         await registrationPermission(tx, req.user.sub, req.params.id, "execution.complete");
         await tx.query("SELECT execution_step_complete($1, $2, $3)", [req.params.id, operatorId, pcId]);
+      });
+      return (await registratieDetail(app.db, req.params.id)) as never;
+    },
+  );
+
+  // #121/U1: bevestiging van een instructie uit de Control Recipe, met de tekst zoals getoond. Mag in de
+  // offline wachtrij (vóór het afronden); hetzelfde id geeft de vastgelegde bevestiging terug.
+  app.post(
+    "/:id/instructies",
+    {
+      preHandler: personalSession,
+      schema: {
+        tags: ["registraties"],
+        params: Id,
+        body: Type.Object({
+          id: Type.String({ format: "uuid" }),
+          code: Type.String({ minLength: 1, maxLength: 100 }),
+          tekst: Type.String({ minLength: 1, maxLength: 4000 }),
+        }, { additionalProperties: false }),
+        response: { 200: RegistratieDetail },
+      },
+    },
+    async (req) => {
+      const { pcId, operatorId } = await invoerContext(app.db, req);
+      await invoerTransactie(app.db, req, async (tx) => {
+        await registrationPermission(tx, req.user.sub, req.params.id, "execution.record");
+        await tx.query("SELECT control_recipe_instruction_confirm($1,$2,$3,$4,$5,$6,$7)",
+          [req.body.id, req.params.id, req.body.code, req.body.tekst, apparaatMoment(req), operatorId, pcId]);
       });
       return (await registratieDetail(app.db, req.params.id)) as never;
     },

@@ -857,3 +857,11 @@ Opdrachtgever (29 november 2026) op het ontwerpcontract [CONTROL-RECIPE-EXECUTIO
 - R5: alleen rekenen bij de werkvrijgave, volledig herleidbaar vastgelegd; nooit herberekenen (ook niet bij batchstart of na C7-wijzigingen).
 - R4, R6 en R7 volgens voorstel (doelwaarden van andere parameters zonder kring; vrijgaveblokkade alleen bij onvolledige of ongeldige regel; geen scripts of procesbesturing).
 
+## D128 – Procedure-uitvoering #121: besluitpunten U1–U4 (29 november 2026)
+
+Opdrachtgever (29 november 2026) op het ontwerpcontract [CONTROL-RECIPE-EXECUTION.md](docs/mes/CONTROL-RECIPE-EXECUTION.md) §19:
+
+- U1: afronden van een stap blokkeren zolang een bevestigingsplichtige instructie niet bevestigd is. Uitwerking: instructies van de receptfase én de hogere niveaus (operatie, unit procedure, procedure) gelden per stap en worden per stapregistratie bevestigd met de getoonde tekst; nagelevering van papier is uitgezonderd (het papier is het bewijs).
+- U2: middelenblokkade bij iedere stap, niet alleen bij de batchstart (middel toegewezen aan de receptfase of een hoger niveau).
+- U3: aparte operationele blokkade (vasthouden) naast de kwaliteitsbeoordeling. Uitwerking binnen het mandaat: hergebruik van de bestaande permission `execution.hold` (Shift Supervisor, Manufacturing Manager), geen nieuwe rol of permission; reden en wachtwoord bij vasthouden en vrijgeven.
+- U4: job order `completed` na de laatste verplichte gekoppelde receptfase (of bij lotvorming); afkeur van de batch = `cancelled` met reden (vervangend werk is een nieuwe job order). Een gestarte job order eindigt alleen via de uitvoering. Zonder persoonlijk bewijs blijft de job order staan; de afgeleide status toont wel voltooid.

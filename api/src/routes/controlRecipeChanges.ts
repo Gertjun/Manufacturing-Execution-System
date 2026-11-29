@@ -74,6 +74,25 @@ const routes: FastifyPluginAsyncTypebox = async app => {
     async req => fn(req, "SELECT control_recipe_option_select($1,$2,$3,$4,$5) AS data",
       [req.body.id, req.body.batch_id, req.body.parameter_code, req.body.option_code, req.body.remark]));
 
+  // #121 (D128): ISA-88-status van de uitvoering en vasthouden door de ploegleider (execution.hold, reden en wachtwoord).
+  app.get("/execution", { preHandler: personalSession, schema: { tags,
+    description: "Vrijgegeven en lopende batches met Control Recipe: status (klaar, actief, vastgehouden, voltooid, afgebroken), fasen en vasthouden.",
+    response: { 200: Type.Array(Data) } } },
+    async req => fn(req, "SELECT control_recipe_execution_overview() AS data", []));
+  app.get("/execution/jobs/:id", { preHandler: personalSession, schema: { tags, params: Params,
+    description: "Uitvoeringsstatus van één job order met Control Recipe (leeg zonder Control Recipe).", response: { 200: Type.Union([Data, Type.Null()]) } } },
+    async req => fn(req, "SELECT control_recipe_execution_state($1) AS data", [req.params.id]));
+  app.post("/holds", { preHandler: personalSession, schema: { tags,
+    description: "Gestarte batch vasthouden: geen nieuwe stap tot vrijgeven; lopende stappen mogen worden afgerond. Los van de kwaliteitsbeoordeling. Herhaald id geeft de vastgelegde uitkomst.",
+    body: Type.Object({ id: Id, batch_id: Id, reason: Reason, password: Password }, strict), response: { 200: Status } } },
+    async req => confirmed(await fn<{ status: string }>(req, "SELECT batch_hold_set($1,$2,$3,$4) AS data",
+      [req.body.id, req.body.batch_id, req.body.reason, req.body.password])));
+  app.post("/holds/:id/release", { preHandler: personalSession, schema: { tags, params: Params,
+    description: "Vasthouden opheffen met reden en wachtwoord. request_id maakt herhaling veilig.",
+    body: Type.Object({ request_id: Id, reason: Reason, password: Password }, strict), response: { 200: Status } } },
+    async req => confirmed(await fn<{ status: string }>(req, "SELECT batch_hold_release($1,$2,$3,$4) AS data",
+      [req.body.request_id, req.params.id, req.body.reason, req.body.password])));
+
   app.post("/:id/approve", { preHandler: personalSession, schema: { tags, params: Params,
     description: "Goedkeuren namens Engineering of Quality op exact de vingerafdruk. Na de laatste vereiste goedkeuring volgt hercontrole en activering (nieuwe revisie) of verval.",
     body: Type.Object({ role: Role, fingerprint: Fingerprint, password: Password }, strict), response: { 200: Status } } },

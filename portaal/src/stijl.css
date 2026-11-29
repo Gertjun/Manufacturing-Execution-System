@@ -578,6 +578,13 @@ a.merk:hover { text-decoration: underline; }
 .label-stand-bezig { background: var(--actie-vlak); }
 .label-stand-klaar { color: var(--ok); }
 .label-stand-gestopt, .label-stand-ingetrokken { color: var(--inkt-zacht); border-style: dashed; }
+/* #121: ISA-88-status van een batch (tekst draagt de betekenis) */
+.label-uitvoering-ready { color: var(--actie); }
+.label-uitvoering-running { color: var(--actie); background: var(--actie-vlak); }
+.label-uitvoering-held { color: var(--tol); }
+.label-uitvoering-complete { color: var(--ok); }
+.label-uitvoering-aborted, .label-uitvoering-cancelled { color: var(--inkt-zacht); border-style: dashed; }
+.batchuitvoering .blok-kop { display: flex; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
 
 /* #54: wandscherm voor één of enkele stappen: grotere kaarten */
 .wand-raster.wand-n1 { grid-template-columns: 1fr; font-size: 1.7em; }

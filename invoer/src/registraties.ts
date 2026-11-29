@@ -202,6 +202,28 @@ export async function beslisKeuring(reg: Registratie, besluit: "vrijgegeven" | "
   return antwoord;
 }
 
+/** Instructie bevestigen (#121/U1): ook offline, in de wachtrij vóór het afronden; de server controleert de getoonde tekst. */
+export async function bevestigInstructie(reg: Registratie, code: string) {
+  const origineel = reg;
+  reg = structuredClone(reg);
+  const token = sessie.token;
+  const instructie = reg.control_recipe?.instructies?.find((i) => i.code === code);
+  if (!instructie) throw new Error("Onbekende instructie");
+  instructie.bevestigd_op = new Date().toISOString();
+  instructie.bevestigd_door = sessie.operatornaam ?? null;
+  instructie.wacht = true;
+  reg.lokaal = true;
+  await voegToe({
+    omschrijving: `${reg.stapcode} ${reg.batchnummer ?? reg.lotnummer}: instructie ${code} bevestigd`,
+    methode: "POST",
+    pad: `/registraties/${reg.id}/instructies`,
+    body: { id: nieuwId(), code, tekst: instructie.tekst },
+    registratieId: reg.id,
+  }, { registratie: reg }, token);
+  Object.assign(origineel, reg);
+  return reg;
+}
+
 export async function rondAf(reg: Registratie) {
   const origineel = reg;
   reg = structuredClone(reg);

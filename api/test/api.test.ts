@@ -3412,7 +3412,7 @@ describe("#120.6 gecontroleerde wijzigingen Control Recipe API (D124/C7)", () =>
     // #120.7: het registratiedetail toont de geldende revisie en receptwaarden; de meting wordt tegen de receptgrens gemarkeerd.
     const detail=await verzoek("GET",`/registraties/${gestart.body.id}`,opa);
     assert.equal(detail.status,200,JSON.stringify(detail.body));
-    assert.deepEqual(detail.body.control_recipe,{code:"CR-"+out.items[0].batchnummer,revisie:2,baseline:"start",actuele_revisie:2});
+    assert.deepEqual(detail.body.control_recipe,{code:"CR-"+out.items[0].batchnummer,revisie:2,baseline:"start",actuele_revisie:2,instructies:[],middelen:[],vastgehouden:false});
     const temp=detail.body.velden.find((v:any)=>v.code==="CRC-TEMP");
     assert.deepEqual([temp.grens_min,temp.grens_max,temp.tolerantie,temp.recept.doelwaarde,temp.recept.procesgrens_min,temp.recept.procesgrens_max],[60,70,null,65,60,70]);
     assert.ok(detail.body.velden.filter((v:any)=>v.code!=="CRC-TEMP").every((v:any)=>v.recept===undefined),"alleen gekoppelde velden met receptwaarden");
@@ -3593,6 +3593,117 @@ describe("#149 uitvoeringskeuzes en aanpasbare instructies API (C7 klasse 1 en 2
     assert.deepEqual(na.revisions.map((x:any)=>x.baseline),["release","change","start","change"]);
     assert.deepEqual(na.revisions[3].instructions.map((x:any)=>[x.code,x.text,x.adjustable]),[["I2","Fictief: langer voorspannen",true]]);
     assert.deepEqual(na.revisions[2].instructions.map((x:any)=>x.text),["Fictieve persinstructie"]);
+  });
+});
+
+describe("#121 procedure-uitvoering API (instructies, vasthouden, ISA-88-status, D128)", () => {
+  test("bevestigen vóór afronden, vasthouden en vrijgeven, job order voltooid na de laatste receptfase", async () => {
+    const prefix="mes.cr121.";
+    for (const [name,role] of [["planner","production_planner"],["supervisor","shift_supervisor"]] as const) {
+      await beheerDb.query("INSERT INTO fabriek.gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES ($1,'pending',fabriek.wachtwoord_hash('demo'))",[prefix+name]);
+      await beheerDb.query("INSERT INTO fabriek.authorization_grant(user_id,role_code) SELECT id,$2 FROM fabriek.gebruiker WHERE gebruikersnaam=$1",[prefix+name,role]);
+    }
+    const {rows:[{id:product}]}=await beheerDb.query("SELECT id FROM fabriek.product WHERE code='PRD-A'");
+    const {rows:[{id:planner}]}=await beheerDb.query("SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam=$1",[prefix+"planner"]);
+    const {rows:steps}=await beheerDb.query("SELECT s.id,s.code,s.naam FROM fabriek.route($1) r JOIN fabriek.processtap s ON s.id=r.processtap_id WHERE s.niveau='batch' ORDER BY r.plek LIMIT 2",[product]);
+    const c=await beheerDb.connect();
+    let hal:string, kg:string, rel:string;
+    try {
+      await c.query("BEGIN");
+      const q=async(sql:string,args:unknown[]=[])=>(await c.query(sql,args)).rows[0]?.id as string;
+      const ent=await q("INSERT INTO fabriek.equipment_hierarchy(code,name,level) VALUES ('CR121-ENT','E','enterprise') RETURNING id");
+      const site=await q("INSERT INTO fabriek.equipment_hierarchy(code,name,level,parent_id) VALUES ('CR121-SITE','S','site',$1) RETURNING id",[ent]);
+      hal=await q("INSERT INTO fabriek.equipment_hierarchy(code,name,level,parent_id) VALUES ('CR121-HAL','Hal','area',$1) RETURNING id",[site]);
+      const dim=await q("SELECT id FROM fabriek.quantity_dimension WHERE (length_exp,mass_exp,time_exp,current_exp,temperature_exp,amount_exp,luminous_exp)=(0,1,0,0,0,0,0)")
+        ?? await q("INSERT INTO fabriek.quantity_dimension(length_exp,mass_exp,time_exp,current_exp,temperature_exp,amount_exp,luminous_exp) VALUES (0,1,0,0,0,0,0) RETURNING id");
+      const kind=await q("INSERT INTO fabriek.quantity_kind(dimension_id,code,name,value_semantics) VALUES ($1,'CR121-MASS','Massa','ratio') RETURNING id",[dim]);
+      kg=await q("INSERT INTO fabriek.measurement_unit(quantity_kind_id,code,symbol,name) VALUES ($1,'CR121-KG','kg','Kilogram') RETURNING id",[kind]);;
+      await c.query("SET LOCAL session_replication_role = replica");
+      const rec=await q("INSERT INTO fabriek.master_recipe(product_id,code,created_by) VALUES ($1,'CR121-MAIN',$2) RETURNING id",[product,planner]);
+      const ver=await q("INSERT INTO fabriek.master_recipe_version(master_recipe_id,revision,name,created_by,lifecycle_status) VALUES ($1,1,'Fictief',$2,'released') RETURNING id",[rec,planner]);
+      const root=await q("INSERT INTO fabriek.recipe_procedural_element(recipe_version_id,kind,code,name,position) VALUES ($1,'procedure','P','Procedure',1) RETURNING id",[ver]);
+      const up=await q("INSERT INTO fabriek.recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES ($1,$2,'procedure','unit_procedure','UP','Eenheid',1) RETURNING id",[ver,root]);
+      const op=await q("INSERT INTO fabriek.recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES ($1,$2,'unit_procedure','operation','OP','Operatie',1) RETURNING id",[ver,up]);
+      const ph=[] as string[];
+      for (const [i,code] of [[1,"PH1"],[2,"PH2"]] as const) {
+        ph.push(await q("INSERT INTO fabriek.recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES ($1,$2,'operation','phase',$3,$3,$4) RETURNING id",[ver,op,code,i]));
+        await c.query("INSERT INTO fabriek.recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam) VALUES ($1,$2,$3,$4,$5)",[ver,ph[i-1],steps[i-1].id,steps[i-1].code,steps[i-1].naam]);
+      }
+      await c.query("INSERT INTO fabriek.recipe_formula(recipe_version_id,reference_quantity,reference_unit,reference_unit_id) VALUES ($1,1000,'kg',$2)",[ver,kg]);
+      await c.query("INSERT INTO fabriek.recipe_lot_rule(recipe_version_id,nominal_batch_count,deviation_approval_required) VALUES ($1,4,false)",[ver]);
+      await c.query("INSERT INTO fabriek.recipe_instruction(recipe_version_id,procedural_element_id,code,position,instruction_text,confirmation_required) VALUES ($1,$2,'I0',1,'Fictief: draag een veiligheidsbril',true)",[ver,op]);
+      await c.query("INSERT INTO fabriek.recipe_instruction(recipe_version_id,procedural_element_id,code,position,instruction_text,confirmation_required) VALUES ($1,$2,'I1',1,'Fictief: mixer leeg controleren',true)",[ver,ph[0]]);
+      rel=await q("INSERT INTO fabriek.recipe_release(master_recipe_id,recipe_version_id,round_id,effective_from,released_at,released_by,reason) VALUES ($1,$2,gen_random_uuid(),'2026-01-01T00:00:00Z','2026-01-01T00:00:00Z',$3,'Fictief') RETURNING id",[rec,ver,planner]);
+      await c.query("COMMIT");
+    } finally { c.release(); }
+    const [pl,sv]=[await login(prefix+"planner"),await login(prefix+"supervisor")];
+    const wp=async(method:string,path:string,token:string,body?:object,status=200)=>{
+      const r=await verzoek(method,"/work-planning"+path,token,body);assert.equal(r.status,status,path+" "+JSON.stringify(r.body));return r.body;
+    };
+    const call=async(method:string,path:string,token:string|undefined,body?:object,status=200)=>{
+      const r=await verzoek(method,"/control-recipe-changes"+path,token,body);assert.equal(r.status,status,method+" "+path+" "+JSON.stringify(r.body));return r.body;
+    };
+    const o=await wp("POST","/orders",pl,{product_id:product,requested_quantity:"1000",measurement_unit_id:kg,due_at:"2027-06-30T04:00:00Z",priority:5,external_reference:null,description:""},201);
+    await wp("POST",`/orders/${o.id}/release`,pl,{expected_change_no:0});
+    const r=await wp("POST","/requests",pl,{production_order_id:o.id,hierarchy_id:hal,norm_recipe_release_id:rel,nominal_batch_count:4,description:"Lot"},201);
+    const start=new Date(Date.now()-3600e3).toISOString(), eind=new Date(Date.now()+7*3600e3).toISOString();
+    const j=await wp("POST","/jobs",pl,{work_request_id:r.id,recipe_release_id:rel,planned_quantity:"1000",measurement_unit_id:kg,planned_start:start,planned_end:eind,sequence:1},201);
+    const out=await wp("POST","/releases",sv,{request_id:randomUUID(),job_order_ids:[j.id],expected_released_ids:[j.id],rush:false,reason:null,valid_until:null,password:"demo"});
+    assert.equal(out.status,"completed",JSON.stringify(out));
+    const {rows:[{batch_id:batch}]}=await beheerDb.query("SELECT batch_id FROM fabriek.job_order WHERE id=$1",[j.id]);
+    assert.equal((await call("GET",`/execution/jobs/${j.id}`,sv)).state,"ready");
+    const opa=await login("operator.a","PC-01");
+    const vul=async(reg:any)=>{
+      const w=await verzoek("POST",`/registraties/${reg.id}/waarden`,opa,{waarden:waardenVoor(reg)});
+      assert.equal(w.status,200,JSON.stringify(w.body));
+      const gs=reg.grondstoffen.filter((g:any)=>g.verplicht&&!g.gebruik);
+      if (gs.length) assert.equal((await verzoek("POST",`/registraties/${reg.id}/grondstoffen`,opa,{grondstoffen:gs.map((g:any)=>({id:randomUUID(),code:g.code,partij:`LEV-${g.code}-TEST`,hoeveelheid:120}))})).status,200);
+    };
+    const s1=await verzoek("POST","/registraties",opa,{stapcode:steps[0].code,batchnummer:out.items[0].batchnummer});
+    assert.equal(s1.status,201,JSON.stringify(s1.body));
+    assert.deepEqual(s1.body.control_recipe.instructies.map((i:any)=>[i.code,i.receptfase,i.bevestigen,i.bevestigd_op]),[["I0",false,true,null],["I1",true,true,null]]);
+    assert.equal(s1.body.control_recipe.vastgehouden,false);
+    await vul(s1.body);
+    const te_vroeg=await verzoek("POST",`/registraties/${s1.body.id}/afronden`,opa);
+    assert.equal(te_vroeg.status,409,JSON.stringify(te_vroeg.body)); assert.match(te_vroeg.body.fout,/Nog niet bevestigd: instructie I0, I1/);
+    const bev=(code:string,tekst:string,id=randomUUID())=>verzoek("POST",`/registraties/${s1.body.id}/instructies`,opa,{id,code,tekst});
+    assert.equal((await verzoek("POST",`/registraties/${s1.body.id}/instructies`,undefined,{id:randomUUID(),code:"I0",tekst:"x"})).status,401);
+    assert.equal((await verzoek("POST",`/registraties/${s1.body.id}/instructies`,opa,{id:randomUUID(),code:"I0",tekst:"x",operator_id:planner})).status,400);
+    const ander=await bev("I1","Oude tekst");
+    assert.equal(ander.status,409); assert.match(ander.body.fout,/ondertussen gewijzigd|laad/);
+    const id0=randomUUID();
+    const b0=await bev("I0","Fictief: draag een veiligheidsbril",id0);
+    assert.equal(b0.status,200,JSON.stringify(b0.body));
+    assert.equal(b0.body.control_recipe.instructies[0].bevestigd_door,"Operator A");
+    assert.equal((await bev("I0","Fictief: draag een veiligheidsbril",id0)).status,200,"herhaald verzoek uit de wachtrij");
+    assert.equal((await bev("I1","Fictief: mixer leeg controleren")).status,200);
+    assert.equal((await verzoek("POST",`/registraties/${s1.body.id}/afronden`,opa)).status,200);
+    assert.equal((await call("GET",`/execution/jobs/${j.id}`,sv)).state,"running");
+    // Vasthouden door de ploegleider: geen nieuwe stap tot vrijgeven.
+    const h={id:randomUUID(),batch_id:batch,reason:"Fictief: controle leiding",password:"demo"};
+    await call("POST","/holds",opa,h,403);
+    await call("POST","/holds",sv,{...h,password:"fout"},403);
+    await call("POST","/holds",sv,{...h,reason:"x"},400);
+    assert.deepEqual(await call("POST","/holds",sv,h),{status:"held",id:h.id});
+    assert.equal((await call("GET","/execution",sv)).find((x:any)=>x.batch_id===batch).state,"held");
+    const geweigerd=await verzoek("POST","/registraties",opa,{stapcode:steps[1].code,batchnummer:out.items[0].batchnummer});
+    assert.equal(geweigerd.status,409,JSON.stringify(geweigerd.body)); assert.match(geweigerd.body.fout,/vastgehouden/);
+    const vrij={request_id:randomUUID(),reason:"Fictief: leiding in orde",password:"demo"};
+    await call("POST",`/holds/${h.id}/release`,opa,vrij,403);
+    assert.equal((await call("POST",`/holds/${h.id}/release`,sv,vrij)).status,"released");
+    assert.equal((await call("POST",`/holds/${h.id}/release`,sv,vrij)).status,"replayed");
+    const s2=await verzoek("POST","/registraties",opa,{stapcode:steps[1].code,batchnummer:out.items[0].batchnummer});
+    assert.equal(s2.status,201,JSON.stringify(s2.body));
+    assert.deepEqual(s2.body.control_recipe.instructies.map((i:any)=>i.code),["I0"]);
+    await vul(s2.body);
+    assert.equal((await verzoek("POST",`/registraties/${s2.body.id}/instructies`,opa,{id:randomUUID(),code:"I0",tekst:"Fictief: draag een veiligheidsbril"})).status,200);
+    assert.equal((await verzoek("POST",`/registraties/${s2.body.id}/afronden`,opa)).status,200);
+    const eind_=await call("GET",`/execution/jobs/${j.id}`,sv);
+    assert.deepEqual([eind_.state,eind_.job_status,eind_.phases.map((f:any)=>f.status),eind_.holds.length],["complete","completed",["done","done"],1]);
+    const det=await wp("GET",`/jobs/${j.id}`,pl);
+    assert.equal(det.history.at(-1).to_status,"completed");
+    assert.equal((await call("GET","/execution",sv)).some((x:any)=>x.batch_id===batch),false,"voltooid werk staat niet meer in het overzicht");
+    assert.equal((await verzoek("GET",`/control-recipe-changes/execution/jobs/${j.id}`,await login("mes.engineer"))).status,403);
   });
 });
 

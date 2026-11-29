@@ -566,6 +566,8 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   await q("INSERT INTO fabriek.recipe_execution_option(recipe_version_id,parameter_id,code,name,target_value,process_lower,process_upper) VALUES ($1,$2,'WARM','Warm mengen',68,63,72)", [wzVer, wzPar1]);
   const [{ id: wzIns }] = await q("INSERT INTO fabriek.recipe_instruction(recipe_version_id,procedural_element_id,code,position,instruction_text,confirmation_required) VALUES ($1,$2,'I2',1,'Fictief: matrijs voorverwarmen',false) RETURNING id", [wzVer, wzPh[1]]);
   await q("INSERT INTO fabriek.recipe_instruction_adjustment(recipe_version_id,instruction_id) VALUES ($1,$2)", [wzVer, wzIns]);
+  // #121: bevestigingsplichtige instructie in PH1 (invoerscherm).
+  await q("INSERT INTO fabriek.recipe_instruction(recipe_version_id,procedural_element_id,code,position,instruction_text,confirmation_required) VALUES ($1,$2,'I1',1,'Fictief: weegschaal nulstellen',true)", [wzVer, wzPh[0]]);
   const [{ id: wzRel }] = await q("INSERT INTO fabriek.recipe_release(master_recipe_id,recipe_version_id,round_id,effective_from,released_at,released_by,reason) VALUES ($1,$2,gen_random_uuid(),'2026-01-01T00:00:00Z','2026-01-01T00:00:00Z',$3,'Fictief') RETURNING id", [wzRec, wzVer, wpPlanner]);
   await db.query("COMMIT");
   // Planning, vrijgave en start via de echte API (persoonlijke transacties).
@@ -733,6 +735,57 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
     WHERE b.batchnummer=$1 AND r.revision=4`, [wzNr, wzIns]);
   check("Database: nieuwe revisie met aangepaste instructie; Master Recipe ongewijzigd",
     k2 && k2.tekst === "Fictief: matrijs 10 minuten voorverwarmen" && k2.baseline === "change" && k2.mbr === "Fictief: matrijs voorverwarmen", JSON.stringify(k2));
+
+  console.log("\nInstructies bevestigen en batch vasthouden (#121, D128)");
+  await page.evaluate(() => localStorage.clear());
+  await page.goto(`${BASIS}/invoer/`);
+  await page.getByRole("heading", { name: "Welke pc is dit?" }).waitFor();
+  await page.getByRole("button", { name: /^PC-01/ }).click();
+  await page.getByLabel("Gebruikersnaam").fill("operator.a");
+  await page.getByLabel("Wachtwoord").fill("demo");
+  await page.getByRole("button", { name: "Inloggen" }).click();
+  await page.getByRole("heading", { name: "Kies een stap" }).waitFor();
+  await page.goto(`${BASIS}/invoer/#/reg/${wzReg.id}`);
+  const instr = page.locator(".instructie", { hasText: "Fictief: weegschaal nulstellen" });
+  await instr.waitFor();
+  check("Invoerscherm toont de instructie van de receptfase met bevestigingsknop", (await instr.getByRole("button", { name: "Gelezen en uitgevoerd" }).count()) === 1);
+  const bevAntwoord = page.waitForResponse((r) => r.url().includes(`/registraties/${wzReg.id}/instructies`) && r.request().method() === "POST");
+  await instr.getByRole("button", { name: "Gelezen en uitgevoerd" }).click();
+  await page.locator("#melding", { hasText: "Instructie I1 bevestigd" }).waitFor();
+  check("Bevestiging verstuurd (API)", (await bevAntwoord).status() === 200);
+  await page.locator(".instructie", { hasText: "bevestigd door Operator A" }).waitFor();
+  const [bv] = await q(`SELECT k.instruction_code,k.shown_text,g.gebruikersnaam FROM fabriek.control_recipe_instruction_confirmation k
+      JOIN fabriek.gebruiker g ON g.id=k.confirmed_by WHERE k.stapregistratie_id=$1`, [wzReg.id]);
+  check("Database: bevestiging met getoonde tekst op naam van de operator",
+    bv && bv.instruction_code === "I1" && bv.shown_text === "Fictief: weegschaal nulstellen" && bv.gebruikersnaam === "operator.a", JSON.stringify(bv));
+  await shot("15-invoer-instructie");
+
+  await page.evaluate(() => localStorage.clear());
+  await inloggen("ploegleider1");
+  await page.goto(`${BASIS}/portaal/#/productie/uitvoering`);
+  await page.getByRole("heading", { name: "Batchuitvoering" }).waitFor();
+  const uitKaart = page.locator(`section[data-batch="${wzNr}"]`);
+  await uitKaart.locator(".label", { hasText: "Actief" }).waitFor();
+  check("Batchuitvoering toont de lopende batch met receptfasen", (await uitKaart.locator("tbody tr").count()) === 2);
+  await uitKaart.getByRole("button", { name: "Vasthouden" }).click();
+  await dialoog().getByLabel("Reden").fill("Fictief: lekkage controleren");
+  await dialoog().getByLabel("Je wachtwoord (bevestiging)").fill("demo");
+  await dialoog().getByRole("button", { name: "Vasthouden" }).click();
+  await page.locator("#melding", { hasText: `${wzNr} wordt vastgehouden` }).waitFor();
+  await page.locator(`section[data-batch="${wzNr}"]`).locator(".label", { hasText: "Vastgehouden" }).waitFor();
+  const [hold] = await q(`SELECT h.reason,g.gebruikersnaam,h.released_at FROM fabriek.batch_execution_hold h JOIN fabriek.batch b ON b.id=h.batch_id
+      JOIN fabriek.gebruiker g ON g.id=h.held_by WHERE b.batchnummer=$1`, [wzNr]);
+  check("Database: batch vastgehouden met reden op naam van de ploegleider",
+    hold && hold.reason === "Fictief: lekkage controleren" && hold.gebruikersnaam === "ploegleider1" && hold.released_at === null, JSON.stringify(hold));
+  await shot("16-batch-vastgehouden");
+  await page.locator(`section[data-batch="${wzNr}"]`).getByRole("button", { name: "Vrijgeven" }).click();
+  await dialoog().getByLabel("Reden").fill("Fictief: geen lekkage");
+  await dialoog().getByLabel("Je wachtwoord (bevestiging)").fill("demo");
+  await dialoog().getByRole("button", { name: "Vrijgeven" }).click();
+  await page.locator("#melding", { hasText: `${wzNr} vrijgegeven` }).waitFor();
+  await page.locator(`section[data-batch="${wzNr}"]`).locator(".label", { hasText: "Actief" }).waitFor();
+  const [vrijH] = await q(`SELECT h.release_reason FROM fabriek.batch_execution_hold h JOIN fabriek.batch b ON b.id=h.batch_id WHERE b.batchnummer=$1`, [wzNr]);
+  check("Database: vrijgegeven met reden", vrijH && vrijH.release_reason === "Fictief: geen lekkage", JSON.stringify(vrijH));
 } catch (e) {
   console.log("  AFGEBROKEN", e.message.split("\n").slice(0, 8).join(" | "));
   await shot("fout").catch(() => {});

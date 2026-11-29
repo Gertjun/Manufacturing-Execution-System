@@ -165,6 +165,7 @@ export const PORTALEN: Portaal[] = [
     { pad: "correcties", naam: "Correcties", toegestaan: () => heeftRecht("execution.correct","analysis.execution.read") },
     { pad: "offline-invoer", naam: "Offline invoer ter beoordeling", toegestaan: () => heeftRecht("execution.correct") },
     { pad: "receptwijzigingen", naam: "Wijzigingen Control Recipe", toegestaan: () => !!rechten()?.personal && heeftProductRecht("control_recipe.change.request") },
+    { pad: "uitvoering", naam: "Batchuitvoering", toegestaan: () => !!rechten()?.personal && heeftProductRecht("execution.hold") },
     { pad: "overdracht", naam: "Ploegoverdracht", toegestaan: () => heeftRecht("handover.read") },
     { pad: "stilstand", naam: "Stilstand", toegestaan: () => lees() && heeftRecht("downtime.read","maintenance.downtime.read") },
     { pad: "middelstilstand", naam: "Actuele middelstilstand", toegestaan: () => lees() && magMiddelstilstand() },

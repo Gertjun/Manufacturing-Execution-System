@@ -145,11 +145,24 @@ export interface Registratie {
   /** Keuring door Kwaliteit (sinds 0.37.0, #64). */
   keuring?: Keuring | null;
   /** Control Recipe-revisie die voor deze registratie geldt (#120.7); ontbreekt bij oudere servers en lokale registraties. */
-  control_recipe?: { code: string; revisie: number; baseline: string; actuele_revisie: number } | null;
+  control_recipe?: { code: string; revisie: number; baseline: string; actuele_revisie: number;
+    /** Instructies van deze stap (#121/U1); bevestigingsplichtige moeten vóór het afronden bevestigd zijn. */
+    instructies?: Instructie[];
+    /** Toegewezen middelen voor deze receptfase met actuele status (#121/U2). */
+    middelen?: { eis: string; middel: string; status: string }[];
+    /** De ploegleider houdt de batch vast: geen nieuwe stap (#121/U3). */
+    vastgehouden?: boolean } | null;
   /** Open conflicten: een veld of grondstof is twee keer ingevuld (sinds 0.52.0, #85). */
   conflicten?: Conflict[];
   /** Alleen lokaal: er wachten nog acties voor deze registratie. */
   lokaal?: boolean;
+}
+
+export interface Instructie {
+  code: string; element: string; receptfase: boolean; tekst: string; bevestigen: boolean;
+  bevestigd_op: string | null; bevestigd_door: string | null;
+  /** Alleen lokaal: bevestiging staat nog in de wachtrij. */
+  wacht?: boolean;
 }
 
 export interface Werkvoorraad {

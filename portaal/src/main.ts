@@ -11,6 +11,7 @@ import * as planning from "./planning/schermen";
 import { werkvrijgave, batchBezetting } from "./planning/werkvrijgave";
 import { offlineInvoer } from "./productie/offlineinvoer";
 import { receptwijzigingen } from "./productie/receptwijzigingen";
+import { batchuitvoering } from "./productie/batchuitvoering";
 import * as engineering from "./engineering/schermen";
 import { middelen } from "./maintenance/middelen";
 import { capaciteiten, middelenstatus, werkstationkoppelingen, middelstilstand } from "./maintenance/inzetbaarheid";
@@ -302,6 +303,7 @@ async function route() {
       case "correcties": return productie.correcties();
       case "offline-invoer": return offlineInvoer();
       case "receptwijzigingen": return receptwijzigingen();
+      case "uitvoering": return batchuitvoering();
       case "overdracht": return productie.overdracht(a);
       case "stilstand": return productie.stilstand();
       case "middelstilstand": if (actueel()) return middelstilstand(); return;
