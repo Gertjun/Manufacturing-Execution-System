@@ -3865,3 +3865,186 @@ describe("#142 receptberekeningen API (D127)", () => {
     if (job) assert.equal((await verzoek("GET",`/work-planning/jobs/${job.id}/control-recipe/calculations`,operator)).status,403);
   });
 });
+
+describe("#148 ketenregressie MBR → productie-uitvoering (A02)", () => {
+  test("masterrecept, MOC, beoordeling en vrijgave; order, lot en batches; middelen en personeel; werkvrijgave; uitvoering; lot uit het work request; traceerbaarheid en audit", async () => {
+    // Eigenaarfixture: uitsluitend fictieve stamgegevens (accounts, eenheid, gebied, middelen, kwalificatie, invoerveld).
+    const prefix="mes.keten.";
+    for (const [name,role] of [["planner","production_planner"],["supervisor","shift_supervisor"]] as const) {
+      await beheerDb.query("INSERT INTO fabriek.gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES ($1,'pending',fabriek.wachtwoord_hash('demo'))",[prefix+name]);
+      await beheerDb.query("INSERT INTO fabriek.authorization_grant(user_id,role_code) SELECT id,$2 FROM fabriek.gebruiker WHERE gebruikersnaam=$1",[prefix+name,role]);
+    }
+    const id=async(sql:string,args:unknown[]=[])=>(await beheerDb.query(sql,args)).rows[0]?.id as string;
+    const product=await id("SELECT id FROM fabriek.product WHERE code='PRD-A'");
+    const {rows:steps}=await beheerDb.query("SELECT s.id,s.code FROM fabriek.route($1) r JOIN fabriek.processtap s ON s.id=r.processtap_id WHERE s.niveau='batch' ORDER BY r.plek LIMIT 2",[product]);
+    const opaId=await id("SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam='operator.a'");
+    const ent=await id("INSERT INTO fabriek.equipment_hierarchy(code,name,level) VALUES ('KET-ENT','E','enterprise') RETURNING id");
+    const site=await id("INSERT INTO fabriek.equipment_hierarchy(code,name,level,parent_id) VALUES ('KET-SITE','S','site',$1) RETURNING id",[ent]);
+    const hal=await id("INSERT INTO fabriek.equipment_hierarchy(code,name,level,parent_id) VALUES ('KET-HAL','Hal','area',$1) RETURNING id",[site]);
+    const dim=await id("SELECT id FROM fabriek.quantity_dimension WHERE (length_exp,mass_exp,time_exp,current_exp,temperature_exp,amount_exp,luminous_exp)=(0,1,0,0,0,0,0)")
+      ?? await id("INSERT INTO fabriek.quantity_dimension(length_exp,mass_exp,time_exp,current_exp,temperature_exp,amount_exp,luminous_exp) VALUES (0,1,0,0,0,0,0) RETURNING id");
+    const kind=await id("INSERT INTO fabriek.quantity_kind(dimension_id,code,name,value_semantics) VALUES ($1,'KET-MASS','Massa','ratio') RETURNING id",[dim]);
+    const kg=await id("INSERT INTO fabriek.measurement_unit(quantity_kind_id,code,symbol,name) VALUES ($1,'KET-KG','kg','Kilogram') RETURNING id",[kind]);
+    const pdim=await id("SELECT id FROM fabriek.quantity_dimension WHERE (length_exp,mass_exp,time_exp,current_exp,temperature_exp,amount_exp,luminous_exp)=(-1,1,-2,0,0,0,0)")
+      ?? await id("INSERT INTO fabriek.quantity_dimension(length_exp,mass_exp,time_exp,current_exp,temperature_exp,amount_exp,luminous_exp) VALUES (-1,1,-2,0,0,0,0) RETURNING id");
+    const pkind=await id("INSERT INTO fabriek.quantity_kind(dimension_id,code,name,value_semantics) VALUES ($1,'KET-DRUK','Druk','ratio') RETURNING id",[pdim]);
+    const bar=await id("INSERT INTO fabriek.measurement_unit(quantity_kind_id,code,symbol,name) VALUES ($1,'KET-BAR','bar','Bar') RETURNING id",[pkind]);
+    const cls=await id("INSERT INTO fabriek.equipment_class(code,name) VALUES ('KET-MIXER','Fictieve mixer') RETURNING id");
+    const prop=await id("INSERT INTO fabriek.equipment_property_definition(code,name,quantity_kind_id,measurement_unit_id) VALUES ('KET-CAP','Fictieve capaciteit',$1,$2) RETURNING id",[kind,kg]);
+    const mixers:string[]=[];
+    for (const code of ["KET-MIX-1","KET-MIX-2"]) {
+      const e=await id("INSERT INTO fabriek.equipment(code,name,hierarchy_id) VALUES ($1,$1,$2) RETURNING id",[code,hal]);
+      await beheerDb.query("INSERT INTO fabriek.equipment_class_assignment(equipment_id,equipment_class_id) VALUES ($1,$2)",[e,cls]);
+      const cap=await id("INSERT INTO fabriek.equipment_capability(equipment_id,property_definition_id) VALUES ($1,$2) RETURNING id",[e,prop]);
+      await beheerDb.query("INSERT INTO fabriek.equipment_capability_revision(capability_id,revision,value,created_by,reason) VALUES ($1,1,2000,$2,'Fictief')",[cap,opaId]);
+      await beheerDb.query("INSERT INTO fabriek.equipment_capacity(capability_id) VALUES ($1)",[cap]);
+      mixers.push(e);
+    }
+    await beheerDb.query("INSERT INTO fabriek.qualification(code,description) VALUES ('ket_menger','Fictieve mengtraining')");
+    await beheerDb.query("INSERT INTO fabriek.personnel_qualification(user_id,qualification_code) VALUES ($1,'ket_menger')",[opaId]);
+    const veld=await id("INSERT INTO fabriek.veld(processtap_id,code,naam,soort,eenheid,volgnummer,decimalen,verplicht) VALUES ($1,'KET-DRUK','Druk','procesparameter','bar',(SELECT coalesce(max(volgnummer),0)+1 FROM fabriek.veld WHERE processtap_id=$1),1,false) RETURNING id",[steps[1].id]);
+
+    // K01 masterrecept via de persoonlijke Process Engineering-API.
+    const engineer=await login("mes.engineer");
+    const made=await verzoek("POST","/recipes/",engineer,{product_id:product,code:"KET-RECEPT",name:"Fictieve keten",description:""});
+    assert.equal(made.status,201,JSON.stringify(made.body));
+    const v=(await verzoek("GET","/recipes/?product_id="+product,engineer)).body.find((x:any)=>x.id===made.body.id).versions[0].id as string;
+    const base="/recipes/versions/"+v;
+    let n=0;
+    const rpost=async(path:string,body:object)=>{const x=await verzoek("POST",base+path,engineer,{expected_change_no:n,...body});assert.equal(x.status,201,path+" "+JSON.stringify(x.body));n=x.body.change_no??n+1;return x.body;};
+    const el=async(parent:string|null,kind:string,code:string,position=1)=>(await rpost("/procedure/elements",{parent_id:parent,kind,code,name:code,position,required:true})).id as string;
+    const root=await el(null,"procedure","P"), up=await el(root,"unit_procedure","UP"), op=await el(up,"operation","OP");
+    const ph1=await el(op,"phase","MENGEN",1), ph2=await el(op,"phase","DRUKKEN",2);
+    await rpost("/execution-bindings/steps",{procedural_element_id:ph1,processtap_id:steps[0].id});
+    await rpost("/execution-bindings/steps",{procedural_element_id:ph2,processtap_id:steps[1].id});
+    const par=(await rpost("/content/parameters",{procedural_element_id:ph2,code:"DRUK",name:"Druk",data_type:"decimal",unit:"bar",frequency:"per batch",required:true,responsible_activity:"productie",critical:true,measurement_unit_id:bar})).id;
+    await rpost("/content/parameter-limits",{parameter_id:par,data_type:"decimal",category:"target",target_value:"80",lower_value:null,upper_value:null,scaling:"fixed"});
+    await rpost("/content/parameter-limits",{parameter_id:par,data_type:"decimal",category:"process_limit",target_value:null,lower_value:"70",upper_value:"90",scaling:"fixed"});
+    await rpost("/execution-bindings/parameters",{parameter_id:par,veld_id:veld});
+    await rpost("/requirements/instructions",{procedural_element_id:ph1,code:"KET-I1",position:1,instruction_text:"Fictief: menger leeg controleren",confirmation_required:true});
+    const eqReq=(await rpost("/requirements/linked-equipment-requirements",{procedural_element_id:ph1,code:"MIXER",equipment_class_id:cls,description:"Fictief",required_count:1,minimum_capacity:"1000",capacity_property_definition_id:prop})).id;
+    const perReq=(await rpost("/requirements/personnel-requirements",{procedural_element_id:ph1,code:"MENGER",qualification_code:"ket_menger",required_count:1})).id;
+    await rpost("/content/formulas",{reference_quantity:"1000",reference_unit:"kg",reference_unit_id:kg});
+    await rpost("/requirements/lot-rules",{nominal_batch_count:3,deviation_approval_required:true});
+    // K02 MOC, beoordeling door drie domeinen en formele vrijgave.
+    const moc=await rpost("/moc",{baseline_version_id:null,reason:"Fictief: nieuw product in de keten",impact_description:"Fictief"});
+    await rpost("/moc/impacts",{request_id:moc.id,area:"header",explanation:"Fictief"});
+    const val=await verzoek("GET",base+"/release-validation",engineer);
+    assert.deepEqual([val.status,val.body.blockers,val.body.content_valid],[200,[],true],JSON.stringify(val.body));
+    const round=(await rpost("/reviews",{expected_baseline_change_no:null,password:"demo"})).round_id as string;
+    n=(await verzoek("GET",base+"/moc",engineer)).body.change_no??n;
+    for (const [who,domain] of [["mes.eng.approver","engineering"],["mes.manager","production"],["mes.quality.approver","quality"]] as const) {
+      const d=await verzoek("POST","/recipes/reviews/"+round+"/decisions",await login(who),{expected_change_no:n,domain,decision:"approve",reason:"Fictief akkoord",password:"demo"});
+      assert.equal(d.status,201,domain+" "+JSON.stringify(d.body));
+    }
+    const release=await verzoek("POST",base+"/releases",await login("mes.eng.approver"),{round_id:round,expected_change_no:n,effective_from:null,reason:"Fictieve vrijgave keten",password:"demo"});
+    assert.equal(release.status,201,JSON.stringify(release.body));
+    const rel=release.body.release_id as string;
+
+    // K03 productieorder, lot (work request) en drie batches (job orders) met middel en uitvoerder.
+    const [pl,sv]=[await login(prefix+"planner"),await login(prefix+"supervisor")];
+    const wp=async(method:string,path:string,token:string,body?:object,status=200)=>{
+      const r=await verzoek(method,"/work-planning"+path,token,body);assert.equal(r.status,status,method+" "+path+" "+JSON.stringify(r.body));return r.body;
+    };
+    const o=await wp("POST","/orders",pl,{product_id:product,requested_quantity:"3000",measurement_unit_id:kg,due_at:"2027-06-30T04:00:00Z",priority:5,external_reference:null,description:"Fictieve keten"},201);
+    await wp("POST",`/orders/${o.id}/release`,pl,{expected_change_no:0});
+    const wr=await wp("POST","/requests",pl,{production_order_id:o.id,hierarchy_id:hal,norm_recipe_release_id:rel,nominal_batch_count:3,description:"Lot keten"},201);
+    // De vrijgave van het recept geldt vanaf nu; de batches beginnen direct daarna.
+    const start=new Date(Date.now()+60e3).toISOString(), eind=new Date(Date.now()+8*3600e3).toISOString();
+    const jobs:any[]=[];
+    for (let i=0;i<3;i++) jobs.push(await wp("POST","/jobs",pl,{work_request_id:wr.id,recipe_release_id:rel,planned_quantity:"1000",measurement_unit_id:kg,planned_start:start,planned_end:eind,sequence:i+1},201));
+    const warn=await wp("GET",`/jobs/${jobs[0].id}/warnings`,pl);
+    assert.ok(warn.warnings.includes("equipment_missing") && warn.warnings.includes("personnel_missing"),"F6-148-K03 ontbrekend middel en personeel gemeld: "+JSON.stringify(warn));
+    for (let i=0;i<2;i++) {
+      const a=await wp("POST",`/jobs/${jobs[i].id}/equipment`,pl,{expected_change_no:jobs[i].change_no,requirement_id:eqReq,equipment_id:mixers[i]},201);
+      await wp("POST",`/jobs/${jobs[i].id}/personnel`,pl,{expected_change_no:a.change_no,requirement_id:perReq,user_id:opaId},201);
+      assert.deepEqual((await wp("GET",`/jobs/${jobs[i].id}/warnings`,pl)).warnings,[],"F6-148-K03 middel met voldoende capaciteit en gekwalificeerde uitvoerder");
+    }
+    const pv=await wp("POST","/release-preview",sv,{job_order_ids:jobs.map(j=>j.id)});
+    assert.deepEqual(pv.items.map((i:any)=>i.releasable),[true,true,false],"F6-148-K04 derde batch zonder middelen niet vrij te geven");
+    // K04 werkvrijgave met wachtwoord: batchnummer en Control Recipe.
+    const out=await wp("POST","/releases",sv,{request_id:randomUUID(),job_order_ids:[jobs[0].id,jobs[1].id],expected_released_ids:[jobs[0].id,jobs[1].id],rush:false,reason:null,valid_until:null,password:"demo"});
+    assert.equal(out.status,"completed",JSON.stringify(out));
+    const nrs:string[]=out.items.map((i:any)=>i.batchnummer);
+    for (const it of out.items) {
+      const cr=await wp("GET",`/jobs/${it.job_order_id}/control-recipe`,pl);
+      assert.equal(cr.control_recipe.code,"CR-"+it.batchnummer,"F6-148-K05 Control Recipe per batch");
+    }
+    const det=await wp("GET",`/jobs/${jobs[2].id}`,pl);
+    await wp("POST",`/jobs/${jobs[2].id}/cancel`,pl,{expected_change_no:det.job.change_no,reason:"Fictief: grondstof op"});
+
+    // K06 uitvoering in het invoerscherm: instructie bevestigen, stappen afronden, meting met receptgrenzen.
+    const opa=await login("operator.a","PC-01");
+    for (const nr of nrs) {
+      for (const [k,stap] of steps.entries()) {
+        const s=await verzoek("POST","/registraties",opa,{stapcode:stap.code,batchnummer:nr});
+        assert.equal(s.status,201,nr+" "+stap.code+" "+JSON.stringify(s.body));
+        if (k===0) {
+          const ins=s.body.control_recipe.instructies.find((i:any)=>i.code==="KET-I1");
+          assert.ok(ins?.bevestigen,"F6-148-K06 bevestigingsplichtige instructie in de eerste stap");
+          const b=await verzoek("POST",`/registraties/${s.body.id}/instructies`,opa,{id:randomUUID(),code:"KET-I1",tekst:ins.tekst});
+          assert.equal(b.status,200,JSON.stringify(b.body));
+        }
+        const w=await verzoek("POST",`/registraties/${s.body.id}/waarden`,opa,{waarden:waardenVoor(s.body,{"KET-DRUK":[80,95]})});
+        assert.equal(w.status,200,JSON.stringify(w.body));
+        const gs=s.body.grondstoffen.filter((g:any)=>g.verplicht&&!g.gebruik);
+        if (gs.length) assert.equal((await verzoek("POST",`/registraties/${s.body.id}/grondstoffen`,opa,{grondstoffen:gs.map((g:any)=>({id:randomUUID(),code:g.code,partij:`LEV-${g.code}-KET`,hoeveelheid:120}))})).status,200);
+        const a=await verzoek("POST",`/registraties/${s.body.id}/afronden`,opa);
+        assert.equal(a.status,200,nr+" "+stap.code+" "+JSON.stringify(a.body));
+      }
+    }
+    const {rows:meting}=await beheerDb.query(`SELECT w.markering,m.process_lower::text AS lo,m.process_upper::text AS hi FROM fabriek.waarde w
+      JOIN fabriek.veld f ON f.id=w.veld_id JOIN fabriek.control_recipe_measurement m ON m.waarde_id=w.id WHERE f.code='KET-DRUK' ORDER BY w.id`);
+    assert.deepEqual(meting.map(x=>[x.markering,x.lo,x.hi]),[["buiten_grens","70","90"],["buiten_grens","70","90"]],"F6-148-K07 meting buiten de receptgrens gemarkeerd, receptwaarden vastgelegd");
+    const {rows:jst}=await beheerDb.query("SELECT status FROM fabriek.job_order WHERE id=ANY($1::uuid[]) ORDER BY sequence",[jobs.map(j=>j.id)]);
+    assert.deepEqual(jst.map(x=>x.status),["completed","completed","cancelled"],"F6-148-K08 job orders voltooid na de laatste receptfase; derde geannuleerd");
+
+    // K09 lot uit het work request: afwijking van de norm met reden, goedkeuring door de ploegleider.
+    const kand=(await verzoek("GET","/lots/work-requests",opa)).body.find((x:any)=>x.work_request_id===wr.id);
+    assert.deepEqual([kand.blockers,kand.approval_required,kand.batches.filter((b:any)=>b.ready).length],[[],true,2],JSON.stringify(kand));
+    const lotBody={id:randomUUID(),registratieId:randomUUID(),lotnummer:"L-2026-8301",reden:"Fictief: één batch geannuleerd",wachtwoord:"demo"};
+    const door_op=await verzoek("POST",`/lots/work-requests/${wr.id}`,opa,lotBody);
+    assert.equal(door_op.status,403,"F6-148-K09 operator keurt de afwijking niet goed: "+JSON.stringify(door_op.body));
+    const sup=await login("ploegleider1","PC-01");
+    const fout=await verzoek("POST",`/lots/work-requests/${wr.id}`,sup,{...lotBody,wachtwoord:"fout"});
+    assert.equal(fout.status,403);
+    const lot=await verzoek("POST",`/lots/work-requests/${wr.id}`,sup,lotBody);
+    assert.equal(lot.status,200,JSON.stringify(lot.body));
+    assert.equal(lot.body.status,"formed");
+
+    // K10 traceerbaarheid: lot-Control Recipe, lotpaspoort, Control Recipe-revisie en MBR-versie per batch.
+    const {rows:[lcr]}=await beheerDb.query(`SELECT c.nominal_batch_count,c.actual_batch_count,c.deviation_reason,g.gebruikersnaam AS goedgekeurd,c.composition
+      FROM fabriek.lot_control_recipe c JOIN fabriek.lot l ON l.id=c.lot_id JOIN fabriek.gebruiker g ON g.id=c.approved_by WHERE l.lotnummer='L-2026-8301'`);
+    assert.deepEqual([lcr.nominal_batch_count,lcr.actual_batch_count,lcr.deviation_reason,lcr.goedgekeurd],[3,2,"Fictief: één batch geannuleerd","ploegleider1"]);
+    assert.deepEqual(lcr.composition.map((c:any)=>c.batchnummer).sort(),[...nrs].sort(),"F6-148-K10 samenstelling: precies de voltooide batches");
+    assert.ok(lcr.composition.every((c:any)=>c.master_recipe_version_id===v && c.revision===2 && c.control_recipe_code==="CR-"+c.batchnummer && /^JO-/.test(c.job_order_code)),"F6-148-K10 MBR-versie en Control Recipe-revisie per batch: "+JSON.stringify(lcr.composition));
+    const pas=await verzoek("GET","/lots/L-2026-8301/paspoort",await login("kwaliteit1"));
+    assert.equal(pas.status,200,JSON.stringify(pas.body));
+    assert.deepEqual([...pas.body.batches].sort(),[...nrs].sort());
+    assert.ok(pas.body.regels.some((r:any)=>r.veld==="KET-DRUK"),"F6-148-K10 meting van de gekoppelde parameter in het lotpaspoort");
+    const {rows:[link]}=await beheerDb.query(`SELECT count(*)::int AS n, count(*) FILTER (WHERE r.baseline='start')::int AS start FROM fabriek.stapregistratie s
+      JOIN fabriek.batch b ON b.id=s.batch_id JOIN fabriek.control_recipe_execution_link l ON l.stapregistratie_id=s.id
+      JOIN fabriek.control_recipe_revision r ON r.id=l.revision_id WHERE b.batchnummer=ANY($1)`,[nrs]);
+    assert.deepEqual([link.n,link.start],[4,4],"F6-148-K10 iedere registratie gekoppeld aan de startbaseline");
+
+    // K11 audit en historie op persoonlijke naam.
+    const naam=async(sql:string,args:unknown[])=>(await beheerDb.query(sql,args)).rows.map(r=>r.n);
+    const {rows:audit}=await beheerDb.query(`SELECT c.tabel,c.actor_origin,g.gebruikersnaam FROM fabriek.config_log c LEFT JOIN fabriek.gebruiker g ON g.id=c.actor_user_id
+      WHERE c.nieuw->>'recipe_version_id'=$1 OR c.record_id=$1::uuid`,[v]);
+    assert.ok(audit.length>0 && audit.every(a=>a.actor_origin==="personal"),"F6-148-K11 receptinhoud en levenscyclus uitsluitend persoonlijk geaudit");
+    assert.deepEqual([...new Set(audit.filter(a=>a.tabel!=="master_recipe_version").map(a=>a.gebruikersnaam))],["mes.engineer"],"F6-148-K11 receptinhoud door de Process Engineer");
+    for (const t of ["recipe_procedural_element","recipe_step_binding","recipe_parameter_binding","recipe_parameter_limit","recipe_instruction","recipe_equipment_requirement","recipe_personnel_requirement","recipe_lot_rule","recipe_change_request"])
+      assert.ok(audit.some(a=>a.tabel===t),"F6-148-K11 audit voor "+t);
+    assert.deepEqual((await naam("SELECT g.gebruikersnaam AS n FROM fabriek.recipe_review_decision d JOIN fabriek.gebruiker g ON g.id=d.reviewer_id WHERE d.round_id=$1 ORDER BY 1",[round])),["mes.eng.approver","mes.manager","mes.quality.approver"]);
+    assert.deepEqual(await naam("SELECT g.gebruikersnaam AS n FROM fabriek.recipe_release r JOIN fabriek.gebruiker g ON g.id=r.released_by WHERE r.id=$1",[rel]),["mes.eng.approver"]);
+    assert.deepEqual(await naam("SELECT DISTINCT g.gebruikersnaam AS n FROM fabriek.job_dispatch d JOIN fabriek.gebruiker g ON g.id=d.released_by WHERE d.job_order_id=ANY($1::uuid[])",[jobs.map(j=>j.id)]),[prefix+"supervisor"]);
+    assert.deepEqual(await naam(`SELECT h.to_status||':'||g.gebruikersnaam AS n FROM fabriek.job_order_status_history h JOIN fabriek.gebruiker g ON g.id=h.changed_by
+      WHERE h.job_order_id=$1 ORDER BY h.change_no`,[jobs[0].id]),["planned:"+prefix+"planner","dispatched:"+prefix+"supervisor","in_execution:operator.a","completed:operator.a"]);
+    assert.deepEqual(await naam(`SELECT h.to_status||':'||g.gebruikersnaam AS n FROM fabriek.work_request_status_history h JOIN fabriek.gebruiker g ON g.id=h.changed_by
+      WHERE h.work_request_id=$1 ORDER BY h.change_no DESC LIMIT 1`,[wr.id]),["lot_formed:ploegleider1"],"F6-148-K11 lotvorming in de historie van het work request");
+    // K12 na de keten: geen nieuw werk buiten de werkvrijgave (D130/L4).
+    const dagplan=await verzoek("POST","/planning/batches",pl,{dag:"2027-06-01",aantal:1,productId:product});
+    assert.ok([403,409].includes(dagplan.status),"F6-148-K12 geen batch buiten de werkvrijgave: "+JSON.stringify(dagplan.body));
+    assert.equal((await beheerDb.query("SELECT count(*)::int AS n FROM fabriek.batch WHERE geplande_dag='2027-06-01'")).rows[0].n,0);
+  });
+});

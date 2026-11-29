@@ -334,3 +334,18 @@ Testscenario's na besluit: batch volgt zijn Control Recipe ook na routewijziging
 | Blijft | Stappen plannen (ook de lotstap voor bestaande voorstellen), Dagoverzicht, Batchroute, capaciteit per stap en afwijkende dagen, etiketten. PoC-lotvorming met precies 4 batches alleen nog voor batches zonder Control Recipe (al in 0185). |
 | Schermen | Portaal Planning: knoppen "Batches plannen" (kop en per dag) en "Nieuw lotvoorstel" en "Aanpassen" weg; uitleg verwijst naar Productieorders en werkvrijgave en naar de lotstap. Menunaam "Batches plannen" blijft (D68); hernoemen is een open voorstel. Hulpteksten bijgewerkt. |
 | Tests | API- en Chrome-tests die plannerbatches of lotvoorstellen via API of scherm maakten, maken ze nu als eigenaarfixture; per pad blijft een weigeringstest (planner 409, operator/kwaliteit/engineer 403). De bedrijfsregels van bestaande plannerbatches en voorstellen (nummering, volgorde, vervallen, vrijgave voor PS1, afwijken met reden, gebruikt, capaciteit) blijven getest. |
+
+## 22. Ontwerp #148: geïntegreerde ketenregressie MBR → productie-uitvoering (A02)
+
+Stand (29 november 2026, schema 0186). Alle fase-6-regels zijn per onderdeel getest, met vrijgegeven recepten als eigenaarfixture. A02 vraagt één regressie die de hele keten door de echte, persoonlijke paden loopt. Niet iedere test hoeft de keten te doorlopen.
+
+| Onderdeel | Keuze |
+|---|---|
+| Vorm | Eén API-regressie `#148 ketenregressie` in `api/test/api.test.ts` (API met de beperkte `mes_app`-verbinding, persoonlijke sessies en wachtwoordbevestiging), plus twee Chrome-scenario's in `portaal/e2e/planning.mjs`. Geen nieuwe testsuite of CI-label. |
+| Eigenaarfixture (alleen stamgegevens) | Fictieve accounts met rollen, eenheid kg, gebied met middel, middelklasse en capaciteitseigenschap, kwalificatie van de operator, een invoerveld in de tweede processtap. Dat zijn stamgegevens uit fase 2 en 4; geen receptinhoud, vrijgave, planning of uitvoering. |
+| Keten via de API | Masterrecept met procedure (twee receptfasen, gekoppeld aan PS1 en PS2), parameter met doel en procesgrens gekoppeld aan het invoerveld, bevestigingsplichtige instructie, middelen- en personeelsvereiste, formule, lotnorm 3 met goedkeuring; MOC met impact; beoordeling door Engineering, Production en Quality; formele vrijgave. Productieorder, vrijgave voor planning, work request (lot) en drie job orders; middel en uitvoerder per job order; waarschuwingen; werkvrijgave met wachtwoord en batchnummer; Control Recipe. Start van twee batches in PS1 (instructie bevestigen, startbaseline, kwalificatie), meting in PS2 met receptgrens; derde job order geannuleerd. Lot uit het work request in de lotstap: afwijking (2 van 3) met reden, operator geweigerd, ploegleider met wachtwoord. |
+| Controle traceerbaarheid en audit | Lot-Control Recipe (samenstelling met batch, job order, Control Recipe-revisie en MBR-versie); lotpaspoort met de batches; job order- en work request-historie op persoonlijke naam; vrijgave op naam van de ploegleider; receptbeoordeling en vrijgave op naam; persoonlijke audit in `config_log` voor de receptinhoud; registraties gekoppeld aan de startbaseline. |
+| Chrome-scenario 1 | Lot uit een work request in het invoerscherm (lotstap): kaart met het work request, afwijking van de norm, reden verplicht, goedkeuring door de ploegleider met wachtwoord; resultaat in de database. |
+| Chrome-scenario 2 | Bezetting batch met een complexe schaalregel: proefberekening vóór de vrijgave en de herleiding na de vrijgave. |
+
+Test-ID's: F6-148-K01–K12 (API) en F6-148-C1/C2 (Chrome). Bestaande regressies blijven ongewijzigd.
