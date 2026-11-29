@@ -161,6 +161,7 @@ export const PORTALEN: Portaal[] = [
     { pad: "doorlooptijden", naam: "Doorlooptijden", toegestaan: () => heeftRecht("execution.read","analysis.execution.read") },
     { pad: "week", naam: "Productie per week", toegestaan: () => heeftRecht("execution.read","analysis.execution.read") },
     { pad: "correcties", naam: "Correcties", toegestaan: () => heeftRecht("execution.correct","analysis.execution.read") },
+    { pad: "offline-invoer", naam: "Offline invoer ter beoordeling", toegestaan: () => heeftRecht("execution.correct") },
     { pad: "overdracht", naam: "Ploegoverdracht", toegestaan: () => heeftRecht("handover.read") },
     { pad: "stilstand", naam: "Stilstand", toegestaan: () => lees() && heeftRecht("downtime.read","maintenance.downtime.read") },
     { pad: "middelstilstand", naam: "Actuele middelstilstand", toegestaan: () => lees() && magMiddelstilstand() },

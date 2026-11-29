@@ -9,6 +9,7 @@ import * as productie from "./productie/schermen";
 import * as beheer from "./beheer/schermen";
 import * as planning from "./planning/schermen";
 import { werkvrijgave, batchBezetting } from "./planning/werkvrijgave";
+import { offlineInvoer } from "./productie/offlineinvoer";
 import * as engineering from "./engineering/schermen";
 import { middelen } from "./maintenance/middelen";
 import { capaciteiten, middelenstatus, werkstationkoppelingen, middelstilstand } from "./maintenance/inzetbaarheid";
@@ -298,6 +299,7 @@ async function route() {
       case "doorlooptijden": return productie.doorlooptijden();
       case "week": return productie.perWeek();
       case "correcties": return productie.correcties();
+      case "offline-invoer": return offlineInvoer();
       case "overdracht": return productie.overdracht(a);
       case "stilstand": return productie.stilstand();
       case "middelstilstand": if (actueel()) return middelstilstand(); return;
