@@ -1,0 +1,98 @@
+# Control Recipes en productie-uitvoering — ontwerpcontract fase 6 (#120.1)
+
+Status: concept, 29 november 2026. Besluitpunten C1–C7 (§12) wachten op de opdrachtgever; DDL die ervan afhangt wacht daarop. Leidend: D89 (A06, A07, P05, P06, P07, P11, P12, R04, R05, R07, R11, T05, M04, M11, M12), D98, D99, D106, D110, D119–D123. ISA-88 en ISA-95 zijn architectuurkader; de keuzes hieronder zijn projectbesluiten, geen letterlijke normverplichtingen. Geen conformiteitsclaim.
+
+Fase-6-scope (ROADMAP): #120 Control Recipes, revisies, batchstart en geautoriseerde wijzigingen; #142 receptberekeningen en eenheidsconversie; #121 procedure-uitvoering, instructies, kwalificaties, middelen en ISA-88-statussen; #122 offline geldigheid, synchronisatie en Production Execution-portaal; #104 routeversies en lotvorming; #147 integratie dagplanning; #105 productafhankelijke lotgrootte; #148 ketenregressie MBR → uitvoering; DOC6 handleidingen. Dit contract ontwerpt #120 en de raakvlakken met #121, #122, #142 en #147; die krijgen elk een eigen ontwerpstap.
+
+## 1. Gap-analyse (schema 0171)
+
+| Onderwerp | Nu | Gat |
+|---|---|---|
+| Werkvrijgave | `job_dispatch` legt exacte receptvrijgave, hoeveelheid, eenheid en venster vast; batchnummer bij eerste vrijgave (D122/D123) | Geen Control Recipe; geen afgeleide parameters, materialen of middelen per batch |
+| Masterrecept | Procedure (4 niveaus), parameters met vijf voorwaardecategorieën, referentieformule, materiaalvereisten fixed/linear, schaalregels en -expressies (definitie, geen evaluatie), middel-, personeels- en instructievereisten, lotregel, compatibiliteit; MOC en formele vrijgave (fase 2) | Inhoud wordt nergens per batch toegepast |
+| Uitvoering | Oude route per product (`product_stap`, PS1–PS18), `stapregistratie` per processtap, `waarde` per `veld` met grenzen uit `veld_product`, `grondstof_gebruik` | Geen koppeling tussen procedure-elementen/parameters van het recept en processtappen/velden (T05, M04) |
+| Startroutes | (a) batch uit werkvrijgave, bewaakt (D120); (b) plannerbatch uit de dagplanning zonder job order (`execution_plan_legacy_batches`); (c) ongeplande batch door operator of ploegleider (`execution_create_legacy_batch`, permission `execution.batch.create`, ook vanuit de offline wachtrij `POST /batches`) | (b) en (c) starten zonder werkvrijgave en zonder Control Recipe (D98) |
+| Start | Toetst actieve, niet verlopen vrijgave en niet ingetrokken recept | Geen kwalificatie- of toewijzingstoets (R-F5-02) |
+| Lot | `work_request` = toekomstig lot; status `lot_formed` geweigerd tot fase 6; lotvorming via oude lotfuncties | Geen lot-Control Recipe, geen lotvorming vanuit het work request (#104/#105) |
+| Offline | Wachtrij op het invoerscherm; server valideert bij ontvangst; oudere wachtrijen blijven geldig (D18) | Geen vooraf vastgelegde geldigheid per batch (R11, P12, #122) |
+
+## 2. Uitgangspunten
+
+- Iedere nieuwe batch uit werkvrijgave krijgt een eigen Control Recipe (A06), afgeleid uit exact de vrijgegeven MBR-revisie van de job order. Een nieuwe MBR-revisie verandert een bestaande Control Recipe niet (A07).
+- Afleiden bij werkvrijgave, definitief vastleggen bij batchstart (R04): tussen vrijgave en start kan intrekking en hervrijgave een nieuwe revisie opleveren; na start alleen gecontroleerde wijziging (R05).
+- Alle regels in de database (D9, M12); `mes_app` zonder tabelrechten, alleen smalle SECURITY DEFINER-functies met persoonlijke actor.
+- Geen verzonnen historische koppelingen: bestaande batches, registraties en metingen krijgen géén Control Recipe achteraf (M05, D99).
+- Uitvoering blijft feitelijk vastleggen wat gebeurde; de Control Recipe zegt wat moest. Afwijking is een feit, geen fout in de opslag.
+
+## 3. Voorgestelde entiteiten (concept, cardinaliteiten vóór DDL definitief)
+
+| Entiteit | Betekenis | Kern | Relaties |
+|---|---|---|---|
+| `control_recipe` | Identiteit van de Control Recipe van één batch | UUID, code `CR-JJJJ-NNNN`, `job_order_id` (uniek), `batch_id` (uniek, zodra bekend) | 1:1 job order; 1..n revisies |
+| `control_recipe_revision` | Onveranderlijke inhoudsstand | revisienummer, bron (`dispatch`, `change`), `job_dispatch_id` of `control_recipe_change_id`, `recipe_release_id`, geschaalde basis (hoeveelheid + eenheid), aangemaakt door/op, `fixed_at` (bij start) | Precies één actieve revisie per Control Recipe; vorige revisies blijven |
+| `control_recipe_parameter` | Parameter met voorwaarden zoals toegepast | `recipe_parameter_id`, datatype, eenheid, vijf voorwaardecategorieën als exacte waarden, bron per waarde (vast, geschaald, regel) | n per revisie |
+| `control_recipe_material` | Materiaalvereiste zoals toegepast | `recipe_material_requirement_id`, materiaalversie, richting, geschaalde hoeveelheid + eenheid, toegepaste regel/conversieversie | n per revisie |
+| `control_recipe_equipment` | Middelen zoals toegewezen | `recipe_equipment_requirement_id`, toegewezen equipment uit `job_order_equipment_plan` op het vrijgavemoment | n per revisie |
+| `control_recipe_personnel` | Personeelsvereiste en toewijzing | `recipe_personnel_requirement_id`, kwalificatiecode, aantal, toegewezen personen uit `job_order_personnel_plan` | n per revisie |
+| `control_recipe_calculation` | Reproduceerbare berekening (#142) | regel- en conversieversies, invoerwaarden met eenheid, afronding, uitkomst | n per revisie |
+| `control_recipe_change` | Gecontroleerde wijziging na start | reden, type, aanvrager, beoordelaar, wachtwoordbevestiging, toepassingsmoment, status | 0..n per Control Recipe; levert een nieuwe revisie |
+| `control_recipe_execution_link` | Welke revisie gold bij welke registratie | `stapregistratie_id` / meting, `control_recipe_revision_id` | Historische koppeling vanaf start (M06) |
+
+Lot-Control Recipe (#104/#105) volgt in een eigen ontwerpstap: toegepaste lotnorm, werkelijk aantal, afwijkingsreden en gemengde revisies (R07, R08).
+
+## 4. Statusovergangen
+
+- `control_recipe_revision`: aangemaakt bij vrijgave (`provisional`) → vastgelegd bij start (`fixed`); bij intrekking vóór start `superseded` en bij hervrijgave een nieuwe revisie; na start alleen `control_recipe_change` → nieuwe revisie `fixed` met toepassingsmoment.
+- Job order: `dispatched → in_execution` bij start (fase 5), `in_execution → completed` bij afronding van de batchroute (#121); job response blijft projectie op batch en historie tot een eigen ontwerp (#121).
+- ISA-88-batchstatus (P07) voor de batch: idle/running/held/complete/aborted afgeleid van bestaande batch- en stapstatussen; hold als operationele blokkade (P09) in #121. Geen procesbesturing.
+
+## 5. Afleiding en schaling (#142)
+
+- Basis: geplande hoeveelheid van de job order ten opzichte van de referentieformule van de MBR-revisie, in dezelfde eenheid (fase 5 dwingt gelijke eenheid af).
+- Fixed blijft vast; linear schaalt exact met de verhouding (`numeric`, geen float); overige regels alleen als de vrijgegeven regelversie en de invoer volledig en dimensioneel geldig zijn (D106). Ontbrekende invoer, cyclus, buitenbereik of ongedefinieerde uitkomst → geen vrijgave (blokkade), geen stille terugval.
+- Afronding expliciet per regel; resultaat en alle invoer reproduceerbaar opgeslagen; nooit achteraf herberekenen.
+
+## 6. Koppeling met de bestaande uitvoering (T05, M04)
+
+Het invoerscherm registreert per processtap (PS1–PS18) en per veld. Het recept kent procedure-elementen en parameters. Zonder koppeling kan de Control Recipe niet bepalen welke grens bij welke meting hoort. Zie besluitpunt C2.
+
+## 7. Omschakeling oude routes (#120, D98, D120)
+
+- Operatorroute (c): sluiten voor nieuwe ongeplande batches; spoedwerk via spoedvrijgave (fase 5). Oudere offline wachtrijen met `POST /batches` (D18) vragen een overgangsregel (C4).
+- Plannerbatches uit de dagplanning (b): starten nu zonder werkvrijgave. Afschaffen van die start raakt de dagplanning (D120) en hoort bij #147 (C5).
+- Historische en gestarte batches blijven ongewijzigd werken en zichtbaar; geen automatische omzetting naar job orders (D120, M05).
+
+## 8. Startvoorwaarden
+
+Bij start (server, database) aanvullend op fase 5: Control Recipe-revisie aanwezig en geldig; toegewezen middelen beschikbaar (status, niet geblokkeerd); operator voldoet aan de kwalificatie (R-F5-02, C6); eerste stap volgens de route. Na start wordt de revisie `fixed` en gekoppeld aan de eerste registratie.
+
+## 9. Wijzigingen tijdens uitvoering (R05, P11)
+
+Wijziging van een vastgelegde Control Recipe alleen via `control_recipe_change`: reden, wie, wanneer, toepassingsmoment (vanaf welke stap of registratie), persoonlijke bevestiging. Geen wijziging van feitelijke registraties; eerdere registraties blijven aan hun revisie gekoppeld. Rollen en vierogen: C7.
+
+## 10. Rechten, transacties en historie
+
+- Nieuwe permissions (voorstel): `control_recipe.read`, `control_recipe.change.request`, `control_recipe.change.approve`. Geen nieuwe rechten voor technische beheerrollen (P03). Afleiding draait binnen `work_release_confirmed` (zelfde transactie, zelfde lockvolgorde); geen afzonderlijke app-functie.
+- Alle Control Recipe-tabellen onveranderlijk na insert, behalve `fixed_at`/status via één gecontroleerde overgang; audit via bestaande `config_log`-triggers.
+- Leesprojecties per gebied en product (zoals 0167/0170); buiten scope geen inhoud.
+
+## 11. Acceptatiecriteria (voorgestelde test-ID's)
+
+- F6-120-A: vrijgave maakt exact één Control Recipe met revisie 1 uit de juiste MBR-revisie; fixed/linear exact; blokkade bij ontbrekende of ongeldige schaalinvoer; hervrijgave levert nieuwe revisie, oud blijft; start legt revisie vast; nieuwe MBR-revisie verandert niets.
+- F6-120-N: geen directe tabeltoegang; geen Control Recipe buiten scope; geen wijziging na start zonder change; operatorroute gesloten (C4); geen start zonder Control Recipe voor nieuw werk; kwalificatie-/middeltoets bij start (C6).
+- F6-120-C: gelijktijdige vrijgave en start; teruggedraaide transactie laat geen Control Recipe achter.
+- F6-120-H: historische batches zonder Control Recipe onveranderd; upgrade 0035/0129 → nieuw schema zonder verzonnen koppelingen.
+- F5-119-I blijft groen en wordt uitgebreid met Control Recipe en uitvoering; #148 ketenregressie van masterrecept tot traceerbaarheid.
+- Windows-praktijkacceptatie fasen 4–6 (D119).
+
+## 12. Besluitpunten
+
+| # | Vraag | Opties | Voorstel |
+|---|---|---|---|
+| C1 | Wanneer ontstaat de Control Recipe? | (a) bij werkvrijgave, definitief bij start (R04); (b) pas bij start | (a): de vloer ziet bij vrijgave al wat moet, blokkades (schaling) komen vóór de start aan het licht |
+| C2 | Hoe hangt de uitvoering (PS1–PS18, velden) aan het recept? | (a) expliciete koppeltabel procedure-element ↔ processtap en parameter ↔ veld per MBR-revisie, onderdeel van de vrijgavevalidatie; (b) uitvoering volledig vervangen door procedure-elementen (nieuw invoerscherm); (c) Control Recipe zonder koppeling, alleen ter informatie | (a): behoudt het werkende invoerscherm (M11), maakt grenzen per batch uit de Control Recipe mogelijk, (b) later per stap |
+| C3 | Welke schaalregels in fase 6? | (a) fixed en linear, overige regels blokkeren vrijgave tot ondersteund; (b) ook de bestaande expressies (D106) evalueren | (a) eerst, (b) als vervolgstap binnen #142 met eigen tests |
+| C4 | Operatorroute voor ongeplande batches sluiten | (a) direct bij de migratie: nieuwe `POST /batches` geweigerd, behalve wachtrij-invoer die aantoonbaar vóór het omschakelmoment is aangemaakt (apparaattijd + pc, D18); (b) direct en volledig, wachtrij-invoer als conflict ter beoordeling; (c) via instelling per fabriek | (b): veilig en eenvoudig; conflicten zijn zichtbaar en beoordeelbaar, er gaat niets stil verloren |
+| C5 | Plannerbatches uit de dagplanning (zonder job order) | (a) blijven startbaar tot #147; (b) starten alleen nog na werkvrijgave (dagplanning maakt dan job orders); (c) dagplanning stopt met nieuwe batches | (a) in #120, (b) uitwerken in #147 met afzonderlijke toestemming (raakt D120) |
+| C6 | Kwalificatie en toewijzing bij start (R-F5-02) | (a) blokkeren als de operator de vereiste kwalificatie mist; toewijzing uit de personeelsplanning alleen waarschuwen; (b) beide blokkeren; (c) alleen waarschuwen | (a): veilig zonder dat elke ploegwissel een herplanning vraagt |
+| C7 | Wie wijzigt een gestarte Control Recipe? | (a) aanvraag door ploegleider, goedkeuring door Quality of Process Engineering (vierogen), beide met wachtwoord; (b) ploegleider alleen, met wachtwoord en reden | (a) voor parameters en materialen; (b) alleen voor niet-kritische instructies, als het recept dat toestaat |
