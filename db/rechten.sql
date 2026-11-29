@@ -1131,6 +1131,17 @@ BEGIN
  END IF;
 END $$;
 
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=185) THEN
+   -- Routehulpen zoals route()/in_route(): de werkvoorraad (invoker) gebruikt ze als de app.
+   GRANT EXECUTE ON FUNCTION fabriek.batch_route(uuid),fabriek.batch_has_control_recipe(uuid),fabriek.batch_in_route(uuid,uuid),
+     fabriek.batch_route_vorige(uuid,uuid),fabriek.batch_route_eerste(uuid) TO mes_app;
+   GRANT EXECUTE ON FUNCTION fabriek.work_request_lot_candidates(),fabriek.work_request_form_lot(uuid,uuid,text,text,text,uuid,uuid,uuid),
+     fabriek.lot_control_recipe_read(text) TO mes_app;
+ END IF;
+END $$;
+
 -- D100: controleer de geïnstalleerde SECURITY DEFINER-interface, niet alleen broncode.
 -- Een afwijkende eigenaar wordt niet automatisch gewijzigd: IT moet dit beoordelen.
 DO $$

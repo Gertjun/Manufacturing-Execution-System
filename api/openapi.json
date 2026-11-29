@@ -21349,6 +21349,721 @@
         }
       }
     },
+    "/lots/work-requests": {
+      "get": {
+        "tags": [
+          "lots"
+        ],
+        "description": "Open work requests met voltooide batches met Control Recipe, met wat er nog ontbreekt voor lotvorming.",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {},
+                    "additionalProperties": true
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/lots/work-requests/{id}": {
+      "post": {
+        "tags": [
+          "lots"
+        ],
+        "description": "Lot vormen uit alle voltooide batches van het work request. Herhaald lot-id geeft de vastgelegde uitkomst.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "registratieId",
+                  "lotnummer",
+                  "reden",
+                  "wachtwoord"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Id voor het lot, door het apparaat gemaakt"
+                  },
+                  "registratieId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Id voor de registratie van de lotstap"
+                  },
+                  "lotnummer": {
+                    "type": "string",
+                    "pattern": "^L-[0-9]{4}-[0-9]{4}$",
+                    "example": "L-2026-0042"
+                  },
+                  "reden": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 2000,
+                    "nullable": true
+                  },
+                  "wachtwoord": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "nullable": true
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    },
+                    "registratie": {
+                      "allOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "id",
+                            "stapcode",
+                            "stapnaam",
+                            "niveau",
+                            "batchnummer",
+                            "lotnummer",
+                            "poging",
+                            "herbewerking_start",
+                            "reden",
+                            "status",
+                            "operator",
+                            "pc",
+                            "gestart_op",
+                            "afgerond_op"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "stapcode": {
+                              "type": "string"
+                            },
+                            "stapnaam": {
+                              "type": "string"
+                            },
+                            "niveau": {
+                              "type": "string"
+                            },
+                            "batchnummer": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "lotnummer": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "poging": {
+                              "type": "integer"
+                            },
+                            "herbewerking_start": {
+                              "type": "boolean"
+                            },
+                            "reden": {
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "status": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "open"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "afgerond"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "afgebroken"
+                                  ]
+                                }
+                              ]
+                            },
+                            "operator": {
+                              "type": "string"
+                            },
+                            "pc": {
+                              "type": "string"
+                            },
+                            "gestart_op": {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            "afgerond_op": {
+                              "type": "string",
+                              "format": "date-time",
+                              "nullable": true
+                            },
+                            "product": {
+                              "description": "Productcode van de batch of het lot (D55)",
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "afgerond_door": {
+                              "description": "Wie de stap afrondde; kan een ander zijn dan wie startte (#55). Leeg vóór 0.39.0.",
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "afgerond_pc": {
+                              "description": "Pc waarop de stap werd afgerond (#55)",
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "nageleverd_door": {
+                              "description": "Gebruiker die de stap van papier nainvoerde (#75); leeg als hij gewoon is ingevoerd",
+                              "type": "string",
+                              "nullable": true
+                            },
+                            "nageleverd_reden": {
+                              "type": "string",
+                              "nullable": true
+                            }
+                          }
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "velden",
+                            "grondstoffen"
+                          ],
+                          "properties": {
+                            "velden": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "code",
+                                  "naam",
+                                  "soort",
+                                  "eenheid",
+                                  "grens_min",
+                                  "grens_max",
+                                  "tolerantie",
+                                  "tolerantie_soort",
+                                  "verplicht",
+                                  "waarde"
+                                ],
+                                "properties": {
+                                  "code": {
+                                    "type": "string"
+                                  },
+                                  "naam": {
+                                    "type": "string"
+                                  },
+                                  "soort": {
+                                    "type": "string"
+                                  },
+                                  "eenheid": {
+                                    "type": "string",
+                                    "nullable": true
+                                  },
+                                  "grens_min": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "grens_max": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "tolerantie": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "tolerantie_soort": {
+                                    "type": "string"
+                                  },
+                                  "verplicht": {
+                                    "type": "boolean"
+                                  },
+                                  "decimalen": {
+                                    "type": "integer",
+                                    "description": "Aantal decimalen bij het tonen; leeg = automatisch",
+                                    "nullable": true
+                                  },
+                                  "gemeten_door": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "productie"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "kwaliteit"
+                                        ]
+                                      }
+                                    ],
+                                    "description": "Wie meet (sinds 0.37.0, #64)"
+                                  },
+                                  "recept": {
+                                    "type": "object",
+                                    "required": [
+                                      "parameter",
+                                      "doelwaarde",
+                                      "bediening_min",
+                                      "bediening_max",
+                                      "procesgrens_min",
+                                      "procesgrens_max",
+                                      "specificatie_min",
+                                      "specificatie_max",
+                                      "regelgrens_min",
+                                      "regelgrens_max"
+                                    ],
+                                    "properties": {
+                                      "parameter": {
+                                        "type": "string"
+                                      },
+                                      "doelwaarde": {
+                                        "type": "number",
+                                        "nullable": true
+                                      },
+                                      "bediening_min": {
+                                        "type": "number",
+                                        "nullable": true
+                                      },
+                                      "bediening_max": {
+                                        "type": "number",
+                                        "nullable": true
+                                      },
+                                      "procesgrens_min": {
+                                        "type": "number",
+                                        "nullable": true
+                                      },
+                                      "procesgrens_max": {
+                                        "type": "number",
+                                        "nullable": true
+                                      },
+                                      "specificatie_min": {
+                                        "type": "number",
+                                        "nullable": true
+                                      },
+                                      "specificatie_max": {
+                                        "type": "number",
+                                        "nullable": true
+                                      },
+                                      "regelgrens_min": {
+                                        "type": "number",
+                                        "nullable": true
+                                      },
+                                      "regelgrens_max": {
+                                        "type": "number",
+                                        "nullable": true
+                                      }
+                                    },
+                                    "description": "Receptwaarden uit de Control Recipe-revisie van deze registratie (#120.7); alleen bij een gekoppeld veld van een batch met Control Recipe"
+                                  },
+                                  "waarde": {
+                                    "type": "object",
+                                    "required": [
+                                      "id",
+                                      "setting",
+                                      "gemeten",
+                                      "markering",
+                                      "gecorrigeerd",
+                                      "ingevoerd_op"
+                                    ],
+                                    "properties": {
+                                      "id": {
+                                        "type": "string",
+                                        "format": "uuid"
+                                      },
+                                      "setting": {
+                                        "type": "number",
+                                        "nullable": true
+                                      },
+                                      "gemeten": {
+                                        "type": "number"
+                                      },
+                                      "markering": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "ok"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "buiten_tolerantie"
+                                            ]
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "buiten_grens"
+                                            ]
+                                          }
+                                        ]
+                                      },
+                                      "gecorrigeerd": {
+                                        "type": "boolean"
+                                      },
+                                      "ingevoerd_op": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                      }
+                                    },
+                                    "nullable": true
+                                  }
+                                }
+                              }
+                            },
+                            "grondstoffen": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "code",
+                                  "naam",
+                                  "eenheid",
+                                  "verplicht",
+                                  "gebruik"
+                                ],
+                                "properties": {
+                                  "code": {
+                                    "type": "string"
+                                  },
+                                  "naam": {
+                                    "type": "string"
+                                  },
+                                  "eenheid": {
+                                    "type": "string",
+                                    "nullable": true
+                                  },
+                                  "verplicht": {
+                                    "type": "boolean"
+                                  },
+                                  "gebruik": {
+                                    "type": "object",
+                                    "required": [
+                                      "id",
+                                      "partij",
+                                      "hoeveelheid",
+                                      "gecorrigeerd",
+                                      "ingevoerd_op"
+                                    ],
+                                    "properties": {
+                                      "id": {
+                                        "type": "string",
+                                        "format": "uuid"
+                                      },
+                                      "partij": {
+                                        "type": "string"
+                                      },
+                                      "hoeveelheid": {
+                                        "type": "number",
+                                        "nullable": true
+                                      },
+                                      "gecorrigeerd": {
+                                        "type": "boolean"
+                                      },
+                                      "ingevoerd_op": {
+                                        "type": "string",
+                                        "format": "date-time"
+                                      }
+                                    },
+                                    "nullable": true
+                                  }
+                                }
+                              }
+                            },
+                            "keuring": {
+                              "type": "object",
+                              "required": [
+                                "id",
+                                "status",
+                                "reden",
+                                "besloten_door",
+                                "besloten_op"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "status": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "open"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "vrijgegeven"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "herbewerken"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "afgekeurd"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "reden": {
+                                  "type": "string",
+                                  "nullable": true
+                                },
+                                "besloten_door": {
+                                  "type": "string",
+                                  "nullable": true
+                                },
+                                "besloten_op": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "nullable": true
+                                }
+                              },
+                              "nullable": true
+                            },
+                            "conflicten": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "id",
+                                  "soort",
+                                  "code",
+                                  "bestaand",
+                                  "bestaand_door",
+                                  "bestaand_op",
+                                  "nieuw",
+                                  "nieuw_door",
+                                  "nieuw_op",
+                                  "wie_kiest"
+                                ],
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "format": "uuid"
+                                  },
+                                  "soort": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "waarde"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "grondstof"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "code": {
+                                    "type": "string",
+                                    "description": "Veldcode of grondstofcode"
+                                  },
+                                  "bestaand": {
+                                    "type": "string",
+                                    "description": "Wat er nu staat, als tekst"
+                                  },
+                                  "bestaand_door": {
+                                    "type": "string",
+                                    "nullable": true
+                                  },
+                                  "bestaand_op": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  "nieuw": {
+                                    "type": "string",
+                                    "description": "De tweede invoer, als tekst"
+                                  },
+                                  "nieuw_door": {
+                                    "type": "string"
+                                  },
+                                  "nieuw_op": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  "wie_kiest": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "ploegleider"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "kwaliteit"
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                }
+                              },
+                              "description": "Open conflicten in deze stap (sinds 0.52.0, #85)"
+                            },
+                            "control_recipe": {
+                              "description": "Control Recipe-revisie die voor deze registratie geldt (#120.7); leeg zonder Control Recipe",
+                              "type": "object",
+                              "required": [
+                                "code",
+                                "revisie",
+                                "baseline",
+                                "actuele_revisie"
+                              ],
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "revisie": {
+                                  "type": "integer"
+                                },
+                                "baseline": {
+                                  "type": "string"
+                                },
+                                "actuele_revisie": {
+                                  "type": "integer"
+                                },
+                                "instructies": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "code",
+                                      "element",
+                                      "receptfase",
+                                      "tekst",
+                                      "bevestigen",
+                                      "bevestigd_op",
+                                      "bevestigd_door"
+                                    ],
+                                    "properties": {
+                                      "code": {
+                                        "type": "string"
+                                      },
+                                      "element": {
+                                        "type": "string"
+                                      },
+                                      "receptfase": {
+                                        "type": "boolean"
+                                      },
+                                      "tekst": {
+                                        "type": "string"
+                                      },
+                                      "bevestigen": {
+                                        "type": "boolean"
+                                      },
+                                      "bevestigd_op": {
+                                        "type": "string",
+                                        "nullable": true
+                                      },
+                                      "bevestigd_door": {
+                                        "type": "string",
+                                        "nullable": true
+                                      }
+                                    }
+                                  },
+                                  "description": "Instructies van deze stap uit de geldende revisie (#121/U1); bevestigingsplichtige moeten vóór het afronden bevestigd zijn"
+                                },
+                                "middelen": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "eis",
+                                      "middel",
+                                      "status"
+                                    ],
+                                    "properties": {
+                                      "eis": {
+                                        "type": "string"
+                                      },
+                                      "middel": {
+                                        "type": "string"
+                                      },
+                                      "status": {
+                                        "type": "string"
+                                      }
+                                    }
+                                  },
+                                  "description": "Toegewezen middelen voor deze receptfase met actuele status (#121/U2)"
+                                },
+                                "vastgehouden": {
+                                  "type": "boolean",
+                                  "description": "De ploegleider houdt de batch vast; geen nieuwe stap (#121/U3)"
+                                }
+                              },
+                              "nullable": true
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/lots/": {
       "post": {
         "tags": [

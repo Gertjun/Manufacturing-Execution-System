@@ -3762,6 +3762,29 @@ describe("#121 procedure-uitvoering API (instructies, vasthouden, ISA-88-status,
     assert.ok(mijn.body.some((z:any)=>z.batchnummer===nr&&z.reason==="Fictief: geweigerd"&&z.status==="open"&&!("payload" in z)));
     assert.equal((await verzoek("GET","/conflicten/offline-invoer/mijn",sv)).body.some((z:any)=>z.batchnummer===nr),false);
   });
+
+  test("#104/#105 lot uit een work request in de lotstap (D130)", async () => {
+    const opa=await login("operator.a","PC-01");
+    const {rows:[wr]}=await beheerDb.query(`SELECT w.id,w.code,w.nominal_batch_count FROM fabriek.work_request w JOIN fabriek.job_order j ON j.work_request_id=w.id
+       JOIN fabriek.recipe_release r ON r.id=w.norm_recipe_release_id JOIN fabriek.master_recipe m ON m.id=r.master_recipe_id
+      WHERE m.code='CR121-MAIN' AND j.status='completed' AND w.status='planned' LIMIT 1`);
+    assert.ok(wr,"work request met voltooide batch uit de #121-test");
+    assert.equal((await verzoek("GET","/lots/work-requests")).status,401);
+    const lijst=await verzoek("GET","/lots/work-requests",opa);
+    assert.equal(lijst.status,200,JSON.stringify(lijst.body));
+    const k=lijst.body.find((x:any)=>x.work_request_id===wr.id);
+    assert.deepEqual([k.blockers,k.batches.map((b:any)=>b.ready),k.approval_required],[[],[true],false]);
+    const body={id:randomUUID(),registratieId:randomUUID(),lotnummer:"L-2026-8201",reden:null,wachtwoord:null};
+    const zonder=await verzoek("POST",`/lots/work-requests/${wr.id}`,opa,body);
+    assert.equal(zonder.status,422,JSON.stringify(zonder.body)); assert.match(zonder.body.fout,/1 batches in plaats van 4/);
+    const ok=await verzoek("POST",`/lots/work-requests/${wr.id}`,opa,{...body,reden:"Fictief: één batch in dit lot"});
+    assert.equal(ok.status,200,JSON.stringify(ok.body));
+    assert.equal(ok.body.status,"formed");
+    assert.equal(ok.body.registratie.lotnummer,"L-2026-8201");
+    assert.equal((await verzoek("POST",`/lots/work-requests/${wr.id}`,opa,{...body,reden:"Fictief: één batch in dit lot"})).body.status,"replayed");
+    const {rows:[x]}=await beheerDb.query("SELECT actual_batch_count,deviation_reason FROM fabriek.lot_control_recipe c JOIN fabriek.lot l ON l.id=c.lot_id WHERE l.lotnummer='L-2026-8201'");
+    assert.deepEqual([x.actual_batch_count,x.deviation_reason],[1,"Fictief: één batch in dit lot"]);
+  });
 });
 
 describe("#142 receptberekeningen API (D127)", () => {

@@ -298,7 +298,7 @@ Testscenario's na besluit: werkpakket alleen binnen scope en met juiste revisie;
 Beperkingen: een pakket wordt alleen vernieuwd als een stapscherm met verbinding opent; een lot-stap en batches zonder Control Recipe vallen buiten het pakket (bestaand offline gedrag, server beslist); een stap van een al gestarte batch die na herladen zonder verbinding verder moet, verschijnt alleen als het pakket hem als klaarstaand kende. Praktijktest op een echte Windows-pc met netwerkuitval nog niet uitgevoerd.
 
 
-## 21. Ontwerpcontract #104, #105 en #147: route, lotvorming en dagplanning (voorstel ter besluitvorming)
+## 21. Ontwerpcontract #104, #105 en #147: route, lotvorming en dagplanning (besloten, D130)
 
 Stand (29 november 2026, schema 0184). Een batch met Control Recipe loopt nu door de **actuele productroute** (`route()`, `werkvoorraad`), niet door de stappen van zijn Control Recipe; een routewijziging tijdens de uitvoering verandert dus de volgorde van lopend werk. Lotvorming is de PoC-functie `maak_lot`: precies 4 batches (D55), los van work requests; `work_request.status = lot_formed` wordt nog geweigerd (0A000). De lotnorm staat per MBR-revisie (`recipe_lot_rule`: 1–50, afwijkingsreden altijd, goedkeuring optioneel) en wordt bij het work request vastgelegd. De dagplanning (Batches plannen, Stappen plannen, lotvoorstellen van 4 batches, capaciteit per stap) bestaat naast de werkvrijgave; plannerbatches zonder werkvrijgave zijn tijdelijk startbaar (D124/C5). D89: A06, A09, P06, R04, MBR-EBR-ontwerp (lot eigen Control Recipe, norm en werkelijk aantal historisch vast, 1–50, gemengde MBR-versies tenzij expliciet incompatibel, afwijkingsreden en MBR-afhankelijke goedkeuring).
 
@@ -312,3 +312,13 @@ Stand (29 november 2026, schema 0184). Een batch met Control Recipe loopt nu doo
 Overig volgens bestaande besluiten: gemengde receptrevisies binnen een lot alleen als ze niet expliciet incompatibel zijn (al bij planning en opnieuw bij lotvorming); batchen van één product (D55); norm en werkelijk aantal historisch vast; geen automatische omzetting van bestaande plannerbatches naar job orders; offline lotvorming alleen voor bestaande PoC-lots, lotvorming van een work request vereist verbinding (centrale samenstelling).
 
 Testscenario's na besluit: batch volgt zijn Control Recipe ook na routewijziging; lot uit precies de voltooide batches van het work request; afwijking van de norm met reden en zo nodig goedkeuring; incompatibele revisies geweigerd; open job order blokkeert lotvorming; lot-Control Recipe onveranderlijk; geen nieuwe plannerbatch of lotvoorstel meer, bestaande blijven afrondbaar.
+
+**Besluit (D130):** L1–L4 volgens voorstel. Uitwerking L1–L3 in 0185 (L4 volgt apart):
+
+| Onderdeel | Regel |
+|---|---|
+| Route (L1) | `batch_route(batch)`: bij een Control Recipe met minstens één gekoppelde stap de gekoppelde stappen van de geldende revisie, gesorteerd op de procedureboom; anders de productroute. Startvolgorde (`controleer_stapregistratie`), werkvoorraad, herbewerking, eerste stap van de batchstart en "klaar voor een lot" gebruiken deze route. De vorige stap is de vorige **verplichte** stap; een facultatieve fase mag, maar houdt niets tegen. Een Control Recipe zonder gekoppelde stap (recept van vóór de koppelplicht) volgt de productroute. |
+| Lotvorming (L2) | `work_request_form_lot` / `POST /lots/work-requests/:id`, met verbinding, permission `execution.lot.create` in de scope van het work request. Voorwaarden: work request open, geen job order meer gepland, vrijgegeven of in uitvoering, minstens één voltooide batch, alle voltooide (niet afgekeurde) batches klaar voor een lot, revisies niet expliciet incompatibel. Afwijking van de norm: reden (3–2000 tekens); eist het recept goedkeuring, dan alleen door iemand met `execution.correct` (ploegleider) en wachtwoord. Het lot, de batches (`in_lot`), het work request (`lot_formed`, met historie) en de registratie van de lotstap ontstaan in één transactie; herhaald lot-ID geeft de vastgelegde uitkomst. PoC-`maak_lot` weigert batches met Control Recipe. |
+| Lot-Control Recipe | `lot_control_recipe`: norm, werkelijk aantal, reden, of goedkeuring vereist was en door wie, samenstelling (batch, job order, Control Recipe en revisie, MBR-versie) en lotroute (lotstappen van de productroute op dat moment); onveranderlijk; leesbaar via `lot_control_recipe_read`. |
+| Lotstappen (L3) | Volgen de productroute zoals voorheen. |
+

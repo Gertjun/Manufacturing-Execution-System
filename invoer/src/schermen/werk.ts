@@ -398,7 +398,8 @@ export async function stapScherm(code: string) {
   const kanStarten = (product: string | null | undefined) => heeftProductRecht(product, startRecht);
   const lotRecht = enigRecht("execution.lot.create");
   let klaar: Node[];
-  if (s.is_lot_stap && lotRecht) klaar = lotSamenstellen(s, { ...w, wachtend: w.wachtend.filter(x => heeftProductRecht(x.product,"execution.lot.create")) }, voorstellen);
+  if (s.is_lot_stap && lotRecht) klaar = [...(vers ? await werkRequestLots() : []),
+    ...lotSamenstellen(s, { ...w, wachtend: w.wachtend.filter(x => heeftProductRecht(x.product,"execution.lot.create")) }, voorstellen)];
   else {
     const eerste = eersteBatchStap === s.code;
     klaar = [
@@ -517,6 +518,42 @@ async function bestaatAl(pad: string): Promise<boolean> {
 }
 
 // D98/D124 (C4): ongeplande batches aanmaken is gesloten; het aanmaakformulier is verwijderd.
+
+// #104/#105 (D130): lot uit een work request (batches met Control Recipe). Alleen met verbinding.
+interface WrLot { work_request_id: string; code: string; product: string | null; nominal_batch_count: number; approval_required: boolean;
+  batches: { batchnummer: string | null; job_order_code: string; job_status: string; ready: boolean }[]; blockers: string[] }
+const WR_BLOKKADE: Record<string, string> = { job_orders_open: "Er lopen nog job orders; die moeten eerst voltooid of geannuleerd zijn.",
+  no_completed_batch: "Nog geen voltooide batch.", batch_not_ready: "Een voltooide batch is nog niet klaar voor een lot.", not_open: "Al gevormd of geannuleerd." };
+async function werkRequestLots(): Promise<Node[]> {
+  const lijst = await stuur<WrLot[]>("GET", "/lots/work-requests").catch(() => null);
+  if (!lijst?.length) return [];
+  const vorm = async (wr: WrLot) => {
+    const klaar = wr.batches.filter((b) => b.ready);
+    const afwijkend = klaar.length !== wr.nominal_batch_count;
+    const r = await vraag(`Lot vormen uit ${wr.code}`, [
+      { naam: "lotnummer", label: "Lotnummer", controle: (v) => (/^L-[0-9]{4}-[0-9]{4}$/.test(v.trim().toUpperCase()) ? null : "Formaat: L-jaar-volgnummer, bv. L-2026-0001") },
+      ...(afwijkend ? [{ naam: "reden", label: `Reden: ${klaar.length} in plaats van ${wr.nominal_batch_count} batches`, controle: (v: string) => (v.trim().length < 3 ? "Geef een korte reden" : null) }] : []),
+      ...(afwijkend && wr.approval_required ? [{ naam: "wachtwoord", label: "Goedkeuring ploegleider: je eigen wachtwoord", type: "password" as const }] : []),
+    ], "Lot vormen", `Batches: ${klaar.map((b) => b.batchnummer).join(", ")}.${afwijkend && wr.approval_required ? " Het recept eist goedkeuring van een afwijkend aantal door de ploegleider." : ""}`);
+    if (!r) return;
+    const registratieId = nieuwId();
+    try {
+      await stuur("POST", `/lots/work-requests/${wr.work_request_id}`, { id: nieuwId(), registratieId, lotnummer: r.lotnummer.trim().toUpperCase(),
+        reden: afwijkend ? r.reden.trim() : null, wachtwoord: r.wachtwoord ?? null });
+    } catch (e) {
+      return melding(e instanceof GeenVerbinding ? "Geen verbinding; een lot uit een work request vorm je met verbinding." : (e as Error).message, "fout");
+    }
+    melding(`Lot ${r.lotnummer.trim().toUpperCase()} gevormd`, "ok");
+    location.hash = `#/reg/${registratieId}`;
+  };
+  return [h("h2", {}, "Lots uit een work request"),
+    h("ul", { class: "lijst" }, lijst.map((wr) => h("li", { class: "rij" },
+      h("div", {}, h("div", { class: "rij-hoofd" }, wr.code),
+        h("div", { class: "rij-info" }, [wr.product, `norm ${wr.nominal_batch_count} batches`,
+          `klaar: ${wr.batches.filter((b) => b.ready).map((b) => b.batchnummer).join(", ") || "geen"}`].filter(Boolean).join(" · ")),
+        wr.blockers.length ? h("div", { class: "rij-info" }, wr.blockers.map((b) => WR_BLOKKADE[b] ?? b).join(" ")) : null),
+      wr.blockers.length ? null : h("button", { class: "knop knop-hoofd", onclick: bezigBij(() => vorm(wr)) }, "Lot vormen"))))];
+}
 
 function lotSamenstellen(s: Stap, w: Werkvoorraad, voorstellen: Voorstel[]): Node[] {
   const gekozen = new Set<string>();

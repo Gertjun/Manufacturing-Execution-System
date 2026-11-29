@@ -4790,7 +4790,7 @@ def main():
              INSERT INTO job_order_status_history(job_order_id,change_no,from_status,to_status,changed_by) SELECT %s,change_no,'dispatched','planned',%s FROM u""",(j2["id"],j2["id"],act["supervisor"]),"23514")
         d118("F5-118-N10 geannuleerd vanuit vrijgegeven niet direct","UPDATE job_order SET status='cancelled',change_no=change_no+1 WHERE id=%s",(j2["id"],),"22023")
         fixture_lot=val("INSERT INTO lot(lotnummer) VALUES ('L-2099-0118') RETURNING id")
-        d118("F5-118-N09 lotvorming pas in fase 6","UPDATE work_request SET status='lot_formed',lot_id=%s,change_no=change_no+1 WHERE id=%s",(fixture_lot,wr["id"]),"0A000")
+        d118("F5-118-N09 lotvorming alleen in de lotstap (D130)","UPDATE work_request SET status='lot_formed',lot_id=%s,change_no=change_no+1 WHERE id=%s",(fixture_lot,wr["id"]),"55000")
         con.execute("SET LOCAL ROLE mes_app")
         bind("planner")
         d118("F5-118-N10 vrijgegeven batch niet materieel wijzigen",
@@ -5579,6 +5579,9 @@ def main():
         con.execute("INSERT INTO recipe_parameter_limit(recipe_version_id,parameter_id,data_type,category,target_value,scaling) VALUES (%s,%s,'decimal','target',80,'fixed')",(ver,temp))
         preq=val("INSERT INTO recipe_personnel_requirement(recipe_version_id,procedural_element_id,code,qualification_code,qualification_description,required_count) VALUES (%s,%s,'MENGER','f1204_mengen','Fictieve mengtraining',1) RETURNING id",(ver,ph))
         con.execute("INSERT INTO recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam) SELECT %s,%s,s.id,s.code,s.naam FROM processtap s WHERE s.id=%s",(ver,ph,stap))
+        # D130/L1: een batch volgt de gekoppelde stappen van zijn Control Recipe; tweede (facultatieve) fase in de tweede routestap.
+        ph2=val("INSERT INTO recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position,required) VALUES (%s,%s,'operation','phase','PH2','Persen',2,false) RETURNING id",(ver,op_))
+        con.execute("INSERT INTO recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam) SELECT %s,%s,s.id,s.code,s.naam FROM processtap s WHERE s.id=(SELECT r.processtap_id FROM route(%s) r JOIN processtap x ON x.id=r.processtap_id WHERE x.niveau='batch' ORDER BY r.plek OFFSET 1 LIMIT 1)",(ver,ph2,w_prod))
         con.execute("""INSERT INTO recipe_parameter_binding(recipe_version_id,parameter_id,veld_id,veld_processtap_id,veld_code,veld_naam,veld_soort,veld_eenheid,veld_decimalen)
                        SELECT %s,%s,f.id,f.processtap_id,f.code,f.naam,f.soort,f.eenheid,f.decimalen FROM veld f WHERE f.id=%s""",(ver,temp,veld_d))
         rel=val("INSERT INTO recipe_release(master_recipe_id,recipe_version_id,round_id,effective_from,released_at,released_by,reason) VALUES (%s,%s,gen_random_uuid(),'2026-01-01 00:00+01','2026-01-01 00:00+01',%s,'Fictief') RETURNING id",(rec,ver,owner))
@@ -6674,6 +6677,126 @@ def main():
         eigen=doe("op1","SELECT execution_input_case_mine()")
         check("F6-122-C01 uitvoerder ziet alleen eigen zaken met reden, zonder inhoud",
               [(x["batchnummer"],x["reason"],x["status"]) for x in eigen]==[("B-2026-9999","Fictief: geweigerd","open")] and "payload" not in eigen[0],str(eigen))
+    finally:
+        con.execute("ROLLBACK")
+        con.execute("RESET ROLE")
+
+    print("\n#104/#105 (0185): route volgens de Control Recipe en lotvorming uit een work request (D130)")
+    for signature in ("work_request_lot_candidates()","work_request_form_lot(uuid,uuid,text,text,text,uuid,uuid,uuid)","lot_control_recipe_read(text)"):
+        check("F6-104-00 smalle app-interface "+signature.split("(")[0],val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
+    for signature in ("batch_route(uuid)","batch_has_control_recipe(uuid)","batch_in_route(uuid,uuid)","batch_route_vorige(uuid,uuid)","batch_route_eerste(uuid)"):
+        check("F6-104-00 routehulp leesbaar zoals route() "+signature.split("(")[0],val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
+    check("F6-104-00 interne functie afgesloten work_request_lot_preview",not val("SELECT has_function_privilege('mes_app','fabriek.work_request_lot_preview(uuid)','EXECUTE')"))
+    check("F6-104-00 geen directe tabeltoegang lot_control_recipe",not any(val("SELECT has_table_privilege('mes_app','fabriek.lot_control_recipe',%s)",(pr,)) for pr in ("SELECT","INSERT","UPDATE","DELETE")))
+    con.execute("BEGIN")
+    try:
+        owner=u1174["planner"]
+        route3=con.execute("SELECT s.id,s.code FROM route(%s) r JOIN processtap s ON s.id=r.processtap_id WHERE s.niveau='batch' ORDER BY r.plek LIMIT 3",(w_prod,)).fetchall()
+        (st1,st1code),(st2,st2code),(st3,st3code)=route3
+        pc=val("SELECT id FROM pc ORDER BY naam LIMIT 1")
+        u={}
+        for naam,rollen in (("op1",["operator"]),("sup",["shift_supervisor"])):
+            gid=val("INSERT INTO gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES (%s,'pending',wachtwoord_hash('fictief-f104')) RETURNING id",("f104."+naam,))
+            for r_ in rollen: con.execute("INSERT INTO authorization_grant(user_id,role_code) VALUES (%s,%s)",(gid,r_))
+            con.execute("INSERT INTO personnel_qualification(user_id,qualification_code,valid_from) VALUES (%s,'test_training','2026-01-01')",(gid,))
+            u[naam]=gid
+        ops={n:val("INSERT INTO operator(naam,actief,gebruiker_id) VALUES (%s,true,%s) RETURNING id",("F104 "+n,u[n])) for n in u}
+        rec=val("INSERT INTO master_recipe(product_id,code,created_by) VALUES (%s,'F104-MBR',%s) RETURNING id",(w_prod,owner))
+        ver=val("INSERT INTO master_recipe_version(master_recipe_id,revision,name,created_by) VALUES (%s,1,'Fictief',%s) RETURNING id",(rec,owner))
+        el={}
+        el["P"]=val("INSERT INTO recipe_procedural_element(recipe_version_id,kind,code,name,position) VALUES (%s,'procedure','P','Procedure',1) RETURNING id",(ver,))
+        el["UP"]=val("INSERT INTO recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES (%s,%s,'procedure','unit_procedure','UP','Eenheid',1) RETURNING id",(ver,el["P"]))
+        el["OP"]=val("INSERT INTO recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES (%s,%s,'unit_procedure','operation','OP','Operatie',1) RETURNING id",(ver,el["UP"]))
+        # Receptvolgorde wijkt af van de productroute: PH1 in de tweede stap, PH2 in de eerste; PH3 facultatief.
+        for i,(code,stap,verplicht) in enumerate((("PH1",st2,True),("PH2",st1,True),("PH3",st3,False))):
+            el[code]=val("INSERT INTO recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position,required) VALUES (%s,%s,'operation','phase',%s,%s,%s,%s) RETURNING id",(ver,el["OP"],code,code,i+1,verplicht))
+            con.execute("INSERT INTO recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam) SELECT %s,%s,s.id,s.code,s.naam FROM processtap s WHERE s.id=%s",(ver,el[code],stap))
+        con.execute("INSERT INTO recipe_formula(recipe_version_id,reference_quantity,reference_unit,reference_unit_id) VALUES (%s,1000,'kg',%s)",(ver,w_kg))
+        con.execute("INSERT INTO recipe_lot_rule(recipe_version_id,nominal_batch_count,deviation_approval_required) VALUES (%s,3,true)",(ver,))
+        con.execute("SET LOCAL session_replication_role = replica")
+        con.execute("UPDATE master_recipe_version SET lifecycle_status='released' WHERE id=%s",(ver,))
+        rel=val("INSERT INTO recipe_release(master_recipe_id,recipe_version_id,round_id,effective_from,released_at,released_by,reason) VALUES (%s,%s,gen_random_uuid(),'2026-01-01 00:00+01','2026-01-01 00:00+01',%s,'Fictief') RETURNING id",(rec,ver,owner))
+        con.execute("SET LOCAL session_replication_role = origin")
+        proof={n:val("SELECT session_proof FROM execution_session_login(%s,'fictief-f104',NULL)",("f104."+n,)) for n in u}
+        def als(n):
+            con.execute("SET LOCAL ROLE mes_app")
+            if n in u: con.execute("SELECT execution_bind_transaction(%s,%s)",(proof[n],u[n]))
+            else: bind1174(n)
+        def doe(n,sql,p=()):
+            als(n)
+            try: return val(sql,p)
+            finally: con.execute("RESET ROLE")
+        def d104(n,label,sql,p,bevat,state=None):
+            con.execute("SAVEPOINT f104")
+            try:
+                if n: als(n)
+                faalt(label,sql,p,bevat=bevat,sqlstate=state)
+            finally:
+                con.execute("ROLLBACK TO SAVEPOINT f104"); con.execute("RELEASE SAVEPOINT f104"); con.execute("RESET ROLE")
+        als("planner")
+        o=val("SELECT planning_order_create(%s,3000,%s,'2027-11-30 06:00+01',5,NULL,'')",(w_prod,w_kg))["id"]
+        con.execute("SELECT planning_order_release(%s,0)",(o,))
+        wr=val("SELECT planning_request_create(%s,%s,%s,3,'')",(o,w_hal,rel))["id"]
+        jg=[val("SELECT planning_job_create(%s,%s,1000,%s,now()-interval '1 hour',now()+interval '7 hours',%s)",(wr,rel,w_kg,i+1))["id"] for i in range(3)]
+        bind1174("supervisor")
+        val("SELECT work_release_confirmed(gen_random_uuid(),%s::uuid[],%s::uuid[],false,NULL,NULL,'fictief-f119')",(jg,jg))
+        con.execute("RESET ROLE")
+        ba,bb,bc=(val("SELECT batch_id FROM job_order WHERE id=%s",(j,)) for j in jg)
+        nr=lambda b: val("SELECT batchnummer FROM batch WHERE id=%s",(b,))
+        rt=con.execute("SELECT s.code,r.plek,r.required FROM batch_route(%s) r JOIN processtap s ON s.id=r.processtap_id ORDER BY r.plek",(ba,)).fetchall()
+        check("F6-104-A01 batch met Control Recipe volgt de receptvolgorde, facultatieve fase zichtbaar",rt==[(st2code,1,True),(st1code,2,True),(st3code,3,False)],str(rt))
+        wv=lambda code: [x[0] for x in con.execute("SELECT nummer FROM werkvoorraad(%s)",(code,)).fetchall()]
+        check("F6-104-A02 werkvoorraad: de eerste receptstap staat klaar, de eerste productstap niet",nr(ba) in wv(st2code) and nr(ba) not in wv(st1code))
+        def start(stap,b):  # batchstart vraagt een persoonlijk bewijs (job order naar in_execution)
+            con.execute("SELECT execution_bind_transaction(%s,%s)",(proof["op1"],u["op1"]))
+            return val("INSERT INTO stapregistratie(processtap_id,batch_id,poging,pc_id,operator_id) VALUES (%s,%s,1,%s,%s) RETURNING id",(stap,b,pc,ops["op1"]))
+        d104(None,"F6-104-A03 start in de eerste productstap geweigerd (niet de eerste receptstap)",
+             "INSERT INTO stapregistratie(processtap_id,batch_id,poging,pc_id,operator_id) VALUES (%s,%s,1,%s,%s)",(st1,ba,pc,ops["op1"]),"begin met "+st2code)
+        def klaar(reg):
+            con.execute("SELECT execution_bind_transaction(%s,%s)",(proof["op1"],u["op1"]))
+            con.execute("UPDATE stapregistratie SET afgerond_op=clock_timestamp(),afgerond_door=%s,status='afgerond' WHERE id=%s",(ops["op1"],reg))
+            con.execute("SELECT set_config('fabriek.execution_proof','',true)")
+        def doorloop(b):
+            klaar(start(st2,b)); klaar(start(st1,b))
+        doorloop(ba)
+        check("F6-104-A04 na de verplichte receptstappen: voltooid en klaar voor een lot, zonder facultatieve fase",
+              val("SELECT status FROM job_order WHERE id=%s",(jg[0],))=="completed" and val("SELECT batch_klaar_voor_lot(%s)",(ba,)))
+        check("F6-104-A05 batch met Control Recipe staat niet in de PoC-lijst van de lotstap",
+              nr(ba) not in wv(val("SELECT code FROM processtap WHERE is_lot_stap AND actief")))
+        doorloop(bb)
+        pv=val("SELECT work_request_lot_preview(%s)",(wr,))
+        check("F6-104-B01 work request met een lopende job order kan nog geen lot vormen",pv["blockers"]==["job_orders_open"] and pv["approval_required"] is True,str(pv))
+        cand=[x for x in doe("op1","SELECT work_request_lot_candidates()") if x["work_request_id"]==str(wr)]
+        check("F6-104-B01 lotstap toont het work request met de voltooide batches",len(cand)==1 and [b["ready"] for b in cand[0]["batches"]]==[True,True,False])
+        fl="SELECT work_request_form_lot(%s,%s,%s,%s,%s,%s,%s,%s)"
+        gid=lambda: val("SELECT gen_random_uuid()")
+        d104("op1","F6-104-B02 lotvorming geweigerd zolang een job order loopt",fl,(gid(),wr,"L-2026-8101",None,None,pc,ops["op1"],gid()),"lopen nog job orders","55000")
+        bind1174("supervisor")
+        jc=val("SELECT change_no FROM job_order WHERE id=%s",(jg[2],))
+        con.execute("SELECT work_release_cancel_confirmed(%s,%s,'Fictief: niet meer nodig','fictief-f119')",(jg[2],jc))
+        con.execute("RESET ROLE")
+        d104("op1","F6-104-B03 afwijkend aantal zonder reden geweigerd",fl,(gid(),wr,"L-2026-8101",None,None,pc,ops["op1"],gid()),"2 batches in plaats van 3","22023")
+        d104("op1","F6-104-B04 recept eist goedkeuring: operator vormt het afwijkende lot niet",fl,(gid(),wr,"L-2026-8101","Fictief: één batch vervallen",None,pc,ops["op1"],gid()),"ploegleider","42501")
+        check("F6-104-B04 verkeerd wachtwoord: geen lot",doe("sup",fl,(gid(),wr,"L-2026-8101","Fictief: één batch vervallen","fout",pc,ops["sup"],gid()))=={"status":"denied"}
+              and val("SELECT status FROM work_request WHERE id=%s",(wr,))=="planned")
+        lid,reg=gid(),gid()
+        r_=doe("sup",fl,(lid,wr,"L-2026-8101","Fictief: één batch vervallen","fictief-f104",pc,ops["sup"],reg))
+        check("F6-104-B05 ploegleider vormt het lot met reden en wachtwoord",r_=={"status":"formed","lot_id":str(lid),"batch_count":2,"deviation":True},str(r_))
+        x=con.execute("SELECT nominal_batch_count,actual_batch_count,deviation_reason,approved_by,jsonb_array_length(composition),lot_route FROM lot_control_recipe WHERE lot_id=%s",(lid,)).fetchone()
+        check("F6-104-B06 lot-Control Recipe: norm, werkelijk aantal, reden, goedkeuring, samenstelling en lotroute",
+              x[:5]==(3,2,"Fictief: één batch vervallen",u["sup"],2) and len(x[5])>0,str(x))
+        check("F6-104-B07 batches in het lot, work request gevormd met historie, lotstap geopend",
+              val("SELECT count(*) FROM batch WHERE lot_id=%s AND status='in_lot'",(lid,))==2
+              and con.execute("SELECT status,lot_id FROM work_request WHERE id=%s",(wr,)).fetchone()==("lot_formed",lid)
+              and val("SELECT to_status FROM work_request_status_history WHERE work_request_id=%s ORDER BY change_no DESC LIMIT 1",(wr,))=="lot_formed"
+              and val("SELECT status FROM stapregistratie WHERE id=%s",(reg,))=="open")
+        check("F6-104-B08 herhaald verzoek: vastgelegde uitkomst",doe("sup",fl,(lid,wr,"L-2026-8101","Fictief: één batch vervallen","fictief-f104",pc,ops["sup"],reg))["status"]=="replayed")
+        d104(None,"F6-104-B09 lot-Control Recipe onveranderlijk","UPDATE lot_control_recipe SET deviation_reason='x' WHERE lot_id=%s",(lid,),"onveranderlijk","55000")
+        d104(None,"F6-104-B10 work request niet buiten de lotstap op gevormd","UPDATE work_request SET status='cancelled',change_no=change_no+1 WHERE id=%s",(wr,),"onveranderlijk","55000")
+        d104(None,"F6-104-B11 PoC-lotvorming weigert batches met Control Recipe",
+             "SELECT maak_lot('L-2026-8102',ARRAY[%s,%s,%s,%s]::uuid[],%s,%s)",(ba,bb,bc,ba,pc,ops["op1"]),"work request","55000")
+        rd=doe("sup","SELECT lot_control_recipe_read('L-2026-8101')")
+        check("F6-104-B12 lot-Control Recipe leesbaar voor wie het lot mag zien",rd and rd["actual_batch_count"]==2 and rd["approved_by"]=="f104.sup",str(rd))
     finally:
         con.execute("ROLLBACK")
         con.execute("RESET ROLE")

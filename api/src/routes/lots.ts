@@ -1,6 +1,6 @@
 import { Type } from "@fastify/type-provider-typebox";
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
-import { invoerContext, invoerTransactie } from "../auth.js";
+import { invoerContext, invoerTransactie, persoonlijkeTransactie } from "../auth.js";
 import { personalSession, requireTransactionPermission } from "../modules/authorization/access.js";
 import { inTransactie, lees } from "../db.js";
 import { ApiFout, niet } from "../fouten.js";
@@ -20,6 +20,37 @@ const LOT_SQL = `
     FROM lot l LEFT JOIN batch b ON b.lot_id = l.id`;
 
 const routes: FastifyPluginAsyncTypebox = async (app) => {
+  // #104/#105 (D130): lot uit een work request. Alleen met verbinding; de database toetst voltooide batches,
+  // lopende job orders, norm, reden, goedkeuring (ploegleider, wachtwoord) en compatibiliteit.
+  app.get("/work-requests", {
+    preHandler: personalSession,
+    schema: { tags: ["lots"], description: "Open work requests met voltooide batches met Control Recipe, met wat er nog ontbreekt voor lotvorming.",
+      response: { 200: Type.Array(Type.Object({}, { additionalProperties: true })) } },
+  }, async (req) => persoonlijkeTransactie(app.db, req, async (tx) =>
+    (await tx.query("SELECT fabriek.work_request_lot_candidates() AS data")).rows[0].data));
+
+  app.post("/work-requests/:id", {
+    preHandler: personalSession,
+    schema: { tags: ["lots"], params: Type.Object({ id: Type.String({ format: "uuid" }) }),
+      description: "Lot vormen uit alle voltooide batches van het work request. Herhaald lot-id geeft de vastgelegde uitkomst.",
+      body: Type.Object({
+        id: Type.String({ format: "uuid", description: "Id voor het lot, door het apparaat gemaakt" }),
+        registratieId: Type.String({ format: "uuid", description: "Id voor de registratie van de lotstap" }),
+        lotnummer: LotNummer,
+        reden: Type.Union([Type.Null(), Type.String({ minLength: 3, maxLength: 2000 })]),
+        wachtwoord: Type.Union([Type.Null(), Type.String({ minLength: 1, maxLength: 200 })]),
+      }, { additionalProperties: false }),
+      response: { 200: Type.Object({ status: Type.String(), registratie: Type.Optional(RegistratieDetail) }) } },
+  }, async (req) => {
+    const { pcId, operatorId } = await invoerContext(app.db, req);
+    const r = await invoerTransactie(app.db, req, async (tx) =>
+      (await tx.query<{ data: { status: string } }>("SELECT fabriek.work_request_form_lot($1,$2,$3,$4,$5,$6,$7,$8) AS data",
+        [req.body.id, req.params.id, req.body.lotnummer, req.body.reden, req.body.wachtwoord, pcId, operatorId, req.body.registratieId])).rows[0].data);
+    if (r.status === "locked") throw new ApiFout(429, "Wachtwoordbevestiging tijdelijk geblokkeerd");
+    if (r.status === "denied") throw new ApiFout(403, "Wachtwoordbevestiging geweigerd");
+    return { status: r.status, registratie: await registratieDetail(app.db, req.body.registratieId) } as never;
+  });
+
   // PS16: 4 batches samenvoegen tot een lot. Opent meteen de PS16-registratie.
   app.post(
     "/",

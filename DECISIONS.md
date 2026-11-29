@@ -876,3 +876,13 @@ Opdrachtgever (29 november 2026) op het ontwerpcontract [CONTROL-RECIPE-EXECUTIO
 - V4: bij synchronisatie beslist het tijdstip: een actie van vóór het centrale besluit (intrekking, vasthouden, middelblokkade, receptintrekking) wordt verwerkt; een actie daarna wordt een zaak ter beoordeling met behoud van de feiten.
 - V5: geen apart portaal; het invoerscherm wordt het Production Execution-portaal (status, offline-geldigheid, instructies en middelen, eigen wachtrij en zaken).
 - Aanvulling V4 (opdrachtgever, 29 november 2026): bij intrekking van de vrijgave, annulering en receptintrekking wordt een offline start nooit automatisch verwerkt (dat zou het centrale besluit terugdraaien); die start wordt altijd een zaak ter beoordeling. De tijdstipregel geldt voor vasthouden, middelblokkade en het verlopen van de werkvrijgave.
+
+## D130 – Route, lotvorming en dagplanning #104/#105/#147: besluitpunten L1–L4 (29 november 2026)
+
+Opdrachtgever (29 november 2026) op het ontwerpcontract [CONTROL-RECIPE-EXECUTION.md](docs/mes/CONTROL-RECIPE-EXECUTION.md) §21, alle punten volgens voorstel:
+
+- L1: een batch met Control Recipe volgt de stappen van zijn eigen Control Recipe (vast bij de vrijgave); batches zonder Control Recipe volgen de productroute.
+- L2: lot = work request; de operator vormt het lot in de lotstap uit alle voltooide batches van het work request; open job orders eerst voltooien of annuleren; afwijking van de norm met reden en, als het recept dat eist, goedkeuring van de ploegleider met wachtwoord; eigen onveranderlijke lot-Control Recipe.
+- L3: lotstappen volgen de productroute; de lot-Control Recipe legt vast welke golden; een lotprocedure in het MBR volgt later.
+- L4 (functie-uitfasering, toestemming gegeven): nieuwe batches alleen via werkvrijgave; Batches plannen en lotvoorstellen maken geen nieuw werk meer, bestaande blijven zichtbaar en afrondbaar; Stappen plannen en capaciteit per stap blijven; "precies 4 batches" alleen nog voor bestaande plannerbatches.
+
