@@ -885,3 +885,46 @@ Ontwerpcontract en geaccepteerde voorwaarden C1–C7 (D124) in [CONTROL-RECIPE-E
 **#148 ketenregressie MBR → productie-uitvoering (A02, 29 november 2026):** ontwerp §22. API-regressie F6-148-K01–K12 via de beperkte `mes_app`-verbinding en persoonlijke sessies; eigenaarfixture uitsluitend voor stamgegevens (accounts, eenheden, gebied, middelen met capaciteit, kwalificatie, invoerveld). Masterrecept via de Process Engineering-API (procedure, koppelingen, parameter met grenzen en catalogusseenheid, instructie, middelen- en personeelsvereiste, formule, lotnorm 3 met goedkeuring), MOC met impact, beoordeling Engineering/Production/Quality, formele vrijgave; order, lot en drie batches, middel en uitvoerder, waarschuwingen, preview (derde batch zonder middelen niet vrij te geven), werkvrijgave met wachtwoord en Control Recipe; uitvoering van twee batches (instructie bevestigd, meting buiten receptgrens gemarkeerd met receptwaarden), derde geannuleerd, job orders voltooid; lot uit het work request: operator geweigerd, verkeerd wachtwoord geweigerd, ploegleider vormt het lot met reden; traceerbaarheid (lot-Control Recipe met batch, job order, Control Recipe-revisie startbaseline en MBR-versie; lotpaspoort; registraties aan de startbaseline) en audit (receptinhoud uitsluitend persoonlijk door de Process Engineer, beoordelaars, vrijgever, werkvrijgever, job order- en work request-historie op naam); daarna geen batch buiten de werkvrijgave. Chrome planning F6-148-C1 (lot uit een work request in het invoerscherm: norm, klaarstaande batches, operator en verkeerd wachtwoord geweigerd, ploegleider vormt het lot met reden, registratie lotstap geopend) en C2 (Bezetting batch met middelafhankelijke regel: proefberekening zonder middel met reden, met middel uitkomst en herleiding, na de vrijgave vastgelegde herleiding en berekende doelwaarde in de Control Recipe). Daarmee vervalt de open beperking "geen Chrome-scenario met een complexe regel" bij #142 en "Chrome-scenario lot uit work request" bij #104/#105. Lokaal 144/144 API en Chrome planning groen.
 
 **DOC6 (D116, 29 november 2026):** concept in `docs/manuals/` (README, gedeelde begrippen en werkwijze, Process Engineer met stappenplan van nieuw product tot vrijgegeven MBR, Engineering Approver, Maintenance Technician, Production Planner) volgens de inhoudsstandaard van D116, gecontroleerd tegen de schermen en de regressies van #148. Niet geclaimd: praktijkvalidatie per rol, gevalideerde MES-versie, screenshots, PDF en geïntegreerde hulp uit deze bron; die horen bij de Windows-praktijkacceptatie fasen 4–6 (D119) en de afronding van DOC6.
+
+### Fase 6 — integrale audit en testreview (29 november 2026)
+
+Werkafspraak "Integrale testreview vóór faseacceptatie" en auditpoort; uitgevoerd na #147, #148 en DOC6, op schema 0186, vóór schema-generatie, Diagramcontrole en `acceptatie-test`.
+
+**Inventaris door workflows aangeroepen tests.** `tests.yml` roept ongewijzigd aan: bewijsbeleid (`ci-evidence`), roadmap, visuele stijl en linkeraccenten, typecheck en builds, offline-rechten, visuele componenten, portaalnavigatie, `test_regels.py`, `test_migraties.sh`, `test_schema_plaatje.sh`, API (`npm test`), security-tools en bronmanifest, rotatie, beheertools, historische upgrade, Linux-laptoppakket en `test_schermen.sh` (volledig of per selectie). Fase 6 voegde geen workflowstap, label of trigger toe; nieuwe regressies zitten in bestaande scripts. Gemaakt in fase 6: `test_regels.py` F6-120 (183 controles), F6-149 (64), F6-121 (54), F6-142 (31), F6-104 (23), F6-122 (12), F6-147 (12), plus F5-118-N09 aangepast; API zeven fase-6-blokken en de ketenregressie #148 (144 tests in totaal); Chrome `planning.mjs` (werkvrijgave tot uitvoering, wijzigingen, invoerscherm met receptwaarden, uitvoeringskeuze, instructies en vasthouden, offline werkpakket, #148 C1/C2), `flow.mjs` (gesloten operatorroute, offline zaak), `engineering.mjs` (koppelingen, uitvoeringskeuzes, SI-factor), `formaten.mjs` (nieuwe routes Batchuitvoering, Offline invoer ter beoordeling, Wijzigingen Control Recipe in drie portalen).
+
+**Toets aan D124 en de verplichte testscenario's (§13).**
+
+| Scenario | Bewijs |
+|---|---|
+| Control Recipe bij vrijgave; dubbele vrijgave of start geen dubbele batch | F6-120-C*, F5-119 (herhaald verzoek), API #117.4 en #148 K04/K05 |
+| Nieuwe MBR-revisie verandert bestaande batches niet; baselines behouden | F6-120-C08, G13; API #120.6; #148 K10 (startbaseline per registratie) |
+| Ongeldige koppeling, niet-ondersteunde rekenregel, ongeldige eenheid blokkeren receptvrijgave | F6-120-B*, F6-142-B01/B02, D117-regressies fase 4; #148 (eenheid niet gekoppeld blokkeert) |
+| Correcte vaste, lineaire en complexe omrekening, herleidbaar, nooit herberekend | F6-120-C02, F6-142-D01–D04; Chrome #148 C2 |
+| Oude operatorroute en API's dicht; offline gegevens behouden, niet dubbel | F6-120-E*, API #120.5, flow; F6-147 en API/Chrome-weigering voor de dagplanning |
+| Kwalificatie: ongekwalificeerd, verlopen, ingetrokken, andere persoon, persoonswissel | F6-120-D* (0176); #148 met gekwalificeerde uitvoerder |
+| Wijzigingen na start: ongeautoriseerd, zelfgoedkeuring, discipline, opnieuw goedkeuren, traceerbaar | F6-120-G00–G24, F6-149; API #120.6/#149; Chrome planning |
+| Afwijkingen registreerbaar zonder receptwijziging | F6-120-M*, #148 K07 (buiten receptgrens gemarkeerd) |
+| Tijdelijke uitzondering dagplanning begrensd | Opgeheven door #147: F6-147, API en Chrome |
+| Ketenregressie A02 | #148 K01–K12, Chrome C1/C2 |
+
+**Aangepaste verwachtingen in deze ronde (geen versoepeling).** API-capaciteitstest: de waarschuwing in het antwoord van het plannen bestaat niet meer (plannen is dicht); de regel "starts tegen de capaciteit van de eerste stap, ook boven de capaciteit en op een dag zonder productie" blijft getoetst in het weekoverzicht. Chrome planning: de dialoog "Meer dan de capaciteit?" bij plannen is met de knop verdwenen; het te-vol-signaal in de week en in Stappen plannen blijft getoetst. Alle andere planningsverwachtingen ongewijzigd, nu op eigenaarfixtures; per gesloten pad een weigeringstest.
+
+**#150.** Opgelost in fase 6 (grondoorzaak onafgevangen fout in het stappenscherm); hulptest in CI 1016/1017 groen en in de volledige lokale schermsuite van vandaag groen. Geen nieuwe instabiliteit gezien.
+
+**Controle in deze ronde.** Lokaal (PostgreSQL 16, ontwikkelbewijs): 2627/2627 SQL, schema = migraties 0001–0186, 144/144 API, volledige Chrome-schermsuite (17 scripts, formaten in 8 viewports) groen, bewijsbeleid, bronmanifest, rotatie, visuele stijl en typecheck groen. Gericht CI-bewijs op `49ade9f` (base `ff37b5a`): baseline [1035](https://github.com/Gertjun/Manufacturing-Execution-System/actions/runs/46319492683) op PostgreSQL 18 (2627/2627 SQL, schema = migraties, security 16/16, autorisatie 11/11, 144/144 API, historische upgrade 0035→186 en 0129→186, Linux-laptoppakket) en `scherm-test` [1036](https://github.com/Gertjun/Manufacturing-Execution-System/actions/runs/46319492901) (volledige Chrome-schermsuite, basisformaten) groen. Dit is geen acceptatiebewijs.
+
+**Bevindingen en resterende risico's.**
+
+| ID | Bevinding | Gevolg en voorstel |
+|---|---|---|
+| R-F6-01 | `tools/genereer_testdata.py` en de meeste portaaltests (productie, kwaliteit, formaten) draaien op PoC-plannerbatches zonder Control Recipe; alleen planning, flow en engineering gebruiken werkvrijgave en Control Recipe. | Geen fout (D97: fictief), wel beperkte representativiteit van de portaalschermen voor batches met Control Recipe. Voorstel #151: testdata (deels) via de werkvrijgave opbouwen; beslissen vóór de pilot. |
+| R-F6-02 | Bezetting batch (`#/planning/batch/:id`) en de lotstapkaart "Lots uit een work request" staan niet in de formatenmatrix; ze zijn alleen op 1440 px getest. | Voorstel #152: met een kleine fixture opnemen in `formaten.mjs`. |
+| R-F6-03 | De API-test valt zonder `TEST_APP_DATABASE_URL` terug op de eigenaarverbinding; dan gelden eigenaar-only-regels (0186, metadataguard) niet. CI zet de variabele; de weigeringstests van #147 en #148 slaan dan wel aan. | Voorstel #153: de variabele verplicht maken zoals in de schermtests. |
+| R-F6-04 | Menunaam "Batches plannen" (D68) terwijl daar geen batches meer ontstaan. | Voorstel #154 (besluit Geert): hernoemen naar "Weekplanning". |
+| R-F6-05 | DOC6 is concept; praktijkvalidatie per rol, screenshots, PDF en geïntegreerde hulp ontbreken. | Bij de Windows-praktijkacceptatie fasen 4–6 (D119). |
+| R-F6-06 | Lotstappen volgen nog de productroute (L3); lotprocedure in het MBR volgt later. | Bekend besluit D130; fase 7/EBR. |
+| R-F6-07 | Niet uitgevoerd: Windows-praktijk fasen 4–6, echte netwerkonderbreking en offline werken op een fabrieks-pc, scanner en wandscherm. | Verplicht vóór functionele acceptatie (D119). |
+
+Geen nieuwe beveiligingsbevinding. De onverwachte 201 tijdens de ontwikkeling van #148 kwam door een ontbrekende `TEST_APP_DATABASE_URL` in de lokale shell (R-F6-03), niet door de applicatie: met de beperkte verbinding geeft de API 409.
+
+**Vervolg.** Schema-generatie (`schema-generatie`), opname van DATABASE.md en technische SVG's, Diagramcontrole op de actuele head; daarna, na akkoord van de opdrachtgever, één integrale `acceptatie-test` op exacte head en base.

@@ -84,8 +84,10 @@ D122 (fase 5): dispatching als afzonderlijke activiteit met per job order vastge
 | ISA-95 Part 1 en 3: operations scheduling, dispatching, execution | Werkvrijgave levert Control Recipe; uitvoering registreert feitelijke waarden naast receptwaarden | Normmodel |
 | ISA-95 Part 4: objecten en attributen | Job order, Control Recipe-revisie, personeel/kwalificatie en middelen als herkenbare objecten | Normmodel; attributen beperkt tot pilotscope |
 | — | Rollen, wachtwoordbevestiging, wijzigingsklassen C7, kwalificatiebeleid C6 | Eigen besluiten en interne beheersmaatregelen |
-| — | Startbare plannerbatches uit de dagplanning (C5) | Tijdelijke overgangsbeperking tot #147 |
-| — | Niet-lineaire rekenregels (#142), lot-Control Recipe (#104/#105), offline geldigheid (#122) | Geplande functionaliteit |
+| — | Dagplanning (C5): sinds 0186 (#147, D130/L4) geen nieuwe plannerbatch of lotvoorstel meer; alleen al bestaande plannerbatches zonder werkvrijgave blijven startbaar en afrondbaar | Overgangsbeperking voor historische fictieve PoC-batches |
+| ISA-88 Part 1: procedurele status (idle/running/held/complete/aborted) | Afgeleide batchstatus en vasthouden door de ploegleider (#121, 0183) | Gebouwd; eigen afleiding, geen state machine van een besturingssysteem |
+| ISA-88 Part 1: control recipe volgt procedure | Route van een batch met Control Recipe volgt de gekoppelde receptfasen (#104, 0185) | Gebouwd; lotstappen nog op de productroute (L3), lotprocedure later |
+| — | Niet-lineaire rekenregels (#142, 0182), lot-Control Recipe (#104/#105, 0185), offline geldigheid (#122, 0184) | Gebouwd met regressies (fase 6, ACCEPTANCE-CRITERIA); ketenregressie #148 |
 
 Geen volledige conformiteitsclaim; volledige normteksten en toetsbewijs ontbreken.
 

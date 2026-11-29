@@ -886,3 +886,12 @@ Opdrachtgever (29 november 2026) op het ontwerpcontract [CONTROL-RECIPE-EXECUTIO
 - L3: lotstappen volgen de productroute; de lot-Control Recipe legt vast welke golden; een lotprocedure in het MBR volgt later.
 - L4 (functie-uitfasering, toestemming gegeven): nieuwe batches alleen via werkvrijgave; Batches plannen en lotvoorstellen maken geen nieuw werk meer, bestaande blijven zichtbaar en afrondbaar; Stappen plannen en capaciteit per stap blijven; "precies 4 batches" alleen nog voor bestaande plannerbatches.
 
+
+## D131 – Uitwerking #147, #148 en DOC6 (29 november 2026)
+
+Binnen het mandaat van D130/L4 en de opdracht voor #148 en DOC6; geen nieuw besluit van de opdrachtgever nodig, wel vastgelegd voor volgende sessies.
+
+- **#147 plaats van de regel:** `plan_batches` en `bewaar_lot_voorstel` weigeren (55000) iedere sessie die niet de eigenaar van het schema `fabriek` is of die een andere rol heeft aangenomen (`SET ROLE`). Getoetst: de API draait nooit als eigenaar (D24-startcontrole) en `mes_app` heeft geen directe schrijfrechten op batch en lotvoorstel. Fixtures, `tools/genereer_testdata.py` en `db/seed_demo.sql` maken als eigenaar nog bestaande dagplanning.
+- **#147 omvang:** ook de samenstelling van een open lotvoorstel wijzigen is dicht (geen nieuw werk, geen andere batches); gebruiken, in Stappen plannen zetten en laten vervallen blijven. De API-routes blijven bestaan en geven 409 met uitleg (D18). De menunaam "Batches plannen" blijft (D68); hernoemen is een open voorstel (#154).
+- **#148 vorm:** één API-ketenregressie via de beperkte verbinding en persoonlijke sessies, met eigenaarfixture alleen voor stamgegevens, plus twee Chrome-scenario's in `planning.mjs`. Andere regressies blijven fixtures gebruiken (A02).
+- **DOC6:** de handleidingen staan als concept in `docs/manuals/` (D116). Afsluiting van DOC6 vraagt praktijkvalidatie per rol (Windows-praktijkacceptatie fasen 4–6, D119), de gevalideerde versie, screenshots, PDF en geïntegreerde hulp uit dezelfde bron.
