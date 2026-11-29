@@ -3231,6 +3231,13 @@ describe("#117.4/#118/#119 werkplanning en werkvrijgave API", () => {
     assert.ok(nrs.every((n:string)=>/^B-\d{4}-\d{4}$/.test(n)) && nrs[0]!==nrs[1]);
     const again=await call("POST","/releases",sv,{...rel1,password:"demo"});
     assert.equal(again.status,"replayed"); assert.deepEqual(again.items.map((i:any)=>i.batchnummer).sort(),[...nrs].sort());
+    // #120.3: iedere vrijgegeven batch heeft een Control Recipe met vrijgavebaseline; herhaling maakt geen tweede revisie.
+    for (const it of again.items) {
+      const cr=await call("GET",`/jobs/${it.job_order_id}/control-recipe`,pl);
+      assert.equal(cr.control_recipe.code,"CR-"+it.batchnummer);
+      assert.deepEqual(cr.revisions.map((r:any)=>[r.revision,r.baseline]),[[1,"release"]]);
+    }
+    await call("GET",`/jobs/${again.items[0].job_order_id}/control-recipe`,op,undefined,403);
     ov=await call("GET","/overview",pl);
     assert.deepEqual(jobs().map((j:any)=>j.status),["dispatched","dispatched","planned"]);
     assert.equal(jobs()[0].dispatch.released_by_name,prefix+"supervisor");

@@ -65,6 +65,9 @@ const routes: FastifyPluginAsyncTypebox = async app => {
     async req => fn(req, "SELECT planning_references($1) AS data", [req.params.id]));
   app.get("/jobs/:id", { preHandler: personalSession, schema: { tags, params: Params, response: { 200: Data } } },
     async req => fn(req, "SELECT planning_job_detail($1) AS data", [req.params.id]));
+  // #120.3 (D124/C1): Control Recipe met alle baselines; dezelfde scope als het batchdetail.
+  app.get("/jobs/:id/control-recipe", { preHandler: personalSession, schema: { tags, params: Params, response: { 200: Data } } },
+    async req => fn(req, "SELECT control_recipe_read($1) AS data", [req.params.id]));
   app.get("/jobs/:id/warnings", { preHandler: personalSession, schema: { tags, params: Params, response: { 200: Data } } },
     async req => fn(req, "SELECT planning_job_warnings($1) AS data", [req.params.id]));
 

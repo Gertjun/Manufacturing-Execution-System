@@ -446,6 +446,9 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   await page.getByRole("heading", { name: /^Bezetting JO-/ }).waitFor();
   await page.locator("td", { hasText: "Fictief herplannen" }).first().waitFor();
   check("Batchdetail toont historie met intrekking", (await page.locator("section", { hasText: "Historie" }).innerText()).includes("ploegleider1"));
+  const crBlok = page.locator("section", { has: page.getByRole("heading", { name: "Control Recipe CR-" + vrij.batchnummer }) });
+  await crBlok.waitFor();
+  check("Batchdetail toont de Control Recipe met vrijgavebaseline (D124/C1)", (await crBlok.innerText()).includes("Revisie 1 · Vrijgavebaseline · 1000 kg"));
   await shot("10-werkvrijgave-detail");
   await page.goto(`${BASIS}/portaal/#/planning/week/2027-05-03`);
   await page.getByRole("heading", { name: /^Week van/ }).waitFor();

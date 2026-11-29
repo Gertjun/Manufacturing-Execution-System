@@ -122,7 +122,7 @@ Wijziging van een vastgelegde Control Recipe alleen via `control_recipe_change`:
 ## 14. Werkpakketvolgorde #120
 
 1. 120.2 Koppeling recept ↔ uitvoering (C2): koppeltabellen met momentopname, conceptbeheer onder MOC, scherm in Process Engineering; daarna vrijgaveblokkade (eigen migratie, zodat bestaande vrijgavetests en fixtures in dezelfde stap meegaan).
-2. 120.3 Control Recipe bij werkvrijgave (C1, C3): tabellen, afleiding en vaste/lineaire omrekening in `work_release_confirmed`, vrijgavebaseline, blokkade bij foutieve omrekening.
+2. 120.3 Control Recipe bij werkvrijgave (C1, C3): tabellen, afleiding en vaste/lineaire omrekening in `work_release_confirmed`, vrijgavebaseline, blokkade bij foutieve omrekening. Gebouwd in 0175: afrondingsregel `linear_round_half_away_from_zero_6` (resultaat = round(bron × gepland / referentie, 6)); eenheid van de batch gelijk aan de referentie-eenheid (database-constraint); afleidbaarheid getoetst in de controle vooraf (`control_recipe_*`-blokkades). Uitgevoerde Control Recipe (C1) = laatste revisie met de gekoppelde registraties (#120.4–120.7).
 3. 120.4 Batchstart (C1, C6): startbaseline, startvoorwaarden en kwalificatie, persoonswisseling, idempotent.
 4. 120.5 Oude operatorroute sluiten met conflictproces (C4); dagplanninguitzondering begrensd (C5).
 5. 120.6 Gecontroleerde wijzigingen (C7).
