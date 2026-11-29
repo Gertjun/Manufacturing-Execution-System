@@ -14526,6 +14526,63 @@
                                 ],
                                 "description": "Wie meet (sinds 0.37.0, #64)"
                               },
+                              "recept": {
+                                "type": "object",
+                                "required": [
+                                  "parameter",
+                                  "doelwaarde",
+                                  "bediening_min",
+                                  "bediening_max",
+                                  "procesgrens_min",
+                                  "procesgrens_max",
+                                  "specificatie_min",
+                                  "specificatie_max",
+                                  "regelgrens_min",
+                                  "regelgrens_max"
+                                ],
+                                "properties": {
+                                  "parameter": {
+                                    "type": "string"
+                                  },
+                                  "doelwaarde": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "bediening_min": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "bediening_max": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "procesgrens_min": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "procesgrens_max": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "specificatie_min": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "specificatie_max": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "regelgrens_min": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "regelgrens_max": {
+                                    "type": "number",
+                                    "nullable": true
+                                  }
+                                },
+                                "description": "Receptwaarden uit de Control Recipe-revisie van deze registratie (#120.7); alleen bij een gekoppeld veld van een batch met Control Recipe"
+                              },
                               "waarde": {
                                 "type": "object",
                                 "required": [
@@ -14783,6 +14840,31 @@
                             }
                           },
                           "description": "Open conflicten in deze stap (sinds 0.52.0, #85)"
+                        },
+                        "control_recipe": {
+                          "description": "Control Recipe-revisie die voor deze registratie geldt (#120.7); leeg zonder Control Recipe",
+                          "type": "object",
+                          "required": [
+                            "code",
+                            "revisie",
+                            "baseline",
+                            "actuele_revisie"
+                          ],
+                          "properties": {
+                            "code": {
+                              "type": "string"
+                            },
+                            "revisie": {
+                              "type": "integer"
+                            },
+                            "baseline": {
+                              "type": "string"
+                            },
+                            "actuele_revisie": {
+                              "type": "integer"
+                            }
+                          },
+                          "nullable": true
                         }
                       }
                     }
@@ -14987,6 +15069,63 @@
                                 ],
                                 "description": "Wie meet (sinds 0.37.0, #64)"
                               },
+                              "recept": {
+                                "type": "object",
+                                "required": [
+                                  "parameter",
+                                  "doelwaarde",
+                                  "bediening_min",
+                                  "bediening_max",
+                                  "procesgrens_min",
+                                  "procesgrens_max",
+                                  "specificatie_min",
+                                  "specificatie_max",
+                                  "regelgrens_min",
+                                  "regelgrens_max"
+                                ],
+                                "properties": {
+                                  "parameter": {
+                                    "type": "string"
+                                  },
+                                  "doelwaarde": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "bediening_min": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "bediening_max": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "procesgrens_min": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "procesgrens_max": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "specificatie_min": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "specificatie_max": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "regelgrens_min": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "regelgrens_max": {
+                                    "type": "number",
+                                    "nullable": true
+                                  }
+                                },
+                                "description": "Receptwaarden uit de Control Recipe-revisie van deze registratie (#120.7); alleen bij een gekoppeld veld van een batch met Control Recipe"
+                              },
                               "waarde": {
                                 "type": "object",
                                 "required": [
@@ -15244,6 +15383,31 @@
                             }
                           },
                           "description": "Open conflicten in deze stap (sinds 0.52.0, #85)"
+                        },
+                        "control_recipe": {
+                          "description": "Control Recipe-revisie die voor deze registratie geldt (#120.7); leeg zonder Control Recipe",
+                          "type": "object",
+                          "required": [
+                            "code",
+                            "revisie",
+                            "baseline",
+                            "actuele_revisie"
+                          ],
+                          "properties": {
+                            "code": {
+                              "type": "string"
+                            },
+                            "revisie": {
+                              "type": "integer"
+                            },
+                            "baseline": {
+                              "type": "string"
+                            },
+                            "actuele_revisie": {
+                              "type": "integer"
+                            }
+                          },
+                          "nullable": true
                         }
                       }
                     }
@@ -15658,6 +15822,63 @@
                                 ],
                                 "description": "Wie meet (sinds 0.37.0, #64)"
                               },
+                              "recept": {
+                                "type": "object",
+                                "required": [
+                                  "parameter",
+                                  "doelwaarde",
+                                  "bediening_min",
+                                  "bediening_max",
+                                  "procesgrens_min",
+                                  "procesgrens_max",
+                                  "specificatie_min",
+                                  "specificatie_max",
+                                  "regelgrens_min",
+                                  "regelgrens_max"
+                                ],
+                                "properties": {
+                                  "parameter": {
+                                    "type": "string"
+                                  },
+                                  "doelwaarde": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "bediening_min": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "bediening_max": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "procesgrens_min": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "procesgrens_max": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "specificatie_min": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "specificatie_max": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "regelgrens_min": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "regelgrens_max": {
+                                    "type": "number",
+                                    "nullable": true
+                                  }
+                                },
+                                "description": "Receptwaarden uit de Control Recipe-revisie van deze registratie (#120.7); alleen bij een gekoppeld veld van een batch met Control Recipe"
+                              },
                               "waarde": {
                                 "type": "object",
                                 "required": [
@@ -15915,6 +16136,31 @@
                             }
                           },
                           "description": "Open conflicten in deze stap (sinds 0.52.0, #85)"
+                        },
+                        "control_recipe": {
+                          "description": "Control Recipe-revisie die voor deze registratie geldt (#120.7); leeg zonder Control Recipe",
+                          "type": "object",
+                          "required": [
+                            "code",
+                            "revisie",
+                            "baseline",
+                            "actuele_revisie"
+                          ],
+                          "properties": {
+                            "code": {
+                              "type": "string"
+                            },
+                            "revisie": {
+                              "type": "integer"
+                            },
+                            "baseline": {
+                              "type": "string"
+                            },
+                            "actuele_revisie": {
+                              "type": "integer"
+                            }
+                          },
+                          "nullable": true
                         }
                       }
                     }
@@ -16182,6 +16428,63 @@
                                 ],
                                 "description": "Wie meet (sinds 0.37.0, #64)"
                               },
+                              "recept": {
+                                "type": "object",
+                                "required": [
+                                  "parameter",
+                                  "doelwaarde",
+                                  "bediening_min",
+                                  "bediening_max",
+                                  "procesgrens_min",
+                                  "procesgrens_max",
+                                  "specificatie_min",
+                                  "specificatie_max",
+                                  "regelgrens_min",
+                                  "regelgrens_max"
+                                ],
+                                "properties": {
+                                  "parameter": {
+                                    "type": "string"
+                                  },
+                                  "doelwaarde": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "bediening_min": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "bediening_max": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "procesgrens_min": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "procesgrens_max": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "specificatie_min": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "specificatie_max": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "regelgrens_min": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "regelgrens_max": {
+                                    "type": "number",
+                                    "nullable": true
+                                  }
+                                },
+                                "description": "Receptwaarden uit de Control Recipe-revisie van deze registratie (#120.7); alleen bij een gekoppeld veld van een batch met Control Recipe"
+                              },
                               "waarde": {
                                 "type": "object",
                                 "required": [
@@ -16439,6 +16742,31 @@
                             }
                           },
                           "description": "Open conflicten in deze stap (sinds 0.52.0, #85)"
+                        },
+                        "control_recipe": {
+                          "description": "Control Recipe-revisie die voor deze registratie geldt (#120.7); leeg zonder Control Recipe",
+                          "type": "object",
+                          "required": [
+                            "code",
+                            "revisie",
+                            "baseline",
+                            "actuele_revisie"
+                          ],
+                          "properties": {
+                            "code": {
+                              "type": "string"
+                            },
+                            "revisie": {
+                              "type": "integer"
+                            },
+                            "baseline": {
+                              "type": "string"
+                            },
+                            "actuele_revisie": {
+                              "type": "integer"
+                            }
+                          },
+                          "nullable": true
                         }
                       }
                     }
@@ -16663,6 +16991,63 @@
                                 ],
                                 "description": "Wie meet (sinds 0.37.0, #64)"
                               },
+                              "recept": {
+                                "type": "object",
+                                "required": [
+                                  "parameter",
+                                  "doelwaarde",
+                                  "bediening_min",
+                                  "bediening_max",
+                                  "procesgrens_min",
+                                  "procesgrens_max",
+                                  "specificatie_min",
+                                  "specificatie_max",
+                                  "regelgrens_min",
+                                  "regelgrens_max"
+                                ],
+                                "properties": {
+                                  "parameter": {
+                                    "type": "string"
+                                  },
+                                  "doelwaarde": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "bediening_min": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "bediening_max": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "procesgrens_min": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "procesgrens_max": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "specificatie_min": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "specificatie_max": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "regelgrens_min": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "regelgrens_max": {
+                                    "type": "number",
+                                    "nullable": true
+                                  }
+                                },
+                                "description": "Receptwaarden uit de Control Recipe-revisie van deze registratie (#120.7); alleen bij een gekoppeld veld van een batch met Control Recipe"
+                              },
                               "waarde": {
                                 "type": "object",
                                 "required": [
@@ -16920,6 +17305,31 @@
                             }
                           },
                           "description": "Open conflicten in deze stap (sinds 0.52.0, #85)"
+                        },
+                        "control_recipe": {
+                          "description": "Control Recipe-revisie die voor deze registratie geldt (#120.7); leeg zonder Control Recipe",
+                          "type": "object",
+                          "required": [
+                            "code",
+                            "revisie",
+                            "baseline",
+                            "actuele_revisie"
+                          ],
+                          "properties": {
+                            "code": {
+                              "type": "string"
+                            },
+                            "revisie": {
+                              "type": "integer"
+                            },
+                            "baseline": {
+                              "type": "string"
+                            },
+                            "actuele_revisie": {
+                              "type": "integer"
+                            }
+                          },
+                          "nullable": true
                         }
                       }
                     }
@@ -17191,6 +17601,63 @@
                                 ],
                                 "description": "Wie meet (sinds 0.37.0, #64)"
                               },
+                              "recept": {
+                                "type": "object",
+                                "required": [
+                                  "parameter",
+                                  "doelwaarde",
+                                  "bediening_min",
+                                  "bediening_max",
+                                  "procesgrens_min",
+                                  "procesgrens_max",
+                                  "specificatie_min",
+                                  "specificatie_max",
+                                  "regelgrens_min",
+                                  "regelgrens_max"
+                                ],
+                                "properties": {
+                                  "parameter": {
+                                    "type": "string"
+                                  },
+                                  "doelwaarde": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "bediening_min": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "bediening_max": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "procesgrens_min": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "procesgrens_max": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "specificatie_min": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "specificatie_max": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "regelgrens_min": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "regelgrens_max": {
+                                    "type": "number",
+                                    "nullable": true
+                                  }
+                                },
+                                "description": "Receptwaarden uit de Control Recipe-revisie van deze registratie (#120.7); alleen bij een gekoppeld veld van een batch met Control Recipe"
+                              },
                               "waarde": {
                                 "type": "object",
                                 "required": [
@@ -17448,6 +17915,31 @@
                             }
                           },
                           "description": "Open conflicten in deze stap (sinds 0.52.0, #85)"
+                        },
+                        "control_recipe": {
+                          "description": "Control Recipe-revisie die voor deze registratie geldt (#120.7); leeg zonder Control Recipe",
+                          "type": "object",
+                          "required": [
+                            "code",
+                            "revisie",
+                            "baseline",
+                            "actuele_revisie"
+                          ],
+                          "properties": {
+                            "code": {
+                              "type": "string"
+                            },
+                            "revisie": {
+                              "type": "integer"
+                            },
+                            "baseline": {
+                              "type": "string"
+                            },
+                            "actuele_revisie": {
+                              "type": "integer"
+                            }
+                          },
+                          "nullable": true
                         }
                       }
                     }
@@ -17715,6 +18207,63 @@
                                 ],
                                 "description": "Wie meet (sinds 0.37.0, #64)"
                               },
+                              "recept": {
+                                "type": "object",
+                                "required": [
+                                  "parameter",
+                                  "doelwaarde",
+                                  "bediening_min",
+                                  "bediening_max",
+                                  "procesgrens_min",
+                                  "procesgrens_max",
+                                  "specificatie_min",
+                                  "specificatie_max",
+                                  "regelgrens_min",
+                                  "regelgrens_max"
+                                ],
+                                "properties": {
+                                  "parameter": {
+                                    "type": "string"
+                                  },
+                                  "doelwaarde": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "bediening_min": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "bediening_max": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "procesgrens_min": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "procesgrens_max": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "specificatie_min": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "specificatie_max": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "regelgrens_min": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "regelgrens_max": {
+                                    "type": "number",
+                                    "nullable": true
+                                  }
+                                },
+                                "description": "Receptwaarden uit de Control Recipe-revisie van deze registratie (#120.7); alleen bij een gekoppeld veld van een batch met Control Recipe"
+                              },
                               "waarde": {
                                 "type": "object",
                                 "required": [
@@ -17972,6 +18521,31 @@
                             }
                           },
                           "description": "Open conflicten in deze stap (sinds 0.52.0, #85)"
+                        },
+                        "control_recipe": {
+                          "description": "Control Recipe-revisie die voor deze registratie geldt (#120.7); leeg zonder Control Recipe",
+                          "type": "object",
+                          "required": [
+                            "code",
+                            "revisie",
+                            "baseline",
+                            "actuele_revisie"
+                          ],
+                          "properties": {
+                            "code": {
+                              "type": "string"
+                            },
+                            "revisie": {
+                              "type": "integer"
+                            },
+                            "baseline": {
+                              "type": "string"
+                            },
+                            "actuele_revisie": {
+                              "type": "integer"
+                            }
+                          },
+                          "nullable": true
                         }
                       }
                     }
@@ -18236,6 +18810,63 @@
                                 ],
                                 "description": "Wie meet (sinds 0.37.0, #64)"
                               },
+                              "recept": {
+                                "type": "object",
+                                "required": [
+                                  "parameter",
+                                  "doelwaarde",
+                                  "bediening_min",
+                                  "bediening_max",
+                                  "procesgrens_min",
+                                  "procesgrens_max",
+                                  "specificatie_min",
+                                  "specificatie_max",
+                                  "regelgrens_min",
+                                  "regelgrens_max"
+                                ],
+                                "properties": {
+                                  "parameter": {
+                                    "type": "string"
+                                  },
+                                  "doelwaarde": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "bediening_min": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "bediening_max": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "procesgrens_min": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "procesgrens_max": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "specificatie_min": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "specificatie_max": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "regelgrens_min": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "regelgrens_max": {
+                                    "type": "number",
+                                    "nullable": true
+                                  }
+                                },
+                                "description": "Receptwaarden uit de Control Recipe-revisie van deze registratie (#120.7); alleen bij een gekoppeld veld van een batch met Control Recipe"
+                              },
                               "waarde": {
                                 "type": "object",
                                 "required": [
@@ -18493,6 +19124,31 @@
                             }
                           },
                           "description": "Open conflicten in deze stap (sinds 0.52.0, #85)"
+                        },
+                        "control_recipe": {
+                          "description": "Control Recipe-revisie die voor deze registratie geldt (#120.7); leeg zonder Control Recipe",
+                          "type": "object",
+                          "required": [
+                            "code",
+                            "revisie",
+                            "baseline",
+                            "actuele_revisie"
+                          ],
+                          "properties": {
+                            "code": {
+                              "type": "string"
+                            },
+                            "revisie": {
+                              "type": "integer"
+                            },
+                            "baseline": {
+                              "type": "string"
+                            },
+                            "actuele_revisie": {
+                              "type": "integer"
+                            }
+                          },
+                          "nullable": true
                         }
                       }
                     }
@@ -18788,6 +19444,63 @@
                                     ],
                                     "description": "Wie meet (sinds 0.37.0, #64)"
                                   },
+                                  "recept": {
+                                    "type": "object",
+                                    "required": [
+                                      "parameter",
+                                      "doelwaarde",
+                                      "bediening_min",
+                                      "bediening_max",
+                                      "procesgrens_min",
+                                      "procesgrens_max",
+                                      "specificatie_min",
+                                      "specificatie_max",
+                                      "regelgrens_min",
+                                      "regelgrens_max"
+                                    ],
+                                    "properties": {
+                                      "parameter": {
+                                        "type": "string"
+                                      },
+                                      "doelwaarde": {
+                                        "type": "number",
+                                        "nullable": true
+                                      },
+                                      "bediening_min": {
+                                        "type": "number",
+                                        "nullable": true
+                                      },
+                                      "bediening_max": {
+                                        "type": "number",
+                                        "nullable": true
+                                      },
+                                      "procesgrens_min": {
+                                        "type": "number",
+                                        "nullable": true
+                                      },
+                                      "procesgrens_max": {
+                                        "type": "number",
+                                        "nullable": true
+                                      },
+                                      "specificatie_min": {
+                                        "type": "number",
+                                        "nullable": true
+                                      },
+                                      "specificatie_max": {
+                                        "type": "number",
+                                        "nullable": true
+                                      },
+                                      "regelgrens_min": {
+                                        "type": "number",
+                                        "nullable": true
+                                      },
+                                      "regelgrens_max": {
+                                        "type": "number",
+                                        "nullable": true
+                                      }
+                                    },
+                                    "description": "Receptwaarden uit de Control Recipe-revisie van deze registratie (#120.7); alleen bij een gekoppeld veld van een batch met Control Recipe"
+                                  },
                                   "waarde": {
                                     "type": "object",
                                     "required": [
@@ -19045,6 +19758,31 @@
                                 }
                               },
                               "description": "Open conflicten in deze stap (sinds 0.52.0, #85)"
+                            },
+                            "control_recipe": {
+                              "description": "Control Recipe-revisie die voor deze registratie geldt (#120.7); leeg zonder Control Recipe",
+                              "type": "object",
+                              "required": [
+                                "code",
+                                "revisie",
+                                "baseline",
+                                "actuele_revisie"
+                              ],
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "revisie": {
+                                  "type": "integer"
+                                },
+                                "baseline": {
+                                  "type": "string"
+                                },
+                                "actuele_revisie": {
+                                  "type": "integer"
+                                }
+                              },
+                              "nullable": true
                             }
                           }
                         }
@@ -19285,6 +20023,63 @@
                                     ],
                                     "description": "Wie meet (sinds 0.37.0, #64)"
                                   },
+                                  "recept": {
+                                    "type": "object",
+                                    "required": [
+                                      "parameter",
+                                      "doelwaarde",
+                                      "bediening_min",
+                                      "bediening_max",
+                                      "procesgrens_min",
+                                      "procesgrens_max",
+                                      "specificatie_min",
+                                      "specificatie_max",
+                                      "regelgrens_min",
+                                      "regelgrens_max"
+                                    ],
+                                    "properties": {
+                                      "parameter": {
+                                        "type": "string"
+                                      },
+                                      "doelwaarde": {
+                                        "type": "number",
+                                        "nullable": true
+                                      },
+                                      "bediening_min": {
+                                        "type": "number",
+                                        "nullable": true
+                                      },
+                                      "bediening_max": {
+                                        "type": "number",
+                                        "nullable": true
+                                      },
+                                      "procesgrens_min": {
+                                        "type": "number",
+                                        "nullable": true
+                                      },
+                                      "procesgrens_max": {
+                                        "type": "number",
+                                        "nullable": true
+                                      },
+                                      "specificatie_min": {
+                                        "type": "number",
+                                        "nullable": true
+                                      },
+                                      "specificatie_max": {
+                                        "type": "number",
+                                        "nullable": true
+                                      },
+                                      "regelgrens_min": {
+                                        "type": "number",
+                                        "nullable": true
+                                      },
+                                      "regelgrens_max": {
+                                        "type": "number",
+                                        "nullable": true
+                                      }
+                                    },
+                                    "description": "Receptwaarden uit de Control Recipe-revisie van deze registratie (#120.7); alleen bij een gekoppeld veld van een batch met Control Recipe"
+                                  },
                                   "waarde": {
                                     "type": "object",
                                     "required": [
@@ -19542,6 +20337,31 @@
                                 }
                               },
                               "description": "Open conflicten in deze stap (sinds 0.52.0, #85)"
+                            },
+                            "control_recipe": {
+                              "description": "Control Recipe-revisie die voor deze registratie geldt (#120.7); leeg zonder Control Recipe",
+                              "type": "object",
+                              "required": [
+                                "code",
+                                "revisie",
+                                "baseline",
+                                "actuele_revisie"
+                              ],
+                              "properties": {
+                                "code": {
+                                  "type": "string"
+                                },
+                                "revisie": {
+                                  "type": "integer"
+                                },
+                                "baseline": {
+                                  "type": "string"
+                                },
+                                "actuele_revisie": {
+                                  "type": "integer"
+                                }
+                              },
+                              "nullable": true
                             }
                           }
                         }
@@ -20081,6 +20901,63 @@
                                 ],
                                 "description": "Wie meet (sinds 0.37.0, #64)"
                               },
+                              "recept": {
+                                "type": "object",
+                                "required": [
+                                  "parameter",
+                                  "doelwaarde",
+                                  "bediening_min",
+                                  "bediening_max",
+                                  "procesgrens_min",
+                                  "procesgrens_max",
+                                  "specificatie_min",
+                                  "specificatie_max",
+                                  "regelgrens_min",
+                                  "regelgrens_max"
+                                ],
+                                "properties": {
+                                  "parameter": {
+                                    "type": "string"
+                                  },
+                                  "doelwaarde": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "bediening_min": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "bediening_max": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "procesgrens_min": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "procesgrens_max": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "specificatie_min": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "specificatie_max": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "regelgrens_min": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "regelgrens_max": {
+                                    "type": "number",
+                                    "nullable": true
+                                  }
+                                },
+                                "description": "Receptwaarden uit de Control Recipe-revisie van deze registratie (#120.7); alleen bij een gekoppeld veld van een batch met Control Recipe"
+                              },
                               "waarde": {
                                 "type": "object",
                                 "required": [
@@ -20338,6 +21215,31 @@
                             }
                           },
                           "description": "Open conflicten in deze stap (sinds 0.52.0, #85)"
+                        },
+                        "control_recipe": {
+                          "description": "Control Recipe-revisie die voor deze registratie geldt (#120.7); leeg zonder Control Recipe",
+                          "type": "object",
+                          "required": [
+                            "code",
+                            "revisie",
+                            "baseline",
+                            "actuele_revisie"
+                          ],
+                          "properties": {
+                            "code": {
+                              "type": "string"
+                            },
+                            "revisie": {
+                              "type": "integer"
+                            },
+                            "baseline": {
+                              "type": "string"
+                            },
+                            "actuele_revisie": {
+                              "type": "integer"
+                            }
+                          },
+                          "nullable": true
                         }
                       }
                     }
@@ -26532,6 +27434,63 @@
                                 ],
                                 "description": "Wie meet (sinds 0.37.0, #64)"
                               },
+                              "recept": {
+                                "type": "object",
+                                "required": [
+                                  "parameter",
+                                  "doelwaarde",
+                                  "bediening_min",
+                                  "bediening_max",
+                                  "procesgrens_min",
+                                  "procesgrens_max",
+                                  "specificatie_min",
+                                  "specificatie_max",
+                                  "regelgrens_min",
+                                  "regelgrens_max"
+                                ],
+                                "properties": {
+                                  "parameter": {
+                                    "type": "string"
+                                  },
+                                  "doelwaarde": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "bediening_min": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "bediening_max": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "procesgrens_min": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "procesgrens_max": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "specificatie_min": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "specificatie_max": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "regelgrens_min": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "regelgrens_max": {
+                                    "type": "number",
+                                    "nullable": true
+                                  }
+                                },
+                                "description": "Receptwaarden uit de Control Recipe-revisie van deze registratie (#120.7); alleen bij een gekoppeld veld van een batch met Control Recipe"
+                              },
                               "waarde": {
                                 "type": "object",
                                 "required": [
@@ -26789,6 +27748,31 @@
                             }
                           },
                           "description": "Open conflicten in deze stap (sinds 0.52.0, #85)"
+                        },
+                        "control_recipe": {
+                          "description": "Control Recipe-revisie die voor deze registratie geldt (#120.7); leeg zonder Control Recipe",
+                          "type": "object",
+                          "required": [
+                            "code",
+                            "revisie",
+                            "baseline",
+                            "actuele_revisie"
+                          ],
+                          "properties": {
+                            "code": {
+                              "type": "string"
+                            },
+                            "revisie": {
+                              "type": "integer"
+                            },
+                            "baseline": {
+                              "type": "string"
+                            },
+                            "actuele_revisie": {
+                              "type": "integer"
+                            }
+                          },
+                          "nullable": true
                         }
                       }
                     }
@@ -27176,6 +28160,63 @@
                                 ],
                                 "description": "Wie meet (sinds 0.37.0, #64)"
                               },
+                              "recept": {
+                                "type": "object",
+                                "required": [
+                                  "parameter",
+                                  "doelwaarde",
+                                  "bediening_min",
+                                  "bediening_max",
+                                  "procesgrens_min",
+                                  "procesgrens_max",
+                                  "specificatie_min",
+                                  "specificatie_max",
+                                  "regelgrens_min",
+                                  "regelgrens_max"
+                                ],
+                                "properties": {
+                                  "parameter": {
+                                    "type": "string"
+                                  },
+                                  "doelwaarde": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "bediening_min": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "bediening_max": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "procesgrens_min": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "procesgrens_max": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "specificatie_min": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "specificatie_max": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "regelgrens_min": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "regelgrens_max": {
+                                    "type": "number",
+                                    "nullable": true
+                                  }
+                                },
+                                "description": "Receptwaarden uit de Control Recipe-revisie van deze registratie (#120.7); alleen bij een gekoppeld veld van een batch met Control Recipe"
+                              },
                               "waarde": {
                                 "type": "object",
                                 "required": [
@@ -27433,6 +28474,31 @@
                             }
                           },
                           "description": "Open conflicten in deze stap (sinds 0.52.0, #85)"
+                        },
+                        "control_recipe": {
+                          "description": "Control Recipe-revisie die voor deze registratie geldt (#120.7); leeg zonder Control Recipe",
+                          "type": "object",
+                          "required": [
+                            "code",
+                            "revisie",
+                            "baseline",
+                            "actuele_revisie"
+                          ],
+                          "properties": {
+                            "code": {
+                              "type": "string"
+                            },
+                            "revisie": {
+                              "type": "integer"
+                            },
+                            "baseline": {
+                              "type": "string"
+                            },
+                            "actuele_revisie": {
+                              "type": "integer"
+                            }
+                          },
+                          "nullable": true
                         }
                       }
                     }
@@ -28391,6 +29457,63 @@
                                 ],
                                 "description": "Wie meet (sinds 0.37.0, #64)"
                               },
+                              "recept": {
+                                "type": "object",
+                                "required": [
+                                  "parameter",
+                                  "doelwaarde",
+                                  "bediening_min",
+                                  "bediening_max",
+                                  "procesgrens_min",
+                                  "procesgrens_max",
+                                  "specificatie_min",
+                                  "specificatie_max",
+                                  "regelgrens_min",
+                                  "regelgrens_max"
+                                ],
+                                "properties": {
+                                  "parameter": {
+                                    "type": "string"
+                                  },
+                                  "doelwaarde": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "bediening_min": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "bediening_max": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "procesgrens_min": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "procesgrens_max": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "specificatie_min": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "specificatie_max": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "regelgrens_min": {
+                                    "type": "number",
+                                    "nullable": true
+                                  },
+                                  "regelgrens_max": {
+                                    "type": "number",
+                                    "nullable": true
+                                  }
+                                },
+                                "description": "Receptwaarden uit de Control Recipe-revisie van deze registratie (#120.7); alleen bij een gekoppeld veld van een batch met Control Recipe"
+                              },
                               "waarde": {
                                 "type": "object",
                                 "required": [
@@ -28648,6 +29771,31 @@
                             }
                           },
                           "description": "Open conflicten in deze stap (sinds 0.52.0, #85)"
+                        },
+                        "control_recipe": {
+                          "description": "Control Recipe-revisie die voor deze registratie geldt (#120.7); leeg zonder Control Recipe",
+                          "type": "object",
+                          "required": [
+                            "code",
+                            "revisie",
+                            "baseline",
+                            "actuele_revisie"
+                          ],
+                          "properties": {
+                            "code": {
+                              "type": "string"
+                            },
+                            "revisie": {
+                              "type": "integer"
+                            },
+                            "baseline": {
+                              "type": "string"
+                            },
+                            "actuele_revisie": {
+                              "type": "integer"
+                            }
+                          },
+                          "nullable": true
                         }
                       }
                     }

@@ -10,6 +10,11 @@ const intussenGewijzigd = () => new ApiFout(409, "Dit is intussen door iemand an
 
 const Id = Type.Object({ id: Type.String({ format: "uuid" }) });
 
+type Getal = number | null;
+interface ControlRecipeProjectie { code: string; revision: number; baseline: string; current_revision: number;
+  fields: { veld_code: string; parameter_code: string; target_value: Getal; operating_lower: Getal; operating_upper: Getal; process_lower: Getal;
+    process_upper: Getal; specification_lower: Getal; specification_upper: Getal; statistical_lower: Getal; statistical_upper: Getal }[] }
+
 export async function registratieDetail(db: Db, id: string) {
   const [reg] = await lees(db, `${REGISTRATIE_SQL} WHERE r.id = $1`, [id]);
   if (!reg) throw niet("Registratie");
@@ -54,7 +59,28 @@ export async function registratieDetail(db: Db, id: string) {
     [id],
   );
   const conflicten = await lees(db, `${CONFLICT_SQL} WHERE c.stapregistratie_id = $1 AND c.status = 'open' ORDER BY c.ontvangen_op`, [id]);
-  return { ...reg, velden, grondstoffen, keuring: keuring ?? null, conflicten };
+  // #120.7 (D124/C2): voor een batch met Control Recipe gelden voor gekoppelde velden de receptwaarden
+  // van de revisie van deze registratie. Receptwaarden staan apart (recept); de meting houdt haar eigen
+  // vastgelegde grenzen. Oudere invoerschermen negeren de extra velden (D18).
+  const [cr] = await lees<{ data: ControlRecipeProjectie | null }>(db, "SELECT control_recipe_registration($1) AS data", [id]);
+  const projectie = cr?.data ?? null;
+  if (projectie) {
+    for (const v of velden as Record<string, unknown>[]) {
+      const f = projectie.fields.find(x => x.veld_code === v.code);
+      if (!f) continue;
+      v.recept = { parameter: f.parameter_code, doelwaarde: f.target_value, bediening_min: f.operating_lower, bediening_max: f.operating_upper,
+        procesgrens_min: f.process_lower, procesgrens_max: f.process_upper, specificatie_min: f.specification_lower, specificatie_max: f.specification_upper,
+        regelgrens_min: f.statistical_lower, regelgrens_max: f.statistical_upper };
+      if (v.waarde === null) {
+        const proces = f.process_lower !== null || f.process_upper !== null;
+        v.grens_min = proces ? f.process_lower : f.specification_lower;
+        v.grens_max = proces ? f.process_upper : f.specification_upper;
+        v.tolerantie = null; v.tolerantie_soort = "absoluut";
+      }
+    }
+  }
+  const control_recipe = projectie ? { code: projectie.code, revisie: projectie.revision, baseline: projectie.baseline, actuele_revisie: projectie.current_revision } : null;
+  return { ...reg, velden, grondstoffen, keuring: keuring ?? null, conflicten, control_recipe };
 }
 
 /** Open conflicten met wat er nu staat en wat er als tweede binnenkwam (#85, D75). */

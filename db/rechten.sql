@@ -1086,6 +1086,15 @@ BEGIN
  END IF;
 END $$;
 
+-- 0180: verwerk_waarde draait als de invoerende gebruiker en leest de receptwaarden via deze smalle functies.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=180) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.control_recipe_field(uuid,uuid),fabriek.control_recipe_markering(numeric,jsonb),
+     fabriek.control_recipe_measurement_json(uuid),fabriek.control_recipe_registration(uuid) TO mes_app;
+ END IF;
+END $$;
+
 -- D100: controleer de geïnstalleerde SECURITY DEFINER-interface, niet alleen broncode.
 -- Een afwijkende eigenaar wordt niet automatisch gewijzigd: IT moet dit beoordelen.
 DO $$

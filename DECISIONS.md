@@ -828,3 +828,12 @@ Opdrachtgever akkoord met de voorstellen C1–C7 uit het ontwerpcontract #120.1,
 - ISA-documentatie onderscheidt normmodellen, eigen besluiten, interne beheersmaatregelen, tijdelijke beperkingen en geplande functionaliteit; geen volledige conformiteitsclaim.
 
 Uitwerking per werkpakket #120.2 e.v.; tijdelijke uitzondering C5 geregistreerd bij D120 en #147.
+
+## D125 – Klasse 1 en 2 van C7 (#149) verplicht vóór de pilot (29 november 2026)
+
+Opdrachtgever akkoord (29 november 2026): #149 wordt vóór de productiepilot gebouwd. Tot dan blijven klasse 1 (uitvoeringskeuze binnen vooraf goedgekeurde receptmogelijkheden) en klasse 2 (niet-kritische instructie, alleen als het recept dat toestaat) gesloten, zoals in de uitwerking van #120.6 ([CONTROL-RECIPE-EXECUTION.md](docs/mes/CONTROL-RECIPE-EXECUTION.md) §15, 0179).
+
+- Het masterrecept legt per revisie onder MOC vast welke uitvoeringskeuzes vooraf zijn goedgekeurd en welke instructies na start door de Shift Supervisor mogen worden aangepast; meegenomen in vergelijking, beoordeling, vrijgave en de Control Recipe.
+- Pas daarna openen klasse 1 en 2 in de matrix van §15, met dezelfde eisen als C7: reden, wachtwoord waar aangewezen, nieuwe revisie of onveranderlijk event, geen retrospectieve wijziging.
+- Onderdeel van fase 6; geen pilot zonder #149.
+

@@ -126,7 +126,7 @@ Wijziging van een vastgelegde Control Recipe alleen via `control_recipe_change`:
 3. 120.4 Batchstart (C1, C6): startbaseline, startvoorwaarden en kwalificatie, persoonswisseling, idempotent. Gebouwd in 0176: kwalificatie-eisen gelden voor de processtap waaraan de receptfase gekoppeld is (eisen zonder fase voor de hele batch); toets bij start en bij afronding door een andere persoon; uitvoerder = gekoppeld account van de operator van de registratie (ook bij offline of papieren invoer); toets op het tijdstip van de handeling. Batches zonder Control Recipe (oude routes, C5) ongewijzigd.
 4. 120.5 Oude operatorroute sluiten met conflictproces (C4); dagplanninguitzondering begrensd (C5). 120.5a gebouwd in 0177: zaak per geweigerd wachtrijverzoek (herkenning aan de apparaattijd-kop, sleutel = actie-ID of hash van inhoud), afhandeling door een ander met `execution.correct`, reden en wachtwoord. 120.5b: route sluiten tegelijk met het invoerscherm en de flowtest (die nu nog ongeplande batches aanmaakt).
 5. 120.6 Gecontroleerde wijzigingen (C7). Uitwerking en autorisatiematrix in §15; gebouwd in 0179.
-6. 120.7 Invoerscherm toont actuele Control Recipe-waarden; API, portalen en schermtests; #148 ketenregressie in de fase-afronding.
+6. 120.7 Invoerscherm toont actuele Control Recipe-waarden; API, portalen en schermtests; #148 ketenregressie in de fase-afronding. Uitwerking in §16; gebouwd in 0180.
 
 ## 15. Uitwerking #120.6: gecontroleerde wijzigingen na start (C7)
 
@@ -170,3 +170,16 @@ Klasse 1 en 2 blijven veilig dicht tot het masterrecept die mogelijkheden onder 
 **Statussen aanvraag:** `requested` → `activated` | `rejected` | `withdrawn` | `superseded` | `expired`. Gedeeltelijk goedgekeurd blijft `requested` met de vastgelegde goedkeuringen.
 
 **Testscenario's (F6-120-G):** ongeautoriseerde aanvraag of goedkeuring, zelfgoedkeuring, één persoon voor twee goedkeuringen, verkeerde klasse, klasse 1/2/5 geweigerd, goedkeuring op oude vingerafdruk, aangepaste aanvraag opnieuw goedkeuren, tweede open aanvraag, wijziging vóór start, wijziging van een uitgevoerd onderdeel, hercontrole bij activering, nieuwe revisie met behouden baselines, registratie na activering gekoppeld aan de nieuwe revisie, Master Recipe ongewijzigd, afwijkende meting zonder receptwijziging, geen directe tabeltoegang.
+
+## 16. Uitwerking #120.7: invoer met Control Recipe-waarden (C2)
+
+- **Welke revisie.** Een meting gebruikt de revisie die bij de start van de stapregistratie gold (koppeling uit 0176). Een latere wijziging (C7) raakt alleen stappen die nog niet gestart zijn (§15), dus voor een lopende stap is dat ook de actuele inhoud. Het invoerscherm toont de geldende revisie en, als die afwijkt, de actuele.
+- **Welke velden.** Alleen invoervelden die in de receptrevisie aan een parameter gekoppeld zijn (0172). Andere velden en batches zonder Control Recipe houden de bestaande grenzen (veld, product, productspecificatie); dat is de afgesproken overgang (C2: invoerscherm behouden), geen tweede parameterbeheer voor recepten.
+- **Receptwaarden apart.** Per meting legt de database in `control_recipe_measurement` vast: revisie, parameter, eenheid, doelwaarde en alle grenssoorten (bedieningstolerantie, procesgrens, specificatiegrens, statistische regelgrens). Onveranderlijk. De geregistreerde instelling en meetwaarde blijven wat de operator invoert; de doelwaarde wordt nooit als registratie overgenomen.
+- **Markering** (database leidend, het scherm rekent hetzelfde voor tijdens het typen): buiten procesgrens of specificatiegrens = *buiten grens*; buiten bedieningstolerantie = *buiten tolerantie*; statistische regelgrenzen worden vastgelegd maar niet gemarkeerd (regelkaarten, fase 11). `waarde.grens_min/max` = procesgrens, anders specificatiegrens; veldtolerantie en productspecificatiekoppeling gelden dan niet. Technische veiligheidsgrenzen vallen buiten het MES.
+- **Correcties** houden de receptwaarden van de oorspronkelijke meting.
+- **Offline.** Een registratie die nog alleen op de pc bestaat, kent de Control Recipe nog niet en toont de bestaande grenzen; de server markeert bij ontvangst volgens de Control Recipe. Vooraf vastgelegde geldigheid offline volgt in #122.
+- **API.** `GET /registraties/:id` geeft `control_recipe` (code, revisie, baseline, actuele revisie) en per gekoppeld veld `recept`; oudere invoerschermen negeren die extra velden (D18).
+
+**Testscenario's (F6-120-M):** grens en markering uit de Control Recipe; receptwaarden vastgelegd en apart van de instelling; bedieningstolerantie; correctie houdt receptwaarden; ongekoppeld veld ongewijzigd; projectie per registratie, leeg zonder Control Recipe; onveranderlijk; geen directe tabeltoegang. API-test en Chrome-test planning (invoerscherm toont revisie en receptwaarden, markering tijdens typen, opgeslagen meting).
+

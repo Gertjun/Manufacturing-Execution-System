@@ -5748,6 +5748,9 @@ def main():
                       "control_recipe_change_recheck(uuid)","control_recipe_change_decision_lock(uuid,text,text,uuid)","control_recipe_change_permits(uuid,text,uuid)",
                       "control_recipe_change_new_value(text,jsonb,jsonb)","control_recipe_change_json(uuid,uuid)"):
         check("F6-120-G00 interne functie afgesloten "+signature.split("(")[0],not val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
+    for signature in ("control_recipe_field(uuid,uuid)","control_recipe_markering(numeric,jsonb)","control_recipe_measurement_json(uuid)","control_recipe_registration(uuid)"):
+        check("F6-120-M00 smalle leesfunctie voor invoer "+signature.split("(")[0],val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
+    check("F6-120-M00 vastleggen receptwaarden niet aanroepbaar",not val("SELECT has_function_privilege('mes_app','fabriek.control_recipe_measurement_record()','EXECUTE')"))
     for table in ("control_recipe_change","control_recipe_change_approval"):
         check("F6-120-G00 geen directe tabeltoegang "+table,not any(val("SELECT has_table_privilege('mes_app',%s,%s)",("fabriek."+table,pr)) for pr in ("SELECT","INSERT","UPDATE","DELETE")))
     matrix=con.execute("SELECT role_code,permission_code FROM authorization_role_permission WHERE permission_code LIKE 'control_recipe.change.%%' ORDER BY 1,2").fetchall()
@@ -5790,7 +5793,7 @@ def main():
         par={}
         for code,naam,ph,eenheid,kritisch in (("TEMP","Temperatuur",ph1,"°C",False),("DRUK","Druk",ph2,"bar",False),("VISC","Viscositeit",ph2,"mPa",True)):
             par[code]=val("INSERT INTO recipe_parameter(recipe_version_id,procedural_element_id,code,name,data_type,unit,frequency,required,responsible_activity,critical) VALUES (%s,%s,%s,%s,'decimal',%s,'per batch',true,'productie',%s) RETURNING id",(ver,ph,code,naam,eenheid,kritisch))
-        for code,cat,t,lo,hi in (("TEMP","target",80,None,None),("DRUK","target",80,None,None),("DRUK","process_limit",None,70,90),("DRUK","specification_limit",None,60,100),("VISC","process_limit",None,10,20)):
+        for code,cat,t,lo,hi in (("TEMP","target",80,None,None),("DRUK","target",80,None,None),("DRUK","process_limit",None,70,90),("DRUK","specification_limit",None,60,100),("VISC","process_limit",None,10,20),("VISC","operating_tolerance",None,13,18)):
             con.execute("INSERT INTO recipe_parameter_limit(recipe_version_id,parameter_id,data_type,category,target_value,lower_value,upper_value,scaling) VALUES (%s,%s,'decimal',%s,%s,%s,%s,'fixed')",(ver,par[code],cat,t,lo,hi))
         con.execute("INSERT INTO recipe_material_requirement(recipe_version_id,formula_id,procedural_element_id,material_version_id,code,direction,quantity,unit,scaling,measurement_unit_id) VALUES (%s,%s,%s,%s,'M2','input',400,'kg','linear',%s)",(ver,form,ph2,mvs["F1206-G1"],w_kg))
         for ph in (ph1,ph2):
@@ -5946,6 +5949,41 @@ def main():
         mbr_na=con.execute("SELECT parameter_id,category,target_value,lower_value,upper_value FROM recipe_parameter_limit WHERE recipe_version_id=%s ORDER BY 1,2",(ver,)).fetchall()+\
                con.execute("SELECT code,material_version_id,quantity FROM recipe_material_requirement WHERE recipe_version_id=%s",(ver,)).fetchall()
         check("F6-120-G21 Master Recipe nooit automatisch gewijzigd",mbr_na==mbr_voor)
+        # #120.7 (0180): receptwaarden van de geldende revisie bij iedere meting (D124/C2).
+        w_druk=val("SELECT id FROM waarde WHERE stapregistratie_id=%s AND veld_id=%s",(reg2,v_druk))
+        check("F6-120-M01 grens uit de Control Recipe (procesgrens), geen veld- of producttolerantie, geen productspecificatie",
+              one("SELECT grens_min,grens_max,tolerantie,specificatie_id,markering FROM waarde WHERE id=%s",(w_druk,))==(72,88,None,None,"buiten_grens"))
+        check("F6-120-M02 receptwaarden apart vastgelegd bij de meting (revisie, doel, alle grenssoorten)",
+              one("""SELECT r.revision,m.parameter_code,m.unit,m.target_value,m.process_lower,m.process_upper,m.specification_lower,m.specification_upper
+                     FROM control_recipe_measurement m JOIN control_recipe_revision r ON r.id=m.revision_id WHERE m.waarde_id=%s""",(w_druk,))==(4,"DRUK","bar",80,72,88,60,100))
+        check("F6-120-M02 geregistreerde instelling blijft de invoer van de operator, niet de doelwaarde",val("SELECT setting FROM waarde WHERE id=%s",(w_druk,))==95)
+        def meet1207(veld,gemeten,label=None,correctie=None):
+            sql=("INSERT INTO waarde (stapregistratie_id,veld_id,setting,gemeten,ingevoerd_door) VALUES (%s,%s,%s,%s,%s) RETURNING id",(reg2,veld,gemeten,gemeten,opid)) if correctie is None else \
+                ("INSERT INTO waarde (stapregistratie_id,veld_id,setting,gemeten,vervangt_waarde_id,correctie_reden,gecorrigeerd_door) VALUES (%s,%s,%s,%s,%s,'Fictieve correctie',%s) RETURNING id",(reg2,veld,gemeten,gemeten,correctie,u["sup"]))
+            return val(*sql)
+        w_visc=meet1207(v_visc,"12.5")
+        check("F6-120-M03 binnen procesgrens maar buiten bedieningstolerantie: buiten tolerantie",
+              one("SELECT markering,grens_min,grens_max FROM waarde WHERE id=%s",(w_visc,))==("buiten_tolerantie",12,19))
+        w_visc2=meet1207(v_visc,"15",correctie=w_visc)
+        check("F6-120-M04 correctie houdt de receptwaarden van de oorspronkelijke meting",
+              val("SELECT markering FROM waarde WHERE id=%s",(w_visc2,))=="ok"
+              and one("SELECT revision_id,operating_lower,operating_upper,process_lower FROM control_recipe_measurement WHERE waarde_id=%s",(w_visc2,))
+                 ==one("SELECT revision_id,operating_lower,operating_upper,process_lower FROM control_recipe_measurement WHERE waarde_id=%s",(w_visc,)))
+        los=one("SELECT v.id,v.soort FROM veld v WHERE v.processtap_id=%s AND v.actief AND v.gemeten_door='productie' AND v.id NOT IN (%s,%s) ORDER BY v.volgnummer LIMIT 1",(stap2,v_druk,v_visc))
+        w_los=val("INSERT INTO waarde (stapregistratie_id,veld_id,setting,gemeten,ingevoerd_door) VALUES (%s,%s,%s,1,%s) RETURNING id",(reg2,los[0],1 if los[1]=="procesparameter" else None,opid))
+        check("F6-120-M05 veld zonder receptkoppeling: bestaande grenzen, geen receptwaarden",
+              one("SELECT grens_min,grens_max FROM waarde WHERE id=%s",(w_los,))==one("SELECT grens_min,grens_max FROM grenzen_van(%s,%s)",(los[0],w_prod))
+              and val("SELECT count(*) FROM control_recipe_measurement WHERE waarde_id=%s",(w_los,))==0)
+        proj=doe("sup","SELECT control_recipe_registration(%s)",(reg2,))
+        check("F6-120-M06 invoerscherm: geldende revisie en receptwaarden per gekoppeld veld",
+              (proj["code"],proj["revision"],proj["baseline"],proj["current_revision"])==("CR-"+val("SELECT batchnummer FROM batch WHERE id=%s",(ba,)),4,"change",4)
+              and [(f["veld_code"],f["process_lower"],f["target_value"]) for f in proj["fields"]]==[("F1206-DRUK",72,80),("F1206-VISC",12,None)],str(proj))
+        oud=val("SELECT s.id FROM stapregistratie s WHERE NOT EXISTS (SELECT 1 FROM control_recipe_execution_link l WHERE l.stapregistratie_id=s.id) ORDER BY s.gestart_op LIMIT 1")
+        check("F6-120-M06 registratie zonder Control Recipe: geen receptprojectie",oud is not None and doe("sup","SELECT control_recipe_registration(%s)",(oud,)) is None)
+        con.execute("SAVEPOINT f1207")
+        try: faalt("F6-120-M07 receptwaarden bij een meting onveranderlijk","UPDATE control_recipe_measurement SET target_value=1 WHERE waarde_id=%s",(w_druk,),"onveranderlijk","55000")
+        finally: con.execute("ROLLBACK TO SAVEPOINT f1207"); con.execute("RELEASE SAVEPOINT f1207")
+        d1206("sup","F6-120-M07 geen directe leestoegang receptwaarden","SELECT * FROM control_recipe_measurement",(),"permission denied")
         hist=doe("sup","SELECT control_recipe_change_list(false)")
         check("F6-120-G22 volledige historie: status, beslissingen met persoon en tijd",
               sorted(x["status"] for x in hist)==["activated","activated","expired","rejected","superseded","withdrawn"]

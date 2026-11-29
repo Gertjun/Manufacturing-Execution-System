@@ -1,7 +1,7 @@
 // Het invulformulier van één stapregistratie. Het formulier wordt opgebouwd
 // uit de velden die bij de stap zijn ingesteld.
 import { GeenVerbinding, stuur } from "../api";
-import { berekenMarkering, leesGetal, markeringTekst, toonGetal } from "../markering";
+import { leesGetal, markeringTekst, markeringVoorVeld, toonGetal } from "../markering";
 import { drukEtikettenAf, FORMATEN, type EtiketInfo, type Formaat } from "../../../gedeeld/etiket";
 import { beslisKeuring, corrigeer, corrigeerGrondstof, losConflictOp, registratie, rondAf, slaGrondstoffenOp, slaWaardenOp, stappen, type GrondstofInvoer, type Invoer } from "../registraties";
 import { sessie } from "../sessie";
@@ -10,7 +10,19 @@ import { heeftWachtende, opStatus } from "../wachtrij";
 import type { Conflict, Markering, Registratie, VeldMetWaarde } from "../types";
 import { bevestig, bezigBij, h, laden, melding, tijd, toon, vastHouden, vraag } from "../ui";
 
+/** Receptwaarden (Control Recipe, #120.7): wat moest; apart van wat de operator registreert. */
+function receptTekst(v: VeldMetWaarde): string {
+  const r = v.recept!;
+  const e = v.eenheid ? ` ${v.eenheid}` : "";
+  const getal = (n: number | null) => toonGetal(n, v.decimalen);
+  const bereik = (naam: string, min: number | null, max: number | null) =>
+    min !== null && max !== null ? `${naam} ${getal(min)} tot ${getal(max)}${e}` : max !== null ? `${naam} maximaal ${getal(max)}${e}` : min !== null ? `${naam} minimaal ${getal(min)}${e}` : null;
+  return ["Recept:", [r.doelwaarde !== null ? `doel ${getal(r.doelwaarde)}${e}` : null, bereik("procesgrens", r.procesgrens_min, r.procesgrens_max),
+    bereik("tolerantie", r.bediening_min, r.bediening_max), bereik("specificatie", r.specificatie_min, r.specificatie_max)].filter(Boolean).join(", ")].join(" ");
+}
+
 function grensTekst(v: VeldMetWaarde): string {
+  if (v.recept) return receptTekst(v);
   const e = v.eenheid ? ` ${v.eenheid}` : "";
   const delen: string[] = [];
   if (v.grens_min !== null && v.grens_max !== null) delen.push(`Grens ${toonGetal(v.grens_min, v.decimalen)} tot ${toonGetal(v.grens_max, v.decimalen)}${e}`);
@@ -190,7 +202,7 @@ function teken(reg: Registratie) {
       const i = invoer.get(v.code)!;
       if (r.invoer) {
         klaar++;
-        const m = berekenMarkering(r.invoer.setting, r.invoer.gemeten, v.grens_min, v.grens_max, v.tolerantie, v.tolerantie_soort);
+        const m = markeringVoorVeld(v, r.invoer.setting, r.invoer.gemeten);
         i.label.replaceChildren(markeringLabel(m));
         i.rij.dataset.markering = m;
       } else {
@@ -352,7 +364,7 @@ function teken(reg: Registratie) {
     const gsKlaar = leesGs().klaar;
     const regels = klaar.map((i) => {
       const v = reg.velden!.find((x) => x.code === i.code)!;
-      const m = berekenMarkering(i.setting, i.gemeten, v.grens_min, v.grens_max, v.tolerantie, v.tolerantie_soort);
+      const m = markeringVoorVeld(v, i.setting, i.gemeten);
       return { i, v, m };
     });
     const afwijkend = regels.filter((r) => r.m !== "ok").length;
@@ -449,6 +461,9 @@ function teken(reg: Registratie) {
         {},
         h("p", { class: "sub" }, h("a", { href: `#/stap/${reg.stapcode}` }, reg.stapnaam)),
         h("h1", { class: "getal" }, reg.batchnummer ?? reg.lotnummer),
+        reg.control_recipe ? h("p", { class: "sub control-recipe" }, `Control Recipe ${reg.control_recipe.code} · revisie ${reg.control_recipe.revisie}`
+          + (reg.control_recipe.baseline === "change" ? " (gewijzigd)" : "")
+          + (reg.control_recipe.actuele_revisie !== reg.control_recipe.revisie ? ` · actuele revisie ${reg.control_recipe.actuele_revisie}` : "")) : null,
         h(
           "p",
           { class: "sub" },

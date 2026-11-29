@@ -55,6 +55,10 @@ export const VeldMetWaarde = Type.Object({
   verplicht: Type.Boolean(),
   decimalen: Type.Optional(NulGeheel({ description: "Aantal decimalen bij het tonen; leeg = automatisch" })),
   gemeten_door: Type.Optional(Type.Union([Type.Literal("productie"), Type.Literal("kwaliteit")], { description: "Wie meet (sinds 0.37.0, #64)" })),
+  recept: Type.Optional(Type.Object({
+    parameter: Type.String(), doelwaarde: OptGetal, bediening_min: OptGetal, bediening_max: OptGetal, procesgrens_min: OptGetal, procesgrens_max: OptGetal,
+    specificatie_min: OptGetal, specificatie_max: OptGetal, regelgrens_min: OptGetal, regelgrens_max: OptGetal,
+  }, { description: "Receptwaarden uit de Control Recipe-revisie van deze registratie (#120.7); alleen bij een gekoppeld veld van een batch met Control Recipe" })),
   waarde: Type.Union([
     Type.Object({
       id: Type.String({ format: "uuid" }),
@@ -115,6 +119,9 @@ export const RegistratieDetail = Type.Intersect([
     grondstoffen: Type.Array(GrondstofMetGebruik),
     keuring: Type.Optional(Type.Union([Type.Null(), Keuring])),
     conflicten: Type.Optional(Type.Array(Conflict, { description: "Open conflicten in deze stap (sinds 0.52.0, #85)" })),
+    control_recipe: Type.Optional(Type.Union([Type.Null(), Type.Object({
+      code: Type.String(), revisie: Type.Integer(), baseline: Type.String(), actuele_revisie: Type.Integer(),
+    })], { description: "Control Recipe-revisie die voor deze registratie geldt (#120.7); leeg zonder Control Recipe" })),
   }),
 ]);
 

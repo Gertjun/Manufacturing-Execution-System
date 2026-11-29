@@ -1,7 +1,7 @@
 // Acties op registraties. Lokale kopie en wachtrij worden samen opgeslagen,
 // na controle van de persoonlijke MES-permissions. Zo werkt invoer ook offline.
 import { ApiFout, GeenVerbinding, haal, nieuwId, stuur } from "./api";
-import { berekenMarkering } from "./markering";
+import { markeringVoorVeld } from "./markering";
 import { sessie } from "./sessie";
 import type { Registratie, Stap, VeldMetWaarde } from "./types";
 import { acties, heeftWachtende, voegToe, voegActiesToe } from "./wachtrij";
@@ -130,7 +130,7 @@ export async function slaWaardenOp(reg: Registratie, invoer: Invoer[]) {
         id: w.id,
         setting: w.setting,
         gemeten: w.gemeten,
-        markering: berekenMarkering(w.setting, w.gemeten, v.grens_min, v.grens_max, v.tolerantie, v.tolerantie_soort),
+        markering: markeringVoorVeld(v, w.setting, w.gemeten),
         gecorrigeerd: false,
         ingevoerd_op: nu,
         wacht: true,

@@ -555,6 +555,13 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   await q("INSERT INTO fabriek.recipe_parameter_limit(recipe_version_id,parameter_id,data_type,category,lower_value,upper_value,scaling) VALUES ($1,$2,'decimal','process_limit',70,90,'fixed')", [wzVer, wzPar]);
   await q(`INSERT INTO fabriek.recipe_parameter_binding(recipe_version_id,parameter_id,veld_id,veld_processtap_id,veld_code,veld_naam,veld_soort,veld_eenheid,veld_decimalen)
            SELECT $1,$2,f.id,f.processtap_id,f.code,f.naam,f.soort,f.eenheid,f.decimalen FROM fabriek.veld f WHERE f.id=$3`, [wzVer, wzPar, crVeld]);
+  // #120.7: optionele parameter in PS1 met doelwaarde en procesgrens, voor het invoerscherm.
+  const [{ id: wzVeld1 }] = await q("INSERT INTO fabriek.veld(processtap_id,code,naam,soort,eenheid,volgnummer,decimalen,verplicht) VALUES ($1,'WZ-TEMP','Temperatuur','procesparameter','°C',(SELECT coalesce(max(volgnummer),0)+1 FROM fabriek.veld WHERE processtap_id=$1),1,false) RETURNING id", [s1.id]);
+  const [{ id: wzPar1 }] = await q("INSERT INTO fabriek.recipe_parameter(recipe_version_id,procedural_element_id,code,name,data_type,unit,frequency,required,responsible_activity,critical) VALUES ($1,$2,'TEMP','Temperatuur','decimal','°C','per batch',false,'productie',false) RETURNING id", [wzVer, wzPh[0]]);
+  await q("INSERT INTO fabriek.recipe_parameter_limit(recipe_version_id,parameter_id,data_type,category,target_value,scaling) VALUES ($1,$2,'decimal','target',65,'fixed')", [wzVer, wzPar1]);
+  await q("INSERT INTO fabriek.recipe_parameter_limit(recipe_version_id,parameter_id,data_type,category,lower_value,upper_value,scaling) VALUES ($1,$2,'decimal','process_limit',60,70,'fixed')", [wzVer, wzPar1]);
+  await q(`INSERT INTO fabriek.recipe_parameter_binding(recipe_version_id,parameter_id,veld_id,veld_processtap_id,veld_code,veld_naam,veld_soort,veld_eenheid,veld_decimalen)
+           SELECT $1,$2,f.id,f.processtap_id,f.code,f.naam,f.soort,f.eenheid,f.decimalen FROM fabriek.veld f WHERE f.id=$3`, [wzVer, wzPar1, wzVeld1]);
   const [{ id: wzRel }] = await q("INSERT INTO fabriek.recipe_release(master_recipe_id,recipe_version_id,round_id,effective_from,released_at,released_by,reason) VALUES ($1,$2,gen_random_uuid(),'2026-01-01T00:00:00Z','2026-01-01T00:00:00Z',$3,'Fictief') RETURNING id", [wzRec, wzVer, wpPlanner]);
   await db.query("COMMIT");
   // Planning, vrijgave en start via de echte API (persoonlijke transacties).
@@ -574,7 +581,7 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
     planned_start: new Date(Date.now() - 3600e3).toISOString(), planned_end: new Date(Date.now() + 7 * 3600e3).toISOString(), sequence: 1 });
   const wzVrij = await apiCall(tSv, "POST", "/work-planning/releases", { request_id: crypto.randomUUID(), job_order_ids: [wzJob.id], expected_released_ids: [wzJob.id], rush: false, reason: null, valid_until: null, password: "demo" });
   const wzNr = wzVrij.items[0].batchnummer;
-  await apiCall(tOp, "POST", "/registraties", { stapcode: s1.code, batchnummer: wzNr });
+  const wzReg = await apiCall(tOp, "POST", "/registraties", { stapcode: s1.code, batchnummer: wzNr });
 
   await page.evaluate(() => localStorage.clear());
   await inloggen("ploegleider1");
@@ -631,7 +638,7 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   await page.locator("#melding", { hasText: "Geactiveerd: nieuwe revisie 3" }).waitFor();
   const [wz] = await q(`SELECT array_agg(r.baseline ORDER BY r.revision) AS baselines,
       (SELECT l.lower_value::text||'-'||l.upper_value::text FROM fabriek.control_recipe_parameter_limit l JOIN fabriek.control_recipe_parameter p ON p.id=l.parameter_id
-        JOIN fabriek.control_recipe_revision r3 ON r3.id=p.revision_id WHERE r3.control_recipe_id=c.id AND r3.baseline='change') AS grens,
+        JOIN fabriek.control_recipe_revision r3 ON r3.id=p.revision_id WHERE r3.control_recipe_id=c.id AND r3.baseline='change' AND p.code='DRUK') AS grens,
       (SELECT lower_value::text FROM fabriek.recipe_parameter_limit WHERE parameter_id=$2) AS mbr
     FROM fabriek.control_recipe c JOIN fabriek.control_recipe_revision r ON r.control_recipe_id=c.id JOIN fabriek.batch b ON b.id=c.batch_id
     WHERE b.batchnummer=$1 GROUP BY c.id`, [wzNr, wzPar]);
@@ -641,6 +648,40 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   await page.locator(".receptwijziging", { hasText: "Geactiveerd" }).waitFor();
   check("Historie toont de geactiveerde aanvraag met besluit en nieuwe revisie",
     (await page.locator(".receptwijziging", { hasText: wzNr }).innerText()).includes("nieuwe revisie 3"));
+
+  console.log("\nInvoerscherm met Control Recipe-waarden (#120.7, D124/C2)");
+  await page.evaluate(() => localStorage.clear());
+  await page.goto(`${BASIS}/invoer/`);
+  await page.getByRole("heading", { name: "Welke pc is dit?" }).waitFor();
+  await page.getByRole("button", { name: /^PC-01/ }).click();
+  await page.getByLabel("Gebruikersnaam").fill("operator.a");
+  await page.getByLabel("Wachtwoord").fill("demo");
+  await page.getByRole("button", { name: "Inloggen" }).click();
+  await page.getByRole("heading", { name: "Kies een stap" }).waitFor();
+  await page.goto(`${BASIS}/invoer/#/reg/${wzReg.id}`);
+  const crKop = page.locator(".control-recipe");
+  await crKop.waitFor();
+  check("Invoerscherm toont de geldende en de actuele Control Recipe-revisie",
+    (await crKop.innerText()) === `Control Recipe CR-${wzNr} · revisie 2 · actuele revisie 3`, await crKop.innerText());
+  const tempRij = page.locator(".veld", { hasText: "WZ-TEMP" });
+  check("Veld toont receptwaarden apart: doelwaarde en procesgrens uit de Control Recipe",
+    (await tempRij.locator(".veld-grens").first().innerText()).includes("Recept: doel 65,0 °C, procesgrens 60,0 tot 70,0 °C"), await tempRij.locator(".veld-grens").first().innerText());
+  await tempRij.getByLabel(/^Instelling/).fill("65");
+  await tempRij.getByLabel(/^Gemeten/).fill("75");
+  await tempRij.locator(".label", { hasText: "Buiten grens" }).waitFor();
+  check("Markering tijdens het typen volgt de receptgrens", true);
+  const opslaanAntwoord = page.waitForResponse((r) => r.url().includes(`/registraties/${wzReg.id}/waarden`) && r.request().method() === "POST");
+  await page.getByRole("button", { name: "Opslaan", exact: true }).click();
+  await dialoog().getByRole("heading", { name: "Klopt dit?" }).waitFor();
+  check("Bevestiging toont de afwijking tegen de receptgrens", (await dialoog().innerText()).includes("Buiten grens"));
+  await dialoog().getByRole("button", { name: "Opslaan" }).click();
+  check("Meting opgeslagen (API)", (await opslaanAntwoord).status() < 300);
+  const [meting] = await q(`SELECT w.setting::text,w.gemeten::text,w.markering,w.grens_max::text,m.target_value::text AS doel,r.revision
+      FROM fabriek.waarde w JOIN fabriek.control_recipe_measurement m ON m.waarde_id=w.id JOIN fabriek.control_recipe_revision r ON r.id=m.revision_id
+      JOIN fabriek.veld v ON v.id=w.veld_id WHERE w.stapregistratie_id=$1 AND v.code='WZ-TEMP'`, [wzReg.id]);
+  check("Database: meting met receptgrens en vastgelegde receptwaarden van de geldende revisie",
+    meting && meting.setting === "65" && meting.gemeten === "75" && meting.markering === "buiten_grens" && meting.grens_max === "70" && meting.doel === "65" && meting.revision === 2, JSON.stringify(meting));
+  await shot("13-invoer-control-recipe");
 } catch (e) {
   console.log("  AFGEBROKEN", e.message.split("\n").slice(0, 8).join(" | "));
   await shot("fout").catch(() => {});

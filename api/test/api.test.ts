@@ -3353,6 +3353,7 @@ describe("#120.6 gecontroleerde wijzigingen Control Recipe API (D124/C7)", () =>
       const kind=await q("INSERT INTO fabriek.quantity_kind(dimension_id,code,name,value_semantics) VALUES ($1,'CRC-MASS','Massa','ratio') RETURNING id",[dim]);
       kg=await q("INSERT INTO fabriek.measurement_unit(quantity_kind_id,code,symbol,name) VALUES ($1,'CRC-KG','kg','Kilogram') RETURNING id",[kind]);
       const veld=await q("INSERT INTO fabriek.veld(processtap_id,code,naam,soort,eenheid,volgnummer,decimalen) VALUES ($1,'CRC-DRUK','Druk','procesparameter','bar',(SELECT coalesce(max(volgnummer),0)+1 FROM fabriek.veld WHERE processtap_id=$1),1) RETURNING id",[steps[1].id]);
+      const veld1=await q("INSERT INTO fabriek.veld(processtap_id,code,naam,soort,eenheid,volgnummer,decimalen,verplicht) VALUES ($1,'CRC-TEMP','Temperatuur','procesparameter','°C',(SELECT coalesce(max(volgnummer),0)+1 FROM fabriek.veld WHERE processtap_id=$1),1,false) RETURNING id",[steps[0].id]);
       await c.query("SET LOCAL session_replication_role = replica");
       const rec=await q("INSERT INTO fabriek.master_recipe(product_id,code,created_by) VALUES ($1,'CRC-MAIN',$2) RETURNING id",[product,planner]);
       const ver=await q("INSERT INTO fabriek.master_recipe_version(master_recipe_id,revision,name,created_by,lifecycle_status) VALUES ($1,1,'Fictief',$2,'released') RETURNING id",[rec,planner]);
@@ -3370,6 +3371,12 @@ describe("#120.6 gecontroleerde wijzigingen Control Recipe API (D124/C7)", () =>
       await c.query("INSERT INTO fabriek.recipe_parameter_limit(recipe_version_id,parameter_id,data_type,category,lower_value,upper_value,scaling) VALUES ($1,$2,'decimal','process_limit',70,90,'fixed')",[ver,par]);
       await c.query(`INSERT INTO fabriek.recipe_parameter_binding(recipe_version_id,parameter_id,veld_id,veld_processtap_id,veld_code,veld_naam,veld_soort,veld_eenheid,veld_decimalen)
                      SELECT $1,$2,f.id,f.processtap_id,f.code,f.naam,f.soort,f.eenheid,f.decimalen FROM fabriek.veld f WHERE f.id=$3`,[ver,par,veld]);
+      // #120.7: optionele parameter in de eerste stap met doelwaarde en procesgrens.
+      const par1=await q("INSERT INTO fabriek.recipe_parameter(recipe_version_id,procedural_element_id,code,name,data_type,unit,frequency,required,responsible_activity,critical) VALUES ($1,$2,'TEMP','Temperatuur','decimal','°C','per batch',false,'productie',false) RETURNING id",[ver,ph[0]]);
+      await c.query("INSERT INTO fabriek.recipe_parameter_limit(recipe_version_id,parameter_id,data_type,category,target_value,scaling) VALUES ($1,$2,'decimal','target',65,'fixed')",[ver,par1]);
+      await c.query("INSERT INTO fabriek.recipe_parameter_limit(recipe_version_id,parameter_id,data_type,category,lower_value,upper_value,scaling) VALUES ($1,$2,'decimal','process_limit',60,70,'fixed')",[ver,par1]);
+      await c.query(`INSERT INTO fabriek.recipe_parameter_binding(recipe_version_id,parameter_id,veld_id,veld_processtap_id,veld_code,veld_naam,veld_soort,veld_eenheid,veld_decimalen)
+                     SELECT $1,$2,f.id,f.processtap_id,f.code,f.naam,f.soort,f.eenheid,f.decimalen FROM fabriek.veld f WHERE f.id=$3`,[ver,par1,veld1]);
       rel=await q("INSERT INTO fabriek.recipe_release(master_recipe_id,recipe_version_id,round_id,effective_from,released_at,released_by,reason) VALUES ($1,$2,gen_random_uuid(),'2026-01-01T00:00:00Z','2026-01-01T00:00:00Z',$3,'Fictief') RETURNING id",[rec,ver,planner]);
       await c.query("COMMIT");
     } finally { c.release(); }
@@ -3400,7 +3407,19 @@ describe("#120.6 gecontroleerde wijzigingen Control Recipe API (D124/C7)", () =>
     assert.deepEqual(await call("GET","/batches",en),[]);
     await call("GET",`/batches/${batch}`,op,undefined,403);
     const ctx=await call("GET",`/batches/${batch}`,sv);
-    assert.deepEqual(ctx.items.map((i:any)=>[i.item_code,i.limit_category,i.change_class,i.executed]),[["DRUK","process_limit",3,false]]);
+    assert.deepEqual(ctx.items.map((i:any)=>[i.item_code,i.limit_category,i.change_class,i.executed]),
+      [["DRUK","process_limit",3,false],["TEMP","process_limit",3,true],["TEMP","target",3,true]]);
+    // #120.7: het registratiedetail toont de geldende revisie en receptwaarden; de meting wordt tegen de receptgrens gemarkeerd.
+    const detail=await verzoek("GET",`/registraties/${gestart.body.id}`,opa);
+    assert.equal(detail.status,200,JSON.stringify(detail.body));
+    assert.deepEqual(detail.body.control_recipe,{code:"CR-"+out.items[0].batchnummer,revisie:2,baseline:"start",actuele_revisie:2});
+    const temp=detail.body.velden.find((v:any)=>v.code==="CRC-TEMP");
+    assert.deepEqual([temp.grens_min,temp.grens_max,temp.tolerantie,temp.recept.doelwaarde,temp.recept.procesgrens_min,temp.recept.procesgrens_max],[60,70,null,65,60,70]);
+    assert.ok(detail.body.velden.filter((v:any)=>v.code!=="CRC-TEMP").every((v:any)=>v.recept===undefined),"alleen gekoppelde velden met receptwaarden");
+    const gemeten=await verzoek("POST",`/registraties/${gestart.body.id}/waarden`,opa,{waarden:[{id:randomUUID(),veldcode:"CRC-TEMP",setting:65,gemeten:75}]});
+    assert.ok(gemeten.status<300,JSON.stringify(gemeten.body));
+    const na=(await verzoek("GET",`/registraties/${gestart.body.id}`,opa)).body.velden.find((v:any)=>v.code==="CRC-TEMP");
+    assert.deepEqual([na.waarde.setting,na.waarde.gemeten,na.waarde.markering,na.grens_max,na.recept.doelwaarde],[65,75,"buiten_grens",70,65]);
     await call("POST","/",op,aanvraag(),403);
     await call("POST","/",sv,{...aanvraag(),actor_id:planner},400);
     await call("POST","/",sv,aanvraag({change_class:4}),422);
