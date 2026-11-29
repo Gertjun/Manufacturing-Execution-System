@@ -27,6 +27,12 @@ async function verzoek(methode: string, pad: string, token?: string, body?: unkn
   return { status: r.statusCode, body: r.body ? JSON.parse(r.body) : null };
 }
 
+/** Bestaande (historische) batch zoals de vóór D124/C4 gesloten operatorroute hem maakte; fictieve fixture (D97). */
+async function bestaandeBatch(batchnummer: string, id?: string, gebruiker?: string): Promise<void> {
+  await beheerDb.query(`INSERT INTO fabriek.batch(id,batchnummer,bron,aangemaakt_door) VALUES (coalesce($1::uuid,gen_random_uuid()),$2,'operator',
+    (SELECT o.id FROM fabriek.operator o JOIN fabriek.gebruiker g ON g.id=o.gebruiker_id WHERE g.gebruikersnaam=$3))`, [id ?? null, batchnummer, gebruiker ?? null]);
+}
+
 async function login(naam: string, pc?: string): Promise<string> {
   const r = await verzoek("POST", "/auth/login", undefined, { gebruikersnaam: naam, wachtwoord: "demo", pc });
   assert.equal(r.status, 200, JSON.stringify(r.body));
@@ -255,9 +261,13 @@ describe("productie van batch tot lot", () => {
     assert.equal((await verzoek("POST", "/batches", op, { batchnummer: "batch-1" })).status, 400);
   });
 
-  test("dubbel batchnummer geeft 409", async () => {
-    assert.equal((await verzoek("POST", "/batches", op, { batchnummer: "B-2026-0100" })).status, 201);
+  test("ongeplande batch aanmaken is gesloten (D98/D124 C4), ook voor een bestaand nummer", async () => {
+    await bestaandeBatch("B-2026-0100");
     assert.equal((await verzoek("POST", "/batches", op, { batchnummer: "B-2026-0100" })).status, 409);
+    const nieuw = await verzoek("POST", "/batches", op, { batchnummer: "B-2026-0101" });
+    assert.equal(nieuw.status, 409); assert.match(nieuw.body.fout, /gesloten/);
+    const { rows: [n] } = await beheerDb.query("SELECT count(*)::int AS n FROM fabriek.batch WHERE batchnummer='B-2026-0101'");
+    assert.equal(n.n, 0, "geen omzeiling via de oude API");
   });
 
   test("databaseregel komt als leesbare melding terug (422)", async () => {
@@ -285,7 +295,7 @@ describe("productie van batch tot lot", () => {
   test("een gestarte stap overnemen: een ander rondt af op een andere pc (#55)", async () => {
     const a = await login("operator.a", "PC-01");
     const b = await login("operator.b", "PC-03");
-    assert.equal((await verzoek("POST", "/batches", a, { batchnummer: "B-2026-0955" })).status, 201);
+    await bestaandeBatch("B-2026-0955");
     const start = await verzoek("POST", "/registraties", a, { stapcode: "PS1", batchnummer: "B-2026-0955" });
     assert.equal(start.status, 201);
     // Een tweede start (bijv. uit de wachtrij van een pc die offline was) zegt wie hem startte.
@@ -306,7 +316,7 @@ describe("productie van batch tot lot", () => {
   });
 
   test("nainvoeren na papier: ploegleider wel, operator niet (#75)", async () => {
-    assert.equal((await verzoek("POST", "/batches", op, { batchnummer: "B-2026-0956" })).status, 201);
+    await bestaandeBatch("B-2026-0956");
     const k = await verzoek("GET", "/nalevering/keuzes", pl);
     assert.equal(k.status, 200);
     assert.equal((await verzoek("GET", "/nalevering/keuzes", op)).status, 403);
@@ -395,7 +405,7 @@ describe("productie van batch tot lot", () => {
   test("vier batches doorlopen PS1-PS15 en worden een lot", async () => {
     await doorloop(op, "B-2026-0100", "batch", 2, 15);
     for (const nr of ["B-2026-0101", "B-2026-0102", "B-2026-0103", "B-2026-0104"]) {
-      assert.equal((await verzoek("POST", "/batches", op, { batchnummer: nr })).status, 201);
+      await bestaandeBatch(nr);
       await doorloop(op, nr, "batch", 1, 15);
     }
     const gereed = await verzoek("GET", "/batches?gereedVoorLot=true", op);
@@ -497,7 +507,7 @@ describe("productie van batch tot lot", () => {
     assert.equal((await verzoek("PATCH", "/beheer/velden/S2.2", bh, { gemeten_door: "kwaliteit" })).status, 200);
     const cfg = await verzoek("GET", "/config/stappen", op);
     assert.equal(cfg.body.find((s: any) => s.code === "PS2").velden.find((v: any) => v.code === "S2.2").gemeten_door, "kwaliteit");
-    assert.equal((await verzoek("POST", "/batches", op, { batchnummer: "B-2026-0120" })).status, 201);
+    await bestaandeBatch("B-2026-0120");
     await doorloop(op, "B-2026-0120", "batch", 1, 1);
     const start = await verzoek("POST", "/registraties", op, { stapcode: "PS2", batchnummer: "B-2026-0120" });
     assert.equal(start.body.velden.find((v: any) => v.code === "S2.2").gemeten_door, "kwaliteit");
@@ -528,7 +538,7 @@ describe("productie van batch tot lot", () => {
   });
 
   test("herbewerking met opdracht: Kwaliteit of productiemanager maakt hem, de operator start hem in de stap (#61)", async () => {
-    assert.equal((await verzoek("POST", "/batches", op, { batchnummer: "B-2026-0110" })).status, 201);
+    await bestaandeBatch("B-2026-0110");
     await doorloop(op, "B-2026-0110", "batch", 1, 3);
     const pm = await login("productiemanager1");
     const stappen = await verzoek("GET", "/herbewerkingen/stappen?nummer=B-2026-0110", pm);
@@ -586,18 +596,19 @@ describe("beheer", () => {
 });
 
 describe("werkvoorraad en apparaat-id's", () => {
-  test("batch met eigen id twee keer versturen geeft één batch", async () => {
+  test("eerder aangemaakte batch opnieuw versturen blijft één batch; nieuwe aanmaak gesloten (D124/C4)", async () => {
     const op = await login("operator.c", "PC-03");
     const id = randomUUID();
-    assert.equal((await verzoek("POST", "/batches", op, { id, batchnummer: "B-2026-0200" })).status, 201);
+    await bestaandeBatch("B-2026-0200", id, "operator.c");
     assert.equal((await verzoek("POST", "/batches", op, { id, batchnummer: "B-2026-0200" })).status, 200);
     assert.equal((await verzoek("POST", "/batches", op, { id, batchnummer: "B-2026-0201" })).status, 409);
+    assert.equal((await verzoek("POST", "/batches", op, { id: randomUUID(), batchnummer: "B-2026-0202" })).status, 409);
   });
   test("NOK breekt een open stap af", async () => {
     const op = await login("operator.c", "PC-03");
     const pl = await login("ploegleider1");
     const kw = await login("kwaliteit1");
-    assert.equal((await verzoek("POST", "/batches", op, { batchnummer: "B-2026-0300" })).status, 201);
+    await bestaandeBatch("B-2026-0300");
     const reg = await verzoek("POST", "/registraties", op, { stapcode: "PS1", batchnummer: "B-2026-0300" });
     await verzoek("POST", "/batches/B-2026-0300/besluiten", pl, { besluit: "in_beoordeling", reden: "twijfel" });
     await verzoek("POST", "/batches/B-2026-0300/besluiten", kw, { besluit: "afgekeurd", reden: "vervuild", wachtwoord: "demo" });
@@ -1200,7 +1211,7 @@ describe("Portaal Planning", () => {
   });
 
   test("ongeplande batch blijft mogelijk en is zichtbaar als niet gepland", async () => {
-    assert.equal((await verzoek("POST", "/batches", op, { batchnummer: "B-2026-0900" })).status, 201);
+    await bestaandeBatch("B-2026-0900");
     await doorloop(op, "B-2026-0900", "batch", 1, 1);
     const week = await verzoek("GET", `/planning/week?van=${vandaag}&dagen=1`, planner);
     const b = week.body.dagen[0].batches.find((x: any) => x.batchnummer === "B-2026-0900");
@@ -1240,7 +1251,7 @@ describe("Grondstoffen", () => {
     const pl = await login("ploegleider1", "PC-05");
     const cfg = await verzoek("GET", "/config/stappen", op);
     assert.deepEqual(cfg.body.find((s: any) => s.code === "PS1").grondstoffen.map((g: any) => g.code), ["GS-A"]);
-    assert.equal((await verzoek("POST", "/batches", op, { batchnummer: "B-2026-0700" })).status, 201);
+    await bestaandeBatch("B-2026-0700");
     const start = await verzoek("POST", "/registraties", op, { stapcode: "PS1", batchnummer: "B-2026-0700" });
     assert.equal(start.body.grondstoffen[0].code, "GS-A");
     assert.equal(start.body.grondstoffen[0].gebruik, null);
@@ -1398,7 +1409,7 @@ describe("Meldingen", () => {
       assert.equal((await verzoek("GET", "/meldingen", t)).status, 403);
       assert.equal((await verzoek("POST", "/meldingen/alles-gelezen", t)).status, 403);
     }
-    assert.equal((await verzoek("POST", "/batches", op, { batchnummer: "B-2026-0710" })).status, 201);
+    await bestaandeBatch("B-2026-0710");
     const start = await verzoek("POST", "/registraties", op, { stapcode: "PS1", batchnummer: "B-2026-0710" });
     await verzoek("POST", `/registraties/${start.body.id}/waarden`, op, { waarden: waardenVoor(start.body, { "S1.2": [null, 470] }) });
     const kwM = await verzoek("GET", "/meldingen", kw);
@@ -1709,7 +1720,7 @@ describe("Offline wachtrij: moment en operator (D43)", () => {
       "x-batchgui-operator": opB.id,
     });
     const nr = "B-2026-8001";
-    assert.equal((await metKoppen("POST", "/batches", tokenA, koppen(3 * 3600e3), { id: randomUUID(), batchnummer: nr })).status, 201);
+    await bestaandeBatch(nr);
     const start = await metKoppen("POST", "/registraties", tokenA, koppen(3 * 3600e3), { id: randomUUID(), stapcode: "PS1", batchnummer: nr });
     assert.equal(start.status, 201, JSON.stringify(start.body));
     assert.equal(start.body.operator, "Operator D", "persoonlijke operator van de wachtrij");
@@ -1745,7 +1756,7 @@ describe("Offline wachtrij: moment en operator (D43)", () => {
   test("zonder koppen (oudere invoerschermen) blijft alles zoals het was", async () => {
     const token = await login("operator.c", "PC-01");
     const nr = "B-2026-8002";
-    assert.equal((await verzoek("POST", "/batches", token, { batchnummer: nr })).status, 201);
+    await bestaandeBatch(nr);
     const start = await verzoek("POST", "/registraties", token, { stapcode: "PS1", batchnummer: nr });
     assert.equal(start.status, 201);
     assert.equal(start.body.operator, "Operator C");
@@ -1755,7 +1766,7 @@ describe("Offline wachtrij: moment en operator (D43)", () => {
   test("een ongeldige operatorkop wordt geweigerd", async () => {
     const token = await login("operator.c", "PC-01");
     const nr = "B-2026-8003";
-    assert.equal((await verzoek("POST", "/batches", token, { batchnummer: nr })).status, 201);
+    await bestaandeBatch(nr);
     const start = await metKoppen("POST", "/registraties", token, { "x-batchgui-operator": "geen-uuid" }, { stapcode: "PS1", batchnummer: nr });
     assert.equal(start.status, 403);
   });
@@ -1786,7 +1797,8 @@ describe("Offline wachtrij: moment en operator (D43)", () => {
     assert.equal((await context(switchedPayload.sessionProof)).naam,"PC-01");
     assert.equal((await context(bound.sessionProof)).naam,"PC-10");
     assert.deepEqual((await context(switchedPayload.sessionProof)).expires_at,oldContext.expires_at);
-    assert.equal((await verzoek("POST", "/batches", r.body.token, { batchnummer: "B-2026-8030" })).status, 201);
+    const gesloten = await verzoek("POST", "/batches", r.body.token, { batchnummer: "B-2026-8030" });
+    assert.equal(gesloten.status, 409, "invoer bereikt de server (pc gebonden); aanmaak zelf gesloten"); assert.match(gesloten.body.fout, /gesloten/);
     const [p] = (await beheerDb.query("SELECT count(*)::int AS n FROM fabriek.inlogpoging WHERE gebruikersnaam = 'operator.a' AND pc = 'PC-10' AND uitkomst = 'gelukt'")).rows;
     assert.equal(p.n, voorPc.n, "werkstationbinding is geen wachtwoordlogin");
     assert.equal((await verzoek("POST", "/auth/pc", zonderPc, { pc: "PC-99" })).status, 400);
@@ -1822,7 +1834,7 @@ describe("Offline wachtrij: moment en operator (D43)", () => {
     assert.equal((await verzoek("GET", "/auth/operators", tokenA)).status, 404);
     assert.equal((await verzoek("POST", "/auth/operator", tokenA, { operatorId: randomUUID() })).status, 404);
     const nr = "B-2026-8020";
-    assert.equal((await verzoek("POST", "/batches", tokenA, { batchnummer: nr })).status, 201);
+    await bestaandeBatch(nr);
     const start = await verzoek("POST", "/registraties", tokenA, { stapcode: "PS1", batchnummer: nr });
     assert.equal(start.body.operator, "Operator A");
     // Wachtrij met invoer van Operator B, die niet op PC-08 inlogde: geweigerd.
@@ -1984,7 +1996,7 @@ describe("Een 0 blijft een 0 (0.23.0)", () => {
     assert.equal(leeg.body.grens_min, null, "null blijft null");
     const token = await login("operator.c", "PC-01");
     const nr = "B-2026-8010";
-    assert.equal((await verzoek("POST", "/batches", token, { batchnummer: nr })).status, 201);
+    await bestaandeBatch(nr);
     const start = await verzoek("POST", "/registraties", token, { stapcode: "PS1", batchnummer: nr });
     const w = await verzoek("POST", `/registraties/${start.body.id}/waarden`, token, {
       waarden: [{ id: randomUUID(), veldcode: "S1.1", setting: 0, gemeten: 0 }] });

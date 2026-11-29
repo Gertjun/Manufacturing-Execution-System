@@ -93,19 +93,6 @@ export async function startStap(stapcode: string, nummer: { batchnummer?: string
   return reg;
 }
 
-/** PS1: nieuwe batch aanmaken en meteen de eerste stap starten. */
-export async function nieuweBatch(batchnummer: string, eersteStap: string) {
-  const token = sessie.token;
-  const s = await stap(eersteStap);
-  const id = nieuwId();
-  const reg = lokaal(s, id, { batchnummer });
-  await voegActiesToe([
-    { omschrijving: `Batch ${batchnummer} aanmaken`, methode: "POST", pad: "/batches", body: { id: nieuwId(), batchnummer } },
-    { omschrijving: `${eersteStap} starten voor ${batchnummer}`, methode: "POST", pad: "/registraties", body: { id, stapcode: eersteStap, batchnummer }, registratieId: id },
-  ], { registratie: reg, startRecht: s.soort === "keuring" ? "inspection.start" : "execution.start" }, token);
-  return reg;
-}
-
 /** Lot-stap: 4 batches samenvoegen. Opent de registratie van de lot-stap. */
 export async function maakLot(lotnummer: string, batchnummers: string[], afwijkingReden?: string, product?: string | null) {
   const token = sessie.token;

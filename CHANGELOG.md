@@ -7,6 +7,8 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- #120.5b: migratie 0178 — zelf een ongeplande batch aanmaken kan niet meer, ook niet via oude API's of een offline wachtrij; een batch die al eerder op die manier was aangemaakt, wordt bij opnieuw versturen herkend. Het invoerscherm en de hulp voor operators bieden het niet meer aan; spoedwerk loopt via de werkvrijgave. Geweigerde offline invoer komt in het beoordelingsscherm van de ploegleider. Testfixtures gebruiken bestaande of geplande batches. Lokaal 2284/2284 databaseregels, 136/136 API en Chrome-flowtest groen.
+
 - #120.5b: Manufacturing Operations — nieuw scherm Offline invoer ter beoordeling. De ploegleider ziet per geweigerde handeling de oorspronkelijke invoer, wie, welke pc, de tijden en de reden, en sluit de zaak als afgewezen of afgehandeld, met reden en wachtwoord. Formatentest lokaal groen in 8 formaten.
 
 - #120.5a: migratie 0177 — een handeling uit de offline wachtrij die de server weigert, wordt nu centraal bewaard met de volledige inhoud, wie het invoerde, op welke pc, de batch, het moment op het apparaat, het moment van ontvangst en de reden. Opnieuw versturen maakt geen tweede zaak. Niets wordt automatisch verwerkt of verwijderd; een andere bevoegde persoon (ploegleider) handelt de zaak af met reden en wachtwoord (API `/conflicten/offline-invoer`). Testontwerp: de fase-5-test voor een verlopen vrijgave gebruikt een ruimere tijdmarge. Lokaal 2279/2279 databaseregels en 136/136 API.

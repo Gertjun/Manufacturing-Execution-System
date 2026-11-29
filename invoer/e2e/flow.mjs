@@ -94,7 +94,7 @@ try {
   check("Planning van vandaag in volgorde, met opmerking", plan.length === 2 && plan[0].includes("B-2026-0008") && plan[0].includes("Spoed"), plan.join(" | "));
   const klaar = await page.locator("ul.lijst .rij-hoofd").allInnerTexts();
   check("Geplande batches staan klaar, in de volgorde van de planning", klaar[0]?.startsWith("B-2026-0008") && klaar[1]?.startsWith("B-2026-0007"), klaar.join(" | "));
-  check("Ongeplande batch zit achter een uitklapper", !(await page.getByLabel("Nieuwe batch").isVisible()));
+  check("Ongeplande batch aanmaken wordt niet meer aangeboden (D98/D124 C4)", (await page.getByText("Ongeplande batch").count()) === 0 && (await page.getByLabel("Nieuwe batch").count()) === 0);
   await shot("04b-ps1-planning");
   await page.locator(".rij", { hasText: "B-2026-0008" }).getByRole("button", { name: "Start" }).click();
   await page.getByRole("heading", { name: "B-2026-0008" }).waitFor();
@@ -151,10 +151,11 @@ try {
   await page.goto(`${BASIS}/invoer/#/stap/PS1`);
   await page.getByRole("heading", { name: "Gepland voor vandaag" }).waitFor();
 
-  console.log("\nNieuwe batch in PS1 met een afwijking");
-  await page.getByText("Ongeplande batch aanmaken").click();
-  await page.getByLabel("Nieuwe batch").fill("b-2026-0100");
-  await page.getByRole("button", { name: "Aanmaken en starten" }).click();
+  console.log("\nGeplande batch in PS1 met een afwijking (ongepland aanmaken is gesloten, D124/C4)");
+  await q("INSERT INTO fabriek.batch(batchnummer,bron,status,geplande_dag,gepland_door) VALUES ('B-2026-0100','planner','gepland',(now() AT TIME ZONE 'Europe/Amsterdam')::date,(SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam='planner1'))");
+  // Zelfde adres: herladen, zodat de werkvoorraad de nieuw geplande batch ophaalt.
+  await page.reload();
+  await page.locator(".rij", { hasText: "B-2026-0100" }).getByRole("button", { name: "Start" }).click();
   await page.getByRole("heading", { name: "B-2026-0100" }).waitFor();
   // Foutmelding onder het veld: niet tijdens het typen, wel na het verlaten van de rij (#43, D50).
   await page.locator("#s-S1\\.1").fill("8x");
@@ -258,24 +259,27 @@ try {
       WHERE b.batchnummer = 'B-2026-0100' AND s.code = 'PS2'`);
   check("Offline stap kreeg het moment van invoer, niet van versturen", tijden.start > 3 && tijden.af > 3, JSON.stringify(tijden));
 
-  console.log("\nGeweigerde invoer");
+  console.log("\nGeweigerde offline invoer en conflictproces (D124/C4)");
+  await q("INSERT INTO fabriek.batch(batchnummer,bron,status,geplande_dag,gepland_door) VALUES ('B-2026-0101','planner','gepland',(now() AT TIME ZONE 'Europe/Amsterdam')::date,(SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam='planner1'))");
   await page.goto(`${BASIS}/invoer/#/stap/PS1`);
-  await page.getByText("Ongeplande batch aanmaken").click();
-  await page.getByLabel("Nieuwe batch").fill("B-2026-0100");
-  await page.getByRole("button", { name: "Aanmaken en starten" }).click();
-  await page.locator("#melding", { hasText: "bestaat al" }).waitFor();
-  check("Bestaand batchnummer wordt meteen gemeld", true);
-  // Zonder verbinding kan dat niet; dan weigert de server later en staat het in de lijst.
+  await page.reload();
+  await page.locator(".rij", { hasText: "B-2026-0101" }).waitFor();
+  // Zonder verbinding starten; intussen vervalt de batch centraal. De server weigert later en bewaart de invoer.
   await context.setOffline(true);
-  await page.getByRole("button", { name: "Aanmaken en starten" }).click();
-  await page.getByRole("heading", { name: "B-2026-0100" }).waitFor();
+  await page.locator(".rij", { hasText: "B-2026-0101" }).getByRole("button", { name: "Start" }).click();
+  await page.getByRole("heading", { name: "B-2026-0101" }).waitFor();
+  await q("UPDATE fabriek.batch SET status='vervallen', vervallen_reden='Fictief vervallen tijdens offline werken' WHERE batchnummer='B-2026-0101'");
   await context.setOffline(false);
   await page.evaluate(() => window.dispatchEvent(new Event("online")));
   await page.locator(".verbinding.probleem").waitFor({ timeout: 15000 });
   await page.goto(`${BASIS}/invoer/#/wachtrij`);
   await page.getByRole("heading", { name: "Geweigerd door de server" }).waitFor();
   await shot("10-geweigerd");
-  check("Dubbel batchnummer staat als geweigerd met uitleg", (await page.locator(".rij", { hasText: "Dit batchnummer bestaat al" }).count()) === 1);
+  const geweigerdeRijen = await page.locator(".rij").allInnerTexts();
+  check("Geweigerde offline start staat als geweigerd met uitleg", geweigerdeRijen.filter(t => t.includes("B-2026-0101")).length === 1, geweigerdeRijen.join(" | "));
+  const zaken = await q("SELECT source_path, payload->>'stapcode' AS stap, registered_at IS NOT NULL AS tijd, status FROM fabriek.execution_input_case WHERE batchnummer='B-2026-0101'");
+  check("Geweigerde offline invoer centraal bewaard voor beoordeling, één keer (D124/C4)",
+    zaken.length === 1 && zaken[0].source_path === "/registraties" && zaken[0].stap === "PS1" && zaken[0].tijd && zaken[0].status === "open", JSON.stringify(zaken));
   while (await page.getByRole("button", { name: "Verwijderen" }).count()) {
     await page.getByRole("button", { name: "Verwijderen" }).first().click();
     await page.waitForTimeout(200);

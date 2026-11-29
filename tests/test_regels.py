@@ -5711,6 +5711,32 @@ def main():
         con.execute("ROLLBACK")
         con.execute("RESET ROLE")
 
+    print("\n#120.5b (0178): oude operatorroute voor ongeplande batches gesloten (D98, D124/C4)")
+    con.execute("BEGIN")
+    try:
+        con.execute("INSERT INTO gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES ('f1206.op','pending',wachtwoord_hash('fictief-f1206'))")
+        gid=val("SELECT id FROM gebruiker WHERE gebruikersnaam='f1206.op'")
+        oid=val("INSERT INTO operator(naam,actief,gebruiker_id) VALUES ('F1206 operator',true,%s) RETURNING id",(gid,))
+        con.execute("INSERT INTO authorization_grant(user_id,role_code) VALUES (%s,'operator')",(gid,))
+        bestaand=val("INSERT INTO batch(batchnummer,bron,aangemaakt_door) VALUES ('B-2099-0971','operator',%s) RETURNING id",(oid,))
+        voor=val("SELECT count(*) FROM batch")
+        con.execute("SET LOCAL ROLE mes_app")
+        con.execute("SELECT execution_bind_transaction(%s,%s)",(val("SELECT session_proof FROM execution_session_login('f1206.op','fictief-f1206',NULL)"),gid))
+        check("F6-120-F01 eerder aangemaakte batch bij herhaalde synchronisatie herkend (geen tweede batch)",
+              val("SELECT execution_create_legacy_batch(%s,'B-2099-0971',%s)",(bestaand,oid))==bestaand)
+        con.execute("SAVEPOINT f1206")
+        faalt("F6-120-F02 nieuwe ongeplande batch geweigerd, ook met geldige bevoegdheid","SELECT execution_create_legacy_batch(gen_random_uuid(),'B-2099-0962',%s)",(oid,),"gesloten","55000")
+        con.execute("ROLLBACK TO SAVEPOINT f1206")
+        faalt("F6-120-F02 ook zonder actie-ID geweigerd","SELECT execution_create_legacy_batch(NULL,'B-2099-0963',%s)",(oid,),"gesloten","55000")
+        con.execute("ROLLBACK TO SAVEPOINT f1206")
+        faalt("F6-120-F02 geen directe batchaanmaak door de app","INSERT INTO batch(batchnummer,bron) VALUES ('B-2099-0964','operator')",(),"permission denied")
+        con.execute("ROLLBACK TO SAVEPOINT f1206")
+        con.execute("RESET ROLE")
+        check("F6-120-F02 geen batch ontstaan via de gesloten route",val("SELECT count(*) FROM batch")==voor)
+    finally:
+        con.execute("ROLLBACK")
+        con.execute("RESET ROLE")
+
     fout = [r for r in resultaten if not r[1]]
     print(f"\n{len(resultaten) - len(fout)} van {len(resultaten)} controles geslaagd")
     sys.exit(1 if fout else 0)

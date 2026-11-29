@@ -3,7 +3,7 @@ import { ApiFout, GeenVerbinding, haal, nieuwId, stuur } from "../api";
 import { sessie } from "../sessie";
 import { heeftRecht, heeftProductRecht, rechten } from "../rechten";
 const enigRecht = (...codes: string[]) => heeftRecht(...codes) || !!rechten()?.products.some(p => codes.includes(p.permission));
-import { lokaleRegistraties, maakLot, nieuweBatch, startStap, stappen } from "../registraties";
+import { lokaleRegistraties, maakLot, startStap, stappen } from "../registraties";
 import type { Overzicht, Registratie, Stap, Werkvoorraad } from "../types";
 import { bevestig, bezigBij, h, laden, melding, tijd, toon, vastHouden, vraag } from "../ui";
 import { acties, voegToe } from "../wachtrij";
@@ -410,13 +410,7 @@ export async function stapScherm(code: string) {
               ),
             ),
           )
-        : h("p", { class: "leeg" }, eerste ? "Er staan geen geplande batches klaar. Vraag de planner, of maak als uitzondering een ongeplande batch." : "Nog niets klaar voor deze stap."),
-      eerste && heeftRecht("execution.batch.create") && kanStarten(null)
-        ? h("details", { class: "uitzondering" },
-            h("summary", {}, "Ongeplande batch aanmaken (uitzondering)"),
-            h("p", { class: "sub" }, "Alleen als een batch niet in de planning staat. De planner ziet hem als niet gepland."),
-            nieuweBatchVorm(s))
-        : null,
+        : h("p", { class: "leeg" }, eerste ? "Er staat geen vrijgegeven of gepland werk klaar. Vraag de ploegleider om werkvrijgave (ook voor spoedwerk)." : "Nog niets klaar voor deze stap."),
     ].filter(Boolean) as Node[];
   }
   // Afgerond, maar wacht nog op de metingen en de vrijgave van Kwaliteit (#64).
@@ -459,30 +453,7 @@ async function bestaatAl(pad: string): Promise<boolean> {
   }
 }
 
-function nieuweBatchVorm(s: Stap) {
-  const nr = h("input", {
-    id: "nieuw-batch", type: "text", class: "breed", placeholder: "B-2026-0001", autocomplete: "off",
-    pattern: "B-[0-9]{4}-[0-9]{4}", required: true, title: "Formaat: B-jaar-volgnummer, bv. B-2026-0001",
-  }) as HTMLInputElement;
-  return h(
-    "form",
-    {
-      class: "nieuw",
-      novalidate: true,
-      onsubmit: async (e: Event) => {
-        e.preventDefault();
-        const nummer = nr.value.trim().toUpperCase();
-        nr.value = nummer;
-        if (!nr.reportValidity()) return;
-        if (await bestaatAl(`/batches/${nummer}`)) return melding(`Batch ${nummer} bestaat al`, "fout");
-        const reg = await nieuweBatch(nummer, s.code);
-        location.hash = `#/reg/${reg.id}`;
-      },
-    },
-    h("label", { for: "nieuw-batch" }, "Nieuwe batch", nr),
-    h("button", { class: "knop knop-hoofd", type: "submit" }, "Aanmaken en starten"),
-  );
-}
+// D98/D124 (C4): ongeplande batches aanmaken is gesloten; het aanmaakformulier is verwijderd.
 
 function lotSamenstellen(s: Stap, w: Werkvoorraad, voorstellen: Voorstel[]): Node[] {
   const gekozen = new Set<string>();
