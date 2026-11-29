@@ -48,7 +48,7 @@ const ROUTES = {
     "#/kwaliteit/regelkaarten/S3.2", "#/kwaliteit/afwijkingen", "#/kwaliteit/trend/S3.2", "#/kwaliteit/herbewerkingen", "#/kwaliteit/specificaties/PRD-C"],
   ploegleider1: ["#/", "#/productie/overzicht", "#/productie/stap/PS3", "#/productie/doorlooptijden", "#/productie/week", "#/productie/correcties",
     "#/productie/overdracht", "#/productie/stilstand", "#/nainvoeren", "#/nainvoeren/formulier/PS3", "#/hulp", "#/wachtwoord"],
-  planner1: ["#/planning/week", "#/planning/dag", "#/planning/overzicht", "#/planning/route", "#/planning/lots", "#/planning/producten", "#/planning/capaciteit"],
+  planner1: ["#/planning/week", "#/planning/dag", "#/planning/overzicht", "#/planning/route", "#/planning/lots", "#/planning/producten", "#/planning/capaciteit", "#/planning/werkvrijgave"],
   beheerder1: ["#/beheer/accounts", "#/beheer/pcs", "#/beheer/logboek", "#/beheer/server"],
   "mes.engineer": ["#/engineering/overzicht", "#/engineering/materialen", "#/engineering/eenheden", "#/engineering/recepten", "#/engineering/beoordelingen", "#/beheer/stappen", "#/beheer/grondstoffen"],
   productiemanager1: ["#/beheer/operators", "#/beheer/ploegen", "#/beheer/oorzaken", "#/kwaliteit/herbewerkingen"],

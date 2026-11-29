@@ -74,7 +74,7 @@ export function qs(params: Record<string, string | number | null | undefined>): 
 }
 
 // ---------- Actuele bevoegdheden (D101) ----------
-export interface Permissions { global: string[]; products: { permission: string; product: string }[]; personal: boolean; linkedPerson: boolean; resourceCatalog?: boolean; resourceStatus?: boolean }
+export interface Permissions { global: string[]; products: { permission: string; product: string }[]; personal: boolean; linkedPerson: boolean; resourceCatalog?: boolean; resourceStatus?: boolean; workPlanning?: boolean }
 let projection: Permissions | null = null;
 let projectionToken: string | null = null;
 let requestGeneration = 0;
@@ -125,6 +125,8 @@ export const magScopemapping = () => !!rechten()?.personal && heeftRecht("resour
 export const magMiddelenbeheer = () => !!rechten()?.personal && (rechten()?.resourceCatalog === true || heeftRecht("resource.catalog.manage"));
 export const magMiddelenstatus = () => !!rechten()?.personal && (rechten()?.resourceStatus === true || heeftRecht("resource.status.manage","resource.status.read"));
 export const magWerkstationbeheer = () => !!rechten()?.personal && heeftRecht("resource.catalog.manage");
+// #117.5: menusignaal uit de server (ook gebiedsgrants); geen machtiging.
+export const magWerkplanning = () => !!rechten()?.personal && rechten()?.workPlanning === true;
 export const magMiddelstilstand = () => !!rechten()?.personal && heeftRecht("downtime.read","maintenance.downtime.read");
 export const PORTALEN: Portaal[] = [
   { id: "maintenance", naam: "Maintenance", klaar: true, onderdelen: [
@@ -171,6 +173,7 @@ export const PORTALEN: Portaal[] = [
     { pad: "lots", naam: "Lotvoorstellen", toegestaan: planningLees, teller: async () => (await haal<unknown[]>("/planning/lotvoorstellen")).length },
     { pad: "producten", naam: "Producten", toegestaan: planningLees },
     { pad: "capaciteit", naam: "Capaciteit", toegestaan: planningLees, teller: async () => (await haal<{ nog_invullen: number }>("/planning/capaciteit")).nog_invullen },
+    { pad: "werkvrijgave", naam: "Productieorders en werkvrijgave", toegestaan: magWerkplanning },
   ]},
   { id: "beheer", naam: "Beheer", klaar: true, onderdelen: [
     { pad: "stappen", naam: "Stappen en velden", toegestaan: () => lees() && heeftRecht("process.parameter.manage") },

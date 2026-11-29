@@ -7,6 +7,30 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- Fase 5 technische afsluiting · #119: de schermtest in Chrome loopt nu door van planning via collectieve hervrijgave (één wachtwoord, nummer behouden, nieuw nummer voor de nieuwe batch) tot de echte start door een operator op het invoerscherm, met daarna geen intrekken meer. Onafhankelijke review A01–A04 vastgelegd; nummeruitgifte (R-F5-01) en kwalificatie bij start (R-F5-02) als verplichte punten in fase 6 (#120), ketenregressie MBR → uitvoering als #148. Geen database- of schermwijziging.
+
+- Fase 5 integrale audit: migratie 0170 — de controle vooraf en het vrijgaveresultaat tonen voor batches buiten je bevoegdheid alleen nog 'geen bevoegdheid'. Databasedocumentatie (schema 0170, 123 tabellen, 275 verbanden) en het conceptuele datamodel met work schedules, lots (work requests), batches (job orders) en werkvrijgave bijgewerkt.
+
+- #119.2: migratie 0169 — het invoerscherm toont een batch uit de werkvrijgave alleen als startbaar zolang hij geldig is vrijgegeven; de operator start met het al toegekende batchnummer. Na intrekken verdwijnt de batch uit Klaar om te starten. Lokaal 2145/2145 databaseregels en 134/134 API.
+
+- #117.5: Planning-portaal — nieuw onderdeel Productieorders en werkvrijgave naast de bestaande dagplanning: orders, lots en batches plannen, middelen en personeel per batch koppelen met waarschuwingen, batches controleren en met één wachtwoord vrijgeven, intrekken en annuleren, en per batch de historie zien. Migratie 0168: menusignaal voor het onderdeel. Lokaal: Chrome-planning en formatentest groen.
+
+- #117.4: migratie 0167 en API `/work-planning` — overzicht van orders, lots en batches (ook nog zonder batchnummer), detail per batch met bezetting, waarschuwingen, historie en vrijgaven, en alle planning- en vrijgavehandelingen. De bestaande `/planning` blijft ongewijzigd. Foutmeldingen van databaseregels komen nu in gewone taal terug (ook bij bestaande eenheidscontroles). Correctie: een wijziging zonder verschil op vrijgegeven werk wordt geweigerd. OpenAPI bijgewerkt. Lokaal 2139/2139 databaseregels en 134/134 API.
+
+- #118.2–118.4: migratie 0166 — per batch middelen en personeel koppelen aan de receptvereisten. Een middel van de verkeerde klasse of buiten het gebied, of een persoon zonder geldige kwalificatie, wordt geweigerd. De planning toont waarschuwingen (onvolledige bezetting, geblokkeerd middel, te kleine of onbekende capaciteit, dubbel gebruik); de werkvrijgave blokkeert daarop. Lokaal 2126/2126 databaseregels.
+
+- D122 en #119.1: migratie 0165 — werkvrijgave. Bij de eerste vrijgave krijgt een batch zijn officiële nummer (zelfde notatie en reeks als nu); het nummer blijft bij intrekken, herplannen en opnieuw vrijgeven en wordt na annuleren nooit hergebruikt. Meerdere batches kunnen met één wachtwoord worden vrijgegeven, met vooraf een controle welke wel en niet, en per batch een eigen registratie. Intrekken en annuleren vragen wachtwoord en reden; gestart werk kan niet worden ingetrokken. De oude planning en het invoerscherm kunnen een vrijgegeven batch niet buiten de werkvrijgave om laten vervallen, verplaatsen of starten. Lokaal 2091/2091 databaseregels, inclusief gelijktijdige vrijgaven.
+
+- D121 en #117.3/#118.1: migratie 0163 — rechten voor werkvrijgave (Shift Supervisor vrijgeven/intrekken, manager intrekken, planner en manager vrijgeven alleen met de aparte rol `work_release_delegate`) en persoonlijk beheer van productieorders en work schedules (scope per product en gebied, statushistorie, audit). Correctie: de commitcontrole op de statushistorie werkt nu ook via de applicatie. Migratie 0164 — work requests (één per toekomstig lot, expliciete lotnorm) en job orders (één per batch op een exacte, op het geplande begin geldende receptvrijgave, in de eenheid van het recept, zonder incompatibele revisies in één lot); vrijgegeven werk is niet meer materieel te wijzigen. Lokaal 2014/2014 databaseregels.
+
+- #117.2: migratie 0162 — intern fundament voor productieorders en work schedules: door de database uitgegeven codes, exacte hoeveelheid met eenheid, statusovergangen met verplichte aaneengesloten historie, geen overlappende gepubliceerde planning per gebied, gepubliceerde planning bevroren en revisies expliciet vervangen. Nog geen app-rechten, API of scherm. 70 nieuwe databaseregels; lokaal 1893/1893.
+
+- D120: bestaande dagplanning blijft in fase 5 naast de nieuwe werkvrijgave; de oude plannerroute mag de werkvrijgave niet omzeilen. Integratie van de dagplanning als vervolgwerkpakket #147.
+
+- #117.1: ontwerpcontract Planning & Dispatching (`docs/mes/PLANNING-DISPATCHING.md`): productieorders, work schedules, work requests en job orders vertaald naar entiteiten, cardinaliteiten, statussen, rechten, transacties en testscenario's, inclusief aansluiting op #118/#119 en de bestaande planning. Vijf besluitpunten voor de opdrachtgever; nog geen databasewijziging.
+
+- Fase 4 technisch geaccepteerd en gemerged (PR #13); D119 stelt uitsluitend Windows-praktijkacceptatie uit tot na fase 6. Fase 5 gestart via concept-PR #14. F4-115-E06 regressietest toegevoegd en gericht groen (baseline 938; 1823/1823 databaseregels), zonder productiecodewijziging.
+
 - Fase 4 afgeleide databasedocumentatie: `docs/DATABASE.md` en de technische SVG's bijgewerkt naar schema 0161 (108 tabellen, 229 verbanden); zes fase 4-tabellen ingedeeld in de fysieke ERD-domeinen; de generatiejob logt de momentopname nu ook als exact archief met SHA-256.
 
 - Fase 4 integrale testreview: Maintenance-schermen en scopemapping nu in de formatentest; het invoerscherm toont geen valse foutmelding meer op stappen zonder middelencontext (regressie uit fase 4); rolmatrix volgens 115.6e1; rollen uit de formatentest lekken niet meer naar volgende tests. Lokaal volledige schermsuite 17/17 in 8 formaten.

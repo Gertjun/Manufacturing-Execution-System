@@ -1,6 +1,6 @@
 # Fase 4 — Resource Management: ontwerpcontract 114.1
 
-Status: ontwerp, niet geïmplementeerd of getest. Basis main 9ceba898c8d04115253cb060a75d9206a6e0a65f, schema 0129, release v0.64.0. Leidende besluiten D89 A04/M07/M08/P13, D99, D115 en D116; ROADMAP en DATA-MODEL blijven leidend. Geen formele ISA-conformiteitsclaim.
+Status: oorspronkelijk ontwerpcontract 114.1 (historisch); fase 4 inmiddels technisch geaccepteerd en gemerged. Zie afsluiting onderaan. Basis main 9ceba898c8d04115253cb060a75d9206a6e0a65f, schema 0129, release v0.64.0. Leidende besluiten D89 A04/M07/M08/P13, D99, D115 en D116; ROADMAP en DATA-MODEL blijven leidend. Geen formele ISA-conformiteitsclaim.
 
 ## Gap-analyse
 
@@ -325,3 +325,9 @@ Een expliciete onveranderlijke klasse-identiteit met overeenstemmende code, posi
 ### 116.3e — Eenheidsbehoud bij catalogusgebonden koppeling (0161)
 
 De server leidt eenheid en broncode af uit de gekozen eigenschapsdefinitie. Bij een bestaand record weigert de database een eigenschap met een andere eenheid dan de vastgelegde (capaciteit met waarde, schaalbron), zodat een historische waarde zoals 10 kg nooit zonder omzetting 10 g wordt (D9, D117). Een nieuwe capaciteit in een andere eenheid vereist eerst het expliciet verwijderen van de oude waarde en daarna een nieuwe expliciete invoer. Testcriteria F4-116-C06 (schaalbron behoudt eenheid) en F4-116-C07 (historische capaciteit geblokkeerd, exacte waarde, serverafgeleide eenheid, onbekende/ontbrekende eigenschap, verouderde teller, atomaire weigering, snapshot, blokkade vervalt, persoonlijke audit, expliciet nieuwe capaciteit).
+
+## Afsluiting fase 4 en aanvullende replay-lock-verificatie
+
+Fase 4 technisch geaccepteerd op `be7a0d7e357f9d32fa49f4291b2a7a4106b83440`, tree `55bd2f950a996e5542ebe1e47d891cb9d7bfa141`, schema 0161; integrale CI 46182163208 (Node 26/22, 1819/1819 DB, 133/133 API, Chrome in acht formaten), diagramcontrole 46182163090 en documentatiecontrole 46182143224 groen. [Acceptatie en uitstelbesluit](https://github.com/Gertjun/Manufacturing-Execution-System/pull/13#issuecomment-7244897755); merge `3b5d6d460a6c6a85f0bdd90ac2c7ecb8e1167869` inhoudelijk identiek. Windows-praktijkacceptatie gezamenlijk na fase 6 (D119). Geen officiële nieuwe release, pilot- of productieacceptatie.
+
+Gerichte PostgreSQL-baseline [938](https://github.com/Gertjun/Manufacturing-Execution-System/actions/runs/46183928086), job 141099552258, head `0bcb01ac6db105a91f5632dcfc73c390c4db7ef1`, base `3b5d6d460a6c6a85f0bdd90ac2c7ecb8e1167869`, schema 0161: 1823/1823 databaseregels geslaagd, inclusief F4-115-E06 (vier controles). Werkelijke advisory-lock waargenomen; eigenaarfixture simuleert gecommitteerde grantintrekking; replay als mes_app geweigerd met 42501; aantallen registratie/melding/audit ongewijzigd. Publieke intrekkingsinterface serialiseert op gebruikersrecord en is in dit specifieke race-scenario niet afzonderlijk uitgevoerd. Schema/migraties, security, API, beheertools en Linux-pakket groen. Geen integrale fase-5- of Windows-acceptatie. Documentatiecontrole 46183918791 groen op dezelfde head.

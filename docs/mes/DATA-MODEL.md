@@ -19,7 +19,10 @@ erDiagram
  MASTER_RECIPE_VERSION ||--o{ RECIPE_PROCEDURAL_ELEMENT : contains
  MASTER_RECIPE_VERSION ||--o{ RECIPE_APPROVAL : reviewed
  MASTER_RECIPE_VERSION ||--o{ CONTROL_RECIPE : derives
- PRODUCTION_ORDER ||--o{ JOB_ORDER : schedules
+ PRODUCTION_ORDER ||--o{ WORK_REQUEST : requests
+ WORK_SCHEDULE ||--o{ WORK_REQUEST : covers
+ WORK_REQUEST ||--o{ JOB_ORDER : batches
+ JOB_ORDER ||--o{ JOB_DISPATCH : releases
  JOB_ORDER ||--o| CONTROL_RECIPE : dispatches
  CONTROL_RECIPE ||--o{ CONTROL_RECIPE_REVISION : versions
  CONTROL_RECIPE ||--o| EXECUTION : governs
@@ -34,7 +37,7 @@ erDiagram
     classDef structuur fill:#E7EEF6,stroke:#0B2E59,color:#0B2E59
     classDef uitvoering fill:#FDEBD9,stroke:#B45309,color:#1B2430
     class PRODUCT,MASTER_RECIPE,MASTER_RECIPE_VERSION,RECIPE_PROCEDURAL_ELEMENT,EQUIPMENT,PHYSICAL_ASSET,MATERIAL_DEFINITION structuur
-    class RECIPE_APPROVAL,CONTROL_RECIPE,PRODUCTION_ORDER,JOB_ORDER,CONTROL_RECIPE_REVISION,EXECUTION,STAPREGISTRATIE,WAARDE,EBR_REVISION,QUALITY_RELEASE,EQUIPMENT_ASSET_ASSIGNMENT,MATERIAL_LOT,MATERIAL_TRANSFORMATION uitvoering
+    class RECIPE_APPROVAL,CONTROL_RECIPE,PRODUCTION_ORDER,WORK_SCHEDULE,WORK_REQUEST,JOB_ORDER,JOB_DISPATCH,CONTROL_RECIPE_REVISION,EXECUTION,STAPREGISTRATIE,WAARDE,EBR_REVISION,QUALITY_RELEASE,EQUIPMENT_ASSET_ASSIGNMENT,MATERIAL_LOT,MATERIAL_TRANSFORMATION uitvoering
 ```
 
 </details>
@@ -44,7 +47,7 @@ erDiagram
 | Material master | material_class, material_definition, material_definition_version, material_lot, material_sublot, material_status_history |
 | Recipe | master_recipe, master_recipe_version, recipe_procedural_element, recipe_dependency, recipe_parameter, recipe_parameter_limit, recipe_material_requirement, recipe_equipment_requirement, recipe_personnel_requirement, recipe_instruction, recipe_specification_link, recipe_lot_rule, recipe_compatibility_rule, recipe_approval, recipe_release, recipe_status_history |
 | Resources | equipment_hierarchy, equipment_class, equipment, equipment_class_assignment, physical_asset, equipment_asset_assignment, equipment_capability, equipment_capacity, equipment_status_history, equipment_workstation; personnel_class, qualification, personnel_qualification, personnel_class_assignment |
-| Planning | production_order, production_order_status_history, work_schedule, work_request, job_order, job_order_*_requirement, job_dispatch, job_response |
+| Planning | production_order, work_schedule, work_request (toekomstig lot), job_order (batch), job_order_equipment_plan, job_order_personnel_plan, work_release_request, job_dispatch, job_dispatch_revocation, statushistories; job response als projectie op batch en statushistorie (fase 5, zie PLANNING-DISPATCHING.md) |
 | Control Recipe | control_recipe, control_recipe_revision, control_recipe_parameter, control_recipe_material, control_recipe_equipment, control_recipe_change, control_recipe_execution_link |
 | Execution | execution, execution_event, execution_equipment_actual, execution_personnel_actual, execution_instruction_check, execution_status_history, ebr_revision, ebr_addendum |
 | Quality | deviation, deviation_execution_link, deviation_action, quality_hold, quality_review, quality_review_check, quality_release, quality_release_revocation, quality_status_history, capa |

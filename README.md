@@ -19,13 +19,13 @@ De opbouw van de database als plaatje: [`docs/DATABASE.md`](docs/DATABASE.md) (a
 
 ## Stand
 
-Bijgewerkt: 28 november 2026 · versie **0.64.0** (officieel uitgebracht).
+Bijgewerkt: 29 november 2026 · versie **0.64.0** (officieel uitgebracht).
 
 - **Ontwikkeling:** fase 1 gepubliceerd als v0.63.0; fase 2 en 3 technisch geaccepteerd en gemerged, schema 0129. Windows-praktijktest W01–W12 uitgevoerd; 11 blokken geslaagd binnen hun uitgevoerde scope, W10 met fysieke 4K-beperking. Functioneel geaccepteerd op 27 november 2026 op bron 33b7a91, inclusief beperkingen en 14 verbeterpunten ([functionele acceptatie PR #9](https://github.com/Gertjun/Manufacturing-Execution-System/pull/9#issuecomment-7217036681)); officieel gepubliceerd op 27 november 2026 ([release v0.64.0](https://github.com/Gertjun/Manufacturing-Execution-System/releases/tag/v0.64.0)). Zie ROADMAP en ACCEPTANCE-CRITERIA. D110: structurele MBR Excel-import/export geparkeerd; ISA-model leidend.
-- **Databaseplaatje:** schema 0161 (108 tabellen en 229 relaties), gegenereerd in Diagramcontrole-run 66 op `c18a973` en byte voor byte overgenomen (SHA-256 van het archief gecontroleerd). Vóór release opnieuw verifiëren op de geaccepteerde tree (D115-aanvulling).
+- **Databaseplaatje:** op main schema 0161; op de fase-5-branch schema 0170 (123 tabellen en 275 relaties), technische SVG's uit Diagramcontrole-generatie op `3e261b1` (archief-SHA-256 gecontroleerd). Vóór release opnieuw verifiëren op de geaccepteerde tree (D115-aanvulling).
 - **Omgevingen:** Windows-laptoppakket en PostgreSQL leidend; browserdemo historisch en buiten verplichte scope (D99). Alleen fictieve gegevens.
-- **Open:** #146 technisch en administratief afgerond via PR 11/12; fase 4 middelenbeheer in concept-PR 13; #114, #115 en #116.1–116.5 gericht technisch geverifieerd (19/20 deelstappen, 95%), schema 0161, storingsnotities volgens D118; resterend 116.6 integrale faseacceptatie. Integrale faseacceptatie en Windows-praktijk open. 14 goedgekeurde praktijkverbeterpunten blijven gepland; overige domeinen, operationele security en pilotvoorwaarden open. Zie ROADMAP.md en docs/mes/ACCEPTANCE-CRITERIA.md.
-- **Releases:** uitsluitend op aanvraag na acceptatie. Fase 1 is uitgebracht; fase 2 en 3 technisch en functioneel geaccepteerd en gepubliceerd als v0.64.0 (D111).
+- **Open:** fase 4 technisch geaccepteerd en gemerged (main 3b5d6d4). Fase 5 (#117–#119, D120–D122, schema 0170) is technische acceptatiekandidaat in concept-PR #14: integraal groen op `98ff1a3` (Tests 967, Diagramcontrole 80, Documentatiecontrole 589); de afsluitcommit na de onafhankelijke review A01–A04 (Chrome-regressie tot de batchstart op het invoerscherm, F5-119-I) krijgt één nieuwe integrale acceptatierun. Nog niet technisch geaccepteerd of gemerged; fase 6 start pas daarna. Verplichte fase-6-punten: #120 (oude operatorroute sluiten, nummeruitgifte R-F5-01, kwalificatie bij start R-F5-02) en #148 (ketenregressie MBR → uitvoering). D119: gezamenlijke Windows-praktijkacceptatie fasen 4–6 na fase 6. Geen nieuwe release of pilotvrijgave. Zie ROADMAP en ACCEPTANCE-CRITERIA.
+- **Releases:** uitsluitend op aanvraag na acceptatie. Fase 1 is uitgebracht; fase 2 en 3 gepubliceerd als v0.64.0 (D111). Fase 4 technisch gemerged; gezamenlijke release fasen 4–6 na praktijkacceptatie en afzonderlijke toestemming (D119).
 
 **Links**
 - Code: https://github.com/Gertjun/Manufacturing-Execution-System (privé)

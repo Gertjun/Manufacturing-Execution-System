@@ -756,3 +756,49 @@ Bij het koppelen van een bestaande receptcapaciteit of equipmentschaalbron aan e
 
 Opdrachtgever kiest: bestaande eindnotities bij processtapstilstand (0027, #31, D65) blijven onveranderd leesbaar als historie, met de oorspronkelijke persoon (`beeindigd_door`). Het huidige invoerscherm vraagt bij het beëindigen van een processtapstilstand geen notitie meer; herstelnotities horen bij de middelstilstand (0149, online). De API en de database blijven een notitie van oudere invoerschermen met een wachtrij aannemen en bewaren (D18); geen databaseweigering, geen gegevensverlies en geen automatische overzetting naar middelen (historische gegevens niet gokken). Gevolg: een processtapstilstand die offline wordt beëindigd, krijgt geen notitie meer; de middelstilstand werkt alleen online. Herzien als de offline vastlegging van herstel in de praktijk nodig blijkt (Windows-praktijktest).
 
+## D119 – Gecombineerde Windows-praktijkacceptatie fasen 4–6 (28 november 2026)
+
+Opdrachtgever akkoord: [PR #13](https://github.com/Gertjun/Manufacturing-Execution-System/pull/13#issuecomment-7244897755). Fase 4 technisch geaccepteerd op be7a0d7e357f9d32fa49f4291b2a7a4106b83440, schema 0161; technisch gemerged naar 3b5d6d460a6c6a85f0bdd90ac2c7ecb8e1167869 met inhoudelijk identieke tree. Integrale CI 46182163208, diagramcontrole 46182163090 en documentatiecontrole 46182143224 geslaagd. Alleen de handmatige Windows-praktijkacceptatie wordt uitgesteld tot na fase 6. Afzonderlijke PR, audit, integrale automatische regressie en technische acceptatie per fase blijven verplicht. Beoordeel intrekking tijdens wachten op replay-lock (#115) vóór afhankelijke ontwikkeling; bij uitsluitend op Windows onderzoekbare blokkade uitstel heroverwegen. DOC6 na praktische validatie; gezamenlijke officiële release alleen na afzonderlijk akkoord; fase 7 pas na gezamenlijke acceptatie. D111/D112 aangevuld, geen pilotvrijgave. Officiële versie blijft 0.64.0.
+
+## D120 – Bestaande dagplanning naast nieuwe werkvrijgave in fase 5 (28 november 2026)
+
+Opdrachtgever akkoord met besluitpunt B4 uit het ontwerpcontract #117 (`docs/mes/PLANNING-DISPATCHING.md`). ISA-95 en ISA-88 blijven architectuuruitgangspunt. Gedetailleerde productieplanning (dag-, lot- en batchplanning) en werkvrijgave (dispatch) horen beide bij de MES-scope, maar zijn functioneel en technisch afzonderlijke activiteiten; een volledig ERP- of APS-systeem valt buiten de pilotscope.
+
+- De bestaande dagplanning en plannerfunctionaliteit (`stapplanning`, plannerbatches, lotvoorstellen, `planning.ts`) blijven in fase 5 werken. Geen verwijdering van gebruikersfunctionaliteit zonder afzonderlijke toestemming.
+- De nieuwe werkvrijgave wordt gebouwd volgens de scope van fase 5 (#117–#119) en is de enige vrijgavelogica: geen tweede of tegenstrijdige vrijgaveroute in de oude planning.
+- De oude plannerroute mag verplichte werkvrijgavecontroles niet omzeilen zodra die van toepassing zijn. Concreet: een batch of job order die onder de nieuwe werkvrijgave valt, kan niet via legacy-functies worden aangemaakt, gestart, verplaatst, vervallen verklaard of in een lot gezet buiten de vrijgavefuncties om; dit wordt in de database afgedwongen en met negatieve regressies getest.
+- Bestaande planningsgegevens en historische traceerbaarheid blijven ongewijzigd behouden; geen automatische omzetting of verzonnen koppeling van legacy-planning naar productieorders of job orders.
+- De uiteindelijke integratie en harmonisatie van de dagplanning met het nieuwe model is vervolgwerkpakket #147 in de ROADMAP.
+- De samenhang tussen planning, werkvrijgave en productie-uitvoering valt onder de regressietests van fase 5 en de gecombineerde Windows-praktijkacceptatie (D119).
+
+Besluitpunten B1, B2, B3 en B5 blijven open tot een afzonderlijk besluit; DDL die daarvan afhangt wacht daarop. (Stand 29 november 2026: B1–B3 besloten in D121, B5 in D122.)
+
+## D121 – Omvang job order, bevoegdheden en herauthenticatie werkvrijgave (28 november 2026)
+
+Opdrachtgever akkoord met besluitpunten B1, B2 en B3 uit `docs/mes/PLANNING-DISPATCHING.md`. ISA-88 en ISA-95 blijven leidend; geen onnodige uitbreiding van de pilotscope en geen ERP-, APS- of aanvullende gereguleerde compliancefunctionaliteit.
+
+**B1 – omvang.** Eén work request per toekomstig lot, één job order per batch. Processtappen blijven onderdeel van de batchspecifieke recept- en uitvoeringsstructuur (ISA-88). Het variabele aantal batches per lot en verschillende receptversies van hetzelfde product binnen één lot blijven ondersteund, tenzij expliciet incompatibel. Vrijgave, status, voortgang en traceerbaarheid worden per job order vastgelegd. Geen job order per processtap nu; het model sluit die uitbreiding niet uit (job order verwijst naar recept, niet naar stappen).
+
+**B2 – bevoegdheden.** Shift Supervisor geeft standaard werk vrij en trekt vrijgave in. Production Planner geeft uitsluitend vrij met de afzonderlijke rol `work_release_delegate`. Manufacturing Manager trekt in en geeft alleen vrij met diezelfde afzonderlijke rol. Technische beheerders krijgen geen operationele productierechten. Receptvrijgave (`recipe.release`), werkvrijgave (`dispatch.release`/`dispatch.revoke`) en kwaliteitsvrijgave blijven strikt gescheiden permissions. Alles server-side afgedwongen. Spoedvrijgave omzeilt geen productie-, recept-, kwaliteits- of veiligheidsvoorwaarden. Intrekking bij gestart werk onderbreekt de uitvoering niet ongecontroleerd en wist geen uitvoeringsgegevens; daarvoor zijn de gecontroleerde uitvoeringsprocessen (holds, fase 6/8).
+
+**B3 – herauthenticatie.** Persoonlijke wachtwoordbevestiging verplicht bij normale werkvrijgave, spoedvrijgave, intrekking en annulering van reeds vrijgegeven werk. Reden verplicht bij spoedvrijgave, intrekking en annulering. Reguliere planningshandelingen en conceptwijzigingen zonder wachtwoord. Materiële wijziging van vrijgegeven werk alleen na intrekking en een nieuwe geldige vrijgave. Collectieve vrijgave met één herauthenticatie waar praktisch, mits iedere batch afzonderlijk gevalideerd en in de audit vastgelegd; blijkt dat substantiële scope-uitbreiding, dan als vervolgwerkpakket registreren.
+
+Motivatie: per-batch job orders houden traceerbaarheid en vrijgave op het niveau van de batch, zonder een tweede procedurele structuur naast het recept; aparte permissions voorkomen dat recept-, werk- en kwaliteitsbesluiten in één bevoegdheid samenvallen; herauthenticatie alleen op besluiten die productie in gang zetten of stoppen houdt reguliere planning licht.
+
+Uitwerking: 0163 (rollen en permissions, persoonlijke order- en schedulefuncties), 0164 (work requests en job orders). B5 (moment van batchnummeruitgifte) blijft open en raakt alleen de werkvrijgave (#119). (Stand 29 november 2026: B5 besloten in D122.)
+
+## D122 – Batchnummer bij eerste werkvrijgave en collectieve vrijgave (28 november 2026)
+
+Opdrachtgever akkoord met besluitpunt B5: het officiële batchnummer wordt bij de eerste succesvolle werkvrijgave toegekend, niet pas bij de start op het invoerscherm. ISA-88/95 blijven leidend.
+
+- Iedere job order heeft vanaf aanmaak een interne, stabiele identiteit (`JO-` code en UUID); middelen, personeel, capaciteit, receptversie en planningsgegevens worden vóór vrijgave gekoppeld. Geplande job orders zijn zonder batchnummer zichtbaar in de planning.
+- Statussen: gepland, vrijgegeven, in uitvoering, afgerond en geannuleerd (bestaand job-ordermodel 0164). Werkvrijgave is geen productiestart en geen kwaliteitsvrijgave; de batch staat na vrijgave als `gepland` met `bron = planner`.
+- Nummering: bestaande notatie `B-JJJJ-NNNN` en systematiek (zelfde reeks per jaar en dezelfde lock als de bestaande planning), centraal in de database. Uitgifte en vrijgave in één transactie; uniek en onveranderlijk. Het nummer blijft bij intrekking, herplanning en hervrijgave van dezelfde batch; geannuleerde batches vervallen met hun nummer en dat nummer wordt nooit opnieuw uitgegeven. Een nummer uit een teruggedraaide transactie is niet uitgegeven (er bestaat geen batch mee).
+- Herhaalde verzoeken met hetzelfde verzoek-ID geven de vastgelegde uitkomst terug zonder nieuwe uitgifte.
+- Collectieve vrijgave: meerdere job orders met één persoonlijke wachtwoordbevestiging; iedere job order afzonderlijk gevalideerd, eigen nummer, eigen vrijgaverecord met persoon en tijd. Gedeeltelijke vrijgave alleen als de vooraf getoonde controle (welke wel, welke niet) nog exact klopt; wijkt die af, dan gebeurt er niets.
+- D120-uitwerking: oude planner- en operatorroutes kunnen een batch onder werkvrijgave niet laten vervallen, verplaatsen naar een andere dag, van product wisselen, verwijderen of starten zonder geldige vrijgave; databasebewaking voor iedere gebruiker. Bij de daadwerkelijke start worden de actuele voorwaarden opnieuw getoetst (actieve vrijgave, niet verlopen, recept niet ingetrokken). Bestaande batches zonder job order, gestarte en historische batches blijven ongewijzigd werken; de bestaande dagplanning blijft (D120).
+- Geen ERP-, APS- of aanvullende nummeringsfunctionaliteit.
+
+Motivatie: een nummer bij vrijgave maakt vrijgegeven werk direct herkenbaar en traceerbaar voor de vloer en sluit aan op de bestaande plannerbatch, zonder dat planning nummers verbruikt voor werk dat nooit wordt vrijgegeven.
+
+Uitwerking in 0165. Gevolg: tests die een job order als vrijgegeven simuleren, moeten een batch meegeven.

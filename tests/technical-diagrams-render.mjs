@@ -69,7 +69,8 @@ try {
       assert.ok(result.labels>0&&result.ink&&result.width>0&&result.height>0,file);
       assert.deepEqual(result.overlap,[],file+" "+scheme);
       if (file === "conceptual-erd.svg") {
-        assert.equal(result.labels, 20, file);
+        // Fase 5: WORK_SCHEDULE, WORK_REQUEST en JOB_DISPATCH toegevoegd (20 → 23).
+        assert.equal(result.labels, 23, file);
         assert.deepEqual(result.clusters.sort(), [
           "Materiaal en partijen", "Middelen en fysieke assets", "Recept, planning en productie-uitvoering"
         ], file);
@@ -78,7 +79,8 @@ try {
         for (const b of Object.values(g)) {
           assert.ok(Math.abs(b.w - first.w) < 1 && Math.abs(b.h - first.h) < 1, file + " uniform blocks");
         }
-        for (const [a, b] of [["PRODUCT", "PRODUCTION_ORDER"], ["MASTER_RECIPE", "JOB_ORDER"],
+        for (const [a, b] of [["PRODUCT", "PRODUCTION_ORDER"], ["PRODUCTION_ORDER", "WORK_SCHEDULE"], ["MASTER_RECIPE", "WORK_REQUEST"],
+                              ["MASTER_RECIPE_VERSION", "JOB_ORDER"], ["JOB_ORDER", "JOB_DISPATCH"],
                               ["WAARDE", "QUALITY_RELEASE"], ["EQUIPMENT", "PHYSICAL_ASSET"]]) {
           assert.ok(Math.abs(g[a].y - g[b].y) < 1, file + " parallel row " + a + " " + b);
         }

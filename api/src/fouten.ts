@@ -44,8 +44,11 @@ export function foutAfhandeling(err: FastifyError | ApiFout | PgFout, req: Fasti
       return reply.status(403).send({ fout: "Geen geldige bevoegdheid voor deze handeling" });
     case "P0001": // RAISE EXCEPTION uit een databaseregel
       return reply.status(422).send({ fout: err.message });
-    case "23514": // CHECK
-      return reply.status(422).send({ fout: CONTROLE[(err as PgFout).constraint ?? ""] ?? `Ongeldige invoer (${(err as PgFout).constraint ?? "controle"})` });
+    case "23514": { // CHECK; een databaseregel zonder constraint heeft een eigen Nederlandse uitleg
+      const c = (err as PgFout).constraint;
+      if (!c) return reply.status(422).send({ fout: err.message });
+      return reply.status(422).send({ fout: CONTROLE[c] ?? `Ongeldige invoer (${c})` });
+    }
     case "23505": { // UNIQUE
       const c = (err as PgFout).constraint ?? "";
       return reply.status(409).send({ fout: UNIEK[c] ?? `Bestaat al (${c || "uniek"})` });
@@ -55,7 +58,10 @@ export function foutAfhandeling(err: FastifyError | ApiFout | PgFout, req: Fasti
     case "22004": // Verplichte waarde ontbreekt
       return reply.status(422).send({ fout: "Verplichte waarde ontbreekt" });
     case "55000": // Handeling niet toegestaan in huidige objectstatus
-      return reply.status(409).send({ fout: "Handeling niet toegestaan in de huidige status" });
+      return reply.status(409).send({ fout: err.message || "Handeling niet toegestaan in de huidige status" });
+    case "0A000": // Nog niet ondersteund in deze fase (bijvoorbeeld lotvorming via planning)
+    case "54000": // Nummerreeks op
+      return reply.status(409).send({ fout: err.message });
     case "40001": // Verouderde revisie of serialisatieconflict
       return reply.status(409).send({ fout: "Gegevens zijn ondertussen gewijzigd; laad opnieuw" });
     case "23503": // FOREIGN KEY

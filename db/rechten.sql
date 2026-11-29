@@ -972,6 +972,86 @@ BEGIN
  END IF;
 END $$;
 
+-- 0163: persoonlijk planningsbeheer (#117.3); interne helpers blijven afgesloten.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=163) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.planning_order_create(uuid,numeric,uuid,timestamptz,integer,text,text),
+     fabriek.planning_order_update(uuid,integer,numeric,uuid,timestamptz,integer,text,text),
+     fabriek.planning_order_release(uuid,integer),
+     fabriek.planning_order_close(uuid,integer,text),
+     fabriek.planning_order_cancel(uuid,integer,text),
+     fabriek.planning_schedule_create(uuid,timestamptz,timestamptz,text),
+     fabriek.planning_schedule_update(uuid,integer,timestamptz,timestamptz,text),
+     fabriek.planning_schedule_revise(uuid,integer,timestamptz,timestamptz,text),
+     fabriek.planning_schedule_publish(uuid,integer),
+     fabriek.planning_schedule_cancel(uuid,integer,text) TO mes_app;
+ END IF;
+END $$;
+
+-- 0164: persoonlijke planning van work requests en job orders (#118.1).
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=164) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.planning_request_create(uuid,uuid,uuid,integer,text),
+     fabriek.planning_request_update(uuid,integer,text,text),
+     fabriek.planning_request_cancel(uuid,integer,text),
+     fabriek.planning_job_create(uuid,uuid,numeric,uuid,timestamptz,timestamptz,integer),
+     fabriek.planning_job_update(uuid,integer,uuid,numeric,uuid,timestamptz,timestamptz,integer),
+     fabriek.planning_job_cancel(uuid,integer,text) TO mes_app;
+ END IF;
+END $$;
+
+-- 0165: persoonlijke werkvrijgave, intrekking en annulering (#119); interne helpers afgesloten.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=165) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.work_release_preview(uuid[]),
+     fabriek.work_release_confirmed(uuid,uuid[],uuid[],boolean,text,timestamptz,text),
+     fabriek.work_release_revoke_confirmed(uuid,integer,text,text),
+     fabriek.work_release_cancel_confirmed(uuid,integer,text,text) TO mes_app;
+ END IF;
+END $$;
+
+-- 0166: persoonlijke middelen- en personeelsplanning per job order (#118.2).
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=166) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.planning_job_assign_equipment(uuid,integer,uuid,uuid),
+     fabriek.planning_job_unassign_equipment(uuid,integer),
+     fabriek.planning_job_assign_personnel(uuid,integer,uuid,uuid),
+     fabriek.planning_job_unassign_personnel(uuid,integer),
+     fabriek.planning_job_warnings(uuid) TO mes_app;
+ END IF;
+END $$;
+
+-- 0167: persoonlijke leesprojecties planning en werkvrijgave.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=167) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.planning_overview(boolean),
+     fabriek.planning_schedule_list(),
+     fabriek.planning_references(uuid),
+     fabriek.planning_job_detail(uuid) TO mes_app;
+ END IF;
+END $$;
+
+-- 0168: menusignaal en productkeuze werkplanning.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=168) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.planning_access(), fabriek.planning_products() TO mes_app;
+ END IF;
+END $$;
+
+-- 0169: werkvoorraad (invoker) toetst startbaarheid van vrijgegeven werk; alleen ja/nee.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=169) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.work_release_startable(uuid) TO mes_app;
+ END IF;
+END $$;
+
 -- D100: controleer de geïnstalleerde SECURITY DEFINER-interface, niet alleen broncode.
 -- Een afwijkende eigenaar wordt niet automatisch gewijzigd: IT moet dit beoordelen.
 DO $$

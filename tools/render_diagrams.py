@@ -169,9 +169,9 @@ def parse(source):
 
 CONCEPTUAL_GROUPS = (
     ("productie", "Recept, planning en productie-uitvoering", (
-        ("PRODUCT", "PRODUCTION_ORDER"),
-        ("MASTER_RECIPE", "JOB_ORDER"),
-        ("MASTER_RECIPE_VERSION",),
+        ("PRODUCT", "PRODUCTION_ORDER", "WORK_SCHEDULE"),
+        ("MASTER_RECIPE", "WORK_REQUEST"),
+        ("MASTER_RECIPE_VERSION", "JOB_ORDER", "JOB_DISPATCH"),
         ("RECIPE_PROCEDURAL_ELEMENT", "RECIPE_APPROVAL", "CONTROL_RECIPE"),
         ("CONTROL_RECIPE_REVISION", "EXECUTION"),
         ("STAPREGISTRATIE", "EBR_REVISION", "MATERIAL_TRANSFORMATION"),
@@ -219,6 +219,10 @@ PHYSICAL_DOMAINS = {
     "planning": """
         capaciteit_afwijking capaciteit_stap lot lot_voorstel lot_voorstel_batch
         ploeg rooster rooster_ploeg stapplanning
+        planning_code_counter production_order production_order_status_history
+        work_schedule work_schedule_status_history work_request work_request_status_history
+        job_order job_order_status_history work_release_request work_release_request_item
+        job_dispatch job_dispatch_revocation job_order_equipment_plan job_order_personnel_plan
     """.split(),
     "quality": "certificaat keuring specificatie specificatie_regel waarde".split(),
     "support": "config_log instelling melding melding_gelezen onderhoud_log pc pc_stap schema_versie".split(),
