@@ -536,6 +536,111 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   await lopendRij.locator(".label", { hasText: "In uitvoering" }).waitFor();
   check("Gestart werk: geen intrekken of annuleren meer in de planning",
     (await lopendRij.getByRole("button", { name: "Intrekken" }).count()) === 0 && (await lopendRij.getByRole("button", { name: /^Annuleren/ }).count()) === 0);
+
+  console.log("\nWijziging van een gestarte Control Recipe (#120.6, D124/C7)");
+  // Eigenaarfixture: vrijgegeven recept met receptfasen in PS1 en PS2 en een procesgrens in PS2.
+  const [s1, s2] = await q("SELECT s.id,s.code,s.naam FROM fabriek.route($1) r JOIN fabriek.processtap s ON s.id=r.processtap_id WHERE s.niveau='batch' ORDER BY r.plek LIMIT 2", [wpProduct]);
+  await db.query("BEGIN");
+  const [{ id: crVeld }] = await q("INSERT INTO fabriek.veld(processtap_id,code,naam,soort,eenheid,volgnummer,decimalen) VALUES ($1,'WZ-DRUK','Druk','procesparameter','bar',(SELECT coalesce(max(volgnummer),0)+1 FROM fabriek.veld WHERE processtap_id=$1),1) RETURNING id", [s2.id]);
+  await db.query("SET LOCAL session_replication_role = replica");
+  const [{ id: wzRec }] = await q("INSERT INTO fabriek.master_recipe(product_id,code,created_by) VALUES ($1,'WZ-RECEPT',$2) RETURNING id", [wpProduct, wpPlanner]);
+  const [{ id: wzVer }] = await q("INSERT INTO fabriek.master_recipe_version(master_recipe_id,revision,name,created_by,lifecycle_status) VALUES ($1,1,'Fictief',$2,'released') RETURNING id", [wzRec, wpPlanner]);
+  const el = async (parent, kind, code, pos, pk) => (await q("INSERT INTO fabriek.recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES ($1,$2,$3,$4,$5,$5,$6) RETURNING id", [wzVer, parent, pk, kind, code, pos]))[0].id;
+  const wzRoot = await el(null, "procedure", "P", 1, null), wzUp = await el(wzRoot, "unit_procedure", "UP", 1, "procedure"), wzOp = await el(wzUp, "operation", "OP", 1, "unit_procedure");
+  const wzPh = [await el(wzOp, "phase", "PH1", 1, "operation"), await el(wzOp, "phase", "PH2", 2, "operation")];
+  for (const [i, st] of [s1, s2].entries()) await q("INSERT INTO fabriek.recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam) VALUES ($1,$2,$3,$4,$5)", [wzVer, wzPh[i], st.id, st.code, st.naam]);
+  await q("INSERT INTO fabriek.recipe_formula(recipe_version_id,reference_quantity,reference_unit,reference_unit_id) VALUES ($1,1000,'kg',$2)", [wzVer, wpKg]);
+  await q("INSERT INTO fabriek.recipe_lot_rule(recipe_version_id,nominal_batch_count,deviation_approval_required) VALUES ($1,4,false)", [wzVer]);
+  const [{ id: wzPar }] = await q("INSERT INTO fabriek.recipe_parameter(recipe_version_id,procedural_element_id,code,name,data_type,unit,frequency,required,responsible_activity,critical) VALUES ($1,$2,'DRUK','Druk','decimal','bar','per batch',true,'productie',false) RETURNING id", [wzVer, wzPh[1]]);
+  await q("INSERT INTO fabriek.recipe_parameter_limit(recipe_version_id,parameter_id,data_type,category,lower_value,upper_value,scaling) VALUES ($1,$2,'decimal','process_limit',70,90,'fixed')", [wzVer, wzPar]);
+  await q(`INSERT INTO fabriek.recipe_parameter_binding(recipe_version_id,parameter_id,veld_id,veld_processtap_id,veld_code,veld_naam,veld_soort,veld_eenheid,veld_decimalen)
+           SELECT $1,$2,f.id,f.processtap_id,f.code,f.naam,f.soort,f.eenheid,f.decimalen FROM fabriek.veld f WHERE f.id=$3`, [wzVer, wzPar, crVeld]);
+  const [{ id: wzRel }] = await q("INSERT INTO fabriek.recipe_release(master_recipe_id,recipe_version_id,round_id,effective_from,released_at,released_by,reason) VALUES ($1,$2,gen_random_uuid(),'2026-01-01T00:00:00Z','2026-01-01T00:00:00Z',$3,'Fictief') RETURNING id", [wzRec, wzVer, wpPlanner]);
+  await db.query("COMMIT");
+  // Planning, vrijgave en start via de echte API (persoonlijke transacties).
+  const apiToken = async (naam, pc) => (await (await fetch(BASIS + "/auth/login", { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ gebruikersnaam: naam, wachtwoord: "demo", ...(pc ? { pc } : {}) }) })).json()).token;
+  const apiCall = async (token, method, pad, body) => {
+    const r = await fetch(BASIS + pad, { method, headers: { authorization: "Bearer " + token, ...(body ? { "content-type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    const data = await r.json().catch(() => null);
+    if (!r.ok) throw new Error(`${method} ${pad} ${r.status} ${JSON.stringify(data)}`);
+    return data;
+  };
+  const tPl = await apiToken("planner1"), tSv = await apiToken("ploegleider1"), tOp = await apiToken("operator.a", "PC-01");
+  const wzOrder = await apiCall(tPl, "POST", "/work-planning/orders", { product_id: wpProduct, requested_quantity: "1000", measurement_unit_id: wpKg, due_at: "2027-06-30T04:00:00Z", priority: 5, external_reference: null, description: "" });
+  await apiCall(tPl, "POST", `/work-planning/orders/${wzOrder.id}/release`, { expected_change_no: 0 });
+  const wzLot = await apiCall(tPl, "POST", "/work-planning/requests", { production_order_id: wzOrder.id, hierarchy_id: wpHal, norm_recipe_release_id: wzRel, nominal_batch_count: 4, description: "Lot" });
+  const wzJob = await apiCall(tPl, "POST", "/work-planning/jobs", { work_request_id: wzLot.id, recipe_release_id: wzRel, planned_quantity: "1000", measurement_unit_id: wpKg,
+    planned_start: new Date(Date.now() - 3600e3).toISOString(), planned_end: new Date(Date.now() + 7 * 3600e3).toISOString(), sequence: 1 });
+  const wzVrij = await apiCall(tSv, "POST", "/work-planning/releases", { request_id: crypto.randomUUID(), job_order_ids: [wzJob.id], expected_released_ids: [wzJob.id], rush: false, reason: null, valid_until: null, password: "demo" });
+  const wzNr = wzVrij.items[0].batchnummer;
+  await apiCall(tOp, "POST", "/registraties", { stapcode: s1.code, batchnummer: wzNr });
+
+  await page.evaluate(() => localStorage.clear());
+  await inloggen("ploegleider1");
+  await page.goto(`${BASIS}/portaal/#/productie/receptwijzigingen`);
+  await page.getByRole("heading", { name: "Wijzigingen Control Recipe" }).waitFor();
+  const batchKnop = page.getByRole("button", { name: new RegExp("^" + wzNr) });
+  await batchKnop.waitFor();
+  check("Ploegleider ziet de gestarte batch met revisie 2 (startbaseline)", (await batchKnop.innerText()).includes("revisie 2"));
+  await batchKnop.click();
+  const ctxBlok = page.locator("#wijziging-context");
+  await ctxBlok.getByRole("heading", { name: `CR-${wzNr} · actuele revisie 2` }).waitFor();
+  const drukRij = ctxBlok.locator("tr", { hasText: "DRUK · Procesgrens" });
+  check("Context toont huidige grens, klasse 3 en goedkeuring door Process Engineering",
+    (await drukRij.innerText()).includes("70 tot 90 bar") && (await drukRij.innerText()).includes("Process Engineering"));
+  await drukRij.getByRole("button", { name: "Wijzigen" }).click();
+  await dialoog().getByLabel(/^Nieuwe ondergrens/).fill("72");
+  await dialoog().getByLabel(/^Nieuwe bovengrens/).fill("88,5");
+  await dialoog().getByLabel("Klasse van de wijziging").selectOption("4");
+  await dialoog().getByLabel("Reden").fill("Fictief: te hoge druk bij nieuwe matrijs");
+  await dialoog().getByLabel("Je wachtwoord (bevestiging)").fill("demo");
+  await dialoog().getByRole("button", { name: "Aanvragen" }).click();
+  await page.locator("#melding", { hasText: "Classificatie wijkt af" }).waitFor();
+  check("Verkeerde klasse geweigerd door de database; niets aangevraagd",
+    (await q("SELECT count(*)::int AS n FROM fabriek.control_recipe_change"))[0].n === 0);
+  await drukRij.getByRole("button", { name: "Wijzigen" }).click();
+  await dialoog().getByLabel(/^Nieuwe ondergrens/).fill("72");
+  await dialoog().getByLabel(/^Nieuwe bovengrens/).fill("88,5");
+  await dialoog().getByLabel("Reden").fill("Fictief: te hoge druk bij nieuwe matrijs");
+  await dialoog().getByLabel("Je wachtwoord (bevestiging)").fill("demo");
+  await dialoog().getByRole("button", { name: "Aanvragen" }).click();
+  await page.locator("#melding", { hasText: "Wijziging aangevraagd" }).waitFor();
+  const aanvraagKaart = page.locator(".receptwijziging", { hasText: wzNr });
+  await aanvraagKaart.waitFor();
+  check("Aanvraag toont oude en nieuwe waarde met eenheid, klasse en processtap",
+    /Van 70 tot 90 bar naar 72 tot 88.5 bar/.test((await aanvraagKaart.innerText()).replace(/\s+/g, " ")) && (await aanvraagKaart.innerText()).includes("klasse 3")
+    && (await aanvraagKaart.innerText()).includes("processtap " + s2.code));
+  check("Aanvrager ziet geen goedkeurknop op de eigen aanvraag", (await aanvraagKaart.getByRole("button", { name: /^Goedkeuren/ }).count()) === 0);
+  await shot("12-receptwijziging-aanvraag");
+
+  await page.evaluate(() => localStorage.clear());
+  await page.goto(`${BASIS}/portaal/#/login`);
+  await page.getByLabel("Gebruikersnaam").fill("mes.eng.approver");
+  await page.getByLabel("Wachtwoord").fill("demo");
+  await page.getByRole("button", { name: "Inloggen" }).click();
+  await page.locator(".starttegel").first().waitFor();
+  await page.goto(`${BASIS}/portaal/#/engineering/receptwijzigingen`);
+  await page.getByRole("heading", { name: "Wijzigingen Control Recipe" }).waitFor();
+  const teBeoordelen = page.locator(".receptwijziging", { hasText: wzNr });
+  await teBeoordelen.waitFor();
+  check("Engineering Approver ziet geen aanvraagbare batches", (await page.getByRole("heading", { name: "Gestarte batches" }).count()) === 0);
+  await teBeoordelen.getByRole("button", { name: "Goedkeuren (Process Engineering)" }).click();
+  await dialoog().getByLabel("Je wachtwoord (bevestiging)").fill("demo");
+  await dialoog().getByRole("button", { name: "Goedkeuren" }).click();
+  await page.locator("#melding", { hasText: "Geactiveerd: nieuwe revisie 3" }).waitFor();
+  const [wz] = await q(`SELECT array_agg(r.baseline ORDER BY r.revision) AS baselines,
+      (SELECT l.lower_value::text||'-'||l.upper_value::text FROM fabriek.control_recipe_parameter_limit l JOIN fabriek.control_recipe_parameter p ON p.id=l.parameter_id
+        JOIN fabriek.control_recipe_revision r3 ON r3.id=p.revision_id WHERE r3.control_recipe_id=c.id AND r3.baseline='change') AS grens,
+      (SELECT lower_value::text FROM fabriek.recipe_parameter_limit WHERE parameter_id=$2) AS mbr
+    FROM fabriek.control_recipe c JOIN fabriek.control_recipe_revision r ON r.control_recipe_id=c.id JOIN fabriek.batch b ON b.id=c.batch_id
+    WHERE b.batchnummer=$1 GROUP BY c.id`, [wzNr, wzPar]);
+  check("Goedkeuring activeert een nieuwe revisie; baselines blijven, Master Recipe ongewijzigd",
+    wz && wz.baselines.join(",") === "release,start,change" && wz.grens === "72-88.5" && wz.mbr === "70", JSON.stringify(wz));
+  await page.getByRole("button", { name: "Ook gesloten tonen" }).click();
+  await page.locator(".receptwijziging", { hasText: "Geactiveerd" }).waitFor();
+  check("Historie toont de geactiveerde aanvraag met besluit en nieuwe revisie",
+    (await page.locator(".receptwijziging", { hasText: wzNr }).innerText()).includes("nieuwe revisie 3"));
 } catch (e) {
   console.log("  AFGEBROKEN", e.message.split("\n").slice(0, 8).join(" | "));
   await shot("fout").catch(() => {});

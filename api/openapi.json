@@ -33530,6 +33530,494 @@
         }
       }
     },
+    "/control-recipe-changes/": {
+      "get": {
+        "tags": [
+          "control-recipe-wijzigingen"
+        ],
+        "description": "Wijzigingsaanvragen binnen je scope (aanvragers en goedkeurders).",
+        "parameters": [
+          {
+            "schema": {
+              "type": "boolean",
+              "default": true
+            },
+            "in": "query",
+            "name": "open",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {},
+                    "additionalProperties": true
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "control-recipe-wijzigingen"
+        ],
+        "description": "Aanvragen (Shift Supervisor). De database bepaalt de klasse; een afwijkende opgave wordt geweigerd. supersedes_id: aangepaste versie van je eigen open aanvraag (opnieuw volledig goedkeuren). Herhaald id geeft de vastgelegde aanvraag terug.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "batch_id",
+                  "item_kind",
+                  "item_code",
+                  "limit_category",
+                  "change_class",
+                  "new_value",
+                  "reason",
+                  "supersedes_id",
+                  "password"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "batch_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "item_kind": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "parameter_limit"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "material_quantity"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "material_substitution"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "instruction"
+                        ]
+                      }
+                    ]
+                  },
+                  "item_code": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "limit_category": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "target"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "operating_tolerance"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "process_limit"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "specification_limit"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "statistical_control_limit"
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "nullable": true,
+                        "enum": [
+                          null
+                        ]
+                      }
+                    ]
+                  },
+                  "change_class": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 5
+                  },
+                  "new_value": {
+                    "type": "object",
+                    "properties": {},
+                    "additionalProperties": true,
+                    "maxProperties": 3
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 2000,
+                    "pattern": "\\S"
+                  },
+                  "supersedes_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "nullable": true
+                  },
+                  "password": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/control-recipe-changes/batches": {
+      "get": {
+        "tags": [
+          "control-recipe-wijzigingen"
+        ],
+        "description": "Gestarte batches met Control Recipe waarvoor je een wijziging mag aanvragen.",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {},
+                    "additionalProperties": true
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/control-recipe-changes/batches/{id}": {
+      "get": {
+        "tags": [
+          "control-recipe-wijzigingen"
+        ],
+        "description": "Actuele revisie met per onderdeel klasse, vereiste goedkeuringen en of het al in uitvoering is.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/control-recipe-changes/{id}/approve": {
+      "post": {
+        "tags": [
+          "control-recipe-wijzigingen"
+        ],
+        "description": "Goedkeuren namens Engineering of Quality op exact de vingerafdruk. Na de laatste vereiste goedkeuring volgt hercontrole en activering (nieuwe revisie) of verval.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "role",
+                  "fingerprint",
+                  "password"
+                ],
+                "properties": {
+                  "role": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "engineering"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "quality"
+                        ]
+                      }
+                    ]
+                  },
+                  "fingerprint": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "password": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/control-recipe-changes/{id}/reject": {
+      "post": {
+        "tags": [
+          "control-recipe-wijzigingen"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "role",
+                  "fingerprint",
+                  "reason",
+                  "password"
+                ],
+                "properties": {
+                  "role": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "engineering"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "quality"
+                        ]
+                      }
+                    ]
+                  },
+                  "fingerprint": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 2000,
+                    "pattern": "\\S"
+                  },
+                  "password": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/control-recipe-changes/{id}/withdraw": {
+      "post": {
+        "tags": [
+          "control-recipe-wijzigingen"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "reason"
+                ],
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 2000,
+                    "pattern": "\\S"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/wandscherm/": {
       "get": {
         "responses": {

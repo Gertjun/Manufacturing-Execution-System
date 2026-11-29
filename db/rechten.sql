@@ -1076,6 +1076,16 @@ BEGIN
  END IF;
 END $$;
 
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=179) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.control_recipe_change_request_confirmed(uuid,uuid,text,text,text,integer,jsonb,text,uuid,text),
+     fabriek.control_recipe_change_approve_confirmed(uuid,text,text,text),fabriek.control_recipe_change_reject_confirmed(uuid,text,text,text,text),
+     fabriek.control_recipe_change_withdraw(uuid,text),fabriek.control_recipe_change_list(boolean),
+     fabriek.control_recipe_change_batches(),fabriek.control_recipe_change_context(uuid) TO mes_app;
+ END IF;
+END $$;
+
 -- D100: controleer de geïnstalleerde SECURITY DEFINER-interface, niet alleen broncode.
 -- Een afwijkende eigenaar wordt niet automatisch gewijzigd: IT moet dit beoordelen.
 DO $$

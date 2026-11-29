@@ -3328,3 +3328,109 @@ describe("#120.5 conflictproces geweigerde offline invoer (D124/C4)", () => {
     assert.equal(na.status,"rejected"); assert.deepEqual(na.payload,body);
   });
 });
+
+describe("#120.6 gecontroleerde wijzigingen Control Recipe API (D124/C7)", () => {
+  test("aanvragen, exacte goedkeuring, activering als nieuwe revisie, geen zelfgoedkeuring", async () => {
+    const prefix="mes.crchange.";
+    for (const [name,role] of [["planner","production_planner"],["supervisor","shift_supervisor"],["engineer","engineering_approver"],["quality","quality_approver"]] as const) {
+      await beheerDb.query("INSERT INTO fabriek.gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES ($1,'pending',fabriek.wachtwoord_hash('demo'))",[prefix+name]);
+      await beheerDb.query("INSERT INTO fabriek.authorization_grant(user_id,role_code) SELECT id,$2 FROM fabriek.gebruiker WHERE gebruikersnaam=$1",[prefix+name,role]);
+    }
+    const {rows:[{id:product}]}=await beheerDb.query("SELECT id FROM fabriek.product WHERE code='PRD-A'");
+    const {rows:[{id:planner}]}=await beheerDb.query("SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam=$1",[prefix+"planner"]);
+    const {rows:steps}=await beheerDb.query("SELECT s.id,s.code,s.naam FROM fabriek.route($1) r JOIN fabriek.processtap s ON s.id=r.processtap_id WHERE s.niveau='batch' ORDER BY r.plek LIMIT 2",[product]);
+    // Eigenaarfixture: vrijgegeven recept met twee receptfasen in twee processtappen; de tweede heeft een procesgrens.
+    const c=await beheerDb.connect();
+    let hal:string, kg:string, rel:string;
+    try {
+      await c.query("BEGIN");
+      const q=async(sql:string,args:unknown[]=[])=>(await c.query(sql,args)).rows[0]?.id as string;
+      const ent=await q("INSERT INTO fabriek.equipment_hierarchy(code,name,level) VALUES ('CRC-ENT','E','enterprise') RETURNING id");
+      const site=await q("INSERT INTO fabriek.equipment_hierarchy(code,name,level,parent_id) VALUES ('CRC-SITE','S','site',$1) RETURNING id",[ent]);
+      hal=await q("INSERT INTO fabriek.equipment_hierarchy(code,name,level,parent_id) VALUES ('CRC-HAL','Hal','area',$1) RETURNING id",[site]);
+      const dim=await q("INSERT INTO fabriek.quantity_dimension(length_exp,mass_exp,time_exp,current_exp,temperature_exp,amount_exp,luminous_exp) VALUES (0,1,0,0,0,0,0) ON CONFLICT DO NOTHING RETURNING id")
+        ?? await q("SELECT id FROM fabriek.quantity_dimension WHERE (length_exp,mass_exp,time_exp,current_exp,temperature_exp,amount_exp,luminous_exp)=(0,1,0,0,0,0,0)");
+      const kind=await q("INSERT INTO fabriek.quantity_kind(dimension_id,code,name,value_semantics) VALUES ($1,'CRC-MASS','Massa','ratio') RETURNING id",[dim]);
+      kg=await q("INSERT INTO fabriek.measurement_unit(quantity_kind_id,code,symbol,name) VALUES ($1,'CRC-KG','kg','Kilogram') RETURNING id",[kind]);
+      const veld=await q("INSERT INTO fabriek.veld(processtap_id,code,naam,soort,eenheid,volgnummer,decimalen) VALUES ($1,'CRC-DRUK','Druk','procesparameter','bar',(SELECT coalesce(max(volgnummer),0)+1 FROM fabriek.veld WHERE processtap_id=$1),1) RETURNING id",[steps[1].id]);
+      await c.query("SET LOCAL session_replication_role = replica");
+      const rec=await q("INSERT INTO fabriek.master_recipe(product_id,code,created_by) VALUES ($1,'CRC-MAIN',$2) RETURNING id",[product,planner]);
+      const ver=await q("INSERT INTO fabriek.master_recipe_version(master_recipe_id,revision,name,created_by,lifecycle_status) VALUES ($1,1,'Fictief',$2,'released') RETURNING id",[rec,planner]);
+      const root=await q("INSERT INTO fabriek.recipe_procedural_element(recipe_version_id,kind,code,name,position) VALUES ($1,'procedure','P','Procedure',1) RETURNING id",[ver]);
+      const up=await q("INSERT INTO fabriek.recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES ($1,$2,'procedure','unit_procedure','UP','Eenheid',1) RETURNING id",[ver,root]);
+      const op=await q("INSERT INTO fabriek.recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES ($1,$2,'unit_procedure','operation','OP','Operatie',1) RETURNING id",[ver,up]);
+      const ph=[] as string[];
+      for (const [i,code] of [[1,"PH1"],[2,"PH2"]] as const) {
+        ph.push(await q("INSERT INTO fabriek.recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES ($1,$2,'operation','phase',$3,$3,$4) RETURNING id",[ver,op,code,i]));
+        await c.query("INSERT INTO fabriek.recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam) VALUES ($1,$2,$3,$4,$5)",[ver,ph[i-1],steps[i-1].id,steps[i-1].code,steps[i-1].naam]);
+      }
+      await c.query("INSERT INTO fabriek.recipe_formula(recipe_version_id,reference_quantity,reference_unit,reference_unit_id) VALUES ($1,1000,'kg',$2)",[ver,kg]);
+      await c.query("INSERT INTO fabriek.recipe_lot_rule(recipe_version_id,nominal_batch_count,deviation_approval_required) VALUES ($1,4,false)",[ver]);
+      const par=await q("INSERT INTO fabriek.recipe_parameter(recipe_version_id,procedural_element_id,code,name,data_type,unit,frequency,required,responsible_activity,critical) VALUES ($1,$2,'DRUK','Druk','decimal','bar','per batch',true,'productie',false) RETURNING id",[ver,ph[1]]);
+      await c.query("INSERT INTO fabriek.recipe_parameter_limit(recipe_version_id,parameter_id,data_type,category,lower_value,upper_value,scaling) VALUES ($1,$2,'decimal','process_limit',70,90,'fixed')",[ver,par]);
+      await c.query(`INSERT INTO fabriek.recipe_parameter_binding(recipe_version_id,parameter_id,veld_id,veld_processtap_id,veld_code,veld_naam,veld_soort,veld_eenheid,veld_decimalen)
+                     SELECT $1,$2,f.id,f.processtap_id,f.code,f.naam,f.soort,f.eenheid,f.decimalen FROM fabriek.veld f WHERE f.id=$3`,[ver,par,veld]);
+      rel=await q("INSERT INTO fabriek.recipe_release(master_recipe_id,recipe_version_id,round_id,effective_from,released_at,released_by,reason) VALUES ($1,$2,gen_random_uuid(),'2026-01-01T00:00:00Z','2026-01-01T00:00:00Z',$3,'Fictief') RETURNING id",[rec,ver,planner]);
+      await c.query("COMMIT");
+    } finally { c.release(); }
+    const [pl,sv,en,qa,op]=[await login(prefix+"planner"),await login(prefix+"supervisor"),await login(prefix+"engineer"),await login(prefix+"quality"),await login("mes.operator")];
+    const wp=async(method:string,path:string,token:string,body?:object,status=200)=>{
+      const r=await verzoek(method,"/work-planning"+path,token,body);assert.equal(r.status,status,path+" "+JSON.stringify(r.body));return r.body;
+    };
+    const call=async(method:string,path:string,token:string|undefined,body?:object,status=200)=>{
+      const r=await verzoek(method,"/control-recipe-changes"+path,token,body);assert.equal(r.status,status,method+" "+path+" "+JSON.stringify(r.body));return r.body;
+    };
+    const o=await wp("POST","/orders",pl,{product_id:product,requested_quantity:"2000",measurement_unit_id:kg,due_at:"2027-06-30T04:00:00Z",priority:5,external_reference:null,description:""},201);
+    await wp("POST",`/orders/${o.id}/release`,pl,{expected_change_no:0});
+    const r=await wp("POST","/requests",pl,{production_order_id:o.id,hierarchy_id:hal,norm_recipe_release_id:rel,nominal_batch_count:4,description:"Lot"},201);
+    const start=new Date(Date.now()-3600e3).toISOString(), eind=new Date(Date.now()+7*3600e3).toISOString();
+    const j=await wp("POST","/jobs",pl,{work_request_id:r.id,recipe_release_id:rel,planned_quantity:"1000",measurement_unit_id:kg,planned_start:start,planned_end:eind,sequence:1},201);
+    const out=await wp("POST","/releases",sv,{request_id:randomUUID(),job_order_ids:[j.id],expected_released_ids:[j.id],rush:false,reason:null,valid_until:null,password:"demo"});
+    assert.equal(out.status,"completed",JSON.stringify(out));
+    const {rows:[{batch_id:batch}]}=await beheerDb.query("SELECT batch_id FROM fabriek.job_order WHERE id=$1",[j.id]);
+    const aanvraag=(over:object={})=>({id:randomUUID(),batch_id:batch,item_kind:"parameter_limit",item_code:"DRUK",limit_category:"process_limit",change_class:3,
+      new_value:{target_value:null,lower_value:"72",upper_value:"88"},reason:"Fictieve aanpassing persdruk",supersedes_id:null,password:"demo",...over});
+    await call("GET","/",undefined,undefined,401);
+    assert.equal((await call("POST","/",sv,aanvraag(),409)).fout.includes("gestarte batch"),true);
+    // Echte start door een operator via de bestaande invoerroute met het toegekende nummer.
+    const opa=await login("operator.a","PC-01");
+    const gestart=await verzoek("POST","/registraties",opa,{stapcode:steps[0].code,batchnummer:out.items[0].batchnummer});
+    assert.equal(gestart.status,201,JSON.stringify(gestart.body));
+    assert.deepEqual((await call("GET","/batches",sv)).filter((b:any)=>b.batch_id===batch).map((b:any)=>b.current_revision),[2]);
+    assert.deepEqual(await call("GET","/batches",en),[]);
+    await call("GET",`/batches/${batch}`,op,undefined,403);
+    const ctx=await call("GET",`/batches/${batch}`,sv);
+    assert.deepEqual(ctx.items.map((i:any)=>[i.item_code,i.limit_category,i.change_class,i.executed]),[["DRUK","process_limit",3,false]]);
+    await call("POST","/",op,aanvraag(),403);
+    await call("POST","/",sv,{...aanvraag(),actor_id:planner},400);
+    await call("POST","/",sv,aanvraag({change_class:4}),422);
+    await call("POST","/",sv,aanvraag({password:"fout"}),403);
+    const a=aanvraag();
+    const req1=await call("POST","/",sv,a);
+    assert.equal(req1.status,"requested"); assert.match(req1.fingerprint,/^[0-9a-f]{64}$/);
+    assert.equal((await call("POST","/",sv,a)).status,"replayed");
+    await call("POST","/",sv,aanvraag({new_value:{target_value:null,lower_value:"73",upper_value:"88"}}),409);
+    const lijst=await call("GET","/",en);
+    assert.deepEqual(lijst.map((x:any)=>[x.id,x.status,x.can_decide,x.processtap_code,x.unit]),[[a.id,"requested",["engineering"],steps[1].code,"bar"]]);
+    await call("POST",`/${a.id}/approve`,qa,{role:"quality",fingerprint:req1.fingerprint,password:"demo"},422);
+    await call("POST",`/${a.id}/approve`,sv,{role:"engineering",fingerprint:req1.fingerprint,password:"demo"},403);
+    await call("POST",`/${a.id}/approve`,en,{role:"engineering",fingerprint:"0".repeat(64),password:"demo"},409);
+    await call("POST",`/${a.id}/approve`,en,{role:"engineering",fingerprint:req1.fingerprint,password:"fout"},403);
+    const act=await call("POST",`/${a.id}/approve`,en,{role:"engineering",fingerprint:req1.fingerprint,password:"demo"});
+    assert.deepEqual(act,{status:"activated",revision:3});
+    const cr=await wp("GET",`/jobs/${j.id}/control-recipe`,pl);
+    assert.deepEqual(cr.revisions.map((x:any)=>x.baseline),["release","start","change"]);
+    const lim=(x:any)=>x.parameters[0].limits[0];
+    assert.deepEqual([lim(cr.revisions[1]).lower_value,lim(cr.revisions[2]).lower_value,lim(cr.revisions[2]).source_lower],["70","72","70"]);
+    assert.equal(cr.revisions[2].change.id,a.id);
+    await call("POST",`/${a.id}/approve`,en,{role:"engineering",fingerprint:req1.fingerprint,password:"demo"},409);
+    // Intrekken door de aanvrager; een ander kan dat niet.
+    const b=aanvraag({new_value:{target_value:null,lower_value:"74",upper_value:"86"}});
+    await call("POST","/",sv,b);
+    await call("POST",`/${b.id}/withdraw`,en,{reason:"Fictief"},403);
+    assert.deepEqual(await call("POST",`/${b.id}/withdraw`,sv,{reason:"Fictief: niet meer nodig"}),{status:"withdrawn"});
+    assert.deepEqual((await call("GET","/?open=false",sv)).map((x:any)=>x.status).sort(),["activated","withdrawn"]);
+    const {rows:[{n}]}=await beheerDb.query("SELECT count(*)::int AS n FROM fabriek.recipe_parameter_limit l JOIN fabriek.recipe_parameter p ON p.id=l.parameter_id WHERE p.code='DRUK' AND l.lower_value=70");
+    assert.ok(n>=1,"Master Recipe ongewijzigd");
+  });
+});

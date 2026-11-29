@@ -125,5 +125,48 @@ Wijziging van een vastgelegde Control Recipe alleen via `control_recipe_change`:
 2. 120.3 Control Recipe bij werkvrijgave (C1, C3): tabellen, afleiding en vaste/lineaire omrekening in `work_release_confirmed`, vrijgavebaseline, blokkade bij foutieve omrekening. Gebouwd in 0175: afrondingsregel `linear_round_half_away_from_zero_6` (resultaat = round(bron × gepland / referentie, 6)); eenheid van de batch gelijk aan de referentie-eenheid (database-constraint); afleidbaarheid getoetst in de controle vooraf (`control_recipe_*`-blokkades). Uitgevoerde Control Recipe (C1) = laatste revisie met de gekoppelde registraties (#120.4–120.7).
 3. 120.4 Batchstart (C1, C6): startbaseline, startvoorwaarden en kwalificatie, persoonswisseling, idempotent. Gebouwd in 0176: kwalificatie-eisen gelden voor de processtap waaraan de receptfase gekoppeld is (eisen zonder fase voor de hele batch); toets bij start en bij afronding door een andere persoon; uitvoerder = gekoppeld account van de operator van de registratie (ook bij offline of papieren invoer); toets op het tijdstip van de handeling. Batches zonder Control Recipe (oude routes, C5) ongewijzigd.
 4. 120.5 Oude operatorroute sluiten met conflictproces (C4); dagplanninguitzondering begrensd (C5). 120.5a gebouwd in 0177: zaak per geweigerd wachtrijverzoek (herkenning aan de apparaattijd-kop, sleutel = actie-ID of hash van inhoud), afhandeling door een ander met `execution.correct`, reden en wachtwoord. 120.5b: route sluiten tegelijk met het invoerscherm en de flowtest (die nu nog ongeplande batches aanmaakt).
-5. 120.6 Gecontroleerde wijzigingen (C7).
+5. 120.6 Gecontroleerde wijzigingen (C7). Uitwerking en autorisatiematrix in §15; gebouwd in 0179.
 6. 120.7 Invoerscherm toont actuele Control Recipe-waarden; API, portalen en schermtests; #148 ketenregressie in de fase-afronding.
+
+## 15. Uitwerking #120.6: gecontroleerde wijzigingen na start (C7)
+
+Vastgelegd vóór de DDL (29 november 2026). Afgeleid uit C7 en de bestaande rollen (0043, D121); geen nieuwe rollen.
+
+**Permissions** (nieuw, alleen expliciete grants, geen afleiding uit rolnamen):
+
+| Permission | Domein | Rol | Handeling |
+|---|---|---|---|
+| `control_recipe.change.request` | operations | `shift_supervisor` | Wijziging aanvragen, aanvraag aanpassen (wordt nieuwe aanvraag) of intrekken |
+| `control_recipe.change.approve.engineering` | engineering | `engineering_approver` | Onafhankelijke goedkeuring of afwijzing namens Process Engineering |
+| `control_recipe.change.approve.quality` | quality | `quality_approver` | Goedkeuring of afwijzing namens Quality |
+
+Scope zoals de werkvrijgave: gebied van het work request en product van de productieorder (`authorization_permits`). `process_engineer` (conceptbeheer MBR), operators, planners, managers en technische beheerders krijgen geen wijzigingsrecht.
+
+**Klassen.** De database bepaalt de klasse uit wat er verandert; de aanvrager geeft de klasse ook op. Wijkt die af, dan wordt de aanvraag geweigerd (geen automatische goedkeuring bij onduidelijke classificatie).
+
+| Wat verandert | Klasse | Aanvraag | Goedkeuring (allemaal vereist) |
+|---|---|---|---|
+| Keuze binnen vooraf goedgekeurde receptmogelijkheden | 1 | Gekwalificeerde operator | Geen. **Nog niet beschikbaar:** het masterrecept kent nog geen vooraf goedgekeurde keuzes (geweigerd) |
+| Instructietekst | 2 | Shift Supervisor, reden + wachtwoord | Geen, alleen als het recept dat per instructie toestaat. **Nog niet beschikbaar:** het masterrecept kent die markering nog niet (geweigerd) |
+| Doelwaarde, bedieningstolerantie of procesgrens van een niet-kritische parameter; geplande materiaalhoeveelheid | 3 | Shift Supervisor, reden + wachtwoord | `engineering_approver` + wachtwoord |
+| Specificatiegrens of statistische regelgrens | 4 | Shift Supervisor, reden + wachtwoord | `quality_approver` + wachtwoord |
+| Doelwaarde, bedieningstolerantie of procesgrens van een kritische parameter; vervanging van het materiaal (andere materiaalversie) | 4 | Shift Supervisor, reden + wachtwoord | `quality_approver` én `engineering_approver` (procesinhoudelijke impact), elk + wachtwoord |
+| Al het andere: eenheden, datatype, structuur, stappen, verplicht/kritisch, geplande batchhoeveelheid, personeel, middelen, veiligheidsgrenzen | 5 | Niet via deze functie | — |
+
+Klasse 1 en 2 blijven veilig dicht tot het masterrecept die mogelijkheden onder MOC kan vastleggen (vervolgpunt #149 in de ROADMAP); dan pas in deze matrix openzetten.
+
+**Regels.**
+- Alleen bij een gestarte batch met Control Recipe (job order `in_execution`). Vóór de start: intrekken en opnieuw vrijgeven (C1).
+- Eén open aanvraag per Control Recipe (database-index plus rij-lock); geen gelijktijdige of conflicterende wijzigingen.
+- Per aanvraag één onderdeel (één grenscategorie van één parameter, of één materiaal). Vastgelegd: batch, job order, MBR-revisie, Control Recipe-basisrevisie, receptfase en processtap, oude en nieuwe waarde met eenheid, reden, klasse, aanvrager en tijd. Inhoud onveranderlijk; een vingerafdruk (SHA-256 over de inhoud) bewijst wat is goedgekeurd.
+- Goedkeuring alleen op exact die vingerafdruk. Geen zelfgoedkeuring; twee goedkeuringen door twee verschillende personen. Aanpassen = nieuwe aanvraag die de oude vervangt; eerdere goedkeuringen gaan niet mee.
+- Activering in dezelfde transactie als de laatste goedkeuring, na hercontrole: batch nog in uitvoering, basisrevisie nog actueel, onderdeel nog niet uitgevoerd. Mislukt de hercontrole, dan vervalt de aanvraag (`expired`) en verandert er niets.
+- Niet uitgevoerd betekent: geen afgeronde stapregistratie voor de processtap van de receptfase en geen meetwaarde in het gekoppelde veld (onderdelen zonder receptfase: nog geen afgeronde stap in de batch). Afgeronde stappen en metingen worden nooit aangepast.
+- Resultaat: nieuwe revisie met baseline `change`, een volledige kopie van de geldende revisie met alleen het goedgekeurde onderdeel gewijzigd. Vrijgave- en startbaseline blijven; volgende registraties koppelen aan de nieuwe revisie (0176).
+- Een gewijzigde grens krijgt in de Control Recipe de nieuwe waarde. De bronwaarde uit het masterrecept blijft vastgelegd; de afwijking daarvan is via de aanvraag herleidbaar. Geen herberekening van andere onderdelen (de geplande batchhoeveelheid verandert niet).
+- Een afwijkende meetwaarde of afwijkend werkelijk materiaalgebruik registreren blijft gewoon mogelijk en is geen receptwijziging. De Master Recipe verandert nooit: structurele verbetering via MOC.
+- Wachtwoord bij aanvragen, goedkeuren en afwijzen; reden bij aanvragen, afwijzen en intrekken. Audit via `config_log`.
+
+**Statussen aanvraag:** `requested` → `activated` | `rejected` | `withdrawn` | `superseded` | `expired`. Gedeeltelijk goedgekeurd blijft `requested` met de vastgelegde goedkeuringen.
+
+**Testscenario's (F6-120-G):** ongeautoriseerde aanvraag of goedkeuring, zelfgoedkeuring, één persoon voor twee goedkeuringen, verkeerde klasse, klasse 1/2/5 geweigerd, goedkeuring op oude vingerafdruk, aangepaste aanvraag opnieuw goedkeuren, tweede open aanvraag, wijziging vóór start, wijziging van een uitgevoerd onderdeel, hercontrole bij activering, nieuwe revisie met behouden baselines, registratie na activering gekoppeld aan de nieuwe revisie, Master Recipe ongewijzigd, afwijkende meting zonder receptwijziging, geen directe tabeltoegang.

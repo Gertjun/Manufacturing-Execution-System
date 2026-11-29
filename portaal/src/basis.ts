@@ -142,6 +142,7 @@ export const PORTALEN: Portaal[] = [
     { pad: "eenheden", naam: "Eenhedencatalogus", toegestaan: magMateriaalstamdata },
     { pad: "recepten", naam: "Master Recipes", toegestaan: magReceptconcept },
     { pad: "beoordelingen", naam: "Receptbeoordelingen", toegestaan: magReceptbeoordeling },
+    { pad: "receptwijzigingen", naam: "Wijzigingen Control Recipe", toegestaan: () => !!rechten()?.personal && heeftProductRecht("control_recipe.change.approve.engineering") },
   ]},
   { id: "kwaliteit", naam: "Kwaliteit", klaar: true, onderdelen: [
     { pad: "overzicht", naam: "Overzicht", toegestaan: kwaliteitLees },
@@ -155,6 +156,7 @@ export const PORTALEN: Portaal[] = [
     { pad: "trend", naam: "Trend per veld", toegestaan: kwaliteitLees },
     { pad: "herbewerkingen", naam: "Herbewerkingen en afkeur", toegestaan: () => lees() && heeftRecht("inspection.read","operations.rework.order") },
     { pad: "specificaties", naam: "Historische specificaties", toegestaan: kwaliteitLees },
+    { pad: "receptwijzigingen", naam: "Wijzigingen Control Recipe", toegestaan: () => !!rechten()?.personal && heeftProductRecht("control_recipe.change.approve.quality") },
   ]},
   { id: "productie", naam: "Manufacturing Operations", klaar: true, onderdelen: [
     { pad: "overzicht", naam: "Werkvoorraad", toegestaan: () => heeftRecht("execution.read","analysis.execution.read") },
@@ -162,6 +164,7 @@ export const PORTALEN: Portaal[] = [
     { pad: "week", naam: "Productie per week", toegestaan: () => heeftRecht("execution.read","analysis.execution.read") },
     { pad: "correcties", naam: "Correcties", toegestaan: () => heeftRecht("execution.correct","analysis.execution.read") },
     { pad: "offline-invoer", naam: "Offline invoer ter beoordeling", toegestaan: () => heeftRecht("execution.correct") },
+    { pad: "receptwijzigingen", naam: "Wijzigingen Control Recipe", toegestaan: () => !!rechten()?.personal && heeftProductRecht("control_recipe.change.request") },
     { pad: "overdracht", naam: "Ploegoverdracht", toegestaan: () => heeftRecht("handover.read") },
     { pad: "stilstand", naam: "Stilstand", toegestaan: () => lees() && heeftRecht("downtime.read","maintenance.downtime.read") },
     { pad: "middelstilstand", naam: "Actuele middelstilstand", toegestaan: () => lees() && magMiddelstilstand() },
