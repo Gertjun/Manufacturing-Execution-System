@@ -8,7 +8,7 @@ Dit zijn de afspraken uit Geerts andere projecten (Vaste Lasten, Cryptotracker, 
 3. Koppel de GitHub-repository `Gertjun/Manufacturing-Execution-System` met schrijfrechten en haal de laatste versie op (`git fetch origin main`). Kijk of de laatste testrun op GitHub groen is.
 
 ## Tijdens het werk
-- **D119 / fase 6:** fasen 4 en 5 technisch geaccepteerd en gemerged (fase 5: merge `b44f097`, schema 0170). Fase 6 op eigen branch en concept-PR; verplichte punten in ROADMAP #120 en #148 (R-F5-01 vraagt besluit opdrachtgever). Afzonderlijke technische faseacceptatie behouden. Alleen Windows-praktijkacceptatie fasen 4–6 gecombineerd na fase 6. Geen nieuwe release zonder expliciete toestemming. Zie actuele ROADMAP en ACCEPTANCE-CRITERIA.
+- **D119 / fase 6:** fasen 4 en 5 technisch geaccepteerd en gemerged (fase 5: merge `b44f097`, schema 0170). Fase 6 op eigen branch en concept-PR; verplichte punten in ROADMAP #120 en #148 (R-F5-01 opgelost in 0171, D123). Afzonderlijke technische faseacceptatie behouden. Alleen Windows-praktijkacceptatie fasen 4–6 gecombineerd na fase 6. Geen nieuwe release zonder expliciete toestemming. Zie actuele ROADMAP en ACCEPTANCE-CRITERIA.
 - **Taal en uitleg:** Nederlands, kort en zonder vakjargon. Alle teksten in de schermen zijn ook Nederlands.
 - **"Hoe zou je…" of "nog niet bouwen":** eerst uitleggen en wachten op akkoord.
 - **Alleen fictieve gegevens.** Nooit echte fabrieksgegevens, wachtwoorden of tokens in code, tests, logs of commits. Testdata komt uit `tools/genereer_testdata.py`.

@@ -802,3 +802,13 @@ Opdrachtgever akkoord met besluitpunt B5: het officiële batchnummer wordt bij d
 Motivatie: een nummer bij vrijgave maakt vrijgegeven werk direct herkenbaar en traceerbaar voor de vloer en sluit aan op de bestaande plannerbatch, zonder dat planning nummers verbruikt voor werk dat nooit wordt vrijgegeven.
 
 Uitwerking in 0165. Gevolg: tests die een job order als vrijgegeven simuleren, moeten een batch meegeven.
+
+## D123 – Officiële batchnummers onafhankelijk van vrij ingevoerde nummers (29 november 2026)
+
+Opdrachtgever akkoord met het oplossen van R-F5-01 vóór de rest van fase 6. Dit wijzigt het onderdeel "dezelfde reeks per jaar" uit D122.
+
+- De werkvrijgave geeft het volgende nummer na het hoogste officieel uitgegeven nummer van het jaar (batches met een job order, ook geannuleerde) en slaat ieder nummer over dat al bestaat. Notatie `B-JJJJ-NNNN`, batchnummerlock, uitgifte in dezelfde transactie, uniciteit, nummerbehoud bij hervrijgave en geen hergebruik blijven zoals in D122. Het jaar volgt de fabriekstijd.
+- Een via de tijdelijke operatorroute of de bestaande dagplanning vrij ingevoerd of hoog nummer blokkeert de werkvrijgave daardoor niet meer. Tijdens de overgang kan een officieel nummer eenmalig een gat in oude, nooit officieel uitgegeven nummers opvullen; een bestaand nummer wordt nooit opnieuw gebruikt.
+- De oude routes zelf blijven tot #120 ongewijzigd (D98, D120); hun eigen telling (hoogste nummer + 1) valt buiten deze correctie.
+
+Uitwerking in 0171.

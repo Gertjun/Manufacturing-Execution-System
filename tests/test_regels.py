@@ -5284,6 +5284,39 @@ def main():
         con.execute("ROLLBACK")
         con.execute("RESET ROLE")
 
+    print("\nR-F5-01 (0171): officiële nummeruitgifte onafhankelijk van vrij ingevoerde nummers")
+    con.execute("BEGIN")
+    try:
+        jaar=val("SELECT to_char(clock_timestamp() AT TIME ZONE 'Europe/Amsterdam','YYYY')")
+        nummer=lambda n: f"B-{jaar}-{n:04d}"
+        hoogste=val("SELECT coalesce(max(substr(b.batchnummer,8)::int),0) FROM batch b JOIN job_order j ON j.batch_id=b.id WHERE b.batchnummer LIKE %s",(f"B-{jaar}-%",))
+        bestaat=lambda nr: val("SELECT count(*) FROM batch WHERE batchnummer=%s",(nr,))>0
+        # Fictieve legacy-batches zoals de tijdelijke operatorroute ze maakt: een ingetypt hoog nummer en het eerstvolgende vrije nummer.
+        eerste_vrij=next(n for n in range(hoogste+1,9999) if not bestaat(nummer(n)))
+        for nr in (nummer(9999),nummer(eerste_vrij)):
+            if not bestaat(nr): con.execute("INSERT INTO batch(batchnummer,bron) VALUES (%s,'operator')",(nr,))
+        verwacht=[n for n in range(hoogste+1,9999) if not bestaat(nummer(n))][:3]
+        check("R-F5-01 interne helper blijft afgesloten voor de app",not val("SELECT has_function_privilege('mes_app','fabriek.work_release_next_batchnumber()','EXECUTE')"))
+        con.execute("SET LOCAL ROLE mes_app"); bind1174("planner")
+        o=val("SELECT planning_order_create(%s,3000,%s,'2027-10-30 06:00+01',5,NULL,'')",(w_prod,w_kg))["id"]
+        con.execute("SELECT planning_order_release(%s,0)",(o,))
+        wr=val("SELECT planning_request_create(%s,%s,%s,4,'')",(o,w_hal,w_rel))["id"]
+        jr=[val("SELECT planning_job_create(%s,%s,1000,%s,%s,%s,%s)",(wr,w_rel,w_kg,f"2027-10-0{i+1} 06:00+02",f"2027-10-0{i+1} 14:00+02",i+1))["id"] for i in range(3)]
+        bind1174("supervisor")
+        out=val("SELECT work_release_confirmed(gen_random_uuid(),%s::uuid[],%s::uuid[],false,NULL,NULL,'fictief-f119')",([jr[0]],[jr[0]]))
+        check("R-F5-01 ingetypt nummer "+nummer(9999)+" blokkeert de werkvrijgave niet",out["status"]=="completed" and out["items"][0]["outcome"]=="released",str(out))
+        check("R-F5-01 nummer volgt op het hoogste officiële nummer en slaat een bestaand nummer over",
+              out["items"][0]["batchnummer"]==nummer(verwacht[0]) and verwacht[0]!=eerste_vrij,str((out,verwacht,eerste_vrij)))
+        out=val("SELECT work_release_confirmed(gen_random_uuid(),%s::uuid[],%s::uuid[],false,NULL,NULL,'fictief-f119')",(jr[1:],jr[1:]))
+        check("R-F5-01 collectief: volgende vrije nummers, uniek",sorted(i["batchnummer"] for i in out["items"])==[nummer(n) for n in verwacht[1:]],str((out,verwacht)))
+        con.execute("RESET ROLE")
+        check("R-F5-01 legacy-nummers ongewijzigd en niet hergebruikt",
+              val("SELECT count(*) FROM batch WHERE batchnummer IN (%s,%s) AND bron='operator'",(nummer(9999),nummer(eerste_vrij)))==2
+              and val("SELECT count(*) FROM batch b JOIN job_order j ON j.batch_id=b.id WHERE b.batchnummer IN (%s,%s)",(nummer(9999),nummer(eerste_vrij)))==0)
+    finally:
+        con.execute("ROLLBACK")
+        con.execute("RESET ROLE")
+
     fout = [r for r in resultaten if not r[1]]
     print(f"\n{len(resultaten) - len(fout)} van {len(resultaten)} controles geslaagd")
     sys.exit(1 if fout else 0)
