@@ -1052,6 +1052,15 @@ BEGIN
  END IF;
 END $$;
 
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=172) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.recipe_execution_bindings_list(uuid),
+     fabriek.recipe_save_step_binding(uuid,integer,uuid,uuid,uuid),fabriek.recipe_delete_step_binding(uuid,integer,uuid),
+     fabriek.recipe_save_parameter_binding(uuid,integer,uuid,uuid,uuid),fabriek.recipe_delete_parameter_binding(uuid,integer,uuid) TO mes_app;
+ END IF;
+END $$;
+
 -- D100: controleer de geïnstalleerde SECURITY DEFINER-interface, niet alleen broncode.
 -- Een afwijkende eigenaar wordt niet automatisch gewijzigd: IT moet dit beoordelen.
 DO $$

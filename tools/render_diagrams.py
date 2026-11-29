@@ -205,7 +205,7 @@ PHYSICAL_DOMAINS = {
         material_definition_version measurement_unit processtap product product_stap
         quantity_dimension quantity_kind recipe_change_impact recipe_change_request
         recipe_compatibility_rule recipe_dependency recipe_equipment_requirement recipe_formula
-        recipe_instruction recipe_lot_rule recipe_material_requirement recipe_parameter
+        recipe_instruction recipe_parameter_binding recipe_step_binding recipe_lot_rule recipe_material_requirement recipe_parameter
         recipe_parameter_limit recipe_personnel_requirement recipe_procedural_element recipe_release
         recipe_release_withdrawal recipe_review_decision recipe_review_round recipe_scaling_binding
         recipe_scaling_expression recipe_scaling_input recipe_scaling_rule recipe_specification_link

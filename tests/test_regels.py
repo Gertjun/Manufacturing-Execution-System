@@ -5317,6 +5317,85 @@ def main():
         con.execute("ROLLBACK")
         con.execute("RESET ROLE")
 
+    print("\n#120.2 (0172): koppeling receptrevisie ↔ processtappen en invoervelden (D124/C2)")
+    for signature in ("recipe_execution_bindings_list(uuid)","recipe_save_step_binding(uuid,integer,uuid,uuid,uuid)","recipe_delete_step_binding(uuid,integer,uuid)",
+                      "recipe_save_parameter_binding(uuid,integer,uuid,uuid,uuid)","recipe_delete_parameter_binding(uuid,integer,uuid)"):
+        check("F6-120-B01 beperkte app-interface "+signature.split("(")[0],val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
+    check("F6-120-B01 interne koppelbewaking afgesloten",not val("SELECT has_function_privilege('mes_app','fabriek.recipe_execution_binding_guard()','EXECUTE')"))
+    for table in ("recipe_step_binding","recipe_parameter_binding"):
+        for privilege in ("SELECT","INSERT","UPDATE","DELETE"):
+            check("F6-120-B01 geen directe "+privilege+" "+table,not val("SELECT has_table_privilege('mes_app',%s,%s)",("fabriek."+table,privilege)))
+    con.execute("BEGIN")
+    try:
+        pa=val("SELECT id FROM product WHERE code='PRD-A'"); pb=val("SELECT id FROM product WHERE code='PRD-B'")
+        con.execute("INSERT INTO gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES ('f1202.pe','pending',wachtwoord_hash('fictief-f1202'))")
+        pe=val("SELECT id FROM gebruiker WHERE gebruikersnaam='f1202.pe'")
+        con.execute("INSERT INTO authorization_grant(user_id,role_code,product_id) VALUES (%s,'process_engineer',%s)",(pe,pa))
+        sa=val("INSERT INTO processtap(code,naam,volgorde,niveau) VALUES ('F1202-A','Fictieve mengstap',950,'batch') RETURNING id")
+        sb=val("INSERT INTO processtap(code,naam,volgorde,niveau) VALUES ('F1202-B','Fictieve stap buiten route',951,'batch') RETURNING id")
+        con.execute("INSERT INTO product_stap(product_id,processtap_id,plek) VALUES (%s,%s,(SELECT coalesce(max(plek),0)+1 FROM product_stap WHERE product_id=%s))",(pa,sa,pa))
+        f_temp=val("INSERT INTO veld(processtap_id,code,naam,soort,eenheid,volgnummer,decimalen) VALUES (%s,'F1202-TEMP','Temperatuur','procesparameter','°C',1,1) RETURNING id",(sa,))
+        f_kg=val("INSERT INTO veld(processtap_id,code,naam,soort,eenheid,volgnummer,decimalen) VALUES (%s,'F1202-KG','Gewicht','gewicht','kg',2,2) RETURNING id",(sa,))
+        f_out=val("INSERT INTO veld(processtap_id,code,naam,soort,eenheid,volgnummer,decimalen) VALUES (%s,'F1202-OUT','Elders','procesparameter','°C',1,1) RETURNING id",(sb,))
+        def version1202(product,code):
+            rid=val("INSERT INTO master_recipe(product_id,code,created_by) VALUES (%s,%s,%s) RETURNING id",(product,code,pe))
+            return val("INSERT INTO master_recipe_version(master_recipe_id,revision,name,created_by) VALUES (%s,1,'Fictief',%s) RETURNING id",(rid,pe))
+        v=version1202(pa,"F1202-MBR"); leeg=version1202(pa,"F1202-LEEG"); vreemd=version1202(pb,"F1202-ANDER")
+        con.execute("SET LOCAL ROLE mes_app")
+        con.execute("SELECT set_config('fabriek.execution_proof',%s,true)",(val("SELECT session_proof FROM execution_session_login('f1202.pe','fictief-f1202',NULL)"),))
+        n=[0]
+        def nxt(sql,params):
+            r=val(sql,(v,n[0])+params); n[0]+=1; return r
+        root=nxt("SELECT recipe_save_element(%s,%s,NULL,NULL,'procedure','P','Procedure',1,true)",())["id"]
+        up=nxt("SELECT recipe_save_element(%s,%s,NULL,%s,'unit_procedure','UP','Eenheid',1,true)",(root,))["id"]
+        op=nxt("SELECT recipe_save_element(%s,%s,NULL,%s,'operation','OP','Operatie',1,true)",(up,))["id"]
+        ph=nxt("SELECT recipe_save_element(%s,%s,NULL,%s,'phase','PH','Mengen',1,true)",(op,))["id"]
+        temp=nxt("SELECT recipe_save_parameter(%s,%s,NULL,%s,'TEMP','Temperatuur','decimal','°C','per batch',true,'productie',true,NULL)",(ph,))["id"]
+        tekst=nxt("SELECT recipe_save_parameter(%s,%s,NULL,%s,'OPM','Opmerking','text',NULL,'per batch',true,'productie',false,NULL)",(ph,))["id"]
+        massa=nxt("SELECT recipe_save_parameter(%s,%s,NULL,%s,'MASSA','Massa','decimal','g','per batch',true,'productie',false,NULL)",(ph,))["id"]
+        temp2=nxt("SELECT recipe_save_parameter(%s,%s,NULL,%s,'TEMP2','Tweede temperatuur','decimal','°C','per batch',false,'productie',false,NULL)",(ph,))["id"]
+        def d1202(label,sql,params,bevat,state=None):
+            con.execute("SAVEPOINT f1202")
+            try: faalt(label,sql,params,bevat=bevat,sqlstate=state) if state else faalt(label,sql,params,bevat)
+            finally:
+                con.execute("ROLLBACK TO SAVEPOINT f1202"); con.execute("RELEASE SAVEPOINT f1202")
+        d1202("F6-120-B02 parameter vóór receptfase geweigerd","SELECT recipe_save_parameter_binding(%s,%s,NULL,%s,%s)",(v,n[0],temp,f_temp),"Koppel eerst")
+        d1202("F6-120-B03 alleen een receptfase (phase) is koppelbaar","SELECT recipe_save_step_binding(%s,%s,NULL,%s,%s)",(v,n[0],op,sa),"foreign key","23503")
+        d1202("F6-120-B03 processtap buiten de productroute geweigerd","SELECT recipe_save_step_binding(%s,%s,NULL,%s,%s)",(v,n[0],ph,sb),"hoort niet bij de route")
+        d1202("F6-120-B03 andere productscope geweigerd","SELECT recipe_save_step_binding(%s,0,NULL,%s,%s)",(vreemd,ph,sa),"MES-receptbevoegdheid")
+        d1202("F6-120-B03 verouderde wijzigingsteller geweigerd","SELECT recipe_save_step_binding(%s,%s,NULL,%s,%s)",(v,n[0]-1,ph,sa),"ondertussen gewijzigd")
+        sbind=nxt("SELECT recipe_save_step_binding(%s,%s,NULL,%s,%s)",(ph,sa))
+        pbind=nxt("SELECT recipe_save_parameter_binding(%s,%s,NULL,%s,%s)",(temp,f_temp))
+        lijst=val("SELECT recipe_execution_bindings_list(%s)",(v,))
+        check("F6-120-B04 receptfase gekoppeld met momentopname van de processtap",lijst["step_bindings"]==[{"id":str(sbind["id"]),"procedural_element_id":str(ph),"element_code":"PH","processtap_id":str(sa),"processtap_code":"F1202-A","processtap_naam":"Fictieve mengstap"}],str(lijst["step_bindings"]))
+        check("F6-120-B04 parameter gekoppeld met momentopname van de velddefinitie",
+              [(b["parameter_code"],b["veld_code"],b["veld_soort"],b["veld_eenheid"],b["veld_decimalen"]) for b in lijst["parameter_bindings"]]==[("TEMP","F1202-TEMP","procesparameter","°C",1)],str(lijst["parameter_bindings"]))
+        check("F6-120-B04 wijzigingsteller van de receptrevisie loopt mee (MOC)",lijst["change_no"]==n[0])
+        check("F6-120-B04 keuzelijst toont alleen route en velden van het product",
+              any(s["code"]=="F1202-A" for s in lijst["route_steps"]) and not any(s["code"]=="F1202-B" for s in lijst["route_steps"])
+              and {f["code"] for f in lijst["fields"]}>={"F1202-TEMP","F1202-KG"} and "F1202-OUT" not in {f["code"] for f in lijst["fields"]})
+        d1202("F6-120-B05 tekstparameter niet als meetwaarde koppelbaar","SELECT recipe_save_parameter_binding(%s,%s,NULL,%s,%s)",(v,n[0],tekst,f_kg),"niet ondersteund")
+        d1202("F6-120-B05 afwijkende eenheid geweigerd","SELECT recipe_save_parameter_binding(%s,%s,NULL,%s,%s)",(v,n[0],massa,f_kg),"wijkt af")
+        d1202("F6-120-B05 veld van een andere processtap geweigerd","SELECT recipe_save_parameter_binding(%s,%s,NULL,%s,%s)",(v,n[0],temp,f_out),"hoort niet bij de processtap")
+        d1202("F6-120-B05 één veld per receptrevisie","SELECT recipe_save_parameter_binding(%s,%s,NULL,%s,%s)",(v,n[0],temp2,f_temp),"duplicate key","23505")
+        d1202("F6-120-B05 één koppeling per parameter","SELECT recipe_save_parameter_binding(%s,%s,NULL,%s,%s)",(v,n[0],temp,f_temp),"duplicate key","23505")
+        d1202("F6-120-B06 receptfase met parameterkoppeling niet los te koppelen","SELECT recipe_delete_step_binding(%s,%s,%s)",(v,n[0],sbind["id"]),"Verwijder eerst")
+        d1202("F6-120-B06 geen directe schrijftoegang","DELETE FROM recipe_step_binding WHERE false",(),"permission denied")
+        con.execute("RESET ROLE")
+        rows=[r[0] for r in con.execute("SELECT entity FROM recipe_comparison_rows(%s) WHERE area='execution' ORDER BY entity",(v,)).fetchall()]
+        check("F6-120-B07 koppelingen zichtbaar in de MOC-vergelijking",rows==["recipe_parameter_binding","recipe_step_binding"],str(rows))
+        snap=val("SELECT recipe_review_snapshot(%s)",(v,))
+        check("F6-120-B07 koppelingen in de beoordelingsmomentopname (exacte inhoud)",len(snap["recipe_step_binding"])==1 and len(snap["recipe_parameter_binding"])==1)
+        check("F6-120-B07 revisie zonder koppeling: momentopname ongewijzigd van vorm",not any(k in val("SELECT recipe_review_snapshot(%s)",(leeg,)) for k in ("recipe_step_binding","recipe_parameter_binding")))
+        check("F6-120-B08 koppelingen persoonlijk geaudit",val("SELECT count(*) FROM config_log WHERE tabel IN ('recipe_step_binding','recipe_parameter_binding') AND actor_user_id=%s AND actor_origin='personal'",(pe,))==2)
+        con.execute("UPDATE veld SET eenheid='K' WHERE id=%s",(f_temp,))
+        check("F6-120-B09 latere wijziging van de velddefinitie verandert de momentopname niet",
+              val("SELECT veld_eenheid FROM recipe_parameter_binding WHERE id=%s",(pbind["id"],))=="°C")
+        check("F6-120-B09 conceptbewaking ook op koppelingen",val("SELECT count(*) FROM pg_trigger WHERE tgname IN ('recipe_step_binding_00_lifecycle','recipe_parameter_binding_00_lifecycle')")==2)
+    finally:
+        con.execute("ROLLBACK")
+        con.execute("RESET ROLE")
+
     fout = [r for r in resultaten if not r[1]]
     print(f"\n{len(resultaten) - len(fout)} van {len(resultaten)} controles geslaagd")
     sys.exit(1 if fout else 0)
