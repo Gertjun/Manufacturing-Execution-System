@@ -88,6 +88,14 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
   }, async (req) => persoonlijkeTransactie(app.db, req, async (tx) =>
     (await tx.query("SELECT fabriek.execution_input_case_list($1) AS data", [req.query.open ?? true])).rows[0].data));
 
+  // #122 (D129 V5): eigen geweigerde acties met reden en afhandeling, zonder inhoud van anderen.
+  app.get("/offline-invoer/mijn", {
+    preHandler: personalSession,
+    schema: { tags: ["conflicten"], description: "Eigen geweigerde handelingen uit de offline wachtrij (open, of de laatste 14 dagen).",
+      response: { 200: Type.Array(Type.Unknown()) } },
+  }, async (req) => persoonlijkeTransactie(app.db, req, async (tx) =>
+    (await tx.query("SELECT fabriek.execution_input_case_mine() AS data")).rows[0].data));
+
   app.post("/offline-invoer/:id/afhandelen", {
     preHandler: personalSession,
     schema: { tags: ["conflicten"], params: Type.Object({ id: Type.String({ format: "uuid" }) }),

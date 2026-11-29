@@ -8,6 +8,7 @@ import { acties, heeftWachtende, voegToe, voegActiesToe } from "./wachtrij";
 
 import { heeftProductRecht } from "./rechten";
 import { bewaarEigenRegistratie, leesEigenRegistratie, registratieIdentiteit } from "./registratieopslag";
+import { bewaardeStappen, geldig, metWerkpakket, pakketBatch } from "./werkpakket";
 let stappenCache: Stap[] | null = null;
 let stappenToken: string | null = null;
 
@@ -15,7 +16,14 @@ let stappenToken: string | null = null;
 export async function stappen(): Promise<Stap[]> {
   const token = sessie.token;
   if (stappenCache && stappenToken === token) return stappenCache;
-  const data = (await haal<Stap[]>("/config/stappen")).data;
+  let data: Stap[];
+  try { data = (await haal<Stap[]>("/config/stappen")).data; }
+  catch (e) {
+    // #122: na herladen zonder verbinding de stappen uit het werkpakket.
+    const bewaard = e instanceof GeenVerbinding ? await bewaardeStappen() : null;
+    if (!bewaard) throw e;
+    data = bewaard;
+  }
   if (token !== sessie.token) throw new Error("Sessie gewijzigd");
   stappenToken = token;
   return stappenCache = data;
@@ -85,7 +93,14 @@ export async function startStap(stapcode: string, nummer: { batchnummer?: string
   const token = sessie.token;
   const s = await stap(stapcode);
   const id = nieuwId();
-  const reg = lokaal(s, id, nummer, herbewerking ? { herbewerking_start: true, reden: herbewerking } : {}, product);
+  let reg = lokaal(s, id, nummer, herbewerking ? { herbewerking_start: true, reden: herbewerking } : {}, product);
+  // #122 (D129): batch met Control Recipe uit het werkpakket; zonder verbinding alleen binnen de geldigheid.
+  const pakket = await pakketBatch(nummer.batchnummer);
+  if (pakket) {
+    if (!navigator.onLine && !geldig(pakket)) throw new Error("Het offline werkpakket van deze batch is verlopen. Maak verbinding om verder te gaan.");
+    if (!navigator.onLine && pakket.held) throw new Error("De ploegleider houdt deze batch vast. Een nieuwe stap start pas na vrijgeven.");
+    reg = metWerkpakket(reg, pakket);
+  }
   await voegToe({
     omschrijving: `${stapcode} starten voor ${nummer.batchnummer ?? nummer.lotnummer}`,
     methode: "POST", pad: "/registraties", body: { id, stapcode, ...nummer }, registratieId: id,

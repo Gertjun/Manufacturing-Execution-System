@@ -275,8 +275,12 @@ try {
   await page.goto(`${BASIS}/invoer/#/wachtrij`);
   await page.getByRole("heading", { name: "Geweigerd door de server" }).waitFor();
   await shot("10-geweigerd");
-  const geweigerdeRijen = await page.locator(".rij").allInnerTexts();
+  const geweigerdeRijen = await page.locator(".lijst:not(.zaken) .rij").allInnerTexts();
   check("Geweigerde offline start staat als geweigerd met uitleg", geweigerdeRijen.filter(t => t.includes("B-2026-0101")).length === 1, geweigerdeRijen.join(" | "));
+  // #122 (D129 V5): dezelfde start staat bij de eigen zaken op de server, met reden.
+  const zaakRij = page.locator(".lijst.zaken .rij", { hasText: "B-2026-0101" });
+  await zaakRij.waitFor();
+  check("Mijn zaken toont de geweigerde start met reden en status", (await zaakRij.innerText()).includes("Reden:") && (await zaakRij.innerText()).includes("Wacht op beoordeling"), await zaakRij.innerText());
   const zaken = await q("SELECT source_path, payload->>'stapcode' AS stap, registered_at IS NOT NULL AS tijd, status FROM fabriek.execution_input_case WHERE batchnummer='B-2026-0101'");
   check("Geweigerde offline invoer centraal bewaard voor beoordeling, één keer (D124/C4)",
     zaken.length === 1 && zaken[0].source_path === "/registraties" && zaken[0].stap === "PS1" && zaken[0].tijd && zaken[0].status === "open", JSON.stringify(zaken));

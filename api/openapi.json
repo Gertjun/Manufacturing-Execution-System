@@ -28616,6 +28616,51 @@
         }
       }
     },
+    "/werkvoorraad/werkpakket": {
+      "get": {
+        "tags": [
+          "werkvoorraad"
+        ],
+        "description": "Offline werkpakket (D129 V1/V2). De pc bewaart het tot afmelden; de server blijft leidend bij synchronisatie.",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "version",
+                    "issued_at",
+                    "offline_valid_until",
+                    "batches"
+                  ],
+                  "properties": {
+                    "version": {
+                      "type": "integer"
+                    },
+                    "issued_at": {
+                      "type": "string"
+                    },
+                    "offline_valid_until": {
+                      "type": "string"
+                    },
+                    "batches": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {},
+                        "additionalProperties": true
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/werkvoorraad/": {
       "get": {
         "tags": [
@@ -31056,6 +31101,27 @@
             "required": false
           }
         ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {}
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/conflicten/offline-invoer/mijn": {
+      "get": {
+        "tags": [
+          "conflicten"
+        ],
+        "description": "Eigen geweigerde handelingen uit de offline wachtrij (open, of de laatste 14 dagen).",
         "responses": {
           "200": {
             "description": "Default Response",

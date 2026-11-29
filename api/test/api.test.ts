@@ -3705,6 +3705,63 @@ describe("#121 procedure-uitvoering API (instructies, vasthouden, ISA-88-status,
     assert.equal((await call("GET","/execution",sv)).some((x:any)=>x.batch_id===batch),false,"voltooid werk staat niet meer in het overzicht");
     assert.equal((await verzoek("GET",`/control-recipe-changes/execution/jobs/${j.id}`,await login("mes.engineer"))).status,403);
   });
+
+  test("#122 offline werkpakket, tijdstipregel bij vasthouden en eigen zaken (D129)", async () => {
+    const sv=await login("mes.cr121.supervisor");
+    const pl=await login("mes.cr121.planner");
+    const {rows:[{id:rel}]}=await beheerDb.query("SELECT r.id FROM fabriek.recipe_release r JOIN fabriek.master_recipe m ON m.id=r.master_recipe_id WHERE m.code='CR121-MAIN'");
+    const {rows:[{id:kg}]}=await beheerDb.query("SELECT id FROM fabriek.measurement_unit WHERE code='CR121-KG'");
+    const {rows:[{id:hal}]}=await beheerDb.query("SELECT id FROM fabriek.equipment_hierarchy WHERE code='CR121-HAL'");
+    const {rows:[{id:product}]}=await beheerDb.query("SELECT id FROM fabriek.product WHERE code='PRD-A'");
+    const {rows:steps}=await beheerDb.query("SELECT s.code FROM fabriek.route($1) r JOIN fabriek.processtap s ON s.id=r.processtap_id WHERE s.niveau='batch' ORDER BY r.plek LIMIT 2",[product]);
+    const wp=async(method:string,path:string,token:string,body?:object,status=200)=>{
+      const r=await verzoek(method,"/work-planning"+path,token,body);assert.equal(r.status,status,path+" "+JSON.stringify(r.body));return r.body;
+    };
+    const o=await wp("POST","/orders",pl,{product_id:product,requested_quantity:"1000",measurement_unit_id:kg,due_at:"2027-07-30T04:00:00Z",priority:5,external_reference:null,description:""},201);
+    await wp("POST",`/orders/${o.id}/release`,pl,{expected_change_no:0});
+    const r=await wp("POST","/requests",pl,{production_order_id:o.id,hierarchy_id:hal,norm_recipe_release_id:rel,nominal_batch_count:4,description:"Lot"},201);
+    const j=await wp("POST","/jobs",pl,{work_request_id:r.id,recipe_release_id:rel,planned_quantity:"1000",measurement_unit_id:kg,
+      planned_start:new Date(Date.now()-3600e3).toISOString(),planned_end:new Date(Date.now()+7*3600e3).toISOString(),sequence:1},201);
+    const out=await wp("POST","/releases",sv,{request_id:randomUUID(),job_order_ids:[j.id],expected_released_ids:[j.id],rush:false,reason:null,valid_until:null,password:"demo"});
+    const nr=out.items[0].batchnummer;
+    const opa=await login("operator.a","PC-01");
+    assert.equal((await verzoek("GET","/werkvoorraad/werkpakket")).status,401);
+    const pak=await verzoek("GET","/werkvoorraad/werkpakket",opa);
+    assert.equal(pak.status,200,JSON.stringify(pak.body));
+    const b=pak.body.batches.find((x:any)=>x.batchnummer===nr);
+    assert.ok(b,"vrijgegeven batch in het werkpakket");
+    assert.deepEqual([b.state,b.held,b.control_recipe.code,b.steps.map((s:any)=>[s.processtap_code,s.instructions.map((i:any)=>i.code)])],
+      ["ready",false,"CR-"+nr,[[steps[0].code,["I0","I1"]],[steps[1].code,["I0"]]]]);
+    assert.ok(Date.parse(pak.body.offline_valid_until)-Date.parse(pak.body.issued_at)<=12*3600e3+1000);
+    assert.equal((await verzoek("GET","/werkvoorraad/werkpakket",await login("mes.engineer"))).body.batches.some((x:any)=>x.batchnummer===nr),false);
+    // Batchstart, daarna vasthouden; een offline start van vóór het vasthouden wordt bij synchronisatie verwerkt.
+    const s1=await verzoek("POST","/registraties",opa,{stapcode:steps[0].code,batchnummer:nr});
+    assert.equal(s1.status,201,JSON.stringify(s1.body));
+    assert.equal((await verzoek("POST",`/registraties/${s1.body.id}/waarden`,opa,{waarden:waardenVoor(s1.body)})).status,200);
+    const gs=s1.body.grondstoffen.filter((g:any)=>g.verplicht&&!g.gebruik);
+    if (gs.length) assert.equal((await verzoek("POST",`/registraties/${s1.body.id}/grondstoffen`,opa,{grondstoffen:gs.map((g:any)=>({id:randomUUID(),code:g.code,partij:`LEV-${g.code}-TEST`,hoeveelheid:120}))})).status,200);
+    for (const i of s1.body.control_recipe.instructies)
+      assert.equal((await verzoek("POST",`/registraties/${s1.body.id}/instructies`,opa,{id:randomUUID(),code:i.code,tekst:i.tekst})).status,200);
+    assert.equal((await verzoek("POST",`/registraties/${s1.body.id}/afronden`,opa)).status,200);
+    await new Promise(r=>setTimeout(r,1500));
+    const gedaan=new Date().toISOString();
+    await new Promise(r=>setTimeout(r,1500));
+    const {rows:[{id:batch}]}=await beheerDb.query("SELECT id FROM fabriek.batch WHERE batchnummer=$1",[nr]);
+    const h={id:randomUUID(),batch_id:batch,reason:"Fictief: controle",password:"demo"};
+    assert.equal((await verzoek("POST","/control-recipe-changes/holds",sv,h)).status,200);
+    const nu=await verzoek("POST","/registraties",opa,{stapcode:steps[1].code,batchnummer:nr});
+    assert.equal(nu.status,409,"start na het vasthouden geweigerd");
+    const offline=await verzoek("POST","/registraties",opa,{id:randomUUID(),stapcode:steps[1].code,batchnummer:nr},
+      {"x-batchgui-moment":gedaan,"x-batchgui-verzonden":new Date().toISOString()});
+    assert.equal(offline.status,201,"offline start van vóór het vasthouden: "+JSON.stringify(offline.body));
+    // Eigen zaken: alleen de eigen geweigerde acties.
+    const {rows:[{id:opUser}]}=await beheerDb.query("SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam='operator.a'");
+    await beheerDb.query("SELECT fabriek.execution_input_case_record(NULL,$1,NULL,'/registraties',409,'Fictief: geweigerd','{}'::jsonb,now()::text,$2,$3,$4)",[opUser,"api-122-"+randomUUID(),nr,steps[1].code]);
+    const mijn=await verzoek("GET","/conflicten/offline-invoer/mijn",opa);
+    assert.equal(mijn.status,200,JSON.stringify(mijn.body));
+    assert.ok(mijn.body.some((z:any)=>z.batchnummer===nr&&z.reason==="Fictief: geweigerd"&&z.status==="open"&&!("payload" in z)));
+    assert.equal((await verzoek("GET","/conflicten/offline-invoer/mijn",sv)).body.some((z:any)=>z.batchnummer===nr),false);
+  });
 });
 
 describe("#142 receptberekeningen API (D127)", () => {

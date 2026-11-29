@@ -8,6 +8,7 @@ import { vergeetConfig } from "./registraties";
 import { loginScherm, pcScherm } from "./schermen/start";
 import { stapScherm, stappenScherm } from "./schermen/werk";
 import { registratieScherm } from "./schermen/registratie";
+import { wisWerkpakket } from "./werkpakket";
 import { wachtrijScherm, zoekScherm } from "./schermen/zoek";
 import { overdrachtScherm } from "./schermen/overdracht";
 import { heeftMeldingen, meldingenScherm, ongelezen, startMeldingen } from "./schermen/meldingen";
@@ -154,6 +155,7 @@ async function afmelden() {
     `Er ${n === 1 ? "staat nog 1 actie" : `staan nog ${n} acties`} klaar om te versturen. Ze blijven op deze pc bewaard. Alleen je eigen sessie mag ze versturen; andere of oude registraties vragen gecontroleerde beoordeling. Verwijder de gegevens van de browser niet.`,
     "Afmelden",
   ))) return;
+  await wisWerkpakket();
   sessie.afmelden();
   naarStartpagina();
 }

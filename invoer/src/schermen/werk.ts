@@ -9,6 +9,7 @@ import { bevestig, bezigBij, h, laden, melding, tijd, toon, vastHouden, vraag } 
 import { acties, voegToe } from "../wachtrij";
 import { vorigeOverdrachtBlok } from "./overdracht";
 import { zetScanActie } from "../scan";
+import { geldig, leesWerkpakket, vernieuwWerkpakket } from "../werkpakket";
 
 /** Wat er lokaal al gebeurd is maar nog niet in de werkvoorraad van de server staat. */
 async function lokaleAanpassingen() {
@@ -355,6 +356,13 @@ export async function stapScherm(code: string) {
     w = { open: [], wachtend: [] };
     vers = false;
   }
+  // #122 (D129): werkpakket vernieuwen met verbinding; zonder verbinding het bewaarde pakket. Na herladen zonder
+  // verbinding staan de batches die volgens het pakket in deze stap klaarstonden weer in de lijst.
+  const pakket = (vers ? await vernieuwWerkpakket() : null) ?? await leesWerkpakket();
+  const pakketVan = (nummer: string) => pakket?.batches.find((b) => b.batchnummer === nummer);
+  if (!vers && pakket) for (const b of pakket.batches)
+    if (b.ready_steps?.includes(code) && !w.wachtend.some((x) => x.nummer === b.batchnummer) && !w.open.some((r) => r.batchnummer === b.batchnummer))
+      w.wachtend.push({ soort: "batch", nummer: b.batchnummer, sinds: null, product: b.product });
   w = pasAan(s, w, await lokaleAanpassingen());
   const [plan, voorstellen, stil, teKeuren, keuzes] = await Promise.all([planVandaag(code), s.is_lot_stap ? openVoorstellen() : Promise.resolve([]), lopendeStilstand(code),
     s.velden.some((v) => v.gemeten_door === "kwaliteit") ? keuringen(code) : Promise.resolve([] as KeuringRij[]),
@@ -376,6 +384,7 @@ export async function stapScherm(code: string) {
         : s.is_lot_stap ? "Hier worden 4 batches één lot." : s.niveau === "batch" ? "Per batch" : "Per lot")),
     h("div", { class: "kop-rechts" },
       vers ? null : h("span", { class: "label label-wacht" }, "Laatst bekende stand"),
+      pakket?.batches.length ? h("span", { class: "label werkpakket-geldig" }, `Offline geldig tot ${tijd(pakket.offline_valid_until)}`) : null,
       opVloer && !stil ? h("button", { class: "knop", onclick: () => stilstandMelden(s, opnieuw) }, "Stilstand melden") : null),
   );
 
@@ -403,7 +412,9 @@ export async function stapScherm(code: string) {
                 "li",
                 { class: "rij" },
                 h("div", {}, h("div", { class: "rij-hoofd" }, x.nummer, plek.has(x.nummer) ? h("span", { class: "label label-plan" }, `Gepland, nr ${plek.get(x.nummer)}`) : null,
-                    x.herbewerking ? h("span", { class: "label label-herbewerking" }, "Herbewerking") : null),
+                    x.herbewerking ? h("span", { class: "label label-herbewerking" }, "Herbewerking") : null,
+                    pakketVan(x.nummer)?.held ? h("span", { class: "label label-wacht" }, "Vastgehouden") : null,
+                    !vers && pakketVan(x.nummer) && !geldig(pakketVan(x.nummer)!) ? h("span", { class: "label label-wacht" }, "Werkpakket verlopen") : null),
                   h("div", { class: "rij-info" }, x.herbewerking
                     ? [x.product, `Terug naar deze stap: ${x.herbewerking}`].filter(Boolean).join(" · ")
                     : [x.product, eerste ? "Nog niet gestart" : x.sinds ? `Klaar sinds ${tijd(x.sinds)}` : ""].filter(Boolean).join(" · "))),

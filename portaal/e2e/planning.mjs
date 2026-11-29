@@ -786,6 +786,46 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   await page.locator(`section[data-batch="${wzNr}"]`).locator(".label", { hasText: "Actief" }).waitFor();
   const [vrijH] = await q(`SELECT h.release_reason FROM fabriek.batch_execution_hold h JOIN fabriek.batch b ON b.id=h.batch_id WHERE b.batchnummer=$1`, [wzNr]);
   check("Database: vrijgegeven met reden", vrijH && vrijH.release_reason === "Fictief: geen lekkage", JSON.stringify(vrijH));
+
+  console.log("\nOffline werkpakket: herladen zonder verbinding en toch starten (#122, D129)");
+  await page.evaluate(() => localStorage.clear());
+  await page.goto(`${BASIS}/invoer/`);
+  await page.getByRole("heading", { name: "Welke pc is dit?" }).waitFor();
+  await page.getByRole("button", { name: /^PC-01/ }).click();
+  await page.getByLabel("Gebruikersnaam").fill("operator.a");
+  await page.getByLabel("Wachtwoord").fill("demo");
+  await page.getByRole("button", { name: "Inloggen" }).click();
+  await page.getByRole("heading", { name: "Kies een stap" }).waitFor();
+  await page.goto(`${BASIS}/invoer/#/stap/${encodeURIComponent(s1.code)}`);
+  await page.locator("li.rij", { hasText: wzNr2 }).waitFor();
+  await page.locator(".werkpakket-geldig").waitFor();
+  check("Stapscherm toont tot wanneer offline werken geldig is", /^Offline geldig tot /.test(await page.locator(".werkpakket-geldig").innerText()));
+  await context.setOffline(true);
+  await page.reload();
+  await page.locator(".verbinding.uit").waitFor({ timeout: 8000 });
+  await page.goto(`${BASIS}/invoer/#/stap/${encodeURIComponent(s1.code)}`);
+  const offRij = page.locator("li.rij", { hasText: wzNr2 });
+  await offRij.waitFor();
+  check("Na herladen zonder verbinding staat de vrijgegeven batch uit het werkpakket klaar", (await offRij.getByRole("button", { name: "Start" }).count()) === 1);
+  await offRij.getByRole("button", { name: "Start" }).click();
+  await page.getByRole("heading", { name: wzNr2 }).waitFor();
+  const offTemp = page.locator(".veld", { hasText: "WZ-TEMP" });
+  check("Offline gestarte stap toont de receptwaarden uit het werkpakket (gekozen uitvoeringskeuze)",
+    (await offTemp.locator(".veld-grens").first().innerText()).includes("Recept: doel 68,0 °C, procesgrens 63,0 tot 72,0 °C"), await offTemp.locator(".veld-grens").first().innerText());
+  const offInstr = page.locator(".instructie", { hasText: "Fictief: weegschaal nulstellen" });
+  await offInstr.getByRole("button", { name: "Gelezen en uitgevoerd" }).click();
+  await page.locator(".instructie", { hasText: "nog niet verstuurd" }).waitFor();
+  await shot("17-offline-werkpakket");
+  await context.setOffline(false);
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await page.locator(".verbinding", { hasText: "Verbonden" }).waitFor({ timeout: 15000 });
+  let offDb;
+  for (let i = 0; i < 30 && !offDb?.n; i++) {
+    [offDb] = await q(`SELECT count(k.id)::int AS n, max(r.status) AS status FROM fabriek.stapregistratie r JOIN fabriek.batch b ON b.id=r.batch_id
+        LEFT JOIN fabriek.control_recipe_instruction_confirmation k ON k.stapregistratie_id=r.id WHERE b.batchnummer=$1 AND r.processtap_id=$2`, [wzNr2, s1.id]);
+    if (!offDb?.n) await page.waitForTimeout(500);
+  }
+  check("Database: offline start en bevestiging na synchronisatie verwerkt", offDb && offDb.n === 1 && offDb.status === "open", JSON.stringify(offDb));
 } catch (e) {
   console.log("  AFGEBROKEN", e.message.split("\n").slice(0, 8).join(" | "));
   await shot("fout").catch(() => {});

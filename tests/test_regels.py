@@ -6439,6 +6439,11 @@ def main():
                       "control_recipe_completion_guard()","control_recipe_phases_complete(uuid)","control_recipe_job_end(uuid,text,uuid,text)",
                       "control_recipe_progress()","control_recipe_batch_rejected()","control_recipe_batch_end()","control_recipe_state(uuid)","control_recipe_execution_state_json(uuid)"):
         check("F6-121-00 interne functie afgesloten "+signature.split("(")[0],not val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
+    for signature in ("production_execution_package()","execution_input_case_mine()"):
+        check("F6-122-00 smalle app-interface "+signature.split("(")[0],val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
+    for signature in ("execution_offline_moment()","control_recipe_revision_field(uuid,uuid)","control_recipe_revision_instructions(uuid,uuid)",
+                      "control_recipe_step_blocked_at(uuid,uuid,timestamp with time zone)"):
+        check("F6-122-00 interne functie afgesloten "+signature.split("(")[0],not val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
     for table in ("control_recipe_instruction_confirmation","batch_execution_hold"):
         check("F6-121-00 geen directe tabeltoegang "+table,not any(val("SELECT has_table_privilege('mes_app',%s,%s)",("fabriek."+table,pr)) for pr in ("SELECT","INSERT","UPDATE","DELETE")))
     check("F6-121-00 vasthouden gebruikt de bestaande permission execution.hold (geen nieuwe rol)",
@@ -6471,6 +6476,10 @@ def main():
         for code,ph,pos,bev in (("I0","OP",1,True),("I1","PH1",1,True),("I2","PH1",2,False),("I3","PH2",1,True)):
             con.execute("INSERT INTO recipe_instruction(recipe_version_id,procedural_element_id,code,position,instruction_text,confirmation_required) VALUES (%s,%s,%s,%s,%s,%s)",
                         (ver,el[ph],code,pos,"Fictieve instructie "+code,bev))
+        v121=val("INSERT INTO veld(processtap_id,code,naam,soort,eenheid,volgnummer,decimalen,verplicht) VALUES (%s,'F121-TEMP','Temperatuur','procesparameter','°C',(SELECT coalesce(max(volgnummer),0)+1 FROM veld WHERE processtap_id=%s),1,false) RETURNING id",(st1,st1))
+        p121=val("INSERT INTO recipe_parameter(recipe_version_id,procedural_element_id,code,name,data_type,unit,frequency,required,responsible_activity,critical) VALUES (%s,%s,'TEMP','Temperatuur','decimal','°C','per batch',false,'productie',false) RETURNING id",(ver,el["PH1"]))
+        con.execute("INSERT INTO recipe_parameter_limit(recipe_version_id,parameter_id,data_type,category,target_value,scaling) VALUES (%s,%s,'decimal','target',65,'fixed')",(ver,p121))
+        con.execute("INSERT INTO recipe_parameter_limit(recipe_version_id,parameter_id,data_type,category,lower_value,upper_value,scaling) VALUES (%s,%s,'decimal','process_limit',60,70,'fixed')",(ver,p121))
         cls=val("INSERT INTO equipment_class(code,name) VALUES ('F121-PERS','Fictief') RETURNING id")
         eqs=[val("INSERT INTO equipment(code,name,hierarchy_id) VALUES (%s,'Fictieve pers',%s) RETURNING id",("F121-PERS"+str(i+1),w_hal)) for i in range(3)]
         for e_ in eqs: con.execute("INSERT INTO equipment_class_assignment VALUES (%s,%s)",(e_,cls))
@@ -6479,6 +6488,8 @@ def main():
         con.execute("UPDATE recipe_equipment_requirement SET equipment_class_id=%s WHERE id=%s",(cls,ereq))
         for ph,stap in (("PH1",st1),("PH2",st2)):
             con.execute("INSERT INTO recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam) SELECT %s,%s,s.id,s.code,s.naam FROM processtap s WHERE s.id=%s",(ver,el[ph],stap))
+        con.execute("""INSERT INTO recipe_parameter_binding(recipe_version_id,parameter_id,veld_id,veld_processtap_id,veld_code,veld_naam,veld_soort,veld_eenheid,veld_decimalen)
+                       SELECT %s,%s,f.id,f.processtap_id,f.code,f.naam,f.soort,f.eenheid,f.decimalen FROM veld f WHERE f.id=%s""",(ver,p121,v121))
         con.execute("SET LOCAL session_replication_role = replica")
         con.execute("UPDATE master_recipe_version SET lifecycle_status='released' WHERE id=%s",(ver,))
         rel=val("INSERT INTO recipe_release(master_recipe_id,recipe_version_id,round_id,effective_from,released_at,released_by,reason) VALUES (%s,%s,gen_random_uuid(),'2026-01-01 00:00+01','2026-01-01 00:00+01',%s,'Fictief') RETURNING id",(rec,ver,owner))
@@ -6520,6 +6531,25 @@ def main():
             con.execute("SELECT execution_bind_transaction(%s,%s)",(proof[n],u[n]))
             con.execute("UPDATE stapregistratie SET afgerond_op=now(),afgerond_door=%s,status='afgerond' WHERE id=%s",(ops[n],reg))
             con.execute("SELECT set_config('fabriek.execution_proof','',true)")
+        # #122 (0184, D129): offline werkpakket
+        pak=doe("op1","SELECT production_execution_package()")
+        mijn={b["batchnummer"]:b for b in pak["batches"] if b["batch_id"] in (str(ba),str(bb),str(bc))}
+        pa=mijn.get(val("SELECT batchnummer FROM batch WHERE id=%s",(ba,)))
+        check("F6-122-A01 werkpakket bevat de vrijgegeven batches met Control Recipe binnen scope",len(mijn)==3 and pa and pa["state"]=="ready" and pa["held"] is False,str(list(mijn)))
+        s1=[x for x in pa["steps"] if x["processtap_code"]==st1code][0]
+        check("F6-122-A02 werkpakket: receptwaarden per veld, instructies en middelen per stap",
+              [(f["veld_code"],str(f["target_value"]),str(f["process_lower"]),str(f["process_upper"])) for f in s1["fields"]]==[("F121-TEMP","65","60","70")]
+              and [i["code"] for i in s1["instructions"]]==["I0","I1","I2"]
+              and [e["equipment_code"] for x in pa["steps"] if x["processtap_code"]==st2code for e in x["equipment"]]==["F121-PERS1"],str(s1))
+        geldig=val("SELECT (%s::timestamptz - %s::timestamptz) <= interval '12 hours' AND %s::timestamptz <= %s::timestamptz",(pak["offline_valid_until"],pak["issued_at"],pa["valid_until"],pak["offline_valid_until"]))
+        check("F6-122-A03 offline geldig hoogstens 12 uur en niet na de persoonlijke sessie",geldig)
+        check("F6-122-A04 werkpakket alleen binnen eigen scope",[b for b in doe("eng","SELECT production_execution_package()")["batches"] if b["batch_id"] in (str(ba),str(bb),str(bc))]==[])
+        con.execute("SAVEPOINT f122m")
+        con.execute("SELECT set_config('fabriek.moment',(now()-interval '13 hours')::text,true)")
+        check("F6-122-B01 apparaattijd ouder dan 12 uur telt als servertijd",val("SELECT execution_offline_moment() > now()-interval '1 minute'"))
+        con.execute("SELECT set_config('fabriek.moment',(now()-interval '2 hours')::text,true)")
+        check("F6-122-B01 apparaattijd binnen 12 uur telt",val("SELECT execution_offline_moment() < now()-interval '1 hour'"))
+        con.execute("ROLLBACK TO SAVEPOINT f122m"); con.execute("RELEASE SAVEPOINT f122m")
         check("F6-121-D01 status vóór de start: klaar voor start",state(ba)["state"]=="ready" and jstat(jg[0])=="dispatched")
         reg1=start(st1,ba)
         check("F6-121-D01 na de batchstart: actief",state(ba)["state"]=="running" and jstat(jg[0])=="in_execution")
@@ -6558,6 +6588,11 @@ def main():
             ("PH1","done",None),("PH2","open",["F121-PERS1"]),("PH9","not_bound",None)],str(st["phases"]))
         d121(None,"F6-121-B02 stap met geblokkeerd middel start niet",
              "INSERT INTO stapregistratie(processtap_id,batch_id,poging,pc_id,operator_id,gestart_op) VALUES (%s,%s,1,%s,%s,now())",(st2,ba,pc,ops["op1"]),"F121-PERS1 is geblokkeerd","55000")
+        con.execute("SAVEPOINT f122e")
+        con.execute("SELECT set_config('fabriek.moment',(clock_timestamp()-interval '30 minutes')::text,true)")
+        r_=val("INSERT INTO stapregistratie(processtap_id,batch_id,poging,pc_id,operator_id) VALUES (%s,%s,1,%s,%s) RETURNING id",(st2,ba,pc,ops["op1"]))
+        check("F6-122-B02 offline start van vóór de middelblokkade wordt verwerkt (tijdstip beslist)",r_ is not None)
+        con.execute("ROLLBACK TO SAVEPOINT f122e"); con.execute("RELEASE SAVEPOINT f122e")
         con.execute("INSERT INTO equipment_status_history(equipment_id,revision,status,reason,created_by) VALUES (%s,(SELECT coalesce(max(revision),0)+1 FROM equipment_status_history WHERE equipment_id=%s),'available','Fictief: hersteld',%s)",(eq,eq,owner))
         # U3: vasthouden
         hs="SELECT batch_hold_set(%s,%s,%s,%s)"; hr="SELECT batch_hold_release(%s,%s,%s,%s)"
@@ -6572,6 +6607,17 @@ def main():
         d121("sup","F6-121-C03 al vastgehouden",hs,(gid(),ba,"Fictief: nogmaals","fictief-f121"),"al vastgehouden","55000")
         d121(None,"F6-121-C04 tijdens vasthouden start geen nieuwe stap",
              "INSERT INTO stapregistratie(processtap_id,batch_id,poging,pc_id,operator_id,gestart_op) VALUES (%s,%s,1,%s,%s,now())",(st2,ba,pc,ops["op1"]),"vastgehouden","55000")
+        con.execute("SAVEPOINT f122h")
+        con.execute("SELECT set_config('fabriek.moment',(clock_timestamp()-interval '10 minutes')::text,true)")
+        r_=val("INSERT INTO stapregistratie(processtap_id,batch_id,poging,pc_id,operator_id) VALUES (%s,%s,1,%s,%s) RETURNING id",(st2,ba,pc,ops["op1"]))
+        check("F6-122-B03 offline start van vóór het vasthouden wordt verwerkt",r_ is not None)
+        con.execute("ROLLBACK TO SAVEPOINT f122h"); con.execute("RELEASE SAVEPOINT f122h")
+        con.execute("SAVEPOINT f122h2")
+        con.execute("SELECT set_config('fabriek.moment',(clock_timestamp()-interval '13 hours')::text,true)")
+        con.execute("RELEASE SAVEPOINT f122h2")
+        d121(None,"F6-122-B03 apparaattijd buiten het offline venster telt als nu: geweigerd",
+             "INSERT INTO stapregistratie(processtap_id,batch_id,poging,pc_id,operator_id) VALUES (%s,%s,1,%s,%s)",(st2,ba,pc,ops["op1"]),"vastgehouden","55000")
+        con.execute("SELECT set_config('fabriek.moment','',true)")
         check("F6-121-C05 vasthouden staat los van de kwaliteitsbeoordeling",val("SELECT status FROM batch WHERE id=%s",(ba,))=="in_productie")
         check("F6-121-C05 invoerscherm ziet dat de batch is vastgehouden",val("SELECT control_recipe_registration(%s)",(reg1,))["held"] is True)
         d121(None,"F6-121-C06 vasthouden onveranderlijk","UPDATE batch_execution_hold SET reason='x' WHERE id=%s",(h1,),"onveranderlijk","55000")
@@ -6622,6 +6668,12 @@ def main():
         con.execute("UPDATE stapregistratie SET afgerond_op=now(),afgerond_door=%s,status='afgerond' WHERE id=%s",(ops["op1"],reg_c2))
         check("F6-121-D07 zonder persoonlijk bewijs blijft de job order staan; projectie toont voltooid",
               jstat(jg[2])=="in_execution" and state(bc)["state"]=="complete")
+        rec_="SELECT execution_input_case_record(%s,%s,%s,'/registraties',409,'Fictief: geweigerd',%s::jsonb,now()::text,%s,'B-2026-9999',%s)"
+        con.execute(rec_,(pc,u["op1"],ops["op1"],Json({"stapcode":st2code}),"f122-a",st2code))
+        con.execute(rec_,(pc,u["op2"],ops["op2"],Json({"stapcode":st2code}),"f122-b",st2code))
+        eigen=doe("op1","SELECT execution_input_case_mine()")
+        check("F6-122-C01 uitvoerder ziet alleen eigen zaken met reden, zonder inhoud",
+              [(x["batchnummer"],x["reason"],x["status"]) for x in eigen]==[("B-2026-9999","Fictief: geweigerd","open")] and "payload" not in eigen[0],str(eigen))
     finally:
         con.execute("ROLLBACK")
         con.execute("RESET ROLE")

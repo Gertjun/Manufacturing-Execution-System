@@ -269,7 +269,7 @@ Testscenario's na besluit: instructies van de juiste fase en revisie zichtbaar; 
 
 Beperkingen: een registratie die alleen lokaal bestaat (offline gestart) toont nog geen instructies; na synchronisatie wel. Na voltooiing zijn geen uitvoeringskeuzes of wijzigingen meer mogelijk (job order niet meer `in_execution`). Production Execution-portaal en offline geldigheid zijn #122.
 
-## 20. Ontwerpcontract #122: offline geldigheid, synchronisatie en Production Execution (voorstel ter besluitvorming)
+## 20. Ontwerpcontract #122: offline geldigheid, synchronisatie en Production Execution (besloten, D129)
 
 Stand (29 november 2026, schema 0183). Het invoerscherm (Production Execution) bewaart de wachtrij op de pc; de server toetst iedere actie bij ontvangst en legt een geweigerde actie vast als zaak ter beoordeling (#120.5). Persoonlijke gegevens (werkvoorraad, registraties van de server) staan alleen in het geheugen en zijn na herladen zonder verbinding weg; het persoonlijke token en de uitvoeringssessie gelden 12 uur. Een registratie die offline start, kent de Control Recipe niet (grenzen van het veld, geen instructies), dus een stap met bevestigingsplichtige instructie wordt bij synchronisatie een zaak. Een ingetrokken vrijgave of een vastgehouden batch is offline niet zichtbaar. D89: R11 (offline alleen vooraf vrijgegeven werk binnen geldigheidsvoorwaarden), P12 (offline bevoegdheid tijdgebonden en beperkt), MBR-EBR-ontwerp (lokaal vastgelegde Control Recipe, unieke acties, server valideert revisie en autorisatie; procedure voor urgente blokkade).
 
@@ -284,3 +284,16 @@ Stand (29 november 2026, schema 0183). Het invoerscherm (Production Execution) b
 Overig volgens bestaande besluiten: unieke verzoek-ID's en apparaattijd met klokcorrectie (D43); server blijft leidend en toetst revisie, autorisatie, kwalificatie, vasthouden en middelen opnieuw bij ontvangst; oudere invoerschermen blijven werken (D18), maar zonder werkpakket geen offline start van werk met Control Recipe; geen persoonlijke wachtwoorden of tokens in de wachtrij; geen procesbesturing.
 
 Testscenario's na besluit: werkpakket alleen binnen scope en met juiste revisie; offline start en invoer met receptwaarden en instructies; verlopen pakket weigert offline start; intrekking/vasthouden/middelblokkade vóór en na een offline actie volgens V4; herhaalde synchronisatie zonder dubbele feiten; afmelden wist het pakket; schermtest offline met herladen.
+
+**Besluit (D129):** V1–V5 volgens voorstel; aanvulling V4: intrekking, annulering en receptintrekking worden nooit teruggedraaid. Uitwerking in 0184:
+
+| Onderdeel | Regel |
+|---|---|
+| Werkpakket | `production_execution_package()` / `GET /werkvoorraad/werkpakket`: per batch met Control Recipe (job order vrijgegeven of gestart, batch gepland, in productie of in beoordeling) waarvoor de persoon `execution.start` of `execution.record` heeft: status, vasthouden, stappen waarin de batch nu klaarstaat, Control Recipe-code en revisie, per gekoppelde stap de receptwaarden per veld, instructies (receptfase en hogere niveaus) en middelen. `offline_valid_until` = het vroegste van 12 uur na ophalen en einde van de persoonlijke uitvoeringssessie; per batch ook het einde van de vrijgave. |
+| Op de pc | Bewaard in de pc-opslag onder één sleutel met persoon, operator en pc, samen met de stappenconfiguratie; vernieuwd bij elk stapscherm met verbinding; gewist bij afmelden. Zonder verbinding: stappen en klaarstaande batches uit het pakket (ook na herladen), start alleen binnen de geldigheid en niet bij een vastgehouden batch; de lokale registratie krijgt receptwaarden, instructies en middelen, zodat bevestigen offline kan. |
+| Tijdstipregel (V4) | Apparaattijd telt binnen 12 uur (`execution_offline_moment`); ouder telt als servertijd. Vasthouden en middelblokkade weigeren een stapstart alleen als ze vóór het moment van de start golden; het verlopen van de werkvrijgave telt op het moment van de batchstart. Intrekking, annulering en receptintrekking: altijd geweigerd en zaak ter beoordeling (#120.5). |
+| Eigen zaken (V5) | `execution_input_case_mine()` / `GET /conflicten/offline-invoer/mijn`: eigen geweigerde acties (open, of de laatste 14 dagen) met reden en afhandeling, zonder inhoud; in het invoerscherm onder Verzenden → "Mijn zaken ter beoordeling". |
+| Production Execution | Het invoerscherm: "Offline geldig tot" per stapscherm, labels Vastgehouden en Werkpakket verlopen per batch, instructies en middel per stap (#121), eigen zaken. |
+
+Beperkingen: een pakket wordt alleen vernieuwd als een stapscherm met verbinding opent; een lot-stap en batches zonder Control Recipe vallen buiten het pakket (bestaand offline gedrag, server beslist); een stap van een al gestarte batch die na herladen zonder verbinding verder moet, verschijnt alleen als het pakket hem als klaarstaand kende. Praktijktest op een echte Windows-pc met netwerkuitval nog niet uitgevoerd.
+

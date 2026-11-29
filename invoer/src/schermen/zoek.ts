@@ -175,10 +175,16 @@ function toonBatch(b: BatchDetail) {
   );
 }
 
+interface Zaak { id: string; source_path: string; batchnummer: string | null; stapcode: string | null; registered_at: string | null;
+  received_at: string; reason: string | null; status: string; resolved_at: string | null; resolution_note: string | null }
+const ZAAK: Record<string, string> = { open: "Wacht op beoordeling", rejected: "Afgewezen", handled: "Afgehandeld" };
+
 export async function wachtrijScherm() {
   const actueel = vastHouden();
   const token = sessie.token;
-  const [lijst, afgeschermd] = await Promise.all([acties(), afgeschermdeActies()]);
+  // #122 (D129 V5): eigen geweigerde acties op de server (zaken ter beoordeling), alleen met verbinding.
+  const [lijst, afgeschermd, zaken] = await Promise.all([acties(), afgeschermdeActies(),
+    stuur<Zaak[]>("GET", "/conflicten/offline-invoer/mijn").catch(() => null)]);
   if (!actueel() || token !== sessie.token) return;
   const beoordelingNodig = (a: Actie) =>
     a.status === "beoordeling" || (a.status === "fout" && (!a.userId || a.fout?.startsWith("Persoonlijke herkomst")));
@@ -218,5 +224,14 @@ export async function wachtrijScherm() {
     fouten.length ? h("ul", { class: "lijst" }, fouten.map(rij)) : null,
     h("h2", {}, "Wacht op verzending"),
     wacht.length ? h("ul", { class: "lijst" }, wacht.map(rij)) : h("p", { class: "leeg" }, beoordeling.length || fouten.length || afgeschermd ? "Geen eigen acties klaar voor verzending." : "Alles is verstuurd."),
+    h("h2", {}, "Mijn zaken ter beoordeling"),
+    zaken === null ? h("p", { class: "leeg" }, "Alleen zichtbaar met verbinding.")
+      : zaken.length ? h("ul", { class: "lijst zaken" }, zaken.map((z) => h("li", { class: "rij" },
+          h("div", {}, h("div", { class: "rij-hoofd" }, [z.stapcode, z.batchnummer].filter(Boolean).join(" · ") || z.source_path),
+            h("div", { class: "rij-info" }, `Gedaan ${tijd(z.registered_at ?? z.received_at)} · ontvangen ${tijd(z.received_at)}`),
+            z.reason ? h("div", { class: "rij-info" }, `Reden: ${z.reason}`) : null,
+            z.resolution_note ? h("div", { class: "rij-info" }, `Afhandeling: ${z.resolution_note}`) : null),
+          h("span", { class: "label label-wacht" }, ZAAK[z.status] ?? z.status))))
+      : h("p", { class: "leeg" }, "Geen geweigerde acties."),
   );
 }

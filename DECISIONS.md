@@ -865,3 +865,14 @@ Opdrachtgever (29 november 2026) op het ontwerpcontract [CONTROL-RECIPE-EXECUTIO
 - U2: middelenblokkade bij iedere stap, niet alleen bij de batchstart (middel toegewezen aan de receptfase of een hoger niveau).
 - U3: aparte operationele blokkade (vasthouden) naast de kwaliteitsbeoordeling. Uitwerking binnen het mandaat: hergebruik van de bestaande permission `execution.hold` (Shift Supervisor, Manufacturing Manager), geen nieuwe rol of permission; reden en wachtwoord bij vasthouden en vrijgeven.
 - U4: job order `completed` na de laatste verplichte gekoppelde receptfase (of bij lotvorming); afkeur van de batch = `cancelled` met reden (vervangend werk is een nieuwe job order). Een gestarte job order eindigt alleen via de uitvoering. Zonder persoonlijk bewijs blijft de job order staan; de afgeleide status toont wel voltooid.
+
+## D129 – Offline geldigheid en Production Execution #122: besluitpunten V1–V5 (29 november 2026)
+
+Opdrachtgever (29 november 2026) op het ontwerpcontract [CONTROL-RECIPE-EXECUTION.md](docs/mes/CONTROL-RECIPE-EXECUTION.md) §20, alle punten volgens voorstel:
+
+- V1: offline werkpakket per vrijgegeven of gestarte batch binnen de scope van de ingelogde persoon (Control Recipe-revisie, receptwaarden, instructies, middelen, offline-geldig-tot), bewaard op de pc gekoppeld aan persoon en pc, gewist bij afmelden.
+- V2: offline-geldig maximaal 12 uur (het vroegste van einde vrijgave, 12 uur na ophalen en einde persoonlijke sessie).
+- V3: offline alleen starten binnen het werkpakket, meten, grondstoffen, instructies bevestigen, afronden, stilstand en overdracht; uitvoeringskeuze, vasthouden, wijzigingen, besluiten en correcties alleen online.
+- V4: bij synchronisatie beslist het tijdstip: een actie van vóór het centrale besluit (intrekking, vasthouden, middelblokkade, receptintrekking) wordt verwerkt; een actie daarna wordt een zaak ter beoordeling met behoud van de feiten.
+- V5: geen apart portaal; het invoerscherm wordt het Production Execution-portaal (status, offline-geldigheid, instructies en middelen, eigen wachtrij en zaken).
+- Aanvulling V4 (opdrachtgever, 29 november 2026): bij intrekking van de vrijgave, annulering en receptintrekking wordt een offline start nooit automatisch verwerkt (dat zou het centrale besluit terugdraaien); die start wordt altijd een zaak ter beoordeling. De tijdstipregel geldt voor vasthouden, middelblokkade en het verlopen van de werkvrijgave.
