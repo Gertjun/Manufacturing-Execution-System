@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { TESTACCOUNTS } from "./testaccounts.js";
 import { VERSIE } from "./versie.js";
 import type { FastifyInstance } from "fastify";
@@ -102,6 +103,16 @@ export async function bouwApp({ db, jwtGeheim, logger = false, invoerMap, portaa
     await app.db.query("SELECT fabriek.leg_weigering_vast($1, $2, $3, $4, $5, $6, $7, $8)",
       [pcId, sub ?? null, operatorId ?? null, req.url.split("?")[0], status, (req as { weigering?: string }).weigering ?? null, tekst(body.stapcode), batch])
       .catch((e: Error) => req.log.warn({ err: e }, "geweigerde invoer niet vastgelegd"));
+    // #120.5 (D124/C4): geweigerde handeling uit de offline wachtrij volledig bewaren voor gecontroleerde
+    // beoordeling. Alleen wachtrijverzoeken (kop met apparaattijd); hetzelfde verzoek geeft geen tweede zaak.
+    const moment = req.headers["x-batchgui-moment"];
+    if (typeof moment === "string" && moment) {
+      const pad = req.url.split("?")[0];
+      const sleutel = tekst(body.id) ?? createHash("sha256").update(JSON.stringify([sub ?? null, pad, moment, body])).digest("hex");
+      await app.db.query("SELECT fabriek.execution_input_case_record($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11)",
+        [pcId, sub ?? null, operatorId ?? null, pad, status, (req as { weigering?: string }).weigering ?? null, JSON.stringify(body), moment, sleutel, batch, tekst(body.stapcode)])
+        .catch((e: Error) => req.log.warn({ err: e }, "offline invoerzaak niet vastgelegd"));
+    }
   });
 
   await app.register(swagger, {

@@ -3274,3 +3274,45 @@ describe("#117.4/#118/#119 werkplanning en werkvrijgave API", () => {
     assert.equal((await verzoek("GET","/planning/week",pl)).status!==404,true);
   });
 });
+
+describe("#120.5 conflictproces geweigerde offline invoer (D124/C4)", () => {
+  test("wachtrijverzoek dat de server weigert: één zaak met volledige inhoud, geautoriseerd afgehandeld", async () => {
+    const opa=await login("operator.a","PC-01");
+    const {rows:[bestaand]}=await beheerDb.query("SELECT batchnummer FROM fabriek.batch ORDER BY batchnummer LIMIT 1");
+    const body={id:randomUUID(),batchnummer:bestaand.batchnummer};
+    const koppen={"x-batchgui-moment":"2026-11-29T06:00:00.000Z","x-batchgui-verzonden":new Date().toISOString()};
+    const eerste=await verzoek("POST","/batches",opa,body,koppen);
+    const tweede=await verzoek("POST","/batches",opa,body,koppen);
+    assert.ok(eerste.status>=400 && eerste.status===tweede.status,JSON.stringify([eerste,tweede]));
+    // Interactief (zonder wachtrijkop) geen zaak; het pilotoverzicht houdt de weigering wel bij.
+    await verzoek("POST","/batches",opa,{id:randomUUID(),batchnummer:bestaand.batchnummer});
+    let zaken:any[]=[];
+    for (let i=0;i<40 && zaken.length===0;i++) {
+      zaken=(await beheerDb.query("SELECT * FROM fabriek.execution_input_case WHERE request_key=$1",[body.id])).rows;
+      if (!zaken.length) await new Promise(r=>setTimeout(r,50));
+    }
+    assert.equal(zaken.length,1,"één zaak bij herhaalde synchronisatie");
+    const z=zaken[0];
+    assert.deepEqual(z.payload,body);
+    assert.equal(z.source_path,"/batches"); assert.equal(z.batchnummer,bestaand.batchnummer); assert.equal(z.http_status,eerste.status);
+    assert.equal(new Date(z.registered_at).toISOString(),"2026-11-29T06:00:00.000Z"); assert.ok(z.received_at); assert.ok(z.reason);
+    const {rows:[{n:zonderKop}]}=await beheerDb.query("SELECT count(*)::int AS n FROM fabriek.execution_input_case WHERE source_path='/batches' AND registered_at IS NULL");
+    assert.equal(zonderKop,0);
+    const naam="mes.conflict.supervisor";
+    await beheerDb.query("INSERT INTO fabriek.gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES ($1,'pending',fabriek.wachtwoord_hash('demo'))",[naam]);
+    await beheerDb.query("INSERT INTO fabriek.authorization_grant(user_id,role_code) SELECT id,'shift_supervisor' FROM fabriek.gebruiker WHERE gebruikersnaam=$1",[naam]);
+    const sv=await login(naam);
+    assert.equal((await verzoek("GET","/conflicten/offline-invoer",opa)).status,403);
+    const lijst=await verzoek("GET","/conflicten/offline-invoer",sv);
+    assert.equal(lijst.status,200,JSON.stringify(lijst.body));
+    assert.ok(lijst.body.some((x:any)=>x.id===z.id && x.status==="open" && x.user==="operator.a"));
+    const pad="/conflicten/offline-invoer/"+z.id+"/afhandelen";
+    assert.equal((await verzoek("POST",pad,sv,{besluit:"rejected",reden:"x",wachtwoord:"demo"})).status,400);
+    assert.equal((await verzoek("POST",pad,sv,{besluit:"rejected",reden:"Fictief: bestaand nummer",wachtwoord:"fout"})).status,403);
+    const ok=await verzoek("POST",pad,sv,{besluit:"rejected",reden:"Fictief: bestaand nummer",wachtwoord:"demo"});
+    assert.equal(ok.status,200,JSON.stringify(ok.body)); assert.equal(ok.body.status,"rejected");
+    assert.equal((await verzoek("POST",pad,sv,{besluit:"handled",reden:"Tweede besluit",wachtwoord:"demo"})).status,409);
+    const {rows:[na]}=await beheerDb.query("SELECT status,payload FROM fabriek.execution_input_case WHERE id=$1",[z.id]);
+    assert.equal(na.status,"rejected"); assert.deepEqual(na.payload,body);
+  });
+});

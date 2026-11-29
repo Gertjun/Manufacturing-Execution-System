@@ -4987,12 +4987,13 @@ def main():
         out=val(release,(val("SELECT gen_random_uuid()"),[jobs[3]],[jobs[3]],False,None,None,"fictief-f119"))
         check("F5-119-A11 geannuleerd nummer niet hergebruikt",int(out["items"][0]["batchnummer"][7:])==int(nr2[7:])+1,str(out))
         # Verlopen vrijgave blokkeert de start.
-        until=val("SELECT clock_timestamp()+interval '1.5 seconds'")
+        # Marge ruim boven de duur van een vrijgave met wachtwoordcontrole en Control Recipe-afleiding (geen vaste aanname van <1,5 s).
+        until=val("SELECT clock_timestamp()+interval '5 seconds'")
         out=val(release,(val("SELECT gen_random_uuid()"),[jobs[4]],[jobs[4]],False,None,until,"fictief-f119"))
         con.execute("RESET ROLE")
         b4=one("SELECT batch_id FROM job_order WHERE id=%s",(jobs[4],))[0]
         b3=one("SELECT batch_id FROM job_order WHERE id=%s",(jobs[3],))[0]
-        time119.sleep(2)
+        time119.sleep(max(0.0,(until-val("SELECT clock_timestamp()")).total_seconds())+0.5)
         d119("F5-119-N16 start na verlopen vrijgave geweigerd","UPDATE batch SET status='in_productie' WHERE id=%s",(b4,),"55000","verlopen")
         con.execute("SET LOCAL session_replication_role = replica")
         con.execute("INSERT INTO recipe_release_withdrawal(release_id,withdrawn_at,withdrawn_by,reason) VALUES (%s,clock_timestamp(),%s,'Fictief na vrijgave')",(rel,act["planner"]))
@@ -5643,6 +5644,69 @@ def main():
         check("F6-120-D10 volgende registratie op gestarte batch: geen nieuwe baseline, gekoppeld aan geldende revisie",
               val("SELECT count(*) FROM control_recipe_revision r JOIN control_recipe c ON c.id=r.control_recipe_id WHERE c.job_order_id=%s",(jd[0],))==2
               and val("SELECT r.baseline FROM control_recipe_execution_link l JOIN control_recipe_revision r ON r.id=l.revision_id WHERE l.stapregistratie_id=%s",(reg3,))=="start")
+    finally:
+        con.execute("ROLLBACK")
+        con.execute("RESET ROLE")
+
+    print("\n#120.5 (0177): conflictproces voor geweigerde offline invoer (D124/C4)")
+    for signature in ("execution_input_case_record(uuid,uuid,uuid,text,integer,text,jsonb,text,text,text,text)","execution_input_case_list(boolean)","execution_input_case_resolve_confirmed(uuid,text,text,text)"):
+        check("F6-120-E00 smalle app-interface "+signature.split("(")[0],val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
+    check("F6-120-E00 geen directe tabeltoegang offline invoerzaken",not any(val("SELECT has_table_privilege('mes_app','fabriek.execution_input_case',%s)",(pr,)) for pr in ("SELECT","INSERT","UPDATE","DELETE")))
+    con.execute("BEGIN")
+    try:
+        pc=val("SELECT id FROM pc ORDER BY naam LIMIT 1")
+        op_user,op_id=one("SELECT g.id,o.id FROM operator o JOIN gebruiker g ON g.id=o.gebruiker_id ORDER BY o.naam LIMIT 1")
+        payload={"id":"6d7e2f9a-0000-4000-8000-000000000120","batchnummer":"B-2026-0999"}
+        rec_sql="SELECT execution_input_case_record(%s,%s,%s,'/batches',409,%s,%s::jsonb,%s,%s,%s,NULL)"
+        con.execute("SET LOCAL ROLE mes_app")
+        c1=val(rec_sql,(pc,op_user,op_id,"Ongeplande batch aanmaken is gesloten",json.dumps(payload),"2026-11-29T05:00:00.000Z",payload["id"],"B-2026-0999"))
+        c2=val(rec_sql,(pc,op_user,op_id,"Ongeplande batch aanmaken is gesloten",json.dumps(payload),"2026-11-29T05:00:00.000Z",payload["id"],"B-2026-0999"))
+        c3=val("SELECT execution_input_case_record(%s,%s,%s,'/registraties',409,'Stap al doorlopen',%s::jsonb,'geen-tijd','sleutel-2','B-2026-0999','PS1')",(pc,op_user,op_id,json.dumps({"stapcode":"PS1"})))
+        con.execute("RESET ROLE")
+        check("F6-120-E01 herhaalde synchronisatie geeft geen tweede zaak",c1==c2 and val("SELECT count(*) FROM execution_input_case WHERE id IN (%s,%s)",(c1,c3))==2)
+        row=one("SELECT payload,user_id,operator_id,pc_id,batchnummer,registered_at IS NOT NULL,received_at IS NOT NULL,reason_code,status FROM execution_input_case WHERE id=%s",(c1,))
+        check("F6-120-E02 oorspronkelijke inhoud, identiteit, batch, registratie- en ontvangsttijd en reden bewaard",
+              row==(payload,op_user,op_id,pc,"B-2026-0999",True,True,"legacy_unplanned_batch_closed","open"),str(row))
+        check("F6-120-E02 onleesbare apparaattijd: zaak toch bewaard, tijd leeg",one("SELECT registered_at,reason_code,stapcode FROM execution_input_case WHERE id=%s",(c3,))==(None,"rejected_input","PS1"))
+        con.execute("SAVEPOINT f1205")
+        faalt("F6-120-E03 inhoud onveranderlijk","UPDATE execution_input_case SET payload='{}' WHERE id=%s",(c1,),"onveranderlijk","55000")
+        con.execute("ROLLBACK TO SAVEPOINT f1205")
+        faalt("F6-120-E03 nooit stil verwijderen","DELETE FROM execution_input_case WHERE id=%s",(c1,),"niet verwijderd","55000")
+        con.execute("ROLLBACK TO SAVEPOINT f1205")
+        con.execute("INSERT INTO gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES ('f1205.sv','pending',wachtwoord_hash('fictief-f1205'))")
+        sv=val("SELECT id FROM gebruiker WHERE gebruikersnaam='f1205.sv'")
+        con.execute("INSERT INTO authorization_grant(user_id,role_code) VALUES (%s,'shift_supervisor')",(sv,))
+        con.execute("SET LOCAL ROLE mes_app")
+        def bind1205(naam,pw):
+            con.execute("SELECT execution_bind_transaction(%s,%s)",(val("SELECT session_proof FROM execution_session_login(%s,%s,NULL)",(naam,pw)),val("SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam=%s",(naam,))))
+        bind1205("f1205.sv","fictief-f1205")
+        lijst=val("SELECT execution_input_case_list(true)")
+        check("F6-120-E04 ploegleider ziet open zaken met inhoud en herkomst",any(z["id"]==str(c1) and z["payload"]==payload and z["batchnummer"]=="B-2026-0999" for z in lijst))
+        d=lambda label,sql,params,bevat,state: (con.execute("SAVEPOINT f1205b"),faalt(label,sql,params,bevat,state),con.execute("ROLLBACK TO SAVEPOINT f1205b"))
+        d("F6-120-E05 afhandeling vereist reden","SELECT execution_input_case_resolve_confirmed(%s,'rejected','x','fictief-f1205')",(c1,),"reden","23514")
+        out=val("SELECT execution_input_case_resolve_confirmed(%s,'rejected','Fictief: route gesloten, opnieuw via werkvrijgave','fout')",(c1,))
+        check("F6-120-E05 verkeerd wachtwoord: geweigerd (zaak blijft open, zie E06)",out=={"status":"denied"})
+        out=val("SELECT execution_input_case_resolve_confirmed(%s,'rejected','Fictief: route gesloten, opnieuw via werkvrijgave','fictief-f1205')",(c1,))
+        check("F6-120-E06 geautoriseerde afhandeling vastgelegd",out=={"status":"rejected"})
+        d("F6-120-E06 afgehandelde zaak niet opnieuw afhandelen","SELECT execution_input_case_resolve_confirmed(%s,'handled','Tweede besluit','fictief-f1205')",(c1,),"al afgehandeld","55000")
+        con.execute("RESET ROLE")
+        check("F6-120-E06 afhandeling met persoon, tijd en reden; inhoud ongewijzigd",
+              one("SELECT status,resolved_by=%s,resolved_at IS NOT NULL,payload=%s::jsonb FROM execution_input_case WHERE id=%s",(sv,json.dumps(payload),c1))==("rejected",True,True,True))
+        check("F6-120-E06 afhandeling in de audit",val("SELECT count(*) FROM config_log WHERE tabel='execution_input_case' AND record_id=%s AND actie='UPDATE'",(c1,))==1)
+        con.execute("INSERT INTO authorization_grant(user_id,role_code) VALUES (%s,'shift_supervisor')",(op_user,)) if not val("SELECT authorization_permits(%s,'execution.correct',NULL,NULL,NULL)",(op_user,)) else None
+        con.execute("SET LOCAL ROLE mes_app")
+        uname=val("SELECT gebruikersnaam FROM fabriek.gebruiker WHERE id=%s",(op_user,))
+        con.execute("RESET ROLE")
+        con.execute("UPDATE gebruiker SET wachtwoord_hash=wachtwoord_hash('fictief-f1205b'),wachtwoord_wijzigen=false WHERE id=%s",(op_user,))
+        con.execute("SET LOCAL ROLE mes_app")
+        bind1205(uname,"fictief-f1205b")
+        d("F6-120-E07 eigen geweigerde invoer niet zelf afhandelen","SELECT execution_input_case_resolve_confirmed(%s,'handled','Zelf afgehandeld','fictief-f1205b')",(c3,),"door een ander","42501")
+        con.execute("RESET ROLE")
+        con.execute("INSERT INTO gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES ('f1205.op','pending',wachtwoord_hash('fictief-f1205'))")
+        con.execute("INSERT INTO authorization_grant(user_id,role_code) SELECT id,'operator' FROM gebruiker WHERE gebruikersnaam='f1205.op'")
+        con.execute("SET LOCAL ROLE mes_app")
+        bind1205("f1205.op","fictief-f1205")
+        d("F6-120-E07 zonder correctiebevoegdheid geen inzage","SELECT execution_input_case_list(true)",(),"bevoegdheid","42501")
     finally:
         con.execute("ROLLBACK")
         con.execute("RESET ROLE")

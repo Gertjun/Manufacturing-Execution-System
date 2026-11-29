@@ -1068,6 +1068,14 @@ BEGIN
  END IF;
 END $$;
 
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=177) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.execution_input_case_record(uuid,uuid,uuid,text,integer,text,jsonb,text,text,text,text),
+     fabriek.execution_input_case_list(boolean),fabriek.execution_input_case_resolve_confirmed(uuid,text,text,text) TO mes_app;
+ END IF;
+END $$;
+
 -- D100: controleer de geïnstalleerde SECURITY DEFINER-interface, niet alleen broncode.
 -- Een afwijkende eigenaar wordt niet automatisch gewijzigd: IT moet dit beoordelen.
 DO $$
