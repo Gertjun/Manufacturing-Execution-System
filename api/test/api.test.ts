@@ -2838,6 +2838,9 @@ describe("#112 formele vrijgave en effectieve geldigheid (D109)", () => {
         const el=await post(base+"/procedure/elements",engineer,{expected_change_no:n++,parent_id:parent,kind,code:kind.toUpperCase(),name:kind,position:1,required:true});
         parent=el.id;
       }
+      // D124/C2: verplichte receptfase gekoppeld aan een processtap van de productroute.
+      const {rows:[routeStep]}=await beheerDb.query("SELECT r.processtap_id AS id FROM fabriek.route($1) r JOIN fabriek.processtap s ON s.id=r.processtap_id WHERE s.niveau='batch' ORDER BY r.plek LIMIT 1",[p.id]);
+      await post(base+"/execution-bindings/steps",engineer,{expected_change_no:n++,procedural_element_id:parent,processtap_id:routeStep.id});
       await post(base+"/content/formulas",engineer,{expected_change_no:n++,reference_quantity:"1000.125",reference_unit:unit.symbol,reference_unit_id:unit.id});
       await post(base+"/requirements/lot-rules",engineer,{expected_change_no:n++,nominal_batch_count:6,deviation_approval_required:true});
       const moc=await post(base+"/moc",engineer,{expected_change_no:n++,baseline_version_id:baseline,reason:"Fictief besluit",impact_description:"Fictieve impact"});

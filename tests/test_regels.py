@@ -5359,6 +5359,13 @@ def main():
             try: faalt(label,sql,params,bevat=bevat,sqlstate=state) if state else faalt(label,sql,params,bevat)
             finally:
                 con.execute("ROLLBACK TO SAVEPOINT f1202"); con.execute("RELEASE SAVEPOINT f1202")
+        def blok1202(code,record):
+            con.execute("RESET ROLE")
+            try: return val("SELECT EXISTS(SELECT 1 FROM recipe_release_blockers(%s) WHERE code=%s AND record_id=%s)",(v,code,record))
+            finally: con.execute("SET LOCAL ROLE mes_app")
+        check("F6-120-B10 ongekoppelde verplichte receptfase blokkeert vrijgave",blok1202("unbound_required_phase",ph))
+        check("F6-120-B10 ongekoppelde verplichte parameter blokkeert vrijgave",blok1202("unbound_required_parameter",temp))
+        check("F6-120-B10 optionele parameter blokkeert niet",not blok1202("unbound_required_parameter",temp2))
         d1202("F6-120-B02 parameter vóór receptfase geweigerd","SELECT recipe_save_parameter_binding(%s,%s,NULL,%s,%s)",(v,n[0],temp,f_temp),"Koppel eerst")
         d1202("F6-120-B03 alleen een receptfase (phase) is koppelbaar","SELECT recipe_save_step_binding(%s,%s,NULL,%s,%s)",(v,n[0],op,sa),"foreign key","23503")
         d1202("F6-120-B03 processtap buiten de productroute geweigerd","SELECT recipe_save_step_binding(%s,%s,NULL,%s,%s)",(v,n[0],ph,sb),"hoort niet bij de route")
@@ -5366,6 +5373,8 @@ def main():
         d1202("F6-120-B03 verouderde wijzigingsteller geweigerd","SELECT recipe_save_step_binding(%s,%s,NULL,%s,%s)",(v,n[0]-1,ph,sa),"ondertussen gewijzigd")
         sbind=nxt("SELECT recipe_save_step_binding(%s,%s,NULL,%s,%s)",(ph,sa))
         pbind=nxt("SELECT recipe_save_parameter_binding(%s,%s,NULL,%s,%s)",(temp,f_temp))
+        check("F6-120-B10 gekoppelde fase en parameter blokkeren niet meer",not blok1202("unbound_required_phase",ph) and not blok1202("unbound_required_parameter",temp))
+        check("F6-120-B10 niet-registreerbare tekstparameter blijft vrijgave blokkeren",blok1202("unbound_required_parameter",tekst))
         lijst=val("SELECT recipe_execution_bindings_list(%s)",(v,))
         check("F6-120-B04 receptfase gekoppeld met momentopname van de processtap",lijst["step_bindings"]==[{"id":str(sbind["id"]),"procedural_element_id":str(ph),"element_code":"PH","processtap_id":str(sa),"processtap_code":"F1202-A","processtap_naam":"Fictieve mengstap"}],str(lijst["step_bindings"]))
         check("F6-120-B04 parameter gekoppeld met momentopname van de velddefinitie",
@@ -5396,6 +5405,14 @@ def main():
         con.execute("UPDATE veld SET eenheid='K' WHERE id=%s",(f_temp,))
         check("F6-120-B09 latere wijziging van de velddefinitie verandert de momentopname niet",
               val("SELECT veld_eenheid FROM recipe_parameter_binding WHERE id=%s",(pbind["id"],))=="°C")
+        check("F6-120-B11 gewijzigde velddefinitie blokkeert vrijgave tot opnieuw gekoppeld",
+              val("SELECT EXISTS(SELECT 1 FROM recipe_release_blockers(%s) WHERE code='binding_field_changed' AND record_id=%s)",(v,pbind["id"])))
+        con.execute("UPDATE processtap SET naam='Hernoemde stap' WHERE id=%s",(sa,))
+        check("F6-120-B11 gewijzigde processtap blokkeert vrijgave tot opnieuw gekoppeld",
+              val("SELECT EXISTS(SELECT 1 FROM recipe_release_blockers(%s) WHERE code='binding_step_changed' AND record_id=%s)",(v,sbind["id"])))
+        con.execute("UPDATE processtap SET actief=false WHERE id=%s",(sa,))
+        check("F6-120-B11 processtap niet meer in actieve route blokkeert vrijgave",
+              val("SELECT EXISTS(SELECT 1 FROM recipe_release_blockers(%s) WHERE code='binding_step_not_in_route' AND record_id=%s)",(v,sbind["id"])))
         check("F6-120-B09 conceptbewaking ook op koppelingen",val("SELECT count(*) FROM pg_trigger WHERE tgname IN ('recipe_step_binding_00_lifecycle','recipe_parameter_binding_00_lifecycle')")==2)
     finally:
         con.execute("ROLLBACK")

@@ -32,6 +32,9 @@ interface EquipmentClassReference {id:string;code:string;name:string}
 interface EquipmentPropertyReference {id:string;code:string;name:string;quantity_kind_id:string;measurement_unit_id:string}
 interface References {materials:MaterialReference[];qualifications:{code:string;description:string}[];equipment_classes:EquipmentClassReference[];equipment_properties:EquipmentPropertyReference[]}
 interface Content {change_no:number;parameters:Parameter[];parameter_limits:Limit[];formulas:Formula[];material_requirements:MaterialRequirement[]}
+interface Bindings {change_no:number;step_bindings:{id:string;procedural_element_id:string;element_code:string;processtap_id:string;processtap_code:string;processtap_naam:string}[];
+  parameter_bindings:{id:string;parameter_id:string;parameter_code:string;veld_id:string;veld_code:string;veld_naam:string;veld_soort:string;veld_eenheid:string|null;veld_decimalen:number|null;veld_processtap_id:string}[];
+  route_steps:{id:string;code:string;naam:string;plek:number}[];fields:{id:string;processtap_id:string;code:string;naam:string;soort:string;eenheid:string|null;decimalen:number|null}[]}
 interface Procedure {change_no:number;elements:{id:string;code:string;name:string;kind:string}[]}
 interface Catalog {units:{id:string;code:string;symbol:string;name:string}[];conversions:{id:string;from_unit_id:string;to_unit_id:string}[];versions:{id:string;conversion_id:string;revision:number;factor_numerator:string;factor_denominator:string;additive_offset:string;source_reference:string}[]}
 const categories:Record<Category,string>={target:"Doelwaarde",operating_tolerance:"Bedrijfstolerantie",process_limit:"Procesgrens",specification_limit:"Specificatiegrens",statistical_control_limit:"Statistische beheersgrens"};
@@ -55,9 +58,9 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
     if(!active())return;
     area.replaceChildren(h("p",{class:"sub"},"Formule en parameters ophalen…"));
     try {
-      const [data,procedure,catalog,references,requirements,scaling]=await Promise.all([haal<Content>(base),haal<Procedure>(prefix+"/procedure"),haal<Catalog>("/units/for-product/"+encodeURIComponent(productId)),haal<References>("/recipes/references/"+encodeURIComponent(productId)),haal<Requirements>(prefix+"/requirements"),haal<Scaling>(prefix+"/scaling")]);
+      const [data,procedure,catalog,references,requirements,scaling,bindings]=await Promise.all([haal<Content>(base),haal<Procedure>(prefix+"/procedure"),haal<Catalog>("/units/for-product/"+encodeURIComponent(productId)),haal<References>("/recipes/references/"+encodeURIComponent(productId)),haal<Requirements>(prefix+"/requirements"),haal<Scaling>(prefix+"/scaling"),haal<Bindings>(prefix+"/execution-bindings")]);
       if(!active())return;
-      if(data.change_no!==procedure.change_no||data.change_no!==requirements.change_no||data.change_no!==scaling.change_no)throw Error("Recept is ondertussen gewijzigd. Vernieuw het onderdeel.");
+      if(data.change_no!==procedure.change_no||data.change_no!==requirements.change_no||data.change_no!==scaling.change_no||data.change_no!==bindings.change_no)throw Error("Recept is ondertussen gewijzigd. Vernieuw het onderdeel.");
       const editable=version.lifecycle_status==="draft"&&magReceptconcept();
       const error=h("p",{class:"foutmelding",role:"alert"});
       const unitOptions=catalog.units.map(u=>({id:u.id,label:u.code+" — "+u.symbol+" ("+u.name+")"}));
@@ -134,6 +137,21 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
           if(!isTarget&&lo===null&&hi===null)throw Error("Geef ten minste één grens op.");
           return {parameter_id:p.id,data_type:p.data_type,category:category.value,target_value:isTarget?decimalValue(target):null,lower_value:lo,upper_value:hi,scaling:scaling.value};
         },l?.id);
+      }
+      const bindingsRoot=prefix+"/execution-bindings";
+      const unboundPhases=procedure.elements.filter(e=>e.kind==="phase"&&!bindings.step_bindings.some(b=>b.procedural_element_id===e.id));
+      const unboundParameters=data.parameters.filter(p=>numeric(p.data_type)&&!bindings.parameter_bindings.some(b=>b.parameter_id===p.id));
+      function stepBindingForm() {
+        const phase=choice(unboundPhases.map(e=>({id:e.id,label:e.code+" — "+e.name})),"");
+        const step=choice(bindings.route_steps.map(r=>({id:r.id,label:r.code+" — "+r.naam})),"");
+        return save("Receptfase koppelen aan processtap",[field("Receptfase",phase),field("Processtap",step)],"steps",()=>({procedural_element_id:phase.value,processtap_id:step.value}),undefined,bindingsRoot);
+      }
+      function parameterBindingForm() {
+        const parameter=choice(unboundParameters.map(p=>({id:p.id,label:p.code+" — "+p.name+" ("+(p.unit??"geen eenheid")+")"})),"");
+        const stepCode=(id:string)=>bindings.route_steps.find(r=>r.id===id)?.code??"";
+        const veld=choice(bindings.fields.filter(f=>bindings.step_bindings.some(b=>b.processtap_id===f.processtap_id)&&!bindings.parameter_bindings.some(b=>b.veld_id===f.id))
+          .map(f=>({id:f.id,label:stepCode(f.processtap_id)+" · "+f.code+" — "+f.naam+" ("+(f.eenheid??"geen eenheid")+")"})),"");
+        return save("Parameter koppelen aan invoerveld",[field("Parameter",parameter),field("Invoerveld",veld)],"parameters",()=>({parameter_id:parameter.value,veld_id:veld.value}),undefined,bindingsRoot);
       }
       const materialLabel=(m:MaterialReference)=>m.material_code+" — "+m.name+" · revisie "+m.revision+" ("+(m.unit??"geen eenheid")+")";
       // Only explicitly mapped, internally consistent material revisions are selectable.
@@ -589,6 +607,17 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
           editable&&unitOptions.length?scalingInputForm(r):null,editable&&unitOptions.length?linkedScalingInputForm(r):null,expressionPane(r),bindingPane(r))),
         ...(scaling.rules.length?[]:[h("p",{class:"leeg"},"Nog geen geavanceerde schaalregels.")]),
         ...(editable&&unitOptions.length?[scalingRuleForm()]:[]),
+        h("h4",{},"Koppeling met de uitvoering"),
+        h("p",{class:"sub"},"Per receptfase de processtap waarin hij wordt uitgevoerd, en per numerieke parameter het invoerveld waarin hij wordt geregistreerd. De definitie van stap en veld wordt bij het koppelen vastgelegd; latere wijzigingen daarvan veranderen deze revisie niet."),
+        ...bindings.step_bindings.map(b=>h("div",{class:"koppeling"},h("p",{},b.element_code+" → "+b.processtap_code+" "+b.processtap_naam),
+          editable?remove("steps",b.id,"Koppeling van receptfase "+b.element_code,bindingsRoot):null)),
+        ...(bindings.step_bindings.length?[]:[h("p",{class:"leeg"},"Nog geen receptfase gekoppeld aan een processtap.")]),
+        ...(editable&&unboundPhases.length&&bindings.route_steps.length?[stepBindingForm()]:[]),
+        ...(editable&&!procedure.elements.some(e=>e.kind==="phase")?[h("p",{class:"sub"},"Maak eerst een receptfase (phase) aan.")]:[]),
+        ...bindings.parameter_bindings.map(b=>h("div",{class:"koppeling"},h("p",{},b.parameter_code+" → "+b.veld_code+" "+b.veld_naam+" ("+(b.veld_eenheid??"geen eenheid")+(b.veld_decimalen!==null?", "+b.veld_decimalen+" decimalen":"")+")"),
+          editable?remove("parameters",b.id,"Koppeling van parameter "+b.parameter_code,bindingsRoot):null)),
+        ...(bindings.parameter_bindings.length?[]:[h("p",{class:"leeg"},"Nog geen parameter gekoppeld aan een invoerveld.")]),
+        ...(editable&&unboundParameters.length&&bindings.step_bindings.length?[parameterBindingForm()]:[]),
         h("h4",{},"Procesparameters"),
         ...data.parameters.map(p=>{
           const limits=data.parameter_limits.filter(l=>l.parameter_id===p.id);
@@ -607,5 +636,5 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
       );
     }catch(e){if(active())area.replaceChildren(h("p",{class:"foutmelding",role:"alert"},(e as Error).message));}
   }
-  return h("section",{class:"engineering-paneel"},h("h3",{},"Formule, vereisten, instructies en procesparameters"),h("button",{type:"button",class:"knop",onclick:load},"Receptinhoud laden / vernieuwen"),area);
+  return h("section",{class:"engineering-paneel"},h("h3",{},"Formule, vereisten, instructies, uitvoeringskoppeling en procesparameters"),h("button",{type:"button",class:"knop",onclick:load},"Receptinhoud laden / vernieuwen"),area);
 }

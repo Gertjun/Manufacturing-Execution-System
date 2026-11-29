@@ -199,6 +199,37 @@ try {
   assert.equal(eqRead.equipment_requirements[0].equipment_class_id,cls.id);
   assert.equal(eqRead.equipment_requirements[0].capacity_property_definition_id,prop.id);
   assert.equal(eqRead.equipment_requirements[0].minimum_capacity,"1000.125");
+  // #120.2 (D124/C2): verplichte receptfase via het scherm koppelen aan een processtap van de route.
+  const phaseId=parent;
+  const beforeBinding=await request("GET",releaseBase+"/release-validation",engineer,null,200);
+  assert.ok(beforeBinding.blockers.some(b=>b.code==="unbound_required_phase"&&b.record_id===phaseId),JSON.stringify(beforeBinding.blockers));
+  const {rows:[routeStep]}=await db.query("SELECT s.id,s.code FROM fabriek.route($1) r JOIN fabriek.processtap s ON s.id=r.processtap_id WHERE s.niveau='batch' ORDER BY r.plek LIMIT 1",[product.id]);
+  // Na het opslaan tekent het scherm de receptenlijst opnieuw: revisie opnieuw openen en inhoud laden.
+  await route("recepten","Master Recipes");
+  await page.getByLabel("Product",{exact:true}).selectOption(product.id);
+  await linkedRecipe.getByText(`Revisie 1 — ${releasedName} · Concept`,{exact:true}).click();
+  await linkedRecipe.getByRole("button",{name:"Receptinhoud laden / vernieuwen",exact:true}).click();
+  await linkedRecipe.getByText("Wijzigingsteller: "+changeNo+" · Concept",{exact:true}).waitFor();
+  await linkedRecipe.locator("summary").filter({hasText:/^Receptfase koppelen aan processtap$/}).click();
+  const bindForm=linkedRecipe.locator("details",{has:page.locator("summary",{hasText:/^Receptfase koppelen aan processtap$/})}).locator("form");
+  await bindForm.getByLabel(/^Receptfase/).selectOption(phaseId);
+  await bindForm.getByLabel(/^Processtap/).selectOption(routeStep.id);
+  const [bindResponse]=await Promise.all([
+    page.waitForResponse(r=>r.request().method()==="POST"&&new URL(r.url()).pathname===releaseBase+"/execution-bindings/steps"),
+    bindForm.getByRole("button",{name:"Opslaan",exact:true}).click()
+  ]);
+  assert.equal(bindResponse.status(),201,await bindResponse.text());
+  changeNo++;
+  await route("recepten","Master Recipes");
+  await page.getByLabel("Product",{exact:true}).selectOption(product.id);
+  await linkedRecipe.getByText(`Revisie 1 — ${releasedName} · Concept`,{exact:true}).click();
+  await linkedRecipe.getByRole("button",{name:"Receptinhoud laden / vernieuwen",exact:true}).click();
+  await linkedRecipe.getByText("PHASE → "+routeStep.code,{exact:false}).first().waitFor();
+  const bindRead=await request("GET",releaseBase+"/execution-bindings",engineer,null,200);
+  assert.equal(bindRead.change_no,changeNo);
+  assert.deepEqual(bindRead.step_bindings.map(b=>[b.element_code,b.processtap_code]),[["PHASE",routeStep.code]]);
+  const afterBinding=await request("GET",releaseBase+"/release-validation",engineer,null,200);
+  assert.ok(!afterBinding.blockers.some(b=>b.code==="unbound_required_phase"),JSON.stringify(afterBinding.blockers));
   // #116.3d.4d: separate fictitious draft; explicit catalogue link of a historical equipment scaling source.
   const scaleCode="E2E-116-SCALE";
   const scaleName="Fictieve schaalbronkoppeling";
