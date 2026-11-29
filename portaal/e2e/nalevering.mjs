@@ -46,9 +46,12 @@ try {
   // Een nieuwe batch, alsof hij aan het begin van de storing in het systeem stond.
   const login = await (await fetch(`${BASIS}/auth/login`, { method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ gebruikersnaam: "operator.a", wachtwoord: "demo", pc: "PC-01" }) })).json();
-  const nieuw = await fetch(`${BASIS}/batches`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${login.token}` },
-    body: JSON.stringify({ batchnummer: "B-2026-9075" }) });
-  check("Testbatch aangemaakt", nieuw.status === 201, String(nieuw.status));
+  // Ongepland aanmaken is gesloten (D98/D124 C4): de batch bestond al vóór de storing (fictieve historische fixture, D97).
+  const oper = (await db.query("SELECT o.id FROM operator o JOIN gebruiker g ON g.id=o.gebruiker_id WHERE g.gebruikersnaam='operator.a'")).rows[0]?.id ?? null;
+  const nieuw = await db.query("INSERT INTO batch(batchnummer,bron,aangemaakt_door) VALUES ('B-2026-9075','operator',$1) RETURNING id", [oper]);
+  check("Testbatch aanwezig", nieuw.rowCount === 1);
+  check("Ongepland aanmaken via de API geweigerd", (await fetch(`${BASIS}/batches`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${login.token}` },
+    body: JSON.stringify({ batchnummer: "B-2026-9076" }) })).status === 409);
 
   console.log("\nStartpagina");
   await page.goto(`${BASIS}/portaal/#/login`);
