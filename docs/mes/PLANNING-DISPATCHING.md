@@ -119,7 +119,7 @@ Negatief: F5-117-N01 andere eenheid of niet-eindige/≤0 hoeveelheid geweigerd; 
 
 #118: F5-118-A/N gemengde revisies toegestaan, incompatibel verbod beide richtingen geweigerd, lotnorm 1–50 met verplichte afwijkingsreden en goedkeuring waar receptregel dat eist, capaciteit/beschikbaarheid alleen waarschuwing bij planning, onbekende capaciteit blijft onbekend (geen nul).
 
-Samenhang (D120): F5-119-I planning → werkvrijgave → start in het invoerscherm als één gezamenlijke regressie, naast de ongewijzigde legacy-dagplanning; ook onderdeel van de gecombineerde Windows-praktijkacceptatie.
+Samenhang (D120): F5-119-I planning → werkvrijgave → start in het invoerscherm als één gezamenlijke regressie, naast de ongewijzigde legacy-dagplanning; ook onderdeel van de gecombineerde Windows-praktijkacceptatie. Uitgevoerd in `portaal/e2e/planning.mjs` (afsluiting 29 november 2026): planning, collectieve hervrijgave, nummerbehoud, start door de operator op het invoerscherm en geen intrekking na start.
 
 #119: F5-119-A/N dispatch geeft één batch met systeemnummer; geen dispatch bij ingetrokken recept, technische blokkade middel of ontbrekende kwalificatie; gelijktijdige dispatch exact één winnaar; idempotente herhaling; intrekking vóór start, geweigerd na start; spoed zonder reden geweigerd; operator kan geen batch op niet-vrijgegeven job order maken; legacy-operatorroute blijft werken (regressie tot #120); legacy planning-, batch- en lotfuncties kunnen een batch of job order onder werkvrijgave niet aanmaken, starten, verplaatsen, laten vervallen of in een lot zetten (D120).
 
@@ -166,3 +166,8 @@ De werkvoorraad van de eerste batchstap toont een batch onder werkvrijgave allee
 ## Open grenzen
 
 Schema 0169. Offline: een pc met een oude werkvoorraad kan een ingetrokken batch nog tonen; de server weigert de start bij synchronisatie (bestaande conflictafhandeling); offline geldigheid volgt fase 6 (#122). Integrale audit, testreview en faseacceptatie volgen; job responses voorlopig als projectie, afronding/terugmelding in fase 6. Datamodeldiagrammen en `docs/DATABASE.md` worden volgens D115 vóór faseacceptatie gegenereerd; generatorclassificatie is bijgewerkt. Geen Control Recipe, uitvoering, offline geldigheid of synchronisatie (fase 6). Geen ERP-koppeling (#6, fase 12). Geen formele ISA-conformiteit. Geen runtimebewijs, merge of release geclaimd.
+
+## Technische afsluiting — review A01–A04 (29 november 2026)
+
+Implementatie en geregistreerde audit komen overeen; geen correctie in de database of de schermen nodig. A01 opgenomen in de bestaande Chrome-regressie (F5-119-I). Twee nieuwe risico's voor fase 6: officiële nummeruitgifte telt door vanaf het hoogste bestaande nummer, zodat een vrij ingevoerd hoog nummer uit de tijdelijke operatorroute de vrijgave voor de rest van het jaar blokkeert (R-F5-01); de start toetst nog geen kwalificatie of toewijzing van de operator (R-F5-02). Beide verplicht in #120; ketenregressie MBR → uitvoering in #148. Details en bewijs in ACCEPTANCE-CRITERIA. De granulariteit (work request per lot, job order per batch), rolverdeling, wachtwoordbevestiging en het moment van nummeruitgifte zijn projectbesluiten (D121/D122), geen letterlijke ISA-verplichtingen.
+

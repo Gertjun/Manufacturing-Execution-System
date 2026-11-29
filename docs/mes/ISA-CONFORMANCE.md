@@ -70,4 +70,6 @@ Projectkeuzes (codes, statusnamen, herbevestiging, rollen) zijn geen letterlijke
 
 D121 (fase 5): work request = toekomstig lot, job order = batch; processtappen blijven in recept en uitvoering (ISA-88 procedureel model), geen job order per stap. Werk-, recept- en kwaliteitsvrijgave als afzonderlijke permissions; herauthenticatie en rollen zijn projectkeuzes. Implementatie 0163/0164, lokaal ontwikkelbewijs; geen conformiteitsclaim.
 
+Technische afsluiting fase 5 (29 november 2026): functionele scheiding bewaakt tussen masterrecept en receptvrijgave (fase 2), productieplanning (#117/#118), werkvrijgave (#119), Control Recipe (fase 6, #120), productie-uitvoering (bestaande invoerroute, fase 6) en kwaliteitsbeoordeling/-vrijgave (afzonderlijke permissions). Granulariteit, rolverdeling, wachtwoordbevestiging en nummeringsmoment zijn projectbesluiten, geen letterlijke ISA-verplichtingen. Geen conformiteitsclaim.
+
 D122 (fase 5): dispatching als afzonderlijke activiteit met per job order vastgelegde vrijgave (OPC UA Job Control-achtige scheiding van order, vrijgave en respons); batchidentiteit ontstaat bij vrijgave van geautoriseerd werk (D98). Nummering, collectieve vrijgave en herauthenticatie zijn projectkeuzes. Implementatie 0165; geen conformiteitsclaim.

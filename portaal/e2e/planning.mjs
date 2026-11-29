@@ -450,6 +450,82 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   await page.goto(`${BASIS}/portaal/#/planning/week/2027-05-03`);
   await page.getByRole("heading", { name: /^Week van/ }).waitFor();
   check("Bestaande dagplanning blijft werken naast de werkvrijgave", true);
+
+  console.log("\nVan planning via collectieve hervrijgave naar batchstart in het invoerscherm (F5-119-I)");
+  // Lokale tijd in de fabriek; begin een uur terug, zodat de batch vandaag (of rond middernacht gisteren) klaarstaat.
+  const lokaal = (d) => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Amsterdam", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).format(d).replace(" ", "T");
+  await page.evaluate(() => localStorage.clear());
+  await inloggen("planner1");
+  await page.goto(`${BASIS}/portaal/#/planning/werkvrijgave`);
+  await page.getByRole("heading", { name: "Productieorders en werkvrijgave" }).waitFor();
+  const lotBlok2 = page.locator(".mes-kaart-uitvoering", { hasText: /^Lot WR-/ }).first();
+  await lotBlok2.locator("tr", { hasText: vrij.batchnummer }).waitFor();
+  const batchForm2 = lotBlok2.locator("details", { hasText: "Batch toevoegen" });
+  await batchForm2.locator("summary").click();
+  await batchForm2.getByLabel("Receptrevisie").locator("option", { hasText: "WV-RECEPT" }).waitFor({ state: "attached" });
+  await batchForm2.getByLabel("Receptrevisie").selectOption({ index: 1 });
+  await batchForm2.getByLabel("Hoeveelheid").fill("1000");
+  await batchForm2.getByLabel(/^Begin/).fill(lokaal(new Date(Date.now() - 3600e3)));
+  await batchForm2.getByLabel(/^Eind/).fill(lokaal(new Date(Date.now() + 7 * 3600e3)));
+  await batchForm2.getByRole("button", { name: "Opslaan" }).click();
+  await page.locator("#melding", { hasText: "Batch gepland" }).waitFor();
+  await page.locator("tr", { hasText: "Nog geen nummer" }).first().waitFor();
+
+  await page.evaluate(() => localStorage.clear());
+  await inloggen("ploegleider1");
+  await page.goto(`${BASIS}/portaal/#/planning/werkvrijgave`);
+  await page.getByRole("heading", { name: "Productieorders en werkvrijgave" }).waitFor();
+  await page.locator("tr", { hasText: "Nog geen nummer" }).first().getByRole("checkbox").check();
+  await page.locator("tr", { hasText: vrij.batchnummer }).first().getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Gekozen batches controleren" }).click();
+  await page.locator(".werkvrijgave-controle", { hasText: "Wordt vrijgegeven" }).waitFor();
+  await page.getByRole("button", { name: /^Bevestig vrijgave van 2/ }).click();
+  await dialoog().getByLabel("Je wachtwoord (bevestiging)").fill("demo");
+  await dialoog().getByRole("button", { name: "Vrijgeven" }).click();
+  await page.locator("#melding", { hasText: /Vrijgegeven: B-\d{4}-\d{4}/ }).waitFor();
+  const vrij2 = await q(`SELECT j.code,b.batchnummer,b.geplande_dag::text AS dag,j.status,
+                                (SELECT count(*)::int FROM fabriek.job_dispatch d WHERE d.job_order_id=j.id) AS vrijgaven
+                           FROM fabriek.job_order j JOIN fabriek.batch b ON b.id=j.batch_id ORDER BY j.planned_start`);
+  const vandaag = vrij2.find((r) => r.batchnummer !== vrij.batchnummer);
+  const later = vrij2.find((r) => r.batchnummer === vrij.batchnummer);
+  check("Collectieve vrijgave: twee batches, beide vrijgegeven", vrij2.length === 2 && vrij2.every((r) => r.status === "dispatched"), JSON.stringify(vrij2));
+  check("Hervrijgave behoudt het batchnummer (tweede vrijgave op dezelfde batch)", later?.vrijgaven === 2, JSON.stringify(later));
+  check("Nieuwe batch krijgt een eigen, ander batchnummer", vandaag && /^B-\d{4}-\d{4}$/.test(vandaag.batchnummer) && vandaag.vrijgaven === 1, JSON.stringify(vandaag));
+  const [{ n: eenVerzoek }] = await q("SELECT count(*)::int AS n FROM fabriek.work_release_request_item i JOIN fabriek.work_release_request r ON r.id=i.request_id WHERE cardinality(r.job_order_ids)=2 AND i.outcome='released'");
+  check("Eén bevestiging, uitkomst per batch vastgelegd", eenVerzoek === 2);
+
+  await page.evaluate(() => localStorage.clear());
+  await page.goto(`${BASIS}/invoer/`);
+  await page.getByRole("heading", { name: "Welke pc is dit?" }).waitFor();
+  await page.getByRole("button", { name: /^PC-01/ }).click();
+  await page.getByLabel("Gebruikersnaam").fill("operator.a");
+  await page.getByLabel("Wachtwoord").fill("demo");
+  await page.getByRole("button", { name: "Inloggen" }).click();
+  await page.getByRole("heading", { name: "Kies een stap" }).waitFor();
+  await page.locator(".tegel", { hasText: "Process Step 1" }).first().click();
+  await page.getByRole("heading", { name: "Process Step 1" }).waitFor();
+  const klaarRij = page.locator(".rij", { hasText: vandaag.batchnummer });
+  await klaarRij.waitFor();
+  check("Invoerscherm: vrijgegeven batch van vandaag staat klaar met het toegekende nummer", (await klaarRij.getByRole("button", { name: "Start" }).count()) === 1);
+  check("Invoerscherm: vrijgegeven batch voor een latere dag staat nog niet klaar", (await page.locator(".rij", { hasText: vrij.batchnummer }).count()) === 0);
+  await shot("11-invoer-vrijgegeven-batch");
+  const startAntwoord = page.waitForResponse((r) => r.url().endsWith("/registraties") && r.request().method() === "POST");
+  await klaarRij.getByRole("button", { name: "Start" }).click();
+  check("Operator start de vrijgegeven batch (API 201)", (await startAntwoord).status() === 201);
+  await page.getByRole("heading", { name: vandaag.batchnummer }).waitFor();
+  const [start] = await q(`SELECT b.status AS batch,j.status AS job,g.gebruikersnaam AS door FROM fabriek.job_order j JOIN fabriek.batch b ON b.id=j.batch_id
+                             JOIN fabriek.job_order_status_history h ON h.job_order_id=j.id AND h.to_status='in_execution'
+                             JOIN fabriek.gebruiker g ON g.id=h.changed_by WHERE b.batchnummer=$1`, [vandaag.batchnummer]);
+  check("Start: batch in productie, job in uitvoering, persoonlijk vastgelegd op de operator", start && start.batch === "in_productie" && start.job === "in_execution" && start.door === "operator.a", JSON.stringify(start));
+
+  await page.evaluate(() => localStorage.clear());
+  await inloggen("ploegleider1");
+  await page.goto(`${BASIS}/portaal/#/planning/werkvrijgave`);
+  await page.getByRole("heading", { name: "Productieorders en werkvrijgave" }).waitFor();
+  const lopendRij = page.locator("tr", { hasText: vandaag.batchnummer }).first();
+  await lopendRij.locator(".label", { hasText: "In uitvoering" }).waitFor();
+  check("Gestart werk: geen intrekken of annuleren meer in de planning",
+    (await lopendRij.getByRole("button", { name: "Intrekken" }).count()) === 0 && (await lopendRij.getByRole("button", { name: /^Annuleren/ }).count()) === 0);
 } catch (e) {
   console.log("  AFGEBROKEN", e.message.split("\n").slice(0, 8).join(" | "));
   await shot("fout").catch(() => {});

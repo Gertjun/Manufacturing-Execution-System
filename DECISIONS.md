@@ -771,7 +771,7 @@ Opdrachtgever akkoord met besluitpunt B4 uit het ontwerpcontract #117 (`docs/mes
 - De uiteindelijke integratie en harmonisatie van de dagplanning met het nieuwe model is vervolgwerkpakket #147 in de ROADMAP.
 - De samenhang tussen planning, werkvrijgave en productie-uitvoering valt onder de regressietests van fase 5 en de gecombineerde Windows-praktijkacceptatie (D119).
 
-Besluitpunten B1, B2, B3 en B5 blijven open tot een afzonderlijk besluit; DDL die daarvan afhangt wacht daarop.
+Besluitpunten B1, B2, B3 en B5 blijven open tot een afzonderlijk besluit; DDL die daarvan afhangt wacht daarop. (Stand 29 november 2026: B1–B3 besloten in D121, B5 in D122.)
 
 ## D121 – Omvang job order, bevoegdheden en herauthenticatie werkvrijgave (28 november 2026)
 
@@ -785,7 +785,7 @@ Opdrachtgever akkoord met besluitpunten B1, B2 en B3 uit `docs/mes/PLANNING-DISP
 
 Motivatie: per-batch job orders houden traceerbaarheid en vrijgave op het niveau van de batch, zonder een tweede procedurele structuur naast het recept; aparte permissions voorkomen dat recept-, werk- en kwaliteitsbesluiten in één bevoegdheid samenvallen; herauthenticatie alleen op besluiten die productie in gang zetten of stoppen houdt reguliere planning licht.
 
-Uitwerking: 0163 (rollen en permissions, persoonlijke order- en schedulefuncties), 0164 (work requests en job orders). B5 (moment van batchnummeruitgifte) blijft open en raakt alleen de werkvrijgave (#119).
+Uitwerking: 0163 (rollen en permissions, persoonlijke order- en schedulefuncties), 0164 (work requests en job orders). B5 (moment van batchnummeruitgifte) blijft open en raakt alleen de werkvrijgave (#119). (Stand 29 november 2026: B5 besloten in D122.)
 
 ## D122 – Batchnummer bij eerste werkvrijgave en collectieve vrijgave (28 november 2026)
 

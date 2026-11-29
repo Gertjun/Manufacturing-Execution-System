@@ -7,6 +7,8 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- Fase 5 technische afsluiting · #119: de schermtest in Chrome loopt nu door van planning via collectieve hervrijgave (één wachtwoord, nummer behouden, nieuw nummer voor de nieuwe batch) tot de echte start door een operator op het invoerscherm, met daarna geen intrekken meer. Onafhankelijke review A01–A04 vastgelegd; nummeruitgifte (R-F5-01) en kwalificatie bij start (R-F5-02) als verplichte punten in fase 6 (#120), ketenregressie MBR → uitvoering als #148. Geen database- of schermwijziging.
+
 - Fase 5 integrale audit: migratie 0170 — de controle vooraf en het vrijgaveresultaat tonen voor batches buiten je bevoegdheid alleen nog 'geen bevoegdheid'. Databasedocumentatie (schema 0170, 123 tabellen, 275 verbanden) en het conceptuele datamodel met work schedules, lots (work requests), batches (job orders) en werkvrijgave bijgewerkt.
 
 - #119.2: migratie 0169 — het invoerscherm toont een batch uit de werkvrijgave alleen als startbaar zolang hij geldig is vrijgegeven; de operator start met het al toegekende batchnummer. Na intrekken verdwijnt de batch uit Klaar om te starten. Lokaal 2145/2145 databaseregels en 134/134 API.
