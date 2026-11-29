@@ -101,6 +101,20 @@ const ExecutionBindings = Type.Object({
   route_steps: Type.Array(Type.Object({ id: Id, code: Type.String(), naam: Type.String(), plek: Type.Integer() })),
   fields: Type.Array(Type.Object({ id: Id, processtap_id: Id, code: Type.String(), naam: Type.String(), soort: Type.String(), eenheid: OptText, decimalen: OptSmall })),
 });
+// #149 (D125, C7 klasse 1 en 2): vooraf goedgekeurde uitvoeringskeuzes en aanpasbare instructies; vorm en grenzen toetst de database.
+const OptDecimal = Type.Union([Decimal, Type.Null()]);
+const OptionValues = Type.Object({ target_value: Type.Optional(OptDecimal), tolerance_lower: Type.Optional(OptDecimal), tolerance_upper: Type.Optional(OptDecimal),
+  process_lower: Type.Optional(OptDecimal), process_upper: Type.Optional(OptDecimal) }, { additionalProperties: false });
+const ExecutionOptionBody = Type.Object({ expected_change_no: Expected, parameter_id: Id,
+  code: Type.String({ minLength: 1, maxLength: 40, pattern: "^[A-Za-z0-9][A-Za-z0-9._-]*$" }), name: Type.String({ minLength: 1, maxLength: 200, pattern: "\\S" }),
+  values: OptionValues }, { additionalProperties: false });
+const AdjustableBody = Type.Object({ expected_change_no: Expected, adjustable: Type.Boolean() }, { additionalProperties: false });
+const ExecutionOptions = Type.Object({
+  change_no: Type.Integer({ minimum: 0 }),
+  adjustable_instruction_ids: Type.Array(Id),
+  options: Type.Array(Type.Object({ id: Id, parameter_id: Id, parameter_code: Type.String(), code: Type.String(), name: Type.String(),
+    target_value: OptText, tolerance_lower: OptText, tolerance_upper: OptText, process_lower: OptText, process_upper: OptText })),
+});
 const SpecificationLinkFields = { parameter_limit_id: Id, code: Code, description: Nonblank };
 const SpecificationLinkBody = Type.Object({ expected_change_no: Expected, ...SpecificationLinkFields }, { additionalProperties: false });
 const SpecificationLinkRecord = Type.Object({ id: Id, recipe_version_id: Id, ...SpecificationLinkFields });
@@ -619,6 +633,37 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       querystring: Type.Object({ expected_change_no: Expected }, { additionalProperties: false }), response: { 200: Change } },
   }, async req => persoonlijkeTransactie(app.db,req,async tx =>
     (await tx.query("SELECT recipe_delete_parameter_binding($1,$2,$3) AS change_no",[req.params.id,req.query.expected_change_no,req.params.recordId])).rows[0]));
+
+  app.get("/versions/:id/execution-options", {
+    preHandler: personalSession,
+    schema: { tags: ["recepten"], params: Type.Object({ id: Id }), response: { 200: ExecutionOptions },
+      description: "Vooraf goedgekeurde uitvoeringskeuzes (klasse 1) en instructies die de Shift Supervisor na start mag aanpassen (klasse 2)." },
+  }, async req => persoonlijkeTransactie(app.db,req,async tx =>
+    (await tx.query("SELECT recipe_execution_options_list($1) AS data",[req.params.id])).rows[0].data));
+
+  app.put("/versions/:id/execution-options/instructions/:recordId", {
+    preHandler: personalSession,
+    schema: { tags: ["recepten"], params: Type.Object({ id: Id, recordId: Id }), body: AdjustableBody, response: { 200: Type.Object({ change_no: Type.Integer({ minimum: 0 }) }) },
+      description: "Instructie wel of niet aanpasbaar door de Shift Supervisor na start (alleen instructies bij een receptfase)." },
+  }, async req => persoonlijkeTransactie(app.db,req,async tx =>
+    (await tx.query("SELECT recipe_set_instruction_adjustable($1,$2,$3,$4) AS change_no",[req.params.id,req.body.expected_change_no,req.params.recordId,req.body.adjustable])).rows[0]));
+
+  app.post("/versions/:id/execution-options", {
+    preHandler: personalSession,
+    schema: { tags: ["recepten"], params: Type.Object({ id: Id }), body: ExecutionOptionBody, response: { 201: ChangedId } },
+  }, async (req,reply) => {
+    const b=req.body;
+    const result=await persoonlijkeTransactie(app.db,req,async tx =>
+      (await tx.query("SELECT recipe_save_execution_option($1,$2,NULL,$3,$4,$5,$6::jsonb) AS data",[req.params.id,b.expected_change_no,b.parameter_id,b.code,b.name,JSON.stringify(b.values)])).rows[0].data);
+    return reply.code(201).send(result);
+  });
+
+  app.delete("/versions/:id/execution-options/:recordId", {
+    preHandler: personalSession,
+    schema: { tags: ["recepten"], params: Type.Object({ id: Id, recordId: Id }),
+      querystring: Type.Object({ expected_change_no: Expected }, { additionalProperties: false }), response: { 200: Change } },
+  }, async req => persoonlijkeTransactie(app.db,req,async tx =>
+    (await tx.query("SELECT recipe_delete_execution_option($1,$2,$3) AS change_no",[req.params.id,req.query.expected_change_no,req.params.recordId])).rows[0]));
 
   app.post("/versions/:id/requirements/specification-links", {
     preHandler: personalSession,

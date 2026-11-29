@@ -6940,6 +6940,368 @@
         }
       }
     },
+    "/recipes/versions/{id}/execution-options": {
+      "get": {
+        "tags": [
+          "recepten"
+        ],
+        "description": "Vooraf goedgekeurde uitvoeringskeuzes (klasse 1) en instructies die de Shift Supervisor na start mag aanpassen (klasse 2).",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "change_no",
+                    "adjustable_instruction_ids",
+                    "options"
+                  ],
+                  "properties": {
+                    "change_no": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "adjustable_instruction_ids": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    },
+                    "options": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "parameter_id",
+                          "parameter_code",
+                          "code",
+                          "name",
+                          "target_value",
+                          "tolerance_lower",
+                          "tolerance_upper",
+                          "process_lower",
+                          "process_upper"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "parameter_id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "parameter_code": {
+                            "type": "string"
+                          },
+                          "code": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "target_value": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "tolerance_lower": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "tolerance_upper": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "process_lower": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "process_upper": {
+                            "type": "string",
+                            "nullable": true
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "recepten"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "expected_change_no",
+                  "parameter_id",
+                  "code",
+                  "name",
+                  "values"
+                ],
+                "properties": {
+                  "expected_change_no": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2147483646
+                  },
+                  "parameter_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "code": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40,
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "pattern": "\\S"
+                  },
+                  "values": {
+                    "type": "object",
+                    "properties": {
+                      "target_value": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100,
+                        "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+                        "nullable": true
+                      },
+                      "tolerance_lower": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100,
+                        "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+                        "nullable": true
+                      },
+                      "tolerance_upper": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100,
+                        "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+                        "nullable": true
+                      },
+                      "process_lower": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100,
+                        "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+                        "nullable": true
+                      },
+                      "process_upper": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100,
+                        "pattern": "^-?[0-9]+(\\.[0-9]+)?$",
+                        "nullable": true
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "change_no"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "change_no": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/recipes/versions/{id}/execution-options/instructions/{recordId}": {
+      "put": {
+        "tags": [
+          "recepten"
+        ],
+        "description": "Instructie wel of niet aanpasbaar door de Shift Supervisor na start (alleen instructies bij een receptfase).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "expected_change_no",
+                  "adjustable"
+                ],
+                "properties": {
+                  "expected_change_no": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2147483646
+                  },
+                  "adjustable": {
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "recordId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "change_no"
+                  ],
+                  "properties": {
+                    "change_no": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/recipes/versions/{id}/execution-options/{recordId}": {
+      "delete": {
+        "tags": [
+          "recepten"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483646
+            },
+            "in": "query",
+            "name": "expected_change_no",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "recordId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "change_no"
+                  ],
+                  "properties": {
+                    "change_no": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/recipes/versions/{id}/requirements/specification-links": {
       "post": {
         "tags": [
@@ -34717,7 +35079,7 @@
         "tags": [
           "control-recipe-wijzigingen"
         ],
-        "description": "Aanvragen (Shift Supervisor). De database bepaalt de klasse; een afwijkende opgave wordt geweigerd. supersedes_id: aangepaste versie van je eigen open aanvraag (opnieuw volledig goedkeuren). Herhaald id geeft de vastgelegde aanvraag terug.",
+        "description": "Aanvragen (Shift Supervisor). De database bepaalt de klasse; een afwijkende opgave wordt geweigerd. Klasse 2 (aanpasbare instructie) is direct actief. supersedes_id: aangepaste versie van je eigen open aanvraag (opnieuw volledig goedkeuren). Herhaald id geeft de vastgelegde aanvraag terug.",
         "requestBody": {
           "required": true,
           "content": {
@@ -34925,6 +35287,113 @@
                 "schema": {
                   "type": "object",
                   "properties": {},
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/control-recipe-changes/options": {
+      "get": {
+        "tags": [
+          "control-recipe-wijzigingen"
+        ],
+        "description": "Batches die in deze stap nog moeten starten, met de vooraf goedgekeurde keuzes van hun parameters in deze stap.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "in": "query",
+            "name": "stap",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {},
+                    "additionalProperties": true
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "control-recipe-wijzigingen"
+        ],
+        "description": "Uitvoeringskeuze vastleggen (execution.start en de vereiste kwalificaties). Herhaald id geeft de vastgelegde keuze terug.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "batch_id",
+                  "parameter_code",
+                  "option_code",
+                  "remark"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "batch_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "parameter_code": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "option_code": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
+                  },
+                  "remark": {
+                    "type": "string",
+                    "maxLength": 1000,
+                    "nullable": true
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    }
+                  },
                   "additionalProperties": true
                 }
               }

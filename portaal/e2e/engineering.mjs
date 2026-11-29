@@ -230,6 +230,44 @@ try {
   assert.deepEqual(bindRead.step_bindings.map(b=>[b.element_code,b.processtap_code]),[["PHASE",routeStep.code]]);
   const afterBinding=await request("GET",releaseBase+"/release-validation",engineer,null,200);
   assert.ok(!afterBinding.blockers.some(b=>b.code==="unbound_required_phase"),JSON.stringify(afterBinding.blockers));
+  // #149 (C7 klasse 1 en 2): uitvoeringskeuze en aanpasbare instructie via het scherm vastleggen.
+  const optPar=await editRecipe("/content/parameters",{procedural_element_id:phaseId,code:"E2E-149-DRUK",name:"Druk",data_type:"decimal",unit:"kg",frequency:"per batch",
+    required:false,responsible_activity:"productie",critical:false,measurement_unit_id:unit.id});
+  await editRecipe("/content/parameter-limits",{parameter_id:optPar.id,data_type:"decimal",category:"target",target_value:"80",lower_value:null,upper_value:null,scaling:"fixed"});
+  const optIns=await editRecipe("/requirements/instructions",{procedural_element_id:phaseId,code:"E2E-149-I",position:1,instruction_text:"Fictieve instructie",confirmation_required:false});
+  await route("recepten","Master Recipes");
+  await page.getByLabel("Product",{exact:true}).selectOption(product.id);
+  await linkedRecipe.getByText(`Revisie 1 — ${releasedName} · Concept`,{exact:true}).click();
+  await linkedRecipe.getByRole("button",{name:"Receptinhoud laden / vernieuwen",exact:true}).click();
+  await linkedRecipe.getByText("Wijzigingsteller: "+changeNo+" · Concept",{exact:true}).waitFor();
+  await linkedRecipe.getByText("E2E-149-I: niet aanpasbaar",{exact:true}).waitFor();
+  const [adjResponse]=await Promise.all([
+    page.waitForResponse(r=>r.request().method()==="PUT"&&new URL(r.url()).pathname===releaseBase+"/execution-options/instructions/"+optIns.id),
+    linkedRecipe.getByRole("button",{name:"Aanpasbaar maken",exact:true}).click()
+  ]);
+  assert.equal(adjResponse.status(),200,await adjResponse.text());
+  changeNo++;
+  await route("recepten","Master Recipes");
+  await page.getByLabel("Product",{exact:true}).selectOption(product.id);
+  await linkedRecipe.getByText(`Revisie 1 — ${releasedName} · Concept`,{exact:true}).click();
+  await linkedRecipe.getByRole("button",{name:"Receptinhoud laden / vernieuwen",exact:true}).click();
+  await linkedRecipe.getByText("E2E-149-I: aanpasbaar na start door de Shift Supervisor",{exact:true}).waitFor();
+  const optSummary=linkedRecipe.locator("summary").filter({hasText:/^Nieuwe uitvoeringskeuze$/});
+  await optSummary.click();
+  const optForm=optSummary.locator("..").locator("form");
+  await optForm.getByLabel(/^Parameter/).selectOption(optPar.id);
+  await optForm.getByLabel("Code keuze").fill("HOOG");
+  await optForm.getByLabel("Naam keuze").fill("Hoge druk");
+  await optForm.getByLabel("Doelwaarde").fill("85.5");
+  const [optResponse]=await Promise.all([
+    page.waitForResponse(r=>r.request().method()==="POST"&&new URL(r.url()).pathname===releaseBase+"/execution-options"),
+    optForm.getByRole("button",{name:"Opslaan",exact:true}).click()
+  ]);
+  assert.equal(optResponse.status(),201,await optResponse.text());
+  changeNo++;
+  const optRead=await request("GET",releaseBase+"/execution-options",engineer,null,200);
+  assert.equal(optRead.change_no,changeNo);
+  assert.deepEqual([optRead.adjustable_instruction_ids,optRead.options.map(o=>[o.parameter_code,o.code,o.name,o.target_value])],[[optIns.id],[["E2E-149-DRUK","HOOG","Hoge druk","85.5"]]]);
   // #116.3d.4d: separate fictitious draft; explicit catalogue link of a historical equipment scaling source.
   const scaleCode="E2E-116-SCALE";
   const scaleName="Fictieve schaalbronkoppeling";

@@ -35,6 +35,8 @@ interface Content {change_no:number;parameters:Parameter[];parameter_limits:Limi
 interface Bindings {change_no:number;step_bindings:{id:string;procedural_element_id:string;element_code:string;processtap_id:string;processtap_code:string;processtap_naam:string}[];
   parameter_bindings:{id:string;parameter_id:string;parameter_code:string;veld_id:string;veld_code:string;veld_naam:string;veld_soort:string;veld_eenheid:string|null;veld_decimalen:number|null;veld_processtap_id:string}[];
   route_steps:{id:string;code:string;naam:string;plek:number}[];fields:{id:string;processtap_id:string;code:string;naam:string;soort:string;eenheid:string|null;decimalen:number|null}[]}
+interface ExecutionOption {id:string;parameter_id:string;parameter_code:string;code:string;name:string;target_value:string|null;tolerance_lower:string|null;tolerance_upper:string|null;process_lower:string|null;process_upper:string|null}
+interface ExecutionOptions {change_no:number;adjustable_instruction_ids:string[];options:ExecutionOption[]}
 interface Procedure {change_no:number;elements:{id:string;code:string;name:string;kind:string}[]}
 interface Catalog {units:{id:string;code:string;symbol:string;name:string}[];conversions:{id:string;from_unit_id:string;to_unit_id:string}[];versions:{id:string;conversion_id:string;revision:number;factor_numerator:string;factor_denominator:string;additive_offset:string;source_reference:string}[]}
 const categories:Record<Category,string>={target:"Doelwaarde",operating_tolerance:"Bedrijfstolerantie",process_limit:"Procesgrens",specification_limit:"Specificatiegrens",statistical_control_limit:"Statistische beheersgrens"};
@@ -59,8 +61,9 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
     area.replaceChildren(h("p",{class:"sub"},"Formule en parameters ophalen…"));
     try {
       const [data,procedure,catalog,references,requirements,scaling,bindings]=await Promise.all([haal<Content>(base),haal<Procedure>(prefix+"/procedure"),haal<Catalog>("/units/for-product/"+encodeURIComponent(productId)),haal<References>("/recipes/references/"+encodeURIComponent(productId)),haal<Requirements>(prefix+"/requirements"),haal<Scaling>(prefix+"/scaling"),haal<Bindings>(prefix+"/execution-bindings")]);
+      const options=await haal<ExecutionOptions>(prefix+"/execution-options");
       if(!active())return;
-      if(data.change_no!==procedure.change_no||data.change_no!==requirements.change_no||data.change_no!==scaling.change_no||data.change_no!==bindings.change_no)throw Error("Recept is ondertussen gewijzigd. Vernieuw het onderdeel.");
+      if(data.change_no!==procedure.change_no||data.change_no!==requirements.change_no||data.change_no!==scaling.change_no||data.change_no!==bindings.change_no||data.change_no!==options.change_no)throw Error("Recept is ondertussen gewijzigd. Vernieuw het onderdeel.");
       const editable=version.lifecycle_status==="draft"&&magReceptconcept();
       const error=h("p",{class:"foutmelding",role:"alert"});
       const unitOptions=catalog.units.map(u=>({id:u.id,label:u.code+" — "+u.symbol+" ("+u.name+")"}));
@@ -152,6 +155,26 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
         const veld=choice(bindings.fields.filter(f=>bindings.step_bindings.some(b=>b.processtap_id===f.processtap_id)&&!bindings.parameter_bindings.some(b=>b.veld_id===f.id))
           .map(f=>({id:f.id,label:stepCode(f.processtap_id)+" · "+f.code+" — "+f.naam+" ("+(f.eenheid??"geen eenheid")+")"})),"");
         return save("Parameter koppelen aan invoerveld",[field("Parameter",parameter),field("Invoerveld",veld)],"parameters",()=>({parameter_id:parameter.value,veld_id:veld.value}),undefined,bindingsRoot);
+      }
+      // #149: vooraf goedgekeurde uitvoeringskeuzes (klasse 1) en aanpasbare instructies (klasse 2); vorm en grenzen toetst de database.
+      const optionsRoot=prefix+"/execution-options";
+      const optionParameters=data.parameters.filter(p=>numeric(p.data_type)&&data.parameter_limits.some(l=>l.parameter_id===p.id&&["target","operating_tolerance","process_limit"].includes(l.category)));
+      const phaseInstructions=requirements.instructions.filter(r=>procedure.elements.find(e=>e.id===r.procedural_element_id)?.kind==="phase");
+      const optionText=(o:ExecutionOption)=>[o.target_value!==null?"doelwaarde "+o.target_value:null,
+        o.tolerance_lower!==null||o.tolerance_upper!==null?"bedrijfstolerantie "+(o.tolerance_lower??"—")+" tot "+(o.tolerance_upper??"—"):null,
+        o.process_lower!==null||o.process_upper!==null?"procesgrens "+(o.process_lower??"—")+" tot "+(o.process_upper??"—"):null].filter(Boolean).join(" · ");
+      function optionForm() {
+        const parameter=choice(optionParameters.map(p=>({id:p.id,label:p.code+" — "+p.name+" ("+(p.unit??"geen eenheid")+")"})),"");
+        const code=input("",40),name=input("",200);
+        const target=exact(),tl=exact(),tu=exact(),pl=exact(),pu=exact();
+        return save("Nieuwe uitvoeringskeuze",[field("Parameter",parameter),field("Code keuze",code),field("Naam keuze",name),field("Doelwaarde",target),
+          field("Bedrijfstolerantie ondergrens",tl),field("Bedrijfstolerantie bovengrens",tu),field("Procesgrens ondergrens",pl),field("Procesgrens bovengrens",pu)],
+          "execution-options",()=>({parameter_id:parameter.value,code:code.value.trim(),name:name.value.trim(),values:{target_value:decimalValue(target),
+            tolerance_lower:decimalValue(tl),tolerance_upper:decimalValue(tu),process_lower:decimalValue(pl),process_upper:decimalValue(pu)}}),undefined,prefix);
+      }
+      function adjustableToggle(r:Instruction,on:boolean) {
+        return h("button",{class:"knop knop-klein",type:"button",onclick:()=>mutate("PUT",optionsRoot+"/instructions/"+r.id,{expected_change_no:data.change_no,adjustable:!on})},
+          on?"Niet meer aanpasbaar maken":"Aanpasbaar maken");
       }
       const materialLabel=(m:MaterialReference)=>m.material_code+" — "+m.name+" · revisie "+m.revision+" ("+(m.unit??"geen eenheid")+")";
       // Only explicitly mapped, internally consistent material revisions are selectable.
@@ -618,6 +641,17 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
           editable?remove("parameters",b.id,"Koppeling van parameter "+b.parameter_code,bindingsRoot):null)),
         ...(bindings.parameter_bindings.length?[]:[h("p",{class:"leeg"},"Nog geen parameter gekoppeld aan een invoerveld.")]),
         ...(editable&&unboundParameters.length&&bindings.step_bindings.length?[parameterBindingForm()]:[]),
+        h("h4",{},"Uitvoeringskeuzes en aanpasbare instructies"),
+        h("p",{class:"sub"},"Vooraf goedgekeurde keuzes per parameter: de uitvoerder kiest er vóór de start van de stap één, zonder aanvraag (klasse 1). Een keuze geeft volledige waarden in dezelfde vorm als de voorwaarden van de parameter; specificatiegrenzen blijven gelijk. Een instructie bij een receptfase kan aanpasbaar zijn: de Shift Supervisor mag de tekst dan na start aanpassen, met reden en wachtwoord (klasse 2)."),
+        ...options.options.map(o=>h("div",{class:"koppeling"},h("p",{},o.parameter_code+" · "+o.code+" — "+o.name+": "+optionText(o)),
+          editable?remove("execution-options",o.id,"Uitvoeringskeuze "+o.code,prefix):null)),
+        ...(options.options.length?[]:[h("p",{class:"leeg"},"Nog geen uitvoeringskeuzes.")]),
+        ...(editable&&optionParameters.length?[optionForm()]:[]),
+        ...phaseInstructions.map(r=>{
+          const on=options.adjustable_instruction_ids.includes(r.id);
+          return h("div",{class:"koppeling"},h("p",{},r.code+": "+(on?"aanpasbaar na start door de Shift Supervisor":"niet aanpasbaar")),editable?adjustableToggle(r,on):null);
+        }),
+        ...(phaseInstructions.length?[]:[h("p",{class:"leeg"},"Geen werkinstructies bij een receptfase.")]),
         h("h4",{},"Procesparameters"),
         ...data.parameters.map(p=>{
           const limits=data.parameter_limits.filter(l=>l.parameter_id===p.id);

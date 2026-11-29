@@ -562,6 +562,10 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   await q("INSERT INTO fabriek.recipe_parameter_limit(recipe_version_id,parameter_id,data_type,category,lower_value,upper_value,scaling) VALUES ($1,$2,'decimal','process_limit',60,70,'fixed')", [wzVer, wzPar1]);
   await q(`INSERT INTO fabriek.recipe_parameter_binding(recipe_version_id,parameter_id,veld_id,veld_processtap_id,veld_code,veld_naam,veld_soort,veld_eenheid,veld_decimalen)
            SELECT $1,$2,f.id,f.processtap_id,f.code,f.naam,f.soort,f.eenheid,f.decimalen FROM fabriek.veld f WHERE f.id=$3`, [wzVer, wzPar1, wzVeld1]);
+  // #149: vooraf goedgekeurde keuze voor TEMP (PS1) en een aanpasbare instructie in PH2.
+  await q("INSERT INTO fabriek.recipe_execution_option(recipe_version_id,parameter_id,code,name,target_value,process_lower,process_upper) VALUES ($1,$2,'WARM','Warm mengen',68,63,72)", [wzVer, wzPar1]);
+  const [{ id: wzIns }] = await q("INSERT INTO fabriek.recipe_instruction(recipe_version_id,procedural_element_id,code,position,instruction_text,confirmation_required) VALUES ($1,$2,'I2',1,'Fictief: matrijs voorverwarmen',false) RETURNING id", [wzVer, wzPh[1]]);
+  await q("INSERT INTO fabriek.recipe_instruction_adjustment(recipe_version_id,instruction_id) VALUES ($1,$2)", [wzVer, wzIns]);
   const [{ id: wzRel }] = await q("INSERT INTO fabriek.recipe_release(master_recipe_id,recipe_version_id,round_id,effective_from,released_at,released_by,reason) VALUES ($1,$2,gen_random_uuid(),'2026-01-01T00:00:00Z','2026-01-01T00:00:00Z',$3,'Fictief') RETURNING id", [wzRec, wzVer, wpPlanner]);
   await db.query("COMMIT");
   // Planning, vrijgave en start via de echte API (persoonlijke transacties).
@@ -682,6 +686,53 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   check("Database: meting met receptgrens en vastgelegde receptwaarden van de geldende revisie",
     meting && meting.setting === "65" && meting.gemeten === "75" && meting.markering === "buiten_grens" && meting.grens_max === "70" && meting.doel === "65" && meting.revision === 2, JSON.stringify(meting));
   await shot("13-invoer-control-recipe");
+
+  console.log("\nUitvoeringskeuze en aanpasbare instructie (#149, C7 klasse 1 en 2)");
+  const wzJob2 = await apiCall(tPl, "POST", "/work-planning/jobs", { work_request_id: wzLot.id, recipe_release_id: wzRel, planned_quantity: "1000", measurement_unit_id: wpKg,
+    planned_start: new Date(Date.now() - 3600e3).toISOString(), planned_end: new Date(Date.now() + 7 * 3600e3).toISOString(), sequence: 2 });
+  const wzVrij2 = await apiCall(tSv, "POST", "/work-planning/releases", { request_id: crypto.randomUUID(), job_order_ids: [wzJob2.id], expected_released_ids: [wzJob2.id], rush: false, reason: null, valid_until: null, password: "demo" });
+  const wzNr2 = wzVrij2.items[0].batchnummer;
+  await page.goto(`${BASIS}/invoer/#/stap/${encodeURIComponent(s1.code)}`);
+  const keuzeRij = page.locator("li.rij", { hasText: wzNr2 });
+  await keuzeRij.getByRole("button", { name: "Uitvoeringskeuze" }).waitFor();
+  check("Batch die nog moet starten toont de knop Uitvoeringskeuze", (await page.locator("li.rij", { hasText: wzNr }).getByRole("button", { name: "Uitvoeringskeuze" }).count()) === 0);
+  await keuzeRij.getByRole("button", { name: "Uitvoeringskeuze" }).click();
+  check("Keuze toont alleen vooraf goedgekeurde opties met waarden",
+    (await dialoog().getByLabel(/^Temperatuur \(TEMP\)/).innerText()).includes("Warm mengen: doel 68 · procesgrens 63 tot 72 °C"), await dialoog().getByLabel(/^Temperatuur \(TEMP\)/).innerText());
+  await dialoog().getByLabel(/^Temperatuur \(TEMP\)/).selectOption("WARM");
+  await dialoog().getByLabel(/^Opmerking/).fill("Fictief: koude grondstof");
+  await dialoog().getByRole("button", { name: "Keuze vastleggen" }).click();
+  await page.locator("#melding", { hasText: "Keuze vastgelegd" }).waitFor();
+  await page.locator("li.rij", { hasText: wzNr2 }).locator(".label", { hasText: "Keuze TEMP: Warm mengen" }).waitFor();
+  const [k1] = await q(`SELECT c.change_class,c.status,c.reason,g.gebruikersnaam,
+      (SELECT l.target_value::text FROM fabriek.control_recipe_parameter_limit l JOIN fabriek.control_recipe_parameter p ON p.id=l.parameter_id
+        WHERE p.revision_id=fabriek.control_recipe_current_revision(c.batch_id) AND p.code='TEMP' AND l.category='target') AS doel
+    FROM fabriek.control_recipe_change c JOIN fabriek.batch b ON b.id=c.batch_id JOIN fabriek.gebruiker g ON g.id=c.requested_by WHERE b.batchnummer=$1`, [wzNr2]);
+  check("Database: klasse 1 direct actief op naam van de operator, doelwaarde uit de keuze",
+    k1 && k1.change_class === 1 && k1.status === "activated" && k1.gebruikersnaam === "operator.a" && k1.doel === "68" && k1.reason.includes("koude grondstof"), JSON.stringify(k1));
+  await shot("14-invoer-uitvoeringskeuze");
+
+  await page.evaluate(() => localStorage.clear());
+  await inloggen("ploegleider1");
+  await page.goto(`${BASIS}/portaal/#/productie/receptwijzigingen`);
+  await page.getByRole("heading", { name: "Wijzigingen Control Recipe" }).waitFor();
+  await page.getByRole("button", { name: new RegExp("^" + wzNr) }).click();
+  await ctxBlok.getByRole("heading", { name: `CR-${wzNr} · actuele revisie 3` }).waitFor();
+  const insRij = ctxBlok.locator("tr", { hasText: "I2 · instructietekst" });
+  check("Aanpasbare instructie als klasse 2 zonder goedkeuring", (await insRij.innerText()).includes("Geen (recept staat het toe)") && (await insRij.innerText()).includes("Fictief: matrijs voorverwarmen"));
+  await insRij.getByRole("button", { name: "Wijzigen" }).click();
+  check("Dialoog toont de huidige instructietekst", (await dialoog().getByLabel("Nieuwe instructietekst").inputValue()) === "Fictief: matrijs voorverwarmen");
+  await dialoog().getByLabel("Nieuwe instructietekst").fill("Fictief: matrijs 10 minuten voorverwarmen");
+  await dialoog().getByLabel("Reden").fill("Fictief: verduidelijking na overdracht");
+  await dialoog().getByLabel("Je wachtwoord (bevestiging)").fill("demo");
+  await dialoog().getByRole("button", { name: "Aanvragen" }).click();
+  await page.locator("#melding", { hasText: "Aangepast: nieuwe revisie 4" }).waitFor();
+  const [k2] = await q(`SELECT (SELECT i->>'text' FROM jsonb_array_elements(r.instructions) i WHERE i->>'code'='I2') AS tekst, r.baseline,
+      (SELECT instruction_text FROM fabriek.recipe_instruction WHERE id=$2) AS mbr
+    FROM fabriek.control_recipe_revision r JOIN fabriek.control_recipe c ON c.id=r.control_recipe_id JOIN fabriek.batch b ON b.id=c.batch_id
+    WHERE b.batchnummer=$1 AND r.revision=4`, [wzNr, wzIns]);
+  check("Database: nieuwe revisie met aangepaste instructie; Master Recipe ongewijzigd",
+    k2 && k2.tekst === "Fictief: matrijs 10 minuten voorverwarmen" && k2.baseline === "change" && k2.mbr === "Fictief: matrijs voorverwarmen", JSON.stringify(k2));
 } catch (e) {
   console.log("  AFGEBROKEN", e.message.split("\n").slice(0, 8).join(" | "));
   await shot("fout").catch(() => {});

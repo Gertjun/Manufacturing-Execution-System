@@ -837,3 +837,12 @@ Opdrachtgever akkoord (29 november 2026): #149 wordt vóór de productiepilot ge
 - Pas daarna openen klasse 1 en 2 in de matrix van §15, met dezelfde eisen als C7: reden, wachtwoord waar aangewezen, nieuwe revisie of onveranderlijk event, geen retrospectieve wijziging.
 - Onderdeel van fase 6; geen pilot zonder #149.
 
+## D126 – Uitwerking klasse 1 en 2 (#149) (29 november 2026)
+
+Uitwerking van D125 binnen het mandaat; volledige regels in [docs/mes/CONTROL-RECIPE-EXECUTION.md](docs/mes/CONTROL-RECIPE-EXECUTION.md) §17. Geen nieuwe rollen of permissions.
+
+- Klasse 1 = vooraf goedgekeurde keuze per numerieke parameter met volledige waarden voor doelwaarde, bedieningstolerantie en procesgrens, in dezelfde vorm als het recept; specificatie- en regelgrenzen horen er niet bij. Alternatieve materialen en procedurepaden niet in deze stap (vervanging blijft klasse 4).
+- Klasse 1 kiest de uitvoerder met `execution.start` en de kwalificaties die de Control Recipe voor die receptfase eist; persoonlijk ingelogd, geen wachtwoord, geen goedkeuring. Al vanaf de werkvrijgave tot de start van de stap (anders kan de eerste stap nooit een keuze hebben); de startbaseline neemt de laatste revisie sinds de actieve vrijgave over. Een nieuwe werkvrijgave begint weer bij het recept.
+- Klasse 2 = aanpasbare instructie bij een receptfase, gemarkeerd in het masterrecept; alleen de tekst, door de Shift Supervisor met reden en wachtwoord, alleen bij een gestarte batch en zolang de stap niet gestart is; geen goedkeuring.
+- Beide direct actief als revisie `change` in dezelfde aanvraagtabel als klasse 3/4; niet zolang een aanvraag van klasse 3/4 openstaat.
+- Herzien als de pilot andere soorten keuzes nodig blijkt te hebben.

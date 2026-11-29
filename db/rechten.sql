@@ -1095,6 +1095,16 @@ BEGIN
  END IF;
 END $$;
 
+-- 0181: uitvoeringskeuzes en aanpasbare instructies (#149): conceptbeheer, keuze door de uitvoerder en keuzelijst voor het invoerscherm.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=181) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.recipe_execution_options_list(uuid),fabriek.recipe_set_instruction_adjustable(uuid,integer,uuid,boolean),
+     fabriek.recipe_save_execution_option(uuid,integer,uuid,uuid,text,text,jsonb),fabriek.recipe_delete_execution_option(uuid,integer,uuid),
+     fabriek.control_recipe_option_select(uuid,uuid,text,text,text),fabriek.control_recipe_options_for_step(text) TO mes_app;
+ END IF;
+END $$;
+
 -- D100: controleer de geïnstalleerde SECURITY DEFINER-interface, niet alleen broncode.
 -- Een afwijkende eigenaar wordt niet automatisch gewijzigd: IT moet dit beoordelen.
 DO $$

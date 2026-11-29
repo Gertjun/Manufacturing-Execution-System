@@ -146,14 +146,14 @@ Scope zoals de werkvrijgave: gebied van het work request en product van de produ
 
 | Wat verandert | Klasse | Aanvraag | Goedkeuring (allemaal vereist) |
 |---|---|---|---|
-| Keuze binnen vooraf goedgekeurde receptmogelijkheden | 1 | Gekwalificeerde operator | Geen. **Nog niet beschikbaar:** het masterrecept kent nog geen vooraf goedgekeurde keuzes (geweigerd) |
-| Instructietekst | 2 | Shift Supervisor, reden + wachtwoord | Geen, alleen als het recept dat per instructie toestaat. **Nog niet beschikbaar:** het masterrecept kent die markering nog niet (geweigerd) |
+| Keuze binnen vooraf goedgekeurde receptmogelijkheden | 1 | Gekwalificeerde operator | Geen. Uitgewerkt in §17 (#149) |
+| Instructietekst | 2 | Shift Supervisor, reden + wachtwoord | Geen, alleen als het recept dat per instructie toestaat. Uitgewerkt in §17 (#149) |
 | Doelwaarde, bedieningstolerantie of procesgrens van een niet-kritische parameter; geplande materiaalhoeveelheid | 3 | Shift Supervisor, reden + wachtwoord | `engineering_approver` + wachtwoord |
 | Specificatiegrens of statistische regelgrens | 4 | Shift Supervisor, reden + wachtwoord | `quality_approver` + wachtwoord |
 | Doelwaarde, bedieningstolerantie of procesgrens van een kritische parameter; vervanging van het materiaal (andere materiaalversie) | 4 | Shift Supervisor, reden + wachtwoord | `quality_approver` én `engineering_approver` (procesinhoudelijke impact), elk + wachtwoord |
 | Al het andere: eenheden, datatype, structuur, stappen, verplicht/kritisch, geplande batchhoeveelheid, personeel, middelen, veiligheidsgrenzen | 5 | Niet via deze functie | — |
 
-Klasse 1 en 2 blijven veilig dicht tot het masterrecept die mogelijkheden onder MOC kan vastleggen (vervolgpunt #149 in de ROADMAP); dan pas in deze matrix openzetten.
+Klasse 1 en 2 waren tot #149 dicht; het masterrecept legt ze nu onder MOC vast en ze zijn open volgens §17 (migratie 0181).
 
 **Regels.**
 - Alleen bij een gestarte batch met Control Recipe (job order `in_execution`). Vóór de start: intrekken en opnieuw vrijgeven (C1).
@@ -183,3 +183,33 @@ Klasse 1 en 2 blijven veilig dicht tot het masterrecept die mogelijkheden onder 
 
 **Testscenario's (F6-120-M):** grens en markering uit de Control Recipe; receptwaarden vastgelegd en apart van de instelling; bedieningstolerantie; correctie houdt receptwaarden; ongekoppeld veld ongewijzigd; projectie per registratie, leeg zonder Control Recipe; onveranderlijk; geen directe tabeltoegang. API-test en Chrome-test planning (invoerscherm toont revisie en receptwaarden, markering tijdens typen, opgeslagen meting).
 
+
+## 17. Uitwerking #149: vooraf goedgekeurde uitvoeringskeuzes en aanpasbare instructies (C7 klasse 1 en 2)
+
+Vastgelegd vóór de DDL (29 november 2026, D125/D126). Bouwt op §15; dezelfde aanvraagtabel, vingerafdruk, audit en revisieregels. Geen nieuwe rollen of permissions.
+
+**In het masterrecept (onder MOC).** Twee nieuwe soorten receptinhoud per revisie, alleen in concept wijzigbaar (zelfde slot, wijzigingsteller en audit als de overige inhoud), opgenomen in de MOC-vergelijking en, zodra ze bestaan, in de beoordelingsmomentopname (revisies zonder deze inhoud houden exact dezelfde momentopname):
+- *Aanpasbare instructie* (`recipe_instruction_adjustment`): markering per instructie dat de Shift Supervisor de tekst na vrijgave van de batch mag aanpassen (niet-kritische instructie). Zonder markering is een instructie niet aanpasbaar. Vergelijking onder Instructies.
+- *Uitvoeringskeuze* (`recipe_execution_option`): een vooraf goedgekeurd alternatief voor een numerieke parameter, met code, naam en volledige waarden voor doelwaarde, bedieningstolerantie en procesgrens. Een keuze heeft precies dezelfde grenssoorten (en binnen een grenssoort dezelfde ingevulde waarden) als de parameter; specificatie- en statistische regelgrenzen horen niet bij een keuze en blijven gelijk. Vergelijking onder Procesparameters.
+
+**Vrijgaveblokkades** (receptvrijgave): keuze bij een niet-numerieke parameter of een parameter zonder receptfase met processtap; keuze die niet (meer) dezelfde vorm heeft als de grenzen van de parameter; ondergrens boven bovengrens; doelwaarde buiten de eigen procesgrens of bedieningstolerantie; waarde buiten de specificatiegrens van de parameter; geheel getal vereist maar niet gegeven. De guard geeft dezelfde fouten direct bij het opslaan.
+
+**In de Control Recipe.** Bij iedere vrijgavebaseline legt de database vast welke instructies aanpasbaar zijn (`adjustable` per instructie) en welke keuzes er zijn (`control_recipe_execution_option`: bronwaarden uit het masterrecept en de omgerekende waarden, met dezelfde omrekening als de grenssoort van de parameter, vast of lineair). Start- en wijzigingsrevisies nemen dit ongewijzigd over. Onveranderlijk.
+
+**Klasse 1 — uitvoeringskeuze.**
+- Wie: de uitvoerder van de stap, met `execution.start` in de scope van de batch en met geldige kwalificaties die de Control Recipe voor die receptfase (en de hele batch) eist, op het moment van de keuze. Geen wachtwoord; wel persoonlijk ingelogd. Opmerking optioneel.
+- Wanneer: vanaf de werkvrijgave (job order vrijgegeven of in uitvoering), zolang de stap van de receptfase nog niet gestart is en het gekoppelde veld geen meting heeft. Een keuze vóór de batchstart komt mee in de startbaseline (de startbaseline neemt de laatste revisie sinds de actieve vrijgave over). Een nieuwe werkvrijgave begint opnieuw bij het recept.
+- Wat: de doelwaarde, bedieningstolerantie en procesgrens van de parameter krijgen de waarden van de keuze (bronwaarde en omgerekende waarde). Alleen keuzes uit de Control Recipe; geen vrije invoer. Een andere keuze maken mag zolang de stap niet gestart is (nieuwe revisie per keuze).
+- Vastgelegd als activated aanvraag in `control_recipe_change` (klasse 1, `execution_option`, geen goedkeuringen) met oude en nieuwe waarden, keuzecode, uitvoerder en tijd; nieuwe revisie `change`.
+
+**Klasse 2 — aanpasbare instructie.**
+- Wie: Shift Supervisor (`control_recipe.change.request`), met reden en wachtwoord. Geen goedkeuring.
+- Wanneer: bij een gestarte batch (zoals C7: na start), alleen voor een instructie die in de Control Recipe als aanpasbaar is vastgelegd, zolang de stap van de receptfase nog niet gestart is. Alleen instructies bij een receptfase kunnen als aanpasbaar worden gemarkeerd.
+- Wat: alleen de tekst; bevestigingsplicht, volgorde en element blijven. Nieuwe revisie `change`; de oorspronkelijke tekst blijft in het masterrecept en in de aanvraag.
+- Zichtbaar maken van instructies in het invoerscherm hoort bij #121; de API levert de actuele instructies al in de Control Recipe.
+
+**Gemeenschappelijk.** Geen keuze of aanpassing zolang er een open aanvraag (klasse 3/4) voor dezelfde Control Recipe loopt (geen gelijktijdige wijzigingen). Klasse 2, 3 en 4 alleen bij een gestarte batch; klasse 1 al vanaf de werkvrijgave, omdat de keuze vóór de start van de stap valt (ook bij de eerste stap). Klasse 5 blijft dicht. Een keuze of wijziging en de start van een stap kruisen elkaar niet: de wijzigingsfuncties nemen een exclusief slot op job order en Control Recipe (in die volgorde); een stapstart wacht daarop via de job order (batchstatus) en neemt daarnaast expliciet een gedeeld slot op de Control Recipe, zodat dit niet van de batchtrigger afhangt. Test F6-149-E05 met twee verbindingen. Afwijkende meetwaarden blijven gewone registraties.
+
+**Niet in deze stap.** Alternatieve materialen als vooraf goedgekeurde keuze (nu klasse 4); keuzes zonder parameter (bijvoorbeeld alternatieve procedurepaden); tonen van instructies in het invoerscherm (#121).
+
+**Testscenario's (F6-149).** Markering en keuze alleen in concept, in vergelijking en momentopname (en revisies zonder deze inhoud ongewijzigd); vorm-, grens- en specificatieblokkades; Control Recipe legt aanpasbaarheid en keuzes vast, ook lineair omgerekend; klasse 1 door gekwalificeerde uitvoerder vóór en na batchstart, startbaseline neemt de keuze over, registratie gebruikt de gekozen grenzen; geweigerd zonder bevoegdheid, zonder kwalificatie, na start van de stap, met onbekende of gelijke keuze, bij open aanvraag; klasse 2 door Shift Supervisor met reden en wachtwoord, geweigerd voor niet-aanpasbare instructie, door operator, met verkeerd wachtwoord en na start van de stap; idempotent bij herhaald verzoek-ID; slot tussen keuze en stapstart; Master Recipe ongewijzigd; geen directe tabeltoegang.

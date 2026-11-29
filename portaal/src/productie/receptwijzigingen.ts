@@ -5,7 +5,8 @@ import { tabel } from "../kwaliteit/schermen";
 // #120.6 (D124/C7): gecontroleerde wijzigingen van een gestarte Control Recipe. Eén scherm voor
 // aanvragers (Manufacturing Operations) en goedkeurders (Process Engineering, Kwaliteit). Alles wat
 // mag, bepaalt de database: klasse, vereiste goedkeuringen, vingerafdruk en of een onderdeel nog
-// niet is uitgevoerd. Matrix in docs/mes/CONTROL-RECIPE-EXECUTION.md §15.
+// niet is uitgevoerd. Matrix in docs/mes/CONTROL-RECIPE-EXECUTION.md §15; klasse 1 en 2 in §17 (#149):
+// een aanpasbare instructie (klasse 2) is direct actief; uitvoeringskeuzes (klasse 1) maakt de uitvoerder in het invoerscherm.
 
 type Rol = "engineering" | "quality";
 type Waarde = Record<string, string | null>;
@@ -34,9 +35,17 @@ const KLASSE: Record<number, string> = { 1: "1 · uitvoeringskeuze binnen het re
   3: "3 · procesparameter of geplande hoeveelheid", 4: "4 · kwaliteitsimpact of materiaalvervanging", 5: "5 · niet wijzigbaar of veiligheidsgrens" };
 
 const onderdeelNaam = (kind: string, code: string, cat: string | null) =>
-  kind === "parameter_limit" ? `${code} · ${SOORT[cat ?? ""] ?? cat}` : kind === "material_quantity" ? `${code} · geplande hoeveelheid` : `${code} · materiaal`;
+  kind === "parameter_limit" ? `${code} · ${SOORT[cat ?? ""] ?? cat}` : kind === "material_quantity" ? `${code} · geplande hoeveelheid`
+  : kind === "instruction" ? `${code} · instructietekst` : kind === "execution_option" ? `${code} · uitvoeringskeuze` : `${code} · materiaal`;
 function waardeTekst(kind: string, w: Waarde, eenheid: string | null, kandidaten?: Kandidaat[] | null): string {
   const e = eenheid ? " " + eenheid : "";
+  if (kind === "instruction") return w.text ?? "";
+  if (kind === "execution_option") {
+    const grenzen = (w.limits ?? w) as unknown as Record<string, Waarde>;
+    const delen = Object.entries(grenzen).filter(([, v]) => v && typeof v === "object")
+      .map(([cat, v]) => `${SOORT[cat] ?? cat} ${v.target_value != null ? v.target_value : `${v.lower_value ?? "–"} tot ${v.upper_value ?? "–"}`}${e}`);
+    return (w.option_name ? `keuze ${w.option_name}: ` : "") + delen.join(" · ");
+  }
   if (kind === "parameter_limit") {
     if (w.target_value != null) return w.target_value + e;
     return `${w.lower_value ?? "–"} tot ${w.upper_value ?? "–"}${e}`;
@@ -51,7 +60,9 @@ async function nieuweWaarde(o: Pick<Onderdeel, "item_kind" | "item_code" | "limi
   titel: string, reden?: string): Promise<{ waarde: Waarde; reden: string; klasse: number; wachtwoord: string } | null> {
   const getal = (naam: string, label: string, oud: string | null | undefined) => oud == null ? [] :
     [{ naam, label: `${label} (nu ${oud}${o.unit ? " " + o.unit : ""})`, type: "getal" }];
-  const velden = o.item_kind === "parameter_limit"
+  const velden = o.item_kind === "instruction"
+    ? [{ naam: "text", label: "Nieuwe instructietekst", type: "tekstvak", maxLengte: 10000, waarde: o.old_value.text ?? "" }]
+    : o.item_kind === "parameter_limit"
     ? [...getal("target_value", "Nieuwe doelwaarde", o.old_value.target_value), ...getal("lower_value", "Nieuwe ondergrens", o.old_value.lower_value),
        ...getal("upper_value", "Nieuwe bovengrens", o.old_value.upper_value)]
     : o.item_kind === "material_quantity"
@@ -59,14 +70,14 @@ async function nieuweWaarde(o: Pick<Onderdeel, "item_kind" | "item_code" | "limi
     : [{ naam: "material_version_id", label: "Vervangend materiaal (zelfde eenheid)",
          opties: [["", "Maak een keuze"] as [string, string], ...(o.candidates ?? []).map(k => [k.id, `${k.code} rev. ${k.revision} · ${k.name}`] as [string, string])] }];
   const r = await vraag(titel, [...velden,
-    { naam: "klasse", label: "Klasse van de wijziging", opties: [["", "Maak een keuze"], ...[3, 4].map(k => [String(k), KLASSE[k]] as [string, string])],
+    { naam: "klasse", label: "Klasse van de wijziging", opties: [["", "Maak een keuze"], ...[2, 3, 4].map(k => [String(k), KLASSE[k]] as [string, string])],
       waarde: String(o.change_class), hint: "De database toetst de klasse; bij een afwijking wordt niets aangevraagd." },
     { naam: "reden", label: "Reden", type: "tekstvak", maxLengte: 2000, waarde: reden },
     { naam: "wachtwoord", label: "Je wachtwoord (bevestiging)", type: "password" }], "Aanvragen",
     "Een afwijkende meting of ander materiaalgebruik leg je gewoon vast bij de uitvoering; dat is geen receptwijziging.");
   if (!r) return null;
   const komma = (v: string | undefined) => v === undefined || v === "" ? null : v.replace(",", ".");
-  const waarde: Waarde = o.item_kind === "parameter_limit"
+  const waarde: Waarde = o.item_kind === "instruction" ? { text: r.text } : o.item_kind === "parameter_limit"
     ? { target_value: komma(r.target_value), lower_value: komma(r.lower_value), upper_value: komma(r.upper_value) }
     : o.item_kind === "material_quantity" ? { quantity: komma(r.quantity) ?? "" } : { material_version_id: r.material_version_id };
   return { waarde, reden: r.reden, klasse: Number(r.klasse), wachtwoord: r.wachtwoord };
@@ -90,9 +101,10 @@ export async function receptwijzigingen(alleen_open = true, batch_id?: string): 
       const r = await nieuweWaarde(o, (vervangt ? "Aanvraag aanpassen · " : "Wijziging aanvragen · ") + onderdeelNaam(o.item_kind, o.item_code, o.limit_category), vervangt?.reason);
       if (!r) return;
       try {
-        await stuur("POST", "/control-recipe-changes", { id: crypto.randomUUID(), batch_id: b.batch_id, item_kind: o.item_kind, item_code: o.item_code,
+        const uit = await stuur<{ status: string; revision?: number }>("POST", "/control-recipe-changes", { id: crypto.randomUUID(), batch_id: b.batch_id, item_kind: o.item_kind, item_code: o.item_code,
           limit_category: o.limit_category, change_class: r.klasse, new_value: r.waarde, reason: r.reden, supersedes_id: vervangt?.id ?? null, password: r.wachtwoord });
-        melding(vervangt ? "Aangepaste aanvraag ingediend; opnieuw goedkeuren" : "Wijziging aangevraagd", "ok");
+        melding(uit.status === "activated" ? `Aangepast: nieuwe revisie ${uit.revision}`
+          : vervangt ? "Aangepaste aanvraag ingediend; opnieuw goedkeuren" : "Wijziging aangevraagd", "ok");
         await opnieuw();
       } catch (e) { fout(e); }
     };
@@ -131,7 +143,7 @@ export async function receptwijzigingen(alleen_open = true, batch_id?: string): 
         + `${a.element_code ? " · receptfase " + a.element_code : ""}${a.processtap_code ? " · processtap " + a.processtap_code : ""}`),
       h("p", { class: "wijziging-waarden" }, h("strong", {}, "Van "), waardeTekst(a.item_kind, a.old_value, a.unit), h("strong", {}, " naar "), waardeTekst(a.item_kind, a.new_value, a.unit)),
       h("p", {}, `Reden: ${a.reason}`),
-      h("p", { class: "sub" }, `Aangevraagd door ${a.requested_by} op ${tijd(a.requested_at)} · goedkeuring nodig: ${a.required_approvals.map(r => ROL[r]).join(" en ")}`),
+      h("p", { class: "sub" }, `Aangevraagd door ${a.requested_by} op ${tijd(a.requested_at)} · goedkeuring nodig: ${a.required_approvals.length ? a.required_approvals.map(r => ROL[r]).join(" en ") : "geen (vooraf toegestaan in het recept)"}`),
       a.decisions.length ? h("ul", { class: "besluiten" }, a.decisions.map(d =>
         h("li", {}, `${ROL[d.role]}: ${d.decision === "approved" ? "goedgekeurd" : "afgewezen"} door ${d.by} op ${tijd(d.at)}${d.reason ? " · " + d.reason : ""}`))) : null,
       a.status !== "requested" ? h("p", { class: "sub" }, `${STATUS[a.status]}${a.closed_by ? " door " + a.closed_by : ""} op ${tijd(a.closed_at)}`
@@ -150,7 +162,7 @@ export async function receptwijzigingen(alleen_open = true, batch_id?: string): 
         onderdeelNaam(o.item_kind, o.item_code, o.limit_category),
         waardeTekst(o.item_kind, o.old_value, o.unit, o.candidates),
         String(o.change_class),
-        o.required_approvals.map(r => ROL[r]).join(" + "),
+        o.required_approvals.length ? o.required_approvals.map(r => ROL[r]).join(" + ") : "Geen (recept staat het toe)",
         o.processtap_code ?? "hele batch",
         o.executed ? h("span", { class: "sub" }, "Al in uitvoering")
           : c.open_change_id ? "" : h("button", { class: "knop", onclick: () => aanvragenVoor(c, o) }, "Wijzigen")])));

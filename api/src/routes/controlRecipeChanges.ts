@@ -44,7 +44,7 @@ const routes: FastifyPluginAsyncTypebox = async app => {
     async req => fn(req, "SELECT control_recipe_change_context($1) AS data", [req.params.id]));
 
   app.post("/", { preHandler: personalSession, schema: { tags,
-    description: "Aanvragen (Shift Supervisor). De database bepaalt de klasse; een afwijkende opgave wordt geweigerd. "
+    description: "Aanvragen (Shift Supervisor). De database bepaalt de klasse; een afwijkende opgave wordt geweigerd. Klasse 2 (aanpasbare instructie) is direct actief. "
       + "supersedes_id: aangepaste versie van je eigen open aanvraag (opnieuw volledig goedkeuren). Herhaald id geeft de vastgelegde aanvraag terug.",
     body: Type.Object({ id: Id, batch_id: Id,
       item_kind: Type.Union([Type.Literal("parameter_limit"), Type.Literal("material_quantity"), Type.Literal("material_substitution"), Type.Literal("instruction")]),
@@ -60,6 +60,19 @@ const routes: FastifyPluginAsyncTypebox = async app => {
       return confirmed(await fn<{ status: string }>(req, "SELECT control_recipe_change_request_confirmed($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10) AS data",
         [b.id, b.batch_id, b.item_kind, b.item_code, b.limit_category, b.change_class, JSON.stringify(b.new_value), b.reason, b.supersedes_id, b.password]));
     });
+
+  // #149 klasse 1: de uitvoerder kiest een vooraf goedgekeurde keuze vóór de start van de stap (geen aanvraag, geen goedkeuring).
+  app.get("/options", { preHandler: personalSession, schema: { tags,
+    description: "Batches die in deze stap nog moeten starten, met de vooraf goedgekeurde keuzes van hun parameters in deze stap.",
+    querystring: Type.Object({ stap: Type.String({ minLength: 1, maxLength: 100 }) }, strict), response: { 200: Type.Array(Data) } } },
+    async req => fn(req, "SELECT control_recipe_options_for_step($1) AS data", [req.query.stap]));
+  app.post("/options", { preHandler: personalSession, schema: { tags,
+    description: "Uitvoeringskeuze vastleggen (execution.start en de vereiste kwalificaties). Herhaald id geeft de vastgelegde keuze terug.",
+    body: Type.Object({ id: Id, batch_id: Id, parameter_code: Type.String({ minLength: 1, maxLength: 100 }),
+      option_code: Type.String({ minLength: 1, maxLength: 40 }), remark: Type.Union([Type.String({ maxLength: 1000 }), Type.Null()]) }, strict),
+    response: { 200: Status } } },
+    async req => fn(req, "SELECT control_recipe_option_select($1,$2,$3,$4,$5) AS data",
+      [req.body.id, req.body.batch_id, req.body.parameter_code, req.body.option_code, req.body.remark]));
 
   app.post("/:id/approve", { preHandler: personalSession, schema: { tags, params: Params,
     description: "Goedkeuren namens Engineering of Quality op exact de vingerafdruk. Na de laatste vereiste goedkeuring volgt hercontrole en activering (nieuwe revisie) of verval.",

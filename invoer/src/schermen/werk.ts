@@ -346,8 +346,9 @@ export async function stapScherm(code: string) {
     vers = false;
   }
   w = pasAan(s, w, await lokaleAanpassingen());
-  const [plan, voorstellen, stil, teKeuren] = await Promise.all([planVandaag(code), s.is_lot_stap ? openVoorstellen() : Promise.resolve([]), lopendeStilstand(code),
-    s.velden.some((v) => v.gemeten_door === "kwaliteit") ? keuringen(code) : Promise.resolve([] as KeuringRij[])]);
+  const [plan, voorstellen, stil, teKeuren, keuzes] = await Promise.all([planVandaag(code), s.is_lot_stap ? openVoorstellen() : Promise.resolve([]), lopendeStilstand(code),
+    s.velden.some((v) => v.gemeten_door === "kwaliteit") ? keuringen(code) : Promise.resolve([] as KeuringRij[]),
+    s.soort === "proces" && !s.is_lot_stap && vers ? uitvoeringskeuzes(code) : Promise.resolve([] as KeuzeBatch[])]);
   // Wat vandaag gepland is eerst, in de volgorde van de planning.
   const plek = new Map(plan.map((p) => [p.nummer, p.volgorde]));
   w.wachtend.sort((a, b) => (plek.get(a.nummer) ?? 1e6) - (plek.get(b.nummer) ?? 1e6));
@@ -396,6 +397,13 @@ export async function stapScherm(code: string) {
                   h("div", { class: "rij-info" }, x.herbewerking
                     ? [x.product, `Terug naar deze stap: ${x.herbewerking}`].filter(Boolean).join(" · ")
                     : [x.product, eerste ? "Nog niet gestart" : x.sinds ? `Klaar sinds ${tijd(x.sinds)}` : ""].filter(Boolean).join(" · "))),
+                (() => {
+                  const k = keuzes.find(b => b.batchnummer === x.nummer);
+                  if (!k || !kanStarten(x.product)) return null;
+                  const gemaakt = k.parameters.filter(p => p.chosen).map(p => `${p.code}: ${p.options.find(o => o.code === p.chosen)?.name ?? p.chosen}`);
+                  return h("div", { class: "rij-keuze" }, gemaakt.length ? h("span", { class: "label label-plan" }, `Keuze ${gemaakt.join(", ")}`) : null,
+                    h("button", { class: "knop", onclick: () => keuzeMaken(k, opnieuw) }, "Uitvoeringskeuze"));
+                })(),
                 !kanStarten(x.product) || s.is_lot_stap ? null : h(
                   "button",
                   {
@@ -440,6 +448,40 @@ export async function stapScherm(code: string) {
     melding(`${code} gestart`, "ok");
     location.hash = `#/reg/${reg.id}`;
   });
+}
+
+// #149 (C7 klasse 1): vooraf goedgekeurde uitvoeringskeuzes uit de Control Recipe, te kiezen vóór de start van de stap.
+interface KeuzeGrens { category: string; target_value: string | null; lower_value: string | null; upper_value: string | null }
+interface KeuzeParameter { code: string; name: string; unit: string | null; chosen: string | null; options: { code: string; name: string; limits: KeuzeGrens[] }[] }
+interface KeuzeBatch { batch_id: string; batchnummer: string; open_change: boolean; parameters: KeuzeParameter[] }
+const getalTekst = (v: string | null) => v === null ? "–" : String(Number(v)).replace(".", ",");
+const SOORT_KORT: Record<string, string> = { target: "doel", operating_tolerance: "tolerantie", process_limit: "procesgrens" };
+const VOLGORDE = ["target", "operating_tolerance", "process_limit"];
+const grensTekst = (g: KeuzeGrens[], eenheid: string | null) => [...g].sort((a, b) => VOLGORDE.indexOf(a.category) - VOLGORDE.indexOf(b.category)).map(x => `${SOORT_KORT[x.category] ?? x.category} `
+  + (x.category === "target" ? getalTekst(x.target_value) : `${getalTekst(x.lower_value)} tot ${getalTekst(x.upper_value)}`)).join(" · ") + (eenheid ? ` ${eenheid}` : "");
+async function uitvoeringskeuzes(code: string): Promise<KeuzeBatch[]> {
+  try { return await stuur<KeuzeBatch[]>("GET", `/control-recipe-changes/options?stap=${encodeURIComponent(code)}`); } catch { return []; }
+}
+async function keuzeMaken(b: KeuzeBatch, opnieuw: () => void) {
+  if (b.open_change) { melding("Er loopt een wijzigingsaanvraag voor deze batch; kies na de afhandeling", "fout"); return; }
+  const r = await vraag(`Uitvoeringskeuze ${b.batchnummer}`, [
+    ...b.parameters.map(p => ({ naam: p.code, label: `${p.name} (${p.code})`, waarde: p.chosen ?? "",
+      opties: [["", p.chosen ? "Huidige keuze houden" : "Recept zoals vrijgegeven"] as [string, string],
+        ...p.options.map(o => [o.code, `${o.name}: ${grensTekst(o.limits, p.unit)}`] as [string, string])], optioneel: true })),
+    { naam: "opmerking", label: "Opmerking", type: "tekstvak", maxLengte: 1000, optioneel: true }],
+    "Keuze vastleggen", "Alleen vooraf goedgekeurde keuzes uit het recept. De keuze geldt voor deze batch en kan tot de start van de stap nog anders.");
+  if (!r) return;
+  const gekozen = b.parameters.filter(p => r[p.code] && r[p.code] !== p.chosen);
+  if (!gekozen.length) { melding("Geen nieuwe keuze gemaakt", "info"); return; }
+  try {
+    for (const p of gekozen)
+      await stuur("POST", "/control-recipe-changes/options", { id: nieuwId(), batch_id: b.batch_id, parameter_code: p.code, option_code: r[p.code],
+        remark: r.opmerking?.trim() || null });
+    melding("Keuze vastgelegd", "ok");
+  } catch (e) {
+    melding(e instanceof GeenVerbinding ? "Een keuze vastleggen kan alleen met verbinding" : (e as Error).message, "fout");
+  }
+  opnieuw();
 }
 
 /** Met verbinding meteen controleren of een nummer al bestaat; zonder verbinding controleert de server later. */
