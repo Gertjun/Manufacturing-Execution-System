@@ -7,7 +7,7 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
-- #120.2a: migratie 0172 — per receptrevisie koppelen welke receptfase in welke processtap wordt uitgevoerd en welke parameter in welk invoerveld wordt geregistreerd. De database legt de stap- en velddefinitie vast op het moment van koppelen, weigert stappen buiten de productroute, tekstparameters, afwijkende eenheden en velden van een andere stap, en neemt de koppelingen mee in de MOC-vergelijking en de beoordeling. Nog geen vrijgaveblokkade of scherm. Lokaal 2189/2189 databaseregels.
+- #120.2a: migratie 0172 — per receptrevisie koppelen welke receptfase in welke processtap wordt uitgevoerd en welke parameter in welk invoerveld wordt geregistreerd. De database legt de stap- en velddefinitie vast op het moment van koppelen, weigert stappen buiten de productroute, tekstparameters, afwijkende eenheden en velden van een andere stap, en neemt de koppelingen mee in de MOC-vergelijking en de beoordeling. Migratie 0173 corrigeert twee fouten uit 0172: producten zonder eigen route (standaardroute) en het verwijderen van een parameterkoppeling. API voor lezen, koppelen en ontkoppelen; foutmeldingen van databaseregels over ontbrekende verwijzingen komen in gewone taal terug. Nog geen vrijgaveblokkade of scherm. Lokaal 2191/2191 databaseregels en 135/135 API.
 
 - D124: besluitpunten C1–C7 voor Control Recipes en batchuitvoering geaccepteerd met aanvullende voorwaarden (functionele acceptatiecriteria in `docs/mes/CONTROL-RECIPE-EXECUTION.md` §13); tijdelijke dagplanninguitzondering vastgelegd bij D120 en #147.
 

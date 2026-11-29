@@ -89,6 +89,18 @@ const PersonnelRequirementRecord = Type.Object({ id: Id, recipe_version_id: Id, 
 const InstructionFields = { procedural_element_id: Id, code: Code, position: PositiveCount, instruction_text: Nonblank, confirmation_required: Type.Boolean() };
 const InstructionBody = Type.Object({ expected_change_no: Expected, ...InstructionFields }, { additionalProperties: false });
 const InstructionRecord = Type.Object({ id: Id, recipe_version_id: Id, ...InstructionFields });
+const StepBindingBody = Type.Object({ expected_change_no: Expected, procedural_element_id: Id, processtap_id: Id }, { additionalProperties: false });
+const ParameterBindingBody = Type.Object({ expected_change_no: Expected, parameter_id: Id, veld_id: Id }, { additionalProperties: false });
+const OptText = Type.Union([Type.String(), Type.Null()]);
+const OptSmall = Type.Union([Type.Integer(), Type.Null()]);
+const ExecutionBindings = Type.Object({
+  change_no: Type.Integer({ minimum: 0 }),
+  step_bindings: Type.Array(Type.Object({ id: Id, procedural_element_id: Id, element_code: Type.String(), processtap_id: Id, processtap_code: Type.String(), processtap_naam: Type.String() })),
+  parameter_bindings: Type.Array(Type.Object({ id: Id, parameter_id: Id, parameter_code: Type.String(), veld_id: Id, veld_code: Type.String(), veld_naam: Type.String(),
+    veld_soort: Type.String(), veld_eenheid: OptText, veld_decimalen: OptSmall, veld_processtap_id: Id })),
+  route_steps: Type.Array(Type.Object({ id: Id, code: Type.String(), naam: Type.String(), plek: Type.Integer() })),
+  fields: Type.Array(Type.Object({ id: Id, processtap_id: Id, code: Type.String(), naam: Type.String(), soort: Type.String(), eenheid: OptText, decimalen: OptSmall })),
+});
 const SpecificationLinkFields = { parameter_limit_id: Id, code: Code, description: Nonblank };
 const SpecificationLinkBody = Type.Object({ expected_change_no: Expected, ...SpecificationLinkFields }, { additionalProperties: false });
 const SpecificationLinkRecord = Type.Object({ id: Id, recipe_version_id: Id, ...SpecificationLinkFields });
@@ -566,6 +578,47 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
   }, async req => persoonlijkeTransactie(app.db,req,async tx =>
     (await tx.query("SELECT recipe_delete_instruction($1,$2,$3) AS change_no",
       [req.params.id,req.query.expected_change_no,req.params.recordId])).rows[0]));
+
+  // #120.2 (D124/C2): koppeling receptfase ↔ processtap en parameter ↔ invoerveld (conceptinhoud onder MOC).
+  app.get("/versions/:id/execution-bindings", {
+    preHandler: personalSession,
+    schema: { tags: ["recepten"], params: Type.Object({ id: Id }), response: { 200: ExecutionBindings } },
+  }, async req => persoonlijkeTransactie(app.db,req,async tx =>
+    (await tx.query("SELECT recipe_execution_bindings_list($1) AS data",[req.params.id])).rows[0].data));
+
+  app.post("/versions/:id/execution-bindings/steps", {
+    preHandler: personalSession,
+    schema: { tags: ["recepten"], params: Type.Object({ id: Id }), body: StepBindingBody, response: { 201: ChangedId } },
+  }, async (req,reply) => {
+    const b=req.body;
+    const result=await persoonlijkeTransactie(app.db,req,async tx =>
+      (await tx.query("SELECT recipe_save_step_binding($1,$2,NULL,$3,$4) AS data",[req.params.id,b.expected_change_no,b.procedural_element_id,b.processtap_id])).rows[0].data);
+    return reply.code(201).send(result);
+  });
+
+  app.delete("/versions/:id/execution-bindings/steps/:recordId", {
+    preHandler: personalSession,
+    schema: { tags: ["recepten"], params: Type.Object({ id: Id, recordId: Id }),
+      querystring: Type.Object({ expected_change_no: Expected }, { additionalProperties: false }), response: { 200: Change } },
+  }, async req => persoonlijkeTransactie(app.db,req,async tx =>
+    (await tx.query("SELECT recipe_delete_step_binding($1,$2,$3) AS change_no",[req.params.id,req.query.expected_change_no,req.params.recordId])).rows[0]));
+
+  app.post("/versions/:id/execution-bindings/parameters", {
+    preHandler: personalSession,
+    schema: { tags: ["recepten"], params: Type.Object({ id: Id }), body: ParameterBindingBody, response: { 201: ChangedId } },
+  }, async (req,reply) => {
+    const b=req.body;
+    const result=await persoonlijkeTransactie(app.db,req,async tx =>
+      (await tx.query("SELECT recipe_save_parameter_binding($1,$2,NULL,$3,$4) AS data",[req.params.id,b.expected_change_no,b.parameter_id,b.veld_id])).rows[0].data);
+    return reply.code(201).send(result);
+  });
+
+  app.delete("/versions/:id/execution-bindings/parameters/:recordId", {
+    preHandler: personalSession,
+    schema: { tags: ["recepten"], params: Type.Object({ id: Id, recordId: Id }),
+      querystring: Type.Object({ expected_change_no: Expected }, { additionalProperties: false }), response: { 200: Change } },
+  }, async req => persoonlijkeTransactie(app.db,req,async tx =>
+    (await tx.query("SELECT recipe_delete_parameter_binding($1,$2,$3) AS change_no",[req.params.id,req.query.expected_change_no,req.params.recordId])).rows[0]));
 
   app.post("/versions/:id/requirements/specification-links", {
     preHandler: personalSession,

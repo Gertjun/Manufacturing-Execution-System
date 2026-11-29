@@ -2520,6 +2520,71 @@ describe("#111 receptvereisten-API", () => {
   });
 });
 
+describe("#120.2 koppeling recept ↔ uitvoering API (D124/C2)", () => {
+  test("receptfase aan processtap en parameter aan invoerveld, met momentopname, scope en weigeringen", async () => {
+    const engineer=await login("mes.engineer");
+    const operator=await login("mes.operator");
+    const {rows:products}=await beheerDb.query("SELECT id,code FROM fabriek.product WHERE code IN ('PRD-A','PRD-B')");
+    const pa=products.find(p=>p.code==="PRD-A").id, pb=products.find(p=>p.code==="PRD-B").id;
+    const naam="mes.binding.scoped";
+    await beheerDb.query("INSERT INTO fabriek.gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES ($1,'analist',fabriek.wachtwoord_hash('demo'))",[naam]);
+    await beheerDb.query("INSERT INTO fabriek.authorization_grant(user_id,role_code,product_id) SELECT id,'process_engineer',$2 FROM fabriek.gebruiker WHERE gebruikersnaam=$1",[naam,pa]);
+    const scoped=await login(naam);
+    // Bestaande routestap van PRD-A; een nieuw fictief veld met eigen eenheid en een stap buiten de route.
+    // Ook een product zonder eigen route (standaardroute via route()) moet koppelbaar zijn (correctie 0173).
+    const {rows:[stap]}=await beheerDb.query("SELECT s.id,s.code FROM fabriek.route($1) r JOIN fabriek.processtap s ON s.id=r.processtap_id WHERE s.niveau='batch' ORDER BY r.plek LIMIT 1",[pa]);
+    const {rows:[buiten]}=await beheerDb.query("INSERT INTO fabriek.processtap(code,naam,volgorde,niveau,soort) VALUES ('API-B-X','Keuring buiten route',961,'batch','keuring') RETURNING id");
+    const {rows:[veld]}=await beheerDb.query("INSERT INTO fabriek.veld(processtap_id,code,naam,soort,eenheid,volgnummer,decimalen) VALUES ($1,'API-B-TEMP','Temperatuur','procesparameter','°C',(SELECT coalesce(max(volgnummer),0)+1 FROM fabriek.veld WHERE processtap_id=$1),1) RETURNING id",[stap.id]);
+    const make=async (product_id:string,code:string) => {
+      const r=await verzoek("POST","/recipes/",engineer,{product_id,code,name:code,description:""});
+      assert.equal(r.status,201,JSON.stringify(r.body));
+      const list=await verzoek("GET","/recipes/?product_id="+product_id,engineer);
+      return list.body.find((x:any)=>x.id===r.body.id).versions[0].id as string;
+    };
+    const v=await make(pa,"API-BIND-A"), other=await make(pb,"API-BIND-B");
+    const prefix="/recipes/versions/"+v;
+    let n=0;
+    const el=async (parent:string|null,kind:string,code:string) => {
+      const r=await verzoek("POST",prefix+"/procedure/elements",scoped,{expected_change_no:n,parent_id:parent,kind,code,name:code,position:1,required:true});
+      assert.equal(r.status,201,JSON.stringify(r.body)); n=r.body.change_no; return r.body.id as string;
+    };
+    const root=await el(null,"procedure","P"), up=await el(root,"unit_procedure","UP"), op=await el(up,"operation","OP"), ph=await el(op,"phase","PH");
+    const par=await verzoek("POST",prefix+"/content/parameters",scoped,{expected_change_no:n,procedural_element_id:ph,code:"TEMP",name:"Temperatuur",data_type:"decimal",unit:"°C",frequency:"per batch",required:true,responsible_activity:"productie",critical:true,measurement_unit_id:null});
+    assert.equal(par.status,201,JSON.stringify(par.body)); n=par.body.change_no;
+    const base=prefix+"/execution-bindings";
+    assert.equal((await verzoek("GET",base)).status,401);
+    assert.equal((await verzoek("GET",base,operator)).status,403);
+    assert.equal((await verzoek("GET","/recipes/versions/"+other+"/execution-bindings",scoped)).status,403);
+    const leeg=await verzoek("GET",base,scoped);
+    assert.equal(leeg.status,200,JSON.stringify(leeg.body));
+    assert.deepEqual([leeg.body.step_bindings.length,leeg.body.parameter_bindings.length],[0,0]);
+    assert.ok(leeg.body.route_steps.some((x:any)=>x.code===stap.code) && !leeg.body.route_steps.some((x:any)=>x.code==="API-B-X"));
+    const vooraf=await verzoek("POST",base+"/parameters",scoped,{expected_change_no:n,parameter_id:par.body.id,veld_id:veld.id});
+    assert.equal(vooraf.status,422); assert.match(vooraf.body.fout,/Koppel eerst/);
+    const buitenRoute=await verzoek("POST",base+"/steps",scoped,{expected_change_no:n,procedural_element_id:ph,processtap_id:buiten.id});
+    assert.equal(buitenRoute.status,422); assert.match(buitenRoute.body.fout,/route/);
+    assert.equal((await verzoek("POST",base+"/steps",scoped,{expected_change_no:n,procedural_element_id:op,processtap_id:stap.id})).status,422);
+    assert.equal((await verzoek("POST",base+"/steps",scoped,{expected_change_no:n,procedural_element_id:ph,processtap_id:stap.id,processtap_code:"VERVALST"})).status,400);
+    assert.equal((await verzoek("POST",base+"/steps",scoped,{expected_change_no:n-1,procedural_element_id:ph,processtap_id:stap.id})).status,409);
+    const sb=await verzoek("POST",base+"/steps",scoped,{expected_change_no:n,procedural_element_id:ph,processtap_id:stap.id});
+    assert.equal(sb.status,201,JSON.stringify(sb.body)); n=sb.body.change_no;
+    const pbd=await verzoek("POST",base+"/parameters",scoped,{expected_change_no:n,parameter_id:par.body.id,veld_id:veld.id});
+    assert.equal(pbd.status,201,JSON.stringify(pbd.body)); n=pbd.body.change_no;
+    const data=await verzoek("GET",base,scoped);
+    assert.equal(data.body.change_no,n);
+    assert.deepEqual(data.body.step_bindings.map((x:any)=>[x.element_code,x.processtap_code]),[["PH",stap.code]]);
+    assert.deepEqual(data.body.parameter_bindings.map((x:any)=>[x.parameter_code,x.veld_code,x.veld_eenheid,x.veld_decimalen]),[["TEMP","API-B-TEMP","°C",1]]);
+    const vast=await verzoek("DELETE",base+"/steps/"+sb.body.id+"?expected_change_no="+n,scoped);
+    assert.equal(vast.status,422); assert.match(vast.body.fout,/Verwijder eerst/);
+    const weg=await verzoek("DELETE",base+"/parameters/"+pbd.body.id+"?expected_change_no="+n,scoped);
+    assert.equal(weg.status,200,JSON.stringify(weg.body)); n=weg.body.change_no;
+    const weg2=await verzoek("DELETE",base+"/steps/"+sb.body.id+"?expected_change_no="+n,scoped);
+    assert.equal(weg2.status,200,JSON.stringify(weg2.body));
+    const {rows:[audit]}=await beheerDb.query("SELECT count(*)::int AS n FROM fabriek.config_log WHERE tabel IN ('recipe_step_binding','recipe_parameter_binding') AND actor_origin='personal' AND record_id IN ($1,$2)",[sb.body.id,pbd.body.id]);
+    assert.equal(audit.n,4);
+  });
+});
+
 describe("#141 schaalregel-API", () => {
   test("persoonlijke productscope, exacte constante, formulevalidatie en gedeelde teller", async () => {
     const engineer=await login("mes.engineer");

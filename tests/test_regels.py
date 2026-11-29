@@ -5381,6 +5381,11 @@ def main():
         d1202("F6-120-B05 één koppeling per parameter","SELECT recipe_save_parameter_binding(%s,%s,NULL,%s,%s)",(v,n[0],temp,f_temp),"duplicate key","23505")
         d1202("F6-120-B06 receptfase met parameterkoppeling niet los te koppelen","SELECT recipe_delete_step_binding(%s,%s,%s)",(v,n[0],sbind["id"]),"Verwijder eerst")
         d1202("F6-120-B06 geen directe schrijftoegang","DELETE FROM recipe_step_binding WHERE false",(),"permission denied")
+        con.execute("SAVEPOINT f1202w")
+        weg=val("SELECT recipe_delete_parameter_binding(%s,%s,%s)",(v,n[0],pbind["id"]))
+        check("F6-120-B06 parameterkoppeling verwijderbaar in concept, teller loopt mee",weg==n[0]+1)
+        check("F6-120-B06 daarna receptfase los te koppelen",val("SELECT recipe_delete_step_binding(%s,%s,%s)",(v,weg,sbind["id"]))==weg+1)
+        con.execute("ROLLBACK TO SAVEPOINT f1202w"); con.execute("RELEASE SAVEPOINT f1202w")
         con.execute("RESET ROLE")
         rows=[r[0] for r in con.execute("SELECT entity FROM recipe_comparison_rows(%s) WHERE area='execution' ORDER BY entity",(v,)).fetchall()]
         check("F6-120-B07 koppelingen zichtbaar in de MOC-vergelijking",rows==["recipe_parameter_binding","recipe_step_binding"],str(rows))

@@ -6469,6 +6469,477 @@
         }
       }
     },
+    "/recipes/versions/{id}/execution-bindings": {
+      "get": {
+        "tags": [
+          "recepten"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "change_no",
+                    "step_bindings",
+                    "parameter_bindings",
+                    "route_steps",
+                    "fields"
+                  ],
+                  "properties": {
+                    "change_no": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "step_bindings": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "procedural_element_id",
+                          "element_code",
+                          "processtap_id",
+                          "processtap_code",
+                          "processtap_naam"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "procedural_element_id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "element_code": {
+                            "type": "string"
+                          },
+                          "processtap_id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "processtap_code": {
+                            "type": "string"
+                          },
+                          "processtap_naam": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "parameter_bindings": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "parameter_id",
+                          "parameter_code",
+                          "veld_id",
+                          "veld_code",
+                          "veld_naam",
+                          "veld_soort",
+                          "veld_eenheid",
+                          "veld_decimalen",
+                          "veld_processtap_id"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "parameter_id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "parameter_code": {
+                            "type": "string"
+                          },
+                          "veld_id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "veld_code": {
+                            "type": "string"
+                          },
+                          "veld_naam": {
+                            "type": "string"
+                          },
+                          "veld_soort": {
+                            "type": "string"
+                          },
+                          "veld_eenheid": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "veld_decimalen": {
+                            "type": "integer",
+                            "nullable": true
+                          },
+                          "veld_processtap_id": {
+                            "type": "string",
+                            "format": "uuid"
+                          }
+                        }
+                      }
+                    },
+                    "route_steps": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "code",
+                          "naam",
+                          "plek"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "code": {
+                            "type": "string"
+                          },
+                          "naam": {
+                            "type": "string"
+                          },
+                          "plek": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "processtap_id",
+                          "code",
+                          "naam",
+                          "soort",
+                          "eenheid",
+                          "decimalen"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "processtap_id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "code": {
+                            "type": "string"
+                          },
+                          "naam": {
+                            "type": "string"
+                          },
+                          "soort": {
+                            "type": "string"
+                          },
+                          "eenheid": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "decimalen": {
+                            "type": "integer",
+                            "nullable": true
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/recipes/versions/{id}/execution-bindings/steps": {
+      "post": {
+        "tags": [
+          "recepten"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "expected_change_no",
+                  "procedural_element_id",
+                  "processtap_id"
+                ],
+                "properties": {
+                  "expected_change_no": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2147483646
+                  },
+                  "procedural_element_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "processtap_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "change_no"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "change_no": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/recipes/versions/{id}/execution-bindings/steps/{recordId}": {
+      "delete": {
+        "tags": [
+          "recepten"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483646
+            },
+            "in": "query",
+            "name": "expected_change_no",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "recordId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "change_no"
+                  ],
+                  "properties": {
+                    "change_no": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/recipes/versions/{id}/execution-bindings/parameters": {
+      "post": {
+        "tags": [
+          "recepten"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "expected_change_no",
+                  "parameter_id",
+                  "veld_id"
+                ],
+                "properties": {
+                  "expected_change_no": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2147483646
+                  },
+                  "parameter_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "veld_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "change_no"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "change_no": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/recipes/versions/{id}/execution-bindings/parameters/{recordId}": {
+      "delete": {
+        "tags": [
+          "recepten"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483646
+            },
+            "in": "query",
+            "name": "expected_change_no",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "recordId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "change_no"
+                  ],
+                  "properties": {
+                    "change_no": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/recipes/versions/{id}/requirements/specification-links": {
       "post": {
         "tags": [
