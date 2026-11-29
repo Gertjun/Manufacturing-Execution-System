@@ -674,7 +674,7 @@ a.merk:hover { text-decoration: underline; }
   .tabel.kaartjes tr { display: block; padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--lijn); }
   .tabel.kaartjes tbody tr:hover { background: none; }
   /* De kolomnaam staat links in de cel; de inhoud loopt als gewone tekst rechts ervan door. */
-  .tabel.kaartjes td { display: block; position: relative; padding: var(--space-1) 0 var(--space-1) 40%; border: 0; text-align: left; white-space: normal; min-height: 1.5em; }
+  .tabel.kaartjes td { display: block; position: relative; padding: var(--space-1) 0 var(--space-1) 40%; border: 0; text-align: left; white-space: normal; min-height: 1.5em; overflow-wrap: anywhere; }
   .tabel.kaartjes td::before { content: attr(data-kop); position: absolute; left: 0; top: var(--space-1); width: calc(40% - var(--space-3));
     font-size: var(--text-sm); color: var(--inkt-zacht); font-weight: 700; line-height: 1.5; }
   .tabel.kaartjes td:not([data-kop]) { padding-left: 0; }

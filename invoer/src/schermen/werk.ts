@@ -87,12 +87,22 @@ export async function stappenScherm() {
   if (!enigRecht("execution.start","execution.record","execution.complete","execution.lot.create") && enigRecht("inspection.start","inspection.record","inspection.decide")) return kwaliteitScherm();
   const actueel = vastHouden();
   toon(h("h1", {}, "Kies een stap"), laden());
-  const [{ data: alle }, overzicht, l, overdracht] = await Promise.all([
-    haal<Stap[]>("/config/stappen?voorDezePc=true"),
-    haal<Overzicht[]>("/werkvoorraad").catch(() => ({ data: [] as Overzicht[], vers: false })),
-    lokaleAanpassingen(),
-    vorigeOverdrachtBlok(),
-  ]);
+  let geladen;
+  try {
+    geladen = await Promise.all([
+      haal<Stap[]>("/config/stappen?voorDezePc=true"),
+      haal<Overzicht[]>("/werkvoorraad").catch(() => ({ data: [] as Overzicht[], vers: false })),
+      lokaleAanpassingen(),
+      vorigeOverdrachtBlok(),
+    ]);
+  } catch (e) {
+    // #150: zonder verbinding en zonder bewaarde stappenlijst geen onafgevangen fout, maar een melding.
+    if (actueel()) toon(h("h1", {}, "Kies een stap"), h("p", { class: "label-buiten_grens" },
+      e instanceof GeenVerbinding ? "De stappen zijn zonder verbinding nog niet beschikbaar op deze pc. Maak verbinding en probeer het opnieuw." : (e as Error).message),
+      h("button", { class: "knop", onclick: () => void stappenScherm() }, "Opnieuw proberen"));
+    return;
+  }
+  const [{ data: alle }, overzicht, l, overdracht] = geladen;
   if (!actueel()) return;
 
   const tegel = (s: Stap) => {
