@@ -73,3 +73,19 @@ D121 (fase 5): work request = toekomstig lot, job order = batch; processtappen b
 Technische afsluiting fase 5 (29 november 2026): functionele scheiding bewaakt tussen masterrecept en receptvrijgave (fase 2), productieplanning (#117/#118), werkvrijgave (#119), Control Recipe (fase 6, #120), productie-uitvoering (bestaande invoerroute, fase 6) en kwaliteitsbeoordeling/-vrijgave (afzonderlijke permissions). Granulariteit, rolverdeling, wachtwoordbevestiging en nummeringsmoment zijn projectbesluiten, geen letterlijke ISA-verplichtingen. Geen conformiteitsclaim.
 
 D122 (fase 5): dispatching als afzonderlijke activiteit met per job order vastgelegde vrijgave (OPC UA Job Control-achtige scheiding van order, vrijgave en respons); batchidentiteit ontstaat bij vrijgave van geautoriseerd werk (D98). Nummering, collectieve vrijgave en herauthenticatie zijn projectkeuzes. Implementatie 0165; geen conformiteitsclaim.
+
+## Fase 6 — ontwerpmapping Control Recipe en uitvoering (D124, geen conformiteitsbewijs)
+
+| Normonderdeel (model) | Ontwerp | Soort |
+|---|---|---|
+| ISA-88 Part 1: master/control recipe, procedurehiërarchie, batch | Control Recipe per batch uit exacte MBR-revisie; procedure-elementen gekoppeld aan processtappen | Normmodel; koppelingsvorm is eigen besluit (C2) |
+| ISA-88 Part 2: datastructuren | Relationele, versiegebonden revisies met onveranderlijke baselines | Voor zover relevant; eigen datamodel |
+| ISA-88 Part 4: batch production records | Vrijgave-, start- en uitgevoerde baseline, wijzigingsevents en registratiekoppeling als EBR-basis | Voorbereiding; EBR zelf fase 7 (gepland) |
+| ISA-95 Part 1 en 3: operations scheduling, dispatching, execution | Werkvrijgave levert Control Recipe; uitvoering registreert feitelijke waarden naast receptwaarden | Normmodel |
+| ISA-95 Part 4: objecten en attributen | Job order, Control Recipe-revisie, personeel/kwalificatie en middelen als herkenbare objecten | Normmodel; attributen beperkt tot pilotscope |
+| — | Rollen, wachtwoordbevestiging, wijzigingsklassen C7, kwalificatiebeleid C6 | Eigen besluiten en interne beheersmaatregelen |
+| — | Startbare plannerbatches uit de dagplanning (C5) | Tijdelijke overgangsbeperking tot #147 |
+| — | Niet-lineaire rekenregels (#142), lot-Control Recipe (#104/#105), offline geldigheid (#122) | Geplande functionaliteit |
+
+Geen volledige conformiteitsclaim; volledige normteksten en toetsbewijs ontbreken.
+

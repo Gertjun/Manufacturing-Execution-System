@@ -7,6 +7,8 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- D124: besluitpunten C1–C7 voor Control Recipes en batchuitvoering geaccepteerd met aanvullende voorwaarden (functionele acceptatiecriteria in `docs/mes/CONTROL-RECIPE-EXECUTION.md` §13); tijdelijke dagplanninguitzondering vastgelegd bij D120 en #147.
+
 - #120.1: ontwerpcontract Control Recipes en productie-uitvoering (`docs/mes/CONTROL-RECIPE-EXECUTION.md`): gap-analyse, entiteiten, statussen, schaling, koppeling met de bestaande uitvoering, omschakeling oude routes, startvoorwaarden, wijzigingen, rechten en testscenario's. Zeven besluitpunten voor de opdrachtgever; nog geen databasewijziging.
 
 - D123 · R-F5-01: migratie 0171 — de werkvrijgave telt door vanaf het hoogste officiële batchnummer en slaat bestaande nummers over. Een met de hand ingetypt hoog nummer (bijvoorbeeld B-2026-9999) blokkeert de vrijgave daardoor niet meer. Lokaal 2153/2153 databaseregels.

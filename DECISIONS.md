@@ -768,7 +768,7 @@ Opdrachtgever akkoord met besluitpunt B4 uit het ontwerpcontract #117 (`docs/mes
 - De nieuwe werkvrijgave wordt gebouwd volgens de scope van fase 5 (#117–#119) en is de enige vrijgavelogica: geen tweede of tegenstrijdige vrijgaveroute in de oude planning.
 - De oude plannerroute mag verplichte werkvrijgavecontroles niet omzeilen zodra die van toepassing zijn. Concreet: een batch of job order die onder de nieuwe werkvrijgave valt, kan niet via legacy-functies worden aangemaakt, gestart, verplaatst, vervallen verklaard of in een lot gezet buiten de vrijgavefuncties om; dit wordt in de database afgedwongen en met negatieve regressies getest.
 - Bestaande planningsgegevens en historische traceerbaarheid blijven ongewijzigd behouden; geen automatische omzetting of verzonnen koppeling van legacy-planning naar productieorders of job orders.
-- De uiteindelijke integratie en harmonisatie van de dagplanning met het nieuwe model is vervolgwerkpakket #147 in de ROADMAP.
+- De uiteindelijke integratie en harmonisatie van de dagplanning met het nieuwe model is vervolgwerkpakket #147 in de ROADMAP. (Aanvulling 29 november 2026, D124/C5: plannerbatches zonder job order zijn alleen tijdelijk startbaar; D120 geldt pas als opgelost wanneer geen nieuwe batch zonder werkvrijgave kan starten; #147 is verplicht vóór de pilot.)
 - De samenhang tussen planning, werkvrijgave en productie-uitvoering valt onder de regressietests van fase 5 en de gecombineerde Windows-praktijkacceptatie (D119).
 
 Besluitpunten B1, B2, B3 en B5 blijven open tot een afzonderlijk besluit; DDL die daarvan afhangt wacht daarop. (Stand 29 november 2026: B1–B3 besloten in D121, B5 in D122.)
@@ -812,3 +812,19 @@ Opdrachtgever akkoord met het oplossen van R-F5-01 vóór de rest van fase 6. Di
 - De oude routes zelf blijven tot #120 ongewijzigd (D98, D120); hun eigen telling (hoogste nummer + 1) valt buiten deze correctie.
 
 Uitwerking in 0171.
+
+## D124 – Control Recipe en batchuitvoering: besluitpunten C1–C7 (29 november 2026)
+
+Opdrachtgever akkoord met de voorstellen C1–C7 uit het ontwerpcontract #120.1, onder aanvullende voorwaarden die onderdeel zijn van de functionele acceptatiecriteria. Volledige voorwaarden in [docs/mes/CONTROL-RECIPE-EXECUTION.md](docs/mes/CONTROL-RECIPE-EXECUTION.md) §13; hier de kern.
+
+- Algemeen: ISA-88/95 leidend; MES op Level 3, geen PLC/DCS-besturing, procesregeling of veiligheidsfuncties; bestaande besluiten, MOC, autorisaties, receptrevisies, job orders, work requests en lotstructuur blijven; één job order per batch; geen dubbele bronnen of alternatieve uitvoeringsroutes; scope beperkt tot roadmap en betrouwbare pilot.
+- C1: Control Recipe ontstaat bij werkvrijgave met berekening en validatie; onveranderlijke vrijgavebaseline en startbaseline; startvoorwaarden opnieuw bij start; onderscheid vrijgegeven, bij start en uitgevoerd; relevante wijziging vóór start → herbeoordeling of nieuwe vrijgave; transactioneel en bestand tegen dubbele verzoeken.
+- C2: vaste koppeling per receptrevisie tussen receptstappen, processtappen, parameters en invoervelden op stabiele identiteit; versies vastgelegd; volledigheid en consistentie bij receptvrijgave, blokkade bij ontbrekend, inconsistent of niet ondersteund; Control Recipe leidend voor batchspecifieke instructies, parameters, doelwaarden, procesgrenzen en geplande hoeveelheden; invoerscherm behouden; geen tweede recept- of parameterbeheer; wijzigingen aan vrijgegeven koppelingen via MOC.
+- C3: uitsluitend vast en lineair; SI-dimensies en gevalideerde conversies; expliciete afronding en precisie; reproduceerbaar; niet-ondersteunde regels mogen in concept, blokkeren productievrijgave, geen fallback; nooit herberekenen.
+- C4: oude operatorroute in één keer sluiten, server-side, ook voor oude API's, URL's, clients en offline synchronisatie; offlinegegevens behouden in een geautoriseerd conflictproces met originele payload, gebruiker, batch, registratie- en ontvangsttijd en reden; geen dubbele verwerking; niets stil verwijderen; expliciete omzeilingstests.
+- C5: plannerbatches uit de dagplanning tijdelijk startbaar (overgang, geen architectuurbesluit); zoveel mogelijk dezelfde centrale controles; geen tweede permanent startmechanisme; D120 pas opgelost als geen nieuwe batch zonder werkvrijgave kan starten; #147 verplicht vóór de pilot; gedragswijziging dagplanning alleen met afzonderlijke toestemming.
+- C6: blokkeren zonder geldige, niet verlopen, niet ingetrokken kwalificatie; afwijking van de geplande persoon alleen waarschuwen en in de audit; controle bij persoonswisseling en per stap als het recept dat vraagt; geen generieke override; geen terugwerkende ongeldigheid; geen HR- of LMS-functionaliteit.
+- C7: vijf wijzigingsklassen (uitvoeringskeuze binnen recept; niet-kritische instructie; procesparameter of materiaalhoeveelheid; kwaliteitsimpact of materiaalvervanging; niet wijzigbaar/veiligheidsgrens) met autorisatiematrix binnen bestaande rollen, functiescheiding, geen zelfgoedkeuring, exacte goedkeuring, nieuwe versie of onveranderlijk event, geen retrospectieve wijziging; afwijking registreren is geen receptwijziging; nooit de Master Recipe wijzigen; EBR-gegevens borgen zonder EBR naar voren te halen.
+- ISA-documentatie onderscheidt normmodellen, eigen besluiten, interne beheersmaatregelen, tijdelijke beperkingen en geplande functionaliteit; geen volledige conformiteitsclaim.
+
+Uitwerking per werkpakket #120.2 e.v.; tijdelijke uitzondering C5 geregistreerd bij D120 en #147.
