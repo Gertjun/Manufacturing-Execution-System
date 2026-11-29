@@ -7,6 +7,8 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- Fase 5 technisch geaccepteerd en gemerged (PR #14, merge `b44f097`, identieke tree `18ab63e`); Windows-praktijkacceptatie gezamenlijk na fase 6, geen release.
+
 - Fase 5 technische afsluiting · #119: de schermtest in Chrome loopt nu door van planning via collectieve hervrijgave (één wachtwoord, nummer behouden, nieuw nummer voor de nieuwe batch) tot de echte start door een operator op het invoerscherm, met daarna geen intrekken meer. Onafhankelijke review A01–A04 vastgelegd; nummeruitgifte (R-F5-01) en kwalificatie bij start (R-F5-02) als verplichte punten in fase 6 (#120), ketenregressie MBR → uitvoering als #148. Geen database- of schermwijziging.
 
 - Fase 5 integrale audit: migratie 0170 — de controle vooraf en het vrijgaveresultaat tonen voor batches buiten je bevoegdheid alleen nog 'geen bevoegdheid'. Databasedocumentatie (schema 0170, 123 tabellen, 275 verbanden) en het conceptuele datamodel met work schedules, lots (work requests), batches (job orders) en werkvrijgave bijgewerkt.
