@@ -1,0 +1,93 @@
+// Master Recipes via de persoonlijke Process Engineering-API (#151): procedure met één receptfase per batchstap
+// van de route, parameters met doel en grenzen uit de productgrenzen, gekoppeld aan de invoervelden,
+// instructies, middelen- en personeelsvereisten, formule en lotnorm; MOC, beoordeling en vrijgave.
+import { api, sessie, v, moment, minuten, type Kern } from "./kern.js";
+import type { Stam } from "./stam.js";
+
+export interface Recept {
+  product: string; productCode: string; recept: string; versie: string; release: string;
+  menger: string; // id van de middelenvereiste
+  personeel: string; // id van de personeelsvereiste
+  stappen: { id: string; code: string }[];
+}
+
+interface Veld { id: string; code: string; stap: string; eenheid: string; min: number; max: number }
+
+export async function maakRecept(k: Kern, stam: Stam, productCode: string, opties: { instructieBevestigen?: boolean } = {}): Promise<Recept> {
+  const q = (sql: string, args: unknown[] = []) => k.eigenaar.query(sql, args);
+  const product = (await q("SELECT id FROM fabriek.product WHERE code = $1", [productCode])).rows[0].id as string;
+  const { rows: stappen } = await q(`SELECT s.id, s.code, s.naam FROM fabriek.route($1) r JOIN fabriek.processtap s ON s.id = r.processtap_id
+                                      WHERE s.niveau = 'batch' ORDER BY r.plek`, [product]);
+  const { rows: velden } = await q(`SELECT v.id, v.code, v.processtap_id AS stap, v.eenheid,
+                                           coalesce(vp.grens_min, v.grens_min)::float8 AS min, coalesce(vp.grens_max, v.grens_max)::float8 AS max
+                                      FROM fabriek.veld v LEFT JOIN fabriek.veld_product vp ON vp.veld_id = v.id AND vp.product_id = $1
+                                     WHERE v.actief AND v.soort = 'procesparameter' AND v.processtap_id = ANY($2::uuid[])
+                                     ORDER BY v.volgnummer`, [product, stappen.map((s) => s.id)]) as { rows: Veld[] };
+
+  const engineer = await sessie(k, "mes.engineer");
+  const gemaakt = await api(k, "POST", "/recipes/", engineer, { product_id: product, code: `MR-${productCode}`, name: `Masterrecept ${productCode}`, description: "Fictief" });
+  const lijst = await api(k, "GET", `/recipes/?product_id=${product}`, engineer);
+  const versie = lijst.find((x: any) => x.id === gemaakt.id).versions[0].id as string;
+  const basis = `/recipes/versions/${versie}`;
+  let n = 0;
+  const post = async (pad: string, body: object) => {
+    const r = await api(k, "POST", basis + pad, engineer, { expected_change_no: n, ...body });
+    n = r.change_no ?? n + 1;
+    return r;
+  };
+  const element = async (ouder: string | null, soort: string, code: string, naam: string, plek = 1) =>
+    (await post("/procedure/elements", { parent_id: ouder, kind: soort, code, name: naam, position: plek, required: true })).id as string;
+
+  const root = await element(null, "procedure", "P", "Procedure");
+  const up = await element(root, "unit_procedure", "UP", "Batch maken");
+  const op = await element(up, "operation", "OP", "Bewerken");
+  let eerste = "";
+  for (const [i, s] of stappen.entries()) {
+    const fase = await element(op, "phase", s.code, s.naam, i + 1);
+    if (!i) eerste = fase;
+    await post("/execution-bindings/steps", { procedural_element_id: fase, processtap_id: s.id });
+    for (const f of velden.filter((f) => f.stap === s.id && stam.eenheid.has(f.eenheid))) {
+      const par = (await post("/content/parameters", {
+        procedural_element_id: fase, code: f.code.replace(/\W/g, "_"), name: f.code, data_type: "decimal", unit: f.eenheid,
+        frequency: "per batch", required: true, responsible_activity: "productie", critical: false, measurement_unit_id: stam.eenheid.get(f.eenheid),
+      })).id;
+      const doel = Math.round((f.min + f.max) / 2);
+      await post("/content/parameter-limits", { parameter_id: par, data_type: "decimal", category: "target", target_value: String(doel), lower_value: null, upper_value: null, scaling: "fixed" });
+      await post("/content/parameter-limits", { parameter_id: par, data_type: "decimal", category: "process_limit", target_value: null, lower_value: String(f.min), upper_value: String(f.max), scaling: "fixed" });
+      await post("/execution-bindings/parameters", { parameter_id: par, veld_id: f.id });
+    }
+  }
+  await post("/requirements/instructions", { procedural_element_id: eerste, code: "I-LEEG", position: 1,
+    instruction_text: "Controleer dat de menger leeg en schoon is", confirmation_required: opties.instructieBevestigen ?? true });
+  const menger = (await post("/requirements/linked-equipment-requirements", { procedural_element_id: eerste, code: "MENGER",
+    equipment_class_id: stam.menger.klasse, description: "Menger voor één batch", required_count: 1, minimum_capacity: "450",
+    capacity_property_definition_id: stam.menger.capaciteit })).id as string;
+  const personeel = (await post("/requirements/personnel-requirements", { procedural_element_id: eerste, code: "WEGER",
+    qualification_code: "weegtraining", required_count: 1 })).id as string;
+  await post("/content/formulas", { reference_quantity: "400", reference_unit: "kg", reference_unit_id: stam.eenheid.get("kg") });
+  await post("/requirements/lot-rules", { nominal_batch_count: 4, deviation_approval_required: true });
+
+  const release = await vrijgeven(k, versie, basis, () => n, (x) => { n = x; }, null, `Eerste vrijgave ${productCode}`);
+  return { product, productCode, recept: gemaakt.id, versie, release, menger, personeel, stappen: stappen.map((s) => ({ id: s.id, code: s.code })) };
+}
+
+/** MOC, beoordeling door drie domeinen en vrijgave, ingaand op het nagebootste moment. */
+export async function vrijgeven(k: Kern, versie: string, basis: string, nu: () => number, zet: (n: number) => void,
+  vorige: string | null, reden: string, afkeur?: string): Promise<string> {
+  const engineer = await sessie(k, "mes.engineer");
+  const moc = await api(k, "POST", basis + "/moc", engineer, { expected_change_no: nu(), baseline_version_id: vorige, reason: reden, impact_description: "Fictief" });
+  zet(moc.change_no ?? nu() + 1);
+  const imp = await api(k, "POST", basis + "/moc/impacts", engineer, { expected_change_no: nu(), request_id: moc.id, area: "header", explanation: "Fictief" });
+  zet(imp.change_no ?? nu() + 1);
+  const ronde = (await api(k, "POST", basis + "/reviews", engineer, { expected_change_no: nu(), expected_baseline_change_no: null, password: "demo" })).round_id as string;
+  zet((await api(k, "GET", basis + "/moc", engineer)).change_no ?? nu());
+  for (const [wie, domein] of [["mes.eng.approver", "engineering"], ["mes.manager", "production"], ["mes.quality.approver", "quality"]] as const) {
+    const besluit = afkeur && domein === "quality" ? "reject" : "approve";
+    await api(k, "POST", `/recipes/reviews/${ronde}/decisions`, await sessie(k, wie),
+      { expected_change_no: nu(), domain: domein, decision: besluit, reason: besluit === "reject" ? afkeur : "Akkoord", password: "demo" });
+  }
+  if (afkeur) return "";
+  const r = await api(k, "POST", basis + "/releases", await sessie(k, "mes.eng.approver"),
+    { round_id: ronde, expected_change_no: nu(), effective_from: v(minuten(moment(), 5)), reason: reden, password: "demo" });
+  return r.release_id as string;
+}
