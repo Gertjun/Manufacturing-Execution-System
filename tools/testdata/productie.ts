@@ -2,7 +2,7 @@
 // zorgt dat alle handelingen in de volgorde van de nagebootste tijd gebeuren, zoals in de fabriek.
 import { api, sessie, op, v, nieuwId, minuten, uren, dagen, moment as huidig, type Kern, type Toeval } from "./kern.js";
 import { INSTELLING, type Recept } from "./recept.js";
-import type { Stam } from "./stam.js";
+import { OPERATORS, PLOEGLEIDERS, type Stam } from "./stam.js";
 
 // ---------- agenda ----------
 type Taak = () => Promise<void>;
@@ -28,7 +28,6 @@ export class Agenda {
 // ---------- instellingen van de simulatie ----------
 const PER_DAG = 6; // batches per dag
 const SLOT_UREN = 2.5;
-const OPERATORS = ["a", "b", "c", "d", "e", "f", "g"].map((l) => `operator.${l}`); // gekwalificeerd; H nog niet
 const LAB = "PC-20";
 
 export interface Context {
@@ -39,7 +38,10 @@ export interface Context {
   stats: Record<string, number>;
 }
 
-interface Lot { product: string; slots: Date[]; eerste: number } // eerste = volgnummer van het eerste slot
+export interface Lot {
+  product: string; slots: Date[]; eerste: number; // eerste = volgnummer van het eerste slot
+  middelen?: string[]; personeel?: string; // vaste keuze (referentieset)
+}
 export interface Job { id: string; wr: string; product: string; start: Date; operator: string; batchnummer?: string }
 
 const teller: Record<string, number> = {};
@@ -54,7 +56,7 @@ export function maakLotindeling(c: Context, van: Date, tot: Date): Lot[] {
   const slots: Date[] = [];
   for (let d = new Date(van); d < tot; d = dagen(d, 1))
     for (let i = 0; i < PER_DAG; i++) slots.push(minuten(uren(d, 6 + i * SLOT_UREN), Math.round(c.rnd.tussen(0, 20))));
-  const producten = [...c.recepten.keys()];
+  const producten = [...c.recepten.keys()].filter((p) => !p.startsWith("REF-"));
   const gewicht = producten.map((p) => (p === "PRD-A" ? 3 : p === "PRD-B" ? 2 : 1));
   const lots: Lot[] = [];
   for (let i = 0; i + 4 <= slots.length; i += 4) {
@@ -69,14 +71,15 @@ const wp = (c: Context, methode: string, pad: string, token: string, body?: unkn
 
 /** Weekplanning: per product een productieorder, per lot een work request met vier job orders, middel en uitvoerder. */
 export async function planWeek(c: Context, lots: Lot[]): Promise<Job[]> {
-  const planner = await sessie(c.k, "planner1");
+  const planner = await sessie(c.k, "mes.planner");
   const jobs: Job[] = [];
   for (const product of new Set(lots.map((l) => l.product))) {
     const r = c.recepten.get(product)!;
     const eigen = lots.filter((l) => l.product === product);
     const laatste = eigen.at(-1)!.slots.at(-1)!;
     const order = await wp(c, "POST", "/orders", planner, { product_id: r.product, requested_quantity: String(eigen.length * 4 * 400),
-      measurement_unit_id: c.stam.eenheid.get("kg"), due_at: v(dagen(laatste, 3)), priority: 5, external_reference: null, description: `Weekorder ${product}` });
+      measurement_unit_id: c.stam.eenheid.get("kg"), due_at: v(dagen(laatste, 3)), priority: 5,
+      external_reference: product.startsWith("REF-") ? "REF-ORDER" : null, description: product.startsWith("REF-") ? "Referentieorder" : `Weekorder ${product}` });
     await wp(c, "POST", `/orders/${order.id}/release`, planner, { expected_change_no: 0 });
     for (const lot of eigen) {
       const wr = await wp(c, "POST", "/requests", planner, { production_order_id: order.id, hierarchy_id: c.stam.hal,
@@ -84,10 +87,11 @@ export async function planWeek(c: Context, lots: Lot[]): Promise<Job[]> {
       for (const [i, start] of lot.slots.entries()) {
         const n = lot.eerste + i; // opeenvolgende slots: andere menger en andere uitvoerder
         const job = await wp(c, "POST", "/jobs", planner, { work_request_id: wr.id, recipe_release_id: r.release, planned_quantity: "400",
-          measurement_unit_id: c.stam.eenheid.get("kg"), planned_start: v(start), planned_end: v(uren(start, 12)), sequence: i + 1 });
-        const operator = OPERATORS[n % OPERATORS.length];
+          measurement_unit_id: c.stam.eenheid.get("kg"), planned_start: v(start), planned_end: v(uren(start, Math.max(3, r.stappen.length * 0.8))), sequence: i + 1 });
+        const operator = lot.personeel ?? OPERATORS[n % OPERATORS.length];
+        const middelen = lot.middelen ?? c.stam.menger.middelen;
         const a = await wp(c, "POST", `/jobs/${job.id}/equipment`, planner, { expected_change_no: job.change_no, requirement_id: r.menger,
-          equipment_id: c.stam.menger.middelen[n % c.stam.menger.middelen.length] });
+          equipment_id: middelen[n % middelen.length] });
         await wp(c, "POST", `/jobs/${job.id}/personnel`, planner, { expected_change_no: a.change_no, requirement_id: r.personeel,
           user_id: c.stam.gebruiker.get(operator) });
         jobs.push({ id: job.id, wr: wr.id, product, start, operator });
@@ -126,7 +130,7 @@ function waarde(c: Context, veld: any, stap: string, moment: Date, operator: str
       if (veld.soort !== "gewicht") break;
       if (["PS16", "PS17", "PS18"].includes(stap)) return [null, Math.round(rnd.normaal(1640, 22) * 10) / 10];
       let g = stap === "PS9" && product === "PRD-C" ? rnd.normaal(430, 7) : rnd.normaal(410, 7);
-      if (stap === "PS9" && operator === "operator.f" && moment >= c.zwarePeriode[0] && moment < c.zwarePeriode[1]) g += rnd.normaal(28, 4);
+      if (stap === "PS9" && operator === "mes.operator.f" && moment >= c.zwarePeriode[0] && moment < c.zwarePeriode[1]) g += rnd.normaal(28, 4);
       return [null, Math.round(g * 10) / 10];
     }
     case "bar": return [doel ?? 5, Math.round(rnd.normaal(doel ?? 5, 0.17) * 100) / 100];
@@ -241,7 +245,7 @@ export function startBatch(c: Context, job: Job, klaar: (job: Job, eind: Date, a
 export function vormLot(c: Context, wr: string, product: string, moment: Date, afwijking: boolean) {
   c.agenda.plan(moment, async () => {
     // Minder dan de norm (een batch afgekeurd): de ploegleider vormt het lot met reden en wachtwoord.
-    const wie = afwijking ? (huidig().getUTCDate() % 2 ? "ploegleider1" : "ploegleider2") : c.rnd.kies(OPERATORS);
+    const wie = afwijking ? PLOEGLEIDERS[huidig().getUTCDate() % 2] : c.rnd.kies(OPERATORS);
     const token = await sessie(c.k, wie, "PC-16");
     const nummer = lotnummer(huidig());
     const registratie = nieuwId();

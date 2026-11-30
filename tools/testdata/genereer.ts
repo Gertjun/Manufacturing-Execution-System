@@ -1,10 +1,10 @@
 // MES-testdatagenerator (#151, docs/mes/TESTDATA.md). Alleen fictieve gegevens.
 // Gebruik (vanuit api/): npx tsx ../tools/testdata/genereer.ts <eigenaar-url> <mes_app-url> [dagen] [zaad]
 import { startKern, stopKern, op, zetTijdenTerug, zetVirtueleReeks, dagen, uren, minuten, maakToeval } from "./kern.js";
-import { maakStam } from "./stam.js";
+import { maakStam, PLOEGLEIDERS } from "./stam.js";
 import { maakRecept, reviseer, type Recept } from "./recept.js";
 import { planOverig } from "./overig.js";
-import { Agenda, maakLotindeling, planWeek, geefVrij, startBatch, vormLot, type Context, type Job } from "./productie.js";
+import { Agenda, maakLotindeling, planWeek, geefVrij, startBatch, vormLot, type Context, type Job, type Lot } from "./productie.js";
 
 const [eigenaarUrl, appUrl, dagenArg, zaadArg] = process.argv.slice(2);
 if (!eigenaarUrl || !appUrl) {
@@ -26,6 +26,7 @@ try {
   const recepten = new Map<string, Recept>();
   for (const [i, code] of ["PRD-A", "PRD-B", "PRD-C"].entries())
     recepten.set(code, await op(dagen(begin, -14 + i), () => maakRecept(k, stam, code)));
+  recepten.set("REF-PRD", await op(dagen(begin, -10), () => maakRecept(k, stam, "REF-PRD", "REF-RECEPT")));
 
   const c: Context = {
     k, stam, rnd: maakToeval(Number(zaadArg ?? 42)), agenda: new Agenda(), recepten, begin, eind,
@@ -54,7 +55,7 @@ try {
     const dag = new Date(d);
     c.agenda.plan(minuten(uren(dag, 5), 30), async () => {
       const vandaag = alleJobs.filter((j) => !j.batchnummer && j.start >= dag && j.start < dagen(dag, 1));
-      await geefVrij(c, vandaag, dag.getUTCDate() % 2 ? "ploegleider1" : "ploegleider2");
+      await geefVrij(c, vandaag, PLOEGLEIDERS[dag.getUTCDate() % 2]);
       for (const j of vandaag) {
         c.stats.batches++;
         startBatch(c, j, (job, t, afgekeurd) => {
@@ -66,6 +67,11 @@ try {
       }
     });
   }
+  // Referentieset (TESTDATA.md §4): één lot REF-PRD van vier batches op REF-MIX-1/2, vijf dagen vóór het eind.
+  const refDag = dagen(eind, -5);
+  const refLot: Lot = { product: "REF-PRD", slots: [7, 9, 11, 13].map((u) => uren(refDag, u)), eerste: 0,
+    middelen: stam.referentie.middelen, personeel: "mes.supervisor.b" };
+  if (refDag > begin) c.agenda.plan(uren(dagen(refDag, -3), 11), async () => { alleJobs.push(...await planWeek(c, [refLot])); });
   planOverig(c, begin, eind);
   // De laatste dag ("vandaag") stopt halverwege: batches lopen nog, andere zijn vrijgegeven maar niet gestart.
   await c.agenda.draai(uren(dagen(eind, -1), 14));

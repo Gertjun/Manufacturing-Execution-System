@@ -1,6 +1,7 @@
 // Stilstand, ploegoverdracht en gelezen meldingen (#151, TESTDATA.md §3 "Overig"). Alleen fictieve gegevens.
 import { api, sessie, nieuwId, minuten, uren, dagen } from "./kern.js";
 import type { Context } from "./productie.js";
+import { OPERATORS, PLOEGLEIDERS } from "./stam.js";
 
 const OORZAKEN: [string, number][] = [["STOR-MACH", 4], ["STOR-ELEK", 2], ["WACHT-GS", 3], ["WACHT-KW", 2], ["OMSTEL", 3], ["SCHOON", 2], ["ONDERH", 1], ["OVERIG", 1]];
 const TOELICHTING: Record<string, string[]> = {
@@ -24,7 +25,7 @@ export function planOverig(c: Context, van: Date, tot: Date) {
       const begin = minuten(uren(d, 6), c.rnd.geheel(0, 14 * 60));
       const stap = c.rnd.getal() < 0.3 ? "PS7" : `PS${c.rnd.geheel(1, 15)}`;
       const oorzaak = stap === "PS7" ? "STOR-MACH" : kiesOorzaak(c);
-      const operator = `operator.${c.rnd.kies(["a", "b", "c", "d", "e", "f", "g"])}`;
+      const operator = c.rnd.kies(OPERATORS);
       const pc = `PC-${stap.slice(2).padStart(2, "0")}`;
       c.agenda.plan(begin, async () => {
         const token = await sessie(c.k, operator, pc);
@@ -37,7 +38,7 @@ export function planOverig(c: Context, van: Date, tot: Date) {
       });
     }
     // Ploegoverdracht aan het eind van de vroege en de late dienst.
-    for (const [uur, wie] of [[13.75, "ploegleider1"], [21.75, "ploegleider2"]] as const) {
+    for (const [uur, wie] of [[13.75, PLOEGLEIDERS[0]], [21.75, PLOEGLEIDERS[1]]] as const) {
       c.agenda.plan(uren(d, uur), async () => {
         const token = await sessie(c.k, wie, "PC-01");
         await api(c.k, "POST", "/overdracht", token, { id: nieuwId(),
@@ -47,7 +48,7 @@ export function planOverig(c: Context, van: Date, tot: Date) {
     }
     // Wekelijks leest de ploegleider alle meldingen; daarna blijven er weer ongelezen.
     if (d.getUTCDay() === 1) c.agenda.plan(uren(d, 7), async () => {
-      await api(c.k, "POST", "/meldingen/alles-gelezen", await sessie(c.k, "ploegleider1"));
+      await api(c.k, "POST", "/meldingen/alles-gelezen", await sessie(c.k, PLOEGLEIDERS[0]));
     });
   }
 }

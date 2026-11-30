@@ -1,5 +1,5 @@
 import { stopTestApi } from "../../tests/screen-api-lifecycle.mjs";
-// Test van het Portaal Productie in Chrome, op data van tools/genereer_testdata.py.
+// Test van het Portaal Productie in Chrome, op de vaste testdata (tools/pakket/testdata.sql, #151).
 // Gebruik: node e2e/productie.mjs   (start zelf de API op poort 3460)
 import { spawn } from "node:child_process";
 import { mkdirSync } from "node:fs";

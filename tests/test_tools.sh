@@ -18,7 +18,19 @@ for d in $(psql -Atc "SELECT datname FROM pg_database WHERE datname LIKE '${DB}_
 node tools/migreer.mjs | grep -q "Nieuwe database aangemaakt op schemaversie" || fout "migreer maakt geen nieuwe database"
 node tools/migreer.mjs | grep -q "Niets te doen" || fout "tweede migreer zou niets moeten doen"
 psql -q -d $DB -f db/seed_config.sql >/dev/null && psql -q -d $DB -f db/seed_accounts_demo.sql >/dev/null
-python3 tools/genereer_testdata.py "host=$H port=$P user=$U dbname=$DB" --dagen 5 >/dev/null
+# #151: de MES-testdatagenerator blijft werken (twee dagen, via de API als mes_app; MES_APP_WACHTWOORD indien nodig).
+ENC() { node -e 'process.stdout.write(encodeURIComponent(process.argv[1]))' "$1"; }
+HP="host=$(ENC "$H")&port=$P"
+(cd api && npx tsx ../tools/testdata/genereer.ts "postgres://$U@/$DB?$HP" "postgres://mes_app${MES_APP_WACHTWOORD:+:$(ENC "$MES_APP_WACHTWOORD")}@/$DB?$HP" 2) > "$T/generator.txt" 2>&1 || { cat "$T/generator.txt"; fout "testdatagenerator"; }
+[ "$(psql -Atc "SELECT count(*) > 0 FROM fabriek.lot_control_recipe" -d $DB)" = "t" ] || fout "testdatagenerator maakt geen lot uit een work request"
+# De vaste dataset hoort bij het actuele schema en laadt daarop (#151, TESTDATA.md §5).
+DUMPVERSIE=$(sed -n 's/^-- Schemaversie: //p' tools/pakket/testdata.sql)
+[ "$DUMPVERSIE" = "$(psql -Atc "SELECT max(nummer) FROM fabriek.schema_versie" -d $DB)" ] || fout "tools/pakket/testdata.sql hoort bij schemaversie $DUMPVERSIE: maak hem opnieuw met tools/testdata/maak.sh"
+psql -q -c "DROP DATABASE IF EXISTS ${DB}_dump" -c "CREATE DATABASE ${DB}_dump"
+psql -q -v ON_ERROR_STOP=1 -d ${DB}_dump -f db/schema.sql >/dev/null 2>&1
+{ echo "BEGIN; SET LOCAL session_replication_role = replica;"; grep -v '^\\' tools/pakket/testdata.sql; cat tools/pakket/naar_nu.sql; echo "COMMIT;"; } | psql -q -v ON_ERROR_STOP=1 -d ${DB}_dump >/dev/null || fout "vaste testdata laadt niet op het actuele schema"
+[ "$(psql -Atc "SELECT max(gestart_op) > now() - interval '1 hour' FROM fabriek.stapregistratie" -d ${DB}_dump)" = "t" ] || fout "vaste testdata niet tot nu opgeschoven"
+psql -q -c "DROP DATABASE ${DB}_dump"
 N=$(psql -Atc "SELECT count(*) FROM fabriek.waarde" -d $DB)
 
 # D101: oude noodsleutel is uitgeschakeld; diagnose mag niets wijzigen.

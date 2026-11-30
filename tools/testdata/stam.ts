@@ -8,9 +8,11 @@ export interface Stam {
   eenheid: Map<string, string>; // symbool -> catalogus-id
   hal: string; // gebied (hiërarchie)
   menger: { klasse: string; capaciteit: string; middelen: string[] };
+  referentie: { middelen: string[] }; // REF-MIX-1 en REF-MIX-2
 }
 
-const OPERATORS = ["a", "b", "c", "d", "e", "f", "g", "h"];
+export const OPERATORS = ["mes.operator", ...["b", "c", "d", "e", "f", "g"].map((l) => `mes.operator.${l}`)];
+export const PLOEGLEIDERS = ["mes.supervisor", "mes.supervisor.b"];
 
 export async function maakStam(k: Kern, beginSim: Date): Promise<Stam> {
   const q = (sql: string, args: unknown[] = []) => k.eigenaar.query(sql, args);
@@ -18,19 +20,8 @@ export async function maakStam(k: Kern, beginSim: Date): Promise<Stam> {
   await q("SET search_path = fabriek, public");
   await q("SELECT set_config('fabriek.gebruiker', 'testdata', false)");
 
-  // Accounts: operator.a t/m h met MES-rol operator, gekoppeld aan Operator A t/m H; de ploegleiders met MES-rol.
-  for (const l of OPERATORS) {
-    const naam = `operator.${l}`;
-    await q(`INSERT INTO fabriek.gebruiker (gebruikersnaam, rol, wachtwoord_hash)
-             SELECT $1, 'operator', fabriek.wachtwoord_hash('demo') WHERE NOT EXISTS (SELECT 1 FROM fabriek.gebruiker WHERE gebruikersnaam = $1)`, [naam]);
-    await q(`UPDATE fabriek.operator SET gebruiker_id = (SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam = $1)
-              WHERE naam = $2 AND gebruiker_id IS NULL`, [naam, `Operator ${l.toUpperCase()}`]);
-  }
-  for (const [naam, rol] of [...OPERATORS.map((l) => [`operator.${l}`, "operator"]), ["ploegleider1", "shift_supervisor"], ["ploegleider2", "shift_supervisor"],
-    ["ploegleider1", "operator"], ["ploegleider2", "operator"]]) {
-    await q(`INSERT INTO fabriek.authorization_grant (user_id, role_code) SELECT id, $2 FROM fabriek.gebruiker g WHERE gebruikersnaam = $1
-             AND NOT EXISTS (SELECT 1 FROM fabriek.authorization_grant a WHERE a.user_id = g.id AND a.role_code = $2)`, [naam, rol]);
-  }
+  // Accounts en grants komen uit de MES-demo-identiteiten (db/seed_accounts_demo.sql): mes.operator, mes.operator.b t/m g,
+  // mes.supervisor(.b), mes.planner enzovoort. De historische PoC-accounts worden niet gebruikt (D103).
   const gebruiker = new Map<string, string>((await q("SELECT id, gebruikersnaam FROM fabriek.gebruiker")).rows.map((r) => [r.gebruikersnaam, r.id]));
 
   // Eenhedencatalogus (fictief, met SI-factor waar een berekening hem nodig heeft).
@@ -72,13 +63,27 @@ export async function maakStam(k: Kern, beginSim: Date): Promise<Stam> {
     middelen.push(e);
   }
 
-  // Kwalificaties: weegtraining voor de operators (Operator H nog niet), geldig vanaf vóór de periode.
-  await q("INSERT INTO fabriek.qualification (code, description) VALUES ('weegtraining', 'Fictief: wegen en registreren') ON CONFLICT DO NOTHING");
-  for (const l of OPERATORS.filter((l) => l !== "h").concat(["ploegleider1", "ploegleider2"].map((x) => x))) {
-    const naam = l.length === 1 ? `operator.${l}` : l;
-    await q("INSERT INTO fabriek.personnel_qualification (user_id, qualification_code, valid_from) VALUES ($1, 'weegtraining', $2)",
-      [gebruiker.get(naam), new Date(beginSim.getTime() - 30 * 86400e3)]);
+  // Referentieset (TESTDATA.md §4): product REF-PRD met een korte route en de mengers REF-MIX-1 en REF-MIX-2.
+  const ref = await id("INSERT INTO fabriek.product (code, naam) VALUES ('REF-PRD', 'Referentieproduct') RETURNING id");
+  await q(`INSERT INTO fabriek.product_stap (product_id, processtap_id, plek)
+           SELECT $1, s.id, r.plek FROM unnest($2::text[]) WITH ORDINALITY AS r(code, plek) JOIN fabriek.processtap s ON s.code = r.code`,
+    [ref, ["PS1", "PS3", "PS9", "PS16", "PS18"]]);
+  const refMiddelen: string[] = [];
+  for (const i of [1, 2]) {
+    const e = await id("INSERT INTO fabriek.equipment (code, name, hierarchy_id) VALUES ($1, $2, $3) RETURNING id", [`REF-MIX-${i}`, `Referentiemenger ${i}`, hal]);
+    await q("INSERT INTO fabriek.equipment_class_assignment (equipment_id, equipment_class_id) VALUES ($1, $2)", [e, klasse]);
+    const cap = await id("INSERT INTO fabriek.equipment_capability (equipment_id, property_definition_id) VALUES ($1, $2) RETURNING id", [e, capaciteit]);
+    await q("INSERT INTO fabriek.equipment_capability_revision (capability_id, revision, value, created_by, reason) VALUES ($1, 1, 1000, $2, 'Fictief: typeplaat')",
+      [cap, gebruiker.get("mes.maintenance")]);
+    await q("INSERT INTO fabriek.equipment_capacity (capability_id) VALUES ($1)", [cap]);
+    refMiddelen.push(e);
   }
 
-  return { gebruiker, operators: OPERATORS.map((l) => `operator.${l}`), eenheid, hal, menger: { klasse, capaciteit, middelen } };
+  // Kwalificaties: weegtraining voor operators en ploegleiders, geldig vanaf vóór de periode.
+  await q("INSERT INTO fabriek.qualification (code, description) VALUES ('weegtraining', 'Fictief: wegen en registreren') ON CONFLICT DO NOTHING");
+  for (const naam of [...OPERATORS, ...PLOEGLEIDERS])
+    await q("INSERT INTO fabriek.personnel_qualification (user_id, qualification_code, valid_from) VALUES ($1, 'weegtraining', $2)",
+      [gebruiker.get(naam), new Date(beginSim.getTime() - 30 * 86400e3)]);
+
+  return { gebruiker, operators: OPERATORS, eenheid, hal, menger: { klasse, capaciteit, middelen }, referentie: { middelen: refMiddelen } };
 }

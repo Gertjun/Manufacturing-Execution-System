@@ -1,5 +1,5 @@
 import { stopTestApi } from "../../tests/screen-api-lifecycle.mjs";
-// Test van keuringsstappen en specificaties (#80, D73) in Chrome, op data van tools/genereer_testdata.py.
+// Test van keuringsstappen en specificaties (#80, D73) in Chrome, op de vaste testdata (tools/pakket/testdata.sql, #151).
 // Historische specificaties alleen lezen; tussenkeuring tegen bestaande versie en persoonlijke vrijgave.
 // Gebruik: node e2e/specificaties.mjs   (start zelf de API op poort 3471)
 import { spawn } from "node:child_process";

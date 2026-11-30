@@ -157,7 +157,7 @@ Beheertools op de server (lezen `instellingen.json`, `BATCHGUI_INSTELLINGEN` of 
 | `db/seed_config.sql` | Stappen, voorbeeldvelden, operators, pc's, producten, grondstoffen, diensten, ploegen met rooster, oorzaken (geen accounts) |
 | `db/seed_accounts_demo.sql` | Fictieve testaccounts |
 | `db/seed_demo.sql` | Kleine fictieve productie voor de invoertest |
-| `tools/genereer_testdata.py` | Maanden fictieve productie met ingebouwde afwijkingen |
+| `tools/testdata/` | Generator van de vaste fictieve MES-testdata (`maak.sh`, #151) |
 | `api/` | API (Fastify, TypeScript); `api/openapi.json` is de volledige beschrijving |
 | `invoer/` | Invoerscherm (PWA) |
 | `portaal/` | Portalen en wandscherm |
@@ -194,14 +194,11 @@ npm start
 Inloggen: `POST /auth/login` met gebruikersnaam, wachtwoord en (op het invoerscherm) de pc-naam. Een eigen account van een operator of ploegleider krijgt meteen zijn naam in het token; alleen het oude gedeelde account kiest daarna een naam (`POST /auth/operator`, D53). Van de startpagina naar het invoerscherm: `POST /auth/pc` geeft hetzelfde account met de pc erbij (D54). Invoeren kan alleen met een pc in het token. Het token gaat mee als `Authorization: Bearer <token>`.
 
 ### Testdata
+Eén vaste fictieve MES-dataset (#151, D132, ontwerp in [docs/mes/TESTDATA.md](docs/mes/TESTDATA.md)): `tools/pakket/testdata.sql`. Het laptoppakket en de schermtests laden hem en schuiven alles op tot nu (`tools/pakket/naar_nu.sql`). Opnieuw maken (na een migratie die de data raakt; `tests/test_tools.sh` bewaakt de schemaversie):
 ```
-psql -f db/schema.sql && psql -f db/seed_config.sql && psql -f db/seed_accounts_demo.sql
-python3 tools/genereer_testdata.py "host=localhost user=postgres dbname=batchgui" --dagen 90
+tools/testdata/maak.sh 90        # PGHOST/PGPORT/PGUSER (superuser); MES_APP_WACHTWOORD als mes_app een wachtwoord heeft
 ```
-Wordt vervangen door representatieve MES-testdata (#151, ontwerp in [docs/mes/TESTDATA.md](docs/mes/TESTDATA.md)). Nu nog: ongeveer 540 batches en 130 lots, via dezelfde databaseregels als echte invoer, met ingebouwde afwijkingen (S5.1 loopt op, een operator weegt te zwaar, een natte week met herbewerkingen), planning, stilstand en overdrachten.
-
-De testdata in het laptoppakket (`tools/pakket/testdata.sql`) maak je daarna met
-`pg_dump --data-only --schema=fabriek --inserts --rows-per-insert=500 --exclude-table=fabriek.schema_versie --exclude-table=fabriek.onderhoud_log --exclude-table=fabriek.inlogpoging`.
+De generator (`tools/testdata/genereer.ts`) doet alles via de echte API als `mes_app`, met persoonlijke sessies van de MES-demo-identiteiten (ook `mes.operator.b` t/m `g` en `mes.supervisor.b`): recepten met MOC, beoordeling en vrijgave (PRD-A krijgt halverwege revisie 2, PRD-B een afgekeurde ronde), weekplanning met work requests en job orders, dagelijkse werkvrijgave, uitvoering van de Control Recipe-stappen, lots uit work requests, keuringen, beoordelingen, herbewerkingen, stilstand en overdrachten. Ingebouwde patronen: S5.1 loopt op, `mes.operator.f` weegt twee weken te zwaar in PS9, een natte week met te hoog vochtgehalte. De tijd wordt nagebootst (live maken, daarna terugzetten).
 
 ### Testen
 Vóór elke push (zie ook `CLAUDE.md`):

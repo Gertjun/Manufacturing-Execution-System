@@ -36,11 +36,21 @@ UPDATE operator SET gebruiker_id = (SELECT id FROM gebruiker WHERE gebruikersnaa
 -- een compatibiliteitsveld; MES-grants zijn expliciet en afzonderlijk.
 -- Security-accounts krijgen geen legacy beheerders- of productierol.
 -- Deze accounts zijn uitsluitend voor een lege demo-/testdatabase.
+-- Het blok mag opnieuw worden uitgevoerd op de fictieve testdata (#151): bestaande
+-- MES-demoaccounts worden dan weer actief en krijgen geen dubbele grants.
+-- mes.operator.b t/m g en mes.supervisor.b zijn fictieve collega's voor representatieve testdata.
 INSERT INTO gebruiker(gebruikersnaam,rol,wachtwoord_hash)
 SELECT naam,rol,fabriek.wachtwoord_hash('demo')
 FROM (VALUES
  ('mes.operator','operator'),
+ ('mes.operator.b','operator'),
+ ('mes.operator.c','operator'),
+ ('mes.operator.d','operator'),
+ ('mes.operator.e','operator'),
+ ('mes.operator.f','operator'),
+ ('mes.operator.g','operator'),
  ('mes.supervisor','ploegleider'),
+ ('mes.supervisor.b','ploegleider'),
  ('mes.manager','productiemanager'),
  ('mes.planner','planner'),
  ('mes.engineer','analist'),
@@ -53,7 +63,8 @@ FROM (VALUES
  ('mes.security.b','analist'),
  ('mes.analyst','analist'),
  ('mes.display','scherm')
-) v(naam,rol);
+) v(naam,rol)
+ON CONFLICT (gebruikersnaam) DO UPDATE SET actief = true;
 
 -- Expliciete fictieve personeelskoppelingen; login maakt geen personen meer aan.
 INSERT INTO operator(naam,gebruiker_id)
@@ -66,7 +77,14 @@ AND NOT EXISTS (SELECT 1 FROM operator o WHERE o.gebruiker_id=g.id);
 INSERT INTO authorization_grant(user_id,role_code)
 SELECT g.id,v.role_code FROM (VALUES
  ('mes.operator','operator'),
+ ('mes.operator.b','operator'),
+ ('mes.operator.c','operator'),
+ ('mes.operator.d','operator'),
+ ('mes.operator.e','operator'),
+ ('mes.operator.f','operator'),
+ ('mes.operator.g','operator'),
  ('mes.supervisor','shift_supervisor'),
+ ('mes.supervisor.b','shift_supervisor'),
  ('mes.manager','manufacturing_manager'),
  ('mes.planner','production_planner'),
  ('mes.engineer','process_engineer'),
@@ -79,8 +97,10 @@ SELECT g.id,v.role_code FROM (VALUES
  ('mes.security.b','security_administrator'),
  ('mes.analyst','analyst_management'),
  ('mes.display','display_integration'),
- ('mes.supervisor','operator')
-) v(naam,role_code) JOIN gebruiker g ON g.gebruikersnaam=v.naam;
+ ('mes.supervisor','operator'),
+ ('mes.supervisor.b','operator')
+) v(naam,role_code) JOIN gebruiker g ON g.gebruikersnaam=v.naam
+WHERE NOT EXISTS (SELECT 1 FROM authorization_grant a WHERE a.user_id=g.id AND a.role_code=v.role_code AND a.revoked_at IS NULL);
 
 -- END MES DEMO IDENTITIES
 COMMIT;

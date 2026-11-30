@@ -44,7 +44,7 @@ async function login(naam: string, pc?: string): Promise<string> {
 }
 
 /** D130/L4 (#147): plannerbatches en lotvoorstellen ontstaan niet meer via de app. Bestaande
- * dagplanning blijft getest met eigenaarfixtures (fictief, zoals tools/genereer_testdata.py). */
+ * dagplanning blijft getest met eigenaarfixtures (fictief). */
 async function planFixture(aantal: number, dag: string, productId: string | null = null, opmerking: string | null = null): Promise<string[]> {
   const { rows } = await beheerDb.query(
     "SELECT fabriek.plan_batches($1, $2::date, $3, $4, (SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam = 'planner1')) AS nr",

@@ -2,7 +2,7 @@ import { stopTestApi } from "../../tests/screen-api-lifecycle.mjs";
 // Alle schermen in acht CSS-viewports (D64): telefoon, tablet, laptop, pc, Full HD en 4K UHD.
 // Controleert dat geen pagina breder is dan het scherm, dat tabellen op een telefoon kaartjes zijn,
 // en dat het invoerscherm op een staande telefoon de navigatie onderaan heeft.
-// Gebruik: node e2e/formaten.mjs   (start zelf de API op poort 3472; vraagt testdata uit tools/genereer_testdata.py)
+// Gebruik: node e2e/formaten.mjs   (start zelf de API op poort 3472; vraagt de vaste testdata uit tools/pakket/testdata.sql)
 import { spawn } from "node:child_process";
 import { chromium } from "playwright-core";
 import pg from "pg";

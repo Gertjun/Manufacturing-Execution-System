@@ -5,8 +5,36 @@ export const TESTACCOUNTS: [string, string][] = [
     "Operator"
   ],
   [
+    "mes.operator.b",
+    "Operator (collega B)"
+  ],
+  [
+    "mes.operator.c",
+    "Operator (collega C)"
+  ],
+  [
+    "mes.operator.d",
+    "Operator (collega D)"
+  ],
+  [
+    "mes.operator.e",
+    "Operator (collega E)"
+  ],
+  [
+    "mes.operator.f",
+    "Operator (collega F)"
+  ],
+  [
+    "mes.operator.g",
+    "Operator (collega G)"
+  ],
+  [
     "mes.supervisor",
     "Ploegleider en operator"
+  ],
+  [
+    "mes.supervisor.b",
+    "Ploegleider en operator (tweede ploeg)"
   ],
   [
     "mes.manager",

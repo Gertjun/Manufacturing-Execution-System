@@ -16,10 +16,10 @@ interface Veld { id: string; code: string; stap: string; eenheid: string; min: n
 /** Gebruikelijke instelling per eenheid; de procesgrens is instelling ± tolerantie van het veld, binnen de veldgrenzen. */
 export const INSTELLING: Record<string, number> = { "°C": 80, bar: 5, rpm: 800 };
 
-export async function maakRecept(k: Kern, stam: Stam, productCode: string): Promise<Recept> {
+export async function maakRecept(k: Kern, stam: Stam, productCode: string, code = `MR-${productCode}`): Promise<Recept> {
   const product = (await k.eigenaar.query("SELECT id FROM fabriek.product WHERE code = $1", [productCode])).rows[0].id as string;
   const engineer = await sessie(k, "mes.engineer");
-  const gemaakt = await api(k, "POST", "/recipes/", engineer, { product_id: product, code: `MR-${productCode}`, name: `Masterrecept ${productCode}`, description: "Fictief" });
+  const gemaakt = await api(k, "POST", "/recipes/", engineer, { product_id: product, code, name: code.startsWith("REF-") ? "Referentierecept" : `Masterrecept ${productCode}`, description: "Fictief" });
   const lijst = await api(k, "GET", `/recipes/?product_id=${product}`, engineer);
   const versie = lijst.find((x: any) => x.id === gemaakt.id).versions[0].id as string;
   const inhoud = await vulVersie(k, stam, product, versie, "Controleer dat de menger leeg en schoon is");

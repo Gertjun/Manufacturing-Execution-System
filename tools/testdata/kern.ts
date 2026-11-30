@@ -72,8 +72,11 @@ export async function zetTijdenTerug(k: Kern, extra: (c: { query: Db["query"] })
     // Sessies zijn vluchtig en horen niet in een vaste dataset (ook geen bewijs-hashes meeleveren).
     await c.query("DELETE FROM fabriek.execution_session");
     await c.query("CREATE TEMP TABLE venster (van timestamptz, tot timestamptz, verschuiving interval) ON COMMIT DROP");
-    for (let i = 0; i < vensters.length; i += 2000) {
-      const deel = vensters.slice(i, i + 2000);
+    // Wat vóór de eerste handeling al in de database stond (schema, configuratie, demo-accounts; geladen in de
+    // laatste 24 uur) gaat mee naar één dag vóór de eerste handeling.
+    const alle = vensters.length ? [{ van: vensters[0].van - 86400e3, tot: vensters[0].van - 1, doel: vensters[0].doel - 86400e3 }, ...vensters] : [];
+    for (let i = 0; i < alle.length; i += 2000) {
+      const deel = alle.slice(i, i + 2000);
       await c.query(
         `INSERT INTO venster SELECT to_timestamp(v/1000.0), to_timestamp(t/1000.0), make_interval(secs => (d - v)/1000.0)
            FROM unnest($1::float8[], $2::float8[], $3::float8[]) AS x(v, t, d)`,
@@ -93,7 +96,7 @@ export async function zetTijdenTerug(k: Kern, extra: (c: { query: Db["query"] })
     for (const r of rows) {
       const zet = r.kolommen.map((k: string) => `"${k}" = pg_temp.terug("${k}")`).join(", ");
       const waar = r.kolommen.map((k: string) => `"${k}" >= $1`).join(" OR ");
-      await c.query(`UPDATE fabriek."${r.tabel}" SET ${zet} WHERE ${waar}`, [new Date(vensters[0]?.van ?? Date.now())]);
+      await c.query(`UPDATE fabriek."${r.tabel}" SET ${zet} WHERE ${waar}`, [new Date(alle[0]?.van ?? Date.now())]);
     }
     await extra(c);
     await c.query("COMMIT");

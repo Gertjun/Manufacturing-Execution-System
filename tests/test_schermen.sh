@@ -49,9 +49,14 @@ leeg() {
   $PSQL -f db/seed_accounts_demo.sql >/dev/null
   $PSQL -f tests/fixtures/scherm_grants.sql >/dev/null
 }
+# Vaste fictieve MES-testdata (#151, D132): dezelfde dataset als het laptoppakket, opgeschoven tot nu.
 testdata() {
-  leeg
-  python3 tools/genereer_testdata.py "$DATABASE_URL" >/dev/null
+  wachtOpDatabaseRust
+  $PSQL -c "DROP SCHEMA IF EXISTS fabriek CASCADE" >/dev/null
+  $PSQL -f db/schema.sql >/dev/null
+  $PSQL -f db/rechten.sql >/dev/null
+  { echo "BEGIN; SET LOCAL session_replication_role = replica;"; grep -v '^\\' tools/pakket/testdata.sql; cat tools/pakket/naar_nu.sql; echo "COMMIT;"; } | $PSQL >/dev/null
+  $PSQL -f tests/fixtures/scherm_grants.sql >/dev/null
 }
 draai() { # map, script
   echo "== $1/e2e/$2"

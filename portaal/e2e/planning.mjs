@@ -57,7 +57,7 @@ const inloggen = async (naam) => {
 };
 
 // D130/L4 (#147): plannerbatches en lotvoorstellen ontstaan niet meer via de app. Bestaande dagplanning als
-// eigenaarfixture (fictief, zoals tools/genereer_testdata.py); de app krijgt per pad een weigering.
+// eigenaarfixture (fictief); de app krijgt per pad een weigering.
 const planFixture = async (aantal, product) => (await q(
   `SELECT fabriek.plan_batches($1, current_date, (SELECT id FROM fabriek.product WHERE code = $2), NULL,
      (SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam = 'planner1')) AS nr`, [aantal, product])).map((r) => r.nr);
