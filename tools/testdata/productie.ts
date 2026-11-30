@@ -72,7 +72,7 @@ export function maakLotindeling(c: Context, van: Date, tot: Date): Lot[] {
 const wp = (c: Context, methode: string, pad: string, token: string, body?: unknown) => api(c.k, methode, "/work-planning" + pad, token, body);
 
 /** Weekplanning: per product een productieorder, per lot een work request met vier job orders, middel en uitvoerder. */
-export async function planWeek(c: Context, lots: Lot[]): Promise<Job[]> {
+export async function planWeek(c: Context, lots: Lot[], referentie?: string): Promise<Job[]> {
   const planner = await sessie(c.k, "mes.planner");
   const jobs: Job[] = [];
   for (const product of new Set(lots.map((l) => l.product))) {
@@ -81,7 +81,7 @@ export async function planWeek(c: Context, lots: Lot[]): Promise<Job[]> {
     const laatste = eigen.at(-1)!.slots.at(-1)!;
     const order = await wp(c, "POST", "/orders", planner, { product_id: r.product, requested_quantity: String(eigen.length * 4 * 400),
       measurement_unit_id: c.stam.eenheid.get("kg"), due_at: v(dagen(laatste, 3)), priority: 5,
-      external_reference: product.startsWith("REF-") ? "REF-ORDER" : null, description: product.startsWith("REF-") ? "Referentieorder" : `Weekorder ${product}` });
+      external_reference: referentie ?? (product.startsWith("REF-") ? "REF-ORDER" : null), description: referentie ?? (product.startsWith("REF-") ? "Referentieorder" : `Weekorder ${product}`) });
     await wp(c, "POST", `/orders/${order.id}/release`, planner, { expected_change_no: 0 });
     for (const lot of eigen) {
       const wr = await wp(c, "POST", "/requests", planner, { production_order_id: order.id, hierarchy_id: c.stam.hal,
