@@ -21,6 +21,8 @@ Uitsluitend voor de nieuwe fictieve database: alle onderstaande persoonlijke MES
 | Account | Rol |
 | --- | --- |
 | `mes.operator` | Operator |
+| `mes.operator.b` t/m `mes.operator.g` | Fictieve collega-operators |
+| `mes.supervisor.b` | Fictieve tweede ploegleider en operator |
 | `mes.supervisor` | Ploegleider en operator |
 | `mes.manager` | Manufacturing Manager |
 | `mes.planner` | Productieplanner |
@@ -41,7 +43,7 @@ Uitsluitend voor de nieuwe fictieve database: alle onderstaande persoonlijke MES
 - **Offline:** stop de applicatie terwijl het invoerscherm open is. Het invoerscherm blijft werken en verstuurt alles zodra je START.bat weer start.
 - **Kwaliteit:** de batches die op een keurresultaat wachten, de trend van S5.1 die langzaam oploopt, het lotpaspoort.
 - **Productie:** werkvoorraad, doorlooptijden en de correcties.
-- **Planning:** log in als `mes.planner`, plan batches voor de komende dagen, bekijk de planning per stap en de lotvoorstellen.
+- **Planning:** log in als `mes.planner`, maak productieorders, work requests en job orders; plan bezetting, laat de ploegleider werk vrijgeven en bekijk Weekplanning en Stappen plannen. Nieuwe batches ontstaan alleen bij werkvrijgave.
 - **Wandscherm:** log in als `mes.display` voor het overzicht dat later op een tv in de hal komt.
 - **Beheer:** log in als `mes.system` en bekijk onder **Server** de versie en laatste back-up. Inhoudelijke instellingen zijn uitsluitend voor afzonderlijk bevoegde MES-rollen.
 
