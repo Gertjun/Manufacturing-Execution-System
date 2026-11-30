@@ -1,5 +1,5 @@
 import { stopTestApi } from "../../tests/screen-api-lifecycle.mjs";
-// Test van het Portaal Productie in Chrome, op data van tools/genereer_testdata.py.
+// Test van het Portaal Productie in Chrome, op de vaste testdata (tools/pakket/testdata.sql, #151).
 // Gebruik: node e2e/productie.mjs   (start zelf de API op poort 3460)
 import { spawn } from "node:child_process";
 import { mkdirSync } from "node:fs";
@@ -135,10 +135,18 @@ try {
   await page.goto(`${BASIS}/portaal/#/productie/batch/${b.batchnummer}`);
   await page.getByRole("button", { name: "In beoordeling zetten" }).click();
   await page.getByLabel("Reden").fill("afwijkende kleur bij stap 4");
+  // Een eerder besluit kan al in de tijdlijn staan. Wacht op het antwoord van
+  // deze specifieke nieuwe handeling, niet op een historische tekst.
+  const besluitAntwoord = page.waitForResponse(r => r.request().method() === "POST"
+    && new URL(r.url()).pathname === `/batches/${b.batchnummer}/besluiten`);
   await page.getByRole("dialog").getByRole("button", { name: "In beoordeling zetten" }).click();
-  await page.getByText("In beoordeling gezet").waitFor();
+  const antwoord = await besluitAntwoord;
+  const resultaat = await antwoord.json();
+  check("API bevestigt nieuwe blokkade", antwoord.status() === 201 && resultaat.status === "in_beoordeling",
+    JSON.stringify({ http: antwoord.status(), status: resultaat.status, fout: resultaat.fout }));
+  await page.getByText("afwijkende kleur bij stap 4", { exact: false }).waitFor();
   const [st] = await q("SELECT status FROM fabriek.batch WHERE batchnummer = $1", [b.batchnummer]);
-  check("Batch staat in beoordeling", st.status === "in_beoordeling");
+  check("Batch staat in beoordeling", st.status === "in_beoordeling", `${b.batchnummer}: ${st.status}`);
   check("Menu blijft op Productie", (await page.locator("#menu a[aria-current='page']").innerText()).includes("Werkvoorraad"));
 
   await page.setViewportSize({ width: 820, height: 1000 });

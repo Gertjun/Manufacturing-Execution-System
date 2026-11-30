@@ -11,7 +11,7 @@ Dit zijn de afspraken uit Geerts andere projecten (Vaste Lasten, Cryptotracker, 
 - **D119 / fase 6:** fasen 4 en 5 technisch geaccepteerd en gemerged (fase 5: merge `b44f097`, schema 0170). Fase 6 op eigen branch en concept-PR; verplichte punten in ROADMAP #120 en #148 (R-F5-01 opgelost in 0171, D123). Afzonderlijke technische faseacceptatie behouden. Alleen Windows-praktijkacceptatie fasen 4–6 gecombineerd na fase 6. Geen nieuwe release zonder expliciete toestemming. Zie actuele ROADMAP en ACCEPTANCE-CRITERIA.
 - **Taal en uitleg:** Nederlands, kort en zonder vakjargon. Alle teksten in de schermen zijn ook Nederlands.
 - **"Hoe zou je…" of "nog niet bouwen":** eerst uitleggen en wachten op akkoord.
-- **Alleen fictieve gegevens.** Nooit echte fabrieksgegevens, wachtwoorden of tokens in code, tests, logs of commits. Testdata komt uit `tools/genereer_testdata.py`.
+- **Alleen fictieve gegevens.** Nooit echte fabrieksgegevens, wachtwoorden of tokens in code, tests, logs of commits. Testdata: de vaste fictieve MES-dataset `tools/pakket/testdata.sql`, gemaakt met `tools/testdata/maak.sh` (#151, `docs/mes/TESTDATA.md`).
 - **Versies alleen op releaseverzoek** (`MAJOR.MINOR.PATCH`), zie D88:
   - MAJOR als iemand iets moet doen buiten de schermen om: alle pc's tegelijk bijwerken, een database-omzetting met stilstand, opnieuw instellen. Versie 1.0.0 is de start van de pilot met echte data.
   - MINOR voor een nieuwe functie, ook als de database erbij verandert zonder dat iemand iets hoeft te doen.
@@ -74,7 +74,7 @@ Let op: deze skills willen vaak connectors (ERP, CMMS, Microsoft 365) of bedrijf
 6. Bij software/CI: push naar de PR-branch, controleer Node 22 en vraag pas bij gereedheid acceptatie aan; Geert merget na geslaagde Node 26. Bij uitsluitend toegestane documentatie: volg D87 en push alleen na toestemming rechtstreeks naar main.
 
 ## Valkuilen voor de volgende sessie
-- `tools/pakket/testdata.sql` opnieuw maken: `schema_versie`, `onderhoud_log` en `inlogpoging` niet meenemen in de dump (zie README, "Testdata").
+- `tools/pakket/testdata.sql` alleen opnieuw maken met `tools/testdata/maak.sh` (90 dagen duurt ongeveer een kwartier; laat de dump rollen, bevoegdheden en logboeken weg). Na iedere migratie moet hij opnieuw: `tests/test_tools.sh` vergelijkt de schemaversie in de kop. De generator doet alles via de API als `mes_app`; een nieuwe regel die iets weigert, laat de generator stoppen met de API-fout.
 - De schermtests in Chrome draaien op GitHub (`tests/test_schermen.sh`, ongeveer 4 minuten). Een losse portaaltest vraagt verse testdata; beheer, planning en sjabloon zetten zelf hun database klaar.
 - Historische browserdemo (D99): geen verplichte herbouw, publicatie of compatibiliteitscorrecties meer na wijzigingen.
 - Historische demo-instructies zijn geen actuele ontwikkel- of acceptatie-eisen.

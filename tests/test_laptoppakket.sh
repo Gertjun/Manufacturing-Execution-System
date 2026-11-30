@@ -55,7 +55,7 @@ node --input-type=commonjs <<'JS' || fout "MES-demoaccounts en historische ident
 const fs = require("node:fs");
 const {Client}=require("./server/node_modules/pg");
 const assert=require("node:assert/strict");
-const names=["mes.operator","mes.supervisor","mes.manager","mes.planner","mes.engineer","mes.eng.approver","mes.quality","mes.quality.approver","mes.maintenance","mes.system","mes.security.a","mes.security.b","mes.analyst","mes.display"];
+const names=["mes.operator","mes.operator.b","mes.operator.c","mes.operator.d","mes.operator.e","mes.operator.f","mes.operator.g","mes.supervisor","mes.supervisor.b","mes.manager","mes.planner","mes.engineer","mes.eng.approver","mes.quality","mes.quality.approver","mes.maintenance","mes.system","mes.security.a","mes.security.b","mes.analyst","mes.display"];
 (async()=>{
   const i=JSON.parse(fs.readFileSync("instellingen.json","utf8"));
   const c=new Client(i.beheerDb);
@@ -64,9 +64,9 @@ const names=["mes.operator","mes.supervisor","mes.manager","mes.planner","mes.en
     const {rows}=await c.query("SELECT gebruikersnaam FROM fabriek.gebruiker WHERE actief ORDER BY gebruikersnaam");
     assert.deepEqual(rows.map(r=>r.gebruikersnaam), [...names].sort());
     const {rows:[g]}=await c.query("SELECT count(*)::int AS n FROM fabriek.authorization_grant WHERE revoked_at IS NULL");
-    assert.equal(g.n,15);
+    assert.equal(g.n,23); // #151: zeven operators en twee ploegleiders (elk ook operator)
     const {rows:[v]}=await c.query("SELECT count(*)::int AS n FROM fabriek.operator o JOIN fabriek.gebruiker g ON g.id=o.gebruiker_id WHERE g.actief");
-    assert.equal(v.n,4);
+    assert.equal(v.n,11);
   } finally {await c.end();}
   for(const gebruikersnaam of names){
     const r=await fetch("http://localhost:3000/auth/login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({gebruikersnaam,wachtwoord:"demo"})});

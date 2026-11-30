@@ -296,7 +296,7 @@ async function bouwDatabase(metTestdata) {
   console.log("Tabellen en regels laden …");
   await d.query(sqlBestand("schema.sql"));
   if (metTestdata) {
-    console.log("Fictieve productiedata laden (90 dagen, ca. 540 batches) …");
+    console.log("Fictieve MES-testdata laden (90 dagen) …");
     // Alleen bij het opnieuw opbouwen van de fictieve database. Historische
     // identiteiten blijven als referentie bestaan, maar kunnen niet meer inloggen.
     const seed = sqlBestand("seed_accounts_demo.sql");
@@ -310,10 +310,12 @@ async function bouwDatabase(metTestdata) {
       if (delen.length !== 2 || blokken?.length !== 2 || !blok?.includes("INSERT INTO authorization_grant")) throw new Error("MES-demo-initialisatie ontbreekt");
       await d.query("SET LOCAL session_replication_role = replica");
       await d.query(sqlBestand("testdata.sql"));
-      await verschuifNaarNu(d);
+      // De testdata eindigt ruim vóór de dag dat hij gemaakt is: alles opschuiven tot nu (#151).
+      await d.query(sqlBestand("naar_nu.sql"));
       await d.query("SET LOCAL session_replication_role = origin");
       await d.query("SET LOCAL search_path = fabriek, public");
       await d.query("SELECT set_config('fabriek.gebruiker', 'seed', true)");
+      // Alleen de actuele MES-demo-identiteiten kunnen inloggen (D103); het blok activeert ze opnieuw (#151).
       await d.query("UPDATE gebruiker SET actief=false WHERE actief");
       await d.query(blok);
       await d.query("COMMIT");
@@ -334,38 +336,6 @@ async function bouwDatabase(metTestdata) {
   await d.query("ANALYZE");
   await d.end();
   console.log("Database klaar.");
-}
-
-// De testdata eindigt op de dag dat hij gemaakt is. Schuif alle tijdstippen op zodat hij tot nu loopt.
-async function verschuifNaarNu(d) {
-  await d.query("SET LOCAL search_path = fabriek, public");
-  const { rows: kolommen } = await d.query(`
-    SELECT c.table_name, c.column_name FROM information_schema.columns c
-    JOIN information_schema.tables t USING (table_schema, table_name)
-    WHERE c.table_schema = 'fabriek' AND t.table_type = 'BASE TABLE' AND c.data_type = 'timestamp with time zone'
-      AND c.table_name NOT IN ('schema_versie', 'onderhoud_log')`);
-  const delen = kolommen.map((k) => `SELECT max("${k.column_name}") AS t FROM "${k.table_name}"`);
-  const { rows } = await d.query(
-    `SELECT v, ((m + v)::date - m::date) AS dagen FROM (SELECT max(t) AS m, now() - max(t) - interval '10 minutes' AS v FROM (${delen.join(" UNION ALL ")}) x) y`);
-  const { v, dagen } = rows[0];
-  if (!v) return;
-  // Per tabel alle tijdkolommen in één keer, zodat regels als "einde na begin" blijven kloppen.
-  const perTabel = new Map();
-  for (const k of kolommen) perTabel.set(k.table_name, [...(perTabel.get(k.table_name) ?? []), k.column_name]);
-  for (const [tabel, kols] of perTabel) {
-    await d.query(`UPDATE "${tabel}" SET ${kols.map((c) => `"${c}" = "${c}" + $1::interval`).join(", ")}`, [v]);
-  }
-  // Planningsdagen (datums) schuiven evenveel kalenderdagen mee.
-  const { rows: datums } = await d.query(`
-    SELECT c.table_name, c.column_name FROM information_schema.columns c
-    JOIN information_schema.tables t USING (table_schema, table_name)
-    WHERE c.table_schema = 'fabriek' AND t.table_type = 'BASE TABLE' AND c.data_type = 'date'`);
-  // Per tabel alle datumkolommen in één keer (zoals hierboven), zodat een regel als "tot niet vóór van" blijft kloppen.
-  const datumsPerTabel = new Map();
-  for (const k of datums) datumsPerTabel.set(k.table_name, [...(datumsPerTabel.get(k.table_name) ?? []), k.column_name]);
-  for (const [tabel, kols] of datumsPerTabel) {
-    await d.query(`UPDATE "${tabel}" SET ${kols.map((c) => `"${c}" = "${c}" + $1::int`).join(", ")}`, [dagen]);
-  }
 }
 
 const opnieuw = args.has("--opnieuw") || args.has("--leeg");

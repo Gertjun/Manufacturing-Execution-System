@@ -1,5 +1,5 @@
 import { stopTestApi } from "../../tests/screen-api-lifecycle.mjs";
-// Test van het certificaat per lot in Chrome, op data van tools/genereer_testdata.py.
+// Test van het certificaat per lot in Chrome, op de vaste testdata (tools/pakket/testdata.sql, #151).
 // Gebruik: node e2e/certificaat.mjs   (start zelf de API op poort 3466)
 import { spawn } from "node:child_process";
 import { mkdirSync } from "node:fs";

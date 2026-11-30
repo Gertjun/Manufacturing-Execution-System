@@ -1,5 +1,5 @@
 import { stopTestApi } from "../../tests/screen-api-lifecycle.mjs";
-// Test van grondstoffen in Chrome (Beheer en Kwaliteit), op data van tools/genereer_testdata.py.
+// Test van grondstoffen in Chrome (Beheer en Kwaliteit), op de vaste testdata (tools/pakket/testdata.sql, #151).
 // Gebruik: node e2e/grondstoffen.mjs   (start zelf de API op poort 3464)
 import { spawn } from "node:child_process";
 import { mkdirSync } from "node:fs";

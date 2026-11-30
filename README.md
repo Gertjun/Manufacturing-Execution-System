@@ -19,12 +19,12 @@ De opbouw van de database als plaatje: [`docs/DATABASE.md`](docs/DATABASE.md) (a
 
 ## Stand
 
-Bijgewerkt: 29 november 2026 · versie **0.64.0** (officieel uitgebracht).
+Bijgewerkt: 30 november 2026 · versie **0.64.0** (officieel uitgebracht).
 
 - **Ontwikkeling:** fase 1 gepubliceerd als v0.63.0; fase 2 en 3 technisch geaccepteerd en gemerged, schema 0129. Windows-praktijktest W01–W12 uitgevoerd; 11 blokken geslaagd binnen hun uitgevoerde scope, W10 met fysieke 4K-beperking. Functioneel geaccepteerd op 27 november 2026 op bron 33b7a91, inclusief beperkingen en 14 verbeterpunten ([functionele acceptatie PR #9](https://github.com/Gertjun/Manufacturing-Execution-System/pull/9#issuecomment-7217036681)); officieel gepubliceerd op 27 november 2026 ([release v0.64.0](https://github.com/Gertjun/Manufacturing-Execution-System/releases/tag/v0.64.0)). Zie ROADMAP en ACCEPTANCE-CRITERIA. D110: structurele MBR Excel-import/export geparkeerd; ISA-model leidend.
 - **Databaseplaatje:** schema 0186 (147 tabellen en 360 relaties), `docs/DATABASE.md` en technische SVG's uit de schema-generatie op `873a041` (Diagramcontrole-run [115](https://github.com/Gertjun/Manufacturing-Execution-System/actions/runs/46320557270), archief-SHA-256 `7ff3b6d0…08d42c` gecontroleerd; lokaal `tests/test_schema_plaatje.sh` groen). Vóór release opnieuw verifiëren op de geaccepteerde tree (D115-aanvulling).
 - **Omgevingen:** Windows-laptoppakket en PostgreSQL leidend; browserdemo historisch en buiten verplichte scope (D99). Alleen fictieve gegevens.
-- **Open:** fase 4 en 5 technisch geaccepteerd en gemerged (fase 5: merge `b44f097`, schema 0170). Fase 6 loopt in concept-PR #16 op `feature/mes-phase-6`, schema **0186**, functioneel compleet: #120 (0171–0180), #149 (0181), #142 (0182), #121 (0183), #122 (0184), #104/#105 (0185) en #147 (0186, D130/L4: nieuwe batches alleen via werkvrijgave; Batches plannen en lotvoorstellen maken geen nieuw werk meer, bestaande blijven afrondbaar). #148 ketenregressie MBR → uitvoering (API F6-148-K01–K12, Chrome C1/C2) en DOC6 als concept in [`docs/manuals/`](docs/manuals/README.md). Integrale audit en testreview fase 6 vastgelegd in [ACCEPTANCE-CRITERIA](docs/mes/ACCEPTANCE-CRITERIA.md) (R-F6-01–07; #152 en #153 opgelost, voorstellen #151 en #154 open). Diagramcontrole [116](https://github.com/Gertjun/Manufacturing-Execution-System/actions/runs/46320889861) op `20bc5dd` groen. Laatste testronde: lokaal 2627/2627 SQL, 144/144 API en volledige Chrome-schermsuite (8 viewports) groen; CI baseline [1035](https://github.com/Gertjun/Manufacturing-Execution-System/actions/runs/46319492683) en `scherm-test` [1036](https://github.com/Gertjun/Manufacturing-Execution-System/actions/runs/46319492901) op `49ade9f` groen. Schema-generatie opgenomen. Integrale `acceptatie-test` met akkoord van Geert (30 november) aangevraagd op de head met #152/#153; uitkomst in Actions. D119: Windows-praktijkacceptatie fasen 4–6 na fase 6 (ook praktijkvalidatie DOC6 per rol). Geen nieuwe release of pilotvrijgave. Zie ROADMAP en ACCEPTANCE-CRITERIA.
+- **Open:** fasen 4, 5 en 6 technisch geaccepteerd en gemerged (fase 6: PR #16, merge `dc5955d`, schema 0186; acceptatie [1044](https://github.com/Gertjun/Manufacturing-Execution-System/actions/runs/46368405816) en Diagramcontrole [119](https://github.com/Gertjun/Manufacturing-Execution-System/actions/runs/46368405741) op `b6abba8`, controle op main [1046](https://github.com/Gertjun/Manufacturing-Execution-System/actions/runs/46381222396)). Nu op `feature/mes-testdata`: #154 (scherm Weekplanning, gebouwd) en #151 representatieve MES-testdata (gebouwd, uitgebreide dataset en volledige regressie groen; PR #17 nog niet technisch geaccepteerd). Daarna de Windows-praktijkacceptatie fasen 4–6 (D119), ook praktijkvalidatie DOC6 per rol. Geen nieuwe release of pilotvrijgave. Zie ROADMAP en ACCEPTANCE-CRITERIA.
 - **Releases:** uitsluitend op aanvraag na acceptatie. Fase 1 is uitgebracht; fase 2 en 3 gepubliceerd als v0.64.0 (D111). Fasen 4 en 5 technisch gemerged; gezamenlijke release fasen 4–6 na praktijkacceptatie en afzonderlijke toestemming (D119).
 
 **Links**
@@ -98,7 +98,7 @@ Bij de analyses en in het lotpaspoort staat in de filterbalk een gele productkeu
 ### Portaal Planning
 | Onderdeel | Wat je kunt doen |
 | --- | --- |
-| Batches plannen | Bestaande batches per dag, de dagen onder elkaar, per product de starts tegen de capaciteit. Verschuiven of laten vervallen met reden (D29). Nieuwe batches ontstaan alleen bij de werkvrijgave (D130/L4) |
+| Weekplanning | Bestaande batches per dag, de dagen onder elkaar, per product de starts tegen de capaciteit. Verschuiven of laten vervallen met reden (D29). Nieuwe batches ontstaan alleen bij de werkvrijgave (D130/L4). Tot #154 heette dit scherm Batches plannen |
 | Stappen plannen | Per dag en stap welke batches of lots gedaan moeten worden. Bij Toevoegen staat apart wat klaar is, wat op tijd klaar komt en waarvan de vorige stap niet op tijd is; dat laatste mag, met ⚠ (D52) |
 | Dagoverzicht | Alle stappen van één dag onder elkaar, met ⚠ waar de vorige stap niet op tijd is (D52); naar een dag springen met de kalender (#97) |
 | Batchroute | Per batch die nog niet in een lot zit: per stap klaar, bezig of de geplande dag, met ⚠ en een filter (D52, #48) |
@@ -157,7 +157,7 @@ Beheertools op de server (lezen `instellingen.json`, `BATCHGUI_INSTELLINGEN` of 
 | `db/seed_config.sql` | Stappen, voorbeeldvelden, operators, pc's, producten, grondstoffen, diensten, ploegen met rooster, oorzaken (geen accounts) |
 | `db/seed_accounts_demo.sql` | Fictieve testaccounts |
 | `db/seed_demo.sql` | Kleine fictieve productie voor de invoertest |
-| `tools/genereer_testdata.py` | Maanden fictieve productie met ingebouwde afwijkingen |
+| `tools/testdata/` | Generator van de vaste fictieve MES-testdata (`maak.sh`, #151) |
 | `api/` | API (Fastify, TypeScript); `api/openapi.json` is de volledige beschrijving |
 | `invoer/` | Invoerscherm (PWA) |
 | `portaal/` | Portalen en wandscherm |
@@ -194,14 +194,11 @@ npm start
 Inloggen: `POST /auth/login` met gebruikersnaam, wachtwoord en (op het invoerscherm) de pc-naam. Een eigen account van een operator of ploegleider krijgt meteen zijn naam in het token; alleen het oude gedeelde account kiest daarna een naam (`POST /auth/operator`, D53). Van de startpagina naar het invoerscherm: `POST /auth/pc` geeft hetzelfde account met de pc erbij (D54). Invoeren kan alleen met een pc in het token. Het token gaat mee als `Authorization: Bearer <token>`.
 
 ### Testdata
+Eén vaste fictieve MES-dataset (#151, D132, ontwerp in [docs/mes/TESTDATA.md](docs/mes/TESTDATA.md)): `tools/pakket/testdata.sql`. Het laptoppakket en de schermtests laden hem en schuiven alles op tot nu (`tools/pakket/naar_nu.sql`). Opnieuw maken (na een migratie die de data raakt; `tests/test_tools.sh` bewaakt de schemaversie):
 ```
-psql -f db/schema.sql && psql -f db/seed_config.sql && psql -f db/seed_accounts_demo.sql
-python3 tools/genereer_testdata.py "host=localhost user=postgres dbname=batchgui" --dagen 90
+tools/testdata/maak.sh 90        # PGHOST/PGPORT/PGUSER (superuser); MES_APP_WACHTWOORD als mes_app een wachtwoord heeft
 ```
-Ongeveer 540 batches en 130 lots, via dezelfde databaseregels als echte invoer, met ingebouwde afwijkingen (S5.1 loopt op, een operator weegt te zwaar, een natte week met herbewerkingen), planning, stilstand en overdrachten.
-
-De testdata in het laptoppakket (`tools/pakket/testdata.sql`) maak je daarna met
-`pg_dump --data-only --schema=fabriek --inserts --rows-per-insert=500 --exclude-table=fabriek.schema_versie --exclude-table=fabriek.onderhoud_log --exclude-table=fabriek.inlogpoging`.
+De generator (`tools/testdata/genereer.ts`) doet alles via de echte API als `mes_app`, met persoonlijke sessies van de MES-demo-identiteiten (ook `mes.operator.b` t/m `g` en `mes.supervisor.b`): recepten met MOC, beoordeling en vrijgave (PRD-A krijgt halverwege revisie 2, PRD-B een afgekeurde ronde), weekplanning met work requests en job orders, dagelijkse werkvrijgave, uitvoering van de Control Recipe-stappen, lots uit work requests, keuringen, beoordelingen, herbewerkingen, stilstand en overdrachten. Ingebouwde patronen: S5.1 loopt op, `mes.operator.f` weegt twee weken te zwaar in PS9, een natte week met te hoog vochtgehalte. De tijd wordt nagebootst (live maken, daarna terugzetten).
 
 ### Testen
 Vóór elke push (zie ook `CLAUDE.md`):

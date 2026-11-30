@@ -171,7 +171,7 @@ export const PORTALEN: Portaal[] = [
     { pad: "middelstilstand", naam: "Actuele middelstilstand", toegestaan: () => lees() && magMiddelstilstand() },
   ]},
   { id: "planning", naam: "Planning", klaar: true, onderdelen: [
-    { pad: "week", naam: "Batches plannen", toegestaan: planningLees },
+    { pad: "week", naam: "Weekplanning", toegestaan: planningLees },
     { pad: "dag", naam: "Stappen plannen", toegestaan: planningLees },
     { pad: "overzicht", naam: "Dagoverzicht", toegestaan: planningLees },
     { pad: "route", naam: "Batchroute", toegestaan: planningLees },

@@ -6,7 +6,7 @@ DOC6 · concept op schema 0186 · nog niet praktijkgevalideerd (zie [README](REA
 
 Je zet de vraag om in uitvoerbaar werk in **Planning → Productieorders en werkvrijgave**: productieorder, lot (work request) met de lotnorm van een vrijgegeven recept, batches (job orders) met hoeveelheid, tijd, middelen en personeel. De ploegleider geeft de batches vrij; dan krijgen ze hun batchnummer en Control Recipe. Daarnaast plan je per dag en stap (Stappen plannen) en houd je de capaciteit bij.
 
-Sinds D130/L4 (#147) ontstaan nieuwe batches **alleen** bij de werkvrijgave. Batches plannen en Lotvoorstellen tonen nog de bestaande plannerbatches en voorstellen; nieuwe maken kan daar niet meer.
+Sinds D130/L4 (#147) ontstaan nieuwe batches **alleen** bij de werkvrijgave. De Weekplanning (vroeger Batches plannen) en Lotvoorstellen tonen nog de bestaande plannerbatches en voorstellen; nieuwe maken kan daar niet meer.
 
 ## Rol en bevoegdheden
 
@@ -41,7 +41,7 @@ Order 3000 kg PRD-A, lot WR-… in KET-HAL met lotnorm 3 (goedkeuring bij afwijk
 ## Controle (validatiecriteria)
 
 - Elke vrijgegeven batch heeft een batchnummer, een Control Recipe CR-<batchnummer> en een historie met wie wat deed.
-- Batches plannen toont per dag de starts tegen de capaciteit; er is geen knop meer om daar batches te maken.
+- De Weekplanning toont per dag de starts tegen de capaciteit; er is geen knop meer om daar batches te maken.
 
 ## Veelgemaakte fouten en meldingen
 

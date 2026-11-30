@@ -128,3 +128,8 @@ L/A/V/T/S/F1 blijven gelden waar toepasselijk volgens bestaande scope; ontbreken
 
 
 Uitkomsten W01–W12 op 27 november 2026: [acceptatiebewijs 140.3](mes/ACCEPTANCE-CRITERIA.md). Beperkingen en oorspronkelijke mislukte W12-test behouden; geen formeel akkoord.
+
+## Fasen 4–6 – vergelijking met de referentieset (#151, D132)
+
+Maak in het laptoppakket zelf een product-, recept- en orderketen met eigen codes (bijvoorbeeld WIN-RECEPT en een order met externe referentie WIN-ORDER) volgens de handleidingen, en leg die naast de referentieset REF- (REF-RECEPT, REF-ORDER, mengers REF-MIX-1/2). Vergelijk met `cd api && npx tsx ../tools/testdata/vergelijk.ts <eigenaar-url> REF-RECEPT WIN-RECEPT REF-ORDER WIN-ORDER`. Moet overeenkomen: receptfasen en gekoppelde stappen (bij dezelfde route), procesgrenzen, instructie met bevestigingsplicht, middelen- en personeelsvereiste, lotnorm, beoordeling door drie domeinen, orderstatus, work request, job orders met middel, uitvoerder, batchnummer en Control Recipe per batch, lotstatus en aantal batches in het lot. Namen (wie vrijgaf) mogen verschillen. Noteer afwijkingen met reden.
+

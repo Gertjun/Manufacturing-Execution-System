@@ -85,7 +85,7 @@ function dagKiezer(d: string, naar: (dag: string) => string) {
 export async function week(van?: string) {
   const actueel = vastHouden();
   const maandag = maandagVan(geldigeDag(van) ?? isoDag());
-  toon(kop("Batches plannen"), laden());
+  toon(kop("Weekplanning"), laden());
   let w: Week, producten: [string, string][];
   try { [w, producten] = await Promise.all([haal<Week>(`/planning/week?van=${maandag}&dagen=7`), productOpties()]); } catch (e) { return fout(e); }
   if (!actueel()) return;
@@ -219,7 +219,7 @@ function capaciteitRegel(c: StapCapaciteit | null | undefined, eenheid: string):
   return h("p", { class: teVol ? "capaciteit-stap te-vol-tekst" : "capaciteit-stap sub" },
     teVol ? h("span", { "aria-hidden": "true" }, "⚠ ") : null,
     c.regels.length ? `${c.procent} % van de capaciteit${teVol ? (c.dicht ? ": gepland op een dag dat de stap dicht is" : ": te vol") : ""}. ${delen.join(", ")}.` : `Nog niets gepland; de capaciteit is ingesteld per ${eenheid}.`,
-    week ? ` Waarvan ${week} ${week === 1 ? "batch start" : "batches starten"} deze dag volgens Batches plannen.` : "");
+    week ? ` Waarvan ${week} ${week === 1 ? "batch start" : "batches starten"} deze dag volgens de Weekplanning.` : "");
 }
 interface Kandidaat { soort: string; nummer: string; klaar: boolean; toelichting: string | null; vorige?: Vorige | null }
 
@@ -322,7 +322,7 @@ export async function dag(datum?: string, stapcode?: string) {
         h("a", { class: "knop knop-stil", href: `#/planning/dag/${isoDag()}/${s.code}` }, "Vandaag"),
         h("a", { class: "knop knop-stil", href: `#/planning/dag/${plusDagen(d, 1)}/${s.code}` }, "Volgende dag"),
         dagKiezer(d, (dag) => `#/planning/dag/${dag}/${s.code}`),
-        h("a", { class: "knop knop-stil", href: `#/planning/week/${d}` }, "Naar Batches plannen"))),
+        h("a", { class: "knop knop-stil", href: `#/planning/week/${d}` }, "Naar Weekplanning"))),
     h("div", { class: "beheer-indeling" },
       h("nav", { class: "stappenlijst", "aria-label": "Stappen" },
         h("div", { class: "lijstkop" }, "Per batch"), stappen.filter((x) => x.niveau === "batch").map(lijstLink),

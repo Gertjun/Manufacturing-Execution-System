@@ -1,5 +1,5 @@
 import { stopTestApi } from "../../tests/screen-api-lifecycle.mjs";
-// Test van de export naar Excel in Chrome, op data van tools/genereer_testdata.py.
+// Test van de export naar Excel in Chrome, op de vaste testdata (tools/pakket/testdata.sql, #151).
 // Gebruik: node e2e/excel.mjs   (start zelf de API op poort 3468)
 import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync } from "node:fs";
