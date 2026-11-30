@@ -2,7 +2,7 @@ name: MES-testdata regenereren (#151)
 on:
   push:
     branches: [feature/mes-testdata]
-    paths: ['.github/workflows/testdata-regenereren.yml']
+    paths: ['.github/workflows/testdata-regenereren.yml', 'tools/testdata/**']
 permissions:
   contents: write
 concurrency:
@@ -61,6 +61,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -d batchgui_testdata_controle -f db/schema.sql >/dev/null
           { echo 'BEGIN; SET LOCAL session_replication_role = replica;'; grep -v '^\\' tools/pakket/testdata.sql; echo 'COMMIT;'; } | psql -q -v ON_ERROR_STOP=1 -d batchgui_testdata_controle
           psql -v ON_ERROR_STOP=1 -d batchgui_testdata_controle -c 'SELECT count(*) AS lot_control_recipes FROM fabriek.lot_control_recipe'
+          test "$(psql -At -v ON_ERROR_STOP=1 -d batchgui_testdata_controle -c 'SELECT count(*) > 0 FROM fabriek.lot_control_recipe')" = t
           sha256sum tools/pakket/testdata.sql
       - name: Sla uitsluitend de gecontroleerde dump op in de ontwikkelbranch
         run: |
