@@ -34,6 +34,9 @@ cp "$ROOT/api/package.json" "$ROOT/api/package-lock.json" "$DOEL/server/"
 if [ "$PLATFORM" = "windows" ]; then
   # Runtime imports modules directly; Linux npm CLI symlinks are not needed on Windows.
   (cd "$DOEL/server" && npm ci --omit=dev --ignore-scripts --no-bin-links --no-audit --no-fund --silent)
+  # @fastify/send ships a Unicode filename test fixture that Windows tar cannot read.
+  # This is upstream test data, not a runtime asset. Keep the rest of the module intact.
+  rm -rf "$DOEL/server/node_modules/@fastify/send/test/fixtures/snow ☃"
 else
   (cd "$DOEL/server" && npm ci --omit=dev --ignore-scripts --no-audit --no-fund --silent)
 fi
