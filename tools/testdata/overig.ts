@@ -51,7 +51,7 @@ export function planOverig(c: Context, van: Date, tot: Date) {
     for (const [uur, wie] of [[13.75, PLOEGLEIDERS[0]], [21.75, PLOEGLEIDERS[1]]] as const) {
       c.agenda.plan(uren(d, uur), async () => {
         const token = await sessie(c.k, wie, "PC-01");
-        await api(c.k, "POST", "/overdracht", token, { id: nieuwId(),
+        await api(c.k, "POST", "/overdracht", token, { id: nieuwId(), moment: uren(d, uur).toISOString(),
           bijzonderheden: c.rnd.kies(["Rustige dienst", "Menger 3 liep warm, in de gaten houden", "Twee batches vertraagd door stilstand PS7", "Alles volgens planning"]),
           aandachtspunten: c.rnd.getal() < 0.6 ? c.rnd.kies(["Grondstof GS-A bijna op", "Lab-uitslag lot nog open", "Schoonmaak PS9 gepland"]) : null });
       });
