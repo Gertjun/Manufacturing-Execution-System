@@ -34,6 +34,8 @@ export interface Context {
   k: Kern; stam: Stam; rnd: Toeval; agenda: Agenda;
   recepten: Map<string, Recept>; // productcode -> huidig recept
   begin: Date; eind: Date; // nagebootste periode
+  stop: Date; // de agenda stopt hier ("vandaag", halverwege de dag)
+  lopend: Set<Job>; // batches die nu in uitvoering zijn
   natteWeek: [Date, Date]; zwarePeriode: [Date, Date];
   stats: Record<string, number>;
 }
@@ -42,7 +44,7 @@ export interface Lot {
   product: string; slots: Date[]; eerste: number; // eerste = volgnummer van het eerste slot
   middelen?: string[]; personeel?: string; // vaste keuze (referentieset)
 }
-export interface Job { id: string; wr: string; product: string; start: Date; operator: string; batchnummer?: string }
+export interface Job { id: string; wr: string; product: string; start: Date; operator: string; batchnummer?: string; vast?: boolean }
 
 const teller: Record<string, number> = {};
 function lotnummer(d: Date) {
@@ -165,10 +167,21 @@ async function doeStap(c: Context, stap: string, doel: { batchnummer?: string; l
   const duur = keuring ? c.rnd.geheel(2, 10) : c.rnd.geheel(20, 70);
   const eigen = (reg.velden ?? []).filter((f: any) => (keuring || f.gemeten_door !== "kwaliteit") && f.waarde == null);
   c.agenda.plan(minuten(nu, duur * 0.8), async () => {
-    if (eigen.length) await api(c.k, "POST", `/registraties/${reg.id}/waarden`, token, { waarden: eigen.map((f: any) => {
+    const na = eigen.length ? await api(c.k, "POST", `/registraties/${reg.id}/waarden`, token, { waarden: eigen.map((f: any) => {
       const [setting, gemeten] = waarde(c, f, stap, huidig(), operator, product, nat);
       return { id: nieuwId(), veldcode: f.code, setting: f.soort === "procesparameter" ? setting : null, gemeten };
-    }) });
+    }) }) : null;
+    // Soms blijkt een afwijkende waarde een tikfout of verkeerd afgelezen: de ploegleider corrigeert met reden.
+    for (const f of (na?.velden ?? []).filter((f: any) => ["°C", "kg"].includes(f.eenheid) && f.waarde?.markering && f.waarde.markering !== "ok")) {
+      if (c.rnd.getal() >= 0.15) continue;
+      c.agenda.plan(uren(huidig(), c.rnd.tussen(1, 6)), async () => {
+        const nieuw = f.eenheid === "°C" ? Math.round((Number(f.waarde.setting ?? 80) + c.rnd.tussen(-1.5, 1.5)) * 10) / 10 : Math.round(c.rnd.normaal(410, 5) * 10) / 10;
+        const reden = c.rnd.kies(["tikfout", "verkeerd afgelezen", f.eenheid === "kg" ? "weegschaal niet op nul gezet" : "sensor afgelezen in plaats van display"]);
+        await api(c.k, "POST", `/registraties/${reg.id}/waarden/${encodeURIComponent(f.code)}/correctie`, await sessie(c.k, c.rnd.kies(PLOEGLEIDERS), "PC-01"),
+          { setting: f.soort === "procesparameter" ? Number(f.waarde.setting ?? 80) : undefined, gemeten: nieuw, reden, vervangt: f.waarde.id });
+        c.stats.correcties = (c.stats.correcties ?? 0) + 1;
+      });
+    }
     c.agenda.plan(minuten(nu, duur), async () => {
       const af = keuring ? await api(c.k, "GET", `/registraties/${reg.id}`, token) : await api(c.k, "POST", `/registraties/${reg.id}/afronden`, token);
       c.stats.stappen++;
@@ -179,8 +192,10 @@ async function doeStap(c: Context, stap: string, doel: { batchnummer?: string; l
 
 /** Kwaliteit meet de velden van Kwaliteit en beslist. Een keuring kent alleen vrijgeven of afkeuren; buiten de grens
  * geeft Kwaliteit meestal na overleg vrij en keurt soms af (het lot wordt dan geblokkeerd). */
-async function kwaliteitsbesluit(c: Context, reg: any, nat: boolean, product: string): Promise<"vrij" | "afgekeurd"> {
+async function kwaliteitsbesluit(c: Context, reg: any, nat: boolean, product: string): Promise<"vrij" | "afgekeurd" | "open"> {
   if (!reg.keuring || reg.keuring.status !== "open") return "vrij";
+  // Vlak voor "nu" heeft Kwaliteit nog niet gemeten: de keuring staat in "Wacht op Kwaliteit".
+  if (huidig() >= uren(c.stop, -3)) return "open";
   const lab = await sessie(c.k, "mes.quality", LAB);
   const open = (reg.velden ?? []).filter((f: any) => f.gemeten_door === "kwaliteit" && f.waarde == null);
   let detail = reg;
@@ -198,13 +213,31 @@ async function kwaliteitsbesluit(c: Context, reg: any, nat: boolean, product: st
   return afkeur ? "afgekeurd" : "vrij";
 }
 
+/** Aan het eind: twee lopende batches in beoordeling (zonder besluit), voor "Te beoordelen". */
+export function eindBeoordeling(c: Context) {
+  c.agenda.plan(minuten(c.stop, -20), async () => {
+    let n = 0;
+    for (const job of c.lopend) {
+      const { rows } = await c.k.eigenaar.query("SELECT status FROM fabriek.batch WHERE batchnummer = $1", [job.batchnummer]);
+      if (n >= 2 || rows[0]?.status !== "in_productie") continue;
+      n++;
+      job.vast = true;
+      await api(c.k, "POST", `/batches/${job.batchnummer}/besluiten`, await sessie(c.k, PLOEGLEIDERS[0]),
+        { besluit: "in_beoordeling", reden: c.rnd.kies(["kleur wijkt af", "afwijkende geur"]), wachtwoord: "demo" });
+      c.stats.beoordeling++;
+    }
+  });
+}
+
 /** Een batch doorloopt de stappen van zijn Control Recipe; daarna telt hij mee voor het lot. */
 export function startBatch(c: Context, job: Job, klaar: (job: Job, eind: Date, afgekeurd: boolean) => void) {
   const stappen = c.recepten.get(job.product)!.stappen.map((s) => s.code);
   // Ongeveer 3% van de batches gaat in beoordeling; ongeveer een derde daarvan wordt afgekeurd.
   const beoordeel = c.rnd.getal() < 0.03 ? c.rnd.geheel(2, stappen.length - 2) : -1;
   const volgende = async (i: number) => {
-    if (i >= stappen.length) { klaar(job, huidig(), false); return; }
+    if (job.vast) return; // in beoordeling gezet aan het eind van de periode
+    if (i === 0) c.lopend.add(job);
+    if (i >= stappen.length) { c.lopend.delete(job); klaar(job, huidig(), false); return; }
     const operator = c.rnd.kies(OPERATORS);
     await doeStap(c, stappen[i], { batchnummer: job.batchnummer }, operator, job.product, false, async (eind, reg) => {
       if ((await kwaliteitsbesluit(c, reg, false, job.product)) !== "vrij") return;
@@ -229,7 +262,7 @@ export function startBatch(c: Context, job: Job, klaar: (job: Job, eind: Date, a
           await api(c.k, "POST", `/batches/${job.batchnummer}/besluiten`, await sessie(c.k, "mes.quality.approver"), af
             ? { besluit: "afgekeurd", reden: c.rnd.kies(["buiten specificatie", "vervuiling", "kleur buiten specificatie"]), wachtwoord: "demo" }
             : { besluit: "vrijgegeven", reden: "binnen specificatie", wachtwoord: "demo" });
-          if (af) { c.stats.batchAfgekeurd++; klaar(job, huidig(), true); }
+          if (af) { c.stats.batchAfgekeurd++; c.lopend.delete(job); klaar(job, huidig(), true); }
           else c.agenda.plan(minuten(huidig(), c.rnd.geheel(5, 40)), () => volgende(i + 1));
         });
         return;

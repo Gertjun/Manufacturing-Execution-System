@@ -4,7 +4,7 @@ import { startKern, stopKern, op, zetTijdenTerug, zetVirtueleReeks, dagen, uren,
 import { maakStam, PLOEGLEIDERS } from "./stam.js";
 import { maakRecept, reviseer, type Recept } from "./recept.js";
 import { planOverig } from "./overig.js";
-import { Agenda, maakLotindeling, planWeek, geefVrij, startBatch, vormLot, type Context, type Job, type Lot } from "./productie.js";
+import { Agenda, eindBeoordeling, maakLotindeling, planWeek, geefVrij, startBatch, vormLot, type Context, type Job, type Lot } from "./productie.js";
 
 const [eigenaarUrl, appUrl, dagenArg, zaadArg] = process.argv.slice(2);
 if (!eigenaarUrl || !appUrl) {
@@ -30,6 +30,7 @@ try {
 
   const c: Context = {
     k, stam, rnd: maakToeval(Number(zaadArg ?? 42)), agenda: new Agenda(), recepten, begin, eind,
+    stop: uren(dagen(eind, -1), 14), lopend: new Set(),
     natteWeek: [dagen(begin, Math.floor(periode * 0.45)), dagen(begin, Math.floor(periode * 0.45) + 7)],
     zwarePeriode: [dagen(begin, Math.floor(periode * 0.6)), dagen(begin, Math.floor(periode * 0.6) + 14)],
     stats: { batches: 0, stappen: 0, lots: 0, herbewerkingen: 0, afgekeurd: 0, beoordeling: 0, batchAfgekeurd: 0, stilstand: 0 },
@@ -73,8 +74,9 @@ try {
     middelen: stam.referentie.middelen, personeel: "mes.supervisor.b" };
   if (refDag > begin) c.agenda.plan(uren(dagen(refDag, -3), 11), async () => { alleJobs.push(...await planWeek(c, [refLot])); });
   planOverig(c, begin, eind);
+  eindBeoordeling(c);
   // De laatste dag ("vandaag") stopt halverwege: batches lopen nog, andere zijn vrijgegeven maar niet gestart.
-  await c.agenda.draai(uren(dagen(eind, -1), 14));
+  await c.agenda.draai(c.stop);
   await zetTijdenTerug(k);
   console.log(`Klaar in ${Math.round((Date.now() - t0) / 1000)} s: ${JSON.stringify(c.stats)}, periode ${begin.toISOString().slice(0, 10)} t/m ${eind.toISOString().slice(0, 10)}`);
 } finally {

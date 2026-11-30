@@ -69,8 +69,9 @@ export async function zetTijdenTerug(k: Kern, extra: (c: { query: Db["query"] })
   try {
     await c.query("BEGIN");
     await c.query("SET LOCAL session_replication_role = replica");
-    // Sessies zijn vluchtig en horen niet in een vaste dataset (ook geen bewijs-hashes meeleveren).
+    // Sessies en inlogpogingen zijn vluchtig en horen niet in een vaste dataset (ook geen bewijs-hashes meeleveren).
     await c.query("DELETE FROM fabriek.execution_session");
+    await c.query("DELETE FROM fabriek.inlogpoging"); // inlogpogingen van de generator zelf
     await c.query("CREATE TEMP TABLE venster (van timestamptz, tot timestamptz, verschuiving interval) ON COMMIT DROP");
     // Wat vóór de eerste handeling al in de database stond (schema, configuratie, demo-accounts; geladen in de
     // laatste 24 uur) gaat mee naar één dag vóór de eerste handeling.

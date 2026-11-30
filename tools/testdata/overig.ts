@@ -29,12 +29,22 @@ export function planOverig(c: Context, van: Date, tot: Date) {
       const pc = `PC-${stap.slice(2).padStart(2, "0")}`;
       c.agenda.plan(begin, async () => {
         const token = await sessie(c.k, operator, pc);
+        // Loopt er in die stap al een stilstand, dan is er niets nieuws te melden (409).
         const s = await api(c.k, "POST", "/stilstand", token, { id: nieuwId(), stapcode: stap, oorzaak,
-          toelichting: TOELICHTING[oorzaak] ? c.rnd.kies(TOELICHTING[oorzaak]) : null });
+          toelichting: TOELICHTING[oorzaak] ? c.rnd.kies(TOELICHTING[oorzaak]) : null }, [200, 201, 409]);
+        if (!s?.id) return;
         c.stats.stilstand++;
         c.agenda.plan(minuten(begin, c.rnd.geheel(10, 120)), async () => {
           await api(c.k, "POST", `/stilstand/${s.id}/einde`, token, { notitie: c.rnd.getal() < 0.5 ? "opgelost" : undefined });
         });
+      });
+    }
+    // Op de laatste dag loopt er "nu" een stilstand (nog niet beëindigd).
+    if (dagen(d, 1) >= tot) {
+      const begin = minuten(c.stop, -40);
+      c.agenda.plan(begin, async () => {
+        await api(c.k, "POST", "/stilstand", await sessie(c.k, OPERATORS[1], "PC-07"), { id: nieuwId(), stapcode: "PS7", oorzaak: "STOR-MACH", toelichting: "transportband loopt aan" }, [200, 201, 409]);
+        c.stats.stilstand++;
       });
     }
     // Ploegoverdracht aan het eind van de vroege en de late dienst.

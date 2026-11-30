@@ -2,7 +2,7 @@
 -- laptoppakket en de schermtests; de aanroeper zet session_replication_role = replica (regels en logboek uit).
 -- Het laatste moment is het nieuwste tijdstip; geplande toekomst (gepland begin en eind, gereed op, geldig tot)
 -- telt daarvoor niet mee. Tijdstippen schuiven per tabel in één keer (regels als "einde na begin" blijven kloppen);
--- datums schuiven evenveel kalenderdagen.
+-- datums schuiven evenveel kalenderdagen (behalve het begin van de roostercyclus, een instelling).
 DO $$
 DECLARE r record; t timestamptz; m timestamptz; v interval; d integer;
 BEGIN
@@ -27,6 +27,7 @@ BEGIN
   FOR r IN SELECT c.table_name, string_agg(format('%I = %I + $1', c.column_name, c.column_name), ', ') AS zet
              FROM information_schema.columns c JOIN information_schema.tables x USING (table_schema, table_name)
             WHERE c.table_schema = 'fabriek' AND x.table_type = 'BASE TABLE' AND c.data_type = 'date'
+              AND (c.table_name, c.column_name) <> ('rooster_ploeg', 'cyclus_start') -- instelling van het rooster, geen planning
             GROUP BY c.table_name LOOP
     EXECUTE format('UPDATE fabriek.%I SET %s', r.table_name, r.zet) USING d;
   END LOOP;
