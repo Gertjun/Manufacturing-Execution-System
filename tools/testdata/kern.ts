@@ -114,10 +114,10 @@ export class ApiFout extends Error {
   constructor(public status: number, public body: any, wat: string) { super(`${wat}: ${status} ${JSON.stringify(body)}`); }
 }
 
-export async function api(k: Kern, methode: string, pad: string, token?: string, body?: unknown, verwacht: number[] = [200, 201]): Promise<any> {
+export async function api(k: Kern, methode: string, pad: string, token?: string, body?: unknown, verwacht: number[] = [200, 201], extraHeaders: Record<string, string> = {}): Promise<any> {
   const r = await k.app.inject({
     method: methode as any, url: pad, payload: body as any,
-    headers: token ? { authorization: `Bearer ${token}` } : {},
+    headers: { ...extraHeaders, ...(token ? { authorization: `Bearer ${token}` } : {}) },
   });
   const inhoud = r.body ? (() => { try { return JSON.parse(r.body); } catch { return r.body; } })() : null;
   if (!verwacht.includes(r.statusCode)) throw new ApiFout(r.statusCode, inhoud, `${methode} ${pad}`);
