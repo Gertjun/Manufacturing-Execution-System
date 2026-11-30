@@ -1,6 +1,6 @@
 // Dezelfde berekening als bereken_markering() in de database, zodat de
 // operator al tijdens het typen ziet of een waarde afwijkt.
-import type { Markering } from "./types";
+import type { Markering, Recept } from "./types";
 
 export function berekenMarkering(
   setting: number | null,
@@ -15,6 +15,21 @@ export function berekenMarkering(
     const toegestaan = tolerantieSoort === "procent" ? (Math.abs(setting) * tolerantie) / 100 : tolerantie;
     if (Math.abs(gemeten - setting) > toegestaan) return "buiten_tolerantie";
   }
+  return "ok";
+}
+
+/** Markering van een veld: met receptwaarden dezelfde regel als control_recipe_markering() in de database (#120.7):
+ *  buiten procesgrens of specificatiegrens = buiten grens, buiten bedieningstolerantie = buiten tolerantie. */
+export function markeringVoorVeld(
+  v: { grens_min: number | null; grens_max: number | null; tolerantie: number | null; tolerantie_soort: string; recept?: Recept },
+  setting: number | null,
+  gemeten: number,
+): Markering {
+  const r = v.recept;
+  if (!r) return berekenMarkering(setting, gemeten, v.grens_min, v.grens_max, v.tolerantie, v.tolerantie_soort);
+  const buiten = (min: number | null, max: number | null) => (min !== null && gemeten < min) || (max !== null && gemeten > max);
+  if (buiten(r.procesgrens_min, r.procesgrens_max) || buiten(r.specificatie_min, r.specificatie_max)) return "buiten_grens";
+  if (buiten(r.bediening_min, r.bediening_max)) return "buiten_tolerantie";
   return "ok";
 }
 

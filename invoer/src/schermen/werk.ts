@@ -3,12 +3,13 @@ import { ApiFout, GeenVerbinding, haal, nieuwId, stuur } from "../api";
 import { sessie } from "../sessie";
 import { heeftRecht, heeftProductRecht, rechten } from "../rechten";
 const enigRecht = (...codes: string[]) => heeftRecht(...codes) || !!rechten()?.products.some(p => codes.includes(p.permission));
-import { lokaleRegistraties, maakLot, nieuweBatch, startStap, stappen } from "../registraties";
+import { lokaleRegistraties, maakLot, startStap, stappen } from "../registraties";
 import type { Overzicht, Registratie, Stap, Werkvoorraad } from "../types";
 import { bevestig, bezigBij, h, laden, melding, tijd, toon, vastHouden, vraag } from "../ui";
 import { acties, voegToe } from "../wachtrij";
 import { vorigeOverdrachtBlok } from "./overdracht";
 import { zetScanActie } from "../scan";
+import { geldig, leesWerkpakket, vernieuwWerkpakket } from "../werkpakket";
 
 /** Wat er lokaal al gebeurd is maar nog niet in de werkvoorraad van de server staat. */
 async function lokaleAanpassingen() {
@@ -87,12 +88,22 @@ export async function stappenScherm() {
   if (!enigRecht("execution.start","execution.record","execution.complete","execution.lot.create") && enigRecht("inspection.start","inspection.record","inspection.decide")) return kwaliteitScherm();
   const actueel = vastHouden();
   toon(h("h1", {}, "Kies een stap"), laden());
-  const [{ data: alle }, overzicht, l, overdracht] = await Promise.all([
-    haal<Stap[]>("/config/stappen?voorDezePc=true"),
-    haal<Overzicht[]>("/werkvoorraad").catch(() => ({ data: [] as Overzicht[], vers: false })),
-    lokaleAanpassingen(),
-    vorigeOverdrachtBlok(),
-  ]);
+  let geladen;
+  try {
+    geladen = await Promise.all([
+      haal<Stap[]>("/config/stappen?voorDezePc=true"),
+      haal<Overzicht[]>("/werkvoorraad").catch(() => ({ data: [] as Overzicht[], vers: false })),
+      lokaleAanpassingen(),
+      vorigeOverdrachtBlok(),
+    ]);
+  } catch (e) {
+    // #150: zonder verbinding en zonder bewaarde stappenlijst geen onafgevangen fout, maar een melding.
+    if (actueel()) toon(h("h1", {}, "Kies een stap"), h("p", { class: "label-buiten_grens" },
+      e instanceof GeenVerbinding ? "De stappen zijn zonder verbinding nog niet beschikbaar op deze pc. Maak verbinding en probeer het opnieuw." : (e as Error).message),
+      h("button", { class: "knop", onclick: () => void stappenScherm() }, "Opnieuw proberen"));
+    return;
+  }
+  const [{ data: alle }, overzicht, l, overdracht] = geladen;
   if (!actueel()) return;
 
   const tegel = (s: Stap) => {
@@ -345,9 +356,17 @@ export async function stapScherm(code: string) {
     w = { open: [], wachtend: [] };
     vers = false;
   }
+  // #122 (D129): werkpakket vernieuwen met verbinding; zonder verbinding het bewaarde pakket. Na herladen zonder
+  // verbinding staan de batches die volgens het pakket in deze stap klaarstonden weer in de lijst.
+  const pakket = (vers ? await vernieuwWerkpakket() : null) ?? await leesWerkpakket();
+  const pakketVan = (nummer: string) => pakket?.batches.find((b) => b.batchnummer === nummer);
+  if (!vers && pakket) for (const b of pakket.batches)
+    if (b.ready_steps?.includes(code) && !w.wachtend.some((x) => x.nummer === b.batchnummer) && !w.open.some((r) => r.batchnummer === b.batchnummer))
+      w.wachtend.push({ soort: "batch", nummer: b.batchnummer, sinds: null, product: b.product });
   w = pasAan(s, w, await lokaleAanpassingen());
-  const [plan, voorstellen, stil, teKeuren] = await Promise.all([planVandaag(code), s.is_lot_stap ? openVoorstellen() : Promise.resolve([]), lopendeStilstand(code),
-    s.velden.some((v) => v.gemeten_door === "kwaliteit") ? keuringen(code) : Promise.resolve([] as KeuringRij[])]);
+  const [plan, voorstellen, stil, teKeuren, keuzes] = await Promise.all([planVandaag(code), s.is_lot_stap ? openVoorstellen() : Promise.resolve([]), lopendeStilstand(code),
+    s.velden.some((v) => v.gemeten_door === "kwaliteit") ? keuringen(code) : Promise.resolve([] as KeuringRij[]),
+    s.soort === "proces" && !s.is_lot_stap && vers ? uitvoeringskeuzes(code) : Promise.resolve([] as KeuzeBatch[])]);
   // Wat vandaag gepland is eerst, in de volgorde van de planning.
   const plek = new Map(plan.map((p) => [p.nummer, p.volgorde]));
   w.wachtend.sort((a, b) => (plek.get(a.nummer) ?? 1e6) - (plek.get(b.nummer) ?? 1e6));
@@ -365,6 +384,7 @@ export async function stapScherm(code: string) {
         : s.is_lot_stap ? "Hier worden 4 batches één lot." : s.niveau === "batch" ? "Per batch" : "Per lot")),
     h("div", { class: "kop-rechts" },
       vers ? null : h("span", { class: "label label-wacht" }, "Laatst bekende stand"),
+      pakket?.batches.length ? h("span", { class: "label werkpakket-geldig" }, `Offline geldig tot ${tijd(pakket.offline_valid_until)}`) : null,
       opVloer && !stil ? h("button", { class: "knop", onclick: () => stilstandMelden(s, opnieuw) }, "Stilstand melden") : null),
   );
 
@@ -378,7 +398,8 @@ export async function stapScherm(code: string) {
   const kanStarten = (product: string | null | undefined) => heeftProductRecht(product, startRecht);
   const lotRecht = enigRecht("execution.lot.create");
   let klaar: Node[];
-  if (s.is_lot_stap && lotRecht) klaar = lotSamenstellen(s, { ...w, wachtend: w.wachtend.filter(x => heeftProductRecht(x.product,"execution.lot.create")) }, voorstellen);
+  if (s.is_lot_stap && lotRecht) klaar = [...(vers ? await werkRequestLots() : []),
+    ...lotSamenstellen(s, { ...w, wachtend: w.wachtend.filter(x => heeftProductRecht(x.product,"execution.lot.create")) }, voorstellen)];
   else {
     const eerste = eersteBatchStap === s.code;
     klaar = [
@@ -392,10 +413,19 @@ export async function stapScherm(code: string) {
                 "li",
                 { class: "rij" },
                 h("div", {}, h("div", { class: "rij-hoofd" }, x.nummer, plek.has(x.nummer) ? h("span", { class: "label label-plan" }, `Gepland, nr ${plek.get(x.nummer)}`) : null,
-                    x.herbewerking ? h("span", { class: "label label-herbewerking" }, "Herbewerking") : null),
+                    x.herbewerking ? h("span", { class: "label label-herbewerking" }, "Herbewerking") : null,
+                    pakketVan(x.nummer)?.held ? h("span", { class: "label label-wacht" }, "Vastgehouden") : null,
+                    !vers && pakketVan(x.nummer) && !geldig(pakketVan(x.nummer)!) ? h("span", { class: "label label-wacht" }, "Werkpakket verlopen") : null),
                   h("div", { class: "rij-info" }, x.herbewerking
                     ? [x.product, `Terug naar deze stap: ${x.herbewerking}`].filter(Boolean).join(" · ")
                     : [x.product, eerste ? "Nog niet gestart" : x.sinds ? `Klaar sinds ${tijd(x.sinds)}` : ""].filter(Boolean).join(" · "))),
+                (() => {
+                  const k = keuzes.find(b => b.batchnummer === x.nummer);
+                  if (!k || !kanStarten(x.product)) return null;
+                  const gemaakt = k.parameters.filter(p => p.chosen).map(p => `${p.code}: ${p.options.find(o => o.code === p.chosen)?.name ?? p.chosen}`);
+                  return h("div", { class: "rij-keuze" }, gemaakt.length ? h("span", { class: "label label-plan" }, `Keuze ${gemaakt.join(", ")}`) : null,
+                    h("button", { class: "knop", onclick: () => keuzeMaken(k, opnieuw) }, "Uitvoeringskeuze"));
+                })(),
                 !kanStarten(x.product) || s.is_lot_stap ? null : h(
                   "button",
                   {
@@ -410,13 +440,7 @@ export async function stapScherm(code: string) {
               ),
             ),
           )
-        : h("p", { class: "leeg" }, eerste ? "Er staan geen geplande batches klaar. Vraag de planner, of maak als uitzondering een ongeplande batch." : "Nog niets klaar voor deze stap."),
-      eerste && heeftRecht("execution.batch.create") && kanStarten(null)
-        ? h("details", { class: "uitzondering" },
-            h("summary", {}, "Ongeplande batch aanmaken (uitzondering)"),
-            h("p", { class: "sub" }, "Alleen als een batch niet in de planning staat. De planner ziet hem als niet gepland."),
-            nieuweBatchVorm(s))
-        : null,
+        : h("p", { class: "leeg" }, eerste ? "Er staat geen vrijgegeven of gepland werk klaar. Vraag de ploegleider om werkvrijgave (ook voor spoedwerk)." : "Nog niets klaar voor deze stap."),
     ].filter(Boolean) as Node[];
   }
   // Afgerond, maar wacht nog op de metingen en de vrijgave van Kwaliteit (#64).
@@ -448,6 +472,40 @@ export async function stapScherm(code: string) {
   });
 }
 
+// #149 (C7 klasse 1): vooraf goedgekeurde uitvoeringskeuzes uit de Control Recipe, te kiezen vóór de start van de stap.
+interface KeuzeGrens { category: string; target_value: string | null; lower_value: string | null; upper_value: string | null }
+interface KeuzeParameter { code: string; name: string; unit: string | null; chosen: string | null; options: { code: string; name: string; limits: KeuzeGrens[] }[] }
+interface KeuzeBatch { batch_id: string; batchnummer: string; open_change: boolean; parameters: KeuzeParameter[] }
+const getalTekst = (v: string | null) => v === null ? "–" : String(Number(v)).replace(".", ",");
+const SOORT_KORT: Record<string, string> = { target: "doel", operating_tolerance: "tolerantie", process_limit: "procesgrens" };
+const VOLGORDE = ["target", "operating_tolerance", "process_limit"];
+const grensTekst = (g: KeuzeGrens[], eenheid: string | null) => [...g].sort((a, b) => VOLGORDE.indexOf(a.category) - VOLGORDE.indexOf(b.category)).map(x => `${SOORT_KORT[x.category] ?? x.category} `
+  + (x.category === "target" ? getalTekst(x.target_value) : `${getalTekst(x.lower_value)} tot ${getalTekst(x.upper_value)}`)).join(" · ") + (eenheid ? ` ${eenheid}` : "");
+async function uitvoeringskeuzes(code: string): Promise<KeuzeBatch[]> {
+  try { return await stuur<KeuzeBatch[]>("GET", `/control-recipe-changes/options?stap=${encodeURIComponent(code)}`); } catch { return []; }
+}
+async function keuzeMaken(b: KeuzeBatch, opnieuw: () => void) {
+  if (b.open_change) { melding("Er loopt een wijzigingsaanvraag voor deze batch; kies na de afhandeling", "fout"); return; }
+  const r = await vraag(`Uitvoeringskeuze ${b.batchnummer}`, [
+    ...b.parameters.map(p => ({ naam: p.code, label: `${p.name} (${p.code})`, waarde: p.chosen ?? "",
+      opties: [["", p.chosen ? "Huidige keuze houden" : "Recept zoals vrijgegeven"] as [string, string],
+        ...p.options.map(o => [o.code, `${o.name}: ${grensTekst(o.limits, p.unit)}`] as [string, string])], optioneel: true })),
+    { naam: "opmerking", label: "Opmerking", type: "tekstvak", maxLengte: 1000, optioneel: true }],
+    "Keuze vastleggen", "Alleen vooraf goedgekeurde keuzes uit het recept. De keuze geldt voor deze batch en kan tot de start van de stap nog anders.");
+  if (!r) return;
+  const gekozen = b.parameters.filter(p => r[p.code] && r[p.code] !== p.chosen);
+  if (!gekozen.length) { melding("Geen nieuwe keuze gemaakt", "info"); return; }
+  try {
+    for (const p of gekozen)
+      await stuur("POST", "/control-recipe-changes/options", { id: nieuwId(), batch_id: b.batch_id, parameter_code: p.code, option_code: r[p.code],
+        remark: r.opmerking?.trim() || null });
+    melding("Keuze vastgelegd", "ok");
+  } catch (e) {
+    melding(e instanceof GeenVerbinding ? "Een keuze vastleggen kan alleen met verbinding" : (e as Error).message, "fout");
+  }
+  opnieuw();
+}
+
 /** Met verbinding meteen controleren of een nummer al bestaat; zonder verbinding controleert de server later. */
 async function bestaatAl(pad: string): Promise<boolean> {
   try {
@@ -459,29 +517,42 @@ async function bestaatAl(pad: string): Promise<boolean> {
   }
 }
 
-function nieuweBatchVorm(s: Stap) {
-  const nr = h("input", {
-    id: "nieuw-batch", type: "text", class: "breed", placeholder: "B-2026-0001", autocomplete: "off",
-    pattern: "B-[0-9]{4}-[0-9]{4}", required: true, title: "Formaat: B-jaar-volgnummer, bv. B-2026-0001",
-  }) as HTMLInputElement;
-  return h(
-    "form",
-    {
-      class: "nieuw",
-      novalidate: true,
-      onsubmit: async (e: Event) => {
-        e.preventDefault();
-        const nummer = nr.value.trim().toUpperCase();
-        nr.value = nummer;
-        if (!nr.reportValidity()) return;
-        if (await bestaatAl(`/batches/${nummer}`)) return melding(`Batch ${nummer} bestaat al`, "fout");
-        const reg = await nieuweBatch(nummer, s.code);
-        location.hash = `#/reg/${reg.id}`;
-      },
-    },
-    h("label", { for: "nieuw-batch" }, "Nieuwe batch", nr),
-    h("button", { class: "knop knop-hoofd", type: "submit" }, "Aanmaken en starten"),
-  );
+// D98/D124 (C4): ongeplande batches aanmaken is gesloten; het aanmaakformulier is verwijderd.
+
+// #104/#105 (D130): lot uit een work request (batches met Control Recipe). Alleen met verbinding.
+interface WrLot { work_request_id: string; code: string; product: string | null; nominal_batch_count: number; approval_required: boolean;
+  batches: { batchnummer: string | null; job_order_code: string; job_status: string; ready: boolean }[]; blockers: string[] }
+const WR_BLOKKADE: Record<string, string> = { job_orders_open: "Er lopen nog job orders; die moeten eerst voltooid of geannuleerd zijn.",
+  no_completed_batch: "Nog geen voltooide batch.", batch_not_ready: "Een voltooide batch is nog niet klaar voor een lot.", not_open: "Al gevormd of geannuleerd." };
+async function werkRequestLots(): Promise<Node[]> {
+  const lijst = await stuur<WrLot[]>("GET", "/lots/work-requests").catch(() => null);
+  if (!lijst?.length) return [];
+  const vorm = async (wr: WrLot) => {
+    const klaar = wr.batches.filter((b) => b.ready);
+    const afwijkend = klaar.length !== wr.nominal_batch_count;
+    const r = await vraag(`Lot vormen uit ${wr.code}`, [
+      { naam: "lotnummer", label: "Lotnummer", controle: (v) => (/^L-[0-9]{4}-[0-9]{4}$/.test(v.trim().toUpperCase()) ? null : "Formaat: L-jaar-volgnummer, bv. L-2026-0001") },
+      ...(afwijkend ? [{ naam: "reden", label: `Reden: ${klaar.length} in plaats van ${wr.nominal_batch_count} batches`, controle: (v: string) => (v.trim().length < 3 ? "Geef een korte reden" : null) }] : []),
+      ...(afwijkend && wr.approval_required ? [{ naam: "wachtwoord", label: "Goedkeuring ploegleider: je eigen wachtwoord", type: "password" as const }] : []),
+    ], "Lot vormen", `Batches: ${klaar.map((b) => b.batchnummer).join(", ")}.${afwijkend && wr.approval_required ? " Het recept eist goedkeuring van een afwijkend aantal door de ploegleider." : ""}`);
+    if (!r) return;
+    const registratieId = nieuwId();
+    try {
+      await stuur("POST", `/lots/work-requests/${wr.work_request_id}`, { id: nieuwId(), registratieId, lotnummer: r.lotnummer.trim().toUpperCase(),
+        reden: afwijkend ? r.reden.trim() : null, wachtwoord: r.wachtwoord ?? null });
+    } catch (e) {
+      return melding(e instanceof GeenVerbinding ? "Geen verbinding; een lot uit een work request vorm je met verbinding." : (e as Error).message, "fout");
+    }
+    melding(`Lot ${r.lotnummer.trim().toUpperCase()} gevormd`, "ok");
+    location.hash = `#/reg/${registratieId}`;
+  };
+  return [h("h2", {}, "Lots uit een work request"),
+    h("ul", { class: "lijst" }, lijst.map((wr) => h("li", { class: "rij" },
+      h("div", {}, h("div", { class: "rij-hoofd" }, wr.code),
+        h("div", { class: "rij-info" }, [wr.product, `norm ${wr.nominal_batch_count} batches`,
+          `klaar: ${wr.batches.filter((b) => b.ready).map((b) => b.batchnummer).join(", ") || "geen"}`].filter(Boolean).join(" · ")),
+        wr.blockers.length ? h("div", { class: "rij-info" }, wr.blockers.map((b) => WR_BLOKKADE[b] ?? b).join(" ")) : null),
+      wr.blockers.length ? null : h("button", { class: "knop knop-hoofd", onclick: bezigBij(() => vorm(wr)) }, "Lot vormen"))))];
 }
 
 function lotSamenstellen(s: Stap, w: Werkvoorraad, voorstellen: Voorstel[]): Node[] {

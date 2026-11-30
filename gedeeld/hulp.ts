@@ -39,7 +39,7 @@ const stapDoen: HulpDeel = {
 const eersteEnLot: HulpDeel = {
   kop: "Stap 1 en het lot",
   punten: [
-    "In stap 1 start je een geplande batch. Een ongeplande batch (\"Aanmaken en starten\") is een uitzondering.",
+    "In stap 1 start je een vrijgegeven of geplande batch. Zelf een batch aanmaken kan niet meer; ook spoedwerk loopt via de ploegleider (werkvrijgave).",
     "In stap 16 worden 4 batches van hetzelfde product één lot: kies het lotvoorstel van de planner (\"Dit voorstel kiezen\") of vink 4 batches aan, en druk op Lot samenstellen. Afwijken van het voorstel vraagt een reden. Dit kan niet ongedaan worden gemaakt.",
   ],
 };
@@ -163,10 +163,10 @@ const HULP: Partial<Record<Rol, Hulp>> = {
       {
         kop: "Plannen",
         punten: [
-          "Batches plannen: per dag het aantal en het product. Het systeem geeft de nummers. Per dag zie je per product hoeveel er starten tegen wat de eerste stap aankan.",
+          "Nieuwe batches: via Productieorders en werkvrijgave; daar krijgt een batch zijn nummer. Batches plannen toont per dag per product hoeveel er starten tegen wat de eerste stap aankan.",
           "Batches wijzigen: Eerder, Later of Andere dag, of Laten vervallen met een reden.",
           "Stappen plannen: per dag en stap Toevoegen. Een ⚠ betekent dat de vorige stap niet op tijd is, niet bij de route hoort of de stap te vol zit. Plannen mag dan toch.",
-          "Lotvoorstellen: Nieuw lotvoorstel met 4 batches van hetzelfde product. De operator kiest het voorstel in stap 16.",
+          "Lotvoorstellen: alleen nog de bestaande; de operator kiest een open voorstel in stap 16, of je laat het vervallen. Een lot met work request vormt de operator in de lotstap.",
         ],
       },
       {

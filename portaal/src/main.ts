@@ -9,6 +9,9 @@ import * as productie from "./productie/schermen";
 import * as beheer from "./beheer/schermen";
 import * as planning from "./planning/schermen";
 import { werkvrijgave, batchBezetting } from "./planning/werkvrijgave";
+import { offlineInvoer } from "./productie/offlineinvoer";
+import { receptwijzigingen } from "./productie/receptwijzigingen";
+import { batchuitvoering } from "./productie/batchuitvoering";
 import * as engineering from "./engineering/schermen";
 import { middelen } from "./maintenance/middelen";
 import { capaciteiten, middelenstatus, werkstationkoppelingen, middelstilstand } from "./maintenance/inzetbaarheid";
@@ -298,6 +301,9 @@ async function route() {
       case "doorlooptijden": return productie.doorlooptijden();
       case "week": return productie.perWeek();
       case "correcties": return productie.correcties();
+      case "offline-invoer": return offlineInvoer();
+      case "receptwijzigingen": return receptwijzigingen();
+      case "uitvoering": return batchuitvoering();
       case "overdracht": return productie.overdracht(a);
       case "stilstand": return productie.stilstand();
       case "middelstilstand": if (actueel()) return middelstilstand(); return;
@@ -354,6 +360,7 @@ async function route() {
     case "trend": return kwaliteit.trendScherm(a);
     case "herbewerkingen": return kwaliteit.herbewerkingen();
     case "specificaties": return specificaties(a);
+    case "receptwijzigingen": return receptwijzigingen();
     default: location.hash = `#/${p.id}`;
   }
 }

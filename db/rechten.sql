@@ -1052,6 +1052,96 @@ BEGIN
  END IF;
 END $$;
 
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=172) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.recipe_execution_bindings_list(uuid),
+     fabriek.recipe_save_step_binding(uuid,integer,uuid,uuid,uuid),fabriek.recipe_delete_step_binding(uuid,integer,uuid),
+     fabriek.recipe_save_parameter_binding(uuid,integer,uuid,uuid,uuid),fabriek.recipe_delete_parameter_binding(uuid,integer,uuid) TO mes_app;
+ END IF;
+END $$;
+
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=175) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.control_recipe_read(uuid) TO mes_app;
+ END IF;
+END $$;
+
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=177) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.execution_input_case_record(uuid,uuid,uuid,text,integer,text,jsonb,text,text,text,text),
+     fabriek.execution_input_case_list(boolean),fabriek.execution_input_case_resolve_confirmed(uuid,text,text,text) TO mes_app;
+ END IF;
+END $$;
+
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=179) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.control_recipe_change_request_confirmed(uuid,uuid,text,text,text,integer,jsonb,text,uuid,text),
+     fabriek.control_recipe_change_approve_confirmed(uuid,text,text,text),fabriek.control_recipe_change_reject_confirmed(uuid,text,text,text,text),
+     fabriek.control_recipe_change_withdraw(uuid,text),fabriek.control_recipe_change_list(boolean),
+     fabriek.control_recipe_change_batches(),fabriek.control_recipe_change_context(uuid) TO mes_app;
+ END IF;
+END $$;
+
+-- 0180: verwerk_waarde draait als de invoerende gebruiker en leest de receptwaarden via deze smalle functies.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=180) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.control_recipe_field(uuid,uuid),fabriek.control_recipe_markering(numeric,jsonb),
+     fabriek.control_recipe_measurement_json(uuid),fabriek.control_recipe_registration(uuid) TO mes_app;
+ END IF;
+END $$;
+
+-- 0181: uitvoeringskeuzes en aanpasbare instructies (#149): conceptbeheer, keuze door de uitvoerder en keuzelijst voor het invoerscherm.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=181) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.recipe_execution_options_list(uuid),fabriek.recipe_set_instruction_adjustable(uuid,integer,uuid,boolean),
+     fabriek.recipe_save_execution_option(uuid,integer,uuid,uuid,text,text,jsonb),fabriek.recipe_delete_execution_option(uuid,integer,uuid),
+     fabriek.control_recipe_option_select(uuid,uuid,text,text,text),fabriek.control_recipe_options_for_step(text) TO mes_app;
+ END IF;
+END $$;
+
+-- 0182: receptberekeningen (#142): SI-factoren, materiaaleigenschappen, invoer materiaaleigenschap en herleiding lezen.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=182) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.unit_catalog_set_coherent_factor(uuid,integer,numeric,numeric,text),fabriek.unit_catalog_coherent_factors(),
+     fabriek.material_property_append(uuid,text,integer,numeric,uuid,text,text),fabriek.material_property_list(),
+     fabriek.recipe_save_scaling_input_material(uuid,integer,uuid,uuid,text,uuid,text,uuid),fabriek.control_recipe_calculations_read(uuid) TO mes_app;
+ END IF;
+END $$;
+
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=183) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.control_recipe_instruction_confirm(uuid,uuid,text,text,timestamptz,uuid,uuid),
+     fabriek.batch_hold_set(uuid,uuid,text,text),fabriek.batch_hold_release(uuid,uuid,text,text),
+     fabriek.control_recipe_execution_state(uuid),fabriek.control_recipe_execution_overview() TO mes_app;
+ END IF;
+END $$;
+
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=184) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.production_execution_package(),fabriek.execution_input_case_mine() TO mes_app;
+ END IF;
+END $$;
+
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=185) THEN
+   -- Routehulpen zoals route()/in_route(): de werkvoorraad (invoker) gebruikt ze als de app.
+   GRANT EXECUTE ON FUNCTION fabriek.batch_route(uuid),fabriek.batch_has_control_recipe(uuid),fabriek.batch_in_route(uuid,uuid),
+     fabriek.batch_route_vorige(uuid,uuid),fabriek.batch_route_eerste(uuid) TO mes_app;
+   GRANT EXECUTE ON FUNCTION fabriek.work_request_lot_candidates(),fabriek.work_request_form_lot(uuid,uuid,text,text,text,uuid,uuid,uuid),
+     fabriek.lot_control_recipe_read(text) TO mes_app;
+ END IF;
+END $$;
+
 -- D100: controleer de geïnstalleerde SECURITY DEFINER-interface, niet alleen broncode.
 -- Een afwijkende eigenaar wordt niet automatisch gewijzigd: IT moet dit beoordelen.
 DO $$

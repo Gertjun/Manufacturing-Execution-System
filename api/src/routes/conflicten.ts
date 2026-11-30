@@ -1,6 +1,6 @@
 import { Type } from "@fastify/type-provider-typebox";
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
-import { invoerTransactie } from "../auth.js";
+import { invoerTransactie, persoonlijkeTransactie } from "../auth.js";
 import { personalSession } from "../modules/authorization/access.js";
 import { lees } from "../db.js";
 import { ApiFout, niet } from "../fouten.js";
@@ -78,6 +78,37 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       return (await registratieDetail(app.db, c.stapregistratie_id)) as never;
     },
   );
+
+  // #120.5 (D124/C4): geweigerde offline invoer ter beoordeling; nooit automatisch verwerkt.
+  app.get("/offline-invoer", {
+    preHandler: personalSession,
+    schema: { tags: ["conflicten"], description: "Geweigerde handelingen uit de offline wachtrij, met oorspronkelijke inhoud en herkomst.",
+      querystring: Type.Object({ open: Type.Optional(Type.Boolean({ default: true })) }, { additionalProperties: false }),
+      response: { 200: Type.Array(Type.Unknown()) } },
+  }, async (req) => persoonlijkeTransactie(app.db, req, async (tx) =>
+    (await tx.query("SELECT fabriek.execution_input_case_list($1) AS data", [req.query.open ?? true])).rows[0].data));
+
+  // #122 (D129 V5): eigen geweigerde acties met reden en afhandeling, zonder inhoud van anderen.
+  app.get("/offline-invoer/mijn", {
+    preHandler: personalSession,
+    schema: { tags: ["conflicten"], description: "Eigen geweigerde handelingen uit de offline wachtrij (open, of de laatste 14 dagen).",
+      response: { 200: Type.Array(Type.Unknown()) } },
+  }, async (req) => persoonlijkeTransactie(app.db, req, async (tx) =>
+    (await tx.query("SELECT fabriek.execution_input_case_mine() AS data")).rows[0].data));
+
+  app.post("/offline-invoer/:id/afhandelen", {
+    preHandler: personalSession,
+    schema: { tags: ["conflicten"], params: Type.Object({ id: Type.String({ format: "uuid" }) }),
+      body: Type.Object({ besluit: Type.Union([Type.Literal("rejected"), Type.Literal("handled")]), reden: Type.String({ minLength: 3, maxLength: 500 }),
+        wachtwoord: Type.String({ minLength: 1, maxLength: 200 }) }, { additionalProperties: false }),
+      response: { 200: Type.Object({ status: Type.String() }), 403: Type.Object({ status: Type.String() }), 429: Type.Object({ status: Type.String() }) } },
+  }, async (req, reply) => {
+    const r = await persoonlijkeTransactie(app.db, req, async (tx) =>
+      (await tx.query("SELECT fabriek.execution_input_case_resolve_confirmed($1,$2,$3,$4) AS data", [req.params.id, req.body.besluit, req.body.reden, req.body.wachtwoord])).rows[0].data as { status: string });
+    if (r.status === "denied") return reply.status(403).send({ status: r.status } as never);
+    if (r.status === "locked") return reply.status(429).send({ status: r.status } as never);
+    return r;
+  });
 };
 
 export default routes;

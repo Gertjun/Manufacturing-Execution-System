@@ -1,13 +1,14 @@
 // Acties op registraties. Lokale kopie en wachtrij worden samen opgeslagen,
 // na controle van de persoonlijke MES-permissions. Zo werkt invoer ook offline.
 import { ApiFout, GeenVerbinding, haal, nieuwId, stuur } from "./api";
-import { berekenMarkering } from "./markering";
+import { markeringVoorVeld } from "./markering";
 import { sessie } from "./sessie";
 import type { Registratie, Stap, VeldMetWaarde } from "./types";
 import { acties, heeftWachtende, voegToe, voegActiesToe } from "./wachtrij";
 
 import { heeftProductRecht } from "./rechten";
 import { bewaarEigenRegistratie, leesEigenRegistratie, registratieIdentiteit } from "./registratieopslag";
+import { bewaardeStappen, geldig, metWerkpakket, pakketBatch } from "./werkpakket";
 let stappenCache: Stap[] | null = null;
 let stappenToken: string | null = null;
 
@@ -15,7 +16,14 @@ let stappenToken: string | null = null;
 export async function stappen(): Promise<Stap[]> {
   const token = sessie.token;
   if (stappenCache && stappenToken === token) return stappenCache;
-  const data = (await haal<Stap[]>("/config/stappen")).data;
+  let data: Stap[];
+  try { data = (await haal<Stap[]>("/config/stappen")).data; }
+  catch (e) {
+    // #122: na herladen zonder verbinding de stappen uit het werkpakket.
+    const bewaard = e instanceof GeenVerbinding ? await bewaardeStappen() : null;
+    if (!bewaard) throw e;
+    data = bewaard;
+  }
   if (token !== sessie.token) throw new Error("Sessie gewijzigd");
   stappenToken = token;
   return stappenCache = data;
@@ -85,24 +93,18 @@ export async function startStap(stapcode: string, nummer: { batchnummer?: string
   const token = sessie.token;
   const s = await stap(stapcode);
   const id = nieuwId();
-  const reg = lokaal(s, id, nummer, herbewerking ? { herbewerking_start: true, reden: herbewerking } : {}, product);
+  let reg = lokaal(s, id, nummer, herbewerking ? { herbewerking_start: true, reden: herbewerking } : {}, product);
+  // #122 (D129): batch met Control Recipe uit het werkpakket; zonder verbinding alleen binnen de geldigheid.
+  const pakket = await pakketBatch(nummer.batchnummer);
+  if (pakket) {
+    if (!navigator.onLine && !geldig(pakket)) throw new Error("Het offline werkpakket van deze batch is verlopen. Maak verbinding om verder te gaan.");
+    if (!navigator.onLine && pakket.held) throw new Error("De ploegleider houdt deze batch vast. Een nieuwe stap start pas na vrijgeven.");
+    reg = metWerkpakket(reg, pakket);
+  }
   await voegToe({
     omschrijving: `${stapcode} starten voor ${nummer.batchnummer ?? nummer.lotnummer}`,
     methode: "POST", pad: "/registraties", body: { id, stapcode, ...nummer }, registratieId: id,
   }, { registratie: reg, startRecht: s.soort === "keuring" ? "inspection.start" : "execution.start" }, token);
-  return reg;
-}
-
-/** PS1: nieuwe batch aanmaken en meteen de eerste stap starten. */
-export async function nieuweBatch(batchnummer: string, eersteStap: string) {
-  const token = sessie.token;
-  const s = await stap(eersteStap);
-  const id = nieuwId();
-  const reg = lokaal(s, id, { batchnummer });
-  await voegActiesToe([
-    { omschrijving: `Batch ${batchnummer} aanmaken`, methode: "POST", pad: "/batches", body: { id: nieuwId(), batchnummer } },
-    { omschrijving: `${eersteStap} starten voor ${batchnummer}`, methode: "POST", pad: "/registraties", body: { id, stapcode: eersteStap, batchnummer }, registratieId: id },
-  ], { registratie: reg, startRecht: s.soort === "keuring" ? "inspection.start" : "execution.start" }, token);
   return reg;
 }
 
@@ -143,7 +145,7 @@ export async function slaWaardenOp(reg: Registratie, invoer: Invoer[]) {
         id: w.id,
         setting: w.setting,
         gemeten: w.gemeten,
-        markering: berekenMarkering(w.setting, w.gemeten, v.grens_min, v.grens_max, v.tolerantie, v.tolerantie_soort),
+        markering: markeringVoorVeld(v, w.setting, w.gemeten),
         gecorrigeerd: false,
         ingevoerd_op: nu,
         wacht: true,
@@ -213,6 +215,28 @@ export async function beslisKeuring(reg: Registratie, besluit: "vrijgegeven" | "
   const antwoord = await stuur<Registratie>("POST", `/keuringen/${reg.keuring.id}/besluit`, { besluit, reden, wachtwoord, ...(stapcode ? { stapcode } : {}) });
   await bewaarEigenRegistratie({ ...antwoord, lokaal: false }, identiteit);
   return antwoord;
+}
+
+/** Instructie bevestigen (#121/U1): ook offline, in de wachtrij vóór het afronden; de server controleert de getoonde tekst. */
+export async function bevestigInstructie(reg: Registratie, code: string) {
+  const origineel = reg;
+  reg = structuredClone(reg);
+  const token = sessie.token;
+  const instructie = reg.control_recipe?.instructies?.find((i) => i.code === code);
+  if (!instructie) throw new Error("Onbekende instructie");
+  instructie.bevestigd_op = new Date().toISOString();
+  instructie.bevestigd_door = sessie.operatornaam ?? null;
+  instructie.wacht = true;
+  reg.lokaal = true;
+  await voegToe({
+    omschrijving: `${reg.stapcode} ${reg.batchnummer ?? reg.lotnummer}: instructie ${code} bevestigd`,
+    methode: "POST",
+    pad: `/registraties/${reg.id}/instructies`,
+    body: { id: nieuwId(), code, tekst: instructie.tekst },
+    registratieId: reg.id,
+  }, { registratie: reg }, token);
+  Object.assign(origineel, reg);
+  return reg;
 }
 
 export async function rondAf(reg: Registratie) {

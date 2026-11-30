@@ -102,5 +102,28 @@ const routes: FastifyPluginAsyncTypebox = async app => {
         [req.params.id,b.expected_revision,b.factor_numerator,b.factor_denominator,b.additive_offset,b.source_reference])).rows[0]);
     return reply.code(201).send(result as {id:string});
   });
+  // #142 (D127): versiegebonden SI-factor per eenheid voor complexe receptberekeningen.
+  const CoherentFactor = Type.Object({ id: Id, unit_id: Id, unit_code: Type.String(), symbol: Type.String(), revision: Type.Integer({ minimum: 1 }),
+    factor_numerator: Type.String(), factor_denominator: Type.String(), source_reference: Type.String(), created_by: Type.String(), created_at: Type.String() });
+  const Positive = Type.String({ minLength: 1, maxLength: 100, pattern: "^[0-9]+(\\.[0-9]+)?$" });
+  app.get("/coherent-factors", {
+    preHandler: personalSession,
+    schema: { tags: ["eenheden"], response: { 200: Type.Array(CoherentFactor) }, description: "SI-factoren per eenheid (alle revisies)." },
+  }, async req => persoonlijkeTransactie(app.db,req,async tx =>
+    (await tx.query("SELECT unit_catalog_coherent_factors() AS data")).rows[0].data));
+  app.post("/units/:id/coherent-factor", {
+    preHandler: personalSession,
+    schema: { tags: ["eenheden"], params: Type.Object({id:Id}),
+      body: Type.Object({ expected_revision: Type.Integer({ minimum: 0, maximum: 2147483646 }), factor_numerator: Positive, factor_denominator: Positive, source_reference: Source },
+        { additionalProperties:false }),
+      response: { 201: Type.Object({ id: Id, revision: Type.Integer({ minimum: 1 }) }) },
+      description: "Nieuwe revisie van de SI-factor: waarde in de samenhangende SI-eenheid = waarde × teller / noemer." },
+  }, async (req,reply) => {
+    const b=req.body;
+    const result=await persoonlijkeTransactie(app.db,req,async tx =>
+      (await tx.query("SELECT unit_catalog_set_coherent_factor($1,$2,$3,$4,$5) AS data",
+        [req.params.id,b.expected_revision,b.factor_numerator,b.factor_denominator,b.source_reference])).rows[0].data);
+    return reply.code(201).send(result);
+  });
 };
 export default routes;

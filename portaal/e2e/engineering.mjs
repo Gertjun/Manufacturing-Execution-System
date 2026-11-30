@@ -199,6 +199,90 @@ try {
   assert.equal(eqRead.equipment_requirements[0].equipment_class_id,cls.id);
   assert.equal(eqRead.equipment_requirements[0].capacity_property_definition_id,prop.id);
   assert.equal(eqRead.equipment_requirements[0].minimum_capacity,"1000.125");
+  // #120.2 (D124/C2): verplichte receptfase via het scherm koppelen aan een processtap van de route.
+  const phaseId=parent;
+  const beforeBinding=await request("GET",releaseBase+"/release-validation",engineer,null,200);
+  assert.ok(beforeBinding.blockers.some(b=>b.code==="unbound_required_phase"&&b.record_id===phaseId),JSON.stringify(beforeBinding.blockers));
+  const {rows:[routeStep]}=await db.query("SELECT s.id,s.code FROM fabriek.route($1) r JOIN fabriek.processtap s ON s.id=r.processtap_id WHERE s.niveau='batch' ORDER BY r.plek LIMIT 1",[product.id]);
+  // Na het opslaan tekent het scherm de receptenlijst opnieuw: revisie opnieuw openen en inhoud laden.
+  await route("recepten","Master Recipes");
+  await page.getByLabel("Product",{exact:true}).selectOption(product.id);
+  await linkedRecipe.getByText(`Revisie 1 — ${releasedName} · Concept`,{exact:true}).click();
+  await linkedRecipe.getByRole("button",{name:"Receptinhoud laden / vernieuwen",exact:true}).click();
+  await linkedRecipe.getByText("Wijzigingsteller: "+changeNo+" · Concept",{exact:true}).waitFor();
+  await linkedRecipe.locator("summary").filter({hasText:/^Receptfase koppelen aan processtap$/}).click();
+  const bindForm=linkedRecipe.locator("details",{has:page.locator("summary",{hasText:/^Receptfase koppelen aan processtap$/})}).locator("form");
+  await bindForm.getByLabel(/^Receptfase/).selectOption(phaseId);
+  await bindForm.getByLabel(/^Processtap/).selectOption(routeStep.id);
+  const [bindResponse]=await Promise.all([
+    page.waitForResponse(r=>r.request().method()==="POST"&&new URL(r.url()).pathname===releaseBase+"/execution-bindings/steps"),
+    bindForm.getByRole("button",{name:"Opslaan",exact:true}).click()
+  ]);
+  assert.equal(bindResponse.status(),201,await bindResponse.text());
+  changeNo++;
+  await route("recepten","Master Recipes");
+  await page.getByLabel("Product",{exact:true}).selectOption(product.id);
+  await linkedRecipe.getByText(`Revisie 1 — ${releasedName} · Concept`,{exact:true}).click();
+  await linkedRecipe.getByRole("button",{name:"Receptinhoud laden / vernieuwen",exact:true}).click();
+  await linkedRecipe.getByText("PHASE → "+routeStep.code,{exact:false}).first().waitFor();
+  const bindRead=await request("GET",releaseBase+"/execution-bindings",engineer,null,200);
+  assert.equal(bindRead.change_no,changeNo);
+  assert.deepEqual(bindRead.step_bindings.map(b=>[b.element_code,b.processtap_code]),[["PHASE",routeStep.code]]);
+  const afterBinding=await request("GET",releaseBase+"/release-validation",engineer,null,200);
+  assert.ok(!afterBinding.blockers.some(b=>b.code==="unbound_required_phase"),JSON.stringify(afterBinding.blockers));
+  // #149 (C7 klasse 1 en 2): uitvoeringskeuze en aanpasbare instructie via het scherm vastleggen.
+  const optPar=await editRecipe("/content/parameters",{procedural_element_id:phaseId,code:"E2E-149-DRUK",name:"Druk",data_type:"decimal",unit:"kg",frequency:"per batch",
+    required:false,responsible_activity:"productie",critical:false,measurement_unit_id:unit.id});
+  await editRecipe("/content/parameter-limits",{parameter_id:optPar.id,data_type:"decimal",category:"target",target_value:"80",lower_value:null,upper_value:null,scaling:"fixed"});
+  const optIns=await editRecipe("/requirements/instructions",{procedural_element_id:phaseId,code:"E2E-149-I",position:1,instruction_text:"Fictieve instructie",confirmation_required:false});
+  await route("recepten","Master Recipes");
+  await page.getByLabel("Product",{exact:true}).selectOption(product.id);
+  await linkedRecipe.getByText(`Revisie 1 — ${releasedName} · Concept`,{exact:true}).click();
+  await linkedRecipe.getByRole("button",{name:"Receptinhoud laden / vernieuwen",exact:true}).click();
+  await linkedRecipe.getByText("Wijzigingsteller: "+changeNo+" · Concept",{exact:true}).waitFor();
+  await linkedRecipe.getByText("E2E-149-I: niet aanpasbaar",{exact:true}).waitFor();
+  const [adjResponse]=await Promise.all([
+    page.waitForResponse(r=>r.request().method()==="PUT"&&new URL(r.url()).pathname===releaseBase+"/execution-options/instructions/"+optIns.id),
+    linkedRecipe.getByRole("button",{name:"Aanpasbaar maken",exact:true}).click()
+  ]);
+  assert.equal(adjResponse.status(),200,await adjResponse.text());
+  changeNo++;
+  await route("recepten","Master Recipes");
+  await page.getByLabel("Product",{exact:true}).selectOption(product.id);
+  await linkedRecipe.getByText(`Revisie 1 — ${releasedName} · Concept`,{exact:true}).click();
+  await linkedRecipe.getByRole("button",{name:"Receptinhoud laden / vernieuwen",exact:true}).click();
+  await linkedRecipe.getByText("E2E-149-I: aanpasbaar na start door de Shift Supervisor",{exact:true}).waitFor();
+  const optSummary=linkedRecipe.locator("summary").filter({hasText:/^Nieuwe uitvoeringskeuze$/});
+  await optSummary.click();
+  const optForm=optSummary.locator("..").locator("form");
+  await optForm.getByLabel(/^Parameter/).selectOption(optPar.id);
+  await optForm.getByLabel("Code keuze").fill("HOOG");
+  await optForm.getByLabel("Naam keuze").fill("Hoge druk");
+  await optForm.getByLabel("Doelwaarde").fill("85.5");
+  const [optResponse]=await Promise.all([
+    page.waitForResponse(r=>r.request().method()==="POST"&&new URL(r.url()).pathname===releaseBase+"/execution-options"),
+    optForm.getByRole("button",{name:"Opslaan",exact:true}).click()
+  ]);
+  assert.equal(optResponse.status(),201,await optResponse.text());
+  changeNo++;
+  const optRead=await request("GET",releaseBase+"/execution-options",engineer,null,200);
+  assert.equal(optRead.change_no,changeNo);
+  assert.deepEqual([optRead.adjustable_instruction_ids,optRead.options.map(o=>[o.parameter_code,o.code,o.name,o.target_value])],[[optIns.id],[["E2E-149-DRUK","HOOG","Hoge druk","85.5"]]]);
+  // #142 (D127): SI-factor vastleggen via het scherm.
+  await route("eenheden","Eenhedencatalogus");
+  const kgUnit=unit;
+  const siBlok=page.locator("section.blok").filter({has:page.getByRole("heading",{name:"SI-factoren voor receptberekeningen",exact:true})});
+  const siSummary=siBlok.locator("summary").filter({hasText:/^SI-factor vastleggen$/});
+  await siSummary.click();
+  const siForm=siSummary.locator("..").locator("form");
+  await siForm.getByLabel(/^Eenheid/).selectOption(kgUnit.id);
+  await siForm.getByLabel("Bron / onderbouwing").fill("Fictief: SI-eenheid");
+  const [siResponse]=await Promise.all([
+    page.waitForResponse(r=>r.request().method()==="POST"&&new URL(r.url()).pathname==="/units/units/"+kgUnit.id+"/coherent-factor"),
+    siForm.getByRole("button",{name:"SI-factor opslaan",exact:true}).click()
+  ]);
+  assert.equal(siResponse.status(),201,await siResponse.text());
+  await siBlok.locator("td",{hasText:"Fictief: SI-eenheid"}).waitFor();
   // #116.3d.4d: separate fictitious draft; explicit catalogue link of a historical equipment scaling source.
   const scaleCode="E2E-116-SCALE";
   const scaleName="Fictieve schaalbronkoppeling";

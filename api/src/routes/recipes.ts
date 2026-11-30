@@ -89,6 +89,32 @@ const PersonnelRequirementRecord = Type.Object({ id: Id, recipe_version_id: Id, 
 const InstructionFields = { procedural_element_id: Id, code: Code, position: PositiveCount, instruction_text: Nonblank, confirmation_required: Type.Boolean() };
 const InstructionBody = Type.Object({ expected_change_no: Expected, ...InstructionFields }, { additionalProperties: false });
 const InstructionRecord = Type.Object({ id: Id, recipe_version_id: Id, ...InstructionFields });
+const StepBindingBody = Type.Object({ expected_change_no: Expected, procedural_element_id: Id, processtap_id: Id }, { additionalProperties: false });
+const ParameterBindingBody = Type.Object({ expected_change_no: Expected, parameter_id: Id, veld_id: Id }, { additionalProperties: false });
+const OptText = Type.Union([Type.String(), Type.Null()]);
+const OptSmall = Type.Union([Type.Integer(), Type.Null()]);
+const ExecutionBindings = Type.Object({
+  change_no: Type.Integer({ minimum: 0 }),
+  step_bindings: Type.Array(Type.Object({ id: Id, procedural_element_id: Id, element_code: Type.String(), processtap_id: Id, processtap_code: Type.String(), processtap_naam: Type.String() })),
+  parameter_bindings: Type.Array(Type.Object({ id: Id, parameter_id: Id, parameter_code: Type.String(), veld_id: Id, veld_code: Type.String(), veld_naam: Type.String(),
+    veld_soort: Type.String(), veld_eenheid: OptText, veld_decimalen: OptSmall, veld_processtap_id: Id })),
+  route_steps: Type.Array(Type.Object({ id: Id, code: Type.String(), naam: Type.String(), plek: Type.Integer() })),
+  fields: Type.Array(Type.Object({ id: Id, processtap_id: Id, code: Type.String(), naam: Type.String(), soort: Type.String(), eenheid: OptText, decimalen: OptSmall })),
+});
+// #149 (D125, C7 klasse 1 en 2): vooraf goedgekeurde uitvoeringskeuzes en aanpasbare instructies; vorm en grenzen toetst de database.
+const OptDecimal = Type.Union([Decimal, Type.Null()]);
+const OptionValues = Type.Object({ target_value: Type.Optional(OptDecimal), tolerance_lower: Type.Optional(OptDecimal), tolerance_upper: Type.Optional(OptDecimal),
+  process_lower: Type.Optional(OptDecimal), process_upper: Type.Optional(OptDecimal) }, { additionalProperties: false });
+const ExecutionOptionBody = Type.Object({ expected_change_no: Expected, parameter_id: Id,
+  code: Type.String({ minLength: 1, maxLength: 40, pattern: "^[A-Za-z0-9][A-Za-z0-9._-]*$" }), name: Type.String({ minLength: 1, maxLength: 200, pattern: "\\S" }),
+  values: OptionValues }, { additionalProperties: false });
+const AdjustableBody = Type.Object({ expected_change_no: Expected, adjustable: Type.Boolean() }, { additionalProperties: false });
+const ExecutionOptions = Type.Object({
+  change_no: Type.Integer({ minimum: 0 }),
+  adjustable_instruction_ids: Type.Array(Id),
+  options: Type.Array(Type.Object({ id: Id, parameter_id: Id, parameter_code: Type.String(), code: Type.String(), name: Type.String(),
+    target_value: OptText, tolerance_lower: OptText, tolerance_upper: OptText, process_lower: OptText, process_upper: OptText })),
+});
 const SpecificationLinkFields = { parameter_limit_id: Id, code: Code, description: Nonblank };
 const SpecificationLinkBody = Type.Object({ expected_change_no: Expected, ...SpecificationLinkFields }, { additionalProperties: false });
 const SpecificationLinkRecord = Type.Object({ id: Id, recipe_version_id: Id, ...SpecificationLinkFields });
@@ -129,7 +155,13 @@ const ScalingRuleBody = Type.Object({ expected_change_no: Expected, ...ScalingRu
 const ScalingRuleRecord = Type.Object({ id: Id, recipe_version_id: Id, ...ScalingRuleFields });
 const ScalingInputFields = { rule_id: Id, code: Code, source_kind: SourceKind, parameter_id: OptId, equipment_property: Type.Union([Nonblank,Type.Null()]), constant_value: NullableDecimal, unit_id: Id, conversion_version_id: OptId };
 const ScalingInputBody = Type.Object({ expected_change_no: Expected, ...ScalingInputFields }, { additionalProperties: false });
-const ScalingInputRecord = Type.Object({ id: Id, recipe_version_id: Id, ...ScalingInputFields, equipment_property_definition_id: OptId });
+// #142: invoer materiaaleigenschap (dichtheid of molmassa van een materiaalvereiste) heeft een eigen opslagroute.
+const RecordSourceKind = Type.Union([SourceKind, Type.Literal("material_property")]);
+const PropertyKind = Type.Union([Type.Literal("density"), Type.Literal("molar_mass")]);
+const ScalingInputRecord = Type.Object({ id: Id, recipe_version_id: Id, ...ScalingInputFields, source_kind: RecordSourceKind, equipment_property_definition_id: OptId,
+  material_requirement_id: Type.Optional(OptId), material_property_kind: Type.Optional(Type.Union([PropertyKind, Type.Null()])) });
+const MaterialScalingInputBody = Type.Object({ expected_change_no: Expected, rule_id: Id, code: Code, material_requirement_id: Id, property_kind: PropertyKind, unit_id: Id },
+  { additionalProperties: false });
 const LinkedScalingInputBody = Type.Object({ expected_change_no: Expected, rule_id: Id, code: Code, equipment_property_definition_id: Id }, { additionalProperties: false });
 const ScalingBindingFields = { rule_id: Id, parameter_limit_id: OptId, material_requirement_id: OptId };
 const ScalingBindingBody = Type.Object({ expected_change_no: Expected, ...ScalingBindingFields }, { additionalProperties: false });
@@ -567,6 +599,78 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
     (await tx.query("SELECT recipe_delete_instruction($1,$2,$3) AS change_no",
       [req.params.id,req.query.expected_change_no,req.params.recordId])).rows[0]));
 
+  // #120.2 (D124/C2): koppeling receptfase ↔ processtap en parameter ↔ invoerveld (conceptinhoud onder MOC).
+  app.get("/versions/:id/execution-bindings", {
+    preHandler: personalSession,
+    schema: { tags: ["recepten"], params: Type.Object({ id: Id }), response: { 200: ExecutionBindings } },
+  }, async req => persoonlijkeTransactie(app.db,req,async tx =>
+    (await tx.query("SELECT recipe_execution_bindings_list($1) AS data",[req.params.id])).rows[0].data));
+
+  app.post("/versions/:id/execution-bindings/steps", {
+    preHandler: personalSession,
+    schema: { tags: ["recepten"], params: Type.Object({ id: Id }), body: StepBindingBody, response: { 201: ChangedId } },
+  }, async (req,reply) => {
+    const b=req.body;
+    const result=await persoonlijkeTransactie(app.db,req,async tx =>
+      (await tx.query("SELECT recipe_save_step_binding($1,$2,NULL,$3,$4) AS data",[req.params.id,b.expected_change_no,b.procedural_element_id,b.processtap_id])).rows[0].data);
+    return reply.code(201).send(result);
+  });
+
+  app.delete("/versions/:id/execution-bindings/steps/:recordId", {
+    preHandler: personalSession,
+    schema: { tags: ["recepten"], params: Type.Object({ id: Id, recordId: Id }),
+      querystring: Type.Object({ expected_change_no: Expected }, { additionalProperties: false }), response: { 200: Change } },
+  }, async req => persoonlijkeTransactie(app.db,req,async tx =>
+    (await tx.query("SELECT recipe_delete_step_binding($1,$2,$3) AS change_no",[req.params.id,req.query.expected_change_no,req.params.recordId])).rows[0]));
+
+  app.post("/versions/:id/execution-bindings/parameters", {
+    preHandler: personalSession,
+    schema: { tags: ["recepten"], params: Type.Object({ id: Id }), body: ParameterBindingBody, response: { 201: ChangedId } },
+  }, async (req,reply) => {
+    const b=req.body;
+    const result=await persoonlijkeTransactie(app.db,req,async tx =>
+      (await tx.query("SELECT recipe_save_parameter_binding($1,$2,NULL,$3,$4) AS data",[req.params.id,b.expected_change_no,b.parameter_id,b.veld_id])).rows[0].data);
+    return reply.code(201).send(result);
+  });
+
+  app.delete("/versions/:id/execution-bindings/parameters/:recordId", {
+    preHandler: personalSession,
+    schema: { tags: ["recepten"], params: Type.Object({ id: Id, recordId: Id }),
+      querystring: Type.Object({ expected_change_no: Expected }, { additionalProperties: false }), response: { 200: Change } },
+  }, async req => persoonlijkeTransactie(app.db,req,async tx =>
+    (await tx.query("SELECT recipe_delete_parameter_binding($1,$2,$3) AS change_no",[req.params.id,req.query.expected_change_no,req.params.recordId])).rows[0]));
+
+  app.get("/versions/:id/execution-options", {
+    preHandler: personalSession,
+    schema: { tags: ["recepten"], params: Type.Object({ id: Id }), response: { 200: ExecutionOptions },
+      description: "Vooraf goedgekeurde uitvoeringskeuzes (klasse 1) en instructies die de Shift Supervisor na start mag aanpassen (klasse 2)." },
+  }, async req => persoonlijkeTransactie(app.db,req,async tx =>
+    (await tx.query("SELECT recipe_execution_options_list($1) AS data",[req.params.id])).rows[0].data));
+
+  app.put("/versions/:id/execution-options/instructions/:recordId", {
+    preHandler: personalSession,
+    schema: { tags: ["recepten"], params: Type.Object({ id: Id, recordId: Id }), body: AdjustableBody, response: { 200: Type.Object({ change_no: Type.Integer({ minimum: 0 }) }) },
+      description: "Instructie wel of niet aanpasbaar door de Shift Supervisor na start (alleen instructies bij een receptfase)." },
+  }, async req => persoonlijkeTransactie(app.db,req,async tx =>
+    (await tx.query("SELECT recipe_set_instruction_adjustable($1,$2,$3,$4) AS change_no",[req.params.id,req.body.expected_change_no,req.params.recordId,req.body.adjustable])).rows[0]));
+
+  app.post("/versions/:id/execution-options", {
+    preHandler: personalSession,
+    schema: { tags: ["recepten"], params: Type.Object({ id: Id }), body: ExecutionOptionBody, response: { 201: ChangedId } },
+  }, async (req,reply) => {
+    const b=req.body;
+    const result=await persoonlijkeTransactie(app.db,req,async tx =>
+      (await tx.query("SELECT recipe_save_execution_option($1,$2,NULL,$3,$4,$5,$6::jsonb) AS data",[req.params.id,b.expected_change_no,b.parameter_id,b.code,b.name,JSON.stringify(b.values)])).rows[0].data);
+    return reply.code(201).send(result);
+  });
+
+  app.delete("/versions/:id/execution-options/:recordId", {
+    preHandler: personalSession,
+    schema: { tags: ["recepten"], params: Type.Object({ id: Id, recordId: Id }),
+      querystring: Type.Object({ expected_change_no: Expected }, { additionalProperties: false }), response: { 200: Change } },
+  }, async req => persoonlijkeTransactie(app.db,req,async tx =>
+    (await tx.query("SELECT recipe_delete_execution_option($1,$2,$3) AS change_no",[req.params.id,req.query.expected_change_no,req.params.recordId])).rows[0]));
+
   app.post("/versions/:id/requirements/specification-links", {
     preHandler: personalSession,
     schema: { tags: ["recepten"], params: Type.Object({ id: Id }), body: SpecificationLinkBody, response: { 201: ChangedId } },
@@ -708,6 +812,28 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
     return persoonlijkeTransactie(app.db,req,async tx =>
       (await tx.query("SELECT recipe_save_scaling_input_linked($1,$2,$3,$4,$5,$6) AS data",
         [req.params.id,b.expected_change_no,req.params.recordId,b.rule_id,b.code,b.equipment_property_definition_id])).rows[0].data);
+  });
+
+  app.post("/versions/:id/scaling/material-inputs", {
+    preHandler: personalSession,
+    schema: { tags: ["recepten"], params: Type.Object({ id: Id }), body: MaterialScalingInputBody, response: { 201: ChangedId },
+      description: "Invoer uit de dichtheid of molmassa van het materiaal van een materiaalvereiste (#142, D127)." },
+  }, async (req,reply) => {
+    const b=req.body;
+    const result=await persoonlijkeTransactie(app.db,req,async tx =>
+      (await tx.query("SELECT recipe_save_scaling_input_material($1,$2,NULL,$3,$4,$5,$6,$7) AS data",
+        [req.params.id,b.expected_change_no,b.rule_id,b.code,b.material_requirement_id,b.property_kind,b.unit_id])).rows[0].data);
+    return reply.code(201).send(result);
+  });
+
+  app.patch("/versions/:id/scaling/material-inputs/:recordId", {
+    preHandler: personalSession,
+    schema: { tags: ["recepten"], params: Type.Object({ id: Id, recordId: Id }), body: MaterialScalingInputBody, response: { 200: ChangedId } },
+  }, async req => {
+    const b=req.body;
+    return persoonlijkeTransactie(app.db,req,async tx =>
+      (await tx.query("SELECT recipe_save_scaling_input_material($1,$2,$3,$4,$5,$6,$7,$8) AS data",
+        [req.params.id,b.expected_change_no,req.params.recordId,b.rule_id,b.code,b.material_requirement_id,b.property_kind,b.unit_id])).rows[0].data);
   });
 
   app.post("/versions/:id/scaling/inputs", {

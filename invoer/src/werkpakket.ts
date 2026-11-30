@@ -1,0 +1,117 @@
+// #122 (D129): offline werkpakket. Bij verbinding haalt de pc per vrijgegeven of gestarte batch met
+// Control Recipe de receptwaarden, instructies en middelen op, met "offline geldig tot" (hoogstens
+// 12 uur). Bewaard op de pc, gekoppeld aan persoon, operator en pc; gewist bij afmelden.
+// De server blijft leidend: hij toetst iedere actie opnieuw bij synchronisatie.
+import { stuur } from "./api";
+import { opslag } from "./opslag";
+import { sessie } from "./sessie";
+import type { Registratie, Stap } from "./types";
+
+export interface PakketVeld {
+  veld_code: string; parameter_code: string; target_value: number | null;
+  operating_lower: number | null; operating_upper: number | null; process_lower: number | null; process_upper: number | null;
+  specification_lower: number | null; specification_upper: number | null; statistical_lower: number | null; statistical_upper: number | null;
+}
+export interface PakketStap {
+  processtap_code: string;
+  fields: PakketVeld[];
+  instructions: { code: string; element_code: string; phase: boolean; text: string; confirmation_required: boolean }[];
+  equipment: { requirement_code: string; equipment_code: string; status: string }[];
+}
+export interface PakketBatch {
+  batch_id: string; batchnummer: string; batch_status: string; product: string | null; job_order_code: string; job_status: string;
+  state: string; held: boolean; valid_until: string; ready_steps: string[]; control_recipe: { code: string; revision: number }; steps: PakketStap[];
+}
+export interface Werkpakket { version: number; issued_at: string; offline_valid_until: string; batches: PakketBatch[] }
+
+const SLEUTEL = "werkpakket:v1";
+// De stappenconfiguratie en de MES-bevoegdheden gaan mee, zodat het invoerscherm na herladen zonder verbinding
+// de stappen en (binnen de geldigheid, voor hetzelfde token) de eigen bevoegdheden kent. Alleen een hulpmiddel
+// voor het scherm (P12): de server toetst iedere actie opnieuw.
+export interface BewaardeRechten { global: string[]; products: { permission: string; product: string }[]; personal: boolean; linkedPerson: boolean }
+interface Bewaard { identiteit: string; token?: string | null; pakket: Werkpakket; stappen?: Stap[]; rechten?: BewaardeRechten }
+
+function identiteit(): string | null {
+  const i = sessie.inhoud();
+  if (!sessie.geldig() || !i?.sub || !i.operatorId || !sessie.pc) return null;
+  return `${i.sub}:${i.operatorId}:${sessie.pc}`;
+}
+
+/** Ophalen en bewaren (alleen met verbinding en persoonlijke sessie). Geeft null zonder verbinding. */
+export async function vernieuwWerkpakket(): Promise<Werkpakket | null> {
+  const wie = identiteit();
+  if (!wie) return null;
+  try {
+    const token = sessie.token;
+    const [pakket, stappen, rechten] = await Promise.all([stuur<Werkpakket>("GET", "/werkvoorraad/werkpakket"),
+      stuur<Stap[]>("GET", "/config/stappen").catch(() => undefined),
+      stuur<BewaardeRechten>("GET", "/auth/permissions").catch(() => undefined)]);
+    if (identiteit() !== wie || token !== sessie.token) return null;
+    await opslag.zet("cache", { identiteit: wie, token, pakket, stappen, rechten } satisfies Bewaard, SLEUTEL);
+    return pakket;
+  } catch {
+    return null;
+  }
+}
+
+/** Het bewaarde pakket van deze persoon op deze pc (ook als het verlopen is; de aanroeper kijkt naar de geldigheid). */
+export async function leesWerkpakket(): Promise<Werkpakket | null> {
+  const wie = identiteit();
+  if (!wie) return null;
+  const b = await opslag.haal<Bewaard>("cache", SLEUTEL).catch(() => undefined);
+  return b && b.identiteit === wie ? b.pakket : null;
+}
+
+/** Bewaarde stappenconfiguratie van deze persoon op deze pc (alleen als terugval zonder verbinding). */
+export async function bewaardeStappen(): Promise<Stap[] | null> {
+  const wie = identiteit();
+  if (!wie) return null;
+  const b = await opslag.haal<Bewaard>("cache", SLEUTEL).catch(() => undefined);
+  return b && b.identiteit === wie && b.stappen ? b.stappen : null;
+}
+
+/** Bewaarde bevoegdheden: alleen voor hetzelfde token en binnen de offline geldigheid. */
+export async function bewaardeRechten(token: string | null): Promise<BewaardeRechten | null> {
+  const wie = identiteit();
+  if (!wie || !token) return null;
+  const b = await opslag.haal<Bewaard>("cache", SLEUTEL).catch(() => undefined);
+  if (!b || b.identiteit !== wie || b.token !== token || !b.rechten) return null;
+  return Date.parse(b.pakket.offline_valid_until) > Date.now() ? b.rechten : null;
+}
+
+export async function wisWerkpakket(): Promise<void> {
+  await opslag.weg("cache", SLEUTEL).catch(() => {});
+}
+
+export const geldig = (b: { valid_until: string }, nu = Date.now()) => Date.parse(b.valid_until) > nu;
+
+export async function pakketBatch(batchnummer: string | null | undefined): Promise<PakketBatch | null> {
+  if (!batchnummer) return null;
+  return (await leesWerkpakket())?.batches.find((b) => b.batchnummer === batchnummer) ?? null;
+}
+
+/** Lokale registratie aanvullen met de Control Recipe uit het werkpakket (receptwaarden, instructies, middelen). */
+export function metWerkpakket(reg: Registratie, b: PakketBatch): Registratie {
+  const s = b.steps.find((x) => x.processtap_code === reg.stapcode);
+  if (!s) return reg;
+  for (const v of reg.velden ?? []) {
+    const f = s.fields.find((x) => x.veld_code === v.code);
+    if (!f) continue;
+    v.recept = { parameter: f.parameter_code, doelwaarde: f.target_value, bediening_min: f.operating_lower, bediening_max: f.operating_upper,
+      procesgrens_min: f.process_lower, procesgrens_max: f.process_upper, specificatie_min: f.specification_lower, specificatie_max: f.specification_upper,
+      regelgrens_min: f.statistical_lower, regelgrens_max: f.statistical_upper };
+    const proces = f.process_lower !== null || f.process_upper !== null;
+    v.grens_min = proces ? f.process_lower : f.specification_lower;
+    v.grens_max = proces ? f.process_upper : f.specification_upper;
+    v.tolerantie = null;
+    v.tolerantie_soort = "absoluut";
+  }
+  reg.control_recipe = {
+    code: b.control_recipe.code, revisie: b.control_recipe.revision, baseline: "werkpakket", actuele_revisie: b.control_recipe.revision,
+    instructies: s.instructions.map((i) => ({ code: i.code, element: i.element_code, receptfase: i.phase, tekst: i.text,
+      bevestigen: i.confirmation_required, bevestigd_op: null, bevestigd_door: null })),
+    middelen: s.equipment.map((e) => ({ eis: e.requirement_code, middel: e.equipment_code, status: e.status })),
+    vastgehouden: b.held,
+  };
+  return reg;
+}

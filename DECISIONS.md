@@ -768,7 +768,7 @@ Opdrachtgever akkoord met besluitpunt B4 uit het ontwerpcontract #117 (`docs/mes
 - De nieuwe werkvrijgave wordt gebouwd volgens de scope van fase 5 (#117–#119) en is de enige vrijgavelogica: geen tweede of tegenstrijdige vrijgaveroute in de oude planning.
 - De oude plannerroute mag verplichte werkvrijgavecontroles niet omzeilen zodra die van toepassing zijn. Concreet: een batch of job order die onder de nieuwe werkvrijgave valt, kan niet via legacy-functies worden aangemaakt, gestart, verplaatst, vervallen verklaard of in een lot gezet buiten de vrijgavefuncties om; dit wordt in de database afgedwongen en met negatieve regressies getest.
 - Bestaande planningsgegevens en historische traceerbaarheid blijven ongewijzigd behouden; geen automatische omzetting of verzonnen koppeling van legacy-planning naar productieorders of job orders.
-- De uiteindelijke integratie en harmonisatie van de dagplanning met het nieuwe model is vervolgwerkpakket #147 in de ROADMAP.
+- De uiteindelijke integratie en harmonisatie van de dagplanning met het nieuwe model is vervolgwerkpakket #147 in de ROADMAP. (Aanvulling 29 november 2026, D124/C5: plannerbatches zonder job order zijn alleen tijdelijk startbaar; D120 geldt pas als opgelost wanneer geen nieuwe batch zonder werkvrijgave kan starten; #147 is verplicht vóór de pilot.)
 - De samenhang tussen planning, werkvrijgave en productie-uitvoering valt onder de regressietests van fase 5 en de gecombineerde Windows-praktijkacceptatie (D119).
 
 Besluitpunten B1, B2, B3 en B5 blijven open tot een afzonderlijk besluit; DDL die daarvan afhangt wacht daarop. (Stand 29 november 2026: B1–B3 besloten in D121, B5 in D122.)
@@ -802,3 +802,96 @@ Opdrachtgever akkoord met besluitpunt B5: het officiële batchnummer wordt bij d
 Motivatie: een nummer bij vrijgave maakt vrijgegeven werk direct herkenbaar en traceerbaar voor de vloer en sluit aan op de bestaande plannerbatch, zonder dat planning nummers verbruikt voor werk dat nooit wordt vrijgegeven.
 
 Uitwerking in 0165. Gevolg: tests die een job order als vrijgegeven simuleren, moeten een batch meegeven.
+
+## D123 – Officiële batchnummers onafhankelijk van vrij ingevoerde nummers (29 november 2026)
+
+Opdrachtgever akkoord met het oplossen van R-F5-01 vóór de rest van fase 6. Dit wijzigt het onderdeel "dezelfde reeks per jaar" uit D122.
+
+- De werkvrijgave geeft het volgende nummer na het hoogste officieel uitgegeven nummer van het jaar (batches met een job order, ook geannuleerde) en slaat ieder nummer over dat al bestaat. Notatie `B-JJJJ-NNNN`, batchnummerlock, uitgifte in dezelfde transactie, uniciteit, nummerbehoud bij hervrijgave en geen hergebruik blijven zoals in D122. Het jaar volgt de fabriekstijd.
+- Een via de tijdelijke operatorroute of de bestaande dagplanning vrij ingevoerd of hoog nummer blokkeert de werkvrijgave daardoor niet meer. Tijdens de overgang kan een officieel nummer eenmalig een gat in oude, nooit officieel uitgegeven nummers opvullen; een bestaand nummer wordt nooit opnieuw gebruikt.
+- De oude routes zelf blijven tot #120 ongewijzigd (D98, D120); hun eigen telling (hoogste nummer + 1) valt buiten deze correctie.
+
+Uitwerking in 0171.
+
+## D124 – Control Recipe en batchuitvoering: besluitpunten C1–C7 (29 november 2026)
+
+Opdrachtgever akkoord met de voorstellen C1–C7 uit het ontwerpcontract #120.1, onder aanvullende voorwaarden die onderdeel zijn van de functionele acceptatiecriteria. Volledige voorwaarden in [docs/mes/CONTROL-RECIPE-EXECUTION.md](docs/mes/CONTROL-RECIPE-EXECUTION.md) §13; hier de kern.
+
+- Algemeen: ISA-88/95 leidend; MES op Level 3, geen PLC/DCS-besturing, procesregeling of veiligheidsfuncties; bestaande besluiten, MOC, autorisaties, receptrevisies, job orders, work requests en lotstructuur blijven; één job order per batch; geen dubbele bronnen of alternatieve uitvoeringsroutes; scope beperkt tot roadmap en betrouwbare pilot.
+- C1: Control Recipe ontstaat bij werkvrijgave met berekening en validatie; onveranderlijke vrijgavebaseline en startbaseline; startvoorwaarden opnieuw bij start; onderscheid vrijgegeven, bij start en uitgevoerd; relevante wijziging vóór start → herbeoordeling of nieuwe vrijgave; transactioneel en bestand tegen dubbele verzoeken.
+- C2: vaste koppeling per receptrevisie tussen receptstappen, processtappen, parameters en invoervelden op stabiele identiteit; versies vastgelegd; volledigheid en consistentie bij receptvrijgave, blokkade bij ontbrekend, inconsistent of niet ondersteund; Control Recipe leidend voor batchspecifieke instructies, parameters, doelwaarden, procesgrenzen en geplande hoeveelheden; invoerscherm behouden; geen tweede recept- of parameterbeheer; wijzigingen aan vrijgegeven koppelingen via MOC.
+- C3: uitsluitend vast en lineair; SI-dimensies en gevalideerde conversies; expliciete afronding en precisie; reproduceerbaar; niet-ondersteunde regels mogen in concept, blokkeren productievrijgave, geen fallback; nooit herberekenen.
+- C4: oude operatorroute in één keer sluiten, server-side, ook voor oude API's, URL's, clients en offline synchronisatie; offlinegegevens behouden in een geautoriseerd conflictproces met originele payload, gebruiker, batch, registratie- en ontvangsttijd en reden; geen dubbele verwerking; niets stil verwijderen; expliciete omzeilingstests.
+- C5: plannerbatches uit de dagplanning tijdelijk startbaar (overgang, geen architectuurbesluit); zoveel mogelijk dezelfde centrale controles; geen tweede permanent startmechanisme; D120 pas opgelost als geen nieuwe batch zonder werkvrijgave kan starten; #147 verplicht vóór de pilot; gedragswijziging dagplanning alleen met afzonderlijke toestemming.
+- C6: blokkeren zonder geldige, niet verlopen, niet ingetrokken kwalificatie; afwijking van de geplande persoon alleen waarschuwen en in de audit; controle bij persoonswisseling en per stap als het recept dat vraagt; geen generieke override; geen terugwerkende ongeldigheid; geen HR- of LMS-functionaliteit.
+- C7: vijf wijzigingsklassen (uitvoeringskeuze binnen recept; niet-kritische instructie; procesparameter of materiaalhoeveelheid; kwaliteitsimpact of materiaalvervanging; niet wijzigbaar/veiligheidsgrens) met autorisatiematrix binnen bestaande rollen, functiescheiding, geen zelfgoedkeuring, exacte goedkeuring, nieuwe versie of onveranderlijk event, geen retrospectieve wijziging; afwijking registreren is geen receptwijziging; nooit de Master Recipe wijzigen; EBR-gegevens borgen zonder EBR naar voren te halen.
+- ISA-documentatie onderscheidt normmodellen, eigen besluiten, interne beheersmaatregelen, tijdelijke beperkingen en geplande functionaliteit; geen volledige conformiteitsclaim.
+
+Uitwerking per werkpakket #120.2 e.v.; tijdelijke uitzondering C5 geregistreerd bij D120 en #147.
+
+## D125 – Klasse 1 en 2 van C7 (#149) verplicht vóór de pilot (29 november 2026)
+
+Opdrachtgever akkoord (29 november 2026): #149 wordt vóór de productiepilot gebouwd. Tot dan blijven klasse 1 (uitvoeringskeuze binnen vooraf goedgekeurde receptmogelijkheden) en klasse 2 (niet-kritische instructie, alleen als het recept dat toestaat) gesloten, zoals in de uitwerking van #120.6 ([CONTROL-RECIPE-EXECUTION.md](docs/mes/CONTROL-RECIPE-EXECUTION.md) §15, 0179).
+
+- Het masterrecept legt per revisie onder MOC vast welke uitvoeringskeuzes vooraf zijn goedgekeurd en welke instructies na start door de Shift Supervisor mogen worden aangepast; meegenomen in vergelijking, beoordeling, vrijgave en de Control Recipe.
+- Pas daarna openen klasse 1 en 2 in de matrix van §15, met dezelfde eisen als C7: reden, wachtwoord waar aangewezen, nieuwe revisie of onveranderlijk event, geen retrospectieve wijziging.
+- Onderdeel van fase 6; geen pilot zonder #149.
+
+## D126 – Uitwerking klasse 1 en 2 (#149) (29 november 2026)
+
+Uitwerking van D125 binnen het mandaat; volledige regels in [docs/mes/CONTROL-RECIPE-EXECUTION.md](docs/mes/CONTROL-RECIPE-EXECUTION.md) §17. Geen nieuwe rollen of permissions.
+
+- Klasse 1 = vooraf goedgekeurde keuze per numerieke parameter met volledige waarden voor doelwaarde, bedieningstolerantie en procesgrens, in dezelfde vorm als het recept; specificatie- en regelgrenzen horen er niet bij. Alternatieve materialen en procedurepaden niet in deze stap (vervanging blijft klasse 4).
+- Klasse 1 kiest de uitvoerder met `execution.start` en de kwalificaties die de Control Recipe voor die receptfase eist; persoonlijk ingelogd, geen wachtwoord, geen goedkeuring. Al vanaf de werkvrijgave tot de start van de stap (anders kan de eerste stap nooit een keuze hebben); de startbaseline neemt de laatste revisie sinds de actieve vrijgave over. Een nieuwe werkvrijgave begint weer bij het recept.
+- Klasse 2 = aanpasbare instructie bij een receptfase, gemarkeerd in het masterrecept; alleen de tekst, door de Shift Supervisor met reden en wachtwoord, alleen bij een gestarte batch en zolang de stap niet gestart is; geen goedkeuring.
+- Beide direct actief als revisie `change` in dezelfde aanvraagtabel als klasse 3/4; niet zolang een aanvraag van klasse 3/4 openstaat.
+- Herzien als de pilot andere soorten keuzes nodig blijkt te hebben.
+
+## D127 – Receptberekeningen #142: besluitpunten R1–R7 (29 november 2026)
+
+Opdrachtgever (29 november 2026) op het ontwerpcontract [CONTROL-RECIPE-EXECUTION.md](docs/mes/CONTROL-RECIPE-EXECUTION.md) §18:
+
+- R1: alle vier invoersoorten in de pilot (batchhoeveelheid, constante, doelwaarde van een andere parameter, eigenschap van het ene toegewezen middel van de vereiste klasse met een geldige waarde bij vrijgave).
+- R2: afwijkend van het voorstel **wel** omzetting massa ↔ volume en massa ↔ stofhoeveelheid, uitsluitend met een versiegebonden dichtheid of molmassa van de materiaalversie (met eenheid en condities); ontbrekende of ongeldige eigenschap blokkeert. Overige conversies alleen via de vastgelegde conversieversie (factor en verschuiving; verschuiving alleen bij absolute waarden).
+- R3: exacte decimalen; eindresultaat half weg van nul op 6 decimalen; daarna toetsen tegen de overige grenzen.
+- R5: alleen rekenen bij de werkvrijgave, volledig herleidbaar vastgelegd; nooit herberekenen (ook niet bij batchstart of na C7-wijzigingen).
+- R4, R6 en R7 volgens voorstel (doelwaarden van andere parameters zonder kring; vrijgaveblokkade alleen bij onvolledige of ongeldige regel; geen scripts of procesbesturing).
+
+## D128 – Procedure-uitvoering #121: besluitpunten U1–U4 (29 november 2026)
+
+Opdrachtgever (29 november 2026) op het ontwerpcontract [CONTROL-RECIPE-EXECUTION.md](docs/mes/CONTROL-RECIPE-EXECUTION.md) §19:
+
+- U1: afronden van een stap blokkeren zolang een bevestigingsplichtige instructie niet bevestigd is. Uitwerking: instructies van de receptfase én de hogere niveaus (operatie, unit procedure, procedure) gelden per stap en worden per stapregistratie bevestigd met de getoonde tekst; nagelevering van papier is uitgezonderd (het papier is het bewijs).
+- U2: middelenblokkade bij iedere stap, niet alleen bij de batchstart (middel toegewezen aan de receptfase of een hoger niveau).
+- U3: aparte operationele blokkade (vasthouden) naast de kwaliteitsbeoordeling. Uitwerking binnen het mandaat: hergebruik van de bestaande permission `execution.hold` (Shift Supervisor, Manufacturing Manager), geen nieuwe rol of permission; reden en wachtwoord bij vasthouden en vrijgeven.
+- U4: job order `completed` na de laatste verplichte gekoppelde receptfase (of bij lotvorming); afkeur van de batch = `cancelled` met reden (vervangend werk is een nieuwe job order). Een gestarte job order eindigt alleen via de uitvoering. Zonder persoonlijk bewijs blijft de job order staan; de afgeleide status toont wel voltooid.
+
+## D129 – Offline geldigheid en Production Execution #122: besluitpunten V1–V5 (29 november 2026)
+
+Opdrachtgever (29 november 2026) op het ontwerpcontract [CONTROL-RECIPE-EXECUTION.md](docs/mes/CONTROL-RECIPE-EXECUTION.md) §20, alle punten volgens voorstel:
+
+- V1: offline werkpakket per vrijgegeven of gestarte batch binnen de scope van de ingelogde persoon (Control Recipe-revisie, receptwaarden, instructies, middelen, offline-geldig-tot), bewaard op de pc gekoppeld aan persoon en pc, gewist bij afmelden.
+- V2: offline-geldig maximaal 12 uur (het vroegste van einde vrijgave, 12 uur na ophalen en einde persoonlijke sessie).
+- V3: offline alleen starten binnen het werkpakket, meten, grondstoffen, instructies bevestigen, afronden, stilstand en overdracht; uitvoeringskeuze, vasthouden, wijzigingen, besluiten en correcties alleen online.
+- V4: bij synchronisatie beslist het tijdstip: een actie van vóór het centrale besluit (intrekking, vasthouden, middelblokkade, receptintrekking) wordt verwerkt; een actie daarna wordt een zaak ter beoordeling met behoud van de feiten.
+- V5: geen apart portaal; het invoerscherm wordt het Production Execution-portaal (status, offline-geldigheid, instructies en middelen, eigen wachtrij en zaken).
+- Aanvulling V4 (opdrachtgever, 29 november 2026): bij intrekking van de vrijgave, annulering en receptintrekking wordt een offline start nooit automatisch verwerkt (dat zou het centrale besluit terugdraaien); die start wordt altijd een zaak ter beoordeling. De tijdstipregel geldt voor vasthouden, middelblokkade en het verlopen van de werkvrijgave.
+
+## D130 – Route, lotvorming en dagplanning #104/#105/#147: besluitpunten L1–L4 (29 november 2026)
+
+Opdrachtgever (29 november 2026) op het ontwerpcontract [CONTROL-RECIPE-EXECUTION.md](docs/mes/CONTROL-RECIPE-EXECUTION.md) §21, alle punten volgens voorstel:
+
+- L1: een batch met Control Recipe volgt de stappen van zijn eigen Control Recipe (vast bij de vrijgave); batches zonder Control Recipe volgen de productroute.
+- L2: lot = work request; de operator vormt het lot in de lotstap uit alle voltooide batches van het work request; open job orders eerst voltooien of annuleren; afwijking van de norm met reden en, als het recept dat eist, goedkeuring van de ploegleider met wachtwoord; eigen onveranderlijke lot-Control Recipe.
+- L3: lotstappen volgen de productroute; de lot-Control Recipe legt vast welke golden; een lotprocedure in het MBR volgt later.
+- L4 (functie-uitfasering, toestemming gegeven): nieuwe batches alleen via werkvrijgave; Batches plannen en lotvoorstellen maken geen nieuw werk meer, bestaande blijven zichtbaar en afrondbaar; Stappen plannen en capaciteit per stap blijven; "precies 4 batches" alleen nog voor bestaande plannerbatches.
+
+
+## D131 – Uitwerking #147, #148 en DOC6 (29 november 2026)
+
+Binnen het mandaat van D130/L4 en de opdracht voor #148 en DOC6; geen nieuw besluit van de opdrachtgever nodig, wel vastgelegd voor volgende sessies.
+
+- **#147 plaats van de regel:** `plan_batches` en `bewaar_lot_voorstel` weigeren (55000) iedere sessie die niet de eigenaar van het schema `fabriek` is of die een andere rol heeft aangenomen (`SET ROLE`). Getoetst: de API draait nooit als eigenaar (D24-startcontrole) en `mes_app` heeft geen directe schrijfrechten op batch en lotvoorstel. Fixtures, `tools/genereer_testdata.py` en `db/seed_demo.sql` maken als eigenaar nog bestaande dagplanning.
+- **#147 omvang:** ook de samenstelling van een open lotvoorstel wijzigen is dicht (geen nieuw werk, geen andere batches); gebruiken, in Stappen plannen zetten en laten vervallen blijven. De API-routes blijven bestaan en geven 409 met uitleg (D18). De menunaam "Batches plannen" blijft (D68); hernoemen is een open voorstel (#154).
+- **#148 vorm:** één API-ketenregressie via de beperkte verbinding en persoonlijke sessies, met eigenaarfixture alleen voor stamgegevens, plus twee Chrome-scenario's in `planning.mjs`. Andere regressies blijven fixtures gebruiken (A02).
+- **DOC6:** de handleidingen staan als concept in `docs/manuals/` (D116). Afsluiting van DOC6 vraagt praktijkvalidatie per rol (Windows-praktijkacceptatie fasen 4–6, D119), de gevalideerde versie, screenshots, PDF en geïntegreerde hulp uit dezelfde bron.

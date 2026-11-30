@@ -55,6 +55,8 @@ export function foutAfhandeling(err: FastifyError | ApiFout | PgFout, req: Fasti
     }
     case "23P01": // Overlappende historische toewijzing
       return reply.status(409).send({ fout: "Deze asset heeft al een overlappende toewijzing" });
+    case "22023": // Ongeldige parameter uit een databaseregel; de tekst is voor de gebruiker geschreven
+      return reply.status(422).send({ fout: err.message });
     case "22004": // Verplichte waarde ontbreekt
       return reply.status(422).send({ fout: "Verplichte waarde ontbreekt" });
     case "55000": // Handeling niet toegestaan in huidige objectstatus
@@ -64,7 +66,8 @@ export function foutAfhandeling(err: FastifyError | ApiFout | PgFout, req: Fasti
       return reply.status(409).send({ fout: err.message });
     case "40001": // Verouderde revisie of serialisatieconflict
       return reply.status(409).send({ fout: "Gegevens zijn ondertussen gewijzigd; laad opnieuw" });
-    case "23503": // FOREIGN KEY
+    case "23503": // FOREIGN KEY; een databaseregel zonder constraint heeft een eigen Nederlandse uitleg
+      if (!(err as PgFout).constraint) return reply.status(422).send({ fout: err.message });
       return reply.status(422).send({ fout: "Verwijst naar iets dat niet bestaat" });
     case "22P02":
       return reply.status(400).send({ fout: "Ongeldige waarde" });

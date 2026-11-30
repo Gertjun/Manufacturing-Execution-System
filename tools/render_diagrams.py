@@ -202,10 +202,10 @@ PHYSICAL_DOMAINS = {
     "master-data": """
         equipment_hierarchy equipment equipment_class equipment_class_assignment physical_asset equipment_asset_assignment resource_area_scope resource_equipment_scope
         equipment_property_definition equipment_capability equipment_capability_revision equipment_capacity equipment_workstation grondstof master_recipe master_recipe_version material_class material_definition
-        material_definition_version measurement_unit processtap product product_stap
+        material_definition_version measurement_unit measurement_unit_coherent_factor material_property_value processtap product product_stap
         quantity_dimension quantity_kind recipe_change_impact recipe_change_request
         recipe_compatibility_rule recipe_dependency recipe_equipment_requirement recipe_formula
-        recipe_instruction recipe_lot_rule recipe_material_requirement recipe_parameter
+        recipe_instruction recipe_parameter_binding recipe_step_binding recipe_instruction_adjustment recipe_execution_option recipe_lot_rule recipe_material_requirement recipe_parameter
         recipe_parameter_limit recipe_personnel_requirement recipe_procedural_element recipe_release
         recipe_release_withdrawal recipe_review_decision recipe_review_round recipe_scaling_binding
         recipe_scaling_expression recipe_scaling_input recipe_scaling_rule recipe_specification_link
@@ -222,6 +222,7 @@ PHYSICAL_DOMAINS = {
         planning_code_counter production_order production_order_status_history
         work_schedule work_schedule_status_history work_request work_request_status_history
         job_order job_order_status_history work_release_request work_release_request_item
+        execution_input_case lot_control_recipe control_recipe_calculation control_recipe_instruction_confirmation batch_execution_hold control_recipe_execution_link control_recipe_qualification_check control_recipe control_recipe_revision control_recipe_step control_recipe_parameter control_recipe_parameter_limit control_recipe_material control_recipe_personnel_requirement control_recipe_change control_recipe_change_approval control_recipe_measurement control_recipe_execution_option
         job_dispatch job_dispatch_revocation job_order_equipment_plan job_order_personnel_plan
     """.split(),
     "quality": "certificaat keuring specificatie specificatie_regel waarde".split(),

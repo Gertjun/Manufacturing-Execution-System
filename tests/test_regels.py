@@ -8,6 +8,7 @@ import sys
 
 import datetime as dt
 import psycopg
+from psycopg.types.json import Json
 
 DSN = sys.argv[1] if len(sys.argv) > 1 else "host=/tmp port=5433 user=postgres dbname=batchgui"
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -4789,7 +4790,7 @@ def main():
              INSERT INTO job_order_status_history(job_order_id,change_no,from_status,to_status,changed_by) SELECT %s,change_no,'dispatched','planned',%s FROM u""",(j2["id"],j2["id"],act["supervisor"]),"23514")
         d118("F5-118-N10 geannuleerd vanuit vrijgegeven niet direct","UPDATE job_order SET status='cancelled',change_no=change_no+1 WHERE id=%s",(j2["id"],),"22023")
         fixture_lot=val("INSERT INTO lot(lotnummer) VALUES ('L-2099-0118') RETURNING id")
-        d118("F5-118-N09 lotvorming pas in fase 6","UPDATE work_request SET status='lot_formed',lot_id=%s,change_no=change_no+1 WHERE id=%s",(fixture_lot,wr["id"]),"0A000")
+        d118("F5-118-N09 lotvorming alleen in de lotstap (D130)","UPDATE work_request SET status='lot_formed',lot_id=%s,change_no=change_no+1 WHERE id=%s",(fixture_lot,wr["id"]),"55000")
         con.execute("SET LOCAL ROLE mes_app")
         bind("planner")
         d118("F5-118-N10 vrijgegeven batch niet materieel wijzigen",
@@ -4987,12 +4988,13 @@ def main():
         out=val(release,(val("SELECT gen_random_uuid()"),[jobs[3]],[jobs[3]],False,None,None,"fictief-f119"))
         check("F5-119-A11 geannuleerd nummer niet hergebruikt",int(out["items"][0]["batchnummer"][7:])==int(nr2[7:])+1,str(out))
         # Verlopen vrijgave blokkeert de start.
-        until=val("SELECT clock_timestamp()+interval '1.5 seconds'")
+        # Marge ruim boven de duur van een vrijgave met wachtwoordcontrole en Control Recipe-afleiding (geen vaste aanname van <1,5 s).
+        until=val("SELECT clock_timestamp()+interval '5 seconds'")
         out=val(release,(val("SELECT gen_random_uuid()"),[jobs[4]],[jobs[4]],False,None,until,"fictief-f119"))
         con.execute("RESET ROLE")
         b4=one("SELECT batch_id FROM job_order WHERE id=%s",(jobs[4],))[0]
         b3=one("SELECT batch_id FROM job_order WHERE id=%s",(jobs[3],))[0]
-        time119.sleep(2)
+        time119.sleep(max(0.0,(until-val("SELECT clock_timestamp()")).total_seconds())+0.5)
         d119("F5-119-N16 start na verlopen vrijgave geweigerd","UPDATE batch SET status='in_productie' WHERE id=%s",(b4,),"55000","verlopen")
         con.execute("SET LOCAL session_replication_role = replica")
         con.execute("INSERT INTO recipe_release_withdrawal(release_id,withdrawn_at,withdrawn_by,reason) VALUES (%s,clock_timestamp(),%s,'Fictief na vrijgave')",(rel,act["planner"]))
@@ -5280,6 +5282,1571 @@ def main():
         check("F5-119-N19 ander gebied: alleen geen bevoegdheid, geen code",pv["items"][1]["blockers"]==["no_permission"] and pv["items"][1]["code"] is None,str(pv))
         out=val("SELECT work_release_confirmed(gen_random_uuid(),%s::uuid[],%s::uuid[],false,NULL,NULL,'fictief-f1170')",([ja,jb],[ja]))
         check("F5-119-N19 gedeeltelijke vrijgave alleen binnen eigen gebied",[i["outcome"] for i in out["items"]]==["released","blocked"] and out["items"][1]["blockers"]==["no_permission"])
+    finally:
+        con.execute("ROLLBACK")
+        con.execute("RESET ROLE")
+
+    print("\nR-F5-01 (0171): officiële nummeruitgifte onafhankelijk van vrij ingevoerde nummers")
+    con.execute("BEGIN")
+    try:
+        jaar=val("SELECT to_char(clock_timestamp() AT TIME ZONE 'Europe/Amsterdam','YYYY')")
+        nummer=lambda n: f"B-{jaar}-{n:04d}"
+        hoogste=val("SELECT coalesce(max(substr(b.batchnummer,8)::int),0) FROM batch b JOIN job_order j ON j.batch_id=b.id WHERE b.batchnummer LIKE %s",(f"B-{jaar}-%",))
+        bestaat=lambda nr: val("SELECT count(*) FROM batch WHERE batchnummer=%s",(nr,))>0
+        # Fictieve legacy-batches zoals de tijdelijke operatorroute ze maakt: een ingetypt hoog nummer en het eerstvolgende vrije nummer.
+        eerste_vrij=next(n for n in range(hoogste+1,9999) if not bestaat(nummer(n)))
+        for nr in (nummer(9999),nummer(eerste_vrij)):
+            if not bestaat(nr): con.execute("INSERT INTO batch(batchnummer,bron) VALUES (%s,'operator')",(nr,))
+        verwacht=[n for n in range(hoogste+1,9999) if not bestaat(nummer(n))][:3]
+        check("R-F5-01 interne helper blijft afgesloten voor de app",not val("SELECT has_function_privilege('mes_app','fabriek.work_release_next_batchnumber()','EXECUTE')"))
+        con.execute("SET LOCAL ROLE mes_app"); bind1174("planner")
+        o=val("SELECT planning_order_create(%s,3000,%s,'2027-10-30 06:00+01',5,NULL,'')",(w_prod,w_kg))["id"]
+        con.execute("SELECT planning_order_release(%s,0)",(o,))
+        wr=val("SELECT planning_request_create(%s,%s,%s,4,'')",(o,w_hal,w_rel))["id"]
+        jr=[val("SELECT planning_job_create(%s,%s,1000,%s,%s,%s,%s)",(wr,w_rel,w_kg,f"2027-10-0{i+1} 06:00+02",f"2027-10-0{i+1} 14:00+02",i+1))["id"] for i in range(3)]
+        bind1174("supervisor")
+        out=val("SELECT work_release_confirmed(gen_random_uuid(),%s::uuid[],%s::uuid[],false,NULL,NULL,'fictief-f119')",([jr[0]],[jr[0]]))
+        check("R-F5-01 ingetypt nummer "+nummer(9999)+" blokkeert de werkvrijgave niet",out["status"]=="completed" and out["items"][0]["outcome"]=="released",str(out))
+        check("R-F5-01 nummer volgt op het hoogste officiële nummer en slaat een bestaand nummer over",
+              out["items"][0]["batchnummer"]==nummer(verwacht[0]) and verwacht[0]!=eerste_vrij,str((out,verwacht,eerste_vrij)))
+        out=val("SELECT work_release_confirmed(gen_random_uuid(),%s::uuid[],%s::uuid[],false,NULL,NULL,'fictief-f119')",(jr[1:],jr[1:]))
+        check("R-F5-01 collectief: volgende vrije nummers, uniek",sorted(i["batchnummer"] for i in out["items"])==[nummer(n) for n in verwacht[1:]],str((out,verwacht)))
+        con.execute("RESET ROLE")
+        check("R-F5-01 legacy-nummers ongewijzigd en niet hergebruikt",
+              val("SELECT count(*) FROM batch WHERE batchnummer IN (%s,%s) AND bron='operator'",(nummer(9999),nummer(eerste_vrij)))==2
+              and val("SELECT count(*) FROM batch b JOIN job_order j ON j.batch_id=b.id WHERE b.batchnummer IN (%s,%s)",(nummer(9999),nummer(eerste_vrij)))==0)
+    finally:
+        con.execute("ROLLBACK")
+        con.execute("RESET ROLE")
+
+    print("\n#120.2 (0172): koppeling receptrevisie ↔ processtappen en invoervelden (D124/C2)")
+    for signature in ("recipe_execution_bindings_list(uuid)","recipe_save_step_binding(uuid,integer,uuid,uuid,uuid)","recipe_delete_step_binding(uuid,integer,uuid)",
+                      "recipe_save_parameter_binding(uuid,integer,uuid,uuid,uuid)","recipe_delete_parameter_binding(uuid,integer,uuid)"):
+        check("F6-120-B01 beperkte app-interface "+signature.split("(")[0],val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
+    check("F6-120-B01 interne koppelbewaking afgesloten",not val("SELECT has_function_privilege('mes_app','fabriek.recipe_execution_binding_guard()','EXECUTE')"))
+    for table in ("recipe_step_binding","recipe_parameter_binding"):
+        for privilege in ("SELECT","INSERT","UPDATE","DELETE"):
+            check("F6-120-B01 geen directe "+privilege+" "+table,not val("SELECT has_table_privilege('mes_app',%s,%s)",("fabriek."+table,privilege)))
+    con.execute("BEGIN")
+    try:
+        pa=val("SELECT id FROM product WHERE code='PRD-A'"); pb=val("SELECT id FROM product WHERE code='PRD-B'")
+        con.execute("INSERT INTO gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES ('f1202.pe','pending',wachtwoord_hash('fictief-f1202'))")
+        pe=val("SELECT id FROM gebruiker WHERE gebruikersnaam='f1202.pe'")
+        con.execute("INSERT INTO authorization_grant(user_id,role_code,product_id) VALUES (%s,'process_engineer',%s)",(pe,pa))
+        sa=val("INSERT INTO processtap(code,naam,volgorde,niveau) VALUES ('F1202-A','Fictieve mengstap',950,'batch') RETURNING id")
+        sb=val("INSERT INTO processtap(code,naam,volgorde,niveau) VALUES ('F1202-B','Fictieve stap buiten route',951,'batch') RETURNING id")
+        con.execute("INSERT INTO product_stap(product_id,processtap_id,plek) VALUES (%s,%s,(SELECT coalesce(max(plek),0)+1 FROM product_stap WHERE product_id=%s))",(pa,sa,pa))
+        f_temp=val("INSERT INTO veld(processtap_id,code,naam,soort,eenheid,volgnummer,decimalen) VALUES (%s,'F1202-TEMP','Temperatuur','procesparameter','°C',1,1) RETURNING id",(sa,))
+        f_kg=val("INSERT INTO veld(processtap_id,code,naam,soort,eenheid,volgnummer,decimalen) VALUES (%s,'F1202-KG','Gewicht','gewicht','kg',2,2) RETURNING id",(sa,))
+        f_out=val("INSERT INTO veld(processtap_id,code,naam,soort,eenheid,volgnummer,decimalen) VALUES (%s,'F1202-OUT','Elders','procesparameter','°C',1,1) RETURNING id",(sb,))
+        def version1202(product,code):
+            rid=val("INSERT INTO master_recipe(product_id,code,created_by) VALUES (%s,%s,%s) RETURNING id",(product,code,pe))
+            return val("INSERT INTO master_recipe_version(master_recipe_id,revision,name,created_by) VALUES (%s,1,'Fictief',%s) RETURNING id",(rid,pe))
+        v=version1202(pa,"F1202-MBR"); leeg=version1202(pa,"F1202-LEEG"); vreemd=version1202(pb,"F1202-ANDER")
+        con.execute("SET LOCAL ROLE mes_app")
+        con.execute("SELECT set_config('fabriek.execution_proof',%s,true)",(val("SELECT session_proof FROM execution_session_login('f1202.pe','fictief-f1202',NULL)"),))
+        n=[0]
+        def nxt(sql,params):
+            r=val(sql,(v,n[0])+params); n[0]+=1; return r
+        root=nxt("SELECT recipe_save_element(%s,%s,NULL,NULL,'procedure','P','Procedure',1,true)",())["id"]
+        up=nxt("SELECT recipe_save_element(%s,%s,NULL,%s,'unit_procedure','UP','Eenheid',1,true)",(root,))["id"]
+        op=nxt("SELECT recipe_save_element(%s,%s,NULL,%s,'operation','OP','Operatie',1,true)",(up,))["id"]
+        ph=nxt("SELECT recipe_save_element(%s,%s,NULL,%s,'phase','PH','Mengen',1,true)",(op,))["id"]
+        temp=nxt("SELECT recipe_save_parameter(%s,%s,NULL,%s,'TEMP','Temperatuur','decimal','°C','per batch',true,'productie',true,NULL)",(ph,))["id"]
+        tekst=nxt("SELECT recipe_save_parameter(%s,%s,NULL,%s,'OPM','Opmerking','text',NULL,'per batch',true,'productie',false,NULL)",(ph,))["id"]
+        massa=nxt("SELECT recipe_save_parameter(%s,%s,NULL,%s,'MASSA','Massa','decimal','g','per batch',true,'productie',false,NULL)",(ph,))["id"]
+        temp2=nxt("SELECT recipe_save_parameter(%s,%s,NULL,%s,'TEMP2','Tweede temperatuur','decimal','°C','per batch',false,'productie',false,NULL)",(ph,))["id"]
+        def d1202(label,sql,params,bevat,state=None):
+            con.execute("SAVEPOINT f1202")
+            try: faalt(label,sql,params,bevat=bevat,sqlstate=state) if state else faalt(label,sql,params,bevat)
+            finally:
+                con.execute("ROLLBACK TO SAVEPOINT f1202"); con.execute("RELEASE SAVEPOINT f1202")
+        def blok1202(code,record):
+            con.execute("RESET ROLE")
+            try: return val("SELECT EXISTS(SELECT 1 FROM recipe_release_blockers(%s) WHERE code=%s AND record_id=%s)",(v,code,record))
+            finally: con.execute("SET LOCAL ROLE mes_app")
+        check("F6-120-B10 ongekoppelde verplichte receptfase blokkeert vrijgave",blok1202("unbound_required_phase",ph))
+        check("F6-120-B10 ongekoppelde verplichte parameter blokkeert vrijgave",blok1202("unbound_required_parameter",temp))
+        check("F6-120-B10 optionele parameter blokkeert niet",not blok1202("unbound_required_parameter",temp2))
+        d1202("F6-120-B02 parameter vóór receptfase geweigerd","SELECT recipe_save_parameter_binding(%s,%s,NULL,%s,%s)",(v,n[0],temp,f_temp),"Koppel eerst")
+        d1202("F6-120-B03 alleen een receptfase (phase) is koppelbaar","SELECT recipe_save_step_binding(%s,%s,NULL,%s,%s)",(v,n[0],op,sa),"foreign key","23503")
+        d1202("F6-120-B03 processtap buiten de productroute geweigerd","SELECT recipe_save_step_binding(%s,%s,NULL,%s,%s)",(v,n[0],ph,sb),"hoort niet bij de route")
+        d1202("F6-120-B03 andere productscope geweigerd","SELECT recipe_save_step_binding(%s,0,NULL,%s,%s)",(vreemd,ph,sa),"MES-receptbevoegdheid")
+        d1202("F6-120-B03 verouderde wijzigingsteller geweigerd","SELECT recipe_save_step_binding(%s,%s,NULL,%s,%s)",(v,n[0]-1,ph,sa),"ondertussen gewijzigd")
+        sbind=nxt("SELECT recipe_save_step_binding(%s,%s,NULL,%s,%s)",(ph,sa))
+        pbind=nxt("SELECT recipe_save_parameter_binding(%s,%s,NULL,%s,%s)",(temp,f_temp))
+        check("F6-120-B10 gekoppelde fase en parameter blokkeren niet meer",not blok1202("unbound_required_phase",ph) and not blok1202("unbound_required_parameter",temp))
+        check("F6-120-B10 niet-registreerbare tekstparameter blijft vrijgave blokkeren",blok1202("unbound_required_parameter",tekst))
+        lijst=val("SELECT recipe_execution_bindings_list(%s)",(v,))
+        check("F6-120-B04 receptfase gekoppeld met momentopname van de processtap",lijst["step_bindings"]==[{"id":str(sbind["id"]),"procedural_element_id":str(ph),"element_code":"PH","processtap_id":str(sa),"processtap_code":"F1202-A","processtap_naam":"Fictieve mengstap"}],str(lijst["step_bindings"]))
+        check("F6-120-B04 parameter gekoppeld met momentopname van de velddefinitie",
+              [(b["parameter_code"],b["veld_code"],b["veld_soort"],b["veld_eenheid"],b["veld_decimalen"]) for b in lijst["parameter_bindings"]]==[("TEMP","F1202-TEMP","procesparameter","°C",1)],str(lijst["parameter_bindings"]))
+        check("F6-120-B04 wijzigingsteller van de receptrevisie loopt mee (MOC)",lijst["change_no"]==n[0])
+        check("F6-120-B04 keuzelijst toont alleen route en velden van het product",
+              any(s["code"]=="F1202-A" for s in lijst["route_steps"]) and not any(s["code"]=="F1202-B" for s in lijst["route_steps"])
+              and {f["code"] for f in lijst["fields"]}>={"F1202-TEMP","F1202-KG"} and "F1202-OUT" not in {f["code"] for f in lijst["fields"]})
+        d1202("F6-120-B05 tekstparameter niet als meetwaarde koppelbaar","SELECT recipe_save_parameter_binding(%s,%s,NULL,%s,%s)",(v,n[0],tekst,f_kg),"niet ondersteund")
+        d1202("F6-120-B05 afwijkende eenheid geweigerd","SELECT recipe_save_parameter_binding(%s,%s,NULL,%s,%s)",(v,n[0],massa,f_kg),"wijkt af")
+        d1202("F6-120-B05 veld van een andere processtap geweigerd","SELECT recipe_save_parameter_binding(%s,%s,NULL,%s,%s)",(v,n[0],temp,f_out),"hoort niet bij de processtap")
+        d1202("F6-120-B05 één veld per receptrevisie","SELECT recipe_save_parameter_binding(%s,%s,NULL,%s,%s)",(v,n[0],temp2,f_temp),"duplicate key","23505")
+        d1202("F6-120-B05 één koppeling per parameter","SELECT recipe_save_parameter_binding(%s,%s,NULL,%s,%s)",(v,n[0],temp,f_temp),"duplicate key","23505")
+        d1202("F6-120-B06 receptfase met parameterkoppeling niet los te koppelen","SELECT recipe_delete_step_binding(%s,%s,%s)",(v,n[0],sbind["id"]),"Verwijder eerst")
+        d1202("F6-120-B06 geen directe schrijftoegang","DELETE FROM recipe_step_binding WHERE false",(),"permission denied")
+        con.execute("SAVEPOINT f1202w")
+        weg=val("SELECT recipe_delete_parameter_binding(%s,%s,%s)",(v,n[0],pbind["id"]))
+        check("F6-120-B06 parameterkoppeling verwijderbaar in concept, teller loopt mee",weg==n[0]+1)
+        check("F6-120-B06 daarna receptfase los te koppelen",val("SELECT recipe_delete_step_binding(%s,%s,%s)",(v,weg,sbind["id"]))==weg+1)
+        con.execute("ROLLBACK TO SAVEPOINT f1202w"); con.execute("RELEASE SAVEPOINT f1202w")
+        con.execute("RESET ROLE")
+        rows=[r[0] for r in con.execute("SELECT entity FROM recipe_comparison_rows(%s) WHERE area='execution' ORDER BY entity",(v,)).fetchall()]
+        check("F6-120-B07 koppelingen zichtbaar in de MOC-vergelijking",rows==["recipe_parameter_binding","recipe_step_binding"],str(rows))
+        snap=val("SELECT recipe_review_snapshot(%s)",(v,))
+        check("F6-120-B07 koppelingen in de beoordelingsmomentopname (exacte inhoud)",len(snap["recipe_step_binding"])==1 and len(snap["recipe_parameter_binding"])==1)
+        check("F6-120-B07 revisie zonder koppeling: momentopname ongewijzigd van vorm",not any(k in val("SELECT recipe_review_snapshot(%s)",(leeg,)) for k in ("recipe_step_binding","recipe_parameter_binding")))
+        check("F6-120-B08 koppelingen persoonlijk geaudit",val("SELECT count(*) FROM config_log WHERE tabel IN ('recipe_step_binding','recipe_parameter_binding') AND actor_user_id=%s AND actor_origin='personal'",(pe,))==2)
+        con.execute("UPDATE veld SET eenheid='K' WHERE id=%s",(f_temp,))
+        check("F6-120-B09 latere wijziging van de velddefinitie verandert de momentopname niet",
+              val("SELECT veld_eenheid FROM recipe_parameter_binding WHERE id=%s",(pbind["id"],))=="°C")
+        check("F6-120-B11 gewijzigde velddefinitie blokkeert vrijgave tot opnieuw gekoppeld",
+              val("SELECT EXISTS(SELECT 1 FROM recipe_release_blockers(%s) WHERE code='binding_field_changed' AND record_id=%s)",(v,pbind["id"])))
+        con.execute("UPDATE processtap SET naam='Hernoemde stap' WHERE id=%s",(sa,))
+        check("F6-120-B11 gewijzigde processtap blokkeert vrijgave tot opnieuw gekoppeld",
+              val("SELECT EXISTS(SELECT 1 FROM recipe_release_blockers(%s) WHERE code='binding_step_changed' AND record_id=%s)",(v,sbind["id"])))
+        con.execute("UPDATE processtap SET actief=false WHERE id=%s",(sa,))
+        check("F6-120-B11 processtap niet meer in actieve route blokkeert vrijgave",
+              val("SELECT EXISTS(SELECT 1 FROM recipe_release_blockers(%s) WHERE code='binding_step_not_in_route' AND record_id=%s)",(v,sbind["id"])))
+        check("F6-120-B09 conceptbewaking ook op koppelingen",val("SELECT count(*) FROM pg_trigger WHERE tgname IN ('recipe_step_binding_00_lifecycle','recipe_parameter_binding_00_lifecycle')")==2)
+    finally:
+        con.execute("ROLLBACK")
+        con.execute("RESET ROLE")
+
+    print("\n#120.3 (0175): Control Recipe bij werkvrijgave, vaste en lineaire omrekening (D124/C1, C3)")
+    check("F6-120-C06 leesinterface Control Recipe voor de app",val("SELECT has_function_privilege('mes_app','fabriek.control_recipe_read(uuid)','EXECUTE')"))
+    for signature in ("control_recipe_derive(uuid,uuid,uuid)","control_recipe_blockers(uuid)","control_recipe_scale(numeric,text,numeric,numeric)"):
+        check("F6-120-C06 interne functie afgesloten "+signature.split("(")[0],not val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
+    for table in ("control_recipe","control_recipe_revision","control_recipe_parameter_limit","control_recipe_material"):
+        for privilege in ("SELECT","INSERT","UPDATE","DELETE"):
+            check("F6-120-C06 geen directe "+privilege+" "+table,not val("SELECT has_table_privilege('mes_app',%s,%s)",("fabriek."+table,privilege)))
+    con.execute("BEGIN")
+    try:
+        owner=u1174["planner"]
+        stap,stapcode=one("SELECT s.id,s.code FROM route(%s) r JOIN processtap s ON s.id=r.processtap_id WHERE s.niveau='batch' ORDER BY r.plek LIMIT 1",(w_prod,))
+        veld_t=val("INSERT INTO veld(processtap_id,code,naam,soort,eenheid,volgnummer,decimalen) VALUES (%s,'F1203-TEMP','Temperatuur','procesparameter','°C',(SELECT coalesce(max(volgnummer),0)+1 FROM veld WHERE processtap_id=%s),1) RETURNING id",(stap,stap))
+        con.execute("SET LOCAL session_replication_role = replica")
+        mcls=val("INSERT INTO material_class(code,name) VALUES ('F1203-MC','Fictieve grondstofklasse') RETURNING id")
+        mdef=val("INSERT INTO material_definition(code) VALUES ('F1203-GRONDSTOF') RETURNING id")
+        mver=val("INSERT INTO material_definition_version(material_definition_id,revision,name,material_class_id,unit,created_by,measurement_unit_id) VALUES (%s,1,'Fictieve grondstof',%s,'kg',%s,%s) RETURNING id",(mdef,mcls,owner,w_kg))
+        def released1203(code):
+            rec=val("INSERT INTO master_recipe(product_id,code,created_by) VALUES (%s,%s,%s) RETURNING id",(w_prod,code,owner))
+            ver=val("INSERT INTO master_recipe_version(master_recipe_id,revision,name,created_by,lifecycle_status) VALUES (%s,1,'Fictief',%s,'released') RETURNING id",(rec,owner))
+            root=val("INSERT INTO recipe_procedural_element(recipe_version_id,kind,code,name,position) VALUES (%s,'procedure','P','Procedure',1) RETURNING id",(ver,))
+            up=val("INSERT INTO recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES (%s,%s,'procedure','unit_procedure','UP','Eenheid',1) RETURNING id",(ver,root))
+            op=val("INSERT INTO recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES (%s,%s,'unit_procedure','operation','OP','Operatie',1) RETURNING id",(ver,up))
+            ph=val("INSERT INTO recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES (%s,%s,'operation','phase','PH','Mengen',1) RETURNING id",(ver,op))
+            form=val("INSERT INTO recipe_formula(recipe_version_id,reference_quantity,reference_unit,reference_unit_id) VALUES (%s,1000,'kg',%s) RETURNING id",(ver,w_kg))
+            con.execute("INSERT INTO recipe_lot_rule(recipe_version_id,nominal_batch_count,deviation_approval_required) VALUES (%s,4,false)",(ver,))
+            temp=val("INSERT INTO recipe_parameter(recipe_version_id,procedural_element_id,code,name,data_type,unit,frequency,required,responsible_activity,critical) VALUES (%s,%s,'TEMP','Temperatuur','decimal','°C','per batch',true,'productie',true) RETURNING id",(ver,ph))
+            dos=val("INSERT INTO recipe_parameter(recipe_version_id,procedural_element_id,code,name,data_type,unit,frequency,required,responsible_activity,critical,measurement_unit_id) VALUES (%s,%s,'DOS','Dosering','decimal','kg','per batch',false,'productie',false,%s) RETURNING id",(ver,ph,w_kg))
+            con.execute("INSERT INTO recipe_parameter_limit(recipe_version_id,parameter_id,data_type,category,target_value,scaling) VALUES (%s,%s,'decimal','target',80,'fixed')",(ver,temp))
+            con.execute("INSERT INTO recipe_parameter_limit(recipe_version_id,parameter_id,data_type,category,lower_value,upper_value,scaling) VALUES (%s,%s,'decimal','process_limit',70,90,'fixed')",(ver,temp))
+            con.execute("INSERT INTO recipe_parameter_limit(recipe_version_id,parameter_id,data_type,category,target_value,scaling) VALUES (%s,%s,'decimal','target',50,'linear')",(ver,dos))
+            con.execute("INSERT INTO recipe_material_requirement(recipe_version_id,formula_id,procedural_element_id,material_version_id,code,direction,quantity,unit,scaling,measurement_unit_id) VALUES (%s,%s,%s,%s,'M1','input',333.333333,'kg','linear',%s)",(ver,form,ph,mver,w_kg))
+            con.execute("INSERT INTO recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam) SELECT %s,%s,s.id,s.code,s.naam FROM processtap s WHERE s.id=%s",(ver,ph,stap))
+            con.execute("""INSERT INTO recipe_parameter_binding(recipe_version_id,parameter_id,veld_id,veld_processtap_id,veld_code,veld_naam,veld_soort,veld_eenheid,veld_decimalen)
+                           SELECT %s,%s,f.id,f.processtap_id,f.code,f.naam,f.soort,f.eenheid,f.decimalen FROM veld f WHERE f.id=%s""",(ver,temp,veld_t))
+            rel=val("INSERT INTO recipe_release(master_recipe_id,recipe_version_id,round_id,effective_from,released_at,released_by,reason) VALUES (%s,%s,gen_random_uuid(),'2026-01-01 00:00+01','2026-01-01 00:00+01',%s,'Fictief') RETURNING id",(rec,ver,owner))
+            return ver,rel,temp
+        ver3,rel3,temp3=released1203("F1203-MBR")
+        con.execute("SET LOCAL session_replication_role = origin")
+        con.execute("SET LOCAL ROLE mes_app"); bind1174("planner")
+        o=val("SELECT planning_order_create(%s,6000,%s,'2027-11-30 06:00+01',5,NULL,'')",(w_prod,w_kg))["id"]
+        con.execute("SELECT planning_order_release(%s,0)",(o,))
+        wr=val("SELECT planning_request_create(%s,%s,%s,4,'')",(o,w_hal,rel3))["id"]
+        jc=[val("SELECT planning_job_create(%s,%s,%s,%s,%s,%s,%s)",(wr,rel3,q,w_kg,f"2027-11-0{i+1} 06:00+01",f"2027-11-0{i+1} 14:00+01",i+1))["id"] for i,q in enumerate(("1500","1000","1000"))]
+        bind1174("supervisor")
+        req=val("SELECT gen_random_uuid()")
+        pv=val("SELECT work_release_preview(%s::uuid[])",([jc[0]],))
+        check("F6-120-C00 controle vooraf: afleidbaar recept zonder blokkade",pv["items"][0]["releasable"],str(pv))
+        out=val("SELECT work_release_confirmed(%s,%s::uuid[],%s::uuid[],false,NULL,NULL,'fictief-f119')",(req,[jc[0]],[jc[0]]))
+        nr=out["items"][0]["batchnummer"]
+        cr=val("SELECT control_recipe_read(%s)",(jc[0],))
+        r1=cr["revisions"][0] if cr["revisions"] else {}
+        check("F6-120-C01 Control Recipe bij werkvrijgave met batchnummer, één revisie als vrijgavebaseline",
+              cr["control_recipe"]["code"]=="CR-"+nr and len(cr["revisions"])==1 and r1["revision"]==1 and r1["baseline"]=="release",str(cr)[:300])
+        check("F6-120-C01 baseline legt MBR-revisie, geplande en referentiehoeveelheid en afrondingsregel vast",
+              r1["recipe_version_id"]==str(ver3) and r1["planned_quantity"]=="1500" and r1["reference_quantity"]=="1000" and r1["unit"]=="kg"
+              and r1["rounding"]=="linear_round_half_away_from_zero_6")
+        lim={(p["code"],l["category"]):l for p in r1["parameters"] for l in p["limits"]}
+        check("F6-120-C02 vaste doelwaarde en procesgrens ongewijzigd",lim[("TEMP","target")]["target_value"]=="80" and (lim[("TEMP","process_limit")]["lower_value"],lim[("TEMP","process_limit")]["upper_value"])==("70","90"))
+        check("F6-120-C02 lineaire doelwaarde exact omgerekend, bronwaarde behouden",lim[("DOS","target")]["target_value"]=="75.000000" and lim[("DOS","target")]["source_target"]=="50",str(lim[("DOS","target")]))
+        mat=r1["materials"][0]
+        check("F6-120-C02 lineaire materiaalhoeveelheid afgerond volgens vastgelegde regel",(mat["source_quantity"],mat["quantity"])==("333.333333","500.000000"),str(mat))
+        check("F6-120-C03 receptfase met processtap en parameter met invoerveld in de Control Recipe",
+              [(s_["element_code"],s_["required"],s_["processtap_code"]) for s_ in r1["steps"]]==[("PH",True,stapcode)]
+              and {p["code"]:p["veld_code"] for p in r1["parameters"]}=={"TEMP":"F1203-TEMP","DOS":None})
+        again=val("SELECT work_release_confirmed(%s,%s::uuid[],%s::uuid[],false,NULL,NULL,'fictief-f119')",(req,[jc[0]],[jc[0]]))
+        check("F6-120-C07 herhaald verzoek: geen tweede revisie of batch",again["status"]=="replayed" and len(val("SELECT control_recipe_read(%s)",(jc[0],))["revisions"])==1)
+        con.execute("SELECT work_release_revoke_confirmed(%s,1,'Fictief herplannen','fictief-f119')",(jc[0],))
+        bind1174("planner")
+        con.execute("SELECT planning_job_update(%s,2,%s,2000,%s,'2027-11-01 06:00+01','2027-11-01 14:00+01',1)",(jc[0],rel3,w_kg))
+        bind1174("supervisor")
+        out2=val("SELECT work_release_confirmed(gen_random_uuid(),%s::uuid[],%s::uuid[],false,NULL,NULL,'fictief-f119')",([jc[0]],[jc[0]]))
+        cr2=val("SELECT control_recipe_read(%s)",(jc[0],))
+        lim2={(p["code"],l["category"]):l["target_value"] for r in cr2["revisions"] for p in r["parameters"] for l in p["limits"] if r["revision"]==2}
+        check("F6-120-C08 hervrijgave: nieuwe revisie met nieuwe omrekening, zelfde batchnummer",out2["items"][0]["batchnummer"]==nr and len(cr2["revisions"])==2
+              and cr2["revisions"][1]["planned_quantity"]=="2000" and lim2[("DOS","target")]=="100.000000")
+        check("F6-120-C08 oorspronkelijke vrijgavebaseline ongewijzigd",cr2["revisions"][0]==r1)
+        con.execute("RESET ROLE")
+        con.execute("SAVEPOINT f1203")
+        faalt("F6-120-C05 baseline onveranderlijk","UPDATE control_recipe_parameter_limit SET target_value=1 WHERE parameter_id IN (SELECT id FROM control_recipe_parameter WHERE revision_id=%s)",(r1["id"],),"onveranderlijk","55000")
+        con.execute("ROLLBACK TO SAVEPOINT f1203")
+        faalt("F6-120-C05 baseline niet verwijderbaar","DELETE FROM control_recipe_revision WHERE id=%s",(r1["id"],),"onveranderlijk","55000")
+        con.execute("ROLLBACK TO SAVEPOINT f1203")
+        # Nieuwe MBR-revisie (andere receptidentiteit) verandert bestaande Control Recipes niet.
+        con.execute("SET LOCAL session_replication_role = replica")
+        con.execute("UPDATE recipe_parameter_limit SET target_value=99 WHERE parameter_id=%s AND category='target'",(temp3,))
+        con.execute("SET LOCAL session_replication_role = origin")
+        con.execute("SET LOCAL ROLE mes_app"); bind1174("supervisor")
+        cr3=val("SELECT control_recipe_read(%s)",(jc[0],))
+        check("F6-120-C09 latere wijziging van receptbron verandert bestaande Control Recipe niet",cr3["revisions"]==cr2["revisions"])
+        con.execute("RESET ROLE")
+        # Blokkades: niet-ondersteunde rekenregel, ontbrekende referentie en gewijzigde veldkoppeling.
+        con.execute("SET LOCAL session_replication_role = replica")
+        con.execute("INSERT INTO recipe_scaling_rule(recipe_version_id,code,description,rule_kind,output_unit_id,source_reference,applicability) VALUES (%s,'F1203-RULE','Fictief','parameter_dependent',%s,'Fictief','Fictief')",(ver3,w_kg))
+        con.execute("SET LOCAL session_replication_role = origin")
+        con.execute("SET LOCAL ROLE mes_app"); bind1174("supervisor")
+        pv=val("SELECT work_release_preview(%s::uuid[])",([jc[1]],))
+        check("F6-120-C10 niet-ondersteunde rekenregel blokkeert werkvrijgave",not pv["items"][0]["releasable"] and "control_recipe_unsupported_scaling" in pv["items"][0]["blockers"],str(pv))
+        con.execute("SAVEPOINT f1203b")
+        faalt("F6-120-C10 vrijgave zonder afleidbare Control Recipe geweigerd","SELECT work_release_confirmed(gen_random_uuid(),%s::uuid[],%s::uuid[],false,NULL,NULL,'fictief-f119')",([jc[1]],[jc[1]]),"","40001")
+        con.execute("ROLLBACK TO SAVEPOINT f1203b")
+        check("F6-120-C10 geen batch of Control Recipe na geweigerde vrijgave",val("SELECT control_recipe_read(%s)",(jc[1],))["control_recipe"] is None)
+        con.execute("RESET ROLE")
+        con.execute("SET LOCAL session_replication_role = replica")
+        con.execute("DELETE FROM recipe_scaling_rule WHERE recipe_version_id=%s",(ver3,))
+        con.execute("UPDATE veld SET eenheid='K' WHERE id=%s",(veld_t,))
+        con.execute("SET LOCAL session_replication_role = origin")
+        con.execute("SET LOCAL ROLE mes_app"); bind1174("supervisor")
+        pv=val("SELECT work_release_preview(%s::uuid[])",([jc[1]],))
+        check("F6-120-C11 gewijzigde velddefinitie blokkeert nieuwe werkvrijgave",pv["items"][0]["blockers"]==["control_recipe_binding_invalid"],str(pv))
+        con.execute("RESET ROLE")
+        con.execute("SET LOCAL session_replication_role = replica")
+        con.execute("UPDATE veld SET eenheid='°C' WHERE id=%s",(veld_t,))
+        con.execute("DELETE FROM recipe_material_requirement WHERE recipe_version_id=%s",(ver3,))
+        con.execute("DELETE FROM recipe_formula WHERE recipe_version_id=%s",(ver3,))
+        con.execute("SET LOCAL session_replication_role = origin")
+        con.execute("SET LOCAL ROLE mes_app"); bind1174("supervisor")
+        pv=val("SELECT work_release_preview(%s::uuid[])",([jc[1]],))
+        check("F6-120-C11 ontbrekende referentiehoeveelheid blokkeert (geen terugval)","control_recipe_no_reference" in pv["items"][0]["blockers"],str(pv))
+        bind1174("sysadmin")
+        con.execute("SAVEPOINT f1203c")
+        faalt("F6-120-C12 Control Recipe niet zichtbaar zonder planningsinzage","SELECT control_recipe_read(%s)",(jc[0],),"planningsinzage","42501")
+        con.execute("ROLLBACK TO SAVEPOINT f1203c")
+    finally:
+        con.execute("ROLLBACK")
+        con.execute("RESET ROLE")
+
+    print("\n#120.4 (0176): startbaseline, revisiekoppeling en kwalificatie bij uitvoering (D124/C1, C6)")
+    for signature in ("control_recipe_start_baseline(uuid,uuid)","control_recipe_start_findings(uuid)","control_recipe_execution_guard()","control_recipe_current_revision(uuid)"):
+        check("F6-120-D00 interne functie afgesloten "+signature.split("(")[0],not val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
+    for table in ("control_recipe_execution_link","control_recipe_qualification_check"):
+        check("F6-120-D00 geen directe schrijftoegang "+table,not any(val("SELECT has_table_privilege('mes_app',%s,%s)",("fabriek."+table,pr)) for pr in ("SELECT","INSERT","UPDATE","DELETE")))
+    con.execute("BEGIN")
+    try:
+        owner=u1174["planner"]
+        stap,stapcode=one("SELECT s.id,s.code FROM route(%s) r JOIN processtap s ON s.id=r.processtap_id WHERE s.niveau='batch' ORDER BY r.plek LIMIT 1",(w_prod,))
+        pc=val("SELECT id FROM pc ORDER BY naam LIMIT 1")
+        veld_d=val("INSERT INTO veld(processtap_id,code,naam,soort,eenheid,volgnummer,decimalen) VALUES (%s,'F1204-TEMP','Temperatuur','procesparameter','°C',(SELECT coalesce(max(volgnummer),0)+1 FROM veld WHERE processtap_id=%s),1) RETURNING id",(stap,stap))
+        con.execute("INSERT INTO qualification(code,description) VALUES ('f1204_mengen','Fictieve mengtraining')")
+        gebruikers={}
+        for naam in ("op_ok","op_ander","op_geen","op_verlopen","op_ingetrokken"):
+            gid=val("INSERT INTO gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES (%s,'pending',wachtwoord_hash('fictief-f1204')) RETURNING id",("f1204."+naam,))
+            oid=val("INSERT INTO operator(naam,actief,gebruiker_id) VALUES (%s,true,%s) RETURNING id",("F1204 "+naam,gid))
+            gebruikers[naam]=(gid,oid)
+        zonder=val("INSERT INTO operator(naam,actief) VALUES ('F1204 zonder account',true) RETURNING id")
+        con.execute("SET LOCAL session_replication_role = replica")
+        for naam,vu,rv in (("op_ok",None,None),("op_ander",None,None),("op_verlopen","now()-interval '1 day'",None),("op_ingetrokken",None,"now()-interval '1 hour'")):
+            con.execute(f"INSERT INTO personnel_qualification(user_id,qualification_code,valid_from,valid_until,revoked_at) VALUES (%s,'f1204_mengen',now()-interval '30 days',{vu or 'NULL'},{rv or 'NULL'})",(gebruikers[naam][0],))
+        rec=val("INSERT INTO master_recipe(product_id,code,created_by) VALUES (%s,'F1204-MBR',%s) RETURNING id",(w_prod,owner))
+        ver=val("INSERT INTO master_recipe_version(master_recipe_id,revision,name,created_by,lifecycle_status) VALUES (%s,1,'Fictief',%s,'released') RETURNING id",(rec,owner))
+        root=val("INSERT INTO recipe_procedural_element(recipe_version_id,kind,code,name,position) VALUES (%s,'procedure','P','Procedure',1) RETURNING id",(ver,))
+        up=val("INSERT INTO recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES (%s,%s,'procedure','unit_procedure','UP','Eenheid',1) RETURNING id",(ver,root))
+        op_=val("INSERT INTO recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES (%s,%s,'unit_procedure','operation','OP','Operatie',1) RETURNING id",(ver,up))
+        ph=val("INSERT INTO recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES (%s,%s,'operation','phase','PH','Mengen',1) RETURNING id",(ver,op_))
+        con.execute("INSERT INTO recipe_formula(recipe_version_id,reference_quantity,reference_unit,reference_unit_id) VALUES (%s,1000,'kg',%s)",(ver,w_kg))
+        con.execute("INSERT INTO recipe_lot_rule(recipe_version_id,nominal_batch_count,deviation_approval_required) VALUES (%s,4,false)",(ver,))
+        temp=val("INSERT INTO recipe_parameter(recipe_version_id,procedural_element_id,code,name,data_type,unit,frequency,required,responsible_activity,critical) VALUES (%s,%s,'TEMP','Temperatuur','decimal','°C','per batch',true,'productie',true) RETURNING id",(ver,ph))
+        con.execute("INSERT INTO recipe_parameter_limit(recipe_version_id,parameter_id,data_type,category,target_value,scaling) VALUES (%s,%s,'decimal','target',80,'fixed')",(ver,temp))
+        preq=val("INSERT INTO recipe_personnel_requirement(recipe_version_id,procedural_element_id,code,qualification_code,qualification_description,required_count) VALUES (%s,%s,'MENGER','f1204_mengen','Fictieve mengtraining',1) RETURNING id",(ver,ph))
+        con.execute("INSERT INTO recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam) SELECT %s,%s,s.id,s.code,s.naam FROM processtap s WHERE s.id=%s",(ver,ph,stap))
+        # D130/L1: een batch volgt de gekoppelde stappen van zijn Control Recipe; tweede (facultatieve) fase in de tweede routestap.
+        ph2=val("INSERT INTO recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position,required) VALUES (%s,%s,'operation','phase','PH2','Persen',2,false) RETURNING id",(ver,op_))
+        con.execute("INSERT INTO recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam) SELECT %s,%s,s.id,s.code,s.naam FROM processtap s WHERE s.id=(SELECT r.processtap_id FROM route(%s) r JOIN processtap x ON x.id=r.processtap_id WHERE x.niveau='batch' ORDER BY r.plek OFFSET 1 LIMIT 1)",(ver,ph2,w_prod))
+        con.execute("""INSERT INTO recipe_parameter_binding(recipe_version_id,parameter_id,veld_id,veld_processtap_id,veld_code,veld_naam,veld_soort,veld_eenheid,veld_decimalen)
+                       SELECT %s,%s,f.id,f.processtap_id,f.code,f.naam,f.soort,f.eenheid,f.decimalen FROM veld f WHERE f.id=%s""",(ver,temp,veld_d))
+        rel=val("INSERT INTO recipe_release(master_recipe_id,recipe_version_id,round_id,effective_from,released_at,released_by,reason) VALUES (%s,%s,gen_random_uuid(),'2026-01-01 00:00+01','2026-01-01 00:00+01',%s,'Fictief') RETURNING id",(rec,ver,owner))
+        con.execute("SET LOCAL session_replication_role = origin")
+        con.execute("SET LOCAL ROLE mes_app"); bind1174("planner")
+        o=val("SELECT planning_order_create(%s,8000,%s,'2027-12-30 06:00+01',5,NULL,'')",(w_prod,w_kg))["id"]
+        con.execute("SELECT planning_order_release(%s,0)",(o,))
+        wr=val("SELECT planning_request_create(%s,%s,%s,4,'')",(o,w_hal,rel))["id"]
+        jd=[val("SELECT planning_job_create(%s,%s,1000,%s,now()-interval '1 hour',now()+interval '7 hours',%s)",(wr,rel,w_kg,i+1))["id"] for i in range(4)]
+        for j_ in jd:  # geplande persoon (personeelsplanning is vrijgavevoorwaarde, fase 5)
+            con.execute("SELECT planning_job_assign_personnel(%s,0,%s,%s)",(j_,preq,gebruikers["op_ok"][0]))
+        bind1174("supervisor")
+        val("SELECT work_release_confirmed(gen_random_uuid(),%s::uuid[],%s::uuid[],false,NULL,NULL,'fictief-f119')",(jd,jd))
+        con.execute("RESET ROLE")
+        batch=lambda j: val("SELECT batch_id FROM job_order WHERE id=%s",(j,))
+        def start1204(j,operator,label=None,bevat="",state=None):
+            sql="INSERT INTO stapregistratie(processtap_id,batch_id,poging,pc_id,operator_id,gestart_op) VALUES (%s,%s,1,%s,%s,now()) RETURNING id"
+            if label is None: return val(sql,(stap,batch(j),pc,operator))
+            con.execute("SAVEPOINT f1204")
+            try: faalt(label,sql,(stap,batch(j),pc,operator),bevat=bevat,sqlstate=state)
+            finally:
+                con.execute("ROLLBACK TO SAVEPOINT f1204"); con.execute("RELEASE SAVEPOINT f1204")
+        start1204(jd[1],gebruikers["op_geen"][1],"F6-120-D05 operator zonder vereiste kwalificatie geblokkeerd","Geen geldige kwalificatie","42501")
+        start1204(jd[1],gebruikers["op_verlopen"][1],"F6-120-D06 verlopen kwalificatie geblokkeerd","Geen geldige kwalificatie","42501")
+        start1204(jd[1],gebruikers["op_ingetrokken"][1],"F6-120-D06 ingetrokken kwalificatie geblokkeerd","Geen geldige kwalificatie","42501")
+        start1204(jd[1],zonder,"F6-120-D11 uitvoerder niet vast te stellen geblokkeerd","niet worden vastgesteld","42501")
+        check("F6-120-D05 geweigerde start laat batch gepland en maakt geen startbaseline",
+              val("SELECT status FROM batch WHERE id=%s",(batch(jd[1]),))=="gepland" and val("SELECT count(*) FROM control_recipe_revision r JOIN control_recipe c ON c.id=r.control_recipe_id WHERE c.job_order_id=%s",(jd[1],))==1)
+        reg=start1204(jd[0],gebruikers["op_ok"][1])
+        revs=one("SELECT array_agg(r.baseline ORDER BY r.revision) FROM control_recipe_revision r JOIN control_recipe c ON c.id=r.control_recipe_id WHERE c.job_order_id=%s",(jd[0],))[0]
+        check("F6-120-D01 batchstart legt onveranderlijke startbaseline vast naast de vrijgavebaseline",revs==["release","start"],str(revs))
+        con.execute("SET LOCAL ROLE mes_app"); bind1174("supervisor")
+        crd=val("SELECT control_recipe_read(%s)",(jd[0],))
+        con.execute("RESET ROLE")
+        strip=lambda r: {k:v for k,v in r.items() if k not in ("id","revision","baseline","job_dispatch_id","created_at","created_by_name")}
+        check("F6-120-D01 startbaseline inhoudelijk gelijk aan de vrijgavebaseline",strip(crd["revisions"][0])==strip(crd["revisions"][1]))
+        check("F6-120-D01 startbaseline persoonlijk vastgelegd",crd["revisions"][1]["created_by_name"]=="f119.supervisor")
+        check("F6-120-D02 stapregistratie gekoppeld aan de startbaseline",
+              val("SELECT r.baseline FROM control_recipe_execution_link l JOIN control_recipe_revision r ON r.id=l.revision_id WHERE l.stapregistratie_id=%s",(reg,))=="start")
+        planned=val("SELECT cardinality(planned_user_ids) FROM control_recipe_personnel_requirement p JOIN control_recipe_revision r ON r.id=p.revision_id JOIN control_recipe c ON c.id=r.control_recipe_id WHERE c.job_order_id=%s AND r.revision=1",(jd[0],))
+        check("F6-120-D03 gekwalificeerde operator: kwalificatietoets vastgelegd met gebruikte kwalificatie",
+              one("SELECT result,action,performer_id FROM control_recipe_qualification_check WHERE stapregistratie_id=%s",(reg,))==("qualified","start",gebruikers["op_ok"][0]) and planned==1)
+        reg2=start1204(jd[2],gebruikers["op_ander"][1])
+        check("F6-120-D04 andere gekwalificeerde operator dan gepland toegestaan, afwijking vastgelegd",
+              val("SELECT result FROM control_recipe_qualification_check WHERE stapregistratie_id=%s",(reg2,))=="qualified_not_planned")
+        con.execute("SAVEPOINT f1204c")
+        faalt("F6-120-D08 afronding door ongekwalificeerde andere persoon geblokkeerd","UPDATE stapregistratie SET afgerond_op=now(),afgerond_door=%s,status='afgerond' WHERE id=%s",(gebruikers["op_geen"][1],reg),"Geen geldige kwalificatie","42501")
+        con.execute("ROLLBACK TO SAVEPOINT f1204c"); con.execute("RELEASE SAVEPOINT f1204c")
+        con.execute("UPDATE stapregistratie SET afgerond_op=now(),afgerond_door=%s,status='afgerond' WHERE id=%s",(gebruikers["op_ander"][1],reg))
+        check("F6-120-D08 persoonswisseling bij afronding opnieuw getoetst",
+              one("SELECT action,performer_id FROM control_recipe_qualification_check WHERE stapregistratie_id=%s AND action='complete'",(reg,))==("complete",gebruikers["op_ander"][0]))
+        con.execute("SET LOCAL session_replication_role = replica")
+        con.execute("UPDATE personnel_qualification SET revoked_at=now() WHERE user_id=%s",(gebruikers["op_ok"][0],))
+        con.execute("SET LOCAL session_replication_role = origin")
+        check("F6-120-D07 later ingetrokken kwalificatie maakt eerdere handeling niet ongeldig",
+              val("SELECT count(*) FROM control_recipe_qualification_check WHERE stapregistratie_id=%s AND action='start'",(reg,))==1)
+        con.execute("SAVEPOINT f1204d")
+        faalt("F6-120-D07 kwalificatietoets onveranderlijk","DELETE FROM control_recipe_qualification_check WHERE stapregistratie_id=%s",(reg,),"onveranderlijk","55000")
+        con.execute("ROLLBACK TO SAVEPOINT f1204d"); con.execute("RELEASE SAVEPOINT f1204d")
+        con.execute("UPDATE veld SET decimalen=3 WHERE id=%s",(veld_d,))
+        start1204(jd[1],gebruikers["op_ander"][1],"F6-120-D09 gewijzigde velddefinitie na vrijgave blokkeert de start","binding_field_changed","55000")
+        stap2=val("SELECT s.id FROM route(%s) r JOIN processtap s ON s.id=r.processtap_id WHERE s.niveau='batch' ORDER BY r.plek OFFSET 1 LIMIT 1",(w_prod,))
+        reg3=val("INSERT INTO stapregistratie(processtap_id,batch_id,poging,pc_id,operator_id,gestart_op) VALUES (%s,%s,1,%s,%s,now()) RETURNING id",(stap2,batch(jd[0]),pc,gebruikers["op_ander"][1]))
+        check("F6-120-D10 volgende registratie op gestarte batch: geen nieuwe baseline, gekoppeld aan geldende revisie",
+              val("SELECT count(*) FROM control_recipe_revision r JOIN control_recipe c ON c.id=r.control_recipe_id WHERE c.job_order_id=%s",(jd[0],))==2
+              and val("SELECT r.baseline FROM control_recipe_execution_link l JOIN control_recipe_revision r ON r.id=l.revision_id WHERE l.stapregistratie_id=%s",(reg3,))=="start")
+    finally:
+        con.execute("ROLLBACK")
+        con.execute("RESET ROLE")
+
+    print("\n#120.5 (0177): conflictproces voor geweigerde offline invoer (D124/C4)")
+    for signature in ("execution_input_case_record(uuid,uuid,uuid,text,integer,text,jsonb,text,text,text,text)","execution_input_case_list(boolean)","execution_input_case_resolve_confirmed(uuid,text,text,text)"):
+        check("F6-120-E00 smalle app-interface "+signature.split("(")[0],val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
+    check("F6-120-E00 geen directe tabeltoegang offline invoerzaken",not any(val("SELECT has_table_privilege('mes_app','fabriek.execution_input_case',%s)",(pr,)) for pr in ("SELECT","INSERT","UPDATE","DELETE")))
+    con.execute("BEGIN")
+    try:
+        pc=val("SELECT id FROM pc ORDER BY naam LIMIT 1")
+        op_user,op_id=one("SELECT g.id,o.id FROM operator o JOIN gebruiker g ON g.id=o.gebruiker_id ORDER BY o.naam LIMIT 1")
+        payload={"id":"6d7e2f9a-0000-4000-8000-000000000120","batchnummer":"B-2026-0999"}
+        rec_sql="SELECT execution_input_case_record(%s,%s,%s,'/batches',409,%s,%s::jsonb,%s,%s,%s,NULL)"
+        con.execute("SET LOCAL ROLE mes_app")
+        c1=val(rec_sql,(pc,op_user,op_id,"Ongeplande batch aanmaken is gesloten",json.dumps(payload),"2026-11-29T05:00:00.000Z",payload["id"],"B-2026-0999"))
+        c2=val(rec_sql,(pc,op_user,op_id,"Ongeplande batch aanmaken is gesloten",json.dumps(payload),"2026-11-29T05:00:00.000Z",payload["id"],"B-2026-0999"))
+        c3=val("SELECT execution_input_case_record(%s,%s,%s,'/registraties',409,'Stap al doorlopen',%s::jsonb,'geen-tijd','sleutel-2','B-2026-0999','PS1')",(pc,op_user,op_id,json.dumps({"stapcode":"PS1"})))
+        con.execute("RESET ROLE")
+        check("F6-120-E01 herhaalde synchronisatie geeft geen tweede zaak",c1==c2 and val("SELECT count(*) FROM execution_input_case WHERE id IN (%s,%s)",(c1,c3))==2)
+        row=one("SELECT payload,user_id,operator_id,pc_id,batchnummer,registered_at IS NOT NULL,received_at IS NOT NULL,reason_code,status FROM execution_input_case WHERE id=%s",(c1,))
+        check("F6-120-E02 oorspronkelijke inhoud, identiteit, batch, registratie- en ontvangsttijd en reden bewaard",
+              row==(payload,op_user,op_id,pc,"B-2026-0999",True,True,"legacy_unplanned_batch_closed","open"),str(row))
+        check("F6-120-E02 onleesbare apparaattijd: zaak toch bewaard, tijd leeg",one("SELECT registered_at,reason_code,stapcode FROM execution_input_case WHERE id=%s",(c3,))==(None,"rejected_input","PS1"))
+        con.execute("SAVEPOINT f1205")
+        faalt("F6-120-E03 inhoud onveranderlijk","UPDATE execution_input_case SET payload='{}' WHERE id=%s",(c1,),"onveranderlijk","55000")
+        con.execute("ROLLBACK TO SAVEPOINT f1205")
+        faalt("F6-120-E03 nooit stil verwijderen","DELETE FROM execution_input_case WHERE id=%s",(c1,),"niet verwijderd","55000")
+        con.execute("ROLLBACK TO SAVEPOINT f1205")
+        con.execute("INSERT INTO gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES ('f1205.sv','pending',wachtwoord_hash('fictief-f1205'))")
+        sv=val("SELECT id FROM gebruiker WHERE gebruikersnaam='f1205.sv'")
+        con.execute("INSERT INTO authorization_grant(user_id,role_code) VALUES (%s,'shift_supervisor')",(sv,))
+        con.execute("SET LOCAL ROLE mes_app")
+        def bind1205(naam,pw):
+            con.execute("SELECT execution_bind_transaction(%s,%s)",(val("SELECT session_proof FROM execution_session_login(%s,%s,NULL)",(naam,pw)),val("SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam=%s",(naam,))))
+        bind1205("f1205.sv","fictief-f1205")
+        lijst=val("SELECT execution_input_case_list(true)")
+        check("F6-120-E04 ploegleider ziet open zaken met inhoud en herkomst",any(z["id"]==str(c1) and z["payload"]==payload and z["batchnummer"]=="B-2026-0999" for z in lijst))
+        d=lambda label,sql,params,bevat,state: (con.execute("SAVEPOINT f1205b"),faalt(label,sql,params,bevat,state),con.execute("ROLLBACK TO SAVEPOINT f1205b"))
+        d("F6-120-E05 afhandeling vereist reden","SELECT execution_input_case_resolve_confirmed(%s,'rejected','x','fictief-f1205')",(c1,),"reden","23514")
+        out=val("SELECT execution_input_case_resolve_confirmed(%s,'rejected','Fictief: route gesloten, opnieuw via werkvrijgave','fout')",(c1,))
+        check("F6-120-E05 verkeerd wachtwoord: geweigerd (zaak blijft open, zie E06)",out=={"status":"denied"})
+        out=val("SELECT execution_input_case_resolve_confirmed(%s,'rejected','Fictief: route gesloten, opnieuw via werkvrijgave','fictief-f1205')",(c1,))
+        check("F6-120-E06 geautoriseerde afhandeling vastgelegd",out=={"status":"rejected"})
+        d("F6-120-E06 afgehandelde zaak niet opnieuw afhandelen","SELECT execution_input_case_resolve_confirmed(%s,'handled','Tweede besluit','fictief-f1205')",(c1,),"al afgehandeld","55000")
+        con.execute("RESET ROLE")
+        check("F6-120-E06 afhandeling met persoon, tijd en reden; inhoud ongewijzigd",
+              one("SELECT status,resolved_by=%s,resolved_at IS NOT NULL,payload=%s::jsonb FROM execution_input_case WHERE id=%s",(sv,json.dumps(payload),c1))==("rejected",True,True,True))
+        check("F6-120-E06 afhandeling in de audit",val("SELECT count(*) FROM config_log WHERE tabel='execution_input_case' AND record_id=%s AND actie='UPDATE'",(c1,))==1)
+        con.execute("INSERT INTO authorization_grant(user_id,role_code) VALUES (%s,'shift_supervisor')",(op_user,)) if not val("SELECT authorization_permits(%s,'execution.correct',NULL,NULL,NULL)",(op_user,)) else None
+        con.execute("SET LOCAL ROLE mes_app")
+        uname=val("SELECT gebruikersnaam FROM fabriek.gebruiker WHERE id=%s",(op_user,))
+        con.execute("RESET ROLE")
+        con.execute("UPDATE gebruiker SET wachtwoord_hash=wachtwoord_hash('fictief-f1205b'),wachtwoord_wijzigen=false WHERE id=%s",(op_user,))
+        con.execute("SET LOCAL ROLE mes_app")
+        bind1205(uname,"fictief-f1205b")
+        d("F6-120-E07 eigen geweigerde invoer niet zelf afhandelen","SELECT execution_input_case_resolve_confirmed(%s,'handled','Zelf afgehandeld','fictief-f1205b')",(c3,),"door een ander","42501")
+        con.execute("RESET ROLE")
+        con.execute("INSERT INTO gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES ('f1205.op','pending',wachtwoord_hash('fictief-f1205'))")
+        con.execute("INSERT INTO authorization_grant(user_id,role_code) SELECT id,'operator' FROM gebruiker WHERE gebruikersnaam='f1205.op'")
+        con.execute("SET LOCAL ROLE mes_app")
+        bind1205("f1205.op","fictief-f1205")
+        d("F6-120-E07 zonder correctiebevoegdheid geen inzage","SELECT execution_input_case_list(true)",(),"bevoegdheid","42501")
+    finally:
+        con.execute("ROLLBACK")
+        con.execute("RESET ROLE")
+
+    print("\n#120.5b (0178): oude operatorroute voor ongeplande batches gesloten (D98, D124/C4)")
+    con.execute("BEGIN")
+    try:
+        con.execute("INSERT INTO gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES ('f1206.op','pending',wachtwoord_hash('fictief-f1206'))")
+        gid=val("SELECT id FROM gebruiker WHERE gebruikersnaam='f1206.op'")
+        oid=val("INSERT INTO operator(naam,actief,gebruiker_id) VALUES ('F1206 operator',true,%s) RETURNING id",(gid,))
+        con.execute("INSERT INTO authorization_grant(user_id,role_code) VALUES (%s,'operator')",(gid,))
+        bestaand=val("INSERT INTO batch(batchnummer,bron,aangemaakt_door) VALUES ('B-2099-0971','operator',%s) RETURNING id",(oid,))
+        voor=val("SELECT count(*) FROM batch")
+        con.execute("SET LOCAL ROLE mes_app")
+        con.execute("SELECT execution_bind_transaction(%s,%s)",(val("SELECT session_proof FROM execution_session_login('f1206.op','fictief-f1206',NULL)"),gid))
+        check("F6-120-F01 eerder aangemaakte batch bij herhaalde synchronisatie herkend (geen tweede batch)",
+              val("SELECT execution_create_legacy_batch(%s,'B-2099-0971',%s)",(bestaand,oid))==bestaand)
+        con.execute("SAVEPOINT f1206")
+        faalt("F6-120-F02 nieuwe ongeplande batch geweigerd, ook met geldige bevoegdheid","SELECT execution_create_legacy_batch(gen_random_uuid(),'B-2099-0962',%s)",(oid,),"gesloten","55000")
+        con.execute("ROLLBACK TO SAVEPOINT f1206")
+        faalt("F6-120-F02 ook zonder actie-ID geweigerd","SELECT execution_create_legacy_batch(NULL,'B-2099-0963',%s)",(oid,),"gesloten","55000")
+        con.execute("ROLLBACK TO SAVEPOINT f1206")
+        faalt("F6-120-F02 geen directe batchaanmaak door de app","INSERT INTO batch(batchnummer,bron) VALUES ('B-2099-0964','operator')",(),"permission denied")
+        con.execute("ROLLBACK TO SAVEPOINT f1206")
+        con.execute("RESET ROLE")
+        check("F6-120-F02 geen batch ontstaan via de gesloten route",val("SELECT count(*) FROM batch")==voor)
+    finally:
+        con.execute("ROLLBACK")
+        con.execute("RESET ROLE")
+
+    print("\n#120.6 (0179): gecontroleerde wijzigingen van een gestarte Control Recipe (D124/C7)")
+    app1206=("control_recipe_change_request_confirmed(uuid,uuid,text,text,text,integer,jsonb,text,uuid,text)","control_recipe_change_approve_confirmed(uuid,text,text,text)",
+             "control_recipe_change_reject_confirmed(uuid,text,text,text,text)","control_recipe_change_withdraw(uuid,text)","control_recipe_change_list(boolean)",
+             "control_recipe_change_batches()","control_recipe_change_context(uuid)")
+    for signature in app1206:
+        check("F6-120-G00 smalle app-interface "+signature.split("(")[0],val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
+    for signature in ("control_recipe_change_apply(uuid,uuid)","control_recipe_change_target(uuid,text,text,text)","control_recipe_change_executed(uuid,jsonb)",
+                      "control_recipe_change_recheck(uuid)","control_recipe_change_decision_lock(uuid,text,text,uuid)","control_recipe_change_permits(uuid,text,uuid)",
+                      "control_recipe_change_new_value(text,jsonb,jsonb)","control_recipe_change_json(uuid,uuid)"):
+        check("F6-120-G00 interne functie afgesloten "+signature.split("(")[0],not val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
+    for signature in ("control_recipe_field(uuid,uuid)","control_recipe_markering(numeric,jsonb)","control_recipe_measurement_json(uuid)","control_recipe_registration(uuid)"):
+        check("F6-120-M00 smalle leesfunctie voor invoer "+signature.split("(")[0],val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
+    check("F6-120-M00 vastleggen receptwaarden niet aanroepbaar",not val("SELECT has_function_privilege('mes_app','fabriek.control_recipe_measurement_record()','EXECUTE')"))
+    for table in ("control_recipe_change","control_recipe_change_approval"):
+        check("F6-120-G00 geen directe tabeltoegang "+table,not any(val("SELECT has_table_privilege('mes_app',%s,%s)",("fabriek."+table,pr)) for pr in ("SELECT","INSERT","UPDATE","DELETE")))
+    matrix=con.execute("SELECT role_code,permission_code FROM authorization_role_permission WHERE permission_code LIKE 'control_recipe.change.%%' ORDER BY 1,2").fetchall()
+    check("F6-120-G00 autorisatiematrix binnen bestaande rollen, expliciet en gescheiden",
+          matrix==[("engineering_approver","control_recipe.change.approve.engineering"),("quality_approver","control_recipe.change.approve.quality"),
+                   ("shift_supervisor","control_recipe.change.request")],str(matrix))
+    check("F6-120-G00 geen nieuwe rollen voor wijzigingen",val("SELECT count(*) FROM authorization_role WHERE code ILIKE '%%control_recipe%%' OR code ILIKE '%%change%%'")==0)
+    con.execute("BEGIN")
+    try:
+        owner=u1174["planner"]
+        route2=con.execute("SELECT s.id,s.code FROM route(%s) r JOIN processtap s ON s.id=r.processtap_id WHERE s.niveau='batch' ORDER BY r.plek LIMIT 2",(w_prod,)).fetchall()
+        (stap1,_),(stap2,stap2code)=route2
+        pc=val("SELECT id FROM pc ORDER BY naam LIMIT 1")
+        v_temp=val("INSERT INTO veld(processtap_id,code,naam,soort,eenheid,volgnummer,decimalen) VALUES (%s,'F1206-TEMP','Temperatuur','procesparameter','°C',(SELECT coalesce(max(volgnummer),0)+1 FROM veld WHERE processtap_id=%s),1) RETURNING id",(stap1,stap1))
+        v_druk=val("INSERT INTO veld(processtap_id,code,naam,soort,eenheid,volgnummer,decimalen) VALUES (%s,'F1206-DRUK','Druk','procesparameter','bar',(SELECT coalesce(max(volgnummer),0)+1 FROM veld WHERE processtap_id=%s),1) RETURNING id",(stap2,stap2))
+        v_visc=val("INSERT INTO veld(processtap_id,code,naam,soort,eenheid,volgnummer,decimalen) VALUES (%s,'F1206-VISC','Viscositeit','procesparameter','mPa',(SELECT coalesce(max(volgnummer),0)+1 FROM veld WHERE processtap_id=%s),1) RETURNING id",(stap2,stap2))
+        u={}
+        for naam,rollen in (("sup",["shift_supervisor"]),("sup2",["shift_supervisor"]),("eng",["engineering_approver"]),("eng2",["engineering_approver"]),
+                            ("qa",["quality_approver"]),("beide",["engineering_approver","quality_approver"]),("supeng",["shift_supervisor","engineering_approver"]),
+                            ("pe",["process_engineer"]),("op",["operator"])):
+            gid=val("INSERT INTO gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES (%s,'pending',wachtwoord_hash('fictief-f1206')) RETURNING id",("f1206."+naam,))
+            for r_ in rollen: con.execute("INSERT INTO authorization_grant(user_id,role_code) VALUES (%s,%s)",(gid,r_))
+            u[naam]=gid
+        opid=val("INSERT INTO operator(naam,actief,gebruiker_id) VALUES ('F1206 operator',true,%s) RETURNING id",(u["op"],))
+        con.execute("SET LOCAL session_replication_role = replica")
+        mcls=val("INSERT INTO material_class(code,name) VALUES ('F1206-MC','Fictieve grondstofklasse') RETURNING id")
+        mvs={}
+        for code,eenheid,mu in (("F1206-G1","kg",w_kg),("F1206-G2","kg",w_kg),("F1206-G3","l",None)):
+            md=val("INSERT INTO material_definition(code) VALUES (%s) RETURNING id",(code,))
+            mvs[code]=val("INSERT INTO material_definition_version(material_definition_id,revision,name,material_class_id,unit,created_by,measurement_unit_id) VALUES (%s,1,'Fictief',%s,%s,%s,%s) RETURNING id",(md,mcls,eenheid,owner,mu))
+        rec=val("INSERT INTO master_recipe(product_id,code,created_by) VALUES (%s,'F1206-MBR',%s) RETURNING id",(w_prod,owner))
+        ver=val("INSERT INTO master_recipe_version(master_recipe_id,revision,name,created_by,lifecycle_status) VALUES (%s,1,'Fictief',%s,'released') RETURNING id",(rec,owner))
+        root=val("INSERT INTO recipe_procedural_element(recipe_version_id,kind,code,name,position) VALUES (%s,'procedure','P','Procedure',1) RETURNING id",(ver,))
+        up=val("INSERT INTO recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES (%s,%s,'procedure','unit_procedure','UP','Eenheid',1) RETURNING id",(ver,root))
+        op_=val("INSERT INTO recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES (%s,%s,'unit_procedure','operation','OP','Operatie',1) RETURNING id",(ver,up))
+        ph1=val("INSERT INTO recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES (%s,%s,'operation','phase','PH1','Mengen',1) RETURNING id",(ver,op_))
+        ph2=val("INSERT INTO recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES (%s,%s,'operation','phase','PH2','Persen',2) RETURNING id",(ver,op_))
+        form=val("INSERT INTO recipe_formula(recipe_version_id,reference_quantity,reference_unit,reference_unit_id) VALUES (%s,1000,'kg',%s) RETURNING id",(ver,w_kg))
+        con.execute("INSERT INTO recipe_lot_rule(recipe_version_id,nominal_batch_count,deviation_approval_required) VALUES (%s,4,false)",(ver,))
+        par={}
+        for code,naam,ph,eenheid,kritisch in (("TEMP","Temperatuur",ph1,"°C",False),("DRUK","Druk",ph2,"bar",False),("VISC","Viscositeit",ph2,"mPa",True)):
+            par[code]=val("INSERT INTO recipe_parameter(recipe_version_id,procedural_element_id,code,name,data_type,unit,frequency,required,responsible_activity,critical) VALUES (%s,%s,%s,%s,'decimal',%s,'per batch',true,'productie',%s) RETURNING id",(ver,ph,code,naam,eenheid,kritisch))
+        for code,cat,t,lo,hi in (("TEMP","target",80,None,None),("DRUK","target",80,None,None),("DRUK","process_limit",None,70,90),("DRUK","specification_limit",None,60,100),("VISC","process_limit",None,10,20),("VISC","operating_tolerance",None,13,18)):
+            con.execute("INSERT INTO recipe_parameter_limit(recipe_version_id,parameter_id,data_type,category,target_value,lower_value,upper_value,scaling) VALUES (%s,%s,'decimal',%s,%s,%s,%s,'fixed')",(ver,par[code],cat,t,lo,hi))
+        con.execute("INSERT INTO recipe_material_requirement(recipe_version_id,formula_id,procedural_element_id,material_version_id,code,direction,quantity,unit,scaling,measurement_unit_id) VALUES (%s,%s,%s,%s,'M2','input',400,'kg','linear',%s)",(ver,form,ph2,mvs["F1206-G1"],w_kg))
+        for ph in (ph1,ph2):
+            con.execute("INSERT INTO recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam) SELECT %s,%s,s.id,s.code,s.naam FROM processtap s WHERE s.id=%s",(ver,ph,stap1 if ph==ph1 else stap2))
+        for code,veld in (("TEMP",v_temp),("DRUK",v_druk),("VISC",v_visc)):
+            con.execute("""INSERT INTO recipe_parameter_binding(recipe_version_id,parameter_id,veld_id,veld_processtap_id,veld_code,veld_naam,veld_soort,veld_eenheid,veld_decimalen)
+                           SELECT %s,%s,f.id,f.processtap_id,f.code,f.naam,f.soort,f.eenheid,f.decimalen FROM veld f WHERE f.id=%s""",(ver,par[code],veld))
+        rel=val("INSERT INTO recipe_release(master_recipe_id,recipe_version_id,round_id,effective_from,released_at,released_by,reason) VALUES (%s,%s,gen_random_uuid(),'2026-01-01 00:00+01','2026-01-01 00:00+01',%s,'Fictief') RETURNING id",(rec,ver,owner))
+        con.execute("SET LOCAL session_replication_role = origin")
+        mbr_voor=con.execute("SELECT parameter_id,category,target_value,lower_value,upper_value FROM recipe_parameter_limit WHERE recipe_version_id=%s ORDER BY 1,2",(ver,)).fetchall()+\
+                 con.execute("SELECT code,material_version_id,quantity FROM recipe_material_requirement WHERE recipe_version_id=%s",(ver,)).fetchall()
+        proof1206={n:val("SELECT session_proof FROM execution_session_login(%s,'fictief-f1206',NULL)",("f1206."+n,)) for n in u}
+        def als(n):
+            con.execute("SET LOCAL ROLE mes_app")
+            if n in u: con.execute("SELECT execution_bind_transaction(%s,%s)",(proof1206[n],u[n]))
+            else: bind1174(n)
+        def d1206(n,label,sql,p,bevat,state=None):
+            con.execute("SAVEPOINT f1206")
+            try:
+                als(n); faalt(label,sql,p,bevat=bevat,sqlstate=state)
+            finally:
+                con.execute("ROLLBACK TO SAVEPOINT f1206"); con.execute("RELEASE SAVEPOINT f1206"); con.execute("RESET ROLE")
+        def doe(n,sql,p=()):
+            als(n)
+            try: return val(sql,p)
+            finally: con.execute("RESET ROLE")
+        als("planner")
+        o=val("SELECT planning_order_create(%s,3000,%s,'2027-10-30 06:00+01',5,NULL,'')",(w_prod,w_kg))["id"]
+        con.execute("SELECT planning_order_release(%s,0)",(o,))
+        wr=val("SELECT planning_request_create(%s,%s,%s,4,'')",(o,w_hal,rel))["id"]
+        jg=[val("SELECT planning_job_create(%s,%s,1500,%s,now()-interval '1 hour',now()+interval '7 hours',%s)",(wr,rel,w_kg,i+1))["id"] for i in range(2)]
+        bind1174("supervisor")
+        val("SELECT work_release_confirmed(gen_random_uuid(),%s::uuid[],%s::uuid[],false,NULL,NULL,'fictief-f119')",(jg,jg))
+        con.execute("RESET ROLE")
+        ba,bb=(val("SELECT batch_id FROM job_order WHERE id=%s",(j,)) for j in jg)
+        rq="SELECT control_recipe_change_request_confirmed(%s,%s,%s,%s,%s,%s,%s::jsonb,%s,%s,%s)"
+        lim=lambda t,lo,hi: Json({"target_value":t,"lower_value":lo,"upper_value":hi})
+        d1206("sup","F6-120-G01 wijziging vóór de start geweigerd (intrekken en opnieuw vrijgeven)",rq,(val("SELECT gen_random_uuid()"),bb,"parameter_limit","DRUK","process_limit",3,lim(None,"72","88"),"Fictieve reden",None,"fictief-f1206"),"gestarte batch","55000")
+        reg1=val("INSERT INTO stapregistratie(processtap_id,batch_id,poging,pc_id,operator_id,gestart_op) VALUES (%s,%s,1,%s,%s,now()) RETURNING id",(stap1,ba,pc,opid))
+        check("F6-120-G01 fixture: batch gestart met startbaseline",val("SELECT status FROM job_order WHERE id=%s",(jg[0],))=="in_execution")
+        lees=lambda: doe("planner","SELECT control_recipe_read(%s)",(jg[0],))
+        voor=lees()["revisions"]
+        drukreq=lambda n,cls=3,new=("72","88"),rid=None,sup=None,pw="fictief-f1206",reden="Fictieve aanpassing persdruk": doe(n,rq,(rid or val("SELECT gen_random_uuid()"),ba,"parameter_limit","DRUK","process_limit",cls,lim(None,*new),reden,sup,pw))
+        args=lambda kind,code,cat,cls,new: (val("SELECT gen_random_uuid()"),ba,kind,code,cat,cls,Json(new),"Fictieve reden",None,"fictief-f1206")
+        for n,label in (("pe","F6-120-G02 Process Engineer vraagt geen wijziging aan"),("eng","F6-120-G02 goedkeurder vraagt geen wijziging aan"),
+                        ("op","F6-120-G02 operator vraagt geen wijziging aan"),("sysadmin","F6-120-G02 technische beheerder vraagt geen wijziging aan")):
+            d1206(n,label,rq,args("parameter_limit","DRUK","process_limit",3,{"target_value":None,"lower_value":"72","upper_value":"88"}),"bevoegdheid","42501")
+        d1206("sup","F6-120-G03 klasse 1 geweigerd zonder vooraf goedgekeurde keuzes in het recept",rq,args("parameter_limit","DRUK","process_limit",1,{}),"Klasse 1","23514")
+        d1206("sup","F6-120-G03 klasse 2 geweigerd: recept staat aanpassing van instructies niet toe",rq,args("instruction","I1",None,2,{"text":"x"}),"Klasse 2","23514")
+        d1206("sup","F6-120-G03 klasse 5 (veiligheid, niet wijzigbaar) niet via deze functie",rq,args("parameter_limit","DRUK","process_limit",5,{}),"Klasse 5","23514")
+        d1206("sup","F6-120-G04 te lage classificatie geweigerd (kritische parameter is klasse 4)",rq,args("parameter_limit","VISC","process_limit",3,{"target_value":None,"lower_value":"11","upper_value":"19"}),"klasse 4","23514")
+        d1206("sup","F6-120-G04 te hoge classificatie geweigerd: geen automatische keuze",rq,args("parameter_limit","DRUK","process_limit",4,{"target_value":None,"lower_value":"72","upper_value":"88"}),"klasse 3","23514")
+        d1206("sup","F6-120-G04 specificatiegrens is klasse 4",rq,args("parameter_limit","DRUK","specification_limit",3,{"target_value":None,"lower_value":"61","upper_value":"99"}),"klasse 4","23514")
+        d1206("sup","F6-120-G05 uitgevoerd onderdeel niet wijzigbaar (geen retrospectieve aanpassing)",rq,args("parameter_limit","TEMP","target",3,{"target_value":"81","lower_value":None,"upper_value":None}),"al in uitvoering","55000")
+        d1206("sup","F6-120-G06 ondergrens boven bovengrens geweigerd",rq,args("parameter_limit","DRUK","process_limit",3,{"target_value":None,"lower_value":"91","upper_value":"88"}),"Ondergrens","22023")
+        d1206("sup","F6-120-G06 grens toevoegen of weghalen alleen via het masterrecept",rq,args("parameter_limit","DRUK","process_limit",3,{"target_value":None,"lower_value":None,"upper_value":"88"}),"ligt vast","22023")
+        d1206("sup","F6-120-G06 numeriek gelijke waarde is geen wijziging",rq,args("parameter_limit","DRUK","process_limit",3,{"target_value":None,"lower_value":"70.0","upper_value":"90"}),"gelijk","22023")
+        d1206("sup","F6-120-G06 ongeldig getal geweigerd",rq,args("parameter_limit","DRUK","process_limit",3,{"target_value":None,"lower_value":"7e1","upper_value":"90"}),"Ongeldige","22023")
+        d1206("sup","F6-120-G06 materiaal met andere eenheid niet als vervanging",rq,args("material_substitution","M2",None,4,{"material_version_id":str(mvs["F1206-G3"])}),"eenheid","22023")
+        d1206("sup","F6-120-G06 grens die niet bestaat kan niet worden aangemaakt",rq,args("parameter_limit","VISC","target",4,{"target_value":"15","lower_value":None,"upper_value":None}),"masterrecept","23514")
+        d1206("sup","F6-120-G06 reden verplicht",rq,(val("SELECT gen_random_uuid()"),ba,"parameter_limit","DRUK","process_limit",3,lim(None,"72","88")," ",None,"fictief-f1206"),"reden","23514")
+        check("F6-120-G07 verkeerd wachtwoord: geen aanvraag",drukreq("sup",pw="fout")=={"status":"denied"} and val("SELECT count(*) FROM control_recipe_change")==0)
+        rid=val("SELECT gen_random_uuid()")
+        r1=drukreq("sup",rid=rid)
+        check("F6-120-G08 aanvraag vastgelegd met vingerafdruk",r1["status"]=="requested" and len(r1["fingerprint"])==64,str(r1))
+        from uuid import UUID as uuid1206
+        rec1=one("""SELECT c.batch_id,c.job_order_id,c.recipe_version_id,r.baseline,c.element_code,c.processtap_code,c.unit,c.old_value,c.new_value,c.change_class,c.required_approvals,c.requested_by
+                   FROM control_recipe_change c JOIN control_recipe_revision r ON r.id=c.base_revision_id WHERE c.id=%s""",(rid,))
+        check("F6-120-G08 batch, job order, MBR-revisie, basisrevisie, processtap, oude en nieuwe waarde met eenheid, klasse en aanvrager",
+              rec1==(ba,uuid1206(jg[0]),ver,"start","PH2",stap2code,"bar",{"target_value":None,"lower_value":"70","upper_value":"90"},{"target_value":None,"lower_value":"72","upper_value":"88"},3,["engineering"],u["sup"]),str(rec1))
+        check("F6-120-G08 herhaald verzoek: geen tweede aanvraag",drukreq("sup",rid=rid)["status"]=="replayed" and val("SELECT count(*) FROM control_recipe_change")==1)
+        d1206("sup2","F6-120-G09 geen gelijktijdige tweede wijziging",rq,args("material_quantity","M2",None,3,{"quantity":"610"}),"loopt al","55000")
+        ap="SELECT control_recipe_change_approve_confirmed(%s,%s,%s,%s)"
+        d1206("sup","F6-120-G10 aanvrager zonder goedkeuringsbevoegdheid keurt niet goed",ap,(rid,"engineering",r1["fingerprint"],"fictief-f1206"),"bevoegdheid","42501")
+        d1206("qa","F6-120-G10 Quality is voor klasse 3 geen goedkeurder",ap,(rid,"quality",r1["fingerprint"],"fictief-f1206"),"geen goedkeuring namens","22023")
+        d1206("qa","F6-120-G10 Quality keurt niet namens Engineering goed",ap,(rid,"engineering",r1["fingerprint"],"fictief-f1206"),"bevoegdheid","42501")
+        d1206("eng","F6-120-G11 goedkeuring alleen op exact de aanvraag",ap,(rid,"engineering","0"*64,"fictief-f1206"),"wijkt af","40001")
+        check("F6-120-G07 verkeerd wachtwoord bij goedkeuren: geen goedkeuring",doe("eng",ap,(rid,"engineering",r1["fingerprint"],"fout"))=={"status":"denied"}
+              and val("SELECT count(*) FROM control_recipe_change_approval")==0)
+        lijst=doe("eng","SELECT control_recipe_change_list(true)")
+        check("F6-120-G12 goedkeurder ziet de open aanvraag en wat hij mag beslissen",[(x["id"],x["can_decide"]) for x in lijst]==[(str(rid),["engineering"])],str(lijst))
+        check("F6-120-G12 buiten de wijzigingsrollen geen aanvragen zichtbaar",doe("pe","SELECT control_recipe_change_list(false)")==[])
+        d1206("pe","F6-120-G12 buiten de wijzigingsrollen geen context",
+              "SELECT control_recipe_change_context(%s)",(ba,),"bevoegdheid","42501")
+        ctx=doe("sup","SELECT control_recipe_change_context(%s)",(ba,))
+        klasse={(i["item_kind"],i["item_code"],i["limit_category"]):(i["change_class"],i["executed"]) for i in ctx["items"]}
+        check("F6-120-G12 context: klasse en uitvoering per onderdeel",
+              klasse[("parameter_limit","TEMP","target")]==(3,True) and klasse[("parameter_limit","VISC","process_limit")]==(4,False)
+              and klasse[("material_substitution","M2",None)]==(4,False) and ctx["open_change_id"]==str(rid),str(klasse))
+        out=doe("eng",ap,(rid,"engineering",r1["fingerprint"],"fictief-f1206"))
+        check("F6-120-G13 onafhankelijke goedkeuring activeert: nieuwe revisie",out=={"status":"activated","revision":3},str(out))
+        na=lees()["revisions"]
+        check("F6-120-G13 vrijgave- en startbaseline ongewijzigd",[{k:v for k,v in r.items() if k!="change"} for r in na[:2]]==[{k:v for k,v in r.items() if k!="change"} for r in voor])
+        druk=lambda rv,cat: next(l for p in rv["parameters"] if p["code"]=="DRUK" for l in p["limits"] if l["category"]==cat)
+        check("F6-120-G13 nieuwe revisie 'change' met de goedgekeurde grens; bronwaarde behouden",
+              na[2]["baseline"]=="change" and (druk(na[2],"process_limit")["lower_value"],druk(na[2],"process_limit")["upper_value"],druk(na[2],"process_limit")["source_lower"])==("72","88","70")
+              and na[2]["change"]["id"]==str(rid),str(na[2]["change"]))
+        zonder=lambda rv: {k:v for k,v in rv.items() if k not in ("id","revision","baseline","created_at","created_by_name","change","parameters")}
+        check("F6-120-G13 overige onderdelen ongewijzigd (geen herberekening)",zonder(na[2])==zonder(na[1])
+              and [p for p in na[2]["parameters"] if p["code"]!="DRUK"]==[p for p in na[1]["parameters"] if p["code"]!="DRUK"]
+              and druk(na[2],"specification_limit")==druk(na[1],"specification_limit"))
+        check("F6-120-G13 activering door de goedkeurder vastgelegd",na[2]["created_by_name"]=="f1206.eng" and val("SELECT status FROM control_recipe_change WHERE id=%s",(rid,))=="activated")
+        d1206("eng2","F6-120-G13 geactiveerde aanvraag niet opnieuw goedkeuren",ap,(rid,"engineering",r1["fingerprint"],"fictief-f1206"),"gesloten","55000")
+        # Klasse 4 met twee goedkeuringen; zelfgoedkeuring en één persoon voor twee rollen.
+        r2id=val("SELECT gen_random_uuid()")
+        r2=doe("supeng",rq,(r2id,ba,"parameter_limit","VISC","process_limit",4,lim(None,"11","19"),"Fictieve aanpassing viscositeit",None,"fictief-f1206"))
+        check("F6-120-G14 kritische parameter: Engineering én Quality vereist",val("SELECT required_approvals FROM control_recipe_change WHERE id=%s",(r2id,))==["engineering","quality"])
+        d1206("supeng","F6-120-G14 geen zelfgoedkeuring",ap,(r2id,"engineering",r2["fingerprint"],"fictief-f1206"),"eigen aanvraag","42501")
+        check("F6-120-G14 eerste goedkeuring: wacht op de tweede",doe("beide",ap,(r2id,"engineering",r2["fingerprint"],"fictief-f1206"))=={"status":"approved","missing":["quality"]})
+        d1206("beide","F6-120-G14 tweede goedkeuring door een andere persoon",ap,(r2id,"quality",r2["fingerprint"],"fictief-f1206"),"andere persoon","42501")
+        d1206("eng","F6-120-G14 namens dezelfde rol niet twee keer",ap,(r2id,"engineering",r2["fingerprint"],"fictief-f1206"),"al beslist","55000")
+        d1206("sup","F6-120-G15 alleen de aanvrager past een aanvraag aan",rq,(val("SELECT gen_random_uuid()"),ba,"parameter_limit","VISC","process_limit",4,lim(None,"12","19"),"Fictief",r2id,"fictief-f1206"),"eigen open aanvraag","55000")
+        r3id=val("SELECT gen_random_uuid()")
+        r3=doe("supeng",rq,(r3id,ba,"parameter_limit","VISC","process_limit",4,lim(None,"12","19"),"Fictieve aanpassing viscositeit, bijgesteld",r2id,"fictief-f1206"))
+        check("F6-120-G15 aangepaste aanvraag vervangt de oude; eerdere goedkeuring gaat niet mee",
+              r3["status"]=="requested" and val("SELECT status FROM control_recipe_change WHERE id=%s",(r2id,))=="superseded"
+              and val("SELECT count(*) FROM control_recipe_change_approval WHERE change_id=%s",(r3id,))==0 and r3["fingerprint"]!=r2["fingerprint"])
+        d1206("qa","F6-120-G15 vervangen aanvraag niet meer goed te keuren",ap,(r2id,"quality",r2["fingerprint"],"fictief-f1206"),"gesloten","55000")
+        d1206("qa","F6-120-G15 goedkeuring van de oude inhoud geldt niet voor de nieuwe",ap,(r3id,"quality",r2["fingerprint"],"fictief-f1206"),"wijkt af","40001")
+        check("F6-120-G15 aangepaste aanvraag opnieuw volledig goedkeuren",doe("qa",ap,(r3id,"quality",r3["fingerprint"],"fictief-f1206"))["status"]=="approved"
+              and doe("eng",ap,(r3id,"engineering",r3["fingerprint"],"fictief-f1206"))=={"status":"activated","revision":4})
+        # Klasse 4 alleen Quality; afwijzing.
+        r4id=val("SELECT gen_random_uuid()")
+        r4=doe("sup",rq,(r4id,ba,"parameter_limit","DRUK","specification_limit",4,lim(None,"62","98"),"Fictieve specificatie",None,"fictief-f1206"))
+        check("F6-120-G16 specificatiegrens: alleen Quality",val("SELECT required_approvals FROM control_recipe_change WHERE id=%s",(r4id,))==["quality"])
+        rj="SELECT control_recipe_change_reject_confirmed(%s,%s,%s,%s,%s)"
+        d1206("qa","F6-120-G16 afwijzen vereist reden",rj,(r4id,"quality",r4["fingerprint"],"",'fictief-f1206'),"reden","23514")
+        check("F6-120-G16 afwijzing door Quality vastgelegd, geen nieuwe revisie",doe("qa",rj,(r4id,"quality",r4["fingerprint"],"Fictief: niet onderbouwd","fictief-f1206"))=={"status":"rejected"}
+              and val("SELECT count(*) FROM control_recipe_revision WHERE control_recipe_id=(SELECT control_recipe_id FROM control_recipe_change WHERE id=%s)",(r4id,))==4)
+        # Intrekken door de aanvrager.
+        r5id=val("SELECT gen_random_uuid()")
+        doe("sup",rq,(r5id,ba,"material_quantity","M2",None,3,Json({"quantity":"610"}),"Fictieve hoeveelheid",None,"fictief-f1206"))
+        d1206("sup2","F6-120-G17 alleen de aanvrager trekt in","SELECT control_recipe_change_withdraw(%s,%s)",(r5id,"Fictief"),"aanvrager","42501")
+        check("F6-120-G17 intrekken met reden",doe("sup","SELECT control_recipe_change_withdraw(%s,%s)",(r5id,"Fictief: niet meer nodig"))=={"status":"withdrawn"})
+        # Hercontrole bij activering: onderdeel intussen in uitvoering genomen.
+        r6id=val("SELECT gen_random_uuid()")
+        r6=doe("sup",rq,(r6id,ba,"material_substitution","M2",None,4,Json({"material_version_id":str(mvs["F1206-G2"])}),"Fictieve vervanging",None,"fictief-f1206"))
+        doe("eng",ap,(r6id,"engineering",r6["fingerprint"],"fictief-f1206"))
+        con.execute("UPDATE stapregistratie SET afgerond_op=now(),afgerond_door=%s,status='afgerond' WHERE id=%s",(opid,reg1))
+        reg2=val("INSERT INTO stapregistratie(processtap_id,batch_id,poging,pc_id,operator_id,gestart_op) VALUES (%s,%s,1,%s,%s,now()) RETURNING id",(stap2,ba,pc,opid))
+        out=doe("qa",ap,(r6id,"quality",r6["fingerprint"],"fictief-f1206"))
+        check("F6-120-G18 hercontrole bij activering: onderdeel intussen in uitvoering, aanvraag vervalt",out["status"]=="expired" and "uitvoering" in out["reason"]
+              and val("SELECT count(*) FROM control_recipe_revision r JOIN control_recipe c ON c.id=r.control_recipe_id WHERE c.batch_id=%s",(ba,))==4,str(out))
+        check("F6-120-G19 registratie na activering gekoppeld aan de actuele (gewijzigde) revisie",
+              val("SELECT r.revision FROM control_recipe_execution_link l JOIN control_recipe_revision r ON r.id=l.revision_id WHERE l.stapregistratie_id=%s",(reg2,))==4
+              and val("SELECT r.baseline FROM control_recipe_execution_link l JOIN control_recipe_revision r ON r.id=l.revision_id WHERE l.stapregistratie_id=%s",(reg1,))=="start")
+        # Afwijking registreren is geen receptwijziging.
+        con.execute("INSERT INTO waarde (stapregistratie_id, veld_id, setting, gemeten, ingevoerd_door) VALUES (%s,%s,95,95,%s)",(reg2,v_druk,opid))
+        check("F6-120-G20 afwijkende meetwaarde registreerbaar zonder receptwijziging",
+              val("SELECT count(*) FROM waarde WHERE stapregistratie_id=%s",(reg2,))==1 and val("SELECT count(*) FROM control_recipe_revision r JOIN control_recipe c ON c.id=r.control_recipe_id WHERE c.batch_id=%s",(ba,))==4
+              and val("SELECT count(*) FROM control_recipe_change WHERE status='requested'")==0)
+        d1206("sup","F6-120-G05 na uitvoering geen wijziging van die stap",rq,args("parameter_limit","DRUK","target",3,{"target_value":"79","lower_value":None,"upper_value":None}),"al in uitvoering","55000")
+        mbr_na=con.execute("SELECT parameter_id,category,target_value,lower_value,upper_value FROM recipe_parameter_limit WHERE recipe_version_id=%s ORDER BY 1,2",(ver,)).fetchall()+\
+               con.execute("SELECT code,material_version_id,quantity FROM recipe_material_requirement WHERE recipe_version_id=%s",(ver,)).fetchall()
+        check("F6-120-G21 Master Recipe nooit automatisch gewijzigd",mbr_na==mbr_voor)
+        # #120.7 (0180): receptwaarden van de geldende revisie bij iedere meting (D124/C2).
+        w_druk=val("SELECT id FROM waarde WHERE stapregistratie_id=%s AND veld_id=%s",(reg2,v_druk))
+        check("F6-120-M01 grens uit de Control Recipe (procesgrens), geen veld- of producttolerantie, geen productspecificatie",
+              one("SELECT grens_min,grens_max,tolerantie,specificatie_id,markering FROM waarde WHERE id=%s",(w_druk,))==(72,88,None,None,"buiten_grens"))
+        check("F6-120-M02 receptwaarden apart vastgelegd bij de meting (revisie, doel, alle grenssoorten)",
+              one("""SELECT r.revision,m.parameter_code,m.unit,m.target_value,m.process_lower,m.process_upper,m.specification_lower,m.specification_upper
+                     FROM control_recipe_measurement m JOIN control_recipe_revision r ON r.id=m.revision_id WHERE m.waarde_id=%s""",(w_druk,))==(4,"DRUK","bar",80,72,88,60,100))
+        check("F6-120-M02 geregistreerde instelling blijft de invoer van de operator, niet de doelwaarde",val("SELECT setting FROM waarde WHERE id=%s",(w_druk,))==95)
+        def meet1207(veld,gemeten,label=None,correctie=None):
+            sql=("INSERT INTO waarde (stapregistratie_id,veld_id,setting,gemeten,ingevoerd_door) VALUES (%s,%s,%s,%s,%s) RETURNING id",(reg2,veld,gemeten,gemeten,opid)) if correctie is None else \
+                ("INSERT INTO waarde (stapregistratie_id,veld_id,setting,gemeten,vervangt_waarde_id,correctie_reden,gecorrigeerd_door) VALUES (%s,%s,%s,%s,%s,'Fictieve correctie',%s) RETURNING id",(reg2,veld,gemeten,gemeten,correctie,u["sup"]))
+            return val(*sql)
+        w_visc=meet1207(v_visc,"12.5")
+        check("F6-120-M03 binnen procesgrens maar buiten bedieningstolerantie: buiten tolerantie",
+              one("SELECT markering,grens_min,grens_max FROM waarde WHERE id=%s",(w_visc,))==("buiten_tolerantie",12,19))
+        w_visc2=meet1207(v_visc,"15",correctie=w_visc)
+        check("F6-120-M04 correctie houdt de receptwaarden van de oorspronkelijke meting",
+              val("SELECT markering FROM waarde WHERE id=%s",(w_visc2,))=="ok"
+              and one("SELECT revision_id,operating_lower,operating_upper,process_lower FROM control_recipe_measurement WHERE waarde_id=%s",(w_visc2,))
+                 ==one("SELECT revision_id,operating_lower,operating_upper,process_lower FROM control_recipe_measurement WHERE waarde_id=%s",(w_visc,)))
+        los=one("SELECT v.id,v.soort FROM veld v WHERE v.processtap_id=%s AND v.actief AND v.gemeten_door='productie' AND v.id NOT IN (%s,%s) ORDER BY v.volgnummer LIMIT 1",(stap2,v_druk,v_visc))
+        w_los=val("INSERT INTO waarde (stapregistratie_id,veld_id,setting,gemeten,ingevoerd_door) VALUES (%s,%s,%s,1,%s) RETURNING id",(reg2,los[0],1 if los[1]=="procesparameter" else None,opid))
+        check("F6-120-M05 veld zonder receptkoppeling: bestaande grenzen, geen receptwaarden",
+              one("SELECT grens_min,grens_max FROM waarde WHERE id=%s",(w_los,))==one("SELECT grens_min,grens_max FROM grenzen_van(%s,%s)",(los[0],w_prod))
+              and val("SELECT count(*) FROM control_recipe_measurement WHERE waarde_id=%s",(w_los,))==0)
+        proj=doe("sup","SELECT control_recipe_registration(%s)",(reg2,))
+        check("F6-120-M06 invoerscherm: geldende revisie en receptwaarden per gekoppeld veld",
+              (proj["code"],proj["revision"],proj["baseline"],proj["current_revision"])==("CR-"+val("SELECT batchnummer FROM batch WHERE id=%s",(ba,)),4,"change",4)
+              and [(f["veld_code"],f["process_lower"],f["target_value"]) for f in proj["fields"]]==[("F1206-DRUK",72,80),("F1206-VISC",12,None)],str(proj))
+        oud=val("SELECT s.id FROM stapregistratie s WHERE NOT EXISTS (SELECT 1 FROM control_recipe_execution_link l WHERE l.stapregistratie_id=s.id) ORDER BY s.gestart_op LIMIT 1")
+        check("F6-120-M06 registratie zonder Control Recipe: geen receptprojectie",oud is not None and doe("sup","SELECT control_recipe_registration(%s)",(oud,)) is None)
+        con.execute("SAVEPOINT f1207")
+        try: faalt("F6-120-M07 receptwaarden bij een meting onveranderlijk","UPDATE control_recipe_measurement SET target_value=1 WHERE waarde_id=%s",(w_druk,),"onveranderlijk","55000")
+        finally: con.execute("ROLLBACK TO SAVEPOINT f1207"); con.execute("RELEASE SAVEPOINT f1207")
+        d1206("sup","F6-120-M07 geen directe leestoegang receptwaarden","SELECT * FROM control_recipe_measurement",(),"permission denied")
+        hist=doe("sup","SELECT control_recipe_change_list(false)")
+        check("F6-120-G22 volledige historie: status, beslissingen met persoon en tijd",
+              sorted(x["status"] for x in hist)==["activated","activated","expired","rejected","superseded","withdrawn"]
+              and next(x for x in hist if x["id"]==str(r3id))["decisions"][0]["by"]=="f1206.qa")
+        check("F6-120-G22 aanvragen en beslissingen persoonlijk geaudit",
+              val("SELECT count(*) FROM config_log WHERE tabel='control_recipe_change' AND actor_origin='personal'")>=12
+              and val("SELECT count(*) FROM config_log WHERE tabel='control_recipe_change_approval' AND actor_origin='personal'")==val("SELECT count(*) FROM control_recipe_change_approval"))
+        for label,sql in (("F6-120-G23 aanvraag onveranderlijk","UPDATE control_recipe_change SET reason='x' WHERE id=%s"),
+                          ("F6-120-G23 gesloten aanvraag niet heropenen","UPDATE control_recipe_change SET status='requested',closed_by=NULL,closed_at=NULL WHERE id=%s"),
+                          ("F6-120-G23 aanvraag niet verwijderen","DELETE FROM control_recipe_change WHERE id=%s"),
+                          ("F6-120-G23 goedkeuring onveranderlijk","DELETE FROM control_recipe_change_approval WHERE change_id=%s")):
+            con.execute("SAVEPOINT f1206b")
+            try: faalt(label,sql,(r3id,),"",'55000')
+            finally: con.execute("ROLLBACK TO SAVEPOINT f1206b"); con.execute("RELEASE SAVEPOINT f1206b")
+        d1206("sup","F6-120-G00 geen directe leestoegang wijzigingen","SELECT * FROM control_recipe_change",(),"permission denied")
+        lijst_b=[x for x in doe("sup","SELECT control_recipe_change_batches()") if x["batch_id"] in (str(ba),str(bb))]
+        check("F6-120-G24 aanvraagbare batches: alleen gestart, met actuele revisie",
+              [(x["batch_id"],x["current_revision"],x["open_change_id"]) for x in lijst_b]==[(str(ba),4,None)],str(lijst_b))
+        check("F6-120-G24 goedkeurder ziet geen aanvraagbare batches",doe("eng","SELECT control_recipe_change_batches()")==[])
+    finally:
+        con.execute("ROLLBACK")
+        con.execute("RESET ROLE")
+
+    print("\n#142 (0182): gecontroleerde receptberekeningen bij de werkvrijgave (D106/D127)")
+    for signature in ("unit_catalog_set_coherent_factor(uuid,integer,numeric,numeric,text)","unit_catalog_coherent_factors()",
+                      "material_property_append(uuid,text,integer,numeric,uuid,text,text)","material_property_list()",
+                      "recipe_save_scaling_input_material(uuid,integer,uuid,uuid,text,uuid,text,uuid)","control_recipe_calculations_read(uuid)"):
+        check("F6-142-00 smalle app-interface "+signature.split("(")[0],val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
+    for signature in ("control_recipe_rule_evaluate(uuid,uuid,uuid,numeric,numeric,uuid,jsonb)","control_recipe_rule_results(uuid,numeric)","recipe_scaling_rule_problem(uuid,uuid)"):
+        check("F6-142-00 interne functie afgesloten "+signature.split("(")[0],not val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
+    for table in ("measurement_unit_coherent_factor","material_property_value","control_recipe_calculation"):
+        check("F6-142-00 geen directe tabeltoegang "+table,not any(val("SELECT has_table_privilege('mes_app',%s,%s)",("fabriek."+table,pr)) for pr in ("SELECT","INSERT","UPDATE","DELETE")))
+    con.execute("BEGIN")
+    try:
+        owner=u1174["planner"]
+        u={}
+        for naam,rol in (("pe","process_engineer"),("op","operator")):
+            u[naam]=val("INSERT INTO gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES (%s,'pending',wachtwoord_hash('fictief-f142')) RETURNING id",("f142."+naam,))
+            con.execute("INSERT INTO authorization_grant(user_id,role_code) VALUES (%s,%s)",(u[naam],rol))
+        proof={n:val("SELECT session_proof FROM execution_session_login(%s,'fictief-f142',NULL)",("f142."+n,)) for n in u}
+        def als(n):
+            con.execute("SET LOCAL ROLE mes_app")
+            if n in u: con.execute("SELECT execution_bind_transaction(%s,%s)",(proof[n],u[n]))
+            else: bind1174(n)
+        def doe(n,sql,p=()):
+            als(n)
+            try: return val(sql,p)
+            finally: con.execute("RESET ROLE")
+        def d142(n,label,sql,p,bevat,state=None):
+            con.execute("SAVEPOINT f142")
+            try:
+                als(n); faalt(label,sql,p,bevat=bevat,sqlstate=state)
+            finally:
+                con.execute("ROLLBACK TO SAVEPOINT f142"); con.execute("RELEASE SAVEPOINT f142"); con.execute("RESET ROLE")
+        def dim(*e):
+            return (one("SELECT id FROM quantity_dimension WHERE (length_exp,mass_exp,time_exp,current_exp,temperature_exp,amount_exp,luminous_exp)=(%s,%s,%s,%s,%s,%s,%s)",e) or [None])[0] or \
+                val("INSERT INTO quantity_dimension(length_exp,mass_exp,time_exp,current_exp,temperature_exp,amount_exp,luminous_exp) VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING id",e)
+        def eigen(label,sql,p,bevat,state):
+            con.execute("SAVEPOINT f142b")
+            try: faalt(label,sql,p,bevat=bevat,sqlstate=state)
+            finally: con.execute("ROLLBACK TO SAVEPOINT f142b"); con.execute("RELEASE SAVEPOINT f142b")
+        def kind(code,d): return val("INSERT INTO quantity_kind(dimension_id,code,name,value_semantics) VALUES (%s,%s,%s,'ratio') RETURNING id",(d,code,code))
+        def unit(k,code,sym): return val("INSERT INTO measurement_unit(quantity_kind_id,code,symbol,name) VALUES (%s,%s,%s,%s) RETURNING id",(k,code,sym,code))
+        k_vol=kind("F142-VOL",dim(3,0,0,0,0,0,0)); k_den=kind("F142-DEN",dim(-3,1,0,0,0,0,0)); k_one=kind("F142-ONE",dim(0,0,0,0,0,0,0))
+        u_l=unit(k_vol,"F142-L","L"); u_kgl=unit(k_den,"F142-KGL","kg/L"); u_1=unit(k_one,"F142-1","1")
+        u_kgm=unit(k_vol,"F142-M3","m³")
+        sf="SELECT unit_catalog_set_coherent_factor(%s,%s,%s,%s,%s)"
+        d142("op","F6-142-A01 SI-factor alleen met materiaal- en catalogusbevoegdheid",sf,(u_l,0,1,1000,"Fictief"),"","42501")
+        r=doe("pe",sf,(u_l,0,1,1000,"Fictief: 1 L = 0,001 m³"))
+        check("F6-142-A01 SI-factor vastgelegd als revisie 1",r["revision"]==1)
+        d142("pe","F6-142-A01 verouderde revisie geweigerd",sf,(u_l,0,1,1000,"Fictief"),"gewijzigd","40001")
+        d142("pe","F6-142-A01 factor moet positief zijn",sf,(u_kgl,0,0,1,"Fictief"),"","23514")
+        for un,num,den in ((u_kgl,1000,1),(u_1,1,1),(w_kg,1,1)):
+            doe("pe",sf,(un,0,num,den,"Fictief"))
+        eigen("F6-142-A01 SI-factor onveranderlijk","UPDATE measurement_unit_coherent_factor SET factor_numerator=2 WHERE unit_id=%s",(u_l,),"","55000")
+        mid=val("INSERT INTO material_definition(code) VALUES ('F142-WATER') RETURNING id")
+        mv=val("INSERT INTO material_definition_version(material_definition_id,revision,name,created_by,unit,measurement_unit_id) VALUES (%s,1,'Fictief water',%s,'L',%s) RETURNING id",(mid,owner,u_l))
+        mp="SELECT material_property_append(%s,%s,%s,%s,%s,%s,%s)"
+        d142("pe","F6-142-A02 dichtheid vereist massa per volume",mp,(mv,"density",0,"0.998",u_l,"20 °C","Fictief"),"dichtheid","23514")
+        d142("op","F6-142-A02 materiaaleigenschap alleen met bevoegdheid",mp,(mv,"density",0,"0.998",u_kgl,"20 °C","Fictief"),"","42501")
+        r=doe("pe",mp,(mv,"density",0,"0.998",u_kgl,"20 °C","Fictief: tabelwaarde"))
+        check("F6-142-A02 dichtheid vastgelegd met condities",r["revision"]==1 and doe("pe","SELECT material_property_list()")[0]["conditions"]=="20 °C")
+        # Masterrecept: water (L) = batch (kg) × 0,4 ÷ dichtheid; DOSIS (kg) = middelcapaciteit × 0,5; SOLV (kg) = DOSIS × 2.
+        rec=val("INSERT INTO master_recipe(product_id,code,created_by) VALUES (%s,'F142-MBR',%s) RETURNING id",(w_prod,owner))
+        ver=val("INSERT INTO master_recipe_version(master_recipe_id,revision,name,created_by) VALUES (%s,1,'Fictief',%s) RETURNING id",(rec,owner))
+        pe_=val("INSERT INTO recipe_procedural_element(recipe_version_id,kind,code,name,position) VALUES (%s,'procedure','P','Procedure',1) RETURNING id",(ver,))
+        form=val("INSERT INTO recipe_formula(recipe_version_id,reference_quantity,reference_unit,reference_unit_id) VALUES (%s,1000,'kg',%s) RETURNING id",(ver,w_kg))
+        con.execute("INSERT INTO recipe_lot_rule(recipe_version_id,nominal_batch_count,deviation_approval_required) VALUES (%s,4,false)",(ver,))
+        mat={}
+        mid2=val("INSERT INTO material_definition(code) VALUES ('F142-SOLV') RETURNING id")
+        kgsym=val("SELECT symbol FROM measurement_unit WHERE id=%s",(w_kg,))
+        mv2=val("INSERT INTO material_definition_version(material_definition_id,revision,name,created_by,unit,measurement_unit_id) VALUES (%s,1,'Fictief oplosmiddel',%s,%s,%s) RETURNING id",(mid2,owner,kgsym,w_kg))
+        for code,versie,munit,eh,q in (("WATER",mv,u_l,"L",400),("SOLV",mv2,w_kg,kgsym,100)):
+            mat[code]=val("INSERT INTO recipe_material_requirement(recipe_version_id,formula_id,material_version_id,code,direction,quantity,unit,scaling,measurement_unit_id) VALUES (%s,%s,%s,%s,'input',%s,%s,'linear',%s) RETURNING id",(ver,form,versie,code,q,eh,munit))
+        dos=val("INSERT INTO recipe_parameter(recipe_version_id,procedural_element_id,code,name,data_type,unit,frequency,required,responsible_activity,critical,measurement_unit_id) VALUES (%s,%s,'DOSIS','Dosis','decimal',%s,'per batch',false,'productie',false,%s) RETURNING id",(ver,pe_,kgsym,w_kg))
+        lim={}
+        for cat,t,lo,hi in (("target",500,None,None),("process_limit",None,0,900)):
+            lim[cat]=val("INSERT INTO recipe_parameter_limit(recipe_version_id,parameter_id,data_type,category,target_value,lower_value,upper_value,scaling) VALUES (%s,%s,'decimal',%s,%s,%s,%s,'fixed') RETURNING id",(ver,dos,cat,t,lo,hi))
+        cls=val("INSERT INTO equipment_class(code,name) VALUES ('F142-PERS','Fictief') RETURNING id")
+        kk=val("SELECT quantity_kind_id FROM measurement_unit WHERE id=%s",(w_kg,))
+        capdef=val("INSERT INTO equipment_property_definition(code,name,quantity_kind_id,measurement_unit_id) VALUES ('F142-CAP','Capaciteit',%s,%s) RETURNING id",(kk,w_kg))
+        eqs={}
+        for code,cap in (("E1","1600"),("E2","2000")):
+            eqs[code]=val("INSERT INTO equipment(code,name,hierarchy_id) VALUES (%s,'Fictief',%s) RETURNING id",("F142-"+code,w_hal))
+            con.execute("INSERT INTO equipment_class_assignment(equipment_id,equipment_class_id) VALUES (%s,%s)",(eqs[code],cls))
+            c=val("INSERT INTO equipment_capability(equipment_id,property_definition_id) VALUES (%s,%s) RETURNING id",(eqs[code],capdef))
+            con.execute("INSERT INTO equipment_capability_revision(capability_id,revision,value,created_by,reason) VALUES (%s,1,%s,%s,'Fictief')",(c,cap,owner))
+        eqreq=val("""INSERT INTO recipe_equipment_requirement(recipe_version_id,procedural_element_id,code,equipment_class_code,description,required_count,equipment_class_id)
+                     VALUES (%s,%s,'R1','F142-PERS','Pers',1,%s) RETURNING id""",(ver,pe_,cls))
+        def rule(code,kind_,outu):
+            return val("INSERT INTO recipe_scaling_rule(recipe_version_id,code,description,rule_kind,output_unit_id,source_reference,applicability) VALUES (%s,%s,'Fictief',%s,%s,'Fictief','Fictief') RETURNING id",(ver,code,kind_,outu))
+        def inp(rl,code,kindsrc,unitid,**kw):
+            cols=["recipe_version_id","rule_id","code","source_kind","unit_id"]+list(kw); vals=[ver,rl,code,kindsrc,unitid]+list(kw.values())
+            return val("INSERT INTO recipe_scaling_input(%s) VALUES (%s) RETURNING id"%(",".join(cols),",".join(["%s"]*len(vals))),vals)
+        expr=lambda rl,toks: con.execute("INSERT INTO recipe_scaling_expression(recipe_version_id,rule_id,tokens) VALUES (%s,%s,%s)",(ver,rl,Json(toks)))
+        I=lambda i: {"op":"input","id":str(i)}; O=lambda o: {"op":o}
+        r1=rule("R1-WATER","nonlinear",u_l)
+        a=inp(r1,"BATCH","batch_quantity",w_kg); b=inp(r1,"AANDEEL","constant",u_1,constant_value=0.4)
+        c_=val("SELECT recipe_save_scaling_input_material(%s,%s,NULL,%s,'DICHT',%s,'density',%s)",(ver,val("SELECT change_no FROM master_recipe_version WHERE id=%s",(ver,)),r1,mat["WATER"],u_kgl))["id"]
+        expr(r1,[I(a),I(b),O("multiply"),I(c_),O("divide")])
+        con.execute("INSERT INTO recipe_scaling_binding(recipe_version_id,rule_id,material_requirement_id) VALUES (%s,%s,%s)",(ver,r1,mat["WATER"]))
+        eigen("F6-142-A03 invoer materiaaleigenschap vereist passende eenheid","INSERT INTO recipe_scaling_input(recipe_version_id,rule_id,code,source_kind,unit_id,material_requirement_id,material_property_kind) VALUES (%s,%s,'X','material_property',%s,%s,'density')",(ver,r1,u_l,mat["WATER"]),"materiaaleigenschap","23514")
+        r2=rule("R2-DOSIS","equipment_dependent",w_kg)
+        a2=inp(r2,"CAP","equipment_property",w_kg,equipment_property="F142-CAP",equipment_property_definition_id=capdef); b2=inp(r2,"HELFT","constant",u_1,constant_value=0.5)
+        expr(r2,[I(a2),I(b2),O("multiply")])
+        con.execute("INSERT INTO recipe_scaling_binding(recipe_version_id,rule_id,parameter_limit_id) VALUES (%s,%s,%s)",(ver,r2,lim["target"]))
+        r3=rule("R3-SOLV","parameter_dependent",w_kg)
+        a3=inp(r3,"DOS","parameter",w_kg,parameter_id=dos); b3=inp(r3,"TWEE","constant",u_1,constant_value=2)
+        expr(r3,[I(a3),I(b3),O("multiply")])
+        con.execute("INSERT INTO recipe_scaling_binding(recipe_version_id,rule_id,material_requirement_id) VALUES (%s,%s,%s)",(ver,r3,mat["SOLV"]))
+        prob=lambda rl: val("SELECT recipe_scaling_rule_problem(%s,%s)",(ver,rl))
+        check("F6-142-B01 volledige regels blokkeren de receptvrijgave niet",[prob(x) for x in (r1,r2,r3)]==[None,None,None] and
+              val("SELECT count(*) FROM recipe_release_blockers(%s) WHERE code='complex_scaling_unproven'",(ver,))==0)
+        r9=rule("R9-MACHT","nonlinear",u_1)
+        a9=inp(r9,"X","constant",u_1,constant_value=2); b9=inp(r9,"E","constant",u_1,constant_value=12)
+        expr(r9,[I(a9),I(b9),O("power")])
+        check("F6-142-B02 regel zonder koppeling en macht buiten -10..10 blokkeren",prob(r9)=="uitvoerkoppeling ontbreekt")
+        con.execute("INSERT INTO recipe_parameter(recipe_version_id,procedural_element_id,code,name,data_type,unit,frequency,required,responsible_activity,critical,measurement_unit_id) VALUES (%s,%s,'FACTOR','Factor','decimal','1','per batch',false,'productie',false,%s)",(ver,pe_,u_1))
+        fl=val("INSERT INTO recipe_parameter_limit(recipe_version_id,parameter_id,data_type,category,target_value,scaling) SELECT %s,id,'decimal','target',1,'fixed' FROM recipe_parameter WHERE recipe_version_id=%s AND code='FACTOR' RETURNING id",(ver,ver))
+        con.execute("INSERT INTO recipe_scaling_binding(recipe_version_id,rule_id,parameter_limit_id) VALUES (%s,%s,%s)",(ver,r9,fl))
+        check("F6-142-B02 macht met exponent 12 blokkeert",prob(r9).startswith("macht"),str(prob(r9)))
+        check("F6-142-B02 receptvrijgave noemt de reden",val("SELECT detail FROM recipe_release_blockers(%s) WHERE code='complex_scaling_unproven'",(ver,)).startswith("Schaalregel R9-MACHT niet uitvoerbaar: macht"))
+        con.execute("DELETE FROM recipe_scaling_binding WHERE rule_id=%s",(r9,)); con.execute("DELETE FROM recipe_scaling_expression WHERE rule_id=%s",(r9,))
+        con.execute("DELETE FROM recipe_scaling_input WHERE rule_id=%s",(r9,)); con.execute("DELETE FROM recipe_scaling_rule WHERE id=%s",(r9,))
+        con.execute("DELETE FROM recipe_parameter_limit WHERE id=%s",(fl,)); con.execute("DELETE FROM recipe_parameter WHERE recipe_version_id=%s AND code='FACTOR'",(ver,))
+        snap=val("SELECT recipe_review_snapshot(%s)",(ver,))
+        check("F6-142-B03 materiaalinvoer in momentopname; overige invoer zonder nieuwe velden",
+              [x.get("material_property_kind") for x in snap["recipe_scaling_input"] if x["source_kind"]=="material_property"]==["density"]
+              and all("material_requirement_id" not in x for x in snap["recipe_scaling_input"] if x["source_kind"]!="material_property"))
+        con.execute("SET LOCAL session_replication_role = replica")
+        con.execute("UPDATE master_recipe_version SET lifecycle_status='released' WHERE id=%s",(ver,))
+        rel=val("INSERT INTO recipe_release(master_recipe_id,recipe_version_id,round_id,effective_from,released_at,released_by,reason) VALUES (%s,%s,gen_random_uuid(),'2026-01-01 00:00+01','2026-01-01 00:00+01',%s,'Fictief') RETURNING id",(rec,ver,owner))
+        con.execute("SET LOCAL session_replication_role = origin")
+        als("planner")
+        o=val("SELECT planning_order_create(%s,4500,%s,'2027-10-30 06:00+01',5,NULL,'')",(w_prod,w_kg))["id"]
+        con.execute("SELECT planning_order_release(%s,0)",(o,))
+        wr=val("SELECT planning_request_create(%s,%s,%s,4,'')",(o,w_hal,rel))["id"]
+        jg=[val("SELECT planning_job_create(%s,%s,1500,%s,now()-interval '1 hour',now()+interval '7 hours',%s)",(wr,rel,w_kg,i+1))["id"] for i in range(3)]
+        con.execute("RESET ROLE")
+        bl=lambda j: val("SELECT control_recipe_blockers(%s)",(j,))
+        check("F6-142-C01 zonder toegewezen middel: berekening blokkeert de werkvrijgave",bl(jg[0])==["control_recipe_calculation_failed"],str(bl(jg[0])))
+        check("F6-142-C01 reden zichtbaar in de proefberekening",
+              "precies één" in doe("planner","SELECT control_recipe_calculations_read(%s)",(jg[0],))["preview"]["error"])
+        als("planner")
+        con.execute("SELECT planning_job_assign_equipment(%s,0,%s,%s)",(jg[0],eqreq,eqs["E1"]))
+        con.execute("SELECT planning_job_assign_equipment(%s,0,%s,%s)",(jg[1],eqreq,eqs["E2"]))
+        con.execute("RESET ROLE")
+        check("F6-142-C02 berekende doelwaarde buiten de procesgrens blokkeert",bl(jg[1])==["control_recipe_calculation_failed"]
+              and "buiten de procesgrens" in doe("planner","SELECT control_recipe_calculations_read(%s)",(jg[1],))["preview"]["error"])
+        check("F6-142-C03 met één middel uitvoerbaar",bl(jg[0])==[],str(bl(jg[0])))
+        als("supervisor")
+        val("SELECT work_release_confirmed(gen_random_uuid(),%s::uuid[],%s::uuid[],false,NULL,NULL,'fictief-f119')",([jg[0]],[jg[0]]))
+        con.execute("RESET ROLE")
+        ba=val("SELECT batch_id FROM job_order WHERE id=%s",(jg[0],))
+        rev=val("SELECT control_recipe_current_revision(%s)",(ba,))
+        mats={r_[0]:(r_[1],str(r_[2]),str(r_[3])) for r_ in con.execute("SELECT code,scaling,source_quantity,quantity FROM control_recipe_material WHERE revision_id=%s",(rev,)).fetchall()}
+        check("F6-142-D01 water: 1500 kg × 0,4 ÷ 0,998 kg/L, half weg van nul op 6 decimalen",mats["WATER"]==("rule","400","601.202405"),str(mats))
+        check("F6-142-D02 parameterafhankelijk: SOLV = berekende DOSIS × 2",mats["SOLV"]==("rule","100","1600.000000"),str(mats))
+        dl=con.execute("SELECT l.scaling,l.source_target::text,l.target_value::text FROM control_recipe_parameter_limit l JOIN control_recipe_parameter p ON p.id=l.parameter_id WHERE p.revision_id=%s AND p.code='DOSIS' AND l.category='target'",(rev,)).fetchone()
+        check("F6-142-D03 middelafhankelijke doelwaarde uit het toegewezen middel (1600 kg × 0,5)",dl==("rule","500","800.000000"),str(dl))
+        calc={r_[0]:r_[1:] for r_ in con.execute("SELECT rule_code,inputs,si_result,unrounded,result,output_unit FROM control_recipe_calculation WHERE revision_id=%s",(rev,)).fetchall()}
+        w=calc.get("R1-WATER")
+        check("F6-142-D04 herleiding vastgelegd: invoer, SI-tussenresultaat, onafgerond en afgerond",
+              w is not None and w[3]=="601.202405" and w[4]=="L" and w[2].startswith("601.2024048096192384")
+              and [x["code"] for x in w[0]]==["BATCH","AANDEEL","DICHT"] and w[0][2]["property_revision"]==1 and w[0][2]["conditions"]=="20 °C" and w[0][2]["si_value"]=="998.00000000000000000000",str(w))
+        check("F6-142-D04 middel en revisie in de herleiding",calc["R2-DOSIS"][0][0]["equipment_code"]=="F142-E1" and calc["R2-DOSIS"][0][0]["capability_revision"]==1)
+        doe("pe",mp,(mv,"density",1,"1.200",u_kgl,"20 °C","Fictief: herzien"))
+        check("F6-142-E01 nieuwe eigenschapsrevisie herberekent bestaande Control Recipe niet",
+              val("SELECT quantity::text FROM control_recipe_material WHERE revision_id=%s AND code='WATER'",(rev,))=="601.202405")
+        reg=val("INSERT INTO stapregistratie(processtap_id,batch_id,poging,pc_id,operator_id,gestart_op) SELECT r.processtap_id,%s,1,(SELECT id FROM pc ORDER BY naam LIMIT 1),(SELECT id FROM operator ORDER BY naam LIMIT 1),now() FROM route(%s) r JOIN processtap s ON s.id=r.processtap_id WHERE s.niveau='batch' ORDER BY r.plek LIMIT 1 RETURNING id",(ba,w_prod))
+        rs=val("SELECT control_recipe_current_revision(%s)",(ba,))
+        check("F6-142-E02 startbaseline neemt waarden en herleiding over zonder herberekening",rs!=rev
+              and val("SELECT quantity::text FROM control_recipe_material WHERE revision_id=%s AND code='WATER'",(rs,))=="601.202405"
+              and val("SELECT count(*) FROM control_recipe_calculation WHERE revision_id=%s",(rs,))==3)
+        lees=doe("planner","SELECT control_recipe_calculations_read(%s)",(jg[0],))
+        check("F6-142-E03 planning leest de herleiding per revisie",[(x["revision"],x["rule_code"]) for x in lees["calculations"]][:3]==[(1,"R1-WATER"),(1,"R2-DOSIS"),(1,"R3-SOLV")] and lees["preview"] is None,str(lees)[:300])
+        d142("op","F6-142-E03 herleiding alleen met planningsinzage","SELECT control_recipe_calculations_read(%s)",(jg[0],),"planningsinzage","42501")
+        eigen("F6-142-E04 herleiding onveranderlijk","UPDATE control_recipe_calculation SET result='1' WHERE revision_id=%s",(rev,),"onveranderlijk","55000")
+    finally:
+        con.execute("ROLLBACK")
+        con.execute("RESET ROLE")
+
+    print("\n#149 (0181): vooraf goedgekeurde uitvoeringskeuzes en aanpasbare instructies (C7 klasse 1 en 2, D125)")
+    for signature in ("recipe_execution_options_list(uuid)","recipe_set_instruction_adjustable(uuid,integer,uuid,boolean)",
+                      "recipe_save_execution_option(uuid,integer,uuid,uuid,text,text,jsonb)","recipe_delete_execution_option(uuid,integer,uuid)",
+                      "control_recipe_option_select(uuid,uuid,text,text,text)","control_recipe_options_for_step(text)"):
+        check("F6-149-00 smalle app-interface "+signature.split("(")[0],val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
+    for signature in ("recipe_execution_option_problem(uuid,uuid,numeric,numeric,numeric,numeric,numeric)","control_recipe_option_qualification(uuid,text,uuid)",
+                      "control_recipe_option_capture()","control_recipe_instruction_capture()"):
+        check("F6-149-00 interne functie afgesloten "+signature.split("(")[0],not val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
+    for table in ("recipe_execution_option","recipe_instruction_adjustment","control_recipe_execution_option"):
+        check("F6-149-00 geen directe tabeltoegang "+table,not any(val("SELECT has_table_privilege('mes_app',%s,%s)",("fabriek."+table,pr)) for pr in ("SELECT","INSERT","UPDATE","DELETE")))
+    check("F6-149-00 geen nieuwe permissions of rollen",val("SELECT count(*) FROM authorization_permission WHERE code ILIKE '%%option%%' OR code ILIKE '%%instruction%%'")==0)
+    con.execute("BEGIN")
+    committed=False
+    try:
+        owner=u1174["planner"]
+        route3=con.execute("SELECT s.id,s.code FROM route(%s) r JOIN processtap s ON s.id=r.processtap_id WHERE s.niveau='batch' ORDER BY r.plek LIMIT 3",(w_prod,)).fetchall()
+        (st1,_),(st2,st2code),(st3,st3code)=route3
+        pc=val("SELECT id FROM pc ORDER BY naam LIMIT 1")
+        velden={}
+        for code,stap,eenheid in (("TEMP",st1,"°C"),("DRUK",st2,"bar"),("VISC",st2,"mPa"),("DIKTE",st3,"mm")):
+            velden[code]=val("INSERT INTO veld(processtap_id,code,naam,soort,eenheid,volgnummer,decimalen) VALUES (%s,%s,%s,'procesparameter',%s,(SELECT coalesce(max(volgnummer),0)+1 FROM veld WHERE processtap_id=%s),1) RETURNING id",(stap,"F149-"+code,code,eenheid,stap))
+        u={}
+        for naam,rollen in (("op1",["operator"]),("op2",["operator"]),("sup",["shift_supervisor"]),("eng",["engineering_approver"]),("pe",["process_engineer"])):
+            gid=val("INSERT INTO gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES (%s,'pending',wachtwoord_hash('fictief-f149')) RETURNING id",("f149."+naam,))
+            for r_ in rollen: con.execute("INSERT INTO authorization_grant(user_id,role_code) VALUES (%s,%s)",(gid,r_))
+            u[naam]=gid
+        ops={n:val("INSERT INTO operator(naam,actief,gebruiker_id) VALUES (%s,true,%s) RETURNING id",("F149 "+n,u[n])) for n in ("op1","op2","sup")}
+        con.execute("INSERT INTO qualification VALUES ('F149-PERS','Fictieve kwalificatie persen')")
+        con.execute("INSERT INTO personnel_qualification(user_id,qualification_code,valid_from) VALUES (%s,'F149-PERS','2026-01-01')",(u["op1"],))
+        rec=val("INSERT INTO master_recipe(product_id,code,created_by) VALUES (%s,'F149-MBR',%s) RETURNING id",(w_prod,owner))
+        ver=val("INSERT INTO master_recipe_version(master_recipe_id,revision,name,created_by) VALUES (%s,1,'Fictief',%s) RETURNING id",(rec,owner))
+        el={}
+        el["P"]=val("INSERT INTO recipe_procedural_element(recipe_version_id,kind,code,name,position) VALUES (%s,'procedure','P','Procedure',1) RETURNING id",(ver,))
+        el["UP"]=val("INSERT INTO recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES (%s,%s,'procedure','unit_procedure','UP','Eenheid',1) RETURNING id",(ver,el["P"]))
+        el["OP"]=val("INSERT INTO recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES (%s,%s,'unit_procedure','operation','OP','Operatie',1) RETURNING id",(ver,el["UP"]))
+        for i,(code,naam) in enumerate((("PH1","Mengen"),("PH2","Persen"),("PH3","Walsen"))):
+            el[code]=val("INSERT INTO recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES (%s,%s,'operation','phase',%s,%s,%s) RETURNING id",(ver,el["OP"],code,naam,i+1))
+        form=val("INSERT INTO recipe_formula(recipe_version_id,reference_quantity,reference_unit,reference_unit_id) VALUES (%s,1000,'kg',%s) RETURNING id",(ver,w_kg))
+        con.execute("INSERT INTO recipe_lot_rule(recipe_version_id,nominal_batch_count,deviation_approval_required) VALUES (%s,4,false)",(ver,))
+        par={}
+        for code,ph,eenheid,kritisch in (("TEMP","PH1","°C",False),("DRUK","PH2","bar",False),("VISC","PH2","mPa",True),("DIKTE","PH3","mm",False)):
+            par[code]=val("INSERT INTO recipe_parameter(recipe_version_id,procedural_element_id,code,name,data_type,unit,frequency,required,responsible_activity,critical) VALUES (%s,%s,%s,%s,'decimal',%s,'per batch',true,'productie',%s) RETURNING id",(ver,el[ph],code,code,eenheid,kritisch))
+        for code,cat,t,lo,hi,sc in (("TEMP","target",80,None,None,"fixed"),("DRUK","target",80,None,None,"linear"),("DRUK","process_limit",None,70,90,"fixed"),
+                                    ("DRUK","specification_limit",None,60,100,"fixed"),("VISC","process_limit",None,10,20,"fixed"),("VISC","operating_tolerance",None,13,18,"fixed"),
+                                    ("DIKTE","target",5,None,None,"fixed")):
+            con.execute("INSERT INTO recipe_parameter_limit(recipe_version_id,parameter_id,data_type,category,target_value,lower_value,upper_value,scaling) VALUES (%s,%s,'decimal',%s,%s,%s,%s,%s)",(ver,par[code],cat,t,lo,hi,sc))
+        ins={}
+        for code,ph,pos in (("I1","PH1",1),("I2","PH2",1),("I3","OP",1)):
+            ins[code]=val("INSERT INTO recipe_instruction(recipe_version_id,procedural_element_id,code,position,instruction_text,confirmation_required) VALUES (%s,%s,%s,%s,%s,false) RETURNING id",(ver,el[ph],code,pos,"Fictieve instructie "+code))
+        preq=val("INSERT INTO recipe_personnel_requirement(recipe_version_id,procedural_element_id,code,qualification_code,required_count,qualification_description) VALUES (%s,%s,'Q-PERS','F149-PERS',1,'Fictieve kwalificatie persen') RETURNING id",(ver,el["PH2"]))
+        for ph,stap in (("PH1",st1),("PH2",st2),("PH3",st3)):
+            con.execute("INSERT INTO recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam) SELECT %s,%s,s.id,s.code,s.naam FROM processtap s WHERE s.id=%s",(ver,el[ph],stap))
+        for code in par:
+            con.execute("""INSERT INTO recipe_parameter_binding(recipe_version_id,parameter_id,veld_id,veld_processtap_id,veld_code,veld_naam,veld_soort,veld_eenheid,veld_decimalen)
+                           SELECT %s,%s,f.id,f.processtap_id,f.code,f.naam,f.soort,f.eenheid,f.decimalen FROM veld f WHERE f.id=%s""",(ver,par[code],velden[code]))
+        snap_voor=val("SELECT recipe_review_snapshot(%s)",(ver,))
+        check("F6-149-A01 revisie zonder keuzes of markeringen: momentopname zonder nieuwe onderdelen",
+              "recipe_execution_option" not in snap_voor and "recipe_instruction_adjustment" not in snap_voor)
+        proof={n:val("SELECT session_proof FROM execution_session_login(%s,'fictief-f149',NULL)",("f149."+n,)) for n in u}
+        def als(n):
+            con.execute("SET LOCAL ROLE mes_app")
+            if n in u: con.execute("SELECT execution_bind_transaction(%s,%s)",(proof[n],u[n]))
+            else: bind1174(n)
+        def d149(n,label,sql,p,bevat,state=None):
+            con.execute("SAVEPOINT f149")
+            try:
+                als(n); faalt(label,sql,p,bevat=bevat,sqlstate=state)
+            finally:
+                con.execute("ROLLBACK TO SAVEPOINT f149"); con.execute("RELEASE SAVEPOINT f149"); con.execute("RESET ROLE")
+        def doe(n,sql,p=()):
+            als(n)
+            try: return val(sql,p)
+            finally: con.execute("RESET ROLE")
+        cno=lambda: val("SELECT change_no FROM master_recipe_version WHERE id=%s",(ver,))
+        so="SELECT recipe_save_execution_option(%s,%s,NULL,%s,%s,%s,%s::jsonb)"
+        druk=lambda t,lo,hi: Json({"target_value":t,"process_lower":lo,"process_upper":hi})
+        n0=cno()
+        check("F6-149-A02 Process Engineer markeert een instructie als aanpasbaar (wijzigingsteller)",
+              doe("pe","SELECT recipe_set_instruction_adjustable(%s,%s,%s,true)",(ver,n0,ins["I2"]))==n0+1)
+        d149("pe","F6-149-A02 alleen een instructie bij een receptfase is aanpasbaar","SELECT recipe_set_instruction_adjustable(%s,%s,%s,true)",(ver,cno(),ins["I3"]),"receptfase","23514")
+        d149("pe","F6-149-A02 verouderde wijzigingsteller geweigerd","SELECT recipe_set_instruction_adjustable(%s,%s,%s,true)",(ver,n0,ins["I1"]),"gewijzigd","40001")
+        d149("op1","F6-149-A02 operator beheert geen receptinhoud","SELECT recipe_set_instruction_adjustable(%s,%s,%s,true)",(ver,cno(),ins["I1"]),"","42501")
+        r_ok=doe("pe",so,(ver,cno(),par["DRUK"],"HOOG","Hoge druk",druk("85","75","95")))
+        check("F6-149-A03 uitvoeringskeuze opgeslagen",r_ok["change_no"]==cno())
+        for label,code,vals,bevat in (("F6-149-A04 keuze zonder procesgrens (recept kent er een)","X1",{"target_value":"85"},"niet dezelfde grenzen"),
+                                      ("F6-149-A04 keuze met grenssoort die het recept niet kent","X2",{"target_value":"85","process_lower":"75","process_upper":"95","tolerance_lower":"80","tolerance_upper":"90"},"geen bedieningstolerantie"),
+                                      ("F6-149-A04 doelwaarde buiten de procesgrens van de keuze","X3",{"target_value":"96","process_lower":"75","process_upper":"95"},"buiten de procesgrens"),
+                                      ("F6-149-A04 keuze buiten de specificatiegrens","X4",{"target_value":"85","process_lower":"55","process_upper":"95"},"specificatiegrens"),
+                                      ("F6-149-A04 ondergrens boven bovengrens","X5",{"target_value":"85","process_lower":"95","process_upper":"75"},"ondergrens")):
+            d149("pe",label,so,(ver,cno(),par["DRUK"],code,"Fictief",Json(vals)),bevat,"23514")
+        d149("pe","F6-149-A04 ongeldig getal geweigerd",so,(ver,cno(),par["DRUK"],"X6","Fictief",druk("8e1","75","95")),"Ongeldige","22023")
+        d149("pe","F6-149-A04 onbekende waarde geweigerd",so,(ver,cno(),par["DRUK"],"X7","Fictief",Json({"veiligheidsgrens":"1"})),"Onbekende","22023")
+        doe("pe",so,(ver,cno(),par["VISC"],"SMAL","Smal venster",Json({"process_lower":"12","process_upper":"18","tolerance_lower":"13","tolerance_upper":"17"})))
+        doe("pe",so,(ver,cno(),par["DIKTE"],"DUN","Dunne plaat",Json({"target_value":"4"})))
+        tmp=doe("pe",so,(ver,cno(),par["TEMP"],"TIJDELIJK","Fictief",Json({"target_value":"82"})))
+        check("F6-149-A05 keuze verwijderen in concept",doe("pe","SELECT recipe_delete_execution_option(%s,%s,%s)",(ver,cno(),tmp["id"]))==cno())
+        lijst=doe("pe","SELECT recipe_execution_options_list(%s)",(ver,))
+        check("F6-149-A05 lijst met keuzes en aanpasbare instructies (exacte decimalen)",
+              lijst["adjustable_instruction_ids"]==[str(ins["I2"])] and [(o["parameter_code"],o["code"],o["target_value"]) for o in lijst["options"]]==[("DIKTE","DUN","4"),("DRUK","HOOG","85"),("VISC","SMAL",None)],str(lijst))
+        rows=con.execute("SELECT area,entity,item_key FROM recipe_comparison_rows(%s) WHERE entity IN ('recipe_execution_option','recipe_instruction_adjustment') ORDER BY 2,3",(ver,)).fetchall()
+        check("F6-149-A06 keuzes en markering in de MOC-vergelijking",
+              rows==[("parameters","recipe_execution_option",'["DIKTE", "DUN"]'),("parameters","recipe_execution_option",'["DRUK", "HOOG"]'),("parameters","recipe_execution_option",'["VISC", "SMAL"]'),
+                     ("instructions","recipe_instruction_adjustment","I2")],str(rows))
+        snap=val("SELECT recipe_review_snapshot(%s)",(ver,))
+        check("F6-149-A06 keuzes en markering in de beoordelingsmomentopname",len(snap["recipe_execution_option"])==3 and len(snap["recipe_instruction_adjustment"])==1)
+        blk=lambda: [r[0] for r in con.execute("SELECT code FROM recipe_release_blockers(%s) WHERE code LIKE 'execution_option%%'",(ver,)).fetchall()]
+        check("F6-149-A07 geldige keuzes blokkeren de vrijgave niet",blk()==[])
+        con.execute("UPDATE recipe_parameter_limit SET lower_value=80 WHERE recipe_version_id=%s AND parameter_id=%s AND category='specification_limit'",(ver,par["DRUK"]))
+        check("F6-149-A07 latere wijziging van de receptgrenzen: keuze blokkeert de vrijgave",blk()==["execution_option_invalid"],str(blk()))
+        con.execute("UPDATE recipe_parameter_limit SET lower_value=60 WHERE recipe_version_id=%s AND parameter_id=%s AND category='specification_limit'",(ver,par["DRUK"]))
+        con.execute("SET LOCAL session_replication_role = replica")
+        con.execute("UPDATE master_recipe_version SET lifecycle_status='released' WHERE id=%s",(ver,))
+        rel=val("INSERT INTO recipe_release(master_recipe_id,recipe_version_id,round_id,effective_from,released_at,released_by,reason) VALUES (%s,%s,gen_random_uuid(),'2026-01-01 00:00+01','2026-01-01 00:00+01',%s,'Fictief') RETURNING id",(rec,ver,owner))
+        con.execute("SET LOCAL session_replication_role = origin")
+        d149("pe","F6-149-A08 na vrijgave geen nieuwe keuze",so,(ver,cno(),par["TEMP"],"LAAT","Fictief",Json({"target_value":"81"})),"conceptstatus","55000")
+        d149("pe","F6-149-A08 na vrijgave geen markering","SELECT recipe_set_instruction_adjustable(%s,%s,%s,true)",(ver,cno(),ins["I1"]),"conceptstatus","55000")
+        mbr_voor=con.execute("SELECT parameter_id,category,target_value,lower_value,upper_value FROM recipe_parameter_limit WHERE recipe_version_id=%s ORDER BY 1,2",(ver,)).fetchall()+\
+                 con.execute("SELECT code,instruction_text FROM recipe_instruction WHERE recipe_version_id=%s ORDER BY 1",(ver,)).fetchall()
+        als("planner")
+        o=val("SELECT planning_order_create(%s,3000,%s,'2027-10-30 06:00+01',5,NULL,'')",(w_prod,w_kg))["id"]
+        con.execute("SELECT planning_order_release(%s,0)",(o,))
+        wr=val("SELECT planning_request_create(%s,%s,%s,4,'')",(o,w_hal,rel))["id"]
+        jg=[val("SELECT planning_job_create(%s,%s,1500,%s,now()-interval '1 hour',now()+interval '7 hours',%s)",(wr,rel,w_kg,i+1))["id"] for i in range(2)]
+        for j_ in jg:  # geplande persoon (personeelsplanning is vrijgavevoorwaarde)
+            con.execute("SELECT planning_job_assign_personnel(%s,0,%s,%s)",(j_,preq,u["op1"]))
+        bind1174("supervisor")
+        val("SELECT work_release_confirmed(gen_random_uuid(),%s::uuid[],%s::uuid[],false,NULL,NULL,'fictief-f119')",(jg,jg))
+        con.execute("RESET ROLE")
+        ba,bb=(val("SELECT batch_id FROM job_order WHERE id=%s",(j,)) for j in jg)
+        cur=lambda b: val("SELECT control_recipe_current_revision(%s)",(b,))
+        def limits(b,code,rev=None):
+            return {r[0]:tuple(None if x is None else str(x) for x in r[1:]) for r in con.execute("""SELECT l.category,l.source_target,l.target_value,l.lower_value,l.upper_value
+                FROM control_recipe_parameter_limit l JOIN control_recipe_parameter p ON p.id=l.parameter_id WHERE p.revision_id=%s AND p.code=%s""",(rev or cur(b),code)).fetchall()}
+        instr=lambda rev: {i["code"]:(i["text"],i.get("adjustable")) for i in val("SELECT instructions FROM control_recipe_revision WHERE id=%s",(rev,))}
+        r1=cur(ba)
+        check("F6-149-B01 Control Recipe legt aanpasbaarheid per instructie vast",
+              instr(r1)=={"I1":("Fictieve instructie I1",False),"I2":("Fictieve instructie I2",True),"I3":("Fictieve instructie I3",False)},str(instr(r1)))
+        opt=con.execute("SELECT parameter_code,code,limits FROM control_recipe_execution_option WHERE revision_id=%s ORDER BY 1,2",(r1,)).fetchall()
+        hoog=[x for x in opt if x[1]=="HOOG"][0][2]
+        check("F6-149-B02 Control Recipe legt de keuzes vast, lineair omgerekend als de grens van het recept",
+              [(x[0],x[1]) for x in opt]==[("DIKTE","DUN"),("DRUK","HOOG"),("VISC","SMAL")]
+              and {x["category"]:(x["scaling"],x["source_target"],x["target_value"],x["lower_value"],x["upper_value"]) for x in hoog}=={
+                  "target":("linear","85","127.500000",None,None),"process_limit":("fixed",None,None,"75","95")},str(hoog))
+        sel="SELECT control_recipe_option_select(%s,%s,%s,%s,%s)"
+        d149("eng","F6-149-C01 zonder uitvoeringsbevoegdheid geen keuze",sel,(val("SELECT gen_random_uuid()"),ba,"DRUK","HOOG",None),"bevoegdheid","42501")
+        d149("op2","F6-149-C01 zonder vereiste kwalificatie geen keuze",sel,(val("SELECT gen_random_uuid()"),ba,"DRUK","HOOG",None),"kwalificatie","42501")
+        d149("op1","F6-149-C02 onbekende keuze",sel,(val("SELECT gen_random_uuid()"),ba,"DRUK","LAAG",None),"Onbekende uitvoeringskeuze","23503")
+        d149("op1","F6-149-C02 parameter zonder vooraf goedgekeurde keuzes",sel,(val("SELECT gen_random_uuid()"),ba,"TEMP","HOOG",None),"Klasse 1","23514")
+        d149("sup","F6-149-C02 klasse 1 niet via een aanvraag","SELECT control_recipe_change_request_confirmed(%s,%s,'execution_option','DRUK',NULL,1,%s::jsonb,'Fictief',NULL,'fictief-f149')",
+             (val("SELECT gen_random_uuid()"),ba,Json({"option_code":"HOOG"})),"Klasse 1","23514")
+        kid=val("SELECT gen_random_uuid()")
+        k1=doe("op1",sel,(kid,ba,"DRUK","HOOG","Fictief: zwaardere grondstof"))
+        r2=cur(ba)
+        check("F6-149-C03 gekwalificeerde uitvoerder kiest vóór de batchstart; direct actief, nieuwe revisie",
+              k1["status"]=="activated" and k1["revision"]==2 and val("SELECT baseline FROM control_recipe_revision WHERE id=%s",(r2,))=="change"
+              and val("SELECT status FROM job_order WHERE id=%s",(jg[0],))=="dispatched",str(k1))
+        check("F6-149-C03 grenzen volgen de keuze (bron en omgerekend); specificatiegrens ongewijzigd",
+              limits(ba,"DRUK")=={"target":("85","127.500000",None,None),"process_limit":(None,None,"75","95"),"specification_limit":(None,None,"60","100")},str(limits(ba,"DRUK")))
+        ch=con.execute("SELECT change_class,item_kind,required_approvals,requested_by,status,reason,new_value->>'option_code',old_value->'target'->>'target_value' FROM control_recipe_change WHERE id=%s",(kid,)).fetchone()
+        check("F6-149-C03 keuze traceerbaar: klasse 1, geen goedkeuring, uitvoerder, oude waarde",
+              ch==(1,"execution_option",[],u["op1"],"activated","Uitvoeringskeuze Hoge druk: Fictief: zwaardere grondstof","HOOG","120.000000"),str(ch))
+        check("F6-149-C04 herhaald verzoek-ID: geen tweede keuze",doe("op1",sel,(kid,ba,"DRUK","HOOG",None))["status"]=="replayed" and cur(ba)==r2)
+        d149("op1","F6-149-C04 dezelfde keuze nogmaals is geen wijziging",sel,(val("SELECT gen_random_uuid()"),ba,"DRUK","HOOG",None),"gelijk","22023")
+        stap2=doe("op1","SELECT control_recipe_options_for_step(%s)",(st2code,))
+        mijn=[x for x in stap2 if x["batch_id"]==str(ba)]
+        check("F6-149-C05 keuzelijst voor het invoerscherm: parameters van deze stap met gemaakte keuze",
+              len(mijn)==1 and [(p["code"],p["chosen"],[o["code"] for o in p["options"]]) for p in mijn[0]["parameters"]]==[("DRUK","HOOG",["HOOG"]),("VISC",None,["SMAL"])],str(mijn))
+        check("F6-149-C05 keuzelijst alleen voor wie mag uitvoeren",doe("eng","SELECT control_recipe_options_for_step(%s)",(st2code,))==[])
+        reg1=val("INSERT INTO stapregistratie(processtap_id,batch_id,poging,pc_id,operator_id,gestart_op) VALUES (%s,%s,1,%s,%s,now()) RETURNING id",(st1,ba,pc,ops["op1"]))
+        r3=cur(ba)
+        check("F6-149-C06 startbaseline neemt de vooraf gemaakte keuze over",
+              val("SELECT baseline FROM control_recipe_revision WHERE id=%s",(r3,))=="start" and limits(ba,"DRUK",r3)["target"]==("85","127.500000",None,None)
+              and val("SELECT count(*) FROM control_recipe_execution_option WHERE revision_id=%s",(r3,))==3)
+        rq="SELECT control_recipe_change_request_confirmed(%s,%s,%s,%s,%s,%s,%s::jsonb,%s,%s,%s)"
+        txt=lambda code,cls,t,pw="fictief-f149": (val("SELECT gen_random_uuid()"),ba,"instruction",code,None,cls,Json({"text":t}),"Fictief: verduidelijking",None,pw)
+        d149("op1","F6-149-D01 operator past geen instructie aan",rq,txt("I2",2,"Nieuwe tekst"),"bevoegdheid","42501")
+        d149("sup","F6-149-D02 niet-aanpasbare instructie geweigerd",rq,txt("I3",2,"Nieuwe tekst"),"Klasse 2","23514")
+        d149("sup","F6-149-D02 verkeerde klasse geweigerd",rq,txt("I2",3,"Nieuwe tekst"),"klasse 2","23514")
+        d149("sup","F6-149-D02 lege tekst geweigerd",rq,txt("I2",2,"   "),"instructietekst","22023")
+        d149("sup","F6-149-D02 gelijke tekst is geen wijziging",rq,txt("I2",2,"Fictieve instructie I2"),"gelijk","22023")
+        check("F6-149-D03 verkeerd wachtwoord: geen aanpassing",doe("sup",rq,txt("I2",2,"Nieuwe tekst","fout"))=={"status":"denied"} and cur(ba)==r3)
+        tid=val("SELECT gen_random_uuid()")
+        k2=doe("sup",rq,(tid,ba,"instruction","I2",None,2,Json({"text":"  Fictief: pers 10 s langer voorspannen  "}),"Fictief: verduidelijking",None,"fictief-f149"))
+        r4=cur(ba)
+        check("F6-149-D04 Shift Supervisor past aanpasbare instructie aan: direct actief, nieuwe revisie, geen goedkeuring",
+              k2["status"]=="activated" and k2["revision"]==4 and val("SELECT required_approvals FROM control_recipe_change WHERE id=%s",(tid,))==[],str(k2))
+        check("F6-149-D04 alleen de tekst van die instructie gewijzigd; oude tekst traceerbaar",
+              instr(r4)=={"I1":("Fictieve instructie I1",False),"I2":("Fictief: pers 10 s langer voorspannen",True),"I3":("Fictieve instructie I3",False)}
+              and val("SELECT old_value->>'text' FROM control_recipe_change WHERE id=%s",(tid,))=="Fictieve instructie I2" and limits(ba,"DRUK",r4)==limits(ba,"DRUK",r3))
+        d149("sup","F6-149-D05 klasse 2 alleen bij een gestarte batch",rq,(val("SELECT gen_random_uuid()"),bb,"instruction","I2",None,2,Json({"text":"x y"}),"Fictief: verduidelijking",None,"fictief-f149"),"gestarte batch","55000")
+        open_id=val("SELECT gen_random_uuid()")
+        doe("sup",rq,(open_id,ba,"parameter_limit","DRUK","process_limit",3,Json({"target_value":None,"lower_value":"76","upper_value":"94"}),"Fictief",None,"fictief-f149"))
+        d149("op1","F6-149-D06 geen keuze zolang een aanvraag loopt",sel,(val("SELECT gen_random_uuid()"),ba,"VISC","SMAL",None),"loopt een wijzigingsaanvraag","55000")
+        d149("sup","F6-149-D06 geen instructieaanpassing zolang een aanvraag loopt",rq,txt("I2",2,"Andere tekst"),"loopt al","55000")
+        doe("sup","SELECT control_recipe_change_withdraw(%s,%s)",(open_id,"Fictief: niet nodig"))
+        k3=doe("op1",sel,(val("SELECT gen_random_uuid()"),ba,"VISC","SMAL",None))
+        check("F6-149-C07 keuze ook na de batchstart, zolang de stap niet gestart is",k3["status"]=="activated" and k3["revision"]==5
+              and limits(ba,"VISC")=={"process_limit":(None,None,"12","18"),"operating_tolerance":(None,None,"13","17")},str(limits(ba,"VISC")))
+        con.execute("UPDATE stapregistratie SET afgerond_op=now(),afgerond_door=%s,status='afgerond' WHERE id=%s",(ops["op1"],reg1))
+        reg2=val("INSERT INTO stapregistratie(processtap_id,batch_id,poging,pc_id,operator_id,gestart_op) VALUES (%s,%s,1,%s,%s,now()) RETURNING id",(st2,ba,pc,ops["op1"]))
+        check("F6-149-C08 stap gekoppeld aan de revisie met de keuzes en de aangepaste instructie",
+              val("SELECT r.revision FROM control_recipe_execution_link l JOIN control_recipe_revision r ON r.id=l.revision_id WHERE l.stapregistratie_id=%s",(reg2,))==5
+              and instr(cur(ba))["I2"][0]=="Fictief: pers 10 s langer voorspannen")
+        con.execute("INSERT INTO waarde (stapregistratie_id, veld_id, setting, gemeten, ingevoerd_door) VALUES (%s,%s,128,128,%s)",(reg2,velden["DRUK"],ops["op1"]))
+        m=con.execute("SELECT target_value,process_lower,process_upper FROM control_recipe_measurement m JOIN waarde w ON w.id=m.waarde_id WHERE w.stapregistratie_id=%s",(reg2,)).fetchone()
+        check("F6-149-C08 meting gebruikt de gekozen grenzen",tuple(str(x) for x in m)==("127.500000","75","95"),str(m))
+        d149("op1","F6-149-C09 na de start van de stap geen keuze meer",sel,(val("SELECT gen_random_uuid()"),ba,"DRUK","HOOG",None),"al gestart","55000")
+        d149("sup","F6-149-D07 na de start van de stap geen instructieaanpassing",rq,txt("I2",2,"Te laat"),"al in uitvoering","55000")
+        mbr_na=con.execute("SELECT parameter_id,category,target_value,lower_value,upper_value FROM recipe_parameter_limit WHERE recipe_version_id=%s ORDER BY 1,2",(ver,)).fetchall()+\
+               con.execute("SELECT code,instruction_text FROM recipe_instruction WHERE recipe_version_id=%s ORDER BY 1",(ver,)).fetchall()
+        check("F6-149-E01 Master Recipe nooit gewijzigd door keuze of aanpassing",mbr_na==mbr_voor)
+        hist=[x for x in doe("sup","SELECT control_recipe_change_list(false)") if x["batch_id"]==str(ba)]
+        check("F6-149-E02 keuzes en aanpassingen in de wijzigingshistorie",sorted((x["change_class"],x["status"]) for x in hist)==[(1,"activated"),(1,"activated"),(2,"activated"),(3,"withdrawn")],str([(x["change_class"],x["status"]) for x in hist]))
+        ctx=doe("sup","SELECT control_recipe_change_context(%s)",(ba,))
+        check("F6-149-E03 aanvraagscherm toont aanpasbare instructies als klasse 2",[(x["item_code"],x["change_class"],x["executed"]) for x in ctx["items"] if x["item_kind"]=="instruction"]==[("I2",2,True)])
+        d149("op1","F6-149-E04 keuze onveranderlijk","UPDATE control_recipe_execution_option SET name='x'",(),"permission denied")
+        con.execute("SAVEPOINT f149b")
+        faalt("F6-149-E04 vastgelegde keuze in de Control Recipe onveranderlijk","UPDATE control_recipe_execution_option SET name='x' WHERE revision_id=%s",(r1,),"onveranderlijk","55000")
+        con.execute("ROLLBACK TO SAVEPOINT f149b"); con.execute("RELEASE SAVEPOINT f149b")
+        # Slot tussen keuze en stapstart (isolatie): de fictieve fixture wordt vastgelegd in de wegwerp-testdatabase.
+        con.execute("UPDATE stapregistratie SET afgerond_op=now(),afgerond_door=%s,status='afgerond' WHERE id=%s",(ops["op1"],reg2))
+        con.execute("COMMIT"); committed=True
+        with psycopg.connect(DSN) as first, psycopg.connect(DSN) as second:
+            for c in (first,second): c.execute("SET search_path = fabriek")
+            first.execute("SET ROLE mes_app")
+            first.execute("SELECT execution_bind_transaction(%s,%s)",(proof["op1"],u["op1"]))
+            k4=first.execute(sel,(val("SELECT gen_random_uuid()"),ba,"DIKTE","DUN",None)).fetchone()[0]
+            second.execute("SET lock_timeout = '500ms'")
+            try:
+                second.execute("INSERT INTO stapregistratie(processtap_id,batch_id,poging,pc_id,operator_id,gestart_op) VALUES (%s,%s,1,%s,%s,now())",(st3,ba,pc,ops["op1"]))
+                check("F6-149-E05 stapstart wacht op een lopende keuze (gedeeld slot)",False,"niet geblokkeerd")
+            except psycopg.errors.LockNotAvailable:
+                check("F6-149-E05 stapstart wacht op een lopende keuze (gedeeld slot)",k4["status"]=="activated")
+            second.rollback()
+            first.commit()
+            second.execute("SET search_path = fabriek")
+            second.execute("SET lock_timeout = '5s'")
+            r3reg=second.execute("INSERT INTO stapregistratie(processtap_id,batch_id,poging,pc_id,operator_id,gestart_op) VALUES (%s,%s,1,%s,%s,now()) RETURNING id",(st3,ba,pc,ops["op1"])).fetchone()[0]
+            second.commit()
+            check("F6-149-E05 na de keuze start de stap op de revisie met de keuze",
+                  val("SELECT r.revision FROM control_recipe_execution_link l JOIN control_recipe_revision r ON r.id=l.revision_id WHERE l.stapregistratie_id=%s",(r3reg,))==6)
+    finally:
+        if not committed: con.execute("ROLLBACK")
+        con.execute("RESET ROLE")
+
+    print("\n#121 (0183): procedure-uitvoering met instructies, middelen, vasthouden en ISA-88-status (D128)")
+    for signature in ("control_recipe_instruction_confirm(uuid,uuid,text,text,timestamp with time zone,uuid,uuid)","batch_hold_set(uuid,uuid,text,text)",
+                      "batch_hold_release(uuid,uuid,text,text)","control_recipe_execution_state(uuid)","control_recipe_execution_overview()"):
+        check("F6-121-00 smalle app-interface "+signature.split("(")[0],val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
+    for signature in ("control_recipe_step_scope(uuid,uuid)","control_recipe_step_instructions(uuid)","control_recipe_step_equipment(uuid,uuid)",
+                      "control_recipe_completion_guard()","control_recipe_phases_complete(uuid)","control_recipe_job_end(uuid,text,uuid,text)",
+                      "control_recipe_progress()","control_recipe_batch_rejected()","control_recipe_batch_end()","control_recipe_state(uuid)","control_recipe_execution_state_json(uuid)"):
+        check("F6-121-00 interne functie afgesloten "+signature.split("(")[0],not val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
+    for signature in ("production_execution_package()","execution_input_case_mine()"):
+        check("F6-122-00 smalle app-interface "+signature.split("(")[0],val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
+    for signature in ("execution_offline_moment()","control_recipe_revision_field(uuid,uuid)","control_recipe_revision_instructions(uuid,uuid)",
+                      "control_recipe_step_blocked_at(uuid,uuid,timestamp with time zone)"):
+        check("F6-122-00 interne functie afgesloten "+signature.split("(")[0],not val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
+    for table in ("control_recipe_instruction_confirmation","batch_execution_hold"):
+        check("F6-121-00 geen directe tabeltoegang "+table,not any(val("SELECT has_table_privilege('mes_app',%s,%s)",("fabriek."+table,pr)) for pr in ("SELECT","INSERT","UPDATE","DELETE")))
+    check("F6-121-00 vasthouden gebruikt de bestaande permission execution.hold (geen nieuwe rol)",
+          sorted(r[0] for r in con.execute("SELECT role_code FROM authorization_role_permission WHERE permission_code='execution.hold'").fetchall())==["manufacturing_manager","shift_supervisor"]
+          and val("SELECT count(*) FROM authorization_permission WHERE code LIKE 'execution.hold%%'")==1)
+    con.execute("BEGIN")
+    try:
+        owner=u1174["planner"]
+        route2=con.execute("SELECT s.id,s.code FROM route(%s) r JOIN processtap s ON s.id=r.processtap_id WHERE s.niveau='batch' ORDER BY r.plek LIMIT 2",(w_prod,)).fetchall()
+        (st1,st1code),(st2,st2code)=route2
+        pc=val("SELECT id FROM pc ORDER BY naam LIMIT 1")
+        u={}
+        for naam,rollen in (("op1",["operator"]),("op2",["operator"]),("sup",["shift_supervisor"]),("eng",["engineering_approver"]),("kw",["quality_approver"])):
+            gid=val("INSERT INTO gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES (%s,'pending',wachtwoord_hash('fictief-f121')) RETURNING id",("f121."+naam,))
+            for r_ in rollen: con.execute("INSERT INTO authorization_grant(user_id,role_code) VALUES (%s,%s)",(gid,r_))
+            u[naam]=gid
+        ops={n:val("INSERT INTO operator(naam,actief,gebruiker_id) VALUES (%s,true,%s) RETURNING id",("F121 "+n,u[n])) for n in ("op1","op2","sup")}
+        for n in ("op1","op2"):  # eerder in deze suite vereist execution.record de fictieve training test_training
+            con.execute("INSERT INTO personnel_qualification(user_id,qualification_code,valid_from) VALUES (%s,'test_training','2026-01-01')",(u[n],))
+        rec=val("INSERT INTO master_recipe(product_id,code,created_by) VALUES (%s,'F121-MBR',%s) RETURNING id",(w_prod,owner))
+        ver=val("INSERT INTO master_recipe_version(master_recipe_id,revision,name,created_by) VALUES (%s,1,'Fictief',%s) RETURNING id",(rec,owner))
+        el={}
+        el["P"]=val("INSERT INTO recipe_procedural_element(recipe_version_id,kind,code,name,position) VALUES (%s,'procedure','P','Procedure',1) RETURNING id",(ver,))
+        el["UP"]=val("INSERT INTO recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES (%s,%s,'procedure','unit_procedure','UP','Eenheid',1) RETURNING id",(ver,el["P"]))
+        el["OP"]=val("INSERT INTO recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES (%s,%s,'unit_procedure','operation','OP','Operatie',1) RETURNING id",(ver,el["UP"]))
+        for i,(code,naam,verplicht) in enumerate((("PH1","Mengen",True),("PH2","Persen",True),("PH9","Monster",False))):
+            el[code]=val("INSERT INTO recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position,required) VALUES (%s,%s,'operation','phase',%s,%s,%s,%s) RETURNING id",(ver,el["OP"],code,naam,i+1,verplicht))
+        con.execute("INSERT INTO recipe_formula(recipe_version_id,reference_quantity,reference_unit,reference_unit_id) VALUES (%s,1000,'kg',%s)",(ver,w_kg))
+        con.execute("INSERT INTO recipe_lot_rule(recipe_version_id,nominal_batch_count,deviation_approval_required) VALUES (%s,4,false)",(ver,))
+        for code,ph,pos,bev in (("I0","OP",1,True),("I1","PH1",1,True),("I2","PH1",2,False),("I3","PH2",1,True)):
+            con.execute("INSERT INTO recipe_instruction(recipe_version_id,procedural_element_id,code,position,instruction_text,confirmation_required) VALUES (%s,%s,%s,%s,%s,%s)",
+                        (ver,el[ph],code,pos,"Fictieve instructie "+code,bev))
+        v121=val("INSERT INTO veld(processtap_id,code,naam,soort,eenheid,volgnummer,decimalen,verplicht) VALUES (%s,'F121-TEMP','Temperatuur','procesparameter','°C',(SELECT coalesce(max(volgnummer),0)+1 FROM veld WHERE processtap_id=%s),1,false) RETURNING id",(st1,st1))
+        p121=val("INSERT INTO recipe_parameter(recipe_version_id,procedural_element_id,code,name,data_type,unit,frequency,required,responsible_activity,critical) VALUES (%s,%s,'TEMP','Temperatuur','decimal','°C','per batch',false,'productie',false) RETURNING id",(ver,el["PH1"]))
+        con.execute("INSERT INTO recipe_parameter_limit(recipe_version_id,parameter_id,data_type,category,target_value,scaling) VALUES (%s,%s,'decimal','target',65,'fixed')",(ver,p121))
+        con.execute("INSERT INTO recipe_parameter_limit(recipe_version_id,parameter_id,data_type,category,lower_value,upper_value,scaling) VALUES (%s,%s,'decimal','process_limit',60,70,'fixed')",(ver,p121))
+        cls=val("INSERT INTO equipment_class(code,name) VALUES ('F121-PERS','Fictief') RETURNING id")
+        eqs=[val("INSERT INTO equipment(code,name,hierarchy_id) VALUES (%s,'Fictieve pers',%s) RETURNING id",("F121-PERS"+str(i+1),w_hal)) for i in range(3)]
+        for e_ in eqs: con.execute("INSERT INTO equipment_class_assignment VALUES (%s,%s)",(e_,cls))
+        eq=eqs[0]
+        ereq=val("INSERT INTO recipe_equipment_requirement(recipe_version_id,procedural_element_id,code,equipment_class_code,description,required_count) VALUES (%s,%s,'E-PERS','F121-PERS','Fictieve pers',1) RETURNING id",(ver,el["PH2"]))
+        con.execute("UPDATE recipe_equipment_requirement SET equipment_class_id=%s WHERE id=%s",(cls,ereq))
+        for ph,stap in (("PH1",st1),("PH2",st2)):
+            con.execute("INSERT INTO recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam) SELECT %s,%s,s.id,s.code,s.naam FROM processtap s WHERE s.id=%s",(ver,el[ph],stap))
+        con.execute("""INSERT INTO recipe_parameter_binding(recipe_version_id,parameter_id,veld_id,veld_processtap_id,veld_code,veld_naam,veld_soort,veld_eenheid,veld_decimalen)
+                       SELECT %s,%s,f.id,f.processtap_id,f.code,f.naam,f.soort,f.eenheid,f.decimalen FROM veld f WHERE f.id=%s""",(ver,p121,v121))
+        con.execute("SET LOCAL session_replication_role = replica")
+        con.execute("UPDATE master_recipe_version SET lifecycle_status='released' WHERE id=%s",(ver,))
+        rel=val("INSERT INTO recipe_release(master_recipe_id,recipe_version_id,round_id,effective_from,released_at,released_by,reason) VALUES (%s,%s,gen_random_uuid(),'2026-01-01 00:00+01','2026-01-01 00:00+01',%s,'Fictief') RETURNING id",(rec,ver,owner))
+        con.execute("SET LOCAL session_replication_role = origin")
+        proof={n:val("SELECT session_proof FROM execution_session_login(%s,'fictief-f121',NULL)",("f121."+n,)) for n in u}
+        def als(n):
+            con.execute("SET LOCAL ROLE mes_app")
+            if n in u: con.execute("SELECT execution_bind_transaction(%s,%s)",(proof[n],u[n]))
+            else: bind1174(n)
+        def doe(n,sql,p=()):
+            als(n)
+            try: return val(sql,p)
+            finally: con.execute("RESET ROLE")
+        def d121(n,label,sql,p,bevat,state=None):
+            con.execute("SAVEPOINT f121")
+            try:
+                if n: als(n)
+                faalt(label,sql,p,bevat=bevat,sqlstate=state)
+            finally:
+                con.execute("ROLLBACK TO SAVEPOINT f121"); con.execute("RELEASE SAVEPOINT f121"); con.execute("RESET ROLE")
+        als("planner")
+        o=val("SELECT planning_order_create(%s,4000,%s,'2027-10-30 06:00+01',5,NULL,'')",(w_prod,w_kg))["id"]
+        con.execute("SELECT planning_order_release(%s,0)",(o,))
+        wr=val("SELECT planning_request_create(%s,%s,%s,4,'')",(o,w_hal,rel))["id"]
+        jg=[val("SELECT planning_job_create(%s,%s,1000,%s,now()-interval '1 hour',now()+interval '7 hours',%s)",(wr,rel,w_kg,i+1))["id"] for i in range(3)]
+        for j_,e_ in zip(jg,eqs):  # eigen pers per batch: geen middelconflict in de planning
+            con.execute("SELECT planning_job_assign_equipment(%s,0,%s,%s)",(j_,ereq,e_))
+        bind1174("supervisor")
+        vrij=val("SELECT work_release_confirmed(gen_random_uuid(),%s::uuid[],%s::uuid[],false,NULL,NULL,'fictief-f119')",(jg,jg))
+        con.execute("RESET ROLE")
+        check("F6-121 fixture: drie batches vrijgegeven",all(val("SELECT batch_id IS NOT NULL FROM job_order WHERE id=%s",(j,)) for j in jg),str(vrij))
+        ba,bb,bc=(val("SELECT batch_id FROM job_order WHERE id=%s",(j,)) for j in jg)
+        jstat=lambda j: val("SELECT status FROM job_order WHERE id=%s",(j,))
+        job_van={ba:jg[0],bb:jg[1],bc:jg[2]}
+        state=lambda b,n="sup": doe(n,"SELECT control_recipe_execution_state(%s)",(job_van[b],))
+        start=lambda stap,b,op="op1": val("INSERT INTO stapregistratie(processtap_id,batch_id,poging,pc_id,operator_id,gestart_op) VALUES (%s,%s,1,%s,%s,now()) RETURNING id",(stap,b,pc,ops[op]))
+        def klaar(reg,n="op1"):
+            # afronden met persoonlijk bewijs van de uitvoerder (zoals execution_step_complete), zonder fixturevelden
+            con.execute("SELECT execution_bind_transaction(%s,%s)",(proof[n],u[n]))
+            con.execute("UPDATE stapregistratie SET afgerond_op=now(),afgerond_door=%s,status='afgerond' WHERE id=%s",(ops[n],reg))
+            con.execute("SELECT set_config('fabriek.execution_proof','',true)")
+        # #122 (0184, D129): offline werkpakket
+        pak=doe("op1","SELECT production_execution_package()")
+        mijn={b["batchnummer"]:b for b in pak["batches"] if b["batch_id"] in (str(ba),str(bb),str(bc))}
+        pa=mijn.get(val("SELECT batchnummer FROM batch WHERE id=%s",(ba,)))
+        check("F6-122-A01 werkpakket bevat de vrijgegeven batches met Control Recipe binnen scope",len(mijn)==3 and pa and pa["state"]=="ready" and pa["held"] is False,str(list(mijn)))
+        s1=[x for x in pa["steps"] if x["processtap_code"]==st1code][0]
+        check("F6-122-A02 werkpakket: receptwaarden per veld, instructies en middelen per stap",
+              [(f["veld_code"],str(f["target_value"]),str(f["process_lower"]),str(f["process_upper"])) for f in s1["fields"]]==[("F121-TEMP","65","60","70")]
+              and [i["code"] for i in s1["instructions"]]==["I0","I1","I2"]
+              and [e["equipment_code"] for x in pa["steps"] if x["processtap_code"]==st2code for e in x["equipment"]]==["F121-PERS1"],str(s1))
+        geldig=val("SELECT (%s::timestamptz - %s::timestamptz) <= interval '12 hours' AND %s::timestamptz <= %s::timestamptz",(pak["offline_valid_until"],pak["issued_at"],pa["valid_until"],pak["offline_valid_until"]))
+        check("F6-122-A03 offline geldig hoogstens 12 uur en niet na de persoonlijke sessie",geldig)
+        check("F6-122-A04 werkpakket alleen binnen eigen scope",[b for b in doe("eng","SELECT production_execution_package()")["batches"] if b["batch_id"] in (str(ba),str(bb),str(bc))]==[])
+        con.execute("SAVEPOINT f122m")
+        con.execute("SELECT set_config('fabriek.moment',(now()-interval '13 hours')::text,true)")
+        check("F6-122-B01 apparaattijd ouder dan 12 uur telt als servertijd",val("SELECT execution_offline_moment() > now()-interval '1 minute'"))
+        con.execute("SELECT set_config('fabriek.moment',(now()-interval '2 hours')::text,true)")
+        check("F6-122-B01 apparaattijd binnen 12 uur telt",val("SELECT execution_offline_moment() < now()-interval '1 hour'"))
+        con.execute("ROLLBACK TO SAVEPOINT f122m"); con.execute("RELEASE SAVEPOINT f122m")
+        check("F6-121-D01 status vóór de start: klaar voor start",state(ba)["state"]=="ready" and jstat(jg[0])=="dispatched")
+        reg1=start(st1,ba)
+        check("F6-121-D01 na de batchstart: actief",state(ba)["state"]=="running" and jstat(jg[0])=="in_execution")
+        cr=val("SELECT control_recipe_registration(%s)",(reg1,))
+        check("F6-121-A01 instructies van de stap: hogere niveaus en de receptfase, met bevestigingsplicht",
+              [(i["code"],i["phase"],i["confirmation_required"],i["text"]) for i in cr["instructions"]]==[
+                  ("I0",False,True,"Fictieve instructie I0"),("I1",True,True,"Fictieve instructie I1"),("I2",True,False,"Fictieve instructie I2")],str(cr["instructions"]))
+        check("F6-121-A01 geen middel voor de eerste receptfase; niet vastgehouden",cr["equipment"]==[] and cr["held"] is False)
+        bev="SELECT control_recipe_instruction_confirm(%s,%s,%s,%s,%s,%s,%s)"
+        gid=lambda: val("SELECT gen_random_uuid()")
+        d121(None,"F6-121-A02 afronden zonder bevestiging geweigerd","UPDATE stapregistratie SET afgerond_op=now(),afgerond_door=%s,status='afgerond' WHERE id=%s",(ops["op1"],reg1),"Nog niet bevestigd: instructie I0, I1","55000")
+        d121("eng","F6-121-A03 zonder uitvoeringsbevoegdheid geen bevestiging",bev,(gid(),reg1,"I1","Fictieve instructie I1",None,None,pc),"bevoegdheid","42501")
+        d121("op1","F6-121-A03 instructie zonder bevestigingsplicht",bev,(gid(),reg1,"I2","Fictieve instructie I2",None,ops["op1"],pc),"hoeft niet","23514")
+        d121("op1","F6-121-A03 instructie van een andere stap",bev,(gid(),reg1,"I3","Fictieve instructie I3",None,ops["op1"],pc),"hoort niet bij deze stap","23503")
+        d121("op1","F6-121-A03 andere tekst dan getoond",bev,(gid(),reg1,"I1","Oude tekst",None,ops["op1"],pc),"anders dan getoond","40001")
+        d121("op1","F6-121-A03 andere operator dan de bewezen identiteit",bev,(gid(),reg1,"I1","Fictieve instructie I1",None,ops["op2"],pc),"identiteit","42501")
+        k1=gid()
+        r_=doe("op1",bev,(k1,reg1,"I1","Fictieve instructie I1","2026-11-29 10:00+01",ops["op1"],pc))
+        rij=con.execute("SELECT instruction_code,element_code,shown_text,confirmed_by,operator_id,pc_id,device_at IS NOT NULL,revision_id=(SELECT revision_id FROM control_recipe_execution_link WHERE stapregistratie_id=%s) FROM control_recipe_instruction_confirmation WHERE id=%s",(reg1,k1)).fetchone()
+        check("F6-121-A04 bevestiging vastgelegd met getoonde tekst, wie, pc, apparaattijd en revisie",
+              r_["status"]=="confirmed" and rij==("I1","PH1","Fictieve instructie I1",u["op1"],ops["op1"],pc,True,True),str(rij))
+        check("F6-121-A05 herhaald verzoek-ID (offline wachtrij): geen tweede bevestiging",doe("op1",bev,(k1,reg1,"I1","Fictieve instructie I1",None,ops["op1"],pc))["status"]=="replayed")
+        check("F6-121-A05 dubbele bevestiging met ander verzoek-ID: al bevestigd",doe("op2",bev,(gid(),reg1,"I1","Fictieve instructie I1",None,ops["op2"],pc))["status"]=="already_confirmed"
+              and val("SELECT count(*) FROM control_recipe_instruction_confirmation WHERE stapregistratie_id=%s",(reg1,))==1)
+        d121(None,"F6-121-A06 bevestiging onveranderlijk","UPDATE control_recipe_instruction_confirmation SET shown_text='x' WHERE id=%s",(k1,),"onveranderlijk","55000")
+        d121(None,"F6-121-A02 één bevestiging ontbreekt nog","UPDATE stapregistratie SET afgerond_op=now(),afgerond_door=%s,status='afgerond' WHERE id=%s",(ops["op1"],reg1),"instructie I0","55000")
+        doe("op1",bev,(gid(),reg1,"I0","Fictieve instructie I0",None,ops["op1"],pc))
+        check("F6-121-A07 scherm toont wie bevestigde",[(i["code"],i["confirmed_by_name"]) for i in val("SELECT control_recipe_registration(%s)",(reg1,))["instructions"] if i["confirmation_required"]]==[("I0","F121 op1"),("I1","F121 op1")])
+        klaar(reg1)
+        check("F6-121-A02 met alle bevestigingen wordt de stap afgerond; job order blijft actief",val("SELECT status FROM stapregistratie WHERE id=%s",(reg1,))=="afgerond" and jstat(jg[0])=="in_execution")
+        d121("op1","F6-121-A08 bevestigen na afronden geweigerd",bev,(gid(),reg1,"I2","Fictieve instructie I2",None,ops["op1"],pc),"hoeft niet","23514")
+        # U2: geblokkeerd middel bij een latere stap
+        con.execute("INSERT INTO equipment_status_history(equipment_id,revision,status,reason,created_by) VALUES (%s,(SELECT coalesce(max(revision),0)+1 FROM equipment_status_history WHERE equipment_id=%s),'blocked','Fictief: storing',%s)",(eq,eq,owner))
+        st=state(ba)
+        check("F6-121-B01 status toont het geblokkeerde middel bij de receptfase",[(p["element_code"],p["status"],p["blocked_equipment"]) for p in st["phases"]]==[
+            ("PH1","done",None),("PH2","open",["F121-PERS1"]),("PH9","not_bound",None)],str(st["phases"]))
+        d121(None,"F6-121-B02 stap met geblokkeerd middel start niet",
+             "INSERT INTO stapregistratie(processtap_id,batch_id,poging,pc_id,operator_id,gestart_op) VALUES (%s,%s,1,%s,%s,now())",(st2,ba,pc,ops["op1"]),"F121-PERS1 is geblokkeerd","55000")
+        con.execute("SAVEPOINT f122e")
+        con.execute("SELECT set_config('fabriek.moment',(clock_timestamp()-interval '30 minutes')::text,true)")
+        r_=val("INSERT INTO stapregistratie(processtap_id,batch_id,poging,pc_id,operator_id) VALUES (%s,%s,1,%s,%s) RETURNING id",(st2,ba,pc,ops["op1"]))
+        check("F6-122-B02 offline start van vóór de middelblokkade wordt verwerkt (tijdstip beslist)",r_ is not None)
+        con.execute("ROLLBACK TO SAVEPOINT f122e"); con.execute("RELEASE SAVEPOINT f122e")
+        con.execute("INSERT INTO equipment_status_history(equipment_id,revision,status,reason,created_by) VALUES (%s,(SELECT coalesce(max(revision),0)+1 FROM equipment_status_history WHERE equipment_id=%s),'available','Fictief: hersteld',%s)",(eq,eq,owner))
+        # U3: vasthouden
+        hs="SELECT batch_hold_set(%s,%s,%s,%s)"; hr="SELECT batch_hold_release(%s,%s,%s,%s)"
+        d121("op1","F6-121-C01 operator houdt geen batch vast",hs,(gid(),ba,"Fictief: controle","fictief-f121"),"bevoegdheid","42501")
+        d121("sup","F6-121-C01 zonder reden geen vasthouden",hs,(gid(),ba," x ","fictief-f121"),"reden","22023")
+        d121("sup","F6-121-C01 niet-gestarte batch kan niet worden vastgehouden",hs,(gid(),bb,"Fictief: controle","fictief-f121"),"gestarte","55000")
+        check("F6-121-C02 verkeerd wachtwoord: niet vastgehouden",doe("sup",hs,(gid(),ba,"Fictief: controle","fout"))=={"status":"denied"} and state(ba)["state"]=="running")
+        h1=gid()
+        check("F6-121-C03 ploegleider houdt de batch vast met reden en wachtwoord",doe("sup",hs,(h1,ba,"Fictief: lekkage onderzoeken","fictief-f121"))=={"status":"held","id":str(h1)}
+              and state(ba)["state"]=="held" and state(ba)["hold"]["reason"]=="Fictief: lekkage onderzoeken")
+        check("F6-121-C03 herhaald verzoek-ID: geen tweede vasthouden",doe("sup",hs,(h1,ba,"Fictief: lekkage onderzoeken","fictief-f121"))["status"]=="replayed")
+        d121("sup","F6-121-C03 al vastgehouden",hs,(gid(),ba,"Fictief: nogmaals","fictief-f121"),"al vastgehouden","55000")
+        d121(None,"F6-121-C04 tijdens vasthouden start geen nieuwe stap",
+             "INSERT INTO stapregistratie(processtap_id,batch_id,poging,pc_id,operator_id,gestart_op) VALUES (%s,%s,1,%s,%s,now())",(st2,ba,pc,ops["op1"]),"vastgehouden","55000")
+        con.execute("SAVEPOINT f122h")
+        con.execute("SELECT set_config('fabriek.moment',(clock_timestamp()-interval '10 minutes')::text,true)")
+        r_=val("INSERT INTO stapregistratie(processtap_id,batch_id,poging,pc_id,operator_id) VALUES (%s,%s,1,%s,%s) RETURNING id",(st2,ba,pc,ops["op1"]))
+        check("F6-122-B03 offline start van vóór het vasthouden wordt verwerkt",r_ is not None)
+        con.execute("ROLLBACK TO SAVEPOINT f122h"); con.execute("RELEASE SAVEPOINT f122h")
+        con.execute("SAVEPOINT f122h2")
+        con.execute("SELECT set_config('fabriek.moment',(clock_timestamp()-interval '13 hours')::text,true)")
+        con.execute("RELEASE SAVEPOINT f122h2")
+        d121(None,"F6-122-B03 apparaattijd buiten het offline venster telt als nu: geweigerd",
+             "INSERT INTO stapregistratie(processtap_id,batch_id,poging,pc_id,operator_id) VALUES (%s,%s,1,%s,%s)",(st2,ba,pc,ops["op1"]),"vastgehouden","55000")
+        con.execute("SELECT set_config('fabriek.moment','',true)")
+        check("F6-121-C05 vasthouden staat los van de kwaliteitsbeoordeling",val("SELECT status FROM batch WHERE id=%s",(ba,))=="in_productie")
+        check("F6-121-C05 invoerscherm ziet dat de batch is vastgehouden",val("SELECT control_recipe_registration(%s)",(reg1,))["held"] is True)
+        d121(None,"F6-121-C06 vasthouden onveranderlijk","UPDATE batch_execution_hold SET reason='x' WHERE id=%s",(h1,),"onveranderlijk","55000")
+        d121("op1","F6-121-C07 operator geeft niet vrij",hr,(gid(),h1,"Fictief: opgelost","fictief-f121"),"bevoegdheid","42501")
+        v1=gid()
+        check("F6-121-C07 vrijgeven met reden en wachtwoord heft het vasthouden op",doe("sup",hr,(v1,h1,"Fictief: opgelost","fictief-f121"))["status"]=="released" and state(ba)["state"]=="running")
+        check("F6-121-C07 herhaald vrijgeven met hetzelfde verzoek-ID",doe("sup",hr,(v1,h1,"Fictief: opgelost","fictief-f121"))["status"]=="replayed")
+        d121("sup","F6-121-C07 nogmaals vrijgeven met ander verzoek geweigerd",hr,(gid(),h1,"Fictief: opgelost","fictief-f121"),"al vrijgegeven","55000")
+        check("F6-121-C08 historie van vasthouden en vrijgeven",[(h["reason"],h["release_reason"]) for h in state(ba)["holds"]]==[("Fictief: lekkage onderzoeken","Fictief: opgelost")])
+        reg2=start(st2,ba)
+        cr2=val("SELECT control_recipe_registration(%s)",(reg2,))
+        check("F6-121-B03 middel van de receptfase zichtbaar bij de stap",cr2["equipment"]==[{"requirement_code":"E-PERS","equipment_code":"F121-PERS1","status":"available"}],str(cr2["equipment"]))
+        check("F6-121-A01 instructies van de tweede stap (hogere niveaus opnieuw per stap)",[i["code"] for i in cr2["instructions"]]==["I0","I3"])
+        doe("sup",hs,(gid(),ba,"Fictief: tweede controle","fictief-f121"))
+        for c_ in ("I0","I3"): doe("op1",bev,(gid(),reg2,c_,"Fictieve instructie "+c_,None,ops["op1"],pc))
+        klaar(reg2)
+        check("F6-121-C09 lopende stap mag tijdens vasthouden worden afgerond",val("SELECT status FROM stapregistratie WHERE id=%s",(reg2,))=="afgerond")
+        # U4: na de laatste verplichte gekoppelde receptfase (PH9 is facultatief en niet gekoppeld)
+        check("F6-121-D02 na de laatste verplichte receptfase: job order completed, status voltooid",
+              jstat(jg[0])=="completed" and state(ba)["state"]=="complete",(jstat(jg[0]),state(ba)["state"]))
+        hist=con.execute("SELECT from_status,to_status,changed_by FROM job_order_status_history WHERE job_order_id=%s ORDER BY change_no DESC LIMIT 1",(jg[0],)).fetchone()
+        check("F6-121-D02 overgang in de historie op naam van wie afrondde",hist==("in_execution","completed",u["op1"]),str(hist))
+        d121("op1","F6-121-D03 na voltooiing geen uitvoeringskeuze of wijziging meer","SELECT control_recipe_option_select(%s,%s,'X','Y',NULL)",(gid(),ba),"vrijgegeven of gestarte","55000")
+        reg_b=start(st1,bb)
+        d121(None,"F6-121-D04 gestarte job order eindigt alleen via de uitvoering","UPDATE job_order SET status='completed',change_no=change_no+1 WHERE id=%s",(jg[1],),"alleen via de uitvoering","55000")
+        # Afgebroken: afkeur door Kwaliteit annuleert de job order met reden
+        kw=u["kw"]
+        con.execute("INSERT INTO batch_besluit(batch_id,besluit,reden,besloten_door) VALUES (%s,'in_beoordeling','Fictief: afwijkende kleur',%s)",(bb,u["sup"]))
+        check("F6-121-D05 kwaliteitsbeoordeling laat de job order lopen",jstat(jg[1])=="in_execution")
+        con.execute("INSERT INTO batch_besluit(batch_id,besluit,reden,besloten_door) VALUES (%s,'afgekeurd','Fictief: verontreinigd',%s)",(bb,kw))
+        hist=con.execute("SELECT from_status,to_status,changed_by,reason FROM job_order_status_history WHERE job_order_id=%s ORDER BY change_no DESC LIMIT 1",(jg[1],)).fetchone()
+        check("F6-121-D05 afkeur: job order geannuleerd met reden, status afgebroken",
+              jstat(jg[1])=="cancelled" and state(bb)["state"]=="aborted" and hist==("in_execution","cancelled",kw,"Batch afgekeurd: Fictief: verontreinigd"),str(hist))
+        check("F6-121-D05 open stap van de afgekeurde batch afgebroken",val("SELECT status FROM stapregistratie WHERE id=%s",(reg_b,))=="afgebroken")
+        # Zonder persoonlijk bewijs blijft de job order staan; de projectie toont wel voltooid
+        reg_c=start(st1,bc)
+        for c_ in ("I0","I1"): doe("op1",bev,(gid(),reg_c,c_,"Fictieve instructie "+c_,None,ops["op1"],pc))
+        con.execute("UPDATE stapregistratie SET afgerond_op=now(),afgerond_door=%s,status='afgerond' WHERE id=%s",(ops["op1"],reg_c))
+        reg_c2=start(st2,bc)
+        lijst=doe("sup","SELECT control_recipe_execution_overview()")
+        mijn={x["batchnummer"]:(x["state"],x["may_hold"]) for x in lijst if x["batch_id"] in (str(ba),str(bb),str(bc))}
+        check("F6-121-D06 overzicht voor de ploegleider: alleen lopend werk, met vasthoudrecht",
+              list(mijn.values())==[("running",True)],str(mijn))
+        check("F6-121-D06 overzicht alleen voor wie mag uitvoeren of vasthouden",doe("eng","SELECT control_recipe_execution_overview()")==[])
+        d121("eng","F6-121-D06 status alleen voor bevoegden","SELECT control_recipe_execution_state(%s)",(jg[2],),"bevoegdheid","42501")
+        for c_ in ("I0","I3"): doe("op1",bev,(gid(),reg_c2,c_,"Fictieve instructie "+c_,None,ops["op1"],pc))
+        con.execute("SELECT set_config('fabriek.execution_proof','',true)")
+        con.execute("UPDATE stapregistratie SET afgerond_op=now(),afgerond_door=%s,status='afgerond' WHERE id=%s",(ops["op1"],reg_c2))
+        check("F6-121-D07 zonder persoonlijk bewijs blijft de job order staan; projectie toont voltooid",
+              jstat(jg[2])=="in_execution" and state(bc)["state"]=="complete")
+        rec_="SELECT execution_input_case_record(%s,%s,%s,'/registraties',409,'Fictief: geweigerd',%s::jsonb,now()::text,%s,'B-2026-9999',%s)"
+        con.execute(rec_,(pc,u["op1"],ops["op1"],Json({"stapcode":st2code}),"f122-a",st2code))
+        con.execute(rec_,(pc,u["op2"],ops["op2"],Json({"stapcode":st2code}),"f122-b",st2code))
+        eigen=doe("op1","SELECT execution_input_case_mine()")
+        check("F6-122-C01 uitvoerder ziet alleen eigen zaken met reden, zonder inhoud",
+              [(x["batchnummer"],x["reason"],x["status"]) for x in eigen]==[("B-2026-9999","Fictief: geweigerd","open")] and "payload" not in eigen[0],str(eigen))
+    finally:
+        con.execute("ROLLBACK")
+        con.execute("RESET ROLE")
+
+    print("\n#104/#105 (0185): route volgens de Control Recipe en lotvorming uit een work request (D130)")
+    for signature in ("work_request_lot_candidates()","work_request_form_lot(uuid,uuid,text,text,text,uuid,uuid,uuid)","lot_control_recipe_read(text)"):
+        check("F6-104-00 smalle app-interface "+signature.split("(")[0],val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
+    for signature in ("batch_route(uuid)","batch_has_control_recipe(uuid)","batch_in_route(uuid,uuid)","batch_route_vorige(uuid,uuid)","batch_route_eerste(uuid)"):
+        check("F6-104-00 routehulp leesbaar zoals route() "+signature.split("(")[0],val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
+    check("F6-104-00 interne functie afgesloten work_request_lot_preview",not val("SELECT has_function_privilege('mes_app','fabriek.work_request_lot_preview(uuid)','EXECUTE')"))
+    check("F6-104-00 geen directe tabeltoegang lot_control_recipe",not any(val("SELECT has_table_privilege('mes_app','fabriek.lot_control_recipe',%s)",(pr,)) for pr in ("SELECT","INSERT","UPDATE","DELETE")))
+    con.execute("BEGIN")
+    try:
+        owner=u1174["planner"]
+        route3=con.execute("SELECT s.id,s.code FROM route(%s) r JOIN processtap s ON s.id=r.processtap_id WHERE s.niveau='batch' ORDER BY r.plek LIMIT 3",(w_prod,)).fetchall()
+        (st1,st1code),(st2,st2code),(st3,st3code)=route3
+        pc=val("SELECT id FROM pc ORDER BY naam LIMIT 1")
+        u={}
+        for naam,rollen in (("op1",["operator"]),("sup",["shift_supervisor"])):
+            gid=val("INSERT INTO gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES (%s,'pending',wachtwoord_hash('fictief-f104')) RETURNING id",("f104."+naam,))
+            for r_ in rollen: con.execute("INSERT INTO authorization_grant(user_id,role_code) VALUES (%s,%s)",(gid,r_))
+            con.execute("INSERT INTO personnel_qualification(user_id,qualification_code,valid_from) VALUES (%s,'test_training','2026-01-01')",(gid,))
+            u[naam]=gid
+        ops={n:val("INSERT INTO operator(naam,actief,gebruiker_id) VALUES (%s,true,%s) RETURNING id",("F104 "+n,u[n])) for n in u}
+        rec=val("INSERT INTO master_recipe(product_id,code,created_by) VALUES (%s,'F104-MBR',%s) RETURNING id",(w_prod,owner))
+        ver=val("INSERT INTO master_recipe_version(master_recipe_id,revision,name,created_by) VALUES (%s,1,'Fictief',%s) RETURNING id",(rec,owner))
+        el={}
+        el["P"]=val("INSERT INTO recipe_procedural_element(recipe_version_id,kind,code,name,position) VALUES (%s,'procedure','P','Procedure',1) RETURNING id",(ver,))
+        el["UP"]=val("INSERT INTO recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES (%s,%s,'procedure','unit_procedure','UP','Eenheid',1) RETURNING id",(ver,el["P"]))
+        el["OP"]=val("INSERT INTO recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES (%s,%s,'unit_procedure','operation','OP','Operatie',1) RETURNING id",(ver,el["UP"]))
+        # Receptvolgorde wijkt af van de productroute: PH1 in de tweede stap, PH2 in de eerste; PH3 facultatief.
+        for i,(code,stap,verplicht) in enumerate((("PH1",st2,True),("PH2",st1,True),("PH3",st3,False))):
+            el[code]=val("INSERT INTO recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position,required) VALUES (%s,%s,'operation','phase',%s,%s,%s,%s) RETURNING id",(ver,el["OP"],code,code,i+1,verplicht))
+            con.execute("INSERT INTO recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam) SELECT %s,%s,s.id,s.code,s.naam FROM processtap s WHERE s.id=%s",(ver,el[code],stap))
+        con.execute("INSERT INTO recipe_formula(recipe_version_id,reference_quantity,reference_unit,reference_unit_id) VALUES (%s,1000,'kg',%s)",(ver,w_kg))
+        con.execute("INSERT INTO recipe_lot_rule(recipe_version_id,nominal_batch_count,deviation_approval_required) VALUES (%s,3,true)",(ver,))
+        con.execute("SET LOCAL session_replication_role = replica")
+        con.execute("UPDATE master_recipe_version SET lifecycle_status='released' WHERE id=%s",(ver,))
+        rel=val("INSERT INTO recipe_release(master_recipe_id,recipe_version_id,round_id,effective_from,released_at,released_by,reason) VALUES (%s,%s,gen_random_uuid(),'2026-01-01 00:00+01','2026-01-01 00:00+01',%s,'Fictief') RETURNING id",(rec,ver,owner))
+        con.execute("SET LOCAL session_replication_role = origin")
+        proof={n:val("SELECT session_proof FROM execution_session_login(%s,'fictief-f104',NULL)",("f104."+n,)) for n in u}
+        def als(n):
+            con.execute("SET LOCAL ROLE mes_app")
+            if n in u: con.execute("SELECT execution_bind_transaction(%s,%s)",(proof[n],u[n]))
+            else: bind1174(n)
+        def doe(n,sql,p=()):
+            als(n)
+            try: return val(sql,p)
+            finally: con.execute("RESET ROLE")
+        def d104(n,label,sql,p,bevat,state=None):
+            con.execute("SAVEPOINT f104")
+            try:
+                if n: als(n)
+                faalt(label,sql,p,bevat=bevat,sqlstate=state)
+            finally:
+                con.execute("ROLLBACK TO SAVEPOINT f104"); con.execute("RELEASE SAVEPOINT f104"); con.execute("RESET ROLE")
+        als("planner")
+        o=val("SELECT planning_order_create(%s,3000,%s,'2027-11-30 06:00+01',5,NULL,'')",(w_prod,w_kg))["id"]
+        con.execute("SELECT planning_order_release(%s,0)",(o,))
+        wr=val("SELECT planning_request_create(%s,%s,%s,3,'')",(o,w_hal,rel))["id"]
+        jg=[val("SELECT planning_job_create(%s,%s,1000,%s,now()-interval '1 hour',now()+interval '7 hours',%s)",(wr,rel,w_kg,i+1))["id"] for i in range(3)]
+        bind1174("supervisor")
+        val("SELECT work_release_confirmed(gen_random_uuid(),%s::uuid[],%s::uuid[],false,NULL,NULL,'fictief-f119')",(jg,jg))
+        con.execute("RESET ROLE")
+        ba,bb,bc=(val("SELECT batch_id FROM job_order WHERE id=%s",(j,)) for j in jg)
+        nr=lambda b: val("SELECT batchnummer FROM batch WHERE id=%s",(b,))
+        rt=con.execute("SELECT s.code,r.plek,r.required FROM batch_route(%s) r JOIN processtap s ON s.id=r.processtap_id ORDER BY r.plek",(ba,)).fetchall()
+        check("F6-104-A01 batch met Control Recipe volgt de receptvolgorde, facultatieve fase zichtbaar",rt==[(st2code,1,True),(st1code,2,True),(st3code,3,False)],str(rt))
+        wv=lambda code: [x[0] for x in con.execute("SELECT nummer FROM werkvoorraad(%s)",(code,)).fetchall()]
+        check("F6-104-A02 werkvoorraad: de eerste receptstap staat klaar, de eerste productstap niet",nr(ba) in wv(st2code) and nr(ba) not in wv(st1code))
+        def start(stap,b):  # batchstart vraagt een persoonlijk bewijs (job order naar in_execution)
+            con.execute("SELECT execution_bind_transaction(%s,%s)",(proof["op1"],u["op1"]))
+            return val("INSERT INTO stapregistratie(processtap_id,batch_id,poging,pc_id,operator_id) VALUES (%s,%s,1,%s,%s) RETURNING id",(stap,b,pc,ops["op1"]))
+        d104(None,"F6-104-A03 start in de eerste productstap geweigerd (niet de eerste receptstap)",
+             "INSERT INTO stapregistratie(processtap_id,batch_id,poging,pc_id,operator_id) VALUES (%s,%s,1,%s,%s)",(st1,ba,pc,ops["op1"]),"begin met "+st2code)
+        def klaar(reg):
+            con.execute("SELECT execution_bind_transaction(%s,%s)",(proof["op1"],u["op1"]))
+            con.execute("UPDATE stapregistratie SET afgerond_op=clock_timestamp(),afgerond_door=%s,status='afgerond' WHERE id=%s",(ops["op1"],reg))
+            con.execute("SELECT set_config('fabriek.execution_proof','',true)")
+        def doorloop(b):
+            klaar(start(st2,b)); klaar(start(st1,b))
+        doorloop(ba)
+        check("F6-104-A04 na de verplichte receptstappen: voltooid en klaar voor een lot, zonder facultatieve fase",
+              val("SELECT status FROM job_order WHERE id=%s",(jg[0],))=="completed" and val("SELECT batch_klaar_voor_lot(%s)",(ba,)))
+        check("F6-104-A05 batch met Control Recipe staat niet in de PoC-lijst van de lotstap",
+              nr(ba) not in wv(val("SELECT code FROM processtap WHERE is_lot_stap AND actief")))
+        doorloop(bb)
+        pv=val("SELECT work_request_lot_preview(%s)",(wr,))
+        check("F6-104-B01 work request met een lopende job order kan nog geen lot vormen",pv["blockers"]==["job_orders_open"] and pv["approval_required"] is True,str(pv))
+        cand=[x for x in doe("op1","SELECT work_request_lot_candidates()") if x["work_request_id"]==str(wr)]
+        check("F6-104-B01 lotstap toont het work request met de voltooide batches",len(cand)==1 and [b["ready"] for b in cand[0]["batches"]]==[True,True,False])
+        fl="SELECT work_request_form_lot(%s,%s,%s,%s,%s,%s,%s,%s)"
+        gid=lambda: val("SELECT gen_random_uuid()")
+        d104("op1","F6-104-B02 lotvorming geweigerd zolang een job order loopt",fl,(gid(),wr,"L-2026-8101",None,None,pc,ops["op1"],gid()),"lopen nog job orders","55000")
+        bind1174("supervisor")
+        jc=val("SELECT change_no FROM job_order WHERE id=%s",(jg[2],))
+        con.execute("SELECT work_release_cancel_confirmed(%s,%s,'Fictief: niet meer nodig','fictief-f119')",(jg[2],jc))
+        con.execute("RESET ROLE")
+        d104("op1","F6-104-B03 afwijkend aantal zonder reden geweigerd",fl,(gid(),wr,"L-2026-8101",None,None,pc,ops["op1"],gid()),"2 batches in plaats van 3","22023")
+        d104("op1","F6-104-B04 recept eist goedkeuring: operator vormt het afwijkende lot niet",fl,(gid(),wr,"L-2026-8101","Fictief: één batch vervallen",None,pc,ops["op1"],gid()),"ploegleider","42501")
+        check("F6-104-B04 verkeerd wachtwoord: geen lot",doe("sup",fl,(gid(),wr,"L-2026-8101","Fictief: één batch vervallen","fout",pc,ops["sup"],gid()))=={"status":"denied"}
+              and val("SELECT status FROM work_request WHERE id=%s",(wr,))=="planned")
+        lid,reg=gid(),gid()
+        r_=doe("sup",fl,(lid,wr,"L-2026-8101","Fictief: één batch vervallen","fictief-f104",pc,ops["sup"],reg))
+        check("F6-104-B05 ploegleider vormt het lot met reden en wachtwoord",r_=={"status":"formed","lot_id":str(lid),"batch_count":2,"deviation":True},str(r_))
+        x=con.execute("SELECT nominal_batch_count,actual_batch_count,deviation_reason,approved_by,jsonb_array_length(composition),lot_route FROM lot_control_recipe WHERE lot_id=%s",(lid,)).fetchone()
+        check("F6-104-B06 lot-Control Recipe: norm, werkelijk aantal, reden, goedkeuring, samenstelling en lotroute",
+              x[:5]==(3,2,"Fictief: één batch vervallen",u["sup"],2) and len(x[5])>0,str(x))
+        check("F6-104-B07 batches in het lot, work request gevormd met historie, lotstap geopend",
+              val("SELECT count(*) FROM batch WHERE lot_id=%s AND status='in_lot'",(lid,))==2
+              and con.execute("SELECT status,lot_id FROM work_request WHERE id=%s",(wr,)).fetchone()==("lot_formed",lid)
+              and val("SELECT to_status FROM work_request_status_history WHERE work_request_id=%s ORDER BY change_no DESC LIMIT 1",(wr,))=="lot_formed"
+              and val("SELECT status FROM stapregistratie WHERE id=%s",(reg,))=="open")
+        check("F6-104-B08 herhaald verzoek: vastgelegde uitkomst",doe("sup",fl,(lid,wr,"L-2026-8101","Fictief: één batch vervallen","fictief-f104",pc,ops["sup"],reg))["status"]=="replayed")
+        d104(None,"F6-104-B09 lot-Control Recipe onveranderlijk","UPDATE lot_control_recipe SET deviation_reason='x' WHERE lot_id=%s",(lid,),"onveranderlijk","55000")
+        d104(None,"F6-104-B10 work request niet buiten de lotstap op gevormd","UPDATE work_request SET status='cancelled',change_no=change_no+1 WHERE id=%s",(wr,),"onveranderlijk","55000")
+        d104(None,"F6-104-B11 PoC-lotvorming weigert batches met Control Recipe",
+             "SELECT maak_lot('L-2026-8102',ARRAY[%s,%s,%s,%s]::uuid[],%s,%s)",(ba,bb,bc,ba,pc,ops["op1"]),"work request","55000")
+        rd=doe("sup","SELECT lot_control_recipe_read('L-2026-8101')")
+        check("F6-104-B12 lot-Control Recipe leesbaar voor wie het lot mag zien",rd and rd["actual_batch_count"]==2 and rd["approved_by"]=="f104.sup",str(rd))
+    finally:
+        con.execute("ROLLBACK")
+        con.execute("RESET ROLE")
+
+    print("\n#147 (0186): Batches plannen en lotvoorstellen maken geen nieuw werk meer (D130/L4)")
+    check("F6-147-00 weigerfunctie niet uitvoerbaar voor de app",not val("SELECT has_function_privilege('mes_app','fabriek.legacy_planning_retired_guard(text)','EXECUTE')"))
+    con.execute("BEGIN")
+    try:
+        prd_a=val("SELECT id FROM product WHERE code='PRD-A'")
+        planner=val("SELECT id FROM gebruiker WHERE gebruikersnaam='mes.planner'")
+        # Eigenaar zonder SET ROLE: fixtures en testdata blijven werken.
+        nrs=[r[0] for r in con.execute("SELECT plan_batches(5,current_date+3,%s,'Fictief F6-147',%s)",(prd_a,planner))]
+        check("F6-147-A01 eigenaar maakt nog plannerbatches (fixture, testdata)",len(nrs)==5)
+        ids=[val("SELECT id FROM batch WHERE batchnummer=%s",(n,)) for n in nrs]
+        vid=val("SELECT bewaar_lot_voorstel(NULL,%s,'Fictief F6-147',%s)",(ids[:4],planner))
+        vnr=val("SELECT nummer FROM lot_voorstel WHERE id=%s",(vid,))
+        check("F6-147-A02 eigenaar maakt nog een lotvoorstel (fixture)",val("SELECT status FROM lot_voorstel WHERE id=%s",(vid,))=="open")
+        aantal=lambda: (val("SELECT count(*) FROM batch"),val("SELECT count(*) FROM lot_voorstel"),val("SELECT count(*) FROM lot_voorstel_batch"))
+        voor=aantal()
+        def f147(label,sql,params=(),bevat="",sqlstate=None):
+            con.execute("SAVEPOINT f147")
+            faalt(label,sql,params,bevat,sqlstate)
+            con.execute("ROLLBACK TO SAVEPOINT f147")
+            con.execute("RELEASE SAVEPOINT f147")
+        # De app (en een eigenaarsessie met SET ROLE mes_app) wordt geweigerd.
+        con.execute("SET ROLE mes_app")
+        proof=val("SELECT session_proof FROM execution_session_login('mes.planner','demo',NULL)")
+        con.execute("SELECT set_config('fabriek.execution_proof',%s,false)",(proof,))
+        try:
+            f147("F6-147-B01 planner plant geen nieuwe batches meer (alleen werkvrijgave)",
+                  "SELECT execution_plan_legacy_batches(1,current_date+3,%s,NULL)",(prd_a,),bevat="alleen bij de werkvrijgave",sqlstate="55000")
+            f147("F6-147-B02 planner maakt geen nieuw lotvoorstel meer",
+                  "SELECT planning_save_legacy_proposal(NULL,%s,NULL)",([ids[1],ids[2],ids[3],ids[4]],),bevat="Lotvoorstellen maken of wijzigen kan niet meer",sqlstate="55000")
+            f147("F6-147-B03 planner wijzigt een open lotvoorstel niet meer",
+                  "SELECT planning_save_legacy_proposal(%s,%s,'anders')",(vid,[ids[1],ids[2],ids[3],ids[4]]),bevat="Lotvoorstellen maken of wijzigen kan niet meer",sqlstate="55000")
+            f147("F6-147-B05 basisfunctie blijft eigenaar-only","SELECT plan_batches(1,current_date,NULL,NULL,NULL)",bevat="permission denied")
+            check("F6-147-B04 niets aangemaakt of gewijzigd",aantal()==voor
+                  and val("SELECT array_agg(batch_id ORDER BY batch_id) FROM lot_voorstel_batch WHERE voorstel_id=%s",(vid,))==sorted(ids[:4]))
+            con.execute("SELECT execution_cancel_planned_batch(%s,'Fictief: order vervallen')",(nrs[4],))
+            check("F6-147-C01 bestaande plannerbatch kan nog vervallen",val("SELECT status FROM batch WHERE id=%s",(ids[4],))=="vervallen")
+            con.execute("UPDATE batch SET geplande_dag=current_date+4 WHERE id=%s",(ids[3],))
+            check("F6-147-C02 bestaande plannerbatch kan nog naar een andere dag",val("SELECT geplande_dag=current_date+4 FROM batch WHERE id=%s",(ids[3],)))
+            check("F6-147-C03 open lotvoorstel kan nog vervallen",val("SELECT planning_cancel_legacy_proposal(%s)",(vnr,))==vid
+                  and val("SELECT status FROM lot_voorstel WHERE id=%s",(vid,))=="vervallen")
+        finally:
+            con.execute("RESET fabriek.execution_proof")
+            con.execute("RESET ROLE")
+        vrijgave=val("SELECT pg_get_functiondef('fabriek.work_release_confirmed(uuid,uuid[],uuid[],boolean,text,timestamptz,text)'::regprocedure)")
+        check("F6-147-B06 werkvrijgave maakt haar eigen batches, buiten plan_batches om",
+              "INSERT INTO batch(" in vrijgave and "plan_batches" not in vrijgave)
     finally:
         con.execute("ROLLBACK")
         con.execute("RESET ROLE")

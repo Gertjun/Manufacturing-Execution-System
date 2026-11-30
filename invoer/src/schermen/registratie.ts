@@ -1,16 +1,28 @@
 // Het invulformulier van één stapregistratie. Het formulier wordt opgebouwd
 // uit de velden die bij de stap zijn ingesteld.
 import { GeenVerbinding, stuur } from "../api";
-import { berekenMarkering, leesGetal, markeringTekst, toonGetal } from "../markering";
+import { leesGetal, markeringTekst, markeringVoorVeld, toonGetal } from "../markering";
 import { drukEtikettenAf, FORMATEN, type EtiketInfo, type Formaat } from "../../../gedeeld/etiket";
-import { beslisKeuring, corrigeer, corrigeerGrondstof, losConflictOp, registratie, rondAf, slaGrondstoffenOp, slaWaardenOp, stappen, type GrondstofInvoer, type Invoer } from "../registraties";
+import { beslisKeuring, bevestigInstructie, corrigeer, corrigeerGrondstof, losConflictOp, registratie, rondAf, slaGrondstoffenOp, slaWaardenOp, stappen, type GrondstofInvoer, type Invoer } from "../registraties";
 import { sessie } from "../sessie";
 import { heeftProductRecht, rechtenOnline } from "../rechten";
 import { heeftWachtende, opStatus } from "../wachtrij";
-import type { Conflict, Markering, Registratie, VeldMetWaarde } from "../types";
+import type { Conflict, Instructie, Markering, Registratie, VeldMetWaarde } from "../types";
 import { bevestig, bezigBij, h, laden, melding, tijd, toon, vastHouden, vraag } from "../ui";
 
+/** Receptwaarden (Control Recipe, #120.7): wat moest; apart van wat de operator registreert. */
+function receptTekst(v: VeldMetWaarde): string {
+  const r = v.recept!;
+  const e = v.eenheid ? ` ${v.eenheid}` : "";
+  const getal = (n: number | null) => toonGetal(n, v.decimalen);
+  const bereik = (naam: string, min: number | null, max: number | null) =>
+    min !== null && max !== null ? `${naam} ${getal(min)} tot ${getal(max)}${e}` : max !== null ? `${naam} maximaal ${getal(max)}${e}` : min !== null ? `${naam} minimaal ${getal(min)}${e}` : null;
+  return ["Recept:", [r.doelwaarde !== null ? `doel ${getal(r.doelwaarde)}${e}` : null, bereik("procesgrens", r.procesgrens_min, r.procesgrens_max),
+    bereik("tolerantie", r.bediening_min, r.bediening_max), bereik("specificatie", r.specificatie_min, r.specificatie_max)].filter(Boolean).join(", ")].join(" ");
+}
+
 function grensTekst(v: VeldMetWaarde): string {
+  if (v.recept) return receptTekst(v);
   const e = v.eenheid ? ` ${v.eenheid}` : "";
   const delen: string[] = [];
   if (v.grens_min !== null && v.grens_max !== null) delen.push(`Grens ${toonGetal(v.grens_min, v.decimalen)} tot ${toonGetal(v.grens_max, v.decimalen)}${e}`);
@@ -134,6 +146,22 @@ function teken(reg: Registratie) {
   };
   const rijFout = new Map<string, HTMLElement>();
 
+  // #121/U1: instructies uit de Control Recipe; bevestigingsplichtige vóór het afronden.
+  const instructies = reg.control_recipe?.instructies ?? [];
+  const teBevestigen = instructies.filter((i) => i.bevestigen && !i.bevestigd_op).length;
+  const instructieRij = (i: Instructie) => h("div", { class: "instructie" + (i.bevestigen ? " instructie-bevestigen" : "") },
+    h("p", { class: "instructie-tekst" }, i.tekst),
+    h("p", { class: "sub" }, `${i.code}${i.receptfase ? "" : " · geldt voor de hele operatie"}`,
+      i.bevestigd_op ? ` · bevestigd${i.bevestigd_door ? ` door ${i.bevestigd_door}` : ""} ${tijd(i.bevestigd_op)}${i.wacht ? " (nog niet verstuurd)" : ""}` : ""),
+    i.bevestigen && !i.bevestigd_op && opVloer && reg.status === "open"
+      ? h("button", { class: "knop knop-klein", onclick: bezigBij(async () => {
+          reg = await bevestigInstructie(reg, i.code);
+          teken(reg);
+          melding(`Instructie ${i.code} bevestigd`, "ok");
+        }) }, "Gelezen en uitgevoerd")
+      : null);
+  const middelen = reg.control_recipe?.middelen ?? [];
+
   const opslaan = h("button", { class: "knop knop-hoofd", disabled: true }, "Opslaan") as HTMLButtonElement;
   const afronden = h("button", { class: "knop" }, "Stap afronden") as HTMLButtonElement;
   const vrijgeven = h("button", { class: "knop knop-hoofd" }, "Vrijgeven") as HTMLButtonElement;
@@ -190,7 +218,7 @@ function teken(reg: Registratie) {
       const i = invoer.get(v.code)!;
       if (r.invoer) {
         klaar++;
-        const m = berekenMarkering(r.invoer.setting, r.invoer.gemeten, v.grens_min, v.grens_max, v.tolerantie, v.tolerantie_soort);
+        const m = markeringVoorVeld(v, r.invoer.setting, r.invoer.gemeten);
         i.label.replaceChildren(markeringLabel(m));
         i.rij.dataset.markering = m;
       } else {
@@ -206,7 +234,8 @@ function teken(reg: Registratie) {
       ? reg.velden!.filter((v) => vanKwaliteit(v) && v.verplicht && !v.waarde).length
       : reg.velden!.filter((v) => !vanKwaliteit(v) && v.verplicht && !v.waarde).length + (reg.grondstoffen ?? []).filter((g) => g.verplicht && !g.gebruik).length;
     opslaan.disabled = klaar === 0 || half > 0;
-    afronden.disabled = !magAfronden || reg.velden!.some(v => !vanKwaliteit(v) && v.verplicht && !v.waarde) || (reg.grondstoffen ?? []).some(g => g.verplicht && !g.gebruik) || reg.status !== "open";
+    afronden.disabled = !magAfronden || reg.velden!.some(v => !vanKwaliteit(v) && v.verplicht && !v.waarde) || (reg.grondstoffen ?? []).some(g => g.verplicht && !g.gebruik)
+      || teBevestigen > 0 || reg.status !== "open";
     vrijgeven.disabled = !magBeslissen || reg.velden!.some(v => vanKwaliteit(v) && v.verplicht && !v.waarde) || !keuringOpen;
     hint.textContent = isKwaliteit
       ? (half > 0 ? "Vul een geldig getal in" :
@@ -217,6 +246,7 @@ function teken(reg: Registratie) {
       : half > 0 ? (gs.fout ? "Vul bij een grondstof het partijnummer in, en een geldige hoeveelheid" : "Vul bij een procesparameter zowel instelling als gemeten waarde in") :
       klaar > 0 ? `${klaar} ${klaar === 1 ? "invoer" : "invoeren"} klaar om op te slaan${ontbreekt > 0 ? "; de stap afronden kan als alle verplichte velden zijn opgeslagen" : ""}` :
       ontbreekt > 0 ? `Nog ${ontbreekt} ${ontbreekt === 1 ? "veld" : "velden"} in te vullen; daarna kun je de stap afronden` :
+      teBevestigen > 0 && reg.status === "open" ? `Nog ${teBevestigen} ${teBevestigen === 1 ? "instructie" : "instructies"} te bevestigen; daarna kun je de stap afronden` :
       reg.status === "open" ? "Alle velden zijn ingevuld" : "";
   };
 
@@ -352,7 +382,7 @@ function teken(reg: Registratie) {
     const gsKlaar = leesGs().klaar;
     const regels = klaar.map((i) => {
       const v = reg.velden!.find((x) => x.code === i.code)!;
-      const m = berekenMarkering(i.setting, i.gemeten, v.grens_min, v.grens_max, v.tolerantie, v.tolerantie_soort);
+      const m = markeringVoorVeld(v, i.setting, i.gemeten);
       return { i, v, m };
     });
     const afwijkend = regels.filter((r) => r.m !== "ok").length;
@@ -449,6 +479,9 @@ function teken(reg: Registratie) {
         {},
         h("p", { class: "sub" }, h("a", { href: `#/stap/${reg.stapcode}` }, reg.stapnaam)),
         h("h1", { class: "getal" }, reg.batchnummer ?? reg.lotnummer),
+        reg.control_recipe ? h("p", { class: "sub control-recipe" }, `Control Recipe ${reg.control_recipe.code} · revisie ${reg.control_recipe.revisie}`
+          + (reg.control_recipe.baseline === "change" ? " (gewijzigd)" : "")
+          + (reg.control_recipe.actuele_revisie !== reg.control_recipe.revisie ? ` · actuele revisie ${reg.control_recipe.actuele_revisie}` : "")) : null,
         h(
           "p",
           { class: "sub" },
@@ -462,6 +495,8 @@ function teken(reg: Registratie) {
           ? h("p", { class: "overname" }, `Je maakt de stap af die ${reg.operator} startte. Wat jij invult en het afronden staan op jouw naam.`)
           : null,
         reg.herbewerking_start ? h("p", { class: "waarschuwing" }, `Herbewerking: ${reg.reden}`) : null,
+        reg.control_recipe?.vastgehouden ? h("p", { class: "waarschuwing" }, "De ploegleider houdt deze batch vast. Deze stap kun je afronden; een volgende stap start pas na vrijgeven.") : null,
+        middelen.length ? h("p", { class: "sub" }, "Middel: ", middelen.map((m) => `${m.middel}${m.status === "blocked" ? " (geblokkeerd)" : ""}`).join(", ")) : null,
         reg.nageleverd_door ? h("p", { class: "sub" }, `Nageleverd van papier door ${reg.nageleverd_door}: ${reg.nageleverd_reden ?? ""}`) : null,
         reg.status === "afgebroken" ? h("p", { class: "waarschuwing" }, reg.reden ?? "Afgebroken") : null,
         reg.conflicten?.length
@@ -472,6 +507,8 @@ function teken(reg: Registratie) {
       h("div", { class: "kop-rechts" }, statusLabel, keuringLabel,
         h("button", { class: "knop knop-klein", onclick: () => etiketPrinten(reg.batchnummer ?? reg.lotnummer!, reg.niveau === "batch" ? "batch" : "lot") }, "Etiket printen")),
     ),
+    instructies.length ? h("h2", { class: "tussenkop-invoer" }, "Instructies") : null,
+    instructies.length ? h("div", { class: "instructies" }, instructies.map(instructieRij)) : null,
     h("div", { class: "formulier" }, velden),
     grondstoffen.length ? h("h2", { class: "tussenkop-invoer" }, "Grondstoffen") : null,
     grondstoffen.length ? h("div", { class: "formulier" }, grondstoffen) : null,

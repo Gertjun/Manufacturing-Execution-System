@@ -1,10 +1,21 @@
 import { Type } from "@fastify/type-provider-typebox";
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
-import { requiresGlobalExecutionRead } from "../modules/authorization/access.js";
+import { personalSession, requiresGlobalExecutionRead } from "../modules/authorization/access.js";
+import { persoonlijkeTransactie } from "../auth.js";
 import { lees } from "../db.js";
 import { RegistratieKort, REGISTRATIE_SQL, StapCode } from "./schemas.js";
 
 const routes: FastifyPluginAsyncTypebox = async (app) => {
+  // #122 (D129): offline werkpakket voor de ingelogde persoon: vrijgegeven en gestarte batches met Control Recipe
+  // binnen scope, met receptwaarden, instructies en middelen per stap en "offline geldig tot" (hoogstens 12 uur).
+  app.get("/werkpakket", {
+    preHandler: personalSession,
+    schema: { tags: ["werkvoorraad"], description: "Offline werkpakket (D129 V1/V2). De pc bewaart het tot afmelden; de server blijft leidend bij synchronisatie.",
+      response: { 200: Type.Object({ version: Type.Integer(), issued_at: Type.String(), offline_valid_until: Type.String(),
+        batches: Type.Array(Type.Object({}, { additionalProperties: true })) }) } },
+  }, async (req) => persoonlijkeTransactie(app.db, req, async (tx) =>
+    (await tx.query("SELECT fabriek.production_execution_package() AS data")).rows[0].data));
+
   // Per stap: hoeveel staat er open en hoeveel staat klaar.
   app.get(
     "/",

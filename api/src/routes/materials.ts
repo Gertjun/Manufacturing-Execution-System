@@ -93,6 +93,30 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
     return reply.code(201).send(result as { id: string });
   });
 
+  // #142 (D127/R2): dichtheid en molmassa per materiaalversie, met eenheid, condities en bron.
+  const PropertyKind = Type.Union([Type.Literal("density"), Type.Literal("molar_mass")]);
+  const Eigenschap = Type.Object({ id: Id, material_version_id: Id, material_code: Type.String(), material_revision: Type.Integer(), property_kind: PropertyKind,
+    revision: Type.Integer({ minimum: 1 }), value: Type.String(), unit_id: Id, symbol: Type.String(), conditions: Type.String(), source_reference: Type.String(),
+    created_by: Type.String(), created_at: Type.String() });
+  app.get("/properties", {
+    preHandler: personalSession,
+    schema: { tags: ["materialen"], response: { 200: Type.Array(Eigenschap) } },
+  }, async req => persoonlijkeTransactie(app.db, req, async tx => (await tx.query("SELECT material_property_list() AS data")).rows[0].data));
+  app.post("/versions/:id/properties", {
+    preHandler: personalSession,
+    schema: { tags: ["materialen"], params: Type.Object({ id: Id }), body: Type.Object({
+      property_kind: PropertyKind, expected_revision: Type.Integer({ minimum: 0, maximum: 2147483646 }),
+      value: Type.String({ minLength: 1, maxLength: 40, pattern: "^[0-9]{1,20}(\\.[0-9]{1,12})?$" }), unit_id: Id,
+      conditions: Type.String({ minLength: 1, maxLength: 500, pattern: "\\S" }), source_reference: Type.String({ minLength: 1, maxLength: 500, pattern: "\\S" }),
+    }, { additionalProperties: false }), response: { 201: Type.Object({ id: Id, revision: Type.Integer({ minimum: 1 }) }) } },
+  }, async (req, reply) => {
+    const b = req.body;
+    const result = await persoonlijkeTransactie(app.db, req, async tx =>
+      (await tx.query("SELECT material_property_append($1,$2,$3,$4,$5,$6,$7) AS data",
+        [req.params.id,b.property_kind,b.expected_revision,b.value,b.unit_id,b.conditions,b.source_reference])).rows[0].data);
+    return reply.code(201).send(result);
+  });
+
 };
 
 export default routes;

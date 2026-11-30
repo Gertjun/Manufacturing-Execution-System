@@ -1,7 +1,7 @@
 import { personalSession, requireTransactionPermission } from "../modules/authorization/access.js";
 import { Type } from "@fastify/type-provider-typebox";
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
-import { invoerContext, invoerTransactie } from "../auth.js";
+import { apparaatMoment, invoerContext, invoerTransactie } from "../auth.js";
 import { lees, type Db, type Tx } from "../db.js";
 import { ApiFout, niet } from "../fouten.js";
 import { BatchNummer, LotNummer, RegistratieDetail, RegistratieKort, REGISTRATIE_SQL, StapCode, NulGetal } from "./schemas.js";
@@ -9,6 +9,14 @@ import { BatchNummer, LotNummer, RegistratieDetail, RegistratieKort, REGISTRATIE
 const intussenGewijzigd = () => new ApiFout(409, "Dit is intussen door iemand anders gewijzigd; bekijk de stap opnieuw");
 
 const Id = Type.Object({ id: Type.String({ format: "uuid" }) });
+
+type Getal = number | null;
+interface ControlRecipeProjectie { code: string; revision: number; baseline: string; current_revision: number;
+  fields: { veld_code: string; parameter_code: string; target_value: Getal; operating_lower: Getal; operating_upper: Getal; process_lower: Getal;
+    process_upper: Getal; specification_lower: Getal; specification_upper: Getal; statistical_lower: Getal; statistical_upper: Getal }[];
+  instructions?: { code: string; element_code: string; phase: boolean; text: string; confirmation_required: boolean;
+    confirmed_at: string | null; confirmed_by_name: string | null }[];
+  equipment?: { requirement_code: string; equipment_code: string; status: string }[]; held?: boolean }
 
 export async function registratieDetail(db: Db, id: string) {
   const [reg] = await lees(db, `${REGISTRATIE_SQL} WHERE r.id = $1`, [id]);
@@ -54,7 +62,32 @@ export async function registratieDetail(db: Db, id: string) {
     [id],
   );
   const conflicten = await lees(db, `${CONFLICT_SQL} WHERE c.stapregistratie_id = $1 AND c.status = 'open' ORDER BY c.ontvangen_op`, [id]);
-  return { ...reg, velden, grondstoffen, keuring: keuring ?? null, conflicten };
+  // #120.7 (D124/C2): voor een batch met Control Recipe gelden voor gekoppelde velden de receptwaarden
+  // van de revisie van deze registratie. Receptwaarden staan apart (recept); de meting houdt haar eigen
+  // vastgelegde grenzen. Oudere invoerschermen negeren de extra velden (D18).
+  const [cr] = await lees<{ data: ControlRecipeProjectie | null }>(db, "SELECT control_recipe_registration($1) AS data", [id]);
+  const projectie = cr?.data ?? null;
+  if (projectie) {
+    for (const v of velden as Record<string, unknown>[]) {
+      const f = projectie.fields.find(x => x.veld_code === v.code);
+      if (!f) continue;
+      v.recept = { parameter: f.parameter_code, doelwaarde: f.target_value, bediening_min: f.operating_lower, bediening_max: f.operating_upper,
+        procesgrens_min: f.process_lower, procesgrens_max: f.process_upper, specificatie_min: f.specification_lower, specificatie_max: f.specification_upper,
+        regelgrens_min: f.statistical_lower, regelgrens_max: f.statistical_upper };
+      if (v.waarde === null) {
+        const proces = f.process_lower !== null || f.process_upper !== null;
+        v.grens_min = proces ? f.process_lower : f.specification_lower;
+        v.grens_max = proces ? f.process_upper : f.specification_upper;
+        v.tolerantie = null; v.tolerantie_soort = "absoluut";
+      }
+    }
+  }
+  const control_recipe = projectie ? { code: projectie.code, revisie: projectie.revision, baseline: projectie.baseline, actuele_revisie: projectie.current_revision,
+    instructies: (projectie.instructions ?? []).map(i => ({ code: i.code, element: i.element_code, receptfase: i.phase, tekst: i.text,
+      bevestigen: i.confirmation_required, bevestigd_op: i.confirmed_at, bevestigd_door: i.confirmed_by_name })),
+    middelen: (projectie.equipment ?? []).map(e => ({ eis: e.requirement_code, middel: e.equipment_code, status: e.status })),
+    vastgehouden: projectie.held ?? false } : null;
+  return { ...reg, velden, grondstoffen, keuring: keuring ?? null, conflicten, control_recipe };
 }
 
 /** Open conflicten met wat er nu staat en wat er als tweede binnenkwam (#85, D75). */
@@ -269,6 +302,34 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       await invoerTransactie(app.db, req, async (tx) => {
         await registrationPermission(tx, req.user.sub, req.params.id, "execution.complete");
         await tx.query("SELECT execution_step_complete($1, $2, $3)", [req.params.id, operatorId, pcId]);
+      });
+      return (await registratieDetail(app.db, req.params.id)) as never;
+    },
+  );
+
+  // #121/U1: bevestiging van een instructie uit de Control Recipe, met de tekst zoals getoond. Mag in de
+  // offline wachtrij (vóór het afronden); hetzelfde id geeft de vastgelegde bevestiging terug.
+  app.post(
+    "/:id/instructies",
+    {
+      preHandler: personalSession,
+      schema: {
+        tags: ["registraties"],
+        params: Id,
+        body: Type.Object({
+          id: Type.String({ format: "uuid" }),
+          code: Type.String({ minLength: 1, maxLength: 100 }),
+          tekst: Type.String({ minLength: 1, maxLength: 4000 }),
+        }, { additionalProperties: false }),
+        response: { 200: RegistratieDetail },
+      },
+    },
+    async (req) => {
+      const { pcId, operatorId } = await invoerContext(app.db, req);
+      await invoerTransactie(app.db, req, async (tx) => {
+        await registrationPermission(tx, req.user.sub, req.params.id, "execution.record");
+        await tx.query("SELECT control_recipe_instruction_confirm($1,$2,$3,$4,$5,$6,$7)",
+          [req.body.id, req.params.id, req.body.code, req.body.tekst, apparaatMoment(req), operatorId, pcId]);
       });
       return (await registratieDetail(app.db, req.params.id)) as never;
     },

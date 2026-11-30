@@ -75,7 +75,7 @@ export async function afgeschermdeActies(): Promise<number> {
 // correcties, feedback of wachtwoorden via de wachtrij.
 function toegestaanOffline(pad: string): boolean {
   return ["/registraties","/batches","/lots","/stilstand","/overdracht"].includes(pad)
-    || /^\/registraties\/[0-9a-f-]{36}\/(waarden|grondstoffen|afronden)$/i.test(pad)
+    || /^\/registraties\/[0-9a-f-]{36}\/(waarden|grondstoffen|instructies|afronden)$/i.test(pad)
     || /^\/stilstand\/[0-9a-f-]{36}\/einde$/i.test(pad);
 }
 function bevatGeheim(body: unknown): boolean {
@@ -109,7 +109,7 @@ export function controleerOfflineActie(actie: NieuweActie, context?: Context): v
     product = reg.product;
     if (actie.pad === "/lots") vereisten.push("execution.lot.create");
     else if (actie.pad === "/registraties" && context?.startRecht) vereisten.push(context.startRecht);
-    else if (actie.pad.endsWith("/grondstoffen")) vereisten.push("execution.record");
+    else if (actie.pad.endsWith("/grondstoffen") || actie.pad.endsWith("/instructies")) vereisten.push("execution.record");
     else if (actie.pad.endsWith("/afronden")) vereisten.push("execution.complete");
     else if (actie.pad.endsWith("/waarden")) {
       const waarden = (actie.body as { waarden?: { veldcode: string }[] } | undefined)?.waarden;

@@ -8,8 +8,12 @@ import { bouwApp, startpagina, type App } from "../src/app.js";
 import { maakPool, controleerRuntimeRechten, type Db } from "../src/db.js";
 
 const DB_URL = process.env.TEST_DATABASE_URL ?? "postgres://postgres@localhost/batchgui?host=/tmp&port=5433";
-// De applicatie zelf draait als mes_app (beperkte rechten, zie db/rechten.sql) als deze is gezet.
-const APP_DB_URL = process.env.TEST_APP_DATABASE_URL ?? DB_URL;
+// De applicatie zelf draait altijd als mes_app (beperkte rechten, zie db/rechten.sql; D24). Zonder die
+// verbinding draait de app als eigenaar en gelden eigenaar-only-regels niet (#153): dan niet testen.
+const APP_DB_URL = process.env.TEST_APP_DATABASE_URL;
+if (!APP_DB_URL || APP_DB_URL === DB_URL) {
+  throw new Error("Stel TEST_APP_DATABASE_URL in op de beperkte mes_app-testverbinding, los van TEST_DATABASE_URL (D24, #153)");
+}
 
 let app: App;
 let beheerDb: Db; // schema laden en testgegevens klaarzetten
@@ -27,10 +31,34 @@ async function verzoek(methode: string, pad: string, token?: string, body?: unkn
   return { status: r.statusCode, body: r.body ? JSON.parse(r.body) : null };
 }
 
+/** Bestaande (historische) batch zoals de vóór D124/C4 gesloten operatorroute hem maakte; fictieve fixture (D97). */
+async function bestaandeBatch(batchnummer: string, id?: string, gebruiker?: string): Promise<void> {
+  await beheerDb.query(`INSERT INTO fabriek.batch(id,batchnummer,bron,aangemaakt_door) VALUES (coalesce($1::uuid,gen_random_uuid()),$2,'operator',
+    (SELECT o.id FROM fabriek.operator o JOIN fabriek.gebruiker g ON g.id=o.gebruiker_id WHERE g.gebruikersnaam=$3))`, [id ?? null, batchnummer, gebruiker ?? null]);
+}
+
 async function login(naam: string, pc?: string): Promise<string> {
   const r = await verzoek("POST", "/auth/login", undefined, { gebruikersnaam: naam, wachtwoord: "demo", pc });
   assert.equal(r.status, 200, JSON.stringify(r.body));
   return r.body.token;
+}
+
+/** D130/L4 (#147): plannerbatches en lotvoorstellen ontstaan niet meer via de app. Bestaande
+ * dagplanning blijft getest met eigenaarfixtures (fictief, zoals tools/genereer_testdata.py). */
+async function planFixture(aantal: number, dag: string, productId: string | null = null, opmerking: string | null = null): Promise<string[]> {
+  const { rows } = await beheerDb.query(
+    "SELECT fabriek.plan_batches($1, $2::date, $3, $4, (SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam = 'planner1')) AS nr",
+    [aantal, dag, productId, opmerking]);
+  return rows.map((r) => r.nr as string);
+}
+async function voorstelFixture(batchnummers: string[], opmerking: string | null = null): Promise<number> {
+  const { rows: [v] } = await beheerDb.query(
+    `SELECT fabriek.bewaar_lot_voorstel(NULL,
+       (SELECT array_agg(b.id ORDER BY array_position($1::text[], b.batchnummer)) FROM fabriek.batch b WHERE b.batchnummer = ANY($1::text[])),
+       $2, (SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam = 'planner1')) AS id`,
+    [batchnummers, opmerking]);
+  const { rows: [n] } = await beheerDb.query("SELECT nummer FROM fabriek.lot_voorstel WHERE id = $1", [v.id]);
+  return n.nummer as number;
 }
 
 /** Normale fictieve waarden voor alle velden van een registratie. */
@@ -92,13 +120,14 @@ before(async () => {
   await beheerDb.query(readFileSync(new URL("../../db/rechten.sql", import.meta.url), "utf8"));
   // De meeste tests zijn van vóór de keuring (#64): daar meet de operator alles. De keuring heeft een eigen test.
   await beheerDb.query("UPDATE fabriek.veld SET gemeten_door = 'productie' WHERE processtap_id IN (SELECT id FROM fabriek.processtap WHERE soort = 'proces')");
-  db = APP_DB_URL === DB_URL ? beheerDb : maakPool(APP_DB_URL);
+  db = maakPool(APP_DB_URL);
+  await controleerRuntimeRechten(db); // de app-verbinding is aantoonbaar de beperkte login (#153)
   app = await bouwApp({ db, jwtGeheim: "test-geheim-dat-lang-genoeg-is-0123456789" });
 });
 
 after(async () => {
   if (app) await app.close();
-  if (db && db !== beheerDb) await db.end();
+  if (db) await db.end();
   if (beheerDb) await beheerDb.end();
 });
 
@@ -255,9 +284,13 @@ describe("productie van batch tot lot", () => {
     assert.equal((await verzoek("POST", "/batches", op, { batchnummer: "batch-1" })).status, 400);
   });
 
-  test("dubbel batchnummer geeft 409", async () => {
-    assert.equal((await verzoek("POST", "/batches", op, { batchnummer: "B-2026-0100" })).status, 201);
+  test("ongeplande batch aanmaken is gesloten (D98/D124 C4), ook voor een bestaand nummer", async () => {
+    await bestaandeBatch("B-2026-0100");
     assert.equal((await verzoek("POST", "/batches", op, { batchnummer: "B-2026-0100" })).status, 409);
+    const nieuw = await verzoek("POST", "/batches", op, { batchnummer: "B-2026-0101" });
+    assert.equal(nieuw.status, 409); assert.match(nieuw.body.fout, /gesloten/);
+    const { rows: [n] } = await beheerDb.query("SELECT count(*)::int AS n FROM fabriek.batch WHERE batchnummer='B-2026-0101'");
+    assert.equal(n.n, 0, "geen omzeiling via de oude API");
   });
 
   test("databaseregel komt als leesbare melding terug (422)", async () => {
@@ -285,7 +318,7 @@ describe("productie van batch tot lot", () => {
   test("een gestarte stap overnemen: een ander rondt af op een andere pc (#55)", async () => {
     const a = await login("operator.a", "PC-01");
     const b = await login("operator.b", "PC-03");
-    assert.equal((await verzoek("POST", "/batches", a, { batchnummer: "B-2026-0955" })).status, 201);
+    await bestaandeBatch("B-2026-0955");
     const start = await verzoek("POST", "/registraties", a, { stapcode: "PS1", batchnummer: "B-2026-0955" });
     assert.equal(start.status, 201);
     // Een tweede start (bijv. uit de wachtrij van een pc die offline was) zegt wie hem startte.
@@ -306,7 +339,7 @@ describe("productie van batch tot lot", () => {
   });
 
   test("nainvoeren na papier: ploegleider wel, operator niet (#75)", async () => {
-    assert.equal((await verzoek("POST", "/batches", op, { batchnummer: "B-2026-0956" })).status, 201);
+    await bestaandeBatch("B-2026-0956");
     const k = await verzoek("GET", "/nalevering/keuzes", pl);
     assert.equal(k.status, 200);
     assert.equal((await verzoek("GET", "/nalevering/keuzes", op)).status, 403);
@@ -395,7 +428,7 @@ describe("productie van batch tot lot", () => {
   test("vier batches doorlopen PS1-PS15 en worden een lot", async () => {
     await doorloop(op, "B-2026-0100", "batch", 2, 15);
     for (const nr of ["B-2026-0101", "B-2026-0102", "B-2026-0103", "B-2026-0104"]) {
-      assert.equal((await verzoek("POST", "/batches", op, { batchnummer: nr })).status, 201);
+      await bestaandeBatch(nr);
       await doorloop(op, nr, "batch", 1, 15);
     }
     const gereed = await verzoek("GET", "/batches?gereedVoorLot=true", op);
@@ -497,7 +530,7 @@ describe("productie van batch tot lot", () => {
     assert.equal((await verzoek("PATCH", "/beheer/velden/S2.2", bh, { gemeten_door: "kwaliteit" })).status, 200);
     const cfg = await verzoek("GET", "/config/stappen", op);
     assert.equal(cfg.body.find((s: any) => s.code === "PS2").velden.find((v: any) => v.code === "S2.2").gemeten_door, "kwaliteit");
-    assert.equal((await verzoek("POST", "/batches", op, { batchnummer: "B-2026-0120" })).status, 201);
+    await bestaandeBatch("B-2026-0120");
     await doorloop(op, "B-2026-0120", "batch", 1, 1);
     const start = await verzoek("POST", "/registraties", op, { stapcode: "PS2", batchnummer: "B-2026-0120" });
     assert.equal(start.body.velden.find((v: any) => v.code === "S2.2").gemeten_door, "kwaliteit");
@@ -528,7 +561,7 @@ describe("productie van batch tot lot", () => {
   });
 
   test("herbewerking met opdracht: Kwaliteit of productiemanager maakt hem, de operator start hem in de stap (#61)", async () => {
-    assert.equal((await verzoek("POST", "/batches", op, { batchnummer: "B-2026-0110" })).status, 201);
+    await bestaandeBatch("B-2026-0110");
     await doorloop(op, "B-2026-0110", "batch", 1, 3);
     const pm = await login("productiemanager1");
     const stappen = await verzoek("GET", "/herbewerkingen/stappen?nummer=B-2026-0110", pm);
@@ -586,18 +619,19 @@ describe("beheer", () => {
 });
 
 describe("werkvoorraad en apparaat-id's", () => {
-  test("batch met eigen id twee keer versturen geeft één batch", async () => {
+  test("eerder aangemaakte batch opnieuw versturen blijft één batch; nieuwe aanmaak gesloten (D124/C4)", async () => {
     const op = await login("operator.c", "PC-03");
     const id = randomUUID();
-    assert.equal((await verzoek("POST", "/batches", op, { id, batchnummer: "B-2026-0200" })).status, 201);
+    await bestaandeBatch("B-2026-0200", id, "operator.c");
     assert.equal((await verzoek("POST", "/batches", op, { id, batchnummer: "B-2026-0200" })).status, 200);
     assert.equal((await verzoek("POST", "/batches", op, { id, batchnummer: "B-2026-0201" })).status, 409);
+    assert.equal((await verzoek("POST", "/batches", op, { id: randomUUID(), batchnummer: "B-2026-0202" })).status, 409);
   });
   test("NOK breekt een open stap af", async () => {
     const op = await login("operator.c", "PC-03");
     const pl = await login("ploegleider1");
     const kw = await login("kwaliteit1");
-    assert.equal((await verzoek("POST", "/batches", op, { batchnummer: "B-2026-0300" })).status, 201);
+    await bestaandeBatch("B-2026-0300");
     const reg = await verzoek("POST", "/registraties", op, { stapcode: "PS1", batchnummer: "B-2026-0300" });
     await verzoek("POST", "/batches/B-2026-0300/besluiten", pl, { besluit: "in_beoordeling", reden: "twijfel" });
     await verzoek("POST", "/batches/B-2026-0300/besluiten", kw, { besluit: "afgekeurd", reden: "vervuild", wachtwoord: "demo" });
@@ -927,7 +961,7 @@ describe("server en onderhoud", () => {
     const r = await verzoek("GET", "/beheer/server", await login("beheerder1"));
     assert.ok(r.body.waarschuwingen.some((w: any) => /mislukt/.test(w.tekst)));
   });
-  test("de applicatie kan geen gegevens verwijderen of het logboek wijzigen", { skip: APP_DB_URL === DB_URL }, async () => {
+  test("de applicatie kan geen gegevens verwijderen of het logboek wijzigen", async () => {
     await assert.rejects(db.query("DELETE FROM fabriek.waarde"), /permission denied/);
     await assert.rejects(db.query("DELETE FROM fabriek.onderhoud_log"), /permission denied/);
     await assert.rejects(db.query("INSERT INTO fabriek.onderhoud_log (soort, gestart_op, gelukt) VALUES ('backup', now(), true)"), /permission denied/);
@@ -952,6 +986,13 @@ describe("Portaal Planning", () => {
   test("alleen planner en beheerder mogen plannen; iedereen mag kijken", async () => {
     assert.equal((await verzoek("POST", "/planning/batches", op, { dag: vandaag, aantal: 1 })).status, 403);
     assert.equal((await verzoek("POST", "/planning/batches", await login("kwaliteit1"), { dag: vandaag, aantal: 1 })).status, 403);
+    // D130/L4 (#147): ook de planner maakt geen nieuwe batches of lotvoorstellen meer; oudere schermen krijgen uitleg.
+    const tel = async () => (await beheerDb.query("SELECT count(*)::int AS n FROM fabriek.batch")).rows[0].n as number;
+    const voor = await tel();
+    const nieuw = await verzoek("POST", "/planning/batches", planner, { dag: vandaag, aantal: 1 });
+    assert.equal(nieuw.status, 409, JSON.stringify(nieuw.body));
+    assert.match(nieuw.body.fout, /alleen bij de werkvrijgave/);
+    assert.equal(await tel(), voor, "geweigerd verzoek maakt geen batch");
     assert.equal((await verzoek("POST", "/planning/producten", op, { code: "X", naam: "x" })).status, 403);
     assert.equal((await verzoek("GET", "/planning/vandaag?stap=PS1", op)).status, 200);
     assert.equal((await verzoek("GET", "/planning/lotvoorstellen", op)).status, 200);
@@ -961,9 +1002,7 @@ describe("Portaal Planning", () => {
 
   test("het systeem nummert door na het hoogste batchnummer van dit jaar", async () => {
     const prod = await verzoek("GET", "/planning/producten", planner);
-    const r = await verzoek("POST", "/planning/batches", planner, { dag: vandaag, aantal: 8, productId: prod.body[0].id, opmerking: "test" });
-    assert.equal(r.status, 201, JSON.stringify(r.body));
-    gepland = r.body.batchnummers;
+    gepland = await planFixture(8, vandaag, prod.body[0].id, "test");
     assert.equal(gepland.length, 8);
     const jaar = vandaag.slice(0, 4);
     const { rows } = await beheerDb.query(
@@ -1003,8 +1042,7 @@ describe("Portaal Planning", () => {
   });
 
   test("batch voor morgen staat vandaag niet klaar; vervallen kan alleen vóór de start", async () => {
-    const r = await verzoek("POST", "/planning/batches", planner, { dag: morgen, aantal: 1 });
-    const [nr] = r.body.batchnummers;
+    const [nr] = await planFixture(1, morgen);
     const ps1 = await verzoek("GET", "/werkvoorraad/PS1", op);
     assert.ok(!ps1.body.wachtend.some((w: any) => w.nummer === nr));
     assert.equal((await verzoek("POST", `/planning/batches/${nr}/vervallen`, planner, { reden: "order geannuleerd" })).status, 204);
@@ -1060,13 +1098,17 @@ describe("Portaal Planning", () => {
 
   test("lotvoorstel: gebruikt bij gelijke samenstelling, afwijken alleen met reden", async () => {
     const [a, b, c, d, e, f, g, h] = gepland;
-    const p1 = await verzoek("POST", "/planning/lotvoorstellen", planner, { batchnummers: [a, b, c, d] });
-    assert.equal(p1.status, 201, JSON.stringify(p1.body));
-    const dubbel = await verzoek("POST", "/planning/lotvoorstellen", planner, { batchnummers: [d, e, f, g] });
-    assert.equal(dubbel.status, 422);
-    const p2 = await verzoek("POST", "/planning/lotvoorstellen", planner, { batchnummers: [e, f, g, h] });
-    assert.equal(p2.status, 201);
+    // D130/L4: via de app geen nieuw voorstel meer (planner 409, operator 403); bestaande voorstellen als eigenaarfixture.
+    const nieuw = await verzoek("POST", "/planning/lotvoorstellen", planner, { batchnummers: [a, b, c, d] });
+    assert.equal(nieuw.status, 409, JSON.stringify(nieuw.body));
+    assert.match(nieuw.body.fout, /Lotvoorstellen maken of wijzigen kan niet meer/);
     assert.equal((await verzoek("POST", "/planning/lotvoorstellen", op, { batchnummers: [e, f, g, h] })).status, 403);
+    const p1 = { body: { nummer: await voorstelFixture([a, b, c, d]) } };
+    // Een batch zit in hoogstens één open voorstel: die regel blijft in de database.
+    await assert.rejects(voorstelFixture([d, e, f, g]), /al in een ander open voorstel/);
+    const p2 = { body: { nummer: await voorstelFixture([e, f, g, h]) } };
+    const wijzig = await verzoek("PUT", `/planning/lotvoorstellen/${p2.body.nummer}`, planner, { batchnummers: [h, g, f, e] });
+    assert.equal(wijzig.status, 409, "een open voorstel wijzigen kan niet meer");
 
     await doorloop(op, a, "batch", 2, 15);
     for (const nr of [b, c, d, e, f, g, h]) await doorloop(op, nr, "batch", 1, 15);
@@ -1096,10 +1138,8 @@ describe("Portaal Planning", () => {
   });
 
   test("lotvoorstel exact gevolgd wordt 'gebruikt'", async () => {
-    const r = await verzoek("POST", "/planning/batches", planner, { dag: vandaag, aantal: 4 });
-    const nrs: string[] = r.body.batchnummers;
-    const p = await verzoek("POST", "/planning/lotvoorstellen", planner, { batchnummers: nrs });
-    assert.equal(p.status, 201);
+    const nrs = await planFixture(4, vandaag);
+    const p = { body: { nummer: await voorstelFixture(nrs) } };
     const plan = await verzoek("PUT", "/planning/stappen", planner, { dag: vandaag, stap: "PS16", items: [{ nummer: String(p.body.nummer) }] });
     assert.equal(plan.body[0].status, "gepland");
     for (const nr of nrs) await doorloop(op, nr, "batch", 1, 15);
@@ -1133,8 +1173,7 @@ describe("Portaal Planning", () => {
     // Hier zonder keuringsstappen (die doet Kwaliteit, #80); daarna weer de route uit de instellingen.
     const metKeuring = c.route;
     assert.equal((await verzoek("PUT", `/planning/producten/${c.id}/route`, engineer, { stappen: metKeuring.filter((x: string) => x.startsWith("PS")) })).status, 200);
-    const r = await verzoek("POST", "/planning/batches", planner, { dag: vandaag, aantal: 1, productId: c.id });
-    const [nr] = r.body.batchnummers;
+    const [nr] = await planFixture(1, vandaag, c.id);
     await doorloop(op, nr, "batch", 1, 5);
     const ps6 = await verzoek("POST", "/registraties", op, { stapcode: "PS6", batchnummer: nr });
     assert.equal(ps6.status, 422);
@@ -1173,8 +1212,8 @@ describe("Portaal Planning", () => {
     const prod = (await verzoek("GET", "/planning/producten", planner)).body;
     const a = prod.find((p: any) => p.code === "PRD-A").id;
     const b = prod.find((p: any) => p.code === "PRD-B").id;
-    const na = (await verzoek("POST", "/planning/batches", planner, { dag: vandaag, aantal: 2, productId: a })).body.batchnummers;
-    const nb = (await verzoek("POST", "/planning/batches", planner, { dag: vandaag, aantal: 1, productId: b })).body.batchnummers;
+    const na = await planFixture(2, vandaag, a);
+    const nb = await planFixture(1, vandaag, b);
     const plan = await verzoek("PUT", "/planning/stappen", planner, { dag: morgen, stap: "PS2", items: [...na, ...nb].map((nummer: string) => ({ nummer })) });
     assert.equal(plan.status, 200, JSON.stringify(plan.body));
     const stap = async () => (await verzoek("GET", `/planning/stappen?dag=${morgen}`, planner)).body.find((s: any) => s.code === "PS2").capaciteit;
@@ -1200,7 +1239,7 @@ describe("Portaal Planning", () => {
   });
 
   test("ongeplande batch blijft mogelijk en is zichtbaar als niet gepland", async () => {
-    assert.equal((await verzoek("POST", "/batches", op, { batchnummer: "B-2026-0900" })).status, 201);
+    await bestaandeBatch("B-2026-0900");
     await doorloop(op, "B-2026-0900", "batch", 1, 1);
     const week = await verzoek("GET", `/planning/week?van=${vandaag}&dagen=1`, planner);
     const b = week.body.dagen[0].batches.find((x: any) => x.batchnummer === "B-2026-0900");
@@ -1240,7 +1279,7 @@ describe("Grondstoffen", () => {
     const pl = await login("ploegleider1", "PC-05");
     const cfg = await verzoek("GET", "/config/stappen", op);
     assert.deepEqual(cfg.body.find((s: any) => s.code === "PS1").grondstoffen.map((g: any) => g.code), ["GS-A"]);
-    assert.equal((await verzoek("POST", "/batches", op, { batchnummer: "B-2026-0700" })).status, 201);
+    await bestaandeBatch("B-2026-0700");
     const start = await verzoek("POST", "/registraties", op, { stapcode: "PS1", batchnummer: "B-2026-0700" });
     assert.equal(start.body.grondstoffen[0].code, "GS-A");
     assert.equal(start.body.grondstoffen[0].gebruik, null);
@@ -1398,7 +1437,7 @@ describe("Meldingen", () => {
       assert.equal((await verzoek("GET", "/meldingen", t)).status, 403);
       assert.equal((await verzoek("POST", "/meldingen/alles-gelezen", t)).status, 403);
     }
-    assert.equal((await verzoek("POST", "/batches", op, { batchnummer: "B-2026-0710" })).status, 201);
+    await bestaandeBatch("B-2026-0710");
     const start = await verzoek("POST", "/registraties", op, { stapcode: "PS1", batchnummer: "B-2026-0710" });
     await verzoek("POST", `/registraties/${start.body.id}/waarden`, op, { waarden: waardenVoor(start.body, { "S1.2": [null, 470] }) });
     const kwM = await verzoek("GET", "/meldingen", kw);
@@ -1586,15 +1625,19 @@ describe("Capaciteit", () => {
     // Een maandag ver in de toekomst, zodat er nog niets op staat. PS1 (eerste stap) kan 8 aan van PRD-A en PRD-C, 3 van PRD-B.
     const dag = "2027-03-01";
     const prdB = (await verzoek("GET", "/planning/producten", t)).body.find((p: any) => p.code === "PRD-B").id;
-    assert.equal((await verzoek("POST", "/planning/batches", t, { dag, aantal: 3, productId: prdB })).body.waarschuwing, null);
-    assert.equal((await verzoek("POST", "/planning/batches", t, { dag, aantal: 1, productId: prdB })).body.waarschuwing,
-      "PRD-B heeft deze dag nu 4 batches; de capaciteit is 3");
+    // D130/L4: bestaande plannerbatches als eigenaarfixture; de week toont de starts tegen de capaciteit.
+    const telPRDB = async (d: string) => (await verzoek("GET", `/planning/week?van=${d}&dagen=1`, t)).body.dagen[0].producten.find((p: any) => p.product === "PRD-B");
+    await planFixture(3, dag, prdB);
+    assert.deepEqual([(await telPRDB(dag)).aantal, (await telPRDB(dag)).max], [3, 3], "precies vol");
+    await planFixture(1, dag, prdB);
+    assert.deepEqual([(await telPRDB(dag)).aantal, (await telPRDB(dag)).max], [4, 3], "boven de capaciteit van de eerste stap");
     // Onderhoud aan de lijn van PRD-B: twee dagen geen productie van PRD-B.
     const a = await verzoek("POST", "/planning/capaciteit/afwijkingen", t, { van: dag, tot: "2027-03-02", stap: null, product: "PRD-B", procent: 0, reden: "onderhoud lijn 2" });
     assert.equal(a.status, 201, JSON.stringify(a.body));
     assert.deepEqual({ ...a.body, id: undefined }, { id: undefined, van: dag, tot: "2027-03-02", stap: null, product: "PRD-B", procent: 0, reden: "onderhoud lijn 2" });
-    assert.equal((await verzoek("POST", "/planning/batches", t, { dag: "2027-03-02", aantal: 1, productId: prdB })).body.waarschuwing,
-      "PRD-B wordt deze dag niet gemaakt (onderhoud lijn 2)");
+    await planFixture(1, "2027-03-02", prdB);
+    assert.deepEqual(await telPRDB("2027-03-02"), { product: "PRD-B", naam: "Product B fijn", aantal: 1, max: 0, reden: "onderhoud lijn 2" },
+      "deze dag geen productie van PRD-B");
     // Een halve dag voor PS1, alle producten: 8 -> 4 en 3 -> 1.
     assert.equal((await verzoek("POST", "/planning/capaciteit/afwijkingen", t, { van: "2027-03-03", stap: "PS1", product: null, procent: 50, reden: "korte dag" })).status, 201);
     const w = await verzoek("GET", `/planning/week?van=${dag}&dagen=7`, t);
@@ -1709,7 +1752,7 @@ describe("Offline wachtrij: moment en operator (D43)", () => {
       "x-batchgui-operator": opB.id,
     });
     const nr = "B-2026-8001";
-    assert.equal((await metKoppen("POST", "/batches", tokenA, koppen(3 * 3600e3), { id: randomUUID(), batchnummer: nr })).status, 201);
+    await bestaandeBatch(nr);
     const start = await metKoppen("POST", "/registraties", tokenA, koppen(3 * 3600e3), { id: randomUUID(), stapcode: "PS1", batchnummer: nr });
     assert.equal(start.status, 201, JSON.stringify(start.body));
     assert.equal(start.body.operator, "Operator D", "persoonlijke operator van de wachtrij");
@@ -1745,7 +1788,7 @@ describe("Offline wachtrij: moment en operator (D43)", () => {
   test("zonder koppen (oudere invoerschermen) blijft alles zoals het was", async () => {
     const token = await login("operator.c", "PC-01");
     const nr = "B-2026-8002";
-    assert.equal((await verzoek("POST", "/batches", token, { batchnummer: nr })).status, 201);
+    await bestaandeBatch(nr);
     const start = await verzoek("POST", "/registraties", token, { stapcode: "PS1", batchnummer: nr });
     assert.equal(start.status, 201);
     assert.equal(start.body.operator, "Operator C");
@@ -1755,7 +1798,7 @@ describe("Offline wachtrij: moment en operator (D43)", () => {
   test("een ongeldige operatorkop wordt geweigerd", async () => {
     const token = await login("operator.c", "PC-01");
     const nr = "B-2026-8003";
-    assert.equal((await verzoek("POST", "/batches", token, { batchnummer: nr })).status, 201);
+    await bestaandeBatch(nr);
     const start = await metKoppen("POST", "/registraties", token, { "x-batchgui-operator": "geen-uuid" }, { stapcode: "PS1", batchnummer: nr });
     assert.equal(start.status, 403);
   });
@@ -1786,7 +1829,8 @@ describe("Offline wachtrij: moment en operator (D43)", () => {
     assert.equal((await context(switchedPayload.sessionProof)).naam,"PC-01");
     assert.equal((await context(bound.sessionProof)).naam,"PC-10");
     assert.deepEqual((await context(switchedPayload.sessionProof)).expires_at,oldContext.expires_at);
-    assert.equal((await verzoek("POST", "/batches", r.body.token, { batchnummer: "B-2026-8030" })).status, 201);
+    const gesloten = await verzoek("POST", "/batches", r.body.token, { batchnummer: "B-2026-8030" });
+    assert.equal(gesloten.status, 409, "invoer bereikt de server (pc gebonden); aanmaak zelf gesloten"); assert.match(gesloten.body.fout, /gesloten/);
     const [p] = (await beheerDb.query("SELECT count(*)::int AS n FROM fabriek.inlogpoging WHERE gebruikersnaam = 'operator.a' AND pc = 'PC-10' AND uitkomst = 'gelukt'")).rows;
     assert.equal(p.n, voorPc.n, "werkstationbinding is geen wachtwoordlogin");
     assert.equal((await verzoek("POST", "/auth/pc", zonderPc, { pc: "PC-99" })).status, 400);
@@ -1822,7 +1866,7 @@ describe("Offline wachtrij: moment en operator (D43)", () => {
     assert.equal((await verzoek("GET", "/auth/operators", tokenA)).status, 404);
     assert.equal((await verzoek("POST", "/auth/operator", tokenA, { operatorId: randomUUID() })).status, 404);
     const nr = "B-2026-8020";
-    assert.equal((await verzoek("POST", "/batches", tokenA, { batchnummer: nr })).status, 201);
+    await bestaandeBatch(nr);
     const start = await verzoek("POST", "/registraties", tokenA, { stapcode: "PS1", batchnummer: nr });
     assert.equal(start.body.operator, "Operator A");
     // Wachtrij met invoer van Operator B, die niet op PC-08 inlogde: geweigerd.
@@ -1984,7 +2028,7 @@ describe("Een 0 blijft een 0 (0.23.0)", () => {
     assert.equal(leeg.body.grens_min, null, "null blijft null");
     const token = await login("operator.c", "PC-01");
     const nr = "B-2026-8010";
-    assert.equal((await verzoek("POST", "/batches", token, { batchnummer: nr })).status, 201);
+    await bestaandeBatch(nr);
     const start = await verzoek("POST", "/registraties", token, { stapcode: "PS1", batchnummer: nr });
     const w = await verzoek("POST", `/registraties/${start.body.id}/waarden`, token, {
       waarden: [{ id: randomUUID(), veldcode: "S1.1", setting: 0, gemeten: 0 }] });
@@ -2520,6 +2564,71 @@ describe("#111 receptvereisten-API", () => {
   });
 });
 
+describe("#120.2 koppeling recept ↔ uitvoering API (D124/C2)", () => {
+  test("receptfase aan processtap en parameter aan invoerveld, met momentopname, scope en weigeringen", async () => {
+    const engineer=await login("mes.engineer");
+    const operator=await login("mes.operator");
+    const {rows:products}=await beheerDb.query("SELECT id,code FROM fabriek.product WHERE code IN ('PRD-A','PRD-B')");
+    const pa=products.find(p=>p.code==="PRD-A").id, pb=products.find(p=>p.code==="PRD-B").id;
+    const naam="mes.binding.scoped";
+    await beheerDb.query("INSERT INTO fabriek.gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES ($1,'analist',fabriek.wachtwoord_hash('demo'))",[naam]);
+    await beheerDb.query("INSERT INTO fabriek.authorization_grant(user_id,role_code,product_id) SELECT id,'process_engineer',$2 FROM fabriek.gebruiker WHERE gebruikersnaam=$1",[naam,pa]);
+    const scoped=await login(naam);
+    // Bestaande routestap van PRD-A; een nieuw fictief veld met eigen eenheid en een stap buiten de route.
+    // Ook een product zonder eigen route (standaardroute via route()) moet koppelbaar zijn (correctie 0173).
+    const {rows:[stap]}=await beheerDb.query("SELECT s.id,s.code FROM fabriek.route($1) r JOIN fabriek.processtap s ON s.id=r.processtap_id WHERE s.niveau='batch' ORDER BY r.plek LIMIT 1",[pa]);
+    const {rows:[buiten]}=await beheerDb.query("INSERT INTO fabriek.processtap(code,naam,volgorde,niveau,soort) VALUES ('API-B-X','Keuring buiten route',961,'batch','keuring') RETURNING id");
+    const {rows:[veld]}=await beheerDb.query("INSERT INTO fabriek.veld(processtap_id,code,naam,soort,eenheid,volgnummer,decimalen) VALUES ($1,'API-B-TEMP','Temperatuur','procesparameter','°C',(SELECT coalesce(max(volgnummer),0)+1 FROM fabriek.veld WHERE processtap_id=$1),1) RETURNING id",[stap.id]);
+    const make=async (product_id:string,code:string) => {
+      const r=await verzoek("POST","/recipes/",engineer,{product_id,code,name:code,description:""});
+      assert.equal(r.status,201,JSON.stringify(r.body));
+      const list=await verzoek("GET","/recipes/?product_id="+product_id,engineer);
+      return list.body.find((x:any)=>x.id===r.body.id).versions[0].id as string;
+    };
+    const v=await make(pa,"API-BIND-A"), other=await make(pb,"API-BIND-B");
+    const prefix="/recipes/versions/"+v;
+    let n=0;
+    const el=async (parent:string|null,kind:string,code:string) => {
+      const r=await verzoek("POST",prefix+"/procedure/elements",scoped,{expected_change_no:n,parent_id:parent,kind,code,name:code,position:1,required:true});
+      assert.equal(r.status,201,JSON.stringify(r.body)); n=r.body.change_no; return r.body.id as string;
+    };
+    const root=await el(null,"procedure","P"), up=await el(root,"unit_procedure","UP"), op=await el(up,"operation","OP"), ph=await el(op,"phase","PH");
+    const par=await verzoek("POST",prefix+"/content/parameters",scoped,{expected_change_no:n,procedural_element_id:ph,code:"TEMP",name:"Temperatuur",data_type:"decimal",unit:"°C",frequency:"per batch",required:true,responsible_activity:"productie",critical:true,measurement_unit_id:null});
+    assert.equal(par.status,201,JSON.stringify(par.body)); n=par.body.change_no;
+    const base=prefix+"/execution-bindings";
+    assert.equal((await verzoek("GET",base)).status,401);
+    assert.equal((await verzoek("GET",base,operator)).status,403);
+    assert.equal((await verzoek("GET","/recipes/versions/"+other+"/execution-bindings",scoped)).status,403);
+    const leeg=await verzoek("GET",base,scoped);
+    assert.equal(leeg.status,200,JSON.stringify(leeg.body));
+    assert.deepEqual([leeg.body.step_bindings.length,leeg.body.parameter_bindings.length],[0,0]);
+    assert.ok(leeg.body.route_steps.some((x:any)=>x.code===stap.code) && !leeg.body.route_steps.some((x:any)=>x.code==="API-B-X"));
+    const vooraf=await verzoek("POST",base+"/parameters",scoped,{expected_change_no:n,parameter_id:par.body.id,veld_id:veld.id});
+    assert.equal(vooraf.status,422); assert.match(vooraf.body.fout,/Koppel eerst/);
+    const buitenRoute=await verzoek("POST",base+"/steps",scoped,{expected_change_no:n,procedural_element_id:ph,processtap_id:buiten.id});
+    assert.equal(buitenRoute.status,422); assert.match(buitenRoute.body.fout,/route/);
+    assert.equal((await verzoek("POST",base+"/steps",scoped,{expected_change_no:n,procedural_element_id:op,processtap_id:stap.id})).status,422);
+    assert.equal((await verzoek("POST",base+"/steps",scoped,{expected_change_no:n,procedural_element_id:ph,processtap_id:stap.id,processtap_code:"VERVALST"})).status,400);
+    assert.equal((await verzoek("POST",base+"/steps",scoped,{expected_change_no:n-1,procedural_element_id:ph,processtap_id:stap.id})).status,409);
+    const sb=await verzoek("POST",base+"/steps",scoped,{expected_change_no:n,procedural_element_id:ph,processtap_id:stap.id});
+    assert.equal(sb.status,201,JSON.stringify(sb.body)); n=sb.body.change_no;
+    const pbd=await verzoek("POST",base+"/parameters",scoped,{expected_change_no:n,parameter_id:par.body.id,veld_id:veld.id});
+    assert.equal(pbd.status,201,JSON.stringify(pbd.body)); n=pbd.body.change_no;
+    const data=await verzoek("GET",base,scoped);
+    assert.equal(data.body.change_no,n);
+    assert.deepEqual(data.body.step_bindings.map((x:any)=>[x.element_code,x.processtap_code]),[["PH",stap.code]]);
+    assert.deepEqual(data.body.parameter_bindings.map((x:any)=>[x.parameter_code,x.veld_code,x.veld_eenheid,x.veld_decimalen]),[["TEMP","API-B-TEMP","°C",1]]);
+    const vast=await verzoek("DELETE",base+"/steps/"+sb.body.id+"?expected_change_no="+n,scoped);
+    assert.equal(vast.status,422); assert.match(vast.body.fout,/Verwijder eerst/);
+    const weg=await verzoek("DELETE",base+"/parameters/"+pbd.body.id+"?expected_change_no="+n,scoped);
+    assert.equal(weg.status,200,JSON.stringify(weg.body)); n=weg.body.change_no;
+    const weg2=await verzoek("DELETE",base+"/steps/"+sb.body.id+"?expected_change_no="+n,scoped);
+    assert.equal(weg2.status,200,JSON.stringify(weg2.body));
+    const {rows:[audit]}=await beheerDb.query("SELECT count(*)::int AS n FROM fabriek.config_log WHERE tabel IN ('recipe_step_binding','recipe_parameter_binding') AND actor_origin='personal' AND record_id IN ($1,$2)",[sb.body.id,pbd.body.id]);
+    assert.equal(audit.n,4);
+  });
+});
+
 describe("#141 schaalregel-API", () => {
   test("persoonlijke productscope, exacte constante, formulevalidatie en gedeelde teller", async () => {
     const engineer=await login("mes.engineer");
@@ -2773,6 +2882,9 @@ describe("#112 formele vrijgave en effectieve geldigheid (D109)", () => {
         const el=await post(base+"/procedure/elements",engineer,{expected_change_no:n++,parent_id:parent,kind,code:kind.toUpperCase(),name:kind,position:1,required:true});
         parent=el.id;
       }
+      // D124/C2: verplichte receptfase gekoppeld aan een processtap van de productroute.
+      const {rows:[routeStep]}=await beheerDb.query("SELECT r.processtap_id AS id FROM fabriek.route($1) r JOIN fabriek.processtap s ON s.id=r.processtap_id WHERE s.niveau='batch' ORDER BY r.plek LIMIT 1",[p.id]);
+      await post(base+"/execution-bindings/steps",engineer,{expected_change_no:n++,procedural_element_id:parent,processtap_id:routeStep.id});
       await post(base+"/content/formulas",engineer,{expected_change_no:n++,reference_quantity:"1000.125",reference_unit:unit.symbol,reference_unit_id:unit.id});
       await post(base+"/requirements/lot-rules",engineer,{expected_change_no:n++,nominal_batch_count:6,deviation_approval_required:true});
       const moc=await post(base+"/moc",engineer,{expected_change_no:n++,baseline_version_id:baseline,reason:"Fictief besluit",impact_description:"Fictieve impact"});
@@ -3163,6 +3275,13 @@ describe("#117.4/#118/#119 werkplanning en werkvrijgave API", () => {
     assert.ok(nrs.every((n:string)=>/^B-\d{4}-\d{4}$/.test(n)) && nrs[0]!==nrs[1]);
     const again=await call("POST","/releases",sv,{...rel1,password:"demo"});
     assert.equal(again.status,"replayed"); assert.deepEqual(again.items.map((i:any)=>i.batchnummer).sort(),[...nrs].sort());
+    // #120.3: iedere vrijgegeven batch heeft een Control Recipe met vrijgavebaseline; herhaling maakt geen tweede revisie.
+    for (const it of again.items) {
+      const cr=await call("GET",`/jobs/${it.job_order_id}/control-recipe`,pl);
+      assert.equal(cr.control_recipe.code,"CR-"+it.batchnummer);
+      assert.deepEqual(cr.revisions.map((r:any)=>[r.revision,r.baseline]),[[1,"release"]]);
+    }
+    await call("GET",`/jobs/${again.items[0].job_order_id}/control-recipe`,op,undefined,403);
     ov=await call("GET","/overview",pl);
     assert.deepEqual(jobs().map((j:any)=>j.status),["dispatched","dispatched","planned"]);
     assert.equal(jobs()[0].dispatch.released_by_name,prefix+"supervisor");
@@ -3197,5 +3316,740 @@ describe("#117.4/#118/#119 werkplanning en werkvrijgave API", () => {
     await call("GET",`/jobs/${j1.id}`,op,undefined,403);
     // Bestaande dagplanning blijft werken (D120).
     assert.equal((await verzoek("GET","/planning/week",pl)).status!==404,true);
+  });
+});
+
+describe("#120.5 conflictproces geweigerde offline invoer (D124/C4)", () => {
+  test("wachtrijverzoek dat de server weigert: één zaak met volledige inhoud, geautoriseerd afgehandeld", async () => {
+    const opa=await login("operator.a","PC-01");
+    const {rows:[bestaand]}=await beheerDb.query("SELECT batchnummer FROM fabriek.batch ORDER BY batchnummer LIMIT 1");
+    const body={id:randomUUID(),batchnummer:bestaand.batchnummer};
+    const koppen={"x-batchgui-moment":"2026-11-29T06:00:00.000Z","x-batchgui-verzonden":new Date().toISOString()};
+    const eerste=await verzoek("POST","/batches",opa,body,koppen);
+    const tweede=await verzoek("POST","/batches",opa,body,koppen);
+    assert.ok(eerste.status>=400 && eerste.status===tweede.status,JSON.stringify([eerste,tweede]));
+    // Interactief (zonder wachtrijkop) geen zaak; het pilotoverzicht houdt de weigering wel bij.
+    await verzoek("POST","/batches",opa,{id:randomUUID(),batchnummer:bestaand.batchnummer});
+    let zaken:any[]=[];
+    for (let i=0;i<40 && zaken.length===0;i++) {
+      zaken=(await beheerDb.query("SELECT * FROM fabriek.execution_input_case WHERE request_key=$1",[body.id])).rows;
+      if (!zaken.length) await new Promise(r=>setTimeout(r,50));
+    }
+    assert.equal(zaken.length,1,"één zaak bij herhaalde synchronisatie");
+    const z=zaken[0];
+    assert.deepEqual(z.payload,body);
+    assert.equal(z.source_path,"/batches"); assert.equal(z.batchnummer,bestaand.batchnummer); assert.equal(z.http_status,eerste.status);
+    assert.equal(new Date(z.registered_at).toISOString(),"2026-11-29T06:00:00.000Z"); assert.ok(z.received_at); assert.ok(z.reason);
+    const {rows:[{n:zonderKop}]}=await beheerDb.query("SELECT count(*)::int AS n FROM fabriek.execution_input_case WHERE source_path='/batches' AND registered_at IS NULL");
+    assert.equal(zonderKop,0);
+    const naam="mes.conflict.supervisor";
+    await beheerDb.query("INSERT INTO fabriek.gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES ($1,'pending',fabriek.wachtwoord_hash('demo'))",[naam]);
+    await beheerDb.query("INSERT INTO fabriek.authorization_grant(user_id,role_code) SELECT id,'shift_supervisor' FROM fabriek.gebruiker WHERE gebruikersnaam=$1",[naam]);
+    const sv=await login(naam);
+    assert.equal((await verzoek("GET","/conflicten/offline-invoer",opa)).status,403);
+    const lijst=await verzoek("GET","/conflicten/offline-invoer",sv);
+    assert.equal(lijst.status,200,JSON.stringify(lijst.body));
+    assert.ok(lijst.body.some((x:any)=>x.id===z.id && x.status==="open" && x.user==="operator.a"));
+    const pad="/conflicten/offline-invoer/"+z.id+"/afhandelen";
+    assert.equal((await verzoek("POST",pad,sv,{besluit:"rejected",reden:"x",wachtwoord:"demo"})).status,400);
+    assert.equal((await verzoek("POST",pad,sv,{besluit:"rejected",reden:"Fictief: bestaand nummer",wachtwoord:"fout"})).status,403);
+    const ok=await verzoek("POST",pad,sv,{besluit:"rejected",reden:"Fictief: bestaand nummer",wachtwoord:"demo"});
+    assert.equal(ok.status,200,JSON.stringify(ok.body)); assert.equal(ok.body.status,"rejected");
+    assert.equal((await verzoek("POST",pad,sv,{besluit:"handled",reden:"Tweede besluit",wachtwoord:"demo"})).status,409);
+    const {rows:[na]}=await beheerDb.query("SELECT status,payload FROM fabriek.execution_input_case WHERE id=$1",[z.id]);
+    assert.equal(na.status,"rejected"); assert.deepEqual(na.payload,body);
+  });
+});
+
+describe("#120.6 gecontroleerde wijzigingen Control Recipe API (D124/C7)", () => {
+  test("aanvragen, exacte goedkeuring, activering als nieuwe revisie, geen zelfgoedkeuring", async () => {
+    const prefix="mes.crchange.";
+    for (const [name,role] of [["planner","production_planner"],["supervisor","shift_supervisor"],["engineer","engineering_approver"],["quality","quality_approver"]] as const) {
+      await beheerDb.query("INSERT INTO fabriek.gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES ($1,'pending',fabriek.wachtwoord_hash('demo'))",[prefix+name]);
+      await beheerDb.query("INSERT INTO fabriek.authorization_grant(user_id,role_code) SELECT id,$2 FROM fabriek.gebruiker WHERE gebruikersnaam=$1",[prefix+name,role]);
+    }
+    const {rows:[{id:product}]}=await beheerDb.query("SELECT id FROM fabriek.product WHERE code='PRD-A'");
+    const {rows:[{id:planner}]}=await beheerDb.query("SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam=$1",[prefix+"planner"]);
+    const {rows:steps}=await beheerDb.query("SELECT s.id,s.code,s.naam FROM fabriek.route($1) r JOIN fabriek.processtap s ON s.id=r.processtap_id WHERE s.niveau='batch' ORDER BY r.plek LIMIT 2",[product]);
+    // Eigenaarfixture: vrijgegeven recept met twee receptfasen in twee processtappen; de tweede heeft een procesgrens.
+    const c=await beheerDb.connect();
+    let hal:string, kg:string, rel:string;
+    try {
+      await c.query("BEGIN");
+      const q=async(sql:string,args:unknown[]=[])=>(await c.query(sql,args)).rows[0]?.id as string;
+      const ent=await q("INSERT INTO fabriek.equipment_hierarchy(code,name,level) VALUES ('CRC-ENT','E','enterprise') RETURNING id");
+      const site=await q("INSERT INTO fabriek.equipment_hierarchy(code,name,level,parent_id) VALUES ('CRC-SITE','S','site',$1) RETURNING id",[ent]);
+      hal=await q("INSERT INTO fabriek.equipment_hierarchy(code,name,level,parent_id) VALUES ('CRC-HAL','Hal','area',$1) RETURNING id",[site]);
+      const dim=await q("INSERT INTO fabriek.quantity_dimension(length_exp,mass_exp,time_exp,current_exp,temperature_exp,amount_exp,luminous_exp) VALUES (0,1,0,0,0,0,0) ON CONFLICT DO NOTHING RETURNING id")
+        ?? await q("SELECT id FROM fabriek.quantity_dimension WHERE (length_exp,mass_exp,time_exp,current_exp,temperature_exp,amount_exp,luminous_exp)=(0,1,0,0,0,0,0)");
+      const kind=await q("INSERT INTO fabriek.quantity_kind(dimension_id,code,name,value_semantics) VALUES ($1,'CRC-MASS','Massa','ratio') RETURNING id",[dim]);
+      kg=await q("INSERT INTO fabriek.measurement_unit(quantity_kind_id,code,symbol,name) VALUES ($1,'CRC-KG','kg','Kilogram') RETURNING id",[kind]);
+      const veld=await q("INSERT INTO fabriek.veld(processtap_id,code,naam,soort,eenheid,volgnummer,decimalen) VALUES ($1,'CRC-DRUK','Druk','procesparameter','bar',(SELECT coalesce(max(volgnummer),0)+1 FROM fabriek.veld WHERE processtap_id=$1),1) RETURNING id",[steps[1].id]);
+      const veld1=await q("INSERT INTO fabriek.veld(processtap_id,code,naam,soort,eenheid,volgnummer,decimalen,verplicht) VALUES ($1,'CRC-TEMP','Temperatuur','procesparameter','°C',(SELECT coalesce(max(volgnummer),0)+1 FROM fabriek.veld WHERE processtap_id=$1),1,false) RETURNING id",[steps[0].id]);
+      await c.query("SET LOCAL session_replication_role = replica");
+      const rec=await q("INSERT INTO fabriek.master_recipe(product_id,code,created_by) VALUES ($1,'CRC-MAIN',$2) RETURNING id",[product,planner]);
+      const ver=await q("INSERT INTO fabriek.master_recipe_version(master_recipe_id,revision,name,created_by,lifecycle_status) VALUES ($1,1,'Fictief',$2,'released') RETURNING id",[rec,planner]);
+      const root=await q("INSERT INTO fabriek.recipe_procedural_element(recipe_version_id,kind,code,name,position) VALUES ($1,'procedure','P','Procedure',1) RETURNING id",[ver]);
+      const up=await q("INSERT INTO fabriek.recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES ($1,$2,'procedure','unit_procedure','UP','Eenheid',1) RETURNING id",[ver,root]);
+      const op=await q("INSERT INTO fabriek.recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES ($1,$2,'unit_procedure','operation','OP','Operatie',1) RETURNING id",[ver,up]);
+      const ph=[] as string[];
+      for (const [i,code] of [[1,"PH1"],[2,"PH2"]] as const) {
+        ph.push(await q("INSERT INTO fabriek.recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES ($1,$2,'operation','phase',$3,$3,$4) RETURNING id",[ver,op,code,i]));
+        await c.query("INSERT INTO fabriek.recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam) VALUES ($1,$2,$3,$4,$5)",[ver,ph[i-1],steps[i-1].id,steps[i-1].code,steps[i-1].naam]);
+      }
+      await c.query("INSERT INTO fabriek.recipe_formula(recipe_version_id,reference_quantity,reference_unit,reference_unit_id) VALUES ($1,1000,'kg',$2)",[ver,kg]);
+      await c.query("INSERT INTO fabriek.recipe_lot_rule(recipe_version_id,nominal_batch_count,deviation_approval_required) VALUES ($1,4,false)",[ver]);
+      const par=await q("INSERT INTO fabriek.recipe_parameter(recipe_version_id,procedural_element_id,code,name,data_type,unit,frequency,required,responsible_activity,critical) VALUES ($1,$2,'DRUK','Druk','decimal','bar','per batch',true,'productie',false) RETURNING id",[ver,ph[1]]);
+      await c.query("INSERT INTO fabriek.recipe_parameter_limit(recipe_version_id,parameter_id,data_type,category,lower_value,upper_value,scaling) VALUES ($1,$2,'decimal','process_limit',70,90,'fixed')",[ver,par]);
+      await c.query(`INSERT INTO fabriek.recipe_parameter_binding(recipe_version_id,parameter_id,veld_id,veld_processtap_id,veld_code,veld_naam,veld_soort,veld_eenheid,veld_decimalen)
+                     SELECT $1,$2,f.id,f.processtap_id,f.code,f.naam,f.soort,f.eenheid,f.decimalen FROM fabriek.veld f WHERE f.id=$3`,[ver,par,veld]);
+      // #120.7: optionele parameter in de eerste stap met doelwaarde en procesgrens.
+      const par1=await q("INSERT INTO fabriek.recipe_parameter(recipe_version_id,procedural_element_id,code,name,data_type,unit,frequency,required,responsible_activity,critical) VALUES ($1,$2,'TEMP','Temperatuur','decimal','°C','per batch',false,'productie',false) RETURNING id",[ver,ph[0]]);
+      await c.query("INSERT INTO fabriek.recipe_parameter_limit(recipe_version_id,parameter_id,data_type,category,target_value,scaling) VALUES ($1,$2,'decimal','target',65,'fixed')",[ver,par1]);
+      await c.query("INSERT INTO fabriek.recipe_parameter_limit(recipe_version_id,parameter_id,data_type,category,lower_value,upper_value,scaling) VALUES ($1,$2,'decimal','process_limit',60,70,'fixed')",[ver,par1]);
+      await c.query(`INSERT INTO fabriek.recipe_parameter_binding(recipe_version_id,parameter_id,veld_id,veld_processtap_id,veld_code,veld_naam,veld_soort,veld_eenheid,veld_decimalen)
+                     SELECT $1,$2,f.id,f.processtap_id,f.code,f.naam,f.soort,f.eenheid,f.decimalen FROM fabriek.veld f WHERE f.id=$3`,[ver,par1,veld1]);
+      rel=await q("INSERT INTO fabriek.recipe_release(master_recipe_id,recipe_version_id,round_id,effective_from,released_at,released_by,reason) VALUES ($1,$2,gen_random_uuid(),'2026-01-01T00:00:00Z','2026-01-01T00:00:00Z',$3,'Fictief') RETURNING id",[rec,ver,planner]);
+      await c.query("COMMIT");
+    } finally { c.release(); }
+    const [pl,sv,en,qa,op]=[await login(prefix+"planner"),await login(prefix+"supervisor"),await login(prefix+"engineer"),await login(prefix+"quality"),await login("mes.operator")];
+    const wp=async(method:string,path:string,token:string,body?:object,status=200)=>{
+      const r=await verzoek(method,"/work-planning"+path,token,body);assert.equal(r.status,status,path+" "+JSON.stringify(r.body));return r.body;
+    };
+    const call=async(method:string,path:string,token:string|undefined,body?:object,status=200)=>{
+      const r=await verzoek(method,"/control-recipe-changes"+path,token,body);assert.equal(r.status,status,method+" "+path+" "+JSON.stringify(r.body));return r.body;
+    };
+    const o=await wp("POST","/orders",pl,{product_id:product,requested_quantity:"2000",measurement_unit_id:kg,due_at:"2027-06-30T04:00:00Z",priority:5,external_reference:null,description:""},201);
+    await wp("POST",`/orders/${o.id}/release`,pl,{expected_change_no:0});
+    const r=await wp("POST","/requests",pl,{production_order_id:o.id,hierarchy_id:hal,norm_recipe_release_id:rel,nominal_batch_count:4,description:"Lot"},201);
+    const start=new Date(Date.now()-3600e3).toISOString(), eind=new Date(Date.now()+7*3600e3).toISOString();
+    const j=await wp("POST","/jobs",pl,{work_request_id:r.id,recipe_release_id:rel,planned_quantity:"1000",measurement_unit_id:kg,planned_start:start,planned_end:eind,sequence:1},201);
+    const out=await wp("POST","/releases",sv,{request_id:randomUUID(),job_order_ids:[j.id],expected_released_ids:[j.id],rush:false,reason:null,valid_until:null,password:"demo"});
+    assert.equal(out.status,"completed",JSON.stringify(out));
+    const {rows:[{batch_id:batch}]}=await beheerDb.query("SELECT batch_id FROM fabriek.job_order WHERE id=$1",[j.id]);
+    const aanvraag=(over:object={})=>({id:randomUUID(),batch_id:batch,item_kind:"parameter_limit",item_code:"DRUK",limit_category:"process_limit",change_class:3,
+      new_value:{target_value:null,lower_value:"72",upper_value:"88"},reason:"Fictieve aanpassing persdruk",supersedes_id:null,password:"demo",...over});
+    await call("GET","/",undefined,undefined,401);
+    assert.equal((await call("POST","/",sv,aanvraag(),409)).fout.includes("gestarte batch"),true);
+    // Echte start door een operator via de bestaande invoerroute met het toegekende nummer.
+    const opa=await login("operator.a","PC-01");
+    const gestart=await verzoek("POST","/registraties",opa,{stapcode:steps[0].code,batchnummer:out.items[0].batchnummer});
+    assert.equal(gestart.status,201,JSON.stringify(gestart.body));
+    assert.deepEqual((await call("GET","/batches",sv)).filter((b:any)=>b.batch_id===batch).map((b:any)=>b.current_revision),[2]);
+    assert.deepEqual(await call("GET","/batches",en),[]);
+    await call("GET",`/batches/${batch}`,op,undefined,403);
+    const ctx=await call("GET",`/batches/${batch}`,sv);
+    assert.deepEqual(ctx.items.map((i:any)=>[i.item_code,i.limit_category,i.change_class,i.executed]),
+      [["DRUK","process_limit",3,false],["TEMP","process_limit",3,true],["TEMP","target",3,true]]);
+    // #120.7: het registratiedetail toont de geldende revisie en receptwaarden; de meting wordt tegen de receptgrens gemarkeerd.
+    const detail=await verzoek("GET",`/registraties/${gestart.body.id}`,opa);
+    assert.equal(detail.status,200,JSON.stringify(detail.body));
+    assert.deepEqual(detail.body.control_recipe,{code:"CR-"+out.items[0].batchnummer,revisie:2,baseline:"start",actuele_revisie:2,instructies:[],middelen:[],vastgehouden:false});
+    const temp=detail.body.velden.find((v:any)=>v.code==="CRC-TEMP");
+    assert.deepEqual([temp.grens_min,temp.grens_max,temp.tolerantie,temp.recept.doelwaarde,temp.recept.procesgrens_min,temp.recept.procesgrens_max],[60,70,null,65,60,70]);
+    assert.ok(detail.body.velden.filter((v:any)=>v.code!=="CRC-TEMP").every((v:any)=>v.recept===undefined),"alleen gekoppelde velden met receptwaarden");
+    const gemeten=await verzoek("POST",`/registraties/${gestart.body.id}/waarden`,opa,{waarden:[{id:randomUUID(),veldcode:"CRC-TEMP",setting:65,gemeten:75}]});
+    assert.ok(gemeten.status<300,JSON.stringify(gemeten.body));
+    const na=(await verzoek("GET",`/registraties/${gestart.body.id}`,opa)).body.velden.find((v:any)=>v.code==="CRC-TEMP");
+    assert.deepEqual([na.waarde.setting,na.waarde.gemeten,na.waarde.markering,na.grens_max,na.recept.doelwaarde],[65,75,"buiten_grens",70,65]);
+    await call("POST","/",op,aanvraag(),403);
+    await call("POST","/",sv,{...aanvraag(),actor_id:planner},400);
+    await call("POST","/",sv,aanvraag({change_class:4}),422);
+    await call("POST","/",sv,aanvraag({password:"fout"}),403);
+    const a=aanvraag();
+    const req1=await call("POST","/",sv,a);
+    assert.equal(req1.status,"requested"); assert.match(req1.fingerprint,/^[0-9a-f]{64}$/);
+    assert.equal((await call("POST","/",sv,a)).status,"replayed");
+    await call("POST","/",sv,aanvraag({new_value:{target_value:null,lower_value:"73",upper_value:"88"}}),409);
+    const lijst=await call("GET","/",en);
+    assert.deepEqual(lijst.map((x:any)=>[x.id,x.status,x.can_decide,x.processtap_code,x.unit]),[[a.id,"requested",["engineering"],steps[1].code,"bar"]]);
+    await call("POST",`/${a.id}/approve`,qa,{role:"quality",fingerprint:req1.fingerprint,password:"demo"},422);
+    await call("POST",`/${a.id}/approve`,sv,{role:"engineering",fingerprint:req1.fingerprint,password:"demo"},403);
+    await call("POST",`/${a.id}/approve`,en,{role:"engineering",fingerprint:"0".repeat(64),password:"demo"},409);
+    await call("POST",`/${a.id}/approve`,en,{role:"engineering",fingerprint:req1.fingerprint,password:"fout"},403);
+    const act=await call("POST",`/${a.id}/approve`,en,{role:"engineering",fingerprint:req1.fingerprint,password:"demo"});
+    assert.deepEqual(act,{status:"activated",revision:3});
+    const cr=await wp("GET",`/jobs/${j.id}/control-recipe`,pl);
+    assert.deepEqual(cr.revisions.map((x:any)=>x.baseline),["release","start","change"]);
+    const lim=(x:any)=>x.parameters[0].limits[0];
+    assert.deepEqual([lim(cr.revisions[1]).lower_value,lim(cr.revisions[2]).lower_value,lim(cr.revisions[2]).source_lower],["70","72","70"]);
+    assert.equal(cr.revisions[2].change.id,a.id);
+    await call("POST",`/${a.id}/approve`,en,{role:"engineering",fingerprint:req1.fingerprint,password:"demo"},409);
+    // Intrekken door de aanvrager; een ander kan dat niet.
+    const b=aanvraag({new_value:{target_value:null,lower_value:"74",upper_value:"86"}});
+    await call("POST","/",sv,b);
+    await call("POST",`/${b.id}/withdraw`,en,{reason:"Fictief"},403);
+    assert.deepEqual(await call("POST",`/${b.id}/withdraw`,sv,{reason:"Fictief: niet meer nodig"}),{status:"withdrawn"});
+    assert.deepEqual((await call("GET","/?open=false",sv)).map((x:any)=>x.status).sort(),["activated","withdrawn"]);
+    const {rows:[{n}]}=await beheerDb.query("SELECT count(*)::int AS n FROM fabriek.recipe_parameter_limit l JOIN fabriek.recipe_parameter p ON p.id=l.parameter_id WHERE p.code='DRUK' AND l.lower_value=70");
+    assert.ok(n>=1,"Master Recipe ongewijzigd");
+  });
+});
+
+describe("#149 uitvoeringskeuzes en aanpasbare instructies API (C7 klasse 1 en 2, D125)", () => {
+  test("conceptbeheer in het masterrecept met scope, wijzigingsteller en weigeringen", async () => {
+    const engineer=await login("mes.engineer");
+    const operator=await login("mes.operator");
+    const {rows:[{id:pa}]}=await beheerDb.query("SELECT id FROM fabriek.product WHERE code='PRD-A'");
+    const {rows:[stap]}=await beheerDb.query("SELECT s.id FROM fabriek.route($1) r JOIN fabriek.processtap s ON s.id=r.processtap_id WHERE s.niveau='batch' ORDER BY r.plek LIMIT 1",[pa]);
+    const r=await verzoek("POST","/recipes/",engineer,{product_id:pa,code:"API-OPT-A",name:"API-OPT-A",description:""});
+    assert.equal(r.status,201,JSON.stringify(r.body));
+    const v=(await verzoek("GET","/recipes/?product_id="+pa,engineer)).body.find((x:any)=>x.id===r.body.id).versions[0].id as string;
+    const prefix="/recipes/versions/"+v;
+    let n=0;
+    const post=async(path:string,body:object,status=201)=>{const x=await verzoek("POST",prefix+path,engineer,{expected_change_no:n,...body});assert.equal(x.status,status,path+" "+JSON.stringify(x.body));if(x.status<300&&x.body.change_no)n=x.body.change_no;return x.body;};
+    const el=async(parent:string|null,kind:string,code:string)=>(await post("/procedure/elements",{parent_id:parent,kind,code,name:code,position:1,required:true})).id as string;
+    const root=await el(null,"procedure","P"), up=await el(root,"unit_procedure","UP"), op=await el(up,"operation","OP"), ph=await el(op,"phase","PH");
+    const par=(await post("/content/parameters",{procedural_element_id:ph,code:"DRUK",name:"Druk",data_type:"decimal",unit:"bar",frequency:"per batch",required:false,responsible_activity:"productie",critical:false,measurement_unit_id:null})).id;
+    await post("/content/parameter-limits",{parameter_id:par,data_type:"decimal",category:"target",target_value:"80",lower_value:null,upper_value:null,scaling:"fixed"});
+    await post("/content/parameter-limits",{parameter_id:par,data_type:"decimal",category:"process_limit",target_value:null,lower_value:"70",upper_value:"90",scaling:"fixed"});
+    const i1=(await post("/requirements/instructions",{procedural_element_id:ph,code:"I1",position:1,instruction_text:"Fictieve instructie",confirmation_required:false})).id;
+    const i2=(await post("/requirements/instructions",{procedural_element_id:op,code:"I2",position:1,instruction_text:"Fictieve operatie-instructie",confirmation_required:false})).id;
+    const base=prefix+"/execution-options";
+    assert.equal((await verzoek("GET",base)).status,401);
+    assert.equal((await verzoek("GET",base,operator)).status,403);
+    const keuze=(code:string,values:object,expected=n)=>verzoek("POST",base,engineer,{expected_change_no:expected,parameter_id:par,code,name:"Fictief "+code,values});
+    const zonderFase=await keuze("HOOG",{target_value:"85",process_lower:"75",process_upper:"95"});
+    assert.equal(zonderFase.status,422); assert.match(zonderFase.body.fout,/processtap/);
+    await post("/execution-bindings/steps",{procedural_element_id:ph,processtap_id:stap.id});
+    assert.equal((await keuze("HOOG",{target_value:"85",process_lower:"75",process_upper:"95"},n-1)).status,409);
+    assert.equal((await keuze("HOOG",{target_value:"85",process_lower:"75",process_upper:"95",veiligheidsgrens:"1"})).status,400);
+    assert.equal((await keuze("HOOG",{target_value:"8e1",process_lower:"75",process_upper:"95"})).status,400);
+    const vorm=await keuze("HOOG",{target_value:"85"});
+    assert.equal(vorm.status,422); assert.match(vorm.body.fout,/dezelfde grenzen/);
+    const ok=await keuze("HOOG",{target_value:"85",process_lower:"75",process_upper:"95"});
+    assert.equal(ok.status,201,JSON.stringify(ok.body)); n=ok.body.change_no;
+    const fase=await verzoek("PUT",base+"/instructions/"+i2,engineer,{expected_change_no:n,adjustable:true});
+    assert.equal(fase.status,422); assert.match(fase.body.fout,/receptfase/);
+    const m=await verzoek("PUT",base+"/instructions/"+i1,engineer,{expected_change_no:n,adjustable:true});
+    assert.equal(m.status,200,JSON.stringify(m.body)); assert.equal(m.body.change_no,n+1); n=m.body.change_no;
+    assert.equal((await verzoek("PUT",base+"/instructions/"+i1,engineer,{expected_change_no:n,adjustable:true})).body.change_no,n,"geen wijziging zonder verschil");
+    const lijst=await verzoek("GET",base,engineer);
+    assert.equal(lijst.status,200,JSON.stringify(lijst.body));
+    assert.deepEqual([lijst.body.adjustable_instruction_ids,lijst.body.options.map((o:any)=>[o.parameter_code,o.code,o.target_value,o.process_lower,o.process_upper,o.tolerance_lower])],
+      [[i1],[["DRUK","HOOG","85","75","95",null]]]);
+    const weg=await verzoek("DELETE",base+"/"+ok.body.id+"?expected_change_no="+n,engineer);
+    assert.equal(weg.status,200,JSON.stringify(weg.body)); n=weg.body.change_no;
+    const uit=await verzoek("PUT",base+"/instructions/"+i1,engineer,{expected_change_no:n,adjustable:false});
+    assert.equal(uit.body.change_no,n+1);
+    const {rows:[audit]}=await beheerDb.query("SELECT count(*)::int AS n FROM fabriek.config_log WHERE tabel IN ('recipe_execution_option','recipe_instruction_adjustment') AND actor_origin='personal' AND (nieuw->>'recipe_version_id'=$1 OR oud->>'recipe_version_id'=$1)",[v]);
+    assert.equal(audit.n,4);
+  });
+
+  test("keuze door de uitvoerder vóór de stap en instructieaanpassing door de Shift Supervisor", async () => {
+    const prefix="mes.cropt.";
+    for (const [name,role] of [["planner","production_planner"],["supervisor","shift_supervisor"]] as const) {
+      await beheerDb.query("INSERT INTO fabriek.gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES ($1,'pending',fabriek.wachtwoord_hash('demo'))",[prefix+name]);
+      await beheerDb.query("INSERT INTO fabriek.authorization_grant(user_id,role_code) SELECT id,$2 FROM fabriek.gebruiker WHERE gebruikersnaam=$1",[prefix+name,role]);
+    }
+    const {rows:[{id:product}]}=await beheerDb.query("SELECT id FROM fabriek.product WHERE code='PRD-A'");
+    const {rows:[{id:planner}]}=await beheerDb.query("SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam=$1",[prefix+"planner"]);
+    const {rows:steps}=await beheerDb.query("SELECT s.id,s.code,s.naam FROM fabriek.route($1) r JOIN fabriek.processtap s ON s.id=r.processtap_id WHERE s.niveau='batch' ORDER BY r.plek LIMIT 2",[product]);
+    const c=await beheerDb.connect();
+    let hal:string, kg:string, rel:string;
+    try {
+      await c.query("BEGIN");
+      const q=async(sql:string,args:unknown[]=[])=>(await c.query(sql,args)).rows[0]?.id as string;
+      const ent=await q("INSERT INTO fabriek.equipment_hierarchy(code,name,level) VALUES ('CRO-ENT','E','enterprise') RETURNING id");
+      const site=await q("INSERT INTO fabriek.equipment_hierarchy(code,name,level,parent_id) VALUES ('CRO-SITE','S','site',$1) RETURNING id",[ent]);
+      hal=await q("INSERT INTO fabriek.equipment_hierarchy(code,name,level,parent_id) VALUES ('CRO-HAL','Hal','area',$1) RETURNING id",[site]);
+      const dim=await q("SELECT id FROM fabriek.quantity_dimension WHERE (length_exp,mass_exp,time_exp,current_exp,temperature_exp,amount_exp,luminous_exp)=(0,1,0,0,0,0,0)")
+        ?? await q("INSERT INTO fabriek.quantity_dimension(length_exp,mass_exp,time_exp,current_exp,temperature_exp,amount_exp,luminous_exp) VALUES (0,1,0,0,0,0,0) RETURNING id");
+      const kind=await q("INSERT INTO fabriek.quantity_kind(dimension_id,code,name,value_semantics) VALUES ($1,'CRO-MASS','Massa','ratio') RETURNING id",[dim]);
+      kg=await q("INSERT INTO fabriek.measurement_unit(quantity_kind_id,code,symbol,name) VALUES ($1,'CRO-KG','kg','Kilogram') RETURNING id",[kind]);
+      const veld=await q("INSERT INTO fabriek.veld(processtap_id,code,naam,soort,eenheid,volgnummer,decimalen,verplicht) VALUES ($1,'CRO-DRUK','Druk','procesparameter','bar',(SELECT coalesce(max(volgnummer),0)+1 FROM fabriek.veld WHERE processtap_id=$1),1,false) RETURNING id",[steps[1].id]);
+      await c.query("SET LOCAL session_replication_role = replica");
+      const rec=await q("INSERT INTO fabriek.master_recipe(product_id,code,created_by) VALUES ($1,'CRO-MAIN',$2) RETURNING id",[product,planner]);
+      const ver=await q("INSERT INTO fabriek.master_recipe_version(master_recipe_id,revision,name,created_by,lifecycle_status) VALUES ($1,1,'Fictief',$2,'released') RETURNING id",[rec,planner]);
+      const root=await q("INSERT INTO fabriek.recipe_procedural_element(recipe_version_id,kind,code,name,position) VALUES ($1,'procedure','P','Procedure',1) RETURNING id",[ver]);
+      const up=await q("INSERT INTO fabriek.recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES ($1,$2,'procedure','unit_procedure','UP','Eenheid',1) RETURNING id",[ver,root]);
+      const op=await q("INSERT INTO fabriek.recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES ($1,$2,'unit_procedure','operation','OP','Operatie',1) RETURNING id",[ver,up]);
+      const ph=[] as string[];
+      for (const [i,code] of [[1,"PH1"],[2,"PH2"]] as const) {
+        ph.push(await q("INSERT INTO fabriek.recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES ($1,$2,'operation','phase',$3,$3,$4) RETURNING id",[ver,op,code,i]));
+        await c.query("INSERT INTO fabriek.recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam) VALUES ($1,$2,$3,$4,$5)",[ver,ph[i-1],steps[i-1].id,steps[i-1].code,steps[i-1].naam]);
+      }
+      await c.query("INSERT INTO fabriek.recipe_formula(recipe_version_id,reference_quantity,reference_unit,reference_unit_id) VALUES ($1,1000,'kg',$2)",[ver,kg]);
+      await c.query("INSERT INTO fabriek.recipe_lot_rule(recipe_version_id,nominal_batch_count,deviation_approval_required) VALUES ($1,4,false)",[ver]);
+      const par=await q("INSERT INTO fabriek.recipe_parameter(recipe_version_id,procedural_element_id,code,name,data_type,unit,frequency,required,responsible_activity,critical) VALUES ($1,$2,'DRUK','Druk','decimal','bar','per batch',false,'productie',false) RETURNING id",[ver,ph[1]]);
+      await c.query("INSERT INTO fabriek.recipe_parameter_limit(recipe_version_id,parameter_id,data_type,category,lower_value,upper_value,scaling) VALUES ($1,$2,'decimal','process_limit',70,90,'fixed')",[ver,par]);
+      await c.query(`INSERT INTO fabriek.recipe_parameter_binding(recipe_version_id,parameter_id,veld_id,veld_processtap_id,veld_code,veld_naam,veld_soort,veld_eenheid,veld_decimalen)
+                     SELECT $1,$2,f.id,f.processtap_id,f.code,f.naam,f.soort,f.eenheid,f.decimalen FROM fabriek.veld f WHERE f.id=$3`,[ver,par,veld]);
+      await c.query("INSERT INTO fabriek.recipe_execution_option(recipe_version_id,parameter_id,code,name,process_lower,process_upper) VALUES ($1,$2,'SMAL','Smal venster',75,85)",[ver,par]);
+      const ins=await q("INSERT INTO fabriek.recipe_instruction(recipe_version_id,procedural_element_id,code,position,instruction_text,confirmation_required) VALUES ($1,$2,'I2',1,'Fictieve persinstructie',false) RETURNING id",[ver,ph[1]]);
+      await c.query("INSERT INTO fabriek.recipe_instruction_adjustment(recipe_version_id,instruction_id) VALUES ($1,$2)",[ver,ins]);
+      rel=await q("INSERT INTO fabriek.recipe_release(master_recipe_id,recipe_version_id,round_id,effective_from,released_at,released_by,reason) VALUES ($1,$2,gen_random_uuid(),'2026-01-01T00:00:00Z','2026-01-01T00:00:00Z',$3,'Fictief') RETURNING id",[rec,ver,planner]);
+      await c.query("COMMIT");
+    } finally { c.release(); }
+    const [pl,sv,op]=[await login(prefix+"planner"),await login(prefix+"supervisor"),await login("mes.operator")];
+    const wp=async(method:string,path:string,token:string,body?:object,status=200)=>{
+      const r=await verzoek(method,"/work-planning"+path,token,body);assert.equal(r.status,status,path+" "+JSON.stringify(r.body));return r.body;
+    };
+    const call=async(method:string,path:string,token:string|undefined,body?:object,status=200)=>{
+      const r=await verzoek(method,"/control-recipe-changes"+path,token,body);assert.equal(r.status,status,method+" "+path+" "+JSON.stringify(r.body));return r.body;
+    };
+    const o=await wp("POST","/orders",pl,{product_id:product,requested_quantity:"2000",measurement_unit_id:kg,due_at:"2027-06-30T04:00:00Z",priority:5,external_reference:null,description:""},201);
+    await wp("POST",`/orders/${o.id}/release`,pl,{expected_change_no:0});
+    const r=await wp("POST","/requests",pl,{production_order_id:o.id,hierarchy_id:hal,norm_recipe_release_id:rel,nominal_batch_count:4,description:"Lot"},201);
+    const start=new Date(Date.now()-3600e3).toISOString(), eind=new Date(Date.now()+7*3600e3).toISOString();
+    const j=await wp("POST","/jobs",pl,{work_request_id:r.id,recipe_release_id:rel,planned_quantity:"1000",measurement_unit_id:kg,planned_start:start,planned_end:eind,sequence:1},201);
+    const out=await wp("POST","/releases",sv,{request_id:randomUUID(),job_order_ids:[j.id],expected_released_ids:[j.id],rush:false,reason:null,valid_until:null,password:"demo"});
+    assert.equal(out.status,"completed",JSON.stringify(out));
+    const {rows:[{batch_id:batch}]}=await beheerDb.query("SELECT batch_id FROM fabriek.job_order WHERE id=$1",[j.id]);
+    const opa=await login("operator.a","PC-01");
+    await call("GET","/options?stap="+steps[1].code,undefined,undefined,401);
+    const lijst=(await call("GET","/options?stap="+steps[1].code,opa)).filter((x:any)=>x.batch_id===batch);
+    assert.deepEqual(lijst.map((x:any)=>x.parameters.map((p:any)=>[p.code,p.chosen,p.options.map((k:any)=>k.code)])),[[["DRUK",null,["SMAL"]]]]);
+    assert.deepEqual(await call("GET","/options?stap="+steps[1].code,pl),[]);
+    const k={id:randomUUID(),batch_id:batch,parameter_code:"DRUK",option_code:"SMAL",remark:null};
+    await call("POST","/options",pl,k,403);
+    await call("POST","/options",opa,{...k,option_code:"BREED"},422);
+    await call("POST","/options",opa,{...k,actor_id:planner},400);
+    assert.deepEqual(await call("POST","/options",opa,k),{status:"activated",id:k.id,revision:2});
+    assert.equal((await call("POST","/options",opa,k)).status,"replayed");
+    const cr=await wp("GET",`/jobs/${j.id}/control-recipe`,pl);
+    assert.deepEqual(cr.revisions.map((x:any)=>x.baseline),["release","change"]);
+    assert.deepEqual([cr.revisions[1].parameters[0].limits[0].lower_value,cr.revisions[1].parameters[0].limits[0].source_lower],["75","75"]);
+    // Start van de batch: startbaseline met de keuze; daarna past de Shift Supervisor de aanpasbare instructie aan.
+    const gestart=await verzoek("POST","/registraties",opa,{stapcode:steps[0].code,batchnummer:out.items[0].batchnummer});
+    assert.equal(gestart.status,201,JSON.stringify(gestart.body));
+    const ctx=await call("GET",`/batches/${batch}`,sv);
+    assert.deepEqual(ctx.items.filter((i:any)=>i.item_kind==="instruction").map((i:any)=>[i.item_code,i.change_class,i.executed,i.old_value.text]),[["I2",2,false,"Fictieve persinstructie"]]);
+    const t={id:randomUUID(),batch_id:batch,item_kind:"instruction",item_code:"I2",limit_category:null,change_class:2,new_value:{text:"Fictief: langer voorspannen"},
+      reason:"Fictief: verduidelijking",supersedes_id:null,password:"demo"};
+    await call("POST","/",op,t,403);
+    await call("POST","/",sv,{...t,password:"fout"},403);
+    await call("POST","/",sv,{...t,change_class:3},422);
+    assert.deepEqual((({status,revision})=>({status,revision}))(await call("POST","/",sv,t)),{status:"activated",revision:4});
+    const na=await wp("GET",`/jobs/${j.id}/control-recipe`,pl);
+    assert.deepEqual(na.revisions.map((x:any)=>x.baseline),["release","change","start","change"]);
+    assert.deepEqual(na.revisions[3].instructions.map((x:any)=>[x.code,x.text,x.adjustable]),[["I2","Fictief: langer voorspannen",true]]);
+    assert.deepEqual(na.revisions[2].instructions.map((x:any)=>x.text),["Fictieve persinstructie"]);
+  });
+});
+
+describe("#121 procedure-uitvoering API (instructies, vasthouden, ISA-88-status, D128)", () => {
+  test("bevestigen vóór afronden, vasthouden en vrijgeven, job order voltooid na de laatste receptfase", async () => {
+    const prefix="mes.cr121.";
+    for (const [name,role] of [["planner","production_planner"],["supervisor","shift_supervisor"]] as const) {
+      await beheerDb.query("INSERT INTO fabriek.gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES ($1,'pending',fabriek.wachtwoord_hash('demo'))",[prefix+name]);
+      await beheerDb.query("INSERT INTO fabriek.authorization_grant(user_id,role_code) SELECT id,$2 FROM fabriek.gebruiker WHERE gebruikersnaam=$1",[prefix+name,role]);
+    }
+    const {rows:[{id:product}]}=await beheerDb.query("SELECT id FROM fabriek.product WHERE code='PRD-A'");
+    const {rows:[{id:planner}]}=await beheerDb.query("SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam=$1",[prefix+"planner"]);
+    const {rows:steps}=await beheerDb.query("SELECT s.id,s.code,s.naam FROM fabriek.route($1) r JOIN fabriek.processtap s ON s.id=r.processtap_id WHERE s.niveau='batch' ORDER BY r.plek LIMIT 2",[product]);
+    const c=await beheerDb.connect();
+    let hal:string, kg:string, rel:string;
+    try {
+      await c.query("BEGIN");
+      const q=async(sql:string,args:unknown[]=[])=>(await c.query(sql,args)).rows[0]?.id as string;
+      const ent=await q("INSERT INTO fabriek.equipment_hierarchy(code,name,level) VALUES ('CR121-ENT','E','enterprise') RETURNING id");
+      const site=await q("INSERT INTO fabriek.equipment_hierarchy(code,name,level,parent_id) VALUES ('CR121-SITE','S','site',$1) RETURNING id",[ent]);
+      hal=await q("INSERT INTO fabriek.equipment_hierarchy(code,name,level,parent_id) VALUES ('CR121-HAL','Hal','area',$1) RETURNING id",[site]);
+      const dim=await q("SELECT id FROM fabriek.quantity_dimension WHERE (length_exp,mass_exp,time_exp,current_exp,temperature_exp,amount_exp,luminous_exp)=(0,1,0,0,0,0,0)")
+        ?? await q("INSERT INTO fabriek.quantity_dimension(length_exp,mass_exp,time_exp,current_exp,temperature_exp,amount_exp,luminous_exp) VALUES (0,1,0,0,0,0,0) RETURNING id");
+      const kind=await q("INSERT INTO fabriek.quantity_kind(dimension_id,code,name,value_semantics) VALUES ($1,'CR121-MASS','Massa','ratio') RETURNING id",[dim]);
+      kg=await q("INSERT INTO fabriek.measurement_unit(quantity_kind_id,code,symbol,name) VALUES ($1,'CR121-KG','kg','Kilogram') RETURNING id",[kind]);;
+      await c.query("SET LOCAL session_replication_role = replica");
+      const rec=await q("INSERT INTO fabriek.master_recipe(product_id,code,created_by) VALUES ($1,'CR121-MAIN',$2) RETURNING id",[product,planner]);
+      const ver=await q("INSERT INTO fabriek.master_recipe_version(master_recipe_id,revision,name,created_by,lifecycle_status) VALUES ($1,1,'Fictief',$2,'released') RETURNING id",[rec,planner]);
+      const root=await q("INSERT INTO fabriek.recipe_procedural_element(recipe_version_id,kind,code,name,position) VALUES ($1,'procedure','P','Procedure',1) RETURNING id",[ver]);
+      const up=await q("INSERT INTO fabriek.recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES ($1,$2,'procedure','unit_procedure','UP','Eenheid',1) RETURNING id",[ver,root]);
+      const op=await q("INSERT INTO fabriek.recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES ($1,$2,'unit_procedure','operation','OP','Operatie',1) RETURNING id",[ver,up]);
+      const ph=[] as string[];
+      for (const [i,code] of [[1,"PH1"],[2,"PH2"]] as const) {
+        ph.push(await q("INSERT INTO fabriek.recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES ($1,$2,'operation','phase',$3,$3,$4) RETURNING id",[ver,op,code,i]));
+        await c.query("INSERT INTO fabriek.recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam) VALUES ($1,$2,$3,$4,$5)",[ver,ph[i-1],steps[i-1].id,steps[i-1].code,steps[i-1].naam]);
+      }
+      await c.query("INSERT INTO fabriek.recipe_formula(recipe_version_id,reference_quantity,reference_unit,reference_unit_id) VALUES ($1,1000,'kg',$2)",[ver,kg]);
+      await c.query("INSERT INTO fabriek.recipe_lot_rule(recipe_version_id,nominal_batch_count,deviation_approval_required) VALUES ($1,4,false)",[ver]);
+      await c.query("INSERT INTO fabriek.recipe_instruction(recipe_version_id,procedural_element_id,code,position,instruction_text,confirmation_required) VALUES ($1,$2,'I0',1,'Fictief: draag een veiligheidsbril',true)",[ver,op]);
+      await c.query("INSERT INTO fabriek.recipe_instruction(recipe_version_id,procedural_element_id,code,position,instruction_text,confirmation_required) VALUES ($1,$2,'I1',1,'Fictief: mixer leeg controleren',true)",[ver,ph[0]]);
+      rel=await q("INSERT INTO fabriek.recipe_release(master_recipe_id,recipe_version_id,round_id,effective_from,released_at,released_by,reason) VALUES ($1,$2,gen_random_uuid(),'2026-01-01T00:00:00Z','2026-01-01T00:00:00Z',$3,'Fictief') RETURNING id",[rec,ver,planner]);
+      await c.query("COMMIT");
+    } finally { c.release(); }
+    const [pl,sv]=[await login(prefix+"planner"),await login(prefix+"supervisor")];
+    const wp=async(method:string,path:string,token:string,body?:object,status=200)=>{
+      const r=await verzoek(method,"/work-planning"+path,token,body);assert.equal(r.status,status,path+" "+JSON.stringify(r.body));return r.body;
+    };
+    const call=async(method:string,path:string,token:string|undefined,body?:object,status=200)=>{
+      const r=await verzoek(method,"/control-recipe-changes"+path,token,body);assert.equal(r.status,status,method+" "+path+" "+JSON.stringify(r.body));return r.body;
+    };
+    const o=await wp("POST","/orders",pl,{product_id:product,requested_quantity:"1000",measurement_unit_id:kg,due_at:"2027-06-30T04:00:00Z",priority:5,external_reference:null,description:""},201);
+    await wp("POST",`/orders/${o.id}/release`,pl,{expected_change_no:0});
+    const r=await wp("POST","/requests",pl,{production_order_id:o.id,hierarchy_id:hal,norm_recipe_release_id:rel,nominal_batch_count:4,description:"Lot"},201);
+    const start=new Date(Date.now()-3600e3).toISOString(), eind=new Date(Date.now()+7*3600e3).toISOString();
+    const j=await wp("POST","/jobs",pl,{work_request_id:r.id,recipe_release_id:rel,planned_quantity:"1000",measurement_unit_id:kg,planned_start:start,planned_end:eind,sequence:1},201);
+    const out=await wp("POST","/releases",sv,{request_id:randomUUID(),job_order_ids:[j.id],expected_released_ids:[j.id],rush:false,reason:null,valid_until:null,password:"demo"});
+    assert.equal(out.status,"completed",JSON.stringify(out));
+    const {rows:[{batch_id:batch}]}=await beheerDb.query("SELECT batch_id FROM fabriek.job_order WHERE id=$1",[j.id]);
+    assert.equal((await call("GET",`/execution/jobs/${j.id}`,sv)).state,"ready");
+    const opa=await login("operator.a","PC-01");
+    const vul=async(reg:any)=>{
+      const w=await verzoek("POST",`/registraties/${reg.id}/waarden`,opa,{waarden:waardenVoor(reg)});
+      assert.equal(w.status,200,JSON.stringify(w.body));
+      const gs=reg.grondstoffen.filter((g:any)=>g.verplicht&&!g.gebruik);
+      if (gs.length) assert.equal((await verzoek("POST",`/registraties/${reg.id}/grondstoffen`,opa,{grondstoffen:gs.map((g:any)=>({id:randomUUID(),code:g.code,partij:`LEV-${g.code}-TEST`,hoeveelheid:120}))})).status,200);
+    };
+    const s1=await verzoek("POST","/registraties",opa,{stapcode:steps[0].code,batchnummer:out.items[0].batchnummer});
+    assert.equal(s1.status,201,JSON.stringify(s1.body));
+    assert.deepEqual(s1.body.control_recipe.instructies.map((i:any)=>[i.code,i.receptfase,i.bevestigen,i.bevestigd_op]),[["I0",false,true,null],["I1",true,true,null]]);
+    assert.equal(s1.body.control_recipe.vastgehouden,false);
+    await vul(s1.body);
+    const te_vroeg=await verzoek("POST",`/registraties/${s1.body.id}/afronden`,opa);
+    assert.equal(te_vroeg.status,409,JSON.stringify(te_vroeg.body)); assert.match(te_vroeg.body.fout,/Nog niet bevestigd: instructie I0, I1/);
+    const bev=(code:string,tekst:string,id=randomUUID())=>verzoek("POST",`/registraties/${s1.body.id}/instructies`,opa,{id,code,tekst});
+    assert.equal((await verzoek("POST",`/registraties/${s1.body.id}/instructies`,undefined,{id:randomUUID(),code:"I0",tekst:"x"})).status,401);
+    assert.equal((await verzoek("POST",`/registraties/${s1.body.id}/instructies`,opa,{id:randomUUID(),code:"I0",tekst:"x",operator_id:planner})).status,400);
+    const ander=await bev("I1","Oude tekst");
+    assert.equal(ander.status,409); assert.match(ander.body.fout,/ondertussen gewijzigd|laad/);
+    const id0=randomUUID();
+    const b0=await bev("I0","Fictief: draag een veiligheidsbril",id0);
+    assert.equal(b0.status,200,JSON.stringify(b0.body));
+    assert.equal(b0.body.control_recipe.instructies[0].bevestigd_door,"Operator A");
+    assert.equal((await bev("I0","Fictief: draag een veiligheidsbril",id0)).status,200,"herhaald verzoek uit de wachtrij");
+    assert.equal((await bev("I1","Fictief: mixer leeg controleren")).status,200);
+    assert.equal((await verzoek("POST",`/registraties/${s1.body.id}/afronden`,opa)).status,200);
+    assert.equal((await call("GET",`/execution/jobs/${j.id}`,sv)).state,"running");
+    // Vasthouden door de ploegleider: geen nieuwe stap tot vrijgeven.
+    const h={id:randomUUID(),batch_id:batch,reason:"Fictief: controle leiding",password:"demo"};
+    await call("POST","/holds",opa,h,403);
+    await call("POST","/holds",sv,{...h,password:"fout"},403);
+    await call("POST","/holds",sv,{...h,reason:"x"},400);
+    assert.deepEqual(await call("POST","/holds",sv,h),{status:"held",id:h.id});
+    assert.equal((await call("GET","/execution",sv)).find((x:any)=>x.batch_id===batch).state,"held");
+    const geweigerd=await verzoek("POST","/registraties",opa,{stapcode:steps[1].code,batchnummer:out.items[0].batchnummer});
+    assert.equal(geweigerd.status,409,JSON.stringify(geweigerd.body)); assert.match(geweigerd.body.fout,/vastgehouden/);
+    const vrij={request_id:randomUUID(),reason:"Fictief: leiding in orde",password:"demo"};
+    await call("POST",`/holds/${h.id}/release`,opa,vrij,403);
+    assert.equal((await call("POST",`/holds/${h.id}/release`,sv,vrij)).status,"released");
+    assert.equal((await call("POST",`/holds/${h.id}/release`,sv,vrij)).status,"replayed");
+    const s2=await verzoek("POST","/registraties",opa,{stapcode:steps[1].code,batchnummer:out.items[0].batchnummer});
+    assert.equal(s2.status,201,JSON.stringify(s2.body));
+    assert.deepEqual(s2.body.control_recipe.instructies.map((i:any)=>i.code),["I0"]);
+    await vul(s2.body);
+    assert.equal((await verzoek("POST",`/registraties/${s2.body.id}/instructies`,opa,{id:randomUUID(),code:"I0",tekst:"Fictief: draag een veiligheidsbril"})).status,200);
+    assert.equal((await verzoek("POST",`/registraties/${s2.body.id}/afronden`,opa)).status,200);
+    const eind_=await call("GET",`/execution/jobs/${j.id}`,sv);
+    assert.deepEqual([eind_.state,eind_.job_status,eind_.phases.map((f:any)=>f.status),eind_.holds.length],["complete","completed",["done","done"],1]);
+    const det=await wp("GET",`/jobs/${j.id}`,pl);
+    assert.equal(det.history.at(-1).to_status,"completed");
+    assert.equal((await call("GET","/execution",sv)).some((x:any)=>x.batch_id===batch),false,"voltooid werk staat niet meer in het overzicht");
+    assert.equal((await verzoek("GET",`/control-recipe-changes/execution/jobs/${j.id}`,await login("mes.engineer"))).status,403);
+  });
+
+  test("#122 offline werkpakket, tijdstipregel bij vasthouden en eigen zaken (D129)", async () => {
+    const sv=await login("mes.cr121.supervisor");
+    const pl=await login("mes.cr121.planner");
+    const {rows:[{id:rel}]}=await beheerDb.query("SELECT r.id FROM fabriek.recipe_release r JOIN fabriek.master_recipe m ON m.id=r.master_recipe_id WHERE m.code='CR121-MAIN'");
+    const {rows:[{id:kg}]}=await beheerDb.query("SELECT id FROM fabriek.measurement_unit WHERE code='CR121-KG'");
+    const {rows:[{id:hal}]}=await beheerDb.query("SELECT id FROM fabriek.equipment_hierarchy WHERE code='CR121-HAL'");
+    const {rows:[{id:product}]}=await beheerDb.query("SELECT id FROM fabriek.product WHERE code='PRD-A'");
+    const {rows:steps}=await beheerDb.query("SELECT s.code FROM fabriek.route($1) r JOIN fabriek.processtap s ON s.id=r.processtap_id WHERE s.niveau='batch' ORDER BY r.plek LIMIT 2",[product]);
+    const wp=async(method:string,path:string,token:string,body?:object,status=200)=>{
+      const r=await verzoek(method,"/work-planning"+path,token,body);assert.equal(r.status,status,path+" "+JSON.stringify(r.body));return r.body;
+    };
+    const o=await wp("POST","/orders",pl,{product_id:product,requested_quantity:"1000",measurement_unit_id:kg,due_at:"2027-07-30T04:00:00Z",priority:5,external_reference:null,description:""},201);
+    await wp("POST",`/orders/${o.id}/release`,pl,{expected_change_no:0});
+    const r=await wp("POST","/requests",pl,{production_order_id:o.id,hierarchy_id:hal,norm_recipe_release_id:rel,nominal_batch_count:4,description:"Lot"},201);
+    const j=await wp("POST","/jobs",pl,{work_request_id:r.id,recipe_release_id:rel,planned_quantity:"1000",measurement_unit_id:kg,
+      planned_start:new Date(Date.now()-3600e3).toISOString(),planned_end:new Date(Date.now()+7*3600e3).toISOString(),sequence:1},201);
+    const out=await wp("POST","/releases",sv,{request_id:randomUUID(),job_order_ids:[j.id],expected_released_ids:[j.id],rush:false,reason:null,valid_until:null,password:"demo"});
+    const nr=out.items[0].batchnummer;
+    const opa=await login("operator.a","PC-01");
+    assert.equal((await verzoek("GET","/werkvoorraad/werkpakket")).status,401);
+    const pak=await verzoek("GET","/werkvoorraad/werkpakket",opa);
+    assert.equal(pak.status,200,JSON.stringify(pak.body));
+    const b=pak.body.batches.find((x:any)=>x.batchnummer===nr);
+    assert.ok(b,"vrijgegeven batch in het werkpakket");
+    assert.deepEqual([b.state,b.held,b.control_recipe.code,b.steps.map((s:any)=>[s.processtap_code,s.instructions.map((i:any)=>i.code)])],
+      ["ready",false,"CR-"+nr,[[steps[0].code,["I0","I1"]],[steps[1].code,["I0"]]]]);
+    assert.ok(Date.parse(pak.body.offline_valid_until)-Date.parse(pak.body.issued_at)<=12*3600e3+1000);
+    assert.equal((await verzoek("GET","/werkvoorraad/werkpakket",await login("mes.engineer"))).body.batches.some((x:any)=>x.batchnummer===nr),false);
+    // Batchstart, daarna vasthouden; een offline start van vóór het vasthouden wordt bij synchronisatie verwerkt.
+    const s1=await verzoek("POST","/registraties",opa,{stapcode:steps[0].code,batchnummer:nr});
+    assert.equal(s1.status,201,JSON.stringify(s1.body));
+    assert.equal((await verzoek("POST",`/registraties/${s1.body.id}/waarden`,opa,{waarden:waardenVoor(s1.body)})).status,200);
+    const gs=s1.body.grondstoffen.filter((g:any)=>g.verplicht&&!g.gebruik);
+    if (gs.length) assert.equal((await verzoek("POST",`/registraties/${s1.body.id}/grondstoffen`,opa,{grondstoffen:gs.map((g:any)=>({id:randomUUID(),code:g.code,partij:`LEV-${g.code}-TEST`,hoeveelheid:120}))})).status,200);
+    for (const i of s1.body.control_recipe.instructies)
+      assert.equal((await verzoek("POST",`/registraties/${s1.body.id}/instructies`,opa,{id:randomUUID(),code:i.code,tekst:i.tekst})).status,200);
+    assert.equal((await verzoek("POST",`/registraties/${s1.body.id}/afronden`,opa)).status,200);
+    await new Promise(r=>setTimeout(r,1500));
+    const gedaan=new Date().toISOString();
+    await new Promise(r=>setTimeout(r,1500));
+    const {rows:[{id:batch}]}=await beheerDb.query("SELECT id FROM fabriek.batch WHERE batchnummer=$1",[nr]);
+    const h={id:randomUUID(),batch_id:batch,reason:"Fictief: controle",password:"demo"};
+    assert.equal((await verzoek("POST","/control-recipe-changes/holds",sv,h)).status,200);
+    const nu=await verzoek("POST","/registraties",opa,{stapcode:steps[1].code,batchnummer:nr});
+    assert.equal(nu.status,409,"start na het vasthouden geweigerd");
+    const offline=await verzoek("POST","/registraties",opa,{id:randomUUID(),stapcode:steps[1].code,batchnummer:nr},
+      {"x-batchgui-moment":gedaan,"x-batchgui-verzonden":new Date().toISOString()});
+    assert.equal(offline.status,201,"offline start van vóór het vasthouden: "+JSON.stringify(offline.body));
+    // Eigen zaken: alleen de eigen geweigerde acties.
+    const {rows:[{id:opUser}]}=await beheerDb.query("SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam='operator.a'");
+    await beheerDb.query("SELECT fabriek.execution_input_case_record(NULL,$1,NULL,'/registraties',409,'Fictief: geweigerd','{}'::jsonb,now()::text,$2,$3,$4)",[opUser,"api-122-"+randomUUID(),nr,steps[1].code]);
+    const mijn=await verzoek("GET","/conflicten/offline-invoer/mijn",opa);
+    assert.equal(mijn.status,200,JSON.stringify(mijn.body));
+    assert.ok(mijn.body.some((z:any)=>z.batchnummer===nr&&z.reason==="Fictief: geweigerd"&&z.status==="open"&&!("payload" in z)));
+    assert.equal((await verzoek("GET","/conflicten/offline-invoer/mijn",sv)).body.some((z:any)=>z.batchnummer===nr),false);
+  });
+
+  test("#104/#105 lot uit een work request in de lotstap (D130)", async () => {
+    const opa=await login("operator.a","PC-01");
+    const {rows:[wr]}=await beheerDb.query(`SELECT w.id,w.code,w.nominal_batch_count FROM fabriek.work_request w JOIN fabriek.job_order j ON j.work_request_id=w.id
+       JOIN fabriek.recipe_release r ON r.id=w.norm_recipe_release_id JOIN fabriek.master_recipe m ON m.id=r.master_recipe_id
+      WHERE m.code='CR121-MAIN' AND j.status='completed' AND w.status='planned' LIMIT 1`);
+    assert.ok(wr,"work request met voltooide batch uit de #121-test");
+    assert.equal((await verzoek("GET","/lots/work-requests")).status,401);
+    const lijst=await verzoek("GET","/lots/work-requests",opa);
+    assert.equal(lijst.status,200,JSON.stringify(lijst.body));
+    const k=lijst.body.find((x:any)=>x.work_request_id===wr.id);
+    assert.deepEqual([k.blockers,k.batches.map((b:any)=>b.ready),k.approval_required],[[],[true],false]);
+    const body={id:randomUUID(),registratieId:randomUUID(),lotnummer:"L-2026-8201",reden:null,wachtwoord:null};
+    const zonder=await verzoek("POST",`/lots/work-requests/${wr.id}`,opa,body);
+    assert.equal(zonder.status,422,JSON.stringify(zonder.body)); assert.match(zonder.body.fout,/1 batches in plaats van 4/);
+    const ok=await verzoek("POST",`/lots/work-requests/${wr.id}`,opa,{...body,reden:"Fictief: één batch in dit lot"});
+    assert.equal(ok.status,200,JSON.stringify(ok.body));
+    assert.equal(ok.body.status,"formed");
+    assert.equal(ok.body.registratie.lotnummer,"L-2026-8201");
+    assert.equal((await verzoek("POST",`/lots/work-requests/${wr.id}`,opa,{...body,reden:"Fictief: één batch in dit lot"})).body.status,"replayed");
+    const {rows:[x]}=await beheerDb.query("SELECT actual_batch_count,deviation_reason FROM fabriek.lot_control_recipe c JOIN fabriek.lot l ON l.id=c.lot_id WHERE l.lotnummer='L-2026-8201'");
+    assert.deepEqual([x.actual_batch_count,x.deviation_reason],[1,"Fictief: één batch in dit lot"]);
+  });
+});
+
+describe("#142 receptberekeningen API (D127)", () => {
+  test("SI-factor, materiaaleigenschap, invoer materiaaleigenschap en herleiding lezen", async () => {
+    const engineer=await login("mes.engineer");
+    const operator=await login("mes.operator");
+    const q=async(sql:string,args:unknown[]=[])=>(await beheerDb.query(sql,args)).rows[0]?.id as string;
+    const dim=async(...e:number[])=>(await q("SELECT id FROM fabriek.quantity_dimension WHERE (length_exp,mass_exp,time_exp,current_exp,temperature_exp,amount_exp,luminous_exp)=($1,$2,$3,$4,$5,$6,$7)",e))
+      ?? await q("INSERT INTO fabriek.quantity_dimension(length_exp,mass_exp,time_exp,current_exp,temperature_exp,amount_exp,luminous_exp) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id",e);
+    const kind=await q("INSERT INTO fabriek.quantity_kind(dimension_id,code,name,value_semantics) VALUES ($1,'API142-DEN','Dichtheid','ratio') RETURNING id",[await dim(-3,1,0,0,0,0,0)]);
+    const kgl=await q("INSERT INTO fabriek.measurement_unit(quantity_kind_id,code,symbol,name) VALUES ($1,'API142-KGL','kg/L','kg per liter') RETURNING id",[kind]);
+    const vkind=await q("INSERT INTO fabriek.quantity_kind(dimension_id,code,name,value_semantics) VALUES ($1,'API142-VOL','Volume','ratio') RETURNING id",[await dim(3,0,0,0,0,0,0)]);
+    const liter=await q("INSERT INTO fabriek.measurement_unit(quantity_kind_id,code,symbol,name) VALUES ($1,'API142-L','L','liter') RETURNING id",[vkind]);
+    const f={expected_revision:0,factor_numerator:"1000",factor_denominator:"1",source_reference:"Fictief"};
+    assert.equal((await verzoek("POST",`/units/units/${kgl}/coherent-factor`,operator,f)).status,403);
+    assert.equal((await verzoek("POST",`/units/units/${kgl}/coherent-factor`,engineer,{...f,factor_numerator:"-1"})).status,400);
+    const r1=await verzoek("POST",`/units/units/${kgl}/coherent-factor`,engineer,f);
+    assert.equal(r1.status,201,JSON.stringify(r1.body)); assert.equal(r1.body.revision,1);
+    assert.equal((await verzoek("POST",`/units/units/${kgl}/coherent-factor`,engineer,f)).status,409);
+    const lijst=await verzoek("GET","/units/coherent-factors",engineer);
+    assert.deepEqual(lijst.body.filter((x:any)=>x.unit_id===kgl).map((x:any)=>[x.revision,x.factor_numerator,x.factor_denominator]),[[1,"1000","1"]]);
+    const mid=await q("INSERT INTO fabriek.material_definition(code) VALUES ('API142-WATER') RETURNING id");
+    const {rows:[{id:planner}]}=await beheerDb.query("SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam='mes.engineer'");
+    const mv=await q("INSERT INTO fabriek.material_definition_version(material_definition_id,revision,name,created_by,unit,measurement_unit_id) VALUES ($1,1,'Water',$2,'L',$3) RETURNING id",[mid,planner,liter]);
+    const p={property_kind:"density",expected_revision:0,value:"0.998",unit_id:kgl,conditions:"20 °C",source_reference:"Fictief"};
+    assert.equal((await verzoek("POST",`/materials/versions/${mv}/properties`,engineer,{...p,unit_id:liter})).status,422);
+    const r2=await verzoek("POST",`/materials/versions/${mv}/properties`,engineer,p);
+    assert.equal(r2.status,201,JSON.stringify(r2.body));
+    const props=(await verzoek("GET","/materials/properties",engineer)).body.filter((x:any)=>x.material_version_id===mv);
+    assert.deepEqual(props.map((x:any)=>[x.property_kind,x.value,x.symbol,x.conditions]),[["density","0.998","kg/L","20 °C"]]);
+    // Concept-receptrevisie met een regel en een materiaalvereiste in liter.
+    const {rows:[{id:pa}]}=await beheerDb.query("SELECT id FROM fabriek.product WHERE code='PRD-A'");
+    const rec=await verzoek("POST","/recipes/",engineer,{product_id:pa,code:"API-CALC",name:"API-CALC",description:""});
+    const v=(await verzoek("GET","/recipes/?product_id="+pa,engineer)).body.find((x:any)=>x.id===rec.body.id).versions[0].id as string;
+    const {rows:[{id:kg}]}=await beheerDb.query("SELECT id FROM fabriek.measurement_unit WHERE symbol='kg' ORDER BY code LIMIT 1");
+    const form=await q("INSERT INTO fabriek.recipe_formula(recipe_version_id,reference_quantity,reference_unit,reference_unit_id) VALUES ($1,1000,'kg',$2) RETURNING id",[v,kg]);
+    const mat=await q("INSERT INTO fabriek.recipe_material_requirement(recipe_version_id,formula_id,material_version_id,code,direction,quantity,unit,scaling,measurement_unit_id) VALUES ($1,$2,$3,'WATER','input',400,'L','linear',$4) RETURNING id",[v,form,mv,liter]);
+    const rule=await q("INSERT INTO fabriek.recipe_scaling_rule(recipe_version_id,code,description,rule_kind,output_unit_id,source_reference,applicability) VALUES ($1,'R1','Fictief','nonlinear',$2,'Fictief','Fictief') RETURNING id",[v,liter]);
+    const {rows:[{change_no:n}]}=await beheerDb.query("SELECT change_no FROM fabriek.master_recipe_version WHERE id=$1",[v]);
+    const body={expected_change_no:n,rule_id:rule,code:"DICHT",material_requirement_id:mat,property_kind:"density",unit_id:kgl};
+    assert.equal((await verzoek("POST",`/recipes/versions/${v}/scaling/material-inputs`,engineer,{...body,unit_id:liter})).status,422);
+    const r3=await verzoek("POST",`/recipes/versions/${v}/scaling/material-inputs`,engineer,body);
+    assert.equal(r3.status,201,JSON.stringify(r3.body)); assert.equal(r3.body.change_no,n+1);
+    const sc=await verzoek("GET",`/recipes/versions/${v}/scaling`,engineer);
+    assert.equal(sc.status,200,JSON.stringify(sc.body));
+    assert.deepEqual(sc.body.inputs.map((x:any)=>[x.code,x.source_kind,x.material_requirement_id,x.material_property_kind]),[["DICHT","material_property",mat,"density"]]);
+    const val=await verzoek("GET",`/recipes/versions/${v}/release-validation`,engineer);
+    if (val.status===200) assert.ok(val.body.blockers.some((x:any)=>x.code==="complex_scaling_unproven"&&/formule ontbreekt/.test(x.detail)),JSON.stringify(val.body.blockers));
+    // Herleiding lezen: zonder planningsinzage geweigerd.
+    const {rows:[job]}=await beheerDb.query("SELECT id FROM fabriek.job_order ORDER BY id LIMIT 1");
+    if (job) assert.equal((await verzoek("GET",`/work-planning/jobs/${job.id}/control-recipe/calculations`,operator)).status,403);
+  });
+});
+
+describe("#148 ketenregressie MBR → productie-uitvoering (A02)", () => {
+  test("masterrecept, MOC, beoordeling en vrijgave; order, lot en batches; middelen en personeel; werkvrijgave; uitvoering; lot uit het work request; traceerbaarheid en audit", async () => {
+    // Eigenaarfixture: uitsluitend fictieve stamgegevens (accounts, eenheid, gebied, middelen, kwalificatie, invoerveld).
+    const prefix="mes.keten.";
+    for (const [name,role] of [["planner","production_planner"],["supervisor","shift_supervisor"]] as const) {
+      await beheerDb.query("INSERT INTO fabriek.gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES ($1,'pending',fabriek.wachtwoord_hash('demo'))",[prefix+name]);
+      await beheerDb.query("INSERT INTO fabriek.authorization_grant(user_id,role_code) SELECT id,$2 FROM fabriek.gebruiker WHERE gebruikersnaam=$1",[prefix+name,role]);
+    }
+    const id=async(sql:string,args:unknown[]=[])=>(await beheerDb.query(sql,args)).rows[0]?.id as string;
+    const product=await id("SELECT id FROM fabriek.product WHERE code='PRD-A'");
+    const {rows:steps}=await beheerDb.query("SELECT s.id,s.code FROM fabriek.route($1) r JOIN fabriek.processtap s ON s.id=r.processtap_id WHERE s.niveau='batch' ORDER BY r.plek LIMIT 2",[product]);
+    const opaId=await id("SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam='operator.a'");
+    const ent=await id("INSERT INTO fabriek.equipment_hierarchy(code,name,level) VALUES ('KET-ENT','E','enterprise') RETURNING id");
+    const site=await id("INSERT INTO fabriek.equipment_hierarchy(code,name,level,parent_id) VALUES ('KET-SITE','S','site',$1) RETURNING id",[ent]);
+    const hal=await id("INSERT INTO fabriek.equipment_hierarchy(code,name,level,parent_id) VALUES ('KET-HAL','Hal','area',$1) RETURNING id",[site]);
+    const dim=await id("SELECT id FROM fabriek.quantity_dimension WHERE (length_exp,mass_exp,time_exp,current_exp,temperature_exp,amount_exp,luminous_exp)=(0,1,0,0,0,0,0)")
+      ?? await id("INSERT INTO fabriek.quantity_dimension(length_exp,mass_exp,time_exp,current_exp,temperature_exp,amount_exp,luminous_exp) VALUES (0,1,0,0,0,0,0) RETURNING id");
+    const kind=await id("INSERT INTO fabriek.quantity_kind(dimension_id,code,name,value_semantics) VALUES ($1,'KET-MASS','Massa','ratio') RETURNING id",[dim]);
+    const kg=await id("INSERT INTO fabriek.measurement_unit(quantity_kind_id,code,symbol,name) VALUES ($1,'KET-KG','kg','Kilogram') RETURNING id",[kind]);
+    const pdim=await id("SELECT id FROM fabriek.quantity_dimension WHERE (length_exp,mass_exp,time_exp,current_exp,temperature_exp,amount_exp,luminous_exp)=(-1,1,-2,0,0,0,0)")
+      ?? await id("INSERT INTO fabriek.quantity_dimension(length_exp,mass_exp,time_exp,current_exp,temperature_exp,amount_exp,luminous_exp) VALUES (-1,1,-2,0,0,0,0) RETURNING id");
+    const pkind=await id("INSERT INTO fabriek.quantity_kind(dimension_id,code,name,value_semantics) VALUES ($1,'KET-DRUK','Druk','ratio') RETURNING id",[pdim]);
+    const bar=await id("INSERT INTO fabriek.measurement_unit(quantity_kind_id,code,symbol,name) VALUES ($1,'KET-BAR','bar','Bar') RETURNING id",[pkind]);
+    const cls=await id("INSERT INTO fabriek.equipment_class(code,name) VALUES ('KET-MIXER','Fictieve mixer') RETURNING id");
+    const prop=await id("INSERT INTO fabriek.equipment_property_definition(code,name,quantity_kind_id,measurement_unit_id) VALUES ('KET-CAP','Fictieve capaciteit',$1,$2) RETURNING id",[kind,kg]);
+    const mixers:string[]=[];
+    for (const code of ["KET-MIX-1","KET-MIX-2"]) {
+      const e=await id("INSERT INTO fabriek.equipment(code,name,hierarchy_id) VALUES ($1,$1,$2) RETURNING id",[code,hal]);
+      await beheerDb.query("INSERT INTO fabriek.equipment_class_assignment(equipment_id,equipment_class_id) VALUES ($1,$2)",[e,cls]);
+      const cap=await id("INSERT INTO fabriek.equipment_capability(equipment_id,property_definition_id) VALUES ($1,$2) RETURNING id",[e,prop]);
+      await beheerDb.query("INSERT INTO fabriek.equipment_capability_revision(capability_id,revision,value,created_by,reason) VALUES ($1,1,2000,$2,'Fictief')",[cap,opaId]);
+      await beheerDb.query("INSERT INTO fabriek.equipment_capacity(capability_id) VALUES ($1)",[cap]);
+      mixers.push(e);
+    }
+    await beheerDb.query("INSERT INTO fabriek.qualification(code,description) VALUES ('ket_menger','Fictieve mengtraining')");
+    await beheerDb.query("INSERT INTO fabriek.personnel_qualification(user_id,qualification_code) VALUES ($1,'ket_menger')",[opaId]);
+    const veld=await id("INSERT INTO fabriek.veld(processtap_id,code,naam,soort,eenheid,volgnummer,decimalen,verplicht) VALUES ($1,'KET-DRUK','Druk','procesparameter','bar',(SELECT coalesce(max(volgnummer),0)+1 FROM fabriek.veld WHERE processtap_id=$1),1,false) RETURNING id",[steps[1].id]);
+
+    // K01 masterrecept via de persoonlijke Process Engineering-API.
+    const engineer=await login("mes.engineer");
+    const made=await verzoek("POST","/recipes/",engineer,{product_id:product,code:"KET-RECEPT",name:"Fictieve keten",description:""});
+    assert.equal(made.status,201,JSON.stringify(made.body));
+    const v=(await verzoek("GET","/recipes/?product_id="+product,engineer)).body.find((x:any)=>x.id===made.body.id).versions[0].id as string;
+    const base="/recipes/versions/"+v;
+    let n=0;
+    const rpost=async(path:string,body:object)=>{const x=await verzoek("POST",base+path,engineer,{expected_change_no:n,...body});assert.equal(x.status,201,path+" "+JSON.stringify(x.body));n=x.body.change_no??n+1;return x.body;};
+    const el=async(parent:string|null,kind:string,code:string,position=1)=>(await rpost("/procedure/elements",{parent_id:parent,kind,code,name:code,position,required:true})).id as string;
+    const root=await el(null,"procedure","P"), up=await el(root,"unit_procedure","UP"), op=await el(up,"operation","OP");
+    const ph1=await el(op,"phase","MENGEN",1), ph2=await el(op,"phase","DRUKKEN",2);
+    await rpost("/execution-bindings/steps",{procedural_element_id:ph1,processtap_id:steps[0].id});
+    await rpost("/execution-bindings/steps",{procedural_element_id:ph2,processtap_id:steps[1].id});
+    const par=(await rpost("/content/parameters",{procedural_element_id:ph2,code:"DRUK",name:"Druk",data_type:"decimal",unit:"bar",frequency:"per batch",required:true,responsible_activity:"productie",critical:true,measurement_unit_id:bar})).id;
+    await rpost("/content/parameter-limits",{parameter_id:par,data_type:"decimal",category:"target",target_value:"80",lower_value:null,upper_value:null,scaling:"fixed"});
+    await rpost("/content/parameter-limits",{parameter_id:par,data_type:"decimal",category:"process_limit",target_value:null,lower_value:"70",upper_value:"90",scaling:"fixed"});
+    await rpost("/execution-bindings/parameters",{parameter_id:par,veld_id:veld});
+    await rpost("/requirements/instructions",{procedural_element_id:ph1,code:"KET-I1",position:1,instruction_text:"Fictief: menger leeg controleren",confirmation_required:true});
+    const eqReq=(await rpost("/requirements/linked-equipment-requirements",{procedural_element_id:ph1,code:"MIXER",equipment_class_id:cls,description:"Fictief",required_count:1,minimum_capacity:"1000",capacity_property_definition_id:prop})).id;
+    const perReq=(await rpost("/requirements/personnel-requirements",{procedural_element_id:ph1,code:"MENGER",qualification_code:"ket_menger",required_count:1})).id;
+    await rpost("/content/formulas",{reference_quantity:"1000",reference_unit:"kg",reference_unit_id:kg});
+    await rpost("/requirements/lot-rules",{nominal_batch_count:3,deviation_approval_required:true});
+    // K02 MOC, beoordeling door drie domeinen en formele vrijgave.
+    const moc=await rpost("/moc",{baseline_version_id:null,reason:"Fictief: nieuw product in de keten",impact_description:"Fictief"});
+    await rpost("/moc/impacts",{request_id:moc.id,area:"header",explanation:"Fictief"});
+    const val=await verzoek("GET",base+"/release-validation",engineer);
+    assert.deepEqual([val.status,val.body.blockers,val.body.content_valid],[200,[],true],JSON.stringify(val.body));
+    const round=(await rpost("/reviews",{expected_baseline_change_no:null,password:"demo"})).round_id as string;
+    n=(await verzoek("GET",base+"/moc",engineer)).body.change_no??n;
+    for (const [who,domain] of [["mes.eng.approver","engineering"],["mes.manager","production"],["mes.quality.approver","quality"]] as const) {
+      const d=await verzoek("POST","/recipes/reviews/"+round+"/decisions",await login(who),{expected_change_no:n,domain,decision:"approve",reason:"Fictief akkoord",password:"demo"});
+      assert.equal(d.status,201,domain+" "+JSON.stringify(d.body));
+    }
+    const release=await verzoek("POST",base+"/releases",await login("mes.eng.approver"),{round_id:round,expected_change_no:n,effective_from:null,reason:"Fictieve vrijgave keten",password:"demo"});
+    assert.equal(release.status,201,JSON.stringify(release.body));
+    const rel=release.body.release_id as string;
+
+    // K03 productieorder, lot (work request) en drie batches (job orders) met middel en uitvoerder.
+    const [pl,sv]=[await login(prefix+"planner"),await login(prefix+"supervisor")];
+    const wp=async(method:string,path:string,token:string,body?:object,status=200)=>{
+      const r=await verzoek(method,"/work-planning"+path,token,body);assert.equal(r.status,status,method+" "+path+" "+JSON.stringify(r.body));return r.body;
+    };
+    const o=await wp("POST","/orders",pl,{product_id:product,requested_quantity:"3000",measurement_unit_id:kg,due_at:"2027-06-30T04:00:00Z",priority:5,external_reference:null,description:"Fictieve keten"},201);
+    await wp("POST",`/orders/${o.id}/release`,pl,{expected_change_no:0});
+    const wr=await wp("POST","/requests",pl,{production_order_id:o.id,hierarchy_id:hal,norm_recipe_release_id:rel,nominal_batch_count:3,description:"Lot keten"},201);
+    // De vrijgave van het recept geldt vanaf nu; de batches beginnen direct daarna.
+    const start=new Date(Date.now()+60e3).toISOString(), eind=new Date(Date.now()+8*3600e3).toISOString();
+    const jobs:any[]=[];
+    for (let i=0;i<3;i++) jobs.push(await wp("POST","/jobs",pl,{work_request_id:wr.id,recipe_release_id:rel,planned_quantity:"1000",measurement_unit_id:kg,planned_start:start,planned_end:eind,sequence:i+1},201));
+    const warn=await wp("GET",`/jobs/${jobs[0].id}/warnings`,pl);
+    assert.ok(warn.warnings.includes("equipment_missing") && warn.warnings.includes("personnel_missing"),"F6-148-K03 ontbrekend middel en personeel gemeld: "+JSON.stringify(warn));
+    for (let i=0;i<2;i++) {
+      const a=await wp("POST",`/jobs/${jobs[i].id}/equipment`,pl,{expected_change_no:jobs[i].change_no,requirement_id:eqReq,equipment_id:mixers[i]},201);
+      await wp("POST",`/jobs/${jobs[i].id}/personnel`,pl,{expected_change_no:a.change_no,requirement_id:perReq,user_id:opaId},201);
+      assert.deepEqual((await wp("GET",`/jobs/${jobs[i].id}/warnings`,pl)).warnings,[],"F6-148-K03 middel met voldoende capaciteit en gekwalificeerde uitvoerder");
+    }
+    const pv=await wp("POST","/release-preview",sv,{job_order_ids:jobs.map(j=>j.id)});
+    assert.deepEqual(pv.items.map((i:any)=>i.releasable),[true,true,false],"F6-148-K04 derde batch zonder middelen niet vrij te geven");
+    // K04 werkvrijgave met wachtwoord: batchnummer en Control Recipe.
+    const out=await wp("POST","/releases",sv,{request_id:randomUUID(),job_order_ids:[jobs[0].id,jobs[1].id],expected_released_ids:[jobs[0].id,jobs[1].id],rush:false,reason:null,valid_until:null,password:"demo"});
+    assert.equal(out.status,"completed",JSON.stringify(out));
+    const nrs:string[]=out.items.map((i:any)=>i.batchnummer);
+    for (const it of out.items) {
+      const cr=await wp("GET",`/jobs/${it.job_order_id}/control-recipe`,pl);
+      assert.equal(cr.control_recipe.code,"CR-"+it.batchnummer,"F6-148-K05 Control Recipe per batch");
+    }
+    const det=await wp("GET",`/jobs/${jobs[2].id}`,pl);
+    await wp("POST",`/jobs/${jobs[2].id}/cancel`,pl,{expected_change_no:det.job.change_no,reason:"Fictief: grondstof op"});
+
+    // K06 uitvoering in het invoerscherm: instructie bevestigen, stappen afronden, meting met receptgrenzen.
+    const opa=await login("operator.a","PC-01");
+    for (const nr of nrs) {
+      for (const [k,stap] of steps.entries()) {
+        const s=await verzoek("POST","/registraties",opa,{stapcode:stap.code,batchnummer:nr});
+        assert.equal(s.status,201,nr+" "+stap.code+" "+JSON.stringify(s.body));
+        if (k===0) {
+          const ins=s.body.control_recipe.instructies.find((i:any)=>i.code==="KET-I1");
+          assert.ok(ins?.bevestigen,"F6-148-K06 bevestigingsplichtige instructie in de eerste stap");
+          const b=await verzoek("POST",`/registraties/${s.body.id}/instructies`,opa,{id:randomUUID(),code:"KET-I1",tekst:ins.tekst});
+          assert.equal(b.status,200,JSON.stringify(b.body));
+        }
+        const w=await verzoek("POST",`/registraties/${s.body.id}/waarden`,opa,{waarden:waardenVoor(s.body,{"KET-DRUK":[80,95]})});
+        assert.equal(w.status,200,JSON.stringify(w.body));
+        const gs=s.body.grondstoffen.filter((g:any)=>g.verplicht&&!g.gebruik);
+        if (gs.length) assert.equal((await verzoek("POST",`/registraties/${s.body.id}/grondstoffen`,opa,{grondstoffen:gs.map((g:any)=>({id:randomUUID(),code:g.code,partij:`LEV-${g.code}-KET`,hoeveelheid:120}))})).status,200);
+        const a=await verzoek("POST",`/registraties/${s.body.id}/afronden`,opa);
+        assert.equal(a.status,200,nr+" "+stap.code+" "+JSON.stringify(a.body));
+      }
+    }
+    const {rows:meting}=await beheerDb.query(`SELECT w.markering,m.process_lower::text AS lo,m.process_upper::text AS hi FROM fabriek.waarde w
+      JOIN fabriek.veld f ON f.id=w.veld_id JOIN fabriek.control_recipe_measurement m ON m.waarde_id=w.id WHERE f.code='KET-DRUK' ORDER BY w.id`);
+    assert.deepEqual(meting.map(x=>[x.markering,x.lo,x.hi]),[["buiten_grens","70","90"],["buiten_grens","70","90"]],"F6-148-K07 meting buiten de receptgrens gemarkeerd, receptwaarden vastgelegd");
+    const {rows:jst}=await beheerDb.query("SELECT status FROM fabriek.job_order WHERE id=ANY($1::uuid[]) ORDER BY sequence",[jobs.map(j=>j.id)]);
+    assert.deepEqual(jst.map(x=>x.status),["completed","completed","cancelled"],"F6-148-K08 job orders voltooid na de laatste receptfase; derde geannuleerd");
+
+    // K09 lot uit het work request: afwijking van de norm met reden, goedkeuring door de ploegleider.
+    const kand=(await verzoek("GET","/lots/work-requests",opa)).body.find((x:any)=>x.work_request_id===wr.id);
+    assert.deepEqual([kand.blockers,kand.approval_required,kand.batches.filter((b:any)=>b.ready).length],[[],true,2],JSON.stringify(kand));
+    const lotBody={id:randomUUID(),registratieId:randomUUID(),lotnummer:"L-2026-8301",reden:"Fictief: één batch geannuleerd",wachtwoord:"demo"};
+    const door_op=await verzoek("POST",`/lots/work-requests/${wr.id}`,opa,lotBody);
+    assert.equal(door_op.status,403,"F6-148-K09 operator keurt de afwijking niet goed: "+JSON.stringify(door_op.body));
+    const sup=await login("ploegleider1","PC-01");
+    const fout=await verzoek("POST",`/lots/work-requests/${wr.id}`,sup,{...lotBody,wachtwoord:"fout"});
+    assert.equal(fout.status,403);
+    const lot=await verzoek("POST",`/lots/work-requests/${wr.id}`,sup,lotBody);
+    assert.equal(lot.status,200,JSON.stringify(lot.body));
+    assert.equal(lot.body.status,"formed");
+
+    // K10 traceerbaarheid: lot-Control Recipe, lotpaspoort, Control Recipe-revisie en MBR-versie per batch.
+    const {rows:[lcr]}=await beheerDb.query(`SELECT c.nominal_batch_count,c.actual_batch_count,c.deviation_reason,g.gebruikersnaam AS goedgekeurd,c.composition
+      FROM fabriek.lot_control_recipe c JOIN fabriek.lot l ON l.id=c.lot_id JOIN fabriek.gebruiker g ON g.id=c.approved_by WHERE l.lotnummer='L-2026-8301'`);
+    assert.deepEqual([lcr.nominal_batch_count,lcr.actual_batch_count,lcr.deviation_reason,lcr.goedgekeurd],[3,2,"Fictief: één batch geannuleerd","ploegleider1"]);
+    assert.deepEqual(lcr.composition.map((c:any)=>c.batchnummer).sort(),[...nrs].sort(),"F6-148-K10 samenstelling: precies de voltooide batches");
+    assert.ok(lcr.composition.every((c:any)=>c.master_recipe_version_id===v && c.revision===2 && c.control_recipe_code==="CR-"+c.batchnummer && /^JO-/.test(c.job_order_code)),"F6-148-K10 MBR-versie en Control Recipe-revisie per batch: "+JSON.stringify(lcr.composition));
+    const pas=await verzoek("GET","/lots/L-2026-8301/paspoort",await login("kwaliteit1"));
+    assert.equal(pas.status,200,JSON.stringify(pas.body));
+    assert.deepEqual([...pas.body.batches].sort(),[...nrs].sort());
+    assert.ok(pas.body.regels.some((r:any)=>r.veld==="KET-DRUK"),"F6-148-K10 meting van de gekoppelde parameter in het lotpaspoort");
+    const {rows:[link]}=await beheerDb.query(`SELECT count(*)::int AS n, count(*) FILTER (WHERE r.baseline='start')::int AS start FROM fabriek.stapregistratie s
+      JOIN fabriek.batch b ON b.id=s.batch_id JOIN fabriek.control_recipe_execution_link l ON l.stapregistratie_id=s.id
+      JOIN fabriek.control_recipe_revision r ON r.id=l.revision_id WHERE b.batchnummer=ANY($1)`,[nrs]);
+    assert.deepEqual([link.n,link.start],[4,4],"F6-148-K10 iedere registratie gekoppeld aan de startbaseline");
+
+    // K11 audit en historie op persoonlijke naam.
+    const naam=async(sql:string,args:unknown[])=>(await beheerDb.query(sql,args)).rows.map(r=>r.n);
+    const {rows:audit}=await beheerDb.query(`SELECT c.tabel,c.actor_origin,g.gebruikersnaam FROM fabriek.config_log c LEFT JOIN fabriek.gebruiker g ON g.id=c.actor_user_id
+      WHERE c.nieuw->>'recipe_version_id'=$1 OR c.record_id=$1::uuid`,[v]);
+    assert.ok(audit.length>0 && audit.every(a=>a.actor_origin==="personal"),"F6-148-K11 receptinhoud en levenscyclus uitsluitend persoonlijk geaudit");
+    assert.deepEqual([...new Set(audit.filter(a=>a.tabel!=="master_recipe_version").map(a=>a.gebruikersnaam))],["mes.engineer"],"F6-148-K11 receptinhoud door de Process Engineer");
+    for (const t of ["recipe_procedural_element","recipe_step_binding","recipe_parameter_binding","recipe_parameter_limit","recipe_instruction","recipe_equipment_requirement","recipe_personnel_requirement","recipe_lot_rule","recipe_change_request"])
+      assert.ok(audit.some(a=>a.tabel===t),"F6-148-K11 audit voor "+t);
+    assert.deepEqual((await naam("SELECT g.gebruikersnaam AS n FROM fabriek.recipe_review_decision d JOIN fabriek.gebruiker g ON g.id=d.reviewer_id WHERE d.round_id=$1 ORDER BY 1",[round])),["mes.eng.approver","mes.manager","mes.quality.approver"]);
+    assert.deepEqual(await naam("SELECT g.gebruikersnaam AS n FROM fabriek.recipe_release r JOIN fabriek.gebruiker g ON g.id=r.released_by WHERE r.id=$1",[rel]),["mes.eng.approver"]);
+    assert.deepEqual(await naam("SELECT DISTINCT g.gebruikersnaam AS n FROM fabriek.job_dispatch d JOIN fabriek.gebruiker g ON g.id=d.released_by WHERE d.job_order_id=ANY($1::uuid[])",[jobs.map(j=>j.id)]),[prefix+"supervisor"]);
+    assert.deepEqual(await naam(`SELECT h.to_status||':'||g.gebruikersnaam AS n FROM fabriek.job_order_status_history h JOIN fabriek.gebruiker g ON g.id=h.changed_by
+      WHERE h.job_order_id=$1 ORDER BY h.change_no`,[jobs[0].id]),["planned:"+prefix+"planner","dispatched:"+prefix+"supervisor","in_execution:operator.a","completed:operator.a"]);
+    assert.deepEqual(await naam(`SELECT h.to_status||':'||g.gebruikersnaam AS n FROM fabriek.work_request_status_history h JOIN fabriek.gebruiker g ON g.id=h.changed_by
+      WHERE h.work_request_id=$1 ORDER BY h.change_no DESC LIMIT 1`,[wr.id]),["lot_formed:ploegleider1"],"F6-148-K11 lotvorming in de historie van het work request");
+    // K12 na de keten: geen nieuw werk buiten de werkvrijgave (D130/L4).
+    const dagplan=await verzoek("POST","/planning/batches",pl,{dag:"2027-06-01",aantal:1,productId:product});
+    assert.ok([403,409].includes(dagplan.status),"F6-148-K12 geen batch buiten de werkvrijgave: "+JSON.stringify(dagplan.body));
+    assert.equal((await beheerDb.query("SELECT count(*)::int AS n FROM fabriek.batch WHERE geplande_dag='2027-06-01'")).rows[0].n,0);
   });
 });

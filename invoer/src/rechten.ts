@@ -1,5 +1,6 @@
 import { GeenVerbinding, stuur } from "./api";
 import { sessie } from "./sessie";
+import { bewaardeRechten } from "./werkpakket";
 
 interface Projectie { global: string[]; products: { permission: string; product: string }[]; personal: boolean; linkedPerson: boolean }
 let projectie: Projectie | null = null;
@@ -33,7 +34,13 @@ export async function vernieuwRechten(): Promise<boolean> {
     return true;
   } catch(e) {
     if (g !== generatie || token !== sessie.token) return false;
-    if (e instanceof GeenVerbinding) return !!rechten();
+    if (e instanceof GeenVerbinding) {
+      if (rechten()) return true;
+      // #122 (D129/P12): na herladen zonder verbinding de bewaarde bevoegdheden uit het werkpakket (zelfde token, binnen geldigheid).
+      const bewaard = await bewaardeRechten(token);
+      if (bewaard && g === generatie && token === sessie.token) { projectie = bewaard; tokenVanProjectie = token; return true; }
+      return false;
+    }
     projectie = null; tokenVanProjectie = null;
     throw e;
   }

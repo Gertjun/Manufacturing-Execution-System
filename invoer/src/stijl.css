@@ -225,6 +225,16 @@ input[aria-invalid="true"] { border-color: var(--grens); border-width: 3px; }
 .tussenkop-invoer { margin: var(--space-5) 0 var(--space-2); }
 .veld-grondstof .veld-invoer input[id^="p-"] { min-width: 14em; }
 
+/* Offline werkpakket (#122) */
+.werkpakket-geldig { color: var(--inkt-zacht); }
+
+/* Instructies uit de Control Recipe (#121) */
+.instructies { display: grid; gap: var(--space-2); }
+.instructie { background: var(--vlak); border: 1px solid var(--lijn); border-left-width: var(--mes-linkeraccent); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); }
+.instructie-bevestigen { border-left-color: var(--actie); }
+.instructie-tekst { margin: 0 0 var(--space-1); font-size: var(--text-md); overflow-wrap: anywhere; }
+.instructie .sub { margin: 0 0 var(--space-2); }
+
 /* Ploegoverdracht */
 .overdracht-blok { background: var(--vlak); border: 2px solid var(--inkt); border-left-width: var(--mes-linkeraccent); border-radius: var(--radius-md); padding: var(--space-3) var(--space-4); margin: 0 0 var(--space-4); }
 .overdracht-blok h2 { margin-top: 0; }
