@@ -33,3 +33,49 @@ export async function planUitzonderingen(c: Context) {
     throw new Error("Uitzonderingsscenario's werkvrijgave onvolledig");
   c.stats.uitzonderingsbatches = jobs.length;
 }
+
+
+// #151-C: afzonderlijke begonnen batches; geen geplande vervolgacties in de gewone agenda.
+export async function uitvoeringUitzonderingen(c: Context) {
+  const dag = c.stop;
+  const jobs = await planWeek(c, [{ product: "PRD-B", slots: [0, 1, 2, 3].map(u => uren(dag, u)), eerste: 0 }], "SCN-UITVOERING");
+  await geefVrij(c, jobs.slice(0, 2), "mes.supervisor");
+  const sv = await sessie(c.k, "mes.supervisor");
+  const en = await sessie(c.k, "mes.eng.approver");
+  const pl = await sessie(c.k, "mes.planner");
+  const pad = "/control-recipe-changes";
+  const eerste = c.recepten.get("PRD-B")!.stappen[0].code;
+  const batchIds: string[] = [];
+  for (const job of jobs.slice(0, 2)) {
+    const { rows: [j] } = await c.k.eigenaar.query("SELECT batch_id FROM fabriek.job_order WHERE id=$1", [job.id]);
+    batchIds.push(j.batch_id);
+    const pc = "PC-" + String(((Number(eerste.replace(/\D/g, "")) || 1) - 1) % 19 + 1).padStart(2, "0");
+    await api(c.k, "POST", "/registraties", await sessie(c.k, job.operator, pc), { stapcode: eerste, batchnummer: job.batchnummer });
+  }
+  const hold = await api(c.k, "POST", pad + "/holds", sv, {
+    id: nieuwId(), batch_id: batchIds[0], reason: "Fictief: technische controle voor vervolg", password: "demo"
+  });
+  const held = await api(c.k, "GET", pad + "/execution/jobs/" + jobs[0].id, sv);
+  if (hold.status !== "held" || held.state !== "held") throw new Error("Vastgehouden batch ontbreekt");
+  const ctx = await api(c.k, "GET", pad + "/batches/" + batchIds[1], sv);
+  const item = ctx.items.find((i: any) => i.item_kind === "parameter_limit" && i.limit_category === "process_limit"
+    && i.change_class === 3 && !i.executed);
+  if (!item) throw new Error("Geen wijzigbare toekomstige procesgrens");
+  // Gebruik de actuele grens uit de context; een kleine vernauwing houdt de doelwaarde binnen de grens.
+  const huidige = item.current_value;
+  const lo = Number(huidige?.lower_value), hi = Number(huidige?.upper_value);
+  if (!Number.isFinite(lo) || !Number.isFinite(hi) || hi <= lo) throw new Error("Ongeldige procesgrens in wijzigingscontext");
+  const id = nieuwId();
+  const aanvraag = await api(c.k, "POST", pad + "/", sv, {
+    id, batch_id: batchIds[1], item_kind: item.item_kind, item_code: item.item_code, limit_category: item.limit_category,
+    change_class: 3, new_value: { target_value: null, lower_value: String(lo), upper_value: (hi - (hi-lo)*0.01).toFixed(6) },
+    reason: "Fictief: procesgrens aangescherpt na technische beoordeling", supersedes_id: null, password: "demo"
+  });
+  if (aanvraag.status !== "requested") throw new Error("Wijzigingsaanvraag ontbreekt");
+  const goed = await api(c.k, "POST", pad + "/" + id + "/approve", en,
+    { role: "engineering", fingerprint: aanvraag.fingerprint, password: "demo" });
+  const cr = await api(c.k, "GET", "/work-planning/jobs/" + jobs[1].id + "/control-recipe", pl);
+  if (goed.status !== "activated" || !cr.revisions.some((x: any) => x.baseline === "change" && x.change?.id === id))
+    throw new Error("Geactiveerde Control Recipe-wijziging ontbreekt");
+  c.stats.uitvoeringsscenarioBatches = 2;
+}
