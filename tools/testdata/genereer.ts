@@ -4,6 +4,7 @@ import { startKern, stopKern, op, api, sessie, nieuwId, zetTijdenTerug, zetVirtu
 import { maakStam, PLOEGLEIDERS } from "./stam.js";
 import { maakRecept, reviseer, type Recept } from "./recept.js";
 import { planOverig } from "./overig.js";
+import { planUitzonderingen } from "./scenarios.js";
 import { Agenda, eindBeoordeling, maakLotindeling, planWeek, geefVrij, startBatch, vormLot, type Context, type Job, type Lot } from "./productie.js";
 
 const [eigenaarUrl, appUrl, dagenArg, zaadArg] = process.argv.slice(2);
@@ -99,6 +100,7 @@ try {
       dag, stap: rows[1].stap, items: [{ nummer: rows[1].nummer, opmerking: "herbewerking ingepland" }]
     });
   });
+  if (periode >= 90) await op(c.stop, () => planUitzonderingen(c));
   await zetTijdenTerug(k);
   if (periode >= 90) {
     const { rows: [controle] } = await k.eigenaar.query(`
