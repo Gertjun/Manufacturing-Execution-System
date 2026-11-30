@@ -2,7 +2,7 @@ name: Windows-kandidaat fasen 4-6
 on:
   push:
     branches: [feature/windows-acceptance-4-6]
-    paths: ['.github/workflows/windows-acceptance-4-6.yml']
+    paths: ['.github/workflows/windows-acceptance-4-6.yml', 'tools/maak_laptoppakket.sh', 'tools/controleer_windows_zip.py']
 permissions:
   contents: read
 jobs:
@@ -11,14 +11,12 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: 1594e4a7df73f0e2fd3b0353dee710d09f2ba217
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
           node-version: 22
       - name: Bron en dataset verifiëren
         run: |
-          test "$(git rev-parse HEAD)" = 1594e4a7df73f0e2fd3b0353dee710d09f2ba217
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           echo '4b71098ca39d779ca01312d86f29d47bdb305a9a72785db7483256cf51f34cf6  tools/pakket/testdata.sql' | sha256sum -c -
       - name: Afhankelijkheden en kandidaat bouwen
         run: |
@@ -36,10 +34,47 @@ jobs:
           unzip -p "$z" batch-gui-laptop/db/testdata.sql | sha256sum | grep '^4b71098ca39d779ca01312d86f29d47bdb305a9a72785db7483256cf51f34cf6 '
           rm lijst.txt
           sha256sum "$z" > SHA256SUMS.txt
-          printf 'Bron: 1594e4a7df73f0e2fd3b0353dee710d09f2ba217\nSchema: 0186\nBuild: %s\nUitsluitend fictief; geen release.\n' "$GITHUB_SHA" > HERKOMST.txt
+          printf 'Geaccepteerde applicatiebasis: 1594e4a7df73f0e2fd3b0353dee710d09f2ba217\nBron: %s\nSchema: 0186\nUitsluitend fictief; geen release.\n' "$GITHUB_SHA" > HERKOMST.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: MES-Windows-fasen4-6-1594e4a
+          name: MES-Windows-fasen4-6-gecorrigeerd
           path: ${{ runner.temp }}/kandidaat/
           if-no-files-found: error
           retention-days: 14
+  windows-uitpaktest:
+    needs: kandidaat
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: MES-Windows-fasen4-6-gecorrigeerd
+          path: ${{ runner.temp }}/kandidaat
+      - name: Hash en uitpakken op Windows
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = Get-Item "$env:RUNNER_TEMP/kandidaat/*.zip"
+          $hash = (Get-Content "$env:RUNNER_TEMP/kandidaat/SHA256SUMS.txt").Split(' ')[0]
+          if ((Get-FileHash $zip.FullName -Algorithm SHA256).Hash -ne $hash) { throw 'SHA256 wijkt af' }
+          $root = Join-Path ([System.IO.Path]::GetPathRoot($env:RUNNER_TEMP)) 'mes-ci'
+          New-Item -ItemType Directory -Path $root -Force | Out-Null
+          tar.exe -xf $zip.FullName -C $root
+          if ($LASTEXITCODE -ne 0) { throw 'Windows tar uitpakken mislukt' }
+          $pakket = Join-Path $root 'batch-gui-laptop'
+          foreach ($f in @('START.bat','runtime/node.exe','postgres/bin/postgres.exe','db/testdata.sql','db/naar_nu.sql','server/dist')) {
+            if (!(Test-Path (Join-Path $pakket $f))) { throw "Ontbreekt: $f" }
+          }
+          if (Get-ChildItem $pakket -Recurse -Force -Attributes ReparsePoint) { throw 'Onverwachte koppeling' }
+          Push-Location $pakket
+          try {
+            & .\runtime\node.exe --version
+            if ($LASTEXITCODE -ne 0) { throw 'Node runtime faalt' }
+            & .\postgres\bin\postgres.exe --version
+            if ($LASTEXITCODE -ne 0) { throw 'PostgreSQL runtime faalt' }
+            & .\runtime\node.exe --input-type=commonjs -e "require('./server/node_modules/fastify');require('./server/node_modules/pg');require('./server/node_modules/pino')"
+            if ($LASTEXITCODE -ne 0) { throw 'Runtime imports falen' }
+          } finally { Pop-Location }
+          $tweede = Join-Path $root 'expand'
+          Expand-Archive -LiteralPath $zip.FullName -DestinationPath $tweede
+          if (!(Test-Path (Join-Path $tweede 'batch-gui-laptop/START.bat'))) { throw 'Expand-Archive mislukt' }

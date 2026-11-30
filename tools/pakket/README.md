@@ -6,7 +6,7 @@ Bij de start staan er 90 dagen fictieve productie in. Je kunt ook met een lege f
 
 ## Starten
 
-1. **Pak de zip uit** naar een vaste map, bijvoorbeeld `C:\batch-gui`. Niet in OneDrive (Bureaublad en Documenten worden vaak gesynchroniseerd) en niet vanuit het zip-venster zelf starten.
+1. **Pak de zip uit** naar een vaste map, bijvoorbeeld `C:\MES`. Gebruik een korte lokale map, niet in OneDrive (Bureaublad en Documenten worden vaak gesynchroniseerd) en niet vanuit het zip-venster zelf starten.
 2. **Dubbelklik op `START.bat`.** De eerste keer maakt hij de database aan en laadt de testdata; dat duurt minder dan een minuut.
 3. De browser opent vanzelf op http://localhost:3000/ met links naar het invoerscherm, de portalen en de API-documentatie.
 
