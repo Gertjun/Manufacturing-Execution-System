@@ -6,6 +6,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright-core";
 import pg from "pg";
+import { FORMATEN, BASISFORMATEN } from "../../tests/screen-formats.mjs";
 
 const DB = process.env.DATABASE_URL ?? "postgres://postgres@localhost/batchgui?host=/tmp&port=5433";
 const APP_DB = process.env.TEST_APP_DATABASE_URL;
@@ -882,6 +883,33 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   for (let i = 1; i <= 2; i++) kcJobs.push(await apiCall(tPl, "POST", "/work-planning/jobs", { work_request_id: kcWr.id, recipe_release_id: kcRel, planned_quantity: "1000", measurement_unit_id: wpKg,
     planned_start: new Date(Date.now() - 3600e3).toISOString(), planned_end: new Date(Date.now() + 7 * 3600e3).toISOString(), sequence: i }));
 
+  // #152: Bezetting batch en de lotstapkaart in de formaatmatrix (D64), op de eigen database van deze test.
+  const formaatMatrix = (process.env.MES_SCREEN_FORMATS ?? "uitgebreid") === "basis" ? BASISFORMATEN : FORMATEN;
+  const teBreed = (p, w) => p.evaluate((w) => {
+    if (document.documentElement.scrollWidth <= w + 1) return null;
+    const e = [...document.querySelectorAll("body *")].find((x) => x.getBoundingClientRect().right > w + 1 && ![...x.children].some((c) => c.getBoundingClientRect().right > w + 1));
+    return `${document.documentElement.scrollWidth} px: ${e ? `${e.tagName.toLowerCase()}.${[...e.classList].join(".")} "${(e.textContent ?? "").trim().slice(0, 30)}"` : "?"}`;
+  }, w);
+  const inFormaten = async (label, url, wachtOp) => {
+    const staat = await context.storageState();
+    const fout = [];
+    for (const f of formaatMatrix) {
+      const ctx = await browser.newContext({ storageState: staat, viewport: { width: f.width, height: f.height }, isMobile: f.mobiel, hasTouch: f.mobiel, locale: "nl-NL", timezoneId: "Europe/Amsterdam" });
+      const p = await ctx.newPage();
+      const scriptfouten = [];
+      p.on("pageerror", (e) => scriptfouten.push(e.message));
+      try {
+        await p.goto(url);
+        await wachtOp(p);
+        const b = await teBreed(p, f.width);
+        if (b) fout.push(`${f.naam}: ${b}`);
+        if (scriptfouten.length) fout.push(`${f.naam}: ${scriptfouten[0]}`);
+      } catch (e) { fout.push(`${f.naam}: ${e.message.split("\n")[0]}`); }
+      await ctx.close();
+    }
+    check(`F6-152 ${label} past in ${formaatMatrix.length} formaten, zonder scriptfouten`, fout.length === 0, fout.slice(0, 3).join(" ; "));
+  };
+
   // C2: Bezetting batch — proefberekening vóór de vrijgave, met en zonder middel; herleiding na de vrijgave.
   await page.evaluate(() => localStorage.clear());
   await inloggen("planner1");
@@ -912,6 +940,10 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
       WHERE j.id=$1 AND p.code='DOSIS' AND l.category='target'`, [kcJobs[0].id]);
   check("F6-148-C2 Control Recipe: berekende doelwaarde 800", kcCr && kcCr.doel === "800.000000" && kcCr.scaling === "rule", JSON.stringify(kcCr));
   await shot("18-bezetting-berekening");
+  await inFormaten("Bezetting batch met Control Recipe en herleiding", `${BASIS}/portaal/#/planning/batch/${kcJobs[0].id}`, async (p) => {
+    await p.getByRole("heading", { name: `Bezetting ${kcJobs[0].code}` }).waitFor();
+    await p.locator("section", { has: p.getByRole("heading", { name: "Berekeningen" }) }).locator("tr", { hasText: "R-DOSIS" }).waitFor();
+  });
 
   // C1: lot uit een work request in het invoerscherm, met afwijking van de norm, reden en goedkeuring door de ploegleider.
   const waarden = (reg) => reg.velden.map((v) => ({ id: crypto.randomUUID(), veldcode: v.code,
@@ -950,6 +982,9 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   const wrKaart = page.locator("li.rij", { hasText: kcWr.code });
   await wrKaart.waitFor();
   const wrTekst = await wrKaart.innerText();
+  await inFormaten("Lotstap met de kaart Lots uit een work request", page.url(), async (p) => {
+    await p.locator("li.rij", { hasText: kcWr.code }).getByRole("button", { name: "Lot vormen" }).waitFor();
+  });
   check("F6-148-C1 lotstap toont het work request met norm en de klaarstaande batches",
     wrTekst.includes("norm 3 batches") && kcNrs.every((n) => wrTekst.includes(n)), wrTekst);
   await vormLot("demo");

@@ -8,8 +8,12 @@ import { bouwApp, startpagina, type App } from "../src/app.js";
 import { maakPool, controleerRuntimeRechten, type Db } from "../src/db.js";
 
 const DB_URL = process.env.TEST_DATABASE_URL ?? "postgres://postgres@localhost/batchgui?host=/tmp&port=5433";
-// De applicatie zelf draait als mes_app (beperkte rechten, zie db/rechten.sql) als deze is gezet.
-const APP_DB_URL = process.env.TEST_APP_DATABASE_URL ?? DB_URL;
+// De applicatie zelf draait altijd als mes_app (beperkte rechten, zie db/rechten.sql; D24). Zonder die
+// verbinding draait de app als eigenaar en gelden eigenaar-only-regels niet (#153): dan niet testen.
+const APP_DB_URL = process.env.TEST_APP_DATABASE_URL;
+if (!APP_DB_URL || APP_DB_URL === DB_URL) {
+  throw new Error("Stel TEST_APP_DATABASE_URL in op de beperkte mes_app-testverbinding, los van TEST_DATABASE_URL (D24, #153)");
+}
 
 let app: App;
 let beheerDb: Db; // schema laden en testgegevens klaarzetten
@@ -116,13 +120,14 @@ before(async () => {
   await beheerDb.query(readFileSync(new URL("../../db/rechten.sql", import.meta.url), "utf8"));
   // De meeste tests zijn van vóór de keuring (#64): daar meet de operator alles. De keuring heeft een eigen test.
   await beheerDb.query("UPDATE fabriek.veld SET gemeten_door = 'productie' WHERE processtap_id IN (SELECT id FROM fabriek.processtap WHERE soort = 'proces')");
-  db = APP_DB_URL === DB_URL ? beheerDb : maakPool(APP_DB_URL);
+  db = maakPool(APP_DB_URL);
+  await controleerRuntimeRechten(db); // de app-verbinding is aantoonbaar de beperkte login (#153)
   app = await bouwApp({ db, jwtGeheim: "test-geheim-dat-lang-genoeg-is-0123456789" });
 });
 
 after(async () => {
   if (app) await app.close();
-  if (db && db !== beheerDb) await db.end();
+  if (db) await db.end();
   if (beheerDb) await beheerDb.end();
 });
 
@@ -956,7 +961,7 @@ describe("server en onderhoud", () => {
     const r = await verzoek("GET", "/beheer/server", await login("beheerder1"));
     assert.ok(r.body.waarschuwingen.some((w: any) => /mislukt/.test(w.tekst)));
   });
-  test("de applicatie kan geen gegevens verwijderen of het logboek wijzigen", { skip: APP_DB_URL === DB_URL }, async () => {
+  test("de applicatie kan geen gegevens verwijderen of het logboek wijzigen", async () => {
     await assert.rejects(db.query("DELETE FROM fabriek.waarde"), /permission denied/);
     await assert.rejects(db.query("DELETE FROM fabriek.onderhoud_log"), /permission denied/);
     await assert.rejects(db.query("INSERT INTO fabriek.onderhoud_log (soort, gestart_op, gelukt) VALUES ('backup', now(), true)"), /permission denied/);
