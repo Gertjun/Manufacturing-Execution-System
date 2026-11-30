@@ -17,7 +17,8 @@ Ontwerp, 30 november 2026. Besluiten van Geert (D132): representatieve MES-testd
 | Tijd | Iedere handeling ("gebeurtenis") gebeurt op het echte moment; de generator noteert per gebeurtenis het echte venster en het bedoelde moment in de nagebootste tijd. Aan het eind worden alle tijdstippen in die vensters in één keer omgezet (alle tijdkolommen van alle tabellen, met de databaseregels tijdelijk uit, zoals nu). Waarden die de generator zelf opgeeft (gepland begin en eind, gereed op, ingangsmoment) staat al in de nagebootste tijd. |
 | Scheiding echte en nagebootste tijd | De nagebootste periode eindigt 30 dagen vóór het echte moment van maken en loopt hoogstens 21 dagen vooruit. Daardoor ligt iedere opgegeven waarde vóór het eerste venster en is de omzetting eenduidig. Het laptoppakket en de schermtests schuiven daarna alles naar vandaag (bestaande `verschuifNaarNu`, uitgebreid zodat geplande toekomst niet als "laatste moment" telt). |
 | Wat op het moment van maken wordt getoetst | Een paar regels kijken naar "nu": de geldigheid van een sessie, een kwalificatie en een receptvrijgave. Die worden getoetst op het moment van maken, niet op het historische moment. De generator werkt chronologisch (een nieuwe receptrevisie pas als de nagebootste tijd daar is), dus de uitkomst is gelijk. Het batchnummer krijgt het jaar van het moment van maken (D-regel 0165); rond de jaarwisseling kan dat één jaar afwijken van de nagebootste datum. |
-| Offline invoer | Een offline gemaakte registratie draagt een apparaatmoment dat vóór het venster ligt; de generator zet die enkele tijdstippen apart om. |
+| Opgegeven tijdstippen | Uitgewerkt in D133: ze liggen tijdens het maken in een aparte reeks ver na het echte moment, zodat "de receptvrijgave geldt pas vanaf het vrijgeven" en gelijksoortige regels gelden; bij het terugzetten gaat het vaste verschil eraf. |
+| Wie | De actuele MES-demo-identiteiten (D103), aangevuld met fictieve collega's `mes.operator.b` t/m `g` en `mes.supervisor.b` (D133). |
 
 ## 3. Inhoud van de dataset
 
@@ -57,3 +58,9 @@ Tests die nu uitgaan van PoC-testdata (aantallen, lotvoorstellen, ongeplande bat
 3. Overige domeinen (stilstand, overdracht, meldingen, pilotoverzicht), vandaag en vooruit.
 4. Referentieset REF- en vergelijkingshulp; handleidingen en vergelijkingslijst.
 5. Dump, laden in schermtests en pakket, testreview; daarna gericht CI-bewijs en acceptatie op een eigen concept-PR.
+
+## 8. Stand van de bouw (30 november 2026)
+
+Gebouwd in `tools/testdata/` (`kern.ts` tijd en API, `stam.ts`, `recept.ts`, `productie.ts` met een gebeurtenissenagenda, `overig.ts`, `genereer.ts`, `vergelijk.ts`, `maak.sh`) en `tools/pakket/naar_nu.sql`. Inhoud bij 90 dagen: drie producten met Master Recipe (PRD-A revisie 2 halverwege, PRD-B een afgekeurde ronde), weekorders met work requests van vier batches, middel en uitvoerder per batch, dagelijkse werkvrijgave door de ploegleider, uitvoering van alle Control Recipe-stappen met bevestigde instructie, grondstofpartijen en meetpatronen, keuringen TK1/TK2/S18.3/EK, beoordelingen en afkeur (lot met minder batches, reden en goedkeuring), herbewerkingen, lots met lotstappen, stilstand (PS7 vaker), overdrachten en gelezen meldingen; vooruitplanning van een week; op de laatste dag lopende en vrijgegeven maar niet gestarte batches. Referentieset: REF-PRD, REF-RECEPT, REF-MIX-1/2, order REF-ORDER met één lot van vier batches.
+
+Nog niet opgenomen (D133): ingetrokken/opnieuw vrijgegeven en geannuleerde batch, spoedvrijgave, vasthouden, wijzigingen na de start, offline invoer met zaken, pilotoverzicht en een verlopende kwalificatie. Bekende beperking: tijdstippen binnen JSON-velden (bijvoorbeeld in auditregels) worden niet omgezet.

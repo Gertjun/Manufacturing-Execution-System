@@ -74,7 +74,7 @@ Let op: deze skills willen vaak connectors (ERP, CMMS, Microsoft 365) of bedrijf
 6. Bij software/CI: push naar de PR-branch, controleer Node 22 en vraag pas bij gereedheid acceptatie aan; Geert merget na geslaagde Node 26. Bij uitsluitend toegestane documentatie: volg D87 en push alleen na toestemming rechtstreeks naar main.
 
 ## Valkuilen voor de volgende sessie
-- `tools/pakket/testdata.sql` opnieuw maken: `schema_versie`, `onderhoud_log` en `inlogpoging` niet meenemen in de dump (zie README, "Testdata").
+- `tools/pakket/testdata.sql` alleen opnieuw maken met `tools/testdata/maak.sh` (90 dagen duurt ongeveer een kwartier; laat de dump rollen, bevoegdheden en logboeken weg). Na iedere migratie moet hij opnieuw: `tests/test_tools.sh` vergelijkt de schemaversie in de kop. De generator doet alles via de API als `mes_app`; een nieuwe regel die iets weigert, laat de generator stoppen met de API-fout.
 - De schermtests in Chrome draaien op GitHub (`tests/test_schermen.sh`, ongeveer 4 minuten). Een losse portaaltest vraagt verse testdata; beheer, planning en sjabloon zetten zelf hun database klaar.
 - Historische browserdemo (D99): geen verplichte herbouw, publicatie of compatibiliteitscorrecties meer na wijzigingen.
 - Historische demo-instructies zijn geen actuele ontwikkel- of acceptatie-eisen.
