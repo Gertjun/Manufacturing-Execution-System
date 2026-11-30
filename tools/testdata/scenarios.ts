@@ -98,7 +98,7 @@ export async function offlineUitzonderingen(c: Context) {
   for (let i=0; i<2; i++) {
     const id = nieuwId();
     const body = { id, batchnummer: b.batchnummer, stapcode: b.stap };
-    const kop = { "x-batchgui-moment": new Date(Date.now()-60000).toISOString(),
+    const kop = { "x-batchgui-moment": new Date(Date.now()-(i===0 ? 20 : 45)*60000).toISOString(),
       "x-batchgui-verzonden": new Date().toISOString() };
     for (let poging=0; poging<2; poging++)
       await api(c.k, "POST", "/registraties", op, body, [409], kop);
