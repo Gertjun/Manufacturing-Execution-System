@@ -59,10 +59,11 @@ export async function uitvoeringUitzonderingen(c: Context) {
   if (hold.status !== "held" || held.state !== "held") throw new Error("Vastgehouden batch ontbreekt");
   const ctx = await api(c.k, "GET", pad + "/batches/" + batchIds[1], sv);
   const item = ctx.items.find((i: any) => i.item_kind === "parameter_limit" && i.limit_category === "process_limit"
-    && i.change_class === 3 && !i.executed);
+    && i.change_class === 3 && !i.executed && i.required_approvals?.includes('engineering') && i.required_approvals.length === 1
+    && Number(i.old_value?.upper_value) > Number(i.old_value?.lower_value));
   if (!item) throw new Error("Geen wijzigbare toekomstige procesgrens");
   // Gebruik de actuele grens uit de context; een kleine vernauwing houdt de doelwaarde binnen de grens.
-  const huidige = item.current_value;
+  const huidige = item.old_value;
   const lo = Number(huidige?.lower_value), hi = Number(huidige?.upper_value);
   if (!Number.isFinite(lo) || !Number.isFinite(hi) || hi <= lo) throw new Error("Ongeldige procesgrens in wijzigingscontext");
   const id = nieuwId();
