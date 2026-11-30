@@ -1,6 +1,6 @@
 // MES-testdatagenerator (#151, docs/mes/TESTDATA.md). Alleen fictieve gegevens.
 // Gebruik (vanuit api/): npx tsx ../tools/testdata/genereer.ts <eigenaar-url> <mes_app-url> [dagen] [zaad]
-import { startKern, stopKern, op, zetTijdenTerug, zetVirtueleReeks, dagen, uren, minuten, maakToeval } from "./kern.js";
+import { startKern, stopKern, op, api, sessie, nieuwId, zetTijdenTerug, zetVirtueleReeks, dagen, uren, minuten, maakToeval } from "./kern.js";
 import { maakStam, PLOEGLEIDERS } from "./stam.js";
 import { maakRecept, reviseer, type Recept } from "./recept.js";
 import { planOverig } from "./overig.js";
@@ -77,7 +77,43 @@ try {
   eindBeoordeling(c);
   // De laatste dag ("vandaag") stopt halverwege: batches lopen nog, andere zijn vrijgegeven maar niet gestart.
   await c.agenda.draai(c.stop);
+  // Vaste voorbeelden voor de schermregressie; niet afhankelijk van toevallige open opdrachten.
+  if (periode >= 90) await op(c.stop, async () => {
+    const { rows } = await k.eigenaar.query(`
+      SELECT l.lotnummer AS nummer, s.code AS stap
+      FROM fabriek.lot l
+      JOIN fabriek.stapregistratie r ON r.lot_id=l.id AND r.status='afgerond'
+      JOIN fabriek.processtap s ON s.id=r.processtap_id AND s.code='PS17'
+      WHERE l.status='gereed' AND NOT EXISTS (SELECT 1 FROM fabriek.herbewerking h WHERE h.lot_id=l.id AND h.status='open')
+        AND NOT EXISTS (SELECT 1 FROM fabriek.stapregistratie x WHERE x.lot_id=l.id AND x.status='open')
+      GROUP BY l.id,l.lotnummer,s.code ORDER BY l.aangemaakt_op DESC,l.lotnummer LIMIT 2`);
+    if (rows.length !== 2) throw new Error("Twee voltooide lots voor open herbewerking vereist");
+    const manager = await sessie(k, "mes.manager");
+    for (const row of rows) {
+      await api(k, "POST", "/herbewerkingen", manager, { id: nieuwId(), nummer: row.nummer,
+        stapcode: row.stap, reden: "controle na verpakken", wachtwoord: "demo" });
+      c.stats.herbewerkingen++;
+    }
+    const dag = c.stop.toISOString().slice(0, 10);
+    await api(k, "PUT", "/planning/stappen", await sessie(k, "mes.planner"), {
+      dag, stap: rows[1].stap, items: [{ nummer: rows[1].nummer, opmerking: "herbewerking ingepland" }]
+    });
+  });
   await zetTijdenTerug(k);
+  if (periode >= 90) {
+    const { rows: [controle] } = await k.eigenaar.query(`
+      SELECT
+        EXISTS (SELECT 1 FROM fabriek.herbewerking_stand WHERE stand='te_plannen' AND door='mes.manager') AS te_plannen,
+        EXISTS (SELECT 1 FROM fabriek.herbewerking_stand WHERE stand='gepland') AS gepland,
+        EXISTS (SELECT 1 FROM fabriek.stapregistratie r JOIN fabriek.lot l ON l.id=r.lot_id
+          WHERE r.herbewerking_start AND r.reden='te nat na verpakken'
+          AND EXISTS (SELECT 1 FROM fabriek.lotpaspoort p WHERE p.lotnummer=l.lotnummer AND p.veld='S18.3' AND p.markering<>'ok')) AS nat_lot,
+        (SELECT count(DISTINCT dag) FROM fabriek.overdracht) >= 89 AS overdrachtsdagen,
+        NOT EXISTS (SELECT 1 FROM fabriek.overdracht o WHERE NOT EXISTS
+          (SELECT 1 FROM fabriek.ploeg_van(o.geschreven_op) p WHERE p.dag=o.dag AND p.ploeg_id=o.ploeg_id)) AS ploeg_consistent`);
+    console.log("Verplichte testdatascenario's:", controle);
+    if (!Object.values(controle).every(Boolean)) throw new Error("Verplichte testdatascenario's ontbreken");
+  }
   console.log(`Klaar in ${Math.round((Date.now() - t0) / 1000)} s: ${JSON.stringify(c.stats)}, periode ${begin.toISOString().slice(0, 10)} t/m ${eind.toISOString().slice(0, 10)}`);
 } finally {
   await stopKern(k);
