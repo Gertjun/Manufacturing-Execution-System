@@ -85,5 +85,10 @@ export async function maakStam(k: Kern, beginSim: Date): Promise<Stam> {
     await q("INSERT INTO fabriek.personnel_qualification (user_id, qualification_code, valid_from) VALUES ($1, 'weegtraining', $2)",
       [gebruiker.get(naam), new Date(beginSim.getTime() - 30 * 86400e3)]);
 
+  // Afzonderlijke demonstratiekwalificatie, geen eis van de productierecepten.
+  // Een eigenaarfixture, zoals de bestaande kwalificaties; geen operationele toekenning suggereren.
+  await q("INSERT INTO fabriek.qualification (code, description) VALUES ('scn-herhaling', 'Fictief: periodieke herhalingstraining') ON CONFLICT DO NOTHING");
+  await q("INSERT INTO fabriek.personnel_qualification (user_id, qualification_code, valid_from, valid_until) VALUES ($1, 'scn-herhaling', $2, $3)",
+    [gebruiker.get("mes.operator.g"), new Date(beginSim.getTime() - 30 * 86400e3), new Date(beginSim.getTime() + 97 * 86400e3)]);
   return { gebruiker, operators: OPERATORS, eenheid, hal, menger: { klasse, capaciteit, middelen }, referentie: { middelen: refMiddelen } };
 }
