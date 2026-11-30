@@ -198,7 +198,7 @@ Inloggen: `POST /auth/login` met gebruikersnaam, wachtwoord en (op het invoersch
 psql -f db/schema.sql && psql -f db/seed_config.sql && psql -f db/seed_accounts_demo.sql
 python3 tools/genereer_testdata.py "host=localhost user=postgres dbname=batchgui" --dagen 90
 ```
-Ongeveer 540 batches en 130 lots, via dezelfde databaseregels als echte invoer, met ingebouwde afwijkingen (S5.1 loopt op, een operator weegt te zwaar, een natte week met herbewerkingen), planning, stilstand en overdrachten.
+Wordt vervangen door representatieve MES-testdata (#151, ontwerp in [docs/mes/TESTDATA.md](docs/mes/TESTDATA.md)). Nu nog: ongeveer 540 batches en 130 lots, via dezelfde databaseregels als echte invoer, met ingebouwde afwijkingen (S5.1 loopt op, een operator weegt te zwaar, een natte week met herbewerkingen), planning, stilstand en overdrachten.
 
 De testdata in het laptoppakket (`tools/pakket/testdata.sql`) maak je daarna met
 `pg_dump --data-only --schema=fabriek --inserts --rows-per-insert=500 --exclude-table=fabriek.schema_versie --exclude-table=fabriek.onderhoud_log --exclude-table=fabriek.inlogpoging`.
