@@ -99,6 +99,24 @@ export async function zetTijdenTerug(k: Kern, extra: (c: { query: Db["query"] })
       const waar = r.kolommen.map((k: string) => `"${k}" >= $1`).join(" OR ");
       await c.query(`UPDATE fabriek."${r.tabel}" SET ${zet} WHERE ${waar}`, [new Date(alle[0]?.van ?? Date.now())]);
     }
+    // Alleen niet-ondertekende configuratiemomentopnamen: behoud alle andere JSON en bewijsinhoud.
+    // Leid de toegestane sleutels af uit de werkelijke timestamptz-kolommen van de gelogde tabel.
+    await c.query(`
+      UPDATE fabriek.config_log l SET
+        oud = CASE WHEN jsonb_typeof(l.oud)='object' THEN l.oud || coalesce((
+          SELECT jsonb_object_agg(j.key,to_jsonb(pg_temp.terug((j.value #>> '{}')::timestamptz)))
+          FROM jsonb_each(l.oud) j JOIN information_schema.columns x
+            ON x.table_schema='fabriek' AND x.table_name=l.tabel AND x.column_name=j.key
+          WHERE x.data_type='timestamp with time zone' AND jsonb_typeof(j.value)='string'
+        ),'{}'::jsonb) ELSE l.oud END,
+        nieuw = CASE WHEN jsonb_typeof(l.nieuw)='object' THEN l.nieuw || coalesce((
+          SELECT jsonb_object_agg(j.key,to_jsonb(pg_temp.terug((j.value #>> '{}')::timestamptz)))
+          FROM jsonb_each(l.nieuw) j JOIN information_schema.columns x
+            ON x.table_schema='fabriek' AND x.table_name=l.tabel AND x.column_name=j.key
+          WHERE x.data_type='timestamp with time zone' AND jsonb_typeof(j.value)='string'
+        ),'{}'::jsonb) ELSE l.nieuw END
+      WHERE l.tabel IN ('gebruiker','operator','pc','processtap','veld')
+    `);
     await extra(c);
     await c.query("COMMIT");
   } catch (e) {
