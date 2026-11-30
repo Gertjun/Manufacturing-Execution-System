@@ -2,7 +2,8 @@
 // Gebruik (vanuit api/): npx tsx ../tools/testdata/genereer.ts <eigenaar-url> <mes_app-url> [dagen] [zaad]
 import { startKern, stopKern, op, zetTijdenTerug, zetVirtueleReeks, dagen, uren, minuten, maakToeval } from "./kern.js";
 import { maakStam } from "./stam.js";
-import { maakRecept, type Recept } from "./recept.js";
+import { maakRecept, reviseer, type Recept } from "./recept.js";
+import { planOverig } from "./overig.js";
 import { Agenda, maakLotindeling, planWeek, geefVrij, startBatch, vormLot, type Context, type Job } from "./productie.js";
 
 const [eigenaarUrl, appUrl, dagenArg, zaadArg] = process.argv.slice(2);
@@ -30,7 +31,7 @@ try {
     k, stam, rnd: maakToeval(Number(zaadArg ?? 42)), agenda: new Agenda(), recepten, begin, eind,
     natteWeek: [dagen(begin, Math.floor(periode * 0.45)), dagen(begin, Math.floor(periode * 0.45) + 7)],
     zwarePeriode: [dagen(begin, Math.floor(periode * 0.6)), dagen(begin, Math.floor(periode * 0.6) + 14)],
-    stats: { batches: 0, stappen: 0, lots: 0, herbewerkingen: 0, afgekeurd: 0, beoordeling: 0, batchAfgekeurd: 0 },
+    stats: { batches: 0, stappen: 0, lots: 0, herbewerkingen: 0, afgekeurd: 0, beoordeling: 0, batchAfgekeurd: 0, stilstand: 0 },
   };
 
   // Per week: weekplanning op vrijdag ervoor; iedere ochtend de werkvrijgave van de batches van die dag.
@@ -42,6 +43,13 @@ try {
     const deze = lots.filter((l) => l.slots[0] >= week && l.slots[0] < eindWeek);
     c.agenda.plan(uren(dagen(week, -3), 10), async () => { alleJobs.push(...await planWeek(c, deze)); });
   }
+  // Halverwege: PRD-A krijgt revisie 2 (ingang bij het eerste lot van de week erna); PRD-B een afgekeurde ronde.
+  const weekMidden = dagen(begin, Math.floor(periode / 14) * 7);
+  const volgendeLot = lots.find((l) => l.slots[0] >= dagen(weekMidden, 7));
+  if (periode >= 14 && volgendeLot) c.agenda.plan(uren(dagen(weekMidden, 2), 10), async () => {
+    c.recepten.set("PRD-A", await reviseer(k, stam, c.recepten.get("PRD-A")!, volgendeLot.slots[0]));
+    await reviseer(k, stam, c.recepten.get("PRD-B")!, volgendeLot.slots[0], "Onderbouwing ontbreekt");
+  });
   for (let d = new Date(begin); d < eind; d = dagen(d, 1)) {
     const dag = new Date(d);
     c.agenda.plan(minuten(uren(dag, 5), 30), async () => {
@@ -58,6 +66,7 @@ try {
       }
     });
   }
+  planOverig(c, begin, eind);
   // De laatste dag ("vandaag") stopt halverwege: batches lopen nog, andere zijn vrijgegeven maar niet gestart.
   await c.agenda.draai(uren(dagen(eind, -1), 14));
   await zetTijdenTerug(k);

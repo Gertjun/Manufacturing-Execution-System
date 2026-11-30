@@ -16,9 +16,20 @@ interface Veld { id: string; code: string; stap: string; eenheid: string; min: n
 /** Gebruikelijke instelling per eenheid; de procesgrens is instelling ± tolerantie van het veld, binnen de veldgrenzen. */
 export const INSTELLING: Record<string, number> = { "°C": 80, bar: 5, rpm: 800 };
 
-export async function maakRecept(k: Kern, stam: Stam, productCode: string, opties: { instructieBevestigen?: boolean } = {}): Promise<Recept> {
+export async function maakRecept(k: Kern, stam: Stam, productCode: string): Promise<Recept> {
+  const product = (await k.eigenaar.query("SELECT id FROM fabriek.product WHERE code = $1", [productCode])).rows[0].id as string;
+  const engineer = await sessie(k, "mes.engineer");
+  const gemaakt = await api(k, "POST", "/recipes/", engineer, { product_id: product, code: `MR-${productCode}`, name: `Masterrecept ${productCode}`, description: "Fictief" });
+  const lijst = await api(k, "GET", `/recipes/?product_id=${product}`, engineer);
+  const versie = lijst.find((x: any) => x.id === gemaakt.id).versions[0].id as string;
+  const inhoud = await vulVersie(k, stam, product, versie, "Controleer dat de menger leeg en schoon is");
+  const release = await vrijgeven(k, versie, `/recipes/versions/${versie}`, inhoud.nu, inhoud.zet, null, `Eerste vrijgave ${productCode}`);
+  return { product, productCode, recept: gemaakt.id, versie, release, menger: inhoud.menger, personeel: inhoud.personeel, stappen: inhoud.stappen };
+}
+
+/** De inhoud van een (nieuwe, lege) receptversie opbouwen. */
+async function vulVersie(k: Kern, stam: Stam, product: string, versie: string, instructie: string) {
   const q = (sql: string, args: unknown[] = []) => k.eigenaar.query(sql, args);
-  const product = (await q("SELECT id FROM fabriek.product WHERE code = $1", [productCode])).rows[0].id as string;
   const { rows: stappen } = await q(`SELECT s.id, s.code, s.naam FROM fabriek.route($1) r JOIN fabriek.processtap s ON s.id = r.processtap_id
                                       WHERE s.niveau = 'batch' ORDER BY r.plek`, [product]);
   const { rows: velden } = await q(`SELECT v.id, v.code, v.processtap_id AS stap, v.eenheid,
@@ -29,11 +40,8 @@ export async function maakRecept(k: Kern, stam: Stam, productCode: string, optie
                                      ORDER BY v.volgnummer`, [product, stappen.map((s) => s.id)]) as { rows: Veld[] };
 
   const engineer = await sessie(k, "mes.engineer");
-  const gemaakt = await api(k, "POST", "/recipes/", engineer, { product_id: product, code: `MR-${productCode}`, name: `Masterrecept ${productCode}`, description: "Fictief" });
-  const lijst = await api(k, "GET", `/recipes/?product_id=${product}`, engineer);
-  const versie = lijst.find((x: any) => x.id === gemaakt.id).versions[0].id as string;
   const basis = `/recipes/versions/${versie}`;
-  let n = 0;
+  let n = (await api(k, "GET", basis + "/requirements", engineer)).change_no ?? 0;
   const post = async (pad: string, body: object) => {
     const r = await api(k, "POST", basis + pad, engineer, { expected_change_no: n, ...body });
     n = r.change_no ?? n + 1;
@@ -64,7 +72,7 @@ export async function maakRecept(k: Kern, stam: Stam, productCode: string, optie
     }
   }
   await post("/requirements/instructions", { procedural_element_id: eerste, code: "I-LEEG", position: 1,
-    instruction_text: "Controleer dat de menger leeg en schoon is", confirmation_required: opties.instructieBevestigen ?? true });
+    instruction_text: instructie, confirmation_required: true });
   const menger = (await post("/requirements/linked-equipment-requirements", { procedural_element_id: eerste, code: "MENGER",
     equipment_class_id: stam.menger.klasse, description: "Menger voor één batch", required_count: 1, minimum_capacity: "450",
     capacity_property_definition_id: stam.menger.capaciteit })).id as string;
@@ -73,19 +81,19 @@ export async function maakRecept(k: Kern, stam: Stam, productCode: string, optie
   await post("/content/formulas", { reference_quantity: "400", reference_unit: "kg", reference_unit_id: stam.eenheid.get("kg") });
   await post("/requirements/lot-rules", { nominal_batch_count: 4, deviation_approval_required: true });
 
-  const release = await vrijgeven(k, versie, basis, () => n, (x) => { n = x; }, null, `Eerste vrijgave ${productCode}`);
-  return { product, productCode, recept: gemaakt.id, versie, release, menger, personeel, stappen: stappen.map((s) => ({ id: s.id, code: s.code })) };
+  return { menger, personeel, stappen: stappen.map((s) => ({ id: s.id, code: s.code })), nu: () => n, zet: (x: number) => { n = x; } };
 }
 
 /** MOC, beoordeling door drie domeinen en vrijgave, ingaand op het nagebootste moment. */
 export async function vrijgeven(k: Kern, versie: string, basis: string, nu: () => number, zet: (n: number) => void,
-  vorige: string | null, reden: string, afkeur?: string): Promise<string> {
+  vorige: string | null, reden: string, afkeur?: string, ingang?: Date): Promise<string> {
   const engineer = await sessie(k, "mes.engineer");
   const moc = await api(k, "POST", basis + "/moc", engineer, { expected_change_no: nu(), baseline_version_id: vorige, reason: reden, impact_description: "Fictief" });
   zet(moc.change_no ?? nu() + 1);
   const imp = await api(k, "POST", basis + "/moc/impacts", engineer, { expected_change_no: nu(), request_id: moc.id, area: "header", explanation: "Fictief" });
   zet(imp.change_no ?? nu() + 1);
-  const ronde = (await api(k, "POST", basis + "/reviews", engineer, { expected_change_no: nu(), expected_baseline_change_no: null, password: "demo" })).round_id as string;
+  const basisNr = vorige ? (await api(k, "GET", `/recipes/versions/${vorige}/requirements`, engineer)).change_no : null;
+  const ronde = (await api(k, "POST", basis + "/reviews", engineer, { expected_change_no: nu(), expected_baseline_change_no: basisNr, password: "demo" })).round_id as string;
   zet((await api(k, "GET", basis + "/moc", engineer)).change_no ?? nu());
   for (const [wie, domein] of [["mes.eng.approver", "engineering"], ["mes.manager", "production"], ["mes.quality.approver", "quality"]] as const) {
     const besluit = afkeur && domein === "quality" ? "reject" : "approve";
@@ -94,6 +102,20 @@ export async function vrijgeven(k: Kern, versie: string, basis: string, nu: () =
   }
   if (afkeur) return "";
   const r = await api(k, "POST", basis + "/releases", await sessie(k, "mes.eng.approver"),
-    { round_id: ronde, expected_change_no: nu(), effective_from: v(minuten(moment(), 5)), reason: reden, password: "demo" });
+    { round_id: ronde, expected_change_no: nu(), effective_from: v(ingang ?? minuten(moment(), 5)), reason: reden, password: "demo" });
   return r.release_id as string;
+}
+
+/** Nieuwe revisie (de versie wordt volledig opnieuw opgebouwd), met aangescherpte instructie; MOC met de vorige
+ * versie als basis, ingaand op `ingang`. Met `afkeur` keurt Kwaliteit de ronde af en blijft de versie een concept. */
+export async function reviseer(k: Kern, stam: Stam, r: Recept, ingang: Date, afkeur?: string): Promise<Recept> {
+  const engineer = await sessie(k, "mes.engineer");
+  const lijst = await api(k, "GET", `/recipes/?product_id=${r.product}`, engineer);
+  const laatste = lijst.find((x: any) => x.id === r.recept).versions.reduce((a: any, b: any) => (b.revision > a.revision ? b : a));
+  const nieuw = (await api(k, "POST", `/recipes/${r.recept}/versions`, engineer,
+    { expected_revision: laatste.revision, name: `Masterrecept ${r.productCode}`, description: afkeur ? "Fictief: voorstel" : "Fictief: instructie aangescherpt" })).id as string;
+  const inhoud = await vulVersie(k, stam, r.product, nieuw, "Controleer dat de menger leeg, schoon en droog is");
+  const release = await vrijgeven(k, nieuw, `/recipes/versions/${nieuw}`, inhoud.nu, inhoud.zet, r.versie, `Revisie ${r.productCode}: instructie aangescherpt`, afkeur, ingang);
+  if (afkeur) return r;
+  return { ...r, versie: nieuw, release, menger: inhoud.menger, personeel: inhoud.personeel, stappen: inhoud.stappen };
 }
