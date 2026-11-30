@@ -4,7 +4,7 @@ import { startKern, stopKern, op, api, sessie, nieuwId, zetTijdenTerug, zetVirtu
 import { maakStam, PLOEGLEIDERS } from "./stam.js";
 import { maakRecept, reviseer, type Recept } from "./recept.js";
 import { planOverig } from "./overig.js";
-import { planUitzonderingen, uitvoeringUitzonderingen } from "./scenarios.js";
+import { planUitzonderingen, uitvoeringUitzonderingen, offlineUitzonderingen } from "./scenarios.js";
 import { Agenda, eindBeoordeling, maakLotindeling, planWeek, geefVrij, startBatch, vormLot, type Context, type Job, type Lot } from "./productie.js";
 
 const [eigenaarUrl, appUrl, dagenArg, zaadArg] = process.argv.slice(2);
@@ -103,11 +103,15 @@ try {
   if (periode >= 90) {
     await op(c.stop, () => planUitzonderingen(c));
     await op(c.stop, () => uitvoeringUitzonderingen(c));
+    await op(c.stop, () => offlineUitzonderingen(c));
   }
   await zetTijdenTerug(k);
   if (periode >= 90) {
     const { rows: [controle] } = await k.eigenaar.query(`
       SELECT
+        EXISTS (SELECT 1 FROM fabriek.personnel_qualification WHERE qualification_code='scn-herhaling' AND valid_until > valid_from AND valid_until IS NOT NULL) AS eindige_kwalificatie,
+        EXISTS (SELECT 1 FROM fabriek.execution_input_case WHERE status='open') AS offline_open,
+        EXISTS (SELECT 1 FROM fabriek.execution_input_case WHERE status='rejected') AS offline_afgehandeld,
         EXISTS (SELECT 1 FROM fabriek.herbewerking_stand WHERE stand='te_plannen' AND door='mes.manager') AS te_plannen,
         EXISTS (SELECT 1 FROM fabriek.herbewerking_stand WHERE stand='gepland') AS gepland,
         EXISTS (SELECT 1 FROM fabriek.stapregistratie r JOIN fabriek.lot l ON l.id=r.lot_id
