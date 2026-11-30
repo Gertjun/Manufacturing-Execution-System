@@ -116,3 +116,27 @@ export async function offlineUitzonderingen(c: Context) {
   }
   c.stats.offlineScenarioZaken = 2;
 }
+
+
+// #151-E: de technische pilotregistratie blijft bestaan; rapportage blijft gesloten (D99/D101).
+export async function pilotGegevens(c: Context) {
+  const { rows: [b] } = await c.k.eigenaar.query(`
+    SELECT b.batchnummer, s.code AS stap FROM fabriek.job_order j
+    JOIN fabriek.work_request w ON w.id=j.work_request_id
+    JOIN fabriek.production_order o ON o.id=w.production_order_id
+    JOIN fabriek.batch b ON b.id=j.batch_id
+    JOIN fabriek.processtap s ON s.id=fabriek.route_eerste(o.product_id,'batch')
+    WHERE o.external_reference='SCN-WERKVRIJGAVE' AND j.status='planned' LIMIT 1`);
+  if (!b) throw new Error("Pilotvoorbeeld ontbreekt");
+  // De weigering loopt langs de echte API, zonder offline wachtrijheaders.
+  const token = await sessie(c.k, "mes.operator", "PC-01");
+  await api(c.k, "POST", "/registraties", token, { id: nieuwId(), batchnummer: b.batchnummer, stapcode: b.stap }, [409]);
+  let n = 0;
+  for (let poging=0; poging<40 && n===0; poging++) {
+    n = Number((await c.k.eigenaar.query("SELECT count(*) FROM fabriek.geweigerde_invoer WHERE batchnummer=$1 AND status=409", [b.batchnummer])).rows[0].count);
+    if (!n) await new Promise(r=>setTimeout(r,50));
+  }
+  if (!n) throw new Error("Technische weigering niet geregistreerd");
+  await api(c.k, "GET", "/pilot", await sessie(c.k, "mes.manager"), undefined, [403]);
+  c.stats.pilotWeigeringen = n;
+}
