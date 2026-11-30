@@ -31,6 +31,21 @@ BEGIN
             GROUP BY c.table_name LOOP
     EXECUTE format('UPDATE fabriek.%I SET %s', r.table_name, r.zet) USING d;
   END LOOP;
+  -- Alleen niet-ondertekende configuratiemomentopnamen; bewijsinhoud blijft ongemoeid.
+  UPDATE fabriek.config_log l SET
+    oud = CASE WHEN jsonb_typeof(l.oud)='object' THEN l.oud || coalesce((
+      SELECT jsonb_object_agg(j.key,to_jsonb((j.value #>> '{}')::timestamptz + v))
+      FROM jsonb_each(l.oud) j JOIN information_schema.columns x
+        ON x.table_schema='fabriek' AND x.table_name=l.tabel AND x.column_name=j.key
+      WHERE x.data_type='timestamp with time zone' AND jsonb_typeof(j.value)='string'
+    ),'{}'::jsonb) ELSE l.oud END,
+    nieuw = CASE WHEN jsonb_typeof(l.nieuw)='object' THEN l.nieuw || coalesce((
+      SELECT jsonb_object_agg(j.key,to_jsonb((j.value #>> '{}')::timestamptz + v))
+      FROM jsonb_each(l.nieuw) j JOIN information_schema.columns x
+        ON x.table_schema='fabriek' AND x.table_name=l.tabel AND x.column_name=j.key
+      WHERE x.data_type='timestamp with time zone' AND jsonb_typeof(j.value)='string'
+    ),'{}'::jsonb) ELSE l.nieuw END
+  WHERE l.tabel IN ('gebruiker','operator','pc','processtap','veld');
   -- De ploeg en kalenderdag volgen het verschoven schrijfmoment, ook rond zomer-/wintertijd.
   UPDATE fabriek.overdracht o SET dag = p.dag, ploeg_id = p.ploeg_id
     FROM (SELECT n.id, x.dag, x.ploeg_id FROM fabriek.overdracht n
