@@ -11,7 +11,10 @@ export interface Recept {
   stappen: { id: string; code: string }[];
 }
 
-interface Veld { id: string; code: string; stap: string; eenheid: string; min: number; max: number }
+interface Veld { id: string; code: string; stap: string; eenheid: string; min: number; max: number; tol: number | null; procent: boolean }
+
+/** Gebruikelijke instelling per eenheid; de procesgrens is instelling ± tolerantie van het veld, binnen de veldgrenzen. */
+export const INSTELLING: Record<string, number> = { "°C": 80, bar: 5, rpm: 800 };
 
 export async function maakRecept(k: Kern, stam: Stam, productCode: string, opties: { instructieBevestigen?: boolean } = {}): Promise<Recept> {
   const q = (sql: string, args: unknown[] = []) => k.eigenaar.query(sql, args);
@@ -19,7 +22,8 @@ export async function maakRecept(k: Kern, stam: Stam, productCode: string, optie
   const { rows: stappen } = await q(`SELECT s.id, s.code, s.naam FROM fabriek.route($1) r JOIN fabriek.processtap s ON s.id = r.processtap_id
                                       WHERE s.niveau = 'batch' ORDER BY r.plek`, [product]);
   const { rows: velden } = await q(`SELECT v.id, v.code, v.processtap_id AS stap, v.eenheid,
-                                           coalesce(vp.grens_min, v.grens_min)::float8 AS min, coalesce(vp.grens_max, v.grens_max)::float8 AS max
+                                           coalesce(vp.grens_min, v.grens_min)::float8 AS min, coalesce(vp.grens_max, v.grens_max)::float8 AS max,
+                                           coalesce(vp.tolerantie, v.tolerantie)::float8 AS tol, coalesce(vp.tolerantie_soort, v.tolerantie_soort) = 'procent' AS procent
                                       FROM fabriek.veld v LEFT JOIN fabriek.veld_product vp ON vp.veld_id = v.id AND vp.product_id = $1
                                      WHERE v.actief AND v.soort = 'procesparameter' AND v.processtap_id = ANY($2::uuid[])
                                      ORDER BY v.volgnummer`, [product, stappen.map((s) => s.id)]) as { rows: Veld[] };
@@ -51,9 +55,11 @@ export async function maakRecept(k: Kern, stam: Stam, productCode: string, optie
         procedural_element_id: fase, code: f.code.replace(/\W/g, "_"), name: f.code, data_type: "decimal", unit: f.eenheid,
         frequency: "per batch", required: true, responsible_activity: "productie", critical: false, measurement_unit_id: stam.eenheid.get(f.eenheid),
       })).id;
-      const doel = Math.round((f.min + f.max) / 2);
+      const doel = INSTELLING[f.eenheid] ?? Math.round((f.min + f.max) / 2);
+      const marge = f.tol == null ? null : f.procent ? doel * f.tol / 100 : f.tol;
+      const lo = marge == null ? f.min : Math.max(f.min, doel - marge), hi = marge == null ? f.max : Math.min(f.max, doel + marge);
       await post("/content/parameter-limits", { parameter_id: par, data_type: "decimal", category: "target", target_value: String(doel), lower_value: null, upper_value: null, scaling: "fixed" });
-      await post("/content/parameter-limits", { parameter_id: par, data_type: "decimal", category: "process_limit", target_value: null, lower_value: String(f.min), upper_value: String(f.max), scaling: "fixed" });
+      await post("/content/parameter-limits", { parameter_id: par, data_type: "decimal", category: "process_limit", target_value: null, lower_value: String(lo), upper_value: String(hi), scaling: "fixed" });
       await post("/execution-bindings/parameters", { parameter_id: par, veld_id: f.id });
     }
   }

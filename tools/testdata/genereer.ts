@@ -1,31 +1,66 @@
 // MES-testdatagenerator (#151, docs/mes/TESTDATA.md). Alleen fictieve gegevens.
-// Gebruik (vanuit api/): npx tsx ../tools/testdata/genereer.ts <eigenaar-url> <mes_app-url> [dagen]
-import { startKern, stopKern, op, zetTijdenTerug, zetVirtueleReeks, dagen } from "./kern.js";
+// Gebruik (vanuit api/): npx tsx ../tools/testdata/genereer.ts <eigenaar-url> <mes_app-url> [dagen] [zaad]
+import { startKern, stopKern, op, zetTijdenTerug, zetVirtueleReeks, dagen, uren, minuten, maakToeval } from "./kern.js";
 import { maakStam } from "./stam.js";
-import { maakRecept } from "./recept.js";
+import { maakRecept, type Recept } from "./recept.js";
+import { Agenda, maakLotindeling, planWeek, geefVrij, startBatch, vormLot, type Context, type Job } from "./productie.js";
 
-const [eigenaarUrl, appUrl, dagenArg] = process.argv.slice(2);
+const [eigenaarUrl, appUrl, dagenArg, zaadArg] = process.argv.slice(2);
 if (!eigenaarUrl || !appUrl) {
-  console.error("Gebruik: genereer.ts <eigenaar-url> <mes_app-url> [dagen]");
+  console.error("Gebruik: genereer.ts <eigenaar-url> <mes_app-url> [dagen] [zaad]");
   process.exit(2);
 }
 const periode = Number(dagenArg ?? 90);
 
 // De nagebootste periode eindigt 30 dagen vóór nu (zie TESTDATA.md §2), op een hele dag.
-const eind = new Date(); eind.setUTCHours(0, 0, 0, 0);
-const eindSim = dagen(eind, -30);
-const beginSim = dagen(eindSim, -periode);
+const vandaag = new Date(); vandaag.setUTCHours(0, 0, 0, 0);
+const eind = dagen(vandaag, -30);
+const begin = dagen(eind, -periode);
 
 const k = await startKern(eigenaarUrl, appUrl);
+const t0 = Date.now();
 try {
-  zetVirtueleReeks(beginSim);
-  const stam = await op(dagen(beginSim, -30), () => maakStam(k, beginSim));
-  const recepten = [];
-  for (const [i, code] of ["PRD-A", "PRD-B", "PRD-C"].entries()) {
-    recepten.push(await op(dagen(beginSim, -14 + i), () => maakRecept(k, stam, code)));
+  zetVirtueleReeks(begin);
+  const stam = await op(dagen(begin, -30), () => maakStam(k, begin));
+  const recepten = new Map<string, Recept>();
+  for (const [i, code] of ["PRD-A", "PRD-B", "PRD-C"].entries())
+    recepten.set(code, await op(dagen(begin, -14 + i), () => maakRecept(k, stam, code)));
+
+  const c: Context = {
+    k, stam, rnd: maakToeval(Number(zaadArg ?? 42)), agenda: new Agenda(), recepten, begin, eind,
+    natteWeek: [dagen(begin, Math.floor(periode * 0.45)), dagen(begin, Math.floor(periode * 0.45) + 7)],
+    zwarePeriode: [dagen(begin, Math.floor(periode * 0.6)), dagen(begin, Math.floor(periode * 0.6) + 14)],
+    stats: { batches: 0, stappen: 0, lots: 0, herbewerkingen: 0, afgekeurd: 0 },
+  };
+
+  // Per week: weekplanning op vrijdag ervoor; iedere ochtend de werkvrijgave van de batches van die dag.
+  const lots = maakLotindeling(c, begin, dagen(eind, 7)); // ook een week vooruit gepland
+  const alleJobs: Job[] = [];
+  const klaar = new Map<string, number>();
+  for (let week = new Date(begin); week < dagen(eind, 7); week = dagen(week, 7)) {
+    const eindWeek = dagen(week, 7);
+    const deze = lots.filter((l) => l.slots[0] >= week && l.slots[0] < eindWeek);
+    c.agenda.plan(uren(dagen(week, -3), 10), async () => { alleJobs.push(...await planWeek(c, deze)); });
   }
+  for (let d = new Date(begin); d < eind; d = dagen(d, 1)) {
+    const dag = new Date(d);
+    c.agenda.plan(minuten(uren(dag, 5), 30), async () => {
+      const vandaag = alleJobs.filter((j) => !j.batchnummer && j.start >= dag && j.start < dagen(dag, 1));
+      await geefVrij(c, vandaag, dag.getUTCDate() % 2 ? "ploegleider1" : "ploegleider2");
+      for (const j of vandaag) {
+        c.stats.batches++;
+        startBatch(c, j, (job, t) => {
+          const n = (klaar.get(job.wr) ?? 0) + 1;
+          klaar.set(job.wr, n);
+          if (n === 4) vormLot(c, job.wr, job.product, minuten(t, c.rnd.geheel(10, 120)));
+        });
+      }
+    });
+  }
+  // De laatste dag ("vandaag") stopt halverwege: batches lopen nog, andere zijn vrijgegeven maar niet gestart.
+  await c.agenda.draai(uren(dagen(eind, -1), 14));
   await zetTijdenTerug(k);
-  console.log(`Klaar: ${recepten.length} recepten, periode ${beginSim.toISOString().slice(0, 10)} t/m ${eindSim.toISOString().slice(0, 10)}`);
+  console.log(`Klaar in ${Math.round((Date.now() - t0) / 1000)} s: ${JSON.stringify(c.stats)}, periode ${begin.toISOString().slice(0, 10)} t/m ${eind.toISOString().slice(0, 10)}`);
 } finally {
   await stopKern(k);
 }
