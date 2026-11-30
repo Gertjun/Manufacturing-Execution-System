@@ -291,12 +291,26 @@ export function vormLot(c: Context, wr: string, product: string, moment: Date, a
     c.stats.lots++;
     const route = await lotroute(c, product);
     const nat = huidig() >= c.natteWeek[0] && huidig() < c.natteWeek[1];
+    let herhaald = false;
     const stap = async (i: number) => {
       if (i >= route.length) return;
       const code = route[i];
       const doel = i === 0 ? { registratie } : { lotnummer: nummer };
-      await doeStap(c, code, doel, c.rnd.kies(OPERATORS), product, nat && code === "PS18", async (eind, reg) => {
-        if ((await kwaliteitsbesluit(c, reg, nat, product)) !== "vrij") return;
+      await doeStap(c, code, doel, c.rnd.kies(OPERATORS), product, nat && code === "PS18" && !herhaald, async (eind, reg) => {
+        if ((await kwaliteitsbesluit(c, reg, nat && !herhaald, product)) !== "vrij") return;
+        // Een vochtgehalteafwijking na verpakken leidt tot een echte herbewerkingsopdracht.
+        if (nat && code === "PS18" && !herhaald) {
+          const { rows } = await c.k.eigenaar.query(
+            "SELECT 1 FROM fabriek.lotpaspoort WHERE lotnummer=$1 AND veld='S18.3' AND markering<>'ok' LIMIT 1", [nummer]);
+          if (rows.length) {
+            herhaald = true;
+            await api(c.k, "POST", "/herbewerkingen", await sessie(c.k, "mes.quality.approver"),
+              { id: nieuwId(), nummer, stapcode: code, reden: "te nat na verpakken", wachtwoord: "demo" });
+            c.stats.herbewerkingen++;
+            c.agenda.plan(minuten(eind, 30), () => stap(i));
+            return;
+          }
+        }
         c.agenda.plan(minuten(eind, c.rnd.geheel(10, 60)), () => stap(i + 1));
       });
     };
