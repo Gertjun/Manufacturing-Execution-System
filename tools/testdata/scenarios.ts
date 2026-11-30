@@ -80,3 +80,39 @@ export async function uitvoeringUitzonderingen(c: Context) {
     throw new Error("Geactiveerde Control Recipe-wijziging ontbreekt");
   c.stats.uitvoeringsscenarioBatches = 2;
 }
+
+
+// #151-D: geweigerde offline start via de gewone synchronisatieroute; dezelfde id bij herhaling.
+export async function offlineUitzonderingen(c: Context) {
+  const { rows: [b] } = await c.k.eigenaar.query(`
+    SELECT b.batchnummer, s.code AS stap FROM fabriek.job_order j
+    JOIN fabriek.work_request w ON w.id=j.work_request_id
+    JOIN fabriek.production_order o ON o.id=w.production_order_id
+    JOIN fabriek.batch b ON b.id=j.batch_id
+    JOIN fabriek.processtap s ON s.id=fabriek.route_eerste(o.product_id,'batch')
+    WHERE o.external_reference='SCN-WERKVRIJGAVE' AND j.status='planned' LIMIT 1`);
+  if (!b) throw new Error("Ingetrokken batch voor offline scenario ontbreekt");
+  const pc = "PC-" + String(((Number(b.stap.replace(/\D/g, "")) || 1) - 1) % 19 + 1).padStart(2, "0");
+  const op = await sessie(c.k, "mes.operator", pc);
+  const sv = await sessie(c.k, "mes.supervisor");
+  for (let i=0; i<2; i++) {
+    const id = nieuwId();
+    const body = { id, batchnummer: b.batchnummer, stapcode: b.stap };
+    const kop = { "x-batchgui-moment": new Date(Date.now()-60000).toISOString(),
+      "x-batchgui-verzonden": new Date().toISOString() };
+    for (let poging=0; poging<2; poging++)
+      await api(c.k, "POST", "/registraties", op, body, [409], kop);
+    let zaken: any[] = [];
+    for (let poging=0; poging<40 && !zaken.length; poging++) {
+      zaken = (await c.k.eigenaar.query("SELECT id,status FROM fabriek.execution_input_case WHERE request_key=$1", [id])).rows;
+      if (!zaken.length) await new Promise(r=>setTimeout(r,50));
+    }
+    if (zaken.length !== 1 || zaken[0].status !== "open") throw new Error("Offline conflict niet uniek opgeslagen");
+    if (i===1) {
+      const af = await api(c.k, "POST", "/conflicten/offline-invoer/"+zaken[0].id+"/afhandelen", sv,
+        { besluit: "rejected", reden: "Fictief: vrijgave was ingetrokken", wachtwoord: "demo" });
+      if (af.status !== "rejected") throw new Error("Offline conflict niet afgehandeld");
+    }
+  }
+  c.stats.offlineScenarioZaken = 2;
+}
