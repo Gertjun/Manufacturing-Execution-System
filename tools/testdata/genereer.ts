@@ -30,13 +30,13 @@ try {
     k, stam, rnd: maakToeval(Number(zaadArg ?? 42)), agenda: new Agenda(), recepten, begin, eind,
     natteWeek: [dagen(begin, Math.floor(periode * 0.45)), dagen(begin, Math.floor(periode * 0.45) + 7)],
     zwarePeriode: [dagen(begin, Math.floor(periode * 0.6)), dagen(begin, Math.floor(periode * 0.6) + 14)],
-    stats: { batches: 0, stappen: 0, lots: 0, herbewerkingen: 0, afgekeurd: 0 },
+    stats: { batches: 0, stappen: 0, lots: 0, herbewerkingen: 0, afgekeurd: 0, beoordeling: 0, batchAfgekeurd: 0 },
   };
 
   // Per week: weekplanning op vrijdag ervoor; iedere ochtend de werkvrijgave van de batches van die dag.
   const lots = maakLotindeling(c, begin, dagen(eind, 7)); // ook een week vooruit gepland
   const alleJobs: Job[] = [];
-  const klaar = new Map<string, number>();
+  const klaar = new Map<string, { klaar: number; af: number }>();
   for (let week = new Date(begin); week < dagen(eind, 7); week = dagen(week, 7)) {
     const eindWeek = dagen(week, 7);
     const deze = lots.filter((l) => l.slots[0] >= week && l.slots[0] < eindWeek);
@@ -49,10 +49,11 @@ try {
       await geefVrij(c, vandaag, dag.getUTCDate() % 2 ? "ploegleider1" : "ploegleider2");
       for (const j of vandaag) {
         c.stats.batches++;
-        startBatch(c, j, (job, t) => {
-          const n = (klaar.get(job.wr) ?? 0) + 1;
-          klaar.set(job.wr, n);
-          if (n === 4) vormLot(c, job.wr, job.product, minuten(t, c.rnd.geheel(10, 120)));
+        startBatch(c, j, (job, t, afgekeurd) => {
+          const s = klaar.get(job.wr) ?? { klaar: 0, af: 0 };
+          if (afgekeurd) s.af++; else s.klaar++;
+          klaar.set(job.wr, s);
+          if (s.klaar + s.af === 4 && s.klaar > 0) vormLot(c, job.wr, job.product, minuten(t, c.rnd.geheel(10, 120)), s.af > 0);
         });
       }
     });

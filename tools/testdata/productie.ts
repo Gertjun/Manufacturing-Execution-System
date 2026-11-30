@@ -195,10 +195,12 @@ async function kwaliteitsbesluit(c: Context, reg: any, nat: boolean, product: st
 }
 
 /** Een batch doorloopt de stappen van zijn Control Recipe; daarna telt hij mee voor het lot. */
-export function startBatch(c: Context, job: Job, klaar: (job: Job, eind: Date) => void) {
+export function startBatch(c: Context, job: Job, klaar: (job: Job, eind: Date, afgekeurd: boolean) => void) {
   const stappen = c.recepten.get(job.product)!.stappen.map((s) => s.code);
+  // Ongeveer 3% van de batches gaat in beoordeling; ongeveer een derde daarvan wordt afgekeurd.
+  const beoordeel = c.rnd.getal() < 0.03 ? c.rnd.geheel(2, stappen.length - 2) : -1;
   const volgende = async (i: number) => {
-    if (i >= stappen.length) { klaar(job, huidig()); return; }
+    if (i >= stappen.length) { klaar(job, huidig(), false); return; }
     const operator = c.rnd.kies(OPERATORS);
     await doeStap(c, stappen[i], { batchnummer: job.batchnummer }, operator, job.product, false, async (eind, reg) => {
       if ((await kwaliteitsbesluit(c, reg, false, job.product)) !== "vrij") return;
@@ -214,6 +216,20 @@ export function startBatch(c: Context, job: Job, klaar: (job: Job, eind: Date) =
         });
         return;
       }
+      if (i === beoordeel) {
+        await api(c.k, "POST", `/batches/${job.batchnummer}/besluiten`, await sessie(c.k, "mes.supervisor"),
+          { besluit: "in_beoordeling", reden: c.rnd.kies(["kleur wijkt af", "steekproef", "afwijkende geur", "visuele afwijking"]), wachtwoord: "demo" });
+        c.stats.beoordeling++;
+        c.agenda.plan(uren(eind, c.rnd.tussen(2, 20)), async () => {
+          const af = c.rnd.getal() < 0.35;
+          await api(c.k, "POST", `/batches/${job.batchnummer}/besluiten`, await sessie(c.k, "mes.quality.approver"), af
+            ? { besluit: "afgekeurd", reden: c.rnd.kies(["buiten specificatie", "vervuiling", "kleur buiten specificatie"]), wachtwoord: "demo" }
+            : { besluit: "vrijgegeven", reden: "binnen specificatie", wachtwoord: "demo" });
+          if (af) { c.stats.batchAfgekeurd++; klaar(job, huidig(), true); }
+          else c.agenda.plan(minuten(huidig(), c.rnd.geheel(5, 40)), () => volgende(i + 1));
+        });
+        return;
+      }
       c.agenda.plan(minuten(eind, c.rnd.geheel(5, 40)), () => volgende(i + 1));
     });
   };
@@ -222,13 +238,15 @@ export function startBatch(c: Context, job: Job, klaar: (job: Job, eind: Date) =
 }
 
 /** Lot vormen uit het work request en de lotstappen doorlopen (met keuring en eventueel herbewerking). */
-export function vormLot(c: Context, wr: string, product: string, moment: Date) {
+export function vormLot(c: Context, wr: string, product: string, moment: Date, afwijking: boolean) {
   c.agenda.plan(moment, async () => {
-    const operator = c.rnd.kies(OPERATORS);
-    const token = await sessie(c.k, operator, "PC-16");
+    // Minder dan de norm (een batch afgekeurd): de ploegleider vormt het lot met reden en wachtwoord.
+    const wie = afwijking ? (huidig().getUTCDate() % 2 ? "ploegleider1" : "ploegleider2") : c.rnd.kies(OPERATORS);
+    const token = await sessie(c.k, wie, "PC-16");
     const nummer = lotnummer(huidig());
     const registratie = nieuwId();
-    await api(c.k, "POST", `/lots/work-requests/${wr}`, token, { id: nieuwId(), registratieId: registratie, lotnummer: nummer, reden: null, wachtwoord: null });
+    await api(c.k, "POST", `/lots/work-requests/${wr}`, token, { id: nieuwId(), registratieId: registratie, lotnummer: nummer,
+      reden: afwijking ? "Eén batch afgekeurd" : null, wachtwoord: afwijking ? "demo" : null });
     c.stats.lots++;
     const route = await lotroute(c, product);
     const nat = huidig() >= c.natteWeek[0] && huidig() < c.natteWeek[1];
