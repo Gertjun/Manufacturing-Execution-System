@@ -151,7 +151,7 @@ const pcVoor = (stap: string) => `PC-${String(((Number(stap.replace(/\D/g, "")) 
 
 /** Eén stap: starten (instructies, grondstoffen), meten en afronden als aparte handelingen in de tijd. */
 async function doeStap(c: Context, stap: string, doel: { batchnummer?: string; lotnummer?: string; registratie?: string }, operator: string,
-  product: string, nat: boolean, klaar: (eind: Date, reg: any) => Promise<void>) {
+  product: string, nat: boolean, klaar: (eind: Date, reg: any) => Promise<void>, geblokkeerd: () => boolean = () => false) {
   const keuring = /^(TK|EK)/.test(stap);
   const wie = keuring ? "mes.quality" : operator;
   const token = await sessie(c.k, wie, keuring ? LAB : pcVoor(stap));
@@ -167,6 +167,7 @@ async function doeStap(c: Context, stap: string, doel: { batchnummer?: string; l
   const duur = keuring ? c.rnd.geheel(2, 10) : c.rnd.geheel(20, 70);
   const eigen = (reg.velden ?? []).filter((f: any) => (keuring || f.gemeten_door !== "kwaliteit") && f.waarde == null);
   c.agenda.plan(minuten(nu, duur * 0.8), async () => {
+    if (geblokkeerd()) return;
     const na = eigen.length ? await api(c.k, "POST", `/registraties/${reg.id}/waarden`, token, { waarden: eigen.map((f: any) => {
       const [setting, gemeten] = waarde(c, f, stap, huidig(), operator, product, nat);
       return { id: nieuwId(), veldcode: f.code, setting: f.soort === "procesparameter" ? setting : null, gemeten };
@@ -175,6 +176,7 @@ async function doeStap(c: Context, stap: string, doel: { batchnummer?: string; l
     for (const f of (na?.velden ?? []).filter((f: any) => ["°C", "kg"].includes(f.eenheid) && f.waarde?.markering && f.waarde.markering !== "ok")) {
       if (c.rnd.getal() >= 0.15) continue;
       c.agenda.plan(uren(huidig(), c.rnd.tussen(1, 6)), async () => {
+        if (geblokkeerd()) return;
         const nieuw = f.eenheid === "°C" ? Math.round((Number(f.waarde.setting ?? 80) + c.rnd.tussen(-1.5, 1.5)) * 10) / 10 : Math.round(c.rnd.normaal(410, 5) * 10) / 10;
         const reden = c.rnd.kies(["tikfout", "verkeerd afgelezen", f.eenheid === "kg" ? "weegschaal niet op nul gezet" : "sensor afgelezen in plaats van display"]);
         await api(c.k, "POST", `/registraties/${reg.id}/waarden/${encodeURIComponent(f.code)}/correctie`, await sessie(c.k, c.rnd.kies(PLOEGLEIDERS), "PC-01"),
@@ -183,6 +185,7 @@ async function doeStap(c: Context, stap: string, doel: { batchnummer?: string; l
       });
     }
     c.agenda.plan(minuten(nu, duur), async () => {
+      if (geblokkeerd()) return;
       const af = keuring ? await api(c.k, "GET", `/registraties/${reg.id}`, token) : await api(c.k, "POST", `/registraties/${reg.id}/afronden`, token);
       c.stats.stappen++;
       await klaar(huidig(), af);
@@ -246,6 +249,7 @@ export function startBatch(c: Context, job: Job, klaar: (job: Job, eind: Date, a
       if (temp && herhaald !== i && c.rnd.getal() < 0.4) {
         herhaald = i;
         c.agenda.plan(minuten(eind, c.rnd.geheel(15, 60)), async () => {
+          if (job.vast) return;
           await api(c.k, "POST", "/herbewerkingen", await sessie(c.k, "mes.quality.approver"), { id: nieuwId(), nummer: job.batchnummer,
             stapcode: stappen[i], reden: "temperatuur buiten de receptgrens", wachtwoord: "demo" });
           c.stats.herbewerkingen++;
@@ -268,7 +272,7 @@ export function startBatch(c: Context, job: Job, klaar: (job: Job, eind: Date, a
         return;
       }
       c.agenda.plan(minuten(eind, c.rnd.geheel(5, 40)), () => volgende(i + 1));
-    });
+    }, () => job.vast);
   };
   let herhaald = -1;
   c.agenda.plan(job.start, () => volgende(0));
