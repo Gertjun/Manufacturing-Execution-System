@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Reject entries incompatible with ordinary Windows ZIP extraction."""
+from pathlib import Path
 import re
 import stat
 import sys
@@ -13,6 +14,8 @@ def controleer(pad):
         for item in z.infolist():
             naam = item.filename.rstrip("/")
             onderdelen = naam.split("/")
+            if not naam.isascii() and not item.flag_bits & 0x800:
+                raise ValueError(f"Niet-ASCII-pad zonder UTF-8 ZIP-vlag: {naam!r}")
             if not naam or "\\" in naam or any(
                 not p or p in (".", "..") or p.endswith((" ", "."))
                 or re.search(r'[<>:"|?*\x00-\x1f]', p)
@@ -38,5 +41,22 @@ def controleer(pad):
                     raise ValueError(f"Bestand als bovenliggende map: {naam}")
     print(f"Windows ZIP-controle: {len(gezien)} paden, geen symlinks of ongeldige namen")
 
+def maak(mapnaam, uitvoer):
+    root = Path(mapnaam).absolute()
+    # Python zipfile sets the UTF-8 flag for every non-ASCII filename.
+    # No Info-ZIP Unicode extra fields or platform-dependent filename encoding.
+    with zipfile.ZipFile(uitvoer, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as z:
+        for p in [root, *sorted(root.rglob("*"))]:
+            if p.is_symlink() or not (p.is_dir() or p.is_file()):
+                raise ValueError(f"Onverwacht bestandstype: {p}")
+            naam = p.relative_to(root.parent).as_posix()
+            z.write(p, naam)
+            if not naam.isascii():
+                print(f"UTF-8 ZIP-pad: {naam!r}")
+    controleer(uitvoer)
+
 if __name__ == "__main__":
-    controleer(sys.argv[1])
+    if len(sys.argv) == 4 and sys.argv[1] == "--maak":
+        maak(sys.argv[2], sys.argv[3])
+    else:
+        controleer(sys.argv[1])

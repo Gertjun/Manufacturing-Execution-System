@@ -98,9 +98,11 @@ esac
 echo "Laptoppakket ($PLATFORM) klaar in $DOEL"
 if command -v zip >/dev/null; then
   Z="$(cd "$(dirname "$DOEL")" && pwd)/batch-gui-laptop-$V-$PLATFORM.zip"
-  rm -f "$Z"; (cd "$(dirname "$DOEL")" && zip -qry "$Z" "$(basename "$DOEL")")
+  rm -f "$Z"
   if [ "$PLATFORM" = windows ]; then
-    python3 "$ROOT/tools/controleer_windows_zip.py" "$Z"
+    python3 "$ROOT/tools/controleer_windows_zip.py" --maak "$DOEL" "$Z"
+  else
+    (cd "$(dirname "$DOEL")" && zip -qry "$Z" "$(basename "$DOEL")")
   fi
   echo "Zip: $Z ($(du -h "$Z" | cut -f1))"
 fi

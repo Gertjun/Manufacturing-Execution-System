@@ -59,6 +59,8 @@ jobs:
           if ((Get-FileHash $zip.FullName -Algorithm SHA256).Hash -ne $hash) { throw 'SHA256 wijkt af' }
           $root = Join-Path ([System.IO.Path]::GetPathRoot($env:RUNNER_TEMP)) 'mes-ci'
           New-Item -ItemType Directory -Path $root -Force | Out-Null
+          tar.exe -tf $zip.FullName > "$env:RUNNER_TEMP/zip-lijst.txt"
+          if ($LASTEXITCODE -ne 0) { throw 'Windows tar kan ZIP-namen niet lezen' }
           tar.exe -xf $zip.FullName -C $root
           if ($LASTEXITCODE -ne 0) { throw 'Windows tar uitpakken mislukt' }
           $pakket = Join-Path $root 'batch-gui-laptop'

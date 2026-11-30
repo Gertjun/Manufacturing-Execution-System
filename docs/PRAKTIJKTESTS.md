@@ -158,3 +158,5 @@ De vergelijkingshulp `vergelijk.ts` vereist een ontwikkelomgeving met broncode e
 
 ### W46-01 eerste poging (30 november 2026)
 Download geslaagd; uitpakken via Verkenner faalde met 0x80010135 (pad te lang), vervolgens Windows tar met onleesbare bestandsnamen en ongeldige koppelingen in server/node_modules/.bin (pino, safe-regex2, mime, yaml, semver). Start en databasecontrole niet uitgevoerd. Kandidatenbuild 46431688780 / artifact 15385380447 niet gebruiken. Herstel: geen Linux npm-binlinks in Windows-pakket, Windows ZIP-padcontrole en fysieke uitpakcontrole op GitHub Windows-runner; nieuwe kandidaat en nieuwe checksum vereist. Applicatiebasis blijft 1594e4a; pakketbouw wijzigt. Hertest open.
+
+Hertest CI 46435897809: build en checksum groen; Windows tar geeft nog twee onleesbare bestandsnamen, geen eerdere .bin-fouten. Runtimecontrole niet bereikt. Tweede correctie: Windows-ZIP via Python zipfile met expliciete UTF-8-vlag voor niet-ASCII-namen, controle van die vlag en tar-lijstcontrole. Oorzaak van de resterende namen nog niet definitief bewezen; hertest vereist.
