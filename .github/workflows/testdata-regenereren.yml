@@ -2,7 +2,7 @@ name: MES-testdata regenereren (#151)
 on:
   push:
     branches: [feature/mes-testdata]
-    paths: ['.github/workflows/testdata-regenereren.yml']
+    paths: ['.github/workflows/testdata-regenereren.yml', 'tools/testdata/**', 'tools/pakket/naar_nu.sql']
 permissions:
   contents: write
 concurrency:
