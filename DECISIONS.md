@@ -895,3 +895,8 @@ Binnen het mandaat van D130/L4 en de opdracht voor #148 en DOC6; geen nieuw besl
 - **#147 omvang:** ook de samenstelling van een open lotvoorstel wijzigen is dicht (geen nieuw werk, geen andere batches); gebruiken, in Stappen plannen zetten en laten vervallen blijven. De API-routes blijven bestaan en geven 409 met uitleg (D18). De menunaam "Batches plannen" blijft (D68); hernoemen is een open voorstel (#154).
 - **#148 vorm:** één API-ketenregressie via de beperkte verbinding en persoonlijke sessies, met eigenaarfixture alleen voor stamgegevens, plus twee Chrome-scenario's in `planning.mjs`. Andere regressies blijven fixtures gebruiken (A02).
 - **DOC6:** de handleidingen staan als concept in `docs/manuals/` (D116). Afsluiting van DOC6 vraagt praktijkvalidatie per rol (Windows-praktijkacceptatie fasen 4–6, D119), de gevalideerde versie, screenshots, PDF en geïntegreerde hulp uit dezelfde bron.
+
+## D132 – Na fase 6: Weekplanning en representatieve testdata (30 november 2026)
+
+- **#154 (besluit Geert):** het scherm "Batches plannen" heet **Weekplanning**. Dit vervangt alleen de naam uit D68; de inhoud blijft zoals D130/L4 die heeft gemaakt (bestaande batches per dag, starts tegen de capaciteit, verschuiven of laten vervallen). De databasemelding uit 0186 noemt nog "Batches plannen" voor oudere schermen; migraties worden niet achteraf aangepast.
+- **#151 (besluit Geert):** representatieve MES-testdata in de hele applicatie, ook in het laptoppakket voor de Windows-praktijktest. Geert maakt in die test ook zelf gegevens aan om ze met de bedoeling te vergelijken. De uitwerking (hoe de tijd wordt nagebootst, wat er gebeurt met de PoC-gegevens, hoe de schermtests aan hun data komen) volgt in een eigen ontwerp vóór de bouw.

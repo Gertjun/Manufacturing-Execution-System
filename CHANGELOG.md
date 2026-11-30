@@ -7,6 +7,7 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- #154: het menu en scherm Batches plannen in het Portaal Planning heten nu **Weekplanning**; daar ontstaan sinds #147 geen nieuwe batches meer.
 - #152/#153: Bezetting batch en de lotstapkaart "Lots uit een work request" worden in acht schermformaten getest. De API-test draait alleen nog met de beperkte databasegebruiker van de applicatie en stopt met uitleg als die ontbreekt.
 - #148: geïntegreerde ketenregressie van masterrecept tot traceerbaarheid (A02). Eén API-test doorloopt de hele keten via de echte, persoonlijke paden: recept opbouwen, MOC, beoordeling en vrijgave, productieorder, lot en batches met middel en uitvoerder, werkvrijgave, uitvoering met instructie en receptgrenzen, lot uit het work request met reden en goedkeuring, en controleert lot-Control Recipe, lotpaspoort en persoonlijke audit. Nieuwe Chrome-scenario's: een lot uit een work request vormen in het invoerscherm (afwijking van de norm, reden, goedkeuring door de ploegleider) en Bezetting batch met een complexe schaalregel (proefberekening vóór en herleiding na de vrijgave).
 - DOC6: eerste concept van de handleidingen voor Process Engineer, Engineering Approver, Maintenance Technician en Production Planner in `docs/manuals/` (D116), met het stappenplan van nieuw product tot vrijgegeven Master Recipe. Nog niet per rol in de praktijk gevalideerd.

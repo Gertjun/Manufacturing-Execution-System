@@ -65,7 +65,7 @@ const tokenVan = () => page.evaluate(() => localStorage.getItem("portaal.token")
 const write = (method,pad,token,body) => fetch(BASIS+pad,{method,headers:{authorization:"Bearer "+token,"content-type":"application/json"},body:JSON.stringify(body)});
 
 try {
-  console.log("\nBatches plannen (bestaande batches, D130/L4)");
+  console.log("\nWeekplanning (bestaande batches, D130/L4, #154)");
   const nummers = await planFixture(6, "PRD-A");
   await inloggen("planner1");
   await page.getByRole("heading", { name: /^Week van/ }).waitFor();
@@ -144,11 +144,11 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   check("Afwijking opgeslagen: PRD-A, alle stappen, vandaag, 0 %", af?.procent === 0 && af.vandaag && af.processtap_id === null && af.code === "PRD-A", JSON.stringify(af));
   check("In de tabel: Geen productie", (await page.locator("tr", { hasText: "onderhoud lijn 1" }).innerText()).includes("Geen productie"));
   await shot("05d-afwijkende-dagen");
-  await page.getByRole("link", { name: "Batches plannen" }).click();
+  await page.getByRole("link", { name: "Weekplanning" }).click();
   await page.getByRole("heading", { name: /^Week van/ }).waitFor();
-  check("Batches plannen: PRD-A vandaag dicht", (await prdA().locator(".bezetting").innerText()) === "⚠ 9 / dicht");
-  check("Batches plannen: reden van de afwijking", (await page.locator(".dagkaart.vandaag .afwijking-tekst").innerText()).includes("PRD-A, alle stappen: geen productie (onderhoud lijn 1)"));
-  check("Batches plannen: PS1 dicht", (await page.locator(".dagkaart.vandaag .stap-vol").innerText()).includes("PS1 dicht"));
+  check("Weekplanning: PRD-A vandaag dicht", (await prdA().locator(".bezetting").innerText()) === "⚠ 9 / dicht");
+  check("Weekplanning: reden van de afwijking", (await page.locator(".dagkaart.vandaag .afwijking-tekst").innerText()).includes("PRD-A, alle stappen: geen productie (onderhoud lijn 1)"));
+  check("Weekplanning: PS1 dicht", (await page.locator(".dagkaart.vandaag .stap-vol").innerText()).includes("PS1 dicht"));
   await page.getByRole("link", { name: "Capaciteit" }).click();
   await page.getByRole("button", { name: /onderhoud lijn 1 weghalen/ }).click();
   await page.locator("#melding", { hasText: "Weggehaald" }).waitFor();
@@ -375,8 +375,9 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   await page.goto(`${BASIS}/portaal/#/planning/werkvrijgave`);
   await page.getByRole("heading", { name: "Productieorders en werkvrijgave" }).waitFor();
   await page.getByRole("button", { name: "Gekozen batches controleren" }).waitFor();
-  check("Menu toont Productieorders en werkvrijgave naast de bestaande dagplanning",
-    (await page.locator("nav").getByText("Productieorders en werkvrijgave").count()) > 0 && (await page.locator("nav").getByText("Batches plannen").count()) > 0);
+  check("Menu toont Productieorders en werkvrijgave naast de Weekplanning (#154), niet meer Batches plannen",
+    (await page.locator("nav").getByText("Productieorders en werkvrijgave").count()) > 0 && (await page.locator("nav").getByText("Weekplanning").count()) > 0
+      && (await page.locator("nav").getByText("Batches plannen").count()) === 0);
   const nieuw = page.locator("details", { hasText: "Nieuwe productieorder" });
   await nieuw.locator("summary").click();
   await nieuw.getByLabel("Product").selectOption({ label: "PRD-A — Product A standaard" });
