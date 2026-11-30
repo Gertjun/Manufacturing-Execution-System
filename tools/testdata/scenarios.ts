@@ -38,7 +38,7 @@ export async function planUitzonderingen(c: Context) {
 // #151-C: afzonderlijke begonnen batches; geen geplande vervolgacties in de gewone agenda.
 export async function uitvoeringUitzonderingen(c: Context) {
   const dag = c.stop;
-  const jobs = await planWeek(c, [{ product: "PRD-B", slots: [0, 1, 2, 3].map(u => uren(dag, u)), eerste: 0 }], "SCN-UITVOERING");
+  const jobs = await planWeek(c, [{ product: "PRD-B", slots: [0, 1, 18, 19].map(u => uren(dag, u)), eerste: 0, middelen: c.stam.referentie.middelen }], "SCN-UITVOERING");
   await geefVrij(c, jobs.slice(0, 2), "mes.supervisor");
   const sv = await sessie(c.k, "mes.supervisor");
   const en = await sessie(c.k, "mes.eng.approver");
