@@ -31,4 +31,8 @@ BEGIN
             GROUP BY c.table_name LOOP
     EXECUTE format('UPDATE fabriek.%I SET %s', r.table_name, r.zet) USING d;
   END LOOP;
-END $$;
+  -- De ploeg en kalenderdag volgen het verschoven schrijfmoment, ook rond zomer-/wintertijd.
+  UPDATE fabriek.overdracht o SET dag = p.dag, ploeg_id = p.ploeg_id
+    FROM (SELECT n.id, x.dag, x.ploeg_id FROM fabriek.overdracht n
+          CROSS JOIN LATERAL fabriek.ploeg_van(n.geschreven_op) x) p WHERE o.id = p.id;
+END $;
