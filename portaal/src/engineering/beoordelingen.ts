@@ -1,16 +1,17 @@
 // 113.5c–d: personal review inbox, immutable evidence and confirmed decisions.
 import { h, toon, vastHouden, melding } from "../../../gedeeld/ui";
 import { haal, stuur, sessie, magReceptbeoordeling, heeftRecht, rechten } from "../basis";
+import { type RecipeValidation, reviewDomains, reviewResponsibilities, validationResult } from "./moc-presentatie";
 
 interface Product {id:string;code:string;name:string;can_review:boolean}
 interface Inbox {master_recipe_id:string;recipe_code:string;recipe_version_id:string;revision:number;lifecycle_status:string;round_id:string;round_no:number;change_no:number;name:string;required_reviews:string[];approved_domains:string[];my_pending_domains:string[]}
 interface ReleaseRecord {id:string;master_recipe_id:string;recipe_version_id:string;round_id:string;effective_from:string;released_at:string;released_by:string;reason:string}
 interface WithdrawalRecord {id:string;release_id:string;withdrawn_at:string;withdrawn_by:string;reason:string}
-interface Validation {recipe_version_id:string;change_no:number;lifecycle_status:string;content_valid:boolean;blockers:{code:string;record_id:string;detail:string}[]}
+
 interface Dossier {round:{id:string;recipe_version_id:string;round_no:number;change_no:number;baseline_version_id:string|null;baseline_change_no:number|null;matrix_version:number;required_reviews:string[];contributors:string[];created_by:string;created_at:string;snapshot_text:string};lifecycle_status:string;is_current:boolean;decisions:{id:string;domain:string;decision:"approve"|"reject";reason:string;reviewer_id:string;decided_at:string}[];release:ReleaseRecord|null;withdrawal:WithdrawalRecord|null}
-const domains:Record<string,string>={engineering:"Engineering",production:"Productie",quality:"Kwaliteit"};
+
 const statuses:Record<string,string>={draft:"Concept",in_review:"Ter beoordeling",approved:"Goedgekeurd",released:"Vrijgegeven",superseded:"Vervangen",withdrawn:"Ingetrokken"};
-const name=(s:string)=>domains[s]??s;
+const name=(s:string)=>reviewDomains[s]??s;
 const field=(label:string,control:Node)=>h("label",{},label,control);
 
 export async function beoordelingen(){
@@ -119,11 +120,10 @@ export async function beoordelingen(){
                     if(!active()||busy||checking)return;
                     checking=true;button.disabled=true;result.replaceChildren(h("p",{class:"sub"},"Vrijgavevalidatie ophalen…"));
                     try{
-                      const v=await haal<Validation>("/recipes/versions/"+encodeURIComponent(row.recipe_version_id)+"/release-validation");
+                      const v=await haal<RecipeValidation>("/recipes/versions/"+encodeURIComponent(row.recipe_version_id)+"/release-validation");
                       if(!active())return;
                       if(v.recipe_version_id!==row.recipe_version_id||v.change_no!==round.change_no||v.lifecycle_status!=="approved")throw Error("Revisie gewijzigd. Vernieuw het productoverzicht.");
-                      result.replaceChildren(h("p",{},v.content_valid&&!v.blockers.length?"Geen inhoudelijke blokkades volgens de server. Dit is geen vrijgave.":"Inhoudelijke vrijgave geblokkeerd."),
-                        ...v.blockers.map(b=>h("p",{},b.code+" · "+b.detail+" · record "+b.record_id)),
+                      result.replaceChildren(validationResult(v),
                         v.content_valid&&!v.blockers.length&&product&&permitted("recipe.release")?action(false):h("p",{class:"sub"},"Geen formele vrijgaveactie beschikbaar."));
                     }catch(e){if(active())result.replaceChildren(h("p",{class:"foutmelding",role:"alert"},(e as Error).message));}
                     finally{checking=false;button.disabled=false;}
@@ -136,7 +136,7 @@ export async function beoordelingen(){
                 h("p",{class:"sub"},"Ronde "+round.round_no+" · teller "+round.change_no+" · matrix "+round.matrix_version+" · "+(dossier.is_current?"Actueel":"Historisch / niet actueel")),
                 h("p",{},"Ingediend: "+round.created_at+" · actor "+round.created_by),
                 h("p",{},"Referentie: "+(round.baseline_version_id??"Initiële definitie")+" · teller "+(round.baseline_change_no??"—")),
-                h("p",{},"Vereiste domeinen: "+round.required_reviews.map(name).join(", ")),
+                h("p",{},"Vereiste domeinen: "+round.required_reviews.map(name).join(", ")),reviewResponsibilities(round.required_reviews),
                 h("details",{},h("summary",{},"Bijdragers (persoonlijke actor-ID's)"),h("ul",{},...round.contributors.map(x=>h("li",{},x)))),
                 h("details",{},h("summary",{},"Exact vastgezet dossier (server-JSON)"),h("pre",{style:"white-space:pre-wrap;overflow-wrap:anywhere"},round.snapshot_text)),
                 h("h5",{},"Geregistreerde besluiten"),

@@ -98,6 +98,18 @@ try {
   const base="/recipes/versions/"+v.id;
   const moc=await request("POST",base+"/moc",engineer,{expected_change_no:1,baseline_version_id:null,reason:"Fictieve invoer",impact_description:"Fictieve impact"},201);
   await request("POST",base+"/moc/impacts",engineer,{expected_change_no:2,request_id:moc.id,area:"header",explanation:"Fictieve impact"},201);
+  await route("recepten","Master Recipes");
+  await page.getByLabel("Product",{exact:true}).selectOption(product.id);
+  await recipe.getByText("Revisie 1 — Fictief gewijzigd · Concept",{exact:true}).click();
+  await recipe.getByRole("button",{name:"MOC laden / vernieuwen"}).click();
+  await recipe.getByRole("button",{name:"Conceptvalidatie laden / vernieuwen"}).click();
+  await recipe.getByText("Inhoudelijke vrijgave geblokkeerd.",{exact:true}).waitFor();
+  await recipe.getByText(/missing_formula/).waitFor();
+  await recipe.getByRole("button",{name:"Vergelijking en matrix laden / vernieuwen"}).click();
+  await recipe.getByText(/Beoordeel technische uitvoerbaarheid/).waitFor();
+  await recipe.getByText(/Beoordeel praktische uitvoerbaarheid/).waitFor();
+  await recipe.getByText(/Beoordeel productspecificaties/).waitFor();
+  assert.equal(await recipe.getByRole("button",{name:"Formeel indienen",exact:true}).count(),1,"Conceptpreflight is geen nieuwe indieningspoort");
   const submission={expected_change_no:3,expected_baseline_change_no:null,password:"demo"};
   const first=await request("POST",base+"/reviews",engineer,submission,201);
   const firstPath="/recipes/reviews/"+first.round_id+"/decisions";

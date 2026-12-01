@@ -1,6 +1,7 @@
 // 113.5a–c: MOC, comparison and confirmed review submission. No release action.
 import { h, melding } from "../../../gedeeld/ui";
 import { haal, stuur, magReceptconcept } from "../basis";
+import { type RecipeValidation, reviewResponsibilities, validationResult } from "./moc-presentatie";
 
 interface Version {id:string;revision:number;name:string;lifecycle_status:string}
 interface Request {id:string;baseline_version_id:string|null;change_kind:"initial"|"revision";reason:string;impact_description:string;created_by:string;created_at:string}
@@ -8,7 +9,7 @@ type Area="header"|"procedure"|"parameters"|"formula"|"materials"|"equipment"|"p
 interface Impact {id:string;request_id:string;area:Area;explanation:string}
 interface ReviewRequirements {matrix_version:number;recipe_version_id:string;change_no:number;baseline_version_id:string|null;baseline_change_no:number|null;impact_areas:string[];required_reviews:string[]}
 interface ComparisonIndex {recipe_version_id:string;change_no:number;baseline_version_id:string|null;baseline_change_no:number|null;differences:{area:string;entity:string;item_key:string;change:"added"|"removed"|"changed"}[]}
-const reviewDomains:Record<string,string>={engineering:"Engineering",production:"Productie",quality:"Kwaliteit"};
+
 const changeLabels:Record<string,string>={added:"Toegevoegd",removed:"Verwijderd",changed:"Gewijzigd"};
 interface Moc {change_no:number;lifecycle_status:string;request:Request|null;impacts:Impact[]}
 const areas:Record<Area,string>={header:"Receptheader",procedure:"Procedure",parameters:"Procesparameters",formula:"Formule",materials:"Materialen",equipment:"Equipment",personnel:"Personeel",instructions:"Instructies",quality:"Kwaliteit",lot:"Lotregels",scaling:"Schaalregels",other:"Overig"};
@@ -91,6 +92,24 @@ export function mocPane(version:Version,versions:Version[],current:()=>boolean,r
           field("Ik heb de vergelijking en beoordelingsvereisten gecontroleerd",confirmation),
           field("Persoonlijk wachtwoord",password),localError,button);
       }
+      function preflight(){
+        const result=h("div",{});
+        let checking=false;
+        const button=h("button",{type:"button",class:"knop",onclick:async()=>{
+          if(!active()||busy||checking)return;
+          checking=true;button.disabled=true;
+          result.replaceChildren(h("p",{class:"sub"},"Conceptvalidatie ophalen…"));
+          try{
+            const v=await haal<RecipeValidation>(base.replace(/\/moc$/,"")+"/release-validation");
+            if(!active())return;
+            if(v.recipe_version_id!==version.id||v.change_no!==data.change_no||v.lifecycle_status!=="draft")throw Error("Concept gewijzigd. Vernieuw het MOC-dossier.");
+            result.replaceChildren(validationResult(v));
+          }catch(e){if(active())result.replaceChildren(h("p",{class:"foutmelding",role:"alert"},(e as Error).message));}
+          finally{checking=false;button.disabled=false;}
+        }},"Conceptvalidatie laden / vernieuwen");
+        return h("section",{class:"engineering-paneel engineering-besluit"},h("h5",{},"Vroegtijdige controle op vrijgaveblokkades"),
+          h("p",{class:"sub"},"Controle van de opgeslagen conceptinhoud door dezelfde serverpoort als bij formele vrijgave. Een blokkade verhindert niet automatisch indiening ter beoordeling. Dit is geen besluit."),button,result);
+      }
       function comparisonPane(r:Request){
         const result=h("div",{});
         let reading=false;
@@ -111,16 +130,19 @@ export function mocPane(version:Version,versions:Version[],current:()=>boolean,r
               index.baseline_version_id!==r.baseline_version_id||matrix.baseline_version_id!==r.baseline_version_id||
               index.baseline_change_no!==matrix.baseline_change_no)throw Error("Recept of referentie is ondertussen gewijzigd. Vernieuw het MOC-dossier.");
             const areaNames=(code:string)=>areas[code as Area]??code;
-            const grouped=[...new Set(index.differences.map(x=>x.area))];
+            const grouped=[...new Set([...matrix.impact_areas,...data.impacts.map(x=>x.area),...index.differences.map(x=>x.area)])];
             result.replaceChildren(
               h("p",{class:"sub"},"Momentopname · conceptteller "+index.change_no+" · referentieteller "+(index.baseline_change_no??"niet van toepassing")),
               h("h5",{},"Vereiste onafhankelijke beoordelingen"),
               h("p",{class:"sub"},"Matrixversie "+matrix.matrix_version+" · combinatie van opgegeven en afgeleide impactgebieden. Dit is een preview, geen vastgezette beoordelingsronde."),
-              h("ul",{},...matrix.required_reviews.map(x=>h("li",{},reviewDomains[x]??x))),
+              reviewResponsibilities(matrix.required_reviews),
               h("p",{},"Impactgebieden: "+(matrix.impact_areas.map(areaNames).join(", ")||"Geen")),
               h("h5",{},"Inhoudelijke verschillen ("+index.differences.length+")"),
+              h("p",{class:"sub"},"Per impactgebied: opgegeven onderbouwing en door de server afgeleide verschillen. Ontbrekende onderbouwing wordt zichtbaar gemaakt, niet automatisch als vrijgaveblokkade aangemerkt."),
               h("p",{class:"sub"},["added","removed","changed"].map(k=>changeLabels[k]+": "+index.differences.filter(x=>x.change===k).length).join(" · ")),
               ...grouped.map(a=>h("details",{},h("summary",{},areaNames(a)+" ("+index.differences.filter(x=>x.area===a).length+")"),
+                h("p",{},data.impacts.find(x=>x.area===a)?.explanation??"Geen afzonderlijke onderbouwing vastgelegd."),
+                h("p",{class:"sub"},index.differences.some(x=>x.area===a)?"Inhoudelijke verschillen vastgesteld":"Geen inhoudelijke verschillen vastgesteld"),
                 h("ul",{},...index.differences.filter(x=>x.area===a).map(x=>h("li",{},(changeLabels[x.change]??x.change)+" · "+x.entity+" · "+x.item_key))))),
               ...(index.differences.length?[]:[h("p",{class:"leeg"},"Geen inhoudelijke verschillen.")]),
               h("details",{},h("summary",{},"Exacte voor-/na-gegevens (server-JSON)"),
@@ -149,7 +171,7 @@ export function mocPane(version:Version,versions:Version[],current:()=>boolean,r
           :h("div",{},h("p",{class:"leeg"},"Nog geen MOC-dossier."),
             editable&&(version.revision===1||earlier.length)?requestForm():null,
             editable&&version.revision>1&&!earlier.length?h("p",{class:"sub"},"Geen eerdere revisie van deze receptidentiteit beschikbaar."):null),
-        error);
+        editable?preflight():null,error);
     }catch(e){if(active())pane.replaceChildren(h("p",{class:"foutmelding",role:"alert"},(e as Error).message));}
   }
   if(restore)void load();
