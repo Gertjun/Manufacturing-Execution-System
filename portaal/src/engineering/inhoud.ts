@@ -50,7 +50,7 @@ const exact=(v:string|null="",required=false)=>h("input",{type:"text",inputmode:
 const field=(name:string,control:Node)=>h("label",{},name,control);
 const decimalValue=(f:HTMLInputElement)=>f.value.trim()||null;
 
-export function contentPane(version:{id:string;lifecycle_status:string},productId:string,current:()=>boolean,refresh:()=>Promise<void>,productVersions:Choice[]) {
+export function contentPane(version:{id:string;lifecycle_status:string},productId:string,current:()=>boolean,refresh:()=>Promise<void>,productVersions:Choice[],restore=false,records:ReadonlySet<string>=new Set()) {
   const prefix="/recipes/versions/"+encodeURIComponent(version.id);
   const base=prefix+"/content";
   const area=h("div",{});
@@ -64,6 +64,7 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
       const options=await haal<ExecutionOptions>(prefix+"/execution-options");
       if(!active())return;
       if(data.change_no!==procedure.change_no||data.change_no!==requirements.change_no||data.change_no!==scaling.change_no||data.change_no!==bindings.change_no||data.change_no!==options.change_no)throw Error("Recept is ondertussen gewijzigd. Vernieuw het onderdeel.");
+      area.dataset.loadedPane="content";
       const editable=version.lifecycle_status==="draft"&&magReceptconcept();
       const error=h("p",{class:"foutmelding",role:"alert"});
       const unitOptions=catalog.units.map(u=>({id:u.id,label:u.code+" — "+u.symbol+" ("+u.name+")"}));
@@ -642,7 +643,7 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
         ...(editable&&!otherVersions.length?[h("p",{class:"sub"},"Er zijn nog geen andere receptrevisies van dit product.")]:[]),
         h("h4",{},"Geavanceerde schaalregels"),
         h("p",{class:"sub"},"Uitsluitend conceptdefinities. Getypeerde invoer, exacte conversierevisies, gecontroleerde formule en expliciete uitvoerkoppelingen. Complexe regels blijven onder verplichte vrijgaveblokkade; geen berekening of impliciete terugval op vast/lineair."),
-        ...scaling.rules.map(r=>h("details",{},h("summary",{},r.code+" — "+ruleKinds[r.rule_kind]),
+        ...scaling.rules.map(r=>h("details",{"data-record-key":"scaling:"+r.id,open:records.has("scaling:"+r.id)},h("summary",{},r.code+" — "+ruleKinds[r.rule_kind]),
           h("p",{},r.description),
           h("p",{class:"sub"},"Uitvoereenheid: "+(unit(r.output_unit_id)?.symbol??r.output_unit_id)),
           h("p",{},"Bronreferentie: "+r.source_reference),h("p",{},"Toepassingsgebied: "+r.applicability),
@@ -679,7 +680,7 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
         h("h4",{},"Procesparameters"),
         ...data.parameters.map(p=>{
           const limits=data.parameter_limits.filter(l=>l.parameter_id===p.id);
-          return h("details",{},h("summary",{},p.code+" — "+p.name),
+          return h("details",{"data-record-key":"parameter:"+p.id,open:records.has("parameter:"+p.id)},h("summary",{},p.code+" — "+p.name),
             h("p",{class:"sub"},(procedure.elements.find(e=>e.id===p.procedural_element_id)?.code??p.procedural_element_id)+" · "+p.data_type+" · "+(p.unit??"geen eenheid")),
             h("p",{},"Frequentie: "+p.frequency+" · Activiteit: "+p.responsible_activity+" · "+(p.required?"Verplicht":"Optioneel")+" · "+(p.critical?"Kritisch":"Niet kritisch")),
             editable?parameterForm(p):null,editable?remove("parameters",p.id,"Parameter "+p.code):null,
@@ -694,5 +695,6 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
       );
     }catch(e){if(active())area.replaceChildren(h("p",{class:"foutmelding",role:"alert"},(e as Error).message));}
   }
+  if(restore)void load();
   return h("section",{class:"engineering-paneel"},h("h3",{},"Formule, vereisten, instructies, uitvoeringskoppeling en procesparameters"),h("button",{type:"button",class:"knop",onclick:load},"Receptinhoud laden / vernieuwen"),area);
 }

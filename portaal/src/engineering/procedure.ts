@@ -9,7 +9,7 @@ interface Procedure {change_no:number;elements:Element[];dependencies:Dependency
 const labels:Record<Kind,string>={procedure:"Procedure",unit_procedure:"Unit procedure",operation:"Operation",phase:"Phase"};
 const child:Partial<Record<Kind,Kind>>={procedure:"unit_procedure",unit_procedure:"operation",operation:"phase"};
 
-export function procedurePane(version:{id:string;lifecycle_status:string},current:()=>boolean,refresh:()=>Promise<void>) {
+export function procedurePane(version:{id:string;lifecycle_status:string},current:()=>boolean,refresh:()=>Promise<void>,restore=false) {
   const base="/recipes/versions/"+encodeURIComponent(version.id)+"/procedure";
   const pane=h("section",{class:"engineering-paneel"},h("h3",{},"Procedure en afhankelijkheden"));
   const area=h("div",{});
@@ -23,6 +23,7 @@ export function procedurePane(version:{id:string;lifecycle_status:string},curren
     try {
       const data=await haal<Procedure>(base);
       if(!active())return;
+      area.dataset.loadedPane="procedure";
       const editable=version.lifecycle_status==="draft"&&magReceptconcept();
       const error=h("p",{class:"foutmelding",role:"alert"});
       async function mutate(method:string,path:string,body?:object) {
@@ -98,5 +99,6 @@ export function procedurePane(version:{id:string;lifecycle_status:string},curren
   }
   const open=h("button",{class:"knop",type:"button",onclick:load},"Procedure laden / vernieuwen");
   pane.append(open,area);
+  if(restore)void load();
   return pane;
 }

@@ -15,7 +15,7 @@ const areas:Record<Area,string>={header:"Receptheader",procedure:"Procedure",par
 const field=(name:string,control:Node)=>h("label",{},name,control);
 const textarea=(value="")=>h("textarea",{required:true,maxlength:10000,rows:4},value);
 
-export function mocPane(version:Version,versions:Version[],current:()=>boolean,refresh:()=>Promise<void>) {
+export function mocPane(version:Version,versions:Version[],current:()=>boolean,refresh:()=>Promise<void>,restore=false) {
   const base="/recipes/versions/"+encodeURIComponent(version.id)+"/moc";
   const pane=h("div",{});
   let generation=0,busy=false;
@@ -26,6 +26,7 @@ export function mocPane(version:Version,versions:Version[],current:()=>boolean,r
     try{
       const data=await haal<Moc>(base);
       if(!active())return;
+      pane.dataset.loadedPane="moc";
       const editable=data.lifecycle_status==="draft"&&magReceptconcept();
       const error=h("p",{class:"foutmelding",role:"alert"});
       const earlier=versions.filter(v=>v.revision<version.revision&&v.id!==version.id);
@@ -151,5 +152,6 @@ export function mocPane(version:Version,versions:Version[],current:()=>boolean,r
         error);
     }catch(e){if(active())pane.replaceChildren(h("p",{class:"foutmelding",role:"alert"},(e as Error).message));}
   }
+  if(restore)void load();
   return h("section",{class:"engineering-paneel engineering-besluit"},h("h3",{},"Management of Change"),h("button",{type:"button",class:"knop",onclick:load},"MOC laden / vernieuwen"),pane);
 }

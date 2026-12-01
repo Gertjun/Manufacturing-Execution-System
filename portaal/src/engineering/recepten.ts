@@ -21,11 +21,35 @@ export async function recepten() {
     if(!current())return;
     const picker=h("select",{required:true,"aria-label":"Product"},h("option",{value:""},"Kies een product"),products.map(p=>h("option",{value:p.id},p.code+" — "+p.name)));
     const content=h("div",{});
-    let generation=0;
+    const search=h("input",{type:"search","aria-label":"Zoek Master Recipes",placeholder:"Zoek op receptcode, naam of revisie",disabled:true});
+    const searchInfo=h("p",{class:"sub","aria-live":"polite"});
+    let generation=0,renderedProduct="";
+    function filterRecipes(){
+      const term=search.value.trim().toLocaleLowerCase("nl-NL");
+      const cards=Array.from(content.querySelectorAll<HTMLElement>("[data-recipe-search]"));
+      let count=0;
+      for(const card of cards){
+        card.hidden=!!term&&!card.dataset.recipeSearch!.includes(term);
+        if(!card.hidden)count++;
+      }
+      searchInfo.textContent=picker.value?count+" van "+cards.length+" recepten zichtbaar":"";
+    }
+    search.addEventListener("input",filterRecipes);
     const active=(id:string,g:number)=>current()&&picker.value===id&&generation===g;
     async function load() {
       const id=picker.value,g=++generation;
       if(!current())return;
+      const remembered=new Map<string,{open:boolean;panes:Set<string>;records:Set<string>}>();
+      if(id===renderedProduct){
+        for(const rev of Array.from(content.querySelectorAll<HTMLDetailsElement>("[data-revision-id]"))){
+          remembered.set(rev.dataset.revisionId!,{open:rev.open,
+            panes:new Set(Array.from(rev.querySelectorAll<HTMLElement>("[data-loaded-pane]")).map(e=>e.dataset.loadedPane!)),
+            records:new Set(Array.from(rev.querySelectorAll<HTMLDetailsElement>("details[data-record-key][open]")).map(e=>e.dataset.recordKey!))});
+        }
+      } else search.value="";
+      renderedProduct=id;
+      search.disabled=!id;
+      searchInfo.textContent="";
       content.replaceChildren();
       if(!id)return;
       content.append(h("p",{class:"sub"},"Master Recipes ophalen…"));
@@ -59,26 +83,27 @@ export async function recepten() {
           ...recipes.map(r=>{
             const versions=[...r.versions].sort((a,b)=>b.revision-a.revision);
             const latest=versions[0];
-            return h("section",{class:"blok mes-kaart-structuur engineering-kaart"},h("h2",{},r.code),
+            return h("section",{class:"blok mes-kaart-structuur engineering-kaart","data-recipe-search":[r.code,...versions.flatMap(v=>[v.name,"revisie "+v.revision,status[v.lifecycle_status]??v.lifecycle_status])].join(" ").toLocaleLowerCase("nl-NL")},h("h2",{},r.code),
               latest?editForm("Nieuwe lege conceptrevisie","/recipes/"+r.id+"/versions","POST",(name,description)=>({expected_revision:latest.revision,name,description}),latest):null,
               latest?h("p",{class:"sub"},"Een nieuwe revisie bevat nog geen gekopieerde receptinhoud."):null,
-              ...versions.map(v=>h("details",{class:"engineering-details engineering-revisie"},h("summary",{},"Revisie "+v.revision+" — "+v.name+" · "+(status[v.lifecycle_status]??v.lifecycle_status)),
+              ...versions.map(v=>h("details",{class:"engineering-details engineering-revisie","data-revision-id":v.id,open:remembered.get(v.id)?.open??false},h("summary",{},"Revisie "+v.revision+" — "+v.name+" · "+(status[v.lifecycle_status]??v.lifecycle_status)),
                 h("p",{},v.description||"Geen beschrijving"),
                 h("p",{class:"sub"},"Wijzigingsteller: "+v.change_no),
                 v.lifecycle_status==="draft"?editForm("Conceptheader wijzigen","/recipes/versions/"+v.id,"PATCH",(name,description)=>({expected_change_no:v.change_no,name,description}),v)
                   :h("p",{class:"sub"},"Deze revisie is niet wijzigbaar."),
-                procedurePane(v,()=>active(id,g),load),
-                contentPane(v,id,()=>active(id,g),load,productVersions),
-                mocPane(v,versions,()=>active(id,g),load),
+                procedurePane(v,()=>active(id,g),load,remembered.get(v.id)?.panes.has("procedure")),
+                contentPane(v,id,()=>active(id,g),load,productVersions,remembered.get(v.id)?.panes.has("content"),remembered.get(v.id)?.records),
+                mocPane(v,versions,()=>active(id,g),load,remembered.get(v.id)?.panes.has("moc")),
               )));
           }),
           ...(recipes.length?[]:[h("p",{class:"leeg"},"Voor dit product zijn nog geen Master Recipes.")])
         );
+        filterRecipes();
       }catch(e){if(active(id,g))content.replaceChildren(h("p",{class:"foutmelding",role:"alert"},(e as Error).message));}
     }
     picker.addEventListener("change",()=>void load());
     toon(h("div",{class:"kop"},h("div",{},h("h1",{},"Master Recipes"),h("p",{class:"sub"},"Productgebonden receptidentiteiten en afzonderlijke revisies.")),
       h("button",{class:"knop",type:"button",onclick:load},"Vernieuwen")),
-      products.length?h("label",{class:"filter"},"Product",picker):h("p",{class:"leeg"},"Geen producten met actuele receptbeheerbevoegdheid."),content);
+      products.length?h("label",{class:"filter"},"Product",picker):h("p",{class:"leeg"},"Geen producten met actuele receptbeheerbevoegdheid."),h("label",{class:"filter"},"Zoek Master Recipes",search),searchInfo,content);
   }catch(e){if(current())toon(h("p",{class:"foutmelding",role:"alert"},(e as Error).message),h("button",{class:"knop",onclick:recepten},"Opnieuw proberen"));}
 }

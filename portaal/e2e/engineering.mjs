@@ -82,6 +82,15 @@ try {
   await edit.getByLabel("Naam",{exact:true}).fill("Fictief gewijzigd");
   await edit.getByRole("button",{name:"Opslaan",exact:true}).click();
   await recipe.getByText("Revisie 1 — Fictief gewijzigd · Concept",{exact:true}).waitFor();
+  assert.equal(await recipe.locator("details.engineering-revisie").evaluate(el=>el.open),true,"Revisie blijft open na opslaan");
+  const zoek=page.getByRole("searchbox",{name:"Zoek Master Recipes"});
+  await zoek.fill("geen-match-W46");
+  await recipe.waitFor({state:"hidden"});
+  await zoek.fill("Fictief gewijzigd");
+  await recipe.waitFor({state:"visible"});
+  await zoek.fill("");
+  assert.equal(await recipe.locator("details.engineering-revisie").evaluate(el=>el.open),true);
+
   const {rows:[v]}=await db.query("SELECT v.id,v.change_no,v.lifecycle_status FROM fabriek.master_recipe_version v JOIN fabriek.master_recipe m ON m.id=v.master_recipe_id WHERE m.code='E2E-PE' AND m.product_id=$1",[product.id]);
   assert.equal(v.change_no,1);
   assert.equal(v.lifecycle_status,"draft");
@@ -194,6 +203,9 @@ try {
   ]);
   assert.equal(eqResponse.status(),200,await eqResponse.text());
   changeNo++;
+  await linkedRecipe.getByText("Wijzigingsteller: "+changeNo+" · Concept",{exact:true}).waitFor();
+  assert.equal(await linkedRecipe.locator("details.engineering-revisie").evaluate(el=>el.open),true,"Revisie en geladen inhoud blijven beschikbaar");
+
   const eqRead=await request("GET",releaseBase+"/requirements",engineer,null,200);
   assert.equal(eqRead.change_no,changeNo);
   assert.equal(eqRead.equipment_requirements[0].equipment_class_id,cls.id);
