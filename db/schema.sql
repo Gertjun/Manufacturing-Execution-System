@@ -6429,7 +6429,7 @@ END $$;
 
 REVOKE EXECUTE ON FUNCTION verwerk_batch_besluit(),beslis_keuring(uuid,text,text,uuid,text),maak_herbewerking(text,text,text,uuid,uuid),trek_herbewerking_in(uuid,text,uuid) FROM PUBLIC;
 
-INSERT INTO schema_versie (nummer, naam) VALUES (1, 'basis'), (2, 'onderhoud'), (3, 'planning'), (4, 'wandscherm'), (5, 'grondstoffen'), (6, 'ploegoverdracht'), (7, 'meldingen'), (8, 'stilstand'), (9, 'capaciteit'), (10, 'certificaat'), (11, 'apparaattijd'), (12, 'tijdzone'), (13, 'inloggen'), (14, 'opruimen'), (15, 'decimalen'), (16, 'planningvolgorde'), (17, 'eigen_inlog'), (18, 'route_per_product'), (19, 'grenzen_per_product'), (20, 'capaciteit_per_stap'), (21, 'herbewerking'), (22, 'keuring'), (23, 'afgerond_door'), (24, 'nalevering'), (25, 'tijdelijk_wachtwoord'), (26, 'iets_melden'), (27, 'stilstand_notitie'), (28, 'pilotoverzicht'), (29, 'capaciteit_afwijking'), (30, 'capaciteit_route'), (31, 'keuringsstap'), (32, 'invoerconflict'), (33, 'ploegrooster'), (34, 'medewerker_ploeg'), (35, 'capaciteit_kg'), (36, 'authorization'), (37, 'personal_execution'), (38, 'authorization_approval'), (39, 'authorization_identity'), (40, 'credential_visibility'), (41, 'authorization_revocation'), (42, 'operator_identity_projection'), (43, 'mes_role_catalog'), (44, 'management_permissions'), (45, 'execution_permissions'), (46, 'execution_read_permissions'), (47, 'planning_permissions'), (48, 'operations_permissions'), (49, 'batch_lot_permissions'), (50, 'authentication_hardening'), (51, 'administrative_separation'), (52, 'legacy_role_guard'), (53, 'identity_reset_guard'), (54, 'controlled_bootstrap'), (55, 'controlled_recovery'), (56, 'session_version'), (57, 'recovery_readiness'), (58, 'personnel_separation'), (59, 'security_channel'), (60, 'security_identity_binding'), (61, 'security_binding_lifecycle'), (62, 'quality_confirmation'), (63, 'rework_order_required'), (64, 'rework_order_authorization'), (65, 'rework_execution_permission'), (66, 'execution_session_proof'), (67, 'execution_session_api'), (68, 'execution_transaction_identity'), (69, 'execution_measurement_identity'), (70, 'execution_conflict_identity'), (71, 'execution_paper_entry'), (72, 'execution_object_status'), (73, 'execution_legacy_batch_creation'), (74, 'execution_step_lifecycle'), (75, 'function_search_path_hardening'), (76, 'function_execute_allowlist'), (77, 'table_write_allowlist'), (78, 'table_read_allowlist'), (79, 'config_audit_write_guard'), (80, 'config_audit_actor'), (81, 'config_audit_identity'), (82, 'notification_authorization'), (83, 'configuration_authorization'), (84, 'operations_authorization'), (85, 'personnel_link'), (86, 'qualification_lifecycle'), (87, 'legacy_admin_retirement'), (88, 'inspection_permission_guards'), (89, 'correction_permission_guards'), (90, 'paper_entry_permissions'), (91, 'quality_rework_permissions'), (92, 'rework_search_path'), (93, 'security_channel_privileges'), (94, 'existing_identity_bootstrap'), (95, 'mes_demo_accounts'), (96, 'material_master'), (97, 'material_management'), (98, 'master_recipe'), (99, 'recipe_draft_edit'), (100, 'recipe_procedure'), (101, 'recipe_procedure_manage'), (102, 'recipe_parameters'), (103, 'recipe_formula'), (104, 'unit_catalog'), (105, 'recipe_scaling_rules'), (106, 'recipe_requirements'), (107, 'recipe_lot_rules'), (108, 'recipe_content_manage'), (109, 'recipe_requirements_manage'), (110, 'unit_catalog_manage'), (111, 'recipe_scaling_manage'), (112, 'recipe_scaling_expression'), (113, 'recipe_scaling_physical_validation'), (114, 'material_unit_mapping'), (115, 'recipe_lifecycle'), (116, 'recipe_change_request'), (117, 'recipe_comparison'), (118, 'recipe_review_matrix'), (119, 'recipe_review_round'), (120, 'recipe_review_workflow'), (121, 'recipe_release_validation'), (122, 'recipe_release_evidence'), (123, 'recipe_release_workflow'), (124, 'recipe_review_read'), (125, 'recipe_release_read'), (126, 'recipe_products'), (127, 'recipe_reference_catalog'), (128, 'recipe_review_history'), (129, 'personal_transaction_lock'), (130, 'equipment_hierarchy'), (131, 'equipment_catalog'), (132, 'physical_assets'), (133, 'resource_catalog_authorization'), (134, 'resource_catalog_objects'), (135, 'resource_catalog_assignments'), (136, 'resource_catalog_scopes'), (137, 'resource_scope_management'), (138, 'resource_catalog_read'), (139, 'equipment_capability'), (140, 'equipment_capability_manage'), (141, 'equipment_capacity'), (142, 'equipment_capacity_manage'), (143, 'equipment_suitability'), (144, 'equipment_status_history'), (145, 'equipment_status_manage'), (146, 'equipment_workstation'), (147, 'equipment_workstation_manage'), (148, 'downtime_equipment_context'), (149, 'resource_downtime'), (150, 'execution_session_workstation'), (151, 'resource_read_projections'), (152, 'resource_workstation_downtime_projections'), (153, 'resource_property_references'), (154, 'resource_downtime_replay_guard'), (155, 'resource_status_read'), (156, 'recipe_equipment_class_reference'), (157, 'recipe_equipment_property_reference'), (158, 'recipe_equipment_release_validation'), (159, 'recipe_equipment_linked_mutations'), (160, 'recipe_equipment_reference_catalog'), (161, 'recipe_equipment_unit_guard'), (162, 'planning_orders_schedules'), (163, 'planning_order_schedule_manage'), (164, 'planning_work_requests_job_orders'), (165, 'work_release'), (166, 'job_order_resources'), (167, 'planning_read'), (168, 'planning_access'), (169, 'work_release_worklist'), (170, 'work_release_scope_audit'), (171, 'work_release_batchnumber_independent'), (172, 'recipe_execution_binding'), (173, 'recipe_execution_binding_route'), (174, 'recipe_execution_binding_release'), (175, 'control_recipe'), (176, 'control_recipe_start'), (177, 'execution_input_case'), (178, 'legacy_batch_route_closed'), (179, 'control_recipe_change'), (180, 'control_recipe_measurement'), (181, 'control_recipe_execution_options'), (182, 'control_recipe_calculation'), (183, 'control_recipe_procedure_execution'), (184, 'production_execution_offline'), (185, 'control_recipe_route_lot'), (186, 'legacy_planning_retired');
+INSERT INTO schema_versie (nummer, naam) VALUES (1, 'basis'), (2, 'onderhoud'), (3, 'planning'), (4, 'wandscherm'), (5, 'grondstoffen'), (6, 'ploegoverdracht'), (7, 'meldingen'), (8, 'stilstand'), (9, 'capaciteit'), (10, 'certificaat'), (11, 'apparaattijd'), (12, 'tijdzone'), (13, 'inloggen'), (14, 'opruimen'), (15, 'decimalen'), (16, 'planningvolgorde'), (17, 'eigen_inlog'), (18, 'route_per_product'), (19, 'grenzen_per_product'), (20, 'capaciteit_per_stap'), (21, 'herbewerking'), (22, 'keuring'), (23, 'afgerond_door'), (24, 'nalevering'), (25, 'tijdelijk_wachtwoord'), (26, 'iets_melden'), (27, 'stilstand_notitie'), (28, 'pilotoverzicht'), (29, 'capaciteit_afwijking'), (30, 'capaciteit_route'), (31, 'keuringsstap'), (32, 'invoerconflict'), (33, 'ploegrooster'), (34, 'medewerker_ploeg'), (35, 'capaciteit_kg'), (36, 'authorization'), (37, 'personal_execution'), (38, 'authorization_approval'), (39, 'authorization_identity'), (40, 'credential_visibility'), (41, 'authorization_revocation'), (42, 'operator_identity_projection'), (43, 'mes_role_catalog'), (44, 'management_permissions'), (45, 'execution_permissions'), (46, 'execution_read_permissions'), (47, 'planning_permissions'), (48, 'operations_permissions'), (49, 'batch_lot_permissions'), (50, 'authentication_hardening'), (51, 'administrative_separation'), (52, 'legacy_role_guard'), (53, 'identity_reset_guard'), (54, 'controlled_bootstrap'), (55, 'controlled_recovery'), (56, 'session_version'), (57, 'recovery_readiness'), (58, 'personnel_separation'), (59, 'security_channel'), (60, 'security_identity_binding'), (61, 'security_binding_lifecycle'), (62, 'quality_confirmation'), (63, 'rework_order_required'), (64, 'rework_order_authorization'), (65, 'rework_execution_permission'), (66, 'execution_session_proof'), (67, 'execution_session_api'), (68, 'execution_transaction_identity'), (69, 'execution_measurement_identity'), (70, 'execution_conflict_identity'), (71, 'execution_paper_entry'), (72, 'execution_object_status'), (73, 'execution_legacy_batch_creation'), (74, 'execution_step_lifecycle'), (75, 'function_search_path_hardening'), (76, 'function_execute_allowlist'), (77, 'table_write_allowlist'), (78, 'table_read_allowlist'), (79, 'config_audit_write_guard'), (80, 'config_audit_actor'), (81, 'config_audit_identity'), (82, 'notification_authorization'), (83, 'configuration_authorization'), (84, 'operations_authorization'), (85, 'personnel_link'), (86, 'qualification_lifecycle'), (87, 'legacy_admin_retirement'), (88, 'inspection_permission_guards'), (89, 'correction_permission_guards'), (90, 'paper_entry_permissions'), (91, 'quality_rework_permissions'), (92, 'rework_search_path'), (93, 'security_channel_privileges'), (94, 'existing_identity_bootstrap'), (95, 'mes_demo_accounts'), (96, 'material_master'), (97, 'material_management'), (98, 'master_recipe'), (99, 'recipe_draft_edit'), (100, 'recipe_procedure'), (101, 'recipe_procedure_manage'), (102, 'recipe_parameters'), (103, 'recipe_formula'), (104, 'unit_catalog'), (105, 'recipe_scaling_rules'), (106, 'recipe_requirements'), (107, 'recipe_lot_rules'), (108, 'recipe_content_manage'), (109, 'recipe_requirements_manage'), (110, 'unit_catalog_manage'), (111, 'recipe_scaling_manage'), (112, 'recipe_scaling_expression'), (113, 'recipe_scaling_physical_validation'), (114, 'material_unit_mapping'), (115, 'recipe_lifecycle'), (116, 'recipe_change_request'), (117, 'recipe_comparison'), (118, 'recipe_review_matrix'), (119, 'recipe_review_round'), (120, 'recipe_review_workflow'), (121, 'recipe_release_validation'), (122, 'recipe_release_evidence'), (123, 'recipe_release_workflow'), (124, 'recipe_review_read'), (125, 'recipe_release_read'), (126, 'recipe_products'), (127, 'recipe_reference_catalog'), (128, 'recipe_review_history'), (129, 'personal_transaction_lock'), (130, 'equipment_hierarchy'), (131, 'equipment_catalog'), (132, 'physical_assets'), (133, 'resource_catalog_authorization'), (134, 'resource_catalog_objects'), (135, 'resource_catalog_assignments'), (136, 'resource_catalog_scopes'), (137, 'resource_scope_management'), (138, 'resource_catalog_read'), (139, 'equipment_capability'), (140, 'equipment_capability_manage'), (141, 'equipment_capacity'), (142, 'equipment_capacity_manage'), (143, 'equipment_suitability'), (144, 'equipment_status_history'), (145, 'equipment_status_manage'), (146, 'equipment_workstation'), (147, 'equipment_workstation_manage'), (148, 'downtime_equipment_context'), (149, 'resource_downtime'), (150, 'execution_session_workstation'), (151, 'resource_read_projections'), (152, 'resource_workstation_downtime_projections'), (153, 'resource_property_references'), (154, 'resource_downtime_replay_guard'), (155, 'resource_status_read'), (156, 'recipe_equipment_class_reference'), (157, 'recipe_equipment_property_reference'), (158, 'recipe_equipment_release_validation'), (159, 'recipe_equipment_linked_mutations'), (160, 'recipe_equipment_reference_catalog'), (161, 'recipe_equipment_unit_guard'), (162, 'planning_orders_schedules'), (163, 'planning_order_schedule_manage'), (164, 'planning_work_requests_job_orders'), (165, 'work_release'), (166, 'job_order_resources'), (167, 'planning_read'), (168, 'planning_access'), (169, 'work_release_worklist'), (170, 'work_release_scope_audit'), (171, 'work_release_batchnumber_independent'), (172, 'recipe_execution_binding'), (173, 'recipe_execution_binding_route'), (174, 'recipe_execution_binding_release'), (175, 'control_recipe'), (176, 'control_recipe_start'), (177, 'execution_input_case'), (178, 'legacy_batch_route_closed'), (179, 'control_recipe_change'), (180, 'control_recipe_measurement'), (181, 'control_recipe_execution_options'), (182, 'control_recipe_calculation'), (183, 'control_recipe_procedure_execution'), (184, 'production_execution_offline'), (185, 'control_recipe_route_lot'), (186, 'legacy_planning_retired'), (187, 'recipe_duplication');
 
 -- ---------------------------------------------------------------------
 -- Elke functie werkt in schema fabriek, ongeacht de instelling van wie hem aanroept.
@@ -19105,5 +19105,128 @@ BEGIN
 END $$;
 
 REVOKE ALL ON FUNCTION legacy_planning_retired_guard(text) FROM PUBLIC;
+
+-- Migratie 0187: gecontroleerde, atomaire duplicatie van Master Recipes (fase 6.1 WP3).
+SET search_path = fabriek, public;
+
+-- Herkomst is afzonderlijk van inhoud en MOC: geen verandering van bestaande
+-- beoordelingsmomentopnamen of vrijgavebewijzen.
+CREATE TABLE recipe_duplication_origin (
+    recipe_version_id uuid PRIMARY KEY REFERENCES master_recipe_version(id),
+    source_version_id uuid NOT NULL REFERENCES master_recipe_version(id),
+    source_change_no integer NOT NULL CHECK (source_change_no >= 0),
+    copied_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    copied_by uuid NOT NULL REFERENCES gebruiker(id),
+    CHECK (recipe_version_id <> source_version_id)
+);
+REVOKE ALL ON recipe_duplication_origin FROM PUBLIC;
+CREATE TRIGGER recipe_duplication_origin_immutable BEFORE UPDATE OR DELETE
+ ON recipe_duplication_origin FOR EACH ROW EXECUTE FUNCTION master_recipe_identity_guard();
+
+-- NULL p_new_code: nieuwe revisie van dezelfde identiteit (verwachte laatste
+-- revisie verplicht). Anders een nieuwe identiteit binnen hetzelfde product.
+-- Alle inhoudsinserts passeren de bestaande guards en persoonlijke audittriggers.
+CREATE FUNCTION recipe_duplicate(p_source uuid,p_expected integer,p_new_code text,
+    p_expected_latest integer,p_name text,p_description text)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE
+    source_row master_recipe_version%ROWTYPE;
+    product uuid; actor uuid; recipe_id uuid; target uuid;
+    tbl text; ref_key text; item jsonb; mapped jsonb; token_list jsonb;
+    ids jsonb := '{}'::jsonb;
+    tables CONSTANT text[] := ARRAY[
+      'recipe_procedural_element','recipe_dependency','recipe_parameter','recipe_parameter_limit',
+      'recipe_formula','recipe_material_requirement','recipe_equipment_requirement',
+      'recipe_personnel_requirement','recipe_instruction','recipe_specification_link',
+      'recipe_lot_rule','recipe_compatibility_rule','recipe_scaling_rule','recipe_scaling_input',
+      'recipe_scaling_binding','recipe_scaling_expression','recipe_step_binding',
+      'recipe_parameter_binding','recipe_execution_option','recipe_instruction_adjustment'];
+    refs CONSTANT text[] := ARRAY['parent_id','predecessor_id','successor_id',
+      'procedural_element_id','parameter_id','parameter_limit_id','formula_id',
+      'material_requirement_id','rule_id','instruction_id'];
+BEGIN
+    SELECT r.product_id,r.id INTO product,recipe_id
+      FROM master_recipe_version v JOIN master_recipe r ON r.id=v.master_recipe_id
+      WHERE v.id=p_source;
+    actor:=recipe_draft_actor(product);
+    -- Zelfde identiteitsslot als recipe_create_next_version, vóór versieslot.
+    PERFORM 1 FROM master_recipe WHERE id=recipe_id FOR UPDATE;
+    SELECT * INTO STRICT source_row FROM master_recipe_version WHERE id=p_source FOR UPDATE;
+    IF source_row.change_no IS DISTINCT FROM p_expected THEN
+      RAISE EXCEPTION 'Bronrecept is ondertussen gewijzigd' USING ERRCODE='40001';
+    END IF;
+    IF p_new_code IS NULL THEN
+      target:=recipe_create_next_version(recipe_id,p_expected_latest,p_name,p_description);
+    ELSE
+      IF p_expected_latest IS NOT NULL THEN
+        RAISE EXCEPTION 'Nieuwe receptidentiteit vereist geen verwachte revisie' USING ERRCODE='22023';
+      END IF;
+      recipe_id:=recipe_create(product,p_new_code,p_name,p_description);
+      SELECT id INTO STRICT target FROM master_recipe_version
+        WHERE master_recipe_id=recipe_id AND revision=1;
+    END IF;
+    PERFORM recipe_lock_draft(target,0);
+
+    -- Eerst alle nieuwe IDs reserveren; geen tijdelijke tabellen of caller-state.
+    FOREACH tbl IN ARRAY tables LOOP
+      FOR item IN EXECUTE format('SELECT to_jsonb(x) FROM fabriek.%I x WHERE recipe_version_id=$1',tbl)
+        USING p_source LOOP
+        IF ids ? (item->>'id') THEN
+          RAISE EXCEPTION 'Dubbele interne bronidentificatie' USING ERRCODE='23514';
+        END IF;
+        ids:=ids || jsonb_build_object(item->>'id',gen_random_uuid());
+      END LOOP;
+    END LOOP;
+
+    -- Vaste allowlist van inhoudstabellen, in FK/guard-volgorde. Catalogus-
+    -- verwijzingen en overige kolommen blijven behouden; geen historische records.
+    FOREACH tbl IN ARRAY tables LOOP
+      FOR item IN EXECUTE format(
+        'SELECT to_jsonb(x) FROM fabriek.%I x WHERE recipe_version_id=$1 %s',
+        tbl,CASE WHEN tbl='recipe_procedural_element'
+          THEN 'ORDER BY CASE kind WHEN ''procedure'' THEN 1 WHEN ''unit_procedure'' THEN 2 WHEN ''operation'' THEN 3 ELSE 4 END, position'
+          ELSE 'ORDER BY id' END) USING p_source LOOP
+        mapped:=item || jsonb_build_object('id',ids->(item->>'id'),'recipe_version_id',target);
+        FOREACH ref_key IN ARRAY refs LOOP
+          IF item->>ref_key IS NOT NULL THEN
+            IF NOT (ids ? (item->>ref_key)) THEN
+              RAISE EXCEPTION 'Interne receptverwijzing ontbreekt: %.%',tbl,ref_key USING ERRCODE='23514';
+            END IF;
+            mapped:=jsonb_set(mapped,ARRAY[ref_key],ids->(item->>ref_key));
+          END IF;
+        END LOOP;
+        IF tbl='recipe_scaling_expression' THEN
+          SELECT jsonb_agg(CASE WHEN t.value->>'op'='input'
+            THEN jsonb_set(t.value,'{id}',COALESCE(ids->(t.value->>'id'),'null'::jsonb))
+            ELSE t.value END ORDER BY t.ordinality)
+          INTO token_list FROM jsonb_array_elements(item->'tokens') WITH ORDINALITY t(value,ordinality);
+          mapped:=jsonb_set(mapped,'{tokens}',token_list);
+        END IF;
+        -- Expliciete tabelnaam uit de constante allowlist, data als parameter.
+        EXECUTE format('INSERT INTO fabriek.%I SELECT (jsonb_populate_record(NULL::fabriek.%I,$1)).*',tbl,tbl)
+          USING mapped;
+      END LOOP;
+    END LOOP;
+    UPDATE master_recipe_version SET change_no=1 WHERE id=target;
+    INSERT INTO recipe_duplication_origin(recipe_version_id,source_version_id,source_change_no,copied_by)
+      VALUES(target,p_source,p_expected,actor);
+    RETURN jsonb_build_object('recipe_id',recipe_id,'id',target,'change_no',1);
+END $$;
+
+REVOKE ALL ON FUNCTION recipe_duplicate(uuid,integer,text,integer,text,text) FROM PUBLIC;
+
+-- Smalle persoonlijke leestoegang tot het herkomstbewijs.
+CREATE FUNCTION recipe_duplication_source(p_version uuid) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE product uuid; result jsonb;
+BEGIN
+    SELECT r.product_id INTO product FROM master_recipe_version v
+      JOIN master_recipe r ON r.id=v.master_recipe_id WHERE v.id=p_version;
+    PERFORM recipe_draft_actor(product);
+    SELECT to_jsonb(o) INTO result FROM recipe_duplication_origin o WHERE o.recipe_version_id=p_version;
+    RETURN result;
+END $$;
+REVOKE ALL ON FUNCTION recipe_duplication_source(uuid) FROM PUBLIC;
 
 COMMIT;
