@@ -6920,6 +6920,34 @@ def main():
         con.execute("ROLLBACK")
         con.execute("RESET ROLE")
 
+    print("\nWP5.2a (0188): tijdelijke vrijgavepoort voor herhaalde staptoepassingen")
+    con.execute("BEGIN")
+    try:
+        pa=val("SELECT id FROM product WHERE code='PRD-A'")
+        actor=val("SELECT id FROM gebruiker WHERE gebruikersnaam='mes.engineer'")
+        stap=val("SELECT processtap_id FROM route(%s) ORDER BY plek LIMIT 1",(pa,))
+        rid=val("INSERT INTO master_recipe(product_id,code,created_by) VALUES (%s,'WP5-REPEAT',%s) RETURNING id",(pa,actor))
+        ver=val("INSERT INTO master_recipe_version(master_recipe_id,revision,name,created_by) VALUES (%s,1,'WP5',%s) RETURNING id",(rid,actor))
+        def wp5_elem(parent,pk,kind,code,pos):
+            return val("INSERT INTO recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING id",(ver,parent,pk,kind,code,code,pos))
+        root=wp5_elem(None,None,'procedure','ROOT',1)
+        unit=wp5_elem(root,'procedure','unit_procedure','UNIT',1)
+        op=wp5_elem(unit,'unit_procedure','operation','OP',1)
+        ph1=wp5_elem(op,'operation','phase','P1',1)
+        ph2=wp5_elem(op,'operation','phase','P2',2)
+        def bind(phase):
+            return val("INSERT INTO recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam) VALUES (%s,%s,%s,'placeholder','placeholder') RETURNING id",(ver,phase,stap))
+        b1=bind(ph1)
+        check("WP5.2a enkelvoudige toepassing niet geblokkeerd",val("SELECT count(*) FROM recipe_release_blockers(%s) WHERE code='binding_step_repeated_unsupported'",(ver,))==0)
+        b2=bind(ph2)
+        check("WP5.2a beide herhaalde toepassingen concreet geblokkeerd",set(r[0] for r in con.execute("SELECT record_id FROM recipe_release_blockers(%s) WHERE code='binding_step_repeated_unsupported'",(ver,)))=={b1,b2})
+        check("WP5.2a werkvrijgave gebruikt dezelfde blokkade", "binding_step_repeated_unsupported" in val("SELECT pg_get_functiondef('fabriek.control_recipe_blockers(uuid)'::regprocedure)"))
+        con.execute("DELETE FROM recipe_step_binding WHERE id=%s",(b2,))
+        check("WP5.2a herstel verwijdert blokkade",val("SELECT count(*) FROM recipe_release_blockers(%s) WHERE code='binding_step_repeated_unsupported'",(ver,))==0)
+    finally:
+        con.execute("ROLLBACK")
+        con.execute("RESET ROLE")
+
     fout = [r for r in resultaten if not r[1]]
     print(f"\n{len(resultaten) - len(fout)} van {len(resultaten)} controles geslaagd")
     sys.exit(1 if fout else 0)
