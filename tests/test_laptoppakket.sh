@@ -116,6 +116,21 @@ const extra=["resource_catalog_manager","resource_status_manager","resource_scop
    const {rowCount}=await c.query("SELECT 1 FROM fabriek.onderhoud_log WHERE soort='herstel' AND gelukt AND melding LIKE 'W46-03-A eigenaarcorrectie fictieve fixture:%'");
    assert.ok(rowCount>=1);
   }
+  if(mode==="voor-upgrade"){
+   // Uitsluitend deze wegwerpfixture: maak de additieve migratie 0187
+   // exact ongedaan, zodat de herstelroute werkelijk schema 0186 test.
+   await c.query("BEGIN");
+   try {
+    const {rows:[v]}=await c.query("SELECT max(nummer)::int AS n FROM fabriek.schema_versie");
+    assert.equal(v.n,187);
+    const {rows:[o]}=await c.query("SELECT count(*)::int AS n FROM fabriek.recipe_duplication_origin");
+    assert.equal(o.n,0);
+    await c.query("DROP FUNCTION fabriek.recipe_duplicate(uuid,integer,text,integer,text,text), fabriek.recipe_duplication_source(uuid)");
+    await c.query("DROP TABLE fabriek.recipe_duplication_origin");
+    await c.query("DELETE FROM fabriek.schema_versie WHERE nummer=187");
+    await c.query("COMMIT");
+   } catch(e) { await c.query("ROLLBACK"); throw e; }
+  }
   const bewijs={};
   for(const t of ["batch","lot","master_recipe","master_recipe_version","gebruiker","operator"]){
    const {rows:[r]}=await c.query("SELECT count(*)::int AS n,md5(string_agg(to_jsonb(x)::text,',' ORDER BY id)) AS hash FROM fabriek."+t+" x");
@@ -136,17 +151,26 @@ stopApp
 start
 [ "$(demoBewijs ontbrekend)" = "$DEMO_VOOR" ] || fout "normale start wijzigt demo-grants of praktijkdata"
 stopApp
+# Het nieuwe schema mag niet via de oude herstelroute worden gecorrigeerd.
+if printf 'FICTIEVE W46\n' | node opstarten.mjs --demo-grants-herstellen --geen-browser >/tmp/demoherstel.log 2>&1; then fout "herstel na upgrade toegestaan"; fi
+grep -q "uitsluitend op schema 0186" /tmp/demoherstel.log || fout "onjuiste afwijzingsreden na upgrade"
+pgDraait && fout "geweigerd demoherstel laat database draaien"
+start
+[ "$(demoBewijs voor-upgrade)" = "$DEMO_VOOR" ] || fout "0186-fixture wijzigt praktijkdata"
+stopApp
 if printf 'NEE\n' | node opstarten.mjs --demo-grants-herstellen --geen-browser >/tmp/demoherstel.log 2>&1; then fout "herstel zonder bevestiging toegestaan"; fi
 pgDraait && fout "geweigerd demoherstel laat database draaien"
 printf 'FICTIEVE W46\n' | node opstarten.mjs --demo-grants-herstellen --geen-browser >/tmp/demoherstel.log 2>&1 || { cat /tmp/demoherstel.log; fout "demoherstel mislukt"; }
 pgDraait && fout "demoherstel laat database draaien"
 grep -q "3 vaste grants toegevoegd" /tmp/demoherstel.log || fout "demoherstel mist drie grants"
-start
-[ "$(demoBewijs hersteld)" = "$DEMO_VOOR" ] || fout "praktijkdata of bestaande basisgrants gewijzigd"
-stopApp
+# Herhaal de herstelcontrole vóór de normale start, die naar 0187 migreert.
 printf 'FICTIEVE W46\n' | node opstarten.mjs --demo-grants-herstellen --geen-browser >/tmp/demoherstel.log 2>&1 || fout "herhaalde controle mislukt"
 grep -q "0 vaste grants toegevoegd" /tmp/demoherstel.log || fout "demoherstel is niet idempotent"
 pgDraait && fout "herhaalde demoherstelcontrole laat database draaien"
+start
+[ "$(demoBewijs hersteld)" = "$DEMO_VOOR" ] || fout "praktijkdata of bestaande basisgrants gewijzigd bij upgrade"
+stopApp
+
 
 # Simuleer de oude pakketconfiguratie op een kopie van de fictieve database:
 # authenticatie en instellingen zijn legacy; schema blijft 0086.
