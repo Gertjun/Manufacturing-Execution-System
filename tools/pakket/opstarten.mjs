@@ -26,6 +26,7 @@ const PGDATA = join(DATA, "pgdata");
 const BACKUPS = join(DATA, "backups");
 const BEWAAR_BACKUPS = 5;
 const args = new Set(process.argv.slice(2));
+const demoHerstel = args.has("--demo-grants-herstellen");
 const VERSIE = existsSync(join(MAP, "VERSIE")) ? readFileSync(join(MAP, "VERSIE"), "utf8").trim() : "";
 
 const major = Number(process.versions.node.split(".")[0]);
@@ -163,6 +164,17 @@ if (!ingebouwd && !inst.db.password) {
 if (!["mes_app", "batchgui_app"].includes(inst.db.user) || inst.db.user === inst.beheerDb.user)
   stop("Afzonderlijke beperkte MES-databasegebruiker vereist (D24).");
 if (ingebouwd && !heeftIngebouwd) stop("instellingen.json verwacht de ingebouwde database, maar de map postgres ontbreekt in dit pakket.");
+if (demoHerstel) {
+  if (!ingebouwd || !existsSync(INSTELLINGEN) || !existsSync(join(PGDATA,"PG_VERSION")) ||
+      inst.adres !== "127.0.0.1" || [...args].some(a=>a!=="--demo-grants-herstellen" && a!=="--geen-browser") ||
+      draaitPostgres())
+    stop("Demoherstel vereist een bestaande, gestopte, uitsluitend lokale ingebouwde praktijkdatabase; geen andere startopties.");
+  const io = readline.createInterface({input:process.stdin,output:process.stdout});
+  let antwoord;
+  try { antwoord=await io.question("Uitsluitend fictieve W46-praktijkdata. Bewaar ook de originele pakketmap. Typ FICTIEVE W46 om de drie vaste fixturegrants te controleren/herstellen: "); }
+  finally { io.close(); }
+  if (antwoord !== "FICTIEVE W46") stop("Demoherstel afgebroken; geen databasewijziging.");
+}
 
 // ---------- 3. Ingebouwde database starten (met back-up vooraf) ----------
 // D24: nieuwe clusters gebruiken SCRAM. Een oude trust-configuratie wordt
@@ -339,7 +351,57 @@ async function bouwDatabase(metTestdata) {
 }
 
 const opnieuw = args.has("--opnieuw") || args.has("--leeg");
+if (demoHerstel && !(await bestaatDatabase())) stop("Bestaande praktijkdatabase ontbreekt; geen nieuwe database aanmaken.");
 if (opnieuw || !(await bestaatDatabase())) await bouwDatabase(!args.has("--leeg"));
+
+// Eenmalige, expliciete eigenaarcorrectie van uitsluitend de W46-demo-fixture.
+// Geen reguliere roltoekenning, geen generieke grant-interface en geen migratie.
+if (demoHerstel) {
+  if (!backupVoorLog) stop("Geen nieuwe offline back-up; demoherstel geweigerd.");
+  const d=await verbind(inst.db.database);
+  try {
+    await d.query("BEGIN ISOLATION LEVEL SERIALIZABLE");
+    await d.query("LOCK TABLE fabriek.gebruiker, fabriek.authorization_grant, fabriek.authorization_request IN SHARE ROW EXCLUSIVE MODE");
+    const seed=sqlBestand("seed_accounts_demo.sql");
+    const blok=seed.split("-- BEGIN MES DEMO IDENTITIES (ook gebruikt door Windows-starter)")[1]?.split("-- END MES DEMO IDENTITIES")[0];
+    const identiteiten=blok?.split("INSERT INTO authorization_grant")[0];
+    const namen=[...identiteiten.matchAll(/\('((?:mes\.)[^']+)','[^']+'\)/g)].map(m=>m[1]).sort();
+    const verwacht=[...blok.split("INSERT INTO authorization_grant")[1].matchAll(/\('((?:mes\.)[^']+)','([^']+)'\)/g)].map(m=>m.slice(1));
+    const extra=[["mes.maintenance","resource_catalog_manager"],["mes.maintenance","resource_status_manager"],["mes.security.a","resource_scope_administrator"]];
+    const sleutel=([naam,rol])=>naam+":"+rol;
+    const extraKeys=new Set(extra.map(sleutel));
+    if(namen.length!==21 || new Set(namen).size!==21 || verwacht.length!==26 || extra.some(e=>!verwacht.some(v=>sleutel(v)===sleutel(e)))) throw Error("Onverwachte demo-bootstrap; geen herstel.");
+    const {rows:[schema]}=await d.query("SELECT max(nummer) AS n FROM fabriek.schema_versie");
+    if(Number(schema.n)!==186) throw Error("Demoherstel uitsluitend op schema 0186 vóór upgrade.");
+    const {rows:accounts}=await d.query("SELECT id,gebruikersnaam,NOT gedeeld AND NOT wachtwoord_wijzigen AND wachtwoord_hash=public.crypt('demo',wachtwoord_hash) AS geldig FROM fabriek.gebruiker WHERE actief ORDER BY gebruikersnaam");
+    if(JSON.stringify(accounts.map(a=>a.gebruikersnaam).sort())!==JSON.stringify(namen) || accounts.some(a=>!a.geldig)) throw Error("Afwijkende actieve identiteiten; demoherstel geweigerd.");
+    const {rows:ref}=await d.query("SELECT id FROM fabriek.product WHERE code='REF-PRD'");
+    if(ref.length!==1) throw Error("Referentiedataset ontbreekt.");
+    const {rows:grants}=await d.query("SELECT a.id,u.gebruikersnaam,a.role_code,a.area_code,a.product_id,a.equipment_code,a.valid_until,a.revoked_at,a.valid_from<=now() AS begonnen FROM fabriek.authorization_grant a JOIN fabriek.gebruiker u ON u.id=a.user_id WHERE u.actief");
+    const keys=new Set();
+    for(const g of grants){
+      const k=sleutel([g.gebruikersnaam,g.role_code]);
+      if(keys.has(k)||!verwacht.some(v=>sleutel(v)===k)||g.area_code!==null||g.product_id!==null||g.equipment_code!==null||g.valid_until!==null||g.revoked_at!==null||!g.begonnen) throw Error("Afwijkende of historische grant; demoherstel geweigerd.");
+      keys.add(k);
+    }
+    if(verwacht.some(v=>!extraKeys.has(sleutel(v))&&!keys.has(sleutel(v)))) throw Error("Basisgrants ontbreken; demoherstel geweigerd.");
+    const ontbrekend=extra.filter(v=>!keys.has(sleutel(v)));
+    for(const [naam,rol] of ontbrekend){
+      const id=accounts.find(a=>a.gebruikersnaam===naam).id;
+      const {rowCount}=await d.query("SELECT 1 FROM fabriek.authorization_request WHERE user_id=$1 AND role_code=$2",[id,rol]);
+      if(rowCount) throw Error("Eerdere autorisatieaanvraag; gebruik het reguliere securitykanaal.");
+      await d.query("INSERT INTO fabriek.authorization_grant(user_id,role_code) VALUES($1,$2)",[id,rol]);
+    }
+    await d.query("INSERT INTO fabriek.onderhoud_log(soort,gestart_op,gelukt,bestand,versie,melding) VALUES('herstel',$1,true,$2,$3,$4)",[backupVoorLog.start,backupVoorLog.naam,VERSIE||null,"W46-03-A eigenaarcorrectie fictieve fixture: "+(ontbrekend.map(sleutel).join(", ")||"geen ontbrekende grants")]);
+    await d.query("COMMIT");
+    console.log("W46-demoherstel voltooid: "+ontbrekend.length+" vaste grants toegevoegd. Geen gewone securitygoedkeuring.");
+  } catch(e) {
+    await d.query("ROLLBACK");
+    throw e;
+  } finally { await d.end(); }
+  stopPostgres();
+  process.exit(0);
+}
 
 // Bestaande database van een eerdere versie bijwerken (database-updates uit db/migraties).
 {
