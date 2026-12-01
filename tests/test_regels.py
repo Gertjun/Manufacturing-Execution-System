@@ -7060,6 +7060,33 @@ def main():
         check("WP5.2b route/poging niet rechtstreeks uitvoerbaar "+signature,not val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
     check("WP5.2b oude unieke pogingindex blijft actief",val("SELECT indisunique AND indisvalid FROM pg_index WHERE indexrelid='fabriek.stapreg_uniek_batch'::regclass"))
 
+    print("\nWP5.2b (0196): interne startselectie")
+    check("WP5.2b startselectie geen runtimegrant",not val("SELECT has_function_privilege('mes_app','fabriek.control_recipe_occurrence_start_selection(uuid,uuid,uuid)','EXECUTE')"))
+    con.execute("BEGIN")
+    try:
+        con.execute("SAVEPOINT wp5196")
+        faalt("WP5.2b startselectie onbekende batch","SELECT control_recipe_occurrence_start_selection(gen_random_uuid(),gen_random_uuid(),gen_random_uuid())",(),"Geen Control Recipe","23514")
+        con.execute("ROLLBACK TO SAVEPOINT wp5196")
+        con.execute("RELEASE SAVEPOINT wp5196")
+        targets=con.execute("""SELECT o.batch_id,o.revision_id,o.control_recipe_step_id
+            FROM control_recipe_step_occurrence o JOIN control_recipe_step s ON s.id=o.control_recipe_step_id
+            CROSS JOIN LATERAL control_recipe_occurrence_attempts(s.id) a
+            WHERE o.revision_id=control_recipe_current_revision(o.batch_id)
+              AND s.execution_level='batch' AND a.next_attempt IS NOT NULL LIMIT 1""").fetchall()
+        for batch,revision,step in targets:
+            before=val("SELECT count(*) FROM stapregistratie")
+            check("WP5.2b selectie geeft uitsluitend volgende poging",val("SELECT control_recipe_occurrence_start_selection(%s,%s,%s)",(batch,revision,step))==val("SELECT next_attempt FROM control_recipe_occurrence_attempts(%s)",(step,)))
+            check("WP5.2b selectie maakt geen registratie",val("SELECT count(*) FROM stapregistratie")==before)
+            for label,args,msg,state in (
+                ("verouderde revisie",(batch,None,step),"ondertussen gewijzigd","40001"),
+                ("vreemde stap",(batch,revision,None),"Geen geldige batchtoepassing","23514")):
+                con.execute("SAVEPOINT wp5196")
+                faalt("WP5.2b startselectie "+label,"SELECT control_recipe_occurrence_start_selection(%s,%s,%s)",args,msg,state)
+                con.execute("ROLLBACK TO SAVEPOINT wp5196")
+                con.execute("RELEASE SAVEPOINT wp5196")
+    finally:
+        con.execute("ROLLBACK")
+
     fout = [r for r in resultaten if not r[1]]
     print(f"\n{len(resultaten) - len(fout)} van {len(resultaten)} controles geslaagd")
     sys.exit(1 if fout else 0)
