@@ -25,7 +25,17 @@ def main():
     with psycopg.connect(DSN, autocommit=True) as c:
         c.execute((ROOT / "db/schema.sql").read_text())
         c.execute((ROOT / "db/seed_config.sql").read_text())
+        check("W46-03-A geen automatische middelengrants vóór demo-bootstrap",
+              c.execute("SELECT count(*) FROM fabriek.authorization_grant WHERE role_code IN ('resource_catalog_manager','resource_status_manager','resource_status_reader','resource_scope_administrator')").fetchone()[0]==0)
         c.execute((ROOT / "db/seed_accounts_demo.sql").read_text())
+        check("W46-03-A uitsluitend expliciete globale demo-middelengrants",
+              c.execute("""SELECT u.gebruikersnaam, a.role_code, a.area_code, a.product_id, a.equipment_code, a.valid_until, a.revoked_at
+                           FROM fabriek.authorization_grant a JOIN fabriek.gebruiker u ON u.id=a.user_id
+                           WHERE a.role_code IN ('resource_catalog_manager','resource_status_manager','resource_status_reader','resource_scope_administrator')
+                           ORDER BY u.gebruikersnaam,a.role_code""").fetchall()==[
+                  ('mes.maintenance','resource_catalog_manager',None,None,None,None,None),
+                  ('mes.maintenance','resource_status_manager',None,None,None,None,None),
+                  ('mes.security.a','resource_scope_administrator',None,None,None,None,None)])
 
     con = psycopg.connect(DSN, autocommit=True)
     con.execute("SET search_path = fabriek")
@@ -3230,8 +3240,8 @@ def main():
               val("SELECT equipment_id FROM equipment_asset_assignment WHERE physical_asset_id=%s",(a,))==(e1 if outcome=="commit" else e2))
 
     print("\n#114.5a persoonlijk equipmentklassebeheer")
-    check("F4-114-A07 geen automatische middelenbeheergrants",
-          val("SELECT count(*) FROM authorization_grant WHERE role_code='resource_catalog_manager'")==0)
+    check("F4-114-A07 alleen expliciete demo-middelenbeheergrant",
+          con.execute("SELECT u.gebruikersnaam FROM authorization_grant a JOIN gebruiker u ON u.id=a.user_id WHERE a.role_code='resource_catalog_manager'").fetchall()==[("mes.maintenance",)])
     check("F4-114-A07 interne actorhelper afgeschermd",
           not val("SELECT has_function_privilege('mes_app','fabriek.resource_catalog_actor()','EXECUTE')"))
     con.execute("BEGIN")
@@ -3347,8 +3357,8 @@ def main():
         resource_denied("F4-114-A07 code is geen mapping","SELECT resource_equipment_rename(%s,0,'Geen')",(scoped_e,))
         resource_denied("F4-114-A07 directe scopemapping","INSERT INTO fabriek.resource_area_scope(area_code,hierarchy_id) VALUES ('LEGACY-AREA',%s)",(area,))
         con.execute("RESET ROLE")
-        check("F4-114-A07 geen automatische mappinggrants",
-              val("SELECT count(*) FROM authorization_grant WHERE role_code='resource_scope_administrator'")==0)
+        check("F4-114-A07 alleen expliciete demo-mappinggrant",
+              con.execute("SELECT u.gebruikersnaam FROM authorization_grant a JOIN gebruiker u ON u.id=a.user_id WHERE a.role_code='resource_scope_administrator'").fetchall()==[("mes.security.a",)])
         check("F4-114-A07 scopehelper afgeschermd",
               not val("SELECT has_function_privilege('mes_app','fabriek.resource_scope_actor()','EXECUTE')"))
         con.execute("INSERT INTO gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES ('f4.catalog.mapper','pending',wachtwoord_hash('test-f4-catalog'))")
