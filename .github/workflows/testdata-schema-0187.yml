@@ -60,8 +60,11 @@ jobs:
           for db in batchgui_testdata batchgui_testdata_verify; do
             psql18 -At -d "$db" <<'SQL' > "$RUNNER_TEMP/$db.proof"
           SELECT format('SELECT %L,count(*),md5(coalesce(string_agg(to_jsonb(x)::text,E''\\n'' ORDER BY to_jsonb(x)::text),'''')) FROM %I.%I x;',tablename,schemaname,tablename)
-          FROM pg_tables WHERE schemaname='fabriek' ORDER BY tablename
+          FROM pg_tables WHERE schemaname='fabriek' AND tablename <> 'schema_versie' ORDER BY tablename
           \gexec
+          -- Migratiehistorie wordt door schema.sql opgebouwd, niet door de dump.
+          -- Vergelijk alle velden behalve automatisch gegenereerde datum/tijd-velden.
+          SELECT nummer, to_jsonb(s) - ARRAY(SELECT column_name::text FROM information_schema.columns WHERE table_schema='fabriek' AND table_name='schema_versie' AND data_type IN ('timestamp with time zone','timestamp without time zone','date')) FROM fabriek.schema_versie s ORDER BY nummer;
           SELECT sequencename,last_value FROM pg_sequences WHERE schemaname='fabriek' ORDER BY sequencename;
           SQL
           done
