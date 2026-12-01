@@ -6449,14 +6449,14 @@ def main():
         start197="SELECT control_recipe_occurrence_start(%s,%s,%s,%s,%s,%s)"
         id197a,id197b=(val("SELECT gen_random_uuid()") for _ in range(2))
         args197a=(bb,rev197,step197,pc,ops["op1"],id197a)
-        args197b=(bb,rev197,step197,pc,ops["op1"],id197b)
+        args197b=(bb,rev197,step197,pc,ops["op2"],id197b)
         with psycopg.connect(DSN) as first, psycopg.connect(DSN) as second:
-            def bind197(c):
+            def bind197(c,actor):
                 c.execute("SET search_path = fabriek")
                 c.execute("SET statement_timeout = '10s'")
-                c.execute("SELECT execution_bind_transaction(%s,%s)",(proof["op1"],u["op1"]))
-            bind197(first)
-            bind197(second)
+                c.execute("SELECT execution_bind_transaction(%s,%s)",(proof[actor],u[actor]))
+            bind197(first,"op1")
+            bind197(second,"op2")
             check("WP5.2b 0197 eerste sessie start echte registratie",first.execute(start197,args197a).fetchone()[0]==id197a)
             second.execute("SET lock_timeout = '500ms'")
             try:
@@ -6466,7 +6466,7 @@ def main():
                 check("WP5.2b 0197 tweede daadwerkelijke start wacht",True)
             second.rollback()
             first.commit()
-            bind197(second)
+            bind197(second,"op2")
             second.execute("SET lock_timeout = '5s'")
             try:
                 second.execute(start197,args197b)
