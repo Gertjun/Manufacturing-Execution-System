@@ -41,4 +41,9 @@ BEGIN
 END $$;
 CREATE TRIGGER recipe_parameter_bound_phase_guard BEFORE UPDATE ON recipe_parameter
 FOR EACH ROW EXECUTE FUNCTION recipe_parameter_bound_phase_guard();
-REVOKE ALL ON FUNCTION recipe_parameter_binding_occurrence_guard(),recipe_parameter_bound_phase_guard() FROM PUBLIC,mes_app;
+REVOKE ALL ON FUNCTION recipe_parameter_binding_occurrence_guard(),recipe_parameter_bound_phase_guard() FROM PUBLIC;
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'mes_app') THEN
+        REVOKE ALL ON FUNCTION recipe_parameter_binding_occurrence_guard(),recipe_parameter_bound_phase_guard() FROM mes_app;
+    END IF;
+END $$;

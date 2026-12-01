@@ -15,7 +15,12 @@ LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
       AND p.veld_processtap_id=a.processtap_id
       AND (e.execution_link_id IS NULL OR p.element_code=s.element_code)
 $$;
-REVOKE ALL ON FUNCTION control_recipe_registration_parameters(uuid) FROM PUBLIC, mes_app;
+REVOKE ALL ON FUNCTION control_recipe_registration_parameters(uuid) FROM PUBLIC;
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'mes_app') THEN
+        REVOKE ALL ON FUNCTION control_recipe_registration_parameters(uuid) FROM mes_app;
+    END IF;
+END $$;
 
 CREATE OR REPLACE FUNCTION control_recipe_field(p_reg uuid,p_veld uuid) RETURNS jsonb
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$

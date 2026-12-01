@@ -50,5 +50,15 @@ BEGIN
 END $$;
 CREATE TRIGGER control_recipe_execution_step_capture AFTER INSERT ON control_recipe_execution_link
 FOR EACH ROW EXECUTE FUNCTION control_recipe_execution_step_capture();
-REVOKE ALL ON control_recipe_execution_step FROM PUBLIC, mes_app;
-REVOKE ALL ON FUNCTION control_recipe_execution_step_guard(),control_recipe_execution_step_capture() FROM PUBLIC, mes_app;
+REVOKE ALL ON control_recipe_execution_step FROM PUBLIC;
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'mes_app') THEN
+        REVOKE ALL ON control_recipe_execution_step FROM mes_app;
+    END IF;
+END $$;
+REVOKE ALL ON FUNCTION control_recipe_execution_step_guard(),control_recipe_execution_step_capture() FROM PUBLIC;
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'mes_app') THEN
+        REVOKE ALL ON FUNCTION control_recipe_execution_step_guard(),control_recipe_execution_step_capture() FROM mes_app;
+    END IF;
+END $$;

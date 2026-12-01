@@ -38,4 +38,8 @@ CROSS JOIN LATERAL (
 COMMENT ON VIEW control_recipe_execution_occurrence IS
 'Afgeleide historische koppeling uitsluitend bij unieke kandidaat in vastgelegde revisie; geen keuze bij ambiguiteit of scopeconflict.';
 REVOKE ALL ON control_recipe_step_occurrence, control_recipe_execution_occurrence FROM PUBLIC;
-REVOKE ALL ON control_recipe_step_occurrence, control_recipe_execution_occurrence FROM mes_app;
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'mes_app') THEN
+        REVOKE ALL ON control_recipe_step_occurrence, control_recipe_execution_occurrence FROM mes_app;
+    END IF;
+END $$;

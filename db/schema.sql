@@ -19294,7 +19294,11 @@ CROSS JOIN LATERAL (
 COMMENT ON VIEW control_recipe_execution_occurrence IS
 'Afgeleide historische koppeling uitsluitend bij unieke kandidaat in vastgelegde revisie; geen keuze bij ambiguiteit of scopeconflict.';
 REVOKE ALL ON control_recipe_step_occurrence, control_recipe_execution_occurrence FROM PUBLIC;
-REVOKE ALL ON control_recipe_step_occurrence, control_recipe_execution_occurrence FROM mes_app;
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'mes_app') THEN
+        REVOKE ALL ON control_recipe_step_occurrence, control_recipe_execution_occurrence FROM mes_app;
+    END IF;
+END $$;
 
 -- Migratie 0190: WP5.2b, bevries exacte staptoepassing bij nieuwe uitvoeringslink.
 -- De tijdelijke vrijgavepoort 0188 blijft actief. Geen wijziging van historische feiten.
@@ -19348,8 +19352,18 @@ BEGIN
 END $$;
 CREATE TRIGGER control_recipe_execution_step_capture AFTER INSERT ON control_recipe_execution_link
 FOR EACH ROW EXECUTE FUNCTION control_recipe_execution_step_capture();
-REVOKE ALL ON control_recipe_execution_step FROM PUBLIC, mes_app;
-REVOKE ALL ON FUNCTION control_recipe_execution_step_guard(),control_recipe_execution_step_capture() FROM PUBLIC, mes_app;
+REVOKE ALL ON control_recipe_execution_step FROM PUBLIC;
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'mes_app') THEN
+        REVOKE ALL ON control_recipe_execution_step FROM mes_app;
+    END IF;
+END $$;
+REVOKE ALL ON FUNCTION control_recipe_execution_step_guard(),control_recipe_execution_step_capture() FROM PUBLIC;
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'mes_app') THEN
+        REVOKE ALL ON FUNCTION control_recipe_execution_step_guard(),control_recipe_execution_step_capture() FROM mes_app;
+    END IF;
+END $$;
 
 -- Migratie 0191: WP5.2b, parameters uitsluitend uit de vastgelegde staptoepassing.
 -- Historische links zonder snapshot behouden hun bestaande gedrag; geen vrijgave van herhaling.
@@ -19368,7 +19382,12 @@ LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
       AND p.veld_processtap_id=a.processtap_id
       AND (e.execution_link_id IS NULL OR p.element_code=s.element_code)
 $$;
-REVOKE ALL ON FUNCTION control_recipe_registration_parameters(uuid) FROM PUBLIC, mes_app;
+REVOKE ALL ON FUNCTION control_recipe_registration_parameters(uuid) FROM PUBLIC;
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'mes_app') THEN
+        REVOKE ALL ON FUNCTION control_recipe_registration_parameters(uuid) FROM mes_app;
+    END IF;
+END $$;
 
 CREATE OR REPLACE FUNCTION control_recipe_field(p_reg uuid,p_veld uuid) RETURNS jsonb
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
@@ -19440,6 +19459,11 @@ BEGIN
 END $$;
 CREATE TRIGGER recipe_parameter_bound_phase_guard BEFORE UPDATE ON recipe_parameter
 FOR EACH ROW EXECUTE FUNCTION recipe_parameter_bound_phase_guard();
-REVOKE ALL ON FUNCTION recipe_parameter_binding_occurrence_guard(),recipe_parameter_bound_phase_guard() FROM PUBLIC,mes_app;
+REVOKE ALL ON FUNCTION recipe_parameter_binding_occurrence_guard(),recipe_parameter_bound_phase_guard() FROM PUBLIC;
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'mes_app') THEN
+        REVOKE ALL ON FUNCTION recipe_parameter_binding_occurrence_guard(),recipe_parameter_bound_phase_guard() FROM mes_app;
+    END IF;
+END $$;
 
 COMMIT;
