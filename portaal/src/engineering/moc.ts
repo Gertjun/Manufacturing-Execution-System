@@ -171,7 +171,7 @@ export function mocPane(version:Version,versions:Version[],current:()=>boolean,r
           :h("div",{},h("p",{class:"leeg"},"Nog geen MOC-dossier."),
             editable&&(version.revision===1||earlier.length)?requestForm():null,
             editable&&version.revision>1&&!earlier.length?h("p",{class:"sub"},"Geen eerdere revisie van deze receptidentiteit beschikbaar."):null),
-        editable?preflight():null,error);
+        ...(editable?[preflight()]:[]),error);
     }catch(e){if(active())pane.replaceChildren(h("p",{class:"foutmelding",role:"alert"},(e as Error).message));}
   }
   if(restore)void load();
