@@ -55,6 +55,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  schema-preflight:
+    name: Snelle schemavoorcontrole
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.action == 'labeled' && (github.event.label.name == 'database-baseline' || github.event.label.name == 'acceptatie-test' || github.event.label.name == 'laptop-security'))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Controleer migratiebron en vaste testdataset
+        run: |
+          python3 tests/test_schema_generation.py
+          python3 tests/test_schema_preflight.py
+          python3 tools/schema_preflight.py
   verificatie:
     name: Eerder geteste inhoud verifiëren
     if: github.event_name == 'push'
@@ -179,8 +192,8 @@ jobs:
 
   full-tests:
     name: Volledige testsuite (Node.js 26)
-    needs: verificatie
-    if: always() && ((github.event_name == 'push' && needs.verificatie.outputs.hergebruik != 'true') || (github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name == 'acceptatie-test'))
+    needs: [verificatie, schema-preflight]
+    if: always() && needs.schema-preflight.result == 'success' && ((github.event_name == 'push' && needs.verificatie.outputs.hergebruik != 'true') || (github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name == 'acceptatie-test'))
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -494,8 +507,8 @@ jobs:
 
   database-baseline:
     name: Gerichte PostgreSQL-baseline (D100)
-    needs: pr-bewijs
-    if: always() && (github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name == 'database-baseline') && needs.pr-bewijs.outputs.hergebruik != 'true'
+    needs: [pr-bewijs, schema-preflight]
+    if: always() && needs.schema-preflight.result == 'success' && (github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name == 'database-baseline') && needs.pr-bewijs.outputs.hergebruik != 'true'
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -633,8 +646,8 @@ jobs:
 
   laptop-security:
     name: Gerichte laptoppakketbeveiliging (D24/D100)
-    needs: pr-bewijs
-    if: always() && (github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name == 'laptop-security') && needs.pr-bewijs.outputs.hergebruik != 'true'
+    needs: [pr-bewijs, schema-preflight]
+    if: always() && needs.schema-preflight.result == 'success' && (github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name == 'laptop-security') && needs.pr-bewijs.outputs.hergebruik != 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Repository ophalen
