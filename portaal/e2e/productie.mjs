@@ -300,7 +300,14 @@ try {
   // Fase 4 (115.6e1): Maintenance toont Actuele middelstilstand bij downtime.read of maintenance.downtime.read.
   const matrix = {
     "mes.operator":["invoer","maintenance","productie","planning"],
+    "mes.operator.b":["invoer","maintenance","productie","planning"],
+    "mes.operator.c":["invoer","maintenance","productie","planning"],
+    "mes.operator.d":["invoer","maintenance","productie","planning"],
+    "mes.operator.e":["invoer","maintenance","productie","planning"],
+    "mes.operator.f":["invoer","maintenance","productie","planning"],
+    "mes.operator.g":["invoer","maintenance","productie","planning"],
     "mes.supervisor":["invoer","maintenance","productie","planning","nainvoeren"],
+    "mes.supervisor.b":["invoer","maintenance","productie","planning","nainvoeren"],
     "mes.manager":["maintenance","engineering","kwaliteit","productie","planning","beheer"],
     "mes.planner":["productie","planning"],
     "mes.engineer":["engineering","planning","beheer"],
@@ -330,12 +337,25 @@ try {
       check(naam+" exacte portalsets",JSON.stringify(await portalIds(".starttegel[data-portaal]"))===JSON.stringify(verwacht) &&
         JSON.stringify(await portalIds("#menu .menu-portaal[data-portaal]"))===JSON.stringify(verwacht),JSON.stringify(await portalIds(".starttegel[data-portaal]")));
     }
+    if (naam === "mes.maintenance") {
+      for (const [pad,label] of [["middelen","Middelenbeheer"],["capaciteiten","Eigenschappen en capaciteit"],["status","Technische middelenstatus"],["werkstations","Werkstationkoppelingen"]]) {
+        await page.goto(BASIS+"/portaal/#/maintenance/"+pad);
+        await page.getByRole("link",{name:label,exact:true}).waitFor();
+        check(naam+" directe route "+pad,new URL(page.url()).hash==="#/maintenance/"+pad);
+      }
+    }
     if (["mes.quality","mes.security.a","mes.security.b","mes.maintenance"].includes(naam)) {
       await page.goto(BASIS+"/portaal/#/beheer/accounts");
       await page.reload();
-      await page.waitForFunction(()=>location.hash==="#/");
-      await page.getByRole("heading",{name:"Welkom, "+naam,exact:true}).waitFor();
-      check(naam+" directe beheerroute geweigerd",new URL(page.url()).hash==="#/");
+      const fallback = naam === "mes.security.a" ? "#/beheer" : "#/";
+      await page.waitForFunction(p=>location.hash===p,fallback);
+      if (naam === "mes.security.a") {
+        await page.getByRole("link",{name:"Scopemapping middelen",exact:true}).waitFor();
+        check(naam+" geen accountmenu",await page.getByRole("link",{name:"Accounts",exact:true}).count()===0);
+      } else {
+        await page.getByRole("heading",{name:"Welkom, "+naam,exact:true}).waitFor();
+      }
+      check(naam+" directe beheerroute geweigerd",new URL(page.url()).hash===fallback);
       check(naam+" onafhankelijke account-API geweigerd",(await fetch(BASIS+"/beheer/gebruikers",{headers:{authorization:"Bearer "+token}})).status===403);
     }
   }
