@@ -6955,6 +6955,13 @@ def main():
     check("WP5.2b geen identiteit bij onzekere koppeling",val("SELECT count(*) FROM control_recipe_execution_occurrence WHERE resolution<>'resolved' AND (occurrence_id IS NOT NULL OR control_recipe_step_id IS NOT NULL)")==0)
     check("WP5.2b resolved altijd exact één kandidaat",val("SELECT count(*) FROM control_recipe_execution_occurrence WHERE resolution='resolved' AND (candidate_count<>1 OR occurrence_id IS NULL OR control_recipe_step_id IS NULL)")==0)
 
+    print("\nWP5.2b (0190): onveranderlijke uitvoeringssnapshot")
+    check("WP5.2b snapshot geen directe runtime INSERT",not val("SELECT has_table_privilege('mes_app','fabriek.control_recipe_execution_step','INSERT')"))
+    check("WP5.2b snapshot geen directe runtime UPDATE",not val("SELECT has_table_privilege('mes_app','fabriek.control_recipe_execution_step','UPDATE')"))
+    check("WP5.2b snapshot geen directe runtime DELETE",not val("SELECT has_table_privilege('mes_app','fabriek.control_recipe_execution_step','DELETE')"))
+    check("WP5.2b snapshot capture trigger actief",val("SELECT count(*) FROM pg_trigger WHERE tgrelid='fabriek.control_recipe_execution_link'::regclass AND tgname='control_recipe_execution_step_capture' AND tgenabled='O'")==1)
+    check("WP5.2b snapshot hoort bij exacte revisie",val("SELECT count(*) FROM control_recipe_execution_step x JOIN control_recipe_execution_link l ON l.id=x.execution_link_id JOIN control_recipe_step s ON s.id=x.control_recipe_step_id WHERE s.revision_id<>l.revision_id")==0)
+
     fout = [r for r in resultaten if not r[1]]
     print(f"\n{len(resultaten) - len(fout)} van {len(resultaten)} controles geslaagd")
     sys.exit(1 if fout else 0)

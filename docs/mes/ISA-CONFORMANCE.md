@@ -91,3 +91,6 @@ D122 (fase 5): dispatching als afzonderlijke activiteit met per job order vastge
 
 Geen volledige conformiteitsclaim; volledige normteksten en toetsbewijs ontbreken.
 
+## Fase 6.1 – WP5: behoud normmodel en afbakening
+
+ISA-88 Part 1/2: herbruikbare procesdefinitie is niet de identiteit van een proceduretoepassing. Batchtoepassing wordt geïdentificeerd binnen een Control Recipe en verwijst naar de exacte onveranderlijke revisie bij uitvoering (0189/0190); dit is een eigen relationele implementatie, geen voorgeschreven ISA-sleutel. ISA-88 Part 4: behoud oorspronkelijke feiten en expliciete onzekerheid voor historische koppelingen; voorbereiding batch production record, geen EBR-uitbreiding (fase 7). ISA-95 Part 3: job order blijft per batch, registratie per proceduretoepassing; geen nieuwe job order per fase, geen wijziging dispatching of kwaliteitsvrijgave. Lotprocedure en material actuals volgen in afgesproken WP5-scope. Geen PLC/DCS-logica, permissives, safety interlocks, machine-state-control of automatische setpointsturing. Geen directe nieuwe runtimegrants. 0188 blijft blokkeren totdat de uitvoeringsketen herhaalde toepassingen end-to-end ondersteunt. Conceptuele ontwerpmapping, geen formele normclausuleverificatie of conformiteitsclaim; tests nog open.
