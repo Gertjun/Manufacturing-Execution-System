@@ -5384,6 +5384,8 @@ def main():
         d1202("F6-120-B03 andere productscope geweigerd","SELECT recipe_save_step_binding(%s,0,NULL,%s,%s)",(vreemd,ph,sa),"MES-receptbevoegdheid")
         d1202("F6-120-B03 verouderde wijzigingsteller geweigerd","SELECT recipe_save_step_binding(%s,%s,NULL,%s,%s)",(v,n[0]-1,ph,sa),"ondertussen gewijzigd")
         sbind=nxt("SELECT recipe_save_step_binding(%s,%s,NULL,%s,%s)",(ph,sa))
+        check("WP5.2b bestaande API legt niveau bij nieuwe binding vast",val("SELECT execution_level FROM recipe_step_binding WHERE id=%s",(sbind["id"],))==val("SELECT niveau FROM processtap WHERE id=%s",(sa,)))
+
         pbind=nxt("SELECT recipe_save_parameter_binding(%s,%s,NULL,%s,%s)",(temp,f_temp))
         check("F6-120-B10 gekoppelde fase en parameter blokkeren niet meer",not blok1202("unbound_required_phase",ph) and not blok1202("unbound_required_parameter",temp))
         check("F6-120-B10 niet-registreerbare tekstparameter blijft vrijgave blokkeren",blok1202("unbound_required_parameter",tekst))
@@ -6574,6 +6576,8 @@ def main():
         check("WP5.2b onbekende snapshot heeft lege scope",val("SELECT control_recipe_occurrence_scope(gen_random_uuid())")==[])
         check("WP5.2b geen middelen uit andere fase",val("SELECT count(*) FROM control_recipe_registration_equipment(%s)",(reg1,))==0)
         rev194=val("SELECT revision_id FROM control_recipe_step WHERE id=%s",(snapshot1,))
+        check("WP5.2b onbekende historische binding blijft onbekend in CR",val("SELECT execution_level FROM control_recipe_step WHERE id=%s",(snapshot1,)) is None)
+
         check("WP5.2b route exact per revisie",con.execute("SELECT element_code,plek FROM control_recipe_occurrence_route(%s) ORDER BY plek",(rev194,)).fetchall()==[("PH1",1),("PH2",2)])
         check("WP5.2b onbekende revisie geen fallback",val("SELECT count(*) FROM control_recipe_occurrence_route(gen_random_uuid())")==0)
         check("WP5.2b poginghistorie eerste toepassing",one("SELECT * FROM control_recipe_occurrence_attempts(%s)",(snapshot1,))==(1,1,2,False))
@@ -6971,6 +6975,17 @@ def main():
         def bind(phase):
             return val("INSERT INTO recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam) VALUES (%s,%s,%s,'placeholder','placeholder') RETURNING id",(ver,phase,stap))
         b1=bind(ph1)
+        check("WP5.2b historische binding blijft onbekend",val("SELECT execution_level FROM recipe_step_binding WHERE id=%s",(b1,)) is None)
+        before195=val("SELECT recipe_review_snapshot(%s)",(ver,))
+        check("WP5.2b onbekend niveau wijzigt oude snapshotvorm niet","execution_level" not in before195["recipe_step_binding"][0])
+        niveau195=val("SELECT niveau FROM processtap WHERE id=%s",(stap,))
+        con.execute("UPDATE recipe_step_binding SET execution_level=%s WHERE id=%s",(niveau195,b1))
+        check("WP5.2b expliciet niveau in MOC snapshot",val("SELECT recipe_review_snapshot(%s)",(ver,))["recipe_step_binding"][0]["execution_level"]==niveau195)
+        ander195="lot" if niveau195=="batch" else "batch"
+        con.execute("UPDATE recipe_step_binding SET execution_level=%s WHERE id=%s",(ander195,b1))
+        check("WP5.2b afwijkend niveau voorlopig niet vrijgeven",val("SELECT count(*) FROM recipe_release_blockers(%s) WHERE code='binding_step_changed' AND record_id=%s",(ver,b1))==1)
+        con.execute("UPDATE recipe_step_binding SET execution_level=%s WHERE id=%s",(niveau195,b1))
+
         check("WP5.2a enkelvoudige toepassing niet geblokkeerd",val("SELECT count(*) FROM recipe_release_blockers(%s) WHERE code='binding_step_repeated_unsupported'",(ver,))==0)
         b2=bind(ph2)
         check("WP5.2a beide herhaalde toepassingen concreet geblokkeerd",set(r[0] for r in con.execute("SELECT record_id FROM recipe_release_blockers(%s) WHERE code='binding_step_repeated_unsupported'",(ver,)))=={b1,b2})
