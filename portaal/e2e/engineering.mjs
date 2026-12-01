@@ -222,9 +222,11 @@ try {
   await linkedRecipe.getByText(`Revisie 1 — ${releasedName} · Concept`,{exact:true}).click();
   await linkedRecipe.getByRole("button",{name:"Receptinhoud laden / vernieuwen",exact:true}).click();
   await linkedRecipe.getByText("Wijzigingsteller: "+changeNo+" · Concept",{exact:true}).waitFor();
-  await linkedRecipe.locator("summary").filter({hasText:/^Receptfase koppelen aan processtap$/}).click();
-  const bindForm=linkedRecipe.locator("details",{has:page.locator("summary",{hasText:/^Receptfase koppelen aan processtap$/})}).locator("form");
-  await bindForm.getByLabel(/^Receptfase/).selectOption(phaseId);
+  await linkedRecipe.getByRole("button",{name:"Procedure laden / vernieuwen",exact:true}).click();
+  const procedureSection=linkedRecipe.locator("section.engineering-paneel").filter({has:page.getByRole("heading",{name:"Procedure en afhankelijkheden",exact:true})});
+  const bindSummary=procedureSection.locator("summary").filter({hasText:/^Receptfase koppelen aan processtap$/});
+  await bindSummary.click();
+  const bindForm=bindSummary.locator("..").locator("form");
   await bindForm.getByLabel(/^Processtap/).selectOption(routeStep.id);
   const [bindResponse]=await Promise.all([
     page.waitForResponse(r=>r.request().method()==="POST"&&new URL(r.url()).pathname===releaseBase+"/execution-bindings/steps"),
@@ -236,7 +238,8 @@ try {
   await page.getByLabel("Product",{exact:true}).selectOption(product.id);
   await linkedRecipe.getByText(`Revisie 1 — ${releasedName} · Concept`,{exact:true}).click();
   await linkedRecipe.getByRole("button",{name:"Receptinhoud laden / vernieuwen",exact:true}).click();
-  await linkedRecipe.getByText("PHASE → "+routeStep.code,{exact:false}).first().waitFor();
+  await linkedRecipe.getByRole("button",{name:"Procedure laden / vernieuwen",exact:true}).click();
+  await procedureSection.getByText("PHASE → "+routeStep.code,{exact:false}).first().waitFor();
   const bindRead=await request("GET",releaseBase+"/execution-bindings",engineer,null,200);
   assert.equal(bindRead.change_no,changeNo);
   assert.deepEqual(bindRead.step_bindings.map(b=>[b.element_code,b.processtap_code]),[["PHASE",routeStep.code]]);

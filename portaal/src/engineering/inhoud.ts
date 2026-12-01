@@ -156,19 +156,18 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
         },l?.id);
       }
       const bindingsRoot=prefix+"/execution-bindings";
-      const unboundPhases=procedure.elements.filter(e=>e.kind==="phase"&&!bindings.step_bindings.some(b=>b.procedural_element_id===e.id));
-      const unboundParameters=data.parameters.filter(p=>numeric(p.data_type)&&!bindings.parameter_bindings.some(b=>b.parameter_id===p.id));
-      function stepBindingForm() {
-        const phase=choice(unboundPhases.map(e=>({id:e.id,label:e.code+" — "+e.name})),"");
-        const step=choice(bindings.route_steps.map(r=>({id:r.id,label:r.code+" — "+r.naam})),"");
-        return save("Receptfase koppelen aan processtap",[field("Receptfase",phase),field("Processtap",step)],"steps",()=>({procedural_element_id:phase.value,processtap_id:step.value}),undefined,bindingsRoot);
-      }
-      function parameterBindingForm() {
-        const parameter=choice(unboundParameters.map(p=>({id:p.id,label:p.code+" — "+p.name+" ("+(p.unit??"geen eenheid")+")"})),"");
-        const stepCode=(id:string)=>bindings.route_steps.find(r=>r.id===id)?.code??"";
-        const veld=choice(bindings.fields.filter(f=>bindings.step_bindings.some(b=>b.processtap_id===f.processtap_id)&&!bindings.parameter_bindings.some(b=>b.veld_id===f.id))
-          .map(f=>({id:f.id,label:stepCode(f.processtap_id)+" · "+f.code+" — "+f.naam+" ("+(f.eenheid??"geen eenheid")+")"})),"");
-        return save("Parameter koppelen aan invoerveld",[field("Parameter",parameter),field("Invoerveld",veld)],"parameters",()=>({parameter_id:parameter.value,veld_id:veld.value}),undefined,bindingsRoot);
+      function parameterBinding(p:Parameter) {
+        const existing=bindings.parameter_bindings.find(b=>b.parameter_id===p.id);
+        const step=bindings.step_bindings.find(b=>b.procedural_element_id===p.procedural_element_id);
+        if(existing)return h("div",{class:"koppeling"},h("p",{},p.code+" → "+existing.veld_code+" "+existing.veld_naam+" ("+(existing.veld_eenheid??"geen eenheid")+(existing.veld_decimalen!==null?", "+existing.veld_decimalen+" decimalen":"")+")"),
+          editable?remove("parameters",existing.id,"Koppeling van parameter "+p.code,bindingsRoot):null);
+        if(!numeric(p.data_type))return h("p",{class:"sub"},"Geen numerieke invoerveldkoppeling voor dit datatype.");
+        if(!step)return h("p",{class:"sub"},"Koppel eerst de receptfase aan een processtap onder Procedure en afhankelijkheden.");
+        const fields=bindings.fields.filter(f=>f.processtap_id===step.processtap_id&&!bindings.parameter_bindings.some(b=>b.veld_id===f.id));
+        const veld=choice(fields.map(f=>({id:f.id,label:step.processtap_code+" · "+f.code+" — "+f.naam+" ("+(f.eenheid??"geen eenheid")+")"})));
+        return h("div",{},h("p",{class:"sub"},"Nog geen invoerveld gekoppeld · "+step.processtap_code+" "+step.processtap_naam),
+          editable&&fields.length?save("Parameter koppelen aan invoerveld",[field("Invoerveld",veld)],"parameters",()=>({parameter_id:p.id,veld_id:veld.value}),undefined,bindingsRoot):null,
+          editable&&!fields.length?h("p",{class:"sub"},"Geen ongekoppelde invoervelden bij deze processtap."):null);
       }
       // #149: vooraf goedgekeurde uitvoeringskeuzes (klasse 1) en aanpasbare instructies (klasse 2); vorm en grenzen toetst de database.
       const optionsRoot=prefix+"/execution-options";
@@ -655,17 +654,6 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
           editable&&unitOptions.length?scalingInputForm(r):null,editable&&unitOptions.length?linkedScalingInputForm(r):null,editable&&unitOptions.length&&data.material_requirements.length?materialScalingInputForm(r):null,expressionPane(r),bindingPane(r))),
         ...(scaling.rules.length?[]:[h("p",{class:"leeg"},"Nog geen geavanceerde schaalregels.")]),
         ...(editable&&unitOptions.length?[scalingRuleForm()]:[]),
-        h("h4",{},"Koppeling met de uitvoering"),
-        h("p",{class:"sub"},"Per receptfase de processtap waarin hij wordt uitgevoerd, en per numerieke parameter het invoerveld waarin hij wordt geregistreerd. De definitie van stap en veld wordt bij het koppelen vastgelegd; latere wijzigingen daarvan veranderen deze revisie niet."),
-        ...bindings.step_bindings.map(b=>h("div",{class:"koppeling"},h("p",{},b.element_code+" → "+b.processtap_code+" "+b.processtap_naam),
-          editable?remove("steps",b.id,"Koppeling van receptfase "+b.element_code,bindingsRoot):null)),
-        ...(bindings.step_bindings.length?[]:[h("p",{class:"leeg"},"Nog geen receptfase gekoppeld aan een processtap.")]),
-        ...(editable&&unboundPhases.length&&bindings.route_steps.length?[stepBindingForm()]:[]),
-        ...(editable&&!procedure.elements.some(e=>e.kind==="phase")?[h("p",{class:"sub"},"Maak eerst een receptfase (phase) aan.")]:[]),
-        ...bindings.parameter_bindings.map(b=>h("div",{class:"koppeling"},h("p",{},b.parameter_code+" → "+b.veld_code+" "+b.veld_naam+" ("+(b.veld_eenheid??"geen eenheid")+(b.veld_decimalen!==null?", "+b.veld_decimalen+" decimalen":"")+")"),
-          editable?remove("parameters",b.id,"Koppeling van parameter "+b.parameter_code,bindingsRoot):null)),
-        ...(bindings.parameter_bindings.length?[]:[h("p",{class:"leeg"},"Nog geen parameter gekoppeld aan een invoerveld.")]),
-        ...(editable&&unboundParameters.length&&bindings.step_bindings.length?[parameterBindingForm()]:[]),
         h("h4",{},"Uitvoeringskeuzes en aanpasbare instructies"),
         h("p",{class:"sub"},"Vooraf goedgekeurde keuzes per parameter: de uitvoerder kiest er vóór de start van de stap één, zonder aanvraag (klasse 1). Een keuze geeft volledige waarden in dezelfde vorm als de voorwaarden van de parameter; specificatiegrenzen blijven gelijk. Een instructie bij een receptfase kan aanpasbaar zijn: de Shift Supervisor mag de tekst dan na start aanpassen, met reden en wachtwoord (klasse 2)."),
         ...options.options.map(o=>h("div",{class:"koppeling"},h("p",{},o.parameter_code+" · "+o.code+" — "+o.name+": "+optionText(o)),
@@ -684,6 +672,7 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
             h("p",{class:"sub"},(procedure.elements.find(e=>e.id===p.procedural_element_id)?.code??p.procedural_element_id)+" · "+p.data_type+" · "+(p.unit??"geen eenheid")),
             h("p",{},"Frequentie: "+p.frequency+" · Activiteit: "+p.responsible_activity+" · "+(p.required?"Verplicht":"Optioneel")+" · "+(p.critical?"Kritisch":"Niet kritisch")),
             editable?parameterForm(p):null,editable?remove("parameters",p.id,"Parameter "+p.code):null,
+            h("h5",{},"Koppeling met invoerveld"),parameterBinding(p),
             h("h5",{},"Onafhankelijke voorwaarden"),
             ...limits.map(l=>h("div",{},h("p",{},categories[l.category]+": "+(l.category==="target"?"Doelwaarde "+l.target_value:"Ondergrens "+(l.lower_value??"—")+" · Bovengrens "+(l.upper_value??"—"))+" · "+(p.unit??"geen eenheid")+" · "+l.scaling),
               editable?limitForm(p,l):null,editable?remove("parameter-limits",l.id,categories[l.category]):null)),
@@ -696,5 +685,5 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
     }catch(e){if(active())area.replaceChildren(h("p",{class:"foutmelding",role:"alert"},(e as Error).message));}
   }
   if(restore)void load();
-  return h("section",{class:"engineering-paneel"},h("h3",{},"Formule, vereisten, instructies, uitvoeringskoppeling en procesparameters"),h("button",{type:"button",class:"knop",onclick:load},"Receptinhoud laden / vernieuwen"),area);
+  return h("section",{class:"engineering-paneel"},h("h3",{},"Formule, vereisten, instructies en procesparameters"),h("button",{type:"button",class:"knop",onclick:load},"Receptinhoud laden / vernieuwen"),area);
 }
