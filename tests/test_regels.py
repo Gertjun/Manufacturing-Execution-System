@@ -6962,6 +6962,16 @@ def main():
     check("WP5.2b snapshot capture trigger actief",val("SELECT count(*) FROM pg_trigger WHERE tgrelid='fabriek.control_recipe_execution_link'::regclass AND tgname='control_recipe_execution_step_capture' AND tgenabled='O'")==1)
     check("WP5.2b snapshot hoort bij exacte revisie",val("SELECT count(*) FROM control_recipe_execution_step x JOIN control_recipe_execution_link l ON l.id=x.execution_link_id JOIN control_recipe_step s ON s.id=x.control_recipe_step_id WHERE s.revision_id<>l.revision_id")==0)
 
+    print("\nWP5.2b (0191): parameters per staptoepassing")
+    check("WP5.2b parameterselectie niet rechtstreeks uitvoerbaar door app",not val("SELECT has_function_privilege('mes_app','fabriek.control_recipe_registration_parameters(uuid)','EXECUTE')"))
+    check("WP5.2b parameterselectie gebruikt vastgelegde toepassing", "p.element_code=s.element_code" in val("SELECT pg_get_functiondef('fabriek.control_recipe_registration_parameters(uuid)'::regprocedure)"))
+    check("WP5.2b invoer en leesprojectie gebruiken dezelfde selectie", all("control_recipe_registration_parameters" in val("SELECT pg_get_functiondef(%s::regprocedure)",(name,)) for name in ('fabriek.control_recipe_field(uuid,uuid)','fabriek.control_recipe_registration(uuid)')))
+    check("WP5.2b geen parameter uit andere fase bij snapshots",val("""SELECT count(*) FROM control_recipe_execution_step e
+        JOIN control_recipe_execution_link l ON l.id=e.execution_link_id
+        JOIN control_recipe_step s ON s.id=e.control_recipe_step_id
+        CROSS JOIN LATERAL control_recipe_registration_parameters(l.stapregistratie_id) p
+        WHERE p.element_code IS DISTINCT FROM s.element_code OR p.revision_id<>s.revision_id""")==0)
+
     fout = [r for r in resultaten if not r[1]]
     print(f"\n{len(resultaten) - len(fout)} van {len(resultaten)} controles geslaagd")
     sys.exit(1 if fout else 0)

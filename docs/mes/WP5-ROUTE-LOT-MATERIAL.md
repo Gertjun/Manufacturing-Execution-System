@@ -82,3 +82,7 @@ Open vóór eerste implementatie: volledige actuele SQL-functiedefinities (later
 ### WP5.2b – Identiteitsfundering (0189)
 
 Afgeleide eigenaarviews `control_recipe_step_occurrence` en `control_recipe_execution_occurrence` maken het onderscheid tussen stabiele batchtoepassing (control_recipe_id + procedural_element_id) en concrete snapshot (revision_id + control_recipe_step_id) expliciet. Historische links uitsluitend resolven bij precies één kandidaat in de werkelijk vastgelegde revisie én passende batchscope; anders expliciet unresolved, ambiguous of scope_mismatch, zonder gekozen ID. Geen mutatie van historie, geen runtimegrant, geen nieuwe uitvoeringsroute. 0188 blijft actief. Volgende stap: echte vastgelegde toepassingskoppeling bij start, per toepassing begrenzing en poging, API/UI en regressies met herhaalde fases; nog niet technisch geaccepteerd.
+
+### WP5.2b – Parameters per uitvoering (0191)
+
+De bestaande meting- en leesprojectie gebruikt één gedeelde selectie van parameters voor de exacte registratiesnapshot. Historische links zonder snapshot blijven compatibel; de correctie bewaart ongewijzigd de oorspronkelijke meetgrenzen. Nog geen vrijgave van dubbele veldbindingen, geen wijziging van de pogingen, routevalidatie of equipment/instructies. 0188 blijft actief. Normscope: receptwaarden en registratie (ISA-88/95), geen machinebesturing. Nieuwe regressie vereist.
