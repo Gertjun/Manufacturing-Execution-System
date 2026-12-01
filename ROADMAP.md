@@ -186,6 +186,21 @@ D120 (28 november 2026): bestaande dagplanning blijft in fase 5 werken naast de 
 - #120 **Control Recipes, revisies, batchstart en geautoriseerde wijzigingen** — Zie ontwerpdocumenten en acceptatiecriteria. D98: systeem geeft batchidentiteit uit vanuit vrijgegeven werk; sluit legacy ongeplande creatieroute bij omschakeling. Verplicht uit de fase-5-afsluiting (A03): ook spoedwerk alleen via werkvrijgave; officiële nummeruitgifte onafhankelijk van vrij ingevoerde nummers (R-F5-01, gebouwd in 0171, D123); bij start kwalificatie en toewijzing toetsen (R-F5-02); historische batches, oudere offline wachtrijen (D18) en dagplanning (D120) behouden; alles server-side en in de database. F5-119-I blijft groen en wordt uitgebreid met Control Recipe en uitvoering.
 
 
+## Fase 6.1 — Integrale stabilisatie en praktijkoptimalisatie
+
+Besluit opdrachtgever 1 december 2026: Windows-praktijkacceptatie ronde 1 onderbroken, niet geaccepteerd. W46-01 geslaagd, W46-02 configuratie doorlopen onder voorbehoud, W46-03 geblokkeerd (0/7), W46-04–14 open. Doorlopen voortgang 14,3%; geen acceptatiegraad. Basis v0.64.0/schema 0186, bron 1594e4a, artifact 15387283072. Zie [PR #18](https://github.com/Gertjun/Manufacturing-Execution-System/pull/18) voor oorspronkelijke bevindingen en bewijs.
+
+| Werkpakket | Bevindingen | Resultaat / toets |
+|---|---|---|
+| 6.1-WP1 Autorisatieaudit | W46-03-A | Alle demo-identiteiten, grants, scopes, routes en negatieve controles fasen 1–6; veilige herstelroute voor bestaande fictieve database; geen automatische productiegrants. |
+| 6.1-WP2 Master Recipe | W46-02-H | Begeleide, compacte fasegerichte editor, stap-/veldkoppelingen op logische plek, zichtbare grenzen en invoerfeedback, gangbare formule-invoer met gecontroleerde tokens en proefberekening via dezelfde engine. |
+| 6.1-WP3 Recept hergebruik | W46-02-I, W07-UX07 | Atomaire kopie naar nieuw zelfstandig concept of conceptrevisie, remapping en herkomst, hernieuwde validatie, geen overname van besluiten/vrijgave/historie. |
+| 6.1-WP4 MOC | W46-02-J/K/L | Rolgerichte toelichting, geïntegreerde impactanalyse, conceptpreflight met concrete blokkades, behoud onafhankelijke beoordeling en definitieve serverassert. |
+| 6.1-WP5 Architectuur | W46-02-B/C/D/F/G | Routewijziging versus bevroren CR; herbruikbare route-occurrences met batch/lot-scope, lotgrenzen, representatieve materialen en toepasselijke materiaalafhankelijkheden. Eerst impactanalyse ISA-88/95; geen ongemotiveerd vooruitbouwen fase 9. |
+| 6.1-WP6 Algemene UX | W46-01-A, W46-02-A/E | Productfilter orders, variabele lotnormtekst, B+ kleur/terminologie en navigatie. |
+
+Alle 14 oorspronkelijke bevindingen blijven open tot aantoonbare afhandeling. WP1 eerst; ontwerp WP5 vóór afhankelijke implementatie. Fase 7 blijft buiten scope. Gerichte tests bundelen; volledige relevante regressie op definitieve kandidaat. Handleidingen DOC6, README, CHANGELOG, DECISIONS en acceptatiebewijs actualiseren. Nieuw Windows-kandidaatpakket met herkomst/checksum en gevalideerde upgrade vanaf 0186; bestaande WIN-PRD, WIN-RECEPT, WIN-SCALE, MOC, materialen en historie behouden. Geen reset. Hertest gewijzigde onderdelen W46-01/02 en alle open controles (o.a. numerieke schaling, conversies, uitvoeringskeuzes, inhoudelijke vrijgavevalidatie), hervatten W46-03. Iedere bevinding opgelost of expliciet geaccepteerd uitgesteld; geen merge/publicatie zonder toestemming. Technische afronding 6.1 is geen fysieke acceptatie.
+
 ## Fase 7 — Elektronische batchdossiers (EBR)
 
 - #123 **Uitvoeringsidentiteit, EBR-standen, aanvullingen, export en Traceerbaarheid** — Zie ontwerpdocumenten en acceptatiecriteria.
