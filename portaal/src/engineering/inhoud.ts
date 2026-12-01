@@ -163,11 +163,11 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
           editable?remove("parameters",existing.id,"Koppeling van parameter "+p.code,bindingsRoot):null);
         if(!numeric(p.data_type))return h("p",{class:"sub"},"Geen numerieke invoerveldkoppeling voor dit datatype.");
         if(!step)return h("p",{class:"sub"},"Koppel eerst de receptfase aan een processtap onder Procedure en afhankelijkheden.");
-        const fields=bindings.fields.filter(f=>f.processtap_id===step.processtap_id&&!bindings.parameter_bindings.some(b=>b.veld_id===f.id));
+        const fields=bindings.fields.filter(f=>f.processtap_id===step.processtap_id&&(f.eenheid??"").trim()===(p.unit??"").trim()&&!bindings.parameter_bindings.some(b=>b.veld_id===f.id));
         const veld=choice(fields.map(f=>({id:f.id,label:step.processtap_code+" · "+f.code+" — "+f.naam+" ("+(f.eenheid??"geen eenheid")+")"})));
         return h("div",{},h("p",{class:"sub"},"Nog geen invoerveld gekoppeld · "+step.processtap_code+" "+step.processtap_naam),
           editable&&fields.length?save("Parameter koppelen aan invoerveld",[field("Invoerveld",veld)],"parameters",()=>({parameter_id:p.id,veld_id:veld.value}),undefined,bindingsRoot):null,
-          editable&&!fields.length?h("p",{class:"sub"},"Geen ongekoppelde invoervelden bij deze processtap."):null);
+          editable&&!fields.length?h("p",{class:"sub"},"Geen ongekoppelde invoervelden met dezelfde eenheid bij deze processtap."):null);
       }
       // #149: vooraf goedgekeurde uitvoeringskeuzes (klasse 1) en aanpasbare instructies (klasse 2); vorm en grenzen toetst de database.
       const optionsRoot=prefix+"/execution-options";

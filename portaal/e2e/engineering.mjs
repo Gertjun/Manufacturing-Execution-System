@@ -303,6 +303,46 @@ try {
   const optRead=await request("GET",releaseBase+"/execution-options",engineer,null,200);
   assert.equal(optRead.change_no,changeNo);
   assert.deepEqual([optRead.adjustable_instruction_ids,optRead.options.map(o=>[o.parameter_code,o.code,o.name,o.target_value])],[[optIns.id],[["E2E-149-DRUK","HOOG","Hoge druk","85.5"]]]);
+  // W46: eigen parameterkoppeling toont alleen velden van de juiste stap en eenheid.
+  // Een aparte conceptrevisie voorkomt invloed op de bestaande vrijgavefixture.
+  const linkRecipeId=(await request("POST","/recipes/",engineer,{product_id:product.id,code:"E2E-W46-LINK",name:"Fictieve veldkoppeling",description:""},201)).id;
+  const linkVersion=(await request("GET","/recipes/?product_id="+product.id,engineer,null,200)).find(r=>r.id===linkRecipeId).versions[0];
+  const linkBase="/recipes/versions/"+linkVersion.id;
+  let linkNo=linkVersion.change_no,linkParent=null;
+  const linkEdit=async(path,body)=>{const result=await request("POST",linkBase+path,engineer,{expected_change_no:linkNo,...body},201);linkNo++;return result;};
+  for(const kind of ["procedure","unit_procedure","operation","phase"]){
+    linkParent=(await linkEdit("/procedure/elements",{parent_id:linkParent,kind,code:"W46-"+kind,name:kind,position:1,required:true})).id;
+  }
+  const linkFields=(await request("GET",linkBase+"/execution-bindings",engineer,null,200)).fields;
+  const linkField=linkFields.find(f=>f.eenheid==="kg"&&linkFields.some(other=>other.processtap_id!==f.processtap_id));
+  assert.ok(linkField,"Fixture vereist een kg-invoerveld en andere processtappen");
+  await linkEdit("/execution-bindings/steps",{procedural_element_id:linkParent,processtap_id:linkField.processtap_id});
+  const linkParam=await linkEdit("/content/parameters",{procedural_element_id:linkParent,code:"W46-KG",name:"Massa",data_type:"decimal",unit:"kg",frequency:"per batch",required:false,responsible_activity:"productie",critical:false,measurement_unit_id:unit.id});
+  await route("recepten","Master Recipes");
+  await page.getByLabel("Product",{exact:true}).selectOption(product.id);
+  const linkCard=page.locator("section.blok").filter({has:page.getByRole("heading",{name:"E2E-W46-LINK",exact:true})});
+  await linkCard.getByText("Revisie 1 — Fictieve veldkoppeling · Concept",{exact:true}).click();
+  await linkCard.getByRole("button",{name:"Receptinhoud laden / vernieuwen",exact:true}).click();
+  const linkParSummary=linkCard.locator("summary").filter({hasText:/^W46-KG — Massa$/});
+  await linkParSummary.click();
+  const linkParDetails=linkParSummary.locator("..");
+  const linkSummary=linkParDetails.locator("summary").filter({hasText:/^Parameter koppelen aan invoerveld$/});
+  await linkSummary.click();
+  const linkForm=linkSummary.locator("..").locator("form");
+  const linkSelect=linkForm.locator("select");
+  assert.deepEqual((await linkSelect.locator("option").evaluateAll(opts=>opts.map(o=>o.value).filter(Boolean))).sort(),
+    linkFields.filter(f=>f.processtap_id===linkField.processtap_id&&(f.eenheid??"").trim()==="kg").map(f=>f.id).sort());
+  await linkSelect.selectOption(linkField.id);
+  const [linkResponse]=await Promise.all([
+    page.waitForResponse(r=>r.request().method()==="POST"&&new URL(r.url()).pathname===linkBase+"/execution-bindings/parameters"),
+    linkForm.getByRole("button",{name:"Opslaan",exact:true}).click()
+  ]);
+  assert.equal(linkResponse.status(),201,await linkResponse.text());
+  await linkParDetails.getByText("W46-KG → "+linkField.code,{exact:false}).waitFor();
+  assert.equal(await linkParDetails.evaluate(el=>el.open),true);
+  const linkRead=await request("GET",linkBase+"/execution-bindings",engineer,null,200);
+  assert.equal(linkRead.change_no,linkNo+1);
+  assert.deepEqual(linkRead.parameter_bindings.map(b=>[b.parameter_id,b.veld_id]),[[linkParam.id,linkField.id]]);
   // #142 (D127): SI-factor vastleggen via het scherm.
   await route("eenheden","Eenhedencatalogus");
   const kgUnit=unit;
