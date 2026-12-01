@@ -1142,6 +1142,15 @@ BEGIN
  END IF;
 END $$;
 
+-- 0187: persoonlijke receptduplicatie en herkomst, zonder rechtstreekse tabelrechten.
+DO $
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=187) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.recipe_duplicate(uuid,integer,text,integer,text,text),
+     fabriek.recipe_duplication_source(uuid) TO mes_app;
+ END IF;
+END $;
+
 -- D100: controleer de geïnstalleerde SECURITY DEFINER-interface, niet alleen broncode.
 -- Een afwijkende eigenaar wordt niet automatisch gewijzigd: IT moet dit beoordelen.
 DO $$
