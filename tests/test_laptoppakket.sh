@@ -4,6 +4,11 @@
 #   tests/test_laptoppakket.sh [pakketmap]   (standaard bouwt hij er zelf een in een tijdelijke map)
 set -e
 cd "$(dirname "$0")/.."
+# Historische bron voor de W46-03-A upgradeproef. Alleen deze wegwerp-testdatabase.
+HIST=$(mktemp -d)
+trap 'rm -rf "$HIST"' EXIT
+git archive 1594e4a7df73f0e2fd3b0353dee710d09f2ba217 db/schema.sql db/rechten.sql tools/pakket/testdata.sql tools/pakket/naar_nu.sql | tar -x -C "$HIST"
+export HIST
 P="${1:-}"
 if [ -z "$P" ]; then T=$(mktemp -d); tools/maak_laptoppakket.sh "$T/pakket" linux; P="$T/pakket"; fi
 cd "$P"; rm -rf data instellingen.json
@@ -117,19 +122,15 @@ const extra=["resource_catalog_manager","resource_status_manager","resource_scop
    assert.ok(rowCount>=1);
   }
   if(mode==="voor-upgrade"){
-   // Uitsluitend deze wegwerpfixture: maak de additieve migratie 0187
-   // exact ongedaan, zodat de herstelroute werkelijk schema 0186 test.
-   await c.query("BEGIN");
-   try {
-    const {rows:[v]}=await c.query("SELECT max(nummer)::int AS n FROM fabriek.schema_versie");
-    assert.equal(v.n,187);
-    const {rows:[o]}=await c.query("SELECT count(*)::int AS n FROM fabriek.recipe_duplication_origin");
-    assert.equal(o.n,0);
-    await c.query("DROP FUNCTION fabriek.recipe_duplicate(uuid,integer,text,integer,text,text), fabriek.recipe_duplication_source(uuid)");
-    await c.query("DROP TABLE fabriek.recipe_duplication_origin");
-    await c.query("DELETE FROM fabriek.schema_versie WHERE nummer=187");
-    await c.query("COMMIT");
-   } catch(e) { await c.query("ROLLBACK"); throw e; }
+   const {rows:[v]}=await c.query("SELECT max(nummer)::int AS n FROM fabriek.schema_versie");
+   assert.equal(v.n,186);
+   assert.equal((await c.query("SELECT to_regclass('fabriek.recipe_duplication_origin') AS t")).rows[0].t,null);
+  }
+  if(mode==="hersteld"){
+   const {rows:[v]}=await c.query("SELECT max(nummer)::int AS n FROM fabriek.schema_versie");
+   const fs=require("node:fs");
+   const latest=Math.max(...fs.readdirSync("db/migraties").filter(n=>/^\d{4}_.+\.sql$/.test(n)).map(n=>Number(n.slice(0,4))));
+   assert.equal(v.n,latest);
   }
   const bewijs={};
   for(const t of ["batch","lot","master_recipe","master_recipe_version","gebruiker","operator"]){
@@ -155,15 +156,57 @@ stopApp
 if printf 'FICTIEVE W46\n' | node opstarten.mjs --demo-grants-herstellen --geen-browser >/tmp/demoherstel.log 2>&1; then fout "herstel na upgrade toegestaan"; fi
 grep -q "uitsluitend op schema 0186" /tmp/demoherstel.log || fout "onjuiste afwijzingsreden na upgrade"
 pgDraait && fout "geweigerd demoherstel laat database draaien"
-start
-[ "$(demoBewijs voor-upgrade)" = "$DEMO_VOOR" ] || fout "0186-fixture wijzigt praktijkdata"
-stopApp
+# Vervang uitsluitend het schema in de geïsoleerde wegwerpdatabase door de
+# historische installatie en bijbehorende dataset; geen omgekeerde migraties.
+postgres/bin/pg_ctl start -D data/pgdata -l /tmp/laptop-historical-pg.log -w -o "-p 54329" >/dev/null
+node --input-type=commonjs <<'JS' || fout "historische 0186-fixture opbouwen"
+const fs=require("node:fs");
+const path=require("node:path");
+const assert=require("node:assert/strict");
+const {Client}=require("./server/node_modules/pg");
+const i=JSON.parse(fs.readFileSync("instellingen.json","utf8"));
+const read=p=>fs.readFileSync(p,"utf8").split(/\r?\n/).filter(r=>!r.startsWith("\\")).join("\n");
+(async()=>{
+ const c=new Client(i.beheerDb); await c.connect();
+ try {
+  const historical=process.env.HIST;
+  const data=read(path.join(historical,"tools/pakket/testdata.sql"));
+  assert.match(data,/^-- Schemaversie: 186$/m);
+  await c.query(read(path.join(historical,"db/schema.sql")));
+  const seed=read("db/seed_accounts_demo.sql");
+  const parts=seed.split("-- BEGIN MES DEMO IDENTITIES (ook gebruikt door Windows-starter)");
+  const blocks=parts[1]?.split("-- END MES DEMO IDENTITIES");
+  assert.equal(parts.length,2);
+  assert.equal(blocks?.length,2);
+  await c.query("BEGIN");
+  try {
+   await c.query("SET LOCAL session_replication_role = replica");
+   await c.query(data);
+   await c.query(read(path.join(historical,"tools/pakket/naar_nu.sql")));
+   await c.query("SET LOCAL session_replication_role = origin");
+   await c.query("SET LOCAL search_path = fabriek, public");
+   await c.query("SELECT set_config('fabriek.gebruiker', 'seed', true)");
+   await c.query("UPDATE gebruiker SET actief=false WHERE actief");
+   await c.query(blocks[0]);
+   // De oorspronkelijke praktijkfixture mist precies deze drie grants.
+   const removed=await c.query("DELETE FROM fabriek.authorization_grant WHERE role_code=ANY($1)",[["resource_catalog_manager","resource_status_manager","resource_scope_administrator"]]);
+   assert.equal(removed.rowCount,3);
+   const {rows:[g]}=await c.query("SELECT count(*)::int AS n FROM fabriek.authorization_grant WHERE revoked_at IS NULL");
+   assert.equal(g.n,23);
+   await c.query("COMMIT");
+  } catch(e) { await c.query("ROLLBACK"); throw e; }
+  await c.query(read(path.join(historical,"db/rechten.sql")));
+ } finally { await c.end(); }
+})().catch(e=>{console.error(e.message);process.exitCode=1;});
+JS
+DEMO_VOOR=$(demoBewijs voor-upgrade) || fout "historisch praktijkbewijs ontbreekt"
+postgres/bin/pg_ctl stop -D data/pgdata -m fast -w >/dev/null
 if printf 'NEE\n' | node opstarten.mjs --demo-grants-herstellen --geen-browser >/tmp/demoherstel.log 2>&1; then fout "herstel zonder bevestiging toegestaan"; fi
 pgDraait && fout "geweigerd demoherstel laat database draaien"
 printf 'FICTIEVE W46\n' | node opstarten.mjs --demo-grants-herstellen --geen-browser >/tmp/demoherstel.log 2>&1 || { cat /tmp/demoherstel.log; fout "demoherstel mislukt"; }
 pgDraait && fout "demoherstel laat database draaien"
 grep -q "3 vaste grants toegevoegd" /tmp/demoherstel.log || fout "demoherstel mist drie grants"
-# Herhaal de herstelcontrole vóór de normale start, die naar 0187 migreert.
+# Herhaal de herstelcontrole vóór de normale start, die naar het actuele schema migreert.
 printf 'FICTIEVE W46\n' | node opstarten.mjs --demo-grants-herstellen --geen-browser >/tmp/demoherstel.log 2>&1 || fout "herhaalde controle mislukt"
 grep -q "0 vaste grants toegevoegd" /tmp/demoherstel.log || fout "demoherstel is niet idempotent"
 pgDraait && fout "herhaalde demoherstelcontrole laat database draaien"
