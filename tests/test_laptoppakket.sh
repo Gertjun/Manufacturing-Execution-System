@@ -117,7 +117,7 @@ const extra=["resource_catalog_manager","resource_status_manager","resource_scop
    assert.ok(rowCount>=1);
   }
   const bewijs={};
-  for(const t of ["batch","lot","recipe_version","gebruiker","operator"]){
+  for(const t of ["batch","lot","master_recipe","master_recipe_version","gebruiker","operator"]){
    const {rows:[r]}=await c.query("SELECT count(*)::int AS n,md5(string_agg(to_jsonb(x)::text,',' ORDER BY id)) AS hash FROM fabriek."+t+" x");
    bewijs[t]=r;
   }
