@@ -6817,7 +6817,28 @@ def main():
             con.execute("SELECT set_config('fabriek.execution_proof','',true)")
         def doorloop(b):
             klaar(start(st2,b)); klaar(start(st1,b))
-        doorloop(ba)
+        # 0196: real execution captures the start baseline; the earlier selection is stale.
+        first196=start(st2,ba)
+        started_revision196=val("SELECT control_recipe_current_revision(%s)",(ba,))
+        started_step196=val("SELECT e.control_recipe_step_id FROM control_recipe_execution_step e JOIN control_recipe_execution_link l ON l.id=e.execution_link_id WHERE l.stapregistratie_id=%s",(first196,))
+        check("WP5.2b 0196 niveau bevroren bij batchstart",val("SELECT execution_level FROM control_recipe_step WHERE id=%s",(started_step196,))=="batch")
+        check("WP5.2b 0196 selectie na echte start geeft poging 2",val(select196,(ba,started_revision196,started_step196))==2)
+        other196=val("SELECT id FROM control_recipe_step WHERE revision_id=%s AND element_code='PH2'",(started_revision196,))
+        check("WP5.2b 0196 andere toepassing behoudt poging 1",val(select196,(ba,started_revision196,other196))==1)
+        d104(None,"WP5.2b 0196 vrijgavebaseline na start verouderd",select196,(ba,revision196,step196),"ondertussen gewijzigd","40001")
+        # Simulate incomplete historical evidence in an owner-only rollback fixture.
+        con.execute("SAVEPOINT missing196")
+        try:
+            con.execute("SET LOCAL session_replication_role = replica")
+            con.execute("DELETE FROM control_recipe_execution_step WHERE execution_link_id=(SELECT id FROM control_recipe_execution_link WHERE stapregistratie_id=%s)",(first196,))
+            con.execute("SET LOCAL session_replication_role = origin")
+            d104(None,"WP5.2b 0196 onzekere historie blokkeert selectie",select196,(ba,started_revision196,started_step196),"Poginghistorie van deze toepassing is niet eenduidig","55000")
+        finally:
+            con.execute("ROLLBACK TO SAVEPOINT missing196")
+            con.execute("RELEASE SAVEPOINT missing196")
+        check("WP5.2b 0196 herstel fixture behoudt poging 2",val(select196,(ba,started_revision196,started_step196))==2)
+        klaar(first196)
+        klaar(start(st1,ba))
         check("F6-104-A04 na de verplichte receptstappen: voltooid en klaar voor een lot, zonder facultatieve fase",
               val("SELECT status FROM job_order WHERE id=%s",(jg[0],))=="completed" and val("SELECT batch_klaar_voor_lot(%s)",(ba,)))
         check("F6-104-A05 batch met Control Recipe staat niet in de PoC-lijst van de lotstap",
