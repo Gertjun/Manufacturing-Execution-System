@@ -6757,7 +6757,7 @@ def main():
         # Receptvolgorde wijkt af van de productroute: PH1 in de tweede stap, PH2 in de eerste; PH3 facultatief.
         for i,(code,stap,verplicht) in enumerate((("PH1",st2,True),("PH2",st1,True),("PH3",st3,False))):
             el[code]=val("INSERT INTO recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position,required) VALUES (%s,%s,'operation','phase',%s,%s,%s,%s) RETURNING id",(ver,el["OP"],code,code,i+1,verplicht))
-            con.execute("INSERT INTO recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam) SELECT %s,%s,s.id,s.code,s.naam FROM processtap s WHERE s.id=%s",(ver,el[code],stap))
+            con.execute("INSERT INTO recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam,execution_level) SELECT %s,%s,s.id,s.code,s.naam,s.niveau FROM processtap s WHERE s.id=%s",(ver,el[code],stap))
         con.execute("INSERT INTO recipe_formula(recipe_version_id,reference_quantity,reference_unit,reference_unit_id) VALUES (%s,1000,'kg',%s)",(ver,w_kg))
         con.execute("INSERT INTO recipe_lot_rule(recipe_version_id,nominal_batch_count,deviation_approval_required) VALUES (%s,3,true)",(ver,))
         con.execute("SET LOCAL session_replication_role = replica")
@@ -6789,6 +6789,18 @@ def main():
         val("SELECT work_release_confirmed(gen_random_uuid(),%s::uuid[],%s::uuid[],false,NULL,NULL,'fictief-f119')",(jg,jg))
         con.execute("RESET ROLE")
         ba,bb,bc=(val("SELECT batch_id FROM job_order WHERE id=%s",(j,)) for j in jg)
+        # 0196: use this explicit, freshly released fixture; never silently skip.
+        revision196=val("SELECT control_recipe_current_revision(%s)",(ba,))
+        step196=val("SELECT id FROM control_recipe_step WHERE revision_id=%s AND element_code='PH1'",(revision196,))
+        foreign196=val("SELECT id FROM control_recipe_step WHERE revision_id=control_recipe_current_revision(%s) AND element_code='PH1'",(bb,))
+        check("WP5.2b 0196 niveau bevroren bij werkvrijgave",val("SELECT execution_level FROM control_recipe_step WHERE id=%s",(step196,))=="batch")
+        before196=val("SELECT count(*) FROM stapregistratie")
+        check("WP5.2b selectie geeft uitsluitend volgende poging",val("SELECT control_recipe_occurrence_start_selection(%s,%s,%s)",(ba,revision196,step196))==1)
+        check("WP5.2b selectie maakt geen registratie",val("SELECT count(*) FROM stapregistratie")==before196)
+        select196="SELECT control_recipe_occurrence_start_selection(%s,%s,%s)"
+        d104(None,"WP5.2b startselectie verouderde revisie",select196,(ba,val("SELECT control_recipe_current_revision(%s)",(bb,)),step196),"ondertussen gewijzigd","40001")
+        d104(None,"WP5.2b startselectie vreemde stap",select196,(ba,revision196,foreign196),"Geen geldige batchtoepassing","23514")
+        d104("op1","WP5.2b startselectie directe operatoraanroep geweigerd",select196,(ba,revision196,step196),"permission denied","42501")
         nr=lambda b: val("SELECT batchnummer FROM batch WHERE id=%s",(b,))
         rt=con.execute("SELECT s.code,r.plek,r.required FROM batch_route(%s) r JOIN processtap s ON s.id=r.processtap_id ORDER BY r.plek",(ba,)).fetchall()
         check("F6-104-A01 batch met Control Recipe volgt de receptvolgorde, facultatieve fase zichtbaar",rt==[(st2code,1,True),(st1code,2,True),(st3code,3,False)],str(rt))
@@ -7068,22 +7080,6 @@ def main():
         faalt("WP5.2b startselectie onbekende batch","SELECT control_recipe_occurrence_start_selection(gen_random_uuid(),gen_random_uuid(),gen_random_uuid())",(),"Geen Control Recipe","23514")
         con.execute("ROLLBACK TO SAVEPOINT wp5196")
         con.execute("RELEASE SAVEPOINT wp5196")
-        targets=con.execute("""SELECT o.batch_id,o.revision_id,o.control_recipe_step_id
-            FROM control_recipe_step_occurrence o JOIN control_recipe_step s ON s.id=o.control_recipe_step_id
-            CROSS JOIN LATERAL control_recipe_occurrence_attempts(s.id) a
-            WHERE o.revision_id=control_recipe_current_revision(o.batch_id)
-              AND s.execution_level='batch' AND a.next_attempt IS NOT NULL LIMIT 1""").fetchall()
-        for batch,revision,step in targets:
-            before=val("SELECT count(*) FROM stapregistratie")
-            check("WP5.2b selectie geeft uitsluitend volgende poging",val("SELECT control_recipe_occurrence_start_selection(%s,%s,%s)",(batch,revision,step))==val("SELECT next_attempt FROM control_recipe_occurrence_attempts(%s)",(step,)))
-            check("WP5.2b selectie maakt geen registratie",val("SELECT count(*) FROM stapregistratie")==before)
-            for label,args,msg,state in (
-                ("verouderde revisie",(batch,None,step),"ondertussen gewijzigd","40001"),
-                ("vreemde stap",(batch,revision,None),"Geen geldige batchtoepassing","23514")):
-                con.execute("SAVEPOINT wp5196")
-                faalt("WP5.2b startselectie "+label,"SELECT control_recipe_occurrence_start_selection(%s,%s,%s)",args,msg,state)
-                con.execute("ROLLBACK TO SAVEPOINT wp5196")
-                con.execute("RELEASE SAVEPOINT wp5196")
     finally:
         con.execute("ROLLBACK")
 
