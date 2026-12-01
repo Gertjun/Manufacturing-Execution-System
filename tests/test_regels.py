@@ -6443,6 +6443,44 @@ def main():
             second.commit()
             check("F6-149-E05 na de keuze start de stap op de revisie met de keuze",
                   val("SELECT r.revision FROM control_recipe_execution_link l JOIN control_recipe_revision r ON r.id=l.revision_id WHERE l.stapregistratie_id=%s",(r3reg,))==6)
+        # 0197: real concurrent starts of the second, still dispatched F149 batch.
+        rev197=val("SELECT control_recipe_current_revision(%s)",(bb,))
+        step197=val("SELECT id FROM control_recipe_step WHERE revision_id=%s AND element_code='PH1'",(rev197,))
+        start197="SELECT control_recipe_occurrence_start(%s,%s,%s,%s,%s,%s)"
+        id197a,id197b=(val("SELECT gen_random_uuid()") for _ in range(2))
+        args197a=(bb,rev197,step197,pc,ops["op1"],id197a)
+        args197b=(bb,rev197,step197,pc,ops["op1"],id197b)
+        with psycopg.connect(DSN) as first, psycopg.connect(DSN) as second:
+            def bind197(c):
+                c.execute("SET search_path = fabriek")
+                c.execute("SET statement_timeout = '10s'")
+                c.execute("SELECT execution_bind_transaction(%s,%s)",(proof["op1"],u["op1"]))
+            bind197(first)
+            bind197(second)
+            check("WP5.2b 0197 eerste sessie start echte registratie",first.execute(start197,args197a).fetchone()[0]==id197a)
+            second.execute("SET lock_timeout = '500ms'")
+            try:
+                second.execute(start197,args197b)
+                check("WP5.2b 0197 tweede daadwerkelijke start wacht",False,"niet geblokkeerd")
+            except psycopg.errors.LockNotAvailable:
+                check("WP5.2b 0197 tweede daadwerkelijke start wacht",True)
+            second.rollback()
+            first.commit()
+            bind197(second)
+            second.execute("SET lock_timeout = '5s'")
+            try:
+                second.execute(start197,args197b)
+                check("WP5.2b 0197 dubbele start na commit geweigerd",False,"geen fout")
+            except psycopg.Error as exc:
+                check("WP5.2b 0197 dubbele start na commit geweigerd",exc.sqlstate=="40001",str(exc))
+            second.rollback()
+        check("WP5.2b 0197 precies een registratie bij concurrerende starts",val("SELECT count(*) FROM stapregistratie WHERE batch_id=%s AND processtap_id=%s",(bb,st1))==1)
+        check("WP5.2b 0197 verliezende start laat geen registratie achter",val("SELECT count(*) FROM stapregistratie WHERE id=%s",(id197b,))==0)
+        check("WP5.2b 0197 winnende start heeft exacte snapshot",val("""SELECT count(*) FROM control_recipe_execution_link l
+            JOIN control_recipe_execution_step e ON e.execution_link_id=l.id
+            JOIN control_recipe_step x ON x.id=e.control_recipe_step_id AND x.revision_id=l.revision_id
+            JOIN stapregistratie a ON a.id=l.stapregistratie_id
+            WHERE a.id=%s AND a.poging=1 AND x.procedural_element_id=(SELECT procedural_element_id FROM control_recipe_step WHERE id=%s)""",(id197a,step197))==1)
         # 0196: two independent transactions against the committed fictitious F149 batch.
         rev196=val("SELECT control_recipe_current_revision(%s)",(ba,))
         step196=val("SELECT id FROM control_recipe_step WHERE revision_id=%s AND element_code='PH3'",(rev196,))
