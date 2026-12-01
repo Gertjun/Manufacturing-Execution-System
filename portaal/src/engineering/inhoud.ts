@@ -125,16 +125,29 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
         const category=choice(available.map(c=>({id:c,label:categories[c]})),l?.category??"");
         const target=exact(l?.target_value),lower=exact(l?.lower_value),upper=exact(l?.upper_value);
         const scaling=choice([{id:"fixed",label:"Vast"},{id:"linear",label:"Lineair"}],l?.scaling??"fixed");
+        const uitleg=h("p",{class:"sub","aria-live":"polite"});
+        const onderLabel=h("span",{},"Ondergrens"),bovenLabel=h("span",{},"Bovengrens");
         function sync(){
+          const gekozen=available.includes(category.value as Category);
           const isTarget=category.value==="target";
-          target.disabled=!isTarget;target.required=isTarget;
-          lower.disabled=isTarget;upper.disabled=isTarget;
+          target.disabled=!gekozen||!isTarget;target.required=gekozen&&isTarget;
+          lower.disabled=!gekozen||isTarget;upper.disabled=!gekozen||isTarget;
           lower.required=false;upper.required=false;
+          const naam=gekozen?categories[category.value as Category]:"";
+          onderLabel.textContent=gekozen&&!isTarget?naam+" — ondergrens":"Ondergrens";
+          bovenLabel.textContent=gekozen&&!isTarget?naam+" — bovengrens":"Bovengrens";
+          uitleg.textContent=!gekozen?"Kies eerst een categorie; daarna worden de toepasselijke invoervelden beschikbaar.":
+            isTarget?"Gewenste waarde van de parameter. Dit is geen onder- of bovengrens.":
+            category.value==="process_limit"?"Procesgrenzen: toegestane proceswaarden, niet de statistische regelgrenzen.":
+            category.value==="specification_limit"?"Specificatiegrenzen: eisen aan het product of resultaat.":
+            category.value==="operating_tolerance"?"Bedrijfstolerantie: toegestane waarden binnen deze bedrijfsvoorwaarde.":
+            "Statistische beheersgrenzen: afzonderlijk vastgelegde statistische voorwaarden; geen productspecificatie.";
         }
         category.addEventListener("change",sync);sync();
         return save(l?"Voorwaarde wijzigen":"Voorwaarde toevoegen",[
-          field("Categorie",category),field("Doelwaarde",target),field("Ondergrens",lower),field("Bovengrens",upper),field("Schaling",scaling)
+          field("Categorie",category),uitleg,field("Doelwaarde",target),h("label",{},onderLabel,lower),h("label",{},bovenLabel,upper),field("Schaling",scaling)
         ],"parameter-limits",()=>{
+          if(!available.includes(category.value as Category))throw Error("Kies eerst een categorie.");
           const isTarget=category.value==="target";
           const lo=isTarget?null:decimalValue(lower),hi=isTarget?null:decimalValue(upper);
           if(!isTarget&&lo===null&&hi===null)throw Error("Geef ten minste één grens op.");
@@ -671,7 +684,7 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
             h("p",{},"Frequentie: "+p.frequency+" · Activiteit: "+p.responsible_activity+" · "+(p.required?"Verplicht":"Optioneel")+" · "+(p.critical?"Kritisch":"Niet kritisch")),
             editable?parameterForm(p):null,editable?remove("parameters",p.id,"Parameter "+p.code):null,
             h("h5",{},"Onafhankelijke voorwaarden"),
-            ...limits.map(l=>h("div",{},h("p",{},categories[l.category]+": "+(l.category==="target"?l.target_value:(l.lower_value??"—")+" tot "+(l.upper_value??"—"))+" · "+l.scaling),
+            ...limits.map(l=>h("div",{},h("p",{},categories[l.category]+": "+(l.category==="target"?"Doelwaarde "+l.target_value:"Ondergrens "+(l.lower_value??"—")+" · Bovengrens "+(l.upper_value??"—"))+" · "+(p.unit??"geen eenheid")+" · "+l.scaling),
               editable?limitForm(p,l):null,editable?remove("parameter-limits",l.id,categories[l.category]):null)),
             editable&&numeric(p.data_type)&&limits.length<5?limitForm(p):null);
         }),

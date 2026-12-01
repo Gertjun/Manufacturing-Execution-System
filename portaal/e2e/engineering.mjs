@@ -241,6 +241,26 @@ try {
   await linkedRecipe.getByRole("button",{name:"Receptinhoud laden / vernieuwen",exact:true}).click();
   await linkedRecipe.getByText("Wijzigingsteller: "+changeNo+" · Concept",{exact:true}).waitFor();
   await linkedRecipe.getByText("E2E-149-I: niet aanpasbaar",{exact:true}).waitFor();
+  // W46-02: zonder categorie geen invoer; grenssoort expliciet zichtbaar.
+  const parSummary=linkedRecipe.locator("summary").filter({hasText:/^E2E-149-DRUK — Druk$/});
+  await parSummary.click();
+  const parDetails=parSummary.locator("..");
+  const limitSummary=parDetails.locator("summary").filter({hasText:/^Voorwaarde toevoegen$/});
+  await limitSummary.click();
+  const limitForm=limitSummary.locator("..").locator("form");
+  assert.equal(await limitForm.getByLabel("Doelwaarde",{exact:true}).isEnabled(),false);
+  assert.equal(await limitForm.getByLabel("Ondergrens",{exact:true}).isEnabled(),false);
+  assert.equal(await limitForm.getByLabel("Bovengrens",{exact:true}).isEnabled(),false);
+  await limitForm.getByText("Kies eerst een categorie; daarna worden de toepasselijke invoervelden beschikbaar.",{exact:true}).waitFor();
+  await limitForm.getByLabel("Categorie",{exact:true}).selectOption("process_limit");
+  assert.equal(await limitForm.getByLabel("Procesgrens — ondergrens",{exact:true}).isEnabled(),true);
+  assert.equal(await limitForm.getByLabel("Procesgrens — bovengrens",{exact:true}).isEnabled(),true);
+  assert.equal(await limitForm.getByLabel("Doelwaarde",{exact:true}).isEnabled(),false);
+  await limitForm.getByText("Procesgrenzen: toegestane proceswaarden, niet de statistische regelgrenzen.",{exact:true}).waitFor();
+  await limitForm.getByLabel("Categorie",{exact:true}).selectOption("specification_limit");
+  await limitForm.getByLabel("Specificatiegrens — ondergrens",{exact:true}).waitFor();
+  await limitSummary.click();
+  await parSummary.click();
   const [adjResponse]=await Promise.all([
     page.waitForResponse(r=>r.request().method()==="PUT"&&new URL(r.url()).pathname===releaseBase+"/execution-options/instructions/"+optIns.id),
     linkedRecipe.getByRole("button",{name:"Aanpasbaar maken",exact:true}).click()
