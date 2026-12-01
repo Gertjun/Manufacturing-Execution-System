@@ -6948,6 +6948,13 @@ def main():
         con.execute("ROLLBACK")
         con.execute("RESET ROLE")
 
+    print("\nWP5.2b (0189): afgeleide toepassingsidentiteit")
+    check("WP5.2b geen directe runtimelezing identiteit",not val("SELECT has_table_privilege('mes_app','fabriek.control_recipe_step_occurrence','SELECT')"))
+    check("WP5.2b geen directe runtimelezing historische koppeling",not val("SELECT has_table_privilege('mes_app','fabriek.control_recipe_execution_occurrence','SELECT')"))
+    check("WP5.2b alle bestaande uitvoeringslinks vertegenwoordigd",val("SELECT count(*) FROM control_recipe_execution_occurrence")==val("SELECT count(*) FROM control_recipe_execution_link"))
+    check("WP5.2b geen identiteit bij onzekere koppeling",val("SELECT count(*) FROM control_recipe_execution_occurrence WHERE resolution<>'resolved' AND (occurrence_id IS NOT NULL OR control_recipe_step_id IS NOT NULL)")==0)
+    check("WP5.2b resolved altijd exact één kandidaat",val("SELECT count(*) FROM control_recipe_execution_occurrence WHERE resolution='resolved' AND (candidate_count<>1 OR occurrence_id IS NULL OR control_recipe_step_id IS NULL)")==0)
+
     fout = [r for r in resultaten if not r[1]]
     print(f"\n{len(resultaten) - len(fout)} van {len(resultaten)} controles geslaagd")
     sys.exit(1 if fout else 0)
