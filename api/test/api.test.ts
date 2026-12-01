@@ -131,6 +131,41 @@ after(async () => {
   if (beheerDb) await beheerDb.end();
 });
 
+describe("W46-03-A standaard MES-demoautorisaties", () => {
+  test("werkelijke demoaccounts zonder tijdelijke grants: middelen en security gescheiden", async () => {
+    const matrix = [
+      ["mes.maintenance", true, true, false, false],
+      ["mes.security.a", false, false, true, false],
+      ["mes.security.b", false, false, false, false],
+      ["mes.system", false, false, false, true],
+      ["mes.operator", false, false, false, false],
+      ["mes.planner", false, false, false, false],
+    ] as const;
+    for (const [name, catalog, status, scope, accounts] of matrix) {
+      const token = await login(name);
+      const p = await verzoek("GET", "/auth/permissions", token);
+      assert.equal(p.status, 200, name);
+      assert.equal(p.body.resourceCatalog, catalog, name);
+      assert.equal(p.body.resourceStatus, status, name);
+      assert.equal(p.body.global.includes("resource.scope.manage"), scope, name);
+      assert.equal(p.body.global.includes("account.manage"), accounts, name);
+      for (const [path, allowed] of [
+        ["/resources/", catalog],
+        ["/resources/capabilities", catalog],
+        ["/resources/workstations", catalog],
+        ["/resources/statuses", status],
+        ["/resources/scopes", scope],
+        ["/beheer/gebruikers", accounts],
+      ] as const) {
+        const response = await verzoek("GET", path, token);
+        assert.equal(response.status, allowed ? 200 : 403, name + " " + path + " " + JSON.stringify(response.body));
+      }
+      assert.equal(p.body.global.includes("dispatch.release"), false, name);
+      assert.equal(p.body.global.includes("recipe.release"), false, name);
+    }
+  });
+});
+
 describe("D24 effectieve runtime-rechten", () => {
   test("database-eigenaar wordt geweigerd", async () => {
     await assert.rejects(controleerRuntimeRechten(beheerDb), /beperkte MES-databasegebruiker/);

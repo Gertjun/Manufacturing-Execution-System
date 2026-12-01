@@ -14,6 +14,8 @@ Je houdt de middelen van de fabriek bij in het portaal **Maintenance**: de hiër
 | Eigenschappen definiëren, waarden vastleggen en een eigenschap als technische capaciteit aanwijzen | Recepten, planning of werkvrijgave wijzigen |
 | Technische status vastleggen (beschikbaar / geblokkeerd) en middelstilstand melden en afsluiten | Een geblokkeerd middel "even" vrijgeven zonder technische reden |
 
+De primaire rol Maintenance Technician alleen is niet voldoende voor catalogus- en statusbeheer. Daarvoor zijn de afzonderlijke rollen Resource Catalog Manager en Resource Status Manager nodig, met passende scope. De nieuwe fictieve bootstrap bevat deze voor mes.maintenance (W46-03-A; technische validatie nog open). Scopemapping geeft geen recht op middelenbeheer; technisch accountbeheer staat hier los van.
+
 Alleen lezen is er ook: technische status en stilstand zijn zichtbaar voor wie die leesrechten heeft (D118).
 
 ## Voorbereiding

@@ -30,12 +30,14 @@ Uitsluitend voor de nieuwe fictieve database: alle onderstaande persoonlijke MES
 | `mes.eng.approver` | Engineering-beoordelaar |
 | `mes.quality` | Kwaliteitsmedewerker |
 | `mes.quality.approver` | Kwaliteitsbeoordelaar |
-| `mes.maintenance` | Onderhoudsmedewerker |
+| `mes.maintenance` | Onderhoudsmedewerker, middelenbeheer en technische status |
 | `mes.system` | Technisch beheer |
-| `mes.security.a` | Autorisatiebeheer A |
+| `mes.security.a` | Autorisatiebeheer A, scopemapping middelen |
 | `mes.security.b` | Autorisatiebeheer B |
 | `mes.analyst` | Analist |
 | `mes.display` | Stilstanddisplay |
+
+**Fase 6.1 (kandidaat):** de aanvullende middelenrechten gelden bij nieuw opgebouwde fictieve testdata. Security B behoudt de onafhankelijke securityrol zonder scopemapping of technisch accountbeheer. Het persoonlijke securitykanaal vereist afzonderlijke IT-inrichting en geverifieerde TLS (zie docs/SERVER.md in de repository); het lokale pakket levert die niet standaard. Voor bestaande praktijkdata is de veilige herstelprocedure nog niet gevalideerd. Gebruik niet TESTDATA OPNIEUW om ontbrekende rechten te herstellen.
 
 ## Wat je kunt uitproberen
 
