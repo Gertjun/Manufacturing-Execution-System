@@ -6253,7 +6253,7 @@ def main():
             ins[code]=val("INSERT INTO recipe_instruction(recipe_version_id,procedural_element_id,code,position,instruction_text,confirmation_required) VALUES (%s,%s,%s,%s,%s,false) RETURNING id",(ver,el[ph],code,pos,"Fictieve instructie "+code))
         preq=val("INSERT INTO recipe_personnel_requirement(recipe_version_id,procedural_element_id,code,qualification_code,required_count,qualification_description) VALUES (%s,%s,'Q-PERS','F149-PERS',1,'Fictieve kwalificatie persen') RETURNING id",(ver,el["PH2"]))
         for ph,stap in (("PH1",st1),("PH2",st2),("PH3",st3)):
-            con.execute("INSERT INTO recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam) SELECT %s,%s,s.id,s.code,s.naam FROM processtap s WHERE s.id=%s",(ver,el[ph],stap))
+            con.execute("INSERT INTO recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam,execution_level) SELECT %s,%s,s.id,s.code,s.naam,s.niveau FROM processtap s WHERE s.id=%s",(ver,el[ph],stap))
         for code in par:
             con.execute("""INSERT INTO recipe_parameter_binding(recipe_version_id,parameter_id,veld_id,veld_processtap_id,veld_code,veld_naam,veld_soort,veld_eenheid,veld_decimalen)
                            SELECT %s,%s,f.id,f.processtap_id,f.code,f.naam,f.soort,f.eenheid,f.decimalen FROM veld f WHERE f.id=%s""",(ver,par[code],velden[code]))
@@ -6443,6 +6443,36 @@ def main():
             second.commit()
             check("F6-149-E05 na de keuze start de stap op de revisie met de keuze",
                   val("SELECT r.revision FROM control_recipe_execution_link l JOIN control_recipe_revision r ON r.id=l.revision_id WHERE l.stapregistratie_id=%s",(r3reg,))==6)
+        # 0196: two independent transactions against the committed fictitious F149 batch.
+        rev196=val("SELECT control_recipe_current_revision(%s)",(ba,))
+        step196=val("SELECT id FROM control_recipe_step WHERE revision_id=%s AND element_code='PH3'",(rev196,))
+        select196="SELECT control_recipe_occurrence_start_selection(%s,%s,%s)"
+        args196=(ba,rev196,step196)
+        with psycopg.connect(DSN) as first, psycopg.connect(DSN) as second:
+            for c in (first,second):
+                c.execute("SET search_path = fabriek")
+                c.execute("SET statement_timeout = '10s'")
+            check("WP5.2b 0196 eerste sessie selecteert poging 2",first.execute(select196,args196).fetchone()[0]==2)
+            second.execute("SET lock_timeout = '500ms'")
+            try:
+                second.execute(select196,args196)
+                check("WP5.2b 0196 tweede selectie wacht op transactieslot",False,"niet geblokkeerd")
+            except psycopg.errors.LockNotAvailable:
+                check("WP5.2b 0196 tweede selectie wacht op transactieslot",True)
+            second.rollback()
+            first.commit()
+            second.execute("SET search_path = fabriek")
+            second.execute("SET statement_timeout = '10s'")
+            second.execute("SET lock_timeout = '5s'")
+            check("WP5.2b 0196 selectie na vrijgave slot geeft zelfde poging zonder insert",second.execute(select196,args196).fetchone()[0]==2)
+            second.rollback()
+            first.execute("SET search_path = fabriek")
+            first.execute(select196,args196)
+            first.rollback()
+            second.execute("SET search_path = fabriek")
+            second.execute("SET statement_timeout = '10s'")
+            check("WP5.2b 0196 rollback geeft transactieslot vrij",second.execute(select196,args196).fetchone()[0]==2)
+            second.rollback()
     finally:
         if not committed: con.execute("ROLLBACK")
         con.execute("RESET ROLE")
