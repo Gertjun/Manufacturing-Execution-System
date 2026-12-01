@@ -6861,6 +6861,65 @@ def main():
         con.execute("ROLLBACK")
         con.execute("RESET ROLE")
 
+    print("\nWP3 (0187): persoonlijke atomaire receptduplicatie")
+    con.execute("BEGIN")
+    try:
+        pa = val("SELECT id FROM product WHERE code='PRD-A'")
+        pb = val("SELECT id FROM product WHERE code='PRD-B'")
+        actor = val("INSERT INTO gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES ('dup.scoped','analist',wachtwoord_hash('test-dup')) RETURNING id")
+        con.execute("INSERT INTO authorization_grant(user_id,role_code,product_id) VALUES (%s,'process_engineer',%s)",(actor,pa))
+        rid = val("INSERT INTO master_recipe(product_id,code,created_by) VALUES (%s,'DUP-SOURCE',%s) RETURNING id",(pa,actor))
+        src = val("INSERT INTO master_recipe_version(master_recipe_id,revision,name,created_by) VALUES (%s,1,'Bron',%s) RETURNING id",(rid,actor))
+        other = val("INSERT INTO master_recipe(product_id,code,created_by) VALUES (%s,'DUP-OTHER',%s) RETURNING id",(pb,actor))
+        other_v = val("INSERT INTO master_recipe_version(master_recipe_id,revision,name,created_by) VALUES (%s,1,'Andere scope',%s) RETURNING id",(other,actor))
+        def dup_elem(parent,pk,kind,code,pos):
+            return val("INSERT INTO recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING id",(src,parent,pk,kind,code,code,pos))
+        root=dup_elem(None,None,'procedure','ROOT',1)
+        unit=dup_elem(root,'procedure','unit_procedure','UNIT',1)
+        op=dup_elem(unit,'unit_procedure','operation','OP',1)
+        ph1=dup_elem(op,'operation','phase','P1',1)
+        ph2=dup_elem(op,'operation','phase','P2',2)
+        con.execute("INSERT INTO recipe_dependency(recipe_version_id,predecessor_id,successor_id) VALUES (%s,%s,%s)",(src,ph1,ph2))
+        con.execute("INSERT INTO recipe_lot_rule(recipe_version_id,nominal_batch_count,deviation_approval_required) VALUES (%s,6,true)",(src,))
+        before=val("SELECT recipe_review_snapshot(%s)",(src,))
+        call="SELECT recipe_duplicate(%s,%s,%s,%s,%s,%s)"
+        def dup_fail(label,args,msg,state):
+            con.execute("SAVEPOINT dup_guard")
+            faalt(label,call,args,msg,state)
+            con.execute("ROLLBACK TO SAVEPOINT dup_guard")
+            con.execute("RELEASE SAVEPOINT dup_guard")
+        con.execute("SET LOCAL ROLE mes_app")
+        proof=val("SELECT session_proof FROM execution_session_login('dup.scoped','test-dup',NULL)")
+        con.execute("SELECT set_config('fabriek.execution_proof',%s,true)",(proof,))
+        dup_fail("WP3 stale bron", (src,99,'DUP-STALE',None,'Kopie',''),"ondertussen gewijzigd","40001")
+        dup_fail("WP3 verkeerde productscope",(other_v,0,'DUP-DENIED',None,'Kopie',''),"MES-receptbevoegdheid","42501")
+        dup_fail("WP3 dubbele code",(src,0,'DUP-SOURCE',None,'Kopie',''),"duplicate","23505")
+        dup_fail("WP3 stale laatste revisie",(src,0,None,2,'Kopie',''),"revisie is gewijzigd","40001")
+        a=val(call,(src,0,'DUP-NEW',None,'Kopie',''))
+        b=val(call,(src,0,None,1,'Revisie',''))
+        origin=val("SELECT recipe_duplication_source(%s)",(a["id"],))
+        check("WP3 persoonlijke herkomst",origin["source_version_id"]==str(src) and origin["source_change_no"]==0 and origin["copied_by"]==str(actor))
+        con.execute("RESET ROLE")
+        for target in (a["id"],b["id"]):
+            check("WP3 uitsluitend nieuw concept",one("SELECT lifecycle_status,change_no FROM master_recipe_version WHERE id=%s",(target,))==('draft',1))
+            check("WP3 nieuwe boomidentiteiten",val("SELECT count(*) FROM recipe_procedural_element WHERE recipe_version_id=%s AND id NOT IN (SELECT id FROM recipe_procedural_element WHERE recipe_version_id=%s)",(target,src))==5)
+            check("WP3 interne edge correct",val("""SELECT count(*) FROM recipe_dependency d
+                JOIN recipe_procedural_element a ON a.id=d.predecessor_id
+                JOIN recipe_procedural_element b ON b.id=d.successor_id
+                WHERE d.recipe_version_id=%s AND a.recipe_version_id=d.recipe_version_id
+                AND b.recipe_version_id=d.recipe_version_id AND a.code='P1' AND b.code='P2'""",(target,))==1)
+            check("WP3 lotnorm behouden",val("SELECT nominal_batch_count FROM recipe_lot_rule WHERE recipe_version_id=%s",(target,))==6)
+            check("WP3 geen MOC-dossier",val("SELECT count(*) FROM recipe_change_request WHERE recipe_version_id=%s",(target,))==0)
+            check("WP3 persoonlijk auditspoor",val("SELECT count(*) FROM config_log WHERE tabel='master_recipe_version' AND record_id=%s AND actor_origin='personal' AND actor_user_id=%s",(target,actor))>=1)
+        check("WP3 nieuwe identiteit en revisie",a["recipe_id"]!=str(rid) and b["recipe_id"]==str(rid) and val("SELECT revision FROM master_recipe_version WHERE id=%s",(b["id"],))==2)
+        check("WP3 bron onveranderd",val("SELECT recipe_review_snapshot(%s)",(src,))==before)
+        check("WP3 geweigerde kopieën niet aangemaakt",val("SELECT count(*) FROM master_recipe WHERE code IN ('DUP-STALE','DUP-DENIED')")==0)
+        check("WP3 geen directe app-schrijfbevoegdheid",not val("SELECT has_table_privilege('mes_app','fabriek.recipe_duplication_origin','INSERT')"))
+        check("WP3 herkomst onveranderlijk",not val("SELECT has_table_privilege('mes_app','fabriek.recipe_duplication_origin','UPDATE')"))
+    finally:
+        con.execute("ROLLBACK")
+        con.execute("RESET ROLE")
+
     fout = [r for r in resultaten if not r[1]]
     print(f"\n{len(resultaten) - len(fout)} van {len(resultaten)} controles geslaagd")
     sys.exit(1 if fout else 0)
