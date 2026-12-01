@@ -32,3 +32,49 @@ ISA-88 onderscheidt procedure, unit procedure, operation en phase, Master Recipe
 | WP5.5 | Integrale regressie en fysieke hertest | SQL/API/Chrome/offline, planning/kwaliteit/lot, Windows upgrade 0186, W46-02 en W46-10 |
 
 Geen nieuwe schemawijziging in deze ontwerpcommit. Nog open: volledige call-site-inventarisatie, exacte migratiestrategie voor bestaande CR/lotrecords, lotgrensbron per veld en concrete API-/UI-contracten. Geen fase 7 of 9 vooruitbouwen, geen reset, merge of release.
+
+## WP5.1 — Uitvoeringsidentiteit en migratiecontract
+
+Broninventarisatie op `583fe927d57dc41b421c3b8b550cb6063446464d`. Uitbreiding van het voorstel, geen runtimebewijs.
+
+### Identiteiten en relaties
+
+| Object | Sleutel en invariant |
+|---|---|
+| Processtapdefinitie | Bestaande processtap.id; veld en werkstationreferenties blijven op definitieniveau. Legacy niveau en is_lot_stap blijven voor oude route beschikbaar. |
+| MBR-toepassing | Bestaande recipe_procedural_element.id van een phase, met recipe_step_binding en expliciet uitvoeringsniveau. Geen tweede concurrerende fase-identiteit. De procedurevolgorde is versiegebonden. |
+| CR-toepassing | Bestaande control_recipe_step.id is de concrete momentopname per CR-revisie; procedural_element_id blijft de logische identiteit binnen dezelfde batch over CR-revisies heen. Bevries positie, niveau en functie; geen nieuwe ID bij een poging binnen dezelfde toepassing. |
+| Lot-toepassing | Afzonderlijke onveranderlijke identiteit per lot en bevroren lotprocedure; herkomst naar MBR-toepassing en vastgelegde bronrevisies. Niet één willekeurige batch als autoritatieve lotprocedure kiezen. |
+| Uitvoeringsregistratie | Bestaande stapregistratie.id blijft de registratiesleutel. Nieuwe MES-registraties dragen toepassingsidentiteit, exacte CR-/lotbaseline en poging; combinatie batch/lot + logische toepassing + poging uniek. De huidige unieke indexen op processtap_id, batch_id/lot_id en poging blijven voor legacy gelden. |
+| Waarde | Bestaande waarde.stapregistratie_id + veld_id blijft geschikt; de registratie bepaalt de toepassing. CR-parameterselectie moet daarnaast fasegebonden zijn. |
+
+### Afhankelijkhedenmatrix (eerste broninventarisatie)
+
+| Bron | Huidige koppeling | Vereiste wijziging en negatieve test |
+|---|---|---|
+| 0001, 0018, 0021 | processtap.niveau, product_stap PK, stapreg_uniek_batch/lot, herbewerking, batch_stap_gedaan | Legacy apart houden; herhaling PS3 met twee toepassingen niet verwarren met poging 2. |
+| 0172–0174, 0181, 0187 | fasebinding, unieke veldbinding per recept, vrijgaveblokkades, snapshots, duplicatie | Veld per fase; herhaalde toepassing remappen bij duplicatie; vrijgave weigert ambigu veld zonder fase. |
+| 0175–0176, 0179 | CR-derivatie, startkopie, wijzigingskopie en execution_link op revisie | Exacte toepassing vastleggen en bij alle baselinekopieën behouden; wijziging toekomstige toepassing mag eerdere toepassing niet wijzigen. |
+| 0180 | control_recipe_field en control_recipe_registration selecteren op revision_id/veld_id | Geen eerste-willekeurige match; meting en correctie houden eigen toepassingscontext. |
+| 0183–0184 | instructies, equipment, kwalificatie en offline werkpakket op processtap | Toets alleen betreffende toepassing plus geldige voorouders; geen samenvoeging van twee PS3-fasen. |
+| 0185 | batch_route groepeert op processtap; lotroute bewaard maar niet afgedwongen | Afzonderlijke routeposities en expliciet niveau; lotroute uit bevroren bron, routewijziging heeft geen effect. |
+| API registraties.ts | POST stapcode + batch/lot, replay controleert code en eigenaar | Nieuwe toepassings-ID en baselinecontext; replay met dezelfde UUID maar andere toepassing weigeren; oude client alleen bij ondubbelzinnige compatibiliteit. |
+| API werkvoorraad/config/planning/beheer | stapcode, globale stapniveaus, productroute, capaciteitsgroepering | Werkstation mag groeperen op definitie, maar uitvoerbare items en planning behouden toepassings-ID; stamdata niet als uitvoeringsbron. |
+| API lots/batches/keuringen/certificaat | stapcode, actuele route en veldconfiguratie | Historie en kwaliteitsbesluit aan registratie; certificaat selecteert expliciet aangewezen toepassingskenmerk, niet stil laatste meting per veld. |
+| invoer werk.ts, registratie.ts, werkpakket.ts, wachtrij.ts | stapcode en batchnummer, offline find op stapcode | Cache-/pakketversie verhogen; oude wachtrij behouden, bij ambiguïteit conflict, geen automatische herschrijving. |
+| tests/test_regels.py, api/test, portaal/invoer e2e | bestaande SQL/API/Chrome keten | Bestaande regressies behouden, uitbreiden met herhaling, lotniveau, rework, offline en historische upgrade. |
+
+### Historische migratie en uitrolpoorten
+
+- Geen UPDATE van bestaande stapregistratie, waarde, vrijgave- of CR-baselines om historische feiten te reconstrueren. Indien nodig afzonderlijke onveranderlijke herkomstkoppeling met expliciet onderscheid tussen bewezen en onbekend. Bestaande CR-link levert revisie; alleen bij exact één toepassingsmatch kan afgeleide koppeling als zodanig worden getoond. Historisch niveau uitsluitend uit bewijs, niet zonder meer actuele stamdata.
+- Historische afgeronde registraties en certificaten blijven leesbaar met hun oorspronkelijke semantiek; bestaande open uitvoeringen blijven in compatibiliteitsmodus zolang geen gecontroleerde overgang is aangetoond. Nieuwe MES-uitvoering op het nieuwe contract mag niet terugvallen op legacy bij ontbrekende identiteit.
+- Nieuwe functionaliteit pas activeren als DB, API en invoerscherm gezamenlijk gereed zijn. Geen tussentijdse release met alleen versoepelde unieke indexen. Eerst schema-/contracttest, dan verticale keten van vrijgave tot registratie en afronding, daarna lotroute, offline en kwaliteit.
+- Bij gemengde batchrevisies voor een lot: vergelijk semantische lotprocedure en vereisten (niet UUID's van verschillende revisies). Afwijking blokkeert tenzij gecontroleerde besluitvorming is ontworpen; geen impliciete compatibiliteit.
+- Lotgrenzen: per parameter expliciete grondslag. Voor gewichtsgrenzen eerst vaststellen welke werkelijke massa of aantal de receptregel vereist; een numerieke waarde van 1520–1760 kg is geen bewijs dat een lineaire regel is bedoeld. Geen automatische schaalregel afleiden uit bestaande grenswaarden.
+- Certificaat: huidige query kiest DISTINCT ON eigenaar en laatste poging voor een veld, filtert op actuele route en gebruikt soms actuele grenzen. Bij herhaalde toepassing moet vooraf een expliciet certificaatkenmerk aan de toepassingsidentiteit gekoppeld zijn. Historische certificaatinhoud niet opnieuw interpreteren. Onbekende selectie bij nieuwe route blokkeert certificaatgeneratie in plaats van willekeurige keuze.
+
+### Eerste technische acceptatiegevallen
+
+WP5-A01 legacy upgrade 0186/0187 behoudt aantallen en hashes van registraties, waarden, CR-baselines en besluiten; onbekende historische mapping blijft zichtbaar. A02 PS3–PS9–PS3 levert twee afzonderlijke PS3-registraties met poging 1. A03 rework op eerste PS3 heeft eigen poging en maakt latere toepassingsvoortgang opnieuw te beoordelen. A04 dezelfde velddefinitie krijgt twee verschillende receptgrenzen; meting gebruikt eigen toepassing. A05 PS14 is batch in recept A en lot in B. A06 wijziging productroute na vrijgave en na lotvorming verandert bevroren uitvoering niet. A07 stale en vreemde toepassings-ID, onjuiste scope en replay met afwijkende toepassing worden geweigerd. A08 offline pakket en replay bewaren toepassing/baseline; oude ambigue opdracht wordt conflict. A09 lotnorm 4, werkelijk 3: expliciet geregelde lotgrens; vaste parameter blijft gelijk. A10 certificaat kiest uitsluitend de aangewezen toepassing. A11 receptduplicatie remapt identiteit, zonder vrijgave of historie. A12 instructie-, middelen-, kwalificatie- en wijzigingscontrole blijft per toepassing werken.
+
+Open vóór eerste implementatie: volledige actuele SQL-functiedefinities (latere migraties kunnen oudere overschrijven), exacte lotprocedurebron voor bestaande work requests, compatibiliteitsbeleid voor open historische uitvoeringen en keuze van eerste verticale implementatieslice. Geen database- of applicatiecode gewijzigd.
