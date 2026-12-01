@@ -91,6 +91,63 @@ curl -fsS localhost:3000/beheer/server -H "authorization: Bearer $TOK" | grep -q
 stopApp
 pgDraait && fout "database draait nog na Ctrl+C"
 
+# W46-03-A: simuleer de oorspronkelijke 23-grant fixture zonder andere data
+# te wijzigen. Het echte herstel mag uitsluitend de drie extra grants toevoegen.
+demoBewijs() {
+  node --input-type=commonjs - "$1" <<'JS'
+const fs=require("node:fs");
+const {Client}=require("./server/node_modules/pg");
+const assert=require("node:assert/strict");
+const mode=process.argv[2];
+const extra=["resource_catalog_manager","resource_status_manager","resource_scope_administrator"];
+(async()=>{
+ const i=JSON.parse(fs.readFileSync("instellingen.json","utf8"));
+ const c=new Client(i.beheerDb); await c.connect();
+ try {
+  if(mode==="verwijder"){
+   const x=await c.query("DELETE FROM fabriek.authorization_grant WHERE role_code=ANY($1)",[extra]);
+   assert.equal(x.rowCount,3);
+  }
+  const {rows:[g]}=await c.query("SELECT count(*)::int AS n FROM fabriek.authorization_grant WHERE role_code=ANY($1)",[extra]);
+  assert.equal(g.n,mode==="hersteld"?3:0);
+  if(mode==="hersteld"){
+   const {rows}=await c.query("SELECT u.gebruikersnaam,a.role_code FROM fabriek.authorization_grant a JOIN fabriek.gebruiker u ON u.id=a.user_id WHERE a.role_code=ANY($1) ORDER BY u.gebruikersnaam,a.role_code",[extra]);
+   assert.deepEqual(rows,[{gebruikersnaam:"mes.maintenance",role_code:"resource_catalog_manager"},{gebruikersnaam:"mes.maintenance",role_code:"resource_status_manager"},{gebruikersnaam:"mes.security.a",role_code:"resource_scope_administrator"}]);
+   const {rowCount}=await c.query("SELECT 1 FROM fabriek.onderhoud_log WHERE soort='herstel' AND gelukt AND melding LIKE 'W46-03-A eigenaarcorrectie fictieve fixture:%'");
+   assert.ok(rowCount>=1);
+  }
+  const bewijs={};
+  for(const t of ["batch","lot","recipe_version","gebruiker","operator"]){
+   const {rows:[r]}=await c.query("SELECT count(*)::int AS n,md5(string_agg(to_jsonb(x)::text,',' ORDER BY id)) AS hash FROM fabriek."+t+" x");
+   bewijs[t]=r;
+  }
+  const {rows:[r]}=await c.query("SELECT count(*)::int AS n,md5(string_agg(to_jsonb(x)::text,',' ORDER BY id)) AS hash FROM fabriek.authorization_grant x WHERE NOT(role_code=ANY($1))",[extra]);
+  bewijs.basisgrants=r;
+  console.log(JSON.stringify(bewijs));
+ }finally{await c.end();}
+})().catch(e=>{console.error(e.message);process.exitCode=1;});
+JS
+}
+start
+DEMO_VOOR=$(demoBewijs verwijder) || fout "oorspronkelijke demo-grants simuleren"
+if printf 'FICTIEVE W46\n' | node opstarten.mjs --demo-grants-herstellen --geen-browser >/tmp/demoherstel.log 2>&1; then fout "herstel op draaiende database toegestaan"; fi
+curl -sf localhost:3000/gezondheid >/dev/null || fout "geweigerde herstelpoging heeft de server gestopt"
+stopApp
+start
+[ "$(demoBewijs ontbrekend)" = "$DEMO_VOOR" ] || fout "normale start wijzigt demo-grants of praktijkdata"
+stopApp
+if printf 'NEE\n' | node opstarten.mjs --demo-grants-herstellen --geen-browser >/tmp/demoherstel.log 2>&1; then fout "herstel zonder bevestiging toegestaan"; fi
+pgDraait && fout "geweigerd demoherstel laat database draaien"
+printf 'FICTIEVE W46\n' | node opstarten.mjs --demo-grants-herstellen --geen-browser >/tmp/demoherstel.log 2>&1 || { cat /tmp/demoherstel.log; fout "demoherstel mislukt"; }
+pgDraait && fout "demoherstel laat database draaien"
+grep -q "3 vaste grants toegevoegd" /tmp/demoherstel.log || fout "demoherstel mist drie grants"
+start
+[ "$(demoBewijs hersteld)" = "$DEMO_VOOR" ] || fout "praktijkdata of bestaande basisgrants gewijzigd"
+stopApp
+printf 'FICTIEVE W46\n' | node opstarten.mjs --demo-grants-herstellen --geen-browser >/tmp/demoherstel.log 2>&1 || fout "herhaalde controle mislukt"
+grep -q "0 vaste grants toegevoegd" /tmp/demoherstel.log || fout "demoherstel is niet idempotent"
+pgDraait && fout "herhaalde demoherstelcontrole laat database draaien"
+
 # Simuleer de oude pakketconfiguratie op een kopie van de fictieve database:
 # authenticatie en instellingen zijn legacy; schema blijft 0086.
 # Leg vóór en na de omzetting alle batch-ID's en nummers vast.

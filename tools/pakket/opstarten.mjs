@@ -76,7 +76,7 @@ function tijdstempel(d = new Date()) {
 /** Back-up = kopie van de databasemap terwijl PostgreSQL uit staat. Bewaart de laatste 5. */
 function maakBackup() {
   mkdirSync(BACKUPS, { recursive: true });
-  const naam = `backup_${tijdstempel()}${VERSIE ? `_v${VERSIE}` : ""}`;
+  const naam = `backup_${tijdstempel()}${VERSIE ? `_v${VERSIE}` : ""}${demoHerstel ? "_w46_"+randomBytes(8).toString("hex") : ""}`;
   const start = new Date();
   cpSync(PGDATA, join(BACKUPS, naam), { recursive: true, filter: (bron) => !/postmaster\.(pid|opts)$/.test(bron) });
   const lijst = readdirSync(BACKUPS).filter((f) => f.startsWith("backup_")).sort().reverse();
@@ -101,8 +101,9 @@ function startPostgres(poort) {
 
 let inst = null;
 let gestopt = false;
+let demoHerstelGestart = false;
 function stopPostgres() {
-  if (gestopt || !heeftIngebouwd || !inst?.db?.ingebouwd) return;
+  if (gestopt || !heeftIngebouwd || !inst?.db?.ingebouwd || (demoHerstel && !demoHerstelGestart)) return;
   gestopt = true;
   if (draaitPostgres()) {
     console.log("\nDatabase netjes afsluiten …");
@@ -147,6 +148,7 @@ async function leesInstellingen() {
   return { db, poort: 3000, adres: "127.0.0.1", jwtGeheim: randomBytes(32).toString("hex") };
 }
 
+if (demoHerstel && (!heeftIngebouwd || !existsSync(INSTELLINGEN))) stop("Demoherstel vereist het bestaande lokale pakket en instellingen.json.");
 inst = await leesInstellingen();
 const ingebouwd = !!inst.db.ingebouwd;
 // Oude instellingen bevatten de beheerlogin in db. Behoud die voor onderhoud,
@@ -235,6 +237,7 @@ if (ingebouwd) {
     backupVoorLog = maakBackup();
     beveiligCluster();
     startPostgres(inst.db.port);
+    if (demoHerstel) demoHerstelGestart = true;
   }
 }
 
