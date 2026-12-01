@@ -5,7 +5,7 @@ SET search_path = fabriek, public;
 ALTER TABLE recipe_step_binding ADD COLUMN execution_level text
     CHECK (execution_level IN ('batch','lot'));
 ALTER TABLE control_recipe_step ADD COLUMN execution_level text
-    CHECK (execution_level IN ('batch','lot') AND processtap_id IS NOT NULL);
+    CHECK (execution_level IS NULL OR (execution_level IN ('batch','lot') AND processtap_id IS NOT NULL));
 COMMENT ON COLUMN recipe_step_binding.execution_level IS
 'Vastgelegd batch- of lotniveau van de recepttoepassing; NULL = historisch niet vastgelegd.';
 COMMENT ON COLUMN control_recipe_step.execution_level IS

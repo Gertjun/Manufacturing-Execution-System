@@ -5384,13 +5384,13 @@ def main():
         d1202("F6-120-B03 andere productscope geweigerd","SELECT recipe_save_step_binding(%s,0,NULL,%s,%s)",(vreemd,ph,sa),"MES-receptbevoegdheid")
         d1202("F6-120-B03 verouderde wijzigingsteller geweigerd","SELECT recipe_save_step_binding(%s,%s,NULL,%s,%s)",(v,n[0]-1,ph,sa),"ondertussen gewijzigd")
         sbind=nxt("SELECT recipe_save_step_binding(%s,%s,NULL,%s,%s)",(ph,sa))
-        check("WP5.2b bestaande API legt niveau bij nieuwe binding vast",val("SELECT execution_level FROM recipe_step_binding WHERE id=%s",(sbind["id"],))==val("SELECT niveau FROM processtap WHERE id=%s",(sa,)))
+        check("WP5.2b bestaande API legt niveau bij nieuwe binding vast",val("SELECT recipe_execution_bindings_list(%s)",(v,))["step_bindings"][0]["execution_level"]=="batch")
 
         pbind=nxt("SELECT recipe_save_parameter_binding(%s,%s,NULL,%s,%s)",(temp,f_temp))
         check("F6-120-B10 gekoppelde fase en parameter blokkeren niet meer",not blok1202("unbound_required_phase",ph) and not blok1202("unbound_required_parameter",temp))
         check("F6-120-B10 niet-registreerbare tekstparameter blijft vrijgave blokkeren",blok1202("unbound_required_parameter",tekst))
         lijst=val("SELECT recipe_execution_bindings_list(%s)",(v,))
-        check("F6-120-B04 receptfase gekoppeld met momentopname van de processtap",lijst["step_bindings"]==[{"id":str(sbind["id"]),"procedural_element_id":str(ph),"element_code":"PH","processtap_id":str(sa),"processtap_code":"F1202-A","processtap_naam":"Fictieve mengstap"}],str(lijst["step_bindings"]))
+        check("F6-120-B04 receptfase gekoppeld met momentopname van de processtap",lijst["step_bindings"]==[{"id":str(sbind["id"]),"procedural_element_id":str(ph),"element_code":"PH","processtap_id":str(sa),"processtap_code":"F1202-A","processtap_naam":"Fictieve mengstap","execution_level":"batch"}],str(lijst["step_bindings"]))
         check("F6-120-B04 parameter gekoppeld met momentopname van de velddefinitie",
               [(b["parameter_code"],b["veld_code"],b["veld_soort"],b["veld_eenheid"],b["veld_decimalen"]) for b in lijst["parameter_bindings"]]==[("TEMP","F1202-TEMP","procesparameter","°C",1)],str(lijst["parameter_bindings"]))
         check("F6-120-B04 wijzigingsteller van de receptrevisie loopt mee (MOC)",lijst["change_no"]==n[0])
