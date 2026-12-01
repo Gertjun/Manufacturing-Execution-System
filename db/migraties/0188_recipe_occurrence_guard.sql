@@ -2,7 +2,7 @@
 -- Tijdelijke veiligheidsgrens totdat de uitvoeringsketen toepassings-ID's ondersteunt.
 SET search_path = fabriek, public;
 
-DO $$
+DO $wp5$
 DECLARE def text; nieuw text;
 BEGIN
     def:=pg_get_functiondef('fabriek.recipe_release_blockers(uuid)'::regprocedure);
@@ -21,4 +21,4 @@ BEGIN
         '''unbound_required_phase'',''unbound_required_parameter'',''binding_step_repeated_unsupported'',''binding_step_not_in_route''');
     IF nieuw=def THEN RAISE EXCEPTION '0188: werkvrijgaveanker ontbreekt'; END IF;
     EXECUTE nieuw;
-END $$;
+END $wp5$;
