@@ -6573,6 +6573,30 @@ def main():
         check("WP5.2b andere fase niet in scope","PH2" not in val("SELECT control_recipe_occurrence_scope(%s)",(snapshot1,)))
         check("WP5.2b onbekende snapshot heeft lege scope",val("SELECT control_recipe_occurrence_scope(gen_random_uuid())")==[])
         check("WP5.2b geen middelen uit andere fase",val("SELECT count(*) FROM control_recipe_registration_equipment(%s)",(reg1,))==0)
+        rev194=val("SELECT revision_id FROM control_recipe_step WHERE id=%s",(snapshot1,))
+        check("WP5.2b route exact per revisie",con.execute("SELECT element_code,plek FROM control_recipe_occurrence_route(%s) ORDER BY plek",(rev194,)).fetchall()==[("PH1",1),("PH2",2)])
+        check("WP5.2b onbekende revisie geen fallback",val("SELECT count(*) FROM control_recipe_occurrence_route(gen_random_uuid())")==0)
+        check("WP5.2b poginghistorie eerste toepassing",one("SELECT * FROM control_recipe_occurrence_attempts(%s)",(snapshot1,))==(1,1,2,False))
+        snapshot_pending=val("SELECT control_recipe_step_id FROM control_recipe_occurrence_route(%s) WHERE element_code='PH2'",(rev194,))
+        check("WP5.2b nog niet gestarte toepassing eigen poging 1",one("SELECT * FROM control_recipe_occurrence_attempts(%s)",(snapshot_pending,))==(0,None,1,False))
+        check("WP5.2b onbekende toepassing geen poging",val("SELECT count(*) FROM control_recipe_occurrence_attempts(gen_random_uuid())")==0)
+        # Eigenaarsfixture binnen savepoint: simuleer een tweede toepassing van dezelfde definitie.
+        # Geen productie-vrijgave omzeilen, geen nieuwe uitvoeringsroute of historische mutatie.
+        con.execute("SAVEPOINT occurrence194")
+        try:
+            con.execute("SET LOCAL session_replication_role = replica")
+            con.execute("UPDATE control_recipe_step SET processtap_id=%s,processtap_code=%s,processtap_naam=(SELECT naam FROM processtap WHERE id=%s) WHERE id=%s",(st1,st1code,st1,snapshot_pending))
+            con.execute("SET LOCAL session_replication_role = origin")
+            check("WP5.2b twee toepassingen zelfde processtap blijven afzonderlijke routeposities",con.execute("SELECT element_code,plek FROM control_recipe_occurrence_route(%s) WHERE processtap_id=%s ORDER BY plek",(rev194,st1)).fetchall()==[("PH1",1),("PH2",2)])
+            check("WP5.2b herhaalde toepassing erft geen poging",one("SELECT * FROM control_recipe_occurrence_attempts(%s)",(snapshot_pending,))==(0,None,1,False))
+            check("WP5.2b eerste toepassing houdt eigen poging",one("SELECT * FROM control_recipe_occurrence_attempts(%s)",(snapshot1,))==(1,1,2,False))
+            con.execute("SET LOCAL session_replication_role = replica")
+            con.execute("DELETE FROM control_recipe_execution_step WHERE execution_link_id=(SELECT id FROM control_recipe_execution_link WHERE stapregistratie_id=%s)",(reg1,))
+            con.execute("SET LOCAL session_replication_role = origin")
+            check("WP5.2b ontbrekend historisch bewijs geeft geen volgende poging",one("SELECT * FROM control_recipe_occurrence_attempts(%s)",(snapshot_pending,))==(0,None,None,True))
+        finally:
+            con.execute("ROLLBACK TO SAVEPOINT occurrence194"); con.execute("RELEASE SAVEPOINT occurrence194")
+
         check("F6-121-A01 instructies van de stap: hogere niveaus en de receptfase, met bevestigingsplicht",
               [(i["code"],i["phase"],i["confirmation_required"],i["text"]) for i in cr["instructions"]]==[
                   ("I0",False,True,"Fictieve instructie I0"),("I1",True,True,"Fictieve instructie I1"),("I2",True,False,"Fictieve instructie I2")],str(cr["instructions"]))
@@ -7006,6 +7030,11 @@ def main():
         check("WP5.2b interne scope niet rechtstreeks uitvoerbaar "+signature,not val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
     check("WP5.2b registratieprojectie gebruikt exacte middelencontext","control_recipe_registration_equipment" in val("SELECT pg_get_functiondef('fabriek.control_recipe_registration(uuid)'::regprocedure)"))
     check("WP5.2b start en voltooiing gebruiken vastgelegde scope","control_recipe_occurrence_scope(occurrence)" in val("SELECT pg_get_functiondef('fabriek.control_recipe_execution_guard()'::regprocedure)"))
+
+    print("\nWP5.2b (0194): afzonderlijke routeposities en poginghistorie")
+    for signature in ("control_recipe_occurrence_route(uuid)","control_recipe_occurrence_attempts(uuid)"):
+        check("WP5.2b route/poging niet rechtstreeks uitvoerbaar "+signature,not val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
+    check("WP5.2b oude unieke pogingindex blijft actief",val("SELECT indisunique AND indisvalid FROM pg_index WHERE indexrelid='fabriek.stapreg_uniek_batch'::regclass"))
 
     fout = [r for r in resultaten if not r[1]]
     print(f"\n{len(resultaten) - len(fout)} van {len(resultaten)} controles geslaagd")
