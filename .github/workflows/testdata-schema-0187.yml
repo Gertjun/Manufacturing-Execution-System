@@ -1,0 +1,80 @@
+name: Eenmalige testdata-herexport 0187
+on:
+  push:
+    branches: [feature/windows-acceptance-4-6]
+    paths: ['.github/workflows/testdata-schema-0187.yml']
+permissions:
+  contents: write
+jobs:
+  herexport:
+    if: github.repository == 'Gertjun/Manufacturing-Execution-System' && github.ref == 'refs/heads/feature/windows-acceptance-4-6'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: batchgui_testdata
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PG_CONTAINER: ${{ job.services.postgres.id }}
+    steps:
+      - name: Repository ophalen
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+      - name: Bestaande dataset laden en opnieuw exporteren
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git hash-object tools/pakket/testdata.sql)" = "a7024f2318cf1ba7472bebb0220855661ba77811"
+          psql18() { docker exec -i "$PG_CONTAINER" psql -U postgres -v ON_ERROR_STOP=1 "$@"; }
+          cp tools/pakket/testdata.sql "$RUNNER_TEMP/testdata-0186.sql"
+          grep -q '^-- Schemaversie: 186$' "$RUNNER_TEMP/testdata-0186.sql"
+          psql18 -d batchgui_testdata < db/schema.sql >/dev/null
+          test "$(psql18 -At -d batchgui_testdata -c 'SELECT max(nummer) FROM fabriek.schema_versie')" = "187"
+          { echo "BEGIN; SET LOCAL session_replication_role = replica;"; cat "$RUNNER_TEMP/testdata-0186.sql"; echo "COMMIT;"; } | psql18 -d batchgui_testdata >/dev/null
+          test "$(psql18 -At -d batchgui_testdata -c 'SELECT count(*) FROM fabriek.recipe_duplication_origin')" = "0"
+          # Bewaar dezelfde 90-daagse dataset; geen nieuwe simulatie en geen datumverschuiving.
+          # Gebruik de bestaande dumpgenerator, met de PostgreSQL 18-client uit de service.
+          mkdir -p "$RUNNER_TEMP/pg18"
+          cat > "$RUNNER_TEMP/pg18/psql" <<'SH'
+          #!/bin/bash
+          exec docker exec -i "$PG_CONTAINER" psql -U postgres -v ON_ERROR_STOP=1 "$@"
+          SH
+          cat > "$RUNNER_TEMP/pg18/pg_dump" <<'SH'
+          #!/bin/bash
+          exec docker exec "$PG_CONTAINER" pg_dump -U postgres "$@"
+          SH
+          chmod +x "$RUNNER_TEMP/pg18/psql" "$RUNNER_TEMP/pg18/pg_dump"
+          PATH="$RUNNER_TEMP/pg18:$PATH" ALLEEN_DUMP=1 sh tools/testdata/maak.sh 90
+          grep -q '^-- Schemaversie: 187$' tools/pakket/testdata.sql
+          # Herimport van de export; bewijs van recordbehoud per tabel en van
+          # behoud van de sequentiestanden. Geen wijziging in test_tools.sh.
+          psql18 -d postgres -c 'CREATE DATABASE batchgui_testdata_verify' >/dev/null
+          psql18 -d batchgui_testdata_verify < db/schema.sql >/dev/null
+          { echo "BEGIN; SET LOCAL session_replication_role = replica;"; cat tools/pakket/testdata.sql; echo "COMMIT;"; } | psql18 -d batchgui_testdata_verify >/dev/null
+          for db in batchgui_testdata batchgui_testdata_verify; do
+            psql18 -At -d "$db" <<'SQL' > "$RUNNER_TEMP/$db.proof"
+          SELECT format('SELECT %L,count(*),md5(coalesce(string_agg(to_jsonb(x)::text,E''\\n'' ORDER BY to_jsonb(x)::text),'''')) FROM %I.%I x;',tablename,schemaname,tablename)
+          FROM pg_tables WHERE schemaname='fabriek' ORDER BY tablename
+          \gexec
+          SELECT sequencename,last_value FROM pg_sequences WHERE schemaname='fabriek' ORDER BY sequencename;
+          SQL
+          done
+          diff -u "$RUNNER_TEMP/batchgui_testdata.proof" "$RUNNER_TEMP/batchgui_testdata_verify.proof"
+          echo "Alle tabelinhoud en sequentiestanden gelijk na herexport en herimport."
+      - name: Uitsluitend geverifieerde dataset committen
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git ls-remote origin refs/heads/feature/windows-acceptance-4-6 | cut -f1)" = "$GITHUB_SHA"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- tools/pakket/testdata.sql
+          test "$(git diff --cached --name-only)" = "tools/pakket/testdata.sql"
+          git commit -m "WP3: herexporteer ongewijzigde fictieve testdata op schema 0187"
+          git push origin HEAD:refs/heads/feature/windows-acceptance-4-6
