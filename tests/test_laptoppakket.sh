@@ -64,7 +64,9 @@ const names=["mes.operator","mes.operator.b","mes.operator.c","mes.operator.d","
     const {rows}=await c.query("SELECT gebruikersnaam FROM fabriek.gebruiker WHERE actief ORDER BY gebruikersnaam");
     assert.deepEqual(rows.map(r=>r.gebruikersnaam), [...names].sort());
     const {rows:[g]}=await c.query("SELECT count(*)::int AS n FROM fabriek.authorization_grant WHERE revoked_at IS NULL");
-    assert.equal(g.n,23); // #151: zeven operators en twee ploegleiders (elk ook operator)
+    assert.equal(g.n,26); // 23 basisgrants + drie expliciete fictieve middelengrants (W46-03-A)
+    const {rows: extra}=await c.query(`SELECT u.gebruikersnaam, a.role_code FROM fabriek.authorization_grant a JOIN fabriek.gebruiker u ON u.id=a.user_id WHERE a.revoked_at IS NULL AND a.role_code IN ('resource_catalog_manager','resource_status_manager','resource_status_reader','resource_scope_administrator','work_release_delegate') ORDER BY u.gebruikersnaam,a.role_code`);
+    assert.deepEqual(extra,[{gebruikersnaam:'mes.maintenance',role_code:'resource_catalog_manager'},{gebruikersnaam:'mes.maintenance',role_code:'resource_status_manager'},{gebruikersnaam:'mes.security.a',role_code:'resource_scope_administrator'}]);
     const {rows:[v]}=await c.query("SELECT count(*)::int AS n FROM fabriek.operator o JOIN fabriek.gebruiker g ON g.id=o.gebruiker_id WHERE g.actief");
     assert.equal(v.n,11);
   } finally {await c.end();}

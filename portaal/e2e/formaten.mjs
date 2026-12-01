@@ -5,7 +5,6 @@ import { stopTestApi } from "../../tests/screen-api-lifecycle.mjs";
 // Gebruik: node e2e/formaten.mjs   (start zelf de API op poort 3472; vraagt de vaste testdata uit tools/pakket/testdata.sql)
 import { spawn } from "node:child_process";
 import { chromium } from "playwright-core";
-import pg from "pg";
 import { FORMATEN, BASISFORMATEN } from "../../tests/screen-formats.mjs";
 
 const formaatModus = process.env.MES_SCREEN_FORMATS ?? "uitgebreid";
@@ -17,24 +16,7 @@ const APP_DB = process.env.TEST_APP_DATABASE_URL;
 if (!APP_DB || APP_DB === DB) throw new Error("TEST_APP_DATABASE_URL moet een afzonderlijke beperkte MES-testverbinding zijn");
 const BASIS = "http://localhost:3472";
 
-// Phase 4: new resource roles never get automatic grants. Grant them explicitly to fictitious
-// test accounts so the Maintenance and scope screens are reachable with the real backend, and
-// revoke them afterwards so later tests on the same dataset keep their own role matrix.
-const FASE4_GRANTS = [["mes.maintenance","resource_catalog_manager"],["mes.maintenance","resource_status_reader"],["mes.security.a","resource_scope_administrator"]];
-async function fase4Grants(geven) {
-  const db = new pg.Client({ connectionString: DB });
-  await db.connect();
-  try {
-    for (const [naam, rol] of FASE4_GRANTS) {
-      if (geven) await db.query(`INSERT INTO fabriek.authorization_grant(user_id,role_code)
-        SELECT g.id,$2 FROM fabriek.gebruiker g WHERE g.gebruikersnaam=$1
-        AND NOT EXISTS (SELECT 1 FROM fabriek.authorization_grant x WHERE x.user_id=g.id AND x.role_code=$2 AND x.revoked_at IS NULL)`,[naam,rol]);
-      else await db.query(`UPDATE fabriek.authorization_grant x SET revoked_at=now() FROM fabriek.gebruiker g
-        WHERE g.id=x.user_id AND g.gebruikersnaam=$1 AND x.role_code=$2 AND x.revoked_at IS NULL`,[naam,rol]);
-    }
-  } finally { await db.end(); }
-}
-await fase4Grants(true);
+// W46-03-A: gebruik uitsluitend de standaard demo-grants; geen tijdelijke toekenning of intrekking.
 
 let fouten = 0;
 const check = (naam, ok, extra = "") => {
@@ -235,7 +217,6 @@ try {
 } finally {
   await browser.close();
   await stopApi();
-  await fase4Grants(false);
 }
 console.log(fouten ? `\n${fouten} fout(en)` : "\nAlles geslaagd");
 process.exit(fouten ? 1 : 0);

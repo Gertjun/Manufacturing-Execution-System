@@ -309,7 +309,7 @@ try {
     "mes.quality.approver":["invoer","engineering","kwaliteit"],
     "mes.maintenance":["maintenance"],
     "mes.system":["beheer"],
-    "mes.security.a":[],
+    "mes.security.a":["beheer"],
     "mes.security.b":[],
     "mes.analyst":["kwaliteit","productie"],
     "mes.display":["wandscherm"],
@@ -330,13 +330,13 @@ try {
       check(naam+" exacte portalsets",JSON.stringify(await portalIds(".starttegel[data-portaal]"))===JSON.stringify(verwacht) &&
         JSON.stringify(await portalIds("#menu .menu-portaal[data-portaal]"))===JSON.stringify(verwacht),JSON.stringify(await portalIds(".starttegel[data-portaal]")));
     }
-    if (naam==="mes.quality") {
+    if (["mes.quality","mes.security.a","mes.security.b","mes.maintenance"].includes(naam)) {
       await page.goto(BASIS+"/portaal/#/beheer/accounts");
       await page.reload();
       await page.waitForFunction(()=>location.hash==="#/");
-      await page.getByRole("heading",{name:"Welkom, mes.quality",exact:true}).waitFor();
-      check("mes.quality directe beheerroute geweigerd",new URL(page.url()).hash==="#/");
-      check("mes.quality onafhankelijke account-API geweigerd",(await fetch(BASIS+"/beheer/gebruikers",{headers:{authorization:"Bearer "+token}})).status===403);
+      await page.getByRole("heading",{name:"Welkom, "+naam,exact:true}).waitFor();
+      check(naam+" directe beheerroute geweigerd",new URL(page.url()).hash==="#/");
+      check(naam+" onafhankelijke account-API geweigerd",(await fetch(BASIS+"/beheer/gebruikers",{headers:{authorization:"Bearer "+token}})).status===403);
     }
   }
 
