@@ -5398,8 +5398,8 @@ def main():
         d1202("F6-120-B05 tekstparameter niet als meetwaarde koppelbaar","SELECT recipe_save_parameter_binding(%s,%s,NULL,%s,%s)",(v,n[0],tekst,f_kg),"niet ondersteund")
         d1202("F6-120-B05 afwijkende eenheid geweigerd","SELECT recipe_save_parameter_binding(%s,%s,NULL,%s,%s)",(v,n[0],massa,f_kg),"wijkt af")
         d1202("F6-120-B05 veld van een andere processtap geweigerd","SELECT recipe_save_parameter_binding(%s,%s,NULL,%s,%s)",(v,n[0],temp,f_out),"hoort niet bij de processtap")
-        d1202("F6-120-B05 één veld per receptrevisie","SELECT recipe_save_parameter_binding(%s,%s,NULL,%s,%s)",(v,n[0],temp2,f_temp),"duplicate key","23505")
-        d1202("F6-120-B05 één koppeling per parameter","SELECT recipe_save_parameter_binding(%s,%s,NULL,%s,%s)",(v,n[0],temp,f_temp),"duplicate key","23505")
+        d1202("F6-120-B05 één veld per receptfase","SELECT recipe_save_parameter_binding(%s,%s,NULL,%s,%s)",(v,n[0],temp2,f_temp),"al gekoppeld binnen deze receptfase","23505")
+        d1202("F6-120-B05 één koppeling per parameter","SELECT recipe_save_parameter_binding(%s,%s,NULL,%s,%s)",(v,n[0],temp,f_temp),"al gekoppeld binnen deze receptfase","23505")
         d1202("F6-120-B06 receptfase met parameterkoppeling niet los te koppelen","SELECT recipe_delete_step_binding(%s,%s,%s)",(v,n[0],sbind["id"]),"Verwijder eerst")
         d1202("F6-120-B06 geen directe schrijftoegang","DELETE FROM recipe_step_binding WHERE false",(),"permission denied")
         con.execute("SAVEPOINT f1202w")
@@ -6187,6 +6187,7 @@ def main():
         check("F6-142-E01 nieuwe eigenschapsrevisie herberekent bestaande Control Recipe niet",
               val("SELECT quantity::text FROM control_recipe_material WHERE revision_id=%s AND code='WATER'",(rev,))=="601.202405")
         reg=val("INSERT INTO stapregistratie(processtap_id,batch_id,poging,pc_id,operator_id,gestart_op) SELECT r.processtap_id,%s,1,(SELECT id FROM pc ORDER BY naam LIMIT 1),(SELECT id FROM operator ORDER BY naam LIMIT 1),now() FROM route(%s) r JOIN processtap s ON s.id=r.processtap_id WHERE s.niveau='batch' ORDER BY r.plek LIMIT 1 RETURNING id",(ba,w_prod))
+        check("F6-142-E02 legacy revisie zonder veldkoppeling krijgt geen fictieve staptoepassing",val("SELECT count(*) FROM control_recipe_execution_step e JOIN control_recipe_execution_link l ON l.id=e.execution_link_id WHERE l.stapregistratie_id=%s",(reg,))==0)
         rs=val("SELECT control_recipe_current_revision(%s)",(ba,))
         check("F6-142-E02 startbaseline neemt waarden en herleiding over zonder herberekening",rs!=rev
               and val("SELECT quantity::text FROM control_recipe_material WHERE revision_id=%s AND code='WATER'",(rs,))=="601.202405"

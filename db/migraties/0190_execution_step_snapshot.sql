@@ -42,6 +42,12 @@ BEGIN
     IF status='resolved' AND candidates=1 THEN
         INSERT INTO control_recipe_execution_step(execution_link_id,control_recipe_step_id)
         VALUES (NEW.id,candidate);
+    ELSIF status='unresolved' AND candidates=0 AND NOT EXISTS (
+        SELECT 1 FROM control_recipe_step_occurrence o WHERE o.revision_id=NEW.revision_id
+    ) THEN
+        -- Bestaande compatibiliteitsroute 0185: geen gekoppelde fasen in deze revisie.
+        -- Geen fictieve momentopname aanmaken; ambiguïteit en scopefouten blijven geblokkeerd.
+        RETURN NULL;
     ELSE
         RAISE EXCEPTION 'Geen eenduidige staptoepassing in vastgelegde Control Recipe-revisie (%)',status
             USING ERRCODE='23514';
