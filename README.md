@@ -148,6 +148,8 @@ Beheertools op de server (lezen `instellingen.json`, `BATCHGUI_INSTELLINGEN` of 
 
 ## Ontwikkelen
 
+Databasewijzigingen (D135): voeg een genummerde migratie toe en voer `python3 tools/generate_schema.py` uit. Het volledige schema is gegenereerd, niet handmatig te wijzigen. Controleer met `python3 tools/generate_schema.py --check`, `python3 tests/test_schema_generation.py` en `tests/test_migraties.sh`. De generator vereist alleen Python 3; geen database voor de tekstcontrole.
+
 ### Mappen
 | Map of bestand | Wat |
 | --- | --- |

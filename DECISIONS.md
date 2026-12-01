@@ -914,3 +914,7 @@ Binnen het mandaat van D130/L4 en de opdracht voor #148 en DOC6; geen nieuw besl
 ## D134 – Fase 6.1: integrale stabilisatie en praktijkoptimalisatie (1 december 2026)
 
 Opdrachtgever akkoord met onderbreken van Windows-praktijkacceptatie ronde 1 bij W46-03 en gebundelde afhandeling van alle 14 bevindingen, inclusief integrale demoautorisatieaudit. Zie ROADMAP fase 6.1 en PRAKTIJKTESTS. Fase 7 blijft buiten scope. Nieuwe Windows-kandidaat moet bestaande fictieve database vanaf schema 0186 behouden; geen reset, geen productiegrants, geen verzwakking van functiescheiding. Gerichte fysieke hertest vóór hervatting bij W46-03; uitgestelde controles blijven open. Geen formele acceptatie, merge of publicatie zonder expliciete toestemming. Gebruiker bevestigt veiligstelchecklist voor data en instellingen; feitelijke back-upintegriteit nog niet technisch gecontroleerd.
+
+## D135 – WP5.0: migraties als enige SQL-bron (1 december 2026)
+
+Opdrachtgever akkoord met structurele preventie van beschadigde SQL-dollarquoting. Migraties zijn leidend; schema.sql wordt deterministisch uit de genummerde bestanden gegenereerd, met één installatie-transactie en automatisch versieregister. Letterlijke byteconcatenatie, uitsluitend expliciete behandeling van de basis-transactie. Generator en exacte vergelijking in lichte documentatie-CI, ook op concept-PRs; PostgreSQL-equivalentie, upgrade, security en integrale regressie blijven verplicht. Geen wijziging van historische migraties of gegevens. Invoering pas technisch gevalideerd na geslaagde PostgreSQL-tests. Geen release.
