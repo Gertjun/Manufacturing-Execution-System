@@ -6568,6 +6568,11 @@ def main():
         reg1=start(st1,ba)
         check("F6-121-D01 na de batchstart: actief",state(ba)["state"]=="running" and jstat(jg[0])=="in_execution")
         cr=val("SELECT control_recipe_registration(%s)",(reg1,))
+        snapshot1=val("SELECT e.control_recipe_step_id FROM control_recipe_execution_step e JOIN control_recipe_execution_link l ON l.id=e.execution_link_id WHERE l.stapregistratie_id=%s",(reg1,))
+        check("WP5.2b exacte fase en voorouders bij start",set(val("SELECT control_recipe_occurrence_scope(%s)",(snapshot1,)))=={"P","UP","OP","PH1"})
+        check("WP5.2b andere fase niet in scope","PH2" not in val("SELECT control_recipe_occurrence_scope(%s)",(snapshot1,)))
+        check("WP5.2b onbekende snapshot heeft lege scope",val("SELECT control_recipe_occurrence_scope(gen_random_uuid())")==[])
+        check("WP5.2b geen middelen uit andere fase",val("SELECT count(*) FROM control_recipe_registration_equipment(%s)",(reg1,))==0)
         check("F6-121-A01 instructies van de stap: hogere niveaus en de receptfase, met bevestigingsplicht",
               [(i["code"],i["phase"],i["confirmation_required"],i["text"]) for i in cr["instructions"]]==[
                   ("I0",False,True,"Fictieve instructie I0"),("I1",True,True,"Fictieve instructie I1"),("I2",True,False,"Fictieve instructie I2")],str(cr["instructions"]))
@@ -6643,6 +6648,9 @@ def main():
         check("F6-121-C08 historie van vasthouden en vrijgeven",[(h["reason"],h["release_reason"]) for h in state(ba)["holds"]]==[("Fictief: lekkage onderzoeken","Fictief: opgelost")])
         reg2=start(st2,ba)
         cr2=val("SELECT control_recipe_registration(%s)",(reg2,))
+        snapshot2=val("SELECT e.control_recipe_step_id FROM control_recipe_execution_step e JOIN control_recipe_execution_link l ON l.id=e.execution_link_id WHERE l.stapregistratie_id=%s",(reg2,))
+        check("WP5.2b tweede fase eigen scope",snapshot2!=snapshot1 and set(val("SELECT control_recipe_occurrence_scope(%s)",(snapshot2,)))=={"P","UP","OP","PH2"})
+        check("WP5.2b tweede fase eigen middel",val("SELECT count(*) FROM control_recipe_registration_equipment(%s) WHERE equipment_code='F121-PERS1'",(reg2,))==1)
         check("F6-121-B03 middel van de receptfase zichtbaar bij de stap",cr2["equipment"]==[{"requirement_code":"E-PERS","equipment_code":"F121-PERS1","status":"available"}],str(cr2["equipment"]))
         check("F6-121-A01 instructies van de tweede stap (hogere niveaus opnieuw per stap)",[i["code"] for i in cr2["instructions"]]==["I0","I3"])
         doe("sup",hs,(gid(),ba,"Fictief: tweede controle","fictief-f121"))
@@ -6992,6 +7000,12 @@ def main():
         JOIN control_recipe_step s ON s.id=e.control_recipe_step_id
         CROSS JOIN LATERAL control_recipe_registration_parameters(l.stapregistratie_id) p
         WHERE p.element_code IS DISTINCT FROM s.element_code OR p.revision_id<>s.revision_id""")==0)
+
+    print("\nWP5.2b (0193): toepassingsgebonden start- en uitvoeringsscope")
+    for signature in ("control_recipe_occurrence_scope(uuid)","control_recipe_equipment_for_scope(uuid,text[])","control_recipe_registration_equipment(uuid)"):
+        check("WP5.2b interne scope niet rechtstreeks uitvoerbaar "+signature,not val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
+    check("WP5.2b registratieprojectie gebruikt exacte middelencontext","control_recipe_registration_equipment" in val("SELECT pg_get_functiondef('fabriek.control_recipe_registration(uuid)'::regprocedure)"))
+    check("WP5.2b start en voltooiing gebruiken vastgelegde scope","control_recipe_occurrence_scope(occurrence)" in val("SELECT pg_get_functiondef('fabriek.control_recipe_execution_guard()'::regprocedure)"))
 
     fout = [r for r in resultaten if not r[1]]
     print(f"\n{len(resultaten) - len(fout)} van {len(resultaten)} controles geslaagd")
