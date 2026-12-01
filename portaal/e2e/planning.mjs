@@ -133,7 +133,14 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
 
   console.log("\nAfwijkende dagen (D69)");
   await page.getByRole("link", { name: "Capaciteit" }).click();
+  const capKeuze=page.getByLabel("Product",{exact:true});
+  await capKeuze.waitFor();
+  check("Capaciteit: eerst product kiezen",await page.locator(".cap-product").count()===0);
+  await page.getByRole("searchbox",{name:"Zoek product"}).fill("PRD-A");
+  check("Zoekfilter beperkt producten",await capKeuze.locator("option").count()===2);
+  await capKeuze.selectOption("PRD-A");
   await page.getByRole("heading", { name: "Afwijkende dagen" }).waitFor();
+  check("Alleen gekozen product zichtbaar",await page.locator(".cap-product").count()===1);
   check("Geen blok per weekdag meer", (await page.getByRole("heading", { name: "Per weekdag" }).count()) === 0);
   await page.getByRole("button", { name: "Afwijking toevoegen" }).click();
   await dialoog().locator("#v-product").selectOption("PRD-A");
@@ -150,11 +157,16 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   check("Weekplanning: reden van de afwijking", (await page.locator(".dagkaart.vandaag .afwijking-tekst").innerText()).includes("PRD-A, alle stappen: geen productie (onderhoud lijn 1)"));
   check("Weekplanning: PS1 dicht", (await page.locator(".dagkaart.vandaag .stap-vol").innerText()).includes("PS1 dicht"));
   await page.getByRole("link", { name: "Capaciteit" }).click();
+  await capKeuze.selectOption("PRD-B");
+  await page.getByRole("heading",{name:"Afwijkende dagen"}).waitFor();
+  check("PRD-A afwijking niet zichtbaar bij PRD-B",await page.locator("tr",{hasText:"onderhoud lijn 1"}).count()===0);
+  await capKeuze.selectOption("PRD-A");
   await page.getByRole("button", { name: /onderhoud lijn 1 weghalen/ }).click();
   await page.locator("#melding", { hasText: "Weggehaald" }).waitFor();
   check("Afwijking weggehaald", (await q("SELECT count(*)::int AS n FROM fabriek.capaciteit_afwijking WHERE actief"))[0].n === 0);
 
   console.log("\nCapaciteit per stap en product (D55, D71)");
+  await capKeuze.selectOption("PRD-B");
   const blokB = page.locator(".cap-product", { has: page.getByRole("heading", { name: /^PRD-B / }) });
   const ps1B = await blokB.locator("tr", { hasText: /^PS1 Process/ }).innerText();
   // #90: in kilogram per uur, dag en maand, en hoeveel batches dat zijn bij 410 kg per batch.
@@ -167,6 +179,7 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   await page.waitForFunction(() => !!document.querySelector('a[href="#/planning/capaciteit"] .teller')?.textContent);
   const voor = await capTeller();
   check("Menu telt de stappen zonder capaciteit", voor > 0, String(voor));
+  await capKeuze.selectOption("PRD-A");
   await page.getByRole("button", { name: "Capaciteit PS1 PRD-A wijzigen" }).click();
   // 85,5 kg per uur × 24 uur = 2052 kg per dag = 5 batches van 410 kg.
   await dialoog().getByLabel("Capaciteit (kg)").fill("85,5");
@@ -176,7 +189,10 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   const [cs] = await q(`SELECT c.kg_per_dag::float AS kg, fabriek.capaciteit_stap_voor(s.id, p.id) AS max FROM fabriek.capaciteit_stap c JOIN fabriek.processtap s ON s.id = c.processtap_id
                          JOIN fabriek.product p ON p.id = c.product_id WHERE s.code = 'PS1' AND p.code = 'PRD-A'`);
   check("Capaciteit PS1 voor PRD-A: 85,5 kg per uur = 2052 kg per dag = 5 batches", cs?.kg === 2052 && cs?.max === 5, JSON.stringify(cs));
+  await page.locator(".cap-product").waitFor();
+  check("Productkeuze blijft behouden na opslaan",await capKeuze.inputValue()==="PRD-A");
   // Alle open stappen van één product in één venster; leeg blijft nog invullen.
+  await capKeuze.selectOption("PRD-C");
   await page.getByRole("button", { name: "Invullen voor PRD-C" }).click();
   await dialoog().locator("#v-PS2").fill("1640");
   await dialoog().locator("#v-PS3").fill("2460");
@@ -188,6 +204,7 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   await page.reload();
   await page.waitForFunction((n) => document.querySelector('a[href="#/planning/capaciteit"] .teller')?.textContent === String(n), voor - 2, { timeout: 10000 })
     .then(() => check("Teller twee lager", true), () => check("Teller twee lager", false));
+  await capKeuze.selectOption("PRD-C");
   await shot("05c-capaciteit-per-stap");
   // Wat de database als belasting van PS1 vandaag geeft (elk product naar rato van zijn capaciteit).
   const belastingPS1 = async () => (await q(`SELECT round(100 * sum(aantal::numeric / max_per_dag))::int AS p
