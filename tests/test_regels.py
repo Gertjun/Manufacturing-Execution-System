@@ -6918,6 +6918,10 @@ def main():
         ph2=dup_elem(op,'operation','phase','P2',2)
         con.execute("INSERT INTO recipe_dependency(recipe_version_id,predecessor_id,successor_id) VALUES (%s,%s,%s)",(src,ph1,ph2))
         con.execute("INSERT INTO recipe_lot_rule(recipe_version_id,nominal_batch_count,deviation_approval_required) VALUES (%s,6,true)",(src,))
+        # WP5.2b/0195: copy an explicit level and preserve unknown historical level.
+        dup_step,dup_level=one("SELECT s.id,s.niveau FROM route(%s) r JOIN processtap s ON s.id=r.processtap_id ORDER BY r.plek LIMIT 1",(pa,))
+        for phase,level in ((ph1,dup_level),(ph2,None)):
+            con.execute("INSERT INTO recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam,execution_level) VALUES (%s,%s,%s,'-','-',%s)",(src,phase,dup_step,level))
         before=val("SELECT recipe_review_snapshot(%s)",(src,))
         call="SELECT recipe_duplicate(%s,%s,%s,%s,%s,%s)"
         def dup_fail(label,args,msg,state):
@@ -6946,6 +6950,11 @@ def main():
                 WHERE d.recipe_version_id=%s AND a.recipe_version_id=d.recipe_version_id
                 AND b.recipe_version_id=d.recipe_version_id AND a.code='P1' AND b.code='P2'""",(target,))==1)
             check("WP3 lotnorm behouden",val("SELECT nominal_batch_count FROM recipe_lot_rule WHERE recipe_version_id=%s",(target,))==6)
+            copied_bindings=con.execute("""SELECT e.code,b.processtap_id,b.execution_level,b.procedural_element_id FROM recipe_step_binding b
+                JOIN recipe_procedural_element e ON e.id=b.procedural_element_id AND e.recipe_version_id=b.recipe_version_id
+                WHERE b.recipe_version_id=%s ORDER BY e.code""",(target,)).fetchall()
+            check("WP5.2b duplicatie behoudt expliciet en onbekend uitvoeringsniveau",len(copied_bindings)==2 and [x[:3] for x in copied_bindings]==[("P1",dup_step,dup_level),("P2",dup_step,None)] and all(x[3] not in (ph1,ph2) for x in copied_bindings))
+            check("WP5.2b duplicatie omzeilt herhalingsblokkade niet",val("SELECT count(*) FROM recipe_release_blockers(%s) WHERE code='binding_step_repeated_unsupported'",(target,))==2)
             check("WP3 geen MOC-dossier",val("SELECT count(*) FROM recipe_change_request WHERE recipe_version_id=%s",(target,))==0)
             check("WP3 persoonlijk auditspoor",val("SELECT count(*) FROM config_log WHERE tabel='master_recipe_version' AND record_id=%s AND actor_origin='personal' AND actor_user_id=%s",(target,actor))>=1)
         check("WP3 nieuwe identiteit en revisie",a["recipe_id"]!=str(rid) and b["recipe_id"]==str(rid) and val("SELECT revision FROM master_recipe_version WHERE id=%s",(b["id"],))==2)
