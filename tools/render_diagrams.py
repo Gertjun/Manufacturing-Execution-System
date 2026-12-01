@@ -204,7 +204,7 @@ PHYSICAL_DOMAINS = {
         equipment_property_definition equipment_capability equipment_capability_revision equipment_capacity equipment_workstation grondstof master_recipe master_recipe_version material_class material_definition
         material_definition_version measurement_unit measurement_unit_coherent_factor material_property_value processtap product product_stap
         quantity_dimension quantity_kind recipe_change_impact recipe_change_request
-        recipe_compatibility_rule recipe_dependency recipe_equipment_requirement recipe_formula
+        recipe_compatibility_rule recipe_dependency recipe_duplication_origin recipe_equipment_requirement recipe_formula
         recipe_instruction recipe_parameter_binding recipe_step_binding recipe_instruction_adjustment recipe_execution_option recipe_lot_rule recipe_material_requirement recipe_parameter
         recipe_parameter_limit recipe_personnel_requirement recipe_procedural_element recipe_release
         recipe_release_withdrawal recipe_review_decision recipe_review_round recipe_scaling_binding
