@@ -24,6 +24,17 @@ class SchemaGeneration(unittest.TestCase):
         self.assertIn(b"(1, 'basis'), (2, 'next')", result)
         self.assertEqual(result, generate(self.directory))
 
+    def test_historical_baseline(self):
+        baseline = self.directory / "baseline.txt"
+        old = b"BEGIN;\nSELECT 'historical install';\nINSERT INTO schema_versie (nummer, naam) VALUES (1, 'basis');\nCOMMIT;\n"
+        baseline.write_bytes(old)
+        result = generate(self.directory, baseline, 1)
+        self.assertIn(b"SELECT 'historical install';", result)
+        self.assertIn(self.body, result)
+        self.assertIn(b"(1, 'basis'), (2, 'next')", result)
+        self.assertEqual(baseline.read_bytes(), old)
+        self.assertNotIn(b"SELECT 1;", result)
+
     def test_gap(self):
         (self.directory / "0004_gap.sql").write_bytes(b"SELECT 4;\n")
         with self.assertRaises(ValueError):

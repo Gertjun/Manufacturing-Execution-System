@@ -30,6 +30,8 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 tools/generate_schema.py --check
+          echo 'Controle na herstel van historische installatiebaseline'
           test "$(git hash-object tools/pakket/testdata.sql)" = "a049f9714f69e663ee840a5a64bb49a745787798"
           psql18() { docker exec -i "$PG_CONTAINER" psql -U postgres -v ON_ERROR_STOP=1 "$@"; }
           cp tools/pakket/testdata.sql "$RUNNER_TEMP/testdata-0187.sql"
