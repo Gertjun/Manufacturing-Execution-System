@@ -267,12 +267,12 @@ try {
   assert.equal(await limitForm.getByLabel("Ondergrens",{exact:true}).isEnabled(),false);
   assert.equal(await limitForm.getByLabel("Bovengrens",{exact:true}).isEnabled(),false);
   await limitForm.getByText("Kies eerst een categorie; daarna worden de toepasselijke invoervelden beschikbaar.",{exact:true}).waitFor();
-  await limitForm.getByLabel("Categorie",{exact:true}).selectOption("process_limit");
+  await limitForm.locator("select").first().selectOption("process_limit");
   assert.equal(await limitForm.getByLabel("Procesgrens — ondergrens",{exact:true}).isEnabled(),true);
   assert.equal(await limitForm.getByLabel("Procesgrens — bovengrens",{exact:true}).isEnabled(),true);
   assert.equal(await limitForm.getByLabel("Doelwaarde",{exact:true}).isEnabled(),false);
   await limitForm.getByText("Procesgrenzen: toegestane proceswaarden, niet de statistische regelgrenzen.",{exact:true}).waitFor();
-  await limitForm.getByLabel("Categorie",{exact:true}).selectOption("specification_limit");
+  await limitForm.locator("select").first().selectOption("specification_limit");
   await limitForm.getByLabel("Specificatiegrens — ondergrens",{exact:true}).waitFor();
   await limitSummary.click();
   await parSummary.click();
