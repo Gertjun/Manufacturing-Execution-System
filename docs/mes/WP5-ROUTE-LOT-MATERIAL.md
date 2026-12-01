@@ -86,3 +86,7 @@ Afgeleide eigenaarviews `control_recipe_step_occurrence` en `control_recipe_exec
 ### WP5.2b – Parameters per uitvoering (0191)
 
 De bestaande meting- en leesprojectie gebruikt één gedeelde selectie van parameters voor de exacte registratiesnapshot. Historische links zonder snapshot blijven compatibel; de correctie bewaart ongewijzigd de oorspronkelijke meetgrenzen. Nog geen vrijgave van dubbele veldbindingen, geen wijziging van de pogingen, routevalidatie of equipment/instructies. 0188 blijft actief. Normscope: receptwaarden en registratie (ISA-88/95), geen machinebesturing. Nieuwe regressie vereist.
+
+### WP5.2b – Veldbinding per receptfase (0192)
+
+De unieke veldbinding per receptrevisie is vervangen door een versiegeserialiseerde controle per receptfase en veld. De bestaande unieke parameterbinding, lifecycle, MOC-momentopname en audit blijven intact; geen nieuwe kolommen in de bestaande bindingstabel. Verplaatsen van een gekoppelde parameter vereist eerst expliciete ontkoppeling. Regressies voor hergebruik in twee fasen, afwijzing binnen één fase en verplaatsing toegevoegd. Vrijgavepoort 0188 blijft actief; geen uitvoeringsvrijgave of normconformiteitsclaim.
