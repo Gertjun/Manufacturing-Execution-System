@@ -6848,9 +6848,22 @@ def main():
         def doorloop(b):
             klaar(start(st2,b)); klaar(start(st1,b))
         # 0196: real execution captures the start baseline; the earlier selection is stale.
-        first196=start(st2,ba)
+        # 0197: the private start uses the selected occurrence through the release/start transition.
+        start197="SELECT control_recipe_occurrence_start(%s,%s,%s,%s,%s,%s)"
+        id197=val("SELECT gen_random_uuid()")
+        args197=(ba,revision196,step196,pc,ops["op1"],id197)
+        d104("op1","WP5.2b 0197 operator heeft geen directe runtimegrant",start197,args197,"permission denied","42501")
+        con.execute("SELECT execution_bind_transaction(%s,%s)",(proof["op1"],u["op1"]))
+        d104(None,"WP5.2b 0197 vreemde toepassing geweigerd",start197,(ba,revision196,foreign196,pc,ops["op1"],id197),"Geen geldige batchtoepassing","23514")
+        check("WP5.2b 0197 geweigerde start laat geen registratie achter",val("SELECT count(*) FROM stapregistratie WHERE id=%s",(id197,))==0)
+        first196=val(start197,args197)
+        check("WP5.2b 0197 atomaire start retourneert gevraagd registratie-ID",first196==id197)
         started_revision196=val("SELECT control_recipe_current_revision(%s)",(ba,))
         started_step196=val("SELECT e.control_recipe_step_id FROM control_recipe_execution_step e JOIN control_recipe_execution_link l ON l.id=e.execution_link_id WHERE l.stapregistratie_id=%s",(first196,))
+        check("WP5.2b 0197 exacte toepassing behouden over startrevisie",val("SELECT procedural_element_id FROM control_recipe_step WHERE id=%s",(started_step196,))==val("SELECT procedural_element_id FROM control_recipe_step WHERE id=%s",(step196,)))
+        check("WP5.2b 0197 eerste poging atomair vastgelegd",val("SELECT poging FROM stapregistratie WHERE id=%s",(first196,))==1)
+        d104(None,"WP5.2b 0197 oude selectie kan niet opnieuw starten",start197,args197,"ondertussen gewijzigd","40001")
+
         check("WP5.2b 0196 niveau bevroren bij batchstart",val("SELECT execution_level FROM control_recipe_step WHERE id=%s",(started_step196,))=="batch")
         check("WP5.2b 0196 selectie na echte start geeft poging 2",val(select196,(ba,started_revision196,started_step196))==2)
         other196=val("SELECT id FROM control_recipe_step WHERE revision_id=%s AND element_code='PH2'",(started_revision196,))
