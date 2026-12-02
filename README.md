@@ -14,6 +14,7 @@ Elk onderwerp staat op één plek; de andere bestanden verwijzen ernaar (D48).
 | Toekomst | Wat moet er nog gebeuren, in welke volgorde en wanneer? | [`ROADMAP.md`](ROADMAP.md) |
 | Verleden | Wat is er per versie veranderd? | [`CHANGELOG.md`](CHANGELOG.md) |
 | Verleden | Waarom is iets zo gekozen? | [`DECISIONS.md`](DECISIONS.md) |
+| Testbeleid | Welke tests en acceptatiepoorten gelden? | [`TEST-STRATEGY.md`](docs/project/TEST-STRATEGY.md) |
 
 De opbouw van de database als plaatje: [`docs/DATABASE.md`](docs/DATABASE.md) (automatisch gemaakt uit `db/schema.sql`, D84). Handleidingen voor een bepaalde lezer: [`docs/SERVER.md`](docs/SERVER.md) (IT installeert de fabrieksserver), [`docs/PRAKTIJKTESTS.md`](docs/PRAKTIJKTESTS.md) (de tests met echte apparaten en het fabrieksnetwerk, #33), [`tools/pakket/README.md`](tools/pakket/README.md) (het laptoppakket, gaat mee in de zip) en [`CLAUDE.md`](CLAUDE.md) (werkafspraken voor Claude).
 
