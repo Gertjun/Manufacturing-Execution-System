@@ -57,7 +57,7 @@ concurrency:
 jobs:
   schema-preflight:
     name: Snelle schemavoorcontrole
-    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.action == 'labeled' && (github.event.label.name == 'database-baseline' || github.event.label.name == 'acceptatie-test' || github.event.label.name == 'laptop-security' || github.event.label.name == 'db-security-test'))
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.action == 'labeled' && (github.event.label.name == 'database-baseline' || github.event.label.name == 'acceptatie-test' || github.event.label.name == 'laptop-security' || github.event.label.name == 'db-security-test' || github.event.label.name == 'db-authorization-test'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -509,9 +509,9 @@ jobs:
           done
 
   db-security-target:
-    name: Zelfstandige databasebeveiliging (ontwikkelbewijs)
+    name: Gerichte databasebeveiliging of autorisatie (ontwikkelbewijs)
     needs: [schema-preflight]
-    if: always() && needs.schema-preflight.result == 'success' && github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name == 'db-security-test'
+    if: always() && needs.schema-preflight.result == 'success' && github.event_name == 'pull_request' && github.event.action == 'labeled' && (github.event.label.name == 'db-security-test' || github.event.label.name == 'db-authorization-test')
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -545,9 +545,11 @@ jobs:
           python3 --version
           python3 -m pip install --quiet "psycopg[binary]"
           python3 -c 'import psycopg; print(psycopg.__version__); print(psycopg.connect("host=localhost port=5432 user=postgres dbname=batchgui").info.server_version)'
-      - name: Gerichte beveiligingsgroep op exclusieve fictieve cluster
+      - name: Gerichte databasegroep op exclusieve fictieve cluster
+        env:
+          GROUP: ${{ github.event.label.name == 'db-authorization-test' && 'db-authorization' || 'db-security' }}
         run: |
-          python3 tests/test_regels.py "host=localhost port=5432 user=postgres dbname=batchgui" --group db-security
+          python3 tests/test_regels.py "host=localhost port=5432 user=postgres dbname=batchgui" --group "$GROUP"
 
   database-baseline:
     name: Gerichte PostgreSQL-baseline (D100)

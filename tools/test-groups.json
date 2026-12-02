@@ -103,6 +103,14 @@
       "requires": [
         "SCHEMA"
       ]
+    },
+    "DB-AUTHORIZATION": {
+      "commands": [
+        "python3 tests/test_regels.py <test-dsn> --group db-authorization"
+      ],
+      "requires": [
+        "DB-SECURITY"
+      ]
     }
   },
   "rules": [
@@ -175,7 +183,8 @@
       ],
       "groups": [
         "DB-REGRESSION",
-        "DB-SECURITY"
+        "DB-SECURITY",
+        "DB-AUTHORIZATION"
       ]
     },
     {
@@ -280,7 +289,8 @@
         "TOOLS",
         "PACKAGE",
         "DIAGRAM",
-        "DB-SECURITY"
+        "DB-SECURITY",
+        "DB-AUTHORIZATION"
       ]
     },
     {
@@ -327,7 +337,8 @@
         "UI-E2E",
         "TOOLS",
         "PACKAGE",
-        "DB-SECURITY"
+        "DB-SECURITY",
+        "DB-AUTHORIZATION"
       ]
     },
     {
@@ -343,7 +354,8 @@
         "TOOLS",
         "PACKAGE",
         "DIAGRAM",
-        "DB-SECURITY"
+        "DB-SECURITY",
+        "DB-AUTHORIZATION"
       ]
     },
     {
@@ -352,6 +364,16 @@
       ],
       "groups": [
         "DB-SECURITY",
+        "DB-REGRESSION",
+        "DB-AUTHORIZATION"
+      ]
+    },
+    {
+      "exact": [
+        "tests/db_authorization_group.py"
+      ],
+      "groups": [
+        "DB-AUTHORIZATION",
         "DB-REGRESSION"
       ]
     }
