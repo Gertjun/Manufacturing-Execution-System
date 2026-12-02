@@ -6424,6 +6424,72 @@ def main():
         con.execute("ROLLBACK TO SAVEPOINT f149b"); con.execute("RELEASE SAVEPOINT f149b")
         # Slot tussen keuze en stapstart (isolatie): de fictieve fixture wordt vastgelegd in de wegwerp-testdatabase.
         con.execute("UPDATE stapregistratie SET afgerond_op=now(),afgerond_door=%s,status='afgerond' WHERE id=%s",(ops["op1"],reg2))
+        # 0207: actual eenduidig rework on a released CR; rollback the
+        # test branch to preserve the committed F149 isolation fixture.
+        con.execute("SAVEPOINT wp5_rework207")
+        try:
+            progress207="SELECT occurrence_id,last_registration_id,state FROM control_recipe_occurrence_progress(%s,%s) ORDER BY route_position"
+            def states207():
+                return {row[0]:(row[1],row[2]) for row in con.execute(progress207,(ba,cur(ba))).fetchall()}
+            check("WP5.2b 0207 oorspronkelijke fasen afgerond",
+                  states207().get(el["PH1"])==(reg1,"done") and states207().get(el["PH2"])==(reg2,"done"))
+            manager207=val("SELECT id FROM gebruiker WHERE gebruikersnaam='mes.manager'")
+            nr207=val("SELECT batchnummer FROM batch WHERE id=%s",(ba,))
+            code207=val("SELECT code FROM processtap WHERE id=%s",(st1,))
+            order207=val("SELECT maak_herbewerking(%s,%s,'Fictief WP5.2b 0207',%s)",(nr207,code207,manager207))
+            rw207=val("SELECT start_stap(%s,%s,NULL,%s,%s)",(code207,ba,pc,ops["op1"]))
+            check("WP5.2b 0207 echte herwerkstart op dezelfde toepassing",
+                  one("SELECT herbewerking_start,poging FROM stapregistratie WHERE id=%s",(rw207,))==(True,2)
+                  and val("SELECT stapregistratie_id FROM herbewerking WHERE id=%s",(order207,))==rw207)
+            check("WP5.2b 0207 downstream afronding vervalt bij herwerkstart",
+                  states207().get(el["PH1"])==(rw207,"running") and states207().get(el["PH2"])==(reg2,"rework_invalidated"))
+            con.execute("UPDATE stapregistratie SET afgerond_op=now(),afgerond_door=%s,status='afgerond' WHERE id=%s",(ops["op1"],rw207))
+            check("WP5.2b 0207 herwerk afgerond maakt downstream niet vanzelf geldig",
+                  states207().get(el["PH1"])==(rw207,"done") and states207().get(el["PH2"])==(reg2,"rework_invalidated"))
+            next207=val("SELECT start_stap(%s,%s,NULL,%s,%s)",(st2code,ba,pc,ops["op1"]))
+            con.execute("UPDATE stapregistratie SET afgerond_op=now(),afgerond_door=%s,status='afgerond' WHERE id=%s",(ops["op1"],next207))
+            check("WP5.2b 0207 nieuwe downstream poging herstelt voortgang",
+                  states207().get(el["PH2"])==(next207,"done"))
+            # Owner-only fault injection, strictly within a rolled-back savepoint.
+            # Equal receipt times must not be interpreted as a proven order.
+            con.execute("SAVEPOINT wp5_rework207_equal")
+            try:
+                con.execute("SET LOCAL session_replication_role = replica")
+                con.execute("""UPDATE stapregistratie SET gestart_ontvangen_op=
+                    (SELECT gestart_ontvangen_op FROM stapregistratie WHERE id=%s)
+                    WHERE id=%s""",(rw207,next207))
+                con.execute("SET LOCAL session_replication_role = origin")
+                check("WP5.2b 0207 gelijke ontvangsttijd blokkeert downstream",
+                      states207().get(el["PH2"])==(next207,"rework_invalidated"))
+            finally:
+                con.execute("ROLLBACK TO SAVEPOINT wp5_rework207_equal")
+                con.execute("RELEASE SAVEPOINT wp5_rework207_equal")
+            con.execute("SAVEPOINT wp5_rework207_unknown")
+            try:
+                con.execute("SET LOCAL session_replication_role = replica")
+                con.execute("""DELETE FROM control_recipe_execution_step
+                    WHERE execution_link_id=(SELECT id FROM control_recipe_execution_link
+                    WHERE stapregistratie_id=%s)""",(rw207,))
+                con.execute("SET LOCAL session_replication_role = origin")
+                check("WP5.2b 0207 ontbrekende herwerkidentiteit blokkeert eigen fase",
+                      states207().get(el["PH1"])[1]=="unresolved")
+                con.execute("SET LOCAL session_replication_role = replica")
+                con.execute("""UPDATE stapregistratie SET gestart_ontvangen_op=
+                    (SELECT gestart_ontvangen_op FROM stapregistratie WHERE id=%s)
+                    WHERE id=%s""",(rw207,next207))
+                con.execute("SET LOCAL session_replication_role = origin")
+                check("WP5.2b 0207 onbekende herwerkroute blokkeert downstream",
+                      states207().get(el["PH2"])==(next207,"rework_invalidated"))
+            finally:
+                con.execute("ROLLBACK TO SAVEPOINT wp5_rework207_unknown")
+                con.execute("RELEASE SAVEPOINT wp5_rework207_unknown")
+            check("WP5.2b 0207 herstel na foutinjectie behoudt geldige downstream",
+                  states207().get(el["PH1"])==(rw207,"done") and states207().get(el["PH2"])==(next207,"done"))
+        finally:
+            con.execute("ROLLBACK TO SAVEPOINT wp5_rework207")
+            con.execute("RELEASE SAVEPOINT wp5_rework207")
+        check("WP5.2b 0207 rollback behoudt oorspronkelijke voortgang",
+              states207().get(el["PH1"])==(reg1,"done") and states207().get(el["PH2"])==(reg2,"done"))
         con.execute("COMMIT"); committed=True
         with psycopg.connect(DSN) as first, psycopg.connect(DSN) as second:
             for c in (first,second): c.execute("SET search_path = fabriek")
@@ -6579,6 +6645,37 @@ def main():
               one("""SELECT (SELECT count(*) FROM stapregistratie WHERE id IN (%s,%s)),
                             (SELECT count(*) FROM control_recipe_execution_link WHERE stapregistratie_id IN (%s,%s))""",
                   (left_id,right_id,left_id,right_id))==(1,1))
+        # 0206: READ COMMITTED reader must never see another transaction's
+        # uncommitted completion, and must refresh after commit/rollback.
+        # F149 has a committed registration on the exact optional occurrence PH2.
+        progress206="SELECT last_registration_id,state FROM control_recipe_occurrence_progress(%s,%s) WHERE snapshot_id=%s"
+        args206=(bb,independent_rev,independent_steps[0])
+        with psycopg.connect(DSN) as writer, psycopg.connect(DSN) as reader:
+            def read206():
+                return reader.execute(progress206,args206).fetchone()
+            for c in (writer,reader):
+                c.execute("SET search_path = fabriek")
+                c.execute("SET statement_timeout = '10s'")
+            check("WP5.2b 0206 lezer gebruikt READ COMMITTED",
+                  reader.execute("SHOW transaction_isolation").fetchone()[0]=="read committed")
+            check("WP5.2b 0206 vastgelegde poging is in uitvoering",read206()==(left_id,"running"))
+            def finish206():
+                bind197(writer,"op1")
+                writer.execute("UPDATE stapregistratie SET afgerond_op=clock_timestamp(),afgerond_door=%s,status='afgerond' WHERE id=%s",(ops["op1"],left_id))
+            finish206()
+            check("WP5.2b 0206 eigen transactie ziet afronding",
+                  writer.execute(progress206,args206).fetchone()==(left_id,"done"))
+            check("WP5.2b 0206 andere transactie ziet geen onbesliste afronding",
+                  read206()==(left_id,"running"))
+            writer.rollback()
+            check("WP5.2b 0206 rollback houdt voortgang in uitvoering",read206()==(left_id,"running"))
+            finish206()
+            writer.commit()
+            check("WP5.2b 0206 volgende READ COMMITTED query ziet gecommitteerde afronding",
+                  read206()==(left_id,"done"))
+            check("WP5.2b 0206 concurrerende voortgang activeert geen herhaalde route",
+                  reader.execute("SELECT control_recipe_phases_complete(%s),batch_klaar_voor_lot(%s)",(bb,bb)).fetchone()==(False,False))
+            reader.rollback()
     finally:
         if not committed: con.execute("ROLLBACK")
         con.execute("RESET ROLE")
@@ -6878,7 +6975,7 @@ def main():
         (st1,st1code),(st2,st2code),(st3,st3code)=route3
         pc=val("SELECT id FROM pc ORDER BY naam LIMIT 1")
         u={}
-        for naam,rollen in (("op1",["operator"]),("sup",["shift_supervisor"])):
+        for naam,rollen in (("op1",["operator"]),("sup",["shift_supervisor"]),("qa",["quality_approver"])):
             gid=val("INSERT INTO gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES (%s,'pending',wachtwoord_hash('fictief-f104')) RETURNING id",("f104."+naam,))
             for r_ in rollen: con.execute("INSERT INTO authorization_grant(user_id,role_code) VALUES (%s,%s)",(gid,r_))
             con.execute("INSERT INTO personnel_qualification(user_id,qualification_code,valid_from) VALUES (%s,'test_training','2026-01-01')",(gid,))
@@ -7190,6 +7287,73 @@ def main():
             check("WP5.2b 0203 0202-projectie houdt beide exacte fasen",
                   tuple(val("SELECT control_recipe_registration(%s)",(rid,))["occurrence"]["element_code"] for rid in (a_id,b_id))
                   ==("PH1","PH3"))
+            # 0206: actual registration completion, exact evidence across MOC.
+            progress206="SELECT occurrence_id,last_registration_id,last_attempt,state FROM control_recipe_occurrence_progress(%s,%s) ORDER BY route_position"
+            complete206="SELECT control_recipe_occurrences_complete(%s,%s)"
+            def voortgang206(rev):
+                return con.execute(progress206,(bc,rev)).fetchall()
+            check("WP5.2b 0206 eerste PS3 voltooit tweede PS3 niet",
+                  voortgang206(r_change)==[(el["PH1"],a_id,1,"done"),(el["PH2"],mid_id,1,"done"),(el["PH3"],b_id,1,"running")])
+            check("WP5.2b 0206 oude revisie geeft geen voortgang",
+                  voortgang206(r_start)==[] and val(complete206,(bc,r_start)) is False)
+            check("WP5.2b 0206 onvolledige batchprocedure niet voltooid",val(complete206,(bc,r_change)) is False)
+            check("WP5.2b 0206 vreemde batch geeft geen voortgang",con.execute(progress206,(bb,r_change)).fetchall()==[] and val(complete206,(bb,r_change)) is False)
+            d104("op1","WP5.2b 0206 geen runtimegrant voor interne voortgang",
+                 progress206,(bc,r_change),"permission denied","42501")
+            d104("op1","WP5.2b 0206 geen runtimegrant voor interne voltooiing",
+                 complete206,(bc,r_change),"permission denied","42501")
+            klaar(b_id)
+            check("WP5.2b 0206 alle afzonderlijke toepassingen voltooid",
+                  [row[3] for row in voortgang206(r_change)]==["done","done","done"]
+                  and val(complete206,(bc,r_change)) is True)
+            check("WP5.2b 0206 interne voltooiing sluit job order niet",
+                  val("SELECT status FROM job_order WHERE id=%s",(jg[2],))=="in_execution"
+                  and val("SELECT control_recipe_phases_complete(%s)",(bc,)) is False)
+            check("WP5.2b 0206 lotgereedheid blijft gesloten via mes_app",
+                  doe("op1","SELECT batch_klaar_voor_lot(%s)",(bc,)) is False)
+            d104(None,"WP5.2b 0206 herwerkopdracht op herhaalde route geweigerd",
+                 "SELECT maak_herbewerking(%s,'PS3','Fictief',%s)",(nr(bc),u["qa"]),
+                 "Herbewerking van herhaalde","55000")
+            con.execute("SAVEPOINT wp5_quality206")
+            try:
+                # Fictieve keuringen, maar persoonlijke besluiten via echte mes_app-interface.
+                qa206=val("INSERT INTO keuring(stapregistratie_id) VALUES (%s) RETURNING id",(a_id,))
+                qb206=val("INSERT INTO keuring(stapregistratie_id) VALUES (%s) RETURNING id",(b_id,))
+                quality206="SELECT quality_decision_confirmed(%s,%s,'inspection',%s,%s,%s,NULL,'fictief-f104')"
+                sv206={n:val("SELECT session_version FROM gebruiker WHERE id=%s",(u[n],)) for n in ("op1","qa")}
+                check("WP5.2b 0206 operator mag keuring niet vrijgeven",
+                      doe("op1",quality206,(u["op1"],sv206["op1"],qb206,"vrijgegeven",None))=="denied")
+                check("WP5.2b 0206 persoonlijke vrijgave A telt niet voor B",
+                      doe("qa",quality206,(u["qa"],sv206["qa"],qa206,"vrijgegeven",None))=="decided"
+                      and [row[3] for row in voortgang206(r_change)]==["done","done","quality_blocked"]
+                      and val(complete206,(bc,r_change)) is False)
+                con.execute("SAVEPOINT wp5_quality_decision206")
+                try:
+                    check("WP5.2b 0206 persoonlijke afkeur B blokkeert batch",
+                          doe("qa",quality206,(u["qa"],sv206["qa"],qb206,"afgekeurd","Fictieve afkeur"))=="decided"
+                          and voortgang206(r_change)[2][3]=="quality_blocked"
+                          and val(complete206,(bc,r_change)) is False
+                          and val("SELECT status FROM batch WHERE id=%s",(bc,))=="afgekeurd")
+                finally:
+                    con.execute("ROLLBACK TO SAVEPOINT wp5_quality_decision206")
+                    con.execute("RELEASE SAVEPOINT wp5_quality_decision206")
+                check("WP5.2b 0206 persoonlijke vrijgave B voltooit exacte toepassing",
+                      doe("qa",quality206,(u["qa"],sv206["qa"],qb206,"vrijgegeven",None))=="decided"
+                      and val(complete206,(bc,r_change)) is True
+                      and one("SELECT status,besloten_door FROM keuring WHERE id=%s",(qb206,))==("vrijgegeven",u["qa"]))
+            finally:
+                con.execute("ROLLBACK TO SAVEPOINT wp5_quality206")
+                con.execute("RELEASE SAVEPOINT wp5_quality206")
+            con.execute("SAVEPOINT wp5_missing206")
+            try:
+                con.execute("SET LOCAL session_replication_role = replica")
+                con.execute("DELETE FROM control_recipe_execution_step WHERE execution_link_id=(SELECT id FROM control_recipe_execution_link WHERE stapregistratie_id=%s)",(b_id,))
+                con.execute("SET LOCAL session_replication_role = origin")
+                check("WP5.2b 0206 onzekere historie blokkeert voltooiing",val(complete206,(bc,r_change)) is False)
+            finally:
+                con.execute("ROLLBACK TO SAVEPOINT wp5_missing206")
+                con.execute("RELEASE SAVEPOINT wp5_missing206")
+
         finally:
             con.execute("ROLLBACK TO SAVEPOINT wp5_attempts")
             con.execute("RELEASE SAVEPOINT wp5_attempts")

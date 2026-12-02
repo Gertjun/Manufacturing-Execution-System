@@ -7,6 +7,8 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- WP5.2b (#24, concept): interne toepassingsgebonden voortgang, poging- en keuringsbewijs, downstream-herwerkinvalidatie (0207); vrijgavepoort blijft actief. D137: Engelse technische naamgeving, WP7 gepland.
+
 - Audit #21: batchpogingen vereisen READ COMMITTED, batchreplay volgt het opgeslagen verzoekbewijs en werkvrijgave en annulering nemen het batchslot vóór het jobslot. Persoonlijke accountsloten laten bestaande FK-controles door.
 
 - GitHub-issue #21: schema 0203 legt bij expliciete batchstart de recepttoepassing en exacte Control Recipe-stap vast vóór pogingvalidatie. Pogingnummers zijn uniek per batchtoepassing. Codegebaseerde batchstarts en lotregistraties behouden hun afzonderlijke pogingcontracten. Herhaalde toepassingen blijven geblokkeerd voor gebruikers.
