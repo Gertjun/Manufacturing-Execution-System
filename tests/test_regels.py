@@ -4998,8 +4998,9 @@ def main():
         out=val(release,(val("SELECT gen_random_uuid()"),[jobs[3]],[jobs[3]],False,None,None,"fictief-f119"))
         check("F5-119-A11 geannuleerd nummer niet hergebruikt",int(out["items"][0]["batchnummer"][7:])==int(nr2[7:])+1,str(out))
         # Verlopen vrijgave blokkeert de start.
-        # Marge ruim boven de duur van een vrijgave met wachtwoordcontrole en Control Recipe-afleiding (geen vaste aanname van <1,5 s).
-        until=val("SELECT clock_timestamp()+interval '5 seconds'")
+        # De vrijgave stopt vóór de tijdstoets als de wachtwoordcontrole of afleiding
+        # langer duurt dan het venster. Geef het opbouwen van de fixture voldoende tijd.
+        until=val("SELECT clock_timestamp()+interval '20 seconds'")
         out=val(release,(val("SELECT gen_random_uuid()"),[jobs[4]],[jobs[4]],False,None,until,"fictief-f119"))
         con.execute("RESET ROLE")
         b4=one("SELECT batch_id FROM job_order WHERE id=%s",(jobs[4],))[0]
@@ -6457,6 +6458,29 @@ def main():
                 c.execute("SELECT execution_bind_transaction(%s,%s)",(proof[actor],u[actor]))
             bind197(first,"op1")
             bind197(second,"op2")
+            check("WP5.2b 0203 rollbackfixture doet werkelijke persoonlijke insert",
+                  first.execute(start197,args197a).fetchone()[0]==id197a)
+            second.execute("SET lock_timeout = '500ms'")
+            try:
+                second.execute(start197,args197b)
+                check("WP5.2b 0203 tweede sessie wacht vóór rollback",False,"niet geblokkeerd")
+            except psycopg.errors.LockNotAvailable:
+                check("WP5.2b 0203 tweede sessie wacht vóór rollback",True)
+            second.rollback()
+            first.rollback()
+            bind197(second,"op2")
+            check("WP5.2b 0203 tweede operator kan werkelijk invoegen na rollback",
+                  second.execute(start197,args197b).fetchone()[0]==id197b
+                  and second.execute("SELECT poging,procedural_element_id FROM stapregistratie WHERE id=%s",(id197b,)).fetchone()
+                  ==(1,val("SELECT procedural_element_id FROM control_recipe_step WHERE id=%s",(step197,))))
+            second.rollback()
+            check("WP5.2b 0203 rollback laat vrijgavebaseline, registratie en CR-link ongemoeid",
+                  val("SELECT control_recipe_current_revision(%s)",(bb,))==rev197 and
+                  one("""SELECT (SELECT count(*) FROM stapregistratie WHERE id IN (%s,%s)),
+                                (SELECT count(*) FROM control_recipe_execution_link WHERE stapregistratie_id IN (%s,%s))""",
+                      (id197a,id197b,id197a,id197b))==(0,0))
+            bind197(first,"op1")
+            bind197(second,"op2")
             check("WP5.2b 0197 eerste sessie start echte registratie",first.execute(start197,args197a).fetchone()[0]==id197a)
             second.execute("SET lock_timeout = '500ms'")
             try:
@@ -6511,6 +6535,50 @@ def main():
             second.execute("SET statement_timeout = '10s'")
             check("WP5.2b 0196 rollback geeft transactieslot vrij",second.execute(select196,args196).fetchone()[0]==2)
             second.rollback()
+        # Nieuwe fictieve snapshot in de wegwerpdatabase. Twee facultatieve posities van
+        # dezelfde definitie zijn onafhankelijk, zonder bedrijfsmatige paralleliteit vrij te geven.
+        with psycopg.connect(DSN) as fixture:
+            fixture.execute("SET search_path = fabriek")
+            independent_rev=fixture.execute("SELECT control_recipe_start_baseline(%s,%s)",(jg[1],u["op1"])).fetchone()[0]
+            fixture.execute("SET LOCAL session_replication_role = replica")
+            fixture.execute("""UPDATE control_recipe_step x SET required=false,processtap_id=s.id,processtap_code=s.code,
+                                  processtap_naam=s.naam,execution_level=s.niveau FROM processtap s
+                                 WHERE x.revision_id=%s AND x.element_code IN ('PH2','PH3') AND s.id=%s""",
+                            (independent_rev,st2))
+            fixture.execute("""UPDATE control_recipe_step SET required=false
+                                WHERE revision_id=%s AND element_code='PH1'""",(independent_rev,))
+        independent_steps=[row[0] for row in con.execute("""
+            SELECT id FROM control_recipe_step WHERE revision_id=%s AND element_code IN ('PH2','PH3') ORDER BY element_code""",
+            (independent_rev,))]
+        left_id,right_id=(val("SELECT gen_random_uuid()") for _ in range(2))
+        left=(bb,independent_rev,independent_steps[0],pc,ops["op1"],left_id)
+        right=(bb,independent_rev,independent_steps[1],pc,ops["op2"],right_id)
+        with psycopg.connect(DSN) as first, psycopg.connect(DSN) as second:
+            bind197(first,"op1")
+            bind197(second,"op2")
+            check("WP5.2b 0203 onafhankelijke toepassing A schrijft onder persoonlijk slot",
+                  first.execute(start197,left).fetchone()[0]==left_id)
+            second.execute("SET lock_timeout = '500ms'")
+            try:
+                second.execute(start197,right)
+                check("WP5.2b 0203 onafhankelijke toepassing B wacht op batchslot",False,"niet geblokkeerd")
+            except psycopg.errors.LockNotAvailable:
+                check("WP5.2b 0203 onafhankelijke toepassing B wacht op batchslot",True)
+            second.rollback()
+            first.commit()
+            bind197(second,"op2")
+            check("WP5.2b 0203 onafhankelijke toepassing B schrijft na commit van A",
+                  second.execute(start197,right).fetchone()[0]==right_id)
+            pair=second.execute("""SELECT poging,operator_id,control_recipe_step_id,herbewerking_start
+                                    FROM stapregistratie WHERE id IN (%s,%s) ORDER BY gestart_op""",
+                                (left_id,right_id)).fetchall()
+            check("WP5.2b 0203 beide persoonlijke toepassingen houden afzonderlijke poging 1",
+                  pair==[(1,ops["op1"],independent_steps[0],False),(1,ops["op2"],independent_steps[1],False)])
+            second.rollback()
+        check("WP5.2b 0203 onafhankelijke rollback wist alleen de tweede registratie en koppeling",
+              one("""SELECT (SELECT count(*) FROM stapregistratie WHERE id IN (%s,%s)),
+                            (SELECT count(*) FROM control_recipe_execution_link WHERE stapregistratie_id IN (%s,%s))""",
+                  (left_id,right_id,left_id,right_id))==(1,1))
     finally:
         if not committed: con.execute("ROLLBACK")
         con.execute("RESET ROLE")
@@ -6943,12 +7011,194 @@ def main():
         currentstep199=val("SELECT id FROM control_recipe_step WHERE revision_id=%s AND element_code='PH1'",(current199,))
         d104("op1","WP5.2b 0199 gewijzigde verzoekrevisie geweigerd",start199,(st2code,bb,current199,currentstep199,pc,ops["op1"],id199),"ander startverzoek","23514")
         check("WP5.2b 0199 replay maakt geen tweede registratie",val("SELECT count(*) FROM stapregistratie WHERE batch_id=%s AND processtap_id=%s",(bb,st2))==1)
+        direct_compat="""INSERT INTO stapregistratie(processtap_id,batch_id,poging,pc_id,operator_id)
+                          VALUES (%s,%s,1,%s,%s)"""
+        d104(None,"WP5.2b 0203 compatibiliteitsstart dubbelt expliciete poging niet",
+             direct_compat,(st2,bb,pc,ops["op1"]),"Poging moet 2","P0001")
         klaar(id199)
-        klaar(start(st1,bb))
+        compat=start(st1,bb)
+        compat_snapshot=val("SELECT id FROM control_recipe_step WHERE revision_id=%s AND element_code='PH2'",(current199,))
+        check("WP5.2b 0203 codegebaseerde start behoudt categorie en bewezen historie",
+              one("SELECT control_recipe_step_id,procedural_element_id FROM stapregistratie WHERE id=%s",(compat,))==(None,None)
+              and val(select196,(bb,current199,compat_snapshot))==2)
+        d104(None,"WP5.2b 0203 expliciete poging dubbelt bestaande compatibiliteitspoging niet",
+             """INSERT INTO stapregistratie(processtap_id,batch_id,poging,pc_id,operator_id,
+                  control_recipe_step_id,procedural_element_id) VALUES (%s,%s,1,%s,%s,%s,%s)""",
+             (st1,bb,pc,ops["op1"],compat_snapshot,el["PH2"]),"Poging moet 2","P0001")
+        klaar(compat)
         check("F6-104-A04 na de verplichte receptstappen: voltooid en klaar voor een lot, zonder facultatieve fase",
               val("SELECT status FROM job_order WHERE id=%s",(jg[0],))=="completed" and val("SELECT batch_klaar_voor_lot(%s)",(ba,)))
         check("F6-104-A05 batch met Control Recipe staat niet in de PoC-lijst van de lotstap",
               nr(ba) not in wv(val("SELECT code FROM processtap WHERE is_lot_stap AND actief")))
+        # Isoleer fictieve PS3–PS9–PS3 in de derde batch; de rest van de lotfixture blijft intact.
+        con.execute("SAVEPOINT wp5_attempts")
+        try:
+            repeat_release=val("SELECT control_recipe_current_revision(%s)",(bc,))
+            repeat_route=(("PH1","PS3"),("PH2","PS9"),("PH3","PS3"))
+            con.execute("SET LOCAL session_replication_role = replica")
+            for phase,code in repeat_route:
+                con.execute("""UPDATE control_recipe_step x SET processtap_id=s.id,processtap_code=s.code,
+                                  processtap_naam=s.naam,execution_level=s.niveau,required=true
+                                FROM processtap s WHERE x.revision_id=%s AND x.element_code=%s AND s.code=%s""",
+                            (repeat_release,phase,code))
+                con.execute("""UPDATE recipe_step_binding x SET processtap_id=s.id,processtap_code=s.code,
+                                  processtap_naam=s.naam,execution_level=s.niveau
+                                FROM processtap s WHERE x.procedural_element_id=%s AND s.code=%s""",(el[phase],code))
+            con.execute("SET LOCAL session_replication_role = origin")
+
+            def snap(revision,phase):
+                return val("SELECT id FROM control_recipe_step WHERE revision_id=%s AND element_code=%s",(revision,phase))
+            def nieuw_id():
+                return val("SELECT gen_random_uuid()")
+            def intern_start(revision,phase,registration):
+                con.execute("SELECT execution_bind_transaction(%s,%s)",(proof["op1"],u["op1"]))
+                return val(start197,(bc,revision,snap(revision,phase),pc,ops["op1"],registration))
+
+            a_request=snap(repeat_release,"PH1")
+            a_id,mid_id,b_id=(nieuw_id() for _ in range(3))
+            start_compat="SELECT execution_step_start(%s,%s,%s,%s,%s,%s)"
+            d104("op1","WP5.2b 0203 runtime oude start weigert PS3–PS9–PS3",
+                 start_compat,("PS3",bc,None,pc,ops["op1"],a_id),"nog niet vrijgegeven","55000")
+            d104("op1","WP5.2b 0203 runtime expliciete start weigert PS3–PS9–PS3",
+                 start199,("PS3",bc,repeat_release,a_request,pc,ops["op1"],a_id),"nog niet vrijgegeven","55000")
+            repeat_pkg=next(x for x in doe("op1","SELECT production_execution_package()")["batches"] if x["batch_id"]==str(bc))
+            check("WP5.2b 0203 werkpakket biedt geen PS3-snapshot bij twee toepassingen",
+                  {s["processtap_code"] for s in repeat_pkg["steps"]}=={"PS9"})
+
+            als("planner")
+            gate_order=val("SELECT planning_order_create(%s,1000,%s,'2027-12-01 06:00+01',5,NULL,'')",(w_prod,w_kg))["id"]
+            con.execute("SELECT planning_order_release(%s,0)",(gate_order,))
+            gate_request=val("SELECT planning_request_create(%s,%s,%s,3,'')",(gate_order,w_hal,rel))["id"]
+            candidate=val("""SELECT planning_job_create(%s,%s,1000,%s,now()-interval '1 hour',
+                                                            now()+interval '7 hours',1)""",(gate_request,rel,w_kg))["id"]
+            als("supervisor")
+            werkvrijgave_rol=val("SELECT current_user")
+            preview=val("SELECT work_release_preview(%s::uuid[])",([candidate],))["items"][0]
+            denied=val("""SELECT work_release_confirmed(gen_random_uuid(),%s::uuid[],ARRAY[]::uuid[],
+                                                     false,NULL,NULL,'fictief-f119')""",([candidate],))["items"][0]
+            con.execute("RESET ROLE")
+            check("WP5.2b 0203 beperkte werkvrijgave weigert herhaalde MBR-binding",
+                  werkvrijgave_rol=="mes_app" and not preview["releasable"]
+                  and "control_recipe_binding_invalid" in preview["blockers"]
+                  and denied["outcome"]=="blocked" and "control_recipe_binding_invalid" in denied["blockers"]
+                  and val("SELECT batch_id FROM job_order WHERE id=%s",(candidate,)) is None)
+            check("WP5.2b 0203 beide PS3-toepassingen blijven MBR-vrijgaveblokkades",
+                  val("SELECT count(*) FROM recipe_release_blockers(%s) WHERE code='binding_step_repeated_unsupported'",(ver,))==2)
+
+            ps3,ps9=(val("SELECT id FROM processtap WHERE code=%s",(code,)) for code in ("PS3","PS9"))
+            con.execute("SAVEPOINT wp5_historie")
+            try:
+                unknown=nieuw_id()
+                con.execute("SET LOCAL session_replication_role = replica")
+                con.execute("""INSERT INTO stapregistratie(id,processtap_id,batch_id,poging,pc_id,operator_id)
+                                VALUES (%s,%s,%s,1,%s,%s)""",(unknown,ps3,bc,pc,ops["op1"]))
+                con.execute("SET LOCAL session_replication_role = origin")
+                con.execute("SELECT execution_bind_transaction(%s,%s)",(proof["op1"],u["op1"]))
+                d104(None,"WP5.2b 0203 expliciete start weigert historische rij zonder koppeling",
+                     start197,(bc,repeat_release,a_request,pc,ops["op1"],a_id),"Poginghistorie","55000")
+                con.execute("SET LOCAL session_replication_role = replica")
+                con.execute("INSERT INTO control_recipe_execution_link(stapregistratie_id,revision_id) VALUES (%s,%s)",
+                            (unknown,repeat_release))
+                con.execute("SET LOCAL session_replication_role = origin")
+                check("WP5.2b 0203 historische CR-link levert twee kandidaten zonder exact bewijs",
+                      one("""SELECT resolution,candidate_count FROM control_recipe_execution_occurrence
+                              WHERE stapregistratie_id=%s""",(unknown,))==("ambiguous",2))
+                d104(None,"WP5.2b 0203 expliciete start weigert ambigue historische koppeling",
+                     start197,(bc,repeat_release,a_request,pc,ops["op1"],a_id),"Poginghistorie","55000")
+            finally:
+                con.execute("ROLLBACK TO SAVEPOINT wp5_historie")
+                con.execute("RELEASE SAVEPOINT wp5_historie")
+
+            check("WP5.2b 0203 interne eerste PS3 schrijft registratie",intern_start(repeat_release,"PH1",a_id)==a_id)
+            r_start=val("SELECT control_recipe_current_revision(%s)",(bc,))
+            a_start=snap(r_start,"PH1")
+            check("WP5.2b 0203 identiteit staat op de rij uit de startbaseline",
+                  r_start!=repeat_release and a_start!=a_request and
+                  one("SELECT control_recipe_step_id,procedural_element_id,poging FROM stapregistratie WHERE id=%s",(a_id,))
+                  ==(a_start,el["PH1"],1))
+            insert_exact="""INSERT INTO stapregistratie(id,processtap_id,batch_id,lot_id,poging,pc_id,operator_id,
+                                   control_recipe_step_id,procedural_element_id) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)"""
+            def reject_exact(label,err,sqlstate,snapshot,phase,step=ps3,lot=None,batch_id=bc):
+                failed=nieuw_id()
+                d104(None,label,insert_exact,(failed,step,batch_id,lot,1,pc,ops["op1"],snapshot,phase),err,sqlstate)
+                check(label+" laat geen rij of link achter",
+                      one("""SELECT (SELECT count(*) FROM stapregistratie WHERE id=%s),
+                                    (SELECT count(*) FROM control_recipe_execution_link WHERE stapregistratie_id=%s)""",
+                          (failed,failed))==(0,0))
+            reject_exact("WP5.2b 0203 dubbele poging vóór revisiewissel geweigerd","Poging moet 2","P0001",
+                         a_start,el["PH1"])
+            reject_exact("WP5.2b 0203 verouderde snapshot geweigerd","ondertussen gewijzigd","40001",a_request,el["PH1"])
+            reject_exact("WP5.2b 0203 verkeerde processtap geweigerd","Ongeldige batchtoepassingsidentiteit","23514",
+                         a_start,el["PH1"],step=ps9)
+            reject_exact("WP5.2b 0203 vreemde batch geweigerd","Ongeldige batchtoepassingsidentiteit","23514",
+                         a_start,el["PH1"],batch_id=bb)
+            reject_exact("WP5.2b 0203 gemengde toepassing geweigerd","Ongeldige batchtoepassingsidentiteit","23514",
+                         a_start,el["PH3"])
+            reject_exact("WP5.2b 0203 snapshot zonder logische toepassing geweigerd","Ongeldige batchtoepassingsidentiteit","23514",
+                         a_start,None)
+            reject_exact("WP5.2b 0203 batch- en lotidentiteit gemengd geweigerd","Ongeldige batchtoepassingsidentiteit","23514",
+                         a_start,el["PH1"],lot=nieuw_id())
+            d104(None,"WP5.2b 0203 registratie-identiteit onveranderlijk",
+                 "UPDATE stapregistratie SET procedural_element_id=%s WHERE id=%s",
+                 (el["PH3"],a_id),"Alleen afronden","P0001")
+            d104(None,"WP5.2b 0203 tweede PS3 wacht op PS9",start197,
+                 (bc,r_start,snap(r_start,"PH3"),pc,ops["op1"],b_id),"Vorige verplichte batchtoepassing","55000")
+            klaar(a_id)
+            check("WP5.2b 0203 tussenstap PS9 kan starten na eerste toepassing",intern_start(r_start,"PH2",mid_id)==mid_id)
+            klaar(mid_id)
+            check("WP5.2b 0203 onvolledige verticale keten sluit job order niet af",
+                  val("SELECT status FROM job_order WHERE id=%s",(jg[2],))=="in_execution")
+
+            # Oefen de echte MOC-kopiefunctie met een fictieve eigenaar-aanvraag in deze savepoint.
+            change_id=val("""INSERT INTO control_recipe_change(id,control_recipe_id,batch_id,job_order_id,base_revision_id,
+                              recipe_version_id,change_class,item_kind,item_code,old_value,new_value,reason,required_approvals,
+                              fingerprint,requested_by)
+                            SELECT gen_random_uuid(),c.id,c.batch_id,c.job_order_id,%s,%s,3,'material_quantity','FIXTURE',
+                                   '{"quantity":"1"}','{"quantity":"2"}','Fictieve toets revisiekopie',ARRAY['engineering'],
+                                   repeat('a',64),%s FROM control_recipe c WHERE c.batch_id=%s RETURNING id""",
+                          (r_start,ver,u["sup"],bc))
+            r_change=val("SELECT control_recipe_change_apply(%s,%s)",(change_id,u["sup"]))
+            a_change,b_change=(snap(r_change,phase) for phase in ("PH1","PH3"))
+            check("WP5.2b 0203 MOC-kopie behoudt logische toepassing en maakt nieuwe snapshots",
+                  r_change!=r_start and a_change!=a_start and
+                  one("""SELECT a.procedural_element_id,b.procedural_element_id,b.execution_level
+                           FROM control_recipe_step a CROSS JOIN control_recipe_step b WHERE a.id=%s AND b.id=%s""",
+                      (a_change,b_change))==(el["PH1"],el["PH3"],"batch"))
+            reject_exact("WP5.2b 0203 dubbele poging over revisies geweigerd","Poging moet 2","P0001",a_change,el["PH1"])
+            con.execute("SAVEPOINT wp5_index")
+            try:
+                # Alleen de pogingcontrole uitschakelen om de onafhankelijke indexfout te bewijzen.
+                con.execute("ALTER TABLE stapregistratie DISABLE TRIGGER stapregistratie_controle")
+                duplicate=nieuw_id()
+                d104(None,"WP5.2b 0203 toepassingsindex weigert dubbele poging over revisies",insert_exact,
+                     (duplicate,ps3,bc,None,1,pc,ops["op1"],a_change,el["PH1"]),"stapreg_uniek_batchtoepassing","23505")
+            finally:
+                con.execute("ROLLBACK TO SAVEPOINT wp5_index")
+                con.execute("RELEASE SAVEPOINT wp5_index")
+            con.execute("SELECT execution_bind_transaction(%s,%s)",(proof["op1"],u["op1"]))
+            d104(None,"WP5.2b 0203 rework voor herhaalde route blijft geblokkeerd",start197,
+                 (bc,r_change,a_change,pc,ops["op1"],nieuw_id()),"Herbewerking van herhaalde","55000")
+            check("WP5.2b 0203 tweede PS3 is eigen toepassing en schrijft poging 1",
+                  intern_start(r_change,"PH3",b_id)==b_id and
+                  con.execute("""SELECT a.id,a.poging,a.herbewerking_start,a.procedural_element_id,
+                                        a.control_recipe_step_id,l.revision_id,e.control_recipe_step_id
+                                   FROM stapregistratie a JOIN control_recipe_execution_link l ON l.stapregistratie_id=a.id
+                                   JOIN control_recipe_execution_step e ON e.execution_link_id=l.id
+                                  WHERE a.batch_id=%s AND a.processtap_id=%s ORDER BY a.gestart_op""",
+                              (bc,ps3)).fetchall()==[(a_id,1,False,el["PH1"],a_start,r_start,a_start),
+                                                    (b_id,1,False,el["PH3"],b_change,r_change,b_change)])
+            check("WP5.2b 0203 0202-projectie houdt beide exacte fasen",
+                  tuple(val("SELECT control_recipe_registration(%s)",(rid,))["occurrence"]["element_code"] for rid in (a_id,b_id))
+                  ==("PH1","PH3"))
+        finally:
+            con.execute("ROLLBACK TO SAVEPOINT wp5_attempts")
+            con.execute("RELEASE SAVEPOINT wp5_attempts")
+        check("WP5.2b 0203 rollback verwijdert fictieve pogingen en revisies",
+              val("SELECT control_recipe_current_revision(%s)",(bc,))==repeat_release and
+              one("""SELECT (SELECT count(*) FROM stapregistratie WHERE id IN (%s,%s,%s)),
+                            (SELECT count(*) FROM control_recipe_execution_link WHERE stapregistratie_id IN (%s,%s,%s))""",
+                  (a_id,mid_id,b_id,a_id,mid_id,b_id))==(0,0))
+
         pv=val("SELECT work_request_lot_preview(%s)",(wr,))
         check("F6-104-B01 work request met een lopende job order kan nog geen lot vormen",pv["blockers"]==["job_orders_open"] and pv["approval_required"] is True,str(pv))
         cand=[x for x in doe("op1","SELECT work_request_lot_candidates()") if x["work_request_id"]==str(wr)]
@@ -7197,6 +7447,23 @@ def main():
     for signature in ("control_recipe_occurrence_route(uuid)","control_recipe_occurrence_attempts(uuid)"):
         check("WP5.2b route/poging niet rechtstreeks uitvoerbaar "+signature,not val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
     check("WP5.2b oude unieke pogingindex blijft actief",val("SELECT indisunique AND indisvalid FROM pg_index WHERE indexrelid='fabriek.stapreg_uniek_batch'::regclass"))
+
+    print("\nWP5.2b (0203): integriteit en toegangsgrenzen van batchpogingen")
+    for name in ("control_recipe_repeats_step(uuid)","control_recipe_occurrence_done(uuid,uuid)",
+                 "start_stap_registreer(uuid,uuid,uuid,uuid,uuid,uuid,integer,uuid,uuid)"):
+        check("WP5.2b 0203 geen directe runtimegrant "+name,
+              not val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+name,)))
+    check("WP5.2b 0203 interne poginghistorie niet rechtstreeks leesbaar",
+          not val("SELECT has_table_privilege('mes_app','fabriek.control_recipe_registration_attempt','SELECT')"))
+    expected_indexes={
+        "stapreg_uniek_batch":"(processtap_id, batch_id, poging) WHERE ((batch_id IS NOT NULL) AND (procedural_element_id IS NULL))",
+        "stapreg_uniek_batchtoepassing":"(batch_id, procedural_element_id, poging) WHERE (procedural_element_id IS NOT NULL)",
+        "stapreg_uniek_lot":"(processtap_id, lot_id, poging) WHERE (lot_id IS NOT NULL)",
+    }
+    for name,contract in expected_indexes.items():
+        unique,valid,definition=one("""SELECT indisunique,indisvalid,pg_get_indexdef(indexrelid)
+                                      FROM pg_index WHERE indexrelid=%s::regclass""",("fabriek."+name,))
+        check("WP5.2b 0203 indexcontract "+name,unique and valid and definition.endswith(contract))
 
     print("\nWP5.2b (0196): interne startselectie")
     check("WP5.2b startselectie geen runtimegrant",not val("SELECT has_function_privilege('mes_app','fabriek.control_recipe_occurrence_start_selection(uuid,uuid,uuid)','EXECUTE')"))

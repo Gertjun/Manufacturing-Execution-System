@@ -133,8 +133,32 @@ const extra=["resource_catalog_manager","resource_status_manager","resource_scop
    assert.equal(v.n,latest);
   }
   const bewijs={};
-  for(const t of ["batch","lot","master_recipe","master_recipe_version","gebruiker","operator"]){
-   const {rows:[r]}=await c.query("SELECT count(*)::int AS n,md5(string_agg(to_jsonb(x)::text,',' ORDER BY id)) AS hash FROM fabriek."+t+" x");
+  const historischeFeiten={
+   stapregistratie:["control_recipe_step_id","procedural_element_id"],
+   waarde:[],
+   control_recipe_revision:[],
+   control_recipe_step:["execution_level"],
+   control_recipe_execution_link:[],
+   work_release_request_item:[],
+   batch_besluit:[],
+   keuring:[]
+  };
+  if(mode==="hersteld"){
+   const {rows:[r]}=await c.query(`
+     SELECT NOT EXISTS (SELECT 1 FROM fabriek.stapregistratie
+                         WHERE control_recipe_step_id IS NOT NULL OR procedural_element_id IS NOT NULL)
+        AND NOT EXISTS (SELECT 1 FROM fabriek.control_recipe_step WHERE execution_level IS NOT NULL) AS zonder_backfill
+   `);
+   assert.equal(r.zonder_backfill,true,"0186-feiten krijgen geen afgeleide identiteit of niveau");
+  }
+  for(const [t,nieuweKolommen] of Object.entries({
+   batch:[],lot:[],master_recipe:[],master_recipe_version:[],gebruiker:[],operator:[],...historischeFeiten
+  })){
+   const {rows:[r]}=await c.query(
+     "SELECT count(*)::int AS n,md5(string_agg(feit::text,',' ORDER BY feit::text)) AS hash "+
+     "FROM (SELECT to_jsonb(x) - $1::text[] AS feit FROM fabriek."+t+" x) feiten",
+     [nieuweKolommen]);
+   if(Object.hasOwn(historischeFeiten,t)) assert.ok(r.n>0,"Lege fictieve upgradefixture: "+t);
    bewijs[t]=r;
   }
   const {rows:[r]}=await c.query("SELECT count(*)::int AS n,md5(string_agg(to_jsonb(x)::text,',' ORDER BY id)) AS hash FROM fabriek.authorization_grant x WHERE NOT(role_code=ANY($1))",[extra]);

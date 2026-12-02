@@ -3694,7 +3694,7 @@ describe("#121 procedure-uitvoering API (instructies, vasthouden, ISA-88-status,
       const ph=[] as string[];
       for (const [i,code] of [[1,"PH1"],[2,"PH2"]] as const) {
         ph.push(await q("INSERT INTO fabriek.recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES ($1,$2,'operation','phase',$3,$3,$4) RETURNING id",[ver,op,code,i]));
-        await c.query("INSERT INTO fabriek.recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam) VALUES ($1,$2,$3,$4,$5)",[ver,ph[i-1],steps[i-1].id,steps[i-1].code,steps[i-1].naam]);
+        await c.query("INSERT INTO fabriek.recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam,execution_level) VALUES ($1,$2,$3,$4,$5,'batch')",[ver,ph[i-1],steps[i-1].id,steps[i-1].code,steps[i-1].naam]);
       }
       await c.query("INSERT INTO fabriek.recipe_formula(recipe_version_id,reference_quantity,reference_unit,reference_unit_id) VALUES ($1,1000,'kg',$2)",[ver,kg]);
       await c.query("INSERT INTO fabriek.recipe_lot_rule(recipe_version_id,nominal_batch_count,deviation_approval_required) VALUES ($1,4,false)",[ver]);
@@ -3726,8 +3726,142 @@ describe("#121 procedure-uitvoering API (instructies, vasthouden, ISA-88-status,
       const gs=reg.grondstoffen.filter((g:any)=>g.verplicht&&!g.gebruik);
       if (gs.length) assert.equal((await verzoek("POST",`/registraties/${reg.id}/grondstoffen`,opa,{grondstoffen:gs.map((g:any)=>({id:randomUUID(),code:g.code,partij:`LEV-${g.code}-TEST`,hoeveelheid:120}))})).status,200);
     };
-    const s1=await verzoek("POST","/registraties",opa,{stapcode:steps[0].code,batchnummer:out.items[0].batchnummer});
+    const pakket=await verzoek("GET","/werkvoorraad/werkpakket",opa);
+    assert.equal(pakket.status,200,JSON.stringify(pakket.body));
+    const vrijgegeven=pakket.body.batches.find((x:any)=>x.batchnummer===out.items[0].batchnummer);
+    assert.ok(vrijgegeven,"vrijgegeven batch in werkpakket");
+    const fase=vrijgegeven.steps.find((s:any)=>s.processtap_code===steps[0].code);
+    assert.ok(fase?.control_recipe_stap_id,"exacte toepassing in vrijgavebaseline");
+    const startverzoek={id:randomUUID(),stapcode:steps[0].code,batchnummer:vrijgegeven.batchnummer,
+      control_recipe_revisie_id:vrijgegeven.control_recipe.revision_id,control_recipe_stap_id:fase.control_recipe_stap_id};
+    const sessie=async (naam:string)=>{
+      const {rows:[r]}=await beheerDb.query(`SELECT x.id,x.session_proof,o.id AS operator,p.id AS pc
+        FROM fabriek.execution_session_login($1,'demo','PC-01') x
+        LEFT JOIN fabriek.operator o ON o.gebruiker_id=x.id
+        CROSS JOIN fabriek.pc p WHERE p.naam='PC-01'`,[naam]);
+      assert.ok(r?.session_proof);
+      return r;
+    };
+    const [persoon,anderPersoon,annuleerder]=await Promise.all(
+      ["operator.a","operator.b",prefix+"supervisor"].map(sessie));
+    const [eerste,tweede]=await Promise.all([db.connect(),db.connect()]);
+    const {rows:[{pid:eerstePid}]}=await eerste.query("SELECT pg_backend_pid() AS pid");
+    const {rows:[{pid:tweedePid}]}=await tweede.query("SELECT pg_backend_pid() AS pid");
+    const begin=async (tx:typeof eerste,persoon:Awaited<ReturnType<typeof sessie>>,
+        niveau:"READ COMMITTED"|"REPEATABLE READ"|"SERIALIZABLE"="READ COMMITTED")=>{
+      await tx.query(`BEGIN ISOLATION LEVEL ${niveau}`);
+      await tx.query("SET LOCAL statement_timeout = '15s'");
+      await tx.query("SET LOCAL search_path = fabriek,public");
+      await tx.query("SELECT execution_bind_transaction($1,$2)",[persoon.session_proof,persoon.id]);
+    };
+    const wachtOp=async (wachtend:number,blokkerend:number)=>{
+      for(let i=0;i<100;i++){
+        const {rows:[r]}=await beheerDb.query("SELECT $2=ANY(pg_blocking_pids($1)) AS wacht",[wachtend,blokkerend]);
+        if(r.wacht) return;
+        await new Promise(resolve=>setTimeout(resolve,25));
+      }
+      assert.fail("Verwachte blokkade tussen beide transacties ontbreekt");
+    };
+    const startExpliciet=(tx:typeof eerste,wie:typeof persoon,code:string,rev:string,stap:string,id:string)=>
+      tx.query("SELECT execution_occurrence_start($1,$2,$3,$4,$5,$6,$7) AS id",[code,batch,rev,stap,wie.pc,wie.operator,id]);
+    const startCompatibel=(tx:typeof eerste,wie:typeof persoon,code:string,id:string)=>
+      tx.query("SELECT execution_step_start($1,$2,NULL,$3,$4,$5) AS id",[code,batch,wie.pc,wie.operator,id]);
+    const {rows:[{change_no:dispatchNo}]}=await beheerDb.query("SELECT change_no FROM fabriek.job_order WHERE id=$1",[j.id]);
+    const annuleer=(tx:typeof eerste)=>tx.query(
+      "SELECT work_release_cancel_confirmed($1,$2,'Fictief auditconflict','demo') AS resultaat",[j.id,dispatchNo]);
+    try {
+      await begin(eerste,persoon);
+      const zelfdeAccount=begin(tweede,persoon);
+      void zelfdeAccount.catch(()=>{});
+      await wachtOp(tweedePid,eerstePid);
+      await eerste.query("ROLLBACK");
+      await zelfdeAccount;
+      await tweede.query("ROLLBACK");
+
+      // Annulering houdt het batcheslot. Na rollback kan de wachtende start invoegen.
+      await begin(eerste,annuleerder);
+      assert.equal((await annuleer(eerste)).rows[0].resultaat.status,"cancelled");
+      await begin(tweede,persoon);
+      const naRollback=startCompatibel(tweede,persoon,steps[0].code,randomUUID());
+      void naRollback.catch(()=>{});
+      await wachtOp(tweedePid,eerstePid);
+      await eerste.query("ROLLBACK");
+      assert.equal((await naRollback).rowCount,1);
+      await tweede.query("ROLLBACK");
+
+      // Pauzeer start op zijn eerste slot, vóór het jobslot. Een annuleerder
+      // die de job al zou bezitten veroorzaakt hier een wachtcyclus.
+      const startTx=await beheerDb.connect();
+      try {
+        await begin(startTx,persoon);
+        const {rows:[{pid}]}=await startTx.query("SELECT pg_backend_pid() AS pid");
+        await startTx.query("SELECT id FROM batch WHERE id=$1 FOR UPDATE",[batch]);
+        await startTx.query("SET LOCAL ROLE mes_app");
+        await begin(tweede,annuleerder);
+        const naStart=annuleer(tweede);
+        void naStart.catch(()=>{});
+        await wachtOp(tweedePid,pid);
+        assert.equal((await startCompatibel(startTx,persoon,steps[0].code,randomUUID())).rowCount,1);
+        await startTx.query("ROLLBACK");
+        assert.equal((await naStart).rows[0].resultaat.status,"cancelled");
+        await tweede.query("ROLLBACK");
+      } finally {
+        await startTx.query("ROLLBACK");
+        startTx.release();
+      }
+      const {rows:[r]}=await beheerDb.query(`SELECT j.status,j.change_no,
+        (SELECT count(*) FROM fabriek.stapregistratie WHERE batch_id=j.batch_id) AS registraties
+        FROM fabriek.job_order j WHERE j.id=$1`,[j.id]);
+      assert.deepEqual(r,{status:"dispatched",change_no:dispatchNo,registraties:0});
+    } finally {
+      await Promise.all([eerste.query("ROLLBACK"),tweede.query("ROLLBACK")]);
+      eerste.release();
+      tweede.release();
+    }
+
+    const s1=await verzoek("POST","/registraties",opa,startverzoek);
     assert.equal(s1.status,201,JSON.stringify(s1.body));
+    assert.deepEqual([s1.body.id,s1.body.poging],[startverzoek.id,1]);
+    const herhaald=await verzoek("POST","/registraties",opa,startverzoek);
+    assert.deepEqual([herhaald.status,herhaald.body.id],[200,startverzoek.id]);
+    const {rows:[bewijs]}=await beheerDb.query(`SELECT s.id AS stap_id,s.revision_id,
+          a.procedural_element_id=s.procedural_element_id AND a.procedural_element_id=o.procedural_element_id AS toepassing_klopt
+        FROM fabriek.stapregistratie a JOIN fabriek.control_recipe_step s ON s.id=a.control_recipe_step_id
+        JOIN fabriek.execution_occurrence_request r ON r.registration_id=a.id
+        JOIN fabriek.control_recipe_step o ON o.id=r.requested_step_id WHERE a.id=$1`,[startverzoek.id]);
+    assert.ok(bewijs?.toepassing_klopt,"logische toepassing vastgelegd over de startbaseline");
+    assert.notEqual(bewijs.stap_id,startverzoek.control_recipe_stap_id);
+    assert.notEqual(bewijs.revision_id,startverzoek.control_recipe_revisie_id);
+    const andereSnapshot=await verzoek("POST","/registraties",opa,{...startverzoek,
+      control_recipe_revisie_id:bewijs.revision_id,control_recipe_stap_id:bewijs.stap_id});
+    assert.equal(andereSnapshot.status,422,JSON.stringify(andereSnapshot.body));
+    assert.match(andereSnapshot.body.fout,/ander startverzoek/);
+    const zonderSnapshot={id:startverzoek.id,stapcode:startverzoek.stapcode,batchnummer:startverzoek.batchnummer};
+    assert.equal((await verzoek("POST","/registraties",opa,zonderSnapshot)).status,422);
+    // Fictieve rij in de vorm van vóór 0203. Het 0199-verzoekbewijs blijft opgesteld
+    // door de echte startfunctie en blijft tijdens deze fixturebewerking intact.
+    const historie=await beheerDb.connect();
+    try {
+      await historie.query("BEGIN");
+      await historie.query("SET LOCAL session_replication_role = replica");
+      await historie.query(`UPDATE fabriek.stapregistratie
+        SET control_recipe_step_id=NULL,procedural_element_id=NULL WHERE id=$1`,[startverzoek.id]);
+      await historie.query("COMMIT");
+    } finally {
+      await historie.query("ROLLBACK");
+      historie.release();
+    }
+    assert.equal((await verzoek("POST","/registraties",opa,zonderSnapshot)).status,422);
+    assert.equal((await verzoek("POST","/registraties",opa,startverzoek)).status,200);
+
+    const retry=await db.connect();
+    try {
+      await begin(retry,annuleerder);
+      await assert.rejects(annuleer(retry),{code:"40001"});
+    } finally {
+      await retry.query("ROLLBACK");
+      retry.release();
+    }
     assert.deepEqual(s1.body.control_recipe.instructies.map((i:any)=>[i.code,i.receptfase,i.bevestigen,i.bevestigd_op]),[["I0",false,true,null],["I1",true,true,null]]);
     assert.equal(s1.body.control_recipe.vastgehouden,false);
     await vul(s1.body);
@@ -3759,8 +3893,71 @@ describe("#121 procedure-uitvoering API (instructies, vasthouden, ISA-88-status,
     await call("POST",`/holds/${h.id}/release`,opa,vrij,403);
     assert.equal((await call("POST",`/holds/${h.id}/release`,sv,vrij)).status,"released");
     assert.equal((await call("POST",`/holds/${h.id}/release`,sv,vrij)).status,"replayed");
-    const s2=await verzoek("POST","/registraties",opa,{stapcode:steps[1].code,batchnummer:out.items[0].batchnummer});
-    assert.equal(s2.status,201,JSON.stringify(s2.body));
+    const code=steps[1].code;
+    const {rows:[snapshot]}=await beheerDb.query(`SELECT x.id,x.revision_id FROM fabriek.control_recipe_step x
+      WHERE x.revision_id=fabriek.control_recipe_current_revision($1) AND x.processtap_code=$2`,[batch,code]);
+    assert.ok(snapshot?.id);
+    const [a,b]=await Promise.all([db.connect(),db.connect()]);
+    const {rows:[{pid:aPid}]}=await a.query("SELECT pg_backend_pid() AS pid");
+    const {rows:[{pid:bPid}]}=await b.query("SELECT pg_backend_pid() AS pid");
+    const schrijf=(tx:typeof a,expliciet:boolean,wie:typeof persoon,id:string)=>expliciet
+      ? startExpliciet(tx,wie,code,snapshot.revision_id,snapshot.id,id)
+      : startCompatibel(tx,wie,code,id);
+    const {rows:[{id:stapId}]}=await beheerDb.query("SELECT id FROM fabriek.processtap WHERE code=$1",[code]);
+    const bewijsPoging=async(tx:typeof a|null,id:string)=>{
+      // De link is alleen leesbaar voor de beheerverbinding na commit.
+      const {rows:[r]}=await (tx??beheerDb).query(`SELECT count(*) AS aantal,min(poging) AS poging,
+        bool_and(id=$3) AS doel FROM fabriek.stapregistratie WHERE batch_id=$1 AND processtap_id=$2`,[batch,stapId,id]);
+      assert.deepEqual(r,{aantal:1,poging:1,doel:true});
+    };
+    const winnaarId=randomUUID();
+    try {
+      for(const niveau of ["REPEATABLE READ","SERIALIZABLE"] as const){
+        for(const expliciet of [true,false]){
+          await begin(b,anderPersoon,niveau);
+          await begin(a,persoon);
+          await schrijf(a,!expliciet,persoon,randomUUID());
+          const geweigerd=schrijf(b,expliciet,anderPersoon,randomUUID());
+          void geweigerd.catch(()=>{});
+          await wachtOp(bPid,aPid);
+          await a.query("ROLLBACK");
+          await assert.rejects(geweigerd,{code:"25001"});
+          await b.query("ROLLBACK");
+        }
+      }
+      for(const explicietEerst of [true,false]){
+        const eersteId=explicietEerst?randomUUID():winnaarId;
+        const tweedeId=randomUUID();
+        await begin(a,persoon);
+        await begin(b,anderPersoon);
+        assert.equal((await schrijf(a,explicietEerst,persoon,eersteId)).rows[0].id,eersteId);
+        const wacht=schrijf(b,!explicietEerst,anderPersoon,tweedeId);
+        void wacht.catch(()=>{});
+        await wachtOp(bPid,aPid);
+        if(explicietEerst){
+          await bewijsPoging(a,eersteId);
+          await a.query("ROLLBACK");
+          assert.equal((await wacht).rows[0].id,tweedeId);
+          await bewijsPoging(b,tweedeId);
+        }else{
+          await a.query("COMMIT");
+          await assert.rejects(wacht,{code:"P0001"});
+        }
+        await b.query("ROLLBACK");
+      }
+      await bewijsPoging(null,winnaarId);
+      assert.equal((await beheerDb.query(`SELECT count(*) AS n FROM fabriek.control_recipe_execution_link l
+        JOIN fabriek.stapregistratie r ON r.id=l.stapregistratie_id
+        WHERE r.batch_id=$1 AND r.processtap_id=$2 AND l.stapregistratie_id=$3 AND l.revision_id=$4`,
+      [batch,stapId,winnaarId,snapshot.revision_id])).rows[0].n,1);
+    } finally {
+      await Promise.all([a.query("ROLLBACK"),b.query("ROLLBACK")]);
+      a.release();
+      b.release();
+    }
+    const s2=await verzoek("POST","/registraties",opa,{id:winnaarId,stapcode:code,batchnummer:out.items[0].batchnummer});
+    assert.equal(s2.status,200,JSON.stringify(s2.body));
+    assert.equal(s2.body.id,winnaarId);
     assert.deepEqual(s2.body.control_recipe.instructies.map((i:any)=>i.code),["I0"]);
     await vul(s2.body);
     assert.equal((await verzoek("POST",`/registraties/${s2.body.id}/instructies`,opa,{id:randomUUID(),code:"I0",tekst:"Fictief: draag een veiligheidsbril"})).status,200);
