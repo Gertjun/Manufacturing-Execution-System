@@ -7,6 +7,7 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- GitHub-issue #19: B+-classificatie en fysieke domeinindeling aangevuld voor productie-uitvoering. Het databaseoverzicht en de fysieke diagrammen zijn opnieuw gegenereerd uit schema 0202.
 - #151: representatieve MES-testdata (D132, D133). Eén vaste fictieve dataset `tools/pakket/testdata.sql` voor het laptoppakket en de schermtests, gemaakt met `tools/testdata/maak.sh` via de echte API: recepten met MOC, beoordeling en vrijgave (ook een tweede revisie en een afgekeurde ronde), weekorders met work requests en job orders, werkvrijgave en Control Recipe, uitvoering met instructies en meetpatronen, lots uit work requests met keuringen, beoordelingen, afkeur en herbewerkingen, stilstand en overdrachten. Referentieset REF- (product, recept, mengers, order met één lot) en `tools/testdata/vergelijk.ts` voor de Windows-praktijktest. Nieuwe fictieve demo-identiteiten `mes.operator.b` t/m `g` en `mes.supervisor.b`. Het laptoppakket schuift de dataset op tot nu met `naar_nu.sql`; geplande toekomst telt daarbij niet mee. De oude Python-generator vervalt.
 - #154: het menu en scherm Batches plannen in het Portaal Planning heten nu **Weekplanning**; daar ontstaan sinds #147 geen nieuwe batches meer.
 - #152/#153: Bezetting batch en de lotstapkaart "Lots uit een work request" worden in acht schermformaten getest. De API-test draait alleen nog met de beperkte databasegebruiker van de applicatie en stopt met uitleg als die ontbreekt.

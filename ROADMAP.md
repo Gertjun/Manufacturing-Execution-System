@@ -2,7 +2,7 @@
 
 Enige centrale takenlijst; besluiten in DECISIONS.md, gerealiseerd in CHANGELOG.md, actuele werking in README.md. D89: 69 ontwerpbesluiten, nieuwe start vanaf main; PR #1 niet mergen.
 
-Bijgewerkt: 29 november 2026 · huidige versie 0.64.0 (officieel uitgebracht)
+Bijgewerkt: 2 december 2026 · huidige versie 0.64.0 (officieel uitgebracht)
 
 D110: ISA-88/95 leidend voor alle nieuwe fasen; legacywensen zonder aangetoonde noodzaak of architectuurfit eerst naar het wishlist-/beoordelingsregister onderaan deze roadmap. Noodzakelijke fabrieks-, veiligheids-, kwaliteits-, wettelijke, integriteits- en migratievereisten blijven binnen passende scope. Geen automatische scope-uitbreiding.
 
@@ -204,6 +204,8 @@ Alle 14 oorspronkelijke bevindingen blijven open tot aantoonbare afhandeling. WP
 ### Gefaseerde hervatting Windows-praktijkacceptatie (2 december 2026)
 
 Opdrachtgever akkoord met eerst een stabiele kandidaat op de huidige uitvoeringsgrens (schema 0202), vóór de resterende structurele WP5-wijzigingen. WP5.2b blijft onvoltooid; vrijgavepoort 0188 en bestaande pogingindex blijven actief. Geen nieuwe architectuurwijzigingen in deze tussenkandidaat. Eerst inventarisatie reguliere bevindingen, kandidaatgerichte integrale regressie en pakketbouw met exact broncommit, dataset- en ZIP-hash, schemavoorcontrole en Windows-uitpak/runtimecontrole. Upgrade vanaf 0186 en expliciet fictief demoherstel vóór upgrade valideren; behoud oorspronkelijke pakketmap en praktijkdata. Hertest W46-01/02 waar geraakt, hervat W46-03 en voer overige niet-afhankelijke controles uit; architectuurafhankelijke gevallen blijven open en krijgen een latere aanvullende hertest. Geen finale acceptatie van fase 6.1, geen release, merge of fase 7. De bestaande planning van WP5.3–5.5 blijft gelden voor de definitieve kandidaat.
+
+[GitHub-issue #19](https://github.com/Gertjun/Manufacturing-Execution-System/issues/19) levert lokaal bewijs voor de databasedocumentatie en fysieke diagrammen van schema 0202. De integrale regressie en Windows W46 blijven onderdeel van de bestaande acceptatie.
 
 ## Fase 7 — Elektronische batchdossiers (EBR)
 
