@@ -139,13 +139,18 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
           stapcode: StapCode,
           batchnummer: Type.Optional(BatchNummer),
           lotnummer: Type.Optional(LotNummer),
+          control_recipe_revisie_id: Type.Optional(Type.String({ format: "uuid" })),
+          control_recipe_stap_id: Type.Optional(Type.String({ format: "uuid" })),
         }),
         response: { 200: RegistratieDetail, 201: RegistratieDetail },
       },
     },
     async (req, reply) => {
       const { pcId, operatorId } = await invoerContext(app.db, req);
-      const { id, stapcode, batchnummer, lotnummer } = req.body;
+      const { id, stapcode, batchnummer, lotnummer, control_recipe_revisie_id, control_recipe_stap_id } = req.body;
+      const expliciet = control_recipe_revisie_id !== undefined || control_recipe_stap_id !== undefined;
+      if (expliciet && (!id || !batchnummer || lotnummer || !control_recipe_revisie_id || !control_recipe_stap_id))
+        throw new ApiFout(400, "Een recepttoepassing vereist batch, registratie-ID, revisie-ID en stap-ID");
       if (!batchnummer === !lotnummer) throw new ApiFout(400, "Geef een batchnummer óf een lotnummer");
       let opnieuw = false;
       const nieuwId = await invoerTransactie(app.db, req, async (tx) => {
@@ -173,9 +178,17 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
           if (existing) {
             if (existing.code !== stapcode || existing.batch_id !== batchId || existing.lot_id !== lotId) throw new ApiFout(409,"Dit id hoort bij een andere registratie");
             await registrationPermission(tx, req.user.sub, id, permission);
+            // Explicit replay is deliberately closed until the original request identity
+            // can be verified across the release/start revision transition.
+            if (expliciet) throw new ApiFout(409, "Recepttoepassing is al geregistreerd; open de bestaande registratie");
             opnieuw = true;
             return id;
           }
+        }
+        if (expliciet) {
+          const { rows } = await tx.query("SELECT execution_occurrence_start($1,$2,$3,$4,$5,$6,$7) AS id",
+            [stapcode,batchId,control_recipe_revisie_id,control_recipe_stap_id,pcId,operatorId,id]);
+          return rows[0].id as string;
         }
         const { rows } = await tx.query("SELECT execution_step_start($1, $2, $3, $4, $5, $6) AS id", [
           stapcode,
