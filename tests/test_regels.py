@@ -6878,7 +6878,7 @@ def main():
         (st1,st1code),(st2,st2code),(st3,st3code)=route3
         pc=val("SELECT id FROM pc ORDER BY naam LIMIT 1")
         u={}
-        for naam,rollen in (("op1",["operator"]),("sup",["shift_supervisor"])):
+        for naam,rollen in (("op1",["operator"]),("sup",["shift_supervisor"]),("qa",["quality_approver"])):
             gid=val("INSERT INTO gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES (%s,'pending',wachtwoord_hash('fictief-f104')) RETURNING id",("f104."+naam,))
             for r_ in rollen: con.execute("INSERT INTO authorization_grant(user_id,role_code) VALUES (%s,%s)",(gid,r_))
             con.execute("INSERT INTO personnel_qualification(user_id,qualification_code,valid_from) VALUES (%s,'test_training','2026-01-01')",(gid,))
@@ -7215,21 +7215,35 @@ def main():
             check("WP5.2b 0206 lotgereedheid blijft gesloten via mes_app",
                   doe("op1","SELECT batch_klaar_voor_lot(%s)",(bc,)) is False)
             d104(None,"WP5.2b 0206 herwerkopdracht op herhaalde route geweigerd",
-                 "SELECT maak_herbewerking(%s,'PS3','Fictief',%s)",(nr(bc),u["sup"]),
+                 "SELECT maak_herbewerking(%s,'PS3','Fictief',%s)",(nr(bc),u["qa"]),
                  "Herbewerking van herhaalde","55000")
             con.execute("SAVEPOINT wp5_quality206")
             try:
-                # Eigenaarfixture voor kwaliteitsstatus; geen claim van persoonlijke keuringsworkflow.
-                q206=val("INSERT INTO keuring(stapregistratie_id) VALUES (%s) RETURNING id",(b_id,))
-                check("WP5.2b 0206 keuring blokkeert uitsluitend juiste PS3",
-                      [row[3] for row in voortgang206(r_change)]==["done","done","quality_blocked"]
+                # Fictieve keuringen, maar persoonlijke besluiten via echte mes_app-interface.
+                qa206=val("INSERT INTO keuring(stapregistratie_id) VALUES (%s) RETURNING id",(a_id,))
+                qb206=val("INSERT INTO keuring(stapregistratie_id) VALUES (%s) RETURNING id",(b_id,))
+                quality206="SELECT quality_decision_confirmed(%s,%s,'inspection',%s,%s,%s,NULL,'fictief-f104')"
+                sv206={n:val("SELECT session_version FROM gebruiker WHERE id=%s",(u[n],)) for n in ("op1","qa")}
+                check("WP5.2b 0206 operator mag keuring niet vrijgeven",
+                      doe("op1",quality206,(u["op1"],sv206["op1"],qb206,"vrijgegeven",None))=="denied")
+                check("WP5.2b 0206 persoonlijke vrijgave A telt niet voor B",
+                      doe("qa",quality206,(u["qa"],sv206["qa"],qa206,"vrijgegeven",None))=="decided"
+                      and [row[3] for row in voortgang206(r_change)]==["done","done","quality_blocked"]
                       and val(complete206,(bc,r_change)) is False)
-                con.execute("UPDATE keuring SET status='vrijgegeven',besloten_op=now(),besloten_door=%s WHERE id=%s",(u["sup"],q206))
-                check("WP5.2b 0206 vrijgegeven exacte keuring telt",
-                      val(complete206,(bc,r_change)) is True)
-                con.execute("UPDATE keuring SET status='afgekeurd',reden='Fictieve afkeur' WHERE id=%s",(q206,))
-                check("WP5.2b 0206 afkeur blokkeert exacte toepassing",
-                      voortgang206(r_change)[2][3]=="quality_blocked" and val(complete206,(bc,r_change)) is False)
+                con.execute("SAVEPOINT wp5_quality_decision206")
+                try:
+                    check("WP5.2b 0206 persoonlijke afkeur B blokkeert batch",
+                          doe("qa",quality206,(u["qa"],sv206["qa"],qb206,"afgekeurd","Fictieve afkeur"))=="decided"
+                          and voortgang206(r_change)[2][3]=="quality_blocked"
+                          and val(complete206,(bc,r_change)) is False
+                          and val("SELECT status FROM batch WHERE id=%s",(bc,))=="afgekeurd")
+                finally:
+                    con.execute("ROLLBACK TO SAVEPOINT wp5_quality_decision206")
+                    con.execute("RELEASE SAVEPOINT wp5_quality_decision206")
+                check("WP5.2b 0206 persoonlijke vrijgave B voltooit exacte toepassing",
+                      doe("qa",quality206,(u["qa"],sv206["qa"],qb206,"vrijgegeven",None))=="decided"
+                      and val(complete206,(bc,r_change)) is True
+                      and one("SELECT status,besloten_door FROM keuring WHERE id=%s",(qb206,))==("vrijgegeven",u["qa"]))
             finally:
                 con.execute("ROLLBACK TO SAVEPOINT wp5_quality206")
                 con.execute("RELEASE SAVEPOINT wp5_quality206")

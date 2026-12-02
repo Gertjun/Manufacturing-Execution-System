@@ -220,3 +220,6 @@ Vóór elke push (zie ook `CLAUDE.md`):
 
 ### Versies
 Eén versienummer voor het hele platform (D17), in `VERSIE`; zetten met `tools/zet_versie.sh <versie>`. Een release wordt uitsluitend op aanvraag gemaakt (`release.yml`), na acceptatie van de exacte inhoud, met het Windows-laptoppakket als bijlage (D88). Tussentijdse wijzigingen staan onder Unreleased. Downloaden: repository → Releases → versie → Assets. Wat er per versie veranderde: [`CHANGELOG.md`](CHANGELOG.md).
+
+
+**Ontwikkelstand fase 6.1 (concept):** WP5.2b #24 bevat intern toepassingsgebonden voltooiingscontract schema 0206; geen operationele vrijgave van herhaalde routes. WP7 #28 reserveert technische naamgevingsharmonisatie (D137) vóór de eindpoort. Geen releaseclaim.
