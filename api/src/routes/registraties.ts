@@ -11,7 +11,7 @@ const intussenGewijzigd = () => new ApiFout(409, "Dit is intussen door iemand an
 const Id = Type.Object({ id: Type.String({ format: "uuid" }) });
 
 type Getal = number | null;
-interface ControlRecipeProjectie { code: string; revision: number; baseline: string; current_revision: number;
+interface ControlRecipeProjectie { occurrence?: { element_code: string; element_name: string } | null; code: string; revision: number; baseline: string; current_revision: number;
   fields: { veld_code: string; parameter_code: string; target_value: Getal; operating_lower: Getal; operating_upper: Getal; process_lower: Getal;
     process_upper: Getal; specification_lower: Getal; specification_upper: Getal; statistical_lower: Getal; statistical_upper: Getal }[];
   instructions?: { code: string; element_code: string; phase: boolean; text: string; confirmation_required: boolean;
@@ -83,6 +83,7 @@ export async function registratieDetail(db: Db, id: string) {
     }
   }
   const control_recipe = projectie ? { code: projectie.code, revisie: projectie.revision, baseline: projectie.baseline, actuele_revisie: projectie.current_revision,
+    receptfase: projectie.occurrence ?? null,
     instructies: (projectie.instructions ?? []).map(i => ({ code: i.code, element: i.element_code, receptfase: i.phase, tekst: i.text,
       bevestigen: i.confirmation_required, bevestigd_op: i.confirmed_at, bevestigd_door: i.confirmed_by_name })),
     middelen: (projectie.equipment ?? []).map(e => ({ eis: e.requirement_code, middel: e.equipment_code, status: e.status })),
