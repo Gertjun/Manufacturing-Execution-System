@@ -3694,7 +3694,7 @@ describe("#121 procedure-uitvoering API (instructies, vasthouden, ISA-88-status,
       const ph=[] as string[];
       for (const [i,code] of [[1,"PH1"],[2,"PH2"]] as const) {
         ph.push(await q("INSERT INTO fabriek.recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES ($1,$2,'operation','phase',$3,$3,$4) RETURNING id",[ver,op,code,i]));
-        await c.query("INSERT INTO fabriek.recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam) VALUES ($1,$2,$3,$4,$5)",[ver,ph[i-1],steps[i-1].id,steps[i-1].code,steps[i-1].naam]);
+        await c.query("INSERT INTO fabriek.recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam,execution_level) VALUES ($1,$2,$3,$4,$5,'batch')",[ver,ph[i-1],steps[i-1].id,steps[i-1].code,steps[i-1].naam]);
       }
       await c.query("INSERT INTO fabriek.recipe_formula(recipe_version_id,reference_quantity,reference_unit,reference_unit_id) VALUES ($1,1000,'kg',$2)",[ver,kg]);
       await c.query("INSERT INTO fabriek.recipe_lot_rule(recipe_version_id,nominal_batch_count,deviation_approval_required) VALUES ($1,4,false)",[ver]);
@@ -3726,8 +3726,31 @@ describe("#121 procedure-uitvoering API (instructies, vasthouden, ISA-88-status,
       const gs=reg.grondstoffen.filter((g:any)=>g.verplicht&&!g.gebruik);
       if (gs.length) assert.equal((await verzoek("POST",`/registraties/${reg.id}/grondstoffen`,opa,{grondstoffen:gs.map((g:any)=>({id:randomUUID(),code:g.code,partij:`LEV-${g.code}-TEST`,hoeveelheid:120}))})).status,200);
     };
-    const s1=await verzoek("POST","/registraties",opa,{stapcode:steps[0].code,batchnummer:out.items[0].batchnummer});
+    const pakket=await verzoek("GET","/werkvoorraad/werkpakket",opa);
+    assert.equal(pakket.status,200,JSON.stringify(pakket.body));
+    const vrijgegeven=pakket.body.batches.find((x:any)=>x.batchnummer===out.items[0].batchnummer);
+    assert.ok(vrijgegeven,"vrijgegeven batch in werkpakket");
+    const fase=vrijgegeven.steps.find((s:any)=>s.processtap_code===steps[0].code);
+    assert.ok(fase?.control_recipe_stap_id,"exacte toepassing in vrijgavebaseline");
+    const startverzoek={id:randomUUID(),stapcode:steps[0].code,batchnummer:vrijgegeven.batchnummer,
+      control_recipe_revisie_id:vrijgegeven.control_recipe.revision_id,control_recipe_stap_id:fase.control_recipe_stap_id};
+    const s1=await verzoek("POST","/registraties",opa,startverzoek);
     assert.equal(s1.status,201,JSON.stringify(s1.body));
+    assert.deepEqual([s1.body.id,s1.body.poging],[startverzoek.id,1]);
+    const herhaald=await verzoek("POST","/registraties",opa,startverzoek);
+    assert.deepEqual([herhaald.status,herhaald.body.id],[200,startverzoek.id]);
+    const {rows:[bewijs]}=await beheerDb.query(`SELECT s.id AS stap_id,s.revision_id,
+          a.procedural_element_id=s.procedural_element_id AND a.procedural_element_id=o.procedural_element_id AS toepassing_klopt
+        FROM fabriek.stapregistratie a JOIN fabriek.control_recipe_step s ON s.id=a.control_recipe_step_id
+        JOIN fabriek.execution_occurrence_request r ON r.registration_id=a.id
+        JOIN fabriek.control_recipe_step o ON o.id=r.requested_step_id WHERE a.id=$1`,[startverzoek.id]);
+    assert.ok(bewijs?.toepassing_klopt,"logische toepassing vastgelegd over de startbaseline");
+    assert.notEqual(bewijs.stap_id,startverzoek.control_recipe_stap_id);
+    assert.notEqual(bewijs.revision_id,startverzoek.control_recipe_revisie_id);
+    const andereSnapshot=await verzoek("POST","/registraties",opa,{...startverzoek,
+      control_recipe_revisie_id:bewijs.revision_id,control_recipe_stap_id:bewijs.stap_id});
+    assert.equal(andereSnapshot.status,422,JSON.stringify(andereSnapshot.body));
+    assert.match(andereSnapshot.body.fout,/ander startverzoek/);
     assert.deepEqual(s1.body.control_recipe.instructies.map((i:any)=>[i.code,i.receptfase,i.bevestigen,i.bevestigd_op]),[["I0",false,true,null],["I1",true,true,null]]);
     assert.equal(s1.body.control_recipe.vastgehouden,false);
     await vul(s1.body);

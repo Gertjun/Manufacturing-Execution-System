@@ -4,9 +4,9 @@
 > `tools/schema_plaatje.py` (#100, D84). Niet met de hand wijzigen: `tests/test_schema_plaatje.sh` faalt als het niet bij is.
 > Opnieuw maken: `python3 tools/schema_plaatje.py "host=localhost user=postgres"`.
 > **Niet hier:** de regels in de database en waarom → `db/schema.sql` en [`DECISIONS.md`](../DECISIONS.md).
-> **Momentopname schema 0202:** tijdens conceptontwikkeling kan het actuele SQL-schema voorlopen; bij faseacceptatie en release wordt dit overzicht geverifieerd.
+> **Momentopname schema 0203:** tijdens conceptontwikkeling kan het actuele SQL-schema voorlopen; bij faseacceptatie en release wordt dit overzicht geverifieerd.
 
-Schema `fabriek`: 150 tabellen en 370 verbanden.
+Schema `fabriek`: 150 tabellen en 372 verbanden.
 
 ## Overzicht
 
@@ -225,6 +225,7 @@ erDiagram
     control_recipe_revision ||--o{ execution_occurrence_request : "requested_revision_id"
     control_recipe_step ||--o{ control_recipe_execution_step : "control_recipe_step_id"
     control_recipe_step ||--o{ execution_occurrence_request : "requested_step_id"
+    control_recipe_step |o--o{ stapregistratie : "control_recipe_step_id"
     equipment ||--o{ equipment_asset_assignment : "equipment_id"
     equipment ||--o{ equipment_capability : "equipment_id"
     equipment ||--o{ equipment_class_assignment : "equipment_id"
@@ -511,6 +512,7 @@ erDiagram
     recipe_procedural_element ||--o{ recipe_personnel_requirement : "recipe_version_id, procedural_element_id"
     recipe_procedural_element |o--o{ recipe_procedural_element : "recipe_version_id, parent_id, parent_kind"
     recipe_procedural_element ||--o{ recipe_step_binding : "recipe_version_id, procedural_element_id, element_kind"
+    recipe_procedural_element |o--o{ stapregistratie : "procedural_element_id"
     recipe_release ||--o{ control_recipe_revision : "recipe_release_id"
     recipe_release ||--o{ job_dispatch : "recipe_release_id"
     recipe_release ||--o{ job_order : "recipe_release_id"
@@ -702,7 +704,7 @@ erDiagram
 | [`specificatie_regel`](#specificatie_regel) | 5 | `specificatie`, `veld` | Per veld van de keuringsstap het minimum en/of maximum. |
 | [`stap_grondstof`](#stap_grondstof) | 5 | `grondstof`, `processtap` | In welke stap welke grondstof wordt ingevoerd, en of dat verplicht is. |
 | [`stapplanning`](#stapplanning) | 10 | `batch`, `gebruiker`, `lot`, `lot_voorstel`, `processtap` |  |
-| [`stapregistratie`](#stapregistratie) | 20 | `batch`, `gebruiker`, `lot`, `operator`, `pc`, `processtap`, `product` |  |
+| [`stapregistratie`](#stapregistratie) | 22 | `batch`, `control_recipe_step`, `gebruiker`, `lot`, `operator`, `pc`, `processtap`, `product`, `recipe_procedural_element` |  |
 | [`stilstand`](#stilstand) | 12 | `equipment`, `gebruiker`, `operator`, `pc`, `processtap`, `stilstand_oorzaak` |  |
 | [`stilstand_oorzaak`](#stilstand_oorzaak) | 5 |  | Storingen en stilstand (sinds migratie 0008, versie 0.14.0) |
 | [`terugmelding`](#terugmelding) | 12 | `gebruiker`, `operator`, `pc` | "Iets melden" (sinds migratie 0026, #78, D62): gebruikers typen kort wat misgaat of beter kan. |
@@ -2402,6 +2404,8 @@ PK = sleutel, FK = verwijst naar een andere tabel, UK = uniek. Zonder "leeg" is 
 | `nageleverd_door` | uuid | FK leeg | `gebruiker` |
 | `nageleverd_reden` | text | leeg |  |
 | `nageleverd_op` | timestamptz | leeg |  |
+| `control_recipe_step_id` | uuid | FK leeg | `control_recipe_step` |
+| `procedural_element_id` | uuid | FK leeg | `recipe_procedural_element` |
 
 ### stilstand
 
