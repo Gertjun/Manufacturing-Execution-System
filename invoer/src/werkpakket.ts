@@ -121,6 +121,7 @@ export function metWerkpakket(reg: Registratie, b: PakketBatch): Registratie {
   }
   reg.control_recipe = {
     code: b.control_recipe.code, revisie: b.control_recipe.revision, baseline: "werkpakket", actuele_revisie: b.control_recipe.revision,
+    receptfase: s.control_recipe_stap_id && s.element_code && s.element_name ? { element_code: s.element_code, element_name: s.element_name } : null,
     instructies: s.instructions.map((i) => ({ code: i.code, element: i.element_code, receptfase: i.phase, tekst: i.text,
       bevestigen: i.confirmation_required, bevestigd_op: null, bevestigd_door: null })),
     middelen: s.equipment.map((e) => ({ eis: e.requirement_code, middel: e.equipment_code, status: e.status })),
