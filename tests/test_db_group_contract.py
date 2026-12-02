@@ -73,5 +73,16 @@ class DatabaseGroupContract(unittest.TestCase):
         self.assertIn("db-planning-release", ast.unparse(main.body[0]))
         self.assertIn("db-planning-release", ast.unparse(suite.body[-1]))
 
+    def test_control_execution_boundary(self):
+        suite = ast.parse((ROOT / "test_regels.py").read_text())
+        main = next(n for n in suite.body if isinstance(n, ast.FunctionDef) and n.name == "main")
+        gates = [i for i,n in enumerate(main.body) if isinstance(n, ast.If) and isinstance(n.test, ast.Compare) and isinstance(n.test.left, ast.Name) and n.test.left.id == "group" and any(isinstance(v, ast.Constant) and v.value == "db-control-execution" for v in n.test.comparators)]
+        self.assertEqual(len(gates), 1)
+        self.assertIn("WP3 (0187)", ast.unparse(main.body[gates[0]+1]))
+        self.assertTrue(any("#147 (0186)" in ast.unparse(n) for n in main.body[:gates[0]] if isinstance(n, ast.Expr)))
+        self.assertTrue(any(isinstance(n, ast.Return) for n in main.body[gates[0]].body))
+        self.assertIn("db-control-execution", ast.unparse(main.body[0]))
+        self.assertIn("db-control-execution", ast.unparse(suite.body[-1]))
+
 if __name__ == "__main__":
     unittest.main()
