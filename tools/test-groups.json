@@ -1,0 +1,338 @@
+{
+  "version": 1,
+  "status": "shadow",
+  "groups": {
+    "DOC": {
+      "commands": [
+        "tests/test_roadmap.sh"
+      ],
+      "requires": []
+    },
+    "SCHEMA": {
+      "commands": [
+        "python3 tests/test_schema_generation.py",
+        "python3 tests/test_schema_preflight.py",
+        "python3 tools/generate_schema.py --check",
+        "python3 tools/schema_preflight.py",
+        "tests/test_migraties.sh"
+      ],
+      "requires": []
+    },
+    "DB-REGRESSION": {
+      "commands": [
+        "python3 tests/test_regels.py <test-dsn>"
+      ],
+      "requires": [
+        "SCHEMA"
+      ]
+    },
+    "API-UNIT": {
+      "commands": [
+        "cd api && npx --no-install tsx --test test/authorization.test.ts test/regelkaart.test.ts"
+      ],
+      "requires": []
+    },
+    "API-INTEGRATION": {
+      "commands": [
+        "cd api && npx --no-install tsx --test test/api.test.ts"
+      ],
+      "requires": [
+        "SCHEMA"
+      ]
+    },
+    "UI-BUILD": {
+      "commands": [
+        "cd api && npm run typecheck",
+        "cd invoer && npm run build",
+        "cd portaal && npm run build"
+      ],
+      "requires": []
+    },
+    "UI-E2E": {
+      "commands": [
+        "tests/test_schermen.sh",
+        "node tests/visual-components.mjs",
+        "node tests/portal-navigation.mjs"
+      ],
+      "requires": [
+        "UI-BUILD",
+        "SCHEMA"
+      ]
+    },
+    "TOOLS": {
+      "commands": [
+        "node --test tests/security-tools.test.mjs tests/phase2-source-manifest.test.mjs tests/rotatie.test.mjs",
+        "tests/test_tools.sh",
+        "tests/test_historische_upgrade.sh"
+      ],
+      "requires": [
+        "SCHEMA"
+      ]
+    },
+    "PACKAGE": {
+      "commands": [
+        "tests/test_laptoppakket.sh"
+      ],
+      "requires": [
+        "UI-BUILD",
+        "SCHEMA"
+      ]
+    },
+    "DIAGRAM": {
+      "commands": [
+        "tests/test_schema_plaatje.sh",
+        "python3 tests/test_diagram_style.py",
+        "node tests/roadmap-render.mjs",
+        "node tests/technical-diagrams-render.mjs"
+      ],
+      "requires": [
+        "SCHEMA"
+      ]
+    },
+    "CI-POLICY": {
+      "commands": [
+        "node --test tests/ci-evidence.test.mjs tests/test-impact.test.mjs"
+      ],
+      "requires": []
+    }
+  },
+  "rules": [
+    {
+      "exact": [
+        "README.md",
+        "AGENTS.md",
+        "CLAUDE.md",
+        "DECISIONS.md",
+        "ROADMAP.md",
+        "CHANGELOG.md",
+        "docs/project/WORKFLOW.md",
+        "docs/project/TEST-STRATEGY.md"
+      ],
+      "groups": [
+        "DOC",
+        "CI-POLICY",
+        "DIAGRAM"
+      ]
+    },
+    {
+      "exact": [
+        "docs/DATABASE.md"
+      ],
+      "groups": [
+        "DOC",
+        "DIAGRAM"
+      ]
+    },
+    {
+      "prefix": [
+        "docs/manuals/"
+      ],
+      "suffix": ".md",
+      "groups": [
+        "DOC"
+      ]
+    },
+    {
+      "prefix": [
+        "docs/mes/"
+      ],
+      "suffix": ".md",
+      "groups": [
+        "DOC",
+        "DIAGRAM"
+      ]
+    },
+    {
+      "exact": [
+        "docs/PRAKTIJKTESTS.md",
+        "docs/SERVER.md",
+        "tools/pakket/README.md"
+      ],
+      "groups": [
+        "DOC"
+      ]
+    },
+    {
+      "exact": [
+        "tests/test_roadmap.sh"
+      ],
+      "groups": [
+        "DOC"
+      ]
+    },
+    {
+      "exact": [
+        "tests/test_regels.py"
+      ],
+      "groups": [
+        "DB-REGRESSION"
+      ]
+    },
+    {
+      "exact": [
+        "api/test/authorization.test.ts",
+        "api/test/regelkaart.test.ts"
+      ],
+      "groups": [
+        "API-UNIT"
+      ]
+    },
+    {
+      "exact": [
+        "api/test/api.test.ts"
+      ],
+      "groups": [
+        "API-INTEGRATION"
+      ]
+    },
+    {
+      "exact": [
+        "tests/test_schema_generation.py",
+        "tests/test_schema_preflight.py",
+        "tests/test_migraties.sh"
+      ],
+      "groups": [
+        "SCHEMA"
+      ]
+    },
+    {
+      "exact": [
+        "tests/test_tools.sh",
+        "tests/test_historische_upgrade.sh",
+        "tests/security-tools.test.mjs",
+        "tests/phase2-source-manifest.test.mjs",
+        "tests/rotatie.test.mjs"
+      ],
+      "groups": [
+        "TOOLS"
+      ]
+    },
+    {
+      "exact": [
+        "tests/test_laptoppakket.sh"
+      ],
+      "groups": [
+        "PACKAGE"
+      ]
+    },
+    {
+      "exact": [
+        "tests/test_schema_plaatje.sh",
+        "tests/test_diagram_style.py",
+        "tests/roadmap-render.mjs",
+        "tests/technical-diagrams-render.mjs"
+      ],
+      "groups": [
+        "DIAGRAM"
+      ]
+    },
+    {
+      "exact": [
+        "tests/ci-evidence.test.mjs",
+        "tests/test-impact.test.mjs"
+      ],
+      "groups": [
+        "CI-POLICY"
+      ]
+    },
+    {
+      "prefix": [
+        "invoer/e2e/",
+        "portaal/e2e/",
+        "tests/fixtures/"
+      ],
+      "groups": [
+        "UI-E2E"
+      ]
+    },
+    {
+      "exact": [
+        "tests/test_schermen.sh",
+        "tests/screen-api-lifecycle.mjs",
+        "tests/screen-formats.mjs",
+        "tests/visual-components.mjs",
+        "tests/portal-navigation.mjs"
+      ],
+      "groups": [
+        "UI-E2E"
+      ]
+    },
+    {
+      "prefix": [
+        "db/"
+      ],
+      "groups": [
+        "SCHEMA",
+        "DB-REGRESSION",
+        "API-INTEGRATION",
+        "UI-E2E",
+        "TOOLS",
+        "PACKAGE",
+        "DIAGRAM"
+      ]
+    },
+    {
+      "prefix": [
+        "api/src/",
+        "invoer/src/",
+        "portaal/src/"
+      ],
+      "groups": [
+        "API-UNIT",
+        "API-INTEGRATION",
+        "UI-BUILD",
+        "UI-E2E",
+        "TOOLS",
+        "PACKAGE"
+      ]
+    },
+    {
+      "prefix": [
+        "docs/diagrams/"
+      ],
+      "groups": [
+        "DOC",
+        "DIAGRAM"
+      ]
+    },
+    {
+      "exact": [
+        "docs/mes/fixtures/phase2-source-cases.json"
+      ],
+      "groups": [
+        "TOOLS"
+      ]
+    },
+    {
+      "prefix": [
+        "tools/testdata/",
+        "tools/pakket/"
+      ],
+      "groups": [
+        "SCHEMA",
+        "DB-REGRESSION",
+        "API-INTEGRATION",
+        "UI-E2E",
+        "TOOLS",
+        "PACKAGE"
+      ]
+    },
+    {
+      "exact": [
+        "tools/generate_schema.py",
+        "tools/schema_preflight.py",
+        "tools/schema_plaatje.py"
+      ],
+      "groups": [
+        "SCHEMA",
+        "DB-REGRESSION",
+        "API-INTEGRATION",
+        "TOOLS",
+        "PACKAGE",
+        "DIAGRAM"
+      ]
+    }
+  ],
+  "fallback": "all",
+  "note": "Ontwerpmanifest in shadowmodus; geen CI-rechten om jobs over te slaan. DB-REGRESSION blijft monolithisch totdat afzonderlijke fixtures en dekkingsgelijkheid zijn bewezen. Commando's zijn inventaris, geen zelfstandige runner."
+}
