@@ -5,7 +5,7 @@ const all = Object.keys(manifest.groups).sort();
 const has = (result, ...ids) => ids.every(id => result.groups.includes(id));
 test("test-only DB change retains the current whole DB suite and schema prerequisite", () => {
   const x = selectImpact(["tests/test_regels.py"]);
-  assert.deepEqual(x.groups, ["DB-AUTHORIZATION", "DB-BATCH-LOT", "DB-REGRESSION", "DB-SECURITY", "SCHEMA"]);
+  assert.deepEqual(x.groups, ["DB-AUTHORIZATION", "DB-BATCH-LOT", "DB-MASTER-RECIPE", "DB-REGRESSION", "DB-SECURITY", "SCHEMA"]);
   assert.equal(x.mode, "shadow");
   assert.equal(x.fallback, false);
 });
@@ -56,7 +56,7 @@ test("all selections are explicitly shadow-only", () => {
 
 test("shared DB harness and extracted module request both DB validations", () => {
   for (const path of ["tests/test_regels.py", "tests/db_security_group.py"]) {
-    assert.deepEqual(selectImpact([path]).groups, ["DB-AUTHORIZATION", "DB-BATCH-LOT", "DB-REGRESSION", "DB-SECURITY", "SCHEMA"]);
+    assert.deepEqual(selectImpact([path]).groups, ["DB-AUTHORIZATION", "DB-BATCH-LOT", "DB-MASTER-RECIPE", "DB-REGRESSION", "DB-SECURITY", "SCHEMA"]);
   }
 });
 test("source-level group contract is a policy test", () => {
@@ -64,9 +64,13 @@ test("source-level group contract is a policy test", () => {
 });
 
 test("authorization module retains shared security prerequisite and full regression", () => {
-  assert.deepEqual(selectImpact(["tests/db_authorization_group.py"]).groups, ["DB-AUTHORIZATION", "DB-BATCH-LOT", "DB-REGRESSION", "DB-SECURITY", "SCHEMA"]);
+  assert.deepEqual(selectImpact(["tests/db_authorization_group.py"]).groups, ["DB-AUTHORIZATION", "DB-BATCH-LOT", "DB-MASTER-RECIPE", "DB-REGRESSION", "DB-SECURITY", "SCHEMA"]);
 });
 
 test("production fixture changes retain full regression and cumulative group", () => {
-  assert.deepEqual(selectImpact(["tests/db_production_fixture.py"]).groups, ["DB-AUTHORIZATION", "DB-BATCH-LOT", "DB-REGRESSION", "DB-SECURITY", "SCHEMA"]);
+  assert.deepEqual(selectImpact(["tests/db_production_fixture.py"]).groups, ["DB-AUTHORIZATION", "DB-BATCH-LOT", "DB-MASTER-RECIPE", "DB-REGRESSION", "DB-SECURITY", "SCHEMA"]);
+});
+
+test("master recipe group retains cumulative prerequisites", () => {
+  assert.deepEqual(selectImpact(["tests/test_regels.py"]).groups, ["DB-AUTHORIZATION", "DB-BATCH-LOT", "DB-MASTER-RECIPE", "DB-REGRESSION", "DB-SECURITY", "SCHEMA"]);
 });

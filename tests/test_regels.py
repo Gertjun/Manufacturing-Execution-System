@@ -28,7 +28,7 @@ def check(naam, ok, detail=""):
 
 
 def main(group="full"):
-    if group not in ("full", "db-security", "db-authorization", "db-batch-lot"):
+    if group not in ("full", "db-security", "db-authorization", "db-batch-lot", "db-master-recipe"):
         raise ValueError("Unknown database regression group")
     resultaten.clear()
     with psycopg.connect(DSN, autocommit=True) as c:
@@ -2368,6 +2368,10 @@ def main(group="full"):
         con.execute("RESET ROLE")
     check("#112 interne leeshelper afgeschermd",not val("SELECT has_function_privilege('mes_app','fabriek.recipe_review_read_permitted(uuid,uuid)','EXECUTE')"))
     check("#112 geen directe snapshottoegang",not val("SELECT has_table_privilege('mes_app','fabriek.recipe_review_round','SELECT')"))
+
+    if group == "db-master-recipe":
+        con.close()
+        return report_results()
 
     print("\n#114.2 middelenhiërarchie")
     con.execute("BEGIN")
@@ -7026,7 +7030,7 @@ def report_results():
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Destructive regression tests on an isolated fictitious test database")
     parser.add_argument("dsn", nargs="?", default=DEFAULT_DSN)
-    parser.add_argument("--group", choices=("full", "db-security", "db-authorization", "db-batch-lot"), default="full")
+    parser.add_argument("--group", choices=("full", "db-security", "db-authorization", "db-batch-lot", "db-master-recipe"), default="full")
     args = parser.parse_args()
     DSN = args.dsn
     sys.exit(main(args.group))
