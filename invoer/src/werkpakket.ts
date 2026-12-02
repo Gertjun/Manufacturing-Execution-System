@@ -105,7 +105,10 @@ export function toepassingsStart(b: PakketBatch, stapcode: string): { control_re
 
 /** Lokale registratie aanvullen met de Control Recipe uit het werkpakket (receptwaarden, instructies, middelen). */
 export function metWerkpakket(reg: Registratie, b: PakketBatch): Registratie {
-  const s = b.steps.find((x) => x.processtap_code === reg.stapcode);
+  const matches = b.steps.filter((x) => x.processtap_code === reg.stapcode);
+  // Ook bij herbewerking mag geen willekeurige fase worden geprojecteerd.
+  if (matches.length > 1) throw new Error("Recepttoepassing is niet eenduidig; vernieuw het werkpakket.");
+  const s = matches[0];
   if (!s) return reg;
   for (const v of reg.velden ?? []) {
     const f = s.fields.find((x) => x.veld_code === v.code);
