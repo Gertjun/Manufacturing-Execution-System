@@ -78,11 +78,23 @@ class DatabaseGroupContract(unittest.TestCase):
         main = next(n for n in suite.body if isinstance(n, ast.FunctionDef) and n.name == "main")
         gates = [i for i,n in enumerate(main.body) if isinstance(n, ast.If) and isinstance(n.test, ast.Compare) and isinstance(n.test.left, ast.Name) and n.test.left.id == "group" and any(isinstance(v, ast.Constant) and v.value == "db-control-execution" for v in n.test.comparators)]
         self.assertEqual(len(gates), 1)
-        self.assertIn("WP3 (0187)", ast.unparse(main.body[gates[0]+1]))
+        self.assertEqual(ast.unparse(main.body[gates[0]+1]), "run_db_stabilization(con, one, val, faalt, check)")
         self.assertTrue(any("#147 (0186)" in ast.unparse(n) for n in main.body[:gates[0]] if isinstance(n, ast.Expr)))
         self.assertTrue(any(isinstance(n, ast.Return) for n in main.body[gates[0]].body))
         self.assertIn("db-control-execution", ast.unparse(main.body[0]))
         self.assertIn("db-control-execution", ast.unparse(suite.body[-1]))
+
+    def test_stabilization_group_is_full_tail(self):
+        suite = ast.parse((ROOT / "test_regels.py").read_text())
+        module = ast.parse((ROOT / "db_stabilization_group.py").read_text())
+        main = next(n for n in suite.body if isinstance(n, ast.FunctionDef) and n.name == "main")
+        group = next(n for n in module.body if isinstance(n, ast.FunctionDef) and n.name == "run_db_stabilization")
+        self.assertEqual([x.arg for x in group.args.args], ["con", "one", "val", "faalt", "check"])
+        self.assertIn("WP3 (0187)", ast.unparse(group.body[0]))
+        self.assertIn("WP5.2b (0196)", ast.unparse(group))
+        self.assertEqual(ast.unparse(main.body[-2]), "run_db_stabilization(con, one, val, faalt, check)")
+        self.assertEqual(ast.unparse(main.body[-1]), "return report_results()")
+        self.assertEqual(main.args.defaults[0].value, "full")
 
 if __name__ == "__main__":
     unittest.main()

@@ -459,6 +459,14 @@
         "DB-PLANNING-RELEASE",
         "DB-CONTROL-EXECUTION"
       ]
+    },
+    {
+      "exact": [
+        "tests/db_stabilization_group.py"
+      ],
+      "groups": [
+        "DB-REGRESSION"
+      ]
     }
   ],
   "fallback": "all",

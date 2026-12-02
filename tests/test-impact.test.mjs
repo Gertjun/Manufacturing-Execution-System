@@ -88,3 +88,7 @@ test("control execution group preserves planning prerequisite and full regressio
   assert.deepEqual(manifest.groups["DB-CONTROL-EXECUTION"].requires, ["DB-PLANNING-RELEASE"]);
   assert.ok(has(selectImpact(["tests/test_regels.py"]), "DB-CONTROL-EXECUTION", "DB-PLANNING-RELEASE", "DB-REGRESSION"));
 });
+
+test("stabilization tail requires the complete DB regression", () => {
+  assert.deepEqual(selectImpact(["tests/db_stabilization_group.py"]).groups, ["DB-REGRESSION", "SCHEMA"]);
+});
