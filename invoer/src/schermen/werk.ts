@@ -9,7 +9,7 @@ import { bevestig, bezigBij, h, laden, melding, tijd, toon, vastHouden, vraag } 
 import { acties, voegToe } from "../wachtrij";
 import { vorigeOverdrachtBlok } from "./overdracht";
 import { zetScanActie } from "../scan";
-import { geldig, leesWerkpakket, vernieuwWerkpakket } from "../werkpakket";
+import { geldig, leesWerkpakket, vernieuwWerkpakket, toepassingsStart, type PakketBatch } from "../werkpakket";
 
 /** Wat er lokaal al gebeurd is maar nog niet in de werkvoorraad van de server staat. */
 async function lokaleAanpassingen() {
@@ -338,6 +338,18 @@ function regRij(r: Registratie) {
   );
 }
 
+/** Visible context for the explicitly selected, currently unique recipe application. */
+export function recepttoepassingContext(pakket: PakketBatch | undefined, code: string): string | null {
+  if (!pakket) return null;
+  try {
+    const selection = toepassingsStart(pakket, code);
+    if (!selection.control_recipe_stap_id) return null;
+    return `Control Recipe ${pakket.control_recipe.code} · revisie ${pakket.control_recipe.revision} · recepttoepassing ${code}`;
+  } catch {
+    return "Recepttoepassing niet eenduidig; vernieuw het werkpakket";
+  }
+}
+
 export async function stapScherm(code: string) {
   const actueel = vastHouden();
   toon(h("h1", {}, code), laden());
@@ -418,7 +430,10 @@ export async function stapScherm(code: string) {
                     !vers && pakketVan(x.nummer) && !geldig(pakketVan(x.nummer)!) ? h("span", { class: "label label-wacht" }, "Werkpakket verlopen") : null),
                   h("div", { class: "rij-info" }, x.herbewerking
                     ? [x.product, `Terug naar deze stap: ${x.herbewerking}`].filter(Boolean).join(" · ")
-                    : [x.product, eerste ? "Nog niet gestart" : x.sinds ? `Klaar sinds ${tijd(x.sinds)}` : ""].filter(Boolean).join(" · "))),
+                    : [x.product, eerste ? "Nog niet gestart" : x.sinds ? `Klaar sinds ${tijd(x.sinds)}` : ""].filter(Boolean).join(" · ")), x.soort === "batch" && !x.herbewerking ? (() => {
+                    const context = recepttoepassingContext(pakketVan(x.nummer), s.code);
+                    return context ? h("div", { class: "rij-info recepttoepassing" }, context) : null;
+                  })() : null),
                 (() => {
                   const k = keuzes.find(b => b.batchnummer === x.nummer);
                   if (!k || !kanStarten(x.product)) return null;
@@ -466,7 +481,7 @@ export async function stapScherm(code: string) {
       if (vink) { vink.checked = !vink.checked; vink.dispatchEvent(new Event("change")); melding(`${code} ${vink.checked ? "gekozen" : "niet meer gekozen"}`, "info"); }
       return;
     }
-    const reg = await startStap(s.code, x.soort === "batch" ? { batchnummer: x.nummer } : { lotnummer: x.nummer }, x.product);
+    const reg = await startStap(s.code, x.soort === "batch" ? { batchnummer: x.nummer } : { lotnummer: x.nummer }, x.product, x.herbewerking);
     melding(`${code} gestart`, "ok");
     location.hash = `#/reg/${reg.id}`;
   });
