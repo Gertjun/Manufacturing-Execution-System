@@ -7191,7 +7191,7 @@ def main():
                   tuple(val("SELECT control_recipe_registration(%s)",(rid,))["occurrence"]["element_code"] for rid in (a_id,b_id))
                   ==("PH1","PH3"))
             # 0206: actual registration completion, exact evidence across MOC.
-            progress206="SELECT occurrence_id,last_registration_id,last_attempt,state FROM control_recipe_occurrence_progress(%s,%s) ORDER BY position"
+            progress206="SELECT occurrence_id,last_registration_id,last_attempt,state FROM control_recipe_occurrence_progress(%s,%s) ORDER BY route_position"
             complete206="SELECT control_recipe_occurrences_complete(%s,%s)"
             def voortgang206(rev):
                 return con.execute(progress206,(bc,rev)).fetchall()

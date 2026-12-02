@@ -4,7 +4,7 @@ SET search_path = fabriek, public;
 -- Leesprojectie: expliciete actuele revisie, bewezen poginghistorie en exacte keuring.
 -- Een historische snapshot blijft bewijs voor de logische toepassing, niet voor een andere fase.
 CREATE FUNCTION control_recipe_occurrence_progress(p_batch uuid,p_revision uuid)
-RETURNS TABLE(snapshot_id uuid,occurrence_id uuid,position integer,required boolean,
+RETURNS TABLE(snapshot_id uuid,occurrence_id uuid,route_position integer,required boolean,
               last_registration_id uuid,last_attempt integer,state text)
 LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
     SELECT s.id,s.procedural_element_id,r.plek,s.required,a.registration_id,h.max_attempt,

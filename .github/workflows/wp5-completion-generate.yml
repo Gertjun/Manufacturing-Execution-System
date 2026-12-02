@@ -35,7 +35,7 @@ jobs:
         run: |
           set -eu
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = "debd97fe3371ab77c6fee9df883f28de9e6e2499"
+          test "$(git rev-parse HEAD^)" = "f70d7a131b4489a158045fdfc3712ee474ac2d90"
           python3 tests/test_schema_generation.py
           python3 tools/generate_schema.py
           python3 tools/generate_schema.py --check
