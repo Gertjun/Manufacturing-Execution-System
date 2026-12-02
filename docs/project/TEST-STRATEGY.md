@@ -78,3 +78,6 @@ De integrale acceptatie- en schermreviewruns blijven daadwerkelijk uitvoeren; de
 - Schermtests en databasetests kunnen ook zonder Docker of Codespace in de Claude-werkruimte draaien: lokale PostgreSQL 16 (`/usr/lib/postgresql/16/bin`), Chrome in `/usr/bin/google-chrome` en `tests/test_schermen.sh <selectie>`. Dat is ontwikkelbewijs; CI gebruikt PostgreSQL 18 en blijft leidend. Voor `tests/test_historische_upgrade.sh` eerst de daarin genoemde basiscommits ophalen (`git fetch --depth=1 origin <sha>`).
 
 Historische D115-meetresultaten en eerdere acceptatiebewijzen staan in de besluitgeschiedenis en bij de betreffende PR's; deze zijn geen actuele opdrachten.
+
+## Ontdubbeling API-autorisatie (conceptimplementatie)
+De volledige API-suite (`npm test`) behoudt de wildcard voor alle testbestanden, inclusief de elf autorisatiecontroles. De baseline draait de zelfstandige autorisatiemodule uitsluitend wanneer de schema-stap niet geslaagd is en de API-suite daardoor niet uitvoerbaar is; typecheck blijft onafhankelijk. Geen extra autorisatierun wanneer de volledige suite draait. De onafhankelijke controle van deze wijziging is onderdeel van #29.

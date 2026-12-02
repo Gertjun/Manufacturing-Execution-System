@@ -616,12 +616,14 @@ jobs:
           pg_restore --version
           sh tests/test_tools.sh
           sh tests/test_historische_upgrade.sh
-      - name: API typecheck en autorisatiemodule
+      - name: API typecheck
         if: always() && steps.npm.outcome == 'success'
         working-directory: api
-        run: |
-          npm run typecheck
-          npx --no-install tsx --test test/authorization.test.ts
+        run: npm run typecheck
+      - name: Autorisatiemodule bij niet-uitvoerbare API-suite
+        if: always() && steps.npm.outcome == 'success' && steps.schema.outcome != 'success'
+        working-directory: api
+        run: npm run test:authorization
       - name: API-regressies met beperkte rechten
         if: always() && steps.npm.outcome == 'success' && steps.schema.outcome == 'success'
         working-directory: api
