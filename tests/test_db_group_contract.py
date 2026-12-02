@@ -53,5 +53,14 @@ class DatabaseGroupContract(unittest.TestCase):
         self.assertTrue(any("Fase 2: materiaalstamdatafundament" in ast.unparse(n) for n in main.body[:gates[0]] if isinstance(n, ast.Expr)))
         self.assertTrue(any(isinstance(n, ast.Return) for n in main.body[gates[0]].body))
 
+    def test_resources_boundary(self):
+        suite = ast.parse((ROOT / "test_regels.py").read_text())
+        main = next(n for n in suite.body if isinstance(n, ast.FunctionDef) and n.name == "main")
+        gates = [i for i,n in enumerate(main.body) if isinstance(n, ast.If) and isinstance(n.test, ast.Compare) and isinstance(n.test.left, ast.Name) and n.test.left.id == "group" and any(isinstance(v, ast.Constant) and v.value == "db-resources" for v in n.test.comparators)]
+        self.assertEqual(len(gates), 1)
+        self.assertIn("#117.2 productieorders en work schedules", ast.unparse(main.body[gates[0]+1]))
+        self.assertTrue(any("#114.2 middelenhiërarchie" in ast.unparse(n) for n in main.body[:gates[0]] if isinstance(n, ast.Expr)))
+        self.assertTrue(any(isinstance(n, ast.Return) for n in main.body[gates[0]].body))
+
 if __name__ == "__main__":
     unittest.main()

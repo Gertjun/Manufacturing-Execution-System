@@ -127,6 +127,14 @@
       "requires": [
         "DB-BATCH-LOT"
       ]
+    },
+    "DB-RESOURCES": {
+      "commands": [
+        "python3 tests/test_regels.py <test-dsn> --group db-resources"
+      ],
+      "requires": [
+        "DB-MASTER-RECIPE"
+      ]
     }
   },
   "rules": [
@@ -202,7 +210,8 @@
         "DB-SECURITY",
         "DB-AUTHORIZATION",
         "DB-BATCH-LOT",
-        "DB-MASTER-RECIPE"
+        "DB-MASTER-RECIPE",
+        "DB-RESOURCES"
       ]
     },
     {
@@ -310,7 +319,8 @@
         "DB-SECURITY",
         "DB-AUTHORIZATION",
         "DB-BATCH-LOT",
-        "DB-MASTER-RECIPE"
+        "DB-MASTER-RECIPE",
+        "DB-RESOURCES"
       ]
     },
     {
@@ -360,7 +370,8 @@
         "DB-SECURITY",
         "DB-AUTHORIZATION",
         "DB-BATCH-LOT",
-        "DB-MASTER-RECIPE"
+        "DB-MASTER-RECIPE",
+        "DB-RESOURCES"
       ]
     },
     {
@@ -379,7 +390,8 @@
         "DB-SECURITY",
         "DB-AUTHORIZATION",
         "DB-BATCH-LOT",
-        "DB-MASTER-RECIPE"
+        "DB-MASTER-RECIPE",
+        "DB-RESOURCES"
       ]
     },
     {
@@ -391,7 +403,8 @@
         "DB-REGRESSION",
         "DB-AUTHORIZATION",
         "DB-BATCH-LOT",
-        "DB-MASTER-RECIPE"
+        "DB-MASTER-RECIPE",
+        "DB-RESOURCES"
       ]
     },
     {
@@ -402,7 +415,8 @@
         "DB-AUTHORIZATION",
         "DB-REGRESSION",
         "DB-BATCH-LOT",
-        "DB-MASTER-RECIPE"
+        "DB-MASTER-RECIPE",
+        "DB-RESOURCES"
       ]
     },
     {
@@ -412,7 +426,8 @@
       "groups": [
         "DB-BATCH-LOT",
         "DB-REGRESSION",
-        "DB-MASTER-RECIPE"
+        "DB-MASTER-RECIPE",
+        "DB-RESOURCES"
       ]
     }
   ],

@@ -28,7 +28,7 @@ def check(naam, ok, detail=""):
 
 
 def main(group="full"):
-    if group not in ("full", "db-security", "db-authorization", "db-batch-lot", "db-master-recipe"):
+    if group not in ("full", "db-security", "db-authorization", "db-batch-lot", "db-master-recipe", "db-resources"):
         raise ValueError("Unknown database regression group")
     resultaten.clear()
     with psycopg.connect(DSN, autocommit=True) as c:
@@ -3760,6 +3760,10 @@ def main(group="full"):
         check("F4-116-C03 geen directe app-mutatie "+table,
               not any(one("SELECT has_table_privilege('mes_app',%s,'INSERT'),has_table_privilege('mes_app',%s,'UPDATE'),has_table_privilege('mes_app',%s,'DELETE')",("fabriek."+table,)*3)))
 
+    if group == "db-resources":
+        con.close()
+        return report_results()
+
     print("\n#117.2 productieorders en work schedules (intern fundament)")
     f117_tables=("planning_code_counter","production_order","production_order_status_history","work_schedule","work_schedule_status_history")
     for table in f117_tables:
@@ -7030,7 +7034,7 @@ def report_results():
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Destructive regression tests on an isolated fictitious test database")
     parser.add_argument("dsn", nargs="?", default=DEFAULT_DSN)
-    parser.add_argument("--group", choices=("full", "db-security", "db-authorization", "db-batch-lot", "db-master-recipe"), default="full")
+    parser.add_argument("--group", choices=("full", "db-security", "db-authorization", "db-batch-lot", "db-master-recipe", "db-resources"), default="full")
     args = parser.parse_args()
     DSN = args.dsn
     sys.exit(main(args.group))

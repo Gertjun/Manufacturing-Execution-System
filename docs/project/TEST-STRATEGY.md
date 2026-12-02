@@ -93,3 +93,6 @@ De volledige API-suite (`npm test`) behoudt de wildcard voor alle testbestanden,
 
 ## Vierde PostgreSQL-groep (concept)
 `--group db-master-recipe` behoudt de oorspronkelijke materiaal-, recept-, schaal-, MOC- en vrijgaveregressies tot vóór #114.2 middelenhiërarchie. De groep gebruikt expliciet de voorgaande cumulatieve keten; er is geen zelfstandige Master Recipe-fixture bewezen. Alle bestaande testregels blijven ongewijzigd. De batch-lotprefix is onafhankelijk groen (668/668, exact dezelfde geordende namen als de oorspronkelijke suite; [run 46978918680](https://github.com/Gertjun/Manufacturing-Execution-System/actions/runs/46978918680)).
+
+## Vijfde PostgreSQL-groep (concept)
+`--group db-resources` voert de bestaande middelenhiërarchie, equipment- en assetcatalogus, capability, technische geschiktheid, status, werkstationkoppelingen, stilstand, gelijktijdigheid en catalogusreferenties uit tot vóór #117.2 productieorders en work schedules. De voorgaande Master Recipe-keten is een expliciete cumulatieve voorwaarde; geen zelfstandige middelenfixture bewezen. Alle bestaande testregels blijven ongewijzigd. Master Recipe-prefix onafhankelijk groen (1209/1209, exact dezelfde geordende namen als oorspronkelijke suite; [run 46983294590](https://github.com/Gertjun/Manufacturing-Execution-System/actions/runs/46983294590)).
