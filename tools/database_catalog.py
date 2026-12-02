@@ -322,10 +322,19 @@ def comparable_rows(section, rows):
     # in affected sections, including constraint and trigger definition.
     if section not in ("triggers", "dependencies", "shared_dependencies"):
         return rows
-    return sorted(re.sub(r"RI_ConstraintTrigger_[ac]_[0-9]+",
-                         lambda m: m.group(0).rsplit("_", 1)[0] + "_<oid>",
-                         json.dumps(row, sort_keys=True, default=str))
-                  for row in rows)
+    def canonical(row):
+        row = dict(row)
+        # Proven by the first real audit: TOAST names include the owning
+        # table's OID. Normalize only the internal dependency to that
+        # exact owning table; preserve its identity and edge multiplicity.
+        if (section == "dependencies" and row.get("dependent_type") == "toast table"
+                and row.get("kind") == "i" and row.get("referenced_type") == "table"
+                and re.fullmatch(r"pg_toast\.pg_toast_[0-9]+", row.get("dependent", ""))):
+            row["dependent"] = "pg_toast.pg_toast_<oid>"
+        return re.sub(r"RI_ConstraintTrigger_[ac]_[0-9]+",
+                      lambda m: m.group(0).rsplit("_", 1)[0] + "_<oid>",
+                      json.dumps(row, sort_keys=True, default=str))
+    return sorted(canonical(row) for row in rows)
 
 
 def main():
@@ -399,7 +408,24 @@ def main():
         differing = [key for key in clean["catalog"] if comparable_rows(key, clean["catalog"][key]) != comparable_rows(key, fixture["catalog"][key])]
         if differing:
             violations.append("catalog differs between clean and fixture: " + ", ".join(differing))
-        summary = {"schema_version": expected_version, "postgres_version": clean["metadata"]["postgres_version"],
+        if differing:
+            differences = {}
+            for key in differing:
+                left = collections.Counter(json.dumps(x, sort_keys=True, default=str)
+                    for x in comparable_rows(key, clean["catalog"][key]))
+                right = collections.Counter(json.dumps(x, sort_keys=True, default=str)
+                    for x in comparable_rows(key, fixture["catalog"][key]))
+                differences[key] = {"clean_only": dict(left - right), "fixture_only": dict(right - left)}
+            write_json(output / "catalog-differences.json", differences)
+        summary = {"schema_version": expected_version,
+                   "relation_kinds": dict(collections.Counter(x["kind"] for x in clean["catalog"]["relations"])),
+                   "security_definer_routines": sum(x["security_definer"] for x in clean["catalog"]["routines"]),
+                   "public_execute_routines": sum(x["public_execute"] for x in clean["catalog"]["public_routine_execute"]),
+                   "invalid_indexes": sum(not x["valid"] or not x["ready"] for x in clean["catalog"]["indexes"]),
+                   "unvalidated_constraints": sum(not x["validated"] for x in clean["catalog"]["constraints"]),
+                   "populated_fixture_tables": sum(n > 0 for n in fixture["row_counts"].values()),
+                   "empty_fixture_tables": sorted(k for k, n in fixture["row_counts"].items() if n == 0),
+                   "populated_fixture_foreign_keys": sum(x["populated_keys"] > 0 for x in fixture["foreign_keys"]), "postgres_version": clean["metadata"]["postgres_version"],
                    "catalog_section_counts": {k: len(v) for k, v in clean["catalog"].items()},
                    "foreign_keys": len(clean["foreign_keys"]),
                    "clean_rows": sum(clean["row_counts"].values()),
