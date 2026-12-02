@@ -7,6 +7,8 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- Audit #21: batchpogingen vereisen READ COMMITTED, batchreplay volgt het opgeslagen verzoekbewijs en werkvrijgave en annulering nemen het batchslot vóór het jobslot. Persoonlijke accountsloten laten bestaande FK-controles door.
+
 - GitHub-issue #21: schema 0203 legt bij expliciete batchstart de recepttoepassing en exacte Control Recipe-stap vast vóór pogingvalidatie. Pogingnummers zijn uniek per batchtoepassing. Codegebaseerde batchstarts en lotregistraties behouden hun afzonderlijke pogingcontracten. Herhaalde toepassingen blijven geblokkeerd voor gebruikers.
 - GitHub-issue #19: B+-classificatie en fysieke domeinindeling aangevuld voor productie-uitvoering. Het databaseoverzicht en de fysieke diagrammen zijn opnieuw gegenereerd uit schema 0202.
 - #151: representatieve MES-testdata (D132, D133). Eén vaste fictieve dataset `tools/pakket/testdata.sql` voor het laptoppakket en de schermtests, gemaakt met `tools/testdata/maak.sh` via de echte API: recepten met MOC, beoordeling en vrijgave (ook een tweede revisie en een afgekeurde ronde), weekorders met work requests en job orders, werkvrijgave en Control Recipe, uitvoering met instructies en meetpatronen, lots uit work requests met keuringen, beoordelingen, afkeur en herbewerkingen, stilstand en overdrachten. Referentieset REF- (product, recept, mengers, order met één lot) en `tools/testdata/vergelijk.ts` voor de Windows-praktijktest. Nieuwe fictieve demo-identiteiten `mes.operator.b` t/m `g` en `mes.supervisor.b`. Het laptoppakket schuift de dataset op tot nu met `naar_nu.sql`; geplande toekomst telt daarbij niet mee. De oude Python-generator vervalt.
