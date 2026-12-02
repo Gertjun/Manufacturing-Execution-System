@@ -7200,6 +7200,7 @@ def main():
             check("WP5.2b 0206 oude revisie geeft geen voortgang",
                   voortgang206(r_start)==[] and val(complete206,(bc,r_start)) is False)
             check("WP5.2b 0206 onvolledige batchprocedure niet voltooid",val(complete206,(bc,r_change)) is False)
+            check("WP5.2b 0206 vreemde batch geeft geen voortgang",con.execute(progress206,(bb,r_change)).fetchall()==[] and val(complete206,(bb,r_change)) is False)
             d104("op1","WP5.2b 0206 geen runtimegrant voor interne voortgang",
                  progress206,(bc,r_change),"permission denied","42501")
             d104("op1","WP5.2b 0206 geen runtimegrant voor interne voltooiing",
@@ -7226,6 +7227,9 @@ def main():
                 con.execute("UPDATE keuring SET status='vrijgegeven',besloten_op=now(),besloten_door=%s WHERE id=%s",(u["sup"],q206))
                 check("WP5.2b 0206 vrijgegeven exacte keuring telt",
                       val(complete206,(bc,r_change)) is True)
+                con.execute("UPDATE keuring SET status='afgekeurd',reden='Fictieve afkeur' WHERE id=%s",(q206,))
+                check("WP5.2b 0206 afkeur blokkeert exacte toepassing",
+                      voortgang206(r_change)[2][3]=="quality_blocked" and val(complete206,(bc,r_change)) is False)
             finally:
                 con.execute("ROLLBACK TO SAVEPOINT wp5_quality206")
                 con.execute("RELEASE SAVEPOINT wp5_quality206")

@@ -16,3 +16,6 @@ Volg CLAUDE.md, DECISIONS.md en ROADMAP.md. Geen merge of publicatie zonder expl
 - Fase 6.1 volledig technisch afronden, inclusief alle UX-bevindingen, voordat een nieuw Windows-kandidaatpakket voor hervatting W46 wordt aangeboden. Geen scope-uitbreiding naar fase 7/9.
 - Eén schrijver per branch/werkpakket. Codex werkt op een aparte taakbranch vanaf de actuele overeengekomen integratie-HEAD. Geen merge, release, tag, publicatie of wijziging van branchbeveiliging zonder expliciete toestemming; ook integratie van taakbranches vraagt akkoord.
 - Lokale tests eerst waar mogelijk, bundel wijzigingen, behoud onafhankelijke CI en exacte head/base-bewijzen. Rapporteer mislukte, overgeslagen en niet-uitgevoerde tests afzonderlijk. Geen testversoepeling, geen echte fabrieksgegevens, geen geheimen.
+
+## Technische naamgeving (D137)
+- Nieuwe technische identifiers Engels (SQL snake_case), ISA-88/95-termen waar passend. UI en gebruikershandleidingen Nederlands. Bestaande identifiers niet opportunistisch hernoemen: gecontroleerde harmonisatie in 6.1-WP7 (#28), na WP5/WP6. Geen wijzigingen in historische migraties of opgeslagen bewijs.

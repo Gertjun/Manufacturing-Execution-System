@@ -52,7 +52,8 @@ RETURNS boolean LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp A
 $$;
 
 -- De oude lotgereedheid mag herhaalde definities niet groeperen tot een vrijgave.
--- De bestaande publiek beschikbare leesfunctie blijft dezelfde signature houden.
+-- De bestaande aan mes_app verleende leesfunctie behoudt dezelfde signature en resultaatvorm.
+-- SECURITY DEFINER is beperkt tot deze bestaande boolean, met vast zoekpad; geen nieuwe grant.
 -- Alleen de afgeschermde booleaanse controle voor de eigen batch wordt toegevoegd.
 CREATE OR REPLACE FUNCTION batch_klaar_voor_lot(p_batch uuid) RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,fabriek,public,pg_temp AS $$
