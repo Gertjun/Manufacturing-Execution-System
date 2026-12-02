@@ -6579,6 +6579,37 @@ def main():
               one("""SELECT (SELECT count(*) FROM stapregistratie WHERE id IN (%s,%s)),
                             (SELECT count(*) FROM control_recipe_execution_link WHERE stapregistratie_id IN (%s,%s))""",
                   (left_id,right_id,left_id,right_id))==(1,1))
+        # 0206: READ COMMITTED reader must never see another transaction's
+        # uncommitted completion, and must refresh after commit/rollback.
+        # F149 has a committed registration on the exact optional occurrence PH2.
+        progress206="SELECT last_registration_id,state FROM control_recipe_occurrence_progress(%s,%s) WHERE snapshot_id=%s"
+        args206=(bb,independent_rev,independent_steps[0])
+        with psycopg.connect(DSN) as writer, psycopg.connect(DSN) as reader:
+            def read206():
+                return reader.execute(progress206,args206).fetchone()
+            for c in (writer,reader):
+                c.execute("SET search_path = fabriek")
+                c.execute("SET statement_timeout = '10s'")
+            check("WP5.2b 0206 lezer gebruikt READ COMMITTED",
+                  reader.execute("SHOW transaction_isolation").fetchone()[0]=="read committed")
+            check("WP5.2b 0206 vastgelegde poging is in uitvoering",read206()==(left_id,"running"))
+            def finish206():
+                bind197(writer,"op1")
+                writer.execute("UPDATE stapregistratie SET afgerond_op=clock_timestamp(),afgerond_door=%s,status='afgerond' WHERE id=%s",(ops["op1"],left_id))
+            finish206()
+            check("WP5.2b 0206 eigen transactie ziet afronding",
+                  writer.execute(progress206,args206).fetchone()==(left_id,"done"))
+            check("WP5.2b 0206 andere transactie ziet geen onbesliste afronding",
+                  read206()==(left_id,"running"))
+            writer.rollback()
+            check("WP5.2b 0206 rollback houdt voortgang in uitvoering",read206()==(left_id,"running"))
+            finish206()
+            writer.commit()
+            check("WP5.2b 0206 volgende READ COMMITTED query ziet gecommitteerde afronding",
+                  read206()==(left_id,"done"))
+            check("WP5.2b 0206 concurrerende voortgang activeert geen herhaalde route",
+                  reader.execute("SELECT control_recipe_phases_complete(%s),batch_klaar_voor_lot(%s)",(bb,bb)).fetchone()==(False,False))
+            reader.rollback()
     finally:
         if not committed: con.execute("ROLLBACK")
         con.execute("RESET ROLE")
