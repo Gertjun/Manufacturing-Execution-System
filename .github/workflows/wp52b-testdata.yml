@@ -1,4 +1,4 @@
-name: Tijdelijke WP5.2b-afgeleiden 0198
+name: Tijdelijke WP5.2b-afgeleiden 0199
 
 on:
   pull_request:
@@ -53,7 +53,7 @@ jobs:
         run: |
           npm ci --prefix api --no-audit --no-fund
           sh tools/testdata/maak.sh 90
-          test "$(sed -n 's/^-- Schemaversie: //p' tools/pakket/testdata.sql)" = 198
+          test "$(sed -n 's/^-- Schemaversie: //p' tools/pakket/testdata.sql)" = 199
           test -s tools/pakket/testdata.sql
           psql -v ON_ERROR_STOP=1 -d batchgui_testdata -c "SELECT count(*) FROM fabriek.control_recipe_execution_step"
       - name: Voer snelle schemavoorcontrole uit
@@ -69,5 +69,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -- db/schema.sql tools/pakket/testdata.sql
-          git commit -m "Generate WP5.2b schema and fictitious dataset 0198"
+          git commit -m "Generate WP5.2b schema and fictitious dataset 0199"
           git push origin HEAD:refs/heads/feature/windows-acceptance-4-6
