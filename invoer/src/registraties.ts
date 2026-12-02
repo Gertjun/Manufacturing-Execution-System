@@ -8,7 +8,7 @@ import { acties, heeftWachtende, voegToe, voegActiesToe } from "./wachtrij";
 
 import { heeftProductRecht } from "./rechten";
 import { bewaarEigenRegistratie, leesEigenRegistratie, registratieIdentiteit } from "./registratieopslag";
-import { bewaardeStappen, geldig, metWerkpakket, pakketBatch } from "./werkpakket";
+import { bewaardeStappen, geldig, metWerkpakket, pakketBatch, toepassingsStart } from "./werkpakket";
 let stappenCache: Stap[] | null = null;
 let stappenToken: string | null = null;
 
@@ -96,6 +96,9 @@ export async function startStap(stapcode: string, nummer: { batchnummer?: string
   let reg = lokaal(s, id, nummer, herbewerking ? { herbewerking_start: true, reden: herbewerking } : {}, product);
   // #122 (D129): batch met Control Recipe uit het werkpakket; zonder verbinding alleen binnen de geldigheid.
   const pakket = await pakketBatch(nummer.batchnummer);
+  const selectie = pakket && !herbewerking ? toepassingsStart(pakket, stapcode) : {};
+  if ("control_recipe_stap_id" in selectie && pakket && !geldig(pakket))
+    throw new Error("Het werkpakket is verlopen. Vernieuw het werkpakket voordat je deze recepttoepassing start.");
   if (pakket) {
     if (!navigator.onLine && !geldig(pakket)) throw new Error("Het offline werkpakket van deze batch is verlopen. Maak verbinding om verder te gaan.");
     if (!navigator.onLine && pakket.held) throw new Error("De ploegleider houdt deze batch vast. Een nieuwe stap start pas na vrijgeven.");
@@ -103,7 +106,7 @@ export async function startStap(stapcode: string, nummer: { batchnummer?: string
   }
   await voegToe({
     omschrijving: `${stapcode} starten voor ${nummer.batchnummer ?? nummer.lotnummer}`,
-    methode: "POST", pad: "/registraties", body: { id, stapcode, ...nummer }, registratieId: id,
+    methode: "POST", pad: "/registraties", body: { id, stapcode, ...nummer, ...selectie }, registratieId: id,
   }, { registratie: reg, startRecht: s.soort === "keuring" ? "inspection.start" : "execution.start" }, token);
   return reg;
 }
