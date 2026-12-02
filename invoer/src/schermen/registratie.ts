@@ -482,6 +482,7 @@ function teken(reg: Registratie) {
         reg.control_recipe ? h("p", { class: "sub control-recipe" }, `Control Recipe ${reg.control_recipe.code} · revisie ${reg.control_recipe.revisie}`
           + (reg.control_recipe.baseline === "change" ? " (gewijzigd)" : "")
           + (reg.control_recipe.actuele_revisie !== reg.control_recipe.revisie ? ` · actuele revisie ${reg.control_recipe.actuele_revisie}` : "")) : null,
+        reg.control_recipe?.receptfase ? h("p", { class: "sub recepttoepassing" }, `Receptfase ${reg.control_recipe.receptfase.element_code} — ${reg.control_recipe.receptfase.element_name}`) : null,
         h(
           "p",
           { class: "sub" },
