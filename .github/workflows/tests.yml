@@ -23,7 +23,7 @@ on:
       - 'docs/mes/VISUAL-STYLE.md'
       - 'tools/pakket/README.md'
   pull_request:
-    branches: [main]
+    branches: [main, feature/windows-acceptance-4-6]
     paths-ignore:
       - 'README.md'
       - 'CLAUDE.md'
@@ -88,7 +88,7 @@ jobs:
           echo "hergebruik=$resultaat" >> "$GITHUB_OUTPUT"
   pr-bewijs:
     name: Bestaand PR-testbewijs controleren
-    if: github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci-force-herhaling') && (((github.event.action == 'ready_for_review' || github.event.action == 'reopened') && !github.event.pull_request.draft) || (github.event.action == 'labeled' && (github.event.label.name == 'compatibiliteit-test' || github.event.label.name == 'scherm-bundel-test' || github.event.label.name == 'scherm-test' || github.event.label.name == 'scherm-flow-test' || github.event.label.name == 'scherm-formaten-test' || github.event.label.name == 'scherm-formaten-uitgebreid-test' || github.event.label.name == 'scherm-meldingen-test' || github.event.label.name == 'scherm-beheer-test' || github.event.label.name == 'scherm-productie-test' || github.event.label.name == 'scherm-planning-test' || github.event.label.name == 'scherm-sjabloon-test' || github.event.label.name == 'scherm-engineering-test' || github.event.label.name == 'scherm-overgang-test' || github.event.label.name == 'database-baseline' || github.event.label.name == 'laptop-security')))
+    if: github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci-force-herhaling') && ((github.base_ref == 'main' && (github.event.action == 'ready_for_review' || github.event.action == 'reopened') && !github.event.pull_request.draft) || (github.event.action == 'labeled' && (github.event.label.name == 'compatibiliteit-test' || github.event.label.name == 'scherm-bundel-test' || github.event.label.name == 'scherm-test' || github.event.label.name == 'scherm-flow-test' || github.event.label.name == 'scherm-formaten-test' || github.event.label.name == 'scherm-formaten-uitgebreid-test' || github.event.label.name == 'scherm-meldingen-test' || github.event.label.name == 'scherm-beheer-test' || github.event.label.name == 'scherm-productie-test' || github.event.label.name == 'scherm-planning-test' || github.event.label.name == 'scherm-sjabloon-test' || github.event.label.name == 'scherm-engineering-test' || github.event.label.name == 'scherm-overgang-test' || github.event.label.name == 'database-baseline' || github.event.label.name == 'laptop-security')))
     runs-on: ubuntu-latest
     outputs:
       hergebruik: ${{ steps.bewijs.outputs.hergebruik }}
@@ -123,7 +123,7 @@ jobs:
   compatibility:
     name: Node.js 22-compatibiliteit
     needs: [verificatie, pr-bewijs]
-    if: always() && ((github.event_name == 'push' && needs.verificatie.outputs.hergebruik != 'true') || (github.event_name == 'pull_request' && ((github.event.action == 'labeled' && (github.event.label.name == 'compatibiliteit-test' || github.event.label.name == 'acceptatie-test')) || (github.event.action != 'labeled' && !github.event.pull_request.draft)))) && needs.pr-bewijs.outputs.hergebruik != 'true'
+    if: always() && ((github.event_name == 'push' && needs.verificatie.outputs.hergebruik != 'true') || (github.event_name == 'pull_request' && ((github.event.action == 'labeled' && (github.event.label.name == 'compatibiliteit-test' || github.event.label.name == 'acceptatie-test')) || (github.base_ref == 'main' && github.event.action != 'labeled' && !github.event.pull_request.draft)))) && needs.pr-bewijs.outputs.hergebruik != 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Repository ophalen
