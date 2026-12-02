@@ -344,7 +344,10 @@ export function recepttoepassingContext(pakket: PakketBatch | undefined, code: s
   try {
     const selection = toepassingsStart(pakket, code);
     if (!selection.control_recipe_stap_id) return null;
-    return `Control Recipe ${pakket.control_recipe.code} · revisie ${pakket.control_recipe.revision} · recepttoepassing ${code}`;
+    const phase = pakket.steps.find(s => s.control_recipe_stap_id === selection.control_recipe_stap_id);
+    const label = [phase?.element_code, phase?.element_name].filter(Boolean).join(" — ");
+    return `Control Recipe ${pakket.control_recipe.code} · revisie ${pakket.control_recipe.revision}` +
+      (label ? ` · receptfase ${label}` : " · recepttoepassing geselecteerd");
   } catch {
     return "Recepttoepassing niet eenduidig; vernieuw het werkpakket";
   }
