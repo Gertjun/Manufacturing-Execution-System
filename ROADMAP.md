@@ -201,6 +201,10 @@ Besluit opdrachtgever 1 december 2026: Windows-praktijkacceptatie ronde 1 onderb
 
 Alle 14 oorspronkelijke bevindingen blijven open tot aantoonbare afhandeling. WP1 eerst; ontwerp WP5 vóór afhankelijke implementatie. Fase 7 blijft buiten scope. Gerichte tests bundelen; volledige relevante regressie op definitieve kandidaat. Handleidingen DOC6, README, CHANGELOG, DECISIONS en acceptatiebewijs actualiseren. Nieuw Windows-kandidaatpakket met herkomst/checksum en gevalideerde upgrade vanaf 0186; bestaande WIN-PRD, WIN-RECEPT, WIN-SCALE, MOC, materialen en historie behouden. Geen reset. Hertest gewijzigde onderdelen W46-01/02 en alle open controles (o.a. numerieke schaling, conversies, uitvoeringskeuzes, inhoudelijke vrijgavevalidatie), hervatten W46-03. Iedere bevinding opgelost of expliciet geaccepteerd uitgesteld; geen merge/publicatie zonder toestemming. Technische afronding 6.1 is geen fysieke acceptatie.
 
+### Gefaseerde hervatting Windows-praktijkacceptatie (2 december 2026)
+
+Opdrachtgever akkoord met eerst een stabiele kandidaat op de huidige uitvoeringsgrens (schema 0202), vóór de resterende structurele WP5-wijzigingen. WP5.2b blijft onvoltooid; vrijgavepoort 0188 en bestaande pogingindex blijven actief. Geen nieuwe architectuurwijzigingen in deze tussenkandidaat. Eerst inventarisatie reguliere bevindingen, kandidaatgerichte integrale regressie en pakketbouw met exact broncommit, dataset- en ZIP-hash, schemavoorcontrole en Windows-uitpak/runtimecontrole. Upgrade vanaf 0186 en expliciet fictief demoherstel vóór upgrade valideren; behoud oorspronkelijke pakketmap en praktijkdata. Hertest W46-01/02 waar geraakt, hervat W46-03 en voer overige niet-afhankelijke controles uit; architectuurafhankelijke gevallen blijven open en krijgen een latere aanvullende hertest. Geen finale acceptatie van fase 6.1, geen release, merge of fase 7. De bestaande planning van WP5.3–5.5 blijft gelden voor de definitieve kandidaat.
+
 ## Fase 7 — Elektronische batchdossiers (EBR)
 
 - #123 **Uitvoeringsidentiteit, EBR-standen, aanvullingen, export en Traceerbaarheid** — Zie ontwerpdocumenten en acceptatiecriteria.
