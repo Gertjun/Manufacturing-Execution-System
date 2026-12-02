@@ -3479,7 +3479,7 @@ describe("#120.6 gecontroleerde wijzigingen Control Recipe API (D124/C7)", () =>
     // #120.7: het registratiedetail toont de geldende revisie en receptwaarden; de meting wordt tegen de receptgrens gemarkeerd.
     const detail=await verzoek("GET",`/registraties/${gestart.body.id}`,opa);
     assert.equal(detail.status,200,JSON.stringify(detail.body));
-    assert.deepEqual(detail.body.control_recipe,{code:"CR-"+out.items[0].batchnummer,revisie:2,baseline:"start",actuele_revisie:2,instructies:[],middelen:[],vastgehouden:false});
+    assert.deepEqual(detail.body.control_recipe,{code:"CR-"+out.items[0].batchnummer,revisie:2,baseline:"start",actuele_revisie:2,receptfase:{element_code:"PH1",element_name:"PH1"},instructies:[],middelen:[],vastgehouden:false});
     const temp=detail.body.velden.find((v:any)=>v.code==="CRC-TEMP");
     assert.deepEqual([temp.grens_min,temp.grens_max,temp.tolerantie,temp.recept.doelwaarde,temp.recept.procesgrens_min,temp.recept.procesgrens_max],[60,70,null,65,60,70]);
     assert.ok(detail.body.velden.filter((v:any)=>v.code!=="CRC-TEMP").every((v:any)=>v.recept===undefined),"alleen gekoppelde velden met receptwaarden");
