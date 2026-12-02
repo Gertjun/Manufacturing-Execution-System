@@ -121,6 +121,7 @@ export const RegistratieDetail = Type.Intersect([
     conflicten: Type.Optional(Type.Array(Conflict, { description: "Open conflicten in deze stap (sinds 0.52.0, #85)" })),
     control_recipe: Type.Optional(Type.Union([Type.Null(), Type.Object({
       code: Type.String(), revisie: Type.Integer(), baseline: Type.String(), actuele_revisie: Type.Integer(),
+      receptfase: Type.Optional(Type.Union([Type.Null(), Type.Object({ element_code: Type.String(), element_name: Type.String() })])),
       instructies: Type.Optional(Type.Array(Type.Object({
         code: Type.String(), element: Type.String(), receptfase: Type.Boolean(), tekst: Type.String(), bevestigen: Type.Boolean(),
         bevestigd_op: Type.Union([Type.String(), Type.Null()]), bevestigd_door: Type.Union([Type.String(), Type.Null()]),
