@@ -9,6 +9,7 @@ import sys
 
 from db_security_group import run_db_security
 from db_authorization_group import run_db_authorization
+from db_production_fixture import production_fixture
 
 import datetime as dt
 import psycopg
@@ -27,7 +28,7 @@ def check(naam, ok, detail=""):
 
 
 def main(group="full"):
-    if group not in ("full", "db-security", "db-authorization"):
+    if group not in ("full", "db-security", "db-authorization", "db-batch-lot"):
         raise ValueError("Unknown database regression group")
     resultaten.clear()
     with psycopg.connect(DSN, autocommit=True) as c:
@@ -76,56 +77,8 @@ def main(group="full"):
         con.close()
         return report_results()
 
-    pc = val("SELECT id FROM pc WHERE naam = 'PC-01'")
-    op = val("SELECT id FROM operator WHERE naam = 'Operator A'")
-    pl = val("SELECT id FROM gebruiker WHERE gebruikersnaam = 'ploegleider1'")
-    op_account = val("SELECT id FROM gebruiker WHERE gebruikersnaam = 'operator'")
-    kw = val("SELECT id FROM gebruiker WHERE gebruikersnaam = 'kwaliteit1'")
-    mes_corrector = val("SELECT id FROM gebruiker WHERE gebruikersnaam='mes.supervisor'")
-    mes_quality_decider = val("SELECT id FROM gebruiker WHERE gebruikersnaam='mes.quality.approver'")
-
-    bh = val("SELECT id FROM gebruiker WHERE gebruikersnaam = 'beheerder1'")
-    veld = {code: vid for code, vid in con.execute("SELECT code, id FROM veld")}
-    soort = {code: s for code, s in con.execute("SELECT code, soort FROM veld")}
-
-    stap_gs = {s: g for s, g in con.execute(
-        "SELECT p.code, x.grondstof_id FROM stap_grondstof x JOIN processtap p ON p.id = x.processtap_id WHERE x.verplicht")}
-
-    def vul_in(reg, stapnr, afwijkend=None):
-        """Vul alle velden (en verplichte grondstoffen) van een stap met normale fictieve waarden."""
-        if f"PS{stapnr}" in stap_gs:
-            con.execute("INSERT INTO grondstof_gebruik (stapregistratie_id, grondstof_id, partij, ingevoerd_door) VALUES (%s,%s,'LEV-TEST-01',%s)",
-                        (reg, stap_gs[f"PS{stapnr}"], op))
-        afwijkend = afwijkend or {}
-        codes = [c for c in veld if c.startswith(f"S{stapnr}.")]
-        for code in sorted(codes):
-            if code in afwijkend:
-                setting, gemeten = afwijkend[code]
-            elif code.endswith(".1"):
-                setting, gemeten = 80, 81.5
-            elif code.endswith(".2"):
-                setting, gemeten = None, (410 if stapnr < 16 else 1640)
-            elif code == "S3.3":
-                setting, gemeten = 5, 5.2
-            elif code == "S7.3":
-                setting, gemeten = 800, 812
-            else:  # S18.3 vochtgehalte
-                setting, gemeten = None, 3.2
-            if soort[code] != "procesparameter":
-                setting = None
-            con.execute(
-                "INSERT INTO waarde (stapregistratie_id, veld_id, setting, gemeten, ingevoerd_door) VALUES (%s,%s,%s,%s,%s)",
-                (reg, veld[code], setting, gemeten, op),
-            )
-
-    def doorloop(batch_id, van=1, tot=15):
-        for k in range(van, tot + 1):
-            reg = val("SELECT start_stap(%s, %s, NULL, %s, %s)", (f"PS{k}", batch_id, pc, op))
-            vul_in(reg, k)
-            con.execute("SELECT rond_stap_af(%s)", (reg,))
-
-    def nieuwe_batch(nr):
-        return val("INSERT INTO batch (batchnummer, aangemaakt_door) VALUES (%s, %s) RETURNING id", (nr, op))
+    (pc, op, pl, op_account, kw, mes_corrector, mes_quality_decider,
+     bh, veld, soort, stap_gs, vul_in, doorloop, nieuwe_batch) = production_fixture(con, val)
 
     print("\nBatchstappen")
     b = [nieuwe_batch(f"B-2026-000{i}") for i in range(1, 7)]
@@ -1129,6 +1082,10 @@ def main(group="full"):
           (sidk["PS9"], prdk["PRD-A"]), "capaciteit_stap_ingevuld")
     faalt("Een gewicht per batch van 0 kan niet", "UPDATE product SET batchgewicht_kg = 0 WHERE code = 'PRD-A'", (), "check")
     check("Productie-uren per dag: de drie diensten samen = 24", float(val("SELECT productie_uren_per_dag()")) == 24)
+
+    if group == "db-batch-lot":
+        con.close()
+        return report_results()
 
     print("\nFase 2: materiaalstamdatafundament (#109)")
     for tabel in ("material_class", "material_definition", "material_definition_version"):
@@ -7069,7 +7026,7 @@ def report_results():
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Destructive regression tests on an isolated fictitious test database")
     parser.add_argument("dsn", nargs="?", default=DEFAULT_DSN)
-    parser.add_argument("--group", choices=("full", "db-security", "db-authorization"), default="full")
+    parser.add_argument("--group", choices=("full", "db-security", "db-authorization", "db-batch-lot"), default="full")
     args = parser.parse_args()
     DSN = args.dsn
     sys.exit(main(args.group))

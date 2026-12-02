@@ -28,5 +28,21 @@ class DatabaseGroupContract(unittest.TestCase):
         self.assertLess(names.index("run_db_security"), names.index("run_db_authorization"))
         self.assertEqual(len([n for n in ast.walk(group) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in ("check", "faalt")]), 231)
 
+    def test_production_fixture_and_batch_lot_boundary(self):
+        suite = ast.parse((ROOT / "test_regels.py").read_text())
+        fixture = ast.parse((ROOT / "db_production_fixture.py").read_text())
+        main = next(n for n in suite.body if isinstance(n, ast.FunctionDef) and n.name == "main")
+        factory = next(n for n in fixture.body if isinstance(n, ast.FunctionDef) and n.name == "production_fixture")
+        self.assertEqual([x.arg for x in factory.args.args], ["con", "val"])
+        assignments = [n for n in main.body if isinstance(n, ast.Assign) and isinstance(n.value, ast.Call) and isinstance(n.value.func, ast.Name) and n.value.func.id == "production_fixture"]
+        self.assertEqual(len(assignments), 1)
+        returns = [n for n in factory.body if isinstance(n, ast.Return)]
+        self.assertEqual(len(returns), 1)
+        self.assertEqual([n.id for n in assignments[0].targets[0].elts], [n.id for n in returns[0].value.args])
+        gates = [i for i,n in enumerate(main.body) if isinstance(n, ast.If) and isinstance(n.test, ast.Compare) and isinstance(n.test.left, ast.Name) and n.test.left.id == "group" and any(isinstance(v, ast.Constant) and v.value == "db-batch-lot" for v in n.test.comparators)]
+        self.assertEqual(len(gates), 1)
+        self.assertIn("Fase 2: materiaalstamdatafundament", ast.unparse(main.body[gates[0]+1]))
+        self.assertGreater(gates[0], main.body.index(assignments[0]))
+
 if __name__ == "__main__":
     unittest.main()

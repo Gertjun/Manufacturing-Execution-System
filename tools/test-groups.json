@@ -111,6 +111,14 @@
       "requires": [
         "DB-SECURITY"
       ]
+    },
+    "DB-BATCH-LOT": {
+      "commands": [
+        "python3 tests/test_regels.py <test-dsn> --group db-batch-lot"
+      ],
+      "requires": [
+        "DB-AUTHORIZATION"
+      ]
     }
   },
   "rules": [
@@ -184,7 +192,8 @@
       "groups": [
         "DB-REGRESSION",
         "DB-SECURITY",
-        "DB-AUTHORIZATION"
+        "DB-AUTHORIZATION",
+        "DB-BATCH-LOT"
       ]
     },
     {
@@ -290,7 +299,8 @@
         "PACKAGE",
         "DIAGRAM",
         "DB-SECURITY",
-        "DB-AUTHORIZATION"
+        "DB-AUTHORIZATION",
+        "DB-BATCH-LOT"
       ]
     },
     {
@@ -338,7 +348,8 @@
         "TOOLS",
         "PACKAGE",
         "DB-SECURITY",
-        "DB-AUTHORIZATION"
+        "DB-AUTHORIZATION",
+        "DB-BATCH-LOT"
       ]
     },
     {
@@ -355,7 +366,8 @@
         "PACKAGE",
         "DIAGRAM",
         "DB-SECURITY",
-        "DB-AUTHORIZATION"
+        "DB-AUTHORIZATION",
+        "DB-BATCH-LOT"
       ]
     },
     {
@@ -365,7 +377,8 @@
       "groups": [
         "DB-SECURITY",
         "DB-REGRESSION",
-        "DB-AUTHORIZATION"
+        "DB-AUTHORIZATION",
+        "DB-BATCH-LOT"
       ]
     },
     {
@@ -374,6 +387,16 @@
       ],
       "groups": [
         "DB-AUTHORIZATION",
+        "DB-REGRESSION",
+        "DB-BATCH-LOT"
+      ]
+    },
+    {
+      "exact": [
+        "tests/db_production_fixture.py"
+      ],
+      "groups": [
+        "DB-BATCH-LOT",
         "DB-REGRESSION"
       ]
     }
