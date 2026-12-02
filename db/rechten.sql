@@ -1151,6 +1151,14 @@ BEGIN
  END IF;
 END $$;
 
+-- 0198: uitsluitend de persoonlijke toepassingsgebonden startinterface.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=198) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.execution_occurrence_start(text,uuid,uuid,uuid,uuid,uuid,uuid) TO mes_app;
+ END IF;
+END $$;
+
 -- D100: controleer de geïnstalleerde SECURITY DEFINER-interface, niet alleen broncode.
 -- Een afwijkende eigenaar wordt niet automatisch gewijzigd: IT moet dit beoordelen.
 DO $$
