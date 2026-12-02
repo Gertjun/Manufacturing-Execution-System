@@ -94,6 +94,14 @@
         "node --test tests/ci-evidence.test.mjs tests/test-impact.test.mjs"
       ],
       "requires": []
+    },
+    "DB-SECURITY": {
+      "commands": [
+        "python3 tests/test_regels.py <test-dsn> --group db-security"
+      ],
+      "requires": [
+        "SCHEMA"
+      ]
     }
   },
   "rules": [
@@ -268,7 +276,8 @@
         "UI-E2E",
         "TOOLS",
         "PACKAGE",
-        "DIAGRAM"
+        "DIAGRAM",
+        "DB-SECURITY"
       ]
     },
     {
@@ -314,7 +323,8 @@
         "API-INTEGRATION",
         "UI-E2E",
         "TOOLS",
-        "PACKAGE"
+        "PACKAGE",
+        "DB-SECURITY"
       ]
     },
     {
@@ -329,10 +339,20 @@
         "API-INTEGRATION",
         "TOOLS",
         "PACKAGE",
-        "DIAGRAM"
+        "DIAGRAM",
+        "DB-SECURITY"
+      ]
+    },
+    {
+      "exact": [
+        "tests/db_security_group.py"
+      ],
+      "groups": [
+        "DB-SECURITY",
+        "DB-REGRESSION"
       ]
     }
   ],
   "fallback": "all",
-  "note": "Ontwerpmanifest in shadowmodus; geen CI-rechten om jobs over te slaan. DB-REGRESSION blijft monolithisch totdat afzonderlijke fixtures en dekkingsgelijkheid zijn bewezen. Commando's zijn inventaris, geen zelfstandige runner."
+  "note": "Shadow-only. DB-REGRESSION remains full default. DB-SECURITY candidate is extracted but runtime equivalence not yet independently proven; no permission to skip CI."
 }

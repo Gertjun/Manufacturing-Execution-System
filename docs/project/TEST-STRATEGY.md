@@ -81,3 +81,6 @@ Historische D115-meetresultaten en eerdere acceptatiebewijzen staan in de beslui
 
 ## Ontdubbeling API-autorisatie (conceptimplementatie)
 De volledige API-suite (`npm test`) behoudt de wildcard voor alle testbestanden, inclusief de elf autorisatiecontroles. De baseline draait de zelfstandige autorisatiemodule uitsluitend wanneer de schema-stap niet geslaagd is en de API-suite daardoor niet uitvoerbaar is; typecheck blijft onafhankelijk. Geen extra autorisatierun wanneer de volledige suite draait. De onafhankelijke controle van deze wijziging is onderdeel van #29.
+
+## Eerste PostgreSQL-module (concept)
+`tests/test_regels.py <test-dsn> --group db-security` draait de bestaande destructieve schema-/seedvoorbereiding en technische D100/D24-beveiligingscontroles uit `tests/db_security_group.py`. De standaardaanroep blijft de volledige suite en roept dezelfde module aan op dezelfde plaats. Onbekende selecties worden vóór databaseverbinding geweigerd. Gebruik uitsluitend een exclusieve fictieve testomgeving; de technische tests veranderen tijdelijk ook clusterrollen. De volledige suite blijft vereist totdat runtimegelijkheid, fixture-isolatie en CI-routering zijn bewezen.
