@@ -750,6 +750,7 @@ jobs:
           python3 tools/schema_preflight.py
           python3 -m pip install --quiet 'psycopg[binary]'
           python3 -m py_compile tools/database_catalog.py
+          python3 -m unittest discover -s tests -p test_database_catalog.py
       - name: Catalogus en fictieve recordintegriteit
         run: python3 tools/database_catalog.py --output "$RUNNER_TEMP/mes-catalog-evidence"
       - name: Bewijs bewaren

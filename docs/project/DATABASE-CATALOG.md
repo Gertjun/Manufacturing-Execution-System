@@ -12,6 +12,7 @@ Op een schone checkout met Python 3, psycopg 3 en Docker (PostgreSQL 18-image):
 ```sh
 python3 tools/schema_preflight.py
 python3 -m py_compile tools/database_catalog.py
+python3 -m unittest discover -s tests -p test_database_catalog.py
 python3 tools/database_catalog.py --output /tmp/mes-catalog-evidence
 ```
 De doelmap mag niet bestaan. De collector start een eigen wegwerpcontainer met een willekeurige loopbackpoort en twee nieuwe databases. Geen bestaande DSN, mount, server of gegevens gebruiken. De container wordt in finally verwijderd; bij abrupt afbreken zo nodig uitsluitend de eigen mes-catalog-container opruimen. De runner heeft Docker-toegang nodig. In CI: label `database-catalog-audit` op de concept-PR, gericht op deze collector; geen vervanging van de reguliere regressies.
@@ -24,6 +25,7 @@ Clean = schema.sql + rechten.sql, zonder seed_config/demo. Fixture = hetzelfde m
 - Twee catalogusbestanden: schema, relaties, kolommen, views, routineoverloads, definities, constraints, indexen, sequences, triggers, types, RLS, technische rollen, lidmaatschappen, ACL en effectieve object- en kolomrechten; pg_depend en pg_shdepend. Optionele historische rol ontbreekt op schoon cluster tenzij aangemaakt door de huidige scripts.
 - Per tabel echte tellingen, per FK populatie en orphan-/partial-nullcontrole (MATCH SIMPLE/FULL), inclusief historische zelfreferenties. Dit bewijst geen volledige correctieketens, acycliciteit, businessregels, historische snapshotconsistentie of unieke/exclusionconstraints na triggerbypass.
 - source-dependencies.json: hashes van alle tracked bestanden; lexicale hits per identifier, bestandsklasse en eerste regelnummers, kandidaten voor dynamische SQL en duurzame opslagcontracten. Gegenereerde SVG en grote fictieve dump alleen gehasht; binaire/non-UTF8 bestanden expliciet gemarkeerd. Geen bronregels of recordwaarden in rapport. Tokenhits zijn geen resolved call graph; overloading, runtime SQL, templatevarianten, JSON en opslagupgrades afzonderlijk verifiëren.
+- Alleen voor de vergelijking tussen databases worden OID-afhankelijke interne RI-triggernamen genormaliseerd; het ruwe bewijs blijft intact. De normalisatie behoudt multipliciteit, constraintnaam en definitie.
 - summary.json: werkelijke aantallen, verschillen, FK-overtredingen en niet-lege kernfixture. Een niet-nul exit blijft een bevinding; geen stilzwijgende skips, geen bewijshergebruik.
 - Routine- en viewdefinities komen uit de fictieve schema-installatie; rapporten alleen als private ontwikkelartefact bewaren, geen productiegegevens of credentialvelden exporteren.
 

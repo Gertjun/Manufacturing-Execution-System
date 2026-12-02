@@ -61,10 +61,10 @@ QUERIES = {
         JOIN pg_class i ON i.oid=x.indexrelid JOIN pg_namespace n ON n.oid=t.relnamespace
         WHERE n.nspname='fabriek' ORDER BY t.relname,i.relname""",
     "triggers": """SELECT c.relname AS relation,t.tgname AS name,t.tgenabled AS enabled,
-        t.tgisinternal AS internal, pg_get_triggerdef(t.oid,false) AS definition
+        t.tgisinternal AS internal, co.conname AS constraint_name, pg_get_triggerdef(t.oid,false) AS definition
         FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid
-        JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='fabriek'
-        ORDER BY c.relname,t.tgname""",
+        JOIN pg_namespace n ON n.oid=c.relnamespace LEFT JOIN pg_constraint co ON co.oid=t.tgconstraint
+        WHERE n.nspname='fabriek' ORDER BY c.relname,t.tgname""",
     "sequences": """SELECT c.relname AS name, s.seqstart AS start_value,s.seqincrement AS increment,
         s.seqmin AS minimum,s.seqmax AS maximum,s.seqcache AS cache,s.seqcycle AS cycle
         FROM pg_sequence s JOIN pg_class c ON c.oid=s.seqrelid
@@ -93,6 +93,11 @@ QUERIES = {
         WHERE a.grantee=0 AND a.privilege_type='EXECUTE') AS public_execute
         FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
         WHERE n.nspname='fabriek' ORDER BY p.proname,arguments""",
+    "effective_database": """SELECT r.rolname AS role,v.privilege,
+        has_database_privilege(r.oid,current_database(),v.privilege) AS allowed
+        FROM pg_roles r CROSS JOIN (VALUES ('CONNECT'),('CREATE'),('TEMPORARY')) v(privilege)
+        WHERE r.rolname IN ('mes_app','batchgui_app','mes_security_channel')
+        ORDER BY role,v.privilege""",
     "effective_schema": """SELECT r.rolname AS role, v.privilege,
         has_schema_privilege(r.oid,n.oid,v.privilege) AS allowed
         FROM pg_roles r CROSS JOIN pg_namespace n
@@ -311,6 +316,18 @@ def scan_sources(catalog):
             "classification": "unclassified; manual semantic and call-site review required"}
 
 
+def comparable_rows(section, rows):
+    # PostgreSQL names internal RI triggers with cluster-local OIDs. Preserve
+    # their raw names in the evidence; compare the normalized multiset only
+    # in affected sections, including constraint and trigger definition.
+    if section not in ("triggers", "dependencies", "shared_dependencies"):
+        return rows
+    return sorted(re.sub(r"RI_ConstraintTrigger_[ac]_[0-9]+",
+                         lambda m: m.group(0).rsplit("_", 1)[0] + "_<oid>",
+                         json.dumps(row, sort_keys=True, default=str))
+                  for row in rows)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", required=True, type=Path)
@@ -379,7 +396,7 @@ def main():
         for table in ("batch", "lot", "control_recipe", "production_order", "job_order"):
             if fixture["row_counts"].get(table, 0) <= 0:
                 violations.append("fixture missing records: " + table)
-        differing = [key for key in clean["catalog"] if clean["catalog"][key] != fixture["catalog"][key]]
+        differing = [key for key in clean["catalog"] if comparable_rows(key, clean["catalog"][key]) != comparable_rows(key, fixture["catalog"][key])]
         if differing:
             violations.append("catalog differs between clean and fixture: " + ", ".join(differing))
         summary = {"schema_version": expected_version, "postgres_version": clean["metadata"]["postgres_version"],
