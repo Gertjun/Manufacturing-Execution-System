@@ -6424,6 +6424,37 @@ def main():
         con.execute("ROLLBACK TO SAVEPOINT f149b"); con.execute("RELEASE SAVEPOINT f149b")
         # Slot tussen keuze en stapstart (isolatie): de fictieve fixture wordt vastgelegd in de wegwerp-testdatabase.
         con.execute("UPDATE stapregistratie SET afgerond_op=now(),afgerond_door=%s,status='afgerond' WHERE id=%s",(ops["op1"],reg2))
+        # 0207: actual eenduidig rework on a released CR; rollback the
+        # test branch to preserve the committed F149 isolation fixture.
+        con.execute("SAVEPOINT wp5_rework207")
+        try:
+            progress207="SELECT occurrence_id,last_registration_id,state FROM control_recipe_occurrence_progress(%s,%s) ORDER BY route_position"
+            def states207():
+                return {row[0]:(row[1],row[2]) for row in con.execute(progress207,(ba,cur(ba))).fetchall()}
+            check("WP5.2b 0207 oorspronkelijke fasen afgerond",
+                  states207().get(el["PH1"])==(reg1,"done") and states207().get(el["PH2"])==(reg2,"done"))
+            manager207=val("SELECT id FROM gebruiker WHERE gebruikersnaam='mes.manager'")
+            nr207=val("SELECT batchnummer FROM batch WHERE id=%s",(ba,))
+            code207=val("SELECT code FROM processtap WHERE id=%s",(st1,))
+            order207=val("SELECT maak_herbewerking(%s,%s,'Fictief WP5.2b 0207',%s)",(nr207,code207,manager207))
+            rw207=val("SELECT start_stap(%s,%s,NULL,%s,%s)",(code207,ba,pc,ops["op1"]))
+            check("WP5.2b 0207 echte herwerkstart op dezelfde toepassing",
+                  one("SELECT herbewerking_start,poging FROM stapregistratie WHERE id=%s",(rw207,))==(True,2)
+                  and val("SELECT stapregistratie_id FROM herbewerking WHERE id=%s",(order207,))==rw207)
+            check("WP5.2b 0207 downstream afronding vervalt bij herwerkstart",
+                  states207().get(el["PH1"])==(rw207,"running") and states207().get(el["PH2"])==(reg2,"rework_invalidated"))
+            con.execute("UPDATE stapregistratie SET afgerond_op=now(),afgerond_door=%s,status='afgerond' WHERE id=%s",(ops["op1"],rw207))
+            check("WP5.2b 0207 herwerk afgerond maakt downstream niet vanzelf geldig",
+                  states207().get(el["PH1"])==(rw207,"done") and states207().get(el["PH2"])==(reg2,"rework_invalidated"))
+            next207=val("SELECT start_stap(%s,%s,NULL,%s,%s)",(st2code,ba,pc,ops["op1"]))
+            con.execute("UPDATE stapregistratie SET afgerond_op=now(),afgerond_door=%s,status='afgerond' WHERE id=%s",(ops["op1"],next207))
+            check("WP5.2b 0207 nieuwe downstream poging herstelt voortgang",
+                  states207().get(el["PH2"])==(next207,"done"))
+        finally:
+            con.execute("ROLLBACK TO SAVEPOINT wp5_rework207")
+            con.execute("RELEASE SAVEPOINT wp5_rework207")
+        check("WP5.2b 0207 rollback behoudt oorspronkelijke voortgang",
+              states207().get(el["PH1"])==(reg1,"done") and states207().get(el["PH2"])==(reg2,"done"))
         con.execute("COMMIT"); committed=True
         with psycopg.connect(DSN) as first, psycopg.connect(DSN) as second:
             for c in (first,second): c.execute("SET search_path = fabriek")
