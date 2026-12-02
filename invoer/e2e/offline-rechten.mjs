@@ -229,6 +229,8 @@ try {
     check("WP5.2b 0202 lokale registratie behoudt fasecode en naam", projected.control_recipe.receptfase.element_code === "PH1" && projected.control_recipe.receptfase.element_name === "Voormengen");
     const oldProjected = metWerkpakket(structuredClone(reg), { ...labelled, steps: [{ ...labelled.steps[0], control_recipe_stap_id: undefined }] });
     check("WP5.2b 0202 historische selectie niet raden", oldProjected.control_recipe.receptfase === null);
+    const ambiguous = { ...labelled, steps: [...labelled.steps, { ...labelled.steps[0], control_recipe_stap_id: revision, element_code: "PH2", element_name: "Namengen" }] };
+    await weigert("WP5.2b lokale registratie weigert ambigue faseprojectie", () => metWerkpakket(structuredClone(reg), ambiguous), /niet eenduidig/);
     const selection = toepassingsStart(pkg, "PS1");
     check("WP5.2b exacte werkpakketidentiteit", selection.control_recipe_revisie_id === revision && selection.control_recipe_stap_id === stepId);
     check("WP5.2b oud werkpakket blijft compatibel", Object.keys(toepassingsStart({ ...pkg, steps: [{ processtap_code: "PS1" }] }, "PS1")).length === 0);
