@@ -14,13 +14,14 @@ export interface PakketVeld {
 }
 export interface PakketStap {
   processtap_code: string;
+  control_recipe_stap_id?: string | null;
   fields: PakketVeld[];
   instructions: { code: string; element_code: string; phase: boolean; text: string; confirmation_required: boolean }[];
   equipment: { requirement_code: string; equipment_code: string; status: string }[];
 }
 export interface PakketBatch {
   batch_id: string; batchnummer: string; batch_status: string; product: string | null; job_order_code: string; job_status: string;
-  state: string; held: boolean; valid_until: string; ready_steps: string[]; control_recipe: { code: string; revision: number }; steps: PakketStap[];
+  state: string; held: boolean; valid_until: string; ready_steps: string[]; control_recipe: { code: string; revision: number; revision_id?: string }; steps: PakketStap[];
 }
 export interface Werkpakket { version: number; issued_at: string; offline_valid_until: string; batches: PakketBatch[] }
 
@@ -88,6 +89,16 @@ export const geldig = (b: { valid_until: string }, nu = Date.now()) => Date.pars
 export async function pakketBatch(batchnummer: string | null | undefined): Promise<PakketBatch | null> {
   if (!batchnummer) return null;
   return (await leesWerkpakket())?.batches.find((b) => b.batchnummer === batchnummer) ?? null;
+}
+
+/** Only explicitly identified unique applications may use the new start contract. */
+export function toepassingsStart(b: PakketBatch, stapcode: string): { control_recipe_revisie_id: string; control_recipe_stap_id: string } | Record<string, never> {
+  const matches = b.steps.filter(s => s.processtap_code === stapcode);
+  if (matches.length > 1) throw new Error("Recepttoepassing is niet eenduidig; vernieuw het werkpakket.");
+  const step = matches[0]?.control_recipe_stap_id;
+  if (!step) return {}; // legacy or not yet explicitly classified
+  if (!b.control_recipe.revision_id) throw new Error("Receptrevisie ontbreekt; vernieuw het werkpakket.");
+  return { control_recipe_revisie_id: b.control_recipe.revision_id, control_recipe_stap_id: step };
 }
 
 /** Lokale registratie aanvullen met de Control Recipe uit het werkpakket (receptwaarden, instructies, middelen). */
