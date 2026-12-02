@@ -207,6 +207,17 @@ export async function verwerk(): Promise<void> {
         await tel();
         continue;
       }
+      // A refused start must not release dependent measurements or completion to the server.
+      const blockedStart = alle.find(a => a.registratieId && a.registratieId === volgende.registratieId &&
+        a.pad === "/registraties" && a.status !== "wacht" &&
+        (a.volgnr ?? 0) < (volgende.volgnr ?? 0) &&
+        a.userId === volgende.userId && a.operatorId === volgende.operatorId);
+      if (blockedStart) {
+        await opslag.zet("wachtrij", { ...volgende, status: "beoordeling",
+          fout: "Startregistratie niet bevestigd; afhankelijke invoer bewaard voor gecontroleerde beoordeling" });
+        await tel();
+        continue;
+      }
       try {
         const token = sessie.token;
         if (!token || sessie.inhoud()?.sub !== identiteit.sub) break;
@@ -225,7 +236,10 @@ export async function verwerk(): Promise<void> {
         }
         // De server weigert: bewaren met de melding, zodat iemand ernaar kan kijken.
         meld({ verbonden: true });
-        await opslag.zet("wachtrij", { ...volgende, status: "fout", fout: (e as Error).message });
+        const body = volgende.body as { control_recipe_revisie_id?: unknown; control_recipe_stap_id?: unknown } | undefined;
+        const toepassingsStart = volgende.pad === "/registraties" &&
+          (body?.control_recipe_revisie_id !== undefined || body?.control_recipe_stap_id !== undefined);
+        await opslag.zet("wachtrij", { ...volgende, status: toepassingsStart ? "beoordeling" : "fout", fout: (e as Error).message });
       }
       await tel();
     }
