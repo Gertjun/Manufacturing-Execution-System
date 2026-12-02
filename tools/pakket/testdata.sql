@@ -1,10 +1,10 @@
 -- Fictieve MES-testdata (#151), gemaakt met tools/testdata/maak.sh (90 dagen). Nooit echte gegevens.
--- Schemaversie: 203
+-- Schemaversie: 204
 --
 -- PostgreSQL database dump
 --
 
-\restrict EPvL0qT0voZ4YAdAgcGaGtyRWGIM5BPdKs4QVyeRYkc62qUcQ4fxUT7A1Ou07YL
+\restrict lJqMA22T58a341D5FLjbsqM9l0hy206AMPqcUgiVVbaF3TphJfawevs7b8q40Lr
 
 -- Dumped from database version 18.6
 -- Dumped by pg_dump version 18.7 (Debian 18.7-1.pgdg13+5)
@@ -139635,5 +139635,5 @@ SELECT pg_catalog.setval('fabriek.lot_voorstel_nummer_seq', 1, false);
 -- PostgreSQL database dump complete
 --
 
-\unrestrict EPvL0qT0voZ4YAdAgcGaGtyRWGIM5BPdKs4QVyeRYkc62qUcQ4fxUT7A1Ou07YL
+\unrestrict lJqMA22T58a341D5FLjbsqM9l0hy206AMPqcUgiVVbaF3TphJfawevs7b8q40Lr
 

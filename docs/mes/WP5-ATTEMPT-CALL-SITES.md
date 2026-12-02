@@ -36,3 +36,11 @@ Uitgangspunt [issue #21](https://github.com/Gertjun/Manufacturing-Execution-Syst
 | UI en overige historie | `invoer/src/schermen/registratie.ts`, `api/src/routes/{analyse,batches,lots,overdracht,conflicten,schemas}.ts` en portalen | Detailhandelingen op een registratie-ID blijven exact. Groepering en labels op definitie of poging moeten worden herzien waar ze een uitvoerbaar item of enkel historisch feit aanwijzen. Toon de receptfase naast de fysieke stap. |
 
 Binnen het ISA-88/95-ontwerp bepaalt de logische MBR-toepassing de identiteit binnen de batch. De CR-stap in de exacte revisie blijft uitvoeringsbewijs, de job order blijft per batch. 0188 blijft de vrijgavepoort. 0201 blijft het beperkte offline contract. Kwaliteitsvrijgave, lotprocedure, materialen, machinebesturing en Windows W46 liggen buiten deze slice.
+
+## Correcties na de audit van 0203
+
+| Pad | Contract vanaf 0204 |
+| --- | --- |
+| Expliciete en codegebaseerde batchinsert, inclusief papier | De batchtrigger vereist `READ COMMITTED`. Beide categorieën serialiseren onder hetzelfde batchslot en valideren pogingen tegen de dan zichtbare historie. Een transactie met een vaste snapshot krijgt SQLSTATE `25001` vóór de batchtrigger status, baseline of registratie wijzigt. De twee indexen behouden hun eigen bereik. |
+| POST-replay bij bestaande registratie | De batch-API vraagt de bestaande afgeschermde functie ook om controle bij ontbrekende snapshotvelden. De functie weigert dan een opgeslagen expliciet 0199-verzoek of een expliciete registratie. Ook voor een rij van vóór 0203 bepalen de opgeslagen gevraagde revisie, stap, actor en pc wat een exacte replay is. De bestaande compatibele lotreplay blijft via de lotroute lopen. |
+| Start, intrekking, annulering en hervrijgave | Start neemt batch, job order en dan Control Recipe. Vrijgave en intrekking/annulering nemen eerst productieorder en work request, dan bestaande batches en job orders. Collectieve vrijgave vergrendelt de batches en jobs per groep op ID. Status en wijzigingsteller worden onder lock gecontroleerd. |

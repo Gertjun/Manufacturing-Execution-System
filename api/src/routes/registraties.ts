@@ -179,10 +179,9 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
           if (existing) {
             if (existing.code !== stapcode || existing.batch_id !== batchId || existing.lot_id !== lotId) throw new ApiFout(409,"Dit id hoort bij een andere registratie");
             await registrationPermission(tx, req.user.sub, id, permission);
-            // The database verifies the immutable original request, including personal identity.
-            if (expliciet) {
+            if (batchId) {
               await tx.query("SELECT execution_occurrence_start($1,$2,$3,$4,$5,$6,$7)",
-                [stapcode,batchId,control_recipe_revisie_id,control_recipe_stap_id,pcId,operatorId,id]);
+                [stapcode,batchId,control_recipe_revisie_id ?? null,control_recipe_stap_id ?? null,pcId,operatorId,id]);
             }
             opnieuw = true;
             return id;
