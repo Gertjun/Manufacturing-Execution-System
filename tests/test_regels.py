@@ -6920,11 +6920,28 @@ def main():
         check("WP5.2b 0196 herstel fixture behoudt poging 2",val(select196,(ba,started_revision196,started_step196))==2)
         klaar(first196)
         klaar(start(st1,ba))
+        # 0198/0199: real runtime entry point and replay through the original release revision.
+        rb199=val("SELECT control_recipe_current_revision(%s)",(bb,))
+        sb199=val("SELECT id FROM control_recipe_step WHERE revision_id=%s AND element_code='PH1'",(rb199,))
+        id199=val("SELECT gen_random_uuid()")
+        start199="SELECT execution_occurrence_start(%s,%s,%s,%s,%s,%s,%s)"
+        args199=(st2code,bb,rb199,sb199,pc,ops["op1"],id199)
+        check("WP5.2b 0198 smalle runtime-interface",val("SELECT has_function_privilege('mes_app','fabriek.execution_occurrence_start(text,uuid,uuid,uuid,uuid,uuid,uuid)','EXECUTE')"))
+        check("WP5.2b 0199 geen directe toegang verzoekbewijs",not any(val("SELECT has_table_privilege('mes_app','fabriek.execution_occurrence_request',%s)",(pr,)) for pr in ("SELECT","INSERT","UPDATE","DELETE")))
+        d104("op1","WP5.2b 0198 afwijkende processtapcode geweigerd",start199,(st1code,*args199[1:]),"Processtapcode past niet","23514")
+        check("WP5.2b 0199 start via runtime",doe("op1",start199,args199)==id199)
+        check("WP5.2b 0199 oorspronkelijke selectie blijft vastgelegd",one("SELECT requested_revision_id,requested_step_id,actor_id,workstation_id FROM execution_occurrence_request WHERE registration_id=%s",(id199,))==(rb199,sb199,u["op1"],pc))
+        check("WP5.2b 0199 identiek verzoek retourneert bestaande registratie",doe("op1",start199,args199)==id199)
+        current199=val("SELECT control_recipe_current_revision(%s)",(bb,))
+        currentstep199=val("SELECT id FROM control_recipe_step WHERE revision_id=%s AND element_code='PH1'",(current199,))
+        d104("op1","WP5.2b 0199 gewijzigde verzoekrevisie geweigerd",start199,(st2code,bb,current199,currentstep199,pc,ops["op1"],id199),"ander startverzoek","23514")
+        check("WP5.2b 0199 replay maakt geen tweede registratie",val("SELECT count(*) FROM stapregistratie WHERE batch_id=%s AND processtap_id=%s",(bb,st2))==1)
+        klaar(id199)
+        klaar(start(st1,bb))
         check("F6-104-A04 na de verplichte receptstappen: voltooid en klaar voor een lot, zonder facultatieve fase",
               val("SELECT status FROM job_order WHERE id=%s",(jg[0],))=="completed" and val("SELECT batch_klaar_voor_lot(%s)",(ba,)))
         check("F6-104-A05 batch met Control Recipe staat niet in de PoC-lijst van de lotstap",
               nr(ba) not in wv(val("SELECT code FROM processtap WHERE is_lot_stap AND actief")))
-        doorloop(bb)
         pv=val("SELECT work_request_lot_preview(%s)",(wr,))
         check("F6-104-B01 work request met een lopende job order kan nog geen lot vormen",pv["blockers"]==["job_orders_open"] and pv["approval_required"] is True,str(pv))
         cand=[x for x in doe("op1","SELECT work_request_lot_candidates()") if x["work_request_id"]==str(wr)]
