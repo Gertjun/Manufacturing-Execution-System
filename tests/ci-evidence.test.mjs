@@ -124,3 +124,16 @@ test("D115: concept-PR stelt alleen afgeleide schema-documentatie uit",()=>{
  assert.ok(diagram.includes("diff -r docs/diagrams/rendered /tmp/mes-diagrams")&&diagram.includes("tests/test_schema_plaatje.sh"));
  assert.ok(release.includes('--require-diagrams'));
 });
+
+
+test("Taak-PR CI: expliciete testlabels op integratiebranch, automatische tests alleen main",()=>{
+ const ci=readFileSync(new URL("../.github/workflows/tests.yml",import.meta.url),"utf8");
+ const guard=name=>ci.slice(ci.indexOf("\n  "+name+":")).split("\n").find(line=>line.startsWith("    if:"));
+ assert.match(ci,/  push:\n    branches: \[main\]/);
+ assert.match(ci,/  pull_request:\n    branches: \[main, feature\/windows-acceptance-4-6\]/);
+ assert.ok(guard("pr-bewijs").includes("github.base_ref == 'main' && (github.event.action == 'ready_for_review' || github.event.action == 'reopened')"));
+ assert.ok(guard("compatibility").includes("github.base_ref == 'main' && github.event.action != 'labeled'"));
+ assert.ok(guard("database-baseline").includes("github.event.action == 'labeled' && github.event.label.name == 'database-baseline'"));
+ assert.ok(guard("full-tests").includes("github.event.action == 'labeled' && github.event.label.name == 'acceptatie-test'"));
+ assert.ok(guard("ci-policy").includes("github.event.label.name == 'ci-policy-test'"));
+});
