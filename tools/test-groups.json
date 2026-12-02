@@ -135,6 +135,14 @@
       "requires": [
         "DB-MASTER-RECIPE"
       ]
+    },
+    "DB-PLANNING-RELEASE": {
+      "commands": [
+        "python3 tests/test_regels.py <test-dsn> --group db-planning-release"
+      ],
+      "requires": [
+        "DB-RESOURCES"
+      ]
     }
   },
   "rules": [
@@ -211,7 +219,8 @@
         "DB-AUTHORIZATION",
         "DB-BATCH-LOT",
         "DB-MASTER-RECIPE",
-        "DB-RESOURCES"
+        "DB-RESOURCES",
+        "DB-PLANNING-RELEASE"
       ]
     },
     {
@@ -320,7 +329,8 @@
         "DB-AUTHORIZATION",
         "DB-BATCH-LOT",
         "DB-MASTER-RECIPE",
-        "DB-RESOURCES"
+        "DB-RESOURCES",
+        "DB-PLANNING-RELEASE"
       ]
     },
     {
@@ -371,7 +381,8 @@
         "DB-AUTHORIZATION",
         "DB-BATCH-LOT",
         "DB-MASTER-RECIPE",
-        "DB-RESOURCES"
+        "DB-RESOURCES",
+        "DB-PLANNING-RELEASE"
       ]
     },
     {
@@ -391,7 +402,8 @@
         "DB-AUTHORIZATION",
         "DB-BATCH-LOT",
         "DB-MASTER-RECIPE",
-        "DB-RESOURCES"
+        "DB-RESOURCES",
+        "DB-PLANNING-RELEASE"
       ]
     },
     {
@@ -404,7 +416,8 @@
         "DB-AUTHORIZATION",
         "DB-BATCH-LOT",
         "DB-MASTER-RECIPE",
-        "DB-RESOURCES"
+        "DB-RESOURCES",
+        "DB-PLANNING-RELEASE"
       ]
     },
     {
@@ -416,7 +429,8 @@
         "DB-REGRESSION",
         "DB-BATCH-LOT",
         "DB-MASTER-RECIPE",
-        "DB-RESOURCES"
+        "DB-RESOURCES",
+        "DB-PLANNING-RELEASE"
       ]
     },
     {
@@ -427,7 +441,8 @@
         "DB-BATCH-LOT",
         "DB-REGRESSION",
         "DB-MASTER-RECIPE",
-        "DB-RESOURCES"
+        "DB-RESOURCES",
+        "DB-PLANNING-RELEASE"
       ]
     }
   ],

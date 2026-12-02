@@ -28,7 +28,7 @@ def check(naam, ok, detail=""):
 
 
 def main(group="full"):
-    if group not in ("full", "db-security", "db-authorization", "db-batch-lot", "db-master-recipe", "db-resources"):
+    if group not in ("full", "db-security", "db-authorization", "db-batch-lot", "db-master-recipe", "db-resources", "db-planning-release"):
         raise ValueError("Unknown database regression group")
     resultaten.clear()
     with psycopg.connect(DSN, autocommit=True) as c:
@@ -4712,6 +4712,10 @@ def main(group="full"):
         con.execute("ROLLBACK")
         con.execute("RESET ROLE")
 
+    if group == "db-planning-release":
+        con.close()
+        return report_results()
+
     print("\n#120.2 (0172): koppeling receptrevisie ↔ processtappen en invoervelden (D124/C2)")
     for signature in ("recipe_execution_bindings_list(uuid)","recipe_save_step_binding(uuid,integer,uuid,uuid,uuid)","recipe_delete_step_binding(uuid,integer,uuid)",
                       "recipe_save_parameter_binding(uuid,integer,uuid,uuid,uuid)","recipe_delete_parameter_binding(uuid,integer,uuid)"):
@@ -7034,7 +7038,7 @@ def report_results():
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Destructive regression tests on an isolated fictitious test database")
     parser.add_argument("dsn", nargs="?", default=DEFAULT_DSN)
-    parser.add_argument("--group", choices=("full", "db-security", "db-authorization", "db-batch-lot", "db-master-recipe", "db-resources"), default="full")
+    parser.add_argument("--group", choices=("full", "db-security", "db-authorization", "db-batch-lot", "db-master-recipe", "db-resources", "db-planning-release"), default="full")
     args = parser.parse_args()
     DSN = args.dsn
     sys.exit(main(args.group))
