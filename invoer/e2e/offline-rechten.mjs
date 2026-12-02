@@ -214,6 +214,34 @@ try {
     check("Wachtrij toont afgeschermd aantal zonder inhoud van andere persoon",
       document.querySelector("#scherm .waarschuwing")?.textContent.startsWith("1 afgeschermde acties")
       && !document.getElementById("scherm")?.textContent.includes("Andere persoon"));
+    // WP5.2b: selection is preserved in the payload, and a refused start never releases dependent input.
+    const { toepassingsStart } = await import("/invoer/src/werkpakket.ts");
+    const revision = "12345678-1234-4234-8234-123456789013";
+    const stepId = "12345678-1234-4234-8234-123456789014";
+    const pkg = { control_recipe: { revision_id: revision }, steps: [{ processtap_code: "PS1", control_recipe_stap_id: stepId }] };
+    const selection = toepassingsStart(pkg, "PS1");
+    check("WP5.2b exacte werkpakketidentiteit", selection.control_recipe_revisie_id === revision && selection.control_recipe_stap_id === stepId);
+    check("WP5.2b oud werkpakket blijft compatibel", Object.keys(toepassingsStart({ ...pkg, steps: [{ processtap_code: "PS1" }] }, "PS1")).length === 0);
+    await weigert("WP5.2b dubbele toepassing niet raden", () => toepassingsStart({ ...pkg, steps: [...pkg.steps, ...pkg.steps] }, "PS1"), /niet eenduidig/);
+    await weigert("WP5.2b ontbrekende revisie weigeren", () => toepassingsStart({ ...pkg, control_recipe: {} }, "PS1"), /Receptrevisie ontbreekt/);
+    for (const a of await opslag.alle("wachtrij")) await opslag.weg("wachtrij", a.volgnr);
+    const calls = [];
+    const startBody = { id: reg.id, stapcode: "PS1", batchnummer: "FICT", ...selection };
+    const base = { methode: "POST", registratieId: reg.id, userId: "a", operatorId: "persoon-a", status: "wacht", aangemaakt: new Date().toISOString(), omschrijving: "WP5.2b" };
+    await opslag.zet("wachtrij", { ...base, pad: "/registraties", body: startBody });
+    await opslag.zet("wachtrij", { ...base, pad: "/registraties/"+reg.id+"/waarden", body: { waarden: [{ veldcode: "P", gemeten: 3 }] } });
+    await opslag.zet("wachtrij", { ...base, pad: "/registraties/"+reg.id+"/afronden" });
+    window.fetch = async (url, options) => {
+      if (options?.method === "POST") { calls.push({url, body: JSON.parse(options.body ?? "{}")}); return new Response(JSON.stringify({ fout: "Revisie gewijzigd" }), { status: 409 }); }
+      return originalFetch(url, options);
+    };
+    try {
+      await verwerk();
+      const pending = await opslag.alle("wachtrij");
+      check("WP5.2b exacte selectie verzonden zonder herschrijven", calls.length === 1 && JSON.stringify(calls[0].body) === JSON.stringify(startBody));
+      check("WP5.2b geweigerde start en vervolgacties blijven voor beoordeling", pending.length === 3 && pending.every(a => a.status === "beoordeling"));
+      check("WP5.2b oorspronkelijke meetwaarde behouden", pending.some(a => a.body?.waarden?.[0]?.gemeten === 3));
+    } finally { window.fetch = originalFetch; }
     return geslaagd;
   });
   for (const naam of results) console.log("OK " + naam);
