@@ -219,6 +219,16 @@ try {
     const revision = "12345678-1234-4234-8234-123456789013";
     const stepId = "12345678-1234-4234-8234-123456789014";
     const pkg = { control_recipe: { revision_id: revision }, steps: [{ processtap_code: "PS1", control_recipe_stap_id: stepId }] };
+    const { recepttoepassingContext } = await import("/invoer/src/schermen/werk.ts");
+    const { metWerkpakket } = await import("/invoer/src/werkpakket.ts");
+    const labelled = { ...pkg, control_recipe: { ...pkg.control_recipe, code: "CR-FICT", revision: 2 },
+      steps: [{ ...pkg.steps[0], element_code: "PH1", element_name: "Voormengen", fields: [], instructions: [], equipment: [] }] };
+    check("WP5.2b 0201 werkvoorraad toont echte receptfase", recepttoepassingContext(labelled, "PS1") === "Control Recipe CR-FICT · revisie 2 · receptfase PH1 — Voormengen");
+    check("WP5.2b 0201 dubbelzinnige fase niet tonen als selectie", recepttoepassingContext({ ...labelled, steps: [...labelled.steps, ...labelled.steps] }, "PS1").includes("niet eenduidig"));
+    const projected = metWerkpakket(structuredClone(reg), labelled);
+    check("WP5.2b 0202 lokale registratie behoudt fasecode en naam", projected.control_recipe.receptfase.element_code === "PH1" && projected.control_recipe.receptfase.element_name === "Voormengen");
+    const oldProjected = metWerkpakket(structuredClone(reg), { ...labelled, steps: [{ ...labelled.steps[0], control_recipe_stap_id: undefined }] });
+    check("WP5.2b 0202 historische selectie niet raden", oldProjected.control_recipe.receptfase === null);
     const selection = toepassingsStart(pkg, "PS1");
     check("WP5.2b exacte werkpakketidentiteit", selection.control_recipe_revisie_id === revision && selection.control_recipe_stap_id === stepId);
     check("WP5.2b oud werkpakket blijft compatibel", Object.keys(toepassingsStart({ ...pkg, steps: [{ processtap_code: "PS1" }] }, "PS1")).length === 0);
