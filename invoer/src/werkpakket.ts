@@ -15,6 +15,8 @@ export interface PakketVeld {
 export interface PakketStap {
   processtap_code: string;
   control_recipe_stap_id?: string | null;
+  element_code?: string;
+  element_name?: string;
   fields: PakketVeld[];
   instructions: { code: string; element_code: string; phase: boolean; text: string; confirmation_required: boolean }[];
   equipment: { requirement_code: string; equipment_code: string; status: string }[];
