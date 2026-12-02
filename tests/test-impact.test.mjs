@@ -5,7 +5,7 @@ const all = Object.keys(manifest.groups).sort();
 const has = (result, ...ids) => ids.every(id => result.groups.includes(id));
 test("test-only DB change retains the current whole DB suite and schema prerequisite", () => {
   const x = selectImpact(["tests/test_regels.py"]);
-  assert.deepEqual(x.groups, ["DB-REGRESSION", "SCHEMA"]);
+  assert.deepEqual(x.groups, ["DB-REGRESSION", "DB-SECURITY", "SCHEMA"]);
   assert.equal(x.mode, "shadow");
   assert.equal(x.fallback, false);
 });
@@ -52,4 +52,13 @@ test("invalid manifests cannot silently omit groups", () => {
 test("all selections are explicitly shadow-only", () => {
   assert.equal(selectImpact(["README.md"]).mode, "shadow");
   assert.equal(selectImpact(["unknown"]).mode, "shadow");
+});
+
+test("shared DB harness and extracted module request both DB validations", () => {
+  for (const path of ["tests/test_regels.py", "tests/db_security_group.py"]) {
+    assert.deepEqual(selectImpact([path]).groups, ["DB-REGRESSION", "DB-SECURITY", "SCHEMA"]);
+  }
+});
+test("source-level group contract is a policy test", () => {
+  assert.deepEqual(selectImpact(["tests/test_db_group_contract.py"]).groups, ["CI-POLICY"]);
 });

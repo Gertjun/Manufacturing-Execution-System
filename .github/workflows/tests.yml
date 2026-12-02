@@ -57,7 +57,7 @@ concurrency:
 jobs:
   schema-preflight:
     name: Snelle schemavoorcontrole
-    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.action == 'labeled' && (github.event.label.name == 'database-baseline' || github.event.label.name == 'acceptatie-test' || github.event.label.name == 'laptop-security'))
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.action == 'labeled' && (github.event.label.name == 'database-baseline' || github.event.label.name == 'acceptatie-test' || github.event.label.name == 'laptop-security' || github.event.label.name == 'db-security-test'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -119,7 +119,8 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22
-      - run: node --test tests/ci-evidence.test.mjs
+      - run: node --test tests/ci-evidence.test.mjs tests/test-impact.test.mjs
+      - run: python3 tests/test_db_group_contract.py
   compatibility:
     name: Node.js 22-compatibiliteit
     needs: [verificatie, pr-bewijs]
@@ -154,7 +155,9 @@ jobs:
             invoer/package-lock.json
             portaal/package-lock.json
       - name: CI-bewijsbeleid testen
-        run: node --test tests/ci-evidence.test.mjs
+        run: |
+          node --test tests/ci-evidence.test.mjs tests/test-impact.test.mjs
+          python3 tests/test_db_group_contract.py
       - name: Versienummer overal gelijk
         run: |
           V="$(cat VERSIE)"
@@ -504,6 +507,47 @@ jobs:
             cat "$log"
             echo '::endgroup::'
           done
+
+  db-security-target:
+    name: Zelfstandige databasebeveiliging (ontwikkelbewijs)
+    needs: [schema-preflight]
+    if: always() && needs.schema-preflight.result == 'success' && github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name == 'db-security-test'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: batchgui
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - name: Head, base en tree vastleggen
+        env:
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$HEAD"
+          git merge-base --is-ancestor "$BASE" HEAD
+          git rev-parse 'HEAD^{tree}'
+      - name: Broncontract en selectiebeleid
+        run: |
+          python3 tests/test_db_group_contract.py
+          node --test tests/test-impact.test.mjs tests/ci-evidence.test.mjs
+      - name: PostgreSQL en Python
+        run: |
+          python3 --version
+          python3 -m pip install --quiet "psycopg[binary]"
+          python3 -c 'import psycopg; print(psycopg.__version__); print(psycopg.connect("host=localhost port=5432 user=postgres dbname=batchgui").info.server_version)'
+      - name: Gerichte beveiligingsgroep op exclusieve fictieve cluster
+        run: |
+          python3 tests/test_regels.py "host=localhost port=5432 user=postgres dbname=batchgui" --group db-security
 
   database-baseline:
     name: Gerichte PostgreSQL-baseline (D100)

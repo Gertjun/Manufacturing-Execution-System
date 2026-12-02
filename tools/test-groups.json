@@ -91,7 +91,8 @@
     },
     "CI-POLICY": {
       "commands": [
-        "node --test tests/ci-evidence.test.mjs tests/test-impact.test.mjs"
+        "node --test tests/ci-evidence.test.mjs tests/test-impact.test.mjs",
+        "python3 tests/test_db_group_contract.py"
       ],
       "requires": []
     },
@@ -173,7 +174,8 @@
         "tests/test_regels.py"
       ],
       "groups": [
-        "DB-REGRESSION"
+        "DB-REGRESSION",
+        "DB-SECURITY"
       ]
     },
     {
@@ -237,7 +239,8 @@
     {
       "exact": [
         "tests/ci-evidence.test.mjs",
-        "tests/test-impact.test.mjs"
+        "tests/test-impact.test.mjs",
+        "tests/test_db_group_contract.py"
       ],
       "groups": [
         "CI-POLICY"
