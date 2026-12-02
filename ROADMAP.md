@@ -2,7 +2,7 @@
 
 Enige centrale takenlijst; besluiten in DECISIONS.md, gerealiseerd in CHANGELOG.md, actuele werking in README.md. D89: 69 ontwerpbesluiten, nieuwe start vanaf main; PR #1 niet mergen.
 
-Bijgewerkt: 29 november 2026 · huidige versie 0.64.0 (officieel uitgebracht)
+Bijgewerkt: 2 december 2026 · huidige versie 0.64.0 (officieel uitgebracht)
 
 D110: ISA-88/95 leidend voor alle nieuwe fasen; legacywensen zonder aangetoonde noodzaak of architectuurfit eerst naar het wishlist-/beoordelingsregister onderaan deze roadmap. Noodzakelijke fabrieks-, veiligheids-, kwaliteits-, wettelijke, integriteits- en migratievereisten blijven binnen passende scope. Geen automatische scope-uitbreiding.
 
@@ -199,11 +199,15 @@ Besluit opdrachtgever 1 december 2026: Windows-praktijkacceptatie ronde 1 onderb
 | 6.1-WP5 Architectuur | W46-02-B/C/D/F/G | Routewijziging versus bevroren CR; herbruikbare route-occurrences met batch/lot-scope, lotgrenzen, representatieve materialen en toepasselijke materiaalafhankelijkheden. Eerst impactanalyse ISA-88/95; geen ongemotiveerd vooruitbouwen fase 9. |
 | 6.1-WP6 Algemene UX | W46-01-A, W46-02-A/E | Productfilter orders, variabele lotnormtekst, B+ kleur/terminologie en navigatie. |
 
-Alle 14 oorspronkelijke bevindingen blijven open tot aantoonbare afhandeling. WP1 eerst; ontwerp WP5 vóór afhankelijke implementatie. Fase 7 blijft buiten scope. Gerichte tests bundelen; volledige relevante regressie op definitieve kandidaat. Handleidingen DOC6, README, CHANGELOG, DECISIONS en acceptatiebewijs actualiseren. Nieuw Windows-kandidaatpakket met herkomst/checksum en gevalideerde upgrade vanaf 0186; bestaande WIN-PRD, WIN-RECEPT, WIN-SCALE, MOC, materialen en historie behouden. Geen reset. Hertest gewijzigde onderdelen W46-01/02 en alle open controles (o.a. numerieke schaling, conversies, uitvoeringskeuzes, inhoudelijke vrijgavevalidatie), hervatten W46-03. Iedere bevinding opgelost of expliciet geaccepteerd uitgesteld; geen merge/publicatie zonder toestemming. Technische afronding 6.1 is geen fysieke acceptatie.
+Handel alle 14 oorspronkelijke bevindingen aantoonbaar af of leg het expliciete akkoord op uitstel vast. WP1 eerst. Het WP5-ontwerp gaat vooraf aan afhankelijke implementatie. Fase 7 blijft buiten scope. Bundel gerichte tests en actualiseer de handleidingen DOC6, README, CHANGELOG, DECISIONS en het acceptatiebewijs.
 
-### Gefaseerde hervatting Windows-praktijkacceptatie (2 december 2026)
+### Eindpoort voor hervatting van W46 (2 december 2026)
 
-Opdrachtgever akkoord met eerst een stabiele kandidaat op de huidige uitvoeringsgrens (schema 0202), vóór de resterende structurele WP5-wijzigingen. WP5.2b blijft onvoltooid; vrijgavepoort 0188 en bestaande pogingindex blijven actief. Geen nieuwe architectuurwijzigingen in deze tussenkandidaat. Eerst inventarisatie reguliere bevindingen, kandidaatgerichte integrale regressie en pakketbouw met exact broncommit, dataset- en ZIP-hash, schemavoorcontrole en Windows-uitpak/runtimecontrole. Upgrade vanaf 0186 en expliciet fictief demoherstel vóór upgrade valideren; behoud oorspronkelijke pakketmap en praktijkdata. Hertest W46-01/02 waar geraakt, hervat W46-03 en voer overige niet-afhankelijke controles uit; architectuurafhankelijke gevallen blijven open en krijgen een latere aanvullende hertest. Geen finale acceptatie van fase 6.1, geen release, merge of fase 7. De bestaande planning van WP5.3–5.5 blijft gelden voor de definitieve kandidaat.
+Rond fase 6.1 volledig technisch af volgens [WORKFLOW.md](docs/project/WORKFLOW.md#eindpoort), inclusief UX en geslaagde integrale CI op de definitieve kandidaat. Leg broncommit, dataset- en ZIP-hash, schemavoorcontrole en Windows-uitpak- en runtimebewijs vast. Valideer vóór hervatting het fictieve demoherstel en de gecontroleerde upgrade vanaf schema 0186 zonder reset. Behoud de oorspronkelijke pakketmap, praktijkdata, WIN-PRD, WIN-RECEPT, WIN-SCALE, MOC, materialen en historie.
+
+Schema 0202 is de huidige ontwikkelstand. WP5.2b staat nog open en de planning van WP5.3–5.5 blijft gelden. Vrijgavepoort 0188 en de bestaande pogingindex blijven actief. W46 blijft onderbroken tot de eindpoort is gehaald en wordt hervat met het definitieve kandidaatpakket. Hertest daarna W46-01/02 waar geraakt, hervat W46-03 en voer de overige open controles uit volgens [PRAKTIJKTESTS.md](docs/PRAKTIJKTESTS.md). Fysieke acceptatie volgt uit de praktijkronde. Merge en publicatie vereisen expliciete toestemming.
+
+[GitHub-issue #19](https://github.com/Gertjun/Manufacturing-Execution-System/issues/19) levert lokaal bewijs voor de databasedocumentatie en fysieke diagrammen van schema 0202. De integrale regressie en Windows W46 blijven onderdeel van de bestaande acceptatie.
 
 ## Fase 7 — Elektronische batchdossiers (EBR)
 

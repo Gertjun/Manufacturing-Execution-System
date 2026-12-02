@@ -212,7 +212,8 @@ PHYSICAL_DOMAINS = {
         stap_grondstof unit_conversion unit_conversion_version veld veld_product
     """.split(),
     "execution": """
-        batch batch_besluit equipment_status_history execution_session geweigerde_invoer grondstof_gebruik
+        batch batch_besluit control_recipe_execution_step equipment_status_history
+        execution_occurrence_request execution_session geweigerde_invoer grondstof_gebruik
         herbewerking invoerconflict overdracht stapregistratie stilstand stilstand_oorzaak
         terugmelding
     """.split(),
