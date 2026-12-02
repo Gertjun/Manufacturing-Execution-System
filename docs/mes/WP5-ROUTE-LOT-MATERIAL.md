@@ -159,3 +159,8 @@ De [call-site-matrix](WP5-ATTEMPT-CALL-SITES.md) beschrijft deze grens en de ver
 Lokaal zijn 2.802 verschillende SQL-controles afgedekt. De brede run voltooide 2.797 controles en stopte bij een ongeldige functieaanroep in de nieuwe indexassertie. De gecorrigeerde afsluiting slaagde 9/9 op dezelfde database. Het werkvrijgaveblok is na de rolcorrectie gericht herhaald met 97/97 controles, inclusief de weigering als `mes_app`. De concurrentietest gebruikte twee persoonlijke sessies en echte inserts.
 
 De beperkte API slaagde 145/145 op Node 22. Op Node 26 slaagden de brede regressie en de gerichte snapshot- en replaytests. De 90-daagse dataset werd via de persoonlijke API gegenereerd. PostgreSQL 18 bevestigde schema-equivalentie en behoud van historische feiten bij upgrade vanaf 0202. De Linux-pakkettest bevestigde de upgrade vanaf 0186 en het herstelpad. De gerichte Chromium- en diagramcontroles slaagden.
+
+
+### WP5.2b — #24 interne voltooiing (0206, concept)
+
+Uitgangspunt integratiecommit 8b3c6cd81a0dd6bb8d4726d440b7df6859d8f705 (schema 0205). #21 geaccepteerd met identieke tree; CI-routering #25 geïntegreerd. Eerste slice: aparte interne voortgang per toepassing en actuele revisie, laatste bewezen poging en registratiegebonden keuring; conservatieve voltooiingsbooleaan, lot- en herwerkblokkade bij herhaling. Bestaande operationele job-orderafsluiting niet aangesloten; 0188 en 0201 blijven actief. Zie WP5-ATTEMPT-CALL-SITES.md. Schema/dataset en runtimebewijs nog open; geen acceptatieclaim.

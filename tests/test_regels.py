@@ -7190,6 +7190,55 @@ def main():
             check("WP5.2b 0203 0202-projectie houdt beide exacte fasen",
                   tuple(val("SELECT control_recipe_registration(%s)",(rid,))["occurrence"]["element_code"] for rid in (a_id,b_id))
                   ==("PH1","PH3"))
+            # 0206: actual registration completion, exact evidence across MOC.
+            progress206="SELECT occurrence_id,last_registration_id,last_attempt,state FROM control_recipe_occurrence_progress(%s,%s) ORDER BY position"
+            complete206="SELECT control_recipe_occurrences_complete(%s,%s)"
+            def voortgang206(rev):
+                return con.execute(progress206,(bc,rev)).fetchall()
+            check("WP5.2b 0206 eerste PS3 voltooit tweede PS3 niet",
+                  voortgang206(r_change)==[(el["PH1"],a_id,1,"done"),(el["PH2"],mid_id,1,"done"),(el["PH3"],b_id,1,"running")])
+            check("WP5.2b 0206 oude revisie geeft geen voortgang",
+                  voortgang206(r_start)==[] and val(complete206,(bc,r_start)) is False)
+            check("WP5.2b 0206 onvolledige batchprocedure niet voltooid",val(complete206,(bc,r_change)) is False)
+            d104("op1","WP5.2b 0206 geen runtimegrant voor interne voortgang",
+                 progress206,(bc,r_change),"permission denied","42501")
+            d104("op1","WP5.2b 0206 geen runtimegrant voor interne voltooiing",
+                 complete206,(bc,r_change),"permission denied","42501")
+            klaar(b_id)
+            check("WP5.2b 0206 alle afzonderlijke toepassingen voltooid",
+                  [row[3] for row in voortgang206(r_change)]==["done","done","done"]
+                  and val(complete206,(bc,r_change)) is True)
+            check("WP5.2b 0206 interne voltooiing sluit job order niet",
+                  val("SELECT status FROM job_order WHERE id=%s",(jg[2],))=="in_execution"
+                  and val("SELECT control_recipe_phases_complete(%s)",(bc,)) is False)
+            check("WP5.2b 0206 lotgereedheid blijft gesloten via mes_app",
+                  doe("op1","SELECT batch_klaar_voor_lot(%s)",(bc,)) is False)
+            d104(None,"WP5.2b 0206 herwerkopdracht op herhaalde route geweigerd",
+                 "SELECT maak_herbewerking(%s,'PS3','Fictief',%s)",(nr(bc),u["sup"]),
+                 "Herbewerking van herhaalde","55000")
+            con.execute("SAVEPOINT wp5_quality206")
+            try:
+                # Eigenaarfixture voor kwaliteitsstatus; geen claim van persoonlijke keuringsworkflow.
+                q206=val("INSERT INTO keuring(stapregistratie_id) VALUES (%s) RETURNING id",(b_id,))
+                check("WP5.2b 0206 keuring blokkeert uitsluitend juiste PS3",
+                      [row[3] for row in voortgang206(r_change)]==["done","done","quality_blocked"]
+                      and val(complete206,(bc,r_change)) is False)
+                con.execute("UPDATE keuring SET status='vrijgegeven',besloten_op=now(),besloten_door=%s WHERE id=%s",(u["sup"],q206))
+                check("WP5.2b 0206 vrijgegeven exacte keuring telt",
+                      val(complete206,(bc,r_change)) is True)
+            finally:
+                con.execute("ROLLBACK TO SAVEPOINT wp5_quality206")
+                con.execute("RELEASE SAVEPOINT wp5_quality206")
+            con.execute("SAVEPOINT wp5_missing206")
+            try:
+                con.execute("SET LOCAL session_replication_role = replica")
+                con.execute("DELETE FROM control_recipe_execution_step WHERE execution_link_id=(SELECT id FROM control_recipe_execution_link WHERE stapregistratie_id=%s)",(b_id,))
+                con.execute("SET LOCAL session_replication_role = origin")
+                check("WP5.2b 0206 onzekere historie blokkeert voltooiing",val(complete206,(bc,r_change)) is False)
+            finally:
+                con.execute("ROLLBACK TO SAVEPOINT wp5_missing206")
+                con.execute("RELEASE SAVEPOINT wp5_missing206")
+
         finally:
             con.execute("ROLLBACK TO SAVEPOINT wp5_attempts")
             con.execute("RELEASE SAVEPOINT wp5_attempts")
