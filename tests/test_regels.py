@@ -6450,6 +6450,41 @@ def main():
             con.execute("UPDATE stapregistratie SET afgerond_op=now(),afgerond_door=%s,status='afgerond' WHERE id=%s",(ops["op1"],next207))
             check("WP5.2b 0207 nieuwe downstream poging herstelt voortgang",
                   states207().get(el["PH2"])==(next207,"done"))
+            # Owner-only fault injection, strictly within a rolled-back savepoint.
+            # Equal receipt times must not be interpreted as a proven order.
+            con.execute("SAVEPOINT wp5_rework207_equal")
+            try:
+                con.execute("SET LOCAL session_replication_role = replica")
+                con.execute("""UPDATE stapregistratie SET gestart_ontvangen_op=
+                    (SELECT gestart_ontvangen_op FROM stapregistratie WHERE id=%s)
+                    WHERE id=%s""",(rw207,next207))
+                con.execute("SET LOCAL session_replication_role = origin")
+                check("WP5.2b 0207 gelijke ontvangsttijd blokkeert downstream",
+                      states207().get(el["PH2"])==(next207,"rework_invalidated"))
+            finally:
+                con.execute("ROLLBACK TO SAVEPOINT wp5_rework207_equal")
+                con.execute("RELEASE SAVEPOINT wp5_rework207_equal")
+            con.execute("SAVEPOINT wp5_rework207_unknown")
+            try:
+                con.execute("SET LOCAL session_replication_role = replica")
+                con.execute("""DELETE FROM control_recipe_execution_step
+                    WHERE execution_link_id=(SELECT id FROM control_recipe_execution_link
+                    WHERE stapregistratie_id=%s)""",(rw207,))
+                con.execute("SET LOCAL session_replication_role = origin")
+                check("WP5.2b 0207 ontbrekende herwerkidentiteit blokkeert eigen fase",
+                      states207().get(el["PH1"])[1]=="unresolved")
+                con.execute("SET LOCAL session_replication_role = replica")
+                con.execute("""UPDATE stapregistratie SET gestart_ontvangen_op=
+                    (SELECT gestart_ontvangen_op FROM stapregistratie WHERE id=%s)
+                    WHERE id=%s""",(rw207,next207))
+                con.execute("SET LOCAL session_replication_role = origin")
+                check("WP5.2b 0207 onbekende herwerkroute blokkeert downstream",
+                      states207().get(el["PH2"])==(next207,"rework_invalidated"))
+            finally:
+                con.execute("ROLLBACK TO SAVEPOINT wp5_rework207_unknown")
+                con.execute("RELEASE SAVEPOINT wp5_rework207_unknown")
+            check("WP5.2b 0207 herstel na foutinjectie behoudt geldige downstream",
+                  states207().get(el["PH1"])==(rw207,"done") and states207().get(el["PH2"])==(next207,"done"))
         finally:
             con.execute("ROLLBACK TO SAVEPOINT wp5_rework207")
             con.execute("RELEASE SAVEPOINT wp5_rework207")
