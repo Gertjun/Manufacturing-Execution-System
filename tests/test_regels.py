@@ -5830,6 +5830,7 @@ def main(group="full"):
             try:
                 revision208=cur(ba)
                 snapshot208=val("SELECT id FROM control_recipe_step WHERE revision_id=%s AND procedural_element_id=%s",(revision208,el["PH1"]))
+                con.execute("SELECT execution_bind_transaction(%s,%s)",(proof["op1"],u["op1"]))
                 explicit208=val("SELECT control_recipe_occurrence_start(%s,%s,%s,%s,%s,gen_random_uuid())",
                                 (ba,revision208,snapshot208,pc,ops["op1"]))
                 state208=val("SELECT control_recipe_execution_state_json(%s)",(ba,))
@@ -6735,6 +6736,11 @@ def main(group="full"):
                       doe("qa",quality206,(u["qa"],sv206["qa"],qa206,"vrijgegeven",None))=="decided"
                       and [row[3] for row in voortgang206(r_change)]==["done","done","quality_blocked"]
                       and val(complete206,(bc,r_change)) is False)
+                job208=val("SELECT control_recipe_execution_state_json(%s)",(bc,))
+                ps3_phases=[phase for phase in job208["phases"] if phase["processtap_code"]=="PS3"]
+                check("WP5.2b 0208 herhaalde PS3 heeft afzonderlijke joborderstatus per registratie",
+                      [(phase["last_registration_id"],phase["last_attempt"],phase["progress_state"])
+                       for phase in ps3_phases]==[(str(a_id),1,"done"),(str(b_id),1,"quality_blocked")])
                 con.execute("SAVEPOINT wp5_quality_decision206")
                 try:
                     check("WP5.2b 0206 persoonlijke afkeur B blokkeert batch",

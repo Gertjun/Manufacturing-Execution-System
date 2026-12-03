@@ -6429,7 +6429,7 @@ END $$;
 
 REVOKE EXECUTE ON FUNCTION verwerk_batch_besluit(),beslis_keuring(uuid,text,text,uuid,text),maak_herbewerking(text,text,text,uuid,uuid),trek_herbewerking_in(uuid,text,uuid) FROM PUBLIC;
 
-INSERT INTO schema_versie (nummer, naam) VALUES (1, 'basis'), (2, 'onderhoud'), (3, 'planning'), (4, 'wandscherm'), (5, 'grondstoffen'), (6, 'ploegoverdracht'), (7, 'meldingen'), (8, 'stilstand'), (9, 'capaciteit'), (10, 'certificaat'), (11, 'apparaattijd'), (12, 'tijdzone'), (13, 'inloggen'), (14, 'opruimen'), (15, 'decimalen'), (16, 'planningvolgorde'), (17, 'eigen_inlog'), (18, 'route_per_product'), (19, 'grenzen_per_product'), (20, 'capaciteit_per_stap'), (21, 'herbewerking'), (22, 'keuring'), (23, 'afgerond_door'), (24, 'nalevering'), (25, 'tijdelijk_wachtwoord'), (26, 'iets_melden'), (27, 'stilstand_notitie'), (28, 'pilotoverzicht'), (29, 'capaciteit_afwijking'), (30, 'capaciteit_route'), (31, 'keuringsstap'), (32, 'invoerconflict'), (33, 'ploegrooster'), (34, 'medewerker_ploeg'), (35, 'capaciteit_kg'), (36, 'authorization'), (37, 'personal_execution'), (38, 'authorization_approval'), (39, 'authorization_identity'), (40, 'credential_visibility'), (41, 'authorization_revocation'), (42, 'operator_identity_projection'), (43, 'mes_role_catalog'), (44, 'management_permissions'), (45, 'execution_permissions'), (46, 'execution_read_permissions'), (47, 'planning_permissions'), (48, 'operations_permissions'), (49, 'batch_lot_permissions'), (50, 'authentication_hardening'), (51, 'administrative_separation'), (52, 'legacy_role_guard'), (53, 'identity_reset_guard'), (54, 'controlled_bootstrap'), (55, 'controlled_recovery'), (56, 'session_version'), (57, 'recovery_readiness'), (58, 'personnel_separation'), (59, 'security_channel'), (60, 'security_identity_binding'), (61, 'security_binding_lifecycle'), (62, 'quality_confirmation'), (63, 'rework_order_required'), (64, 'rework_order_authorization'), (65, 'rework_execution_permission'), (66, 'execution_session_proof'), (67, 'execution_session_api'), (68, 'execution_transaction_identity'), (69, 'execution_measurement_identity'), (70, 'execution_conflict_identity'), (71, 'execution_paper_entry'), (72, 'execution_object_status'), (73, 'execution_legacy_batch_creation'), (74, 'execution_step_lifecycle'), (75, 'function_search_path_hardening'), (76, 'function_execute_allowlist'), (77, 'table_write_allowlist'), (78, 'table_read_allowlist'), (79, 'config_audit_write_guard'), (80, 'config_audit_actor'), (81, 'config_audit_identity'), (82, 'notification_authorization'), (83, 'configuration_authorization'), (84, 'operations_authorization'), (85, 'personnel_link'), (86, 'qualification_lifecycle'), (87, 'legacy_admin_retirement'), (88, 'inspection_permission_guards'), (89, 'correction_permission_guards'), (90, 'paper_entry_permissions'), (91, 'quality_rework_permissions'), (92, 'rework_search_path'), (93, 'security_channel_privileges'), (94, 'existing_identity_bootstrap'), (95, 'mes_demo_accounts'), (96, 'material_master'), (97, 'material_management'), (98, 'master_recipe'), (99, 'recipe_draft_edit'), (100, 'recipe_procedure'), (101, 'recipe_procedure_manage'), (102, 'recipe_parameters'), (103, 'recipe_formula'), (104, 'unit_catalog'), (105, 'recipe_scaling_rules'), (106, 'recipe_requirements'), (107, 'recipe_lot_rules'), (108, 'recipe_content_manage'), (109, 'recipe_requirements_manage'), (110, 'unit_catalog_manage'), (111, 'recipe_scaling_manage'), (112, 'recipe_scaling_expression'), (113, 'recipe_scaling_physical_validation'), (114, 'material_unit_mapping'), (115, 'recipe_lifecycle'), (116, 'recipe_change_request'), (117, 'recipe_comparison'), (118, 'recipe_review_matrix'), (119, 'recipe_review_round'), (120, 'recipe_review_workflow'), (121, 'recipe_release_validation'), (122, 'recipe_release_evidence'), (123, 'recipe_release_workflow'), (124, 'recipe_review_read'), (125, 'recipe_release_read'), (126, 'recipe_products'), (127, 'recipe_reference_catalog'), (128, 'recipe_review_history'), (129, 'personal_transaction_lock'), (130, 'equipment_hierarchy'), (131, 'equipment_catalog'), (132, 'physical_assets'), (133, 'resource_catalog_authorization'), (134, 'resource_catalog_objects'), (135, 'resource_catalog_assignments'), (136, 'resource_catalog_scopes'), (137, 'resource_scope_management'), (138, 'resource_catalog_read'), (139, 'equipment_capability'), (140, 'equipment_capability_manage'), (141, 'equipment_capacity'), (142, 'equipment_capacity_manage'), (143, 'equipment_suitability'), (144, 'equipment_status_history'), (145, 'equipment_status_manage'), (146, 'equipment_workstation'), (147, 'equipment_workstation_manage'), (148, 'downtime_equipment_context'), (149, 'resource_downtime'), (150, 'execution_session_workstation'), (151, 'resource_read_projections'), (152, 'resource_workstation_downtime_projections'), (153, 'resource_property_references'), (154, 'resource_downtime_replay_guard'), (155, 'resource_status_read'), (156, 'recipe_equipment_class_reference'), (157, 'recipe_equipment_property_reference'), (158, 'recipe_equipment_release_validation'), (159, 'recipe_equipment_linked_mutations'), (160, 'recipe_equipment_reference_catalog'), (161, 'recipe_equipment_unit_guard'), (162, 'planning_orders_schedules'), (163, 'planning_order_schedule_manage'), (164, 'planning_work_requests_job_orders'), (165, 'work_release'), (166, 'job_order_resources'), (167, 'planning_read'), (168, 'planning_access'), (169, 'work_release_worklist'), (170, 'work_release_scope_audit'), (171, 'work_release_batchnumber_independent'), (172, 'recipe_execution_binding'), (173, 'recipe_execution_binding_route'), (174, 'recipe_execution_binding_release'), (175, 'control_recipe'), (176, 'control_recipe_start'), (177, 'execution_input_case'), (178, 'legacy_batch_route_closed'), (179, 'control_recipe_change'), (180, 'control_recipe_measurement'), (181, 'control_recipe_execution_options'), (182, 'control_recipe_calculation'), (183, 'control_recipe_procedure_execution'), (184, 'production_execution_offline'), (185, 'control_recipe_route_lot'), (186, 'legacy_planning_retired'), (187, 'recipe_duplication'), (188, 'recipe_occurrence_guard'), (189, 'execution_occurrence_identity'), (190, 'execution_step_snapshot'), (191, 'execution_occurrence_parameters'), (192, 'recipe_field_occurrence_binding'), (193, 'execution_occurrence_scope'), (194, 'execution_occurrence_route_attempts'), (195, 'execution_occurrence_level'), (196, 'execution_occurrence_start_selection'), (197, 'execution_occurrence_start'), (198, 'execution_occurrence_interface'), (199, 'execution_occurrence_request'), (200, 'offline_occurrence_package'), (201, 'offline_occurrence_labels'), (202, 'registration_occurrence_label'), (203, 'batch_occurrence_attempt_identity'), (204, 'batch_attempt_replay_locking'), (205, 'personal_account_fk_lock'), (206, 'occurrence_completion'), (207, 'occurrence_rework_progress'), (208, 'registration_occurrence_identity');
+INSERT INTO schema_versie (nummer, naam) VALUES (1, 'basis'), (2, 'onderhoud'), (3, 'planning'), (4, 'wandscherm'), (5, 'grondstoffen'), (6, 'ploegoverdracht'), (7, 'meldingen'), (8, 'stilstand'), (9, 'capaciteit'), (10, 'certificaat'), (11, 'apparaattijd'), (12, 'tijdzone'), (13, 'inloggen'), (14, 'opruimen'), (15, 'decimalen'), (16, 'planningvolgorde'), (17, 'eigen_inlog'), (18, 'route_per_product'), (19, 'grenzen_per_product'), (20, 'capaciteit_per_stap'), (21, 'herbewerking'), (22, 'keuring'), (23, 'afgerond_door'), (24, 'nalevering'), (25, 'tijdelijk_wachtwoord'), (26, 'iets_melden'), (27, 'stilstand_notitie'), (28, 'pilotoverzicht'), (29, 'capaciteit_afwijking'), (30, 'capaciteit_route'), (31, 'keuringsstap'), (32, 'invoerconflict'), (33, 'ploegrooster'), (34, 'medewerker_ploeg'), (35, 'capaciteit_kg'), (36, 'authorization'), (37, 'personal_execution'), (38, 'authorization_approval'), (39, 'authorization_identity'), (40, 'credential_visibility'), (41, 'authorization_revocation'), (42, 'operator_identity_projection'), (43, 'mes_role_catalog'), (44, 'management_permissions'), (45, 'execution_permissions'), (46, 'execution_read_permissions'), (47, 'planning_permissions'), (48, 'operations_permissions'), (49, 'batch_lot_permissions'), (50, 'authentication_hardening'), (51, 'administrative_separation'), (52, 'legacy_role_guard'), (53, 'identity_reset_guard'), (54, 'controlled_bootstrap'), (55, 'controlled_recovery'), (56, 'session_version'), (57, 'recovery_readiness'), (58, 'personnel_separation'), (59, 'security_channel'), (60, 'security_identity_binding'), (61, 'security_binding_lifecycle'), (62, 'quality_confirmation'), (63, 'rework_order_required'), (64, 'rework_order_authorization'), (65, 'rework_execution_permission'), (66, 'execution_session_proof'), (67, 'execution_session_api'), (68, 'execution_transaction_identity'), (69, 'execution_measurement_identity'), (70, 'execution_conflict_identity'), (71, 'execution_paper_entry'), (72, 'execution_object_status'), (73, 'execution_legacy_batch_creation'), (74, 'execution_step_lifecycle'), (75, 'function_search_path_hardening'), (76, 'function_execute_allowlist'), (77, 'table_write_allowlist'), (78, 'table_read_allowlist'), (79, 'config_audit_write_guard'), (80, 'config_audit_actor'), (81, 'config_audit_identity'), (82, 'notification_authorization'), (83, 'configuration_authorization'), (84, 'operations_authorization'), (85, 'personnel_link'), (86, 'qualification_lifecycle'), (87, 'legacy_admin_retirement'), (88, 'inspection_permission_guards'), (89, 'correction_permission_guards'), (90, 'paper_entry_permissions'), (91, 'quality_rework_permissions'), (92, 'rework_search_path'), (93, 'security_channel_privileges'), (94, 'existing_identity_bootstrap'), (95, 'mes_demo_accounts'), (96, 'material_master'), (97, 'material_management'), (98, 'master_recipe'), (99, 'recipe_draft_edit'), (100, 'recipe_procedure'), (101, 'recipe_procedure_manage'), (102, 'recipe_parameters'), (103, 'recipe_formula'), (104, 'unit_catalog'), (105, 'recipe_scaling_rules'), (106, 'recipe_requirements'), (107, 'recipe_lot_rules'), (108, 'recipe_content_manage'), (109, 'recipe_requirements_manage'), (110, 'unit_catalog_manage'), (111, 'recipe_scaling_manage'), (112, 'recipe_scaling_expression'), (113, 'recipe_scaling_physical_validation'), (114, 'material_unit_mapping'), (115, 'recipe_lifecycle'), (116, 'recipe_change_request'), (117, 'recipe_comparison'), (118, 'recipe_review_matrix'), (119, 'recipe_review_round'), (120, 'recipe_review_workflow'), (121, 'recipe_release_validation'), (122, 'recipe_release_evidence'), (123, 'recipe_release_workflow'), (124, 'recipe_review_read'), (125, 'recipe_release_read'), (126, 'recipe_products'), (127, 'recipe_reference_catalog'), (128, 'recipe_review_history'), (129, 'personal_transaction_lock'), (130, 'equipment_hierarchy'), (131, 'equipment_catalog'), (132, 'physical_assets'), (133, 'resource_catalog_authorization'), (134, 'resource_catalog_objects'), (135, 'resource_catalog_assignments'), (136, 'resource_catalog_scopes'), (137, 'resource_scope_management'), (138, 'resource_catalog_read'), (139, 'equipment_capability'), (140, 'equipment_capability_manage'), (141, 'equipment_capacity'), (142, 'equipment_capacity_manage'), (143, 'equipment_suitability'), (144, 'equipment_status_history'), (145, 'equipment_status_manage'), (146, 'equipment_workstation'), (147, 'equipment_workstation_manage'), (148, 'downtime_equipment_context'), (149, 'resource_downtime'), (150, 'execution_session_workstation'), (151, 'resource_read_projections'), (152, 'resource_workstation_downtime_projections'), (153, 'resource_property_references'), (154, 'resource_downtime_replay_guard'), (155, 'resource_status_read'), (156, 'recipe_equipment_class_reference'), (157, 'recipe_equipment_property_reference'), (158, 'recipe_equipment_release_validation'), (159, 'recipe_equipment_linked_mutations'), (160, 'recipe_equipment_reference_catalog'), (161, 'recipe_equipment_unit_guard'), (162, 'planning_orders_schedules'), (163, 'planning_order_schedule_manage'), (164, 'planning_work_requests_job_orders'), (165, 'work_release'), (166, 'job_order_resources'), (167, 'planning_read'), (168, 'planning_access'), (169, 'work_release_worklist'), (170, 'work_release_scope_audit'), (171, 'work_release_batchnumber_independent'), (172, 'recipe_execution_binding'), (173, 'recipe_execution_binding_route'), (174, 'recipe_execution_binding_release'), (175, 'control_recipe'), (176, 'control_recipe_start'), (177, 'execution_input_case'), (178, 'legacy_batch_route_closed'), (179, 'control_recipe_change'), (180, 'control_recipe_measurement'), (181, 'control_recipe_execution_options'), (182, 'control_recipe_calculation'), (183, 'control_recipe_procedure_execution'), (184, 'production_execution_offline'), (185, 'control_recipe_route_lot'), (186, 'legacy_planning_retired'), (187, 'recipe_duplication'), (188, 'recipe_occurrence_guard'), (189, 'execution_occurrence_identity'), (190, 'execution_step_snapshot'), (191, 'execution_occurrence_parameters'), (192, 'recipe_field_occurrence_binding'), (193, 'execution_occurrence_scope'), (194, 'execution_occurrence_route_attempts'), (195, 'execution_occurrence_level'), (196, 'execution_occurrence_start_selection'), (197, 'execution_occurrence_start'), (198, 'execution_occurrence_interface'), (199, 'execution_occurrence_request'), (200, 'offline_occurrence_package'), (201, 'offline_occurrence_labels'), (202, 'registration_occurrence_label'), (203, 'batch_occurrence_attempt_identity'), (204, 'batch_attempt_replay_locking'), (205, 'personal_account_fk_lock'), (206, 'occurrence_completion'), (207, 'occurrence_rework_progress'), (208, 'registration_occurrence_identity'), (209, 'paper_and_passport_identity');
 
 -- ---------------------------------------------------------------------
 -- Elke functie werkt in schema fabriek, ongeacht de instelling van wie hem aanroept.
@@ -20648,5 +20648,194 @@ AS $function$
       JOIN control_recipe_revision r ON r.id=control_recipe_current_revision(c.batch_id)
      WHERE c.batch_id=p_batch
 $function$;
+
+-- The passport carries the exact registration of each original or corrected value.
+SET search_path = fabriek, pg_catalog;
+
+CREATE OR REPLACE VIEW fabriek.lotpaspoort AS
+SELECT l.lotnummer,
+       coalesce(b.batchnummer, l.lotnummer)  AS batch_of_lot,
+       s.code      AS stap,
+       s.volgorde,
+       r.poging,
+       r.herbewerking_start,
+       r.reden     AS herbewerking_reden,
+       v.code      AS veld,
+       v.naam      AS veldnaam,
+       v.eenheid,
+       w.setting,
+       w.gemeten,
+       w.grens_min, w.grens_max, w.tolerantie, w.tolerantie_soort,
+       w.markering,
+       (w.vervangt_waarde_id IS NOT NULL) AS gecorrigeerd,
+       o.naam      AS operator,
+       p.naam      AS pc,
+       r.afgerond_op,
+       v.decimalen,   -- sinds migratie 0015
+       (r.nageleverd_door IS NOT NULL) AS nageleverd,
+       r.id AS registration_id
+FROM lot l
+JOIN stapregistratie r
+  ON r.lot_id = l.id
+  OR r.batch_id IN (SELECT id FROM batch WHERE lot_id = l.id)
+LEFT JOIN batch b ON b.id = r.batch_id
+JOIN processtap s ON s.id = r.processtap_id
+JOIN waarde_actueel w ON w.stapregistratie_id = r.id
+JOIN veld v ON v.id = w.veld_id
+JOIN operator o ON o.id = r.operator_id
+JOIN pc p ON p.id = r.pc_id;
+
+-- A paper entry preserves the original operator as historical evidence. The
+-- authenticated transcriber remains responsible for authorization and audit.
+CREATE OR REPLACE FUNCTION fabriek.lever_stap_na(p_stapcode text, p_nummer text, p_batches text[], p_pc uuid, p_operator uuid, p_begin timestamp with time zone, p_eind timestamp with time zone, p_reden text, p_gebruiker uuid, p_waarden jsonb, p_grondstoffen jsonb)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SET search_path TO 'pg_catalog', 'fabriek', 'public', 'pg_temp'
+AS $function$
+DECLARE
+    v_reden  text := nullif(btrim(p_reden), '');
+    v_stap   processtap%ROWTYPE;
+    v_batch  uuid;
+    paper_revision uuid;
+    paper_snapshot uuid;
+    paper_occurrence uuid;
+    paper_attempt integer;
+    paper_level text;
+    v_lot    uuid;
+    v_ids    uuid[];
+    v_vorige timestamptz;
+    v_reg    uuid;
+    v_oud    text := current_setting('fabriek.moment', true);
+    v_w      jsonb;
+    v_veld   uuid;
+    v_gs     uuid;
+    v_products uuid[];
+    v_product uuid;
+BEGIN
+    IF v_reden IS NULL THEN
+        RAISE EXCEPTION 'Geef een reden voor het nainvoeren';
+    END IF;
+    IF p_begin IS NULL OR p_eind IS NULL OR p_eind <= p_begin THEN
+        RAISE EXCEPTION 'Het einde moet na het begin liggen';
+    END IF;
+    IF p_eind > clock_timestamp() THEN
+        RAISE EXCEPTION 'Het einde ligt in de toekomst';
+    END IF;
+    IF p_begin < clock_timestamp() - interval '7 days' THEN
+        RAISE EXCEPTION 'Nainvoeren kan tot 7 dagen terug';
+    END IF;
+    SELECT * INTO v_stap FROM processtap WHERE code = p_stapcode AND actief;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Onbekende stap %', p_stapcode; END IF;
+    IF v_stap.soort = 'keuring' THEN
+        RAISE EXCEPTION 'Stap % is een keuring; die doet Kwaliteit in het invoerscherm', p_stapcode;
+    END IF;
+
+    IF v_stap.is_lot_stap THEN
+        SELECT array_agg(b.id), max((SELECT max(r.afgerond_op) FROM stapregistratie r WHERE r.batch_id = b.id))
+          INTO v_ids, v_vorige
+          FROM batch b WHERE b.batchnummer = ANY(p_batches);
+        IF coalesce(cardinality(v_ids), 0) <> coalesce(cardinality(p_batches), 0) THEN
+            RAISE EXCEPTION 'Onbekend batchnummer: %',
+                (SELECT string_agg(x, ', ') FROM unnest(p_batches) x WHERE NOT EXISTS (SELECT 1 FROM batch WHERE batchnummer = x));
+        END IF;
+    ELSIF v_stap.niveau = 'batch' THEN
+        SELECT id INTO v_batch FROM batch WHERE batchnummer = p_nummer;
+        IF NOT FOUND THEN RAISE EXCEPTION 'Onbekend batchnummer %', p_nummer; END IF;
+        SELECT max(afgerond_op) INTO v_vorige FROM stapregistratie WHERE batch_id = v_batch;
+    ELSE
+        SELECT id INTO v_lot FROM lot WHERE lotnummer = p_nummer;
+        IF NOT FOUND THEN RAISE EXCEPTION 'Onbekend lotnummer %', p_nummer; END IF;
+        SELECT max(r.afgerond_op) INTO v_vorige FROM stapregistratie r
+         WHERE r.lot_id = v_lot OR r.batch_id IN (SELECT b.id FROM batch b WHERE b.lot_id = v_lot);
+    END IF;
+    IF v_vorige IS NOT NULL AND p_begin < v_vorige THEN
+        RAISE EXCEPTION 'Het begin ligt vóór het einde van de vorige stap (%)', to_char(v_vorige, 'DD-MM-YYYY HH24:MI');
+    END IF;
+
+    -- Ook het eigenaarspad controleert de inhoudelijke MES-bevoegdheden.
+    -- De oorspronkelijke operator is een historische verklaring, niet de actor.
+    IF v_stap.is_lot_stap THEN
+        SELECT array_agg(product_id) INTO v_products FROM batch WHERE id=ANY(v_ids);
+    ELSIF v_batch IS NOT NULL THEN
+        SELECT ARRAY[product_id] INTO v_products FROM batch WHERE id=v_batch;
+    ELSE
+        SELECT array_agg(product_id) INTO v_products FROM batch WHERE lot_id=v_lot;
+    END IF;
+    IF coalesce(cardinality(v_products),0)=0 THEN
+        RAISE EXCEPTION 'Geen batches voor papieren nalevering';
+    END IF;
+    FOREACH v_product IN ARRAY v_products LOOP
+        IF NOT authorization_permits(p_gebruiker,'execution.correct',NULL,v_product,NULL)
+           OR NOT authorization_permits(p_gebruiker,'execution.start',NULL,v_product,NULL)
+           OR NOT authorization_permits(p_gebruiker,'execution.record',NULL,v_product,NULL)
+           OR NOT authorization_permits(p_gebruiker,'execution.complete',NULL,v_product,NULL)
+           OR (v_stap.is_lot_stap AND NOT authorization_permits(p_gebruiker,'execution.lot.create',NULL,v_product,NULL)) THEN
+            RAISE EXCEPTION 'Geen actuele MES-bevoegdheid voor papieren nalevering' USING ERRCODE='42501';
+        END IF;
+    END LOOP;
+    IF EXISTS (SELECT 1 FROM jsonb_array_elements(coalesce(p_waarden,'[]'::jsonb)) w
+        JOIN veld f ON f.processtap_id=v_stap.id AND f.code=w->>'veldcode'
+        WHERE f.gemeten_door='kwaliteit') THEN
+        RAISE EXCEPTION 'Kwaliteitsmetingen niet via papieren productienalevering';
+    END IF;
+
+    -- Starten met de tijd van het papier (zie apparaat_moment).
+    PERFORM set_config('fabriek.moment', p_begin::text, true);
+    IF v_stap.is_lot_stap THEN
+        v_lot := maak_lot(p_nummer, v_ids, p_pc, p_operator, NULL, NULL, 'Nageleverd van papier: ' || v_reden);
+        UPDATE lot SET aangemaakt_op = p_begin WHERE id = v_lot;
+        SELECT id INTO v_reg FROM stapregistratie WHERE lot_id = v_lot AND processtap_id = v_stap.id;
+    ELSE
+        IF v_batch IS NOT NULL AND batch_has_control_recipe(v_batch) THEN
+            PERFORM 1 FROM batch WHERE id=v_batch FOR UPDATE;
+            PERFORM 1 FROM job_order WHERE batch_id=v_batch FOR UPDATE;
+            PERFORM 1 FROM control_recipe WHERE batch_id=v_batch FOR UPDATE;
+            paper_revision := control_recipe_current_revision(v_batch);
+            IF control_recipe_repeats_step(paper_revision) THEN
+                RAISE EXCEPTION 'Herhaalde staptoepassingen zijn nog niet vrijgegeven' USING ERRCODE='55000';
+            END IF;
+            SELECT s.id,s.procedural_element_id,s.execution_level INTO paper_snapshot,paper_occurrence,paper_level
+              FROM control_recipe_step s WHERE s.revision_id=paper_revision
+               AND s.processtap_id=v_stap.id;
+            IF paper_snapshot IS NULL OR paper_occurrence IS NULL OR paper_level='lot' THEN
+                RAISE EXCEPTION 'Geen eenduidige batchtoepassing voor papieren nalevering' USING ERRCODE='23514';
+            END IF;
+            IF paper_level IS NULL THEN
+                -- Historical bindings recorded no level. Keep their compatibility path.
+                v_reg := start_stap(p_stapcode, v_batch, v_lot, p_pc, p_operator);
+            ELSE
+                paper_attempt := control_recipe_occurrence_start_selection(v_batch,paper_revision,paper_snapshot);
+                v_reg := start_stap_registreer(v_stap.id,v_batch,NULL,p_pc,p_operator,NULL,paper_attempt,paper_snapshot,paper_occurrence);
+            END IF;
+        ELSE
+            v_reg := start_stap(p_stapcode, v_batch, v_lot, p_pc, p_operator);
+        END IF;
+    END IF;
+    UPDATE stapregistratie SET nageleverd_door = p_gebruiker, nageleverd_reden = v_reden, nageleverd_op = clock_timestamp()
+     WHERE id = v_reg;
+
+    -- Waarden, grondstoffen en afronden met het einde van het papier.
+    PERFORM set_config('fabriek.moment', p_eind::text, true);
+    FOR v_w IN SELECT * FROM jsonb_array_elements(coalesce(p_waarden, '[]'::jsonb)) LOOP
+        SELECT id INTO v_veld FROM veld WHERE processtap_id = v_stap.id AND code = v_w ->> 'veldcode' AND actief;
+        IF NOT FOUND THEN RAISE EXCEPTION 'Veld % hoort niet bij stap %', v_w ->> 'veldcode', p_stapcode; END IF;
+        INSERT INTO waarde (stapregistratie_id, veld_id, setting, gemeten, ingevoerd_door)
+        VALUES (v_reg, v_veld, (v_w ->> 'setting')::numeric, (v_w ->> 'gemeten')::numeric, p_operator);
+    END LOOP;
+    FOR v_w IN SELECT * FROM jsonb_array_elements(coalesce(p_grondstoffen, '[]'::jsonb)) LOOP
+        SELECT id INTO v_gs FROM grondstof WHERE code = v_w ->> 'code';
+        IF NOT FOUND THEN RAISE EXCEPTION 'Onbekende grondstof %', v_w ->> 'code'; END IF;
+        INSERT INTO grondstof_gebruik (stapregistratie_id, grondstof_id, partij, hoeveelheid, ingevoerd_door)
+        VALUES (v_reg, v_gs, v_w ->> 'partij', (v_w ->> 'hoeveelheid')::numeric, p_operator);
+    END LOOP;
+    PERFORM rond_stap_af(v_reg, p_operator, p_pc);
+
+    INSERT INTO config_log (tabel, record_id, actie, nieuw)
+    VALUES ('nalevering', v_reg, 'INSERT', jsonb_build_object(
+        'stap', p_stapcode, 'nummer', p_nummer, 'batches', p_batches, 'begin', p_begin, 'eind', p_eind, 'reden', v_reden,
+        'operator', (SELECT naam FROM operator WHERE id = p_operator), 'pc', (SELECT naam FROM pc WHERE id = p_pc)));
+    PERFORM set_config('fabriek.moment', coalesce(v_oud, ''), true);
+    RETURN v_reg;
+END $function$;
 
 COMMIT;

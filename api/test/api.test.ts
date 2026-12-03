@@ -541,6 +541,7 @@ describe("productie van batch tot lot", () => {
     assert.equal(pas.status, 200);
     assert.equal(pas.body.aantal_afwijkingen, 1); // S18.3 poging 1; S1.1 was gecorrigeerd
     assert.equal(pas.body.regels[0].veld, "S18.3");
+    assert.equal(pas.body.regels[0].registration_id, r18.body.id);
     const alleen = await verzoek("GET", "/lots/L-2026-0001/paspoort?alleenAfwijkingen=true", op);
     assert.equal(alleen.body.regels.length, 1);
 
@@ -3437,7 +3438,7 @@ describe("#120.6 gecontroleerde wijzigingen Control Recipe API (D124/C7)", () =>
       const ph=[] as string[];
       for (const [i,code] of [[1,"PH1"],[2,"PH2"]] as const) {
         ph.push(await q("INSERT INTO fabriek.recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES ($1,$2,'operation','phase',$3,$3,$4) RETURNING id",[ver,op,code,i]));
-        await c.query("INSERT INTO fabriek.recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam) VALUES ($1,$2,$3,$4,$5)",[ver,ph[i-1],steps[i-1].id,steps[i-1].code,steps[i-1].naam]);
+        await c.query("INSERT INTO fabriek.recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam,execution_level) VALUES ($1,$2,$3,$4,$5,'batch')",[ver,ph[i-1],steps[i-1].id,steps[i-1].code,steps[i-1].naam]);
       }
       await c.query("INSERT INTO fabriek.recipe_formula(recipe_version_id,reference_quantity,reference_unit,reference_unit_id) VALUES ($1,1000,'kg',$2)",[ver,kg]);
       await c.query("INSERT INTO fabriek.recipe_lot_rule(recipe_version_id,nominal_batch_count,deviation_approval_required) VALUES ($1,4,false)",[ver]);
@@ -3527,6 +3528,36 @@ describe("#120.6 gecontroleerde wijzigingen Control Recipe API (D124/C7)", () =>
     assert.deepEqual((await call("GET","/?open=false",sv)).map((x:any)=>x.status).sort(),["activated","withdrawn"]);
     const {rows:[{n}]}=await beheerDb.query("SELECT count(*)::int AS n FROM fabriek.recipe_parameter_limit l JOIN fabriek.recipe_parameter p ON p.id=l.parameter_id WHERE p.code='DRUK' AND l.lower_value=70");
     assert.ok(n>=1,"Master Recipe ongewijzigd");
+
+    const paperJob = await wp("POST", "/jobs", pl, {
+      work_request_id: r.id, recipe_release_id: rel, planned_quantity: "1000", measurement_unit_id: kg,
+      planned_start: start, planned_end: eind, sequence: 2,
+    }, 201);
+    const paperRelease = await wp("POST", "/releases", sv, {
+      request_id: randomUUID(), job_order_ids: [paperJob.id], expected_released_ids: [paperJob.id],
+      rush: false, reason: null, valid_until: null, password: "demo",
+    });
+    assert.equal(paperRelease.status, "completed", JSON.stringify(paperRelease));
+    const paperBatch = paperRelease.items[0].batchnummer;
+    const transcriber = await login("ploegleider1", "PC-02");
+    const paperChoices = await verzoek("GET", "/nalevering/keuzes", transcriber);
+    assert.equal(paperChoices.status, 200);
+    const paper = await verzoek("POST", "/nalevering", transcriber, {
+      stapcode: steps[0].code, nummer: paperBatch,
+      pc: paperChoices.body.pcs.find((choice: any) => choice.naam === "PC-04").id,
+      operator: paperChoices.body.operators.find((choice: any) => choice.naam === "Operator D").id,
+      begin: new Date(Date.now() - 3000).toISOString(), eind: new Date(Date.now() - 1000).toISOString(),
+      reden: "Fictieve papieren overdracht",
+      waarden: [{ veldcode: "S1.1", setting: 80, gemeten: 81 }, { veldcode: "S1.2", gemeten: 410 }],
+      grondstoffen: [{ code: "GS-A", partij: "LEV-PAPIER-0209", hoeveelheid: 120 }],
+    });
+    assert.equal(paper.status, 201, JSON.stringify(paper.body));
+    assert.deepEqual([paper.body.operator, paper.body.nageleverd_door, paper.body.poging], ["Operator D", "ploegleider1", 1]);
+    const { rows: [paperProof] } = await beheerDb.query(`SELECT s.revision_id, s.id AS snapshot_id, s.procedural_element_id AS occurrence_id
+      FROM fabriek.stapregistratie a JOIN fabriek.control_recipe_step s ON s.id=a.control_recipe_step_id WHERE a.id=$1`, [paper.body.id]);
+    assert.ok(paperProof?.snapshot_id);
+    assert.deepEqual(paper.body.control_recipe.occurrence_identity, paperProof);
+
   });
 });
 

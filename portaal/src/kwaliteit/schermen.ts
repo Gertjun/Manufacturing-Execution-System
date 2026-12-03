@@ -305,6 +305,7 @@ export async function beoordelen() {
 
 // ---------- Paspoorten ----------
 interface Regel {
+  registration_id?: string;
   batch_of_lot: string; stap: string; poging: number; herbewerking_reden: string | null; veld: string; veldnaam: string; eenheid: string | null;
   setting: number | null; gemeten: number; grens_min: number | null; grens_max: number | null; tolerantie: number | null; tolerantie_soort: string | null;
   markering: Markering; gecorrigeerd: boolean; operator: string; pc: string; afgerond_op: string | null; decimalen?: number | null;
@@ -349,7 +350,7 @@ function metingKnop(lotnummer: string, r: Regel, kolommen: number): Node {
     rij.after(h("tr", { class: "meting-detail" }, vak));
     knop.setAttribute("aria-expanded", "true");
     try {
-      const m = await haal<MetingDetail>(`/lots/${encodeURIComponent(lotnummer)}/meting${qs({ nummer: r.batch_of_lot, stap: r.stap, poging: r.poging, veld: r.veld })}`);
+      const m = await haal<MetingDetail>(`/lots/${encodeURIComponent(lotnummer)}/meting${qs({ nummer: r.batch_of_lot, stap: r.stap, poging: r.poging, veld: r.veld, registration_id: r.registration_id })}`);
       vak.replaceChildren(metingDetail(m));
     } catch (e) { vak.replaceChildren(h("p", { class: "leeg" }, (e as Error).message)); }
   });

@@ -15048,6 +15048,10 @@
                           "afgerond_op"
                         ],
                         "properties": {
+                          "registration_id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
                           "batch_of_lot": {
                             "type": "string"
                           },
@@ -25240,6 +25244,10 @@
                           "afgerond_op"
                         ],
                         "properties": {
+                          "registration_id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
                           "batch_of_lot": {
                             "type": "string"
                           },
