@@ -1,4 +1,8 @@
 import unittest
+import hashlib
+import tempfile
+from pathlib import Path
+from tools.naming_inventory import inventory, review_dynamic
 
 from tools.contract_inventory import compare_specs, normalize_path, operations, source_routes, validate_registry, reviewed_resource_dispatch
 
@@ -48,6 +52,35 @@ class ContractInventoryTest(unittest.TestCase):
         self.assertEqual(rows[1]["binding"],"reviewed_static_dispatch")
         self.assertEqual(reviewed_resource_dispatch(text.replace('["assets","asset"]','["assets","unknown"]'),{"resource_class_create"}),[])
         self.assertEqual(reviewed_resource_dispatch(text.replace('resource_"+fn','resource_"+client'),{"resource_class_create"}),[])
+
+
+
+    def test_dynamic_review_stales_on_changed_file_or_new_location(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            text="SELECT to_regclass('fabriek.x')"
+            (root/"x.sql").write_text(text)
+            reg={"categories":{"acl":"review"},"files":[{"path":"x.sql","sha256":hashlib.sha256(text.encode()).hexdigest(),"lines":[1],"kind":"acl"}]}
+            result=review_dynamic(reg,[{"path":"x.sql","line":1}],root,{"x.sql":text})
+            self.assertEqual(result["counts"],{"acl_catalog_probe":1})
+            self.assertEqual(result["review_required"],0)
+            self.assertEqual(review_dynamic(reg,[{"path":"x.sql","line":2}],root,{"x.sql":text})["review_required"],1)
+            (root/"x.sql").write_text(text+" ")
+            self.assertEqual(review_dynamic(reg,[{"path":"x.sql","line":1}],root,{"x.sql":text+" "})["review_required"],1)
+
+    def test_inventory_does_not_authorize_proposals_or_unreviewed_names(self):
+        cat={"relations":[{"name":"old","kind":"r"},{"name":"existing","kind":"r"}],
+             "routines":[{"name":"f","identity":"fabriek.f()"}],
+             "columns":[{"relation":"old","name":"id","type":"uuid"}]}
+        dep={"routines":[{"identity":"fabriek.f()","classification":"unresolved"}]}
+        mapping={"schema_version":207,"approval":"not_approved","relations":[{"name":"old","proposed":"new","disposition":"proposal_only"}],"routines":[],"protected_contracts":[]}
+        result=inventory(cat,dep,{"identifier_hits":{}},mapping,207)
+        self.assertEqual(result["counts"],{"table":2,"routine":1,"column":1})
+        self.assertEqual(result["status_counts"],{"inventory_only":3,"proposal_only":1})
+        self.assertFalse(any(r["rename_authorized"] for r in result["rows"]))
+        mapping["relations"][0]["proposed"]="existing"
+        with self.assertRaises(ValueError):
+            inventory(cat,dep,{"identifier_hits":{}},mapping,207)
 
 
 if __name__=="__main__":

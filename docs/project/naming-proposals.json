@@ -1,0 +1,406 @@
+{
+  "format": 1,
+  "decision": "D137",
+  "source_head": "2d6f9228ee51d9ed300b182186ababa0832515d1",
+  "schema_version": 207,
+  "approval": "not_approved",
+  "relations": [
+    {
+      "name": "batch_besluit",
+      "proposed": "batch_decision",
+      "domain": "quality",
+      "limitation": "Legacy batch decision is not a new inspection decision.",
+      "disposition": "proposal_only"
+    },
+    {
+      "name": "capaciteit_afwijking",
+      "proposed": "capacity_deviation",
+      "domain": "planning",
+      "limitation": "Legacy schedule capacity exception.",
+      "disposition": "proposal_only"
+    },
+    {
+      "name": "capaciteit_stap",
+      "proposed": "step_capacity",
+      "domain": "planning",
+      "limitation": "Legacy step capacity, not equipment_capacity.",
+      "disposition": "proposal_only"
+    },
+    {
+      "name": "certificaat",
+      "proposed": "certificate",
+      "domain": "quality",
+      "limitation": "Preserve signed certificate content and numbering.",
+      "disposition": "proposal_only"
+    },
+    {
+      "name": "config_log",
+      "proposed": "configuration_audit_log",
+      "domain": "audit",
+      "limitation": "Historical table/column strings and JSONB must remain immutable.",
+      "disposition": "proposal_only"
+    },
+    {
+      "name": "gebruiker",
+      "proposed": "user_account",
+      "domain": "authorization",
+      "limitation": "Account is not operator/person identity.",
+      "disposition": "proposal_only"
+    },
+    {
+      "name": "geweigerde_invoer",
+      "proposed": "rejected_input",
+      "domain": "execution",
+      "limitation": "Not the separate execution_input_case workflow.",
+      "disposition": "proposal_only"
+    },
+    {
+      "name": "grondstof",
+      "proposed": "raw_material",
+      "domain": "material",
+      "limitation": "Legacy raw material distinct from material_definition revisions.",
+      "disposition": "proposal_only"
+    },
+    {
+      "name": "grondstof_gebruik",
+      "proposed": "material_consumption",
+      "domain": "execution",
+      "limitation": "Preserve lot/party and correction chain.",
+      "disposition": "proposal_only"
+    },
+    {
+      "name": "herbewerking",
+      "proposed": "rework",
+      "domain": "execution",
+      "limitation": "Legacy rework identity, not generic phase retry.",
+      "disposition": "proposal_only"
+    },
+    {
+      "name": "inlogpoging",
+      "proposed": "login_attempt",
+      "domain": "authorization",
+      "limitation": "Preserve login lockout and maintenance.",
+      "disposition": "proposal_only"
+    },
+    {
+      "name": "instelling",
+      "proposed": "setting",
+      "domain": "configuration",
+      "limitation": "Persisted key values retain meaning.",
+      "disposition": "proposal_only"
+    },
+    {
+      "name": "invoerconflict",
+      "proposed": "input_conflict",
+      "domain": "execution",
+      "limitation": "Preserve original device input and resolution.",
+      "disposition": "proposal_only"
+    },
+    {
+      "name": "keuring",
+      "proposed": "quality_inspection",
+      "domain": "quality",
+      "limitation": "Separate quality object, not machine SPC.",
+      "disposition": "proposal_only"
+    },
+    {
+      "name": "lot_voorstel",
+      "proposed": "lot_proposal",
+      "domain": "planning",
+      "limitation": "Closed legacy creation; existing proposals retain cancellation.",
+      "disposition": "proposal_only"
+    },
+    {
+      "name": "lot_voorstel_batch",
+      "proposed": "lot_proposal_batch",
+      "domain": "planning",
+      "limitation": "Historical proposal membership.",
+      "disposition": "proposal_only"
+    },
+    {
+      "name": "melding",
+      "proposed": "notification",
+      "domain": "operations",
+      "limitation": "Preserve notification codes and recipients.",
+      "disposition": "proposal_only"
+    },
+    {
+      "name": "melding_gelezen",
+      "proposed": "notification_read",
+      "domain": "operations",
+      "limitation": "Read receipts and account identity.",
+      "disposition": "proposal_only"
+    },
+    {
+      "name": "onderhoud_log",
+      "proposed": "maintenance_log",
+      "domain": "recovery",
+      "limitation": "Backup/restore tooling and historical logs.",
+      "disposition": "proposal_only"
+    },
+    {
+      "name": "overdracht",
+      "proposed": "shift_handover",
+      "domain": "operations",
+      "limitation": "Preserve local calendar and shift identity.",
+      "disposition": "proposal_only"
+    },
+    {
+      "name": "pc",
+      "proposed": "workstation",
+      "domain": "resources",
+      "limitation": "Workstation is distinct from equipment.",
+      "disposition": "proposal_only"
+    },
+    {
+      "name": "pc_stap",
+      "proposed": "workstation_step",
+      "domain": "resources",
+      "limitation": "Legacy selection mapping, distinct from equipment_workstation.",
+      "disposition": "proposal_only"
+    },
+    {
+      "name": "ploeg",
+      "proposed": "shift",
+      "domain": "operations",
+      "limitation": "Check shift versus crew terminology before approval.",
+      "disposition": "proposal_only"
+    },
+    {
+      "name": "processtap",
+      "proposed": "process_step",
+      "domain": "execution",
+      "limitation": "Legacy process step not ISA-88 procedural element.",
+      "disposition": "proposal_only"
+    },
+    {
+      "name": "product_stap",
+      "proposed": "product_step",
+      "domain": "recipe",
+      "limitation": "Legacy route mapping, not master recipe binding.",
+      "disposition": "proposal_only"
+    },
+    {
+      "name": "rooster",
+      "proposed": "shift_roster",
+      "domain": "operations",
+      "limitation": "Preserve roster algorithm.",
+      "disposition": "proposal_only"
+    },
+    {
+      "name": "rooster_ploeg",
+      "proposed": "roster_shift",
+      "domain": "operations",
+      "limitation": "Check crew versus shift, cycle anchor immutable.",
+      "disposition": "proposal_only"
+    },
+    {
+      "name": "schema_versie",
+      "proposed": "schema_version",
+      "domain": "recovery",
+      "limitation": "Retain current registry interface until explicit migration protocol.",
+      "disposition": "retain_compatibility_interface"
+    },
+    {
+      "name": "specificatie",
+      "proposed": "specification",
+      "domain": "quality",
+      "limitation": "Legacy product specification, not recipe parameter limit.",
+      "disposition": "proposal_only"
+    },
+    {
+      "name": "specificatie_regel",
+      "proposed": "specification_rule",
+      "domain": "quality",
+      "limitation": "Legacy field limits distinct from recipe specification link.",
+      "disposition": "proposal_only"
+    },
+    {
+      "name": "stap_grondstof",
+      "proposed": "step_material_requirement",
+      "domain": "recipe",
+      "limitation": "Legacy requirement, not recipe_material_requirement.",
+      "disposition": "proposal_only"
+    },
+    {
+      "name": "stapplanning",
+      "proposed": "step_schedule",
+      "domain": "planning",
+      "limitation": "Legacy schedule not work_schedule.",
+      "disposition": "proposal_only"
+    },
+    {
+      "name": "stapregistratie",
+      "proposed": "step_registration",
+      "domain": "execution",
+      "limitation": "Preserve existing registration UUIDs and occurrence attempts.",
+      "disposition": "proposal_only"
+    },
+    {
+      "name": "stilstand",
+      "proposed": "downtime",
+      "domain": "resources",
+      "limitation": "Preserve equipment identity and timestamps.",
+      "disposition": "proposal_only"
+    },
+    {
+      "name": "stilstand_oorzaak",
+      "proposed": "downtime_reason",
+      "domain": "resources",
+      "limitation": "Preserve reason codes.",
+      "disposition": "proposal_only"
+    },
+    {
+      "name": "terugmelding",
+      "proposed": "feedback",
+      "domain": "operations",
+      "limitation": "Preserve status and actor.",
+      "disposition": "proposal_only"
+    },
+    {
+      "name": "veld",
+      "proposed": "measurement_field",
+      "domain": "execution",
+      "limitation": "Legacy field metadata not recipe_parameter.",
+      "disposition": "proposal_only"
+    },
+    {
+      "name": "veld_product",
+      "proposed": "product_measurement_field",
+      "domain": "execution",
+      "limitation": "Product-level legacy field override.",
+      "disposition": "proposal_only"
+    },
+    {
+      "name": "waarde",
+      "proposed": "measurement_value",
+      "domain": "execution",
+      "limitation": "Preserve correction chain, captured limits and exact measurement identity.",
+      "disposition": "proposal_only"
+    },
+    {
+      "name": "capaciteit_route",
+      "proposed": "route_capacity",
+      "domain": "planning",
+      "limitation": "Legacy view; consumer contract.",
+      "disposition": "proposal_only"
+    },
+    {
+      "name": "grondstof_gebruik_actueel",
+      "proposed": "current_material_consumption",
+      "domain": "execution",
+      "limitation": "Current projection, preserve exact semantics.",
+      "disposition": "proposal_only"
+    },
+    {
+      "name": "herbewerking_stand",
+      "proposed": "rework_state",
+      "domain": "execution",
+      "limitation": "Legacy view; exact rework state.",
+      "disposition": "proposal_only"
+    },
+    {
+      "name": "lotpaspoort",
+      "proposed": "lot_passport",
+      "domain": "quality",
+      "limitation": "Export and traceability contract.",
+      "disposition": "proposal_only"
+    },
+    {
+      "name": "route_grenzen",
+      "proposed": "route_limits",
+      "domain": "recipe",
+      "limitation": "Legacy route limits not CR snapshot limits.",
+      "disposition": "proposal_only"
+    },
+    {
+      "name": "waarde_actueel",
+      "proposed": "current_measurement_value",
+      "domain": "execution",
+      "limitation": "Current projection, preserve correction chain.",
+      "disposition": "proposal_only"
+    }
+  ],
+  "routines": [
+    {
+      "name": "start_stap",
+      "proposed": "legacy_step_start_internal",
+      "domain": "execution",
+      "limitation": "Retain wrapper behavior and occurrence gate.",
+      "disposition": "proposal_only"
+    },
+    {
+      "name": "rond_stap_af",
+      "proposed": "legacy_step_complete_internal",
+      "domain": "execution",
+      "limitation": "Preserve completion and attempt semantics.",
+      "disposition": "proposal_only"
+    },
+    {
+      "name": "maak_lot",
+      "proposed": "legacy_lot_create_internal",
+      "domain": "execution",
+      "limitation": "Preserve lot release and composition gate.",
+      "disposition": "proposal_only"
+    },
+    {
+      "name": "lever_stap_na",
+      "proposed": "legacy_paper_entry_internal",
+      "domain": "execution",
+      "limitation": "Preserve paper-entry history and actor.",
+      "disposition": "proposal_only"
+    },
+    {
+      "name": "plan_batches",
+      "proposed": "legacy_plan_batches_internal",
+      "domain": "planning",
+      "limitation": "Do not reopen retired creation path.",
+      "disposition": "proposal_only"
+    },
+    {
+      "name": "bewaar_lot_voorstel",
+      "proposed": "legacy_save_lot_proposal_internal",
+      "domain": "planning",
+      "limitation": "Do not reopen retired creation path.",
+      "disposition": "proposal_only"
+    },
+    {
+      "name": "controleer_login",
+      "proposed": "legacy_check_login",
+      "domain": "authorization",
+      "limitation": "Owner/migration compatibility only; no removal.",
+      "disposition": "retain_compatibility_interface"
+    },
+    {
+      "name": "wachtwoord_hash",
+      "proposed": "password_hash",
+      "domain": "authorization",
+      "limitation": "Existing callers and hash behavior; never change password hashes.",
+      "disposition": "proposal_only"
+    },
+    {
+      "name": "recipe_release_closed_guard",
+      "proposed": null,
+      "domain": "recipe",
+      "limitation": "Historical guard with replaced triggers; retain pending upgrade review.",
+      "disposition": "retain_compatibility_interface"
+    },
+    {
+      "name": "control_recipe_markering",
+      "proposed": "control_recipe_value_classification",
+      "domain": "execution",
+      "limitation": "Preserve marker values and client semantics.",
+      "disposition": "proposal_only"
+    }
+  ],
+  "protected_contracts": [
+    "db historical migrations",
+    "existing process/business codes",
+    "audit evidence and historical names",
+    "API route/payload names",
+    "IndexedDB keys/statuses/headers",
+    "schema_versie registry",
+    "roles and permissions"
+  ],
+  "scope": "First semantic name proposals; all other identifiers inventoried, not certified English."
+}

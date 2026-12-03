@@ -8,6 +8,11 @@ import re
 import subprocess
 from pathlib import Path
 
+if __package__:
+    from .naming_inventory import review_dynamic, inventory
+else:
+    from naming_inventory import review_dynamic, inventory
+
 ROOT = Path(__file__).resolve().parents[1]
 METHODS = {"get","post","put","patch","delete","head","options","trace"}
 PREFIX = re.compile(r'import\s+(\w+)\s+from\s+["\']\./routes/([^"\']+)\.js["\']')
@@ -145,7 +150,7 @@ def load_sources(root):
             continue
         if Path(path).suffix not in (".ts",".js",".mjs",".sql",".sh",".py",".bat"):
             continue
-        if path.startswith(("tools/database_","tools/routine_dependencies","tools/fixture_evidence","tools/contract_inventory","tests/test_database_catalog","tests/test_contract_inventory")):
+        if path.startswith(("tools/database_","tools/routine_dependencies","tools/fixture_evidence","tools/contract_inventory","tools/naming_inventory","tests/test_database_catalog","tests/test_contract_inventory")):
             continue
         result[path]=(root/path).read_text(encoding="utf-8")
     return result
@@ -209,6 +214,10 @@ def main():
                                          else "single_source_candidate") if len(matches)==1 else "unresolved"})
     findings=validate_registry(registry,sources,generated)
     scans=scan(sources)
+    dynamic=review_dynamic(json.loads((ROOT/"docs/project/dynamic-sql-review.json").read_text()), scans["dynamic_sql_candidates"], ROOT, sources)
+    naming=inventory(catalog,json.loads((args.output/"routine-dependencies.json").read_text()),json.loads((args.output/"source-dependencies.json").read_text()),json.loads((ROOT/"docs/project/naming-proposals.json").read_text()),json.loads(args.catalog.read_text())["metadata"]["schema_version"])
+    (args.output/"dynamic-sql-review.json").write_text(json.dumps(dynamic,indent=2,ensure_ascii=False)+"\n")
+    (args.output/"naming-inventory.json").write_text(json.dumps(naming,indent=2,ensure_ascii=False)+"\n")
     report={"openapi_comparison":compare_specs(committed,generated),
             "operations":mapped,"registered_source_modules":modules,
             "source_routes_without_generated_operation":[r for r in routes if r["operation"] not in ops],
@@ -218,7 +227,9 @@ def main():
     args.output.mkdir(parents=True,exist_ok=True)
     (args.output/"contract-inventory.json").write_text(json.dumps(report,indent=2,ensure_ascii=False)+"\n")
     (args.output/"openapi-generated.json").write_text(json.dumps(generated,indent=2,ensure_ascii=False)+"\n")
-    summary={"openapi_comparison":report["openapi_comparison"],
+    summary={"dynamic_review":{k:v for k,v in dynamic.items() if k!="rows"},
+             "naming_inventory":{k:v for k,v in naming.items() if k!="rows"},
+             "openapi_comparison":report["openapi_comparison"],
              "mapping_counts":dict(collections.Counter(m["mapping_status"] for m in mapped)),
              "registered_source_modules":len(modules),
              "source_routes_without_generated_operation":len(report["source_routes_without_generated_operation"]),
@@ -227,6 +238,8 @@ def main():
              "dynamic_sql_candidates":len(scans["dynamic_sql_candidates"])}
     (args.output/"contract-summary.json").write_text(json.dumps(summary,indent=2,ensure_ascii=False)+"\n")
     print(json.dumps(summary,indent=2,ensure_ascii=False))
+    if dynamic["review_required"] or dynamic["missing_reviewed_candidates"]:
+        raise SystemExit("Dynamic SQL candidate review stale or incomplete")
     if any(f["missing"] for f in findings):
         raise SystemExit("Durable contract anchors changed; review required")
 

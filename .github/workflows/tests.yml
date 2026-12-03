@@ -749,7 +749,7 @@ jobs:
           python3 tests/test_schema_preflight.py
           python3 tools/schema_preflight.py
           python3 -m pip install --quiet 'psycopg[binary]'
-          python3 -m py_compile tools/database_catalog.py tools/database_integrity.py tools/fixture_evidence.py tools/routine_dependencies.py tools/contract_inventory.py
+          python3 -m py_compile tools/database_catalog.py tools/database_integrity.py tools/fixture_evidence.py tools/routine_dependencies.py tools/contract_inventory.py tools/naming_inventory.py
           python3 -m unittest discover -s tests -p test_database_catalog.py
           python3 -m unittest discover -s tests -p test_contract_inventory.py
       - name: Catalogus en fictieve recordintegriteit

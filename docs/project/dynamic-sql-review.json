@@ -1,0 +1,547 @@
+{
+  "format": 1,
+  "source_head": "2d6f9228ee51d9ed300b182186ababa0832515d1",
+  "source_run": 47046605854,
+  "proof_boundary": "Hash-bound reviewed lexical candidate categories only; no runtime target closure or injection proof.",
+  "categories": {
+    "helper": "Forwarded SQL; caller provenance still needs full closure.",
+    "api_mixed": "Review specific identifier allowlists and fixed SQL fragments; preserve schema fields.",
+    "static_fragment": "Source-defined SQL fragment or fixed variable; no runtime binding proof.",
+    "acl": "Privilege reset, exact signature probes and catalog-driven revocations; preserve effective ACL and both legacy/current roles.",
+    "test_helper": "Test-only SQL forwarding; callers and fixture assertions still need review.",
+    "test_sql": "Fixture SQL or helper/concurrency call; not a production dynamic target.",
+    "test_acl": "Tests load rights script; preserve legacy/current privilege controls.",
+    "upgrade_test": "Historical catalog identity/column ordering or rollback assertion; preserve historical upgrade.",
+    "package_test": "Package SQL input or catalog presence check; preserve package upgrade behavior.",
+    "compatibility_probe": "Exact legacy existence/signature check; do not rename before compatibility transition.",
+    "finite_security_dispatch": "Finite server/tool SQL branches with explicit parameter values; preserve personal confirmation and role boundaries.",
+    "restore": "Restore database identifiers or rights file; preserve backup and fallback.",
+    "sql_loader": "SQL file loading helper, not a proven dynamic identifier.",
+    "migration": "Migration loader or catalog probe; preserve registry and old upgrade path.",
+    "catalog_driven_fixture": "Catalog-driven timestamp update; retain exceptions and historical audit keys.",
+    "package_bootstrap": "Local package SQL loading/DB identifier construction; validate identifier provenance before migration.",
+    "generator_helper": "Fixture generator SQL forwarding; full callers still open."
+  },
+  "files": [
+    {
+      "path": "api/src/db.ts",
+      "sha256": "c688a0643d693b2c640948d732d1dc2161bd5af38372a85b798084eba63468f3",
+      "lines": [
+        42
+      ],
+      "kind": "helper"
+    },
+    {
+      "path": "api/src/routes/beheer.ts",
+      "sha256": "20205540f68523b325b8f3f643a31c73e3975ac11a9675c3562300c09a4606fc",
+      "lines": [
+        100,
+        284,
+        507,
+        569,
+        593
+      ],
+      "kind": "api_mixed"
+    },
+    {
+      "path": "api/src/routes/controlRecipeChanges.ts",
+      "sha256": "1f5d89ecdc35a2c6b19a7f5c3ece904dfd26d2b962e192943f1b31b5f00efcab",
+      "lines": [
+        34
+      ],
+      "kind": "helper"
+    },
+    {
+      "path": "api/src/routes/meldingen.ts",
+      "sha256": "5c841a4852a7b6c557e9f610ef0aa9c18e63044a9fdb6a80e67ffd43c138826e",
+      "lines": [
+        76
+      ],
+      "kind": "static_fragment"
+    },
+    {
+      "path": "api/src/routes/planning.ts",
+      "sha256": "435c80f82df346bf8567314a80b8b52d569230fadac158e5ae653e633dd2f0ae",
+      "lines": [
+        305,
+        458,
+        772,
+        863
+      ],
+      "kind": "api_mixed"
+    },
+    {
+      "path": "api/src/routes/recipes.ts",
+      "sha256": "8b08f91cfa6c82be9a0ea69fea24e9bd6cf1957197e096c5868561fb6f8acb1a",
+      "lines": [
+        370,
+        492,
+        765
+      ],
+      "kind": "static_fragment"
+    },
+    {
+      "path": "api/src/routes/workPlanning.ts",
+      "sha256": "d6f1f5f4cf2db5306c430ba73bce1e5387ae24f9f004e0444564c36eba3239a5",
+      "lines": [
+        54
+      ],
+      "kind": "helper"
+    },
+    {
+      "path": "db/rechten.sql",
+      "sha256": "73b19a49c83ede781bf4a63e654d8fa803ff9c3ff2c7a60e7836e9ebcf22ff39",
+      "lines": [
+        12,
+        52,
+        53,
+        54,
+        55,
+        61,
+        79,
+        86,
+        89,
+        92,
+        95,
+        104,
+        188,
+        190,
+        211,
+        212,
+        215,
+        229,
+        232,
+        243,
+        246,
+        247,
+        248,
+        261,
+        265,
+        275,
+        278,
+        281,
+        295,
+        296,
+        298,
+        309,
+        312,
+        313,
+        315,
+        326,
+        330,
+        339,
+        343,
+        352,
+        355,
+        364,
+        367,
+        377,
+        381,
+        390,
+        393,
+        402,
+        405,
+        414,
+        417,
+        426,
+        429,
+        465,
+        466,
+        473,
+        489,
+        490,
+        491,
+        493,
+        508,
+        510,
+        511,
+        513,
+        516,
+        530,
+        531,
+        532,
+        536,
+        538,
+        541,
+        543,
+        558,
+        560,
+        561,
+        563,
+        566,
+        568,
+        580,
+        583,
+        584,
+        585,
+        595,
+        598,
+        599,
+        600,
+        616,
+        617
+      ],
+      "kind": "acl"
+    },
+    {
+      "path": "invoer/e2e/flow.mjs",
+      "sha256": "d38186346738a2fca2b1da097cee56576825036e36b12f1e74d8e8fd934e74e1",
+      "lines": [
+        32
+      ],
+      "kind": "test_helper"
+    },
+    {
+      "path": "portaal/e2e/beheer.mjs",
+      "sha256": "570d58cbedd1a69546689587c29f704cd55343e962ccffc58b31bf8d07722a89",
+      "lines": [
+        33
+      ],
+      "kind": "test_helper"
+    },
+    {
+      "path": "portaal/e2e/certificaat.mjs",
+      "sha256": "6b2240772d7ed08256d51c13f01a97bdb0a2ee5eee81c662912303dde39ae6ca",
+      "lines": [
+        23
+      ],
+      "kind": "test_helper"
+    },
+    {
+      "path": "portaal/e2e/excel.mjs",
+      "sha256": "cf5b9298728ad66edc9804150371a98fdc4cc4a0e0b7265fe64962a7d5b9ca6d",
+      "lines": [
+        23
+      ],
+      "kind": "test_helper"
+    },
+    {
+      "path": "portaal/e2e/grondstoffen.mjs",
+      "sha256": "2044e61bdcb719fe3b767f1075b7c468739447f54d6f96784c2278e001022b0c",
+      "lines": [
+        23
+      ],
+      "kind": "test_helper"
+    },
+    {
+      "path": "portaal/e2e/meldingen.mjs",
+      "sha256": "800c0ba5ffa2afa8285bf905100832489db7ab4ae1796ce37805f42ad3525223",
+      "lines": [
+        23
+      ],
+      "kind": "test_helper"
+    },
+    {
+      "path": "portaal/e2e/planning.mjs",
+      "sha256": "b9e3fe441610029a50642eb2ecf14442e9f78e68d9a1fa9092c0ea131e4dcb29",
+      "lines": [
+        26
+      ],
+      "kind": "test_helper"
+    },
+    {
+      "path": "portaal/e2e/portaal.mjs",
+      "sha256": "5e38a49de2e095915f540213645dfc95cfa9ba5ad888ee1c960ac144a78e9a30",
+      "lines": [
+        32
+      ],
+      "kind": "test_helper"
+    },
+    {
+      "path": "portaal/e2e/productie.mjs",
+      "sha256": "e0aff78568cfc4ea8c3a1ca420a0c3ff2f58fa9845f9772addffe2f54f4ce9a2",
+      "lines": [
+        31
+      ],
+      "kind": "test_helper"
+    },
+    {
+      "path": "portaal/e2e/regelkaarten.mjs",
+      "sha256": "1f9ad33ee7b87704b4b105ae11a56271c7b6bda8240bd55bb4f22aa0e26e026f",
+      "lines": [
+        23
+      ],
+      "kind": "test_helper"
+    },
+    {
+      "path": "portaal/e2e/sjabloon.mjs",
+      "sha256": "3f4cfa7bfe9014090c4252ea715b90acdf4cadf9d99b4b0f93f7fcfc0d8494d6",
+      "lines": [
+        23
+      ],
+      "kind": "test_helper"
+    },
+    {
+      "path": "portaal/e2e/specificaties.mjs",
+      "sha256": "bbcdfd58764123aafbda494bd6b5c5942b7497e70b49160642c956d1b78a1847",
+      "lines": [
+        24
+      ],
+      "kind": "test_helper"
+    },
+    {
+      "path": "portaal/e2e/wandscherm.mjs",
+      "sha256": "656075aab542e87b11de7c148432733d1f29416d04d5b50cbf85fb966753832a",
+      "lines": [
+        25
+      ],
+      "kind": "test_helper"
+    },
+    {
+      "path": "tests/db_authorization_group.py",
+      "sha256": "c1d882897b3ad0299ad7c5fd7ac9683bc6bf42a12bf84b894f222ee2e4cd001d",
+      "lines": [
+        298
+      ],
+      "kind": "test_acl"
+    },
+    {
+      "path": "tests/db_security_group.py",
+      "sha256": "77e827e2bbd49aebcac6215f4f1d465dcba8fd0d72c3bde9a97b332b4e8caf46",
+      "lines": [
+        23,
+        32
+      ],
+      "kind": "test_acl"
+    },
+    {
+      "path": "tests/test_historische_upgrade.sh",
+      "sha256": "0f53f35b7a63e2412d0f311303c30731dedab22a07bb2db3984b89d38b48c39f",
+      "lines": [
+        33,
+        143
+      ],
+      "kind": "upgrade_test"
+    },
+    {
+      "path": "tests/test_laptoppakket.sh",
+      "sha256": "be05e5950c041aa76771ed89dcc7078d3a026737e851631b266fa9f81b657456",
+      "lines": [
+        127,
+        208
+      ],
+      "kind": "package_test"
+    },
+    {
+      "path": "tests/test_regels.py",
+      "sha256": "f815e3d3800eb110a7b22012855f2bf0ac410fe18cdc2492205043509273bc76",
+      "lines": [
+        56,
+        63,
+        389,
+        1382,
+        1383,
+        1438,
+        1439,
+        1440,
+        1441,
+        1503,
+        1504,
+        1506,
+        1507,
+        1544,
+        1546,
+        1548,
+        1549,
+        1558,
+        1597,
+        1598,
+        1599,
+        1600,
+        1605,
+        1606,
+        2011,
+        2013,
+        2020,
+        2523,
+        2587,
+        2591,
+        2928,
+        2932,
+        2936,
+        3052,
+        3103,
+        3188,
+        3194,
+        3197,
+        3230,
+        3337,
+        3342,
+        3391,
+        3493,
+        3499,
+        3532,
+        3540,
+        3582,
+        3587,
+        3595,
+        4420,
+        4423,
+        4448,
+        4457,
+        5820,
+        5885,
+        5915,
+        5918,
+        5926,
+        5937,
+        5940,
+        5949,
+        5970,
+        5973,
+        5982,
+        5985,
+        5989,
+        6013,
+        6016,
+        6024,
+        6042,
+        6054,
+        6342,
+        6343,
+        6681,
+        6687
+      ],
+      "kind": "test_sql"
+    },
+    {
+      "path": "tests/test_tools.sh",
+      "sha256": "4c2cbd7341f4b74a98b9a0d447cc25e39d8d40f0d8d7ead7641ef5290c78b23b",
+      "lines": [
+        131
+      ],
+      "kind": "upgrade_test"
+    },
+    {
+      "path": "tools/backup.mjs",
+      "sha256": "6e845d910bd4addc4c13e3a0d2ddcc3153d5ca881ac6bcf375850c98b354ebe0",
+      "lines": [
+        59,
+        63
+      ],
+      "kind": "compatibility_probe"
+    },
+    {
+      "path": "tools/beheerder.mjs",
+      "sha256": "23a8ac95acb799b415ad24af4c03cb483ac4cd32ed483d6025034dcd5cd88496",
+      "lines": [
+        202,
+        319
+      ],
+      "kind": "finite_security_dispatch"
+    },
+    {
+      "path": "tools/herstel.mjs",
+      "sha256": "5e448171d12ee46f35af5908150e949e4f2910cc84f29f01a35335f897b358f8",
+      "lines": [
+        15,
+        55,
+        76,
+        126,
+        139,
+        151
+      ],
+      "kind": "restore"
+    },
+    {
+      "path": "tools/lib.mjs",
+      "sha256": "2c33d866f1b14e26233a2d85ff1513ca840e9326ce924ca586900d53370b5f82",
+      "lines": [
+        115
+      ],
+      "kind": "sql_loader"
+    },
+    {
+      "path": "tools/migreer.mjs",
+      "sha256": "5d9e481e2aa8ea1d1d56e81f0468a6c9268818b162e0497ddee0988a785607ed",
+      "lines": [
+        19,
+        39,
+        46,
+        87,
+        117,
+        133
+      ],
+      "kind": "migration"
+    },
+    {
+      "path": "tools/pakket/naar_nu.sql",
+      "sha256": "592166b958c5082d622159b58daeeef446124e24f745cd1078c1a8bd939493e6",
+      "lines": [
+        14,
+        25,
+        32
+      ],
+      "kind": "catalog_driven_fixture"
+    },
+    {
+      "path": "tools/pakket/opstarten.mjs",
+      "sha256": "683bd993ccbd2ebb2e33ea4dda86514e793ae0786f009ea61d5a271127b12bfe",
+      "lines": [
+        196,
+        291,
+        306,
+        307,
+        312,
+        317,
+        327,
+        329,
+        335,
+        342,
+        349,
+        368,
+        422
+      ],
+      "kind": "package_bootstrap"
+    },
+    {
+      "path": "tools/security.mjs",
+      "sha256": "1a1252685c524dcc13fb295785193f77aabe9902e42afaae1544e2664ddce70a",
+      "lines": [
+        30,
+        56
+      ],
+      "kind": "finite_security_dispatch"
+    },
+    {
+      "path": "tools/start-server.mjs",
+      "sha256": "cb3a763e928b9ff050ebabe4157b4726898b890a202280e0e5c8a7f1e78838c3",
+      "lines": [
+        26
+      ],
+      "kind": "compatibility_probe"
+    },
+    {
+      "path": "tools/testdata/kern.ts",
+      "sha256": "baa9ba4290c354563683db2f7184d9c6062c37e0b42502ff9d3a7fea2b82205a",
+      "lines": [
+        100
+      ],
+      "kind": "catalog_driven_fixture"
+    },
+    {
+      "path": "tools/testdata/recept.ts",
+      "sha256": "0f9c5fbe9d83bcfa9644bcc6f448dde9ff0d035e591be50a33e8948176aa8884",
+      "lines": [
+        32
+      ],
+      "kind": "generator_helper"
+    },
+    {
+      "path": "tools/testdata/stam.ts",
+      "sha256": "8ee32ccafa7c32ef9537def309f0c2d3d10dd964c8db8f6b1177f29801f933de",
+      "lines": [
+        18
+      ],
+      "kind": "generator_helper"
+    },
+    {
+      "path": "tools/testdata/vergelijk.ts",
+      "sha256": "5776b8fd7d182de2529747c093dc065ab4cd7cd6492520fea11c4b304c09b917",
+      "lines": [
+        12
+      ],
+      "kind": "generator_helper"
+    }
+  ]
+}
