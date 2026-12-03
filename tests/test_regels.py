@@ -6470,6 +6470,54 @@ def main(group="full"):
                   ==[(str(o),str(b)) for o,b,s in lot_occurrences214]
                   and [(p["occurrence_id"],p["source_step_id"]) for p in cr214["lot_steps"]]
                   ==[(str(o),str(s)) for o,b,s in lot_occurrences214])
+            # 0217: isolated partial semantic proof, not a released operational lot.
+            requirements217="SELECT lot_procedure_requirements(%s::uuid,%s::uuid)"
+            compare217="SELECT lot_procedure_requirements_compare(%s::uuid,%s::uuid,%s::uuid)"
+            check("WP5.3 0217 internal requirements have no app grant",
+                  not any(val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+sig,))
+                          for sig in ("lot_procedure_requirements(uuid,uuid)","lot_procedure_requirements_compare(uuid,uuid,uuid)")))
+            check("WP5.3 0217 missing revision never matches",
+                  val(compare217,(rel,rel,None))["status"]=="unproven_source")
+            con.execute("SAVEPOINT requirements217")
+            try:
+                con.execute("SET LOCAL session_replication_role = replica")
+                con.execute("""INSERT INTO recipe_instruction(recipe_version_id,procedural_element_id,code,position,instruction_text,confirmation_required)
+                               VALUES (%s,%s,'LOT-I217',1,'Fictieve lotinstructie',true)""",(ver,lot_occurrences214[0][0]))
+                con.execute("""UPDATE control_recipe_revision SET instructions=instructions||jsonb_build_array(
+                               jsonb_build_object('code','LOT-I217','element_code','LOT_FORM_214','position',1,'text','Fictieve lotinstructie','confirmation_required',true))
+                               WHERE id=%s""",(rev214,))
+                con.execute("INSERT INTO recipe_dependency(recipe_version_id,predecessor_id,successor_id) VALUES (%s,%s,%s)",
+                            (ver,lot_occurrences214[0][0],lot_occurrences214[1][0]))
+                con.execute("SET LOCAL session_replication_role = origin")
+                matched217=val(compare217,(rel,rel,rev214))
+                check("WP5.3 0217 matching partial requirements never authorize formation",
+                      matched217["status"]=="requirements_match" and matched217["formation_authorized"] is False
+                      and matched217["norm"]["requirements"]==matched217["batch"]["requirements"])
+                apps217=matched217["norm"]["requirements"]["applications"]
+                check("WP5.3 0217 lot-specific instruction not copied to other application",
+                      any(i["code"]=="LOT-I217" and i["confirmation_required"] for i in apps217[0]["instructions"])
+                      and not any(i["code"]=="LOT-I217" for i in apps217[1]["instructions"]))
+                check("WP5.3 0217 explicit lot dependency captured",
+                      {"predecessor":"LOT_FORM_214","successor":"LOT_FINISH_214"} in matched217["norm"]["requirements"]["dependencies"])
+                con.execute("SET LOCAL session_replication_role = replica")
+                con.execute("""UPDATE control_recipe_revision SET instructions=(SELECT jsonb_agg(
+                    CASE WHEN i->>'code'='LOT-I217' THEN i||'{"text":"Afwijkend"}'::jsonb ELSE i END)
+                    FROM jsonb_array_elements(instructions) i) WHERE id=%s""",(rev214,))
+                con.execute("SET LOCAL session_replication_role = origin")
+                check("WP5.3 0217 changed snapshot instruction differs",
+                      val(compare217,(rel,rel,rev214))["status"]=="requirements_differ")
+                con.execute("SET LOCAL session_replication_role = replica")
+                con.execute("""UPDATE control_recipe_revision SET instructions=(SELECT coalesce(jsonb_agg(i),'[]'::jsonb)
+                    FROM jsonb_array_elements(instructions) i WHERE i->>'code'<>'LOT-I217') WHERE id=%s""",(rev214,))
+                con.execute("SET LOCAL session_replication_role = origin")
+                missing217=val(compare217,(rel,rel,rev214))
+                check("WP5.3 0217 missing snapshot instruction blocks partial comparison",
+                      missing217["status"]=="unproven_source" and "instruction_identity_mismatch" in missing217["batch"]["blockers"])
+            finally:
+                con.execute("ROLLBACK TO SAVEPOINT requirements217")
+                con.execute("RELEASE SAVEPOINT requirements217")
+            check("WP5.3 0217 fixture rollback preserves structural evidence",
+                  val(structure214,(rel,rev214))==cr214)
             con.execute("SET LOCAL session_replication_role = replica")
             con.execute("UPDATE control_recipe_step SET execution_level=NULL WHERE id=%s",(lot_occurrences214[0][2],))
             con.execute("SET LOCAL session_replication_role = origin")
