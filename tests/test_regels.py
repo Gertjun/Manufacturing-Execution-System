@@ -6596,6 +6596,14 @@ def main(group="full"):
                 con.execute("RELEASE SAVEPOINT parameters218")
             check("WP5.3 0218 fixture rollback preserves structural evidence",
                   val(structure214,(rel,rev214))==cr214)
+            compare220="SELECT lot_procedure_compare(%s::uuid,%s::uuid,%s::uuid)"
+            check("WP5.3 0220 combined comparison and request check have no app grant",
+                  not any(val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+sig,))
+                          for sig in ("lot_procedure_compare(uuid,uuid,uuid)",
+                                      "work_request_lot_procedure_check(uuid,uuid)")))
+            check("WP5.3 0220 exact revision required and unknown release blocked",
+                  "missing_control_recipe_revision" in val(compare220,(rel,rel,None))["blockers"]
+                  and "unproven_structure" in val(compare220,(rel,None,rev214))["blockers"])
             # 0219: explicit material requirement comparison, never actual material consumption.
             compare219="SELECT lot_procedure_materials_compare(%s::uuid,%s::uuid,%s::uuid)"
             check("WP5.3 0219 material functions have no app grant",
@@ -6669,9 +6677,15 @@ def main(group="full"):
                 con.execute("RELEASE SAVEPOINT materials219")
             check("WP5.3 0219 fixture rollback preserves structural evidence",
                   val(structure214,(rel,rev214))==cr214)
+            combined220=val(compare220,(rel,rel,rev214))
+            check("WP5.3 0220 all partial projections participate without formation authorization",
+                  combined220["status"]=="projections_match" and combined220["blockers"]==[]
+                  and combined220["formation_authorized"] is False,str(combined220["blockers"]))
             con.execute("SET LOCAL session_replication_role = replica")
             con.execute("UPDATE control_recipe_step SET execution_level=NULL WHERE id=%s",(lot_occurrences214[0][2],))
             con.execute("SET LOCAL session_replication_role = origin")
+            check("WP5.3 0220 changed structural snapshot blocks combined comparison",
+                  "unproven_structure" in val(compare220,(rel,rel,rev214))["blockers"])
             check("WP5.3 0214 unknown level and changed snapshot block structural proof",
                   {"unknown_execution_level","snapshot_structure_mismatch"}.issubset(val(structure214,(rel,rev214))["blockers"]))
             con.execute("SET LOCAL session_replication_role = replica")
@@ -6789,6 +6803,16 @@ def main(group="full"):
                   state216(unknown216,evidence215,"foreign_request") and state216(None,evidence215,"foreign_request"))
             check("WP5.3 0216 exact candidate current but not formation authorization",
                   state216(wr,evidence215,"current_candidate"))
+            request220="SELECT work_request_lot_procedure_check(%s::uuid,%s::uuid)"
+            current220=val(request220,(wr,evidence215))
+            check("WP5.3 0220 exact candidate used but open batches still block",
+                  current220["transition_status"]=="current_candidate"
+                  and current220["norm_release_id"]==str(selected215)
+                  and "batch_not_ready" in current220["blockers"]
+                  and current220["formation_authorized"] is False)
+            check("WP5.3 0220 unknown candidate and foreign request fail closed",
+                  "missing_evidence" in val(request220,(wr,unknown216))["blockers"]
+                  and val(request220,(unknown216,evidence215))["status"]=="blocked")
             con.execute("SAVEPOINT candidate_variants216")
             try:
                 second216=val("SELECT gen_random_uuid()")
@@ -6802,6 +6826,9 @@ def main(group="full"):
                 con.execute("SET LOCAL session_replication_role = origin")
                 check("WP5.3 0216 changed job evidence invalidates both candidates",
                       state216(wr,evidence215,"stale_sources") and state216(wr,second216,"stale_sources"))
+                check("WP5.3 0220 stale transition cannot select the successor",
+                      "stale_sources" in val(request220,(wr,evidence215))["blockers"]
+                      and val(request220,(wr,evidence215))["norm_release_id"]==str(rel))
             finally:
                 con.execute("ROLLBACK TO SAVEPOINT candidate_variants216")
                 con.execute("RELEASE SAVEPOINT candidate_variants216")

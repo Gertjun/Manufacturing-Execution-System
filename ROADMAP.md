@@ -173,6 +173,8 @@ Handel alle 14 oorspronkelijke bevindingen aantoonbaar af of leg het expliciete 
 
 De technische voortgang van [masteropdracht #32](https://github.com/Gertjun/Manufacturing-Execution-System/issues/32) staat in het [uitvoeringsregister](docs/project/PHASE-6.1.md). De lotprocedure, overgang voor open work requests en schaalgrondslag blijven open binnen WP5. 0215 intern onafhankelijk gevalideerd; 0216 diagnosticeert exact kandidaatbewijs, zonder operationele vrijgave. Volledige lotcompatibiliteit en persoonlijke MOC-keten blijven vereist.
 
+Schema 0220 bundelt de bestaande lotprocedureprojecties en de diagnose van de overgangskandidaat. De productiebron voor lotmassa, het schaalcontract en de applicatie-uitvoering blijven open onder WP5.3.
+
 **Uitvoering fase 6.1.** Voortgang, bewijs en openstaande bevindingen staan in het [uitvoeringsregister](docs/project/PHASE-6.1.md), [issue #32](https://github.com/Gertjun/Manufacturing-Execution-System/issues/32) en [concept-PR #33](https://github.com/Gertjun/Manufacturing-Execution-System/pull/33).
 
 **Teststrategie en CI.** [#29](https://github.com/Gertjun/Manufacturing-Execution-System/issues/29) is geaccepteerd en geïntegreerd. Het [databasecatalogusrapport](docs/project/DATABASE-CATALOG.md) bewaart de scope en beperkingen van het bewijs. De automatische impactselectie blijft adviserend. Daadwerkelijke activering en uitbreiding van partieel bewijshergebruik zijn uitgesteld naar [#31](https://github.com/Gertjun/Manufacturing-Execution-System/issues/31). Volledige semantische mapping en migratieontwerp volgen in WP7 na WP5 en WP6.
