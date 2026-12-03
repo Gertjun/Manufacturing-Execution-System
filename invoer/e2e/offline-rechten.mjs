@@ -223,8 +223,10 @@ try {
     const { metWerkpakket } = await import("/invoer/src/werkpakket.ts");
     const labelled = { ...pkg, control_recipe: { ...pkg.control_recipe, code: "CR-FICT", revision: 2 },
       steps: [{ ...pkg.steps[0], element_code: "PH1", element_name: "Voormengen", fields: [], instructions: [], equipment: [] }] };
-    check("WP5.2b 0201 werkvoorraad toont echte receptfase", recepttoepassingContext(labelled, "PS1", 2) === "Control Recipe CR-FICT · revisie 2 · receptfase PH1 — Voormengen");
-    check("WP5.2b 0201 dubbelzinnige fase niet tonen als selectie", recepttoepassingContext({ ...labelled, steps: [...labelled.steps, ...labelled.steps] }, "PS1", 2).includes("niet eenduidig"));
+    check("WP5.2b 0201 werkvoorraad toont echte receptfase", recepttoepassingContext(labelled, "PS1", 2).label === "Control Recipe CR-FICT · revisie 2 · receptfase PH1 — Voormengen");
+    check("WP5.2b 0201 dubbelzinnige fase niet tonen als selectie", recepttoepassingContext({ ...labelled, steps: [...labelled.steps, ...labelled.steps] }, "PS1", 2).blocked);
+    check("WP5.2b werkvoorraad biedt geen start aan bij ontbrekende V2-toepassing",
+      recepttoepassingContext({ ...labelled, steps: [] }, "PS1", 2).blocked);
     const projected = metWerkpakket(structuredClone(reg), labelled, toepassingsStart(labelled, "PS1", 2));
     check("WP5.2b 0202 lokale registratie behoudt fasecode en naam", projected.control_recipe.receptfase.element_code === "PH1" && projected.control_recipe.receptfase.element_name === "Voormengen");
     await weigert("WP5.2b lokale projectie weigert een andere startsnapshot", () => metWerkpakket(structuredClone(reg), labelled,

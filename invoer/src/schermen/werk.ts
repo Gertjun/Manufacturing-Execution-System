@@ -339,18 +339,20 @@ function regRij(r: Registratie) {
   );
 }
 
-/** Visible context for the explicitly selected, currently unique recipe application. */
-export function recepttoepassingContext(pakket: PakketBatch | undefined, code: string, version: number | undefined): string | null {
-  if (!pakket || version === undefined) return null;
+/** Zichtbare context en uitvoerbaarheid van de toepassing in het lokale pakket. */
+export function recepttoepassingContext(pakket: PakketBatch | undefined, code: string, version: number | undefined): {
+  label: string | null; blocked: boolean;
+} {
+  if (!pakket) return { label: null, blocked: false };
   try {
-    const selection = toepassingsStart(pakket, code, version);
-    if (!selection) return null;
+    const selection = toepassingsStart(pakket, code, version ?? 0);
+    if (!selection) return { label: null, blocked: false };
     const phase = pakket.steps.find(s => s.control_recipe_stap_id === selection.control_recipe_stap_id);
     const label = [phase?.element_code, phase?.element_name].filter(Boolean).join(" — ");
-    return `Control Recipe ${pakket.control_recipe.code} · revisie ${pakket.control_recipe.revision}` +
-      (label ? ` · receptfase ${label}` : " · recepttoepassing geselecteerd");
-  } catch {
-    return "Recepttoepassing niet eenduidig; vernieuw het werkpakket";
+    return { label: `Control Recipe ${pakket.control_recipe.code} · revisie ${pakket.control_recipe.revision}` +
+      (label ? ` · receptfase ${label}` : " · recepttoepassing geselecteerd"), blocked: false };
+  } catch (error) {
+    return { label: (error as Error).message, blocked: true };
   }
 }
 
@@ -424,8 +426,9 @@ export async function stapScherm(code: string) {
         ? h(
             "ul",
             { class: "lijst" },
-            w.wachtend.map((x) =>
-              h(
+            w.wachtend.map((x) => {
+              const context = recepttoepassingContext(x.soort === "batch" && !s.is_lot_stap ? pakketVan(x.nummer) : undefined, s.code, pakket?.version);
+              return h(
                 "li",
                 { class: "rij" },
                 h("div", {}, h("div", { class: "rij-hoofd" }, x.nummer, plek.has(x.nummer) ? h("span", { class: "label label-plan" }, `Gepland, nr ${plek.get(x.nummer)}`) : null,
@@ -434,10 +437,7 @@ export async function stapScherm(code: string) {
                     !vers && pakketVan(x.nummer) && !geldig(pakketVan(x.nummer)!) ? h("span", { class: "label label-wacht" }, "Werkpakket verlopen") : null),
                   h("div", { class: "rij-info" }, x.herbewerking
                     ? [x.product, `Terug naar deze stap: ${x.herbewerking}`].filter(Boolean).join(" · ")
-                    : [x.product, eerste ? "Nog niet gestart" : x.sinds ? `Klaar sinds ${tijd(x.sinds)}` : ""].filter(Boolean).join(" · ")), x.soort === "batch" ? (() => {
-                    const context = recepttoepassingContext(pakketVan(x.nummer), s.code, pakket?.version);
-                    return context ? h("div", { class: "rij-info recepttoepassing" }, context) : null;
-                  })() : null),
+                    : [x.product, eerste ? "Nog niet gestart" : x.sinds ? `Klaar sinds ${tijd(x.sinds)}` : ""].filter(Boolean).join(" · ")), context.label ? h("div", { class: "rij-info recepttoepassing" }, context.label) : null),
                 (() => {
                   const k = keuzes.find(b => b.batchnummer === x.nummer);
                   if (!k || !kanStarten(x.product)) return null;
@@ -445,7 +445,7 @@ export async function stapScherm(code: string) {
                   return h("div", { class: "rij-keuze" }, gemaakt.length ? h("span", { class: "label label-plan" }, `Keuze ${gemaakt.join(", ")}`) : null,
                     h("button", { class: "knop", onclick: () => keuzeMaken(k, opnieuw) }, "Uitvoeringskeuze"));
                 })(),
-                !kanStarten(x.product) || s.is_lot_stap ? null : h(
+                !kanStarten(x.product) || s.is_lot_stap || context.blocked ? null : h(
                   "button",
                   {
                     class: "knop knop-hoofd",
@@ -456,8 +456,8 @@ export async function stapScherm(code: string) {
                   },
                   isKeuring ? "Keuring starten" : "Start",
                 ),
-              ),
-            ),
+              );
+            }),
           )
         : h("p", { class: "leeg" }, eerste ? "Er staat geen vrijgegeven of gepland werk klaar. Vraag de ploegleider om werkvrijgave (ook voor spoedwerk)." : "Nog niets klaar voor deze stap."),
     ].filter(Boolean) as Node[];
