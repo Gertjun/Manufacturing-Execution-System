@@ -3548,7 +3548,7 @@ describe("#120.6 gecontroleerde wijzigingen Control Recipe API (D124/C7)", () =>
       SELECT 1 FROM fabriek.veld WHERE processtap_id=$1 AND code='API-B-TEMP' AND actief AND verplicht
     ) AS present`, [steps[0].id]);
     const paperValues = [{ veldcode: "S1.1", setting: 80, gemeten: 81 }, { veldcode: "S1.2", gemeten: 410 }];
-    if (bindingFixture.present) paperValues.push({ veldcode: "API-B-TEMP", gemeten: 65 });
+    if (bindingFixture.present) paperValues.push({ veldcode: "API-B-TEMP", setting: 65, gemeten: 65 });
     const paper = await verzoek("POST", "/nalevering", transcriber, {
       stapcode: steps[0].code, nummer: paperBatch,
       pc: paperChoices.body.pcs.find((choice: any) => choice.naam === "PC-04").id,
