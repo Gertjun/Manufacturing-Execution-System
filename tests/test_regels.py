@@ -6433,6 +6433,59 @@ def main(group="full"):
         val("SELECT work_release_confirmed(gen_random_uuid(),%s::uuid[],%s::uuid[],false,NULL,NULL,'fictief-f119')",(jg,jg))
         con.execute("RESET ROLE")
         ba,bb,bc=(val("SELECT batch_id FROM job_order WHERE id=%s",(j,)) for j in jg)
+        # 0214: read-only structural evidence. Owner fixture; no runtime activation or MOC proof.
+        structure214="SELECT lot_procedure_structure(%s,%s)"
+        rev214=val("SELECT control_recipe_current_revision(%s)",(ba,))
+        check("WP5.3 0214 internal structure has no app grant",
+              not val("SELECT has_function_privilege('mes_app','fabriek.lot_procedure_structure(uuid,uuid)','EXECUTE')"))
+        check("WP5.3 0214 no explicit lot phase is not structural evidence",
+              val(structure214,(rel,None))["blockers"]==["no_explicit_lot_phase"]
+              and val(structure214,(rel,rev214))["blockers"]==["no_explicit_lot_phase"])
+        check("WP5.3 0214 invalid release or revision never falls back",
+              val(structure214,(val("SELECT gen_random_uuid()"),None))["blockers"]==["invalid_source"]
+              and val(structure214,(rel,val("SELECT gen_random_uuid()")))["blockers"]==["invalid_source"])
+        con.execute("SAVEPOINT lot_structure214")
+        try:
+            con.execute("SET LOCAL session_replication_role = replica")
+            lot_occurrences214=[]
+            for pos,code,stepcode in ((4,"LOT_FORM_214","PS16"),(5,"LOT_FINISH_214","PS18")):
+                occurrence214=val("""INSERT INTO recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position)
+                       VALUES (%s,%s,'operation','phase',%s,%s,%s) RETURNING id""",(ver,el["OP"],code,code,pos))
+                binding214=val("""INSERT INTO recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam,execution_level)
+                       SELECT %s,%s,s.id,s.code,s.naam,'lot' FROM processtap s WHERE s.code=%s RETURNING id""",(ver,occurrence214,stepcode))
+                snapshot214=val("""INSERT INTO control_recipe_step(revision_id,procedural_element_id,element_code,element_name,required,processtap_id,processtap_code,processtap_naam,execution_level)
+                       SELECT %s,%s,%s,%s,true,s.id,s.code,s.naam,'lot' FROM processtap s WHERE s.code=%s RETURNING id""",
+                       (rev214,occurrence214,code,code,stepcode))
+                lot_occurrences214.append((occurrence214,binding214,snapshot214))
+            con.execute("SET LOCAL session_replication_role = origin")
+            mbr214=val(structure214,(rel,None))
+            cr214=val(structure214,(rel,rev214))
+            check("WP5.3 0214 structural lot order comes from the released procedure",
+                  mbr214["scope"]=="structure_only" and cr214["scope"]=="structure_only"
+                  and mbr214["blockers"]==cr214["blockers"]==[]
+                  and [p["step_code"] for p in mbr214["lot_steps"]]==["PS16","PS18"]
+                  and mbr214["structure"]==cr214["structure"])
+            check("WP5.3 0214 release binding and CR snapshot keep separate exact provenance",
+                  [(p["occurrence_id"],p["source_step_id"]) for p in mbr214["lot_steps"]]
+                  ==[(str(o),str(b)) for o,b,s in lot_occurrences214]
+                  and [(p["occurrence_id"],p["source_step_id"]) for p in cr214["lot_steps"]]
+                  ==[(str(o),str(s)) for o,b,s in lot_occurrences214])
+            con.execute("SET LOCAL session_replication_role = replica")
+            con.execute("UPDATE control_recipe_step SET execution_level=NULL WHERE id=%s",(lot_occurrences214[0][2],))
+            con.execute("SET LOCAL session_replication_role = origin")
+            check("WP5.3 0214 unknown level and changed snapshot block structural proof",
+                  {"unknown_execution_level","snapshot_structure_mismatch"}.issubset(val(structure214,(rel,rev214))["blockers"]))
+            con.execute("SET LOCAL session_replication_role = replica")
+            con.execute("DELETE FROM control_recipe_step WHERE id=%s",(lot_occurrences214[1][2],))
+            con.execute("SET LOCAL session_replication_role = origin")
+            check("WP5.3 0214 missing snapshot remains explicit",
+                  {"unbound_phase","snapshot_structure_mismatch"}.issubset(val(structure214,(rel,rev214))["blockers"]))
+        finally:
+            con.execute("ROLLBACK TO SAVEPOINT lot_structure214")
+            con.execute("RELEASE SAVEPOINT lot_structure214")
+        check("WP5.3 0214 structural fixture rollback preserves original release and revision",
+              val(structure214,(rel,None))["blockers"]==["no_explicit_lot_phase"]
+              and val(structure214,(rel,rev214))["blockers"]==["no_explicit_lot_phase"])
         # 0196: use this explicit, freshly released fixture; never silently skip.
         revision196=val("SELECT control_recipe_current_revision(%s)",(ba,))
         step196=val("SELECT id FROM control_recipe_step WHERE revision_id=%s AND element_code='PH1'",(revision196,))
