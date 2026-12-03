@@ -20,10 +20,10 @@ De opbouw van de database als plaatje: [`docs/DATABASE.md`](docs/DATABASE.md) (a
 
 ## Stand
 
-Bijgewerkt: 2 december 2026 · versie **0.64.0** (officieel uitgebracht).
+Bijgewerkt: 3 december 2026 · versie **0.64.0** (officieel uitgebracht).
 
 - **Ontwikkeling:** fase 1 gepubliceerd als v0.63.0; fase 2 en 3 technisch geaccepteerd en gemerged, schema 0129. Windows-praktijktest W01–W12 uitgevoerd; 11 blokken geslaagd binnen hun uitgevoerde scope, W10 met fysieke 4K-beperking. Functioneel geaccepteerd op 27 november 2026 op bron 33b7a91, inclusief beperkingen en 14 verbeterpunten ([functionele acceptatie PR #9](https://github.com/Gertjun/Manufacturing-Execution-System/pull/9#issuecomment-7217036681)); officieel gepubliceerd op 27 november 2026 ([release v0.64.0](https://github.com/Gertjun/Manufacturing-Execution-System/releases/tag/v0.64.0)). Zie ROADMAP en ACCEPTANCE-CRITERIA. D110: structurele MBR Excel-import/export geparkeerd; ISA-model leidend.
-- **Databaseplaatje:** schema 0205 (150 tabellen en 372 foreign keys). Het [databaseoverzicht](docs/DATABASE.md) en de fysieke diagrammen tonen de nieuwe relaties voor expliciete batchpogingen uit GitHub-issue #21. Vóór release opnieuw verifiëren op de geaccepteerde tree (D115).
+- **Databaseplaatje:** schema 0207 (150 tabellen en 372 foreign keys). Het [databaseoverzicht](docs/DATABASE.md) en de fysieke diagrammen tonen de nieuwe relaties voor expliciete batchpogingen uit GitHub-issue #21. Vóór release opnieuw verifiëren op de geaccepteerde tree (D115).
 - **Batchpogingen:** een expliciete persoonlijke batchstart legt de logische recepttoepassing en de exacte Control Recipe-stap vast vóór de pogingvalidatie. Vrijgavepoort 0188 blijft actief. Zie [WP5-bewijs](docs/mes/WP5-ROUTE-LOT-MATERIAL.md).
 - **Omgevingen:** Windows-laptoppakket en PostgreSQL leidend; browserdemo historisch en buiten verplichte scope (D99). Alleen fictieve gegevens.
 - **Open:** fasen 4, 5 en 6 zijn technisch geaccepteerd en gemerged. De eerste Windows-praktijkronde is bij W46-03 onderbroken. Fase 6.1 loopt op `feature/windows-acceptance-4-6` ([concept-PR #18](https://github.com/Gertjun/Manufacturing-Execution-System/pull/18)). W46 blijft onderbroken tot fase 6.1 volledig technisch is afgerond, inclusief de UX-bevindingen, geslaagde integrale CI en een gecontroleerde upgrade vanaf schema 0186 zonder reset. Zie [ROADMAP.md](ROADMAP.md) en [PRAKTIJKTESTS.md](docs/PRAKTIJKTESTS.md).
@@ -32,8 +32,8 @@ Bijgewerkt: 2 december 2026 · versie **0.64.0** (officieel uitgebracht).
 **Links**
 - Code: https://github.com/Gertjun/Manufacturing-Execution-System (privé)
 - Browserdemo (historische momentopname, niet ondersteund): https://claude.ai/artifact/AvBGewCSnACg6h6CeUKZQN
-- Invulblad praktijktests (blijft actueel, de uitkomsten van #33): https://claude.ai/artifact/WQn3YnEVcuy5W5ieXenwRg
-- Projectdocument in het Claude-project: `claude/architectuur-en-besluiten.md` (korte instap met links)
+- Praktijktests en actuele bewijsprocedure: [docs/PRAKTIJKTESTS.md](docs/PRAKTIJKTESTS.md). Het oude externe invulblad blijft historische referentie, geen verplichte actuele bewijsbron: https://claude.ai/artifact/WQn3YnEVcuy5W5ieXenwRg
+- Actuele projectinstructies: [AGENTS.md](AGENTS.md), [WORKFLOW.md](docs/project/WORKFLOW.md) en [TEST-STRATEGY.md](docs/project/TEST-STRATEGY.md).
 - Momentopnamen, worden niet bijgewerkt: Whiteboard eerste projectplan https://claude.ai/artifact/Nm9L5rFHZY6Dtgk2JMncnF · advies fabrieksserver https://claude.ai/artifact/XbFZ7nQRDn18zSS5tnQhUf · datamodel v1 https://claude.ai/artifact/54cg2QSsWQ3j6hbkzYBVTA · doorlichting 19-11-2026 https://claude.ai/artifact/6FL8onRKNHTbnqJWSF6U7i · UI/UX-review 20-11-2026 https://claude.ai/artifact/EK83QWUsor3w4ofFDzBra4
 
 ## Het platform in het kort
@@ -191,33 +191,22 @@ Alle regels zitten in de database (D9); de API vertaalt ze naar leesbare melding
 ### API starten
 ```
 cd api && npm install && npm run build
-set DATABASE_URL=postgres://postgres@localhost:5432/batchgui
+set DATABASE_URL=postgres://mes_app@localhost:5432/batchgui
 set JWT_GEHEIM=<willekeurige tekst van minstens 32 tekens>
 npm start
 ```
 Inloggen: `POST /auth/login` met gebruikersnaam, wachtwoord en (op het invoerscherm) de pc-naam. Een eigen account van een operator of ploegleider krijgt meteen zijn naam in het token; alleen het oude gedeelde account kiest daarna een naam (`POST /auth/operator`, D53). Van de startpagina naar het invoerscherm: `POST /auth/pc` geeft hetzelfde account met de pc erbij (D54). Invoeren kan alleen met een pc in het token. Het token gaat mee als `Authorization: Bearer <token>`.
 
 ### Testdata
-Eén vaste fictieve MES-dataset (#151, D132, ontwerp in [docs/mes/TESTDATA.md](docs/mes/TESTDATA.md)): `tools/pakket/testdata.sql`. Het laptoppakket en de schermtests laden hem en schuiven alles op tot nu (`tools/pakket/naar_nu.sql`). Opnieuw maken (na een migratie die de data raakt; `tests/test_tools.sh` bewaakt de schemaversie):
+Eén vaste fictieve MES-dataset (#151, D132, ontwerp in [docs/mes/TESTDATA.md](docs/mes/TESTDATA.md)): `tools/pakket/testdata.sql`. Het laptoppakket en de schermtests laden hem en schuiven alles op tot nu (`tools/pakket/naar_nu.sql`). Opnieuw maken (na iedere migratie, eventueel gebundeld vóór de zware tests; D136 en de [centrale teststrategie](docs/project/TEST-STRATEGY.md) zijn leidend):
 ```
 tools/testdata/maak.sh 90        # PGHOST/PGPORT/PGUSER (superuser); MES_APP_WACHTWOORD als mes_app een wachtwoord heeft
 ```
 De generator (`tools/testdata/genereer.ts`) doet alles via de echte API als `mes_app`, met persoonlijke sessies van de MES-demo-identiteiten (ook `mes.operator.b` t/m `g` en `mes.supervisor.b`): recepten met MOC, beoordeling en vrijgave (PRD-A krijgt halverwege revisie 2, PRD-B een afgekeurde ronde), weekplanning met work requests en job orders, dagelijkse werkvrijgave, uitvoering van de Control Recipe-stappen, lots uit work requests, keuringen, beoordelingen, herbewerkingen, stilstand en overdrachten. Ingebouwde patronen: S5.1 loopt op, `mes.operator.f` weegt twee weken te zwaar in PS9, een natte week met te hoog vochtgehalte. De tijd wordt nagebootst (live maken, daarna terugzetten).
 
 ### Testen
-Vóór elke push (zie ook `CLAUDE.md`):
 
-| Wat | Hoe | Op GitHub |
-| --- | --- | --- |
-| Roadmap bij met de laatste versie | `tests/test_roadmap.sh` | ja |
-| Databaseregels | `python3 tests/test_regels.py "<verbinding>"` (leegt de database) | ja |
-| API | `cd api && npm test` met `TEST_DATABASE_URL` en `TEST_APP_DATABASE_URL` (voor `mes_app`) | ja |
-| Schema en migraties gelijk | `tests/test_migraties.sh` | ja |
-| Plaatje van de database bij (`docs/DATABASE.md`, D84) | `tests/test_schema_plaatje.sh` | ja |
-| Beheertools | `tests/test_tools.sh` | ja |
-| Opruimschema back-ups | `node --test tests/rotatie.test.mjs` | ja |
-| Laptoppakket | `tests/test_laptoppakket.sh` (als gewone gebruiker) | ja |
-| Schermtests in Chrome: invoerscherm en alle portalen (PostgreSQL) | `tests/test_schermen.sh` (met `DATABASE_URL`; zet zelf telkens de juiste testdata klaar). Eén test los: `cd portaal && node e2e/<naam>.mjs` (formaten: alle schermen in zes formaten van telefoon tot pc, D64; portaal, productie, wandscherm, grondstoffen, meldingen, certificaat, regelkaarten, excel op verse testdata; hulp vraagt alleen de testaccounts; nalevering op verse testdata; beheer, planning en sjabloon zetten zelf hun database klaar) | ja |
+Volg de [centrale teststrategie](docs/project/TEST-STRATEGY.md) voor de actuele testniveaus, commando's, geïsoleerde fixtures, CI-labels en acceptatiepoorten. Draai gerichte tests tijdens ontwikkeling en de volledige suites bij technische acceptatie. De SQL-suite is destructief: uitsluitend op een exclusieve fictieve testomgeving. De API-tests gebruiken een beperkte `mes_app`-verbinding en een afzonderlijke eigenaarverbinding voor fixtures. Voor een afzonderlijke schermtest geldt de centrale fixture- en lifecycleprocedure, niet willekeurig hergebruik van een bestaande database.
 
 ### Versies
 Eén versienummer voor het hele platform (D17), in `VERSIE`; zetten met `tools/zet_versie.sh <versie>`. Een release wordt uitsluitend op aanvraag gemaakt (`release.yml`), na acceptatie van de exacte inhoud, met het Windows-laptoppakket als bijlage (D88). Tussentijdse wijzigingen staan onder Unreleased. Downloaden: repository → Releases → versie → Assets. Wat er per versie veranderde: [`CHANGELOG.md`](CHANGELOG.md).

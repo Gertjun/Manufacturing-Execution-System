@@ -32,8 +32,11 @@ on:
       - 'tools/render_diagrams.py'
       - 'tests/technical-diagrams-render.mjs'
       - 'docs/mes/**'
+      - 'docs/project/**'
+      - 'docs/manuals/**'
   pull_request:
-    branches: [main]
+    branches: [main, feature/windows-acceptance-4-6]
+    types: [opened, synchronize, reopened, labeled]
     paths:
       - 'README.md'
       - 'CLAUDE.md'
@@ -63,6 +66,8 @@ on:
       - 'tools/render_diagrams.py'
       - 'tests/technical-diagrams-render.mjs'
       - 'docs/mes/**'
+      - 'docs/project/**'
+      - 'docs/manuals/**'
 
 concurrency:
   group: documentatie-${{ github.ref }}
@@ -75,6 +80,7 @@ permissions:
 jobs:
   documentatie:
     name: Documentatieconsistentie
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && ((github.base_ref == 'main' && github.event.action != 'labeled') || (github.event.action == 'labeled' && (github.event.label.name == 'documentatie-test' || github.event.label.name == 'acceptatie-test'))))
     runs-on: ubuntu-latest
     outputs:
       schema: ${{ steps.wijzigingen.outputs.schema }}

@@ -4,7 +4,9 @@
   "groups": {
     "DOC": {
       "commands": [
-        "tests/test_roadmap.sh"
+        "tests/test_roadmap.sh",
+        "python3 tests/test_diagram_style.py",
+        "python3 tools/roadmap_diagram.py --check"
       ],
       "requires": []
     },
@@ -560,5 +562,5 @@
     }
   ],
   "fallback": "all",
-  "note": "Shadow-only. DB-REGRESSION remains full default. Cumulative SQL labels are development checkpoints, not independent fixtures or acceptance. Historical ordered full runtime labels matched 2834/2834; no automatic skip or new evidence reuse permission. Unknown or invalid diff => all groups."
+  "note": "Shadow-only. DB-REGRESSION remains full default. Cumulative SQL labels are development checkpoints, not independent fixtures or acceptance. Historical ordered full runtime labels matched 2834/2834; no automatic skip or new evidence reuse permission. Unknown or invalid diff => all groups. Document/diagram task-PR jobs require explicit labels; no automatic skip permission."
 }

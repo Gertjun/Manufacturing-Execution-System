@@ -7,6 +7,8 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- #29 (concept): centrale teststrategie, zeven cumulatieve SQL-ontwikkelgroepen met full als default, bron-/catalogus-/contractinventarisatie, adviserend fail-closed impactregister en herstel van gerichte documentatie-/diagramcontrole op de integratiebranch. Geen automatische nieuwe testvrijstelling of gewijzigde productiefunctionaliteit.
+
 - WP5.2b (#24, concept): interne toepassingsgebonden voortgang, poging- en keuringsbewijs, downstream-herwerkinvalidatie (0207); vrijgavepoort blijft actief. D137: Engelse technische naamgeving, WP7 gepland.
 
 - Audit #21: batchpogingen vereisen READ COMMITTED, batchreplay volgt het opgeslagen verzoekbewijs en werkvrijgave en annulering nemen het batchslot vóór het jobslot. Persoonlijke accountsloten laten bestaande FK-controles door.

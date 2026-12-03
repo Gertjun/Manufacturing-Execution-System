@@ -18,7 +18,7 @@ Volg [AGENTS.md](AGENTS.md), [WORKFLOW.md](docs/project/WORKFLOW.md) en [TEST-ST
   - **`ROADMAP.md`** in dezelfde commit bijwerken, niet pas aan het eind van de sessie: kopregel (datum en versie), gebouwde punten eruit, de inleiding van de fase en de tijdlijn. Zie "Hoe we deze roadmap bijhouden" onderaan de roadmap. `tests/test_roadmap.sh` moet slagen.
   - Een download of pakket draagt het versienummer in de bestandsnaam (`batch-gui-laptop-0.5.1.zip`).
 - **Oudere invoerschermen blijven werken.** Een pc kan offline zijn en een wachtrij hebben uit een oudere versie. Een wijziging aan de API moet die oudere invoer nog accepteren, of het is een MAJOR-versie met de melding "werk alle pc's bij" (D18).
-- **Schermen volgen de UI/UX-richtlijnen** (`ui-ux-richtlijnen.md` in het Claude-project) met de afwijkingen en woorden uit D50 en D51. Kleuren, afstanden en maten alleen via `gedeeld/tokens.css`; loop de checklist (§13) na bij elk nieuw of gewijzigd scherm.
+- **Schermen volgen de actuele [visuele ontwerpstandaard](docs/mes/VISUAL-STYLE.md)** met de afwijkingen en woorden uit D50 en D51. Kleuren, afstanden en maten alleen via `gedeeld/tokens.css`; loop de checklist (§13) na bij elk nieuw of gewijzigd scherm.
 - **Regels horen in de database**, niet in de schermen (D9).
 - Database- en testvoorwaarden: zie de centrale teststrategie en AGENTS.md.
 - **Beperkte databasegebruiker** (D24): de applicatie draait als `mes_app`. Heeft een nieuwe functie extra rechten nodig, pas dan `db/rechten.sql` aan; de API-tests draaien met die gebruiker.
