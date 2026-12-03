@@ -6840,6 +6840,32 @@ def main(group="full"):
              "SELECT maak_lot('L-2026-8102',ARRAY[%s,%s,%s,%s]::uuid[],%s,%s)",(ba,bb,bc,ba,pc,ops["op1"]),"work request","55000")
         rd=doe("sup","SELECT lot_control_recipe_read('L-2026-8101')")
         check("F6-104-B12 lot-Control Recipe leesbaar voor wie het lot mag zien",rd and rd["actual_batch_count"]==2 and rd["approved_by"]=="f104.sup",str(rd))
+        con.execute("SAVEPOINT frozen_lot212")
+        try:
+            # Fictieve routewijziging na lotvorming, zonder de opgeslagen snapshot aan te raken.
+            remove_step=val("SELECT id FROM processtap WHERE code=%s",(x[5][1],))
+            actual_route="SELECT s.code FROM lot_execution_route(%s) r JOIN processtap s ON s.id=r.processtap_id ORDER BY r.plek"
+            con.execute("SET LOCAL session_replication_role = replica")
+            con.execute("""INSERT INTO product_stap(product_id,processtap_id,plek)
+                           SELECT %s,processtap_id,plek FROM route(%s) WHERE processtap_id<>%s ON CONFLICT DO NOTHING""",
+                        (w_prod,w_prod,remove_step))
+            con.execute("DELETE FROM product_stap WHERE product_id=%s AND processtap_id=%s",(w_prod,remove_step))
+            con.execute("SET LOCAL session_replication_role = origin")
+            check("WP5.3 0212 productroute wijzigen verandert opgeslagen lotroute niet",
+                  val("SELECT in_route(%s,%s)",(w_prod,remove_step)) is False
+                  and [code for (code,) in con.execute(actual_route,(lid,))]==x[5])
+            con.execute("SET LOCAL session_replication_role = replica")
+            con.execute("UPDATE stapregistratie SET status='afgerond',afgerond_op=clock_timestamp(),afgerond_door=operator_id WHERE id=%s",(reg,))
+            con.execute("SET LOCAL session_replication_role = origin")
+            check("WP5.3 0212 toegewezen lotstap blijft zichtbaar in werkvoorraad",
+                  "L-2026-8101" in wv(x[5][1]))
+            started212=doe("op1","SELECT execution_step_start(%s,NULL,%s,%s,%s,%s)",(x[5][1],lid,pc,ops["op1"],gid()))
+            check("WP5.3 0212 persoonlijke start volgt de bevroren lotroute",
+                  one("SELECT lot_id,processtap_id FROM stapregistratie WHERE id=%s",(started212,))==(lid,remove_step))
+        finally:
+            con.execute("ROLLBACK TO SAVEPOINT frozen_lot212")
+            con.execute("RELEASE SAVEPOINT frozen_lot212")
+
     finally:
         con.execute("ROLLBACK")
         con.execute("RESET ROLE")

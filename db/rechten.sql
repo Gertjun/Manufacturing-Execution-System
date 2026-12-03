@@ -161,6 +161,8 @@ BEGIN
      'leg_invoerconflict_vast(uuid,uuid,numeric,numeric,uuid,uuid,uuid)',
      'leg_weigering_vast(uuid,uuid,uuid,text,int,text,text,text)',
      'lot_product(uuid)',
+     'lot_execution_route(uuid)',
+     'lot_execution_previous(uuid,uuid)',
      'mag_invoeren_namens(uuid,uuid,uuid)',
      'meld_iets(uuid,uuid,uuid,uuid,text,text,text)',
      'nieuwe_specificatie(uuid,uuid,uuid)',

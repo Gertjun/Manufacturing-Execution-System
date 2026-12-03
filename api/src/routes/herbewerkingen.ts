@@ -92,7 +92,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
            FROM x CROSS JOIN LATERAL (
              SELECT b.processtap_id,b.plek FROM batch_route(x.batch_id) b WHERE x.batch_id IS NOT NULL
              UNION ALL
-             SELECT l.processtap_id,l.plek FROM route(x.product_id) l WHERE x.lot_id IS NOT NULL
+             SELECT l.processtap_id,l.plek FROM lot_execution_route(x.lot_id) l WHERE x.lot_id IS NOT NULL
            ) r JOIN processtap s ON s.id = r.processtap_id AND s.niveau = x.niveau
           WHERE (authorization_permits($2,'inspection.rework.order',NULL,x.product_id,NULL) OR authorization_permits($2,'operations.rework.order',NULL,x.product_id,NULL)) AND EXISTS (SELECT 1 FROM stapregistratie g WHERE g.processtap_id = s.id AND g.status = 'afgerond'
                           AND (g.batch_id = x.batch_id OR g.lot_id = x.lot_id))
