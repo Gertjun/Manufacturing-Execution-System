@@ -6508,7 +6508,15 @@ def main(group="full"):
             finally:
                 con.execute("ROLLBACK TO SAVEPOINT denied215")
                 con.execute("RELEASE SAVEPOINT denied215")
+        con.execute("SAVEPOINT transition_scope215")
         args215=(evidence215,wr,rel,Json(sources215),"Fictieve overgang","fictief-f104")
+        # The F119 area fixture has no persistent scope mapping (the F1170 test rolls its mapping back).
+        rejects215("sup","WP5.3 0215 unmapped area blocks even a supervisor",transition215,args215,
+                   "ploegleidersbevoegdheid","42501")
+        con.execute("INSERT INTO resource_area_scope(area_code,hierarchy_id) VALUES ('F104-LOT-215',%s)",(w_hal,))
+        check("WP5.3 0215 fixture has a mapped area and authorized supervisor",
+              val("SELECT planning_area_code(%s)",(w_hal,))=="F104-LOT-215"
+              and val("SELECT work_request_lot_transition_permitted(%s,%s,%s)",(u["sup"],"F104-LOT-215",w_prod)))
         rejects215("op1","WP5.3 0215 operator cannot confirm transition",transition215,args215,
                    "ploegleidersbevoegdheid","42501")
         rejects215("sup","WP5.3 0215 stale source proof rejected before writing",transition215,
@@ -6562,7 +6570,7 @@ def main(group="full"):
             stored215=one("""SELECT work_request_id,original_release_id,selected_release_id,selected_review_round_id,confirmed_by,source_evidence,selected_structure
                               FROM work_request_lot_transition_evidence WHERE id=%s""",(evidence215,))
             check("WP5.3 0215 original sources, exact MOC and personal actor are preserved",
-                  stored215[:5]==(wr,rel,selected215,round215,u["sup"]) and stored215[5]==sources215
+                  str(stored215[0])==str(wr) and stored215[1:5]==(rel,selected215,round215,u["sup"]) and stored215[5]==sources215
                   and [p["step_code"] for p in stored215[6]["lot_steps"]]==["PS16","PS18"]
                   and val("SELECT norm_recipe_release_id FROM work_request WHERE id=%s",(wr,))==rel
                   and val("SELECT work_request_lot_transition_sources(%s)",(wr,))==sources215)
@@ -6583,6 +6591,10 @@ def main(group="full"):
         check("WP5.3 0215 rollback preserves original work and removes candidate evidence",
               not val("SELECT EXISTS (SELECT 1 FROM work_request_lot_transition_evidence WHERE id=%s)",(evidence215,))
               and val("SELECT work_request_lot_transition_sources(%s)",(wr,))==sources215)
+        con.execute("ROLLBACK TO SAVEPOINT transition_scope215")
+        con.execute("RELEASE SAVEPOINT transition_scope215")
+        check("WP5.3 0215 scope fixture rollback leaves no area mapping",
+              val("SELECT planning_area_code(%s)",(w_hal,)) is None)
         # 0196: use this explicit, freshly released fixture; never silently skip.
         revision196=val("SELECT control_recipe_current_revision(%s)",(ba,))
         step196=val("SELECT id FROM control_recipe_step WHERE revision_id=%s AND element_code='PH1'",(revision196,))
