@@ -14,6 +14,11 @@ import psycopg
 from psycopg import sql
 from psycopg.rows import dict_row
 
+if __package__:
+    from .database_integrity import collect_record_integrity, empty_table_candidates, record_summary
+else:
+    from database_integrity import collect_record_integrity, empty_table_candidates, record_summary
+
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = "fabriek"
 TECHNICAL_ROLES = ("mes_app", "batchgui_app", "mes_security_channel")
@@ -253,9 +258,10 @@ def snapshot(connection):
             counts[relation["name"]] = connection.execute(sql.SQL("SELECT count(*) AS n FROM {}")
                 .format(qualified(SCHEMA, relation["name"]))).fetchone()["n"]
     integrity = [{**fk, **fk_counts(connection, fk)} for fk in fks]
+    record_integrity = collect_record_integrity(connection, integrity)
     connection.execute("COMMIT")
     return {"metadata": metadata, "catalog": catalog, "row_counts": counts,
-            "foreign_keys": integrity}
+            "foreign_keys": integrity, "record_integrity": record_integrity}
 
 
 def scan_sources(catalog):
@@ -386,6 +392,8 @@ def main():
         clean, fixture = (reports[d] for d in DATABASES)
         source = scan_sources(clean["catalog"])
         write_json(output / "source-dependencies.json", source)
+        candidates = empty_table_candidates(fixture["row_counts"], source)
+        write_json(output / "empty-table-candidates.json", candidates)
         # Read the validated header instead of hard-coding the current schema.
         with (ROOT / "tools/pakket/testdata.sql").open(encoding="utf-8") as stream:
             next(stream)
@@ -398,6 +406,9 @@ def main():
                 violations.append(database + ": unexpected replication role")
             if not report["row_counts"] or not report["foreign_keys"] or not report["catalog"]["routines"]:
                 violations.append(database + ": empty catalog")
+            for check in report["record_integrity"]["checks"] + report["record_integrity"]["self_references"]:
+                if check["violations"]:
+                    violations.append(database + ": " + check.get("id", check.get("constraint", "unknown")))
             for fk in report["foreign_keys"]:
                 if fk["violations"]:
                     violations.append(database + ": " + fk["child"] + "." + fk["name"])
@@ -418,6 +429,11 @@ def main():
                 differences[key] = {"clean_only": dict(left - right), "fixture_only": dict(right - left)}
             write_json(output / "catalog-differences.json", differences)
         summary = {"schema_version": expected_version,
+                   "record_integrity": {k: record_summary(v["record_integrity"]) for k,v in reports.items()},
+                   "fixture_record_checks": fixture["record_integrity"]["checks"],
+                   "fixture_self_references": fixture["record_integrity"]["self_references"],
+                   "fixture_observations": fixture["record_integrity"]["observations"],
+                   "empty_table_candidate_counts": dict(collections.Counter(x["classification"] for x in candidates)),
                    "relation_kinds": dict(collections.Counter(x["kind"] for x in clean["catalog"]["relations"])),
                    "security_definer_routines": sum(x["security_definer"] for x in clean["catalog"]["routines"]),
                    "public_execute_routines": sum(x["public_execute"] for x in clean["catalog"]["public_routine_execute"]),
