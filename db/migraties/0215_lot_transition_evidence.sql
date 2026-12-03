@@ -34,6 +34,7 @@ RETURNS jsonb LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS 
               FROM job_order j LEFT JOIN batch b ON b.id=j.batch_id
               LEFT JOIN control_recipe c ON c.batch_id=b.id AND c.job_order_id=j.id
               LEFT JOIN control_recipe_revision r ON r.id=control_recipe_current_revision(b.id) AND r.control_recipe_id=c.id
+              AND EXISTS (SELECT 1 FROM recipe_release rr WHERE rr.id=r.recipe_release_id AND rr.recipe_version_id=r.recipe_version_id)
              WHERE j.work_request_id=w.id AND j.status<>'cancelled'
         ),'[]'::jsonb))
       FROM work_request w JOIN production_order o ON o.id=w.production_order_id WHERE w.id=p_request
@@ -60,7 +61,7 @@ CREATE FUNCTION work_request_lot_transition_confirm(p_id uuid,p_request uuid,p_s
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
 DECLARE actor uuid; w work_request%ROWTYPE; original recipe_release%ROWTYPE;
     selected recipe_release%ROWTYPE; review recipe_review_round%ROWTYPE;
-    product_id uuid; area_code text; sources jsonb; structure jsonb; auth text;
+    v_product uuid; v_area text; sources jsonb; structure jsonb; auth text;
     previous work_request_lot_transition_evidence%ROWTYPE;
 BEGIN
     actor:=execution_transaction_actor();
@@ -73,12 +74,12 @@ BEGIN
         RAISE EXCEPTION 'Verzoek, receptvrijgave, bronbewijs en reden vereist' USING ERRCODE='22023';
     END IF;
     -- Serialize planning, formation, batch start/rework and recipe-source selection.
-    SELECT o.product_id INTO product_id FROM production_order o JOIN work_request x ON x.production_order_id=o.id
+    SELECT o.product_id INTO v_product FROM production_order o JOIN work_request x ON x.production_order_id=o.id
       WHERE x.id=p_request FOR UPDATE OF o;
     SELECT * INTO w FROM work_request WHERE id=p_request FOR UPDATE;
     IF NOT FOUND THEN RAISE EXCEPTION 'Geen actuele ploegleidersbevoegdheid voor dit work request' USING ERRCODE='42501'; END IF;
-    area_code:=planning_area_code(w.hierarchy_id);
-    IF work_request_lot_transition_permitted(actor,area_code,product_id) IS NOT TRUE THEN
+    v_area:=planning_area_code(w.hierarchy_id);
+    IF work_request_lot_transition_permitted(actor,v_area,v_product) IS NOT TRUE THEN
         RAISE EXCEPTION 'Geen actuele ploegleidersbevoegdheid voor dit work request' USING ERRCODE='42501';
     END IF;
     IF w.status<>'planned' OR w.lot_id IS NOT NULL THEN
@@ -104,7 +105,8 @@ BEGIN
     END IF;
     -- A successor of the same norm recipe is required. Other recipe sources
     -- are not silently substituted. Lock the master before rechecking validity.
-    PERFORM 1 FROM master_recipe WHERE id=original.master_recipe_id AND master_recipe.product_id=product_id FOR UPDATE;
+    PERFORM 1 FROM master_recipe WHERE id=original.master_recipe_id AND master_recipe.product_id=v_product FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Normrecept past niet bij het product' USING ERRCODE='23514'; END IF;
     SELECT * INTO selected FROM recipe_release WHERE id=p_selected_release AND master_recipe_id=original.master_recipe_id;
     IF NOT FOUND OR selected.id=original.id THEN
         RAISE EXCEPTION 'Actuele vrijgegeven opvolger van het normrecept vereist' USING ERRCODE='23514';
@@ -136,7 +138,7 @@ BEGIN
     END IF;
     auth:=work_release_authenticate(actor,p_password);
     IF auth<>'ok' THEN RETURN jsonb_build_object('status',auth); END IF;
-    IF work_request_lot_transition_permitted(actor,area_code,product_id) IS NOT TRUE THEN
+    IF work_request_lot_transition_permitted(actor,v_area,v_product) IS NOT TRUE THEN
         RAISE EXCEPTION 'Geen actuele ploegleidersbevoegdheid voor dit work request' USING ERRCODE='42501';
     END IF;
     IF previous.id IS NOT NULL THEN
