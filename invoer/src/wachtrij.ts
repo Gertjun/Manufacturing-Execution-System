@@ -218,6 +218,17 @@ export async function verwerk(): Promise<void> {
         await tel();
         continue;
       }
+      const startBody = volgende.pad === "/registraties"
+        ? volgende.body as { control_recipe_revisie_id?: unknown; control_recipe_stap_id?: unknown } | undefined
+        : undefined;
+      const explicitStart = startBody?.control_recipe_revisie_id !== undefined || startBody?.control_recipe_stap_id !== undefined;
+      if (explicitStart && (typeof startBody?.control_recipe_revisie_id !== "string" || !startBody.control_recipe_revisie_id ||
+          typeof startBody.control_recipe_stap_id !== "string" || !startBody.control_recipe_stap_id)) {
+        await opslag.zet("wachtrij", { ...volgende, status: "beoordeling",
+          fout: "Recepttoepassing ontbreekt of is onvolledig; startverzoek bewaard voor gecontroleerde beoordeling" });
+        await tel();
+        continue;
+      }
       try {
         const token = sessie.token;
         if (!token || sessie.inhoud()?.sub !== identiteit.sub) break;
@@ -236,10 +247,7 @@ export async function verwerk(): Promise<void> {
         }
         // De server weigert: bewaren met de melding, zodat iemand ernaar kan kijken.
         meld({ verbonden: true });
-        const body = volgende.body as { control_recipe_revisie_id?: unknown; control_recipe_stap_id?: unknown } | undefined;
-        const toepassingsStart = volgende.pad === "/registraties" &&
-          (body?.control_recipe_revisie_id !== undefined || body?.control_recipe_stap_id !== undefined);
-        await opslag.zet("wachtrij", { ...volgende, status: toepassingsStart ? "beoordeling" : "fout", fout: (e as Error).message });
+        await opslag.zet("wachtrij", { ...volgende, status: explicitStart ? "beoordeling" : "fout", fout: (e as Error).message });
       }
       await tel();
     }

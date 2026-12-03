@@ -88,32 +88,30 @@ export async function wisWerkpakket(): Promise<void> {
 
 export const geldig = (b: { valid_until: string }, nu = Date.now()) => Date.parse(b.valid_until) > nu;
 
-export async function pakketBatch(batchnummer: string | null | undefined): Promise<PakketBatch | null> {
-  if (!batchnummer) return null;
-  return (await leesWerkpakket())?.batches.find((b) => b.batchnummer === batchnummer) ?? null;
-}
+type ApplicationSelection = { control_recipe_revisie_id: string; control_recipe_stap_id: string };
 
-/** Only explicitly identified unique applications may use the new start contract. */
-export function toepassingsStart(b: PakketBatch, stapcode: string): { control_recipe_revisie_id: string; control_recipe_stap_id: string } | Record<string, never> {
+export function toepassingsStart(b: PakketBatch, stapcode: string, version: number): ApplicationSelection | null {
   const matches = b.steps.filter(s => s.processtap_code === stapcode);
   if (matches.length > 1) throw new Error("Recepttoepassing is niet eenduidig; vernieuw het werkpakket.");
-  const application = matches[0];
+  const step = matches[0]?.control_recipe_stap_id;
+  const revision = b.control_recipe.revision_id;
+  if (version === 1 && matches.length === 1 && step === undefined && revision === undefined) return null;
+  if (version !== 2) throw new Error("Dit werkpakket ondersteunt deze start niet; vernieuw het werkpakket.");
+  if (!revision) throw new Error("Receptrevisie ontbreekt; vernieuw het werkpakket.");
   // 0201 omits repeated definitions and uses null for applications outside batch execution.
-  // A known revision must not turn either case into a start by process step code.
-  if (b.control_recipe.revision_id && (!application || application.control_recipe_stap_id === null))
-    throw new Error("Geen eenduidige batchtoepassing in deze receptrevisie; vernieuw het werkpakket.");
-  const step = application?.control_recipe_stap_id;
-  if (!step) return {}; // legacy or not yet explicitly classified
-  if (!b.control_recipe.revision_id) throw new Error("Receptrevisie ontbreekt; vernieuw het werkpakket.");
-  return { control_recipe_revisie_id: b.control_recipe.revision_id, control_recipe_stap_id: step };
+  if (!step) throw new Error("Geen eenduidige batchtoepassing in deze receptrevisie; vernieuw het werkpakket.");
+  return { control_recipe_revisie_id: revision, control_recipe_stap_id: step };
 }
 
 /** Lokale registratie aanvullen met de Control Recipe uit het werkpakket (receptwaarden, instructies, middelen). */
-export function metWerkpakket(reg: Registratie, b: PakketBatch): Registratie {
+export function metWerkpakket(reg: Registratie, b: PakketBatch, selection?: ApplicationSelection): Registratie {
   const matches = b.steps.filter((x) => x.processtap_code === reg.stapcode);
   // Ook bij herbewerking mag geen willekeurige fase worden geprojecteerd.
   if (matches.length > 1) throw new Error("Recepttoepassing is niet eenduidig; vernieuw het werkpakket.");
   const s = matches[0];
+  if (selection && (b.control_recipe.revision_id !== selection.control_recipe_revisie_id ||
+      !s || s.control_recipe_stap_id !== selection.control_recipe_stap_id))
+    throw new Error("De recepttoepassing past niet bij dit werkpakket; vernieuw het werkpakket.");
   if (!s) return reg;
   for (const v of reg.velden ?? []) {
     const f = s.fields.find((x) => x.veld_code === v.code);

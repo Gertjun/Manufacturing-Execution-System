@@ -147,6 +147,7 @@ export interface Registratie {
   /** Control Recipe-revisie die voor deze registratie geldt (#120.7); ontbreekt bij oudere servers en lokale registraties. */
   control_recipe?: { code: string; revisie: number; baseline: string; actuele_revisie: number;
     receptfase?: { element_code: string; element_name: string } | null;
+    occurrence_identity?: { revision_id: string; snapshot_id: string; occurrence_id: string } | null;
     /** Instructies van deze stap (#121/U1); bevestigingsplichtige moeten vóór het afronden bevestigd zijn. */
     instructies?: Instructie[];
     /** Toegewezen middelen voor deze receptfase met actuele status (#121/U2). */

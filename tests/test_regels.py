@@ -5824,6 +5824,27 @@ def main(group="full"):
             nr207=val("SELECT batchnummer FROM batch WHERE id=%s",(ba,))
             code207=val("SELECT code FROM processtap WHERE id=%s",(st1,))
             order207=val("SELECT maak_herbewerking(%s,%s,'Fictief WP5.2b 0207',%s)",(nr207,code207,manager207))
+            # The explicit start interface must still consume the same authorized
+            # rework order and invalidate only later proof on this batch.
+            con.execute("SAVEPOINT wp5_explicit_rework208")
+            try:
+                revision208=cur(ba)
+                snapshot208=val("SELECT id FROM control_recipe_step WHERE revision_id=%s AND procedural_element_id=%s",(revision208,el["PH1"]))
+                explicit208=val("SELECT control_recipe_occurrence_start(%s,%s,%s,%s,%s,gen_random_uuid())",
+                                (ba,revision208,snapshot208,pc,ops["op1"]))
+                state208=val("SELECT control_recipe_execution_state_json(%s)",(ba,))
+                phases208={p["occurrence_id"]:p for p in state208["phases"]}
+                check("WP5.2b 0208 expliciete herwerkstart gebruikt bestaande opdracht",
+                      one("SELECT herbewerking_start,poging FROM stapregistratie WHERE id=%s",(explicit208,))==(True,2)
+                      and val("SELECT stapregistratie_id FROM herbewerking WHERE id=%s",(order207,))==explicit208)
+                check("WP5.2b 0208 jobprojectie toont alleen eigen fase en downstream-invalidatie",
+                      phases208[str(el["PH1"])]["last_registration_id"]==str(explicit208)
+                      and phases208[str(el["PH1"])]["progress_state"]=="running"
+                      and phases208[str(el["PH2"])]["last_registration_id"]==str(reg2)
+                      and phases208[str(el["PH2"])]["progress_state"]=="rework_invalidated")
+            finally:
+                con.execute("ROLLBACK TO SAVEPOINT wp5_explicit_rework208")
+                con.execute("RELEASE SAVEPOINT wp5_explicit_rework208")
             rw207=val("SELECT start_stap(%s,%s,NULL,%s,%s)",(code207,ba,pc,ops["op1"]))
             check("WP5.2b 0207 echte herwerkstart op dezelfde toepassing",
                   one("SELECT herbewerking_start,poging FROM stapregistratie WHERE id=%s",(rw207,))==(True,2)

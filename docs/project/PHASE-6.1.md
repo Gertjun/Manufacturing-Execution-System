@@ -70,3 +70,11 @@ Voortgang #32 na M0: technisch 5% volgens bovenstaande gewichten, onafhankelijke
 `npm run build` en `node --import <lokale Chromium-launcher> e2e/offline-rechten.mjs` lokaal groen op Node 22.23.5 en 26.13.1 (beide 52/52) met Chromium 156.0.8078.79; Node 22 circa 1,2 s build en 2,1 s browsercontrole. Lokaal Chromium en geïsoleerde browserfixture leveren ontwikkelbewijs. Gebundelde onafhankelijke CI volgt wanneer meer van de verticale keten aantoonbaar beschikbaar is.
 
 M1 blijft open. Volgende stap: geef de exacte snapshot- en logische toepassingsidentiteit door aan de registratieprojectie en werkvoorraad. Houd de gevraagde start-ID's voor replay apart van de snapshot die na startbaseline werkelijk voor registratie geldt. Toets daarna dat de selectie, lokale projectie en serverregistratie dezelfde toepassing gebruiken. Behandel codegebaseerd herwerk, papier en lot afzonderlijk en behoud uitsluitend eenduidige legacycompatibiliteit. Rond de audit van overige lezers (certificaat/lotpaspoort, planning, kwaliteit) en schrijvers op 0207 af. De voortgang blijft 5% technisch volgens de mijlpaalmethode.
+
+## M1 — exacte registratie, voortgang en pakketselectie
+
+Migratie 0208 projecteert de revisie, snapshot en logische toepassing van vastgelegde batchregistraties, inclusief de bestaande poging via de registratie. De API houdt deze uitvoeringsidentiteit apart van de aangevraagde snapshot in het 0199-replaybewijs. De joborderprojectie gebruikt de voortgang van 0207, inclusief kwaliteitsblokkade en downstream-herwerkinvalidatie. De lijsten voor Kwaliteit tonen de bevroren receptfase; het keuringsbesluit behoudt de registratie-ID als sleutel.
+
+Pakketversie 2 vereist een volledige toepassing, ook bij eenduidig herwerk. Compatibele V1-invoer blijft eenduidig. Een expliciete null of onvolledige identiteit in de bestaande wachtrij blijft met originele payload voor beoordeling bewaard; afhankelijke invoer wordt niet doorgestuurd. De afbakening per ingang staat in [WP5-ATTEMPT-CALL-SITES.md](../mes/WP5-ATTEMPT-CALL-SITES.md).
+
+Volgend werk binnen M1 omvat het exacte autoritatieve selectiecontract voor codegebaseerde werkvoorraad, herwerkopdracht en papieren nalevering, plus de lezers voor lotpaspoort en certificaat. Implementeer en toets deze contracten met behoud van 0188 en 0201. Pas daarna de WP5.3-lotprocedure en bewijsgrenzen toe.

@@ -3479,7 +3479,9 @@ describe("#120.6 gecontroleerde wijzigingen Control Recipe API (D124/C7)", () =>
     // #120.7: het registratiedetail toont de geldende revisie en receptwaarden; de meting wordt tegen de receptgrens gemarkeerd.
     const detail=await verzoek("GET",`/registraties/${gestart.body.id}`,opa);
     assert.equal(detail.status,200,JSON.stringify(detail.body));
-    assert.deepEqual(detail.body.control_recipe,{code:"CR-"+out.items[0].batchnummer,revisie:2,baseline:"start",actuele_revisie:2,receptfase:{element_code:"PH1",element_name:"PH1"},instructies:[],middelen:[],vastgehouden:false});
+    const { occurrence_identity: identity, ...recipeDetail } = detail.body.control_recipe;
+    assert.ok(identity?.snapshot_id, "Historische registratielink bewijst de batchtoepassing");
+    assert.deepEqual(recipeDetail,{code:"CR-"+out.items[0].batchnummer,revisie:2,baseline:"start",actuele_revisie:2,receptfase:{element_code:"PH1",element_name:"PH1"},instructies:[],middelen:[],vastgehouden:false});
     const temp=detail.body.velden.find((v:any)=>v.code==="CRC-TEMP");
     assert.deepEqual([temp.grens_min,temp.grens_max,temp.tolerantie,temp.recept.doelwaarde,temp.recept.procesgrens_min,temp.recept.procesgrens_max],[60,70,null,65,60,70]);
     assert.ok(detail.body.velden.filter((v:any)=>v.code!=="CRC-TEMP").every((v:any)=>v.recept===undefined),"alleen gekoppelde velden met receptwaarden");
@@ -3819,17 +3821,36 @@ describe("#121 procedure-uitvoering API (instructies, vasthouden, ISA-88-status,
       tweede.release();
     }
 
+    for (const invalid of [
+      { ...startverzoek, control_recipe_stap_id: undefined },
+      { ...startverzoek, control_recipe_revisie_id: undefined },
+      { ...startverzoek, control_recipe_stap_id: null },
+      { ...startverzoek, control_recipe_revisie_id: null },
+      { ...startverzoek, control_recipe_stap_id: null, control_recipe_revisie_id: null },
+    ]) {
+      assert.equal((await verzoek("POST", "/registraties", opa, invalid)).status, 400,
+        "An incomplete or null identity cannot start by process step code");
+    }
     const s1=await verzoek("POST","/registraties",opa,startverzoek);
     assert.equal(s1.status,201,JSON.stringify(s1.body));
     assert.deepEqual([s1.body.id,s1.body.poging],[startverzoek.id,1]);
     const herhaald=await verzoek("POST","/registraties",opa,startverzoek);
     assert.deepEqual([herhaald.status,herhaald.body.id],[200,startverzoek.id]);
-    const {rows:[bewijs]}=await beheerDb.query(`SELECT s.id AS stap_id,s.revision_id,
+    const {rows:[bewijs]}=await beheerDb.query(`SELECT s.id AS stap_id,s.revision_id,s.procedural_element_id,
           a.procedural_element_id=s.procedural_element_id AND a.procedural_element_id=o.procedural_element_id AS toepassing_klopt
         FROM fabriek.stapregistratie a JOIN fabriek.control_recipe_step s ON s.id=a.control_recipe_step_id
         JOIN fabriek.execution_occurrence_request r ON r.registration_id=a.id
         JOIN fabriek.control_recipe_step o ON o.id=r.requested_step_id WHERE a.id=$1`,[startverzoek.id]);
     assert.ok(bewijs?.toepassing_klopt,"logische toepassing vastgelegd over de startbaseline");
+    assert.deepEqual(s1.body.control_recipe.occurrence_identity, {
+      revision_id: bewijs.revision_id, snapshot_id: bewijs.stap_id, occurrence_id: bewijs.procedural_element_id,
+    });
+    assert.deepEqual(herhaald.body.control_recipe.occurrence_identity, s1.body.control_recipe.occurrence_identity);
+    const runningJob = await call("GET", `/execution/jobs/${j.id}`, sv);
+    const runningPhase = runningJob.phases.find((phase: any) => phase.snapshot_id === bewijs.stap_id);
+    assert.deepEqual([runningJob.revision_id, runningPhase?.occurrence_id, runningPhase?.last_registration_id,
+      runningPhase?.last_attempt, runningPhase?.progress_state],
+      [bewijs.revision_id, bewijs.procedural_element_id, startverzoek.id, 1, "running"]);
     assert.notEqual(bewijs.stap_id,startverzoek.control_recipe_stap_id);
     assert.notEqual(bewijs.revision_id,startverzoek.control_recipe_revisie_id);
     const andereSnapshot=await verzoek("POST","/registraties",opa,{...startverzoek,

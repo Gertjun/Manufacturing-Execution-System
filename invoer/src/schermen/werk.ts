@@ -37,7 +37,7 @@ function pasAan(stap: Stap, w: Werkvoorraad, l: Awaited<ReturnType<typeof lokale
 }
 
 // ---------- Keuring door Kwaliteit (#64) ----------
-interface KeuringRij { id: string; registratie_id: string; soort: "batch" | "lot"; nummer: string; product: string | null; stap: string; stapnaam: string; sinds: string; te_meten: number; afwijkingen: number }
+interface KeuringRij { id: string; registratie_id: string; soort: "batch" | "lot"; nummer: string; product: string | null; stap: string; stapnaam: string; sinds: string; te_meten: number; afwijkingen: number; recipe_phase?: { element_code: string; element_name: string } | null }
 
 /** Wat op Kwaliteit wacht (met verbinding vers, anders de laatst bekende lijst). */
 async function keuringen(stap?: string): Promise<KeuringRij[]> {
@@ -49,7 +49,8 @@ function keuringLijst(lijst: KeuringRij[], metStap: boolean) {
     h("li", {}, h("a", { class: "rij", href: `#/reg/${k.registratie_id}` },
       h("div", {},
         h("div", { class: "rij-hoofd" }, k.nummer, h("span", { class: "label label-keuring-open" }, "Wacht op Kwaliteit")),
-        h("div", { class: "rij-info" }, [metStap ? `${k.stap} ${k.stapnaam}` : null, k.product, `afgerond ${tijd(k.sinds)}`,
+        h("div", { class: "rij-info" }, [metStap ? `${k.stap} ${k.stapnaam}` : null,
+          k.recipe_phase ? `Receptfase ${k.recipe_phase.element_code} — ${k.recipe_phase.element_name}` : null, k.product, `afgerond ${tijd(k.sinds)}`,
           k.te_meten ? `${k.te_meten} ${k.te_meten === 1 ? "meting" : "metingen"} te doen` : "alles gemeten",
           k.afwijkingen ? `${k.afwijkingen} afwijkend` : null].filter(Boolean).join(" · "))),
       h("span", { class: "knop knop-klein" }, heeftProductRecht(k.product,"inspection.record") ? "Meten" : "Bekijken")))));
@@ -339,11 +340,11 @@ function regRij(r: Registratie) {
 }
 
 /** Visible context for the explicitly selected, currently unique recipe application. */
-export function recepttoepassingContext(pakket: PakketBatch | undefined, code: string): string | null {
-  if (!pakket) return null;
+export function recepttoepassingContext(pakket: PakketBatch | undefined, code: string, version: number | undefined): string | null {
+  if (!pakket || version === undefined) return null;
   try {
-    const selection = toepassingsStart(pakket, code);
-    if (!selection.control_recipe_stap_id) return null;
+    const selection = toepassingsStart(pakket, code, version);
+    if (!selection) return null;
     const phase = pakket.steps.find(s => s.control_recipe_stap_id === selection.control_recipe_stap_id);
     const label = [phase?.element_code, phase?.element_name].filter(Boolean).join(" — ");
     return `Control Recipe ${pakket.control_recipe.code} · revisie ${pakket.control_recipe.revision}` +
@@ -433,8 +434,8 @@ export async function stapScherm(code: string) {
                     !vers && pakketVan(x.nummer) && !geldig(pakketVan(x.nummer)!) ? h("span", { class: "label label-wacht" }, "Werkpakket verlopen") : null),
                   h("div", { class: "rij-info" }, x.herbewerking
                     ? [x.product, `Terug naar deze stap: ${x.herbewerking}`].filter(Boolean).join(" · ")
-                    : [x.product, eerste ? "Nog niet gestart" : x.sinds ? `Klaar sinds ${tijd(x.sinds)}` : ""].filter(Boolean).join(" · ")), x.soort === "batch" && !x.herbewerking ? (() => {
-                    const context = recepttoepassingContext(pakketVan(x.nummer), s.code);
+                    : [x.product, eerste ? "Nog niet gestart" : x.sinds ? `Klaar sinds ${tijd(x.sinds)}` : ""].filter(Boolean).join(" · ")), x.soort === "batch" ? (() => {
+                    const context = recepttoepassingContext(pakketVan(x.nummer), s.code, pakket?.version);
                     return context ? h("div", { class: "rij-info recepttoepassing" }, context) : null;
                   })() : null),
                 (() => {

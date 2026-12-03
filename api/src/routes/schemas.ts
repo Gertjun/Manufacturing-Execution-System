@@ -122,6 +122,11 @@ export const RegistratieDetail = Type.Intersect([
     control_recipe: Type.Optional(Type.Union([Type.Null(), Type.Object({
       code: Type.String(), revisie: Type.Integer(), baseline: Type.String(), actuele_revisie: Type.Integer(),
       receptfase: Type.Optional(Type.Union([Type.Null(), Type.Object({ element_code: Type.String(), element_name: Type.String() })])),
+      occurrence_identity: Type.Optional(Type.Union([Type.Null(), Type.Object({
+        revision_id: Type.String({ format: "uuid" }),
+        snapshot_id: Type.String({ format: "uuid" }),
+        occurrence_id: Type.String({ format: "uuid" }),
+      })], { description: "Vastgelegde batchtoepassing bij deze registratie" })),
       instructies: Type.Optional(Type.Array(Type.Object({
         code: Type.String(), element: Type.String(), receptfase: Type.Boolean(), tekst: Type.String(), bevestigen: Type.Boolean(),
         bevestigd_op: Type.Union([Type.String(), Type.Null()]), bevestigd_door: Type.Union([Type.String(), Type.Null()]),

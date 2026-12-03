@@ -270,7 +270,7 @@ export async function overzicht() {
 // ---------- Te beoordelen ----------
 interface TeBeoordelen { batchnummer: string; sinds: string; reden: string; door: string; laatst_afgeronde_stap: string | null; afwijkingen: number }
 
-interface KeuringRij { id: string; registratie_id: string; soort: "batch" | "lot"; nummer: string; product: string | null; stap: string; stapnaam: string; sinds: string; te_meten: number; afwijkingen: number }
+interface KeuringRij { id: string; registratie_id: string; soort: "batch" | "lot"; nummer: string; product: string | null; stap: string; stapnaam: string; sinds: string; te_meten: number; afwijkingen: number; recipe_phase?: { element_code: string; element_name: string } | null }
 
 export async function beoordelen() {
   const actueel = vastHouden();
@@ -284,7 +284,8 @@ export async function beoordelen() {
       ? [h("p", { class: "sub" }, "Deze batches en lots zijn afgerond maar gaan pas verder na de vrijgave. Meten en vrijgeven doe je in het invoerscherm, op de lab-pc."),
          tabel(["Batch of lot", "Product", "Stap", "Afgerond", "Nog te meten", "Afwijkend"], keuringen.map((k) => [
            h("a", { href: k.soort === "lot" ? `#/kwaliteit/lotpaspoort/${k.nummer}` : `#/kwaliteit/batch/${k.nummer}`, class: "sterk" }, k.nummer),
-           k.product ?? "", `${k.stap} ${k.stapnaam}`, datum(k.sinds), h("span", { class: "getal" }, k.te_meten), h("span", { class: "getal" }, k.afwijkingen)]), "compact")]
+           k.product ?? "", h("div", {}, `${k.stap} ${k.stapnaam}`,
+             k.recipe_phase ? h("div", { class: "sub" }, `Receptfase ${k.recipe_phase.element_code} — ${k.recipe_phase.element_name}`) : null), datum(k.sinds), h("span", { class: "getal" }, k.te_meten), h("span", { class: "getal" }, k.afwijkingen)]), "compact")]
       : h("p", { class: "leeg goed" }, "Er wacht niets op een meting van Kwaliteit."));
   toon(
     kop("Te beoordelen", magKeuren()
