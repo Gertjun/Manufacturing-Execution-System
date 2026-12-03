@@ -7,6 +7,8 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- #32 (concept): interne gedeeltelijke materiaalvergelijking (0219) controleert exacte materiaalversie, eenheden, bronhoeveelheid en vaste/lineaire batchomrekening zonder lotvormingsvrijgave.
+
 - #32 (concept): interne gedeeltelijke parametervergelijking (0218) controleert veldbinding, bronwaarden, eenheid en vaste/lineaire batchomrekening zonder lotvormingsvrijgave.
 
 - #32 (concept): interne gedeeltelijke lotprocedurevergelijking voor afhankelijkheden, instructies en personeels-/middelenvereisten (0217); geen toestemming tot lotvorming.

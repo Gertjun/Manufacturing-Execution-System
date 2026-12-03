@@ -196,3 +196,8 @@ De interne vergelijking onderscheidt onbewijsbare bron, expliciete incompatibili
 ### WP5.3 – Gedeeltelijke parametersemantiek 0218 (concept)
 
 Vergelijk de gebonden parameter per lottoepassing op bronwaarden per categorie, exacte veld- en eenheidsidentiteit, frequentie, activiteit, datatype en kriticiteit. De CR-snapshot moet identieke bronidentiteit en geldige toegepaste vaste/lineaire waarden hebben. De lineaire batchreferentie is uitsluitend controlebewijs voor de snapshot, geen bewijs voor lotmassa of lotaantal. Afwijkingen en complexe schaalregels zijn voorlopig onbewezen; geen nieuwe uitvoeringsvrijgave. Veldmetadata die niet apart in de CR is opgeslagen komt uit het exacte vrijgegeven MBR. Materiaal- en lotgebonden schaalgrondslag blijven open.
+
+
+### WP5.3 – Gedeeltelijke materiaalsemantiek 0219 (concept)
+
+Vergelijk expliciete materiaalvereisten per lottoepassing en voorouders op materiaalversie, input/output, bronhoeveelheid, eenheid, vaste/lineaire schaalregel en referentie. Controleer de exacte CR-snapshot en toegepaste batchhoeveelheden. Ongebonden formulemateriaal wordt niet automatisch aan een lot toegewezen; een vooroudereis die bij meerdere toepassingen zichtbaar is mag niet worden opgeteld als verbruik. Substitutie, gewijzigde bron en complexe schaalregel blijven onbewezen. Geen daadwerkelijke materiaalregistratie of lotmassa-/lotantalomrekening en geen nieuwe uitvoeringsvrijgave.

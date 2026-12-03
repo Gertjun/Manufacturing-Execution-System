@@ -6596,6 +6596,79 @@ def main(group="full"):
                 con.execute("RELEASE SAVEPOINT parameters218")
             check("WP5.3 0218 fixture rollback preserves structural evidence",
                   val(structure214,(rel,rev214))==cr214)
+            # 0219: explicit material requirement comparison, never actual material consumption.
+            compare219="SELECT lot_procedure_materials_compare(%s::uuid,%s::uuid,%s::uuid)"
+            check("WP5.3 0219 material functions have no app grant",
+                  not any(val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+sig,))
+                          for sig in ("lot_procedure_materials(uuid,uuid)","lot_procedure_materials_compare(uuid,uuid,uuid)")))
+            check("WP5.3 0219 missing revision is unproven",
+                  val(compare219,(rel,rel,None))["status"]=="unproven_source")
+            con.execute("SAVEPOINT materials219")
+            try:
+                con.execute("SET LOCAL session_replication_role = replica")
+                md219=val("INSERT INTO material_definition(code) VALUES ('F104-MAT-219') RETURNING id")
+                mv219=val("""INSERT INTO material_definition_version(material_definition_id,revision,name,unit,measurement_unit_id,created_by)
+                            VALUES (%s,1,'Fictief materiaal','kg',%s,%s) RETURNING id""",(md219,w_kg,owner))
+                mv2_219=val("""INSERT INTO material_definition_version(material_definition_id,revision,name,unit,measurement_unit_id,created_by)
+                            VALUES (%s,2,'Fictief materiaal revisie 2','kg',%s,%s) RETURNING id""",(md219,w_kg,owner))
+                form219=val("SELECT id FROM recipe_formula WHERE recipe_version_id=%s",(ver,))
+                req219=val("""INSERT INTO recipe_material_requirement(recipe_version_id,formula_id,procedural_element_id,material_version_id,
+                      code,direction,quantity,unit,scaling,measurement_unit_id)
+                      VALUES (%s,%s,%s,%s,'LOT-M219','input',10,'kg','linear',%s) RETURNING id""",
+                      (ver,form219,lot_occurrences214[0][0],mv219,w_kg))
+                fixed219=val("""INSERT INTO recipe_material_requirement(recipe_version_id,formula_id,procedural_element_id,material_version_id,
+                      code,direction,quantity,unit,scaling,measurement_unit_id)
+                      VALUES (%s,%s,%s,%s,'LOT-F219','output',2,'kg','fixed',%s) RETURNING id""",
+                      (ver,form219,el["OP"],mv219,w_kg))
+                con.execute("UPDATE control_recipe_revision SET planned_quantity=2000 WHERE id=%s",(rev214,))
+                con.execute("""INSERT INTO control_recipe_material(revision_id,recipe_material_requirement_id,code,material_version_id,
+                    direction,scaling,source_quantity,quantity,unit,measurement_unit_id,element_code)
+                    SELECT r.id,m.id,m.code,m.material_version_id,m.direction,m.scaling,m.quantity,
+                        control_recipe_scale(m.quantity,m.scaling,r.planned_quantity,r.reference_quantity),
+                        m.unit,m.measurement_unit_id,e.code
+                    FROM recipe_material_requirement m JOIN recipe_procedural_element e ON e.id=m.procedural_element_id
+                    CROSS JOIN control_recipe_revision r WHERE m.id IN (%s,%s) AND r.id=%s""",(req219,fixed219,rev214))
+                con.execute("SET LOCAL session_replication_role = origin")
+                matched219=val(compare219,(rel,rel,rev214))
+                check("WP5.3 0219 fixed and linear source match never authorizes formation",
+                      matched219["status"]=="materials_match" and matched219["formation_authorized"] is False
+                      and matched219["norm"]["materials"]==matched219["batch"]["materials"])
+                apps219=matched219["norm"]["materials"]["applications"]
+                rows219={m["code"]:m for m in apps219[0]["materials"]}
+                check("WP5.3 0219 exact material version and source separate from applied amount",
+                      rows219["LOT-M219"]["material_version_id"]==str(mv219)
+                      and rows219["LOT-M219"]["source_quantity"]==10
+                      and rows219["LOT-M219"]["linear_reference"]["quantity"]==1000
+                      and val("SELECT quantity FROM control_recipe_material WHERE revision_id=%s AND recipe_material_requirement_id=%s",(rev214,req219))==20
+                      and val("SELECT quantity FROM control_recipe_material WHERE revision_id=%s AND recipe_material_requirement_id=%s",(rev214,fixed219))==2)
+                check("WP5.3 0219 phase material isolated and ancestor requirement inherited",
+                      [m["code"] for m in apps219[1]["materials"]]==["LOT-F219"])
+                for label219,sql219,params219,blocker219 in (
+                    ("changed applied quantity","UPDATE control_recipe_material SET quantity=21 WHERE revision_id=%s AND recipe_material_requirement_id=%s",(rev214,req219),"material_snapshot_value_mismatch"),
+                    ("changed source quantity","UPDATE control_recipe_material SET source_quantity=11 WHERE revision_id=%s AND recipe_material_requirement_id=%s",(rev214,req219),"material_snapshot_source_mismatch"),
+                    ("changed material version","UPDATE control_recipe_material SET material_version_id=%s WHERE revision_id=%s AND recipe_material_requirement_id=%s",(mv2_219,rev214,req219),"material_snapshot_source_mismatch"),
+                    ("missing snapshot","DELETE FROM control_recipe_material WHERE revision_id=%s AND recipe_material_requirement_id=%s",(rev214,req219),"material_snapshot_identity_mismatch"),
+                    ("missing unit","UPDATE recipe_material_requirement SET measurement_unit_id=NULL WHERE id=%s",(req219,),"unproven_material_unit"),
+                    ("unallocated material","UPDATE recipe_material_requirement SET procedural_element_id=NULL WHERE id=%s",(req219,),"unallocated_material_scope"),
+                    ("complex rule unproven","UPDATE control_recipe_material SET scaling='rule' WHERE revision_id=%s AND recipe_material_requirement_id=%s",(rev214,req219),"unsupported_material_scaling"),
+                    ("changed reference","UPDATE control_recipe_revision SET reference_quantity=500 WHERE id=%s",(rev214,),"unproven_material_reference"),
+                ):
+                    con.execute("SAVEPOINT material_variant219")
+                    try:
+                        con.execute("SET LOCAL session_replication_role = replica")
+                        con.execute(sql219,params219)
+                        con.execute("SET LOCAL session_replication_role = origin")
+                        problem219=val(compare219,(rel,rel,rev214))
+                        check("WP5.3 0219 "+label219,problem219["status"]=="unproven_source"
+                              and blocker219 in (problem219["norm"]["blockers"]+problem219["batch"]["blockers"]))
+                    finally:
+                        con.execute("ROLLBACK TO SAVEPOINT material_variant219")
+                        con.execute("RELEASE SAVEPOINT material_variant219")
+            finally:
+                con.execute("ROLLBACK TO SAVEPOINT materials219")
+                con.execute("RELEASE SAVEPOINT materials219")
+            check("WP5.3 0219 fixture rollback preserves structural evidence",
+                  val(structure214,(rel,rev214))==cr214)
             con.execute("SET LOCAL session_replication_role = replica")
             con.execute("UPDATE control_recipe_step SET execution_level=NULL WHERE id=%s",(lot_occurrences214[0][2],))
             con.execute("SET LOCAL session_replication_role = origin")
