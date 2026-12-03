@@ -248,6 +248,47 @@ try {
     await weigert("WP5.2b V2 zonder beide IDs valt niet terug op V1", () => toepassingsStart({ control_recipe: {}, steps: [{ processtap_code: "PS1" }] }, "PS1", 2), /Receptrevisie ontbreekt/);
     await weigert("WP5.2b onbekende pakketversie weigeren", () => toepassingsStart(pkg, "PS1", 3), /ondersteunt deze start niet/);
     for (const a of await opslag.alle("wachtrij")) await opslag.weg("wachtrij", a.volgnr);
+    const { startStap } = await import("/invoer/src/registraties.ts");
+    const { vernieuwWerkpakket, wisWerkpakket } = await import("/invoer/src/werkpakket.ts");
+    const packageExpiry = new Date(Date.now() + 600_000).toISOString();
+    const batch = { ...labelled, batchnummer: "FICT", valid_until: packageExpiry };
+    let activeBatch = batch;
+    const previousPc = sessie.pc;
+    const previousFetch = window.fetch;
+    sessie.pc = "FICT-PC";
+    projectie.products.push({ product: "P1", permission: "execution.start" });
+    window.fetch = async (url, options) => {
+      if (url === "/config/stappen") return Response.json([{ ...step, niveau: "batch", velden: [] }]);
+      if (url === "/werkvoorraad/werkpakket") return Response.json({ version: 2, offline_valid_until: packageExpiry, batches: [activeBatch] });
+      if (options?.method === "POST") throw new TypeError("Fictief offline");
+      return previousFetch(url, options);
+    };
+    try {
+      await vernieuwRechten();
+      await vernieuwWerkpakket();
+      const displayed = recepttoepassingContext(batch, "PS1", 2, true);
+      activeBatch = { ...batch, control_recipe: { ...batch.control_recipe, revision_id: stepId } };
+      await vernieuwWerkpakket();
+      await weigert("WP5.2b start weigert gewijzigde revisie sinds weergave werkvoorraad",
+        () => startStap("PS1", { batchnummer: "FICT" }, displayed, "P1"), /Recepttoepassing gewijzigd/);
+      activeBatch = { ...batch, steps: [{ ...batch.steps[0], control_recipe_stap_id: revision }] };
+      await vernieuwWerkpakket();
+      await weigert("WP5.2b start weigert gewijzigde snapshot sinds weergave werkvoorraad",
+        () => startStap("PS1", { batchnummer: "FICT" }, displayed, "P1"), /Recepttoepassing gewijzigd/);
+      check("WP5.2b gewijzigde werkpakketidentiteit schrijft geen wachtrijactie", (await opslag.alle("wachtrij")).length === 0);
+      activeBatch = batch;
+      await vernieuwWerkpakket();
+      const started = await startStap("PS1", { batchnummer: "FICT" }, displayed, "P1");
+      const [queued] = await opslag.alle("wachtrij");
+      check("WP5.2b start bewaart dezelfde snapshot als getoonde fase", queued?.body.control_recipe_revisie_id === revision &&
+        queued.body.control_recipe_stap_id === stepId && started.control_recipe.receptfase.element_code === "PH1");
+      await verwerk();
+      await opslag.weg("wachtrij", queued.volgnr);
+    } finally {
+      await wisWerkpakket();
+      sessie.pc = previousPc;
+      window.fetch = previousFetch;
+    }
     const calls = [];
     const startBody = { id: reg.id, stapcode: "PS1", batchnummer: "FICT", ...selection };
     const base = { methode: "POST", registratieId: reg.id, userId: "a", operatorId: "persoon-a", status: "wacht", aangemaakt: new Date().toISOString(), omschrijving: "WP5.2b" };

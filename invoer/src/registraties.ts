@@ -8,7 +8,7 @@ import { acties, heeftWachtende, voegToe, voegActiesToe } from "./wachtrij";
 
 import { heeftProductRecht } from "./rechten";
 import { bewaarEigenRegistratie, leesEigenRegistratie, registratieIdentiteit } from "./registratieopslag";
-import { bewaardeStappen, geldig, metWerkpakket, leesWerkpakket, toepassingsStart } from "./werkpakket";
+import { bewaardeStappen, geldig, metWerkpakket, leesWerkpakket, toepassingsStart, type ApplicationSelection } from "./werkpakket";
 let stappenCache: Stap[] | null = null;
 let stappenToken: string | null = null;
 
@@ -89,7 +89,8 @@ function lokaal(s: Stap, id: string, nummer: { batchnummer?: string; lotnummer?:
 
 /** Start een stap voor een batch of lot. Geeft de (lokale) registratie terug. Met herbewerking (de reden): de server
  *  maakt van deze start de herbewerking die Kwaliteit of de productiemanager heeft aangemaakt (#61). */
-export async function startStap(stapcode: string, nummer: { batchnummer?: string; lotnummer?: string }, product?: string | null, herbewerking?: string | null, applicationRequired = false) {
+export async function startStap(stapcode: string, nummer: { batchnummer?: string; lotnummer?: string },
+  application: { selection: ApplicationSelection | null; packageRequired: boolean }, product?: string | null, herbewerking?: string | null) {
   const token = sessie.token;
   const s = await stap(stapcode);
   const id = nieuwId();
@@ -97,9 +98,12 @@ export async function startStap(stapcode: string, nummer: { batchnummer?: string
   // #122 (D129): batch met Control Recipe uit het werkpakket; zonder verbinding alleen binnen de geldigheid.
   const werkpakket = nummer.batchnummer ? await leesWerkpakket() : null;
   const pakket = werkpakket?.batches.find(b => b.batchnummer === nummer.batchnummer);
-  if (applicationRequired && !pakket)
+  if (application.packageRequired && !pakket)
     throw new Error("Voor deze batch ontbreekt het werkpakket. Vernieuw het pakket voordat je start.");
   const selectie = pakket && werkpakket ? toepassingsStart(pakket, stapcode, werkpakket.version) : null;
+  if (selectie?.control_recipe_revisie_id !== application.selection?.control_recipe_revisie_id ||
+      selectie?.control_recipe_stap_id !== application.selection?.control_recipe_stap_id)
+    throw new Error("Recepttoepassing gewijzigd. Vernieuw de werkvoorraad voordat je start.");
   if (selectie && pakket && !geldig(pakket))
     throw new Error("Het werkpakket is verlopen. Vernieuw het werkpakket voordat je deze recepttoepassing start.");
   if (pakket) {

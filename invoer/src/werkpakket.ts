@@ -88,7 +88,7 @@ export async function wisWerkpakket(): Promise<void> {
 
 export const geldig = (b: { valid_until: string }, nu = Date.now()) => Date.parse(b.valid_until) > nu;
 
-type ApplicationSelection = { control_recipe_revisie_id: string; control_recipe_stap_id: string };
+export type ApplicationSelection = { control_recipe_revisie_id: string; control_recipe_stap_id: string };
 
 export function toepassingsStart(b: PakketBatch, stapcode: string, version: number): ApplicationSelection | null {
   const matches = b.steps.filter(s => s.processtap_code === stapcode);
