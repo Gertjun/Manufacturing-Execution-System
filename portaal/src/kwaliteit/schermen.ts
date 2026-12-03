@@ -166,7 +166,7 @@ function standLabel(h_: Herbewerking) {
 /** Knop "Herbewerking": terug naar een stap die al doorlopen is, met reden. Een batch in beoordeling: het keurresultaat herbewerken. */
 function herbewerkingKnop(nummer: string, daarna: () => void, inBeoordeling = false) {
   return h("button", { class: "knop", type: "button", onclick: async () => {
-    let stappen: { code: string; naam: string }[];
+    let stappen: { code: string; naam: string; application?: { revision_id: string; snapshot_id: string; registration_id: string } }[];
     try { stappen = await haal(`/herbewerkingen/stappen${qs({ nummer })}`); } catch (e) { return melding((e as Error).message, "fout"); }
     if (!stappen.length) return melding(`${nummer} heeft nog geen afgeronde stap om naar terug te gaan.`, "info");
     const r = await vraag(`Herbewerking ${nummer}`, [
@@ -176,7 +176,8 @@ function herbewerkingKnop(nummer: string, daarna: () => void, inBeoordeling = fa
       `${nummer} doet de gekozen stap opnieuw en daarna alle volgende stappen. De operator start hem in die stap; de planner kan hem inplannen.${inBeoordeling ? " Dit is het keurresultaat: herbewerken." : ""}`);
     if (!r) return;
     try {
-      await stuur("POST", "/herbewerkingen", { nummer, stapcode: r.stap, reden: r.reden, wachtwoord: r.wachtwoord });
+      const application = stappen.find(step => step.code === r.stap)?.application;
+      await stuur("POST", "/herbewerkingen", { nummer, stapcode: r.stap, application, reden: r.reden, wachtwoord: r.wachtwoord });
       melding(`Herbewerking ${nummer} naar ${r.stap} aangemaakt`, "ok");
       daarna();
     } catch (e) { melding((e as Error).message, "fout"); }

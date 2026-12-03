@@ -6429,7 +6429,7 @@ END $$;
 
 REVOKE EXECUTE ON FUNCTION verwerk_batch_besluit(),beslis_keuring(uuid,text,text,uuid,text),maak_herbewerking(text,text,text,uuid,uuid),trek_herbewerking_in(uuid,text,uuid) FROM PUBLIC;
 
-INSERT INTO schema_versie (nummer, naam) VALUES (1, 'basis'), (2, 'onderhoud'), (3, 'planning'), (4, 'wandscherm'), (5, 'grondstoffen'), (6, 'ploegoverdracht'), (7, 'meldingen'), (8, 'stilstand'), (9, 'capaciteit'), (10, 'certificaat'), (11, 'apparaattijd'), (12, 'tijdzone'), (13, 'inloggen'), (14, 'opruimen'), (15, 'decimalen'), (16, 'planningvolgorde'), (17, 'eigen_inlog'), (18, 'route_per_product'), (19, 'grenzen_per_product'), (20, 'capaciteit_per_stap'), (21, 'herbewerking'), (22, 'keuring'), (23, 'afgerond_door'), (24, 'nalevering'), (25, 'tijdelijk_wachtwoord'), (26, 'iets_melden'), (27, 'stilstand_notitie'), (28, 'pilotoverzicht'), (29, 'capaciteit_afwijking'), (30, 'capaciteit_route'), (31, 'keuringsstap'), (32, 'invoerconflict'), (33, 'ploegrooster'), (34, 'medewerker_ploeg'), (35, 'capaciteit_kg'), (36, 'authorization'), (37, 'personal_execution'), (38, 'authorization_approval'), (39, 'authorization_identity'), (40, 'credential_visibility'), (41, 'authorization_revocation'), (42, 'operator_identity_projection'), (43, 'mes_role_catalog'), (44, 'management_permissions'), (45, 'execution_permissions'), (46, 'execution_read_permissions'), (47, 'planning_permissions'), (48, 'operations_permissions'), (49, 'batch_lot_permissions'), (50, 'authentication_hardening'), (51, 'administrative_separation'), (52, 'legacy_role_guard'), (53, 'identity_reset_guard'), (54, 'controlled_bootstrap'), (55, 'controlled_recovery'), (56, 'session_version'), (57, 'recovery_readiness'), (58, 'personnel_separation'), (59, 'security_channel'), (60, 'security_identity_binding'), (61, 'security_binding_lifecycle'), (62, 'quality_confirmation'), (63, 'rework_order_required'), (64, 'rework_order_authorization'), (65, 'rework_execution_permission'), (66, 'execution_session_proof'), (67, 'execution_session_api'), (68, 'execution_transaction_identity'), (69, 'execution_measurement_identity'), (70, 'execution_conflict_identity'), (71, 'execution_paper_entry'), (72, 'execution_object_status'), (73, 'execution_legacy_batch_creation'), (74, 'execution_step_lifecycle'), (75, 'function_search_path_hardening'), (76, 'function_execute_allowlist'), (77, 'table_write_allowlist'), (78, 'table_read_allowlist'), (79, 'config_audit_write_guard'), (80, 'config_audit_actor'), (81, 'config_audit_identity'), (82, 'notification_authorization'), (83, 'configuration_authorization'), (84, 'operations_authorization'), (85, 'personnel_link'), (86, 'qualification_lifecycle'), (87, 'legacy_admin_retirement'), (88, 'inspection_permission_guards'), (89, 'correction_permission_guards'), (90, 'paper_entry_permissions'), (91, 'quality_rework_permissions'), (92, 'rework_search_path'), (93, 'security_channel_privileges'), (94, 'existing_identity_bootstrap'), (95, 'mes_demo_accounts'), (96, 'material_master'), (97, 'material_management'), (98, 'master_recipe'), (99, 'recipe_draft_edit'), (100, 'recipe_procedure'), (101, 'recipe_procedure_manage'), (102, 'recipe_parameters'), (103, 'recipe_formula'), (104, 'unit_catalog'), (105, 'recipe_scaling_rules'), (106, 'recipe_requirements'), (107, 'recipe_lot_rules'), (108, 'recipe_content_manage'), (109, 'recipe_requirements_manage'), (110, 'unit_catalog_manage'), (111, 'recipe_scaling_manage'), (112, 'recipe_scaling_expression'), (113, 'recipe_scaling_physical_validation'), (114, 'material_unit_mapping'), (115, 'recipe_lifecycle'), (116, 'recipe_change_request'), (117, 'recipe_comparison'), (118, 'recipe_review_matrix'), (119, 'recipe_review_round'), (120, 'recipe_review_workflow'), (121, 'recipe_release_validation'), (122, 'recipe_release_evidence'), (123, 'recipe_release_workflow'), (124, 'recipe_review_read'), (125, 'recipe_release_read'), (126, 'recipe_products'), (127, 'recipe_reference_catalog'), (128, 'recipe_review_history'), (129, 'personal_transaction_lock'), (130, 'equipment_hierarchy'), (131, 'equipment_catalog'), (132, 'physical_assets'), (133, 'resource_catalog_authorization'), (134, 'resource_catalog_objects'), (135, 'resource_catalog_assignments'), (136, 'resource_catalog_scopes'), (137, 'resource_scope_management'), (138, 'resource_catalog_read'), (139, 'equipment_capability'), (140, 'equipment_capability_manage'), (141, 'equipment_capacity'), (142, 'equipment_capacity_manage'), (143, 'equipment_suitability'), (144, 'equipment_status_history'), (145, 'equipment_status_manage'), (146, 'equipment_workstation'), (147, 'equipment_workstation_manage'), (148, 'downtime_equipment_context'), (149, 'resource_downtime'), (150, 'execution_session_workstation'), (151, 'resource_read_projections'), (152, 'resource_workstation_downtime_projections'), (153, 'resource_property_references'), (154, 'resource_downtime_replay_guard'), (155, 'resource_status_read'), (156, 'recipe_equipment_class_reference'), (157, 'recipe_equipment_property_reference'), (158, 'recipe_equipment_release_validation'), (159, 'recipe_equipment_linked_mutations'), (160, 'recipe_equipment_reference_catalog'), (161, 'recipe_equipment_unit_guard'), (162, 'planning_orders_schedules'), (163, 'planning_order_schedule_manage'), (164, 'planning_work_requests_job_orders'), (165, 'work_release'), (166, 'job_order_resources'), (167, 'planning_read'), (168, 'planning_access'), (169, 'work_release_worklist'), (170, 'work_release_scope_audit'), (171, 'work_release_batchnumber_independent'), (172, 'recipe_execution_binding'), (173, 'recipe_execution_binding_route'), (174, 'recipe_execution_binding_release'), (175, 'control_recipe'), (176, 'control_recipe_start'), (177, 'execution_input_case'), (178, 'legacy_batch_route_closed'), (179, 'control_recipe_change'), (180, 'control_recipe_measurement'), (181, 'control_recipe_execution_options'), (182, 'control_recipe_calculation'), (183, 'control_recipe_procedure_execution'), (184, 'production_execution_offline'), (185, 'control_recipe_route_lot'), (186, 'legacy_planning_retired'), (187, 'recipe_duplication'), (188, 'recipe_occurrence_guard'), (189, 'execution_occurrence_identity'), (190, 'execution_step_snapshot'), (191, 'execution_occurrence_parameters'), (192, 'recipe_field_occurrence_binding'), (193, 'execution_occurrence_scope'), (194, 'execution_occurrence_route_attempts'), (195, 'execution_occurrence_level'), (196, 'execution_occurrence_start_selection'), (197, 'execution_occurrence_start'), (198, 'execution_occurrence_interface'), (199, 'execution_occurrence_request'), (200, 'offline_occurrence_package'), (201, 'offline_occurrence_labels'), (202, 'registration_occurrence_label'), (203, 'batch_occurrence_attempt_identity'), (204, 'batch_attempt_replay_locking'), (205, 'personal_account_fk_lock'), (206, 'occurrence_completion'), (207, 'occurrence_rework_progress'), (208, 'registration_occurrence_identity'), (209, 'paper_and_passport_identity');
+INSERT INTO schema_versie (nummer, naam) VALUES (1, 'basis'), (2, 'onderhoud'), (3, 'planning'), (4, 'wandscherm'), (5, 'grondstoffen'), (6, 'ploegoverdracht'), (7, 'meldingen'), (8, 'stilstand'), (9, 'capaciteit'), (10, 'certificaat'), (11, 'apparaattijd'), (12, 'tijdzone'), (13, 'inloggen'), (14, 'opruimen'), (15, 'decimalen'), (16, 'planningvolgorde'), (17, 'eigen_inlog'), (18, 'route_per_product'), (19, 'grenzen_per_product'), (20, 'capaciteit_per_stap'), (21, 'herbewerking'), (22, 'keuring'), (23, 'afgerond_door'), (24, 'nalevering'), (25, 'tijdelijk_wachtwoord'), (26, 'iets_melden'), (27, 'stilstand_notitie'), (28, 'pilotoverzicht'), (29, 'capaciteit_afwijking'), (30, 'capaciteit_route'), (31, 'keuringsstap'), (32, 'invoerconflict'), (33, 'ploegrooster'), (34, 'medewerker_ploeg'), (35, 'capaciteit_kg'), (36, 'authorization'), (37, 'personal_execution'), (38, 'authorization_approval'), (39, 'authorization_identity'), (40, 'credential_visibility'), (41, 'authorization_revocation'), (42, 'operator_identity_projection'), (43, 'mes_role_catalog'), (44, 'management_permissions'), (45, 'execution_permissions'), (46, 'execution_read_permissions'), (47, 'planning_permissions'), (48, 'operations_permissions'), (49, 'batch_lot_permissions'), (50, 'authentication_hardening'), (51, 'administrative_separation'), (52, 'legacy_role_guard'), (53, 'identity_reset_guard'), (54, 'controlled_bootstrap'), (55, 'controlled_recovery'), (56, 'session_version'), (57, 'recovery_readiness'), (58, 'personnel_separation'), (59, 'security_channel'), (60, 'security_identity_binding'), (61, 'security_binding_lifecycle'), (62, 'quality_confirmation'), (63, 'rework_order_required'), (64, 'rework_order_authorization'), (65, 'rework_execution_permission'), (66, 'execution_session_proof'), (67, 'execution_session_api'), (68, 'execution_transaction_identity'), (69, 'execution_measurement_identity'), (70, 'execution_conflict_identity'), (71, 'execution_paper_entry'), (72, 'execution_object_status'), (73, 'execution_legacy_batch_creation'), (74, 'execution_step_lifecycle'), (75, 'function_search_path_hardening'), (76, 'function_execute_allowlist'), (77, 'table_write_allowlist'), (78, 'table_read_allowlist'), (79, 'config_audit_write_guard'), (80, 'config_audit_actor'), (81, 'config_audit_identity'), (82, 'notification_authorization'), (83, 'configuration_authorization'), (84, 'operations_authorization'), (85, 'personnel_link'), (86, 'qualification_lifecycle'), (87, 'legacy_admin_retirement'), (88, 'inspection_permission_guards'), (89, 'correction_permission_guards'), (90, 'paper_entry_permissions'), (91, 'quality_rework_permissions'), (92, 'rework_search_path'), (93, 'security_channel_privileges'), (94, 'existing_identity_bootstrap'), (95, 'mes_demo_accounts'), (96, 'material_master'), (97, 'material_management'), (98, 'master_recipe'), (99, 'recipe_draft_edit'), (100, 'recipe_procedure'), (101, 'recipe_procedure_manage'), (102, 'recipe_parameters'), (103, 'recipe_formula'), (104, 'unit_catalog'), (105, 'recipe_scaling_rules'), (106, 'recipe_requirements'), (107, 'recipe_lot_rules'), (108, 'recipe_content_manage'), (109, 'recipe_requirements_manage'), (110, 'unit_catalog_manage'), (111, 'recipe_scaling_manage'), (112, 'recipe_scaling_expression'), (113, 'recipe_scaling_physical_validation'), (114, 'material_unit_mapping'), (115, 'recipe_lifecycle'), (116, 'recipe_change_request'), (117, 'recipe_comparison'), (118, 'recipe_review_matrix'), (119, 'recipe_review_round'), (120, 'recipe_review_workflow'), (121, 'recipe_release_validation'), (122, 'recipe_release_evidence'), (123, 'recipe_release_workflow'), (124, 'recipe_review_read'), (125, 'recipe_release_read'), (126, 'recipe_products'), (127, 'recipe_reference_catalog'), (128, 'recipe_review_history'), (129, 'personal_transaction_lock'), (130, 'equipment_hierarchy'), (131, 'equipment_catalog'), (132, 'physical_assets'), (133, 'resource_catalog_authorization'), (134, 'resource_catalog_objects'), (135, 'resource_catalog_assignments'), (136, 'resource_catalog_scopes'), (137, 'resource_scope_management'), (138, 'resource_catalog_read'), (139, 'equipment_capability'), (140, 'equipment_capability_manage'), (141, 'equipment_capacity'), (142, 'equipment_capacity_manage'), (143, 'equipment_suitability'), (144, 'equipment_status_history'), (145, 'equipment_status_manage'), (146, 'equipment_workstation'), (147, 'equipment_workstation_manage'), (148, 'downtime_equipment_context'), (149, 'resource_downtime'), (150, 'execution_session_workstation'), (151, 'resource_read_projections'), (152, 'resource_workstation_downtime_projections'), (153, 'resource_property_references'), (154, 'resource_downtime_replay_guard'), (155, 'resource_status_read'), (156, 'recipe_equipment_class_reference'), (157, 'recipe_equipment_property_reference'), (158, 'recipe_equipment_release_validation'), (159, 'recipe_equipment_linked_mutations'), (160, 'recipe_equipment_reference_catalog'), (161, 'recipe_equipment_unit_guard'), (162, 'planning_orders_schedules'), (163, 'planning_order_schedule_manage'), (164, 'planning_work_requests_job_orders'), (165, 'work_release'), (166, 'job_order_resources'), (167, 'planning_read'), (168, 'planning_access'), (169, 'work_release_worklist'), (170, 'work_release_scope_audit'), (171, 'work_release_batchnumber_independent'), (172, 'recipe_execution_binding'), (173, 'recipe_execution_binding_route'), (174, 'recipe_execution_binding_release'), (175, 'control_recipe'), (176, 'control_recipe_start'), (177, 'execution_input_case'), (178, 'legacy_batch_route_closed'), (179, 'control_recipe_change'), (180, 'control_recipe_measurement'), (181, 'control_recipe_execution_options'), (182, 'control_recipe_calculation'), (183, 'control_recipe_procedure_execution'), (184, 'production_execution_offline'), (185, 'control_recipe_route_lot'), (186, 'legacy_planning_retired'), (187, 'recipe_duplication'), (188, 'recipe_occurrence_guard'), (189, 'execution_occurrence_identity'), (190, 'execution_step_snapshot'), (191, 'execution_occurrence_parameters'), (192, 'recipe_field_occurrence_binding'), (193, 'execution_occurrence_scope'), (194, 'execution_occurrence_route_attempts'), (195, 'execution_occurrence_level'), (196, 'execution_occurrence_start_selection'), (197, 'execution_occurrence_start'), (198, 'execution_occurrence_interface'), (199, 'execution_occurrence_request'), (200, 'offline_occurrence_package'), (201, 'offline_occurrence_labels'), (202, 'registration_occurrence_label'), (203, 'batch_occurrence_attempt_identity'), (204, 'batch_attempt_replay_locking'), (205, 'personal_account_fk_lock'), (206, 'occurrence_completion'), (207, 'occurrence_rework_progress'), (208, 'registration_occurrence_identity'), (209, 'paper_and_passport_identity'), (210, 'occurrence_rework_order_identity');
 
 -- ---------------------------------------------------------------------
 -- Elke functie werkt in schema fabriek, ongeacht de instelling van wie hem aanroept.
@@ -20837,5 +20837,160 @@ BEGIN
     PERFORM set_config('fabriek.moment', coalesce(v_oud, ''), true);
     RETURN v_reg;
 END $function$;
+
+-- Internal occurrence-bound rework. Runtime release and package gates stay in force.
+SET search_path = fabriek, public;
+
+CREATE TABLE rework_order_application (
+    order_id uuid PRIMARY KEY REFERENCES herbewerking(id),
+    requested_snapshot_id uuid NOT NULL REFERENCES control_recipe_step(id),
+    source_registration_id uuid NOT NULL REFERENCES stapregistratie(id)
+);
+COMMENT ON TABLE rework_order_application IS
+    'Immutable order evidence for rework of an exact batch occurrence. Older orders have no inferred identity.';
+CREATE TRIGGER rework_order_application_immutable BEFORE UPDATE OR DELETE ON rework_order_application
+FOR EACH ROW EXECUTE FUNCTION control_recipe_immutable();
+
+CREATE FUNCTION control_recipe_occurrence_rework_order(
+    batch_id uuid, revision_id uuid, snapshot_id uuid, registration_id uuid, reason text, request_id uuid DEFAULT NULL
+) RETURNS uuid LANGUAGE plpgsql SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE
+    actor uuid := execution_transaction_actor();
+    target_batch batch%ROWTYPE;
+    target_step control_recipe_step%ROWTYPE;
+    order_id uuid;
+BEGIN
+    IF nullif(btrim(reason),'') IS NULL OR char_length(btrim(reason)) > 500 THEN
+        RAISE EXCEPTION 'Geef de reden van de herbewerking' USING ERRCODE='22023';
+    END IF;
+    SELECT * INTO target_batch FROM batch b WHERE b.id=batch_id FOR UPDATE;
+    IF NOT FOUND OR NOT rework_order_permission(actor,target_batch.id,NULL) THEN
+        RAISE EXCEPTION 'Geen actuele MES-herbewerkingsbevoegdheid' USING ERRCODE='42501';
+    END IF;
+    PERFORM 1 FROM job_order j WHERE j.batch_id=target_batch.id FOR UPDATE;
+    PERFORM 1 FROM control_recipe c WHERE c.batch_id=target_batch.id FOR UPDATE;
+    IF target_batch.status <> 'in_productie' THEN
+        RAISE EXCEPTION 'Batch staat niet in productie; herwerk vereist een geldige uitvoeringsstatus' USING ERRCODE='55000';
+    END IF;
+    IF revision_id IS NULL OR revision_id IS DISTINCT FROM control_recipe_current_revision(target_batch.id) THEN
+        RAISE EXCEPTION 'Control Recipe-revisie is ondertussen gewijzigd' USING ERRCODE='40001';
+    END IF;
+    SELECT * INTO target_step FROM control_recipe_step s WHERE s.id=snapshot_id
+      AND s.revision_id=control_recipe_occurrence_rework_order.revision_id AND s.execution_level='batch';
+    IF NOT FOUND OR NOT EXISTS (
+        SELECT 1 FROM control_recipe_occurrence_progress(target_batch.id,revision_id) p
+         WHERE p.snapshot_id=target_step.id AND p.last_registration_id=registration_id AND p.state='done'
+    ) THEN
+        RAISE EXCEPTION 'Herbewerking vereist de laatst geldig afgeronde poging van deze batchtoepassing' USING ERRCODE='23514';
+    END IF;
+    INSERT INTO herbewerking(id,batch_id,processtap_id,reden,aangemaakt_door)
+    VALUES (coalesce(request_id,gen_random_uuid()),target_batch.id,target_step.processtap_id,btrim(reason),actor) RETURNING id INTO order_id;
+    INSERT INTO rework_order_application VALUES (order_id,target_step.id,registration_id);
+    RETURN order_id;
+END $$;
+
+REVOKE ALL ON rework_order_application FROM PUBLIC;
+REVOKE ALL ON FUNCTION control_recipe_occurrence_rework_order(uuid,uuid,uuid,uuid,text,uuid) FROM PUBLIC;
+
+DO $rework$
+DECLARE definition text; updated text; change record;
+BEGIN
+    definition := pg_get_functiondef('fabriek.controleer_stapregistratie()'::regprocedure);
+    FOR change IN SELECT * FROM (VALUES
+        ($old$    IF v_repeated AND (FOUND OR NEW.herbewerking_start OR NEW.poging>1) THEN
+        RAISE EXCEPTION 'Herbewerking van herhaalde staptoepassingen is nog niet ondersteund' USING ERRCODE='55000';
+    END IF;
+    IF FOUND THEN$old$,
+         $new$    IF FOUND THEN
+        IF (v_repeated OR EXISTS (SELECT 1 FROM rework_order_application x WHERE x.order_id=v_opdracht.id))
+           AND NOT EXISTS (
+               SELECT 1 FROM rework_order_application x
+               JOIN control_recipe_occurrence_progress(NEW.batch_id,v_revision) p ON p.snapshot_id=x.requested_snapshot_id
+               WHERE x.order_id=v_opdracht.id AND p.snapshot_id=NEW.control_recipe_step_id
+                 AND p.last_registration_id=x.source_registration_id AND p.state='done'
+           ) THEN
+            RAISE EXCEPTION 'Herbewerkingsopdracht past niet bij de huidige batchtoepassing en poging' USING ERRCODE='55000';
+        END IF;$new$),
+        ($old$    -- Wacht de batch of het lot op Kwaliteit,$old$,
+         $new$    IF v_repeated AND (
+        (NEW.herbewerking_start AND NOT EXISTS (
+            SELECT 1 FROM herbewerking h JOIN rework_order_application x ON x.order_id=h.id
+             WHERE h.batch_id=NEW.batch_id AND h.status='open' AND x.requested_snapshot_id=NEW.control_recipe_step_id
+        )) OR
+        (NOT NEW.herbewerking_start AND NEW.poging>1 AND NOT EXISTS (
+            SELECT 1 FROM control_recipe_occurrence_progress(NEW.batch_id,v_revision) p
+             WHERE p.snapshot_id=NEW.control_recipe_step_id AND p.state='rework_invalidated'
+        ))
+    ) THEN
+        RAISE EXCEPTION 'Herbewerking van herhaalde staptoepassingen vereist een geldige toepassingsopdracht of ongeldige voortgang' USING ERRCODE='55000';
+    END IF;
+
+    -- Wacht de batch of het lot op Kwaliteit,$new$),
+        ($old$IF v_previous_snapshot IS NOT NULL AND NOT control_recipe_occurrence_done(NEW.batch_id,v_previous_snapshot) THEN$old$,
+         $new$IF v_previous_snapshot IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM control_recipe_occurrence_progress(NEW.batch_id,v_revision) p
+             WHERE p.snapshot_id=v_previous_snapshot AND p.state='done'
+        ) THEN$new$)
+    ) AS edits(anchor,replacement) LOOP
+        updated := replace(definition,change.anchor,change.replacement);
+        IF updated=definition THEN RAISE EXCEPTION '0210: expected rework anchor is missing'; END IF;
+        definition := updated;
+    END LOOP;
+    EXECUTE definition;
+END $rework$;
+
+CREATE FUNCTION rework_application_choices(batch_number text)
+RETURNS TABLE(step_code text, application jsonb)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    SELECT s.processtap_code,
+           CASE WHEN p.state='done' AND NOT control_recipe_repeats_step(r.id) AND b.status='in_productie' THEN
+               jsonb_build_object('revision_id',r.id,'snapshot_id',s.id,'registration_id',p.last_registration_id)
+           END
+      FROM batch b JOIN control_recipe_revision r ON r.id=control_recipe_current_revision(b.id)
+      JOIN control_recipe_step s ON s.revision_id=r.id AND s.execution_level='batch'
+      LEFT JOIN control_recipe_occurrence_progress(b.id,r.id) p ON p.snapshot_id=s.id
+     WHERE b.batchnummer=batch_number AND b.status='in_productie' AND rework_order_permission(execution_transaction_actor(),b.id,NULL)
+$$;
+
+CREATE FUNCTION occurrence_rework_order_confirmed(
+    batch_number text, step_code text, revision_id uuid, snapshot_id uuid, registration_id uuid,
+    reason text, request_id uuid, password text
+) RETURNS TABLE(status text, order_id uuid)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE
+    actor uuid := execution_transaction_actor();
+    target_id uuid;
+    auth text;
+BEGIN
+    SELECT id INTO target_id FROM batch WHERE batchnummer=batch_number FOR UPDATE;
+    IF NOT FOUND OR NOT rework_order_permission(actor,target_id,NULL) THEN
+        RETURN QUERY SELECT 'denied'::text,NULL::uuid;
+        RETURN;
+    END IF;
+    PERFORM 1 FROM job_order j WHERE j.batch_id=target_id FOR UPDATE;
+    PERFORM 1 FROM control_recipe c WHERE c.batch_id=target_id FOR UPDATE;
+    IF control_recipe_repeats_step(control_recipe_current_revision(target_id)) THEN
+        RAISE EXCEPTION 'Herhaalde staptoepassingen zijn nog niet vrijgegeven' USING ERRCODE='55000';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM control_recipe_step s WHERE s.id=snapshot_id AND s.processtap_code=step_code) THEN
+        RAISE EXCEPTION 'Processtapcode past niet bij geselecteerde recepttoepassing' USING ERRCODE='23514';
+    END IF;
+    auth := work_release_authenticate(actor,password);
+    IF auth <> 'ok' THEN
+        RETURN QUERY SELECT auth,NULL::uuid;
+        RETURN;
+    END IF;
+    RETURN QUERY SELECT 'created'::text,control_recipe_occurrence_rework_order(
+        target_id,revision_id,snapshot_id,registration_id,reason,request_id);
+END $$;
+
+REVOKE ALL ON FUNCTION rework_application_choices(text),
+    occurrence_rework_order_confirmed(text,text,uuid,uuid,uuid,text,uuid,text) FROM PUBLIC;
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname='mes_app') THEN
+        GRANT EXECUTE ON FUNCTION rework_application_choices(text),
+            occurrence_rework_order_confirmed(text,text,uuid,uuid,uuid,text,uuid,text) TO mes_app;
+    END IF;
+END $$;
 
 COMMIT;

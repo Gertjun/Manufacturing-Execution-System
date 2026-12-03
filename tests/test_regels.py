@@ -6758,6 +6758,36 @@ def main(group="full"):
             finally:
                 con.execute("ROLLBACK TO SAVEPOINT wp5_quality206")
                 con.execute("RELEASE SAVEPOINT wp5_quality206")
+            con.execute("SAVEPOINT wp5_rework210")
+            try:
+                order210="SELECT control_recipe_occurrence_rework_order(%s,%s,%s,%s,%s)"
+                args210=(bc,r_change,a_change,a_id,"Fictieve herbewerking van de eerste PS3")
+                d104("op1","WP5.2b 0210 geen runtimegrant voor toepassingsgebonden opdracht",
+                     order210,args210,"permission denied","42501")
+                con.execute("SELECT execution_bind_transaction(%s,%s)",(proof["qa"],u["qa"]))
+                d104(None,"WP5.2b 0210 opdracht op verkeerde PS3-poging geweigerd",order210,
+                     (bc,r_change,a_change,b_id,"Fictieve verkeerde registratie"),"laatst geldig afgeronde","23514")
+                exact_order=val(order210,args210)
+                con.execute("SELECT execution_bind_transaction(%s,%s)",(proof["op1"],u["op1"]))
+                d104(None,"WP5.2b 0210 tweede PS3 kan opdracht van eerste PS3 niet verbruiken",start197,
+                     (bc,r_change,b_change,pc,ops["op1"],nieuw_id()),"past niet bij","55000")
+                rework_id=nieuw_id()
+                intern_start(r_change,"PH1",rework_id)
+                check("WP5.2b 0210 exacte opdracht start tweede poging van alleen eerste PS3",
+                      one("SELECT stapregistratie_id,status FROM herbewerking WHERE id=%s",(exact_order,))==(rework_id,"gestart")
+                      and [row[2:] for row in voortgang206(r_change)]==[(2,"running"),(1,"rework_invalidated"),(1,"rework_invalidated")])
+                klaar(rework_id)
+                d104(None,"WP5.2b 0210 herhaalde PS3 wacht op opnieuw gevalideerde PS9",start197,
+                     (bc,r_change,b_change,pc,ops["op1"],nieuw_id()),"Vorige verplichte","55000")
+                new_mid=nieuw_id()
+                klaar(intern_start(r_change,"PH2",new_mid))
+                new_last=nieuw_id()
+                klaar(intern_start(r_change,"PH3",new_last))
+                check("WP5.2b 0210 downstream-herhaling herstelt voortgang zonder tweede herwerkopdracht",
+                      voortgang206(r_change)==[(el["PH1"],rework_id,2,"done"),(el["PH2"],new_mid,2,"done"),(el["PH3"],new_last,2,"done")])
+            finally:
+                con.execute("ROLLBACK TO SAVEPOINT wp5_rework210")
+                con.execute("RELEASE SAVEPOINT wp5_rework210")
             con.execute("SAVEPOINT wp5_missing206")
             try:
                 con.execute("SET LOCAL session_replication_role = replica")

@@ -2,7 +2,16 @@ import { Type } from "@fastify/type-provider-typebox";
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import { personalSession } from "../modules/authorization/access.js";
 import { inTransactie, lees } from "../db.js";
+import { persoonlijkeTransactie } from "../auth.js";
 import { ApiFout, niet } from "../fouten.js";
+
+const ReworkApplication = Type.Object({
+  revision_id: Type.String({ format: "uuid" }),
+  snapshot_id: Type.String({ format: "uuid" }),
+  registration_id: Type.String({ format: "uuid" }),
+});
+interface ReworkApplicationIdentity { revision_id: string; snapshot_id: string; registration_id: string }
+interface ReworkResult { status: string; order_id: string | null }
 
 const Datum = Type.String({ format: "date" });
 const Tijd = Type.String({ format: "date-time" });
@@ -70,7 +79,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
         tags: ["herbewerkingen"],
         description: "Naar welke stappen een batch of lot terug kan: stappen van hetzelfde niveau in de route die al doorlopen zijn.",
         querystring: Type.Object({ nummer: Type.String() }),
-        response: { 200: Type.Array(Type.Object({ code: Type.String(), naam: Type.String() })) },
+        response: { 200: Type.Array(Type.Object({ code: Type.String(), naam: Type.String(), application: Type.Optional(ReworkApplication) })) },
       },
     },
     async (req) => {
@@ -92,7 +101,15 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       );
       const [bestaat] = await lees(app.db, "SELECT 1 FROM batch WHERE batchnummer = $1 UNION ALL SELECT 1 FROM lot WHERE lotnummer = $1", [req.query.nummer]);
       if (!bestaat) throw niet("Batch of lot");
-      return rijen as never;
+      if (!rijen.length) return [];
+      const scoped = await persoonlijkeTransactie(app.db, req, async tx => (await tx.query<{
+        step_code: string; application: ReworkApplicationIdentity | null;
+      }>("SELECT step_code,application FROM rework_application_choices($1)", [req.query.nummer])).rows);
+      const applications = new Map(scoped.map(row => [row.step_code, row.application]));
+      return rijen.flatMap(row => {
+        const application = applications.get(row.code);
+        return application === null ? [] : [{ ...row, application }];
+      }) as never;
     },
   );
 
@@ -108,6 +125,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
           id: Type.Optional(Type.String({ format: "uuid" })),
           nummer: Type.String({ examples: ["B-2026-0123", "L-2026-0042"] }),
           stapcode: Type.String({ examples: ["PS3"] }),
+          application: Type.Optional(ReworkApplication),
           reden: Type.String({ minLength: 1, maxLength: 500 }),
           wachtwoord: Type.String({ minLength: 1, maxLength: 200 }),
         }),
@@ -116,14 +134,20 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
     },
     async (req, reply) => {
       if (Object.hasOwn(req.body, "control_recipe_revisie_id") || Object.hasOwn(req.body, "control_recipe_stap_id"))
-        throw new ApiFout(400, "Een expliciete recepttoepassing wordt bij een herbewerking aanvragen nog niet ondersteund");
-      const result = await inTransactie(app.db, req.user.naam, async (tx) => {
-        const { rows: [target] } = await tx.query<{allowed:boolean}>(
-          "SELECT authorization_permits($2,'inspection.rework.order',NULL,product_id,NULL) OR (status <> 'in_beoordeling' AND authorization_permits($2,'operations.rework.order',NULL,product_id,NULL)) AS allowed FROM batch WHERE batchnummer=$1 UNION ALL SELECT authorization_permits($2,'inspection.rework.order',NULL,lot_product(id),NULL) OR authorization_permits($2,'operations.rework.order',NULL,lot_product(id),NULL) FROM lot WHERE lotnummer=$1",[req.body.nummer,req.user.sub]);
-        if (!target) throw niet("Batch of lot");
-        if (!target.allowed) throw new ApiFout(403,"Geen bevoegdheid voor herbewerking");
-        return (await tx.query<{status:string;order_id:string|null}>("SELECT * FROM rework_order_confirmed($1,$2,$3,$4,$5,$6,$7)",[req.user.sub,req.user.sessionVersion,req.body.nummer,req.body.stapcode,req.body.reden,req.body.id ?? null,req.body.wachtwoord])).rows[0];
-      });
+        throw new ApiFout(400, "Geef de recepttoepassing samen met de bronregistratie op");
+      const { application } = req.body;
+      const result = application
+        ? await persoonlijkeTransactie(app.db, req, async tx => (await tx.query<ReworkResult>(
+            "SELECT * FROM occurrence_rework_order_confirmed($1,$2,$3,$4,$5,$6,$7,$8)",
+            [req.body.nummer, req.body.stapcode, application.revision_id, application.snapshot_id,
+              application.registration_id, req.body.reden, req.body.id ?? null, req.body.wachtwoord])).rows[0])
+        : await inTransactie(app.db, req.user.naam, async (tx) => {
+            const { rows: [target] } = await tx.query<{allowed:boolean}>(
+              "SELECT authorization_permits($2,'inspection.rework.order',NULL,product_id,NULL) OR (status <> 'in_beoordeling' AND authorization_permits($2,'operations.rework.order',NULL,product_id,NULL)) AS allowed FROM batch WHERE batchnummer=$1 UNION ALL SELECT authorization_permits($2,'inspection.rework.order',NULL,lot_product(id),NULL) OR authorization_permits($2,'operations.rework.order',NULL,lot_product(id),NULL) FROM lot WHERE lotnummer=$1",[req.body.nummer,req.user.sub]);
+            if (!target) throw niet("Batch of lot");
+            if (!target.allowed) throw new ApiFout(403,"Geen bevoegdheid voor herbewerking");
+            return (await tx.query<ReworkResult>("SELECT * FROM rework_order_confirmed($1,$2,$3,$4,$5,$6,$7)",[req.user.sub,req.user.sessionVersion,req.body.nummer,req.body.stapcode,req.body.reden,req.body.id ?? null,req.body.wachtwoord])).rows[0];
+          });
       if (result?.status === "locked") throw new ApiFout(429,"Te veel wachtwoordpogingen");
       if (result?.status !== "created" || !result.order_id) throw new ApiFout(403,"Persoonlijke bevestiging geweigerd");
       const [h] = await lees(app.db, `${SELECT_SQL} WHERE h.id = $1`, [result.order_id]);

@@ -173,6 +173,8 @@ BEGIN
      'quality_decision_confirmed(uuid,bigint,text,uuid,text,text,text,text)',
      'rework_cancel_confirmed(uuid,bigint,uuid,text,text)',
      'rework_order_confirmed(uuid,bigint,text,text,text,uuid,text)',
+     'rework_application_choices(text)',
+     'occurrence_rework_order_confirmed(text,text,uuid,uuid,uuid,text,uuid,text)',
      'rooster_op(date)',
      'route(uuid)',
      'route_eerste(uuid,text)',

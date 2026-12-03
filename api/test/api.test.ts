@@ -3557,6 +3557,31 @@ describe("#120.6 gecontroleerde wijzigingen Control Recipe API (D124/C7)", () =>
       FROM fabriek.stapregistratie a JOIN fabriek.control_recipe_step s ON s.id=a.control_recipe_step_id WHERE a.id=$1`, [paper.body.id]);
     assert.ok(paperProof?.snapshot_id);
     assert.deepEqual(paper.body.control_recipe.occurrence_identity, paperProof);
+    const eligible = await verzoek("GET", `/herbewerkingen/stappen?nummer=${paperBatch}`, qa);
+    assert.equal(eligible.status, 200, JSON.stringify(eligible.body));
+    const option = eligible.body.find((item: any) => item.code === steps[0].code);
+    const application = { revision_id: paperProof.revision_id, snapshot_id: paperProof.snapshot_id, registration_id: paper.body.id };
+    assert.deepEqual(option?.application, application);
+    const reworkRequest = { nummer: paperBatch, stapcode: steps[0].code, reden: "Fictieve herbewerking", wachtwoord: "demo", application };
+    assert.equal((await verzoek("POST", "/herbewerkingen", opa, reworkRequest)).status, 403);
+    for (const invalid of [null, { revision_id: application.revision_id, snapshot_id: application.snapshot_id }]) {
+      assert.equal((await verzoek("POST", "/herbewerkingen", qa, { ...reworkRequest, application: invalid })).status, 400);
+    }
+    assert.equal((await verzoek("POST", "/herbewerkingen", qa, {
+      ...reworkRequest, application: { ...application, registration_id: gestart.body.id },
+    })).status, 422);
+    const rework = await verzoek("POST", "/herbewerkingen", qa, reworkRequest);
+    assert.equal(rework.status, 201, JSON.stringify(rework.body));
+    const reworked = await verzoek("POST", "/registraties", opa, {
+      id: randomUUID(), stapcode: option.code, batchnummer: paperBatch,
+      control_recipe_revisie_id: application.revision_id, control_recipe_stap_id: application.snapshot_id,
+    });
+    assert.equal(reworked.status, 201, JSON.stringify(reworked.body));
+    assert.deepEqual([reworked.body.poging, reworked.body.herbewerking_start], [2, true]);
+    const { rows: [boundOrder] } = await beheerDb.query(`SELECT h.stapregistratie_id, x.source_registration_id
+      FROM fabriek.herbewerking h JOIN fabriek.rework_order_application x ON x.order_id=h.id WHERE h.id=$1`, [rework.body.id]);
+    assert.deepEqual(boundOrder, { stapregistratie_id: reworked.body.id, source_registration_id: paper.body.id });
+
 
   });
 });
