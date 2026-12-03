@@ -4,9 +4,9 @@
 > `tools/schema_plaatje.py` (#100, D84). Niet met de hand wijzigen: `tests/test_schema_plaatje.sh` faalt als het niet bij is.
 > Opnieuw maken: `python3 tools/schema_plaatje.py "host=localhost user=postgres"`.
 > **Niet hier:** de regels in de database en waarom → `db/schema.sql` en [`DECISIONS.md`](../DECISIONS.md).
-> **Momentopname schema 0219:** tijdens conceptontwikkeling kan het actuele SQL-schema voorlopen; bij faseacceptatie en release wordt dit overzicht geverifieerd.
+> **Momentopname schema 0225:** tijdens conceptontwikkeling kan het actuele SQL-schema voorlopen; bij faseacceptatie en release wordt dit overzicht geverifieerd.
 
-Schema `fabriek`: 152 tabellen en 380 verbanden.
+Schema `fabriek`: 154 tabellen en 386 verbanden.
 
 ## Overzicht
 
@@ -142,6 +142,8 @@ erDiagram
     recipe_formula
     recipe_instruction
     recipe_instruction_adjustment
+    recipe_lot_formation
+    recipe_lot_parameter_scale
     recipe_lot_rule
     recipe_material_requirement
     recipe_parameter
@@ -383,6 +385,8 @@ erDiagram
     master_recipe_version ||--o| recipe_formula : "recipe_version_id"
     master_recipe_version ||--o{ recipe_instruction : "recipe_version_id"
     master_recipe_version ||--o{ recipe_instruction_adjustment : "recipe_version_id"
+    master_recipe_version ||--o| recipe_lot_formation : "recipe_version_id"
+    master_recipe_version ||--o{ recipe_lot_parameter_scale : "recipe_version_id"
     master_recipe_version ||--o| recipe_lot_rule : "recipe_version_id"
     master_recipe_version ||--o{ recipe_parameter : "recipe_version_id"
     master_recipe_version ||--o{ recipe_parameter_binding : "recipe_version_id"
@@ -412,6 +416,7 @@ erDiagram
     measurement_unit ||--o{ production_order : "measurement_unit_id"
     measurement_unit |o--o{ recipe_equipment_requirement : "capacity_unit_id"
     measurement_unit |o--o{ recipe_formula : "reference_unit_id"
+    measurement_unit |o--o{ recipe_lot_parameter_scale : "mass_unit_id"
     measurement_unit |o--o{ recipe_material_requirement : "measurement_unit_id"
     measurement_unit |o--o{ recipe_parameter : "measurement_unit_id"
     measurement_unit ||--o{ recipe_scaling_input : "unit_id"
@@ -499,10 +504,12 @@ erDiagram
     recipe_material_requirement |o--o{ recipe_scaling_input : "recipe_version_id, material_requirement_id"
     recipe_parameter ||--o{ control_recipe_parameter : "recipe_parameter_id"
     recipe_parameter ||--o{ recipe_execution_option : "recipe_version_id, parameter_id"
+    recipe_parameter |o--o{ recipe_lot_parameter_scale : "recipe_version_id, mass_parameter_id"
     recipe_parameter ||--o| recipe_parameter_binding : "recipe_version_id, parameter_id"
     recipe_parameter ||--o{ recipe_parameter_limit : "recipe_version_id, parameter_id, data_type"
     recipe_parameter |o--o{ recipe_scaling_input : "recipe_version_id, parameter_id"
     recipe_parameter_limit ||--o{ control_recipe_parameter_limit : "recipe_parameter_limit_id"
+    recipe_parameter_limit ||--o| recipe_lot_parameter_scale : "recipe_version_id, parameter_id, category"
     recipe_parameter_limit |o--o| recipe_scaling_binding : "recipe_version_id, parameter_limit_id"
     recipe_parameter_limit ||--o| recipe_specification_link : "recipe_version_id, parameter_limit_id"
     recipe_personnel_requirement ||--o{ control_recipe_personnel_requirement : "recipe_personnel_requirement_id"
@@ -532,6 +539,7 @@ erDiagram
     recipe_scaling_rule ||--o{ recipe_scaling_binding : "recipe_version_id, rule_id"
     recipe_scaling_rule ||--o| recipe_scaling_expression : "recipe_version_id, rule_id"
     recipe_scaling_rule ||--o{ recipe_scaling_input : "recipe_version_id, rule_id"
+    recipe_step_binding ||--o{ recipe_lot_formation : "recipe_version_id, step_binding_id"
     rooster_ploeg |o--o{ operator : "ploeg_id"
     specificatie ||--o{ specificatie_regel : "specificatie_id"
     specificatie |o--o{ waarde : "specificatie_id"
@@ -568,7 +576,7 @@ erDiagram
     classDef structuur fill:#E7EEF6,stroke:#0B2E59,color:#0B2E59
     classDef uitvoering fill:#FDEBD9,stroke:#B45309,color:#1B2430
     classDef ondersteuning fill:#F4F7F9,stroke:#6B7785,color:#1B2430
-    class activity_qualification,authorization_permission,authorization_role,authorization_role_permission,capaciteit_stap,equipment,equipment_asset_assignment,equipment_capability,equipment_capability_revision,equipment_capacity,equipment_class,equipment_class_assignment,equipment_hierarchy,equipment_property_definition,equipment_workstation,gebruiker,grondstof,instelling,master_recipe,master_recipe_version,material_class,material_definition,material_definition_version,material_property_value,measurement_unit,measurement_unit_coherent_factor,operator,pc,pc_stap,physical_asset,ploeg,processtap,product,product_stap,qualification,quantity_dimension,quantity_kind,recipe_compatibility_rule,recipe_dependency,recipe_duplication_origin,recipe_equipment_requirement,recipe_execution_option,recipe_formula,recipe_instruction,recipe_instruction_adjustment,recipe_lot_rule,recipe_material_requirement,recipe_parameter,recipe_parameter_binding,recipe_parameter_limit,recipe_personnel_requirement,recipe_procedural_element,recipe_scaling_binding,recipe_scaling_expression,recipe_scaling_input,recipe_scaling_rule,recipe_specification_link,recipe_step_binding,resource_area_scope,resource_equipment_scope,rooster,rooster_ploeg,specificatie,specificatie_regel,stap_grondstof,stilstand_oorzaak,unit_conversion,unit_conversion_version,veld,veld_product structuur
+    class activity_qualification,authorization_permission,authorization_role,authorization_role_permission,capaciteit_stap,equipment,equipment_asset_assignment,equipment_capability,equipment_capability_revision,equipment_capacity,equipment_class,equipment_class_assignment,equipment_hierarchy,equipment_property_definition,equipment_workstation,gebruiker,grondstof,instelling,master_recipe,master_recipe_version,material_class,material_definition,material_definition_version,material_property_value,measurement_unit,measurement_unit_coherent_factor,operator,pc,pc_stap,physical_asset,ploeg,processtap,product,product_stap,qualification,quantity_dimension,quantity_kind,recipe_compatibility_rule,recipe_dependency,recipe_duplication_origin,recipe_equipment_requirement,recipe_execution_option,recipe_formula,recipe_instruction,recipe_instruction_adjustment,recipe_lot_formation,recipe_lot_parameter_scale,recipe_lot_rule,recipe_material_requirement,recipe_parameter,recipe_parameter_binding,recipe_parameter_limit,recipe_personnel_requirement,recipe_procedural_element,recipe_scaling_binding,recipe_scaling_expression,recipe_scaling_input,recipe_scaling_rule,recipe_specification_link,recipe_step_binding,resource_area_scope,resource_equipment_scope,rooster,rooster_ploeg,specificatie,specificatie_regel,stap_grondstof,stilstand_oorzaak,unit_conversion,unit_conversion_version,veld,veld_product structuur
     class authorization_decision,authorization_grant,authorization_personnel_link,authorization_request,authorization_revocation,batch,batch_besluit,batch_execution_hold,capaciteit_afwijking,certificaat,control_recipe,control_recipe_calculation,control_recipe_change,control_recipe_change_approval,control_recipe_execution_link,control_recipe_execution_option,control_recipe_execution_step,control_recipe_instruction_confirmation,control_recipe_material,control_recipe_measurement,control_recipe_parameter,control_recipe_parameter_limit,control_recipe_personnel_requirement,control_recipe_qualification_check,control_recipe_revision,control_recipe_step,equipment_status_history,execution_input_case,execution_occurrence_request,execution_session,geweigerde_invoer,grondstof_gebruik,herbewerking,invoerconflict,job_dispatch,job_dispatch_revocation,job_order,job_order_equipment_plan,job_order_personnel_plan,job_order_status_history,keuring,lot,lot_control_recipe,lot_voorstel,lot_voorstel_batch,melding,melding_gelezen,overdracht,personnel_qualification,production_order,production_order_status_history,qualification_issue,qualification_revocation,recipe_change_impact,recipe_change_request,recipe_release,recipe_release_withdrawal,recipe_review_decision,recipe_review_round,rework_order_application,stapplanning,stapregistratie,stilstand,terugmelding,waarde,work_release_request,work_release_request_item,work_request,work_request_lot_transition_evidence,work_request_status_history,work_schedule,work_schedule_status_history uitvoering
     class authorization_bootstrap,authorization_channel_identity,authorization_channel_identity_revocation,authorization_legacy_snapshot,authorization_recovery,config_log,inlogpoging,onderhoud_log,planning_code_counter,schema_versie ondersteuning
 ```
@@ -688,6 +696,8 @@ erDiagram
 | [`recipe_formula`](#recipe_formula) | 5 | `master_recipe_version`, `measurement_unit` |  |
 | [`recipe_instruction`](#recipe_instruction) | 7 | `master_recipe_version`, `recipe_procedural_element` |  |
 | [`recipe_instruction_adjustment`](#recipe_instruction_adjustment) | 3 | `master_recipe_version`, `recipe_instruction` |  |
+| [`recipe_lot_formation`](#recipe_lot_formation) | 3 | `master_recipe_version`, `recipe_step_binding` |  |
+| [`recipe_lot_parameter_scale`](#recipe_lot_parameter_scale) | 9 | `master_recipe_version`, `measurement_unit`, `recipe_parameter`, `recipe_parameter_limit` |  |
 | [`recipe_lot_rule`](#recipe_lot_rule) | 5 | `master_recipe_version` | Geen standaard vier batches. |
 | [`recipe_material_requirement`](#recipe_material_requirement) | 11 | `material_definition_version`, `measurement_unit`, `recipe_formula`, `recipe_procedural_element` |  |
 | [`recipe_parameter`](#recipe_parameter) | 12 | `master_recipe_version`, `measurement_unit`, `recipe_procedural_element` |  |
@@ -2073,6 +2083,28 @@ PK = sleutel, FK = verwijst naar een andere tabel, UK = uniek. Zonder "leeg" is 
 | `id` | uuid | PK |  |
 | `recipe_version_id` | uuid | FK | `recipe_instruction` |
 | `instruction_id` | uuid | FK | `recipe_instruction` |
+
+### recipe_lot_formation
+
+| Kolom | Type | | Verwijst naar |
+| --- | --- | --- | --- |
+| `id` | uuid | PK |  |
+| `recipe_version_id` | uuid | FK UK | `recipe_step_binding` |
+| `step_binding_id` | uuid | FK | `recipe_step_binding` |
+
+### recipe_lot_parameter_scale
+
+| Kolom | Type | | Verwijst naar |
+| --- | --- | --- | --- |
+| `id` | uuid | PK |  |
+| `recipe_version_id` | uuid | FK | `recipe_parameter_limit` |
+| `parameter_id` | uuid | FK | `recipe_parameter_limit` |
+| `category` | text | FK | `recipe_parameter_limit` |
+| `basis` | text |  |  |
+| `mass_parameter_id` | uuid | FK leeg | `recipe_parameter` |
+| `mass_unit_id` | uuid | FK leeg | `measurement_unit` |
+| `reference_mass` | numeric | leeg |  |
+| `aggregation` | text | leeg |  |
 
 ### recipe_lot_rule
 

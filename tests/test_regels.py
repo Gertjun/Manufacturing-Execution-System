@@ -2370,6 +2370,118 @@ def main(group="full"):
     check("#112 interne leeshelper afgeschermd",not val("SELECT has_function_privilege('mes_app','fabriek.recipe_review_read_permitted(uuid,uuid)','EXECUTE')"))
     check("#112 geen directe snapshottoegang",not val("SELECT has_table_privilege('mes_app','fabriek.recipe_review_round','SELECT')"))
 
+    print("\nWP5.3 D140 en D141: persoonlijke MOC-vrijgaven met lotcontract")
+    con.execute("BEGIN")
+    try:
+        product=val("SELECT id FROM product WHERE code='PRD-A'")
+        engineer=val("SELECT id FROM gebruiker WHERE gebruikersnaam='mes.engineer'")
+        batch_step=val("SELECT id FROM processtap WHERE code='PS1'")
+        formation_step=val("SELECT id FROM processtap WHERE code='PS16'")
+        dim=one("""SELECT id FROM quantity_dimension
+                   WHERE (length_exp,mass_exp,time_exp,current_exp,temperature_exp,amount_exp,luminous_exp)=(0,1,0,0,0,0,0)""")
+        dimension_id=dim[0] if dim else val("""INSERT INTO quantity_dimension
+            (length_exp,mass_exp,time_exp,current_exp,temperature_exp,amount_exp,luminous_exp)
+            VALUES (0,1,0,0,0,0,0) RETURNING id""")
+        kind=val("INSERT INTO quantity_kind(dimension_id,code,name,value_semantics) VALUES (%s,'MASS-M2','Fictief','ratio') RETURNING id",(dimension_id,))
+        kg=val("INSERT INTO measurement_unit(quantity_kind_id,code,symbol,name) VALUES (%s,'KG-M2','kg','Fictief') RETURNING id",(kind,))
+        field_ids={}
+        for code,step in (("SOURCE",batch_step),("TARGET",formation_step)):
+            field_ids[code]=val("""INSERT INTO veld(processtap_id,code,naam,soort,eenheid,volgnummer)
+                                  VALUES (%s,%s,'Fictief M2','gewicht','kg',990) RETURNING id""",(step,"M2-"+code))
+        recipe=val("INSERT INTO master_recipe(product_id,code,created_by) VALUES (%s,'M2-LOT-CONTRACT',%s) RETURNING id",(product,engineer))
+
+        def lot_review_login(name):
+            session=val("SELECT session_proof FROM execution_session_login(%s,'demo',NULL)",(name,))
+            con.execute("SELECT set_config('fabriek.execution_proof',%s,true)",(session,))
+
+        def lot_revision(revision,baseline=None,changed_batch=False):
+            con.execute("RESET ROLE")
+            lot_review_login("mes.engineer")
+            version=val("""INSERT INTO master_recipe_version(master_recipe_id,revision,name,created_by)
+                            VALUES (%s,%s,'Fictief M2',%s) RETURNING id""",(recipe,revision,engineer))
+            parent=None
+            parent_kind=None
+            for kind,code in (("procedure","P"),("unit_procedure","UP"),("operation","OP")):
+                parent=val("""INSERT INTO recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position)
+                               VALUES (%s,%s,%s,%s,%s,%s,1) RETURNING id""",(version,parent,parent_kind,kind,code,code))
+                parent_kind=kind
+            steps=[("SOURCE",batch_step)]
+            if baseline:
+                steps.append(("TARGET",formation_step))
+            parameters={}
+            for position,(code,step) in enumerate(steps,1):
+                element=val("""INSERT INTO recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position)
+                                VALUES (%s,%s,'operation','phase',%s,%s,%s) RETURNING id""",
+                            (version,parent,code,"Gewijzigde batchfase" if changed_batch and code=="SOURCE" else code,position))
+                binding=val("""INSERT INTO recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam,execution_level)
+                                SELECT %s,%s,id,code,naam,niveau FROM processtap WHERE id=%s RETURNING id""",(version,element,step))
+                parameter=val("""INSERT INTO recipe_parameter(recipe_version_id,procedural_element_id,code,name,data_type,unit,
+                                  measurement_unit_id,frequency,required,responsible_activity,critical)
+                                VALUES (%s,%s,%s,%s,'decimal','kg',%s,'per toepassing',true,'productie',false) RETURNING id""",
+                              (version,element,code,code,kg))
+                con.execute("""INSERT INTO recipe_parameter_binding(recipe_version_id,parameter_id,veld_id,veld_processtap_id,
+                                   veld_code,veld_naam,veld_soort)
+                               VALUES (%s,%s,%s,%s,'-','-','-')""",(version,parameter,field_ids[code],step))
+                parameters[code]=(parameter,binding)
+            con.execute("INSERT INTO recipe_formula(recipe_version_id,reference_quantity,reference_unit,reference_unit_id) VALUES (%s,100,'kg',%s)",(version,kg))
+            con.execute("INSERT INTO recipe_lot_rule(recipe_version_id,nominal_batch_count,deviation_approval_required) VALUES (%s,3,true)",(version,))
+            counter=val("SELECT (recipe_create_change_request(%s,0,%s,'Fictief M2','Fictieve lotprocedure')->>'change_no')::int",
+                        (version,baseline))
+            if baseline:
+                parameter,binding=parameters["TARGET"]
+                con.execute("""INSERT INTO recipe_parameter_limit(recipe_version_id,parameter_id,data_type,category,target_value,lower_value,upper_value)
+                               VALUES (%s,%s,'decimal','target',10,NULL,NULL),(%s,%s,'decimal','operating_tolerance',NULL,5,15),
+                                      (%s,%s,'decimal','process_limit',NULL,1,30)""",(version,parameter)*3)
+                counter=val("SELECT recipe_save_lot_formation(%s,%s,%s)",(version,counter,binding))
+                check("D140 lotgrens zonder grondslag blokkeert vrijgave",
+                      val("SELECT count(*) FROM recipe_release_blockers(%s) WHERE code='lot_parameter_scale_missing'",(version,))==3)
+                for category,basis,source,unit,reference,aggregation in (
+                    ("target","fixed",None,None,None,None),
+                    ("operating_tolerance","batch_count",None,None,None,None),
+                    ("process_limit","measured_mass",parameters["SOURCE"][0],kg,100,"sum_participating_batches"),
+                ):
+                    counter=val("SELECT recipe_save_lot_parameter_scale(%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                                (version,counter,parameter,category,basis,source,unit,reference,aggregation))
+                check("D140 geldige contractconfiguratie en vier persoonlijke mutaties",
+                      counter==5 and val("SELECT count(*) FROM recipe_lot_contract_blockers(%s)",(version,))==0)
+            baseline_counter=val("SELECT change_no FROM master_recipe_version WHERE id=%s",(baseline,)) if baseline else None
+            con.execute("SET LOCAL ROLE mes_app")
+            round_id=val("SELECT recipe_submit_review_confirmed(%s,%s,%s,'demo')->>'round_id'",(version,counter,baseline_counter))
+            con.execute("RESET ROLE")
+            domains=val("SELECT required_reviews FROM recipe_review_round WHERE id=%s",(round_id,))
+            if baseline:
+                check("D140 daadwerkelijke MOC-ronde bevat de vorming en alle schaalregels",
+                      val("""SELECT snapshot->'current'->'recipe_lot_formation'->>'step_binding_id'=%s
+                                    AND jsonb_array_length(snapshot->'current'->'recipe_lot_parameter_scale')=3
+                             FROM recipe_review_round WHERE id=%s""",(str(binding),round_id)))
+            con.execute("SET LOCAL ROLE mes_app")
+            reviewers={"engineering":"mes.eng.approver","production":"mes.manager","quality":"mes.quality.approver"}
+            for domain in domains:
+                lot_review_login(reviewers[domain])
+                val("SELECT recipe_decide_review_confirmed(%s,%s,%s,'approve','Fictief M2','demo')",(round_id,counter,domain))
+            lot_review_login("mes.eng.approver")
+            release=val("SELECT recipe_release_confirmed(%s,%s,%s,NULL,'Fictief M2','demo')->>'release_id'",(version,round_id,counter))
+            con.execute("RESET ROLE")
+            return version,release
+
+        original,original_release=lot_revision(1)
+        equivalent,equivalent_release=lot_revision(2,original)
+        _,different_release=lot_revision(3,equivalent,changed_batch=True)
+        check("D141 persoonlijk vrijgegeven aanvulling behoudt batch-MBR",
+              val("SELECT lot_transition_batch_release_check(%s,%s)->>'status'",(original_release,equivalent_release))=="batch_release_content_matches")
+        check("D141 persoonlijk vrijgegeven afwijkende batchfase wordt geweigerd",
+              val("SELECT lot_transition_batch_release_check(%s,%s)->>'status'",(original_release,different_release))=="batch_release_content_differs")
+        con.execute("SAVEPOINT lot_contract_immutable")
+        faalt("D140 vrijgegeven schaalcontract is onveranderlijk",
+              "DELETE FROM recipe_lot_parameter_scale WHERE recipe_version_id=%s",(equivalent,),sqlstate="55000")
+        con.execute("ROLLBACK TO SAVEPOINT lot_contract_immutable")
+        con.execute("RELEASE SAVEPOINT lot_contract_immutable")
+        check("D140 contractbewerkingen zijn intern",
+              not val("SELECT has_function_privilege('mes_app','fabriek.recipe_save_lot_formation(uuid,integer,uuid)','EXECUTE')"))
+    finally:
+        con.execute("ROLLBACK")
+        con.execute("RESET ROLE")
+
     if group == "db-master-recipe":
         con.close()
         return report_results()
@@ -7303,6 +7415,94 @@ def main(group="full"):
         jc=val("SELECT change_no FROM job_order WHERE id=%s",(jg[2],))
         con.execute("SELECT work_release_cancel_confirmed(%s,%s,'Fictief: niet meer nodig','fictief-f119')",(jg[2],jc))
         con.execute("RESET ROLE")
+        # Validate the shared preview and the locked recheck without activating the new path.
+        cutoff225=val("SELECT statement_timestamp()")
+        preview225="SELECT work_request_lot_contract_preview(%s,NULL,%s)"
+        locked225="SELECT work_request_lot_contract_check_locked(%s,NULL,%s)"
+        con.execute("SELECT execution_bind_transaction(%s,%s)",(proof["sup"],u["sup"]))
+        check("WP5.3 0225 unchanged preview and private 0213 lock recheck agree",
+              val(preview225,(wr,cutoff225))==val(locked225,(wr,cutoff225)))
+        check("WP5.3 0225 locked check is internal and does not authorize formation",
+              val(locked225,(wr,cutoff225))["formation_authorized"] is False
+              and not val("""SELECT has_function_privilege(
+                  'mes_app','fabriek.work_request_lot_contract_check_locked(uuid,uuid,timestamptz)','EXECUTE')"""))
+        con.execute("SAVEPOINT lot_scale_fixture224")
+        try:
+            con.execute("SET LOCAL session_replication_role = replica")
+            phase224=val("""INSERT INTO recipe_procedural_element
+                             (recipe_version_id,parent_id,parent_kind,kind,code,name,position)
+                             VALUES (%s,%s,'operation','phase','FICTIVE-FORM','Fictief',4) RETURNING id""",(ver,el["OP"]))
+            binding224=val("""INSERT INTO recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,
+                               processtap_code,processtap_naam,execution_level)
+                               SELECT %s,%s,id,code,naam,'lot' FROM processtap WHERE code='PS16' RETURNING id""",(ver,phase224))
+            con.execute("INSERT INTO recipe_lot_formation(recipe_version_id,step_binding_id) VALUES (%s,%s)",(ver,binding224))
+            parameter224=val("""INSERT INTO recipe_parameter(recipe_version_id,procedural_element_id,code,name,data_type,
+                                unit,measurement_unit_id,frequency,required,responsible_activity,critical)
+                                VALUES (%s,%s,'FICTIVE-LIMIT','Fictief','decimal','kg',%s,'per lot',true,'productie',false)
+                                RETURNING id""",(ver,phase224,w_kg))
+            con.execute("""INSERT INTO recipe_parameter_limit(recipe_version_id,parameter_id,data_type,category,target_value,lower_value,upper_value)
+                           VALUES (%s,%s,'decimal','target',10,NULL,NULL),(%s,%s,'decimal','process_limit',NULL,6,12)""",
+                        (ver,parameter224)*2)
+            con.execute("""INSERT INTO recipe_lot_parameter_scale(recipe_version_id,parameter_id,category,basis)
+                           VALUES (%s,%s,'target','fixed'),(%s,%s,'process_limit','batch_count')""",(ver,parameter224)*2)
+            con.execute("SET LOCAL session_replication_role = origin")
+            scale224="SELECT work_request_lot_formation_limits(%s,%s,%s)"
+            result224=val(scale224,(wr,rel,cutoff225))
+            limits224={x["basis"]:x for x in result224["limits"] or []}
+            check("D140 werkelijke 2 van 3 deelnemende batches schalen alleen de lineaire grens",
+                  result224["blockers"]==[] and limits224.get("fixed",{}).get("target")==10
+                  and limits224.get("batch_count",{}).get("lower")==4 and limits224.get("batch_count",{}).get("upper")==8,
+                  str(result224))
+            check("D140 toekomstig meetvenster levert geen grenswaarden",
+                  val("SELECT work_request_lot_formation_limits(%s,%s,statement_timestamp()+interval '1 second')",
+                      (wr,rel))["limits"] is None)
+            con.execute("SET LOCAL session_replication_role = replica")
+            source224=val("""INSERT INTO recipe_parameter(recipe_version_id,procedural_element_id,code,name,data_type,
+                             unit,measurement_unit_id,frequency,required,responsible_activity,critical)
+                             VALUES (%s,%s,'FICTIVE-MASS','Fictief','decimal','kg',%s,'per batch',true,'productie',false)
+                             RETURNING id""",(ver,el["PH1"],w_kg))
+            field224=val("""INSERT INTO veld(processtap_id,code,naam,soort,eenheid,volgnummer)
+                            VALUES (%s,'FICTIVE-MASS','Fictief','gewicht','kg',991) RETURNING id""",(st2,))
+            con.execute("""INSERT INTO recipe_parameter_binding(recipe_version_id,parameter_id,veld_id,veld_processtap_id,
+                               veld_code,veld_naam,veld_soort,veld_eenheid)
+                           VALUES (%s,%s,%s,%s,'FICTIVE-MASS','Fictief','gewicht','kg')""",(ver,source224,field224,st2))
+            con.execute("""UPDATE recipe_lot_parameter_scale SET basis='measured_mass',mass_parameter_id=%s,
+                               mass_unit_id=%s,reference_mass=100,aggregation='sum_participating_batches'
+                           WHERE parameter_id=%s AND category='process_limit'""",(source224,w_kg,parameter224))
+            con.execute("SET LOCAL session_replication_role = origin")
+            check("D140 ontbrekende meetwaarde blokkeert de hele grensset",
+                  "missing_or_duplicate_mass_evidence" in val(scale224,(wr,rel,cutoff225))["blockers"])
+            con.execute("SET LOCAL session_replication_role = replica")
+            measurements224=[]
+            for batch224,measured224 in ((ba,40),(bb,35)):
+                revision224=val("SELECT control_recipe_current_revision(%s)",(batch224,))
+                attempt224=val("""SELECT last_registration_id FROM control_recipe_occurrence_progress(%s,%s)
+                                  WHERE occurrence_id=%s""",(batch224,revision224,el["PH1"]))
+                con.execute("""INSERT INTO control_recipe_parameter(revision_id,recipe_parameter_id,code,name,data_type,
+                                   unit,measurement_unit_id,required,critical,element_code,veld_id,veld_code,veld_processtap_id)
+                               VALUES (%s,%s,'FICTIVE-MASS','Fictief','decimal','kg',%s,true,false,'PH1',%s,'FICTIVE-MASS',%s)""",
+                            (revision224,source224,w_kg,field224,st2))
+                measurement224=val("""INSERT INTO waarde(stapregistratie_id,veld_id,gemeten,markering,ingevoerd_door)
+                                       VALUES (%s,%s,%s,'ok',%s) RETURNING id""",(attempt224,field224,measured224,ops["op1"]))
+                measurements224.append((attempt224,measurement224))
+            con.execute("SET LOCAL session_replication_role = origin")
+            mass_cutoff224=val("SELECT statement_timestamp()")
+            mass224=val(scale224,(wr,rel,mass_cutoff224))
+            scaled224={x["basis"]:x for x in mass224["limits"] or []}.get("measured_mass",{})
+            check("D140 75 kg uit twee exacte voltooide pogingen schaalt op 100 kg referentie",
+                  mass224["blockers"]==[] and scaled224.get("actual")==75 and scaled224.get("lower")==4.5
+                  and scaled224.get("upper")==9 and len(scaled224.get("sources",[]))==2,str(mass224))
+            con.execute("SET LOCAL session_replication_role = replica")
+            con.execute("""INSERT INTO waarde(stapregistratie_id,veld_id,gemeten,markering,vervangt_waarde_id,
+                               gecorrigeerd_door,correctie_reden)
+                           VALUES (%s,%s,45,'ok',%s,%s,'Fictieve correctie na meetvenster')""",
+                        (measurements224[0][0],field224,measurements224[0][1],u["sup"]))
+            con.execute("SET LOCAL session_replication_role = origin")
+            check("D140 gewijzigde meetbron maakt het eerdere meetvenster ongeldig",
+                  "missing_or_duplicate_mass_evidence" in val(scale224,(wr,rel,mass_cutoff224))["blockers"])
+        finally:
+            con.execute("ROLLBACK TO SAVEPOINT lot_scale_fixture224")
+            con.execute("RELEASE SAVEPOINT lot_scale_fixture224")
         con.execute("SAVEPOINT lot_source_evidence")
         try:
             con.execute("SET LOCAL session_replication_role = replica")
