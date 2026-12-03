@@ -6486,6 +6486,103 @@ def main(group="full"):
         check("WP5.3 0214 structural fixture rollback preserves original release and revision",
               val(structure214,(rel,None))["blockers"]==["no_explicit_lot_phase"]
               and val(structure214,(rel,rev214))["blockers"]==["no_explicit_lot_phase"])
+        # 0215: personal confirmation candidate. A synthetic owner-only MOC record is
+        # deliberately NOT end-to-end release proof; no activation, no app grant.
+        transition215="SELECT work_request_lot_transition_confirm(%s,%s,%s,%s,%s,%s)"
+        sources215=val("SELECT work_request_lot_transition_sources(%s)",(wr,))
+        evidence215=val("SELECT gen_random_uuid()")
+        check("WP5.3 0215 transition evidence and internal interfaces have no app grant",
+              not any(val("SELECT has_table_privilege('mes_app','fabriek.work_request_lot_transition_evidence',%s)",(pr,))
+                      for pr in ("SELECT","INSERT","UPDATE","DELETE","TRUNCATE"))
+              and not any(val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+sig,))
+                          for sig in ("work_request_lot_transition_sources(uuid)","work_request_lot_transition_permitted(uuid,text,uuid)",
+                                      "work_request_lot_transition_confirm(uuid,uuid,uuid,jsonb,text,text)")))
+        def owner215(n,sql,params):
+            con.execute("SELECT execution_bind_transaction(%s,%s)",(proof[n],u[n]))
+            return val(sql,params)
+        def rejects215(n,label,sql,params,bevat,state):
+            con.execute("SAVEPOINT denied215")
+            try:
+                con.execute("SELECT execution_bind_transaction(%s,%s)",(proof[n],u[n]))
+                faalt(label,sql,params,bevat=bevat,sqlstate=state)
+            finally:
+                con.execute("ROLLBACK TO SAVEPOINT denied215")
+                con.execute("RELEASE SAVEPOINT denied215")
+        args215=(evidence215,wr,rel,Json(sources215),"Fictieve overgang","fictief-f104")
+        rejects215("op1","WP5.3 0215 operator cannot confirm transition",transition215,args215,
+                   "ploegleidersbevoegdheid","42501")
+        rejects215("sup","WP5.3 0215 stale source proof rejected before writing",transition215,
+                   (evidence215,wr,rel,Json({}),"Fictieve overgang","fictief-f104"),"Bronbewijs is intussen gewijzigd","40001")
+        rejects215("sup","WP5.3 0215 original release cannot be chosen as successor",transition215,args215,
+                   "opvolger van het normrecept","23514")
+        con.execute("SAVEPOINT transition_fixture215")
+        try:
+            con.execute("SET LOCAL session_replication_role = replica")
+            nextver215=val("INSERT INTO master_recipe_version(master_recipe_id,revision,name,created_by,lifecycle_status) VALUES (%s,2,'Fictief lot 0215',%s,'released') RETURNING id",(rec,owner))
+            root215=val("INSERT INTO recipe_procedural_element(recipe_version_id,kind,code,name,position) VALUES (%s,'procedure','P','Procedure',1) RETURNING id",(nextver215,))
+            unit215=val("INSERT INTO recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES (%s,%s,'procedure','unit_procedure','UP','Eenheid',1) RETURNING id",(nextver215,root215))
+            operation215=val("INSERT INTO recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES (%s,%s,'unit_procedure','operation','OP','Operatie',1) RETURNING id",(nextver215,unit215))
+            for pos215,code215,step215,level215 in ((1,"PH1",st2code,"batch"),(2,"PH2",st1code,"batch"),
+                   (3,"LOT_FORM_215","PS16","lot"),(4,"LOT_FINISH_215","PS18","lot")):
+                occurrence215=val("INSERT INTO recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES (%s,%s,'operation','phase',%s,%s,%s) RETURNING id",
+                                  (nextver215,operation215,code215,code215,pos215))
+                con.execute("""INSERT INTO recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam,execution_level)
+                               SELECT %s,%s,s.id,s.code,s.naam,%s FROM processtap s WHERE s.code=%s""",
+                            (nextver215,occurrence215,level215,step215))
+            con.execute("INSERT INTO recipe_formula(recipe_version_id,reference_quantity,reference_unit,reference_unit_id) VALUES (%s,1000,'kg',%s)",(nextver215,w_kg))
+            con.execute("INSERT INTO recipe_lot_rule(recipe_version_id,nominal_batch_count,deviation_approval_required) VALUES (%s,3,true)",(nextver215,))
+            con.execute("""INSERT INTO recipe_change_request(recipe_version_id,baseline_version_id,change_kind,reason,impact_description,created_by)
+                           VALUES (%s,%s,'revision','Fictief D139','Fictieve lottoepassing',%s)""",(nextver215,ver,owner))
+            round215=val("""INSERT INTO recipe_review_round(recipe_version_id,round_no,change_no,baseline_version_id,baseline_change_no,matrix_version,snapshot,required_reviews,contributors,created_by)
+                            SELECT %s,1,v.change_no,%s,old.change_no,1,jsonb_build_object('current',recipe_review_snapshot(v.id),'baseline',recipe_review_snapshot(old.id)),
+                              ARRAY['engineering','production','quality'],ARRAY[%s]::uuid[],%s
+                              FROM master_recipe_version v CROSS JOIN master_recipe_version old WHERE v.id=%s AND old.id=%s RETURNING id""",
+                         (nextver215,ver,owner,owner,nextver215,ver))
+            selected215=val("""INSERT INTO recipe_release(master_recipe_id,recipe_version_id,round_id,effective_from,released_at,released_by,reason)
+                               SELECT %s,%s,%s,clock_timestamp()-interval '1 minute',clock_timestamp()-interval '2 minutes',id,'Fictief D139'
+                               FROM gebruiker WHERE gebruikersnaam='mes.eng.approver' RETURNING id""",(rec,nextver215,round215))
+            con.execute("SET LOCAL session_replication_role = origin")
+            args215=(evidence215,wr,selected215,Json(sources215),"Fictieve overgang","fictief-f104")
+            rejects215("sup","WP5.3 0215 missing MOC approvals block evidence",transition215,args215,
+                       "goedgekeurde MOC","23514")
+            con.execute("SET LOCAL session_replication_role = replica")
+            for domain215,reviewer215 in (("engineering","mes.eng.approver"),("production","mes.supervisor"),("quality","mes.quality.approver")):
+                con.execute("""INSERT INTO recipe_review_decision(round_id,domain,decision,reason,reviewer_id)
+                               SELECT %s,%s,'approve','Fictieve testfixture',id FROM gebruiker WHERE gebruikersnaam=%s""",
+                            (round215,domain215,reviewer215))
+            con.execute("SET LOCAL session_replication_role = origin")
+            check("WP5.3 0215 fixture has all three recorded approvals",
+                  val("SELECT count(*) FROM recipe_review_decision WHERE round_id=%s AND decision='approve'",(round215,))==3)
+            check("WP5.3 0215 wrong password records no transition",
+                  owner215("sup",transition215,(*args215[:-1],"fout"))=={"status":"denied"}
+                  and not val("SELECT EXISTS (SELECT 1 FROM work_request_lot_transition_evidence WHERE id=%s)",(evidence215,)))
+            result215=owner215("sup",transition215,args215)
+            check("WP5.3 0215 confirmed evidence is explicitly not formation authorization",
+                  result215=={"status":"recorded","evidence_id":str(evidence215),"formation_authorized":False})
+            stored215=one("""SELECT work_request_id,original_release_id,selected_release_id,selected_review_round_id,confirmed_by,source_evidence,selected_structure
+                              FROM work_request_lot_transition_evidence WHERE id=%s""",(evidence215,))
+            check("WP5.3 0215 original sources, exact MOC and personal actor are preserved",
+                  stored215[:5]==(wr,rel,selected215,round215,u["sup"]) and stored215[5]==sources215
+                  and [p["step_code"] for p in stored215[6]["lot_steps"]]==["PS16","PS18"]
+                  and val("SELECT norm_recipe_release_id FROM work_request WHERE id=%s",(wr,))==rel
+                  and val("SELECT work_request_lot_transition_sources(%s)",(wr,))==sources215)
+            check("WP5.3 0215 identical replay does not add a second evidence row",
+                  owner215("sup",transition215,args215)=={"status":"replayed","evidence_id":str(evidence215),"formation_authorized":False}
+                  and val("SELECT count(*) FROM work_request_lot_transition_evidence WHERE work_request_id=%s",(wr,))==1)
+            rejects215("sup","WP5.3 0215 replay with different reason rejected",transition215,
+                       (*args215[:4],"Andere reden",args215[-1]),"ander overgangsbewijs","23505")
+            d104(None,"WP5.3 0215 confirmed evidence immutable",
+                 "UPDATE work_request_lot_transition_evidence SET reason='Anders' WHERE id=%s",(evidence215,),"onveranderlijk","55000")
+            con.execute("UPDATE authorization_grant SET revoked_at=clock_timestamp() WHERE user_id=%s AND role_code='shift_supervisor'",(u["sup"],))
+            rejects215("sup","WP5.3 0215 revoked supervisor cannot replay",transition215,args215,
+                       "ploegleidersbevoegdheid","42501")
+        finally:
+            con.execute("ROLLBACK TO SAVEPOINT transition_fixture215")
+            con.execute("RELEASE SAVEPOINT transition_fixture215")
+            con.execute("SELECT set_config('fabriek.execution_proof','',true)")
+        check("WP5.3 0215 rollback preserves original work and removes candidate evidence",
+              not val("SELECT EXISTS (SELECT 1 FROM work_request_lot_transition_evidence WHERE id=%s)",(evidence215,))
+              and val("SELECT work_request_lot_transition_sources(%s)",(wr,))==sources215)
         # 0196: use this explicit, freshly released fixture; never silently skip.
         revision196=val("SELECT control_recipe_current_revision(%s)",(ba,))
         step196=val("SELECT id FROM control_recipe_step WHERE revision_id=%s AND element_code='PH1'",(revision196,))
