@@ -222,7 +222,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
         tags: ["lots", "analyse"],
         description: "Eén meting uit het lotpaspoort: alle versies (de laatste geldt), en het keurresultaat van de batch of de herbewerkingen van het lot.",
         params: Type.Object({ lotnummer: LotNummer }),
-        querystring: Type.Object({ nummer: Type.String({ description: "Batch- of lotnummer zoals in het lotpaspoort" }), stap: StapCode, poging: Type.Integer({ minimum: 1 }), veld: Type.String() }),
+        querystring: Type.Object({ nummer: Type.String({ description: "Batch- of lotnummer zoals in het lotpaspoort" }), stap: StapCode, poging: Type.Integer({ minimum: 1 }), veld: Type.String(), registration_id: Type.Optional(Type.String({ format: "uuid" })) }),
         response: {
           200: Type.Object({
             batch_of_lot: Type.String(), stap: Type.String(), stapnaam: Type.String(), poging: Type.Integer(), herbewerking_reden: OptT,
@@ -241,7 +241,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
     },
     async (req) => {
       const q = req.query;
-      const [r] = await lees<{ id: string; batch_id: string | null; lot_id: string }>(
+      const matches = await lees<{ id: string; batch_id: string | null; lot_id: string }>(
         app.db,
         `SELECT r.id, r.batch_id, l.id AS lot_id, coalesce(b.batchnummer, l.lotnummer) AS batch_of_lot, s.code AS stap, s.naam AS stapnaam,
                 r.poging, r.reden AS herbewerking_reden, v.code AS veld, v.naam AS veldnaam, v.soort, v.eenheid, v.decimalen,
@@ -257,9 +257,14 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
            JOIN operator o ON o.id = r.operator_id
            JOIN pc p ON p.id = r.pc_id
            LEFT JOIN product pr ON pr.id = r.product_id
-          WHERE l.lotnummer = $1 AND authorization_read_lot($6,l.id) AND coalesce(b.batchnummer, l.lotnummer) = $2 AND s.code = $3 AND r.poging = $4`,
-        [req.params.lotnummer, q.nummer, q.stap, q.poging, q.veld,req.user.sub],
+          WHERE l.lotnummer = $1 AND authorization_read_lot($6,l.id) AND coalesce(b.batchnummer, l.lotnummer) = $2 AND s.code = $3 AND r.poging = $4
+            AND ($7::uuid IS NULL OR r.id = $7)
+          LIMIT 2`,
+        [req.params.lotnummer, q.nummer, q.stap, q.poging, q.veld, req.user.sub, q.registration_id ?? null],
       );
+      if (matches.length > 1)
+        throw new ApiFout(409, "Deze meting heeft meerdere passende registraties. Geef de registratie-ID op.");
+      const [r] = matches;
       if (!r) throw niet("Meting");
       const versies = await lees(
         app.db,

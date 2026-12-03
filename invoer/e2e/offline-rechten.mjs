@@ -227,6 +227,8 @@ try {
     check("WP5.2b 0201 dubbelzinnige fase niet tonen als selectie", recepttoepassingContext({ ...labelled, steps: [...labelled.steps, ...labelled.steps] }, "PS1", 2).blocked);
     check("WP5.2b werkvoorraad biedt geen start aan bij ontbrekende V2-toepassing",
       recepttoepassingContext({ ...labelled, steps: [] }, "PS1", 2).blocked);
+    check("WP5.2b bekende MES-batch zonder werkpakket biedt geen start aan",
+      recepttoepassingContext(undefined, "PS1", undefined, true).blocked);
     const projected = metWerkpakket(structuredClone(reg), labelled, toepassingsStart(labelled, "PS1", 2));
     check("WP5.2b 0202 lokale registratie behoudt fasecode en naam", projected.control_recipe.receptfase.element_code === "PH1" && projected.control_recipe.receptfase.element_name === "Voormengen");
     await weigert("WP5.2b lokale projectie weigert een andere startsnapshot", () => metWerkpakket(structuredClone(reg), labelled,

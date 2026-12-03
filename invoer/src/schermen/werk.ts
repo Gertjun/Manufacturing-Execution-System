@@ -340,10 +340,12 @@ function regRij(r: Registratie) {
 }
 
 /** Zichtbare context en uitvoerbaarheid van de toepassing in het lokale pakket. */
-export function recepttoepassingContext(pakket: PakketBatch | undefined, code: string, version: number | undefined): {
+export function recepttoepassingContext(pakket: PakketBatch | undefined, code: string, version: number | undefined, applicationRequired = false): {
   label: string | null; blocked: boolean;
 } {
-  if (!pakket) return { label: null, blocked: false };
+  if (!pakket) return applicationRequired
+    ? { label: "Werkpakket ontbreekt. Vernieuw het pakket voordat je start.", blocked: true }
+    : { label: null, blocked: false };
   try {
     const selection = toepassingsStart(pakket, code, version ?? 0);
     if (!selection) return { label: null, blocked: false };
@@ -427,7 +429,7 @@ export async function stapScherm(code: string) {
             "ul",
             { class: "lijst" },
             w.wachtend.map((x) => {
-              const context = recepttoepassingContext(x.soort === "batch" && !s.is_lot_stap ? pakketVan(x.nummer) : undefined, s.code, pakket?.version);
+              const context = recepttoepassingContext(x.soort === "batch" && !s.is_lot_stap ? pakketVan(x.nummer) : undefined, s.code, pakket?.version, x.recipe_application_required);
               return h(
                 "li",
                 { class: "rij" },
@@ -450,7 +452,7 @@ export async function stapScherm(code: string) {
                   {
                     class: "knop knop-hoofd",
                     onclick: async () => {
-                      const reg = await startStap(s.code, x.soort === "batch" ? { batchnummer: x.nummer } : { lotnummer: x.nummer }, x.product, x.herbewerking);
+                      const reg = await startStap(s.code, x.soort === "batch" ? { batchnummer: x.nummer } : { lotnummer: x.nummer }, x.product, x.herbewerking, x.recipe_application_required);
                       location.hash = `#/reg/${reg.id}`;
                     },
                   },
@@ -485,7 +487,7 @@ export async function stapScherm(code: string) {
       if (vink) { vink.checked = !vink.checked; vink.dispatchEvent(new Event("change")); melding(`${code} ${vink.checked ? "gekozen" : "niet meer gekozen"}`, "info"); }
       return;
     }
-    const reg = await startStap(s.code, x.soort === "batch" ? { batchnummer: x.nummer } : { lotnummer: x.nummer }, x.product, x.herbewerking);
+    const reg = await startStap(s.code, x.soort === "batch" ? { batchnummer: x.nummer } : { lotnummer: x.nummer }, x.product, x.herbewerking, x.recipe_application_required);
     melding(`${code} gestart`, "ok");
     location.hash = `#/reg/${reg.id}`;
   });

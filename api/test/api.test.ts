@@ -391,6 +391,10 @@ describe("productie van batch tot lot", () => {
       grondstoffen: [{ code: "GS-A", partij: "LEV-PAPIER-75", hoeveelheid: 120 }],
     };
     assert.equal((await verzoek("POST", "/nalevering", op, body)).status, 403);
+    for (const id of [null, randomUUID()]) {
+      const wrongContract = await verzoek("POST", "/nalevering", pl, { ...body, control_recipe_stap_id: id });
+      assert.equal(wrongContract.status, 400, JSON.stringify(wrongContract.body));
+    }
     const r = await verzoek("POST", "/nalevering", pl, body);
     assert.equal(r.status, 201, JSON.stringify(r.body));
     assert.equal(r.body.status, "afgerond");
@@ -541,7 +545,10 @@ describe("productie van batch tot lot", () => {
     assert.equal(alleen.body.regels.length, 1);
 
     // Eén meting met alles eromheen (#56).
-    const m18 = await verzoek("GET", "/lots/L-2026-0001/meting?nummer=L-2026-0001&stap=PS18&poging=1&veld=S18.3", op);
+    const measurementPath = "/lots/L-2026-0001/meting?nummer=L-2026-0001&stap=PS18&poging=1&veld=S18.3";
+    const m18 = await verzoek("GET", measurementPath, op);
+    assert.deepEqual(await verzoek("GET", measurementPath + "&registration_id=" + r18.body.id, op), m18);
+    assert.equal((await verzoek("GET", measurementPath + "&registration_id=" + ps16.id, op)).status, 404);
     assert.equal(m18.status, 200, JSON.stringify(m18.body));
     assert.equal(m18.body.versies.length, 1);
     assert.equal(m18.body.versies[0].markering, "buiten_grens");
@@ -3734,6 +3741,9 @@ describe("#121 procedure-uitvoering API (instructies, vasthouden, ISA-88-status,
     assert.ok(vrijgegeven,"vrijgegeven batch in werkpakket");
     const fase=vrijgegeven.steps.find((s:any)=>s.processtap_code===steps[0].code);
     assert.ok(fase?.control_recipe_stap_id,"exacte toepassing in vrijgavebaseline");
+    const workQueue = await verzoek("GET", `/werkvoorraad/${steps[0].code}`, opa);
+    assert.equal(workQueue.status, 200);
+    assert.equal(workQueue.body.wachtend.find((item: any) => item.nummer === vrijgegeven.batchnummer)?.recipe_application_required, true);
     const startverzoek={id:randomUUID(),stapcode:steps[0].code,batchnummer:vrijgegeven.batchnummer,
       control_recipe_revisie_id:vrijgegeven.control_recipe.revision_id,control_recipe_stap_id:fase.control_recipe_stap_id};
     const sessie=async (naam:string)=>{

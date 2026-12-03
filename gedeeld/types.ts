@@ -169,7 +169,7 @@ export interface Instructie {
 
 export interface Werkvoorraad {
   open: Registratie[];
-  wachtend: { soort: "batch" | "lot"; nummer: string; sinds: string | null; product?: string | null; herbewerking?: string | null }[];
+  wachtend: { soort: "batch" | "lot"; nummer: string; sinds: string | null; product?: string | null; herbewerking?: string | null; recipe_application_required?: boolean }[];
 }
 
 export interface Overzicht {

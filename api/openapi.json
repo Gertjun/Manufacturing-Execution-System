@@ -24944,6 +24944,15 @@
           {
             "schema": {
               "type": "string",
+              "format": "uuid"
+            },
+            "in": "query",
+            "name": "registration_id",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
               "pattern": "^L-[0-9]{4}-[0-9]{4}$"
             },
             "example": "L-2026-0042",
@@ -30150,6 +30159,9 @@
                             "type": "string",
                             "format": "date-time",
                             "nullable": true
+                          },
+                          "recipe_application_required": {
+                            "type": "boolean"
                           },
                           "product": {
                             "description": "Productcode (D55)",

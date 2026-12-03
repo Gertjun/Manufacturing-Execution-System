@@ -80,7 +80,11 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
                     UNION ALL
                     SELECT NULL, l.id, lot_product(l.id), 'lot' FROM lot l WHERE l.lotnummer = $1)
          SELECT s.code, s.naam
-           FROM x CROSS JOIN LATERAL route(x.product_id) r JOIN processtap s ON s.id = r.processtap_id AND s.niveau = x.niveau
+           FROM x CROSS JOIN LATERAL (
+             SELECT b.processtap_id,b.plek FROM batch_route(x.batch_id) b WHERE x.batch_id IS NOT NULL
+             UNION ALL
+             SELECT l.processtap_id,l.plek FROM route(x.product_id) l WHERE x.lot_id IS NOT NULL
+           ) r JOIN processtap s ON s.id = r.processtap_id AND s.niveau = x.niveau
           WHERE (authorization_permits($2,'inspection.rework.order',NULL,x.product_id,NULL) OR authorization_permits($2,'operations.rework.order',NULL,x.product_id,NULL)) AND EXISTS (SELECT 1 FROM stapregistratie g WHERE g.processtap_id = s.id AND g.status = 'afgerond'
                           AND (g.batch_id = x.batch_id OR g.lot_id = x.lot_id))
           ORDER BY r.plek`,
@@ -111,6 +115,8 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       },
     },
     async (req, reply) => {
+      if (Object.hasOwn(req.body, "control_recipe_revisie_id") || Object.hasOwn(req.body, "control_recipe_stap_id"))
+        throw new ApiFout(400, "Een expliciete recepttoepassing wordt bij een herbewerking aanvragen nog niet ondersteund");
       const result = await inTransactie(app.db, req.user.naam, async (tx) => {
         const { rows: [target] } = await tx.query<{allowed:boolean}>(
           "SELECT authorization_permits($2,'inspection.rework.order',NULL,product_id,NULL) OR (status <> 'in_beoordeling' AND authorization_permits($2,'operations.rework.order',NULL,product_id,NULL)) AS allowed FROM batch WHERE batchnummer=$1 UNION ALL SELECT authorization_permits($2,'inspection.rework.order',NULL,lot_product(id),NULL) OR authorization_permits($2,'operations.rework.order',NULL,lot_product(id),NULL) FROM lot WHERE lotnummer=$1",[req.body.nummer,req.user.sub]);
