@@ -1,6 +1,7 @@
 import unittest
 
 from tools.database_catalog import comparable_rows
+from tools.fixture_evidence import reconcile
 from tools.database_integrity import check_result, graph_profile, empty_table_candidates
 
 
@@ -69,6 +70,38 @@ class RecordIntegrityTest(unittest.TestCase):
         self.assertEqual([x["table"] for x in result],["a","b"])
         self.assertEqual([x["classification"] for x in result],["unverified_candidates","no_direct_test_token"])
         self.assertTrue(all(x["proof"]=="not_established" for x in result))
+
+
+class FixtureEvidenceTest(unittest.TestCase):
+    def register(self):
+        return {"fixture_sha256":"abc","schema_version":207,"evidence":{"sql":{}},
+                "entries":[{"table":"a","evidence":"sql","assertion":"assertion",
+                            "scope":"one case","limitation":"not all cases","log_matches":1}]}
+
+    def test_exact_snapshot_is_scoped_not_exemption(self):
+        result=reconcile(self.register(),"abc",207,{"a":0,"b":1})
+        self.assertEqual(result["applicable_entries"],1)
+        self.assertFalse(result["regression_exemption"])
+
+    def test_changed_dump_or_schema_or_empty_set_invalidates_applicability(self):
+        for hash_, version, counts in [("changed",207,{"a":0}),("abc",208,{"a":0}),
+                                        ("abc",207,{"a":0,"b":0}),("abc",207,{"a":1})]:
+            with self.subTest(hash_=hash_,version=version,counts=counts):
+                result=reconcile(self.register(),hash_,version,counts)
+                self.assertEqual(result["status"],"stale_or_incomplete")
+                self.assertEqual(result["applicable_entries"],0)
+
+    def test_duplicate_entries_are_rejected(self):
+        register=self.register()
+        register["entries"]*=2
+        with self.assertRaises(ValueError):
+            reconcile(register,"abc",207,{"a":0})
+
+    def test_missing_assertion_evidence_is_rejected(self):
+        register=self.register()
+        register["entries"][0]["log_matches"]=0
+        with self.assertRaises(ValueError):
+            reconcile(register,"abc",207,{"a":0})
 
 
 if __name__ == "__main__":

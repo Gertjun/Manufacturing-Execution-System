@@ -16,8 +16,10 @@ from psycopg.rows import dict_row
 
 if __package__:
     from .database_integrity import collect_record_integrity, empty_table_candidates, record_summary
+    from .fixture_evidence import reconcile
 else:
     from database_integrity import collect_record_integrity, empty_table_candidates, record_summary
+    from fixture_evidence import reconcile
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = "fabriek"
@@ -394,6 +396,10 @@ def main():
         write_json(output / "source-dependencies.json", source)
         candidates = empty_table_candidates(fixture["row_counts"], source)
         write_json(output / "empty-table-candidates.json", candidates)
+        register = json.loads((ROOT / "docs/project/fixture-evidence.json").read_text(encoding="utf-8"))
+        fixture_evidence = reconcile(register, metadata["fixture_sha256"],
+                                     fixture["metadata"]["schema_version"], fixture["row_counts"])
+        write_json(output / "fixture-evidence-reconciliation.json", fixture_evidence)
         # Read the validated header instead of hard-coding the current schema.
         with (ROOT / "tools/pakket/testdata.sql").open(encoding="utf-8") as stream:
             next(stream)
@@ -429,6 +435,7 @@ def main():
                 differences[key] = {"clean_only": dict(left - right), "fixture_only": dict(right - left)}
             write_json(output / "catalog-differences.json", differences)
         summary = {"schema_version": expected_version,
+                   "fixture_evidence": fixture_evidence,
                    "record_integrity": {k: record_summary(v["record_integrity"]) for k,v in reports.items()},
                    "fixture_record_checks": fixture["record_integrity"]["checks"],
                    "fixture_self_references": fixture["record_integrity"]["self_references"],

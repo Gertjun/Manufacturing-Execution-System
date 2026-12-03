@@ -1,0 +1,751 @@
+{
+  "format": 1,
+  "schema_version": 207,
+  "fixture_sha256": "bfb8d13a700eb1894c740e4c83f14fa84675fe744f3dd50c55c1750fe43f75ad",
+  "catalog_head": "929c93b6d99cb0c32a021d1758d7ee3e0eb4fc99",
+  "catalog_run": 47043313326,
+  "evidence": {
+    "sql": {
+      "head": "36f59e29db74ceceaf3bfad8288cdb506cae5c78",
+      "run": 46990115016,
+      "job": 143854574999,
+      "scope": "2834/2834 SQL assertions; historical scoped evidence only"
+    },
+    "baseline": {
+      "head": "88487ede1e5a9ebca09930a6a83c4bf2d84e515e",
+      "run": 46966069960,
+      "job": 143767522058,
+      "scope": "schema 0207 tools and historical upgrade step success"
+    }
+  },
+  "entries": [
+    {
+      "table": "activity_qualification",
+      "domain": "authorization",
+      "path": "tests/db_authorization_group.py",
+      "lines": [
+        177,
+        185
+      ],
+      "evidence": "sql",
+      "assertion": "Geldige kwalificatie",
+      "log_matches": 1,
+      "scope": "Kwalificatie als toegangsvoorwaarde",
+      "limitation": "Indirect; mapping niet apart teruggelezen"
+    },
+    {
+      "table": "authorization_bootstrap",
+      "domain": "authorization",
+      "path": "tests/test_historische_upgrade.sh",
+      "lines": [
+        96,
+        127
+      ],
+      "evidence": "baseline",
+      "assertion": "Eenmalige overgang 0094: negatieve bevestigingen, functiescheiding, drie grants, sessie-intrekking en herhaling geslaagd.",
+      "log_matches": 1,
+      "scope": "Exacte drie identiteiten en eenmalig bootstrapbewijs",
+      "limitation": "Uitsluitend upgradefixture"
+    },
+    {
+      "table": "authorization_channel_identity",
+      "domain": "authorization",
+      "path": "tests/db_authorization_group.py",
+      "lines": [
+        320,
+        326
+      ],
+      "evidence": "sql",
+      "assertion": "Historische binding en intrekking blijven bewaard",
+      "log_matches": 1,
+      "scope": "Vervangende login en historische binding",
+      "limitation": "Clusterrolfixture"
+    },
+    {
+      "table": "authorization_channel_identity_revocation",
+      "domain": "authorization",
+      "path": "tests/db_authorization_group.py",
+      "lines": [
+        320,
+        326
+      ],
+      "evidence": "sql",
+      "assertion": "Historische binding en intrekking blijven bewaard",
+      "log_matches": 1,
+      "scope": "Exacte join binding en intrekking",
+      "limitation": "Clusterrolfixture"
+    },
+    {
+      "table": "authorization_decision",
+      "domain": "authorization",
+      "path": "tests/db_authorization_group.py",
+      "lines": [
+        452,
+        456
+      ],
+      "evidence": "sql",
+      "assertion": "Bevestigd besluit bewaard",
+      "log_matches": 1,
+      "scope": "Geen besluit bij weigering; exacte actor",
+      "limitation": "Eén besluitpad"
+    },
+    {
+      "table": "authorization_legacy_snapshot",
+      "domain": "authorization",
+      "path": "tests/test_historische_upgrade.sh",
+      "lines": [
+        55,
+        61
+      ],
+      "evidence": "baseline",
+      "assertion": "Historische upgrade 0035 -> 207 geslaagd: tien historische tabellen, legacy-snapshot, geen automatische grants, beperkte ACL en pre-upgradebackup.",
+      "log_matches": 1,
+      "scope": "Alle legacy-identiteiten en rollen behouden",
+      "limitation": "Uitsluitend upgradefixture"
+    },
+    {
+      "table": "authorization_personnel_link",
+      "domain": "authorization",
+      "path": "tests/db_authorization_group.py",
+      "lines": [
+        348,
+        368
+      ],
+      "evidence": "sql",
+      "assertion": "Audit bewaart beide persoonlijke verantwoordelijken",
+      "log_matches": 1,
+      "scope": "Exacte koppeling en twee beoordelaars",
+      "limitation": "Eén koppelpad"
+    },
+    {
+      "table": "authorization_recovery",
+      "domain": "authorization",
+      "path": "tests/db_authorization_group.py",
+      "lines": [
+        423,
+        435
+      ],
+      "evidence": "sql",
+      "assertion": "Herstelrecord koppelt exacte identiteit en beoordelaars",
+      "log_matches": 1,
+      "scope": "Geen record bij weigering; exacte identiteit en actoren",
+      "limitation": "Eén herstelpad"
+    },
+    {
+      "table": "authorization_request",
+      "domain": "authorization",
+      "path": "tests/db_authorization_group.py",
+      "lines": [
+        227,
+        236
+      ],
+      "evidence": "sql",
+      "assertion": "Aanvraag en besluit zijn gekoppeld",
+      "log_matches": 1,
+      "scope": "Aanvraag koppelt aan grant en besluit",
+      "limitation": "Niet alle aanvraagvelden teruggelezen"
+    },
+    {
+      "table": "authorization_revocation",
+      "domain": "authorization",
+      "path": "tests/db_authorization_group.py",
+      "lines": [
+        457,
+        472
+      ],
+      "evidence": "sql",
+      "assertion": "Intrekking behoudt grant en auditspoor",
+      "log_matches": 1,
+      "scope": "Grant, intrekkingstijd en actor",
+      "limitation": "Eén intrekkingspad"
+    },
+    {
+      "table": "capaciteit_afwijking",
+      "domain": "planning",
+      "path": "tests/test_regels.py",
+      "lines": [
+        630,
+        644
+      ],
+      "evidence": "sql",
+      "assertion": "Laagste percentage telt bij twee regels",
+      "log_matches": 1,
+      "scope": "Overlappende capaciteitsafwijkingen en uitschakelen",
+      "limitation": "Gedragsbewijs; geen volledige teruglezing"
+    },
+    {
+      "table": "certificaat",
+      "domain": "quality",
+      "path": "tests/test_regels.py",
+      "lines": [
+        250,
+        255
+      ],
+      "evidence": "sql",
+      "assertion": "Certificaat door Kwaliteit voor een gereed lot",
+      "log_matches": 1,
+      "scope": "Bevoegde creatie, plannerweigering, onveranderlijkheid",
+      "limitation": "Positieve assertie alleen retour-ID; inhoud controleren"
+    },
+    {
+      "table": "control_recipe_calculation",
+      "domain": "recipe",
+      "path": "tests/test_regels.py",
+      "lines": [
+        5564,
+        5578
+      ],
+      "evidence": "sql",
+      "assertion": "F6-142-D04 herleiding vastgelegd: invoer, SI-tussenresultaat, onafgerond en afgerond",
+      "log_matches": 1,
+      "scope": "Invoer, bronrevisie, afronding en eenheid",
+      "limitation": "Eén rekengrafiek"
+    },
+    {
+      "table": "control_recipe_execution_option",
+      "domain": "recipe",
+      "path": "tests/test_regels.py",
+      "lines": [
+        5730,
+        5735
+      ],
+      "evidence": "sql",
+      "assertion": "F6-149-B02 Control Recipe legt de keuzes vast, lineair omgerekend als de grens van het recept",
+      "log_matches": 1,
+      "scope": "Exacte opties en vaste/geschaalde grenzen",
+      "limitation": "Niet iedere optie afzonderlijk"
+    },
+    {
+      "table": "control_recipe_material",
+      "domain": "recipe",
+      "path": "tests/test_regels.py",
+      "lines": [
+        5564,
+        5578
+      ],
+      "evidence": "sql",
+      "assertion": "F6-142-D01 water: 1500 kg × 0,4 ÷ 0,998 kg/L, half weg van nul op 6 decimalen",
+      "log_matches": 1,
+      "scope": "Exacte geschaalde hoeveelheid en behoud na revisie",
+      "limitation": "Eén formulegrafiek"
+    },
+    {
+      "table": "equipment_asset_assignment",
+      "domain": "resources",
+      "path": "tests/test_regels.py",
+      "lines": [
+        2516,
+        2556
+      ],
+      "evidence": "sql",
+      "assertion": "F4-114-A05 historische en aansluitende toewijzing behouden",
+      "log_matches": 1,
+      "scope": "Historische en aansluitende toewijzing; overlap geweigerd",
+      "limitation": "Specifieke assetfixture"
+    },
+    {
+      "table": "equipment_status_history",
+      "domain": "resources",
+      "path": "tests/test_regels.py",
+      "lines": [
+        3162,
+        3169
+      ],
+      "evidence": "sql",
+      "assertion": "F4-115-C01 volledige historie",
+      "log_matches": 1,
+      "scope": "Revisies, status, actoren en onveranderlijkheid",
+      "limitation": "Specifieke middelenfixture"
+    },
+    {
+      "table": "equipment_workstation",
+      "domain": "resources",
+      "path": "tests/test_regels.py",
+      "lines": [
+        3293,
+        3297
+      ],
+      "evidence": "sql",
+      "assertion": "F4-115-D01 drie actieve en een historische koppeling",
+      "log_matches": 1,
+      "scope": "Actieve/historische koppelingen, actor en audit",
+      "limitation": "Specifieke werkplekfixture"
+    },
+    {
+      "table": "execution_occurrence_request",
+      "domain": "execution",
+      "path": "tests/test_regels.py",
+      "lines": [
+        6478,
+        6509
+      ],
+      "evidence": "sql",
+      "assertion": "WP5.2b 0199 oorspronkelijke selectie blijft vastgelegd",
+      "log_matches": 1,
+      "scope": "Exact verzoek, actor en pc; replay en gemengde poginguniciteit",
+      "limitation": "Expliciete fixture; vaste dump blijft zonder expliciete registraties"
+    },
+    {
+      "table": "execution_session",
+      "domain": "offline",
+      "path": "tests/test_regels.py",
+      "lines": [
+        3414,
+        3422
+      ],
+      "evidence": "sql",
+      "assertion": "F4-115-E03 geldigheid niet verlengd",
+      "log_matches": 1,
+      "scope": "Bewijskoppeling en behoud verloopdatum",
+      "limitation": "Geen volledig replaybewijs"
+    },
+    {
+      "table": "inlogpoging",
+      "domain": "authorization",
+      "path": "tests/test_regels.py",
+      "lines": [
+        891,
+        895
+      ],
+      "evidence": "sql",
+      "assertion": "Mislukte herbevestiging blijft geregistreerd",
+      "log_matches": 1,
+      "scope": "Exact vijf mislukte pogingen en blokkade",
+      "limitation": "Andere soorten poging apart"
+    },
+    {
+      "table": "invoerconflict",
+      "domain": "offline",
+      "path": "tests/test_regels.py",
+      "lines": [
+        990,
+        1005
+      ],
+      "evidence": "sql",
+      "assertion": "Opnieuw versturen (zelfde id) maakt geen tweede conflict",
+      "log_matches": 1,
+      "scope": "Idempotentie, oorspronkelijke waarde en bevoegdheid",
+      "limitation": "Specifiek invoerconflict"
+    },
+    {
+      "table": "lot_voorstel",
+      "domain": "planning",
+      "path": "tests/test_regels.py",
+      "lines": [
+        6801,
+        6829
+      ],
+      "evidence": "sql",
+      "assertion": "F6-147-C03 open lotvoorstel kan nog vervallen",
+      "log_matches": 1,
+      "scope": "Historisch voorstel en vervallen; creatie blijft gesloten",
+      "limitation": "Legacy-compatibiliteit"
+    },
+    {
+      "table": "lot_voorstel_batch",
+      "domain": "planning",
+      "path": "tests/test_regels.py",
+      "lines": [
+        6801,
+        6829
+      ],
+      "evidence": "sql",
+      "assertion": "F6-147-B04 niets aangemaakt of gewijzigd",
+      "log_matches": 1,
+      "scope": "Exact behouden batchlidmaatschap bij weigering",
+      "limitation": "Legacy-compatibiliteit"
+    },
+    {
+      "table": "material_class",
+      "domain": "recipe",
+      "path": "tests/test_regels.py",
+      "lines": [
+        1090,
+        1128
+      ],
+      "evidence": "sql",
+      "assertion": "#109 twee versies naast elkaar",
+      "log_matches": 1,
+      "scope": "Klassefixture en versiecreatie",
+      "limitation": "Geen afzonderlijke exacte klasse-readback"
+    },
+    {
+      "table": "material_definition",
+      "domain": "recipe",
+      "path": "tests/test_regels.py",
+      "lines": [
+        1090,
+        1128
+      ],
+      "evidence": "sql",
+      "assertion": "#109 twee versies naast elkaar",
+      "log_matches": 1,
+      "scope": "Materiaalidentiteit met twee versies",
+      "limitation": "Eén materiaalidentiteit"
+    },
+    {
+      "table": "material_definition_version",
+      "domain": "recipe",
+      "path": "tests/test_regels.py",
+      "lines": [
+        1090,
+        1128
+      ],
+      "evidence": "sql",
+      "assertion": "#109 twee versies naast elkaar",
+      "log_matches": 1,
+      "scope": "Twee revisies en negatieve uniciteitscontrole",
+      "limitation": "Exacte versieattributen versterken"
+    },
+    {
+      "table": "material_property_value",
+      "domain": "recipe",
+      "path": "tests/test_regels.py",
+      "lines": [
+        5464,
+        5472
+      ],
+      "evidence": "sql",
+      "assertion": "F6-142-A02 dichtheid vastgelegd met condities",
+      "log_matches": 1,
+      "scope": "Dichtheidsrevisie en condities via leesprojectie",
+      "limitation": "Geen volledige opgeslagen rij vergeleken"
+    },
+    {
+      "table": "onderhoud_log",
+      "domain": "recovery",
+      "path": "tests/test_tools.sh",
+      "lines": [
+        130,
+        141
+      ],
+      "evidence": "baseline",
+      "assertion": "Beheertools: alle controles geslaagd (227 waarden, geblokkeerde noodsleutel en hersteldiagnose, back-up, hersteltest, herstel, terugval, back-up vóór database-update, oude inlogpogingen opruimen).",
+      "log_matches": 1,
+      "scope": "Rollback, mislukte migratieaudit en geslaagd herstel",
+      "limitation": "Operationeel log bewust niet in dump"
+    },
+    {
+      "table": "pc_stap",
+      "domain": "resources",
+      "path": "tests/test_regels.py",
+      "lines": [
+        311,
+        316
+      ],
+      "evidence": "sql",
+      "assertion": "Koppeling pc en stap: toevoegen en verwijderen gelogd",
+      "log_matches": 1,
+      "scope": "Insert/delete en twee auditregels",
+      "limitation": "Geen exacte lidmaatschapsvergelijking vóór/na"
+    },
+    {
+      "table": "physical_asset",
+      "domain": "resources",
+      "path": "tests/test_regels.py",
+      "lines": [
+        2516,
+        2556
+      ],
+      "evidence": "sql",
+      "assertion": "F4-114-A05/A06 assetcode wijzigen",
+      "log_matches": 1,
+      "scope": "Assetfixture en weigering wijziging identiteit",
+      "limitation": "Positief exact attribuutbewijs apart"
+    },
+    {
+      "table": "qualification_issue",
+      "domain": "authorization",
+      "path": "tests/db_authorization_group.py",
+      "lines": [
+        375,
+        401
+      ],
+      "evidence": "sql",
+      "assertion": "0086 Bewijs koppelt beide beoordelaars",
+      "log_matches": 1,
+      "scope": "Exact onafhankelijke beoordelaars",
+      "limitation": "Specifieke kwalificatiefixture"
+    },
+    {
+      "table": "qualification_revocation",
+      "domain": "authorization",
+      "path": "tests/db_authorization_group.py",
+      "lines": [
+        394,
+        402
+      ],
+      "evidence": "sql",
+      "assertion": "0086 Intrekking bewaart oorspronkelijke kwalificatie",
+      "log_matches": 1,
+      "scope": "Originele kwalificatie en intrekkingstijd behouden",
+      "limitation": "Specifieke kwalificatiefixture"
+    },
+    {
+      "table": "recipe_compatibility_rule",
+      "domain": "recipe",
+      "path": "tests/test_regels.py",
+      "lines": [
+        1604,
+        1609
+      ],
+      "evidence": "sql",
+      "assertion": "#111 expliciet verbod tussen receptidentiteiten van hetzelfde product",
+      "log_matches": 1,
+      "scope": "Exact versiepaar en afwezigheid impliciete regels",
+      "limitation": "Lotuitvoering apart"
+    },
+    {
+      "table": "recipe_dependency",
+      "domain": "recipe",
+      "path": "tests/db_stabilization_group.py",
+      "lines": [
+        23,
+        55
+      ],
+      "evidence": "sql",
+      "assertion": "WP3 interne edge correct",
+      "log_matches": 2,
+      "scope": "Exacte gekopieerde edge en nieuwe boomidentiteiten",
+      "limitation": "Twee doelrecepten in lus; cyclustests apart"
+    },
+    {
+      "table": "recipe_duplication_origin",
+      "domain": "recipe",
+      "path": "tests/db_stabilization_group.py",
+      "lines": [
+        30,
+        70
+      ],
+      "evidence": "sql",
+      "assertion": "WP3 persoonlijke herkomst",
+      "log_matches": 1,
+      "scope": "Bronversie, wijzigingsteller en actor via leesprojectie",
+      "limitation": "Owner UPDATE/DELETE niet bewezen door app-ACL"
+    },
+    {
+      "table": "recipe_execution_option",
+      "domain": "recipe",
+      "path": "tests/test_regels.py",
+      "lines": [
+        5685,
+        5699
+      ],
+      "evidence": "sql",
+      "assertion": "F6-149-A05 lijst met keuzes en aanpasbare instructies (exacte decimalen)",
+      "log_matches": 1,
+      "scope": "Exacte opties en MOC-snapshot",
+      "limitation": "Leesprojectie, geen volledige rij"
+    },
+    {
+      "table": "recipe_instruction_adjustment",
+      "domain": "recipe",
+      "path": "tests/test_regels.py",
+      "lines": [
+        5685,
+        5699
+      ],
+      "evidence": "sql",
+      "assertion": "F6-149-A06 keuzes en markering in de MOC-vergelijking",
+      "log_matches": 1,
+      "scope": "Exacte aanpasbare instructie in vergelijking",
+      "limitation": "Leesprojectie, geen volledige rij"
+    },
+    {
+      "table": "recipe_material_requirement",
+      "domain": "recipe",
+      "path": "tests/test_regels.py",
+      "lines": [
+        1381,
+        1385
+      ],
+      "evidence": "sql",
+      "assertion": "#111 verwijzing naar exacte materiaalversie",
+      "log_matches": 1,
+      "scope": "Materiaalrevisie en twee schaalmodi",
+      "limitation": "Hoeveelheden apart"
+    },
+    {
+      "table": "recipe_release_withdrawal",
+      "domain": "recipe",
+      "path": "tests/test_regels.py",
+      "lines": [
+        4394,
+        4398
+      ],
+      "evidence": "sql",
+      "assertion": "F5-119-N16 start met na vrijgave ingetrokken recept geweigerd",
+      "log_matches": 1,
+      "scope": "Intrekkingsfixture blokkeert start",
+      "limitation": "Fixture in replica-mode; persoonlijke intrekking apart"
+    },
+    {
+      "table": "recipe_scaling_binding",
+      "domain": "recipe",
+      "path": "tests/test_regels.py",
+      "lines": [
+        1499,
+        1524
+      ],
+      "evidence": "sql",
+      "assertion": "#141 doel andere versie",
+      "log_matches": 1,
+      "scope": "Expliciete koppelingen en weigering verkeerd doel",
+      "limitation": "Exacte positieve teruglezing versterken"
+    },
+    {
+      "table": "recipe_scaling_expression",
+      "domain": "recipe",
+      "path": "tests/test_regels.py",
+      "lines": [
+        2001,
+        2023
+      ],
+      "evidence": "sql",
+      "assertion": "#141 drie geldige dimensieconcepten",
+      "log_matches": 1,
+      "scope": "Drie geldige expressierecords",
+      "limitation": "Aantal; exacte tokens en resultaat afzonderlijk"
+    },
+    {
+      "table": "recipe_scaling_input",
+      "domain": "recipe",
+      "path": "tests/test_regels.py",
+      "lines": [
+        1499,
+        1524
+      ],
+      "evidence": "sql",
+      "assertion": "#141 expliciete conversieversie en invoer behouden",
+      "log_matches": 1,
+      "scope": "Exacte conversieversie en geen extra rijen bij geweigerde cyclus",
+      "limitation": "Eén afhankelijkheidsgrafiek"
+    },
+    {
+      "table": "recipe_scaling_rule",
+      "domain": "recipe",
+      "path": "tests/test_regels.py",
+      "lines": [
+        1499,
+        1524
+      ],
+      "evidence": "sql",
+      "assertion": "#141 uitvoereenheid wijzigen",
+      "log_matches": 1,
+      "scope": "Wijziging eenheid met koppelingen geweigerd",
+      "limitation": "Exacte voor/na-rij versterken"
+    },
+    {
+      "table": "recipe_specification_link",
+      "domain": "recipe",
+      "path": "tests/test_regels.py",
+      "lines": [
+        1557,
+        1578
+      ],
+      "evidence": "sql",
+      "assertion": "#111 andere versie specificatie",
+      "log_matches": 1,
+      "scope": "Fixture en geweigerde verkeerde versie/categorie",
+      "limitation": "Positieve teruglezing versterken"
+    },
+    {
+      "table": "resource_area_scope",
+      "domain": "resources",
+      "path": "tests/test_regels.py",
+      "lines": [
+        2757,
+        2774
+      ],
+      "evidence": "sql",
+      "assertion": "F4-114-A08 persoonlijke mappingaudit",
+      "log_matches": 1,
+      "scope": "Persoonlijke audit en beperkte gebiedsprojectie",
+      "limitation": "Eén expliciete gebiedsscope"
+    },
+    {
+      "table": "resource_equipment_scope",
+      "domain": "resources",
+      "path": "tests/test_regels.py",
+      "lines": [
+        2777,
+        2783
+      ],
+      "evidence": "sql",
+      "assertion": "F4-114-A08 persoonlijke middelscopeaudit",
+      "log_matches": 1,
+      "scope": "Persoonlijke audit expliciete middelscope",
+      "limitation": "Eén expliciete middelscope"
+    },
+    {
+      "table": "terugmelding",
+      "domain": "offline",
+      "path": "tests/test_regels.py",
+      "lines": [
+        910,
+        917
+      ],
+      "evidence": "sql",
+      "assertion": "Afgehandeld met notitie",
+      "log_matches": 1,
+      "scope": "Exacte notitie en actor; replay maakt één rij",
+      "limitation": "Eén afhandelingspad"
+    },
+    {
+      "table": "unit_conversion",
+      "domain": "recipe",
+      "path": "tests/test_regels.py",
+      "lines": [
+        1433,
+        1460
+      ],
+      "evidence": "sql",
+      "assertion": "#141 verschillende dimensies niet direct converteren",
+      "log_matches": 1,
+      "scope": "Conversiefixture en geweigerde dimensiewissel",
+      "limitation": "Exacte conversierij versterken"
+    },
+    {
+      "table": "unit_conversion_version",
+      "domain": "recipe",
+      "path": "tests/test_regels.py",
+      "lines": [
+        1433,
+        1460
+      ],
+      "evidence": "sql",
+      "assertion": "#141 revisies naast elkaar behouden",
+      "log_matches": 1,
+      "scope": "Twee revisies en onveranderlijke factor",
+      "limitation": "Exacte versieattributen apart"
+    },
+    {
+      "table": "work_schedule",
+      "domain": "planning",
+      "path": "tests/test_regels.py",
+      "lines": [
+        3850,
+        3887
+      ],
+      "evidence": "sql",
+      "assertion": "F5-117-A03 aansluitende periodes toegestaan",
+      "log_matches": 1,
+      "scope": "Aansluitende planning en weigering overlap",
+      "limitation": "Eén gebiedsfixture"
+    },
+    {
+      "table": "work_schedule_status_history",
+      "domain": "planning",
+      "path": "tests/test_regels.py",
+      "lines": [
+        4044,
+        4052
+      ],
+      "evidence": "sql",
+      "assertion": "F5-117-A03 voorganger vervangen met reden",
+      "log_matches": 1,
+      "scope": "Exact vervangen status en reden",
+      "limitation": "Eén revisieketen"
+    }
+  ]
+}
