@@ -1,0 +1,177 @@
+{
+  "format": 1,
+  "decision": "D137",
+  "source_head": "a3001db16dd356f95da544e5fd4377bd085e9f59",
+  "approval": "not_approved",
+  "scope": "Small exact source symbol proposals only; no code or durable-value changes.",
+  "proposals": [
+    {
+      "path": "api/src/app.ts",
+      "sha256": "915337097a5b6a4baf3af616f86093171119880dcbc478c5326f33f2548830cb",
+      "line": 60,
+      "name": "bouwApp",
+      "proposed": "buildApp",
+      "reason": "App factory; preserve Fastify registrations and API generation."
+    },
+    {
+      "path": "api/src/db.ts",
+      "sha256": "c688a0643d693b2c640948d732d1dc2161bd5af38372a85b798084eba63468f3",
+      "line": 11,
+      "name": "maakPool",
+      "proposed": "createPool",
+      "reason": "Same pool configuration and callers."
+    },
+    {
+      "path": "api/src/db.ts",
+      "sha256": "c688a0643d693b2c640948d732d1dc2161bd5af38372a85b798084eba63468f3",
+      "line": 20,
+      "name": "inTransactie",
+      "proposed": "inTransaction",
+      "reason": "Same transaction settings, rollback and identity."
+    },
+    {
+      "path": "api/src/db.ts",
+      "sha256": "c688a0643d693b2c640948d732d1dc2161bd5af38372a85b798084eba63468f3",
+      "line": 41,
+      "name": "lees",
+      "proposed": "readRows",
+      "reason": "Returns query rows; preserve parameterization."
+    },
+    {
+      "path": "api/src/db.ts",
+      "sha256": "c688a0643d693b2c640948d732d1dc2161bd5af38372a85b798084eba63468f3",
+      "line": 47,
+      "name": "controleerRuntimeRechten",
+      "proposed": "validateRuntimePrivileges",
+      "reason": "Fail-closed role check unchanged."
+    },
+    {
+      "path": "invoer/src/api.ts",
+      "sha256": "a3b462662c0b5b476ecadaa227fae51e799dce64f4ff0d7da170e772ed4b2505",
+      "line": 17,
+      "name": "stuur",
+      "proposed": "sendRequest",
+      "reason": "Preserve HTTP method, headers and error behavior."
+    },
+    {
+      "path": "invoer/src/api.ts",
+      "sha256": "a3b462662c0b5b476ecadaa227fae51e799dce64f4ff0d7da170e772ed4b2505",
+      "line": 67,
+      "name": "nieuwId",
+      "proposed": "newId",
+      "reason": "UUID behavior unchanged."
+    },
+    {
+      "path": "invoer/src/wachtrij.ts",
+      "sha256": "c8a2919dbc020fa373f9706b3b8b6fb40f8297d9fe568f042e926cc06a6ba3c4",
+      "line": 94,
+      "name": "controleerOfflineActie",
+      "proposed": "validateOfflineAction",
+      "reason": "Preserve offline allowlist and personal permission checks."
+    },
+    {
+      "path": "invoer/src/registratieopslag.ts",
+      "sha256": "02f21a8736e1b64ffb38fb6c7d3ff0ee1ad5a8342a9099759340b621112e66aa",
+      "line": 5,
+      "name": "registratieIdentiteit",
+      "proposed": "registrationIdentity",
+      "reason": "Preserve subject/operator binding."
+    },
+    {
+      "path": "invoer/src/registratieopslag.ts",
+      "sha256": "02f21a8736e1b64ffb38fb6c7d3ff0ee1ad5a8342a9099759340b621112e66aa",
+      "line": 10,
+      "name": "registratieSleutel",
+      "proposed": "registrationKey",
+      "reason": "Only symbol; preserve literal registration:v2 key contract."
+    },
+    {
+      "path": "invoer/src/registratieopslag.ts",
+      "sha256": "02f21a8736e1b64ffb38fb6c7d3ff0ee1ad5a8342a9099759340b621112e66aa",
+      "line": 12,
+      "name": "bewaarEigenRegistratie",
+      "proposed": "saveOwnRegistration",
+      "reason": "Preserve storage keys and ownership."
+    },
+    {
+      "path": "invoer/src/registratieopslag.ts",
+      "sha256": "02f21a8736e1b64ffb38fb6c7d3ff0ee1ad5a8342a9099759340b621112e66aa",
+      "line": 15,
+      "name": "leesEigenRegistratie",
+      "proposed": "readOwnRegistration",
+      "reason": "Preserve storage keys and ownership."
+    },
+    {
+      "path": "invoer/src/werkpakket.ts",
+      "sha256": "870880cc390bee60cfabe0a0d07fbb04b56c4395600f45f1cf4801727bd86659",
+      "line": 44,
+      "name": "vernieuwWerkpakket",
+      "proposed": "refreshWorkPackage",
+      "reason": "Preserve package wire schema and cache key."
+    },
+    {
+      "path": "invoer/src/werkpakket.ts",
+      "sha256": "870880cc390bee60cfabe0a0d07fbb04b56c4395600f45f1cf4801727bd86659",
+      "line": 61,
+      "name": "leesWerkpakket",
+      "proposed": "readWorkPackage",
+      "reason": "Preserve identity and validity semantics."
+    },
+    {
+      "path": "invoer/src/werkpakket.ts",
+      "sha256": "870880cc390bee60cfabe0a0d07fbb04b56c4395600f45f1cf4801727bd86659",
+      "line": 97,
+      "name": "toepassingsStart",
+      "proposed": "resolveOccurrenceStart",
+      "reason": "Only helper name; explicit revision/step identifiers and ambiguity guard remain."
+    },
+    {
+      "path": "tests/test_regels.py",
+      "sha256": "f815e3d3800eb110a7b22012855f2bf0ac410fe18cdc2492205043509273bc76",
+      "line": 61,
+      "name": "faalt",
+      "proposed": "assert_rejected",
+      "reason": "Retain SQLSTATE/message matching and exact evidence labels. All group helpers and call sites must migrate together."
+    },
+    {
+      "path": "tools/testdata/kern.ts",
+      "sha256": "baa9ba4290c354563683db2f7184d9c6062c37e0b42502ff9d3a7fea2b82205a",
+      "line": 13,
+      "name": "startKern",
+      "proposed": "startGeneratorCore",
+      "reason": "Preserve database/API roles and app startup."
+    },
+    {
+      "path": "tools/testdata/kern.ts",
+      "sha256": "baa9ba4290c354563683db2f7184d9c6062c37e0b42502ff9d3a7fea2b82205a",
+      "line": 22,
+      "name": "stopKern",
+      "proposed": "stopGeneratorCore",
+      "reason": "Preserve teardown."
+    },
+    {
+      "path": "tools/testdata/kern.ts",
+      "sha256": "baa9ba4290c354563683db2f7184d9c6062c37e0b42502ff9d3a7fea2b82205a",
+      "line": 35,
+      "name": "zetMoment",
+      "proposed": "setSimulationTime",
+      "reason": "Preserve simulated timestamp."
+    },
+    {
+      "path": "tools/testdata/kern.ts",
+      "sha256": "baa9ba4290c354563683db2f7184d9c6062c37e0b42502ff9d3a7fea2b82205a",
+      "line": 67,
+      "name": "zetTijdenTerug",
+      "proposed": "restoreSimulationTimestamps",
+      "reason": "Preserve catalog-driven time mapping and audit exclusions."
+    },
+    {
+      "path": "tools/testdata/kern.ts",
+      "sha256": "baa9ba4290c354563683db2f7184d9c6062c37e0b42502ff9d3a7fea2b82205a",
+      "line": 159,
+      "name": "maakToeval",
+      "proposed": "createSeededRandom",
+      "reason": "Preserve exact algorithm, seed and reproducible sequence."
+    }
+  ]
+}

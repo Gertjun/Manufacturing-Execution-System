@@ -150,7 +150,7 @@ def load_sources(root):
             continue
         if Path(path).suffix not in (".ts",".js",".mjs",".sql",".sh",".py",".bat"):
             continue
-        if path.startswith(("tools/database_","tools/routine_dependencies","tools/fixture_evidence","tools/contract_inventory","tools/naming_inventory","tests/test_database_catalog","tests/test_contract_inventory")):
+        if path.startswith(("tools/database_","tools/routine_dependencies","tools/fixture_evidence","tools/contract_inventory","tools/naming_inventory","tools/source_naming_inventory","tests/test_database_catalog","tests/test_contract_inventory","tests/test_source_naming_inventory")):
             continue
         result[path]=(root/path).read_text(encoding="utf-8")
     return result

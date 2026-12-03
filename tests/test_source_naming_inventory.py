@@ -1,6 +1,6 @@
 import unittest
 
-from tools.source_naming_inventory import (candidate_terms, source_kind, token_inventory, wire_names)
+from tools.source_naming_inventory import (candidate_terms, source_kind, token_inventory, wire_names, validate_proposals)
 
 
 class SourceNamingInventoryTest(unittest.TestCase):
@@ -36,6 +36,19 @@ class SourceNamingInventoryTest(unittest.TestCase):
         self.assertEqual(source_kind("tools/testdata/kern.ts"),"generator")
         spec={"parameters":[{"in":"path","name":"stapcode"}],"schema":{"properties":{"naam":{"properties":{"waarde":{}}}}}}
         self.assertEqual(wire_names(spec),{"stapcode","naam","waarde"})
+
+
+
+    def test_hash_bound_source_proposal(self):
+        registry={"approval":"not_approved","proposals":[{"path":"x.ts","name":"lees","proposed":"readRows","sha256":"abc","line":5}]}
+        file={"path":"x.ts","sha256":"abc","identifiers":[{"name":"lees","declaration_candidate_lines":[5]}]}
+        result=validate_proposals(registry,{"files":[file]})
+        self.assertEqual(result["counts"],{"proposal_anchor_matched":1})
+        self.assertFalse(result["rows"][0]["rename_authorized"])
+        file["identifiers"].append({"name":"readRows","declaration_candidate_lines":[6]})
+        self.assertEqual(validate_proposals(registry,{"files":[file]})["counts"],{"review_required":1})
+        file["sha256"]="changed"
+        self.assertIn("source_hash_changed",validate_proposals(registry,{"files":[file]})["rows"][0]["reasons"])
 
 
 if __name__=="__main__":

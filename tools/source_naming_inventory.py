@@ -54,6 +54,21 @@ opschoning opslaan laden geheugen bewerken bewerking actueel vervallen verwijder
 verzamel verzameling afdrukken afdruk bereik weergave toon tonen overzicht teller
 aantallen datum dagplanning fictief fictieve vereiste vereisten verplicht optioneel
 leeg lege invul invullen nummers kenmerk kenmerken
+""".split()) | set("""
+transactie registratie registraties uitvoering uitvoeringskeuzes uitvoeringsscenario
+productie kwaliteit kwaliteitsbesluit productiemanager stappen stappenlijst stappenkeuze
+staptegel batchuitvoering lotstap lotstappen stapnr lotstappenkeuze lijst lijsten kop tijd
+tijden tijdlijn tijdelijk klaar fouten foutafhandeling vraag vragen poort dagen waarden
+rij rijen opties eigen eigenaar toeval zaad getal tussen geheel kies kiesbaar
+minuten uren verschuif datumkolommen herleiding herleid nalevering herbewerkingen herbewerken
+bediening bewaking terug terugdraaien stroom toestand toestandsovergang zichtbaar zichtbare
+werk werkstation werkstationkoppelingen werkblad werkvrijgave werkplanning werkstationbeheer
+leeftijd groot grootte klein groter kleinere afkorting bijwerken bewerk vast houden
+toepassing toepassings uitvoerings toepassingstart vastgehouden stilstanden reserve
+geheim meerdere enige beide zelfde alle andere eerste laatste overige volg volgen volgorde
+uitgeschakeld ingeschakeld bevestigde bevestigen resultaat resultaten grafiek grafieken
+aandacht aandachtspunt aandachtsgebied afwijkingen duur doorlooptijden doorlooptijd
+bezig begin eind bereiken einde slag voltooid volledigheid volledig
 """.split())
 AUDIT_PREFIXES = ("tools/database_", "tools/routine_dependencies", "tools/fixture_evidence",
     "tools/contract_inventory", "tools/naming_inventory", "tools/source_naming_inventory",
@@ -204,7 +219,9 @@ def collect(root,mapping,spec,naming):
             files.append({"path":path,"kind":kind,"status":"symlink_review_required"})
             continue
         raw = p.read_bytes()
-        meta = {"path":path,"kind":kind,"sha256":hashlib.sha256(raw).hexdigest(),"bytes":len(raw)}
+        meta = {"path":path,"kind":kind,"sha256":hashlib.sha256(raw).hexdigest(),"bytes":len(raw),
+                "path_legacy_terms":sorted({term for part in re.split(r"[/._-]",path) for term in candidate_terms(part,vocabulary)}),
+                "path_rename_authorized":False}
         if kind in ("historical_migration","generated_sql"):
             files.append({**meta,"status":"preserved_excluded"})
             continue
@@ -224,6 +241,7 @@ def collect(root,mapping,spec,naming):
             c[f["status"]] += 1
             continue
         c["lexically_inventoried"] += 1
+        c["path_review_candidates"] += bool(f["path_legacy_terms"])
         c["identifier_rows"] += len(f["identifiers"])
         c["evidence_label_candidates"] += len(f["evidence_label_candidates"])
         c["literal_candidates"] += len(f["protected_literal_candidates"])
@@ -242,6 +260,36 @@ def collect(root,mapping,spec,naming):
     return {"summary":summary,"files":files}
 
 
+
+def validate_proposals(registry, inventory):
+    """Match reviewed file bytes and declaration candidate; never infer scope."""
+    if registry.get("approval")!="not_approved":
+        raise ValueError("Unexpected source proposal approval")
+    files={f["path"]:f for f in inventory["files"]}
+    seen=set()
+    rows=[]
+    for proposal in registry["proposals"]:
+        key=(proposal["path"],proposal["name"])
+        if key in seen or not IDENT.fullmatch(proposal["proposed"]) or proposal["proposed"]==proposal["name"]:
+            raise ValueError("Invalid source proposal: "+str(key))
+        seen.add(key)
+        file=files.get(key[0],{})
+        entries={x["name"]:x for x in file.get("identifiers",[])}
+        old=entries.get(key[1],{})
+        reasons=[]
+        if file.get("sha256")!=proposal["sha256"]:
+            reasons.append("source_hash_changed")
+        if proposal["line"] not in old.get("declaration_candidate_lines",[]):
+            reasons.append("declaration_anchor_changed")
+        if proposal["proposed"] in entries:
+            reasons.append("proposed_spelling_already_in_file")
+        rows.append({**proposal,"status":"review_required" if reasons else "proposal_anchor_matched",
+                     "reasons":reasons,"rename_authorized":False})
+    return {"rows":rows,"counts":dict(collections.Counter(r["status"] for r in rows)),
+            "rename_authorized":False,
+            "proof_boundary":"Hash-bound candidate declaration and same-file spelling check, not scope/type/import/export or compatibility proof."}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output",required=True,type=Path)
@@ -250,9 +298,14 @@ def main():
     spec = json.loads((args.output/"openapi-generated.json").read_text())
     naming = json.loads((args.output/"naming-inventory.json").read_text())
     result = collect(ROOT,mapping,spec,naming)
+    proposals=validate_proposals(json.loads((ROOT/"docs/project/source-naming-proposals.json").read_text()),result)
+    result["summary"]["proposal_counts"]=proposals["counts"]
+    (args.output/"source-naming-proposal-review.json").write_text(json.dumps(proposals,ensure_ascii=False,indent=2)+"\n")
     (args.output/"source-naming-inventory.json").write_text(json.dumps(result,ensure_ascii=False,indent=2)+"\n")
     (args.output/"source-naming-summary.json").write_text(json.dumps(result["summary"],ensure_ascii=False,indent=2)+"\n")
     print(json.dumps(result["summary"],ensure_ascii=False,indent=2))
+    if proposals["counts"].get("review_required",0):
+        raise SystemExit("Source name proposal anchors need review")
 
 
 if __name__=="__main__":
