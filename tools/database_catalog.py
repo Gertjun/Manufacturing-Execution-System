@@ -17,9 +17,11 @@ from psycopg.rows import dict_row
 if __package__:
     from .database_integrity import collect_record_integrity, empty_table_candidates, record_summary
     from .fixture_evidence import reconcile
+    from .routine_dependencies import collect as collect_routines, summarize as summarize_routines
 else:
     from database_integrity import collect_record_integrity, empty_table_candidates, record_summary
     from fixture_evidence import reconcile
+    from routine_dependencies import collect as collect_routines, summarize as summarize_routines
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = "fabriek"
@@ -51,7 +53,10 @@ QUERIES = {
         pg_get_userbyid(p.proowner) AS owner, p.prosecdef AS security_definer,
         p.proconfig AS configuration, p.proacl::text AS acl, p.provolatile AS volatility,
         CASE WHEN p.prokind<>'a' THEN pg_get_functiondef(p.oid) END AS definition,
-        p.prosrc ~* '\\mEXECUTE\\M' AS possible_dynamic_sql
+        p.prosrc ~* '\\mEXECUTE\\M' AS possible_dynamic_sql, p.prosrc AS body,
+        pg_get_function_identity_arguments(p.oid) AS identity_arguments,
+        (pg_identify_object('pg_proc'::regclass,p.oid,0)).identity AS identity,
+        p.pronargs AS input_arity,p.pronargdefaults AS default_arguments,p.provariadic<>0 AS variadic
         FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
         JOIN pg_language l ON l.oid=p.prolang WHERE n.nspname='fabriek'
         ORDER BY p.proname,arguments""",
@@ -394,6 +399,8 @@ def main():
         clean, fixture = (reports[d] for d in DATABASES)
         source = scan_sources(clean["catalog"])
         write_json(output / "source-dependencies.json", source)
+        routines = collect_routines(clean["catalog"], source, ROOT)
+        write_json(output / "routine-dependencies.json", routines)
         candidates = empty_table_candidates(fixture["row_counts"], source)
         write_json(output / "empty-table-candidates.json", candidates)
         register = json.loads((ROOT / "docs/project/fixture-evidence.json").read_text(encoding="utf-8"))
@@ -435,6 +442,7 @@ def main():
                 differences[key] = {"clean_only": dict(left - right), "fixture_only": dict(right - left)}
             write_json(output / "catalog-differences.json", differences)
         summary = {"schema_version": expected_version,
+                   "routine_dependencies": summarize_routines(routines),
                    "fixture_evidence": fixture_evidence,
                    "record_integrity": {k: record_summary(v["record_integrity"]) for k,v in reports.items()},
                    "fixture_record_checks": fixture["record_integrity"]["checks"],

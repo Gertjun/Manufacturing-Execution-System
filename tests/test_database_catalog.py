@@ -1,6 +1,7 @@
 import unittest
 
 from tools.database_catalog import comparable_rows
+from tools.routine_dependencies import sql_mask, call_candidates, collect, summarize
 from tools.fixture_evidence import reconcile
 from tools.database_integrity import check_result, graph_profile, empty_table_candidates
 
@@ -102,6 +103,52 @@ class FixtureEvidenceTest(unittest.TestCase):
         register["entries"][0]["log_matches"]=0
         with self.assertRaises(ValueError):
             reconcile(register,"abc",207,{"a":0})
+
+
+class RoutineDependenciesTest(unittest.TestCase):
+    def test_mask_comments_literals_and_dynamic_keyword(self):
+        body="-- f()\n/* outer /* nested f() */ end */\nSELECT f('EXECUTE');\nEXECUTE format($tag$SELECT f()$tag$);"
+        masked,literals=sql_mask(body)
+        self.assertEqual(len(masked),len(body))
+        self.assertEqual([x["line"] for x in call_candidates(masked,{"f"})],[3])
+        self.assertEqual(len(literals),2)
+        self.assertEqual(masked.count("EXECUTE"),1)
+
+    def test_qualified_quoted_and_multiline_calls(self):
+        hits=list(call_candidates('fabriek.\n"f" (1); other.f(); F(); "F"();',{"f"}))
+        self.assertEqual([(h["line"],h["qualification"]) for h in hits],[(1,"fabriek"),(2,"unqualified")])
+
+    def test_sql_literal_execute_does_not_count_as_dynamic(self):
+        masked,_=sql_mask("SELECT has_function_privilege('EXECUTE'); -- EXECUTE")
+        self.assertNotIn("EXECUTE",masked)
+
+    def test_graph_keeps_overloads_and_exact_catalog_edges(self):
+        def routine(identity,name,args,body):
+            return {"identity":identity,"name":name,"arguments":args,"language":"plpgsql",
+                    "security_definer":False,"input_arity":1,"default_arguments":0,"variadic":False,"body":body}
+        a="fabriek.f(pg_catalog.text)"
+        b="fabriek.f(pg_catalog.uuid)"
+        c="fabriek.g()"
+        edge={"dependent_type":"trigger","dependent":"t on fabriek.example","referenced_type":"function","referenced":a,"kind":"n"}
+        catalog={"routines":[routine(a,"f","p text",""),routine(b,"f","p uuid",""),
+                             routine(c,"g","","BEGIN PERFORM f('x'); END")],
+                 "effective_routines":[{"name":"f","arguments":"p uuid","allowed":True,"role":"mes_app"}],
+                 "dependencies":[edge]}
+        report=collect(catalog,{"manifest":[],"identifier_hits":{}},None)
+        nodes={n["identity"]:n for n in report["routines"]}
+        self.assertEqual(nodes[a]["classification"],"catalog_bound")
+        self.assertEqual(nodes[b]["classification"],"direct_execute_grant")
+        self.assertEqual(nodes[c]["classification"],"unresolved")
+        self.assertEqual(nodes[a]["catalog_incoming"],[edge])
+        self.assertEqual(nodes[b]["catalog_incoming"],[])
+        self.assertEqual(nodes[c]["body_outgoing_candidates"][0]["targets"],[a,b])
+        self.assertEqual(nodes[c]["body_outgoing_candidates"][0]["resolution"],"unresolved_overload")
+        self.assertFalse(report["removal_authorized"])
+        self.assertEqual(summarize(report)["catalog_trigger_edges"],1)
+
+    def test_duplicate_identity_rejected(self):
+        with self.assertRaises(ValueError):
+            collect({"routines":[{"identity":"same"},{"identity":"same"}]}, {}, None)
 
 
 if __name__ == "__main__":

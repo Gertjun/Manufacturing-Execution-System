@@ -171,7 +171,7 @@ Besluit opdrachtgever 1 december 2026: Windows-praktijkacceptatie ronde 1 onderb
 
 Handel alle 14 oorspronkelijke bevindingen aantoonbaar af of leg het expliciete akkoord op uitstel vast. WP1 eerst. Het WP5-ontwerp gaat vooraf aan afhankelijke implementatie. Fase 7 blijft buiten scope. Bundel gerichte tests en actualiseer de handleidingen DOC6, README, CHANGELOG, DECISIONS en het acceptatiebewijs.
 
-**Teststrategie en CI:** [GitHub-issue #29](https://github.com/Gertjun/Manufacturing-Execution-System/issues/29) in uitvoering, concept-PR #30. Eerst harmonisatie, daarna WP5/WP6 hervatten; alle bestaande eindpoorten blijven gelden. Eerste databasecataloguscollector: [uitvoeringscontract en openstaande bewijsgrenzen](docs/project/DATABASE-CATALOG.md); eerste runtimevalidatie groen; record-/ketenprofiel groen; 52 lege tabellen gekoppeld aan afgebakende historische testbewijzen, registervalidatie in uitvoering. Semantische afhankelijkheidsanalyse nog open.
+**Teststrategie en CI:** [GitHub-issue #29](https://github.com/Gertjun/Manufacturing-Execution-System/issues/29) in uitvoering, concept-PR #30. Eerst harmonisatie, daarna WP5/WP6 hervatten; alle bestaande eindpoorten blijven gelden. Eerste databasecataloguscollector: [uitvoeringscontract en openstaande bewijsgrenzen](docs/project/DATABASE-CATALOG.md); eerste runtimevalidatie groen; record-/ketenprofiel groen; 52 lege tabellen gekoppeld aan afgebakende historische testbewijzen, registervalidatie groen; signatuurgebonden routineafhankelijkheidsregister in uitvoering. Semantische en externe contractanalyse nog open.
 
 ### Eindpoort voor hervatting van W46 (2 december 2026)
 
