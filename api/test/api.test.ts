@@ -3542,13 +3542,20 @@ describe("#120.6 gecontroleerde wijzigingen Control Recipe API (D124/C7)", () =>
     const transcriber = await login("ploegleider1", "PC-02");
     const paperChoices = await verzoek("GET", "/nalevering/keuzes", transcriber);
     assert.equal(paperChoices.status, 200);
+    // The full suite's earlier execution-binding fixture adds a required field to this step.
+    // Supply its fictitious reading when present; isolated execution has no such field.
+    const { rows: [bindingFixture] } = await beheerDb.query(`SELECT EXISTS (
+      SELECT 1 FROM fabriek.veld WHERE processtap_id=$1 AND code='API-B-TEMP' AND actief AND verplicht
+    ) AS present`, [steps[0].id]);
+    const paperValues = [{ veldcode: "S1.1", setting: 80, gemeten: 81 }, { veldcode: "S1.2", gemeten: 410 }];
+    if (bindingFixture.present) paperValues.push({ veldcode: "API-B-TEMP", gemeten: 65 });
     const paper = await verzoek("POST", "/nalevering", transcriber, {
       stapcode: steps[0].code, nummer: paperBatch,
       pc: paperChoices.body.pcs.find((choice: any) => choice.naam === "PC-04").id,
       operator: paperChoices.body.operators.find((choice: any) => choice.naam === "Operator D").id,
       begin: new Date(Date.now() - 3000).toISOString(), eind: new Date(Date.now() - 1000).toISOString(),
       reden: "Fictieve papieren overdracht",
-      waarden: [{ veldcode: "S1.1", setting: 80, gemeten: 81 }, { veldcode: "S1.2", gemeten: 410 }],
+      waarden: paperValues,
       grondstoffen: [{ code: "GS-A", partij: "LEV-PAPIER-0209", hoeveelheid: 120 }],
     });
     assert.equal(paper.status, 201, JSON.stringify(paper.body));

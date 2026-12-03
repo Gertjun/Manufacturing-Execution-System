@@ -6777,6 +6777,8 @@ def main(group="full"):
                       one("SELECT stapregistratie_id,status FROM herbewerking WHERE id=%s",(exact_order,))==(rework_id,"gestart")
                       and [row[2:] for row in voortgang206(r_change)]==[(2,"running"),(1,"rework_invalidated"),(1,"rework_invalidated")])
                 klaar(rework_id)
+                # klaar clears personal proof; bind again to reach the dependency guard as the operator.
+                con.execute("SELECT execution_bind_transaction(%s,%s)",(proof["op1"],u["op1"]))
                 d104(None,"WP5.2b 0210 herhaalde PS3 wacht op opnieuw gevalideerde PS9",start197,
                      (bc,r_change,b_change,pc,ops["op1"],nieuw_id()),"Vorige verplichte","55000")
                 new_mid=nieuw_id()
