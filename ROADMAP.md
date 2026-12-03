@@ -2,7 +2,7 @@
 
 Enige centrale takenlijst; besluiten in DECISIONS.md, gerealiseerd in CHANGELOG.md, actuele werking in README.md. D89: 69 ontwerpbesluiten, nieuwe start vanaf main; PR #1 niet mergen.
 
-Bijgewerkt: 2 december 2026 · huidige versie 0.64.0 (officieel uitgebracht)
+Bijgewerkt: 3 december 2026 · huidige versie 0.64.0 (officieel uitgebracht)
 
 D110: ISA-88/95 leidend voor alle nieuwe fasen; legacywensen zonder aangetoonde noodzaak of architectuurfit eerst naar het wishlist-/beoordelingsregister onderaan deze roadmap. Noodzakelijke fabrieks-, veiligheids-, kwaliteits-, wettelijke, integriteits- en migratievereisten blijven binnen passende scope. Geen automatische scope-uitbreiding.
 
@@ -170,6 +170,8 @@ Besluit opdrachtgever 1 december 2026: Windows-praktijkacceptatie ronde 1 onderb
 | 6.1-WP7 Technische naamgevingsharmonisatie | [#28](https://github.com/Gertjun/Manufacturing-Execution-System/issues/28) | Engelstalige technische identifiers, gecontroleerde mapping en migratie; Nederlandse UI/handleidingen, behoud data en semantiek. Na WP5/WP6 vóór eindpoort. |
 
 Handel alle 14 oorspronkelijke bevindingen aantoonbaar af of leg het expliciete akkoord op uitstel vast. WP1 eerst. Het WP5-ontwerp gaat vooraf aan afhankelijke implementatie. Fase 7 blijft buiten scope. Bundel gerichte tests en actualiseer de handleidingen DOC6, README, CHANGELOG, DECISIONS en het acceptatiebewijs.
+
+De technische voortgang van [masteropdracht #32](https://github.com/Gertjun/Manufacturing-Execution-System/issues/32) staat in het [uitvoeringsregister](docs/project/PHASE-6.1.md). De lotprocedure, overgang voor open work requests en schaalgrondslag blijven open binnen WP5.
 
 **Uitvoering fase 6.1.** Voortgang, bewijs en openstaande bevindingen staan in het [uitvoeringsregister](docs/project/PHASE-6.1.md), [issue #32](https://github.com/Gertjun/Manufacturing-Execution-System/issues/32) en [concept-PR #33](https://github.com/Gertjun/Manufacturing-Execution-System/pull/33).
 

@@ -932,3 +932,7 @@ Opdrachtgever akkoord met [6.1-WP7 / #28](https://github.com/Gertjun/Manufacturi
 ## D138 – Centrale teststrategie en documentatieharmonisatie (concept, #29)
 
 Opdrachtgever heeft uitvoering van #29 goedgekeurd, inclusief verwijdering van achterhaalde documentatie en aantoonbaar redundante tests. [TEST-STRATEGY.md](docs/project/TEST-STRATEGY.md) centraliseert de geldende uitvoeringsregels. D87/D90/D115 blijven tijdens de transitie van toepassing; D135/D136, veiligheids-, ISA-88/95- en fase-/releasepoorten blijven behouden. Historische besluiten en bewijs blijven herkenbaar als historie; geen automatische testvrijstelling of gewijzigde acceptatie vóór expliciete acceptatie van #29.
+
+## D139 – Gecontroleerde overgang naar de vrijgegeven lotprocedure (3 december 2026, #32)
+
+De opdrachtgever kiest voor overgang per open work request dat al vrijgegeven of gestart werk heeft en waarvan de oorspronkelijke vrijgave geen expliciete lotprocedure bevat. Een bevoegde persoon legt de procedure expliciet vast, met herkomst en auditbewijs. Tot die vastlegging blijft lotvorming geblokkeerd bij toepassing van het nieuwe contract. De oorspronkelijke vrijgave, batchrevisies en gevormde lots blijven historisch bewijs. Nieuwe work requests gebruiken de vrijgegeven lotprocedure volgens [WP5.3](docs/mes/WP5-ROUTE-LOT-MATERIAL.md#wp53--procedurebron-en-overgang-voor-open-werk). Dit besluit legt de overgang vast. De technische uitvoering en haar regressiebewijs volgen in #32.

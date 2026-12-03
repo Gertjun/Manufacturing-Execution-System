@@ -4255,7 +4255,27 @@ describe("#148 ketenregressie MBR → productie-uitvoering (A02)", () => {
     await rpost("/requirements/instructions",{procedural_element_id:ph1,code:"KET-I1",position:1,instruction_text:"Fictief: menger leeg controleren",confirmation_required:true});
     const eqReq=(await rpost("/requirements/linked-equipment-requirements",{procedural_element_id:ph1,code:"MIXER",equipment_class_id:cls,description:"Fictief",required_count:1,minimum_capacity:"1000",capacity_property_definition_id:prop})).id;
     const perReq=(await rpost("/requirements/personnel-requirements",{procedural_element_id:ph1,code:"MENGER",qualification_code:"ket_menger",required_count:1})).id;
-    await rpost("/content/formulas",{reference_quantity:"1000",reference_unit:"kg",reference_unit_id:kg});
+    const formula=(await rpost("/content/formulas",{reference_quantity:"1000",reference_unit:"kg",reference_unit_id:kg})).id;
+    const materialPost=async (path:string,body:object) => {
+      const response=await verzoek("POST","/materials"+path,engineer,body);
+      assert.equal(response.status,201,path+" "+JSON.stringify(response.body));
+      return response.body.id as string;
+    };
+    const rawClass=await materialPost("/classes",{code:"KET-RAW",name:"Fictieve grondstoffen"});
+    const finishedClass=await materialPost("/classes",{code:"KET-FIN",name:"Fictieve eindproducten"});
+    const rawMaterial=await id("SELECT id FROM fabriek.grondstof WHERE code='GS-A'");
+    const raw=await materialPost("/definitions/with-unit",{code:"KET-RAW-A",name:"Fictieve grondstof A",material_class_id:rawClass,measurement_unit_id:kg,product_id:null,raw_material_id:rawMaterial});
+    const finished=await materialPost("/definitions/with-unit",{code:"KET-FIN-A",name:"Fictief eindproduct A",material_class_id:finishedClass,measurement_unit_id:kg,product_id:product,raw_material_id:null});
+    const materials=await verzoek("GET","/materials/",engineer);
+    assert.equal(materials.status,200,JSON.stringify(materials.body));
+    const rawVersion=materials.body.versions.find((m:any)=>m.material_definition_id===raw && m.revision===1).id;
+    const finishedVersion=materials.body.versions.find((m:any)=>m.material_definition_id===finished && m.revision===1).id;
+    const input={formula_id:formula,procedural_element_id:ph1,material_version_id:rawVersion,code:"KET-INPUT",direction:"input",quantity:"600",scaling:"linear"};
+    const wrongUnit=await verzoek("POST",base+"/content/material-requirements",engineer,{expected_change_no:n,...input,unit:"bar",measurement_unit_id:bar});
+    assert.equal(wrongUnit.status,422,JSON.stringify(wrongUnit.body));
+    await rpost("/content/material-requirements",{...input,unit:"kg",measurement_unit_id:kg});
+    await rpost("/content/material-requirements",{formula_id:formula,procedural_element_id:ph2,material_version_id:finishedVersion,code:"KET-OUTPUT",
+      direction:"output",quantity:"25",unit:"kg",measurement_unit_id:kg,scaling:"fixed"});
     await rpost("/requirements/lot-rules",{nominal_batch_count:3,deviation_approval_required:true});
     // K02 MOC, beoordeling door drie domeinen en formele vrijgave.
     const moc=await rpost("/moc",{baseline_version_id:null,reason:"Fictief: nieuw product in de keten",impact_description:"Fictief"});
@@ -4271,6 +4291,8 @@ describe("#148 ketenregressie MBR → productie-uitvoering (A02)", () => {
     const release=await verzoek("POST",base+"/releases",await login("mes.eng.approver"),{round_id:round,expected_change_no:n,effective_from:null,reason:"Fictieve vrijgave keten",password:"demo"});
     assert.equal(release.status,201,JSON.stringify(release.body));
     const rel=release.body.release_id as string;
+    const successorMaterial=await materialPost(`/definitions/${raw}/versions/with-unit`,{expected_revision:1,name:"Fictieve grondstof A revisie 2",material_class_id:rawClass,measurement_unit_id:kg});
+    assert.notEqual(successorMaterial,rawVersion);
 
     // K03 productieorder, lot (work request) en drie batches (job orders) met middel en uitvoerder.
     const [pl,sv]=[await login(prefix+"planner"),await login(prefix+"supervisor")];
@@ -4283,7 +4305,7 @@ describe("#148 ketenregressie MBR → productie-uitvoering (A02)", () => {
     // De vrijgave van het recept geldt vanaf nu; de batches beginnen direct daarna.
     const start=new Date(Date.now()+60e3).toISOString(), eind=new Date(Date.now()+8*3600e3).toISOString();
     const jobs:any[]=[];
-    for (let i=0;i<3;i++) jobs.push(await wp("POST","/jobs",pl,{work_request_id:wr.id,recipe_release_id:rel,planned_quantity:"1000",measurement_unit_id:kg,planned_start:start,planned_end:eind,sequence:i+1},201));
+    for (let i=0;i<3;i++) jobs.push(await wp("POST","/jobs",pl,{work_request_id:wr.id,recipe_release_id:rel,planned_quantity:i===1?"800":"1000",measurement_unit_id:kg,planned_start:start,planned_end:eind,sequence:i+1},201));
     const warn=await wp("GET",`/jobs/${jobs[0].id}/warnings`,pl);
     assert.ok(warn.warnings.includes("equipment_missing") && warn.warnings.includes("personnel_missing"),"F6-148-K03 ontbrekend middel en personeel gemeld: "+JSON.stringify(warn));
     for (let i=0;i<2;i++) {
@@ -4301,6 +4323,16 @@ describe("#148 ketenregressie MBR → productie-uitvoering (A02)", () => {
       const cr=await wp("GET",`/jobs/${it.job_order_id}/control-recipe`,pl);
       assert.equal(cr.control_recipe.code,"CR-"+it.batchnummer,"F6-148-K05 Control Recipe per batch");
     }
+    const {rows:materialSnapshots}=await beheerDb.query(`SELECT j.sequence,m.element_code,m.direction,m.material_version_id,
+        trim_scale(m.quantity)::text AS quantity,m.measurement_unit_id
+      FROM fabriek.job_order j JOIN fabriek.control_recipe c ON c.job_order_id=j.id
+      JOIN fabriek.control_recipe_revision r ON r.control_recipe_id=c.id AND r.baseline='release'
+      JOIN fabriek.control_recipe_material m ON m.revision_id=r.id
+      WHERE j.work_request_id=$1 ORDER BY j.sequence,m.code`,[wr.id]);
+    assert.deepEqual(materialSnapshots.map(m=>[m.sequence,m.element_code,m.direction,m.material_version_id,m.quantity,m.measurement_unit_id]),[
+      [1,"MENGEN","input",rawVersion,"600",kg],[1,"DRUKKEN","output",finishedVersion,"25",kg],
+      [2,"MENGEN","input",rawVersion,"480",kg],[2,"DRUKKEN","output",finishedVersion,"25",kg],
+    ],"WP5.4 phase, fixed and linear quantity, exact unit and material revision at work release");
     const det=await wp("GET",`/jobs/${jobs[2].id}`,pl);
     await wp("POST",`/jobs/${jobs[2].id}/cancel`,pl,{expected_change_no:det.job.change_no,reason:"Fictief: grondstof op"});
 
@@ -4342,6 +4374,11 @@ describe("#148 ketenregressie MBR → productie-uitvoering (A02)", () => {
     const lot=await verzoek("POST",`/lots/work-requests/${wr.id}`,sup,lotBody);
     assert.equal(lot.status,200,JSON.stringify(lot.body));
     assert.equal(lot.body.status,"formed");
+    const replay=await verzoek("POST",`/lots/work-requests/${wr.id}`,sup,lotBody);
+    assert.deepEqual([replay.status,replay.body.status,replay.body.registratie.id],[200,"replayed",lotBody.registratieId]);
+    const otherRegistration=await verzoek("POST",`/lots/work-requests/${wr.id}`,sup,{...lotBody,registratieId:randomUUID()});
+    assert.equal(otherRegistration.status,409,JSON.stringify(otherRegistration.body));
+    assert.equal((await verzoek("POST",`/lots/work-requests/${wr.id}`,await login("kwaliteit1","PC-01"),lotBody)).status,403);
 
     // K10 traceerbaarheid: lot-Control Recipe, lotpaspoort, Control Recipe-revisie en MBR-versie per batch.
     const {rows:[lcr]}=await beheerDb.query(`SELECT c.nominal_batch_count,c.actual_batch_count,c.deviation_reason,g.gebruikersnaam AS goedgekeurd,c.composition
@@ -4349,6 +4386,16 @@ describe("#148 ketenregressie MBR → productie-uitvoering (A02)", () => {
     assert.deepEqual([lcr.nominal_batch_count,lcr.actual_batch_count,lcr.deviation_reason,lcr.goedgekeurd],[3,2,"Fictief: één batch geannuleerd","ploegleider1"]);
     assert.deepEqual(lcr.composition.map((c:any)=>c.batchnummer).sort(),[...nrs].sort(),"F6-148-K10 samenstelling: precies de voltooide batches");
     assert.ok(lcr.composition.every((c:any)=>c.master_recipe_version_id===v && c.revision===2 && c.control_recipe_code==="CR-"+c.batchnummer && /^JO-/.test(c.job_order_code)),"F6-148-K10 MBR-versie en Control Recipe-revisie per batch: "+JSON.stringify(lcr.composition));
+    const {rows:batchSources}=await beheerDb.query(`SELECT b.batchnummer,fabriek.control_recipe_current_revision(b.id) AS revision_id
+      FROM fabriek.batch b WHERE b.batchnummer=ANY($1) ORDER BY b.batchnummer`,[nrs]);
+    assert.deepEqual(lcr.composition.map((c:any)=>[c.batchnummer,c.control_recipe_revision_id,c.recipe_release_id]).sort(),
+      batchSources.map(b=>[b.batchnummer,b.revision_id,rel]),"WP5.3 lot sources preserve the exact revision and release of each participating batch");
+    const {rows:actualMaterials}=await beheerDb.query(`SELECT b.batchnummer,g.partij,g.hoeveelheid::text AS quantity
+      FROM fabriek.grondstof_gebruik_actueel g JOIN fabriek.stapregistratie s ON s.id=g.stapregistratie_id
+      JOIN fabriek.batch b ON b.id=s.batch_id JOIN fabriek.material_definition m ON m.raw_material_id=g.grondstof_id
+      WHERE b.batchnummer=ANY($1) AND m.id=$2 ORDER BY b.batchnummer`,[nrs,raw]);
+    assert.deepEqual(actualMaterials.map(m=>[m.batchnummer,m.partij,Number(m.quantity)]),
+      [...nrs].sort().map(number=>[number,"LEV-GS-A-KET",120]),"WP5.4 explicit material mapping keeps actual usage distinct from planned quantity");
     const pas=await verzoek("GET","/lots/L-2026-8301/paspoort",await login("kwaliteit1"));
     assert.equal(pas.status,200,JSON.stringify(pas.body));
     assert.deepEqual([...pas.body.batches].sort(),[...nrs].sort());

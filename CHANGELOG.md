@@ -7,6 +7,8 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- #32 (concept): starten vanuit de werkvoorraad gebruikt de getoonde recepttoepassing. Bij een gewijzigd werkpakket vraagt het invoerscherm om de werkvoorraad te vernieuwen. De lotvoorvertoning en lotvorming controleren dezelfde voltooide batches en receptbronnen. Nieuwe lots bewaren de exacte Control Recipe-revisie en receptvrijgave per batch.
+
 - #29 (concept): centrale teststrategie, zeven cumulatieve SQL-ontwikkelgroepen met full als default, bron-/catalogus-/contractinventarisatie, adviserend fail-closed impactregister en herstel van gerichte documentatie-/diagramcontrole op de integratiebranch. Geen automatische nieuwe testvrijstelling of gewijzigde productiefunctionaliteit.
 
 - WP5.2b (#24, concept): interne toepassingsgebonden voortgang, poging- en keuringsbewijs, downstream-herwerkinvalidatie (0207); vrijgavepoort blijft actief. D137: Engelse technische naamgeving, WP7 gepland.

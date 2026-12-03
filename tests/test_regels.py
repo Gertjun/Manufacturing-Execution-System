@@ -6376,6 +6376,8 @@ def main(group="full"):
     for signature in ("batch_route(uuid)","batch_has_control_recipe(uuid)","batch_in_route(uuid,uuid)","batch_route_vorige(uuid,uuid)","batch_route_eerste(uuid)"):
         check("F6-104-00 routehulp leesbaar zoals route() "+signature.split("(")[0],val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
     check("F6-104-00 interne functie afgesloten work_request_lot_preview",not val("SELECT has_function_privilege('mes_app','fabriek.work_request_lot_preview(uuid)','EXECUTE')"))
+    check("WP5.3 lot source evidence remains internal",
+          not val("SELECT has_function_privilege('mes_app','fabriek.work_request_lot_batch_evidence(uuid)','EXECUTE')"))
     check("F6-104-00 geen directe tabeltoegang lot_control_recipe",not any(val("SELECT has_table_privilege('mes_app','fabriek.lot_control_recipe',%s)",(pr,)) for pr in ("SELECT","INSERT","UPDATE","DELETE")))
     con.execute("BEGIN")
     try:
@@ -6820,6 +6822,25 @@ def main(group="full"):
         jc=val("SELECT change_no FROM job_order WHERE id=%s",(jg[2],))
         con.execute("SELECT work_release_cancel_confirmed(%s,%s,'Fictief: niet meer nodig','fictief-f119')",(jg[2],jc))
         con.execute("RESET ROLE")
+        con.execute("SAVEPOINT lot_source_evidence")
+        try:
+            con.execute("SET LOCAL session_replication_role = replica")
+            con.execute("DELETE FROM control_recipe WHERE batch_id=%s",(bb,))
+            con.execute("SET LOCAL session_replication_role = origin")
+            damaged_preview=val("SELECT work_request_lot_preview(%s)",(wr,))
+            check("WP5.3 lot preview refuses an incomplete set of recipe sources",
+                  damaged_preview["blockers"]==["batch_not_ready"] and [b["ready"] for b in damaged_preview["batches"]]==[True,False])
+            rejected_lot=gid()
+            d104("sup","WP5.3 lot formation refuses the same incomplete set",fl,
+                 (rejected_lot,wr,"L-2026-8101","Fictief: bron ontbreekt","fictief-f104",pc,ops["sup"],gid()),
+                 "nog niet klaar voor een lot","55000")
+            check("WP5.3 refused formation preserves both completed batches and the work request",
+                  val("SELECT count(*) FROM batch WHERE id IN (%s,%s) AND status='in_productie' AND lot_id IS NULL",(ba,bb))==2
+                  and val("SELECT status FROM work_request WHERE id=%s",(wr,))=="planned"
+                  and not val("SELECT EXISTS (SELECT 1 FROM lot WHERE id=%s)",(rejected_lot,)))
+        finally:
+            con.execute("ROLLBACK TO SAVEPOINT lot_source_evidence")
+            con.execute("RELEASE SAVEPOINT lot_source_evidence")
         d104("op1","F6-104-B03 afwijkend aantal zonder reden geweigerd",fl,(gid(),wr,"L-2026-8101",None,None,pc,ops["op1"],gid()),"2 batches in plaats van 3","22023")
         d104("op1","F6-104-B04 recept eist goedkeuring: operator vormt het afwijkende lot niet",fl,(gid(),wr,"L-2026-8101","Fictief: één batch vervallen",None,pc,ops["op1"],gid()),"ploegleider","42501")
         check("F6-104-B04 verkeerd wachtwoord: geen lot",doe("sup",fl,(gid(),wr,"L-2026-8101","Fictief: één batch vervallen","fout",pc,ops["sup"],gid()))=={"status":"denied"}
@@ -6836,6 +6857,13 @@ def main(group="full"):
               and val("SELECT to_status FROM work_request_status_history WHERE work_request_id=%s ORDER BY change_no DESC LIMIT 1",(wr,))=="lot_formed"
               and val("SELECT status FROM stapregistratie WHERE id=%s",(reg,))=="open")
         check("F6-104-B08 herhaald verzoek: vastgelegde uitkomst",doe("sup",fl,(lid,wr,"L-2026-8101","Fictief: één batch vervallen","fictief-f104",pc,ops["sup"],reg))["status"]=="replayed")
+        sources=val("SELECT composition FROM lot_control_recipe WHERE lot_id=%s",(lid,))
+        check("WP5.3 formed lot records the exact Control Recipe revisions and releases",
+              [(s["control_recipe_revision_id"],s["recipe_release_id"]) for s in sources]
+              ==[(str(val("SELECT control_recipe_current_revision(%s)",(batch,))),str(rel)) for batch in (ba,bb)])
+        d104("sup","WP5.3 replay requires the original lot step registration",fl,
+             (lid,wr,"L-2026-8101","Fictief: één batch vervallen","fictief-f104",pc,ops["sup"],gid()),
+             "andere lotregistratie","23505")
         d104(None,"F6-104-B09 lot-Control Recipe onveranderlijk","UPDATE lot_control_recipe SET deviation_reason='x' WHERE lot_id=%s",(lid,),"onveranderlijk","55000")
         d104(None,"F6-104-B10 work request niet buiten de lotstap op gevormd","UPDATE work_request SET status='cancelled',change_no=change_no+1 WHERE id=%s",(wr,),"onveranderlijk","55000")
         d104(None,"F6-104-B11 PoC-lotvorming weigert batches met Control Recipe",
