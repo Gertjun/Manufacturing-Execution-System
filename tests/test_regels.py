@@ -6861,6 +6861,32 @@ def main(group="full"):
             con.execute("SET LOCAL session_replication_role = origin")
             check("WP5.3 0212 toegewezen lotstap blijft zichtbaar in werkvoorraad",
                   "L-2026-8101" in wv(x[5][1]))
+            # Owner-only fault injection, rolled back before the real positive start.
+            # An invalid frozen route must never fall back to the current product route.
+            for route_kind, invalid_route in (
+                ("duplicate", x[5]+[x[5][1]]),
+                ("unknown", x[5]+["FICTIEF-ONBEKENDE-LOTSTAP-0212"]),
+            ):
+                con.execute("SAVEPOINT invalid_frozen_lot_route")
+                try:
+                    con.execute("SET LOCAL session_replication_role = replica")
+                    con.execute("UPDATE lot_control_recipe SET lot_route=%s WHERE lot_id=%s",(Json(invalid_route),lid))
+                    con.execute("SET LOCAL session_replication_role = origin")
+                    check(f"WP5.3 0212 {route_kind} frozen route has no executable steps",
+                          val("SELECT count(*) FROM lot_execution_route(%s)",(lid,))==0
+                          and val("SELECT lot_execution_previous(%s,%s)",(lid,remove_step)) is None
+                          and val("SELECT lot_execution_last(%s)",(lid,)) is None)
+                    check(f"WP5.3 0212 {route_kind} frozen route excludes lot from work queue",
+                          "L-2026-8101" not in wv(x[5][1]))
+                    d104("op1",f"WP5.3 0212 {route_kind} frozen route rejects personal start",
+                         "SELECT execution_step_start(%s,NULL,%s,%s,%s,%s)",
+                         (x[5][1],lid,pc,ops["op1"],gid()),"hoort niet bij de route")
+                finally:
+                    con.execute("ROLLBACK TO SAVEPOINT invalid_frozen_lot_route")
+                    con.execute("RELEASE SAVEPOINT invalid_frozen_lot_route")
+            check("WP5.3 0212 rollback restores frozen route and work queue",
+                  [code for (code,) in con.execute(actual_route,(lid,))]==x[5]
+                  and "L-2026-8101" in wv(x[5][1]))
             started212=doe("op1","SELECT execution_step_start(%s,NULL,%s,%s,%s,%s)",(x[5][1],lid,pc,ops["op1"],gid()))
             check("WP5.3 0212 persoonlijke start volgt de bevroren lotroute",
                   one("SELECT lot_id,processtap_id FROM stapregistratie WHERE id=%s",(started212,))==(lid,remove_step))
