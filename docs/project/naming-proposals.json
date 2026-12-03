@@ -402,5 +402,693 @@
     "schema_versie registry",
     "roles and permissions"
   ],
-  "scope": "First semantic name proposals; all other identifiers inventoried, not certified English."
+  "scope": "First semantic name proposals; column vocabulary provisional and checked against exact relation/column identities; support objects inventoried, not certified English.",
+  "column_vocabulary": [
+    {
+      "name": "aandachtspunten",
+      "proposed": "points_of_attention"
+    },
+    {
+      "name": "aangemaakt_door",
+      "proposed": "created_by"
+    },
+    {
+      "name": "aangemaakt_op",
+      "proposed": "created_at"
+    },
+    {
+      "name": "actie",
+      "proposed": "action"
+    },
+    {
+      "name": "actief",
+      "proposed": "active"
+    },
+    {
+      "name": "afgehandeld_door",
+      "proposed": "handled_by"
+    },
+    {
+      "name": "afgehandeld_op",
+      "proposed": "handled_at"
+    },
+    {
+      "name": "afgerond_door",
+      "proposed": "completed_by"
+    },
+    {
+      "name": "afgerond_ontvangen_op",
+      "proposed": "completion_received_at"
+    },
+    {
+      "name": "afgerond_op",
+      "proposed": "completed_at"
+    },
+    {
+      "name": "afgerond_pc_id",
+      "proposed": "completion_workstation_id"
+    },
+    {
+      "name": "afgesloten_op",
+      "proposed": "closed_at"
+    },
+    {
+      "name": "afwijking_reden",
+      "proposed": "deviation_reason"
+    },
+    {
+      "name": "batchgewicht_kg",
+      "proposed": "batch_weight_kg"
+    },
+    {
+      "name": "batchnummer",
+      "proposed": "batch_number"
+    },
+    {
+      "name": "beeindigd_door",
+      "proposed": "ended_by"
+    },
+    {
+      "name": "besloten_door",
+      "proposed": "decided_by"
+    },
+    {
+      "name": "besloten_op",
+      "proposed": "decided_at"
+    },
+    {
+      "name": "besluit",
+      "proposed": "decision"
+    },
+    {
+      "name": "bestaand_gebruik_id",
+      "proposed": "existing_consumption_id"
+    },
+    {
+      "name": "bestaand_waarde_id",
+      "proposed": "existing_measurement_id"
+    },
+    {
+      "name": "bestand",
+      "proposed": "file_name"
+    },
+    {
+      "name": "bijzonderheden",
+      "proposed": "details"
+    },
+    {
+      "name": "bron_id",
+      "proposed": "source_id"
+    },
+    {
+      "name": "categorie",
+      "proposed": "category"
+    },
+    {
+      "name": "correctie_reden",
+      "proposed": "correction_reason"
+    },
+    {
+      "name": "cyclus_start",
+      "proposed": "cycle_start"
+    },
+    {
+      "name": "dag",
+      "proposed": "day"
+    },
+    {
+      "name": "decimalen",
+      "proposed": "decimal_places"
+    },
+    {
+      "name": "divisie",
+      "proposed": "division"
+    },
+    {
+      "name": "eenheid",
+      "proposed": "unit"
+    },
+    {
+      "name": "eerste_batchstap",
+      "proposed": "first_batch_step"
+    },
+    {
+      "name": "eind_notitie",
+      "proposed": "end_note"
+    },
+    {
+      "name": "ernst",
+      "proposed": "severity"
+    },
+    {
+      "name": "gebruiker_id",
+      "proposed": "user_account_id"
+    },
+    {
+      "name": "gebruikersnaam",
+      "proposed": "username"
+    },
+    {
+      "name": "gecorrigeerd",
+      "proposed": "corrected"
+    },
+    {
+      "name": "gecorrigeerd_door",
+      "proposed": "corrected_by"
+    },
+    {
+      "name": "gedeeld",
+      "proposed": "shared"
+    },
+    {
+      "name": "gelezen_op",
+      "proposed": "read_at"
+    },
+    {
+      "name": "gelukt",
+      "proposed": "succeeded"
+    },
+    {
+      "name": "gemeld_door",
+      "proposed": "reported_by"
+    },
+    {
+      "name": "gemeld_op",
+      "proposed": "reported_at"
+    },
+    {
+      "name": "gemeten",
+      "proposed": "measured_value"
+    },
+    {
+      "name": "gemeten_door",
+      "proposed": "measured_by"
+    },
+    {
+      "name": "gepland_door",
+      "proposed": "planned_by"
+    },
+    {
+      "name": "gepland_op",
+      "proposed": "planned_at"
+    },
+    {
+      "name": "geplande_dag",
+      "proposed": "planned_day"
+    },
+    {
+      "name": "geschreven_op",
+      "proposed": "written_at"
+    },
+    {
+      "name": "gestart_ontvangen_op",
+      "proposed": "start_received_at"
+    },
+    {
+      "name": "gestart_op",
+      "proposed": "started_at"
+    },
+    {
+      "name": "gewijzigd_door",
+      "proposed": "changed_by"
+    },
+    {
+      "name": "gewijzigd_op",
+      "proposed": "changed_at"
+    },
+    {
+      "name": "grens_max",
+      "proposed": "upper_limit"
+    },
+    {
+      "name": "grens_min",
+      "proposed": "lower_limit"
+    },
+    {
+      "name": "grondstof_id",
+      "proposed": "raw_material_id"
+    },
+    {
+      "name": "grootte_bytes",
+      "proposed": "size_bytes"
+    },
+    {
+      "name": "herbewerking_id",
+      "proposed": "rework_id"
+    },
+    {
+      "name": "herbewerking_reden",
+      "proposed": "rework_reason"
+    },
+    {
+      "name": "herbewerking_start",
+      "proposed": "rework_start"
+    },
+    {
+      "name": "hoeveelheid",
+      "proposed": "quantity"
+    },
+    {
+      "name": "ingetrokken_door",
+      "proposed": "withdrawn_by"
+    },
+    {
+      "name": "ingetrokken_op",
+      "proposed": "withdrawn_at"
+    },
+    {
+      "name": "ingetrokken_reden",
+      "proposed": "withdrawal_reason"
+    },
+    {
+      "name": "ingevoerd_door",
+      "proposed": "entered_by"
+    },
+    {
+      "name": "ingevoerd_op",
+      "proposed": "entered_at"
+    },
+    {
+      "name": "inhoud",
+      "proposed": "content"
+    },
+    {
+      "name": "invoer_id",
+      "proposed": "input_id"
+    },
+    {
+      "name": "is_lot_stap",
+      "proposed": "is_lot_step"
+    },
+    {
+      "name": "kg_per_dag",
+      "proposed": "kg_per_day"
+    },
+    {
+      "name": "klaar_op",
+      "proposed": "finished_at"
+    },
+    {
+      "name": "laatste_batchstap",
+      "proposed": "last_batch_step"
+    },
+    {
+      "name": "laatste_lotstap",
+      "proposed": "last_lot_step"
+    },
+    {
+      "name": "letter",
+      "proposed": "letter_code"
+    },
+    {
+      "name": "locatie",
+      "proposed": "location"
+    },
+    {
+      "name": "lotnummer",
+      "proposed": "lot_number"
+    },
+    {
+      "name": "max_per_dag",
+      "proposed": "max_per_day"
+    },
+    {
+      "name": "melding_id",
+      "proposed": "notification_id"
+    },
+    {
+      "name": "naam",
+      "proposed": "name"
+    },
+    {
+      "name": "nageleverd_door",
+      "proposed": "paper_entered_by"
+    },
+    {
+      "name": "nageleverd_op",
+      "proposed": "paper_entered_at"
+    },
+    {
+      "name": "nageleverd_reden",
+      "proposed": "paper_entry_reason"
+    },
+    {
+      "name": "nieuw",
+      "proposed": "new_value"
+    },
+    {
+      "name": "niveau",
+      "proposed": "level"
+    },
+    {
+      "name": "notitie",
+      "proposed": "note"
+    },
+    {
+      "name": "ontvangen_op",
+      "proposed": "received_at"
+    },
+    {
+      "name": "oorzaak_id",
+      "proposed": "reason_id"
+    },
+    {
+      "name": "op_certificaat",
+      "proposed": "on_certificate"
+    },
+    {
+      "name": "opgelost_door",
+      "proposed": "resolved_by"
+    },
+    {
+      "name": "opgelost_op",
+      "proposed": "resolved_at"
+    },
+    {
+      "name": "opmerking",
+      "proposed": "comment"
+    },
+    {
+      "name": "oud",
+      "proposed": "old_value"
+    },
+    {
+      "name": "pad",
+      "proposed": "path"
+    },
+    {
+      "name": "partij",
+      "proposed": "material_lot"
+    },
+    {
+      "name": "patroon",
+      "proposed": "pattern"
+    },
+    {
+      "name": "pc_id",
+      "proposed": "workstation_id"
+    },
+    {
+      "name": "poging",
+      "proposed": "attempt_number"
+    },
+    {
+      "name": "procent",
+      "proposed": "percentage"
+    },
+    {
+      "name": "processtap_code",
+      "proposed": "process_step_code"
+    },
+    {
+      "name": "processtap_id",
+      "proposed": "process_step_id"
+    },
+    {
+      "name": "processtap_naam",
+      "proposed": "process_step_name"
+    },
+    {
+      "name": "reden",
+      "proposed": "reason"
+    },
+    {
+      "name": "scherm",
+      "proposed": "screen"
+    },
+    {
+      "name": "sleutel",
+      "proposed": "key"
+    },
+    {
+      "name": "specificatie_id",
+      "proposed": "specification_id"
+    },
+    {
+      "name": "stapcode",
+      "proposed": "step_code"
+    },
+    {
+      "name": "stapnaam",
+      "proposed": "step_name"
+    },
+    {
+      "name": "stapregistratie_id",
+      "proposed": "step_registration_id"
+    },
+    {
+      "name": "stuks_per_dag",
+      "proposed": "units_per_day"
+    },
+    {
+      "name": "tabel",
+      "proposed": "table_name"
+    },
+    {
+      "name": "tekst",
+      "proposed": "text"
+    },
+    {
+      "name": "toelichting",
+      "proposed": "explanation"
+    },
+    {
+      "name": "tolerantie",
+      "proposed": "tolerance"
+    },
+    {
+      "name": "tolerantie_soort",
+      "proposed": "tolerance_kind"
+    },
+    {
+      "name": "uitgegeven_door",
+      "proposed": "issued_by"
+    },
+    {
+      "name": "uitgegeven_op",
+      "proposed": "issued_at"
+    },
+    {
+      "name": "uitgevoerd_op",
+      "proposed": "executed_at"
+    },
+    {
+      "name": "uitkomst",
+      "proposed": "outcome"
+    },
+    {
+      "name": "vastgesteld_door",
+      "proposed": "approved_by"
+    },
+    {
+      "name": "vastgesteld_op",
+      "proposed": "approved_at"
+    },
+    {
+      "name": "veld_code",
+      "proposed": "measurement_field_code"
+    },
+    {
+      "name": "veld_decimalen",
+      "proposed": "measurement_field_decimal_places"
+    },
+    {
+      "name": "veld_eenheid",
+      "proposed": "measurement_field_unit"
+    },
+    {
+      "name": "veld_id",
+      "proposed": "measurement_field_id"
+    },
+    {
+      "name": "veld_naam",
+      "proposed": "measurement_field_name"
+    },
+    {
+      "name": "veld_processtap_id",
+      "proposed": "measurement_field_process_step_id"
+    },
+    {
+      "name": "veld_soort",
+      "proposed": "measurement_field_kind"
+    },
+    {
+      "name": "veldnaam",
+      "proposed": "measurement_field_name"
+    },
+    {
+      "name": "verplicht",
+      "proposed": "required"
+    },
+    {
+      "name": "vervallen_reden",
+      "proposed": "cancellation_reason"
+    },
+    {
+      "name": "vervangt_id",
+      "proposed": "supersedes_id"
+    },
+    {
+      "name": "vervangt_waarde_id",
+      "proposed": "supersedes_measurement_id"
+    },
+    {
+      "name": "volgnummer",
+      "proposed": "sequence_number"
+    },
+    {
+      "name": "volgorde",
+      "proposed": "position"
+    },
+    {
+      "name": "voor_rollen",
+      "proposed": "recipient_roles"
+    },
+    {
+      "name": "voorstel_id",
+      "proposed": "proposal_id"
+    },
+    {
+      "name": "waarde_id",
+      "proposed": "measurement_value_id"
+    },
+    {
+      "name": "wachtwoord_hash",
+      "proposed": "password_hash"
+    },
+    {
+      "name": "wachtwoord_wijzigen",
+      "proposed": "password_change_required"
+    }
+  ],
+  "column_context": [
+    {
+      "relation": "schema_versie",
+      "name": "nummer",
+      "proposed": "version_number",
+      "disposition": "retain_compatibility_interface",
+      "reason": "Migration ledger lookup; preserve exact stored interface."
+    },
+    {
+      "relation": "schema_versie",
+      "name": "naam",
+      "proposed": "name",
+      "disposition": "retain_compatibility_interface",
+      "reason": "Migration ledger interface."
+    },
+    {
+      "relation": "schema_versie",
+      "name": "uitgevoerd_op",
+      "proposed": "executed_at",
+      "disposition": "retain_compatibility_interface",
+      "reason": "Migration ledger interface."
+    },
+    {
+      "relation": "certificaat",
+      "name": "nummer",
+      "proposed": "certificate_number",
+      "disposition": "proposal_only",
+      "reason": "Certificate number remains immutable."
+    },
+    {
+      "relation": "lot_voorstel",
+      "name": "nummer",
+      "proposed": "proposal_number",
+      "disposition": "proposal_only",
+      "reason": "Legacy proposal identity, not batch number."
+    },
+    {
+      "relation": "inlogpoging",
+      "name": "op",
+      "proposed": "attempted_at",
+      "disposition": "proposal_only",
+      "reason": "Authentication attempt timestamp."
+    },
+    {
+      "relation": "geweigerde_invoer",
+      "name": "op",
+      "proposed": "rejected_at",
+      "disposition": "proposal_only",
+      "reason": "Rejected request timestamp."
+    },
+    {
+      "relation": "instelling",
+      "name": "waarde",
+      "proposed": "value",
+      "disposition": "proposal_only",
+      "reason": "Stored setting value, not measurement."
+    },
+    {
+      "relation": "stilstand",
+      "name": "begin_op",
+      "proposed": "started_at",
+      "disposition": "proposal_only",
+      "reason": "Downtime period start."
+    },
+    {
+      "relation": "stilstand",
+      "name": "eind_op",
+      "proposed": "ended_at",
+      "disposition": "proposal_only",
+      "reason": "Downtime period end."
+    },
+    {
+      "relation": "capaciteit_afwijking",
+      "name": "van",
+      "proposed": "valid_from",
+      "disposition": "proposal_only",
+      "reason": "Capacity deviation interval."
+    },
+    {
+      "relation": "capaciteit_afwijking",
+      "name": "tot",
+      "proposed": "valid_until",
+      "disposition": "proposal_only",
+      "reason": "Capacity deviation interval; inclusive/exclusive semantics unchanged."
+    }
+  ],
+  "column_unresolved": [
+    "bron",
+    "door",
+    "begint",
+    "eindigt",
+    "enkel",
+    "fout",
+    "hal",
+    "markering",
+    "melding",
+    "nageleverd",
+    "nummer",
+    "pc",
+    "plek",
+    "ploeg_id",
+    "rol",
+    "soort",
+    "stand",
+    "stap",
+    "veld",
+    "versie"
+  ],
+  "sequence_proposals": [
+    {
+      "name": "certificaat_nummer_seq",
+      "proposed": "certificate_number_seq"
+    },
+    {
+      "name": "config_log_id_seq",
+      "proposed": "configuration_audit_log_id_seq"
+    },
+    {
+      "name": "geweigerde_invoer_id_seq",
+      "proposed": "rejected_input_id_seq"
+    },
+    {
+      "name": "lot_voorstel_nummer_seq",
+      "proposed": "lot_proposal_number_seq"
+    },
+    {
+      "name": "onderhoud_log_id_seq",
+      "proposed": "maintenance_log_id_seq"
+    }
+  ]
 }

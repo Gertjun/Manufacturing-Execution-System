@@ -62,6 +62,7 @@ QUERIES = {
         ORDER BY p.proname,arguments""",
     "constraints": """SELECT co.conname AS name, c.relname AS relation, co.contype AS kind,
         co.convalidated AS validated, co.condeferrable AS deferrable,
+        CASE WHEN co.conindid<>0 THEN co.conindid::regclass::text END AS index_reference,
         co.condeferred AS initially_deferred, pg_get_constraintdef(co.oid,false) AS definition
         FROM pg_constraint co JOIN pg_namespace n ON n.oid=co.connamespace
         LEFT JOIN pg_class c ON c.oid=co.conrelid WHERE n.nspname='fabriek'
@@ -83,7 +84,10 @@ QUERIES = {
         JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='fabriek'
         ORDER BY c.relname""",
     "types": """SELECT t.typname AS name,t.typtype AS kind,pg_get_userbyid(t.typowner) AS owner,
-        t.typacl::text AS acl FROM pg_type t JOIN pg_namespace n ON n.oid=t.typnamespace
+        t.typacl::text AS acl,
+        CASE WHEN t.typrelid<>0 THEN t.typrelid::regclass::text END AS relation_identity,
+        CASE WHEN t.typelem<>0 THEN t.typelem::regtype::text END AS element_identity
+        FROM pg_type t JOIN pg_namespace n ON n.oid=t.typnamespace
         WHERE n.nspname='fabriek' ORDER BY t.typname""",
     "policies": """SELECT tablename AS relation,policyname AS name,permissive,roles,cmd,qual,with_check
         FROM pg_policies WHERE schemaname='fabriek' ORDER BY tablename,policyname""",

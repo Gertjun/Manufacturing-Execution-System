@@ -2,7 +2,7 @@ import unittest
 import hashlib
 import tempfile
 from pathlib import Path
-from tools.naming_inventory import inventory, review_dynamic
+from tools.naming_inventory import inventory, review_dynamic, column_review, supporting_inventory
 
 from tools.contract_inventory import compare_specs, normalize_path, operations, source_routes, validate_registry, reviewed_resource_dispatch
 
@@ -81,6 +81,33 @@ class ContractInventoryTest(unittest.TestCase):
         mapping["relations"][0]["proposed"]="existing"
         with self.assertRaises(ValueError):
             inventory(cat,dep,{"identifier_hits":{}},mapping,207)
+
+
+
+    def test_column_context_collision_and_ledger_retention(self):
+        c={"columns":[{"relation":"x","name":"naam"},{"relation":"x","name":"name"},
+                      {"relation":"schema_versie","name":"naam"},{"relation":"y","name":"soort"}]}
+        m={"column_vocabulary":[{"name":"naam","proposed":"name"}],"column_unresolved":["soort"]}
+        result=column_review(c,m)
+        self.assertEqual(result[("x","naam")]["status"],"collision_review_required")
+        self.assertEqual(result[("schema_versie","naam")]["status"],"retain_compatibility_interface")
+        self.assertEqual(result[("y","soort")]["status"],"semantic_review_required")
+
+    def test_support_objects_keep_constraint_index_and_trigger_order(self):
+        c={"relations":[{"name":"old"}],"constraints":[{"name":"old_pkey","relation":"old","kind":"p","definition":"PRIMARY KEY(id)","index_reference":"fabriek.old_pkey"},
+                         {"name":"old_fkey","relation":"old","kind":"f","definition":"FK","index_reference":"fabriek.other_pkey"}],
+           "indexes":[{"name":"old_pkey","relation":"old","definition":"CREATE INDEX"}],
+           "triggers":[{"name":"z","relation":"old","internal":False,"definition":"TRIGGER","enabled":"O"},
+                       {"name":"a","relation":"old","internal":False,"definition":"TRIGGER","enabled":"O"},
+                       {"name":"RI_123","relation":"old","internal":True,"definition":"TRIGGER","enabled":"O"}]}
+        rows=supporting_inventory(c,{"relations":[{"name":"old"}],"routines":[]})
+        lookup={(r["kind"],r["identity"]):r for r in rows}
+        self.assertTrue(lookup[("constraint","old.old_pkey")]["index_is_backing"])
+        self.assertFalse(lookup[("constraint","old.old_fkey")]["index_is_backing"])
+        self.assertEqual(lookup[("trigger","old.a")]["table_name_order"],1)
+        self.assertEqual(lookup[("trigger","old.z")]["table_name_order"],2)
+        self.assertEqual(len([r for r in rows if r["kind"]=="trigger"]),2)
+        self.assertFalse(any(r["rename_authorized"] for r in rows))
 
 
 if __name__=="__main__":
