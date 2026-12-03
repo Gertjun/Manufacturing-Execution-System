@@ -1,0 +1,82 @@
+name: Tijdelijke generatie fase 6.1 0212
+on:
+  push:
+    branches: [codex/phase-6-1-completion]
+    paths: ['.github/workflows/phase-6-1-generate-0212.yml']
+permissions:
+  contents: write
+concurrency:
+  group: phase-6-1-generate-0212
+  cancel-in-progress: false
+jobs:
+  generate:
+    if: github.ref == 'refs/heads/codex/phase-6-1-completion'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: "5432"
+      PGUSER: postgres
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - name: Broncommit en schemagenerator controleren
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = "0f577cac6c11e703ec5f5b5f63ebbc4a04a3de4d"
+          test "$(git rev-parse HEAD^^{tree})" = "9d70fab7105318711eaba613d8b34e5875df8dc8"
+          python3 tests/test_schema_generation.py
+          python3 tools/generate_schema.py
+          python3 tools/generate_schema.py --check
+          tests/test_roadmap.sh
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+      - name: Officiële fictieve dataset genereren
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/pg18"
+          cat > "$RUNNER_TEMP/pg18/pg_dump" <<'SH'
+          #!/bin/sh
+          exec docker exec -e PGUSER=postgres "$PG_CONTAINER" pg_dump "$@"
+          SH
+          chmod +x "$RUNNER_TEMP/pg18/pg_dump"
+          export PATH="$RUNNER_TEMP/pg18:$PATH"
+          pg_dump --version
+          npm ci --prefix api --no-audit --no-fund
+          tools/testdata/maak.sh 90
+          python3 tools/schema_preflight.py
+          grep -qx -- '-- Schemaversie: 212' tools/pakket/testdata.sql
+          sha256sum db/schema.sql tools/pakket/testdata.sql
+      - name: Afgeleide databasedocumentatie genereren
+        run: |
+          python3 -m pip install --quiet "psycopg[binary]"
+          python3 tools/schema_plaatje.py "host=localhost port=5432 user=postgres"
+      - name: Uitsluitend gegenereerde bestanden op taakbranch vastleggen
+        run: |
+          set -eu
+          test "$GITHUB_REF" = refs/heads/codex/phase-6-1-completion
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git add -- db/schema.sql tools/pakket/testdata.sql docs/DATABASE.md
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git diff --cached --stat
+          test "$(git ls-remote origin refs/heads/codex/phase-6-1-completion | cut -f1)" = "$GITHUB_SHA"
+          git commit -m "build: genereer fictieve dataset en databasedocumentatie 0212 (#32)"
+          git push origin HEAD:refs/heads/codex/phase-6-1-completion
