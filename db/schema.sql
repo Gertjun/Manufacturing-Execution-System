@@ -6429,7 +6429,7 @@ END $$;
 
 REVOKE EXECUTE ON FUNCTION verwerk_batch_besluit(),beslis_keuring(uuid,text,text,uuid,text),maak_herbewerking(text,text,text,uuid,uuid),trek_herbewerking_in(uuid,text,uuid) FROM PUBLIC;
 
-INSERT INTO schema_versie (nummer, naam) VALUES (1, 'basis'), (2, 'onderhoud'), (3, 'planning'), (4, 'wandscherm'), (5, 'grondstoffen'), (6, 'ploegoverdracht'), (7, 'meldingen'), (8, 'stilstand'), (9, 'capaciteit'), (10, 'certificaat'), (11, 'apparaattijd'), (12, 'tijdzone'), (13, 'inloggen'), (14, 'opruimen'), (15, 'decimalen'), (16, 'planningvolgorde'), (17, 'eigen_inlog'), (18, 'route_per_product'), (19, 'grenzen_per_product'), (20, 'capaciteit_per_stap'), (21, 'herbewerking'), (22, 'keuring'), (23, 'afgerond_door'), (24, 'nalevering'), (25, 'tijdelijk_wachtwoord'), (26, 'iets_melden'), (27, 'stilstand_notitie'), (28, 'pilotoverzicht'), (29, 'capaciteit_afwijking'), (30, 'capaciteit_route'), (31, 'keuringsstap'), (32, 'invoerconflict'), (33, 'ploegrooster'), (34, 'medewerker_ploeg'), (35, 'capaciteit_kg'), (36, 'authorization'), (37, 'personal_execution'), (38, 'authorization_approval'), (39, 'authorization_identity'), (40, 'credential_visibility'), (41, 'authorization_revocation'), (42, 'operator_identity_projection'), (43, 'mes_role_catalog'), (44, 'management_permissions'), (45, 'execution_permissions'), (46, 'execution_read_permissions'), (47, 'planning_permissions'), (48, 'operations_permissions'), (49, 'batch_lot_permissions'), (50, 'authentication_hardening'), (51, 'administrative_separation'), (52, 'legacy_role_guard'), (53, 'identity_reset_guard'), (54, 'controlled_bootstrap'), (55, 'controlled_recovery'), (56, 'session_version'), (57, 'recovery_readiness'), (58, 'personnel_separation'), (59, 'security_channel'), (60, 'security_identity_binding'), (61, 'security_binding_lifecycle'), (62, 'quality_confirmation'), (63, 'rework_order_required'), (64, 'rework_order_authorization'), (65, 'rework_execution_permission'), (66, 'execution_session_proof'), (67, 'execution_session_api'), (68, 'execution_transaction_identity'), (69, 'execution_measurement_identity'), (70, 'execution_conflict_identity'), (71, 'execution_paper_entry'), (72, 'execution_object_status'), (73, 'execution_legacy_batch_creation'), (74, 'execution_step_lifecycle'), (75, 'function_search_path_hardening'), (76, 'function_execute_allowlist'), (77, 'table_write_allowlist'), (78, 'table_read_allowlist'), (79, 'config_audit_write_guard'), (80, 'config_audit_actor'), (81, 'config_audit_identity'), (82, 'notification_authorization'), (83, 'configuration_authorization'), (84, 'operations_authorization'), (85, 'personnel_link'), (86, 'qualification_lifecycle'), (87, 'legacy_admin_retirement'), (88, 'inspection_permission_guards'), (89, 'correction_permission_guards'), (90, 'paper_entry_permissions'), (91, 'quality_rework_permissions'), (92, 'rework_search_path'), (93, 'security_channel_privileges'), (94, 'existing_identity_bootstrap'), (95, 'mes_demo_accounts'), (96, 'material_master'), (97, 'material_management'), (98, 'master_recipe'), (99, 'recipe_draft_edit'), (100, 'recipe_procedure'), (101, 'recipe_procedure_manage'), (102, 'recipe_parameters'), (103, 'recipe_formula'), (104, 'unit_catalog'), (105, 'recipe_scaling_rules'), (106, 'recipe_requirements'), (107, 'recipe_lot_rules'), (108, 'recipe_content_manage'), (109, 'recipe_requirements_manage'), (110, 'unit_catalog_manage'), (111, 'recipe_scaling_manage'), (112, 'recipe_scaling_expression'), (113, 'recipe_scaling_physical_validation'), (114, 'material_unit_mapping'), (115, 'recipe_lifecycle'), (116, 'recipe_change_request'), (117, 'recipe_comparison'), (118, 'recipe_review_matrix'), (119, 'recipe_review_round'), (120, 'recipe_review_workflow'), (121, 'recipe_release_validation'), (122, 'recipe_release_evidence'), (123, 'recipe_release_workflow'), (124, 'recipe_review_read'), (125, 'recipe_release_read'), (126, 'recipe_products'), (127, 'recipe_reference_catalog'), (128, 'recipe_review_history'), (129, 'personal_transaction_lock'), (130, 'equipment_hierarchy'), (131, 'equipment_catalog'), (132, 'physical_assets'), (133, 'resource_catalog_authorization'), (134, 'resource_catalog_objects'), (135, 'resource_catalog_assignments'), (136, 'resource_catalog_scopes'), (137, 'resource_scope_management'), (138, 'resource_catalog_read'), (139, 'equipment_capability'), (140, 'equipment_capability_manage'), (141, 'equipment_capacity'), (142, 'equipment_capacity_manage'), (143, 'equipment_suitability'), (144, 'equipment_status_history'), (145, 'equipment_status_manage'), (146, 'equipment_workstation'), (147, 'equipment_workstation_manage'), (148, 'downtime_equipment_context'), (149, 'resource_downtime'), (150, 'execution_session_workstation'), (151, 'resource_read_projections'), (152, 'resource_workstation_downtime_projections'), (153, 'resource_property_references'), (154, 'resource_downtime_replay_guard'), (155, 'resource_status_read'), (156, 'recipe_equipment_class_reference'), (157, 'recipe_equipment_property_reference'), (158, 'recipe_equipment_release_validation'), (159, 'recipe_equipment_linked_mutations'), (160, 'recipe_equipment_reference_catalog'), (161, 'recipe_equipment_unit_guard'), (162, 'planning_orders_schedules'), (163, 'planning_order_schedule_manage'), (164, 'planning_work_requests_job_orders'), (165, 'work_release'), (166, 'job_order_resources'), (167, 'planning_read'), (168, 'planning_access'), (169, 'work_release_worklist'), (170, 'work_release_scope_audit'), (171, 'work_release_batchnumber_independent'), (172, 'recipe_execution_binding'), (173, 'recipe_execution_binding_route'), (174, 'recipe_execution_binding_release'), (175, 'control_recipe'), (176, 'control_recipe_start'), (177, 'execution_input_case'), (178, 'legacy_batch_route_closed'), (179, 'control_recipe_change'), (180, 'control_recipe_measurement'), (181, 'control_recipe_execution_options'), (182, 'control_recipe_calculation'), (183, 'control_recipe_procedure_execution'), (184, 'production_execution_offline'), (185, 'control_recipe_route_lot'), (186, 'legacy_planning_retired'), (187, 'recipe_duplication'), (188, 'recipe_occurrence_guard'), (189, 'execution_occurrence_identity'), (190, 'execution_step_snapshot'), (191, 'execution_occurrence_parameters'), (192, 'recipe_field_occurrence_binding'), (193, 'execution_occurrence_scope'), (194, 'execution_occurrence_route_attempts'), (195, 'execution_occurrence_level'), (196, 'execution_occurrence_start_selection'), (197, 'execution_occurrence_start'), (198, 'execution_occurrence_interface'), (199, 'execution_occurrence_request'), (200, 'offline_occurrence_package'), (201, 'offline_occurrence_labels'), (202, 'registration_occurrence_label'), (203, 'batch_occurrence_attempt_identity'), (204, 'batch_attempt_replay_locking'), (205, 'personal_account_fk_lock'), (206, 'occurrence_completion'), (207, 'occurrence_rework_progress'), (208, 'registration_occurrence_identity'), (209, 'paper_and_passport_identity'), (210, 'occurrence_rework_order_identity'), (211, 'historical_execution_phase_projection'), (212, 'frozen_lot_execution_route'), (213, 'lot_formation_evidence'), (214, 'lot_procedure_structure'), (215, 'lot_transition_evidence'), (216, 'lot_transition_candidate_status'), (217, 'lot_procedure_requirements'), (218, 'lot_procedure_parameters');
+INSERT INTO schema_versie (nummer, naam) VALUES (1, 'basis'), (2, 'onderhoud'), (3, 'planning'), (4, 'wandscherm'), (5, 'grondstoffen'), (6, 'ploegoverdracht'), (7, 'meldingen'), (8, 'stilstand'), (9, 'capaciteit'), (10, 'certificaat'), (11, 'apparaattijd'), (12, 'tijdzone'), (13, 'inloggen'), (14, 'opruimen'), (15, 'decimalen'), (16, 'planningvolgorde'), (17, 'eigen_inlog'), (18, 'route_per_product'), (19, 'grenzen_per_product'), (20, 'capaciteit_per_stap'), (21, 'herbewerking'), (22, 'keuring'), (23, 'afgerond_door'), (24, 'nalevering'), (25, 'tijdelijk_wachtwoord'), (26, 'iets_melden'), (27, 'stilstand_notitie'), (28, 'pilotoverzicht'), (29, 'capaciteit_afwijking'), (30, 'capaciteit_route'), (31, 'keuringsstap'), (32, 'invoerconflict'), (33, 'ploegrooster'), (34, 'medewerker_ploeg'), (35, 'capaciteit_kg'), (36, 'authorization'), (37, 'personal_execution'), (38, 'authorization_approval'), (39, 'authorization_identity'), (40, 'credential_visibility'), (41, 'authorization_revocation'), (42, 'operator_identity_projection'), (43, 'mes_role_catalog'), (44, 'management_permissions'), (45, 'execution_permissions'), (46, 'execution_read_permissions'), (47, 'planning_permissions'), (48, 'operations_permissions'), (49, 'batch_lot_permissions'), (50, 'authentication_hardening'), (51, 'administrative_separation'), (52, 'legacy_role_guard'), (53, 'identity_reset_guard'), (54, 'controlled_bootstrap'), (55, 'controlled_recovery'), (56, 'session_version'), (57, 'recovery_readiness'), (58, 'personnel_separation'), (59, 'security_channel'), (60, 'security_identity_binding'), (61, 'security_binding_lifecycle'), (62, 'quality_confirmation'), (63, 'rework_order_required'), (64, 'rework_order_authorization'), (65, 'rework_execution_permission'), (66, 'execution_session_proof'), (67, 'execution_session_api'), (68, 'execution_transaction_identity'), (69, 'execution_measurement_identity'), (70, 'execution_conflict_identity'), (71, 'execution_paper_entry'), (72, 'execution_object_status'), (73, 'execution_legacy_batch_creation'), (74, 'execution_step_lifecycle'), (75, 'function_search_path_hardening'), (76, 'function_execute_allowlist'), (77, 'table_write_allowlist'), (78, 'table_read_allowlist'), (79, 'config_audit_write_guard'), (80, 'config_audit_actor'), (81, 'config_audit_identity'), (82, 'notification_authorization'), (83, 'configuration_authorization'), (84, 'operations_authorization'), (85, 'personnel_link'), (86, 'qualification_lifecycle'), (87, 'legacy_admin_retirement'), (88, 'inspection_permission_guards'), (89, 'correction_permission_guards'), (90, 'paper_entry_permissions'), (91, 'quality_rework_permissions'), (92, 'rework_search_path'), (93, 'security_channel_privileges'), (94, 'existing_identity_bootstrap'), (95, 'mes_demo_accounts'), (96, 'material_master'), (97, 'material_management'), (98, 'master_recipe'), (99, 'recipe_draft_edit'), (100, 'recipe_procedure'), (101, 'recipe_procedure_manage'), (102, 'recipe_parameters'), (103, 'recipe_formula'), (104, 'unit_catalog'), (105, 'recipe_scaling_rules'), (106, 'recipe_requirements'), (107, 'recipe_lot_rules'), (108, 'recipe_content_manage'), (109, 'recipe_requirements_manage'), (110, 'unit_catalog_manage'), (111, 'recipe_scaling_manage'), (112, 'recipe_scaling_expression'), (113, 'recipe_scaling_physical_validation'), (114, 'material_unit_mapping'), (115, 'recipe_lifecycle'), (116, 'recipe_change_request'), (117, 'recipe_comparison'), (118, 'recipe_review_matrix'), (119, 'recipe_review_round'), (120, 'recipe_review_workflow'), (121, 'recipe_release_validation'), (122, 'recipe_release_evidence'), (123, 'recipe_release_workflow'), (124, 'recipe_review_read'), (125, 'recipe_release_read'), (126, 'recipe_products'), (127, 'recipe_reference_catalog'), (128, 'recipe_review_history'), (129, 'personal_transaction_lock'), (130, 'equipment_hierarchy'), (131, 'equipment_catalog'), (132, 'physical_assets'), (133, 'resource_catalog_authorization'), (134, 'resource_catalog_objects'), (135, 'resource_catalog_assignments'), (136, 'resource_catalog_scopes'), (137, 'resource_scope_management'), (138, 'resource_catalog_read'), (139, 'equipment_capability'), (140, 'equipment_capability_manage'), (141, 'equipment_capacity'), (142, 'equipment_capacity_manage'), (143, 'equipment_suitability'), (144, 'equipment_status_history'), (145, 'equipment_status_manage'), (146, 'equipment_workstation'), (147, 'equipment_workstation_manage'), (148, 'downtime_equipment_context'), (149, 'resource_downtime'), (150, 'execution_session_workstation'), (151, 'resource_read_projections'), (152, 'resource_workstation_downtime_projections'), (153, 'resource_property_references'), (154, 'resource_downtime_replay_guard'), (155, 'resource_status_read'), (156, 'recipe_equipment_class_reference'), (157, 'recipe_equipment_property_reference'), (158, 'recipe_equipment_release_validation'), (159, 'recipe_equipment_linked_mutations'), (160, 'recipe_equipment_reference_catalog'), (161, 'recipe_equipment_unit_guard'), (162, 'planning_orders_schedules'), (163, 'planning_order_schedule_manage'), (164, 'planning_work_requests_job_orders'), (165, 'work_release'), (166, 'job_order_resources'), (167, 'planning_read'), (168, 'planning_access'), (169, 'work_release_worklist'), (170, 'work_release_scope_audit'), (171, 'work_release_batchnumber_independent'), (172, 'recipe_execution_binding'), (173, 'recipe_execution_binding_route'), (174, 'recipe_execution_binding_release'), (175, 'control_recipe'), (176, 'control_recipe_start'), (177, 'execution_input_case'), (178, 'legacy_batch_route_closed'), (179, 'control_recipe_change'), (180, 'control_recipe_measurement'), (181, 'control_recipe_execution_options'), (182, 'control_recipe_calculation'), (183, 'control_recipe_procedure_execution'), (184, 'production_execution_offline'), (185, 'control_recipe_route_lot'), (186, 'legacy_planning_retired'), (187, 'recipe_duplication'), (188, 'recipe_occurrence_guard'), (189, 'execution_occurrence_identity'), (190, 'execution_step_snapshot'), (191, 'execution_occurrence_parameters'), (192, 'recipe_field_occurrence_binding'), (193, 'execution_occurrence_scope'), (194, 'execution_occurrence_route_attempts'), (195, 'execution_occurrence_level'), (196, 'execution_occurrence_start_selection'), (197, 'execution_occurrence_start'), (198, 'execution_occurrence_interface'), (199, 'execution_occurrence_request'), (200, 'offline_occurrence_package'), (201, 'offline_occurrence_labels'), (202, 'registration_occurrence_label'), (203, 'batch_occurrence_attempt_identity'), (204, 'batch_attempt_replay_locking'), (205, 'personal_account_fk_lock'), (206, 'occurrence_completion'), (207, 'occurrence_rework_progress'), (208, 'registration_occurrence_identity'), (209, 'paper_and_passport_identity'), (210, 'occurrence_rework_order_identity'), (211, 'historical_execution_phase_projection'), (212, 'frozen_lot_execution_route'), (213, 'lot_formation_evidence'), (214, 'lot_procedure_structure'), (215, 'lot_transition_evidence'), (216, 'lot_transition_candidate_status'), (217, 'lot_procedure_requirements'), (218, 'lot_procedure_parameters'), (219, 'lot_procedure_materials');
 
 -- ---------------------------------------------------------------------
 -- Elke functie werkt in schema fabriek, ongeacht de instelling van wie hem aanroept.
@@ -21803,6 +21803,125 @@ REVOKE ALL ON FUNCTION lot_procedure_parameters(uuid,uuid),lot_procedure_paramet
 DO $$ BEGIN
     IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname='mes_app') THEN
         REVOKE ALL ON FUNCTION lot_procedure_parameters(uuid,uuid),lot_procedure_parameters_compare(uuid,uuid,uuid) FROM mes_app;
+    END IF;
+END $$;
+
+-- WP5.3: partial material requirements, not actual consumption or lot scaling.
+SET search_path=fabriek,public;
+
+CREATE FUNCTION lot_procedure_materials(p_release uuid,p_revision uuid)
+RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE st jsonb; v_version uuid; v_revision control_recipe_revision%ROWTYPE; v_formula recipe_formula%ROWTYPE; result jsonb;
+BEGIN
+    st:=lot_procedure_structure(p_release,p_revision);
+    IF st->'blockers' IS DISTINCT FROM '[]'::jsonb THEN
+        RETURN jsonb_build_object('scope','materials_only','release_id',p_release,'revision_id',p_revision,
+            'blockers',st->'blockers','materials',NULL);
+    END IF;
+    SELECT recipe_version_id INTO v_version FROM recipe_release WHERE id=p_release;
+    SELECT * INTO v_formula FROM recipe_formula WHERE recipe_version_id=v_version;
+    IF p_revision IS NOT NULL THEN
+        SELECT * INTO v_revision FROM control_recipe_revision WHERE id=p_revision;
+    END IF;
+    WITH RECURSIVE applicable AS (
+        SELECT (x->>'occurrence_id')::uuid AS occurrence_id,e.id,e.parent_id,e.code
+        FROM jsonb_array_elements(st->'lot_steps') x
+        JOIN recipe_procedural_element e ON e.id=(x->>'occurrence_id')::uuid AND e.recipe_version_id=v_version
+        UNION
+        SELECT a.occurrence_id,e.id,e.parent_id,e.code FROM applicable a
+        JOIN recipe_procedural_element e ON e.id=a.parent_id AND e.recipe_version_id=v_version
+    ), scope_elements AS (
+        SELECT DISTINCT id,code FROM applicable
+    ), materials AS (
+        SELECT m.*,a.code AS element_code FROM scope_elements a
+        JOIN recipe_material_requirement m ON m.recipe_version_id=v_version AND m.procedural_element_id=a.id
+    ), findings AS (
+        SELECT 'unallocated_material_scope' AS code WHERE EXISTS (
+            SELECT 1 FROM recipe_material_requirement m WHERE m.recipe_version_id=v_version AND m.procedural_element_id IS NULL
+        ) OR (p_revision IS NOT NULL AND EXISTS (
+            SELECT 1 FROM control_recipe_material m WHERE m.revision_id=p_revision AND m.element_code IS NULL
+        ))
+        UNION ALL SELECT 'unproven_material_unit' WHERE EXISTS (
+            SELECT 1 FROM materials m LEFT JOIN material_definition_version v ON v.id=m.material_version_id
+            LEFT JOIN measurement_unit u ON u.id=m.measurement_unit_id
+            WHERE v.id IS NULL OR u.id IS NULL OR v.measurement_unit_id IS DISTINCT FROM m.measurement_unit_id
+                OR v.unit IS DISTINCT FROM m.unit OR u.symbol IS DISTINCT FROM m.unit
+        )
+        UNION ALL SELECT 'unsupported_material_scaling' WHERE EXISTS (
+            SELECT 1 FROM materials m JOIN recipe_scaling_binding b ON b.recipe_version_id=v_version AND b.material_requirement_id=m.id
+        ) OR (p_revision IS NOT NULL AND EXISTS (
+            SELECT 1 FROM materials m JOIN control_recipe_material cm ON cm.revision_id=p_revision AND cm.recipe_material_requirement_id=m.id
+            WHERE cm.scaling NOT IN ('fixed','linear')
+        ))
+        UNION ALL SELECT 'unproven_material_reference' WHERE EXISTS (SELECT 1 FROM materials m WHERE m.scaling='linear')
+            AND (v_formula.id IS NULL OR v_formula.reference_unit_id IS NULL OR v_formula.reference_quantity IS NULL
+                OR (p_revision IS NOT NULL AND (v_revision.reference_quantity IS DISTINCT FROM v_formula.reference_quantity
+                    OR v_revision.reference_unit_id IS DISTINCT FROM v_formula.reference_unit_id
+                    OR v_revision.measurement_unit_id IS DISTINCT FROM v_formula.reference_unit_id
+                    OR v_revision.rounding IS DISTINCT FROM 'linear_round_half_away_from_zero_6')))
+        UNION ALL SELECT 'material_snapshot_identity_mismatch' WHERE p_revision IS NOT NULL AND (
+            EXISTS (SELECT 1 FROM scope_elements a WHERE
+                (SELECT coalesce(array_agg(m.id ORDER BY m.id),'{}'::uuid[]) FROM materials m WHERE m.procedural_element_id=a.id)
+                IS DISTINCT FROM
+                (SELECT coalesce(array_agg(cm.recipe_material_requirement_id ORDER BY cm.recipe_material_requirement_id),'{}'::uuid[])
+                FROM control_recipe_material cm WHERE cm.revision_id=p_revision AND cm.element_code=a.code))
+            OR EXISTS (SELECT 1 FROM control_recipe_material cm WHERE cm.revision_id=p_revision AND cm.element_code IS NOT NULL
+                AND NOT EXISTS (SELECT 1 FROM recipe_procedural_element e WHERE e.recipe_version_id=v_version AND e.code=cm.element_code))
+        )
+        UNION ALL SELECT 'material_snapshot_source_mismatch' WHERE p_revision IS NOT NULL AND EXISTS (
+            SELECT 1 FROM materials m LEFT JOIN control_recipe_material cm ON cm.revision_id=p_revision AND cm.recipe_material_requirement_id=m.id
+            WHERE cm.id IS NULL OR (cm.code,cm.material_version_id,cm.direction,cm.scaling,cm.source_quantity,cm.unit,cm.measurement_unit_id,cm.element_code)
+            IS DISTINCT FROM (m.code,m.material_version_id,m.direction,m.scaling,m.quantity,m.unit,m.measurement_unit_id,m.element_code)
+        )
+        UNION ALL SELECT 'material_snapshot_value_mismatch' WHERE p_revision IS NOT NULL AND EXISTS (
+            SELECT 1 FROM materials m JOIN control_recipe_material cm ON cm.revision_id=p_revision AND cm.recipe_material_requirement_id=m.id
+            WHERE CASE WHEN cm.scaling IN ('fixed','linear') AND cm.scaling=m.scaling
+                THEN cm.quantity IS DISTINCT FROM control_recipe_scale(m.quantity,m.scaling,v_revision.planned_quantity,v_revision.reference_quantity)
+                ELSE false END
+        )
+    )
+    SELECT jsonb_build_object('scope','materials_only','release_id',p_release,'revision_id',p_revision,
+        'blockers',coalesce((SELECT jsonb_agg(code ORDER BY code) FROM findings),'[]'::jsonb),
+        'materials',jsonb_build_object('structure',st->'structure',
+            'applications',coalesce((SELECT jsonb_agg(jsonb_build_object('path',x->'path',
+                'materials',coalesce((SELECT jsonb_agg(jsonb_build_object(
+                    'code',m.code,'element_code',m.element_code,'material_version_id',m.material_version_id,
+                    'direction',m.direction,'source_quantity',m.quantity,'unit',m.unit,'measurement_unit_id',m.measurement_unit_id,
+                    'scaling',m.scaling,'linear_reference',CASE WHEN m.scaling='linear' THEN jsonb_build_object(
+                        'quantity',v_formula.reference_quantity,'unit_id',v_formula.reference_unit_id,
+                        'rounding','linear_round_half_away_from_zero_6') END)
+                    ORDER BY m.element_code,m.code)
+                    FROM applicable a JOIN materials m ON m.procedural_element_id=a.id
+                    WHERE a.occurrence_id=(x->>'occurrence_id')::uuid),'[]'::jsonb)) ORDER BY ord)
+                FROM jsonb_array_elements(st->'lot_steps') WITH ORDINALITY AS steps(x,ord)),'[]'::jsonb)))
+        INTO result;
+    RETURN result;
+END $$;
+
+CREATE FUNCTION lot_procedure_materials_compare(p_norm_release uuid,p_batch_release uuid,p_revision uuid)
+RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE n jsonb; b jsonb; v_status text;
+BEGIN
+    n:=lot_procedure_materials(p_norm_release,NULL);
+    b:=lot_procedure_materials(p_batch_release,p_revision);
+    IF p_revision IS NULL OR n->'blockers' IS DISTINCT FROM '[]'::jsonb OR b->'blockers' IS DISTINCT FROM '[]'::jsonb THEN
+        v_status:='unproven_source';
+    ELSIF n->'materials' IS DISTINCT FROM b->'materials' THEN
+        v_status:='materials_differ';
+    ELSE
+        v_status:='materials_match';
+    END IF;
+    RETURN jsonb_build_object('status',v_status,'scope','materials_only','formation_authorized',false,'norm',n,'batch',b);
+END $$;
+
+COMMENT ON FUNCTION lot_procedure_materials(uuid,uuid) IS
+'Partial explicit lot material requirements with exact material version and unit, fixed/linear batch evidence. Unallocated requirements block; inherited requirements are not additive. No consumption, lot scaling or formation approval.';
+COMMENT ON FUNCTION lot_procedure_materials_compare(uuid,uuid,uuid) IS
+'Partial material comparison only, source quantities compared rather than applied batch amounts; no lot formation permission.';
+REVOKE ALL ON FUNCTION lot_procedure_materials(uuid,uuid),lot_procedure_materials_compare(uuid,uuid,uuid) FROM PUBLIC;
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname='mes_app') THEN
+        REVOKE ALL ON FUNCTION lot_procedure_materials(uuid,uuid),lot_procedure_materials_compare(uuid,uuid,uuid) FROM mes_app;
     END IF;
 END $$;
 
