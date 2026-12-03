@@ -4,9 +4,9 @@
 > `tools/schema_plaatje.py` (#100, D84). Niet met de hand wijzigen: `tests/test_schema_plaatje.sh` faalt als het niet bij is.
 > Opnieuw maken: `python3 tools/schema_plaatje.py "host=localhost user=postgres"`.
 > **Niet hier:** de regels in de database en waarom → `db/schema.sql` en [`DECISIONS.md`](../DECISIONS.md).
-> **Momentopname schema 0207:** tijdens conceptontwikkeling kan het actuele SQL-schema voorlopen; bij faseacceptatie en release wordt dit overzicht geverifieerd.
+> **Momentopname schema 0212:** tijdens conceptontwikkeling kan het actuele SQL-schema voorlopen; bij faseacceptatie en release wordt dit overzicht geverifieerd.
 
-Schema `fabriek`: 150 tabellen en 372 verbanden.
+Schema `fabriek`: 151 tabellen en 375 verbanden.
 
 ## Overzicht
 
@@ -161,6 +161,7 @@ erDiagram
     recipe_step_binding
     resource_area_scope
     resource_equipment_scope
+    rework_order_application
     rooster
     rooster_ploeg
     schema_versie
@@ -225,6 +226,7 @@ erDiagram
     control_recipe_revision ||--o{ execution_occurrence_request : "requested_revision_id"
     control_recipe_step ||--o{ control_recipe_execution_step : "control_recipe_step_id"
     control_recipe_step ||--o{ execution_occurrence_request : "requested_step_id"
+    control_recipe_step ||--o{ rework_order_application : "requested_snapshot_id"
     control_recipe_step |o--o{ stapregistratie : "control_recipe_step_id"
     equipment ||--o{ equipment_asset_assignment : "equipment_id"
     equipment ||--o{ equipment_capability : "equipment_id"
@@ -341,6 +343,7 @@ erDiagram
     grondstof_gebruik |o--o| grondstof_gebruik : "vervangt_id"
     grondstof_gebruik |o--o{ invoerconflict : "bestaand_gebruik_id"
     herbewerking |o--o{ keuring : "herbewerking_id"
+    herbewerking ||--o| rework_order_application : "order_id"
     job_dispatch |o--o| control_recipe_revision : "job_dispatch_id"
     job_dispatch ||--o| job_dispatch_revocation : "dispatch_id"
     job_dispatch |o--o| work_release_request_item : "dispatch_id"
@@ -535,6 +538,7 @@ erDiagram
     stapregistratie |o--o| herbewerking : "stapregistratie_id"
     stapregistratie ||--o{ invoerconflict : "stapregistratie_id"
     stapregistratie ||--o| keuring : "stapregistratie_id"
+    stapregistratie ||--o{ rework_order_application : "source_registration_id"
     stapregistratie ||--o{ waarde : "stapregistratie_id"
     stilstand_oorzaak ||--o{ stilstand : "oorzaak_id"
     unit_conversion ||--o{ unit_conversion_version : "conversion_id, quantity_kind_id"
@@ -559,7 +563,7 @@ erDiagram
     classDef uitvoering fill:#FDEBD9,stroke:#B45309,color:#1B2430
     classDef ondersteuning fill:#F4F7F9,stroke:#6B7785,color:#1B2430
     class activity_qualification,authorization_permission,authorization_role,authorization_role_permission,capaciteit_stap,equipment,equipment_asset_assignment,equipment_capability,equipment_capability_revision,equipment_capacity,equipment_class,equipment_class_assignment,equipment_hierarchy,equipment_property_definition,equipment_workstation,gebruiker,grondstof,instelling,master_recipe,master_recipe_version,material_class,material_definition,material_definition_version,material_property_value,measurement_unit,measurement_unit_coherent_factor,operator,pc,pc_stap,physical_asset,ploeg,processtap,product,product_stap,qualification,quantity_dimension,quantity_kind,recipe_compatibility_rule,recipe_dependency,recipe_duplication_origin,recipe_equipment_requirement,recipe_execution_option,recipe_formula,recipe_instruction,recipe_instruction_adjustment,recipe_lot_rule,recipe_material_requirement,recipe_parameter,recipe_parameter_binding,recipe_parameter_limit,recipe_personnel_requirement,recipe_procedural_element,recipe_scaling_binding,recipe_scaling_expression,recipe_scaling_input,recipe_scaling_rule,recipe_specification_link,recipe_step_binding,resource_area_scope,resource_equipment_scope,rooster,rooster_ploeg,specificatie,specificatie_regel,stap_grondstof,stilstand_oorzaak,unit_conversion,unit_conversion_version,veld,veld_product structuur
-    class authorization_decision,authorization_grant,authorization_personnel_link,authorization_request,authorization_revocation,batch,batch_besluit,batch_execution_hold,capaciteit_afwijking,certificaat,control_recipe,control_recipe_calculation,control_recipe_change,control_recipe_change_approval,control_recipe_execution_link,control_recipe_execution_option,control_recipe_execution_step,control_recipe_instruction_confirmation,control_recipe_material,control_recipe_measurement,control_recipe_parameter,control_recipe_parameter_limit,control_recipe_personnel_requirement,control_recipe_qualification_check,control_recipe_revision,control_recipe_step,equipment_status_history,execution_input_case,execution_occurrence_request,execution_session,geweigerde_invoer,grondstof_gebruik,herbewerking,invoerconflict,job_dispatch,job_dispatch_revocation,job_order,job_order_equipment_plan,job_order_personnel_plan,job_order_status_history,keuring,lot,lot_control_recipe,lot_voorstel,lot_voorstel_batch,melding,melding_gelezen,overdracht,personnel_qualification,production_order,production_order_status_history,qualification_issue,qualification_revocation,recipe_change_impact,recipe_change_request,recipe_release,recipe_release_withdrawal,recipe_review_decision,recipe_review_round,stapplanning,stapregistratie,stilstand,terugmelding,waarde,work_release_request,work_release_request_item,work_request,work_request_status_history,work_schedule,work_schedule_status_history uitvoering
+    class authorization_decision,authorization_grant,authorization_personnel_link,authorization_request,authorization_revocation,batch,batch_besluit,batch_execution_hold,capaciteit_afwijking,certificaat,control_recipe,control_recipe_calculation,control_recipe_change,control_recipe_change_approval,control_recipe_execution_link,control_recipe_execution_option,control_recipe_execution_step,control_recipe_instruction_confirmation,control_recipe_material,control_recipe_measurement,control_recipe_parameter,control_recipe_parameter_limit,control_recipe_personnel_requirement,control_recipe_qualification_check,control_recipe_revision,control_recipe_step,equipment_status_history,execution_input_case,execution_occurrence_request,execution_session,geweigerde_invoer,grondstof_gebruik,herbewerking,invoerconflict,job_dispatch,job_dispatch_revocation,job_order,job_order_equipment_plan,job_order_personnel_plan,job_order_status_history,keuring,lot,lot_control_recipe,lot_voorstel,lot_voorstel_batch,melding,melding_gelezen,overdracht,personnel_qualification,production_order,production_order_status_history,qualification_issue,qualification_revocation,recipe_change_impact,recipe_change_request,recipe_release,recipe_release_withdrawal,recipe_review_decision,recipe_review_round,rework_order_application,stapplanning,stapregistratie,stilstand,terugmelding,waarde,work_release_request,work_release_request_item,work_request,work_request_status_history,work_schedule,work_schedule_status_history uitvoering
     class authorization_bootstrap,authorization_channel_identity,authorization_channel_identity_revocation,authorization_legacy_snapshot,authorization_recovery,config_log,inlogpoging,onderhoud_log,planning_code_counter,schema_versie ondersteuning
 ```
 
@@ -697,6 +701,7 @@ erDiagram
 | [`recipe_step_binding`](#recipe_step_binding) | 8 | `master_recipe_version`, `processtap`, `recipe_procedural_element` | Migratie 0172: koppeling receptrevisie ↔ uitvoering (#120.2, D124/C2). |
 | [`resource_area_scope`](#resource_area_scope) | 4 | `equipment_hierarchy` |  |
 | [`resource_equipment_scope`](#resource_equipment_scope) | 3 | `equipment` |  |
+| [`rework_order_application`](#rework_order_application) | 3 | `control_recipe_step`, `herbewerking`, `stapregistratie` |  |
 | [`rooster`](#rooster) | 3 |  | Ploegen en rooster (sinds 0033, #86, D76). |
 | [`rooster_ploeg`](#rooster_ploeg) | 6 |  |  |
 | [`schema_versie`](#schema_versie) | 3 |  |  |
@@ -2302,6 +2307,14 @@ PK = sleutel, FK = verwijst naar een andere tabel, UK = uniek. Zonder "leeg" is 
 | `id` | uuid | PK |  |
 | `equipment_code` | text | UK |  |
 | `equipment_id` | uuid | FK UK | `equipment` |
+
+### rework_order_application
+
+| Kolom | Type | | Verwijst naar |
+| --- | --- | --- | --- |
+| `order_id` | uuid | PK FK | `herbewerking` |
+| `requested_snapshot_id` | uuid | FK | `control_recipe_step` |
+| `source_registration_id` | uuid | FK | `stapregistratie` |
 
 ### rooster
 
