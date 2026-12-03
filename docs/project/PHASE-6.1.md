@@ -1,0 +1,64 @@
+# Fase 6.1 — uitvoeringsregister #32
+
+Baserevisie `e0f095d82be1bcb29a2e0f3e677efa1b52e7e9b4`, tree `0a0a76a89d4722fc4985afb465bfef11e5732bb5`, schema 0207, versie 0.64.0. Integratiebranch `feature/windows-acceptance-4-6`. GitHub-acceptatie van #29 betreft dezelfde tree via #30, met [Tests 47060748653](https://github.com/Gertjun/Manufacturing-Execution-System/actions/runs/47060748653), 2834 SQL- en 145 API-controles (11 autorisatie), en afzonderlijk catalogus-, diagram-, documentatie- en beleidsbewijs. Zie ook de [onafhankelijke Work-review](https://github.com/Gertjun/Manufacturing-Execution-System/pull/30#issuecomment-7372497807).
+
+## M0 — inventaris
+
+De oorspronkelijke veertien meldingen zijn 01-A, 02-A t/m L en 03-A. De latere meldingen 05-A en 12-A staan apart in hetzelfde register. Historische gefaseerde tests geven bewijs voor de genoemde bron en testscope. Windows-hertest en formele acceptatie van fase 6.1 staan voor iedere rij open. Herkomst is de [praktijkregistratie in #18](https://github.com/Gertjun/Manufacturing-Execution-System/pull/18). Eisen en bestaande regressies zijn vastgelegd in [ACCEPTANCE-CRITERIA.md](../mes/ACCEPTANCE-CRITERIA.md) en [PRAKTIJKTESTS.md](../PRAKTIJKTESTS.md).
+
+| Bevinding | WP | Actieve bron en bewijs | Resterend technisch bewijs of werk |
+| --- | --- | --- | --- |
+| W46-01-A Orders per product | 6 | `portaal/src/planning/werkvrijgave.ts`, bestaande Planning-e2e | Productfilter met status/zoeken, selectie en werkvrijgave behouden. Test wisselen tussen twee producten. |
+| W46-02-A Variabele lotnorm | 6 | Receptrevisie toont eigen norm in `engineering/inhoud.ts`; vaste teksten in `planning/schermen.ts` en kwaliteit | Inventariseer actieve teksten per MES/legacy-context. Toon variabele norm waar geldend en toets meerdere normen. |
+| W46-02-B Actuele versus bevroren route | 5 | Migraties 0175–0185 en 0194–0195, bestaande CR-regressies | Bevroren route afdwingen bij lotstart en vervolgstappen na wijziging van de productroute; schermtekst toetsen. |
+| W46-02-C Herbruikbare fasen en batch/lot | 5 | 0189–0207, [#21](https://github.com/Gertjun/Manufacturing-Execution-System/issues/21) en [#24](https://github.com/Gertjun/Manufacturing-Execution-System/issues/24) bewijzen interne contracten | Verticale uitvoering en lotprocedure. PS3–PS9–PS3; PS14 op passend niveau; herhaling versus herwerk. |
+| W46-02-D Lotgrenzen | 5 | `work_request_lot_preview` en `work_request_form_lot` (0185) | Feitelijke aantallen/massa, vaste versus lineaire norm, negatieve gevallen zonder grondslag. |
+| W46-02-E B+ selectorkleur | 6 | Gedeelde portaalstijl en productselector, formaatregressies | Beoordeling in licht/donker en gangbare formaten; wijzig uitsluitend vastgestelde afwijking. |
+| W46-02-F Representatieve materialen | 5 | `tools/testdata/genereer.ts`, schema- en datasetvoorcontrole | Representatieve fictieve materiaalrevisies en vereist verbruik aantoonbaar in de keten. |
+| W46-02-G Identiteit en materiaalafhankelijkheden | 5 | Bestaande receptformule/revisie, schaalengine, legacy `grondstof_gebruik` | Expliciete mapping per toepassing en eenheden; weigering bij ontbrekende/incompatibele gegevens; behoud werkelijk verbruik. |
+| W46-02-H Master Recipe begeleiden | 2/6 | `engineering/{recepten,procedure,inhoud}.ts`, Chrome 46624793604 op 4037543 | Controleer resterende doel-/grenszichtbaarheid, schaaleditor en proefberekening via dezelfde engine. Behoud huidige fase- en parameterkoppeling. |
+| W46-02-I Recept als basis | 3 | 0187, actieve duplicatie- en herkomstregressies; Tests 46645862885 | Technisch afgesloten in eerder traject, eindregressie en Windows-hertest inclusief W07-UX07. |
+| W46-02-J Beoordelaarsrol duidelijk | 4 | `engineering/{moc-presentatie,beoordelingen}.ts`; Chrome 46651849626 | Gerichte regressie groen; behouden en rolgericht fysiek toetsen. |
+| W46-02-K Impact in concepteditor | 4 | `engineering/moc.ts`; Chrome 46651849626 | Gerichte regressie groen; behoud baseline, onderscheid opgegeven/afgeleide impact en fysieke bruikbaarheid. |
+| W46-02-L Conceptpreflight | 4 | Persoonlijke release-validation, Chrome 46651849626 | Gerichte regressie groen; behoud status-/tellerguard en serverassert, fysieke controle W46-02.14D/W46-04. |
+| W46-03-A Demoautorisatie | 1 | `db/seed_accounts_demo.sql`, `tests/test_regels.py`, `tests/test_laptoppakket.sh`; 46621961862 bewijst herstelpad | Gebruik reguliere gecontroleerde fictieve herstelroute. Hertest pakketupgrade, accounts, scope, idempotentie en behoud WIN-data. |
+| W46-05-A Capaciteit per product | 6 | `planning/schermen.ts` bevat verplichte productkeuze; Planning 46625387484 | Behoud keuze en afwijkende dagen, hercontrole bij wijziging. |
+| W46-12-A Regelkaarten | 1/6 | `api/src/routes/analyse.ts`, `portaal/src/kwaliteit/schermen.ts`, `portaal/e2e/regelkaarten.mjs` | Scheid proces/equipment en productkeuring volgens rol- en scopebesluit. Toets weigeringen, classificatie, afwezige equipmentcontext, behoud bestaande meetgrenzen. |
+
+| WP | Techniek op baseline | Onafhankelijk bewijs | Formele status |
+| --- | --- | --- | --- |
+| 1 | Demoherstel en middelengrants aanwezig; SPC-scope open | Bestaande beperkte API, demoherstel en security; SPC-splitsing open | Fysiek en fase open |
+| 2 | Fase-/veldkoppeling en feedback aanwezig; rest UX beoordelen | Gerichte Engineering-regressie | Fysiek en fase open |
+| 3 | Duplicatie technisch afgesloten | Tests 46645862885 | Fysiek en fase open |
+| 4 | MOC-delen technisch aanwezig | Chrome 46651849626 | Fysiek en fase open |
+| 5 | WP5.0 generator/preflight, WP5.1 ontwerp, WP5.2a poort en 0203–0207 interne bouwstenen aanwezig; verticale keten/lot/materialen open | #21/#24 deelbewijs en #30-baseline | #21/#24 afgebakend geaccepteerd; WP5 als geheel open |
+| 6 | Capaciteitselectie aanwezig; overige open rijen hierboven | Planning 46625387484; open regressies | Fysiek en fase open |
+| 7 | Voorinventaris #29 en D137-review aanwezig | Catalogus op 0207; geen actueel ontwerp- of migratiebewijs | Concrete mapping en migratiegoedkeuring open |
+
+## Volgorde, toetsing en weging
+
+Gewichten gelden voor het resterende mastertraject. Ze weerspiegelen ketenomvang, integratierisico en bewijsinspanning. Een mijlpaal telt technisch mee wanneer de afgebakende bronwijziging en benodigde lokale verificatie gereed zijn. Houd onafhankelijke validatie afzonderlijk bij per relevant pakket en geef formele acceptatie alleen na registratie van opdrachtgeverakkoord. Baselinebewijs telt als voorgeschiedenis.
+
+| M | Gewicht | Zijde van de keten en uitgangscriteria |
+| --- | ---: | --- |
+| M0 | 5% | Baseline, bevindingen en prioriteit autorisatie, inventaris, plan en hervatcontext. |
+| M1 | 25% | Doorloop de [call-site-matrix](../mes/WP5-ATTEMPT-CALL-SITES.md) opnieuw op 0207. Bepaal per schrijver en lezer de actuele CR-revisie, logische toepassing, snapshot, registratie en geldige poging. SQL/HTTP/UI/IndexedDB en papier/lot/legacy. Test status, kwaliteit, herwerk, gelijke of onbekende tijden, foreign/stale identiteit, lockvolgorde, rollback, idempotentie en dubbele replay. |
+| M2 | 12% | Lot uit work request, verenigbare bevroren revisies, batch-/lottoepassing, aantal/massa en vaste/lineaire grenzen. Negatieve gevallen voor dubbele/onvoltooide batches, ontbrekende grondslag en incompatibele routes. |
+| M3 | 10% | Fictieve fixture via normale MES-API, expliciete materiaal- en eenheidmapping, toepassingsvereisten en behoud van verbruiksidentiteit. |
+| M4 | 8% | Samenhangende SQL/API/Chrome/offline, kwaliteit, planning en lot. Regeneratie, schema_preflight en gecontroleerd 0186-upgradebewijs. Lokale en onafhankelijke gerichte validatie bundelen volgens de centrale strategie. |
+| M5 | 12% | Open UX en DOC6, inclusief roltoegang SPC en bevindingenmatrix. Chrome voor rolpaden en formaatmatrix bij gedeelde CSS/navigatie. |
+| M6 | 12% | Actuele inventaris en concreet WP7.3-ontwerp volgens #28 en D137, inclusief afhankelijkheden, duurzame contracten, audit, ACL en herstel. Leg exact head/tree voor aan opdrachtgever. |
+| M7 | 9% | Uitsluitend na expliciete WP7.3-goedkeuring. Migraties plus semantische, security-, offline-, audit- en herstelregressie en herinventaris. |
+| M8 | 7% | Onafhankelijke integrale T3 op definitieve head/base/tree, technisch eindrapport en Windows-kandidaatvoorbereiding met echte 0186-upgrade en provenance. |
+
+M1–M3 volgen [WP5-ontwerp](../mes/WP5-ROUTE-LOT-MATERIAL.md) en [ISA-conformiteitskader](../mes/ISA-CONFORMANCE.md). Versiebeheer, fixtures, centrale teststrategie en D135/D136 gelden bij iedere wijziging. M1 begint bij de grens van 0207: reconcilieer de definitiegebaseerde lezers met de bestaande exacte SQL-contracten en sluit de selectie- en replayketen op die contracten aan. Behoud 0188 en 0201. Bij een keuze die deze poorten raakt, leg de exacte benodigde ontwerpbeslissing en bewijsgrens vast en werk veilig door aan onafhankelijke onderdelen. WP7.4 start pas na formeel akkoord op het concrete WP7.3-ontwerp. W46-hervatting en iedere merge, release of publicatie vereisen separate toestemming.
+
+## Hervatten
+
+Verifieer de integratieref, eigen remote head, tree, CI en afwezigheid van andere schrijvers. Lees de huidige concept-PR en #32-commentaren. Actualiseer dit register met de exacte M1-aanroepers per risico voordat uitvoeringsinterfaces veranderen. Begin met een geïsoleerde fictieve PS3–PS9–PS3-keten die de bestaande interne contracten gebruikt en de uitgaande poorten behoudt. Voeg gerichte SQL/API-regressies toe vóór gebundelde CI. Gebruik de bestaande lokale PostgreSQL 18-, Node 22/26- en Python-installaties nadat hun versies zijn gecontroleerd. De enige taakbranch is `codex/phase-6-1-completion`.
+
+## Lokaal bewijs M0
+
+Op de geverifieerde baseline slaagt `python3 tools/schema_preflight.py` voor 0207. `python3 tools/generate_schema.py --check` bevestigt byte-identiteit; schema-generator 6/6, preflight-unittests 5/5, roadmap 0.64.0 en diffcontrole groen. Cumulatieve `tests/test_regels.py <test-dsn> --group db-authorization` op een nieuw fictief cluster met uitsluitend een Unix-socket: 305/305 in 12,797 s (PostgreSQL 18.6, Python 3.12.14, psycopg 3.3.9). Twee voorbereidende starts stopten vóór de suite door respectievelijk ontbrekende `createdb` en een ontbrekende `psql` op PATH. De werkende opdracht gebruikt de bestaande PostgreSQL 18-clientwrapper. Lokale volledige SQL/API/Chrome, upgrade en Windows nog open. Voor M0 wordt bestaand onafhankelijk baselinebewijs aangehaald; er is geen nieuwe onafhankelijke functionele run gestart.
+
+Voortgang #32 na M0: technisch 5% volgens bovenstaande gewichten, onafhankelijke validatie van nieuwe mijlpalen 0%, formele faseacceptatie 0%. De M0-diff bevat dit register en wijzigt geen applicatie- of testsuitegedrag.
