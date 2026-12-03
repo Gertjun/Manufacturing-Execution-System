@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 METHODS = {"get","post","put","patch","delete","head","options","trace"}
 PREFIX = re.compile(r'import\s+(\w+)\s+from\s+["\']\./routes/([^"\']+)\.js["\']')
 REGISTER = re.compile(r'app\.register\(\s*(\w+)\s*,\s*\{\s*prefix:\s*["\']([^"\']+)["\']')
-ROUTE = re.compile(r'\bapp\.(get|post|put|patch|delete|head|options)\s*\(\s*["\']([^"\']+)["\']')
+ROUTE = re.compile(r'\bapp\.(get|post|put|patch|delete|head|options)\s*\(\s*["\']([^"\']+)["\']\s*,')
 CALL = re.compile(r'\b(?:fabriek\s*\.\s*)?([A-Za-z_][A-Za-z_0-9]*)\s*\(')
 DYNAMIC = re.compile(r'\b(?:EXECUTE\s+format|quote_ident|quote_literal|to_regclass|to_regprocedure|escapeIdentifier|escapeLiteral|sqlBestand)\s*\(?|(?:\.query|\.execute)\s*(?:<[^>\n]*>)?\s*\(\s*(?:[A-Za-z_][\w.]*\s*[,)]|[^\n]*\$\{)',re.I)
 STORAGE = re.compile(r'\b(?:indexedDB|localStorage|sessionStorage|createObjectStore|caches\.(?:open|delete|keys|match)|opslag\.(?:alle|haal|zet|weg|voegActiesToe)|navigator\.storage)\b')
@@ -67,6 +67,45 @@ def compare_specs(committed, generated):
             "identical":committed==generated}
 
 
+
+def reviewed_resource_dispatch(text, routine_names):
+    """Recognize only the reviewed finite server-side dispatch, never client input.
+
+    Any changed array, route construction or SQL template needs renewed review.
+    """
+    definitions = [
+        ('for (const [path, fn] of [["classes","class"],["assets","asset"]] as const) {',
+         'app.post("/"+path,', 'SELECT resource_"+fn+"_create($1,$2) AS id',
+         "POST", "", "create", [("classes","class"),("assets","asset")]),
+        ('for (const [path, fn] of [["hierarchy","hierarchy"],["equipment","equipment"],["classes","class"],["assets","asset"]] as const) {',
+         'app.patch("/"+path+"/:id",', 'SELECT resource_"+fn+"_rename($1,$2,$3) AS change_no',
+         "PATCH", "/{id}", "rename", [("hierarchy","hierarchy"),("equipment","equipment"),("classes","class"),("assets","asset")])
+    ]
+    rows=[]
+    for header,route,query,method,suffix,action,pairs in definitions:
+        if text.count(header)!=1:
+            continue
+        start=text.index(header)
+        end_match=re.search(r'\n  }\s*\n',text[start:])
+        if not end_match:
+            continue
+        end=start+end_match.end()
+        region=text[start:end]
+        if region.count(route)!=1 or region.count(query)!=1:
+            continue
+        for path,fn in pairs:
+            name="resource_"+fn+"_"+action
+            if name not in routine_names:
+                continue
+            rows.append({"operation":method+" /resources/"+path+suffix,
+                         "path":"api/src/routes/resources.ts",
+                         "start_line":text.count("\n",0,start)+1,
+                         "end_line":text.count("\n",0,end)+1,
+                         "routine_name_candidates":[name],
+                         "binding":"reviewed_static_dispatch"})
+    return rows
+
+
 def source_routes(sources, routine_names):
     app=sources["api/src/app.ts"]
     imported=dict(PREFIX.findall(app))
@@ -91,6 +130,8 @@ def source_routes(sources, routine_names):
                              "end_line":text.count("\n",0,end)+1,
                              "routine_name_candidates":candidates,
                              "binding":"source_region_only"})
+    if "api/src/routes/resources.ts" in locations and locations["api/src/routes/resources.ts"] == ["/resources"]:
+        rows.extend(reviewed_resource_dispatch(sources["api/src/routes/resources.ts"],routine_names))
     return rows, sorted(locations)
 
 
@@ -164,14 +205,15 @@ def main():
     for key,op in sorted(ops.items()):
         matches=route_index.get(key,[])
         mapped.append({"operation":key,"source_candidates":matches,"operation_sha256":digest(op),
-                       "mapping_status":"single_source_candidate" if len(matches)==1 else "unresolved"})
+                       "mapping_status":("reviewed_static_dispatch" if matches[0]["binding"]=="reviewed_static_dispatch"
+                                         else "single_source_candidate") if len(matches)==1 else "unresolved"})
     findings=validate_registry(registry,sources,generated)
     scans=scan(sources)
     report={"openapi_comparison":compare_specs(committed,generated),
             "operations":mapped,"registered_source_modules":modules,
             "source_routes_without_generated_operation":[r for r in routes if r["operation"] not in ops],
             "registry":findings,**scans,
-            "proof_boundary":"Generated OpenAPI is actual app registration/schema output, not proof of authorization or all response fields. Source regions and dynamic/storage token hits are candidates. No client upgrade or runtime SQL execution.",
+            "proof_boundary":"Generated OpenAPI is actual app registration/schema output, not proof of authorization or all response fields. Source regions and dynamic/storage token hits are candidates. Six finite resource-dispatch targets are source-reviewed, not runtime executed. No client upgrade or runtime SQL execution.",
             "removal_authorized":False}
     args.output.mkdir(parents=True,exist_ok=True)
     (args.output/"contract-inventory.json").write_text(json.dumps(report,indent=2,ensure_ascii=False)+"\n")

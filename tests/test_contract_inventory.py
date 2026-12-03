@@ -1,6 +1,6 @@
 import unittest
 
-from tools.contract_inventory import compare_specs, normalize_path, operations, source_routes, validate_registry
+from tools.contract_inventory import compare_specs, normalize_path, operations, source_routes, validate_registry, reviewed_resource_dispatch
 
 
 class ContractInventoryTest(unittest.TestCase):
@@ -34,6 +34,20 @@ class ContractInventoryTest(unittest.TestCase):
         result=validate_registry(reg,{"p":"keep"},{"paths":{"/x":{"post":{}}}})
         self.assertEqual(result[0]["status"],"anchor_matched")
         self.assertEqual(validate_registry(reg,{"p":"change"},{"paths":{}})[0]["status"],"review_required")
+
+
+
+    def test_static_dispatch_does_not_invent_routes(self):
+        text = '''  for (const [path, fn] of [["classes","class"],["assets","asset"]] as const) {
+    app.post("/"+path, {}, async () => query("SELECT resource_"+fn+"_create($1,$2) AS id"));
+  }
+'''
+        rows=reviewed_resource_dispatch(text,{"resource_class_create","resource_asset_create"})
+        self.assertEqual([r["operation"] for r in rows],["POST /resources/classes","POST /resources/assets"])
+        self.assertEqual(rows[1]["routine_name_candidates"],["resource_asset_create"])
+        self.assertEqual(rows[1]["binding"],"reviewed_static_dispatch")
+        self.assertEqual(reviewed_resource_dispatch(text.replace('["assets","asset"]','["assets","unknown"]'),{"resource_class_create"}),[])
+        self.assertEqual(reviewed_resource_dispatch(text.replace('resource_"+fn','resource_"+client'),{"resource_class_create"}),[])
 
 
 if __name__=="__main__":

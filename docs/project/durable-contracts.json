@@ -296,6 +296,14 @@
         {
           "path": "invoer/src/wachtrij.ts",
           "literal": "toepassingsStart ? \"beoordeling\" : \"fout\""
+        },
+        {
+          "path": "invoer/src/wachtrij.ts",
+          "literal": "const blockedStart = alle.find"
+        },
+        {
+          "path": "invoer/src/wachtrij.ts",
+          "literal": "a.pad === \"/registraties\" && a.status !== \"wacht\""
         }
       ],
       "operations": [
@@ -366,6 +374,18 @@
         {
           "path": "tools/pakket/opstarten.mjs",
           "literal": "sqlBestand(\"naar_nu.sql\")"
+        },
+        {
+          "path": "tools/pakket/naar_nu.sql",
+          "literal": "'rooster_ploeg', 'cyclus_start'"
+        },
+        {
+          "path": "tools/pakket/naar_nu.sql",
+          "literal": "x.table_name=l.tabel AND x.column_name=j.key"
+        },
+        {
+          "path": "tools/pakket/naar_nu.sql",
+          "literal": "WHERE l.tabel IN ('gebruiker','operator','pc','processtap','veld')"
         }
       ],
       "operations": [],
@@ -427,6 +447,69 @@
         }
       ],
       "operations": [],
+      "policy": "preserve_or_explicitly_version; no rename authorization"
+    },
+    {
+      "id": "STORAGE-09",
+      "scope": "Service worker caches only static build assets, no authenticated/API responses; do not clear IndexedDB when replacing static caches",
+      "anchors": [
+        {
+          "path": "invoer/sw-sjabloon.js",
+          "literal": "const CACHE = \"invoer-\" + __VERSIE__"
+        },
+        {
+          "path": "invoer/sw-sjabloon.js",
+          "literal": "k.startsWith(\"invoer-\") && k !== CACHE"
+        },
+        {
+          "path": "invoer/sw-sjabloon.js",
+          "literal": "e.request.headers.has(\"authorization\")"
+        },
+        {
+          "path": "invoer/sw-sjabloon.js",
+          "literal": "if (url.search) return"
+        },
+        {
+          "path": "invoer/sw-sjabloon.js",
+          "literal": "if (!BESTANDEN.includes(url.pathname)) return"
+        },
+        {
+          "path": "invoer/vite.config.ts",
+          "literal": "createHash(\"sha256\").update(bestanden.join(\"|\"))"
+        }
+      ],
+      "operations": [],
+      "policy": "preserve_or_explicitly_version; no rename authorization"
+    },
+    {
+      "id": "API-03",
+      "scope": "Finite server-side resource class/asset create and hierarchy/equipment/class/asset rename dispatch; no client-supplied SQL identifier",
+      "anchors": [
+        {
+          "path": "api/src/routes/resources.ts",
+          "literal": "[[\"classes\",\"class\"],[\"assets\",\"asset\"]] as const"
+        },
+        {
+          "path": "api/src/routes/resources.ts",
+          "literal": "[[\"hierarchy\",\"hierarchy\"],[\"equipment\",\"equipment\"],[\"classes\",\"class\"],[\"assets\",\"asset\"]] as const"
+        },
+        {
+          "path": "api/src/routes/resources.ts",
+          "literal": "\"SELECT resource_\"+fn+\"_create($1,$2) AS id\""
+        },
+        {
+          "path": "api/src/routes/resources.ts",
+          "literal": "\"SELECT resource_\"+fn+\"_rename($1,$2,$3) AS change_no\""
+        }
+      ],
+      "operations": [
+        "POST /resources/classes",
+        "POST /resources/assets",
+        "PATCH /resources/hierarchy/{id}",
+        "PATCH /resources/equipment/{id}",
+        "PATCH /resources/classes/{id}",
+        "PATCH /resources/assets/{id}"
+      ],
       "policy": "preserve_or_explicitly_version; no rename authorization"
     }
   ]
