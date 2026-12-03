@@ -1,6 +1,6 @@
 # Fase 5 — Planning & Dispatching: ontwerpcontract 117.1
 
-Status: ontwerpcontract, nog geen DDL, API of runtimebewijs. Basis feature/mes-phase-5 `e47dcd8645ceeac04b14d8cddda218808c84fb20`, base main `3b5d6d460a6c6a85f0bdd90ac2c7ecb8e1167869`, schema 0161 (108 tabellen, 229 verbanden). Leidende besluiten: D89 (A06/A09, M01–M12, P06, R04/R11), D98, D99, D101, D106, D109, D110, D115, D117–D119. ROADMAP blijft enige planning, DATA-MODEL het conceptuele model. Geen formele ISA-conformiteitsclaim: de vertaling hieronder is een ontwerpbeoordeling op basis van openbare ISA-95/OPC UA-modellen.
+Historische ontwerpbaseline 117.1 (schema 0161; vóór DDL/API/runtime). Latere implementatie en bewijs staan onder de afzonderlijke historische mijlpalen; raadpleeg ROADMAP en ACCEPTANCE-CRITERIA voor actuele scope. Basis feature/mes-phase-5 `e47dcd8645ceeac04b14d8cddda218808c84fb20`, base main `3b5d6d460a6c6a85f0bdd90ac2c7ecb8e1167869`, schema 0161 (108 tabellen, 229 verbanden). Leidende besluiten: D89 (A06/A09, M01–M12, P06, R04/R11), D98, D99, D101, D106, D109, D110, D115, D117–D119. ROADMAP blijft enige planning, DATA-MODEL het conceptuele model. Geen formele ISA-conformiteitsclaim: de vertaling hieronder is een ontwerpbeoordeling op basis van openbare ISA-95/OPC UA-modellen.
 
 ## 1. Gap-analyse (schema 0161)
 
@@ -163,9 +163,9 @@ Nieuw onderdeel "Productieorders en werkvrijgave" in het Planning-portaal (centr
 
 De werkvoorraad van de eerste batchstap toont een batch onder werkvrijgave alleen als die geldig is vrijgegeven (actief, niet verlopen, recept niet ingetrokken), via `work_release_startable` (eigenaarrechten, geeft alleen ja/nee). De operator start met het toegekende batchnummer via de bestaande invoerroute; de databasebewaking (0165) blijft de echte poort, ook voor offline wachtrijen. Batches zonder job order ongewijzigd. Het veilige zoekpad van `werkvoorraad` (0075) is na de herdefinitie opnieuw vastgezet; de bestaande beveiligingsregressie ving het verlies. Lokaal: 2145/2145 SQL, 134/134 API (start via `/registraties`: ingetrokken 409, na hervrijgave 201 met hetzelfde nummer, daarna geen intrekking meer).
 
-## Open grenzen
+## Historische open grenzen op schema 0169
 
-Schema 0169. Offline: een pc met een oude werkvoorraad kan een ingetrokken batch nog tonen; de server weigert de start bij synchronisatie (bestaande conflictafhandeling); offline geldigheid volgt fase 6 (#122). Integrale audit, testreview en faseacceptatie volgen; job responses voorlopig als projectie, afronding/terugmelding in fase 6. Datamodeldiagrammen en `docs/DATABASE.md` worden volgens D115 vóór faseacceptatie gegenereerd; generatorclassificatie is bijgewerkt. Geen Control Recipe, uitvoering, offline geldigheid of synchronisatie (fase 6). Geen ERP-koppeling (#6, fase 12). Geen formele ISA-conformiteit. Geen runtimebewijs, merge of release geclaimd.
+Dit is de toenmalige tussenstand vóór fase 6, niet de actuele scope. Offline: een pc met een oude werkvoorraad kan een ingetrokken batch nog tonen; de server weigert de start bij synchronisatie (bestaande conflictafhandeling); offline geldigheid volgt fase 6 (#122). Integrale audit, testreview en faseacceptatie volgen; job responses voorlopig als projectie, afronding/terugmelding in fase 6. Datamodeldiagrammen en `docs/DATABASE.md` worden volgens D115 vóór faseacceptatie gegenereerd; generatorclassificatie is bijgewerkt. Geen Control Recipe, uitvoering, offline geldigheid of synchronisatie (fase 6). Geen ERP-koppeling (#6, fase 12). Geen formele ISA-conformiteit. Geen verdere runtime-, merge- of releaseclaim vanuit deze toenmalige tussenstand.
 
 ## Technische afsluiting — review A01–A04 (29 november 2026)
 

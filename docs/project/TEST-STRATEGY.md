@@ -66,45 +66,38 @@ De integrale acceptatie- en schermreviewruns blijven daadwerkelijk uitvoeren; de
 
 ## Testregister in ontwikkeling
 
-[tools/test-groups.json](../../tools/test-groups.json) en [tools/test-impact.mjs](../../tools/test-impact.mjs) werken uitsluitend in shadowmodus. De volledige bestaande DB-suite blijft voorlopig één groep. Geen productie-CI-job wordt op grond van dit manifest overgeslagen. Eerst dekkings- en fixturebewijs, daarna integratie. Zie [issue #29](https://github.com/Gertjun/Manufacturing-Execution-System/issues/29).
+[tools/test-groups.json](../../tools/test-groups.json) en [tools/test-impact.mjs](../../tools/test-impact.mjs) werken uitsluitend in shadowmodus. De volledige DB-suite blijft de default; zeven cumulatieve selecties zijn uitsluitend gerichte ontwikkelmodi. Geen productie-CI-job wordt op grond van dit manifest overgeslagen. Eerst dekkings- en fixturebewijs, daarna integratie. Zie [issue #29](https://github.com/Gertjun/Manufacturing-Execution-System/issues/29).
 
 ## Praktische testvoorwaarden
 
-- De schermtests in Chrome draaien op GitHub (`tests/test_schermen.sh`, ongeveer 4 minuten). Een losse portaaltest vraagt verse testdata; beheer, planning en sjabloon zetten zelf hun database klaar.
+- De schermtests in Chrome draaien op GitHub (`tests/test_schermen.sh`); meet runnerduur per werkelijke run. Een losse portaaltest vraagt verse testdata; beheer, planning en sjabloon zetten zelf hun database klaar.
 - Nieuwe schermtests: geef de browsercontext `timezoneId: "Europe/Amsterdam"` mee (zoals de bestaande). Anders faalt een test rond middernacht op GitHub, waar Chrome in UTC draait.
 - Nieuw scherm in de portalen of het invoerscherm: zet de route erbij in `portaal/e2e/formaten.mjs`, zodat hij in de geldende viewportmatrix wordt getest.
 - Een scherm toont zijn kop al tijdens het laden (`toon(kop(...), laden())`). Wacht in een schermtest daarom op de inhoud (een tegel, een rij, een lijst), niet alleen op de kop; anders telt de test een leeg scherm.
 - API-tests lokaal: zet `TEST_APP_DATABASE_URL` in dezelfde shellopdracht als `npm test` (de shell onthoudt niets tussen opdrachten). Zonder die variabele (of gelijk aan `TEST_DATABASE_URL`) stopt de test meteen (#153).
-- Schermtests en databasetests kunnen ook zonder Docker of Codespace in de Claude-werkruimte draaien: lokale PostgreSQL 16 (`/usr/lib/postgresql/16/bin`), Chrome in `/usr/bin/google-chrome` en `tests/test_schermen.sh <selectie>`. Dat is ontwikkelbewijs; CI gebruikt PostgreSQL 18 en blijft leidend. Voor `tests/test_historische_upgrade.sh` eerst de daarin genoemde basiscommits ophalen (`git fetch --depth=1 origin <sha>`).
+- Scherm- en databasetests kunnen lokaal draaien met een beschikbare PostgreSQL- en Chrome-installatie en de bestaande testscripts. Afwijkende runtime is ontwikkelbewijs; CI blijft leidend. Voor `tests/test_historische_upgrade.sh` eerst de daarin genoemde basiscommits ophalen (`git fetch --depth=1 origin <sha>`).
 
 Historische D115-meetresultaten en eerdere acceptatiebewijzen staan in de besluitgeschiedenis en bij de betreffende PR's; deze zijn geen actuele opdrachten.
 
 ## Ontdubbeling API-autorisatie (conceptimplementatie)
 De volledige API-suite (`npm test`) behoudt de wildcard voor alle testbestanden, inclusief de elf autorisatiecontroles. De baseline draait de zelfstandige autorisatiemodule uitsluitend wanneer de schema-stap niet geslaagd is en de API-suite daardoor niet uitvoerbaar is; typecheck blijft onafhankelijk. Geen extra autorisatierun wanneer de volledige suite draait. De onafhankelijke controle van deze wijziging is onderdeel van #29.
 
-## Eerste PostgreSQL-module (concept)
-`tests/test_regels.py <test-dsn> --group db-security` draait de bestaande destructieve schema-/seedvoorbereiding en technische D100/D24-beveiligingscontroles uit `tests/db_security_group.py`. De standaardaanroep blijft de volledige suite en roept dezelfde module aan op dezelfde plaats. Onbekende selecties worden vóór databaseverbinding geweigerd. Gebruik uitsluitend een exclusieve fictieve testomgeving; de technische tests veranderen tijdelijk ook clusterrollen. De volledige suite blijft vereist totdat runtimegelijkheid, fixture-isolatie en CI-routering zijn bewezen.
+## PostgreSQL-groepen en fixturecontract
 
-## Tweede PostgreSQL-module (concept)
-`--group db-authorization` voert de bestaande beveiligingsgroep als expliciete voorwaarde uit, gevolgd door dezelfde sessie-, rollen-, vierogen- en kwalificatieregressies als de volledige suite. Dit is een cumulatieve, afgebakende groep; geen claim van onafhankelijke fixture voor alleen autorisatie. De volledige suite behoudt de oorspronkelijke mutaties en volgorde. Runtimebewijs en vergelijking van de volledige prefix zijn nog vereist. De eerste beveiligingsgroep is onafhankelijk groen (52/52, exacte prefix van de eerdere volledige suite; [run 46974333951](https://github.com/Gertjun/Manufacturing-Execution-System/actions/runs/46974333951)).
+De standaardaanroep `python3 tests/test_regels.py <test-dsn>` blijft de volledige destructieve SQL-regressie op een exclusieve fictieve cluster. Gebruik voor gerichte ontwikkeling alleen de onderstaande expliciete cumulatieve selecties met `--group`. Elke selectie omvat alle voorgaande groepen en hun oorspronkelijke fixturemutaties. Geen zelfstandige domeinfixture bewezen; onbekende selecties worden vóór databaseverbinding geweigerd.
 
-## Derde PostgreSQL-groep (concept)
-`--group db-batch-lot` stopt na de bestaande functionele PoC-regressieketen (batch, lot, kwaliteit, herwerk, planning, offline, concurrency, capaciteit), vóór de eerste materiaalstamdataregressie. Beveiliging en autorisatie zijn expliciete cumulatieve voorwaarden. `db_production_fixture.py` verplaatst de bestaande 14 fixturewaarden en helpers zonder herberekening of gewijzigde query's; ook de volledige suite gebruikt deze factory. De functionele keten blijft voorlopig in de oorspronkelijke functie vanwege gedeelde lokale variabelen; dit is een gericht uitvoeringsgrenspunt, geen bewezen volledig geïsoleerde domeinmodule. Autorisatieprefix 305/305 onafhankelijk groen, identieke volgorde met eerdere volledige suite ([run 46976287174](https://github.com/Gertjun/Manufacturing-Execution-System/actions/runs/46976287174)).
+| Selectie | Grens / scope |
+| --- | --- |
+| db-security | Technische D100/D24-beveiliging, clusterrollen |
+| db-authorization | Sessies, rollen, vierogen, kwalificaties |
+| db-batch-lot | Batch/lot, kwaliteit, herwerk, planning, offline, concurrency, capaciteit |
+| db-master-recipe | Materiaalstamdata, recept, schaal, MOC, vrijgave |
+| db-resources | Middelenhiërarchie, equipment, capaciteit, kwalificaties, status |
+| db-planning-release | #117–119, R-F5-01: planning, werkvrijgave, intrekking, werkvoorraad |
+| db-control-execution | #120.2–#147: 0172–0186, uitvoeringsbaseline, offline, receptwijzigingen, lotvorming |
+| full (default) | Alle voorgaande controles plus WP3/WP5-stabilisatie vanaf 0187, inclusief 0188/0201 |
 
-## Vierde PostgreSQL-groep (concept)
-`--group db-master-recipe` behoudt de oorspronkelijke materiaal-, recept-, schaal-, MOC- en vrijgaveregressies tot vóór #114.2 middelenhiërarchie. De groep gebruikt expliciet de voorgaande cumulatieve keten; er is geen zelfstandige Master Recipe-fixture bewezen. Alle bestaande testregels blijven ongewijzigd. De batch-lotprefix is onafhankelijk groen (668/668, exact dezelfde geordende namen als de oorspronkelijke suite; [run 46978918680](https://github.com/Gertjun/Manufacturing-Execution-System/actions/runs/46978918680)).
-
-## Vijfde PostgreSQL-groep (concept)
-`--group db-resources` voert de bestaande middelenhiërarchie, equipment- en assetcatalogus, capability, technische geschiktheid, status, werkstationkoppelingen, stilstand, gelijktijdigheid en catalogusreferenties uit tot vóór #117.2 productieorders en work schedules. De voorgaande Master Recipe-keten is een expliciete cumulatieve voorwaarde; geen zelfstandige middelenfixture bewezen. Alle bestaande testregels blijven ongewijzigd. Master Recipe-prefix onafhankelijk groen (1209/1209, exact dezelfde geordende namen als oorspronkelijke suite; [run 46983294590](https://github.com/Gertjun/Manufacturing-Execution-System/actions/runs/46983294590)).
-
-## Zesde PostgreSQL-groep (concept)
-`--group db-planning-release` voert #117–119 en R-F5-01 uit: productieorders, schedules, work requests, job orders, persoonlijke autorisatie, collectieve werkvrijgave, intrekking, annulering, nummeruitgifte, capaciteit en werkvoorraad. De cumulatieve middelenketen is expliciete voorwaarde; de grens ligt vóór #120.2 (Control Recipe-uitvoering). Geen zelfstandige fixture of runtimegelijkheid geclaimd vóór CI. De volledige suite blijft ongewijzigd qua bestaande asserties en volgorde. Vorige middelenrun 46985871748: schemavoorcontrole en gerichte databasegroep daadwerkelijk geslaagd.
-
-## Zevende PostgreSQL-groep (concept)
-`--group db-control-execution` behoudt de oorspronkelijke keten #120.2–#147 (0172–0186), inclusief receptkoppelingen, vrijgave- en startbaseline, kwalificatie, offline conflicten, receptwijzigingen, complexe berekeningen, instructies, vasthouden, lotvorming en blokkering legacy-creatie. Planning en werkvrijgave zijn expliciete cumulatieve voorwaarde. Grens vóór WP3 (0187); de actuele WP3- en WP5-regressies inclusief 0188/0201 blijven verplicht in full en zijn niet door deze selectie bewezen. Geen zelfstandige fixture of gelijkwaardig integraal bewijs geclaimd. Planning-prefix 2155/2155 onafhankelijk groen ([run 46988329677](https://github.com/Gertjun/Manufacturing-Execution-System/actions/runs/46988329677), head cdb99fb20fc26d9f2cfd036c701f74e1c404ec20, tree 0deefbc59b63587a17e223e25144e58119c6ccc7). Geen bestaande testasserties verwijderd.
-
-## SQL-stabilisatie en volledige vergelijking (concept)
-De zevende groep is onafhankelijk groen (2766/2766, [run 46988832962](https://github.com/Gertjun/Manufacturing-Execution-System/actions/runs/46988832962), head d8d567cd62b8af619a753744a2899e2b95e4b7af). De geordende namen van alle 2766 controles zijn exact gelijk aan de eerste 2766 uit de oorspronkelijke 2834/2834 SQL-baseline ([run 46966069960](https://github.com/Gertjun/Manufacturing-Execution-System/actions/runs/46966069960), head 88487ede1e5a9ebca09930a6a83c4bf2d84e515e). De resterende 68 controles (WP3/WP5) zijn zonder wijziging van de body naar db_stabilization_group.py verplaatst. Ze blijven uitsluitend in full, omdat historische uitvoeringslinks/snapshots anders vacuüm gecontroleerd kunnen worden. Geen aparte zelfstandige fixture of extra cumulatieve alias. Label db-full-regression-test draait de bestaande volledige SQL-suite en selectiebeleid zonder pakket-, API- of browserjobs; geen vervanging van acceptatie-test. De volledige geordende runtimevergelijking na extractie blijft open.
+Gelijke modules worden vanuit full op dezelfde plaats aangeroepen. Cumulatieve labelruns zijn ontwikkelbewijs, geen vervanging van full of acceptatie-test; testrollen en vaste DB-/poortnamen vereisen exclusiviteit. Historische groepsruns en exacte volledige vergelijking staan in [HARMONIZATION.md](HARMONIZATION.md) en issue #29. De broncontrole vergelijkt check/faalt-aanroepen met de integratiebase. Geen automatisch bewijshergebruik of verwijdering van tests.
 
 ### Technische testnaamgeving (D137 voorbereiding)
 

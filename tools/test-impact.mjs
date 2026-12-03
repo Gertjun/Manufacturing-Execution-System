@@ -1,5 +1,6 @@
 // #29: shadow-only impact inventory. Never grants permission to skip CI.
 import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 export const manifest = JSON.parse(readFileSync(new URL("./test-groups.json", import.meta.url), "utf8"));
 
@@ -58,6 +59,26 @@ export function selectImpact(paths, m = manifest) {
   return { mode: "shadow", groups: [...selected].sort(), fallback: false, reason: "Classified paths; CI unchanged" };
 }
 
+
+export function verifiedGitImpact(base, head, git = (...args) => execFileSync("git", args, {encoding:"utf8", maxBuffer:16*1024*1024})) {
+  const unknown = reason => ({...selectImpact([]), reason, base, head, paths:[], verified:false, reuseAuthorized:false});
+  if (!/^[a-f0-9]{40}$/.test(base??"") || !/^[a-f0-9]{40}$/.test(head??"")) return unknown("Invalid commit identity");
+  try {
+    if (git("rev-parse","HEAD").trim() !== head) return unknown("Checkout does not match head");
+    if (git("merge-base",base,head).trim() !== base) return unknown("Base is not an ancestor");
+    if (git("status","--porcelain","--untracked-files=no").trim()) return unknown("Tracked checkout changed");
+    const tree = git("rev-parse",head+"^{tree}").trim();
+    if (!/^[a-f0-9]{40}$/.test(tree)) return unknown("Invalid tree");
+    const raw = git("diff","--name-only","--no-renames","-z",base,head);
+    if (raw && !raw.endsWith("\0")) return unknown("Incomplete changed path list");
+    const paths = raw.split("\0").filter(Boolean);
+    return {...selectImpact(paths),base,head,tree,paths,verified:true,reuseAuthorized:false};
+  } catch {
+    return unknown("Git diff or identity could not be verified");
+  }
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  console.log(JSON.stringify(selectImpact(process.argv.slice(2)), null, 2));
+  const args=process.argv.slice(2);
+  console.log(JSON.stringify(args[0]==="--git-diff" ? verifiedGitImpact(args[1],args[2]) : selectImpact(args), null, 2));
 }

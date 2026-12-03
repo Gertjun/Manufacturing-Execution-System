@@ -44,7 +44,10 @@
       "commands": [
         "cd api && npm run typecheck",
         "cd invoer && npm run build",
-        "cd portaal && npm run build"
+        "cd portaal && npm run build",
+        "python3 tests/test_visual_style.py",
+        "python3 tests/test_left_accents.py",
+        "cd invoer && node e2e/offline-rechten.mjs"
       ],
       "requires": []
     },
@@ -92,7 +95,9 @@
     "CI-POLICY": {
       "commands": [
         "node --test tests/ci-evidence.test.mjs tests/test-impact.test.mjs",
-        "python3 tests/test_db_group_contract.py"
+        "python3 tests/test_db_group_contract.py",
+        "python3 tests/test_harmonization_check.py",
+        "python3 tools/harmonization_check.py --base <verified-base> --head <verified-head> --output <evidence-dir>"
       ],
       "requires": []
     },
@@ -150,6 +155,19 @@
       ],
       "requires": [
         "DB-PLANNING-RELEASE"
+      ]
+    },
+    "CATALOG-AUDIT": {
+      "commands": [
+        "python3 -m unittest discover -s tests -p test_database_catalog.py",
+        "python3 -m unittest discover -s tests -p test_contract_inventory.py",
+        "python3 -m unittest discover -s tests -p test_source_naming_inventory.py",
+        "python3 tools/database_catalog.py --output <evidence-dir>",
+        "Generate OpenAPI with locked API dependencies outside checkout; python3 tools/contract_inventory.py --catalog <catalog-json> --openapi <generated-json> --output <evidence-dir>",
+        "python3 tools/source_naming_inventory.py --output <evidence-dir>"
+      ],
+      "requires": [
+        "SCHEMA"
       ]
     }
   },
@@ -340,7 +358,8 @@
         "DB-MASTER-RECIPE",
         "DB-RESOURCES",
         "DB-PLANNING-RELEASE",
-        "DB-CONTROL-EXECUTION"
+        "DB-CONTROL-EXECUTION",
+        "CATALOG-AUDIT"
       ]
     },
     {
@@ -355,7 +374,8 @@
         "UI-BUILD",
         "UI-E2E",
         "TOOLS",
-        "PACKAGE"
+        "PACKAGE",
+        "CATALOG-AUDIT"
       ]
     },
     {
@@ -393,7 +413,8 @@
         "DB-MASTER-RECIPE",
         "DB-RESOURCES",
         "DB-PLANNING-RELEASE",
-        "DB-CONTROL-EXECUTION"
+        "DB-CONTROL-EXECUTION",
+        "CATALOG-AUDIT"
       ]
     },
     {
@@ -467,8 +488,77 @@
       "groups": [
         "DB-REGRESSION"
       ]
+    },
+    {
+      "exact": [
+        "tools/database_catalog.py",
+        "tools/database_integrity.py",
+        "tools/fixture_evidence.py",
+        "tools/routine_dependencies.py",
+        "tools/contract_inventory.py",
+        "tools/naming_inventory.py",
+        "tools/source_naming_inventory.py",
+        "tests/test_database_catalog.py",
+        "tests/test_contract_inventory.py",
+        "tests/test_source_naming_inventory.py",
+        "docs/project/DATABASE-CATALOG.md",
+        "docs/project/durable-contracts.json",
+        "docs/project/dynamic-sql-review.json",
+        "docs/project/fixture-evidence.json",
+        "docs/project/naming-proposals.json",
+        "docs/project/source-naming-proposals.json"
+      ],
+      "groups": [
+        "CATALOG-AUDIT",
+        "CI-POLICY"
+      ]
+    },
+    {
+      "exact": [
+        "tests/test_visual_style.py",
+        "tests/test_left_accents.py",
+        "invoer/e2e/offline-rechten.mjs"
+      ],
+      "groups": [
+        "UI-BUILD"
+      ]
+    },
+    {
+      "prefix": [
+        "gedeeld/"
+      ],
+      "groups": [
+        "API-UNIT",
+        "API-INTEGRATION",
+        "UI-BUILD",
+        "UI-E2E",
+        "TOOLS",
+        "PACKAGE",
+        "CATALOG-AUDIT"
+      ]
+    },
+    {
+      "exact": [
+        "api/openapi.json"
+      ],
+      "groups": [
+        "API-INTEGRATION",
+        "CATALOG-AUDIT"
+      ]
+    },
+    {
+      "exact": [
+        "tools/harmonization_check.py",
+        "tests/test_harmonization_check.py",
+        "docs/project/harmonization-register.json",
+        "docs/project/HARMONIZATION.md"
+      ],
+      "groups": [
+        "CI-POLICY",
+        "DOC"
+      ]
     }
   ],
   "fallback": "all",
-  "note": "Shadow-only. DB-REGRESSION remains full default. DB-SECURITY candidate is extracted but runtime equivalence not yet independently proven; no permission to skip CI."
+  "note": "Shadow-only. DB-REGRESSION remains full default. Cumulative SQL labels are development checkpoints, not independent fixtures or acceptance. Historical ordered full runtime labels matched 2834/2834; no automatic skip or new evidence reuse permission. Unknown or invalid diff => all groups."
 }

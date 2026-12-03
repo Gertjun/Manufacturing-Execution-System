@@ -116,11 +116,31 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22
       - run: node --test tests/ci-evidence.test.mjs tests/test-impact.test.mjs
       - run: python3 tests/test_db_group_contract.py
+      - run: python3 -m unittest discover -s tests -p test_harmonization_check.py
+      - name: A-G inventaris en shadow-impact (geen selectie)
+        env:
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/mes-harmonization"
+          node tools/test-impact.mjs --git-diff "$BASE" "$HEAD" > "$RUNNER_TEMP/mes-harmonization/shadow-impact.json"
+          python3 tools/harmonization_check.py --base "$BASE" --head "$HEAD" --output "$RUNNER_TEMP/mes-harmonization"
+          tests/test_roadmap.sh
+          git diff --exit-code
+      - name: Bewijs bewaren
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mes-harmonization-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/mes-harmonization
+          if-no-files-found: warn
+          retention-days: 30
   compatibility:
     name: Node.js 22-compatibiliteit
     needs: [verificatie, pr-bewijs]

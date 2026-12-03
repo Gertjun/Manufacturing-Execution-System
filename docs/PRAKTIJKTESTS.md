@@ -1,13 +1,13 @@
 # Praktijktests – wat de automatische tests niet bewijzen
 
 > **Dit bestand:** welke tests met echte apparaten, echte pc's en het netwerk van de fabriek nodig zijn, hoe je ze doet en wanneer ze goed zijn (roadmap #33, poort B).
-> **Niet hier:** de uitkomsten. Die staan in het invulblad **Praktijktests – uitkomsten** op claude.ai: <https://claude.ai/artifact/WQn3YnEVcuy5W5ieXenwRg> (per test wie, wanneer, uitkomst, wat er misging). Wat misgaat wordt een nieuw punt in [`ROADMAP.md`](../ROADMAP.md).
+> **Uitkomsten:** leg per test de uitvoerder, datum, kandidaatversie/herkomst, uitkomst en afwijking vast in het bijbehorende acceptatiebewijs en de [acceptatiecriteria](mes/ACCEPTANCE-CRITERIA.md). Het oudere externe invulblad is geen verplichte actuele bewijsbron. Bestaande historische resultaten blijven behouden. Open afwijkingen horen in [ROADMAP.md](../ROADMAP.md).
 
-De automatische tests draaien bij elke versie op GitHub (zie README, "Testen"). Ze bewijzen niet dat een handscanner, een printer, een tv, een tablet, een echte Windows-pc of het netwerk in de fabriek werkt. Daarvoor zijn deze tests.
+Automatische tests volgen de [centrale teststrategie](project/TEST-STRATEGY.md); zij vervangen deze praktijkprotocollen niet. Scenario-ID's T1 en T2 hieronder zijn geen testniveaus T1–T4. Ze bewijzen niet dat een handscanner, een printer, een tv, een tablet, een echte Windows-pc of het netwerk in de fabriek werkt. Daarvoor zijn deze tests.
 
 **Zo werk je:**
-- Gebruik de nieuwste versie van het laptoppakket (GitHub → Releases → Assets) en **alleen fictieve gegevens**: de testdata van het pakket, of zelf verzonnen batches. Geen echte batchnummers, namen of meetwaarden.
-- Doe een test, vul in het invulblad in wie, wanneer en met welke versie, en kies **Goed**, **Fout** of **Niet gedaan**. Bij Fout: wat je deed, wat je zag (een foto van het scherm helpt) en wat je had verwacht.
+- Gebruik het voor deze praktijkronde expliciet vrijgegeven kandidaatpakket of de bijbehorende release (voor W46 geldt de afzonderlijke eindpoort) en **alleen fictieve gegevens**: de testdata van het pakket, of zelf verzonnen batches. Geen echte batchnummers, namen of meetwaarden.
+- Doe een test, leg in het acceptatiebewijs vast wie, wanneer en met welke versie, en kies **Goed**, **Fout** of **Niet gedaan**. Bij Fout: wat je deed, wat je zag (een foto van het scherm helpt) en wat je had verwacht.
 - Een test die niet kan (bijvoorbeeld omdat er nog geen server is) blijft op Niet gedaan, met de reden.
 - **Poort B is gehaald** als elke test een uitkomst heeft en wat fout ging is opgelost of bewust geaccepteerd.
 

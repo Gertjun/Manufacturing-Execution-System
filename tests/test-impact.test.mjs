@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { manifest, selectImpact, validateManifest } from "../tools/test-impact.mjs";
+import { manifest, selectImpact, validateManifest, verifiedGitImpact } from "../tools/test-impact.mjs";
 const all = Object.keys(manifest.groups).sort();
 const has = (result, ...ids) => ids.every(id => result.groups.includes(id));
 test("test-only DB change retains the current whole DB suite and schema prerequisite", () => {
@@ -91,4 +91,36 @@ test("control execution group preserves planning prerequisite and full regressio
 
 test("stabilization tail requires the complete DB regression", () => {
   assert.deepEqual(selectImpact(["tests/db_stabilization_group.py"]).groups, ["DB-REGRESSION", "SCHEMA"]);
+});
+
+
+test("catalog and visual tests explicitly represented", () => {
+  for (const p of ["tools/database_catalog.py","tests/test_contract_inventory.py","docs/project/naming-proposals.json","api/openapi.json"])
+    assert.ok(has(selectImpact([p]),"CATALOG-AUDIT","SCHEMA"));
+  for (const p of ["tests/test_visual_style.py","tests/test_left_accents.py","invoer/e2e/offline-rechten.mjs"])
+    assert.ok(has(selectImpact([p]),"UI-BUILD"));
+  assert.ok(has(selectImpact(["gedeeld/versie.ts"]),"UI-BUILD","UI-E2E","CATALOG-AUDIT"));
+});
+
+test("verified git diff binds base, checkout and tree; never authorizes reuse", () => {
+  const base="a".repeat(40),head="b".repeat(40),tree="c".repeat(40);
+  const mock=(...args)=>{
+    if(args[0]==="rev-parse") return args[1]==="HEAD" ? head+"\n" : tree+"\n";
+    if(args[0]==="merge-base") return base+"\n";
+    if(args[0]==="status") return "";
+    if(args[0]==="diff") {assert.ok(args.includes("--no-renames"));return "tests/test_roadmap.sh\0";}
+    throw Error("unexpected command");
+  };
+  const x=verifiedGitImpact(base,head,mock);
+  assert.deepEqual(x.groups,["DOC"]);
+  assert.equal(x.verified,true);
+  assert.equal(x.reuseAuthorized,false);
+  assert.equal(x.tree,tree);
+  for (const [command,result] of [["merge-base",head],["status"," M file"],["diff","incomplete"],["rev-parse","wrong"]]){
+    const f=(...args)=>args[0]===command ? result : mock(...args);
+    assert.deepEqual(verifiedGitImpact(base,head,f).groups,all);
+    assert.equal(verifiedGitImpact(base,head,f).verified,false);
+  }
+  assert.deepEqual(verifiedGitImpact("HEAD",head,mock).groups,all);
+  assert.equal(verifiedGitImpact(base,head,()=>{throw Error("git")}).fallback,true);
 });
