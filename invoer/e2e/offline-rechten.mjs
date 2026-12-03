@@ -235,6 +235,8 @@ try {
     check("WP5.2b exacte werkpakketidentiteit", selection.control_recipe_revisie_id === revision && selection.control_recipe_stap_id === stepId);
     check("WP5.2b oud werkpakket blijft compatibel", Object.keys(toepassingsStart({ ...pkg, steps: [{ processtap_code: "PS1" }] }, "PS1")).length === 0);
     await weigert("WP5.2b dubbele toepassing niet raden", () => toepassingsStart({ ...pkg, steps: [...pkg.steps, ...pkg.steps] }, "PS1"), /niet eenduidig/);
+    await weigert("WP5.2b ontbrekende toepassing in bekende revisie weigeren", () => toepassingsStart({ ...pkg, steps: [] }, "PS1"), /Geen eenduidige batchtoepassing/);
+    await weigert("WP5.2b lottoepassing niet per batch starten", () => toepassingsStart({ ...pkg, steps: [{ processtap_code: "PS1", control_recipe_stap_id: null }] }, "PS1"), /Geen eenduidige batchtoepassing/);
     await weigert("WP5.2b ontbrekende revisie weigeren", () => toepassingsStart({ ...pkg, control_recipe: {} }, "PS1"), /Receptrevisie ontbreekt/);
     for (const a of await opslag.alle("wachtrij")) await opslag.weg("wachtrij", a.volgnr);
     const calls = [];

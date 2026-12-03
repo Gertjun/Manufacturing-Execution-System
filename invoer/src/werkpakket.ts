@@ -97,7 +97,12 @@ export async function pakketBatch(batchnummer: string | null | undefined): Promi
 export function toepassingsStart(b: PakketBatch, stapcode: string): { control_recipe_revisie_id: string; control_recipe_stap_id: string } | Record<string, never> {
   const matches = b.steps.filter(s => s.processtap_code === stapcode);
   if (matches.length > 1) throw new Error("Recepttoepassing is niet eenduidig; vernieuw het werkpakket.");
-  const step = matches[0]?.control_recipe_stap_id;
+  const application = matches[0];
+  // 0201 omits repeated definitions and uses null for applications outside batch execution.
+  // A known revision must not turn either case into a start by process step code.
+  if (b.control_recipe.revision_id && (!application || application.control_recipe_stap_id === null))
+    throw new Error("Geen eenduidige batchtoepassing in deze receptrevisie; vernieuw het werkpakket.");
+  const step = application?.control_recipe_stap_id;
   if (!step) return {}; // legacy or not yet explicitly classified
   if (!b.control_recipe.revision_id) throw new Error("Receptrevisie ontbreekt; vernieuw het werkpakket.");
   return { control_recipe_revisie_id: b.control_recipe.revision_id, control_recipe_stap_id: step };
