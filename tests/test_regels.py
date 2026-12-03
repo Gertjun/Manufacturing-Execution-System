@@ -6813,6 +6813,50 @@ def main(group="full"):
             check("WP5.3 0220 unknown candidate and foreign request fail closed",
                   "missing_evidence" in val(request220,(wr,unknown216))["blockers"]
                   and val(request220,(unknown216,evidence215))["status"]=="blocked")
+            # Isolate compatibility from the simulated releases' missing CR snapshots.
+            con.execute("SAVEPOINT participant_compatibility221")
+            try:
+                con.execute("SET LOCAL session_replication_role = replica")
+                other_version221=val("""INSERT INTO master_recipe_version
+                    (master_recipe_id,revision,name,created_by,lifecycle_status)
+                    VALUES (%s,3,'Fictieve deelnemer 0221',%s,'released') RETURNING id""",(rec,owner))
+                other_release221=val("""INSERT INTO recipe_release
+                    (master_recipe_id,recipe_version_id,round_id,effective_from,released_at,released_by,reason)
+                    VALUES (%s,%s,gen_random_uuid(),clock_timestamp(),clock_timestamp()-interval '1 second',%s,
+                            'Fictieve deelnemer 0221') RETURNING id""",(rec,other_version221,owner))
+                con.execute("SET LOCAL session_replication_role = origin")
+                con.execute("CREATE TEMP TABLE participant_evidence221(batch_id uuid, release_id uuid, ready boolean)")
+                con.execute("""INSERT INTO participant_evidence221 VALUES
+                    (gen_random_uuid(),%s,true),(gen_random_uuid(),%s,true)""",(selected215,other_release221))
+                con.execute("""CREATE OR REPLACE FUNCTION work_request_lot_batch_evidence(request_id uuid)
+                    RETURNS TABLE(batch_id uuid,batch_number text,batch_status text,job_code text,job_status text,
+                                  sequence_no integer,control_code text,revision integer,revision_id uuid,
+                                  recipe_version_id uuid,recipe_release_id uuid,ready boolean)
+                    LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+                        SELECT f.batch_id,NULL::text,NULL::text,NULL::text,NULL::text,NULL::integer,
+                               NULL::text,NULL::integer,NULL::uuid,r.recipe_version_id,f.release_id,f.ready
+                        FROM pg_temp.participant_evidence221 f JOIN recipe_release r ON r.id=f.release_id
+                    $$""")
+                participant_blocker221="participating_revision_incompatibility"
+                check("WP5.3 0221 unrelated norm does not create participant incompatibility",
+                      participant_blocker221 not in val(request220,(wr,None))["blockers"])
+                con.execute("SET LOCAL session_replication_role = replica")
+                con.execute("""INSERT INTO recipe_compatibility_rule(recipe_version_id,other_recipe_version_id,reason)
+                               VALUES (%s,%s,'Fictieve wederzijdse incompatibiliteit')""",(other_version221,nextver215))
+                con.execute("SET LOCAL session_replication_role = origin")
+                blocked221=val(request220,(wr,None))
+                check("WP5.3 0221 a rule between ready participants blocks even with another norm",
+                      blocked221["norm_release_id"]==str(rel)
+                      and participant_blocker221 in blocked221["blockers"]
+                      and blocked221["formation_authorized"] is False)
+                con.execute("UPDATE participant_evidence221 SET ready=false WHERE release_id=%s",(other_release221,))
+                not_ready221=val(request220,(wr,None))
+                check("WP5.3 0221 a non-ready source blocks separately",
+                      participant_blocker221 not in not_ready221["blockers"]
+                      and "batch_not_ready" in not_ready221["blockers"])
+            finally:
+                con.execute("ROLLBACK TO SAVEPOINT participant_compatibility221")
+                con.execute("RELEASE SAVEPOINT participant_compatibility221")
             con.execute("SAVEPOINT candidate_variants216")
             try:
                 second216=val("SELECT gen_random_uuid()")
