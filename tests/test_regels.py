@@ -6488,7 +6488,7 @@ def main(group="full"):
               and val(structure214,(rel,rev214))["blockers"]==["no_explicit_lot_phase"])
         # 0215: personal confirmation candidate. A synthetic owner-only MOC record is
         # deliberately NOT end-to-end release proof; no activation, no app grant.
-        transition215="SELECT work_request_lot_transition_confirm(%s,%s,%s,%s,%s,%s)"
+        transition215="SELECT work_request_lot_transition_confirm(%s::uuid,%s::uuid,%s::uuid,%s::jsonb,%s::text,%s::text)"
         sources215=val("SELECT work_request_lot_transition_sources(%s)",(wr,))
         evidence215=val("SELECT gen_random_uuid()")
         check("WP5.3 0215 transition evidence and internal interfaces have no app grant",
