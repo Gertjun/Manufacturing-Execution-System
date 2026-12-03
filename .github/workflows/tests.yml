@@ -749,10 +749,26 @@ jobs:
           python3 tests/test_schema_preflight.py
           python3 tools/schema_preflight.py
           python3 -m pip install --quiet 'psycopg[binary]'
-          python3 -m py_compile tools/database_catalog.py tools/database_integrity.py tools/fixture_evidence.py tools/routine_dependencies.py
+          python3 -m py_compile tools/database_catalog.py tools/database_integrity.py tools/fixture_evidence.py tools/routine_dependencies.py tools/contract_inventory.py
           python3 -m unittest discover -s tests -p test_database_catalog.py
+          python3 -m unittest discover -s tests -p test_contract_inventory.py
       - name: Catalogus en fictieve recordintegriteit
         run: python3 tools/database_catalog.py --output "$RUNNER_TEMP/mes-catalog-evidence"
+      - name: Node.js 22 instellen voor OpenAPI-inventarisatie
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+      - name: OpenAPI genereren buiten de checkout
+        run: |
+          npm ci --prefix api --no-audit --no-fund
+          cd "$RUNNER_TEMP"
+          "$GITHUB_WORKSPACE/api/node_modules/.bin/tsx" "$GITHUB_WORKSPACE/api/src/openapi.ts"
+      - name: API- en duurzame opslagcontracten inventariseren
+        run: |
+          python3 tools/contract_inventory.py --catalog "$RUNNER_TEMP/mes-catalog-evidence/mes_catalog_clean.json" --openapi "$RUNNER_TEMP/openapi.json" --output "$RUNNER_TEMP/mes-catalog-evidence"
+          git diff --exit-code
       - name: Bewijs bewaren
         if: always()
         uses: actions/upload-artifact@v4
