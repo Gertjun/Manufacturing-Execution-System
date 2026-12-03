@@ -171,7 +171,7 @@ Besluit opdrachtgever 1 december 2026: Windows-praktijkacceptatie ronde 1 onderb
 
 Handel alle 14 oorspronkelijke bevindingen aantoonbaar af of leg het expliciete akkoord op uitstel vast. WP1 eerst. Het WP5-ontwerp gaat vooraf aan afhankelijke implementatie. Fase 7 blijft buiten scope. Bundel gerichte tests en actualiseer de handleidingen DOC6, README, CHANGELOG, DECISIONS en het acceptatiebewijs.
 
-De technische voortgang van [masteropdracht #32](https://github.com/Gertjun/Manufacturing-Execution-System/issues/32) staat in het [uitvoeringsregister](docs/project/PHASE-6.1.md). De lotprocedure, overgang voor open work requests en schaalgrondslag blijven open binnen WP5.
+De technische voortgang van [masteropdracht #32](https://github.com/Gertjun/Manufacturing-Execution-System/issues/32) staat in het [uitvoeringsregister](docs/project/PHASE-6.1.md). De lotprocedure, overgang voor open work requests en schaalgrondslag blijven open binnen WP5. 0215 intern onafhankelijk gevalideerd; 0216 diagnosticeert exact kandidaatbewijs, zonder operationele vrijgave. Volledige lotcompatibiliteit en persoonlijke MOC-keten blijven vereist.
 
 **Uitvoering fase 6.1.** Voortgang, bewijs en openstaande bevindingen staan in het [uitvoeringsregister](docs/project/PHASE-6.1.md), [issue #32](https://github.com/Gertjun/Manufacturing-Execution-System/issues/32) en [concept-PR #33](https://github.com/Gertjun/Manufacturing-Execution-System/pull/33).
 

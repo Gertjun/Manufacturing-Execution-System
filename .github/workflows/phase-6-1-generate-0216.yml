@@ -1,12 +1,12 @@
-name: Tijdelijke generatie fase 6.1 0215
+name: Tijdelijke generatie fase 6.1 0216
 on:
   push:
     branches: [codex/phase-6-1-completion]
-    paths: ['.github/workflows/phase-6-1-generate-0215.yml']
+    paths: ['.github/workflows/phase-6-1-generate-0216.yml']
 permissions:
   contents: write
 concurrency:
-  group: phase-6-1-generate-0215
+  group: phase-6-1-generate-0216
   cancel-in-progress: true
 jobs:
   generate:
@@ -35,8 +35,8 @@ jobs:
         run: |
           set -eu
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = "abd26bc46f98e6eff718ebaba278063f922b197d"
-          test "$(git rev-parse HEAD^^{tree})" = "9d3cbeac805ef16ebc517cbe5ff35b0c50daf39e"
+          test "$(git rev-parse HEAD^)" = "8b59fb9da156a866c73fd3a763d341ed2d4b4e26"
+          test "$(git rev-parse HEAD^^{tree})" = "df40de3175f3fe301c361d906d08802020ad2646"
           python3 -m py_compile tests/test_regels.py
           python3 tests/test_schema_generation.py
           python3 tools/generate_schema.py
@@ -63,7 +63,7 @@ jobs:
           npm ci --prefix api --no-audit --no-fund
           tools/testdata/maak.sh 90
           python3 tools/schema_preflight.py
-          grep -qx -- '-- Schemaversie: 215' tools/pakket/testdata.sql
+          grep -qx -- '-- Schemaversie: 216' tools/pakket/testdata.sql
           sha256sum db/schema.sql tools/pakket/testdata.sql
       - name: Afgeleide databasedocumentatie genereren
         run: |
@@ -79,5 +79,5 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git diff --cached --stat
           test "$(git ls-remote origin refs/heads/codex/phase-6-1-completion | cut -f1)" = "$GITHUB_SHA"
-          git commit -m "build: genereer fictieve dataset en databasedocumentatie 0215 (#32)"
+          git commit -m "build: genereer fictieve dataset en databasedocumentatie 0216 (#32)"
           git push origin HEAD:refs/heads/codex/phase-6-1-completion

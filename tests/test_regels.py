@@ -6577,6 +6577,55 @@ def main(group="full"):
             check("WP5.3 0215 identical replay does not add a second evidence row",
                   owner215("sup",transition215,args215)=={"status":"replayed","evidence_id":str(evidence215),"formation_authorized":False}
                   and val("SELECT count(*) FROM work_request_lot_transition_evidence WHERE work_request_id=%s",(wr,))==1)
+            # 0216: exact candidate diagnostic, not operational authorization.
+            status216="SELECT work_request_lot_transition_status(%s::uuid,%s::uuid)"
+            def state216(request, evidence, status):
+                return val(status216,(request,evidence))=={"status":status,"formation_authorized":False}
+            unknown216=val("SELECT gen_random_uuid()")
+            check("WP5.3 0216 diagnostic has no app grant",
+                  not val("SELECT has_function_privilege('mes_app','fabriek.work_request_lot_transition_status(uuid,uuid)','EXECUTE')"))
+            check("WP5.3 0216 missing and null evidence never select another candidate",
+                  state216(wr,unknown216,"missing_evidence") and state216(wr,None,"missing_evidence"))
+            check("WP5.3 0216 foreign request and null request rejected",
+                  state216(unknown216,evidence215,"foreign_request") and state216(None,evidence215,"foreign_request"))
+            check("WP5.3 0216 exact candidate current but not formation authorization",
+                  state216(wr,evidence215,"current_candidate"))
+            con.execute("SAVEPOINT candidate_variants216")
+            try:
+                second216=val("SELECT gen_random_uuid()")
+                check("WP5.3 0216 second explicit candidate can coexist",
+                      owner215("sup",transition215,(second216,*args215[1:]))["status"]=="recorded"
+                      and state216(wr,evidence215,"current_candidate") and state216(wr,second216,"current_candidate")
+                      and state216(wr,unknown216,"missing_evidence"))
+                # Owner-only fault injection, rolled back before real execution.
+                con.execute("SET LOCAL session_replication_role = replica")
+                con.execute("UPDATE job_order SET change_no=change_no+1 WHERE id=%s",(jg[0],))
+                con.execute("SET LOCAL session_replication_role = origin")
+                check("WP5.3 0216 changed job evidence invalidates both candidates",
+                      state216(wr,evidence215,"stale_sources") and state216(wr,second216,"stale_sources"))
+            finally:
+                con.execute("ROLLBACK TO SAVEPOINT candidate_variants216")
+                con.execute("RELEASE SAVEPOINT candidate_variants216")
+            for label216, sql216, params216, expected216 in (
+                ("withdrawn release","INSERT INTO recipe_release_withdrawal(release_id,withdrawn_by,reason) VALUES (%s,%s,'Fictief 0216')",(selected215,owner),"withdrawn_release"),
+                ("inactive release","UPDATE master_recipe_version SET lifecycle_status='draft' WHERE id=%s",(nextver215,),"inactive_release"),
+                ("changed lot structure","UPDATE recipe_procedural_element SET required=false WHERE recipe_version_id=%s AND code='LOT_FORM_215'",(nextver215,),"changed_structure"),
+                ("changed MOC snapshot","UPDATE recipe_formula SET reference_quantity=1001 WHERE recipe_version_id=%s",(nextver215,),"invalid_moc"),
+                ("closed request","UPDATE work_request SET status='cancelled' WHERE id=%s",(wr,),"request_not_open"),
+            ):
+                con.execute("SAVEPOINT diagnostic216")
+                try:
+                    con.execute("SET LOCAL session_replication_role = replica")
+                    con.execute(sql216,params216)
+                    con.execute("SET LOCAL session_replication_role = origin")
+                    check("WP5.3 0216 "+label216,state216(wr,evidence215,expected216))
+                finally:
+                    con.execute("ROLLBACK TO SAVEPOINT diagnostic216")
+                    con.execute("RELEASE SAVEPOINT diagnostic216")
+            check("WP5.3 0216 diagnostic and fixture rollback preserve exact evidence",
+                  state216(wr,evidence215,"current_candidate")
+                  and val("SELECT count(*) FROM work_request_lot_transition_evidence WHERE work_request_id=%s",(wr,))==1
+                  and val("SELECT work_request_lot_transition_sources(%s)",(wr,))==sources215)
             rejects215("sup","WP5.3 0215 replay with different reason rejected",transition215,
                        (*args215[:4],"Andere reden",args215[-1]),"ander overgangsbewijs","23505")
             d104(None,"WP5.3 0215 confirmed evidence immutable",

@@ -7,6 +7,8 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- #32 (concept): interne persoonlijke bevestiging van een lotovergang (0215) en expliciete controle van de actuele kandidaat (0216), zonder lotvorming toe te staan of historische receptbronnen te wijzigen.
+
 - #32 (concept): starten vanuit de werkvoorraad gebruikt de getoonde recepttoepassing. Bij een gewijzigd werkpakket vraagt het invoerscherm om de werkvoorraad te vernieuwen. De lotvoorvertoning en lotvorming controleren dezelfde voltooide batches en receptbronnen. Nieuwe lots bewaren de exacte Control Recipe-revisie en receptvrijgave per batch.
 
 - #29 (concept): centrale teststrategie, zeven cumulatieve SQL-ontwikkelgroepen met full als default, bron-/catalogus-/contractinventarisatie, adviserend fail-closed impactregister en herstel van gerichte documentatie-/diagramcontrole op de integratiebranch. Geen automatische nieuwe testvrijstelling of gewijzigde productiefunctionaliteit.
