@@ -1,0 +1,574 @@
+{
+  "format": 1,
+  "issue": 29,
+  "inventory_base": "552c1c97c92916d7c3ba2d6dd2215d597c99a264",
+  "documents": [
+    {
+      "path": "AGENTS.md",
+      "disposition": "centralized",
+      "reason": "Retain unique content; centralize normative test rules."
+    },
+    {
+      "path": "CHANGELOG.md",
+      "disposition": "retain_history",
+      "reason": "Preserve historical version/decision evidence."
+    },
+    {
+      "path": "CLAUDE.md",
+      "disposition": "centralized",
+      "reason": "Retain unique content; centralize normative test rules."
+    },
+    {
+      "path": "DECISIONS.md",
+      "disposition": "retain_history",
+      "reason": "Preserve historical version/decision evidence."
+    },
+    {
+      "path": "README.md",
+      "disposition": "centralized",
+      "reason": "Retain unique content; centralize normative test rules."
+    },
+    {
+      "path": "ROADMAP.md",
+      "disposition": "centralized",
+      "reason": "Retain unique content; centralize normative test rules."
+    },
+    {
+      "path": "docs/DATABASE.md",
+      "disposition": "retain_generated",
+      "reason": "Generator output; no manual edit."
+    },
+    {
+      "path": "docs/PRAKTIJKTESTS.md",
+      "disposition": "retain_practice",
+      "reason": "Retain distinct design, evidence, practice or user scope; no proven redundant complete file."
+    },
+    {
+      "path": "docs/SERVER.md",
+      "disposition": "retain_contract",
+      "reason": "Retain distinct design, evidence, practice or user scope; no proven redundant complete file."
+    },
+    {
+      "path": "docs/manuals/README.md",
+      "disposition": "retain_user",
+      "reason": "Retain distinct design, evidence, practice or user scope; no proven redundant complete file."
+    },
+    {
+      "path": "docs/manuals/engineering-approver.md",
+      "disposition": "retain_user",
+      "reason": "Retain distinct design, evidence, practice or user scope; no proven redundant complete file."
+    },
+    {
+      "path": "docs/manuals/gedeeld/begrippen.md",
+      "disposition": "retain_user",
+      "reason": "Retain distinct design, evidence, practice or user scope; no proven redundant complete file."
+    },
+    {
+      "path": "docs/manuals/gedeeld/werken-in-het-mes.md",
+      "disposition": "retain_user",
+      "reason": "Retain distinct design, evidence, practice or user scope; no proven redundant complete file."
+    },
+    {
+      "path": "docs/manuals/maintenance-technician.md",
+      "disposition": "retain_user",
+      "reason": "Retain distinct design, evidence, practice or user scope; no proven redundant complete file."
+    },
+    {
+      "path": "docs/manuals/process-engineer.md",
+      "disposition": "retain_user",
+      "reason": "Retain distinct design, evidence, practice or user scope; no proven redundant complete file."
+    },
+    {
+      "path": "docs/manuals/production-planner.md",
+      "disposition": "retain_user",
+      "reason": "Retain distinct design, evidence, practice or user scope; no proven redundant complete file."
+    },
+    {
+      "path": "docs/mes/ACCEPTANCE-CRITERIA.md",
+      "disposition": "retain_contract",
+      "reason": "Retain distinct design, evidence, practice or user scope; no proven redundant complete file."
+    },
+    {
+      "path": "docs/mes/BLUEPRINT.md",
+      "disposition": "retain_contract",
+      "reason": "Retain distinct design, evidence, practice or user scope; no proven redundant complete file."
+    },
+    {
+      "path": "docs/mes/CONTROL-RECIPE-EXECUTION.md",
+      "disposition": "retain_contract",
+      "reason": "Retain distinct design, evidence, practice or user scope; no proven redundant complete file."
+    },
+    {
+      "path": "docs/mes/DATA-MODEL.md",
+      "disposition": "retain_contract",
+      "reason": "Retain distinct design, evidence, practice or user scope; no proven redundant complete file."
+    },
+    {
+      "path": "docs/mes/ISA-CONFORMANCE.md",
+      "disposition": "retain_contract",
+      "reason": "Retain distinct design, evidence, practice or user scope; no proven redundant complete file."
+    },
+    {
+      "path": "docs/mes/MBR-EBR-DESIGN.md",
+      "disposition": "retain_contract",
+      "reason": "Retain distinct design, evidence, practice or user scope; no proven redundant complete file."
+    },
+    {
+      "path": "docs/mes/MIGRATION-STRATEGY.md",
+      "disposition": "retain_contract",
+      "reason": "Retain distinct design, evidence, practice or user scope; no proven redundant complete file."
+    },
+    {
+      "path": "docs/mes/PLANNING-DISPATCHING.md",
+      "disposition": "retain_contract",
+      "reason": "Retain distinct design, evidence, practice or user scope; no proven redundant complete file."
+    },
+    {
+      "path": "docs/mes/RESOURCE-MANAGEMENT.md",
+      "disposition": "retain_contract",
+      "reason": "Retain distinct design, evidence, practice or user scope; no proven redundant complete file."
+    },
+    {
+      "path": "docs/mes/ROLES-AND-PROCESSES.md",
+      "disposition": "retain_contract",
+      "reason": "Retain distinct design, evidence, practice or user scope; no proven redundant complete file."
+    },
+    {
+      "path": "docs/mes/TERMINOLOGY.md",
+      "disposition": "retain_contract",
+      "reason": "Retain distinct design, evidence, practice or user scope; no proven redundant complete file."
+    },
+    {
+      "path": "docs/mes/TESTDATA.md",
+      "disposition": "centralized",
+      "reason": "Retain unique content; centralize normative test rules."
+    },
+    {
+      "path": "docs/mes/VISUAL-STYLE.md",
+      "disposition": "retain_contract",
+      "reason": "Retain distinct design, evidence, practice or user scope; no proven redundant complete file."
+    },
+    {
+      "path": "docs/mes/WP5-ATTEMPT-CALL-SITES.md",
+      "disposition": "retain_contract",
+      "reason": "Retain distinct design, evidence, practice or user scope; no proven redundant complete file."
+    },
+    {
+      "path": "docs/mes/WP5-ROUTE-LOT-MATERIAL.md",
+      "disposition": "retain_contract",
+      "reason": "Retain distinct design, evidence, practice or user scope; no proven redundant complete file."
+    },
+    {
+      "path": "docs/project/DATABASE-CATALOG.md",
+      "disposition": "retain_contract",
+      "reason": "Retain distinct design, evidence, practice or user scope; no proven redundant complete file."
+    },
+    {
+      "path": "docs/project/HARMONIZATION.md",
+      "disposition": "retain_evidence",
+      "reason": "Retain distinct design, evidence, practice or user scope; no proven redundant complete file."
+    },
+    {
+      "path": "docs/project/TEST-STRATEGY.md",
+      "disposition": "normative",
+      "reason": "Single normative test procedure."
+    },
+    {
+      "path": "docs/project/WORKFLOW.md",
+      "disposition": "centralized",
+      "reason": "Retain unique content; centralize normative test rules."
+    },
+    {
+      "path": "tools/pakket/README.md",
+      "disposition": "retain_user",
+      "reason": "Retain distinct design, evidence, practice or user scope; no proven redundant complete file."
+    }
+  ],
+  "tests": [
+    {
+      "path": "api/test/api.test.ts",
+      "group": "API-INTEGRATION",
+      "disposition": "retain",
+      "fixture": "Limited application role and separate owner setup."
+    },
+    {
+      "path": "api/test/authorization.test.ts",
+      "group": "API-UNIT",
+      "disposition": "retain",
+      "fixture": "Independent source/unit/build checks; exact runtime required for acceptance."
+    },
+    {
+      "path": "api/test/regelkaart.test.ts",
+      "group": "API-UNIT",
+      "disposition": "retain",
+      "fixture": "Independent source/unit/build checks; exact runtime required for acceptance."
+    },
+    {
+      "path": "invoer/e2e/flow.mjs",
+      "group": "UI-E2E",
+      "disposition": "retain",
+      "fixture": "Shared screen runner/fixture and lifecycle; fresh/reset as applicable."
+    },
+    {
+      "path": "invoer/e2e/offline-rechten.mjs",
+      "group": "UI-BUILD",
+      "disposition": "retain",
+      "fixture": "Independent source/unit/build checks; exact runtime required for acceptance."
+    },
+    {
+      "path": "portaal/e2e/beheer.mjs",
+      "group": "UI-E2E",
+      "disposition": "retain",
+      "fixture": "Shared screen runner/fixture and lifecycle; fresh/reset as applicable."
+    },
+    {
+      "path": "portaal/e2e/certificaat.mjs",
+      "group": "UI-E2E",
+      "disposition": "retain",
+      "fixture": "Shared screen runner/fixture and lifecycle; fresh/reset as applicable."
+    },
+    {
+      "path": "portaal/e2e/demo.mjs",
+      "group": "UI-E2E",
+      "disposition": "retain",
+      "fixture": "Shared screen runner/fixture and lifecycle; fresh/reset as applicable."
+    },
+    {
+      "path": "portaal/e2e/engineering.mjs",
+      "group": "UI-E2E",
+      "disposition": "retain",
+      "fixture": "Shared screen runner/fixture and lifecycle; fresh/reset as applicable."
+    },
+    {
+      "path": "portaal/e2e/excel.mjs",
+      "group": "UI-E2E",
+      "disposition": "retain",
+      "fixture": "Shared screen runner/fixture and lifecycle; fresh/reset as applicable."
+    },
+    {
+      "path": "portaal/e2e/formaten.mjs",
+      "group": "UI-E2E",
+      "disposition": "retain",
+      "fixture": "Shared screen runner/fixture and lifecycle; fresh/reset as applicable."
+    },
+    {
+      "path": "portaal/e2e/grondstoffen.mjs",
+      "group": "UI-E2E",
+      "disposition": "retain",
+      "fixture": "Shared screen runner/fixture and lifecycle; fresh/reset as applicable."
+    },
+    {
+      "path": "portaal/e2e/hulp.mjs",
+      "group": "UI-E2E",
+      "disposition": "retain",
+      "fixture": "Shared screen runner/fixture and lifecycle; fresh/reset as applicable."
+    },
+    {
+      "path": "portaal/e2e/meldingen.mjs",
+      "group": "UI-E2E",
+      "disposition": "retain",
+      "fixture": "Shared screen runner/fixture and lifecycle; fresh/reset as applicable."
+    },
+    {
+      "path": "portaal/e2e/nalevering.mjs",
+      "group": "UI-E2E",
+      "disposition": "retain",
+      "fixture": "Shared screen runner/fixture and lifecycle; fresh/reset as applicable."
+    },
+    {
+      "path": "portaal/e2e/planning.mjs",
+      "group": "UI-E2E",
+      "disposition": "retain",
+      "fixture": "Shared screen runner/fixture and lifecycle; fresh/reset as applicable."
+    },
+    {
+      "path": "portaal/e2e/portaal.mjs",
+      "group": "UI-E2E",
+      "disposition": "retain",
+      "fixture": "Shared screen runner/fixture and lifecycle; fresh/reset as applicable."
+    },
+    {
+      "path": "portaal/e2e/productie.mjs",
+      "group": "UI-E2E",
+      "disposition": "retain",
+      "fixture": "Shared screen runner/fixture and lifecycle; fresh/reset as applicable."
+    },
+    {
+      "path": "portaal/e2e/regelkaarten.mjs",
+      "group": "UI-E2E",
+      "disposition": "retain",
+      "fixture": "Shared screen runner/fixture and lifecycle; fresh/reset as applicable."
+    },
+    {
+      "path": "portaal/e2e/sjabloon.mjs",
+      "group": "UI-E2E",
+      "disposition": "retain",
+      "fixture": "Shared screen runner/fixture and lifecycle; fresh/reset as applicable."
+    },
+    {
+      "path": "portaal/e2e/specificaties.mjs",
+      "group": "UI-E2E",
+      "disposition": "retain",
+      "fixture": "Shared screen runner/fixture and lifecycle; fresh/reset as applicable."
+    },
+    {
+      "path": "portaal/e2e/wandscherm.mjs",
+      "group": "UI-E2E",
+      "disposition": "retain",
+      "fixture": "Shared screen runner/fixture and lifecycle; fresh/reset as applicable."
+    },
+    {
+      "path": "tests/ci-evidence.test.mjs",
+      "group": "CI-POLICY",
+      "disposition": "retain",
+      "fixture": "Independent source/unit/build checks; exact runtime required for acceptance."
+    },
+    {
+      "path": "tests/db_authorization_group.py",
+      "group": "DB-AUTHORIZATION",
+      "disposition": "retain",
+      "fixture": "Exclusive fictitious cluster; cumulative fixtures; full default."
+    },
+    {
+      "path": "tests/db_production_fixture.py",
+      "group": "DB-BATCH-LOT",
+      "disposition": "retain",
+      "fixture": "Exclusive fictitious cluster; cumulative fixtures; full default."
+    },
+    {
+      "path": "tests/db_security_group.py",
+      "group": "DB-SECURITY",
+      "disposition": "retain",
+      "fixture": "Exclusive fictitious cluster; cumulative fixtures; full default."
+    },
+    {
+      "path": "tests/db_stabilization_group.py",
+      "group": "DB-REGRESSION",
+      "disposition": "retain",
+      "fixture": "Exclusive fictitious cluster; cumulative fixtures; full default."
+    },
+    {
+      "path": "tests/fixtures/scherm_grants.sql",
+      "group": "UI-E2E",
+      "disposition": "retain",
+      "fixture": "Shared screen runner/fixture and lifecycle; fresh/reset as applicable."
+    },
+    {
+      "path": "tests/phase2-source-manifest.test.mjs",
+      "group": "TOOLS",
+      "disposition": "retain",
+      "fixture": "Tool-specific fixtures, historical git inputs and isolated/serialized database where applicable."
+    },
+    {
+      "path": "tests/portal-navigation.mjs",
+      "group": "UI-E2E",
+      "disposition": "retain",
+      "fixture": "Shared screen runner/fixture and lifecycle; fresh/reset as applicable."
+    },
+    {
+      "path": "tests/roadmap-render.mjs",
+      "group": "DIAGRAM",
+      "disposition": "retain",
+      "fixture": "Schema/derived evidence; isolated DB if required."
+    },
+    {
+      "path": "tests/rotatie.test.mjs",
+      "group": "TOOLS",
+      "disposition": "retain",
+      "fixture": "Tool-specific fixtures, historical git inputs and isolated/serialized database where applicable."
+    },
+    {
+      "path": "tests/screen-api-lifecycle.mjs",
+      "group": "UI-E2E",
+      "disposition": "retain",
+      "fixture": "Shared screen runner/fixture and lifecycle; fresh/reset as applicable."
+    },
+    {
+      "path": "tests/screen-formats.mjs",
+      "group": "UI-E2E",
+      "disposition": "retain",
+      "fixture": "Shared screen runner/fixture and lifecycle; fresh/reset as applicable."
+    },
+    {
+      "path": "tests/security-tools.test.mjs",
+      "group": "TOOLS",
+      "disposition": "retain",
+      "fixture": "Tool-specific fixtures, historical git inputs and isolated/serialized database where applicable."
+    },
+    {
+      "path": "tests/technical-diagrams-render.mjs",
+      "group": "DIAGRAM",
+      "disposition": "retain",
+      "fixture": "Schema/derived evidence; isolated DB if required."
+    },
+    {
+      "path": "tests/test-impact.test.mjs",
+      "group": "CI-POLICY",
+      "disposition": "retain",
+      "fixture": "Independent source/unit/build checks; exact runtime required for acceptance."
+    },
+    {
+      "path": "tests/test_contract_inventory.py",
+      "group": "CATALOG-AUDIT",
+      "disposition": "retain",
+      "fixture": "Read-only disposable catalog evidence and isolated units."
+    },
+    {
+      "path": "tests/test_database_catalog.py",
+      "group": "CATALOG-AUDIT",
+      "disposition": "retain",
+      "fixture": "Read-only disposable catalog evidence and isolated units."
+    },
+    {
+      "path": "tests/test_db_group_contract.py",
+      "group": "CI-POLICY",
+      "disposition": "retain",
+      "fixture": "Independent source/unit/build checks; exact runtime required for acceptance."
+    },
+    {
+      "path": "tests/test_diagram_style.py",
+      "group": "DIAGRAM",
+      "disposition": "retain",
+      "fixture": "Schema/derived evidence; isolated DB if required."
+    },
+    {
+      "path": "tests/test_harmonization_check.py",
+      "group": "CI-POLICY",
+      "disposition": "retain",
+      "fixture": "Independent source/unit/build checks; exact runtime required for acceptance."
+    },
+    {
+      "path": "tests/test_historische_upgrade.sh",
+      "group": "TOOLS",
+      "disposition": "retain",
+      "fixture": "Tool-specific fixtures, historical git inputs and isolated/serialized database where applicable."
+    },
+    {
+      "path": "tests/test_laptoppakket.sh",
+      "group": "PACKAGE",
+      "disposition": "retain",
+      "fixture": "Isolated package, fixed ports; serialize."
+    },
+    {
+      "path": "tests/test_left_accents.py",
+      "group": "UI-BUILD",
+      "disposition": "retain",
+      "fixture": "Independent source/unit/build checks; exact runtime required for acceptance."
+    },
+    {
+      "path": "tests/test_migraties.sh",
+      "group": "SCHEMA",
+      "disposition": "retain",
+      "fixture": "Schema/derived evidence; isolated DB if required."
+    },
+    {
+      "path": "tests/test_regels.py",
+      "group": "DB-REGRESSION",
+      "disposition": "retain",
+      "fixture": "Exclusive fictitious cluster; cumulative fixtures; full default."
+    },
+    {
+      "path": "tests/test_roadmap.sh",
+      "group": "DOC",
+      "disposition": "retain",
+      "fixture": "Independent source/unit/build checks; exact runtime required for acceptance."
+    },
+    {
+      "path": "tests/test_schema_generation.py",
+      "group": "SCHEMA",
+      "disposition": "retain",
+      "fixture": "Schema/derived evidence; isolated DB if required."
+    },
+    {
+      "path": "tests/test_schema_plaatje.sh",
+      "group": "DIAGRAM",
+      "disposition": "retain",
+      "fixture": "Schema/derived evidence; isolated DB if required."
+    },
+    {
+      "path": "tests/test_schema_preflight.py",
+      "group": "SCHEMA",
+      "disposition": "retain",
+      "fixture": "Schema/derived evidence; isolated DB if required."
+    },
+    {
+      "path": "tests/test_schermen.sh",
+      "group": "UI-E2E",
+      "disposition": "retain",
+      "fixture": "Shared screen runner/fixture and lifecycle; fresh/reset as applicable."
+    },
+    {
+      "path": "tests/test_source_naming_inventory.py",
+      "group": "CATALOG-AUDIT",
+      "disposition": "retain",
+      "fixture": "Read-only disposable catalog evidence and isolated units."
+    },
+    {
+      "path": "tests/test_tools.sh",
+      "group": "TOOLS",
+      "disposition": "retain",
+      "fixture": "Tool-specific fixtures, historical git inputs and isolated/serialized database where applicable."
+    },
+    {
+      "path": "tests/test_visual_style.py",
+      "group": "UI-BUILD",
+      "disposition": "retain",
+      "fixture": "Independent source/unit/build checks; exact runtime required for acceptance."
+    },
+    {
+      "path": "tests/visual-components.mjs",
+      "group": "UI-E2E",
+      "disposition": "retain",
+      "fixture": "Shared screen runner/fixture and lifecycle; fresh/reset as applicable."
+    }
+  ],
+  "workflows": [
+    {
+      "path": ".github/workflows/diagrammen.yml",
+      "disposition": "retain",
+      "reason": "Existing independent validation/distribution policy; no job deletion."
+    },
+    {
+      "path": ".github/workflows/documentatie.yml",
+      "disposition": "retain",
+      "reason": "Existing independent validation/distribution policy; no job deletion."
+    },
+    {
+      "path": ".github/workflows/laptoppakket.yml",
+      "disposition": "retain",
+      "reason": "Existing independent validation/distribution policy; no job deletion."
+    },
+    {
+      "path": ".github/workflows/release.yml",
+      "disposition": "retain",
+      "reason": "Existing independent validation/distribution policy; no job deletion."
+    },
+    {
+      "path": ".github/workflows/tests.yml",
+      "disposition": "retain",
+      "reason": "Existing independent validation/distribution policy; no job deletion."
+    },
+    {
+      "path": ".github/workflows/windows-acceptance-4-6.yml",
+      "disposition": "retain",
+      "reason": "Existing independent validation/distribution policy; no job deletion."
+    }
+  ],
+  "sql_evidence": {
+    "baseline": {
+      "head": "88487ede1e5a9ebca09930a6a83c4bf2d84e515e",
+      "run": 46966069960,
+      "job": 143767522058
+    },
+    "modular": {
+      "head": "36f59e29db74ceceaf3bfad8288cdb506cae5c78",
+      "run": 46990115016,
+      "job": 143854574999
+    },
+    "ordered_labels": 2834,
+    "unique_labels": 2815,
+    "comparison": "exact_ordered_labels_match",
+    "regression_exemption": false
+  },
+  "limitations": "Per-file inventory, not paragraph or full coverage proof. Group assignments not independent fixture proof."
+}

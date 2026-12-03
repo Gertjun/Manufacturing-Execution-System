@@ -57,7 +57,7 @@ concurrency:
 jobs:
   schema-preflight:
     name: Snelle schemavoorcontrole
-    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.action == 'labeled' && (github.event.label.name == 'database-baseline' || github.event.label.name == 'acceptatie-test' || github.event.label.name == 'laptop-security'))
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.action == 'labeled' && (github.event.label.name == 'database-baseline' || github.event.label.name == 'acceptatie-test' || github.event.label.name == 'laptop-security' || github.event.label.name == 'db-security-test' || github.event.label.name == 'db-authorization-test' || github.event.label.name == 'db-batch-lot-test' || github.event.label.name == 'db-master-recipe-test' || github.event.label.name == 'db-resources-test' || github.event.label.name == 'db-planning-release-test' || github.event.label.name == 'db-control-execution-test' || github.event.label.name == 'db-full-regression-test'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -116,10 +116,31 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22
-      - run: node --test tests/ci-evidence.test.mjs
+      - run: node --test tests/ci-evidence.test.mjs tests/test-impact.test.mjs
+      - run: python3 tests/test_db_group_contract.py
+      - run: python3 -m unittest discover -s tests -p test_harmonization_check.py
+      - name: A-G inventaris en shadow-impact (geen selectie)
+        env:
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/mes-harmonization"
+          node tools/test-impact.mjs --git-diff "$BASE" "$HEAD" > "$RUNNER_TEMP/mes-harmonization/shadow-impact.json"
+          python3 tools/harmonization_check.py --base "$BASE" --head "$HEAD" --output "$RUNNER_TEMP/mes-harmonization"
+          tests/test_roadmap.sh
+          git diff --exit-code
+      - name: Bewijs bewaren
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mes-harmonization-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/mes-harmonization
+          if-no-files-found: warn
+          retention-days: 30
   compatibility:
     name: Node.js 22-compatibiliteit
     needs: [verificatie, pr-bewijs]
@@ -154,7 +175,9 @@ jobs:
             invoer/package-lock.json
             portaal/package-lock.json
       - name: CI-bewijsbeleid testen
-        run: node --test tests/ci-evidence.test.mjs
+        run: |
+          node --test tests/ci-evidence.test.mjs tests/test-impact.test.mjs
+          python3 tests/test_db_group_contract.py
       - name: Versienummer overal gelijk
         run: |
           V="$(cat VERSIE)"
@@ -505,6 +528,49 @@ jobs:
             echo '::endgroup::'
           done
 
+  db-security-target:
+    name: Gerichte databasegroep (ontwikkelbewijs)
+    needs: [schema-preflight]
+    if: always() && needs.schema-preflight.result == 'success' && github.event_name == 'pull_request' && github.event.action == 'labeled' && (github.event.label.name == 'db-security-test' || github.event.label.name == 'db-authorization-test' || github.event.label.name == 'db-batch-lot-test' || github.event.label.name == 'db-master-recipe-test' || github.event.label.name == 'db-resources-test' || github.event.label.name == 'db-planning-release-test' || github.event.label.name == 'db-control-execution-test' || github.event.label.name == 'db-full-regression-test')
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: batchgui
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - name: Head, base en tree vastleggen
+        env:
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$HEAD"
+          git merge-base --is-ancestor "$BASE" HEAD
+          git rev-parse 'HEAD^{tree}'
+      - name: Broncontract en selectiebeleid
+        run: |
+          python3 tests/test_db_group_contract.py
+          node --test tests/test-impact.test.mjs tests/ci-evidence.test.mjs
+      - name: PostgreSQL en Python
+        run: |
+          python3 --version
+          python3 -m pip install --quiet "psycopg[binary]"
+          python3 -c 'import psycopg; print(psycopg.__version__); print(psycopg.connect("host=localhost port=5432 user=postgres dbname=batchgui").info.server_version)'
+      - name: Gerichte databasegroep op exclusieve fictieve cluster
+        env:
+          GROUP: ${{ github.event.label.name == 'db-full-regression-test' && 'full' || github.event.label.name == 'db-control-execution-test' && 'db-control-execution' || github.event.label.name == 'db-planning-release-test' && 'db-planning-release' || github.event.label.name == 'db-resources-test' && 'db-resources' || github.event.label.name == 'db-master-recipe-test' && 'db-master-recipe' || github.event.label.name == 'db-batch-lot-test' && 'db-batch-lot' || github.event.label.name == 'db-authorization-test' && 'db-authorization' || 'db-security' }}
+        run: |
+          python3 tests/test_regels.py "host=localhost port=5432 user=postgres dbname=batchgui" --group "$GROUP"
+
   database-baseline:
     name: Gerichte PostgreSQL-baseline (D100)
     needs: [pr-bewijs, schema-preflight]
@@ -616,12 +682,14 @@ jobs:
           pg_restore --version
           sh tests/test_tools.sh
           sh tests/test_historische_upgrade.sh
-      - name: API typecheck en autorisatiemodule
+      - name: API typecheck
         if: always() && steps.npm.outcome == 'success'
         working-directory: api
-        run: |
-          npm run typecheck
-          npx --no-install tsx --test test/authorization.test.ts
+        run: npm run typecheck
+      - name: Autorisatiemodule bij niet-uitvoerbare API-suite
+        if: always() && steps.npm.outcome == 'success' && steps.schema.outcome != 'success'
+        working-directory: api
+        run: npm run test:authorization
       - name: API-regressies met beperkte rechten
         if: always() && steps.npm.outcome == 'success' && steps.schema.outcome == 'success'
         working-directory: api
@@ -684,3 +752,50 @@ jobs:
           npm ci --prefix portaal --no-audit --no-fund
       - name: Laptoppakket — SCRAM, upgrade en herstel (Linux)
         run: tests/test_laptoppakket.sh
+
+  database-catalog-audit:
+    name: Databasecatalogus en afhankelijkheidsbewijs
+    if: github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name == 'database-catalog-audit'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - name: Catalogusvoorcontrole
+        run: |
+          python3 tests/test_schema_generation.py
+          python3 tests/test_schema_preflight.py
+          python3 tools/schema_preflight.py
+          python3 -m pip install --quiet 'psycopg[binary]' 'Pygments==2.19.2'
+          python3 -m py_compile tools/source_naming_inventory.py tools/database_catalog.py tools/database_integrity.py tools/fixture_evidence.py tools/routine_dependencies.py tools/contract_inventory.py tools/naming_inventory.py
+          python3 -m unittest discover -s tests -p test_database_catalog.py
+          python3 -m unittest discover -s tests -p test_contract_inventory.py
+          python3 -m unittest discover -s tests -p test_source_naming_inventory.py
+      - name: Catalogus en fictieve recordintegriteit
+        run: python3 tools/database_catalog.py --output "$RUNNER_TEMP/mes-catalog-evidence"
+      - name: Node.js 22 instellen voor OpenAPI-inventarisatie
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+      - name: OpenAPI genereren buiten de checkout
+        run: |
+          npm ci --prefix api --no-audit --no-fund
+          cd "$RUNNER_TEMP"
+          "$GITHUB_WORKSPACE/api/node_modules/.bin/tsx" "$GITHUB_WORKSPACE/api/src/openapi.ts"
+      - name: API- en duurzame opslagcontracten inventariseren
+        run: |
+          python3 tools/contract_inventory.py --catalog "$RUNNER_TEMP/mes-catalog-evidence/mes_catalog_clean.json" --openapi "$RUNNER_TEMP/openapi.json" --output "$RUNNER_TEMP/mes-catalog-evidence"
+          python3 tools/source_naming_inventory.py --output "$RUNNER_TEMP/mes-catalog-evidence"
+          git diff --exit-code
+      - name: Bewijs bewaren
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mes-database-catalog-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/mes-catalog-evidence
+          if-no-files-found: warn
+          retention-days: 30

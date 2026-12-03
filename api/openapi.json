@@ -15305,6 +15305,14 @@
                     "type": "string",
                     "pattern": "^L-[0-9]{4}-[0-9]{4}$",
                     "example": "L-2026-0042"
+                  },
+                  "control_recipe_revisie_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "control_recipe_stap_id": {
+                    "type": "string",
+                    "format": "uuid"
                   }
                 }
               }
@@ -15844,6 +15852,22 @@
                             },
                             "actuele_revisie": {
                               "type": "integer"
+                            },
+                            "receptfase": {
+                              "type": "object",
+                              "required": [
+                                "element_code",
+                                "element_name"
+                              ],
+                              "properties": {
+                                "element_code": {
+                                  "type": "string"
+                                },
+                                "element_name": {
+                                  "type": "string"
+                                }
+                              },
+                              "nullable": true
                             },
                             "instructies": {
                               "type": "array",
@@ -16455,6 +16479,22 @@
                             },
                             "actuele_revisie": {
                               "type": "integer"
+                            },
+                            "receptfase": {
+                              "type": "object",
+                              "required": [
+                                "element_code",
+                                "element_name"
+                              ],
+                              "properties": {
+                                "element_code": {
+                                  "type": "string"
+                                },
+                                "element_name": {
+                                  "type": "string"
+                                }
+                              },
+                              "nullable": true
                             },
                             "instructies": {
                               "type": "array",
@@ -17277,6 +17317,22 @@
                             "actuele_revisie": {
                               "type": "integer"
                             },
+                            "receptfase": {
+                              "type": "object",
+                              "required": [
+                                "element_code",
+                                "element_name"
+                              ],
+                              "properties": {
+                                "element_code": {
+                                  "type": "string"
+                                },
+                                "element_name": {
+                                  "type": "string"
+                                }
+                              },
+                              "nullable": true
+                            },
                             "instructies": {
                               "type": "array",
                               "items": {
@@ -17951,6 +18007,22 @@
                             "actuele_revisie": {
                               "type": "integer"
                             },
+                            "receptfase": {
+                              "type": "object",
+                              "required": [
+                                "element_code",
+                                "element_name"
+                              ],
+                              "properties": {
+                                "element_code": {
+                                  "type": "string"
+                                },
+                                "element_name": {
+                                  "type": "string"
+                                }
+                              },
+                              "nullable": true
+                            },
                             "instructies": {
                               "type": "array",
                               "items": {
@@ -18581,6 +18653,22 @@
                             },
                             "actuele_revisie": {
                               "type": "integer"
+                            },
+                            "receptfase": {
+                              "type": "object",
+                              "required": [
+                                "element_code",
+                                "element_name"
+                              ],
+                              "properties": {
+                                "element_code": {
+                                  "type": "string"
+                                },
+                                "element_name": {
+                                  "type": "string"
+                                }
+                              },
+                              "nullable": true
                             },
                             "instructies": {
                               "type": "array",
@@ -19244,6 +19332,22 @@
                             },
                             "actuele_revisie": {
                               "type": "integer"
+                            },
+                            "receptfase": {
+                              "type": "object",
+                              "required": [
+                                "element_code",
+                                "element_name"
+                              ],
+                              "properties": {
+                                "element_code": {
+                                  "type": "string"
+                                },
+                                "element_name": {
+                                  "type": "string"
+                                }
+                              },
+                              "nullable": true
                             },
                             "instructies": {
                               "type": "array",
@@ -19923,6 +20027,22 @@
                             "actuele_revisie": {
                               "type": "integer"
                             },
+                            "receptfase": {
+                              "type": "object",
+                              "required": [
+                                "element_code",
+                                "element_name"
+                              ],
+                              "properties": {
+                                "element_code": {
+                                  "type": "string"
+                                },
+                                "element_name": {
+                                  "type": "string"
+                                }
+                              },
+                              "nullable": true
+                            },
                             "instructies": {
                               "type": "array",
                               "items": {
@@ -20597,6 +20717,22 @@
                             "actuele_revisie": {
                               "type": "integer"
                             },
+                            "receptfase": {
+                              "type": "object",
+                              "required": [
+                                "element_code",
+                                "element_name"
+                              ],
+                              "properties": {
+                                "element_code": {
+                                  "type": "string"
+                                },
+                                "element_name": {
+                                  "type": "string"
+                                }
+                              },
+                              "nullable": true
+                            },
                             "instructies": {
                               "type": "array",
                               "items": {
@@ -21267,6 +21403,22 @@
                             },
                             "actuele_revisie": {
                               "type": "integer"
+                            },
+                            "receptfase": {
+                              "type": "object",
+                              "required": [
+                                "element_code",
+                                "element_name"
+                              ],
+                              "properties": {
+                                "element_code": {
+                                  "type": "string"
+                                },
+                                "element_name": {
+                                  "type": "string"
+                                }
+                              },
+                              "nullable": true
                             },
                             "instructies": {
                               "type": "array",
@@ -21981,6 +22133,22 @@
                                 "actuele_revisie": {
                                   "type": "integer"
                                 },
+                                "receptfase": {
+                                  "type": "object",
+                                  "required": [
+                                    "element_code",
+                                    "element_name"
+                                  ],
+                                  "properties": {
+                                    "element_code": {
+                                      "type": "string"
+                                    },
+                                    "element_name": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "nullable": true
+                                },
                                 "instructies": {
                                   "type": "array",
                                   "items": {
@@ -22685,6 +22853,22 @@
                                 "actuele_revisie": {
                                   "type": "integer"
                                 },
+                                "receptfase": {
+                                  "type": "object",
+                                  "required": [
+                                    "element_code",
+                                    "element_name"
+                                  ],
+                                  "properties": {
+                                    "element_code": {
+                                      "type": "string"
+                                    },
+                                    "element_name": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "nullable": true
+                                },
                                 "instructies": {
                                   "type": "array",
                                   "items": {
@@ -23331,6 +23515,22 @@
                                 },
                                 "actuele_revisie": {
                                   "type": "integer"
+                                },
+                                "receptfase": {
+                                  "type": "object",
+                                  "required": [
+                                    "element_code",
+                                    "element_name"
+                                  ],
+                                  "properties": {
+                                    "element_code": {
+                                      "type": "string"
+                                    },
+                                    "element_name": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "nullable": true
                                 },
                                 "instructies": {
                                   "type": "array",
@@ -24277,6 +24477,22 @@
                             },
                             "actuele_revisie": {
                               "type": "integer"
+                            },
+                            "receptfase": {
+                              "type": "object",
+                              "required": [
+                                "element_code",
+                                "element_name"
+                              ],
+                              "properties": {
+                                "element_code": {
+                                  "type": "string"
+                                },
+                                "element_name": {
+                                  "type": "string"
+                                }
+                              },
+                              "nullable": true
                             },
                             "instructies": {
                               "type": "array",
@@ -30924,6 +31140,22 @@
                             "actuele_revisie": {
                               "type": "integer"
                             },
+                            "receptfase": {
+                              "type": "object",
+                              "required": [
+                                "element_code",
+                                "element_name"
+                              ],
+                              "properties": {
+                                "element_code": {
+                                  "type": "string"
+                                },
+                                "element_name": {
+                                  "type": "string"
+                                }
+                              },
+                              "nullable": true
+                            },
                             "instructies": {
                               "type": "array",
                               "items": {
@@ -31717,6 +31949,22 @@
                             },
                             "actuele_revisie": {
                               "type": "integer"
+                            },
+                            "receptfase": {
+                              "type": "object",
+                              "required": [
+                                "element_code",
+                                "element_name"
+                              ],
+                              "properties": {
+                                "element_code": {
+                                  "type": "string"
+                                },
+                                "element_name": {
+                                  "type": "string"
+                                }
+                              },
+                              "nullable": true
                             },
                             "instructies": {
                               "type": "array",
@@ -33103,6 +33351,22 @@
                             },
                             "actuele_revisie": {
                               "type": "integer"
+                            },
+                            "receptfase": {
+                              "type": "object",
+                              "required": [
+                                "element_code",
+                                "element_name"
+                              ],
+                              "properties": {
+                                "element_code": {
+                                  "type": "string"
+                                },
+                                "element_name": {
+                                  "type": "string"
+                                }
+                              },
+                              "nullable": true
                             },
                             "instructies": {
                               "type": "array",

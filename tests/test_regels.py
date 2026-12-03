@@ -3,14 +3,21 @@
 Gebruik:  python3 tests/test_regels.py "host=/tmp port=5433 user=postgres dbname=batchgui"
 Het script laadt schema.sql, seed_config.sql en seed_accounts_demo.sql opnieuw, dus de database wordt leeggemaakt.
 """
+import argparse
 import pathlib
 import sys
+
+from db_security_group import run_db_security
+from db_authorization_group import run_db_authorization
+from db_production_fixture import production_fixture
+from db_stabilization_group import run_db_stabilization
 
 import datetime as dt
 import psycopg
 from psycopg.types.json import Json
 
-DSN = sys.argv[1] if len(sys.argv) > 1 else "host=/tmp port=5433 user=postgres dbname=batchgui"
+DEFAULT_DSN = "host=/tmp port=5433 user=postgres dbname=batchgui"
+DSN = DEFAULT_DSN
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 resultaten = []
@@ -21,7 +28,10 @@ def check(naam, ok, detail=""):
     print(("  OK   " if ok else "  FOUT ") + naam + (f"  [{detail}]" if detail and not ok else ""))
 
 
-def main():
+def main(group="full"):
+    if group not in ("full", "db-security", "db-authorization", "db-batch-lot", "db-master-recipe", "db-resources", "db-planning-release", "db-control-execution"):
+        raise ValueError("Unknown database regression group")
+    resultaten.clear()
     with psycopg.connect(DSN, autocommit=True) as c:
         c.execute((ROOT / "db/schema.sql").read_text())
         c.execute((ROOT / "db/seed_config.sql").read_text())
@@ -58,657 +68,18 @@ def main():
         check(naam, False, "geen foutmelding")
 
     con.execute((ROOT / "db/rechten.sql").read_text())
-    print("\nD100 technische rollidmaatschappen")
+    run_db_security(con, one, val, faalt, check, ROOT)
     rechten_sql = (ROOT / "db/rechten.sql").read_text()
-    # Gebruik de bestaande voorgedefinieerde rol zonder objecten of gegevens te wijzigen.
-    for login in ("mes_app", "mes_security_channel"):
-        con.execute(f"GRANT pg_read_all_data TO {login}")
-        try:
-            faalt(f"D100 {login}: ongewenst rollidmaatschap geweigerd",
-                  rechten_sql, bevat="Onveilige technische MES-databaserol")
-            check(f"D100 {login}: afwijking niet stilzwijgend verwijderd",
-                  val("SELECT pg_has_role(%s,'pg_read_all_data','MEMBER')", (login,)))
-        finally:
-            con.execute(f"REVOKE pg_read_all_data FROM {login}")
-    con.execute("ALTER ROLE mes_security_channel LOGIN")
-    try:
-        faalt("D100 securitykanaal mag geen login zijn", rechten_sql,
-              bevat="Onveilige technische MES-databaserol")
-    finally:
-        con.execute("ALTER ROLE mes_security_channel NOLOGIN")
-    con.execute(rechten_sql)
-    check("D100 beperkte technische rollen geaccepteerd", True)
-    print("\nD100 vertrouwd public-schema")
-    con.execute("GRANT CREATE ON SCHEMA public TO PUBLIC")
-    try:
-        faalt("D100 public CREATE voor iedereen geweigerd", rechten_sql,
-              bevat="Onvertrouwd public-schema")
-    finally:
-        con.execute("REVOKE CREATE ON SCHEMA public FROM PUBLIC")
-    con.execute(rechten_sql)
-    check("D100 vertrouwd public-schema geaccepteerd", True)
-    print("\nD100 effectieve SECURITY DEFINER-eigenschappen")
-    check("D100 alle definerfuncties hebben vertrouwd zoekpad",
-          val("""SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
-                 WHERE n.nspname='fabriek' AND p.prosecdef AND NOT EXISTS
-                 (SELECT 1 FROM unnest(coalesce(p.proconfig,ARRAY[]::text[])) c
-                  WHERE replace(c,' ','') IN ('search_path=pg_catalog,fabriek,pg_temp',
-                                              'search_path=pg_catalog,fabriek,public,pg_temp'))""")==0)
-    check("D100 alle definerfuncties eigendom van schema-eigenaar",
-          val("""SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
-                 WHERE n.nspname='fabriek' AND p.prosecdef AND p.proowner<>n.nspowner""")==0)
-    check("D100 geen PUBLIC-uitvoering van definerfuncties",
-          val("""SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
-                 CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
-                 WHERE n.nspname='fabriek' AND p.prosecdef AND a.grantee=0 AND a.privilege_type='EXECUTE'""")==0)
-    con.execute("ALTER FUNCTION fabriek.execution_session_actor(text) SET search_path=pg_temp,fabriek")
-    try:
-        faalt("D100 rechteninstallatie weigert onveilig definerzoekpad",
-              (ROOT / "db/rechten.sql").read_text(),bevat="Onveilige SECURITY DEFINER-interface")
-    finally:
-        con.execute("ALTER FUNCTION fabriek.execution_session_actor(text) SET search_path=pg_catalog,fabriek,pg_temp")
-    con.execute((ROOT / "db/rechten.sql").read_text())
-    print("\nD100 historische functie- en schemarechten")
-    con.execute("GRANT EXECUTE ON FUNCTION fabriek.maak_herbewerking(text,text,text,uuid,uuid) TO PUBLIC")
-    con.execute("GRANT EXECUTE ON FUNCTION fabriek.authorization_channel_requests() TO mes_app WITH GRANT OPTION")
-    con.execute("GRANT EXECUTE ON FUNCTION fabriek.execution_session_login(text,text,text) TO mes_security_channel")
-    con.execute("GRANT CREATE ON SCHEMA fabriek TO PUBLIC")
-    con.execute("GRANT USAGE,CREATE ON SCHEMA fabriek TO mes_app WITH GRANT OPTION")
-    con.execute((ROOT / "db/rechten.sql").read_text())
-    con.execute((ROOT / "db/rechten.sql").read_text())
-    for login in ("mes_app","batchgui_app","mes_security_channel"):
-        if val("SELECT EXISTS(SELECT 1 FROM pg_roles WHERE rolname=%s)",(login,)):
-            check(f"D100 {login}: geen CREATE in fabriek",
-                  not val("SELECT has_schema_privilege(%s,'fabriek','CREATE')",(login,)))
-            check(f"D100 {login}: geen USAGE-delegatie",
-                  not val("SELECT has_schema_privilege(%s,'fabriek','USAGE WITH GRANT OPTION')",(login,)))
-            check(f"D100 {login}: geen functie-delegatie",
-                  val("""SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
-                         WHERE n.nspname='fabriek' AND has_function_privilege(%s,p.oid,'EXECUTE WITH GRANT OPTION')""",(login,))==0)
-            check(f"D100 {login}: oude herbewerkingsfunctie niet uitvoerbaar",
-                  not val("SELECT has_function_privilege(%s,'fabriek.maak_herbewerking(text,text,text,uuid,uuid)','EXECUTE')",(login,)))
-    check("D100 gewone runtime kan securitykanaal niet uitvoeren",
-          not val("SELECT has_function_privilege('mes_app','fabriek.authorization_channel_requests()','EXECUTE')"))
-    check("D100 securitykanaal kan runtime-login niet uitvoeren",
-          not val("SELECT has_function_privilege('mes_security_channel','fabriek.execution_session_login(text,text,text)','EXECUTE')"))
-    check("D100 exact vijf uitvoerbare securitykanaalfuncties",
-          val("""SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
-                 WHERE n.nspname='fabriek' AND has_function_privilege('mes_security_channel',p.oid,'EXECUTE')""")==5)
-    check("D100 persoonlijk gebonden security-aanvragen blijven toegankelijk",
-          val("SELECT has_function_privilege('mes_security_channel','fabriek.authorization_channel_requests()','EXECUTE')"))
-    check("D100 runtime-login blijft toegankelijk",
-          val("SELECT has_function_privilege('mes_app','fabriek.execution_session_login(text,text,text)','EXECUTE')"))
-    print("\nD100 historische tabel- en kolomgrants")
-    con.execute("GRANT UPDATE(gemeten), REFERENCES(id) ON waarde TO mes_app WITH GRANT OPTION")
-    con.execute("GRANT SELECT(proof_hash) ON execution_session TO PUBLIC")
-    con.execute("GRANT SELECT(wachtwoord_hash) ON gebruiker TO mes_security_channel")
-    con.execute("GRANT TRIGGER ON waarde TO mes_app")
-    con.execute("GRANT INSERT(role_code) ON authorization_grant TO PUBLIC")
-    con.execute((ROOT / "db/rechten.sql").read_text())
-    con.execute((ROOT / "db/rechten.sql").read_text())
-    for login in ("mes_app","batchgui_app","mes_security_channel"):
-        if val("SELECT EXISTS(SELECT 1 FROM pg_roles WHERE rolname=%s)",(login,)):
-            for tabel,kolom,recht in (("waarde","gemeten","UPDATE"),("waarde","id","REFERENCES"),
-                                       ("execution_session","proof_hash","SELECT"),
-                                       ("gebruiker","wachtwoord_hash","SELECT"),
-                                       ("authorization_grant","role_code","INSERT")):
-                check(f"D100 {login}: oude {tabel}.{kolom} {recht} ingetrokken",
-                      not val("SELECT has_column_privilege(%s,%s,%s,%s)",(login,"fabriek."+tabel,kolom,recht)))
-            check(f"D100 {login}: geen TRIGGER-rechten",
-                  val("""SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-                         WHERE n.nspname='fabriek' AND c.relkind IN ('r','p','v','m','f')
-                           AND has_table_privilege(%s,c.oid,'TRIGGER')""",(login,))==0)
-            check(f"D100 {login}: geen UPDATE-delegatie op waarde",
-                  not val("SELECT has_column_privilege(%s,'fabriek.waarde','gemeten','UPDATE WITH GRANT OPTION')",(login,)))
-    check("D100 toegestane meetinvoer blijft mogelijk",
-          val("SELECT has_table_privilege('mes_app','fabriek.waarde','INSERT')"))
-    check("D100 begrensde accountleesinterface behouden",
-          val("SELECT has_column_privilege('mes_app','fabriek.gebruiker','gebruikersnaam','SELECT')"))
-    print("\nD24/D100 effectieve sequencerechten")
-    # Simuleer achtergebleven oude grants, inclusief PUBLIC en delegatie.
-    con.execute("GRANT SELECT,USAGE,UPDATE ON ALL SEQUENCES IN SCHEMA fabriek TO PUBLIC")
-    con.execute("GRANT SELECT,USAGE,UPDATE ON ALL SEQUENCES IN SCHEMA fabriek TO mes_app WITH GRANT OPTION")
-    con.execute((ROOT / "db/rechten.sql").read_text())
-    con.execute((ROOT / "db/rechten.sql").read_text())
-    for login in ("mes_app","batchgui_app","mes_security_channel"):
-        if val("SELECT EXISTS(SELECT 1 FROM pg_roles WHERE rolname=%s)",(login,)):
-            for recht in ("SELECT","USAGE","UPDATE"):
-                check(f"D100 {login}: geen effectief sequence-{recht}",
-                      val("""SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-                             WHERE n.nspname='fabriek' AND c.relkind='S'
-                               AND CASE WHEN c.relkind='S' THEN has_sequence_privilege(%s,c.oid,%s) ELSE false END""",(login,recht))==0)
-    con.execute("SET ROLE mes_app")
-    try:
-        faalt("D100 auditsequence niet rechtstreeks te verhogen",
-              "SELECT nextval('fabriek.config_log_id_seq')",bevat="permission denied")
-        faalt("D100 auditsequence niet rechtstreeks te wijzigen",
-              "SELECT setval('fabriek.config_log_id_seq',1)",bevat="permission denied")
-        faalt("D100 auditsequence niet rechtstreeks leesbaar",
-              "SELECT last_value FROM fabriek.config_log_id_seq",bevat="permission denied")
-    finally:
-        con.execute("RESET ROLE")
-    print("\nDatabase-uitgegeven sessiebewijs")
-    con.execute("SET ROLE mes_app")
-    try:
-        faalt("Sessieregister niet leesbaar","SELECT proof_hash FROM execution_session",bevat="permission denied")
-        faalt("Sessieregister niet schrijfbaar","UPDATE execution_session SET expires_at=now() WHERE false",bevat="permission denied")
-        faalt("Sessieregister niet direct op te ruimen","SELECT execution_session_cleanup()",bevat="permission denied")
-        check("Onbekend sessiebewijs geweigerd",val("SELECT execution_session_actor(%s)",("0"*64,)) is None)
-        check("Leeg sessiebewijs geweigerd",val("SELECT execution_session_actor(NULL)") is None)
-        faalt("Transactie zonder bewijs geweigerd","SELECT execution_transaction_actor()",bevat="Geldig persoonlijk")
-        faalt("Vervalst bewijs bindt geen transactie","SELECT execution_bind_transaction(%s,NULL)",("0"*64,),bevat="ongeldig")
-        con.execute("SELECT set_config('fabriek.execution_proof',%s,false)",("0"*64,))
-        try:
-            faalt("Zelf ingestelde GUC bewijst geen identiteit","SELECT execution_transaction_actor()",bevat="Geldig persoonlijk")
-        finally:
-            con.execute("RESET fabriek.execution_proof")
-        faalt("Directe stapregistratie geweigerd","INSERT INTO stapregistratie DEFAULT VALUES",bevat="permission denied")
-        faalt("Directe afronding geweigerd","UPDATE stapregistratie SET status='afgerond' WHERE false",bevat="permission denied")
-        faalt("Oude startfunctie eigenaar-only","SELECT start_stap(NULL,NULL,NULL,NULL,NULL,NULL)",bevat="permission denied")
-        faalt("Oude afrondfunctie eigenaar-only","SELECT rond_stap_af(NULL,NULL,NULL)",bevat="permission denied")
-        faalt("Start zonder bewijs geweigerd","SELECT execution_step_start(NULL,NULL,NULL,NULL,NULL,NULL)",bevat="Geldig persoonlijk")
-        faalt("Afronding zonder bewijs geweigerd","SELECT execution_step_complete(NULL,NULL,NULL)",bevat="Geldig persoonlijk")
-        faalt("Herbewerking zonder bewijs geweigerd","SELECT execution_step_rework(NULL,NULL,NULL,NULL,NULL,NULL)",bevat="Geldig persoonlijk")
-        faalt("Directe meetinvoer zonder bewijs geweigerd","INSERT INTO waarde DEFAULT VALUES",bevat="Geldig persoonlijk")
-        faalt("Directe grondstofinvoer zonder bewijs geweigerd","INSERT INTO grondstof_gebruik DEFAULT VALUES",bevat="Geldig persoonlijk")
-        faalt("Direct conflict zonder bewijs geweigerd","INSERT INTO invoerconflict DEFAULT VALUES",bevat="Geldig persoonlijk")
-        faalt("Direct conflictbesluit geweigerd","UPDATE invoerconflict SET status='bestaand' WHERE false",bevat="permission denied")
-        faalt("Oude conflictfunctie eigenaar-only","SELECT los_invoerconflict_op(NULL,'nieuw',NULL,'test')",bevat="permission denied")
-        faalt("Conflictbesluit zonder sessiebewijs geweigerd","SELECT execution_resolve_conflict(NULL,'nieuw','test')",bevat="Geldig persoonlijk")
-        faalt("Oude papieren naleverfunctie eigenaar-only","SELECT lever_stap_na(NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL)",bevat="permission denied")
-        faalt("Papieren nalevering zonder bewijs geweigerd","SELECT execution_paper_entry(NULL,NULL,NULL,NULL,NULL,NULL,NULL,'test',NULL,NULL)",bevat="Geldig persoonlijk")
-        faalt("Directe lotcreatie geweigerd","INSERT INTO lot DEFAULT VALUES",bevat="permission denied")
-        faalt("Directe batchcreatie geweigerd","INSERT INTO batch DEFAULT VALUES",bevat="permission denied")
-        faalt("Configuratie zonder sessiebewijs geweigerd","UPDATE veld SET naam=naam WHERE code='S1.1'",bevat="Geldig persoonlijk")
-        for tabel in ("stilstand","overdracht","stapplanning"):
-            faalt(f"D101 {tabel}: geen operationele insert zonder bewijs",f"INSERT INTO {tabel} DEFAULT VALUES",bevat="Geldig persoonlijk")
-        for tabel in ("lot_voorstel","lot_voorstel_batch"):
-            check(f"D101 {tabel}: geen directe insert",not val("SELECT has_any_column_privilege(current_user,%s,'INSERT')",("fabriek."+tabel,)))
-            check(f"D101 {tabel}: geen directe update",not val("SELECT has_any_column_privilege(current_user,%s,'UPDATE')",("fabriek."+tabel,)))
-            check(f"D101 {tabel}: geen directe delete",not val("SELECT has_table_privilege(current_user,%s,'DELETE')",("fabriek."+tabel,)))
-        faalt("Oude lotvoorstelfunctie eigenaar-only","SELECT bewaar_lot_voorstel(NULL,NULL,NULL,NULL)",bevat="permission denied")
-        faalt("Lotvoorstel opslaan zonder bewijs geweigerd","SELECT planning_save_legacy_proposal(NULL,NULL,NULL)",bevat="Geldig persoonlijk")
-        faalt("Lotvoorstel annuleren zonder bewijs geweigerd","SELECT planning_cancel_legacy_proposal(1)",bevat="Geldig persoonlijk")
-        proof = val("SELECT session_proof FROM execution_session_login('mes.operator','demo',NULL)")
-        check("Persoonlijk operationeel bewijs beschikbaar",bool(proof))
-        con.execute("SELECT set_config('fabriek.execution_proof',%s,false)",(proof,))
-        try:
-            faalt("Operator kan geen planning schrijven","INSERT INTO stapplanning DEFAULT VALUES",bevat="MES-operationele bevoegdheid")
-            faalt("Operator kan geen lotvoorstel opslaan","SELECT planning_save_legacy_proposal(NULL,NULL,NULL)",bevat="MES-planningsbevoegdheid")
-            faalt("Stilstand kan niet op andermans naam","INSERT INTO stilstand(gemeld_door) VALUES ((SELECT id FROM gebruiker WHERE gebruikersnaam='mes.system'))",bevat="Ongeldige persoonlijke")
-            faalt("Overdracht kan niet op andermans naam","INSERT INTO overdracht(gebruiker_id) VALUES ((SELECT id FROM gebruiker WHERE gebruikersnaam='mes.system'))",bevat="Ongeldige persoonlijke")
-        finally:
-            con.execute("RESET fabriek.execution_proof")
-        faalt("Directe systeemmelding geweigerd","INSERT INTO melding DEFAULT VALUES",bevat="permission denied")
-        faalt("Leesregistratie zonder bewijs geweigerd","INSERT INTO melding_gelezen DEFAULT VALUES",bevat="Geldig persoonlijk")
-        check("Geen directe meldingsinsert via kolomgrant",not val("SELECT has_any_column_privilege(current_user,'fabriek.melding','INSERT')"))
-        check("Configuratieguard niet rechtstreeks uitvoerbaar",not val("SELECT has_function_privilege(current_user,'fabriek.configuration_write_guard()','EXECUTE')"))
-        proof = val("SELECT session_proof FROM execution_session_login('mes.engineer','demo',NULL)")
-        check("Persoonlijk engineeringbewijs beschikbaar",bool(proof))
-        con.execute("SELECT set_config('fabriek.execution_proof',%s,false)",(proof,))
-        try:
-            con.execute("UPDATE veld SET naam=naam WHERE code='S1.1'")
-            check("Engineeringwijziging persoonlijk geaudit",val("""SELECT actor_origin='personal' AND actor_user_id=(SELECT id FROM gebruiker WHERE gebruikersnaam='mes.engineer')
-              FROM config_log WHERE tabel='veld' AND record_id=(SELECT id FROM veld WHERE code='S1.1') ORDER BY id DESC LIMIT 1"""))
-            faalt("Engineer heeft geen accountbeheer","INSERT INTO gebruiker(gebruikersnaam,rol,wachtwoord_hash,wachtwoord_wijzigen) VALUES ('test-engineer-account','pending',wachtwoord_hash('demo-test'),true)",bevat="MES-configuratiebevoegdheid")
-        finally:
-            con.execute("RESET fabriek.execution_proof")
-        for tabel in ("specificatie", "specificatie_regel", "certificaat", "instelling", "terugmelding"):
-            for recht in ("INSERT", "UPDATE"):
-                check(f"D101 {tabel}: geen {recht} via tabel- of kolomgrant",
-                      not val("SELECT has_any_column_privilege(current_user,%s,%s)",("fabriek."+tabel,recht)))
-            check(f"D101 {tabel}: geen DELETE",
-                  not val("SELECT has_table_privilege(current_user,%s,'DELETE')",("fabriek."+tabel,)))
-        faalt("Legacy-specificatiecreatie eigenaar-only","SELECT nieuwe_specificatie(NULL,NULL,NULL)",bevat="permission denied")
-        faalt("Legacy-specificatievaststelling eigenaar-only","SELECT stel_specificatie_vast(NULL,NULL)",bevat="permission denied")
-        faalt("Meetwaarden niet rechtstreeks wijzigbaar","UPDATE waarde SET gemeten=0 WHERE false",bevat="permission denied")
-        faalt("Grondstofhistorie niet rechtstreeks wijzigbaar","UPDATE grondstof_gebruik SET partij='test' WHERE false",bevat="permission denied")
-        faalt("Lotmetadata niet rechtstreeks wijzigbaar","UPDATE lot SET lotnummer='L-2000-0001' WHERE false",bevat="permission denied")
-        faalt("Keuring niet rechtstreeks aanmaken","INSERT INTO keuring DEFAULT VALUES",bevat="permission denied")
-        faalt("Auditregels niet rechtstreeks aanmaakbaar","INSERT INTO config_log (tabel,record_id,actie) VALUES ('test',gen_random_uuid(),'INSERT')",bevat="permission denied")
-        check("Geen audit-insert via kolomgrant",not val("SELECT has_any_column_privilege(current_user,'fabriek.config_log','INSERT')"))
-        check("Geen audit-update via kolomgrant",not val("SELECT has_any_column_privilege(current_user,'fabriek.config_log','UPDATE')"))
-        check("Audittrigger niet rechtstreeks uitvoerbaar",not val("SELECT has_function_privilege(current_user,'fabriek.log_config()','EXECUTE')"))
-        check("Audittrigger draait met eigenaarrechten",val("SELECT prosecdef FROM pg_proc WHERE oid='fabriek.log_config()'::regprocedure"))
-        faalt("Auditregels niet rechtstreeks wijzigbaar","UPDATE config_log SET gewijzigd_door='test' WHERE false",bevat="permission denied")
-        check("Persoonlijke sessiebewijzen niet leesbaar",not val("SELECT has_any_column_privilege(current_user,'fabriek.execution_session','SELECT')"))
-        check("Securitybinding niet leesbaar",not val("SELECT has_any_column_privilege(current_user,'fabriek.authorization_channel_identity','SELECT')"))
-        check("Intrekking securitybinding niet leesbaar",not val("SELECT has_any_column_privilege(current_user,'fabriek.authorization_channel_identity_revocation','SELECT')"))
-        check("Wachtwoordhash niet leesbaar",not val("SELECT has_column_privilege(current_user,'fabriek.gebruiker','wachtwoord_hash','SELECT')"))
-        check("Sessiegeneratie blijft leesbaar",val("SELECT has_column_privilege(current_user,'fabriek.gebruiker','session_version','SELECT')"))
-        check("Actuele meetwaarden blijven leesbaar",val("SELECT has_table_privilege(current_user,'fabriek.waarde_actueel','SELECT')"))
-        check("Meetinvoer blijft beschikbaar",val("SELECT has_table_privilege(current_user,'fabriek.waarde','INSERT')"))
-        check("Geen rechtstreeks wijzigingsrecht op meldingen",not val("SELECT has_table_privilege(current_user,'fabriek.melding','UPDATE')"))
-        faalt("Tijdelijke batchcreatie zonder bewijs geweigerd","SELECT execution_create_legacy_batch(NULL,NULL,NULL)",bevat="Geldig persoonlijk")
-        faalt("Oude planningfunctie eigenaar-only","SELECT plan_batches(1,current_date,NULL,NULL,NULL)",bevat="permission denied")
-        faalt("Batchplanning zonder bewijs geweigerd","SELECT execution_plan_legacy_batches(1,current_date,NULL,NULL)",bevat="Geldig persoonlijk")
-        faalt("Direct batchbesluit geweigerd","INSERT INTO batch_besluit DEFAULT VALUES",bevat="permission denied")
-        faalt("Oude lotsamenstelling eigenaar-only","SELECT maak_lot(NULL,NULL,NULL,NULL,NULL,NULL,NULL)",bevat="permission denied")
-        faalt("Blokkade zonder bewijs geweigerd","SELECT execution_batch_hold(NULL,'test')",bevat="Geldig persoonlijk")
-        faalt("Planning annuleren zonder bewijs geweigerd","SELECT execution_cancel_planned_batch(NULL,'test')",bevat="Geldig persoonlijk")
-        faalt("Oude loginwrapper eigenaar-only","SELECT login_with_session(NULL,NULL,NULL)",bevat="permission denied")
-        faalt("Oude login eigenaar-only","SELECT inloggen(NULL,NULL,NULL)",bevat="permission denied")
-        check("Gecontroleerde startfunctie beschikbaar",val("SELECT has_function_privilege(current_user,'fabriek.execution_step_start(text,uuid,uuid,uuid,uuid,uuid)','EXECUTE')"))
-        check("Geen impliciete PUBLIC-uitvoerrechten",val("""SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
-          CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
-          WHERE n.nspname='fabriek' AND a.grantee=0 AND a.privilege_type='EXECUTE'""")==0)
-        faalt("Onderhoudsfunctie niet beschikbaar voor app","SELECT ruim_inlogpogingen_op()",bevat="permission denied")
-        faalt("Oude wachtwoordbevestiging eigenaar-only","SELECT change_password_confirmed(NULL,NULL,NULL)",bevat="permission denied")
-        check("Alle fabriekfuncties hebben expliciet veilig tijdelijk zoekpad",val("""SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
-          WHERE n.nspname='fabriek' AND p.prokind='f' AND NOT EXISTS
-          (SELECT 1 FROM unnest(coalesce(p.proconfig,ARRAY[]::text[])) c WHERE c LIKE 'search_path=%' AND c LIKE '%pg_temp')""")==0)
-        faalt("Oude wachtwoordwrapper eigenaar-only","SELECT change_password_session(NULL,1,NULL,NULL)",bevat="permission denied")
-    finally:
-        con.execute("RESET ROLE")
-    print("\nMES rollenregister en demo-bootstrap (D95)")
-    con.execute("SET ROLE mes_app")
-    try:
-        faalt("Oude kwaliteitsfunctie niet direct toegankelijk","SELECT beslis_keuring(NULL::uuid,'vrijgegeven',NULL,NULL::uuid,NULL)",bevat="permission denied")
-        faalt("Directe keuringupdate geweigerd","UPDATE keuring SET status='vrijgegeven' WHERE false",bevat="permission denied")
-        faalt("Directe besluitupdate geweigerd","UPDATE batch_besluit SET reden='test' WHERE false",bevat="permission denied")
-        check("Onbekende actor kan geen kwaliteitsbesluit nemen",val("SELECT quality_decision_confirmed(NULL,1,'batch',NULL,'vrijgegeven','test',NULL,'demo')")=="denied")
-    finally:
-        con.execute("RESET ROLE")
-    demo_operator = val("SELECT id FROM gebruiker WHERE gebruikersnaam='mes.operator'")
-    con.execute((ROOT / "db/rechten.sql").read_text())
-    con.execute("SET ROLE mes_app")
-    try:
-        faalt("Directe opdrachtinvoer geweigerd","INSERT INTO herbewerking(reden) VALUES ('test')",bevat="permission denied")
-        faalt("Directe opdrachtwijziging geweigerd","UPDATE herbewerking SET reden='test' WHERE false",bevat="permission denied")
-        faalt("Onbevestigde oude opdrachtfunctie geweigerd","SELECT maak_herbewerking('test','PS1','test',NULL::uuid)",bevat="permission denied")
-        faalt("Onbevestigde oude intrekking geweigerd","SELECT trek_herbewerking_in(NULL::uuid,'test',NULL::uuid)",bevat="permission denied")
-        check("Operator zonder opdrachtbevoegdheid geweigerd",one("SELECT * FROM rework_order_confirmed(%s,1,'test','PS1','test',NULL,'demo')",(demo_operator,))[0]=="denied")
-    finally:
-        con.execute("RESET ROLE")
-    check("Operator heeft uitvoeringsrecht", val("SELECT authorization_permits(%s,'execution.record',NULL,NULL,NULL)", (demo_operator,)))
-    check("Operator heeft geen correctierecht", not val("SELECT authorization_permits(%s,'execution.correct',NULL,NULL,NULL)", (demo_operator,)))
+    if group == "db-security":
+        con.close()
+        return report_results()
+    run_db_authorization(con, one, val, faalt, check, ROOT, rechten_sql)
+    if group == "db-authorization":
+        con.close()
+        return report_results()
 
-    check("Achttien MES-rollen inclusief afzonderlijke statusinzage en werkvrijgavedelegatie",
-          val("SELECT count(*) FROM authorization_role") == 18 and
-          val("SELECT domain FROM authorization_role WHERE code='work_release_delegate'")=="operations" and
-          val("SELECT count(*) FROM authorization_grant WHERE role_code='work_release_delegate'")==0 and
-          val("SELECT domain FROM authorization_role WHERE code='resource_status_reader'")=="maintenance" and
-          val("SELECT count(*) FROM authorization_grant WHERE role_code='resource_status_reader'")==0 and
-          val("SELECT domain FROM authorization_role WHERE code='resource_status_manager'")=="maintenance" and
-          val("SELECT domain FROM authorization_role WHERE code='resource_catalog_manager'")=="maintenance" and
-          val("SELECT domain FROM authorization_role WHERE code='resource_scope_administrator'")=="security")
-    check("Twee persoonlijke security-identiteiten", val("SELECT count(DISTINCT g.user_id) FROM authorization_grant g JOIN gebruiker u ON u.id=g.user_id WHERE g.role_code='security_administrator' AND u.actief AND NOT u.gedeeld AND NOT u.wachtwoord_wijzigen") == 2)
-    check("Security-identiteit heeft geen legacy beheerdersrol", val("SELECT count(*) FROM gebruiker WHERE gebruikersnaam IN ('mes.security.a','mes.security.b') AND rol='beheerder'") == 0)
-    check("Supervisor met twee afzonderlijke grants", val("SELECT count(*) FROM authorization_grant g JOIN gebruiker u ON u.id=g.user_id WHERE u.gebruikersnaam='mes.supervisor'") == 2)
-    sec_demo = val("SELECT id FROM gebruiker WHERE gebruikersnaam='mes.security.a'")
-    check("Security heeft expliciet aanvraagrecht", val("SELECT authorization_permits(%s,'authorization.request',NULL,NULL,NULL)", (sec_demo,)))
-    check("Security heeft geen onbekend productierecht", not val("SELECT authorization_permits(%s,'execution.record',NULL,NULL,NULL)", (sec_demo,)))
-    # Simuleer een inconsistent gemigreerd account: beide beheerdomeinen weigeren.
-    conflicting = val("INSERT INTO authorization_grant(user_id,role_code) VALUES (%s,'system_administrator') RETURNING id", (sec_demo,))
-    check("Gemengd beheer weigert securityrecht", not val("SELECT authorization_permits(%s,'authorization.request',NULL,NULL,NULL)", (sec_demo,)))
-    check("Gemengd beheer weigert technisch recht", not val("SELECT authorization_permits(%s,'account.manage',NULL,NULL,NULL)", (sec_demo,)))
-    con.execute("DELETE FROM authorization_grant WHERE id=%s", (conflicting,))
-    check("Afzonderlijk securityrecht blijft beschikbaar", val("SELECT authorization_permits(%s,'authorization.request',NULL,NULL,NULL)", (sec_demo,)))
-
-    print("\\nMES autorisaties (uitbreidingsmodel)")
-    con.execute((ROOT / "db/rechten.sql").read_text())
-    con.execute("SET ROLE mes_app")
-    try:
-        faalt("App mag bootstrap niet uitvoeren", "SELECT authorization_bootstrap_empty('test.sys','test-pass1','test.sec.a','test-pass2','test.sec.b','test-pass3','test')", bevat="permission denied")
-    finally:
-        con.execute("RESET ROLE")
-    faalt("Bootstrap op bestaande database geweigerd", "SELECT authorization_bootstrap_empty('test.sys','test-pass1','test.sec.a','test-pass2','test.sec.b','test-pass3','test')", bevat="lege identiteitsadministratie")
-    auth_user = val("SELECT id FROM gebruiker WHERE gebruikersnaam = 'ploegleider1'")
-    check("Geen automatische MES-bevoegdheid", not val("SELECT authorization_permits(%s,'execution.record',NULL,NULL,NULL)", (auth_user,)))
-    con.execute("INSERT INTO authorization_role VALUES ('test_operator','operations'), ('test_technical','technical')")
-    con.execute("INSERT INTO authorization_permission VALUES ('execution.record','operations') ON CONFLICT DO NOTHING")
-    con.execute("INSERT INTO authorization_role_permission VALUES ('test_operator','execution.record')")
-    con.execute("INSERT INTO authorization_grant (user_id,role_code,area_code) VALUES (%s,'test_operator','A')", (auth_user,))
-    check("Recht binnen scope", val("SELECT authorization_permits(%s,'execution.record','A',NULL,NULL)", (auth_user,)))
-    check("Recht buiten scope geweigerd", not val("SELECT authorization_permits(%s,'execution.record','B',NULL,NULL)", (auth_user,)))
-    check("Ontbrekende scope geweigerd", not val("SELECT authorization_permits(%s,'execution.record',NULL,NULL,NULL)", (auth_user,)))
-    con.execute("INSERT INTO qualification VALUES ('test_training','Fictieve training')")
-    con.execute("INSERT INTO activity_qualification VALUES ('execution.record','test_training')")
-    check("Ontbrekende kwalificatie geweigerd", not val("SELECT authorization_permits(%s,'execution.record','A',NULL,NULL)", (auth_user,)))
-    con.execute("INSERT INTO personnel_qualification (user_id,qualification_code) VALUES (%s,'test_training')", (auth_user,))
-    check("Geldige kwalificatie", val("SELECT authorization_permits(%s,'execution.record','A',NULL,NULL)", (auth_user,)))
-    con.execute("INSERT INTO authorization_grant (user_id,role_code) VALUES (%s,'test_technical')", (auth_user,))
-    check("Functiescheiding bij gecombineerde rollen", not val("SELECT authorization_permits(%s,'execution.record','A',NULL,NULL)", (auth_user,)))
-    con.execute("SET ROLE mes_app")
-    try:
-        faalt("Applicatie kan geen oude rol bij accountcreatie toekennen", "INSERT INTO gebruiker(gebruikersnaam,rol,wachtwoord_wijzigen) VALUES ('test-legacy-role','beheerder',true)", bevat="gecontroleerde roltoekenning")
-        faalt("Applicatie kan geen oude rol wijzigen", "UPDATE gebruiker SET rol='beheerder' WHERE id=%s", (auth_user,), "Oude rol")
-        faalt("Applicatie kan account niet gedeeld maken", "UPDATE gebruiker SET gedeeld=true WHERE id=%s", (auth_user,), "Oude rol")
-        check("Accountcreatie heeft begrensd kolomrecht", val("SELECT has_column_privilege(current_user,'fabriek.gebruiker','gebruikersnaam','INSERT')"))
-        check("Geen tabelbreed accountschrijfrecht", not val("SELECT has_table_privilege(current_user,'fabriek.gebruiker','UPDATE')"))
-        check("Sessiegeneratie niet direct schrijfbaar", not val("SELECT has_column_privilege(current_user,'fabriek.gebruiker','session_version','UPDATE')"))
-        check("Personeelskoppeling niet direct schrijfbaar", not val("SELECT has_column_privilege(current_user,'fabriek.operator','gebruiker_id','UPDATE')"))
-        faalt("Accountcreatie zonder persoonlijk bewijs geweigerd", "INSERT INTO gebruiker(gebruikersnaam,rol,wachtwoord_hash,wachtwoord_wijzigen) VALUES ('test-pending','pending',wachtwoord_hash('demo-test'),true)", bevat="Geldig persoonlijk")
-        proof = val("SELECT session_proof FROM execution_session_login('mes.system','demo',NULL)")
-        check("Persoonlijk technisch bewijs beschikbaar", bool(proof))
-        con.execute("SELECT set_config('fabriek.execution_proof',%s,false)",(proof,))
-        try:
-            pending = val("INSERT INTO gebruiker(gebruikersnaam,rol,wachtwoord_hash,wachtwoord_wijzigen) VALUES ('test-pending','pending',wachtwoord_hash('demo-test'),true) RETURNING id")
-            faalt("Technisch account heeft geen procesparameterbeheer","UPDATE veld SET naam=naam WHERE code='S1.1'",bevat="MES-configuratiebevoegdheid")
-        finally:
-            con.execute("RESET fabriek.execution_proof")
-        check("Nieuw account heeft geen beheerrecht", not val("SELECT authorization_permits(%s,'account.manage',NULL,NULL,NULL)", (pending,)))
-        faalt("Applicatie kan geen directe grant toevoegen", "INSERT INTO authorization_grant (user_id,role_code) VALUES (%s,'test_operator')", (auth_user,), "permission denied")
-        faalt("Applicatie kan geen kwalificaties wijzigen", "UPDATE personnel_qualification SET revoked_at=now()", bevat="permission denied")
-    finally:
-        con.execute("RESET ROLE")
-
-    print("\nMES vierogencontrole (eigenaar-only)")
-    sec_a = val("SELECT id FROM gebruiker WHERE gebruikersnaam='beheerder1'")
-    sec_b = val("SELECT id FROM gebruiker WHERE gebruikersnaam='planner1'")
-    target = val("SELECT id FROM gebruiker WHERE gebruikersnaam='operator.a'")
-    con.execute("INSERT INTO authorization_role VALUES ('test_security','security')")
-    con.execute("INSERT INTO authorization_role_permission VALUES ('test_security','authorization.request'), ('test_security','authorization.approve')")
-    con.execute("INSERT INTO authorization_grant (user_id,role_code) VALUES (%s,'test_security'),(%s,'test_security')", (sec_a,sec_b))
-    submit = "SELECT authorization_submit(%s,%s,'test_operator','A',NULL,NULL,now(),NULL,'Testaanvraag')"
-    decide = "SELECT authorization_decide(%s,%s,true,'Testbesluit')"
-    faalt("Geen eigen bevoegdheid aanvragen", submit, (sec_a,sec_a), "Geen bevoegdheid")
-    faalt("Onbevoegde aanvrager", submit, (target,sec_a), "Geen bevoegdheid")
-    req = val(submit, (sec_a,target))
-    faalt("Aanvrager mag niet zelf goedkeuren", decide, (sec_a,req), "Onafhankelijke")
-    faalt("Doelaccount mag niet goedkeuren", decide, (target,req), "Onafhankelijke")
-    con.execute("SET ROLE mes_app")
-    try:
-        faalt("App mag geen aanvraagfunctie uitvoeren", submit, (sec_a,target), "permission denied")
-        faalt("App mag geen besluitfunctie uitvoeren", decide, (sec_b,req), "permission denied")
-        faalt("App mag aanvraaginhoud niet wijzigen", "UPDATE authorization_request SET reason='gewijzigd'", bevat="permission denied")
-    finally:
-        con.execute("RESET ROLE")
-    grant = val(decide, (sec_b,req))
-    check("Onafhankelijk besluit verleent exacte aangevraagde rol en scope",
-          val("SELECT count(*) FROM authorization_grant WHERE id=%s AND user_id=%s AND role_code='test_operator' AND area_code='A'", (grant,target)) == 1)
-    check("Aanvraag en besluit zijn gekoppeld", val("SELECT grant_id FROM authorization_decision WHERE request_id=%s", (req,)) == grant)
-    faalt("Geen tweede besluit", decide, (sec_b,req), "al beoordeeld")
-    conflict = val(submit, (sec_a,sec_b))
-    faalt("Functiescheiding: doelaccount kan niet goedkeuren", decide, (sec_b,conflict), "Onafhankelijke")
-    denied = val(submit, (sec_a,target))
-    check("Afwijzing maakt geen grant", val("SELECT authorization_decide(%s,%s,false,'Afgewezen')", (sec_b,denied)) is None)
-
-    # D89: technische app-login mag security-identiteiten niet overnemen.
-    con.execute("SET ROLE mes_app")
-    try:
-        faalt("Applicatie kan geen wachtwoordhash lezen", "SELECT wachtwoord_hash FROM gebruiker", bevat="permission denied")
-        faalt("Productieaccount kan niet worden overgenomen", "UPDATE gebruiker SET wachtwoord_hash=wachtwoord_hash('nieuw-test') WHERE id=%s", (demo_operator,), "Kritisch account")
-        faalt("Technisch account kan niet worden uitgezet", "UPDATE gebruiker SET actief=false WHERE gebruikersnaam='mes.system'", bevat="Kritisch account")
-        faalt("Security-wachtwoordreset geblokkeerd", "UPDATE gebruiker SET wachtwoord_hash=wachtwoord_hash('nieuw-test') WHERE id=%s", (sec_a,), "Kritisch account")
-        faalt("Security-rolwijziging geblokkeerd", "UPDATE gebruiker SET rol='analist' WHERE id=%s", (sec_a,), "Oude rol")
-        faalt("Security-account hernoemen geblokkeerd", "UPDATE gebruiker SET gebruikersnaam='andere-naam' WHERE id=%s", (sec_a,), "Kritisch account")
-        faalt("App mag bevestigde besluitfunctie niet uitvoeren", "SELECT * FROM authorization_decide_confirmed(%s,%s,true,'Test','demo')", (sec_b,req), "permission denied")
-    finally:
-        con.execute("RESET ROLE")
-    channel_a = val("SELECT id FROM gebruiker WHERE gebruikersnaam='mes.security.a'")
-    channel_b = val("SELECT id FROM gebruiker WHERE gebruikersnaam='mes.security.b'")
-    channel_target = val("INSERT INTO gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES ('test-channel','pending',wachtwoord_hash('demo-test')) RETURNING id")
-    channel_submit = "SELECT * FROM authorization_channel_submit(%s,'operator',NULL,NULL,NULL,now(),NULL,'Testkanaal',%s)"
-    con.execute("SET ROLE mes_app")
-    try:
-        faalt("Gewone app mag securitykanaal niet aanroepen",channel_submit,(channel_target,'demo'),"permission denied")
-        faalt("Gewone app mag bindingen niet lezen","SELECT * FROM authorization_channel_identity",bevat="permission denied")
-    finally:
-        con.execute("RESET ROLE")
-    con.execute("SET ROLE mes_security_channel")
-    try:
-        faalt("Groepsrol zonder persoonlijke login is onvoldoende",channel_submit,(channel_target,'demo'),"Geen gebonden")
-        faalt("Securitykanaal mag geen directe grants schrijven","INSERT INTO authorization_grant(user_id,role_code) VALUES (%s,'operator')",(channel_target,),"permission denied")
-        faalt("Securitykanaal mag geen actor opgeven","SELECT * FROM authorization_channel_submit(%s,%s,'operator',NULL,NULL,NULL,now(),NULL,'Test','demo')",(channel_a,channel_target),"permission denied")
-    finally:
-        con.execute("RESET ROLE")
-    # Uitsluitend fictieve rollen; SET SESSION AUTHORIZATION simuleert de oorspronkelijke login.
-    # De eigenaar is in deze tijdelijke testdatabase superuser.
-    import uuid
-    suffix = uuid.uuid4().hex[:12]
-    role_a, role_b, role_c = "mes_test_sec_a_"+suffix, "mes_test_sec_b_"+suffix, "mes_test_sec_c_"+suffix
-    try:
-        for role, actor in [(role_a,channel_a),(role_b,channel_b)]:
-            con.execute(f"CREATE ROLE {role} LOGIN IN ROLE mes_security_channel")
-            val("SELECT authorization_channel_bind(%s::name,%s,'Fictieve test')",(role,actor))
-        # D100: directe rechten die na binding ontstaan mogen niet ongemerkt blijven.
-        for acl_grant_sql, acl_revoke_sql in (
-            ("GRANT SELECT(wachtwoord_hash) ON fabriek.gebruiker TO", "REVOKE SELECT(wachtwoord_hash) ON fabriek.gebruiker FROM"),
-            ("GRANT EXECUTE ON FUNCTION fabriek.execution_session_login(text,text,text) TO", "REVOKE EXECUTE ON FUNCTION fabriek.execution_session_login(text,text,text) FROM"),
-            ("GRANT CREATE ON SCHEMA public TO", "REVOKE CREATE ON SCHEMA public FROM"),
-        ):
-            con.execute(f"{acl_grant_sql} {role_a}")
-            try:
-                faalt("D100 installatie weigert extra persoonlijk recht", rechten_sql,
-                      bevat="Onveilige persoonlijke MES-databaserol")
-                con.execute(f"SET SESSION AUTHORIZATION {role_a}")
-                try:
-                    faalt("D100 securitykanaal weigert extra persoonlijk recht",
-                          "SELECT * FROM authorization_channel_requests()", bevat="Geen gebonden")
-                finally:
-                    con.execute("RESET SESSION AUTHORIZATION")
-            finally:
-                con.execute(f"{acl_revoke_sql} {role_a}")
-        con.execute(rechten_sql)
-        con.execute(f"SET SESSION AUTHORIZATION {role_a}")
-        check("Onjuiste herbevestiging weigert aanvraag",one(channel_submit,(channel_target,'onjuist'))[0]=="denied")
-        status, channel_request = one(channel_submit,(channel_target,'demo'))
-        check("Bevestigde aanvraag via gebonden kanaal",status=="submitted")
-        channel_decide = "SELECT * FROM authorization_channel_decide(%s,true,'Testbesluit',%s)"
-        faalt("Geen eigen aanvraag goedkeuren",channel_decide,(channel_request,'demo'),"Onafhankelijke")
-        con.execute("RESET SESSION AUTHORIZATION")
-        con.execute(f"SET SESSION AUTHORIZATION {role_b}")
-        check("Exacte aanvraag leesbaar",val("SELECT count(*) FROM authorization_channel_requests() WHERE request_id=%s AND requested_by=%s",(channel_request,channel_a))==1)
-        status, channel_grant = one(channel_decide,(channel_request,'demo'))
-        check("Onafhankelijk besluit via gebonden kanaal",status=="decided" and channel_grant is not None)
-        check("Bevestigde intrekking via gebonden kanaal",val("SELECT authorization_channel_revoke(%s,'Testintrekking','demo')",(channel_grant,))=="revoked")
-        check("Ingetrokken grant blijft leesbaar",val("SELECT count(*) FROM authorization_channel_grants() WHERE grant_id=%s AND revoked_at IS NOT NULL",(channel_grant,))==1)
-        faalt("Kanaal mag eigen binding niet intrekken","SELECT authorization_channel_unbind(%s::name,'Test')",(role_b,),"permission denied")
-        con.execute("RESET SESSION AUTHORIZATION")
-        con.execute(f"CREATE ROLE {role_c} LOGIN IN ROLE mes_security_channel")
-        faalt("Geen tweede actieve binding","SELECT authorization_channel_bind(%s::name,%s,'Fictieve test')",(role_c,channel_a),"actieve binding")
-        val("SELECT authorization_channel_unbind(%s::name,'Fictieve intrekking')",(role_a,))
-        con.execute(f"SET SESSION AUTHORIZATION {role_a}")
-        faalt("Ingetrokken login kan niet meer lezen","SELECT * FROM authorization_channel_requests()",bevat="Geen gebonden")
-        con.execute("RESET SESSION AUTHORIZATION")
-        val("SELECT authorization_channel_bind(%s::name,%s,'Fictieve vervanging')",(role_c,channel_a))
-        con.execute(f"SET SESSION AUTHORIZATION {role_c}")
-        check("Vervangende login kan lezen",val("SELECT count(*) FROM authorization_channel_requests() WHERE request_id=%s",(channel_request,))==1)
-        con.execute("RESET SESSION AUTHORIZATION")
-        check("Historische binding en intrekking blijven bewaard",val("SELECT count(*) FROM authorization_channel_identity i JOIN authorization_channel_identity_revocation v USING(database_role_oid) WHERE i.user_id=%s",(channel_a,))==1)
-    finally:
-        con.execute("RESET SESSION AUTHORIZATION")
-        con.execute(f"DROP ROLE IF EXISTS {role_a}")
-        con.execute(f"DROP ROLE IF EXISTS {role_b}")
-        con.execute(f"DROP ROLE IF EXISTS {role_c}")
-    personnel_manager = val("SELECT id FROM gebruiker WHERE gebruikersnaam='mes.manager'")
-    personnel_system = val("SELECT id FROM gebruiker WHERE gebruikersnaam='mes.system'")
-    check("Manufacturing Manager heeft personeelsbeheer", val("SELECT authorization_permits(%s,'personnel.manage',NULL,NULL,NULL)",(personnel_manager,)))
-    check("Technisch beheer heeft geen personeelsbeheer", not val("SELECT authorization_permits(%s,'personnel.manage',NULL,NULL,NULL)",(personnel_system,)))
-    unlinked = val("INSERT INTO gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES ('test-unlinked','operator',wachtwoord_hash('demo-test')) RETURNING id")
-    check("Loginprojectie maakt geen persoon aan", val("SELECT operator_van_account(%s)",(unlinked,)) is None)
-    check("Geen nieuwe personeelskoppeling", val("SELECT count(*) FROM operator WHERE gebruiker_id=%s",(unlinked,)) == 0)
-    con.execute("SET ROLE mes_app")
-    try:
-        faalt("App mag personeelskoppeling niet wijzigen", "UPDATE operator SET gebruiker_id=%s WHERE gebruiker_id=%s",(unlinked,demo_operator),"permission denied")
-        faalt("App mag gekoppelde persoon niet aanmaken", "INSERT INTO operator(naam,gebruiker_id) VALUES ('test-koppeling',%s)",(unlinked,),"permission denied")
-    finally:
-        con.execute("RESET ROLE")
-    # 0085: eerste personeelskoppeling, onafhankelijke herbevestiging en audit.
-    link_person = val("INSERT INTO operator(naam) VALUES ('Test persoonlijke koppeling 0085') RETURNING id")
-    link_target = val("INSERT INTO gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES ('test-link-target','pending',wachtwoord_hash('demo-test')) RETURNING id")
-    link_manager = val("INSERT INTO gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES ('test-link-manager','pending',wachtwoord_hash('demo-test')) RETURNING id")
-    link_security = val("INSERT INTO gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES ('test-link-security','pending',wachtwoord_hash('demo-test')) RETURNING id")
-    con.execute("INSERT INTO authorization_grant(user_id,role_code) VALUES (%s,'manufacturing_manager'),(%s,'security_administrator')",(link_manager,link_security))
-    link_sql = "SELECT authorization_link_personnel_confirmed(%s,%s,%s,%s,'Fictieve identiteitscontrole',%s,%s)"
-    link_args = (link_person,link_target,link_manager,link_security,'demo-test','demo-test')
-    con.execute("SET ROLE mes_app")
-    try:
-        faalt("App kan gecontroleerde koppeling niet aanroepen",link_sql,link_args,"permission denied")
-        faalt("App kan geen koppelbewijs fabriceren","INSERT INTO authorization_personnel_link DEFAULT VALUES",bevat="permission denied")
-    finally:
-        con.execute("RESET ROLE")
-    faalt("Personeelskoppeling vereist onafhankelijkheid",link_sql,(link_person,link_target,link_manager,link_manager,'demo-test','demo-test'),"Onafhankelijke")
-    faalt("Securitybeheerder vervangt personeelsbeheerder niet",link_sql,(link_person,link_target,link_security,link_manager,'demo-test','demo-test'),"Onafhankelijke bevoegde")
-    check("Verkeerde herbevestiging weigert koppeling",val(link_sql,(*link_args[:5],'onjuist'))=="denied")
-    check("Geweigerde koppeling laat identiteit en audit intact",val("SELECT gebruiker_id FROM operator WHERE id=%s",(link_person,)) is None and val("SELECT count(*) FROM authorization_personnel_link WHERE personnel_id=%s",(link_person,))==0)
-    check("Onafhankelijk bevestigde eerste koppeling slaagt",val(link_sql,link_args)=="linked")
-    check("Loginprojectie gebruikt gekoppelde personeels-ID",val("SELECT operator_van_account(%s)",(link_target,))==link_person)
-    check("Audit bewaart beide persoonlijke verantwoordelijken",val("SELECT count(*) FROM authorization_personnel_link WHERE personnel_id=%s AND user_id=%s AND requested_by=%s AND approved_by=%s",link_args[:4])==1)
-    check("Koppeling verleent geen MES-grants",val("SELECT count(*) FROM authorization_grant WHERE user_id=%s",(link_target,))==0)
-    faalt("Bestaande koppeling niet overschrijven",link_sql,link_args,"Uitsluitend eerste")
-    faalt("Koppelbewijs onveranderlijk","UPDATE authorization_personnel_link SET reason='gewijzigd' WHERE personnel_id=%s",(link_person,),"onveranderlijk")
-
-    # 0086: operationele kwalificatie, twee inhoudelijke beoordelaars, intrekking.
-    qual_manager = val("INSERT INTO gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES ('test-qual-manager','pending',wachtwoord_hash('demo-test')) RETURNING id")
-    con.execute("INSERT INTO authorization_grant(user_id,role_code) VALUES (%s,'manufacturing_manager')",(qual_manager,))
-    con.execute("INSERT INTO authorization_permission VALUES ('test.qualified.activity','operations')")
-    con.execute("INSERT INTO authorization_role_permission VALUES ('test_operator','test.qualified.activity')")
-    con.execute("INSERT INTO authorization_grant(user_id,role_code) VALUES (%s,'test_operator')",(link_target,))
-    con.execute("INSERT INTO qualification VALUES ('test_0086','Fictieve kwalificatie 0086'),('test_0086_unknown','Niet geclassificeerd')")
-    con.execute("INSERT INTO activity_qualification VALUES ('test.qualified.activity','test_0086')")
-    issue_sql = "SELECT * FROM qualification_issue_confirmed(%s,%s,now()-interval '1 minute',now()+interval '1 day',%s,%s,'Fictief bewijs',%s,%s)"
-    issue_args = (link_target,'test_0086',link_manager,qual_manager,'demo-test','demo-test')
-    check("0086 Zonder kwalificatie geen activiteit",not val("SELECT authorization_permits(%s,'test.qualified.activity',NULL,NULL,NULL)",(link_target,)))
-    con.execute("SET ROLE mes_app")
-    try:
-        faalt("0086 App mag kwalificatie niet toekennen",issue_sql,issue_args,"permission denied")
-        faalt("0086 App mag geen bewijs fabriceren","INSERT INTO qualification_issue DEFAULT VALUES",bevat="permission denied")
-    finally:
-        con.execute("RESET ROLE")
-    faalt("0086 Geen eigen of dubbele beoordeling",issue_sql,(link_target,'test_0086',link_manager,link_manager,'demo-test','demo-test'),"Onafhankelijke")
-    faalt("0086 Security beoordeelt geen vakbekwaamheid",issue_sql,(link_target,'test_0086',link_manager,link_security,'demo-test','demo-test'),"inhoudelijk")
-    faalt("0086 Ongeclassificeerde kwalificatie geweigerd",issue_sql,(link_target,'test_0086_unknown',link_manager,qual_manager,'demo-test','demo-test'),"geclassificeerde")
-    check("0086 Onjuiste bevestiging geweigerd",one(issue_sql,(*issue_args[:5],'onjuist'))==('denied',None))
-    check("0086 Geen kwalificatie na geweigerde bevestiging",val("SELECT count(*) FROM personnel_qualification WHERE user_id=%s AND qualification_code='test_0086'",(link_target,))==0)
-    qual_status, qual_id=one(issue_sql,issue_args)
-    check("0086 Onafhankelijke toekenning slaagt",qual_status=='issued' and qual_id is not None)
-    check("0086 Kwalificatie geeft toegang uitsluitend met grant",val("SELECT authorization_permits(%s,'test.qualified.activity',NULL,NULL,NULL)",(link_target,)))
-    check("0086 Bewijs koppelt beide beoordelaars",val("SELECT count(*) FROM qualification_issue WHERE qualification_id=%s AND requested_by=%s AND approved_by=%s",(qual_id,link_manager,qual_manager))==1)
-    faalt("0086 Overlap geweigerd",issue_sql,issue_args,"Overlappende")
-    revoke_q="SELECT qualification_revoke_confirmed(%s,%s,'Fictieve intrekking',%s)"
-    faalt("0086 Geen zelfintrekking",revoke_q,(qual_id,link_target,'demo-test'),"Onafhankelijke")
-    check("0086 Verkeerd wachtwoord trekt niet in",val(revoke_q,(qual_id,link_manager,'onjuist'))=='denied')
-    check("0086 Intrekking slaagt",val(revoke_q,(qual_id,link_manager,'demo-test'))=='revoked')
-    check("0086 Ingetrokken kwalificatie weigert activiteit",not val("SELECT authorization_permits(%s,'test.qualified.activity',NULL,NULL,NULL)",(link_target,)))
-    check("0086 Intrekking bewaart oorspronkelijke kwalificatie",val("SELECT count(*) FROM personnel_qualification q JOIN qualification_revocation r ON r.qualification_id=q.id AND r.revoked_at=q.revoked_at WHERE q.id=%s",(qual_id,))==1)
-    faalt("0086 Toekenningsbewijs onveranderlijk","UPDATE qualification_issue SET evidence='x' WHERE qualification_id=%s",(qual_id,),"onveranderlijk")
-    faalt("0086 Intrekkingsbewijs onveranderlijk","DELETE FROM qualification_revocation WHERE qualification_id=%s",(qual_id,),"onveranderlijk")
-
-    recovery_target = val("INSERT INTO gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES ('test-recovery','pending',wachtwoord_hash('demo-test')) RETURNING id")
-    recovery_a = val("SELECT id FROM gebruiker WHERE gebruikersnaam='mes.security.a'")
-    recovery_b = val("SELECT id FROM gebruiker WHERE gebruikersnaam='mes.security.b'")
-    check("Hersteldiagnose telt onafhankelijke paren", val("SELECT independent_pairs FROM authorization_recovery_readiness(%s)",(recovery_target,)) >= 2)
-    check("Doelaccount uitgesloten bij hersteldiagnose", val("SELECT independent_pairs FROM authorization_recovery_readiness(%s)",(recovery_a,)) < val("SELECT independent_pairs FROM authorization_recovery_readiness(%s)",(recovery_target,)))
-    con.execute("SET ROLE mes_app")
-    try:
-        faalt("Gewone app mag hersteldiagnose niet uitvoeren", "SELECT * FROM authorization_recovery_readiness(%s)",(recovery_target,),"permission denied")
-    finally:
-        con.execute("RESET ROLE")
-    recover = "SELECT authorization_recover_confirmed(%s,%s,%s,'Fictief herstel',%s,%s,'tijdelijk-herstel')"
-    faalt("Herstel vereist twee verschillende beoordelaars", recover, (recovery_target,recovery_a,recovery_a,'demo','demo'), "Onafhankelijke")
-    faalt("Herstel vereist onafhankelijke doelidentiteit", recover, (recovery_a,recovery_a,recovery_b,'demo','demo'), "Onafhankelijke")
-    con.execute("SET ROLE mes_app")
-    try:
-        faalt("App mag herstel niet uitvoeren", recover, (recovery_target,recovery_a,recovery_b,'demo','demo'), "permission denied")
-    finally:
-        con.execute("RESET ROLE")
-    check("Verkeerde herbevestiging weigert herstel", val(recover,(recovery_target,recovery_a,recovery_b,'demo','onjuist')) == "denied")
-    check("Geen herstelrecord bij geweigerde herbevestiging", val("SELECT count(*) FROM authorization_recovery WHERE user_id=%s",(recovery_target,)) == 0)
-    before_recovery = val("SELECT session_version FROM gebruiker WHERE id=%s",(recovery_target,))
-    check("Onafhankelijk herbevestigd herstel slaagt", val(recover,(recovery_target,recovery_a,recovery_b,'demo','demo')) == "recovered")
-    check("Herstel trekt sessiegeneratie in", val("SELECT session_version FROM gebruiker WHERE id=%s",(recovery_target,)) == before_recovery+1)
-    check("Oude generatie kan wachtwoord niet wijzigen", val("SELECT status FROM change_password_session(%s,%s,'tijdelijk-herstel','persoonlijk-test')",(recovery_target,before_recovery)) == "stale")
-    con.execute("SET ROLE mes_app")
-    try:
-        faalt("Applicatie mag generatie niet terugzetten", "UPDATE gebruiker SET session_version=1 WHERE id=%s",(recovery_target,),"permission denied")
-    finally:
-        con.execute("RESET ROLE")
-    check("Herstel vereist persoonlijk wachtwoord kiezen", val("SELECT wachtwoord_wijzigen FROM gebruiker WHERE id=%s",(recovery_target,)))
-    check("Herstelrecord koppelt exacte identiteit en beoordelaars", val("SELECT count(*) FROM authorization_recovery WHERE user_id=%s AND requested_by=%s AND approved_by=%s",(recovery_target,recovery_a,recovery_b)) == 1)
-    faalt("Herstelrecord onveranderlijk", "UPDATE authorization_recovery SET reason='gewijzigd' WHERE user_id=%s",(recovery_target,),"onveranderlijk")
-    # Ook een nog niet geldige grant beschermt de identiteit.
-    future_user = val("INSERT INTO gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES ('test-future','pending',wachtwoord_hash('demo-test')) RETURNING id")
-    con.execute("INSERT INTO authorization_grant(user_id,role_code,valid_from) VALUES (%s,'operator',now()+interval '1 day')", (future_user,))
-    con.execute("SET ROLE mes_app")
-    try:
-        faalt("Toekomstige grant beschermt wachtwoord", "UPDATE gebruiker SET wachtwoord_hash=wachtwoord_hash('nieuw-test') WHERE id=%s", (future_user,), "Kritisch account")
-        generation = val("SELECT session_version FROM gebruiker WHERE id=%s", (future_user,))
-        check("Eigen bevestigde wachtwoordwijziging blijft mogelijk", val("SELECT status FROM execution_session_change_password(%s,%s,'demo-test','persoonlijk-test')", (future_user,generation)) == "changed")
-    finally:
-        con.execute("RESET ROLE")
-    temporary_target = val("INSERT INTO gebruiker(gebruikersnaam,rol,wachtwoord_hash,wachtwoord_wijzigen) VALUES ('test-temp-grant','pending',wachtwoord_hash('demo-test'),true) RETURNING id")
-    temporary_request = val(submit, (sec_a,temporary_target))
-    faalt("Geen grant bij tijdelijk wachtwoord", decide, (sec_b,temporary_request), "Ongeldig persoonlijk doelaccount")
-    confirm_req = val(submit, (sec_a,target))
-    check("Onjuist wachtwoord verleent geen bevoegdheid",
-          val("SELECT status FROM authorization_decide_confirmed(%s,%s,true,'Test','onjuist')", (sec_b,confirm_req)) == "denied")
-    check("Mislukte herbevestiging heeft geen besluit",
-          val("SELECT count(*) FROM authorization_decision WHERE request_id=%s", (confirm_req,)) == 0)
-    check("Persoonlijke herbevestiging beslist exacte aanvraag",
-          val("SELECT status FROM authorization_decide_confirmed(%s,%s,true,'Test','demo')", (sec_b,confirm_req)) == "decided")
-    check("Bevestigd besluit bewaard", val("SELECT count(*) FROM authorization_decision WHERE request_id=%s AND decided_by=%s", (confirm_req,sec_b)) == 1)
-    con.execute("INSERT INTO authorization_role_permission VALUES ('test_security','authorization.revoke')")
-    revoke = "SELECT authorization_revoke_confirmed(%s,%s,'Testintrekking',%s)"
-    faalt("Onbevoegde intrekking geweigerd", revoke, (target,grant,"demo"), "Geen bevoegdheid")
-    check("Verkeerd wachtwoord trekt geen grant in", val(revoke,(sec_b,grant,"onjuist")) == "denied")
-    check("Grant nog geldig na mislukte herbevestiging", val("SELECT revoked_at FROM authorization_grant WHERE id=%s",(grant,)) is None)
-    con.execute("SET ROLE mes_app")
-    try:
-        faalt("App mag intrekking niet rechtstreeks uitvoeren", revoke,(sec_b,grant,"demo"),"permission denied")
-    finally:
-        con.execute("RESET ROLE")
-    check("Bevestigde intrekking slaagt", val(revoke,(sec_b,grant,"demo")) == "revoked")
-    check("Intrekking behoudt grant en auditspoor", val("SELECT count(*) FROM authorization_revocation r JOIN authorization_grant g ON g.id=r.grant_id AND g.revoked_at=r.revoked_at WHERE r.grant_id=%s AND r.revoked_by=%s",(grant,sec_b)) == 1)
-    faalt("Dubbele intrekking geweigerd",revoke,(sec_b,grant,"demo"),"al ingetrokken")
-    faalt("Besluit kan niet worden gewijzigd","UPDATE authorization_decision SET reason='gewijzigd' WHERE request_id=%s",(req,),"onveranderlijk")
-    faalt("Aanvraag kan niet worden verwijderd","DELETE FROM authorization_request WHERE id=%s",(req,),"onveranderlijk")
-    faalt("Intrekking kan niet worden gewijzigd","UPDATE authorization_revocation SET reason='gewijzigd' WHERE grant_id=%s",(grant,),"onveranderlijk")
-    # Ruim testgrants niet op: trek ze in zodat bestaande regressies niet door
-    # fictieve security-rechten worden beïnvloed en het testspoor bewaard blijft.
-    con.execute("UPDATE authorization_grant SET revoked_at=now() WHERE role_code='test_security'")
-
-    pc = val("SELECT id FROM pc WHERE naam = 'PC-01'")
-    op = val("SELECT id FROM operator WHERE naam = 'Operator A'")
-    pl = val("SELECT id FROM gebruiker WHERE gebruikersnaam = 'ploegleider1'")
-    op_account = val("SELECT id FROM gebruiker WHERE gebruikersnaam = 'operator'")
-    kw = val("SELECT id FROM gebruiker WHERE gebruikersnaam = 'kwaliteit1'")
-    mes_corrector = val("SELECT id FROM gebruiker WHERE gebruikersnaam='mes.supervisor'")
-    mes_quality_decider = val("SELECT id FROM gebruiker WHERE gebruikersnaam='mes.quality.approver'")
-
-    bh = val("SELECT id FROM gebruiker WHERE gebruikersnaam = 'beheerder1'")
-    veld = {code: vid for code, vid in con.execute("SELECT code, id FROM veld")}
-    soort = {code: s for code, s in con.execute("SELECT code, soort FROM veld")}
-
-    stap_gs = {s: g for s, g in con.execute(
-        "SELECT p.code, x.grondstof_id FROM stap_grondstof x JOIN processtap p ON p.id = x.processtap_id WHERE x.verplicht")}
-
-    def vul_in(reg, stapnr, afwijkend=None):
-        """Vul alle velden (en verplichte grondstoffen) van een stap met normale fictieve waarden."""
-        if f"PS{stapnr}" in stap_gs:
-            con.execute("INSERT INTO grondstof_gebruik (stapregistratie_id, grondstof_id, partij, ingevoerd_door) VALUES (%s,%s,'LEV-TEST-01',%s)",
-                        (reg, stap_gs[f"PS{stapnr}"], op))
-        afwijkend = afwijkend or {}
-        codes = [c for c in veld if c.startswith(f"S{stapnr}.")]
-        for code in sorted(codes):
-            if code in afwijkend:
-                setting, gemeten = afwijkend[code]
-            elif code.endswith(".1"):
-                setting, gemeten = 80, 81.5
-            elif code.endswith(".2"):
-                setting, gemeten = None, (410 if stapnr < 16 else 1640)
-            elif code == "S3.3":
-                setting, gemeten = 5, 5.2
-            elif code == "S7.3":
-                setting, gemeten = 800, 812
-            else:  # S18.3 vochtgehalte
-                setting, gemeten = None, 3.2
-            if soort[code] != "procesparameter":
-                setting = None
-            con.execute(
-                "INSERT INTO waarde (stapregistratie_id, veld_id, setting, gemeten, ingevoerd_door) VALUES (%s,%s,%s,%s,%s)",
-                (reg, veld[code], setting, gemeten, op),
-            )
-
-    def doorloop(batch_id, van=1, tot=15):
-        for k in range(van, tot + 1):
-            reg = val("SELECT start_stap(%s, %s, NULL, %s, %s)", (f"PS{k}", batch_id, pc, op))
-            vul_in(reg, k)
-            con.execute("SELECT rond_stap_af(%s)", (reg,))
-
-    def nieuwe_batch(nr):
-        return val("INSERT INTO batch (batchnummer, aangemaakt_door) VALUES (%s, %s) RETURNING id", (nr, op))
+    (pc, op, pl, op_account, kw, mes_corrector, mes_quality_decider,
+     bh, veld, soort, stap_gs, vul_in, doorloop, nieuwe_batch) = production_fixture(con, val)
 
     print("\nBatchstappen")
     b = [nieuwe_batch(f"B-2026-000{i}") for i in range(1, 7)]
@@ -1712,6 +1083,10 @@ def main():
           (sidk["PS9"], prdk["PRD-A"]), "capaciteit_stap_ingevuld")
     faalt("Een gewicht per batch van 0 kan niet", "UPDATE product SET batchgewicht_kg = 0 WHERE code = 'PRD-A'", (), "check")
     check("Productie-uren per dag: de drie diensten samen = 24", float(val("SELECT productie_uren_per_dag()")) == 24)
+
+    if group == "db-batch-lot":
+        con.close()
+        return report_results()
 
     print("\nFase 2: materiaalstamdatafundament (#109)")
     for tabel in ("material_class", "material_definition", "material_definition_version"):
@@ -2994,6 +2369,10 @@ def main():
         con.execute("RESET ROLE")
     check("#112 interne leeshelper afgeschermd",not val("SELECT has_function_privilege('mes_app','fabriek.recipe_review_read_permitted(uuid,uuid)','EXECUTE')"))
     check("#112 geen directe snapshottoegang",not val("SELECT has_table_privilege('mes_app','fabriek.recipe_review_round','SELECT')"))
+
+    if group == "db-master-recipe":
+        con.close()
+        return report_results()
 
     print("\n#114.2 middelenhiërarchie")
     con.execute("BEGIN")
@@ -4382,6 +3761,10 @@ def main():
         check("F4-116-C03 geen directe app-mutatie "+table,
               not any(one("SELECT has_table_privilege('mes_app',%s,'INSERT'),has_table_privilege('mes_app',%s,'UPDATE'),has_table_privilege('mes_app',%s,'DELETE')",("fabriek."+table,)*3)))
 
+    if group == "db-resources":
+        con.close()
+        return report_results()
+
     print("\n#117.2 productieorders en work schedules (intern fundament)")
     f117_tables=("planning_code_counter","production_order","production_order_status_history","work_schedule","work_schedule_status_history")
     for table in f117_tables:
@@ -5329,6 +4712,10 @@ def main():
     finally:
         con.execute("ROLLBACK")
         con.execute("RESET ROLE")
+
+    if group == "db-planning-release":
+        con.close()
+        return report_results()
 
     print("\n#120.2 (0172): koppeling receptrevisie ↔ processtappen en invoervelden (D124/C2)")
     for signature in ("recipe_execution_bindings_list(uuid)","recipe_save_step_binding(uuid,integer,uuid,uuid,uuid)","recipe_delete_step_binding(uuid,integer,uuid)",
@@ -7450,200 +6837,25 @@ def main():
         con.execute("ROLLBACK")
         con.execute("RESET ROLE")
 
-    print("\nWP3 (0187): persoonlijke atomaire receptduplicatie")
-    con.execute("BEGIN")
-    try:
-        pa = val("SELECT id FROM product WHERE code='PRD-A'")
-        pb = val("SELECT id FROM product WHERE code='PRD-B'")
-        actor = val("INSERT INTO gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES ('dup.scoped','analist',wachtwoord_hash('test-dup')) RETURNING id")
-        con.execute("INSERT INTO authorization_grant(user_id,role_code,product_id) VALUES (%s,'process_engineer',%s)",(actor,pa))
-        rid = val("INSERT INTO master_recipe(product_id,code,created_by) VALUES (%s,'DUP-SOURCE',%s) RETURNING id",(pa,actor))
-        src = val("INSERT INTO master_recipe_version(master_recipe_id,revision,name,created_by) VALUES (%s,1,'Bron',%s) RETURNING id",(rid,actor))
-        other = val("INSERT INTO master_recipe(product_id,code,created_by) VALUES (%s,'DUP-OTHER',%s) RETURNING id",(pb,actor))
-        other_v = val("INSERT INTO master_recipe_version(master_recipe_id,revision,name,created_by) VALUES (%s,1,'Andere scope',%s) RETURNING id",(other,actor))
-        def dup_elem(parent,pk,kind,code,pos):
-            return val("INSERT INTO recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING id",(src,parent,pk,kind,code,code,pos))
-        root=dup_elem(None,None,'procedure','ROOT',1)
-        unit=dup_elem(root,'procedure','unit_procedure','UNIT',1)
-        op=dup_elem(unit,'unit_procedure','operation','OP',1)
-        ph1=dup_elem(op,'operation','phase','P1',1)
-        ph2=dup_elem(op,'operation','phase','P2',2)
-        con.execute("INSERT INTO recipe_dependency(recipe_version_id,predecessor_id,successor_id) VALUES (%s,%s,%s)",(src,ph1,ph2))
-        con.execute("INSERT INTO recipe_lot_rule(recipe_version_id,nominal_batch_count,deviation_approval_required) VALUES (%s,6,true)",(src,))
-        # WP5.2b/0195: copy an explicit level and preserve unknown historical level.
-        dup_step,dup_level=one("SELECT s.id,s.niveau FROM route(%s) r JOIN processtap s ON s.id=r.processtap_id ORDER BY r.plek LIMIT 1",(pa,))
-        for phase,level in ((ph1,dup_level),(ph2,None)):
-            con.execute("INSERT INTO recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam,execution_level) VALUES (%s,%s,%s,'-','-',%s)",(src,phase,dup_step,level))
-        before=val("SELECT recipe_review_snapshot(%s)",(src,))
-        call="SELECT recipe_duplicate(%s,%s,%s,%s,%s,%s)"
-        def dup_fail(label,args,msg,state):
-            con.execute("SAVEPOINT dup_guard")
-            faalt(label,call,args,msg,state)
-            con.execute("ROLLBACK TO SAVEPOINT dup_guard")
-            con.execute("RELEASE SAVEPOINT dup_guard")
-        con.execute("SET LOCAL ROLE mes_app")
-        proof=val("SELECT session_proof FROM execution_session_login('dup.scoped','test-dup',NULL)")
-        con.execute("SELECT set_config('fabriek.execution_proof',%s,true)",(proof,))
-        dup_fail("WP3 stale bron", (src,99,'DUP-STALE',None,'Kopie',''),"ondertussen gewijzigd","40001")
-        dup_fail("WP3 verkeerde productscope",(other_v,0,'DUP-DENIED',None,'Kopie',''),"MES-receptbevoegdheid","42501")
-        dup_fail("WP3 dubbele code",(src,0,'DUP-SOURCE',None,'Kopie',''),"duplicate","23505")
-        dup_fail("WP3 stale laatste revisie",(src,0,None,2,'Kopie',''),"revisie is gewijzigd","40001")
-        a=val(call,(src,0,'DUP-NEW',None,'Kopie',''))
-        b=val(call,(src,0,None,1,'Revisie',''))
-        origin=val("SELECT recipe_duplication_source(%s)",(a["id"],))
-        check("WP3 persoonlijke herkomst",origin["source_version_id"]==str(src) and origin["source_change_no"]==0 and origin["copied_by"]==str(actor))
-        con.execute("RESET ROLE")
-        for target in (a["id"],b["id"]):
-            check("WP3 uitsluitend nieuw concept",one("SELECT lifecycle_status,change_no FROM master_recipe_version WHERE id=%s",(target,))==('draft',1))
-            check("WP3 nieuwe boomidentiteiten",val("SELECT count(*) FROM recipe_procedural_element WHERE recipe_version_id=%s AND id NOT IN (SELECT id FROM recipe_procedural_element WHERE recipe_version_id=%s)",(target,src))==5)
-            check("WP3 interne edge correct",val("""SELECT count(*) FROM recipe_dependency d
-                JOIN recipe_procedural_element a ON a.id=d.predecessor_id
-                JOIN recipe_procedural_element b ON b.id=d.successor_id
-                WHERE d.recipe_version_id=%s AND a.recipe_version_id=d.recipe_version_id
-                AND b.recipe_version_id=d.recipe_version_id AND a.code='P1' AND b.code='P2'""",(target,))==1)
-            check("WP3 lotnorm behouden",val("SELECT nominal_batch_count FROM recipe_lot_rule WHERE recipe_version_id=%s",(target,))==6)
-            copied_bindings=con.execute("""SELECT e.code,b.processtap_id,b.execution_level,b.procedural_element_id FROM recipe_step_binding b
-                JOIN recipe_procedural_element e ON e.id=b.procedural_element_id AND e.recipe_version_id=b.recipe_version_id
-                WHERE b.recipe_version_id=%s ORDER BY e.code""",(target,)).fetchall()
-            check("WP5.2b duplicatie behoudt expliciet en onbekend uitvoeringsniveau",len(copied_bindings)==2 and [x[:3] for x in copied_bindings]==[("P1",dup_step,dup_level),("P2",dup_step,None)] and all(x[3] not in (ph1,ph2) for x in copied_bindings))
-            check("WP5.2b duplicatie omzeilt herhalingsblokkade niet",val("SELECT count(*) FROM recipe_release_blockers(%s) WHERE code='binding_step_repeated_unsupported'",(target,))==2)
-            check("WP3 geen MOC-dossier",val("SELECT count(*) FROM recipe_change_request WHERE recipe_version_id=%s",(target,))==0)
-            check("WP3 persoonlijk auditspoor",val("SELECT count(*) FROM config_log WHERE tabel='master_recipe_version' AND record_id=%s AND actor_origin='personal' AND actor_user_id=%s",(target,actor))>=1)
-        check("WP3 nieuwe identiteit en revisie",a["recipe_id"]!=str(rid) and b["recipe_id"]==str(rid) and val("SELECT revision FROM master_recipe_version WHERE id=%s",(b["id"],))==2)
-        check("WP3 bron onveranderd",val("SELECT recipe_review_snapshot(%s)",(src,))==before)
-        check("WP3 geweigerde kopieën niet aangemaakt",val("SELECT count(*) FROM master_recipe WHERE code IN ('DUP-STALE','DUP-DENIED')")==0)
-        check("WP3 geen directe app-schrijfbevoegdheid",not val("SELECT has_table_privilege('mes_app','fabriek.recipe_duplication_origin','INSERT')"))
-        check("WP3 herkomst onveranderlijk",not val("SELECT has_table_privilege('mes_app','fabriek.recipe_duplication_origin','UPDATE')"))
-    finally:
-        con.execute("ROLLBACK")
-        con.execute("RESET ROLE")
+    if group == "db-control-execution":
+        con.close()
+        return report_results()
 
-    print("\nWP5.2a (0188): tijdelijke vrijgavepoort voor herhaalde staptoepassingen")
-    con.execute("BEGIN")
-    try:
-        pa=val("SELECT id FROM product WHERE code='PRD-A'")
-        actor=val("SELECT id FROM gebruiker WHERE gebruikersnaam='mes.engineer'")
-        stap=val("SELECT processtap_id FROM route(%s) ORDER BY plek LIMIT 1",(pa,))
-        rid=val("INSERT INTO master_recipe(product_id,code,created_by) VALUES (%s,'WP5-REPEAT',%s) RETURNING id",(pa,actor))
-        ver=val("INSERT INTO master_recipe_version(master_recipe_id,revision,name,created_by) VALUES (%s,1,'WP5',%s) RETURNING id",(rid,actor))
-        def wp5_elem(parent,pk,kind,code,pos):
-            return val("INSERT INTO recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING id",(ver,parent,pk,kind,code,code,pos))
-        root=wp5_elem(None,None,'procedure','ROOT',1)
-        unit=wp5_elem(root,'procedure','unit_procedure','UNIT',1)
-        op=wp5_elem(unit,'unit_procedure','operation','OP',1)
-        ph1=wp5_elem(op,'operation','phase','P1',1)
-        ph2=wp5_elem(op,'operation','phase','P2',2)
-        def bind(phase):
-            return val("INSERT INTO recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam) VALUES (%s,%s,%s,'placeholder','placeholder') RETURNING id",(ver,phase,stap))
-        b1=bind(ph1)
-        check("WP5.2b historische binding blijft onbekend",val("SELECT execution_level FROM recipe_step_binding WHERE id=%s",(b1,)) is None)
-        before195=val("SELECT recipe_review_snapshot(%s)",(ver,))
-        check("WP5.2b onbekend niveau wijzigt oude snapshotvorm niet","execution_level" not in before195["recipe_step_binding"][0])
-        niveau195=val("SELECT niveau FROM processtap WHERE id=%s",(stap,))
-        con.execute("UPDATE recipe_step_binding SET execution_level=%s WHERE id=%s",(niveau195,b1))
-        check("WP5.2b expliciet niveau in MOC snapshot",val("SELECT recipe_review_snapshot(%s)",(ver,))["recipe_step_binding"][0]["execution_level"]==niveau195)
-        ander195="lot" if niveau195=="batch" else "batch"
-        con.execute("UPDATE recipe_step_binding SET execution_level=%s WHERE id=%s",(ander195,b1))
-        check("WP5.2b afwijkend niveau voorlopig niet vrijgeven",val("SELECT count(*) FROM recipe_release_blockers(%s) WHERE code='binding_step_changed' AND record_id=%s",(ver,b1))==1)
-        con.execute("UPDATE recipe_step_binding SET execution_level=%s WHERE id=%s",(niveau195,b1))
+    run_db_stabilization(con, one, val, faalt, check)
 
-        check("WP5.2a enkelvoudige toepassing niet geblokkeerd",val("SELECT count(*) FROM recipe_release_blockers(%s) WHERE code='binding_step_repeated_unsupported'",(ver,))==0)
-        b2=bind(ph2)
-        check("WP5.2a beide herhaalde toepassingen concreet geblokkeerd",set(r[0] for r in con.execute("SELECT record_id FROM recipe_release_blockers(%s) WHERE code='binding_step_repeated_unsupported'",(ver,)))=={b1,b2})
-        check("WP5.2a werkvrijgave gebruikt dezelfde blokkade", "binding_step_repeated_unsupported" in val("SELECT pg_get_functiondef('fabriek.control_recipe_blockers(uuid)'::regprocedure)"))
-        field,unit_name=one("SELECT id,eenheid FROM veld WHERE processtap_id=%s AND actief ORDER BY code LIMIT 1",(stap,))
-        def occurrence_parameter(phase,code):
-            return val("INSERT INTO recipe_parameter(recipe_version_id,procedural_element_id,code,name,data_type,unit,frequency,required,responsible_activity,critical) VALUES (%s,%s,%s,%s,'decimal',%s,'per batch',false,'productie',false) RETURNING id",(ver,phase,code,code,unit_name))
-        def occurrence_binding(parameter):
-            return val("INSERT INTO recipe_parameter_binding(recipe_version_id,parameter_id,veld_id,veld_processtap_id,veld_code,veld_naam,veld_soort) VALUES (%s,%s,%s,%s,'-','-','-') RETURNING id",(ver,parameter,field,stap))
-        p1=occurrence_parameter(ph1,'FIELD1')
-        p2=occurrence_parameter(ph2,'FIELD2')
-        p3=occurrence_parameter(ph1,'FIELD3')
-        pb1=occurrence_binding(p1)
-        pb2=occurrence_binding(p2)
-        check("WP5.2b veld herbruikbaar in twee fasen",pb1!=pb2)
-        con.execute("SAVEPOINT occurrence_duplicate")
-        faalt("WP5.2b dubbele veldbinding zelfde fase","INSERT INTO recipe_parameter_binding(recipe_version_id,parameter_id,veld_id,veld_processtap_id,veld_code,veld_naam,veld_soort) VALUES (%s,%s,%s,%s,'-','-','-')",(ver,p3,field,stap),"al gekoppeld binnen deze receptfase","23505")
-        con.execute("ROLLBACK TO SAVEPOINT occurrence_duplicate")
-        con.execute("RELEASE SAVEPOINT occurrence_duplicate")
-        con.execute("SAVEPOINT occurrence_move")
-        faalt("WP5.2b gebonden parameter niet verplaatsen","UPDATE recipe_parameter SET procedural_element_id=%s WHERE id=%s",(ph2,p1),"Verwijder eerst de veldkoppeling","23514")
-        con.execute("ROLLBACK TO SAVEPOINT occurrence_move")
-        con.execute("RELEASE SAVEPOINT occurrence_move")
-        con.execute("DELETE FROM recipe_parameter_binding WHERE id IN (%s,%s)",(pb1,pb2))
-        con.execute("DELETE FROM recipe_step_binding WHERE id=%s",(b2,))
-        check("WP5.2a herstel verwijdert blokkade",val("SELECT count(*) FROM recipe_release_blockers(%s) WHERE code='binding_step_repeated_unsupported'",(ver,))==0)
-    finally:
-        con.execute("ROLLBACK")
-        con.execute("RESET ROLE")
+    return report_results()
 
-    print("\nWP5.2b (0189): afgeleide toepassingsidentiteit")
-    check("WP5.2b geen directe runtimelezing identiteit",not val("SELECT has_table_privilege('mes_app','fabriek.control_recipe_step_occurrence','SELECT')"))
-    check("WP5.2b geen directe runtimelezing historische koppeling",not val("SELECT has_table_privilege('mes_app','fabriek.control_recipe_execution_occurrence','SELECT')"))
-    check("WP5.2b alle bestaande uitvoeringslinks vertegenwoordigd",val("SELECT count(*) FROM control_recipe_execution_occurrence")==val("SELECT count(*) FROM control_recipe_execution_link"))
-    check("WP5.2b geen identiteit bij onzekere koppeling",val("SELECT count(*) FROM control_recipe_execution_occurrence WHERE resolution<>'resolved' AND (occurrence_id IS NOT NULL OR control_recipe_step_id IS NOT NULL)")==0)
-    check("WP5.2b resolved altijd exact één kandidaat",val("SELECT count(*) FROM control_recipe_execution_occurrence WHERE resolution='resolved' AND (candidate_count<>1 OR occurrence_id IS NULL OR control_recipe_step_id IS NULL)")==0)
 
-    print("\nWP5.2b (0190): onveranderlijke uitvoeringssnapshot")
-    check("WP5.2b snapshot geen directe runtime INSERT",not val("SELECT has_table_privilege('mes_app','fabriek.control_recipe_execution_step','INSERT')"))
-    check("WP5.2b snapshot geen directe runtime UPDATE",not val("SELECT has_table_privilege('mes_app','fabriek.control_recipe_execution_step','UPDATE')"))
-    check("WP5.2b snapshot geen directe runtime DELETE",not val("SELECT has_table_privilege('mes_app','fabriek.control_recipe_execution_step','DELETE')"))
-    check("WP5.2b snapshot capture trigger actief",val("SELECT count(*) FROM pg_trigger WHERE tgrelid='fabriek.control_recipe_execution_link'::regclass AND tgname='control_recipe_execution_step_capture' AND tgenabled='O'")==1)
-    check("WP5.2b snapshot hoort bij exacte revisie",val("SELECT count(*) FROM control_recipe_execution_step x JOIN control_recipe_execution_link l ON l.id=x.execution_link_id JOIN control_recipe_step s ON s.id=x.control_recipe_step_id WHERE s.revision_id<>l.revision_id")==0)
-
-    print("\nWP5.2b (0191): parameters per staptoepassing")
-    check("WP5.2b parameterselectie niet rechtstreeks uitvoerbaar door app",not val("SELECT has_function_privilege('mes_app','fabriek.control_recipe_registration_parameters(uuid)','EXECUTE')"))
-    check("WP5.2b parameterselectie gebruikt vastgelegde toepassing", "p.element_code=s.element_code" in val("SELECT pg_get_functiondef('fabriek.control_recipe_registration_parameters(uuid)'::regprocedure)"))
-    check("WP5.2b invoer en leesprojectie gebruiken dezelfde selectie", all("control_recipe_registration_parameters" in val("SELECT pg_get_functiondef(%s::regprocedure)",(name,)) for name in ('fabriek.control_recipe_field(uuid,uuid)','fabriek.control_recipe_registration(uuid)')))
-    check("WP5.2b geen parameter uit andere fase bij snapshots",val("""SELECT count(*) FROM control_recipe_execution_step e
-        JOIN control_recipe_execution_link l ON l.id=e.execution_link_id
-        JOIN control_recipe_step s ON s.id=e.control_recipe_step_id
-        CROSS JOIN LATERAL control_recipe_registration_parameters(l.stapregistratie_id) p
-        WHERE p.element_code IS DISTINCT FROM s.element_code OR p.revision_id<>s.revision_id""")==0)
-
-    print("\nWP5.2b (0193): toepassingsgebonden start- en uitvoeringsscope")
-    for signature in ("control_recipe_occurrence_scope(uuid)","control_recipe_equipment_for_scope(uuid,text[])","control_recipe_registration_equipment(uuid)"):
-        check("WP5.2b interne scope niet rechtstreeks uitvoerbaar "+signature,not val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
-    check("WP5.2b registratieprojectie gebruikt exacte middelencontext","control_recipe_registration_equipment" in val("SELECT pg_get_functiondef('fabriek.control_recipe_registration(uuid)'::regprocedure)"))
-    check("WP5.2b start en voltooiing gebruiken vastgelegde scope","control_recipe_occurrence_scope(occurrence)" in val("SELECT pg_get_functiondef('fabriek.control_recipe_execution_guard()'::regprocedure)"))
-
-    print("\nWP5.2b (0194): afzonderlijke routeposities en poginghistorie")
-    for signature in ("control_recipe_occurrence_route(uuid)","control_recipe_occurrence_attempts(uuid)"):
-        check("WP5.2b route/poging niet rechtstreeks uitvoerbaar "+signature,not val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
-    check("WP5.2b oude unieke pogingindex blijft actief",val("SELECT indisunique AND indisvalid FROM pg_index WHERE indexrelid='fabriek.stapreg_uniek_batch'::regclass"))
-
-    print("\nWP5.2b (0203): integriteit en toegangsgrenzen van batchpogingen")
-    for name in ("control_recipe_repeats_step(uuid)","control_recipe_occurrence_done(uuid,uuid)",
-                 "start_stap_registreer(uuid,uuid,uuid,uuid,uuid,uuid,integer,uuid,uuid)"):
-        check("WP5.2b 0203 geen directe runtimegrant "+name,
-              not val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+name,)))
-    check("WP5.2b 0203 interne poginghistorie niet rechtstreeks leesbaar",
-          not val("SELECT has_table_privilege('mes_app','fabriek.control_recipe_registration_attempt','SELECT')"))
-    expected_indexes={
-        "stapreg_uniek_batch":"(processtap_id, batch_id, poging) WHERE ((batch_id IS NOT NULL) AND (procedural_element_id IS NULL))",
-        "stapreg_uniek_batchtoepassing":"(batch_id, procedural_element_id, poging) WHERE (procedural_element_id IS NOT NULL)",
-        "stapreg_uniek_lot":"(processtap_id, lot_id, poging) WHERE (lot_id IS NOT NULL)",
-    }
-    for name,contract in expected_indexes.items():
-        unique,valid,definition=one("""SELECT indisunique,indisvalid,pg_get_indexdef(indexrelid)
-                                      FROM pg_index WHERE indexrelid=%s::regclass""",("fabriek."+name,))
-        check("WP5.2b 0203 indexcontract "+name,unique and valid and definition.endswith(contract))
-
-    print("\nWP5.2b (0196): interne startselectie")
-    check("WP5.2b startselectie geen runtimegrant",not val("SELECT has_function_privilege('mes_app','fabriek.control_recipe_occurrence_start_selection(uuid,uuid,uuid)','EXECUTE')"))
-    con.execute("BEGIN")
-    try:
-        con.execute("SAVEPOINT wp5196")
-        faalt("WP5.2b startselectie onbekende batch","SELECT control_recipe_occurrence_start_selection(gen_random_uuid(),gen_random_uuid(),gen_random_uuid())",(),"Geen Control Recipe","23514")
-        con.execute("ROLLBACK TO SAVEPOINT wp5196")
-        con.execute("RELEASE SAVEPOINT wp5196")
-    finally:
-        con.execute("ROLLBACK")
-
+def report_results():
     fout = [r for r in resultaten if not r[1]]
     print(f"\n{len(resultaten) - len(fout)} van {len(resultaten)} controles geslaagd")
-    sys.exit(1 if fout else 0)
+    return 1 if fout else 0
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description="Destructive regression tests on an isolated fictitious test database")
+    parser.add_argument("dsn", nargs="?", default=DEFAULT_DSN)
+    parser.add_argument("--group", choices=("full", "db-security", "db-authorization", "db-batch-lot", "db-master-recipe", "db-resources", "db-planning-release", "db-control-execution"), default="full")
+    args = parser.parse_args()
+    DSN = args.dsn
+    sys.exit(main(args.group))
