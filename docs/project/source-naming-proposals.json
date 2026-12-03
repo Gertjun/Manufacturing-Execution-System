@@ -83,7 +83,7 @@
       "line": 10,
       "name": "registratieSleutel",
       "proposed": "registrationKey",
-      "reason": "Only symbol; preserve literal registration:v2 key contract."
+      "reason": "Only symbol; preserve literal registratie:v2: key contract."
     },
     {
       "path": "invoer/src/registratieopslag.ts",
