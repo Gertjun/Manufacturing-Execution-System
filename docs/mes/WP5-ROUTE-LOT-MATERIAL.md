@@ -191,3 +191,8 @@ Uitgangspunt integratiecommit 8b3c6cd81a0dd6bb8d4726d440b7df6859d8f705 (schema 0
 ### WP5.3 – Gedeeltelijke lotsemantiek 0217 (concept)
 
 De interne vergelijking onderscheidt onbewijsbare bron, expliciete incompatibiliteit, verschillende eisen en gelijke eisen. Zij projecteert procedureafhankelijkheden die de lottoepassing of haar voorouders raken, geordende lottoepassingen, instructies, kwalificaties en equipmentvereisten. Instructies en personeel worden bij een CR uit de exacte snapshot gelezen; ontbrekende identiteit blokkeert. Concrete geplande middelen en gebruikers zijn geen semantische eis. Een gelijk resultaat is uitsluitend een gedeeltelijke vergelijking, nooit lotvormingsvrijgave. Parameters, materiaal, schaalgrondslag, expliciete vormingsfunctie en positieve persoonlijke keten volgen. Geen nieuwe appgrant.
+
+
+### WP5.3 – Gedeeltelijke parametersemantiek 0218 (concept)
+
+Vergelijk de gebonden parameter per lottoepassing op bronwaarden per categorie, exacte veld- en eenheidsidentiteit, frequentie, activiteit, datatype en kriticiteit. De CR-snapshot moet identieke bronidentiteit en geldige toegepaste vaste/lineaire waarden hebben. De lineaire batchreferentie is uitsluitend controlebewijs voor de snapshot, geen bewijs voor lotmassa of lotaantal. Afwijkingen en complexe schaalregels zijn voorlopig onbewezen; geen nieuwe uitvoeringsvrijgave. Veldmetadata die niet apart in de CR is opgeslagen komt uit het exacte vrijgegeven MBR. Materiaal- en lotgebonden schaalgrondslag blijven open.

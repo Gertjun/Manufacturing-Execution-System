@@ -6518,6 +6518,84 @@ def main(group="full"):
                 con.execute("RELEASE SAVEPOINT requirements217")
             check("WP5.3 0217 fixture rollback preserves structural evidence",
                   val(structure214,(rel,rev214))==cr214)
+            # 0218: fixed/linear parameter source comparison; all injected evidence rolls back.
+            compare218="SELECT lot_procedure_parameters_compare(%s::uuid,%s::uuid,%s::uuid)"
+            check("WP5.3 0218 parameter functions have no app grant",
+                  not any(val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+sig,))
+                          for sig in ("lot_procedure_parameters(uuid,uuid)","lot_procedure_parameters_compare(uuid,uuid,uuid)")))
+            check("WP5.3 0218 missing revision is unproven",
+                  val(compare218,(rel,rel,None))["status"]=="unproven_source")
+            con.execute("SAVEPOINT parameters218")
+            try:
+                con.execute("SET LOCAL session_replication_role = replica")
+                field218=val("""INSERT INTO veld(processtap_id,code,naam,soort,eenheid,volgnummer)
+                      SELECT s.id,'F104-LOT-218','Fictief gewicht','gewicht','kg',
+                        coalesce((SELECT max(v.volgnummer) FROM veld v WHERE v.processtap_id=s.id),0)+1
+                      FROM processtap s WHERE s.code='PS16' RETURNING id""")
+                par218=val("""INSERT INTO recipe_parameter(recipe_version_id,procedural_element_id,code,name,data_type,unit,
+                     measurement_unit_id,frequency,required,responsible_activity,critical)
+                     VALUES (%s,%s,'LOT-P218','Fictief gewicht','decimal','kg',%s,'per lot',true,'productie',true) RETURNING id""",
+                     (ver,lot_occurrences214[0][0],w_kg))
+                bind218=val("""INSERT INTO recipe_parameter_binding(recipe_version_id,parameter_id,veld_id,veld_processtap_id,veld_code,
+                    veld_naam,veld_soort,veld_eenheid,veld_decimalen)
+                    SELECT %s,%s,v.id,v.processtap_id,v.code,v.naam,v.soort,v.eenheid,v.decimalen FROM veld v WHERE v.id=%s RETURNING id""",
+                    (ver,par218,field218))
+                target218=val("""INSERT INTO recipe_parameter_limit(recipe_version_id,parameter_id,data_type,category,target_value,scaling)
+                    VALUES (%s,%s,'decimal','target',10,'linear') RETURNING id""",(ver,par218))
+                limit218=val("""INSERT INTO recipe_parameter_limit(recipe_version_id,parameter_id,data_type,category,lower_value,upper_value,scaling)
+                    VALUES (%s,%s,'decimal','process_limit',2,20,'fixed') RETURNING id""",(ver,par218))
+                cp218=val("""INSERT INTO control_recipe_parameter(revision_id,recipe_parameter_id,code,name,data_type,unit,
+                    measurement_unit_id,required,critical,element_code,veld_id,veld_code,veld_processtap_id)
+                    SELECT %s,p.id,p.code,p.name,p.data_type,p.unit,p.measurement_unit_id,p.required,p.critical,e.code,
+                        b.veld_id,b.veld_code,b.veld_processtap_id FROM recipe_parameter p
+                        JOIN recipe_parameter_binding b ON b.parameter_id=p.id
+                        JOIN recipe_procedural_element e ON e.id=p.procedural_element_id WHERE p.id=%s RETURNING id""",(rev214,par218))
+                con.execute("""UPDATE control_recipe_revision SET planned_quantity=2000 WHERE id=%s""",(rev214,))
+                con.execute("""INSERT INTO control_recipe_parameter_limit(parameter_id,recipe_parameter_limit_id,category,scaling,
+                    source_target,source_lower,source_upper,target_value,lower_value,upper_value)
+                    SELECT %s,l.id,l.category,l.scaling,l.target_value,l.lower_value,l.upper_value,
+                        control_recipe_scale(l.target_value,l.scaling,r.planned_quantity,r.reference_quantity),
+                        control_recipe_scale(l.lower_value,l.scaling,r.planned_quantity,r.reference_quantity),
+                        control_recipe_scale(l.upper_value,l.scaling,r.planned_quantity,r.reference_quantity)
+                    FROM recipe_parameter_limit l CROSS JOIN control_recipe_revision r
+                    WHERE l.parameter_id=%s AND r.id=%s""",(cp218,par218,rev214))
+                con.execute("SET LOCAL session_replication_role = origin")
+                matched218=val(compare218,(rel,rel,rev214))
+                check("WP5.3 0218 fixed and linear source match never authorizes formation",
+                      matched218["status"]=="parameters_match" and matched218["formation_authorized"] is False
+                      and matched218["norm"]["parameters"]==matched218["batch"]["parameters"])
+                p218=matched218["norm"]["parameters"]["applications"][0]["parameters"][0]
+                check("WP5.3 0218 source value distinct from applied batch value",
+                      p218["binding"]["field_id"]==str(field218) and p218["limits"][1]["source_target"]==10
+                      and p218["limits"][1]["linear_reference"]["quantity"]==1000
+                      and val("SELECT target_value FROM control_recipe_parameter_limit WHERE parameter_id=%s AND recipe_parameter_limit_id=%s",(cp218,target218))==20)
+                check("WP5.3 0218 lot parameter scoped to exact application",
+                      not matched218["norm"]["parameters"]["applications"][1]["parameters"])
+                for label218,sql218,params218,blocker218 in (
+                    ("changed applied target","UPDATE control_recipe_parameter_limit SET target_value=21 WHERE parameter_id=%s AND recipe_parameter_limit_id=%s",(cp218,target218),"limit_snapshot_value_mismatch"),
+                    ("changed source bound","UPDATE control_recipe_parameter_limit SET source_lower=3 WHERE parameter_id=%s AND recipe_parameter_limit_id=%s",(cp218,limit218),"limit_snapshot_source_mismatch"),
+                    ("missing category","DELETE FROM control_recipe_parameter_limit WHERE parameter_id=%s AND recipe_parameter_limit_id=%s",(cp218,limit218),"limit_snapshot_identity_mismatch"),
+                    ("changed field identity","UPDATE control_recipe_parameter SET veld_code='OTHER' WHERE id=%s",(cp218,),"parameter_snapshot_content_mismatch"),
+                    ("complex rule unproven","UPDATE control_recipe_parameter_limit SET scaling='rule' WHERE parameter_id=%s AND recipe_parameter_limit_id=%s",(cp218,target218),"unsupported_scaling_rule"),
+                    ("missing binding","DELETE FROM recipe_parameter_binding WHERE id=%s",(bind218,),"missing_parameter_binding"),
+                    ("changed reference","UPDATE control_recipe_revision SET reference_quantity=500 WHERE id=%s",(rev214,),"unproven_linear_reference"),
+                ):
+                    con.execute("SAVEPOINT parameter_variant218")
+                    try:
+                        con.execute("SET LOCAL session_replication_role = replica")
+                        con.execute(sql218,params218)
+                        con.execute("SET LOCAL session_replication_role = origin")
+                        problem218=val(compare218,(rel,rel,rev214))
+                        check("WP5.3 0218 "+label218,problem218["status"]=="unproven_source"
+                              and blocker218 in (problem218["norm"]["blockers"]+problem218["batch"]["blockers"]))
+                    finally:
+                        con.execute("ROLLBACK TO SAVEPOINT parameter_variant218")
+                        con.execute("RELEASE SAVEPOINT parameter_variant218")
+            finally:
+                con.execute("ROLLBACK TO SAVEPOINT parameters218")
+                con.execute("RELEASE SAVEPOINT parameters218")
+            check("WP5.3 0218 fixture rollback preserves structural evidence",
+                  val(structure214,(rel,rev214))==cr214)
             con.execute("SET LOCAL session_replication_role = replica")
             con.execute("UPDATE control_recipe_step SET execution_level=NULL WHERE id=%s",(lot_occurrences214[0][2],))
             con.execute("SET LOCAL session_replication_role = origin")
