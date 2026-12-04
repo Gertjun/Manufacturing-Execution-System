@@ -36,8 +36,8 @@ jobs:
         run: |
           set -eu
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = "86c7007f84d15dce4c7312a0f38978ac8a0244ab"
-          test "$(git rev-parse HEAD^^{tree})" = "319ccde8e87537b382afeea8133cda581184e662"
+          test "$(git rev-parse HEAD^)" = "76bd20b96aabe1d85dc9885c1f150c76a8145a6d"
+          test "$(git rev-parse HEAD^^{tree})" = "49538e7926c70c8aeed3dce0a26163a84ea98573"
           git merge-base --is-ancestor e0f095d82be1bcb29a2e0f3e677efa1b52e7e9b4 HEAD
           git rev-parse 'HEAD^{tree}'
           python3 -m py_compile tests/test_regels.py tools/schema_plaatje.py tools/render_diagrams.py

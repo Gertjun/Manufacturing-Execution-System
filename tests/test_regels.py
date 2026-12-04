@@ -6701,7 +6701,7 @@ def main(group="full"):
                       len(identities237)==2 and identities237[1]["occurrence_id"]!=first237["occurrence_id"]
                       and identities237[1]["parameters"]==[])
                 check("WP5.3 0237 unknown release cannot infer parameter identities",
-                      val(identity237,(nieuw_id(),)) is None)
+                      val(identity237,(val("SELECT gen_random_uuid()"),)) is None)
                 check("WP5.3 0237 no runtime execute privilege",
                       not val("SELECT has_function_privilege('mes_app','fabriek.lot_procedure_parameter_identities(uuid)','EXECUTE')"))
                 for label218,sql218,params218,blocker218 in (
