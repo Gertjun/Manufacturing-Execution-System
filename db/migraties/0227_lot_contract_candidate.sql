@@ -64,8 +64,8 @@ BEGIN
       WHERE s.recipe_version_id=selected_version;
     scale_result:=preview->'scale';
     IF scale_result->'blockers'='[]'::jsonb AND jsonb_typeof(scale_result->'limits')='array'
-       AND CASE WHEN jsonb_typeof(scale_result->'limits')='array'
-                THEN jsonb_array_length(scale_result->'limits')=formation_rule_count ELSE false END THEN
+       AND (CASE WHEN jsonb_typeof(scale_result->'limits')='array'
+                 THEN jsonb_array_length(scale_result->'limits')=formation_rule_count ELSE false END) THEN
         formation_limits:=scale_result->'limits';
     ELSIF p_transition_evidence IS NOT NULL AND formation_rule_count=0 THEN
         -- An explicit successor with no formation limits needs no formation-time scaling.
