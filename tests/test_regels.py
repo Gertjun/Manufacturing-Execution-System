@@ -7561,6 +7561,59 @@ def main(group="full"):
                   and "invalid_measurement_cutoff" in future227["blockers"])
             check("WP5.3 0227 no runtime execute privilege",
                   not val("SELECT has_function_privilege('mes_app','fabriek.work_request_lot_contract_candidate_locked(uuid,uuid,timestamptz)','EXECUTE')"))
+            # D142 selects the persisted transition on the server. Keep the fixture
+            # separate from the existing 0228 legacy-storage regressions.
+            activate233="SELECT work_request_lot_activate_transition(%s,%s)"
+            gateway235="SELECT execution_work_request_form_lot_contract(%s,%s,%s,%s,%s,%s,%s,%s)"
+            args235=(gid(),wr,"L-2026-8101","Fictieve D142-vorming","fictief-f104",pc,ops["sup"],gid())
+            con.execute("SAVEPOINT activation233")
+            try:
+                d104("sup","WP5.3 0233 nobody can activate via the runtime role",activate233,
+                     (wr,candidate_evidence),"permission denied","42501")
+                d104("sup","WP5.3 0235 privileged gateway has no runtime grant",gateway235,
+                     args235,"permission denied","42501")
+                con.execute("SELECT execution_bind_transaction(%s,%s)",(proof["sup"],u["sup"]))
+                d104(None,"WP5.3 0235 unbound workstation refused",gateway235,
+                     args235,"Werkstation komt niet overeen","42501")
+                station_proof=val("SELECT execution_session_workstation(%s,%s)",(proof["sup"],pc))
+                con.execute("SELECT execution_bind_transaction(%s,%s)",(station_proof,u["sup"]))
+                d104(None,"WP5.3 0235 no inferred activation",gateway235,args235,"Duurzame lotactivering","55000")
+                d104(None,"WP5.3 0233 missing transition evidence refused",activate233,
+                     (wr,gid()),"Exact persoonlijk overgangsbewijs","42501")
+                val(activate233,(wr,candidate_evidence))
+                val(activate233,(wr,candidate_evidence))
+                check("WP5.3 0233 repeat activation preserves one exact server selection",
+                      one("""SELECT selected_release_id,transition_evidence_id,activated_by
+                             FROM work_request_lot_activation WHERE work_request_id=%s""",(wr,))
+                      ==(val("SELECT %s::uuid",(candidate_release,)),candidate_evidence,u["sup"]))
+                d104(None,"WP5.3 0233 activation cannot be modified",
+                     "UPDATE work_request_lot_activation SET activated_at=clock_timestamp() WHERE work_request_id=%s",
+                     (wr,),"onveranderlijk","55000")
+                d104("sup","WP5.3 0233 activated request cannot form via legacy",fl,args235,
+                     "exacte vormingsaanvraag","55000")
+                d104(None,"WP5.3 0234 unsupported global fields cannot stand in for the frozen contract",gateway235,
+                     args235,"Globale velden of materialen","55000")
+                check("WP5.3 0235 refused execution leaves activation and source work intact",
+                      val("SELECT work_request_lot_transition_sources(%s)",(wr,))==candidate_sources
+                      and not val("SELECT EXISTS(SELECT 1 FROM lot WHERE id=%s)",(args235[0],)))
+                # This fictive phase has no live fields in the positive subcase.
+                con.execute("UPDATE veld SET actief=false WHERE processtap_id=(SELECT id FROM processtap WHERE code='PS16')")
+                formed235=val(gateway235,args235)
+                check("WP5.3 0235 scoped gateway uses server transition and cutoff",
+                      formed235["status"]=="formed" and val("""SELECT transition_evidence_id=%s AND measurement_cutoff IS NOT NULL
+                          FROM lot_contract_snapshot WHERE lot_id=%s""",(candidate_evidence,args235[0])))
+                check("WP5.3 0235 replay reuses the saved server cutoff",
+                      val(gateway235,args235)["status"]=="replayed")
+                d104(None,"WP5.3 0234 activated lot refuses legacy completion",
+                     "UPDATE stapregistratie SET status='afgerond' WHERE id=%s",(args235[7],),
+                     "toepassingsgebonden uitvoering","55000")
+                d104(None,"WP5.3 0234 activated lot refuses legacy measurement",
+                     """INSERT INTO waarde(stapregistratie_id,veld_id,gemeten,markering,ingevoerd_door)
+                        SELECT %s,id,1,'ok',%s FROM veld WHERE code='S16.2'""",
+                     (args235[7],ops["sup"]),"toepassingsgebonden uitvoering","55000")
+            finally:
+                con.execute("ROLLBACK TO SAVEPOINT activation233")
+                con.execute("RELEASE SAVEPOINT activation233")
             # Real atomic writer under the existing personal proof, in a rollback fixture.
             form231="SELECT work_request_form_lot_contract(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)"
             args231=(gid(),wr,"L-2026-8101","Fictieve contractvorming","fictief-f104",pc,ops["sup"],
@@ -7755,6 +7808,20 @@ def main(group="full"):
             d104("sup","WP5.3 0232 configured norm cannot fall back to legacy formation",fl,
                  (gid(),wr,"L-2026-8101","Fictief","fictief-f104",pc,ops["sup"],gid()),
                  "Vrijgegeven lotcontract vereist","55000")
+            con.execute("SAVEPOINT new_activation233")
+            try:
+                order233=val("SELECT production_order_id FROM work_request WHERE id=%s",(wr,))
+                als("planner")
+                new233=val("SELECT planning_request_create(%s,%s,%s,3,'Fictief D142')->>'id'",
+                           (order233,w_hal,rel))
+                con.execute("RESET ROLE")
+                check("WP5.3 0233 configured new request captures its norm automatically",
+                      one("""SELECT original_release_id,selected_release_id,transition_evidence_id FROM work_request_lot_activation
+                          WHERE work_request_id=%s""",(new233,))==(rel,rel,None))
+            finally:
+                con.execute("ROLLBACK TO SAVEPOINT new_activation233")
+                con.execute("RELEASE SAVEPOINT new_activation233")
+                con.execute("RESET ROLE")
             scale224="SELECT work_request_lot_formation_limits(%s,%s,%s)"
             result224=val(scale224,(wr,rel,cutoff225))
             limits224={x["basis"]:x for x in result224["limits"] or []}
