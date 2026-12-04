@@ -6704,6 +6704,22 @@ def main(group="full"):
                       val(identity237,(val("SELECT gen_random_uuid()"),)) is None)
                 check("WP5.3 0237 no runtime execute privilege",
                       not val("SELECT has_function_privilege('mes_app','fabriek.lot_procedure_parameter_identities(uuid)','EXECUTE')"))
+                # The non-empty frozen projection is tested independently of formation.
+                steps238=val("SELECT lot_procedure_structure(%s,NULL)->'lot_steps'",(rel,))
+                contract238={"lot_applications":steps238,"parameter_identities":identities237,
+                             "parameters":matched218["norm"]}
+                project238="SELECT lot_contract_frozen_application_parameters(%s,%s,%s)"
+                check("WP5.3 0238 frozen nonempty application returns exact source parameter definitions",
+                      val(project238,(Json(contract238),1,Json(steps238[0])))==first237["parameters"])
+                check("WP5.3 0238 wrong application position never resolves parameters",
+                      val(project238,(Json(contract238),2,Json(steps238[0]))) is None)
+                bad238=dict(contract238,parameter_identities=[])
+                check("WP5.3 0238 missing frozen parameter identity never returns empty proof",
+                      val(project238,(Json(bad238),1,Json(steps238[0]))) is None)
+                bad_first238=dict(first237,parameters=[dict(parameter237,definition=dict(p218,unit="FICTIVE"))])
+                bad238=dict(contract238,parameter_identities=[bad_first238,*identities237[1:]])
+                check("WP5.3 0238 conflicting frozen parameter definition is unproven",
+                      val(project238,(Json(bad238),1,Json(steps238[0]))) is None)
                 for label218,sql218,params218,blocker218 in (
                     ("changed applied target","UPDATE control_recipe_parameter_limit SET target_value=21 WHERE parameter_id=%s AND recipe_parameter_limit_id=%s",(cp218,target218),"limit_snapshot_value_mismatch"),
                     ("changed source bound","UPDATE control_recipe_parameter_limit SET source_lower=3 WHERE parameter_id=%s AND recipe_parameter_limit_id=%s",(cp218,limit218),"limit_snapshot_source_mismatch"),
@@ -7640,6 +7656,26 @@ def main(group="full"):
                       frozen237==val("SELECT lot_procedure_parameter_identities(%s)",(candidate_release,))
                       and len(frozen237)==1 and frozen237[0]["step_binding_id"]==str(candidate_formation)
                       and frozen237[0]["parameters"]==[])
+                read238="SELECT lot_contract_registration_parameters(%s)"
+                field238="SELECT lot_contract_registration_field(%s,%s)"
+                evidence238=val(read238,(args235[7],))
+                check("WP5.3 0238 exact formation registration resolves only its frozen application",
+                      evidence238 is not None and evidence238["registration_id"]==str(args235[7])
+                      and evidence238["lot_id"]==str(args235[0]) and evidence238["attempt_no"]==1
+                      and evidence238["selected_release_id"]==str(candidate_release)
+                      and evidence238["parameters"]==[]
+                      and evidence238["application_id"]==str(val("SELECT application_id FROM lot_contract_attempt WHERE registration_id=%s",(args235[7],))))
+                check("WP5.3 0238 unknown registration has no inferred parameter proof",
+                      val(read238,(val("SELECT gen_random_uuid()"),)) is None)
+                global238=val("SELECT id FROM veld WHERE code='S16.2'")
+                check("WP5.3 0238 global field never replaces absent frozen parameter",
+                      global238 is not None and val(field238,(args235[7],global238)) is None)
+                check("WP5.3 0238 no runtime grants on internal parameter reader or guard",
+                      not any(val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",(sig,))
+                          for sig in ("fabriek.lot_contract_snapshot_parameter_guard()",
+                                      "fabriek.lot_contract_frozen_application_parameters(jsonb,integer,jsonb)",
+                                      "fabriek.lot_contract_registration_parameters(uuid)",
+                                      "fabriek.lot_contract_registration_field(uuid,uuid)")))
                 check("WP5.3 0235 replay reuses the saved server cutoff",
                       val(gateway235,args235)["status"]=="replayed")
                 d104(None,"WP5.3 0234 activated lot refuses legacy completion",
@@ -7711,6 +7747,12 @@ def main(group="full"):
             blocked228=dict(result227,status="blocked",blockers=["fictive_blocker"])
             d104(None,"WP5.3 0228 blocked projection cannot be stored",insert228,
                  (*args228[:-1],Json(blocked228)),"Onbewezen lotcontract","23514")
+            missing238=dict(result227,candidate={k:v for k,v in contract227.items() if k!="parameter_identities"})
+            d104(None,"WP5.3 0238 new snapshot without parameter identities refused",insert228,
+                 (*args228[:-1],Json(missing238)),"bevroren lotparameterbewijs","23514")
+            altered238=dict(result227,candidate=dict(contract227,parameter_identities=[]))
+            d104(None,"WP5.3 0238 new snapshot with conflicting parameter identities refused",insert228,
+                 (*args228[:-1],Json(altered238)),"bevroren lotparameterbewijs","23514")
             con.execute(insert228,args228)
             check("WP5.3 0228 owner fixture preserves exact evidence and registration",
                   val("SELECT evidence FROM lot_contract_snapshot WHERE lot_id=%s AND formation_registration_id=%s",

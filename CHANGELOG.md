@@ -7,6 +7,8 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- #32 (concept) bewaakt nieuwe lotparameterbewijzen bij opslag en leest bronparameters uitsluitend via de exacte bevroren lotpoging en registratie (0238); geen runtimegrant of meetwriter.
+
 - #32 (concept) bevriest exacte parameter-, veldbinding- en grenswaarde-identiteiten per lottoepassing in de interne lotcontractkandidaat (0237); geen meetwriter of runtimegrant.
 
 - #32 (concept) hercontroleert de definitieve geactiveerde lotcontractinhoud vóór atomaire vorming en blokkeert gelijktijdige globale veld-/materiaalmutaties (0236); de nieuwe ingang blijft afgeschermd.

@@ -267,3 +267,8 @@ De afgeschermde atomaire writer vergelijkt bij geactiveerde aanvragen de definit
 ### WP5.3 — exacte bronidentiteit per bevroren lottoepassing (0237, concept)
 
 Per geselecteerde vrijgave wordt de bestaande semantische parameterprojectie gekoppeld aan exacte parameter-, veldbinding-, veld- en grenswaarde-ID's binnen de geordende lottoepassing. Ontbrekende of dubbelzinnige bronidentiteit blokkeert de kandidaat. De atomaire vorming bewaart de nieuwe projectie in het contract; geen historische terugvulling. Bronwaarden zijn geen toegepaste lotgrenzen. De registratiegebonden leestoets, D140 en meetwriter blijven open; geen runtimegrant of verandering van 0188/0201. Zie [uitvoeringsregister](../project/PHASE-6.1.md).
+
+
+### WP5.3 — registratiegebonden bevroren parameterleestoets (0238, concept)
+
+Nieuwe snapshots verifiëren de exacte vrijgavegebonden parameteridentiteiten, semantische definitie en toepassingsvolgorde. De afgeschermde leestoets volgt de exacte registratie/poging/toepassing naar de immutable snapshot. Ontbrekend of afwijkend bewijs is NULL; een bewezen lege parameterset is []. Geen globaal veld als fallback, geen toegepaste grenswaarden of meetwriter. Zie [uitvoeringsregister](../project/PHASE-6.1.md). 0188/0201 blijven actief.
