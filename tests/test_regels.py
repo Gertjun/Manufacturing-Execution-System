@@ -6683,6 +6683,27 @@ def main(group="full"):
                       and val("SELECT target_value FROM control_recipe_parameter_limit WHERE parameter_id=%s AND recipe_parameter_limit_id=%s",(cp218,target218))==20)
                 check("WP5.3 0218 lot parameter scoped to exact application",
                       not matched218["norm"]["parameters"]["applications"][1]["parameters"])
+                identity237="SELECT lot_procedure_parameter_identities(%s)"
+                identities237=val(identity237,(rel,))
+                first237=identities237[0]
+                parameter237=first237["parameters"][0]
+                check("WP5.3 0237 exact released occurrence parameter and binding identities",
+                      first237["occurrence_id"]==str(lot_occurrences214[0][0])
+                      and parameter237["recipe_parameter_id"]==str(par218)
+                      and parameter237["recipe_parameter_binding_id"]==str(bind218)
+                      and parameter237["field_id"]==str(field218)
+                      and parameter237["definition"]==p218)
+                check("WP5.3 0237 limit IDs retain categories and source values, not applied batch values",
+                      {x["category"]:x["recipe_parameter_limit_id"] for x in parameter237["limit_identities"]}
+                      =={"target":str(target218),"process_limit":str(limit218)}
+                      and parameter237["definition"]["limits"][1]["source_target"]==10)
+                check("WP5.3 0237 another exact lot application has explicit empty parameters",
+                      len(identities237)==2 and identities237[1]["occurrence_id"]!=first237["occurrence_id"]
+                      and identities237[1]["parameters"]==[])
+                check("WP5.3 0237 unknown release cannot infer parameter identities",
+                      val(identity237,(nieuw_id(),)) is None)
+                check("WP5.3 0237 no runtime execute privilege",
+                      not val("SELECT has_function_privilege('mes_app','fabriek.lot_procedure_parameter_identities(uuid)','EXECUTE')"))
                 for label218,sql218,params218,blocker218 in (
                     ("changed applied target","UPDATE control_recipe_parameter_limit SET target_value=21 WHERE parameter_id=%s AND recipe_parameter_limit_id=%s",(cp218,target218),"limit_snapshot_value_mismatch"),
                     ("changed source bound","UPDATE control_recipe_parameter_limit SET source_lower=3 WHERE parameter_id=%s AND recipe_parameter_limit_id=%s",(cp218,limit218),"limit_snapshot_source_mismatch"),
@@ -7613,6 +7634,12 @@ def main(group="full"):
                       val("""SELECT count(DISTINCT relation)=2 FROM pg_locks
                              WHERE pid=pg_backend_pid() AND granted AND mode='ShareLock'
                                AND relation IN ('fabriek.veld'::regclass,'fabriek.stap_grondstof'::regclass)"""))
+                frozen237=val("SELECT evidence->'candidate'->'parameter_identities' FROM lot_contract_snapshot WHERE lot_id=%s",
+                              (args235[0],))
+                check("WP5.3 0237 atomic formation freezes the selected application identities",
+                      frozen237==val("SELECT lot_procedure_parameter_identities(%s)",(candidate_release,))
+                      and len(frozen237)==1 and frozen237[0]["step_binding_id"]==str(candidate_formation)
+                      and frozen237[0]["parameters"]==[])
                 check("WP5.3 0235 replay reuses the saved server cutoff",
                       val(gateway235,args235)["status"]=="replayed")
                 d104(None,"WP5.3 0234 activated lot refuses legacy completion",

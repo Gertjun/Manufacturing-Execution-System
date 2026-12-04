@@ -262,3 +262,8 @@ Aansluiting op de API vereist een expliciet contract voor de bevestigde overgang
 ### WP5.3 — definitieve uitvoeringsguard onder slot (0236, concept)
 
 De afgeschermde atomaire writer vergelijkt bij geactiveerde aanvragen de definitief onder master-recipe- en processtapsloten geprojecteerde vrijgave met de duurzame activering. Vóór vorming wordt dezelfde fail-closed uitvoeringsguard toegepast op dit contract. Tijdelijke tabelbrede SHARE NOWAIT-sloten op globale velden en materialen verhinderen ook nieuwe regels tot transactie-einde; bij conflict geen vorming. T1 en afzonderlijk concurrencybewijs vereist, zie [uitvoeringsregister](../project/PHASE-6.1.md). Geen nieuwe runtimebevoegdheid; 0188/0201 blijven actief.
+
+
+### WP5.3 — exacte bronidentiteit per bevroren lottoepassing (0237, concept)
+
+Per geselecteerde vrijgave wordt de bestaande semantische parameterprojectie gekoppeld aan exacte parameter-, veldbinding-, veld- en grenswaarde-ID's binnen de geordende lottoepassing. Ontbrekende of dubbelzinnige bronidentiteit blokkeert de kandidaat. De atomaire vorming bewaart de nieuwe projectie in het contract; geen historische terugvulling. Bronwaarden zijn geen toegepaste lotgrenzen. De registratiegebonden leestoets, D140 en meetwriter blijven open; geen runtimegrant of verandering van 0188/0201. Zie [uitvoeringsregister](../project/PHASE-6.1.md).
