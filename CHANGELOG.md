@@ -7,6 +7,8 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- #32 (concept) vormt een lot met een expliciet bevroren contract in één afgeschermde transactie en koppelt de eerste registratie aan de exacte lottoepassing. De bestaande vormingsingang weigert expliciet geconfigureerde contracten en contractreplay via die ingang (0231–0232).
+
 - #32 (concept): append-only lotpogingbewijs per exacte lottoepassing en stapregistratie, interne vormingscapture en conservatieve poginghistorie (0230); bestaande operationele route en indexen ongewijzigd.
 
 - #32 (concept): stabiele lottoepassingsidentiteiten en onveranderlijke procedureprojectie uit de exacte lotbaseline (0229), afgeschermde idempotente capture zonder runtimewriter of historische terugvulling.

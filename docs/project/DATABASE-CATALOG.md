@@ -103,3 +103,5 @@ Schema 0230 (concept): uitvoeringstabel `lot_contract_attempt`, twee FK's (lot_c
 ### Officiële bundel 0228–0230
 
 De officiële generatie op schema 0230 is geslaagd: 157 tabellen, 399 foreign keys. Zie [DATABASE.md](../DATABASE.md), de gegenereerde ERD's en het [uitvoeringsregister](PHASE-6.1.md) voor de exacte bron, hashes en runnerlog. Onafhankelijke databasebaseline en diagramcontrole volgen; dit is geen operationele vrijgave of runtimegebruiksbewijs.
+
+0231–0232 behoudt 157 tabellen en 399 relaties. `work_request_form_lot_contract(uuid,uuid,text,text,text,uuid,uuid,uuid,uuid,timestamptz)` is een afgeschermde writer van de bestaande lot-, registratie-, snapshot-, toepassings- en pogingtabellen. De bestaande vormingsinterface behoudt haar signatuur en rechten. De semantische tabelclassificatie en de fysieke domeinclassificatie zijn op de gebundelde schemabron gecontroleerd.

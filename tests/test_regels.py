@@ -7561,6 +7561,42 @@ def main(group="full"):
                   and "invalid_measurement_cutoff" in future227["blockers"])
             check("WP5.3 0227 no runtime execute privilege",
                   not val("SELECT has_function_privilege('mes_app','fabriek.work_request_lot_contract_candidate_locked(uuid,uuid,timestamptz)','EXECUTE')"))
+            # Real atomic writer under the existing personal proof, in a rollback fixture.
+            form231="SELECT work_request_form_lot_contract(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)"
+            args231=(gid(),wr,"L-2026-8101","Fictieve contractvorming","fictief-f104",pc,ops["sup"],
+                     gid(),candidate_evidence,cutoff)
+            d104("sup","WP5.3 0231 no direct runtime grant",form231,args231,"permission denied","42501")
+            con.execute("SAVEPOINT atomic_formation231")
+            try:
+                con.execute("SELECT execution_bind_transaction(%s,%s)",(proof["sup"],u["sup"]))
+                d104(None,"WP5.3 0231 invalid candidate never falls back",form231,
+                     (*args231[:8],gid(),cutoff),"Lotcontract geblokkeerd","55000")
+                d104(None,"WP5.3 0231 foreign operator cannot form a lot",form231,
+                     (*args231[:6],ops["op1"],*args231[7:]),"persoonlijke bevoegdheid","42501")
+                occupied231=val("SELECT id FROM stapregistratie ORDER BY id LIMIT 1")
+                d104(None,"WP5.3 0231 registration fault rolls back earlier writes",form231,
+                     (*args231[:7],occupied231,*args231[8:]),"", "23505")
+                check("WP5.3 0231 registration fault leaves source batches and request intact",
+                      val("SELECT work_request_lot_transition_sources(%s)",(wr,))==candidate_sources
+                      and not val("SELECT EXISTS (SELECT 1 FROM lot WHERE id=%s)",(args231[0],)))
+                formed231=val(form231,args231)
+                check("WP5.3 0231 commits formation snapshot application and exact first attempt together",
+                      formed231["status"]=="formed" and val("""SELECT count(*) FROM lot_contract_snapshot s
+                          JOIN lot_contract_application f ON f.lot_id=s.lot_id AND f.recipe_binding_id=s.formation_binding_id
+                          JOIN lot_contract_attempt t ON t.application_id=f.id AND t.registration_id=s.formation_registration_id
+                          WHERE s.lot_id=%s AND s.selected_release_id=%s AND s.transition_evidence_id=%s AND t.attempt_no=1""",
+                          (args231[0],candidate_release,candidate_evidence))==1)
+                d104("sup","WP5.3 0232 contracted replay requires the exact entry point",fl,
+                     args231[:8],"Bevroren lotcontract vereist","55000")
+                check("WP5.3 0231 identical replay returns existing lot",val(form231,args231)["status"]=="replayed")
+                d104(None,"WP5.3 0231 mismatched replay refused",form231,
+                     (*args231[:3],"Andere fictieve reden",*args231[4:]),"andere lotvorming","23505")
+            finally:
+                con.execute("ROLLBACK TO SAVEPOINT atomic_formation231")
+                con.execute("RELEASE SAVEPOINT atomic_formation231")
+            check("WP5.3 0231 rollback restores work request and removes all formation evidence",
+                  val("SELECT work_request_lot_transition_sources(%s)",(wr,))==candidate_sources
+                  and not val("SELECT EXISTS (SELECT 1 FROM lot WHERE id=%s)",(args231[0],)))
             # Owner-only storage fixture. The legacy formation route deliberately has no snapshot writer.
             # All lot, release and snapshot facts below disappear with the surrounding savepoint.
             check("WP5.3 0228 storage fixture uses a projected contract",
@@ -7716,6 +7752,9 @@ def main(group="full"):
             con.execute("""INSERT INTO recipe_lot_parameter_scale(recipe_version_id,parameter_id,category,basis)
                            VALUES (%s,%s,'target','fixed'),(%s,%s,'process_limit','batch_count')""",(ver,parameter224)*2)
             con.execute("SET LOCAL session_replication_role = origin")
+            d104("sup","WP5.3 0232 configured norm cannot fall back to legacy formation",fl,
+                 (gid(),wr,"L-2026-8101","Fictief","fictief-f104",pc,ops["sup"],gid()),
+                 "Vrijgegeven lotcontract vereist","55000")
             scale224="SELECT work_request_lot_formation_limits(%s,%s,%s)"
             result224=val(scale224,(wr,rel,cutoff225))
             limits224={x["basis"]:x for x in result224["limits"] or []}

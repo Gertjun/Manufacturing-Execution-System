@@ -984,3 +984,5 @@ De interne 0226-controle levert deelbewijs voor D141. De operationele criteria s
 
 
 0230 (concept): exacte onveranderlijke link van lottoepassing, registratie en poging; identieke interne vormingscapture, weigering van onbekende identiteit, afwijkend pogingnummer, dubbele registratie en onbekende/open historie. Veertien nieuwe regressies geslaagd in de gerichte eigenaarfixture (T1, 2940/2940 SQL, zie uitvoeringsregister); geen nieuw operationeel bewijs voor herhaalde processtappen, latere pogingen, herwerk, persoonlijke replay of concurrentie. WP5-A07/A12 en D140 blijven open.
+
+WP5.3 0231–0232 levert lokaal deelbewijs voor atomaire vorming, foutrollback, persoonsbinding, exacte replay en het weigeren van de bestaande ingang bij een expliciet contract. De API-ingang, toepassingsgebonden meting, latere lotpogingen en operationele D140- en concurrencyproeven blijven onderdeel van de open acceptatiecriteria.
