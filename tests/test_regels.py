@@ -6922,6 +6922,13 @@ def main(group="full"):
                   and current220["norm_release_id"]==str(selected215)
                   and "batch_not_ready" in current220["blockers"]
                   and current220["formation_authorized"] is False)
+            preview226=val("SELECT work_request_lot_contract_preview(%s,%s,statement_timestamp())",
+                           (wr,evidence215))
+            check("D141 0226 confirmed candidate checks batch semantics instead of requiring legacy lot phases",
+                  preview226["procedure"]["transition_status"]=="current_candidate"
+                  and "transition_batch_release_unproven" in preview226["procedure"]["blockers"]
+                  and "batch_projections_unproven" not in preview226["procedure"]["blockers"]
+                  and preview226["formation_authorized"] is False,str(preview226["procedure"]["blockers"]))
             check("WP5.3 0220 unknown candidate and foreign request fail closed",
                   "missing_evidence" in val(request220,(wr,unknown216))["blockers"]
                   and val(request220,(unknown216,evidence215))["status"]=="blocked")
@@ -7426,6 +7433,106 @@ def main(group="full"):
               val(locked225,(wr,cutoff225))["formation_authorized"] is False
               and not val("""SELECT has_function_privilege(
                   'mes_app','fabriek.work_request_lot_contract_check_locked(uuid,uuid,timestamptz)','EXECUTE')"""))
+        # Exact dispatch and start snapshots of real completed batches in the F104 chain.
+        snapshot226="SELECT lot_transition_control_recipe_check(%s,%s)"
+        ready226=con.execute("""SELECT recipe_release_id,revision_id FROM work_request_lot_batch_evidence(%s)
+                               WHERE ready ORDER BY sequence_no""",(wr,)).fetchall()
+        checks226=[val(snapshot226,pair) for pair in ready226]
+        check("D141 0226 frozen snapshots retain their own dispatch content",
+              len(checks226)==2 and all(r["status"]=="batch_snapshot_content_matches" and r["dispatch_baseline_id"]
+                                       for r in checks226),str(checks226))
+        check("D141 0226 foreign release and missing revision fail closed",
+              val(snapshot226,(gid(),ready226[0][1]))["status"]=="unproven_batch_snapshot"
+              and val(snapshot226,(ready226[0][0],None))["status"]=="unproven_batch_snapshot")
+        check("D141 0226 no runtime grant on snapshot content or comparison",
+              not any(val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",(f"fabriek.{signature}",))
+                      for signature in ("lot_transition_control_recipe_content(uuid)",
+                                        "lot_transition_control_recipe_check(uuid,uuid)")))
+        con.execute("SAVEPOINT lot_snapshot226")
+        try:
+            release226,revision226=ready226[0]
+            con.execute("SET LOCAL session_replication_role = replica")
+            con.execute("""UPDATE control_recipe_revision SET instructions='[{"code":"FICTIVE-CHANGE"}]'
+                           WHERE id=%s""",(revision226,))
+            con.execute("SET LOCAL session_replication_role = origin")
+            check("D141 0226 changed frozen instruction blocks an otherwise matching phase structure",
+                  val("SELECT lot_transition_control_recipe_structure_check(%s,%s)",(release226,revision226))
+                  and val(snapshot226,(release226,revision226))["status"]=="batch_snapshot_content_differs")
+        finally:
+            con.execute("ROLLBACK TO SAVEPOINT lot_snapshot226")
+            con.execute("RELEASE SAVEPOINT lot_snapshot226")
+        con.execute("SAVEPOINT lot_execution226")
+        try:
+            con.execute("SET LOCAL session_replication_role = replica")
+            con.execute("""DELETE FROM control_recipe_execution_step e
+                           USING control_recipe_execution_link l
+                           WHERE e.execution_link_id=l.id AND l.revision_id=%s""",(ready226[0][1],))
+            con.execute("SET LOCAL session_replication_role = origin")
+            check("D141 0226 missing executed phase identity blocks comparison",
+                  val(snapshot226,ready226[0])["status"]=="unproven_executed_batch_snapshot")
+        finally:
+            con.execute("ROLLBACK TO SAVEPOINT lot_execution226")
+            con.execute("RELEASE SAVEPOINT lot_execution226")
+        check("D141 0226 rollback restores the original CR comparison",
+              val(snapshot226,ready226[0])==checks226[0])
+
+        con.execute("SAVEPOINT lot_personal_transition226")
+        try:
+            con.execute("INSERT INTO resource_area_scope(area_code,hierarchy_id) VALUES ('F104-LOT-226',%s)",(w_hal,))
+            lot_review_login("mes.engineer")
+            baseline_version_counter=val("SELECT change_no FROM master_recipe_version WHERE id=%s",(ver,))
+            candidate=val("SELECT recipe_duplicate(%s,%s,NULL,1,'Fictief D141','Lotaanvulling')",
+                          (ver,baseline_version_counter))
+            candidate_version=candidate["id"]
+            candidate_formation=val("""WITH phase AS (
+                    INSERT INTO recipe_procedural_element
+                        (recipe_version_id,parent_id,parent_kind,kind,code,name,position)
+                    SELECT %s,id,'operation','phase','FICTIVE-LOT226','Fictief D141',4
+                    FROM recipe_procedural_element WHERE recipe_version_id=%s AND code='OP' RETURNING id
+                )
+                INSERT INTO recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,
+                        processtap_code,processtap_naam,execution_level)
+                SELECT %s,phase.id,p.id,p.code,p.naam,p.niveau FROM phase CROSS JOIN processtap p
+                WHERE p.code='PS16' RETURNING id""",(candidate_version,candidate_version,candidate_version))
+            candidate_counter=val("""SELECT (recipe_create_change_request(%s,%s,%s,
+                         'Fictieve aanvulling','Vormingsfase') ->>'change_no')::int""",
+                                  (candidate_version,candidate["change_no"],ver))
+            candidate_counter=val("SELECT recipe_save_lot_formation(%s,%s,%s)",
+                                  (candidate_version,candidate_counter,candidate_formation))
+            con.execute("SET LOCAL ROLE mes_app")
+            candidate_round=val("SELECT recipe_submit_review_confirmed(%s,%s,%s,'demo')->>'round_id'",
+                                (candidate_version,candidate_counter,baseline_version_counter))
+            con.execute("RESET ROLE")
+            candidate_domains=val("SELECT required_reviews FROM recipe_review_round WHERE id=%s",(candidate_round,))
+            con.execute("SET LOCAL ROLE mes_app")
+            candidate_reviewers={"engineering":"mes.eng.approver","production":"mes.manager","quality":"mes.quality.approver"}
+            for domain in candidate_domains:
+                lot_review_login(candidate_reviewers[domain])
+                val("SELECT recipe_decide_review_confirmed(%s,%s,%s,'approve','Fictief D141','demo')",
+                    (candidate_round,candidate_counter,domain))
+            lot_review_login("mes.eng.approver")
+            candidate_release=val("SELECT recipe_release_confirmed(%s,%s,%s,NULL,'Fictief D141','demo')->>'release_id'",
+                                  (candidate_version,candidate_round,candidate_counter))
+            con.execute("RESET ROLE")
+            candidate_evidence=gid()
+            candidate_sources=val("SELECT work_request_lot_transition_sources(%s)",(wr,))
+            confirmed=owner215("sup",transition215,(candidate_evidence,wr,candidate_release,Json(candidate_sources),
+                                                   "Fictieve passende aanvulling","fictief-f104"))
+            cutoff=val("SELECT statement_timestamp()")
+            preview=val("SELECT work_request_lot_contract_preview(%s,%s,%s)",(wr,candidate_evidence,cutoff))
+            check("D141 0226 personally released and confirmed lot supplement preserves completed batches",
+                  confirmed["status"]=="recorded" and preview["procedure"]["blockers"]==[]
+                  and len(preview["transition_batches"])==2
+                  and all(b["batch_snapshot_matches"] for b in preview["transition_batches"])
+                  and preview["formation_authorized"] is False,str(preview))
+            check("D141 0226 same evidence under scoped locks",
+                  owner215("sup","SELECT work_request_lot_contract_check_locked(%s,%s,%s)",
+                           (wr,candidate_evidence,cutoff))==preview)
+        finally:
+            con.execute("ROLLBACK TO SAVEPOINT lot_personal_transition226")
+            con.execute("RELEASE SAVEPOINT lot_personal_transition226")
+            con.execute("RESET ROLE")
+
         con.execute("SAVEPOINT lot_scale_fixture224")
         try:
             con.execute("SET LOCAL session_replication_role = replica")
