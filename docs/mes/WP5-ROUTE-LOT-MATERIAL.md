@@ -275,3 +275,6 @@ Nieuwe snapshots verifiëren de exacte vrijgavegebonden parameteridentiteiten, s
 
 
 De gerichte 0238-herstelcontrole is groen (2985/2985 SQL, tien nieuwe regressies); gezamenlijke officiële generatie 0236–0238 aangevraagd, gevolgd door onafhankelijke bundelvalidatie. Zie [uitvoeringsregister](../project/PHASE-6.1.md). Geen operationele vrijgave.
+
+
+Officiële bundel 0238 gegenereerd; schema, 90-daagse dataset en databasedocumentatie op versie 0238, reproduceerbare diagrammen, preflight groen. Onafhankelijke bundelvalidatie nog open. Zie [uitvoeringsregister](../project/PHASE-6.1.md).

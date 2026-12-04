@@ -7,6 +7,8 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- #32: officiële 90-daagse dataset en schema 0238 gegenereerd, preflight groen; onafhankelijke bundelvalidatie nog open.
+
 - #32: gerichte T1-controles 0236–0238 groen; één officiële schema-/datasetgeneratie voor deze bundel aangevraagd, nog geen baseline- of acceptatiebewijs.
 
 - #32 (concept) bewaakt nieuwe lotparameterbewijzen bij opslag en leest bronparameters uitsluitend via de exacte bevroren lotpoging en registratie (0238); geen runtimegrant of meetwriter.
