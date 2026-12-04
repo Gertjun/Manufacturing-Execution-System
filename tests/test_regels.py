@@ -6720,6 +6720,37 @@ def main(group="full"):
                 bad238=dict(contract238,parameter_identities=[bad_first238,*identities237[1:]])
                 check("WP5.3 0238 conflicting frozen parameter definition is unproven",
                       val(project238,(Json(bad238),1,Json(steps238[0]))) is None)
+                # D140 internal numerical fixture, not an operational release or measurement.
+                rules239=[{"id":str(val("SELECT gen_random_uuid()")),"recipe_version_id":str(ver),
+                           "occurrence_id":first237["occurrence_id"],"parameter_id":str(par218),
+                           "category":category,"basis":basis}
+                          for category,basis in (("target","batch_count"),("process_limit","fixed"))]
+                count_contract239=dict(contract238,recipe_version_id=str(ver),scale_rules=rules239)
+                count_sql239="SELECT lot_contract_count_limits(%s::jsonb,%s::integer,%s::jsonb,%s::integer,%s::integer)"
+                def limits239(contract,actual=3,nominal=4):
+                    return val(count_sql239,(Json(contract),1,Json(steps238[0]),actual,nominal))
+                result239=limits239(count_contract239)
+                by_category239={x["category"]:x for x in result239} if result239 is not None else {}
+                check("WP5.3 0239 count-based target uses actual three of nominal four",
+                      by_category239.get("target",{}).get("target")==7.5
+                      and by_category239.get("target",{}).get("recipe_parameter_limit_id")==str(target218))
+                check("WP5.3 0239 fixed process bounds remain unchanged",
+                      by_category239.get("process_limit",{}).get("lower")==2
+                      and by_category239.get("process_limit",{}).get("upper")==20
+                      and by_category239.get("process_limit",{}).get("rule_id")==rules239[1]["id"])
+                check("WP5.3 0239 zero actual or nominal count blocked",
+                      limits239(count_contract239,0,4) is None and limits239(count_contract239,3,0) is None)
+                check("WP5.3 0239 missing explicit scale rule blocked",
+                      limits239(dict(count_contract239,scale_rules=rules239[:1])) is None)
+                check("WP5.3 0239 duplicate scale rule blocked",
+                      limits239(dict(count_contract239,scale_rules=rules239+[rules239[0]])) is None)
+                check("WP5.3 0239 measured mass never substitutes batch count",
+                      limits239(dict(count_contract239,scale_rules=[dict(rules239[0],basis="measured_mass"),rules239[1]])) is None)
+                check("WP5.3 0239 foreign recipe scale rule blocked",
+                      limits239(dict(count_contract239,scale_rules=[dict(rules239[0],recipe_version_id=str(val("SELECT gen_random_uuid()"))),rules239[1]])) is None)
+                check("WP5.3 0239 fractional integer limit blocked",
+                      limits239(dict(count_contract239,parameter_identities=[dict(first237,parameters=[dict(parameter237,definition=dict(p218,data_type="integer"))]),*identities237[1:]],
+                                     parameters=dict(matched218["norm"],parameters=dict(matched218["norm"]["parameters"],applications=[dict(matched218["norm"]["parameters"]["applications"][0],parameters=[dict(p218,data_type="integer")]),*matched218["norm"]["parameters"]["applications"][1:]])))) is None)
                 for label218,sql218,params218,blocker218 in (
                     ("changed applied target","UPDATE control_recipe_parameter_limit SET target_value=21 WHERE parameter_id=%s AND recipe_parameter_limit_id=%s",(cp218,target218),"limit_snapshot_value_mismatch"),
                     ("changed source bound","UPDATE control_recipe_parameter_limit SET source_lower=3 WHERE parameter_id=%s AND recipe_parameter_limit_id=%s",(cp218,limit218),"limit_snapshot_source_mismatch"),
@@ -7676,6 +7707,16 @@ def main(group="full"):
                                       "fabriek.lot_contract_frozen_application_parameters(jsonb,integer,jsonb)",
                                       "fabriek.lot_contract_registration_parameters(uuid)",
                                       "fabriek.lot_contract_registration_field(uuid,uuid)")))
+                preview239=val("SELECT lot_contract_registration_count_limits(%s)",(args235[7],))
+                check("WP5.3 0239 exact empty formation has no applied limits or authorization",
+                      preview239 is not None and preview239["registration_id"]==str(args235[7])
+                      and preview239["limits"]==[] and preview239["formation_authorized"] is False)
+                check("WP5.3 0239 unknown registration cannot calculate limits",
+                      val("SELECT lot_contract_registration_count_limits(%s)",(val("SELECT gen_random_uuid()"),)) is None)
+                check("WP5.3 0239 no runtime grant on count limit functions",
+                      not any(val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",(sig,))
+                          for sig in ("fabriek.lot_contract_count_limits(jsonb,integer,jsonb,integer,integer)",
+                                      "fabriek.lot_contract_registration_count_limits(uuid)")))
                 check("WP5.3 0235 replay reuses the saved server cutoff",
                       val(gateway235,args235)["status"]=="replayed")
                 d104(None,"WP5.3 0234 activated lot refuses legacy completion",

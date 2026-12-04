@@ -278,3 +278,8 @@ De gerichte 0238-herstelcontrole is groen (2985/2985 SQL, tien nieuwe regressies
 
 
 Officiële bundel 0238 gegenereerd; schema, 90-daagse dataset en databasedocumentatie op versie 0238, reproduceerbare diagrammen, preflight groen. Onafhankelijke bundelvalidatie nog open. Zie [uitvoeringsregister](../project/PHASE-6.1.md).
+
+
+### WP5.3 — interne D140-preview vaste/aantalgrenzen (0239, concept)
+
+Vaste waarden blijven gelijk, batchaantalgrenzen volgen werkelijke/nominale aantallen van het gevormde lot. De exacte bevroren parameter-, grens- en regelidentiteit blijft behouden. Onbewijsbare bron, massa-afhankelijke regel of niet-lege opvolgerschaling blokkeert de preview. Geen toegepaste-grensopslag, uitvoeringstoestemming of runtimegrant. Zie [uitvoeringsregister](../project/PHASE-6.1.md).

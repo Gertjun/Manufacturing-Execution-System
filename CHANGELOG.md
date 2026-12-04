@@ -7,6 +7,8 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- #32: onafhankelijke bundel 0238 groen; concept 0239 berekent vaste en aantalgebonden lotgrenzen uit bevroren parameteridentiteit, zonder massa-fallback of runtimegrant.
+
 - #32: officiële 90-daagse dataset en schema 0238 gegenereerd, preflight groen; onafhankelijke bundelvalidatie nog open.
 
 - #32: gerichte T1-controles 0236–0238 groen; één officiële schema-/datasetgeneratie voor deze bundel aangevraagd, nog geen baseline- of acceptatiebewijs.
