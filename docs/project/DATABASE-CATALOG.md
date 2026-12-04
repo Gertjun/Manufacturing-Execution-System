@@ -99,3 +99,7 @@ Schema 0229 (concept): uitvoeringstabel `lot_contract_application`, drie FK's na
 
 
 Schema 0230 (concept): uitvoeringstabel `lot_contract_attempt`, twee FK's (lot_contract_application, stapregistratie), interne insertguard, `lot_contract_attempts(uuid)` en `lot_contract_formation_attempt_capture(uuid)`. Beide classificaties bijgewerkt. Geen directe runtimegrant of verandering van legacy-indexen. Gegenereerde inventaris/ERD's volgen bij bundelcheckpoint.
+
+### Officiële bundel 0228–0230
+
+De officiële generatie op schema 0230 is geslaagd: 157 tabellen, 399 foreign keys. Zie [DATABASE.md](../DATABASE.md), de gegenereerde ERD's en het [uitvoeringsregister](PHASE-6.1.md) voor de exacte bron, hashes en runnerlog. Onafhankelijke databasebaseline en diagramcontrole volgen; dit is geen operationele vrijgave of runtimegebruiksbewijs.
