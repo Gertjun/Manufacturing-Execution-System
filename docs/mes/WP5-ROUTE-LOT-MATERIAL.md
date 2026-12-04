@@ -229,3 +229,7 @@ De voorvertoning en 0225-hercontrole komen via dezelfde afgeschermde leestoets u
 
 ### WP5.3 — Kandidaatprojectie voor bevriezing (0227, concept)
 De interne `work_request_lot_contract_candidate_locked` bouwt onder 0225-sloten een exacte kandidaat op vanuit de bevestigde receptbron en huidige deelnemers. Zie [uitvoeringsregister](../project/PHASE-6.1.md). De projectie is geen onveranderlijk opgeslagen feit of vormingsvrijgave. Persistering met de exacte lotpoging en hercontrole van meetbronnen binnen dezelfde vormingstransactie blijven vereist.
+
+
+### WP5.3 — Afgeschermd opslagfundament (0228, concept)
+`lot_contract_snapshot` bewaart de volledige intern geprojecteerde kandidaat bij één lot, één work request en één vormingsregistratie, met relationele verwijzingen naar de exacte vrijgaven, reviewronde, bevestiging en vormingsbinding. De insertguard vergelijkt de opgeslagen kandidaat met de gevormde samenstelling en bronidentiteiten. Geen runtimewriter of automatische reconstructie; een eigenaarfixture bewijst hoogstens opslagcontracten. De toekomstige persoonlijke vorming moet de kandidaat opnieuw onder dezelfde locks bepalen, actuele bronmetingen beschermen en de exacte lotpoging en snapshot atomair schrijven. Zie [uitvoeringsregister](../project/PHASE-6.1.md).

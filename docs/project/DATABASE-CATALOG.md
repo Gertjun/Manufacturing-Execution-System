@@ -90,3 +90,6 @@ De fysieke inventaris telt 154 tabellen en 386 relaties. De diagramgenerator cla
 
 
 Schema 0227 (concept) voegt de interne routine `work_request_lot_contract_candidate_locked(uuid,uuid,timestamptz)` toe. Geen nieuwe tabel, FK of runtimegrant; generatie en onafhankelijke validatie staan open.
+
+
+Schema 0228 (concept): nieuwe tabel `lot_contract_snapshot` en interne triggerfunctie `lot_contract_snapshot_insert_guard()`. Classificatie uitvoering; verwijzingen naar lot-Control Recipe, work request, oorspronkelijke/geselecteerde vrijgaven, beoordelingsronde, overgangsbewijs, receptbinding en vormingsregistratie. Geen runtimegrant of historische backfill. Fysieke inventaris en ERD worden met de officiële generator bijgewerkt; telling en onafhankelijke vergelijking volgen.

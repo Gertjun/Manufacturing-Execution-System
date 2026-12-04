@@ -7561,11 +7561,53 @@ def main(group="full"):
                   and "invalid_measurement_cutoff" in future227["blockers"])
             check("WP5.3 0227 no runtime execute privilege",
                   not val("SELECT has_function_privilege('mes_app','fabriek.work_request_lot_contract_candidate_locked(uuid,uuid,timestamptz)','EXECUTE')"))
+            # Owner-only storage fixture. The legacy formation route deliberately has no snapshot writer.
+            # All lot, release and snapshot facts below disappear with the surrounding savepoint.
+            check("WP5.3 0228 storage fixture uses a projected contract",
+                  result227["status"]=="projected" and result227["blockers"]==[],str(result227))
+            lot228,registration228=gid(),gid()
+            formed228=doe("sup",fl,(lot228,wr,"L-2026-8101","Fictief opslagbewijs","fictief-f104",pc,ops["sup"],registration228))
+            check("WP5.3 0228 legacy formation does not synthesize a snapshot",
+                  formed228["status"]=="formed"
+                  and not val("SELECT EXISTS (SELECT 1 FROM lot_contract_snapshot WHERE lot_id=%s)",(lot228,)))
+            insert228="""INSERT INTO lot_contract_snapshot(lot_id,work_request_id,original_release_id,
+                    selected_release_id,recipe_version_id,review_round_id,transition_evidence_id,
+                    formation_binding_id,formation_registration_id,measurement_cutoff,evidence)
+                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)"""
+            args228=(lot228,wr,rel,candidate_release,candidate_version,candidate_round,candidate_evidence,
+                     candidate_formation,registration228,cutoff,Json(result227))
+            d104(None,"WP5.3 0228 wrong formation registration rejected",insert228,
+                 (*args228[:8],gid(),*args228[9:]),"geen exacte vormingsregistratie","23514")
+            damaged228=dict(result227,candidate=dict(contract227,selected_release_id=str(rel)))
+            d104(None,"WP5.3 0228 mismatched candidate identity rejected",insert228,
+                 (*args228[:-1],Json(damaged228)),"Lotcontractidentiteit wijkt af","23514")
+            blocked228=dict(result227,status="blocked",blockers=["fictive_blocker"])
+            d104(None,"WP5.3 0228 blocked projection cannot be stored",insert228,
+                 (*args228[:-1],Json(blocked228)),"Onbewezen lotcontract","23514")
+            con.execute(insert228,args228)
+            check("WP5.3 0228 owner fixture preserves exact evidence and registration",
+                  val("SELECT evidence FROM lot_contract_snapshot WHERE lot_id=%s AND formation_registration_id=%s",
+                      (lot228,registration228))==result227)
+            d104(None,"WP5.3 0228 duplicate snapshot rejected",insert228,args228,"duplicate key","23505")
+            d104(None,"WP5.3 0228 immutable update rejected",
+                 "UPDATE lot_contract_snapshot SET evidence=evidence WHERE lot_id=%s",(lot228,),"onveranderlijk","55000")
+            d104(None,"WP5.3 0228 immutable delete rejected",
+                 "DELETE FROM lot_contract_snapshot WHERE lot_id=%s",(lot228,),"onveranderlijk","55000")
+            check("WP5.3 0228 no direct runtime table or guard privilege",
+                  not any(val("SELECT has_table_privilege('mes_app','fabriek.lot_contract_snapshot',%s)",(p,))
+                          for p in ("SELECT","INSERT","UPDATE","DELETE","TRUNCATE"))
+                  and not val("SELECT has_function_privilege('mes_app','fabriek.lot_contract_snapshot_insert_guard()','EXECUTE')"))
+
 
         finally:
             con.execute("ROLLBACK TO SAVEPOINT lot_personal_transition226")
             con.execute("RELEASE SAVEPOINT lot_personal_transition226")
             con.execute("RESET ROLE")
+
+        check("WP5.3 0228 rollback removes fixture lot and contract without changing original request",
+              not val("SELECT EXISTS (SELECT 1 FROM lot_contract_snapshot WHERE lot_id=%s)",(lot228,))
+              and not val("SELECT EXISTS (SELECT 1 FROM lot WHERE id=%s)",(lot228,))
+              and val("SELECT status FROM work_request WHERE id=%s",(wr,))=="planned")
 
         con.execute("SAVEPOINT lot_scale_fixture224")
         try:
