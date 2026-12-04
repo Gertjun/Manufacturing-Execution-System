@@ -272,3 +272,6 @@ Per geselecteerde vrijgave wordt de bestaande semantische parameterprojectie gek
 ### WP5.3 — registratiegebonden bevroren parameterleestoets (0238, concept)
 
 Nieuwe snapshots verifiëren de exacte vrijgavegebonden parameteridentiteiten, semantische definitie en toepassingsvolgorde. De afgeschermde leestoets volgt de exacte registratie/poging/toepassing naar de immutable snapshot. Ontbrekend of afwijkend bewijs is NULL; een bewezen lege parameterset is []. Geen globaal veld als fallback, geen toegepaste grenswaarden of meetwriter. Zie [uitvoeringsregister](../project/PHASE-6.1.md). 0188/0201 blijven actief.
+
+
+De gerichte 0238-herstelcontrole is groen (2985/2985 SQL, tien nieuwe regressies); gezamenlijke officiële generatie 0236–0238 aangevraagd, gevolgd door onafhankelijke bundelvalidatie. Zie [uitvoeringsregister](../project/PHASE-6.1.md). Geen operationele vrijgave.
