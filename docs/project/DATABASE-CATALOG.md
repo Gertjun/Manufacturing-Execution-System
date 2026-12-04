@@ -87,3 +87,6 @@ De eerste inventarisrun op a3001db (CI 47056021318) vond 238 gescande bronbestan
 ## WP5.3 — Schema 0226
 
 De fysieke inventaris telt 154 tabellen en 386 relaties. De diagramgenerator classificeert de lotvormings- en schaaldefinitie bij stamgegevens, de overgangsbevestiging bij planning en de toepassingsgebonden herwerkopdracht bij uitvoering. 0226 voegt de interne routines `lot_transition_control_recipe_content(uuid)` en `lot_transition_control_recipe_check(uuid,uuid)` toe. De bestaande lotdiagnose en interne voorvertoning gebruiken deze routines voor D141. Zie de [gegenereerde database-inventaris](../DATABASE.md) en de [toetsgrenzen](../mes/WP5-ROUTE-LOT-MATERIAL.md#wp53--bevroren-batchinhoud-bij-een-d141-overgang-0226).
+
+
+Schema 0227 (concept) voegt de interne routine `work_request_lot_contract_candidate_locked(uuid,uuid,timestamptz)` toe. Geen nieuwe tabel, FK of runtimegrant; generatie en onafhankelijke validatie staan open.

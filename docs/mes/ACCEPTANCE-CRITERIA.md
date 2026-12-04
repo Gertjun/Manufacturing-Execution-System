@@ -972,3 +972,6 @@ WP3 technische regressie op `5af1e858bdaa7952e50f91338ec608f266e50570` (base `15
 - WP5-A07/A12. Bevries toepassingen, bronrevisies, meetbewijs en lotgrenzen vóór registratie. Bewijs actuele persoonlijke scope, exacte poging, identieke replay, afwijzing van afwijkende replay en rollback zonder gedeeltelijke lotvorming. Bescherm de historische data en de poorten 0188 en 0201.
 
 De interne 0226-controle levert deelbewijs voor D141. De operationele criteria staan open. Zie het [uitvoeringsregister](../project/PHASE-6.1.md) en het [WP5-ontwerp](WP5-ROUTE-LOT-MATERIAL.md#wp53--bevroren-batchinhoud-bij-een-d141-overgang-0226).
+
+
+0227: bron- en toepassingsidentiteiten worden als interne kandidaat geprojecteerd onder de bestaande scope en slotvolgorde. De regressies zijn voorbereid, maar nog niet uitgevoerd; het bewijs voor atomair bevriezen en operationele lotpogingen (WP5-A07/A12) blijft open.

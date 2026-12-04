@@ -7528,6 +7528,40 @@ def main(group="full"):
             check("D141 0226 same evidence under scoped locks",
                   owner215("sup","SELECT work_request_lot_contract_check_locked(%s,%s,%s)",
                            (wr,candidate_evidence,cutoff))==preview)
+            # 0227: project exact formation and participant identities, without creating any lot.
+            candidate_sql227="SELECT work_request_lot_contract_candidate_locked(%s,%s,%s)"
+            result227=owner215("sup",candidate_sql227,(wr,candidate_evidence,cutoff))
+            contract227=result227["candidate"] or {}
+            check("WP5.3 0227 exact released formation and review identities",
+                  contract227.get("selected_release_id")==str(candidate_release)
+                  and contract227.get("original_release_id")==str(rel)
+                  and contract227.get("recipe_version_id")==str(candidate_version)
+                  and contract227.get("review_round_id")==str(candidate_round)
+                  and contract227.get("transition_evidence_id")==str(candidate_evidence)
+                  and contract227.get("formation",{}).get("step_binding_id")==str(candidate_formation)
+                  and any(app["source_step_id"]==str(candidate_formation)
+                          for app in contract227.get("lot_applications",[])),str(result227))
+            check("WP5.3 0227 exact participant and original request source evidence",
+                  contract227.get("source_evidence")==candidate_sources
+                  and len(contract227.get("source_evidence",{}).get("jobs",[]))==2
+                  and contract227.get("procedure_evidence")==preview["procedure"])
+            check("WP5.3 0227 no formation limits is explicit, never a formation approval",
+                  contract227.get("formation_limits")==[] and contract227.get("scale_rules")==[]
+                  and result227["formation_authorized"] is False
+                  and val("SELECT status FROM work_request WHERE id=%s",(wr,))=="planned"
+                  and not val("SELECT EXISTS (SELECT 1 FROM lot_control_recipe WHERE work_request_id=%s)",(wr,)))
+            missing227=owner215("sup",candidate_sql227,(wr,gid(),cutoff))
+            check("WP5.3 0227 unknown transition never returns a contract candidate",
+                  missing227["status"]=="blocked" and missing227["candidate"] is None
+                  and missing227["formation_authorized"] is False)
+            future227=owner215("sup",candidate_sql227,(wr,candidate_evidence,
+                            val("SELECT statement_timestamp()+interval '1 day'")))
+            check("WP5.3 0227 future cutoff fails closed",
+                  future227["status"]=="blocked" and future227["candidate"] is None
+                  and "invalid_measurement_cutoff" in future227["blockers"])
+            check("WP5.3 0227 no runtime execute privilege",
+                  not val("SELECT has_function_privilege('mes_app','fabriek.work_request_lot_contract_candidate_locked(uuid,uuid,timestamptz)','EXECUTE')"))
+
         finally:
             con.execute("ROLLBACK TO SAVEPOINT lot_personal_transition226")
             con.execute("RELEASE SAVEPOINT lot_personal_transition226")

@@ -7,6 +7,8 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- #32 (concept): interne kandidaatprojectie voor het bevroren lotcontract met exacte bron- en toepassingsidentiteiten onder 0225-sloten (0227); geen operationele vrijgave of opslag.
+
 - #32 (concept) toetst bij een persoonlijk bevestigde D141-kandidaat de volledige bevroren batchinhoud tegen de eigen werkvrijgavebaseline en meldt afwijkend of ontbrekend uitvoeringsbewijs (0226). De planningstests gebruiken expliciete fixturedata en de fabrieksdag voor de vandaag-lijst.
 
 - #32 (concept) bundelt de bestaande lotprocedureprojecties en controleert de exacte overgangskandidaat en batchbronnen in een interne diagnose (0220).
