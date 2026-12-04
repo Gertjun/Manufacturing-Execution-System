@@ -6708,7 +6708,7 @@ def main(group="full"):
                 steps238=val("SELECT lot_procedure_structure(%s,NULL)->'lot_steps'",(rel,))
                 contract238={"lot_applications":steps238,"parameter_identities":identities237,
                              "parameters":matched218["norm"]}
-                project238="SELECT lot_contract_frozen_application_parameters(%s,%s,%s)"
+                project238="SELECT lot_contract_frozen_application_parameters(%s::jsonb,%s::integer,%s::jsonb)"
                 check("WP5.3 0238 frozen nonempty application returns exact source parameter definitions",
                       val(project238,(Json(contract238),1,Json(steps238[0])))==first237["parameters"])
                 check("WP5.3 0238 wrong application position never resolves parameters",
