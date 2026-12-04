@@ -7588,6 +7588,44 @@ def main(group="full"):
             check("WP5.3 0228 owner fixture preserves exact evidence and registration",
                   val("SELECT evidence FROM lot_contract_snapshot WHERE lot_id=%s AND formation_registration_id=%s",
                       (lot228,registration228))==result227)
+            # 0229: internal capture from a frozen contract, never from the current product route.
+            capture229="SELECT lot_contract_application_capture(%s)"
+            d104(None,"WP5.3 0229 unknown lot has no inferred applications",capture229,
+                 (gid(),),"Geen bewezen lotprocedure","23514")
+            frozen229=contract227["lot_applications"]
+            first229=frozen229[0]
+            direct229="""INSERT INTO lot_contract_application(lot_id,recipe_occurrence_id,recipe_binding_id,position,application)
+                          VALUES (%s,%s,%s,%s,%s)"""
+            d104(None,"WP5.3 0229 wrong application position rejected",direct229,
+                 (lot228,first229["occurrence_id"],first229["source_step_id"],len(frozen229)+1,Json(first229)),
+                 "wijkt af van het bevroren lotcontract","23514")
+            d104(None,"WP5.3 0229 foreign binding rejected",direct229,
+                 (lot228,first229["occurrence_id"],gid(),1,Json(first229)),
+                 "wijkt af van het bevroren lotcontract","23514")
+            check("WP5.3 0229 capture creates all exact lot application identities",
+                  val(capture229,(lot228,))==len(frozen229)
+                  and val("SELECT jsonb_agg(application ORDER BY position) FROM lot_contract_application WHERE lot_id=%s",
+                          (lot228,))==frozen229)
+            ids229=val("SELECT array_agg(id ORDER BY position) FROM lot_contract_application WHERE lot_id=%s",(lot228,))
+            check("WP5.3 0229 replay retains exact application IDs",
+                  val(capture229,(lot228,))==len(frozen229)
+                  and val("SELECT array_agg(id ORDER BY position) FROM lot_contract_application WHERE lot_id=%s",(lot228,))==ids229)
+            d104(None,"WP5.3 0229 duplicate application rejected",direct229,
+                 (lot228,first229["occurrence_id"],first229["source_step_id"],1,Json(first229)),
+                 "duplicate key","23505")
+            d104(None,"WP5.3 0229 immutable application update rejected",
+                 "UPDATE lot_contract_application SET position=position WHERE id=%s",(ids229[0],),
+                 "onveranderlijk","55000")
+            d104(None,"WP5.3 0229 immutable application delete rejected",
+                 "DELETE FROM lot_contract_application WHERE id=%s",(ids229[0],),
+                 "onveranderlijk","55000")
+            check("WP5.3 0229 no direct runtime table or capture privilege",
+                  not any(val("SELECT has_table_privilege('mes_app','fabriek.lot_contract_application',%s)",(p,))
+                          for p in ("SELECT","INSERT","UPDATE","DELETE","TRUNCATE"))
+                  and not any(val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",(signature,))
+                          for signature in ("fabriek.lot_contract_application_capture(uuid)",
+                                            "fabriek.lot_contract_application_insert_guard()")))
+
             d104(None,"WP5.3 0228 duplicate snapshot rejected",insert228,args228,"duplicate key","23505")
             d104(None,"WP5.3 0228 immutable update rejected",
                  "UPDATE lot_contract_snapshot SET evidence=evidence WHERE lot_id=%s",(lot228,),"onveranderlijk","55000")
@@ -7608,6 +7646,9 @@ def main(group="full"):
               not val("SELECT EXISTS (SELECT 1 FROM lot_contract_snapshot WHERE lot_id=%s)",(lot228,))
               and not val("SELECT EXISTS (SELECT 1 FROM lot WHERE id=%s)",(lot228,))
               and val("SELECT status FROM work_request WHERE id=%s",(wr,))=="planned")
+
+        check("WP5.3 0229 rollback removes exact application identities",
+              not val("SELECT EXISTS (SELECT 1 FROM lot_contract_application WHERE lot_id=%s)",(lot228,)))
 
         con.execute("SAVEPOINT lot_scale_fixture224")
         try:

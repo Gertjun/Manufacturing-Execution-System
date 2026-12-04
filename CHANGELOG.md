@@ -7,6 +7,8 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- #32 (concept): stabiele lottoepassingsidentiteiten en onveranderlijke procedureprojectie uit de exacte lotbaseline (0229), afgeschermde idempotente capture zonder runtimewriter of historische terugvulling.
+
 - #32 (concept): afgeschermd append-only opslagfundament voor een lotcontract met exacte vrijgave, beoordelingsronde, overgang, deelnemers en vormingsregistratie (0228). Geen automatische historische reconstructie of runtime-write.
 
 - #32 (concept): interne kandidaatprojectie voor het bevroren lotcontract met exacte bron- en toepassingsidentiteiten onder 0225-sloten (0227); geen operationele vrijgave of opslag.

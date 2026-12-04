@@ -93,3 +93,6 @@ Schema 0227 (concept) voegt de interne routine `work_request_lot_contract_candid
 
 
 Schema 0228 (concept): nieuwe tabel `lot_contract_snapshot` en interne triggerfunctie `lot_contract_snapshot_insert_guard()`. Classificatie uitvoering; verwijzingen naar lot-Control Recipe, work request, oorspronkelijke/geselecteerde vrijgaven, beoordelingsronde, overgangsbewijs, receptbinding en vormingsregistratie. Geen runtimegrant of historische backfill. Fysieke inventaris en ERD worden met de officiële generator bijgewerkt; telling en onafhankelijke vergelijking volgen.
+
+
+Schema 0229 (concept): uitvoeringstabel `lot_contract_application`, drie FK's naar snapshot, procedure-element en binding; interne `lot_contract_application_capture(uuid)` en insertguard. Beide classificaties bijgewerkt. Geen directe runtimegrant. Gegenereerde inventaris en ERD's volgen bij bundelcheckpoint.

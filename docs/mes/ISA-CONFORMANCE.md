@@ -99,3 +99,6 @@ WP5.3, schema 0226: de D141-toets koppelt batchwerk aan de exacte eigen werkvrij
 
 
 WP5.3, schema 0228 (concept): append-only opslagfundament voor het lotcontract met exacte procedurebron en vormingsregistratie; behoud van oorspronkelijke batch- en vrijgavefeiten. Geen nieuwe job order of machinebesturing, geen operationele vrijgave of formele ISA-conformiteitsclaim. Atomaire uitvoeringsintegratie en onafhankelijk bewijs staan open.
+
+
+WP5.3, schema 0229 (concept): afzonderlijke lotgebonden proceduretoepassing met exacte MBR-herkomst, onafhankelijk van fysieke processtapcode. Geen verandering van ISA-95 job order, geen machinebesturing, geen operationele vrijgave of formele normconformiteitsclaim.

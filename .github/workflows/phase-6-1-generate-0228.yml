@@ -1,4 +1,4 @@
-name: Tijdelijke ontwikkelcontrole fase 6.1 0228
+name: Tijdelijke ontwikkelcontrole fase 6.1 0229
 on:
   push:
     branches: [codex/phase-6-1-completion]
@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: phase-6-1-develop-0228
+  group: phase-6-1-develop-0229
   cancel-in-progress: false
 jobs:
   development:
@@ -36,8 +36,8 @@ jobs:
         run: |
           set -eu
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = "63f5e322373ae7fad728e0e12202a3e3f7822734"
-          test "$(git rev-parse HEAD^^{tree})" = "83bdda36eecf693e59565b42bd859d0fc21dbfc8"
+          test "$(git rev-parse HEAD^)" = "4b6db4887007e19798cb5a07079bc0d56e94fd4e"
+          test "$(git rev-parse HEAD^^{tree})" = "691232c27f243467c316213767962d25ee162a70"
           git merge-base --is-ancestor e0f095d82be1bcb29a2e0f3e677efa1b52e7e9b4 HEAD
           git rev-parse 'HEAD^{tree}'
           python3 -m py_compile tests/test_regels.py tools/schema_plaatje.py tools/render_diagrams.py

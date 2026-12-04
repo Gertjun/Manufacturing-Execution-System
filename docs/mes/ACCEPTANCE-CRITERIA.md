@@ -978,3 +978,6 @@ De interne 0226-controle levert deelbewijs voor D141. De operationele criteria s
 
 
 0228: afgeschermd append-only opslagfundament met controles op exacte lot-/work-request-/vrijgave-/vormingsregistratie-identiteiten en deelnemers. De nieuwe eigenaarfixture en negatieve regressies zijn voorbereid, nog niet uitgevoerd. Dit vervangt geen operationele WP5-A07/A12-acceptatie of bewijs voor autorisatie, replay, rollback, bronactualiteit of concurrent herwerk.
+
+
+0229 (concept): exacte lottoepassingsidentiteit, bronbinding, volgorde en onveranderlijke projectie; identieke capture-replay, negatieve identiteitstoetsen, rechten en rollback. Tien regressies voorbereid. Geen operationeel bewijs voor herhaalde fysieke stappen of lotpogingen; bestaande poorten blijven actief.

@@ -233,3 +233,7 @@ De interne `work_request_lot_contract_candidate_locked` bouwt onder 0225-sloten 
 
 ### WP5.3 — Afgeschermd opslagfundament (0228, concept)
 `lot_contract_snapshot` bewaart de volledige intern geprojecteerde kandidaat bij één lot, één work request en één vormingsregistratie, met relationele verwijzingen naar de exacte vrijgaven, reviewronde, bevestiging en vormingsbinding. De insertguard vergelijkt de opgeslagen kandidaat met de gevormde samenstelling en bronidentiteiten. Geen runtimewriter of automatische reconstructie; een eigenaarfixture bewijst hoogstens opslagcontracten. De toekomstige persoonlijke vorming moet de kandidaat opnieuw onder dezelfde locks bepalen, actuele bronmetingen beschermen en de exacte lotpoging en snapshot atomair schrijven. Zie [uitvoeringsregister](../project/PHASE-6.1.md).
+
+
+### WP5.3 — Lottoepassingsidentiteit (0229, concept)
+De afgeschermde `lot_contract_application` heeft een eigen lotgebonden identiteit, exacte bronbinding en MBR-occurrence, ordinale positie en ongewijzigde toepassing uit het bevroren lotcontract. `lot_contract_application_capture` schrijft de volledige set onder slot op de snapshot; identieke herhaling behoudt IDs en onvolledige sets blokkeren. Geen selectie via actuele productroute, geen historische backfill of operationele schrijfroute. Pogingen, autorisatie, schaalbewijs en uitvoering volgen afzonderlijk.
