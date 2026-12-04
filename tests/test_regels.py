@@ -7593,6 +7593,13 @@ def main(group="full"):
                      "exacte vormingsaanvraag","55000")
                 d104(None,"WP5.3 0234 unsupported global fields cannot stand in for the frozen contract",gateway235,
                      args235,"Globale velden of materialen","55000")
+                d104(None,"WP5.3 0236 activated internal writer checks final contract even without gateway",
+                     "SELECT work_request_form_lot_contract(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                     (*args235,candidate_evidence,val("SELECT statement_timestamp()")),
+                     "Globale velden of materialen","55000")
+                check("WP5.3 0236 final guard leaves request and formation registration unchanged",
+                      val("SELECT status FROM work_request WHERE id=%s",(wr,))=="planned"
+                      and not val("SELECT EXISTS(SELECT 1 FROM stapregistratie WHERE id=%s)",(args235[7],)))
                 check("WP5.3 0235 refused execution leaves activation and source work intact",
                       val("SELECT work_request_lot_transition_sources(%s)",(wr,))==candidate_sources
                       and not val("SELECT EXISTS(SELECT 1 FROM lot WHERE id=%s)",(args235[0],)))
@@ -7602,6 +7609,10 @@ def main(group="full"):
                 check("WP5.3 0235 scoped gateway uses server transition and cutoff",
                       formed235["status"]=="formed" and val("""SELECT transition_evidence_id=%s AND measurement_cutoff IS NOT NULL
                           FROM lot_contract_snapshot WHERE lot_id=%s""",(candidate_evidence,args235[0])))
+                check("WP5.3 0236 final writer holds global configuration locks through formation",
+                      val("""SELECT count(DISTINCT relation)=2 FROM pg_locks
+                             WHERE pid=pg_backend_pid() AND granted AND mode='ShareLock'
+                               AND relation IN ('fabriek.veld'::regclass,'fabriek.stap_grondstof'::regclass)"""))
                 check("WP5.3 0235 replay reuses the saved server cutoff",
                       val(gateway235,args235)["status"]=="replayed")
                 d104(None,"WP5.3 0234 activated lot refuses legacy completion",

@@ -1,0 +1,63 @@
+name: Tijdelijke ontwikkelcontrole fase 6.1 0236
+on:
+  push:
+    branches: [codex/phase-6-1-completion]
+    paths: ['.github/workflows/phase-6-1-develop-0236.yml']
+permissions:
+  contents: read
+concurrency:
+  group: phase-6-1-develop-0236
+  cancel-in-progress: false
+jobs:
+  development:
+    if: github.ref == 'refs/heads/codex/phase-6-1-completion'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: batchgui
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: "5432"
+      PGUSER: postgres
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - name: Broncontract en schema genereren (T1, geen datasetbewijs)
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = "2228e282508f9885fea6b23c5ff5a240db95f1d2"
+          test "$(git rev-parse HEAD^^{tree})" = "8e4ac49f41bfb9adeae290d5b1b8aeaf83724c73"
+          git merge-base --is-ancestor e0f095d82be1bcb29a2e0f3e677efa1b52e7e9b4 HEAD
+          git rev-parse 'HEAD^{tree}'
+          python3 -m py_compile tests/test_regels.py tools/schema_plaatje.py tools/render_diagrams.py
+          python3 tests/test_schema_generation.py
+          python3 tools/generate_schema.py
+          python3 tools/generate_schema.py --check
+          python3 tests/test_db_group_contract.py
+          tests/test_roadmap.sh
+          sha256sum db/schema.sql
+          head -2 tools/pakket/testdata.sql
+      - name: Vroege schema- en diagramcontrole
+        run: |
+          set -eu
+          python3 -m pip install --quiet "psycopg[binary]"
+          python3 tools/schema_plaatje.py "host=localhost port=5432 user=postgres"
+          command -v dot || { sudo apt-get update && sudo apt-get install -y graphviz; }
+          python3 tools/render_diagrams.py /tmp/mes-diagrams
+          python3 tools/render_diagrams.py /tmp/mes-diagrams-repeat
+          diff -r /tmp/mes-diagrams /tmp/mes-diagrams-repeat
+          tests/test_schema_plaatje.sh
+      - name: Gerichte databasegroep zonder pakketdataset (uitsluitend T1)
+        run: |
+          python3 tests/test_regels.py "host=localhost port=5432 user=postgres dbname=batchgui" --group db-control-execution
