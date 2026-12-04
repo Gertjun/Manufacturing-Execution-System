@@ -96,3 +96,6 @@ Schema 0228 (concept): nieuwe tabel `lot_contract_snapshot` en interne triggerfu
 
 
 Schema 0229 (concept): uitvoeringstabel `lot_contract_application`, drie FK's naar snapshot, procedure-element en binding; interne `lot_contract_application_capture(uuid)` en insertguard. Beide classificaties bijgewerkt. Geen directe runtimegrant. Gegenereerde inventaris en ERD's volgen bij bundelcheckpoint.
+
+
+Schema 0230 (concept): uitvoeringstabel `lot_contract_attempt`, twee FK's (lot_contract_application, stapregistratie), interne insertguard, `lot_contract_attempts(uuid)` en `lot_contract_formation_attempt_capture(uuid)`. Beide classificaties bijgewerkt. Geen directe runtimegrant of verandering van legacy-indexen. Gegenereerde inventaris/ERD's volgen bij bundelcheckpoint.

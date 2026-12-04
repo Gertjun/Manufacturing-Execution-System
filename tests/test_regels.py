@@ -7626,6 +7626,49 @@ def main(group="full"):
                           for signature in ("fabriek.lot_contract_application_capture(uuid)",
                                             "fabriek.lot_contract_application_insert_guard()")))
 
+            # 0230: owner-only proof of the exact formation link, not a new operational writer.
+            formation230=val("SELECT id FROM lot_contract_application WHERE lot_id=%s AND recipe_binding_id=%s",
+                             (lot228,candidate_formation))
+            history230="SELECT registration_count,max_attempt,next_attempt,unresolved_history,open_attempt FROM lot_contract_attempts(%s)"
+            capture230="SELECT lot_contract_formation_attempt_capture(%s)"
+            insert230="INSERT INTO lot_contract_attempt(registration_id,application_id,attempt_no) VALUES (%s,%s,%s)"
+            check("WP5.3 0230 unknown application has no attempt history",
+                  con.execute(history230,(gid(),)).fetchone() is None)
+            check("WP5.3 0230 unlinked same-step history blocks next attempt",
+                  con.execute(history230,(formation230,)).fetchone()==(0,None,None,True,False))
+            d104(None,"WP5.3 0230 unknown lot cannot infer formation attempt",capture230,
+                 (gid(),),"Geen bewezen lotcontract","23514")
+            d104(None,"WP5.3 0230 unknown application rejected",insert230,
+                 (registration228,gid(),1),"past niet bij exacte toepassing","23514")
+            d104(None,"WP5.3 0230 wrong attempt number rejected",insert230,
+                 (registration228,formation230,2),"past niet bij exacte toepassing","23514")
+            d104(None,"WP5.3 0230 unknown registration rejected",insert230,
+                 (gid(),formation230,1),"past niet bij exacte toepassing","23514")
+            check("WP5.3 0230 capture links exact formation registration and application",
+                  str(val(capture230,(lot228,)))==str(registration228)
+                  and con.execute("SELECT application_id,attempt_no FROM lot_contract_attempt WHERE registration_id=%s",
+                                  (registration228,)).fetchone()==(formation230,1))
+            check("WP5.3 0230 exact open attempt has no next number",
+                  con.execute(history230,(formation230,)).fetchone()==(1,1,None,False,True))
+            check("WP5.3 0230 identical formation replay preserves one link",
+                  str(val(capture230,(lot228,)))==str(registration228)
+                  and val("SELECT count(*) FROM lot_contract_attempt WHERE application_id=%s",(formation230,))==1)
+            d104(None,"WP5.3 0230 duplicate attempt rejected",insert230,
+                 (registration228,formation230,1),"Dubbele lotpoging","23505")
+            d104(None,"WP5.3 0230 attempt update rejected",
+                 "UPDATE lot_contract_attempt SET attempt_no=attempt_no WHERE registration_id=%s",(registration228,),
+                 "onveranderlijk","55000")
+            d104(None,"WP5.3 0230 attempt delete rejected",
+                 "DELETE FROM lot_contract_attempt WHERE registration_id=%s",(registration228,),
+                 "onveranderlijk","55000")
+            check("WP5.3 0230 no direct runtime table or function privileges",
+                  not any(val("SELECT has_table_privilege('mes_app','fabriek.lot_contract_attempt',%s)",(p,))
+                          for p in ("SELECT","INSERT","UPDATE","DELETE","TRUNCATE"))
+                  and not any(val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",(signature,))
+                          for signature in ("fabriek.lot_contract_attempts(uuid)",
+                                            "fabriek.lot_contract_attempt_insert_guard()",
+                                            "fabriek.lot_contract_formation_attempt_capture(uuid)")))
+
             d104(None,"WP5.3 0228 duplicate snapshot rejected",insert228,args228,"duplicate key","23505")
             d104(None,"WP5.3 0228 immutable update rejected",
                  "UPDATE lot_contract_snapshot SET evidence=evidence WHERE lot_id=%s",(lot228,),"onveranderlijk","55000")
@@ -7649,6 +7692,9 @@ def main(group="full"):
 
         check("WP5.3 0229 rollback removes exact application identities",
               not val("SELECT EXISTS (SELECT 1 FROM lot_contract_application WHERE lot_id=%s)",(lot228,)))
+
+        check("WP5.3 0230 rollback removes formation attempt evidence",
+              not val("SELECT EXISTS (SELECT 1 FROM lot_contract_attempt WHERE registration_id=%s)",(registration228,)))
 
         con.execute("SAVEPOINT lot_scale_fixture224")
         try:

@@ -102,3 +102,6 @@ WP5.3, schema 0228 (concept): append-only opslagfundament voor het lotcontract m
 
 
 WP5.3, schema 0229 (concept): afzonderlijke lotgebonden proceduretoepassing met exacte MBR-herkomst, onafhankelijk van fysieke processtapcode. Geen verandering van ISA-95 job order, geen machinebesturing, geen operationele vrijgave of formele normconformiteitsclaim.
+
+
+WP5.3, schema 0230 (concept): registratiebewijs per exacte lotproceduretoepassing en poging, met behoud van oorspronkelijke feiten en expliciete onbekende historie. Geen nieuwe job order of machinebesturing, geen operationele vrijgave of formele normconformiteitsclaim.
