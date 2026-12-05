@@ -1,3 +1,4 @@
+import { mkdirSync } from "node:fs";
 import { stopTestApi } from "../../tests/screen-api-lifecycle.mjs";
 // #113.7b: functionele Process Engineering-regressie; uitsluitend fictieve database.
 import assert from "node:assert/strict";
@@ -197,6 +198,7 @@ try {
   const linkedRecipe=page.locator("section.blok").filter({has:page.getByRole("heading",{name:code,exact:true})});
   await linkedRecipe.getByText(`Revisie 1 — ${releasedName} · Concept`,{exact:true}).click();
   await linkedRecipe.getByRole("button",{name:"Receptinhoud laden / vernieuwen",exact:true}).click();
+  await linkedRecipe.getByRole("button",{name:"Alles openklappen",exact:true}).click(); // W46-02-H: secties zijn standaard ingeklapt
   await linkedRecipe.getByText("Wijzigingsteller: "+changeNo+" · Concept",{exact:true}).waitFor();
   // Select the actual record summary, not an ancestor details container.
   const eqSummary=linkedRecipe.locator("summary").filter({hasText:/^E2E-116-EQ — E2E-116-CLASS$/});
@@ -233,6 +235,7 @@ try {
   await page.getByLabel("Product",{exact:true}).selectOption(product.id);
   await linkedRecipe.getByText(`Revisie 1 — ${releasedName} · Concept`,{exact:true}).click();
   await linkedRecipe.getByRole("button",{name:"Receptinhoud laden / vernieuwen",exact:true}).click();
+  await linkedRecipe.getByRole("button",{name:"Alles openklappen",exact:true}).click(); // W46-02-H: secties zijn standaard ingeklapt
   await linkedRecipe.getByText("Wijzigingsteller: "+changeNo+" · Concept",{exact:true}).waitFor();
   await linkedRecipe.getByRole("button",{name:"Procedure laden / vernieuwen",exact:true}).click();
   const procedureSection=linkedRecipe.locator("section.engineering-paneel").filter({has:page.getByRole("heading",{name:"Procedure en afhankelijkheden",exact:true})});
@@ -250,6 +253,7 @@ try {
   await page.getByLabel("Product",{exact:true}).selectOption(product.id);
   await linkedRecipe.getByText(`Revisie 1 — ${releasedName} · Concept`,{exact:true}).click();
   await linkedRecipe.getByRole("button",{name:"Receptinhoud laden / vernieuwen",exact:true}).click();
+  await linkedRecipe.getByRole("button",{name:"Alles openklappen",exact:true}).click(); // W46-02-H: secties zijn standaard ingeklapt
   await linkedRecipe.getByRole("button",{name:"Procedure laden / vernieuwen",exact:true}).click();
   await procedureSection.getByText("PHASE → "+routeStep.code,{exact:false}).first().waitFor();
   const bindRead=await request("GET",releaseBase+"/execution-bindings",engineer,null,200);
@@ -266,10 +270,16 @@ try {
   await page.getByLabel("Product",{exact:true}).selectOption(product.id);
   await linkedRecipe.getByText(`Revisie 1 — ${releasedName} · Concept`,{exact:true}).click();
   await linkedRecipe.getByRole("button",{name:"Receptinhoud laden / vernieuwen",exact:true}).click();
+  await linkedRecipe.getByRole("button",{name:"Alles openklappen",exact:true}).click(); // W46-02-H: secties zijn standaard ingeklapt
   await linkedRecipe.getByText("Wijzigingsteller: "+changeNo+" · Concept",{exact:true}).waitFor();
   await linkedRecipe.getByText("E2E-149-I: niet aanpasbaar",{exact:true}).waitFor();
+  if(process.env.MES_SCREENSHOTS==="review"){ // W46-02-H: overzicht en secties ter beoordeling, geen synchronisatiebewijs
+    mkdirSync("/tmp/shots-engineering",{recursive:true});
+    await linkedRecipe.locator(".inhoud-overzicht").screenshot({path:"/tmp/shots-engineering/inhoud-overzicht.png"});
+    await linkedRecipe.locator("details.inhoud-sectie[data-record-key='sectie:parameters']").screenshot({path:"/tmp/shots-engineering/inhoud-parameters.png"});
+  }
   // W46-02: zonder categorie geen invoer; grenssoort expliciet zichtbaar.
-  const parSummary=linkedRecipe.locator("summary").filter({hasText:/^E2E-149-DRUK — Druk$/});
+  const parSummary=linkedRecipe.locator("summary").filter({hasText:/^E2E-149-DRUK — Druk( · |$)/});
   await parSummary.click();
   const parDetails=parSummary.locator("..");
   const limitSummary=parDetails.locator("summary").filter({hasText:/^Voorwaarde toevoegen$/});
@@ -298,6 +308,7 @@ try {
   await page.getByLabel("Product",{exact:true}).selectOption(product.id);
   await linkedRecipe.getByText(`Revisie 1 — ${releasedName} · Concept`,{exact:true}).click();
   await linkedRecipe.getByRole("button",{name:"Receptinhoud laden / vernieuwen",exact:true}).click();
+  await linkedRecipe.getByRole("button",{name:"Alles openklappen",exact:true}).click(); // W46-02-H: secties zijn standaard ingeklapt
   await linkedRecipe.getByText("E2E-149-I: aanpasbaar na start door de Shift Supervisor",{exact:true}).waitFor();
   const optSummary=linkedRecipe.locator("summary").filter({hasText:/^Nieuwe uitvoeringskeuze$/});
   await optSummary.click();
@@ -335,7 +346,8 @@ try {
   const w46LinkCard=page.locator("section.blok").filter({has:page.getByRole("heading",{name:"E2E-W46-LINK",exact:true})});
   await w46LinkCard.getByText("Revisie 1 — Fictieve veldkoppeling · Concept",{exact:true}).click();
   await w46LinkCard.getByRole("button",{name:"Receptinhoud laden / vernieuwen",exact:true}).click();
-  const w46LinkParSummary=w46LinkCard.locator("summary").filter({hasText:/^W46-KG — Massa$/});
+  await w46LinkCard.getByRole("button",{name:"Alles openklappen",exact:true}).click(); // W46-02-H: secties zijn standaard ingeklapt
+  const w46LinkParSummary=w46LinkCard.locator("summary").filter({hasText:/^W46-KG — Massa( · |$)/});
   await w46LinkParSummary.click();
   const w46LinkParDetails=w46LinkParSummary.locator("..");
   const w46LinkSummary=w46LinkParDetails.locator("summary").filter({hasText:/^Parameter koppelen aan invoerveld$/});
@@ -396,6 +408,7 @@ try {
     const scaleRecipe=page.locator("section.blok").filter({has:page.getByRole("heading",{name:scaleCode,exact:true})});
     await scaleRecipe.getByText(`Revisie 1 — ${scaleName} · Concept`,{exact:true}).click();
     await scaleRecipe.getByRole("button",{name:"Receptinhoud laden / vernieuwen",exact:true}).click();
+    await scaleRecipe.getByRole("button",{name:"Alles openklappen",exact:true}).click(); // W46-02-H: secties zijn standaard ingeklapt
     await scaleRecipe.getByText("Wijzigingsteller: "+scaleNo+" · Concept",{exact:true}).waitFor();
     await scaleRecipe.locator("summary").filter({hasText:/^E2E-116-RULE — Equipmentafhankelijk$/}).click();
     const summary=scaleRecipe.locator("summary").filter({hasText:/^E2E-116-IN · Equipmenteigenschap$/});

@@ -162,7 +162,7 @@ Besluit opdrachtgever 1 december 2026: Windows-praktijkacceptatie ronde 1 onderb
 | Werkpakket | Bevindingen | Resultaat / toets |
 |---|---|---|
 | 6.1-WP1 Autorisatieaudit | W46-03-A | Alle demo-identiteiten, grants, scopes, routes en negatieve controles fasen 1–6; veilige herstelroute voor bestaande fictieve database; geen automatische productiegrants. |
-| 6.1-WP2 Master Recipe | W46-02-H | Begeleide, compacte fasegerichte editor, stap-/veldkoppelingen op logische plek, zichtbare grenzen en invoerfeedback, gangbare formule-invoer met gecontroleerde tokens en proefberekening via dezelfde engine. |
+| 6.1-WP2 Master Recipe | W46-02-H | Begeleide, compacte fasegerichte editor, stap-/veldkoppelingen op logische plek, zichtbare grenzen en invoerfeedback, gangbare formule-invoer met gecontroleerde tokens en proefberekening via dezelfde engine. Eerste deel technisch gebouwd (5 december 2026, PR #33): genummerde onderdelen met overzicht en parameters per receptfase; schaalregeleditor en navigatie vanuit blokkades open. |
 | 6.1-WP3 Recept hergebruik | W46-02-I, W07-UX07 | Atomaire kopie naar nieuw zelfstandig concept of conceptrevisie, remapping en herkomst, hernieuwde validatie, geen overname van besluiten/vrijgave/historie. |
 | 6.1-WP4 MOC | W46-02-J/K/L | Rolgerichte toelichting, geïntegreerde impactanalyse, conceptpreflight met concrete blokkades, behoud onafhankelijke beoordeling en definitieve serverassert. |
 | 6.1-WP5 Architectuur | W46-02-B/C/D/F/G | Routewijziging versus bevroren CR; herbruikbare route-occurrences met batch/lot-scope, lotgrenzen, representatieve materialen en toepasselijke materiaalafhankelijkheden. Eerst impactanalyse ISA-88/95; geen ongemotiveerd vooruitbouwen fase 9. |
