@@ -6545,6 +6545,49 @@ def main(group="full"):
         val("SELECT work_release_confirmed(gen_random_uuid(),%s::uuid[],%s::uuid[],false,NULL,NULL,'fictief-f119')",(jg,jg))
         con.execute("RESET ROLE")
         ba,bb,bc=(val("SELECT batch_id FROM job_order WHERE id=%s",(j,)) for j in jg)
+        # #157 / 0243: blokkade melden en doorgaan op papier, alleen bij een blokkade door de receptinstellingen.
+        nr157=val("SELECT batchnummer FROM batch WHERE id=%s",(ba,))
+        st4code=val("SELECT s.code FROM route(%s) r JOIN processtap s ON s.id=r.processtap_id WHERE s.niveau='batch' AND s.id<>ALL(%s) ORDER BY r.plek LIMIT 1",(w_prod,[st1,st2,st3]))
+        report157="SELECT start_block_report_create(%s,%s,%s,%s,NULL)"
+        r_bound=doe("op1",report157,(nr157,st1code,"application_ambiguous",None))
+        check("#157 eenduidig gekoppelde stap is geen blokkade door instellingen",
+              r_bound["configuration_block"] is False and r_bound["paper_fallback_allowed"] is False)
+        r_op=doe("op1",report157,(nr157,st4code,"application_ambiguous",None))
+        check("#157 stap zonder receptfase per batch is een blokkade door instellingen; operator mag melden, niet uitwijken",
+              r_op["configuration_block"] is True and r_op["paper_fallback_allowed"] is False)
+        r_sup=doe("sup",report157,(nr157,st4code,"application_ambiguous","Fictief: geen receptfase"))
+        check("#157 ploegleider krijgt de uitwijk aangeboden",r_sup["paper_fallback_allowed"] is True)
+        d104("op1","#157 operator kan geen uitwijk vastleggen","SELECT paper_fallback_create(%s,'fictief')",(r_op["id"],),"ploegleider","42501")
+        d104("sup","#157 geen uitwijk bij een eenduidig gekoppelde stap","SELECT paper_fallback_create(%s,'fictief')",(r_bound["id"],),"instellingen","55000")
+        d104("sup","#157 uitwijk vraagt een reden","SELECT paper_fallback_create(%s,'  ')",(r_sup["id"],),"reden","22023")
+        fb157=doe("sup","SELECT paper_fallback_create(%s,'Fictief: verder op papier')",(r_sup["id"],))
+        check("#157 ploegleider legt doorgaan op papier vast",fb157 is not None)
+        d104("sup","#157 één uitwijk per melding","SELECT paper_fallback_create(%s,'nogmaals')",(r_sup["id"],),"al doorgaan op papier","23505")
+        r_other=doe("sup",report157,(nr157,st1code,"other","Fictief: scanner werkt niet"))
+        check("#157 andere blokkade nooit een uitwijk",r_other["configuration_block"] is False)
+        d104("op1","#157 andere blokkade vraagt een beschrijving",report157,(nr157,st1code,"other",None),"Beschrijf","22023")
+        con.execute("SAVEPOINT p157")
+        try:
+            con.execute("SET LOCAL ROLE mes_app")
+            con.execute("SELECT set_config('fabriek.execution_proof','',true)")
+            faalt("#157 melden vraagt een persoonlijk bewijs",report157,(nr157,st1code,"application_ambiguous",None))
+        finally:
+            con.execute("ROLLBACK TO SAVEPOINT p157"); con.execute("RELEASE SAVEPOINT p157"); con.execute("RESET ROLE")
+        con.execute("SAVEPOINT r157")
+        try:
+            con.execute("SET LOCAL session_replication_role = origin")
+            faalt("#157 meldingen zijn niet te wijzigen","UPDATE start_block_report SET detail='x' WHERE id=%s",(r_op["id"],))
+        finally:
+            con.execute("ROLLBACK TO SAVEPOINT r157"); con.execute("RELEASE SAVEPOINT r157")
+        con.execute("SET LOCAL ROLE mes_app")
+        rows157=con.execute("SELECT reason_code,configuration_block,step_code,reports,paper_fallbacks FROM start_block_overview(30) WHERE product_code=(SELECT code FROM product WHERE id=%s) ORDER BY 1,2,3",(w_prod,)).fetchall()
+        con.execute("RESET ROLE")
+        check("#157 overzicht telt meldingen en uitwijken per reden en stap",
+              ("application_ambiguous",True,st4code,2,1) in rows157 and ("application_ambiguous",False,st1code,1,0) in rows157
+              and ("other",False,st1code,1,0) in rows157, rows157)
+        for t157 in ("start_block_report","paper_fallback"):
+            check("#157 geen directe schrijftoegang "+t157,not val("SELECT has_table_privilege('mes_app',%s,'INSERT') OR has_table_privilege('mes_app',%s,'UPDATE')",("fabriek."+t157,"fabriek."+t157)))
+        check("#157 interne controle afgeschermd",not val("SELECT has_function_privilege('mes_app','fabriek.start_block_is_configuration(uuid,uuid)','EXECUTE')"))
         # 0214: read-only structural evidence. Owner fixture; no runtime activation or MOC proof.
         structure214="SELECT lot_procedure_structure(%s,%s)"
         rev214=val("SELECT control_recipe_current_revision(%s)",(ba,))

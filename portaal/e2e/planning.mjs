@@ -606,6 +606,37 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   await page.getByRole("heading", { name: "Process Step 1" }).waitFor();
   const klaarRij = page.locator(".rij", { hasText: vandaag.batchnummer });
   await klaarRij.waitFor();
+
+  // #157: zonder eenduidige receptfase per batch geen Start, wel "Blokkade melden". Fictief en tijdelijk: het
+  // uitvoeringsniveau van de receptstap van deze batch wordt als eigenaar leeggemaakt en daarna hersteld.
+  const setBlockLevel = async (level) => {
+    await db.query("BEGIN"); await db.query("SET LOCAL session_replication_role = replica");
+    await q(`UPDATE fabriek.control_recipe_step s SET execution_level=$2 FROM fabriek.batch b
+              WHERE b.batchnummer=$1 AND s.revision_id=fabriek.control_recipe_current_revision(b.id) AND s.processtap_id IS NOT NULL`, [vandaag.batchnummer, level]);
+    await db.query("COMMIT");
+  };
+  await setBlockLevel(null);
+  await page.reload();
+  const blockRow = page.locator(".rij", { hasText: vandaag.batchnummer });
+  await blockRow.getByRole("button", { name: "Blokkade melden" }).waitFor();
+  check("#157 invoerscherm: geen Start bij een blokkade door de receptinstellingen, wel Blokkade melden",
+    (await blockRow.getByRole("button", { name: "Start" }).count()) === 0 && (await blockRow.innerText()).includes("Geen eenduidige batchtoepassing"));
+  await blockRow.getByRole("button", { name: "Blokkade melden" }).click();
+  const reportDialog = page.locator("dialog[open]");
+  await reportDialog.getByRole("heading", { name: "Blokkade melden" }).waitFor();
+  await reportDialog.getByLabel(/^Toelichting/).fill("Fictief: geen Start op PC-01");
+  const reportResponse = page.waitForResponse((r) => r.url().endsWith("/start-blocks") && r.request().method() === "POST");
+  await reportDialog.getByRole("button", { name: "Melden" }).click();
+  const reportBody = await (await reportResponse).json();
+  check("#157 operator meldt de blokkade; database herkent een blokkade door instellingen zonder uitwijk voor de operator",
+    reportBody.configuration_block === true && reportBody.paper_fallback_allowed === false, JSON.stringify(reportBody));
+  await page.getByText(/Blokkade gemeld\. Dit komt door de receptinstellingen/).waitFor();
+  const [reported] = await q(`SELECT r.reason_code, g.gebruikersnaam AS door, r.detail FROM fabriek.start_block_report r
+                                JOIN fabriek.batch b ON b.id=r.batch_id JOIN fabriek.gebruiker g ON g.id=r.reported_by WHERE b.batchnummer=$1`, [vandaag.batchnummer]);
+  check("#157 melding persoonlijk vastgelegd", reported?.reason_code === "application_ambiguous" && reported?.door === "operator.a" && reported?.detail === "Fictief: geen Start op PC-01", JSON.stringify(reported));
+  await setBlockLevel("batch");
+  await page.reload();
+  await page.locator(".rij", { hasText: vandaag.batchnummer }).getByRole("button", { name: "Start" }).waitFor();
   check("Invoerscherm: vrijgegeven batch van vandaag staat klaar met het toegekende nummer", (await klaarRij.getByRole("button", { name: "Start" }).count()) === 1);
   check("Invoerscherm: vrijgegeven batch voor een latere dag staat nog niet klaar", (await page.locator(".rij", { hasText: vrij.batchnummer }).count()) === 0);
   await shot("11-invoer-vrijgegeven-batch");

@@ -264,6 +264,22 @@ try {
   check("Logboek: pc-koppeling", log.includes("PC-01: PS3") && log.includes("Stap toegevoegd aan de pc"), log.slice(0,1200));
   check("Logboek toont geen wachtwoord-hash", !log.includes("$2a$") && !log.includes("hash"));
 
+  console.log("\nStartblokkades (#157)");
+  // Fictieve melding met uitwijk naar papier, rechtstreeks als eigenaar (alleen voor de weergave).
+  await q(`WITH r AS (INSERT INTO fabriek.start_block_report(batch_id,processtap_id,reason_code,configuration_block,detail,reported_by)
+             SELECT (SELECT id FROM fabriek.batch WHERE product_id IS NOT NULL ORDER BY batchnummer LIMIT 1),
+                    (SELECT id FROM fabriek.processtap WHERE code='PS3'),'application_ambiguous',true,'Fictief',
+                    (SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam='beheerder1') RETURNING id)
+           INSERT INTO fabriek.paper_fallback(report_id,reason,decided_by)
+           SELECT r.id,'Fictief',(SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam='beheerder1') FROM r`);
+  await page.getByRole("link", { name: "Startblokkades" }).click();
+  await page.getByRole("heading", { name: "Startblokkades", exact: true }).waitFor();
+  const blockTable = page.locator("table").first();
+  await blockTable.locator("tbody tr").first().waitFor();
+  const blockText = await blockTable.innerText();
+  check("Startblokkades: melding met reden, stap en uitwijk geteld",
+    blockText.includes("geen eenduidige receptfase") && blockText.includes("PS3") && /\bJa\b/.test(blockText), blockText.slice(0, 600));
+
   console.log("\nServer");
   await q("DELETE FROM fabriek.onderhoud_log");
   await page.getByRole("link", { name: "Server" }).click();

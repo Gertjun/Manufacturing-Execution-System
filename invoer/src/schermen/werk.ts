@@ -339,6 +339,48 @@ function regRij(r: Registratie) {
   );
 }
 
+type StartBlockResult = { id: string; configuration_block: boolean; paper_fallback_allowed: boolean };
+
+/**
+ * #157 (D146): een startblokkade melden. Bij een blokkade door de receptinstellingen kan een ploegleider meteen
+ * doorgaan op papier vastleggen; nainvoeren kan pas als het recept van de batch is hersteld (geen achterdeur).
+ */
+async function reportStartBlock(batchNumber: string, stepCode: string, stepName: string, blockText: string | null, refresh: () => void) {
+  const reason = blockText?.startsWith("Geen eenduidige batchtoepassing") ? "application_ambiguous" : "other";
+  const answer = await vraag("Blokkade melden",
+    [{ naam: "detail", label: "Toelichting", type: "tekstvak", optioneel: reason !== "other", maxLengte: 500,
+       hint: reason === "other" ? "Beschrijf kort wat de start tegenhoudt." : undefined }],
+    "Melden", `${batchNumber} · ${stepName}: ${blockText ?? "de start lukt niet"}`);
+  if (!answer) return;
+  let result: StartBlockResult;
+  try {
+    result = await stuur<StartBlockResult>("POST", "/start-blocks", {
+      batch: batchNumber, step: stepCode, reason, detail: answer.detail?.trim() || null, pc: sessie.inhoud()?.pcId ?? null,
+    });
+  } catch (e) {
+    melding(e instanceof GeenVerbinding ? "Melden kan alleen met verbinding. Waarschuw de ploegleider." : (e as Error).message, "fout");
+    return;
+  }
+  if (!result.paper_fallback_allowed) {
+    melding(result.configuration_block
+      ? "Blokkade gemeld. Dit komt door de receptinstellingen: waarschuw de ploegleider, die kan doorgaan op papier vastleggen."
+      : "Blokkade gemeld. Beheer ziet hoe vaak deze blokkade voorkomt.", "ok");
+    return;
+  }
+  const paper = await vraag("Doorgaan op papier",
+    [{ naam: "reason", label: "Reden", type: "tekstvak", maxLengte: 500 }], "Vastleggen",
+    "De blokkade komt door de receptinstellingen. Werk verder op het lege formulier van deze stap. " +
+    "Nainvoeren kan pas als Process Engineering het recept van deze batch heeft hersteld.");
+  if (!paper) { melding("Blokkade gemeld, zonder doorgaan op papier.", "ok"); return; }
+  try {
+    await stuur("POST", `/start-blocks/${result.id}/paper-fallback`, { reason: paper.reason.trim() });
+    melding(`Doorgaan op papier vastgelegd voor ${batchNumber}. Gebruik het lege formulier van ${stepName}.`, "ok");
+    refresh();
+  } catch (e) {
+    melding((e as Error).message, "fout");
+  }
+}
+
 /** Zichtbare context en uitvoerbaarheid van de toepassing in het lokale pakket. */
 export function recepttoepassingContext(pakket: PakketBatch | undefined, code: string, version: number | undefined, applicationRequired = false): {
   label: string | null; blocked: boolean; selection: ApplicationSelection | null; packageRequired: boolean;
@@ -454,6 +496,9 @@ export async function stapScherm(code: string) {
                   return h("div", { class: "rij-keuze" }, gemaakt.length ? h("span", { class: "label label-plan" }, `Keuze ${gemaakt.join(", ")}`) : null,
                     h("button", { class: "knop", onclick: () => keuzeMaken(k, opnieuw) }, "Uitvoeringskeuze"));
                 })(),
+                context.blocked && heeftProductRecht(x.product, "execution.start", "execution.record", "execution.correct")
+                  ? h("button", { class: "knop", onclick: () => reportStartBlock(x.nummer, s.code, s.naam, context.label, opnieuw) }, "Blokkade melden")
+                  : null,
                 !kanStarten(x.product) || s.is_lot_stap || context.blocked ? null : h(
                   "button",
                   {

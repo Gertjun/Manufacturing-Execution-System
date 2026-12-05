@@ -30,6 +30,7 @@ import meldingRoutes from "./routes/meldingen.js";
 import stilstandRoutes from "./routes/stilstand.js";
 import certificaatRoutes from "./routes/certificaat.js";
 import werkvoorraadRoutes from "./routes/werkvoorraad.js";
+import startBlockRoutes from "./routes/startBlocks.js";
 import herbewerkingRoutes from "./routes/herbewerkingen.js";
 import keuringRoutes from "./routes/keuringen.js";
 import conflictRoutes from "./routes/conflicten.js";
@@ -150,6 +151,7 @@ export async function bouwApp({ db, jwtGeheim, logger = false, invoerMap, portaa
   await app.register(conflictRoutes, { prefix: "/conflicten" });
   await app.register(specificatieRoutes, { prefix: "/specificaties" });
   await app.register(naleveringRoutes, { prefix: "/nalevering" });
+  await app.register(startBlockRoutes, { prefix: "/start-blocks" });
   await app.register(terugmeldingRoutes, { prefix: "/terugmeldingen" });
   await app.register(pilotRoutes, { prefix: "/pilot" });
   await app.register(planningRoutes, { prefix: "/planning" });

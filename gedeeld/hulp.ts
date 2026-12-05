@@ -33,6 +33,7 @@ const stapDoen: HulpDeel = {
     "Druk op Opslaan, en als alles is ingevuld op Stap afronden. Een opgeslagen waarde wijzigt alleen de ploegleider (correctie).",
     "\"Herbewerking\": de batch doet deze stap opnieuw; start hem zoals altijd.",
     "\"Wacht op Kwaliteit\": Kwaliteit meet nog iets; de batch gaat pas verder na de vrijgave.",
+    "Geen Start maar Blokkade melden? Druk erop, zeg kort wat er mis is en waarschuw de ploegleider.",
   ],
 };
 
@@ -40,7 +41,7 @@ const eersteEnLot: HulpDeel = {
   kop: "Stap 1 en het lot",
   punten: [
     "In stap 1 start je een vrijgegeven of geplande batch. Zelf een batch aanmaken kan niet meer; ook spoedwerk loopt via de ploegleider (werkvrijgave).",
-    "In de lotstap worden batches van hetzelfde product één lot. Bij \"Lots uit een work request\" staat hoeveel batches het recept vraagt; wijkt het aantal af, dan vraagt het scherm een reden. Oudere batches zonder recept: 4 batches, via het lotvoorstel (\"Dit voorstel kiezen\") of zelf aanvinken. Een lot vormen kan niet ongedaan worden gemaakt.",
+    "In de lotstap worden batches van één product één lot; hoeveel staat bij het work request (afwijken vraagt een reden). Zonder recept: 4 batches via het lotvoorstel. Niet ongedaan te maken.",
   ],
 };
 
@@ -72,10 +73,11 @@ const HULP: Partial<Record<Rol, Hulp>> = {
           "In beoordeling zetten: Zoeken, batchnummer, In beoordeling zetten, met reden; Kwaliteit beslist.",
           "Meldingen (buiten grens, storing) staan in de balk bovenaan.",
           "Wachtrij: klik rechtsboven op de verbinding voor wat wacht of geweigerd is; Nu versturen probeert opnieuw.",
-          "Portalen: Productieanalyse, het wandscherm en Nainvoeren (papier) voor wat op papier stond.",
+          "Portalen: Productieanalyse, het wandscherm en Nainvoeren (papier). Blokkade door het recept: Blokkade melden, Doorgaan op papier; nainvoeren na receptherstel.",
         ],
       },
-      stapDoen, eersteEnLot, scannenEnMeer,
+      // Blokkade melden staat voor de ploegleider al bij zijn eigen taken (past zo op één A4).
+      { kop: stapDoen.kop, punten: stapDoen.punten.slice(0, -1) }, eersteEnLot, scannenEnMeer,
       // Zonder de laatste twee punten: die staan voor de ploegleider al bij Wachtrij en Corrigeren.
       { kop: zonderVerbinding.kop, punten: zonderVerbinding.punten.slice(0, 2) },
     ],

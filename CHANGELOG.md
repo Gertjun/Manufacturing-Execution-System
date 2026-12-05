@@ -7,6 +7,8 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- #157 deel 2 (D146, 0243): op het invoerscherm staat bij een batch die niet kan starten de knop Blokkade melden (iedereen met uitvoeringsrecht). Gaat het om de receptinstellingen, dan kan de ploegleider meteen Doorgaan op papier vastleggen, met reden; nainvoeren kan pas als het recept is hersteld. Beheer → Startblokkades telt meldingen en uitwijken per reden, product en stap. Meldingen en uitwijken zijn alleen aan te vullen, nooit te wijzigen. Hulp voor operator en ploegleider bijgewerkt.
+
 - #157 (eerste deel): migratie 0242 — een receptrevisie kan niet meer worden vrijgegeven als geen enkele receptfase per batch aan een processtap is gekoppeld, of als een koppeling geen uitvoeringsniveau (batch of lot) heeft. Zulke recepten blokkeerden pas bij de start op de vloer. De melding in het invoerscherm zegt nu wat er mis is en wie het oplost. Uitweg via papier en telling van blokkades volgen.
 
 - D145: migratie 0241 schrijft de 29 databasefuncties die eerder via tekstvervanging waren aangepast volledig uit, zonder gedragswijziging (definities, rechten en eigenaren aantoonbaar identiek). Nieuw: `db/functions/` met per functie de actuele, leesbare tekst, afgeleid door `tools/function_sources.py`; de documentatiecontrole bewaakt dat die map klopt en dat nieuwe migraties geen functietekst meer vervangen, de database-baseline dat elke functie in de database gelijk is aan haar bestand. `db/schema.sql` bijgewerkt tot en met 0241.

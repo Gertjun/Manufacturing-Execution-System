@@ -142,6 +142,9 @@ BEGIN
      'execution_create_legacy_batch(uuid,text,uuid)',
      'execution_create_lot(text,uuid[],uuid,uuid,uuid,uuid,text)',
      'execution_paper_entry(text,text,text[],uuid,uuid,timestamptz,timestamptz,text,jsonb,jsonb)',
+     'start_block_report_create(text,text,text,text,uuid)',
+     'paper_fallback_create(uuid,text)',
+     'start_block_overview(integer)',
      'execution_plan_legacy_batches(int,date,uuid,text)',
      'execution_resolve_conflict(uuid,text,text)',
      'execution_session_actor(text)',
@@ -205,6 +208,22 @@ BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'batchgui_app') THEN
     GRANT mes_app TO batchgui_app;
   END IF;
+END $$;
+
+-- Startblokkades en uitwijk naar papier (#157): alleen aanvullen via de functies, nooit direct.
+DO $$
+DECLARE t text; login text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['start_block_report','paper_fallback'] LOOP
+    IF to_regclass('fabriek.' || t) IS NOT NULL THEN
+      EXECUTE format('REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON fabriek.%I FROM PUBLIC', t);
+      FOREACH login IN ARRAY ARRAY['mes_app','batchgui_app'] LOOP
+        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = login) THEN
+          EXECUTE format('REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON fabriek.%I FROM %I', t, login);
+        END IF;
+      END LOOP;
+    END IF;
+  END LOOP;
 END $$;
 
 -- Autorisaties en kwalificaties: geen directe wijzigingen door de applicatie.

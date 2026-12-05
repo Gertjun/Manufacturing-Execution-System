@@ -863,6 +863,36 @@ export async function logboek() {
   );
 }
 
+// ---------- Startblokkades (#157, D146) ----------
+interface StartBlockRow { reason_code: string; configuration_block: boolean; product_code: string; step_code: string; step_name: string;
+  reports: number; paper_fallbacks: number; last_reported_at: string }
+let startBlockDays = 30;
+const START_BLOCK_REASON: Record<string, string> = {
+  application_ambiguous: "Recept legt voor deze stap geen eenduidige receptfase per batch vast",
+  other: "Andere reden (zie toelichting bij de melding)",
+};
+export async function startBlocks() {
+  const isCurrent = vastHouden();
+  toon(kop("Startblokkades"), laden());
+  let rows: StartBlockRow[];
+  try { rows = await haal<StartBlockRow[]>(`/start-blocks/overview${qs({ days: startBlockDays })}`); } catch (e) { return fout(e); }
+  if (!isCurrent()) return;
+  const daysSelect = h("select", { id: "f-dagen", onchange: (e: Event) => { startBlockDays = Number((e.target as HTMLSelectElement).value); void startBlocks(); } },
+    [7, 30, 90, 365].map((d) => h("option", { value: String(d), selected: d === startBlockDays }, `Laatste ${d} dagen`)));
+  const total = rows.reduce((n, r) => n + r.reports, 0);
+  toon(
+    kop("Startblokkades", "Hoe vaak de vloer een stap niet kon starten, per reden, product en stap. Wat vaak voorkomt, is meestal een instelling die hersteld moet worden. " +
+      "Een blokkade door de receptinstellingen kan de ploegleider laten doorgaan op papier; nainvoeren kan pas na herstel van het recept."),
+    h("div", { class: "filters" }, h("label", { for: "f-dagen", class: "filter" }, "Periode", daysSelect)),
+    rows.length
+      ? tabel(["Reden", "Door instellingen", "Product", "Stap", "Meldingen", "Doorgaan op papier", "Laatst"], rows.map((r) => [
+          START_BLOCK_REASON[r.reason_code] ?? r.reason_code, r.configuration_block ? "Ja" : "Nee", r.product_code,
+          `${r.step_code} ${r.step_name}`, String(r.reports), String(r.paper_fallbacks), datum(r.last_reported_at)]), "compact")
+      : h("p", { class: "leeg" }, "Geen startblokkades gemeld in deze periode."),
+    total ? h("p", { class: "sub" }, `${total} ${total === 1 ? "melding" : "meldingen"} in totaal.`) : null,
+  );
+}
+
 // ---------- Server ----------
 interface Onderhoud { soort: string; gestart_op: string; klaar_op: string; gelukt: boolean; bestand: string | null; grootte_bytes: number | null; versie: string | null; melding: string | null }
 interface ServerStand {

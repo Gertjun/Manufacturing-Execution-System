@@ -190,6 +190,7 @@ export const PORTALEN: Portaal[] = [
     { pad: "oorzaken", naam: "Oorzaken van stilstand", toegestaan: () => heeftRecht("downtime.reason.manage") },
     { pad: "pcs", naam: "Pc's", toegestaan: () => heeftRecht("workstation.manage") },
     { pad: "logboek", naam: "Logboek", toegestaan: () => heeftRecht("system.read") },
+    { pad: "startblokkades", naam: "Startblokkades", toegestaan: () => heeftRecht("system.read") },
     { pad: "server", naam: "Server", toegestaan: () => heeftRecht("system.read") },
   ]},
 ];

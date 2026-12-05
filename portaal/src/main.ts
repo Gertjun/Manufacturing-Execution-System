@@ -343,6 +343,7 @@ async function route() {
       case "oorzaken": return beheer.oorzaken();
       case "pcs": return beheer.pcs();
       case "logboek": return beheer.logboek();
+      case "startblokkades": return beheer.startBlocks();
       case "server": return beheer.server();
       default: return void (location.hash = "#/beheer");
     }
