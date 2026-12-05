@@ -128,8 +128,8 @@ const HULP: Partial<Record<Rol, Hulp>> = {
       {
         kop: "Analyses",
         punten: [
-          "Kies boven de grafiek of tabel een product (het gele vak), of alle producten. Die keuze blijft op deze computer staan, ook in het lotpaspoort.",
-          "Regelkaarten (onder 20 metingen voorlopig), Afwijkingen, Trend per veld en Grondstoffen terugzoeken. Elke tabel kan Naar Excel.",
+          "Kies boven de grafiek of tabel een product (het blauwe vak), of alle producten. Die keuze blijft op deze computer staan, ook in het lotpaspoort.",
+          "Productregelkaarten (procesmetingen via Soort; onder 20 metingen voorlopig), Afwijkingen, Trend per veld en Grondstoffen terugzoeken. Elke tabel kan Naar Excel.",
         ],
       },
     ],
@@ -224,7 +224,7 @@ const HULP: Partial<Record<Rol, Hulp>> = {
         kop: "Analyses",
         punten: [
           "Je ziet de portalen Kwaliteit en Productieanalyse, maar kunt niets wijzigen.",
-          "Kies boven de tabel het product (het gele vak) en de periode. Elke tabel kan Naar Excel.",
+          "Kies boven de tabel het product (het blauwe vak) en de periode. Elke tabel kan Naar Excel.",
         ],
       },
     ],

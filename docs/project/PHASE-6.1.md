@@ -23,7 +23,7 @@ De oorspronkelijke veertien meldingen zijn 01-A, 02-A t/m L en 03-A. De latere m
 | W46-02-L Conceptpreflight | 4 | Persoonlijke release-validation, Chrome 46651849626 | Gerichte regressie groen; behoud status-/tellerguard en serverassert, fysieke controle W46-02.14D/W46-04. |
 | W46-03-A Demoautorisatie | 1 | `db/seed_accounts_demo.sql`, `tests/test_regels.py`, `tests/test_laptoppakket.sh`; 46621961862 bewijst herstelpad | Gebruik reguliere gecontroleerde fictieve herstelroute. Hertest pakketupgrade, accounts, scope, idempotentie en behoud WIN-data. |
 | W46-05-A Capaciteit per product | 6 | `planning/schermen.ts` bevat verplichte productkeuze; Planning 46625387484 | Behoud keuze en afwijkende dagen, hercontrole bij wijziging. |
-| W46-12-A Regelkaarten | 1/6 | `api/src/routes/analyse.ts`, `portaal/src/kwaliteit/schermen.ts`, `portaal/e2e/regelkaarten.mjs` | Scheid proces/equipment en productkeuring volgens rol- en scopebesluit. Toets weigeringen, classificatie, afwezige equipmentcontext, behoud bestaande meetgrenzen. |
+| W46-12-A Regelkaarten | 2/6 | `db/migraties/0245_spc_measurement_purpose.sql`, `api/src/routes/{analyse,beheer}.ts`, `portaal/src/kwaliteit/schermen.ts`, `portaal/e2e/regelkaarten.mjs` | 5 december: gesplitst naar doel van de meting (D147): Procesregelkaarten in Process Engineering, Productregelkaarten in Kwaliteit, doel per veld in Beheer, leesrecht per doel en domein (onderhoud alleen proces, operator/planner geen). Weigeringen en productscope in API- en databasetests. Open: Windows-hertest; middel- en revisiefilters bij #158. |
 
 | WP | Techniek op baseline | Onafhankelijk bewijs | Formele status |
 | --- | --- | --- | --- |

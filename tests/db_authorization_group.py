@@ -474,3 +474,46 @@ def run_db_authorization(con, one, val, faalt, check, ROOT, rechten_sql):
     # fictieve security-rechten worden beïnvloed en het testspoor bewaard blijft.
     con.execute("UPDATE authorization_grant SET revoked_at=now() WHERE role_code='test_security'")
 
+
+    # W46-12-A / 0245 (D147): regelkaarten per doel van de meting.
+    print("\nRegelkaarten per doel van de meting")
+    spc = """SELECT string_agg(rp.role_code||':'||rp.permission_code, ',' ORDER BY rp.role_code, rp.permission_code)
+               FROM authorization_role_permission rp WHERE rp.permission_code LIKE 'spc.%%'"""
+    check("W46-12-A negen leesrechten, elk in het domein van de rol",
+          val("SELECT count(*) FROM authorization_permission WHERE code LIKE 'spc.%%'") == 9 and
+          val("""SELECT count(*) FROM authorization_role_permission rp JOIN authorization_role r ON r.code=rp.role_code
+                 JOIN authorization_permission p ON p.code=rp.permission_code
+                 WHERE p.code LIKE 'spc.%%' AND p.domain<>r.domain""") == 0)
+    check("W46-12-A rollen: onderhoud alleen proces; operator, planner, systeem, beveiliging en wandscherm niets",
+          val(spc) == ",".join([
+              "analyst_management:spc.process.read.analysis", "analyst_management:spc.product.read.analysis",
+              "engineering_approver:spc.process.read.engineering", "engineering_approver:spc.product.read.engineering",
+              "maintenance_technician:spc.process.read.maintenance",
+              "manufacturing_manager:spc.process.read.operations", "manufacturing_manager:spc.product.read.operations",
+              "process_engineer:spc.process.read.engineering", "process_engineer:spc.product.read.engineering",
+              "quality_approver:spc.process.read.quality", "quality_approver:spc.product.read.quality",
+              "quality_technician:spc.process.read.quality", "quality_technician:spc.product.read.quality",
+              "shift_supervisor:spc.process.read.operations", "shift_supervisor:spc.product.read.operations"]))
+    def spc_mag(naam, doel, product=None):
+        return val("""SELECT spc_read_allowed((SELECT id FROM gebruiker WHERE gebruikersnaam=%s), %s,
+                      (SELECT id FROM product WHERE code=%s))""", (naam, doel, product))
+    for naam in ("mes.engineer", "mes.quality", "mes.manager", "mes.supervisor", "mes.analyst"):
+        if val("SELECT count(*) FROM gebruiker WHERE gebruikersnaam=%s", (naam,)):
+            check(f"W46-12-A {naam} leest proces- en productregelkaarten", spc_mag(naam, "process") and spc_mag(naam, "product"))
+    for naam in ("mes.operator", "mes.planner", "mes.system", "mes.security.a", "mes.display"):
+        if val("SELECT count(*) FROM gebruiker WHERE gebruikersnaam=%s", (naam,)):
+            check(f"W46-12-A {naam} leest geen regelkaarten", not spc_mag(naam, "process") and not spc_mag(naam, "product"))
+    if val("SELECT count(*) FROM gebruiker WHERE gebruikersnaam='mes.maintenance'"):
+        check("W46-12-A onderhoud leest alleen procesregelkaarten",
+              spc_mag("mes.maintenance", "process") and not spc_mag("mes.maintenance", "product"))
+    check("W46-12-A onbekend doel geweigerd", not spc_mag("mes.engineer", "anders"))
+    check("W46-12-A indeling: keuringsstap of meting door Kwaliteit is product, de rest proces",
+          val("""SELECT count(*) FROM veld v JOIN processtap s ON s.id=v.processtap_id
+                 WHERE v.measurement_purpose <> CASE WHEN s.soort='keuring' OR v.gemeten_door='kwaliteit' THEN 'product' ELSE 'process' END""") == 0)
+    faalt("W46-12-A doel alleen proces of product", "UPDATE veld SET measurement_purpose='anders' WHERE code=(SELECT min(code) FROM veld)",
+          bevat="check")
+    con.execute("SET ROLE mes_app")
+    try:
+        check("W46-12-A app mag de leescontrole aanroepen", spc_mag("mes.engineer", "process") is not None)
+    finally:
+        con.execute("RESET ROLE")

@@ -157,8 +157,12 @@ try {
     && (await page.locator("main p", { hasText: "producten met verschillende grenzen" }).count()) === 0);
   await page.waitForTimeout(300);
   await shot("04b-trend-S9.2-PRD-C", false);
-  await page.getByRole("link", { name: "Regelkaarten" }).click();
+  // W46-12-A (D147): S9.2 is een procesmeting; in Kwaliteit via Soort.
+  await page.getByRole("link", { name: "Productregelkaarten" }).click();
   await page.locator(".tabel tbody tr").first().waitFor();
+  await page.getByLabel("Soort").selectOption("process");
+  await page.getByRole("heading", { name: "Procesregelkaarten" }).waitFor();
+  await page.locator(".tabel tbody tr", { hasText: "S9.2 Gewicht" }).waitFor();
   check("Productkiezer onthouden bij een ander scherm", (await page.locator("#product-keuze").inputValue()) === "PRD-C");
   const rij92 = await page.locator(".tabel tbody tr", { hasText: "S9.2 Gewicht" }).innerText();
   check("Regelkaarten met PRD-C: S9.2 heeft een Cpk", /\d,\d/.test(rij92) && !rij92.includes("kies een product"), rij92);
@@ -332,9 +336,15 @@ try {
   await page.getByRole("button", { name: "Afmelden" }).click();
   await login("ploegleider1");
   await page.locator(".starttegel-productie").waitFor();
-  check("Ploegleider heeft Manufacturing Operations, geen kwaliteitsportaal", await page.locator(".starttegel-kwaliteit").count() === 0);
+  // W46-12-A (D147): de ploegleider leest regelkaarten, dus Kwaliteit met alleen Productregelkaarten; geen keuringsbesluiten.
+  check("Ploegleider heeft Manufacturing Operations; Kwaliteit alleen voor regelkaarten", await page.locator(".starttegel-kwaliteit").count() === 1);
   await page.goto(BASIS+"/portaal/#/kwaliteit/batch/"+eerste);
-  await page.waitForFunction(() => location.hash === "#/");
+  await page.waitForFunction(() => location.hash === "#/kwaliteit");
+  // De gekozen soort (proces of product) blijft op deze computer staan; de kop is dus een van beide.
+  await page.getByRole("heading", { name: /^(Product|Proces)regelkaarten$/ }).waitFor();
+  check("Ploegleider: in Kwaliteit geen batchbeoordeling of lotpaspoort",
+    await page.locator("#menu").getByRole("link", { name: /Te beoordelen|Lotpaspoort|Afwijkingen/ }).count() === 0);
+  await page.goto(BASIS+"/portaal/#/");
   await page.locator(".starttegel-productie").click();
   await page.goto(BASIS+"/portaal/#/productie/batch/"+eerste);
   await page.getByRole("button", { name: "In beoordeling zetten" }).waitFor();
@@ -348,6 +358,9 @@ try {
   check("Productiemanager heeft productie, planning en beperkte herbewerkingstoegang", await page.locator(".starttegel-planning").count() === 1 && await page.locator(".starttegel-kwaliteit").count() === 1);
   await page.goto(BASIS+"/portaal/#/kwaliteit/batch/"+hbatch.batchnummer);
   await page.waitForFunction(() => location.hash === "#/kwaliteit");
+  // W46-12-A: Productregelkaarten staat in het menu vóór Herbewerkingen en afkeur.
+  await page.getByRole("heading",{name:/^(Product|Proces)regelkaarten$/}).waitFor();
+  await page.locator("#menu").getByRole("link",{name:"Herbewerkingen en afkeur"}).click();
   await page.getByRole("heading",{name:"Herbewerkingen en afkeur",exact:true}).waitFor();
   check("Geen kwaliteitsbesluitmenu",await page.getByRole("link",{name:/Te beoordelen/}).count()===0);
   await page.goto(BASIS+"/portaal/#/productie");

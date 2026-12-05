@@ -2,7 +2,7 @@
 
 Enige centrale takenlijst; besluiten in DECISIONS.md, gerealiseerd in CHANGELOG.md, actuele werking in README.md. D89: 69 ontwerpbesluiten, nieuwe start vanaf main; PR #1 niet mergen.
 
-Bijgewerkt: 4 december 2026 · huidige versie 0.64.0 (officieel uitgebracht)
+Bijgewerkt: 5 december 2026 · huidige versie 0.64.0 (officieel uitgebracht)
 
 D110: ISA-88/95 leidend voor alle nieuwe fasen; legacywensen zonder aangetoonde noodzaak of architectuurfit eerst naar het wishlist-/beoordelingsregister onderaan deze roadmap. Noodzakelijke fabrieks-, veiligheids-, kwaliteits-, wettelijke, integriteits- en migratievereisten blijven binnen passende scope. Geen automatische scope-uitbreiding.
 
@@ -180,6 +180,7 @@ Schema 0226 vergelijkt de bevroren Control Recipes voor een expliciete D141-kand
 **Teststrategie en CI.** [#29](https://github.com/Gertjun/Manufacturing-Execution-System/issues/29) is geaccepteerd en geïntegreerd. Het [databasecatalogusrapport](docs/project/DATABASE-CATALOG.md) bewaart de scope en beperkingen van het bewijs. De automatische impactselectie blijft adviserend. Daadwerkelijke activering en uitbreiding van partieel bewijshergebruik zijn uitgesteld naar [#31](https://github.com/Gertjun/Manufacturing-Execution-System/issues/31). Volledige semantische mapping en migratieontwerp volgen in WP7 na WP5 en WP6.
 
 - #157 **Startblokkades eerder vangen, met duidelijke melding en uitweg via papier (Geert akkoord 5 december)** — Deel 1 en 2 gebouwd (0242 vrijgaveblokkades; 0243 Blokkade melden, Doorgaan op papier en Beheer → Startblokkades, D146). Open: verdere inventaris van startcontroles die nog niet bij vrijgave blokkeren, en de Windows-hertest. Wie- en welke-gegevenscontroles (bevoegdheid, juiste batch, dubbele invoer) blijven hard. Voor ontbrekende of onduidelijke instellingen: (1) alles wat een start kan blokkeren is al een blokkade bij receptvrijgave of werkvrijgave; (2) de melding zegt wat er mis is, wie het oplost en wat je nu doet; (3) de ploegleider kan op die plek "Doorgaan op papier" kiezen met reden en wachtwoord, daarna nainvoeren en beoordeling door Kwaliteit, alles in de audit; (4) Beheer telt blokkades per reden.
+- #158 **Regelkaarten en analyses verder naar doel en context (nog te beoordelen, D110)** — Na W46-12-A (D147): (1) Trend per veld en Afwijkingen tonen nog alle velden aan iedereen met kwaliteitsleesrecht; beoordelen of die dezelfde splitsing en rechten krijgen; (2) filters per middel en per receptrevisie, en voor Maintenance een beperking tot de eigen middelen, zodra metingen betrouwbaar aan een middel en revisie gekoppeld zijn (geen verzonnen toewijzing). Eerst beoordelen met Geert.
 
 ### Eindpoort voor hervatting van W46 (2 december 2026)
 
@@ -269,7 +270,7 @@ Schema 0207 bevat de intern gevalideerde voltooiings- en herwerkcorrectie van [i
 
 ## Werkafspraken
 
-- Nieuwe taken met het volgende vrije nummer (nu #158); gebouwde nummers in CHANGELOG onder Unreleased, geen nieuwe versie zonder releaseverzoek.
+- Nieuwe taken met het volgende vrije nummer (nu #159); gebouwde nummers in CHANGELOG onder Unreleased, geen nieuwe versie zonder releaseverzoek.
 - Faseacceptatie volgens docs/mes/ACCEPTANCE-CRITERIA.md en D88; eigenaar merget. Geen automatische release.
 
 Fase 1 (0058): personeelsrechten en koppeling afgeschermd; gecontroleerde identiteitsoverdracht, kwalificaties, UI en testbewijs nog open.

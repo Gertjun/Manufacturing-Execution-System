@@ -146,6 +146,7 @@ BEGIN
      'paper_fallback_create(uuid,text)',
      'start_block_overview(integer)',
      'recipe_scaling_trial(uuid,uuid,numeric)',
+     'spc_read_allowed(uuid,text,uuid)',
      'execution_plan_legacy_batches(int,date,uuid,text)',
      'execution_resolve_conflict(uuid,text,text)',
      'execution_session_actor(text)',

@@ -1811,6 +1811,71 @@ describe("Regelkaarten", () => {
     if (g.body.punten.length > 2) assert.ok(g.body.bovengrens >= g.body.gemiddelde);
     assert.equal((await verzoek("GET", "/analyse/regelkaart?veld=S99.9", kw)).status, 404);
   });
+
+  test("W46-12-A: leesrecht per doel van de meting (D147)", async () => {
+    const doelen = async (naam: string, purpose?: string) => {
+      const r = await verzoek("GET", `/analyse/regelkaarten${purpose ? `?purpose=${purpose}` : ""}`, await login(naam));
+      return r.status === 200 ? [...new Set(r.body.map((x: any) => x.purpose))].sort().join(",") : r.status;
+    };
+    for (const naam of ["mes.engineer", "kwaliteit1", "mes.manager", "mes.supervisor", "mes.analyst"]) {
+      assert.equal(await doelen(naam), "process,product", naam);
+      assert.equal(await doelen(naam, "process"), "process", naam);
+      assert.equal(await doelen(naam, "product"), "product", naam);
+    }
+    assert.equal(await doelen("mes.maintenance"), "process");
+    assert.equal(await doelen("mes.maintenance", "product"), 403);
+    for (const naam of ["mes.operator", "planner1", "mes.system", "mes.security.a"]) assert.equal(await doelen(naam), 403, naam);
+    assert.equal((await verzoek("GET", "/analyse/regelkaarten", await login("mes.display"))).status, 403);
+    // Indeling uit 0245: een keuringsstap of meting door Kwaliteit is een productmeting.
+    const { rows: [pv] } = await beheerDb.query(`SELECT v.code FROM fabriek.veld v JOIN fabriek.processtap s ON s.id = v.processtap_id
+      WHERE v.actief AND v.measurement_purpose = 'product' ORDER BY s.volgorde, v.volgnummer LIMIT 1`);
+    const mt = await login("mes.maintenance");
+    assert.equal((await verzoek("GET", `/analyse/regelkaart?veld=${pv.code}`, mt)).status, 403);
+    assert.equal((await verzoek("GET", "/analyse/regelkaart?veld=S1.1", mt)).body.veld.purpose, "process");
+    // Productgebonden recht: alleen met een gekozen product van die scope.
+    const name = "mes.spc.scoped";
+    await beheerDb.query("INSERT INTO fabriek.gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES ($1,'analist',fabriek.wachtwoord_hash('demo'))", [name]);
+    await beheerDb.query("INSERT INTO fabriek.authorization_grant(user_id,role_code,product_id) SELECT g.id,'quality_technician',p.id FROM fabriek.gebruiker g CROSS JOIN fabriek.product p WHERE g.gebruikersnaam=$1 AND p.code='PRD-A'", [name]);
+    const scoped = await login(name);
+    const zonder = await verzoek("GET", "/analyse/regelkaarten", scoped);
+    assert.equal(zonder.status, 403);
+    assert.match(zonder.body.fout ?? zonder.body.message ?? JSON.stringify(zonder.body), /kies een product/);
+    assert.equal((await verzoek("GET", "/analyse/regelkaarten?product=PRD-A", scoped)).status, 200);
+    assert.equal((await verzoek("GET", "/analyse/regelkaarten?product=PRD-B", scoped)).status, 403);
+    await beheerDb.query("UPDATE fabriek.authorization_grant SET revoked_at=now() WHERE user_id=(SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam=$1)", [name]);
+    // Het doel stel je in bij Beheer; daarna staat de regelkaart bij de andere soort.
+    const eng = await login("mes.engineer");
+    const w = await verzoek("PATCH", "/beheer/velden/S1.2", eng, { measurement_purpose: "product" });
+    assert.equal(w.status, 200, JSON.stringify(w.body));
+    assert.equal(w.body.measurement_purpose, "product");
+    assert.equal((await verzoek("GET", "/analyse/regelkaart?veld=S1.2", mt)).status, 403);
+    assert.equal((await verzoek("PATCH", "/beheer/velden/S1.2", eng, { measurement_purpose: "anders" })).status, 400);
+    assert.equal((await verzoek("PATCH", "/beheer/velden/S1.2", eng, { measurement_purpose: "process" })).status, 200);
+    const cfg = await verzoek("GET", "/config/stappen", eng);
+    const s12 = cfg.body.flatMap((s: any) => s.velden).find((v: any) => v.code === "S1.2");
+    assert.equal(s12.measurement_purpose, "process");
+    // Nieuw veld: zonder keuze volgt het doel de regel in de database (keuringsstap = product); een keuze geldt direct.
+    const createdTk = await verzoek("POST", "/beheer/velden", eng, { stapcode: "TK1", naam: "Fictieve keuring", soort: "overig", gemeten_door: "kwaliteit" });
+    assert.equal(createdTk.status, 201, JSON.stringify(createdTk.body));
+    assert.equal(createdTk.body.measurement_purpose, "product");
+    const createdPs = await verzoek("POST", "/beheer/velden", eng, { stapcode: "PS1", naam: "Fictieve controle", soort: "overig", gemeten_door: "kwaliteit", measurement_purpose: "process" });
+    assert.equal(createdPs.status, 201, JSON.stringify(createdPs.body));
+    assert.equal(createdPs.body.measurement_purpose, "process");
+    const plainField = await verzoek("POST", "/beheer/velden", eng, { stapcode: "PS1", naam: "Gewoon", soort: "overig" });
+    assert.equal(plainField.body.measurement_purpose, "process");
+    for (const v of [createdTk.body.code, createdPs.body.code, plainField.body.code]) assert.equal((await verzoek("PATCH", `/beheer/velden/${v}`, eng, { actief: false })).status, 200);
+    // Sjabloon: kolom Doel (Proces of Product); proefronde toont de wijziging, onbekend doel is een fout.
+    const regel = { regel: 2, stapcode: "PS1", code: "S1.2", naam: s12.naam, soort: s12.soort, eenheid: s12.eenheid, verplicht: s12.verplicht,
+      tolerantie: s12.tolerantie, tolerantie_soort: s12.tolerantie_soort, grens_min: s12.grens_min, grens_max: s12.grens_max,
+      op_certificaat: s12.op_certificaat ?? false, actief: s12.actief };
+    const proef = await verzoek("POST", "/beheer/velden/import", eng, { uitvoeren: false, regels: [{ ...regel, measurement_purpose: "Product" }] });
+    assert.equal(proef.status, 200, JSON.stringify(proef.body));
+    assert.deepEqual(proef.body.regels[0].wijzigingen, ["doel: proces → product"]);
+    const fout = await verzoek("POST", "/beheer/velden/import", eng, { uitvoeren: false, regels: [{ ...regel, measurement_purpose: "Anders" }] });
+    assert.match(fout.body.regels[0].fout, /Doel "Anders" is onbekend/);
+    const withoutColumn = await verzoek("POST", "/beheer/velden/import", eng, { uitvoeren: false, regels: [regel] });
+    assert.equal(withoutColumn.body.regels[0].actie, "gelijk", JSON.stringify(withoutColumn.body.regels[0]));
+  });
 });
 
 describe("Offline wachtrij: moment en operator (D43)", () => {

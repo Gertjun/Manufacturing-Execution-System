@@ -22,6 +22,8 @@ export interface Veld {
   per_product?: GrensPerProduct[];
   /** Wie meet: de operator of Kwaliteit (sinds 0.37.0, #64). Ontbreekt in een oudere configuratie: productie. */
   gemeten_door?: "productie" | "kwaliteit";
+  /** W46-12-A: doel van de meting (procesregelkaart of productregelkaart). */
+  measurement_purpose?: "process" | "product";
 }
 
 export interface GrensPerProduct {

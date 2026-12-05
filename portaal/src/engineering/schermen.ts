@@ -6,6 +6,7 @@ import { materialen, eenheden } from "./stamdata";
 import { recepten } from "./recepten";
 import { beoordelingen } from "./beoordelingen";
 import { receptwijzigingen } from "../productie/receptwijzigingen";
+import { regelkaarten } from "../kwaliteit/schermen";
 
 const uitleg: Record<string,string> = {
   materialen: "Versiebeheer van materiaaldefinities en materiaalklassen.",
@@ -13,8 +14,9 @@ const uitleg: Record<string,string> = {
   recepten: "Master Recipe-identiteiten, conceptrevisies en receptinhoud.",
   beoordelingen: "Vastgezette MOC-dossiers, onafhankelijke beoordelingen en formele vrijgave.",
   receptwijzigingen: "Onafhankelijke goedkeuring van wijzigingen in gestarte batches (Control Recipe).",
+  regelkaarten: "Regelkaarten van procesmetingen: verandert het proces, ook binnen de grenzen?",
 };
-export function scherm(deel: string) {
+export function scherm(deel: string, arg?: string) {
   const p = PORTALEN.find(x => x.id === "engineering")!;
   const onderdelen = zichtbareOnderdelen(p);
   if (!rechten()?.personal || !onderdelen.some(x => x.pad === deel)) {
@@ -34,6 +36,7 @@ export function scherm(deel: string) {
   if (deel === "recepten") return recepten();
   if (deel === "beoordelingen") return beoordelingen();
   if (deel === "receptwijzigingen") return receptwijzigingen();
+  if (deel === "regelkaarten") return regelkaarten(arg, "engineering");
   // Tijdelijke, expliciete plaatsaanduiding. De verdere #113-pakketten
   // vervangen deze door echte persoonlijke API-schermen.
   const item = onderdelen.find(x => x.pad === deel)!;

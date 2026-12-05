@@ -5,7 +5,7 @@ import { tabelNaarExcel } from "../excel";
 import { h, laden, melding, tijd, toon, vastHouden, vraag } from "../../../gedeeld/ui";
 import { markeringTekst, toonGetal } from "../../../gedeeld/markering";
 import type { Markering, Stap } from "../../../gedeeld/types";
-import { ApiFout, gekozenProduct, haal, periode, PERIODES, producten, qs, sessie, stuur, heeftRecht, rechten } from "../basis";
+import { ApiFout, gekozenProduct, haal, periode, PERIODES, producten, qs, sessie, stuur, heeftRecht, rechten, magProcesregelkaarten, magProductregelkaarten } from "../basis";
 import { afwijkingenPerWeek, gemengdeGrenzen, trend, type TrendPunt, type TrendVeld, type Week } from "../grafiek";
 import { filterKnop, maakSorteerbaar } from "../tabelsorteer";
 import { aanvullen, perTekst, perWoord, resolutie, RESOLUTIES, volgende, type Per } from "../resolutie";
@@ -704,9 +704,11 @@ export async function grondstoffen(partij?: string) {
 }
 
 // ---------- Regelkaarten ----------
-interface RkOverzicht { veld: string; naam: string; stap: string; soort: string; eenheid: string | null; n: number; voorlopig: boolean; signalen: number; laatste_signaal: string | null; cpk: number | null; grenzen_per_product?: boolean }
+type SpcPurpose = "process" | "product";
+type SpcPortal = "kwaliteit" | "engineering";
+interface RkOverzicht { veld: string; naam: string; stap: string; soort: string; eenheid: string | null; purpose?: SpcPurpose; n: number; voorlopig: boolean; signalen: number; laatste_signaal: string | null; cpk: number | null; grenzen_per_product?: boolean }
 interface RkDetail {
-  veld: { code: string; naam: string; stap: string; soort: string; eenheid: string | null; grens_min: number | null; grens_max: number | null; decimalen: number | null; grenzen_per_product?: boolean };
+  veld: { code: string; naam: string; stap: string; soort: string; eenheid: string | null; purpose?: SpcPurpose; grens_min: number | null; grens_max: number | null; decimalen: number | null; grenzen_per_product?: boolean };
   getekend: "gemeten" | "afwijking_van_setting";
   punten: RkPunt[]; gemiddelde: number | null; sigma: number | null; bovengrens: number | null; ondergrens: number | null;
   mr_gemiddeld: number | null; mr_bovengrens: number | null; cpk: number | null; voorlopig: boolean; min_metingen: number; regels: Record<string, string>;
@@ -740,32 +742,68 @@ function regelkaartUitleg(): Node {
     h("p", { class: "sub" }, "Onder 20 metingen zijn de regelgrenzen nog onzeker: dan is de kaart voorlopig."));
 }
 
-export async function regelkaarten(veld?: string) {
-  if (veld) return regelkaartDetail(veld);
+// W46-12-A (D147): procesregelkaarten staan in Process Engineering, productregelkaarten in Kwaliteit.
+// Wie beide mag lezen, kiest bovenin de andere soort; die keuze blijft per portaal op deze computer staan.
+const SPC_DEFAULT: Record<SpcPortal, SpcPurpose> = { kwaliteit: "product", engineering: "process" };
+const spcChoice = {
+  get(portal: SpcPortal): SpcPurpose | null {
+    try { const v = localStorage.getItem(`mes.spc.${portal}`); return v === "process" || v === "product" ? v : null; } catch { return null; }
+  },
+  set(portal: SpcPortal, purpose: SpcPurpose) {
+    try { localStorage.setItem(`mes.spc.${portal}`, purpose); } catch { /* alleen deze sessie */ }
+  },
+};
+const SPC_TITLE: Record<SpcPurpose, string> = { process: "Procesregelkaarten", product: "Productregelkaarten" };
+const spcAllowed = (d: SpcPurpose) => (d === "process" ? magProcesregelkaarten() : magProductregelkaarten());
+function spcPurpose(portal: SpcPortal): SpcPurpose {
+  const chosen = spcChoice.get(portal) ?? SPC_DEFAULT[portal];
+  if (spcAllowed(chosen)) return chosen;
+  const other: SpcPurpose = chosen === "process" ? "product" : "process";
+  return spcAllowed(other) ? other : chosen;
+}
+function spcPurposeSelect(portal: SpcPortal, reload: () => void): HTMLElement | null {
+  if (!(magProcesregelkaarten() && magProductregelkaarten())) return null;
+  const current = spcPurpose(portal);
+  return h("label", { for: "spc-purpose", class: "filter" }, "Soort",
+    h("select", { id: "spc-purpose", onchange: (e: Event) => { spcChoice.set(portal, (e.target as HTMLSelectElement).value as SpcPurpose); reload(); } },
+      (["process", "product"] as SpcPurpose[]).map((d) => h("option", { value: d, selected: d === current }, d === "process" ? "Procesmetingen" : "Productmetingen"))));
+}
+
+export async function regelkaarten(veld?: string, portal: SpcPortal = "kwaliteit") {
+  if (veld) return regelkaartDetail(veld, portal);
   const actueel = vastHouden();
-  toon(kop("Regelkaarten"), laden());
+  const purpose = spcPurpose(portal);
+  const title = SPC_TITLE[purpose];
+  toon(kop(title), laden());
   let o: RkOverzicht[];
-  try { o = await haal<RkOverzicht[]>(`/analyse/regelkaarten${qs(periode.bereik())}`); } catch (e) { return fout(e); }
+  try { o = await haal<RkOverzicht[]>(`/analyse/regelkaarten${qs({ ...periode.bereik(), purpose: purpose })}`); } catch (e) { return fout(e); }
   if (!actueel()) return;
   const met = o.filter((x) => x.signalen > 0);
+  const reload = () => regelkaarten(undefined, portal);
+  const purposeSelect = spcPurposeSelect(portal, reload);
   toon(
-    kop("Regelkaarten", "Een regelkaart laat zien of een proces verandert, ook als de waarden nog binnen de grenzen vallen. Een signaal is een reden om te kijken, nog vóórdat er een afwijking is.", periodeKeuze(() => regelkaarten())),
+    kop(title, purpose === "process"
+      ? "Procesmetingen sturen het proces. Een regelkaart laat zien of het proces verandert, ook als de waarden nog binnen de grenzen vallen. Een signaal is een reden om te kijken, nog vóórdat er een afwijking is."
+      : "Productmetingen beoordelen het product. Een regelkaart laat zien of het product verandert, ook als de waarden nog binnen de specificatie vallen. Een signaal is een reden om te kijken, nog vóórdat er een afwijking is.",
+      purposeSelect ? h("div", { class: "filter-groep" }, purposeSelect, periodeKeuze(reload)) : periodeKeuze(reload)),
     h("div", { class: "tegels" },
       h("div", { class: `tegel kwaliteit-cijfer${met.length ? " let-op" : ""}` }, h("span", { class: "tegel-getal" }, met.length), h("span", { class: "tegel-tekst" }, met.length === 1 ? "veld met signalen" : "velden met signalen")),
       h("div", { class: "tegel kwaliteit-cijfer" }, h("span", { class: "tegel-getal" }, o.filter((x) => x.cpk !== null && x.cpk < 1).length), h("span", { class: "tegel-tekst" }, "velden met Cpk onder 1 (te krap)"))),
-    tabel(["Veld", "Stap", "Metingen", "Signalen", "Laatste signaal", "Procesvermogen (Cpk)"], o.map((x) => [
-      h("a", { class: "sterk", href: `#/kwaliteit/regelkaarten/${x.veld}` }, `${x.veld} ${x.naam}`), x.stap,
-      h("span", { class: "getal" }, x.n), h("span", { class: x.signalen ? "getal let-op" : "getal" }, x.signalen),
-      x.laatste_signaal ? kort(x.laatste_signaal) : "",
-      x.voorlopig && x.n >= 2 && x.soort !== "procesparameter" ? h("span", { class: "sub" }, "nog te weinig metingen")
-        : x.grenzen_per_product && !gekozenProduct.code && x.soort !== "procesparameter" ? h("span", { class: "sub" }, "grenzen per product: kies een product")
-        : cpkLabel(x.cpk)]), "compact"),
-    h("p", { class: "sub" }, "Cpk: hoe ver het gemiddelde van de dichtstbijzijnde specificatiegrens ligt, gedeeld door 3 keer de spreiding. Vanaf 1,33 is er ruim marge. Bij een procesparameter staat geen Cpk: daar tekent de kaart het verschil met de setting. Onder 20 metingen is een regelkaart voorlopig en staat er geen Cpk."),
+    o.length
+      ? tabel(["Veld", "Stap", "Metingen", "Signalen", "Laatste signaal", "Procesvermogen (Cpk)"], o.map((x) => [
+          h("a", { class: "sterk", href: `#/${portal}/regelkaarten/${x.veld}` }, `${x.veld} ${x.naam}`), x.stap,
+          h("span", { class: "getal" }, x.n), h("span", { class: x.signalen ? "getal let-op" : "getal" }, x.signalen),
+          x.laatste_signaal ? kort(x.laatste_signaal) : "",
+          x.voorlopig && x.n >= 2 && x.soort !== "procesparameter" ? h("span", { class: "sub" }, "nog te weinig metingen")
+            : x.grenzen_per_product && !gekozenProduct.code && x.soort !== "procesparameter" ? h("span", { class: "sub" }, "grenzen per product: kies een product")
+            : cpkLabel(x.cpk)]), "compact")
+      : h("p", { class: "leeg" }, purpose === "process" ? "Er zijn geen actieve velden voor procesmetingen." : "Er zijn geen actieve velden voor productmetingen."),
+    h("p", { class: "sub" }, "Cpk: hoe ver het gemiddelde van de dichtstbijzijnde specificatiegrens ligt, gedeeld door 3 keer de spreiding. Vanaf 1,33 is er ruim marge. Bij een procesparameter staat geen Cpk: daar tekent de kaart het verschil met de setting. Onder 20 metingen is een regelkaart voorlopig en staat er geen Cpk. Of een veld een proces- of productmeting is, stel je in bij Beheer, Stappen en velden."),
     regelkaartUitleg(),
   );
 }
 
-async function regelkaartDetail(code: string) {
+async function regelkaartDetail(code: string, portal: SpcPortal) {
   const actueel = vastHouden();
   toon(kop("Regelkaart"), laden());
   let r: RkDetail;
@@ -777,10 +815,10 @@ async function regelkaartDetail(code: string) {
   // Gemiddelde en spreiding met één decimaal meer dan het veld (gangbaar bij regelkaarten).
   const statD = v.decimalen === null || v.decimalen === undefined ? null : v.decimalen + 1;
   toon(
-    h("p", { class: "terug" }, h("a", { href: "#/kwaliteit/regelkaarten" }, "Alle regelkaarten")),
+    h("p", { class: "terug" }, h("a", { href: `#/${portal}/regelkaarten` }, v.purpose === "process" ? "Alle procesregelkaarten" : v.purpose === "product" ? "Alle productregelkaarten" : "Alle regelkaarten")),
     kop(`Regelkaart ${v.code} ${v.naam}`,
       r.getekend === "afwijking_van_setting" ? `${v.stap}. Getekend: gemeten min instelling (de instelling kan per batch anders zijn).` : `${v.stap}. Getekend: de gemeten waarde, met de specificatie erbij.`,
-      periodeKeuze(() => regelkaartDetail(code))),
+      periodeKeuze(() => regelkaartDetail(code, portal))),
     r.punten.length < 2
       ? h("p", { class: "leeg" }, "Te weinig metingen in deze periode voor een regelkaart.")
       : h("div", {},

@@ -291,7 +291,7 @@ async function route() {
   if (p.id === "engineering") {
     await tekenMenu(p.id, deel);
     if (!actueel()) return;
-    return engineering.scherm(deel);
+    return engineering.scherm(deel, a);
   }
   if (p.id === "productie") {
     await tekenMenu(p.id, ["stap", "batch", "lot"].includes(deel) ? "overzicht" : deel);
@@ -354,7 +354,7 @@ async function route() {
     case "beoordelen": return kwaliteit.beoordelen();
     case "lotpaspoort": return kwaliteit.lotpaspoort(a);
     case "grondstoffen": return kwaliteit.grondstoffen(a);
-    case "regelkaarten": return kwaliteit.regelkaarten(a);
+    case "regelkaarten": return kwaliteit.regelkaarten(a, "kwaliteit");
     case "certificaat": return certificaat(a ?? "", arg2);
     case "batch": return a ? kwaliteit.batch(a) : kwaliteit.beoordelen();
     case "afwijkingen": return kwaliteit.afwijkingen();

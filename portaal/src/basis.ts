@@ -127,6 +127,11 @@ export const magMiddelenstatus = () => !!rechten()?.personal && (rechten()?.reso
 export const magWerkstationbeheer = () => !!rechten()?.personal && heeftRecht("resource.catalog.manage");
 // #117.5: menusignaal uit de server (ook gebiedsgrants); geen machtiging.
 export const magWerkplanning = () => !!rechten()?.personal && rechten()?.workPlanning === true;
+// W46-12-A (D147): regelkaarten per doel van de meting; elk domein heeft een eigen leesrecht.
+export const SPC_PROCESS = ["spc.process.read.engineering","spc.process.read.quality","spc.process.read.operations","spc.process.read.analysis","spc.process.read.maintenance"];
+export const SPC_PRODUCT = ["spc.product.read.engineering","spc.product.read.quality","spc.product.read.operations","spc.product.read.analysis"];
+export const magProcesregelkaarten = () => !!rechten()?.personal && heeftProductRecht(...SPC_PROCESS);
+export const magProductregelkaarten = () => !!rechten()?.personal && heeftProductRecht(...SPC_PRODUCT);
 export const magMiddelstilstand = () => !!rechten()?.personal && heeftRecht("downtime.read","maintenance.downtime.read");
 export const PORTALEN: Portaal[] = [
   { id: "maintenance", naam: "Maintenance", klaar: true, onderdelen: [
@@ -143,6 +148,7 @@ export const PORTALEN: Portaal[] = [
     { pad: "recepten", naam: "Master Recipes", toegestaan: magReceptconcept },
     { pad: "beoordelingen", naam: "Receptbeoordelingen", toegestaan: magReceptbeoordeling },
     { pad: "receptwijzigingen", naam: "Wijzigingen Control Recipe", toegestaan: () => !!rechten()?.personal && heeftProductRecht("control_recipe.change.approve.engineering") },
+    { pad: "regelkaarten", naam: "Procesregelkaarten", toegestaan: magProcesregelkaarten },
   ]},
   { id: "kwaliteit", naam: "Kwaliteit", klaar: true, onderdelen: [
     { pad: "overzicht", naam: "Overzicht", toegestaan: kwaliteitLees },
@@ -151,7 +157,7 @@ export const PORTALEN: Portaal[] = [
     } },
     { pad: "lotpaspoort", naam: "Lotpaspoort", toegestaan: kwaliteitLees },
     { pad: "grondstoffen", naam: "Grondstoffen terugzoeken", toegestaan: kwaliteitLees },
-    { pad: "regelkaarten", naam: "Regelkaarten", toegestaan: kwaliteitLees },
+    { pad: "regelkaarten", naam: "Productregelkaarten", toegestaan: magProductregelkaarten },
     { pad: "afwijkingen", naam: "Afwijkingen", toegestaan: kwaliteitLees },
     { pad: "trend", naam: "Trend per veld", toegestaan: kwaliteitLees },
     { pad: "herbewerkingen", naam: "Herbewerkingen en afkeur", toegestaan: () => lees() && heeftRecht("inspection.read","operations.rework.order") },

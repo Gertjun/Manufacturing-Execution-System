@@ -152,5 +152,7 @@ UPDATE veld SET decimalen = 2 WHERE code IN ('S3.3', 'S18.3');
 UPDATE veld SET decimalen = 0 WHERE code = 'S7.3';
 -- Het vochtgehalte meet Kwaliteit in het lab (fictief, #64): na PS18 wacht het lot op de keuring.
 UPDATE veld SET gemeten_door = 'kwaliteit' WHERE code = 'S18.3';
+-- W46-12-A (D147): vochtgehalte beoordeelt het product (productregelkaart).
+UPDATE veld SET measurement_purpose = 'product' WHERE code = 'S18.3';
 
 COMMIT;
