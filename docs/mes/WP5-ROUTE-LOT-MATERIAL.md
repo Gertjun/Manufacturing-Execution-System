@@ -283,3 +283,8 @@ Officiële bundel 0238 gegenereerd; schema, 90-daagse dataset en databasedocumen
 ### WP5.3 — interne D140-preview vaste/aantalgrenzen (0239, concept)
 
 Vaste waarden blijven gelijk, batchaantalgrenzen volgen werkelijke/nominale aantallen van het gevormde lot. De exacte bevroren parameter-, grens- en regelidentiteit blijft behouden. Onbewijsbare bron, massa-afhankelijke regel of niet-lege opvolgerschaling blokkeert de preview. Geen toegepaste-grensopslag, uitvoeringstoestemming of runtimegrant. Zie [uitvoeringsregister](../project/PHASE-6.1.md).
+
+
+### WP5.3 — interne D140-projectie exacte batchmassabronnen (0240, concept)
+
+De nieuwe interne leestoets volgt per expliciete batchmassaregel de oorspronkelijke vrijgave, gereedstaande deelnemers, exacte Control Recipe-revisie, toepassingssnapshot, voltooide poging, parameter en actuele meetwaarde vóór het meetvenster. Eén unieke positieve meting per batch, zonder impliciete eenheid of conversie. De projectie is nog geen duurzame meetbronbevriezing, geen D141-opvolgermapping en geen bewijs voor een latere lotmeting of operationele uitvoering. Zie [uitvoeringsregister](../project/PHASE-6.1.md).

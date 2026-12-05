@@ -7969,6 +7969,10 @@ def main(group="full"):
             con.execute("SET LOCAL session_replication_role = origin")
             check("D140 ontbrekende meetwaarde blokkeert de hele grensset",
                   "missing_or_duplicate_mass_evidence" in val(scale224,(wr,rel,cutoff225))["blockers"])
+            rule240=val("SELECT id FROM recipe_lot_parameter_scale WHERE parameter_id=%s AND category='process_limit'",(parameter224,))
+            mass_sql240="SELECT work_request_lot_batch_mass_evidence(%s::uuid,%s::uuid,%s::uuid,%s::timestamptz)"
+            check("WP5.3 0240 missing exact batch mass evidence blocks preview",
+                  val(mass_sql240,(wr,rel,rule240,cutoff225)) is None)
             con.execute("SET LOCAL session_replication_role = replica")
             measurements224=[]
             for batch224,measured224 in ((ba,40),(bb,35)):
@@ -7989,6 +7993,26 @@ def main(group="full"):
             check("D140 75 kg uit twee exacte voltooide pogingen schaalt op 100 kg referentie",
                   mass224["blockers"]==[] and scaled224.get("actual")==75 and scaled224.get("lower")==4.5
                   and scaled224.get("upper")==9 and len(scaled224.get("sources",[]))==2,str(mass224))
+            proof240=val(mass_sql240,(wr,rel,rule240,mass_cutoff224)) or {}
+            check("WP5.3 0240 exact mass source retains rule, unit and selected source identities",
+                  proof240.get("mass")==75 and proof240.get("reference_mass")==100
+                  and proof240.get("rule_id")==str(rule240) and proof240.get("source_parameter_id")==str(source224)
+                  and proof240.get("source_occurrence_id")==str(el["PH1"]) and proof240.get("field_id")==str(field224)
+                  and proof240.get("unit_id")==str(w_kg) and proof240.get("formation_authorized") is False,
+                  str(proof240))
+            check("WP5.3 0240 every participant has exact revision, registration and value evidence",
+                  len(proof240.get("sources",[]))==2
+                  and {x["batch_id"] for x in proof240.get("sources",[])}=={str(ba),str(bb)}
+                  and {(x["registration_id"],x["value_id"]) for x in proof240.get("sources",[])}
+                      =={(str(a),str(v)) for a,v in measurements224}
+                  and all(x["revision_id"] and x["parameter_snapshot_id"] and x["recipe_release_id"]==str(rel)
+                          for x in proof240.get("sources",[])))
+            check("WP5.3 0240 unknown rule or release and future cutoff fail closed",
+                  val(mass_sql240,(wr,rel,val("SELECT gen_random_uuid()"),mass_cutoff224)) is None
+                  and val(mass_sql240,(wr,val("SELECT gen_random_uuid()"),rule240,mass_cutoff224)) is None
+                  and val(mass_sql240,(wr,rel,rule240,val("SELECT statement_timestamp()+interval '1 second'"))) is None)
+            check("WP5.3 0240 mass evidence helper has no runtime grant",
+                  not val("SELECT has_function_privilege('mes_app','fabriek.work_request_lot_batch_mass_evidence(uuid,uuid,uuid,timestamptz)','EXECUTE')"))
             con.execute("SET LOCAL session_replication_role = replica")
             con.execute("""INSERT INTO waarde(stapregistratie_id,veld_id,gemeten,markering,vervangt_waarde_id,
                                gecorrigeerd_door,correctie_reden)
@@ -7997,6 +8021,8 @@ def main(group="full"):
             con.execute("SET LOCAL session_replication_role = origin")
             check("D140 gewijzigde meetbron maakt het eerdere meetvenster ongeldig",
                   "missing_or_duplicate_mass_evidence" in val(scale224,(wr,rel,mass_cutoff224))["blockers"])
+            check("WP5.3 0240 current correction invalidates earlier mass cutoff",
+                  val(mass_sql240,(wr,rel,rule240,mass_cutoff224)) is None)
         finally:
             con.execute("ROLLBACK TO SAVEPOINT lot_scale_fixture224")
             con.execute("RELEASE SAVEPOINT lot_scale_fixture224")

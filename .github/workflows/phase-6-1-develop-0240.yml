@@ -1,12 +1,12 @@
-name: Tijdelijke ontwikkelcontrole fase 6.1 0239
+name: Tijdelijke ontwikkelcontrole fase 6.1 0240
 on:
   push:
     branches: [codex/phase-6-1-completion]
-    paths: ['.github/workflows/phase-6-1-develop-0239.yml']
+    paths: ['.github/workflows/phase-6-1-develop-0240.yml']
 permissions:
   contents: read
 concurrency:
-  group: phase-6-1-develop-0239
+  group: phase-6-1-develop-0240
   cancel-in-progress: false
 jobs:
   development:
@@ -36,8 +36,8 @@ jobs:
         run: |
           set -eu
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git rev-parse HEAD^)" = "cb44e8362a5a49423db1d0f39b6efb2e31481b7a"
-          test "$(git rev-parse HEAD^^{tree})" = "36d3a43437fdbb1f219da7024895cae75f3d0cc0"
+          test "$(git rev-parse HEAD^)" = "d05cbb0a30c3ba525f867a4bd980fb579f288ce6"
+          test "$(git rev-parse HEAD^^{tree})" = "953de006c16b8bc867e9d5554a81791475acec7a"
           git merge-base --is-ancestor e0f095d82be1bcb29a2e0f3e677efa1b52e7e9b4 HEAD
           git rev-parse 'HEAD^{tree}'
           python3 -m py_compile tests/test_regels.py tools/schema_plaatje.py tools/render_diagrams.py

@@ -7,6 +7,8 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- #32: 0239 T1 groen; concept 0240 projecteert per expliciete massaregel de exacte batch-, revisie-, poging- en meetwaarde-identiteiten vóór lotvorming, zonder runtimegrant.
+
 - #32: onafhankelijke bundel 0238 groen; concept 0239 berekent vaste en aantalgebonden lotgrenzen uit bevroren parameteridentiteit, zonder massa-fallback of runtimegrant.
 
 - #32: officiële 90-daagse dataset en schema 0238 gegenereerd, preflight groen; onafhankelijke bundelvalidatie nog open.
