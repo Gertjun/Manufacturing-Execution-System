@@ -179,6 +179,8 @@ Schema 0226 vergelijkt de bevroren Control Recipes voor een expliciete D141-kand
 
 **Teststrategie en CI.** [#29](https://github.com/Gertjun/Manufacturing-Execution-System/issues/29) is geaccepteerd en geïntegreerd. Het [databasecatalogusrapport](docs/project/DATABASE-CATALOG.md) bewaart de scope en beperkingen van het bewijs. De automatische impactselectie blijft adviserend. Daadwerkelijke activering en uitbreiding van partieel bewijshergebruik zijn uitgesteld naar [#31](https://github.com/Gertjun/Manufacturing-Execution-System/issues/31). Volledige semantische mapping en migratieontwerp volgen in WP7 na WP5 en WP6.
 
+- #157 **Startblokkades eerder vangen, met duidelijke melding en uitweg via papier (Geert akkoord 5 december)** — Wie- en welke-gegevenscontroles (bevoegdheid, juiste batch, dubbele invoer) blijven hard. Voor ontbrekende of onduidelijke instellingen: (1) alles wat een start kan blokkeren is al een blokkade bij receptvrijgave of werkvrijgave; (2) de melding zegt wat er mis is, wie het oplost en wat je nu doet; (3) de ploegleider kan op die plek "Doorgaan op papier" kiezen met reden en wachtwoord, daarna nainvoeren en beoordeling door Kwaliteit, alles in de audit; (4) Beheer telt blokkades per reden.
+
 ### Eindpoort voor hervatting van W46 (2 december 2026)
 
 Rond fase 6.1 volledig technisch af volgens [WORKFLOW.md](docs/project/WORKFLOW.md#eindpoort), inclusief UX en geslaagde integrale CI op de definitieve kandidaat. Leg broncommit, dataset- en ZIP-hash, schemavoorcontrole en Windows-uitpak- en runtimebewijs vast. Valideer vóór hervatting het fictieve demoherstel en de gecontroleerde upgrade vanaf schema 0186 zonder reset. Behoud de oorspronkelijke pakketmap, praktijkdata, WIN-PRD, WIN-RECEPT, WIN-SCALE, MOC, materialen en historie.
@@ -267,7 +269,7 @@ Schema 0207 bevat de intern gevalideerde voltooiings- en herwerkcorrectie van [i
 
 ## Werkafspraken
 
-- Nieuwe taken met het volgende vrije nummer (nu #157); gebouwde nummers in CHANGELOG onder Unreleased, geen nieuwe versie zonder releaseverzoek.
+- Nieuwe taken met het volgende vrije nummer (nu #158); gebouwde nummers in CHANGELOG onder Unreleased, geen nieuwe versie zonder releaseverzoek.
 - Faseacceptatie volgens docs/mes/ACCEPTANCE-CRITERIA.md en D88; eigenaar merget. Geen automatische release.
 
 Fase 1 (0058): personeelsrechten en koppeling afgeschermd; gecontroleerde identiteitsoverdracht, kwalificaties, UI en testbewijs nog open.

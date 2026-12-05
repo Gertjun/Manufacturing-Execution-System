@@ -18,6 +18,8 @@ on:
       - 'db/migraties/**'
       - 'db/baseline/**'
       - 'tools/generate_schema.py'
+      - 'tools/function_sources.py'
+      - 'db/functions/**'
       - 'tests/test_schema_generation.py'
       - 'AGENTS.md'
       - 'tests/test_schema_plaatje.sh'
@@ -52,6 +54,8 @@ on:
       - 'db/migraties/**'
       - 'db/baseline/**'
       - 'tools/generate_schema.py'
+      - 'tools/function_sources.py'
+      - 'db/functions/**'
       - 'tests/test_schema_generation.py'
       - 'AGENTS.md'
       - 'tests/test_schema_plaatje.sh'
@@ -90,10 +94,11 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
-      - name: Schemagenerator en SQL-bronintegriteit controleren
+      - name: Schemagenerator, functiebronnen (D145) en SQL-bronintegriteit controleren
         run: |
           python3 tests/test_schema_generation.py
           python3 tools/generate_schema.py --check
+          python3 tools/function_sources.py --check
       - name: Bepaal gewijzigde bronnen en controleer versiebeleid
         id: wijzigingen
         env:

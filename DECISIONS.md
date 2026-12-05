@@ -962,3 +962,8 @@ Besluit opdrachtgever: de productkeuze in de filterbalk is niet meer geel maar s
 ## D144 – MES-route blijft; pilot later per portaal in een aparte pilotapplicatie (5 december 2026)
 
 Besluit opdrachtgever na een kritische terugblik van Claude (advies: eerder een kleinere pilot). De opdrachtgever houdt de huidige route aan: het volledige MES volgens ISA-88/95 en de bestaande fasering. Later wordt afgesproken om per pilot één portaal te testen in een aparte pilotapplicatie, waarin de andere portalen zijn afgebakend of afgeschermd. Uitwerking als ROADMAP #156; nog geen bouw.
+
+## D145 – Eén leesbare bron per databasefunctie (5 december 2026)
+
+Besluit opdrachtgever: een migratie wijzigt een databasefunctie alleen nog door de hele functie opnieuw uit te schrijven (`CREATE OR REPLACE FUNCTION`), nooit meer door tekst in de bestaande functie te vervangen (`pg_get_functiondef` + `replace`). Migratie 0241 schrijft de 29 functies die eerder zo zijn aangepast volledig uit, letterlijk zoals ze na 0240 werkten: geen gedragswijziging, aangetoond doordat definities, rechten, eigenaren en commentaar van alle functies vóór en na 0241 identiek zijn, en een schone installatie dezelfde vingerafdruk geeft. `tools/function_sources.py` leidt uit `db/schema.sql` per functie een leesbaar bestand af in `db/functions/` (niet met de hand bewerken). De documentatiecontrole toetst dat de map actueel is en dat nieuwe migraties geen functietekst vervangen; de database-baseline toetst dat elke functie in de database gelijk is aan haar bestand. Dit gaat vóór de Engelse hernoeming (WP7), zodat die op leesbare bronnen werkt. Migraties blijven de enige SQL-bron (D135).
+

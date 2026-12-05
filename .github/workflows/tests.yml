@@ -659,6 +659,9 @@ jobs:
       - name: Schema en migraties vergelijken
         if: always() && steps.tools.outcome == 'success'
         run: tests/test_migraties.sh
+      - name: Functiebronnen gelijk aan de database (D145)
+        if: always() && steps.schema.outcome == 'success'
+        run: python3 tools/function_sources.py --verify-db "host=localhost port=5432 user=postgres dbname=batchgui"
       - name: Databaseregels en beperkte rechten
         if: always() && steps.schema.outcome == 'success'
         run: python3 tests/test_regels.py "host=localhost port=5432 user=postgres dbname=batchgui"

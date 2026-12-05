@@ -5,6 +5,7 @@ Volg CLAUDE.md, DECISIONS.md en ROADMAP.md. Geen merge of publicatie zonder expl
 ## SQL en tests
 - Volg [TEST-STRATEGY.md](docs/project/TEST-STRATEGY.md) voor de geldende test-, schema- en fixturevoorwaarden (D135/D136). Historische migraties nooit aanpassen.
 - Genereer db/schema.sql uitsluitend met de officiële generator; geen handmatige schema-edit of stringvervanging.
+- D145: wijzig een databasefunctie alleen met een volledige `CREATE OR REPLACE FUNCTION` in een nieuwe migratie, nooit via `pg_get_functiondef` en tekstvervanging. Draai daarna `python3 tools/generate_schema.py` en `python3 tools/function_sources.py`; de leesbare functie staat dan in `db/functions/<naam>.sql`.
 
 ## Samenwerking Chat, Work en Codex (opdrachtgever akkoord 2 december 2026)
 - Lees `docs/project/WORKFLOW.md` voor taakverdeling, overdracht en testpoorten. GitHub is de bron van waarheid; geen afhankelijkheid van chatgeheugen.
