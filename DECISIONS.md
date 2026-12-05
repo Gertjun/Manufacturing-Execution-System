@@ -958,3 +958,7 @@ Dit is ontwerpgoedkeuring. Technische acceptatie, integratie, publicatie en W46 
 ## D143 – Productkeuze in structuurblauw en orders per product (5 december 2026, W46-01-A, W46-02-E)
 
 Besluit opdrachtgever: de productkeuze in de filterbalk is niet meer geel maar structuurblauw (`--mes-structuur-vlak` met blauwe rand, voller `--mes-structuur` met witte tekst als er een product gekozen is). In de B+-huisstijl betekent geel "wacht of knelpunt" (docs/mes/VISUAL-STYLE.md); een filter is geen status. De rest van D82 blijft: één bouwsteen `productKeuze()`, in de filterbalk, onthouden op deze computer. Productieorders en werkvrijgave gebruikt dezelfde bouwsteen, met status en zoeken (W46-01-A); filteren verbergt alleen kaarten, gekozen batches blijven gekozen.
+
+## D144 – MES-route blijft; pilot later per portaal in een aparte pilotapplicatie (5 december 2026)
+
+Besluit opdrachtgever na een kritische terugblik van Claude (advies: eerder een kleinere pilot). De opdrachtgever houdt de huidige route aan: het volledige MES volgens ISA-88/95 en de bestaande fasering. Later wordt afgesproken om per pilot één portaal te testen in een aparte pilotapplicatie, waarin de andere portalen zijn afgebakend of afgeschermd. Uitwerking als ROADMAP #156; nog geen bouw.
