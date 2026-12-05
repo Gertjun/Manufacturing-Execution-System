@@ -1,7 +1,6 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- fabriek.recipe_release_blockers(uuid)
 CREATE OR REPLACE FUNCTION fabriek.recipe_release_blockers(p_version uuid)
  RETURNS TABLE(code text, record_id uuid, detail text)
  LANGUAGE sql
@@ -93,6 +92,14 @@ AS $function$
  SELECT 'binding_step_changed',b.id,'Processtap '||b.processtap_code||' is gewijzigd sinds het koppelen; koppel opnieuw'
  FROM recipe_step_binding b JOIN processtap s ON s.id=b.processtap_id
  WHERE b.recipe_version_id=p_version AND ((s.code,s.naam) IS DISTINCT FROM (b.processtap_code,b.processtap_naam) OR (b.execution_level IS NOT NULL AND b.execution_level IS DISTINCT FROM s.niveau))
+ UNION ALL
+ -- #157: wat een batchstart blokkeert, moet al bij de receptvrijgave blokkeren.
+ SELECT 'binding_level_unknown',b.id,'Receptfase gekoppeld aan processtap '||b.processtap_code||' zonder vastgelegd uitvoeringsniveau (batch of lot); koppel opnieuw'
+ FROM recipe_step_binding b WHERE b.recipe_version_id=p_version AND b.execution_level IS NULL
+ UNION ALL
+ SELECT 'no_batch_phase',p_version,'Geen enkele receptfase is per batch aan een processtap gekoppeld; batches van dit recept kunnen dan niet starten'
+ WHERE EXISTS (SELECT 1 FROM master_recipe_version WHERE id=p_version)
+   AND NOT EXISTS (SELECT 1 FROM recipe_step_binding b WHERE b.recipe_version_id=p_version AND b.execution_level='batch')
  UNION ALL
  SELECT 'binding_field_changed',b.id,'Invoerveld '||b.veld_code||' is gewijzigd of niet actief sinds het koppelen; koppel opnieuw'
  FROM recipe_parameter_binding b JOIN veld f ON f.id=b.veld_id

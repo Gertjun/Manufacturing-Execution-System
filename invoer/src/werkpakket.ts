@@ -99,7 +99,7 @@ export function toepassingsStart(b: PakketBatch, stapcode: string, version: numb
   if (version !== 2) throw new Error("Dit werkpakket ondersteunt deze start niet; vernieuw het werkpakket.");
   if (!revision) throw new Error("Receptrevisie ontbreekt; vernieuw het werkpakket.");
   // 0201 omits repeated definitions and uses null for applications outside batch execution.
-  if (!step) throw new Error("Geen eenduidige batchtoepassing in deze receptrevisie; vernieuw het werkpakket.");
+  if (!step) throw new Error("Geen eenduidige batchtoepassing in deze receptrevisie: het recept legt voor deze stap geen receptfase per batch vast. Starten kan niet. Vernieuw eerst het werkpakket; blijft dit staan, waarschuw dan de ploegleider (het recept moet worden aangepast door Process Engineering).");
   return { control_recipe_revisie_id: revision, control_recipe_stap_id: step };
 }
 

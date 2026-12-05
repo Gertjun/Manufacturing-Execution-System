@@ -7,6 +7,8 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- #157 (eerste deel): migratie 0242 — een receptrevisie kan niet meer worden vrijgegeven als geen enkele receptfase per batch aan een processtap is gekoppeld, of als een koppeling geen uitvoeringsniveau (batch of lot) heeft. Zulke recepten blokkeerden pas bij de start op de vloer. De melding in het invoerscherm zegt nu wat er mis is en wie het oplost. Uitweg via papier en telling van blokkades volgen.
+
 - D145: migratie 0241 schrijft de 29 databasefuncties die eerder via tekstvervanging waren aangepast volledig uit, zonder gedragswijziging (definities, rechten en eigenaren aantoonbaar identiek). Nieuw: `db/functions/` met per functie de actuele, leesbare tekst, afgeleid door `tools/function_sources.py`; de documentatiecontrole bewaakt dat die map klopt en dat nieuwe migraties geen functietekst meer vervangen, de database-baseline dat elke functie in de database gelijk is aan haar bestand. `db/schema.sql` bijgewerkt tot en met 0241.
 
 - D137: de nieuwe code van 5 december (orders per product, receptonderdelen) gebruikt Engelse technische namen en CSS-klassen (`order-card`, `content-section`, …). Nieuw: `tools/check_new_identifiers.py` meldt nieuwe Nederlandse technische namen in toegevoegde regels; GitHub draait hem bij PR's in de Node 22-taak.
