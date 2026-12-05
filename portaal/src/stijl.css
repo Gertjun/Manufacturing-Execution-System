@@ -866,19 +866,19 @@ a.merk:hover { text-decoration: underline; }
 }
 
 /* W46-01-A: productieorders filteren; een verborgen orderkaart blijft echt weg, lots en batches inklapbaar. */
-.order-kaart[hidden] { display: none; }
-.order-kaart > .order-lots { margin-top: var(--space-3); }
+.order-card[hidden] { display: none; }
+.order-card > .order-lots { margin-top: var(--space-3); }
 
 /* W46-02-H: receptinhoud in genummerde secties met overzicht. */
 @media screen {
-  .inhoud-overzicht { border: 1px solid var(--lijn); border-left: var(--mes-linkeraccent) solid var(--mes-structuur); border-radius: var(--radius-xs); padding: var(--space-3); margin-block: var(--space-3); }
-  .inhoud-stappen { margin: var(--space-2) 0; padding-left: var(--space-5); }
-  .inhoud-stappen li { margin-block: var(--space-1); overflow-wrap: anywhere; }
-  .inhoud-naar { background: none; border: 0; padding: var(--space-1) 0; font: inherit; font-weight: 700; color: var(--mes-structuur); text-decoration: underline; cursor: pointer; min-height: var(--doel-min); text-align: left; }
-  .inhoud-naar:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
-  .inhoud-let-op-kort, .inhoud-let-op { color: var(--inkt); }
-  .inhoud-let-op { list-style: none; padding: var(--space-2) var(--space-3); margin: 0 0 var(--space-3); background: var(--signaal-vlak); border-left: var(--mes-linkeraccent) solid var(--status-waarschuwing); border-radius: var(--radius-xs); }
-  .inhoud-sectie > summary .inhoud-kort, .engineering-details summary .inhoud-kort { font-weight: 400; color: var(--inkt-zacht); }
-  .inhoud-groep { margin-block: var(--space-3); }
-  .inhoud-groep > h5 { margin-block: var(--space-3) var(--space-1); color: var(--mes-structuur); }
+  .content-overview { border: 1px solid var(--lijn); border-left: var(--mes-linkeraccent) solid var(--mes-structuur); border-radius: var(--radius-xs); padding: var(--space-3); margin-block: var(--space-3); }
+  .content-steps { margin: var(--space-2) 0; padding-left: var(--space-5); }
+  .content-steps li { margin-block: var(--space-1); overflow-wrap: anywhere; }
+  .content-goto { background: none; border: 0; padding: var(--space-1) 0; font: inherit; font-weight: 700; color: var(--mes-structuur); text-decoration: underline; cursor: pointer; min-height: var(--doel-min); text-align: left; }
+  .content-goto:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+  .content-warning-short, .content-warnings { color: var(--inkt); }
+  .content-warnings { list-style: none; padding: var(--space-2) var(--space-3); margin: 0 0 var(--space-3); background: var(--signaal-vlak); border-left: var(--mes-linkeraccent) solid var(--status-waarschuwing); border-radius: var(--radius-xs); }
+  .content-section > summary .content-short, .engineering-details summary .content-short { font-weight: 400; color: var(--inkt-zacht); }
+  .content-group { margin-block: var(--space-3); }
+  .content-group > h5 { margin-block: var(--space-3) var(--space-1); color: var(--mes-structuur); }
 }

@@ -7,6 +7,8 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- D137: de nieuwe code van 5 december (orders per product, receptonderdelen) gebruikt Engelse technische namen en CSS-klassen (`order-card`, `content-section`, …). Nieuw: `tools/check_new_identifiers.py` meldt nieuwe Nederlandse technische namen in toegevoegde regels; GitHub draait hem bij PR's in de Node 22-taak.
+
 - W46-02-H (eerste deel): de receptinhoud in Process Engineering is opgedeeld in acht genummerde, inklapbare onderdelen (formule en materialen, procesparameters, uitvoeringskeuzes, middelen en personeel, werkinstructies, specificaties, lotnorm, schaalregels) met bovenaan een overzicht: per onderdeel wat er is en wat ontbreekt (bijvoorbeeld geen lotnorm, verplichte parameter zonder invoerveld), met een knop om er direct heen te gaan en Alles openklappen/inklappen. Procesparameters staan per receptfase in procedurevolgorde met de processtap erbij; doelwaarde, grenzen en invoerveld staan al in de regel. Open onderdelen blijven open na opslaan. Handleiding Process Engineer stap 5 en 9 bijgewerkt. Geen API- of databasewijziging.
 
 - W46-02-E (D143): de productkeuze in de filterbalk is structuurblauw in plaats van geel; voller blauw met witte tekst als er een product gekozen is. Geel blijft voor wacht en knelpunt.

@@ -275,8 +275,8 @@ try {
   await linkedRecipe.getByText("E2E-149-I: niet aanpasbaar",{exact:true}).waitFor();
   if(process.env.MES_SCREENSHOTS==="review"){ // W46-02-H: overzicht en secties ter beoordeling, geen synchronisatiebewijs
     mkdirSync("/tmp/shots-engineering",{recursive:true});
-    await linkedRecipe.locator(".inhoud-overzicht").screenshot({path:"/tmp/shots-engineering/inhoud-overzicht.png"});
-    await linkedRecipe.locator("details.inhoud-sectie[data-record-key='sectie:parameters']").screenshot({path:"/tmp/shots-engineering/inhoud-parameters.png"});
+    await linkedRecipe.locator(".content-overview").screenshot({path:"/tmp/shots-engineering/content-overview.png"});
+    await linkedRecipe.locator("details.content-section[data-record-key='section:parameters']").screenshot({path:"/tmp/shots-engineering/content-parameters.png"});
   }
   // W46-02: zonder categorie geen invoer; grenssoort expliciet zichtbaar.
   const parSummary=linkedRecipe.locator("summary").filter({hasText:/^E2E-149-DRUK — Druk( · |$)/});

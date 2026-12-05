@@ -188,6 +188,12 @@ jobs:
           grep -q "^## $V " CHANGELOG.md || { echo "CHANGELOG.md mist versie $V"; exit 1; }
       - name: Roadmap controleren
         run: tests/test_roadmap.sh
+      - name: Nieuwe technische namen Engels (D137)
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: python3 tools/check_new_identifiers.py --base "$BASE" --head "$HEAD"
       - name: B+ contrastcontract
         run: |
           python3 tests/test_visual_style.py
