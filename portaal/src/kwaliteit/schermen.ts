@@ -36,7 +36,7 @@ export function periodeKeuze(opnieuw: () => void, metProduct = true, metPer = fa
   return h("div", { class: "filter-groep" }, label, perSel, product);
 }
 
-/** Productkeuze in de filterbalk (#93, D55), geel zodat je ziet over welk product de cijfers gaan.
+/** Productkeuze in de filterbalk (#93, D55), structuurblauw (D143) zodat je ziet over welk product de cijfers gaan.
  *  Onthouden op deze computer; met minder dan twee producten staat hij er niet. */
 export function productKeuze(opnieuw: () => void): HTMLElement {
   let label: HTMLElement;

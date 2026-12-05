@@ -382,6 +382,12 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   await db.query("SET LOCAL session_replication_role = replica");
   const [{ id: wpRec }] = await q("INSERT INTO fabriek.master_recipe(product_id,code,created_by) VALUES ($1,'WV-RECEPT',$2) RETURNING id", [wpProduct, wpPlanner]);
   const [{ id: wpVer }] = await q("INSERT INTO fabriek.master_recipe_version(master_recipe_id,revision,name,created_by,lifecycle_status) VALUES ($1,1,'Fictief',$2,'released') RETURNING id", [wpRec, wpPlanner]);
+  // WP5.2b: een vrijgegeven recept heeft minstens één receptfase met batchtoepassing; anders weigert het
+  // invoerscherm de start terecht (offline-rechten "ontbrekende toepassing in bekende revisie weigeren").
+  const [wpStap] = await q("SELECT s.id,s.code,s.naam FROM fabriek.route($1) r JOIN fabriek.processtap s ON s.id=r.processtap_id WHERE s.niveau='batch' ORDER BY r.plek LIMIT 1", [wpProduct]);
+  const wvEl = async (parent, kind, code, pk) => (await q("INSERT INTO fabriek.recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES ($1,$2,$3,$4,$5,$5,1) RETURNING id", [wpVer, parent, pk, kind, code]))[0].id;
+  const wvPh = await wvEl(await wvEl(await wvEl(await wvEl(null, "procedure", "P", null), "unit_procedure", "UP", "procedure"), "operation", "OP", "unit_procedure"), "phase", "PH1", "operation");
+  await q("INSERT INTO fabriek.recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam,execution_level) VALUES ($1,$2,$3,$4,$5,'batch')", [wpVer, wvPh, wpStap.id, wpStap.code, wpStap.naam]);
   await q("INSERT INTO fabriek.recipe_formula(recipe_version_id,reference_quantity,reference_unit,reference_unit_id) VALUES ($1,1000,'kg',$2)", [wpVer, wpKg]);
   await q("INSERT INTO fabriek.recipe_lot_rule(recipe_version_id,nominal_batch_count,deviation_approval_required) VALUES ($1,4,false)", [wpVer]);
   await q("INSERT INTO fabriek.recipe_release(master_recipe_id,recipe_version_id,round_id,effective_from,released_at,released_by,reason) VALUES ($1,$2,gen_random_uuid(),'2026-01-01T00:00:00Z','2026-01-01T00:00:00Z',$3,'Fictief')", [wpRec, wpVer, wpPlanner]);
@@ -503,6 +509,7 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   await page.locator("#product-keuze option[value='PRD-B']").waitFor({ state: "attached" });
   await page.selectOption("#product-keuze", "PRD-B");
   await orderKop("PO-2027-9901").waitFor();
+  await shot("09b-orders-per-product", false);
   check("W46-01-A productkeuze PRD-B toont alleen de order van PRD-B", (await page.locator(".order-kaart:visible").count()) === 1 && (await teller.innerText()).includes("van PRD-B"), await teller.innerText());
   const nieuwOrder = page.locator("details", { hasText: "Nieuwe productieorder" });
   await nieuwOrder.locator("summary").click();
@@ -638,7 +645,8 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   const el = async (parent, kind, code, pos, pk) => (await q("INSERT INTO fabriek.recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES ($1,$2,$3,$4,$5,$5,$6) RETURNING id", [wzVer, parent, pk, kind, code, pos]))[0].id;
   const wzRoot = await el(null, "procedure", "P", 1, null), wzUp = await el(wzRoot, "unit_procedure", "UP", 1, "procedure"), wzOp = await el(wzUp, "operation", "OP", 1, "unit_procedure");
   const wzPh = [await el(wzOp, "phase", "PH1", 1, "operation"), await el(wzOp, "phase", "PH2", 2, "operation")];
-  for (const [i, st] of [s1, s2].entries()) await q("INSERT INTO fabriek.recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam) VALUES ($1,$2,$3,$4,$5)", [wzVer, wzPh[i], st.id, st.code, st.naam]);
+  // Zoals de persoonlijke API (0195): het uitvoeringsniveau komt uit de processtap.
+  for (const [i, st] of [s1, s2].entries()) await q("INSERT INTO fabriek.recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam,execution_level) VALUES ($1,$2,$3,$4,$5,(SELECT niveau FROM fabriek.processtap WHERE id=$3))", [wzVer, wzPh[i], st.id, st.code, st.naam]);
   await q("INSERT INTO fabriek.recipe_formula(recipe_version_id,reference_quantity,reference_unit,reference_unit_id) VALUES ($1,1000,'kg',$2)", [wzVer, wpKg]);
   await q("INSERT INTO fabriek.recipe_lot_rule(recipe_version_id,nominal_batch_count,deviation_approval_required) VALUES ($1,4,false)", [wzVer]);
   const [{ id: wzPar }] = await q("INSERT INTO fabriek.recipe_parameter(recipe_version_id,procedural_element_id,code,name,data_type,unit,frequency,required,responsible_activity,critical) VALUES ($1,$2,'DRUK','Druk','decimal','bar','per batch',true,'productie',false) RETURNING id", [wzVer, wzPh[1]]);
@@ -940,7 +948,7 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   const [{ id: kcVer }] = await q("INSERT INTO fabriek.master_recipe_version(master_recipe_id,revision,name,created_by,lifecycle_status) VALUES ($1,1,'Fictief',$2,'released') RETURNING id", [kcRec, wpPlanner]);
   const kel = async (parent, kind, code, pk) => (await q("INSERT INTO fabriek.recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES ($1,$2,$3,$4,$5,$5,1) RETURNING id", [kcVer, parent, pk, kind, code]))[0].id;
   const kcPh = await kel(await kel(await kel(await kel(null, "procedure", "P", null), "unit_procedure", "UP", "procedure"), "operation", "OP", "unit_procedure"), "phase", "PERSEN", "operation");
-  await q("INSERT INTO fabriek.recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam) VALUES ($1,$2,$3,$4,$5)", [kcVer, kcPh, s1.id, s1.code, s1.naam]);
+  await q("INSERT INTO fabriek.recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam,execution_level) VALUES ($1,$2,$3,$4,$5,(SELECT niveau FROM fabriek.processtap WHERE id=$3))", [kcVer, kcPh, s1.id, s1.code, s1.naam]);
   await q("INSERT INTO fabriek.recipe_formula(recipe_version_id,reference_quantity,reference_unit,reference_unit_id) VALUES ($1,1000,'kg',$2)", [kcVer, wpKg]);
   await q("INSERT INTO fabriek.recipe_lot_rule(recipe_version_id,nominal_batch_count,deviation_approval_required) VALUES ($1,3,true)", [kcVer]);
   const [{ id: kcPar }] = await q("INSERT INTO fabriek.recipe_parameter(recipe_version_id,procedural_element_id,code,name,data_type,unit,frequency,required,responsible_activity,critical,measurement_unit_id) VALUES ($1,$2,'DOSIS','Dosis','decimal','kg','per batch',false,'productie',false,$3) RETURNING id", [kcVer, kcPh, wpKg]);

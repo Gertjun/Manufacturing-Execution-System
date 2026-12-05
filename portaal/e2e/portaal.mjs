@@ -146,7 +146,7 @@ try {
   const oudeFilter = await page.$(".filter-product");
   await page.selectOption("#product-keuze", "PRD-C");
   await page.waitForFunction((el) => !el.isConnected, oudeFilter);
-  check("Gekozen product: voller geel", await page.locator(".filter-product.gekozen").waitFor({ timeout: 10000 }).then(() => true, () => false));
+  check("Gekozen product: voller blauw (D143)", await page.locator(".filter-product.gekozen").waitFor({ timeout: 10000 }).then(() => true, () => false));
   await page.locator(".grafiek > svg").waitFor();
   const cN = await metingen();
   const [db9] = await q(`SELECT count(*)::int AS n FROM fabriek.waarde_actueel w JOIN fabriek.veld v ON v.id = w.veld_id

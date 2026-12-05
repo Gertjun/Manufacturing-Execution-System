@@ -73,7 +73,7 @@ Eén platform met één login. Na het inloggen toont de startpagina (`/`, D54) e
 - **Zonder verbinding** gaat de invoer door: alles wordt op de pc bewaard en daarna op volgorde verstuurd, met het moment van invoer en de naam van wie het invoerde (D43). De statusbalk toont hoeveel acties wachten; afmelden met wachtende acties vraagt eerst om bevestiging. Correcties, besluiten, zoeken en inloggen vragen wel verbinding.
 
 ### Portaal Kwaliteit
-Bij de analyses en in het lotpaspoort staat in de filterbalk een gele productkeuze: alle producten of één product, onthouden op deze computer (D55, D82). Hetzelfde geldt voor doorlooptijden, productie per week en correcties in Manufacturing Operations.
+Bij de analyses en in het lotpaspoort staat in de filterbalk een blauwe productkeuze: alle producten of één product, onthouden op deze computer (D55, D82, D143). Ook Productieorders en werkvrijgave in Planning heeft hem (W46-01-A). Hetzelfde geldt voor doorlooptijden, productie per week en correcties in Manufacturing Operations.
 
 | Onderdeel | Wat je ziet |
 | --- | --- |

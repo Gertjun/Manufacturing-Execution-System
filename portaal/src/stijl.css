@@ -536,9 +536,10 @@ a.merk:hover { text-decoration: underline; }
 
 /* Periode met het gekozen product erachter (D55) */
 .filter-groep { display: flex; align-items: flex-end; gap: var(--space-3); flex-wrap: wrap; }
-/* Productkeuze (#93): geel, zodat je ziet over welk product de cijfers gaan; voller geel als er één gekozen is. */
-.filter-product { background: var(--signaal-vlak); border: 2px solid var(--signaal); border-radius: var(--radius-sm); padding: var(--space-1) var(--space-2) var(--space-2); color: var(--inkt); font-weight: 700; }
-.filter-product.gekozen { background: var(--signaal); }
+/* Productkeuze (#93, D82, aangevuld D143 / W46-02-E): structuurblauw, zodat je ziet over welk product de cijfers gaan
+   zonder de gele betekenis "wacht of knelpunt"; voller blauw als er één product gekozen is. */
+.filter-product { background: var(--mes-structuur-vlak); border: 2px solid var(--mes-structuur); border-radius: var(--radius-sm); padding: var(--space-1) var(--space-2) var(--space-2); color: var(--mes-structuur); font-weight: 700; }
+.filter-product.gekozen { background: var(--mes-structuur); color: var(--vlak); }
 .filter-product select { font-weight: 400; }
 
 /* Lotpaspoort: afwijking openklappen (#56) */
