@@ -417,7 +417,7 @@ export async function lotpaspoort(nummer?: string) {
   let timer: number | undefined;
   zoek.addEventListener("input", () => { clearTimeout(timer); timer = window.setTimeout(laad, 250); });
   toon(
-    kop("Lotpaspoort", "Alles over één lot en zijn 4 batches. Zoek op lotnummer of op een batch die erin zit."),
+    kop("Lotpaspoort", "Alles over één lot en zijn batches. Zoek op lotnummer of op een batch die erin zit."),
     h("div", { class: "filters" }, h("label", { for: "zoek-lot", class: "filter breed" }, "Zoeken", zoek), productKeuze(() => void laad())),
     lijst,
   );

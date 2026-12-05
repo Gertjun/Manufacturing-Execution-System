@@ -171,7 +171,7 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   const ps1B = await blokB.locator("tr", { hasText: /^PS1 Process/ }).innerText();
   // #90: in kilogram per uur, dag en maand, en hoeveel batches dat zijn bij 410 kg per batch.
   check("Regels uit de instellingen in kg, met batches per dag", ps1B.includes("51,3 kg") && ps1B.includes("1.230 kg") && ps1B.includes("37.413 kg") && ps1B.includes("3 batches"), ps1B);
-  check("Gewicht per batch bij het product", (await blokB.innerText()).includes("Gewicht per batch 410 kg, een lot 1.640 kg"));
+  check("Gewicht per batch bij het product", (await blokB.innerText()).includes("Gewicht per batch 410 kg, een lot van 4 batches 1.640 kg (schatting)"));
   check("Stap uit de route zonder capaciteit: nog invullen (#81)", (await blokB.locator("tr", { hasText: /^PS2 Process/ }).innerText()).includes("Nog invullen"));
   check("Stap buiten de route van PRD-B staat er niet bij", (await blokB.locator("tr", { hasText: /^PS12 Process/ }).count()) === 0);
   check("Melding: stappen zonder capaciteit", (await page.locator(".let-op-blok", { hasText: "nog geen capaciteit" }).count()) === 1);
@@ -410,7 +410,7 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   await kaart.getByRole("button", { name: "Vrijgeven voor planning" }).click();
   await page.locator("#melding", { hasText: "Order vrij voor planning" }).waitFor();
   const kaart2 = page.locator(".engineering-kaart").filter({ has: page.locator(".label", { hasText: "Vrij voor planning" }) }).first();
-  const lot = kaart2.locator("details", { hasText: "Lot toevoegen" });
+  const lot = kaart2.locator("details:not(.order-lots)", { hasText: "Lot toevoegen" });
   await lot.locator("summary").click();
   await lot.getByLabel("Gebied").locator("option", { hasText: "WV-HAL" }).waitFor({ state: "attached" });
   await lot.getByLabel("Gebied").selectOption({ label: "WV-HAL — Fictieve hal" });
@@ -483,6 +483,66 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   await page.goto(`${BASIS}/portaal/#/planning/week/2027-05-03`);
   await page.getByRole("heading", { name: /^Week van/ }).waitFor();
   check("Bestaande dagplanning blijft werken naast de werkvrijgave", true);
+
+  console.log("\nOrders per product, status en zoeken (W46-01-A)");
+  // Fictieve tweede order van een ander product, als eigenaar (alleen voor de filtertest).
+  await db.query("BEGIN");
+  await db.query("SET LOCAL session_replication_role = replica");
+  await q(`INSERT INTO fabriek.production_order(code,product_id,requested_quantity,measurement_unit_id,due_at,priority,external_reference,created_by)
+           VALUES ('PO-2027-9901',(SELECT id FROM fabriek.product WHERE code='PRD-B'),500,$1,'2027-06-30T06:00:00Z',5,'KLANT-B-77',$2)`, [wpKg, wpPlanner]);
+  await db.query("COMMIT");
+  await page.evaluate(() => localStorage.clear());
+  await inloggen("planner1");
+  await page.goto(`${BASIS}/portaal/#/planning/werkvrijgave`);
+  await page.getByRole("heading", { name: "Productieorders en werkvrijgave" }).waitFor();
+  const orderKop = (code) => page.locator(".order-kaart:visible h2", { hasText: code });
+  const teller = page.locator(".mes-kaart-structuur p.sub[aria-live]");
+  await orderKop("PO-2027-9901").waitFor();
+  check("W46-01-A alle producten: beide orders zichtbaar", (await page.locator(".order-kaart:visible").count()) === 2 && (await teller.innerText()).startsWith("2 van 2 orders"), await teller.innerText());
+  check("W46-01-A lots en batches van een nog niet geopende order zijn ingeklapt", (await page.locator(".order-kaart", { hasText: "PO-2027-9901" }).locator("details.order-lots[open]").count()) === 0);
+  await page.locator("#product-keuze option[value='PRD-B']").waitFor({ state: "attached" });
+  await page.selectOption("#product-keuze", "PRD-B");
+  await orderKop("PO-2027-9901").waitFor();
+  check("W46-01-A productkeuze PRD-B toont alleen de order van PRD-B", (await page.locator(".order-kaart:visible").count()) === 1 && (await teller.innerText()).includes("van PRD-B"), await teller.innerText());
+  const nieuwOrder = page.locator("details", { hasText: "Nieuwe productieorder" });
+  await nieuwOrder.locator("summary").click();
+  check("W46-01-A productkeuze geldt ook voor een nieuwe order", (await nieuwOrder.getByLabel("Product").locator("option:checked").innerText()).startsWith("PRD-B"));
+  await nieuwOrder.locator("summary").click();
+  await page.reload();
+  await page.getByRole("heading", { name: "Productieorders en werkvrijgave" }).waitFor();
+  await orderKop("PO-2027-9901").waitFor();
+  check("W46-01-A productkeuze onthouden na herladen", (await page.locator("#product-keuze").inputValue()) === "PRD-B" && (await page.locator(".order-kaart:visible").count()) === 1);
+  await page.selectOption("#product-keuze", "");
+  await page.getByLabel("Zoeken").fill(vrij.batchnummer.toLowerCase());
+  const gevonden = page.locator(".order-kaart:visible");
+  await gevonden.locator("tr", { hasText: vrij.batchnummer }).waitFor();
+  check("W46-01-A zoeken op batchnummer toont de order en klapt lots open", (await gevonden.count()) === 1 && (await gevonden.locator("h2").innerText()).includes("PRD-A"));
+  await page.getByLabel("Zoeken").fill("klant-b-77");
+  await orderKop("PO-2027-9901").waitFor();
+  check("W46-01-A zoeken op externe referentie", (await page.locator(".order-kaart:visible").count()) === 1);
+  await page.getByLabel("Zoeken").fill("");
+  await page.getByLabel("Status").selectOption({ label: "Concept" });
+  await orderKop("PO-2027-9901").waitFor();
+  check("W46-01-A status Concept verbergt de order die vrij is voor planning", (await page.locator(".order-kaart:visible").count()) === 1);
+  await page.getByLabel("Status").selectOption({ label: "Vrij voor planning" });
+  await orderKop("PRD-A").waitFor();
+  check("W46-01-A status Vrij voor planning", (await page.locator(".order-kaart:visible").count()) === 1 && (await orderKop("PO-2027-9901").count()) === 0);
+  // Een gekozen batch blijft gekozen als de filter hem verbergt.
+  await page.getByLabel("Status").selectOption({ label: "Open (concept en vrij voor planning)" });
+  const lotsA = page.locator(".order-kaart:visible", { hasText: "PRD-A" }).locator("details.order-lots");
+  if (await lotsA.evaluate((d) => !d.open)) await lotsA.locator("> summary").click();
+  await page.locator("tr", { hasText: vrij.batchnummer }).getByRole("checkbox").check();
+  await page.selectOption("#product-keuze", "PRD-B");
+  await orderKop("PO-2027-9901").waitFor();
+  check("W46-01-A gekozen batch blijft gekozen als het filter hem verbergt", (await teller.innerText()).includes("1 batch gekozen voor vrijgave"), await teller.innerText());
+  await page.selectOption("#product-keuze", "");
+  check("W46-01-A vinkje staat er nog na terugwisselen", await page.locator("tr", { hasText: vrij.batchnummer }).getByRole("checkbox").isChecked());
+  await page.locator("tr", { hasText: vrij.batchnummer }).getByRole("checkbox").uncheck();
+  await page.evaluate(() => localStorage.removeItem("portaal.product"));
+  await db.query("BEGIN");
+  await db.query("SET LOCAL session_replication_role = replica");
+  await q("DELETE FROM fabriek.production_order WHERE code='PO-2027-9901'");
+  await db.query("COMMIT");
 
   console.log("\nVan planning via collectieve hervrijgave naar batchstart in het invoerscherm (F5-119-I)");
   // Lokale tijd in de fabriek; begin een uur terug, zodat de batch vandaag (of rond middernacht gisteren) klaarstaat.

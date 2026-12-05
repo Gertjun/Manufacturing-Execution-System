@@ -205,7 +205,7 @@ export async function stappen(code?: string) {
           h("div", {}, h("h2", {}, `${s.code} ${s.naam}`),
             h("p", { class: "sub" }, s.soort === "keuring"
               ? `Keuringsstap, per ${s.niveau === "batch" ? "batch" : "lot"}: alleen Kwaliteit meet. Waar het product aan moet voldoen staat per product in de specificatie (Kwaliteit → Specificaties).`
-              : `${s.niveau === "batch" ? "Per batch" : "Per lot"}${s.is_lot_stap ? ", hier worden 4 batches één lot" : ""}`)),
+              : `${s.niveau === "batch" ? "Per batch" : "Per lot"}${s.is_lot_stap ? ", hier worden batches één lot (aantal volgens het recept)" : ""}`)),
           h("div", { class: "knoppen-klein" },
             h("button", { class: "knop", onclick: hernoem }, "Naam wijzigen"),
             h("button", { class: "knop knop-hoofd", onclick: veldToevoegen }, "Veld toevoegen"))),

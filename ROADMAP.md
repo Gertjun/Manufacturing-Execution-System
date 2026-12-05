@@ -166,7 +166,7 @@ Besluit opdrachtgever 1 december 2026: Windows-praktijkacceptatie ronde 1 onderb
 | 6.1-WP3 Recept hergebruik | W46-02-I, W07-UX07 | Atomaire kopie naar nieuw zelfstandig concept of conceptrevisie, remapping en herkomst, hernieuwde validatie, geen overname van besluiten/vrijgave/historie. |
 | 6.1-WP4 MOC | W46-02-J/K/L | Rolgerichte toelichting, geïntegreerde impactanalyse, conceptpreflight met concrete blokkades, behoud onafhankelijke beoordeling en definitieve serverassert. |
 | 6.1-WP5 Architectuur | W46-02-B/C/D/F/G | Routewijziging versus bevroren CR; herbruikbare route-occurrences met batch/lot-scope, lotgrenzen, representatieve materialen en toepasselijke materiaalafhankelijkheden. Eerst impactanalyse ISA-88/95; geen ongemotiveerd vooruitbouwen fase 9. |
-| 6.1-WP6 Algemene UX | W46-01-A, W46-02-A/E | Productfilter orders, variabele lotnormtekst, B+ kleur/terminologie en navigatie. |
+| 6.1-WP6 Algemene UX | W46-01-A, W46-02-A/E | Productfilter orders en variabele lotnormtekst technisch gebouwd (5 december 2026, PR #33); B+ kleur productkeuze (W46-02-E) wacht op besluit over D82; terminologie en navigatie open. |
 | 6.1-WP7 Technische naamgevingsharmonisatie | [#28](https://github.com/Gertjun/Manufacturing-Execution-System/issues/28) | Engelstalige technische identifiers, gecontroleerde mapping en migratie; Nederlandse UI/handleidingen, behoud data en semantiek. Na WP5/WP6 vóór eindpoort. |
 
 Handel alle 14 oorspronkelijke bevindingen aantoonbaar af of leg het expliciete akkoord op uitstel vast. WP1 eerst. Het WP5-ontwerp gaat vooraf aan afhankelijke implementatie. Fase 7 blijft buiten scope. Bundel gerichte tests en actualiseer de handleidingen DOC6, README, CHANGELOG, DECISIONS en het acceptatiebewijs.

@@ -7,6 +7,8 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- W46-01-A, W46-02-A/B: Planning → Productieorders en werkvrijgave heeft een filterbalk: product (de gele productkeuze, onthouden op deze computer, ook als voorkeur in Nieuwe productieorder), status (open, concept, vrij voor planning, afgesloten of geannuleerd) en zoeken op ordernummer, externe referentie, lot, batch of batchnummer. Lots en batches per order zijn ingeklapt; ze gaan vanzelf open bij een zoekresultaat erin, een gekozen batch of als er maar één order te zien is. Filteren verbergt alleen kaarten: gekozen batches blijven gekozen en de teller toont hoeveel. Schermteksten noemen niet meer vast "4 batches" waar het recept de lotnorm bepaalt (lotpaspoort, route, Beheer → Stappen en velden, lotstap, hulp); de capaciteit zegt nu eerlijk dat ze met 4 batches per lot schat. De routetekst zegt dat batches met een Control Recipe hun eigen recept volgen. Schermtest planning uitgebreid met tien W46-01-A-controles.
+
 - #32: 0239 T1 groen; concept 0240 projecteert per expliciete massaregel de exacte batch-, revisie-, poging- en meetwaarde-identiteiten vóór lotvorming, zonder runtimegrant.
 
 - #32: onafhankelijke bundel 0238 groen; concept 0239 berekent vaste en aantalgebonden lotgrenzen uit bevroren parameteridentiteit, zonder massa-fallback of runtimegrant.

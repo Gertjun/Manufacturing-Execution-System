@@ -40,7 +40,7 @@ const eersteEnLot: HulpDeel = {
   kop: "Stap 1 en het lot",
   punten: [
     "In stap 1 start je een vrijgegeven of geplande batch. Zelf een batch aanmaken kan niet meer; ook spoedwerk loopt via de ploegleider (werkvrijgave).",
-    "In stap 16 worden 4 batches van hetzelfde product één lot: kies het lotvoorstel van de planner (\"Dit voorstel kiezen\") of vink 4 batches aan, en druk op Lot samenstellen. Afwijken van het voorstel vraagt een reden. Dit kan niet ongedaan worden gemaakt.",
+    "In de lotstap worden batches van hetzelfde product één lot. Bij \"Lots uit een work request\" staat hoeveel batches het recept vraagt; wijkt het aantal af, dan vraagt het scherm een reden. Oudere batches zonder recept: 4 batches, via het lotvoorstel (\"Dit voorstel kiezen\") of zelf aanvinken. Een lot vormen kan niet ongedaan worden gemaakt.",
   ],
 };
 
