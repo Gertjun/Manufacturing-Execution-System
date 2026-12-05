@@ -903,6 +903,24 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
     (await tx.query("SELECT recipe_save_scaling_expression($1,$2,$3,$4::jsonb) AS data",
       [req.params.id,req.body.expected_change_no,req.params.ruleId,JSON.stringify(req.body.tokens)])).rows[0].data));
 
+  // W46-02-H (0244): proefberekening met de rekenregels van de werkvrijgave; alleen lezen.
+  app.post("/versions/:id/scaling/rules/:ruleId/trial", {
+    preHandler: personalSession,
+    schema: { tags: ["recepten"], params: Type.Object({ id: Id, ruleId: Id }),
+      body: Type.Object({ planned_quantity: Type.String({ pattern: "^[0-9]{1,12}([.][0-9]{1,6})?$", description: "Geplande hoeveelheid in de eenheid van de referentieformule" }) }, { additionalProperties: false }),
+      response: { 200: Type.Object({
+        status: Type.Union([Type.Literal("ok"), Type.Literal("not_executable")]),
+        message: Type.Optional(Type.String()), rule_code: Type.Optional(Type.String()),
+        planned: Type.Optional(Type.String()), reference: Type.Optional(Type.String()), reference_unit: Type.Optional(Type.String()),
+        results: Type.Optional(Type.Array(Type.Object({
+          target_code: Type.String(), target_kind: Type.String(), value: Type.String(), unrounded: Type.String(), output_unit: Type.String(),
+          inputs: Type.Array(Type.Object({ code: Type.String(), unit: Type.Union([Type.String(), Type.Null()]), source_value: Type.Union([Type.String(), Type.Null()]), si_value: Type.String() }, { additionalProperties: true })),
+        }, { additionalProperties: true }))),
+      }) } },
+  }, async req => persoonlijkeTransactie(app.db,req,async tx =>
+    (await tx.query("SELECT recipe_scaling_trial($1,$2,$3::numeric) AS data",
+      [req.params.id,req.params.ruleId,req.body.planned_quantity])).rows[0].data));
+
   app.delete("/versions/:id/scaling/rules/:ruleId/expression", {
     preHandler: personalSession,
     schema: { tags: ["recepten"], params: Type.Object({ id: Id, ruleId: Id }),

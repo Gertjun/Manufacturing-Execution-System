@@ -106,6 +106,11 @@ try {
   await recipe.getByRole("button",{name:"Conceptvalidatie laden / vernieuwen"}).click();
   await recipe.getByText("Inhoudelijke vrijgave geblokkeerd.",{exact:true}).waitFor();
   await recipe.getByText(/missing_formula/).waitFor();
+  // W46-02-H: vanuit een vrijgaveblokkade direct naar het juiste onderdeel; de receptinhoud wordt zo nodig geladen.
+  await recipe.locator("div").filter({has:page.getByText(/^missing_formula · record /)}).last().getByRole("button",{name:"Naar het onderdeel",exact:true}).click();
+  const formulaSection=recipe.locator("details.content-section[data-record-key='section:formule']");
+  await formulaSection.waitFor();
+  assert.ok(await formulaSection.evaluate(d=>d.open),"Onderdeel Formule en materialen geopend vanuit de blokkade");
   await recipe.getByRole("button",{name:"Vergelijking en matrix laden / vernieuwen"}).click();
   await recipe.getByText(/Beoordeel technische uitvoerbaarheid/).waitFor();
   await recipe.getByText(/Beoordeel praktische uitvoerbaarheid/).waitFor();
@@ -476,6 +481,40 @@ try {
   assert.equal(scaleValidation.change_no,scaleNo);
   assert.equal(scaleValidation.content_valid,false);
   assert.ok(scaleValidation.blockers.some(b=>b.code==="complex_scaling_unproven"&&b.record_id===scaleRule.id),JSON.stringify(scaleValidation.blockers));
+  // W46-02-H: formule in gewone notatie met directe controle, opslaan als postfix en proefberekening via de server (0244).
+  ({scaleRecipe}=await openScaleSource());
+  const ruleDetails=scaleRecipe.locator("details").filter({has:page.locator("summary",{hasText:/^E2E-116-RULE — Equipmentafhankelijk$/})}).first();
+  const formulaField=ruleDetails.getByLabel("Formule voor E2E-116-RULE",{exact:true});
+  const formulaFeedback=ruleDetails.locator(".formula-editor p.sub");
+  await formulaField.fill("E2E-116-IN *");
+  await ruleDetails.getByText("Na het laatste rekenteken ontbreekt een invoer.",{exact:true}).waitFor();
+  assert.ok(await ruleDetails.getByRole("button",{name:"Formule opslaan",exact:true}).isDisabled(),"Onvolledige formule niet op te slaan");
+  await formulaField.fill("2 * E2E-116-IN");
+  assert.match(await formulaFeedback.innerText(),/vast getal is een invoer van het soort Constante/);
+  await formulaField.fill("(e2e-116-in");
+  await ruleDetails.getByText("Er is een haakje niet gesloten.",{exact:true}).waitFor();
+  await formulaField.fill("");
+  await ruleDetails.getByRole("button",{name:/^E2E-116-IN \(/}).click();
+  assert.equal(await formulaField.inputValue(),"E2E-116-IN");
+  assert.match(await formulaFeedback.innerText(),/^Wordt opgeslagen als: E2E-116-IN · uitvoer in /);
+  assert.ok(await ruleDetails.getByRole("button",{name:"Proefberekening",exact:true}).isDisabled(),"Proefberekening pas na opslaan");
+  const savedExpression=page.waitForResponse(r=>r.url().endsWith("/rules/"+scaleRule.id+"/expression")&&r.request().method()==="PUT");
+  await ruleDetails.getByRole("button",{name:"Formule opslaan",exact:true}).click();
+  assert.equal((await savedExpression).status(),200);
+  scaleNo++;
+  const storedTokens=(await request("GET",scalingRoot,engineer,null,200)).expressions.find(e=>e.rule_id===scaleRule.id).tokens;
+  assert.deepEqual(storedTokens,[{op:"input",id:legacyInput.id}],"Opgeslagen als dezelfde postfixreeks");
+  await ruleDetails.getByText("Opgeslagen formule: E2E-116-IN",{exact:true}).waitFor();
+  const trialResponse=page.waitForResponse(r=>r.url().endsWith("/rules/"+scaleRule.id+"/trial"));
+  await ruleDetails.getByLabel(/^Geplande hoeveelheid/).fill("1000");
+  await ruleDetails.getByRole("button",{name:"Proefberekening",exact:true}).click();
+  const trialBody=await (await trialResponse).json();
+  assert.equal(trialBody.status,"not_executable",JSON.stringify(trialBody));
+  await ruleDetails.locator(".formula-trial .foutmelding").filter({hasText:/^Niet uit te rekenen: /}).waitFor();
+  if(process.env.MES_SCREENSHOTS==="review"){mkdirSync("/tmp/shots-engineering",{recursive:true});await ruleDetails.screenshot({path:"/tmp/shots-engineering/formula-editor.png"});}
+  assert.equal((await db.query("SELECT count(*)::int AS n FROM fabriek.control_recipe_calculation WHERE rule_id=$1",[scaleRule.id])).rows[0].n,0,"Proefberekening schrijft niets");
+  await request("DELETE",scalingRoot+"/rules/"+scaleRule.id+"/expression?expected_change_no="+scaleNo,engineer,null,200);
+  scaleNo++;
   // Return to the independent review identity for the existing formal workflow.
   await login("mes.eng.approver");
 

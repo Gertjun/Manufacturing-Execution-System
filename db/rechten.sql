@@ -145,6 +145,7 @@ BEGIN
      'start_block_report_create(text,text,text,text,uuid)',
      'paper_fallback_create(uuid,text)',
      'start_block_overview(integer)',
+     'recipe_scaling_trial(uuid,uuid,numeric)',
      'execution_plan_legacy_batches(int,date,uuid,text)',
      'execution_resolve_conflict(uuid,text,text)',
      'execution_session_actor(text)',

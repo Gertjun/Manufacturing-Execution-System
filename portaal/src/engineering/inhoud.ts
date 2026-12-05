@@ -1,6 +1,7 @@
 // 113.4b: reference formula and independent numerical parameter conditions.
 import { h, melding } from "../../../gedeeld/ui";
 import { haal, stuur, magReceptconcept } from "../basis";
+import { formatFormula, parseFormula } from "./formula";
 
 type DataType="decimal"|"integer"|"boolean"|"text";
 type Category="target"|"operating_tolerance"|"process_limit"|"specification_limit"|"statistical_control_limit";
@@ -21,10 +22,11 @@ type SourceKind="batch_quantity"|"parameter"|"equipment_property"|"constant"|"ma
 interface ScalingInput {id:string;rule_id:string;code:string;source_kind:SourceKind;parameter_id:string|null;equipment_property:string|null;constant_value:string|null;unit_id:string;conversion_version_id:string|null;equipment_property_definition_id:string|null;material_requirement_id?:string|null;material_property_kind?:"density"|"molar_mass"|null}
 type Operator="add"|"subtract"|"multiply"|"divide"|"power";
 type ScalingToken={op:"input";id:string}|{op:Operator};
+type TrialResult={status:"ok"|"not_executable";message?:string;planned?:string;reference?:string;reference_unit?:string;
+  results?:{target_code:string;value:string;output_unit:string;inputs:{code:string;unit:string|null;source_value:string|null;si_value:string}[]}[]};
 interface ScalingExpression {id:string;rule_id:string;grammar_version:1;tokens:ScalingToken[]}
 interface ScalingBinding {id:string;rule_id:string;parameter_limit_id:string|null;material_requirement_id:string|null}
 interface Scaling {change_no:number;rules:ScalingRule[];inputs:ScalingInput[];expressions:ScalingExpression[];bindings:ScalingBinding[]}
-const operators:Record<Operator,string>={add:"+",subtract:"−",multiply:"×",divide:"÷",power:"^"};
 const sourceKinds:Record<SourceKind,string>={batch_quantity:"Batchhoeveelheid",parameter:"Procesparameter",equipment_property:"Equipmenteigenschap",constant:"Constante",material_property:"Materiaaleigenschap"};
 const ruleKinds:Record<RuleKind,string>={nonlinear:"Niet-lineair",parameter_dependent:"Parameterafhankelijk",equipment_dependent:"Equipmentafhankelijk"};
 interface Requirements {lot_rules:LotRule[];compatibility_rules:CompatibilityRule[];change_no:number;equipment_requirements:EquipmentRequirement[];personnel_requirements:PersonnelRequirement[];instructions:Instruction[];specification_links:SpecificationLink[]}
@@ -442,67 +444,86 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
           editable?remove("inputs",r.id,"Schaalinvoer "+r.code,scalingRoot):null);
       }
       function expressionPane(rule:ScalingRule) {
+        // W46-02-H: formule in gewone notatie; opgeslagen wordt dezelfde postfixreeks als voorheen.
         const inputs=scaling.inputs.filter(i=>i.rule_id===rule.id);
+        const formulaInputs=inputs.map(i=>({id:i.id,code:i.code}));
         const stored=scaling.expressions.find(e=>e.rule_id===rule.id);
-        const tokens:ScalingToken[]=[...(stored?.tokens??[])];
+        const storedText=stored?formatFormula(stored.tokens,formulaInputs):null;
         const path=scalingRoot+"/rules/"+encodeURIComponent(rule.id)+"/expression";
-        function describe(items:ScalingToken[]) {
-          const stack:string[]=[];
-          for(const t of items) {
-            if(t.op==="input") {
-              const i=inputs.find(i=>i.id===t.id);
-              if(!i)return {valid:false,text:"Onbekende invoer-ID: "+t.id};
-              stack.push(i.code);
-            } else {
-              if(stack.length<2)return {valid:false,text:"Onvoldoende operanden voor "+operators[t.op]};
-              const right=stack.pop()!,left=stack.pop()!;
-              stack.push("("+left+" "+operators[t.op]+" "+right+")");
-            }
-          }
-          return {valid:items.length>=1&&items.length<=128&&stack.length===1,text:stack.join(" ; ")||"Nog geen formule"};
-        }
-        const tokenLabel=(t:ScalingToken)=>t.op==="input"?(inputs.find(i=>i.id===t.id)?.code??t.id):operators[t.op];
-        const preview=h("p",{class:"sub","aria-live":"polite"});
-        const sequence=h("ol",{});
-        const pick=choice(inputs.map(i=>({id:i.id,label:i.code+" ("+(unit(i.unit_id)?.symbol??i.unit_id)+")"})));
-        const op=choice(Object.entries(operators).map(([id,label])=>({id,label})));
-        const addInput=h("button",{type:"button",class:"knop knop-klein",onclick:()=>{
-          if(!active()||busy||!editable||tokens.length>=128||!inputs.some(i=>i.id===pick.value))return;
-          tokens.push({op:"input",id:pick.value});render();
-        }},"Invoer toevoegen");
-        const addOperator=h("button",{type:"button",class:"knop knop-klein",onclick:()=>{
-          if(!active()||busy||!editable||tokens.length>=128||!Object.prototype.hasOwnProperty.call(operators,op.value))return;
-          tokens.push({op:op.value as Operator});render();
-        }},"Operator toevoegen");
-        const undo=h("button",{type:"button",class:"knop knop-klein",onclick:()=>{
-          if(!active()||busy||!editable)return;tokens.pop();render();
-        }},"Laatste token verwijderen");
-        const reset=h("button",{type:"button",class:"knop knop-klein",onclick:()=>{
-          if(!active()||busy||!editable)return;tokens.splice(0,tokens.length,...(stored?.tokens??[]));render();
-        }},"Lokale wijzigingen herstellen");
+        const formulaField=h("input",{type:"text",id:"formula-"+rule.id,autocomplete:"off",spellcheck:false,class:"formula-field",
+          value:stored?formatFormula(stored.tokens,formulaInputs,true)??"":"",placeholder:inputs.length>1?inputs[0].code+" * "+inputs[1].code:inputs[0]?.code??""}) as HTMLInputElement;
+        const parsed=h("p",{class:"sub","aria-live":"polite"});
+        let current:ReturnType<typeof parseFormula>={ok:false,error:"Nog geen formule."};
+        const same=(a:ScalingToken[],b:ScalingToken[])=>JSON.stringify(a)===JSON.stringify(b);
         const submit=h("button",{type:"button",class:"knop knop-hoofd",onclick:async()=>{
-          if(!active()||!editable||!describe(tokens).valid)return;
-          await mutate("PUT",path,{expected_change_no:data.change_no,tokens:[...tokens]});
-        }},"Formule opslaan");
-        function render(){
-          const result=describe(tokens);
-          sequence.replaceChildren(...tokens.map(t=>h("li",{},tokenLabel(t))));
-          preview.textContent=tokens.length+"/128 tokens · "+(result.valid?"Structureel compleet: ":"Nog niet compleet: ")+result.text;
-          addInput.disabled=tokens.length>=128||!inputs.length;
-          addOperator.disabled=tokens.length>=128;
-          undo.disabled=!tokens.length;submit.disabled=!result.valid;
+          if(!active()||!editable||!current.ok)return;
+          await mutate("PUT",path,{expected_change_no:data.change_no,tokens:current.tokens});
+        }},"Formule opslaan") as HTMLButtonElement;
+        function check(){
+          current=parseFormula(formulaField.value,formulaInputs);
+          if(current.ok){
+            const unchanged=!!stored&&same(current.tokens,stored.tokens);
+            parsed.textContent=(unchanged?"Opgeslagen: ":"Wordt opgeslagen als: ")+formatFormula(current.tokens,formulaInputs)+
+              " · uitvoer in "+(unit(rule.output_unit_id)?.symbol??"?")+". De server controleert eenheden en dimensies.";
+            parsed.classList.remove("foutmelding");
+            submit.disabled=unchanged;
+          }else{
+            parsed.textContent=current.error;parsed.classList.toggle("foutmelding",formulaField.value.trim()!=="");
+            submit.disabled=true;
+          }
+          trialButton.disabled=!stored||!(current.ok&&same(current.tokens,stored.tokens));
+          trialHint.textContent=!stored?"Sla eerst een formule op; de proefberekening rekent met de opgeslagen formule.":
+            trialButton.disabled?"Sla de gewijzigde formule eerst op; de proefberekening rekent met de opgeslagen formule.":"";
         }
-        render();
-        return h("div",{},h("h5",{},"Gecontroleerde formule"),
-          h("p",{class:"sub"},"Grammatica v1: voeg eerst operanden toe en daarna de operator (postfix). De voorbeeldweergave is symbolisch; de server controleert structuur, dimensies en grootheidsemantiek. Geen numerieke berekening."),
-          stored?h("p",{},"Opgeslagen formule: "+describe(stored.tokens).text):h("p",{class:"leeg"},"Nog geen opgeslagen formule."),
-          editable&&inputs.length?h("details",{},h("summary",{},"Formule samenstellen"),
-            field("Invoer",pick),addInput,field("Operator",op),addOperator,sequence,preview,undo,reset,submit):null,
+        formulaField.addEventListener("input",check);
+        const insert=(text:string)=>{
+          const a=formulaField.selectionStart??formulaField.value.length,b=formulaField.selectionEnd??a;
+          const before=formulaField.value.slice(0,a),after=formulaField.value.slice(b);
+          const piece=(before&&!/\s$/.test(before)?" ":"")+text+(after&&!/^\s/.test(after)?" ":"");
+          formulaField.value=before+piece+after;formulaField.focus();
+          formulaField.setSelectionRange(before.length+piece.length,before.length+piece.length);check();
+        };
+        const chips=h("div",{class:"knoppen formula-chips"},
+          ...inputs.map(i=>h("button",{type:"button",class:"knop knop-klein",onclick:()=>insert(i.code)},i.code+" ("+(unit(i.unit_id)?.symbol??"?")+")")),
+          ...["+","-","*","/","^","(",")"].map(t=>h("button",{type:"button",class:"knop knop-klein","aria-label":"Teken "+t,onclick:()=>insert(t)},t)));
+        // Proefberekening via de server (0244): zelfde rekenregels als de werkvrijgave, niets wordt opgeslagen.
+        const reference=data.formulas[0];
+        const plannedField=h("input",{type:"text",inputmode:"decimal",id:"trial-"+rule.id,autocomplete:"off",value:reference?String(reference.reference_quantity):""}) as HTMLInputElement;
+        const trialResult=h("div",{"aria-live":"polite"});
+        const trialHint=h("p",{class:"sub"});
+        const trialButton=h("button",{type:"button",class:"knop",onclick:async()=>{
+          if(!active()||busy)return;
+          const planned=plannedField.value.trim().replace(",",".");
+          if(!/^[0-9]{1,12}(\.[0-9]{1,6})?$/.test(planned)||Number(planned)<=0){trialResult.replaceChildren(h("p",{class:"foutmelding"},"Geef een geplande hoeveelheid groter dan nul (hoogstens 6 decimalen)."));return;}
+          trialButton.disabled=true;trialResult.replaceChildren(h("p",{class:"sub"},"Bezig met rekenen…"));
+          try{
+            const r=await stuur<TrialResult>("POST",scalingRoot+"/rules/"+encodeURIComponent(rule.id)+"/trial",{planned_quantity:planned});
+            if(!active())return;
+            if(r.status!=="ok"){trialResult.replaceChildren(h("p",{class:"foutmelding"},"Niet uit te rekenen: "+(r.message??"onbekende reden")));return;}
+            const nl=(v:string|null)=>v===null?"—":Number(v).toLocaleString("nl-NL",{maximumFractionDigits:6});
+            trialResult.replaceChildren(
+              ...(r.results??[]).map(x=>h("p",{},h("strong",{},x.target_code+": "+nl(x.value)+" "+x.output_unit),
+                " · bij "+nl(r.planned??null)+" "+(r.reference_unit??"")+" (referentie "+nl(r.reference??null)+" "+(r.reference_unit??"")+")")),
+              ...((r.results??[]).length?[h("table",{class:"tabel compact"},h("thead",{},h("tr",{},h("th",{},"Invoer"),h("th",{},"Waarde"),h("th",{},"In SI-eenheden"))),
+                h("tbody",{},...(r.results![0].inputs.map(i=>h("tr",{},h("td",{},i.code),h("td",{},nl(i.source_value)+" "+(i.unit??"")),h("td",{},nl(i.si_value)))))))]:[]));
+          }catch(e){if(active())trialResult.replaceChildren(h("p",{class:"foutmelding",role:"alert"},(e as Error).message));}
+          finally{check();}
+        }},"Proefberekening") as HTMLButtonElement;
+        check();
+        return h("div",{},h("h5",{},"Formule"),
+          h("p",{class:"sub"},"Schrijf de formule met de codes van de invoer en de tekens + − × ÷ ^ en haakjes, bijvoorbeeld "+
+            (inputs.length>1?inputs[0].code+" * "+inputs[1].code:"A * B / C")+". Een vast getal is een invoer van het soort Constante."),
+          storedText?h("p",{},"Opgeslagen formule: "+storedText):h("p",{class:"leeg"},"Nog geen opgeslagen formule."),
+          editable&&inputs.length?h("div",{class:"formula-editor"},
+            h("label",{for:"formula-"+rule.id},"Formule voor "+rule.code),formulaField,chips,parsed,submit):null,
           editable&&!inputs.length?h("p",{class:"sub"},"Definieer eerst schaalinvoer."):null,
           editable&&stored?h("button",{type:"button",class:"knop knop-klein",onclick:async()=>{
             if(active()&&window.confirm("Opgeslagen schaalformule verwijderen uit dit concept?"))await mutate("DELETE",path+"?expected_change_no="+data.change_no);
           }},"Opgeslagen formule verwijderen"):null,
-          stored?h("p",{class:"sub"},"Verwijder eerst de opgeslagen formule voordat invoer of uitvoereenheid wordt gewijzigd."):null);
+          stored?h("p",{class:"sub"},"Verwijder eerst de opgeslagen formule voordat invoer of uitvoereenheid wordt gewijzigd."):null,
+          editable?h("div",{class:"formula-trial"},h("h5",{},"Proefberekening"),
+            h("p",{class:"sub"},"Rekent met dezelfde regels als de werkvrijgave. Er wordt niets opgeslagen. Een middeleigenschap kan pas worden berekend bij een batch met toegewezen middel."),
+            h("label",{for:"trial-"+rule.id},"Geplande hoeveelheid"+(reference?" ("+reference.reference_unit+")":"")),plannedField,trialButton,trialHint,trialResult):null);
       }
       function bindingLimitLabel(l:Limit) {
         const p=data.parameters.find(p=>p.id===l.parameter_id);
@@ -726,7 +747,7 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
         ...(editable&&!otherVersions.length?[h("p",{class:"sub"},"Er zijn nog geen andere receptrevisies van dit product.")]:[])),
         section("schaling","8. Geavanceerde schaalregels",scalingStatus(),
         h("h5",{},"Geavanceerde schaalregels"),
-        h("p",{class:"sub"},"Uitsluitend conceptdefinities. Getypeerde invoer, exacte conversierevisies, gecontroleerde formule en expliciete uitvoerkoppelingen. Complexe regels blijven onder verplichte vrijgaveblokkade; geen berekening of impliciete terugval op vast/lineair."),
+        h("p",{class:"sub"},"Per regel: getypeerde invoer, exacte conversierevisies, een formule en expliciete uitvoerkoppelingen. Met de proefberekening zie je de uitkomst volgens dezelfde rekenregels als de werkvrijgave; er wordt dan niets opgeslagen. Geen impliciete terugval op vast of lineair."),
         ...scaling.rules.map(r=>h("details",{"data-record-key":"scaling:"+r.id,open:records.has("scaling:"+r.id)},h("summary",{},r.code+" — "+ruleKinds[r.rule_kind]),
           h("p",{},r.description),
           h("p",{class:"sub"},"Uitvoereenheid: "+(unit(r.output_unit_id)?.symbol??r.output_unit_id)),

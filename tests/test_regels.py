@@ -5636,6 +5636,23 @@ def main(group="full"):
         a9=inp(r9,"X","constant",u_1,constant_value=2); b9=inp(r9,"E","constant",u_1,constant_value=12)
         expr(r9,[I(a9),I(b9),O("power")])
         check("F6-142-B02 regel zonder koppeling en macht buiten -10..10 blokkeren",prob(r9)=="uitvoerkoppeling ontbreekt")
+        # W46-02-H / 0244: proefberekening met dezelfde rekenregels als de werkvrijgave; alleen lezen.
+        trial="SELECT recipe_scaling_trial(%s,%s,%s)"
+        t1=doe("pe",trial,(ver,r1,1000))
+        check("W46-02-H proefberekening: water = 1000 kg × 0,4 ÷ 0,998 kg/L",
+              t1["status"]=="ok" and t1["results"][0]["value"]=="400.801603" and t1["results"][0]["output_unit"]=="L", t1)
+        check("W46-02-H proefberekening toont de SI-invoer van de rekenregel",
+              [i["code"] for i in t1["results"][0]["inputs"]]==["BATCH","AANDEEL","DICHT"])
+        t9=doe("pe",trial,(ver,r9,1000))
+        check("W46-02-H proefberekening geeft dezelfde reden als de werkvrijgave",
+              t9["status"]=="not_executable" and "uitvoerkoppeling ontbreekt" in t9["message"], t9)
+        t2=doe("pe",trial,(ver,r2,1000))
+        check("W46-02-H middeleigenschap vraagt een batch met toegewezen middel",
+              t2["status"]=="not_executable" and "middelen" in t2["message"], t2)
+        d142("op","W46-02-H proefberekening alleen met receptbevoegdheid",trial,(ver,r1,1000),"","42501")
+        d142("pe","W46-02-H proefberekening vraagt een positieve hoeveelheid",trial,(ver,r1,0),"groter dan nul","22023")
+        d142("pe","W46-02-H regel van een andere versie geweigerd",trial,(val("SELECT gen_random_uuid()"),r1,1000),"Onbekende receptversie","22023")
+        check("W46-02-H proefberekening schrijft niets",val("SELECT count(*) FROM control_recipe_calculation WHERE rule_id=%s",(r1,))==0)
         con.execute("INSERT INTO recipe_parameter(recipe_version_id,procedural_element_id,code,name,data_type,unit,frequency,required,responsible_activity,critical,measurement_unit_id) VALUES (%s,%s,'FACTOR','Factor','decimal','1','per batch',false,'productie',false,%s)",(ver,pe_,u_1))
         fl=val("INSERT INTO recipe_parameter_limit(recipe_version_id,parameter_id,data_type,category,target_value,scaling) SELECT %s,id,'decimal','target',1,'fixed' FROM recipe_parameter WHERE recipe_version_id=%s AND code='FACTOR' RETURNING id",(ver,ver))
         con.execute("INSERT INTO recipe_scaling_binding(recipe_version_id,rule_id,parameter_limit_id) VALUES (%s,%s,%s)",(ver,r9,fl))

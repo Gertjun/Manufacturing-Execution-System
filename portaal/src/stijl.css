@@ -882,3 +882,13 @@ a.merk:hover { text-decoration: underline; }
   .content-group { margin-block: var(--space-3); }
   .content-group > h5 { margin-block: var(--space-3) var(--space-1); color: var(--mes-structuur); }
 }
+
+/* W46-02-H: schaalformule in gewone notatie en proefberekening. */
+@media screen {
+  .formula-editor, .formula-trial { display: grid; gap: var(--space-2); margin-block: var(--space-3); max-width: 48rem; }
+  .formula-field { font-family: var(--font-sans); min-height: var(--doel-min); padding: var(--space-2); border: 1px solid var(--lijn-sterk); border-radius: var(--radius-xs); }
+  .formula-chips { flex-wrap: wrap; justify-content: flex-start; }
+  .formula-editor > button, .formula-trial > button { justify-self: start; }
+  .formula-trial { border-top: 1px solid var(--lijn); padding-top: var(--space-3); }
+  .formula-trial input { max-width: 14rem; min-height: var(--doel-min); }
+}
