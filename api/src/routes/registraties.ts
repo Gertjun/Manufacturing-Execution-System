@@ -19,7 +19,10 @@ interface ControlRecipeProjectie { occurrence?: { element_code: string; element_
     process_upper: Getal; specification_lower: Getal; specification_upper: Getal; statistical_lower: Getal; statistical_upper: Getal }[];
   instructions?: { code: string; element_code: string; phase: boolean; text: string; confirmation_required: boolean;
     confirmed_at: string | null; confirmed_by_name: string | null }[];
-  equipment?: { requirement_code: string; equipment_code: string; status: string }[]; held?: boolean }
+  equipment?: { requirement_code: string; equipment_code: string; status: string }[]; held?: boolean;
+  equipment_options?: { requirement_code: string; element_code: string; description: string; required_count: number;
+    chosen: { equipment_code: string; equipment_name: string }[];
+    candidates: { equipment_code: string; equipment_name: string; problem: string | null }[] }[] }
 
 export async function registratieDetail(db: Db, id: string) {
   const [reg] = await lees(db, `${REGISTRATIE_SQL} WHERE r.id = $1`, [id]);
@@ -113,6 +116,10 @@ export async function registratieDetail(db: Db, id: string) {
     instructies: (projectie.instructions ?? []).map(i => ({ code: i.code, element: i.element_code, receptfase: i.phase, tekst: i.text,
       bevestigen: i.confirmation_required, bevestigd_op: i.confirmed_at, bevestigd_door: i.confirmed_by_name })),
     middelen: (projectie.equipment ?? []).map(e => ({ eis: e.requirement_code, middel: e.equipment_code, status: e.status })),
+    // D151: in een lotstap kiest de operator de middelen; alleen aanwezig als de lotfase middelen vraagt.
+    ...(projectie.equipment_options?.length ? { middelkeuze: projectie.equipment_options.map(q => ({ eis: q.requirement_code,
+      omschrijving: q.description, aantal: q.required_count, gekozen: q.chosen.map(c => c.equipment_code),
+      kandidaten: q.candidates.map(c => ({ middel: c.equipment_code, naam: c.equipment_name, reden: c.problem })) })) } : {}),
     vastgehouden: projectie.held ?? false,
     // Alleen als het recept materialen bevat; zonder materialen blijft het antwoord zoals voorheen.
     ...(recept ? { materialen: recept.map(m => ({ code: m.code, materiaal: m.material_code, naam: m.material_name, revisie: m.material_revision,
@@ -374,6 +381,34 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
         await registrationPermission(tx, req.user.sub, req.params.id, "execution.record");
         await tx.query("SELECT control_recipe_instruction_confirm($1,$2,$3,$4,$5,$6,$7)",
           [req.body.id, req.params.id, req.body.code, req.body.tekst, apparaatMoment(req), operatorId, pcId]);
+      });
+      return (await registratieDetail(app.db, req.params.id)) as never;
+    },
+  );
+
+  // D151: middel kiezen voor een lotstap. Mag in de offline wachtrij; de server toetst opnieuw (soort, gebied,
+  // capaciteit, geblokkeerd, bezet). Hetzelfde id geeft de vastgelegde keuze terug.
+  app.post(
+    "/:id/middelen",
+    {
+      preHandler: personalSession,
+      schema: {
+        tags: ["registraties"],
+        params: Id,
+        body: Type.Object({
+          id: Type.String({ format: "uuid" }),
+          eis: Type.String({ minLength: 1, maxLength: 100 }),
+          middel: Type.String({ minLength: 1, maxLength: 100 }),
+        }, { additionalProperties: false }),
+        response: { 200: RegistratieDetail },
+      },
+    },
+    async (req) => {
+      const { pcId, operatorId } = await invoerContext(app.db, req);
+      await invoerTransactie(app.db, req, async (tx) => {
+        await registrationPermission(tx, req.user.sub, req.params.id, "execution.record");
+        await tx.query("SELECT lot_contract_equipment_select($1,$2,$3,$4,$5,$6,$7)",
+          [req.body.id, req.params.id, req.body.eis, req.body.middel, apparaatMoment(req), operatorId, pcId]);
       });
       return (await registratieDetail(app.db, req.params.id)) as never;
     },

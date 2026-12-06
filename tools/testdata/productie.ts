@@ -172,6 +172,15 @@ async function doeStap(c: Context, stap: string, doel: { batchnummer?: string; l
     : await api(c.k, "POST", "/registraties", token, { stapcode: stap, ...(doel.batchnummer ? { batchnummer: doel.batchnummer } : { lotnummer: doel.lotnummer }) });
   for (const ins of reg.control_recipe?.instructies ?? [])
     if (ins.bevestigen && !ins.bevestigd_op) await api(c.k, "POST", `/registraties/${reg.id}/instructies`, token, { id: nieuwId(), code: ins.code, tekst: ins.tekst });
+  // D151: middelen van een lotstap kiezen; willekeurig uit wat nu vrij en geschikt is.
+  for (const k of reg.control_recipe?.middelkeuze ?? [])
+    for (let n = k.gekozen.length; n < k.aantal; n++) {
+      const vrij = k.kandidaten.filter((x: any) => !x.reden && !k.gekozen.includes(x.middel));
+      if (!vrij.length) throw new Error(`Geen vrij middel voor ${k.eis} bij ${stap}`);
+      const m = c.rnd.kies(vrij).middel;
+      k.gekozen.push(m);
+      await api(c.k, "POST", `/registraties/${reg.id}/middelen`, token, { id: nieuwId(), eis: k.eis, middel: m });
+    }
   const gs = (reg.grondstoffen ?? []).filter((g: any) => !g.gebruik);
   const nu = huidig();
   if (gs.length) await api(c.k, "POST", `/registraties/${reg.id}/grondstoffen`, token,

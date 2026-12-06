@@ -3,11 +3,11 @@
 import { GeenVerbinding, stuur } from "../api";
 import { leesGetal, markeringTekst, markeringVoorVeld, toonGetal } from "../markering";
 import { drukEtikettenAf, FORMATEN, type EtiketInfo, type Formaat } from "../../../gedeeld/etiket";
-import { beslisKeuring, bevestigInstructie, corrigeer, corrigeerGrondstof, losConflictOp, registratie, rondAf, slaGrondstoffenOp, slaWaardenOp, stappen, type GrondstofInvoer, type Invoer } from "../registraties";
+import { beslisKeuring, bevestigInstructie, chooseEquipment, corrigeer, corrigeerGrondstof, losConflictOp, registratie, rondAf, slaGrondstoffenOp, slaWaardenOp, stappen, type GrondstofInvoer, type Invoer } from "../registraties";
 import { sessie } from "../sessie";
 import { heeftProductRecht, rechtenOnline } from "../rechten";
 import { heeftWachtende, opStatus } from "../wachtrij";
-import type { Conflict, Instructie, Markering, Registratie, VeldMetWaarde } from "../types";
+import type { Conflict, Instructie, Markering, EquipmentChoice, Registratie, VeldMetWaarde } from "../types";
 import { bevestig, bezigBij, h, laden, melding, tijd, toon, vastHouden, vraag } from "../ui";
 
 /** Receptwaarden (Control Recipe, #120.7): wat moest; apart van wat de operator registreert. */
@@ -161,6 +161,30 @@ function teken(reg: Registratie) {
         }) }, "Gelezen en uitgevoerd")
       : null);
   const middelen = reg.control_recipe?.middelen ?? [];
+  // D151: in een lotstap kiest de operator per vereiste de middelen; afronden kan pas daarna.
+  const middelkeuze = reg.control_recipe?.middelkeuze ?? [];
+  const nogKiezen = middelkeuze.filter((k) => k.gekozen.length < k.aantal).length;
+  const REASON_TEXT: Record<string, string> = { class: "andere soort", area: "ander gebied", capacity: "te weinig capaciteit",
+    capacity_unknown: "capaciteit onbekend", blocked: "geblokkeerd", in_use: "bezet" };
+  const equipmentRow = (k: EquipmentChoice) => {
+    const vrij = k.kandidaten.filter((c) => !c.reden);
+    const keuze = h("select", { id: `m-${k.eis}` },
+      h("option", { value: "" }, vrij.length ? "Maak een keuze" : "Geen middel beschikbaar"),
+      k.kandidaten.map((c) => h("option", { value: c.middel, disabled: !!c.reden }, `${c.middel} ${c.naam}${c.reden ? ` (${REASON_TEXT[c.reden] ?? "niet beschikbaar"})` : ""}`))) as HTMLSelectElement;
+    const kan = k.gekozen.length < k.aantal && opVloer && reg.status === "open";
+    return h("div", { class: "veld" },
+      h("div", {}, h("div", { class: "veld-code" }, `${k.eis} ${k.omschrijving}`),
+        h("div", { class: "veld-grens" }, k.aantal === 1 ? "Kies één middel" : `Kies ${k.aantal} middelen`)),
+      k.gekozen.length ? h("div", { class: "veld-waarde" }, k.gekozen.join(", "), k.wacht ? h("span", { class: "eenheid" }, " (nog niet verstuurd)") : null)
+        : kan ? h("div", { class: "veld-invoer" }, h("label", { for: `m-${k.eis}` }, "Middel", keuze)) : h("div", { class: "sub" }, "Nog niet gekozen"),
+      h("div", { class: "veld-rechts" }, kan && k.gekozen.length ? h("label", { for: `m-${k.eis}` }, "Nog een middel", keuze) : null,
+        kan ? h("button", { class: "knop knop-klein", onclick: bezigBij(async () => {
+          if (!keuze.value) return melding("Kies eerst een middel", "fout");
+          reg = await chooseEquipment(reg, k.eis, keuze.value);
+          teken(reg);
+          melding(`Middel ${keuze.value} gekozen`, "ok");
+        }) }, "Kiezen") : null));
+  };
 
   const opslaan = h("button", { class: "knop knop-hoofd", disabled: true }, "Opslaan") as HTMLButtonElement;
   const afronden = h("button", { class: "knop" }, "Stap afronden") as HTMLButtonElement;
@@ -238,7 +262,7 @@ function teken(reg: Registratie) {
       : reg.velden!.filter((v) => !vanKwaliteit(v) && v.verplicht && !v.waarde).length + (reg.grondstoffen ?? []).filter((g) => g.verplicht && !g.gebruik).length;
     opslaan.disabled = klaar === 0 || half > 0;
     afronden.disabled = !magAfronden || reg.velden!.some(v => !vanKwaliteit(v) && v.verplicht && !v.waarde) || (reg.grondstoffen ?? []).some(g => g.verplicht && !g.gebruik)
-      || teBevestigen > 0 || reg.status !== "open";
+      || teBevestigen > 0 || nogKiezen > 0 || reg.status !== "open";
     vrijgeven.disabled = !magBeslissen || reg.velden!.some(v => vanKwaliteit(v) && v.verplicht && !v.waarde) || !keuringOpen;
     hint.textContent = isKwaliteit
       ? (half > 0 ? "Vul een geldig getal in" :
@@ -250,6 +274,7 @@ function teken(reg: Registratie) {
       klaar > 0 ? `${klaar} ${klaar === 1 ? "invoer" : "invoeren"} klaar om op te slaan${ontbreekt > 0 ? "; de stap afronden kan als alle verplichte velden zijn opgeslagen" : ""}` :
       ontbreekt > 0 ? `Nog ${ontbreekt} ${ontbreekt === 1 ? "veld" : "velden"} in te vullen; daarna kun je de stap afronden` :
       teBevestigen > 0 && reg.status === "open" ? `Nog ${teBevestigen} ${teBevestigen === 1 ? "instructie" : "instructies"} te bevestigen; daarna kun je de stap afronden` :
+      nogKiezen > 0 && reg.status === "open" ? `Kies nog ${nogKiezen === 1 ? "een middel" : `middelen voor ${nogKiezen} vereisten`}; daarna kun je de stap afronden` :
       reg.status === "open" ? "Alle velden zijn ingevuld" : "";
   };
 
@@ -518,6 +543,8 @@ function teken(reg: Registratie) {
       h("div", { class: "kop-rechts" }, statusLabel, keuringLabel,
         h("button", { class: "knop knop-klein", onclick: () => etiketPrinten(reg.batchnummer ?? reg.lotnummer!, reg.niveau === "batch" ? "batch" : "lot") }, "Etiket printen")),
     ),
+    middelkeuze.length ? h("h2", { class: "tussenkop-invoer" }, "Middelen") : null,
+    middelkeuze.length ? h("div", { class: "formulier" }, middelkeuze.map(equipmentRow)) : null,
     instructies.length ? h("h2", { class: "tussenkop-invoer" }, "Instructies") : null,
     instructies.length ? h("div", { class: "instructies" }, instructies.map(instructieRij)) : null,
     h("div", { class: "formulier" }, velden),

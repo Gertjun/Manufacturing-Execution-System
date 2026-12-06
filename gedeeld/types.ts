@@ -47,6 +47,10 @@ export interface Stap {
   grondstoffen?: { code: string; naam: string; eenheid: string | null; verplicht: boolean }[];
 }
 
+/** Middelenvereiste van een lotstap met keuze (D151). reden: waarom een kandidaat nu niet kan (class, area, capacity, capacity_unknown, blocked, in_use). */
+export interface EquipmentChoice { eis: string; omschrijving: string; aantal: number; gekozen: string[]; wacht?: boolean;
+  kandidaten: { middel: string; naam: string; reden: string | null }[] }
+
 /** Receptmaat van een grondstof: het materiaal (met revisie) en de voorgeschreven hoeveelheid (D149). */
 export interface RecipeMeasure { materiaal: string; naam: string; revisie: number; hoeveelheid: number | null; eenheid: string }
 
@@ -161,6 +165,8 @@ export interface Registratie {
     middelen?: { eis: string; middel: string; status: string }[];
     /** De ploegleider houdt de batch vast: geen nieuwe stap (#121/U3). */
     vastgehouden?: boolean;
+    /** Lotstap: per middelenvereiste de gekozen middelen en de kandidaten (D151). */
+    middelkeuze?: EquipmentChoice[];
     /** Materialen van deze receptfase (D149). */
     materialen?: { code: string; materiaal: string; naam: string; revisie: number; richting: "input" | "output";
       hoeveelheid: number | null; eenheid: string; grondstof: string | null }[] } | null;

@@ -101,7 +101,35 @@ try {
       /Nog niet bevestigd: instructie I-ETIKET/.test(await refusal("SELECT rond_stap_af($1,$2,$3)", [reg, ctx.op, ctx.pc])));
     await db.query(`INSERT INTO lot_contract_instruction_confirmation(id,registration_id,instruction_code,element_code,shown_text,confirmed_by,operator_id,pc_id)
       SELECT gen_random_uuid(),$1,code,element_code,text,$2,$3,$4 FROM lot_contract_step_instructions($1) WHERE code='I-ETIKET'`, [reg, ctx.gebruiker, ctx.op, ctx.pc]);
-    check("Met de bevestiging kan de lotstap worden afgerond", (await refusal("SELECT rond_stap_af($1,$2,$3)", [reg, ctx.op, ctx.pc])) === "");
+    // D151: verpakken vraagt een verpakkingslijn die de operator kiest.
+    check("Afronden zonder gekozen middel wordt geweigerd",
+      /Nog geen middel gekozen: LIJN/.test(await refusal("SELECT rond_stap_af($1,$2,$3)", [reg, ctx.op, ctx.pc])));
+    const problem = async (code) => (await db.query(`SELECT lot_contract_equipment_problem($1,'LIJN',(SELECT id FROM equipment WHERE code=$2)) AS p`, [reg, code])).rows[0].p;
+    check("Een menger is geen verpakkingslijn", (await problem("M-01")) === "class");
+    check("Een vrije verpakkingslijn kan worden gekozen", (await problem("V-02")) === null);
+    await db.query("SAVEPOINT blokkade");
+    await db.query("SET LOCAL session_replication_role = replica");
+    await db.query(`INSERT INTO equipment_status_history(equipment_id,revision,status,reason,created_by)
+      SELECT id,coalesce((SELECT max(revision) FROM equipment_status_history h WHERE h.equipment_id=e.id),0)+1,'blocked','fictief',$1
+        FROM equipment e WHERE code='V-02'`, [ctx.gebruiker]);
+    await db.query("SET LOCAL session_replication_role = origin");
+    check("Een geblokkeerde lijn kan niet worden gekozen", (await problem("V-02")) === "blocked");
+    await db.query("ROLLBACK TO SAVEPOINT blokkade");
+    const options = (await db.query("SELECT lot_contract_equipment_options($1) AS o", [reg])).rows[0].o;
+    check("De keuzelijst toont de drie verpakkingslijnen", options.length === 1 && options[0].candidates.length === 3, JSON.stringify(options));
+    await db.query(`INSERT INTO lot_contract_equipment_use(id,registration_id,requirement_code,equipment_id,selected_by,operator_id,pc_id)
+      SELECT gen_random_uuid(),$1,'LIJN',id,$2,$3,$4 FROM equipment WHERE code='V-01'`, [reg, ctx.gebruiker, ctx.op, ctx.pc]);
+    await db.query("SAVEPOINT afhankelijkheid");
+    await db.query("SET LOCAL session_replication_role = replica");
+    const [deps] = (await db.query(`INSERT INTO recipe_dependency(recipe_version_id,predecessor_id,successor_id)
+      SELECT d.recipe_version_id,d.successor_id,d.predecessor_id FROM recipe_dependency d
+       WHERE d.recipe_version_id=(SELECT recipe_version_id FROM lot_contract_snapshot WHERE lot_id=$1)
+      RETURNING recipe_version_id`, [ctx.lot])).rows;
+    await db.query("SET LOCAL session_replication_role = origin");
+    const order = (await db.query("SELECT code FROM recipe_lot_contract_blockers($1)", [deps?.recipe_version_id])).rows.map((x) => x.code);
+    check("Een afhankelijkheid tegen de receptvolgorde in blokkeert de vrijgave", order.includes("lot_dependency_order"), order.join(","));
+    await db.query("ROLLBACK TO SAVEPOINT afhankelijkheid");
+    check("Met de bevestiging en de gekozen lijn kan de lotstap worden afgerond", (await refusal("SELECT rond_stap_af($1,$2,$3)", [reg, ctx.op, ctx.pc])) === "");
     await db.query("SELECT rond_stap_af($1,$2,$3)", [reg, ctx.op, ctx.pc]);
   } finally {
     await db.query("ROLLBACK");
@@ -135,6 +163,16 @@ try {
   check("Het invoerscherm toont de receptfase", screenText.includes("Receptfase PS17"));
   check("De geschaalde gewichtsgrens staat op het scherm", /1[.]?140/.test(screenText) && /1[.]?320/.test(screenText), screenText.slice(0, 600));
   await shot("02-lotstap");
+
+  console.log("\nInvoerscherm: gekozen verpakkingslijn bij verpakken (D151)");
+  const [packed] = await q(`SELECT r.id, e.code FROM fabriek.lot_contract_equipment_use u JOIN fabriek.stapregistratie r ON r.id = u.registration_id
+      JOIN fabriek.equipment e ON e.id = u.equipment_id ORDER BY r.gestart_op LIMIT 1`);
+  check("De testdata bevat verpakken met een gekozen lijn", !!packed);
+  await page.goto(`${BASIS}/invoer/#/reg/${packed.id}`);
+  await page.getByRole("heading", { name: "Middelen" }).waitFor();
+  const lineRow = await page.locator(".veld").filter({ hasText: "LIJN Verpakkingslijn" }).innerText();
+  check("Het invoerscherm toont de gekozen lijn", lineRow.includes(packed.code), lineRow);
+  await shot("03-verpakken");
 } catch (e) {
   console.log("  AFGEBROKEN", e.message);
   await shot("fout").catch(() => {});

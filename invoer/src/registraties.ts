@@ -249,6 +249,28 @@ export async function bevestigInstructie(reg: Registratie, code: string) {
   return reg;
 }
 
+/** D151: middel kiezen voor een lotstap; gaat via de wachtrij, de server toetst bij versturen opnieuw. */
+export async function chooseEquipment(reg: Registratie, eis: string, middel: string) {
+  const origineel = reg;
+  reg = structuredClone(reg);
+  const token = sessie.token;
+  const keuze = reg.control_recipe?.middelkeuze?.find((k) => k.eis === eis);
+  if (!keuze) throw new Error("Onbekende middelenvereiste");
+  keuze.gekozen = [...keuze.gekozen, middel];
+  keuze.kandidaten = keuze.kandidaten.filter((k) => k.middel !== middel);
+  keuze.wacht = true;
+  reg.lokaal = true;
+  await voegToe({
+    omschrijving: `${reg.stapcode} ${reg.batchnummer ?? reg.lotnummer}: middel ${middel} gekozen`,
+    methode: "POST",
+    pad: `/registraties/${reg.id}/middelen`,
+    body: { id: nieuwId(), eis, middel },
+    registratieId: reg.id,
+  }, { registratie: reg }, token);
+  Object.assign(origineel, reg);
+  return reg;
+}
+
 export async function rondAf(reg: Registratie) {
   const origineel = reg;
   reg = structuredClone(reg);

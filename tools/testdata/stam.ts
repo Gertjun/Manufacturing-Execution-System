@@ -8,6 +8,7 @@ export interface Stam {
   eenheid: Map<string, string>; // symbool -> catalogus-id
   hal: string; // gebied (hiërarchie)
   menger: { klasse: string; capaciteit: string; middelen: string[] };
+  verpakker: { klasse: string }; // D151: verpakkingslijnen voor de lotstap verpakken
   referentie: { middelen: string[] }; // REF-MIX-1 en REF-MIX-2
 }
 
@@ -64,6 +65,13 @@ export async function maakStam(k: Kern, beginSim: Date): Promise<Stam> {
     middelen.push(e);
   }
 
+  // D151: drie fictieve verpakkingslijnen; de operator kiest er een bij de lotstap verpakken.
+  const verpakker = await id("INSERT INTO fabriek.equipment_class (code, name) VALUES ('VERPAKKER', 'Verpakkingslijn') RETURNING id");
+  for (let i = 1; i <= 3; i++) {
+    const e = await id("INSERT INTO fabriek.equipment (code, name, hierarchy_id) VALUES ($1, $2, $3) RETURNING id", [`V-0${i}`, `Verpakkingslijn ${i}`, hal]);
+    await q("INSERT INTO fabriek.equipment_class_assignment (equipment_id, equipment_class_id) VALUES ($1, $2)", [e, verpakker]);
+  }
+
   // Referentieset (TESTDATA.md §4): product REF-PRD met een korte route en de mengers REF-MIX-1 en REF-MIX-2.
   const ref = await id("INSERT INTO fabriek.product (code, naam) VALUES ('REF-PRD', 'Referentieproduct') RETURNING id");
   await q(`INSERT INTO fabriek.product_stap (product_id, processtap_id, plek)
@@ -91,5 +99,5 @@ export async function maakStam(k: Kern, beginSim: Date): Promise<Stam> {
   await q("INSERT INTO fabriek.qualification (code, description) VALUES ('scn-herhaling', 'Fictief: periodieke herhalingstraining') ON CONFLICT DO NOTHING");
   await q("INSERT INTO fabriek.personnel_qualification (user_id, qualification_code, valid_from, valid_until) VALUES ($1, 'scn-herhaling', $2, $3)",
     [gebruiker.get("mes.operator.g"), new Date(beginSim.getTime() - 30 * 86400e3), new Date(beginSim.getTime() + 97 * 86400e3)]);
-  return { gebruiker, operators: OPERATORS, eenheid, hal, menger: { klasse, capaciteit, middelen }, referentie: { middelen: refMiddelen } };
+  return { gebruiker, operators: OPERATORS, eenheid, hal, menger: { klasse, capaciteit, middelen }, verpakker: { klasse: verpakker }, referentie: { middelen: refMiddelen } };
 }

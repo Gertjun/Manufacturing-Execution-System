@@ -109,7 +109,7 @@ export function controleerOfflineActie(actie: NieuweActie, context?: Context): v
     product = reg.product;
     if (actie.pad === "/lots") vereisten.push("execution.lot.create");
     else if (actie.pad === "/registraties" && context?.startRecht) vereisten.push(context.startRecht);
-    else if (actie.pad.endsWith("/grondstoffen") || actie.pad.endsWith("/instructies")) vereisten.push("execution.record");
+    else if (actie.pad.endsWith("/grondstoffen") || actie.pad.endsWith("/instructies") || actie.pad.endsWith("/middelen")) vereisten.push("execution.record");
     else if (actie.pad.endsWith("/afronden")) vereisten.push("execution.complete");
     else if (actie.pad.endsWith("/waarden")) {
       const waarden = (actie.body as { waarden?: { veldcode: string }[] } | undefined)?.waarden;

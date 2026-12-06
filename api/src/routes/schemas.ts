@@ -138,6 +138,10 @@ export const RegistratieDetail = Type.Intersect([
       middelen: Type.Optional(Type.Array(Type.Object({ eis: Type.String(), middel: Type.String(), status: Type.String() }),
         { description: "Toegewezen middelen voor deze receptfase met actuele status (#121/U2)" })),
       vastgehouden: Type.Optional(Type.Boolean({ description: "De ploegleider houdt de batch vast; geen nieuwe stap (#121/U3)" })),
+      middelkeuze: Type.Optional(Type.Array(Type.Object({
+        eis: Type.String(), omschrijving: Type.String(), aantal: Type.Integer(), gekozen: Type.Array(Type.String()),
+        kandidaten: Type.Array(Type.Object({ middel: Type.String(), naam: Type.String(), reden: Type.Union([Type.String(), Type.Null()]) })),
+      }), { description: "Lotstap: per middelenvereiste de gekozen middelen en de kandidaten met de reden waarom ze niet kunnen (D151)" })),
       materialen: Type.Optional(Type.Array(Type.Object({
         code: Type.String(), materiaal: Type.String(), naam: Type.String(), revisie: Type.Integer(),
         richting: Type.Union([Type.Literal("input"), Type.Literal("output")]), hoeveelheid: OptGetal, eenheid: Type.String(),

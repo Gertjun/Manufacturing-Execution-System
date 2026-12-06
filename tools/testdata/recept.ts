@@ -106,15 +106,21 @@ async function vulVersie(k: Kern, stam: Stam, product: string, versie: string, i
     const lotUp = await element(root, "unit_procedure", "UP-LOT", "Lot maken", 2);
     const lotOp = await element(lotUp, "operation", "OP-LOT", "Lot bewerken");
     let vorming = "";
+    const lotfasen: Record<string, string> = {};
     for (const [i, s] of lotstappen.entries()) {
       const fase = await element(lotOp, "phase", s.code, s.naam, i + 1);
       const binding = (await post("/execution-bindings/steps", { procedural_element_id: fase, processtap_id: s.id })).id as string;
+      lotfasen[s.code] = fase;
       if (!i) vorming = binding;
       // D148: werkinstructie en kwalificatie in lotfasen (fictief): wegen bij vorming, etiket controleren bij verpakken.
       if (!i) await post("/requirements/personnel-requirements", { procedural_element_id: fase, code: "WEGER-LOT",
         qualification_code: "weegtraining", required_count: 1 });
       if (s.code === "PS18") await post("/requirements/instructions", { procedural_element_id: fase, code: "I-ETIKET", position: 1,
         instruction_text: "Controleer dat het etiket het juiste lotnummer draagt", confirmation_required: true });
+      // D151: verpakken vraagt een verpakkingslijn; de operator kiest er een bij de start.
+      if (s.code === "PS18") await post("/requirements/linked-equipment-requirements", { procedural_element_id: fase, code: "LIJN",
+        equipment_class_id: stam.verpakker.klasse, description: "Verpakkingslijn", required_count: 1, minimum_capacity: null,
+        capacity_property_definition_id: null });
       for (const f of lotvelden.filter((f: any) => f.stap === s.id && stam.eenheid.has(f.eenheid))) {
         const par = (await post("/content/parameters", {
           procedural_element_id: fase, code: f.code.replace(/\W/g, "_"), name: f.code, data_type: "decimal", unit: f.eenheid,
@@ -138,6 +144,8 @@ async function vulVersie(k: Kern, stam: Stam, product: string, versie: string, i
       }
     }
     await put("/requirements/lot-formation", { step_binding_id: vorming });
+    // D151: verpakken (PS18) mag pas na de vorming (PS16); volgt de receptvolgorde.
+    if (lotfasen.PS16 && lotfasen.PS18) await post("/procedure/dependencies", { predecessor_id: lotfasen.PS16, successor_id: lotfasen.PS18 });
   }
   await post("/requirements/instructions", { procedural_element_id: eerste, code: "I-LEEG", position: 1,
     instruction_text: instructie, confirmation_required: true });

@@ -1,7 +1,7 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- Lotstap toont haar bevroren instructies (D148).
+-- Lotstap toont haar bevroren instructies (D148) en de middelenkeuze (D151).
 -- control_recipe_registration: ook voor een lotregistratie met bevroren lotcontract (D148).
 -- Project immutable batch application identity using the same evidence as attempt history.
 -- The captured registration snapshot can differ from the snapshot requested at start.
@@ -25,7 +25,11 @@ AS $function$
                  FROM lot_contract_step_instructions(p_reg) i
                  LEFT JOIN lot_contract_instruction_confirmation k ON k.registration_id=p_reg AND k.instruction_code=i.code
                  LEFT JOIN gebruiker g ON g.id=k.confirmed_by LEFT JOIN operator o ON o.id=k.operator_id),'[]'::jsonb),
-        'equipment','[]'::jsonb,'held',false)
+        'equipment',coalesce((SELECT jsonb_agg(jsonb_build_object('requirement_code',u.requirement_code,'equipment_code',e.code,
+                 'status',coalesce((SELECT h.status FROM equipment_status_history h WHERE h.equipment_id=e.id ORDER BY h.revision DESC LIMIT 1),'available'))
+                 ORDER BY u.requirement_code,e.code)
+                 FROM lot_contract_equipment_use u JOIN equipment e ON e.id=u.equipment_id WHERE u.registration_id=p_reg),'[]'::jsonb),
+        'equipment_options',lot_contract_equipment_options(p_reg),'held',false)
       FROM lot_contract_attempt t JOIN lot_contract_application a ON a.id=t.application_id
       JOIN lot n ON n.id=a.lot_id JOIN recipe_procedural_element e ON e.id=a.recipe_occurrence_id
      WHERE t.registration_id=p_reg

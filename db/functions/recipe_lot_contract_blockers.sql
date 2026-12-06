@@ -40,6 +40,13 @@ LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
     FROM recipe_material_requirement m JOIN phases ph ON ph.procedural_element_id=m.procedural_element_id AND ph.execution_level='lot'
     WHERE m.recipe_version_id=p_version AND m.scaling<>'fixed'
     UNION ALL
+    -- D151: een afhankelijkheid met een lotfase volgt de receptvolgorde; de lotroute loopt in die volgorde.
+    SELECT 'lot_dependency_order',d.id,'Afhankelijkheid tegen de receptvolgorde in bij een lotfase'
+    FROM recipe_dependency d JOIN phases a ON a.procedural_element_id=d.predecessor_id
+    JOIN phases b ON b.procedural_element_id=d.successor_id
+    WHERE d.recipe_version_id=p_version AND 'lot' IN (a.execution_level,b.execution_level)
+      AND (a.positions>=b.positions OR (a.execution_level='lot' AND b.execution_level='batch'))
+    UNION ALL
     SELECT 'lot_parameter_scale_invalid',s.id,'Lotgrondslag, norm of meetbron is ongeldig'
     FROM scales s JOIN recipe_parameter p ON p.id=s.parameter_id
     LEFT JOIN phases target ON target.procedural_element_id=p.procedural_element_id
