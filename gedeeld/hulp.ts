@@ -25,14 +25,14 @@ const zonderVerbinding: HulpDeel = {
   ],
 };
 
-const RECEPT_EN_MIDDELEN = "Bij \"Recept: …\" vul je ook de gebruikte hoeveelheid in. Bij Middelen: kies het middel en druk op Kiezen.";
+const RECIPE_EQUIPMENT_HINT = "Bij \"Recept: …\" vul je ook de gebruikte hoeveelheid in. Bij Middelen: kies het middel en druk op Kiezen.";
 
 const stapDoen: HulpDeel = {
   kop: "Een stap doen",
   punten: [
     "Kies bij Stappen jouw stap: bovenaan wat bezig is (van de vorige ploeg: Afmaken), daaronder wat klaar is om te starten.",
     "Druk bij de batch op Start. Vul de waarden en de partijnummers van de grondstoffen in. Tijdens het typen zie je of een waarde buiten tolerantie (oranje) of buiten grens (rood) valt.",
-    RECEPT_EN_MIDDELEN,
+    RECIPE_EQUIPMENT_HINT,
     "Druk op Opslaan, en als alles is ingevuld op Stap afronden. Een opgeslagen waarde wijzigt alleen de ploegleider (correctie).",
     "\"Herbewerking\": de batch doet deze stap opnieuw; start hem zoals altijd.",
     "\"Wacht op Kwaliteit\": Kwaliteit meet nog iets; de batch gaat pas verder na de vrijgave.",
@@ -81,7 +81,7 @@ const HULP: Partial<Record<Rol, Hulp>> = {
       },
       // Blokkade melden staat voor de ploegleider al bij zijn eigen taken; receptmaat en Middelen staan op het
       // operatorblad (anders past dit blad niet meer op één A4).
-      { kop: stapDoen.kop, punten: stapDoen.punten.filter((p) => p !== RECEPT_EN_MIDDELEN).slice(0, -1) }, eersteEnLot, scannenEnMeer,
+      { kop: stapDoen.kop, punten: stapDoen.punten.filter((p) => p !== RECIPE_EQUIPMENT_HINT).slice(0, -1) }, eersteEnLot, scannenEnMeer,
       // Zonder de laatste twee punten: die staan voor de ploegleider al bij Wachtrij en Corrigeren.
       { kop: zonderVerbinding.kop, punten: zonderVerbinding.punten.slice(0, 2) },
     ],
