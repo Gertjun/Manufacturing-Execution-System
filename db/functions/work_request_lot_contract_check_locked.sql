@@ -1,7 +1,7 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
-CREATE FUNCTION work_request_lot_contract_check_locked(p_request uuid,p_transition_evidence uuid,p_before timestamptz)
+CREATE FUNCTION work_request_lot_contract_check_locked(p_request uuid,p_before timestamptz)
 RETURNS jsonb LANGUAGE plpgsql VOLATILE SET search_path=pg_catalog,fabriek,pg_temp AS $$
 DECLARE actor uuid; request work_request%ROWTYPE; product uuid;
 BEGIN
@@ -20,9 +20,5 @@ BEGIN
     PERFORM 1 FROM batch WHERE id IN (SELECT batch_id FROM job_order WHERE work_request_id=p_request)
         ORDER BY id FOR UPDATE;
     PERFORM 1 FROM job_order WHERE work_request_id=p_request ORDER BY id FOR UPDATE;
-    RETURN work_request_lot_contract_preview(p_request,p_transition_evidence,p_before);
+    RETURN work_request_lot_contract_preview(p_request,p_before);
 END $$;
-
-COMMENT ON FUNCTION work_request_lot_contract_check_locked(uuid,uuid,timestamptz) IS
-'Owner-only scoped recheck using 0213 work request, batch, then job locks. Performs no lot or attempt writes and grants no formation authorization.';
-REVOKE ALL ON FUNCTION work_request_lot_contract_check_locked(uuid,uuid,timestamptz) FROM PUBLIC;

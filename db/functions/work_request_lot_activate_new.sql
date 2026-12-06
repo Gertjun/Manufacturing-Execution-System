@@ -1,7 +1,7 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
-CREATE FUNCTION work_request_lot_activate_new() RETURNS trigger
+CREATE OR REPLACE FUNCTION work_request_lot_activate_new() RETURNS trigger
 LANGUAGE plpgsql SET search_path=pg_catalog,fabriek,pg_temp AS $$
 BEGIN
     -- Before cutover, existing planning clients can still create work on
@@ -17,4 +17,4 @@ BEGIN
     RETURN NEW;
 END $$;
 
-REVOKE ALL ON FUNCTION work_request_lot_activate_new(),work_request_lot_activate_transition(uuid,uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION work_request_lot_activate_new() FROM PUBLIC;

@@ -1,7 +1,8 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
-CREATE FUNCTION work_request_lot_transition_sources(p_request uuid)
+-- Deelnemers en bronrevisies van het work request op het moment van vormen (was work_request_lot_transition_sources).
+CREATE FUNCTION work_request_lot_contract_sources(p_request uuid)
 RETURNS jsonb LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
     SELECT jsonb_build_object('request_id',w.id,'request_change_no',w.change_no,
         'original_release_id',w.norm_recipe_release_id,'product_id',o.product_id,
@@ -20,6 +21,4 @@ RETURNS jsonb LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS 
       FROM work_request w JOIN production_order o ON o.id=w.production_order_id WHERE w.id=p_request
 $$;
 
-REVOKE ALL ON FUNCTION work_request_lot_transition_sources(uuid),
-    work_request_lot_transition_permitted(uuid,text,uuid),
-    work_request_lot_transition_confirm(uuid,uuid,uuid,jsonb,text,text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION work_request_lot_contract_sources(uuid) FROM PUBLIC;

@@ -28,6 +28,7 @@ MIGRATIONS = ROOT / "db/migraties"
 FIRST_CLEAN_MIGRATION = 242  # 0241 consolidates all text-patched functions
 HEADER = "-- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.\n-- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.\n\n"
 CREATE = re.compile(r"\bCREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+(?:fabriek\.)?([a-z_][a-z0-9_]*)\s*\(", re.I)
+DROP = re.compile(r"^DROP\s+FUNCTION\s+(?:IF\s+EXISTS\s+)?(?:fabriek\.)?([a-z_][a-z0-9_]*)\s*\(", re.I)
 DOLLAR = re.compile(r"\$([A-Za-z_][A-Za-z0-9_]*)?\$")
 FOLLOW = re.compile(r"^(?:ALTER\s+FUNCTION|COMMENT\s+ON\s+FUNCTION|GRANT\s+[^;]*?\s+ON\s+FUNCTION|REVOKE\s+[^;]*?\s+ON\s+FUNCTION)\s+[^;]*?(?:fabriek\.)?([a-z_][a-z0-9_]*)\s*\(", re.I | re.S)
 
@@ -123,7 +124,7 @@ def signature(args):
 
 def collect(sql):
     """name -> {"defs": {argkey: text}, "follow": [text]} from the last definitions."""
-    functions = {}
+    functions, dropped = {}, set()
     for s, e in statements(sql):
         text = sql[s:e].strip()
         clean = strip_noise(text).strip()
@@ -142,9 +143,35 @@ def collect(sql):
             entry["defs"].pop(key, None)  # keep statement order: the latest definition goes last
             entry["defs"][key] = text  # rights and comments survive CREATE OR REPLACE, so follow-ups stay
             continue
+        d = DROP.match(clean)
+        if d:
+            # A DROP FUNCTION removes that signature and the follow-ups that only name it.
+            name = d.group(1).lower()
+            depth, j = 0, d.end() - 1
+            while True:
+                if clean[j] == "(": depth += 1
+                elif clean[j] == ")":
+                    depth -= 1
+                    if depth == 0: break
+                j += 1
+            key = signature(clean[d.end():j])
+            entry = functions.get(name)
+            if entry:
+                entry["defs"].pop(key, None)
+                pattern = re.compile(r"(?:fabriek\.)?" + name + r"\s*\(([^()]*(?:\([^()]*\)[^()]*)*)\)", re.I)
+                entry["follow"] = [x for x in entry["follow"]
+                                   if any(signature(m.group(1)) != key for m in pattern.finditer(strip_noise(x)))]
+                if not entry["defs"]:
+                    functions.pop(name)
+                    dropped.add(name)
+            continue
         f = FOLLOW.match(clean)
         if f and f.group(1).lower() in functions and text not in functions[f.group(1).lower()]["follow"]:
             functions[f.group(1).lower()]["follow"].append(text)
+    # Follow-ups of a remaining function that also name a dropped function describe an earlier state.
+    for entry in functions.values():
+        entry["follow"] = [x for x in entry["follow"] if not any(
+            re.search(r"(?:fabriek\.)?\b" + n + r"\s*\(", strip_noise(x), re.I) for n in dropped)]
     return functions
 
 

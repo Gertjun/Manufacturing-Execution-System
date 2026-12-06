@@ -2,9 +2,9 @@
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
 -- Atomaire vorming met bevroren lotgrenzen (D148).
-CREATE OR REPLACE FUNCTION work_request_form_lot_contract(
+CREATE FUNCTION work_request_form_lot_contract(
     p_lot uuid,p_request uuid,p_lot_number text,p_reason text,p_password text,
-    p_pc uuid,p_operator uuid,p_registration uuid,p_transition_evidence uuid,p_cutoff timestamptz)
+    p_pc uuid,p_operator uuid,p_registration uuid,p_cutoff timestamptz)
 RETURNS jsonb LANGUAGE plpgsql SET search_path=pg_catalog,fabriek,pg_temp AS $$
 DECLARE
     actor uuid;
@@ -61,7 +61,6 @@ BEGIN
             WHERE snapshot.lot_id=p_lot AND snapshot.work_request_id=p_request
               AND l.lot_id=p_lot AND l.work_request_id=p_request AND l.formed_by=actor
               AND n.lotnummer=p_lot_number AND a.id=p_registration AND a.pc_id=p_pc AND a.operator_id=p_operator
-              AND snapshot.transition_evidence_id IS NOT DISTINCT FROM p_transition_evidence
               AND snapshot.measurement_cutoff=p_cutoff AND t.attempt_no=1
               AND f.recipe_binding_id=snapshot.formation_binding_id
               AND snapshot.evidence->>'formation_request_reason' IS NOT DISTINCT FROM requested_reason
@@ -81,10 +80,8 @@ BEGIN
     PERFORM 1 FROM master_recipe m WHERE m.id IN (
         SELECT r.master_recipe_id FROM recipe_release r WHERE r.id=request.norm_recipe_release_id
             OR r.id IN (SELECT j.recipe_release_id FROM job_order j WHERE j.work_request_id=p_request)
-            OR r.id=(SELECT e.selected_release_id FROM work_request_lot_transition_evidence e
-                     WHERE e.id=p_transition_evidence AND e.work_request_id=p_request)
     ) ORDER BY m.id FOR UPDATE;
-    projection:=work_request_lot_contract_candidate_locked(p_request,p_transition_evidence,p_cutoff);
+    projection:=work_request_lot_contract_candidate_locked(p_request,p_cutoff);
     IF projection->>'status' IS DISTINCT FROM 'projected'
        OR projection->'blockers' IS DISTINCT FROM '[]'::jsonb THEN
         RAISE EXCEPTION 'Lotcontract geblokkeerd: %',projection->'blockers' USING ERRCODE='55000';
@@ -118,8 +115,8 @@ BEGIN
     -- actual projected contract after the master recipe and step locks.
     SELECT * INTO activation FROM work_request_lot_activation WHERE work_request_id=p_request;
     IF FOUND THEN
-        IF (activation.original_release_id,activation.selected_release_id,activation.transition_evidence_id)
-           IS DISTINCT FROM (request.norm_recipe_release_id,selected_release,p_transition_evidence) THEN
+        IF (activation.original_release_id,activation.selected_release_id)
+           IS DISTINCT FROM (request.norm_recipe_release_id,selected_release) THEN
             RAISE EXCEPTION 'Lotactivering wijkt af van het definitieve contract' USING ERRCODE='55000';
         END IF;
         PERFORM lot_contract_formation_execution_check(contract);
@@ -173,17 +170,11 @@ BEGIN
     VALUES (p_registration,formation_step,p_lot,1,p_pc,p_operator);
     PERFORM set_config('fabriek.maak_lot','uit',true);
     INSERT INTO lot_contract_snapshot(lot_id,work_request_id,original_release_id,selected_release_id,recipe_version_id,
-        review_round_id,transition_evidence_id,formation_binding_id,formation_registration_id,measurement_cutoff,evidence)
+        review_round_id,formation_binding_id,formation_registration_id,measurement_cutoff,evidence)
     VALUES (p_lot,p_request,request.norm_recipe_release_id,selected_release,selected_version,
-        (contract->>'review_round_id')::uuid,p_transition_evidence,formation_binding,p_registration,p_cutoff,
+        (contract->>'review_round_id')::uuid,formation_binding,p_registration,p_cutoff,
         projection||jsonb_build_object('formation_request_reason',requested_reason));
     PERFORM lot_contract_application_capture(p_lot);
     PERFORM lot_contract_formation_attempt_capture(p_lot);
     RETURN jsonb_build_object('status','formed','lot_id',p_lot,'batch_count',batch_count,'deviation',batch_count<>nominal_count);
 END $$;
-
-COMMENT ON FUNCTION work_request_form_lot_contract(uuid,uuid,text,text,text,uuid,uuid,uuid,uuid,timestamptz) IS
-'Atomic internal writer for an explicit frozen lot contract. Runtime exposure requires enforcement of the exact released application requirements and limits.';
-REVOKE ALL ON FUNCTION work_request_form_lot_contract(uuid,uuid,text,text,text,uuid,uuid,uuid,uuid,timestamptz) FROM PUBLIC;
-COMMENT ON FUNCTION work_request_form_lot_contract(uuid,uuid,text,text,text,uuid,uuid,uuid,uuid,timestamptz) IS
-'Atomic internal writer for an explicit frozen lot contract (D148): applied lot limits are enforced at execution.';

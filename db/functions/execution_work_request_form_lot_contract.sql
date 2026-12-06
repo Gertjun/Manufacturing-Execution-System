@@ -1,7 +1,7 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
-CREATE FUNCTION execution_work_request_form_lot_contract(
+CREATE OR REPLACE FUNCTION execution_work_request_form_lot_contract(
     p_lot uuid,p_request uuid,p_lot_number text,p_reason text,p_password text,
     p_pc uuid,p_operator uuid,p_registration uuid)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
@@ -31,14 +31,14 @@ BEGIN
     END IF;
     SELECT * INTO snapshot FROM lot_contract_snapshot WHERE work_request_id=p_request;
     IF FOUND THEN
-        IF (snapshot.original_release_id,snapshot.selected_release_id,snapshot.transition_evidence_id)
-           IS DISTINCT FROM (activation.original_release_id,activation.selected_release_id,activation.transition_evidence_id) THEN
+        IF (snapshot.original_release_id,snapshot.selected_release_id)
+           IS DISTINCT FROM (activation.original_release_id,activation.selected_release_id) THEN
             RAISE EXCEPTION 'Lotactivering wijkt af van het gevormde contract' USING ERRCODE='55000';
         END IF;
         cutoff:=snapshot.measurement_cutoff;
     ELSE
         cutoff:=statement_timestamp();
-        candidate:=work_request_lot_contract_candidate_locked(p_request,activation.transition_evidence_id,cutoff);
+        candidate:=work_request_lot_contract_candidate_locked(p_request,cutoff);
         IF candidate->>'status' IS DISTINCT FROM 'projected'
            OR candidate->'candidate'->>'selected_release_id' IS DISTINCT FROM activation.selected_release_id::text THEN
             RAISE EXCEPTION 'Lotactivering of contractkandidaat is geblokkeerd' USING ERRCODE='55000';
@@ -46,7 +46,7 @@ BEGIN
         PERFORM lot_contract_formation_execution_check(candidate->'candidate');
     END IF;
     RETURN work_request_form_lot_contract(p_lot,p_request,p_lot_number,p_reason,p_password,
-        p_pc,p_operator,p_registration,activation.transition_evidence_id,cutoff);
+        p_pc,p_operator,p_registration,cutoff);
 END $$;
 
 COMMENT ON FUNCTION execution_work_request_form_lot_contract(uuid,uuid,text,text,text,uuid,uuid,uuid) IS

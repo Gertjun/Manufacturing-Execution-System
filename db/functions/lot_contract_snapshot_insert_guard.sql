@@ -1,7 +1,7 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
-CREATE FUNCTION lot_contract_snapshot_insert_guard()
+CREATE OR REPLACE FUNCTION lot_contract_snapshot_insert_guard()
 RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,fabriek,pg_temp AS $$
 DECLARE contract jsonb:=NEW.evidence->'candidate'; sources jsonb; formation jsonb;
     parent lot_control_recipe%ROWTYPE; request work_request%ROWTYPE; binding recipe_step_binding%ROWTYPE;
@@ -25,10 +25,10 @@ BEGIN
         RAISE EXCEPTION 'Onvolledig lotcontract' USING ERRCODE='23514';
     END IF;
     IF ROW(contract->>'request_id',contract->>'original_release_id',contract->>'selected_release_id',
-           contract->>'recipe_version_id',contract->>'review_round_id',contract->>'transition_evidence_id',
+           contract->>'recipe_version_id',contract->>'review_round_id',
            formation->>'step_binding_id',(contract->>'measurement_cutoff')::timestamptz)
        IS DISTINCT FROM ROW(NEW.work_request_id::text,NEW.original_release_id::text,NEW.selected_release_id::text,
-           NEW.recipe_version_id::text,NEW.review_round_id::text,NEW.transition_evidence_id::text,
+           NEW.recipe_version_id::text,NEW.review_round_id::text,
            NEW.formation_binding_id::text,NEW.measurement_cutoff) THEN
         RAISE EXCEPTION 'Lotcontractidentiteit wijkt af' USING ERRCODE='23514';
     END IF;
@@ -59,14 +59,6 @@ BEGIN
                       AND a.lot_id=NEW.lot_id AND a.batch_id IS NULL
                       AND a.processtap_id=binding.processtap_id AND a.poging=1) THEN
         RAISE EXCEPTION 'Lotcontract heeft geen exacte vormingsregistratie' USING ERRCODE='23514';
-    END IF;
-    IF NEW.transition_evidence_id IS NOT NULL AND NOT EXISTS (
-        SELECT 1 FROM work_request_lot_transition_evidence e
-        WHERE (e.id,e.work_request_id,e.original_release_id,e.selected_release_id,e.selected_review_round_id)
-            =(NEW.transition_evidence_id,NEW.work_request_id,NEW.original_release_id,NEW.selected_release_id,NEW.review_round_id)
-          AND e.source_evidence=sources
-    ) THEN
-        RAISE EXCEPTION 'Lotcontract heeft afwijkend overgangsbewijs' USING ERRCODE='23514';
     END IF;
     SELECT count(*),count(DISTINCT x->>'batch_id'),count(DISTINCT x->>'job_id'),
            jsonb_agg(jsonb_build_array(x->>'revision_id',x->>'revision_release_id') ORDER BY x->>'revision_id',x->>'revision_release_id')

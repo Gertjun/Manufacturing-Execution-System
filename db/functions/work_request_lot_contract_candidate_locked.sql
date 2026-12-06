@@ -2,7 +2,7 @@
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
 -- De kandidaat bevriest de berekende grenzen van alle lotgrondslagen (D148).
-CREATE OR REPLACE FUNCTION work_request_lot_contract_candidate_locked(p_request uuid,p_transition_evidence uuid,p_before timestamptz)
+CREATE FUNCTION work_request_lot_contract_candidate_locked(p_request uuid,p_before timestamptz)
 RETURNS jsonb LANGUAGE plpgsql VOLATILE SET search_path=pg_catalog,fabriek,pg_temp AS $$
 DECLARE preview jsonb; procedure_check jsonb; selected_release uuid; selected_version uuid;
     selected_round uuid; formation jsonb; formation_occurrence uuid; structure jsonb;
@@ -10,7 +10,7 @@ DECLARE preview jsonb; procedure_check jsonb; selected_release uuid; selected_ve
     formation_rule_count integer; scale_result jsonb; formation_limits jsonb;
     source_evidence jsonb; candidate jsonb; blockers text[]:='{}';
 BEGIN
-    preview:=work_request_lot_contract_check_locked(p_request,p_transition_evidence,p_before);
+    preview:=work_request_lot_contract_check_locked(p_request,p_before);
     procedure_check:=preview->'procedure';
     IF procedure_check->'blockers' IS DISTINCT FROM '[]'::jsonb THEN
         RETURN jsonb_build_object('status','blocked','formation_authorized',false,'candidate',NULL,
@@ -42,7 +42,7 @@ BEGIN
         RETURN jsonb_build_object('status','blocked','formation_authorized',false,'candidate',NULL,
             'blockers',jsonb_build_array('unproven_formation_identity'));
     END IF;
-    source_evidence:=work_request_lot_transition_sources(p_request);
+    source_evidence:=work_request_lot_contract_sources(p_request);
     requirements:=lot_procedure_requirements(selected_release,NULL);
     parameters:=lot_procedure_parameters(selected_release,NULL);
     materials:=lot_procedure_materials(selected_release,NULL);
@@ -71,17 +71,13 @@ BEGIN
        AND (CASE WHEN jsonb_typeof(scale_result->'limits')='array'
                  THEN jsonb_array_length(scale_result->'limits')=formation_rule_count ELSE false END) THEN
         formation_limits:=scale_result->'limits';
-    ELSIF p_transition_evidence IS NOT NULL AND formation_rule_count=0 THEN
-        -- An explicit successor with no formation limits needs no formation-time scaling.
-        -- Never treat an unresolved scale rule as an empty result.
-        formation_limits:='[]'::jsonb;
     ELSE
         blockers:=array_append(blockers,'unproven_formation_limits');
     END IF;
     candidate:=jsonb_build_object('request_id',p_request,'measurement_cutoff',p_before,
         'original_release_id',source_evidence->'original_release_id','selected_release_id',selected_release,
         'recipe_version_id',selected_version,'review_round_id',selected_round,
-        'transition_evidence_id',p_transition_evidence,'source_evidence',source_evidence,
+        'source_evidence',source_evidence,
         'formation',formation,'lot_applications',structure->'lot_steps',
         'requirements',requirements,'parameters',parameters,'materials',materials,
         'parameter_identities',parameter_identities,
@@ -90,9 +86,3 @@ BEGIN
     RETURN jsonb_build_object('status',CASE WHEN cardinality(blockers)=0 THEN 'projected' ELSE 'blocked' END,
         'formation_authorized',false,'candidate',candidate,'blockers',to_jsonb(blockers));
 END $$;
-
-COMMENT ON FUNCTION work_request_lot_contract_candidate_locked(uuid,uuid,timestamptz) IS
-'Internal candidate projection only, under 0225 scope and locks. Exact released formation and participant identities, source semantics and formation limits. No persistence or authorization. D141 scaling with actual formation rules remains blocked.';
-REVOKE ALL ON FUNCTION work_request_lot_contract_candidate_locked(uuid,uuid,timestamptz) FROM PUBLIC;
-COMMENT ON FUNCTION work_request_lot_contract_candidate_locked(uuid,uuid,timestamptz) IS
-'Internal candidate projection only, under 0225 scope and locks. Exact released formation and participant identities, source semantics, parameter identities and formation limits. No persistence or authorization. D141 scaling with actual formation rules remains blocked.';
