@@ -507,9 +507,20 @@ def run_db_authorization(con, one, val, faalt, check, ROOT, rechten_sql):
         check("W46-12-A onderhoud leest alleen procesregelkaarten",
               spc_mag("mes.maintenance", "process") and not spc_mag("mes.maintenance", "product"))
     check("W46-12-A onbekend doel geweigerd", not spc_mag("mes.engineer", "anders"))
-    check("W46-12-A indeling: keuringsstap of meting door Kwaliteit is product, de rest proces",
+    # Wie meet kan later wijzigen (de testopzet zet velden terug op Productie); het doel blijft dan staan.
+    check("W46-12-A indeling: keuringsvelden en vochtgehalte zijn productmetingen, gewone procesvelden procesmetingen",
           val("""SELECT count(*) FROM veld v JOIN processtap s ON s.id=v.processtap_id
-                 WHERE v.measurement_purpose <> CASE WHEN s.soort='keuring' OR v.gemeten_door='kwaliteit' THEN 'product' ELSE 'process' END""") == 0)
+                 WHERE s.soort='keuring' AND v.measurement_purpose<>'product'""") == 0
+          and val("SELECT measurement_purpose FROM veld WHERE code='S18.3'") == "product"
+          and val("SELECT measurement_purpose FROM veld WHERE code='S1.1'") == "process")
+    with con.transaction(force_rollback=True):
+        nieuw = [val("""INSERT INTO veld(processtap_id,code,naam,soort,volgnummer,gemeten_door)
+                        SELECT s.id,%s,'Fictief','overig',%s,%s FROM processtap s WHERE s.code=%s RETURNING measurement_purpose""", (c, n, d, st))
+                 for c, n, d, st in (("W46-TK", 97, "kwaliteit", "TK1"), ("W46-PS", 97, "productie", "PS1"), ("W46-KW", 96, "kwaliteit", "PS1"))]
+        expliciet = val("""INSERT INTO veld(processtap_id,code,naam,soort,volgnummer,gemeten_door,measurement_purpose)
+                           SELECT id,'W46-EX','Fictief','overig',98,'productie','product' FROM processtap WHERE code='PS1' RETURNING measurement_purpose""")
+    check("W46-12-A nieuw veld volgt de regel (keuring of Kwaliteit = product), een gekozen product blijft",
+          nieuw == ["product", "process", "product"] and expliciet == "product", str(nieuw))
     faalt("W46-12-A doel alleen proces of product", "UPDATE veld SET measurement_purpose='anders' WHERE code=(SELECT min(code) FROM veld)",
           bevat="check")
     con.execute("SET ROLE mes_app")

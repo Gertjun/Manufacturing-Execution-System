@@ -129,9 +129,14 @@ try {
     return p;
   };
   const menuLinks = async (p, portal) => {
-    if (new URL(p.url()).pathname.startsWith("/invoer/") || !(await p.locator(`.starttegel-${portal}`).count())) return [];
+    if (new URL(p.url()).pathname.startsWith("/invoer/")) return [];
+    // De tegels verschijnen pas na het laden van de rechten; wacht er even op.
+    await p.locator(".starttegel").first().waitFor();
+    if (!(await p.locator(`.starttegel-${portal}`).waitFor({ timeout: 5000 }).then(() => true, () => false))) return [];
     await p.locator(`.starttegel-${portal}`).click();
-    await p.locator("main h1").first().waitFor();
+    // Wacht tot het portaal echt getekend is (niet meer de startpagina) en het menu er staat.
+    await p.waitForFunction(() => !document.querySelector("main h1")?.textContent?.startsWith("Welkom,"));
+    await p.locator("#menu a").first().waitFor({ state: "attached" });
     return p.locator("#menu a").evaluateAll((els) => els.map((e) => e.textContent ?? ""));
   };
   const eng = await asUser("mes.engineer");
@@ -155,7 +160,7 @@ try {
     await mt.getByRole("heading", { name: "Procesregelkaarten" }).waitFor();
     await mt.locator("tbody tr").first().waitFor();
     check("Onderhoud: procesregelkaarten zonder keuze voor productmetingen", (await mt.getByLabel("Soort").count()) === 0);
-  } else check("Onderhoud: Process Engineering met procesregelkaarten", false, maintenance.join("|"));
+  } else check("Onderhoud: Process Engineering met procesregelkaarten", false, maintenance.join("|") || mt.url());
   await mt.context().close();
   for (const naam of ["mes.operator", "mes.planner"]) {
     const p = await asUser(naam);
