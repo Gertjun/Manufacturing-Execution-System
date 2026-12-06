@@ -273,7 +273,7 @@
     },
     {
       "path": "portaal/e2e/lotvorming.mjs",
-      "sha256": "f4f2d5a918da4ba06fa7bc612b8a11bf8d8b6645bc98f2442c304683816d6336",
+      "sha256": "6d0826a527f3ae281487533c46b345f70729ed72e1133087b76909686668e731",
       "lines": [
         24
       ],

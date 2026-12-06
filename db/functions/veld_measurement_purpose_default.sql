@@ -3,7 +3,7 @@
 
 -- Een nieuw veld volgt dezelfde regel (in de database, D9). Een ander doel kies je daarna in Beheer;
 -- de API zet een bij het aanmaken gekozen doel direct na het invoegen. Wijzigen (UPDATE) raakt deze regel niet.
-CREATE OR REPLACE FUNCTION veld_measurement_purpose_default() RETURNS trigger
+CREATE OR REPLACE FUNCTION veld_measurement_purpose_default() RETURNS trigger -- naam-ok: trigger op de bestaande tabel veld
 LANGUAGE plpgsql SET search_path = pg_catalog, fabriek, pg_temp AS $$
 BEGIN
     IF NEW.measurement_purpose = 'process' AND (NEW.gemeten_door = 'kwaliteit'

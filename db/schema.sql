@@ -26456,7 +26456,7 @@ UPDATE veld v SET measurement_purpose = 'product'
 
 -- Een nieuw veld volgt dezelfde regel (in de database, D9). Een ander doel kies je daarna in Beheer;
 -- de API zet een bij het aanmaken gekozen doel direct na het invoegen. Wijzigen (UPDATE) raakt deze regel niet.
-CREATE OR REPLACE FUNCTION veld_measurement_purpose_default() RETURNS trigger
+CREATE OR REPLACE FUNCTION veld_measurement_purpose_default() RETURNS trigger -- naam-ok: trigger op de bestaande tabel veld
 LANGUAGE plpgsql SET search_path = pg_catalog, fabriek, pg_temp AS $$
 BEGIN
     IF NEW.measurement_purpose = 'process' AND (NEW.gemeten_door = 'kwaliteit'
@@ -26465,9 +26465,9 @@ BEGIN
     END IF;
     RETURN NEW;
 END $$;
-REVOKE ALL ON FUNCTION veld_measurement_purpose_default() FROM PUBLIC;
-CREATE TRIGGER veld_measurement_purpose_default BEFORE INSERT ON veld
-    FOR EACH ROW EXECUTE FUNCTION veld_measurement_purpose_default();
+REVOKE ALL ON FUNCTION veld_measurement_purpose_default() FROM PUBLIC; -- naam-ok: bestaande tabel veld
+CREATE TRIGGER veld_measurement_purpose_default BEFORE INSERT ON veld -- naam-ok: bestaande tabel veld
+    FOR EACH ROW EXECUTE FUNCTION veld_measurement_purpose_default(); -- naam-ok: bestaande tabel veld
 
 INSERT INTO authorization_permission(code,domain) VALUES
  ('spc.process.read.engineering','engineering'),

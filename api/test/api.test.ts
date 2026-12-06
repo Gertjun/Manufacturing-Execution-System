@@ -3780,8 +3780,8 @@ describe("#149 uitvoeringskeuzes en aanpasbare instructies API (C7 klasse 1 en 2
     assert.ok(fout.status>=400&&fout.status<500,JSON.stringify(fout.body)); assert.match(fout.body.fout,/lotfase/);
     await send("PUT","/requirements/lot-formation",{step_binding_id:lotBinding});
     assert.equal((await verzoek("PUT",prefix+"/requirements/lot-scales",engineer,{expected_change_no:n,parameter_id:par,category:"process_limit",basis:"per_lot"})).status,400);
-    const onbekend=await verzoek("PUT",prefix+"/requirements/lot-scales",engineer,{expected_change_no:n,parameter_id:par,category:"target",basis:"fixed"});
-    assert.ok(onbekend.status>=400&&onbekend.status<500,JSON.stringify(onbekend.body));
+    const unknownScale=await verzoek("PUT",prefix+"/requirements/lot-scales",engineer,{expected_change_no:n,parameter_id:par,category:"target",basis:"fixed"});
+    assert.ok(unknownScale.status>=400&&unknownScale.status<500,JSON.stringify(unknownScale.body));
     await send("PUT","/requirements/lot-scales",{parameter_id:par,category:"process_limit",basis:"batch_count"});
     assert.deepEqual(await blokkades(),["lot_parameter_scale_invalid"],"per aantal batches vraagt een lotnorm");
     await send("POST","/requirements/lot-rules",{nominal_batch_count:4,deviation_approval_required:true});
