@@ -31,7 +31,8 @@ const sourceKinds:Record<SourceKind,string>={batch_quantity:"Batchhoeveelheid",p
 const ruleKinds:Record<RuleKind,string>={nonlinear:"Niet-lineair",parameter_dependent:"Parameterafhankelijk",equipment_dependent:"Equipmentafhankelijk"};
 type LotBasis="fixed"|"batch_count"|"measured_mass";
 interface LotScale {id:string;parameter_id:string;category:Category;basis:LotBasis;mass_parameter_id:string|null;mass_unit_id:string|null;reference_mass:string|null;aggregation:string|null}
-interface Requirements {lot_formation?:{id:string;step_binding_id:string}|null;lot_scales?:LotScale[];lot_rules:LotRule[];compatibility_rules:CompatibilityRule[];change_no:number;equipment_requirements:EquipmentRequirement[];personnel_requirements:PersonnelRequirement[];instructions:Instruction[];specification_links:SpecificationLink[]}
+interface LotMaterialScale {id:string;material_requirement_id:string;basis:LotBasis;mass_parameter_id:string|null;mass_unit_id:string|null;reference_mass:string|null;aggregation:string|null}
+interface Requirements {lot_formation?:{id:string;step_binding_id:string}|null;lot_scales?:LotScale[];lot_material_scales?:LotMaterialScale[];lot_rules:LotRule[];compatibility_rules:CompatibilityRule[];change_no:number;equipment_requirements:EquipmentRequirement[];personnel_requirements:PersonnelRequirement[];instructions:Instruction[];specification_links:SpecificationLink[]}
 interface EquipmentClassReference {id:string;code:string;name:string}
 interface EquipmentPropertyReference {id:string;code:string;name:string;quantity_kind_id:string;measurement_unit_id:string}
 interface References {materials:MaterialReference[];qualifications:{code:string;description:string}[];equipment_classes:EquipmentClassReference[];equipment_properties:EquipmentPropertyReference[]}
@@ -335,6 +336,10 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
       const lotScales=requirements.lot_scales??[];
       const scaleOf=(l:Limit)=>lotScales.find(s=>s.parameter_id===l.parameter_id&&s.category===l.category);
       const basisLabel:Record<LotBasis,string>={fixed:"Vast",batch_count:"Per aantal batches",measured_mass:"Per gemeten massa"};
+      // D151: materialen in lotfasen met hun lotgrondslag.
+      const lotMaterials=data.material_requirements.filter(m=>lotPhases.some(b=>b.procedural_element_id===m.procedural_element_id))
+        .sort((a,b)=>a.code.localeCompare(b.code,"nl"));
+      const materialScaleOf=(m:MaterialRequirement)=>(requirements.lot_material_scales??[]).find(s=>s.material_requirement_id===m.id);
       async function put(path:string,body:object) {
         if(!active()||busy||!editable)return;
         busy=true;error.textContent="";
@@ -368,6 +373,26 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
               reference_mass:decimalValue(reference as HTMLInputElement),aggregation:"sum_participating_batches"}:{})});
         }},
           h("p",{},h("strong",{},parameter.code)," · "+categories[l.category]+" "+[l.target_value,l.lower_value,l.upper_value].filter(x=>x!==null).join(" – ")+(parameter.unit?" "+parameter.unit:"")),
+          field("Grondslag bij lotvorming",basis),mass,
+          editable?h("button",{class:"knop knop-klein",type:"submit"},"Grondslag opslaan"):null);
+      }
+      function materialScaleForm(m:MaterialRequirement) {
+        const current=materialScaleOf(m);
+        const basis=choice((Object.keys(basisLabel) as LotBasis[]).map(b=>({id:b,label:basisLabel[b]})),current?.basis??"",false);
+        const massParameter=choice(data.parameters.filter(p=>numeric(p.data_type)&&!lotParameters.includes(p)).map(p=>({id:p.id,label:p.code+" — "+p.name})),current?.mass_parameter_id??"",false);
+        const massUnit=choice(unitOptions,current?.mass_unit_id??"",false);
+        const reference=exact(current?.reference_mass??"");
+        const mass=h("div",{class:"lot-mass"},field("Massa van (batchparameter, opgeteld over de batches)",massParameter),field("Eenheid van de massa",massUnit),field("Referentiemassa (bij de lotnorm)",reference));
+        const sync=()=>{mass.hidden=basis.value!=="measured_mass";};
+        basis.addEventListener("change",sync);sync();
+        return h("form",{class:"formulier-blok lot-material-scale","data-material":m.id,onsubmit:async(e:Event)=>{
+          e.preventDefault();
+          const b=basis.value as LotBasis|"";
+          await put("lot-material-scales",{material_requirement_id:m.id,basis:b||null,
+            ...(b==="measured_mass"?{mass_parameter_id:massParameter.value||null,mass_unit_id:massUnit.value||null,
+              reference_mass:decimalValue(reference as HTMLInputElement),aggregation:"sum_participating_batches"}:{})});
+        }},
+          h("p",{},h("strong",{},m.code)," · "+m.quantity+" "+m.unit+(m.scaling==="linear"?" · zet de receptschaling op vast":"")),
           field("Grondslag bij lotvorming",basis),mass,
           editable?h("button",{class:"knop knop-klein",type:"submit"},"Grondslag opslaan"):null);
       }
@@ -656,7 +681,8 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
           +(lotPhases.length?" · "+countLabel(lotPhases.length,"lotfase","lotfasen"):""),
         warnings:[...(requirements.lot_rules.length?[]:["Lotnorm ontbreekt"]),
           ...(lotPhases.length&&!requirements.lot_formation?["Vormingsfase ontbreekt"]:[]),
-          ...(lotLimits.some(l=>!scaleOf(l))?[countLabel(lotLimits.filter(l=>!scaleOf(l)).length,"lotgrens","lotgrenzen")+" zonder grondslag"]:[])]});
+          ...(lotLimits.some(l=>!scaleOf(l))?[countLabel(lotLimits.filter(l=>!scaleOf(l)).length,"lotgrens","lotgrenzen")+" zonder grondslag"]:[]),
+          ...(lotMaterials.some(m=>!materialScaleOf(m))?[countLabel(lotMaterials.filter(m=>!materialScaleOf(m)).length,"lotmateriaal","lotmaterialen")+" zonder grondslag"]:[])]});
       const scalingStatus=():Status=>({text:countLabel(scaling.rules.length,"regel","regels"),warnings:[]});
       function section(key:string,title:string,st:Status,...children:(Node|null)[]) {
         return h("details",{class:"engineering-details content-section","data-record-key":"section:"+key,id:"content-"+version.id+"-"+key,open:records.has("section:"+key)},
@@ -796,7 +822,10 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
           editable?formationForm():null,
           h("h5",{},"Lotgrenzen"),
           h("p",{class:"sub"},"Per grens: vast, per aantal batches (bijvoorbeeld 3 van 4 batches geeft drie kwart van de grens) of per gemeten massa van de batches, alleen in de vormingsfase."),
-          ...(lotLimits.length?lotLimits.map(l=>editable?scaleForm(l):h("p",{},(lotParameters.find(p=>p.id===l.parameter_id)?.code??"")+" · "+categories[l.category]+": "+(scaleOf(l)?basisLabel[scaleOf(l)!.basis]:"geen grondslag"))):[h("p",{class:"leeg"},"Geen grenzen in de lotfasen.")])
+          ...(lotLimits.length?lotLimits.map(l=>editable?scaleForm(l):h("p",{},(lotParameters.find(p=>p.id===l.parameter_id)?.code??"")+" · "+categories[l.category]+": "+(scaleOf(l)?basisLabel[scaleOf(l)!.basis]:"geen grondslag"))):[h("p",{class:"leeg"},"Geen grenzen in de lotfasen.")]),
+          h("h5",{},"Lotmaterialen"),
+          h("p",{class:"sub"},"Per materiaal in een lotfase: vast, per aantal batches (de hoeveelheid geldt voor de lotnorm) of per gemeten massa van de batches (de hoeveelheid geldt voor de referentiemassa)."),
+          ...(lotMaterials.length?lotMaterials.map(m=>editable?materialScaleForm(m):h("p",{},m.code+": "+(materialScaleOf(m)?basisLabel[materialScaleOf(m)!.basis]:"geen grondslag"))):[h("p",{class:"leeg"},"Geen materialen in de lotfasen.")])
         ]:[h("p",{class:"leeg"},"Dit recept heeft geen lotfasen. Koppel lotstappen in de procedure om het lot volgens dit recept te vormen.")]),
         h("h5",{},"Expliciete receptincompatibiliteit"),
         h("p",{class:"sub"},"Een verbod geldt bij latere lotvorming in beide richtingen. Geen verbod betekent niet dat een lot automatisch wordt vrijgegeven. Verschillende lotnormen vereisen later een expliciete keuze."),

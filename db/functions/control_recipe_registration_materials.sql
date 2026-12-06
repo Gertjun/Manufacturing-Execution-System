@@ -1,12 +1,13 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
+-- D151: een lotmateriaal krijgt de bij vorming bevroren hoeveelheid.
 -- Materialen van precies deze registratie: batch via de Control Recipe-toepassing, lot via het bevroren lotcontract.
 -- governed: het recept bevat materialen en is dus de bron (ook als deze fase er geen heeft).
-CREATE FUNCTION control_recipe_registration_materials(p_reg uuid)
+CREATE OR REPLACE FUNCTION control_recipe_registration_materials(p_reg uuid)
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
     WITH lot AS (
-        SELECT e.code AS element_code,
+        SELECT e.code AS element_code,s.evidence->'candidate'->'material_quantities' AS quantities,
                s.evidence->'candidate'->'materials'->'materials'->'applications'->(a.position-1)->'materials' AS items,
                jsonb_path_exists(s.evidence,'$.candidate.materials.materials.applications[*].materials[*]') AS governed
           FROM lot_contract_attempt t JOIN lot_contract_application a ON a.id=t.application_id
@@ -16,10 +17,13 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,fa
     ), lot_items AS (
         SELECT jsonb_build_object('code',m->>'code','element_code',m->>'element_code',
                    'material_code',d.code,'material_name',v.name,'material_revision',v.revision,'direction',m->>'direction',
-                   'scaling',m->>'scaling','quantity',CASE WHEN m->>'scaling'='fixed' THEN (m->>'source_quantity')::numeric END,
+                   'scaling',coalesce(qq.q->>'basis',m->>'scaling'),
+                   'quantity',CASE WHEN qq.q IS NOT NULL THEN (qq.q->>'quantity')::numeric WHEN m->>'scaling'='fixed' THEN (m->>'source_quantity')::numeric END,
                    'unit',m->>'unit','raw_material_id',d.raw_material_id,'raw_material_code',g.code,'raw_material_name',g.naam,
                    'raw_material_unit',g.eenheid) AS item, m->>'direction' AS direction, m->>'code' AS code
           FROM lot l CROSS JOIN LATERAL jsonb_array_elements(coalesce(l.items,'[]'::jsonb)) m
+          LEFT JOIN LATERAL (SELECT x AS q FROM jsonb_array_elements(coalesce(l.quantities,'[]'::jsonb)) x
+                              WHERE x->>'code'=m->>'code' LIMIT 1) qq ON true
           JOIN material_definition_version v ON v.id=(m->>'material_version_id')::uuid
           JOIN material_definition d ON d.id=v.material_definition_id LEFT JOIN grondstof g ON g.id=d.raw_material_id
          WHERE m->>'element_code'=l.element_code

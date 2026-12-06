@@ -1,6 +1,7 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
+-- D151: de MOC-momentopname bevat de lotgrondslagen van materialen.
 -- fabriek.recipe_review_snapshot(uuid)
 CREATE OR REPLACE FUNCTION fabriek.recipe_review_snapshot(p_version uuid)
  RETURNS jsonb
@@ -40,5 +41,7 @@ AS $function$
                  FROM recipe_lot_formation f WHERE f.recipe_version_id=v.id),'{}'::jsonb)
               || COALESCE((SELECT jsonb_build_object('recipe_lot_parameter_scale',jsonb_agg(to_jsonb(s) ORDER BY s.id))
                  FROM recipe_lot_parameter_scale s WHERE s.recipe_version_id=v.id HAVING count(*)>0),'{}'::jsonb)
+              || COALESCE((SELECT jsonb_build_object('recipe_lot_material_scale',jsonb_agg(to_jsonb(s) ORDER BY s.id))
+                 FROM recipe_lot_material_scale s WHERE s.recipe_version_id=v.id HAVING count(*)>0),'{}'::jsonb)
          FROM master_recipe_version v WHERE v.id=p_version
 $function$;

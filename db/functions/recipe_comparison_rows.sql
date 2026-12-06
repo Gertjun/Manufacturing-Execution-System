@@ -1,6 +1,7 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
+-- D151: vergelijking toont de lotgrondslagen van materialen.
 -- fabriek.recipe_comparison_rows(uuid)
 CREATE OR REPLACE FUNCTION fabriek.recipe_comparison_rows(p_version uuid)
  RETURNS TABLE(area text, entity text, item_key text, content jsonb)
@@ -64,6 +65,13 @@ AS $function$
       LEFT JOIN recipe_parameter source ON source.id=s.mass_parameter_id
       LEFT JOIN recipe_procedural_element se ON se.id=source.procedural_element_id
       LEFT JOIN recipe_parameter_binding field ON field.recipe_version_id=s.recipe_version_id AND field.parameter_id=source.id
+      WHERE s.recipe_version_id=p_version
+      UNION ALL
+      SELECT 'lot','recipe_lot_material_scale',m.code,
+          (to_jsonb(s)-ARRAY['id','recipe_version_id','material_requirement_id','mass_parameter_id'])
+          || jsonb_build_object('mass_parameter_code',source.code)
+      FROM recipe_lot_material_scale s JOIN recipe_material_requirement m ON m.id=s.material_requirement_id
+      LEFT JOIN recipe_parameter source ON source.id=s.mass_parameter_id
       WHERE s.recipe_version_id=p_version
 $function$;
 

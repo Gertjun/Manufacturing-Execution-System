@@ -53,12 +53,22 @@ try {
   console.log("\nTestdata: materialen in het recept en in de Control Recipes (D149)");
   const [cat] = await q(`SELECT count(*)::int AS n FROM fabriek.material_definition WHERE raw_material_id IS NOT NULL`);
   check("Elke actieve grondstof heeft een materiaal met expliciete koppeling", cat.n === 3, JSON.stringify(cat));
-  const schaal = await q(`SELECT code, scaling, quantity::float8 AS q FROM fabriek.control_recipe_material GROUP BY 1,2,3 ORDER BY 1`);
+  const schaal = await q(`SELECT code, scaling, quantity::float8 AS q FROM fabriek.control_recipe_material WHERE code NOT LIKE '%-LOT' GROUP BY 1,2,3 ORDER BY 1`);
   check("Kilogrammen schalen met de batch, de hulpstof is vast", JSON.stringify(schaal.map((x) => [x.code, x.scaling, x.q]))
     === JSON.stringify([["GS-A", "linear", 120], ["GS-B", "linear", 120], ["HS-C", "fixed", 2]]), JSON.stringify(schaal));
   const [zonder] = await q(`SELECT count(*)::int AS n FROM fabriek.grondstof_gebruik u JOIN fabriek.control_recipe_execution_link l ON l.stapregistratie_id = u.stapregistratie_id
       WHERE u.hoeveelheid IS NULL`);
   check("Bij receptmaterialen is elke hoeveelheid ingevuld", zonder.n === 0, JSON.stringify(zonder));
+
+  console.log("\nTestdata: materialen in lotfasen (D151)");
+  const lotQuantities = await q(`SELECT q->>'code' AS code, (q->>'quantity')::float8 AS qty, (q->>'actual')::float8 AS actual,
+      (q->>'reference')::float8 AS reference FROM fabriek.lot_contract_snapshot s
+      CROSS JOIN LATERAL jsonb_array_elements(s.evidence->'candidate'->'material_quantities') q`);
+  check("Elk lot heeft bevroren hoeveelheden voor de lotmaterialen", lotQuantities.length > 0
+    && lotQuantities.every((x) => Math.abs(x.qty - (x.code === "HS-C-LOT" ? 3 : 2) * x.actual / x.reference) < 1e-6), JSON.stringify(lotQuantities.slice(0, 3)));
+  const [lotUse] = await q(`SELECT count(*)::int AS n FROM fabriek.grondstof_gebruik u JOIN fabriek.stapregistratie r ON r.id = u.stapregistratie_id
+      WHERE r.lot_id IS NOT NULL AND u.hoeveelheid IS NOT NULL`);
+  check("Bij de lotvorming zijn de lotmaterialen vastgelegd", lotUse.n >= 2, JSON.stringify(lotUse));
 
   console.log("\nDatabase: grondstof volgens de receptfase (transactie zonder blijvende wijziging)");
   await db.query("BEGIN");
@@ -116,6 +126,7 @@ try {
     const nu = await blokkades();
     check("Een materiaal zonder grondstof in een uitvoerbare fase blokkeert de vrijgave", nu.includes("material_not_registrable"), nu.join(","));
     check("Een schalend materiaal in een lotfase blokkeert de vrijgave", nu.includes("lot_material_scaling_unsupported"), nu.join(","));
+    check("Een lotmateriaal zonder lotgrondslag blokkeert de vrijgave", nu.includes("lot_material_scale_missing"), nu.join(","));
   } finally {
     await db.query("ROLLBACK");
   }

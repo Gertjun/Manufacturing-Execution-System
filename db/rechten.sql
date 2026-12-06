@@ -151,6 +151,7 @@ BEGIN
      'lot_contract_equipment_select(uuid,uuid,text,text,timestamptz,uuid,uuid)',
      'recipe_set_lot_formation(uuid,integer,uuid)',
      'recipe_set_lot_parameter_scale(uuid,integer,uuid,text,text,uuid,uuid,numeric,text)',
+     'recipe_set_lot_material_scale(uuid,integer,uuid,text,uuid,uuid,numeric,text)',
      'execution_plan_legacy_batches(int,date,uuid,text)',
      'execution_resolve_conflict(uuid,text,text)',
      'execution_session_actor(text)',

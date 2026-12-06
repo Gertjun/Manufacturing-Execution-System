@@ -139,6 +139,15 @@ const LotScaleBody = Type.Object({ expected_change_no: Expected, parameter_id: I
   mass_parameter_id: Type.Optional(Type.Union([Id, Type.Null()])), mass_unit_id: Type.Optional(Type.Union([Id, Type.Null()])),
   reference_mass: Type.Optional(Type.Union([Type.String({ pattern: "^[0-9]+(\\.[0-9]+)?$" }), Type.Null()])),
   aggregation: Type.Optional(Type.Union([Type.Literal("sum_participating_batches"), Type.Literal("lot_measurement"), Type.Null()])) }, { additionalProperties: false });
+// D151: lotgrondslag per materiaal in een lotfase, met dezelfde keuzes als een lotgrens.
+const LotMaterialScaleRecord = Type.Object({ id: Id, recipe_version_id: Id, material_requirement_id: Id, basis: LotScaleBasis,
+  mass_parameter_id: Type.Union([Id, Type.Null()]), mass_unit_id: Type.Union([Id, Type.Null()]),
+  reference_mass: Type.Union([Type.String(), Type.Null()]), aggregation: Type.Union([Type.String(), Type.Null()]) });
+const LotMaterialScaleBody = Type.Object({ expected_change_no: Expected, material_requirement_id: Id,
+  basis: Type.Union([LotScaleBasis, Type.Null()], { description: "fixed = vast, batch_count = per aantal batches, measured_mass = per gemeten massa; null wist de grondslag" }),
+  mass_parameter_id: Type.Optional(Type.Union([Id, Type.Null()])), mass_unit_id: Type.Optional(Type.Union([Id, Type.Null()])),
+  reference_mass: Type.Optional(Type.Union([Type.String({ pattern: "^[0-9]+(\\.[0-9]+)?$" }), Type.Null()])),
+  aggregation: Type.Optional(Type.Union([Type.Literal("sum_participating_batches"), Type.Literal("lot_measurement"), Type.Null()])) }, { additionalProperties: false });
 const Requirements = Type.Object({
   change_no: Type.Integer({ minimum: 0 }),
   equipment_requirements: Type.Array(EquipmentRequirementRecord),
@@ -148,6 +157,7 @@ const Requirements = Type.Object({
   lot_rules: Type.Array(LotRuleRecord),
   lot_formation: Type.Optional(Type.Union([LotFormationRecord, Type.Null()])),
   lot_scales: Type.Optional(Type.Array(LotScaleRecord)),
+  lot_material_scales: Type.Optional(Type.Array(LotMaterialScaleRecord)),
   compatibility_rules: Type.Array(CompatibilityRuleRecord),
 });
 
@@ -762,7 +772,19 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
     return persoonlijkeTransactie(app.db,req,async tx =>
       (await tx.query("SELECT recipe_set_lot_parameter_scale($1,$2,$3,$4,$5,$6,$7,$8::numeric,$9) AS data",
         [req.params.id,b.expected_change_no,b.parameter_id,b.category,b.basis,b.mass_parameter_id ?? null,b.mass_unit_id ?? null,
-          b.reference_mass ?? null,b.aggregation ?? null])).rows[0].data);
+          b.reference_mass ?? null,b.aggregation === "lot_measurement" ? "single_lot_attempt" : b.aggregation ?? null])).rows[0].data);
+  });
+
+  app.put("/versions/:id/requirements/lot-material-scales", {
+    preHandler: personalSession,
+    schema: { tags: ["recepten"], params: Type.Object({ id: Id }), body: LotMaterialScaleBody, response: { 200: Change },
+      description: "Grondslag van één materiaal in een lotfase: vast, per aantal batches of per gemeten massa (D151)." },
+  }, async req => {
+    const b=req.body;
+    return persoonlijkeTransactie(app.db,req,async tx =>
+      (await tx.query("SELECT recipe_set_lot_material_scale($1,$2,$3,$4,$5,$6,$7::numeric,$8) AS data",
+        [req.params.id,b.expected_change_no,b.material_requirement_id,b.basis,b.mass_parameter_id ?? null,b.mass_unit_id ?? null,
+          b.reference_mass ?? null,b.aggregation === "lot_measurement" ? "single_lot_attempt" : b.aggregation ?? null])).rows[0].data);
   });
 
   app.post("/versions/:id/requirements/compatibility-rules", {

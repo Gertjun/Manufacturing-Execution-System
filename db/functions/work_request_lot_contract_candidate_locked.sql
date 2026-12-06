@@ -1,14 +1,15 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
+-- D151: de kandidaat bevriest ook de materiaalhoeveelheden van de lotfasen.
 -- De kandidaat bevriest de berekende grenzen van alle lotgrondslagen (D148).
-CREATE FUNCTION work_request_lot_contract_candidate_locked(p_request uuid,p_before timestamptz)
+CREATE OR REPLACE FUNCTION work_request_lot_contract_candidate_locked(p_request uuid,p_before timestamptz)
 RETURNS jsonb LANGUAGE plpgsql VOLATILE SET search_path=pg_catalog,fabriek,pg_temp AS $$
 DECLARE preview jsonb; procedure_check jsonb; selected_release uuid; selected_version uuid;
     selected_round uuid; formation jsonb; formation_occurrence uuid; structure jsonb;
     requirements jsonb; parameters jsonb; materials jsonb; scale_rules jsonb; parameter_identities jsonb;
     formation_rule_count integer; scale_result jsonb; formation_limits jsonb;
-    source_evidence jsonb; candidate jsonb; blockers text[]:='{}';
+    source_evidence jsonb; candidate jsonb; blockers text[]:='{}'; material_quantities jsonb;
 BEGIN
     preview:=work_request_lot_contract_check_locked(p_request,p_before);
     procedure_check:=preview->'procedure';
@@ -59,6 +60,11 @@ BEGIN
     IF materials->'blockers' IS DISTINCT FROM '[]'::jsonb THEN
         blockers:=array_append(blockers,'unproven_lot_material_requirements');
     END IF;
+    -- D151: materiaalhoeveelheden in lotfasen worden bij vorming berekend en bevroren.
+    material_quantities:=work_request_lot_material_quantities(p_request,selected_release,p_before);
+    IF material_quantities->'blockers' IS DISTINCT FROM '[]'::jsonb THEN
+        blockers:=array_append(blockers,'unproven_lot_material_quantities');
+    END IF;
     SELECT coalesce(jsonb_agg(to_jsonb(s)||jsonb_build_object('occurrence_id',p.procedural_element_id)
         ORDER BY s.parameter_id,s.category),'[]'::jsonb),
         count(*)
@@ -82,6 +88,7 @@ BEGIN
         'requirements',requirements,'parameters',parameters,'materials',materials,
         'parameter_identities',parameter_identities,
         'scale_rules',scale_rules,'formation_limits',formation_limits,
+        'material_quantities',material_quantities->'quantities',
         'procedure_evidence',procedure_check,'scale_evidence',scale_result);
     RETURN jsonb_build_object('status',CASE WHEN cardinality(blockers)=0 THEN 'projected' ELSE 'blocked' END,
         'formation_authorized',false,'candidate',candidate,'blockers',to_jsonb(blockers));

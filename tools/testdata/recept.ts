@@ -60,6 +60,7 @@ async function vulVersie(k: Kern, stam: Stam, product: string, versie: string, i
   const op = await element(up, "operation", "OP", "Bewerken");
   let eerste = "";
   let batchMassa: string | null = null;
+  const lotfasen: Record<string, string> = {}; // lotstapcode -> receptfase
   const fasen: [string, string][] = []; // processtap -> receptfase
   for (const [i, s] of stappen.entries()) {
     const fase = await element(op, "phase", s.code, s.naam, i + 1);
@@ -106,7 +107,6 @@ async function vulVersie(k: Kern, stam: Stam, product: string, versie: string, i
     const lotUp = await element(root, "unit_procedure", "UP-LOT", "Lot maken", 2);
     const lotOp = await element(lotUp, "operation", "OP-LOT", "Lot bewerken");
     let vorming = "";
-    const lotfasen: Record<string, string> = {};
     for (const [i, s] of lotstappen.entries()) {
       const fase = await element(lotOp, "phase", s.code, s.naam, i + 1);
       const binding = (await post("/execution-bindings/steps", { procedural_element_id: fase, processtap_id: s.id })).id as string;
@@ -170,6 +170,20 @@ async function vulVersie(k: Kern, stam: Stam, product: string, versie: string, i
     }
   }
   await post("/requirements/lot-rules", { nominal_batch_count: 4, deviation_approval_required: true });
+  // D151: materialen in lotfasen: hulpstof per aantal batches (3 l bij 4 batches), grondstof B nadoseren naar de gemeten
+  // batchmassa (2 kg bij 1640 kg). De receptschaling is vast; de lotgrondslag bepaalt de hoeveelheid.
+  if (lotfasen.PS16 && batchMassa) {
+    for (const [code, grondstof, hoeveel, eenheid] of [["HS-C-LOT", "HS-C", "3", "l"], ["GS-B-LOT", "GS-B", "2", "kg"]]) {
+      const m = materialVersions.get(grondstof);
+      if (!m || !stam.eenheid.has(eenheid)) continue;
+      const req = (await post("/content/material-requirements", { formula_id: formule, procedural_element_id: lotfasen.PS16, material_version_id: m,
+        code, direction: "input", quantity: hoeveel, unit: eenheid, scaling: "fixed", measurement_unit_id: stam.eenheid.get(eenheid) })).id as string;
+      await put("/requirements/lot-material-scales", eenheid === "kg"
+        ? { material_requirement_id: req, basis: "measured_mass", mass_parameter_id: batchMassa, mass_unit_id: stam.eenheid.get("kg"),
+            reference_mass: "1640", aggregation: "sum_participating_batches" }
+        : { material_requirement_id: req, basis: "batch_count" });
+    }
+  }
 
   return { menger, personeel, stappen: stappen.map((s) => ({ id: s.id, code: s.code })), nu: () => n, zet: (x: number) => { n = x; } };
 }

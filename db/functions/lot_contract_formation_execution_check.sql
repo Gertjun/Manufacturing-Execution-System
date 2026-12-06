@@ -1,6 +1,7 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
+-- D151: materialen in lotfasen zijn uitvoerbaar.
 -- Middelen en afhankelijkheden in lotfasen zijn uitvoerbaar (D151).
 -- Massaschaling op de batchmassa geldt in alle lotfasen (D148).
 -- Bij vorming: parameters en schaalregels zijn nu uitvoerbaar. Instructies, middelen, personeel,
@@ -14,10 +15,6 @@ BEGIN
        OR p_contract->'lot_applications'->0->>'source_step_id' IS DISTINCT FROM p_contract->'formation'->>'step_binding_id'
        OR p_contract->'lot_applications'->0->>'step_id' IS DISTINCT FROM formation_step::text THEN
         RAISE EXCEPTION 'Exacte vormingstoepassing vereist' USING ERRCODE='55000';
-    END IF;
-    IF EXISTS (SELECT 1 FROM jsonb_array_elements(p_contract->'materials'->'materials'->'applications') a(item)
-               WHERE a.item->'materials' IS DISTINCT FROM '[]'::jsonb) THEN
-        RAISE EXCEPTION 'Materialen in lotfasen worden nog niet ondersteund' USING ERRCODE='55000';
     END IF;
     IF EXISTS (SELECT 1 FROM jsonb_array_elements(p_contract->'scale_rules') r(item)
                WHERE r.item->>'basis'='measured_mass'

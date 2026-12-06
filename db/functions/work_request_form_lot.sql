@@ -1,6 +1,7 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
+-- D151: een lotgrondslag van een materiaal betekent ook een lotcontract.
 -- Lot vormen: geactiveerd werk via het bevroren lotcontract (D148).
 -- fabriek.work_request_form_lot(uuid,uuid,text,text,text,uuid,uuid,uuid)
 CREATE OR REPLACE FUNCTION fabriek.work_request_form_lot(p_lot uuid, p_wr uuid, p_lotnummer text, p_reason text, p_password text, p_pc uuid, p_operator uuid, p_registratie uuid)
@@ -49,6 +50,7 @@ BEGIN
         SELECT 1 FROM recipe_release r WHERE r.id=w.norm_recipe_release_id AND (
             EXISTS (SELECT 1 FROM recipe_lot_formation f WHERE f.recipe_version_id=r.recipe_version_id)
             OR EXISTS (SELECT 1 FROM recipe_lot_parameter_scale s WHERE s.recipe_version_id=r.recipe_version_id)
+            OR EXISTS (SELECT 1 FROM recipe_lot_material_scale s WHERE s.recipe_version_id=r.recipe_version_id)
         )
     ) THEN
         RAISE EXCEPTION 'Vrijgegeven lotcontract vereist de exacte vormingsaanvraag' USING ERRCODE='55000';
