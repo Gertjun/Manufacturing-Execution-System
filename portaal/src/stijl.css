@@ -168,6 +168,9 @@ details.meer > summary { cursor: pointer; font-weight: 700; color: var(--actie);
 .melding.met-actie { pointer-events: auto; display: flex; align-items: center; gap: var(--space-4); }
 .melding-knop { font: inherit; font-weight: 700; color: var(--op-kleur); background: transparent; border: 1.5px solid var(--op-kleur); border-radius: var(--radius-sm); min-height: var(--doel-min); padding: 0 var(--space-3); cursor: pointer; }
 .melding-knop:hover { background: var(--menu-hover); }
+.toast-close { font: inherit; font-size: 1.4em; line-height: 1; color: var(--op-kleur); background: transparent; border: 0; border-radius: var(--radius-sm); min-width: var(--doel-min); min-height: var(--doel-min); margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-3)) calc(-1 * var(--space-2)) 0; cursor: pointer; }
+.toast-close:hover { background: var(--menu-hover); }
+.toast-close:focus-visible, .melding-knop:focus-visible { outline: 2px solid var(--op-kleur); outline-offset: 2px; }
 .melding-fout { background: var(--grens); }
 .melding-ok { background: var(--ok); }
 .afdruk-voet { display: none; }
@@ -783,6 +786,24 @@ a.merk:hover { text-decoration: underline; }
   .engineering-boom { padding-inline-start: var(--space-4); }
   .engineering-boom > li { margin-block: var(--space-2); }
   .engineering-kaart pre { max-width: 100%; overflow-wrap: anywhere; }
+  /* W07-UX09/10/11: leesbaar dossier, actuele status en review-matrix. */
+  .dossier-status { display: grid; gap: var(--space-1); padding: var(--space-3); border-radius: var(--radius-xs); background: var(--mes-structuur-vlak); border-left: var(--mes-linkeraccent) solid var(--mes-structuur); }
+  .dossier-status.dossier-historical { background: var(--vlak-2); border-left-color: var(--lijn); }
+  .dossier-status strong { font-size: var(--text-lg); color: var(--mes-structuur); }
+  .snapshot-overview > details, .technical-details { margin-block: var(--space-2); }
+  .snapshot-overview summary, .technical-details > summary { cursor: pointer; min-height: var(--doel-min); padding-block: var(--space-2); font-weight: 700; }
+  .snapshot-overview ul { padding-inline-start: var(--space-4); }
+  .snapshot-overview li { margin-block: var(--space-2); }
+  .snapshot-fields { display: grid; grid-template-columns: max-content 1fr; gap: 0 var(--space-3); margin: var(--space-1) 0 0; }
+  .snapshot-fields > div { display: contents; }
+  .snapshot-fields dt { color: var(--inkt-zacht); }
+  .snapshot-fields dd { margin: 0; overflow-wrap: anywhere; }
+  .technical-details li { font-family: var(--font-mono, monospace); font-size: var(--text-sm); overflow-wrap: anywhere; }
+  .release-blocker { margin-block: var(--space-2); }
+  .engineering-kaart :is(.review-matrix,.decision-history) :is(th,td) { overflow-wrap: normal; word-break: normal; }
+  .engineering-kaart .review-matrix td, .engineering-kaart .decision-history td:not(:last-child) { white-space: nowrap; }
+  .engineering-kaart .decision-history td:last-child { min-width: 16em; }
+  @media screen and (max-width: 599px) { .snapshot-fields { grid-template-columns: 1fr; } }
   @media (max-width: 599px) { .engineering-paneel { padding: var(--space-2); } .engineering-boom { padding-inline-start: var(--space-2); } }
 }
 

@@ -137,7 +137,7 @@ try {
   await page.goto(`${BASIS}/portaal/#/engineering/materialen`);
   await page.getByRole("heading", { name: "MAT-GS-A — Grondstof A" }).waitFor();
   const blok = await page.locator("section.blok").filter({ has: page.getByRole("heading", { name: "MAT-GS-A — Grondstof A" }) }).innerText();
-  check("Het materiaal toont zijn grondstof", blok.includes("Grondstof: GS-A — Grondstof A"), blok.slice(0, 300));
+  check("Het materiaal toont zijn grondstof", blok.includes("Gekoppelde grondstof: GS-A — Grondstof A") && !/[0-9a-f]{8}-[0-9a-f]{4}-/.test(blok), blok.slice(0, 300));
   const keuzes = await page.getByLabel("Gekoppelde grondstof").evaluate((s) => [...s.options].map((o) => o.textContent));
   check("Een al gekoppelde grondstof is niet opnieuw te kiezen", keuzes[0] === "Geen" && !keuzes.some((k) => /^(GS-A|GS-B|HS-C) /.test(k)), keuzes.join("|") || "geen opties");
   await page.getByRole("button", { name: "Afmelden", exact: true }).first().click();

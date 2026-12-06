@@ -415,3 +415,9 @@ Keuze Geert: vóór de Windows-hertest afmaken. 0255 vervangt `recipe_duplicate`
 
 Bewijs: databaseregels in `db_stabilization_group.py` (lotvorming, lotgrens en lotmateriaal met eigen verwijzingen in beide kopieën, herkomst in de receptlijst; met de oude functie falen de drie lotcontroles); API-test #110 MBR (400 bij gemengde keuze, 409 bij verouderde bron of dubbele revisie, 403 buiten productscope en voor de operator, herkomst in de lijst); schermtest `engineering.mjs` kopieert een vrijgegeven revisie als concept met herkomst.
 
+### W07-UX09/10/11 en W12-UX01 — leesbare dossiers, namen en meldingen (0256, D153)
+
+Keuze Geert: vóór de Windows-hertest. 0256: `recipe_record_label` (leesbaar onderdeel per record, alleen binnen dezelfde revisie), `recipe_display_labels` (gebruikersnaam en "CODE revisie N"), `recipe_release_validation` met `subject` per blokkade, `recipe_review_dossier` en `recipe_change_list` met `labels`. Beide hulpfuncties zijn niet direct voor `mes_app`. Portaal: `formatDateTime` in `gedeeld/ui.ts`; beoordelingsdossier met status, matrix, besluitenhistorie, Vastgezette receptinhoud (`snapshotView`) en Technische gegevens; MOC en materiaalstamgegevens zonder ID's; meldingen met sluitknop en pauze.
+
+Bewijs: databaseregels D153 in `db_stabilization_group.py` (labels per soort record, geen label voor een record van een andere revisie, namen, geen directe app-toegang); API #112 en #116 (labels en subject); schermtest `engineering.mjs` (status met naam en datum, matrix, historie, leesbare inhoud, geen ID's in status/matrix/historie, ID's alleen ingeklapt); schermgroepen beheer, planning, flow en engineering groen met de nieuwe meldingen. Visueel gecontroleerd op 1280 en 390 px breed.
+

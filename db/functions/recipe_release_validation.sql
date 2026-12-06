@@ -18,7 +18,8 @@ BEGIN
     NOT EXISTS (SELECT 1 FROM recipe_review_round WHERE recipe_version_id=p_version)) THEN
    RAISE EXCEPTION 'Geen actuele MES-vrijgaveleestoegang' USING ERRCODE='42501';
  END IF;
- SELECT COALESCE(jsonb_agg(to_jsonb(b) ORDER BY b.code,b.record_id),'[]'::jsonb) INTO blockers FROM recipe_release_blockers(p_version) b;
+ SELECT COALESCE(jsonb_agg(to_jsonb(b)||jsonb_build_object('subject',recipe_record_label(p_version,b.record_id))
+   ORDER BY b.code,b.record_id),'[]'::jsonb) INTO blockers FROM recipe_release_blockers(p_version) b;
  RETURN jsonb_build_object('recipe_version_id',p_version,'change_no',n,'lifecycle_status',state,
  'content_valid',jsonb_array_length(blockers)=0,'blockers',blockers);
 END $$;

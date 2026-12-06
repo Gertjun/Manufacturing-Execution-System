@@ -217,8 +217,10 @@ const MOCRecord = Type.Object({ id: Id, recipe_version_id: Id, baseline_version_
   created_by: Id, created_at: Type.String() });
 const ImpactFields = { area: ImpactArea, explanation: Nonblank };
 const ImpactRecord = Type.Object({ id: Id, recipe_version_id: Id, request_id: Id, ...ImpactFields });
+// 0256: leesbare namen per ID (personen: gebruikersnaam; revisies: "CODE revisie N").
+const Labels = Type.Record(Type.String({ format: "uuid" }), Type.String());
 const MOCContent = Type.Object({ change_no: Expected, lifecycle_status: Lifecycle,
-  request: Type.Union([MOCRecord,Type.Null()]), impacts: Type.Array(ImpactRecord) });
+  request: Type.Union([MOCRecord,Type.Null()]), impacts: Type.Array(ImpactRecord), labels: Type.Optional(Labels) });
 const MOCBody = Type.Object({ expected_change_no: Expected, baseline_version_id: OptId, ...MOCFields }, { additionalProperties: false });
 const MOCUpdate = Type.Object({ expected_change_no: Expected, ...MOCFields }, { additionalProperties: false });
 const ImpactBody = Type.Object({ expected_change_no: Expected, request_id: Id, ...ImpactFields }, { additionalProperties: false });
@@ -238,7 +240,7 @@ const Dossier = Type.Object({ round: Type.Object({ id: Id, recipe_version_id: Id
   required_reviews: Type.Array(ReviewDomain), contributors: Type.Array(Id), created_by: Id, created_at: Type.String(), snapshot_text: Type.String() }),
   lifecycle_status: Lifecycle, is_current: Type.Boolean(),
   decisions: Type.Array(Type.Object({ id: Id, round_id: Id, domain: ReviewDomain, decision: ReviewDecision, reason: Nonblank, reviewer_id: Id, decided_at: Type.String() })),
-  release: Type.Union([ReleaseRecord,Type.Null()]), withdrawal: Type.Union([WithdrawalRecord,Type.Null()]) });
+  release: Type.Union([ReleaseRecord,Type.Null()]), withdrawal: Type.Union([WithdrawalRecord,Type.Null()]), labels: Type.Optional(Labels) });
 const ConfirmationPassword = Type.String({ minLength: 1, maxLength: 1024 });
 const SubmitReview = Type.Object({ expected_change_no: Expected, expected_baseline_change_no: Type.Integer({ minimum: 0, maximum: 2147483646, nullable: true }), password: ConfirmationPassword }, { additionalProperties: false });
 const DecideReview = Type.Object({ expected_change_no: Expected, domain: ReviewDomain, decision: ReviewDecision, reason: Nonblank, password: ConfirmationPassword }, { additionalProperties: false });
@@ -254,7 +256,9 @@ function confirmedReviewResult(result: { status: string }) {
 
 
 const ReleaseValidation = Type.Object({ recipe_version_id: Id, change_no: Expected, lifecycle_status: Lifecycle,
-  content_valid: Type.Boolean(), blockers: Type.Array(Type.Object({ code: Type.String(), record_id: Id, detail: Type.String() })) });
+  content_valid: Type.Boolean(), blockers: Type.Array(Type.Object({ code: Type.String(), record_id: Id, detail: Type.String(),
+    // 0256: leesbare naam van het onderdeel; null als de blokkade over de hele revisie gaat.
+    subject: Type.Optional(Type.Union([Type.String(),Type.Null()])) })) });
 const ReleaseBody = Type.Object({ round_id: Id, expected_change_no: Expected,
   effective_from: Type.Union([Type.String({ format: "date-time" }),Type.Null()]),
   reason: Nonblank, password: ConfirmationPassword }, { additionalProperties: false });

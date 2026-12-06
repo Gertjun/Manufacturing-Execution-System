@@ -92,8 +92,10 @@ export function toon(...inhoud: (Node | null | undefined | false)[]) {
 }
 
 let toastTimer: number | undefined;
-/** Korte melding onderin. Met `ongedaan` krijgt de melding een knop "Ongedaan maken" en blijft hij 6 s staan
- *  (langer zolang de muis erop staat of de knop focus heeft). Alleen voor acties die je makkelijk terugdraait (D50). */
+/** Hoe lang een melding blijft staan (W12-UX01): bevestiging 5 s, informatie 10 s, fout 15 s. */
+const TOAST_DURATION = { ok: 5000, info: 10000, fout: 15000 } as const;
+/** Korte melding onderin, met een knop Sluiten. Blijft staan zolang de muis erop staat of een knop focus heeft.
+ *  Met `ongedaan` komt er een knop "Ongedaan maken" bij. Alleen voor acties die je makkelijk terugdraait (D50). */
 export function melding(tekst: string, soort: "ok" | "fout" | "info" = "info", ongedaan?: () => unknown) {
   let el = document.getElementById("melding");
   if (!el) {
@@ -101,19 +103,19 @@ export function melding(tekst: string, soort: "ok" | "fout" | "info" = "info", o
     document.body.append(el);
   }
   const m = el;
-  m.className = `melding melding-${soort} zichtbaar${ongedaan ? " met-actie" : ""}`;
+  m.className = `melding melding-${soort} zichtbaar met-actie`;
   m.replaceChildren(h("span", {}, tekst));
-  const verberg = () => m.classList.remove("zichtbaar", "met-actie");
-  const duur = ongedaan ? 6000 : soort === "fout" ? 7000 : 3500;
+  const verberg = () => { clearTimeout(toastTimer); m.classList.remove("zichtbaar", "met-actie"); };
+  const duur = Math.max(TOAST_DURATION[soort], ongedaan ? 6000 : 0);
   const start = () => { clearTimeout(toastTimer); toastTimer = window.setTimeout(verberg, duur); };
-  if (ongedaan) {
-    const knop = h("button", { class: "melding-knop", type: "button", onclick: () => { verberg(); return ongedaan(); } }, "Ongedaan maken");
-    knop.onfocus = m.onmouseenter = () => clearTimeout(toastTimer);
-    knop.onblur = m.onmouseleave = start;
-    m.append(knop);
-  } else {
-    m.onmouseenter = m.onmouseleave = null;
-  }
+  const pause = () => clearTimeout(toastTimer);
+  const knoppen: HTMLElement[] = [];
+  if (ongedaan) knoppen.push(h("button", { class: "melding-knop", type: "button", onclick: () => { verberg(); return ongedaan(); } }, "Ongedaan maken"));
+  knoppen.push(h("button", { class: "toast-close", type: "button", "aria-label": "Melding sluiten", title: "Sluiten", onclick: verberg }, "×"));
+  for (const k of knoppen) { k.onfocus = pause; k.onblur = start; }
+  m.onmouseenter = pause;
+  m.onmouseleave = start;
+  m.append(...knoppen);
   start();
 }
 
@@ -225,6 +227,14 @@ export function tijd(iso: string | null): string {
   return vandaag
     ? d.toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" })
     : d.toLocaleString("nl-NL", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+}
+
+/** Datum en tijd voluit, voor dossiers en historie: "6 dec 2026, 14:05" (W07-UX09). */
+export function formatDateTime(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? iso
+    : d.toLocaleString("nl-NL", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
 export function laden(tekst = "Laden…") {

@@ -105,9 +105,13 @@ try {
   await recipe.getByRole("button",{name:"MOC laden / vernieuwen"}).click();
   await recipe.getByRole("button",{name:"Conceptvalidatie laden / vernieuwen"}).click();
   await recipe.getByText("Inhoudelijke vrijgave geblokkeerd.",{exact:true}).waitFor();
-  await recipe.getByText(/missing_formula/).waitFor();
+  await recipe.getByText("Referentieformule ontbreekt",{exact:true}).waitFor();
   // W46-02-H: vanuit een vrijgaveblokkade direct naar het juiste onderdeel; de receptinhoud wordt zo nodig geladen.
-  await recipe.locator("div").filter({has:page.getByText(/^missing_formula · record /)}).last().getByRole("button",{name:"Naar het onderdeel",exact:true}).click();
+  // W07-UX09: de blokkade noemt het probleem in gewone woorden; code en record-ID staan alleen ingeklapt.
+  const formulaBlocker=recipe.locator(".release-blocker[data-blocker-code='missing_formula']");
+  await formulaBlocker.getByText("Referentieformule ontbreekt",{exact:true}).waitFor();
+  assert.equal(await recipe.getByText(/^missing_formula · /).first().isVisible(),false,"Technische code staat niet open in beeld");
+  await formulaBlocker.getByRole("button",{name:"Naar het onderdeel",exact:true}).click();
   const formulaSection=recipe.locator("details.content-section[data-record-key='section:formule']");
   await formulaSection.waitFor();
   assert.ok(await formulaSection.evaluate(d=>d.open),"Onderdeel Formule en materialen geopend vanuit de blokkade");
@@ -133,7 +137,15 @@ try {
   const historical=rounds.filter({has:page.locator("p.sub",{hasText:/· ronde 1$/})});
   const current=rounds.filter({has:page.locator("p.sub",{hasText:/· ronde 2$/})});
   await historical.getByRole("button",{name:"Vastgezet dossier laden / vernieuwen"}).click();
-  await historical.getByText(/Historisch \/ niet actueel/).waitFor();
+  await historical.getByText(/historische ronde, niet meer actueel/).waitFor();
+  // W07-UX09/10/11: status bovenaan met namen, matrix, besluitenhistorie en leesbare vastgezette inhoud.
+  await historical.locator(".dossier-status").getByText(/^Ronde 1 · ingediend door mes\.engineer op \d+ \w+\.? \d{4}/).waitFor();
+  await historical.locator(".decision-history").getByRole("cell",{name:"Fictieve afwijzing",exact:true}).waitFor();
+  assert.equal(await historical.locator(".review-matrix tbody tr").filter({hasText:"Kwaliteit"}).locator("td").nth(1).innerText(),"Afgewezen");
+  await historical.getByText("Vastgezette receptinhoud",{exact:true}).click();
+  await historical.locator(".snapshot-overview").getByText("Kop",{exact:true}).waitFor();
+  const dossierText=await historical.locator(".dossier-status, .review-matrix, .decision-history").allInnerTexts();
+  assert.ok(!dossierText.join(" ").match(/[0-9a-f]{8}-[0-9a-f]{4}-/),"Geen interne ID's in status, matrix of historie: "+dossierText.join(" | "));
   assert.equal(await historical.getByRole("button",{name:"Beoordeling bevestigen"}).count(),0);
   await current.getByRole("button",{name:"Vastgezet dossier laden / vernieuwen"}).click();
   await current.getByLabel("Beoordelingsdomein").selectOption("engineering");
@@ -153,7 +165,7 @@ try {
   await current.getByRole("button",{name:"Vastgezet dossier laden / vernieuwen"}).click();
   await current.getByRole("button",{name:"Vrijgavevalidatie laden / vernieuwen"}).click();
   await current.getByText("Inhoudelijke vrijgave geblokkeerd.",{exact:true}).waitFor();
-  await current.getByText(/missing_formula/).waitFor();
+  await current.getByText("Referentieformule ontbreekt",{exact:true}).waitFor();
   assert.equal(await current.getByRole("button",{name:"Formele vrijgave bevestigen"}).count(),0);
   // 140.1: independent, complete fictitious recipe through personal APIs and formal UI decisions.
   const code="E2E-RELEASE";
@@ -560,7 +572,7 @@ try {
   const oldReleaseRound=releaseRounds.filter({has:page.locator("p.sub",{hasText:/· ronde 1$/})});
   const loadDossier=round=>round.getByRole("button",{name:"Vastgezet dossier laden / vernieuwen"}).click();
   await loadDossier(oldReleaseRound);
-  await oldReleaseRound.getByText(/Historisch \/ niet actueel/).waitFor();
+  await oldReleaseRound.getByText(/historische ronde, niet meer actueel/).waitFor();
   assert.equal(await oldReleaseRound.getByRole("button",{name:"Vrijgavevalidatie laden / vernieuwen"}).count(),0);
   await loadDossier(releaseRound);
   await releaseRound.getByRole("button",{name:"Vrijgavevalidatie laden / vernieuwen"}).click();
@@ -583,6 +595,8 @@ try {
   assert.equal(release.status,"released");
   await releaseRound.getByText("Vrijgegeven · ronde 2",{exact:true}).waitFor();
   await loadDossier(releaseRound);
+  await releaseRound.locator(".dossier-status").getByText(/^Vrijgegeven door mes\.eng\.approver op /).waitFor();
+  await releaseRound.locator("details.technical-details").filter({hasText:"Ronde-ID"}).locator("summary").click();
   await releaseRound.getByText("Vrijgave-ID: "+release.release_id,{exact:true}).waitFor();
   assert.equal(await releaseRound.getByRole("button",{name:"Formele vrijgave bevestigen"}).count(),0);
   const persisted=await request("GET",acceptedDossier,approver,null,200);
@@ -629,6 +643,8 @@ try {
   assert.equal(withdrawn.status,"withdrawn");
   await releaseRound.getByText("Ingetrokken · ronde 2",{exact:true}).waitFor();
   await loadDossier(releaseRound);
+  await releaseRound.locator(".dossier-status").getByText(/^Ingetrokken door mes\.quality\.approver op /).waitFor();
+  await releaseRound.locator("details.technical-details").filter({hasText:"Ronde-ID"}).locator("summary").click();
   await releaseRound.getByText("Intrekkings-ID: "+withdrawn.withdrawal_id,{exact:true}).waitFor();
   assert.equal(await releaseRound.getByRole("button",{name:"Intrekking bevestigen"}).count(),0);
   const finalDossier=await request("GET",acceptedDossier,qa,null,200);

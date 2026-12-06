@@ -91,7 +91,7 @@ export async function recepten() {
               ...versions.map(v=>h("details",{class:"engineering-details engineering-revisie","data-revision-id":v.id,open:remembered.get(v.id)?.open??false},h("summary",{},"Revisie "+v.revision+" — "+v.name+" · "+(status[v.lifecycle_status]??v.lifecycle_status)),
                 h("p",{},v.description||"Geen beschrijving"),
                 h("p",{class:"sub"},"Wijzigingsteller: "+v.change_no),
-                v.copied_from?h("p",{class:"sub receptherkomst"},"Kopie van "+v.copied_from.code+" revisie "+v.copied_from.revision+" (wijzigingsteller "+v.copied_from.change_no+")"):null,
+                v.copied_from?h("p",{class:"sub copy-origin"},"Kopie van "+v.copied_from.code+" revisie "+v.copied_from.revision+" (wijzigingsteller "+v.copied_from.change_no+")"):null,
                 latest?editForm("Kopiëren als nieuwe revisie van "+r.code,"/recipes/versions/"+v.id+"/copy","POST",
                   (name,description)=>({expected_change_no:v.change_no,expected_revision:latest.revision,name,description}),v,false,"Kopie gemaakt als nieuwe conceptrevisie","Kopie maken"):null,
                 editForm("Kopiëren als nieuw recept","/recipes/versions/"+v.id+"/copy","POST",

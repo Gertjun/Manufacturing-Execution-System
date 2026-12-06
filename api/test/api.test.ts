@@ -2919,6 +2919,8 @@ describe("#141 schaalregel-API", () => {
     const validation=await verzoek("GET",prefix+"/release-validation",scoped);
     assert.equal(validation.status,200,JSON.stringify(validation.body));
     assert.ok(validation.body.blockers.some((x:any)=>x.code==="complex_scaling_unproven"&&x.record_id===linkedRule.id));
+    // 0256: de blokkade noemt het onderdeel bij naam.
+    assert.equal(validation.body.blockers.find((x:any)=>x.record_id===linkedRule.id).subject,"Schaalregel R-LINKED");
     assert.equal((await verzoek("DELETE",base+"/inputs/"+fresh.body.id+"?expected_change_no=18",scoped)).status,200);
     assert.equal((await verzoek("DELETE",base+"/inputs/"+old.id+"?expected_change_no=19",scoped)).status,200);
     assert.equal((await verzoek("DELETE",base+"/rules/"+linkedRule.id+"?expected_change_no=20",scoped)).status,200);
@@ -2947,6 +2949,7 @@ describe("#112 MOC- en beoordelings-API", () => {
     assert.equal(validation.status,200,JSON.stringify(validation.body));
     assert.equal(validation.body.content_valid,false);
     assert.ok(validation.body.blockers.some((x:any)=>x.code==="missing_moc"));
+    assert.equal(validation.body.blockers.find((x:any)=>x.code==="missing_moc").subject,null,"Blokkade over de hele revisie heeft geen onderdeel");
     assert.equal((await verzoek("GET",base+"/release-validation",approver)).status,403);
     assert.equal((await verzoek("GET",base+"/release-validation",operator)).status,403);
     assert.equal((await verzoek("GET",base+"/release-validation")).status,401);
@@ -2978,6 +2981,12 @@ describe("#112 MOC- en beoordelings-API", () => {
     const dossier=await verzoek("GET","/recipes/reviews/"+round,approver);
     assert.equal(dossier.status,200,JSON.stringify(dossier.body));
     assert.equal(JSON.parse(dossier.body.round.snapshot_text).current.recipe_change_request[0].id,moc.body.id);
+    // 0256: leesbare namen voor indiener en revisie.
+    const {rows:[eng]}=await beheerDb.query("SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam='mes.engineer'");
+    assert.equal(dossier.body.labels[eng.id],"mes.engineer");
+    assert.equal(dossier.body.labels[v],"API-MOC-REVIEW revisie 1");
+    const mocView=await verzoek("GET",base+"/moc",engineer);
+    assert.deepEqual(mocView.body.labels,{[eng.id]:"mes.engineer"});
     const body={expected_change_no:2,domain:"engineering",decision:"approve",reason:"Fictief",password:"demo"};
     assert.equal((await verzoek("POST","/recipes/reviews/"+round+"/decisions",engineer,body)).status,403);
     assert.equal((await verzoek("POST","/recipes/reviews/"+round+"/decisions",approver,{...body,password:"onjuist"})).status,403);

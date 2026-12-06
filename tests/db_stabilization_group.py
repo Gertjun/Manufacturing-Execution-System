@@ -48,6 +48,17 @@ def run_db_stabilization(con, one, val, faalt, check):
             VALUES (%s,%s,%s,%s,'LM1','input',5,'kg','fixed',%s) RETURNING id""",(src,form,ph2,mver,kg))
         con.execute("""INSERT INTO recipe_lot_material_scale(recipe_version_id,material_requirement_id,basis,mass_parameter_id,mass_unit_id,reference_mass,aggregation)
             VALUES (%s,%s,'measured_mass',%s,%s,1000,'sum_participating_batches')""",(src,req,mass,kg))
+        # 0256 (D153): leesbare namen voor onderdelen, personen en revisies.
+        lot_scale=val("SELECT id FROM recipe_lot_material_scale WHERE recipe_version_id=%s",(src,))
+        dose_limit=val("SELECT id FROM recipe_parameter_limit WHERE parameter_id=%s",(dose,))
+        labels=[val("SELECT recipe_record_label(%s,%s)",(src,x)) for x in (ph1,req,dose_limit,lot_scale,p1_binding,src)]
+        check("D153 leesbaar onderdeel per record",labels==["Receptfase P1 — P1","Materiaal LM1","Doelwaarde van parameter DOSIS",
+              "Lotmateriaal LM1","Koppeling P1 → "+val("SELECT code FROM processtap WHERE id=%s",(dup_step,)),None],labels)
+        check("D153 record van een andere revisie krijgt geen naam",val("SELECT recipe_record_label(%s,%s)",(other_v,ph1)) is None)
+        check("D153 namen van personen en revisies",val("SELECT recipe_display_labels(ARRAY[%s::uuid],ARRAY[%s::uuid,NULL])",(actor,src))
+              =={str(actor):"dup.scoped",str(src):"DUP-SOURCE revisie 1"})
+        check("D153 labelfuncties niet direct voor de app",not val("SELECT has_function_privilege('mes_app','fabriek.recipe_record_label(uuid,uuid)','EXECUTE')")
+              and not val("SELECT has_function_privilege('mes_app','fabriek.recipe_display_labels(uuid[],uuid[])','EXECUTE')"))
         before=val("SELECT recipe_review_snapshot(%s)",(src,))
         call="SELECT recipe_duplicate(%s,%s,%s,%s,%s,%s)"
         def dup_fail(label,args,msg,state):

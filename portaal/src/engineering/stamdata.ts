@@ -1,6 +1,6 @@
 // #113.2: native materiaal- en eenhedencatalogus. Geen vrije eenheidstekst
 // bij nieuwe materiaalversies, geen bewerking van historische definities.
-import { h, toon, vastHouden, melding } from "../../../gedeeld/ui";
+import { h, toon, vastHouden, melding, formatDateTime } from "../../../gedeeld/ui";
 import { haal, stuur, sessie, magMateriaalstamdata } from "../basis";
 
 type Id = string;
@@ -38,7 +38,7 @@ function table(headers:string[],rows:Cell[][]) {
   return rows.length?h("div",{class:"tabel-kader"},h("table",{class:"tabel compact"},h("thead",{},h("tr",{},headers.map(x=>h("th",{scope:"col"},x)))),h("tbody",{},rows.map(row=>h("tr",{},row.map(x=>h("td",{},x??"—")))))))
     :h("p",{class:"leeg"},"Nog geen definities.");
 }
-function block(title:string,...nodes:Node[]) { return h("section",{class:"blok mes-kaart-structuur engineering-kaart"},h("h2",{},title),nodes); }
+function block(title:string,...nodes:(Node|null)[]) { return h("section",{class:"blok mes-kaart-structuur engineering-kaart"},h("h2",{},title),nodes); }
 function form(title:string,fields:Field[],path:string|(()=>string),body:()=>object,current:()=>boolean,reload:()=>Promise<void>,button="Opslaan") {
   const error=h("p",{class:"foutmelding",role:"alert"});
   const submit=h("button",{class:"knop knop-hoofd",type:"submit"},button);
@@ -94,7 +94,7 @@ export async function materialen() {
       return h("div",{},h("h3",{},"Dichtheid en molmassa (revisie "+v.revision+")"),
         h("p",{class:"sub"},"Voor receptberekeningen die massa omzetten naar volume of stofhoeveelheid. Een nieuwe waarde is een nieuwe revisie; bestaande Control Recipes rekenen niet opnieuw."),
         eigen.length?table(["Eigenschap","Revisie","Waarde","Condities","Bron","Aangemaakt"],[...eigen].sort((a,b)=>a.property_kind.localeCompare(b.property_kind)||b.revision-a.revision)
-          .map(x=>[SOORT_EIGENSCHAP[x.property_kind],x.revision,x.value+" "+x.symbol,x.conditions,x.source_reference,x.created_at])):h("p",{class:"leeg"},"Nog geen dichtheid of molmassa."),
+          .map(x=>[SOORT_EIGENSCHAP[x.property_kind],x.revision,x.value+" "+x.symbol,x.conditions,x.source_reference,formatDateTime(x.created_at)])):h("p",{class:"leeg"},"Nog geen dichtheid of molmassa."),
         form("Nieuwe dichtheid of molmassa",[soort,waarde,eh,cond,bron],"/materials/versions/"+v.id+"/properties",()=>({property_kind:value(soort),
           expected_revision:Math.max(0,...eigen.filter(x=>x.property_kind===value(soort)).map(x=>x.revision)),value:value(waarde),unit_id:value(eh),conditions:value(cond),source_reference:value(bron)}),
           current,materialen,"Eigenschap opslaan"));
@@ -112,8 +112,8 @@ export async function materialen() {
         const cl=select("Materiaalklasse",opts(m.classes),v?.material_class_id??"",true);
         const u=select("Cataloguseenheid",unitOpts(c),v?.measurement_unit_id??"");
         return block(d.code+(v?" — "+v.name:""),
-          h("p",{class:"sub"},"Identiteit: "+d.id+(d.product_id?" · Product: "+d.product_id:"")+(d.raw_material_id?" · Grondstof: "+rawName(d.raw_material_id):"")),
-          table(["Revisie","Naam","Klasse","Eenheid","Aangemaakt"],[...versions].sort((a,b)=>b.revision-a.revision).map(x=>[x.revision,x.name,className(x.material_class_id),unitName(x),x.created_at])),
+          d.raw_material_id?h("p",{class:"sub"},"Gekoppelde grondstof: "+rawName(d.raw_material_id)):(d.product_id?h("p",{class:"sub"},"Productmateriaal"):null),
+          table(["Revisie","Naam","Klasse","Eenheid","Aangemaakt"],[...versions].sort((a,b)=>b.revision-a.revision).map(x=>[x.revision,x.name,className(x.material_class_id),unitName(x),formatDateTime(x.created_at)])),
           ...(v?[eigenschappen(v)]:[]),
           v&&c.units.length?form("Nieuwe revisie",[n,cl,u],"/materials/definitions/"+d.id+"/versions/with-unit",()=>({expected_revision:v.revision,name:value(n),material_class_id:nullable(cl),measurement_unit_id:value(u)}),current,materialen,"Nieuwe revisie opslaan"):h("p",{class:"sub"},"Nieuwe revisie nog niet beschikbaar."));
       }));
@@ -161,7 +161,7 @@ export async function eenheden() {
         c.units.length>=2?form("Nieuwe conversie",[from,to,...f.fields],"/units/conversions",()=>({from_unit_id:value(from),to_unit_id:value(to),...f.body()}),current,eenheden):h("p",{class:"sub"},"Minstens twee eenheden nodig.")),
       block("SI-factoren voor receptberekeningen",h("p",{class:"sub"},"Waarde in de samenhangende SI-eenheid = waarde × teller / noemer (bijvoorbeeld g: 1/1000, L: 1/1000 m³, kg/L: 1000 kg/m³). Nodig voor iedere eenheid in een complexe schaalregel."),
         table(["Eenheid","Revisie","Teller","Noemer","Bron","Aangemaakt"],[...cf].sort((a,b)=>un(a.unit_id).localeCompare(un(b.unit_id))||b.revision-a.revision)
-          .map(x=>[un(x.unit_id),x.revision,x.factor_numerator,x.factor_denominator,x.source_reference,x.created_at])),
+          .map(x=>[un(x.unit_id),x.revision,x.factor_numerator,x.factor_denominator,x.source_reference,formatDateTime(x.created_at)])),
         c.units.length?form("SI-factor vastleggen",[siUnit,siNum,siDen,siBron],()=>"/units/units/"+value(siUnit)+"/coherent-factor",
           ()=>({expected_revision:Math.max(0,...cf.filter(x=>x.unit_id===value(siUnit)).map(x=>x.revision)),factor_numerator:value(siNum),factor_denominator:value(siDen),source_reference:value(siBron)}),
           current,eenheden,"SI-factor opslaan"):h("p",{class:"sub"},"Maak eerst een eenheid aan.")),
@@ -169,7 +169,7 @@ export async function eenheden() {
         const versions=c.versions.filter(v=>v.conversion_id===conv.id);
         const v=latest(versions),fields=factors(v);
         return block(un(conv.from_unit_id)+" → "+un(conv.to_unit_id),
-          table(["Revisie","Teller","Noemer","Offset","Bron","Aangemaakt"],[...versions].sort((a,b)=>b.revision-a.revision).map(x=>[x.revision,x.factor_numerator,x.factor_denominator,x.additive_offset,x.source_reference,x.created_at])),
+          table(["Revisie","Teller","Noemer","Offset","Bron","Aangemaakt"],[...versions].sort((a,b)=>b.revision-a.revision).map(x=>[x.revision,x.factor_numerator,x.factor_denominator,x.additive_offset,x.source_reference,formatDateTime(x.created_at)])),
           v?form("Nieuwe conversierevisie",fields.fields,"/units/conversions/"+conv.id+"/versions",()=>({expected_revision:v.revision,...fields.body()}),current,eenheden,"Nieuwe revisie opslaan"):h("p",{class:"sub"},"Geen bestaande revisie."));
       }));
   }catch(e){failure(e,current,eenheden);}
