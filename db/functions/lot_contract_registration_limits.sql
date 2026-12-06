@@ -1,6 +1,7 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
+-- D151: een grens op een lotweging komt uit de bij de start bevroren berekening.
 -- Toegepaste lotgrenzen van één registratie: de bij vorming bevroren grenzen van deze lotfase.
 -- Een contract van vóór 0247 bevat alleen de vormingsfase; latere fasen rekenen dan vast of per aantal.
 CREATE OR REPLACE FUNCTION lot_contract_registration_limits(p_registration uuid)
@@ -20,14 +21,18 @@ BEGIN
             'recipe_parameter_limit_id',l.item->'recipe_parameter_limit_id',
             'field_id',p.item->'field_id','rule_id',r.item->'id','category',l.item->'category',
             'basis',f.item->'basis','actual',f.item->'actual','reference',f.item->'reference',
-            'target',f.item->'target','lower',f.item->'lower','upper',f.item->'upper',
+            'target',CASE WHEN (f.item->>'deferred')::boolean THEN to_jsonb(x.target) ELSE f.item->'target' END,
+            'lower',CASE WHEN (f.item->>'deferred')::boolean THEN to_jsonb(x.lower_value) ELSE f.item->'lower' END,
+            'upper',CASE WHEN (f.item->>'deferred')::boolean THEN to_jsonb(x.upper_value) ELSE f.item->'upper' END,
             'rounding',f.item->'rounding')),'[]'::jsonb)
       INTO result
       FROM jsonb_array_elements(evidence->'parameters') p(item)
       CROSS JOIN LATERAL jsonb_array_elements(p.item->'limit_identities') l(item)
       JOIN jsonb_array_elements(contract->'scale_rules') r(item)
         ON r.item->'parameter_id'=p.item->'recipe_parameter_id' AND r.item->'category'=l.item->'category'
-      JOIN jsonb_array_elements(contract->'formation_limits') f(item) ON f.item->'rule_id'=r.item->'id';
+      JOIN jsonb_array_elements(contract->'formation_limits') f(item) ON f.item->'rule_id'=r.item->'id'
+      LEFT JOIN lot_contract_applied_scale x ON x.registration_id=p_registration AND x.rule_id::text=r.item->>'id'
+     WHERE NOT coalesce((f.item->>'deferred')::boolean,false) OR x.registration_id IS NOT NULL;
     IF jsonb_array_length(result)=expected THEN RETURN result; END IF;
     IF target.recipe_binding_id IS DISTINCT FROM snapshot.formation_binding_id THEN
         RETURN lot_contract_registration_count_limits(p_registration)->'limits';

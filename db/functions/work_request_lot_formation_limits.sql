@@ -1,6 +1,7 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
+-- D151: een grens op een lotweging wordt bij vorming als 'later' vastgelegd.
 -- Vormingsberekening voor alle lotfasen (D140, D148).
 CREATE OR REPLACE FUNCTION work_request_lot_formation_limits(p_request uuid,p_release uuid,p_before timestamptz)
 RETURNS jsonb LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
@@ -56,15 +57,15 @@ RETURNS jsonb LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS 
                     WHEN 'measured_mass' THEN m.mass END AS actual,
                CASE s.basis WHEN 'fixed' THEN 1 WHEN 'batch_count' THEN s.recipe_nominal
                     WHEN 'measured_mass' THEN s.reference_mass END AS reference,
-               CASE WHEN s.basis='measured_mass' AND
+               CASE WHEN s.basis='measured_mass' AND s.aggregation='sum_participating_batches' AND
                     (m.value_count IS DISTINCT FROM counts.ready OR m.attempt_count IS DISTINCT FROM counts.ready
                      OR m.batch_count IS DISTINCT FROM counts.ready) THEN 'missing_or_duplicate_mass_evidence' END AS blocker,
                coalesce(m.sources,'[]'::jsonb) AS sources
         FROM rules s CROSS JOIN counts LEFT JOIN mass_totals m ON m.rule_id=s.id
     ), limits AS (
-        SELECT q.*,CASE WHEN q.blocker IS NULL THEN control_recipe_scale(target_value,k.scaling,actual,reference) END AS scaled_target,
-               CASE WHEN q.blocker IS NULL THEN control_recipe_scale(lower_value,k.scaling,actual,reference) END AS scaled_lower,
-               CASE WHEN q.blocker IS NULL THEN control_recipe_scale(upper_value,k.scaling,actual,reference) END AS scaled_upper
+        SELECT q.*,CASE WHEN q.blocker IS NULL AND NOT (q.basis='measured_mass' AND q.aggregation='single_lot_attempt') THEN control_recipe_scale(target_value,k.scaling,actual,reference) END AS scaled_target,
+               CASE WHEN q.blocker IS NULL AND NOT (q.basis='measured_mass' AND q.aggregation='single_lot_attempt') THEN control_recipe_scale(lower_value,k.scaling,actual,reference) END AS scaled_lower,
+               CASE WHEN q.blocker IS NULL AND NOT (q.basis='measured_mass' AND q.aggregation='single_lot_attempt') THEN control_recipe_scale(upper_value,k.scaling,actual,reference) END AS scaled_upper
         FROM quantities q CROSS JOIN counts
         CROSS JOIN LATERAL (VALUES (CASE WHEN q.basis='fixed' THEN 'fixed' ELSE 'linear' END)) k(scaling)
         WHERE counts.total=counts.ready AND counts.total=counts.unique_batches AND counts.total>0
@@ -78,7 +79,7 @@ RETURNS jsonb LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS 
         UNION ALL
         SELECT DISTINCT blocker FROM limits WHERE blocker IS NOT NULL
         UNION ALL
-        SELECT 'scaled_integer_limit_is_fractional' FROM limits WHERE data_type='integer'
+        SELECT 'scaled_integer_limit_is_fractional' FROM limits WHERE data_type='integer' AND NOT (basis='measured_mass' AND aggregation='single_lot_attempt')
             AND (scaled_target<>trunc(scaled_target) OR scaled_lower<>trunc(scaled_lower) OR scaled_upper<>trunc(scaled_upper))
     )
     SELECT jsonb_build_object(
@@ -88,7 +89,9 @@ RETURNS jsonb LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS 
             coalesce((SELECT jsonb_agg(jsonb_build_object('rule_id',id,'basis',basis,'actual',actual,
                 'reference',reference,'unit_id',mass_unit_id,'sources',sources,'category',category,
                 'target',scaled_target,'lower',scaled_lower,'upper',scaled_upper,
-                'rounding',CASE WHEN basis='fixed' THEN 'unchanged' ELSE 'half_away_from_zero_6' END)
+                'rounding',CASE WHEN basis='fixed' THEN 'unchanged' ELSE 'half_away_from_zero_6' END,
+                -- D151: op een weging tijdens het lot: berekend bij de start van de latere stap.
+                'deferred',basis='measured_mass' AND aggregation='single_lot_attempt')
                 ORDER BY parameter_id,category) FROM limits),'[]'::jsonb) END)
 $$;
 

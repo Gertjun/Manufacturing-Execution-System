@@ -1,6 +1,7 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
+-- D151: ook een lotmateriaal op een lotweging.
 -- D151: een lotmateriaal krijgt de bij vorming bevroren hoeveelheid.
 -- Materialen van precies deze registratie: batch via de Control Recipe-toepassing, lot via het bevroren lotcontract.
 -- governed: het recept bevat materialen en is dus de bron (ook als deze fase er geen heeft).
@@ -18,7 +19,10 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,fa
         SELECT jsonb_build_object('code',m->>'code','element_code',m->>'element_code',
                    'material_code',d.code,'material_name',v.name,'material_revision',v.revision,'direction',m->>'direction',
                    'scaling',coalesce(qq.q->>'basis',m->>'scaling'),
-                   'quantity',CASE WHEN qq.q IS NOT NULL THEN (qq.q->>'quantity')::numeric WHEN m->>'scaling'='fixed' THEN (m->>'source_quantity')::numeric END,
+                   'quantity',CASE WHEN coalesce((qq.q->>'deferred')::boolean,false)
+                                   THEN (SELECT x.quantity FROM lot_contract_applied_scale x JOIN recipe_lot_material_scale s ON s.id=x.rule_id
+                                          WHERE x.registration_id=p_reg AND s.material_requirement_id::text=qq.q->>'material_requirement_id')
+                                   WHEN qq.q IS NOT NULL THEN (qq.q->>'quantity')::numeric WHEN m->>'scaling'='fixed' THEN (m->>'source_quantity')::numeric END,
                    'unit',m->>'unit','raw_material_id',d.raw_material_id,'raw_material_code',g.code,'raw_material_name',g.naam,
                    'raw_material_unit',g.eenheid) AS item, m->>'direction' AS direction, m->>'code' AS code
           FROM lot l CROSS JOIN LATERAL jsonb_array_elements(coalesce(l.items,'[]'::jsonb)) m

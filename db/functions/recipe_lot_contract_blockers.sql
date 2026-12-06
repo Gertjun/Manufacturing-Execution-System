@@ -32,9 +32,6 @@ LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
     WHERE l.recipe_version_id=p_version AND NOT EXISTS (
         SELECT 1 FROM scales s WHERE s.parameter_id=l.parameter_id AND s.category=l.category)
     UNION ALL
-    SELECT 'lot_parameter_scale_unsupported',s.id,'Massaschaling op een meting tijdens het lot wordt nog niet ondersteund; kies de massa van de deelnemende batches'
-    FROM scales s WHERE s.basis='measured_mass' AND s.aggregation IS DISTINCT FROM 'sum_participating_batches'
-    UNION ALL
     -- D151: een materiaal in een lotfase heeft een vaste receptschaling en een expliciete lotgrondslag.
     SELECT 'lot_material_scaling_unsupported',m.id,'Materiaal '||m.code||' in een lotfase: zet de receptschaling op vast; de lotgrondslag bepaalt de hoeveelheid'
     FROM recipe_material_requirement m JOIN phases ph ON ph.procedural_element_id=m.procedural_element_id AND ph.execution_level='lot'
@@ -44,9 +41,6 @@ LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
     FROM recipe_material_requirement m JOIN phases ph ON ph.procedural_element_id=m.procedural_element_id AND ph.execution_level='lot'
     WHERE m.recipe_version_id=p_version
       AND NOT EXISTS (SELECT 1 FROM recipe_lot_material_scale s WHERE s.recipe_version_id=p_version AND s.material_requirement_id=m.id)
-    UNION ALL
-    SELECT 'lot_parameter_scale_unsupported',s.id,'Massaschaling op een meting tijdens het lot wordt nog niet ondersteund; kies de massa van de deelnemende batches'
-    FROM recipe_lot_material_scale s WHERE s.recipe_version_id=p_version AND s.basis='measured_mass' AND s.aggregation IS DISTINCT FROM 'sum_participating_batches'
     UNION ALL
     SELECT 'lot_material_scale_invalid',s.id,'Lotgrondslag of meetbron van materiaal '||m.code||' is ongeldig'
     FROM recipe_lot_material_scale s JOIN recipe_material_requirement m ON m.id=s.material_requirement_id

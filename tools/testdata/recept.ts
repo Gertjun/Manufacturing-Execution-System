@@ -61,6 +61,7 @@ async function vulVersie(k: Kern, stam: Stam, product: string, versie: string, i
   let eerste = "";
   let batchMassa: string | null = null;
   const lotfasen: Record<string, string> = {}; // lotstapcode -> receptfase
+  let lotGewicht: string | null = null; // D151: lotgewicht bij vorming (PS16)
   const fasen: [string, string][] = []; // processtap -> receptfase
   for (const [i, s] of stappen.entries()) {
     const fase = await element(op, "phase", s.code, s.naam, i + 1);
@@ -136,10 +137,16 @@ async function vulVersie(k: Kern, stam: Stam, product: string, versie: string, i
         // Lotgewicht in PS16 en PS18 schaalt op de gemeten batchmassa (som van de deelnemende batches),
         // in PS17 op het aantal batches: beide grondslagen komen zo in de testgegevens voor.
         const massa = gewicht && batchMassa && s.code !== "PS17";
-        await put("/requirements/lot-scales", massa
+        // D151: in PS18 schaalt het lotgewicht op de weging bij de vorming (PS16), vastgezet bij de start van PS18.
+        const lotweging = massa && s.code === "PS18" && lotGewicht;
+        await put("/requirements/lot-scales", lotweging
+          ? { parameter_id: par, category: "process_limit", basis: "measured_mass", mass_parameter_id: lotGewicht,
+              mass_unit_id: stam.eenheid.get("kg"), reference_mass: "1640", aggregation: "lot_measurement" }
+          : massa
           ? { parameter_id: par, category: "process_limit", basis: "measured_mass", mass_parameter_id: batchMassa,
               mass_unit_id: stam.eenheid.get("kg"), reference_mass: "1640", aggregation: "sum_participating_batches" }
           : { parameter_id: par, category: "process_limit", basis: gewicht ? "batch_count" : "fixed" });
+        if (gewicht && s.code === "PS16") lotGewicht = par;
         await post("/execution-bindings/parameters", { parameter_id: par, veld_id: f.id });
       }
     }

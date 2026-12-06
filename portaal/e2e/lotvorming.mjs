@@ -93,10 +93,13 @@ try {
     await db.query(`INSERT INTO waarde(stapregistratie_id,veld_id,setting,gemeten,ingevoerd_door)
       SELECT $1,v.id,CASE WHEN v.soort='procesparameter' THEN 80 END,CASE WHEN v.soort='procesparameter' THEN 80 ELSE 1640 END,$2
         FROM veld v JOIN processtap s ON s.id=v.processtap_id WHERE s.code='PS18' AND v.gemeten_door='productie' AND v.actief`, [reg, ctx.op]);
-    const [m] = (await db.query(`SELECT w.grens_min::float8 AS lo, w.grens_max::float8 AS hi, (f->>'lower')::float8 AS flo
-        FROM waarde w JOIN veld v ON v.id=w.veld_id, lot_contract_snapshot x CROSS JOIN LATERAL jsonb_array_elements(x.evidence->'candidate'->'formation_limits') f
-       WHERE w.stapregistratie_id=$1 AND v.code='S18.2' AND x.lot_id=$2 AND f->>'basis'='measured_mass' LIMIT 1`, [reg, ctx.lot])).rows;
-    check("Lotgewicht schaalt op de gemeten batchmassa (bevroren bij vorming)", !!m && m.lo === m.flo && m.lo !== 1520, JSON.stringify(m));
+    // D151: het lotgewicht in PS18 schaalt op de weging bij de vorming (PS16), vastgezet bij de start van deze poging.
+    const [m] = (await db.query(`SELECT w.grens_min::float8 AS lo, w.grens_max::float8 AS hi, x.lower_value::float8 AS xlo, x.mass::float8 AS mass,
+        (SELECT wa.gemeten::float8 FROM waarde_actueel wa WHERE wa.id=x.source_value_id) AS source
+        FROM waarde w JOIN veld v ON v.id=w.veld_id JOIN lot_contract_applied_scale x ON x.registration_id=w.stapregistratie_id
+       WHERE w.stapregistratie_id=$1 AND v.code='S18.2' LIMIT 1`, [reg])).rows;
+    check("Lotgewicht in PS18 schaalt op de lotweging bij vorming (bevroren bij de start)",
+      !!m && m.lo === m.xlo && m.mass === m.source && m.lo !== 1520, JSON.stringify(m));
     check("Afronden zonder bevestigde instructie wordt geweigerd",
       /Nog niet bevestigd: instructie I-ETIKET/.test(await refusal("SELECT rond_stap_af($1,$2,$3)", [reg, ctx.op, ctx.pc])));
     await db.query(`INSERT INTO lot_contract_instruction_confirmation(id,registration_id,instruction_code,element_code,shown_text,confirmed_by,operator_id,pc_id)

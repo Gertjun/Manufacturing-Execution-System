@@ -2,7 +2,7 @@
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
 -- Vormingsberekening van de materiaalhoeveelheden in lotfasen (zelfde grondslagen als de lotgrenzen).
-CREATE FUNCTION work_request_lot_material_quantities(p_request uuid,p_release uuid,p_before timestamptz)
+CREATE OR REPLACE FUNCTION work_request_lot_material_quantities(p_request uuid,p_release uuid,p_before timestamptz)
 RETURNS jsonb LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
     WITH context AS (
         SELECT w.id,r.id AS release_id,r.recipe_version_id,n.nominal_batch_count AS recipe_nominal
@@ -51,7 +51,7 @@ RETURNS jsonb LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS 
         'blockers',coalesce((SELECT jsonb_agg(DISTINCT code ORDER BY code) FROM blockers),'[]'::jsonb),
         'quantities',CASE WHEN EXISTS (SELECT 1 FROM blockers) THEN NULL ELSE
             coalesce((SELECT jsonb_agg(jsonb_build_object('material_requirement_id',material_requirement_id,'code',code,
-                'basis',basis,'aggregation',aggregation,'source_quantity',quantity,'unit',unit,'actual',actual,'reference',reference,
+                'basis',basis,'aggregation',aggregation,'deferred',basis='measured_mass' AND aggregation='single_lot_attempt','source_quantity',quantity,'unit',unit,'actual',actual,'reference',reference,
                 -- Massa uit een lotmeting volgt bij de start van de latere stap (0253).
                 'quantity',CASE WHEN basis='measured_mass' AND aggregation<>'sum_participating_batches' THEN NULL
                     ELSE control_recipe_scale(quantity,CASE WHEN basis='fixed' THEN 'fixed' ELSE 'linear' END,actual,reference) END)
