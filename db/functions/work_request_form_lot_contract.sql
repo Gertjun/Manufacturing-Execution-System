@@ -1,6 +1,7 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
+-- Atomaire vorming met bevroren lotgrenzen (D148).
 CREATE OR REPLACE FUNCTION work_request_form_lot_contract(
     p_lot uuid,p_request uuid,p_lot_number text,p_reason text,p_password text,
     p_pc uuid,p_operator uuid,p_registration uuid,p_transition_evidence uuid,p_cutoff timestamptz)
@@ -94,11 +95,9 @@ BEGIN
     formation_binding:=(contract->'formation'->>'step_binding_id')::uuid;
     formation_step:=(contract->'formation'->>'step_id')::uuid;
 
-    -- The current recording path still applies legacy limits. Do not start a
-    -- contracted lot with limits until its exact parameter enforcement exists.
-    IF contract->'scale_rules' IS DISTINCT FROM '[]'::jsonb
-       OR contract->'formation_limits' IS DISTINCT FROM '[]'::jsonb THEN
-        RAISE EXCEPTION 'Uitvoering van bevroren lotgrenzen is nog niet beschikbaar' USING ERRCODE='55000';
+    -- D148: bevroren parameters en lotgrenzen worden bij uitvoering toegepast.
+    IF jsonb_typeof(contract->'formation_limits') IS DISTINCT FROM 'array' THEN
+        RAISE EXCEPTION 'Lotgrenzen van de vormingsfase zijn niet bewezen' USING ERRCODE='55000';
     END IF;
     IF EXISTS (SELECT 1 FROM recipe_release_withdrawal WHERE release_id=selected_release)
        OR EXISTS (SELECT 1 FROM recipe_release_blockers(selected_version) WHERE code='binding_step_repeated_unsupported') THEN
@@ -123,10 +122,6 @@ BEGIN
            IS DISTINCT FROM (request.norm_recipe_release_id,selected_release,p_transition_evidence) THEN
             RAISE EXCEPTION 'Lotactivering wijkt af van het definitieve contract' USING ERRCODE='55000';
         END IF;
-        -- Prevent both updates and phantom inserts into the global configuration
-        -- until commit. NOWAIT fails closed instead of waiting while holding
-        -- order, request, batch, job, master recipe and step locks.
-        LOCK TABLE veld, stap_grondstof IN SHARE MODE NOWAIT;
         PERFORM lot_contract_formation_execution_check(contract);
     END IF;
     SELECT jsonb_agg(x.item->>'step_code' ORDER BY x.position) INTO frozen_route
@@ -190,3 +185,5 @@ END $$;
 COMMENT ON FUNCTION work_request_form_lot_contract(uuid,uuid,text,text,text,uuid,uuid,uuid,uuid,timestamptz) IS
 'Atomic internal writer for an explicit frozen lot contract. Runtime exposure requires enforcement of the exact released application requirements and limits.';
 REVOKE ALL ON FUNCTION work_request_form_lot_contract(uuid,uuid,text,text,text,uuid,uuid,uuid,uuid,timestamptz) FROM PUBLIC;
+COMMENT ON FUNCTION work_request_form_lot_contract(uuid,uuid,text,text,text,uuid,uuid,uuid,uuid,timestamptz) IS
+'Atomic internal writer for an explicit frozen lot contract (D148): applied lot limits are enforced at execution.';

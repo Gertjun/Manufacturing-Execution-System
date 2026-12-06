@@ -3744,6 +3744,57 @@ describe("#149 uitvoeringskeuzes en aanpasbare instructies API (C7 klasse 1 en 2
     assert.equal(audit.n,4);
   });
 
+  test("D148: Process Engineering legt de vormingsfase en de lotgrondslagen vast", async () => {
+    const engineer=await login("mes.engineer");
+    const operator=await login("mes.operator");
+    const {rows:[{id:pa}]}=await beheerDb.query("SELECT id FROM fabriek.product WHERE code='PRD-A'");
+    const {rows:[batchStep]}=await beheerDb.query("SELECT s.id FROM fabriek.route($1) r JOIN fabriek.processtap s ON s.id=r.processtap_id WHERE s.niveau='batch' ORDER BY r.plek LIMIT 1",[pa]);
+    const {rows:[lotStep]}=await beheerDb.query("SELECT id FROM fabriek.processtap WHERE code='PS16'");
+    const {rows:[weight]}=await beheerDb.query("SELECT id FROM fabriek.veld WHERE code='S16.2'");
+    const {rows:[kg]}=await beheerDb.query("SELECT id FROM fabriek.measurement_unit WHERE symbol='kg' LIMIT 1");
+    const r=await verzoek("POST","/recipes/",engineer,{product_id:pa,code:"API-LOT-D148",name:"API-LOT-D148",description:""});
+    assert.equal(r.status,201,JSON.stringify(r.body));
+    const v=(await verzoek("GET","/recipes/?product_id="+pa,engineer)).body.find((x:any)=>x.id===r.body.id).versions[0].id as string;
+    const prefix="/recipes/versions/"+v;
+    let n=0;
+    const send=async(method:string,path:string,body:object,status=method==="POST"?201:200)=>{
+      const x=await verzoek(method,prefix+path,engineer,{expected_change_no:n,...body});
+      assert.equal(x.status,status,path+" "+JSON.stringify(x.body));
+      if(x.status<300&&x.body.change_no)n=x.body.change_no;
+      return x.body;
+    };
+    const el=async(parent:string|null,kind:string,code:string,position=1)=>(await send("POST","/procedure/elements",{parent_id:parent,kind,code,name:code,position,required:true})).id as string;
+    const root=await el(null,"procedure","P"), up=await el(root,"unit_procedure","UP"), op=await el(up,"operation","OP"), ph=await el(op,"phase","PS1");
+    const batchBinding=(await send("POST","/execution-bindings/steps",{procedural_element_id:ph,processtap_id:batchStep.id})).id;
+    const lotUp=await el(root,"unit_procedure","UP-LOT",2), lotOp=await el(lotUp,"operation","OP-LOT"), lotPh=await el(lotOp,"phase","PS16");
+    const lotBinding=(await send("POST","/execution-bindings/steps",{procedural_element_id:lotPh,processtap_id:lotStep.id})).id;
+    const par=(await send("POST","/content/parameters",{procedural_element_id:lotPh,code:"S16_2",name:"Lotgewicht",data_type:"decimal",unit:"kg",frequency:"per lot",required:true,responsible_activity:"productie",critical:false,measurement_unit_id:kg?.id ?? null})).id;
+    await send("POST","/content/parameter-limits",{parameter_id:par,data_type:"decimal",category:"process_limit",target_value:null,lower_value:"1520",upper_value:"1760",scaling:"fixed"});
+    await send("POST","/execution-bindings/parameters",{parameter_id:par,veld_id:weight.id});
+    const bindingen=await verzoek("GET",prefix+"/execution-bindings",engineer);
+    assert.deepEqual(bindingen.body.step_bindings.map((b:any)=>[b.element_code,b.execution_level]).sort(),[["PS1","batch"],["PS16","lot"]]);
+    const blokkades=async()=>(await beheerDb.query("SELECT code FROM fabriek.recipe_release_blockers($1) WHERE code LIKE 'lot%' ORDER BY code",[v])).rows.map((x:any)=>x.code);
+    assert.deepEqual(await blokkades(),["lot_formation_invalid","lot_parameter_scale_missing"],"een recept met lotfasen vraagt vormingsfase en grondslag");
+    assert.equal((await verzoek("PUT",prefix+"/requirements/lot-formation",operator,{expected_change_no:n,step_binding_id:lotBinding})).status,403);
+    const fout=await verzoek("PUT",prefix+"/requirements/lot-formation",engineer,{expected_change_no:n,step_binding_id:batchBinding});
+    assert.ok(fout.status>=400&&fout.status<500,JSON.stringify(fout.body)); assert.match(fout.body.fout,/lotfase/);
+    await send("PUT","/requirements/lot-formation",{step_binding_id:lotBinding});
+    assert.equal((await verzoek("PUT",prefix+"/requirements/lot-scales",engineer,{expected_change_no:n,parameter_id:par,category:"process_limit",basis:"per_lot"})).status,400);
+    const onbekend=await verzoek("PUT",prefix+"/requirements/lot-scales",engineer,{expected_change_no:n,parameter_id:par,category:"target",basis:"fixed"});
+    assert.ok(onbekend.status>=400&&onbekend.status<500,JSON.stringify(onbekend.body));
+    await send("PUT","/requirements/lot-scales",{parameter_id:par,category:"process_limit",basis:"batch_count"});
+    assert.deepEqual(await blokkades(),["lot_parameter_scale_invalid"],"per aantal batches vraagt een lotnorm");
+    await send("POST","/requirements/lot-rules",{nominal_batch_count:4,deviation_approval_required:true});
+    assert.deepEqual(await blokkades(),[],"vormingsfase en grondslag vastgelegd");
+    const req=await verzoek("GET",prefix+"/requirements",engineer);
+    assert.equal(req.body.lot_formation.step_binding_id,lotBinding);
+    assert.deepEqual(req.body.lot_scales.map((x:any)=>[x.parameter_id,x.category,x.basis]),[[par,"process_limit","batch_count"]]);
+    await send("PUT","/requirements/lot-scales",{parameter_id:par,category:"process_limit",basis:null});
+    assert.deepEqual((await verzoek("GET",prefix+"/requirements",engineer)).body.lot_scales,[]);
+    await send("PUT","/requirements/lot-formation",{step_binding_id:null});
+    assert.equal((await verzoek("GET",prefix+"/requirements",engineer)).body.lot_formation,null);
+  });
+
   test("keuze door de uitvoerder vóór de stap en instructieaanpassing door de Shift Supervisor", async () => {
     const prefix="mes.cropt.";
     for (const [name,role] of [["planner","production_planner"],["supervisor","shift_supervisor"]] as const) {

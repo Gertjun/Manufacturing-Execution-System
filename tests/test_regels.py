@@ -7717,17 +7717,10 @@ def main(group="full"):
                 d104(None,"WP5.3 0233 activation cannot be modified",
                      "UPDATE work_request_lot_activation SET activated_at=clock_timestamp() WHERE work_request_id=%s",
                      (wr,),"onveranderlijk","55000")
-                d104("sup","WP5.3 0233 activated request cannot form via legacy",fl,args235,
-                     "exacte vormingsaanvraag","55000")
-                d104(None,"WP5.3 0234 unsupported global fields cannot stand in for the frozen contract",gateway235,
-                     args235,"Globale velden of materialen","55000")
-                d104(None,"WP5.3 0236 activated internal writer checks final contract even without gateway",
-                     "SELECT work_request_form_lot_contract(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-                     (*args235,candidate_evidence,val("SELECT statement_timestamp()")),
-                     "Globale velden of materialen","55000")
-                check("WP5.3 0236 final guard leaves request and formation registration unchanged",
-                      val("SELECT status FROM work_request WHERE id=%s",(wr,))=="planned"
-                      and not val("SELECT EXISTS(SELECT 1 FROM stapregistratie WHERE id=%s)",(args235[7],)))
+                # D148: de bestaande vormingsingang stuurt een geactiveerd work request naar het contract;
+                # zonder gebonden werkstation weigert de contractingang.
+                d104("sup","D148 activated request: existing entry routes to the contract gateway",fl,args235,
+                     "Werkstation komt niet overeen","42501")
                 check("WP5.3 0235 refused execution leaves activation and source work intact",
                       val("SELECT work_request_lot_transition_sources(%s)",(wr,))==candidate_sources
                       and not val("SELECT EXISTS(SELECT 1 FROM lot WHERE id=%s)",(args235[0],)))
@@ -7737,10 +7730,6 @@ def main(group="full"):
                 check("WP5.3 0235 scoped gateway uses server transition and cutoff",
                       formed235["status"]=="formed" and val("""SELECT transition_evidence_id=%s AND measurement_cutoff IS NOT NULL
                           FROM lot_contract_snapshot WHERE lot_id=%s""",(candidate_evidence,args235[0])))
-                check("WP5.3 0236 final writer holds global configuration locks through formation",
-                      val("""SELECT count(DISTINCT relation)=2 FROM pg_locks
-                             WHERE pid=pg_backend_pid() AND granted AND mode='ShareLock'
-                               AND relation IN ('fabriek.veld'::regclass,'fabriek.stap_grondstof'::regclass)"""))
                 frozen237=val("SELECT evidence->'candidate'->'parameter_identities' FROM lot_contract_snapshot WHERE lot_id=%s",
                               (args235[0],))
                 check("WP5.3 0237 atomic formation freezes the selected application identities",
@@ -7779,13 +7768,13 @@ def main(group="full"):
                                       "fabriek.lot_contract_registration_count_limits(uuid)")))
                 check("WP5.3 0235 replay reuses the saved server cutoff",
                       val(gateway235,args235)["status"]=="replayed")
-                d104(None,"WP5.3 0234 activated lot refuses legacy completion",
-                     "UPDATE stapregistratie SET status='afgerond' WHERE id=%s",(args235[7],),
-                     "toepassingsgebonden uitvoering","55000")
-                d104(None,"WP5.3 0234 activated lot refuses legacy measurement",
-                     """INSERT INTO waarde(stapregistratie_id,veld_id,gemeten,markering,ingevoerd_door)
-                        SELECT %s,id,1,'ok',%s FROM veld WHERE code='S16.2'""",
-                     (args235[7],ops["sup"]),"toepassingsgebonden uitvoering","55000")
+                # D148: de vormingsregistratie heeft haar exacte poging; een stap buiten het lotcontract niet.
+                check("D148 formation registration carries its exact application attempt",
+                      val("SELECT attempt_no FROM lot_contract_attempt WHERE registration_id=%s",(args235[7],))==1)
+                d104(None,"D148 a step outside the frozen lot contract is refused",
+                     """INSERT INTO stapregistratie(processtap_id,lot_id,poging,pc_id,operator_id)
+                        SELECT id,%s,1,%s,%s FROM processtap WHERE code='PS17'""",
+                     (args235[0],pc,ops["sup"]),"hoort niet")
             finally:
                 con.execute("ROLLBACK TO SAVEPOINT activation233")
                 con.execute("RELEASE SAVEPOINT activation233")

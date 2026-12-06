@@ -105,7 +105,7 @@ draai invoer flow.mjs
 
 # Portalen op maanden testdata. Deze tests veranderen de gegevens; in deze volgorde passen ze bij elkaar.
 testdata
-for t in formaten portaal productie wandscherm grondstoffen meldingen certificaat regelkaarten excel hulp nalevering specificaties; do
+for t in formaten portaal productie wandscherm grondstoffen meldingen certificaat regelkaarten excel hulp nalevering specificaties lotvorming; do
   draai portaal "$t.mjs"
 done
 # Beheer gebruikt de voorgaande fictieve dataset; planning en sjabloon initialiseren zelf.

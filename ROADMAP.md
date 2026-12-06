@@ -181,6 +181,7 @@ Schema 0226 vergelijkt de bevroren Control Recipes voor een expliciete D141-kand
 
 - #157 **Startblokkades eerder vangen, met duidelijke melding en uitweg via papier (Geert akkoord 5 december)** — Deel 1 en 2 gebouwd (0242 vrijgaveblokkades; 0243 Blokkade melden, Doorgaan op papier en Beheer → Startblokkades, D146). Open: verdere inventaris van startcontroles die nog niet bij vrijgave blokkeren, en de Windows-hertest. Wie- en welke-gegevenscontroles (bevoegdheid, juiste batch, dubbele invoer) blijven hard. Voor ontbrekende of onduidelijke instellingen: (1) alles wat een start kan blokkeren is al een blokkade bij receptvrijgave of werkvrijgave; (2) de melding zegt wat er mis is, wie het oplost en wat je nu doet; (3) de ploegleider kan op die plek "Doorgaan op papier" kiezen met reden en wachtwoord, daarna nainvoeren en beoordeling door Kwaliteit, alles in de audit; (4) Beheer telt blokkades per reden.
 - #158 **Regelkaarten en analyses verder naar doel en context (nog te beoordelen, D110)** — Na W46-12-A (D147): (1) Trend per veld en Afwijkingen tonen nog alle velden aan iedereen met kwaliteitsleesrecht; beoordelen of die dezelfde splitsing en rechten krijgen; (2) filters per middel en per receptrevisie, en voor Maintenance een beperking tot de eigen middelen, zodra metingen betrouwbaar aan een middel en revisie gekoppeld zijn (geen verzonnen toewijzing). Eerst beoordelen met Geert.
+- #159 **Lotketen afmaken en opruimen (WP5, D148)** — Gebouwd: vorming en uitvoering van lotstappen volgens het bevroren lotcontract met vaste en aantalgrenzen (0246). Nog: (0) massagrenzen in de vormingsfase toetsen met een fictieve batchmassa (de berekening bestaat, de keten is nog niet getest); (1) instructies, middelen en personeel in lotfasen; (2) massaschaling na de vormingsfase; (3) materialen per toepassing (WP5.4); (4) herhaalde lotfasen; (5) voorstel om de ongebruikte D139/D141-overgang en de oude lotvorming zonder recept te verwijderen, met impact op gegevens en tests, eerst ter beoordeling aan Geert.
 
 ### Eindpoort voor hervatting van W46 (2 december 2026)
 
@@ -270,7 +271,7 @@ Schema 0207 bevat de intern gevalideerde voltooiings- en herwerkcorrectie van [i
 
 ## Werkafspraken
 
-- Nieuwe taken met het volgende vrije nummer (nu #159); gebouwde nummers in CHANGELOG onder Unreleased, geen nieuwe versie zonder releaseverzoek.
+- Nieuwe taken met het volgende vrije nummer (nu #160); gebouwde nummers in CHANGELOG onder Unreleased, geen nieuwe versie zonder releaseverzoek.
 - Faseacceptatie volgens docs/mes/ACCEPTANCE-CRITERIA.md en D88; eigenaar merget. Geen automatische release.
 
 Fase 1 (0058): personeelsrechten en koppeling afgeschermd; gecontroleerde identiteitsoverdracht, kwalificaties, UI en testbewijs nog open.

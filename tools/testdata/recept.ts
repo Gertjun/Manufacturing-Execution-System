@@ -47,6 +47,11 @@ async function vulVersie(k: Kern, stam: Stam, product: string, versie: string, i
     n = r.change_no ?? n + 1;
     return r;
   };
+  const put = async (pad: string, body: object) => {
+    const r = await api(k, "PUT", basis + pad, engineer, { expected_change_no: n, ...body });
+    n = r.change_no ?? n + 1;
+    return r;
+  };
   const element = async (ouder: string | null, soort: string, code: string, naam: string, plek = 1) =>
     (await post("/procedure/elements", { parent_id: ouder, kind: soort, code, name: naam, position: plek, required: true })).id as string;
 
@@ -70,6 +75,42 @@ async function vulVersie(k: Kern, stam: Stam, product: string, versie: string, i
       await post("/content/parameter-limits", { parameter_id: par, data_type: "decimal", category: "process_limit", target_value: null, lower_value: String(lo), upper_value: String(hi), scaling: "fixed" });
       await post("/execution-bindings/parameters", { parameter_id: par, veld_id: f.id });
     }
+  }
+  // D148: de lotstappen van de route als lotfasen; het lot wordt gevormd in de eerste (PS16). Temperatuur
+  // blijft vast, het lotgewicht schaalt met het werkelijke aantal batches (D140).
+  const { rows: lotstappen } = await q(`SELECT s.id, s.code, s.naam FROM fabriek.route($1) r JOIN fabriek.processtap s ON s.id = r.processtap_id
+                                         WHERE s.niveau = 'lot' ORDER BY r.plek`, [product]);
+  if (lotstappen.length) {
+    const { rows: lotvelden } = await q(`SELECT v.id, v.code, v.soort, v.processtap_id AS stap, v.eenheid,
+                                               coalesce(vp.grens_min, v.grens_min)::float8 AS min, coalesce(vp.grens_max, v.grens_max)::float8 AS max
+                                          FROM fabriek.veld v LEFT JOIN fabriek.veld_product vp ON vp.veld_id = v.id AND vp.product_id = $1
+                                         WHERE v.actief AND v.soort IN ('procesparameter','gewicht') AND v.processtap_id = ANY($2::uuid[])
+                                           AND v.grens_min IS NOT NULL AND v.grens_max IS NOT NULL
+                                         ORDER BY v.volgnummer`, [product, lotstappen.map((s) => s.id)]);
+    const lotUp = await element(root, "unit_procedure", "UP-LOT", "Lot maken", 2);
+    const lotOp = await element(lotUp, "operation", "OP-LOT", "Lot bewerken");
+    let vorming = "";
+    for (const [i, s] of lotstappen.entries()) {
+      const fase = await element(lotOp, "phase", s.code, s.naam, i + 1);
+      const binding = (await post("/execution-bindings/steps", { procedural_element_id: fase, processtap_id: s.id })).id as string;
+      if (!i) vorming = binding;
+      for (const f of lotvelden.filter((f: any) => f.stap === s.id && stam.eenheid.has(f.eenheid))) {
+        const par = (await post("/content/parameters", {
+          procedural_element_id: fase, code: f.code.replace(/\W/g, "_"), name: f.code, data_type: "decimal", unit: f.eenheid,
+          frequency: "per lot", required: true, responsible_activity: "productie", critical: false, measurement_unit_id: stam.eenheid.get(f.eenheid),
+        })).id;
+        const gewicht = f.soort === "gewicht";
+        if (!gewicht) {
+          const doel = INSTELLING[f.eenheid] ?? Math.round((f.min + f.max) / 2);
+          await post("/content/parameter-limits", { parameter_id: par, data_type: "decimal", category: "target", target_value: String(doel), lower_value: null, upper_value: null, scaling: "fixed" });
+          await put("/requirements/lot-scales", { parameter_id: par, category: "target", basis: "fixed" });
+        }
+        await post("/content/parameter-limits", { parameter_id: par, data_type: "decimal", category: "process_limit", target_value: null, lower_value: String(f.min), upper_value: String(f.max), scaling: "fixed" });
+        await put("/requirements/lot-scales", { parameter_id: par, category: "process_limit", basis: gewicht ? "batch_count" : "fixed" });
+        await post("/execution-bindings/parameters", { parameter_id: par, veld_id: f.id });
+      }
+    }
+    await put("/requirements/lot-formation", { step_binding_id: vorming });
   }
   await post("/requirements/instructions", { procedural_element_id: eerste, code: "I-LEEG", position: 1,
     instruction_text: instructie, confirmation_required: true });

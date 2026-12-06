@@ -288,3 +288,8 @@ Vaste waarden blijven gelijk, batchaantalgrenzen volgen werkelijke/nominale aant
 ### WP5.3 — interne D140-projectie exacte batchmassabronnen (0240, concept)
 
 De nieuwe interne leestoets volgt per expliciete batchmassaregel de oorspronkelijke vrijgave, gereedstaande deelnemers, exacte Control Recipe-revisie, toepassingssnapshot, voltooide poging, parameter en actuele meetwaarde vóór het meetvenster. Eén unieke positieve meting per batch, zonder impliciete eenheid of conversie. De projectie is nog geen duurzame meetbronbevriezing, geen D141-opvolgermapping en geen bewijs voor een latere lotmeting of operationele uitvoering. Zie [uitvoeringsregister](../project/PHASE-6.1.md).
+
+### WP5 — één werkende lotketen (0246, D148)
+
+Koerswijziging 6 december 2026: zie [D148](../../DECISIONS.md#d148--één-werkende-lotketen-volgens-het-vrijgegeven-recept-6-december-2026-wp5). De D139/D141-overgang wordt niet gebruikt; fictieve gegevens worden opnieuw gemaakt. 0246 maakt de vorming en uitvoering van contractlots operationeel met vaste en aantalgrenzen en massagrenzen in de vormingsfase. Afwijkend van het eerdere voorstel volgen velden zonder receptparameter de veldgrenzen, zoals bij batches. Open punten staan in ROADMAP #159.
+

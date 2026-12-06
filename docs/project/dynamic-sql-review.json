@@ -272,6 +272,14 @@
       "kind": "test_helper"
     },
     {
+      "path": "portaal/e2e/lotvorming.mjs",
+      "sha256": "cea0090aa69c41442f3cf18b533818592ef7a7710787d8fa0dee7f5180cdadc5",
+      "lines": [
+        24
+      ],
+      "kind": "test_helper"
+    },
+    {
       "path": "portaal/e2e/specificaties.mjs",
       "sha256": "bbcdfd58764123aafbda494bd6b5c5942b7497e70b49160642c956d1b78a1847",
       "lines": [

@@ -130,7 +130,12 @@ function waarde(c: Context, veld: any, stap: string, moment: Date, operator: str
     }
     case "kg": {
       if (veld.soort !== "gewicht") break;
-      if (["PS16", "PS17", "PS18"].includes(stap)) return [null, Math.round(rnd.normaal(1640, 22) * 10) / 10];
+      if (["PS16", "PS17", "PS18"].includes(stap)) {
+        // D148: lotgrenzen schalen met het aantal batches; meet rond het midden van de geldende procesgrens.
+        const lo = veld.recept?.procesgrens_min != null ? Number(veld.recept.procesgrens_min) : 1520;
+        const hi = veld.recept?.procesgrens_max != null ? Number(veld.recept.procesgrens_max) : 1760;
+        return [null, Math.round(rnd.normaal((lo + hi) / 2 + (hi - lo) / 12, (hi - lo) / 11) * 10) / 10];
+      }
       let g = stap === "PS9" && product === "PRD-C" ? rnd.normaal(430, 7) : rnd.normaal(410, 7);
       if (stap === "PS9" && operator === "mes.operator.f" && moment >= c.zwarePeriode[0] && moment < c.zwarePeriode[1]) g += rnd.normaal(28, 4);
       return [null, Math.round(g * 10) / 10];

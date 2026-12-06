@@ -1,6 +1,7 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
+-- Lot vormen: geactiveerd werk via het bevroren lotcontract (D148).
 -- fabriek.work_request_form_lot(uuid,uuid,text,text,text,uuid,uuid,uuid)
 CREATE OR REPLACE FUNCTION fabriek.work_request_form_lot(p_lot uuid, p_wr uuid, p_lotnummer text, p_reason text, p_password text, p_pc uuid, p_operator uuid, p_registratie uuid)
  RETURNS jsonb
@@ -17,6 +18,10 @@ BEGIN
     END IF;
     IF p_lot IS NULL OR p_wr IS NULL OR p_lotnummer IS NULL OR p_registratie IS NULL THEN
         RAISE EXCEPTION 'Verzoek-ID, work request, lotnummer en registratie vereist' USING ERRCODE='22023';
+    END IF;
+    -- D148: een work request met lotactivering vormt via het bevroren lotcontract (zelfde aanvraag, D18).
+    IF EXISTS (SELECT 1 FROM work_request_lot_activation a WHERE a.work_request_id=p_wr) THEN
+        RETURN execution_work_request_form_lot_contract(p_lot,p_wr,p_lotnummer,p_reason,p_password,p_pc,p_operator,p_registratie);
     END IF;
     SELECT * INTO w FROM work_request WHERE id=p_wr FOR UPDATE;
     IF NOT FOUND THEN RAISE EXCEPTION 'Onbekend work request' USING ERRCODE='23503'; END IF;

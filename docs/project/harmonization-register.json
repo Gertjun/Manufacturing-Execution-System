@@ -311,6 +311,12 @@
       "fixture": "Shared screen runner/fixture and lifecycle; fresh/reset as applicable."
     },
     {
+      "path": "portaal/e2e/lotvorming.mjs",
+      "group": "UI-E2E",
+      "disposition": "retain",
+      "fixture": "Shared screen runner/fixture and lifecycle; fresh/reset as applicable."
+    },
+    {
       "path": "portaal/e2e/specificaties.mjs",
       "group": "UI-E2E",
       "disposition": "retain",

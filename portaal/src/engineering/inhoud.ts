@@ -29,12 +29,14 @@ interface ScalingBinding {id:string;rule_id:string;parameter_limit_id:string|nul
 interface Scaling {change_no:number;rules:ScalingRule[];inputs:ScalingInput[];expressions:ScalingExpression[];bindings:ScalingBinding[]}
 const sourceKinds:Record<SourceKind,string>={batch_quantity:"Batchhoeveelheid",parameter:"Procesparameter",equipment_property:"Equipmenteigenschap",constant:"Constante",material_property:"Materiaaleigenschap"};
 const ruleKinds:Record<RuleKind,string>={nonlinear:"Niet-lineair",parameter_dependent:"Parameterafhankelijk",equipment_dependent:"Equipmentafhankelijk"};
-interface Requirements {lot_rules:LotRule[];compatibility_rules:CompatibilityRule[];change_no:number;equipment_requirements:EquipmentRequirement[];personnel_requirements:PersonnelRequirement[];instructions:Instruction[];specification_links:SpecificationLink[]}
+type LotBasis="fixed"|"batch_count"|"measured_mass";
+interface LotScale {id:string;parameter_id:string;category:Category;basis:LotBasis;mass_parameter_id:string|null;mass_unit_id:string|null;reference_mass:string|null;aggregation:string|null}
+interface Requirements {lot_formation?:{id:string;step_binding_id:string}|null;lot_scales?:LotScale[];lot_rules:LotRule[];compatibility_rules:CompatibilityRule[];change_no:number;equipment_requirements:EquipmentRequirement[];personnel_requirements:PersonnelRequirement[];instructions:Instruction[];specification_links:SpecificationLink[]}
 interface EquipmentClassReference {id:string;code:string;name:string}
 interface EquipmentPropertyReference {id:string;code:string;name:string;quantity_kind_id:string;measurement_unit_id:string}
 interface References {materials:MaterialReference[];qualifications:{code:string;description:string}[];equipment_classes:EquipmentClassReference[];equipment_properties:EquipmentPropertyReference[]}
 interface Content {change_no:number;parameters:Parameter[];parameter_limits:Limit[];formulas:Formula[];material_requirements:MaterialRequirement[]}
-interface Bindings {change_no:number;step_bindings:{id:string;procedural_element_id:string;element_code:string;processtap_id:string;processtap_code:string;processtap_naam:string}[];
+interface Bindings {change_no:number;step_bindings:{id:string;procedural_element_id:string;element_code:string;processtap_id:string;processtap_code:string;processtap_naam:string;execution_level?:"batch"|"lot"|null}[];
   parameter_bindings:{id:string;parameter_id:string;parameter_code:string;veld_id:string;veld_code:string;veld_naam:string;veld_soort:string;veld_eenheid:string|null;veld_decimalen:number|null;veld_processtap_id:string}[];
   route_steps:{id:string;code:string;naam:string;plek:number}[];fields:{id:string;processtap_id:string;code:string;naam:string;soort:string;eenheid:string|null;decimalen:number|null}[]}
 interface ExecutionOption {id:string;parameter_id:string;parameter_code:string;code:string;name:string;target_value:string|null;tolerance_lower:string|null;tolerance_upper:string|null;process_lower:string|null;process_upper:string|null}
@@ -323,6 +325,52 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
           return {nominal_batch_count:n,deviation_approval_required:approval.checked};
         },r?.id,requirementsRoot);
       }
+      // D148: lotfasen, de vormingsfase en per lotgrens de grondslag (D140).
+      const lotPhases=bindings.step_bindings.filter(b=>b.execution_level==="lot");
+      const lotParameters=data.parameters.filter(p=>lotPhases.some(b=>b.procedural_element_id===p.procedural_element_id));
+      const codeOf=(l:Limit)=>lotParameters.find(p=>p.id===l.parameter_id)?.code??"";
+      const lotCategoryOrder=Object.keys(categories);
+      const lotLimits=data.parameter_limits.filter(l=>lotParameters.some(p=>p.id===l.parameter_id))
+        .sort((a,b)=>codeOf(a).localeCompare(codeOf(b),"nl")||lotCategoryOrder.indexOf(a.category)-lotCategoryOrder.indexOf(b.category));
+      const lotScales=requirements.lot_scales??[];
+      const scaleOf=(l:Limit)=>lotScales.find(s=>s.parameter_id===l.parameter_id&&s.category===l.category);
+      const basisLabel:Record<LotBasis,string>={fixed:"Vast",batch_count:"Per aantal batches",measured_mass:"Per gemeten massa"};
+      async function put(path:string,body:object) {
+        if(!active()||busy||!editable)return;
+        busy=true;error.textContent="";
+        try{await stuur("PUT",requirementsRoot+"/"+path,{expected_change_no:data.change_no,...body});}
+        catch(e){if(active())error.textContent=(e as Error).message;return;}
+        finally{busy=false;}
+        if(!active())return;
+        melding("Receptinhoud opgeslagen","ok");
+        await refresh();
+      }
+      function formationForm() {
+        const phase=choice(lotPhases.map(b=>({id:b.id,label:b.element_code+" — "+b.processtap_naam})),requirements.lot_formation?.step_binding_id??"",false);
+        return h("form",{class:"formulier-blok lot-formation",onsubmit:async(e:Event)=>{e.preventDefault();await put("lot-formation",{step_binding_id:phase.value||null});}},
+          field("Vormingsfase (de eerste verplichte lotfase)",phase),h("button",{class:"knop knop-hoofd",type:"submit"},"Vormingsfase opslaan"));
+      }
+      function scaleForm(l:Limit) {
+        const current=scaleOf(l);
+        const parameter=lotParameters.find(p=>p.id===l.parameter_id)!;
+        const basis=choice((Object.keys(basisLabel) as LotBasis[]).map(b=>({id:b,label:basisLabel[b]})),current?.basis??"",false);
+        const massParameter=choice(data.parameters.filter(p=>numeric(p.data_type)&&!lotParameters.includes(p)).map(p=>({id:p.id,label:p.code+" — "+p.name})),current?.mass_parameter_id??"",false);
+        const massUnit=choice(unitOptions,current?.mass_unit_id??"",false);
+        const reference=exact(current?.reference_mass??"");
+        const mass=h("div",{class:"lot-mass"},field("Massa van (batchparameter, opgeteld over de batches)",massParameter),field("Eenheid van de massa",massUnit),field("Referentiemassa (bij de lotnorm)",reference));
+        const sync=()=>{mass.hidden=basis.value!=="measured_mass";};
+        basis.addEventListener("change",sync);sync();
+        return h("form",{class:"formulier-blok lot-scale","data-limit":l.id,onsubmit:async(e:Event)=>{
+          e.preventDefault();
+          const b=basis.value as LotBasis|"";
+          await put("lot-scales",{parameter_id:l.parameter_id,category:l.category,basis:b||null,
+            ...(b==="measured_mass"?{mass_parameter_id:massParameter.value||null,mass_unit_id:massUnit.value||null,
+              reference_mass:decimalValue(reference as HTMLInputElement),aggregation:"sum_participating_batches"}:{})});
+        }},
+          h("p",{},h("strong",{},parameter.code)," · "+categories[l.category]+" "+[l.target_value,l.lower_value,l.upper_value].filter(x=>x!==null).join(" – ")+(parameter.unit?" "+parameter.unit:"")),
+          field("Grondslag bij lotvorming",basis),mass,
+          editable?h("button",{class:"knop knop-klein",type:"submit"},"Grondslag opslaan"):null);
+      }
       const otherVersions=productVersions.filter(v=>v.id!==version.id);
       const availableVersions=(r?:CompatibilityRule)=>otherVersions.filter(v=>!requirements.compatibility_rules.some(x=>x.id!==r?.id&&x.other_recipe_version_id===v.id));
       function compatibilityForm(r?:CompatibilityRule) {
@@ -604,7 +652,11 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
         warnings:requirements.equipment_requirements.some(r=>!r.equipment_class_id)?["Middelklasse niet gekoppeld aan de catalogus"]:[]});
       const instructionStatus=():Status=>({text:countLabel(requirements.instructions.length,"instructie","instructies"),warnings:[]});
       const specificationStatus=():Status=>({text:countLabel(requirements.specification_links.length,"koppeling","koppelingen"),warnings:[]});
-      const lotStatus=():Status=>({text:requirements.lot_rules[0]?requirements.lot_rules[0].nominal_batch_count+" batches per lot":"geen lotnorm",warnings:requirements.lot_rules.length?[]:["Lotnorm ontbreekt"]});
+      const lotStatus=():Status=>({text:(requirements.lot_rules[0]?requirements.lot_rules[0].nominal_batch_count+" batches per lot":"geen lotnorm")
+          +(lotPhases.length?" · "+countLabel(lotPhases.length,"lotfase","lotfasen"):""),
+        warnings:[...(requirements.lot_rules.length?[]:["Lotnorm ontbreekt"]),
+          ...(lotPhases.length&&!requirements.lot_formation?["Vormingsfase ontbreekt"]:[]),
+          ...(lotLimits.some(l=>!scaleOf(l))?[countLabel(lotLimits.filter(l=>!scaleOf(l)).length,"lotgrens","lotgrenzen")+" zonder grondslag"]:[])]});
       const scalingStatus=():Status=>({text:countLabel(scaling.rules.length,"regel","regels"),warnings:[]});
       function section(key:string,title:string,st:Status,...children:(Node|null)[]) {
         return h("details",{class:"engineering-details content-section","data-record-key":"section:"+key,id:"content-"+version.id+"-"+key,open:records.has("section:"+key)},
@@ -729,7 +781,7 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
         ...(requirements.specification_links.length?[]:[h("p",{class:"leeg"},"Nog geen specificatiekoppelingen.")]),
         ...(editable&&specificationLimits.some(l=>!requirements.specification_links.some(r=>r.parameter_limit_id===l.id))?[specificationForm()]:[]),
         ...(editable&&!specificationLimits.length?[h("p",{class:"sub"},"Maak eerst een specificatiegrens aan bij een numerieke procesparameter.")]:[])),
-        section("lot","7. Lotnorm en receptincompatibiliteit",lotStatus(),
+        section("lot","7. Lotnorm, lotvorming en receptincompatibiliteit",lotStatus(),
         h("h5",{},"Lotnorm"),
         h("p",{class:"sub"},"De norm hoort bij deze receptrevisie. Geen standaard vier batches en geen automatische lotvorming."),
         ...requirements.lot_rules.map(r=>h("div",{},h("p",{},r.nominal_batch_count+" batches per lot"),
@@ -737,6 +789,15 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
           editable?lotForm(r):null,editable?remove("lot-rules",r.id,"Lotnorm",requirementsRoot):null)),
         ...(requirements.lot_rules.length?[]:[h("p",{class:"leeg"},"Nog geen lotnorm vastgelegd.")]),
         ...(editable&&!requirements.lot_rules.length?[lotForm()]:[]),
+        h("h5",{},"Lotvorming"),
+        h("p",{class:"sub"},"Het lot wordt gevormd in de eerste verplichte lotfase. Het lot volgt daarna de lotfasen van dit recept, met de grenzen die hier per lotgrens zijn geregeld."),
+        ...(lotPhases.length?[
+          h("p",{},"Vormingsfase: "+(lotPhases.find(b=>b.id===requirements.lot_formation?.step_binding_id)?.element_code??"nog niet gekozen")),
+          editable?formationForm():null,
+          h("h5",{},"Lotgrenzen"),
+          h("p",{class:"sub"},"Per grens: vast, per aantal batches (bijvoorbeeld 3 van 4 batches geeft drie kwart van de grens) of per gemeten massa van de batches, alleen in de vormingsfase."),
+          ...(lotLimits.length?lotLimits.map(l=>editable?scaleForm(l):h("p",{},(lotParameters.find(p=>p.id===l.parameter_id)?.code??"")+" · "+categories[l.category]+": "+(scaleOf(l)?basisLabel[scaleOf(l)!.basis]:"geen grondslag"))):[h("p",{class:"leeg"},"Geen grenzen in de lotfasen.")])
+        ]:[h("p",{class:"leeg"},"Dit recept heeft geen lotfasen. Koppel lotstappen in de procedure om het lot volgens dit recept te vormen.")]),
         h("h5",{},"Expliciete receptincompatibiliteit"),
         h("p",{class:"sub"},"Een verbod geldt bij latere lotvorming in beide richtingen. Geen verbod betekent niet dat een lot automatisch wordt vrijgegeven. Verschillende lotnormen vereisen later een expliciete keuze."),
         ...requirements.compatibility_rules.map(r=>h("details",{},h("summary",{},otherVersions.find(v=>v.id===r.other_recipe_version_id)?.label??r.other_recipe_version_id),

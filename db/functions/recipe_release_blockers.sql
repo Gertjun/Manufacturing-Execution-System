@@ -1,6 +1,7 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
+-- Vrijgaveblokkades: lotfasen vragen een vormingsfase en lotgrondslagen (D148).
 CREATE OR REPLACE FUNCTION fabriek.recipe_release_blockers(p_version uuid)
  RETURNS TABLE(code text, record_id uuid, detail text)
  LANGUAGE sql
@@ -121,6 +122,9 @@ AS $function$
       SELECT * FROM recipe_lot_contract_blockers(p_version)
       WHERE EXISTS (SELECT 1 FROM recipe_lot_formation WHERE recipe_version_id=p_version)
          OR EXISTS (SELECT 1 FROM recipe_lot_parameter_scale WHERE recipe_version_id=p_version)
+         -- D148: een recept met lotfasen legt altijd de vormingsfase en de lotgrondslagen vast.
+         OR EXISTS (SELECT 1 FROM recipe_step_binding WHERE recipe_version_id=p_version AND execution_level='lot')
 $function$;
 
 REVOKE ALL ON FUNCTION recipe_release_blockers(uuid),recipe_release_validation(uuid),recipe_assert_release_content(uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION recipe_release_blockers(uuid) FROM PUBLIC;

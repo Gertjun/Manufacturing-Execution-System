@@ -1,6 +1,7 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
+-- control_recipe_registration: ook voor een lotregistratie met bevroren lotcontract (D148).
 -- Project immutable batch application identity using the same evidence as attempt history.
 -- The captured registration snapshot can differ from the snapshot requested at start.
 CREATE OR REPLACE FUNCTION fabriek.control_recipe_registration(p_reg uuid)
@@ -9,6 +10,19 @@ CREATE OR REPLACE FUNCTION fabriek.control_recipe_registration(p_reg uuid)
  STABLE SECURITY DEFINER
  SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
 AS $function$
+    -- D148: een lotregistratie toont het bevroren lotcontract in dezelfde vorm.
+    SELECT jsonb_build_object('code','LCR-'||n.lotnummer,'revision',1,'baseline','start',
+        'occurrence',jsonb_build_object('element_code',e.code,'element_name',e.name),
+        'occurrence_identity',NULL,'current_revision',1,
+        'fields',coalesce((SELECT jsonb_agg(lot_contract_field(p_reg,(x.item->>'field_id')::uuid)
+                    ||jsonb_build_object('veld_code',x.item->'definition'->'binding'->>'code')
+                    ORDER BY x.item->'definition'->'binding'->>'code')
+                 FROM jsonb_array_elements(lot_contract_registration_parameters(p_reg)->'parameters') x(item)),'[]'::jsonb),
+        'instructions','[]'::jsonb,'equipment','[]'::jsonb,'held',false)
+      FROM lot_contract_attempt t JOIN lot_contract_application a ON a.id=t.application_id
+      JOIN lot n ON n.id=a.lot_id JOIN recipe_procedural_element e ON e.id=a.recipe_occurrence_id
+     WHERE t.registration_id=p_reg
+    UNION ALL
     SELECT jsonb_build_object('code',c.code,'revision',r.revision,'baseline',r.baseline,
         'occurrence',(SELECT jsonb_build_object('element_code',cs.element_code,'element_name',cs.element_name)
             FROM control_recipe_execution_step es JOIN control_recipe_step cs ON cs.id=es.control_recipe_step_id
@@ -37,4 +51,5 @@ AS $function$
         'held',EXISTS (SELECT 1 FROM batch_execution_hold h WHERE h.batch_id=c.batch_id AND h.released_at IS NULL))
       FROM control_recipe_execution_link l JOIN control_recipe_revision r ON r.id=l.revision_id JOIN control_recipe c ON c.id=r.control_recipe_id
      WHERE l.stapregistratie_id=p_reg
+       AND NOT EXISTS (SELECT 1 FROM lot_contract_attempt WHERE registration_id=p_reg)
 $function$;

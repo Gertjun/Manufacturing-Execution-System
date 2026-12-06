@@ -1,0 +1,110 @@
+import { stopTestApi } from "../../tests/screen-api-lifecycle.mjs";
+// Lotvorming volgens het vrijgegeven recept (WP5, D148) in Chrome, op de vaste testdata (tools/pakket/testdata.sql).
+// Process Engineering ziet de vormingsfase en de lotgrondslagen; een lotstap toont het lotcontract met de geschaalde grens.
+// Gebruik: node e2e/lotvorming.mjs   (start zelf de API op poort 3473)
+import { spawn } from "node:child_process";
+import { mkdirSync } from "node:fs";
+import { chromium } from "playwright-core";
+import pg from "pg";
+
+const DB = process.env.DATABASE_URL ?? "postgres://postgres@localhost/batchgui?host=/tmp&port=5433";
+const APP_DB = process.env.TEST_APP_DATABASE_URL;
+if (!APP_DB || APP_DB === DB) throw new Error("TEST_APP_DATABASE_URL moet een afzonderlijke beperkte MES-testverbinding zijn");
+const SHOTS = process.env.SHOTS ?? "/tmp/shots-lotvorming";
+const BASIS = "http://localhost:3473";
+mkdirSync(SHOTS, { recursive: true });
+
+let fouten = 0;
+const check = (naam, ok, extra = "") => {
+  console.log(`${ok ? "  OK  " : "  FOUT"} ${naam}${!ok && extra ? `  [${extra}]` : ""}`);
+  if (!ok) fouten++;
+};
+const db = new pg.Client({ connectionString: DB });
+await db.connect();
+const q = async (sql, p = []) => (await db.query(sql, p)).rows;
+
+const api = spawn(process.execPath, ["--import", "tsx", "src/index.ts"], {
+  cwd: new URL("../../api/", import.meta.url).pathname,
+  env: { ...process.env, DATABASE_URL: APP_DB, JWT_GEHEIM: "e2e-".repeat(10), POORT: "3473", PORTAAL_MAP: new URL("../dist", import.meta.url).pathname },
+  stdio: ["ignore", "ignore", "inherit"],
+  detached: true,
+});
+const stopApi = () => stopTestApi(api);
+for (let i = 0; i < 40; i++) {
+  try { if ((await fetch(`${BASIS}/gezondheid`)).ok) break; } catch {}
+  await new Promise((r) => setTimeout(r, 250));
+}
+
+const browser = await chromium.launch({ executablePath: "/usr/bin/google-chrome", args: ["--no-sandbox"] });
+const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, locale: "nl-NL", timezoneId: "Europe/Amsterdam" });
+const page = await context.newPage();
+page.on("pageerror", (e) => { console.log("  PAGINAFOUT", e.message); fouten++; });
+const shot = (naam) => (naam === "fout" || process.env.MES_SCREENSHOTS === "review") ? page.screenshot({ path: `${SHOTS}/${naam}.png`, fullPage: true }) : Promise.resolve();
+const dialoog = () => page.getByRole("dialog");
+const inloggen = async (naam) => {
+  await page.goto(`${BASIS}/portaal/#/login`);
+  await page.getByLabel("Gebruikersnaam").fill(naam);
+  await page.getByLabel("Wachtwoord").fill("demo");
+  await page.getByRole("button", { name: "Inloggen" }).click();
+};
+
+try {
+  console.log("\nProcess Engineering: vormingsfase en lotgrondslagen (D148)");
+  await inloggen("mes.engineer");
+  await page.locator(".startpagina").waitFor();
+  const [prdA] = await q("SELECT id FROM fabriek.product WHERE code = 'PRD-A'");
+  await page.goto(`${BASIS}/portaal/#/engineering/recepten`);
+  await page.getByLabel("Product", { exact: true }).selectOption(prdA.id);
+  const recept = page.locator("section.blok").filter({ has: page.getByRole("heading", { name: "MR-PRD-A", exact: true }) });
+  await recept.getByText(/^Revisie \d+ — .* · Formeel vrijgegeven$/).first().click();
+  await recept.getByRole("button", { name: "Receptinhoud laden / vernieuwen", exact: true }).first().click();
+  await recept.getByRole("button", { name: "Alles openklappen", exact: true }).first().click();
+  const lot = recept.locator("details.content-section[data-record-key='section:lot']").first();
+  await lot.getByText("Vormingsfase: PS16", { exact: true }).waitFor();
+  const tekst = await lot.innerText();
+  check("Vormingsfase PS16 aangewezen", tekst.includes("Vormingsfase: PS16"));
+  check("Lotgewicht schaalt per aantal batches", /S16_2 · Procesgrens: Per aantal batches/.test(tekst), tekst.slice(0, 300));
+  check("Temperatuur blijft vast", /S16_1 · Doelwaarde: Vast/.test(tekst));
+  check("Geen ontbrekende grondslag of vormingsfase", !/zonder grondslag|Vormingsfase ontbreekt/.test(tekst));
+  if (process.env.MES_SCREENSHOTS === "review") await lot.screenshot({ path: `${SHOTS}/01-receptinhoud-lot.png` });
+
+  console.log("\nInvoerscherm: lotstap van een lot van 3 batches");
+  const [reg] = await q(`SELECT r.id, n.lotnummer FROM fabriek.lot_control_recipe c JOIN fabriek.lot n ON n.id = c.lot_id
+      JOIN fabriek.stapregistratie r ON r.lot_id = c.lot_id JOIN fabriek.processtap s ON s.id = r.processtap_id
+     WHERE c.actual_batch_count = 3 AND c.nominal_batch_count = 4 AND s.code = 'PS17' ORDER BY r.gestart_op LIMIT 1`);
+  check("De testdata bevat een lot van 3 van de 4 batches", !!reg);
+  const [poging] = await q("SELECT count(*)::int AS n FROM fabriek.lot_contract_attempt WHERE registration_id = $1", [reg.id]);
+  check("De lotregistratie heeft haar exacte toepassing en poging", poging.n === 1);
+  const [grens] = await q(`SELECT w.grens_min::float8 AS lo, w.grens_max::float8 AS hi FROM fabriek.waarde_actueel w
+      JOIN fabriek.veld v ON v.id = w.veld_id WHERE w.stapregistratie_id = $1 AND v.code = 'S17.2'`, [reg.id]);
+  check("Gewichtsgrens geschaald naar 3 van 4 batches", grens?.lo === 1140 && grens?.hi === 1320, JSON.stringify(grens));
+  await page.goto(`${BASIS}/portaal/#/`);
+  await page.getByRole("button", { name: "Afmelden", exact: true }).first().click();
+  await page.getByLabel("Gebruikersnaam").waitFor();
+  await inloggen("mes.supervisor");
+  await page.locator(".startpagina").waitFor();
+  await page.locator(".starttegel-invoer").click();
+  const pc = page.getByRole("button", { name: /^PC-/ }).first();
+  const klaar = page.getByRole("heading", { name: "Kies een stap" });
+  await Promise.race([pc.waitFor(), klaar.waitFor()]);
+  if (await pc.isVisible()) await pc.click();
+  await klaar.waitFor();
+  await page.goto(`${BASIS}/invoer/#/reg/${reg.id}`);
+  await page.getByText(`Lot-Control Recipe van lot ${reg.lotnummer}`).waitFor();
+  const scherm = await page.locator("main").innerText();
+  check("Het invoerscherm noemt het lotcontract", scherm.includes(`Lot-Control Recipe van lot ${reg.lotnummer}`));
+  check("Het invoerscherm toont de receptfase", scherm.includes("Receptfase PS17"));
+  check("De geschaalde gewichtsgrens staat op het scherm", /1[.]?140/.test(scherm) && /1[.]?320/.test(scherm), scherm.slice(0, 600));
+  await shot("02-lotstap");
+} catch (e) {
+  console.log("  AFGEBROKEN", e.message);
+  await shot("fout").catch(() => {});
+  fouten++;
+} finally {
+  if (fouten > 0) await page.screenshot({ path: `${SHOTS}/fout-eind.png` }).catch(() => {});
+  await browser.close();
+  await db.end();
+  await stopApi();
+}
+console.log(fouten ? `\n${fouten} fout(en)` : "\nAlles geslaagd");
+process.exit(fouten ? 1 : 0);

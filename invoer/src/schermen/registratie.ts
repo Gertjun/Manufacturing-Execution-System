@@ -479,7 +479,9 @@ function teken(reg: Registratie) {
         {},
         h("p", { class: "sub" }, h("a", { href: `#/stap/${reg.stapcode}` }, reg.stapnaam)),
         h("h1", { class: "getal" }, reg.batchnummer ?? reg.lotnummer),
-        reg.control_recipe ? h("p", { class: "sub control-recipe" }, `Control Recipe ${reg.control_recipe.code} · revisie ${reg.control_recipe.revisie}`
+        // D148: een lotstap van een volgens recept gevormd lot toont het bevroren lotcontract.
+        reg.control_recipe?.code.startsWith("LCR-") ? h("p", { class: "sub control-recipe" }, `Lot-Control Recipe van lot ${reg.control_recipe.code.slice(4)}`)
+        : reg.control_recipe ? h("p", { class: "sub control-recipe" }, `Control Recipe ${reg.control_recipe.code} · revisie ${reg.control_recipe.revisie}`
           + (reg.control_recipe.baseline === "change" ? " (gewijzigd)" : "")
           + (reg.control_recipe.actuele_revisie !== reg.control_recipe.revisie ? ` · actuele revisie ${reg.control_recipe.actuele_revisie}` : "")) : null,
         reg.control_recipe?.receptfase ? h("p", { class: "sub recepttoepassing" }, `Receptfase ${reg.control_recipe.receptfase.element_code} — ${reg.control_recipe.receptfase.element_name}`) : null,
