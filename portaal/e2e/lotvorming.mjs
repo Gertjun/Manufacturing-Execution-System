@@ -63,10 +63,49 @@ try {
   await lot.getByText("Vormingsfase: PS16", { exact: true }).waitFor();
   const tekst = await lot.innerText();
   check("Vormingsfase PS16 aangewezen", tekst.includes("Vormingsfase: PS16"));
-  check("Lotgewicht schaalt per aantal batches", /S16_2 · Procesgrens: Per aantal batches/.test(tekst), tekst.slice(0, 300));
+  check("Lotgewicht bij vorming schaalt op de gemeten batchmassa", /S16_2 · Procesgrens: Per gemeten massa/.test(tekst), tekst.slice(0, 300));
+  check("Lotgewicht in PS17 schaalt per aantal batches", /S17_2 · Procesgrens: Per aantal batches/.test(tekst));
   check("Temperatuur blijft vast", /S16_1 · Doelwaarde: Vast/.test(tekst));
   check("Geen ontbrekende grondslag of vormingsfase", !/zonder grondslag|Vormingsfase ontbreekt/.test(tekst));
   if (process.env.MES_SCREENSHOTS === "review") await lot.screenshot({ path: `${SHOTS}/01-receptinhoud-lot.png` });
+
+  console.log("\nDatabase: instructies en kwalificaties in lotfasen (D148, transactie zonder blijvende wijziging)");
+  await db.query("BEGIN");
+  try {
+    await db.query("SET LOCAL search_path = fabriek, public");
+    const [ctx] = (await db.query(`SELECT n.id AS lot, n.lotnummer,
+        (SELECT o.id FROM operator o JOIN gebruiker g ON g.id = o.gebruiker_id WHERE g.gebruikersnaam = 'mes.operator' LIMIT 1) AS op,
+        (SELECT id FROM gebruiker WHERE gebruikersnaam = 'mes.operator') AS gebruiker,
+        (SELECT id FROM gebruiker WHERE gebruikersnaam = 'mes.quality.approver') AS kwaliteit,
+        (SELECT id FROM pc ORDER BY naam LIMIT 1) AS pc
+      FROM lot n JOIN lot_contract_snapshot x ON x.lot_id = n.id WHERE n.status = 'gereed' ORDER BY n.lotnummer LIMIT 1`)).rows;
+    const fout = async (sql, args) => { await db.query("SAVEPOINT p"); try { await db.query(sql, args); return ""; }
+      catch (e) { return e.message; } finally { await db.query("ROLLBACK TO SAVEPOINT p"); } };
+    await db.query("SAVEPOINT kwalificatie");
+    await db.query("UPDATE personnel_qualification SET revoked_at = now() - interval '1 minute' WHERE user_id=$1 AND qualification_code='weegtraining' AND revoked_at IS NULL", [ctx.gebruiker]);
+    await db.query("INSERT INTO herbewerking(lot_id,processtap_id,reden,aangemaakt_door) SELECT $1,id,'fictief',$2 FROM processtap WHERE code='PS16'", [ctx.lot, ctx.kwaliteit]);
+    const vorming = await fout("SELECT start_stap('PS16',NULL,$1,$2,$3)", [ctx.lot, ctx.pc, ctx.op]);
+    check("Zonder geldige kwalificatie start de vormingsfase niet", /kwalificatie/i.test(vorming), vorming);
+    await db.query("ROLLBACK TO SAVEPOINT kwalificatie");
+    await db.query("INSERT INTO herbewerking(lot_id,processtap_id,reden,aangemaakt_door) SELECT $1,id,'fictief',$2 FROM processtap WHERE code='PS18'", [ctx.lot, ctx.kwaliteit]);
+    const reg = (await db.query("SELECT start_stap('PS18',NULL,$1,$2,$3) AS id", [ctx.lot, ctx.pc, ctx.op])).rows[0].id;
+    check("Een nieuwe lotpoging krijgt automatisch haar toepassing", (await db.query("SELECT attempt_no FROM lot_contract_attempt WHERE registration_id=$1", [reg])).rows[0]?.attempt_no === 2);
+    await db.query(`INSERT INTO waarde(stapregistratie_id,veld_id,setting,gemeten,ingevoerd_door)
+      SELECT $1,v.id,CASE WHEN v.soort='procesparameter' THEN 80 END,CASE WHEN v.soort='procesparameter' THEN 80 ELSE 1640 END,$2
+        FROM veld v JOIN processtap s ON s.id=v.processtap_id WHERE s.code='PS18' AND v.gemeten_door='productie' AND v.actief`, [reg, ctx.op]);
+    const [m] = (await db.query(`SELECT w.grens_min::float8 AS lo, w.grens_max::float8 AS hi, (f->>'lower')::float8 AS flo
+        FROM waarde w JOIN veld v ON v.id=w.veld_id, lot_contract_snapshot x CROSS JOIN LATERAL jsonb_array_elements(x.evidence->'candidate'->'formation_limits') f
+       WHERE w.stapregistratie_id=$1 AND v.code='S18.2' AND x.lot_id=$2 AND f->>'basis'='measured_mass' LIMIT 1`, [reg, ctx.lot])).rows;
+    check("Lotgewicht schaalt op de gemeten batchmassa (bevroren bij vorming)", !!m && m.lo === m.flo && m.lo !== 1520, JSON.stringify(m));
+    check("Afronden zonder bevestigde instructie wordt geweigerd",
+      /Nog niet bevestigd: instructie I-ETIKET/.test(await fout("SELECT rond_stap_af($1,$2,$3)", [reg, ctx.op, ctx.pc])));
+    await db.query(`INSERT INTO lot_contract_instruction_confirmation(id,registration_id,instruction_code,element_code,shown_text,confirmed_by,operator_id,pc_id)
+      SELECT gen_random_uuid(),$1,code,element_code,text,$2,$3,$4 FROM lot_contract_step_instructions($1) WHERE code='I-ETIKET'`, [reg, ctx.gebruiker, ctx.op, ctx.pc]);
+    check("Met de bevestiging kan de lotstap worden afgerond", (await fout("SELECT rond_stap_af($1,$2,$3)", [reg, ctx.op, ctx.pc])) === "");
+    await db.query("SELECT rond_stap_af($1,$2,$3)", [reg, ctx.op, ctx.pc]);
+  } finally {
+    await db.query("ROLLBACK");
+  }
 
   console.log("\nInvoerscherm: lotstap van een lot van 3 batches");
   const [reg] = await q(`SELECT r.id, n.lotnummer FROM fabriek.lot_control_recipe c JOIN fabriek.lot n ON n.id = c.lot_id

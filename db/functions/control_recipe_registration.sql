@@ -1,6 +1,7 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
+-- Lotstap toont haar bevroren instructies (D148).
 -- control_recipe_registration: ook voor een lotregistratie met bevroren lotcontract (D148).
 -- Project immutable batch application identity using the same evidence as attempt history.
 -- The captured registration snapshot can differ from the snapshot requested at start.
@@ -18,7 +19,13 @@ AS $function$
                     ||jsonb_build_object('veld_code',x.item->'definition'->'binding'->>'code')
                     ORDER BY x.item->'definition'->'binding'->>'code')
                  FROM jsonb_array_elements(lot_contract_registration_parameters(p_reg)->'parameters') x(item)),'[]'::jsonb),
-        'instructions','[]'::jsonb,'equipment','[]'::jsonb,'held',false)
+        'instructions',coalesce((SELECT jsonb_agg(jsonb_build_object('code',i.code,'element_code',i.element_code,'phase',i.phase,'text',i.text,
+                 'confirmation_required',i.confirmation_required,
+                 'confirmed_at',k.received_at,'confirmed_by_name',coalesce(o.naam,g.gebruikersnaam)) ORDER BY i.phase,i.element_code,i.pos)
+                 FROM lot_contract_step_instructions(p_reg) i
+                 LEFT JOIN lot_contract_instruction_confirmation k ON k.registration_id=p_reg AND k.instruction_code=i.code
+                 LEFT JOIN gebruiker g ON g.id=k.confirmed_by LEFT JOIN operator o ON o.id=k.operator_id),'[]'::jsonb),
+        'equipment','[]'::jsonb,'held',false)
       FROM lot_contract_attempt t JOIN lot_contract_application a ON a.id=t.application_id
       JOIN lot n ON n.id=a.lot_id JOIN recipe_procedural_element e ON e.id=a.recipe_occurrence_id
      WHERE t.registration_id=p_reg

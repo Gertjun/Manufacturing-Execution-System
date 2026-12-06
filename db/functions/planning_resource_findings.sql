@@ -1,12 +1,13 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
+-- Planning: alleen vereisten van batchfasen (D148).
 -- ---------------------------------------------------------------------
 -- Middelen- en personeelstoets per job order. p_dispatch=false geeft planningswaarschuwingen
 -- (inclusief overlap met nog niet vrijgegeven werk); true geeft vrijgaveblokkades.
 -- Onbekende capaciteit blijft onbekend en is nooit 'voldoende'.
 -- ---------------------------------------------------------------------
-CREATE FUNCTION planning_resource_findings(p_job uuid,p_dispatch boolean) RETURNS text[]
+CREATE OR REPLACE FUNCTION planning_resource_findings(p_job uuid,p_dispatch boolean) RETURNS text[]
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
 DECLARE j job_order%ROWTYPE; ctx record; f text[]:='{}'; r record; s jsonb; at timestamptz;
 BEGIN
@@ -15,11 +16,13 @@ BEGIN
     ctx:=planning_release_context(j.recipe_release_id);
     at:=greatest(j.planned_start,clock_timestamp());
     IF EXISTS (SELECT 1 FROM recipe_equipment_requirement q WHERE q.recipe_version_id=ctx.recipe_version_id
+                AND NOT recipe_element_lot_only(q.procedural_element_id)
                 AND q.required_count>(SELECT count(*) FROM job_order_equipment_plan p WHERE p.job_order_id=j.id
                     AND p.recipe_equipment_requirement_id=q.id AND p.removed_at IS NULL)) THEN
         f:=array_append(f,'equipment_missing');
     END IF;
     IF EXISTS (SELECT 1 FROM recipe_personnel_requirement q WHERE q.recipe_version_id=ctx.recipe_version_id
+                AND NOT recipe_element_lot_only(q.procedural_element_id)
                 AND q.required_count>(SELECT count(*) FROM job_order_personnel_plan p WHERE p.job_order_id=j.id
                     AND p.recipe_personnel_requirement_id=q.id AND p.removed_at IS NULL)) THEN
         f:=array_append(f,'personnel_missing');

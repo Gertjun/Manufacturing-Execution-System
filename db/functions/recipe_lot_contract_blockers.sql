@@ -1,7 +1,8 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
-CREATE FUNCTION recipe_lot_contract_blockers(p_version uuid)
+-- Vrijgaveblokkade voor een nog niet ondersteunde massagrondslag (D148).
+CREATE OR REPLACE FUNCTION recipe_lot_contract_blockers(p_version uuid)
 RETURNS TABLE(code text,record_id uuid,detail text)
 LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
     WITH RECURSIVE tree AS (
@@ -31,6 +32,9 @@ LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
     WHERE l.recipe_version_id=p_version AND NOT EXISTS (
         SELECT 1 FROM scales s WHERE s.parameter_id=l.parameter_id AND s.category=l.category)
     UNION ALL
+    SELECT 'lot_parameter_scale_unsupported',s.id,'Massaschaling op een meting tijdens het lot wordt nog niet ondersteund; kies de massa van de deelnemende batches'
+    FROM scales s WHERE s.basis='measured_mass' AND s.aggregation IS DISTINCT FROM 'sum_participating_batches'
+    UNION ALL
     SELECT 'lot_parameter_scale_invalid',s.id,'Lotgrondslag, norm of meetbron is ongeldig'
     FROM scales s JOIN recipe_parameter p ON p.id=s.parameter_id
     LEFT JOIN phases target ON target.procedural_element_id=p.procedural_element_id
@@ -55,3 +59,5 @@ LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
                 CASE s.aggregation WHEN 'sum_participating_batches' THEN 'batch' ELSE 'lot' END
        ))
 $$;
+
+REVOKE ALL ON FUNCTION recipe_lot_contract_blockers(uuid) FROM PUBLIC;

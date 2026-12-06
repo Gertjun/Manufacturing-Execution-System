@@ -1,6 +1,7 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
+-- De kandidaat bevriest de berekende grenzen van alle lotgrondslagen (D148).
 CREATE OR REPLACE FUNCTION work_request_lot_contract_candidate_locked(p_request uuid,p_transition_evidence uuid,p_before timestamptz)
 RETURNS jsonb LANGUAGE plpgsql VOLATILE SET search_path=pg_catalog,fabriek,pg_temp AS $$
 DECLARE preview jsonb; procedure_check jsonb; selected_release uuid; selected_version uuid;
@@ -60,7 +61,7 @@ BEGIN
     END IF;
     SELECT coalesce(jsonb_agg(to_jsonb(s)||jsonb_build_object('occurrence_id',p.procedural_element_id)
         ORDER BY s.parameter_id,s.category),'[]'::jsonb),
-        count(*) FILTER (WHERE p.procedural_element_id=formation_occurrence)
+        count(*)
       INTO scale_rules,formation_rule_count
       FROM recipe_lot_parameter_scale s JOIN recipe_parameter p
         ON (p.recipe_version_id,p.id)=(s.recipe_version_id,s.parameter_id)

@@ -1,9 +1,8 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- Toegepaste lotgrenzen van één registratie: de vormingstoepassing gebruikt de bij vorming berekende
--- grenzen (aantal of gemeten batchmassa, D140); latere toepassingen vast of per aantal batches.
--- NULL betekent onbewezen; een lege lijst betekent: geen grenzen.
+-- Toegepaste lotgrenzen van één registratie: de bij vorming bevroren grenzen van deze lotfase.
+-- Een contract van vóór 0247 bevat alleen de vormingsfase; latere fasen rekenen dan vast of per aantal.
 CREATE OR REPLACE FUNCTION lot_contract_registration_limits(p_registration uuid)
 RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
 DECLARE evidence jsonb; target lot_contract_application%ROWTYPE; snapshot lot_contract_snapshot%ROWTYPE;
@@ -14,9 +13,6 @@ BEGIN
     SELECT * INTO target FROM lot_contract_application WHERE id=(evidence->>'application_id')::uuid;
     SELECT * INTO snapshot FROM lot_contract_snapshot WHERE lot_id=target.lot_id;
     contract:=snapshot.evidence->'candidate';
-    IF target.recipe_binding_id IS DISTINCT FROM snapshot.formation_binding_id THEN
-        RETURN lot_contract_registration_count_limits(p_registration)->'limits';
-    END IF;
     SELECT count(*) INTO expected FROM jsonb_array_elements(evidence->'parameters') p(item)
       CROSS JOIN LATERAL jsonb_array_elements(p.item->'limit_identities') l(item);
     SELECT coalesce(jsonb_agg(jsonb_build_object(
@@ -32,10 +28,15 @@ BEGIN
       JOIN jsonb_array_elements(contract->'scale_rules') r(item)
         ON r.item->'parameter_id'=p.item->'recipe_parameter_id' AND r.item->'category'=l.item->'category'
       JOIN jsonb_array_elements(contract->'formation_limits') f(item) ON f.item->'rule_id'=r.item->'id';
-    IF jsonb_array_length(result)<>expected THEN RETURN NULL; END IF;
-    RETURN result;
+    IF jsonb_array_length(result)=expected THEN RETURN result; END IF;
+    IF target.recipe_binding_id IS DISTINCT FROM snapshot.formation_binding_id THEN
+        RETURN lot_contract_registration_count_limits(p_registration)->'limits';
+    END IF;
+    RETURN NULL;
 END $$;
 
 COMMENT ON FUNCTION lot_contract_registration_limits(uuid) IS
 'D148: applied lot limits of one exact lot registration. Formation application uses the formation-time limits, later applications fixed or batch-count scaling. NULL is unproven.';
 REVOKE ALL ON FUNCTION lot_contract_registration_limits(uuid) FROM PUBLIC;
+COMMENT ON FUNCTION lot_contract_registration_limits(uuid) IS
+'D148: applied lot limits of one exact lot registration, frozen at formation (fixed, batch count or measured batch mass). NULL is unproven.';

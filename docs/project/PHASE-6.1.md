@@ -387,3 +387,9 @@ Koerswijziging na akkoord van Geert (6 december): geen overgangsregeling voor fi
 
 Bewijs: de generator bouwt recepten met lotfasen via de persoonlijke API; een proefrun van 10 dagen vormde 14 lots via het contract, met 44 lotregistraties die alle een exacte poging hebben, herbewerkingen en een lot van 3 batches met geschaalde gewichtsgrens 1140–1320 kg. API-test voor de Process Engineering-ingangen (vormingsfase, grondslagen, blokkades).
 
+### WP5 — massagrenzen, instructies en kwalificaties in lotfasen (0247–0248, D148)
+
+0247 laat de vorming de toegepaste grenzen van alle lotfasen berekenen (vast, per aantal batches of per som van de batchmassa) en bevriest ze in het contract; een registratie leest de grenzen van haar eigen lotfase. Massa op een meting tijdens het lot blokkeert de vrijgave (`lot_parameter_scale_unsupported`). 0248 bevriest instructies en kwalificaties per lotfase uit de vrijgave: de lotstap toont ze, afronden vraagt bevestiging (`lot_contract_instruction_confirmation`), starten (ook de vorming) en afronden door een ander vragen een geldige kwalificatie (`lot_contract_qualification_check`). Vereisten die alleen lotfasen raken, tellen niet mee in de job-orderplanning (`recipe_element_lot_only`). Middelen in lotfasen blokkeren de vorming nog.
+
+Bewijs: de generator legt lotgewicht op batchmassa (PS16, PS18), per aantal (PS17), een weegkwalificatie bij vorming en een etiketinstructie met bevestiging bij verpakken vast; alle lots zijn via het contract gevormd. `lotvorming.mjs` toetst in een teruggedraaide transactie de nieuwe poging, de massagrens, de weigering zonder bevestiging, het afronden met bevestiging en de weigering zonder kwalificatie.
+

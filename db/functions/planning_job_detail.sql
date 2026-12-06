@@ -1,9 +1,10 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
+-- Job order: alleen vereisten van batchfasen tonen (D148).
 -- Detail van één batch: vereisten, bezetting, kandidaten, waarschuwingen, vrijgavehistorie
 -- en responses (projectie op batch en statushistorie).
-CREATE FUNCTION planning_job_detail(p_job uuid) RETURNS jsonb
+CREATE OR REPLACE FUNCTION planning_job_detail(p_job uuid) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
 DECLARE actor uuid; j job_order%ROWTYPE; w work_request%ROWTYPE; product uuid; ctx record;
 BEGIN
@@ -26,7 +27,8 @@ BEGIN
                 'candidates',coalesce((SELECT jsonb_agg(jsonb_build_object('id',e.id,'code',e.code,'name',e.name) ORDER BY e.code)
                     FROM equipment e JOIN equipment_class_assignment a ON a.equipment_id=e.id AND a.equipment_class_id=q.equipment_class_id
                    WHERE planning_equipment_in_area(e.id,w.hierarchy_id)),'[]')) ORDER BY q.code)
-            FROM recipe_equipment_requirement q WHERE q.recipe_version_id=ctx.recipe_version_id),'[]'),
+            FROM recipe_equipment_requirement q WHERE q.recipe_version_id=ctx.recipe_version_id
+             AND NOT recipe_element_lot_only(q.procedural_element_id)),'[]'),
         'personnel_requirements',coalesce((SELECT jsonb_agg(jsonb_build_object('id',q.id,'code',q.code,'qualification_code',q.qualification_code,
                 'qualification_description',q.qualification_description,'required_count',q.required_count,
                 'planned',coalesce((SELECT jsonb_agg(jsonb_build_object('id',p.id,'user_id',p.user_id,'user_name',g.gebruikersnaam))
@@ -34,7 +36,8 @@ BEGIN
                    WHERE p.job_order_id=j.id AND p.recipe_personnel_requirement_id=q.id AND p.removed_at IS NULL),'[]'),
                 'candidates',coalesce((SELECT jsonb_agg(jsonb_build_object('id',g.id,'name',g.gebruikersnaam) ORDER BY g.gebruikersnaam)
                     FROM gebruiker g WHERE planning_qualified(g.id,q.qualification_code,j.planned_start)),'[]')) ORDER BY q.code)
-            FROM recipe_personnel_requirement q WHERE q.recipe_version_id=ctx.recipe_version_id),'[]'),
+            FROM recipe_personnel_requirement q WHERE q.recipe_version_id=ctx.recipe_version_id
+             AND NOT recipe_element_lot_only(q.procedural_element_id)),'[]'),
         'history',coalesce((SELECT jsonb_agg(jsonb_build_object('change_no',h.change_no,'from_status',h.from_status,'to_status',h.to_status,
                 'changed_at',h.changed_at,'changed_by',h.changed_by,'changed_by_name',g.gebruikersnaam,'reason',h.reason) ORDER BY h.change_no)
             FROM job_order_status_history h JOIN gebruiker g ON g.id=h.changed_by WHERE h.job_order_id=j.id),'[]'),

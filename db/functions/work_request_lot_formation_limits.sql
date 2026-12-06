@@ -1,7 +1,8 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
-CREATE FUNCTION work_request_lot_formation_limits(p_request uuid,p_release uuid,p_before timestamptz)
+-- Vormingsberekening voor alle lotfasen (D140, D148).
+CREATE OR REPLACE FUNCTION work_request_lot_formation_limits(p_request uuid,p_release uuid,p_before timestamptz)
 RETURNS jsonb LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
     WITH context AS (
         SELECT w.id,r.id AS release_id,r.recipe_version_id,formation.procedural_element_id AS occurrence_id,
@@ -22,8 +23,8 @@ RETURNS jsonb LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS 
                count(DISTINCT batch_id) AS unique_batches FROM batches
     ), rules AS (
         SELECT s.*,p.data_type,c.recipe_nominal,l.target_value,l.lower_value,l.upper_value
+        -- D148: alle lotgrondslagen van de receptversie, niet alleen die van de vormingsfase.
         FROM context c JOIN recipe_parameter p ON p.recipe_version_id=c.recipe_version_id
-                                             AND p.procedural_element_id=c.occurrence_id
         JOIN recipe_lot_parameter_scale s ON s.parameter_id=p.id AND s.recipe_version_id=c.recipe_version_id
         JOIN recipe_parameter_limit l ON (l.recipe_version_id,l.parameter_id,l.category)
                                       = (s.recipe_version_id,s.parameter_id,s.category)
@@ -94,3 +95,5 @@ $$;
 COMMENT ON FUNCTION work_request_lot_formation_limits(uuid,uuid,timestamptz) IS
 'Read-only D140 calculation for a request using its original release. Requires exact ready batch evidence and current completed measurement attempts before the cutoff. Does not authorize formation.';
 REVOKE ALL ON FUNCTION work_request_lot_formation_limits(uuid,uuid,timestamptz) FROM PUBLIC;
+COMMENT ON FUNCTION work_request_lot_formation_limits(uuid,uuid,timestamptz) IS
+'Read-only D140 calculation of the applied limits of all lot phases for a request using its original release. Requires exact ready batch evidence and current completed measurement attempts before the cutoff. Does not authorize formation.';

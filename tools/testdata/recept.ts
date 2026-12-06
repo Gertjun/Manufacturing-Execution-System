@@ -59,6 +59,7 @@ async function vulVersie(k: Kern, stam: Stam, product: string, versie: string, i
   const up = await element(root, "unit_procedure", "UP", "Batch maken");
   const op = await element(up, "operation", "OP", "Bewerken");
   let eerste = "";
+  let batchMassa: string | null = null;
   for (const [i, s] of stappen.entries()) {
     const fase = await element(op, "phase", s.code, s.naam, i + 1);
     if (!i) eerste = fase;
@@ -74,6 +75,19 @@ async function vulVersie(k: Kern, stam: Stam, product: string, versie: string, i
       await post("/content/parameter-limits", { parameter_id: par, data_type: "decimal", category: "target", target_value: String(doel), lower_value: null, upper_value: null, scaling: "fixed" });
       await post("/content/parameter-limits", { parameter_id: par, data_type: "decimal", category: "process_limit", target_value: null, lower_value: String(lo), upper_value: String(hi), scaling: "fixed" });
       await post("/execution-bindings/parameters", { parameter_id: par, veld_id: f.id });
+    }
+    // D148: het batchgewicht na de laatste batchstap is de massa waarop lotgrenzen kunnen schalen (D140).
+    if (i === stappen.length - 1) {
+      const { rows: [gw] } = await q(`SELECT v.id, v.code, v.eenheid, v.grens_min::float8 AS min, v.grens_max::float8 AS max FROM fabriek.veld v
+                                       WHERE v.processtap_id = $1 AND v.soort = 'gewicht' AND v.actief AND v.eenheid = 'kg'`, [s.id]);
+      if (gw && stam.eenheid.has("kg")) {
+        batchMassa = (await post("/content/parameters", {
+          procedural_element_id: fase, code: gw.code.replace(/\W/g, "_"), name: gw.code, data_type: "decimal", unit: "kg",
+          frequency: "per batch", required: true, responsible_activity: "productie", critical: false, measurement_unit_id: stam.eenheid.get("kg"),
+        })).id;
+        await post("/content/parameter-limits", { parameter_id: batchMassa, data_type: "decimal", category: "process_limit", target_value: null, lower_value: String(gw.min), upper_value: String(gw.max), scaling: "fixed" });
+        await post("/execution-bindings/parameters", { parameter_id: batchMassa, veld_id: gw.id });
+      }
     }
   }
   // D148: de lotstappen van de route als lotfasen; het lot wordt gevormd in de eerste (PS16). Temperatuur
@@ -94,6 +108,11 @@ async function vulVersie(k: Kern, stam: Stam, product: string, versie: string, i
       const fase = await element(lotOp, "phase", s.code, s.naam, i + 1);
       const binding = (await post("/execution-bindings/steps", { procedural_element_id: fase, processtap_id: s.id })).id as string;
       if (!i) vorming = binding;
+      // D148: werkinstructie en kwalificatie in lotfasen (fictief): wegen bij vorming, etiket controleren bij verpakken.
+      if (!i) await post("/requirements/personnel-requirements", { procedural_element_id: fase, code: "WEGER-LOT",
+        qualification_code: "weegtraining", required_count: 1 });
+      if (s.code === "PS18") await post("/requirements/instructions", { procedural_element_id: fase, code: "I-ETIKET", position: 1,
+        instruction_text: "Controleer dat het etiket het juiste lotnummer draagt", confirmation_required: true });
       for (const f of lotvelden.filter((f: any) => f.stap === s.id && stam.eenheid.has(f.eenheid))) {
         const par = (await post("/content/parameters", {
           procedural_element_id: fase, code: f.code.replace(/\W/g, "_"), name: f.code, data_type: "decimal", unit: f.eenheid,
@@ -106,7 +125,13 @@ async function vulVersie(k: Kern, stam: Stam, product: string, versie: string, i
           await put("/requirements/lot-scales", { parameter_id: par, category: "target", basis: "fixed" });
         }
         await post("/content/parameter-limits", { parameter_id: par, data_type: "decimal", category: "process_limit", target_value: null, lower_value: String(f.min), upper_value: String(f.max), scaling: "fixed" });
-        await put("/requirements/lot-scales", { parameter_id: par, category: "process_limit", basis: gewicht ? "batch_count" : "fixed" });
+        // Lotgewicht in PS16 en PS18 schaalt op de gemeten batchmassa (som van de deelnemende batches),
+        // in PS17 op het aantal batches: beide grondslagen komen zo in de testgegevens voor.
+        const massa = gewicht && batchMassa && s.code !== "PS17";
+        await put("/requirements/lot-scales", massa
+          ? { parameter_id: par, category: "process_limit", basis: "measured_mass", mass_parameter_id: batchMassa,
+              mass_unit_id: stam.eenheid.get("kg"), reference_mass: "1640", aggregation: "sum_participating_batches" }
+          : { parameter_id: par, category: "process_limit", basis: gewicht ? "batch_count" : "fixed" });
         await post("/execution-bindings/parameters", { parameter_id: par, veld_id: f.id });
       }
     }
