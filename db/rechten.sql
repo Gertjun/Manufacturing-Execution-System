@@ -149,6 +149,8 @@ BEGIN
      'spc_read_allowed(uuid,text,uuid)',
      'control_recipe_registration_materials(uuid)',
      'lot_contract_equipment_select(uuid,uuid,text,text,timestamptz,uuid,uuid)',
+     'lot_contract_progress(uuid)',
+     'lot_registration_is_last(uuid)',
      'recipe_set_lot_formation(uuid,integer,uuid)',
      'recipe_set_lot_parameter_scale(uuid,integer,uuid,text,text,uuid,uuid,numeric,text)',
      'recipe_set_lot_material_scale(uuid,integer,uuid,text,uuid,uuid,numeric,text)',

@@ -174,7 +174,9 @@ def run_db_stabilization(con, one, val, faalt, check):
     expected_indexes={
         "stapreg_uniek_batch":"(processtap_id, batch_id, poging) WHERE ((batch_id IS NOT NULL) AND (procedural_element_id IS NULL))",
         "stapreg_uniek_batchtoepassing":"(batch_id, procedural_element_id, poging) WHERE (procedural_element_id IS NOT NULL)",
-        "stapreg_uniek_lot":"(processtap_id, lot_id, poging) WHERE (lot_id IS NOT NULL)",
+        # D151 (0254): een lotregistratie met toepassing telt haar poging per toepassing.
+        "stapreg_uniek_lot":"(processtap_id, lot_id, poging) WHERE ((lot_id IS NOT NULL) AND (procedural_element_id IS NULL))",
+        "stapregistratie_lot_application_attempt_key":"(lot_id, procedural_element_id, poging) WHERE ((lot_id IS NOT NULL) AND (procedural_element_id IS NOT NULL))",
     }
     for name,contract in expected_indexes.items():
         unique,valid,definition=one("""SELECT indisunique,indisvalid,pg_get_indexdef(indexrelid)

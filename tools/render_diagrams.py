@@ -206,7 +206,7 @@ PHYSICAL_DOMAINS = {
         quantity_dimension quantity_kind recipe_change_impact recipe_change_request
         recipe_compatibility_rule recipe_dependency recipe_duplication_origin recipe_equipment_requirement recipe_formula
         recipe_instruction recipe_parameter_binding recipe_step_binding recipe_instruction_adjustment recipe_execution_option recipe_lot_rule recipe_material_requirement recipe_parameter
-        recipe_lot_formation recipe_lot_parameter_scale recipe_parameter_limit recipe_personnel_requirement recipe_procedural_element recipe_release
+        recipe_lot_formation recipe_lot_parameter_scale recipe_lot_material_scale recipe_parameter_limit recipe_personnel_requirement recipe_procedural_element recipe_release
         recipe_release_withdrawal recipe_review_decision recipe_review_round recipe_scaling_binding
         recipe_scaling_expression recipe_scaling_input recipe_scaling_rule recipe_specification_link
         stap_grondstof unit_conversion unit_conversion_version veld veld_product
@@ -223,7 +223,7 @@ PHYSICAL_DOMAINS = {
         planning_code_counter production_order production_order_status_history
         work_schedule work_schedule_status_history work_request work_request_lot_activation work_request_status_history
         job_order job_order_status_history work_release_request work_release_request_item
-        execution_input_case lot_control_recipe lot_contract_snapshot lot_contract_application lot_contract_attempt control_recipe_calculation control_recipe_instruction_confirmation batch_execution_hold control_recipe_execution_link control_recipe_qualification_check control_recipe control_recipe_revision control_recipe_step control_recipe_parameter control_recipe_parameter_limit control_recipe_material control_recipe_personnel_requirement control_recipe_change control_recipe_change_approval control_recipe_measurement control_recipe_execution_option
+        execution_input_case lot_control_recipe lot_contract_snapshot lot_contract_application lot_contract_attempt lot_contract_equipment_use lot_contract_applied_scale control_recipe_calculation control_recipe_instruction_confirmation batch_execution_hold control_recipe_execution_link control_recipe_qualification_check control_recipe control_recipe_revision control_recipe_step control_recipe_parameter control_recipe_parameter_limit control_recipe_material control_recipe_personnel_requirement control_recipe_change control_recipe_change_approval control_recipe_measurement control_recipe_execution_option
         job_dispatch job_dispatch_revocation job_order_equipment_plan job_order_personnel_plan
     """.split(),
     "quality": "certificaat keuring specificatie specificatie_regel waarde".split(),

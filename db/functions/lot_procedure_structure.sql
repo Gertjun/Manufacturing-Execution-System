@@ -1,7 +1,8 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
-CREATE FUNCTION lot_procedure_structure(p_release uuid,p_revision uuid)
+-- D151: een lotstap mag meer dan eens in de lotprocedure voorkomen.
+CREATE OR REPLACE FUNCTION lot_procedure_structure(p_release uuid,p_revision uuid)
 RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
 DECLARE version_id uuid; result jsonb;
 BEGIN
@@ -52,7 +53,7 @@ BEGIN
                 AND NOT EXISTS (SELECT 1 FROM tree t WHERE t.id=s.procedural_element_id)
             ))
         UNION ALL SELECT 'repeated_step_unsupported' WHERE EXISTS (
-            SELECT 1 FROM phases WHERE step_id IS NOT NULL GROUP BY step_id HAVING count(*)>1
+            SELECT 1 FROM phases WHERE step_id IS NOT NULL AND execution_level IS DISTINCT FROM 'lot' GROUP BY step_id HAVING count(*)>1
         )
         UNION ALL SELECT 'no_explicit_lot_phase' WHERE NOT EXISTS (SELECT 1 FROM lot_steps)
     )

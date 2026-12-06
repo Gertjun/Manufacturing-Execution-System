@@ -310,7 +310,10 @@ export function vormLot(c: Context, wr: string, product: string, moment: Date, a
     await api(c.k, "POST", `/lots/work-requests/${wr}`, token, { id: nieuwId(), registratieId: registratie, lotnummer: nummer,
       reden: afwijking ? "Eén batch afgekeurd" : null, wachtwoord: afwijking ? "demo" : null });
     c.stats.lots++;
-    const route = await lotroute(c, product);
+    // D151: een lot met lotcontract volgt zijn bevroren route (een stap kan er twee keer in staan).
+    const { rows: [bevroren] } = await c.k.eigenaar.query(`SELECT x.lot_route FROM fabriek.lot_control_recipe x
+      JOIN fabriek.lot l ON l.id = x.lot_id WHERE l.lotnummer = $1`, [nummer]);
+    const route: string[] = bevroren?.lot_route ?? await lotroute(c, product);
     const nat = huidig() >= c.natteWeek[0] && huidig() < c.natteWeek[1];
     let herhaald = false;
     const stap = async (i: number) => {

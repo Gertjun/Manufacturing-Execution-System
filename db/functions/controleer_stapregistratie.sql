@@ -1,6 +1,7 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
+-- D151: lot met lotcontract volgt zijn toepassingen (ook een herhaalde stap).
 -- fabriek.controleer_stapregistratie()
 CREATE OR REPLACE FUNCTION fabriek.controleer_stapregistratie()
  RETURNS trigger
@@ -22,6 +23,7 @@ DECLARE
     v_repeated boolean := false;
     v_previous_snapshot uuid;
     v_own_open boolean;
+    v_app record;
 BEGIN
     SELECT * INTO v_stap FROM processtap WHERE id = NEW.processtap_id;
     IF NOT v_stap.actief THEN
@@ -65,6 +67,56 @@ BEGIN
     -- De lot-stap wordt alleen via maak_lot() aangemaakt (poging 1).
     IF v_stap.is_lot_stap AND NEW.poging = 1 AND current_setting('fabriek.maak_lot', true) IS DISTINCT FROM 'aan' THEN
         RAISE EXCEPTION 'Gebruik maak_lot() om een lot samen te stellen';
+    END IF;
+
+    -- D151: een lot met lotcontract volgt zijn toepassingen in receptvolgorde; de vormingsregistratie zelf
+    -- (vóór het contract bestaat) volgt de bestaande weg.
+    IF NEW.lot_id IS NOT NULL AND NEW.batch_id IS NULL
+       AND EXISTS (SELECT 1 FROM lot_contract_progress(NEW.lot_id)) THEN
+        SELECT * INTO v_opdracht FROM herbewerking WHERE status='open' AND lot_id=NEW.lot_id;
+        IF FOUND OR NEW.herbewerking_start THEN
+            IF v_opdracht.id IS NOT NULL AND v_opdracht.processtap_id<>NEW.processtap_id THEN
+                RAISE EXCEPTION 'Er staat een herbewerking open: eerst terug naar stap %',
+                    (SELECT code FROM processtap WHERE id=v_opdracht.processtap_id);
+            END IF;
+            IF EXISTS (SELECT 1 FROM stapregistratie WHERE lot_id=NEW.lot_id AND status='open') THEN
+                RAISE EXCEPTION 'Lot heeft nog een open stap; rond die eerst af';
+            END IF;
+            -- Herbewerking van de laatst doorlopen toepassing van deze stap.
+            SELECT * INTO v_app FROM lot_contract_progress(NEW.lot_id) p
+             WHERE p.step_id=NEW.processtap_id AND p.last_registration_id IS NOT NULL ORDER BY p.position DESC LIMIT 1;
+            IF NOT FOUND THEN
+                RAISE EXCEPTION 'Stap % is voor dit lot nog niet doorlopen; geen herbewerking mogelijk', v_stap.code;
+            END IF;
+            IF NOT NEW.herbewerking_start THEN
+                NEW.herbewerking_start:=true;
+                NEW.reden:=v_opdracht.reden;
+            END IF;
+        ELSE
+            IF EXISTS (SELECT 1 FROM keuring k JOIN stapregistratie x ON x.id=k.stapregistratie_id
+                        WHERE k.status='open' AND x.lot_id=NEW.lot_id) THEN
+                RAISE EXCEPTION 'Wacht op Kwaliteit: eerst de keuring van stap %',
+                    (SELECT s.code FROM keuring k JOIN stapregistratie x ON x.id=k.stapregistratie_id JOIN processtap s ON s.id=x.processtap_id
+                      WHERE k.status='open' AND x.lot_id=NEW.lot_id LIMIT 1);
+            END IF;
+            SELECT * INTO v_app FROM lot_contract_progress(NEW.lot_id) p WHERE p.state<>'done' ORDER BY p.position LIMIT 1;
+            IF NOT FOUND THEN
+                RAISE EXCEPTION 'Stap % is al doorlopen; herhalen kan alleen via herbewerking', v_stap.code;
+            ELSIF v_app.state='open' THEN
+                RAISE EXCEPTION 'Stap % staat nog open. Open hem bij Bezig om hem af te maken.',
+                    (SELECT code FROM processtap WHERE id=v_app.step_id);
+            ELSIF v_app.state='quality' THEN
+                RAISE EXCEPTION 'Stap % wacht op Kwaliteit', (SELECT code FROM processtap WHERE id=v_app.step_id);
+            ELSIF v_app.step_id<>NEW.processtap_id THEN
+                IF EXISTS (SELECT 1 FROM lot_contract_progress(NEW.lot_id) p WHERE p.step_id=NEW.processtap_id AND p.position<v_app.position) THEN
+                    RAISE EXCEPTION 'Stap % is al doorlopen; nu eerst stap %', v_stap.code, (SELECT code FROM processtap WHERE id=v_app.step_id);
+                END IF;
+                RAISE EXCEPTION 'Stap % moet eerst afgerond zijn', (SELECT code FROM processtap WHERE id=v_app.step_id);
+            END IF;
+        END IF;
+        NEW.procedural_element_id:=v_app.occurrence_id;
+        NEW.poging:=coalesce(v_app.attempt_no,0)+1;
+        RETURN NEW;
     END IF;
 
     -- Expliciete pogingen volgen de toepassing en het exacte historische bewijs.
@@ -236,3 +288,4 @@ BEGIN
 END $function$;
 
 REVOKE EXECUTE ON FUNCTION controleer_stapregistratie(),verwerk_waarde() FROM PUBLIC;
+ALTER FUNCTION controleer_stapregistratie() SET search_path=pg_catalog,fabriek,public,pg_temp;

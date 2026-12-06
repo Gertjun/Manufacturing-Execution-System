@@ -150,6 +150,13 @@ async function vulVersie(k: Kern, stam: Stam, product: string, versie: string, i
         await post("/execution-bindings/parameters", { parameter_id: par, veld_id: f.id });
       }
     }
+    // D151: PRD-B controleert het lot na het verpakken nog eens in PS17 (dezelfde stap een tweede keer).
+    const herhaling = lotstappen.find((s) => s.code === "PS17");
+    const { rows: [pc] } = await q("SELECT code FROM fabriek.product WHERE id = $1", [product]);
+    if (herhaling && pc?.code === "PRD-B") {
+      const fase = await element(lotOp, "phase", "PS17-NA", `${herhaling.naam} (nacontrole)`, lotstappen.length + 1);
+      await post("/execution-bindings/steps", { procedural_element_id: fase, processtap_id: herhaling.id });
+    }
     await put("/requirements/lot-formation", { step_binding_id: vorming });
     // D151: verpakken (PS18) mag pas na de vorming (PS16); volgt de receptvolgorde.
     if (lotfasen.PS16 && lotfasen.PS18) await post("/procedure/dependencies", { predecessor_id: lotfasen.PS16, successor_id: lotfasen.PS18 });

@@ -125,7 +125,9 @@ export const RegistratieDetail = Type.Intersect([
     conflicten: Type.Optional(Type.Array(Conflict, { description: "Open conflicten in deze stap (sinds 0.52.0, #85)" })),
     control_recipe: Type.Optional(Type.Union([Type.Null(), Type.Object({
       code: Type.String(), revisie: Type.Integer(), baseline: Type.String(), actuele_revisie: Type.Integer(),
-      receptfase: Type.Optional(Type.Union([Type.Null(), Type.Object({ element_code: Type.String(), element_name: Type.String() })])),
+      receptfase: Type.Optional(Type.Union([Type.Null(), Type.Object({ element_code: Type.String(), element_name: Type.String(),
+        herhaling: Type.Optional(Type.Object({ nummer: Type.Integer(), aantal: Type.Integer() },
+          { description: "Herhaalde lotstap: het hoeveelste voorkomen van deze stap in het recept (D151)" })) })])),
       occurrence_identity: Type.Optional(Type.Union([Type.Null(), Type.Object({
         revision_id: Type.String({ format: "uuid" }),
         snapshot_id: Type.String({ format: "uuid" }),

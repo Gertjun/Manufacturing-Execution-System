@@ -1,6 +1,7 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
+-- D151: werkvoorraad volgt bij een lot met contract de toepassingen.
 -- fabriek.werkvoorraad(text)
 CREATE OR REPLACE FUNCTION fabriek.werkvoorraad(p_stapcode text)
  RETURNS TABLE(soort text, nummer text, sinds timestamp with time zone)
@@ -67,8 +68,18 @@ BEGIN
               LEFT JOIN LATERAL (SELECT r.* FROM stapregistratie r WHERE r.lot_id = l.id AND r.processtap_id = v_stap.id
                                   ORDER BY r.poging DESC LIMIT 1) dr ON true
              WHERE l.status = 'in_productie'
+               AND NOT EXISTS (SELECT 1 FROM lot_contract_progress(l.id))
                AND NOT EXISTS (SELECT 1 FROM herbewerking h WHERE h.lot_id = l.id AND h.status = 'open')
                AND (dr.id IS NULL OR dr.gestart_op < vr.afgerond_op)
+            UNION ALL
+            -- D151: lot met lotcontract: de eerstvolgende openstaande toepassing.
+            SELECT 'lot', l.lotnummer, coalesce((SELECT max(p.completed_at) FROM lot_contract_progress(l.id) p WHERE p.position<n.position), l.aangemaakt_op)
+              FROM lot l
+              CROSS JOIN LATERAL (SELECT p.* FROM lot_contract_progress(l.id) p WHERE p.state<>'done' ORDER BY p.position LIMIT 1) n
+             WHERE l.status = 'in_productie' AND n.state = 'todo' AND n.step_id = v_stap.id
+               AND NOT EXISTS (SELECT 1 FROM herbewerking h WHERE h.lot_id = l.id AND h.status = 'open')
+               AND NOT EXISTS (SELECT 1 FROM keuring k JOIN stapregistratie x ON x.id = k.stapregistratie_id
+                                WHERE k.status = 'open' AND x.lot_id = l.id)
             UNION ALL
             SELECT 'lot', l.lotnummer, h.aangemaakt_op
               FROM herbewerking h JOIN lot l ON l.id = h.lot_id
@@ -80,4 +91,7 @@ BEGIN
 END $function$;
 
 -- CREATE OR REPLACE wist de functie-instellingen: veilig zoekpad van 0075 opnieuw vastzetten.
+ALTER FUNCTION werkvoorraad(text) SET search_path=pg_catalog,fabriek,public,pg_temp;
+-- CREATE OR REPLACE wist de functie-instellingen: veilig zoekpad van 0075 opnieuw vastzetten.
+
 ALTER FUNCTION werkvoorraad(text) SET search_path=pg_catalog,fabriek,public,pg_temp;

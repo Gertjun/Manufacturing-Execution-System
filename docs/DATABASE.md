@@ -4,9 +4,9 @@
 > `tools/schema_plaatje.py` (#100, D84). Niet met de hand wijzigen: `tests/test_schema_plaatje.sh` faalt als het niet bij is.
 > Opnieuw maken: `python3 tools/schema_plaatje.py "host=localhost user=postgres"`.
 > **Niet hier:** de regels in de database en waarom → `db/schema.sql` en [`DECISIONS.md`](../DECISIONS.md).
-> **Momentopname schema 0250:** tijdens conceptontwikkeling kan het actuele SQL-schema voorlopen; bij faseacceptatie en release wordt dit overzicht geverifieerd.
+> **Momentopname schema 0254:** tijdens conceptontwikkeling kan het actuele SQL-schema voorlopen; bij faseacceptatie en release wordt dit overzicht geverifieerd.
 
-Schema `fabriek`: 161 tabellen en 410 verbanden.
+Schema `fabriek`: 164 tabellen en 421 verbanden.
 
 ## Overzicht
 
@@ -101,7 +101,9 @@ erDiagram
     keuring
     lot
     lot_contract_application
+    lot_contract_applied_scale
     lot_contract_attempt
+    lot_contract_equipment_use
     lot_contract_instruction_confirmation
     lot_contract_qualification_check
     lot_contract_snapshot
@@ -149,6 +151,7 @@ erDiagram
     recipe_instruction
     recipe_instruction_adjustment
     recipe_lot_formation
+    recipe_lot_material_scale
     recipe_lot_parameter_scale
     recipe_lot_rule
     recipe_material_requirement
@@ -245,6 +248,7 @@ erDiagram
     equipment ||--o{ equipment_status_history : "equipment_id"
     equipment ||--o{ equipment_workstation : "equipment_id"
     equipment ||--o{ job_order_equipment_plan : "equipment_id"
+    equipment ||--o{ lot_contract_equipment_use : "equipment_id"
     equipment ||--o| resource_equipment_scope : "equipment_id"
     equipment |o--o{ stilstand : "equipment_id"
     equipment_capability ||--o{ equipment_capability_revision : "capability_id"
@@ -310,6 +314,7 @@ erDiagram
     gebruiker |o--o{ job_order_personnel_plan : "user_id"
     gebruiker ||--o{ job_order_status_history : "changed_by"
     gebruiker |o--o{ keuring : "besloten_door"
+    gebruiker ||--o{ lot_contract_equipment_use : "selected_by"
     gebruiker ||--o{ lot_contract_instruction_confirmation : "confirmed_by"
     gebruiker ||--o{ lot_contract_qualification_check : "performer_id"
     gebruiker |o--o{ lot_control_recipe : "approved_by"
@@ -380,6 +385,8 @@ erDiagram
     lot |o--o{ stapregistratie : "lot_id"
     lot |o--o| work_request : "lot_id"
     lot_contract_application ||--o{ lot_contract_attempt : "application_id"
+    lot_contract_attempt ||--o{ lot_contract_applied_scale : "registration_id"
+    lot_contract_attempt ||--o{ lot_contract_equipment_use : "registration_id"
     lot_contract_attempt ||--o{ lot_contract_instruction_confirmation : "registration_id"
     lot_contract_attempt ||--o{ lot_contract_qualification_check : "registration_id"
     lot_contract_snapshot ||--o{ lot_contract_application : "lot_id"
@@ -403,6 +410,7 @@ erDiagram
     master_recipe_version ||--o{ recipe_instruction : "recipe_version_id"
     master_recipe_version ||--o{ recipe_instruction_adjustment : "recipe_version_id"
     master_recipe_version ||--o| recipe_lot_formation : "recipe_version_id"
+    master_recipe_version ||--o{ recipe_lot_material_scale : "recipe_version_id"
     master_recipe_version ||--o{ recipe_lot_parameter_scale : "recipe_version_id"
     master_recipe_version ||--o| recipe_lot_rule : "recipe_version_id"
     master_recipe_version ||--o{ recipe_parameter : "recipe_version_id"
@@ -433,6 +441,7 @@ erDiagram
     measurement_unit ||--o{ production_order : "measurement_unit_id"
     measurement_unit |o--o{ recipe_equipment_requirement : "capacity_unit_id"
     measurement_unit |o--o{ recipe_formula : "reference_unit_id"
+    measurement_unit |o--o{ recipe_lot_material_scale : "mass_unit_id"
     measurement_unit |o--o{ recipe_lot_parameter_scale : "mass_unit_id"
     measurement_unit |o--o{ recipe_material_requirement : "measurement_unit_id"
     measurement_unit |o--o{ recipe_parameter : "measurement_unit_id"
@@ -448,6 +457,7 @@ erDiagram
     operator |o--o{ geweigerde_invoer : "operator_id"
     operator |o--o{ grondstof_gebruik : "ingevoerd_door"
     operator ||--o{ invoerconflict : "ingevoerd_door"
+    operator |o--o{ lot_contract_equipment_use : "operator_id"
     operator |o--o{ lot_contract_instruction_confirmation : "operator_id"
     operator |o--o{ overdracht : "operator_id"
     operator |o--o{ stapregistratie : "afgerond_door"
@@ -463,6 +473,7 @@ erDiagram
     pc |o--o{ execution_session : "pc_id"
     pc |o--o{ geweigerde_invoer : "pc_id"
     pc |o--o{ invoerconflict : "pc_id"
+    pc |o--o{ lot_contract_equipment_use : "pc_id"
     pc |o--o{ lot_contract_instruction_confirmation : "pc_id"
     pc |o--o{ overdracht : "pc_id"
     pc ||--o{ pc_stap : "pc_id"
@@ -522,10 +533,12 @@ erDiagram
     recipe_formula ||--o{ recipe_material_requirement : "recipe_version_id, formula_id"
     recipe_instruction ||--o| recipe_instruction_adjustment : "recipe_version_id, instruction_id"
     recipe_material_requirement ||--o{ control_recipe_material : "recipe_material_requirement_id"
+    recipe_material_requirement ||--o| recipe_lot_material_scale : "recipe_version_id, material_requirement_id"
     recipe_material_requirement |o--o| recipe_scaling_binding : "recipe_version_id, material_requirement_id"
     recipe_material_requirement |o--o{ recipe_scaling_input : "recipe_version_id, material_requirement_id"
     recipe_parameter ||--o{ control_recipe_parameter : "recipe_parameter_id"
     recipe_parameter ||--o{ recipe_execution_option : "recipe_version_id, parameter_id"
+    recipe_parameter |o--o{ recipe_lot_material_scale : "recipe_version_id, mass_parameter_id"
     recipe_parameter |o--o{ recipe_lot_parameter_scale : "recipe_version_id, mass_parameter_id"
     recipe_parameter ||--o| recipe_parameter_binding : "recipe_version_id, parameter_id"
     recipe_parameter ||--o{ recipe_parameter_limit : "recipe_version_id, parameter_id, data_type"
@@ -578,6 +591,7 @@ erDiagram
     stapregistratie |o--o| herbewerking : "stapregistratie_id"
     stapregistratie ||--o{ invoerconflict : "stapregistratie_id"
     stapregistratie ||--o| keuring : "stapregistratie_id"
+    stapregistratie ||--o{ lot_contract_applied_scale : "source_registration_id"
     stapregistratie ||--o| lot_contract_attempt : "registration_id"
     stapregistratie ||--o| lot_contract_snapshot : "formation_registration_id"
     stapregistratie ||--o{ rework_order_application : "source_registration_id"
@@ -607,8 +621,8 @@ erDiagram
     classDef structuur fill:#E7EEF6,stroke:#0B2E59,color:#0B2E59
     classDef uitvoering fill:#FDEBD9,stroke:#B45309,color:#1B2430
     classDef ondersteuning fill:#F4F7F9,stroke:#6B7785,color:#1B2430
-    class activity_qualification,authorization_permission,authorization_role,authorization_role_permission,capaciteit_stap,equipment,equipment_asset_assignment,equipment_capability,equipment_capability_revision,equipment_capacity,equipment_class,equipment_class_assignment,equipment_hierarchy,equipment_property_definition,equipment_workstation,gebruiker,grondstof,instelling,master_recipe,master_recipe_version,material_class,material_definition,material_definition_version,material_property_value,measurement_unit,measurement_unit_coherent_factor,operator,pc,pc_stap,physical_asset,ploeg,processtap,product,product_stap,qualification,quantity_dimension,quantity_kind,recipe_compatibility_rule,recipe_dependency,recipe_duplication_origin,recipe_equipment_requirement,recipe_execution_option,recipe_formula,recipe_instruction,recipe_instruction_adjustment,recipe_lot_formation,recipe_lot_parameter_scale,recipe_lot_rule,recipe_material_requirement,recipe_parameter,recipe_parameter_binding,recipe_parameter_limit,recipe_personnel_requirement,recipe_procedural_element,recipe_scaling_binding,recipe_scaling_expression,recipe_scaling_input,recipe_scaling_rule,recipe_specification_link,recipe_step_binding,resource_area_scope,resource_equipment_scope,rooster,rooster_ploeg,specificatie,specificatie_regel,stap_grondstof,stilstand_oorzaak,unit_conversion,unit_conversion_version,veld,veld_product structuur
-    class authorization_decision,authorization_grant,authorization_personnel_link,authorization_request,authorization_revocation,batch,batch_besluit,batch_execution_hold,capaciteit_afwijking,certificaat,control_recipe,control_recipe_calculation,control_recipe_change,control_recipe_change_approval,control_recipe_execution_link,control_recipe_execution_option,control_recipe_execution_step,control_recipe_instruction_confirmation,control_recipe_material,control_recipe_measurement,control_recipe_parameter,control_recipe_parameter_limit,control_recipe_personnel_requirement,control_recipe_qualification_check,control_recipe_revision,control_recipe_step,equipment_status_history,execution_input_case,execution_occurrence_request,execution_session,geweigerde_invoer,grondstof_gebruik,herbewerking,invoerconflict,job_dispatch,job_dispatch_revocation,job_order,job_order_equipment_plan,job_order_personnel_plan,job_order_status_history,keuring,lot,lot_contract_application,lot_contract_attempt,lot_contract_instruction_confirmation,lot_contract_qualification_check,lot_contract_snapshot,lot_control_recipe,lot_voorstel,lot_voorstel_batch,melding,melding_gelezen,overdracht,paper_fallback,personnel_qualification,production_order,production_order_status_history,qualification_issue,qualification_revocation,recipe_change_impact,recipe_change_request,recipe_release,recipe_release_withdrawal,recipe_review_decision,recipe_review_round,rework_order_application,stapplanning,stapregistratie,start_block_report,stilstand,terugmelding,waarde,work_release_request,work_release_request_item,work_request,work_request_lot_activation,work_request_status_history,work_schedule,work_schedule_status_history uitvoering
+    class activity_qualification,authorization_permission,authorization_role,authorization_role_permission,capaciteit_stap,equipment,equipment_asset_assignment,equipment_capability,equipment_capability_revision,equipment_capacity,equipment_class,equipment_class_assignment,equipment_hierarchy,equipment_property_definition,equipment_workstation,gebruiker,grondstof,instelling,master_recipe,master_recipe_version,material_class,material_definition,material_definition_version,material_property_value,measurement_unit,measurement_unit_coherent_factor,operator,pc,pc_stap,physical_asset,ploeg,processtap,product,product_stap,qualification,quantity_dimension,quantity_kind,recipe_compatibility_rule,recipe_dependency,recipe_duplication_origin,recipe_equipment_requirement,recipe_execution_option,recipe_formula,recipe_instruction,recipe_instruction_adjustment,recipe_lot_formation,recipe_lot_material_scale,recipe_lot_parameter_scale,recipe_lot_rule,recipe_material_requirement,recipe_parameter,recipe_parameter_binding,recipe_parameter_limit,recipe_personnel_requirement,recipe_procedural_element,recipe_scaling_binding,recipe_scaling_expression,recipe_scaling_input,recipe_scaling_rule,recipe_specification_link,recipe_step_binding,resource_area_scope,resource_equipment_scope,rooster,rooster_ploeg,specificatie,specificatie_regel,stap_grondstof,stilstand_oorzaak,unit_conversion,unit_conversion_version,veld,veld_product structuur
+    class authorization_decision,authorization_grant,authorization_personnel_link,authorization_request,authorization_revocation,batch,batch_besluit,batch_execution_hold,capaciteit_afwijking,certificaat,control_recipe,control_recipe_calculation,control_recipe_change,control_recipe_change_approval,control_recipe_execution_link,control_recipe_execution_option,control_recipe_execution_step,control_recipe_instruction_confirmation,control_recipe_material,control_recipe_measurement,control_recipe_parameter,control_recipe_parameter_limit,control_recipe_personnel_requirement,control_recipe_qualification_check,control_recipe_revision,control_recipe_step,equipment_status_history,execution_input_case,execution_occurrence_request,execution_session,geweigerde_invoer,grondstof_gebruik,herbewerking,invoerconflict,job_dispatch,job_dispatch_revocation,job_order,job_order_equipment_plan,job_order_personnel_plan,job_order_status_history,keuring,lot,lot_contract_application,lot_contract_applied_scale,lot_contract_attempt,lot_contract_equipment_use,lot_contract_instruction_confirmation,lot_contract_qualification_check,lot_contract_snapshot,lot_control_recipe,lot_voorstel,lot_voorstel_batch,melding,melding_gelezen,overdracht,paper_fallback,personnel_qualification,production_order,production_order_status_history,qualification_issue,qualification_revocation,recipe_change_impact,recipe_change_request,recipe_release,recipe_release_withdrawal,recipe_review_decision,recipe_review_round,rework_order_application,stapplanning,stapregistratie,start_block_report,stilstand,terugmelding,waarde,work_release_request,work_release_request_item,work_request,work_request_lot_activation,work_request_status_history,work_schedule,work_schedule_status_history uitvoering
     class authorization_bootstrap,authorization_channel_identity,authorization_channel_identity_revocation,authorization_legacy_snapshot,authorization_recovery,config_log,inlogpoging,onderhoud_log,planning_code_counter,schema_versie ondersteuning
 ```
 
@@ -686,7 +700,9 @@ erDiagram
 | [`keuring`](#keuring) | 8 | `gebruiker`, `herbewerking`, `stapregistratie` | Keuring door Kwaliteit (sinds migratie 0022, #64): een stap met velden die Kwaliteit meet. |
 | [`lot`](#lot) | 4 |  |  |
 | [`lot_contract_application`](#lot_contract_application) | 7 | `lot_contract_snapshot`, `recipe_procedural_element`, `recipe_step_binding` |  |
+| [`lot_contract_applied_scale`](#lot_contract_applied_scale) | 12 | `lot_contract_attempt`, `stapregistratie` |  |
 | [`lot_contract_attempt`](#lot_contract_attempt) | 4 | `lot_contract_application`, `stapregistratie` |  |
+| [`lot_contract_equipment_use`](#lot_contract_equipment_use) | 9 | `equipment`, `gebruiker`, `lot_contract_attempt`, `operator`, `pc` |  |
 | [`lot_contract_instruction_confirmation`](#lot_contract_instruction_confirmation) | 10 | `gebruiker`, `lot_contract_attempt`, `operator`, `pc` |  |
 | [`lot_contract_qualification_check`](#lot_contract_qualification_check) | 9 | `gebruiker`, `lot_contract_attempt`, `personnel_qualification` |  |
 | [`lot_contract_snapshot`](#lot_contract_snapshot) | 11 | `lot_control_recipe`, `recipe_release`, `recipe_review_round`, `recipe_step_binding`, `stapregistratie`, `work_request` |  |
@@ -734,6 +750,7 @@ erDiagram
 | [`recipe_instruction`](#recipe_instruction) | 7 | `master_recipe_version`, `recipe_procedural_element` |  |
 | [`recipe_instruction_adjustment`](#recipe_instruction_adjustment) | 3 | `master_recipe_version`, `recipe_instruction` |  |
 | [`recipe_lot_formation`](#recipe_lot_formation) | 3 | `master_recipe_version`, `recipe_step_binding` |  |
+| [`recipe_lot_material_scale`](#recipe_lot_material_scale) | 8 | `master_recipe_version`, `measurement_unit`, `recipe_material_requirement`, `recipe_parameter` |  |
 | [`recipe_lot_parameter_scale`](#recipe_lot_parameter_scale) | 9 | `master_recipe_version`, `measurement_unit`, `recipe_parameter`, `recipe_parameter_limit` |  |
 | [`recipe_lot_rule`](#recipe_lot_rule) | 5 | `master_recipe_version` | Geen standaard vier batches. |
 | [`recipe_material_requirement`](#recipe_material_requirement) | 11 | `material_definition_version`, `measurement_unit`, `recipe_formula`, `recipe_procedural_element` |  |
@@ -1664,6 +1681,23 @@ PK = sleutel, FK = verwijst naar een andere tabel, UK = uniek. Zonder "leeg" is 
 | `application` | jsonb |  |  |
 | `recorded_at` | timestamptz |  |  |
 
+### lot_contract_applied_scale
+
+| Kolom | Type | | Verwijst naar |
+| --- | --- | --- | --- |
+| `registration_id` | uuid | PK FK | `lot_contract_attempt` |
+| `rule_id` | uuid | PK |  |
+| `kind` | text |  |  |
+| `source_registration_id` | uuid | FK | `stapregistratie` |
+| `source_value_id` | uuid |  |  |
+| `mass` | numeric |  |  |
+| `reference` | numeric |  |  |
+| `target` | numeric | leeg |  |
+| `lower_value` | numeric | leeg |  |
+| `upper_value` | numeric | leeg |  |
+| `quantity` | numeric | leeg |  |
+| `recorded_at` | timestamptz |  |  |
+
 ### lot_contract_attempt
 
 | Kolom | Type | | Verwijst naar |
@@ -1671,6 +1705,20 @@ PK = sleutel, FK = verwijst naar een andere tabel, UK = uniek. Zonder "leeg" is 
 | `registration_id` | uuid | PK FK | `stapregistratie` |
 | `application_id` | uuid | FK | `lot_contract_application` |
 | `attempt_no` | int |  |  |
+| `recorded_at` | timestamptz |  |  |
+
+### lot_contract_equipment_use
+
+| Kolom | Type | | Verwijst naar |
+| --- | --- | --- | --- |
+| `id` | uuid | PK |  |
+| `registration_id` | uuid | FK | `lot_contract_attempt` |
+| `requirement_code` | text |  |  |
+| `equipment_id` | uuid | FK | `equipment` |
+| `selected_by` | uuid | FK | `gebruiker` |
+| `operator_id` | uuid | FK leeg | `operator` |
+| `pc_id` | uuid | FK leeg | `pc` |
+| `device_at` | timestamptz | leeg |  |
 | `recorded_at` | timestamptz |  |  |
 
 ### lot_contract_instruction_confirmation
@@ -2205,6 +2253,19 @@ PK = sleutel, FK = verwijst naar een andere tabel, UK = uniek. Zonder "leeg" is 
 | `id` | uuid | PK |  |
 | `recipe_version_id` | uuid | FK UK | `recipe_step_binding` |
 | `step_binding_id` | uuid | FK | `recipe_step_binding` |
+
+### recipe_lot_material_scale
+
+| Kolom | Type | | Verwijst naar |
+| --- | --- | --- | --- |
+| `id` | uuid | PK |  |
+| `recipe_version_id` | uuid | FK | `recipe_parameter` |
+| `material_requirement_id` | uuid | FK | `recipe_material_requirement` |
+| `basis` | text |  |  |
+| `mass_parameter_id` | uuid | FK leeg | `recipe_parameter` |
+| `mass_unit_id` | uuid | FK leeg | `measurement_unit` |
+| `reference_mass` | numeric | leeg |  |
+| `aggregation` | text | leeg |  |
 
 ### recipe_lot_parameter_scale
 

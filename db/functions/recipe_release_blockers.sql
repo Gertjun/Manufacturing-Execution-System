@@ -85,6 +85,9 @@ AS $function$
  FROM recipe_step_binding b WHERE b.recipe_version_id=p_version
  AND EXISTS (SELECT 1 FROM recipe_step_binding x WHERE x.recipe_version_id=b.recipe_version_id
              AND x.processtap_id=b.processtap_id AND x.id<>b.id)
+ -- D151: een lotstap mag meer dan eens voorkomen als al haar koppelingen per lot zijn.
+ AND EXISTS (SELECT 1 FROM recipe_step_binding x WHERE x.recipe_version_id=b.recipe_version_id
+             AND x.processtap_id=b.processtap_id AND x.execution_level IS DISTINCT FROM 'lot')
  UNION ALL
  SELECT 'binding_step_not_in_route',b.id,'Processtap '||b.processtap_code||' hoort niet (meer) bij de actieve productroute'
  FROM recipe_step_binding b JOIN master_recipe_version v ON v.id=b.recipe_version_id JOIN master_recipe r ON r.id=v.master_recipe_id

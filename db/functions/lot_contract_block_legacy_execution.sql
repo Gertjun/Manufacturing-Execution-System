@@ -1,6 +1,7 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
+-- D151: een stap mag meer dan eens in het lotcontract staan; de toepassing volgt uit de voortgang.
 -- Een lot met bevroren lotcontract mag alleen stappen uit dat contract uitvoeren. Iedere nieuwe
 -- registratie krijgt na het invoegen haar exacte toepassing en poging (zie lot_contract_attempt_capture).
 -- Metingen, materialen en keuringen horen bij zo'n registratie. Herbewerkingsbesluiten zijn toegestaan.
@@ -22,9 +23,9 @@ BEGIN
             END IF;
             RETURN NEW;
         END IF;
-        IF NEW.batch_id IS NOT NULL OR (SELECT count(*) FROM lot_contract_application a
-               WHERE a.lot_id=NEW.lot_id AND a.application->>'step_id'=NEW.processtap_id::text)<>1 THEN
-            RAISE EXCEPTION 'Stap % hoort niet eenduidig bij het bevroren lotcontract',
+        IF NEW.batch_id IS NOT NULL OR NOT EXISTS (SELECT 1 FROM lot_contract_application a
+               WHERE a.lot_id=NEW.lot_id AND a.application->>'step_id'=NEW.processtap_id::text) THEN
+            RAISE EXCEPTION 'Stap % hoort niet bij het bevroren lotcontract',
                 (SELECT code FROM processtap WHERE id=NEW.processtap_id) USING ERRCODE='55000';
         END IF;
         RETURN NEW;

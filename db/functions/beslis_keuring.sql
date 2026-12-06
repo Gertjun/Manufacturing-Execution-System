@@ -1,6 +1,7 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
+-- D151: gereed na de laatste toepassing.
 -- fabriek.beslis_keuring(uuid,text,text,uuid,text)
 CREATE OR REPLACE FUNCTION fabriek.beslis_keuring(p_keuring uuid, p_besluit text, p_reden text, p_door uuid, p_stapcode text DEFAULT NULL::text)
  RETURNS void
@@ -46,7 +47,7 @@ BEGIN
         UPDATE keuring SET status = 'vrijgegeven', besloten_door = p_door, besloten_op = now(), reden = nullif(trim(coalesce(p_reden, '')), '')
          WHERE id = v_k.id;
         -- De laatste lotstap: nu is het lot gereed.
-        IF v_reg.lot_id IS NOT NULL AND v_reg.processtap_id = lot_execution_last(v_reg.lot_id) THEN
+        IF v_reg.lot_id IS NOT NULL AND lot_registration_is_last(v_reg.id) THEN
             UPDATE lot SET status = 'gereed' WHERE id = v_reg.lot_id AND status = 'in_productie';
         END IF;
     ELSIF p_besluit = 'herbewerken' THEN

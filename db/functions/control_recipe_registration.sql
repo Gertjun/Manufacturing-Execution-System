@@ -1,6 +1,7 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
+-- D151: bij een herhaalde lotstap ook het hoeveelste voorkomen.
 -- Lotstap toont haar bevroren instructies (D148) en de middelenkeuze (D151).
 -- control_recipe_registration: ook voor een lotregistratie met bevroren lotcontract (D148).
 -- Project immutable batch application identity using the same evidence as attempt history.
@@ -13,7 +14,9 @@ CREATE OR REPLACE FUNCTION fabriek.control_recipe_registration(p_reg uuid)
 AS $function$
     -- D148: een lotregistratie toont het bevroren lotcontract in dezelfde vorm.
     SELECT jsonb_build_object('code','LCR-'||n.lotnummer,'revision',1,'baseline','start',
-        'occurrence',jsonb_build_object('element_code',e.code,'element_name',e.name),
+        'occurrence',jsonb_build_object('element_code',e.code,'element_name',e.name,
+            'repeat_no',(SELECT p.repeat_no FROM lot_contract_progress(a.lot_id) p WHERE p.application_id=a.id),
+            'repeat_count',(SELECT p.repeat_count FROM lot_contract_progress(a.lot_id) p WHERE p.application_id=a.id)),
         'occurrence_identity',NULL,'current_revision',1,
         'fields',coalesce((SELECT jsonb_agg(lot_contract_field(p_reg,(x.item->>'field_id')::uuid)
                     ||jsonb_build_object('veld_code',x.item->'definition'->'binding'->>'code')

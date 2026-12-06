@@ -15,9 +15,9 @@ BEGIN
     IF TG_OP = 'INSERT' AND NEW.herbewerking_start THEN
         UPDATE lot SET status = 'in_productie' WHERE id = NEW.lot_id AND status = 'gereed';
     ELSIF TG_OP = 'UPDATE' AND NEW.status = 'afgerond' AND OLD.status = 'open' THEN
-        v_laatste := lot_execution_last(NEW.lot_id);
+        -- D151: de laatste toepassing (bij een lot met contract), anders de laatste stap van de route.
         -- Meet Kwaliteit in die stap, dan pas gereed na de vrijgave (beslis_keuring, sinds 0022).
-        IF NEW.processtap_id = v_laatste AND NOT stap_meet_kwaliteit(NEW.processtap_id) THEN
+        IF lot_registration_is_last(NEW.id) AND NOT stap_meet_kwaliteit(NEW.processtap_id) THEN
             UPDATE lot SET status = 'gereed' WHERE id = NEW.lot_id;
         END IF;
     END IF;
