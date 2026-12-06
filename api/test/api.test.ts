@@ -2323,6 +2323,28 @@ describe("#110 MBR-API", () => {
     assert.equal(audit.gebruikersnaam,naam);
     assert.equal(audit.oud.name,"Fictief A2");
     assert.equal(audit.nieuw.name,"Fictief gewijzigd");
+    // W46-02-I: kopie als volgende revisie of als nieuw recept, met herkomst in de lijst.
+    const source = versions[0].id;
+    const copy = (id:string) => base+"versions/"+id+"/copy";
+    const asRevision = {expected_change_no:0,expected_revision:2,name:"Kopie A",description:""};
+    const asRecipe = {expected_change_no:0,new_code:"API-MBR-KOPIE",name:"Kopie nieuw",description:""};
+    assert.equal((await verzoek("POST",copy(source),scoped,{...asRevision,new_code:"X"})).status,400);
+    assert.equal((await verzoek("POST",copy(source),scoped,{...asRevision,expected_change_no:5})).status,409);
+    assert.equal((await verzoek("POST",copy(otherVersion),scoped,asRecipe)).status,403);
+    assert.equal((await verzoek("POST",copy(source),op,asRecipe)).status,403);
+    const copiedRevision = await verzoek("POST",copy(source),scoped,asRevision);
+    assert.equal(copiedRevision.status,201,JSON.stringify(copiedRevision.body));
+    assert.equal(copiedRevision.body.recipe_id,a.body.id);
+    assert.equal((await verzoek("POST",copy(source),scoped,asRevision)).status,409);
+    const copiedRecipe = await verzoek("POST",copy(source),scoped,asRecipe);
+    assert.equal(copiedRecipe.status,201,JSON.stringify(copiedRecipe.body));
+    assert.notEqual(copiedRecipe.body.recipe_id,a.body.id);
+    const afterCopy = (await verzoek("GET",listA,scoped)).body;
+    const origin = {code:"API-MBR-A",revision:1,change_no:0};
+    assert.deepEqual(afterCopy.find((x:any)=>x.id===a.body.id).versions.map((x:any)=>[x.revision,x.lifecycle_status,x.copied_from??null]),
+      [[1,"draft",null],[2,"draft",null],[3,"draft",origin]]);
+    assert.deepEqual(afterCopy.find((x:any)=>x.code==="API-MBR-KOPIE").versions.map((x:any)=>[x.revision,x.name,x.copied_from]),
+      [[1,"Kopie nieuw",origin]]);
     await beheerDb.query("UPDATE fabriek.authorization_grant SET revoked_at=now() WHERE id=$1",[grant.id]);
     assert.equal((await verzoek("PATCH",target,scoped,{...edit,expected_change_no:1})).status,403);
   });

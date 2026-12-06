@@ -4,7 +4,7 @@
 -- NULL p_new_code: nieuwe revisie van dezelfde identiteit (verwachte laatste
 -- revisie verplicht). Anders een nieuwe identiteit binnen hetzelfde product.
 -- Alle inhoudsinserts passeren de bestaande guards en persoonlijke audittriggers.
-CREATE FUNCTION recipe_duplicate(p_source uuid,p_expected integer,p_new_code text,
+CREATE OR REPLACE FUNCTION recipe_duplicate(p_source uuid,p_expected integer,p_new_code text,
     p_expected_latest integer,p_name text,p_description text)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,fabriek,pg_temp AS $$
@@ -19,10 +19,11 @@ DECLARE
       'recipe_personnel_requirement','recipe_instruction','recipe_specification_link',
       'recipe_lot_rule','recipe_compatibility_rule','recipe_scaling_rule','recipe_scaling_input',
       'recipe_scaling_binding','recipe_scaling_expression','recipe_step_binding',
-      'recipe_parameter_binding','recipe_execution_option','recipe_instruction_adjustment'];
+      'recipe_parameter_binding','recipe_execution_option','recipe_instruction_adjustment',
+      'recipe_lot_formation','recipe_lot_parameter_scale','recipe_lot_material_scale'];
     refs CONSTANT text[] := ARRAY['parent_id','predecessor_id','successor_id',
       'procedural_element_id','parameter_id','parameter_limit_id','formula_id',
-      'material_requirement_id','rule_id','instruction_id'];
+      'material_requirement_id','rule_id','instruction_id','step_binding_id','mass_parameter_id'];
 BEGIN
     SELECT r.product_id,r.id INTO product,recipe_id
       FROM master_recipe_version v JOIN master_recipe r ON r.id=v.master_recipe_id

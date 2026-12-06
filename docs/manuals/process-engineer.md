@@ -49,7 +49,7 @@ Je legt vast hoe een product gemaakt wordt: de route, de velden die op de vloer 
 | 16 | Formeel indienen ter beoordeling | Vink "Ik heb de vergelijking en beoordelingsvereisten gecontroleerd" aan en bevestig met je wachtwoord. De revisie gaat naar **ter beoordeling**; de inhoud is nu bevroren. | De beoordelingsronde staat bij Receptbeoordelingen. |
 | 17 | Beoordeling en vrijgave | Engineering, Production en Quality beoordelen; de Engineering Approver geeft formeel vrij (zie [Engineering Approver](engineering-approver.md)). Bij afkeur gaat de revisie terug naar concept: pas aan en dien opnieuw in. | De revisie staat als vrijgegeven, met ingangsmoment. |
 
-Een volgende wijziging begint altijd met **Nieuwe revisie** (een nieuwe revisie bevat nog geen gekopieerde receptinhoud): weer stap 6–17, met de vrijgegeven revisie als basis in het MOC-dossier.
+Een volgende wijziging begint met **Kopiëren als nieuwe revisie** bij de vrijgegeven revisie (alle receptinhoud, ook de lotinstellingen, gaat mee; besluiten, vrijgave en MOC-dossier niet) of met **Nieuwe lege conceptrevisie** (zonder inhoud). Bij de kopie staat "Kopie van … revisie …". Daarna weer stap 6–17, met de vrijgegeven revisie als basis in het MOC-dossier. Een nieuw recept op basis van een bestaand: **Kopiëren als nieuw recept**, met een eigen receptcode.
 
 ## Uitgewerkt voorbeeld (fictief)
 

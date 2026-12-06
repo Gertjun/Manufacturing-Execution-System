@@ -26,6 +26,28 @@ def run_db_stabilization(con, one, val, faalt, check):
         dup_step,dup_level=one("SELECT s.id,s.niveau FROM route(%s) r JOIN processtap s ON s.id=r.processtap_id ORDER BY r.plek LIMIT 1",(pa,))
         for phase,level in ((ph1,dup_level),(ph2,None)):
             con.execute("INSERT INTO recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam,execution_level) VALUES (%s,%s,%s,'-','-',%s)",(src,phase,dup_step,level))
+        # W46-02-I (0255): lotvorming, lotgrenzen en lotmaterialen gaan mee met de kopie.
+        kg=val("SELECT id FROM measurement_unit WHERE code='F119-KG'")
+        con.execute("SET LOCAL session_replication_role = replica")
+        mcls=val("INSERT INTO material_class(code,name) VALUES ('DUP-MC','Fictieve klasse') RETURNING id")
+        mdef=val("INSERT INTO material_definition(code) VALUES ('DUP-GRONDSTOF') RETURNING id")
+        mver=val("INSERT INTO material_definition_version(material_definition_id,revision,name,material_class_id,unit,created_by,measurement_unit_id) VALUES (%s,1,'Fictieve grondstof',%s,'kg',%s,%s) RETURNING id",(mdef,mcls,actor,kg))
+        con.execute("SET LOCAL session_replication_role = origin")
+        p1_binding=val("SELECT id FROM recipe_step_binding WHERE recipe_version_id=%s AND procedural_element_id=%s",(src,ph1))
+        con.execute("INSERT INTO recipe_lot_formation(recipe_version_id,step_binding_id) VALUES (%s,%s)",(src,p1_binding))
+        def dup_param(code):
+            return val("""INSERT INTO recipe_parameter(recipe_version_id,procedural_element_id,code,name,data_type,unit,
+                measurement_unit_id,frequency,required,responsible_activity,critical)
+                VALUES (%s,%s,%s,%s,'decimal','kg',%s,'per lot',false,'productie',false) RETURNING id""",(src,ph2,code,code,kg))
+        mass=dup_param('LOTMASSA'); dose=dup_param('DOSIS')
+        con.execute("INSERT INTO recipe_parameter_limit(recipe_version_id,parameter_id,data_type,category,target_value) VALUES (%s,%s,'decimal','target',10)",(src,dose))
+        con.execute("""INSERT INTO recipe_lot_parameter_scale(recipe_version_id,parameter_id,category,basis,mass_parameter_id,mass_unit_id,reference_mass,aggregation)
+            VALUES (%s,%s,'target','measured_mass',%s,%s,1000,'single_lot_attempt')""",(src,dose,mass,kg))
+        form=val("INSERT INTO recipe_formula(recipe_version_id,reference_quantity,reference_unit,reference_unit_id) VALUES (%s,1000,'kg',%s) RETURNING id",(src,kg))
+        req=val("""INSERT INTO recipe_material_requirement(recipe_version_id,formula_id,procedural_element_id,material_version_id,code,direction,quantity,unit,scaling,measurement_unit_id)
+            VALUES (%s,%s,%s,%s,'LM1','input',5,'kg','fixed',%s) RETURNING id""",(src,form,ph2,mver,kg))
+        con.execute("""INSERT INTO recipe_lot_material_scale(recipe_version_id,material_requirement_id,basis,mass_parameter_id,mass_unit_id,reference_mass,aggregation)
+            VALUES (%s,%s,'measured_mass',%s,%s,1000,'sum_participating_batches')""",(src,req,mass,kg))
         before=val("SELECT recipe_review_snapshot(%s)",(src,))
         call="SELECT recipe_duplicate(%s,%s,%s,%s,%s,%s)"
         def dup_fail(label,args,msg,state):
@@ -44,6 +66,11 @@ def run_db_stabilization(con, one, val, faalt, check):
         b=val(call,(src,0,None,1,'Revisie',''))
         origin=val("SELECT recipe_duplication_source(%s)",(a["id"],))
         check("WP3 persoonlijke herkomst",origin["source_version_id"]==str(src) and origin["source_change_no"]==0 and origin["copied_by"]==str(actor))
+        listed={v["id"]:v for r in val("SELECT recipe_list(%s)",(pa,)) for v in r["versions"]}
+        check("W46-02-I receptlijst toont herkomst van de kopie",
+              listed[a["id"]].get("copied_from")=={"code":"DUP-SOURCE","revision":1,"change_no":0}
+              and listed[b["id"]].get("copied_from")=={"code":"DUP-SOURCE","revision":1,"change_no":0}
+              and "copied_from" not in listed[str(src)])
         con.execute("RESET ROLE")
         for target in (a["id"],b["id"]):
             check("WP3 uitsluitend nieuw concept",one("SELECT lifecycle_status,change_no FROM master_recipe_version WHERE id=%s",(target,))==('draft',1))
@@ -59,11 +86,33 @@ def run_db_stabilization(con, one, val, faalt, check):
                 WHERE b.recipe_version_id=%s ORDER BY e.code""",(target,)).fetchall()
             check("WP5.2b duplicatie behoudt expliciet en onbekend uitvoeringsniveau",len(copied_bindings)==2 and [x[:3] for x in copied_bindings]==[("P1",dup_step,dup_level),("P2",dup_step,None)] and all(x[3] not in (ph1,ph2) for x in copied_bindings))
             check("WP5.2b duplicatie omzeilt herhalingsblokkade niet",val("SELECT count(*) FROM recipe_release_blockers(%s) WHERE code='binding_step_repeated_unsupported'",(target,))==2)
+            check("W46-02-I lotvorming wijst naar gekopieerde stapkoppeling",val("""SELECT count(*) FROM recipe_lot_formation f
+                JOIN recipe_step_binding b ON b.id=f.step_binding_id AND b.recipe_version_id=f.recipe_version_id
+                JOIN recipe_procedural_element e ON e.id=b.procedural_element_id AND e.recipe_version_id=f.recipe_version_id
+                WHERE f.recipe_version_id=%s AND e.code='P1' AND b.id<>%s""",(target,p1_binding))==1)
+            check("W46-02-I lotgrens met eigen massaparameter",val("""SELECT count(*) FROM recipe_lot_parameter_scale s
+                JOIN recipe_parameter p ON p.id=s.parameter_id AND p.recipe_version_id=s.recipe_version_id
+                JOIN recipe_parameter m ON m.id=s.mass_parameter_id AND m.recipe_version_id=s.recipe_version_id
+                WHERE s.recipe_version_id=%s AND p.code='DOSIS' AND m.code='LOTMASSA' AND s.basis='measured_mass'
+                AND s.reference_mass=1000 AND s.aggregation='single_lot_attempt' AND m.id<>%s""",(target,mass))==1)
+            check("W46-02-I lotmateriaal met eigen materiaalregel",val("""SELECT count(*) FROM recipe_lot_material_scale s
+                JOIN recipe_material_requirement r ON r.id=s.material_requirement_id AND r.recipe_version_id=s.recipe_version_id
+                JOIN recipe_parameter m ON m.id=s.mass_parameter_id AND m.recipe_version_id=s.recipe_version_id
+                WHERE s.recipe_version_id=%s AND r.code='LM1' AND m.code='LOTMASSA'
+                AND s.aggregation='sum_participating_batches' AND r.id<>%s""",(target,req))==1)
             check("WP3 geen MOC-dossier",val("SELECT count(*) FROM recipe_change_request WHERE recipe_version_id=%s",(target,))==0)
             check("WP3 persoonlijk auditspoor",val("SELECT count(*) FROM config_log WHERE tabel='master_recipe_version' AND record_id=%s AND actor_origin='personal' AND actor_user_id=%s",(target,actor))>=1)
         check("WP3 nieuwe identiteit en revisie",a["recipe_id"]!=str(rid) and b["recipe_id"]==str(rid) and val("SELECT revision FROM master_recipe_version WHERE id=%s",(b["id"],))==2)
         check("WP3 bron onveranderd",val("SELECT recipe_review_snapshot(%s)",(src,))==before)
         check("WP3 geweigerde kopieën niet aangemaakt",val("SELECT count(*) FROM master_recipe WHERE code IN ('DUP-STALE','DUP-DENIED')")==0)
+        # D152: elke tabel met receptinhoud (recipe_version_id) staat in de kopieerlijst, of is bewust geen inhoud.
+        not_content={'recipe_change_impact','recipe_change_request','recipe_duplication_origin','recipe_release','recipe_review_round'}
+        dup_def=val("SELECT pg_get_functiondef('fabriek.recipe_duplicate(uuid,integer,text,integer,text,text)'::regprocedure)")
+        content_tables={r[0] for r in con.execute("""SELECT c.table_name FROM information_schema.columns c
+            JOIN information_schema.tables t ON t.table_schema=c.table_schema AND t.table_name=c.table_name AND t.table_type='BASE TABLE'
+            WHERE c.table_schema='fabriek' AND c.column_name='recipe_version_id' AND c.table_name LIKE 'recipe\\_%'""")}-not_content
+        missing=sorted(t for t in content_tables if "'"+t+"'" not in dup_def)
+        check("D152 elke receptinhoudstabel wordt meegekopieerd",not missing,missing)
         check("WP3 geen directe app-schrijfbevoegdheid",not val("SELECT has_table_privilege('mes_app','fabriek.recipe_duplication_origin','INSERT')"))
         check("WP3 herkomst onveranderlijk",not val("SELECT has_table_privilege('mes_app','fabriek.recipe_duplication_origin','UPDATE')"))
     finally:

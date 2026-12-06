@@ -25,11 +25,14 @@ const zonderVerbinding: HulpDeel = {
   ],
 };
 
+const RECEPT_EN_MIDDELEN = "Bij \"Recept: …\" vul je ook de gebruikte hoeveelheid in. Bij Middelen: kies het middel en druk op Kiezen.";
+
 const stapDoen: HulpDeel = {
   kop: "Een stap doen",
   punten: [
     "Kies bij Stappen jouw stap: bovenaan wat bezig is (van de vorige ploeg: Afmaken), daaronder wat klaar is om te starten.",
     "Druk bij de batch op Start. Vul de waarden en de partijnummers van de grondstoffen in. Tijdens het typen zie je of een waarde buiten tolerantie (oranje) of buiten grens (rood) valt.",
+    RECEPT_EN_MIDDELEN,
     "Druk op Opslaan, en als alles is ingevuld op Stap afronden. Een opgeslagen waarde wijzigt alleen de ploegleider (correctie).",
     "\"Herbewerking\": de batch doet deze stap opnieuw; start hem zoals altijd.",
     "\"Wacht op Kwaliteit\": Kwaliteit meet nog iets; de batch gaat pas verder na de vrijgave.",
@@ -41,7 +44,7 @@ const eersteEnLot: HulpDeel = {
   kop: "Stap 1 en het lot",
   punten: [
     "In stap 1 start je een vrijgegeven of geplande batch. Zelf een batch aanmaken kan niet meer; ook spoedwerk loopt via de ploegleider (werkvrijgave).",
-    "In de lotstap worden batches van één product één lot; hoeveel staat bij het work request (afwijken vraagt een reden). Zonder recept: 4 batches via het lotvoorstel. Niet ongedaan te maken.",
+    "In de lotstap worden batches van één product één lot; hoeveel staat bij het work request (afwijken vraagt een reden). Zonder recept: 4 batches via het lotvoorstel. Niet ongedaan te maken. \"PS17 (2e)\": het lot doet die stap voor de tweede keer.",
   ],
 };
 
@@ -76,8 +79,9 @@ const HULP: Partial<Record<Rol, Hulp>> = {
           "Portalen: Productieanalyse, het wandscherm en Nainvoeren (papier). Blokkade door het recept: Blokkade melden, Doorgaan op papier; nainvoeren na receptherstel.",
         ],
       },
-      // Blokkade melden staat voor de ploegleider al bij zijn eigen taken (past zo op één A4).
-      { kop: stapDoen.kop, punten: stapDoen.punten.slice(0, -1) }, eersteEnLot, scannenEnMeer,
+      // Blokkade melden staat voor de ploegleider al bij zijn eigen taken; receptmaat en Middelen staan op het
+      // operatorblad (anders past dit blad niet meer op één A4).
+      { kop: stapDoen.kop, punten: stapDoen.punten.filter((p) => p !== RECEPT_EN_MIDDELEN).slice(0, -1) }, eersteEnLot, scannenEnMeer,
       // Zonder de laatste twee punten: die staan voor de ploegleider al bij Wachtrij en Corrigeren.
       { kop: zonderVerbinding.kop, punten: zonderVerbinding.punten.slice(0, 2) },
     ],

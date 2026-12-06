@@ -13,6 +13,8 @@ const Versie = Type.Object({
   name: Naam, description: Beschrijving, created_at: Type.String(), created_by: Id,
   change_no: Type.Integer({ minimum: 0 }),
   lifecycle_status: Type.Union([Type.Literal("draft"),Type.Literal("in_review"),Type.Literal("approved"),Type.Literal("released"),Type.Literal("superseded"),Type.Literal("withdrawn")]),
+  // W46-02-I (0255): alleen bij een kopie; de bron met de wijzigingsteller op het moment van kopiëren.
+  copied_from: Type.Optional(Type.Object({ code: Code, revision: Type.Integer({ minimum: 1 }), change_no: Type.Integer({ minimum: 0 }) })),
 });
 const Recept = Type.Object({
   id: Id, product_id: Id, code: Code, created_at: Type.String(), created_by: Id,
@@ -314,6 +316,24 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       (await tx.query("SELECT recipe_create_next_version($1,$2,$3,$4) AS id",
         [req.params.id,b.expected_revision,b.name,b.description])).rows[0]);
     return reply.code(201).send(result as { id: string });
+  });
+
+  // W46-02-I: kopie van een revisie als nieuw recept (new_code) of als volgende conceptrevisie van hetzelfde
+  // recept (expected_revision). Besluiten, vrijgave en historie gaan niet mee; de herkomst wordt vastgelegd.
+  app.post("/versions/:id/copy", {
+    preHandler: personalSession,
+    schema: { tags: ["recepten"], params: Type.Object({ id: Id }), body: Type.Union([
+      Type.Object({ expected_change_no: Expected, new_code: Code, name: Naam, description: Beschrijving },
+        { additionalProperties: false }),
+      Type.Object({ expected_change_no: Expected, expected_revision: Type.Integer({ minimum: 1, maximum: 2147483646 }),
+        name: Naam, description: Beschrijving }, { additionalProperties: false }),
+    ]), response: { 201: Type.Object({ recipe_id: Id, id: Id, change_no: Type.Integer({ minimum: 1 }) }) } },
+  }, async (req, reply) => {
+    const b = req.body as { expected_change_no: number; new_code?: string; expected_revision?: number; name: string; description: string };
+    const result = await persoonlijkeTransactie(app.db, req, async tx =>
+      (await tx.query("SELECT recipe_duplicate($1,$2,$3,$4,$5,$6) AS data",
+        [req.params.id, b.expected_change_no, b.new_code ?? null, b.expected_revision ?? null, b.name, b.description])).rows[0].data);
+    return reply.code(201).send(result as { recipe_id: string; id: string; change_no: number });
   });
 
   app.patch("/versions/:id", {

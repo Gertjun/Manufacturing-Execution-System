@@ -609,6 +609,16 @@ try {
   await publishedRecipe.getByText(`Revisie 1 — ${releasedName} · Formeel vrijgegeven`,{exact:true}).click();
   await publishedRecipe.getByText("Deze revisie is niet wijzigbaar.",{exact:true}).waitFor();
   assert.equal(await publishedRecipe.getByText("Conceptheader wijzigen",{exact:true}).count(),0);
+  // W46-02-I: een vrijgegeven revisie kopiëren als nieuwe conceptrevisie; de kopie toont haar herkomst.
+  await publishedRecipe.getByText("Kopiëren als nieuwe revisie van "+code,{exact:true}).click();
+  const copyForm=publishedRecipe.locator("summary").filter({hasText:"Kopiëren als nieuwe revisie van "+code}).locator("..").locator("form");
+  await copyForm.getByLabel("Naam",{exact:true}).fill("Fictieve kopie");
+  await copyForm.getByRole("button",{name:"Kopie maken",exact:true}).click();
+  await publishedRecipe.getByText("Revisie 2 — Fictieve kopie · Concept",{exact:true}).click();
+  await publishedRecipe.getByText(new RegExp("^Kopie van "+code+" revisie 1 \\(wijzigingsteller \\d+\\)$")).waitFor();
+  const {rows:copied}=await db.query(`SELECT v.lifecycle_status,o.source_version_id FROM fabriek.master_recipe_version v
+    JOIN fabriek.recipe_duplication_origin o ON o.recipe_version_id=v.id WHERE v.master_recipe_id=$1 AND v.revision=2`,[recipeId]);
+  assert.deepEqual(copied,[{lifecycle_status:"draft",source_version_id:version.id}],"Kopie is een concept met herkomst");
 
   await login("mes.quality.approver");
   await route("beoordelingen","Receptbeoordelingen");
