@@ -320,10 +320,13 @@ try {
   await page.locator(".tabel-filters").waitFor();
   const opVeld = page.locator(".tabel-filters").getByLabel("Operator");
   // Weinig verschillende waarden: een keuzelijst; veel: een zoekveld.
-  if ((await opVeld.evaluate((el) => el.tagName)) === "SELECT") await opVeld.selectOption(operators[0]); else await opVeld.fill(deel);
+  // Een keuzelijst filtert op precies die waarde, een zoekveld op "bevat" ("mes.operator" past ook op "mes.operator.b").
+  const isSelect = (await opVeld.evaluate((el) => el.tagName)) === "SELECT";
+  if (isSelect) await opVeld.selectOption(operators[0]); else await opVeld.fill(deel);
+  const past = (o) => isSelect ? o === deel : o.toLowerCase().includes(deel.toLowerCase());
   const gefilterd = await kolom("Operator");
-  const verwacht = operators.filter((o) => o.toLowerCase().includes(deel.toLowerCase())).length;
-  check("Filter per kolom: alleen regels met die operator", gefilterd.length === verwacht && gefilterd.every((o) => o.toLowerCase().includes(deel.toLowerCase())), `${gefilterd.length} / ${verwacht}`);
+  const verwacht = operators.filter(past).length;
+  check("Filter per kolom: alleen regels met die operator", gefilterd.length === verwacht && gefilterd.every(past), `${gefilterd.length} / ${verwacht}`);
   check("De knop zegt hoeveel regels je ziet", verwacht === operators.length || (await page.getByRole("button", { name: /^Filteren \(\d+ van \d+\)$/ }).count()) === 1);
   await page.getByRole("button", { name: "Filters wissen" }).click();
   check("Filters wissen: alles weer zichtbaar", (await kolom("Operator")).length === operators.length);

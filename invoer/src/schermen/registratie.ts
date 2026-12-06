@@ -190,7 +190,7 @@ function teken(reg: Registratie) {
   };
 
   // Grondstoffen: partijnummer (verplicht om op te slaan) en eventueel hoeveelheid.
-  const gsInvoer = new Map<string, { partij: HTMLInputElement; hoeveelheid: HTMLInputElement }>();
+  const gsInvoer = new Map<string, { partij: HTMLInputElement; hoeveelheid: HTMLInputElement; receptmaat: boolean }>();
   const leesGs = (): { klaar: GrondstofInvoer[]; fout: boolean } => {
     const klaar: GrondstofInvoer[] = [];
     let fout = false;
@@ -201,9 +201,12 @@ function teken(reg: Registratie) {
       const ongeldig = (hv !== "" && (hoeveelheid === null || hoeveelheid <= 0)) || (partij === "" && hv !== "");
       const hOngeldig = hv !== "" && (hoeveelheid === null || hoeveelheid <= 0);
       const pLeeg = partij === "" && hv !== "";
-      toonFout(code, hOngeldig ? "Vul een hoeveelheid groter dan 0 in, bijvoorbeeld 118,5" : pLeeg ? "Vul het partijnummer van de leverancier in" : null,
-        [i.partij, i.hoeveelheid], [hOngeldig ? i.hoeveelheid : undefined, pLeeg ? i.partij : undefined]);
-      if (ongeldig) fout = true;
+      // D149: het recept schrijft een hoeveelheid voor; die is dan verplicht.
+      const quantityMissing = i.receptmaat && partij !== "" && hv === "";
+      toonFout(code, hOngeldig ? "Vul een hoeveelheid groter dan 0 in, bijvoorbeeld 118,5" : pLeeg ? "Vul het partijnummer van de leverancier in"
+        : quantityMissing ? "Vul de gebruikte hoeveelheid in" : null,
+        [i.partij, i.hoeveelheid], [hOngeldig || quantityMissing ? i.hoeveelheid : undefined, pLeeg ? i.partij : undefined]);
+      if (ongeldig || quantityMissing) fout = true;
       else if (partij) klaar.push({ code, partij, hoeveelheid });
     }
     return { klaar, fout };
@@ -328,7 +331,12 @@ function teken(reg: Registratie) {
   const grondstoffen = (reg.grondstoffen ?? []).map((g) => {
     const rij = h("div", { class: "veld veld-grondstof" });
     const eenheid = g.eenheid ? ` (${g.eenheid})` : "";
-    const links = h("div", {}, h("div", { class: "veld-code" }, `${g.code} ${g.naam}`), h("div", { class: "veld-grens" }, g.verplicht ? "Partijnummer van de leverancier" : "Partijnummer, niet verplicht"));
+    // D149: met een receptmaat toont de regel welk materiaal en hoeveel het recept voorschrijft.
+    const maat = g.recept ? `Recept: ${g.recept.hoeveelheid !== null ? `${toonGetal(g.recept.hoeveelheid)} ${g.recept.eenheid}` : "hoeveelheid volgens recept"}`
+      + ` (materiaal ${g.recept.materiaal}, revisie ${g.recept.revisie})` : null;
+    const links = h("div", {}, h("div", { class: "veld-code" }, `${g.code} ${g.naam}`),
+      maat ? h("div", { class: "veld-grens" }, maat) : null,
+      h("div", { class: "veld-grens" }, g.recept ? "Partijnummer en gebruikte hoeveelheid" : g.verplicht ? "Partijnummer van de leverancier" : "Partijnummer, niet verplicht"));
     const rechts = h("div", { class: "veld-rechts" });
     let midden: HTMLElement;
     if (g.gebruik) {
@@ -360,7 +368,7 @@ function teken(reg: Registratie) {
     } else if (magInvoeren) {
       const partij = h("input", { type: "text", autocomplete: "off", id: `p-${g.code}`, "aria-describedby": `f-${g.code}`, oninput: werkBij, maxlength: 60 }) as HTMLInputElement;
       const hoeveelheid = h("input", { type: "text", inputmode: "decimal", autocomplete: "off", id: `h-${g.code}`, "aria-describedby": `f-${g.code}`, oninput: werkBij }) as HTMLInputElement;
-      gsInvoer.set(g.code, { partij, hoeveelheid });
+      gsInvoer.set(g.code, { partij, hoeveelheid, receptmaat: !!g.recept });
       const fout = h("p", { class: "veld-fout", id: `f-${g.code}`, "aria-live": "polite" });
       rijFout.set(g.code, fout);
       rij.addEventListener("focusout", (e) => { if (!rij.contains((e as FocusEvent).relatedTarget as Node | null)) { verlaten.add(g.code); werkBij(); } });

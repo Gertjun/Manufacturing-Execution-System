@@ -77,6 +77,10 @@ export const GrondstofMetGebruik = Type.Object({
   naam: Type.String(),
   eenheid: OptTekst,
   verplicht: Type.Boolean(),
+  recept: Type.Optional(Type.Union([Type.Null(), Type.Object({
+    materiaal: Type.String(), naam: Type.String(), revisie: Type.Integer(),
+    hoeveelheid: OptGetal, eenheid: Type.String(),
+  })], { description: "Materiaal en hoeveelheid volgens het recept (D149); leeg als de stap geen receptmaterialen heeft" })),
   gebruik: Type.Union([
     Type.Object({
       id: Type.String({ format: "uuid" }),
@@ -134,6 +138,11 @@ export const RegistratieDetail = Type.Intersect([
       middelen: Type.Optional(Type.Array(Type.Object({ eis: Type.String(), middel: Type.String(), status: Type.String() }),
         { description: "Toegewezen middelen voor deze receptfase met actuele status (#121/U2)" })),
       vastgehouden: Type.Optional(Type.Boolean({ description: "De ploegleider houdt de batch vast; geen nieuwe stap (#121/U3)" })),
+      materialen: Type.Optional(Type.Array(Type.Object({
+        code: Type.String(), materiaal: Type.String(), naam: Type.String(), revisie: Type.Integer(),
+        richting: Type.Union([Type.Literal("input"), Type.Literal("output")]), hoeveelheid: OptGetal, eenheid: Type.String(),
+        grondstof: Type.Union([Type.String(), Type.Null()]),
+      }), { description: "Materialen van deze receptfase (D149); ingaande materialen legt de operator vast via de gekoppelde grondstof" })),
     })], { description: "Control Recipe-revisie die voor deze registratie geldt (#120.7); leeg zonder Control Recipe" })),
   }),
 ]);

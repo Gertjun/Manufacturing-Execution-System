@@ -47,11 +47,16 @@ export interface Stap {
   grondstoffen?: { code: string; naam: string; eenheid: string | null; verplicht: boolean }[];
 }
 
+/** Receptmaat van een grondstof: het materiaal (met revisie) en de voorgeschreven hoeveelheid (D149). */
+export interface RecipeMeasure { materiaal: string; naam: string; revisie: number; hoeveelheid: number | null; eenheid: string }
+
 export interface GrondstofMetGebruik {
   code: string;
   naam: string;
   eenheid: string | null;
   verplicht: boolean;
+  /** Materiaal en hoeveelheid volgens het recept (D149); dan is de hoeveelheid verplicht. */
+  recept?: RecipeMeasure | null;
   gebruik: { id: string; partij: string; hoeveelheid: number | null; gecorrigeerd: boolean; ingevoerd_op: string; wacht?: boolean } | null;
 }
 
@@ -155,7 +160,10 @@ export interface Registratie {
     /** Toegewezen middelen voor deze receptfase met actuele status (#121/U2). */
     middelen?: { eis: string; middel: string; status: string }[];
     /** De ploegleider houdt de batch vast: geen nieuwe stap (#121/U3). */
-    vastgehouden?: boolean } | null;
+    vastgehouden?: boolean;
+    /** Materialen van deze receptfase (D149). */
+    materialen?: { code: string; materiaal: string; naam: string; revisie: number; richting: "input" | "output";
+      hoeveelheid: number | null; eenheid: string; grondstof: string | null }[] } | null;
   /** Open conflicten: een veld of grondstof is twee keer ingevuld (sinds 0.52.0, #85). */
   conflicten?: Conflict[];
   /** Alleen lokaal: er wachten nog acties voor deze registratie. */

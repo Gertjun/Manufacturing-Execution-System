@@ -7,7 +7,8 @@ type Id = string;
 interface Class { id: Id; code: string; name: string }
 interface Definition { id: Id; code: string; product_id: Id|null; raw_material_id: Id|null }
 interface MaterialVersion { id: Id; material_definition_id: Id; revision: number; name: string; material_class_id: Id|null; unit: string|null; measurement_unit_id: Id|null; created_at: string; created_by: Id }
-interface Materials { classes: Class[]; definitions: Definition[]; versions: MaterialVersion[] }
+interface RawMaterial { id: Id; code: string; naam: string; eenheid: string|null }
+interface Materials { classes: Class[]; definitions: Definition[]; versions: MaterialVersion[]; raw_materials?: RawMaterial[] }
 const EXP = ["length_exp","mass_exp","time_exp","current_exp","temperature_exp","amount_exp","luminous_exp"] as const;
 const EXP_LABEL = ["Lengte (m)","Massa (kg)","Tijd (s)","Stroom (A)","Temperatuur (K)","Hoeveelheid stof (mol)","Lichtsterkte (cd)"];
 type Dimension = {id:Id} & Record<typeof EXP[number],number>;
@@ -79,6 +80,11 @@ export async function materialen() {
     const matCode=text("Materiaalcode","",100),matName=text("Naam");
     const cls=select("Materiaalklasse",opts(m.classes),"",true);
     const unit=select("Cataloguseenheid",unitOpts(c));
+    // D149: de grondstof die operators invullen; alleen bij het aanmaken te kiezen en per grondstof één materiaal.
+    const raw=m.raw_materials??[];
+    const rawName=(id:Id|null)=>{const g=raw.find(x=>x.id===id);return g?g.code+" — "+g.naam:id??"";};
+    const linked=new Set(m.definitions.map(d=>d.raw_material_id).filter(Boolean));
+    const rawSel=select("Gekoppelde grondstof",raw.filter(g=>!linked.has(g.id)).map(g=>({id:g.id,label:g.code+" — "+g.naam+(g.eenheid?" ("+g.eenheid+")":"")})),"",true);
     const unitName=(v:MaterialVersion)=>v.measurement_unit_id?c.units.find(u=>u.id===v.measurement_unit_id)?.code+" ("+v.unit+")":(v.unit??"—")+" — nog niet gekoppeld";
     const className=(id:Id|null)=>m.classes.find(x=>x.id===id)?.name??"—";
     const eigenschappen=(v:MaterialVersion)=>{
@@ -96,8 +102,8 @@ export async function materialen() {
     toon(heading("Materiaalstamgegevens","Stabiele materiaalidentiteiten en onveranderlijke revisies.",materialen),
       block("Materiaalklassen",table(["Code","Naam"],m.classes.map(x=>[x.code,x.name])),
         form("Nieuwe materiaalklasse",[code,name],"/materials/classes",()=>({code:value(code),name:value(name)}),current,materialen)),
-      block("Nieuwe materiaaldefinitie",h("p",{class:"sub"},"Koppeling aan bestaande product- of grondstofidentiteiten wordt gecontroleerd voorbereid bij bronmigratie."),
-        c.units.length?form("Materiaal aanmaken",[matCode,matName,cls,unit],"/materials/definitions/with-unit",()=>({code:value(matCode),name:value(matName),material_class_id:nullable(cls),measurement_unit_id:value(unit),product_id:null,raw_material_id:null}),current,materialen)
+      block("Nieuwe materiaaldefinitie",h("p",{class:"sub"},"Kies de gekoppelde grondstof als operators dit materiaal in een receptfase vastleggen (partij en hoeveelheid). De koppeling ligt vast; een andere grondstof vraagt een nieuw materiaal."),
+        c.units.length?form("Materiaal aanmaken",[matCode,matName,cls,unit,rawSel],"/materials/definitions/with-unit",()=>({code:value(matCode),name:value(matName),material_class_id:nullable(cls),measurement_unit_id:value(unit),product_id:null,raw_material_id:nullable(rawSel)}),current,materialen)
           :h("p",{},"Maak eerst een eenheid aan in de ",h("a",{href:"#/engineering/eenheden"},"eenhedencatalogus"),".")),
       ...m.definitions.map(d=>{
         const versions=m.versions.filter(v=>v.material_definition_id===d.id);
@@ -106,7 +112,7 @@ export async function materialen() {
         const cl=select("Materiaalklasse",opts(m.classes),v?.material_class_id??"",true);
         const u=select("Cataloguseenheid",unitOpts(c),v?.measurement_unit_id??"");
         return block(d.code+(v?" — "+v.name:""),
-          h("p",{class:"sub"},"Identiteit: "+d.id+(d.product_id?" · Product: "+d.product_id:"")+(d.raw_material_id?" · Grondstof: "+d.raw_material_id:"")),
+          h("p",{class:"sub"},"Identiteit: "+d.id+(d.product_id?" · Product: "+d.product_id:"")+(d.raw_material_id?" · Grondstof: "+rawName(d.raw_material_id):"")),
           table(["Revisie","Naam","Klasse","Eenheid","Aangemaakt"],[...versions].sort((a,b)=>b.revision-a.revision).map(x=>[x.revision,x.name,className(x.material_class_id),unitName(x),x.created_at])),
           ...(v?[eigenschappen(v)]:[]),
           v&&c.units.length?form("Nieuwe revisie",[n,cl,u],"/materials/definitions/"+d.id+"/versions/with-unit",()=>({expected_revision:v.revision,name:value(n),material_class_id:nullable(cl),measurement_unit_id:value(u)}),current,materialen,"Nieuwe revisie opslaan"):h("p",{class:"sub"},"Nieuwe revisie nog niet beschikbaar."));

@@ -1,7 +1,7 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- Vrijgaveblokkade voor een nog niet ondersteunde massagrondslag (D148).
+-- Vrijgaveblokkade voor een nog niet ondersteunde massagrondslag (D148) of lotmateriaalschaling (D149).
 CREATE OR REPLACE FUNCTION recipe_lot_contract_blockers(p_version uuid)
 RETURNS TABLE(code text,record_id uuid,detail text)
 LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
@@ -34,6 +34,11 @@ LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
     UNION ALL
     SELECT 'lot_parameter_scale_unsupported',s.id,'Massaschaling op een meting tijdens het lot wordt nog niet ondersteund; kies de massa van de deelnemende batches'
     FROM scales s WHERE s.basis='measured_mass' AND s.aggregation IS DISTINCT FROM 'sum_participating_batches'
+    UNION ALL
+    -- D149: een materiaal in een lotfase heeft (nog) alleen een vaste hoeveelheid.
+    SELECT 'lot_material_scaling_unsupported',m.id,'Materiaal '||m.code||' in een lotfase: alleen een vaste hoeveelheid wordt ondersteund'
+    FROM recipe_material_requirement m JOIN phases ph ON ph.procedural_element_id=m.procedural_element_id AND ph.execution_level='lot'
+    WHERE m.recipe_version_id=p_version AND m.scaling<>'fixed'
     UNION ALL
     SELECT 'lot_parameter_scale_invalid',s.id,'Lotgrondslag, norm of meetbron is ongeldig'
     FROM scales s JOIN recipe_parameter p ON p.id=s.parameter_id

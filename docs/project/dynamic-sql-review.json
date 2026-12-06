@@ -241,7 +241,7 @@
     },
     {
       "path": "portaal/e2e/portaal.mjs",
-      "sha256": "5e38a49de2e095915f540213645dfc95cfa9ba5ad888ee1c960ac144a78e9a30",
+      "sha256": "f753f1916936b846c20347d5a76637f3f703fd68dc816d3f98209fd0c0c860b9",
       "lines": [
         32
       ],
@@ -276,6 +276,14 @@
       "sha256": "f4f2d5a918da4ba06fa7bc612b8a11bf8d8b6645bc98f2442c304683816d6336",
       "lines": [
         24
+      ],
+      "kind": "test_helper"
+    },
+    {
+      "path": "portaal/e2e/materialen.mjs",
+      "sha256": "29d033d020e3329a304ef761b4e492a91c49d641232c3a01f4234b8535e7b4a8",
+      "lines": [
+        26
       ],
       "kind": "test_helper"
     },

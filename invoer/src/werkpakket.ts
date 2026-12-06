@@ -20,10 +20,18 @@ export interface PakketStap {
   fields: PakketVeld[];
   instructions: { code: string; element_code: string; phase: boolean; text: string; confirmation_required: boolean }[];
   equipment: { requirement_code: string; equipment_code: string; status: string }[];
+  /** D149: materialen van deze receptfase; ontbreekt in een ouder werkpakket. */
+  materials?: PackageMaterial[];
+}
+export interface PackageMaterial {
+  code: string; material_code: string; material_name: string; material_revision: number; direction: "input" | "output";
+  quantity: number | null; unit: string; raw_material_code: string | null; raw_material_name: string | null; raw_material_unit: string | null;
 }
 export interface PakketBatch {
   batch_id: string; batchnummer: string; batch_status: string; product: string | null; job_order_code: string; job_status: string;
   state: string; held: boolean; valid_until: string; ready_steps: string[]; control_recipe: { code: string; revision: number; revision_id?: string }; steps: PakketStap[];
+  /** D149: het recept bevat materialen en bepaalt dus de grondstoffen; ontbreekt in een ouder werkpakket. */
+  materials_governed?: boolean;
 }
 export interface Werkpakket { version: number; issued_at: string; offline_valid_until: string; batches: PakketBatch[] }
 
@@ -132,6 +140,16 @@ export function metWerkpakket(reg: Registratie, b: PakketBatch, selection?: Appl
       bevestigen: i.confirmation_required, bevestigd_op: null, bevestigd_door: null })),
     middelen: s.equipment.map((e) => ({ eis: e.requirement_code, middel: e.equipment_code, status: e.status })),
     vastgehouden: b.held,
+    materialen: (s.materials ?? []).map((m) => ({ code: m.code, materiaal: m.material_code, naam: m.material_name, revisie: m.material_revision,
+      richting: m.direction, hoeveelheid: m.quantity, eenheid: m.unit, grondstof: m.raw_material_code })),
   };
+  // D149: bevat het recept materialen, dan zijn de ingaande materialen van deze fase de grondstoffen van de stap.
+  if (b.materials_governed && s.materials) {
+    reg.grondstoffen = s.materials.filter((m) => m.direction === "input" && m.raw_material_code).map((m) => ({
+      code: m.raw_material_code!, naam: m.raw_material_name ?? m.raw_material_code!, eenheid: m.raw_material_unit, verplicht: true,
+      recept: { materiaal: m.material_code, naam: m.material_name, revisie: m.material_revision, hoeveelheid: m.quantity, eenheid: m.unit },
+      gebruik: null,
+    }));
+  }
   return reg;
 }

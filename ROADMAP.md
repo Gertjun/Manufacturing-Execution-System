@@ -2,7 +2,7 @@
 
 Enige centrale takenlijst; besluiten in DECISIONS.md, gerealiseerd in CHANGELOG.md, actuele werking in README.md. D89: 69 ontwerpbesluiten, nieuwe start vanaf main; PR #1 niet mergen.
 
-Bijgewerkt: 5 december 2026 · huidige versie 0.64.0 (officieel uitgebracht)
+Bijgewerkt: 6 december 2026 · huidige versie 0.64.0 (officieel uitgebracht)
 
 D110: ISA-88/95 leidend voor alle nieuwe fasen; legacywensen zonder aangetoonde noodzaak of architectuurfit eerst naar het wishlist-/beoordelingsregister onderaan deze roadmap. Noodzakelijke fabrieks-, veiligheids-, kwaliteits-, wettelijke, integriteits- en migratievereisten blijven binnen passende scope. Geen automatische scope-uitbreiding.
 
@@ -181,7 +181,7 @@ Schema 0226 vergelijkt de bevroren Control Recipes voor een expliciete D141-kand
 
 - #157 **Startblokkades eerder vangen, met duidelijke melding en uitweg via papier (Geert akkoord 5 december)** — Deel 1 en 2 gebouwd (0242 vrijgaveblokkades; 0243 Blokkade melden, Doorgaan op papier en Beheer → Startblokkades, D146). Open: verdere inventaris van startcontroles die nog niet bij vrijgave blokkeren, en de Windows-hertest. Wie- en welke-gegevenscontroles (bevoegdheid, juiste batch, dubbele invoer) blijven hard. Voor ontbrekende of onduidelijke instellingen: (1) alles wat een start kan blokkeren is al een blokkade bij receptvrijgave of werkvrijgave; (2) de melding zegt wat er mis is, wie het oplost en wat je nu doet; (3) de ploegleider kan op die plek "Doorgaan op papier" kiezen met reden en wachtwoord, daarna nainvoeren en beoordeling door Kwaliteit, alles in de audit; (4) Beheer telt blokkades per reden.
 - #158 **Regelkaarten en analyses verder naar doel en context (nog te beoordelen, D110)** — Na W46-12-A (D147): (1) Trend per veld en Afwijkingen tonen nog alle velden aan iedereen met kwaliteitsleesrecht; beoordelen of die dezelfde splitsing en rechten krijgen; (2) filters per middel en per receptrevisie, en voor Maintenance een beperking tot de eigen middelen, zodra metingen betrouwbaar aan een middel en revisie gekoppeld zijn (geen verzonnen toewijzing). Eerst beoordelen met Geert.
-- #159 **Lotketen afmaken en opruimen (WP5, D148)** — Gebouwd: vorming en uitvoering van lotstappen volgens het bevroren lotcontract (0246); lotgrenzen vast, per aantal batches of per batchmassa in alle lotfasen (0247); werkinstructies en kwalificaties in lotfasen (0248). Nog: (1) middelen in lotfasen; (2) massa op een meting tijdens het lot; (3) materialen per toepassing en representatieve materiaaltestdata (WP5.4); (4) herhaalde lotfasen; (5) voorstel om de ongebruikte D139/D141-overgang en de oude lotvorming zonder recept te verwijderen, met impact op gegevens en tests, eerst ter beoordeling aan Geert.
+- #159 **Lotketen afmaken en opruimen (WP5, D148)** — Gebouwd: vorming en uitvoering van lotstappen volgens het bevroren lotcontract (0246); lotgrenzen vast, per aantal batches of per batchmassa in alle lotfasen (0247); werkinstructies en kwalificaties in lotfasen (0248); materialen uit het recept per receptfase met registratie van partij en hoeveelheid, plus materiaaltestdata (0249, D149, WP5.4). Nog: (1) middelen in lotfasen; (2) massa op een meting tijdens het lot; (3) schalende materiaalhoeveelheden in lotfasen; (4) herhaalde lotfasen; (5) voorstel om de ongebruikte D139/D141-overgang en de oude lotvorming zonder recept te verwijderen, met impact op gegevens en tests, eerst ter beoordeling aan Geert.
 
 ### Eindpoort voor hervatting van W46 (2 december 2026)
 

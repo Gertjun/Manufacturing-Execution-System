@@ -60,8 +60,10 @@ async function vulVersie(k: Kern, stam: Stam, product: string, versie: string, i
   const op = await element(up, "operation", "OP", "Bewerken");
   let eerste = "";
   let batchMassa: string | null = null;
+  const fasen: [string, string][] = []; // processtap -> receptfase
   for (const [i, s] of stappen.entries()) {
     const fase = await element(op, "phase", s.code, s.naam, i + 1);
+    fasen.push([s.id, fase]);
     if (!i) eerste = fase;
     await post("/execution-bindings/steps", { procedural_element_id: fase, processtap_id: s.id });
     for (const f of velden.filter((f) => f.stap === s.id && stam.eenheid.has(f.eenheid))) {
@@ -144,10 +146,54 @@ async function vulVersie(k: Kern, stam: Stam, product: string, versie: string, i
     capacity_property_definition_id: stam.menger.capaciteit })).id as string;
   const personeel = (await post("/requirements/personnel-requirements", { procedural_element_id: eerste, code: "WEGER",
     qualification_code: "weegtraining", required_count: 1 })).id as string;
-  await post("/content/formulas", { reference_quantity: "400", reference_unit: "kg", reference_unit_id: stam.eenheid.get("kg") });
+  const formule = (await post("/content/formulas", { reference_quantity: "400", reference_unit: "kg", reference_unit_id: stam.eenheid.get("kg") })).id as string;
+  // D149 (WP5.4): per batchfase de grondstoffen van die stap als receptmateriaal; kilogrammen schalen met de
+  // batchgrootte (120 kg per 400 kg), een hulpstof in liters is een vaste hoeveelheid.
+  const materialVersions = await materialCatalog(k, stam);
+  for (const [s, fase] of fasen) {
+    const { rows: gs } = await q(`SELECT g.code, g.eenheid FROM fabriek.stap_grondstof x JOIN fabriek.grondstof g ON g.id = x.grondstof_id
+                                   WHERE x.processtap_id = $1 AND x.actief AND g.actief ORDER BY g.code`, [s]);
+    for (const g of gs) {
+      const m = materialVersions.get(g.code);
+      if (!m) continue;
+      const kg = g.eenheid === "kg";
+      await post("/content/material-requirements", { formula_id: formule, procedural_element_id: fase, material_version_id: m, code: g.code,
+        direction: "input", quantity: kg ? "120" : "2", unit: g.eenheid, scaling: kg ? "linear" : "fixed", measurement_unit_id: stam.eenheid.get(g.eenheid) });
+    }
+  }
   await post("/requirements/lot-rules", { nominal_batch_count: 4, deviation_approval_required: true });
 
   return { menger, personeel, stappen: stappen.map((s) => ({ id: s.id, code: s.code })), nu: () => n, zet: (x: number) => { n = x; } };
+}
+
+/** Materiaalcatalogus (D149, eenmalig per dataset) via de persoonlijke API: per grondstof één materiaal met
+ * klasse en cataloguseenheid, expliciet aan die grondstof gekoppeld. Geeft grondstofcode -> materiaalversie. */
+const catalogCache = new WeakMap<Kern, Promise<Map<string, string>>>();
+function materialCatalog(k: Kern, stam: Stam): Promise<Map<string, string>> {
+  let pending = catalogCache.get(k);
+  if (!pending) {
+    pending = (async () => {
+      const engineer = await sessie(k, "mes.engineer");
+      const klasse = {
+        GS: (await api(k, "POST", "/materials/classes", engineer, { code: "RAW", name: "Grondstof" })).id as string,
+        HS: (await api(k, "POST", "/materials/classes", engineer, { code: "ADD", name: "Hulpstof" })).id as string,
+      };
+      const { rows } = await k.eigenaar.query("SELECT id, code, naam, eenheid FROM fabriek.grondstof WHERE actief ORDER BY code");
+      for (const g of rows) {
+        if (!stam.eenheid.has(g.eenheid)) continue;
+        await api(k, "POST", "/materials/definitions/with-unit", engineer, { code: `MAT-${g.code}`, name: g.naam,
+          material_class_id: g.code.startsWith("HS") ? klasse.HS : klasse.GS, measurement_unit_id: stam.eenheid.get(g.eenheid),
+          product_id: null, raw_material_id: g.id });
+      }
+      const lijst = await api(k, "GET", "/materials/", engineer);
+      const def = new Map<string, string>(lijst.definitions.map((d: any) => [d.id, d.raw_material_id]));
+      const code = new Map<string, string>(rows.map((g: any) => [g.id, g.code]));
+      return new Map<string, string>(lijst.versions.filter((v: any) => def.get(v.material_definition_id))
+        .map((v: any) => [code.get(def.get(v.material_definition_id)!)!, v.id]));
+    })();
+    catalogCache.set(k, pending);
+  }
+  return pending;
 }
 
 /** MOC, beoordeling door drie domeinen en vrijgave, ingaand op het nagebootste moment. */

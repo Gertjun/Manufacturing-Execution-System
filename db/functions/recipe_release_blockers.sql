@@ -1,7 +1,7 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- Vrijgaveblokkades: lotfasen vragen een vormingsfase en lotgrondslagen (D148).
+-- Vrijgaveblokkades: een uitvoerbaar materiaal vraagt een gekoppelde grondstof (D149).
 CREATE OR REPLACE FUNCTION fabriek.recipe_release_blockers(p_version uuid)
  RETURNS TABLE(code text, record_id uuid, detail text)
  LANGUAGE sql
@@ -118,6 +118,13 @@ AS $function$
  SELECT 'execution_option_invalid',o.id,'Uitvoeringskeuze '||o.code||': '||x.why
  FROM recipe_execution_option o CROSS JOIN LATERAL (SELECT recipe_execution_option_problem(o.recipe_version_id,o.parameter_id,o.target_value,o.tolerance_lower,o.tolerance_upper,o.process_lower,o.process_upper) AS why) x
  WHERE o.recipe_version_id=p_version AND x.why IS NOT NULL
+ UNION ALL
+ -- D149: operators registreren een materiaal via de gekoppelde grondstof.
+ SELECT 'material_not_registrable',m.id,'Materiaal '||m.code||' heeft geen gekoppelde grondstof; operators kunnen het niet vastleggen'
+ FROM recipe_material_requirement m JOIN material_definition_version v ON v.id=m.material_version_id
+ JOIN material_definition d ON d.id=v.material_definition_id
+ WHERE m.recipe_version_id=p_version AND m.direction='input' AND d.raw_material_id IS NULL
+   AND EXISTS (SELECT 1 FROM recipe_step_binding b WHERE b.recipe_version_id=p_version AND b.procedural_element_id=m.procedural_element_id)
       UNION ALL
       SELECT * FROM recipe_lot_contract_blockers(p_version)
       WHERE EXISTS (SELECT 1 FROM recipe_lot_formation WHERE recipe_version_id=p_version)

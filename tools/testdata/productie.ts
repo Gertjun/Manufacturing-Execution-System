@@ -154,6 +154,13 @@ function waarde(c: Context, veld: any, stap: string, moment: Date, operator: str
 const PARTIJ = (code: string, c: Context, d: Date) => `LEV-${code}-${String(d.getUTCFullYear()).slice(2)}${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(Math.floor((d.getTime() - c.begin.getTime()) / (4 * 86400e3)) + 1).padStart(2, "0")}`;
 const pcVoor = (stap: string) => `PC-${String(((Number(stap.replace(/\D/g, "")) || 1) - 1) % 19 + 1).padStart(2, "0")}`;
 
+/** Gebruikte hoeveelheid: rond de receptmaat (D149, ±1%), anders zoals vóór receptmaterialen. */
+const hoeveelheid = (g: any, c: Context) => {
+  const r = g.recept?.hoeveelheid;
+  if (typeof r === "number") return Math.round(c.rnd.normaal(r, r * 0.01) * (r < 10 ? 100 : 10)) / (r < 10 ? 100 : 10);
+  return g.eenheid === "kg" ? Math.round(c.rnd.normaal(120, 4) * 10) / 10 : null;
+};
+
 /** Eén stap: starten (instructies, grondstoffen), meten en afronden als aparte handelingen in de tijd. */
 async function doeStap(c: Context, stap: string, doel: { batchnummer?: string; lotnummer?: string; registratie?: string }, operator: string,
   product: string, nat: boolean, klaar: (eind: Date, reg: any) => Promise<void>, geblokkeerd: () => boolean = () => false) {
@@ -168,7 +175,7 @@ async function doeStap(c: Context, stap: string, doel: { batchnummer?: string; l
   const gs = (reg.grondstoffen ?? []).filter((g: any) => !g.gebruik);
   const nu = huidig();
   if (gs.length) await api(c.k, "POST", `/registraties/${reg.id}/grondstoffen`, token,
-    { grondstoffen: gs.map((g: any) => ({ id: nieuwId(), code: g.code, partij: PARTIJ(g.code, c, nu), hoeveelheid: g.eenheid === "kg" ? Math.round(c.rnd.normaal(120, 4) * 10) / 10 : null })) });
+    { grondstoffen: gs.map((g: any) => ({ id: nieuwId(), code: g.code, partij: PARTIJ(g.code, c, nu), hoeveelheid: hoeveelheid(g, c) })) });
   const duur = keuring ? c.rnd.geheel(2, 10) : c.rnd.geheel(20, 70);
   const eigen = (reg.velden ?? []).filter((f: any) => (keuring || f.gemeten_door !== "kwaliteit") && f.waarde == null);
   c.agenda.plan(minuten(nu, duur * 0.8), async () => {

@@ -1,15 +1,15 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- ---------------------------------------------------------------------
--- Acties
--- ---------------------------------------------------------------------
-
+-- D149: afronden vraagt elk ingaand receptmateriaal; zonder materialen in het recept de stapkoppeling.
 -- Een stap afronden: alle verplichte actieve velden moeten ingevuld zijn. Met wie afrondt en op welke pc (sinds 0023).
-CREATE FUNCTION rond_stap_af(p_registratie uuid, p_operator uuid DEFAULT NULL, p_pc uuid DEFAULT NULL) RETURNS void LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION rond_stap_af(p_registratie uuid, p_operator uuid DEFAULT NULL, p_pc uuid DEFAULT NULL) RETURNS void LANGUAGE plpgsql
+SET search_path=pg_catalog,fabriek,public,pg_temp AS $$
 DECLARE
     v_ontbreekt text;
     v_status    text;
+    v_mat       jsonb;
+    v_recept    boolean;
 BEGIN
     SELECT status INTO v_status FROM stapregistratie WHERE id = p_registratie FOR UPDATE;
     IF v_status IS NULL THEN
@@ -17,6 +17,8 @@ BEGIN
     ELSIF v_status <> 'open' THEN
         RAISE EXCEPTION 'Deze stap is al afgerond of afgebroken';
     END IF;
+    v_mat := control_recipe_registration_materials(p_registratie);
+    v_recept := coalesce((v_mat->>'governed')::boolean, false);
     SELECT string_agg(x, ', ' ORDER BY n, v, x) INTO v_ontbreekt FROM (
         SELECT v.code AS x, 1 AS n, v.volgnummer AS v
           FROM stapregistratie r
@@ -29,8 +31,15 @@ BEGIN
           FROM stapregistratie r
           JOIN stap_grondstof sg ON sg.processtap_id = r.processtap_id AND sg.actief AND sg.verplicht
           JOIN grondstof g ON g.id = sg.grondstof_id AND g.actief
-         WHERE r.id = p_registratie
+         WHERE r.id = p_registratie AND NOT v_recept
            AND NOT EXISTS (SELECT 1 FROM grondstof_gebruik u WHERE u.stapregistratie_id = r.id AND u.grondstof_id = g.id)
+        UNION ALL
+        -- D149: elk ingaand materiaal van de receptfase, via de gekoppelde grondstof.
+        SELECT 'grondstof ' || coalesce(m->>'raw_material_code', (m->>'material_code') || ' (geen grondstof gekoppeld)'), 3, 0
+          FROM jsonb_array_elements(v_mat->'materials') m
+         WHERE v_recept AND m->>'direction' = 'input'
+           AND NOT EXISTS (SELECT 1 FROM grondstof_gebruik u WHERE u.stapregistratie_id = p_registratie
+                            AND u.grondstof_id = (m->>'raw_material_id')::uuid)
     ) o;
     IF v_ontbreekt IS NOT NULL THEN
         RAISE EXCEPTION 'Nog niet ingevuld: %', v_ontbreekt;

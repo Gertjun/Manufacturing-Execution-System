@@ -11,6 +11,8 @@ const intussenGewijzigd = () => new ApiFout(409, "Dit is intussen door iemand an
 const Id = Type.Object({ id: Type.String({ format: "uuid" }) });
 
 type Getal = number | null;
+interface RecipeMaterial { code: string; element_code: string; material_code: string; material_name: string; material_revision: number;
+  direction: "input" | "output"; scaling: string; quantity: Getal; unit: string; raw_material_id: string | null; raw_material_code: string | null }
 interface ControlRecipeProjectie { occurrence?: { element_code: string; element_name: string } | null; code: string; revision: number; baseline: string; current_revision: number;
   occurrence_identity?: { revision_id: string; snapshot_id: string; occurrence_id: string } | null;
   fields: { veld_code: string; parameter_code: string; target_value: Getal; operating_lower: Getal; operating_upper: Getal; process_lower: Getal;
@@ -42,7 +44,29 @@ export async function registratieDetail(db: Db, id: string) {
       ORDER BY v.volgnummer`,
     [id],
   );
-  const grondstoffen = await lees(
+  // D149: bevat het recept materialen, dan bepaalt de receptfase welke grondstoffen horen (met de receptmaat);
+  // anders de stapkoppeling van Beheer. Oudere invoerschermen negeren het extra veld recept (D18).
+  const [mat] = await lees<{ data: { governed: boolean; materials: RecipeMaterial[] } }>(db,
+    "SELECT control_recipe_registration_materials($1) AS data", [id]);
+  const recept = mat?.data?.governed ? mat.data.materials : null;
+  const grondstoffen = recept ? await lees(
+    db,
+    `WITH m AS (SELECT x FROM jsonb_array_elements($2::jsonb) x WHERE x->>'direction' = 'input' AND x->>'raw_material_id' IS NOT NULL)
+     SELECT g.code, g.naam, g.eenheid, m.x IS NOT NULL AS verplicht,
+            CASE WHEN m.x IS NULL THEN NULL ELSE json_build_object(
+              'materiaal', m.x->>'material_code', 'naam', m.x->>'material_name', 'revisie', (m.x->>'material_revision')::int,
+              'hoeveelheid', (m.x->>'quantity')::float8, 'eenheid', m.x->>'unit') END AS recept,
+            CASE WHEN u.id IS NULL THEN NULL ELSE json_build_object(
+              'id', u.id, 'partij', u.partij, 'hoeveelheid', u.hoeveelheid,
+              'gecorrigeerd', u.vervangt_id IS NOT NULL, 'ingevoerd_op', u.ingevoerd_op) END AS gebruik
+       FROM stapregistratie r
+       JOIN grondstof g ON true
+       LEFT JOIN m ON (m.x->>'raw_material_id')::uuid = g.id
+       LEFT JOIN grondstof_gebruik_actueel u ON u.stapregistratie_id = r.id AND u.grondstof_id = g.id
+      WHERE r.id = $1 AND (m.x IS NOT NULL OR u.id IS NOT NULL)
+      ORDER BY g.code`,
+    [id, JSON.stringify(recept)],
+  ) : await lees(
     db,
     `SELECT g.code, g.naam, g.eenheid, coalesce(x.verplicht AND x.actief, false) AS verplicht,
             CASE WHEN u.id IS NULL THEN NULL ELSE json_build_object(
@@ -89,7 +113,10 @@ export async function registratieDetail(db: Db, id: string) {
     instructies: (projectie.instructions ?? []).map(i => ({ code: i.code, element: i.element_code, receptfase: i.phase, tekst: i.text,
       bevestigen: i.confirmation_required, bevestigd_op: i.confirmed_at, bevestigd_door: i.confirmed_by_name })),
     middelen: (projectie.equipment ?? []).map(e => ({ eis: e.requirement_code, middel: e.equipment_code, status: e.status })),
-    vastgehouden: projectie.held ?? false } : null;
+    vastgehouden: projectie.held ?? false,
+    // Alleen als het recept materialen bevat; zonder materialen blijft het antwoord zoals voorheen.
+    ...(recept ? { materialen: recept.map(m => ({ code: m.code, materiaal: m.material_code, naam: m.material_name, revisie: m.material_revision,
+      richting: m.direction, hoeveelheid: m.quantity, eenheid: m.unit, grondstof: m.raw_material_code })) } : {}) } : null;
   return { ...reg, velden, grondstoffen, keuring: keuring ?? null, conflicten, control_recipe };
 }
 

@@ -293,3 +293,6 @@ De nieuwe interne leestoets volgt per expliciete batchmassaregel de oorspronkeli
 
 Koerswijziging 6 december 2026: zie [D148](../../DECISIONS.md#d148--één-werkende-lotketen-volgens-het-vrijgegeven-recept-6-december-2026-wp5). De D139/D141-overgang wordt niet gebruikt; fictieve gegevens worden opnieuw gemaakt. 0246 maakt de vorming en uitvoering van contractlots operationeel met vaste en aantalgrenzen en massagrenzen in de vormingsfase. Afwijkend van het eerdere voorstel volgen velden zonder receptparameter de veldgrenzen, zoals bij batches. Open punten staan in ROADMAP #159.
 
+### WP5.4 — materialen uit het recept (0249, D149)
+
+Uitwerking van ontwerppunt 5 en 6 hierboven. Bron per registratie: `control_recipe_registration_materials(registratie)`; bij een batch de materialen van de exacte Control Recipe-toepassing, bij een lot die van de lottoepassing in het contract. Materialen op een hoger procedureniveau of zonder fase horen bij de formule en worden niet per stap geregistreerd. Geen automatische legacy-mapping: alleen de bij het aanmaken vastgelegde koppeling materiaal → grondstof telt. Werkelijk verbruik wordt per registratie vastgelegd in de bestaande grondstofregistratie (partij, hoeveelheid, correctie door ploegleider). Open: schalende materiaalhoeveelheden in lotfasen, uitgaande materialen registreren, voorraad en massabalans (fase 9).

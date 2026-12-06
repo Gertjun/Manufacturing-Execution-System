@@ -147,6 +147,7 @@ BEGIN
      'start_block_overview(integer)',
      'recipe_scaling_trial(uuid,uuid,numeric)',
      'spc_read_allowed(uuid,text,uuid)',
+     'control_recipe_registration_materials(uuid)',
      'recipe_set_lot_formation(uuid,integer,uuid)',
      'recipe_set_lot_parameter_scale(uuid,integer,uuid,text,text,uuid,uuid,numeric,text)',
      'execution_plan_legacy_batches(int,date,uuid,text)',
