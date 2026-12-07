@@ -4,7 +4,7 @@ import { haal, stuur, sessie, magReceptbeoordeling, heeftRecht, rechten } from "
 import { type RecipeValidation, reviewDomains, reviewResponsibilities, validationResult, snapshotView } from "./moc-presentatie";
 
 interface Product {id:string;code:string;name:string;can_review:boolean}
-interface Inbox {master_recipe_id:string;recipe_code:string;recipe_version_id:string;revision:number;lifecycle_status:string;round_id:string;round_no:number;change_no:number;name:string;required_reviews:string[];approved_domains:string[];my_pending_domains:string[]}
+interface Inbox {master_recipe_id:string;recipe_code:string;recipe_version_id:string;revision:number;lifecycle_status:string;round_id:string;round_no:number;change_no:number;name:string;required_reviews:string[];approved_domains:string[];my_pending_domains:string[];rejected_domains?:string[];newer_round_no?:number|null}
 interface ReleaseRecord {id:string;master_recipe_id:string;recipe_version_id:string;round_id:string;effective_from:string;released_at:string;released_by:string;reason:string}
 interface WithdrawalRecord {id:string;release_id:string;withdrawn_at:string;withdrawn_by:string;reason:string}
 
@@ -12,6 +12,13 @@ interface Dossier {round:{id:string;recipe_version_id:string;round_no:number;cha
 
 const statuses:Record<string,string>={draft:"Concept",in_review:"Ter beoordeling",approved:"Goedgekeurd",released:"Vrijgegeven",superseded:"Vervangen",withdrawn:"Ingetrokken"};
 const name=(s:string)=>reviewDomains[s]??s;
+// Bevinding 12/14 (Windows-hertest 6.1): de uitkomst van déze ronde, niet de huidige status van de revisie.
+function roundOutcome(row:Inbox):string{
+  const rejected=row.rejected_domains??[];
+  if(rejected.length)return "Afgewezen door "+rejected.map(name).join(", ")+(row.newer_round_no?" · opnieuw ingediend als ronde "+row.newer_round_no:" · revisie terug naar concept");
+  if(row.newer_round_no)return "Vervangen door ronde "+row.newer_round_no;
+  return statuses[row.lifecycle_status]??row.lifecycle_status;
+}
 const field=(label:string,control:Node)=>h("label",{},label,control);
 
 export async function beoordelingen(){
@@ -155,7 +162,7 @@ export async function beoordelingen(){
                 dossier.withdrawal?h("li",{},"Intrekkings-ID: "+dossier.withdrawal.id):null));
               detail.replaceChildren(
                 h("div",{class:"dossier-status"+(dossier.is_current?"":" dossier-historical"),role:"status"},
-                  h("strong",{},(statuses[dossier.lifecycle_status]??dossier.lifecycle_status)+(dossier.is_current?" · actuele ronde":" · historische ronde, niet meer actueel")),
+                  h("strong",{},(dossier.is_current&&!row.newer_round_no&&!(row.rejected_domains??[]).length?(statuses[dossier.lifecycle_status]??dossier.lifecycle_status)+" · actuele ronde":roundOutcome(row)+" · historische ronde, niet meer actueel")),
                   h("span",{},"Ronde "+round.round_no+" · ingediend door "+who(round.created_by)+" op "+formatDateTime(round.created_at)),
                   h("span",{},round.baseline_version_id?"Vergeleken met "+version(round.baseline_version_id)+" (wijzigingsteller "+(round.baseline_change_no??"—")+")":"Initiële receptdefinitie, zonder referentierevisie"),
                   dossier.release?h("span",{},"Vrijgegeven door "+who(dossier.release.released_by)+" op "+formatDateTime(dossier.release.released_at)):null,
@@ -171,7 +178,7 @@ export async function beoordelingen(){
             finally{reading=false;}
           }
           return h("section",{class:"blok mes-kaart-structuur engineering-kaart"},h("h2",{},row.recipe_code+" · revisie "+row.revision+" — "+row.name),
-            h("p",{class:"sub engineering-revisiestatus"},(statuses[row.lifecycle_status]??row.lifecycle_status)+" · ronde "+row.round_no),
+            h("p",{class:"sub engineering-revisiestatus"+((row.rejected_domains??[]).length?" engineering-afgewezen":"")},roundOutcome(row)+" · ronde "+row.round_no),
             h("p",{},"Goedgekeurd: "+(row.approved_domains.map(name).join(", ")||"Geen")+" · Mijn openstaande domeinen: "+(row.my_pending_domains.map(name).join(", ")||"Geen")),
             h("button",{type:"button",class:"knop",onclick:open},"Vastgezet dossier laden / vernieuwen"),detail);
         }

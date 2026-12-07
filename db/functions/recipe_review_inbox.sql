@@ -15,6 +15,9 @@ BEGIN
  v.lifecycle_status,r.id AS round_id,r.round_no,r.change_no,
  r.snapshot->'current'->'header'->>'name' AS name,r.required_reviews,
  ARRAY(SELECT d.domain FROM recipe_review_decision d WHERE d.round_id=r.id AND d.decision='approve' ORDER BY d.domain) AS approved_domains,
+ ARRAY(SELECT d.domain FROM recipe_review_decision d WHERE d.round_id=r.id AND d.decision='reject' ORDER BY d.domain) AS rejected_domains,
+ (SELECT max(newer.round_no) FROM recipe_review_round newer
+   WHERE newer.recipe_version_id=v.id AND newer.round_no>r.round_no) AS newer_round_no,
  ARRAY(SELECT d FROM unnest(r.required_reviews) d
        WHERE v.lifecycle_status='in_review' AND r.change_no=v.change_no AND actor<>ALL(r.contributors)
        AND NOT EXISTS (SELECT 1 FROM recipe_review_round newer WHERE newer.recipe_version_id=v.id AND newer.round_no>r.round_no)

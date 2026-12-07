@@ -78,7 +78,7 @@ Bij beide wordt eerst een back-up gemaakt van wat er nu in staat.
 
 ## Nieuwe versie
 
-Pak de nieuwe zip uit naar een **nieuwe map** en kopieer uit de oude map de map **`data`** en het bestand **`instellingen.json`** mee. Bij het starten wordt de database automatisch bijgewerkt; je gegevens blijven staan. Bewaar de oude map totdat de upgrade en het gegevensbehoud zijn gecontroleerd. Oude trust-back-ups worden bij herstel opnieuw beveiligd. Een al beveiligde back-up met andere beheercredentials vereist de bijbehorende instellingen; bij een mismatch stopt de starter zonder trust-fallback.
+Pak de nieuwe zip uit naar een **nieuwe map** en kopieer uit de oude map de map **`data`** en het bestand **`instellingen.json`** mee. Bij het starten wordt de database automatisch bijgewerkt; je gegevens blijven staan. Bewaar de oude map totdat de upgrade en het gegevensbehoud zijn gecontroleerd. Recepten waarvan de stapkoppelingen zijn gemaakt vóór databaseversie 0195 moet je na de upgrade opnieuw koppelen in Process Engineering; lopende batches met zo'n oud recept kunnen niet verder (alleen oude fictieve testgegevens, D97, D154). Oude trust-back-ups worden bij herstel opnieuw beveiligd. Een al beveiligde back-up met andere beheercredentials vereist de bijbehorende instellingen; bij een mismatch stopt de starter zonder trust-fallback.
 
 ## Laten meekijken vanaf een tablet of andere pc
 

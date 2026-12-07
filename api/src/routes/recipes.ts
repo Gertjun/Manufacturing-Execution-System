@@ -231,7 +231,10 @@ const Comparison = Type.Object({ comparison_text: Type.String({ description: "Ex
 const Inbox = Type.Array(Type.Object({ master_recipe_id: Id, recipe_code: Code, recipe_version_id: Id,
   revision: PositiveCount, lifecycle_status: Lifecycle, round_id: Id, round_no: PositiveCount,
   change_no: Expected, name: Naam, required_reviews: Type.Array(ReviewDomain),
-  approved_domains: Type.Array(ReviewDomain), my_pending_domains: Type.Array(ReviewDomain) }));
+  approved_domains: Type.Array(ReviewDomain), my_pending_domains: Type.Array(ReviewDomain),
+  // 0257: uitkomst van de ronde zelf (bevinding 12/14 Windows-hertest 6.1); optioneel voor oudere schema's.
+  rejected_domains: Type.Optional(Type.Array(ReviewDomain)),
+  newer_round_no: Type.Optional(Type.Union([PositiveCount, Type.Null()])) }));
 const ReleaseRecord = Type.Object({ id: Id, master_recipe_id: Id, recipe_version_id: Id, round_id: Id,
   effective_from: Type.String(), released_at: Type.String(), released_by: Id, reason: Nonblank });
 const WithdrawalRecord = Type.Object({ id: Id, release_id: Id, withdrawn_at: Type.String(), withdrawn_by: Id, reason: Nonblank });

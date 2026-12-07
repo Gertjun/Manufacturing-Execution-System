@@ -1,0 +1,32 @@
+// Windows-hertest 6.1, bevinding 24/26/33/37: één plek voor de notatie van getallen en tijdsduur.
+// Exacte decimalen van de server blijven tekst (geen afronding via een kommagetal): alleen het
+// scheidingsteken en overbodige nullen veranderen. De taal is nu altijd Nederlands; de parameter
+// maakt een latere vertaalslag mogelijk (bevinding 42, na de pilot).
+export type NotationLanguage = "nl" | "en";
+
+const DECIMAL = /^([+-]?)(\d+)(?:\.(\d+))?$/;
+
+/** "40.000000000000000000" → "40", "84.900000" → "84,9", "-1.25" → "−1,25". Onbekende tekst blijft ongewijzigd. */
+export function formatExactDecimal(value: string | number | null | undefined, language: NotationLanguage = "nl"): string {
+  if (value === null || value === undefined || value === "") return "—";
+  const text = String(value).trim();
+  const match = DECIMAL.exec(text);
+  if (!match) return text;
+  const [, sign, whole, fraction = ""] = match;
+  const trimmed = fraction.replace(/0+$/, "");
+  const separator = language === "nl" ? "," : ".";
+  const groupedWhole = whole.replace(/^0+(?=\d)/, "").replace(/\B(?=(\d{3})+(?!\d))/g, language === "nl" ? "." : ",");
+  const negative = sign === "-" && /[1-9]/.test(whole + trimmed);
+  return (negative ? "−" : "") + groupedWhole + (trimmed ? separator + trimmed : "");
+}
+
+/** Minuten als leesbare duur: "45 min", "3 u 05 min", "7 d 2 u". */
+export function formatDurationMinutes(minutes: number | null | undefined, language: NotationLanguage = "nl"): string {
+  if (minutes === null || minutes === undefined || !Number.isFinite(minutes)) return "—";
+  const total = Math.max(0, Math.round(minutes));
+  const [d, u, m] = language === "nl" ? ["d", "u", "min"] : ["d", "h", "min"];
+  if (total < 60) return `${total} ${m}`;
+  const days = Math.floor(total / 1440), hours = Math.floor((total % 1440) / 60), rest = total % 60;
+  if (days > 0) return hours ? `${days} ${d} ${hours} ${u}` : `${days} ${d}`;
+  return `${hours} ${u} ${String(rest).padStart(2, "0")} ${m}`;
+}

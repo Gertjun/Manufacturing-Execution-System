@@ -1,8 +1,6 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- Historical bindings did not record execution level. Preserve visible
--- progress only when the immutable registration link proves the occurrence.
 CREATE OR REPLACE FUNCTION fabriek.control_recipe_execution_state_json(p_batch uuid)
  RETURNS jsonb
  LANGUAGE sql
@@ -29,7 +27,7 @@ AS $function$
                     ELSE 'open' END,
                   'blocked_equipment',(SELECT jsonb_agg(DISTINCT e.equipment_code) FROM control_recipe_equipment_for_scope(r.id,control_recipe_occurrence_scope(s.id)) e
                                         WHERE s.processtap_id IS NOT NULL AND e.status='blocked'))
-                  ORDER BY p.route_position NULLS LAST,s.processtap_code NULLS LAST,s.element_code) FROM control_recipe_step s
+                  ORDER BY p.route_position NULLS LAST,recipe_element_order_key(s.procedural_element_id),s.element_code) FROM control_recipe_step s
                   LEFT JOIN control_recipe_occurrence_progress(b.id,r.id) p ON p.snapshot_id=s.id
                   LEFT JOIN LATERAL (
                       SELECT a.registration_id,a.poging,

@@ -219,6 +219,9 @@ export async function middelstilstandBlok(s:Stap, opnieuw:()=>void, actueel:()=>
   const section=h("section",{class:"plan"},h("h2",{},"Middelstilstand (online)"),
     h("p",{class:"sub"},"Afzonderlijk van stapstilstand en technische vrijgave."),error);
   const retry=()=>h("button",{class:"knop",onclick:opnieuw},"Vernieuwen");
+  const unavailableNotice=()=>h("section",{class:"plan"},h("h2",{},"Middelstilstand (online)"),
+    h("p",{class:"sub"},"Hier kun je geen middelstilstand melden: deze pc is niet aan deze stap of niet aan een middel gekoppeld. "+
+      "Een beheerder koppelt de pc aan de stap (Beheer → Pc's) en het middel aan de pc (Maintenance → Werkstationkoppelingen)."));
   async function send(body:MiddelMelding){
     if(!geldig()||middelVerzoekBezig)return;
     if(!navigator.onLine){error.textContent="Geen verbinding; niets in de offlinewachtrij geplaatst.";return;}
@@ -252,12 +255,14 @@ export async function middelstilstandBlok(s:Stap, opnieuw:()=>void, actueel:()=>
     if(!geldig())return null;
     // 403: geen middelencontext voor dit werkstation of deze stap. Verwacht, geen fout voor de operator;
     // de server blijft weigeren. Geen verbinding en andere fouten blijven zichtbaar.
-    if(e instanceof ApiFout&&e.status===403)return null;
+    // Windows-hertest 6.1, bevinding 7: niet meer stil verbergen. De server eist een expliciete koppeling van
+    // pc aan stap (Beheer → Pc's) en van middel aan pc (Maintenance → Werkstationkoppelingen).
+    if(e instanceof ApiFout&&e.status===403)return unavailableNotice();
     error.textContent=(e as Error).message;
     section.append(retry());return section;
   }
   if(!geldig())return null;
-  if(!choices.length)return null;
+  if(!choices.length)return unavailableNotice();
   const list=h("ul",{class:"lijst"},choices.map(m=>h("li",{class:"rij"},
     h("div",{},h("div",{class:"rij-hoofd"},m.code+" — "+m.name),
       h("div",{class:"rij-info"},m.open_downtime_id?"Actieve middelstilstand":"Geen actieve middelstilstand geregistreerd")),
@@ -510,7 +515,7 @@ export async function stapScherm(code: string) {
               );
             }),
           )
-        : h("p", { class: "leeg" }, eerste ? "Er staat geen vrijgegeven of gepland werk klaar. Vraag de ploegleider om werkvrijgave (ook voor spoedwerk)." : "Nog niets klaar voor deze stap."),
+        : h("p", { class: "leeg" }, eerste ? "Er staat vandaag geen vrijgegeven werk klaar in deze stap. Werk dat voor een latere dag is gepland, verschijnt op die dag. Moet er vandaag iets gebeuren? Vraag de ploegleider om werkvrijgave (ook voor spoedwerk)." : "Nog niets klaar voor deze stap."),
     ].filter(Boolean) as Node[];
   }
   // Afgerond, maar wacht nog op de metingen en de vrijgave van Kwaliteit (#64).

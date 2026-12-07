@@ -159,7 +159,6 @@ export const PORTALEN: Portaal[] = [
     { pad: "grondstoffen", naam: "Grondstoffen terugzoeken", toegestaan: kwaliteitLees },
     { pad: "regelkaarten", naam: "Productregelkaarten", toegestaan: magProductregelkaarten },
     { pad: "afwijkingen", naam: "Afwijkingen", toegestaan: kwaliteitLees },
-    { pad: "trend", naam: "Trend per veld", toegestaan: kwaliteitLees },
     { pad: "herbewerkingen", naam: "Herbewerkingen en afkeur", toegestaan: () => lees() && heeftRecht("inspection.read","operations.rework.order") },
     { pad: "specificaties", naam: "Historische specificaties", toegestaan: kwaliteitLees },
     { pad: "receptwijzigingen", naam: "Wijzigingen Control Recipe", toegestaan: () => !!rechten()?.personal && heeftProductRecht("control_recipe.change.approve.quality") },

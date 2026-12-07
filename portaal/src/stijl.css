@@ -846,9 +846,9 @@ a.merk:hover { text-decoration: underline; }
 .deel-storing { stroke: var(--grens); stroke-width: 1; }
 .blokje.deel-wacht, .blokje.reeks-tol { background: var(--mes-grafiek-tol); border: 1px solid var(--tol); }
 .blokje.deel-storing, .blokje.arcering-kritiek { background: repeating-linear-gradient(-45deg, var(--mes-grafiek-grens) 0 3px, var(--op-kleur) 3px 4.5px); border: 1px solid var(--grens); }
-.regelkaart .rk-zone-1, .trend-zone-1 { fill: var(--mes-zone-1); }
-.regelkaart .rk-zone-2, .trend-zone-2 { fill: var(--mes-zone-2); }
-.regelkaart .rk-zone-3, .trend-zone-3 { fill: var(--mes-zone-3); }
+.regelkaart .rk-zone-1 { fill: var(--mes-zone-1); }
+.regelkaart .rk-zone-2 { fill: var(--mes-zone-2); }
+.regelkaart .rk-zone-3 { fill: var(--mes-zone-3); }
 .regelkaart .rk-lijn { stroke: var(--mes-structuur); opacity: 1; }
 .regelkaart .rk-punt { fill: var(--mes-structuur); }
 .regelkaart .rk-signaal { fill: var(--grens); }
@@ -912,4 +912,10 @@ a.merk:hover { text-decoration: underline; }
   .formula-editor > button, .formula-trial > button { justify-self: start; }
   .formula-trial { border-top: 1px solid var(--lijn); padding-top: var(--space-3); }
   .formula-trial input { max-width: 14rem; min-height: var(--doel-min); }
+}
+
+/* Windows-hertest 6.1, bevinding 12: afgewezen ronde valt op (amber, teken en tekst). */
+@media screen {
+  .engineering-revisiestatus.engineering-afgewezen { color: var(--tol); background: var(--signaal-vlak); font-weight: 700; }
+  .engineering-revisiestatus.engineering-afgewezen::before { content: "⚠ " / ""; }
 }

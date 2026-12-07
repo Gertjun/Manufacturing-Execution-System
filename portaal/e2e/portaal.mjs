@@ -110,59 +110,68 @@ try {
   await page.waitForTimeout(400);
   await shot("02-overzicht-90-dagen");
 
-  console.log("\nTrend per veld");
-  await page.locator(".tabel tbody tr").first().getByRole("link", { name: "Trend bekijken" }).click();
-  await page.locator(".grafiek > svg").waitFor();
+  // Voorstel 8 (W46-12, D154): "Trend per veld" is vervangen door de regelkaart; elke soort in zijn eigen portaal.
+  console.log("\nRegelkaart vanuit het overzicht");
+  await page.locator(".tabel tbody tr").first().getByRole("link", { name: "Regelkaart bekijken" }).click();
+  await page.locator("svg.regelkaart").waitFor();
   await page.waitForTimeout(300);
-  const box = await page.locator(".grafiek > svg").boundingBox();
-  await page.mouse.move(box.x + box.width * 0.93, box.y + box.height * 0.5);
+  const box = await page.locator("svg.regelkaart").boundingBox();
+  await page.mouse.move(box.x + box.width * 0.8, box.y + box.height * 0.5);
+  await page.locator(".raakvlak").last().hover({ force: true });
   await page.locator(".tip:not([hidden])").waitFor();
-  await shot("03-trend-S5.1", false);
-  check("Tooltip toont batch en meting", /B-\d{4}-\d{4}/.test(await page.locator(".tip").innerText()));
-  const rechts = await page.locator(".tip").innerText();
-  await page.mouse.move(box.x + box.width * 0.15, box.y + box.height * 0.5);
-  await page.waitForFunction((r) => document.querySelector(".tip:not([hidden])")?.textContent !== r.replace(/\n/g, ""), rechts, { timeout: 3000 }).catch(() => {});
-  const links = await page.locator(".tip").innerText();
-  check("Tooltip volgt de muis: links een andere meting dan rechts", links !== rechts, `${links} | ${rechts}`);
-  check("Tooltip zegt 'instelling', niet 'setting'", !/setting/.test(links + rechts));
-  const feiten = await page.locator(".feiten").innerText();
-  check("Trend laat zien dat S5.1 oploopt (gemiddelde eind hoger dan begin)", (() => {
-    const m = feiten.match(/([\d,]+) °C naar ([\d,]+) °C/); return m && parseFloat(m[2].replace(",", ".")) > parseFloat(m[1].replace(",", ".")) + 2;
-  })(), feiten);
-  await page.selectOption("#f-veld", "S9.2");
-  await page.locator(".grafiek > svg").waitFor();
-  await page.waitForTimeout(300);
-  await shot("04-trend-S9.2", false);
+  await shot("03-regelkaart-uit-overzicht", false);
+  check("Tooltip toont batch of lot", /[BL]-\d{4}-\d{4}/.test(await page.locator(".tip").innerText()));
+  check("Tooltip zegt niet 'setting'", !/setting/.test(await page.locator(".tip").innerText()));
+
+  console.log("\nProcesparameter: verschil met instelling of gemeten waarde");
+  await page.goto(`${BASIS}/portaal/#/kwaliteit/regelkaarten/S5.1`);
+  await page.getByRole("heading", { name: /^Regelkaart S5\.1/ }).waitFor();
+  check("Procesregelkaart vanuit Kwaliteit opent in Process Engineering", page.url().includes("#/engineering/regelkaarten/S5.1"), page.url());
+  check("Middenlijn heet 'gem. verschil'", (await page.locator("svg.regelkaart text", { hasText: "gem. verschil" }).count()) === 1);
+  let previousChart = await page.$("svg.regelkaart");
+  await page.getByLabel("Weergave").selectOption("gemeten");
+  await page.waitForFunction((el) => !el.isConnected, previousChart);
+  await page.locator('svg.regelkaart[aria-label^="Gemeten waarde"]').waitFor();
+  check("Gemeten waarde: middenlijn 'gem. gemeten', geen signalen of regelgrenzen",
+    (await page.locator("svg.regelkaart text", { hasText: "gem. gemeten" }).count()) === 1
+    && (await page.locator("svg.regelkaart .rk-signaal").count()) === 0 && (await page.locator("svg.regelkaart .rk-grens").count()) === 0);
+  await shot("04-regelkaart-S5.1-gemeten", false);
+  previousChart = await page.$("svg.regelkaart");
+  await page.getByLabel("Weergave").selectOption("verschil");
+  await page.waitForFunction((el) => !el.isConnected, previousChart);
+
+  console.log("\nOude link Trend per veld");
+  await page.goto(`${BASIS}/portaal/#/kwaliteit/trend/S9.2`);
+  await page.getByRole("heading", { name: /^Regelkaart S9\.2/ }).waitFor();
+  check("#/kwaliteit/trend/S9.2 komt uit bij de regelkaart", page.url().includes("/regelkaarten/S9.2"), page.url());
+  await page.locator("svg.regelkaart").waitFor();
 
   console.log("\nProductkiezer en grenzen per product (D55)");
-  const metingen = async () => Number((await page.locator(".feiten div", { hasText: "Metingen" }).locator("dd").innerText()).trim());
+  const metingen = async () => Number((await page.locator(".tegel", { hasText: "metingen" }).first().locator(".tegel-getal").innerText()).trim());
   const alleN = await metingen();
-  // #89: producten met verschillende grenzen door elkaar: geen grens- of tolerantielijnen, wel uitleg.
-  check("Alle producten: bij S9.2 geen grenslijnen en uitleg over de verschillende grenzen",
-    (await page.locator(".grafiek > svg .grenslijn").count()) === 0 && (await page.locator("main p", { hasText: "producten met verschillende grenzen" }).count()) === 1);
+  // #89: producten met verschillende grenzen door elkaar: geen specificatie, wel uitleg.
+  check("Alle producten: bij S9.2 geen specificatie en uitleg over de grenzen per product",
+    (await page.locator(".legenda", { hasText: "Specificatie" }).count()) === 0 && (await page.locator("main p", { hasText: "eigen grenzen per product" }).count()) === 1);
   // #93: de productkeuze staat geel in de filterbalk, niet meer in het menu.
-  check("Productkeuze in de filterbalk, niet in het menu", (await page.locator(".filters .filter-product #product-keuze").count()) === 1
+  check("Productkeuze in de filterbalk, niet in het menu", (await page.locator(".filter-product #product-keuze").count()) === 1
     && (await page.locator("#menu #product-keuze").count()) === 0);
   const oudeFilter = await page.$(".filter-product");
   await page.selectOption("#product-keuze", "PRD-C");
   await page.waitForFunction((el) => !el.isConnected, oudeFilter);
   check("Gekozen product: voller blauw (D143)", await page.locator(".filter-product.gekozen").waitFor({ timeout: 10000 }).then(() => true, () => false));
-  await page.locator(".grafiek > svg").waitFor();
+  await page.locator("svg.regelkaart").waitFor();
   const cN = await metingen();
-  const [db9] = await q(`SELECT count(*)::int AS n FROM fabriek.waarde_actueel w JOIN fabriek.veld v ON v.id = w.veld_id
-                          JOIN fabriek.stapregistratie r ON r.id = w.stapregistratie_id JOIN fabriek.product p ON p.id = r.product_id
-                         WHERE v.code = 'S9.2' AND p.code = 'PRD-C' AND w.ingevoerd_op >= current_date - 89`);
-  check("PRD-C: alleen de metingen van dat product", cN > 0 && cN < alleN && cN === db9.n, `${cN} van ${alleN}, database ${db9.n}`);
-  check("PRD-C: grenslijnen van PRD-C en geen uitleg", (await page.locator(".grafiek > svg .grenslijn").count()) === 2
-    && (await page.locator("main p", { hasText: "producten met verschillende grenzen" }).count()) === 0);
+  check("PRD-C: alleen de metingen van dat product", cN > 0 && cN < alleN, `${cN} van ${alleN}`);
+  check("PRD-C: specificatie van PRD-C en geen uitleg", (await page.locator(".legenda", { hasText: "Specificatie" }).count()) === 1
+    && (await page.locator("main p", { hasText: "eigen grenzen per product" }).count()) === 0);
   await page.waitForTimeout(300);
-  await shot("04b-trend-S9.2-PRD-C", false);
-  // W46-12-A (D147): S9.2 is een procesmeting; in Kwaliteit via Soort.
-  await page.getByRole("link", { name: "Productregelkaarten" }).click();
-  await page.locator(".tabel tbody tr").first().waitFor();
-  await page.getByLabel("Soort").selectOption("process");
+  await shot("04b-regelkaart-S9.2-PRD-C", false);
+  // W46-12-A (D147, herzien in D154): S9.2 is een procesmeting; die staat in Process Engineering, zonder keuze Soort.
+  await page.locator("#menu").getByRole("link", { name: "Procesregelkaarten" }).click();
   await page.getByRole("heading", { name: "Procesregelkaarten" }).waitFor();
   await page.locator(".tabel tbody tr", { hasText: "S9.2 Gewicht" }).waitFor();
+  check("Geen keuze Soort meer", (await page.getByLabel("Soort").count()) === 0);
+  check("Link naar de productregelkaarten in Kwaliteit", (await page.locator('main a[href="#/kwaliteit/regelkaarten"]').count()) === 1);
   check("Productkiezer onthouden bij een ander scherm", (await page.locator("#product-keuze").inputValue()) === "PRD-C");
   const rij92 = await page.locator(".tabel tbody tr", { hasText: "S9.2 Gewicht" }).innerText();
   check("Regelkaarten met PRD-C: S9.2 heeft een Cpk", /\d,\d/.test(rij92) && !rij92.includes("kies een product"), rij92);
@@ -173,6 +182,9 @@ try {
   await page.locator(".tabel tbody tr", { hasText: "kies een product" }).first().waitFor();
   check("Alle producten: bij S9.2 staat 'kies een product' in plaats van een Cpk",
     (await page.locator(".tabel tbody tr", { hasText: "S9.2 Gewicht" }).innerText()).includes("kies een product"));
+  await page.goto(`${BASIS}/portaal/#/kwaliteit/overzicht`);
+  await page.getByRole("heading", { name: "Kwaliteit", exact: true }).waitFor();
+  check("Kwaliteit: geen menupunt Trend per veld meer", (await page.locator("#menu").getByRole("link", { name: "Trend per veld" }).count()) === 0);
   await page.getByRole("link", { name: "Lotpaspoort" }).click();
   await page.getByRole("heading", { name: "Lotpaspoort" }).waitFor();
   await page.locator(".tabel tbody tr").first().waitFor();

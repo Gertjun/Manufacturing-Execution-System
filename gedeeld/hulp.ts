@@ -133,7 +133,7 @@ const HULP: Partial<Record<Rol, Hulp>> = {
         kop: "Analyses",
         punten: [
           "Kies boven de grafiek of tabel een product (het blauwe vak), of alle producten. Die keuze blijft op deze computer staan, ook in het lotpaspoort.",
-          "Productregelkaarten (procesmetingen via Soort; onder 20 metingen voorlopig), Afwijkingen, Trend per veld en Grondstoffen terugzoeken. Elke tabel kan Naar Excel.",
+          "Productregelkaarten (onder 20 metingen voorlopig; de procesregelkaarten staan in Process Engineering), Afwijkingen en Grondstoffen terugzoeken. Bij een afwijking opent de link Regelkaart de kaart van dat veld. Elke tabel kan Naar Excel.",
         ],
       },
     ],

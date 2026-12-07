@@ -409,34 +409,14 @@ try {
   assert.equal(await stored(page,"portaal.token"), null);
   assert.equal(await stored(page,"invoer.token"), null);
   console.log("OK P10: centrale afmelding");
-  // Werkelijk gebouwde trendgrafiek, met gecontroleerde historische meetwaarden.
+  // D154: "Trend per veld" is vervallen; een oude link komt bij de regelkaart uit (of bij Kwaliteit zonder regelkaartrecht).
   await set(page, {"portaal.token": A});
   projection = quality;
-  const openTrend = async () => {
-    await page.goto(origin+"/portaal/#/kwaliteit/trend/S3.2");
-    await page.reload();
-    await page.locator(".grafiek > svg").waitFor();
-  };
-  await openTrend();
-  const zones = page.locator(".grafiek > svg rect[class^=trend-zone-]");
-  assert.ok(await zones.count() >= 6, "Geneste historische zones ontbreken");
-  assert.equal(await page.locator(".trend-zone-1").first().evaluate(el=>getComputedStyle(el).fill),"rgb(241, 248, 244)");
-  assert.ok(await zones.evaluateAll(nodes=>nodes.every(el=>{
-    const r=el.getBBox();return [r.x,r.y,r.width,r.height].every(Number.isFinite)&&r.width>0&&r.height>0&&r.x>=52-.01&&r.x+r.width<=744+.01&&r.y>=16-.01&&r.y+r.height<=286+.01;
-  })), "Trendzones buiten plotgebied");
-  const groen = await page.locator(".trend-zone-1").evaluateAll(nodes=>nodes.map(el=>el.getBBox().y));
-  assert.ok(new Set(groen).size>1, "Historische setting moet zone verplaatsen");
-  trendPunten = [meting("20"),meting("21",{product:"P2",grens_min:65})];
-  await openTrend();
-  assert.equal(await zones.count(),0,"Gemengde grenzen mogen geen zones krijgen");
-  assert.equal(await page.locator(".grafiek .grenslijn, .grafiek .tolerantielijn").count(),0);
-  trendPunten = [meting("20",{grens_min:null}),meting("21",{grens_min:null})];
-  await openTrend();
-  assert.equal(await zones.count(),0,"Ontbrekende grens mag geen zone krijgen");
-  trendPunten = [meting("20",{tolerantie:30}),meting("21",{tolerantie:30})];
-  await openTrend();
-  assert.equal(await zones.count(),0,"Niet-geneste tolerantie mag geen zone krijgen");
-  console.log("OK 139.3i: werkelijke historische trendzones, gemengde en ontbrekende grenzen");
+  await page.goto(origin+"/portaal/#/kwaliteit/trend/S3.2");
+  await page.reload();
+  await page.waitForFunction(() => !location.hash.includes("/trend"));
+  assert.ok(!page.url().includes("/trend"), "Oude trendlink moet doorverwijzen");
+  console.log("OK D154: oude trendlink verwijst door");
   await context.close();
 } finally {
   pending?.();

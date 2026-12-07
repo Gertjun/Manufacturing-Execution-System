@@ -848,7 +848,10 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
             veld: Type.Object({ code: Type.String(), naam: Type.String(), stap: Type.String(), soort: Type.String(), eenheid: OptTekst, purpose: PurposeSchema, grens_min: OptGetal, grens_max: OptGetal, decimalen: NulGeheel(),
               grenzen_per_product: Type.Optional(Type.Boolean()) }),
             getekend: Type.Union([Type.Literal("gemeten"), Type.Literal("afwijking_van_setting")]),
-            punten: Type.Array(Type.Object({ tijd: Tijd, nummer: Type.String(), waarde: Type.Number(), signaal: NulGeheel() })),
+            punten: Type.Array(Type.Object({ tijd: Tijd, nummer: Type.String(), waarde: Type.Number(), signaal: NulGeheel(),
+              // Voorstel 8 (W46-12): ook de gemeten waarde en de instelling, zodat het scherm kan wisselen tussen
+              // "verschil met instelling" en "gemeten waarde". Optioneel: oudere schermen negeren ze.
+              gemeten: Type.Optional(Type.Number()), setting: Type.Optional(OptGetal), markering: Type.Optional(Type.String()) })),
             gemiddelde: OptGetal, sigma: OptGetal, bovengrens: OptGetal, ondergrens: OptGetal,
             mr_gemiddeld: OptGetal, mr_bovengrens: OptGetal, cpk: OptGetal,
             voorlopig: Type.Boolean({ description: "Minder dan 20 metingen: nog geen betrouwbare grenzen, geen Cpk" }),
@@ -877,7 +880,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       return {
         veld: v,
         getekend: v.soort === "procesparameter" ? "afwijking_van_setting" : "gemeten",
-        punten: p.map((x, i) => ({ tijd: new Date(x.tijd).toISOString(), nummer: x.nummer, waarde: x.waarde, signaal: sig.get(i) ?? null })),
+        punten: p.map((x, i) => ({ tijd: new Date(x.tijd).toISOString(), nummer: x.nummer, waarde: x.waarde, signaal: sig.get(i) ?? null, gemeten: x.gemeten, setting: x.setting, markering: x.markering })),
         gemiddelde: k.gemiddelde, sigma: k.sigma, bovengrens: k.bovengrens, ondergrens: k.ondergrens,
         mr_gemiddeld: k.mr_gemiddeld, mr_bovengrens: k.mr_bovengrens,
         cpk: v.soort === "procesparameter" || k.voorlopig || (v.grenzen_per_product && !req.query.product) ? null : cpk(k.gemiddelde, k.sigma, v.grens_min, v.grens_max),
