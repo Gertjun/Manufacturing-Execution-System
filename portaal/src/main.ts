@@ -310,7 +310,7 @@ async function route() {
       case "correcties": return productie.correcties();
       case "offline-invoer": return offlineInvoer();
       case "receptwijzigingen": return receptwijzigingen();
-      case "uitvoering": return batchuitvoering();
+      case "uitvoering": return batchuitvoering(a);
       case "overdracht": return productie.overdracht(a);
       case "stilstand": return productie.stilstand();
       case "middelstilstand": if (actueel()) return middelstilstand(); return;

@@ -3531,7 +3531,16 @@ def main(group="full"):
         bind115("operator")
         deny115("F4-115-E03 verkeerde pc",open_sql,(a,other_pc,step,e1,cause,"Test"))
         deny115("F4-115-E03 geen actieve middelmapping",open_sql,(a,station,step,e3,cause,"Test"))
-        deny115("F4-115-E03 ontbrekende stapmapping",open_sql,(a,station,val("SELECT gen_random_uuid()"),e1,cause,"Test"))
+        deny115("F4-115-E03 onbekende stap geweigerd",open_sql,(a,station,val("SELECT gen_random_uuid()"),e1,cause,"Test"),state="23514")
+        # D156: het middel aan de pc bepaalt; een stap zonder pc-koppeling is alleen context.
+        con.execute("SAVEPOINT d156")
+        free_step=val("INSERT INTO processtap(code,naam,volgorde,niveau) VALUES ('F156-STEP','Fictief',(SELECT max(volgorde)+1 FROM processtap),'batch') RETURNING id")
+        check("D156 stap zonder pc-koppeling: keuzelijst uit de middelen van de pc",
+              [x["id"] for x in val("SELECT resource_downtime_choices(%s,%s)",(station,free_step))]==[str(e1),str(e2)])
+        d156=val(open_sql,(val("SELECT gen_random_uuid()"),station,free_step,e1,cause,"D156"))
+        check("D156 middelstilstand gemeld met stap als context",
+              one("SELECT processtap_id,equipment_id FROM stilstand WHERE id=%s",(d156,))==(free_step,e1))
+        con.execute("ROLLBACK TO SAVEPOINT d156"); con.execute("RELEASE SAVEPOINT d156")
         con.execute("SET LOCAL ROLE mes_app")
         deny115("F4-115-E03 geen directe middelinsert","INSERT INTO stilstand(id,processtap_id,oorzaak_id,gemeld_door,equipment_id) VALUES (%s,%s,%s,%s,%s)",(a,step,cause,actors["operator"],e1))
         con.execute("RESET ROLE")
@@ -4394,16 +4403,22 @@ def main(group="full"):
         con.execute("SET LOCAL ROLE mes_app")
         batches_before=as_owner("SELECT count(*) FROM batch")[0]
         bind("planner")
-        d119("F5-119-N07 planner zonder delegatie: geen controle","SELECT work_release_preview(%s::uuid[])",([jobs[0]],))
+        # D155: de planner controleert (zelfde blokkades als de ploegleider) maar geeft niet vrij.
+        pv=val("SELECT work_release_preview(%s::uuid[])",([jobs[0],jw],))
+        check("D155 planner controleert de werkvrijgave zonder vrijgaverecht",
+              [(i["releasable"],i["blockers"],i["may_release"]) for i in pv["items"]]==[(True,[],False),(False,["release_withdrawn","recipe_not_effective"],False)],str(pv))
+        check("D155 controle door de planner wijzigt niets",as_owner("SELECT count(*) FROM batch")[0]==batches_before)
         d119("F5-119-N07 planner zonder delegatie: geen vrijgave",release,(val("SELECT gen_random_uuid()"),[jobs[0]],[jobs[0]],False,None,None,"fictief-f119"))
         bind("sysadmin")
         d119("F5-119-N07 technisch beheer geeft geen werk vrij","SELECT work_release_preview(%s::uuid[])",([jobs[0]],))
         bind("manager")
-        d119("F5-119-N07 manager zonder delegatie geeft niet vrij","SELECT work_release_preview(%s::uuid[])",([jobs[0]],))
+        check("D155 productieleiding controleert, geeft niet vrij",
+              [(i["releasable"],i["may_release"]) for i in val("SELECT work_release_preview(%s::uuid[])",([jobs[0]],))["items"]]==[(True,False)])
+        d119("F5-119-N07 manager zonder delegatie geeft niet vrij",release,(val("SELECT gen_random_uuid()"),[jobs[0]],[jobs[0]],False,None,None,"fictief-f119"))
         bind("supervisor")
         pv=val("SELECT work_release_preview(%s::uuid[])",([jobs[0],jobs[1],jw],))
         check("F5-119-A01 controle vooraf: welke batches wel en niet",
-              [(i["releasable"],i["blockers"]) for i in pv["items"]]==[(True,[]),(True,[]),(False,["release_withdrawn","recipe_not_effective"])],str(pv))
+              [(i["releasable"],i["blockers"],i["may_release"]) for i in pv["items"]]==[(True,[],True),(True,[],True),(False,["release_withdrawn","recipe_not_effective"],True)],str(pv))
         check("F5-119-A01 controle wijzigt niets en geeft geen nummer",as_owner("SELECT count(*) FROM batch")[0]==batches_before)
         r1=val("SELECT gen_random_uuid()")
         out=val(release,(r1,[jobs[0]],[jobs[0]],False,None,None,"fout-wachtwoord"))

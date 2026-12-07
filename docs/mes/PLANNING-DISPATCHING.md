@@ -71,6 +71,7 @@ Nieuwe permissions (domein operations), geen automatische grants, geen uitbreidi
 | `planning.order.manage` | production_planner | product |
 | `planning.schedule.manage` / `planning.schedule.publish` | production_planner | area (via bestaande `resource_area_scope`) |
 | `dispatch.release` | shift_supervisor; `work_release_delegate` (afzonderlijk toe te kennen aan planner of manager, D121) | area + product |
+| `dispatch.preview` | production_planner, manufacturing_manager (controle vooraf zonder vrijgeven, D155, 0259) | area + product |
 | `dispatch.revoke` | shift_supervisor, manufacturing_manager | area + product |
 | `planning.read` | planner, supervisor, manager (operatorprojectie volgt #119) | area/product |
 

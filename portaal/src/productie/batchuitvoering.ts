@@ -30,14 +30,15 @@ function phaseSummary(b: Uitvoering): string {
   return `${now} · ${done} van ${b.phases.length} fasen afgerond`;
 }
 
-export async function batchuitvoering(): Promise<void> {
+// D157: met een batchnummer (doorklik vanaf het invoerscherm) alleen die batch, met de fasen open.
+export async function batchuitvoering(batchnummer?: string): Promise<void> {
   const actueel = vastHouden();
   const kop = h("div", { class: "kop" }, h("h1", {}, "Batchuitvoering"));
   toon(kop, laden());
   try {
     const lijst = await haal<Uitvoering[]>("/control-recipe-changes/execution");
     if (!actueel()) return;
-    const opnieuw = () => actueel() ? batchuitvoering() : undefined;
+    const opnieuw = () => actueel() ? batchuitvoering(batchnummer) : undefined;
     const fout = (e: unknown) => { if (actueel()) melding((e as Error).message, "fout"); };
 
     const vasthouden = async (b: Uitvoering) => {
@@ -75,7 +76,7 @@ export async function batchuitvoering(): Promise<void> {
       b.hold ? h("p", { class: "waarschuwing" }, `Vastgehouden door ${b.hold.held_by_name} op ${tijd(b.hold.held_at)}: ${b.hold.reason}`) : null,
       // Windows-hertest 6.1, bevinding 32: één regel per batch; de fasen pas bij openklappen.
       h("p", {}, phaseSummary(b)),
-      h("details", { class: "batchuitvoering-fasen" }, h("summary", {}, `Receptfasen (${b.phases.filter(f => f.status === "done").length} van ${b.phases.length} afgerond)`),
+      h("details", { class: "batchuitvoering-fasen", open: !!batchnummer }, h("summary", {}, `Receptfasen (${b.phases.filter(f => f.status === "done").length} van ${b.phases.length} afgerond)`),
       tabel(["Receptfase", "Processtap", "Verplicht", "Stand", "Middel"], b.phases.map(f => [
         `${f.element_code} ${f.element_name}`,
         f.processtap_code ? `${f.processtap_code} ${f.processtap_naam ?? ""}` : "–",
@@ -90,13 +91,14 @@ export async function batchuitvoering(): Promise<void> {
       ...["held", "running", "ready"].map(t => h("option", { value: t }, TOESTAND[t] ?? t)));
     const cards = h("div", {});
     const render = () => {
-      const shown = lijst.filter(b => !stateFilter.value || b.state === stateFilter.value);
-      cards.replaceChildren(...(shown.length ? shown.map(kaart) : [h("p", { class: "leeg" }, "Geen batches met deze toestand.")]));
+      const shown = lijst.filter(b => (!batchnummer || b.batchnummer === batchnummer) && (!stateFilter.value || b.state === stateFilter.value));
+      cards.replaceChildren(...(shown.length ? shown.map(kaart) : [h("p", { class: "leeg" }, batchnummer ? `Batch ${batchnummer} staat niet (meer) in de uitvoering binnen je bevoegdheid.` : "Geen batches met deze toestand.")]));
     };
     stateFilter.addEventListener("change", render);
     toon(h("div", { class: "kop" }, h("div", {}, h("h1", {}, "Batchuitvoering"),
         h("p", { class: "sub" }, "Vrijgegeven en lopende batches met Control Recipe. Na de laatste verplichte receptfase is de batch voltooid."))),
-      lijst.length ? h("div", { class: "filters" }, h("label", {}, "Toon ", stateFilter)) : null,
+      batchnummer ? h("p", { class: "sub" }, `Alleen batch ${batchnummer}. `, h("a", { href: "#/productie/uitvoering" }, "Alle batches tonen")) : null,
+      lijst.length && !batchnummer ? h("div", { class: "filters" }, h("label", {}, "Toon ", stateFilter)) : null,
       lijst.length ? cards : h("p", { class: "leeg" }, "Geen vrijgegeven of lopende batches met Control Recipe binnen je bevoegdheid."));
     if (lijst.length) render();
   } catch (e) {

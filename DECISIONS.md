@@ -1005,3 +1005,22 @@ Besluit Geert na de Windows-hertest fase 6.1 (voorstel 8): (1) Kwaliteit toont a
 
 Ook vastgelegd na dezelfde hertest: bevinding 30 (koppelingen van recepten van vóór migratie 0195) wordt niet in code opgelost; het betreft alleen oude fictieve gegevens (D97). De upgrade-instructie in het pakket noemt het.
 
+## D155 – Planner en productieleiding controleren de werkvrijgave (7 december 2026, #160a)
+
+Besluit Geert na de review van 7 december (bevinding 16, optie B). De planner en de productieleiding mogen "Gekozen batches controleren": ze zien per batch of hij vrijgegeven kan worden en waarom niet, zonder zelf vrij te geven. Nieuw leesrecht `dispatch.preview` voor `production_planner` en `manufacturing_manager`, met dezelfde scope (gebied en product) als de werkvrijgave. De blokkadelijst blijft één bron (`work_release_findings`); `work_release_blockers` en dus de vrijgave zelf zijn ongewijzigd. Per batch zegt `may_release` of deze persoon hem ook zelf kan vrijgeven; het scherm toont dan "Klaar voor vrijgave door de ploegleider". Vrijgeven blijft bij de ploegleider of iemand met `work_release_delegate` (D121/B2 ongewijzigd). Test F5-119-N07 "planner zonder delegatie: geen controle" vervalt; "geen vrijgave" blijft. De vraag naar de hiërarchie en de naam "vrijgeven" (voorstel 1) volgt na de hertest. Migratie 0259.
+
+## D156 – Middelstilstand: het middel aan de pc bepaalt (7 december 2026, #160b)
+
+Besluit Geert (bevinding 7, optie C). Middelstilstand melden kan op een pc met een actieve koppeling aan dat middel; de processtap is alleen de context van de melding en hoeft niet aan de pc gekoppeld te zijn. Een lege stapkoppeling geeft dus geen extra rechten: "leeg = alles" bestaat hier niet (anders dan het oude wandscherm in D30). Herziet de eis van een stapkoppeling uit 115.5 (0149, 0152); bevoegdheid, persoonlijk sessiebewijs en de koppeling pc ↔ middel blijven hard. Het scherm zegt waarom er niets te melden is. D118 (middelstilstand alleen online) en de vraag naar één stilstandmelding (voorstel 4) blijven tot na de hertest. Migratie 0259.
+
+## D157 – Doorklik bij een vastgehouden batch (7 december 2026, #160)
+
+Besluit Geert (voorstel 9, optie A). Op het invoerscherm staat bij een vastgehouden batch de knop "Naar Batchuitvoering", alleen voor wie die batch mag vasthouden en vrijgeven (`execution.hold`). Het portaal toont dan alleen die batch (`#/productie/uitvoering/<batchnummer>`). Opheffen gebeurt daar, met reden en wachtwoord (D128/U3); niet op het invoerscherm. Geen API-wijziging.
+
+## D158 – Minder werk vóór de pilot (7 december 2026)
+
+Besluiten Geert na de review van 7 december (punten 12–14):
+
+1. **Herziet D125.** Uitvoeringskeuzes en aanpasbare instructies (klasse 1 en 2, #149) blijven gebouwd, maar zijn geen voorwaarde meer voor de pilot. De testdata krijgt wel een recept met een uitvoeringskeuze, zodat de functie getest kan worden (bevinding 34).
+2. **Herziet de planning in D137.** Nieuwe technische namen blijven Engels (AGENTS.md, `check_new_identifiers.py`). De brede hernoeming van bestaande namen (6.1-WP7, #28) hoort niet meer bij de eindpoort van fase 6.1 en volgt na de pilot.
+3. **Besluit D150 deel B en rondt D130/L4 af.** Na de Windows-hertest worden Weekplanning, Lotvoorstellen en de oude lotvorming zonder recept ingetrokken. Eerst volgt een verwijderingsvoorstel met de gevolgen voor gebruikers, gegevens en tests; historische gegevens blijven bewaard (D11). Stappen plannen en capaciteit per stap blijven tot het besluit over het capaciteitsmodel.

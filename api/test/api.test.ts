@@ -3178,7 +3178,8 @@ describe("#115.5 middelstilstand online", () => {
     assert.equal((await verzoek("POST",path,await login("operator.a"),body)).status,400);
     assert.equal((await verzoek("POST",path,await login("operator.a","PC-01"),body)).status,403);
     assert.equal((await verzoek("POST",path,op,{...body,equipmentId:c})).status,403);
-    assert.equal((await verzoek("POST",path,op,{...body,stapcode:"PS1"})).status,403);
+    // D156: de stap is context; een keuringsstap is geen processtap voor middelstilstand.
+    assert.equal((await verzoek("POST",path,op,{...body,stapcode:"EK"})).status,422);
     assert.equal((await verzoek("POST",path,op,{...body,oorzaak:"ONBEKEND"})).status,422);
     for(const header of ["x-batchgui-moment","x-batchgui-verzonden"]){
       const rejected=await verzoek("POST",path,op,body,{[header]:new Date().toISOString()});
@@ -3353,7 +3354,8 @@ describe("#115.6 middelenprojecties en beheercontracten", () => {
     assert.ok((await get("/resources/workstations",catalog)).assignments.some((x:any)=>x.id===assignment&&x.closed_at===null));
     const choices="/stilstand/middelen/keuzes?stapcode=PS9155";
     assert.deepEqual((await get(choices,op)).map((x:any)=>x.id).sort(),[e,linked].sort());
-    await get(choices,await login("operator.a","PC-01"),403);
+    // D156: een andere pc zonder deze middelen ziet ze niet; een stapkoppeling is geen toegang.
+    assert.ok(!(await get(choices,await login("operator.a","PC-01"))).some((x:any)=>[e,linked].includes(x.id)));
     await get(choices,maintenance,403);
     await get("/stilstand/middelen",catalog,403);
     await get("/stilstand/middelen",display,403);
@@ -3436,7 +3438,8 @@ describe("#117.4/#118/#119 werkplanning en werkvrijgave API", () => {
     assert.deepEqual(jobs().map((j:any)=>[j.code,j.status,j.batchnummer]),[[j1.code,"planned",null],[j2.code,"planned",null],[j3.code,"planned",null]]);
     assert.equal(jobs()[0].planned_quantity,"1000");
     assert.deepEqual((await call("GET",`/jobs/${j1.id}/warnings`,pl)).warnings,[]);
-    await call("POST","/release-preview",pl,{job_order_ids:[j1.id]},403);
+    // D155: de planner controleert, maar geeft niet vrij.
+    assert.deepEqual((await call("POST","/release-preview",pl,{job_order_ids:[j1.id]})).items.map((i:any)=>[i.releasable,i.may_release]),[[true,false]]);
     const pv=await call("POST","/release-preview",sv,{job_order_ids:[j1.id,j2.id]});
     assert.deepEqual(pv.items.map((i:any)=>i.releasable),[true,true]);
     const rel1={request_id:randomUUID(),job_order_ids:[j1.id,j2.id],expected_released_ids:[j1.id,j2.id],rush:false,reason:null,valid_until:null,password:"fout"};

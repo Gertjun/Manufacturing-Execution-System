@@ -220,8 +220,8 @@ export async function middelstilstandBlok(s:Stap, opnieuw:()=>void, actueel:()=>
     h("p",{class:"sub"},"Afzonderlijk van stapstilstand en technische vrijgave."),error);
   const retry=()=>h("button",{class:"knop",onclick:opnieuw},"Vernieuwen");
   const unavailableNotice=()=>h("section",{class:"plan"},h("h2",{},"Middelstilstand (online)"),
-    h("p",{class:"sub"},"Hier kun je geen middelstilstand melden: deze pc is niet aan deze stap of niet aan een middel gekoppeld. "+
-      "Een beheerder koppelt de pc aan de stap (Beheer → Pc's) en het middel aan de pc (Maintenance → Werkstationkoppelingen)."));
+    h("p",{class:"sub"},"Hier kun je geen middelstilstand melden: er is geen middel aan deze pc gekoppeld. "+
+      "Maintenance koppelt het middel aan de pc (Maintenance → Werkstationkoppelingen)."));
   async function send(body:MiddelMelding){
     if(!geldig()||middelVerzoekBezig)return;
     if(!navigator.onLine){error.textContent="Geen verbinding; niets in de offlinewachtrij geplaatst.";return;}
@@ -253,10 +253,9 @@ export async function middelstilstandBlok(s:Stap, opnieuw:()=>void, actueel:()=>
     choices=await stuur<EquipmentChoice[]>("GET",pad+"/keuzes?stapcode="+encodeURIComponent(s.code),undefined,{authorization:"Bearer "+token});
   }catch(e){
     if(!geldig())return null;
-    // 403: geen middelencontext voor dit werkstation of deze stap. Verwacht, geen fout voor de operator;
+    // 403: geen middelencontext voor dit werkstation. Verwacht, geen fout voor de operator;
     // de server blijft weigeren. Geen verbinding en andere fouten blijven zichtbaar.
-    // Windows-hertest 6.1, bevinding 7: niet meer stil verbergen. De server eist een expliciete koppeling van
-    // pc aan stap (Beheer → Pc's) en van middel aan pc (Maintenance → Werkstationkoppelingen).
+    // Windows-hertest 6.1, bevinding 7 en D156: niet stil verbergen; het middel aan de pc bepaalt, niet de stap.
     if(e instanceof ApiFout&&e.status===403)return unavailableNotice();
     error.textContent=(e as Error).message;
     section.append(retry());return section;
@@ -490,6 +489,9 @@ export async function stapScherm(code: string) {
                 h("div", {}, h("div", { class: "rij-hoofd" }, x.nummer, plek.has(x.nummer) ? h("span", { class: "label label-plan" }, `Gepland, nr ${plek.get(x.nummer)}`) : null,
                     x.herbewerking ? h("span", { class: "label label-herbewerking" }, "Herbewerking") : null,
                     pakketVan(x.nummer)?.held ? h("span", { class: "label label-wacht" }, "Vastgehouden") : null,
+                    // D157 (voorstel 9): wie mag vasthouden en vrijgeven, gaat direct naar deze batch in Batchuitvoering.
+                    pakketVan(x.nummer)?.held && heeftProductRecht(x.product, "execution.hold")
+                      ? h("a", { class: "knop knop-klein", href: `../portaal/index.html#/productie/uitvoering/${encodeURIComponent(x.nummer)}` }, "Naar Batchuitvoering") : null,
                     !vers && pakketVan(x.nummer) && !geldig(pakketVan(x.nummer)!) ? h("span", { class: "label label-wacht" }, "Werkpakket verlopen") : null),
                   h("div", { class: "rij-info" }, x.herbewerking
                     ? [x.product, `Terug naar deze stap: ${x.herbewerking}`].filter(Boolean).join(" · ")

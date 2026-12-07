@@ -19,7 +19,8 @@ type Product = { id: string; code: string; name: string; can_manage: boolean };
 type Release = { id: string; recipe_code: string; revision: number; effective_from: string; withdrawn: boolean; nominal_batch_count: number | null;
   reference_quantity: string | null; measurement_unit_id: string | null; unit: string | null };
 type References = { releases: Release[]; areas: { id: string; code: string; name: string; level: string }[] };
-type Preview = { items: { job_order_id: string; code: string; releasable: boolean; blockers: string[] }[] };
+// D155: may_release ontbreekt bij een oudere server; dan geldt de vroegere betekenis (alleen wie vrijgeeft, controleert).
+type Preview = { items: { job_order_id: string; code: string; releasable: boolean; blockers: string[]; may_release?: boolean }[] };
 type Field = { label: string; input: HTMLInputElement | HTMLSelectElement };
 
 const STATUS: Record<string, string> = { draft: "Concept", released: "Vrij voor planning", closed: "Afgesloten", cancelled: "Geannuleerd",
@@ -212,12 +213,17 @@ export async function werkvrijgave() {
         try {
           const pv = await stuur<Preview>("POST", "/work-planning/release-preview", { job_order_ids: ids });
           if (!actueel()) return;
-          const ok = pv.items.filter(i => i.releasable).map(i => i.job_order_id);
+          const ok = pv.items.filter(i => i.releasable && i.may_release !== false).map(i => i.job_order_id);
+          // D155: de planner en de productieleiding controleren; vrijgeven doet de ploegleider.
+          const ready = pv.items.filter(i => i.releasable && i.may_release === false).length;
           controle.replaceChildren(h("div", { class: "tabel-kader" }, h("table", { class: "tabel compact" },
             h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Opdracht"), h("th", { scope: "col" }, "Uitkomst"))),
-            h("tbody", {}, pv.items.map(i => h("tr", {}, h("td", {}, i.code), h("td", {}, i.releasable ? h("span", { class: "label label-ok" }, "Wordt vrijgegeven")
-              : h("span", { class: "label label-buiten_grens" }, "Niet vrijgegeven: " + i.blockers.map(bevinding).join("; "))))))) ),
-            ok.length ? h("button", { class: "knop knop-hoofd", onclick: async () => {
+            h("tbody", {}, pv.items.map(i => h("tr", {}, h("td", {}, i.code), h("td", {}, !i.releasable
+              ? h("span", { class: "label label-buiten_grens" }, "Niet vrijgegeven: " + i.blockers.map(bevinding).join("; "))
+              : i.may_release === false ? h("span", { class: "label label-ok" }, "Klaar voor vrijgave door de ploegleider")
+              : h("span", { class: "label label-ok" }, "Wordt vrijgegeven")))))) ),
+            ready && !ok.length ? h("p", { class: "sub" }, "Je kunt deze batches controleren, maar niet zelf vrijgeven. De ploegleider geeft ze vrij.")
+            : ok.length ? h("button", { class: "knop knop-hoofd", onclick: async () => {
               const r = await vraag(`${ok.length} batch(es) vrijgeven`, [
                 { naam: "spoed", label: "Spoedvrijgave", opties: [["nee", "Nee"], ["ja", "Ja — reden verplicht"]] },
                 { naam: "reden", label: "Reden (verplicht bij spoed)", type: "tekstvak", maxLengte: 500, optioneel: true },
