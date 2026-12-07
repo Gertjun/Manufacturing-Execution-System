@@ -154,6 +154,22 @@ Kandidaatbron: `1594e4a7df73f0e2fd3b0353dee710d09f2ba217`, schema 0186, uitsluit
 | W46-13 | Afmelden/herstarten; teruglezen, back-up en herstel in aparte fictieve map; REF/WIN vergelijken via schermen. | Gegevens blijven behouden; vergelijkingskenmerken uit voorgaande sectie vastgelegd, verschillen verklaard; geen credentials delen. |
 | W46-14 | DOC6: vier handleidingen per rol stap voor stap beoordelen; afwijkingen, screenshots zonder gevoelige gegevens en beschikbare fysieke apparatuur registreren. | Iedere stap beoordeeld; geen gevalideerde versie/PDF/geïntegreerde hulp claimen vóór verwerking van bevindingen. |
 
+### Aanvulling hertest fase 6.1 (D149–D153, 7 december 2026)
+
+Nieuw sinds de vorige kandidaat; toets naast W46-01–14 met hetzelfde registratievoorschrift. Kandidaatbron en schema (0256) staan in HERKOMST.txt van het nieuwe kandidaatartifact.
+
+| ID | Rol / uitvoering | Verwacht resultaat |
+|---|---|---|
+| W61-01 | Process Engineer: kies bij een vrijgegeven recept **Kopiëren als nieuwe revisie**, daarna bij een ander recept **Kopiëren als nieuw recept** met een eigen code (D152). | Beide kopieën zijn concept met alle inhoud, ook lotvorming, lotgrenzen en lotmaterialen; "Kopie van … revisie …" zichtbaar; geen besluiten of vrijgave overgenomen; bron ongewijzigd. |
+| W61-02 | Process Engineer: in een concept een vereiste weghalen of leeg laten en **Vrijgavecontrole** openen (D153). | Elke blokkade in gewone woorden met "Onderdeel: …"; code en ID alleen onder Technische gegevens; "Naar het onderdeel" opent de juiste plek. |
+| W61-03 | Beoordelaars: open een dossier in Receptbeoordelingen, ook een historische ronde (D153). | Status bovenaan met namen en leesbare tijden; beoordelingsmatrix en besluitenhistorie; Vastgezette receptinhoud per onderdeel uitklapbaar; geen interne ID's buiten Technische gegevens. Ook op tablet-/telefoonbreedte leesbaar. |
+| W61-04 | Operator: grondstofinvoer in een receptstap met "Recept: …" (D149). | Recepthoeveelheid zichtbaar; hoeveelheid verplicht; grondstof buiten het recept geweigerd met duidelijke melding. |
+| W61-05 | Operator: start lotstap PS18 (verpakken) en kies bij **Middelen** een verpakkingslijn V-01–V-03; probeer eerst afronden zonder keuze (D151). | Zonder gekozen middel geen afronding; keuze blijft bewaard; lotgewicht in PS18 schaalt op de lotweging uit PS16, vastgezet bij de start. |
+| W61-06 | Ploegleider/operator: lot van PRD-B door PS17 en daarna PS17-NA; let op "(2e)" (D151). | Tweede keer heet "PS17 (2e)" en volgt automatisch; volgorde volgens recept; geen dubbele registratie op dezelfde toepassing. |
+| W61-07 | Process Engineer: Lotmaterialen bij een lotrecept (bijvoorbeeld HS-C-LOT, GS-B-LOT) bekijken en wijzigen in een concept (D151). | Grondslag vast, per aantal batches of naar gemeten massa; ontbrekende of ongeldige instelling blokkeert vrijgave. |
+| W61-08 | Elke rol: lok een bevestiging, een informatiemelding en een fout uit (bijvoorbeeld fout wachtwoord bij een besluit) (D153). | Sluitknop werkt met muis en toetsenbord; melding blijft staan zolang de muis erop staat; daarna verdwijnt hij na ongeveer 5 / 10 / 15 s. |
+| W61-09 | Operator en ploegleider: hulp (vraagteken) openen en afdrukken. | Operator ziet receptmaat, Middelen en "(2e)"; ploegleider "(2e)"; elk blad op één A4. |
+
 De vergelijkingshulp `vergelijk.ts` vereist een ontwikkelomgeving met broncode en databaseverbinding; het zelfstandige laptoppakket bevat die niet. Vergelijk daarom tijdens de Windows-test via de schermen; eventuele technische vergelijking alleen in een afzonderlijke gecontroleerde fictieve omgeving. Geen database-eigenaarcredentials delen. Fysieke scanner, wandscherm, 4K en fabrieksnetwerk die ontbreken blijven niet uitgevoerd. Geen functionele acceptatie, release of pilotvrijgave zonder expliciet besluit.
 
 ### W46-01 eerste poging (30 november 2026)
