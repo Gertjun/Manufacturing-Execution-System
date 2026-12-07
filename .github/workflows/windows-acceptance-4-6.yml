@@ -17,7 +17,7 @@ jobs:
       - name: Bron en dataset verifiëren
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          echo '4b71098ca39d779ca01312d86f29d47bdb305a9a72785db7483256cf51f34cf6  tools/pakket/testdata.sql' | sha256sum -c -
+          echo 'f0d40adf7332ac24f110b491e6d73f62f69ef75406492170bc01e992f4ae33b5  tools/pakket/testdata.sql' | sha256sum -c -
       - name: Afhankelijkheden en kandidaat bouwen
         run: |
           for m in api invoer portaal; do (cd "$m" && npm ci --no-audit --no-fund); done
@@ -31,13 +31,13 @@ jobs:
           unzip -tq "$z"
           unzip -Z1 "$z" > lijst.txt
           for f in START.bat runtime/node.exe postgres/bin/postgres.exe db/testdata.sql db/naar_nu.sql db/schema.sql; do grep -Fx "batch-gui-laptop/$f" lijst.txt; done
-          unzip -p "$z" batch-gui-laptop/db/testdata.sql | sha256sum | grep '^4b71098ca39d779ca01312d86f29d47bdb305a9a72785db7483256cf51f34cf6 '
+          unzip -p "$z" batch-gui-laptop/db/testdata.sql | sha256sum | grep '^f0d40adf7332ac24f110b491e6d73f62f69ef75406492170bc01e992f4ae33b5 '
           rm lijst.txt
           sha256sum "$z" > SHA256SUMS.txt
-          printf 'Geaccepteerde applicatiebasis: 1594e4a7df73f0e2fd3b0353dee710d09f2ba217\nBron: %s\nSchema: 0186\nUitsluitend fictief; geen release.\n' "$GITHUB_SHA" > HERKOMST.txt
+          printf 'Geaccepteerde applicatiebasis: 5aab68486c7eefc0ea09b8568c0710c1c282d4e0 (PR #33, fase 6.1)\nBron: %s\nSchema: 0256\nTestlijst: docs/PRAKTIJKTESTS.md W46 en W61\nUitsluitend fictief; geen release.\n' "$GITHUB_SHA" > HERKOMST.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: MES-Windows-fasen4-6-gecorrigeerd
+          name: MES-Windows-fase6-1-hertest
           path: ${{ runner.temp }}/kandidaat/
           if-no-files-found: error
           retention-days: 14
@@ -48,7 +48,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: MES-Windows-fasen4-6-gecorrigeerd
+          name: MES-Windows-fase6-1-hertest
           path: ${{ runner.temp }}/kandidaat
       - name: Hash en uitpakken op Windows
         shell: pwsh
