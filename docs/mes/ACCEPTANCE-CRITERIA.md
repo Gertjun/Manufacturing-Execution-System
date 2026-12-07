@@ -964,3 +964,31 @@ WP3 technische regressie op `5af1e858bdaa7952e50f91338ec608f266e50570` (base `15
 - Run [1162](https://github.com/Gertjun/Manufacturing-Execution-System/actions/runs/46656941571), bron `7006f267266d7166a6a448c25deab4360668d82f`: schone installatie, schema-equivalentie, 2655/2655 databaseregels (inclusief vier WP5.2a-controles), security en API-regressies geslaagd. Beheertools faalden door datasetversie 0187; laptoppakket door de hardgecodeerde 0187-terugdraaitest.
 - D135-aanvulling: oorspronkelijke installatiebaseline 0186 bevroren wegens historische upgradegebonden roosterinserts; documentatiecontrole op `386dc90` geslaagd. Herexport [run 46661353945](https://github.com/Gertjun/Manufacturing-Execution-System/actions/runs/46661353945) op `002e3be197cd8829aa06dc5b7079b675a3aa9930` geslaagd, inclusief tabelinhoud en sequenties. Botcommit `ecc9d7133fcf2ce60849765169b6628ad60dcacd` uitsluitend dataset 0188. Tijdelijke workflow verwijderd.
 - Laptoppakket: historische 0186-installatie en dataset uit de vastgepinde W46-bron in plaats van handmatig terugdraaien van migraties. De fictieve 23-grant situatie wordt expliciet opgebouwd, bestaande inhouds- en herstelcontroles behouden. Nieuwe gerichte regressie op actuele head vereist; geen integrale acceptatieclaim.
+
+## Fase 6.1 — WP5.3, D140 en D141
+
+- WP5-A05/A06/A07. Een expliciete opvolger levert de ontbrekende lotinhoud. Bewijs per deelnemer de exacte oorspronkelijke release, werkvrijgavebaseline en uitgevoerde bevroren CR-inhoud. Weiger een verkeerde, inhoudelijk gewijzigde, onvolledige, incompatibele of verouderde bron. Bewijs een persoonlijk bevestigde toegestane en verboden overgang onder de operationele slotvolgorde.
+- WP5-A09. Gebruik bij vorming exact de aanwezige en voltooide deelnemers. Een vaste grens blijft gelijk. Een regel op batchaantal schaalt met het werkelijke aantal. Een massaregel gebruikt aantoonbaar tijdige metingen in de exacte eenheid uit unieke geldige pogingen. Bewijs ook meting over equivalente releases en latere lottoepassingen. Dubbele deelnemers, vervangen metingen, onbewezen eenheid, onvoltooid werk en herwerkraces moeten aantoonbaar blokkeren.
+- WP5-A07/A12. Bevries toepassingen, bronrevisies, meetbewijs en lotgrenzen vóór registratie. Bewijs actuele persoonlijke scope, exacte poging, identieke replay, afwijzing van afwijkende replay en rollback zonder gedeeltelijke lotvorming. Bescherm de historische data en de poorten 0188 en 0201.
+
+De interne 0226-controle levert deelbewijs voor D141. De operationele criteria staan open. Zie het [uitvoeringsregister](../project/PHASE-6.1.md) en het [WP5-ontwerp](WP5-ROUTE-LOT-MATERIAL.md#wp53--bevroren-batchinhoud-bij-een-d141-overgang-0226).
+
+
+0227: bron- en toepassingsidentiteiten worden als interne kandidaat geprojecteerd onder de bestaande scope en slotvolgorde. De regressies zijn voorbereid, maar nog niet uitgevoerd; het bewijs voor atomair bevriezen en operationele lotpogingen (WP5-A07/A12) blijft open.
+
+
+0228: afgeschermd append-only opslagfundament met controles op exacte lot-/work-request-/vrijgave-/vormingsregistratie-identiteiten en deelnemers. De nieuwe eigenaarfixture en negatieve regressies zijn voorbereid, nog niet uitgevoerd. Dit vervangt geen operationele WP5-A07/A12-acceptatie of bewijs voor autorisatie, replay, rollback, bronactualiteit of concurrent herwerk.
+
+
+0229 (concept): exacte lottoepassingsidentiteit, bronbinding, volgorde en onveranderlijke projectie; identieke capture-replay, negatieve identiteitstoetsen, rechten en rollback. Tien regressies voorbereid. Geen operationeel bewijs voor herhaalde fysieke stappen of lotpogingen; bestaande poorten blijven actief.
+
+
+0230 (concept): exacte onveranderlijke link van lottoepassing, registratie en poging; identieke interne vormingscapture, weigering van onbekende identiteit, afwijkend pogingnummer, dubbele registratie en onbekende/open historie. Veertien nieuwe regressies geslaagd in de gerichte eigenaarfixture (T1, 2940/2940 SQL, zie uitvoeringsregister); geen nieuw operationeel bewijs voor herhaalde processtappen, latere pogingen, herwerk, persoonlijke replay of concurrentie. WP5-A07/A12 en D140 blijven open.
+
+WP5.3 0231–0232 levert lokaal deelbewijs voor atomaire vorming, foutrollback, persoonsbinding, exacte replay en het weigeren van de bestaande ingang bij een expliciet contract. De API-ingang, toepassingsgebonden meting, latere lotpogingen en operationele D140- en concurrencyproeven blijven onderdeel van de open acceptatiecriteria.
+
+### Fase 6.1 — WP5.3, D142
+
+- Bewijs voor WP5-A07/A12 dat nieuwe contractaanvragen de vrijgegeven normprocedure duurzaam vastleggen. Bestaand open werk krijgt alleen na persoonlijk bevestigd, actueel D139-bewijs één overgang. Weiger impliciete routekeuze, ontbrekend bewijs, gewijzigde activering en toegang via de bestaande vormingsingang.
+- Bewijs dat de afzonderlijke ingang persoon, workstation, operator en gebied/product valideert en de vastgelegde vrijgaven, het servermeetvenster en de exacte vormingspoging gebruikt. Toets identieke en afwijkende replay, rollback, gemengde aanvragen en de beperkte rol. Sta runtimegebruik pas toe zodra passende reauthenticatie en alle toepasselijke bevroren voorwaarden aantoonbaar worden afgedwongen.
+- Bewijs voor WP5-A09/A12 dat latere handelingen alleen de exacte bevroren lottoepassing en geldige poging gebruiken. Toets dat generieke registratie, invoer, herwerk of keuring de contractgrens niet omzeilen en dat D140-bronnen en vervangende metingen onder gelijktijdige wijzigingen geldig blijven. 0188 en 0201 blijven van kracht.

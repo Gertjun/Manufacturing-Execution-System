@@ -188,6 +188,12 @@ jobs:
           grep -q "^## $V " CHANGELOG.md || { echo "CHANGELOG.md mist versie $V"; exit 1; }
       - name: Roadmap controleren
         run: tests/test_roadmap.sh
+      - name: Nieuwe technische namen Engels (D137)
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: python3 tools/check_new_identifiers.py --base "$BASE" --head "$HEAD"
       - name: B+ contrastcontract
         run: |
           python3 tests/test_visual_style.py
@@ -653,6 +659,9 @@ jobs:
       - name: Schema en migraties vergelijken
         if: always() && steps.tools.outcome == 'success'
         run: tests/test_migraties.sh
+      - name: Functiebronnen gelijk aan de database (D145)
+        if: always() && steps.schema.outcome == 'success'
+        run: python3 tools/function_sources.py --verify-db "host=localhost port=5432 user=postgres dbname=batchgui"
       - name: Databaseregels en beperkte rechten
         if: always() && steps.schema.outcome == 'success'
         run: python3 tests/test_regels.py "host=localhost port=5432 user=postgres dbname=batchgui"

@@ -3,11 +3,11 @@
 import { GeenVerbinding, stuur } from "../api";
 import { leesGetal, markeringTekst, markeringVoorVeld, toonGetal } from "../markering";
 import { drukEtikettenAf, FORMATEN, type EtiketInfo, type Formaat } from "../../../gedeeld/etiket";
-import { beslisKeuring, bevestigInstructie, corrigeer, corrigeerGrondstof, losConflictOp, registratie, rondAf, slaGrondstoffenOp, slaWaardenOp, stappen, type GrondstofInvoer, type Invoer } from "../registraties";
+import { beslisKeuring, bevestigInstructie, chooseEquipment, corrigeer, corrigeerGrondstof, losConflictOp, registratie, rondAf, slaGrondstoffenOp, slaWaardenOp, stappen, type GrondstofInvoer, type Invoer } from "../registraties";
 import { sessie } from "../sessie";
 import { heeftProductRecht, rechtenOnline } from "../rechten";
 import { heeftWachtende, opStatus } from "../wachtrij";
-import type { Conflict, Instructie, Markering, Registratie, VeldMetWaarde } from "../types";
+import type { Conflict, Instructie, Markering, EquipmentChoice, Registratie, VeldMetWaarde } from "../types";
 import { bevestig, bezigBij, h, laden, melding, tijd, toon, vastHouden, vraag } from "../ui";
 
 /** Receptwaarden (Control Recipe, #120.7): wat moest; apart van wat de operator registreert. */
@@ -161,6 +161,30 @@ function teken(reg: Registratie) {
         }) }, "Gelezen en uitgevoerd")
       : null);
   const middelen = reg.control_recipe?.middelen ?? [];
+  // D151: in een lotstap kiest de operator per vereiste de middelen; afronden kan pas daarna.
+  const middelkeuze = reg.control_recipe?.middelkeuze ?? [];
+  const nogKiezen = middelkeuze.filter((k) => k.gekozen.length < k.aantal).length;
+  const REASON_TEXT: Record<string, string> = { class: "andere soort", area: "ander gebied", capacity: "te weinig capaciteit",
+    capacity_unknown: "capaciteit onbekend", blocked: "geblokkeerd", in_use: "bezet" };
+  const equipmentRow = (k: EquipmentChoice) => {
+    const vrij = k.kandidaten.filter((c) => !c.reden);
+    const keuze = h("select", { id: `m-${k.eis}` },
+      h("option", { value: "" }, vrij.length ? "Maak een keuze" : "Geen middel beschikbaar"),
+      k.kandidaten.map((c) => h("option", { value: c.middel, disabled: !!c.reden }, `${c.middel} ${c.naam}${c.reden ? ` (${REASON_TEXT[c.reden] ?? "niet beschikbaar"})` : ""}`))) as HTMLSelectElement;
+    const kan = k.gekozen.length < k.aantal && opVloer && reg.status === "open";
+    return h("div", { class: "veld" },
+      h("div", {}, h("div", { class: "veld-code" }, `${k.eis} ${k.omschrijving}`),
+        h("div", { class: "veld-grens" }, k.aantal === 1 ? "Kies één middel" : `Kies ${k.aantal} middelen`)),
+      k.gekozen.length ? h("div", { class: "veld-waarde" }, k.gekozen.join(", "), k.wacht ? h("span", { class: "eenheid" }, " (nog niet verstuurd)") : null)
+        : kan ? h("div", { class: "veld-invoer" }, h("label", { for: `m-${k.eis}` }, "Middel", keuze)) : h("div", { class: "sub" }, "Nog niet gekozen"),
+      h("div", { class: "veld-rechts" }, kan && k.gekozen.length ? h("label", { for: `m-${k.eis}` }, "Nog een middel", keuze) : null,
+        kan ? h("button", { class: "knop knop-klein", onclick: bezigBij(async () => {
+          if (!keuze.value) return melding("Kies eerst een middel", "fout");
+          reg = await chooseEquipment(reg, k.eis, keuze.value);
+          teken(reg);
+          melding(`Middel ${keuze.value} gekozen`, "ok");
+        }) }, "Kiezen") : null));
+  };
 
   const opslaan = h("button", { class: "knop knop-hoofd", disabled: true }, "Opslaan") as HTMLButtonElement;
   const afronden = h("button", { class: "knop" }, "Stap afronden") as HTMLButtonElement;
@@ -190,7 +214,7 @@ function teken(reg: Registratie) {
   };
 
   // Grondstoffen: partijnummer (verplicht om op te slaan) en eventueel hoeveelheid.
-  const gsInvoer = new Map<string, { partij: HTMLInputElement; hoeveelheid: HTMLInputElement }>();
+  const gsInvoer = new Map<string, { partij: HTMLInputElement; hoeveelheid: HTMLInputElement; receptmaat: boolean }>();
   const leesGs = (): { klaar: GrondstofInvoer[]; fout: boolean } => {
     const klaar: GrondstofInvoer[] = [];
     let fout = false;
@@ -201,9 +225,12 @@ function teken(reg: Registratie) {
       const ongeldig = (hv !== "" && (hoeveelheid === null || hoeveelheid <= 0)) || (partij === "" && hv !== "");
       const hOngeldig = hv !== "" && (hoeveelheid === null || hoeveelheid <= 0);
       const pLeeg = partij === "" && hv !== "";
-      toonFout(code, hOngeldig ? "Vul een hoeveelheid groter dan 0 in, bijvoorbeeld 118,5" : pLeeg ? "Vul het partijnummer van de leverancier in" : null,
-        [i.partij, i.hoeveelheid], [hOngeldig ? i.hoeveelheid : undefined, pLeeg ? i.partij : undefined]);
-      if (ongeldig) fout = true;
+      // D149: het recept schrijft een hoeveelheid voor; die is dan verplicht.
+      const quantityMissing = i.receptmaat && partij !== "" && hv === "";
+      toonFout(code, hOngeldig ? "Vul een hoeveelheid groter dan 0 in, bijvoorbeeld 118,5" : pLeeg ? "Vul het partijnummer van de leverancier in"
+        : quantityMissing ? "Vul de gebruikte hoeveelheid in" : null,
+        [i.partij, i.hoeveelheid], [hOngeldig || quantityMissing ? i.hoeveelheid : undefined, pLeeg ? i.partij : undefined]);
+      if (ongeldig || quantityMissing) fout = true;
       else if (partij) klaar.push({ code, partij, hoeveelheid });
     }
     return { klaar, fout };
@@ -235,7 +262,7 @@ function teken(reg: Registratie) {
       : reg.velden!.filter((v) => !vanKwaliteit(v) && v.verplicht && !v.waarde).length + (reg.grondstoffen ?? []).filter((g) => g.verplicht && !g.gebruik).length;
     opslaan.disabled = klaar === 0 || half > 0;
     afronden.disabled = !magAfronden || reg.velden!.some(v => !vanKwaliteit(v) && v.verplicht && !v.waarde) || (reg.grondstoffen ?? []).some(g => g.verplicht && !g.gebruik)
-      || teBevestigen > 0 || reg.status !== "open";
+      || teBevestigen > 0 || nogKiezen > 0 || reg.status !== "open";
     vrijgeven.disabled = !magBeslissen || reg.velden!.some(v => vanKwaliteit(v) && v.verplicht && !v.waarde) || !keuringOpen;
     hint.textContent = isKwaliteit
       ? (half > 0 ? "Vul een geldig getal in" :
@@ -247,6 +274,7 @@ function teken(reg: Registratie) {
       klaar > 0 ? `${klaar} ${klaar === 1 ? "invoer" : "invoeren"} klaar om op te slaan${ontbreekt > 0 ? "; de stap afronden kan als alle verplichte velden zijn opgeslagen" : ""}` :
       ontbreekt > 0 ? `Nog ${ontbreekt} ${ontbreekt === 1 ? "veld" : "velden"} in te vullen; daarna kun je de stap afronden` :
       teBevestigen > 0 && reg.status === "open" ? `Nog ${teBevestigen} ${teBevestigen === 1 ? "instructie" : "instructies"} te bevestigen; daarna kun je de stap afronden` :
+      nogKiezen > 0 && reg.status === "open" ? `Kies nog ${nogKiezen === 1 ? "een middel" : `middelen voor ${nogKiezen} vereisten`}; daarna kun je de stap afronden` :
       reg.status === "open" ? "Alle velden zijn ingevuld" : "";
   };
 
@@ -328,7 +356,12 @@ function teken(reg: Registratie) {
   const grondstoffen = (reg.grondstoffen ?? []).map((g) => {
     const rij = h("div", { class: "veld veld-grondstof" });
     const eenheid = g.eenheid ? ` (${g.eenheid})` : "";
-    const links = h("div", {}, h("div", { class: "veld-code" }, `${g.code} ${g.naam}`), h("div", { class: "veld-grens" }, g.verplicht ? "Partijnummer van de leverancier" : "Partijnummer, niet verplicht"));
+    // D149: met een receptmaat toont de regel welk materiaal en hoeveel het recept voorschrijft.
+    const maat = g.recept ? `Recept: ${g.recept.hoeveelheid !== null ? `${toonGetal(g.recept.hoeveelheid)} ${g.recept.eenheid}` : "hoeveelheid volgens recept"}`
+      + ` (materiaal ${g.recept.materiaal}, revisie ${g.recept.revisie})` : null;
+    const links = h("div", {}, h("div", { class: "veld-code" }, `${g.code} ${g.naam}`),
+      maat ? h("div", { class: "veld-grens" }, maat) : null,
+      h("div", { class: "veld-grens" }, g.recept ? "Partijnummer en gebruikte hoeveelheid" : g.verplicht ? "Partijnummer van de leverancier" : "Partijnummer, niet verplicht"));
     const rechts = h("div", { class: "veld-rechts" });
     let midden: HTMLElement;
     if (g.gebruik) {
@@ -360,7 +393,7 @@ function teken(reg: Registratie) {
     } else if (magInvoeren) {
       const partij = h("input", { type: "text", autocomplete: "off", id: `p-${g.code}`, "aria-describedby": `f-${g.code}`, oninput: werkBij, maxlength: 60 }) as HTMLInputElement;
       const hoeveelheid = h("input", { type: "text", inputmode: "decimal", autocomplete: "off", id: `h-${g.code}`, "aria-describedby": `f-${g.code}`, oninput: werkBij }) as HTMLInputElement;
-      gsInvoer.set(g.code, { partij, hoeveelheid });
+      gsInvoer.set(g.code, { partij, hoeveelheid, receptmaat: !!g.recept });
       const fout = h("p", { class: "veld-fout", id: `f-${g.code}`, "aria-live": "polite" });
       rijFout.set(g.code, fout);
       rij.addEventListener("focusout", (e) => { if (!rij.contains((e as FocusEvent).relatedTarget as Node | null)) { verlaten.add(g.code); werkBij(); } });
@@ -479,10 +512,12 @@ function teken(reg: Registratie) {
         {},
         h("p", { class: "sub" }, h("a", { href: `#/stap/${reg.stapcode}` }, reg.stapnaam)),
         h("h1", { class: "getal" }, reg.batchnummer ?? reg.lotnummer),
-        reg.control_recipe ? h("p", { class: "sub control-recipe" }, `Control Recipe ${reg.control_recipe.code} · revisie ${reg.control_recipe.revisie}`
+        // D148: een lotstap van een volgens recept gevormd lot toont het bevroren lotcontract.
+        reg.control_recipe?.code.startsWith("LCR-") ? h("p", { class: "sub control-recipe" }, `Lot-Control Recipe van lot ${reg.control_recipe.code.slice(4)}`)
+        : reg.control_recipe ? h("p", { class: "sub control-recipe" }, `Control Recipe ${reg.control_recipe.code} · revisie ${reg.control_recipe.revisie}`
           + (reg.control_recipe.baseline === "change" ? " (gewijzigd)" : "")
           + (reg.control_recipe.actuele_revisie !== reg.control_recipe.revisie ? ` · actuele revisie ${reg.control_recipe.actuele_revisie}` : "")) : null,
-        reg.control_recipe?.receptfase ? h("p", { class: "sub recepttoepassing" }, `Receptfase ${reg.control_recipe.receptfase.element_code} — ${reg.control_recipe.receptfase.element_name}`) : null,
+        reg.control_recipe?.receptfase ? h("p", { class: "sub recepttoepassing" }, `Receptfase ${reg.control_recipe.receptfase.element_code} — ${reg.control_recipe.receptfase.element_name}${reg.control_recipe.receptfase.herhaling ? ` · ${reg.stapcode} (${reg.control_recipe.receptfase.herhaling.nummer}e)` : ""}`) : null,
         h(
           "p",
           { class: "sub" },
@@ -508,6 +543,8 @@ function teken(reg: Registratie) {
       h("div", { class: "kop-rechts" }, statusLabel, keuringLabel,
         h("button", { class: "knop knop-klein", onclick: () => etiketPrinten(reg.batchnummer ?? reg.lotnummer!, reg.niveau === "batch" ? "batch" : "lot") }, "Etiket printen")),
     ),
+    middelkeuze.length ? h("h2", { class: "tussenkop-invoer" }, "Middelen") : null,
+    middelkeuze.length ? h("div", { class: "formulier" }, middelkeuze.map(equipmentRow)) : null,
     instructies.length ? h("h2", { class: "tussenkop-invoer" }, "Instructies") : null,
     instructies.length ? h("div", { class: "instructies" }, instructies.map(instructieRij)) : null,
     h("div", { class: "formulier" }, velden),

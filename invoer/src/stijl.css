@@ -194,6 +194,9 @@ input[aria-invalid="true"] { border-color: var(--grens); border-width: 3px; }
 .melding.met-actie { pointer-events: auto; display: flex; align-items: center; gap: var(--space-4); }
 .melding-knop { font: inherit; font-weight: 700; color: var(--op-kleur); background: transparent; border: 1.5px solid var(--op-kleur); border-radius: var(--radius-sm); min-height: var(--doel-min); padding: 0 var(--space-3); cursor: pointer; }
 .melding-knop:hover { background: var(--menu-hover); }
+.toast-close { font: inherit; font-size: 1.4em; line-height: 1; color: var(--op-kleur); background: transparent; border: 0; border-radius: var(--radius-sm); min-width: var(--doel-min); min-height: var(--doel-min); margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-3)) calc(-1 * var(--space-2)) 0; cursor: pointer; }
+.toast-close:hover { background: var(--menu-hover); }
+.toast-close:focus-visible, .melding-knop:focus-visible { outline: 2px solid var(--op-kleur); outline-offset: 2px; }
 .melding-fout { background: var(--grens); }
 .melding-ok { background: var(--ok); }
 

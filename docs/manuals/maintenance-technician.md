@@ -18,6 +18,8 @@ De primaire rol Maintenance Technician alleen is niet voldoende voor catalogus- 
 
 Alleen lezen is er ook: technische status en stilstand zijn zichtbaar voor wie die leesrechten heeft (D118).
 
+Met de rol Maintenance Technician lees je ook de procesregelkaarten (Process Engineering → Procesregelkaarten), voor alle middelen; productregelkaarten niet (W46-12-A, D147).
+
 ## Voorbereiding
 
 Codes en namen van gebieden en middelen, welke klasse een middel heeft (bijvoorbeeld mixer, pers), welke eigenschap de capaciteit is en met welke eenheid uit de Eenhedencatalogus (die beheert de Process Engineer).

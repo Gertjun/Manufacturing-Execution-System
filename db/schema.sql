@@ -6429,7 +6429,7 @@ END $$;
 
 REVOKE EXECUTE ON FUNCTION verwerk_batch_besluit(),beslis_keuring(uuid,text,text,uuid,text),maak_herbewerking(text,text,text,uuid,uuid),trek_herbewerking_in(uuid,text,uuid) FROM PUBLIC;
 
-INSERT INTO schema_versie (nummer, naam) VALUES (1, 'basis'), (2, 'onderhoud'), (3, 'planning'), (4, 'wandscherm'), (5, 'grondstoffen'), (6, 'ploegoverdracht'), (7, 'meldingen'), (8, 'stilstand'), (9, 'capaciteit'), (10, 'certificaat'), (11, 'apparaattijd'), (12, 'tijdzone'), (13, 'inloggen'), (14, 'opruimen'), (15, 'decimalen'), (16, 'planningvolgorde'), (17, 'eigen_inlog'), (18, 'route_per_product'), (19, 'grenzen_per_product'), (20, 'capaciteit_per_stap'), (21, 'herbewerking'), (22, 'keuring'), (23, 'afgerond_door'), (24, 'nalevering'), (25, 'tijdelijk_wachtwoord'), (26, 'iets_melden'), (27, 'stilstand_notitie'), (28, 'pilotoverzicht'), (29, 'capaciteit_afwijking'), (30, 'capaciteit_route'), (31, 'keuringsstap'), (32, 'invoerconflict'), (33, 'ploegrooster'), (34, 'medewerker_ploeg'), (35, 'capaciteit_kg'), (36, 'authorization'), (37, 'personal_execution'), (38, 'authorization_approval'), (39, 'authorization_identity'), (40, 'credential_visibility'), (41, 'authorization_revocation'), (42, 'operator_identity_projection'), (43, 'mes_role_catalog'), (44, 'management_permissions'), (45, 'execution_permissions'), (46, 'execution_read_permissions'), (47, 'planning_permissions'), (48, 'operations_permissions'), (49, 'batch_lot_permissions'), (50, 'authentication_hardening'), (51, 'administrative_separation'), (52, 'legacy_role_guard'), (53, 'identity_reset_guard'), (54, 'controlled_bootstrap'), (55, 'controlled_recovery'), (56, 'session_version'), (57, 'recovery_readiness'), (58, 'personnel_separation'), (59, 'security_channel'), (60, 'security_identity_binding'), (61, 'security_binding_lifecycle'), (62, 'quality_confirmation'), (63, 'rework_order_required'), (64, 'rework_order_authorization'), (65, 'rework_execution_permission'), (66, 'execution_session_proof'), (67, 'execution_session_api'), (68, 'execution_transaction_identity'), (69, 'execution_measurement_identity'), (70, 'execution_conflict_identity'), (71, 'execution_paper_entry'), (72, 'execution_object_status'), (73, 'execution_legacy_batch_creation'), (74, 'execution_step_lifecycle'), (75, 'function_search_path_hardening'), (76, 'function_execute_allowlist'), (77, 'table_write_allowlist'), (78, 'table_read_allowlist'), (79, 'config_audit_write_guard'), (80, 'config_audit_actor'), (81, 'config_audit_identity'), (82, 'notification_authorization'), (83, 'configuration_authorization'), (84, 'operations_authorization'), (85, 'personnel_link'), (86, 'qualification_lifecycle'), (87, 'legacy_admin_retirement'), (88, 'inspection_permission_guards'), (89, 'correction_permission_guards'), (90, 'paper_entry_permissions'), (91, 'quality_rework_permissions'), (92, 'rework_search_path'), (93, 'security_channel_privileges'), (94, 'existing_identity_bootstrap'), (95, 'mes_demo_accounts'), (96, 'material_master'), (97, 'material_management'), (98, 'master_recipe'), (99, 'recipe_draft_edit'), (100, 'recipe_procedure'), (101, 'recipe_procedure_manage'), (102, 'recipe_parameters'), (103, 'recipe_formula'), (104, 'unit_catalog'), (105, 'recipe_scaling_rules'), (106, 'recipe_requirements'), (107, 'recipe_lot_rules'), (108, 'recipe_content_manage'), (109, 'recipe_requirements_manage'), (110, 'unit_catalog_manage'), (111, 'recipe_scaling_manage'), (112, 'recipe_scaling_expression'), (113, 'recipe_scaling_physical_validation'), (114, 'material_unit_mapping'), (115, 'recipe_lifecycle'), (116, 'recipe_change_request'), (117, 'recipe_comparison'), (118, 'recipe_review_matrix'), (119, 'recipe_review_round'), (120, 'recipe_review_workflow'), (121, 'recipe_release_validation'), (122, 'recipe_release_evidence'), (123, 'recipe_release_workflow'), (124, 'recipe_review_read'), (125, 'recipe_release_read'), (126, 'recipe_products'), (127, 'recipe_reference_catalog'), (128, 'recipe_review_history'), (129, 'personal_transaction_lock'), (130, 'equipment_hierarchy'), (131, 'equipment_catalog'), (132, 'physical_assets'), (133, 'resource_catalog_authorization'), (134, 'resource_catalog_objects'), (135, 'resource_catalog_assignments'), (136, 'resource_catalog_scopes'), (137, 'resource_scope_management'), (138, 'resource_catalog_read'), (139, 'equipment_capability'), (140, 'equipment_capability_manage'), (141, 'equipment_capacity'), (142, 'equipment_capacity_manage'), (143, 'equipment_suitability'), (144, 'equipment_status_history'), (145, 'equipment_status_manage'), (146, 'equipment_workstation'), (147, 'equipment_workstation_manage'), (148, 'downtime_equipment_context'), (149, 'resource_downtime'), (150, 'execution_session_workstation'), (151, 'resource_read_projections'), (152, 'resource_workstation_downtime_projections'), (153, 'resource_property_references'), (154, 'resource_downtime_replay_guard'), (155, 'resource_status_read'), (156, 'recipe_equipment_class_reference'), (157, 'recipe_equipment_property_reference'), (158, 'recipe_equipment_release_validation'), (159, 'recipe_equipment_linked_mutations'), (160, 'recipe_equipment_reference_catalog'), (161, 'recipe_equipment_unit_guard'), (162, 'planning_orders_schedules'), (163, 'planning_order_schedule_manage'), (164, 'planning_work_requests_job_orders'), (165, 'work_release'), (166, 'job_order_resources'), (167, 'planning_read'), (168, 'planning_access'), (169, 'work_release_worklist'), (170, 'work_release_scope_audit'), (171, 'work_release_batchnumber_independent'), (172, 'recipe_execution_binding'), (173, 'recipe_execution_binding_route'), (174, 'recipe_execution_binding_release'), (175, 'control_recipe'), (176, 'control_recipe_start'), (177, 'execution_input_case'), (178, 'legacy_batch_route_closed'), (179, 'control_recipe_change'), (180, 'control_recipe_measurement'), (181, 'control_recipe_execution_options'), (182, 'control_recipe_calculation'), (183, 'control_recipe_procedure_execution'), (184, 'production_execution_offline'), (185, 'control_recipe_route_lot'), (186, 'legacy_planning_retired'), (187, 'recipe_duplication'), (188, 'recipe_occurrence_guard'), (189, 'execution_occurrence_identity'), (190, 'execution_step_snapshot'), (191, 'execution_occurrence_parameters'), (192, 'recipe_field_occurrence_binding'), (193, 'execution_occurrence_scope'), (194, 'execution_occurrence_route_attempts'), (195, 'execution_occurrence_level'), (196, 'execution_occurrence_start_selection'), (197, 'execution_occurrence_start'), (198, 'execution_occurrence_interface'), (199, 'execution_occurrence_request'), (200, 'offline_occurrence_package'), (201, 'offline_occurrence_labels'), (202, 'registration_occurrence_label'), (203, 'batch_occurrence_attempt_identity'), (204, 'batch_attempt_replay_locking'), (205, 'personal_account_fk_lock'), (206, 'occurrence_completion'), (207, 'occurrence_rework_progress');
+INSERT INTO schema_versie (nummer, naam) VALUES (1, 'basis'), (2, 'onderhoud'), (3, 'planning'), (4, 'wandscherm'), (5, 'grondstoffen'), (6, 'ploegoverdracht'), (7, 'meldingen'), (8, 'stilstand'), (9, 'capaciteit'), (10, 'certificaat'), (11, 'apparaattijd'), (12, 'tijdzone'), (13, 'inloggen'), (14, 'opruimen'), (15, 'decimalen'), (16, 'planningvolgorde'), (17, 'eigen_inlog'), (18, 'route_per_product'), (19, 'grenzen_per_product'), (20, 'capaciteit_per_stap'), (21, 'herbewerking'), (22, 'keuring'), (23, 'afgerond_door'), (24, 'nalevering'), (25, 'tijdelijk_wachtwoord'), (26, 'iets_melden'), (27, 'stilstand_notitie'), (28, 'pilotoverzicht'), (29, 'capaciteit_afwijking'), (30, 'capaciteit_route'), (31, 'keuringsstap'), (32, 'invoerconflict'), (33, 'ploegrooster'), (34, 'medewerker_ploeg'), (35, 'capaciteit_kg'), (36, 'authorization'), (37, 'personal_execution'), (38, 'authorization_approval'), (39, 'authorization_identity'), (40, 'credential_visibility'), (41, 'authorization_revocation'), (42, 'operator_identity_projection'), (43, 'mes_role_catalog'), (44, 'management_permissions'), (45, 'execution_permissions'), (46, 'execution_read_permissions'), (47, 'planning_permissions'), (48, 'operations_permissions'), (49, 'batch_lot_permissions'), (50, 'authentication_hardening'), (51, 'administrative_separation'), (52, 'legacy_role_guard'), (53, 'identity_reset_guard'), (54, 'controlled_bootstrap'), (55, 'controlled_recovery'), (56, 'session_version'), (57, 'recovery_readiness'), (58, 'personnel_separation'), (59, 'security_channel'), (60, 'security_identity_binding'), (61, 'security_binding_lifecycle'), (62, 'quality_confirmation'), (63, 'rework_order_required'), (64, 'rework_order_authorization'), (65, 'rework_execution_permission'), (66, 'execution_session_proof'), (67, 'execution_session_api'), (68, 'execution_transaction_identity'), (69, 'execution_measurement_identity'), (70, 'execution_conflict_identity'), (71, 'execution_paper_entry'), (72, 'execution_object_status'), (73, 'execution_legacy_batch_creation'), (74, 'execution_step_lifecycle'), (75, 'function_search_path_hardening'), (76, 'function_execute_allowlist'), (77, 'table_write_allowlist'), (78, 'table_read_allowlist'), (79, 'config_audit_write_guard'), (80, 'config_audit_actor'), (81, 'config_audit_identity'), (82, 'notification_authorization'), (83, 'configuration_authorization'), (84, 'operations_authorization'), (85, 'personnel_link'), (86, 'qualification_lifecycle'), (87, 'legacy_admin_retirement'), (88, 'inspection_permission_guards'), (89, 'correction_permission_guards'), (90, 'paper_entry_permissions'), (91, 'quality_rework_permissions'), (92, 'rework_search_path'), (93, 'security_channel_privileges'), (94, 'existing_identity_bootstrap'), (95, 'mes_demo_accounts'), (96, 'material_master'), (97, 'material_management'), (98, 'master_recipe'), (99, 'recipe_draft_edit'), (100, 'recipe_procedure'), (101, 'recipe_procedure_manage'), (102, 'recipe_parameters'), (103, 'recipe_formula'), (104, 'unit_catalog'), (105, 'recipe_scaling_rules'), (106, 'recipe_requirements'), (107, 'recipe_lot_rules'), (108, 'recipe_content_manage'), (109, 'recipe_requirements_manage'), (110, 'unit_catalog_manage'), (111, 'recipe_scaling_manage'), (112, 'recipe_scaling_expression'), (113, 'recipe_scaling_physical_validation'), (114, 'material_unit_mapping'), (115, 'recipe_lifecycle'), (116, 'recipe_change_request'), (117, 'recipe_comparison'), (118, 'recipe_review_matrix'), (119, 'recipe_review_round'), (120, 'recipe_review_workflow'), (121, 'recipe_release_validation'), (122, 'recipe_release_evidence'), (123, 'recipe_release_workflow'), (124, 'recipe_review_read'), (125, 'recipe_release_read'), (126, 'recipe_products'), (127, 'recipe_reference_catalog'), (128, 'recipe_review_history'), (129, 'personal_transaction_lock'), (130, 'equipment_hierarchy'), (131, 'equipment_catalog'), (132, 'physical_assets'), (133, 'resource_catalog_authorization'), (134, 'resource_catalog_objects'), (135, 'resource_catalog_assignments'), (136, 'resource_catalog_scopes'), (137, 'resource_scope_management'), (138, 'resource_catalog_read'), (139, 'equipment_capability'), (140, 'equipment_capability_manage'), (141, 'equipment_capacity'), (142, 'equipment_capacity_manage'), (143, 'equipment_suitability'), (144, 'equipment_status_history'), (145, 'equipment_status_manage'), (146, 'equipment_workstation'), (147, 'equipment_workstation_manage'), (148, 'downtime_equipment_context'), (149, 'resource_downtime'), (150, 'execution_session_workstation'), (151, 'resource_read_projections'), (152, 'resource_workstation_downtime_projections'), (153, 'resource_property_references'), (154, 'resource_downtime_replay_guard'), (155, 'resource_status_read'), (156, 'recipe_equipment_class_reference'), (157, 'recipe_equipment_property_reference'), (158, 'recipe_equipment_release_validation'), (159, 'recipe_equipment_linked_mutations'), (160, 'recipe_equipment_reference_catalog'), (161, 'recipe_equipment_unit_guard'), (162, 'planning_orders_schedules'), (163, 'planning_order_schedule_manage'), (164, 'planning_work_requests_job_orders'), (165, 'work_release'), (166, 'job_order_resources'), (167, 'planning_read'), (168, 'planning_access'), (169, 'work_release_worklist'), (170, 'work_release_scope_audit'), (171, 'work_release_batchnumber_independent'), (172, 'recipe_execution_binding'), (173, 'recipe_execution_binding_route'), (174, 'recipe_execution_binding_release'), (175, 'control_recipe'), (176, 'control_recipe_start'), (177, 'execution_input_case'), (178, 'legacy_batch_route_closed'), (179, 'control_recipe_change'), (180, 'control_recipe_measurement'), (181, 'control_recipe_execution_options'), (182, 'control_recipe_calculation'), (183, 'control_recipe_procedure_execution'), (184, 'production_execution_offline'), (185, 'control_recipe_route_lot'), (186, 'legacy_planning_retired'), (187, 'recipe_duplication'), (188, 'recipe_occurrence_guard'), (189, 'execution_occurrence_identity'), (190, 'execution_step_snapshot'), (191, 'execution_occurrence_parameters'), (192, 'recipe_field_occurrence_binding'), (193, 'execution_occurrence_scope'), (194, 'execution_occurrence_route_attempts'), (195, 'execution_occurrence_level'), (196, 'execution_occurrence_start_selection'), (197, 'execution_occurrence_start'), (198, 'execution_occurrence_interface'), (199, 'execution_occurrence_request'), (200, 'offline_occurrence_package'), (201, 'offline_occurrence_labels'), (202, 'registration_occurrence_label'), (203, 'batch_occurrence_attempt_identity'), (204, 'batch_attempt_replay_locking'), (205, 'personal_account_fk_lock'), (206, 'occurrence_completion'), (207, 'occurrence_rework_progress'), (208, 'registration_occurrence_identity'), (209, 'paper_and_passport_identity'), (210, 'occurrence_rework_order_identity'), (211, 'historical_execution_phase_projection'), (212, 'frozen_lot_execution_route'), (213, 'lot_formation_evidence'), (214, 'lot_procedure_structure'), (215, 'lot_transition_evidence'), (216, 'lot_transition_candidate_status'), (217, 'lot_procedure_requirements'), (218, 'lot_procedure_parameters'), (219, 'lot_procedure_materials'), (220, 'lot_procedure_comparison'), (221, 'lot_participant_compatibility'), (222, 'recipe_lot_contract'), (223, 'lot_transition_batch_projection'), (224, 'lot_formation_scaling'), (225, 'lot_contract_locked_check'), (226, 'lot_transition_control_recipe_content'), (227, 'lot_contract_candidate'), (228, 'lot_contract_snapshot'), (229, 'lot_contract_application'), (230, 'lot_contract_attempt'), (231, 'atomic_lot_contract_formation'), (232, 'lot_contract_legacy_boundary'), (233, 'work_request_lot_activation'), (234, 'lot_contract_execution_conditions'), (235, 'lot_contract_formation_interface'), (236, 'lot_contract_final_execution_guard'), (237, 'lot_contract_parameter_identities'), (238, 'lot_contract_registration_parameters'), (239, 'lot_contract_count_limits'), (240, 'lot_batch_mass_evidence'), (241, 'function_source_consolidation'), (242, 'start_blockers_shift_left'), (243, 'start_block_reports'), (244, 'scaling_trial'), (245, 'spc_measurement_purpose'), (246, 'lot_contract_execution'), (247, 'lot_mass_limits'), (248, 'lot_instructions_personnel'), (249, 'recipe_material_execution'), (250, 'remove_lot_transition'), (251, 'lot_equipment_dependencies'), (252, 'lot_material_scales'), (253, 'lot_measurement_scaling'), (254, 'repeated_lot_phases'), (255, 'recipe_duplicate_lot_settings'), (256, 'readable_release_blockers');
 
 -- ---------------------------------------------------------------------
 -- Elke functie werkt in schema fabriek, ongeacht de instelling van wie hem aanroept.
@@ -20576,5 +20576,11090 @@ LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
      WHERE p_revision=control_recipe_current_revision(p_batch) AND s.execution_level='batch'
      ORDER BY r.plek
 $$;
+
+-- Project immutable batch application identity using the same evidence as attempt history.
+-- The captured registration snapshot can differ from the snapshot requested at start.
+CREATE OR REPLACE FUNCTION fabriek.control_recipe_registration(p_reg uuid)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
+    SELECT jsonb_build_object('code',c.code,'revision',r.revision,'baseline',r.baseline,
+        'occurrence',(SELECT jsonb_build_object('element_code',cs.element_code,'element_name',cs.element_name)
+            FROM control_recipe_execution_step es JOIN control_recipe_step cs ON cs.id=es.control_recipe_step_id
+            WHERE es.execution_link_id=l.id AND cs.revision_id=r.id),
+        'occurrence_identity',(SELECT jsonb_build_object(
+            'revision_id',r.id,'snapshot_id',x.control_recipe_step_id,'occurrence_id',x.occurrence_id)
+            FROM control_recipe_execution_step es
+            JOIN control_recipe_step_occurrence x
+              ON x.control_recipe_step_id=es.control_recipe_step_id AND x.revision_id=r.id
+            JOIN control_recipe_registration_attempt a
+              ON a.registration_id=l.stapregistratie_id AND a.batch_id=x.batch_id
+             AND a.procedural_element_id=x.occurrence_id
+            WHERE es.execution_link_id=l.id),
+        'current_revision',(SELECT x.revision FROM control_recipe_revision x WHERE x.id=control_recipe_current_revision(c.batch_id)),
+        'fields',coalesce((SELECT jsonb_agg(control_recipe_field(p_reg,p.veld_id)||jsonb_build_object('veld_code',p.veld_code) ORDER BY p.veld_code)
+                 FROM control_recipe_registration_parameters(p_reg) p),'[]'::jsonb),
+        'instructions',coalesce((SELECT jsonb_agg(jsonb_build_object('code',i.code,'element_code',i.element_code,'phase',i.phase,'text',i.text,
+                 'confirmation_required',i.confirmation_required,
+                 'confirmed_at',k.received_at,'confirmed_by_name',coalesce(o.naam,g.gebruikersnaam)) ORDER BY i.phase,i.element_code,i.pos)
+                 FROM control_recipe_step_instructions(p_reg) i
+                 LEFT JOIN control_recipe_instruction_confirmation k ON k.stapregistratie_id=p_reg AND k.instruction_code=i.code
+                 LEFT JOIN gebruiker g ON g.id=k.confirmed_by LEFT JOIN operator o ON o.id=k.operator_id),'[]'::jsonb),
+        'equipment',coalesce((SELECT jsonb_agg(jsonb_build_object('requirement_code',e.requirement_code,'equipment_code',e.equipment_code,'status',e.status)
+                 ORDER BY e.requirement_code,e.equipment_code)
+                 FROM control_recipe_registration_equipment(p_reg) e),'[]'::jsonb),
+        'held',EXISTS (SELECT 1 FROM batch_execution_hold h WHERE h.batch_id=c.batch_id AND h.released_at IS NULL))
+      FROM control_recipe_execution_link l JOIN control_recipe_revision r ON r.id=l.revision_id JOIN control_recipe c ON c.id=r.control_recipe_id
+     WHERE l.stapregistratie_id=p_reg
+$function$;
+
+-- Reuse the completion proof for job-order progress. Keep the existing status vocabulary
+-- and expose the precise reason and registration separately.
+CREATE OR REPLACE FUNCTION fabriek.control_recipe_execution_state_json(p_batch uuid)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
+    SELECT jsonb_build_object('batch_id',b.id,'batchnummer',b.batchnummer,'batch_status',b.status,'job_order_id',j.id,'job_order_code',j.code,
+        'job_status',j.status,'control_recipe_code',c.code,'revision',r.revision,'revision_id',r.id,'state',control_recipe_state(b.id),
+        'hold',(SELECT jsonb_build_object('id',h.id,'reason',h.reason,'held_at',h.held_at,'held_by_name',g.gebruikersnaam)
+                  FROM batch_execution_hold h JOIN gebruiker g ON g.id=h.held_by WHERE h.batch_id=b.id AND h.released_at IS NULL),
+        'holds',coalesce((SELECT jsonb_agg(jsonb_build_object('id',h.id,'reason',h.reason,'held_at',h.held_at,'held_by_name',g.gebruikersnaam,
+                  'release_reason',h.release_reason,'released_at',h.released_at,'released_by_name',gr.gebruikersnaam) ORDER BY h.held_at)
+                  FROM batch_execution_hold h JOIN gebruiker g ON g.id=h.held_by LEFT JOIN gebruiker gr ON gr.id=h.released_by
+                 WHERE h.batch_id=b.id),'[]'::jsonb),
+        'phases',coalesce((SELECT jsonb_agg(jsonb_build_object('element_code',s.element_code,'element_name',s.element_name,'required',s.required,
+                  'processtap_code',s.processtap_code,'processtap_naam',s.processtap_naam,
+                  'execution_level',s.execution_level,
+                  'snapshot_id',s.id,'occurrence_id',s.procedural_element_id,
+                  'route_position',p.route_position,'progress_state',p.state,'last_registration_id',p.last_registration_id,'last_attempt',p.last_attempt,
+                  'status',CASE WHEN s.processtap_id IS NULL THEN 'not_bound'
+                    WHEN p.state IN ('running','done') THEN p.state
+                    ELSE 'open' END,
+                  'blocked_equipment',(SELECT jsonb_agg(DISTINCT e.equipment_code) FROM control_recipe_equipment_for_scope(r.id,control_recipe_occurrence_scope(s.id)) e
+                                        WHERE s.processtap_id IS NOT NULL AND e.status='blocked'))
+                  ORDER BY p.route_position NULLS LAST,s.processtap_code NULLS LAST,s.element_code) FROM control_recipe_step s
+                  LEFT JOIN control_recipe_occurrence_progress(b.id,r.id) p ON p.snapshot_id=s.id
+                  WHERE s.revision_id=r.id),'[]'::jsonb))
+      FROM control_recipe c JOIN batch b ON b.id=c.batch_id JOIN job_order j ON j.id=c.job_order_id
+      JOIN control_recipe_revision r ON r.id=control_recipe_current_revision(c.batch_id)
+     WHERE c.batch_id=p_batch
+$function$;
+
+-- The passport carries the exact registration of each original or corrected value.
+SET search_path = fabriek, pg_catalog;
+
+CREATE OR REPLACE VIEW fabriek.lotpaspoort AS
+SELECT l.lotnummer,
+       coalesce(b.batchnummer, l.lotnummer)  AS batch_of_lot,
+       s.code      AS stap,
+       s.volgorde,
+       r.poging,
+       r.herbewerking_start,
+       r.reden     AS herbewerking_reden,
+       v.code      AS veld,
+       v.naam      AS veldnaam,
+       v.eenheid,
+       w.setting,
+       w.gemeten,
+       w.grens_min, w.grens_max, w.tolerantie, w.tolerantie_soort,
+       w.markering,
+       (w.vervangt_waarde_id IS NOT NULL) AS gecorrigeerd,
+       o.naam      AS operator,
+       p.naam      AS pc,
+       r.afgerond_op,
+       v.decimalen,   -- sinds migratie 0015
+       (r.nageleverd_door IS NOT NULL) AS nageleverd,
+       r.id AS registration_id
+FROM lot l
+JOIN stapregistratie r
+  ON r.lot_id = l.id
+  OR r.batch_id IN (SELECT id FROM batch WHERE lot_id = l.id)
+LEFT JOIN batch b ON b.id = r.batch_id
+JOIN processtap s ON s.id = r.processtap_id
+JOIN waarde_actueel w ON w.stapregistratie_id = r.id
+JOIN veld v ON v.id = w.veld_id
+JOIN operator o ON o.id = r.operator_id
+JOIN pc p ON p.id = r.pc_id;
+
+-- A paper entry preserves the original operator as historical evidence. The
+-- authenticated transcriber remains responsible for authorization and audit.
+CREATE OR REPLACE FUNCTION fabriek.lever_stap_na(p_stapcode text, p_nummer text, p_batches text[], p_pc uuid, p_operator uuid, p_begin timestamp with time zone, p_eind timestamp with time zone, p_reden text, p_gebruiker uuid, p_waarden jsonb, p_grondstoffen jsonb)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SET search_path TO 'pg_catalog', 'fabriek', 'public', 'pg_temp'
+AS $function$
+DECLARE
+    v_reden  text := nullif(btrim(p_reden), '');
+    v_stap   processtap%ROWTYPE;
+    v_batch  uuid;
+    paper_revision uuid;
+    paper_snapshot uuid;
+    paper_occurrence uuid;
+    paper_attempt integer;
+    paper_level text;
+    v_lot    uuid;
+    v_ids    uuid[];
+    v_vorige timestamptz;
+    v_reg    uuid;
+    v_oud    text := current_setting('fabriek.moment', true);
+    v_w      jsonb;
+    v_veld   uuid;
+    v_gs     uuid;
+    v_products uuid[];
+    v_product uuid;
+BEGIN
+    IF v_reden IS NULL THEN
+        RAISE EXCEPTION 'Geef een reden voor het nainvoeren';
+    END IF;
+    IF p_begin IS NULL OR p_eind IS NULL OR p_eind <= p_begin THEN
+        RAISE EXCEPTION 'Het einde moet na het begin liggen';
+    END IF;
+    IF p_eind > clock_timestamp() THEN
+        RAISE EXCEPTION 'Het einde ligt in de toekomst';
+    END IF;
+    IF p_begin < clock_timestamp() - interval '7 days' THEN
+        RAISE EXCEPTION 'Nainvoeren kan tot 7 dagen terug';
+    END IF;
+    SELECT * INTO v_stap FROM processtap WHERE code = p_stapcode AND actief;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Onbekende stap %', p_stapcode; END IF;
+    IF v_stap.soort = 'keuring' THEN
+        RAISE EXCEPTION 'Stap % is een keuring; die doet Kwaliteit in het invoerscherm', p_stapcode;
+    END IF;
+
+    IF v_stap.is_lot_stap THEN
+        SELECT array_agg(b.id), max((SELECT max(r.afgerond_op) FROM stapregistratie r WHERE r.batch_id = b.id))
+          INTO v_ids, v_vorige
+          FROM batch b WHERE b.batchnummer = ANY(p_batches);
+        IF coalesce(cardinality(v_ids), 0) <> coalesce(cardinality(p_batches), 0) THEN
+            RAISE EXCEPTION 'Onbekend batchnummer: %',
+                (SELECT string_agg(x, ', ') FROM unnest(p_batches) x WHERE NOT EXISTS (SELECT 1 FROM batch WHERE batchnummer = x));
+        END IF;
+    ELSIF v_stap.niveau = 'batch' THEN
+        SELECT id INTO v_batch FROM batch WHERE batchnummer = p_nummer;
+        IF NOT FOUND THEN RAISE EXCEPTION 'Onbekend batchnummer %', p_nummer; END IF;
+        SELECT max(afgerond_op) INTO v_vorige FROM stapregistratie WHERE batch_id = v_batch;
+    ELSE
+        SELECT id INTO v_lot FROM lot WHERE lotnummer = p_nummer;
+        IF NOT FOUND THEN RAISE EXCEPTION 'Onbekend lotnummer %', p_nummer; END IF;
+        SELECT max(r.afgerond_op) INTO v_vorige FROM stapregistratie r
+         WHERE r.lot_id = v_lot OR r.batch_id IN (SELECT b.id FROM batch b WHERE b.lot_id = v_lot);
+    END IF;
+    IF v_vorige IS NOT NULL AND p_begin < v_vorige THEN
+        RAISE EXCEPTION 'Het begin ligt vóór het einde van de vorige stap (%)', to_char(v_vorige, 'DD-MM-YYYY HH24:MI');
+    END IF;
+
+    -- Ook het eigenaarspad controleert de inhoudelijke MES-bevoegdheden.
+    -- De oorspronkelijke operator is een historische verklaring, niet de actor.
+    IF v_stap.is_lot_stap THEN
+        SELECT array_agg(product_id) INTO v_products FROM batch WHERE id=ANY(v_ids);
+    ELSIF v_batch IS NOT NULL THEN
+        SELECT ARRAY[product_id] INTO v_products FROM batch WHERE id=v_batch;
+    ELSE
+        SELECT array_agg(product_id) INTO v_products FROM batch WHERE lot_id=v_lot;
+    END IF;
+    IF coalesce(cardinality(v_products),0)=0 THEN
+        RAISE EXCEPTION 'Geen batches voor papieren nalevering';
+    END IF;
+    FOREACH v_product IN ARRAY v_products LOOP
+        IF NOT authorization_permits(p_gebruiker,'execution.correct',NULL,v_product,NULL)
+           OR NOT authorization_permits(p_gebruiker,'execution.start',NULL,v_product,NULL)
+           OR NOT authorization_permits(p_gebruiker,'execution.record',NULL,v_product,NULL)
+           OR NOT authorization_permits(p_gebruiker,'execution.complete',NULL,v_product,NULL)
+           OR (v_stap.is_lot_stap AND NOT authorization_permits(p_gebruiker,'execution.lot.create',NULL,v_product,NULL)) THEN
+            RAISE EXCEPTION 'Geen actuele MES-bevoegdheid voor papieren nalevering' USING ERRCODE='42501';
+        END IF;
+    END LOOP;
+    IF EXISTS (SELECT 1 FROM jsonb_array_elements(coalesce(p_waarden,'[]'::jsonb)) w
+        JOIN veld f ON f.processtap_id=v_stap.id AND f.code=w->>'veldcode'
+        WHERE f.gemeten_door='kwaliteit') THEN
+        RAISE EXCEPTION 'Kwaliteitsmetingen niet via papieren productienalevering';
+    END IF;
+
+    -- Starten met de tijd van het papier (zie apparaat_moment).
+    PERFORM set_config('fabriek.moment', p_begin::text, true);
+    IF v_stap.is_lot_stap THEN
+        v_lot := maak_lot(p_nummer, v_ids, p_pc, p_operator, NULL, NULL, 'Nageleverd van papier: ' || v_reden);
+        UPDATE lot SET aangemaakt_op = p_begin WHERE id = v_lot;
+        SELECT id INTO v_reg FROM stapregistratie WHERE lot_id = v_lot AND processtap_id = v_stap.id;
+    ELSE
+        IF v_batch IS NOT NULL AND batch_has_control_recipe(v_batch) THEN
+            PERFORM 1 FROM batch WHERE id=v_batch FOR UPDATE;
+            PERFORM 1 FROM job_order WHERE batch_id=v_batch FOR UPDATE;
+            PERFORM 1 FROM control_recipe WHERE batch_id=v_batch FOR UPDATE;
+            paper_revision := control_recipe_current_revision(v_batch);
+            IF control_recipe_repeats_step(paper_revision) THEN
+                RAISE EXCEPTION 'Herhaalde staptoepassingen zijn nog niet vrijgegeven' USING ERRCODE='55000';
+            END IF;
+            SELECT s.id,s.procedural_element_id,s.execution_level INTO paper_snapshot,paper_occurrence,paper_level
+              FROM control_recipe_step s WHERE s.revision_id=paper_revision
+               AND s.processtap_id=v_stap.id;
+            IF paper_snapshot IS NULL OR paper_occurrence IS NULL OR paper_level='lot' THEN
+                RAISE EXCEPTION 'Geen eenduidige batchtoepassing voor papieren nalevering' USING ERRCODE='23514';
+            END IF;
+            IF paper_level IS NULL THEN
+                -- Historical bindings recorded no level. Keep their compatibility path.
+                v_reg := start_stap(p_stapcode, v_batch, v_lot, p_pc, p_operator);
+            ELSE
+                paper_attempt := control_recipe_occurrence_start_selection(v_batch,paper_revision,paper_snapshot);
+                v_reg := start_stap_registreer(v_stap.id,v_batch,NULL,p_pc,p_operator,NULL,paper_attempt,paper_snapshot,paper_occurrence);
+            END IF;
+        ELSE
+            v_reg := start_stap(p_stapcode, v_batch, v_lot, p_pc, p_operator);
+        END IF;
+    END IF;
+    UPDATE stapregistratie SET nageleverd_door = p_gebruiker, nageleverd_reden = v_reden, nageleverd_op = clock_timestamp()
+     WHERE id = v_reg;
+
+    -- Waarden, grondstoffen en afronden met het einde van het papier.
+    PERFORM set_config('fabriek.moment', p_eind::text, true);
+    FOR v_w IN SELECT * FROM jsonb_array_elements(coalesce(p_waarden, '[]'::jsonb)) LOOP
+        SELECT id INTO v_veld FROM veld WHERE processtap_id = v_stap.id AND code = v_w ->> 'veldcode' AND actief;
+        IF NOT FOUND THEN RAISE EXCEPTION 'Veld % hoort niet bij stap %', v_w ->> 'veldcode', p_stapcode; END IF;
+        INSERT INTO waarde (stapregistratie_id, veld_id, setting, gemeten, ingevoerd_door)
+        VALUES (v_reg, v_veld, (v_w ->> 'setting')::numeric, (v_w ->> 'gemeten')::numeric, p_operator);
+    END LOOP;
+    FOR v_w IN SELECT * FROM jsonb_array_elements(coalesce(p_grondstoffen, '[]'::jsonb)) LOOP
+        SELECT id INTO v_gs FROM grondstof WHERE code = v_w ->> 'code';
+        IF NOT FOUND THEN RAISE EXCEPTION 'Onbekende grondstof %', v_w ->> 'code'; END IF;
+        INSERT INTO grondstof_gebruik (stapregistratie_id, grondstof_id, partij, hoeveelheid, ingevoerd_door)
+        VALUES (v_reg, v_gs, v_w ->> 'partij', (v_w ->> 'hoeveelheid')::numeric, p_operator);
+    END LOOP;
+    PERFORM rond_stap_af(v_reg, p_operator, p_pc);
+
+    INSERT INTO config_log (tabel, record_id, actie, nieuw)
+    VALUES ('nalevering', v_reg, 'INSERT', jsonb_build_object(
+        'stap', p_stapcode, 'nummer', p_nummer, 'batches', p_batches, 'begin', p_begin, 'eind', p_eind, 'reden', v_reden,
+        'operator', (SELECT naam FROM operator WHERE id = p_operator), 'pc', (SELECT naam FROM pc WHERE id = p_pc)));
+    PERFORM set_config('fabriek.moment', coalesce(v_oud, ''), true);
+    RETURN v_reg;
+END $function$;
+
+-- Internal occurrence-bound rework. Runtime release and package gates stay in force.
+SET search_path = fabriek, public;
+
+CREATE TABLE rework_order_application (
+    order_id uuid PRIMARY KEY REFERENCES herbewerking(id),
+    requested_snapshot_id uuid NOT NULL REFERENCES control_recipe_step(id),
+    source_registration_id uuid NOT NULL REFERENCES stapregistratie(id)
+);
+COMMENT ON TABLE rework_order_application IS
+    'Immutable order evidence for rework of an exact batch occurrence. Older orders have no inferred identity.';
+CREATE TRIGGER rework_order_application_immutable BEFORE UPDATE OR DELETE ON rework_order_application
+FOR EACH ROW EXECUTE FUNCTION control_recipe_immutable();
+
+CREATE FUNCTION control_recipe_occurrence_rework_order(
+    batch_id uuid, revision_id uuid, snapshot_id uuid, registration_id uuid, reason text, request_id uuid DEFAULT NULL
+) RETURNS uuid LANGUAGE plpgsql SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE
+    actor uuid := execution_transaction_actor();
+    target_batch batch%ROWTYPE;
+    target_step control_recipe_step%ROWTYPE;
+    order_id uuid;
+BEGIN
+    IF nullif(btrim(reason),'') IS NULL OR char_length(btrim(reason)) > 500 THEN
+        RAISE EXCEPTION 'Geef de reden van de herbewerking' USING ERRCODE='22023';
+    END IF;
+    SELECT * INTO target_batch FROM batch b WHERE b.id=batch_id FOR UPDATE;
+    IF NOT FOUND OR NOT rework_order_permission(actor,target_batch.id,NULL) THEN
+        RAISE EXCEPTION 'Geen actuele MES-herbewerkingsbevoegdheid' USING ERRCODE='42501';
+    END IF;
+    PERFORM 1 FROM job_order j WHERE j.batch_id=target_batch.id FOR UPDATE;
+    PERFORM 1 FROM control_recipe c WHERE c.batch_id=target_batch.id FOR UPDATE;
+    IF target_batch.status <> 'in_productie' THEN
+        RAISE EXCEPTION 'Batch staat niet in productie; herwerk vereist een geldige uitvoeringsstatus' USING ERRCODE='55000';
+    END IF;
+    IF revision_id IS NULL OR revision_id IS DISTINCT FROM control_recipe_current_revision(target_batch.id) THEN
+        RAISE EXCEPTION 'Control Recipe-revisie is ondertussen gewijzigd' USING ERRCODE='40001';
+    END IF;
+    SELECT * INTO target_step FROM control_recipe_step s WHERE s.id=snapshot_id
+      AND s.revision_id=control_recipe_occurrence_rework_order.revision_id AND s.execution_level='batch';
+    IF NOT FOUND OR NOT EXISTS (
+        SELECT 1 FROM control_recipe_occurrence_progress(target_batch.id,revision_id) p
+         WHERE p.snapshot_id=target_step.id AND p.last_registration_id=registration_id AND p.state='done'
+    ) THEN
+        RAISE EXCEPTION 'Herbewerking vereist de laatst geldig afgeronde poging van deze batchtoepassing' USING ERRCODE='23514';
+    END IF;
+    INSERT INTO herbewerking(id,batch_id,processtap_id,reden,aangemaakt_door)
+    VALUES (coalesce(request_id,gen_random_uuid()),target_batch.id,target_step.processtap_id,btrim(reason),actor) RETURNING id INTO order_id;
+    INSERT INTO rework_order_application VALUES (order_id,target_step.id,registration_id);
+    RETURN order_id;
+END $$;
+
+REVOKE ALL ON rework_order_application FROM PUBLIC;
+REVOKE ALL ON FUNCTION control_recipe_occurrence_rework_order(uuid,uuid,uuid,uuid,text,uuid) FROM PUBLIC;
+
+DO $rework$
+DECLARE definition text; updated text; change record;
+BEGIN
+    definition := pg_get_functiondef('fabriek.controleer_stapregistratie()'::regprocedure);
+    FOR change IN SELECT * FROM (VALUES
+        ($old$    IF v_repeated AND (FOUND OR NEW.herbewerking_start OR NEW.poging>1) THEN
+        RAISE EXCEPTION 'Herbewerking van herhaalde staptoepassingen is nog niet ondersteund' USING ERRCODE='55000';
+    END IF;
+    IF FOUND THEN$old$,
+         $new$    IF FOUND THEN
+        IF (v_repeated OR EXISTS (SELECT 1 FROM rework_order_application x WHERE x.order_id=v_opdracht.id))
+           AND NOT EXISTS (
+               SELECT 1 FROM rework_order_application x
+               JOIN control_recipe_occurrence_progress(NEW.batch_id,v_revision) p ON p.snapshot_id=x.requested_snapshot_id
+               WHERE x.order_id=v_opdracht.id AND p.snapshot_id=NEW.control_recipe_step_id
+                 AND p.last_registration_id=x.source_registration_id AND p.state='done'
+           ) THEN
+            RAISE EXCEPTION 'Herbewerkingsopdracht past niet bij de huidige batchtoepassing en poging' USING ERRCODE='55000';
+        END IF;$new$),
+        ($old$    -- Wacht de batch of het lot op Kwaliteit,$old$,
+         $new$    IF v_repeated AND (
+        (NEW.herbewerking_start AND NOT EXISTS (
+            SELECT 1 FROM herbewerking h JOIN rework_order_application x ON x.order_id=h.id
+             WHERE h.batch_id=NEW.batch_id AND h.status='open' AND x.requested_snapshot_id=NEW.control_recipe_step_id
+        )) OR
+        (NOT NEW.herbewerking_start AND NEW.poging>1 AND NOT EXISTS (
+            SELECT 1 FROM control_recipe_occurrence_progress(NEW.batch_id,v_revision) p
+             WHERE p.snapshot_id=NEW.control_recipe_step_id AND p.state='rework_invalidated'
+        ))
+    ) THEN
+        RAISE EXCEPTION 'Herbewerking van herhaalde staptoepassingen vereist een geldige toepassingsopdracht of ongeldige voortgang' USING ERRCODE='55000';
+    END IF;
+
+    -- Wacht de batch of het lot op Kwaliteit,$new$),
+        ($old$IF v_previous_snapshot IS NOT NULL AND NOT control_recipe_occurrence_done(NEW.batch_id,v_previous_snapshot) THEN$old$,
+         $new$IF v_previous_snapshot IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM control_recipe_occurrence_progress(NEW.batch_id,v_revision) p
+             WHERE p.snapshot_id=v_previous_snapshot AND p.state='done'
+        ) THEN$new$)
+    ) AS edits(anchor,replacement) LOOP
+        updated := replace(definition,change.anchor,change.replacement);
+        IF updated=definition THEN RAISE EXCEPTION '0210: expected rework anchor is missing'; END IF;
+        definition := updated;
+    END LOOP;
+    EXECUTE definition;
+END $rework$;
+
+CREATE FUNCTION rework_application_choices(batch_number text)
+RETURNS TABLE(step_code text, application jsonb)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    SELECT s.processtap_code,
+           CASE WHEN p.state='done' AND NOT control_recipe_repeats_step(r.id) AND b.status='in_productie' THEN
+               jsonb_build_object('revision_id',r.id,'snapshot_id',s.id,'registration_id',p.last_registration_id)
+           END
+      FROM batch b JOIN control_recipe_revision r ON r.id=control_recipe_current_revision(b.id)
+      JOIN control_recipe_step s ON s.revision_id=r.id AND s.execution_level='batch'
+      LEFT JOIN control_recipe_occurrence_progress(b.id,r.id) p ON p.snapshot_id=s.id
+     WHERE b.batchnummer=batch_number AND b.status='in_productie' AND rework_order_permission(execution_transaction_actor(),b.id,NULL)
+$$;
+
+CREATE FUNCTION occurrence_rework_order_confirmed(
+    batch_number text, step_code text, revision_id uuid, snapshot_id uuid, registration_id uuid,
+    reason text, request_id uuid, password text
+) RETURNS TABLE(status text, order_id uuid)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE
+    actor uuid := execution_transaction_actor();
+    target_id uuid;
+    auth text;
+BEGIN
+    SELECT id INTO target_id FROM batch WHERE batchnummer=batch_number FOR UPDATE;
+    IF NOT FOUND OR NOT rework_order_permission(actor,target_id,NULL) THEN
+        RETURN QUERY SELECT 'denied'::text,NULL::uuid;
+        RETURN;
+    END IF;
+    PERFORM 1 FROM job_order j WHERE j.batch_id=target_id FOR UPDATE;
+    PERFORM 1 FROM control_recipe c WHERE c.batch_id=target_id FOR UPDATE;
+    IF control_recipe_repeats_step(control_recipe_current_revision(target_id)) THEN
+        RAISE EXCEPTION 'Herhaalde staptoepassingen zijn nog niet vrijgegeven' USING ERRCODE='55000';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM control_recipe_step s WHERE s.id=snapshot_id AND s.processtap_code=step_code) THEN
+        RAISE EXCEPTION 'Processtapcode past niet bij geselecteerde recepttoepassing' USING ERRCODE='23514';
+    END IF;
+    auth := work_release_authenticate(actor,password);
+    IF auth <> 'ok' THEN
+        RETURN QUERY SELECT auth,NULL::uuid;
+        RETURN;
+    END IF;
+    RETURN QUERY SELECT 'created'::text,control_recipe_occurrence_rework_order(
+        target_id,revision_id,snapshot_id,registration_id,reason,request_id);
+END $$;
+
+REVOKE ALL ON FUNCTION rework_application_choices(text),
+    occurrence_rework_order_confirmed(text,text,uuid,uuid,uuid,text,uuid,text) FROM PUBLIC;
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname='mes_app') THEN
+        GRANT EXECUTE ON FUNCTION rework_application_choices(text),
+            occurrence_rework_order_confirmed(text,text,uuid,uuid,uuid,text,uuid,text) TO mes_app;
+    END IF;
+END $$;
+
+-- Historical bindings did not record execution level. Preserve visible
+-- progress only when the immutable registration link proves the occurrence.
+CREATE OR REPLACE FUNCTION fabriek.control_recipe_execution_state_json(p_batch uuid)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
+    SELECT jsonb_build_object('batch_id',b.id,'batchnummer',b.batchnummer,'batch_status',b.status,'job_order_id',j.id,'job_order_code',j.code,
+        'job_status',j.status,'control_recipe_code',c.code,'revision',r.revision,'revision_id',r.id,'state',control_recipe_state(b.id),
+        'hold',(SELECT jsonb_build_object('id',h.id,'reason',h.reason,'held_at',h.held_at,'held_by_name',g.gebruikersnaam)
+                  FROM batch_execution_hold h JOIN gebruiker g ON g.id=h.held_by WHERE h.batch_id=b.id AND h.released_at IS NULL),
+        'holds',coalesce((SELECT jsonb_agg(jsonb_build_object('id',h.id,'reason',h.reason,'held_at',h.held_at,'held_by_name',g.gebruikersnaam,
+                  'release_reason',h.release_reason,'released_at',h.released_at,'released_by_name',gr.gebruikersnaam) ORDER BY h.held_at)
+                  FROM batch_execution_hold h JOIN gebruiker g ON g.id=h.held_by LEFT JOIN gebruiker gr ON gr.id=h.released_by
+                 WHERE h.batch_id=b.id),'[]'::jsonb),
+        'phases',coalesce((SELECT jsonb_agg(jsonb_build_object('element_code',s.element_code,'element_name',s.element_name,'required',s.required,
+                  'processtap_code',s.processtap_code,'processtap_naam',s.processtap_naam,
+                  'execution_level',s.execution_level,
+                  'snapshot_id',s.id,'occurrence_id',s.procedural_element_id,
+                  'route_position',p.route_position,'progress_state',coalesce(p.state,h.state),
+                  'last_registration_id',coalesce(p.last_registration_id,h.registration_id),
+                  'last_attempt',coalesce(p.last_attempt,h.poging),
+                  'status',CASE WHEN s.processtap_id IS NULL THEN 'not_bound'
+                    WHEN coalesce(p.state,h.state) IN ('running','done') THEN coalesce(p.state,h.state)
+                    ELSE 'open' END,
+                  'blocked_equipment',(SELECT jsonb_agg(DISTINCT e.equipment_code) FROM control_recipe_equipment_for_scope(r.id,control_recipe_occurrence_scope(s.id)) e
+                                        WHERE s.processtap_id IS NOT NULL AND e.status='blocked'))
+                  ORDER BY p.route_position NULLS LAST,s.processtap_code NULLS LAST,s.element_code) FROM control_recipe_step s
+                  LEFT JOIN control_recipe_occurrence_progress(b.id,r.id) p ON p.snapshot_id=s.id
+                  LEFT JOIN LATERAL (
+                      SELECT a.registration_id,a.poging,
+                             CASE WHEN a.status='open' THEN 'running'
+                                  WHEN a.status<>'afgerond' THEN 'not_completed'
+                                  WHEN k.status IS NOT NULL AND k.status<>'vrijgegeven' THEN 'quality_blocked'
+                                  ELSE 'done' END AS state
+                        FROM control_recipe_registration_attempt a
+                        LEFT JOIN keuring k ON k.stapregistratie_id=a.registration_id
+                       WHERE s.execution_level IS NULL AND NOT control_recipe_repeats_step(r.id)
+                         AND a.batch_id=b.id AND a.procedural_element_id=s.procedural_element_id
+                       ORDER BY a.poging DESC,a.registration_id LIMIT 1
+                  ) h ON true
+                  WHERE s.revision_id=r.id),'[]'::jsonb))
+      FROM control_recipe c JOIN batch b ON b.id=c.batch_id JOIN job_order j ON j.id=c.job_order_id
+      JOIN control_recipe_revision r ON r.id=control_recipe_current_revision(c.batch_id)
+     WHERE c.batch_id=p_batch
+$function$;
+
+-- WP5.3: an existing Lot-Control Recipe is the route source after formation.
+SET search_path=fabriek,public;
+
+CREATE FUNCTION lot_execution_route(lot_id uuid)
+RETURNS TABLE(processtap_id uuid, plek integer)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    WITH frozen AS (
+        SELECT s.id, item.position::integer
+          FROM lot_control_recipe x
+          CROSS JOIN LATERAL jsonb_array_elements_text(x.lot_route) WITH ORDINALITY AS item(code,position)
+          LEFT JOIN processtap s ON s.code=item.code
+         WHERE x.lot_id=lot_execution_route.lot_id
+    )
+    SELECT f.id,f.position FROM frozen f
+     WHERE (SELECT count(*)=count(DISTINCT id) FROM frozen)
+    UNION ALL
+    SELECT r.processtap_id,r.plek
+      FROM lot l CROSS JOIN LATERAL route(lot_product(l.id)) r
+      JOIN processtap s ON s.id=r.processtap_id AND s.niveau='lot'
+     WHERE l.id=lot_execution_route.lot_id AND NOT EXISTS (
+         SELECT 1 FROM lot_control_recipe x WHERE x.lot_id=l.id
+     )
+$$;
+
+CREATE FUNCTION lot_execution_previous(lot_id uuid, step_id uuid)
+RETURNS uuid LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    WITH execution_route AS (SELECT * FROM lot_execution_route(lot_id))
+    SELECT previous.processtap_id
+      FROM execution_route previous CROSS JOIN execution_route current_step
+     WHERE current_step.processtap_id=step_id AND previous.plek<current_step.plek
+     ORDER BY previous.plek DESC LIMIT 1
+$$;
+
+CREATE FUNCTION lot_execution_last(lot_id uuid)
+RETURNS uuid LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    SELECT r.processtap_id FROM lot_execution_route(lot_id) r ORDER BY r.plek DESC LIMIT 1
+$$;
+
+REVOKE ALL ON FUNCTION lot_execution_route(uuid),lot_execution_previous(uuid,uuid),lot_execution_last(uuid) FROM PUBLIC;
+
+DO $lot_route$
+DECLARE edit record; definition text; updated text;
+BEGIN
+    FOR edit IN SELECT * FROM (VALUES
+        ('controleer_stapregistratie()', 'ELSE in_route(v_product, v_stap.id) END)',
+            'ELSE EXISTS (SELECT 1 FROM lot_execution_route(NEW.lot_id) r WHERE r.processtap_id=v_stap.id) END)'),
+        ('controleer_stapregistratie()', 'ELSE route_vorige(v_product, v_stap.id) END;',
+            'ELSE lot_execution_previous(NEW.lot_id, v_stap.id) END;'),
+        ('werkvoorraad(text)', 'route_vorige(lot_product(l.id), v_stap.id)',
+            'lot_execution_previous(l.id, v_stap.id)'),
+        ('werk_lotstatus_bij()', 'route_laatste(lot_product(NEW.lot_id), ''lot'')',
+            'lot_execution_last(NEW.lot_id)'),
+        ('beslis_keuring(uuid,text,text,uuid,text)', 'route_laatste(lot_product(v_reg.lot_id), ''lot'')',
+            'lot_execution_last(v_reg.lot_id)'),
+        ('maak_herbewerking(text,text,text,uuid,uuid)', 'NOT in_route(lot_product(v_lot.id), v_stap.id)',
+            'NOT EXISTS (SELECT 1 FROM lot_execution_route(v_lot.id) r WHERE r.processtap_id=v_stap.id)')
+    ) AS edits(signature,anchor,replacement) LOOP
+        definition := pg_get_functiondef(('fabriek.'||edit.signature)::regprocedure);
+        updated := replace(definition,edit.anchor,edit.replacement);
+        IF updated=definition THEN RAISE EXCEPTION 'Frozen lot route: expected anchor missing in %', edit.signature; END IF;
+        EXECUTE updated;
+    END LOOP;
+END $lot_route$;
+
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname='mes_app') THEN
+        GRANT EXECUTE ON FUNCTION lot_execution_route(uuid),lot_execution_previous(uuid,uuid) TO mes_app;
+    END IF;
+END $$;
+
+-- WP5.3: preview and formation use the same completed jobs and exact recipe evidence.
+SET search_path=fabriek,public;
+
+CREATE FUNCTION work_request_lot_batch_evidence(request_id uuid)
+RETURNS TABLE(batch_id uuid, batch_number text, batch_status text, job_code text, job_status text,
+              sequence_no integer, control_code text, revision integer, revision_id uuid, recipe_version_id uuid,
+              recipe_release_id uuid, ready boolean)
+LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    SELECT b.id,b.batchnummer,b.status,j.code,j.status,j.sequence,c.code,r.revision,r.id,r.recipe_version_id,r.recipe_release_id,
+           CASE WHEN j.status='completed' AND b.status='in_productie' AND b.lot_id IS NULL
+                     AND b.product_id=o.product_id AND release.id IS NOT NULL
+                THEN batch_klaar_voor_lot(b.id) ELSE false END
+      FROM work_request w JOIN production_order o ON o.id=w.production_order_id
+      JOIN job_order j ON j.work_request_id=w.id AND j.status<>'cancelled'
+      LEFT JOIN batch b ON b.id=j.batch_id
+      LEFT JOIN control_recipe c ON c.batch_id=b.id AND c.job_order_id=j.id
+      LEFT JOIN control_recipe_revision r ON r.id=control_recipe_current_revision(c.batch_id) AND r.control_recipe_id=c.id
+      LEFT JOIN recipe_release release ON release.id=j.recipe_release_id AND release.id=r.recipe_release_id
+                                     AND release.recipe_version_id=r.recipe_version_id
+     WHERE w.id=request_id
+$$;
+
+REVOKE ALL ON FUNCTION work_request_lot_batch_evidence(uuid) FROM PUBLIC;
+
+CREATE OR REPLACE FUNCTION work_request_lot_preview(p_wr uuid) RETURNS jsonb
+LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    WITH evidence AS MATERIALIZED (SELECT * FROM work_request_lot_batch_evidence(p_wr))
+    SELECT jsonb_build_object('work_request_id',w.id,'code',w.code,'product',p.code,
+        'nominal_batch_count',w.nominal_batch_count,'status',w.status,
+        'approval_required',coalesce(lr.deviation_approval_required,false),
+        'batches',coalesce((SELECT jsonb_agg(jsonb_build_object('batchnummer',e.batch_number,'job_order_code',e.job_code,
+                    'job_status',e.job_status,'batch_status',e.batch_status,'ready',e.ready) ORDER BY e.sequence_no) FROM evidence e),'[]'::jsonb),
+        'blockers',to_jsonb(array_remove(ARRAY[
+            CASE WHEN w.status<>'planned' THEN 'not_open' END,
+            CASE WHEN EXISTS (SELECT 1 FROM evidence e WHERE e.job_status IN ('planned','dispatched','in_execution')) THEN 'job_orders_open' END,
+            CASE WHEN NOT EXISTS (SELECT 1 FROM evidence e WHERE e.ready) THEN 'no_completed_batch' END,
+            CASE WHEN EXISTS (SELECT 1 FROM evidence e WHERE e.job_status='completed'
+                               AND e.batch_status IS DISTINCT FROM 'afgekeurd' AND NOT e.ready) THEN 'batch_not_ready' END
+        ],NULL)))
+      FROM work_request w JOIN production_order o ON o.id=w.production_order_id JOIN product p ON p.id=o.product_id
+      LEFT JOIN recipe_release rr ON rr.id=w.norm_recipe_release_id
+      LEFT JOIN recipe_lot_rule lr ON lr.recipe_version_id=rr.recipe_version_id
+     WHERE w.id=p_wr
+$$;
+
+DO $formation$
+DECLARE edit record; definition text; updated text;
+BEGIN
+    definition := pg_get_functiondef('fabriek.work_request_form_lot(uuid,uuid,text,text,text,uuid,uuid,uuid)'::regprocedure);
+    FOR edit IN SELECT * FROM (VALUES
+      ($old$wn integer; vers uuid[];$old$, $new$wn integer; vers uuid[]; batch_composition jsonb;$new$),
+      ($old$    actor:=execution_transaction_actor();$old$,
+       $new$    actor:=execution_transaction_actor();
+    IF current_setting('transaction_isolation') <> 'read committed' THEN
+        RAISE EXCEPTION 'Lotvorming vereist READ COMMITTED' USING ERRCODE='25001';
+    END IF;$new$),
+      ($old$    -- Herhaling (zelfde lot-ID): de vastgelegde uitkomst, zonder nieuwe gegevens.
+    IF EXISTS (SELECT 1 FROM lot_control_recipe x WHERE x.lot_id=p_lot) THEN
+        IF NOT EXISTS (SELECT 1 FROM lot_control_recipe x JOIN lot l ON l.id=x.lot_id WHERE x.lot_id=p_lot AND x.work_request_id=p_wr AND l.lotnummer=p_lotnummer) THEN
+            RAISE EXCEPTION 'Verzoek-ID hoort bij een ander lot' USING ERRCODE='23505';
+        END IF;
+        RETURN jsonb_build_object('status','replayed','lot_id',p_lot);
+    END IF;
+$old$, ''),
+      ($old$    PERFORM 1 FROM job_order WHERE work_request_id=w.id ORDER BY id FOR UPDATE;$old$,
+       $new$    -- Same lock order as work release, completion and rework: batch before job.
+    IF EXISTS (SELECT 1 FROM lot_control_recipe x WHERE x.lot_id=p_lot) THEN
+        IF NOT EXISTS (SELECT 1 FROM lot_control_recipe x JOIN lot l ON l.id=x.lot_id
+                        JOIN stapregistratie r ON r.lot_id=l.id AND r.id=p_registratie AND r.poging=1
+                        JOIN processtap s ON s.id=r.processtap_id AND s.is_lot_stap
+                        WHERE x.lot_id=p_lot AND x.work_request_id=p_wr AND l.lotnummer=p_lotnummer) THEN
+            RAISE EXCEPTION 'Verzoek-ID hoort bij een ander lot of een andere lotregistratie' USING ERRCODE='23505';
+        END IF;
+        RETURN jsonb_build_object('status','replayed','lot_id',p_lot);
+    END IF;
+    PERFORM 1 FROM batch WHERE id IN (SELECT batch_id FROM job_order WHERE work_request_id=w.id) ORDER BY id FOR UPDATE;
+    PERFORM 1 FROM job_order WHERE work_request_id=w.id ORDER BY id FOR UPDATE;$new$),
+      ($old$    SELECT array_agg(b.id ORDER BY j.sequence),array_agg(DISTINCT r.recipe_version_id) INTO ids,vers
+      FROM job_order j JOIN batch b ON b.id=j.batch_id JOIN control_recipe c ON c.batch_id=b.id
+      JOIN control_recipe_revision r ON r.id=control_recipe_current_revision(b.id)
+     WHERE j.work_request_id=w.id AND j.status='completed' AND b.status='in_productie';
+    PERFORM 1 FROM batch WHERE id=ANY(ids) ORDER BY id FOR UPDATE;$old$,
+       $new$    SELECT array_agg(e.batch_id ORDER BY e.sequence_no),array_agg(DISTINCT e.recipe_version_id),
+           jsonb_agg(jsonb_build_object('batchnummer',e.batch_number,'job_order_code',e.job_code,'control_recipe_code',e.control_code,
+               'revision',e.revision,'master_recipe_version_id',e.recipe_version_id,'control_recipe_revision_id',e.revision_id,
+               'recipe_release_id',e.recipe_release_id) ORDER BY e.sequence_no)
+      INTO ids,vers,batch_composition
+      FROM work_request_lot_batch_evidence(w.id) e WHERE e.ready;$new$),
+      ($old$        (SELECT jsonb_agg(jsonb_build_object('batchnummer',b.batchnummer,'job_order_code',j.code,'control_recipe_code',c.code,
+                'revision',r.revision,'master_recipe_version_id',r.recipe_version_id) ORDER BY j.sequence)
+           FROM job_order j JOIN batch b ON b.id=j.batch_id JOIN control_recipe c ON c.batch_id=b.id
+           JOIN control_recipe_revision r ON r.id=control_recipe_current_revision(b.id) WHERE b.id=ANY(ids)),$old$,
+       $new$        batch_composition,$new$)
+    ) AS edits(anchor,replacement) LOOP
+        updated := replace(definition,edit.anchor,edit.replacement);
+        IF updated=definition THEN RAISE EXCEPTION 'Lot formation: expected anchor missing in %', edit.anchor; END IF;
+        definition := updated;
+    END LOOP;
+    EXECUTE definition;
+END $formation$;
+
+-- WP5.3: structural source evidence only; no permission to form a lot.
+-- The released procedure and exact CR snapshot are read separately. No current
+-- product route, inferred execution level, mutable formation flag or fallback.
+SET search_path=fabriek,public;
+
+CREATE FUNCTION lot_procedure_structure(p_release uuid,p_revision uuid)
+RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE version_id uuid; result jsonb;
+BEGIN
+    SELECT rr.recipe_version_id INTO version_id
+      FROM recipe_release rr JOIN master_recipe_version v ON v.id=rr.recipe_version_id
+      WHERE rr.id=p_release AND v.master_recipe_id=rr.master_recipe_id;
+    IF version_id IS NULL OR (p_revision IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM control_recipe_revision r
+        WHERE r.id=p_revision AND r.recipe_release_id=p_release AND r.recipe_version_id=version_id
+    )) THEN
+        RETURN jsonb_build_object('scope','structure_only','release_id',p_release,'revision_id',p_revision,
+               'lot_steps','[]'::jsonb,'structure','[]'::jsonb,'blockers',jsonb_build_array('invalid_source'));
+    END IF;
+    WITH RECURSIVE tree AS (
+        SELECT e.id,e.kind,e.code,e.name,e.required,ARRAY[e.position] AS positions,
+               jsonb_build_array(jsonb_build_object('kind',e.kind,'code',e.code,'position',e.position,'required',e.required)) AS path
+          FROM recipe_procedural_element e WHERE e.recipe_version_id=version_id AND e.parent_id IS NULL
+        UNION ALL
+        SELECT e.id,e.kind,e.code,e.name,e.required,t.positions||e.position,
+               t.path||jsonb_build_array(jsonb_build_object('kind',e.kind,'code',e.code,'position',e.position,'required',e.required))
+          FROM recipe_procedural_element e JOIN tree t ON t.id=e.parent_id
+         WHERE e.recipe_version_id=version_id
+    ), phases AS (
+        SELECT t.id AS occurrence_id,t.code,t.required,t.positions,t.path,
+               CASE WHEN p_revision IS NULL THEN b.id ELSE s.id END AS source_step_id,
+               CASE WHEN p_revision IS NULL THEN b.processtap_id ELSE s.processtap_id END AS step_id,
+               CASE WHEN p_revision IS NULL THEN b.processtap_code ELSE s.processtap_code END AS step_code,
+               CASE WHEN p_revision IS NULL THEN b.execution_level ELSE s.execution_level END AS execution_level,
+               p_revision IS NOT NULL AND (
+                   s.id IS NULL OR
+                   (s.element_code,s.element_name,s.required,s.processtap_id,s.processtap_code,s.execution_level)
+                   IS DISTINCT FROM (t.code,t.name,t.required,b.processtap_id,b.processtap_code,b.execution_level)
+               ) AS snapshot_mismatch
+          FROM tree t LEFT JOIN recipe_step_binding b ON b.recipe_version_id=version_id AND b.procedural_element_id=t.id
+          LEFT JOIN control_recipe_step s ON s.revision_id=p_revision AND s.procedural_element_id=t.id
+         WHERE t.kind='phase'
+    ), lot_steps AS (
+        SELECT p.*,jsonb_build_object('path',p.path,'step_id',p.step_id,'step_code',p.step_code,'required',p.required) AS semantic
+          FROM phases p WHERE p.execution_level='lot'
+    ), findings AS (
+        SELECT 'incomplete_procedure_tree' AS code WHERE
+            (SELECT count(*) FROM tree)<>(SELECT count(*) FROM recipe_procedural_element e WHERE e.recipe_version_id=version_id)
+        UNION ALL SELECT 'unbound_phase' WHERE EXISTS (SELECT 1 FROM phases WHERE step_id IS NULL OR source_step_id IS NULL)
+        UNION ALL SELECT 'unknown_execution_level' WHERE EXISTS (SELECT 1 FROM phases WHERE step_id IS NOT NULL AND execution_level IS NULL)
+        UNION ALL SELECT 'snapshot_structure_mismatch' WHERE EXISTS (SELECT 1 FROM phases WHERE snapshot_mismatch)
+            OR (p_revision IS NOT NULL AND EXISTS (
+                SELECT 1 FROM control_recipe_step s WHERE s.revision_id=p_revision
+                AND NOT EXISTS (SELECT 1 FROM tree t WHERE t.id=s.procedural_element_id)
+            ))
+        UNION ALL SELECT 'repeated_step_unsupported' WHERE EXISTS (
+            SELECT 1 FROM phases WHERE step_id IS NOT NULL GROUP BY step_id HAVING count(*)>1
+        )
+        UNION ALL SELECT 'no_explicit_lot_phase' WHERE NOT EXISTS (SELECT 1 FROM lot_steps)
+    )
+    SELECT jsonb_build_object('scope','structure_only','release_id',p_release,'revision_id',p_revision,
+        'lot_steps',coalesce((SELECT jsonb_agg(semantic||jsonb_build_object('occurrence_id',occurrence_id,'source_step_id',source_step_id)
+                            ORDER BY positions) FROM lot_steps),'[]'::jsonb),
+        'structure',coalesce((SELECT jsonb_agg(semantic ORDER BY positions) FROM lot_steps),'[]'::jsonb),
+        'blockers',coalesce((SELECT jsonb_agg(code ORDER BY code) FROM findings),'[]'::jsonb))
+      INTO result;
+    RETURN result;
+END $$;
+
+COMMENT ON FUNCTION lot_procedure_structure(uuid,uuid) IS
+'Internal structural evidence only. No formation approval, full semantic compatibility, requirements, dependencies, scaling or runtime grant.';
+REVOKE ALL ON FUNCTION lot_procedure_structure(uuid,uuid) FROM PUBLIC;
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname='mes_app') THEN
+        REVOKE ALL ON FUNCTION lot_procedure_structure(uuid,uuid) FROM mes_app;
+    END IF;
+END $$;
+
+-- D139: personally confirmed transition evidence, not an operational lot release.
+SET search_path=fabriek,public;
+
+CREATE TABLE work_request_lot_transition_evidence (
+    id uuid PRIMARY KEY,
+    work_request_id uuid NOT NULL REFERENCES work_request(id),
+    original_release_id uuid NOT NULL REFERENCES recipe_release(id),
+    selected_release_id uuid NOT NULL REFERENCES recipe_release(id),
+    selected_review_round_id uuid NOT NULL REFERENCES recipe_review_round(id),
+    confirmed_by uuid NOT NULL REFERENCES gebruiker(id),
+    confirmed_at timestamptz NOT NULL DEFAULT clock_timestamp() CHECK (isfinite(confirmed_at)),
+    reason text NOT NULL CHECK (char_length(btrim(reason)) BETWEEN 3 AND 2000),
+    source_evidence jsonb NOT NULL CHECK (jsonb_typeof(source_evidence)='object'),
+    selected_structure jsonb NOT NULL CHECK (jsonb_typeof(selected_structure)='object'),
+    CHECK (original_release_id<>selected_release_id)
+);
+CREATE INDEX work_request_lot_transition_evidence_request_idx
+    ON work_request_lot_transition_evidence(work_request_id);
+COMMENT ON TABLE work_request_lot_transition_evidence IS
+'Append-only D139 transition confirmation candidate. Does not authorize lot formation or change the original norm release or any batch revision.';
+CREATE TRIGGER work_request_lot_transition_evidence_immutable BEFORE UPDATE OR DELETE
+    ON work_request_lot_transition_evidence FOR EACH ROW EXECUTE FUNCTION control_recipe_immutable();
+
+CREATE FUNCTION work_request_lot_transition_sources(p_request uuid)
+RETURNS jsonb LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    SELECT jsonb_build_object('request_id',w.id,'request_change_no',w.change_no,
+        'original_release_id',w.norm_recipe_release_id,'product_id',o.product_id,
+        'jobs',coalesce((
+            SELECT jsonb_agg(jsonb_build_object('job_id',j.id,'job_change_no',j.change_no,
+                'job_status',j.status,'batch_id',b.id,'batch_status',b.status,
+                'job_release_id',j.recipe_release_id,'revision_id',r.id,
+                'revision_release_id',r.recipe_release_id,'recipe_version_id',r.recipe_version_id)
+                ORDER BY j.sequence,j.id)
+              FROM job_order j LEFT JOIN batch b ON b.id=j.batch_id
+              LEFT JOIN control_recipe c ON c.batch_id=b.id AND c.job_order_id=j.id
+              LEFT JOIN control_recipe_revision r ON r.id=control_recipe_current_revision(b.id) AND r.control_recipe_id=c.id
+              AND EXISTS (SELECT 1 FROM recipe_release rr WHERE rr.id=r.recipe_release_id AND rr.recipe_version_id=r.recipe_version_id)
+             WHERE j.work_request_id=w.id AND j.status<>'cancelled'
+        ),'[]'::jsonb))
+      FROM work_request w JOIN production_order o ON o.id=w.production_order_id WHERE w.id=p_request
+$$;
+
+CREATE FUNCTION work_request_lot_transition_permitted(p_actor uuid,p_area text,p_product uuid)
+RETURNS boolean LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    SELECT p_area IS NOT NULL AND p_product IS NOT NULL
+       AND authorization_permits(p_actor,'execution.lot.create',p_area,p_product,NULL)
+       AND authorization_permits(p_actor,'execution.correct',p_area,p_product,NULL)
+       AND EXISTS (
+           SELECT 1 FROM authorization_grant g
+            WHERE g.user_id=p_actor AND g.role_code='shift_supervisor'
+              AND g.revoked_at IS NULL AND g.valid_from<=clock_timestamp()
+              AND (g.valid_until IS NULL OR g.valid_until>clock_timestamp())
+              AND (g.area_code IS NULL OR g.area_code=p_area)
+              AND (g.product_id IS NULL OR g.product_id=p_product)
+              AND g.equipment_code IS NULL
+       )
+$$;
+
+CREATE FUNCTION work_request_lot_transition_confirm(p_id uuid,p_request uuid,p_selected_release uuid,
+    p_expected_sources jsonb,p_reason text,p_password text)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE actor uuid; w work_request%ROWTYPE; original recipe_release%ROWTYPE;
+    selected recipe_release%ROWTYPE; review recipe_review_round%ROWTYPE;
+    v_product uuid; v_area text; sources jsonb; structure jsonb; auth text;
+    previous work_request_lot_transition_evidence%ROWTYPE;
+BEGIN
+    actor:=execution_transaction_actor();
+    IF current_setting('transaction_isolation')<>'read committed' THEN
+        RAISE EXCEPTION 'Lotovergang vereist READ COMMITTED' USING ERRCODE='25001';
+    END IF;
+    IF p_id IS NULL OR p_request IS NULL OR p_selected_release IS NULL
+       OR jsonb_typeof(p_expected_sources) IS DISTINCT FROM 'object'
+       OR char_length(btrim(coalesce(p_reason,''))) NOT BETWEEN 3 AND 2000 THEN
+        RAISE EXCEPTION 'Verzoek, receptvrijgave, bronbewijs en reden vereist' USING ERRCODE='22023';
+    END IF;
+    -- Serialize planning, formation, batch start/rework and recipe-source selection.
+    SELECT o.product_id INTO v_product FROM production_order o JOIN work_request x ON x.production_order_id=o.id
+      WHERE x.id=p_request FOR UPDATE OF o;
+    SELECT * INTO w FROM work_request WHERE id=p_request FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Geen actuele ploegleidersbevoegdheid voor dit work request' USING ERRCODE='42501'; END IF;
+    v_area:=planning_area_code(w.hierarchy_id);
+    IF work_request_lot_transition_permitted(actor,v_area,v_product) IS NOT TRUE THEN
+        RAISE EXCEPTION 'Geen actuele ploegleidersbevoegdheid voor dit work request' USING ERRCODE='42501';
+    END IF;
+    IF w.status<>'planned' OR w.lot_id IS NOT NULL THEN
+        RAISE EXCEPTION 'Lotovergang alleen voor open werk' USING ERRCODE='55000';
+    END IF;
+    PERFORM 1 FROM batch WHERE id IN (SELECT batch_id FROM job_order WHERE work_request_id=w.id) ORDER BY id FOR UPDATE;
+    PERFORM 1 FROM job_order WHERE work_request_id=w.id ORDER BY id FOR UPDATE;
+    sources:=work_request_lot_transition_sources(w.id);
+    IF sources IS DISTINCT FROM p_expected_sources THEN
+        RAISE EXCEPTION 'Bronbewijs is intussen gewijzigd' USING ERRCODE='40001';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM jsonb_array_elements(sources->'jobs') j WHERE j->>'job_status' IN ('dispatched','in_execution','completed'))
+       OR EXISTS (SELECT 1 FROM jsonb_array_elements(sources->'jobs') j
+                  WHERE j->>'job_status' IN ('dispatched','in_execution','completed')
+                    AND (j->>'batch_id' IS NULL OR j->>'revision_id' IS NULL
+                         OR j->>'job_release_id' IS DISTINCT FROM j->>'revision_release_id'
+                         OR j->>'recipe_version_id' IS NULL)) THEN
+        RAISE EXCEPTION 'Vrijgegeven werk met volledig batchbronbewijs vereist' USING ERRCODE='55000';
+    END IF;
+    SELECT * INTO original FROM recipe_release WHERE id=w.norm_recipe_release_id;
+    IF NOT FOUND OR jsonb_array_length(lot_procedure_structure(original.id,NULL)->'lot_steps')<>0 THEN
+        RAISE EXCEPTION 'Geen historisch normrecept zonder expliciete lottoepassing' USING ERRCODE='55000';
+    END IF;
+    -- A successor of the same norm recipe is required. Other recipe sources
+    -- are not silently substituted. Lock the master before rechecking validity.
+    PERFORM 1 FROM master_recipe WHERE id=original.master_recipe_id AND master_recipe.product_id=v_product FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Normrecept past niet bij het product' USING ERRCODE='23514'; END IF;
+    SELECT * INTO selected FROM recipe_release WHERE id=p_selected_release AND master_recipe_id=original.master_recipe_id;
+    IF NOT FOUND OR selected.id=original.id THEN
+        RAISE EXCEPTION 'Actuele vrijgegeven opvolger van het normrecept vereist' USING ERRCODE='23514';
+    END IF;
+    PERFORM 1 FROM master_recipe_version WHERE id=selected.recipe_version_id FOR UPDATE;
+    IF recipe_effective_release(selected.master_recipe_id,clock_timestamp(),clock_timestamp()) IS DISTINCT FROM selected.recipe_version_id
+       OR NOT EXISTS (SELECT 1 FROM master_recipe_version v WHERE v.id=selected.recipe_version_id AND v.lifecycle_status='released')
+       OR EXISTS (SELECT 1 FROM recipe_release_withdrawal WHERE release_id=selected.id) THEN
+        RAISE EXCEPTION 'Actuele vrijgegeven opvolger van het normrecept vereist' USING ERRCODE='23514';
+    END IF;
+    SELECT * INTO review FROM recipe_review_round WHERE id=selected.round_id AND recipe_version_id=selected.recipe_version_id;
+    IF NOT FOUND OR review.snapshot->'current' IS DISTINCT FROM recipe_review_snapshot(selected.recipe_version_id)
+       OR NOT EXISTS (SELECT 1 FROM recipe_change_request WHERE recipe_version_id=selected.recipe_version_id)
+       OR selected.released_by=ANY(review.contributors)
+       OR EXISTS (SELECT 1 FROM unnest(review.required_reviews) AS d(domain)
+                  WHERE NOT EXISTS (SELECT 1 FROM recipe_review_decision x WHERE x.round_id=review.id
+                        AND x.domain=d.domain AND x.decision='approve' AND NOT (x.reviewer_id=ANY(review.contributors)))) THEN
+        RAISE EXCEPTION 'Aantoonbaar goedgekeurde MOC en receptvrijgave vereist' USING ERRCODE='23514';
+    END IF;
+    structure:=lot_procedure_structure(selected.id,NULL);
+    IF structure->'blockers' IS DISTINCT FROM '[]'::jsonb THEN
+        RAISE EXCEPTION 'Vrijgegeven lotstructuur is onvolledig' USING ERRCODE='23514';
+    END IF;
+    SELECT * INTO previous FROM work_request_lot_transition_evidence WHERE id=p_id;
+    IF FOUND AND (previous.work_request_id,previous.selected_release_id,previous.confirmed_by,previous.reason,
+                  previous.source_evidence,previous.selected_structure)
+        IS DISTINCT FROM (w.id,selected.id,actor,btrim(p_reason),sources,structure) THEN
+        RAISE EXCEPTION 'Verzoek-ID hoort bij ander overgangsbewijs' USING ERRCODE='23505';
+    END IF;
+    auth:=work_release_authenticate(actor,p_password);
+    IF auth<>'ok' THEN RETURN jsonb_build_object('status',auth); END IF;
+    IF work_request_lot_transition_permitted(actor,v_area,v_product) IS NOT TRUE THEN
+        RAISE EXCEPTION 'Geen actuele ploegleidersbevoegdheid voor dit work request' USING ERRCODE='42501';
+    END IF;
+    IF previous.id IS NOT NULL THEN
+        RETURN jsonb_build_object('status','replayed','evidence_id',previous.id,'formation_authorized',false);
+    END IF;
+    INSERT INTO work_request_lot_transition_evidence(id,work_request_id,original_release_id,selected_release_id,
+        selected_review_round_id,confirmed_by,reason,source_evidence,selected_structure)
+    VALUES(p_id,w.id,original.id,selected.id,review.id,actor,btrim(p_reason),sources,structure);
+    RETURN jsonb_build_object('status','recorded','evidence_id',p_id,'formation_authorized',false);
+END $$;
+
+COMMENT ON FUNCTION work_request_lot_transition_confirm(uuid,uuid,uuid,jsonb,text,text) IS
+'Internal D139 confirmation candidate with personal supervisor and exact MOC evidence. No app grant, no operation or compatibility approval.';
+REVOKE ALL ON work_request_lot_transition_evidence FROM PUBLIC;
+REVOKE ALL ON FUNCTION work_request_lot_transition_sources(uuid),
+    work_request_lot_transition_permitted(uuid,text,uuid),
+    work_request_lot_transition_confirm(uuid,uuid,uuid,jsonb,text,text) FROM PUBLIC;
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname='mes_app') THEN
+        REVOKE ALL ON work_request_lot_transition_evidence FROM mes_app;
+        REVOKE ALL ON FUNCTION work_request_lot_transition_sources(uuid),
+            work_request_lot_transition_permitted(uuid,text,uuid),
+            work_request_lot_transition_confirm(uuid,uuid,uuid,jsonb,text,text) FROM mes_app;
+    END IF;
+END $$;
+
+-- D139: explicit candidate revalidation; never a lot formation authorization.
+SET search_path=fabriek,public;
+
+CREATE FUNCTION work_request_lot_transition_status(p_request uuid,p_evidence uuid)
+RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE e work_request_lot_transition_evidence%ROWTYPE;
+    w work_request%ROWTYPE; original recipe_release%ROWTYPE;
+    selected recipe_release%ROWTYPE; review recipe_review_round%ROWTYPE;
+    v_product uuid; v_structure jsonb; v_status text;
+    v_now timestamptz:=statement_timestamp();
+BEGIN
+    SELECT * INTO e FROM work_request_lot_transition_evidence WHERE id=p_evidence;
+    IF NOT FOUND THEN
+        v_status:='missing_evidence';
+    ELSIF e.work_request_id IS DISTINCT FROM p_request THEN
+        v_status:='foreign_request';
+    ELSE
+        SELECT * INTO w FROM work_request WHERE id=p_request;
+        IF NOT FOUND OR w.status<>'planned' OR w.lot_id IS NOT NULL THEN
+            v_status:='request_not_open';
+        ELSIF w.norm_recipe_release_id IS DISTINCT FROM e.original_release_id
+           OR work_request_lot_transition_sources(w.id) IS DISTINCT FROM e.source_evidence THEN
+            v_status:='stale_sources';
+        ELSE
+            SELECT o.product_id INTO v_product FROM production_order o WHERE o.id=w.production_order_id;
+            SELECT * INTO original FROM recipe_release WHERE id=e.original_release_id;
+            SELECT * INTO selected FROM recipe_release WHERE id=e.selected_release_id;
+            IF original.id IS NULL OR selected.id IS NULL
+               OR selected.master_recipe_id IS DISTINCT FROM original.master_recipe_id
+               OR selected.round_id IS DISTINCT FROM e.selected_review_round_id
+               OR NOT EXISTS (SELECT 1 FROM master_recipe m WHERE m.id=original.master_recipe_id AND m.product_id=v_product)
+               OR jsonb_array_length(lot_procedure_structure(original.id,NULL)->'lot_steps') IS DISTINCT FROM 0 THEN
+                v_status:='invalid_release_source';
+            ELSIF EXISTS (SELECT 1 FROM recipe_release_withdrawal x WHERE x.release_id=selected.id) THEN
+                v_status:='withdrawn_release';
+            ELSIF recipe_effective_release(selected.master_recipe_id,v_now,v_now) IS DISTINCT FROM selected.recipe_version_id
+               OR NOT EXISTS (SELECT 1 FROM master_recipe_version v WHERE v.id=selected.recipe_version_id AND v.lifecycle_status='released') THEN
+                v_status:='inactive_release';
+            ELSE
+                v_structure:=lot_procedure_structure(selected.id,NULL);
+                IF v_structure IS DISTINCT FROM e.selected_structure
+                   OR v_structure->'blockers' IS DISTINCT FROM '[]'::jsonb THEN
+                    v_status:='changed_structure';
+                ELSE
+                    SELECT * INTO review FROM recipe_review_round WHERE id=e.selected_review_round_id AND recipe_version_id=selected.recipe_version_id;
+                    IF NOT FOUND OR review.snapshot->'current' IS DISTINCT FROM recipe_review_snapshot(selected.recipe_version_id)
+                       OR NOT EXISTS (SELECT 1 FROM recipe_change_request WHERE recipe_version_id=selected.recipe_version_id)
+                       OR selected.released_by=ANY(review.contributors)
+                       OR EXISTS (SELECT 1 FROM unnest(review.required_reviews) AS d(domain)
+                            WHERE NOT EXISTS (SELECT 1 FROM recipe_review_decision x WHERE x.round_id=review.id
+                                AND x.domain=d.domain AND x.decision='approve' AND NOT (x.reviewer_id=ANY(review.contributors)))) THEN
+                        v_status:='invalid_moc';
+                    ELSE
+                        v_status:='current_candidate';
+                    END IF;
+                END IF;
+            END IF;
+        END IF;
+    END IF;
+    RETURN jsonb_build_object('status',v_status,'formation_authorized',false);
+END $$;
+
+COMMENT ON FUNCTION work_request_lot_transition_status(uuid,uuid) IS
+'Internal snapshot diagnostic for an exact D139 candidate; strict source equality, no automatic supersession, no lock or operational permission. Revalidate under locks before any future formation contract.';
+REVOKE ALL ON FUNCTION work_request_lot_transition_status(uuid,uuid) FROM PUBLIC;
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname='mes_app') THEN
+        REVOKE ALL ON FUNCTION work_request_lot_transition_status(uuid,uuid) FROM mes_app;
+    END IF;
+END $$;
+
+-- WP5.3: partial semantic comparison, never a compatibility or formation approval.
+SET search_path=fabriek,public;
+
+CREATE FUNCTION lot_procedure_requirements(p_release uuid,p_revision uuid)
+RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE st jsonb; v_version uuid; v_instructions jsonb; result jsonb;
+BEGIN
+    st:=lot_procedure_structure(p_release,p_revision);
+    IF st->'blockers' IS DISTINCT FROM '[]'::jsonb THEN
+        RETURN jsonb_build_object('scope','requirements_only','blockers',st->'blockers',
+            'release_id',p_release,'revision_id',p_revision,'requirements',NULL);
+    END IF;
+    SELECT recipe_version_id INTO v_version FROM recipe_release WHERE id=p_release;
+    IF p_revision IS NOT NULL THEN
+        SELECT instructions INTO v_instructions FROM control_recipe_revision WHERE id=p_revision;
+        IF jsonb_typeof(v_instructions) IS DISTINCT FROM 'array' THEN
+            RETURN jsonb_build_object('scope','requirements_only','blockers',jsonb_build_array('invalid_instruction_snapshot'),
+                'release_id',p_release,'revision_id',p_revision,'requirements',NULL);
+        END IF;
+    END IF;
+    WITH RECURSIVE applicable AS (
+        SELECT (x->>'occurrence_id')::uuid AS occurrence_id,e.id,e.parent_id,e.code
+        FROM jsonb_array_elements(st->'lot_steps') x
+        JOIN recipe_procedural_element e ON e.id=(x->>'occurrence_id')::uuid AND e.recipe_version_id=v_version
+        UNION
+        SELECT a.occurrence_id,e.id,e.parent_id,e.code FROM applicable a
+        JOIN recipe_procedural_element e ON e.id=a.parent_id AND e.recipe_version_id=v_version
+    ), scope_elements AS (
+        SELECT DISTINCT id,code FROM applicable
+    ), instruction_rows AS (
+        SELECT a.occurrence_id,jsonb_build_object('code',i.code,'element_code',a.code,'position',i.position,
+            'text',i.instruction_text,'confirmation_required',i.confirmation_required) AS content
+        FROM applicable a JOIN recipe_instruction i ON i.recipe_version_id=v_version AND i.procedural_element_id=a.id
+        WHERE p_revision IS NULL
+        UNION ALL
+        SELECT a.occurrence_id,jsonb_build_object('code',i->'code','element_code',i->'element_code','position',i->'position',
+            'text',i->'text','confirmation_required',i->'confirmation_required')
+        FROM applicable a CROSS JOIN LATERAL jsonb_array_elements(coalesce(v_instructions,'[]'::jsonb)) i
+        WHERE p_revision IS NOT NULL AND i->>'element_code'=a.code
+    ), personnel_rows AS (
+        SELECT a.occurrence_id,jsonb_build_object('code',q.code,'element_code',a.code,'qualification_code',q.qualification_code,
+            'qualification_description',q.qualification_description,'required_count',q.required_count) AS content
+        FROM applicable a JOIN recipe_personnel_requirement q ON q.recipe_version_id=v_version AND q.procedural_element_id=a.id
+        WHERE p_revision IS NULL
+        UNION ALL
+        SELECT a.occurrence_id,jsonb_build_object('code',q.code,'element_code',x.element_code,'qualification_code',x.qualification_code,
+            'qualification_description',x.qualification_description,'required_count',x.required_count)
+        FROM applicable a JOIN control_recipe_personnel_requirement x ON x.revision_id=p_revision AND x.element_code=a.code
+        LEFT JOIN recipe_personnel_requirement q ON q.id=x.recipe_personnel_requirement_id AND q.recipe_version_id=v_version
+        WHERE p_revision IS NOT NULL
+    ), findings AS (
+        SELECT 'instruction_identity_mismatch' AS code WHERE p_revision IS NOT NULL AND EXISTS (
+            SELECT 1 FROM scope_elements a WHERE
+              (SELECT coalesce(jsonb_agg(i.code ORDER BY i.code),'[]'::jsonb) FROM recipe_instruction i
+               WHERE i.recipe_version_id=v_version AND i.procedural_element_id=a.id)
+              IS DISTINCT FROM
+              (SELECT coalesce(jsonb_agg(i->>'code' ORDER BY i->>'code'),'[]'::jsonb) FROM jsonb_array_elements(v_instructions) i
+               WHERE i->>'element_code'=a.code)
+        )
+        UNION ALL SELECT 'personnel_identity_mismatch' WHERE p_revision IS NOT NULL AND EXISTS (
+            SELECT 1 FROM scope_elements a WHERE
+              (SELECT coalesce(array_agg(q.id ORDER BY q.id),'{}'::uuid[]) FROM recipe_personnel_requirement q
+               WHERE q.recipe_version_id=v_version AND q.procedural_element_id=a.id)
+              IS DISTINCT FROM
+              (SELECT coalesce(array_agg(x.recipe_personnel_requirement_id ORDER BY x.recipe_personnel_requirement_id),'{}'::uuid[])
+               FROM control_recipe_personnel_requirement x WHERE x.revision_id=p_revision AND x.element_code=a.code)
+        )
+        UNION ALL SELECT 'invalid_instruction_content' WHERE EXISTS (
+            SELECT 1 FROM instruction_rows i WHERE jsonb_typeof(i.content->'code') IS DISTINCT FROM 'string'
+                OR jsonb_typeof(i.content->'text') IS DISTINCT FROM 'string'
+                OR jsonb_typeof(i.content->'position') IS DISTINCT FROM 'number'
+                OR jsonb_typeof(i.content->'confirmation_required') IS DISTINCT FROM 'boolean'
+        )
+    )
+    SELECT jsonb_build_object('scope','requirements_only','release_id',p_release,'revision_id',p_revision,
+        'blockers',coalesce((SELECT jsonb_agg(code ORDER BY code) FROM findings),'[]'::jsonb),
+        'requirements',jsonb_build_object(
+            'structure',st->'structure',
+            'dependencies',coalesce((SELECT jsonb_agg(jsonb_build_object('predecessor',a.code,'successor',b.code) ORDER BY a.code,b.code)
+                FROM recipe_dependency d JOIN recipe_procedural_element a ON a.id=d.predecessor_id
+                JOIN recipe_procedural_element b ON b.id=d.successor_id
+                WHERE d.recipe_version_id=v_version AND (d.predecessor_id IN (SELECT id FROM scope_elements)
+                    OR d.successor_id IN (SELECT id FROM scope_elements))),'[]'::jsonb),
+            'applications',coalesce((SELECT jsonb_agg(jsonb_build_object('path',x->'path',
+                'instructions',coalesce((SELECT jsonb_agg(i.content ORDER BY i.content) FROM instruction_rows i
+                    WHERE i.occurrence_id=(x->>'occurrence_id')::uuid),'[]'::jsonb),
+                'personnel',coalesce((SELECT jsonb_agg(q.content ORDER BY q.content) FROM personnel_rows q
+                    WHERE q.occurrence_id=(x->>'occurrence_id')::uuid),'[]'::jsonb),
+                'equipment_requirements',coalesce((SELECT jsonb_agg((to_jsonb(q)-ARRAY['id','recipe_version_id','procedural_element_id'])||
+                    jsonb_build_object('element_code',a.code) ORDER BY a.code,q.code)
+                    FROM applicable a JOIN recipe_equipment_requirement q ON q.recipe_version_id=v_version AND q.procedural_element_id=a.id
+                    WHERE a.occurrence_id=(x->>'occurrence_id')::uuid),'[]'::jsonb))
+                ORDER BY ord)
+                FROM jsonb_array_elements(st->'lot_steps') WITH ORDINALITY AS steps(x,ord)),'[]'::jsonb)))
+        INTO result;
+    RETURN result;
+END $$;
+
+CREATE FUNCTION lot_procedure_requirements_compare(p_norm_release uuid,p_batch_release uuid,p_revision uuid)
+RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE n jsonb; b jsonb; n_version uuid; b_version uuid; v_status text;
+BEGIN
+    n:=lot_procedure_requirements(p_norm_release,NULL);
+    b:=lot_procedure_requirements(p_batch_release,p_revision);
+    SELECT recipe_version_id INTO n_version FROM recipe_release WHERE id=p_norm_release;
+    SELECT recipe_version_id INTO b_version FROM recipe_release WHERE id=p_batch_release;
+    IF p_revision IS NULL OR n->'blockers' IS DISTINCT FROM '[]'::jsonb OR b->'blockers' IS DISTINCT FROM '[]'::jsonb THEN
+        v_status:='unproven_source';
+    ELSIF EXISTS (SELECT 1 FROM recipe_compatibility_rule c WHERE
+        (c.recipe_version_id=n_version AND c.other_recipe_version_id=b_version) OR
+        (c.recipe_version_id=b_version AND c.other_recipe_version_id=n_version)) THEN
+        v_status:='explicit_incompatibility';
+    ELSIF n->'requirements' IS DISTINCT FROM b->'requirements' THEN
+        v_status:='requirements_differ';
+    ELSE
+        v_status:='requirements_match';
+    END IF;
+    RETURN jsonb_build_object('status',v_status,'scope','requirements_only','formation_authorized',false,
+        'norm',n,'batch',b);
+END $$;
+
+COMMENT ON FUNCTION lot_procedure_requirements(uuid,uuid) IS
+'Partial lot semantics: dependencies and inherited instructions/personnel/equipment requirements. CR instructions/personnel from exact snapshot; equipment requirements from released MBR, not concrete allocations. No parameter, material, scaling or formation approval.';
+COMMENT ON FUNCTION lot_procedure_requirements_compare(uuid,uuid,uuid) IS
+'Exact norm/batch comparison, partial requirements only. A match never authorizes formation.';
+REVOKE ALL ON FUNCTION lot_procedure_requirements(uuid,uuid),lot_procedure_requirements_compare(uuid,uuid,uuid) FROM PUBLIC;
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname='mes_app') THEN
+        REVOKE ALL ON FUNCTION lot_procedure_requirements(uuid,uuid),lot_procedure_requirements_compare(uuid,uuid,uuid) FROM mes_app;
+    END IF;
+END $$;
+
+-- WP5.3: compare fixed/linear parameter source semantics, not lot scaling or authorization.
+SET search_path=fabriek,public;
+
+CREATE FUNCTION lot_procedure_parameters(p_release uuid,p_revision uuid)
+RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE st jsonb; v_version uuid; v_revision control_recipe_revision%ROWTYPE; v_formula recipe_formula%ROWTYPE;
+    result jsonb;
+BEGIN
+    st:=lot_procedure_structure(p_release,p_revision);
+    IF st->'blockers' IS DISTINCT FROM '[]'::jsonb THEN
+        RETURN jsonb_build_object('scope','parameters_only','release_id',p_release,'revision_id',p_revision,
+            'blockers',st->'blockers','parameters',NULL);
+    END IF;
+    SELECT recipe_version_id INTO v_version FROM recipe_release WHERE id=p_release;
+    SELECT * INTO v_formula FROM recipe_formula WHERE recipe_version_id=v_version;
+    IF p_revision IS NOT NULL THEN
+        SELECT * INTO v_revision FROM control_recipe_revision WHERE id=p_revision;
+    END IF;
+    WITH RECURSIVE applicable AS (
+        SELECT (x->>'occurrence_id')::uuid AS occurrence_id,e.id,e.parent_id,e.code
+        FROM jsonb_array_elements(st->'lot_steps') x
+        JOIN recipe_procedural_element e ON e.id=(x->>'occurrence_id')::uuid AND e.recipe_version_id=v_version
+        UNION
+        SELECT a.occurrence_id,e.id,e.parent_id,e.code FROM applicable a
+        JOIN recipe_procedural_element e ON e.id=a.parent_id AND e.recipe_version_id=v_version
+    ), scope_elements AS (
+        SELECT DISTINCT id,code FROM applicable
+    ), parameters AS (
+        SELECT p.*,a.code AS element_code,pb.id AS binding_id,pb.veld_id,pb.veld_processtap_id,pb.veld_code,
+            pb.veld_naam,pb.veld_soort,pb.veld_eenheid,pb.veld_decimalen
+        FROM scope_elements a JOIN recipe_parameter p ON p.recipe_version_id=v_version AND p.procedural_element_id=a.id
+        LEFT JOIN recipe_parameter_binding pb ON pb.recipe_version_id=v_version AND pb.parameter_id=p.id
+    ), limits AS (
+        SELECT l.* FROM recipe_parameter_limit l JOIN parameters p ON p.id=l.parameter_id
+        WHERE l.recipe_version_id=v_version
+    ), findings AS (
+        SELECT 'missing_parameter_binding' AS code WHERE EXISTS (SELECT 1 FROM parameters p WHERE p.binding_id IS NULL)
+        UNION ALL SELECT 'unproven_numeric_unit' WHERE EXISTS (
+            SELECT 1 FROM parameters p LEFT JOIN measurement_unit u ON u.id=p.measurement_unit_id
+            WHERE p.data_type IN ('decimal','integer') AND (u.id IS NULL OR p.unit IS DISTINCT FROM u.symbol
+                OR p.veld_eenheid IS DISTINCT FROM u.symbol)
+        )
+        UNION ALL SELECT 'binding_scope_mismatch' WHERE EXISTS (
+            SELECT 1 FROM parameters p LEFT JOIN recipe_step_binding sb ON sb.recipe_version_id=v_version AND sb.procedural_element_id=p.procedural_element_id
+            WHERE p.binding_id IS NOT NULL AND (sb.processtap_id IS NULL OR sb.processtap_id IS DISTINCT FROM p.veld_processtap_id)
+        )
+        UNION ALL SELECT 'unsupported_scaling_rule' WHERE EXISTS (
+            SELECT 1 FROM limits l JOIN recipe_scaling_binding b ON b.recipe_version_id=v_version AND b.parameter_limit_id=l.id
+        ) OR (p_revision IS NOT NULL AND EXISTS (
+            SELECT 1 FROM parameters p JOIN control_recipe_parameter cp ON cp.revision_id=p_revision AND cp.recipe_parameter_id=p.id
+            JOIN control_recipe_parameter_limit cl ON cl.parameter_id=cp.id WHERE cl.scaling NOT IN ('fixed','linear')
+        ))
+        UNION ALL SELECT 'unproven_linear_reference' WHERE EXISTS (SELECT 1 FROM limits l WHERE l.scaling='linear')
+            AND (v_formula.id IS NULL OR v_formula.reference_unit_id IS NULL OR v_formula.reference_quantity IS NULL
+                OR (p_revision IS NOT NULL AND (v_revision.reference_quantity IS DISTINCT FROM v_formula.reference_quantity
+                    OR v_revision.reference_unit_id IS DISTINCT FROM v_formula.reference_unit_id
+                    OR v_revision.measurement_unit_id IS DISTINCT FROM v_formula.reference_unit_id
+                    OR v_revision.rounding IS DISTINCT FROM 'linear_round_half_away_from_zero_6')))
+        UNION ALL SELECT 'parameter_snapshot_identity_mismatch' WHERE p_revision IS NOT NULL AND EXISTS (
+            SELECT 1 FROM scope_elements a WHERE
+              (SELECT coalesce(array_agg(p.id ORDER BY p.id),'{}'::uuid[]) FROM parameters p WHERE p.procedural_element_id=a.id)
+              IS DISTINCT FROM
+              (SELECT coalesce(array_agg(cp.recipe_parameter_id ORDER BY cp.recipe_parameter_id),'{}'::uuid[])
+                FROM control_recipe_parameter cp WHERE cp.revision_id=p_revision AND cp.element_code=a.code)
+        )
+        UNION ALL SELECT 'parameter_snapshot_content_mismatch' WHERE p_revision IS NOT NULL AND EXISTS (
+            SELECT 1 FROM parameters p LEFT JOIN control_recipe_parameter cp ON cp.revision_id=p_revision AND cp.recipe_parameter_id=p.id
+            WHERE cp.id IS NULL OR (cp.code,cp.name,cp.data_type,cp.unit,cp.measurement_unit_id,cp.required,cp.critical,
+                cp.element_code,cp.veld_id,cp.veld_code,cp.veld_processtap_id)
+            IS DISTINCT FROM (p.code,p.name,p.data_type,p.unit,p.measurement_unit_id,p.required,p.critical,
+                p.element_code,p.veld_id,p.veld_code,p.veld_processtap_id)
+        )
+        UNION ALL SELECT 'limit_snapshot_identity_mismatch' WHERE p_revision IS NOT NULL AND EXISTS (
+            SELECT 1 FROM parameters p JOIN control_recipe_parameter cp ON cp.revision_id=p_revision AND cp.recipe_parameter_id=p.id
+            WHERE (SELECT coalesce(array_agg(l.id ORDER BY l.id),'{}'::uuid[]) FROM limits l WHERE l.parameter_id=p.id)
+            IS DISTINCT FROM (SELECT coalesce(array_agg(cl.recipe_parameter_limit_id ORDER BY cl.recipe_parameter_limit_id),'{}'::uuid[])
+                FROM control_recipe_parameter_limit cl WHERE cl.parameter_id=cp.id)
+        )
+        UNION ALL SELECT 'limit_snapshot_source_mismatch' WHERE p_revision IS NOT NULL AND EXISTS (
+            SELECT 1 FROM limits l JOIN control_recipe_parameter cp ON cp.revision_id=p_revision AND cp.recipe_parameter_id=l.parameter_id
+            JOIN control_recipe_parameter_limit cl ON cl.parameter_id=cp.id AND cl.recipe_parameter_limit_id=l.id
+            WHERE (cl.category,cl.scaling,cl.source_target,cl.source_lower,cl.source_upper)
+                IS DISTINCT FROM (l.category,l.scaling,l.target_value,l.lower_value,l.upper_value)
+        )
+        UNION ALL SELECT 'limit_snapshot_value_mismatch' WHERE p_revision IS NOT NULL AND EXISTS (
+            SELECT 1 FROM limits l JOIN control_recipe_parameter cp ON cp.revision_id=p_revision AND cp.recipe_parameter_id=l.parameter_id
+            JOIN control_recipe_parameter_limit cl ON cl.parameter_id=cp.id AND cl.recipe_parameter_limit_id=l.id
+            WHERE CASE WHEN cl.scaling IN ('fixed','linear') AND cl.scaling=l.scaling THEN
+                (cl.target_value,cl.lower_value,cl.upper_value) IS DISTINCT FROM (
+                    control_recipe_scale(l.target_value,l.scaling,v_revision.planned_quantity,v_revision.reference_quantity),
+                    control_recipe_scale(l.lower_value,l.scaling,v_revision.planned_quantity,v_revision.reference_quantity),
+                    control_recipe_scale(l.upper_value,l.scaling,v_revision.planned_quantity,v_revision.reference_quantity))
+                ELSE false END
+        )
+    )
+    SELECT jsonb_build_object('scope','parameters_only','release_id',p_release,'revision_id',p_revision,
+        'blockers',coalesce((SELECT jsonb_agg(code ORDER BY code) FROM findings),'[]'::jsonb),
+        'parameters',jsonb_build_object('structure',st->'structure',
+            'applications',coalesce((SELECT jsonb_agg(jsonb_build_object('path',x->'path',
+                'parameters',coalesce((SELECT jsonb_agg(jsonb_build_object(
+                    'code',p.code,'name',p.name,'element_code',p.element_code,'data_type',p.data_type,
+                    'unit',p.unit,'measurement_unit_id',p.measurement_unit_id,'frequency',p.frequency,
+                    'responsible_activity',p.responsible_activity,'required',p.required,'critical',p.critical,
+                    'binding',jsonb_build_object('field_id',p.veld_id,'step_id',p.veld_processtap_id,'code',p.veld_code,
+                        'name',p.veld_naam,'kind',p.veld_soort,'unit',p.veld_eenheid,'decimals',p.veld_decimalen),
+                    'limits',coalesce((SELECT jsonb_agg(jsonb_build_object('category',l.category,'scaling',l.scaling,
+                        'source_target',l.target_value,'source_lower',l.lower_value,'source_upper',l.upper_value,
+                        'linear_reference',CASE WHEN l.scaling='linear' THEN jsonb_build_object(
+                            'quantity',v_formula.reference_quantity,'unit_id',v_formula.reference_unit_id,
+                            'rounding','linear_round_half_away_from_zero_6') END) ORDER BY l.category)
+                        FROM limits l WHERE l.parameter_id=p.id),'[]'::jsonb))
+                    ORDER BY p.element_code,p.code)
+                    FROM applicable a JOIN parameters p ON p.procedural_element_id=a.id
+                    WHERE a.occurrence_id=(x->>'occurrence_id')::uuid),'[]'::jsonb)) ORDER BY ord)
+                FROM jsonb_array_elements(st->'lot_steps') WITH ORDINALITY AS steps(x,ord)),'[]'::jsonb)))
+        INTO result;
+    RETURN result;
+END $$;
+
+CREATE FUNCTION lot_procedure_parameters_compare(p_norm_release uuid,p_batch_release uuid,p_revision uuid)
+RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE n jsonb; b jsonb; v_status text;
+BEGIN
+    n:=lot_procedure_parameters(p_norm_release,NULL);
+    b:=lot_procedure_parameters(p_batch_release,p_revision);
+    IF p_revision IS NULL OR n->'blockers' IS DISTINCT FROM '[]'::jsonb OR b->'blockers' IS DISTINCT FROM '[]'::jsonb THEN
+        v_status:='unproven_source';
+    ELSIF n->'parameters' IS DISTINCT FROM b->'parameters' THEN
+        v_status:='parameters_differ';
+    ELSE
+        v_status:='parameters_match';
+    END IF;
+    RETURN jsonb_build_object('status',v_status,'scope','parameters_only','formation_authorized',false,'norm',n,'batch',b);
+END $$;
+
+COMMENT ON FUNCTION lot_procedure_parameters(uuid,uuid) IS
+'Partial source semantics and exact fixed/linear batch snapshot verification. No complex-rule support or proof of actual lot scaling, compatibility or formation authorization.';
+COMMENT ON FUNCTION lot_procedure_parameters_compare(uuid,uuid,uuid) IS
+'Partial parameter comparison only; source values compared rather than applied batch amounts, no lot formation permission.';
+REVOKE ALL ON FUNCTION lot_procedure_parameters(uuid,uuid),lot_procedure_parameters_compare(uuid,uuid,uuid) FROM PUBLIC;
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname='mes_app') THEN
+        REVOKE ALL ON FUNCTION lot_procedure_parameters(uuid,uuid),lot_procedure_parameters_compare(uuid,uuid,uuid) FROM mes_app;
+    END IF;
+END $$;
+
+-- WP5.3: partial material requirements, not actual consumption or lot scaling.
+SET search_path=fabriek,public;
+
+CREATE FUNCTION lot_procedure_materials(p_release uuid,p_revision uuid)
+RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE st jsonb; v_version uuid; v_revision control_recipe_revision%ROWTYPE; v_formula recipe_formula%ROWTYPE; result jsonb;
+BEGIN
+    st:=lot_procedure_structure(p_release,p_revision);
+    IF st->'blockers' IS DISTINCT FROM '[]'::jsonb THEN
+        RETURN jsonb_build_object('scope','materials_only','release_id',p_release,'revision_id',p_revision,
+            'blockers',st->'blockers','materials',NULL);
+    END IF;
+    SELECT recipe_version_id INTO v_version FROM recipe_release WHERE id=p_release;
+    SELECT * INTO v_formula FROM recipe_formula WHERE recipe_version_id=v_version;
+    IF p_revision IS NOT NULL THEN
+        SELECT * INTO v_revision FROM control_recipe_revision WHERE id=p_revision;
+    END IF;
+    WITH RECURSIVE applicable AS (
+        SELECT (x->>'occurrence_id')::uuid AS occurrence_id,e.id,e.parent_id,e.code
+        FROM jsonb_array_elements(st->'lot_steps') x
+        JOIN recipe_procedural_element e ON e.id=(x->>'occurrence_id')::uuid AND e.recipe_version_id=v_version
+        UNION
+        SELECT a.occurrence_id,e.id,e.parent_id,e.code FROM applicable a
+        JOIN recipe_procedural_element e ON e.id=a.parent_id AND e.recipe_version_id=v_version
+    ), scope_elements AS (
+        SELECT DISTINCT id,code FROM applicable
+    ), materials AS (
+        SELECT m.*,a.code AS element_code FROM scope_elements a
+        JOIN recipe_material_requirement m ON m.recipe_version_id=v_version AND m.procedural_element_id=a.id
+    ), findings AS (
+        SELECT 'unallocated_material_scope' AS code WHERE EXISTS (
+            SELECT 1 FROM recipe_material_requirement m WHERE m.recipe_version_id=v_version AND m.procedural_element_id IS NULL
+        ) OR (p_revision IS NOT NULL AND EXISTS (
+            SELECT 1 FROM control_recipe_material m WHERE m.revision_id=p_revision AND m.element_code IS NULL
+        ))
+        UNION ALL SELECT 'unproven_material_unit' WHERE EXISTS (
+            SELECT 1 FROM materials m LEFT JOIN material_definition_version v ON v.id=m.material_version_id
+            LEFT JOIN measurement_unit u ON u.id=m.measurement_unit_id
+            WHERE v.id IS NULL OR u.id IS NULL OR v.measurement_unit_id IS DISTINCT FROM m.measurement_unit_id
+                OR v.unit IS DISTINCT FROM m.unit OR u.symbol IS DISTINCT FROM m.unit
+        )
+        UNION ALL SELECT 'unsupported_material_scaling' WHERE EXISTS (
+            SELECT 1 FROM materials m JOIN recipe_scaling_binding b ON b.recipe_version_id=v_version AND b.material_requirement_id=m.id
+        ) OR (p_revision IS NOT NULL AND EXISTS (
+            SELECT 1 FROM materials m JOIN control_recipe_material cm ON cm.revision_id=p_revision AND cm.recipe_material_requirement_id=m.id
+            WHERE cm.scaling NOT IN ('fixed','linear')
+        ))
+        UNION ALL SELECT 'unproven_material_reference' WHERE EXISTS (SELECT 1 FROM materials m WHERE m.scaling='linear')
+            AND (v_formula.id IS NULL OR v_formula.reference_unit_id IS NULL OR v_formula.reference_quantity IS NULL
+                OR (p_revision IS NOT NULL AND (v_revision.reference_quantity IS DISTINCT FROM v_formula.reference_quantity
+                    OR v_revision.reference_unit_id IS DISTINCT FROM v_formula.reference_unit_id
+                    OR v_revision.measurement_unit_id IS DISTINCT FROM v_formula.reference_unit_id
+                    OR v_revision.rounding IS DISTINCT FROM 'linear_round_half_away_from_zero_6')))
+        UNION ALL SELECT 'material_snapshot_identity_mismatch' WHERE p_revision IS NOT NULL AND (
+            EXISTS (SELECT 1 FROM scope_elements a WHERE
+                (SELECT coalesce(array_agg(m.id ORDER BY m.id),'{}'::uuid[]) FROM materials m WHERE m.procedural_element_id=a.id)
+                IS DISTINCT FROM
+                (SELECT coalesce(array_agg(cm.recipe_material_requirement_id ORDER BY cm.recipe_material_requirement_id),'{}'::uuid[])
+                FROM control_recipe_material cm WHERE cm.revision_id=p_revision AND cm.element_code=a.code))
+            OR EXISTS (SELECT 1 FROM control_recipe_material cm WHERE cm.revision_id=p_revision AND cm.element_code IS NOT NULL
+                AND NOT EXISTS (SELECT 1 FROM recipe_procedural_element e WHERE e.recipe_version_id=v_version AND e.code=cm.element_code))
+        )
+        UNION ALL SELECT 'material_snapshot_source_mismatch' WHERE p_revision IS NOT NULL AND EXISTS (
+            SELECT 1 FROM materials m LEFT JOIN control_recipe_material cm ON cm.revision_id=p_revision AND cm.recipe_material_requirement_id=m.id
+            WHERE cm.id IS NULL OR (cm.code,cm.material_version_id,cm.direction,cm.scaling,cm.source_quantity,cm.unit,cm.measurement_unit_id,cm.element_code)
+            IS DISTINCT FROM (m.code,m.material_version_id,m.direction,m.scaling,m.quantity,m.unit,m.measurement_unit_id,m.element_code)
+        )
+        UNION ALL SELECT 'material_snapshot_value_mismatch' WHERE p_revision IS NOT NULL AND EXISTS (
+            SELECT 1 FROM materials m JOIN control_recipe_material cm ON cm.revision_id=p_revision AND cm.recipe_material_requirement_id=m.id
+            WHERE CASE WHEN cm.scaling IN ('fixed','linear') AND cm.scaling=m.scaling
+                THEN cm.quantity IS DISTINCT FROM control_recipe_scale(m.quantity,m.scaling,v_revision.planned_quantity,v_revision.reference_quantity)
+                ELSE false END
+        )
+    )
+    SELECT jsonb_build_object('scope','materials_only','release_id',p_release,'revision_id',p_revision,
+        'blockers',coalesce((SELECT jsonb_agg(code ORDER BY code) FROM findings),'[]'::jsonb),
+        'materials',jsonb_build_object('structure',st->'structure',
+            'applications',coalesce((SELECT jsonb_agg(jsonb_build_object('path',x->'path',
+                'materials',coalesce((SELECT jsonb_agg(jsonb_build_object(
+                    'code',m.code,'element_code',m.element_code,'material_version_id',m.material_version_id,
+                    'direction',m.direction,'source_quantity',m.quantity,'unit',m.unit,'measurement_unit_id',m.measurement_unit_id,
+                    'scaling',m.scaling,'linear_reference',CASE WHEN m.scaling='linear' THEN jsonb_build_object(
+                        'quantity',v_formula.reference_quantity,'unit_id',v_formula.reference_unit_id,
+                        'rounding','linear_round_half_away_from_zero_6') END)
+                    ORDER BY m.element_code,m.code)
+                    FROM applicable a JOIN materials m ON m.procedural_element_id=a.id
+                    WHERE a.occurrence_id=(x->>'occurrence_id')::uuid),'[]'::jsonb)) ORDER BY ord)
+                FROM jsonb_array_elements(st->'lot_steps') WITH ORDINALITY AS steps(x,ord)),'[]'::jsonb)))
+        INTO result;
+    RETURN result;
+END $$;
+
+CREATE FUNCTION lot_procedure_materials_compare(p_norm_release uuid,p_batch_release uuid,p_revision uuid)
+RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE n jsonb; b jsonb; v_status text;
+BEGIN
+    n:=lot_procedure_materials(p_norm_release,NULL);
+    b:=lot_procedure_materials(p_batch_release,p_revision);
+    IF p_revision IS NULL OR n->'blockers' IS DISTINCT FROM '[]'::jsonb OR b->'blockers' IS DISTINCT FROM '[]'::jsonb THEN
+        v_status:='unproven_source';
+    ELSIF n->'materials' IS DISTINCT FROM b->'materials' THEN
+        v_status:='materials_differ';
+    ELSE
+        v_status:='materials_match';
+    END IF;
+    RETURN jsonb_build_object('status',v_status,'scope','materials_only','formation_authorized',false,'norm',n,'batch',b);
+END $$;
+
+COMMENT ON FUNCTION lot_procedure_materials(uuid,uuid) IS
+'Partial explicit lot material requirements with exact material version and unit, fixed/linear batch evidence. Unallocated requirements block; inherited requirements are not additive. No consumption, lot scaling or formation approval.';
+COMMENT ON FUNCTION lot_procedure_materials_compare(uuid,uuid,uuid) IS
+'Partial material comparison only, source quantities compared rather than applied batch amounts; no lot formation permission.';
+REVOKE ALL ON FUNCTION lot_procedure_materials(uuid,uuid),lot_procedure_materials_compare(uuid,uuid,uuid) FROM PUBLIC;
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname='mes_app') THEN
+        REVOKE ALL ON FUNCTION lot_procedure_materials(uuid,uuid),lot_procedure_materials_compare(uuid,uuid,uuid) FROM mes_app;
+    END IF;
+END $$;
+
+-- WP5.3: compose the existing projections without authorizing runtime formation.
+SET search_path=fabriek,public;
+
+CREATE FUNCTION lot_procedure_compare(p_norm_release uuid,p_batch_release uuid,p_revision uuid)
+RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE
+    norm_structure jsonb;
+    batch_structure jsonb;
+    requirements jsonb;
+    parameters jsonb;
+    materials jsonb;
+    blockers text[];
+BEGIN
+    norm_structure:=lot_procedure_structure(p_norm_release,NULL);
+    batch_structure:=lot_procedure_structure(p_batch_release,p_revision);
+    requirements:=lot_procedure_requirements_compare(p_norm_release,p_batch_release,p_revision);
+    parameters:=lot_procedure_parameters_compare(p_norm_release,p_batch_release,p_revision);
+    materials:=lot_procedure_materials_compare(p_norm_release,p_batch_release,p_revision);
+
+    blockers:=array_remove(ARRAY[
+        CASE WHEN p_revision IS NULL THEN 'missing_control_recipe_revision' END,
+        CASE WHEN norm_structure->'blockers' IS DISTINCT FROM '[]'::jsonb
+               OR batch_structure->'blockers' IS DISTINCT FROM '[]'::jsonb THEN 'unproven_structure' END,
+        CASE WHEN norm_structure->'structure' IS DISTINCT FROM batch_structure->'structure' THEN 'structure_differs' END,
+        CASE WHEN requirements->>'status' IS DISTINCT FROM 'requirements_match'
+             THEN coalesce(requirements->>'status','unproven_requirements') END,
+        CASE WHEN parameters->>'status' IS DISTINCT FROM 'parameters_match'
+             THEN coalesce(parameters->>'status','unproven_parameters') END,
+        CASE WHEN materials->>'status' IS DISTINCT FROM 'materials_match'
+             THEN coalesce(materials->>'status','unproven_materials') END
+    ],NULL);
+
+    RETURN jsonb_build_object(
+        'status',CASE WHEN cardinality(blockers)=0 THEN 'projections_match' ELSE 'blocked' END,
+        'formation_authorized',false,'blockers',to_jsonb(blockers),
+        'structure',jsonb_build_object('norm',norm_structure,'batch',batch_structure),
+        'requirements',requirements,'parameters',parameters,'materials',materials);
+END $$;
+
+COMMENT ON FUNCTION lot_procedure_compare(uuid,uuid,uuid) IS
+'Internal comparison of the 0214 and 0217–0219 projections for exact release and revision IDs. A projection match does not establish a formation function, lot scaling or runtime authorization.';
+REVOKE ALL ON FUNCTION lot_procedure_compare(uuid,uuid,uuid) FROM PUBLIC;
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname='mes_app') THEN
+        REVOKE ALL ON FUNCTION lot_procedure_compare(uuid,uuid,uuid) FROM mes_app;
+    END IF;
+END $$;
+
+CREATE FUNCTION work_request_lot_procedure_check(p_request uuid,p_transition_evidence uuid)
+RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE
+    norm_release uuid;
+    candidate_status text;
+    batch_row record;
+    comparison jsonb;
+    batches jsonb:='[]'::jsonb;
+    blockers text[]:='{}';
+    seen uuid[]:='{}';
+BEGIN
+    SELECT norm_recipe_release_id INTO norm_release
+      FROM work_request WHERE id=p_request AND status='planned' AND lot_id IS NULL;
+    IF NOT FOUND THEN
+        blockers:=array_append(blockers,'request_not_open');
+    ELSIF p_transition_evidence IS NOT NULL THEN
+        candidate_status:=work_request_lot_transition_status(p_request,p_transition_evidence)->>'status';
+        IF candidate_status IS DISTINCT FROM 'current_candidate' THEN
+            blockers:=array_append(blockers,coalesce(candidate_status,'unproven_transition'));
+        ELSE
+            SELECT selected_release_id INTO norm_release FROM work_request_lot_transition_evidence
+             WHERE id=p_transition_evidence;
+        END IF;
+    END IF;
+
+    IF norm_release IS NULL OR lot_procedure_structure(norm_release,NULL)->'blockers' IS DISTINCT FROM '[]'::jsonb THEN
+        blockers:=array_append(blockers,'unproven_norm_release');
+    END IF;
+    FOR batch_row IN SELECT * FROM work_request_lot_batch_evidence(p_request) ORDER BY sequence_no,job_code LOOP
+        comparison:=NULL;
+        IF batch_row.batch_id=ANY(seen) THEN
+            blockers:=array_append(blockers,'duplicate_batch');
+        END IF;
+        IF batch_row.batch_id IS NOT NULL THEN
+            seen:=array_append(seen,batch_row.batch_id);
+        END IF;
+        IF batch_row.ready IS DISTINCT FROM true THEN
+            blockers:=array_append(blockers,'batch_not_ready');
+        ELSE
+            comparison:=lot_procedure_compare(norm_release,batch_row.recipe_release_id,batch_row.revision_id);
+            IF comparison->>'status' IS DISTINCT FROM 'projections_match' THEN
+                blockers:=array_append(blockers,'batch_projections_unproven');
+            END IF;
+        END IF;
+        batches:=batches||jsonb_build_array(jsonb_build_object('batch_id',batch_row.batch_id,
+            'job_code',batch_row.job_code,'ready',batch_row.ready,'comparison',comparison));
+    END LOOP;
+    IF jsonb_array_length(batches)=0 THEN
+        blockers:=array_append(blockers,'no_participating_batch');
+    END IF;
+
+    RETURN jsonb_build_object('status',CASE WHEN cardinality(blockers)=0 THEN 'projections_match' ELSE 'blocked' END,
+        'formation_authorized',false,'norm_release_id',norm_release,'transition_status',candidate_status,
+        'blockers',to_jsonb(ARRAY(SELECT DISTINCT x FROM unnest(blockers) AS x ORDER BY x)),'batches',batches);
+END $$;
+
+COMMENT ON FUNCTION work_request_lot_procedure_check(uuid,uuid) IS
+'Owner-only diagnostic for exact request and optional D139 candidate. Read snapshot only; no operational preview or formation check under locks.';
+REVOKE ALL ON FUNCTION work_request_lot_procedure_check(uuid,uuid) FROM PUBLIC;
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname='mes_app') THEN
+        REVOKE ALL ON FUNCTION work_request_lot_procedure_check(uuid,uuid) FROM mes_app;
+    END IF;
+END $$;
+
+-- WP5.3: check explicit incompatibilities across all ready participating revisions.
+SET search_path=fabriek,public;
+
+CREATE OR REPLACE FUNCTION work_request_lot_procedure_check(p_request uuid,p_transition_evidence uuid)
+RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE
+    norm_release uuid;
+    candidate_status text;
+    batch_row record;
+    comparison jsonb;
+    batches jsonb:='[]'::jsonb;
+    blockers text[]:='{}';
+    participating_releases uuid[]:='{}';
+    seen uuid[]:='{}';
+BEGIN
+    SELECT norm_recipe_release_id INTO norm_release
+      FROM work_request WHERE id=p_request AND status='planned' AND lot_id IS NULL;
+    IF NOT FOUND THEN
+        blockers:=array_append(blockers,'request_not_open');
+    ELSIF p_transition_evidence IS NOT NULL THEN
+        candidate_status:=work_request_lot_transition_status(p_request,p_transition_evidence)->>'status';
+        IF candidate_status IS DISTINCT FROM 'current_candidate' THEN
+            blockers:=array_append(blockers,coalesce(candidate_status,'unproven_transition'));
+        ELSE
+            SELECT selected_release_id INTO norm_release FROM work_request_lot_transition_evidence
+             WHERE id=p_transition_evidence;
+        END IF;
+    END IF;
+
+    IF norm_release IS NULL OR lot_procedure_structure(norm_release,NULL)->'blockers' IS DISTINCT FROM '[]'::jsonb THEN
+        blockers:=array_append(blockers,'unproven_norm_release');
+    END IF;
+    FOR batch_row IN SELECT * FROM work_request_lot_batch_evidence(p_request) ORDER BY sequence_no,job_code LOOP
+        comparison:=NULL;
+        IF batch_row.batch_id=ANY(seen) THEN
+            blockers:=array_append(blockers,'duplicate_batch');
+        END IF;
+        IF batch_row.batch_id IS NOT NULL THEN
+            seen:=array_append(seen,batch_row.batch_id);
+        END IF;
+        IF batch_row.ready IS DISTINCT FROM true THEN
+            blockers:=array_append(blockers,'batch_not_ready');
+        ELSE
+            participating_releases:=array_append(participating_releases,batch_row.recipe_release_id);
+            comparison:=lot_procedure_compare(norm_release,batch_row.recipe_release_id,batch_row.revision_id);
+            IF comparison->>'status' IS DISTINCT FROM 'projections_match' THEN
+                blockers:=array_append(blockers,'batch_projections_unproven');
+            END IF;
+        END IF;
+        batches:=batches||jsonb_build_array(jsonb_build_object('batch_id',batch_row.batch_id,
+            'job_code',batch_row.job_code,'ready',batch_row.ready,'comparison',comparison));
+    END LOOP;
+    -- Equal projections against the norm do not establish compatibility between participants.
+    IF EXISTS (
+        WITH participating_versions AS (
+            SELECT DISTINCT recipe_version_id
+            FROM recipe_release
+            WHERE id=ANY(participating_releases)
+        )
+        SELECT 1
+        FROM recipe_compatibility_rule AS rule
+        JOIN participating_versions AS source ON source.recipe_version_id=rule.recipe_version_id
+        JOIN participating_versions AS target ON target.recipe_version_id=rule.other_recipe_version_id
+    ) THEN
+        blockers:=array_append(blockers,'participating_revision_incompatibility');
+    END IF;
+    IF jsonb_array_length(batches)=0 THEN
+        blockers:=array_append(blockers,'no_participating_batch');
+    END IF;
+
+    RETURN jsonb_build_object('status',CASE WHEN cardinality(blockers)=0 THEN 'projections_match' ELSE 'blocked' END,
+        'formation_authorized',false,'norm_release_id',norm_release,'transition_status',candidate_status,
+        'blockers',to_jsonb(ARRAY(SELECT DISTINCT x FROM unnest(blockers) AS x ORDER BY x)),'batches',batches);
+END $$;
+
+-- D140: versioned lot formation and scaling definitions under the existing MOC lock.
+SET search_path=fabriek,public;
+
+CREATE TABLE recipe_lot_formation (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    recipe_version_id uuid NOT NULL UNIQUE REFERENCES master_recipe_version(id),
+    step_binding_id uuid NOT NULL,
+    FOREIGN KEY (recipe_version_id,step_binding_id) REFERENCES recipe_step_binding(recipe_version_id,id)
+);
+
+CREATE TABLE recipe_lot_parameter_scale (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    recipe_version_id uuid NOT NULL REFERENCES master_recipe_version(id),
+    parameter_id uuid NOT NULL,
+    category text NOT NULL,
+    basis text NOT NULL CHECK (basis IN ('fixed','batch_count','measured_mass')),
+    mass_parameter_id uuid,
+    mass_unit_id uuid REFERENCES measurement_unit(id),
+    reference_mass numeric,
+    aggregation text,
+    UNIQUE (recipe_version_id,parameter_id,category),
+    FOREIGN KEY (recipe_version_id,parameter_id,category)
+        REFERENCES recipe_parameter_limit(recipe_version_id,parameter_id,category),
+    FOREIGN KEY (recipe_version_id,mass_parameter_id) REFERENCES recipe_parameter(recipe_version_id,id),
+    CHECK (
+        (basis IN ('fixed','batch_count') AND num_nonnulls(mass_parameter_id,mass_unit_id,reference_mass,aggregation)=0)
+        OR
+        (basis='measured_mass' AND num_nonnulls(mass_parameter_id,mass_unit_id,reference_mass,aggregation)=4
+         AND reference_mass>0 AND reference_mass<'Infinity'::numeric
+         AND aggregation IN ('sum_participating_batches','single_lot_attempt'))
+    )
+);
+
+CREATE TRIGGER recipe_lot_formation_00_lifecycle BEFORE INSERT OR UPDATE OR DELETE ON recipe_lot_formation
+    FOR EACH ROW EXECUTE FUNCTION recipe_lifecycle_content_guard();
+CREATE TRIGGER recipe_lot_parameter_scale_00_lifecycle BEFORE INSERT OR UPDATE OR DELETE ON recipe_lot_parameter_scale
+    FOR EACH ROW EXECUTE FUNCTION recipe_lifecycle_content_guard();
+CREATE TRIGGER recipe_lot_formation_audit AFTER INSERT OR UPDATE OR DELETE ON recipe_lot_formation
+    FOR EACH ROW EXECUTE FUNCTION recipe_procedure_audit();
+CREATE TRIGGER recipe_lot_parameter_scale_audit AFTER INSERT OR UPDATE OR DELETE ON recipe_lot_parameter_scale
+    FOR EACH ROW EXECUTE FUNCTION recipe_procedure_audit();
+
+CREATE FUNCTION recipe_save_lot_formation(p_version uuid,p_expected integer,p_step_binding uuid)
+RETURNS integer LANGUAGE plpgsql SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE current_no integer;
+BEGIN
+    current_no:=recipe_lock_draft(p_version,p_expected);
+    IF p_step_binding IS NULL THEN
+        DELETE FROM recipe_lot_formation WHERE recipe_version_id=p_version;
+    ELSE
+        INSERT INTO recipe_lot_formation(recipe_version_id,step_binding_id) VALUES (p_version,p_step_binding)
+        ON CONFLICT (recipe_version_id) DO UPDATE SET step_binding_id=excluded.step_binding_id;
+    END IF;
+    UPDATE master_recipe_version SET change_no=current_no+1 WHERE id=p_version;
+    RETURN current_no+1;
+END $$;
+
+CREATE FUNCTION recipe_save_lot_parameter_scale(p_version uuid,p_expected integer,p_parameter uuid,p_category text,
+    p_basis text,p_mass_parameter uuid,p_mass_unit uuid,p_reference_mass numeric,p_aggregation text)
+RETURNS integer LANGUAGE plpgsql SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE current_no integer;
+BEGIN
+    current_no:=recipe_lock_draft(p_version,p_expected);
+    IF p_basis IS NULL THEN
+        DELETE FROM recipe_lot_parameter_scale
+        WHERE recipe_version_id=p_version AND parameter_id=p_parameter AND category=p_category;
+    ELSE
+        INSERT INTO recipe_lot_parameter_scale(recipe_version_id,parameter_id,category,basis,
+            mass_parameter_id,mass_unit_id,reference_mass,aggregation)
+        VALUES (p_version,p_parameter,p_category,p_basis,p_mass_parameter,p_mass_unit,p_reference_mass,p_aggregation)
+        ON CONFLICT (recipe_version_id,parameter_id,category) DO UPDATE SET
+            basis=excluded.basis,mass_parameter_id=excluded.mass_parameter_id,mass_unit_id=excluded.mass_unit_id,
+            reference_mass=excluded.reference_mass,aggregation=excluded.aggregation;
+    END IF;
+    UPDATE master_recipe_version SET change_no=current_no+1 WHERE id=p_version;
+    RETURN current_no+1;
+END $$;
+
+CREATE FUNCTION recipe_lot_contract_blockers(p_version uuid)
+RETURNS TABLE(code text,record_id uuid,detail text)
+LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    WITH RECURSIVE tree AS (
+        SELECT id,required,ARRAY[position] AS positions FROM recipe_procedural_element
+        WHERE recipe_version_id=p_version AND parent_id IS NULL
+        UNION ALL
+        SELECT e.id,t.required AND e.required,t.positions||e.position
+        FROM recipe_procedural_element e JOIN tree t ON t.id=e.parent_id
+        WHERE e.recipe_version_id=p_version
+    ), phases AS (
+        SELECT b.id AS binding_id,b.procedural_element_id,b.processtap_id,b.execution_level,t.required,t.positions
+        FROM recipe_step_binding b JOIN tree t ON t.id=b.procedural_element_id
+        WHERE b.recipe_version_id=p_version
+    ), first_lot AS (
+        SELECT * FROM phases WHERE execution_level='lot' ORDER BY positions LIMIT 1
+    ), formation AS (
+        SELECT * FROM recipe_lot_formation WHERE recipe_version_id=p_version
+    ), scales AS (
+        SELECT * FROM recipe_lot_parameter_scale WHERE recipe_version_id=p_version
+    )
+    SELECT 'lot_formation_invalid',p_version,'Wijs de eerste verplichte lottoepassing aan voor lotvorming'
+    WHERE NOT EXISTS (SELECT 1 FROM formation f JOIN first_lot l ON l.binding_id=f.step_binding_id WHERE l.required)
+    UNION ALL
+    SELECT 'lot_parameter_scale_missing',l.id,'Een lotgrens vereist een expliciete schaalgrondslag'
+    FROM recipe_parameter_limit l JOIN recipe_parameter p ON p.id=l.parameter_id
+    JOIN phases ph ON ph.procedural_element_id=p.procedural_element_id AND ph.execution_level='lot'
+    WHERE l.recipe_version_id=p_version AND NOT EXISTS (
+        SELECT 1 FROM scales s WHERE s.parameter_id=l.parameter_id AND s.category=l.category)
+    UNION ALL
+    SELECT 'lot_parameter_scale_invalid',s.id,'Lotgrondslag, norm of meetbron is ongeldig'
+    FROM scales s JOIN recipe_parameter p ON p.id=s.parameter_id
+    LEFT JOIN phases target ON target.procedural_element_id=p.procedural_element_id
+    LEFT JOIN recipe_parameter source ON source.id=s.mass_parameter_id
+    LEFT JOIN phases source_phase ON source_phase.procedural_element_id=source.procedural_element_id
+    LEFT JOIN recipe_parameter_binding field ON field.recipe_version_id=p_version AND field.parameter_id=source.id
+    LEFT JOIN measurement_unit unit ON unit.id=s.mass_unit_id
+    LEFT JOIN quantity_kind kind ON kind.id=unit.quantity_kind_id
+    LEFT JOIN quantity_dimension dim ON dim.id=kind.dimension_id
+    WHERE target.execution_level IS DISTINCT FROM 'lot'
+       OR (s.basis='batch_count' AND NOT EXISTS (SELECT 1 FROM recipe_lot_rule WHERE recipe_version_id=p_version))
+       OR (s.basis='measured_mass' AND (
+            source_phase.positions IS NULL OR source_phase.positions>=target.positions
+            OR source_phase.required IS DISTINCT FROM true OR source.required IS DISTINCT FROM true
+            OR source.measurement_unit_id IS DISTINCT FROM s.mass_unit_id
+            OR source.unit IS DISTINCT FROM unit.symbol OR field.veld_eenheid IS DISTINCT FROM unit.symbol
+            OR field.veld_processtap_id IS DISTINCT FROM source_phase.processtap_id
+            OR kind.value_semantics IS DISTINCT FROM 'ratio'
+            OR ROW(dim.length_exp,dim.mass_exp,dim.time_exp,dim.current_exp,dim.temperature_exp,dim.amount_exp,dim.luminous_exp)
+                IS DISTINCT FROM ROW(0,1,0,0,0,0,0)
+            OR source_phase.execution_level IS DISTINCT FROM
+                CASE s.aggregation WHEN 'sum_participating_batches' THEN 'batch' ELSE 'lot' END
+       ))
+$$;
+
+REVOKE ALL ON recipe_lot_formation,recipe_lot_parameter_scale FROM PUBLIC;
+REVOKE ALL ON FUNCTION recipe_save_lot_formation(uuid,integer,uuid),
+    recipe_save_lot_parameter_scale(uuid,integer,uuid,text,text,uuid,uuid,numeric,text),
+    recipe_lot_contract_blockers(uuid) FROM PUBLIC;
+
+-- Preserve existing review snapshots byte-for-byte when no contract has been configured.
+DO $moc$
+DECLARE def text; modified text;
+BEGIN
+    def:=pg_get_functiondef('fabriek.recipe_review_snapshot(uuid)'::regprocedure);
+    modified:=replace(def,' FROM master_recipe_version v WHERE v.id=p_version',
+        $sql$ || coalesce((SELECT jsonb_build_object('recipe_lot_formation',to_jsonb(f))
+                 FROM recipe_lot_formation f WHERE f.recipe_version_id=v.id),'{}'::jsonb)
+              || COALESCE((SELECT jsonb_build_object('recipe_lot_parameter_scale',jsonb_agg(to_jsonb(s) ORDER BY s.id))
+                 FROM recipe_lot_parameter_scale s WHERE s.recipe_version_id=v.id HAVING count(*)>0),'{}'::jsonb)
+         FROM master_recipe_version v WHERE v.id=p_version$sql$);
+    IF modified=def THEN RAISE EXCEPTION '0222: review snapshot anchor missing'; END IF;
+    EXECUTE modified;
+
+    def:=pg_get_functiondef('fabriek.recipe_comparison_rows(uuid)'::regprocedure);
+    EXECUTE replace(def,chr(10)||'$function$', $sql$
+      UNION ALL
+      SELECT 'lot','recipe_lot_formation','formation',jsonb_build_object('element_code',e.code)
+      FROM recipe_lot_formation f JOIN recipe_step_binding b ON b.id=f.step_binding_id
+      JOIN recipe_procedural_element e ON e.id=b.procedural_element_id WHERE f.recipe_version_id=p_version
+      UNION ALL
+      SELECT 'lot','recipe_lot_parameter_scale',jsonb_build_array(p.code,s.category)::text,
+          (to_jsonb(s)-ARRAY['id','recipe_version_id','parameter_id','mass_parameter_id'])
+          || jsonb_build_object('element_code',e.code,'mass_parameter_code',source.code,'mass_element_code',se.code,
+                                'mass_field_id',field.veld_id)
+      FROM recipe_lot_parameter_scale s JOIN recipe_parameter p ON p.id=s.parameter_id
+      LEFT JOIN recipe_procedural_element e ON e.id=p.procedural_element_id
+      LEFT JOIN recipe_parameter source ON source.id=s.mass_parameter_id
+      LEFT JOIN recipe_procedural_element se ON se.id=source.procedural_element_id
+      LEFT JOIN recipe_parameter_binding field ON field.recipe_version_id=s.recipe_version_id AND field.parameter_id=source.id
+      WHERE s.recipe_version_id=p_version
+$function$$sql$);
+
+    def:=pg_get_functiondef('fabriek.recipe_release_blockers(uuid)'::regprocedure);
+    EXECUTE replace(def,chr(10)||'$function$', $sql$
+      UNION ALL
+      SELECT * FROM recipe_lot_contract_blockers(p_version)
+      WHERE EXISTS (SELECT 1 FROM recipe_lot_formation WHERE recipe_version_id=p_version)
+         OR EXISTS (SELECT 1 FROM recipe_lot_parameter_scale WHERE recipe_version_id=p_version)
+$function$$sql$);
+END $moc$;
+
+-- D141: retain all batch and shared MBR semantics when a successor adds lot content.
+SET search_path=fabriek,public;
+
+CREATE FUNCTION recipe_transition_batch_projection(p_version uuid)
+RETURNS jsonb LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    WITH RECURSIVE protected_elements AS (
+        SELECT e.id,e.parent_id,e.code
+        FROM recipe_procedural_element e
+        LEFT JOIN recipe_step_binding b ON b.recipe_version_id=e.recipe_version_id AND b.procedural_element_id=e.id
+        WHERE e.recipe_version_id=p_version AND e.kind='phase' AND b.execution_level IS DISTINCT FROM 'lot'
+        UNION
+        SELECT e.id,e.parent_id,e.code FROM recipe_procedural_element e
+        JOIN protected_elements p ON p.parent_id=e.id WHERE e.recipe_version_id=p_version
+    ), lot_elements AS (
+        -- Keep unclassified and empty branches in the comparison.
+        SELECT e.id,e.parent_id,e.code FROM recipe_procedural_element e
+        JOIN recipe_step_binding b ON b.recipe_version_id=e.recipe_version_id AND b.procedural_element_id=e.id
+        WHERE e.recipe_version_id=p_version AND e.kind='phase' AND b.execution_level='lot'
+        UNION
+        SELECT e.id,e.parent_id,e.code FROM recipe_procedural_element e
+        JOIN lot_elements l ON l.parent_id=e.id
+        WHERE e.recipe_version_id=p_version AND NOT EXISTS (SELECT 1 FROM protected_elements p WHERE p.id=e.id)
+    ), rows AS (
+        SELECT c.* FROM recipe_comparison_rows(p_version) c
+        WHERE CASE c.entity
+            WHEN 'master_recipe_version' THEN false
+            WHEN 'recipe_lot_formation' THEN false
+            WHEN 'recipe_lot_parameter_scale' THEN false
+            WHEN 'recipe_procedural_element' THEN
+                NOT EXISTS (SELECT 1 FROM lot_elements l WHERE l.code=c.item_key)
+            WHEN 'recipe_dependency' THEN
+                NOT EXISTS (SELECT 1 FROM lot_elements l WHERE l.code=c.content->>'successor_code')
+            WHEN 'recipe_parameter_limit' THEN
+                NOT EXISTS (SELECT 1 FROM recipe_parameter p JOIN lot_elements l ON l.id=p.procedural_element_id
+                            WHERE p.recipe_version_id=p_version AND p.code=c.content->>'parameter_code')
+            WHEN 'recipe_parameter_binding' THEN
+                NOT EXISTS (SELECT 1 FROM recipe_parameter p JOIN lot_elements l ON l.id=p.procedural_element_id
+                            WHERE p.recipe_version_id=p_version AND p.code=c.content->>'parameter_code')
+            ELSE
+                NOT EXISTS (SELECT 1 FROM lot_elements l WHERE l.code=c.content->>'element_code')
+        END
+    )
+    SELECT coalesce(jsonb_agg(to_jsonb(rows) ORDER BY area,entity,item_key,content),'[]'::jsonb) FROM rows
+$$;
+
+CREATE FUNCTION lot_transition_batch_release_check(p_original uuid,p_selected uuid)
+RETURNS jsonb LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    WITH sources AS (
+        SELECT o.recipe_version_id AS original_version,s.recipe_version_id AS selected_version
+        FROM recipe_release o JOIN recipe_release s ON s.master_recipe_id=o.master_recipe_id
+        WHERE o.id=p_original AND s.id=p_selected AND o.id<>s.id
+    ), result AS (
+        SELECT CASE
+            WHEN NOT EXISTS (SELECT 1 FROM sources) THEN 'invalid_release_source'
+            WHEN EXISTS (
+                SELECT 1 FROM sources x JOIN recipe_compatibility_rule c ON
+                    (c.recipe_version_id=x.original_version AND c.other_recipe_version_id=x.selected_version)
+                    OR (c.recipe_version_id=x.selected_version AND c.other_recipe_version_id=x.original_version)
+            ) THEN 'explicit_incompatibility'
+            WHEN EXISTS (
+                SELECT 1 FROM sources x
+                WHERE recipe_transition_batch_projection(x.original_version)
+                   IS DISTINCT FROM recipe_transition_batch_projection(x.selected_version)
+            ) THEN 'batch_release_content_differs'
+            ELSE 'batch_release_content_matches'
+        END AS status
+    )
+    SELECT jsonb_build_object('status',status,'formation_authorized',false) FROM result
+$$;
+
+COMMENT ON FUNCTION lot_transition_batch_release_check(uuid,uuid) IS
+'Compare only MBR release semantics. Does not establish CR snapshot compatibility or authorize a D139 transition.';
+REVOKE ALL ON FUNCTION recipe_transition_batch_projection(uuid),lot_transition_batch_release_check(uuid,uuid) FROM PUBLIC;
+
+CREATE FUNCTION lot_transition_control_recipe_structure_check(p_release uuid,p_revision uuid)
+RETURNS boolean LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    WITH exact_source AS (
+        SELECT r.recipe_version_id
+        FROM recipe_release r JOIN control_recipe_revision c ON c.recipe_release_id=r.id
+                                                           AND c.recipe_version_id=r.recipe_version_id
+        WHERE r.id=p_release AND c.id=p_revision
+    ), expected AS (
+        SELECT e.id,e.code,e.name,e.required,b.processtap_id,b.processtap_code,b.processtap_naam,b.execution_level
+        FROM exact_source x JOIN recipe_procedural_element e ON e.recipe_version_id=x.recipe_version_id
+        LEFT JOIN recipe_step_binding b ON b.recipe_version_id=x.recipe_version_id AND b.procedural_element_id=e.id
+        WHERE e.kind='phase'
+    ), snapshot AS (
+        SELECT procedural_element_id,element_code,element_name,required,processtap_id,
+               processtap_code,processtap_naam,execution_level
+        FROM control_recipe_step WHERE revision_id=p_revision
+    )
+    SELECT EXISTS (SELECT 1 FROM expected WHERE execution_level='batch')
+       AND NOT EXISTS (SELECT 1 FROM expected WHERE execution_level IS NULL)
+       AND NOT EXISTS ((TABLE expected EXCEPT ALL TABLE snapshot) UNION ALL (TABLE snapshot EXCEPT ALL TABLE expected))
+$$;
+
+COMMENT ON FUNCTION lot_transition_control_recipe_structure_check(uuid,uuid) IS
+'Check exact release and CR phase identity, bindings and levels. Other frozen CR content requires its own validation.';
+REVOKE ALL ON FUNCTION lot_transition_control_recipe_structure_check(uuid,uuid) FROM PUBLIC;
+
+-- D140: compute pre-formation limits from request membership and exact completed batch measurements.
+SET search_path=fabriek,public;
+
+CREATE FUNCTION work_request_lot_formation_limits(p_request uuid,p_release uuid,p_before timestamptz)
+RETURNS jsonb LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    WITH context AS (
+        SELECT w.id,r.id AS release_id,r.recipe_version_id,formation.procedural_element_id AS occurrence_id,
+               w.nominal_batch_count AS request_nominal,n.nominal_batch_count AS recipe_nominal
+        FROM work_request w JOIN recipe_release r ON r.id=p_release
+        JOIN recipe_lot_formation f ON f.recipe_version_id=r.recipe_version_id
+        JOIN recipe_step_binding formation ON formation.id=f.step_binding_id
+        LEFT JOIN recipe_lot_rule n ON n.recipe_version_id=r.recipe_version_id
+        WHERE w.id=p_request AND w.status='planned' AND w.lot_id IS NULL
+          AND isfinite(p_before) AND p_before<=statement_timestamp()
+          AND NOT EXISTS (SELECT 1 FROM recipe_lot_contract_blockers(r.recipe_version_id))
+          -- Normal path only. D139 requires independently proven compatibility.
+          AND w.norm_recipe_release_id=r.id
+    ), batches AS MATERIALIZED (
+        SELECT e.* FROM context c CROSS JOIN LATERAL work_request_lot_batch_evidence(c.id) e
+    ), counts AS (
+        SELECT count(*) AS total,count(*) FILTER (WHERE ready) AS ready,
+               count(DISTINCT batch_id) AS unique_batches FROM batches
+    ), rules AS (
+        SELECT s.*,p.data_type,c.recipe_nominal,l.target_value,l.lower_value,l.upper_value
+        FROM context c JOIN recipe_parameter p ON p.recipe_version_id=c.recipe_version_id
+                                             AND p.procedural_element_id=c.occurrence_id
+        JOIN recipe_lot_parameter_scale s ON s.parameter_id=p.id AND s.recipe_version_id=c.recipe_version_id
+        JOIN recipe_parameter_limit l ON (l.recipe_version_id,l.parameter_id,l.category)
+                                      = (s.recipe_version_id,s.parameter_id,s.category)
+    ), mass_values AS (
+        SELECT s.id AS rule_id,b.batch_id,a.id AS attempt_id,v.id AS value_id,v.gemeten,v.ontvangen_op
+        FROM rules s JOIN recipe_parameter p ON p.id=s.mass_parameter_id
+        JOIN recipe_parameter_binding field ON field.recipe_version_id=s.recipe_version_id AND field.parameter_id=p.id
+        CROSS JOIN batches b
+        JOIN control_recipe_parameter cp ON cp.revision_id=b.revision_id AND cp.recipe_parameter_id=p.id
+            AND cp.veld_id=field.veld_id AND cp.measurement_unit_id=s.mass_unit_id
+            AND cp.unit=field.veld_eenheid AND cp.veld_processtap_id=field.veld_processtap_id
+        CROSS JOIN LATERAL control_recipe_occurrence_progress(b.batch_id,b.revision_id) progress
+        JOIN stapregistratie a ON a.id=progress.last_registration_id AND a.batch_id=b.batch_id AND a.lot_id IS NULL
+        JOIN control_recipe_execution_link link ON link.stapregistratie_id=a.id AND link.revision_id=b.revision_id
+        JOIN control_recipe_execution_step step ON step.execution_link_id=link.id AND step.control_recipe_step_id=progress.snapshot_id
+        JOIN waarde_actueel v ON v.stapregistratie_id=a.id AND v.veld_id=field.veld_id
+        WHERE s.basis='measured_mass' AND s.aggregation='sum_participating_batches'
+          AND b.ready AND b.recipe_version_id=s.recipe_version_id
+          AND progress.occurrence_id=p.procedural_element_id AND progress.state='done'
+          AND a.afgerond_ontvangen_op<p_before AND v.ontvangen_op<p_before AND v.gemeten>0 AND v.gemeten<'Infinity'::numeric
+    ), mass_totals AS (
+        SELECT rule_id,sum(gemeten) AS mass,count(*) AS value_count,
+               count(DISTINCT attempt_id) AS attempt_count,count(DISTINCT batch_id) AS batch_count,
+               jsonb_agg(jsonb_build_object('batch_id',batch_id,'attempt_id',attempt_id,'value_id',value_id,
+                   'measured',gemeten,'received_at',ontvangen_op) ORDER BY batch_id) AS sources
+        FROM mass_values GROUP BY rule_id
+    ), quantities AS (
+        SELECT s.*,CASE s.basis WHEN 'fixed' THEN 1 WHEN 'batch_count' THEN counts.ready
+                    WHEN 'measured_mass' THEN m.mass END AS actual,
+               CASE s.basis WHEN 'fixed' THEN 1 WHEN 'batch_count' THEN s.recipe_nominal
+                    WHEN 'measured_mass' THEN s.reference_mass END AS reference,
+               CASE WHEN s.basis='measured_mass' AND
+                    (m.value_count IS DISTINCT FROM counts.ready OR m.attempt_count IS DISTINCT FROM counts.ready
+                     OR m.batch_count IS DISTINCT FROM counts.ready) THEN 'missing_or_duplicate_mass_evidence' END AS blocker,
+               coalesce(m.sources,'[]'::jsonb) AS sources
+        FROM rules s CROSS JOIN counts LEFT JOIN mass_totals m ON m.rule_id=s.id
+    ), limits AS (
+        SELECT q.*,CASE WHEN q.blocker IS NULL THEN control_recipe_scale(target_value,k.scaling,actual,reference) END AS scaled_target,
+               CASE WHEN q.blocker IS NULL THEN control_recipe_scale(lower_value,k.scaling,actual,reference) END AS scaled_lower,
+               CASE WHEN q.blocker IS NULL THEN control_recipe_scale(upper_value,k.scaling,actual,reference) END AS scaled_upper
+        FROM quantities q CROSS JOIN counts
+        CROSS JOIN LATERAL (VALUES (CASE WHEN q.basis='fixed' THEN 'fixed' ELSE 'linear' END)) k(scaling)
+        WHERE counts.total=counts.ready AND counts.total=counts.unique_batches AND counts.total>0
+    ), blockers AS (
+        SELECT 'unproven_formation_contract' AS code WHERE NOT EXISTS (SELECT 1 FROM context)
+        UNION ALL
+        SELECT 'unproven_batch_membership' FROM counts WHERE total=0 OR total<>ready OR total<>unique_batches
+        UNION ALL
+        SELECT 'nominal_batch_count_differs' FROM context WHERE request_nominal IS DISTINCT FROM recipe_nominal
+            AND EXISTS (SELECT 1 FROM rules WHERE basis='batch_count')
+        UNION ALL
+        SELECT DISTINCT blocker FROM limits WHERE blocker IS NOT NULL
+        UNION ALL
+        SELECT 'scaled_integer_limit_is_fractional' FROM limits WHERE data_type='integer'
+            AND (scaled_target<>trunc(scaled_target) OR scaled_lower<>trunc(scaled_lower) OR scaled_upper<>trunc(scaled_upper))
+    )
+    SELECT jsonb_build_object(
+        'formation_authorized',false,'release_id',p_release,'cutoff',p_before,
+        'blockers',coalesce((SELECT jsonb_agg(DISTINCT code ORDER BY code) FROM blockers),'[]'::jsonb),
+        'limits',CASE WHEN EXISTS (SELECT 1 FROM blockers) THEN NULL ELSE
+            coalesce((SELECT jsonb_agg(jsonb_build_object('rule_id',id,'basis',basis,'actual',actual,
+                'reference',reference,'unit_id',mass_unit_id,'sources',sources,'category',category,
+                'target',scaled_target,'lower',scaled_lower,'upper',scaled_upper,
+                'rounding',CASE WHEN basis='fixed' THEN 'unchanged' ELSE 'half_away_from_zero_6' END)
+                ORDER BY parameter_id,category) FROM limits),'[]'::jsonb) END)
+$$;
+
+COMMENT ON FUNCTION work_request_lot_formation_limits(uuid,uuid,timestamptz) IS
+'Read-only D140 calculation for a request using its original release. Requires exact ready batch evidence and current completed measurement attempts before the cutoff. Does not authorize formation.';
+REVOKE ALL ON FUNCTION work_request_lot_formation_limits(uuid,uuid,timestamptz) FROM PUBLIC;
+
+CREATE FUNCTION work_request_lot_contract_preview(p_request uuid,p_transition_evidence uuid,p_before timestamptz)
+RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE procedure_check jsonb; transition_check jsonb; scale_check jsonb; original_release uuid; selected_release uuid;
+    batch_projection jsonb;
+BEGIN
+    procedure_check:=work_request_lot_procedure_check(p_request,p_transition_evidence);
+    selected_release:=(procedure_check->>'norm_release_id')::uuid;
+    IF p_transition_evidence IS NULL THEN
+        scale_check:=work_request_lot_formation_limits(p_request,selected_release,p_before);
+    ELSIF procedure_check->>'transition_status'='current_candidate' THEN
+        SELECT norm_recipe_release_id INTO original_release FROM work_request WHERE id=p_request;
+        transition_check:=lot_transition_batch_release_check(original_release,selected_release);
+        SELECT coalesce(jsonb_agg(jsonb_build_object('batch_id',e.batch_id,'revision_id',e.revision_id,
+                   'release_comparison',lot_transition_batch_release_check(e.recipe_release_id,selected_release),
+                   'batch_snapshot_matches',lot_transition_control_recipe_structure_check(e.recipe_release_id,e.revision_id))
+                   ORDER BY e.sequence_no,e.job_code),'[]'::jsonb) INTO batch_projection
+        FROM work_request_lot_batch_evidence(p_request) e WHERE e.ready;
+    END IF;
+    RETURN jsonb_build_object('formation_authorized',false,'procedure',procedure_check,
+                              'transition_batch_release',transition_check,'transition_batches',batch_projection,'scale',scale_check);
+END $$;
+
+REVOKE ALL ON FUNCTION work_request_lot_contract_preview(uuid,uuid,timestamptz) FROM PUBLIC;
+
+-- WP5.3: re-read the same private contract under the existing 0213 lock order.
+SET search_path=fabriek,public;
+
+CREATE FUNCTION work_request_lot_contract_check_locked(p_request uuid,p_transition_evidence uuid,p_before timestamptz)
+RETURNS jsonb LANGUAGE plpgsql VOLATILE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE actor uuid; request work_request%ROWTYPE; product uuid;
+BEGIN
+    actor:=execution_transaction_actor();
+    IF current_setting('transaction_isolation')<>'read committed' THEN
+        RAISE EXCEPTION 'Lotvorming vereist READ COMMITTED' USING ERRCODE='25001';
+    END IF;
+    SELECT * INTO request FROM work_request WHERE id=p_request FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Onbekend work request' USING ERRCODE='23503';
+    END IF;
+    SELECT product_id INTO product FROM production_order WHERE id=request.production_order_id;
+    IF authorization_permits(actor,'execution.lot.create',planning_area_code(request.hierarchy_id),product,NULL) IS NOT TRUE THEN
+        RAISE EXCEPTION 'Geen actuele bevoegdheid om dit lot te vormen' USING ERRCODE='42501';
+    END IF;
+    PERFORM 1 FROM batch WHERE id IN (SELECT batch_id FROM job_order WHERE work_request_id=p_request)
+        ORDER BY id FOR UPDATE;
+    PERFORM 1 FROM job_order WHERE work_request_id=p_request ORDER BY id FOR UPDATE;
+    RETURN work_request_lot_contract_preview(p_request,p_transition_evidence,p_before);
+END $$;
+
+COMMENT ON FUNCTION work_request_lot_contract_check_locked(uuid,uuid,timestamptz) IS
+'Owner-only scoped recheck using 0213 work request, batch, then job locks. Performs no lot or attempt writes and grants no formation authorization.';
+REVOKE ALL ON FUNCTION work_request_lot_contract_check_locked(uuid,uuid,timestamptz) FROM PUBLIC;
+
+-- D141: prove that the frozen batch snapshot preserves its own dispatch baseline.
+SET search_path=fabriek,public;
+
+CREATE FUNCTION lot_transition_control_recipe_content(p_revision uuid)
+RETURNS jsonb LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    WITH items(kind, content) AS (
+        SELECT 'step',to_jsonb(s)-ARRAY['id','revision_id']
+        FROM control_recipe_step s WHERE s.revision_id=p_revision
+        UNION ALL
+        SELECT 'parameter',to_jsonb(p)-ARRAY['id','revision_id']
+        FROM control_recipe_parameter p WHERE p.revision_id=p_revision
+        UNION ALL
+        SELECT 'limit',(to_jsonb(l)-ARRAY['id','parameter_id'])
+            || jsonb_build_object('recipe_parameter_id',p.recipe_parameter_id)
+        FROM control_recipe_parameter p JOIN control_recipe_parameter_limit l ON l.parameter_id=p.id
+        WHERE p.revision_id=p_revision
+        UNION ALL
+        SELECT 'material',to_jsonb(m)-ARRAY['id','revision_id']
+        FROM control_recipe_material m WHERE m.revision_id=p_revision
+        UNION ALL
+        SELECT 'personnel',to_jsonb(q)-ARRAY['id','revision_id','planned_user_ids']
+        FROM control_recipe_personnel_requirement q WHERE q.revision_id=p_revision
+        UNION ALL
+        SELECT 'execution_option',to_jsonb(o)-ARRAY['id','revision_id']
+        FROM control_recipe_execution_option o WHERE o.revision_id=p_revision
+        UNION ALL
+        SELECT 'calculation',to_jsonb(c)-ARRAY['id','revision_id']
+        FROM control_recipe_calculation c WHERE c.revision_id=p_revision
+    )
+    SELECT jsonb_build_object(
+        'planned_quantity',r.planned_quantity,'measurement_unit_id',r.measurement_unit_id,
+        'reference_quantity',r.reference_quantity,'reference_unit_id',r.reference_unit_id,'rounding',r.rounding,
+        'instructions',r.instructions,
+        'items',coalesce((SELECT jsonb_agg(to_jsonb(items) ORDER BY kind,content) FROM items),'[]'::jsonb))
+    FROM control_recipe_revision r WHERE r.id=p_revision
+$$;
+
+CREATE FUNCTION lot_transition_control_recipe_check(p_release uuid,p_revision uuid)
+RETURNS jsonb LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    WITH source AS (
+        SELECT current.id AS revision_id, baseline.id AS baseline_id, baseline.recipe_version_id,
+               cr.batch_id, cr.id AS control_recipe_id
+        FROM control_recipe_revision current
+        JOIN control_recipe cr ON cr.id=current.control_recipe_id
+        CROSS JOIN LATERAL (
+            SELECT r.* FROM control_recipe_revision r
+            WHERE r.control_recipe_id=cr.id AND r.baseline='release' AND r.revision<=current.revision
+            ORDER BY r.revision DESC LIMIT 1
+        ) baseline
+        JOIN job_dispatch d ON d.id=baseline.job_dispatch_id AND d.job_order_id=cr.job_order_id
+                           AND d.batch_id=cr.batch_id AND d.recipe_release_id=baseline.recipe_release_id
+                           AND d.planned_quantity=baseline.planned_quantity AND d.measurement_unit_id=baseline.measurement_unit_id
+        JOIN recipe_formula f ON f.recipe_version_id=baseline.recipe_version_id
+                             AND f.reference_quantity=baseline.reference_quantity AND f.reference_unit_id=baseline.reference_unit_id
+        WHERE current.id=p_revision AND current.recipe_release_id=p_release
+          AND baseline.recipe_release_id=p_release AND baseline.recipe_version_id=current.recipe_version_id
+          AND lot_transition_control_recipe_structure_check(p_release,current.id)
+          AND lot_transition_control_recipe_structure_check(p_release,baseline.id)
+    ), expected(kind, identity, parent) AS (
+        SELECT 'parameter',p.id,NULL::uuid FROM source s JOIN recipe_parameter p USING (recipe_version_id)
+        UNION ALL
+        SELECT 'limit',l.id,l.parameter_id FROM source s JOIN recipe_parameter_limit l USING (recipe_version_id)
+        UNION ALL
+        SELECT 'material',m.id,NULL FROM source s JOIN recipe_material_requirement m USING (recipe_version_id)
+        UNION ALL
+        SELECT 'personnel',q.id,NULL FROM source s JOIN recipe_personnel_requirement q USING (recipe_version_id)
+        UNION ALL
+        SELECT 'execution_option',o.id,NULL FROM source s JOIN recipe_execution_option o USING (recipe_version_id)
+    ), captured(kind, identity, parent) AS (
+        SELECT 'parameter',p.recipe_parameter_id,NULL::uuid
+        FROM source s JOIN control_recipe_parameter p ON p.revision_id=s.baseline_id
+        UNION ALL
+        SELECT 'limit',l.recipe_parameter_limit_id,p.recipe_parameter_id
+        FROM source s JOIN control_recipe_parameter p ON p.revision_id=s.baseline_id
+        JOIN control_recipe_parameter_limit l ON l.parameter_id=p.id
+        UNION ALL
+        SELECT 'material',m.recipe_material_requirement_id,NULL
+        FROM source s JOIN control_recipe_material m ON m.revision_id=s.baseline_id
+        UNION ALL
+        SELECT 'personnel',q.recipe_personnel_requirement_id,NULL
+        FROM source s JOIN control_recipe_personnel_requirement q ON q.revision_id=s.baseline_id
+        UNION ALL
+        SELECT 'execution_option',o.recipe_execution_option_id,NULL
+        FROM source s JOIN control_recipe_execution_option o ON o.revision_id=s.baseline_id
+    ), expected_calculations AS (
+        SELECT b.rule_id,CASE WHEN b.parameter_limit_id IS NOT NULL THEN 'parameter_limit' ELSE 'material_requirement' END AS target_kind,
+               coalesce(p.code,m.code) AS target_code
+        FROM source s JOIN recipe_scaling_binding b USING (recipe_version_id)
+        LEFT JOIN recipe_parameter_limit l ON l.id=b.parameter_limit_id
+        LEFT JOIN recipe_parameter p ON p.id=l.parameter_id
+        LEFT JOIN recipe_material_requirement m ON m.id=b.material_requirement_id
+    ), captured_calculations AS (
+        SELECT c.rule_id,c.target_kind,c.target_code
+        FROM source s JOIN control_recipe_calculation c ON c.revision_id=s.baseline_id
+    ), expected_instructions AS (
+        SELECT coalesce(jsonb_agg(jsonb_build_object('code',i.code,'element_code',e.code,'position',i.position,
+            'text',i.instruction_text,'confirmation_required',i.confirmation_required,'adjustable',a.instruction_id IS NOT NULL)
+            ORDER BY e.code,i.position),'[]'::jsonb) AS instructions
+        FROM source s JOIN recipe_instruction i USING (recipe_version_id)
+        JOIN recipe_procedural_element e ON e.id=i.procedural_element_id
+        LEFT JOIN recipe_instruction_adjustment a ON a.recipe_version_id=s.recipe_version_id AND a.instruction_id=i.id
+    ), execution_snapshots AS (
+        SELECT DISTINCT l.revision_id,x.id IS NOT NULL AS exact_step
+        FROM source s JOIN stapregistratie a ON a.batch_id=s.batch_id
+        LEFT JOIN control_recipe_execution_link l ON l.stapregistratie_id=a.id
+        LEFT JOIN control_recipe_execution_step e ON e.execution_link_id=l.id
+        LEFT JOIN control_recipe_step x ON x.id=e.control_recipe_step_id AND x.revision_id=l.revision_id
+                                        AND x.processtap_id=a.processtap_id AND x.execution_level='batch'
+    ), result AS (
+        SELECT CASE
+            WHEN NOT EXISTS (SELECT 1 FROM source) THEN 'unproven_batch_snapshot'
+            WHEN EXISTS ((TABLE expected EXCEPT ALL TABLE captured) UNION ALL (TABLE captured EXCEPT ALL TABLE expected))
+              OR EXISTS ((TABLE expected_calculations EXCEPT ALL TABLE captured_calculations)
+                         UNION ALL (TABLE captured_calculations EXCEPT ALL TABLE expected_calculations))
+              OR EXISTS (SELECT 1 FROM source s JOIN control_recipe_revision r ON r.id=s.baseline_id
+                         CROSS JOIN expected_instructions e WHERE r.instructions IS DISTINCT FROM e.instructions)
+                THEN 'incomplete_dispatch_snapshot'
+            WHEN EXISTS (SELECT 1 FROM source s WHERE lot_transition_control_recipe_content(s.revision_id)
+                       IS DISTINCT FROM lot_transition_control_recipe_content(s.baseline_id))
+                THEN 'batch_snapshot_content_differs'
+            WHEN EXISTS (SELECT 1 FROM execution_snapshots x WHERE NOT x.exact_step)
+                THEN 'unproven_executed_batch_snapshot'
+            WHEN EXISTS (
+                SELECT 1 FROM source s CROSS JOIN execution_snapshots x
+                LEFT JOIN control_recipe_revision r ON r.id=x.revision_id
+                WHERE r.control_recipe_id IS DISTINCT FROM s.control_recipe_id
+                   OR lot_transition_control_recipe_content(x.revision_id)
+                       IS DISTINCT FROM lot_transition_control_recipe_content(s.baseline_id)
+            ) THEN 'executed_batch_snapshot_content_differs'
+            ELSE 'batch_snapshot_content_matches'
+        END AS status
+    )
+    SELECT jsonb_build_object('status',result.status,'dispatch_baseline_id',(SELECT baseline_id FROM source)) FROM result
+$$;
+
+COMMENT ON FUNCTION lot_transition_control_recipe_check(uuid,uuid) IS
+'Check frozen CR semantics against the exact earlier dispatch baseline. Combine with the D141 release comparison. Planned resource assignments are not recipe requirements.';
+REVOKE ALL ON FUNCTION lot_transition_control_recipe_content(uuid),lot_transition_control_recipe_check(uuid,uuid) FROM PUBLIC;
+
+CREATE OR REPLACE FUNCTION work_request_lot_procedure_check(p_request uuid,p_transition_evidence uuid)
+RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE
+    norm_release uuid;
+    original_release uuid;
+    original_comparison jsonb;
+    candidate_status text;
+    batch_row record;
+    comparison jsonb;
+    batches jsonb:='[]'::jsonb;
+    blockers text[]:='{}';
+    participating_releases uuid[]:='{}';
+    seen uuid[]:='{}';
+BEGIN
+    SELECT norm_recipe_release_id INTO norm_release
+      FROM work_request WHERE id=p_request AND status='planned' AND lot_id IS NULL;
+    IF NOT FOUND THEN
+        blockers:=array_append(blockers,'request_not_open');
+    ELSIF p_transition_evidence IS NOT NULL THEN
+        candidate_status:=work_request_lot_transition_status(p_request,p_transition_evidence)->>'status';
+        IF candidate_status IS DISTINCT FROM 'current_candidate' THEN
+            blockers:=array_append(blockers,coalesce(candidate_status,'unproven_transition'));
+        ELSE
+            SELECT selected_release_id INTO norm_release FROM work_request_lot_transition_evidence
+             WHERE id=p_transition_evidence;
+        END IF;
+    END IF;
+
+    IF candidate_status='current_candidate' THEN
+        SELECT norm_recipe_release_id INTO original_release FROM work_request WHERE id=p_request;
+        original_comparison:=lot_transition_batch_release_check(original_release,norm_release);
+        IF original_comparison->>'status' IS DISTINCT FROM 'batch_release_content_matches' THEN
+            blockers:=array_append(blockers,'transition_batch_release_unproven');
+        END IF;
+        IF NOT EXISTS (
+            SELECT 1 FROM recipe_release r WHERE r.id=norm_release
+              AND NOT EXISTS (SELECT 1 FROM recipe_lot_contract_blockers(r.recipe_version_id))
+        ) THEN
+            blockers:=array_append(blockers,'unproven_selected_lot_contract');
+        END IF;
+    END IF;
+
+    IF norm_release IS NULL OR lot_procedure_structure(norm_release,NULL)->'blockers' IS DISTINCT FROM '[]'::jsonb THEN
+        blockers:=array_append(blockers,'unproven_norm_release');
+    END IF;
+    FOR batch_row IN SELECT * FROM work_request_lot_batch_evidence(p_request) ORDER BY sequence_no,job_code LOOP
+        comparison:=NULL;
+        IF batch_row.batch_id=ANY(seen) THEN
+            blockers:=array_append(blockers,'duplicate_batch');
+        END IF;
+        IF batch_row.batch_id IS NOT NULL THEN
+            seen:=array_append(seen,batch_row.batch_id);
+        END IF;
+        IF batch_row.ready IS DISTINCT FROM true THEN
+            blockers:=array_append(blockers,'batch_not_ready');
+        ELSE
+            participating_releases:=array_append(participating_releases,batch_row.recipe_release_id);
+            IF candidate_status='current_candidate' THEN
+                comparison:=jsonb_build_object(
+                    'release',lot_transition_batch_release_check(batch_row.recipe_release_id,norm_release),
+                    'snapshot',lot_transition_control_recipe_check(batch_row.recipe_release_id,batch_row.revision_id));
+                IF comparison->'release'->>'status' IS DISTINCT FROM 'batch_release_content_matches' THEN
+                    blockers:=array_append(blockers,'participant_batch_release_unproven');
+                END IF;
+                IF comparison->'snapshot'->>'status' IS DISTINCT FROM 'batch_snapshot_content_matches' THEN
+                    blockers:=array_append(blockers,'participant_batch_snapshot_unproven');
+                END IF;
+            ELSE
+                comparison:=lot_procedure_compare(norm_release,batch_row.recipe_release_id,batch_row.revision_id);
+                IF comparison->>'status' IS DISTINCT FROM 'projections_match' THEN
+                    blockers:=array_append(blockers,'batch_projections_unproven');
+                END IF;
+            END IF;
+        END IF;
+        batches:=batches||jsonb_build_array(jsonb_build_object('batch_id',batch_row.batch_id,
+            'job_code',batch_row.job_code,'revision_id',batch_row.revision_id,'ready',batch_row.ready,'comparison',comparison));
+    END LOOP;
+    -- Equal projections against the norm do not establish compatibility between participants.
+    IF EXISTS (
+        WITH participating_versions AS (
+            SELECT DISTINCT recipe_version_id
+            FROM recipe_release
+            WHERE id=ANY(participating_releases)
+        )
+        SELECT 1
+        FROM recipe_compatibility_rule AS rule
+        JOIN participating_versions AS source ON source.recipe_version_id=rule.recipe_version_id
+        JOIN participating_versions AS target ON target.recipe_version_id=rule.other_recipe_version_id
+    ) THEN
+        blockers:=array_append(blockers,'participating_revision_incompatibility');
+    END IF;
+    IF jsonb_array_length(batches)=0 THEN
+        blockers:=array_append(blockers,'no_participating_batch');
+    END IF;
+
+    RETURN jsonb_build_object('status',CASE WHEN cardinality(blockers)=0 THEN 'projections_match' ELSE 'blocked' END,
+        'formation_authorized',false,'norm_release_id',norm_release,'transition_status',candidate_status,
+        'transition_batch_release',original_comparison,
+        'blockers',to_jsonb(ARRAY(SELECT DISTINCT x FROM unnest(blockers) AS x ORDER BY x)),'batches',batches);
+END $$;
+
+CREATE OR REPLACE FUNCTION work_request_lot_contract_preview(p_request uuid,p_transition_evidence uuid,p_before timestamptz)
+RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE procedure_check jsonb; scale_check jsonb; selected_release uuid;
+    batch_projection jsonb;
+BEGIN
+    procedure_check:=work_request_lot_procedure_check(p_request,p_transition_evidence);
+    selected_release:=(procedure_check->>'norm_release_id')::uuid;
+    IF p_transition_evidence IS NULL THEN
+        scale_check:=work_request_lot_formation_limits(p_request,selected_release,p_before);
+    ELSIF procedure_check->>'transition_status'='current_candidate' THEN
+        SELECT coalesce(jsonb_agg(jsonb_build_object('batch_id',e.batch_id,'revision_id',e.revision_id,
+                   'release_comparison',e.comparison->'release',
+                   'batch_snapshot_matches',e.comparison->'snapshot'->>'status'='batch_snapshot_content_matches',
+                   'batch_snapshot',e.comparison->'snapshot') ORDER BY e.position),'[]'::jsonb) INTO batch_projection
+        FROM jsonb_array_elements(procedure_check->'batches') WITH ORDINALITY AS item(batch,position)
+        CROSS JOIN LATERAL (
+            SELECT item.batch->'batch_id' AS batch_id,item.batch->'revision_id' AS revision_id,
+                   item.batch->'comparison' AS comparison,item.position
+        ) e
+        WHERE (item.batch->>'ready')::boolean;
+    END IF;
+    RETURN jsonb_build_object('formation_authorized',false,'procedure',procedure_check,
+                              'transition_batch_release',procedure_check->'transition_batch_release','transition_batches',batch_projection,'scale',scale_check);
+END $$;
+
+-- WP5.3: internal contract projection under the established 0225 lock and scope contract.
+-- No persistence, lot registration, authorization or new runtime entry point.
+SET search_path=fabriek,public;
+
+CREATE FUNCTION work_request_lot_contract_candidate_locked(p_request uuid,p_transition_evidence uuid,p_before timestamptz)
+RETURNS jsonb LANGUAGE plpgsql VOLATILE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE preview jsonb; procedure_check jsonb; selected_release uuid; selected_version uuid;
+    selected_round uuid; formation jsonb; formation_occurrence uuid; structure jsonb;
+    requirements jsonb; parameters jsonb; materials jsonb; scale_rules jsonb;
+    formation_rule_count integer; scale_result jsonb; formation_limits jsonb;
+    source_evidence jsonb; candidate jsonb; blockers text[]:='{}';
+BEGIN
+    preview:=work_request_lot_contract_check_locked(p_request,p_transition_evidence,p_before);
+    procedure_check:=preview->'procedure';
+    IF procedure_check->'blockers' IS DISTINCT FROM '[]'::jsonb THEN
+        RETURN jsonb_build_object('status','blocked','formation_authorized',false,'candidate',NULL,
+            'blockers',coalesce(procedure_check->'blockers',jsonb_build_array('unproven_procedure')));
+    END IF;
+    IF p_before IS NULL OR NOT isfinite(p_before) OR p_before>statement_timestamp() THEN
+        RETURN jsonb_build_object('status','blocked','formation_authorized',false,'candidate',NULL,
+            'blockers',jsonb_build_array('invalid_measurement_cutoff'));
+    END IF;
+    selected_release:=(procedure_check->>'norm_release_id')::uuid;
+    SELECT r.recipe_version_id,r.round_id INTO selected_version,selected_round
+        FROM recipe_release r JOIN recipe_review_round q ON (q.id,q.recipe_version_id)=(r.round_id,r.recipe_version_id)
+        WHERE r.id=selected_release;
+    IF selected_version IS NULL OR EXISTS (SELECT 1 FROM recipe_lot_contract_blockers(selected_version)) THEN
+        RETURN jsonb_build_object('status','blocked','formation_authorized',false,'candidate',NULL,
+            'blockers',jsonb_build_array('unproven_formation_contract'));
+    END IF;
+    SELECT to_jsonb(f)||jsonb_build_object('occurrence_id',b.procedural_element_id,
+               'step_id',b.processtap_id,'step_code',b.processtap_code),b.procedural_element_id
+      INTO formation,formation_occurrence
+      FROM recipe_lot_formation f JOIN recipe_step_binding b
+        ON (b.recipe_version_id,b.id)=(f.recipe_version_id,f.step_binding_id)
+      WHERE f.recipe_version_id=selected_version AND b.execution_level='lot';
+    structure:=lot_procedure_structure(selected_release,NULL);
+    IF formation IS NULL OR structure->'blockers' IS DISTINCT FROM '[]'::jsonb
+       OR NOT EXISTS (SELECT 1 FROM jsonb_array_elements(structure->'lot_steps') AS s(item)
+                      WHERE s.item->>'occurrence_id'=formation_occurrence::text
+                        AND s.item->>'source_step_id'=formation->>'step_binding_id') THEN
+        RETURN jsonb_build_object('status','blocked','formation_authorized',false,'candidate',NULL,
+            'blockers',jsonb_build_array('unproven_formation_identity'));
+    END IF;
+    source_evidence:=work_request_lot_transition_sources(p_request);
+    requirements:=lot_procedure_requirements(selected_release,NULL);
+    parameters:=lot_procedure_parameters(selected_release,NULL);
+    materials:=lot_procedure_materials(selected_release,NULL);
+    IF requirements->'blockers' IS DISTINCT FROM '[]'::jsonb THEN
+        blockers:=array_append(blockers,'unproven_lot_requirements');
+    END IF;
+    IF parameters->'blockers' IS DISTINCT FROM '[]'::jsonb THEN
+        blockers:=array_append(blockers,'unproven_lot_parameters');
+    END IF;
+    IF materials->'blockers' IS DISTINCT FROM '[]'::jsonb THEN
+        blockers:=array_append(blockers,'unproven_lot_material_requirements');
+    END IF;
+    SELECT coalesce(jsonb_agg(to_jsonb(s)||jsonb_build_object('occurrence_id',p.procedural_element_id)
+        ORDER BY s.parameter_id,s.category),'[]'::jsonb),
+        count(*) FILTER (WHERE p.procedural_element_id=formation_occurrence)
+      INTO scale_rules,formation_rule_count
+      FROM recipe_lot_parameter_scale s JOIN recipe_parameter p
+        ON (p.recipe_version_id,p.id)=(s.recipe_version_id,s.parameter_id)
+      WHERE s.recipe_version_id=selected_version;
+    scale_result:=preview->'scale';
+    IF scale_result->'blockers'='[]'::jsonb AND jsonb_typeof(scale_result->'limits')='array'
+       AND (CASE WHEN jsonb_typeof(scale_result->'limits')='array'
+                 THEN jsonb_array_length(scale_result->'limits')=formation_rule_count ELSE false END) THEN
+        formation_limits:=scale_result->'limits';
+    ELSIF p_transition_evidence IS NOT NULL AND formation_rule_count=0 THEN
+        -- An explicit successor with no formation limits needs no formation-time scaling.
+        -- Never treat an unresolved scale rule as an empty result.
+        formation_limits:='[]'::jsonb;
+    ELSE
+        blockers:=array_append(blockers,'unproven_formation_limits');
+    END IF;
+    candidate:=jsonb_build_object('request_id',p_request,'measurement_cutoff',p_before,
+        'original_release_id',source_evidence->'original_release_id','selected_release_id',selected_release,
+        'recipe_version_id',selected_version,'review_round_id',selected_round,
+        'transition_evidence_id',p_transition_evidence,'source_evidence',source_evidence,
+        'formation',formation,'lot_applications',structure->'lot_steps',
+        'requirements',requirements,'parameters',parameters,'materials',materials,
+        'scale_rules',scale_rules,'formation_limits',formation_limits,
+        'procedure_evidence',procedure_check,'scale_evidence',scale_result);
+    RETURN jsonb_build_object('status',CASE WHEN cardinality(blockers)=0 THEN 'projected' ELSE 'blocked' END,
+        'formation_authorized',false,'candidate',candidate,'blockers',to_jsonb(blockers));
+END $$;
+
+COMMENT ON FUNCTION work_request_lot_contract_candidate_locked(uuid,uuid,timestamptz) IS
+'Internal candidate projection only, under 0225 scope and locks. Exact released formation and participant identities, source semantics and formation limits. No persistence or authorization. D141 scaling with actual formation rules remains blocked.';
+REVOKE ALL ON FUNCTION work_request_lot_contract_candidate_locked(uuid,uuid,timestamptz) FROM PUBLIC;
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname='mes_app') THEN
+        REVOKE ALL ON FUNCTION work_request_lot_contract_candidate_locked(uuid,uuid,timestamptz) FROM mes_app;
+    END IF;
+END $$;
+
+-- WP5.3: append-only storage foundation. The existing formation path does not write it.
+SET search_path=fabriek,public;
+
+CREATE TABLE lot_contract_snapshot (
+    lot_id uuid PRIMARY KEY REFERENCES lot_control_recipe(lot_id),
+    work_request_id uuid NOT NULL UNIQUE REFERENCES work_request(id),
+    original_release_id uuid NOT NULL REFERENCES recipe_release(id),
+    selected_release_id uuid NOT NULL REFERENCES recipe_release(id),
+    recipe_version_id uuid NOT NULL,
+    review_round_id uuid NOT NULL,
+    transition_evidence_id uuid REFERENCES work_request_lot_transition_evidence(id),
+    formation_binding_id uuid NOT NULL,
+    formation_registration_id uuid NOT NULL UNIQUE REFERENCES stapregistratie(id),
+    measurement_cutoff timestamptz NOT NULL CHECK (isfinite(measurement_cutoff)),
+    recorded_at timestamptz NOT NULL DEFAULT clock_timestamp() CHECK (isfinite(recorded_at)),
+    evidence jsonb NOT NULL CHECK (jsonb_typeof(evidence)='object'),
+    FOREIGN KEY (review_round_id,recipe_version_id) REFERENCES recipe_review_round(id,recipe_version_id),
+    FOREIGN KEY (recipe_version_id,formation_binding_id) REFERENCES recipe_step_binding(recipe_version_id,id),
+    CHECK ((original_release_id=selected_release_id)=(transition_evidence_id IS NULL)),
+    CHECK (measurement_cutoff<=recorded_at)
+);
+COMMENT ON TABLE lot_contract_snapshot IS
+'Append-only lot contract evidence linked to one formed lot and its formation registration. No backfill or runtime write path in 0228.';
+
+CREATE FUNCTION lot_contract_snapshot_insert_guard()
+RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE contract jsonb:=NEW.evidence->'candidate'; sources jsonb; formation jsonb;
+    parent lot_control_recipe%ROWTYPE; request work_request%ROWTYPE; binding recipe_step_binding%ROWTYPE;
+    source_count integer; unique_batches integer; unique_jobs integer; actual_count integer;
+    source_revisions jsonb; formed_revisions jsonb;
+BEGIN
+    IF NEW.evidence->>'status' IS DISTINCT FROM 'projected'
+       OR NEW.evidence->'formation_authorized' IS DISTINCT FROM 'false'::jsonb
+       OR NEW.evidence->'blockers' IS DISTINCT FROM '[]'::jsonb
+       OR jsonb_typeof(contract) IS DISTINCT FROM 'object' THEN
+        RAISE EXCEPTION 'Onbewezen lotcontract' USING ERRCODE='23514';
+    END IF;
+    sources:=contract->'source_evidence';
+    formation:=contract->'formation';
+    IF jsonb_typeof(sources->'jobs') IS DISTINCT FROM 'array'
+       OR jsonb_typeof(formation) IS DISTINCT FROM 'object'
+       OR jsonb_typeof(contract->'lot_applications') IS DISTINCT FROM 'array'
+       OR jsonb_typeof(contract->'formation_limits') IS DISTINCT FROM 'array'
+       OR jsonb_typeof(contract->'scale_rules') IS DISTINCT FROM 'array'
+       OR contract->'procedure_evidence'->'blockers' IS DISTINCT FROM '[]'::jsonb THEN
+        RAISE EXCEPTION 'Onvolledig lotcontract' USING ERRCODE='23514';
+    END IF;
+    IF ROW(contract->>'request_id',contract->>'original_release_id',contract->>'selected_release_id',
+           contract->>'recipe_version_id',contract->>'review_round_id',contract->>'transition_evidence_id',
+           formation->>'step_binding_id',(contract->>'measurement_cutoff')::timestamptz)
+       IS DISTINCT FROM ROW(NEW.work_request_id::text,NEW.original_release_id::text,NEW.selected_release_id::text,
+           NEW.recipe_version_id::text,NEW.review_round_id::text,NEW.transition_evidence_id::text,
+           NEW.formation_binding_id::text,NEW.measurement_cutoff) THEN
+        RAISE EXCEPTION 'Lotcontractidentiteit wijkt af' USING ERRCODE='23514';
+    END IF;
+    SELECT * INTO parent FROM lot_control_recipe WHERE lot_id=NEW.lot_id;
+    SELECT * INTO request FROM work_request WHERE id=NEW.work_request_id;
+    SELECT * INTO binding FROM recipe_step_binding WHERE id=NEW.formation_binding_id AND recipe_version_id=NEW.recipe_version_id;
+    IF parent.work_request_id IS DISTINCT FROM NEW.work_request_id
+       OR request.lot_id IS DISTINCT FROM NEW.lot_id OR request.status IS DISTINCT FROM 'lot_formed'
+       OR request.norm_recipe_release_id IS DISTINCT FROM NEW.original_release_id
+       OR sources->>'request_id' IS DISTINCT FROM NEW.work_request_id::text
+       OR sources->>'original_release_id' IS DISTINCT FROM NEW.original_release_id::text
+       OR (sources->>'request_change_no')::integer+1 IS DISTINCT FROM request.change_no
+       OR NEW.measurement_cutoff>parent.formed_at
+       OR NEW.recorded_at<parent.formed_at OR NEW.recorded_at>clock_timestamp() THEN
+        RAISE EXCEPTION 'Lotcontract hoort niet bij het gevormde work request' USING ERRCODE='23514';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM recipe_release r WHERE (r.id,r.recipe_version_id,r.round_id)
+                   =(NEW.selected_release_id,NEW.recipe_version_id,NEW.review_round_id))
+       OR NOT EXISTS (SELECT 1 FROM recipe_lot_formation f WHERE (f.recipe_version_id,f.step_binding_id)
+                      =(NEW.recipe_version_id,NEW.formation_binding_id))
+       OR binding.execution_level IS DISTINCT FROM 'lot'
+       OR formation->>'occurrence_id' IS DISTINCT FROM binding.procedural_element_id::text
+       OR formation->>'step_id' IS DISTINCT FROM binding.processtap_id::text
+       OR NOT EXISTS (SELECT 1 FROM jsonb_array_elements(contract->'lot_applications') x
+                      WHERE x->>'source_step_id'=NEW.formation_binding_id::text
+                        AND x->>'occurrence_id'=binding.procedural_element_id::text)
+       OR NOT EXISTS (SELECT 1 FROM stapregistratie a WHERE a.id=NEW.formation_registration_id
+                      AND a.lot_id=NEW.lot_id AND a.batch_id IS NULL
+                      AND a.processtap_id=binding.processtap_id AND a.poging=1) THEN
+        RAISE EXCEPTION 'Lotcontract heeft geen exacte vormingsregistratie' USING ERRCODE='23514';
+    END IF;
+    IF NEW.transition_evidence_id IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM work_request_lot_transition_evidence e
+        WHERE (e.id,e.work_request_id,e.original_release_id,e.selected_release_id,e.selected_review_round_id)
+            =(NEW.transition_evidence_id,NEW.work_request_id,NEW.original_release_id,NEW.selected_release_id,NEW.review_round_id)
+          AND e.source_evidence=sources
+    ) THEN
+        RAISE EXCEPTION 'Lotcontract heeft afwijkend overgangsbewijs' USING ERRCODE='23514';
+    END IF;
+    SELECT count(*),count(DISTINCT x->>'batch_id'),count(DISTINCT x->>'job_id'),
+           jsonb_agg(jsonb_build_array(x->>'revision_id',x->>'revision_release_id') ORDER BY x->>'revision_id',x->>'revision_release_id')
+      INTO source_count,unique_batches,unique_jobs,source_revisions
+      FROM jsonb_array_elements(sources->'jobs') x;
+    SELECT count(*) INTO actual_count FROM batch WHERE lot_id=NEW.lot_id;
+    SELECT jsonb_agg(jsonb_build_array(x->>'control_recipe_revision_id',x->>'recipe_release_id')
+                     ORDER BY x->>'control_recipe_revision_id',x->>'recipe_release_id')
+      INTO formed_revisions FROM jsonb_array_elements(parent.composition) x;
+    IF source_count IS DISTINCT FROM parent.actual_batch_count
+       OR unique_batches<>source_count OR unique_jobs<>source_count OR actual_count<>source_count
+       OR source_revisions IS DISTINCT FROM formed_revisions
+       OR EXISTS (
+           SELECT 1 FROM jsonb_array_elements(sources->'jobs') x
+           WHERE NOT EXISTS (
+               SELECT 1 FROM job_order j JOIN batch b ON b.id=j.batch_id
+               JOIN control_recipe c ON c.batch_id=b.id AND c.job_order_id=j.id
+               JOIN control_recipe_revision r ON r.control_recipe_id=c.id AND r.id=(x->>'revision_id')::uuid
+               WHERE j.id=(x->>'job_id')::uuid AND j.work_request_id=NEW.work_request_id
+                 AND b.id=(x->>'batch_id')::uuid AND b.lot_id=NEW.lot_id
+                 AND j.status='completed' AND j.recipe_release_id=r.recipe_release_id
+                 AND r.recipe_release_id=(x->>'revision_release_id')::uuid
+                 AND r.recipe_version_id=(x->>'recipe_version_id')::uuid
+           )
+       ) THEN
+        RAISE EXCEPTION 'Lotcontract heeft afwijkende deelnemers of bronrevisies' USING ERRCODE='23514';
+    END IF;
+    RETURN NEW;
+END $$;
+
+CREATE TRIGGER lot_contract_snapshot_insert BEFORE INSERT ON lot_contract_snapshot
+    FOR EACH ROW EXECUTE FUNCTION lot_contract_snapshot_insert_guard();
+CREATE TRIGGER lot_contract_snapshot_immutable BEFORE UPDATE OR DELETE ON lot_contract_snapshot
+    FOR EACH ROW EXECUTE FUNCTION control_recipe_immutable();
+REVOKE ALL ON lot_contract_snapshot FROM PUBLIC;
+REVOKE ALL ON FUNCTION lot_contract_snapshot_insert_guard() FROM PUBLIC;
+DO $$
+DECLARE login text;
+BEGIN
+    FOREACH login IN ARRAY ARRAY['mes_app','batchgui_app'] LOOP
+        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname=login) THEN
+            EXECUTE format('REVOKE ALL ON lot_contract_snapshot FROM %I',login);
+            EXECUTE format('REVOKE ALL ON FUNCTION lot_contract_snapshot_insert_guard() FROM %I',login);
+        END IF;
+    END LOOP;
+END $$;
+
+-- WP5.3: stable identities for applications in the frozen lot procedure.
+-- Internal owner-only foundation; no operational activation or historical backfill.
+SET search_path=fabriek,public;
+
+CREATE TABLE lot_contract_application (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    lot_id uuid NOT NULL REFERENCES lot_contract_snapshot(lot_id),
+    recipe_occurrence_id uuid NOT NULL REFERENCES recipe_procedural_element(id),
+    recipe_binding_id uuid NOT NULL REFERENCES recipe_step_binding(id),
+    position integer NOT NULL CHECK (position>0),
+    application jsonb NOT NULL CHECK (jsonb_typeof(application)='object'),
+    recorded_at timestamptz NOT NULL DEFAULT clock_timestamp() CHECK (isfinite(recorded_at)),
+    UNIQUE (lot_id,recipe_occurrence_id),
+    UNIQUE (lot_id,recipe_binding_id),
+    UNIQUE (lot_id,position)
+);
+COMMENT ON TABLE lot_contract_application IS
+'Stable lot-scoped application identity and exact frozen procedure projection. Process step codes are not application keys. No operational writer in 0229.';
+
+CREATE FUNCTION lot_contract_application_insert_guard()
+RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE expected jsonb; selected_version uuid;
+BEGIN
+    SELECT s.recipe_version_id,x.item INTO selected_version,expected
+      FROM lot_contract_snapshot s
+      CROSS JOIN LATERAL jsonb_array_elements(s.evidence->'candidate'->'lot_applications')
+          WITH ORDINALITY AS x(item,ordinal)
+      WHERE s.lot_id=NEW.lot_id AND x.ordinal=NEW.position;
+    IF expected IS NULL OR NEW.application IS DISTINCT FROM expected
+       OR expected->>'occurrence_id' IS DISTINCT FROM NEW.recipe_occurrence_id::text
+       OR expected->>'source_step_id' IS DISTINCT FROM NEW.recipe_binding_id::text
+       OR NOT EXISTS (
+           SELECT 1 FROM recipe_step_binding b
+           WHERE b.id=NEW.recipe_binding_id AND b.recipe_version_id=selected_version
+             AND b.procedural_element_id=NEW.recipe_occurrence_id AND b.execution_level='lot'
+             AND b.processtap_id::text=expected->>'step_id'
+             AND b.processtap_code=expected->>'step_code'
+       ) THEN
+        RAISE EXCEPTION 'Lottoepassing wijkt af van het bevroren lotcontract' USING ERRCODE='23514';
+    END IF;
+    RETURN NEW;
+END $$;
+CREATE TRIGGER lot_contract_application_insert BEFORE INSERT ON lot_contract_application
+    FOR EACH ROW EXECUTE FUNCTION lot_contract_application_insert_guard();
+CREATE TRIGGER lot_contract_application_immutable BEFORE UPDATE OR DELETE ON lot_contract_application
+    FOR EACH ROW EXECUTE FUNCTION control_recipe_immutable();
+
+CREATE FUNCTION lot_contract_application_capture(p_lot uuid)
+RETURNS integer LANGUAGE plpgsql VOLATILE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE expected jsonb; existing jsonb; inserted_count integer;
+BEGIN
+    -- Serializes capture for one exact snapshot, never reconstructs an older lot.
+    SELECT s.evidence->'candidate'->'lot_applications' INTO expected
+      FROM lot_contract_snapshot s WHERE s.lot_id=p_lot FOR UPDATE;
+    IF jsonb_typeof(expected) IS DISTINCT FROM 'array' THEN
+        RAISE EXCEPTION 'Geen bewezen lotprocedure voor dit lot' USING ERRCODE='23514';
+    END IF;
+    IF jsonb_array_length(expected)=0 THEN
+        RAISE EXCEPTION 'Geen bewezen lotprocedure voor dit lot' USING ERRCODE='23514';
+    END IF;
+    SELECT jsonb_agg(a.application ORDER BY a.position) INTO existing
+      FROM lot_contract_application a WHERE a.lot_id=p_lot;
+    IF existing IS NOT NULL THEN
+        IF existing IS DISTINCT FROM expected OR EXISTS (
+            SELECT 1 FROM lot_contract_application a WHERE a.lot_id=p_lot
+              AND a.application IS DISTINCT FROM (expected->(a.position-1))
+        ) THEN
+            RAISE EXCEPTION 'Onvolledige of afwijkende lottoepassingen' USING ERRCODE='23514';
+        END IF;
+        RETURN jsonb_array_length(expected);
+    END IF;
+    INSERT INTO lot_contract_application(lot_id,recipe_occurrence_id,recipe_binding_id,position,application)
+    SELECT p_lot,(x.item->>'occurrence_id')::uuid,(x.item->>'source_step_id')::uuid,x.ordinal::integer,x.item
+      FROM jsonb_array_elements(expected) WITH ORDINALITY AS x(item,ordinal) ORDER BY x.ordinal;
+    GET DIAGNOSTICS inserted_count=ROW_COUNT;
+    RETURN inserted_count;
+END $$;
+
+COMMENT ON FUNCTION lot_contract_application_capture(uuid) IS
+'Internal all-or-nothing capture from the exact lot snapshot; identical replay retains identities; partial evidence blocks. No legacy fallback or runtime grant.';
+REVOKE ALL ON lot_contract_application FROM PUBLIC;
+REVOKE ALL ON FUNCTION lot_contract_application_capture(uuid),lot_contract_application_insert_guard() FROM PUBLIC;
+DO $$
+DECLARE login text;
+BEGIN
+    FOREACH login IN ARRAY ARRAY['mes_app','batchgui_app'] LOOP
+        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname=login) THEN
+            EXECUTE format('REVOKE ALL ON lot_contract_application FROM %I',login);
+            EXECUTE format('REVOKE ALL ON FUNCTION lot_contract_application_capture(uuid),lot_contract_application_insert_guard() FROM %I',login);
+        END IF;
+    END LOOP;
+END $$;
+
+-- WP5.3: exact lot application/registration/attempt evidence.
+-- Keep existing operational lot path and legacy step-code uniqueness untouched.
+SET search_path=fabriek,public;
+
+CREATE TABLE lot_contract_attempt (
+    registration_id uuid PRIMARY KEY REFERENCES stapregistratie(id),
+    application_id uuid NOT NULL REFERENCES lot_contract_application(id),
+    attempt_no integer NOT NULL CHECK (attempt_no>0),
+    recorded_at timestamptz NOT NULL DEFAULT clock_timestamp() CHECK (isfinite(recorded_at)),
+    UNIQUE (application_id,attempt_no)
+);
+COMMENT ON TABLE lot_contract_attempt IS
+'Append-only exact lot application and attempt evidence; no inferred historical mapping or operational activation.';
+
+CREATE FUNCTION lot_contract_attempts(p_application uuid)
+RETURNS TABLE(registration_count bigint,max_attempt integer,next_attempt integer,
+              unresolved_history boolean,open_attempt boolean)
+LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    WITH target AS (
+        SELECT a.id,a.lot_id,(a.application->>'step_id')::uuid AS step_id
+        FROM lot_contract_application a WHERE a.id=p_application
+    ), evidence AS (
+        SELECT x.attempt_no,r.status
+        FROM target t JOIN lot_contract_attempt x ON x.application_id=t.id
+        JOIN stapregistratie r ON r.id=x.registration_id
+        WHERE r.lot_id=t.lot_id AND r.batch_id IS NULL
+          AND r.processtap_id=t.step_id AND r.poging=x.attempt_no
+    ), history AS (
+        SELECT EXISTS (
+            SELECT 1 FROM stapregistratie r
+            WHERE r.lot_id=t.lot_id AND r.processtap_id=t.step_id
+              AND NOT EXISTS (
+                  SELECT 1 FROM lot_contract_attempt x JOIN lot_contract_application a ON a.id=x.application_id
+                  WHERE x.registration_id=r.id AND a.lot_id=t.lot_id
+                    AND (a.application->>'step_id')::uuid=t.step_id AND x.attempt_no=r.poging
+              )
+        ) AS unresolved FROM target t
+    ), counts AS (
+        SELECT count(*) AS n,max(attempt_no) AS last_attempt,
+               coalesce(bool_or(status='open'),false) AS is_open FROM evidence
+    )
+    SELECT c.n,c.last_attempt,
+           CASE WHEN NOT h.unresolved AND NOT c.is_open
+                     AND c.n=coalesce(c.last_attempt,0) AND coalesce(c.last_attempt,0)<2147483647
+                THEN coalesce(c.last_attempt,0)+1 END,
+           h.unresolved,c.is_open
+    FROM counts c CROSS JOIN history h
+$$;
+COMMENT ON FUNCTION lot_contract_attempts(uuid) IS
+'Internal exact attempt history only. Unknown same-step history, gaps or open attempt block next number; never a start authorization.';
+
+CREATE FUNCTION lot_contract_attempt_insert_guard()
+RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE target lot_contract_application%ROWTYPE; snapshot lot_contract_snapshot%ROWTYPE;
+    registration stapregistratie%ROWTYPE; prior_count bigint; prior_max integer; prior_open boolean;
+BEGIN
+    SELECT * INTO target FROM lot_contract_application WHERE id=NEW.application_id;
+    SELECT * INTO snapshot FROM lot_contract_snapshot WHERE lot_id=target.lot_id FOR UPDATE;
+    SELECT * INTO registration FROM stapregistratie WHERE id=NEW.registration_id;
+    IF snapshot.lot_id IS NULL OR registration.id IS NULL
+       OR registration.lot_id IS DISTINCT FROM snapshot.lot_id OR registration.batch_id IS NOT NULL
+       OR registration.processtap_id::text IS DISTINCT FROM target.application->>'step_id'
+       OR registration.poging IS DISTINCT FROM NEW.attempt_no
+       OR registration.gestart_op<snapshot.measurement_cutoff THEN
+        RAISE EXCEPTION 'Lotpoging past niet bij exacte toepassing en registratie' USING ERRCODE='23514';
+    END IF;
+    IF (NEW.registration_id=snapshot.formation_registration_id) IS DISTINCT FROM
+       (target.recipe_binding_id=snapshot.formation_binding_id AND NEW.attempt_no=1) THEN
+        RAISE EXCEPTION 'Lotpoging wijkt af van de exacte vormingsregistratie' USING ERRCODE='23514';
+    END IF;
+    IF EXISTS (SELECT 1 FROM lot_contract_attempt WHERE registration_id=NEW.registration_id
+               OR (application_id=NEW.application_id AND attempt_no=NEW.attempt_no)) THEN
+        RAISE EXCEPTION 'Dubbele lotpoging of registratie' USING ERRCODE='23505';
+    END IF;
+    IF EXISTS (
+        SELECT 1 FROM stapregistratie r WHERE r.lot_id=target.lot_id
+          AND r.processtap_id=registration.processtap_id AND r.id<>registration.id
+          AND NOT EXISTS (
+              SELECT 1 FROM lot_contract_attempt x JOIN lot_contract_application a ON a.id=x.application_id
+              WHERE x.registration_id=r.id AND a.lot_id=target.lot_id
+                AND a.application->>'step_id'=registration.processtap_id::text AND x.attempt_no=r.poging
+          )
+    ) THEN
+        RAISE EXCEPTION 'Onbekende lotpoginghistorie' USING ERRCODE='23514';
+    END IF;
+    SELECT count(*),max(x.attempt_no),coalesce(bool_or(r.status='open'),false)
+      INTO prior_count,prior_max,prior_open
+      FROM lot_contract_attempt x JOIN stapregistratie r ON r.id=x.registration_id
+      WHERE x.application_id=NEW.application_id;
+    IF prior_open OR prior_count<>coalesce(prior_max,0)
+       OR NEW.attempt_no::bigint<>coalesce(prior_max,0)::bigint+1 THEN
+        RAISE EXCEPTION 'Lotpoging vereist een aaneengesloten afgesloten historie' USING ERRCODE='23514';
+    END IF;
+    RETURN NEW;
+END $$;
+CREATE TRIGGER lot_contract_attempt_insert BEFORE INSERT ON lot_contract_attempt
+    FOR EACH ROW EXECUTE FUNCTION lot_contract_attempt_insert_guard();
+CREATE TRIGGER lot_contract_attempt_immutable BEFORE UPDATE OR DELETE ON lot_contract_attempt
+    FOR EACH ROW EXECUTE FUNCTION control_recipe_immutable();
+
+CREATE FUNCTION lot_contract_formation_attempt_capture(p_lot uuid)
+RETURNS uuid LANGUAGE plpgsql VOLATILE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE snapshot lot_contract_snapshot%ROWTYPE; target uuid; existing lot_contract_attempt%ROWTYPE;
+BEGIN
+    SELECT * INTO snapshot FROM lot_contract_snapshot WHERE lot_id=p_lot FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Geen bewezen lotcontract voor vormingspoging' USING ERRCODE='23514';
+    END IF;
+    SELECT id INTO target FROM lot_contract_application
+      WHERE lot_id=p_lot AND recipe_binding_id=snapshot.formation_binding_id;
+    IF target IS NULL OR (SELECT count(*) FROM lot_contract_application WHERE lot_id=p_lot)
+          <>jsonb_array_length(snapshot.evidence->'candidate'->'lot_applications') THEN
+        RAISE EXCEPTION 'Geen volledige bevroren lottoepassingen' USING ERRCODE='23514';
+    END IF;
+    SELECT * INTO existing FROM lot_contract_attempt WHERE registration_id=snapshot.formation_registration_id;
+    IF FOUND THEN
+        IF existing.application_id IS DISTINCT FROM target OR existing.attempt_no<>1 THEN
+            RAISE EXCEPTION 'Afwijkend bewijs voor vormingspoging' USING ERRCODE='23514';
+        END IF;
+        RETURN existing.registration_id;
+    END IF;
+    INSERT INTO lot_contract_attempt(registration_id,application_id,attempt_no)
+      VALUES (snapshot.formation_registration_id,target,1);
+    RETURN snapshot.formation_registration_id;
+END $$;
+COMMENT ON FUNCTION lot_contract_formation_attempt_capture(uuid) IS
+'Internal exact formation link from snapshot only. Identical replay preserves registration; no historical inference or runtime authorization.';
+
+REVOKE ALL ON lot_contract_attempt FROM PUBLIC;
+REVOKE ALL ON FUNCTION lot_contract_attempts(uuid),lot_contract_attempt_insert_guard(),
+    lot_contract_formation_attempt_capture(uuid) FROM PUBLIC;
+DO $$
+DECLARE login text;
+BEGIN
+    FOREACH login IN ARRAY ARRAY['mes_app','batchgui_app'] LOOP
+        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname=login) THEN
+            EXECUTE format('REVOKE ALL ON lot_contract_attempt FROM %I',login);
+            EXECUTE format('REVOKE ALL ON FUNCTION lot_contract_attempts(uuid),lot_contract_attempt_insert_guard(),lot_contract_formation_attempt_capture(uuid) FROM %I',login);
+        END IF;
+    END LOOP;
+END $$;
+
+-- WP5.3: form a lot and capture its exact released contract in one transaction.
+SET search_path=fabriek,public;
+
+CREATE FUNCTION work_request_form_lot_contract(
+    p_lot uuid,p_request uuid,p_lot_number text,p_reason text,p_password text,
+    p_pc uuid,p_operator uuid,p_registration uuid,p_transition_evidence uuid,p_cutoff timestamptz)
+RETURNS jsonb LANGUAGE plpgsql SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE
+    actor uuid;
+    request work_request%ROWTYPE;
+    order_product uuid;
+    area text;
+    projection jsonb;
+    contract jsonb;
+    snapshot lot_contract_snapshot%ROWTYPE;
+    selected_release uuid;
+    selected_version uuid;
+    formation_binding uuid;
+    formation_step uuid;
+    batch_ids uuid[];
+    composition jsonb;
+    frozen_route jsonb;
+    batch_count integer;
+    nominal_count integer;
+    approval_required boolean;
+    approver uuid;
+    requested_reason text:=nullif(btrim(p_reason),'');
+    auth text;
+    change_no integer;
+BEGIN
+    actor:=execution_transaction_actor();
+    IF current_setting('transaction_isolation')<>'read committed' THEN
+        RAISE EXCEPTION 'Lotvorming vereist READ COMMITTED' USING ERRCODE='25001';
+    END IF;
+    IF p_lot IS NULL OR p_request IS NULL OR p_lot_number IS NULL OR p_registration IS NULL
+       OR p_cutoff IS NULL OR NOT isfinite(p_cutoff) OR p_cutoff>statement_timestamp() THEN
+        RAISE EXCEPTION 'Exacte lotaanvraag en geldig meetvenster vereist' USING ERRCODE='22023';
+    END IF;
+
+    SELECT o.product_id INTO order_product FROM production_order o
+    JOIN work_request w ON w.production_order_id=o.id WHERE w.id=p_request FOR UPDATE OF o;
+    SELECT * INTO request FROM work_request WHERE id=p_request FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Onbekend work request' USING ERRCODE='23503'; END IF;
+    area:=planning_area_code(request.hierarchy_id);
+    IF authorization_permits(actor,'execution.lot.create',area,order_product,NULL) IS NOT TRUE
+       OR NOT EXISTS (SELECT 1 FROM operator o WHERE o.id=p_operator AND o.gebruiker_id=actor AND o.actief)
+       OR NOT EXISTS (SELECT 1 FROM pc WHERE id=p_pc AND actief) THEN
+        RAISE EXCEPTION 'Geen actuele persoonlijke bevoegdheid voor lotvorming' USING ERRCODE='42501';
+    END IF;
+
+    SELECT * INTO snapshot FROM lot_contract_snapshot WHERE lot_id=p_lot OR work_request_id=p_request
+        ORDER BY lot_id LIMIT 1;
+    IF FOUND THEN
+        IF NOT EXISTS (
+            SELECT 1 FROM lot_control_recipe l JOIN lot n ON n.id=l.lot_id
+            JOIN stapregistratie a ON a.id=snapshot.formation_registration_id
+            JOIN lot_contract_attempt t ON t.registration_id=a.id
+            JOIN lot_contract_application f ON f.id=t.application_id AND f.lot_id=l.lot_id
+            WHERE snapshot.lot_id=p_lot AND snapshot.work_request_id=p_request
+              AND l.lot_id=p_lot AND l.work_request_id=p_request AND l.formed_by=actor
+              AND n.lotnummer=p_lot_number AND a.id=p_registration AND a.pc_id=p_pc AND a.operator_id=p_operator
+              AND snapshot.transition_evidence_id IS NOT DISTINCT FROM p_transition_evidence
+              AND snapshot.measurement_cutoff=p_cutoff AND t.attempt_no=1
+              AND f.recipe_binding_id=snapshot.formation_binding_id
+              AND snapshot.evidence->>'formation_request_reason' IS NOT DISTINCT FROM requested_reason
+        ) THEN
+            RAISE EXCEPTION 'Verzoek-ID hoort bij een andere lotvorming' USING ERRCODE='23505';
+        END IF;
+        RETURN jsonb_build_object('status','replayed','lot_id',p_lot);
+    END IF;
+    IF request.status<>'planned' OR request.lot_id IS NOT NULL THEN
+        RAISE EXCEPTION 'Lotcontract vereist een open work request' USING ERRCODE='55000';
+    END IF;
+
+    PERFORM 1 FROM batch WHERE id IN (SELECT batch_id FROM job_order WHERE work_request_id=p_request)
+        ORDER BY id FOR UPDATE;
+    PERFORM 1 FROM job_order WHERE work_request_id=p_request ORDER BY id FOR UPDATE;
+    -- Serialize release lifecycle changes before projecting the contract again.
+    PERFORM 1 FROM master_recipe m WHERE m.id IN (
+        SELECT r.master_recipe_id FROM recipe_release r WHERE r.id=request.norm_recipe_release_id
+            OR r.id IN (SELECT j.recipe_release_id FROM job_order j WHERE j.work_request_id=p_request)
+            OR r.id=(SELECT e.selected_release_id FROM work_request_lot_transition_evidence e
+                     WHERE e.id=p_transition_evidence AND e.work_request_id=p_request)
+    ) ORDER BY m.id FOR UPDATE;
+    projection:=work_request_lot_contract_candidate_locked(p_request,p_transition_evidence,p_cutoff);
+    IF projection->>'status' IS DISTINCT FROM 'projected'
+       OR projection->'blockers' IS DISTINCT FROM '[]'::jsonb THEN
+        RAISE EXCEPTION 'Lotcontract geblokkeerd: %',projection->'blockers' USING ERRCODE='55000';
+    END IF;
+    contract:=projection->'candidate';
+    selected_release:=(contract->>'selected_release_id')::uuid;
+    selected_version:=(contract->>'recipe_version_id')::uuid;
+    formation_binding:=(contract->'formation'->>'step_binding_id')::uuid;
+    formation_step:=(contract->'formation'->>'step_id')::uuid;
+
+    -- The current recording path still applies legacy limits. Do not start a
+    -- contracted lot with limits until its exact parameter enforcement exists.
+    IF contract->'scale_rules' IS DISTINCT FROM '[]'::jsonb
+       OR contract->'formation_limits' IS DISTINCT FROM '[]'::jsonb THEN
+        RAISE EXCEPTION 'Uitvoering van bevroren lotgrenzen is nog niet beschikbaar' USING ERRCODE='55000';
+    END IF;
+    IF EXISTS (SELECT 1 FROM recipe_release_withdrawal WHERE release_id=selected_release)
+       OR EXISTS (SELECT 1 FROM recipe_release_blockers(selected_version) WHERE code='binding_step_repeated_unsupported') THEN
+        RAISE EXCEPTION 'Vrijgave van de lotprocedure is niet uitvoerbaar' USING ERRCODE='55000';
+    END IF;
+    PERFORM 1 FROM processtap s
+    WHERE s.id IN (SELECT (x->>'step_id')::uuid FROM jsonb_array_elements(contract->'lot_applications') x)
+    ORDER BY s.id FOR SHARE;
+    IF NOT EXISTS (SELECT 1 FROM processtap WHERE id=formation_step AND actief AND is_lot_stap AND niveau='lot')
+       OR EXISTS (
+           SELECT 1 FROM jsonb_array_elements(contract->'lot_applications') x
+           WHERE NOT EXISTS (SELECT 1 FROM processtap s WHERE s.id=(x->>'step_id')::uuid
+                             AND s.code=x->>'step_code' AND s.actief AND s.niveau='lot')
+       ) THEN
+        RAISE EXCEPTION 'Vormingstoepassing past niet bij het huidige uitvoeringscontract' USING ERRCODE='55000';
+    END IF;
+    SELECT jsonb_agg(x.item->>'step_code' ORDER BY x.position) INTO frozen_route
+    FROM jsonb_array_elements(contract->'lot_applications') WITH ORDINALITY AS x(item,position);
+    SELECT array_agg(e.batch_id ORDER BY e.sequence_no,e.job_code),
+           jsonb_agg(jsonb_build_object('batchnummer',e.batch_number,'job_order_code',e.job_code,
+             'control_recipe_code',e.control_code,'revision',e.revision,'master_recipe_version_id',e.recipe_version_id,
+             'control_recipe_revision_id',e.revision_id,'recipe_release_id',e.recipe_release_id)
+             ORDER BY e.sequence_no,e.job_code)
+      INTO batch_ids,composition FROM work_request_lot_batch_evidence(p_request) e WHERE e.ready;
+    batch_count:=cardinality(batch_ids);
+    IF batch_count IS NULL OR batch_count<>jsonb_array_length(contract->'source_evidence'->'jobs') THEN
+        RAISE EXCEPTION 'Onbewezen deelnemers aan lotvorming' USING ERRCODE='55000';
+    END IF;
+
+    SELECT r.nominal_batch_count,r.deviation_approval_required INTO nominal_count,approval_required
+    FROM recipe_lot_rule r WHERE r.recipe_version_id=selected_version;
+    IF nominal_count IS DISTINCT FROM request.nominal_batch_count OR approval_required IS NULL THEN
+        RAISE EXCEPTION 'Vrijgegeven lotnorm wijkt af van het work request' USING ERRCODE='55000';
+    END IF;
+    IF batch_count<>nominal_count THEN
+        IF requested_reason IS NULL OR char_length(requested_reason) NOT BETWEEN 3 AND 2000 THEN
+            RAISE EXCEPTION 'Afwijkend batchaantal vereist een reden' USING ERRCODE='22023';
+        END IF;
+        IF approval_required THEN
+            IF authorization_permits(actor,'execution.correct',area,order_product,NULL) IS NOT TRUE THEN
+                RAISE EXCEPTION 'Geen actuele bevoegdheid voor afwijkend batchaantal' USING ERRCODE='42501';
+            END IF;
+            auth:=work_release_authenticate(actor,p_password);
+            IF auth<>'ok' THEN RETURN jsonb_build_object('status',auth); END IF;
+            approver:=actor;
+        END IF;
+    END IF;
+
+    INSERT INTO lot(id,lotnummer) VALUES (p_lot,p_lot_number);
+    UPDATE batch SET status='in_lot',lot_id=p_lot WHERE id=ANY(batch_ids);
+    INSERT INTO lot_control_recipe(lot_id,work_request_id,nominal_batch_count,actual_batch_count,deviation_reason,
+        approval_required,approved_by,composition,lot_route,formed_by)
+    VALUES (p_lot,p_request,nominal_count,batch_count,CASE WHEN batch_count<>nominal_count THEN requested_reason END,
+        approval_required,approver,composition,frozen_route,actor);
+    PERFORM set_config('fabriek.work_request_lot','on',true);
+    UPDATE work_request w SET status='lot_formed',lot_id=p_lot,change_no=w.change_no+1
+        WHERE w.id=p_request RETURNING w.change_no INTO change_no;
+    PERFORM set_config('fabriek.work_request_lot','',true);
+    INSERT INTO work_request_status_history(work_request_id,change_no,from_status,to_status,changed_by,reason)
+    VALUES (p_request,change_no,'planned','lot_formed',actor,CASE WHEN batch_count<>nominal_count THEN requested_reason END);
+    PERFORM set_config('fabriek.maak_lot','aan',true);
+    INSERT INTO stapregistratie(id,processtap_id,lot_id,poging,pc_id,operator_id)
+    VALUES (p_registration,formation_step,p_lot,1,p_pc,p_operator);
+    PERFORM set_config('fabriek.maak_lot','uit',true);
+    INSERT INTO lot_contract_snapshot(lot_id,work_request_id,original_release_id,selected_release_id,recipe_version_id,
+        review_round_id,transition_evidence_id,formation_binding_id,formation_registration_id,measurement_cutoff,evidence)
+    VALUES (p_lot,p_request,request.norm_recipe_release_id,selected_release,selected_version,
+        (contract->>'review_round_id')::uuid,p_transition_evidence,formation_binding,p_registration,p_cutoff,
+        projection||jsonb_build_object('formation_request_reason',requested_reason));
+    PERFORM lot_contract_application_capture(p_lot);
+    PERFORM lot_contract_formation_attempt_capture(p_lot);
+    RETURN jsonb_build_object('status','formed','lot_id',p_lot,'batch_count',batch_count,'deviation',batch_count<>nominal_count);
+END $$;
+
+COMMENT ON FUNCTION work_request_form_lot_contract(uuid,uuid,text,text,text,uuid,uuid,uuid,uuid,timestamptz) IS
+'Atomic internal writer for an explicit frozen lot contract. Runtime exposure requires enforcement of the exact released application requirements and limits.';
+REVOKE ALL ON FUNCTION work_request_form_lot_contract(uuid,uuid,text,text,text,uuid,uuid,uuid,uuid,timestamptz) FROM PUBLIC;
+
+-- WP5.3: a released explicit lot contract cannot be consumed by the legacy writer.
+SET search_path=fabriek,public;
+
+DO $formation_boundary$
+DECLARE definition text; updated text; edit record;
+BEGIN
+    definition:=pg_get_functiondef('fabriek.work_request_form_lot(uuid,uuid,text,text,text,uuid,uuid,uuid)'::regprocedure);
+    FOR edit IN SELECT * FROM (VALUES
+        ($old$    IF EXISTS (SELECT 1 FROM lot_control_recipe x WHERE x.lot_id=p_lot) THEN$old$,
+         $new$    IF EXISTS (SELECT 1 FROM lot_contract_snapshot x WHERE x.lot_id=p_lot OR x.work_request_id=w.id) THEN
+        RAISE EXCEPTION 'Bevroren lotcontract vereist de exacte vormingsaanvraag' USING ERRCODE='55000';
+    END IF;
+    IF EXISTS (SELECT 1 FROM lot_control_recipe x WHERE x.lot_id=p_lot) THEN$new$),
+        ($old$    pv:=work_request_lot_preview(w.id);$old$,
+         $new$    IF EXISTS (
+        SELECT 1 FROM recipe_release r WHERE r.id=w.norm_recipe_release_id AND (
+            EXISTS (SELECT 1 FROM recipe_lot_formation f WHERE f.recipe_version_id=r.recipe_version_id)
+            OR EXISTS (SELECT 1 FROM recipe_lot_parameter_scale s WHERE s.recipe_version_id=r.recipe_version_id)
+        )
+    ) THEN
+        RAISE EXCEPTION 'Vrijgegeven lotcontract vereist de exacte vormingsaanvraag' USING ERRCODE='55000';
+    END IF;
+    pv:=work_request_lot_preview(w.id);$new$)
+    ) AS edits(anchor,replacement) LOOP
+        updated:=replace(definition,edit.anchor,edit.replacement);
+        IF updated=definition THEN RAISE EXCEPTION '0232: expected legacy formation anchor missing'; END IF;
+        definition:=updated;
+    END LOOP;
+    EXECUTE definition;
+END $formation_boundary$;
+
+-- D142: append-only server-side activation for an exact release or confirmed transition.
+SET search_path=fabriek,public;
+
+CREATE TABLE work_request_lot_activation (
+    work_request_id uuid PRIMARY KEY REFERENCES work_request(id),
+    original_release_id uuid NOT NULL REFERENCES recipe_release(id),
+    selected_release_id uuid NOT NULL REFERENCES recipe_release(id),
+    transition_evidence_id uuid UNIQUE REFERENCES work_request_lot_transition_evidence(id),
+    activated_by uuid NOT NULL REFERENCES gebruiker(id),
+    activated_at timestamptz NOT NULL DEFAULT clock_timestamp() CHECK (isfinite(activated_at)),
+    CHECK ((original_release_id=selected_release_id)=(transition_evidence_id IS NULL))
+);
+COMMENT ON TABLE work_request_lot_activation IS
+'Durable server-side routing for an explicitly configured norm or personally confirmed transition. No historical backfill.';
+CREATE TRIGGER work_request_lot_activation_immutable BEFORE UPDATE OR DELETE ON work_request_lot_activation
+    FOR EACH ROW EXECUTE FUNCTION control_recipe_immutable();
+
+CREATE FUNCTION work_request_lot_activate_new() RETURNS trigger
+LANGUAGE plpgsql SET search_path=pg_catalog,fabriek,pg_temp AS $$
+BEGIN
+    -- Before cutover, existing planning clients can still create work on
+    -- historical unconfigured norms. Configured norms always require D142.
+    IF EXISTS (
+        SELECT 1 FROM recipe_release r WHERE r.id=NEW.norm_recipe_release_id AND (
+            EXISTS (SELECT 1 FROM recipe_lot_formation f WHERE f.recipe_version_id=r.recipe_version_id)
+            OR EXISTS (SELECT 1 FROM recipe_lot_parameter_scale s WHERE s.recipe_version_id=r.recipe_version_id))
+    ) THEN
+        INSERT INTO work_request_lot_activation(work_request_id,original_release_id,selected_release_id,activated_by)
+        VALUES (NEW.id,NEW.norm_recipe_release_id,NEW.norm_recipe_release_id,NEW.created_by);
+    END IF;
+    RETURN NEW;
+END $$;
+CREATE TRIGGER work_request_lot_activate_new AFTER INSERT ON work_request
+    FOR EACH ROW EXECUTE FUNCTION work_request_lot_activate_new();
+
+CREATE FUNCTION work_request_lot_activate_transition(p_request uuid,p_evidence uuid) RETURNS void
+LANGUAGE plpgsql SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE
+    actor uuid:=execution_transaction_actor();
+    product uuid;
+    request work_request%ROWTYPE;
+    evidence work_request_lot_transition_evidence%ROWTYPE;
+    activation work_request_lot_activation%ROWTYPE;
+BEGIN
+    IF current_setting('transaction_isolation')<>'read committed' THEN
+        RAISE EXCEPTION 'Lotactivering vereist READ COMMITTED' USING ERRCODE='25001';
+    END IF;
+    SELECT o.product_id INTO product FROM production_order o
+    JOIN work_request w ON w.production_order_id=o.id WHERE w.id=p_request FOR UPDATE OF o;
+    SELECT * INTO request FROM work_request WHERE id=p_request FOR UPDATE;
+    IF work_request_lot_transition_permitted(actor,planning_area_code(request.hierarchy_id),product) IS NOT TRUE THEN
+        RAISE EXCEPTION 'Geen actuele bevoegdheid voor lotactivering' USING ERRCODE='42501';
+    END IF;
+    SELECT * INTO evidence FROM work_request_lot_transition_evidence
+        WHERE id=p_evidence AND work_request_id=p_request AND confirmed_by=actor;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Exact persoonlijk overgangsbewijs vereist' USING ERRCODE='42501';
+    END IF;
+    PERFORM 1 FROM batch WHERE id IN (SELECT batch_id FROM job_order WHERE work_request_id=p_request)
+        ORDER BY id FOR UPDATE;
+    PERFORM 1 FROM job_order WHERE work_request_id=p_request ORDER BY id FOR UPDATE;
+    PERFORM 1 FROM master_recipe m WHERE m.id IN (
+        SELECT r.master_recipe_id FROM recipe_release r
+        WHERE r.id IN (evidence.original_release_id,evidence.selected_release_id)
+    ) ORDER BY m.id FOR UPDATE;
+    IF work_request_lot_transition_status(p_request,p_evidence)->>'status' IS DISTINCT FROM 'current_candidate' THEN
+        RAISE EXCEPTION 'Overgangsbewijs is niet actueel' USING ERRCODE='55000';
+    END IF;
+    SELECT * INTO activation FROM work_request_lot_activation WHERE work_request_id=p_request;
+    IF FOUND THEN
+        IF activation.transition_evidence_id IS DISTINCT FROM p_evidence THEN
+            RAISE EXCEPTION 'Work request heeft al een andere lotactivering' USING ERRCODE='23505';
+        END IF;
+        RETURN;
+    END IF;
+    INSERT INTO work_request_lot_activation(work_request_id,original_release_id,selected_release_id,
+        transition_evidence_id,activated_by)
+    VALUES (p_request,evidence.original_release_id,evidence.selected_release_id,p_evidence,actor);
+END $$;
+
+DO $boundary$
+DECLARE definition text; updated text;
+BEGIN
+    definition:=pg_get_functiondef('fabriek.work_request_form_lot(uuid,uuid,text,text,text,uuid,uuid,uuid)'::regprocedure);
+    updated:=replace(definition,
+        '    IF EXISTS (SELECT 1 FROM lot_contract_snapshot x WHERE x.lot_id=p_lot OR x.work_request_id=w.id) THEN',
+        '    IF EXISTS (SELECT 1 FROM lot_contract_snapshot x WHERE x.lot_id=p_lot OR x.work_request_id=w.id)
+       OR EXISTS (SELECT 1 FROM work_request_lot_activation a WHERE a.work_request_id=w.id) THEN');
+    IF updated=definition THEN RAISE EXCEPTION '0233: expected formation boundary missing'; END IF;
+    EXECUTE updated;
+END $boundary$;
+
+REVOKE ALL ON work_request_lot_activation FROM PUBLIC;
+REVOKE ALL ON FUNCTION work_request_lot_activate_new(),work_request_lot_activate_transition(uuid,uuid) FROM PUBLIC;
+
+-- D142: use the frozen formation application and fail closed for unimplemented execution requirements.
+SET search_path=fabriek,public;
+
+CREATE FUNCTION lot_contract_formation_execution_check(p_contract jsonb) RETURNS void
+LANGUAGE plpgsql VOLATILE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE formation_step uuid:=(p_contract->'formation'->>'step_id')::uuid;
+BEGIN
+    IF formation_step IS NULL OR jsonb_typeof(p_contract->'lot_applications') IS DISTINCT FROM 'array' THEN
+        RAISE EXCEPTION 'Exacte lottoepassing vereist' USING ERRCODE='55000';
+    END IF;
+    -- The present runtime cannot enforce subsequent applications, requirements,
+    -- frozen field limits or a non-global formation step.
+    IF jsonb_array_length(p_contract->'lot_applications')<>1
+       OR p_contract->'lot_applications'->0->>'source_step_id'
+          IS DISTINCT FROM p_contract->'formation'->>'step_binding_id'
+       OR p_contract->'lot_applications'->0->>'step_id' IS DISTINCT FROM formation_step::text
+       OR p_contract->'requirements'->'requirements'->'applications'->0->'instructions' IS DISTINCT FROM '[]'::jsonb
+       OR p_contract->'requirements'->'requirements'->'applications'->0->'personnel' IS DISTINCT FROM '[]'::jsonb
+       OR p_contract->'requirements'->'requirements'->'applications'->0->'equipment_requirements' IS DISTINCT FROM '[]'::jsonb
+       OR p_contract->'requirements'->'requirements'->'dependencies' IS DISTINCT FROM '[]'::jsonb
+       OR p_contract->'parameters'->'parameters'->'applications'->0->'parameters' IS DISTINCT FROM '[]'::jsonb
+       OR p_contract->'materials'->'materials'->'applications'->0->'materials' IS DISTINCT FROM '[]'::jsonb
+       OR p_contract->'scale_rules' IS DISTINCT FROM '[]'::jsonb
+       OR p_contract->'formation_limits' IS DISTINCT FROM '[]'::jsonb THEN
+        RAISE EXCEPTION 'Bevroren uitvoeringsvoorwaarden kunnen nog niet worden afgedwongen' USING ERRCODE='55000';
+    END IF;
+    -- Even an empty frozen field set cannot use active global fields.
+    IF EXISTS (SELECT 1 FROM veld WHERE processtap_id=formation_step AND actief)
+       OR EXISTS (SELECT 1 FROM stap_grondstof WHERE processtap_id=formation_step) THEN
+        RAISE EXCEPTION 'Globale velden of materialen zijn geen bevroren uitvoeringsvoorwaarden' USING ERRCODE='55000';
+    END IF;
+END $$;
+
+REVOKE ALL ON FUNCTION lot_contract_formation_execution_check(jsonb) FROM PUBLIC;
+
+-- Generic execution paths cannot write against an activated frozen lot.
+-- Formation creates its registration before the snapshot in the same transaction.
+CREATE FUNCTION lot_contract_block_legacy_execution() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE new_lot uuid; old_lot uuid;
+BEGIN
+    IF TG_ARGV[0]='lot' THEN
+        new_lot:=NEW.lot_id;
+        IF TG_OP='UPDATE' THEN old_lot:=OLD.lot_id; END IF;
+    ELSE
+        SELECT r.lot_id INTO new_lot FROM stapregistratie r WHERE r.id=NEW.stapregistratie_id;
+        IF TG_OP='UPDATE' THEN
+            SELECT r.lot_id INTO old_lot FROM stapregistratie r WHERE r.id=OLD.stapregistratie_id;
+        END IF;
+    END IF;
+    IF EXISTS (
+        SELECT 1 FROM lot_contract_snapshot s JOIN work_request_lot_activation a USING (work_request_id)
+        WHERE s.lot_id IN (new_lot,old_lot)
+    ) THEN
+        RAISE EXCEPTION 'Bevroren lot vereist toepassingsgebonden uitvoering' USING ERRCODE='55000';
+    END IF;
+    RETURN NEW;
+END $$;
+CREATE TRIGGER lot_contract_registration_boundary BEFORE INSERT OR UPDATE ON stapregistratie
+    FOR EACH ROW EXECUTE FUNCTION lot_contract_block_legacy_execution('lot');
+CREATE TRIGGER lot_contract_rework_boundary BEFORE INSERT OR UPDATE ON herbewerking
+    FOR EACH ROW EXECUTE FUNCTION lot_contract_block_legacy_execution('lot');
+CREATE TRIGGER lot_contract_measurement_boundary BEFORE INSERT ON waarde
+    FOR EACH ROW EXECUTE FUNCTION lot_contract_block_legacy_execution('registration');
+CREATE TRIGGER lot_contract_material_boundary BEFORE INSERT ON grondstof_gebruik
+    FOR EACH ROW EXECUTE FUNCTION lot_contract_block_legacy_execution('registration');
+CREATE TRIGGER lot_contract_inspection_boundary BEFORE INSERT OR UPDATE ON keuring
+    FOR EACH ROW EXECUTE FUNCTION lot_contract_block_legacy_execution('registration');
+REVOKE ALL ON FUNCTION lot_contract_block_legacy_execution() FROM PUBLIC;
+
+-- D142: narrow privileged entry point. Runtime ACL remains closed until the complete execution path is proven.
+SET search_path=fabriek,public;
+
+CREATE FUNCTION execution_work_request_form_lot_contract(
+    p_lot uuid,p_request uuid,p_lot_number text,p_reason text,p_password text,
+    p_pc uuid,p_operator uuid,p_registration uuid)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE
+    actor uuid:=execution_transaction_actor();
+    product uuid;
+    request work_request%ROWTYPE;
+    activation work_request_lot_activation%ROWTYPE;
+    snapshot lot_contract_snapshot%ROWTYPE;
+    cutoff timestamptz;
+    candidate jsonb;
+BEGIN
+    IF current_setting('transaction_isolation')<>'read committed' THEN
+        RAISE EXCEPTION 'Lotvorming vereist READ COMMITTED' USING ERRCODE='25001';
+    END IF;
+    PERFORM execution_transaction_workstation(p_pc);
+    SELECT o.product_id INTO product FROM production_order o
+    JOIN work_request w ON w.production_order_id=o.id WHERE w.id=p_request FOR UPDATE OF o;
+    SELECT * INTO request FROM work_request WHERE id=p_request FOR UPDATE;
+    IF authorization_permits(actor,'execution.lot.create',planning_area_code(request.hierarchy_id),product,NULL) IS NOT TRUE
+       OR NOT EXISTS (SELECT 1 FROM operator WHERE id=p_operator AND gebruiker_id=actor AND actief) THEN
+        RAISE EXCEPTION 'Geen actuele persoonlijke bevoegdheid voor lotvorming' USING ERRCODE='42501';
+    END IF;
+    SELECT * INTO activation FROM work_request_lot_activation WHERE work_request_id=p_request;
+    IF activation.work_request_id IS NULL OR activation.original_release_id IS DISTINCT FROM request.norm_recipe_release_id THEN
+        RAISE EXCEPTION 'Duurzame lotactivering vereist' USING ERRCODE='55000';
+    END IF;
+    SELECT * INTO snapshot FROM lot_contract_snapshot WHERE work_request_id=p_request;
+    IF FOUND THEN
+        IF (snapshot.original_release_id,snapshot.selected_release_id,snapshot.transition_evidence_id)
+           IS DISTINCT FROM (activation.original_release_id,activation.selected_release_id,activation.transition_evidence_id) THEN
+            RAISE EXCEPTION 'Lotactivering wijkt af van het gevormde contract' USING ERRCODE='55000';
+        END IF;
+        cutoff:=snapshot.measurement_cutoff;
+    ELSE
+        cutoff:=statement_timestamp();
+        candidate:=work_request_lot_contract_candidate_locked(p_request,activation.transition_evidence_id,cutoff);
+        IF candidate->>'status' IS DISTINCT FROM 'projected'
+           OR candidate->'candidate'->>'selected_release_id' IS DISTINCT FROM activation.selected_release_id::text THEN
+            RAISE EXCEPTION 'Lotactivering of contractkandidaat is geblokkeerd' USING ERRCODE='55000';
+        END IF;
+        PERFORM lot_contract_formation_execution_check(candidate->'candidate');
+    END IF;
+    RETURN work_request_form_lot_contract(p_lot,p_request,p_lot_number,p_reason,p_password,
+        p_pc,p_operator,p_registration,activation.transition_evidence_id,cutoff);
+END $$;
+
+COMMENT ON FUNCTION execution_work_request_form_lot_contract(uuid,uuid,text,text,text,uuid,uuid,uuid) IS
+'D142 gateway using durable activation and a server cutoff. Runtime execute remains withheld pending full execution validation.';
+REVOKE ALL ON FUNCTION execution_work_request_form_lot_contract(uuid,uuid,text,text,text,uuid,uuid,uuid) FROM PUBLIC;
+
+-- D142: enforce the final activated contract under the writer's locks before formation.
+SET search_path=fabriek,public;
+
+CREATE OR REPLACE FUNCTION work_request_form_lot_contract(
+    p_lot uuid,p_request uuid,p_lot_number text,p_reason text,p_password text,
+    p_pc uuid,p_operator uuid,p_registration uuid,p_transition_evidence uuid,p_cutoff timestamptz)
+RETURNS jsonb LANGUAGE plpgsql SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE
+    actor uuid;
+    request work_request%ROWTYPE;
+    order_product uuid;
+    area text;
+    projection jsonb;
+    contract jsonb;
+    snapshot lot_contract_snapshot%ROWTYPE;
+    activation work_request_lot_activation%ROWTYPE;
+    selected_release uuid;
+    selected_version uuid;
+    formation_binding uuid;
+    formation_step uuid;
+    batch_ids uuid[];
+    composition jsonb;
+    frozen_route jsonb;
+    batch_count integer;
+    nominal_count integer;
+    approval_required boolean;
+    approver uuid;
+    requested_reason text:=nullif(btrim(p_reason),'');
+    auth text;
+    change_no integer;
+BEGIN
+    actor:=execution_transaction_actor();
+    IF current_setting('transaction_isolation')<>'read committed' THEN
+        RAISE EXCEPTION 'Lotvorming vereist READ COMMITTED' USING ERRCODE='25001';
+    END IF;
+    IF p_lot IS NULL OR p_request IS NULL OR p_lot_number IS NULL OR p_registration IS NULL
+       OR p_cutoff IS NULL OR NOT isfinite(p_cutoff) OR p_cutoff>statement_timestamp() THEN
+        RAISE EXCEPTION 'Exacte lotaanvraag en geldig meetvenster vereist' USING ERRCODE='22023';
+    END IF;
+
+    SELECT o.product_id INTO order_product FROM production_order o
+    JOIN work_request w ON w.production_order_id=o.id WHERE w.id=p_request FOR UPDATE OF o;
+    SELECT * INTO request FROM work_request WHERE id=p_request FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Onbekend work request' USING ERRCODE='23503'; END IF;
+    area:=planning_area_code(request.hierarchy_id);
+    IF authorization_permits(actor,'execution.lot.create',area,order_product,NULL) IS NOT TRUE
+       OR NOT EXISTS (SELECT 1 FROM operator o WHERE o.id=p_operator AND o.gebruiker_id=actor AND o.actief)
+       OR NOT EXISTS (SELECT 1 FROM pc WHERE id=p_pc AND actief) THEN
+        RAISE EXCEPTION 'Geen actuele persoonlijke bevoegdheid voor lotvorming' USING ERRCODE='42501';
+    END IF;
+
+    SELECT * INTO snapshot FROM lot_contract_snapshot WHERE lot_id=p_lot OR work_request_id=p_request
+        ORDER BY lot_id LIMIT 1;
+    IF FOUND THEN
+        IF NOT EXISTS (
+            SELECT 1 FROM lot_control_recipe l JOIN lot n ON n.id=l.lot_id
+            JOIN stapregistratie a ON a.id=snapshot.formation_registration_id
+            JOIN lot_contract_attempt t ON t.registration_id=a.id
+            JOIN lot_contract_application f ON f.id=t.application_id AND f.lot_id=l.lot_id
+            WHERE snapshot.lot_id=p_lot AND snapshot.work_request_id=p_request
+              AND l.lot_id=p_lot AND l.work_request_id=p_request AND l.formed_by=actor
+              AND n.lotnummer=p_lot_number AND a.id=p_registration AND a.pc_id=p_pc AND a.operator_id=p_operator
+              AND snapshot.transition_evidence_id IS NOT DISTINCT FROM p_transition_evidence
+              AND snapshot.measurement_cutoff=p_cutoff AND t.attempt_no=1
+              AND f.recipe_binding_id=snapshot.formation_binding_id
+              AND snapshot.evidence->>'formation_request_reason' IS NOT DISTINCT FROM requested_reason
+        ) THEN
+            RAISE EXCEPTION 'Verzoek-ID hoort bij een andere lotvorming' USING ERRCODE='23505';
+        END IF;
+        RETURN jsonb_build_object('status','replayed','lot_id',p_lot);
+    END IF;
+    IF request.status<>'planned' OR request.lot_id IS NOT NULL THEN
+        RAISE EXCEPTION 'Lotcontract vereist een open work request' USING ERRCODE='55000';
+    END IF;
+
+    PERFORM 1 FROM batch WHERE id IN (SELECT batch_id FROM job_order WHERE work_request_id=p_request)
+        ORDER BY id FOR UPDATE;
+    PERFORM 1 FROM job_order WHERE work_request_id=p_request ORDER BY id FOR UPDATE;
+    -- Serialize release lifecycle changes before projecting the contract again.
+    PERFORM 1 FROM master_recipe m WHERE m.id IN (
+        SELECT r.master_recipe_id FROM recipe_release r WHERE r.id=request.norm_recipe_release_id
+            OR r.id IN (SELECT j.recipe_release_id FROM job_order j WHERE j.work_request_id=p_request)
+            OR r.id=(SELECT e.selected_release_id FROM work_request_lot_transition_evidence e
+                     WHERE e.id=p_transition_evidence AND e.work_request_id=p_request)
+    ) ORDER BY m.id FOR UPDATE;
+    projection:=work_request_lot_contract_candidate_locked(p_request,p_transition_evidence,p_cutoff);
+    IF projection->>'status' IS DISTINCT FROM 'projected'
+       OR projection->'blockers' IS DISTINCT FROM '[]'::jsonb THEN
+        RAISE EXCEPTION 'Lotcontract geblokkeerd: %',projection->'blockers' USING ERRCODE='55000';
+    END IF;
+    contract:=projection->'candidate';
+    selected_release:=(contract->>'selected_release_id')::uuid;
+    selected_version:=(contract->>'recipe_version_id')::uuid;
+    formation_binding:=(contract->'formation'->>'step_binding_id')::uuid;
+    formation_step:=(contract->'formation'->>'step_id')::uuid;
+
+    -- The current recording path still applies legacy limits. Do not start a
+    -- contracted lot with limits until its exact parameter enforcement exists.
+    IF contract->'scale_rules' IS DISTINCT FROM '[]'::jsonb
+       OR contract->'formation_limits' IS DISTINCT FROM '[]'::jsonb THEN
+        RAISE EXCEPTION 'Uitvoering van bevroren lotgrenzen is nog niet beschikbaar' USING ERRCODE='55000';
+    END IF;
+    IF EXISTS (SELECT 1 FROM recipe_release_withdrawal WHERE release_id=selected_release)
+       OR EXISTS (SELECT 1 FROM recipe_release_blockers(selected_version) WHERE code='binding_step_repeated_unsupported') THEN
+        RAISE EXCEPTION 'Vrijgave van de lotprocedure is niet uitvoerbaar' USING ERRCODE='55000';
+    END IF;
+    PERFORM 1 FROM processtap s
+    WHERE s.id IN (SELECT (x->>'step_id')::uuid FROM jsonb_array_elements(contract->'lot_applications') x)
+    ORDER BY s.id FOR SHARE;
+    IF NOT EXISTS (SELECT 1 FROM processtap WHERE id=formation_step AND actief AND is_lot_stap AND niveau='lot')
+       OR EXISTS (
+           SELECT 1 FROM jsonb_array_elements(contract->'lot_applications') x
+           WHERE NOT EXISTS (SELECT 1 FROM processtap s WHERE s.id=(x->>'step_id')::uuid
+                             AND s.code=x->>'step_code' AND s.actief AND s.niveau='lot')
+       ) THEN
+        RAISE EXCEPTION 'Vormingstoepassing past niet bij het huidige uitvoeringscontract' USING ERRCODE='55000';
+    END IF;
+    -- The preliminary gateway projection is diagnostic only. Enforce the
+    -- actual projected contract after the master recipe and step locks.
+    SELECT * INTO activation FROM work_request_lot_activation WHERE work_request_id=p_request;
+    IF FOUND THEN
+        IF (activation.original_release_id,activation.selected_release_id,activation.transition_evidence_id)
+           IS DISTINCT FROM (request.norm_recipe_release_id,selected_release,p_transition_evidence) THEN
+            RAISE EXCEPTION 'Lotactivering wijkt af van het definitieve contract' USING ERRCODE='55000';
+        END IF;
+        -- Prevent both updates and phantom inserts into the global configuration
+        -- until commit. NOWAIT fails closed instead of waiting while holding
+        -- order, request, batch, job, master recipe and step locks.
+        LOCK TABLE veld, stap_grondstof IN SHARE MODE NOWAIT;
+        PERFORM lot_contract_formation_execution_check(contract);
+    END IF;
+    SELECT jsonb_agg(x.item->>'step_code' ORDER BY x.position) INTO frozen_route
+    FROM jsonb_array_elements(contract->'lot_applications') WITH ORDINALITY AS x(item,position);
+    SELECT array_agg(e.batch_id ORDER BY e.sequence_no,e.job_code),
+           jsonb_agg(jsonb_build_object('batchnummer',e.batch_number,'job_order_code',e.job_code,
+             'control_recipe_code',e.control_code,'revision',e.revision,'master_recipe_version_id',e.recipe_version_id,
+             'control_recipe_revision_id',e.revision_id,'recipe_release_id',e.recipe_release_id)
+             ORDER BY e.sequence_no,e.job_code)
+      INTO batch_ids,composition FROM work_request_lot_batch_evidence(p_request) e WHERE e.ready;
+    batch_count:=cardinality(batch_ids);
+    IF batch_count IS NULL OR batch_count<>jsonb_array_length(contract->'source_evidence'->'jobs') THEN
+        RAISE EXCEPTION 'Onbewezen deelnemers aan lotvorming' USING ERRCODE='55000';
+    END IF;
+
+    SELECT r.nominal_batch_count,r.deviation_approval_required INTO nominal_count,approval_required
+    FROM recipe_lot_rule r WHERE r.recipe_version_id=selected_version;
+    IF nominal_count IS DISTINCT FROM request.nominal_batch_count OR approval_required IS NULL THEN
+        RAISE EXCEPTION 'Vrijgegeven lotnorm wijkt af van het work request' USING ERRCODE='55000';
+    END IF;
+    IF batch_count<>nominal_count THEN
+        IF requested_reason IS NULL OR char_length(requested_reason) NOT BETWEEN 3 AND 2000 THEN
+            RAISE EXCEPTION 'Afwijkend batchaantal vereist een reden' USING ERRCODE='22023';
+        END IF;
+        IF approval_required THEN
+            IF authorization_permits(actor,'execution.correct',area,order_product,NULL) IS NOT TRUE THEN
+                RAISE EXCEPTION 'Geen actuele bevoegdheid voor afwijkend batchaantal' USING ERRCODE='42501';
+            END IF;
+            auth:=work_release_authenticate(actor,p_password);
+            IF auth<>'ok' THEN RETURN jsonb_build_object('status',auth); END IF;
+            approver:=actor;
+        END IF;
+    END IF;
+
+    INSERT INTO lot(id,lotnummer) VALUES (p_lot,p_lot_number);
+    UPDATE batch SET status='in_lot',lot_id=p_lot WHERE id=ANY(batch_ids);
+    INSERT INTO lot_control_recipe(lot_id,work_request_id,nominal_batch_count,actual_batch_count,deviation_reason,
+        approval_required,approved_by,composition,lot_route,formed_by)
+    VALUES (p_lot,p_request,nominal_count,batch_count,CASE WHEN batch_count<>nominal_count THEN requested_reason END,
+        approval_required,approver,composition,frozen_route,actor);
+    PERFORM set_config('fabriek.work_request_lot','on',true);
+    UPDATE work_request w SET status='lot_formed',lot_id=p_lot,change_no=w.change_no+1
+        WHERE w.id=p_request RETURNING w.change_no INTO change_no;
+    PERFORM set_config('fabriek.work_request_lot','',true);
+    INSERT INTO work_request_status_history(work_request_id,change_no,from_status,to_status,changed_by,reason)
+    VALUES (p_request,change_no,'planned','lot_formed',actor,CASE WHEN batch_count<>nominal_count THEN requested_reason END);
+    PERFORM set_config('fabriek.maak_lot','aan',true);
+    INSERT INTO stapregistratie(id,processtap_id,lot_id,poging,pc_id,operator_id)
+    VALUES (p_registration,formation_step,p_lot,1,p_pc,p_operator);
+    PERFORM set_config('fabriek.maak_lot','uit',true);
+    INSERT INTO lot_contract_snapshot(lot_id,work_request_id,original_release_id,selected_release_id,recipe_version_id,
+        review_round_id,transition_evidence_id,formation_binding_id,formation_registration_id,measurement_cutoff,evidence)
+    VALUES (p_lot,p_request,request.norm_recipe_release_id,selected_release,selected_version,
+        (contract->>'review_round_id')::uuid,p_transition_evidence,formation_binding,p_registration,p_cutoff,
+        projection||jsonb_build_object('formation_request_reason',requested_reason));
+    PERFORM lot_contract_application_capture(p_lot);
+    PERFORM lot_contract_formation_attempt_capture(p_lot);
+    RETURN jsonb_build_object('status','formed','lot_id',p_lot,'batch_count',batch_count,'deviation',batch_count<>nominal_count);
+END $$;
+
+COMMENT ON FUNCTION work_request_form_lot_contract(uuid,uuid,text,text,text,uuid,uuid,uuid,uuid,timestamptz) IS
+'Atomic internal writer for an explicit frozen lot contract. Runtime exposure requires enforcement of the exact released application requirements and limits.';
+REVOKE ALL ON FUNCTION work_request_form_lot_contract(uuid,uuid,text,text,text,uuid,uuid,uuid,uuid,timestamptz) FROM PUBLIC;
+
+-- WP5.3: freeze exact parameter, field binding and limit identities per released lot application.
+-- Source definitions only. Applied values, measurement writes and runtime authorization remain separate.
+SET search_path=fabriek,public;
+
+CREATE FUNCTION lot_procedure_parameter_identities(p_release uuid)
+RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE version_id uuid; structure jsonb; semantics jsonb; step jsonb; position_no integer;
+    definitions jsonb; definition jsonb; parameter_identity jsonb; limit_ids jsonb;
+    applications jsonb:='[]'::jsonb; identities jsonb; parameter_count integer;
+BEGIN
+    SELECT r.recipe_version_id INTO version_id FROM recipe_release r WHERE r.id=p_release;
+    structure:=lot_procedure_structure(p_release,NULL);
+    semantics:=lot_procedure_parameters(p_release,NULL);
+    IF version_id IS NULL OR structure->'blockers' IS DISTINCT FROM '[]'::jsonb
+       OR semantics->'blockers' IS DISTINCT FROM '[]'::jsonb
+       OR jsonb_typeof(structure->'lot_steps') IS DISTINCT FROM 'array'
+       OR jsonb_typeof(semantics->'parameters'->'applications') IS DISTINCT FROM 'array'
+       OR jsonb_array_length(structure->'lot_steps')=0
+       OR jsonb_array_length(structure->'lot_steps')
+          <>jsonb_array_length(semantics->'parameters'->'applications') THEN
+        RETURN NULL;
+    END IF;
+    FOR step,position_no IN
+        SELECT x.item,x.ordinal::integer FROM jsonb_array_elements(structure->'lot_steps')
+          WITH ORDINALITY AS x(item,ordinal) ORDER BY x.ordinal
+    LOOP
+        definitions:=semantics->'parameters'->'applications'->(position_no-1);
+        IF definitions->'path' IS DISTINCT FROM step->'path'
+           OR jsonb_typeof(definitions->'parameters') IS DISTINCT FROM 'array' THEN
+            RETURN NULL;
+        END IF;
+        identities:='[]'::jsonb;
+        FOR definition IN SELECT x.item FROM jsonb_array_elements(definitions->'parameters') x(item)
+        LOOP
+            -- Do not resolve via current global field names, codes or route.
+            SELECT count(*), (jsonb_agg(jsonb_build_object(
+                     'recipe_parameter_id',p.id,'recipe_parameter_binding_id',b.id,'field_id',b.veld_id,
+                     'definition',definition))->0)
+              INTO parameter_count,parameter_identity
+              FROM recipe_parameter p JOIN recipe_parameter_binding b
+                ON (b.recipe_version_id,b.parameter_id)=(p.recipe_version_id,p.id)
+              WHERE p.recipe_version_id=version_id AND p.procedural_element_id::text=step->>'occurrence_id'
+                AND p.code=definition->>'code' AND b.veld_id::text=definition->'binding'->>'field_id'
+                AND b.veld_processtap_id::text=step->>'step_id';
+            IF parameter_count<>1 OR jsonb_typeof(definition->'limits') IS DISTINCT FROM 'array'
+               OR EXISTS (SELECT 1 FROM jsonb_array_elements(identities) i
+                          WHERE i->>'field_id'=parameter_identity->>'field_id'
+                             OR i->>'recipe_parameter_id'=parameter_identity->>'recipe_parameter_id') THEN
+                RETURN NULL;
+            END IF;
+            SELECT coalesce(jsonb_agg(jsonb_build_object('recipe_parameter_limit_id',l.id,'category',l.category)
+                          ORDER BY x.ordinal),'[]'::jsonb) INTO limit_ids
+              FROM jsonb_array_elements(definition->'limits') WITH ORDINALITY x(item,ordinal)
+              JOIN recipe_parameter_limit l ON l.recipe_version_id=version_id
+                AND l.parameter_id::text=parameter_identity->>'recipe_parameter_id'
+                AND l.category=x.item->>'category';
+            IF jsonb_array_length(limit_ids)<>jsonb_array_length(definition->'limits') THEN
+                RETURN NULL;
+            END IF;
+            identities:=identities||jsonb_build_array(parameter_identity||jsonb_build_object('limit_identities',limit_ids));
+        END LOOP;
+        IF jsonb_array_length(identities)<>(SELECT count(*) FROM recipe_parameter p
+              WHERE p.recipe_version_id=version_id AND p.procedural_element_id::text=step->>'occurrence_id') THEN
+            RETURN NULL;
+        END IF;
+        applications:=applications||jsonb_build_array(jsonb_build_object(
+            'occurrence_id',step->'occurrence_id','step_binding_id',step->'source_step_id',
+            'step_id',step->'step_id','position',position_no,'parameters',identities));
+    END LOOP;
+    RETURN applications;
+END $$;
+COMMENT ON FUNCTION lot_procedure_parameter_identities(uuid) IS
+'Exact released lot application source parameter, binding and limit identities with frozen definitions. NULL means unproven; empty parameters per known application are explicit. No applied limit or execution authorization.';
+REVOKE ALL ON FUNCTION lot_procedure_parameter_identities(uuid) FROM PUBLIC;
+DO $$ DECLARE login text;
+BEGIN
+    FOREACH login IN ARRAY ARRAY['mes_app','batchgui_app'] LOOP
+        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname=login) THEN
+            EXECUTE format('REVOKE ALL ON FUNCTION lot_procedure_parameter_identities(uuid) FROM %I',login);
+        END IF;
+    END LOOP;
+END $$;
+
+CREATE OR REPLACE FUNCTION work_request_lot_contract_candidate_locked(p_request uuid,p_transition_evidence uuid,p_before timestamptz)
+RETURNS jsonb LANGUAGE plpgsql VOLATILE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE preview jsonb; procedure_check jsonb; selected_release uuid; selected_version uuid;
+    selected_round uuid; formation jsonb; formation_occurrence uuid; structure jsonb;
+    requirements jsonb; parameters jsonb; materials jsonb; scale_rules jsonb; parameter_identities jsonb;
+    formation_rule_count integer; scale_result jsonb; formation_limits jsonb;
+    source_evidence jsonb; candidate jsonb; blockers text[]:='{}';
+BEGIN
+    preview:=work_request_lot_contract_check_locked(p_request,p_transition_evidence,p_before);
+    procedure_check:=preview->'procedure';
+    IF procedure_check->'blockers' IS DISTINCT FROM '[]'::jsonb THEN
+        RETURN jsonb_build_object('status','blocked','formation_authorized',false,'candidate',NULL,
+            'blockers',coalesce(procedure_check->'blockers',jsonb_build_array('unproven_procedure')));
+    END IF;
+    IF p_before IS NULL OR NOT isfinite(p_before) OR p_before>statement_timestamp() THEN
+        RETURN jsonb_build_object('status','blocked','formation_authorized',false,'candidate',NULL,
+            'blockers',jsonb_build_array('invalid_measurement_cutoff'));
+    END IF;
+    selected_release:=(procedure_check->>'norm_release_id')::uuid;
+    SELECT r.recipe_version_id,r.round_id INTO selected_version,selected_round
+        FROM recipe_release r JOIN recipe_review_round q ON (q.id,q.recipe_version_id)=(r.round_id,r.recipe_version_id)
+        WHERE r.id=selected_release;
+    IF selected_version IS NULL OR EXISTS (SELECT 1 FROM recipe_lot_contract_blockers(selected_version)) THEN
+        RETURN jsonb_build_object('status','blocked','formation_authorized',false,'candidate',NULL,
+            'blockers',jsonb_build_array('unproven_formation_contract'));
+    END IF;
+    SELECT to_jsonb(f)||jsonb_build_object('occurrence_id',b.procedural_element_id,
+               'step_id',b.processtap_id,'step_code',b.processtap_code),b.procedural_element_id
+      INTO formation,formation_occurrence
+      FROM recipe_lot_formation f JOIN recipe_step_binding b
+        ON (b.recipe_version_id,b.id)=(f.recipe_version_id,f.step_binding_id)
+      WHERE f.recipe_version_id=selected_version AND b.execution_level='lot';
+    structure:=lot_procedure_structure(selected_release,NULL);
+    IF formation IS NULL OR structure->'blockers' IS DISTINCT FROM '[]'::jsonb
+       OR NOT EXISTS (SELECT 1 FROM jsonb_array_elements(structure->'lot_steps') AS s(item)
+                      WHERE s.item->>'occurrence_id'=formation_occurrence::text
+                        AND s.item->>'source_step_id'=formation->>'step_binding_id') THEN
+        RETURN jsonb_build_object('status','blocked','formation_authorized',false,'candidate',NULL,
+            'blockers',jsonb_build_array('unproven_formation_identity'));
+    END IF;
+    source_evidence:=work_request_lot_transition_sources(p_request);
+    requirements:=lot_procedure_requirements(selected_release,NULL);
+    parameters:=lot_procedure_parameters(selected_release,NULL);
+    materials:=lot_procedure_materials(selected_release,NULL);
+    parameter_identities:=lot_procedure_parameter_identities(selected_release);
+    IF parameter_identities IS NULL THEN
+        blockers:=array_append(blockers,'unproven_lot_parameter_identities');
+    END IF;
+    IF requirements->'blockers' IS DISTINCT FROM '[]'::jsonb THEN
+        blockers:=array_append(blockers,'unproven_lot_requirements');
+    END IF;
+    IF parameters->'blockers' IS DISTINCT FROM '[]'::jsonb THEN
+        blockers:=array_append(blockers,'unproven_lot_parameters');
+    END IF;
+    IF materials->'blockers' IS DISTINCT FROM '[]'::jsonb THEN
+        blockers:=array_append(blockers,'unproven_lot_material_requirements');
+    END IF;
+    SELECT coalesce(jsonb_agg(to_jsonb(s)||jsonb_build_object('occurrence_id',p.procedural_element_id)
+        ORDER BY s.parameter_id,s.category),'[]'::jsonb),
+        count(*) FILTER (WHERE p.procedural_element_id=formation_occurrence)
+      INTO scale_rules,formation_rule_count
+      FROM recipe_lot_parameter_scale s JOIN recipe_parameter p
+        ON (p.recipe_version_id,p.id)=(s.recipe_version_id,s.parameter_id)
+      WHERE s.recipe_version_id=selected_version;
+    scale_result:=preview->'scale';
+    IF scale_result->'blockers'='[]'::jsonb AND jsonb_typeof(scale_result->'limits')='array'
+       AND (CASE WHEN jsonb_typeof(scale_result->'limits')='array'
+                 THEN jsonb_array_length(scale_result->'limits')=formation_rule_count ELSE false END) THEN
+        formation_limits:=scale_result->'limits';
+    ELSIF p_transition_evidence IS NOT NULL AND formation_rule_count=0 THEN
+        -- An explicit successor with no formation limits needs no formation-time scaling.
+        -- Never treat an unresolved scale rule as an empty result.
+        formation_limits:='[]'::jsonb;
+    ELSE
+        blockers:=array_append(blockers,'unproven_formation_limits');
+    END IF;
+    candidate:=jsonb_build_object('request_id',p_request,'measurement_cutoff',p_before,
+        'original_release_id',source_evidence->'original_release_id','selected_release_id',selected_release,
+        'recipe_version_id',selected_version,'review_round_id',selected_round,
+        'transition_evidence_id',p_transition_evidence,'source_evidence',source_evidence,
+        'formation',formation,'lot_applications',structure->'lot_steps',
+        'requirements',requirements,'parameters',parameters,'materials',materials,
+        'parameter_identities',parameter_identities,
+        'scale_rules',scale_rules,'formation_limits',formation_limits,
+        'procedure_evidence',procedure_check,'scale_evidence',scale_result);
+    RETURN jsonb_build_object('status',CASE WHEN cardinality(blockers)=0 THEN 'projected' ELSE 'blocked' END,
+        'formation_authorized',false,'candidate',candidate,'blockers',to_jsonb(blockers));
+END $$;
+
+COMMENT ON FUNCTION work_request_lot_contract_candidate_locked(uuid,uuid,timestamptz) IS
+'Internal candidate projection only, under 0225 scope and locks. Exact released formation and participant identities, source semantics, parameter identities and formation limits. No persistence or authorization. D141 scaling with actual formation rules remains blocked.';
+REVOKE ALL ON FUNCTION work_request_lot_contract_candidate_locked(uuid,uuid,timestamptz) FROM PUBLIC;
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname='mes_app') THEN
+        REVOKE ALL ON FUNCTION work_request_lot_contract_candidate_locked(uuid,uuid,timestamptz) FROM mes_app;
+    END IF;
+END $$;
+
+-- WP5.3: protect new frozen parameter evidence and read only through an exact lot attempt.
+-- Internal source definitions only; no applied limit, measurement writer, grant or backfill.
+SET search_path=fabriek,public;
+
+CREATE FUNCTION lot_contract_snapshot_parameter_guard()
+RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE contract jsonb:=NEW.evidence->'candidate'; expected jsonb;
+BEGIN
+    expected:=lot_procedure_parameter_identities(NEW.selected_release_id);
+    IF expected IS NULL
+       OR contract->'parameter_identities' IS DISTINCT FROM expected
+       OR contract->'parameters' IS DISTINCT FROM lot_procedure_parameters(NEW.selected_release_id,NULL)
+       OR contract->'lot_applications' IS DISTINCT FROM
+          (lot_procedure_structure(NEW.selected_release_id,NULL)->'lot_steps') THEN
+        RAISE EXCEPTION 'Onvolledig of afwijkend bevroren lotparameterbewijs' USING ERRCODE='23514';
+    END IF;
+    RETURN NEW;
+END $$;
+CREATE TRIGGER lot_contract_snapshot_parameter_guard BEFORE INSERT ON lot_contract_snapshot
+    FOR EACH ROW EXECUTE FUNCTION lot_contract_snapshot_parameter_guard();
+
+-- Check a frozen application and its full ordered parameter definitions, without
+-- consulting live fields or recomputing limits from a current recipe release.
+CREATE FUNCTION lot_contract_frozen_application_parameters(p_contract jsonb,p_position integer,p_application jsonb)
+RETURNS jsonb LANGUAGE plpgsql IMMUTABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE entries jsonb; entry jsonb; semantics jsonb; definitions jsonb; parameters jsonb;
+    parameter jsonb; definition jsonb; identities jsonb; categories jsonb;
+BEGIN
+    IF p_position IS NULL OR p_position<=0 OR jsonb_typeof(p_application) IS DISTINCT FROM 'object'
+       OR jsonb_typeof(p_contract->'lot_applications') IS DISTINCT FROM 'array'
+       OR jsonb_typeof(p_contract->'parameter_identities') IS DISTINCT FROM 'array'
+       OR jsonb_typeof(p_contract->'parameters'->'parameters'->'applications') IS DISTINCT FROM 'array' THEN
+        RETURN NULL;
+    END IF;
+    entries:=p_contract->'parameter_identities';
+    semantics:=p_contract->'parameters'->'parameters'->'applications';
+    IF p_position>jsonb_array_length(entries)
+       OR jsonb_array_length(entries)<>jsonb_array_length(semantics)
+       OR jsonb_array_length(entries)<>jsonb_array_length(p_contract->'lot_applications')
+       OR p_application IS DISTINCT FROM (p_contract->'lot_applications'->(p_position-1)) THEN
+        RETURN NULL;
+    END IF;
+    entry:=entries->(p_position-1);
+    definitions:=semantics->(p_position-1)->'parameters';
+    parameters:=entry->'parameters';
+    IF jsonb_typeof(entry) IS DISTINCT FROM 'object'
+       OR entry->'position' IS DISTINCT FROM to_jsonb(p_position)
+       OR entry->'occurrence_id' IS DISTINCT FROM p_application->'occurrence_id'
+       OR entry->'step_binding_id' IS DISTINCT FROM p_application->'source_step_id'
+       OR entry->'step_id' IS DISTINCT FROM p_application->'step_id'
+       OR semantics->(p_position-1)->'path' IS DISTINCT FROM p_application->'path'
+       OR jsonb_typeof(definitions) IS DISTINCT FROM 'array'
+       OR jsonb_typeof(parameters) IS DISTINCT FROM 'array'
+       OR jsonb_array_length(parameters)<>jsonb_array_length(definitions) THEN
+        RETURN NULL;
+    END IF;
+    IF EXISTS (
+        SELECT 1 FROM jsonb_array_elements(parameters) x
+        GROUP BY x->>'field_id' HAVING count(*)>1
+    ) OR EXISTS (
+        SELECT 1 FROM jsonb_array_elements(parameters) x
+        GROUP BY x->>'recipe_parameter_id' HAVING count(*)>1
+    ) THEN RETURN NULL; END IF;
+    FOR parameter,definition IN
+        SELECT x.item,y.item FROM jsonb_array_elements(parameters) WITH ORDINALITY x(item,ordinal)
+        JOIN jsonb_array_elements(definitions) WITH ORDINALITY y(item,ordinal) USING (ordinal)
+    LOOP
+        identities:=parameter->'limit_identities';
+        IF jsonb_typeof(parameter) IS DISTINCT FROM 'object'
+           OR parameter->'definition' IS DISTINCT FROM definition
+           OR parameter->>'recipe_parameter_id' IS NULL OR parameter->>'recipe_parameter_binding_id' IS NULL
+           OR parameter->>'field_id' IS NULL
+           OR parameter->'field_id' IS DISTINCT FROM definition->'binding'->'field_id'
+           OR definition->'binding'->'step_id' IS DISTINCT FROM p_application->'step_id'
+           OR jsonb_typeof(identities) IS DISTINCT FROM 'array'
+           OR jsonb_typeof(definition->'limits') IS DISTINCT FROM 'array' THEN RETURN NULL; END IF;
+        IF jsonb_array_length(identities)<>jsonb_array_length(definition->'limits')
+           OR EXISTS (SELECT 1 FROM jsonb_array_elements(identities) x WHERE x->>'recipe_parameter_limit_id' IS NULL)
+           OR EXISTS (SELECT 1 FROM jsonb_array_elements(identities) x GROUP BY x->>'recipe_parameter_limit_id' HAVING count(*)>1)
+           THEN RETURN NULL; END IF;
+        SELECT coalesce(jsonb_agg(x.item->'category' ORDER BY x.ordinal),'[]'::jsonb) INTO categories
+            FROM jsonb_array_elements(identities) WITH ORDINALITY x(item,ordinal);
+        IF categories IS DISTINCT FROM (
+            SELECT coalesce(jsonb_agg(x.item->'category' ORDER BY x.ordinal),'[]'::jsonb)
+            FROM jsonb_array_elements(definition->'limits') WITH ORDINALITY x(item,ordinal)
+        ) THEN RETURN NULL; END IF;
+    END LOOP;
+    RETURN parameters;
+END $$;
+
+CREATE FUNCTION lot_contract_registration_parameters(p_registration uuid)
+RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE contract jsonb; target lot_contract_application%ROWTYPE; attempt lot_contract_attempt%ROWTYPE;
+    snapshot lot_contract_snapshot%ROWTYPE; parameters jsonb;
+BEGIN
+    SELECT * INTO attempt FROM lot_contract_attempt WHERE registration_id=p_registration;
+    IF NOT FOUND THEN RETURN NULL; END IF;
+    SELECT * INTO target FROM lot_contract_application WHERE id=attempt.application_id;
+    SELECT * INTO snapshot FROM lot_contract_snapshot WHERE lot_id=target.lot_id;
+    IF snapshot.lot_id IS NULL OR NOT EXISTS (
+        SELECT 1 FROM stapregistratie r WHERE r.id=p_registration AND r.lot_id=target.lot_id
+          AND r.batch_id IS NULL AND r.processtap_id::text=target.application->>'step_id'
+          AND r.poging=attempt.attempt_no AND r.gestart_op>=snapshot.measurement_cutoff
+    ) OR (p_registration=snapshot.formation_registration_id) IS DISTINCT FROM
+          (target.recipe_binding_id=snapshot.formation_binding_id AND attempt.attempt_no=1) THEN
+        RETURN NULL;
+    END IF;
+    contract:=snapshot.evidence->'candidate';
+    IF target.recipe_occurrence_id::text IS DISTINCT FROM target.application->>'occurrence_id'
+       OR target.recipe_binding_id::text IS DISTINCT FROM target.application->>'source_step_id'
+       OR contract->>'selected_release_id' IS DISTINCT FROM snapshot.selected_release_id::text
+       OR contract->>'recipe_version_id' IS DISTINCT FROM snapshot.recipe_version_id::text THEN
+        RETURN NULL;
+    END IF;
+    parameters:=lot_contract_frozen_application_parameters(contract,target.position,target.application);
+    IF parameters IS NULL THEN RETURN NULL; END IF;
+    RETURN jsonb_build_object('lot_id',target.lot_id,'application_id',target.id,
+        'registration_id',p_registration,'attempt_no',attempt.attempt_no,
+        'selected_release_id',snapshot.selected_release_id,'parameters',parameters);
+END $$;
+
+CREATE FUNCTION lot_contract_registration_field(p_registration uuid,p_field uuid)
+RETURNS jsonb LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    SELECT (source.evidence-'parameters')||jsonb_build_object('parameter',x.item)
+    FROM (SELECT lot_contract_registration_parameters(p_registration) AS evidence) source
+    CROSS JOIN LATERAL jsonb_array_elements(source.evidence->'parameters') x(item)
+    WHERE x.item->>'field_id'=p_field::text
+$$;
+COMMENT ON FUNCTION lot_contract_registration_parameters(uuid) IS
+'Internal frozen source parameters for an exact lot registration and attempt. NULL means unproven; empty parameters are explicit. No global field fallback or runtime authorization.';
+COMMENT ON FUNCTION lot_contract_registration_field(uuid,uuid) IS
+'Internal exact frozen field lookup; absent or unproven is NULL, never a global fallback or applied limit.';
+
+REVOKE ALL ON FUNCTION lot_contract_snapshot_parameter_guard(),
+    lot_contract_frozen_application_parameters(jsonb,integer,jsonb),
+    lot_contract_registration_parameters(uuid),lot_contract_registration_field(uuid,uuid) FROM PUBLIC;
+DO $$ DECLARE login text;
+BEGIN
+    FOREACH login IN ARRAY ARRAY['mes_app','batchgui_app'] LOOP
+        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname=login) THEN
+            EXECUTE format('REVOKE ALL ON FUNCTION lot_contract_snapshot_parameter_guard(),lot_contract_frozen_application_parameters(jsonb,integer,jsonb),lot_contract_registration_parameters(uuid),lot_contract_registration_field(uuid,uuid) FROM %I',login);
+        END IF;
+    END LOOP;
+END $$;
+
+-- D140: fixed and count-based lot limits from exact frozen source identities.
+-- Internal calculation only: no mass inference, persisted applied limits or execution grant.
+SET search_path=fabriek,public;
+
+CREATE FUNCTION lot_contract_count_limits(p_contract jsonb,p_position integer,p_application jsonb,
+    p_actual_count integer,p_nominal_count integer)
+RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE parameters jsonb; parameter jsonb; definition jsonb; limit_identity jsonb; source_limit jsonb;
+    rule jsonb; rule_count bigint; matched_count integer:=0; expected_count bigint; ordinal bigint;
+    basis text; actual numeric; reference numeric; scaling text; source_target numeric;
+    source_lower numeric; source_upper numeric; applied_target numeric; applied_lower numeric;
+    applied_upper numeric; result jsonb:='[]'::jsonb;
+BEGIN
+    parameters:=lot_contract_frozen_application_parameters(p_contract,p_position,p_application);
+    IF parameters IS NULL OR jsonb_typeof(p_contract->'scale_rules') IS DISTINCT FROM 'array'
+       OR p_actual_count IS NULL OR p_actual_count<=0 OR p_nominal_count IS NULL OR p_nominal_count<=0 THEN
+        RETURN NULL;
+    END IF;
+    SELECT count(*) INTO expected_count FROM jsonb_array_elements(p_contract->'scale_rules') r
+      WHERE r->'occurrence_id'=p_application->'occurrence_id';
+    FOR parameter IN SELECT x.item FROM jsonb_array_elements(parameters) x(item) LOOP
+        definition:=parameter->'definition';
+        FOR limit_identity,source_limit IN
+            SELECT x.item,y.item FROM jsonb_array_elements(parameter->'limit_identities') WITH ORDINALITY x(item,ord)
+            JOIN jsonb_array_elements(definition->'limits') WITH ORDINALITY y(item,ord) USING (ord)
+        LOOP
+            SELECT count(*),jsonb_agg(r.item)->0 INTO rule_count,rule
+              FROM jsonb_array_elements(p_contract->'scale_rules') r(item)
+              WHERE r.item->'occurrence_id'=p_application->'occurrence_id'
+                AND r.item->'parameter_id'=parameter->'recipe_parameter_id'
+                AND r.item->'category'=limit_identity->'category';
+            IF rule_count<>1 OR rule->>'id' IS NULL
+               OR rule->'recipe_version_id' IS DISTINCT FROM p_contract->'recipe_version_id'
+               OR definition->>'data_type' NOT IN ('decimal','integer')
+               OR definition->>'data_type' IS NULL THEN RETURN NULL; END IF;
+            basis:=rule->>'basis';
+            IF basis IS NULL OR basis NOT IN ('fixed','batch_count')
+               OR rule->>'mass_parameter_id' IS NOT NULL OR rule->>'mass_unit_id' IS NOT NULL
+               OR rule->>'reference_mass' IS NOT NULL OR rule->>'aggregation' IS NOT NULL THEN
+                RETURN NULL;
+            END IF;
+            IF coalesce(jsonb_typeof(source_limit->'source_target'),'missing') NOT IN ('number','null')
+               OR coalesce(jsonb_typeof(source_limit->'source_lower'),'missing') NOT IN ('number','null')
+               OR coalesce(jsonb_typeof(source_limit->'source_upper'),'missing') NOT IN ('number','null') THEN
+                RETURN NULL;
+            END IF;
+            source_target:=(source_limit->>'source_target')::numeric;
+            source_lower:=(source_limit->>'source_lower')::numeric;
+            source_upper:=(source_limit->>'source_upper')::numeric;
+            IF num_nonnulls(source_target,source_lower,source_upper)=0
+               OR source_lower>source_upper THEN RETURN NULL; END IF;
+            actual:=CASE basis WHEN 'fixed' THEN 1 ELSE p_actual_count END;
+            reference:=CASE basis WHEN 'fixed' THEN 1 ELSE p_nominal_count END;
+            scaling:=CASE basis WHEN 'fixed' THEN 'fixed' ELSE 'linear' END;
+            applied_target:=control_recipe_scale(source_target,scaling,actual,reference);
+            applied_lower:=control_recipe_scale(source_lower,scaling,actual,reference);
+            applied_upper:=control_recipe_scale(source_upper,scaling,actual,reference);
+            IF (source_target IS NULL) IS DISTINCT FROM (applied_target IS NULL)
+               OR (source_lower IS NULL) IS DISTINCT FROM (applied_lower IS NULL)
+               OR (source_upper IS NULL) IS DISTINCT FROM (applied_upper IS NULL)
+               OR (definition->>'data_type'='integer' AND
+                 (applied_target<>trunc(applied_target) OR applied_lower<>trunc(applied_lower)
+                  OR applied_upper<>trunc(applied_upper))) THEN RETURN NULL; END IF;
+            result:=result||jsonb_build_array(jsonb_build_object(
+                'recipe_parameter_id',parameter->'recipe_parameter_id',
+                'recipe_parameter_limit_id',limit_identity->'recipe_parameter_limit_id',
+                'field_id',parameter->'field_id','rule_id',rule->'id','category',limit_identity->'category',
+                'basis',basis,'actual',actual,'reference',reference,
+                'target',applied_target,'lower',applied_lower,'upper',applied_upper,
+                'rounding',CASE basis WHEN 'fixed' THEN 'unchanged' ELSE 'half_away_from_zero_6' END));
+            matched_count:=matched_count+1;
+        END LOOP;
+    END LOOP;
+    IF matched_count<>expected_count OR EXISTS (
+        SELECT 1 FROM jsonb_array_elements(result) x GROUP BY x->>'rule_id' HAVING count(*)>1
+    ) THEN RETURN NULL; END IF;
+    RETURN result;
+END $$;
+
+CREATE FUNCTION lot_contract_registration_count_limits(p_registration uuid)
+RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE evidence jsonb; target lot_contract_application%ROWTYPE; snapshot lot_contract_snapshot%ROWTYPE;
+    formed lot_control_recipe%ROWTYPE; contract jsonb; limits jsonb;
+BEGIN
+    evidence:=lot_contract_registration_parameters(p_registration);
+    IF evidence IS NULL THEN RETURN NULL; END IF;
+    SELECT * INTO target FROM lot_contract_application WHERE id::text=evidence->>'application_id';
+    SELECT * INTO snapshot FROM lot_contract_snapshot WHERE lot_id=target.lot_id;
+    SELECT * INTO formed FROM lot_control_recipe WHERE lot_id=target.lot_id;
+    contract:=snapshot.evidence->'candidate';
+    IF formed.lot_id IS NULL OR formed.work_request_id IS DISTINCT FROM snapshot.work_request_id
+       OR jsonb_typeof(formed.composition) IS DISTINCT FROM 'array'
+       OR jsonb_array_length(formed.composition) IS DISTINCT FROM formed.actual_batch_count THEN RETURN NULL; END IF;
+    -- The formed count and nominal belong to the immutable lot baseline. Successor
+    -- equivalence of non-empty scaling rules is a separate, still closed D141 gate.
+    IF snapshot.transition_evidence_id IS NOT NULL AND EXISTS (
+        SELECT 1 FROM jsonb_array_elements(contract->'scale_rules') r
+        WHERE r->'occurrence_id'=target.application->'occurrence_id'
+    ) THEN RETURN NULL; END IF;
+    limits:=lot_contract_count_limits(contract,target.position,target.application,
+        formed.actual_batch_count,formed.nominal_batch_count);
+    IF limits IS NULL THEN RETURN NULL; END IF;
+    RETURN (evidence-'parameters')||jsonb_build_object('limits',limits,'formation_authorized',false);
+END $$;
+
+COMMENT ON FUNCTION lot_contract_count_limits(jsonb,integer,jsonb,integer,integer) IS
+'Internal frozen fixed/count limit calculation only. Missing, duplicate, unsupported or measured-mass rule returns NULL; no applied-value persistence or authorization.';
+COMMENT ON FUNCTION lot_contract_registration_count_limits(uuid) IS
+'Internal exact registration count-limit preview from formed lot baseline. Nonempty successor scaling remains blocked. Never authorizes execution.';
+REVOKE ALL ON FUNCTION lot_contract_count_limits(jsonb,integer,jsonb,integer,integer),
+    lot_contract_registration_count_limits(uuid) FROM PUBLIC;
+DO $$ DECLARE login text;
+BEGIN
+    FOREACH login IN ARRAY ARRAY['mes_app','batchgui_app'] LOOP
+        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname=login) THEN
+            EXECUTE format('REVOKE ALL ON FUNCTION lot_contract_count_limits(jsonb,integer,jsonb,integer,integer),lot_contract_registration_count_limits(uuid) FROM %I',login);
+        END IF;
+    END LOOP;
+END $$;
+
+-- D140: exact pre-formation batch mass evidence for an explicitly selected lot rule.
+-- Internal preview for original release only; no persisted evidence or execution grant.
+SET search_path=fabriek,public;
+
+CREATE FUNCTION work_request_lot_batch_mass_evidence(p_request uuid,p_release uuid,p_rule uuid,p_before timestamptz)
+RETURNS jsonb LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    WITH context AS (
+        SELECT w.id AS request_id,r.id AS release_id,r.recipe_version_id,
+               s.id AS rule_id,s.parameter_id AS target_parameter_id,s.category,
+               target.procedural_element_id AS target_occurrence_id,
+               src.id AS source_parameter_id,src.procedural_element_id AS source_occurrence_id,
+               field.id AS source_binding_id,field.veld_id,field.veld_processtap_id,
+               field.veld_eenheid,src.data_type,s.mass_unit_id,s.reference_mass
+        FROM work_request w
+        JOIN recipe_release r ON r.id=p_release AND r.id=w.norm_recipe_release_id
+        JOIN recipe_lot_parameter_scale s ON s.id=p_rule AND s.recipe_version_id=r.recipe_version_id
+        JOIN recipe_parameter target ON target.id=s.parameter_id AND target.recipe_version_id=r.recipe_version_id
+        JOIN recipe_parameter src ON src.id=s.mass_parameter_id AND src.recipe_version_id=r.recipe_version_id
+        JOIN recipe_parameter_binding field ON field.recipe_version_id=r.recipe_version_id AND field.parameter_id=src.id
+        WHERE w.id=p_request AND w.status='planned' AND w.lot_id IS NULL
+          AND isfinite(p_before) AND p_before<=statement_timestamp()
+          AND s.basis='measured_mass' AND s.aggregation='sum_participating_batches'
+          AND src.data_type IN ('decimal','integer')
+          AND NOT EXISTS (SELECT 1 FROM recipe_lot_contract_blockers(r.recipe_version_id))
+    ), batches AS MATERIALIZED (
+        SELECT e.* FROM context c CROSS JOIN LATERAL work_request_lot_batch_evidence(c.request_id) e
+    ), counts AS (
+        SELECT count(*) AS total,count(*) FILTER (WHERE ready) AS ready,
+               count(DISTINCT batch_id) AS unique_batches FROM batches
+    ), measurements AS (
+        SELECT b.batch_id,b.revision_id,b.recipe_release_id,cp.id AS parameter_snapshot_id,
+               a.id AS registration_id,v.id AS value_id,v.gemeten,v.ontvangen_op,a.afgerond_ontvangen_op
+        FROM context c CROSS JOIN batches b
+        JOIN control_recipe_parameter cp ON cp.revision_id=b.revision_id
+          AND cp.recipe_parameter_id=c.source_parameter_id AND cp.veld_id=c.veld_id
+          AND cp.measurement_unit_id=c.mass_unit_id AND cp.unit=c.veld_eenheid
+          AND cp.veld_processtap_id=c.veld_processtap_id AND cp.data_type=c.data_type AND cp.required
+        CROSS JOIN LATERAL control_recipe_occurrence_progress(b.batch_id,b.revision_id) progress
+        JOIN stapregistratie a ON a.id=progress.last_registration_id AND a.batch_id=b.batch_id AND a.lot_id IS NULL
+        JOIN control_recipe_execution_link link ON link.stapregistratie_id=a.id AND link.revision_id=b.revision_id
+        JOIN control_recipe_execution_step step ON step.execution_link_id=link.id AND step.control_recipe_step_id=progress.snapshot_id
+        JOIN waarde_actueel v ON v.stapregistratie_id=a.id AND v.veld_id=c.veld_id
+        WHERE b.ready AND b.recipe_version_id=c.recipe_version_id AND b.recipe_release_id=c.release_id
+          AND progress.occurrence_id=c.source_occurrence_id AND progress.state='done'
+          AND a.afgerond_ontvangen_op<p_before AND v.ontvangen_op<p_before
+          AND v.gemeten>0 AND v.gemeten<'Infinity'::numeric
+    ), totals AS (
+        SELECT count(*) AS value_count,count(DISTINCT batch_id) AS batch_count,
+               count(DISTINCT registration_id) AS registration_count,
+               count(DISTINCT value_id) AS unique_values,sum(gemeten) AS mass,
+               jsonb_agg(jsonb_build_object('batch_id',batch_id,'revision_id',revision_id,
+                   'recipe_release_id',recipe_release_id,'parameter_snapshot_id',parameter_snapshot_id,
+                   'registration_id',registration_id,'value_id',value_id,'measured',gemeten,
+                   'received_at',ontvangen_op,'completed_received_at',afgerond_ontvangen_op)
+                   ORDER BY batch_id) AS sources
+        FROM measurements
+    )
+    SELECT jsonb_build_object('formation_authorized',false,'request_id',c.request_id,'release_id',c.release_id,
+               'recipe_version_id',c.recipe_version_id,'rule_id',c.rule_id,'target_parameter_id',c.target_parameter_id,
+               'target_occurrence_id',c.target_occurrence_id,'category',c.category,
+               'source_parameter_id',c.source_parameter_id,'source_occurrence_id',c.source_occurrence_id,
+               'source_binding_id',c.source_binding_id,'field_id',c.veld_id,
+               'unit_id',c.mass_unit_id,'reference_mass',c.reference_mass,'measurement_cutoff',p_before,
+               'aggregation','sum_participating_batches','mass',t.mass,'sources',t.sources)
+    FROM context c CROSS JOIN counts n CROSS JOIN totals t
+    WHERE n.total>0 AND n.total=n.ready AND n.total=n.unique_batches
+      AND t.value_count=n.total AND t.batch_count=n.total AND t.registration_count=n.total AND t.unique_values=n.total
+      AND t.mass>0 AND t.mass<'Infinity'::numeric
+$$;
+
+COMMENT ON FUNCTION work_request_lot_batch_mass_evidence(uuid,uuid,uuid,timestamptz) IS
+'Internal D140 pre-formation preview for an exact original-release batch mass rule, including later lot applications. Unique current completed attempt/value per participant before cutoff. No successor mapping, lot-attempt source, persistence or authorization.';
+REVOKE ALL ON FUNCTION work_request_lot_batch_mass_evidence(uuid,uuid,uuid,timestamptz) FROM PUBLIC;
+DO $$ DECLARE login text;
+BEGIN
+    FOREACH login IN ARRAY ARRAY['mes_app','batchgui_app'] LOOP
+        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname=login) THEN
+            EXECUTE format('REVOKE ALL ON FUNCTION work_request_lot_batch_mass_evidence(uuid,uuid,uuid,timestamptz) FROM %I',login);
+        END IF;
+    END LOOP;
+END $$;
+
+-- 0241 (D145): schrijft de 29 functies die eerder via tekstvervanging (pg_get_functiondef + replace)
+-- zijn aangepast volledig uit, precies zoals ze na 0240 werken. Geen gedragswijziging: de inhoud is
+-- letterlijk pg_get_functiondef van een database op 0240. Eigenaar, rechten en commentaar blijven
+-- behouden (CREATE OR REPLACE). Vanaf 0242 wijzigt een migratie een functie alleen nog volledig.
+SET search_path = fabriek, public;
+
+-- fabriek.batch_stap_gedaan(uuid,uuid)
+CREATE OR REPLACE FUNCTION fabriek.batch_stap_gedaan(p_batch uuid, p_stap uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'pg_catalog', 'fabriek', 'public', 'pg_temp'
+AS $function$
+    WITH rt AS (SELECT r.processtap_id, r.plek FROM batch b CROSS JOIN LATERAL batch_route(b.id) r WHERE b.id = p_batch)
+    SELECT EXISTS (
+        SELECT 1 FROM stapregistratie x
+         WHERE x.batch_id = p_batch AND x.processtap_id = p_stap AND x.status = 'afgerond'
+           AND NOT EXISTS (SELECT 1 FROM keuring k WHERE k.stapregistratie_id = x.id AND k.status <> 'vrijgegeven')   -- sinds 0022
+           AND NOT EXISTS (
+               SELECT 1 FROM stapregistratie h JOIN rt ON rt.processtap_id = h.processtap_id
+                WHERE h.batch_id = p_batch AND h.herbewerking_start AND h.id <> x.id
+                  AND rt.plek <= (SELECT plek FROM rt WHERE processtap_id = p_stap)
+                  AND coalesce(h.gestart_ontvangen_op, h.gestart_op) > coalesce(x.gestart_ontvangen_op, x.gestart_op)))
+$function$;
+
+-- fabriek.beslis_keuring(uuid,text,text,uuid,text)
+CREATE OR REPLACE FUNCTION fabriek.beslis_keuring(p_keuring uuid, p_besluit text, p_reden text, p_door uuid, p_stapcode text DEFAULT NULL::text)
+ RETURNS void
+ LANGUAGE plpgsql
+ SET search_path TO 'pg_catalog', 'fabriek', 'public', 'pg_temp'
+AS $function$
+DECLARE
+    v_k        keuring%ROWTYPE;
+    v_reg      stapregistratie%ROWTYPE;
+    v_stap     processtap%ROWTYPE;
+    v_nummer   text;
+    v_status   text;
+    v_mist     text;
+    v_h        uuid;
+BEGIN
+    IF p_besluit NOT IN ('vrijgegeven', 'herbewerken', 'afgekeurd') THEN
+        RAISE EXCEPTION 'Onbekend besluit %', p_besluit;
+    END IF;
+    SELECT * INTO v_k FROM keuring WHERE id = p_keuring FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Keuring bestaat niet'; END IF;
+    SELECT * INTO v_reg FROM stapregistratie WHERE id = v_k.stapregistratie_id;
+    IF NOT authorization_permits(p_door,'inspection.decide',NULL,v_reg.product_id,NULL)
+       OR (v_reg.lot_id IS NOT NULL AND EXISTS (
+          SELECT 1 FROM batch b WHERE b.lot_id=v_reg.lot_id
+            AND NOT authorization_permits(p_door,'inspection.decide',NULL,b.product_id,NULL))) THEN
+        RAISE EXCEPTION 'Geen actuele MES-keuringsbeslisbevoegdheid' USING ERRCODE='42501';
+    END IF;
+    IF v_k.status = p_besluit THEN RETURN; END IF;
+    IF v_k.status <> 'open' THEN RAISE EXCEPTION 'Over deze stap is al beslist'; END IF;
+    SELECT * INTO v_stap FROM processtap WHERE id = v_reg.processtap_id;
+    v_nummer := coalesce((SELECT batchnummer FROM batch WHERE id = v_reg.batch_id), (SELECT lotnummer FROM lot WHERE id = v_reg.lot_id));
+    IF p_besluit <> 'vrijgegeven' AND length(trim(coalesce(p_reden, ''))) = 0 THEN
+        RAISE EXCEPTION 'Geef de reden';
+    END IF;
+
+    IF p_besluit = 'vrijgegeven' THEN
+        SELECT string_agg(v.code, ', ' ORDER BY v.volgnummer) INTO v_mist
+          FROM veld v WHERE v.processtap_id = v_reg.processtap_id AND v.actief AND v.verplicht AND v.gemeten_door = 'kwaliteit'
+           AND NOT EXISTS (SELECT 1 FROM waarde w WHERE w.stapregistratie_id = v_reg.id AND w.veld_id = v.id);
+        IF v_mist IS NOT NULL THEN
+            RAISE EXCEPTION 'Nog niet gemeten: %', v_mist;
+        END IF;
+        UPDATE keuring SET status = 'vrijgegeven', besloten_door = p_door, besloten_op = now(), reden = nullif(trim(coalesce(p_reden, '')), '')
+         WHERE id = v_k.id;
+        -- De laatste lotstap: nu is het lot gereed.
+        IF v_reg.lot_id IS NOT NULL AND v_reg.processtap_id = lot_execution_last(v_reg.lot_id) THEN
+            UPDATE lot SET status = 'gereed' WHERE id = v_reg.lot_id AND status = 'in_productie';
+        END IF;
+    ELSIF p_besluit = 'herbewerken' THEN
+        v_h := maak_herbewerking(v_nummer, coalesce(p_stapcode, v_stap.code), p_reden, p_door);
+        UPDATE keuring SET status = 'herbewerken', besloten_door = p_door, besloten_op = now(), reden = trim(p_reden), herbewerking_id = v_h
+         WHERE id = v_k.id;
+    ELSIF v_reg.batch_id IS NOT NULL THEN
+        SELECT status INTO v_status FROM batch WHERE id = v_reg.batch_id;
+        IF v_status = 'in_productie' THEN
+            INSERT INTO batch_besluit (batch_id, besluit, reden, besloten_door)
+            VALUES (v_reg.batch_id, 'in_beoordeling', 'Keuring ' || v_stap.code || ': ' || trim(p_reden), p_door);
+        END IF;
+        -- Het keurresultaat NOK zet ook deze keuring op afgekeurd (verwerk_batch_besluit).
+        INSERT INTO batch_besluit (batch_id, besluit, reden, besloten_door) VALUES (v_reg.batch_id, 'afgekeurd', trim(p_reden), p_door);
+        UPDATE keuring SET status = 'afgekeurd', besloten_door = p_door, besloten_op = now(), reden = trim(p_reden)
+         WHERE id = v_k.id AND status = 'open';
+    ELSE
+        UPDATE lot SET status = 'geblokkeerd' WHERE id = v_reg.lot_id;
+        UPDATE keuring SET status = 'afgekeurd', besloten_door = p_door, besloten_op = now(), reden = trim(p_reden) WHERE id = v_k.id;
+        INSERT INTO melding (soort, ernst, tekst, lotnummer, voor_rollen, bron_id)
+        VALUES ('afgekeurd', 'kritiek',
+                format('Lot %s afgekeurd bij %s door %s: %s', v_nummer, v_stap.code, (SELECT gebruikersnaam FROM gebruiker WHERE id = p_door), trim(p_reden)),
+                v_nummer, ARRAY['ploegleider','planner','productiemanager','kwaliteit'], v_k.id);
+    END IF;
+END $function$;
+
+-- fabriek.bewaak_stapregistratie()
+CREATE OR REPLACE FUNCTION fabriek.bewaak_stapregistratie()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'pg_catalog', 'fabriek', 'public', 'pg_temp'
+AS $function$
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        RAISE EXCEPTION 'Stapregistraties worden niet verwijderd';
+    END IF;
+    IF OLD.status <> 'open' THEN
+        RAISE EXCEPTION 'Een afgeronde of afgebroken stap kan niet meer veranderen';
+    END IF;
+    IF (NEW.processtap_id, NEW.batch_id, NEW.lot_id, NEW.poging, NEW.control_recipe_step_id, NEW.procedural_element_id) IS DISTINCT FROM
+       (OLD.processtap_id, OLD.batch_id, OLD.lot_id, OLD.poging, OLD.control_recipe_step_id, OLD.procedural_element_id) THEN
+        RAISE EXCEPTION 'Alleen afronden is toegestaan';
+    END IF;
+    RETURN NEW;
+END $function$;
+
+-- fabriek.bewaar_lot_voorstel(uuid,uuid[],text,uuid)
+CREATE OR REPLACE FUNCTION fabriek.bewaar_lot_voorstel(p_id uuid, p_batches uuid[], p_opmerking text, p_door uuid)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SET search_path TO 'pg_catalog', 'fabriek', 'public', 'pg_temp'
+AS $function$
+DECLARE
+    v_id uuid := p_id;
+BEGIN
+    PERFORM legacy_planning_retired_guard('lotvoorstel');
+    IF cardinality(p_batches) <> 4 OR (SELECT count(DISTINCT b) FROM unnest(p_batches) b) <> 4 THEN
+        RAISE EXCEPTION 'Een lotvoorstel bestaat uit precies 4 verschillende batches';
+    END IF;
+    IF v_id IS NULL THEN
+        INSERT INTO lot_voorstel (opmerking, aangemaakt_door) VALUES (nullif(btrim(p_opmerking), ''), p_door) RETURNING id INTO v_id;
+    ELSE
+        IF (SELECT status FROM lot_voorstel WHERE id = v_id) IS DISTINCT FROM 'open' THEN
+            RAISE EXCEPTION 'Alleen een open voorstel kan worden gewijzigd';
+        END IF;
+        UPDATE lot_voorstel SET opmerking = nullif(btrim(p_opmerking), '') WHERE id = v_id;
+        DELETE FROM lot_voorstel_batch WHERE voorstel_id = v_id;
+    END IF;
+    INSERT INTO lot_voorstel_batch (voorstel_id, batch_id) SELECT v_id, unnest(p_batches);
+    PERFORM controleer_lot_voorstel(v_id);
+    RETURN v_id;
+END $function$;
+
+-- fabriek.control_recipe_blockers(uuid)
+CREATE OR REPLACE FUNCTION fabriek.control_recipe_blockers(p_job uuid)
+ RETURNS text[]
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
+DECLARE j job_order%ROWTYPE; ver uuid; f recipe_formula%ROWTYPE; b text[]:='{}';
+BEGIN
+    SELECT * INTO j FROM job_order WHERE id=p_job;
+    SELECT recipe_version_id INTO ver FROM recipe_release WHERE id=j.recipe_release_id;
+    SELECT * INTO f FROM recipe_formula WHERE recipe_version_id=ver;
+    IF NOT FOUND OR f.reference_quantity IS NULL OR f.reference_quantity<=0 OR f.reference_unit_id IS NULL THEN
+        b:=array_append(b,'control_recipe_no_reference');
+    ELSIF f.reference_unit_id IS DISTINCT FROM j.measurement_unit_id THEN
+        b:=array_append(b,'control_recipe_unit_mismatch');
+    END IF;
+    -- 0182 (#142): alleen onvolledige regels zijn niet-ondersteund; volledige regels worden proef berekend.
+    IF EXISTS (SELECT 1 FROM recipe_scaling_rule s WHERE s.recipe_version_id=ver AND recipe_scaling_rule_problem(ver,s.id) IS NOT NULL) THEN
+        b:=array_append(b,'control_recipe_unsupported_scaling');
+    ELSIF EXISTS (SELECT 1 FROM recipe_scaling_rule WHERE recipe_version_id=ver)
+          AND NOT (control_recipe_rule_results(p_job,j.planned_quantity)->>'ok')::boolean THEN
+        b:=array_append(b,'control_recipe_calculation_failed');
+    END IF;
+    IF EXISTS (SELECT 1 FROM recipe_release_blockers(ver) x WHERE x.code IN
+        ('unbound_required_phase','unbound_required_parameter','binding_step_repeated_unsupported','binding_step_not_in_route','binding_step_changed','binding_field_changed','binding_parameter_inconsistent')) THEN
+        b:=array_append(b,'control_recipe_binding_invalid');
+    END IF;
+    IF cardinality(b)=0 THEN
+        BEGIN
+            PERFORM control_recipe_scale(l.target_value,l.scaling,j.planned_quantity,f.reference_quantity),
+                    control_recipe_scale(l.lower_value,l.scaling,j.planned_quantity,f.reference_quantity),
+                    control_recipe_scale(l.upper_value,l.scaling,j.planned_quantity,f.reference_quantity)
+              FROM recipe_parameter_limit l WHERE l.recipe_version_id=ver;
+            IF EXISTS (SELECT 1 FROM recipe_material_requirement m WHERE m.recipe_version_id=ver
+                        AND control_recipe_scale(m.quantity,m.scaling,j.planned_quantity,f.reference_quantity)<=0) THEN
+                b:=array_append(b,'control_recipe_calculation_failed');
+            END IF;
+        EXCEPTION WHEN OTHERS THEN
+            b:=array_append(b,'control_recipe_calculation_failed');
+        END;
+    END IF;
+    RETURN b;
+END $function$;
+
+-- fabriek.control_recipe_change_apply(uuid,uuid)
+CREATE OR REPLACE FUNCTION fabriek.control_recipe_change_apply(p_change uuid, p_actor uuid)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
+DECLARE c control_recipe_change%ROWTYPE; src control_recipe_revision%ROWTYPE; rev uuid; n integer;
+BEGIN
+    SELECT * INTO c FROM control_recipe_change WHERE id=p_change;
+    SELECT * INTO src FROM control_recipe_revision WHERE id=c.base_revision_id;
+    SELECT max(revision)+1 INTO n FROM control_recipe_revision WHERE control_recipe_id=c.control_recipe_id;
+    INSERT INTO control_recipe_revision(control_recipe_id,revision,baseline,job_dispatch_id,recipe_release_id,recipe_version_id,planned_quantity,
+        measurement_unit_id,reference_quantity,reference_unit_id,rounding,instructions,equipment,created_by,change_id)
+    VALUES (src.control_recipe_id,n,'change',NULL,src.recipe_release_id,src.recipe_version_id,src.planned_quantity,src.measurement_unit_id,
+        src.reference_quantity,src.reference_unit_id,src.rounding,
+        CASE WHEN c.item_kind='instruction' THEN (SELECT jsonb_agg(CASE WHEN i.value->>'code'=c.item_code THEN i.value||jsonb_build_object('text',c.new_value->>'text')
+              ELSE i.value END ORDER BY i.n) FROM jsonb_array_elements(src.instructions) WITH ORDINALITY i(value,n)) ELSE src.instructions END,
+        src.equipment,p_actor,c.id) RETURNING id INTO rev;
+    INSERT INTO control_recipe_step(revision_id,procedural_element_id,element_code,element_name,required,processtap_id,processtap_code,processtap_naam,execution_level)
+    SELECT rev,procedural_element_id,element_code,element_name,required,processtap_id,processtap_code,processtap_naam,execution_level FROM control_recipe_step WHERE revision_id=src.id;
+    INSERT INTO control_recipe_parameter(revision_id,recipe_parameter_id,code,name,data_type,unit,measurement_unit_id,required,critical,element_code,veld_id,veld_code,veld_processtap_id)
+    SELECT rev,recipe_parameter_id,code,name,data_type,unit,measurement_unit_id,required,critical,element_code,veld_id,veld_code,veld_processtap_id FROM control_recipe_parameter WHERE revision_id=src.id;
+    INSERT INTO control_recipe_parameter_limit(parameter_id,recipe_parameter_limit_id,category,scaling,source_target,source_lower,source_upper,target_value,lower_value,upper_value)
+    SELECT np.id,l.recipe_parameter_limit_id,l.category,l.scaling,
+           CASE WHEN pick THEN (ov->>'source_target')::numeric ELSE l.source_target END,
+           CASE WHEN pick THEN (ov->>'source_lower')::numeric ELSE l.source_lower END,
+           CASE WHEN pick THEN (ov->>'source_upper')::numeric ELSE l.source_upper END,
+           CASE WHEN hit THEN (c.new_value->>'target_value')::numeric WHEN pick THEN (ov->>'target_value')::numeric ELSE l.target_value END,
+           CASE WHEN hit THEN (c.new_value->>'lower_value')::numeric WHEN pick THEN (ov->>'lower_value')::numeric ELSE l.lower_value END,
+           CASE WHEN hit THEN (c.new_value->>'upper_value')::numeric WHEN pick THEN (ov->>'upper_value')::numeric ELSE l.upper_value END
+      FROM control_recipe_parameter_limit l JOIN control_recipe_parameter op ON op.id=l.parameter_id AND op.revision_id=src.id
+      JOIN control_recipe_parameter np ON np.revision_id=rev AND np.recipe_parameter_id=op.recipe_parameter_id
+      CROSS JOIN LATERAL (SELECT c.item_kind='parameter_limit' AND op.code=c.item_code AND l.category=c.limit_category AS hit,
+                                 coalesce(c.item_kind='execution_option' AND op.code=c.item_code AND c.new_value->'limits' ? l.category,false) AS pick,
+                                 c.new_value->'limits'->l.category AS ov) x;
+    INSERT INTO control_recipe_material(revision_id,recipe_material_requirement_id,code,material_version_id,direction,scaling,source_quantity,quantity,unit,measurement_unit_id,element_code)
+    SELECT rev,recipe_material_requirement_id,code,
+           CASE WHEN c.item_kind='material_substitution' AND code=c.item_code THEN (c.new_value->>'material_version_id')::uuid ELSE material_version_id END,
+           direction,scaling,source_quantity,
+           CASE WHEN c.item_kind='material_quantity' AND code=c.item_code THEN (c.new_value->>'quantity')::numeric ELSE quantity END,
+           unit,measurement_unit_id,element_code
+      FROM control_recipe_material WHERE revision_id=src.id;
+    INSERT INTO control_recipe_personnel_requirement(revision_id,recipe_personnel_requirement_id,element_code,qualification_code,qualification_description,required_count,planned_user_ids)
+    SELECT rev,recipe_personnel_requirement_id,element_code,qualification_code,qualification_description,required_count,planned_user_ids FROM control_recipe_personnel_requirement WHERE revision_id=src.id;
+    RETURN rev;
+END $function$;
+
+-- fabriek.control_recipe_derive(uuid,uuid,uuid)
+CREATE OR REPLACE FUNCTION fabriek.control_recipe_derive(p_job uuid, p_dispatch uuid, p_actor uuid)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
+DECLARE j job_order%ROWTYPE; d job_dispatch%ROWTYPE; ver uuid; f recipe_formula%ROWTYPE; cr uuid; rev uuid; n integer; b text[]; res jsonb;
+BEGIN
+    SELECT * INTO j FROM job_order WHERE id=p_job;
+    SELECT * INTO d FROM job_dispatch WHERE id=p_dispatch AND job_order_id=p_job;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Onbekende werkvrijgave voor deze job order' USING ERRCODE='23503'; END IF;
+    b:=control_recipe_blockers(p_job);
+    IF cardinality(b)>0 THEN
+        RAISE EXCEPTION 'Control Recipe kan niet worden afgeleid: %', array_to_string(b,', ') USING ERRCODE='23514';
+    END IF;
+    SELECT recipe_version_id INTO ver FROM recipe_release WHERE id=d.recipe_release_id;
+    res:=control_recipe_rule_results(p_job,d.planned_quantity);
+    IF NOT (res->>'ok')::boolean THEN RAISE EXCEPTION 'Berekening mislukt: %', res->>'error' USING ERRCODE='23514'; END IF;
+    SELECT * INTO f FROM recipe_formula WHERE recipe_version_id=ver;
+    SELECT id INTO cr FROM control_recipe WHERE job_order_id=p_job;
+    IF cr IS NULL THEN
+        INSERT INTO control_recipe(code,job_order_id,batch_id)
+        SELECT 'CR-'||x.batchnummer,p_job,d.batch_id FROM batch x WHERE x.id=d.batch_id RETURNING id INTO cr;
+    END IF;
+    SELECT coalesce(max(revision),0)+1 INTO n FROM control_recipe_revision WHERE control_recipe_id=cr;
+    INSERT INTO control_recipe_revision(control_recipe_id,revision,baseline,job_dispatch_id,recipe_release_id,recipe_version_id,
+        planned_quantity,measurement_unit_id,reference_quantity,reference_unit_id,instructions,equipment,created_by)
+    VALUES (cr,n,'release',p_dispatch,d.recipe_release_id,ver,d.planned_quantity,d.measurement_unit_id,f.reference_quantity,f.reference_unit_id,
+        coalesce((SELECT jsonb_agg(jsonb_build_object('code',i.code,'element_code',e.code,'position',i.position,'text',i.instruction_text,
+                  'confirmation_required',i.confirmation_required) ORDER BY e.code,i.position)
+                  FROM recipe_instruction i JOIN recipe_procedural_element e ON e.id=i.procedural_element_id WHERE i.recipe_version_id=ver),'[]'::jsonb),
+        coalesce((SELECT jsonb_agg(jsonb_build_object('requirement_code',q.code,'equipment_class_code',q.equipment_class_code,'equipment_id',p.equipment_id,
+                  'equipment_code',eq.code) ORDER BY q.code,eq.code)
+                  FROM job_order_equipment_plan p JOIN recipe_equipment_requirement q ON q.id=p.recipe_equipment_requirement_id
+                  JOIN equipment eq ON eq.id=p.equipment_id WHERE p.job_order_id=p_job AND p.removed_at IS NULL),'[]'::jsonb),
+        p_actor)
+    RETURNING id INTO rev;
+    INSERT INTO control_recipe_step(revision_id,procedural_element_id,element_code,element_name,required,processtap_id,processtap_code,processtap_naam,execution_level)
+    SELECT rev,e.id,e.code,e.name,e.required,sb.processtap_id,sb.processtap_code,sb.processtap_naam,sb.execution_level
+      FROM recipe_procedural_element e LEFT JOIN recipe_step_binding sb ON sb.recipe_version_id=ver AND sb.procedural_element_id=e.id
+     WHERE e.recipe_version_id=ver AND e.kind='phase';
+    INSERT INTO control_recipe_parameter(revision_id,recipe_parameter_id,code,name,data_type,unit,measurement_unit_id,required,critical,element_code,veld_id,veld_code,veld_processtap_id)
+    SELECT rev,p.id,p.code,p.name,p.data_type,p.unit,p.measurement_unit_id,p.required,p.critical,e.code,pb.veld_id,pb.veld_code,pb.veld_processtap_id
+      FROM recipe_parameter p LEFT JOIN recipe_procedural_element e ON e.id=p.procedural_element_id
+      LEFT JOIN recipe_parameter_binding pb ON pb.recipe_version_id=ver AND pb.parameter_id=p.id
+     WHERE p.recipe_version_id=ver;
+    INSERT INTO control_recipe_parameter_limit(parameter_id,recipe_parameter_limit_id,category,scaling,source_target,source_lower,source_upper,target_value,lower_value,upper_value)
+    SELECT cp.id,l.id,l.category,CASE WHEN q.rv IS NOT NULL THEN 'rule' ELSE l.scaling END,l.target_value,l.lower_value,l.upper_value,
+           CASE WHEN q.rv IS NOT NULL THEN q.rv ELSE control_recipe_scale(l.target_value,l.scaling,d.planned_quantity,f.reference_quantity) END,
+           control_recipe_scale(l.lower_value,l.scaling,d.planned_quantity,f.reference_quantity),
+           control_recipe_scale(l.upper_value,l.scaling,d.planned_quantity,f.reference_quantity)
+      FROM recipe_parameter_limit l JOIN control_recipe_parameter cp ON cp.revision_id=rev AND cp.recipe_parameter_id=l.parameter_id
+      LEFT JOIN LATERAL (SELECT (x->>'value')::numeric AS rv FROM jsonb_array_elements(res->'results') x WHERE x->>'parameter_limit_id'=l.id::text) q ON true
+     WHERE l.recipe_version_id=ver;
+    INSERT INTO control_recipe_material(revision_id,recipe_material_requirement_id,code,material_version_id,direction,scaling,source_quantity,quantity,unit,measurement_unit_id,element_code)
+    SELECT rev,m.id,m.code,m.material_version_id,m.direction,CASE WHEN q.rv IS NOT NULL THEN 'rule' ELSE m.scaling END,m.quantity,
+           CASE WHEN q.rv IS NOT NULL THEN q.rv ELSE control_recipe_scale(m.quantity,m.scaling,d.planned_quantity,f.reference_quantity) END,m.unit,m.measurement_unit_id,e.code
+      FROM recipe_material_requirement m LEFT JOIN recipe_procedural_element e ON e.id=m.procedural_element_id
+      LEFT JOIN LATERAL (SELECT (x->>'value')::numeric AS rv FROM jsonb_array_elements(res->'results') x WHERE x->>'material_requirement_id'=m.id::text) q ON true
+     WHERE m.recipe_version_id=ver;
+    INSERT INTO control_recipe_calculation(revision_id,rule_id,rule_code,target_kind,target_code,inputs,si_result,unrounded,result,output_unit)
+    SELECT rev,(x->>'rule_id')::uuid,x->>'rule_code',x->>'target_kind',x->>'target_code',x->'inputs',x->>'si_result',x->>'unrounded',x->>'value',x->>'output_unit'
+      FROM jsonb_array_elements(res->'results') x;
+    INSERT INTO control_recipe_personnel_requirement(revision_id,recipe_personnel_requirement_id,element_code,qualification_code,qualification_description,required_count,planned_user_ids)
+    SELECT rev,q.id,e.code,q.qualification_code,q.qualification_description,q.required_count,
+           coalesce((SELECT array_agg(pp.user_id ORDER BY pp.user_id) FROM job_order_personnel_plan pp
+                      WHERE pp.job_order_id=p_job AND pp.recipe_personnel_requirement_id=q.id AND pp.removed_at IS NULL),'{}')
+      FROM recipe_personnel_requirement q LEFT JOIN recipe_procedural_element e ON e.id=q.procedural_element_id
+     WHERE q.recipe_version_id=ver;
+    RETURN rev;
+END $function$;
+
+-- fabriek.control_recipe_occurrence_start(uuid,uuid,uuid,uuid,uuid,uuid)
+CREATE OR REPLACE FUNCTION fabriek.control_recipe_occurrence_start(p_batch uuid, p_revision uuid, p_step uuid, p_pc uuid, p_operator uuid, p_id uuid)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
+DECLARE v_actor uuid; v_step processtap%ROWTYPE; v_occurrence uuid; v_attempt integer;
+    v_reg uuid; v_actual record;
+BEGIN
+    v_actor:=execution_transaction_actor();
+    IF p_id IS NULL THEN RAISE EXCEPTION 'Registratie-ID vereist' USING ERRCODE='22023'; END IF;
+    IF NOT EXISTS (SELECT 1 FROM operator WHERE id=p_operator AND gebruiker_id=v_actor AND actief)
+       OR NOT EXISTS (SELECT 1 FROM pc WHERE id=p_pc AND actief) THEN
+        RAISE EXCEPTION 'Persoonlijke operator en actief werkstation vereist' USING ERRCODE='42501';
+    END IF;
+    SELECT s.* INTO v_step FROM processtap s JOIN control_recipe_step x ON x.processtap_id=s.id
+     WHERE x.id=p_step AND s.actief AND NOT s.is_lot_stap;
+    IF NOT FOUND OR v_step.niveau IS DISTINCT FROM 'batch' THEN
+        RAISE EXCEPTION 'Geen geldige batchprocesstap' USING ERRCODE='23514';
+    END IF;
+    -- Zelfde slotvolgorde als de bestaande persoonlijke route: batch vóór CR.
+    PERFORM execution_step_permission(v_actor,p_batch,NULL,
+        CASE WHEN v_step.soort='keuring' THEN 'inspection.start' ELSE 'execution.start' END,false);
+    PERFORM 1 FROM job_order WHERE batch_id=p_batch FOR UPDATE;
+    v_attempt:=control_recipe_occurrence_start_selection(p_batch,p_revision,p_step);
+    SELECT procedural_element_id INTO STRICT v_occurrence FROM control_recipe_step WHERE id=p_step;
+    v_reg:=start_stap_registreer(v_step.id,p_batch,NULL,p_pc,p_operator,p_id,v_attempt,p_step,v_occurrence);
+    SELECT a.poging,a.batch_id,a.processtap_id,a.operator_id,a.pc_id,
+           s.procedural_element_id,s.execution_level,l.revision_id,r.control_recipe_id
+      INTO v_actual
+      FROM stapregistratie a
+      JOIN control_recipe_execution_link l ON l.stapregistratie_id=a.id
+      JOIN control_recipe_execution_step e ON e.execution_link_id=l.id
+      JOIN control_recipe_step s ON s.id=e.control_recipe_step_id AND s.revision_id=l.revision_id
+      JOIN control_recipe_revision r ON r.id=l.revision_id
+     WHERE a.id=v_reg AND a.control_recipe_step_id=s.id AND a.procedural_element_id=v_occurrence;
+    IF NOT FOUND OR v_reg IS DISTINCT FROM p_id
+       OR v_actual.batch_id IS DISTINCT FROM p_batch
+       OR v_actual.processtap_id IS DISTINCT FROM v_step.id
+       OR v_actual.operator_id IS DISTINCT FROM p_operator
+       OR v_actual.pc_id IS DISTINCT FROM p_pc
+       OR v_actual.procedural_element_id IS DISTINCT FROM v_occurrence
+       OR v_actual.execution_level IS DISTINCT FROM 'batch'
+       OR v_actual.poging IS DISTINCT FROM v_attempt
+       OR v_actual.revision_id IS DISTINCT FROM control_recipe_current_revision(p_batch)
+       OR v_actual.control_recipe_id IS DISTINCT FROM
+          (SELECT control_recipe_id FROM control_recipe_revision WHERE id=p_revision) THEN
+        RAISE EXCEPTION 'Startregistratie wijkt af van geselecteerde staptoepassing of poging' USING ERRCODE='23514';
+    END IF;
+    RETURN v_reg;
+END $function$;
+
+-- fabriek.control_recipe_phases_complete(uuid)
+CREATE OR REPLACE FUNCTION fabriek.control_recipe_phases_complete(p_batch uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
+    SELECT NOT control_recipe_repeats_step(control_recipe_current_revision(p_batch))
+       AND EXISTS (SELECT 1 FROM control_recipe_step s WHERE s.revision_id=control_recipe_current_revision(p_batch)
+                     AND s.required AND s.processtap_id IS NOT NULL)
+       AND NOT EXISTS (SELECT 1 FROM control_recipe_step s WHERE s.revision_id=control_recipe_current_revision(p_batch)
+                     AND s.required AND s.processtap_id IS NOT NULL
+                     -- nog niet afgerond, of een open herbewerking van dezelfde stap
+                     AND (NOT EXISTS (SELECT 1 FROM stapregistratie r WHERE r.batch_id=p_batch AND r.processtap_id=s.processtap_id
+                                      AND r.status='afgerond')
+                          OR EXISTS (SELECT 1 FROM stapregistratie r WHERE r.batch_id=p_batch AND r.processtap_id=s.processtap_id
+                                      AND r.status='open')))
+$function$;
+
+-- fabriek.control_recipe_start_baseline(uuid,uuid)
+CREATE OR REPLACE FUNCTION fabriek.control_recipe_start_baseline(p_job uuid, p_actor uuid)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
+DECLARE src control_recipe_revision%ROWTYPE; rev uuid; n integer;
+BEGIN
+    SELECT r.* INTO src FROM control_recipe c JOIN control_recipe_revision r ON r.control_recipe_id=c.id
+     WHERE c.job_order_id=p_job AND r.job_dispatch_id=(SELECT (job_order_active_dispatch(p_job)).id);
+    IF src.id IS NULL THEN RAISE EXCEPTION 'Geen Control Recipe voor de actieve werkvrijgave' USING ERRCODE='55000'; END IF;
+    -- 0181: uitvoeringskeuzes (klasse 1) sinds deze vrijgave gaan mee in de startbaseline.
+    SELECT * INTO src FROM control_recipe_revision WHERE control_recipe_id=src.control_recipe_id AND revision>=src.revision ORDER BY revision DESC LIMIT 1;
+    IF p_actor IS NULL THEN RAISE EXCEPTION 'Startbaseline vereist een persoonlijke uitvoerder' USING ERRCODE='42501'; END IF;
+    SELECT max(revision)+1 INTO n FROM control_recipe_revision WHERE control_recipe_id=src.control_recipe_id;
+    INSERT INTO control_recipe_revision(control_recipe_id,revision,baseline,job_dispatch_id,recipe_release_id,recipe_version_id,planned_quantity,
+        measurement_unit_id,reference_quantity,reference_unit_id,rounding,instructions,equipment,created_by)
+    VALUES (src.control_recipe_id,n,'start',NULL,src.recipe_release_id,src.recipe_version_id,src.planned_quantity,src.measurement_unit_id,
+        src.reference_quantity,src.reference_unit_id,src.rounding,src.instructions,src.equipment,p_actor) RETURNING id INTO rev;
+    INSERT INTO control_recipe_step(revision_id,procedural_element_id,element_code,element_name,required,processtap_id,processtap_code,processtap_naam,execution_level)
+    SELECT rev,procedural_element_id,element_code,element_name,required,processtap_id,processtap_code,processtap_naam,execution_level FROM control_recipe_step WHERE revision_id=src.id;
+    INSERT INTO control_recipe_parameter(revision_id,recipe_parameter_id,code,name,data_type,unit,measurement_unit_id,required,critical,element_code,veld_id,veld_code,veld_processtap_id)
+    SELECT rev,recipe_parameter_id,code,name,data_type,unit,measurement_unit_id,required,critical,element_code,veld_id,veld_code,veld_processtap_id FROM control_recipe_parameter WHERE revision_id=src.id;
+    INSERT INTO control_recipe_parameter_limit(parameter_id,recipe_parameter_limit_id,category,scaling,source_target,source_lower,source_upper,target_value,lower_value,upper_value)
+    SELECT np.id,l.recipe_parameter_limit_id,l.category,l.scaling,l.source_target,l.source_lower,l.source_upper,l.target_value,l.lower_value,l.upper_value
+      FROM control_recipe_parameter_limit l JOIN control_recipe_parameter op ON op.id=l.parameter_id AND op.revision_id=src.id
+      JOIN control_recipe_parameter np ON np.revision_id=rev AND np.recipe_parameter_id=op.recipe_parameter_id;
+    INSERT INTO control_recipe_material(revision_id,recipe_material_requirement_id,code,material_version_id,direction,scaling,source_quantity,quantity,unit,measurement_unit_id,element_code)
+    SELECT rev,recipe_material_requirement_id,code,material_version_id,direction,scaling,source_quantity,quantity,unit,measurement_unit_id,element_code FROM control_recipe_material WHERE revision_id=src.id;
+    INSERT INTO control_recipe_personnel_requirement(revision_id,recipe_personnel_requirement_id,element_code,qualification_code,qualification_description,required_count,planned_user_ids)
+    SELECT rev,recipe_personnel_requirement_id,element_code,qualification_code,qualification_description,required_count,planned_user_ids FROM control_recipe_personnel_requirement WHERE revision_id=src.id;
+    RETURN rev;
+END $function$;
+
+-- fabriek.control_recipe_start_findings(uuid)
+CREATE OR REPLACE FUNCTION fabriek.control_recipe_start_findings(p_job uuid)
+ RETURNS text[]
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
+DECLARE rev uuid; f text[]:='{}'; moment timestamptz:=execution_offline_moment();
+BEGIN
+    SELECT r.id INTO rev FROM control_recipe c JOIN control_recipe_revision r ON r.control_recipe_id=c.id
+     WHERE c.job_order_id=p_job AND r.job_dispatch_id=(SELECT (job_order_active_dispatch(p_job)).id);
+    IF rev IS NULL THEN RETURN ARRAY['control_recipe_missing']; END IF;
+    IF EXISTS (SELECT 1 FROM control_recipe_step x JOIN processtap s ON s.id=x.processtap_id
+               WHERE x.revision_id=rev AND x.execution_level IS NOT NULL AND x.execution_level IS DISTINCT FROM s.niveau) THEN
+        f:=array_append(f,'binding_step_changed');
+    END IF;
+    IF EXISTS (SELECT 1 FROM control_recipe_parameter cp
+                 JOIN control_recipe_revision r ON r.id=cp.revision_id
+                 JOIN recipe_parameter_binding b ON b.recipe_version_id=r.recipe_version_id AND b.parameter_id=cp.recipe_parameter_id
+                 LEFT JOIN veld v ON v.id=b.veld_id
+                WHERE cp.revision_id=rev AND (v.id IS NULL OR NOT v.actief OR (v.processtap_id,v.code,v.naam,v.soort,v.eenheid,v.decimalen) IS DISTINCT FROM
+                      (b.veld_processtap_id,b.veld_code,b.veld_naam,b.veld_soort,b.veld_eenheid,b.veld_decimalen))) THEN
+        f:=array_append(f,'binding_field_changed');
+    END IF;
+    IF EXISTS (SELECT 1 FROM job_order_equipment_plan p WHERE p.job_order_id=p_job AND p.removed_at IS NULL
+                AND (SELECT h.status FROM equipment_status_history h WHERE h.equipment_id=p.equipment_id AND h.created_at<=moment
+                      ORDER BY h.revision DESC LIMIT 1)='blocked') THEN
+        f:=array_append(f,'equipment_blocked');
+    END IF;
+    RETURN f;
+END $function$;
+
+-- fabriek.controleer_stapregistratie()
+CREATE OR REPLACE FUNCTION fabriek.controleer_stapregistratie()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'pg_catalog', 'fabriek', 'public', 'pg_temp'
+AS $function$
+DECLARE
+    v_stap        processtap%ROWTYPE;
+    v_vorige      processtap%ROWTYPE;
+    v_status      text;
+    v_vorige_reg  stapregistratie%ROWTYPE;
+    v_deze_laatst stapregistratie%ROWTYPE;
+    v_max_poging  int;
+    v_product     uuid;
+    v_vorige_id   uuid;
+    v_opdracht    herbewerking%ROWTYPE;
+    v_next_attempt integer;
+    v_revision uuid;
+    v_repeated boolean := false;
+    v_previous_snapshot uuid;
+    v_own_open boolean;
+BEGIN
+    SELECT * INTO v_stap FROM processtap WHERE id = NEW.processtap_id;
+    IF NOT v_stap.actief THEN
+        RAISE EXCEPTION 'Stap % is inactief', v_stap.code;
+    END IF;
+
+    -- Niveau moet kloppen.
+    IF v_stap.niveau = 'batch' AND NEW.batch_id IS NULL THEN
+        RAISE EXCEPTION 'Stap % wordt per batch geregistreerd', v_stap.code;
+    END IF;
+    IF v_stap.niveau = 'lot' AND NEW.lot_id IS NULL THEN
+        RAISE EXCEPTION 'Stap % wordt per lot geregistreerd', v_stap.code;
+    END IF;
+
+    -- Route: de stap moet bij het product van de batch of het lot horen (D55).
+    v_product := CASE WHEN NEW.batch_id IS NOT NULL THEN (SELECT product_id FROM batch WHERE id = NEW.batch_id)
+                      ELSE lot_product(NEW.lot_id) END;
+    IF NOT (CASE WHEN NEW.batch_id IS NOT NULL THEN batch_in_route(NEW.batch_id, v_stap.id) ELSE EXISTS (SELECT 1 FROM lot_execution_route(NEW.lot_id) r WHERE r.processtap_id=v_stap.id) END) THEN
+        RAISE EXCEPTION 'Stap % hoort niet bij de route van product %', v_stap.code, (SELECT code FROM product WHERE id = v_product);
+    END IF;
+    NEW.product_id := v_product;   -- vastgelegd voor grenzen en analyses per product (sinds 0019)
+    -- D101: actuele MES-grant en volledige productscope, geen legacy-rol.
+    IF v_stap.soort = 'keuring' AND NOT EXISTS (
+        SELECT 1 FROM operator o WHERE o.id=NEW.operator_id AND o.actief
+          AND authorization_permits(o.gebruiker_id,'inspection.start',NULL,v_product,NULL)
+          AND (NEW.lot_id IS NULL OR NOT EXISTS (
+              SELECT 1 FROM batch b WHERE b.lot_id=NEW.lot_id
+                AND NOT authorization_permits(o.gebruiker_id,'inspection.start',NULL,b.product_id,NULL)))
+    ) THEN
+        RAISE EXCEPTION 'Stap % is een keuring; actuele MES-keuringsbevoegdheid vereist', v_stap.code USING ERRCODE='42501';
+    END IF;
+
+    -- Batchstatus.
+    IF NEW.batch_id IS NOT NULL THEN
+        SELECT status INTO v_status FROM batch WHERE id = NEW.batch_id;
+        IF v_status <> 'in_productie' THEN
+            RAISE EXCEPTION 'Batch heeft status % en kan niet verder', v_status;
+        END IF;
+    END IF;
+
+    -- De lot-stap wordt alleen via maak_lot() aangemaakt (poging 1).
+    IF v_stap.is_lot_stap AND NEW.poging = 1 AND current_setting('fabriek.maak_lot', true) IS DISTINCT FROM 'aan' THEN
+        RAISE EXCEPTION 'Gebruik maak_lot() om een lot samen te stellen';
+    END IF;
+
+    -- Expliciete pogingen volgen de toepassing en het exacte historische bewijs.
+    IF NEW.control_recipe_step_id IS NOT NULL THEN
+        SELECT s.revision_id INTO STRICT v_revision FROM control_recipe_step s WHERE s.id=NEW.control_recipe_step_id;
+        v_repeated:=control_recipe_repeats_step(v_revision);
+        SELECT a.next_attempt INTO v_next_attempt FROM control_recipe_occurrence_attempts(NEW.control_recipe_step_id) a;
+        IF v_next_attempt IS NULL THEN
+            RAISE EXCEPTION 'Poginghistorie van deze toepassing is niet eenduidig' USING ERRCODE='55000';
+        END IF;
+        v_max_poging:=nullif(v_next_attempt-1,0);
+    ELSIF NEW.batch_id IS NOT NULL THEN
+        SELECT max(poging) INTO v_max_poging FROM stapregistratie
+         WHERE processtap_id = NEW.processtap_id AND batch_id = NEW.batch_id;
+    ELSE
+        SELECT max(poging) INTO v_max_poging FROM stapregistratie
+         WHERE processtap_id = NEW.processtap_id AND lot_id = NEW.lot_id;
+    END IF;
+    IF NEW.poging <> coalesce(v_max_poging, 0) + 1 THEN
+        RAISE EXCEPTION 'Poging moet % zijn', coalesce(v_max_poging, 0) + 1;
+    END IF;
+
+    -- Een herbewerking die nog niet gestart is (sinds 0021): de batch of het lot kan alleen die stap
+    -- starten, en die start is dan de herbewerking (ook vanaf een ouder invoerscherm).
+    SELECT * INTO v_opdracht FROM herbewerking
+     WHERE status = 'open' AND (batch_id = NEW.batch_id OR lot_id = NEW.lot_id);
+    IF FOUND THEN
+        IF (v_repeated OR EXISTS (SELECT 1 FROM rework_order_application x WHERE x.order_id=v_opdracht.id))
+           AND NOT EXISTS (
+               SELECT 1 FROM rework_order_application x
+               JOIN control_recipe_occurrence_progress(NEW.batch_id,v_revision) p ON p.snapshot_id=x.requested_snapshot_id
+               WHERE x.order_id=v_opdracht.id AND p.snapshot_id=NEW.control_recipe_step_id
+                 AND p.last_registration_id=x.source_registration_id AND p.state='done'
+           ) THEN
+            RAISE EXCEPTION 'Herbewerkingsopdracht past niet bij de huidige batchtoepassing en poging' USING ERRCODE='55000';
+        END IF;
+        IF v_opdracht.processtap_id <> NEW.processtap_id THEN
+            RAISE EXCEPTION 'Er staat een herbewerking open: eerst terug naar stap %',
+                (SELECT code FROM processtap WHERE id = v_opdracht.processtap_id);
+        END IF;
+        IF NOT NEW.herbewerking_start THEN
+            NEW.herbewerking_start := true;
+            NEW.reden := v_opdracht.reden;
+        END IF;
+    END IF;
+
+    IF v_repeated AND (
+        (NEW.herbewerking_start AND NOT EXISTS (
+            SELECT 1 FROM herbewerking h JOIN rework_order_application x ON x.order_id=h.id
+             WHERE h.batch_id=NEW.batch_id AND h.status='open' AND x.requested_snapshot_id=NEW.control_recipe_step_id
+        )) OR
+        (NOT NEW.herbewerking_start AND NEW.poging>1 AND NOT EXISTS (
+            SELECT 1 FROM control_recipe_occurrence_progress(NEW.batch_id,v_revision) p
+             WHERE p.snapshot_id=NEW.control_recipe_step_id AND p.state='rework_invalidated'
+        ))
+    ) THEN
+        RAISE EXCEPTION 'Herbewerking van herhaalde staptoepassingen vereist een geldige toepassingsopdracht of ongeldige voortgang' USING ERRCODE='55000';
+    END IF;
+
+    -- Wacht de batch of het lot op Kwaliteit, dan kan er niets starten (sinds 0022, #64).
+    IF EXISTS (SELECT 1 FROM keuring k JOIN stapregistratie x ON x.id = k.stapregistratie_id
+                WHERE k.status = 'open' AND (x.batch_id = NEW.batch_id OR x.lot_id = NEW.lot_id)) THEN
+        RAISE EXCEPTION 'Wacht op Kwaliteit: eerst de keuring van stap %',
+            (SELECT s.code FROM keuring k JOIN stapregistratie x ON x.id = k.stapregistratie_id JOIN processtap s ON s.id = x.processtap_id
+              WHERE k.status = 'open' AND (x.batch_id = NEW.batch_id OR x.lot_id = NEW.lot_id) LIMIT 1);
+    END IF;
+
+    -- Herbewerking: een stap die al eens doorlopen is, zonder open stap (batch sinds 0021, D4).
+    IF NEW.herbewerking_start THEN
+        IF v_max_poging IS NULL THEN
+            RAISE EXCEPTION 'Stap % is voor % nog niet doorlopen; geen herbewerking mogelijk', v_stap.code,
+                CASE WHEN NEW.lot_id IS NULL THEN 'deze batch' ELSE 'dit lot' END;
+        END IF;
+        IF EXISTS (SELECT 1 FROM stapregistratie WHERE (batch_id = NEW.batch_id OR lot_id = NEW.lot_id) AND status = 'open') THEN
+            RAISE EXCEPTION '% heeft nog een open stap; rond die eerst af', CASE WHEN NEW.lot_id IS NULL THEN 'Batch' ELSE 'Lot' END;
+        END IF;
+        RETURN NEW;
+    END IF;
+
+    -- Interne herhaalde route: processtapcode identificeert de positie en open poging niet.
+    IF v_repeated THEN
+        SELECT EXISTS (SELECT 1 FROM control_recipe_registration_attempt a WHERE a.batch_id=NEW.batch_id
+                        AND a.procedural_element_id=NEW.procedural_element_id AND a.status='open') INTO v_own_open;
+        IF v_own_open THEN
+            RAISE EXCEPTION 'Deze staptoepassing staat nog open' USING ERRCODE='55000';
+        END IF;
+        SELECT p.control_recipe_step_id INTO v_previous_snapshot
+          FROM control_recipe_occurrence_route(v_revision) p
+          JOIN control_recipe_occurrence_route(v_revision) x ON x.control_recipe_step_id=NEW.control_recipe_step_id
+          JOIN control_recipe_step s ON s.id=p.control_recipe_step_id
+          JOIN processtap d ON d.id=p.processtap_id
+         WHERE p.required AND p.plek<x.plek AND (s.execution_level='batch' OR d.niveau='batch')
+         ORDER BY p.plek DESC LIMIT 1;
+        IF v_previous_snapshot IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM control_recipe_step s WHERE s.id=v_previous_snapshot AND s.execution_level='batch'
+        ) THEN
+            RAISE EXCEPTION 'Uitvoeringsniveau van vorige verplichte toepassing is niet eenduidig' USING ERRCODE='55000';
+        END IF;
+        IF v_previous_snapshot IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM control_recipe_occurrence_progress(NEW.batch_id,v_revision) p
+             WHERE p.snapshot_id=v_previous_snapshot AND p.state='done'
+        ) THEN
+            RAISE EXCEPTION 'Vorige verplichte batchtoepassing moet eerst afgerond en vrijgegeven zijn' USING ERRCODE='55000';
+        END IF;
+        RETURN NEW;
+    END IF;
+
+    -- Niets openzetten als dezelfde stap nog open staat.
+    IF EXISTS (SELECT 1 FROM stapregistratie
+                WHERE processtap_id = NEW.processtap_id
+                  AND (batch_id = NEW.batch_id OR lot_id = NEW.lot_id) AND status = 'open') THEN
+        -- Met wie startte, waar en wanneer (sinds 0023, #55): meestal startte een andere pc hem, of een pc die
+        -- offline was en zijn wachtrij later stuurde. Wie hem afmaakt, opent hem bij Bezig.
+        RAISE EXCEPTION 'Stap % staat nog open: gestart door %. Open hem bij Bezig om hem af te maken.', v_stap.code,
+            (SELECT format('%s op %s om %s', o.naam, p.naam, to_char(r.gestart_op, 'DD-MM-YYYY HH24:MI'))
+               FROM stapregistratie r JOIN operator o ON o.id = r.operator_id JOIN pc p ON p.id = r.pc_id
+              WHERE r.processtap_id = NEW.processtap_id AND (r.batch_id = NEW.batch_id OR r.lot_id = NEW.lot_id)
+                AND r.status = 'open'
+              LIMIT 1);
+    END IF;
+
+    -- Volgorde: de vorige stap van hetzelfde niveau in de route moet afgerond
+    -- zijn, en nieuwer zijn dan de laatste registratie van deze stap
+    -- (zo moet een lot na herbewerking alle volgende stappen opnieuw doen).
+    v_vorige_id := CASE WHEN NEW.batch_id IS NOT NULL THEN batch_route_vorige(NEW.batch_id, v_stap.id) ELSE lot_execution_previous(NEW.lot_id, v_stap.id) END;
+
+    -- Batch (sinds 0021): de vorige stap gedaan en deze nog niet, met herbewerkingen meegerekend.
+    IF NEW.batch_id IS NOT NULL THEN
+        IF v_vorige_id IS NOT NULL AND NOT batch_stap_gedaan(NEW.batch_id, v_vorige_id) THEN
+            IF EXISTS (SELECT 1 FROM keuring k JOIN stapregistratie x ON x.id = k.stapregistratie_id
+                        WHERE x.batch_id = NEW.batch_id AND x.processtap_id = v_vorige_id AND k.status = 'open') THEN
+                RAISE EXCEPTION 'Stap % wacht op Kwaliteit', (SELECT code FROM processtap WHERE id = v_vorige_id);
+            END IF;
+            RAISE EXCEPTION 'Stap % moet eerst afgerond zijn', (SELECT code FROM processtap WHERE id = v_vorige_id);
+        END IF;
+        IF batch_stap_gedaan(NEW.batch_id, v_stap.id) THEN
+            RAISE EXCEPTION 'Stap % is al doorlopen; herhalen kan alleen via herbewerking', v_stap.code;
+        END IF;
+        RETURN NEW;
+    END IF;
+
+    IF v_vorige_id IS NOT NULL THEN
+        SELECT * INTO v_vorige FROM processtap WHERE id = v_vorige_id;
+        SELECT * INTO v_vorige_reg FROM stapregistratie
+         WHERE processtap_id = v_vorige.id
+           AND (batch_id = NEW.batch_id OR lot_id = NEW.lot_id)
+         ORDER BY poging DESC LIMIT 1;
+        IF NOT FOUND OR v_vorige_reg.status <> 'afgerond' THEN
+            RAISE EXCEPTION 'Stap % moet eerst afgerond zijn', v_vorige.code;
+        END IF;
+        -- Meet Kwaliteit in de vorige stap, dan eerst de vrijgave (sinds 0022).
+        IF EXISTS (SELECT 1 FROM keuring k WHERE k.stapregistratie_id = v_vorige_reg.id AND k.status <> 'vrijgegeven') THEN
+            RAISE EXCEPTION 'Stap % wacht op Kwaliteit', v_vorige.code;
+        END IF;
+
+        SELECT * INTO v_deze_laatst FROM stapregistratie
+         WHERE processtap_id = NEW.processtap_id
+           AND (batch_id = NEW.batch_id OR lot_id = NEW.lot_id)
+         ORDER BY poging DESC LIMIT 1;
+        IF FOUND AND v_vorige_reg.afgerond_op <= v_deze_laatst.gestart_op THEN
+            RAISE EXCEPTION 'Stap % is al doorlopen; herhalen kan alleen via herbewerking', v_stap.code;
+        END IF;
+    ELSIF v_max_poging IS NOT NULL THEN
+        -- Eerste stap van dit niveau: herhalen kan alleen via herbewerking.
+        RAISE EXCEPTION 'Stap % is al doorlopen; herhalen kan alleen via herbewerking', v_stap.code;
+    END IF;
+
+    RETURN NEW;
+END $function$;
+
+-- fabriek.execution_bind_transaction(text,uuid)
+CREATE OR REPLACE FUNCTION fabriek.execution_bind_transaction(p_proof text, p_expected uuid)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
+DECLARE v_actor uuid;
+BEGIN
+    IF p_proof IS NULL OR length(p_proof)<>64 OR p_proof !~ '^[0-9a-f]{64}$' THEN
+        RAISE EXCEPTION 'Persoonlijke uitvoeringssessie ongeldig' USING ERRCODE='42501';
+    END IF;
+    SELECT g.id INTO v_actor FROM execution_session s JOIN gebruiker g ON g.id=s.user_id
+       WHERE s.proof_hash=public.digest(p_proof,'sha256')
+         AND s.issued_at<=clock_timestamp() AND s.expires_at>clock_timestamp()
+         AND s.session_version=g.session_version AND g.actief AND NOT g.gedeeld
+         AND NOT g.wachtwoord_wijzigen AND g.rol<>'scherm'
+         AND g.id=p_expected
+       FOR NO KEY UPDATE OF g;
+    IF v_actor IS NULL OR v_actor IS DISTINCT FROM p_expected THEN
+        RAISE EXCEPTION 'Persoonlijke uitvoeringssessie ongeldig' USING ERRCODE='42501';
+    END IF;
+    PERFORM set_config('fabriek.execution_proof',p_proof,true);
+    RETURN v_actor;
+END $function$;
+
+-- fabriek.execution_occurrence_start(text,uuid,uuid,uuid,uuid,uuid,uuid)
+CREATE OR REPLACE FUNCTION fabriek.execution_occurrence_start(p_code text, p_batch uuid, p_revision uuid, p_step uuid, p_pc uuid, p_operator uuid, p_id uuid)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
+DECLARE actor uuid; reg uuid; evidence execution_occurrence_request%ROWTYPE; kind text;
+BEGIN
+    actor:=execution_transaction_actor();
+    IF p_id IS NULL OR NOT EXISTS (SELECT 1 FROM operator WHERE id=p_operator AND gebruiker_id=actor AND actief)
+       OR NOT EXISTS (SELECT 1 FROM pc WHERE id=p_pc AND actief) THEN
+        RAISE EXCEPTION 'Persoonlijke operator, registratie-ID en actief werkstation vereist' USING ERRCODE='42501';
+    END IF;
+    IF p_revision IS NULL AND p_step IS NULL THEN
+        -- Compatibele replay is uitsluitend een controle van een bestaande registratie.
+        SELECT s.soort INTO kind FROM processtap s WHERE s.code=p_code;
+    ELSE
+        SELECT s.soort INTO kind FROM control_recipe_step x JOIN processtap s ON s.id=x.processtap_id
+         WHERE x.id=p_step AND x.revision_id=p_revision AND s.code=p_code;
+    END IF;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Processtapcode past niet bij geselecteerde recepttoepassing' USING ERRCODE='23514'; END IF;
+    -- Serialize duplicate requests on the batch before reading request evidence.
+    PERFORM 1 FROM batch WHERE id=p_batch FOR UPDATE;
+    IF NOT FOUND OR NOT EXISTS (SELECT 1 FROM batch b WHERE b.id=p_batch AND
+        authorization_permits(actor,CASE WHEN kind='keuring' THEN 'inspection.start' ELSE 'execution.start' END,NULL,b.product_id,NULL)) THEN
+        RAISE EXCEPTION 'Geen actuele procesbevoegdheid' USING ERRCODE='42501';
+    END IF;
+    IF p_revision IS NULL AND p_step IS NULL THEN
+        -- Het 0199-bewijs is ook leidend voor expliciete starts van vóór 0203.
+        IF NOT EXISTS (
+            SELECT 1 FROM stapregistratie a JOIN processtap s ON s.id=a.processtap_id
+            WHERE a.id=p_id AND a.batch_id=p_batch AND a.lot_id IS NULL AND s.code=p_code
+              AND a.control_recipe_step_id IS NULL
+              AND NOT EXISTS (SELECT 1 FROM execution_occurrence_request e WHERE e.registration_id=a.id)
+        ) THEN
+            RAISE EXCEPTION 'Dit id hoort bij een ander startverzoek' USING ERRCODE='23514';
+        END IF;
+        RETURN p_id;
+    END IF;
+    IF EXISTS (SELECT 1 FROM stapregistratie WHERE id=p_id) THEN
+        SELECT * INTO evidence FROM execution_occurrence_request WHERE registration_id=p_id;
+        IF NOT FOUND OR evidence.requested_revision_id IS DISTINCT FROM p_revision
+          OR evidence.requested_step_id IS DISTINCT FROM p_step OR evidence.actor_id IS DISTINCT FROM actor
+          OR evidence.workstation_id IS DISTINCT FROM p_pc
+          OR NOT EXISTS (SELECT 1 FROM stapregistratie a JOIN processtap s ON s.id=a.processtap_id
+              WHERE a.id=p_id AND a.batch_id=p_batch AND a.lot_id IS NULL AND s.code=p_code AND a.operator_id=p_operator) THEN
+            RAISE EXCEPTION 'Dit id hoort bij een ander startverzoek' USING ERRCODE='23514';
+        END IF;
+        RETURN p_id;
+    END IF;
+    PERFORM 1 FROM job_order WHERE batch_id=p_batch FOR UPDATE;
+    PERFORM 1 FROM control_recipe WHERE batch_id=p_batch FOR UPDATE;
+    IF control_recipe_repeats_step(control_recipe_current_revision(p_batch)) THEN
+        RAISE EXCEPTION 'Herhaalde staptoepassingen zijn nog niet vrijgegeven' USING ERRCODE='55000';
+    END IF;
+    reg:=control_recipe_occurrence_start(p_batch,p_revision,p_step,p_pc,p_operator,p_id);
+    INSERT INTO execution_occurrence_request VALUES(reg,p_revision,p_step,actor,p_pc);
+    RETURN reg;
+END $function$;
+
+-- fabriek.maak_herbewerking(text,text,text,uuid,uuid)
+CREATE OR REPLACE FUNCTION fabriek.maak_herbewerking(p_nummer text, p_stapcode text, p_reden text, p_door uuid, p_id uuid DEFAULT NULL::uuid)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
+DECLARE
+    v_batch  batch%ROWTYPE;
+    v_lot    lot%ROWTYPE;
+    v_stap   processtap%ROWTYPE;
+    v_id     uuid;
+BEGIN
+    IF length(trim(coalesce(p_reden, ''))) = 0 THEN
+        RAISE EXCEPTION 'Geef de reden van de herbewerking';
+    END IF;
+    SELECT * INTO v_stap FROM processtap WHERE code = p_stapcode AND actief;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Onbekende stap %', p_stapcode; END IF;
+
+    SELECT * INTO v_batch FROM batch WHERE batchnummer = p_nummer FOR UPDATE;
+    IF FOUND THEN
+        IF NOT rework_order_permission(p_door,v_batch.id,NULL) THEN
+            RAISE EXCEPTION 'Geen actuele MES-herbewerkingsbevoegdheid' USING ERRCODE='42501';
+        END IF;
+        IF control_recipe_repeats_step(control_recipe_current_revision(v_batch.id)) THEN
+            RAISE EXCEPTION 'Herbewerking van herhaalde staptoepassingen is nog niet ondersteund' USING ERRCODE='55000';
+        END IF;
+        IF v_batch.status = 'in_lot' THEN
+            RAISE EXCEPTION 'Batch % zit al in een lot; maak de herbewerking voor het lot', p_nummer;
+        END IF;
+        IF v_batch.status NOT IN ('in_productie', 'in_beoordeling') THEN
+            RAISE EXCEPTION 'Batch % heeft status %; geen herbewerking mogelijk', p_nummer, v_batch.status;
+        END IF;
+        IF v_stap.niveau <> 'batch' OR NOT batch_in_route(v_batch.id, v_stap.id) THEN
+            RAISE EXCEPTION 'Stap % is geen batchstap in de route van deze batch', p_stapcode;
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM stapregistratie WHERE batch_id = v_batch.id AND processtap_id = v_stap.id AND status = 'afgerond') THEN
+            RAISE EXCEPTION 'Stap % is voor deze batch nog niet doorlopen; geen herbewerking mogelijk', p_stapcode;
+        END IF;
+        IF EXISTS (SELECT 1 FROM herbewerking WHERE batch_id = v_batch.id AND status = 'open') THEN
+            RAISE EXCEPTION 'Voor batch % staat al een herbewerking klaar die nog niet gestart is', p_nummer;
+        END IF;
+        IF v_batch.status = 'in_beoordeling' THEN
+            RAISE EXCEPTION 'Kwaliteitsblokkade blijft onafhankelijk van herbewerking';
+        END IF;
+        INSERT INTO herbewerking (id, batch_id, processtap_id, reden, aangemaakt_door)
+        VALUES (coalesce(p_id, gen_random_uuid()), v_batch.id, v_stap.id, trim(p_reden), p_door) RETURNING id INTO v_id;
+        RETURN v_id;
+    END IF;
+
+    SELECT * INTO v_lot FROM lot WHERE lotnummer = p_nummer FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Onbekende batch of lot %', p_nummer; END IF;
+    IF NOT rework_order_permission(p_door,NULL,v_lot.id) THEN
+        RAISE EXCEPTION 'Geen actuele MES-herbewerkingsbevoegdheid' USING ERRCODE='42501';
+    END IF;
+    IF v_lot.status NOT IN ('in_productie', 'gereed') THEN
+        RAISE EXCEPTION 'Lot % heeft status %; geen herbewerking mogelijk', p_nummer, v_lot.status;
+    END IF;
+    IF v_stap.niveau <> 'lot' OR NOT EXISTS (SELECT 1 FROM lot_execution_route(v_lot.id) r WHERE r.processtap_id=v_stap.id) THEN
+        RAISE EXCEPTION 'Stap % is geen lotstap in de route van dit lot', p_stapcode;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM stapregistratie WHERE lot_id = v_lot.id AND processtap_id = v_stap.id AND status = 'afgerond') THEN
+        RAISE EXCEPTION 'Stap % is voor dit lot nog niet doorlopen; geen herbewerking mogelijk', p_stapcode;
+    END IF;
+    IF EXISTS (SELECT 1 FROM herbewerking WHERE lot_id = v_lot.id AND status = 'open') THEN
+        RAISE EXCEPTION 'Voor lot % staat al een herbewerking klaar die nog niet gestart is', p_nummer;
+    END IF;
+    INSERT INTO herbewerking (id, lot_id, processtap_id, reden, aangemaakt_door)
+    VALUES (coalesce(p_id, gen_random_uuid()), v_lot.id, v_stap.id, trim(p_reden), p_door) RETURNING id INTO v_id;
+    RETURN v_id;
+END $function$;
+
+-- fabriek.maak_lot(text,uuid[],uuid,uuid,uuid,uuid,text)
+CREATE OR REPLACE FUNCTION fabriek.maak_lot(p_lotnummer text, p_batches uuid[], p_pc uuid, p_operator uuid, p_lot_id uuid DEFAULT NULL::uuid, p_registratie_id uuid DEFAULT NULL::uuid, p_afwijking_reden text DEFAULT NULL::text)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SET search_path TO 'pg_catalog', 'fabriek', 'public', 'pg_temp'
+AS $function$
+DECLARE
+    v_lot       uuid;
+    v_lotstap   processtap%ROWTYPE;
+    v_probleem  text;
+    v_voorstel  record;
+    v_reden     text := nullif(btrim(p_afwijking_reden), '');
+BEGIN
+    IF EXISTS (SELECT 1 FROM unnest(p_batches) x WHERE batch_has_control_recipe(x)) THEN
+        RAISE EXCEPTION 'Batches met Control Recipe vormen een lot via hun work request (D130)' USING ERRCODE='55000';
+    END IF;
+    IF cardinality(p_batches) <> 4 OR (SELECT count(DISTINCT b) FROM unnest(p_batches) b) <> 4 THEN
+        RAISE EXCEPTION 'Een lot bestaat uit precies 4 verschillende batches';
+    END IF;
+
+    SELECT * INTO v_lotstap FROM processtap WHERE is_lot_stap AND actief;
+
+    -- Lock de batches zodat ze niet tegelijk in twee lots komen.
+    PERFORM 1 FROM batch WHERE id = ANY(p_batches) FOR UPDATE;
+
+    -- Eén product per lot (D55).
+    IF (SELECT count(DISTINCT product_id) + max(CASE WHEN product_id IS NULL THEN 1 ELSE 0 END)
+          FROM batch WHERE id = ANY(p_batches)) > 1 THEN
+        RAISE EXCEPTION 'Een lot bestaat uit batches van hetzelfde product (nu: %)',
+            (SELECT string_agg(DISTINCT coalesce(p.code, 'geen product'), ', ')
+               FROM batch b LEFT JOIN product p ON p.id = b.product_id WHERE b.id = ANY(p_batches));
+    END IF;
+
+    -- Elke batch: in productie, en alle batchstappen van zijn route afgerond.
+    SELECT string_agg(probleem, '; ') INTO v_probleem FROM (
+        SELECT b.batchnummer || ' heeft status ' || b.status AS probleem
+          FROM batch b WHERE b.id = ANY(p_batches) AND b.status <> 'in_productie'
+        UNION ALL
+        SELECT b.batchnummer || ': ' || s.code || ' niet afgerond'
+          FROM batch b
+          CROSS JOIN LATERAL batch_route(b.id) rt
+          JOIN processtap s ON s.id = rt.processtap_id
+         WHERE b.id = ANY(p_batches) AND s.niveau = 'batch'
+           AND NOT batch_stap_gedaan(b.id, s.id)
+        UNION ALL
+        SELECT b.batchnummer || ': herbewerking naar ' || s.code || ' nog niet gestart'
+          FROM herbewerking h JOIN batch b ON b.id = h.batch_id JOIN processtap s ON s.id = h.processtap_id
+         WHERE h.batch_id = ANY(p_batches) AND h.status = 'open'
+        UNION ALL
+        SELECT 'onbekende batch ' || x::text FROM unnest(p_batches) x
+         WHERE NOT EXISTS (SELECT 1 FROM batch WHERE id = x)
+    ) p;
+    IF v_probleem IS NOT NULL THEN
+        RAISE EXCEPTION 'Lot kan niet worden aangemaakt: %', v_probleem;
+    END IF;
+
+    -- Open voorstellen waar een van deze batches in staat.
+    FOR v_voorstel IN
+        SELECT v.id, v.nummer,
+               (SELECT array_agg(x.batch_id ORDER BY x.batch_id) FROM lot_voorstel_batch x WHERE x.voorstel_id = v.id) AS batches
+          FROM lot_voorstel v
+         WHERE v.status = 'open'
+           AND EXISTS (SELECT 1 FROM lot_voorstel_batch x WHERE x.voorstel_id = v.id AND x.batch_id = ANY(p_batches))
+         FOR UPDATE OF v
+    LOOP
+        IF v_voorstel.batches <> (SELECT array_agg(b ORDER BY b) FROM unnest(p_batches) b) AND v_reden IS NULL THEN
+            RAISE EXCEPTION 'Deze samenstelling wijkt af van lotvoorstel %; geef een reden', v_voorstel.nummer;
+        END IF;
+    END LOOP;
+
+    INSERT INTO lot (id, lotnummer) VALUES (coalesce(p_lot_id, gen_random_uuid()), p_lotnummer) RETURNING id INTO v_lot;
+    UPDATE batch SET status = 'in_lot', lot_id = v_lot WHERE id = ANY(p_batches);
+
+    -- Voorstellen afsluiten: precies gevolgd = gebruikt, anders afgeweken (met reden).
+    UPDATE lot_voorstel v
+       SET status = CASE WHEN (SELECT array_agg(x.batch_id ORDER BY x.batch_id) FROM lot_voorstel_batch x WHERE x.voorstel_id = v.id)
+                              = (SELECT array_agg(b ORDER BY b) FROM unnest(p_batches) b)
+                         THEN 'gebruikt' ELSE 'afgeweken' END,
+           afwijking_reden = CASE WHEN (SELECT array_agg(x.batch_id ORDER BY x.batch_id) FROM lot_voorstel_batch x WHERE x.voorstel_id = v.id)
+                                       = (SELECT array_agg(b ORDER BY b) FROM unnest(p_batches) b)
+                                  THEN NULL ELSE v_reden END,
+           lot_id = v_lot,
+           afgesloten_op = now()
+     WHERE v.status = 'open'
+       AND EXISTS (SELECT 1 FROM lot_voorstel_batch x WHERE x.voorstel_id = v.id AND x.batch_id = ANY(p_batches));
+
+    PERFORM set_config('fabriek.maak_lot', 'aan', true);
+    INSERT INTO stapregistratie (id, processtap_id, lot_id, poging, pc_id, operator_id)
+    VALUES (coalesce(p_registratie_id, gen_random_uuid()), v_lotstap.id, v_lot, 1, p_pc, p_operator);
+    PERFORM set_config('fabriek.maak_lot', 'uit', true);
+
+    RETURN v_lot;
+END $function$;
+
+-- fabriek.plan_batches(integer,date,uuid,text,uuid)
+CREATE OR REPLACE FUNCTION fabriek.plan_batches(p_aantal integer, p_dag date, p_product uuid, p_opmerking text, p_door uuid)
+ RETURNS SETOF text
+ LANGUAGE plpgsql
+ SET search_path TO 'pg_catalog', 'fabriek', 'public', 'pg_temp'
+AS $function$
+DECLARE
+    v_jaar     text := to_char(current_date, 'YYYY');
+    v_volgend  int;
+    v_volgorde int;
+    v_nummer   text;
+BEGIN
+    PERFORM legacy_planning_retired_guard('batches');
+    IF p_aantal IS NULL OR p_aantal < 1 OR p_aantal > 50 THEN
+        RAISE EXCEPTION 'Plan 1 tot 50 batches tegelijk';
+    END IF;
+    IF p_dag IS NULL THEN RAISE EXCEPTION 'Kies een dag'; END IF;
+    IF p_product IS NOT NULL AND NOT EXISTS (SELECT 1 FROM product WHERE id = p_product AND actief) THEN
+        RAISE EXCEPTION 'Onbekend of uitgezet product';
+    END IF;
+    -- Eén planner tegelijk aan de nummers.
+    PERFORM pg_advisory_xact_lock(hashtext('fabriek.batchnummer'));
+    SELECT coalesce(max(substr(batchnummer, 8)::int), 0) + 1 INTO v_volgend
+      FROM batch WHERE batchnummer LIKE 'B-' || v_jaar || '-%';
+    SELECT coalesce(max(volgorde), 0) INTO v_volgorde FROM batch WHERE geplande_dag = p_dag;
+    FOR i IN 1..p_aantal LOOP
+        IF v_volgend > 9999 THEN RAISE EXCEPTION 'Batchnummers voor % zijn op', v_jaar; END IF;
+        v_nummer := 'B-' || v_jaar || '-' || lpad(v_volgend::text, 4, '0');
+        INSERT INTO batch (batchnummer, bron, status, geplande_dag, volgorde, product_id, opmerking, gepland_door)
+        VALUES (v_nummer, 'planner', 'gepland', p_dag, v_volgorde + i, p_product, nullif(btrim(p_opmerking), ''), p_door);
+        v_volgend := v_volgend + 1;
+        RETURN NEXT v_nummer;
+    END LOOP;
+END $function$;
+
+-- fabriek.recipe_comparison_rows(uuid)
+CREATE OR REPLACE FUNCTION fabriek.recipe_comparison_rows(p_version uuid)
+ RETURNS TABLE(area text, entity text, item_key text, content jsonb)
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
+ SELECT 'header'::text,'master_recipe_version'::text,'header'::text,jsonb_build_object('name',v.name,'description',v.description)
+ FROM master_recipe_version v WHERE v.id=p_version
+ UNION ALL
+ SELECT 'procedure'::text,'recipe_procedural_element'::text,(x.code)::text,(to_jsonb(x)-ARRAY['id','recipe_version_id','parent_id']) || jsonb_build_object('parent_code',(SELECT code FROM recipe_procedural_element WHERE id=x.parent_id)) FROM recipe_procedural_element x WHERE x.recipe_version_id=p_version
+ UNION ALL
+ SELECT 'procedure'::text,'recipe_dependency'::text,(jsonb_build_array((SELECT code FROM recipe_procedural_element WHERE id=x.predecessor_id),(SELECT code FROM recipe_procedural_element WHERE id=x.successor_id))::text)::text,(to_jsonb(x)-ARRAY['id','recipe_version_id','predecessor_id','successor_id']) || jsonb_build_object('predecessor_code',(SELECT code FROM recipe_procedural_element WHERE id=x.predecessor_id),'successor_code',(SELECT code FROM recipe_procedural_element WHERE id=x.successor_id)) FROM recipe_dependency x WHERE x.recipe_version_id=p_version
+ UNION ALL
+ SELECT 'parameters'::text,'recipe_parameter'::text,(x.code)::text,(to_jsonb(x)-ARRAY['id','recipe_version_id','procedural_element_id']) || jsonb_build_object('element_code',(SELECT code FROM recipe_procedural_element WHERE id=x.procedural_element_id)) FROM recipe_parameter x WHERE x.recipe_version_id=p_version
+ UNION ALL
+ SELECT 'parameters'::text,'recipe_parameter_limit'::text,(jsonb_build_array((SELECT code FROM recipe_parameter WHERE id=x.parameter_id),x.category)::text)::text,(to_jsonb(x)-ARRAY['id','recipe_version_id','parameter_id']) || jsonb_build_object('parameter_code',(SELECT code FROM recipe_parameter WHERE id=x.parameter_id)) FROM recipe_parameter_limit x WHERE x.recipe_version_id=p_version
+ UNION ALL
+ SELECT 'formula'::text,'recipe_formula'::text,('reference')::text,(to_jsonb(x)-ARRAY['id','recipe_version_id']) FROM recipe_formula x WHERE x.recipe_version_id=p_version
+ UNION ALL
+ SELECT 'materials'::text,'recipe_material_requirement'::text,(x.code)::text,(to_jsonb(x)-ARRAY['id','recipe_version_id','formula_id','procedural_element_id']) || jsonb_build_object('element_code',(SELECT code FROM recipe_procedural_element WHERE id=x.procedural_element_id)) FROM recipe_material_requirement x WHERE x.recipe_version_id=p_version
+ UNION ALL
+ SELECT 'equipment'::text,'recipe_equipment_requirement'::text,(x.code)::text,((CASE WHEN x.capacity_property_definition_id IS NULL THEN (CASE WHEN x.equipment_class_id IS NULL THEN to_jsonb(x)-'equipment_class_id' ELSE to_jsonb(x) END)-'capacity_property_definition_id' ELSE (CASE WHEN x.equipment_class_id IS NULL THEN to_jsonb(x)-'equipment_class_id' ELSE to_jsonb(x) END) END)-ARRAY['id','recipe_version_id','procedural_element_id']) || jsonb_build_object('element_code',(SELECT code FROM recipe_procedural_element WHERE id=x.procedural_element_id)) FROM recipe_equipment_requirement x WHERE x.recipe_version_id=p_version
+ UNION ALL
+ SELECT 'personnel'::text,'recipe_personnel_requirement'::text,(x.code)::text,(to_jsonb(x)-ARRAY['id','recipe_version_id','procedural_element_id']) || jsonb_build_object('element_code',(SELECT code FROM recipe_procedural_element WHERE id=x.procedural_element_id)) FROM recipe_personnel_requirement x WHERE x.recipe_version_id=p_version
+ UNION ALL
+ SELECT 'instructions'::text,'recipe_instruction'::text,(x.code)::text,(to_jsonb(x)-ARRAY['id','recipe_version_id','procedural_element_id']) || jsonb_build_object('element_code',(SELECT code FROM recipe_procedural_element WHERE id=x.procedural_element_id)) FROM recipe_instruction x WHERE x.recipe_version_id=p_version
+ UNION ALL
+ SELECT 'quality'::text,'recipe_specification_link'::text,(x.code)::text,(to_jsonb(x)-ARRAY['id','recipe_version_id','parameter_limit_id']) || jsonb_build_object('parameter_limit',(SELECT jsonb_build_array(p.code,l.category) FROM recipe_parameter_limit l JOIN recipe_parameter p ON p.id=l.parameter_id WHERE l.id=x.parameter_limit_id)) FROM recipe_specification_link x WHERE x.recipe_version_id=p_version
+ UNION ALL
+ SELECT 'lot'::text,'recipe_lot_rule'::text,('norm')::text,(to_jsonb(x)-ARRAY['id','recipe_version_id']) FROM recipe_lot_rule x WHERE x.recipe_version_id=p_version
+ UNION ALL
+ SELECT 'lot'::text,'recipe_compatibility_rule'::text,(x.other_recipe_version_id::text)::text,(to_jsonb(x)-ARRAY['id','recipe_version_id']) FROM recipe_compatibility_rule x WHERE x.recipe_version_id=p_version
+ UNION ALL
+ SELECT 'scaling'::text,'recipe_scaling_rule'::text,(x.code)::text,(to_jsonb(x)-ARRAY['id','recipe_version_id']) FROM recipe_scaling_rule x WHERE x.recipe_version_id=p_version
+ UNION ALL
+ SELECT 'scaling'::text,'recipe_scaling_input'::text,(jsonb_build_array((SELECT code FROM recipe_scaling_rule WHERE id=x.rule_id),x.code)::text)::text,(((CASE WHEN x.equipment_property_definition_id IS NULL THEN to_jsonb(x)-'equipment_property_definition_id' ELSE to_jsonb(x) END)-(CASE WHEN x.material_requirement_id IS NULL THEN ARRAY['material_requirement_id','material_property_kind'] ELSE ARRAY[]::text[] END))-ARRAY['id','recipe_version_id','rule_id','parameter_id']) || jsonb_build_object('rule_code',(SELECT code FROM recipe_scaling_rule WHERE id=x.rule_id),'parameter_code',(SELECT code FROM recipe_parameter WHERE id=x.parameter_id)) FROM recipe_scaling_input x WHERE x.recipe_version_id=p_version
+ UNION ALL
+ SELECT 'scaling'::text,'recipe_scaling_binding'::text,(CASE WHEN x.parameter_limit_id IS NOT NULL THEN jsonb_build_array('parameter',(SELECT p.code FROM recipe_parameter_limit l JOIN recipe_parameter p ON p.id=l.parameter_id WHERE l.id=x.parameter_limit_id),(SELECT category FROM recipe_parameter_limit WHERE id=x.parameter_limit_id))::text ELSE jsonb_build_array('material',(SELECT code FROM recipe_material_requirement WHERE id=x.material_requirement_id))::text END)::text,(to_jsonb(x)-ARRAY['id','recipe_version_id','rule_id','parameter_limit_id','material_requirement_id']) || jsonb_build_object('rule_code',(SELECT code FROM recipe_scaling_rule WHERE id=x.rule_id)) FROM recipe_scaling_binding x WHERE x.recipe_version_id=p_version
+ UNION ALL
+ SELECT 'scaling'::text,'recipe_scaling_expression'::text,((SELECT code FROM recipe_scaling_rule WHERE id=x.rule_id))::text,(to_jsonb(x)-ARRAY['id','recipe_version_id','rule_id','tokens']) || jsonb_build_object('tokens',(SELECT jsonb_agg(CASE WHEN t.value->>'op'='input' THEN jsonb_build_object('op','input','code',(SELECT i.code FROM recipe_scaling_input i WHERE i.id=(t.value->>'id')::uuid AND i.rule_id=x.rule_id)) ELSE t.value END ORDER BY t.ordinality) FROM jsonb_array_elements(x.tokens) WITH ORDINALITY t(value,ordinality))) FROM recipe_scaling_expression x WHERE x.recipe_version_id=p_version
+ UNION ALL
+ SELECT 'execution'::text,'recipe_step_binding'::text,((SELECT code FROM recipe_procedural_element WHERE id=x.procedural_element_id))::text,((CASE WHEN x.execution_level IS NULL THEN to_jsonb(x)-'execution_level' ELSE to_jsonb(x) END)-ARRAY['id','recipe_version_id','procedural_element_id','processtap_id']) || jsonb_build_object('element_code',(SELECT code FROM recipe_procedural_element WHERE id=x.procedural_element_id)) FROM recipe_step_binding x WHERE x.recipe_version_id=p_version
+ UNION ALL
+ SELECT 'execution'::text,'recipe_parameter_binding'::text,((SELECT code FROM recipe_parameter WHERE id=x.parameter_id))::text,(to_jsonb(x)-ARRAY['id','recipe_version_id','parameter_id','veld_id','veld_processtap_id']) || jsonb_build_object('parameter_code',(SELECT code FROM recipe_parameter WHERE id=x.parameter_id),'processtap_code',(SELECT code FROM processtap WHERE id=x.veld_processtap_id)) FROM recipe_parameter_binding x WHERE x.recipe_version_id=p_version
+ UNION ALL
+ SELECT 'instructions'::text,'recipe_instruction_adjustment'::text,((SELECT code FROM recipe_instruction WHERE id=x.instruction_id))::text,jsonb_build_object('instruction_code',(SELECT code FROM recipe_instruction WHERE id=x.instruction_id),'adjustable_after_start_by','shift_supervisor') FROM recipe_instruction_adjustment x WHERE x.recipe_version_id=p_version
+ UNION ALL
+ SELECT 'parameters'::text,'recipe_execution_option'::text,(jsonb_build_array((SELECT code FROM recipe_parameter WHERE id=x.parameter_id),x.code)::text)::text,(to_jsonb(x)-ARRAY['id','recipe_version_id','parameter_id']) || jsonb_build_object('parameter_code',(SELECT code FROM recipe_parameter WHERE id=x.parameter_id)) FROM recipe_execution_option x WHERE x.recipe_version_id=p_version
+      UNION ALL
+      SELECT 'lot','recipe_lot_formation','formation',jsonb_build_object('element_code',e.code)
+      FROM recipe_lot_formation f JOIN recipe_step_binding b ON b.id=f.step_binding_id
+      JOIN recipe_procedural_element e ON e.id=b.procedural_element_id WHERE f.recipe_version_id=p_version
+      UNION ALL
+      SELECT 'lot','recipe_lot_parameter_scale',jsonb_build_array(p.code,s.category)::text,
+          (to_jsonb(s)-ARRAY['id','recipe_version_id','parameter_id','mass_parameter_id'])
+          || jsonb_build_object('element_code',e.code,'mass_parameter_code',source.code,'mass_element_code',se.code,
+                                'mass_field_id',field.veld_id)
+      FROM recipe_lot_parameter_scale s JOIN recipe_parameter p ON p.id=s.parameter_id
+      LEFT JOIN recipe_procedural_element e ON e.id=p.procedural_element_id
+      LEFT JOIN recipe_parameter source ON source.id=s.mass_parameter_id
+      LEFT JOIN recipe_procedural_element se ON se.id=source.procedural_element_id
+      LEFT JOIN recipe_parameter_binding field ON field.recipe_version_id=s.recipe_version_id AND field.parameter_id=source.id
+      WHERE s.recipe_version_id=p_version
+$function$;
+
+-- fabriek.recipe_execution_bindings_list(uuid)
+CREATE OR REPLACE FUNCTION fabriek.recipe_execution_bindings_list(p_version uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
+DECLARE product uuid; result jsonb;
+BEGIN
+    SELECT r.product_id INTO product FROM master_recipe_version v JOIN master_recipe r ON r.id=v.master_recipe_id WHERE v.id=p_version;
+    PERFORM recipe_draft_actor(product);
+    SELECT jsonb_build_object('change_no',v.change_no,
+        'step_bindings',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',b.id,'procedural_element_id',b.procedural_element_id,
+              'element_code',e.code,'processtap_id',b.processtap_id,'processtap_code',b.processtap_code,'processtap_naam',b.processtap_naam,'execution_level',b.execution_level) ORDER BY e.code)
+            FROM recipe_step_binding b JOIN recipe_procedural_element e ON e.id=b.procedural_element_id WHERE b.recipe_version_id=v.id),'[]'::jsonb),
+        'parameter_bindings',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',b.id,'parameter_id',b.parameter_id,'parameter_code',p.code,
+              'veld_id',b.veld_id,'veld_code',b.veld_code,'veld_naam',b.veld_naam,'veld_soort',b.veld_soort,'veld_eenheid',b.veld_eenheid,
+              'veld_decimalen',b.veld_decimalen,'veld_processtap_id',b.veld_processtap_id) ORDER BY p.code)
+            FROM recipe_parameter_binding b JOIN recipe_parameter p ON p.id=b.parameter_id WHERE b.recipe_version_id=v.id),'[]'::jsonb),
+        'route_steps',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',s.id,'code',s.code,'naam',s.naam,'plek',r.plek) ORDER BY r.plek)
+            FROM route(product) r JOIN processtap s ON s.id=r.processtap_id),'[]'::jsonb),
+        'fields',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',f.id,'processtap_id',f.processtap_id,'code',f.code,'naam',f.naam,
+              'soort',f.soort,'eenheid',f.eenheid,'decimalen',f.decimalen) ORDER BY f.processtap_id,f.volgnummer,f.code)
+            FROM veld f JOIN route(product) r ON r.processtap_id=f.processtap_id WHERE f.actief),'[]'::jsonb))
+      INTO result FROM master_recipe_version v WHERE v.id=p_version;
+    RETURN result;
+END $function$;
+
+-- fabriek.recipe_release_blockers(uuid)
+CREATE OR REPLACE FUNCTION fabriek.recipe_release_blockers(p_version uuid)
+ RETURNS TABLE(code text, record_id uuid, detail text)
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
+ SELECT 'missing_version'::text,p_version,'Onbekende receptversie'::text
+ WHERE NOT EXISTS (SELECT 1 FROM master_recipe_version WHERE id=p_version)
+ UNION ALL
+ SELECT 'missing_moc',p_version,'MOC-dossier ontbreekt'
+ WHERE NOT EXISTS (SELECT 1 FROM recipe_change_request WHERE recipe_version_id=p_version)
+ UNION ALL
+ SELECT 'missing_root',p_version,'Procedure-root ontbreekt'
+ WHERE NOT EXISTS (SELECT 1 FROM recipe_procedural_element WHERE recipe_version_id=p_version AND kind='procedure')
+ UNION ALL
+ SELECT 'empty_procedure_branch',x.id,'Procedure-element heeft geen onderliggend element'
+ FROM recipe_procedural_element x
+ WHERE x.recipe_version_id=p_version AND x.kind<>'phase'
+ AND NOT EXISTS (SELECT 1 FROM recipe_procedural_element c WHERE c.recipe_version_id=p_version AND c.parent_id=x.id)
+ UNION ALL
+ SELECT 'missing_formula',p_version,'Referentieformule ontbreekt'
+ WHERE NOT EXISTS (SELECT 1 FROM recipe_formula WHERE recipe_version_id=p_version)
+ UNION ALL
+ SELECT 'unmapped_formula_unit',f.id,'Referentie-eenheid niet expliciet gekoppeld'
+ FROM recipe_formula f WHERE f.recipe_version_id=p_version AND f.reference_unit_id IS NULL
+ UNION ALL
+ SELECT 'unmapped_material_unit',m.id,'Materiaaleenheid niet expliciet gekoppeld'
+ FROM recipe_material_requirement m JOIN material_definition_version v ON v.id=m.material_version_id
+ WHERE m.recipe_version_id=p_version AND (m.measurement_unit_id IS NULL OR v.measurement_unit_id IS DISTINCT FROM m.measurement_unit_id OR v.unit IS DISTINCT FROM m.unit)
+ UNION ALL
+ SELECT 'unmapped_parameter_unit',p.id,'Numerieke parametereenheid niet expliciet gekoppeld'
+ FROM recipe_parameter p WHERE p.recipe_version_id=p_version AND p.data_type IN ('decimal','integer')
+ AND p.measurement_unit_id IS NULL
+ UNION ALL
+ SELECT 'missing_lot_rule',p_version,'Expliciete lotnorm ontbreekt'
+ WHERE NOT EXISTS (SELECT 1 FROM recipe_lot_rule WHERE recipe_version_id=p_version)
+ UNION ALL
+ SELECT 'unverified_linear_parameter',l.id,'Lineaire schaling vereist bewezen ratio-eenheid en gehele-waardebeleid'
+ FROM recipe_parameter_limit l JOIN recipe_parameter p ON p.id=l.parameter_id
+ LEFT JOIN measurement_unit u ON u.id=p.measurement_unit_id LEFT JOIN quantity_kind k ON k.id=u.quantity_kind_id
+ WHERE l.recipe_version_id=p_version AND l.scaling='linear' AND (k.value_semantics IS DISTINCT FROM 'ratio' OR p.data_type='integer')
+ UNION ALL
+ SELECT 'unverified_linear_material',m.id,'Lineaire materiaalschaling vereist bewezen ratio-eenheid'
+ FROM recipe_material_requirement m LEFT JOIN measurement_unit u ON u.id=m.measurement_unit_id LEFT JOIN quantity_kind k ON k.id=u.quantity_kind_id
+ WHERE m.recipe_version_id=p_version AND m.scaling='linear' AND k.value_semantics IS DISTINCT FROM 'ratio'
+ UNION ALL
+ SELECT 'unverified_reference_scaling',f.id,'Referentiegrootte voor lineaire schaling vereist ratio-eenheid'
+ FROM recipe_formula f LEFT JOIN measurement_unit u ON u.id=f.reference_unit_id LEFT JOIN quantity_kind k ON k.id=u.quantity_kind_id
+ WHERE f.recipe_version_id=p_version AND k.value_semantics IS DISTINCT FROM 'ratio'
+ AND (EXISTS (SELECT 1 FROM recipe_material_requirement m WHERE m.recipe_version_id=p_version AND m.scaling='linear')
+ OR EXISTS (SELECT 1 FROM recipe_parameter_limit l WHERE l.recipe_version_id=p_version AND l.scaling='linear'))
+ UNION ALL
+ SELECT 'complex_scaling_unproven',r.id,'Schaalregel '||r.code||' niet uitvoerbaar: '||x.why
+ FROM recipe_scaling_rule r CROSS JOIN LATERAL (SELECT recipe_scaling_rule_problem(p_version,r.id) AS why) x WHERE r.recipe_version_id=p_version AND x.why IS NOT NULL
+ UNION ALL
+ SELECT 'execution_option_invalid',o.id,'Uitvoeringskeuze '||o.code||': de parameter wordt berekend met een schaalregel'
+ FROM recipe_execution_option o WHERE o.recipe_version_id=p_version AND EXISTS (SELECT 1 FROM recipe_parameter_limit l JOIN recipe_scaling_binding b ON b.parameter_limit_id=l.id
+   WHERE l.recipe_version_id=p_version AND l.parameter_id=o.parameter_id AND l.category IN ('target','operating_tolerance','process_limit'))
+ UNION ALL
+ SELECT 'equipment_class_unverified',e.id,'Middelklasse vereist een expliciete cataloguskoppeling'
+ FROM recipe_equipment_requirement e WHERE e.recipe_version_id=p_version
+ AND e.equipment_class_id IS NULL
+ UNION ALL
+ SELECT 'equipment_capacity_unverified',e.id,'Capaciteit vereist een expliciete eigenschapsdefinitie met dezelfde cataloguseenheid'
+ FROM recipe_equipment_requirement e WHERE e.recipe_version_id=p_version
+ AND e.minimum_capacity IS NOT NULL AND e.capacity_property_definition_id IS NULL
+ UNION ALL
+ SELECT 'qualification_changed',p.id,'Kwalificatiebetekenis wijkt af van vastgelegde eis'
+ FROM recipe_personnel_requirement p LEFT JOIN qualification q ON q.code=p.qualification_code
+ WHERE p.recipe_version_id=p_version AND q.description IS DISTINCT FROM p.qualification_description
+ UNION ALL
+ SELECT 'unbound_required_phase',e.id,'Verplichte receptfase '||e.code||' is niet gekoppeld aan een processtap'
+ FROM recipe_procedural_element e WHERE e.recipe_version_id=p_version AND e.kind='phase' AND e.required
+ AND NOT EXISTS (SELECT 1 FROM recipe_step_binding b WHERE b.recipe_version_id=p_version AND b.procedural_element_id=e.id)
+ UNION ALL
+ SELECT 'unbound_required_parameter',p.id,'Verplichte parameter '||p.code||' is niet gekoppeld aan een invoerveld'||CASE WHEN p.data_type NOT IN ('decimal','integer') THEN ' (datatype '||p.data_type||' niet ondersteund)' ELSE '' END
+ FROM recipe_parameter p WHERE p.recipe_version_id=p_version AND p.required
+ AND NOT EXISTS (SELECT 1 FROM recipe_parameter_binding b WHERE b.recipe_version_id=p_version AND b.parameter_id=p.id)
+ UNION ALL
+ SELECT 'binding_step_repeated_unsupported',b.id,'Processtap '||b.processtap_code||' komt meerdere keren voor; afzonderlijke staptoepassingen zijn nog niet uitvoerbaar'
+ FROM recipe_step_binding b WHERE b.recipe_version_id=p_version
+ AND EXISTS (SELECT 1 FROM recipe_step_binding x WHERE x.recipe_version_id=b.recipe_version_id
+             AND x.processtap_id=b.processtap_id AND x.id<>b.id)
+ UNION ALL
+ SELECT 'binding_step_not_in_route',b.id,'Processtap '||b.processtap_code||' hoort niet (meer) bij de actieve productroute'
+ FROM recipe_step_binding b JOIN master_recipe_version v ON v.id=b.recipe_version_id JOIN master_recipe r ON r.id=v.master_recipe_id
+ WHERE b.recipe_version_id=p_version AND NOT EXISTS (SELECT 1 FROM route(r.product_id) x WHERE x.processtap_id=b.processtap_id)
+ UNION ALL
+ SELECT 'binding_step_changed',b.id,'Processtap '||b.processtap_code||' is gewijzigd sinds het koppelen; koppel opnieuw'
+ FROM recipe_step_binding b JOIN processtap s ON s.id=b.processtap_id
+ WHERE b.recipe_version_id=p_version AND ((s.code,s.naam) IS DISTINCT FROM (b.processtap_code,b.processtap_naam) OR (b.execution_level IS NOT NULL AND b.execution_level IS DISTINCT FROM s.niveau))
+ UNION ALL
+ SELECT 'binding_field_changed',b.id,'Invoerveld '||b.veld_code||' is gewijzigd of niet actief sinds het koppelen; koppel opnieuw'
+ FROM recipe_parameter_binding b JOIN veld f ON f.id=b.veld_id
+ WHERE b.recipe_version_id=p_version AND (NOT f.actief OR (f.processtap_id,f.code,f.naam,f.soort,f.eenheid,f.decimalen) IS DISTINCT FROM
+   (b.veld_processtap_id,b.veld_code,b.veld_naam,b.veld_soort,b.veld_eenheid,b.veld_decimalen))
+ UNION ALL
+ SELECT 'binding_parameter_inconsistent',b.id,'Parameter '||p.code||' past niet meer bij invoerveld '||b.veld_code||' (datatype, eenheid of processtap)'
+ FROM recipe_parameter_binding b JOIN recipe_parameter p ON p.id=b.parameter_id
+ LEFT JOIN recipe_step_binding sb ON sb.recipe_version_id=b.recipe_version_id AND sb.procedural_element_id=p.procedural_element_id
+ WHERE b.recipe_version_id=p_version AND (p.data_type NOT IN ('decimal','integer')
+   OR nullif(btrim(coalesce(p.unit,'')),'') IS DISTINCT FROM nullif(btrim(coalesce(b.veld_eenheid,'')),'')
+   OR (p.procedural_element_id IS NOT NULL AND sb.processtap_id IS DISTINCT FROM b.veld_processtap_id)
+   OR (p.procedural_element_id IS NULL AND NOT EXISTS (SELECT 1 FROM recipe_step_binding x WHERE x.recipe_version_id=b.recipe_version_id AND x.processtap_id=b.veld_processtap_id)))
+ UNION ALL
+ SELECT 'execution_option_invalid',o.id,'Uitvoeringskeuze '||o.code||': '||x.why
+ FROM recipe_execution_option o CROSS JOIN LATERAL (SELECT recipe_execution_option_problem(o.recipe_version_id,o.parameter_id,o.target_value,o.tolerance_lower,o.tolerance_upper,o.process_lower,o.process_upper) AS why) x
+ WHERE o.recipe_version_id=p_version AND x.why IS NOT NULL
+      UNION ALL
+      SELECT * FROM recipe_lot_contract_blockers(p_version)
+      WHERE EXISTS (SELECT 1 FROM recipe_lot_formation WHERE recipe_version_id=p_version)
+         OR EXISTS (SELECT 1 FROM recipe_lot_parameter_scale WHERE recipe_version_id=p_version)
+$function$;
+
+-- fabriek.recipe_review_snapshot(uuid)
+CREATE OR REPLACE FUNCTION fabriek.recipe_review_snapshot(p_version uuid)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
+ SELECT jsonb_build_object('header',to_jsonb(v)-'lifecycle_status',
+ 'recipe_procedural_element',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_procedural_element x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
+ 'recipe_dependency',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_dependency x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
+ 'recipe_parameter',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_parameter x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
+ 'recipe_parameter_limit',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_parameter_limit x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
+ 'recipe_formula',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_formula x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
+ 'recipe_material_requirement',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_material_requirement x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
+ 'recipe_equipment_requirement',COALESCE((SELECT jsonb_agg((CASE WHEN x.capacity_property_definition_id IS NULL THEN (CASE WHEN x.equipment_class_id IS NULL THEN to_jsonb(x)-'equipment_class_id' ELSE to_jsonb(x) END)-'capacity_property_definition_id' ELSE (CASE WHEN x.equipment_class_id IS NULL THEN to_jsonb(x)-'equipment_class_id' ELSE to_jsonb(x) END) END) ORDER BY x.id) FROM recipe_equipment_requirement x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
+ 'recipe_personnel_requirement',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_personnel_requirement x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
+ 'recipe_instruction',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_instruction x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
+ 'recipe_specification_link',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_specification_link x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
+ 'recipe_lot_rule',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_lot_rule x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
+ 'recipe_compatibility_rule',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_compatibility_rule x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
+ 'recipe_scaling_rule',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_scaling_rule x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
+ 'recipe_scaling_input',COALESCE((SELECT jsonb_agg(((CASE WHEN x.equipment_property_definition_id IS NULL THEN to_jsonb(x)-'equipment_property_definition_id' ELSE to_jsonb(x) END)-(CASE WHEN x.material_requirement_id IS NULL THEN ARRAY['material_requirement_id','material_property_kind'] ELSE ARRAY[]::text[] END)) ORDER BY x.id) FROM recipe_scaling_input x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
+ 'recipe_scaling_binding',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_scaling_binding x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
+ 'recipe_scaling_expression',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_scaling_expression x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
+ 'recipe_change_request',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_change_request x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
+ 'recipe_change_impact',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_change_impact x WHERE x.recipe_version_id=v.id),'[]'::jsonb)
+ ) || (CASE WHEN EXISTS (SELECT 1 FROM recipe_step_binding WHERE recipe_version_id=v.id) OR EXISTS (SELECT 1 FROM recipe_parameter_binding WHERE recipe_version_id=v.id)
+   THEN jsonb_build_object(
+ 'recipe_step_binding',COALESCE((SELECT jsonb_agg((CASE WHEN x.execution_level IS NULL THEN to_jsonb(x)-'execution_level' ELSE to_jsonb(x) END) ORDER BY x.id) FROM recipe_step_binding x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
+ 'recipe_parameter_binding',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_parameter_binding x WHERE x.recipe_version_id=v.id),'[]'::jsonb))
+   ELSE '{}'::jsonb END)
+ || (CASE WHEN EXISTS (SELECT 1 FROM recipe_instruction_adjustment WHERE recipe_version_id=v.id) OR EXISTS (SELECT 1 FROM recipe_execution_option WHERE recipe_version_id=v.id)
+   THEN jsonb_build_object(
+ 'recipe_instruction_adjustment',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_instruction_adjustment x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
+ 'recipe_execution_option',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_execution_option x WHERE x.recipe_version_id=v.id),'[]'::jsonb))
+   ELSE '{}'::jsonb END) || coalesce((SELECT jsonb_build_object('recipe_lot_formation',to_jsonb(f))
+                 FROM recipe_lot_formation f WHERE f.recipe_version_id=v.id),'{}'::jsonb)
+              || COALESCE((SELECT jsonb_build_object('recipe_lot_parameter_scale',jsonb_agg(to_jsonb(s) ORDER BY s.id))
+                 FROM recipe_lot_parameter_scale s WHERE s.recipe_version_id=v.id HAVING count(*)>0),'{}'::jsonb)
+         FROM master_recipe_version v WHERE v.id=p_version
+$function$;
+
+-- fabriek.recipe_save_step_binding(uuid,integer,uuid,uuid,uuid)
+CREATE OR REPLACE FUNCTION fabriek.recipe_save_step_binding(p_version uuid, p_expected integer, p_id uuid, p_procedural_element_id uuid, p_processtap_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
+DECLARE current_no integer; target uuid;
+BEGIN
+    current_no:=recipe_lock_draft(p_version,p_expected);
+    IF p_id IS NULL THEN
+        INSERT INTO recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam,execution_level)
+        VALUES(p_version,p_procedural_element_id,p_processtap_id,'-','-',(SELECT niveau FROM processtap WHERE id=p_processtap_id)) RETURNING id INTO target;
+    ELSE
+        UPDATE recipe_step_binding SET procedural_element_id=p_procedural_element_id,processtap_id=p_processtap_id,execution_level=CASE WHEN processtap_id IS DISTINCT FROM p_processtap_id THEN (SELECT niveau FROM processtap WHERE id=p_processtap_id) ELSE execution_level END
+         WHERE recipe_version_id=p_version AND id=p_id RETURNING id INTO target;
+        IF NOT FOUND THEN RAISE EXCEPTION 'Onbekende receptinhoud binnen deze versie' USING ERRCODE='23503'; END IF;
+    END IF;
+    UPDATE master_recipe_version SET change_no=current_no+1 WHERE id=p_version;
+    RETURN jsonb_build_object('id',target,'change_no',current_no+1);
+END $function$;
+
+-- fabriek.start_geplande_batch()
+CREATE OR REPLACE FUNCTION fabriek.start_geplande_batch()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
+DECLARE v_batch batch%ROWTYPE; v_revision uuid; v_step control_recipe_step%ROWTYPE; v_eerste uuid; v_eerste_snapshot uuid;
+BEGIN
+    IF NEW.batch_id IS NULL THEN RETURN NEW; END IF;
+    -- Een wachtend rijslot vernieuwt een vaste transactiesnapshot niet.
+    IF current_setting('transaction_isolation') <> 'read committed' THEN
+        RAISE EXCEPTION 'Batchregistratie vereist READ COMMITTED' USING ERRCODE='25001';
+    END IF;
+    SELECT * INTO v_batch FROM batch WHERE id=NEW.batch_id FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Onbekende batch'; END IF;
+    -- De baseline wijzigt onder batchslot. Net als bij MOC komt het job-orderslot vóór het CR-slot.
+    PERFORM 1 FROM job_order WHERE batch_id=NEW.batch_id FOR UPDATE;
+    PERFORM 1 FROM control_recipe WHERE batch_id=NEW.batch_id FOR SHARE;
+    v_revision:=control_recipe_current_revision(NEW.batch_id);
+
+    IF NEW.control_recipe_step_id IS NOT NULL OR NEW.procedural_element_id IS NOT NULL THEN
+        SELECT s.* INTO v_step FROM control_recipe_step s
+          JOIN control_recipe_revision r ON r.id=s.revision_id
+          JOIN control_recipe c ON c.id=r.control_recipe_id AND c.batch_id=NEW.batch_id
+          JOIN recipe_procedural_element p ON p.id=s.procedural_element_id AND p.recipe_version_id=r.recipe_version_id
+         WHERE s.id=NEW.control_recipe_step_id AND p.kind='phase';
+        IF NOT FOUND OR NEW.lot_id IS NOT NULL
+           OR v_step.procedural_element_id IS DISTINCT FROM NEW.procedural_element_id
+           OR v_step.processtap_id IS DISTINCT FROM NEW.processtap_id
+           OR v_step.execution_level IS DISTINCT FROM 'batch' THEN
+            RAISE EXCEPTION 'Ongeldige batchtoepassingsidentiteit' USING ERRCODE='23514';
+        END IF;
+        IF v_step.revision_id IS DISTINCT FROM v_revision THEN
+            RAISE EXCEPTION 'Control Recipe-revisie is ondertussen gewijzigd' USING ERRCODE='40001';
+        END IF;
+    ELSE
+        IF control_recipe_repeats_step(v_revision) THEN
+            RAISE EXCEPTION 'Herhaalde staptoepassingen zijn nog niet vrijgegeven' USING ERRCODE='55000';
+        END IF;
+        -- Een oude client mag dezelfde eenduidige toepassing vervolgen. Wisseling van
+        -- logische identiteit of terugval naar een route zonder exact bewijs is een conflict.
+        IF EXISTS (
+            SELECT 1 FROM stapregistratie a
+             WHERE a.batch_id=NEW.batch_id AND a.processtap_id=NEW.processtap_id
+               AND a.procedural_element_id IS NOT NULL
+               AND NOT EXISTS (SELECT 1 FROM control_recipe_step s WHERE s.revision_id=v_revision
+                   AND s.processtap_id=NEW.processtap_id AND s.execution_level='batch'
+                   AND s.procedural_element_id=a.procedural_element_id)
+        ) THEN
+            RAISE EXCEPTION 'Processtapcode past niet bij eerder vastgelegde batchtoepassing' USING ERRCODE='23514';
+        END IF;
+    END IF;
+
+    IF v_batch.status='gepland' THEN
+        IF NEW.control_recipe_step_id IS NOT NULL AND control_recipe_repeats_step(v_revision) THEN
+            SELECT x.control_recipe_step_id,x.processtap_id INTO v_eerste_snapshot,v_eerste
+              FROM control_recipe_occurrence_route(v_revision) x
+              JOIN control_recipe_step s ON s.id=x.control_recipe_step_id AND s.execution_level='batch'
+             ORDER BY x.plek LIMIT 1;
+        ELSE
+            v_eerste:=batch_route_eerste(NEW.batch_id);
+        END IF;
+        IF NEW.processtap_id IS DISTINCT FROM v_eerste OR
+           (v_eerste_snapshot IS NOT NULL AND v_eerste_snapshot IS DISTINCT FROM NEW.control_recipe_step_id) THEN
+            RAISE EXCEPTION 'Deze batch is gepland en nog niet gestart; begin met %',
+                (SELECT code FROM processtap WHERE id=v_eerste);
+        END IF;
+        UPDATE batch SET status='in_productie' WHERE id=NEW.batch_id;
+        IF NEW.control_recipe_step_id IS NOT NULL THEN
+            SELECT s.id INTO NEW.control_recipe_step_id
+              FROM control_recipe_step s
+             WHERE s.revision_id=control_recipe_current_revision(NEW.batch_id)
+               AND s.procedural_element_id=NEW.procedural_element_id
+               AND s.processtap_id=NEW.processtap_id AND s.execution_level='batch';
+            IF NOT FOUND THEN
+                RAISE EXCEPTION 'Batchtoepassing ontbreekt in de startbaseline' USING ERRCODE='23514';
+            END IF;
+        END IF;
+    ELSIF v_batch.status='vervallen' THEN
+        RAISE EXCEPTION 'Deze batch is vervallen en kan niet starten';
+    END IF;
+    UPDATE batch SET gestart_op=coalesce(gestart_op,NEW.gestart_op) WHERE id=NEW.batch_id AND gestart_op IS NULL;
+    RETURN NEW;
+END $function$;
+
+-- fabriek.werk_lotstatus_bij()
+CREATE OR REPLACE FUNCTION fabriek.werk_lotstatus_bij()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
+DECLARE
+    v_laatste uuid;
+BEGIN
+    IF NEW.lot_id IS NULL THEN RETURN NEW; END IF;
+    IF TG_OP = 'INSERT' AND NEW.herbewerking_start THEN
+        UPDATE lot SET status = 'in_productie' WHERE id = NEW.lot_id AND status = 'gereed';
+    ELSIF TG_OP = 'UPDATE' AND NEW.status = 'afgerond' AND OLD.status = 'open' THEN
+        v_laatste := lot_execution_last(NEW.lot_id);
+        -- Meet Kwaliteit in die stap, dan pas gereed na de vrijgave (beslis_keuring, sinds 0022).
+        IF NEW.processtap_id = v_laatste AND NOT stap_meet_kwaliteit(NEW.processtap_id) THEN
+            UPDATE lot SET status = 'gereed' WHERE id = NEW.lot_id;
+        END IF;
+    END IF;
+    RETURN NEW;
+END $function$;
+
+-- fabriek.werkvoorraad(text)
+CREATE OR REPLACE FUNCTION fabriek.werkvoorraad(p_stapcode text)
+ RETURNS TABLE(soort text, nummer text, sinds timestamp with time zone)
+ LANGUAGE plpgsql
+ STABLE
+ SET search_path TO 'pg_catalog', 'fabriek', 'public', 'pg_temp'
+AS $function$
+DECLARE
+    v_stap    processtap%ROWTYPE;
+BEGIN
+    SELECT * INTO v_stap FROM processtap WHERE code = p_stapcode AND actief;
+    IF NOT FOUND THEN RETURN; END IF;
+
+    -- De vorige stap hangt af van de route van het product (D55).
+    IF v_stap.is_lot_stap THEN
+        -- Batches die alle batchstappen van hun route afrondden en in productie zijn.
+        RETURN QUERY
+        SELECT 'batch', b.batchnummer,
+               (SELECT max(r.afgerond_op) FROM stapregistratie r WHERE r.batch_id = b.id)
+          FROM batch b
+         WHERE b.status = 'in_productie' AND batch_klaar_voor_lot(b.id) AND NOT batch_has_control_recipe(b.id)
+         ORDER BY 3;
+    ELSIF v_stap.niveau = 'batch' THEN
+        -- Volgende stap volgens de route (met herbewerkingen meegerekend, sinds 0021), plus de batches
+        -- met een herbewerking naar deze stap die nog niet gestart is.
+        RETURN QUERY
+        SELECT x.soort, x.nummer, x.sinds FROM (
+            SELECT 'batch'::text AS soort, b.batchnummer AS nummer,
+                   coalesce((SELECT max(r.afgerond_op) FROM stapregistratie r
+                              WHERE r.batch_id = b.id AND r.processtap_id = v.vorige),
+                            CASE WHEN b.status = 'gepland' THEN greatest(b.aangemaakt_op, b.geplande_dag::timestamptz) ELSE b.aangemaakt_op END) AS sinds
+              FROM batch b
+              CROSS JOIN LATERAL (SELECT batch_route_vorige(b.id, v_stap.id) AS vorige) v
+             WHERE b.status IN ('in_productie', 'gepland')
+               AND (b.status = 'in_productie' OR (v.vorige IS NULL AND b.geplande_dag <= current_date))
+               -- 0169 (D120/D122): een batch onder werkvrijgave staat pas klaar als hij geldig is vrijgegeven.
+               AND (b.status <> 'gepland' OR work_release_startable(b.id))
+               AND batch_in_route(b.id, v_stap.id)
+               AND NOT EXISTS (SELECT 1 FROM herbewerking h WHERE h.batch_id = b.id AND h.status = 'open')
+               AND NOT EXISTS (SELECT 1 FROM keuring k JOIN stapregistratie r ON r.id = k.stapregistratie_id
+                                WHERE r.batch_id = b.id AND k.status = 'open')   -- wacht op Kwaliteit (sinds 0022)
+               AND NOT EXISTS (SELECT 1 FROM stapregistratie r WHERE r.batch_id = b.id AND r.processtap_id = v_stap.id AND r.status = 'open')
+               AND NOT batch_stap_gedaan(b.id, v_stap.id)
+               AND (v.vorige IS NULL OR batch_stap_gedaan(b.id, v.vorige))
+            UNION ALL
+            SELECT 'batch', b.batchnummer, h.aangemaakt_op
+              FROM herbewerking h JOIN batch b ON b.id = h.batch_id
+             WHERE h.status = 'open' AND h.processtap_id = v_stap.id AND b.status = 'in_productie'
+               AND NOT EXISTS (SELECT 1 FROM stapregistratie r WHERE r.batch_id = b.id AND r.status = 'open')
+        ) x
+         ORDER BY 3;
+    ELSE
+        -- Lotstap na de lot-stap: vorige stap (laatste poging) afgerond en
+        -- deze stap sindsdien nog niet gestart.
+        -- Plus lots met een herbewerking naar deze stap die nog niet gestart is (sinds 0021).
+        RETURN QUERY
+        SELECT x.soort, x.nummer, x.sinds FROM (
+            SELECT 'lot'::text AS soort, l.lotnummer AS nummer, vr.afgerond_op AS sinds
+              FROM lot l
+              CROSS JOIN LATERAL (SELECT lot_execution_previous(l.id, v_stap.id) AS vorige) v
+              JOIN LATERAL (SELECT r.* FROM stapregistratie r WHERE r.lot_id = l.id AND r.processtap_id = v.vorige
+                             ORDER BY r.poging DESC LIMIT 1) vr ON vr.status = 'afgerond'
+                     AND NOT EXISTS (SELECT 1 FROM keuring k WHERE k.stapregistratie_id = vr.id AND k.status <> 'vrijgegeven')
+              LEFT JOIN LATERAL (SELECT r.* FROM stapregistratie r WHERE r.lot_id = l.id AND r.processtap_id = v_stap.id
+                                  ORDER BY r.poging DESC LIMIT 1) dr ON true
+             WHERE l.status = 'in_productie'
+               AND NOT EXISTS (SELECT 1 FROM herbewerking h WHERE h.lot_id = l.id AND h.status = 'open')
+               AND (dr.id IS NULL OR dr.gestart_op < vr.afgerond_op)
+            UNION ALL
+            SELECT 'lot', l.lotnummer, h.aangemaakt_op
+              FROM herbewerking h JOIN lot l ON l.id = h.lot_id
+             WHERE h.status = 'open' AND h.processtap_id = v_stap.id AND l.status IN ('in_productie', 'gereed')
+               AND NOT EXISTS (SELECT 1 FROM stapregistratie r WHERE r.lot_id = l.id AND r.status = 'open')
+        ) x
+         ORDER BY 3;
+    END IF;
+END $function$;
+
+-- fabriek.work_release_confirmed(uuid,uuid[],uuid[],boolean,text,timestamp with time zone,text)
+CREATE OR REPLACE FUNCTION fabriek.work_release_confirmed(p_request uuid, p_jobs uuid[], p_expected uuid[], p_rush boolean, p_reason text, p_valid_until timestamp with time zone, p_password text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
+DECLARE actor uuid; auth text; prev work_release_request%ROWTYPE; jid uuid; b text[]; ok uuid[]:='{}';
+    j job_order%ROWTYPE; w work_request%ROWTYPE; o production_order%ROWTYPE; bid uuid; num text; n integer; did uuid; dno integer;
+    items jsonb:='[]';
+BEGIN
+    actor:=execution_transaction_actor();
+    IF p_request IS NULL OR p_rush IS NULL THEN RAISE EXCEPTION 'Verzoek-ID en spoedkeuze vereist' USING ERRCODE='22023'; END IF;
+    IF p_jobs IS NULL OR cardinality(p_jobs) NOT BETWEEN 1 AND 100 OR cardinality(p_jobs)<>(SELECT count(DISTINCT x) FROM unnest(p_jobs) x)
+       OR p_expected IS NULL OR NOT (p_expected <@ p_jobs) THEN
+        RAISE EXCEPTION 'Kies 1 tot 100 verschillende job orders en de verwachte vrij te geven set' USING ERRCODE='22023';
+    END IF;
+    -- Herhaald verzoek: dezelfde persoon en selectie, opnieuw bevestigd; geen nieuwe uitgifte.
+    SELECT * INTO prev FROM work_release_request WHERE id=p_request;
+    IF FOUND THEN
+        IF prev.requested_by<>actor OR NOT (prev.job_order_ids @> p_jobs AND prev.job_order_ids <@ p_jobs) THEN
+            RAISE EXCEPTION 'Verzoek-ID hoort bij een ander vrijgaveverzoek' USING ERRCODE='23505';
+        END IF;
+        auth:=work_release_authenticate(actor,p_password);
+        IF auth<>'ok' THEN RETURN jsonb_build_object('status',auth); END IF;
+        SELECT jsonb_agg(jsonb_build_object('job_order_id',i.job_order_id,'outcome',i.outcome,'blockers',to_jsonb(i.blockers),
+                 'batchnummer',(SELECT batchnummer FROM batch x JOIN job_dispatch d ON d.batch_id=x.id WHERE d.id=i.dispatch_id))
+                 ORDER BY i.job_order_id) INTO items
+          FROM work_release_request_item i WHERE i.request_id=p_request;
+        RETURN jsonb_build_object('status','replayed','items',items);
+    END IF;
+    IF p_rush AND btrim(coalesce(p_reason,''))='' THEN
+        RAISE EXCEPTION 'Spoedvrijgave vereist een reden' USING ERRCODE='23514';
+    END IF;
+    IF p_valid_until IS NOT NULL AND (NOT isfinite(p_valid_until) OR p_valid_until<=clock_timestamp()) THEN
+        RAISE EXCEPTION 'Geldig tot moet in de toekomst liggen' USING ERRCODE='22023';
+    END IF;
+    -- Vaste lockvolgorde: orders, work requests, job orders (oplopend ID).
+    PERFORM 1 FROM production_order WHERE id IN (SELECT w2.production_order_id FROM job_order j2 JOIN work_request w2 ON w2.id=j2.work_request_id WHERE j2.id=ANY(p_jobs)) ORDER BY id FOR UPDATE;
+    PERFORM 1 FROM work_request WHERE id IN (SELECT work_request_id FROM job_order WHERE id=ANY(p_jobs)) ORDER BY id FOR UPDATE;
+    -- Ook bij hervrijgave komt de bestaande batch vóór de job order.
+    PERFORM 1 FROM batch WHERE id IN (SELECT batch_id FROM job_order WHERE id=ANY(p_jobs)) ORDER BY id FOR UPDATE;
+    PERFORM 1 FROM job_order WHERE id=ANY(p_jobs) ORDER BY id FOR UPDATE;
+    IF NOT EXISTS (SELECT 1 FROM unnest(p_jobs) x JOIN job_order j2 ON j2.id=x JOIN work_request w2 ON w2.id=j2.work_request_id
+                     JOIN production_order o2 ON o2.id=w2.production_order_id
+                    WHERE authorization_permits(actor,'dispatch.release',planning_area_code(w2.hierarchy_id),o2.product_id,NULL)) THEN
+        RAISE EXCEPTION 'Geen actuele werkvrijgavebevoegdheid' USING ERRCODE='42501';
+    END IF;
+    FOREACH jid IN ARRAY p_jobs LOOP
+        IF cardinality(work_release_blockers(jid,actor))=0 THEN ok:=ok||jid; END IF;
+    END LOOP;
+    IF NOT (ok @> p_expected AND ok <@ p_expected) THEN
+        RAISE EXCEPTION 'Uitkomst wijkt af van de controle; controleer de selectie opnieuw' USING ERRCODE='40001';
+    END IF;
+    auth:=work_release_authenticate(actor,p_password);
+    IF auth<>'ok' THEN RETURN jsonb_build_object('status',auth); END IF;
+    INSERT INTO work_release_request(id,requested_by,rush,reason,valid_until,job_order_ids)
+    VALUES (p_request,actor,p_rush,nullif(btrim(p_reason),''),p_valid_until,p_jobs);
+    FOREACH jid IN ARRAY p_jobs LOOP
+        b:=work_release_blockers(jid,actor);
+        IF cardinality(b)>0 THEN
+            INSERT INTO work_release_request_item(request_id,job_order_id,outcome,blockers) VALUES (p_request,jid,'blocked',b);
+            items:=items||jsonb_build_object('job_order_id',jid,'outcome','blocked','blockers',to_jsonb(b));
+            CONTINUE;
+        END IF;
+        SELECT * INTO j FROM job_order WHERE id=jid;
+        SELECT * INTO w FROM work_request WHERE id=j.work_request_id;
+        SELECT * INTO o FROM production_order WHERE id=w.production_order_id;
+        IF j.batch_id IS NULL THEN
+            num:=work_release_next_batchnumber();
+            INSERT INTO batch(batchnummer,bron,status,geplande_dag,product_id,opmerking,gepland_door)
+            VALUES (num,'planner','gepland',(j.planned_start AT TIME ZONE fabriekstijdzone())::date,o.product_id,'Werkvrijgave '||j.code,actor)
+            RETURNING id INTO bid;
+        ELSE
+            bid:=j.batch_id;
+            SELECT batchnummer INTO num FROM batch WHERE id=bid;
+            UPDATE batch SET geplande_dag=(j.planned_start AT TIME ZONE fabriekstijdzone())::date
+             WHERE id=bid AND geplande_dag IS DISTINCT FROM (j.planned_start AT TIME ZONE fabriekstijdzone())::date;
+        END IF;
+        UPDATE job_order SET status='dispatched',batch_id=bid,change_no=j.change_no+1 WHERE id=jid RETURNING change_no INTO n;
+        INSERT INTO job_order_status_history(job_order_id,change_no,from_status,to_status,changed_by,reason)
+        VALUES (jid,n,'planned','dispatched',actor,nullif(btrim(p_reason),''));
+        SELECT coalesce(max(dispatch_no),0)+1 INTO dno FROM job_dispatch WHERE job_order_id=jid;
+        INSERT INTO job_dispatch(job_order_id,dispatch_no,request_id,batch_id,released_by,valid_until,rush,reason,job_change_no,
+            recipe_release_id,planned_quantity,measurement_unit_id,planned_start,planned_end)
+        VALUES (jid,dno,p_request,bid,actor,p_valid_until,p_rush,nullif(btrim(p_reason),''),n,
+            j.recipe_release_id,j.planned_quantity,j.measurement_unit_id,j.planned_start,j.planned_end) RETURNING id INTO did;
+        -- 0175: vrijgavebaseline van de Control Recipe in dezelfde transactie (D124/C1).
+        PERFORM control_recipe_derive(jid,did,actor);
+        INSERT INTO work_release_request_item(request_id,job_order_id,outcome,dispatch_id) VALUES (p_request,jid,'released',did);
+        items:=items||jsonb_build_object('job_order_id',jid,'outcome','released','blockers','[]'::jsonb,'batchnummer',num);
+    END LOOP;
+    RETURN jsonb_build_object('status','completed','items',items);
+END $function$;
+
+-- fabriek.work_release_revoke_lock(uuid,integer)
+CREATE OR REPLACE FUNCTION fabriek.work_release_revoke_lock(p_job uuid, p_expected integer)
+ RETURNS fabriek.job_order
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
+DECLARE j job_order%ROWTYPE; w work_request%ROWTYPE; o production_order%ROWTYPE; actor uuid;
+BEGIN
+    actor:=execution_transaction_actor();
+    SELECT w2.* INTO w FROM job_order j2 JOIN work_request w2 ON w2.id=j2.work_request_id WHERE j2.id=p_job;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Onbekende job order' USING ERRCODE='23503'; END IF;
+    SELECT * INTO o FROM production_order WHERE id=w.production_order_id FOR UPDATE;
+    PERFORM 1 FROM work_request WHERE id=w.id FOR UPDATE;
+    -- Work request en productieorder beschermen de batchkoppeling bij werkvrijgave.
+    PERFORM 1 FROM batch WHERE id=(SELECT batch_id FROM job_order WHERE id=p_job) FOR UPDATE;
+    SELECT * INTO j FROM job_order WHERE id=p_job FOR UPDATE;
+    IF authorization_permits(actor,'dispatch.revoke',planning_area_code(w.hierarchy_id),o.product_id,NULL) IS NOT TRUE THEN
+        RAISE EXCEPTION 'Geen actuele intrekkingsbevoegdheid' USING ERRCODE='42501';
+    END IF;
+    IF j.change_no IS DISTINCT FROM p_expected THEN
+        RAISE EXCEPTION 'Job order is intussen gewijzigd' USING ERRCODE='40001';
+    END IF;
+    IF j.status IN ('in_execution','completed') THEN
+        RAISE EXCEPTION 'Gestart werk loopt via de gecontroleerde uitvoeringsprocessen, niet via intrekking' USING ERRCODE='55000';
+    END IF;
+    RETURN j;
+END $function$;
+
+-- fabriek.work_request_form_lot(uuid,uuid,text,text,text,uuid,uuid,uuid)
+CREATE OR REPLACE FUNCTION fabriek.work_request_form_lot(p_lot uuid, p_wr uuid, p_lotnummer text, p_reason text, p_password text, p_pc uuid, p_operator uuid, p_registratie uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'fabriek', 'public', 'pg_temp'
+AS $function$
+DECLARE actor uuid; w work_request%ROWTYPE; o production_order%ROWTYPE; pv jsonb; ids uuid[]; n integer; reason text:=nullif(btrim(p_reason),'');
+    approval boolean; approver uuid; auth text; lotstap processtap%ROWTYPE; wn integer; vers uuid[]; batch_composition jsonb;
+BEGIN
+    actor:=execution_transaction_actor();
+    IF current_setting('transaction_isolation') <> 'read committed' THEN
+        RAISE EXCEPTION 'Lotvorming vereist READ COMMITTED' USING ERRCODE='25001';
+    END IF;
+    IF p_lot IS NULL OR p_wr IS NULL OR p_lotnummer IS NULL OR p_registratie IS NULL THEN
+        RAISE EXCEPTION 'Verzoek-ID, work request, lotnummer en registratie vereist' USING ERRCODE='22023';
+    END IF;
+    SELECT * INTO w FROM work_request WHERE id=p_wr FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Onbekend work request' USING ERRCODE='23503'; END IF;
+    SELECT * INTO o FROM production_order WHERE id=w.production_order_id;
+    IF authorization_permits(actor,'execution.lot.create',planning_area_code(w.hierarchy_id),o.product_id,NULL) IS NOT TRUE THEN
+        RAISE EXCEPTION 'Geen actuele bevoegdheid om dit lot te vormen' USING ERRCODE='42501';
+    END IF;
+    -- Same lock order as work release, completion and rework: batch before job.
+    IF EXISTS (SELECT 1 FROM lot_contract_snapshot x WHERE x.lot_id=p_lot OR x.work_request_id=w.id)
+       OR EXISTS (SELECT 1 FROM work_request_lot_activation a WHERE a.work_request_id=w.id) THEN
+        RAISE EXCEPTION 'Bevroren lotcontract vereist de exacte vormingsaanvraag' USING ERRCODE='55000';
+    END IF;
+    IF EXISTS (SELECT 1 FROM lot_control_recipe x WHERE x.lot_id=p_lot) THEN
+        IF NOT EXISTS (SELECT 1 FROM lot_control_recipe x JOIN lot l ON l.id=x.lot_id
+                        JOIN stapregistratie r ON r.lot_id=l.id AND r.id=p_registratie AND r.poging=1
+                        JOIN processtap s ON s.id=r.processtap_id AND s.is_lot_stap
+                        WHERE x.lot_id=p_lot AND x.work_request_id=p_wr AND l.lotnummer=p_lotnummer) THEN
+            RAISE EXCEPTION 'Verzoek-ID hoort bij een ander lot of een andere lotregistratie' USING ERRCODE='23505';
+        END IF;
+        RETURN jsonb_build_object('status','replayed','lot_id',p_lot);
+    END IF;
+    PERFORM 1 FROM batch WHERE id IN (SELECT batch_id FROM job_order WHERE work_request_id=w.id) ORDER BY id FOR UPDATE;
+    PERFORM 1 FROM job_order WHERE work_request_id=w.id ORDER BY id FOR UPDATE;
+    IF EXISTS (
+        SELECT 1 FROM recipe_release r WHERE r.id=w.norm_recipe_release_id AND (
+            EXISTS (SELECT 1 FROM recipe_lot_formation f WHERE f.recipe_version_id=r.recipe_version_id)
+            OR EXISTS (SELECT 1 FROM recipe_lot_parameter_scale s WHERE s.recipe_version_id=r.recipe_version_id)
+        )
+    ) THEN
+        RAISE EXCEPTION 'Vrijgegeven lotcontract vereist de exacte vormingsaanvraag' USING ERRCODE='55000';
+    END IF;
+    pv:=work_request_lot_preview(w.id);
+    IF jsonb_array_length(pv->'blockers')>0 THEN
+        RAISE EXCEPTION 'Lot kan nog niet worden gevormd: %', CASE pv->'blockers'->>0
+            WHEN 'not_open' THEN 'het work request is al gevormd of geannuleerd'
+            WHEN 'job_orders_open' THEN 'er lopen nog job orders; voltooi of annuleer ze eerst'
+            WHEN 'no_completed_batch' THEN 'er is geen voltooide batch'
+            ELSE 'een voltooide batch is nog niet klaar voor een lot' END USING ERRCODE='55000';
+    END IF;
+    SELECT array_agg(e.batch_id ORDER BY e.sequence_no),array_agg(DISTINCT e.recipe_version_id),
+           jsonb_agg(jsonb_build_object('batchnummer',e.batch_number,'job_order_code',e.job_code,'control_recipe_code',e.control_code,
+               'revision',e.revision,'master_recipe_version_id',e.recipe_version_id,'control_recipe_revision_id',e.revision_id,
+               'recipe_release_id',e.recipe_release_id) ORDER BY e.sequence_no)
+      INTO ids,vers,batch_composition
+      FROM work_request_lot_batch_evidence(w.id) e WHERE e.ready;
+    -- Gemengde revisies alleen als niet expliciet incompatibel (in elke richting).
+    IF EXISTS (SELECT 1 FROM recipe_compatibility_rule c WHERE c.recipe_version_id=ANY(vers) AND c.other_recipe_version_id=ANY(vers)) THEN
+        RAISE EXCEPTION 'Receptrevisies in dit lot zijn expliciet incompatibel' USING ERRCODE='23514';
+    END IF;
+    n:=cardinality(ids);
+    approval:=(pv->>'approval_required')::boolean;
+    IF n<>w.nominal_batch_count THEN
+        IF reason IS NULL OR char_length(reason) NOT BETWEEN 3 AND 2000 THEN
+            RAISE EXCEPTION 'Het lot heeft % batches in plaats van %; geef een reden', n, w.nominal_batch_count USING ERRCODE='22023';
+        END IF;
+        IF approval THEN
+            IF authorization_permits(actor,'execution.correct',planning_area_code(w.hierarchy_id),o.product_id,NULL) IS NOT TRUE THEN
+                RAISE EXCEPTION 'Het recept eist goedkeuring van een afwijkend aantal; laat de ploegleider het lot vormen' USING ERRCODE='42501';
+            END IF;
+            auth:=work_release_authenticate(actor,p_password);
+            IF auth<>'ok' THEN RETURN jsonb_build_object('status',auth); END IF;
+            approver:=actor;
+        END IF;
+    ELSE
+        reason:=NULL;
+    END IF;
+    SELECT * INTO lotstap FROM processtap WHERE is_lot_stap AND actief;
+    INSERT INTO lot(id,lotnummer) VALUES (p_lot,p_lotnummer);
+    UPDATE batch SET status='in_lot',lot_id=p_lot WHERE id=ANY(ids);
+    INSERT INTO lot_control_recipe(lot_id,work_request_id,nominal_batch_count,actual_batch_count,deviation_reason,approval_required,approved_by,
+        composition,lot_route,formed_by)
+    VALUES (p_lot,w.id,w.nominal_batch_count,n,reason,approval,approver,
+        batch_composition,
+        coalesce((SELECT jsonb_agg(s.code ORDER BY r.plek) FROM route(o.product_id) r JOIN processtap s ON s.id=r.processtap_id WHERE s.niveau='lot'),'[]'::jsonb),
+        actor);
+    PERFORM set_config('fabriek.work_request_lot','on',true);
+    UPDATE work_request SET status='lot_formed',lot_id=p_lot,change_no=change_no+1 WHERE id=w.id RETURNING change_no INTO wn;
+    PERFORM set_config('fabriek.work_request_lot','',true);
+    INSERT INTO work_request_status_history(work_request_id,change_no,from_status,to_status,changed_by,reason)
+    VALUES (w.id,wn,'planned','lot_formed',actor,reason);
+    PERFORM set_config('fabriek.maak_lot','aan',true);
+    INSERT INTO stapregistratie(id,processtap_id,lot_id,poging,pc_id,operator_id) VALUES (p_registratie,lotstap.id,p_lot,1,p_pc,p_operator);
+    PERFORM set_config('fabriek.maak_lot','uit',true);
+    RETURN jsonb_build_object('status','formed','lot_id',p_lot,'batch_count',n,'deviation',reason IS NOT NULL);
+END $function$;
+
+-- fabriek.work_request_guard()
+CREATE OR REPLACE FUNCTION fabriek.work_request_guard()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
+DECLARE o production_order%ROWTYPE; ctx record; norm integer;
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        RAISE EXCEPTION 'Work request wordt niet verwijderd; annuleer met reden' USING ERRCODE='55000';
+    END IF;
+    IF TG_OP = 'INSERT' THEN
+        IF NEW.code IS NOT NULL THEN
+            RAISE EXCEPTION 'Requestcode wordt door de database uitgegeven' USING ERRCODE='22023';
+        END IF;
+        IF NEW.status <> 'planned' OR NEW.change_no <> 0 OR NEW.lot_id IS NOT NULL THEN
+            RAISE EXCEPTION 'Nieuwe work request start als gepland zonder lot' USING ERRCODE='22023';
+        END IF;
+        SELECT * INTO o FROM production_order WHERE id = NEW.production_order_id FOR SHARE;
+        IF NOT FOUND THEN RAISE EXCEPTION 'Onbekende productieorder' USING ERRCODE='23503'; END IF;
+        IF o.status <> 'released' THEN
+            RAISE EXCEPTION 'Work requests alleen bij een voor planning vrijgegeven order' USING ERRCODE='55000';
+        END IF;
+        ctx := planning_release_context(NEW.norm_recipe_release_id);
+        IF EXISTS (SELECT 1 FROM recipe_release_withdrawal WHERE release_id = NEW.norm_recipe_release_id) THEN
+            RAISE EXCEPTION 'Lotnorm van een ingetrokken receptvrijgave' USING ERRCODE='23514';
+        END IF;
+        IF ctx.product_id IS DISTINCT FROM o.product_id THEN
+            RAISE EXCEPTION 'Lotnorm hoort bij een recept van een ander product' USING ERRCODE='23514';
+        END IF;
+        SELECT nominal_batch_count INTO norm FROM recipe_lot_rule WHERE recipe_version_id = ctx.recipe_version_id;
+        IF norm IS NULL OR norm <> NEW.nominal_batch_count THEN
+            RAISE EXCEPTION 'Lotnorm moet exact de lotregel van de gekozen receptrevisie zijn' USING ERRCODE='23514';
+        END IF;
+        NEW.code := planning_issue_code('WR', NEW.created_at);
+        RETURN NEW;
+    END IF;
+    IF (NEW.id, NEW.code, NEW.production_order_id, NEW.hierarchy_id, NEW.hierarchy_level, NEW.norm_recipe_release_id,
+        NEW.nominal_batch_count, NEW.created_at, NEW.created_by)
+       IS DISTINCT FROM (OLD.id, OLD.code, OLD.production_order_id, OLD.hierarchy_id, OLD.hierarchy_level,
+        OLD.norm_recipe_release_id, OLD.nominal_batch_count, OLD.created_at, OLD.created_by) THEN
+        RAISE EXCEPTION 'Identiteit, order, gebied en lotnorm van een work request liggen vast' USING ERRCODE='55000';
+    END IF;
+    IF NEW.change_no <> OLD.change_no + 1 THEN
+        RAISE EXCEPTION 'Verouderde of ongeldige wijzigingsteller' USING ERRCODE='40001';
+    END IF;
+    IF OLD.status <> 'planned' THEN
+        RAISE EXCEPTION 'Gevormd of geannuleerd work request is onveranderlijk' USING ERRCODE='55000';
+    END IF;
+    IF NEW.status <> OLD.status AND NOT (OLD.status, NEW.status) IN (('planned','lot_formed'),('planned','cancelled')) THEN
+        RAISE EXCEPTION 'Ongeldige statusovergang work request' USING ERRCODE='22023';
+    END IF;
+    IF NEW.status = 'cancelled' AND EXISTS (SELECT 1 FROM job_order WHERE work_request_id = NEW.id AND status <> 'cancelled') THEN
+        RAISE EXCEPTION 'Annuleer eerst de job orders van dit work request' USING ERRCODE='55000';
+    END IF;
+    IF NEW.status = 'lot_formed' AND coalesce(current_setting('fabriek.work_request_lot',true),'') <> 'on' THEN
+        RAISE EXCEPTION 'Een lot uit een work request ontstaat alleen in de lotstap' USING ERRCODE='55000';
+    END IF;
+    RETURN NEW;
+END $function$;
+
+-- 0242 (#157): startblokkades eerder vangen. Een receptrevisie zonder enige batchtoepassing of met een
+-- koppeling zonder uitvoeringsniveau kan niet meer worden vrijgegeven, zodat de operator zo'n fout niet
+-- als eerste ontdekt bij de start. Volledige functie (D145).
+SET search_path = fabriek, public;
+
+CREATE OR REPLACE FUNCTION fabriek.recipe_release_blockers(p_version uuid)
+ RETURNS TABLE(code text, record_id uuid, detail text)
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
+ SELECT 'missing_version'::text,p_version,'Onbekende receptversie'::text
+ WHERE NOT EXISTS (SELECT 1 FROM master_recipe_version WHERE id=p_version)
+ UNION ALL
+ SELECT 'missing_moc',p_version,'MOC-dossier ontbreekt'
+ WHERE NOT EXISTS (SELECT 1 FROM recipe_change_request WHERE recipe_version_id=p_version)
+ UNION ALL
+ SELECT 'missing_root',p_version,'Procedure-root ontbreekt'
+ WHERE NOT EXISTS (SELECT 1 FROM recipe_procedural_element WHERE recipe_version_id=p_version AND kind='procedure')
+ UNION ALL
+ SELECT 'empty_procedure_branch',x.id,'Procedure-element heeft geen onderliggend element'
+ FROM recipe_procedural_element x
+ WHERE x.recipe_version_id=p_version AND x.kind<>'phase'
+ AND NOT EXISTS (SELECT 1 FROM recipe_procedural_element c WHERE c.recipe_version_id=p_version AND c.parent_id=x.id)
+ UNION ALL
+ SELECT 'missing_formula',p_version,'Referentieformule ontbreekt'
+ WHERE NOT EXISTS (SELECT 1 FROM recipe_formula WHERE recipe_version_id=p_version)
+ UNION ALL
+ SELECT 'unmapped_formula_unit',f.id,'Referentie-eenheid niet expliciet gekoppeld'
+ FROM recipe_formula f WHERE f.recipe_version_id=p_version AND f.reference_unit_id IS NULL
+ UNION ALL
+ SELECT 'unmapped_material_unit',m.id,'Materiaaleenheid niet expliciet gekoppeld'
+ FROM recipe_material_requirement m JOIN material_definition_version v ON v.id=m.material_version_id
+ WHERE m.recipe_version_id=p_version AND (m.measurement_unit_id IS NULL OR v.measurement_unit_id IS DISTINCT FROM m.measurement_unit_id OR v.unit IS DISTINCT FROM m.unit)
+ UNION ALL
+ SELECT 'unmapped_parameter_unit',p.id,'Numerieke parametereenheid niet expliciet gekoppeld'
+ FROM recipe_parameter p WHERE p.recipe_version_id=p_version AND p.data_type IN ('decimal','integer')
+ AND p.measurement_unit_id IS NULL
+ UNION ALL
+ SELECT 'missing_lot_rule',p_version,'Expliciete lotnorm ontbreekt'
+ WHERE NOT EXISTS (SELECT 1 FROM recipe_lot_rule WHERE recipe_version_id=p_version)
+ UNION ALL
+ SELECT 'unverified_linear_parameter',l.id,'Lineaire schaling vereist bewezen ratio-eenheid en gehele-waardebeleid'
+ FROM recipe_parameter_limit l JOIN recipe_parameter p ON p.id=l.parameter_id
+ LEFT JOIN measurement_unit u ON u.id=p.measurement_unit_id LEFT JOIN quantity_kind k ON k.id=u.quantity_kind_id
+ WHERE l.recipe_version_id=p_version AND l.scaling='linear' AND (k.value_semantics IS DISTINCT FROM 'ratio' OR p.data_type='integer')
+ UNION ALL
+ SELECT 'unverified_linear_material',m.id,'Lineaire materiaalschaling vereist bewezen ratio-eenheid'
+ FROM recipe_material_requirement m LEFT JOIN measurement_unit u ON u.id=m.measurement_unit_id LEFT JOIN quantity_kind k ON k.id=u.quantity_kind_id
+ WHERE m.recipe_version_id=p_version AND m.scaling='linear' AND k.value_semantics IS DISTINCT FROM 'ratio'
+ UNION ALL
+ SELECT 'unverified_reference_scaling',f.id,'Referentiegrootte voor lineaire schaling vereist ratio-eenheid'
+ FROM recipe_formula f LEFT JOIN measurement_unit u ON u.id=f.reference_unit_id LEFT JOIN quantity_kind k ON k.id=u.quantity_kind_id
+ WHERE f.recipe_version_id=p_version AND k.value_semantics IS DISTINCT FROM 'ratio'
+ AND (EXISTS (SELECT 1 FROM recipe_material_requirement m WHERE m.recipe_version_id=p_version AND m.scaling='linear')
+ OR EXISTS (SELECT 1 FROM recipe_parameter_limit l WHERE l.recipe_version_id=p_version AND l.scaling='linear'))
+ UNION ALL
+ SELECT 'complex_scaling_unproven',r.id,'Schaalregel '||r.code||' niet uitvoerbaar: '||x.why
+ FROM recipe_scaling_rule r CROSS JOIN LATERAL (SELECT recipe_scaling_rule_problem(p_version,r.id) AS why) x WHERE r.recipe_version_id=p_version AND x.why IS NOT NULL
+ UNION ALL
+ SELECT 'execution_option_invalid',o.id,'Uitvoeringskeuze '||o.code||': de parameter wordt berekend met een schaalregel'
+ FROM recipe_execution_option o WHERE o.recipe_version_id=p_version AND EXISTS (SELECT 1 FROM recipe_parameter_limit l JOIN recipe_scaling_binding b ON b.parameter_limit_id=l.id
+   WHERE l.recipe_version_id=p_version AND l.parameter_id=o.parameter_id AND l.category IN ('target','operating_tolerance','process_limit'))
+ UNION ALL
+ SELECT 'equipment_class_unverified',e.id,'Middelklasse vereist een expliciete cataloguskoppeling'
+ FROM recipe_equipment_requirement e WHERE e.recipe_version_id=p_version
+ AND e.equipment_class_id IS NULL
+ UNION ALL
+ SELECT 'equipment_capacity_unverified',e.id,'Capaciteit vereist een expliciete eigenschapsdefinitie met dezelfde cataloguseenheid'
+ FROM recipe_equipment_requirement e WHERE e.recipe_version_id=p_version
+ AND e.minimum_capacity IS NOT NULL AND e.capacity_property_definition_id IS NULL
+ UNION ALL
+ SELECT 'qualification_changed',p.id,'Kwalificatiebetekenis wijkt af van vastgelegde eis'
+ FROM recipe_personnel_requirement p LEFT JOIN qualification q ON q.code=p.qualification_code
+ WHERE p.recipe_version_id=p_version AND q.description IS DISTINCT FROM p.qualification_description
+ UNION ALL
+ SELECT 'unbound_required_phase',e.id,'Verplichte receptfase '||e.code||' is niet gekoppeld aan een processtap'
+ FROM recipe_procedural_element e WHERE e.recipe_version_id=p_version AND e.kind='phase' AND e.required
+ AND NOT EXISTS (SELECT 1 FROM recipe_step_binding b WHERE b.recipe_version_id=p_version AND b.procedural_element_id=e.id)
+ UNION ALL
+ SELECT 'unbound_required_parameter',p.id,'Verplichte parameter '||p.code||' is niet gekoppeld aan een invoerveld'||CASE WHEN p.data_type NOT IN ('decimal','integer') THEN ' (datatype '||p.data_type||' niet ondersteund)' ELSE '' END
+ FROM recipe_parameter p WHERE p.recipe_version_id=p_version AND p.required
+ AND NOT EXISTS (SELECT 1 FROM recipe_parameter_binding b WHERE b.recipe_version_id=p_version AND b.parameter_id=p.id)
+ UNION ALL
+ SELECT 'binding_step_repeated_unsupported',b.id,'Processtap '||b.processtap_code||' komt meerdere keren voor; afzonderlijke staptoepassingen zijn nog niet uitvoerbaar'
+ FROM recipe_step_binding b WHERE b.recipe_version_id=p_version
+ AND EXISTS (SELECT 1 FROM recipe_step_binding x WHERE x.recipe_version_id=b.recipe_version_id
+             AND x.processtap_id=b.processtap_id AND x.id<>b.id)
+ UNION ALL
+ SELECT 'binding_step_not_in_route',b.id,'Processtap '||b.processtap_code||' hoort niet (meer) bij de actieve productroute'
+ FROM recipe_step_binding b JOIN master_recipe_version v ON v.id=b.recipe_version_id JOIN master_recipe r ON r.id=v.master_recipe_id
+ WHERE b.recipe_version_id=p_version AND NOT EXISTS (SELECT 1 FROM route(r.product_id) x WHERE x.processtap_id=b.processtap_id)
+ UNION ALL
+ SELECT 'binding_step_changed',b.id,'Processtap '||b.processtap_code||' is gewijzigd sinds het koppelen; koppel opnieuw'
+ FROM recipe_step_binding b JOIN processtap s ON s.id=b.processtap_id
+ WHERE b.recipe_version_id=p_version AND ((s.code,s.naam) IS DISTINCT FROM (b.processtap_code,b.processtap_naam) OR (b.execution_level IS NOT NULL AND b.execution_level IS DISTINCT FROM s.niveau))
+ UNION ALL
+ -- #157: wat een batchstart blokkeert, moet al bij de receptvrijgave blokkeren.
+ SELECT 'binding_level_unknown',b.id,'Receptfase gekoppeld aan processtap '||b.processtap_code||' zonder vastgelegd uitvoeringsniveau (batch of lot); koppel opnieuw'
+ FROM recipe_step_binding b WHERE b.recipe_version_id=p_version AND b.execution_level IS NULL
+ UNION ALL
+ SELECT 'no_batch_phase',p_version,'Geen enkele receptfase is per batch aan een processtap gekoppeld; batches van dit recept kunnen dan niet starten'
+ WHERE EXISTS (SELECT 1 FROM master_recipe_version WHERE id=p_version)
+   AND NOT EXISTS (SELECT 1 FROM recipe_step_binding b WHERE b.recipe_version_id=p_version AND b.execution_level='batch')
+ UNION ALL
+ SELECT 'binding_field_changed',b.id,'Invoerveld '||b.veld_code||' is gewijzigd of niet actief sinds het koppelen; koppel opnieuw'
+ FROM recipe_parameter_binding b JOIN veld f ON f.id=b.veld_id
+ WHERE b.recipe_version_id=p_version AND (NOT f.actief OR (f.processtap_id,f.code,f.naam,f.soort,f.eenheid,f.decimalen) IS DISTINCT FROM
+   (b.veld_processtap_id,b.veld_code,b.veld_naam,b.veld_soort,b.veld_eenheid,b.veld_decimalen))
+ UNION ALL
+ SELECT 'binding_parameter_inconsistent',b.id,'Parameter '||p.code||' past niet meer bij invoerveld '||b.veld_code||' (datatype, eenheid of processtap)'
+ FROM recipe_parameter_binding b JOIN recipe_parameter p ON p.id=b.parameter_id
+ LEFT JOIN recipe_step_binding sb ON sb.recipe_version_id=b.recipe_version_id AND sb.procedural_element_id=p.procedural_element_id
+ WHERE b.recipe_version_id=p_version AND (p.data_type NOT IN ('decimal','integer')
+   OR nullif(btrim(coalesce(p.unit,'')),'') IS DISTINCT FROM nullif(btrim(coalesce(b.veld_eenheid,'')),'')
+   OR (p.procedural_element_id IS NOT NULL AND sb.processtap_id IS DISTINCT FROM b.veld_processtap_id)
+   OR (p.procedural_element_id IS NULL AND NOT EXISTS (SELECT 1 FROM recipe_step_binding x WHERE x.recipe_version_id=b.recipe_version_id AND x.processtap_id=b.veld_processtap_id)))
+ UNION ALL
+ SELECT 'execution_option_invalid',o.id,'Uitvoeringskeuze '||o.code||': '||x.why
+ FROM recipe_execution_option o CROSS JOIN LATERAL (SELECT recipe_execution_option_problem(o.recipe_version_id,o.parameter_id,o.target_value,o.tolerance_lower,o.tolerance_upper,o.process_lower,o.process_upper) AS why) x
+ WHERE o.recipe_version_id=p_version AND x.why IS NOT NULL
+      UNION ALL
+      SELECT * FROM recipe_lot_contract_blockers(p_version)
+      WHERE EXISTS (SELECT 1 FROM recipe_lot_formation WHERE recipe_version_id=p_version)
+         OR EXISTS (SELECT 1 FROM recipe_lot_parameter_scale WHERE recipe_version_id=p_version)
+$function$;
+
+-- 0243 (#157 deel 2): startblokkade melden en, alleen bij een blokkade door instellingen, doorgaan op papier.
+-- Iedere persoon met uitvoeringsrecht kan een blokkade melden; Beheer telt de meldingen per reden.
+-- De ploegleider (execution.correct) kan bij een blokkade door instellingen een uitwijk naar papier vastleggen.
+-- Die uitwijk opent geen achterdeur: nainvoeren blijft dezelfde receptcontrole doorlopen en kan pas als het
+-- recept van de batch is hersteld. Blokkades over wie en welke gegevens hebben nooit een uitwijk.
+SET search_path = fabriek, public;
+
+CREATE TABLE start_block_report (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    batch_id uuid NOT NULL REFERENCES batch(id),
+    processtap_id uuid NOT NULL REFERENCES processtap(id),
+    reason_code text NOT NULL CHECK (reason_code IN ('application_ambiguous','other')),
+    configuration_block boolean NOT NULL,
+    detail text CHECK (detail IS NULL OR length(btrim(detail)) BETWEEN 1 AND 500),
+    reported_by uuid NOT NULL REFERENCES gebruiker(id),
+    reported_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    pc_id uuid REFERENCES pc(id)
+);
+CREATE INDEX start_block_report_time ON start_block_report(reported_at DESC, id);
+CREATE INDEX start_block_report_batch ON start_block_report(batch_id);
+COMMENT ON TABLE start_block_report IS
+'#157: append-only report of a start that the floor could not make. configuration_block is decided by the database at report time.';
+
+CREATE TABLE paper_fallback (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    report_id uuid NOT NULL UNIQUE REFERENCES start_block_report(id),
+    reason text NOT NULL CHECK (length(btrim(reason)) BETWEEN 1 AND 500),
+    decided_by uuid NOT NULL REFERENCES gebruiker(id),
+    decided_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+COMMENT ON TABLE paper_fallback IS
+'#157: append-only decision by a shift leader to continue on the paper form after a configuration block. Grants no execution right; paper entry keeps the normal recipe checks.';
+
+CREATE TRIGGER start_block_report_immutable BEFORE UPDATE OR DELETE
+    ON start_block_report FOR EACH ROW EXECUTE FUNCTION control_recipe_immutable();
+CREATE TRIGGER paper_fallback_immutable BEFORE UPDATE OR DELETE
+    ON paper_fallback FOR EACH ROW EXECUTE FUNCTION control_recipe_immutable();
+
+-- Een blokkade door instellingen: de batch heeft een Control Recipe en de actuele revisie legt voor deze
+-- processtap niet precies één receptfase per batch vast. Zelfde regel als het invoerscherm en de nalevering.
+CREATE OR REPLACE FUNCTION start_block_is_configuration(p_batch uuid, p_step uuid)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    SELECT batch_has_control_recipe(p_batch)
+       AND (SELECT count(*) FROM control_recipe_step s
+             WHERE s.revision_id=control_recipe_current_revision(p_batch)
+               AND s.processtap_id=p_step AND s.execution_level='batch')<>1
+$$;
+
+CREATE OR REPLACE FUNCTION start_block_report_create(p_batch_number text, p_step_code text, p_reason_code text, p_detail text, p_pc uuid)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE v_actor uuid; v_batch batch%ROWTYPE; v_step processtap%ROWTYPE; v_configuration boolean; v_id uuid;
+BEGIN
+    v_actor:=execution_transaction_actor();
+    IF p_reason_code IS NULL OR p_reason_code NOT IN ('application_ambiguous','other') THEN
+        RAISE EXCEPTION 'Onbekende reden voor een startblokkade' USING ERRCODE='22023';
+    END IF;
+    IF p_detail IS NOT NULL AND length(btrim(p_detail)) NOT BETWEEN 1 AND 500 THEN
+        RAISE EXCEPTION 'Toelichting is hoogstens 500 tekens' USING ERRCODE='22023';
+    END IF;
+    IF p_reason_code='other' AND p_detail IS NULL THEN
+        RAISE EXCEPTION 'Beschrijf kort wat de start tegenhoudt' USING ERRCODE='22023';
+    END IF;
+    SELECT * INTO v_batch FROM batch WHERE batchnummer=p_batch_number;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Onbekend batchnummer %', p_batch_number USING ERRCODE='22023'; END IF;
+    SELECT * INTO v_step FROM processtap WHERE code=p_step_code;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Onbekende stap %', p_step_code USING ERRCODE='22023'; END IF;
+    IF NOT (authorization_permits(v_actor,'execution.start',NULL,v_batch.product_id,NULL)
+            OR authorization_permits(v_actor,'execution.record',NULL,v_batch.product_id,NULL)
+            OR authorization_permits(v_actor,'execution.correct',NULL,v_batch.product_id,NULL)) THEN
+        RAISE EXCEPTION 'Geen bevoegdheid om voor dit product een blokkade te melden' USING ERRCODE='42501';
+    END IF;
+    IF p_pc IS NOT NULL AND NOT EXISTS (SELECT 1 FROM pc WHERE id=p_pc) THEN
+        RAISE EXCEPTION 'Onbekend werkstation' USING ERRCODE='22023';
+    END IF;
+    -- De database beslist of het een blokkade door instellingen is, niet het scherm.
+    v_configuration:=p_reason_code='application_ambiguous' AND start_block_is_configuration(v_batch.id,v_step.id);
+    INSERT INTO start_block_report(batch_id,processtap_id,reason_code,configuration_block,detail,reported_by,pc_id)
+    VALUES (v_batch.id,v_step.id,p_reason_code,v_configuration,nullif(btrim(coalesce(p_detail,'')),''),v_actor,p_pc)
+    RETURNING id INTO v_id;
+    RETURN jsonb_build_object('id',v_id,'configuration_block',v_configuration,
+        'paper_fallback_allowed',v_configuration AND authorization_permits(v_actor,'execution.correct',NULL,v_batch.product_id,NULL));
+END $$;
+
+CREATE OR REPLACE FUNCTION paper_fallback_create(p_report uuid, p_reason text)
+RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE v_actor uuid; v_report start_block_report%ROWTYPE; v_product uuid; v_id uuid;
+BEGIN
+    v_actor:=execution_transaction_actor();
+    IF length(btrim(coalesce(p_reason,''))) NOT BETWEEN 1 AND 500 THEN
+        RAISE EXCEPTION 'Geef een reden voor doorgaan op papier' USING ERRCODE='22023';
+    END IF;
+    SELECT * INTO v_report FROM start_block_report WHERE id=p_report FOR SHARE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Onbekende blokkademelding' USING ERRCODE='22023'; END IF;
+    SELECT product_id INTO v_product FROM batch WHERE id=v_report.batch_id;
+    IF NOT authorization_permits(v_actor,'execution.correct',NULL,v_product,NULL) THEN
+        RAISE EXCEPTION 'Alleen een ploegleider kan doorgaan op papier vastleggen' USING ERRCODE='42501';
+    END IF;
+    -- Alleen bij een blokkade door instellingen, en alleen zolang die blokkade nog bestaat.
+    IF NOT v_report.configuration_block OR NOT start_block_is_configuration(v_report.batch_id,v_report.processtap_id) THEN
+        RAISE EXCEPTION 'Doorgaan op papier kan alleen bij een blokkade door de receptinstellingen die nog bestaat' USING ERRCODE='55000';
+    END IF;
+    IF EXISTS (SELECT 1 FROM paper_fallback WHERE report_id=p_report) THEN
+        RAISE EXCEPTION 'Voor deze melding is al doorgaan op papier vastgelegd' USING ERRCODE='23505';
+    END IF;
+    INSERT INTO paper_fallback(report_id,reason,decided_by) VALUES (p_report,btrim(p_reason),v_actor) RETURNING id INTO v_id;
+    RETURN v_id;
+END $$;
+
+-- Overzicht voor Beheer: per reden, product en stap, met het aantal uitwijken naar papier.
+CREATE OR REPLACE FUNCTION start_block_overview(p_days integer)
+RETURNS TABLE(reason_code text, configuration_block boolean, product_code text, step_code text, step_name text,
+              reports bigint, paper_fallbacks bigint, last_reported_at timestamptz)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    SELECT r.reason_code, r.configuration_block, p.code, s.code, s.naam,
+           count(*), count(f.id), max(r.reported_at)
+      FROM start_block_report r
+      JOIN batch b ON b.id=r.batch_id JOIN product p ON p.id=b.product_id JOIN processtap s ON s.id=r.processtap_id
+      LEFT JOIN paper_fallback f ON f.report_id=r.id
+     WHERE r.reported_at >= clock_timestamp()-make_interval(days=>least(greatest(coalesce(p_days,30),1),366))
+     GROUP BY 1,2,3,4,5
+     ORDER BY count(*) DESC, max(r.reported_at) DESC
+$$;
+
+REVOKE ALL ON start_block_report, paper_fallback FROM PUBLIC;
+REVOKE ALL ON FUNCTION start_block_is_configuration(uuid,uuid), start_block_report_create(text,text,text,text,uuid),
+    paper_fallback_create(uuid,text), start_block_overview(integer) FROM PUBLIC;
+
+-- 0244 (W46-02-H): proefberekening van een schaalregel in de recepteditor, met dezelfde rekenregels als de
+-- werkvrijgave (control_recipe_rule_evaluate, in SI-eenheden). Alleen lezen: er wordt niets opgeslagen.
+-- Een regel die bij de werkvrijgave zou weigeren, geeft hier dezelfde reden terug. Een middeleigenschap
+-- vraagt een batch met toegewezen middel en kan dus pas bij de werkvrijgave worden berekend.
+SET search_path = fabriek, public;
+
+CREATE OR REPLACE FUNCTION recipe_scaling_trial(p_version uuid, p_rule uuid, p_planned numeric)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE v_product uuid; v_formula recipe_formula%ROWTYPE; v_rule recipe_scaling_rule%ROWTYPE; v_result jsonb;
+BEGIN
+    SELECT r.product_id INTO v_product FROM master_recipe_version v JOIN master_recipe r ON r.id=v.master_recipe_id WHERE v.id=p_version;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Onbekende receptversie' USING ERRCODE='22023'; END IF;
+    PERFORM recipe_draft_actor(v_product);
+    SELECT * INTO v_rule FROM recipe_scaling_rule WHERE id=p_rule AND recipe_version_id=p_version;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Schaalregel hoort niet bij deze receptversie' USING ERRCODE='22023'; END IF;
+    IF p_planned IS NULL OR p_planned<=0 OR p_planned>1e12 THEN
+        RAISE EXCEPTION 'Geef een geplande hoeveelheid groter dan nul' USING ERRCODE='22023';
+    END IF;
+    SELECT * INTO v_formula FROM recipe_formula WHERE recipe_version_id=p_version ORDER BY id LIMIT 1;
+    IF NOT FOUND OR v_formula.reference_unit_id IS NULL THEN
+        RETURN jsonb_build_object('status','not_executable','message','Maak eerst de referentieformule met een cataloguseenheid aan');
+    END IF;
+    BEGIN
+        v_result:=control_recipe_rule_evaluate(NULL,p_version,p_rule,p_planned,v_formula.reference_quantity,v_formula.reference_unit_id,'{}'::jsonb);
+    EXCEPTION WHEN raise_exception OR feature_not_supported OR check_violation OR division_by_zero
+                   OR invalid_parameter_value OR numeric_value_out_of_range THEN
+        RETURN jsonb_build_object('status','not_executable','message',SQLERRM,
+            'planned',p_planned::text,'reference',v_formula.reference_quantity::text,'reference_unit',v_formula.reference_unit);
+    END;
+    RETURN jsonb_build_object('status','ok','rule_code',v_rule.code,'planned',p_planned::text,
+        'reference',v_formula.reference_quantity::text,'reference_unit',v_formula.reference_unit,'results',coalesce(v_result,'[]'::jsonb));
+END $$;
+
+COMMENT ON FUNCTION recipe_scaling_trial(uuid,uuid,numeric) IS
+'W46-02-H: read-only trial of one scaling rule with the release engine; requires recipe.draft.manage for the product.';
+REVOKE ALL ON FUNCTION recipe_scaling_trial(uuid,uuid,numeric) FROM PUBLIC;
+
+-- 0245 (W46-12-A): regelkaarten gesplitst naar het doel van de meting.
+-- Een procesmeting (proces sturen) hoort bij Process Engineering, een productmeting (product beoordelen)
+-- bij Kwaliteit. Het doel staat per veld en wordt in Beheer ingesteld (Geert, 5 december).
+-- Leesrecht per doel en per domein, omdat een permissie bij één domein hoort (authorization_permits).
+-- Rollen (D147): engineering, kwaliteit, manufacturing manager, ploegleider en analist zien beide;
+-- onderhoud alleen procesregelkaarten, zonder equipmentbeperking (besluit Geert); operator,
+-- planner, systeem, beveiliging en wandscherm niets.
+SET search_path = fabriek, public;
+
+ALTER TABLE veld ADD COLUMN measurement_purpose text NOT NULL DEFAULT 'process'
+    CHECK (measurement_purpose IN ('process','product'));
+COMMENT ON COLUMN veld.measurement_purpose IS
+'W46-12-A: purpose of the measurement. process = steer the process (Process Engineering control charts); product = judge the product (Quality control charts).';
+
+-- Eenmalige, expliciete indeling van bestaande velden: een keuringsstap of meting door Kwaliteit is een productmeting.
+UPDATE veld v SET measurement_purpose = 'product'
+  FROM processtap s
+ WHERE s.id = v.processtap_id AND (s.soort = 'keuring' OR v.gemeten_door = 'kwaliteit');
+
+-- Een nieuw veld volgt dezelfde regel (in de database, D9). Een ander doel kies je daarna in Beheer;
+-- de API zet een bij het aanmaken gekozen doel direct na het invoegen. Wijzigen (UPDATE) raakt deze regel niet.
+CREATE OR REPLACE FUNCTION veld_measurement_purpose_default() RETURNS trigger -- naam-ok: trigger op de bestaande tabel veld
+LANGUAGE plpgsql SET search_path = pg_catalog, fabriek, pg_temp AS $$
+BEGIN
+    IF NEW.measurement_purpose = 'process' AND (NEW.gemeten_door = 'kwaliteit'
+       OR (SELECT soort FROM processtap WHERE id = NEW.processtap_id) = 'keuring') THEN
+        NEW.measurement_purpose := 'product';
+    END IF;
+    RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION veld_measurement_purpose_default() FROM PUBLIC; -- naam-ok: bestaande tabel veld
+CREATE TRIGGER veld_measurement_purpose_default BEFORE INSERT ON veld -- naam-ok: bestaande tabel veld
+    FOR EACH ROW EXECUTE FUNCTION veld_measurement_purpose_default(); -- naam-ok: bestaande tabel veld
+
+INSERT INTO authorization_permission(code,domain) VALUES
+ ('spc.process.read.engineering','engineering'),
+ ('spc.product.read.engineering','engineering'),
+ ('spc.process.read.quality','quality'),
+ ('spc.product.read.quality','quality'),
+ ('spc.process.read.operations','operations'),
+ ('spc.product.read.operations','operations'),
+ ('spc.process.read.analysis','analysis'),
+ ('spc.product.read.analysis','analysis'),
+ ('spc.process.read.maintenance','maintenance');
+INSERT INTO authorization_role_permission(role_code,permission_code) VALUES
+ ('process_engineer','spc.process.read.engineering'),
+ ('process_engineer','spc.product.read.engineering'),
+ ('engineering_approver','spc.process.read.engineering'),
+ ('engineering_approver','spc.product.read.engineering'),
+ ('quality_technician','spc.process.read.quality'),
+ ('quality_technician','spc.product.read.quality'),
+ ('quality_approver','spc.process.read.quality'),
+ ('quality_approver','spc.product.read.quality'),
+ ('manufacturing_manager','spc.process.read.operations'),
+ ('manufacturing_manager','spc.product.read.operations'),
+ ('shift_supervisor','spc.process.read.operations'),
+ ('shift_supervisor','spc.product.read.operations'),
+ ('analyst_management','spc.process.read.analysis'),
+ ('analyst_management','spc.product.read.analysis'),
+ ('maintenance_technician','spc.process.read.maintenance');
+
+-- Mag deze gebruiker regelkaarten van dit doel lezen, voor dit product (NULL = alle producten)?
+-- Eén concrete doelcontext, zonder scopes van verschillende grants te combineren (zoals authorization_read_execution).
+CREATE OR REPLACE FUNCTION spc_read_allowed(p_user uuid, p_purpose text, p_product uuid)
+RETURNS boolean LANGUAGE sql STABLE SET search_path = pg_catalog, fabriek, pg_temp AS $$
+ SELECT p_purpose IN ('process','product') AND EXISTS (
+   SELECT 1 FROM authorization_permission p
+    WHERE p.code LIKE 'spc.' || p_purpose || '.read.%'
+      AND authorization_permits(p_user, p.code, NULL, p_product, NULL))
+$$;
+COMMENT ON FUNCTION spc_read_allowed(uuid,text,uuid) IS
+'W46-12-A: read access to control charts of one measurement purpose (process or product) for one product or, with NULL, all products.';
+REVOKE ALL ON FUNCTION spc_read_allowed(uuid,text,uuid) FROM PUBLIC;
+
+-- 0246 (WP5, D148): lotstappen uitvoeren volgens het bevroren lotcontract.
+-- Eén werkende keten (Geert, 6 december 2026): een lot dat volgens het vrijgegeven recept is gevormd,
+-- doorloopt zijn lotstappen met de bevroren parameters en lotgrenzen (vast, per aantal batches of,
+-- bij de vormingsstap, per gemeten batchmassa). Iedere registratie van zo'n lot krijgt automatisch
+-- haar exacte toepassing en poging. Velden zonder receptparameter volgen dezelfde regel als bij
+-- batches (huidige veldgrenzen). Instructies, middelen, personeel en materialen in lotfasen
+-- blokkeren de vorming nog (volgende stap). Een recept met lotfasen moet de vormingsfase aanwijzen.
+SET search_path = fabriek, public;
+
+
+-- Toegepaste lotgrenzen van één registratie: de vormingstoepassing gebruikt de bij vorming berekende
+-- grenzen (aantal of gemeten batchmassa, D140); latere toepassingen vast of per aantal batches.
+-- NULL betekent onbewezen; een lege lijst betekent: geen grenzen.
+CREATE OR REPLACE FUNCTION lot_contract_registration_limits(p_registration uuid)
+RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE evidence jsonb; target lot_contract_application%ROWTYPE; snapshot lot_contract_snapshot%ROWTYPE;
+    contract jsonb; result jsonb; expected integer;
+BEGIN
+    evidence:=lot_contract_registration_parameters(p_registration);
+    IF evidence IS NULL THEN RETURN NULL; END IF;
+    SELECT * INTO target FROM lot_contract_application WHERE id=(evidence->>'application_id')::uuid;
+    SELECT * INTO snapshot FROM lot_contract_snapshot WHERE lot_id=target.lot_id;
+    contract:=snapshot.evidence->'candidate';
+    IF target.recipe_binding_id IS DISTINCT FROM snapshot.formation_binding_id THEN
+        RETURN lot_contract_registration_count_limits(p_registration)->'limits';
+    END IF;
+    SELECT count(*) INTO expected FROM jsonb_array_elements(evidence->'parameters') p(item)
+      CROSS JOIN LATERAL jsonb_array_elements(p.item->'limit_identities') l(item);
+    SELECT coalesce(jsonb_agg(jsonb_build_object(
+            'recipe_parameter_id',p.item->'recipe_parameter_id',
+            'recipe_parameter_limit_id',l.item->'recipe_parameter_limit_id',
+            'field_id',p.item->'field_id','rule_id',r.item->'id','category',l.item->'category',
+            'basis',f.item->'basis','actual',f.item->'actual','reference',f.item->'reference',
+            'target',f.item->'target','lower',f.item->'lower','upper',f.item->'upper',
+            'rounding',f.item->'rounding')),'[]'::jsonb)
+      INTO result
+      FROM jsonb_array_elements(evidence->'parameters') p(item)
+      CROSS JOIN LATERAL jsonb_array_elements(p.item->'limit_identities') l(item)
+      JOIN jsonb_array_elements(contract->'scale_rules') r(item)
+        ON r.item->'parameter_id'=p.item->'recipe_parameter_id' AND r.item->'category'=l.item->'category'
+      JOIN jsonb_array_elements(contract->'formation_limits') f(item) ON f.item->'rule_id'=r.item->'id';
+    IF jsonb_array_length(result)<>expected THEN RETURN NULL; END IF;
+    RETURN result;
+END $$;
+COMMENT ON FUNCTION lot_contract_registration_limits(uuid) IS
+'D148: applied lot limits of one exact lot registration. Formation application uses the formation-time limits, later applications fixed or batch-count scaling. NULL is unproven.';
+REVOKE ALL ON FUNCTION lot_contract_registration_limits(uuid) FROM PUBLIC;
+
+-- Bevroren veld van een lotregistratie, in dezelfde vorm als control_recipe_field.
+-- NULL: geen lotregistratie of het veld is geen receptparameter. Onbewezen grenzen weigeren.
+CREATE OR REPLACE FUNCTION lot_contract_field(p_reg uuid,p_veld uuid)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE evidence jsonb; parameter jsonb; limits jsonb;
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM lot_contract_attempt WHERE registration_id=p_reg) THEN RETURN NULL; END IF;
+    evidence:=lot_contract_registration_parameters(p_reg);
+    IF evidence IS NULL THEN
+        RAISE EXCEPTION 'Het bevroren lotcontract van deze registratie is niet aantoonbaar' USING ERRCODE='55000';
+    END IF;
+    SELECT x.item INTO parameter FROM jsonb_array_elements(evidence->'parameters') x(item)
+     WHERE x.item->>'field_id'=p_veld::text;
+    IF parameter IS NULL THEN RETURN NULL; END IF;
+    limits:=lot_contract_registration_limits(p_reg);
+    IF limits IS NULL THEN
+        RAISE EXCEPTION 'Lotgrenzen voor veld % zijn niet te bepalen', parameter->'definition'->'binding'->>'code' USING ERRCODE='55000';
+    END IF;
+    RETURN jsonb_build_object('lot_application_id',evidence->'application_id',
+        'parameter_id',parameter->'recipe_parameter_id','parameter_code',parameter->'definition'->>'code',
+        'unit',parameter->'definition'->>'unit',
+        'target_value',(SELECT l.item->'target' FROM jsonb_array_elements(limits) l(item)
+                         WHERE l.item->>'field_id'=p_veld::text AND l.item->>'category'='target'),
+        'operating_lower',x.ol,'operating_upper',x.ou,'process_lower',x.pl,'process_upper',x.pu,
+        'specification_lower',x.sl,'specification_upper',x.su,'statistical_lower',x.tl,'statistical_upper',x.tu)
+      FROM (SELECT
+        max(l.item->>'lower') FILTER (WHERE l.item->>'category'='operating_tolerance')::numeric AS ol,
+        max(l.item->>'upper') FILTER (WHERE l.item->>'category'='operating_tolerance')::numeric AS ou,
+        max(l.item->>'lower') FILTER (WHERE l.item->>'category'='process_limit')::numeric AS pl,
+        max(l.item->>'upper') FILTER (WHERE l.item->>'category'='process_limit')::numeric AS pu,
+        max(l.item->>'lower') FILTER (WHERE l.item->>'category'='specification_limit')::numeric AS sl,
+        max(l.item->>'upper') FILTER (WHERE l.item->>'category'='specification_limit')::numeric AS su,
+        max(l.item->>'lower') FILTER (WHERE l.item->>'category'='statistical_control_limit')::numeric AS tl,
+        max(l.item->>'upper') FILTER (WHERE l.item->>'category'='statistical_control_limit')::numeric AS tu
+        FROM jsonb_array_elements(limits) l(item) WHERE l.item->>'field_id'=p_veld::text) x;
+END $$;
+COMMENT ON FUNCTION lot_contract_field(uuid,uuid) IS
+'D148: frozen lot parameter and applied limits for a field of an exact lot registration, shaped as control_recipe_field. NULL when not a lot contract registration or not a frozen parameter.';
+REVOKE ALL ON FUNCTION lot_contract_field(uuid,uuid) FROM PUBLIC;
+
+
+-- control_recipe_field: eerst het bevroren lotcontract (D148), anders de Control Recipe van de batch.
+CREATE OR REPLACE FUNCTION control_recipe_field(p_reg uuid,p_veld uuid) RETURNS jsonb
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    -- D148: een lotregistratie met bevroren lotcontract gebruikt haar eigen lotgrenzen.
+    SELECT lot_contract_field(p_reg,p_veld) WHERE EXISTS (SELECT 1 FROM lot_contract_attempt WHERE registration_id=p_reg)
+    UNION ALL
+    SELECT jsonb_build_object('revision_id',p.revision_id,'parameter_id',p.id,'parameter_code',p.code,'unit',p.unit,
+        'target_value',(SELECT target_value FROM control_recipe_parameter_limit WHERE parameter_id=p.id AND category='target'),
+        'operating_lower',o.lower_value,'operating_upper',o.upper_value,'process_lower',pr.lower_value,'process_upper',pr.upper_value,
+        'specification_lower',sp.lower_value,'specification_upper',sp.upper_value,'statistical_lower',st.lower_value,'statistical_upper',st.upper_value)
+      FROM control_recipe_registration_parameters(p_reg) p
+      LEFT JOIN control_recipe_parameter_limit o ON o.parameter_id=p.id AND o.category='operating_tolerance'
+      LEFT JOIN control_recipe_parameter_limit pr ON pr.parameter_id=p.id AND pr.category='process_limit'
+      LEFT JOIN control_recipe_parameter_limit sp ON sp.parameter_id=p.id AND sp.category='specification_limit'
+      LEFT JOIN control_recipe_parameter_limit st ON st.parameter_id=p.id AND st.category='statistical_control_limit'
+     WHERE p.veld_id=p_veld AND NOT EXISTS (SELECT 1 FROM lot_contract_attempt WHERE registration_id=p_reg)
+$$;
+
+
+-- control_recipe_registration: ook voor een lotregistratie met bevroren lotcontract (D148).
+-- Project immutable batch application identity using the same evidence as attempt history.
+-- The captured registration snapshot can differ from the snapshot requested at start.
+CREATE OR REPLACE FUNCTION fabriek.control_recipe_registration(p_reg uuid)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
+    -- D148: een lotregistratie toont het bevroren lotcontract in dezelfde vorm.
+    SELECT jsonb_build_object('code','LCR-'||n.lotnummer,'revision',1,'baseline','start',
+        'occurrence',jsonb_build_object('element_code',e.code,'element_name',e.name),
+        'occurrence_identity',NULL,'current_revision',1,
+        'fields',coalesce((SELECT jsonb_agg(lot_contract_field(p_reg,(x.item->>'field_id')::uuid)
+                    ||jsonb_build_object('veld_code',x.item->'definition'->'binding'->>'code')
+                    ORDER BY x.item->'definition'->'binding'->>'code')
+                 FROM jsonb_array_elements(lot_contract_registration_parameters(p_reg)->'parameters') x(item)),'[]'::jsonb),
+        'instructions','[]'::jsonb,'equipment','[]'::jsonb,'held',false)
+      FROM lot_contract_attempt t JOIN lot_contract_application a ON a.id=t.application_id
+      JOIN lot n ON n.id=a.lot_id JOIN recipe_procedural_element e ON e.id=a.recipe_occurrence_id
+     WHERE t.registration_id=p_reg
+    UNION ALL
+    SELECT jsonb_build_object('code',c.code,'revision',r.revision,'baseline',r.baseline,
+        'occurrence',(SELECT jsonb_build_object('element_code',cs.element_code,'element_name',cs.element_name)
+            FROM control_recipe_execution_step es JOIN control_recipe_step cs ON cs.id=es.control_recipe_step_id
+            WHERE es.execution_link_id=l.id AND cs.revision_id=r.id),
+        'occurrence_identity',(SELECT jsonb_build_object(
+            'revision_id',r.id,'snapshot_id',x.control_recipe_step_id,'occurrence_id',x.occurrence_id)
+            FROM control_recipe_execution_step es
+            JOIN control_recipe_step_occurrence x
+              ON x.control_recipe_step_id=es.control_recipe_step_id AND x.revision_id=r.id
+            JOIN control_recipe_registration_attempt a
+              ON a.registration_id=l.stapregistratie_id AND a.batch_id=x.batch_id
+             AND a.procedural_element_id=x.occurrence_id
+            WHERE es.execution_link_id=l.id),
+        'current_revision',(SELECT x.revision FROM control_recipe_revision x WHERE x.id=control_recipe_current_revision(c.batch_id)),
+        'fields',coalesce((SELECT jsonb_agg(control_recipe_field(p_reg,p.veld_id)||jsonb_build_object('veld_code',p.veld_code) ORDER BY p.veld_code)
+                 FROM control_recipe_registration_parameters(p_reg) p),'[]'::jsonb),
+        'instructions',coalesce((SELECT jsonb_agg(jsonb_build_object('code',i.code,'element_code',i.element_code,'phase',i.phase,'text',i.text,
+                 'confirmation_required',i.confirmation_required,
+                 'confirmed_at',k.received_at,'confirmed_by_name',coalesce(o.naam,g.gebruikersnaam)) ORDER BY i.phase,i.element_code,i.pos)
+                 FROM control_recipe_step_instructions(p_reg) i
+                 LEFT JOIN control_recipe_instruction_confirmation k ON k.stapregistratie_id=p_reg AND k.instruction_code=i.code
+                 LEFT JOIN gebruiker g ON g.id=k.confirmed_by LEFT JOIN operator o ON o.id=k.operator_id),'[]'::jsonb),
+        'equipment',coalesce((SELECT jsonb_agg(jsonb_build_object('requirement_code',e.requirement_code,'equipment_code',e.equipment_code,'status',e.status)
+                 ORDER BY e.requirement_code,e.equipment_code)
+                 FROM control_recipe_registration_equipment(p_reg) e),'[]'::jsonb),
+        'held',EXISTS (SELECT 1 FROM batch_execution_hold h WHERE h.batch_id=c.batch_id AND h.released_at IS NULL))
+      FROM control_recipe_execution_link l JOIN control_recipe_revision r ON r.id=l.revision_id JOIN control_recipe c ON c.id=r.control_recipe_id
+     WHERE l.stapregistratie_id=p_reg
+       AND NOT EXISTS (SELECT 1 FROM lot_contract_attempt WHERE registration_id=p_reg)
+$function$;
+
+
+-- Een lot met bevroren lotcontract mag alleen stappen uit dat contract uitvoeren. Iedere nieuwe
+-- registratie krijgt na het invoegen haar exacte toepassing en poging (zie lot_contract_attempt_capture).
+-- Metingen, materialen en keuringen horen bij zo'n registratie. Herbewerkingsbesluiten zijn toegestaan.
+CREATE OR REPLACE FUNCTION lot_contract_block_legacy_execution() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE registration uuid; target_lot uuid;
+BEGIN
+    IF TG_ARGV[0]='lot' THEN
+        IF TG_TABLE_NAME='herbewerking' THEN RETURN NEW; END IF;
+        IF NOT EXISTS (SELECT 1 FROM lot_contract_snapshot s WHERE s.lot_id=NEW.lot_id)
+           AND (TG_OP='INSERT' OR NOT EXISTS (SELECT 1 FROM lot_contract_snapshot s WHERE s.lot_id=OLD.lot_id)) THEN
+            RETURN NEW;
+        END IF;
+        IF TG_OP='UPDATE' THEN
+            IF NEW.lot_id IS DISTINCT FROM OLD.lot_id OR NEW.processtap_id IS DISTINCT FROM OLD.processtap_id
+               OR NEW.poging IS DISTINCT FROM OLD.poging
+               OR NOT EXISTS (SELECT 1 FROM lot_contract_attempt WHERE registration_id=NEW.id) THEN
+                RAISE EXCEPTION 'Bevroren lot vereist toepassingsgebonden uitvoering' USING ERRCODE='55000';
+            END IF;
+            RETURN NEW;
+        END IF;
+        IF NEW.batch_id IS NOT NULL OR (SELECT count(*) FROM lot_contract_application a
+               WHERE a.lot_id=NEW.lot_id AND a.application->>'step_id'=NEW.processtap_id::text)<>1 THEN
+            RAISE EXCEPTION 'Stap % hoort niet eenduidig bij het bevroren lotcontract',
+                (SELECT code FROM processtap WHERE id=NEW.processtap_id) USING ERRCODE='55000';
+        END IF;
+        RETURN NEW;
+    END IF;
+    registration:=NEW.stapregistratie_id;
+    SELECT r.lot_id INTO target_lot FROM stapregistratie r WHERE r.id=registration;
+    IF EXISTS (SELECT 1 FROM lot_contract_snapshot s WHERE s.lot_id=target_lot)
+       AND NOT EXISTS (SELECT 1 FROM lot_contract_attempt WHERE registration_id=registration) THEN
+        RAISE EXCEPTION 'Bevroren lot vereist toepassingsgebonden uitvoering' USING ERRCODE='55000';
+    END IF;
+    RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION lot_contract_block_legacy_execution() FROM PUBLIC;
+
+-- Na het invoegen: exacte toepassing en poging vastleggen voor een registratie van een contractlot.
+-- De vormingsregistratie legt de vorming zelf vast (het contract bestaat dan nog niet).
+CREATE OR REPLACE FUNCTION lot_contract_attempt_capture() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE target uuid;
+BEGIN
+    IF NEW.lot_id IS NULL OR NEW.batch_id IS NOT NULL
+       OR NOT EXISTS (SELECT 1 FROM lot_contract_snapshot s WHERE s.lot_id=NEW.lot_id)
+       OR EXISTS (SELECT 1 FROM lot_contract_attempt WHERE registration_id=NEW.id) THEN
+        RETURN NULL;
+    END IF;
+    SELECT a.id INTO STRICT target FROM lot_contract_application a
+     WHERE a.lot_id=NEW.lot_id AND a.application->>'step_id'=NEW.processtap_id::text;
+    INSERT INTO lot_contract_attempt(registration_id,application_id,attempt_no) VALUES (NEW.id,target,NEW.poging);
+    RETURN NULL;
+END $$;
+REVOKE ALL ON FUNCTION lot_contract_attempt_capture() FROM PUBLIC;
+CREATE TRIGGER lot_contract_attempt_capture AFTER INSERT ON stapregistratie
+    FOR EACH ROW EXECUTE FUNCTION lot_contract_attempt_capture();
+
+
+-- Bij vorming: parameters en schaalregels zijn nu uitvoerbaar. Instructies, middelen, personeel,
+-- afhankelijkheden en materialen in lotfasen nog niet; massaschaling alleen in de vormingsfase.
+CREATE OR REPLACE FUNCTION lot_contract_formation_execution_check(p_contract jsonb) RETURNS void
+LANGUAGE plpgsql VOLATILE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE formation_step uuid:=(p_contract->'formation'->>'step_id')::uuid;
+BEGIN
+    IF formation_step IS NULL OR jsonb_typeof(p_contract->'lot_applications') IS DISTINCT FROM 'array'
+       OR jsonb_array_length(p_contract->'lot_applications')=0
+       OR p_contract->'lot_applications'->0->>'source_step_id' IS DISTINCT FROM p_contract->'formation'->>'step_binding_id'
+       OR p_contract->'lot_applications'->0->>'step_id' IS DISTINCT FROM formation_step::text THEN
+        RAISE EXCEPTION 'Exacte vormingstoepassing vereist' USING ERRCODE='55000';
+    END IF;
+    IF EXISTS (SELECT 1 FROM jsonb_array_elements(p_contract->'requirements'->'requirements'->'applications') a(item)
+               WHERE a.item->'instructions' IS DISTINCT FROM '[]'::jsonb
+                  OR a.item->'personnel' IS DISTINCT FROM '[]'::jsonb
+                  OR a.item->'equipment_requirements' IS DISTINCT FROM '[]'::jsonb)
+       OR p_contract->'requirements'->'requirements'->'dependencies' IS DISTINCT FROM '[]'::jsonb THEN
+        RAISE EXCEPTION 'Instructies, middelen of personeel in lotfasen worden nog niet ondersteund' USING ERRCODE='55000';
+    END IF;
+    IF EXISTS (SELECT 1 FROM jsonb_array_elements(p_contract->'materials'->'materials'->'applications') a(item)
+               WHERE a.item->'materials' IS DISTINCT FROM '[]'::jsonb) THEN
+        RAISE EXCEPTION 'Materialen in lotfasen worden nog niet ondersteund' USING ERRCODE='55000';
+    END IF;
+    IF EXISTS (SELECT 1 FROM jsonb_array_elements(p_contract->'scale_rules') r(item)
+               WHERE r.item->>'basis'='measured_mass'
+                 AND r.item->'occurrence_id' IS DISTINCT FROM p_contract->'lot_applications'->0->'occurrence_id') THEN
+        RAISE EXCEPTION 'Massaschaling na de vormingsfase wordt nog niet ondersteund' USING ERRCODE='55000';
+    END IF;
+END $$;
+REVOKE ALL ON FUNCTION lot_contract_formation_execution_check(jsonb) FROM PUBLIC;
+
+
+-- Atomaire vorming met bevroren lotgrenzen (D148).
+CREATE OR REPLACE FUNCTION work_request_form_lot_contract(
+    p_lot uuid,p_request uuid,p_lot_number text,p_reason text,p_password text,
+    p_pc uuid,p_operator uuid,p_registration uuid,p_transition_evidence uuid,p_cutoff timestamptz)
+RETURNS jsonb LANGUAGE plpgsql SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE
+    actor uuid;
+    request work_request%ROWTYPE;
+    order_product uuid;
+    area text;
+    projection jsonb;
+    contract jsonb;
+    snapshot lot_contract_snapshot%ROWTYPE;
+    activation work_request_lot_activation%ROWTYPE;
+    selected_release uuid;
+    selected_version uuid;
+    formation_binding uuid;
+    formation_step uuid;
+    batch_ids uuid[];
+    composition jsonb;
+    frozen_route jsonb;
+    batch_count integer;
+    nominal_count integer;
+    approval_required boolean;
+    approver uuid;
+    requested_reason text:=nullif(btrim(p_reason),'');
+    auth text;
+    change_no integer;
+BEGIN
+    actor:=execution_transaction_actor();
+    IF current_setting('transaction_isolation')<>'read committed' THEN
+        RAISE EXCEPTION 'Lotvorming vereist READ COMMITTED' USING ERRCODE='25001';
+    END IF;
+    IF p_lot IS NULL OR p_request IS NULL OR p_lot_number IS NULL OR p_registration IS NULL
+       OR p_cutoff IS NULL OR NOT isfinite(p_cutoff) OR p_cutoff>statement_timestamp() THEN
+        RAISE EXCEPTION 'Exacte lotaanvraag en geldig meetvenster vereist' USING ERRCODE='22023';
+    END IF;
+
+    SELECT o.product_id INTO order_product FROM production_order o
+    JOIN work_request w ON w.production_order_id=o.id WHERE w.id=p_request FOR UPDATE OF o;
+    SELECT * INTO request FROM work_request WHERE id=p_request FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Onbekend work request' USING ERRCODE='23503'; END IF;
+    area:=planning_area_code(request.hierarchy_id);
+    IF authorization_permits(actor,'execution.lot.create',area,order_product,NULL) IS NOT TRUE
+       OR NOT EXISTS (SELECT 1 FROM operator o WHERE o.id=p_operator AND o.gebruiker_id=actor AND o.actief)
+       OR NOT EXISTS (SELECT 1 FROM pc WHERE id=p_pc AND actief) THEN
+        RAISE EXCEPTION 'Geen actuele persoonlijke bevoegdheid voor lotvorming' USING ERRCODE='42501';
+    END IF;
+
+    SELECT * INTO snapshot FROM lot_contract_snapshot WHERE lot_id=p_lot OR work_request_id=p_request
+        ORDER BY lot_id LIMIT 1;
+    IF FOUND THEN
+        IF NOT EXISTS (
+            SELECT 1 FROM lot_control_recipe l JOIN lot n ON n.id=l.lot_id
+            JOIN stapregistratie a ON a.id=snapshot.formation_registration_id
+            JOIN lot_contract_attempt t ON t.registration_id=a.id
+            JOIN lot_contract_application f ON f.id=t.application_id AND f.lot_id=l.lot_id
+            WHERE snapshot.lot_id=p_lot AND snapshot.work_request_id=p_request
+              AND l.lot_id=p_lot AND l.work_request_id=p_request AND l.formed_by=actor
+              AND n.lotnummer=p_lot_number AND a.id=p_registration AND a.pc_id=p_pc AND a.operator_id=p_operator
+              AND snapshot.transition_evidence_id IS NOT DISTINCT FROM p_transition_evidence
+              AND snapshot.measurement_cutoff=p_cutoff AND t.attempt_no=1
+              AND f.recipe_binding_id=snapshot.formation_binding_id
+              AND snapshot.evidence->>'formation_request_reason' IS NOT DISTINCT FROM requested_reason
+        ) THEN
+            RAISE EXCEPTION 'Verzoek-ID hoort bij een andere lotvorming' USING ERRCODE='23505';
+        END IF;
+        RETURN jsonb_build_object('status','replayed','lot_id',p_lot);
+    END IF;
+    IF request.status<>'planned' OR request.lot_id IS NOT NULL THEN
+        RAISE EXCEPTION 'Lotcontract vereist een open work request' USING ERRCODE='55000';
+    END IF;
+
+    PERFORM 1 FROM batch WHERE id IN (SELECT batch_id FROM job_order WHERE work_request_id=p_request)
+        ORDER BY id FOR UPDATE;
+    PERFORM 1 FROM job_order WHERE work_request_id=p_request ORDER BY id FOR UPDATE;
+    -- Serialize release lifecycle changes before projecting the contract again.
+    PERFORM 1 FROM master_recipe m WHERE m.id IN (
+        SELECT r.master_recipe_id FROM recipe_release r WHERE r.id=request.norm_recipe_release_id
+            OR r.id IN (SELECT j.recipe_release_id FROM job_order j WHERE j.work_request_id=p_request)
+            OR r.id=(SELECT e.selected_release_id FROM work_request_lot_transition_evidence e
+                     WHERE e.id=p_transition_evidence AND e.work_request_id=p_request)
+    ) ORDER BY m.id FOR UPDATE;
+    projection:=work_request_lot_contract_candidate_locked(p_request,p_transition_evidence,p_cutoff);
+    IF projection->>'status' IS DISTINCT FROM 'projected'
+       OR projection->'blockers' IS DISTINCT FROM '[]'::jsonb THEN
+        RAISE EXCEPTION 'Lotcontract geblokkeerd: %',projection->'blockers' USING ERRCODE='55000';
+    END IF;
+    contract:=projection->'candidate';
+    selected_release:=(contract->>'selected_release_id')::uuid;
+    selected_version:=(contract->>'recipe_version_id')::uuid;
+    formation_binding:=(contract->'formation'->>'step_binding_id')::uuid;
+    formation_step:=(contract->'formation'->>'step_id')::uuid;
+
+    -- D148: bevroren parameters en lotgrenzen worden bij uitvoering toegepast.
+    IF jsonb_typeof(contract->'formation_limits') IS DISTINCT FROM 'array' THEN
+        RAISE EXCEPTION 'Lotgrenzen van de vormingsfase zijn niet bewezen' USING ERRCODE='55000';
+    END IF;
+    IF EXISTS (SELECT 1 FROM recipe_release_withdrawal WHERE release_id=selected_release)
+       OR EXISTS (SELECT 1 FROM recipe_release_blockers(selected_version) WHERE code='binding_step_repeated_unsupported') THEN
+        RAISE EXCEPTION 'Vrijgave van de lotprocedure is niet uitvoerbaar' USING ERRCODE='55000';
+    END IF;
+    PERFORM 1 FROM processtap s
+    WHERE s.id IN (SELECT (x->>'step_id')::uuid FROM jsonb_array_elements(contract->'lot_applications') x)
+    ORDER BY s.id FOR SHARE;
+    IF NOT EXISTS (SELECT 1 FROM processtap WHERE id=formation_step AND actief AND is_lot_stap AND niveau='lot')
+       OR EXISTS (
+           SELECT 1 FROM jsonb_array_elements(contract->'lot_applications') x
+           WHERE NOT EXISTS (SELECT 1 FROM processtap s WHERE s.id=(x->>'step_id')::uuid
+                             AND s.code=x->>'step_code' AND s.actief AND s.niveau='lot')
+       ) THEN
+        RAISE EXCEPTION 'Vormingstoepassing past niet bij het huidige uitvoeringscontract' USING ERRCODE='55000';
+    END IF;
+    -- The preliminary gateway projection is diagnostic only. Enforce the
+    -- actual projected contract after the master recipe and step locks.
+    SELECT * INTO activation FROM work_request_lot_activation WHERE work_request_id=p_request;
+    IF FOUND THEN
+        IF (activation.original_release_id,activation.selected_release_id,activation.transition_evidence_id)
+           IS DISTINCT FROM (request.norm_recipe_release_id,selected_release,p_transition_evidence) THEN
+            RAISE EXCEPTION 'Lotactivering wijkt af van het definitieve contract' USING ERRCODE='55000';
+        END IF;
+        PERFORM lot_contract_formation_execution_check(contract);
+    END IF;
+    SELECT jsonb_agg(x.item->>'step_code' ORDER BY x.position) INTO frozen_route
+    FROM jsonb_array_elements(contract->'lot_applications') WITH ORDINALITY AS x(item,position);
+    SELECT array_agg(e.batch_id ORDER BY e.sequence_no,e.job_code),
+           jsonb_agg(jsonb_build_object('batchnummer',e.batch_number,'job_order_code',e.job_code,
+             'control_recipe_code',e.control_code,'revision',e.revision,'master_recipe_version_id',e.recipe_version_id,
+             'control_recipe_revision_id',e.revision_id,'recipe_release_id',e.recipe_release_id)
+             ORDER BY e.sequence_no,e.job_code)
+      INTO batch_ids,composition FROM work_request_lot_batch_evidence(p_request) e WHERE e.ready;
+    batch_count:=cardinality(batch_ids);
+    IF batch_count IS NULL OR batch_count<>jsonb_array_length(contract->'source_evidence'->'jobs') THEN
+        RAISE EXCEPTION 'Onbewezen deelnemers aan lotvorming' USING ERRCODE='55000';
+    END IF;
+
+    SELECT r.nominal_batch_count,r.deviation_approval_required INTO nominal_count,approval_required
+    FROM recipe_lot_rule r WHERE r.recipe_version_id=selected_version;
+    IF nominal_count IS DISTINCT FROM request.nominal_batch_count OR approval_required IS NULL THEN
+        RAISE EXCEPTION 'Vrijgegeven lotnorm wijkt af van het work request' USING ERRCODE='55000';
+    END IF;
+    IF batch_count<>nominal_count THEN
+        IF requested_reason IS NULL OR char_length(requested_reason) NOT BETWEEN 3 AND 2000 THEN
+            RAISE EXCEPTION 'Afwijkend batchaantal vereist een reden' USING ERRCODE='22023';
+        END IF;
+        IF approval_required THEN
+            IF authorization_permits(actor,'execution.correct',area,order_product,NULL) IS NOT TRUE THEN
+                RAISE EXCEPTION 'Geen actuele bevoegdheid voor afwijkend batchaantal' USING ERRCODE='42501';
+            END IF;
+            auth:=work_release_authenticate(actor,p_password);
+            IF auth<>'ok' THEN RETURN jsonb_build_object('status',auth); END IF;
+            approver:=actor;
+        END IF;
+    END IF;
+
+    INSERT INTO lot(id,lotnummer) VALUES (p_lot,p_lot_number);
+    UPDATE batch SET status='in_lot',lot_id=p_lot WHERE id=ANY(batch_ids);
+    INSERT INTO lot_control_recipe(lot_id,work_request_id,nominal_batch_count,actual_batch_count,deviation_reason,
+        approval_required,approved_by,composition,lot_route,formed_by)
+    VALUES (p_lot,p_request,nominal_count,batch_count,CASE WHEN batch_count<>nominal_count THEN requested_reason END,
+        approval_required,approver,composition,frozen_route,actor);
+    PERFORM set_config('fabriek.work_request_lot','on',true);
+    UPDATE work_request w SET status='lot_formed',lot_id=p_lot,change_no=w.change_no+1
+        WHERE w.id=p_request RETURNING w.change_no INTO change_no;
+    PERFORM set_config('fabriek.work_request_lot','',true);
+    INSERT INTO work_request_status_history(work_request_id,change_no,from_status,to_status,changed_by,reason)
+    VALUES (p_request,change_no,'planned','lot_formed',actor,CASE WHEN batch_count<>nominal_count THEN requested_reason END);
+    PERFORM set_config('fabriek.maak_lot','aan',true);
+    INSERT INTO stapregistratie(id,processtap_id,lot_id,poging,pc_id,operator_id)
+    VALUES (p_registration,formation_step,p_lot,1,p_pc,p_operator);
+    PERFORM set_config('fabriek.maak_lot','uit',true);
+    INSERT INTO lot_contract_snapshot(lot_id,work_request_id,original_release_id,selected_release_id,recipe_version_id,
+        review_round_id,transition_evidence_id,formation_binding_id,formation_registration_id,measurement_cutoff,evidence)
+    VALUES (p_lot,p_request,request.norm_recipe_release_id,selected_release,selected_version,
+        (contract->>'review_round_id')::uuid,p_transition_evidence,formation_binding,p_registration,p_cutoff,
+        projection||jsonb_build_object('formation_request_reason',requested_reason));
+    PERFORM lot_contract_application_capture(p_lot);
+    PERFORM lot_contract_formation_attempt_capture(p_lot);
+    RETURN jsonb_build_object('status','formed','lot_id',p_lot,'batch_count',batch_count,'deviation',batch_count<>nominal_count);
+END $$;
+COMMENT ON FUNCTION work_request_form_lot_contract(uuid,uuid,text,text,text,uuid,uuid,uuid,uuid,timestamptz) IS
+'Atomic internal writer for an explicit frozen lot contract (D148): applied lot limits are enforced at execution.';
+REVOKE ALL ON FUNCTION work_request_form_lot_contract(uuid,uuid,text,text,text,uuid,uuid,uuid,uuid,timestamptz) FROM PUBLIC;
+
+
+-- Lot vormen: geactiveerd werk via het bevroren lotcontract (D148).
+-- fabriek.work_request_form_lot(uuid,uuid,text,text,text,uuid,uuid,uuid)
+CREATE OR REPLACE FUNCTION fabriek.work_request_form_lot(p_lot uuid, p_wr uuid, p_lotnummer text, p_reason text, p_password text, p_pc uuid, p_operator uuid, p_registratie uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'fabriek', 'public', 'pg_temp'
+AS $function$
+DECLARE actor uuid; w work_request%ROWTYPE; o production_order%ROWTYPE; pv jsonb; ids uuid[]; n integer; reason text:=nullif(btrim(p_reason),'');
+    approval boolean; approver uuid; auth text; lotstap processtap%ROWTYPE; wn integer; vers uuid[]; batch_composition jsonb;
+BEGIN
+    actor:=execution_transaction_actor();
+    IF current_setting('transaction_isolation') <> 'read committed' THEN
+        RAISE EXCEPTION 'Lotvorming vereist READ COMMITTED' USING ERRCODE='25001';
+    END IF;
+    IF p_lot IS NULL OR p_wr IS NULL OR p_lotnummer IS NULL OR p_registratie IS NULL THEN
+        RAISE EXCEPTION 'Verzoek-ID, work request, lotnummer en registratie vereist' USING ERRCODE='22023';
+    END IF;
+    -- D148: een work request met lotactivering vormt via het bevroren lotcontract (zelfde aanvraag, D18).
+    IF EXISTS (SELECT 1 FROM work_request_lot_activation a WHERE a.work_request_id=p_wr) THEN
+        RETURN execution_work_request_form_lot_contract(p_lot,p_wr,p_lotnummer,p_reason,p_password,p_pc,p_operator,p_registratie);
+    END IF;
+    SELECT * INTO w FROM work_request WHERE id=p_wr FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Onbekend work request' USING ERRCODE='23503'; END IF;
+    SELECT * INTO o FROM production_order WHERE id=w.production_order_id;
+    IF authorization_permits(actor,'execution.lot.create',planning_area_code(w.hierarchy_id),o.product_id,NULL) IS NOT TRUE THEN
+        RAISE EXCEPTION 'Geen actuele bevoegdheid om dit lot te vormen' USING ERRCODE='42501';
+    END IF;
+    -- Same lock order as work release, completion and rework: batch before job.
+    IF EXISTS (SELECT 1 FROM lot_contract_snapshot x WHERE x.lot_id=p_lot OR x.work_request_id=w.id)
+       OR EXISTS (SELECT 1 FROM work_request_lot_activation a WHERE a.work_request_id=w.id) THEN
+        RAISE EXCEPTION 'Bevroren lotcontract vereist de exacte vormingsaanvraag' USING ERRCODE='55000';
+    END IF;
+    IF EXISTS (SELECT 1 FROM lot_control_recipe x WHERE x.lot_id=p_lot) THEN
+        IF NOT EXISTS (SELECT 1 FROM lot_control_recipe x JOIN lot l ON l.id=x.lot_id
+                        JOIN stapregistratie r ON r.lot_id=l.id AND r.id=p_registratie AND r.poging=1
+                        JOIN processtap s ON s.id=r.processtap_id AND s.is_lot_stap
+                        WHERE x.lot_id=p_lot AND x.work_request_id=p_wr AND l.lotnummer=p_lotnummer) THEN
+            RAISE EXCEPTION 'Verzoek-ID hoort bij een ander lot of een andere lotregistratie' USING ERRCODE='23505';
+        END IF;
+        RETURN jsonb_build_object('status','replayed','lot_id',p_lot);
+    END IF;
+    PERFORM 1 FROM batch WHERE id IN (SELECT batch_id FROM job_order WHERE work_request_id=w.id) ORDER BY id FOR UPDATE;
+    PERFORM 1 FROM job_order WHERE work_request_id=w.id ORDER BY id FOR UPDATE;
+    IF EXISTS (
+        SELECT 1 FROM recipe_release r WHERE r.id=w.norm_recipe_release_id AND (
+            EXISTS (SELECT 1 FROM recipe_lot_formation f WHERE f.recipe_version_id=r.recipe_version_id)
+            OR EXISTS (SELECT 1 FROM recipe_lot_parameter_scale s WHERE s.recipe_version_id=r.recipe_version_id)
+        )
+    ) THEN
+        RAISE EXCEPTION 'Vrijgegeven lotcontract vereist de exacte vormingsaanvraag' USING ERRCODE='55000';
+    END IF;
+    pv:=work_request_lot_preview(w.id);
+    IF jsonb_array_length(pv->'blockers')>0 THEN
+        RAISE EXCEPTION 'Lot kan nog niet worden gevormd: %', CASE pv->'blockers'->>0
+            WHEN 'not_open' THEN 'het work request is al gevormd of geannuleerd'
+            WHEN 'job_orders_open' THEN 'er lopen nog job orders; voltooi of annuleer ze eerst'
+            WHEN 'no_completed_batch' THEN 'er is geen voltooide batch'
+            ELSE 'een voltooide batch is nog niet klaar voor een lot' END USING ERRCODE='55000';
+    END IF;
+    SELECT array_agg(e.batch_id ORDER BY e.sequence_no),array_agg(DISTINCT e.recipe_version_id),
+           jsonb_agg(jsonb_build_object('batchnummer',e.batch_number,'job_order_code',e.job_code,'control_recipe_code',e.control_code,
+               'revision',e.revision,'master_recipe_version_id',e.recipe_version_id,'control_recipe_revision_id',e.revision_id,
+               'recipe_release_id',e.recipe_release_id) ORDER BY e.sequence_no)
+      INTO ids,vers,batch_composition
+      FROM work_request_lot_batch_evidence(w.id) e WHERE e.ready;
+    -- Gemengde revisies alleen als niet expliciet incompatibel (in elke richting).
+    IF EXISTS (SELECT 1 FROM recipe_compatibility_rule c WHERE c.recipe_version_id=ANY(vers) AND c.other_recipe_version_id=ANY(vers)) THEN
+        RAISE EXCEPTION 'Receptrevisies in dit lot zijn expliciet incompatibel' USING ERRCODE='23514';
+    END IF;
+    n:=cardinality(ids);
+    approval:=(pv->>'approval_required')::boolean;
+    IF n<>w.nominal_batch_count THEN
+        IF reason IS NULL OR char_length(reason) NOT BETWEEN 3 AND 2000 THEN
+            RAISE EXCEPTION 'Het lot heeft % batches in plaats van %; geef een reden', n, w.nominal_batch_count USING ERRCODE='22023';
+        END IF;
+        IF approval THEN
+            IF authorization_permits(actor,'execution.correct',planning_area_code(w.hierarchy_id),o.product_id,NULL) IS NOT TRUE THEN
+                RAISE EXCEPTION 'Het recept eist goedkeuring van een afwijkend aantal; laat de ploegleider het lot vormen' USING ERRCODE='42501';
+            END IF;
+            auth:=work_release_authenticate(actor,p_password);
+            IF auth<>'ok' THEN RETURN jsonb_build_object('status',auth); END IF;
+            approver:=actor;
+        END IF;
+    ELSE
+        reason:=NULL;
+    END IF;
+    SELECT * INTO lotstap FROM processtap WHERE is_lot_stap AND actief;
+    INSERT INTO lot(id,lotnummer) VALUES (p_lot,p_lotnummer);
+    UPDATE batch SET status='in_lot',lot_id=p_lot WHERE id=ANY(ids);
+    INSERT INTO lot_control_recipe(lot_id,work_request_id,nominal_batch_count,actual_batch_count,deviation_reason,approval_required,approved_by,
+        composition,lot_route,formed_by)
+    VALUES (p_lot,w.id,w.nominal_batch_count,n,reason,approval,approver,
+        batch_composition,
+        coalesce((SELECT jsonb_agg(s.code ORDER BY r.plek) FROM route(o.product_id) r JOIN processtap s ON s.id=r.processtap_id WHERE s.niveau='lot'),'[]'::jsonb),
+        actor);
+    PERFORM set_config('fabriek.work_request_lot','on',true);
+    UPDATE work_request SET status='lot_formed',lot_id=p_lot,change_no=change_no+1 WHERE id=w.id RETURNING change_no INTO wn;
+    PERFORM set_config('fabriek.work_request_lot','',true);
+    INSERT INTO work_request_status_history(work_request_id,change_no,from_status,to_status,changed_by,reason)
+    VALUES (w.id,wn,'planned','lot_formed',actor,reason);
+    PERFORM set_config('fabriek.maak_lot','aan',true);
+    INSERT INTO stapregistratie(id,processtap_id,lot_id,poging,pc_id,operator_id) VALUES (p_registratie,lotstap.id,p_lot,1,p_pc,p_operator);
+    PERFORM set_config('fabriek.maak_lot','uit',true);
+    RETURN jsonb_build_object('status','formed','lot_id',p_lot,'batch_count',n,'deviation',reason IS NOT NULL);
+END $function$;
+
+
+-- Vrijgaveblokkades: lotfasen vragen een vormingsfase en lotgrondslagen (D148).
+CREATE OR REPLACE FUNCTION fabriek.recipe_release_blockers(p_version uuid)
+ RETURNS TABLE(code text, record_id uuid, detail text)
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
+ SELECT 'missing_version'::text,p_version,'Onbekende receptversie'::text
+ WHERE NOT EXISTS (SELECT 1 FROM master_recipe_version WHERE id=p_version)
+ UNION ALL
+ SELECT 'missing_moc',p_version,'MOC-dossier ontbreekt'
+ WHERE NOT EXISTS (SELECT 1 FROM recipe_change_request WHERE recipe_version_id=p_version)
+ UNION ALL
+ SELECT 'missing_root',p_version,'Procedure-root ontbreekt'
+ WHERE NOT EXISTS (SELECT 1 FROM recipe_procedural_element WHERE recipe_version_id=p_version AND kind='procedure')
+ UNION ALL
+ SELECT 'empty_procedure_branch',x.id,'Procedure-element heeft geen onderliggend element'
+ FROM recipe_procedural_element x
+ WHERE x.recipe_version_id=p_version AND x.kind<>'phase'
+ AND NOT EXISTS (SELECT 1 FROM recipe_procedural_element c WHERE c.recipe_version_id=p_version AND c.parent_id=x.id)
+ UNION ALL
+ SELECT 'missing_formula',p_version,'Referentieformule ontbreekt'
+ WHERE NOT EXISTS (SELECT 1 FROM recipe_formula WHERE recipe_version_id=p_version)
+ UNION ALL
+ SELECT 'unmapped_formula_unit',f.id,'Referentie-eenheid niet expliciet gekoppeld'
+ FROM recipe_formula f WHERE f.recipe_version_id=p_version AND f.reference_unit_id IS NULL
+ UNION ALL
+ SELECT 'unmapped_material_unit',m.id,'Materiaaleenheid niet expliciet gekoppeld'
+ FROM recipe_material_requirement m JOIN material_definition_version v ON v.id=m.material_version_id
+ WHERE m.recipe_version_id=p_version AND (m.measurement_unit_id IS NULL OR v.measurement_unit_id IS DISTINCT FROM m.measurement_unit_id OR v.unit IS DISTINCT FROM m.unit)
+ UNION ALL
+ SELECT 'unmapped_parameter_unit',p.id,'Numerieke parametereenheid niet expliciet gekoppeld'
+ FROM recipe_parameter p WHERE p.recipe_version_id=p_version AND p.data_type IN ('decimal','integer')
+ AND p.measurement_unit_id IS NULL
+ UNION ALL
+ SELECT 'missing_lot_rule',p_version,'Expliciete lotnorm ontbreekt'
+ WHERE NOT EXISTS (SELECT 1 FROM recipe_lot_rule WHERE recipe_version_id=p_version)
+ UNION ALL
+ SELECT 'unverified_linear_parameter',l.id,'Lineaire schaling vereist bewezen ratio-eenheid en gehele-waardebeleid'
+ FROM recipe_parameter_limit l JOIN recipe_parameter p ON p.id=l.parameter_id
+ LEFT JOIN measurement_unit u ON u.id=p.measurement_unit_id LEFT JOIN quantity_kind k ON k.id=u.quantity_kind_id
+ WHERE l.recipe_version_id=p_version AND l.scaling='linear' AND (k.value_semantics IS DISTINCT FROM 'ratio' OR p.data_type='integer')
+ UNION ALL
+ SELECT 'unverified_linear_material',m.id,'Lineaire materiaalschaling vereist bewezen ratio-eenheid'
+ FROM recipe_material_requirement m LEFT JOIN measurement_unit u ON u.id=m.measurement_unit_id LEFT JOIN quantity_kind k ON k.id=u.quantity_kind_id
+ WHERE m.recipe_version_id=p_version AND m.scaling='linear' AND k.value_semantics IS DISTINCT FROM 'ratio'
+ UNION ALL
+ SELECT 'unverified_reference_scaling',f.id,'Referentiegrootte voor lineaire schaling vereist ratio-eenheid'
+ FROM recipe_formula f LEFT JOIN measurement_unit u ON u.id=f.reference_unit_id LEFT JOIN quantity_kind k ON k.id=u.quantity_kind_id
+ WHERE f.recipe_version_id=p_version AND k.value_semantics IS DISTINCT FROM 'ratio'
+ AND (EXISTS (SELECT 1 FROM recipe_material_requirement m WHERE m.recipe_version_id=p_version AND m.scaling='linear')
+ OR EXISTS (SELECT 1 FROM recipe_parameter_limit l WHERE l.recipe_version_id=p_version AND l.scaling='linear'))
+ UNION ALL
+ SELECT 'complex_scaling_unproven',r.id,'Schaalregel '||r.code||' niet uitvoerbaar: '||x.why
+ FROM recipe_scaling_rule r CROSS JOIN LATERAL (SELECT recipe_scaling_rule_problem(p_version,r.id) AS why) x WHERE r.recipe_version_id=p_version AND x.why IS NOT NULL
+ UNION ALL
+ SELECT 'execution_option_invalid',o.id,'Uitvoeringskeuze '||o.code||': de parameter wordt berekend met een schaalregel'
+ FROM recipe_execution_option o WHERE o.recipe_version_id=p_version AND EXISTS (SELECT 1 FROM recipe_parameter_limit l JOIN recipe_scaling_binding b ON b.parameter_limit_id=l.id
+   WHERE l.recipe_version_id=p_version AND l.parameter_id=o.parameter_id AND l.category IN ('target','operating_tolerance','process_limit'))
+ UNION ALL
+ SELECT 'equipment_class_unverified',e.id,'Middelklasse vereist een expliciete cataloguskoppeling'
+ FROM recipe_equipment_requirement e WHERE e.recipe_version_id=p_version
+ AND e.equipment_class_id IS NULL
+ UNION ALL
+ SELECT 'equipment_capacity_unverified',e.id,'Capaciteit vereist een expliciete eigenschapsdefinitie met dezelfde cataloguseenheid'
+ FROM recipe_equipment_requirement e WHERE e.recipe_version_id=p_version
+ AND e.minimum_capacity IS NOT NULL AND e.capacity_property_definition_id IS NULL
+ UNION ALL
+ SELECT 'qualification_changed',p.id,'Kwalificatiebetekenis wijkt af van vastgelegde eis'
+ FROM recipe_personnel_requirement p LEFT JOIN qualification q ON q.code=p.qualification_code
+ WHERE p.recipe_version_id=p_version AND q.description IS DISTINCT FROM p.qualification_description
+ UNION ALL
+ SELECT 'unbound_required_phase',e.id,'Verplichte receptfase '||e.code||' is niet gekoppeld aan een processtap'
+ FROM recipe_procedural_element e WHERE e.recipe_version_id=p_version AND e.kind='phase' AND e.required
+ AND NOT EXISTS (SELECT 1 FROM recipe_step_binding b WHERE b.recipe_version_id=p_version AND b.procedural_element_id=e.id)
+ UNION ALL
+ SELECT 'unbound_required_parameter',p.id,'Verplichte parameter '||p.code||' is niet gekoppeld aan een invoerveld'||CASE WHEN p.data_type NOT IN ('decimal','integer') THEN ' (datatype '||p.data_type||' niet ondersteund)' ELSE '' END
+ FROM recipe_parameter p WHERE p.recipe_version_id=p_version AND p.required
+ AND NOT EXISTS (SELECT 1 FROM recipe_parameter_binding b WHERE b.recipe_version_id=p_version AND b.parameter_id=p.id)
+ UNION ALL
+ SELECT 'binding_step_repeated_unsupported',b.id,'Processtap '||b.processtap_code||' komt meerdere keren voor; afzonderlijke staptoepassingen zijn nog niet uitvoerbaar'
+ FROM recipe_step_binding b WHERE b.recipe_version_id=p_version
+ AND EXISTS (SELECT 1 FROM recipe_step_binding x WHERE x.recipe_version_id=b.recipe_version_id
+             AND x.processtap_id=b.processtap_id AND x.id<>b.id)
+ UNION ALL
+ SELECT 'binding_step_not_in_route',b.id,'Processtap '||b.processtap_code||' hoort niet (meer) bij de actieve productroute'
+ FROM recipe_step_binding b JOIN master_recipe_version v ON v.id=b.recipe_version_id JOIN master_recipe r ON r.id=v.master_recipe_id
+ WHERE b.recipe_version_id=p_version AND NOT EXISTS (SELECT 1 FROM route(r.product_id) x WHERE x.processtap_id=b.processtap_id)
+ UNION ALL
+ SELECT 'binding_step_changed',b.id,'Processtap '||b.processtap_code||' is gewijzigd sinds het koppelen; koppel opnieuw'
+ FROM recipe_step_binding b JOIN processtap s ON s.id=b.processtap_id
+ WHERE b.recipe_version_id=p_version AND ((s.code,s.naam) IS DISTINCT FROM (b.processtap_code,b.processtap_naam) OR (b.execution_level IS NOT NULL AND b.execution_level IS DISTINCT FROM s.niveau))
+ UNION ALL
+ -- #157: wat een batchstart blokkeert, moet al bij de receptvrijgave blokkeren.
+ SELECT 'binding_level_unknown',b.id,'Receptfase gekoppeld aan processtap '||b.processtap_code||' zonder vastgelegd uitvoeringsniveau (batch of lot); koppel opnieuw'
+ FROM recipe_step_binding b WHERE b.recipe_version_id=p_version AND b.execution_level IS NULL
+ UNION ALL
+ SELECT 'no_batch_phase',p_version,'Geen enkele receptfase is per batch aan een processtap gekoppeld; batches van dit recept kunnen dan niet starten'
+ WHERE EXISTS (SELECT 1 FROM master_recipe_version WHERE id=p_version)
+   AND NOT EXISTS (SELECT 1 FROM recipe_step_binding b WHERE b.recipe_version_id=p_version AND b.execution_level='batch')
+ UNION ALL
+ SELECT 'binding_field_changed',b.id,'Invoerveld '||b.veld_code||' is gewijzigd of niet actief sinds het koppelen; koppel opnieuw'
+ FROM recipe_parameter_binding b JOIN veld f ON f.id=b.veld_id
+ WHERE b.recipe_version_id=p_version AND (NOT f.actief OR (f.processtap_id,f.code,f.naam,f.soort,f.eenheid,f.decimalen) IS DISTINCT FROM
+   (b.veld_processtap_id,b.veld_code,b.veld_naam,b.veld_soort,b.veld_eenheid,b.veld_decimalen))
+ UNION ALL
+ SELECT 'binding_parameter_inconsistent',b.id,'Parameter '||p.code||' past niet meer bij invoerveld '||b.veld_code||' (datatype, eenheid of processtap)'
+ FROM recipe_parameter_binding b JOIN recipe_parameter p ON p.id=b.parameter_id
+ LEFT JOIN recipe_step_binding sb ON sb.recipe_version_id=b.recipe_version_id AND sb.procedural_element_id=p.procedural_element_id
+ WHERE b.recipe_version_id=p_version AND (p.data_type NOT IN ('decimal','integer')
+   OR nullif(btrim(coalesce(p.unit,'')),'') IS DISTINCT FROM nullif(btrim(coalesce(b.veld_eenheid,'')),'')
+   OR (p.procedural_element_id IS NOT NULL AND sb.processtap_id IS DISTINCT FROM b.veld_processtap_id)
+   OR (p.procedural_element_id IS NULL AND NOT EXISTS (SELECT 1 FROM recipe_step_binding x WHERE x.recipe_version_id=b.recipe_version_id AND x.processtap_id=b.veld_processtap_id)))
+ UNION ALL
+ SELECT 'execution_option_invalid',o.id,'Uitvoeringskeuze '||o.code||': '||x.why
+ FROM recipe_execution_option o CROSS JOIN LATERAL (SELECT recipe_execution_option_problem(o.recipe_version_id,o.parameter_id,o.target_value,o.tolerance_lower,o.tolerance_upper,o.process_lower,o.process_upper) AS why) x
+ WHERE o.recipe_version_id=p_version AND x.why IS NOT NULL
+      UNION ALL
+      SELECT * FROM recipe_lot_contract_blockers(p_version)
+      WHERE EXISTS (SELECT 1 FROM recipe_lot_formation WHERE recipe_version_id=p_version)
+         OR EXISTS (SELECT 1 FROM recipe_lot_parameter_scale WHERE recipe_version_id=p_version)
+         -- D148: een recept met lotfasen legt altijd de vormingsfase en de lotgrondslagen vast.
+         OR EXISTS (SELECT 1 FROM recipe_step_binding WHERE recipe_version_id=p_version AND execution_level='lot')
+$function$;
+
+REVOKE ALL ON FUNCTION recipe_release_blockers(uuid) FROM PUBLIC;
+
+-- Process Engineering legt de vormingsfase en per lotgrens de grondslag vast (D140, D148).
+CREATE OR REPLACE FUNCTION recipe_set_lot_formation(p_version uuid,p_expected integer,p_step_binding uuid)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+BEGIN
+    IF p_step_binding IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM recipe_step_binding WHERE id=p_step_binding AND recipe_version_id=p_version AND execution_level='lot') THEN
+        RAISE EXCEPTION 'Kies een lotfase van deze receptversie' USING ERRCODE='23503';
+    END IF;
+    RETURN jsonb_build_object('change_no',recipe_save_lot_formation(p_version,p_expected,p_step_binding));
+END $$;
+COMMENT ON FUNCTION recipe_set_lot_formation(uuid,integer,uuid) IS
+'D148: personal Process Engineering entry to designate (or clear) the lot formation phase of a draft recipe version.';
+
+CREATE OR REPLACE FUNCTION recipe_set_lot_parameter_scale(p_version uuid,p_expected integer,p_parameter uuid,p_category text,
+    p_basis text,p_mass_parameter uuid,p_mass_unit uuid,p_reference_mass numeric,p_aggregation text)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM recipe_parameter_limit WHERE recipe_version_id=p_version
+                   AND parameter_id=p_parameter AND category=p_category) THEN
+        RAISE EXCEPTION 'Onbekende receptgrens binnen deze versie' USING ERRCODE='23503';
+    END IF;
+    RETURN jsonb_build_object('change_no',recipe_save_lot_parameter_scale(p_version,p_expected,p_parameter,p_category,
+        p_basis,p_mass_parameter,p_mass_unit,p_reference_mass,p_aggregation));
+END $$;
+COMMENT ON FUNCTION recipe_set_lot_parameter_scale(uuid,integer,uuid,text,text,uuid,uuid,numeric,text) IS
+'D148: personal Process Engineering entry for the explicit lot scaling basis of one recipe limit (D140).';
+REVOKE ALL ON FUNCTION recipe_set_lot_formation(uuid,integer,uuid),
+    recipe_set_lot_parameter_scale(uuid,integer,uuid,text,text,uuid,uuid,numeric,text) FROM PUBLIC;
+
+
+-- Receptvereisten tonen ook de vormingsfase en de lotgrondslagen (D148).
+CREATE OR REPLACE FUNCTION recipe_requirements_list(p_version uuid) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE product uuid; result jsonb;
+BEGIN
+ SELECT r.product_id INTO product FROM master_recipe_version v
+ JOIN master_recipe r ON r.id=v.master_recipe_id WHERE v.id=p_version;
+ PERFORM recipe_draft_actor(product);
+ SELECT jsonb_build_object('change_no',v.change_no,
+   'equipment_requirements',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_equipment_requirement x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
+   'personnel_requirements',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_personnel_requirement x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
+   'instructions',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_instruction x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
+   'specification_links',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_specification_link x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
+   'lot_rules',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_lot_rule x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
+   'lot_formation',(SELECT to_jsonb(x) FROM recipe_lot_formation x WHERE x.recipe_version_id=v.id),
+   'lot_scales',COALESCE((SELECT jsonb_agg(to_jsonb(x)||jsonb_build_object('reference_mass',x.reference_mass::text) ORDER BY x.parameter_id,x.category)
+       FROM recipe_lot_parameter_scale x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
+   'compatibility_rules',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_compatibility_rule x WHERE x.recipe_version_id=v.id),'[]'::jsonb)
+ ) INTO result FROM master_recipe_version v WHERE v.id=p_version;
+ RETURN result;
+END $$;
+REVOKE ALL ON FUNCTION recipe_requirements_list(uuid) FROM PUBLIC;
+
+-- Batch klaar zonder de lotfasen van het recept; die voert het lot uit (D148).
+-- fabriek.control_recipe_phases_complete(uuid)
+CREATE OR REPLACE FUNCTION fabriek.control_recipe_phases_complete(p_batch uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
+    SELECT NOT control_recipe_repeats_step(control_recipe_current_revision(p_batch))
+       AND EXISTS (SELECT 1 FROM control_recipe_step s WHERE s.revision_id=control_recipe_current_revision(p_batch)
+                     AND s.required AND s.processtap_id IS NOT NULL AND s.execution_level IS DISTINCT FROM 'lot')
+       AND NOT EXISTS (SELECT 1 FROM control_recipe_step s WHERE s.revision_id=control_recipe_current_revision(p_batch)
+                     AND s.required AND s.processtap_id IS NOT NULL AND s.execution_level IS DISTINCT FROM 'lot'
+                     -- nog niet afgerond, of een open herbewerking van dezelfde stap
+                     AND (NOT EXISTS (SELECT 1 FROM stapregistratie r WHERE r.batch_id=p_batch AND r.processtap_id=s.processtap_id
+                                      AND r.status='afgerond')
+                          OR EXISTS (SELECT 1 FROM stapregistratie r WHERE r.batch_id=p_batch AND r.processtap_id=s.processtap_id
+                                      AND r.status='open')))
+$function$;
+
+-- Receptwaarden per meting alleen voor batches met Control Recipe (D148).
+-- Vastleggen van de receptwaarden bij iedere meting (ook correcties) van een gekoppeld veld.
+CREATE OR REPLACE FUNCTION control_recipe_measurement_record() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE v jsonb;
+BEGIN
+    v:=CASE WHEN NEW.vervangt_waarde_id IS NULL THEN control_recipe_field(NEW.stapregistratie_id,NEW.veld_id)
+            ELSE control_recipe_measurement_json(NEW.vervangt_waarde_id) END;
+    IF v IS NOT NULL AND v ? 'revision_id' THEN
+        INSERT INTO control_recipe_measurement SELECT * FROM jsonb_populate_record(NULL::control_recipe_measurement,
+            v||jsonb_build_object('waarde_id',NEW.id,'recorded_at',clock_timestamp()));
+    END IF;
+    RETURN NULL;
+END $$;
+
+-- 0247 (WP5, D148, #159): lotgrenzen per gemeten batchmassa in alle lotfasen.
+-- De massa van de deelnemende batches ligt vóór de vorming vast (D140). De vorming berekent nu de
+-- toegepaste grenzen van alle lotfasen in één keer (vast, per aantal batches of per batchmassa) en
+-- bevriest ze in het lotcontract. Massa op basis van een meting tijdens het lot (lot_measurement)
+-- wordt nog niet ondersteund: dat blokkeert de vrijgave met een duidelijke melding.
+SET search_path = fabriek, public;
+
+
+-- Vormingsberekening voor alle lotfasen (D140, D148).
+CREATE OR REPLACE FUNCTION work_request_lot_formation_limits(p_request uuid,p_release uuid,p_before timestamptz)
+RETURNS jsonb LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    WITH context AS (
+        SELECT w.id,r.id AS release_id,r.recipe_version_id,formation.procedural_element_id AS occurrence_id,
+               w.nominal_batch_count AS request_nominal,n.nominal_batch_count AS recipe_nominal
+        FROM work_request w JOIN recipe_release r ON r.id=p_release
+        JOIN recipe_lot_formation f ON f.recipe_version_id=r.recipe_version_id
+        JOIN recipe_step_binding formation ON formation.id=f.step_binding_id
+        LEFT JOIN recipe_lot_rule n ON n.recipe_version_id=r.recipe_version_id
+        WHERE w.id=p_request AND w.status='planned' AND w.lot_id IS NULL
+          AND isfinite(p_before) AND p_before<=statement_timestamp()
+          AND NOT EXISTS (SELECT 1 FROM recipe_lot_contract_blockers(r.recipe_version_id))
+          -- Normal path only. D139 requires independently proven compatibility.
+          AND w.norm_recipe_release_id=r.id
+    ), batches AS MATERIALIZED (
+        SELECT e.* FROM context c CROSS JOIN LATERAL work_request_lot_batch_evidence(c.id) e
+    ), counts AS (
+        SELECT count(*) AS total,count(*) FILTER (WHERE ready) AS ready,
+               count(DISTINCT batch_id) AS unique_batches FROM batches
+    ), rules AS (
+        SELECT s.*,p.data_type,c.recipe_nominal,l.target_value,l.lower_value,l.upper_value
+        -- D148: alle lotgrondslagen van de receptversie, niet alleen die van de vormingsfase.
+        FROM context c JOIN recipe_parameter p ON p.recipe_version_id=c.recipe_version_id
+        JOIN recipe_lot_parameter_scale s ON s.parameter_id=p.id AND s.recipe_version_id=c.recipe_version_id
+        JOIN recipe_parameter_limit l ON (l.recipe_version_id,l.parameter_id,l.category)
+                                      = (s.recipe_version_id,s.parameter_id,s.category)
+    ), mass_values AS (
+        SELECT s.id AS rule_id,b.batch_id,a.id AS attempt_id,v.id AS value_id,v.gemeten,v.ontvangen_op
+        FROM rules s JOIN recipe_parameter p ON p.id=s.mass_parameter_id
+        JOIN recipe_parameter_binding field ON field.recipe_version_id=s.recipe_version_id AND field.parameter_id=p.id
+        CROSS JOIN batches b
+        JOIN control_recipe_parameter cp ON cp.revision_id=b.revision_id AND cp.recipe_parameter_id=p.id
+            AND cp.veld_id=field.veld_id AND cp.measurement_unit_id=s.mass_unit_id
+            AND cp.unit=field.veld_eenheid AND cp.veld_processtap_id=field.veld_processtap_id
+        CROSS JOIN LATERAL control_recipe_occurrence_progress(b.batch_id,b.revision_id) progress
+        JOIN stapregistratie a ON a.id=progress.last_registration_id AND a.batch_id=b.batch_id AND a.lot_id IS NULL
+        JOIN control_recipe_execution_link link ON link.stapregistratie_id=a.id AND link.revision_id=b.revision_id
+        JOIN control_recipe_execution_step step ON step.execution_link_id=link.id AND step.control_recipe_step_id=progress.snapshot_id
+        JOIN waarde_actueel v ON v.stapregistratie_id=a.id AND v.veld_id=field.veld_id
+        WHERE s.basis='measured_mass' AND s.aggregation='sum_participating_batches'
+          AND b.ready AND b.recipe_version_id=s.recipe_version_id
+          AND progress.occurrence_id=p.procedural_element_id AND progress.state='done'
+          AND a.afgerond_ontvangen_op<p_before AND v.ontvangen_op<p_before AND v.gemeten>0 AND v.gemeten<'Infinity'::numeric
+    ), mass_totals AS (
+        SELECT rule_id,sum(gemeten) AS mass,count(*) AS value_count,
+               count(DISTINCT attempt_id) AS attempt_count,count(DISTINCT batch_id) AS batch_count,
+               jsonb_agg(jsonb_build_object('batch_id',batch_id,'attempt_id',attempt_id,'value_id',value_id,
+                   'measured',gemeten,'received_at',ontvangen_op) ORDER BY batch_id) AS sources
+        FROM mass_values GROUP BY rule_id
+    ), quantities AS (
+        SELECT s.*,CASE s.basis WHEN 'fixed' THEN 1 WHEN 'batch_count' THEN counts.ready
+                    WHEN 'measured_mass' THEN m.mass END AS actual,
+               CASE s.basis WHEN 'fixed' THEN 1 WHEN 'batch_count' THEN s.recipe_nominal
+                    WHEN 'measured_mass' THEN s.reference_mass END AS reference,
+               CASE WHEN s.basis='measured_mass' AND
+                    (m.value_count IS DISTINCT FROM counts.ready OR m.attempt_count IS DISTINCT FROM counts.ready
+                     OR m.batch_count IS DISTINCT FROM counts.ready) THEN 'missing_or_duplicate_mass_evidence' END AS blocker,
+               coalesce(m.sources,'[]'::jsonb) AS sources
+        FROM rules s CROSS JOIN counts LEFT JOIN mass_totals m ON m.rule_id=s.id
+    ), limits AS (
+        SELECT q.*,CASE WHEN q.blocker IS NULL THEN control_recipe_scale(target_value,k.scaling,actual,reference) END AS scaled_target,
+               CASE WHEN q.blocker IS NULL THEN control_recipe_scale(lower_value,k.scaling,actual,reference) END AS scaled_lower,
+               CASE WHEN q.blocker IS NULL THEN control_recipe_scale(upper_value,k.scaling,actual,reference) END AS scaled_upper
+        FROM quantities q CROSS JOIN counts
+        CROSS JOIN LATERAL (VALUES (CASE WHEN q.basis='fixed' THEN 'fixed' ELSE 'linear' END)) k(scaling)
+        WHERE counts.total=counts.ready AND counts.total=counts.unique_batches AND counts.total>0
+    ), blockers AS (
+        SELECT 'unproven_formation_contract' AS code WHERE NOT EXISTS (SELECT 1 FROM context)
+        UNION ALL
+        SELECT 'unproven_batch_membership' FROM counts WHERE total=0 OR total<>ready OR total<>unique_batches
+        UNION ALL
+        SELECT 'nominal_batch_count_differs' FROM context WHERE request_nominal IS DISTINCT FROM recipe_nominal
+            AND EXISTS (SELECT 1 FROM rules WHERE basis='batch_count')
+        UNION ALL
+        SELECT DISTINCT blocker FROM limits WHERE blocker IS NOT NULL
+        UNION ALL
+        SELECT 'scaled_integer_limit_is_fractional' FROM limits WHERE data_type='integer'
+            AND (scaled_target<>trunc(scaled_target) OR scaled_lower<>trunc(scaled_lower) OR scaled_upper<>trunc(scaled_upper))
+    )
+    SELECT jsonb_build_object(
+        'formation_authorized',false,'release_id',p_release,'cutoff',p_before,
+        'blockers',coalesce((SELECT jsonb_agg(DISTINCT code ORDER BY code) FROM blockers),'[]'::jsonb),
+        'limits',CASE WHEN EXISTS (SELECT 1 FROM blockers) THEN NULL ELSE
+            coalesce((SELECT jsonb_agg(jsonb_build_object('rule_id',id,'basis',basis,'actual',actual,
+                'reference',reference,'unit_id',mass_unit_id,'sources',sources,'category',category,
+                'target',scaled_target,'lower',scaled_lower,'upper',scaled_upper,
+                'rounding',CASE WHEN basis='fixed' THEN 'unchanged' ELSE 'half_away_from_zero_6' END)
+                ORDER BY parameter_id,category) FROM limits),'[]'::jsonb) END)
+$$;
+COMMENT ON FUNCTION work_request_lot_formation_limits(uuid,uuid,timestamptz) IS
+'Read-only D140 calculation of the applied limits of all lot phases for a request using its original release. Requires exact ready batch evidence and current completed measurement attempts before the cutoff. Does not authorize formation.';
+REVOKE ALL ON FUNCTION work_request_lot_formation_limits(uuid,uuid,timestamptz) FROM PUBLIC;
+
+
+-- De kandidaat bevriest de berekende grenzen van alle lotgrondslagen (D148).
+CREATE OR REPLACE FUNCTION work_request_lot_contract_candidate_locked(p_request uuid,p_transition_evidence uuid,p_before timestamptz)
+RETURNS jsonb LANGUAGE plpgsql VOLATILE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE preview jsonb; procedure_check jsonb; selected_release uuid; selected_version uuid;
+    selected_round uuid; formation jsonb; formation_occurrence uuid; structure jsonb;
+    requirements jsonb; parameters jsonb; materials jsonb; scale_rules jsonb; parameter_identities jsonb;
+    formation_rule_count integer; scale_result jsonb; formation_limits jsonb;
+    source_evidence jsonb; candidate jsonb; blockers text[]:='{}';
+BEGIN
+    preview:=work_request_lot_contract_check_locked(p_request,p_transition_evidence,p_before);
+    procedure_check:=preview->'procedure';
+    IF procedure_check->'blockers' IS DISTINCT FROM '[]'::jsonb THEN
+        RETURN jsonb_build_object('status','blocked','formation_authorized',false,'candidate',NULL,
+            'blockers',coalesce(procedure_check->'blockers',jsonb_build_array('unproven_procedure')));
+    END IF;
+    IF p_before IS NULL OR NOT isfinite(p_before) OR p_before>statement_timestamp() THEN
+        RETURN jsonb_build_object('status','blocked','formation_authorized',false,'candidate',NULL,
+            'blockers',jsonb_build_array('invalid_measurement_cutoff'));
+    END IF;
+    selected_release:=(procedure_check->>'norm_release_id')::uuid;
+    SELECT r.recipe_version_id,r.round_id INTO selected_version,selected_round
+        FROM recipe_release r JOIN recipe_review_round q ON (q.id,q.recipe_version_id)=(r.round_id,r.recipe_version_id)
+        WHERE r.id=selected_release;
+    IF selected_version IS NULL OR EXISTS (SELECT 1 FROM recipe_lot_contract_blockers(selected_version)) THEN
+        RETURN jsonb_build_object('status','blocked','formation_authorized',false,'candidate',NULL,
+            'blockers',jsonb_build_array('unproven_formation_contract'));
+    END IF;
+    SELECT to_jsonb(f)||jsonb_build_object('occurrence_id',b.procedural_element_id,
+               'step_id',b.processtap_id,'step_code',b.processtap_code),b.procedural_element_id
+      INTO formation,formation_occurrence
+      FROM recipe_lot_formation f JOIN recipe_step_binding b
+        ON (b.recipe_version_id,b.id)=(f.recipe_version_id,f.step_binding_id)
+      WHERE f.recipe_version_id=selected_version AND b.execution_level='lot';
+    structure:=lot_procedure_structure(selected_release,NULL);
+    IF formation IS NULL OR structure->'blockers' IS DISTINCT FROM '[]'::jsonb
+       OR NOT EXISTS (SELECT 1 FROM jsonb_array_elements(structure->'lot_steps') AS s(item)
+                      WHERE s.item->>'occurrence_id'=formation_occurrence::text
+                        AND s.item->>'source_step_id'=formation->>'step_binding_id') THEN
+        RETURN jsonb_build_object('status','blocked','formation_authorized',false,'candidate',NULL,
+            'blockers',jsonb_build_array('unproven_formation_identity'));
+    END IF;
+    source_evidence:=work_request_lot_transition_sources(p_request);
+    requirements:=lot_procedure_requirements(selected_release,NULL);
+    parameters:=lot_procedure_parameters(selected_release,NULL);
+    materials:=lot_procedure_materials(selected_release,NULL);
+    parameter_identities:=lot_procedure_parameter_identities(selected_release);
+    IF parameter_identities IS NULL THEN
+        blockers:=array_append(blockers,'unproven_lot_parameter_identities');
+    END IF;
+    IF requirements->'blockers' IS DISTINCT FROM '[]'::jsonb THEN
+        blockers:=array_append(blockers,'unproven_lot_requirements');
+    END IF;
+    IF parameters->'blockers' IS DISTINCT FROM '[]'::jsonb THEN
+        blockers:=array_append(blockers,'unproven_lot_parameters');
+    END IF;
+    IF materials->'blockers' IS DISTINCT FROM '[]'::jsonb THEN
+        blockers:=array_append(blockers,'unproven_lot_material_requirements');
+    END IF;
+    SELECT coalesce(jsonb_agg(to_jsonb(s)||jsonb_build_object('occurrence_id',p.procedural_element_id)
+        ORDER BY s.parameter_id,s.category),'[]'::jsonb),
+        count(*)
+      INTO scale_rules,formation_rule_count
+      FROM recipe_lot_parameter_scale s JOIN recipe_parameter p
+        ON (p.recipe_version_id,p.id)=(s.recipe_version_id,s.parameter_id)
+      WHERE s.recipe_version_id=selected_version;
+    scale_result:=preview->'scale';
+    IF scale_result->'blockers'='[]'::jsonb AND jsonb_typeof(scale_result->'limits')='array'
+       AND (CASE WHEN jsonb_typeof(scale_result->'limits')='array'
+                 THEN jsonb_array_length(scale_result->'limits')=formation_rule_count ELSE false END) THEN
+        formation_limits:=scale_result->'limits';
+    ELSIF p_transition_evidence IS NOT NULL AND formation_rule_count=0 THEN
+        -- An explicit successor with no formation limits needs no formation-time scaling.
+        -- Never treat an unresolved scale rule as an empty result.
+        formation_limits:='[]'::jsonb;
+    ELSE
+        blockers:=array_append(blockers,'unproven_formation_limits');
+    END IF;
+    candidate:=jsonb_build_object('request_id',p_request,'measurement_cutoff',p_before,
+        'original_release_id',source_evidence->'original_release_id','selected_release_id',selected_release,
+        'recipe_version_id',selected_version,'review_round_id',selected_round,
+        'transition_evidence_id',p_transition_evidence,'source_evidence',source_evidence,
+        'formation',formation,'lot_applications',structure->'lot_steps',
+        'requirements',requirements,'parameters',parameters,'materials',materials,
+        'parameter_identities',parameter_identities,
+        'scale_rules',scale_rules,'formation_limits',formation_limits,
+        'procedure_evidence',procedure_check,'scale_evidence',scale_result);
+    RETURN jsonb_build_object('status',CASE WHEN cardinality(blockers)=0 THEN 'projected' ELSE 'blocked' END,
+        'formation_authorized',false,'candidate',candidate,'blockers',to_jsonb(blockers));
+END $$;
+REVOKE ALL ON FUNCTION work_request_lot_contract_candidate_locked(uuid,uuid,timestamptz) FROM PUBLIC;
+
+
+-- Toegepaste lotgrenzen van één registratie: de bij vorming bevroren grenzen van deze lotfase.
+-- Een contract van vóór 0247 bevat alleen de vormingsfase; latere fasen rekenen dan vast of per aantal.
+CREATE OR REPLACE FUNCTION lot_contract_registration_limits(p_registration uuid)
+RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE evidence jsonb; target lot_contract_application%ROWTYPE; snapshot lot_contract_snapshot%ROWTYPE;
+    contract jsonb; result jsonb; expected integer;
+BEGIN
+    evidence:=lot_contract_registration_parameters(p_registration);
+    IF evidence IS NULL THEN RETURN NULL; END IF;
+    SELECT * INTO target FROM lot_contract_application WHERE id=(evidence->>'application_id')::uuid;
+    SELECT * INTO snapshot FROM lot_contract_snapshot WHERE lot_id=target.lot_id;
+    contract:=snapshot.evidence->'candidate';
+    SELECT count(*) INTO expected FROM jsonb_array_elements(evidence->'parameters') p(item)
+      CROSS JOIN LATERAL jsonb_array_elements(p.item->'limit_identities') l(item);
+    SELECT coalesce(jsonb_agg(jsonb_build_object(
+            'recipe_parameter_id',p.item->'recipe_parameter_id',
+            'recipe_parameter_limit_id',l.item->'recipe_parameter_limit_id',
+            'field_id',p.item->'field_id','rule_id',r.item->'id','category',l.item->'category',
+            'basis',f.item->'basis','actual',f.item->'actual','reference',f.item->'reference',
+            'target',f.item->'target','lower',f.item->'lower','upper',f.item->'upper',
+            'rounding',f.item->'rounding')),'[]'::jsonb)
+      INTO result
+      FROM jsonb_array_elements(evidence->'parameters') p(item)
+      CROSS JOIN LATERAL jsonb_array_elements(p.item->'limit_identities') l(item)
+      JOIN jsonb_array_elements(contract->'scale_rules') r(item)
+        ON r.item->'parameter_id'=p.item->'recipe_parameter_id' AND r.item->'category'=l.item->'category'
+      JOIN jsonb_array_elements(contract->'formation_limits') f(item) ON f.item->'rule_id'=r.item->'id';
+    IF jsonb_array_length(result)=expected THEN RETURN result; END IF;
+    IF target.recipe_binding_id IS DISTINCT FROM snapshot.formation_binding_id THEN
+        RETURN lot_contract_registration_count_limits(p_registration)->'limits';
+    END IF;
+    RETURN NULL;
+END $$;
+COMMENT ON FUNCTION lot_contract_registration_limits(uuid) IS
+'D148: applied lot limits of one exact lot registration, frozen at formation (fixed, batch count or measured batch mass). NULL is unproven.';
+REVOKE ALL ON FUNCTION lot_contract_registration_limits(uuid) FROM PUBLIC;
+
+
+-- Massaschaling op de batchmassa geldt in alle lotfasen (D148).
+-- Bij vorming: parameters en schaalregels zijn nu uitvoerbaar. Instructies, middelen, personeel,
+-- afhankelijkheden en materialen in lotfasen nog niet; massaschaling alleen in de vormingsfase.
+CREATE OR REPLACE FUNCTION lot_contract_formation_execution_check(p_contract jsonb) RETURNS void
+LANGUAGE plpgsql VOLATILE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE formation_step uuid:=(p_contract->'formation'->>'step_id')::uuid;
+BEGIN
+    IF formation_step IS NULL OR jsonb_typeof(p_contract->'lot_applications') IS DISTINCT FROM 'array'
+       OR jsonb_array_length(p_contract->'lot_applications')=0
+       OR p_contract->'lot_applications'->0->>'source_step_id' IS DISTINCT FROM p_contract->'formation'->>'step_binding_id'
+       OR p_contract->'lot_applications'->0->>'step_id' IS DISTINCT FROM formation_step::text THEN
+        RAISE EXCEPTION 'Exacte vormingstoepassing vereist' USING ERRCODE='55000';
+    END IF;
+    IF EXISTS (SELECT 1 FROM jsonb_array_elements(p_contract->'requirements'->'requirements'->'applications') a(item)
+               WHERE a.item->'instructions' IS DISTINCT FROM '[]'::jsonb
+                  OR a.item->'personnel' IS DISTINCT FROM '[]'::jsonb
+                  OR a.item->'equipment_requirements' IS DISTINCT FROM '[]'::jsonb)
+       OR p_contract->'requirements'->'requirements'->'dependencies' IS DISTINCT FROM '[]'::jsonb THEN
+        RAISE EXCEPTION 'Instructies, middelen of personeel in lotfasen worden nog niet ondersteund' USING ERRCODE='55000';
+    END IF;
+    IF EXISTS (SELECT 1 FROM jsonb_array_elements(p_contract->'materials'->'materials'->'applications') a(item)
+               WHERE a.item->'materials' IS DISTINCT FROM '[]'::jsonb) THEN
+        RAISE EXCEPTION 'Materialen in lotfasen worden nog niet ondersteund' USING ERRCODE='55000';
+    END IF;
+    IF EXISTS (SELECT 1 FROM jsonb_array_elements(p_contract->'scale_rules') r(item)
+               WHERE r.item->>'basis'='measured_mass'
+                 AND r.item->>'aggregation' IS DISTINCT FROM 'sum_participating_batches') THEN
+        RAISE EXCEPTION 'Massaschaling op een lotmeting wordt nog niet ondersteund' USING ERRCODE='55000';
+    END IF;
+END $$;
+REVOKE ALL ON FUNCTION lot_contract_formation_execution_check(jsonb) FROM PUBLIC;
+
+
+-- Vrijgaveblokkade voor een nog niet ondersteunde massagrondslag (D148).
+CREATE OR REPLACE FUNCTION recipe_lot_contract_blockers(p_version uuid)
+RETURNS TABLE(code text,record_id uuid,detail text)
+LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    WITH RECURSIVE tree AS (
+        SELECT id,required,ARRAY[position] AS positions FROM recipe_procedural_element
+        WHERE recipe_version_id=p_version AND parent_id IS NULL
+        UNION ALL
+        SELECT e.id,t.required AND e.required,t.positions||e.position
+        FROM recipe_procedural_element e JOIN tree t ON t.id=e.parent_id
+        WHERE e.recipe_version_id=p_version
+    ), phases AS (
+        SELECT b.id AS binding_id,b.procedural_element_id,b.processtap_id,b.execution_level,t.required,t.positions
+        FROM recipe_step_binding b JOIN tree t ON t.id=b.procedural_element_id
+        WHERE b.recipe_version_id=p_version
+    ), first_lot AS (
+        SELECT * FROM phases WHERE execution_level='lot' ORDER BY positions LIMIT 1
+    ), formation AS (
+        SELECT * FROM recipe_lot_formation WHERE recipe_version_id=p_version
+    ), scales AS (
+        SELECT * FROM recipe_lot_parameter_scale WHERE recipe_version_id=p_version
+    )
+    SELECT 'lot_formation_invalid',p_version,'Wijs de eerste verplichte lottoepassing aan voor lotvorming'
+    WHERE NOT EXISTS (SELECT 1 FROM formation f JOIN first_lot l ON l.binding_id=f.step_binding_id WHERE l.required)
+    UNION ALL
+    SELECT 'lot_parameter_scale_missing',l.id,'Een lotgrens vereist een expliciete schaalgrondslag'
+    FROM recipe_parameter_limit l JOIN recipe_parameter p ON p.id=l.parameter_id
+    JOIN phases ph ON ph.procedural_element_id=p.procedural_element_id AND ph.execution_level='lot'
+    WHERE l.recipe_version_id=p_version AND NOT EXISTS (
+        SELECT 1 FROM scales s WHERE s.parameter_id=l.parameter_id AND s.category=l.category)
+    UNION ALL
+    SELECT 'lot_parameter_scale_unsupported',s.id,'Massaschaling op een meting tijdens het lot wordt nog niet ondersteund; kies de massa van de deelnemende batches'
+    FROM scales s WHERE s.basis='measured_mass' AND s.aggregation IS DISTINCT FROM 'sum_participating_batches'
+    UNION ALL
+    SELECT 'lot_parameter_scale_invalid',s.id,'Lotgrondslag, norm of meetbron is ongeldig'
+    FROM scales s JOIN recipe_parameter p ON p.id=s.parameter_id
+    LEFT JOIN phases target ON target.procedural_element_id=p.procedural_element_id
+    LEFT JOIN recipe_parameter source ON source.id=s.mass_parameter_id
+    LEFT JOIN phases source_phase ON source_phase.procedural_element_id=source.procedural_element_id
+    LEFT JOIN recipe_parameter_binding field ON field.recipe_version_id=p_version AND field.parameter_id=source.id
+    LEFT JOIN measurement_unit unit ON unit.id=s.mass_unit_id
+    LEFT JOIN quantity_kind kind ON kind.id=unit.quantity_kind_id
+    LEFT JOIN quantity_dimension dim ON dim.id=kind.dimension_id
+    WHERE target.execution_level IS DISTINCT FROM 'lot'
+       OR (s.basis='batch_count' AND NOT EXISTS (SELECT 1 FROM recipe_lot_rule WHERE recipe_version_id=p_version))
+       OR (s.basis='measured_mass' AND (
+            source_phase.positions IS NULL OR source_phase.positions>=target.positions
+            OR source_phase.required IS DISTINCT FROM true OR source.required IS DISTINCT FROM true
+            OR source.measurement_unit_id IS DISTINCT FROM s.mass_unit_id
+            OR source.unit IS DISTINCT FROM unit.symbol OR field.veld_eenheid IS DISTINCT FROM unit.symbol
+            OR field.veld_processtap_id IS DISTINCT FROM source_phase.processtap_id
+            OR kind.value_semantics IS DISTINCT FROM 'ratio'
+            OR ROW(dim.length_exp,dim.mass_exp,dim.time_exp,dim.current_exp,dim.temperature_exp,dim.amount_exp,dim.luminous_exp)
+                IS DISTINCT FROM ROW(0,1,0,0,0,0,0)
+            OR source_phase.execution_level IS DISTINCT FROM
+                CASE s.aggregation WHEN 'sum_participating_batches' THEN 'batch' ELSE 'lot' END
+       ))
+$$;
+REVOKE ALL ON FUNCTION recipe_lot_contract_blockers(uuid) FROM PUBLIC;
+
+-- 0248 (WP5, D148, #159): werkinstructies en personeelsvereisten in lotfasen.
+-- De bevroren lotprocedure bevat per lotfase de instructies en kwalificaties uit het vrijgegeven recept.
+-- Een lotstap toont de instructies; wie een instructie met bevestigingsplicht niet bevestigt, kan de stap
+-- niet afronden. Wie een lotstap start of afrondt, heeft een geldige kwalificatie nodig; het bewijs wordt
+-- per handeling bewaard. Middelenvereisten in lotfasen blokkeren de vorming nog (#159).
+SET search_path = fabriek, public;
+
+CREATE TABLE lot_contract_instruction_confirmation (
+    id uuid PRIMARY KEY,
+    registration_id uuid NOT NULL REFERENCES lot_contract_attempt(registration_id),
+    instruction_code text NOT NULL,
+    element_code text NOT NULL,
+    shown_text text NOT NULL CHECK (char_length(shown_text) BETWEEN 1 AND 4000),
+    confirmed_by uuid NOT NULL REFERENCES gebruiker(id),
+    operator_id uuid REFERENCES operator(id),
+    pc_id uuid REFERENCES pc(id),
+    device_at timestamptz CHECK (device_at IS NULL OR isfinite(device_at)),
+    received_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    UNIQUE (registration_id, instruction_code)
+);
+COMMENT ON TABLE lot_contract_instruction_confirmation IS
+'D148: confirmed instruction of a lot registration under a frozen lot contract, with the text as shown.';
+CREATE TRIGGER lot_contract_instruction_confirmation_immutable BEFORE UPDATE OR DELETE ON lot_contract_instruction_confirmation
+    FOR EACH ROW EXECUTE FUNCTION control_recipe_immutable();
+
+CREATE TABLE lot_contract_qualification_check (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    registration_id uuid NOT NULL REFERENCES lot_contract_attempt(registration_id),
+    requirement_code text NOT NULL,
+    qualification_code text NOT NULL,
+    performer_id uuid NOT NULL REFERENCES gebruiker(id),
+    action text NOT NULL CHECK (action IN ('start','complete')),
+    action_at timestamptz NOT NULL,
+    personnel_qualification_id uuid NOT NULL REFERENCES personnel_qualification(id),
+    recorded_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    UNIQUE (registration_id, requirement_code, action)
+);
+COMMENT ON TABLE lot_contract_qualification_check IS
+'D148: qualification used per start or completion of a lot registration under a frozen lot contract.';
+CREATE TRIGGER lot_contract_qualification_check_immutable BEFORE UPDATE OR DELETE ON lot_contract_qualification_check
+    FOR EACH ROW EXECUTE FUNCTION control_recipe_immutable();
+REVOKE ALL ON lot_contract_instruction_confirmation, lot_contract_qualification_check FROM PUBLIC;
+
+-- Bevroren vereisten (instructies, personeel) van de lotfase van een registratie.
+CREATE OR REPLACE FUNCTION lot_contract_registration_requirements(p_reg uuid)
+RETURNS jsonb LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    SELECT s.evidence->'candidate'->'requirements'->'requirements'->'applications'->(a.position-1)
+      FROM lot_contract_attempt t JOIN lot_contract_application a ON a.id=t.application_id
+      JOIN lot_contract_snapshot s ON s.lot_id=a.lot_id
+     WHERE t.registration_id=p_reg
+$$;
+COMMENT ON FUNCTION lot_contract_registration_requirements(uuid) IS
+'D148: frozen instructions and personnel requirements of the lot phase of one exact lot registration; NULL when not a lot contract registration.';
+
+CREATE OR REPLACE FUNCTION lot_contract_step_instructions(p_reg uuid)
+RETURNS TABLE(code text,element_code text,phase boolean,pos integer,text text,confirmation_required boolean)
+LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    SELECT i->>'code',i->>'element_code',i->>'element_code'=e.code,(i->>'position')::integer,i->>'text',
+           coalesce((i->>'confirmation_required')::boolean,false)
+      FROM lot_contract_attempt t JOIN lot_contract_application a ON a.id=t.application_id
+      JOIN recipe_procedural_element e ON e.id=a.recipe_occurrence_id
+      CROSS JOIN LATERAL jsonb_array_elements(coalesce(lot_contract_registration_requirements(p_reg)->'instructions','[]'::jsonb)) i
+     WHERE t.registration_id=p_reg
+$$;
+COMMENT ON FUNCTION lot_contract_step_instructions(uuid) IS
+'D148: frozen instructions of the lot phase of one exact lot registration, shaped as control_recipe_step_instructions.';
+REVOKE ALL ON FUNCTION lot_contract_registration_requirements(uuid),lot_contract_step_instructions(uuid) FROM PUBLIC;
+
+-- Kwalificatietoets bij het vastleggen van de poging (start, ook bij vorming) en bij afronden door een ander.
+CREATE OR REPLACE FUNCTION lot_contract_qualification_guard() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE reg stapregistratie%ROWTYPE; registration uuid; performer uuid; act text; at timestamptz; q jsonb; pq uuid;
+BEGIN
+    IF TG_TABLE_NAME='lot_contract_attempt' THEN
+        registration:=NEW.registration_id;
+        SELECT * INTO reg FROM stapregistratie WHERE id=registration;
+        act:='start'; at:=coalesce(reg.gestart_op,clock_timestamp());
+        SELECT gebruiker_id INTO performer FROM operator WHERE id=reg.operator_id;
+    ELSE
+        IF NOT (OLD.afgerond_op IS NULL AND NEW.afgerond_op IS NOT NULL AND NEW.afgerond_door IS DISTINCT FROM NEW.operator_id)
+           OR NOT EXISTS (SELECT 1 FROM lot_contract_attempt WHERE registration_id=NEW.id) THEN
+            RETURN NULL;
+        END IF;
+        registration:=NEW.id; act:='complete'; at:=NEW.afgerond_op;
+        SELECT gebruiker_id INTO performer FROM operator WHERE id=NEW.afgerond_door;
+    END IF;
+    FOR q IN SELECT x FROM jsonb_array_elements(coalesce(lot_contract_registration_requirements(registration)->'personnel','[]'::jsonb)) x LOOP
+        IF performer IS NULL THEN
+            RAISE EXCEPTION 'Kwalificatie % kan niet worden vastgesteld: uitvoerder onbekend', q->>'qualification_code' USING ERRCODE='42501';
+        END IF;
+        SELECT id INTO pq FROM personnel_qualification
+         WHERE user_id=performer AND qualification_code=q->>'qualification_code' AND valid_from<=at
+           AND (valid_until IS NULL OR valid_until>at) AND (revoked_at IS NULL OR revoked_at>at)
+         ORDER BY valid_from DESC LIMIT 1;
+        IF pq IS NULL THEN
+            RAISE EXCEPTION 'Geen geldige kwalificatie % (%) voor deze lotstap', q->>'qualification_description', q->>'qualification_code' USING ERRCODE='42501';
+        END IF;
+        INSERT INTO lot_contract_qualification_check(registration_id,requirement_code,qualification_code,performer_id,action,action_at,personnel_qualification_id)
+        VALUES (registration,q->>'code',q->>'qualification_code',performer,act,at,pq)
+        ON CONFLICT (registration_id,requirement_code,action) DO NOTHING;
+    END LOOP;
+    RETURN NULL;
+END $$;
+REVOKE ALL ON FUNCTION lot_contract_qualification_guard() FROM PUBLIC;
+CREATE TRIGGER lot_contract_qualification_start AFTER INSERT ON lot_contract_attempt
+    FOR EACH ROW EXECUTE FUNCTION lot_contract_qualification_guard();
+CREATE TRIGGER lot_contract_qualification_complete AFTER UPDATE ON stapregistratie
+    FOR EACH ROW EXECUTE FUNCTION lot_contract_qualification_guard();
+
+
+-- Instructie bevestigen: ook voor een lotstap volgens het bevroren lotcontract (D148).
+CREATE OR REPLACE FUNCTION control_recipe_instruction_confirm(p_id uuid,p_reg uuid,p_code text,p_shown_text text,p_device_at timestamptz,
+    p_operator uuid,p_pc uuid) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE actor uuid; prev control_recipe_instruction_confirmation%ROWTYPE; r stapregistratie%ROWTYPE; j uuid; rev uuid; i record;
+BEGIN
+    actor:=execution_transaction_actor();
+    IF p_id IS NULL OR p_reg IS NULL OR p_code IS NULL OR p_shown_text IS NULL THEN
+        RAISE EXCEPTION 'Verzoek-ID, registratie, instructie en getoonde tekst vereist' USING ERRCODE='22023';
+    END IF;
+    IF EXISTS (SELECT 1 FROM lot_contract_instruction_confirmation WHERE id=p_id) THEN
+        IF NOT EXISTS (SELECT 1 FROM lot_contract_instruction_confirmation x WHERE x.id=p_id AND x.registration_id=p_reg
+                       AND x.instruction_code=p_code AND x.confirmed_by=actor) THEN
+            RAISE EXCEPTION 'Verzoek-ID hoort bij een andere bevestiging' USING ERRCODE='23505';
+        END IF;
+        RETURN jsonb_build_object('status','replayed','id',p_id);
+    END IF;
+    SELECT * INTO prev FROM control_recipe_instruction_confirmation WHERE id=p_id;
+    IF FOUND THEN
+        IF prev.stapregistratie_id<>p_reg OR prev.instruction_code<>p_code OR prev.confirmed_by<>actor THEN
+            RAISE EXCEPTION 'Verzoek-ID hoort bij een andere bevestiging' USING ERRCODE='23505';
+        END IF;
+        RETURN jsonb_build_object('status','replayed','id',prev.id);
+    END IF;
+    SELECT * INTO r FROM stapregistratie WHERE id=p_reg FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Registratie bestaat niet' USING ERRCODE='23503'; END IF;
+    -- D148: een lotstap volgens het bevroren lotcontract.
+    IF EXISTS (SELECT 1 FROM lot_contract_attempt WHERE registration_id=p_reg) THEN
+        IF EXISTS (SELECT 1 FROM batch b WHERE b.lot_id=r.lot_id
+                   AND authorization_permits(actor,'execution.record',NULL,b.product_id,NULL) IS NOT TRUE) THEN
+            RAISE EXCEPTION 'Geen actuele bevoegdheid om dit lot uit te voeren' USING ERRCODE='42501';
+        END IF;
+        SELECT * INTO i FROM lot_contract_step_instructions(p_reg) x WHERE x.code=p_code;
+        IF NOT FOUND THEN RAISE EXCEPTION 'Instructie % hoort niet bij deze stap', p_code USING ERRCODE='23503'; END IF;
+        IF NOT i.confirmation_required THEN
+            RAISE EXCEPTION 'Instructie % hoeft niet te worden bevestigd', p_code USING ERRCODE='23514';
+        END IF;
+        IF i.text IS DISTINCT FROM p_shown_text THEN
+            RAISE EXCEPTION 'De tekst van instructie % is anders dan getoond; laad de stap opnieuw', p_code USING ERRCODE='40001';
+        END IF;
+        IF EXISTS (SELECT 1 FROM lot_contract_instruction_confirmation x WHERE x.registration_id=p_reg AND x.instruction_code=p_code) THEN
+            RETURN jsonb_build_object('status','already_confirmed','id',(SELECT x.id FROM lot_contract_instruction_confirmation x
+                WHERE x.registration_id=p_reg AND x.instruction_code=p_code));
+        END IF;
+        IF r.status<>'open' THEN RAISE EXCEPTION 'De stap is niet meer open' USING ERRCODE='55000'; END IF;
+        IF p_operator IS NOT NULL AND NOT EXISTS (SELECT 1 FROM operator o WHERE o.id=p_operator AND o.gebruiker_id=actor) THEN
+            RAISE EXCEPTION 'Invoerder komt niet overeen met bewezen identiteit' USING ERRCODE='42501';
+        END IF;
+        INSERT INTO lot_contract_instruction_confirmation(id,registration_id,instruction_code,element_code,shown_text,
+            confirmed_by,operator_id,pc_id,device_at)
+        VALUES (p_id,p_reg,p_code,i.element_code,p_shown_text,actor,p_operator,p_pc,
+            CASE WHEN p_device_at IS NULL OR NOT isfinite(p_device_at) THEN NULL ELSE p_device_at END);
+        RETURN jsonb_build_object('status','confirmed','id',p_id);
+    END IF;
+    SELECT l.revision_id INTO rev FROM control_recipe_execution_link l WHERE l.stapregistratie_id=p_reg;
+    IF rev IS NULL THEN RAISE EXCEPTION 'Deze stap heeft geen instructies uit een Control Recipe' USING ERRCODE='55000'; END IF;
+    SELECT c.job_order_id INTO j FROM control_recipe c WHERE c.batch_id=r.batch_id;
+    IF NOT control_recipe_change_permits(actor,'execution.record',j) THEN
+        RAISE EXCEPTION 'Geen actuele bevoegdheid om deze batch uit te voeren' USING ERRCODE='42501';
+    END IF;
+    SELECT * INTO i FROM control_recipe_step_instructions(p_reg) x WHERE x.code=p_code;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Instructie % hoort niet bij deze stap', p_code USING ERRCODE='23503'; END IF;
+    IF NOT i.confirmation_required THEN
+        RAISE EXCEPTION 'Instructie % hoeft niet te worden bevestigd', p_code USING ERRCODE='23514';
+    END IF;
+    IF i.text IS DISTINCT FROM p_shown_text THEN
+        RAISE EXCEPTION 'De tekst van instructie % is anders dan getoond; laad de stap opnieuw', p_code USING ERRCODE='40001';
+    END IF;
+    IF EXISTS (SELECT 1 FROM control_recipe_instruction_confirmation x WHERE x.stapregistratie_id=p_reg AND x.instruction_code=p_code) THEN
+        RETURN jsonb_build_object('status','already_confirmed','id',(SELECT x.id FROM control_recipe_instruction_confirmation x
+            WHERE x.stapregistratie_id=p_reg AND x.instruction_code=p_code));
+    END IF;
+    IF r.status<>'open' THEN RAISE EXCEPTION 'De stap is niet meer open' USING ERRCODE='55000'; END IF;
+    IF p_operator IS NOT NULL AND NOT EXISTS (SELECT 1 FROM operator o WHERE o.id=p_operator AND o.gebruiker_id=actor) THEN
+        RAISE EXCEPTION 'Invoerder komt niet overeen met bewezen identiteit' USING ERRCODE='42501';
+    END IF;
+    INSERT INTO control_recipe_instruction_confirmation(id,stapregistratie_id,revision_id,instruction_code,element_code,shown_text,
+        confirmed_by,operator_id,pc_id,device_at)
+    VALUES (p_id,p_reg,rev,p_code,i.element_code,p_shown_text,actor,p_operator,p_pc,
+        CASE WHEN p_device_at IS NULL OR NOT isfinite(p_device_at) THEN NULL ELSE p_device_at END);
+    RETURN jsonb_build_object('status','confirmed','id',p_id);
+END $$;
+
+
+-- Afronden pas met alle bevestigingen, ook in een lotstap (D148).
+-- U1: afronden pas met alle bevestigingen. Papier (nalevering) is zelf het bewijs.
+CREATE OR REPLACE FUNCTION control_recipe_completion_guard() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE missing text;
+BEGIN
+    IF NEW.status<>'afgerond' OR OLD.status<>'open' OR NEW.nageleverd_door IS NOT NULL THEN RETURN NEW; END IF;
+    -- D148: lotstap volgens het bevroren lotcontract.
+    IF NEW.batch_id IS NULL THEN
+        SELECT string_agg(x.code,', ' ORDER BY x.element_code,x.pos) INTO missing
+          FROM lot_contract_step_instructions(NEW.id) x
+         WHERE x.confirmation_required AND NOT EXISTS (SELECT 1 FROM lot_contract_instruction_confirmation c
+                WHERE c.registration_id=NEW.id AND c.instruction_code=x.code);
+        IF missing IS NOT NULL THEN
+            RAISE EXCEPTION 'Nog niet bevestigd: instructie %', missing USING ERRCODE='55000';
+        END IF;
+        RETURN NEW;
+    END IF;
+    SELECT string_agg(x.code,', ' ORDER BY x.element_code,x.pos) INTO missing
+      FROM control_recipe_step_instructions(NEW.id) x
+     WHERE x.confirmation_required AND NOT EXISTS (SELECT 1 FROM control_recipe_instruction_confirmation c
+            WHERE c.stapregistratie_id=NEW.id AND c.instruction_code=x.code);
+    IF missing IS NOT NULL THEN
+        RAISE EXCEPTION 'Nog niet bevestigd: instructie %', missing USING ERRCODE='55000';
+    END IF;
+    RETURN NEW;
+END $$;
+
+
+-- Lotstap toont haar bevroren instructies (D148).
+-- control_recipe_registration: ook voor een lotregistratie met bevroren lotcontract (D148).
+-- Project immutable batch application identity using the same evidence as attempt history.
+-- The captured registration snapshot can differ from the snapshot requested at start.
+CREATE OR REPLACE FUNCTION fabriek.control_recipe_registration(p_reg uuid)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
+    -- D148: een lotregistratie toont het bevroren lotcontract in dezelfde vorm.
+    SELECT jsonb_build_object('code','LCR-'||n.lotnummer,'revision',1,'baseline','start',
+        'occurrence',jsonb_build_object('element_code',e.code,'element_name',e.name),
+        'occurrence_identity',NULL,'current_revision',1,
+        'fields',coalesce((SELECT jsonb_agg(lot_contract_field(p_reg,(x.item->>'field_id')::uuid)
+                    ||jsonb_build_object('veld_code',x.item->'definition'->'binding'->>'code')
+                    ORDER BY x.item->'definition'->'binding'->>'code')
+                 FROM jsonb_array_elements(lot_contract_registration_parameters(p_reg)->'parameters') x(item)),'[]'::jsonb),
+        'instructions',coalesce((SELECT jsonb_agg(jsonb_build_object('code',i.code,'element_code',i.element_code,'phase',i.phase,'text',i.text,
+                 'confirmation_required',i.confirmation_required,
+                 'confirmed_at',k.received_at,'confirmed_by_name',coalesce(o.naam,g.gebruikersnaam)) ORDER BY i.phase,i.element_code,i.pos)
+                 FROM lot_contract_step_instructions(p_reg) i
+                 LEFT JOIN lot_contract_instruction_confirmation k ON k.registration_id=p_reg AND k.instruction_code=i.code
+                 LEFT JOIN gebruiker g ON g.id=k.confirmed_by LEFT JOIN operator o ON o.id=k.operator_id),'[]'::jsonb),
+        'equipment','[]'::jsonb,'held',false)
+      FROM lot_contract_attempt t JOIN lot_contract_application a ON a.id=t.application_id
+      JOIN lot n ON n.id=a.lot_id JOIN recipe_procedural_element e ON e.id=a.recipe_occurrence_id
+     WHERE t.registration_id=p_reg
+    UNION ALL
+    SELECT jsonb_build_object('code',c.code,'revision',r.revision,'baseline',r.baseline,
+        'occurrence',(SELECT jsonb_build_object('element_code',cs.element_code,'element_name',cs.element_name)
+            FROM control_recipe_execution_step es JOIN control_recipe_step cs ON cs.id=es.control_recipe_step_id
+            WHERE es.execution_link_id=l.id AND cs.revision_id=r.id),
+        'occurrence_identity',(SELECT jsonb_build_object(
+            'revision_id',r.id,'snapshot_id',x.control_recipe_step_id,'occurrence_id',x.occurrence_id)
+            FROM control_recipe_execution_step es
+            JOIN control_recipe_step_occurrence x
+              ON x.control_recipe_step_id=es.control_recipe_step_id AND x.revision_id=r.id
+            JOIN control_recipe_registration_attempt a
+              ON a.registration_id=l.stapregistratie_id AND a.batch_id=x.batch_id
+             AND a.procedural_element_id=x.occurrence_id
+            WHERE es.execution_link_id=l.id),
+        'current_revision',(SELECT x.revision FROM control_recipe_revision x WHERE x.id=control_recipe_current_revision(c.batch_id)),
+        'fields',coalesce((SELECT jsonb_agg(control_recipe_field(p_reg,p.veld_id)||jsonb_build_object('veld_code',p.veld_code) ORDER BY p.veld_code)
+                 FROM control_recipe_registration_parameters(p_reg) p),'[]'::jsonb),
+        'instructions',coalesce((SELECT jsonb_agg(jsonb_build_object('code',i.code,'element_code',i.element_code,'phase',i.phase,'text',i.text,
+                 'confirmation_required',i.confirmation_required,
+                 'confirmed_at',k.received_at,'confirmed_by_name',coalesce(o.naam,g.gebruikersnaam)) ORDER BY i.phase,i.element_code,i.pos)
+                 FROM control_recipe_step_instructions(p_reg) i
+                 LEFT JOIN control_recipe_instruction_confirmation k ON k.stapregistratie_id=p_reg AND k.instruction_code=i.code
+                 LEFT JOIN gebruiker g ON g.id=k.confirmed_by LEFT JOIN operator o ON o.id=k.operator_id),'[]'::jsonb),
+        'equipment',coalesce((SELECT jsonb_agg(jsonb_build_object('requirement_code',e.requirement_code,'equipment_code',e.equipment_code,'status',e.status)
+                 ORDER BY e.requirement_code,e.equipment_code)
+                 FROM control_recipe_registration_equipment(p_reg) e),'[]'::jsonb),
+        'held',EXISTS (SELECT 1 FROM batch_execution_hold h WHERE h.batch_id=c.batch_id AND h.released_at IS NULL))
+      FROM control_recipe_execution_link l JOIN control_recipe_revision r ON r.id=l.revision_id JOIN control_recipe c ON c.id=r.control_recipe_id
+     WHERE l.stapregistratie_id=p_reg
+       AND NOT EXISTS (SELECT 1 FROM lot_contract_attempt WHERE registration_id=p_reg)
+$function$;
+
+
+-- Instructies en personeel in lotfasen zijn uitvoerbaar (D148).
+-- Massaschaling op de batchmassa geldt in alle lotfasen (D148).
+-- Bij vorming: parameters en schaalregels zijn nu uitvoerbaar. Instructies, middelen, personeel,
+-- afhankelijkheden en materialen in lotfasen nog niet; massaschaling alleen in de vormingsfase.
+CREATE OR REPLACE FUNCTION lot_contract_formation_execution_check(p_contract jsonb) RETURNS void
+LANGUAGE plpgsql VOLATILE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE formation_step uuid:=(p_contract->'formation'->>'step_id')::uuid;
+BEGIN
+    IF formation_step IS NULL OR jsonb_typeof(p_contract->'lot_applications') IS DISTINCT FROM 'array'
+       OR jsonb_array_length(p_contract->'lot_applications')=0
+       OR p_contract->'lot_applications'->0->>'source_step_id' IS DISTINCT FROM p_contract->'formation'->>'step_binding_id'
+       OR p_contract->'lot_applications'->0->>'step_id' IS DISTINCT FROM formation_step::text THEN
+        RAISE EXCEPTION 'Exacte vormingstoepassing vereist' USING ERRCODE='55000';
+    END IF;
+    IF EXISTS (SELECT 1 FROM jsonb_array_elements(p_contract->'requirements'->'requirements'->'applications') a(item)
+               WHERE a.item->'equipment_requirements' IS DISTINCT FROM '[]'::jsonb)
+       OR p_contract->'requirements'->'requirements'->'dependencies' IS DISTINCT FROM '[]'::jsonb THEN
+        RAISE EXCEPTION 'Middelenvereisten of afhankelijkheden in lotfasen worden nog niet ondersteund' USING ERRCODE='55000';
+    END IF;
+    IF EXISTS (SELECT 1 FROM jsonb_array_elements(p_contract->'materials'->'materials'->'applications') a(item)
+               WHERE a.item->'materials' IS DISTINCT FROM '[]'::jsonb) THEN
+        RAISE EXCEPTION 'Materialen in lotfasen worden nog niet ondersteund' USING ERRCODE='55000';
+    END IF;
+    IF EXISTS (SELECT 1 FROM jsonb_array_elements(p_contract->'scale_rules') r(item)
+               WHERE r.item->>'basis'='measured_mass'
+                 AND r.item->>'aggregation' IS DISTINCT FROM 'sum_participating_batches') THEN
+        RAISE EXCEPTION 'Massaschaling op een lotmeting wordt nog niet ondersteund' USING ERRCODE='55000';
+    END IF;
+END $$;
+REVOKE ALL ON FUNCTION lot_contract_formation_execution_check(jsonb) FROM PUBLIC;
+
+-- Middelen- en personeelsvereisten die alleen lotfasen raken, horen niet bij de planning van een job order
+-- (een batch voert ze niet uit); het lot toetst ze zelf (D148).
+CREATE OR REPLACE FUNCTION recipe_element_lot_only(p_element uuid)
+RETURNS boolean LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    WITH RECURSIVE sub AS (
+        SELECT id FROM recipe_procedural_element WHERE id=p_element
+        UNION ALL
+        SELECT e.id FROM recipe_procedural_element e JOIN sub ON e.parent_id=sub.id
+    )
+    SELECT p_element IS NOT NULL
+       AND EXISTS (SELECT 1 FROM sub JOIN recipe_step_binding b ON b.procedural_element_id=sub.id)
+       AND NOT EXISTS (SELECT 1 FROM sub JOIN recipe_step_binding b ON b.procedural_element_id=sub.id
+                        WHERE b.execution_level IS DISTINCT FROM 'lot')
+$$;
+COMMENT ON FUNCTION recipe_element_lot_only(uuid) IS
+'D148: true when the recipe element only covers lot-level phases, so its requirements are not planned per job order.';
+REVOKE ALL ON FUNCTION recipe_element_lot_only(uuid) FROM PUBLIC;
+
+
+-- Planning: alleen vereisten van batchfasen (D148).
+-- ---------------------------------------------------------------------
+-- Middelen- en personeelstoets per job order. p_dispatch=false geeft planningswaarschuwingen
+-- (inclusief overlap met nog niet vrijgegeven werk); true geeft vrijgaveblokkades.
+-- Onbekende capaciteit blijft onbekend en is nooit 'voldoende'.
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION planning_resource_findings(p_job uuid,p_dispatch boolean) RETURNS text[]
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE j job_order%ROWTYPE; ctx record; f text[]:='{}'; r record; s jsonb; at timestamptz;
+BEGIN
+    SELECT * INTO j FROM job_order WHERE id=p_job;
+    IF NOT FOUND THEN RETURN '{}'; END IF;
+    ctx:=planning_release_context(j.recipe_release_id);
+    at:=greatest(j.planned_start,clock_timestamp());
+    IF EXISTS (SELECT 1 FROM recipe_equipment_requirement q WHERE q.recipe_version_id=ctx.recipe_version_id
+                AND NOT recipe_element_lot_only(q.procedural_element_id)
+                AND q.required_count>(SELECT count(*) FROM job_order_equipment_plan p WHERE p.job_order_id=j.id
+                    AND p.recipe_equipment_requirement_id=q.id AND p.removed_at IS NULL)) THEN
+        f:=array_append(f,'equipment_missing');
+    END IF;
+    IF EXISTS (SELECT 1 FROM recipe_personnel_requirement q WHERE q.recipe_version_id=ctx.recipe_version_id
+                AND NOT recipe_element_lot_only(q.procedural_element_id)
+                AND q.required_count>(SELECT count(*) FROM job_order_personnel_plan p WHERE p.job_order_id=j.id
+                    AND p.recipe_personnel_requirement_id=q.id AND p.removed_at IS NULL)) THEN
+        f:=array_append(f,'personnel_missing');
+    END IF;
+    FOR r IN SELECT p.equipment_id,q.equipment_class_id,q.minimum_capacity,q.capacity_unit_id,q.capacity_property_definition_id
+               FROM job_order_equipment_plan p JOIN recipe_equipment_requirement q ON q.id=p.recipe_equipment_requirement_id
+              WHERE p.job_order_id=j.id AND p.removed_at IS NULL LOOP
+        IF (SELECT status FROM equipment_status_history WHERE equipment_id=r.equipment_id ORDER BY revision DESC LIMIT 1)='blocked'
+           AND NOT 'equipment_blocked'=ANY(f) THEN
+            f:=array_append(f,'equipment_blocked');
+        END IF;
+        IF r.minimum_capacity IS NOT NULL THEN
+            IF r.capacity_property_definition_id IS NULL THEN
+                s:=jsonb_build_object('status','unknown');
+            ELSE
+                s:=equipment_suitability(r.equipment_id,r.equipment_class_id,r.capacity_property_definition_id,
+                    r.capacity_unit_id,'minimum',r.minimum_capacity,true);
+            END IF;
+            IF s->>'status'='unsuitable' AND NOT 'capacity_insufficient'=ANY(f) THEN f:=array_append(f,'capacity_insufficient');
+            ELSIF s->>'status'='unknown' AND NOT 'capacity_unknown'=ANY(f) THEN f:=array_append(f,'capacity_unknown');
+            END IF;
+        END IF;
+        -- Overlap: bij planning met al het open werk; bij vrijgave alleen met vrijgegeven of lopend werk.
+        IF EXISTS (SELECT 1 FROM job_order_equipment_plan p2 JOIN job_order j2 ON j2.id=p2.job_order_id
+                    WHERE p2.equipment_id=r.equipment_id AND p2.removed_at IS NULL AND j2.id<>j.id
+                      AND tstzrange(j2.planned_start,j2.planned_end,'[)') && tstzrange(j.planned_start,j.planned_end,'[)')
+                      AND j2.status IN ('dispatched','in_execution')) AND NOT 'equipment_conflict'=ANY(f) THEN
+            f:=array_append(f,'equipment_conflict');
+        ELSIF NOT p_dispatch AND EXISTS (SELECT 1 FROM job_order_equipment_plan p2 JOIN job_order j2 ON j2.id=p2.job_order_id
+                    WHERE p2.equipment_id=r.equipment_id AND p2.removed_at IS NULL AND j2.id<>j.id
+                      AND tstzrange(j2.planned_start,j2.planned_end,'[)') && tstzrange(j.planned_start,j.planned_end,'[)')
+                      AND j2.status='planned') AND NOT 'equipment_overlap'=ANY(f) THEN
+            f:=array_append(f,'equipment_overlap');
+        END IF;
+    END LOOP;
+    IF EXISTS (SELECT 1 FROM job_order_personnel_plan p JOIN recipe_personnel_requirement q ON q.id=p.recipe_personnel_requirement_id
+                WHERE p.job_order_id=j.id AND p.removed_at IS NULL AND p.user_id IS NOT NULL
+                  AND NOT planning_qualified(p.user_id,q.qualification_code,at)) THEN
+        f:=array_append(f,'qualification_missing');
+    END IF;
+    RETURN f;
+END $$;
+
+
+-- Job order: alleen vereisten van batchfasen tonen (D148).
+-- Detail van één batch: vereisten, bezetting, kandidaten, waarschuwingen, vrijgavehistorie
+-- en responses (projectie op batch en statushistorie).
+CREATE OR REPLACE FUNCTION planning_job_detail(p_job uuid) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE actor uuid; j job_order%ROWTYPE; w work_request%ROWTYPE; product uuid; ctx record;
+BEGIN
+    actor:=execution_transaction_actor();
+    SELECT * INTO j FROM job_order WHERE id=p_job;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Onbekende job order' USING ERRCODE='23503'; END IF;
+    SELECT * INTO w FROM work_request WHERE id=j.work_request_id;
+    SELECT product_id INTO product FROM production_order WHERE id=w.production_order_id;
+    IF NOT planning_can_read(actor,w.hierarchy_id,product) THEN
+        RAISE EXCEPTION 'Geen actuele planningsinzage voor deze batch' USING ERRCODE='42501';
+    END IF;
+    ctx:=planning_release_context(j.recipe_release_id);
+    RETURN jsonb_build_object('job',planning_job_json(p_job),
+        'warnings',to_jsonb(planning_resource_findings(p_job,false)),
+        'equipment_requirements',coalesce((SELECT jsonb_agg(jsonb_build_object('id',q.id,'code',q.code,'description',q.description,
+                'equipment_class_id',q.equipment_class_id,'required_count',q.required_count,'minimum_capacity',q.minimum_capacity::text,
+                'planned',coalesce((SELECT jsonb_agg(jsonb_build_object('id',p.id,'equipment_id',p.equipment_id,'equipment_code',e.code))
+                    FROM job_order_equipment_plan p JOIN equipment e ON e.id=p.equipment_id
+                   WHERE p.job_order_id=j.id AND p.recipe_equipment_requirement_id=q.id AND p.removed_at IS NULL),'[]'),
+                'candidates',coalesce((SELECT jsonb_agg(jsonb_build_object('id',e.id,'code',e.code,'name',e.name) ORDER BY e.code)
+                    FROM equipment e JOIN equipment_class_assignment a ON a.equipment_id=e.id AND a.equipment_class_id=q.equipment_class_id
+                   WHERE planning_equipment_in_area(e.id,w.hierarchy_id)),'[]')) ORDER BY q.code)
+            FROM recipe_equipment_requirement q WHERE q.recipe_version_id=ctx.recipe_version_id
+             AND NOT recipe_element_lot_only(q.procedural_element_id)),'[]'),
+        'personnel_requirements',coalesce((SELECT jsonb_agg(jsonb_build_object('id',q.id,'code',q.code,'qualification_code',q.qualification_code,
+                'qualification_description',q.qualification_description,'required_count',q.required_count,
+                'planned',coalesce((SELECT jsonb_agg(jsonb_build_object('id',p.id,'user_id',p.user_id,'user_name',g.gebruikersnaam))
+                    FROM job_order_personnel_plan p LEFT JOIN gebruiker g ON g.id=p.user_id
+                   WHERE p.job_order_id=j.id AND p.recipe_personnel_requirement_id=q.id AND p.removed_at IS NULL),'[]'),
+                'candidates',coalesce((SELECT jsonb_agg(jsonb_build_object('id',g.id,'name',g.gebruikersnaam) ORDER BY g.gebruikersnaam)
+                    FROM gebruiker g WHERE planning_qualified(g.id,q.qualification_code,j.planned_start)),'[]')) ORDER BY q.code)
+            FROM recipe_personnel_requirement q WHERE q.recipe_version_id=ctx.recipe_version_id
+             AND NOT recipe_element_lot_only(q.procedural_element_id)),'[]'),
+        'history',coalesce((SELECT jsonb_agg(jsonb_build_object('change_no',h.change_no,'from_status',h.from_status,'to_status',h.to_status,
+                'changed_at',h.changed_at,'changed_by',h.changed_by,'changed_by_name',g.gebruikersnaam,'reason',h.reason) ORDER BY h.change_no)
+            FROM job_order_status_history h JOIN gebruiker g ON g.id=h.changed_by WHERE h.job_order_id=j.id),'[]'),
+        'dispatches',coalesce((SELECT jsonb_agg(jsonb_build_object('dispatch_no',d.dispatch_no,'request_id',d.request_id,'released_at',d.released_at,
+                'released_by_name',g.gebruikersnaam,'rush',d.rush,'reason',d.reason,'valid_until',d.valid_until,
+                'revoked_at',x.revoked_at,'revoked_by_name',gx.gebruikersnaam,'revoke_reason',x.reason) ORDER BY d.dispatch_no)
+            FROM job_dispatch d JOIN gebruiker g ON g.id=d.released_by
+            LEFT JOIN job_dispatch_revocation x ON x.dispatch_id=d.id LEFT JOIN gebruiker gx ON gx.id=x.revoked_by
+           WHERE d.job_order_id=j.id),'[]'),
+        'responses',CASE WHEN j.batch_id IS NULL THEN '[]'::jsonb ELSE (SELECT jsonb_build_array(jsonb_build_object(
+                'batch_id',b.id,'batchnummer',b.batchnummer,'batch_status',b.status,'started_at',b.gestart_op,'lot_id',b.lot_id))
+            FROM batch b WHERE b.id=j.batch_id) END);
+END $$;
+
+-- 0249 (WP5.4, D149, #159): materialen uit het recept in de uitvoering.
+-- Het vrijgegeven recept bepaalt per receptfase welk materiaal en hoeveel (geschaald in de Control Recipe of
+-- vast in het lotcontract). Bij een registratie met zo'n recept toont het invoerscherm die materialen; de
+-- operator legt per materiaal de gekoppelde grondstof vast met partij en werkelijke hoeveelheid. Een grondstof
+-- die niet bij de receptstap hoort, wordt geweigerd; afronden kan pas als elk ingaand materiaal is vastgelegd.
+-- Het materiaal is aan de grondstof gekoppeld via material_definition.raw_material_id (vastgelegd bij het
+-- aanmaken, geen automatische koppeling op naam). Zonder materialen in het recept blijft de stapkoppeling van
+-- Beheer gelden (oudere recepten en batches zonder Control Recipe). Voorraad, genealogie en massabalans: fase 9.
+SET search_path = fabriek, public;
+
+-- Ingaande en uitgaande materialen van één receptfase in een Control Recipe-revisie.
+CREATE FUNCTION control_recipe_revision_materials(p_revision uuid,p_element text)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    SELECT coalesce(jsonb_agg(jsonb_build_object('code',m.code,'element_code',m.element_code,
+               'material_code',d.code,'material_name',v.name,'material_revision',v.revision,'direction',m.direction,
+               'scaling',m.scaling,'quantity',m.quantity,'unit',m.unit,
+               'raw_material_id',d.raw_material_id,'raw_material_code',g.code,'raw_material_name',g.naam,'raw_material_unit',g.eenheid)
+             ORDER BY m.direction,m.code),'[]'::jsonb)
+      FROM control_recipe_material m JOIN material_definition_version v ON v.id=m.material_version_id
+      JOIN material_definition d ON d.id=v.material_definition_id LEFT JOIN grondstof g ON g.id=d.raw_material_id
+     WHERE m.revision_id=p_revision AND m.element_code=p_element
+$$;
+COMMENT ON FUNCTION control_recipe_revision_materials(uuid,text) IS
+'D149: frozen material requirements of one recipe phase in a Control Recipe revision, with the linked raw material.';
+
+-- Materialen van precies deze registratie: batch via de Control Recipe-toepassing, lot via het bevroren lotcontract.
+-- governed: het recept bevat materialen en is dus de bron (ook als deze fase er geen heeft).
+CREATE FUNCTION control_recipe_registration_materials(p_reg uuid)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    WITH lot AS (
+        SELECT e.code AS element_code,
+               s.evidence->'candidate'->'materials'->'materials'->'applications'->(a.position-1)->'materials' AS items,
+               jsonb_path_exists(s.evidence,'$.candidate.materials.materials.applications[*].materials[*]') AS governed
+          FROM lot_contract_attempt t JOIN lot_contract_application a ON a.id=t.application_id
+          JOIN lot_contract_snapshot s ON s.lot_id=a.lot_id
+          JOIN recipe_procedural_element e ON e.id=a.recipe_occurrence_id
+         WHERE t.registration_id=p_reg
+    ), lot_items AS (
+        SELECT jsonb_build_object('code',m->>'code','element_code',m->>'element_code',
+                   'material_code',d.code,'material_name',v.name,'material_revision',v.revision,'direction',m->>'direction',
+                   'scaling',m->>'scaling','quantity',CASE WHEN m->>'scaling'='fixed' THEN (m->>'source_quantity')::numeric END,
+                   'unit',m->>'unit','raw_material_id',d.raw_material_id,'raw_material_code',g.code,'raw_material_name',g.naam,
+                   'raw_material_unit',g.eenheid) AS item, m->>'direction' AS direction, m->>'code' AS code
+          FROM lot l CROSS JOIN LATERAL jsonb_array_elements(coalesce(l.items,'[]'::jsonb)) m
+          JOIN material_definition_version v ON v.id=(m->>'material_version_id')::uuid
+          JOIN material_definition d ON d.id=v.material_definition_id LEFT JOIN grondstof g ON g.id=d.raw_material_id
+         WHERE m->>'element_code'=l.element_code
+    ), link AS (
+        SELECT l.id,l.revision_id,r.processtap_id FROM stapregistratie r JOIN control_recipe_execution_link l ON l.stapregistratie_id=r.id
+         WHERE r.id=p_reg AND NOT EXISTS (SELECT 1 FROM lot)
+    ), scope AS (
+        SELECT x.element_code FROM link JOIN control_recipe_execution_step es ON es.execution_link_id=link.id
+          JOIN control_recipe_step x ON x.id=es.control_recipe_step_id
+        UNION
+        SELECT s.element_code FROM link JOIN control_recipe_step s ON s.revision_id=link.revision_id AND s.processtap_id=link.processtap_id
+         WHERE NOT EXISTS (SELECT 1 FROM control_recipe_execution_step es WHERE es.execution_link_id=link.id)
+    )
+    SELECT CASE
+        WHEN EXISTS (SELECT 1 FROM lot) THEN jsonb_build_object('governed',(SELECT governed FROM lot),
+            'materials',coalesce((SELECT jsonb_agg(item ORDER BY direction,code) FROM lot_items),'[]'::jsonb))
+        WHEN EXISTS (SELECT 1 FROM link) THEN jsonb_build_object(
+            'governed',EXISTS (SELECT 1 FROM link JOIN control_recipe_material m ON m.revision_id=link.revision_id),
+            'materials',coalesce((SELECT jsonb_agg(x ORDER BY x->>'direction',x->>'code') FROM link CROSS JOIN scope
+                CROSS JOIN LATERAL jsonb_array_elements(control_recipe_revision_materials(link.revision_id,scope.element_code)) x),'[]'::jsonb))
+        ELSE jsonb_build_object('governed',false,'materials','[]'::jsonb) END
+$$;
+COMMENT ON FUNCTION control_recipe_registration_materials(uuid) IS
+'D149: material requirements of the exact recipe phase of one registration (batch Control Recipe or frozen lot contract). governed=true when the recipe holds materials and is therefore the only source.';
+REVOKE ALL ON FUNCTION control_recipe_revision_materials(uuid,text),control_recipe_registration_materials(uuid) FROM PUBLIC;
+
+-- D149: met materialen in het recept bepaalt de receptfase welke grondstof hoort, met verplichte hoeveelheid.
+CREATE OR REPLACE FUNCTION verwerk_grondstof_gebruik() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,fabriek,public,pg_temp AS $$
+DECLARE
+    v_reg  stapregistratie%ROWTYPE;
+    v_oud  grondstof_gebruik%ROWTYPE;
+    v_mat  jsonb;
+BEGIN
+    SELECT * INTO v_reg FROM stapregistratie WHERE id = NEW.stapregistratie_id;
+    NEW.partij := btrim(NEW.partij);
+    IF NEW.vervangt_id IS NULL THEN
+        IF v_reg.status <> 'open' THEN
+            RAISE EXCEPTION 'Stap is al afgerond; wijzigen kan alleen als correctie door een ploegleider';
+        END IF;
+        v_mat := control_recipe_registration_materials(NEW.stapregistratie_id);
+        IF (v_mat->>'governed')::boolean THEN
+            -- D149: alleen een grondstof die aan een ingaand materiaal van deze receptfase is gekoppeld.
+            IF NOT EXISTS (SELECT 1 FROM jsonb_array_elements(v_mat->'materials') m
+                            WHERE m->>'direction' = 'input' AND (m->>'raw_material_id')::uuid = NEW.grondstof_id) THEN
+                RAISE EXCEPTION 'Deze grondstof hoort niet bij deze receptstap';
+            END IF;
+            IF NEW.hoeveelheid IS NULL THEN
+                RAISE EXCEPTION 'Vul de gebruikte hoeveelheid in; het recept schrijft een hoeveelheid voor';
+            END IF;
+        ELSIF NOT EXISTS (SELECT 1 FROM stap_grondstof x JOIN grondstof g ON g.id = x.grondstof_id
+                        WHERE x.processtap_id = v_reg.processtap_id AND x.grondstof_id = NEW.grondstof_id AND x.actief AND g.actief) THEN
+            RAISE EXCEPTION 'Deze grondstof hoort niet bij deze stap';
+        END IF;
+    ELSE
+        SELECT * INTO v_oud FROM grondstof_gebruik WHERE id = NEW.vervangt_id;
+        IF v_oud.stapregistratie_id <> NEW.stapregistratie_id OR v_oud.grondstof_id <> NEW.grondstof_id THEN
+            RAISE EXCEPTION 'Een correctie hoort bij dezelfde registratie en grondstof';
+        END IF;
+        IF EXISTS (SELECT 1 FROM grondstof_gebruik WHERE vervangt_id = v_oud.id) THEN
+            RAISE EXCEPTION 'Deze regel is al gecorrigeerd';
+        END IF;
+        IF NOT authorization_permits(NEW.gecorrigeerd_door,'execution.correct',NULL,v_reg.product_id,NULL)
+           OR (v_reg.lot_id IS NOT NULL AND EXISTS (
+               SELECT 1 FROM batch b WHERE b.lot_id=v_reg.lot_id
+                 AND NOT authorization_permits(NEW.gecorrigeerd_door,'execution.correct',NULL,b.product_id,NULL))) THEN
+            RAISE EXCEPTION 'Geen actuele MES-correctiebevoegdheid' USING ERRCODE='42501';
+        END IF;
+        IF NEW.hoeveelheid IS NULL AND (control_recipe_registration_materials(NEW.stapregistratie_id)->>'governed')::boolean THEN
+            RAISE EXCEPTION 'Vul de gebruikte hoeveelheid in; het recept schrijft een hoeveelheid voor';
+        END IF;
+    END IF;
+    RETURN NEW;
+END $$;
+
+-- D149: afronden vraagt elk ingaand receptmateriaal; zonder materialen in het recept de stapkoppeling.
+-- Een stap afronden: alle verplichte actieve velden moeten ingevuld zijn. Met wie afrondt en op welke pc (sinds 0023).
+CREATE OR REPLACE FUNCTION rond_stap_af(p_registratie uuid, p_operator uuid DEFAULT NULL, p_pc uuid DEFAULT NULL) RETURNS void LANGUAGE plpgsql
+SET search_path=pg_catalog,fabriek,public,pg_temp AS $$
+DECLARE
+    v_ontbreekt text;
+    v_status    text;
+    v_mat       jsonb;
+    v_recept    boolean;
+BEGIN
+    SELECT status INTO v_status FROM stapregistratie WHERE id = p_registratie FOR UPDATE;
+    IF v_status IS NULL THEN
+        RAISE EXCEPTION 'Registratie bestaat niet';
+    ELSIF v_status <> 'open' THEN
+        RAISE EXCEPTION 'Deze stap is al afgerond of afgebroken';
+    END IF;
+    v_mat := control_recipe_registration_materials(p_registratie);
+    v_recept := coalesce((v_mat->>'governed')::boolean, false);
+    SELECT string_agg(x, ', ' ORDER BY n, v, x) INTO v_ontbreekt FROM (
+        SELECT v.code AS x, 1 AS n, v.volgnummer AS v
+          FROM stapregistratie r
+          JOIN veld v ON v.processtap_id = r.processtap_id AND v.actief AND v.verplicht
+                      AND v.gemeten_door = 'productie'   -- wat Kwaliteit meet, komt na het afronden (sinds 0022)
+         WHERE r.id = p_registratie
+           AND NOT EXISTS (SELECT 1 FROM waarde w WHERE w.stapregistratie_id = r.id AND w.veld_id = v.id)
+        UNION ALL
+        SELECT 'grondstof ' || g.code, 2, 0
+          FROM stapregistratie r
+          JOIN stap_grondstof sg ON sg.processtap_id = r.processtap_id AND sg.actief AND sg.verplicht
+          JOIN grondstof g ON g.id = sg.grondstof_id AND g.actief
+         WHERE r.id = p_registratie AND NOT v_recept
+           AND NOT EXISTS (SELECT 1 FROM grondstof_gebruik u WHERE u.stapregistratie_id = r.id AND u.grondstof_id = g.id)
+        UNION ALL
+        -- D149: elk ingaand materiaal van de receptfase, via de gekoppelde grondstof.
+        SELECT 'grondstof ' || coalesce(m->>'raw_material_code', (m->>'material_code') || ' (geen grondstof gekoppeld)'), 3, 0
+          FROM jsonb_array_elements(v_mat->'materials') m
+         WHERE v_recept AND m->>'direction' = 'input'
+           AND NOT EXISTS (SELECT 1 FROM grondstof_gebruik u WHERE u.stapregistratie_id = p_registratie
+                            AND u.grondstof_id = (m->>'raw_material_id')::uuid)
+    ) o;
+    IF v_ontbreekt IS NOT NULL THEN
+        RAISE EXCEPTION 'Nog niet ingevuld: %', v_ontbreekt;
+    END IF;
+    -- Wie afrondt kan een ander zijn dan wie startte (ploegwissel, #55). Zonder naam: wie startte.
+    UPDATE stapregistratie SET status = 'afgerond', afgerond_op = apparaat_moment(gestart_op),
+           afgerond_door = coalesce(p_operator, operator_id), afgerond_pc_id = coalesce(p_pc, pc_id)
+     WHERE id = p_registratie AND status = 'open';
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Registratie bestaat niet of is al afgerond';
+    END IF;
+END $$;
+
+-- D149: het werkpakket draagt per stap de receptmaterialen mee.
+CREATE OR REPLACE FUNCTION production_execution_package() RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,fabriek,public,pg_temp AS $$
+DECLARE actor uuid; issued timestamptz:=clock_timestamp(); until_ timestamptz; session_end timestamptz; ready jsonb;
+BEGIN
+    actor:=execution_transaction_actor();
+    -- Stappen waarin de batch nu klaarstaat (werkvoorraad), zodat de pc na herladen zonder verbinding weet wat kan starten.
+    SELECT jsonb_object_agg(x.nummer,x.codes) INTO ready FROM (
+        SELECT w.nummer,jsonb_agg(ps.code ORDER BY ps.volgorde) AS codes
+          FROM processtap ps CROSS JOIN LATERAL werkvoorraad(ps.code) w
+         WHERE ps.actief AND ps.niveau='batch' AND w.soort='batch' GROUP BY w.nummer) x;
+    SELECT s.expires_at INTO session_end FROM execution_session s
+     WHERE s.proof_hash=public.digest(current_setting('fabriek.execution_proof',true),'sha256');
+    until_:=least(issued+interval '12 hours',coalesce(session_end,issued+interval '12 hours'));
+    RETURN jsonb_build_object('version',2,'issued_at',issued,'offline_valid_until',until_,
+      'batches',coalesce((SELECT jsonb_agg(x ORDER BY x->>'batchnummer') FROM (
+        SELECT jsonb_build_object('batch_id',b.id,'batchnummer',b.batchnummer,'batch_status',b.status,
+            'product',(SELECT code FROM product WHERE id=b.product_id),'job_order_code',j.code,'job_status',j.status,
+            'state',control_recipe_state(b.id),'ready_steps',coalesce(ready->b.batchnummer,'[]'::jsonb),
+            'held',EXISTS (SELECT 1 FROM batch_execution_hold h WHERE h.batch_id=b.id AND h.released_at IS NULL),
+            'valid_until',least(until_,coalesce((job_order_active_dispatch(j.id)).valid_until,until_)),
+            'control_recipe',jsonb_build_object('code',c.code,'revision',r.revision,'revision_id',r.id),
+            'materials_governed',EXISTS (SELECT 1 FROM control_recipe_material m WHERE m.revision_id=r.id),
+            'steps',coalesce((SELECT jsonb_agg(jsonb_build_object('processtap_code',st.processtap_code,'element_code',st.element_code,'element_name',st.element_name,'control_recipe_stap_id',CASE WHEN st.execution_level='batch' THEN st.step_id ELSE NULL END,
+                  'fields',coalesce((SELECT jsonb_agg(control_recipe_revision_field(r.id,p.veld_id)||jsonb_build_object('veld_code',p.veld_code) ORDER BY p.veld_code)
+                          FROM control_recipe_parameter p WHERE p.revision_id=r.id AND p.veld_id IS NOT NULL AND p.veld_processtap_id=st.processtap_id),'[]'::jsonb),
+                  'instructions',coalesce((SELECT jsonb_agg(jsonb_build_object('code',i.code,'element_code',i.element_code,'phase',i.phase,'text',i.text,
+                          'confirmation_required',i.confirmation_required) ORDER BY i.phase,i.element_code,i.pos)
+                          FROM control_recipe_revision_instructions(r.id,st.processtap_id) i),'[]'::jsonb),
+                  'equipment',coalesce((SELECT jsonb_agg(jsonb_build_object('requirement_code',e.requirement_code,'equipment_code',e.equipment_code,'status',e.status)
+                          ORDER BY e.requirement_code,e.equipment_code) FROM control_recipe_step_equipment(r.id,st.processtap_id) e),'[]'::jsonb),
+                  'materials',control_recipe_revision_materials(r.id,st.element_code))
+                  ORDER BY st.processtap_code)
+                FROM (SELECT s.processtap_id,s.processtap_code,s.id AS step_id,s.execution_level,s.element_code,s.element_name FROM control_recipe_step s WHERE s.revision_id=r.id AND s.processtap_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM control_recipe_step other WHERE other.revision_id=s.revision_id AND other.processtap_id=s.processtap_id AND other.id<>s.id)) st),'[]'::jsonb)) AS x
+          FROM control_recipe c JOIN job_order j ON j.id=c.job_order_id JOIN batch b ON b.id=c.batch_id
+          JOIN control_recipe_revision r ON r.id=control_recipe_current_revision(c.batch_id)
+         WHERE j.status IN ('dispatched','in_execution') AND b.status IN ('gepland','in_productie','in_beoordeling')
+           AND (control_recipe_change_permits(actor,'execution.start',j.id) OR control_recipe_change_permits(actor,'execution.record',j.id))) q),'[]'::jsonb));
+END $$;
+
+-- Vrijgaveblokkades: een uitvoerbaar materiaal vraagt een gekoppelde grondstof (D149).
+CREATE OR REPLACE FUNCTION fabriek.recipe_release_blockers(p_version uuid)
+ RETURNS TABLE(code text, record_id uuid, detail text)
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
+ SELECT 'missing_version'::text,p_version,'Onbekende receptversie'::text
+ WHERE NOT EXISTS (SELECT 1 FROM master_recipe_version WHERE id=p_version)
+ UNION ALL
+ SELECT 'missing_moc',p_version,'MOC-dossier ontbreekt'
+ WHERE NOT EXISTS (SELECT 1 FROM recipe_change_request WHERE recipe_version_id=p_version)
+ UNION ALL
+ SELECT 'missing_root',p_version,'Procedure-root ontbreekt'
+ WHERE NOT EXISTS (SELECT 1 FROM recipe_procedural_element WHERE recipe_version_id=p_version AND kind='procedure')
+ UNION ALL
+ SELECT 'empty_procedure_branch',x.id,'Procedure-element heeft geen onderliggend element'
+ FROM recipe_procedural_element x
+ WHERE x.recipe_version_id=p_version AND x.kind<>'phase'
+ AND NOT EXISTS (SELECT 1 FROM recipe_procedural_element c WHERE c.recipe_version_id=p_version AND c.parent_id=x.id)
+ UNION ALL
+ SELECT 'missing_formula',p_version,'Referentieformule ontbreekt'
+ WHERE NOT EXISTS (SELECT 1 FROM recipe_formula WHERE recipe_version_id=p_version)
+ UNION ALL
+ SELECT 'unmapped_formula_unit',f.id,'Referentie-eenheid niet expliciet gekoppeld'
+ FROM recipe_formula f WHERE f.recipe_version_id=p_version AND f.reference_unit_id IS NULL
+ UNION ALL
+ SELECT 'unmapped_material_unit',m.id,'Materiaaleenheid niet expliciet gekoppeld'
+ FROM recipe_material_requirement m JOIN material_definition_version v ON v.id=m.material_version_id
+ WHERE m.recipe_version_id=p_version AND (m.measurement_unit_id IS NULL OR v.measurement_unit_id IS DISTINCT FROM m.measurement_unit_id OR v.unit IS DISTINCT FROM m.unit)
+ UNION ALL
+ SELECT 'unmapped_parameter_unit',p.id,'Numerieke parametereenheid niet expliciet gekoppeld'
+ FROM recipe_parameter p WHERE p.recipe_version_id=p_version AND p.data_type IN ('decimal','integer')
+ AND p.measurement_unit_id IS NULL
+ UNION ALL
+ SELECT 'missing_lot_rule',p_version,'Expliciete lotnorm ontbreekt'
+ WHERE NOT EXISTS (SELECT 1 FROM recipe_lot_rule WHERE recipe_version_id=p_version)
+ UNION ALL
+ SELECT 'unverified_linear_parameter',l.id,'Lineaire schaling vereist bewezen ratio-eenheid en gehele-waardebeleid'
+ FROM recipe_parameter_limit l JOIN recipe_parameter p ON p.id=l.parameter_id
+ LEFT JOIN measurement_unit u ON u.id=p.measurement_unit_id LEFT JOIN quantity_kind k ON k.id=u.quantity_kind_id
+ WHERE l.recipe_version_id=p_version AND l.scaling='linear' AND (k.value_semantics IS DISTINCT FROM 'ratio' OR p.data_type='integer')
+ UNION ALL
+ SELECT 'unverified_linear_material',m.id,'Lineaire materiaalschaling vereist bewezen ratio-eenheid'
+ FROM recipe_material_requirement m LEFT JOIN measurement_unit u ON u.id=m.measurement_unit_id LEFT JOIN quantity_kind k ON k.id=u.quantity_kind_id
+ WHERE m.recipe_version_id=p_version AND m.scaling='linear' AND k.value_semantics IS DISTINCT FROM 'ratio'
+ UNION ALL
+ SELECT 'unverified_reference_scaling',f.id,'Referentiegrootte voor lineaire schaling vereist ratio-eenheid'
+ FROM recipe_formula f LEFT JOIN measurement_unit u ON u.id=f.reference_unit_id LEFT JOIN quantity_kind k ON k.id=u.quantity_kind_id
+ WHERE f.recipe_version_id=p_version AND k.value_semantics IS DISTINCT FROM 'ratio'
+ AND (EXISTS (SELECT 1 FROM recipe_material_requirement m WHERE m.recipe_version_id=p_version AND m.scaling='linear')
+ OR EXISTS (SELECT 1 FROM recipe_parameter_limit l WHERE l.recipe_version_id=p_version AND l.scaling='linear'))
+ UNION ALL
+ SELECT 'complex_scaling_unproven',r.id,'Schaalregel '||r.code||' niet uitvoerbaar: '||x.why
+ FROM recipe_scaling_rule r CROSS JOIN LATERAL (SELECT recipe_scaling_rule_problem(p_version,r.id) AS why) x WHERE r.recipe_version_id=p_version AND x.why IS NOT NULL
+ UNION ALL
+ SELECT 'execution_option_invalid',o.id,'Uitvoeringskeuze '||o.code||': de parameter wordt berekend met een schaalregel'
+ FROM recipe_execution_option o WHERE o.recipe_version_id=p_version AND EXISTS (SELECT 1 FROM recipe_parameter_limit l JOIN recipe_scaling_binding b ON b.parameter_limit_id=l.id
+   WHERE l.recipe_version_id=p_version AND l.parameter_id=o.parameter_id AND l.category IN ('target','operating_tolerance','process_limit'))
+ UNION ALL
+ SELECT 'equipment_class_unverified',e.id,'Middelklasse vereist een expliciete cataloguskoppeling'
+ FROM recipe_equipment_requirement e WHERE e.recipe_version_id=p_version
+ AND e.equipment_class_id IS NULL
+ UNION ALL
+ SELECT 'equipment_capacity_unverified',e.id,'Capaciteit vereist een expliciete eigenschapsdefinitie met dezelfde cataloguseenheid'
+ FROM recipe_equipment_requirement e WHERE e.recipe_version_id=p_version
+ AND e.minimum_capacity IS NOT NULL AND e.capacity_property_definition_id IS NULL
+ UNION ALL
+ SELECT 'qualification_changed',p.id,'Kwalificatiebetekenis wijkt af van vastgelegde eis'
+ FROM recipe_personnel_requirement p LEFT JOIN qualification q ON q.code=p.qualification_code
+ WHERE p.recipe_version_id=p_version AND q.description IS DISTINCT FROM p.qualification_description
+ UNION ALL
+ SELECT 'unbound_required_phase',e.id,'Verplichte receptfase '||e.code||' is niet gekoppeld aan een processtap'
+ FROM recipe_procedural_element e WHERE e.recipe_version_id=p_version AND e.kind='phase' AND e.required
+ AND NOT EXISTS (SELECT 1 FROM recipe_step_binding b WHERE b.recipe_version_id=p_version AND b.procedural_element_id=e.id)
+ UNION ALL
+ SELECT 'unbound_required_parameter',p.id,'Verplichte parameter '||p.code||' is niet gekoppeld aan een invoerveld'||CASE WHEN p.data_type NOT IN ('decimal','integer') THEN ' (datatype '||p.data_type||' niet ondersteund)' ELSE '' END
+ FROM recipe_parameter p WHERE p.recipe_version_id=p_version AND p.required
+ AND NOT EXISTS (SELECT 1 FROM recipe_parameter_binding b WHERE b.recipe_version_id=p_version AND b.parameter_id=p.id)
+ UNION ALL
+ SELECT 'binding_step_repeated_unsupported',b.id,'Processtap '||b.processtap_code||' komt meerdere keren voor; afzonderlijke staptoepassingen zijn nog niet uitvoerbaar'
+ FROM recipe_step_binding b WHERE b.recipe_version_id=p_version
+ AND EXISTS (SELECT 1 FROM recipe_step_binding x WHERE x.recipe_version_id=b.recipe_version_id
+             AND x.processtap_id=b.processtap_id AND x.id<>b.id)
+ UNION ALL
+ SELECT 'binding_step_not_in_route',b.id,'Processtap '||b.processtap_code||' hoort niet (meer) bij de actieve productroute'
+ FROM recipe_step_binding b JOIN master_recipe_version v ON v.id=b.recipe_version_id JOIN master_recipe r ON r.id=v.master_recipe_id
+ WHERE b.recipe_version_id=p_version AND NOT EXISTS (SELECT 1 FROM route(r.product_id) x WHERE x.processtap_id=b.processtap_id)
+ UNION ALL
+ SELECT 'binding_step_changed',b.id,'Processtap '||b.processtap_code||' is gewijzigd sinds het koppelen; koppel opnieuw'
+ FROM recipe_step_binding b JOIN processtap s ON s.id=b.processtap_id
+ WHERE b.recipe_version_id=p_version AND ((s.code,s.naam) IS DISTINCT FROM (b.processtap_code,b.processtap_naam) OR (b.execution_level IS NOT NULL AND b.execution_level IS DISTINCT FROM s.niveau))
+ UNION ALL
+ -- #157: wat een batchstart blokkeert, moet al bij de receptvrijgave blokkeren.
+ SELECT 'binding_level_unknown',b.id,'Receptfase gekoppeld aan processtap '||b.processtap_code||' zonder vastgelegd uitvoeringsniveau (batch of lot); koppel opnieuw'
+ FROM recipe_step_binding b WHERE b.recipe_version_id=p_version AND b.execution_level IS NULL
+ UNION ALL
+ SELECT 'no_batch_phase',p_version,'Geen enkele receptfase is per batch aan een processtap gekoppeld; batches van dit recept kunnen dan niet starten'
+ WHERE EXISTS (SELECT 1 FROM master_recipe_version WHERE id=p_version)
+   AND NOT EXISTS (SELECT 1 FROM recipe_step_binding b WHERE b.recipe_version_id=p_version AND b.execution_level='batch')
+ UNION ALL
+ SELECT 'binding_field_changed',b.id,'Invoerveld '||b.veld_code||' is gewijzigd of niet actief sinds het koppelen; koppel opnieuw'
+ FROM recipe_parameter_binding b JOIN veld f ON f.id=b.veld_id
+ WHERE b.recipe_version_id=p_version AND (NOT f.actief OR (f.processtap_id,f.code,f.naam,f.soort,f.eenheid,f.decimalen) IS DISTINCT FROM
+   (b.veld_processtap_id,b.veld_code,b.veld_naam,b.veld_soort,b.veld_eenheid,b.veld_decimalen))
+ UNION ALL
+ SELECT 'binding_parameter_inconsistent',b.id,'Parameter '||p.code||' past niet meer bij invoerveld '||b.veld_code||' (datatype, eenheid of processtap)'
+ FROM recipe_parameter_binding b JOIN recipe_parameter p ON p.id=b.parameter_id
+ LEFT JOIN recipe_step_binding sb ON sb.recipe_version_id=b.recipe_version_id AND sb.procedural_element_id=p.procedural_element_id
+ WHERE b.recipe_version_id=p_version AND (p.data_type NOT IN ('decimal','integer')
+   OR nullif(btrim(coalesce(p.unit,'')),'') IS DISTINCT FROM nullif(btrim(coalesce(b.veld_eenheid,'')),'')
+   OR (p.procedural_element_id IS NOT NULL AND sb.processtap_id IS DISTINCT FROM b.veld_processtap_id)
+   OR (p.procedural_element_id IS NULL AND NOT EXISTS (SELECT 1 FROM recipe_step_binding x WHERE x.recipe_version_id=b.recipe_version_id AND x.processtap_id=b.veld_processtap_id)))
+ UNION ALL
+ SELECT 'execution_option_invalid',o.id,'Uitvoeringskeuze '||o.code||': '||x.why
+ FROM recipe_execution_option o CROSS JOIN LATERAL (SELECT recipe_execution_option_problem(o.recipe_version_id,o.parameter_id,o.target_value,o.tolerance_lower,o.tolerance_upper,o.process_lower,o.process_upper) AS why) x
+ WHERE o.recipe_version_id=p_version AND x.why IS NOT NULL
+ UNION ALL
+ -- D149: operators registreren een materiaal via de gekoppelde grondstof.
+ SELECT 'material_not_registrable',m.id,'Materiaal '||m.code||' heeft geen gekoppelde grondstof; operators kunnen het niet vastleggen'
+ FROM recipe_material_requirement m JOIN material_definition_version v ON v.id=m.material_version_id
+ JOIN material_definition d ON d.id=v.material_definition_id
+ WHERE m.recipe_version_id=p_version AND m.direction='input' AND d.raw_material_id IS NULL
+   AND EXISTS (SELECT 1 FROM recipe_step_binding b WHERE b.recipe_version_id=p_version AND b.procedural_element_id=m.procedural_element_id)
+      UNION ALL
+      SELECT * FROM recipe_lot_contract_blockers(p_version)
+      WHERE EXISTS (SELECT 1 FROM recipe_lot_formation WHERE recipe_version_id=p_version)
+         OR EXISTS (SELECT 1 FROM recipe_lot_parameter_scale WHERE recipe_version_id=p_version)
+         -- D148: een recept met lotfasen legt altijd de vormingsfase en de lotgrondslagen vast.
+         OR EXISTS (SELECT 1 FROM recipe_step_binding WHERE recipe_version_id=p_version AND execution_level='lot')
+$function$;
+
+-- Vrijgaveblokkade voor een nog niet ondersteunde massagrondslag (D148) of lotmateriaalschaling (D149).
+CREATE OR REPLACE FUNCTION recipe_lot_contract_blockers(p_version uuid)
+RETURNS TABLE(code text,record_id uuid,detail text)
+LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    WITH RECURSIVE tree AS (
+        SELECT id,required,ARRAY[position] AS positions FROM recipe_procedural_element
+        WHERE recipe_version_id=p_version AND parent_id IS NULL
+        UNION ALL
+        SELECT e.id,t.required AND e.required,t.positions||e.position
+        FROM recipe_procedural_element e JOIN tree t ON t.id=e.parent_id
+        WHERE e.recipe_version_id=p_version
+    ), phases AS (
+        SELECT b.id AS binding_id,b.procedural_element_id,b.processtap_id,b.execution_level,t.required,t.positions
+        FROM recipe_step_binding b JOIN tree t ON t.id=b.procedural_element_id
+        WHERE b.recipe_version_id=p_version
+    ), first_lot AS (
+        SELECT * FROM phases WHERE execution_level='lot' ORDER BY positions LIMIT 1
+    ), formation AS (
+        SELECT * FROM recipe_lot_formation WHERE recipe_version_id=p_version
+    ), scales AS (
+        SELECT * FROM recipe_lot_parameter_scale WHERE recipe_version_id=p_version
+    )
+    SELECT 'lot_formation_invalid',p_version,'Wijs de eerste verplichte lottoepassing aan voor lotvorming'
+    WHERE NOT EXISTS (SELECT 1 FROM formation f JOIN first_lot l ON l.binding_id=f.step_binding_id WHERE l.required)
+    UNION ALL
+    SELECT 'lot_parameter_scale_missing',l.id,'Een lotgrens vereist een expliciete schaalgrondslag'
+    FROM recipe_parameter_limit l JOIN recipe_parameter p ON p.id=l.parameter_id
+    JOIN phases ph ON ph.procedural_element_id=p.procedural_element_id AND ph.execution_level='lot'
+    WHERE l.recipe_version_id=p_version AND NOT EXISTS (
+        SELECT 1 FROM scales s WHERE s.parameter_id=l.parameter_id AND s.category=l.category)
+    UNION ALL
+    SELECT 'lot_parameter_scale_unsupported',s.id,'Massaschaling op een meting tijdens het lot wordt nog niet ondersteund; kies de massa van de deelnemende batches'
+    FROM scales s WHERE s.basis='measured_mass' AND s.aggregation IS DISTINCT FROM 'sum_participating_batches'
+    UNION ALL
+    -- D149: een materiaal in een lotfase heeft (nog) alleen een vaste hoeveelheid.
+    SELECT 'lot_material_scaling_unsupported',m.id,'Materiaal '||m.code||' in een lotfase: alleen een vaste hoeveelheid wordt ondersteund'
+    FROM recipe_material_requirement m JOIN phases ph ON ph.procedural_element_id=m.procedural_element_id AND ph.execution_level='lot'
+    WHERE m.recipe_version_id=p_version AND m.scaling<>'fixed'
+    UNION ALL
+    SELECT 'lot_parameter_scale_invalid',s.id,'Lotgrondslag, norm of meetbron is ongeldig'
+    FROM scales s JOIN recipe_parameter p ON p.id=s.parameter_id
+    LEFT JOIN phases target ON target.procedural_element_id=p.procedural_element_id
+    LEFT JOIN recipe_parameter source ON source.id=s.mass_parameter_id
+    LEFT JOIN phases source_phase ON source_phase.procedural_element_id=source.procedural_element_id
+    LEFT JOIN recipe_parameter_binding field ON field.recipe_version_id=p_version AND field.parameter_id=source.id
+    LEFT JOIN measurement_unit unit ON unit.id=s.mass_unit_id
+    LEFT JOIN quantity_kind kind ON kind.id=unit.quantity_kind_id
+    LEFT JOIN quantity_dimension dim ON dim.id=kind.dimension_id
+    WHERE target.execution_level IS DISTINCT FROM 'lot'
+       OR (s.basis='batch_count' AND NOT EXISTS (SELECT 1 FROM recipe_lot_rule WHERE recipe_version_id=p_version))
+       OR (s.basis='measured_mass' AND (
+            source_phase.positions IS NULL OR source_phase.positions>=target.positions
+            OR source_phase.required IS DISTINCT FROM true OR source.required IS DISTINCT FROM true
+            OR source.measurement_unit_id IS DISTINCT FROM s.mass_unit_id
+            OR source.unit IS DISTINCT FROM unit.symbol OR field.veld_eenheid IS DISTINCT FROM unit.symbol
+            OR field.veld_processtap_id IS DISTINCT FROM source_phase.processtap_id
+            OR kind.value_semantics IS DISTINCT FROM 'ratio'
+            OR ROW(dim.length_exp,dim.mass_exp,dim.time_exp,dim.current_exp,dim.temperature_exp,dim.amount_exp,dim.luminous_exp)
+                IS DISTINCT FROM ROW(0,1,0,0,0,0,0)
+            OR source_phase.execution_level IS DISTINCT FROM
+                CASE s.aggregation WHEN 'sum_participating_batches' THEN 'batch' ELSE 'lot' END
+       ))
+$$;
+
+-- 0250 (D150, #159): de D139/D141-overgang voor open werk van vóór de lotketen wordt verwijderd.
+-- Een lot wordt alleen nog gevormd volgens de lotprocedure van de normvrijgave van het work request zelf
+-- (D148); een opvolgende vrijgave via persoonlijk overgangsbewijs bestaat niet meer. Weg: het overgangsbewijs,
+-- activering via een overgang, de vergelijking van batchvrijgaven en Control Recipe-inhoud voor een opvolger,
+-- de kolommen transition_evidence_id en de parameter die het bewijs doorgaf. De bronprojectie heet nu
+-- work_request_lot_contract_sources. Stopt zonder iets te wijzigen als er toch overgangsbewijs bestaat.
+SET search_path = fabriek, public;
+
+DO $guard$
+BEGIN
+    IF EXISTS (SELECT 1 FROM work_request_lot_transition_evidence)
+       OR EXISTS (SELECT 1 FROM work_request_lot_activation WHERE transition_evidence_id IS NOT NULL OR original_release_id<>selected_release_id)
+       OR EXISTS (SELECT 1 FROM lot_contract_snapshot WHERE transition_evidence_id IS NOT NULL OR original_release_id<>selected_release_id) THEN
+        RAISE EXCEPTION 'Migratie 0250 gestopt: deze database bevat overgangsbewijs voor lotvorming (D139/D141); neem contact op voordat dit wordt verwijderd'
+            USING ERRCODE='55000';
+    END IF;
+END $guard$;
+
+-- Deelnemers en bronrevisies van het work request op het moment van vormen (was work_request_lot_transition_sources).
+CREATE FUNCTION work_request_lot_contract_sources(p_request uuid)
+RETURNS jsonb LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    SELECT jsonb_build_object('request_id',w.id,'request_change_no',w.change_no,
+        'original_release_id',w.norm_recipe_release_id,'product_id',o.product_id,
+        'jobs',coalesce((
+            SELECT jsonb_agg(jsonb_build_object('job_id',j.id,'job_change_no',j.change_no,
+                'job_status',j.status,'batch_id',b.id,'batch_status',b.status,
+                'job_release_id',j.recipe_release_id,'revision_id',r.id,
+                'revision_release_id',r.recipe_release_id,'recipe_version_id',r.recipe_version_id)
+                ORDER BY j.sequence,j.id)
+              FROM job_order j LEFT JOIN batch b ON b.id=j.batch_id
+              LEFT JOIN control_recipe c ON c.batch_id=b.id AND c.job_order_id=j.id
+              LEFT JOIN control_recipe_revision r ON r.id=control_recipe_current_revision(b.id) AND r.control_recipe_id=c.id
+              AND EXISTS (SELECT 1 FROM recipe_release rr WHERE rr.id=r.recipe_release_id AND rr.recipe_version_id=r.recipe_version_id)
+             WHERE j.work_request_id=w.id AND j.status<>'cancelled'
+        ),'[]'::jsonb))
+      FROM work_request w JOIN production_order o ON o.id=w.production_order_id WHERE w.id=p_request
+$$;
+REVOKE ALL ON FUNCTION work_request_lot_contract_sources(uuid) FROM PUBLIC;
+
+DROP FUNCTION work_request_lot_procedure_check(uuid,uuid);
+-- D150: alleen de normvrijgave van het work request zelf.
+CREATE FUNCTION work_request_lot_procedure_check(p_request uuid)
+RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE
+    norm_release uuid;
+    batch_row record;
+    comparison jsonb;
+    batches jsonb:='[]'::jsonb;
+    blockers text[]:='{}';
+    participating_releases uuid[]:='{}';
+    seen uuid[]:='{}';
+BEGIN
+    SELECT norm_recipe_release_id INTO norm_release
+      FROM work_request WHERE id=p_request AND status='planned' AND lot_id IS NULL;
+    IF NOT FOUND THEN
+        blockers:=array_append(blockers,'request_not_open');
+    END IF;
+
+    IF norm_release IS NULL OR lot_procedure_structure(norm_release,NULL)->'blockers' IS DISTINCT FROM '[]'::jsonb THEN
+        blockers:=array_append(blockers,'unproven_norm_release');
+    END IF;
+    FOR batch_row IN SELECT * FROM work_request_lot_batch_evidence(p_request) ORDER BY sequence_no,job_code LOOP
+        comparison:=NULL;
+        IF batch_row.batch_id=ANY(seen) THEN
+            blockers:=array_append(blockers,'duplicate_batch');
+        END IF;
+        IF batch_row.batch_id IS NOT NULL THEN
+            seen:=array_append(seen,batch_row.batch_id);
+        END IF;
+        IF batch_row.ready IS DISTINCT FROM true THEN
+            blockers:=array_append(blockers,'batch_not_ready');
+        ELSE
+            participating_releases:=array_append(participating_releases,batch_row.recipe_release_id);
+            comparison:=lot_procedure_compare(norm_release,batch_row.recipe_release_id,batch_row.revision_id);
+            IF comparison->>'status' IS DISTINCT FROM 'projections_match' THEN
+                blockers:=array_append(blockers,'batch_projections_unproven');
+            END IF;
+        END IF;
+        batches:=batches||jsonb_build_array(jsonb_build_object('batch_id',batch_row.batch_id,
+            'job_code',batch_row.job_code,'revision_id',batch_row.revision_id,'ready',batch_row.ready,'comparison',comparison));
+    END LOOP;
+    -- Equal projections against the norm do not establish compatibility between participants.
+    IF EXISTS (
+        WITH participating_versions AS (
+            SELECT DISTINCT recipe_version_id
+            FROM recipe_release
+            WHERE id=ANY(participating_releases)
+        )
+        SELECT 1
+        FROM recipe_compatibility_rule AS rule
+        JOIN participating_versions AS source ON source.recipe_version_id=rule.recipe_version_id
+        JOIN participating_versions AS target ON target.recipe_version_id=rule.other_recipe_version_id
+    ) THEN
+        blockers:=array_append(blockers,'participating_revision_incompatibility');
+    END IF;
+    IF jsonb_array_length(batches)=0 THEN
+        blockers:=array_append(blockers,'no_participating_batch');
+    END IF;
+
+    RETURN jsonb_build_object('status',CASE WHEN cardinality(blockers)=0 THEN 'projections_match' ELSE 'blocked' END,
+        'formation_authorized',false,'norm_release_id',norm_release,
+        'blockers',to_jsonb(ARRAY(SELECT DISTINCT x FROM unnest(blockers) AS x ORDER BY x)),'batches',batches);
+END $$;
+COMMENT ON FUNCTION work_request_lot_procedure_check(uuid) IS
+'Owner-only diagnostic of the exact request against its own norm release (D150). Read snapshot only; no formation check under locks.';
+REVOKE ALL ON FUNCTION work_request_lot_procedure_check(uuid) FROM PUBLIC;
+
+DROP FUNCTION work_request_lot_contract_preview(uuid,uuid,timestamptz);
+CREATE FUNCTION work_request_lot_contract_preview(p_request uuid,p_before timestamptz)
+RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE procedure_check jsonb; scale_check jsonb; selected_release uuid;
+BEGIN
+    procedure_check:=work_request_lot_procedure_check(p_request);
+    selected_release:=(procedure_check->>'norm_release_id')::uuid;
+    scale_check:=work_request_lot_formation_limits(p_request,selected_release,p_before);
+    RETURN jsonb_build_object('formation_authorized',false,'procedure',procedure_check,'scale',scale_check);
+END $$;
+REVOKE ALL ON FUNCTION work_request_lot_contract_preview(uuid,timestamptz) FROM PUBLIC;
+
+DROP FUNCTION work_request_lot_contract_check_locked(uuid,uuid,timestamptz);
+CREATE FUNCTION work_request_lot_contract_check_locked(p_request uuid,p_before timestamptz)
+RETURNS jsonb LANGUAGE plpgsql VOLATILE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE actor uuid; request work_request%ROWTYPE; product uuid;
+BEGIN
+    actor:=execution_transaction_actor();
+    IF current_setting('transaction_isolation')<>'read committed' THEN
+        RAISE EXCEPTION 'Lotvorming vereist READ COMMITTED' USING ERRCODE='25001';
+    END IF;
+    SELECT * INTO request FROM work_request WHERE id=p_request FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Onbekend work request' USING ERRCODE='23503';
+    END IF;
+    SELECT product_id INTO product FROM production_order WHERE id=request.production_order_id;
+    IF authorization_permits(actor,'execution.lot.create',planning_area_code(request.hierarchy_id),product,NULL) IS NOT TRUE THEN
+        RAISE EXCEPTION 'Geen actuele bevoegdheid om dit lot te vormen' USING ERRCODE='42501';
+    END IF;
+    PERFORM 1 FROM batch WHERE id IN (SELECT batch_id FROM job_order WHERE work_request_id=p_request)
+        ORDER BY id FOR UPDATE;
+    PERFORM 1 FROM job_order WHERE work_request_id=p_request ORDER BY id FOR UPDATE;
+    RETURN work_request_lot_contract_preview(p_request,p_before);
+END $$;
+COMMENT ON FUNCTION work_request_lot_contract_check_locked(uuid,timestamptz) IS
+'Owner-only scoped recheck using 0213 work request, batch, then job locks. Performs no lot or attempt writes and grants no formation authorization.';
+REVOKE ALL ON FUNCTION work_request_lot_contract_check_locked(uuid,timestamptz) FROM PUBLIC;
+
+DROP FUNCTION work_request_lot_contract_candidate_locked(uuid,uuid,timestamptz);
+-- De kandidaat bevriest de berekende grenzen van alle lotgrondslagen (D148).
+CREATE FUNCTION work_request_lot_contract_candidate_locked(p_request uuid,p_before timestamptz)
+RETURNS jsonb LANGUAGE plpgsql VOLATILE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE preview jsonb; procedure_check jsonb; selected_release uuid; selected_version uuid;
+    selected_round uuid; formation jsonb; formation_occurrence uuid; structure jsonb;
+    requirements jsonb; parameters jsonb; materials jsonb; scale_rules jsonb; parameter_identities jsonb;
+    formation_rule_count integer; scale_result jsonb; formation_limits jsonb;
+    source_evidence jsonb; candidate jsonb; blockers text[]:='{}';
+BEGIN
+    preview:=work_request_lot_contract_check_locked(p_request,p_before);
+    procedure_check:=preview->'procedure';
+    IF procedure_check->'blockers' IS DISTINCT FROM '[]'::jsonb THEN
+        RETURN jsonb_build_object('status','blocked','formation_authorized',false,'candidate',NULL,
+            'blockers',coalesce(procedure_check->'blockers',jsonb_build_array('unproven_procedure')));
+    END IF;
+    IF p_before IS NULL OR NOT isfinite(p_before) OR p_before>statement_timestamp() THEN
+        RETURN jsonb_build_object('status','blocked','formation_authorized',false,'candidate',NULL,
+            'blockers',jsonb_build_array('invalid_measurement_cutoff'));
+    END IF;
+    selected_release:=(procedure_check->>'norm_release_id')::uuid;
+    SELECT r.recipe_version_id,r.round_id INTO selected_version,selected_round
+        FROM recipe_release r JOIN recipe_review_round q ON (q.id,q.recipe_version_id)=(r.round_id,r.recipe_version_id)
+        WHERE r.id=selected_release;
+    IF selected_version IS NULL OR EXISTS (SELECT 1 FROM recipe_lot_contract_blockers(selected_version)) THEN
+        RETURN jsonb_build_object('status','blocked','formation_authorized',false,'candidate',NULL,
+            'blockers',jsonb_build_array('unproven_formation_contract'));
+    END IF;
+    SELECT to_jsonb(f)||jsonb_build_object('occurrence_id',b.procedural_element_id,
+               'step_id',b.processtap_id,'step_code',b.processtap_code),b.procedural_element_id
+      INTO formation,formation_occurrence
+      FROM recipe_lot_formation f JOIN recipe_step_binding b
+        ON (b.recipe_version_id,b.id)=(f.recipe_version_id,f.step_binding_id)
+      WHERE f.recipe_version_id=selected_version AND b.execution_level='lot';
+    structure:=lot_procedure_structure(selected_release,NULL);
+    IF formation IS NULL OR structure->'blockers' IS DISTINCT FROM '[]'::jsonb
+       OR NOT EXISTS (SELECT 1 FROM jsonb_array_elements(structure->'lot_steps') AS s(item)
+                      WHERE s.item->>'occurrence_id'=formation_occurrence::text
+                        AND s.item->>'source_step_id'=formation->>'step_binding_id') THEN
+        RETURN jsonb_build_object('status','blocked','formation_authorized',false,'candidate',NULL,
+            'blockers',jsonb_build_array('unproven_formation_identity'));
+    END IF;
+    source_evidence:=work_request_lot_contract_sources(p_request);
+    requirements:=lot_procedure_requirements(selected_release,NULL);
+    parameters:=lot_procedure_parameters(selected_release,NULL);
+    materials:=lot_procedure_materials(selected_release,NULL);
+    parameter_identities:=lot_procedure_parameter_identities(selected_release);
+    IF parameter_identities IS NULL THEN
+        blockers:=array_append(blockers,'unproven_lot_parameter_identities');
+    END IF;
+    IF requirements->'blockers' IS DISTINCT FROM '[]'::jsonb THEN
+        blockers:=array_append(blockers,'unproven_lot_requirements');
+    END IF;
+    IF parameters->'blockers' IS DISTINCT FROM '[]'::jsonb THEN
+        blockers:=array_append(blockers,'unproven_lot_parameters');
+    END IF;
+    IF materials->'blockers' IS DISTINCT FROM '[]'::jsonb THEN
+        blockers:=array_append(blockers,'unproven_lot_material_requirements');
+    END IF;
+    SELECT coalesce(jsonb_agg(to_jsonb(s)||jsonb_build_object('occurrence_id',p.procedural_element_id)
+        ORDER BY s.parameter_id,s.category),'[]'::jsonb),
+        count(*)
+      INTO scale_rules,formation_rule_count
+      FROM recipe_lot_parameter_scale s JOIN recipe_parameter p
+        ON (p.recipe_version_id,p.id)=(s.recipe_version_id,s.parameter_id)
+      WHERE s.recipe_version_id=selected_version;
+    scale_result:=preview->'scale';
+    IF scale_result->'blockers'='[]'::jsonb AND jsonb_typeof(scale_result->'limits')='array'
+       AND (CASE WHEN jsonb_typeof(scale_result->'limits')='array'
+                 THEN jsonb_array_length(scale_result->'limits')=formation_rule_count ELSE false END) THEN
+        formation_limits:=scale_result->'limits';
+    ELSE
+        blockers:=array_append(blockers,'unproven_formation_limits');
+    END IF;
+    candidate:=jsonb_build_object('request_id',p_request,'measurement_cutoff',p_before,
+        'original_release_id',source_evidence->'original_release_id','selected_release_id',selected_release,
+        'recipe_version_id',selected_version,'review_round_id',selected_round,
+        'source_evidence',source_evidence,
+        'formation',formation,'lot_applications',structure->'lot_steps',
+        'requirements',requirements,'parameters',parameters,'materials',materials,
+        'parameter_identities',parameter_identities,
+        'scale_rules',scale_rules,'formation_limits',formation_limits,
+        'procedure_evidence',procedure_check,'scale_evidence',scale_result);
+    RETURN jsonb_build_object('status',CASE WHEN cardinality(blockers)=0 THEN 'projected' ELSE 'blocked' END,
+        'formation_authorized',false,'candidate',candidate,'blockers',to_jsonb(blockers));
+END $$;
+COMMENT ON FUNCTION work_request_lot_contract_candidate_locked(uuid,timestamptz) IS
+'Internal candidate projection under 0225 scope and locks: exact released formation and participant identities, source semantics, parameter identities and formation limits of the request norm (D150). No persistence or authorization.';
+REVOKE ALL ON FUNCTION work_request_lot_contract_candidate_locked(uuid,timestamptz) FROM PUBLIC;
+
+DROP FUNCTION work_request_form_lot_contract(uuid,uuid,text,text,text,uuid,uuid,uuid,uuid,timestamptz);
+-- Atomaire vorming met bevroren lotgrenzen (D148).
+CREATE FUNCTION work_request_form_lot_contract(
+    p_lot uuid,p_request uuid,p_lot_number text,p_reason text,p_password text,
+    p_pc uuid,p_operator uuid,p_registration uuid,p_cutoff timestamptz)
+RETURNS jsonb LANGUAGE plpgsql SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE
+    actor uuid;
+    request work_request%ROWTYPE;
+    order_product uuid;
+    area text;
+    projection jsonb;
+    contract jsonb;
+    snapshot lot_contract_snapshot%ROWTYPE;
+    activation work_request_lot_activation%ROWTYPE;
+    selected_release uuid;
+    selected_version uuid;
+    formation_binding uuid;
+    formation_step uuid;
+    batch_ids uuid[];
+    composition jsonb;
+    frozen_route jsonb;
+    batch_count integer;
+    nominal_count integer;
+    approval_required boolean;
+    approver uuid;
+    requested_reason text:=nullif(btrim(p_reason),'');
+    auth text;
+    change_no integer;
+BEGIN
+    actor:=execution_transaction_actor();
+    IF current_setting('transaction_isolation')<>'read committed' THEN
+        RAISE EXCEPTION 'Lotvorming vereist READ COMMITTED' USING ERRCODE='25001';
+    END IF;
+    IF p_lot IS NULL OR p_request IS NULL OR p_lot_number IS NULL OR p_registration IS NULL
+       OR p_cutoff IS NULL OR NOT isfinite(p_cutoff) OR p_cutoff>statement_timestamp() THEN
+        RAISE EXCEPTION 'Exacte lotaanvraag en geldig meetvenster vereist' USING ERRCODE='22023';
+    END IF;
+
+    SELECT o.product_id INTO order_product FROM production_order o
+    JOIN work_request w ON w.production_order_id=o.id WHERE w.id=p_request FOR UPDATE OF o;
+    SELECT * INTO request FROM work_request WHERE id=p_request FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Onbekend work request' USING ERRCODE='23503'; END IF;
+    area:=planning_area_code(request.hierarchy_id);
+    IF authorization_permits(actor,'execution.lot.create',area,order_product,NULL) IS NOT TRUE
+       OR NOT EXISTS (SELECT 1 FROM operator o WHERE o.id=p_operator AND o.gebruiker_id=actor AND o.actief)
+       OR NOT EXISTS (SELECT 1 FROM pc WHERE id=p_pc AND actief) THEN
+        RAISE EXCEPTION 'Geen actuele persoonlijke bevoegdheid voor lotvorming' USING ERRCODE='42501';
+    END IF;
+
+    SELECT * INTO snapshot FROM lot_contract_snapshot WHERE lot_id=p_lot OR work_request_id=p_request
+        ORDER BY lot_id LIMIT 1;
+    IF FOUND THEN
+        IF NOT EXISTS (
+            SELECT 1 FROM lot_control_recipe l JOIN lot n ON n.id=l.lot_id
+            JOIN stapregistratie a ON a.id=snapshot.formation_registration_id
+            JOIN lot_contract_attempt t ON t.registration_id=a.id
+            JOIN lot_contract_application f ON f.id=t.application_id AND f.lot_id=l.lot_id
+            WHERE snapshot.lot_id=p_lot AND snapshot.work_request_id=p_request
+              AND l.lot_id=p_lot AND l.work_request_id=p_request AND l.formed_by=actor
+              AND n.lotnummer=p_lot_number AND a.id=p_registration AND a.pc_id=p_pc AND a.operator_id=p_operator
+              AND snapshot.measurement_cutoff=p_cutoff AND t.attempt_no=1
+              AND f.recipe_binding_id=snapshot.formation_binding_id
+              AND snapshot.evidence->>'formation_request_reason' IS NOT DISTINCT FROM requested_reason
+        ) THEN
+            RAISE EXCEPTION 'Verzoek-ID hoort bij een andere lotvorming' USING ERRCODE='23505';
+        END IF;
+        RETURN jsonb_build_object('status','replayed','lot_id',p_lot);
+    END IF;
+    IF request.status<>'planned' OR request.lot_id IS NOT NULL THEN
+        RAISE EXCEPTION 'Lotcontract vereist een open work request' USING ERRCODE='55000';
+    END IF;
+
+    PERFORM 1 FROM batch WHERE id IN (SELECT batch_id FROM job_order WHERE work_request_id=p_request)
+        ORDER BY id FOR UPDATE;
+    PERFORM 1 FROM job_order WHERE work_request_id=p_request ORDER BY id FOR UPDATE;
+    -- Serialize release lifecycle changes before projecting the contract again.
+    PERFORM 1 FROM master_recipe m WHERE m.id IN (
+        SELECT r.master_recipe_id FROM recipe_release r WHERE r.id=request.norm_recipe_release_id
+            OR r.id IN (SELECT j.recipe_release_id FROM job_order j WHERE j.work_request_id=p_request)
+    ) ORDER BY m.id FOR UPDATE;
+    projection:=work_request_lot_contract_candidate_locked(p_request,p_cutoff);
+    IF projection->>'status' IS DISTINCT FROM 'projected'
+       OR projection->'blockers' IS DISTINCT FROM '[]'::jsonb THEN
+        RAISE EXCEPTION 'Lotcontract geblokkeerd: %',projection->'blockers' USING ERRCODE='55000';
+    END IF;
+    contract:=projection->'candidate';
+    selected_release:=(contract->>'selected_release_id')::uuid;
+    selected_version:=(contract->>'recipe_version_id')::uuid;
+    formation_binding:=(contract->'formation'->>'step_binding_id')::uuid;
+    formation_step:=(contract->'formation'->>'step_id')::uuid;
+
+    -- D148: bevroren parameters en lotgrenzen worden bij uitvoering toegepast.
+    IF jsonb_typeof(contract->'formation_limits') IS DISTINCT FROM 'array' THEN
+        RAISE EXCEPTION 'Lotgrenzen van de vormingsfase zijn niet bewezen' USING ERRCODE='55000';
+    END IF;
+    IF EXISTS (SELECT 1 FROM recipe_release_withdrawal WHERE release_id=selected_release)
+       OR EXISTS (SELECT 1 FROM recipe_release_blockers(selected_version) WHERE code='binding_step_repeated_unsupported') THEN
+        RAISE EXCEPTION 'Vrijgave van de lotprocedure is niet uitvoerbaar' USING ERRCODE='55000';
+    END IF;
+    PERFORM 1 FROM processtap s
+    WHERE s.id IN (SELECT (x->>'step_id')::uuid FROM jsonb_array_elements(contract->'lot_applications') x)
+    ORDER BY s.id FOR SHARE;
+    IF NOT EXISTS (SELECT 1 FROM processtap WHERE id=formation_step AND actief AND is_lot_stap AND niveau='lot')
+       OR EXISTS (
+           SELECT 1 FROM jsonb_array_elements(contract->'lot_applications') x
+           WHERE NOT EXISTS (SELECT 1 FROM processtap s WHERE s.id=(x->>'step_id')::uuid
+                             AND s.code=x->>'step_code' AND s.actief AND s.niveau='lot')
+       ) THEN
+        RAISE EXCEPTION 'Vormingstoepassing past niet bij het huidige uitvoeringscontract' USING ERRCODE='55000';
+    END IF;
+    -- The preliminary gateway projection is diagnostic only. Enforce the
+    -- actual projected contract after the master recipe and step locks.
+    SELECT * INTO activation FROM work_request_lot_activation WHERE work_request_id=p_request;
+    IF FOUND THEN
+        IF (activation.original_release_id,activation.selected_release_id)
+           IS DISTINCT FROM (request.norm_recipe_release_id,selected_release) THEN
+            RAISE EXCEPTION 'Lotactivering wijkt af van het definitieve contract' USING ERRCODE='55000';
+        END IF;
+        PERFORM lot_contract_formation_execution_check(contract);
+    END IF;
+    SELECT jsonb_agg(x.item->>'step_code' ORDER BY x.position) INTO frozen_route
+    FROM jsonb_array_elements(contract->'lot_applications') WITH ORDINALITY AS x(item,position);
+    SELECT array_agg(e.batch_id ORDER BY e.sequence_no,e.job_code),
+           jsonb_agg(jsonb_build_object('batchnummer',e.batch_number,'job_order_code',e.job_code,
+             'control_recipe_code',e.control_code,'revision',e.revision,'master_recipe_version_id',e.recipe_version_id,
+             'control_recipe_revision_id',e.revision_id,'recipe_release_id',e.recipe_release_id)
+             ORDER BY e.sequence_no,e.job_code)
+      INTO batch_ids,composition FROM work_request_lot_batch_evidence(p_request) e WHERE e.ready;
+    batch_count:=cardinality(batch_ids);
+    IF batch_count IS NULL OR batch_count<>jsonb_array_length(contract->'source_evidence'->'jobs') THEN
+        RAISE EXCEPTION 'Onbewezen deelnemers aan lotvorming' USING ERRCODE='55000';
+    END IF;
+
+    SELECT r.nominal_batch_count,r.deviation_approval_required INTO nominal_count,approval_required
+    FROM recipe_lot_rule r WHERE r.recipe_version_id=selected_version;
+    IF nominal_count IS DISTINCT FROM request.nominal_batch_count OR approval_required IS NULL THEN
+        RAISE EXCEPTION 'Vrijgegeven lotnorm wijkt af van het work request' USING ERRCODE='55000';
+    END IF;
+    IF batch_count<>nominal_count THEN
+        IF requested_reason IS NULL OR char_length(requested_reason) NOT BETWEEN 3 AND 2000 THEN
+            RAISE EXCEPTION 'Afwijkend batchaantal vereist een reden' USING ERRCODE='22023';
+        END IF;
+        IF approval_required THEN
+            IF authorization_permits(actor,'execution.correct',area,order_product,NULL) IS NOT TRUE THEN
+                RAISE EXCEPTION 'Geen actuele bevoegdheid voor afwijkend batchaantal' USING ERRCODE='42501';
+            END IF;
+            auth:=work_release_authenticate(actor,p_password);
+            IF auth<>'ok' THEN RETURN jsonb_build_object('status',auth); END IF;
+            approver:=actor;
+        END IF;
+    END IF;
+
+    INSERT INTO lot(id,lotnummer) VALUES (p_lot,p_lot_number);
+    UPDATE batch SET status='in_lot',lot_id=p_lot WHERE id=ANY(batch_ids);
+    INSERT INTO lot_control_recipe(lot_id,work_request_id,nominal_batch_count,actual_batch_count,deviation_reason,
+        approval_required,approved_by,composition,lot_route,formed_by)
+    VALUES (p_lot,p_request,nominal_count,batch_count,CASE WHEN batch_count<>nominal_count THEN requested_reason END,
+        approval_required,approver,composition,frozen_route,actor);
+    PERFORM set_config('fabriek.work_request_lot','on',true);
+    UPDATE work_request w SET status='lot_formed',lot_id=p_lot,change_no=w.change_no+1
+        WHERE w.id=p_request RETURNING w.change_no INTO change_no;
+    PERFORM set_config('fabriek.work_request_lot','',true);
+    INSERT INTO work_request_status_history(work_request_id,change_no,from_status,to_status,changed_by,reason)
+    VALUES (p_request,change_no,'planned','lot_formed',actor,CASE WHEN batch_count<>nominal_count THEN requested_reason END);
+    PERFORM set_config('fabriek.maak_lot','aan',true);
+    INSERT INTO stapregistratie(id,processtap_id,lot_id,poging,pc_id,operator_id)
+    VALUES (p_registration,formation_step,p_lot,1,p_pc,p_operator);
+    PERFORM set_config('fabriek.maak_lot','uit',true);
+    INSERT INTO lot_contract_snapshot(lot_id,work_request_id,original_release_id,selected_release_id,recipe_version_id,
+        review_round_id,formation_binding_id,formation_registration_id,measurement_cutoff,evidence)
+    VALUES (p_lot,p_request,request.norm_recipe_release_id,selected_release,selected_version,
+        (contract->>'review_round_id')::uuid,formation_binding,p_registration,p_cutoff,
+        projection||jsonb_build_object('formation_request_reason',requested_reason));
+    PERFORM lot_contract_application_capture(p_lot);
+    PERFORM lot_contract_formation_attempt_capture(p_lot);
+    RETURN jsonb_build_object('status','formed','lot_id',p_lot,'batch_count',batch_count,'deviation',batch_count<>nominal_count);
+END $$;
+COMMENT ON FUNCTION work_request_form_lot_contract(uuid,uuid,text,text,text,uuid,uuid,uuid,timestamptz) IS
+'Atomic internal writer for an explicit frozen lot contract of the request norm (D148, D150): applied lot limits are enforced at execution.';
+REVOKE ALL ON FUNCTION work_request_form_lot_contract(uuid,uuid,text,text,text,uuid,uuid,uuid,timestamptz) FROM PUBLIC;
+
+CREATE OR REPLACE FUNCTION execution_work_request_form_lot_contract(
+    p_lot uuid,p_request uuid,p_lot_number text,p_reason text,p_password text,
+    p_pc uuid,p_operator uuid,p_registration uuid)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE
+    actor uuid:=execution_transaction_actor();
+    product uuid;
+    request work_request%ROWTYPE;
+    activation work_request_lot_activation%ROWTYPE;
+    snapshot lot_contract_snapshot%ROWTYPE;
+    cutoff timestamptz;
+    candidate jsonb;
+BEGIN
+    IF current_setting('transaction_isolation')<>'read committed' THEN
+        RAISE EXCEPTION 'Lotvorming vereist READ COMMITTED' USING ERRCODE='25001';
+    END IF;
+    PERFORM execution_transaction_workstation(p_pc);
+    SELECT o.product_id INTO product FROM production_order o
+    JOIN work_request w ON w.production_order_id=o.id WHERE w.id=p_request FOR UPDATE OF o;
+    SELECT * INTO request FROM work_request WHERE id=p_request FOR UPDATE;
+    IF authorization_permits(actor,'execution.lot.create',planning_area_code(request.hierarchy_id),product,NULL) IS NOT TRUE
+       OR NOT EXISTS (SELECT 1 FROM operator WHERE id=p_operator AND gebruiker_id=actor AND actief) THEN
+        RAISE EXCEPTION 'Geen actuele persoonlijke bevoegdheid voor lotvorming' USING ERRCODE='42501';
+    END IF;
+    SELECT * INTO activation FROM work_request_lot_activation WHERE work_request_id=p_request;
+    IF activation.work_request_id IS NULL OR activation.original_release_id IS DISTINCT FROM request.norm_recipe_release_id THEN
+        RAISE EXCEPTION 'Duurzame lotactivering vereist' USING ERRCODE='55000';
+    END IF;
+    SELECT * INTO snapshot FROM lot_contract_snapshot WHERE work_request_id=p_request;
+    IF FOUND THEN
+        IF (snapshot.original_release_id,snapshot.selected_release_id)
+           IS DISTINCT FROM (activation.original_release_id,activation.selected_release_id) THEN
+            RAISE EXCEPTION 'Lotactivering wijkt af van het gevormde contract' USING ERRCODE='55000';
+        END IF;
+        cutoff:=snapshot.measurement_cutoff;
+    ELSE
+        cutoff:=statement_timestamp();
+        candidate:=work_request_lot_contract_candidate_locked(p_request,cutoff);
+        IF candidate->>'status' IS DISTINCT FROM 'projected'
+           OR candidate->'candidate'->>'selected_release_id' IS DISTINCT FROM activation.selected_release_id::text THEN
+            RAISE EXCEPTION 'Lotactivering of contractkandidaat is geblokkeerd' USING ERRCODE='55000';
+        END IF;
+        PERFORM lot_contract_formation_execution_check(candidate->'candidate');
+    END IF;
+    RETURN work_request_form_lot_contract(p_lot,p_request,p_lot_number,p_reason,p_password,
+        p_pc,p_operator,p_registration,cutoff);
+END $$;
+
+CREATE OR REPLACE FUNCTION lot_contract_snapshot_insert_guard()
+RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE contract jsonb:=NEW.evidence->'candidate'; sources jsonb; formation jsonb;
+    parent lot_control_recipe%ROWTYPE; request work_request%ROWTYPE; binding recipe_step_binding%ROWTYPE;
+    source_count integer; unique_batches integer; unique_jobs integer; actual_count integer;
+    source_revisions jsonb; formed_revisions jsonb;
+BEGIN
+    IF NEW.evidence->>'status' IS DISTINCT FROM 'projected'
+       OR NEW.evidence->'formation_authorized' IS DISTINCT FROM 'false'::jsonb
+       OR NEW.evidence->'blockers' IS DISTINCT FROM '[]'::jsonb
+       OR jsonb_typeof(contract) IS DISTINCT FROM 'object' THEN
+        RAISE EXCEPTION 'Onbewezen lotcontract' USING ERRCODE='23514';
+    END IF;
+    sources:=contract->'source_evidence';
+    formation:=contract->'formation';
+    IF jsonb_typeof(sources->'jobs') IS DISTINCT FROM 'array'
+       OR jsonb_typeof(formation) IS DISTINCT FROM 'object'
+       OR jsonb_typeof(contract->'lot_applications') IS DISTINCT FROM 'array'
+       OR jsonb_typeof(contract->'formation_limits') IS DISTINCT FROM 'array'
+       OR jsonb_typeof(contract->'scale_rules') IS DISTINCT FROM 'array'
+       OR contract->'procedure_evidence'->'blockers' IS DISTINCT FROM '[]'::jsonb THEN
+        RAISE EXCEPTION 'Onvolledig lotcontract' USING ERRCODE='23514';
+    END IF;
+    IF ROW(contract->>'request_id',contract->>'original_release_id',contract->>'selected_release_id',
+           contract->>'recipe_version_id',contract->>'review_round_id',
+           formation->>'step_binding_id',(contract->>'measurement_cutoff')::timestamptz)
+       IS DISTINCT FROM ROW(NEW.work_request_id::text,NEW.original_release_id::text,NEW.selected_release_id::text,
+           NEW.recipe_version_id::text,NEW.review_round_id::text,
+           NEW.formation_binding_id::text,NEW.measurement_cutoff) THEN
+        RAISE EXCEPTION 'Lotcontractidentiteit wijkt af' USING ERRCODE='23514';
+    END IF;
+    SELECT * INTO parent FROM lot_control_recipe WHERE lot_id=NEW.lot_id;
+    SELECT * INTO request FROM work_request WHERE id=NEW.work_request_id;
+    SELECT * INTO binding FROM recipe_step_binding WHERE id=NEW.formation_binding_id AND recipe_version_id=NEW.recipe_version_id;
+    IF parent.work_request_id IS DISTINCT FROM NEW.work_request_id
+       OR request.lot_id IS DISTINCT FROM NEW.lot_id OR request.status IS DISTINCT FROM 'lot_formed'
+       OR request.norm_recipe_release_id IS DISTINCT FROM NEW.original_release_id
+       OR sources->>'request_id' IS DISTINCT FROM NEW.work_request_id::text
+       OR sources->>'original_release_id' IS DISTINCT FROM NEW.original_release_id::text
+       OR (sources->>'request_change_no')::integer+1 IS DISTINCT FROM request.change_no
+       OR NEW.measurement_cutoff>parent.formed_at
+       OR NEW.recorded_at<parent.formed_at OR NEW.recorded_at>clock_timestamp() THEN
+        RAISE EXCEPTION 'Lotcontract hoort niet bij het gevormde work request' USING ERRCODE='23514';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM recipe_release r WHERE (r.id,r.recipe_version_id,r.round_id)
+                   =(NEW.selected_release_id,NEW.recipe_version_id,NEW.review_round_id))
+       OR NOT EXISTS (SELECT 1 FROM recipe_lot_formation f WHERE (f.recipe_version_id,f.step_binding_id)
+                      =(NEW.recipe_version_id,NEW.formation_binding_id))
+       OR binding.execution_level IS DISTINCT FROM 'lot'
+       OR formation->>'occurrence_id' IS DISTINCT FROM binding.procedural_element_id::text
+       OR formation->>'step_id' IS DISTINCT FROM binding.processtap_id::text
+       OR NOT EXISTS (SELECT 1 FROM jsonb_array_elements(contract->'lot_applications') x
+                      WHERE x->>'source_step_id'=NEW.formation_binding_id::text
+                        AND x->>'occurrence_id'=binding.procedural_element_id::text)
+       OR NOT EXISTS (SELECT 1 FROM stapregistratie a WHERE a.id=NEW.formation_registration_id
+                      AND a.lot_id=NEW.lot_id AND a.batch_id IS NULL
+                      AND a.processtap_id=binding.processtap_id AND a.poging=1) THEN
+        RAISE EXCEPTION 'Lotcontract heeft geen exacte vormingsregistratie' USING ERRCODE='23514';
+    END IF;
+    SELECT count(*),count(DISTINCT x->>'batch_id'),count(DISTINCT x->>'job_id'),
+           jsonb_agg(jsonb_build_array(x->>'revision_id',x->>'revision_release_id') ORDER BY x->>'revision_id',x->>'revision_release_id')
+      INTO source_count,unique_batches,unique_jobs,source_revisions
+      FROM jsonb_array_elements(sources->'jobs') x;
+    SELECT count(*) INTO actual_count FROM batch WHERE lot_id=NEW.lot_id;
+    SELECT jsonb_agg(jsonb_build_array(x->>'control_recipe_revision_id',x->>'recipe_release_id')
+                     ORDER BY x->>'control_recipe_revision_id',x->>'recipe_release_id')
+      INTO formed_revisions FROM jsonb_array_elements(parent.composition) x;
+    IF source_count IS DISTINCT FROM parent.actual_batch_count
+       OR unique_batches<>source_count OR unique_jobs<>source_count OR actual_count<>source_count
+       OR source_revisions IS DISTINCT FROM formed_revisions
+       OR EXISTS (
+           SELECT 1 FROM jsonb_array_elements(sources->'jobs') x
+           WHERE NOT EXISTS (
+               SELECT 1 FROM job_order j JOIN batch b ON b.id=j.batch_id
+               JOIN control_recipe c ON c.batch_id=b.id AND c.job_order_id=j.id
+               JOIN control_recipe_revision r ON r.control_recipe_id=c.id AND r.id=(x->>'revision_id')::uuid
+               WHERE j.id=(x->>'job_id')::uuid AND j.work_request_id=NEW.work_request_id
+                 AND b.id=(x->>'batch_id')::uuid AND b.lot_id=NEW.lot_id
+                 AND j.status='completed' AND j.recipe_release_id=r.recipe_release_id
+                 AND r.recipe_release_id=(x->>'revision_release_id')::uuid
+                 AND r.recipe_version_id=(x->>'recipe_version_id')::uuid
+           )
+       ) THEN
+        RAISE EXCEPTION 'Lotcontract heeft afwijkende deelnemers of bronrevisies' USING ERRCODE='23514';
+    END IF;
+    RETURN NEW;
+END $$;
+
+CREATE OR REPLACE FUNCTION lot_contract_registration_count_limits(p_registration uuid)
+RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE evidence jsonb; target lot_contract_application%ROWTYPE; snapshot lot_contract_snapshot%ROWTYPE;
+    formed lot_control_recipe%ROWTYPE; contract jsonb; limits jsonb;
+BEGIN
+    evidence:=lot_contract_registration_parameters(p_registration);
+    IF evidence IS NULL THEN RETURN NULL; END IF;
+    SELECT * INTO target FROM lot_contract_application WHERE id::text=evidence->>'application_id';
+    SELECT * INTO snapshot FROM lot_contract_snapshot WHERE lot_id=target.lot_id;
+    SELECT * INTO formed FROM lot_control_recipe WHERE lot_id=target.lot_id;
+    contract:=snapshot.evidence->'candidate';
+    IF formed.lot_id IS NULL OR formed.work_request_id IS DISTINCT FROM snapshot.work_request_id
+       OR jsonb_typeof(formed.composition) IS DISTINCT FROM 'array'
+       OR jsonb_array_length(formed.composition) IS DISTINCT FROM formed.actual_batch_count THEN RETURN NULL; END IF;
+    limits:=lot_contract_count_limits(contract,target.position,target.application,
+        formed.actual_batch_count,formed.nominal_batch_count);
+    IF limits IS NULL THEN RETURN NULL; END IF;
+    RETURN (evidence-'parameters')||jsonb_build_object('limits',limits,'formation_authorized',false);
+END $$;
+
+CREATE OR REPLACE FUNCTION work_request_lot_activate_new() RETURNS trigger
+LANGUAGE plpgsql SET search_path=pg_catalog,fabriek,pg_temp AS $$
+BEGIN
+    -- Before cutover, existing planning clients can still create work on
+    -- historical unconfigured norms. Configured norms always require D142.
+    IF EXISTS (
+        SELECT 1 FROM recipe_release r WHERE r.id=NEW.norm_recipe_release_id AND (
+            EXISTS (SELECT 1 FROM recipe_lot_formation f WHERE f.recipe_version_id=r.recipe_version_id)
+            OR EXISTS (SELECT 1 FROM recipe_lot_parameter_scale s WHERE s.recipe_version_id=r.recipe_version_id))
+    ) THEN
+        INSERT INTO work_request_lot_activation(work_request_id,original_release_id,selected_release_id,activated_by)
+        VALUES (NEW.id,NEW.norm_recipe_release_id,NEW.norm_recipe_release_id,NEW.created_by);
+    END IF;
+    RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION work_request_lot_activate_new() FROM PUBLIC;
+
+DROP FUNCTION work_request_lot_activate_transition(uuid,uuid);
+DROP FUNCTION work_request_lot_transition_confirm(uuid,uuid,uuid,jsonb,text,text);
+DROP FUNCTION work_request_lot_transition_permitted(uuid,text,uuid);
+DROP FUNCTION work_request_lot_transition_status(uuid,uuid);
+DROP FUNCTION work_request_lot_transition_sources(uuid);
+DROP FUNCTION lot_transition_control_recipe_check(uuid,uuid);
+DROP FUNCTION lot_transition_control_recipe_structure_check(uuid,uuid);
+DROP FUNCTION lot_transition_control_recipe_content(uuid);
+DROP FUNCTION lot_transition_batch_release_check(uuid,uuid);
+DROP FUNCTION recipe_transition_batch_projection(uuid);
+
+-- Zonder overgang is de gekozen vrijgave altijd de normvrijgave.
+ALTER TABLE work_request_lot_activation DROP COLUMN transition_evidence_id;
+ALTER TABLE work_request_lot_activation ADD CONSTRAINT work_request_lot_activation_norm_release CHECK (original_release_id=selected_release_id);
+ALTER TABLE lot_contract_snapshot DROP COLUMN transition_evidence_id;
+ALTER TABLE lot_contract_snapshot ADD CONSTRAINT lot_contract_snapshot_norm_release CHECK (original_release_id=selected_release_id);
+COMMENT ON TABLE work_request_lot_activation IS
+'Durable server-side routing for a work request whose norm release has a lot formation (D142, D150).';
+DROP TABLE work_request_lot_transition_evidence;
+
+-- 0251 (D151, #159): middelen en afhankelijkheden in lotfasen.
+-- Een lot heeft geen eigen planning. Bij een lotstap met een middelenvereiste kiest de operator bij de start
+-- een middel van de juiste klasse, met voldoende capaciteit, in het gebied van het work request, niet
+-- geblokkeerd en niet bezet; de keuze wordt per poging bewaard. Afronden kan pas als per vereiste het
+-- gevraagde aantal middelen is gekozen. Afhankelijkheden tussen lotfasen zijn uitvoerbaar zolang ze de
+-- receptvolgorde volgen (de lotroute loopt in die volgorde); een tegengestelde afhankelijkheid blokkeert de vrijgave.
+SET search_path = fabriek, public;
+
+CREATE TABLE lot_contract_equipment_use (
+    id uuid PRIMARY KEY,
+    registration_id uuid NOT NULL REFERENCES lot_contract_attempt(registration_id),
+    requirement_code text NOT NULL,
+    equipment_id uuid NOT NULL REFERENCES equipment(id),
+    selected_by uuid NOT NULL REFERENCES gebruiker(id),
+    operator_id uuid REFERENCES operator(id),
+    pc_id uuid REFERENCES pc(id),
+    device_at timestamptz CHECK (device_at IS NULL OR isfinite(device_at)),
+    recorded_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    UNIQUE (registration_id, equipment_id)
+);
+CREATE INDEX lot_contract_equipment_use_equipment_idx ON lot_contract_equipment_use(equipment_id);
+COMMENT ON TABLE lot_contract_equipment_use IS
+'D151: equipment chosen by the operator for one lot registration under a frozen lot contract, per requirement.';
+CREATE TRIGGER lot_contract_equipment_use_immutable BEFORE UPDATE OR DELETE ON lot_contract_equipment_use
+    FOR EACH ROW EXECUTE FUNCTION control_recipe_immutable();
+REVOKE ALL ON lot_contract_equipment_use FROM PUBLIC;
+
+-- Bevroren middelenvereisten van de lotfase van een registratie (fase en hogere niveaus).
+CREATE FUNCTION lot_contract_step_equipment(p_reg uuid)
+RETURNS TABLE(requirement_code text,element_code text,description text,equipment_class_id uuid,equipment_class_code text,
+    required_count integer,minimum_capacity numeric,capacity_unit_id uuid,capacity_property_definition_id uuid)
+LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    SELECT q->>'code',q->>'element_code',q->>'description',(q->>'equipment_class_id')::uuid,q->>'equipment_class_code',
+           (q->>'required_count')::integer,(q->>'minimum_capacity')::numeric,(q->>'capacity_unit_id')::uuid,
+           (q->>'capacity_property_definition_id')::uuid
+      FROM jsonb_array_elements(coalesce(lot_contract_registration_requirements(p_reg)->'equipment_requirements','[]'::jsonb)) q
+$$;
+COMMENT ON FUNCTION lot_contract_step_equipment(uuid) IS
+'D151: frozen equipment requirements of the lot phase of one exact lot registration.';
+
+-- Is dit middel op dit moment bruikbaar voor deze vereiste? NULL = ja, anders de reden.
+CREATE FUNCTION lot_contract_equipment_problem(p_reg uuid,p_requirement text,p_equipment uuid)
+RETURNS text LANGUAGE plpgsql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE q record; area uuid; s jsonb; state text;
+BEGIN
+    SELECT * INTO q FROM lot_contract_step_equipment(p_reg) x WHERE x.requirement_code=p_requirement;
+    IF NOT FOUND THEN RETURN 'requirement_unknown'; END IF;
+    IF q.equipment_class_id IS NULL OR NOT EXISTS (SELECT 1 FROM equipment_class_assignment a
+            WHERE a.equipment_id=p_equipment AND a.equipment_class_id=q.equipment_class_id) THEN
+        RETURN 'class';
+    END IF;
+    SELECT w.hierarchy_id INTO area FROM stapregistratie r JOIN lot_control_recipe l ON l.lot_id=r.lot_id
+      JOIN work_request w ON w.id=l.work_request_id WHERE r.id=p_reg;
+    IF area IS NULL OR NOT planning_equipment_in_area(p_equipment,area) THEN RETURN 'area'; END IF;
+    IF q.minimum_capacity IS NOT NULL THEN
+        IF q.capacity_property_definition_id IS NULL THEN RETURN 'capacity_unknown'; END IF;
+        s:=equipment_suitability(p_equipment,q.equipment_class_id,q.capacity_property_definition_id,
+            q.capacity_unit_id,'minimum',q.minimum_capacity,true);
+        IF s->>'status'='unsuitable' THEN RETURN 'capacity'; END IF;
+        IF s->>'status'<>'suitable' THEN RETURN 'capacity_unknown'; END IF;
+    END IF;
+    SELECT h.status INTO state FROM equipment_status_history h WHERE h.equipment_id=p_equipment ORDER BY h.revision DESC LIMIT 1;
+    IF state='blocked' THEN RETURN 'blocked'; END IF;
+    -- Bezet: gekozen in een andere open lotstap of gepland op een lopende job order.
+    IF EXISTS (SELECT 1 FROM lot_contract_equipment_use u JOIN stapregistratie r ON r.id=u.registration_id
+               WHERE u.equipment_id=p_equipment AND u.registration_id<>p_reg AND r.status='open')
+       OR EXISTS (SELECT 1 FROM job_order_equipment_plan p JOIN job_order j ON j.id=p.job_order_id
+               WHERE p.equipment_id=p_equipment AND p.removed_at IS NULL AND j.status='in_execution') THEN
+        RETURN 'in_use';
+    END IF;
+    RETURN NULL;
+END $$;
+COMMENT ON FUNCTION lot_contract_equipment_problem(uuid,text,uuid) IS
+'D151: why an equipment cannot be chosen now for a lot requirement (class, area, capacity, blocked, in use); NULL when it can.';
+
+-- Vereisten met keuzes en kandidaten voor het invoerscherm.
+CREATE FUNCTION lot_contract_equipment_options(p_reg uuid)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    SELECT coalesce(jsonb_agg(jsonb_build_object('requirement_code',q.requirement_code,'element_code',q.element_code,
+        'description',q.description,'required_count',q.required_count,
+        'chosen',coalesce((SELECT jsonb_agg(jsonb_build_object('equipment_id',e.id,'equipment_code',e.code,'equipment_name',e.name)
+                ORDER BY e.code) FROM lot_contract_equipment_use u JOIN equipment e ON e.id=u.equipment_id
+                WHERE u.registration_id=p_reg AND u.requirement_code=q.requirement_code),'[]'::jsonb),
+        'candidates',coalesce((SELECT jsonb_agg(jsonb_build_object('equipment_id',e.id,'equipment_code',e.code,'equipment_name',e.name,
+                'problem',lot_contract_equipment_problem(p_reg,q.requirement_code,e.id)) ORDER BY e.code)
+                FROM equipment e JOIN equipment_class_assignment a ON a.equipment_id=e.id AND a.equipment_class_id=q.equipment_class_id
+                WHERE NOT EXISTS (SELECT 1 FROM lot_contract_equipment_use u WHERE u.registration_id=p_reg AND u.equipment_id=e.id)),'[]'::jsonb))
+        ORDER BY q.requirement_code),'[]'::jsonb)
+      FROM lot_contract_step_equipment(p_reg) q
+$$;
+COMMENT ON FUNCTION lot_contract_equipment_options(uuid) IS
+'D151: per frozen lot equipment requirement the chosen equipment and the candidates with the reason they cannot be chosen.';
+
+-- Middel kiezen voor een open lotstap (persoonlijk, idempotent per verzoek-ID).
+CREATE FUNCTION lot_contract_equipment_select(p_id uuid,p_reg uuid,p_requirement text,p_equipment_code text,
+    p_device_at timestamptz,p_operator uuid,p_pc uuid)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE actor uuid; r stapregistratie%ROWTYPE; q record; eq uuid; problem text; prev lot_contract_equipment_use%ROWTYPE;
+BEGIN
+    actor:=execution_transaction_actor();
+    IF p_id IS NULL OR p_reg IS NULL OR p_requirement IS NULL OR p_equipment_code IS NULL THEN
+        RAISE EXCEPTION 'Verzoek-ID, registratie, vereiste en middel vereist' USING ERRCODE='22023';
+    END IF;
+    SELECT id INTO eq FROM equipment WHERE code=p_equipment_code;
+    SELECT * INTO prev FROM lot_contract_equipment_use WHERE id=p_id;
+    IF FOUND THEN
+        IF (prev.registration_id,prev.requirement_code,prev.equipment_id,prev.selected_by)
+           IS DISTINCT FROM (p_reg,p_requirement,eq,actor) THEN
+            RAISE EXCEPTION 'Verzoek-ID hoort bij een andere middelkeuze' USING ERRCODE='23505';
+        END IF;
+        RETURN jsonb_build_object('status','replayed','id',p_id);
+    END IF;
+    SELECT * INTO r FROM stapregistratie WHERE id=p_reg FOR UPDATE;
+    IF NOT FOUND OR NOT EXISTS (SELECT 1 FROM lot_contract_attempt WHERE registration_id=p_reg) THEN
+        RAISE EXCEPTION 'Middelen kiezen kan alleen in een lotstap volgens het lotcontract' USING ERRCODE='55000';
+    END IF;
+    IF EXISTS (SELECT 1 FROM batch b WHERE b.lot_id=r.lot_id
+               AND authorization_permits(actor,'execution.record',NULL,b.product_id,NULL) IS NOT TRUE) THEN
+        RAISE EXCEPTION 'Geen actuele bevoegdheid om dit lot uit te voeren' USING ERRCODE='42501';
+    END IF;
+    IF p_operator IS NOT NULL AND NOT EXISTS (SELECT 1 FROM operator o WHERE o.id=p_operator AND o.gebruiker_id=actor) THEN
+        RAISE EXCEPTION 'Invoerder komt niet overeen met bewezen identiteit' USING ERRCODE='42501';
+    END IF;
+    IF r.status<>'open' THEN RAISE EXCEPTION 'De stap is niet meer open' USING ERRCODE='55000'; END IF;
+    SELECT * INTO q FROM lot_contract_step_equipment(p_reg) x WHERE x.requirement_code=p_requirement;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Middelenvereiste % hoort niet bij deze stap', p_requirement USING ERRCODE='23503'; END IF;
+    IF eq IS NULL THEN RAISE EXCEPTION 'Onbekend middel %', p_equipment_code USING ERRCODE='23503'; END IF;
+    IF EXISTS (SELECT 1 FROM lot_contract_equipment_use WHERE registration_id=p_reg AND equipment_id=eq) THEN
+        RETURN jsonb_build_object('status','already_chosen');
+    END IF;
+    IF (SELECT count(*) FROM lot_contract_equipment_use WHERE registration_id=p_reg AND requirement_code=p_requirement)>=q.required_count THEN
+        RAISE EXCEPTION 'Voor % zijn al genoeg middelen gekozen', p_requirement USING ERRCODE='23514';
+    END IF;
+    -- Andere keuzes voor hetzelfde middel wachten op elkaar.
+    PERFORM 1 FROM equipment WHERE id=eq FOR UPDATE;
+    problem:=lot_contract_equipment_problem(p_reg,p_requirement,eq);
+    IF problem IS NOT NULL THEN
+        RAISE EXCEPTION '%', CASE problem
+            WHEN 'class' THEN 'Middel '||p_equipment_code||' is niet van de gevraagde soort'
+            WHEN 'area' THEN 'Middel '||p_equipment_code||' staat niet in het gebied van dit lot'
+            WHEN 'capacity' THEN 'Middel '||p_equipment_code||' heeft te weinig capaciteit'
+            WHEN 'capacity_unknown' THEN 'De capaciteit van middel '||p_equipment_code||' is niet vastgelegd'
+            WHEN 'blocked' THEN 'Middel '||p_equipment_code||' is geblokkeerd'
+            WHEN 'in_use' THEN 'Middel '||p_equipment_code||' is bezet'
+            ELSE 'Middel '||p_equipment_code||' kan niet worden gekozen' END USING ERRCODE='55000';
+    END IF;
+    INSERT INTO lot_contract_equipment_use(id,registration_id,requirement_code,equipment_id,selected_by,operator_id,pc_id,device_at)
+    VALUES (p_id,p_reg,p_requirement,eq,actor,p_operator,p_pc,
+        CASE WHEN p_device_at IS NULL OR NOT isfinite(p_device_at) THEN NULL ELSE p_device_at END);
+    RETURN jsonb_build_object('status','chosen','id',p_id);
+END $$;
+COMMENT ON FUNCTION lot_contract_equipment_select(uuid,uuid,text,text,timestamptz,uuid,uuid) IS
+'D151: personal choice of one equipment for a frozen lot requirement of an open lot registration.';
+REVOKE ALL ON FUNCTION lot_contract_step_equipment(uuid),lot_contract_equipment_problem(uuid,text,uuid),
+    lot_contract_equipment_options(uuid),lot_contract_equipment_select(uuid,uuid,text,text,timestamptz,uuid,uuid) FROM PUBLIC;
+
+-- Middelen en afhankelijkheden in lotfasen zijn uitvoerbaar (D151).
+-- Massaschaling op de batchmassa geldt in alle lotfasen (D148).
+-- Bij vorming: parameters en schaalregels zijn nu uitvoerbaar. Instructies, middelen, personeel,
+-- afhankelijkheden en materialen in lotfasen nog niet; massaschaling alleen in de vormingsfase.
+CREATE OR REPLACE FUNCTION lot_contract_formation_execution_check(p_contract jsonb) RETURNS void
+LANGUAGE plpgsql VOLATILE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE formation_step uuid:=(p_contract->'formation'->>'step_id')::uuid;
+BEGIN
+    IF formation_step IS NULL OR jsonb_typeof(p_contract->'lot_applications') IS DISTINCT FROM 'array'
+       OR jsonb_array_length(p_contract->'lot_applications')=0
+       OR p_contract->'lot_applications'->0->>'source_step_id' IS DISTINCT FROM p_contract->'formation'->>'step_binding_id'
+       OR p_contract->'lot_applications'->0->>'step_id' IS DISTINCT FROM formation_step::text THEN
+        RAISE EXCEPTION 'Exacte vormingstoepassing vereist' USING ERRCODE='55000';
+    END IF;
+    IF EXISTS (SELECT 1 FROM jsonb_array_elements(p_contract->'materials'->'materials'->'applications') a(item)
+               WHERE a.item->'materials' IS DISTINCT FROM '[]'::jsonb) THEN
+        RAISE EXCEPTION 'Materialen in lotfasen worden nog niet ondersteund' USING ERRCODE='55000';
+    END IF;
+    IF EXISTS (SELECT 1 FROM jsonb_array_elements(p_contract->'scale_rules') r(item)
+               WHERE r.item->>'basis'='measured_mass'
+                 AND r.item->>'aggregation' IS DISTINCT FROM 'sum_participating_batches') THEN
+        RAISE EXCEPTION 'Massaschaling op een lotmeting wordt nog niet ondersteund' USING ERRCODE='55000';
+    END IF;
+END $$;
+
+-- Afronden pas met alle bevestigingen en, in een lotstap, de gekozen middelen (D148, D151).
+-- U1: afronden pas met alle bevestigingen. Papier (nalevering) is zelf het bewijs.
+CREATE OR REPLACE FUNCTION control_recipe_completion_guard() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE missing text;
+BEGIN
+    IF NEW.status<>'afgerond' OR OLD.status<>'open' OR NEW.nageleverd_door IS NOT NULL THEN RETURN NEW; END IF;
+    -- D148: lotstap volgens het bevroren lotcontract.
+    IF NEW.batch_id IS NULL THEN
+        SELECT string_agg(x.code,', ' ORDER BY x.element_code,x.pos) INTO missing
+          FROM lot_contract_step_instructions(NEW.id) x
+         WHERE x.confirmation_required AND NOT EXISTS (SELECT 1 FROM lot_contract_instruction_confirmation c
+                WHERE c.registration_id=NEW.id AND c.instruction_code=x.code);
+        IF missing IS NOT NULL THEN
+            RAISE EXCEPTION 'Nog niet bevestigd: instructie %', missing USING ERRCODE='55000';
+        END IF;
+        -- D151: per middelenvereiste het gevraagde aantal gekozen middelen.
+        SELECT string_agg(x.requirement_code,', ' ORDER BY x.requirement_code) INTO missing
+          FROM lot_contract_step_equipment(NEW.id) x
+         WHERE x.required_count>(SELECT count(*) FROM lot_contract_equipment_use u
+                                  WHERE u.registration_id=NEW.id AND u.requirement_code=x.requirement_code);
+        IF missing IS NOT NULL THEN
+            RAISE EXCEPTION 'Nog geen middel gekozen: %', missing USING ERRCODE='55000';
+        END IF;
+        RETURN NEW;
+    END IF;
+    SELECT string_agg(x.code,', ' ORDER BY x.element_code,x.pos) INTO missing
+      FROM control_recipe_step_instructions(NEW.id) x
+     WHERE x.confirmation_required AND NOT EXISTS (SELECT 1 FROM control_recipe_instruction_confirmation c
+            WHERE c.stapregistratie_id=NEW.id AND c.instruction_code=x.code);
+    IF missing IS NOT NULL THEN
+        RAISE EXCEPTION 'Nog niet bevestigd: instructie %', missing USING ERRCODE='55000';
+    END IF;
+    RETURN NEW;
+END $$;
+
+-- Lotstap toont haar bevroren instructies (D148) en de middelenkeuze (D151).
+-- control_recipe_registration: ook voor een lotregistratie met bevroren lotcontract (D148).
+-- Project immutable batch application identity using the same evidence as attempt history.
+-- The captured registration snapshot can differ from the snapshot requested at start.
+CREATE OR REPLACE FUNCTION fabriek.control_recipe_registration(p_reg uuid)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
+    -- D148: een lotregistratie toont het bevroren lotcontract in dezelfde vorm.
+    SELECT jsonb_build_object('code','LCR-'||n.lotnummer,'revision',1,'baseline','start',
+        'occurrence',jsonb_build_object('element_code',e.code,'element_name',e.name),
+        'occurrence_identity',NULL,'current_revision',1,
+        'fields',coalesce((SELECT jsonb_agg(lot_contract_field(p_reg,(x.item->>'field_id')::uuid)
+                    ||jsonb_build_object('veld_code',x.item->'definition'->'binding'->>'code')
+                    ORDER BY x.item->'definition'->'binding'->>'code')
+                 FROM jsonb_array_elements(lot_contract_registration_parameters(p_reg)->'parameters') x(item)),'[]'::jsonb),
+        'instructions',coalesce((SELECT jsonb_agg(jsonb_build_object('code',i.code,'element_code',i.element_code,'phase',i.phase,'text',i.text,
+                 'confirmation_required',i.confirmation_required,
+                 'confirmed_at',k.received_at,'confirmed_by_name',coalesce(o.naam,g.gebruikersnaam)) ORDER BY i.phase,i.element_code,i.pos)
+                 FROM lot_contract_step_instructions(p_reg) i
+                 LEFT JOIN lot_contract_instruction_confirmation k ON k.registration_id=p_reg AND k.instruction_code=i.code
+                 LEFT JOIN gebruiker g ON g.id=k.confirmed_by LEFT JOIN operator o ON o.id=k.operator_id),'[]'::jsonb),
+        'equipment',coalesce((SELECT jsonb_agg(jsonb_build_object('requirement_code',u.requirement_code,'equipment_code',e.code,
+                 'status',coalesce((SELECT h.status FROM equipment_status_history h WHERE h.equipment_id=e.id ORDER BY h.revision DESC LIMIT 1),'available'))
+                 ORDER BY u.requirement_code,e.code)
+                 FROM lot_contract_equipment_use u JOIN equipment e ON e.id=u.equipment_id WHERE u.registration_id=p_reg),'[]'::jsonb),
+        'equipment_options',lot_contract_equipment_options(p_reg),'held',false)
+      FROM lot_contract_attempt t JOIN lot_contract_application a ON a.id=t.application_id
+      JOIN lot n ON n.id=a.lot_id JOIN recipe_procedural_element e ON e.id=a.recipe_occurrence_id
+     WHERE t.registration_id=p_reg
+    UNION ALL
+    SELECT jsonb_build_object('code',c.code,'revision',r.revision,'baseline',r.baseline,
+        'occurrence',(SELECT jsonb_build_object('element_code',cs.element_code,'element_name',cs.element_name)
+            FROM control_recipe_execution_step es JOIN control_recipe_step cs ON cs.id=es.control_recipe_step_id
+            WHERE es.execution_link_id=l.id AND cs.revision_id=r.id),
+        'occurrence_identity',(SELECT jsonb_build_object(
+            'revision_id',r.id,'snapshot_id',x.control_recipe_step_id,'occurrence_id',x.occurrence_id)
+            FROM control_recipe_execution_step es
+            JOIN control_recipe_step_occurrence x
+              ON x.control_recipe_step_id=es.control_recipe_step_id AND x.revision_id=r.id
+            JOIN control_recipe_registration_attempt a
+              ON a.registration_id=l.stapregistratie_id AND a.batch_id=x.batch_id
+             AND a.procedural_element_id=x.occurrence_id
+            WHERE es.execution_link_id=l.id),
+        'current_revision',(SELECT x.revision FROM control_recipe_revision x WHERE x.id=control_recipe_current_revision(c.batch_id)),
+        'fields',coalesce((SELECT jsonb_agg(control_recipe_field(p_reg,p.veld_id)||jsonb_build_object('veld_code',p.veld_code) ORDER BY p.veld_code)
+                 FROM control_recipe_registration_parameters(p_reg) p),'[]'::jsonb),
+        'instructions',coalesce((SELECT jsonb_agg(jsonb_build_object('code',i.code,'element_code',i.element_code,'phase',i.phase,'text',i.text,
+                 'confirmation_required',i.confirmation_required,
+                 'confirmed_at',k.received_at,'confirmed_by_name',coalesce(o.naam,g.gebruikersnaam)) ORDER BY i.phase,i.element_code,i.pos)
+                 FROM control_recipe_step_instructions(p_reg) i
+                 LEFT JOIN control_recipe_instruction_confirmation k ON k.stapregistratie_id=p_reg AND k.instruction_code=i.code
+                 LEFT JOIN gebruiker g ON g.id=k.confirmed_by LEFT JOIN operator o ON o.id=k.operator_id),'[]'::jsonb),
+        'equipment',coalesce((SELECT jsonb_agg(jsonb_build_object('requirement_code',e.requirement_code,'equipment_code',e.equipment_code,'status',e.status)
+                 ORDER BY e.requirement_code,e.equipment_code)
+                 FROM control_recipe_registration_equipment(p_reg) e),'[]'::jsonb),
+        'held',EXISTS (SELECT 1 FROM batch_execution_hold h WHERE h.batch_id=c.batch_id AND h.released_at IS NULL))
+      FROM control_recipe_execution_link l JOIN control_recipe_revision r ON r.id=l.revision_id JOIN control_recipe c ON c.id=r.control_recipe_id
+     WHERE l.stapregistratie_id=p_reg
+       AND NOT EXISTS (SELECT 1 FROM lot_contract_attempt WHERE registration_id=p_reg)
+$function$;
+
+-- Vrijgaveblokkade voor een nog niet ondersteunde massagrondslag (D148) of lotmateriaalschaling (D149).
+CREATE OR REPLACE FUNCTION recipe_lot_contract_blockers(p_version uuid)
+RETURNS TABLE(code text,record_id uuid,detail text)
+LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    WITH RECURSIVE tree AS (
+        SELECT id,required,ARRAY[position] AS positions FROM recipe_procedural_element
+        WHERE recipe_version_id=p_version AND parent_id IS NULL
+        UNION ALL
+        SELECT e.id,t.required AND e.required,t.positions||e.position
+        FROM recipe_procedural_element e JOIN tree t ON t.id=e.parent_id
+        WHERE e.recipe_version_id=p_version
+    ), phases AS (
+        SELECT b.id AS binding_id,b.procedural_element_id,b.processtap_id,b.execution_level,t.required,t.positions
+        FROM recipe_step_binding b JOIN tree t ON t.id=b.procedural_element_id
+        WHERE b.recipe_version_id=p_version
+    ), first_lot AS (
+        SELECT * FROM phases WHERE execution_level='lot' ORDER BY positions LIMIT 1
+    ), formation AS (
+        SELECT * FROM recipe_lot_formation WHERE recipe_version_id=p_version
+    ), scales AS (
+        SELECT * FROM recipe_lot_parameter_scale WHERE recipe_version_id=p_version
+    )
+    SELECT 'lot_formation_invalid',p_version,'Wijs de eerste verplichte lottoepassing aan voor lotvorming'
+    WHERE NOT EXISTS (SELECT 1 FROM formation f JOIN first_lot l ON l.binding_id=f.step_binding_id WHERE l.required)
+    UNION ALL
+    SELECT 'lot_parameter_scale_missing',l.id,'Een lotgrens vereist een expliciete schaalgrondslag'
+    FROM recipe_parameter_limit l JOIN recipe_parameter p ON p.id=l.parameter_id
+    JOIN phases ph ON ph.procedural_element_id=p.procedural_element_id AND ph.execution_level='lot'
+    WHERE l.recipe_version_id=p_version AND NOT EXISTS (
+        SELECT 1 FROM scales s WHERE s.parameter_id=l.parameter_id AND s.category=l.category)
+    UNION ALL
+    SELECT 'lot_parameter_scale_unsupported',s.id,'Massaschaling op een meting tijdens het lot wordt nog niet ondersteund; kies de massa van de deelnemende batches'
+    FROM scales s WHERE s.basis='measured_mass' AND s.aggregation IS DISTINCT FROM 'sum_participating_batches'
+    UNION ALL
+    -- D149: een materiaal in een lotfase heeft (nog) alleen een vaste hoeveelheid.
+    SELECT 'lot_material_scaling_unsupported',m.id,'Materiaal '||m.code||' in een lotfase: alleen een vaste hoeveelheid wordt ondersteund'
+    FROM recipe_material_requirement m JOIN phases ph ON ph.procedural_element_id=m.procedural_element_id AND ph.execution_level='lot'
+    WHERE m.recipe_version_id=p_version AND m.scaling<>'fixed'
+    UNION ALL
+    -- D151: een afhankelijkheid met een lotfase volgt de receptvolgorde; de lotroute loopt in die volgorde.
+    SELECT 'lot_dependency_order',d.id,'Afhankelijkheid tegen de receptvolgorde in bij een lotfase'
+    FROM recipe_dependency d JOIN phases a ON a.procedural_element_id=d.predecessor_id
+    JOIN phases b ON b.procedural_element_id=d.successor_id
+    WHERE d.recipe_version_id=p_version AND 'lot' IN (a.execution_level,b.execution_level)
+      AND (a.positions>=b.positions OR (a.execution_level='lot' AND b.execution_level='batch'))
+    UNION ALL
+    SELECT 'lot_parameter_scale_invalid',s.id,'Lotgrondslag, norm of meetbron is ongeldig'
+    FROM scales s JOIN recipe_parameter p ON p.id=s.parameter_id
+    LEFT JOIN phases target ON target.procedural_element_id=p.procedural_element_id
+    LEFT JOIN recipe_parameter source ON source.id=s.mass_parameter_id
+    LEFT JOIN phases source_phase ON source_phase.procedural_element_id=source.procedural_element_id
+    LEFT JOIN recipe_parameter_binding field ON field.recipe_version_id=p_version AND field.parameter_id=source.id
+    LEFT JOIN measurement_unit unit ON unit.id=s.mass_unit_id
+    LEFT JOIN quantity_kind kind ON kind.id=unit.quantity_kind_id
+    LEFT JOIN quantity_dimension dim ON dim.id=kind.dimension_id
+    WHERE target.execution_level IS DISTINCT FROM 'lot'
+       OR (s.basis='batch_count' AND NOT EXISTS (SELECT 1 FROM recipe_lot_rule WHERE recipe_version_id=p_version))
+       OR (s.basis='measured_mass' AND (
+            source_phase.positions IS NULL OR source_phase.positions>=target.positions
+            OR source_phase.required IS DISTINCT FROM true OR source.required IS DISTINCT FROM true
+            OR source.measurement_unit_id IS DISTINCT FROM s.mass_unit_id
+            OR source.unit IS DISTINCT FROM unit.symbol OR field.veld_eenheid IS DISTINCT FROM unit.symbol
+            OR field.veld_processtap_id IS DISTINCT FROM source_phase.processtap_id
+            OR kind.value_semantics IS DISTINCT FROM 'ratio'
+            OR ROW(dim.length_exp,dim.mass_exp,dim.time_exp,dim.current_exp,dim.temperature_exp,dim.amount_exp,dim.luminous_exp)
+                IS DISTINCT FROM ROW(0,1,0,0,0,0,0)
+            OR source_phase.execution_level IS DISTINCT FROM
+                CASE s.aggregation WHEN 'sum_participating_batches' THEN 'batch' ELSE 'lot' END
+       ))
+$$;
+
+-- 0252 (D151, #159): materialen in lotfasen, met een lotgrondslag per materiaal.
+-- Een materiaal in een lotfase krijgt dezelfde keuzes als een lotgrens: vast, per aantal batches (de hoeveelheid in
+-- het recept geldt voor de lotnorm) of naar de gemeten massa van de deelnemende batches (de hoeveelheid geldt voor de
+-- referentiemassa). De vorming berekent de hoeveelheden en bevriest ze in het lotcontract; de lotstap toont ze en de
+-- operator legt partij en gebruikte hoeveelheid vast zoals bij een batch (D149). De receptschaling van zo'n materiaal
+-- is vast; de lotgrondslag bepaalt de hoeveelheid.
+SET search_path = fabriek, public;
+
+CREATE TABLE recipe_lot_material_scale (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    recipe_version_id uuid NOT NULL REFERENCES master_recipe_version(id),
+    material_requirement_id uuid NOT NULL,
+    basis text NOT NULL CHECK (basis IN ('fixed','batch_count','measured_mass')),
+    mass_parameter_id uuid,
+    mass_unit_id uuid REFERENCES measurement_unit(id),
+    reference_mass numeric,
+    aggregation text,
+    UNIQUE (recipe_version_id,material_requirement_id),
+    FOREIGN KEY (recipe_version_id,material_requirement_id)
+        REFERENCES recipe_material_requirement(recipe_version_id,id) ON DELETE CASCADE,
+    FOREIGN KEY (recipe_version_id,mass_parameter_id) REFERENCES recipe_parameter(recipe_version_id,id),
+    CHECK (
+        (basis IN ('fixed','batch_count') AND num_nonnulls(mass_parameter_id,mass_unit_id,reference_mass,aggregation)=0)
+        OR
+        (basis='measured_mass' AND num_nonnulls(mass_parameter_id,mass_unit_id,reference_mass,aggregation)=4
+         AND reference_mass>0 AND reference_mass<'Infinity'::numeric
+         AND aggregation IN ('sum_participating_batches','single_lot_attempt'))
+    )
+);
+COMMENT ON TABLE recipe_lot_material_scale IS
+'D151: explicit lot basis of one material requirement in a lot phase (fixed, per batch count or per measured mass).';
+CREATE TRIGGER recipe_lot_material_scale_00_lifecycle BEFORE INSERT OR UPDATE OR DELETE ON recipe_lot_material_scale
+    FOR EACH ROW EXECUTE FUNCTION recipe_lifecycle_content_guard();
+CREATE TRIGGER recipe_lot_material_scale_audit AFTER INSERT OR UPDATE OR DELETE ON recipe_lot_material_scale
+    FOR EACH ROW EXECUTE FUNCTION recipe_procedure_audit();
+REVOKE ALL ON recipe_lot_material_scale FROM PUBLIC;
+
+CREATE FUNCTION recipe_save_lot_material_scale(p_version uuid,p_expected integer,p_requirement uuid,
+    p_basis text,p_mass_parameter uuid,p_mass_unit uuid,p_reference_mass numeric,p_aggregation text)
+RETURNS integer LANGUAGE plpgsql SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE current_no integer;
+BEGIN
+    current_no:=recipe_lock_draft(p_version,p_expected);
+    IF p_basis IS NULL THEN
+        DELETE FROM recipe_lot_material_scale WHERE recipe_version_id=p_version AND material_requirement_id=p_requirement;
+    ELSE
+        INSERT INTO recipe_lot_material_scale(recipe_version_id,material_requirement_id,basis,
+            mass_parameter_id,mass_unit_id,reference_mass,aggregation)
+        VALUES (p_version,p_requirement,p_basis,p_mass_parameter,p_mass_unit,p_reference_mass,p_aggregation)
+        ON CONFLICT (recipe_version_id,material_requirement_id) DO UPDATE SET
+            basis=excluded.basis,mass_parameter_id=excluded.mass_parameter_id,mass_unit_id=excluded.mass_unit_id,
+            reference_mass=excluded.reference_mass,aggregation=excluded.aggregation;
+    END IF;
+    UPDATE master_recipe_version SET change_no=current_no+1 WHERE id=p_version;
+    RETURN current_no+1;
+END $$;
+
+CREATE FUNCTION recipe_set_lot_material_scale(p_version uuid,p_expected integer,p_requirement uuid,
+    p_basis text,p_mass_parameter uuid,p_mass_unit uuid,p_reference_mass numeric,p_aggregation text)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM recipe_material_requirement WHERE recipe_version_id=p_version AND id=p_requirement) THEN
+        RAISE EXCEPTION 'Onbekend receptmateriaal binnen deze versie' USING ERRCODE='23503';
+    END IF;
+    RETURN jsonb_build_object('change_no',recipe_save_lot_material_scale(p_version,p_expected,p_requirement,
+        p_basis,p_mass_parameter,p_mass_unit,p_reference_mass,p_aggregation));
+END $$;
+COMMENT ON FUNCTION recipe_set_lot_material_scale(uuid,integer,uuid,text,uuid,uuid,numeric,text) IS
+'D151: personal Process Engineering entry for the lot basis of one material requirement in a lot phase.';
+REVOKE ALL ON FUNCTION recipe_save_lot_material_scale(uuid,integer,uuid,text,uuid,uuid,numeric,text),
+    recipe_set_lot_material_scale(uuid,integer,uuid,text,uuid,uuid,numeric,text) FROM PUBLIC;
+
+-- Vormingsberekening van de materiaalhoeveelheden in lotfasen (zelfde grondslagen als de lotgrenzen).
+CREATE FUNCTION work_request_lot_material_quantities(p_request uuid,p_release uuid,p_before timestamptz)
+RETURNS jsonb LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    WITH context AS (
+        SELECT w.id,r.id AS release_id,r.recipe_version_id,n.nominal_batch_count AS recipe_nominal
+        FROM work_request w JOIN recipe_release r ON r.id=p_release
+        LEFT JOIN recipe_lot_rule n ON n.recipe_version_id=r.recipe_version_id
+        WHERE w.id=p_request AND w.status='planned' AND w.lot_id IS NULL
+          AND isfinite(p_before) AND p_before<=statement_timestamp() AND w.norm_recipe_release_id=r.id
+    ), batches AS MATERIALIZED (
+        SELECT e.* FROM context c CROSS JOIN LATERAL work_request_lot_batch_evidence(c.id) e
+    ), counts AS (
+        SELECT count(*) AS total,count(*) FILTER (WHERE ready) AS ready FROM batches
+    ), rules AS (
+        SELECT s.*,m.code,m.quantity,m.unit,m.measurement_unit_id,c.recipe_nominal
+        FROM context c JOIN recipe_lot_material_scale s ON s.recipe_version_id=c.recipe_version_id
+        JOIN recipe_material_requirement m ON m.id=s.material_requirement_id
+    ), mass_values AS (
+        SELECT s.id AS rule_id,b.batch_id,a.id AS attempt_id,v.id AS value_id,v.gemeten
+        FROM rules s JOIN recipe_parameter p ON p.id=s.mass_parameter_id
+        JOIN recipe_parameter_binding field ON field.recipe_version_id=s.recipe_version_id AND field.parameter_id=p.id
+        CROSS JOIN batches b
+        JOIN control_recipe_parameter cp ON cp.revision_id=b.revision_id AND cp.recipe_parameter_id=p.id
+            AND cp.veld_id=field.veld_id AND cp.measurement_unit_id=s.mass_unit_id
+        CROSS JOIN LATERAL control_recipe_occurrence_progress(b.batch_id,b.revision_id) progress
+        JOIN stapregistratie a ON a.id=progress.last_registration_id AND a.batch_id=b.batch_id AND a.lot_id IS NULL
+        JOIN waarde_actueel v ON v.stapregistratie_id=a.id AND v.veld_id=field.veld_id
+        WHERE s.basis='measured_mass' AND s.aggregation='sum_participating_batches'
+          AND b.ready AND progress.occurrence_id=p.procedural_element_id AND progress.state='done'
+          AND a.afgerond_ontvangen_op<p_before AND v.ontvangen_op<p_before AND v.gemeten>0 AND v.gemeten<'Infinity'::numeric
+    ), mass_totals AS (
+        SELECT rule_id,sum(gemeten) AS mass,count(*) AS value_count,count(DISTINCT batch_id) AS batch_count
+        FROM mass_values GROUP BY rule_id
+    ), quantities AS (
+        SELECT s.*,CASE s.basis WHEN 'fixed' THEN 1 WHEN 'batch_count' THEN counts.ready WHEN 'measured_mass' THEN m.mass END AS actual,
+               CASE s.basis WHEN 'fixed' THEN 1 WHEN 'batch_count' THEN s.recipe_nominal WHEN 'measured_mass' THEN s.reference_mass END AS reference,
+               CASE WHEN s.basis='measured_mass' AND s.aggregation<>'sum_participating_batches' THEN NULL
+                    WHEN s.basis='measured_mass' AND (m.value_count IS DISTINCT FROM counts.ready OR m.batch_count IS DISTINCT FROM counts.ready)
+                    THEN 'missing_or_duplicate_mass_evidence' END AS blocker
+        FROM rules s CROSS JOIN counts LEFT JOIN mass_totals m ON m.rule_id=s.id
+    ), blockers AS (
+        SELECT 'unproven_material_context' AS code WHERE NOT EXISTS (SELECT 1 FROM context)
+        UNION ALL SELECT 'unproven_batch_membership' FROM counts WHERE total=0 OR total<>ready
+        UNION ALL SELECT DISTINCT blocker FROM quantities WHERE blocker IS NOT NULL
+        UNION ALL SELECT 'missing_nominal_batch_count' FROM quantities WHERE basis='batch_count' AND reference IS NULL
+    )
+    SELECT jsonb_build_object('formation_authorized',false,
+        'blockers',coalesce((SELECT jsonb_agg(DISTINCT code ORDER BY code) FROM blockers),'[]'::jsonb),
+        'quantities',CASE WHEN EXISTS (SELECT 1 FROM blockers) THEN NULL ELSE
+            coalesce((SELECT jsonb_agg(jsonb_build_object('material_requirement_id',material_requirement_id,'code',code,
+                'basis',basis,'aggregation',aggregation,'source_quantity',quantity,'unit',unit,'actual',actual,'reference',reference,
+                -- Massa uit een lotmeting volgt bij de start van de latere stap (0253).
+                'quantity',CASE WHEN basis='measured_mass' AND aggregation<>'sum_participating_batches' THEN NULL
+                    ELSE control_recipe_scale(quantity,CASE WHEN basis='fixed' THEN 'fixed' ELSE 'linear' END,actual,reference) END)
+                ORDER BY code) FROM quantities),'[]'::jsonb) END)
+$$;
+COMMENT ON FUNCTION work_request_lot_material_quantities(uuid,uuid,timestamptz) IS
+'D151: read-only formation calculation of the material quantities of all lot phases. Does not authorize formation.';
+REVOKE ALL ON FUNCTION work_request_lot_material_quantities(uuid,uuid,timestamptz) FROM PUBLIC;
+
+-- D151: de kandidaat bevriest ook de materiaalhoeveelheden van de lotfasen.
+-- De kandidaat bevriest de berekende grenzen van alle lotgrondslagen (D148).
+CREATE OR REPLACE FUNCTION work_request_lot_contract_candidate_locked(p_request uuid,p_before timestamptz)
+RETURNS jsonb LANGUAGE plpgsql VOLATILE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE preview jsonb; procedure_check jsonb; selected_release uuid; selected_version uuid;
+    selected_round uuid; formation jsonb; formation_occurrence uuid; structure jsonb;
+    requirements jsonb; parameters jsonb; materials jsonb; scale_rules jsonb; parameter_identities jsonb;
+    formation_rule_count integer; scale_result jsonb; formation_limits jsonb;
+    source_evidence jsonb; candidate jsonb; blockers text[]:='{}'; material_quantities jsonb;
+BEGIN
+    preview:=work_request_lot_contract_check_locked(p_request,p_before);
+    procedure_check:=preview->'procedure';
+    IF procedure_check->'blockers' IS DISTINCT FROM '[]'::jsonb THEN
+        RETURN jsonb_build_object('status','blocked','formation_authorized',false,'candidate',NULL,
+            'blockers',coalesce(procedure_check->'blockers',jsonb_build_array('unproven_procedure')));
+    END IF;
+    IF p_before IS NULL OR NOT isfinite(p_before) OR p_before>statement_timestamp() THEN
+        RETURN jsonb_build_object('status','blocked','formation_authorized',false,'candidate',NULL,
+            'blockers',jsonb_build_array('invalid_measurement_cutoff'));
+    END IF;
+    selected_release:=(procedure_check->>'norm_release_id')::uuid;
+    SELECT r.recipe_version_id,r.round_id INTO selected_version,selected_round
+        FROM recipe_release r JOIN recipe_review_round q ON (q.id,q.recipe_version_id)=(r.round_id,r.recipe_version_id)
+        WHERE r.id=selected_release;
+    IF selected_version IS NULL OR EXISTS (SELECT 1 FROM recipe_lot_contract_blockers(selected_version)) THEN
+        RETURN jsonb_build_object('status','blocked','formation_authorized',false,'candidate',NULL,
+            'blockers',jsonb_build_array('unproven_formation_contract'));
+    END IF;
+    SELECT to_jsonb(f)||jsonb_build_object('occurrence_id',b.procedural_element_id,
+               'step_id',b.processtap_id,'step_code',b.processtap_code),b.procedural_element_id
+      INTO formation,formation_occurrence
+      FROM recipe_lot_formation f JOIN recipe_step_binding b
+        ON (b.recipe_version_id,b.id)=(f.recipe_version_id,f.step_binding_id)
+      WHERE f.recipe_version_id=selected_version AND b.execution_level='lot';
+    structure:=lot_procedure_structure(selected_release,NULL);
+    IF formation IS NULL OR structure->'blockers' IS DISTINCT FROM '[]'::jsonb
+       OR NOT EXISTS (SELECT 1 FROM jsonb_array_elements(structure->'lot_steps') AS s(item)
+                      WHERE s.item->>'occurrence_id'=formation_occurrence::text
+                        AND s.item->>'source_step_id'=formation->>'step_binding_id') THEN
+        RETURN jsonb_build_object('status','blocked','formation_authorized',false,'candidate',NULL,
+            'blockers',jsonb_build_array('unproven_formation_identity'));
+    END IF;
+    source_evidence:=work_request_lot_contract_sources(p_request);
+    requirements:=lot_procedure_requirements(selected_release,NULL);
+    parameters:=lot_procedure_parameters(selected_release,NULL);
+    materials:=lot_procedure_materials(selected_release,NULL);
+    parameter_identities:=lot_procedure_parameter_identities(selected_release);
+    IF parameter_identities IS NULL THEN
+        blockers:=array_append(blockers,'unproven_lot_parameter_identities');
+    END IF;
+    IF requirements->'blockers' IS DISTINCT FROM '[]'::jsonb THEN
+        blockers:=array_append(blockers,'unproven_lot_requirements');
+    END IF;
+    IF parameters->'blockers' IS DISTINCT FROM '[]'::jsonb THEN
+        blockers:=array_append(blockers,'unproven_lot_parameters');
+    END IF;
+    IF materials->'blockers' IS DISTINCT FROM '[]'::jsonb THEN
+        blockers:=array_append(blockers,'unproven_lot_material_requirements');
+    END IF;
+    -- D151: materiaalhoeveelheden in lotfasen worden bij vorming berekend en bevroren.
+    material_quantities:=work_request_lot_material_quantities(p_request,selected_release,p_before);
+    IF material_quantities->'blockers' IS DISTINCT FROM '[]'::jsonb THEN
+        blockers:=array_append(blockers,'unproven_lot_material_quantities');
+    END IF;
+    SELECT coalesce(jsonb_agg(to_jsonb(s)||jsonb_build_object('occurrence_id',p.procedural_element_id)
+        ORDER BY s.parameter_id,s.category),'[]'::jsonb),
+        count(*)
+      INTO scale_rules,formation_rule_count
+      FROM recipe_lot_parameter_scale s JOIN recipe_parameter p
+        ON (p.recipe_version_id,p.id)=(s.recipe_version_id,s.parameter_id)
+      WHERE s.recipe_version_id=selected_version;
+    scale_result:=preview->'scale';
+    IF scale_result->'blockers'='[]'::jsonb AND jsonb_typeof(scale_result->'limits')='array'
+       AND (CASE WHEN jsonb_typeof(scale_result->'limits')='array'
+                 THEN jsonb_array_length(scale_result->'limits')=formation_rule_count ELSE false END) THEN
+        formation_limits:=scale_result->'limits';
+    ELSE
+        blockers:=array_append(blockers,'unproven_formation_limits');
+    END IF;
+    candidate:=jsonb_build_object('request_id',p_request,'measurement_cutoff',p_before,
+        'original_release_id',source_evidence->'original_release_id','selected_release_id',selected_release,
+        'recipe_version_id',selected_version,'review_round_id',selected_round,
+        'source_evidence',source_evidence,
+        'formation',formation,'lot_applications',structure->'lot_steps',
+        'requirements',requirements,'parameters',parameters,'materials',materials,
+        'parameter_identities',parameter_identities,
+        'scale_rules',scale_rules,'formation_limits',formation_limits,
+        'material_quantities',material_quantities->'quantities',
+        'procedure_evidence',procedure_check,'scale_evidence',scale_result);
+    RETURN jsonb_build_object('status',CASE WHEN cardinality(blockers)=0 THEN 'projected' ELSE 'blocked' END,
+        'formation_authorized',false,'candidate',candidate,'blockers',to_jsonb(blockers));
+END $$;
+
+-- D151: materialen in lotfasen zijn uitvoerbaar.
+-- Middelen en afhankelijkheden in lotfasen zijn uitvoerbaar (D151).
+-- Massaschaling op de batchmassa geldt in alle lotfasen (D148).
+-- Bij vorming: parameters en schaalregels zijn nu uitvoerbaar. Instructies, middelen, personeel,
+-- afhankelijkheden en materialen in lotfasen nog niet; massaschaling alleen in de vormingsfase.
+CREATE OR REPLACE FUNCTION lot_contract_formation_execution_check(p_contract jsonb) RETURNS void
+LANGUAGE plpgsql VOLATILE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE formation_step uuid:=(p_contract->'formation'->>'step_id')::uuid;
+BEGIN
+    IF formation_step IS NULL OR jsonb_typeof(p_contract->'lot_applications') IS DISTINCT FROM 'array'
+       OR jsonb_array_length(p_contract->'lot_applications')=0
+       OR p_contract->'lot_applications'->0->>'source_step_id' IS DISTINCT FROM p_contract->'formation'->>'step_binding_id'
+       OR p_contract->'lot_applications'->0->>'step_id' IS DISTINCT FROM formation_step::text THEN
+        RAISE EXCEPTION 'Exacte vormingstoepassing vereist' USING ERRCODE='55000';
+    END IF;
+    IF EXISTS (SELECT 1 FROM jsonb_array_elements(p_contract->'scale_rules') r(item)
+               WHERE r.item->>'basis'='measured_mass'
+                 AND r.item->>'aggregation' IS DISTINCT FROM 'sum_participating_batches') THEN
+        RAISE EXCEPTION 'Massaschaling op een lotmeting wordt nog niet ondersteund' USING ERRCODE='55000';
+    END IF;
+END $$;
+
+-- D151: een lotmateriaal krijgt de bij vorming bevroren hoeveelheid.
+-- Materialen van precies deze registratie: batch via de Control Recipe-toepassing, lot via het bevroren lotcontract.
+-- governed: het recept bevat materialen en is dus de bron (ook als deze fase er geen heeft).
+CREATE OR REPLACE FUNCTION control_recipe_registration_materials(p_reg uuid)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    WITH lot AS (
+        SELECT e.code AS element_code,s.evidence->'candidate'->'material_quantities' AS quantities,
+               s.evidence->'candidate'->'materials'->'materials'->'applications'->(a.position-1)->'materials' AS items,
+               jsonb_path_exists(s.evidence,'$.candidate.materials.materials.applications[*].materials[*]') AS governed
+          FROM lot_contract_attempt t JOIN lot_contract_application a ON a.id=t.application_id
+          JOIN lot_contract_snapshot s ON s.lot_id=a.lot_id
+          JOIN recipe_procedural_element e ON e.id=a.recipe_occurrence_id
+         WHERE t.registration_id=p_reg
+    ), lot_items AS (
+        SELECT jsonb_build_object('code',m->>'code','element_code',m->>'element_code',
+                   'material_code',d.code,'material_name',v.name,'material_revision',v.revision,'direction',m->>'direction',
+                   'scaling',coalesce(qq.q->>'basis',m->>'scaling'),
+                   'quantity',CASE WHEN qq.q IS NOT NULL THEN (qq.q->>'quantity')::numeric WHEN m->>'scaling'='fixed' THEN (m->>'source_quantity')::numeric END,
+                   'unit',m->>'unit','raw_material_id',d.raw_material_id,'raw_material_code',g.code,'raw_material_name',g.naam,
+                   'raw_material_unit',g.eenheid) AS item, m->>'direction' AS direction, m->>'code' AS code
+          FROM lot l CROSS JOIN LATERAL jsonb_array_elements(coalesce(l.items,'[]'::jsonb)) m
+          LEFT JOIN LATERAL (SELECT x AS q FROM jsonb_array_elements(coalesce(l.quantities,'[]'::jsonb)) x
+                              WHERE x->>'code'=m->>'code' LIMIT 1) qq ON true
+          JOIN material_definition_version v ON v.id=(m->>'material_version_id')::uuid
+          JOIN material_definition d ON d.id=v.material_definition_id LEFT JOIN grondstof g ON g.id=d.raw_material_id
+         WHERE m->>'element_code'=l.element_code
+    ), link AS (
+        SELECT l.id,l.revision_id,r.processtap_id FROM stapregistratie r JOIN control_recipe_execution_link l ON l.stapregistratie_id=r.id
+         WHERE r.id=p_reg AND NOT EXISTS (SELECT 1 FROM lot)
+    ), scope AS (
+        SELECT x.element_code FROM link JOIN control_recipe_execution_step es ON es.execution_link_id=link.id
+          JOIN control_recipe_step x ON x.id=es.control_recipe_step_id
+        UNION
+        SELECT s.element_code FROM link JOIN control_recipe_step s ON s.revision_id=link.revision_id AND s.processtap_id=link.processtap_id
+         WHERE NOT EXISTS (SELECT 1 FROM control_recipe_execution_step es WHERE es.execution_link_id=link.id)
+    )
+    SELECT CASE
+        WHEN EXISTS (SELECT 1 FROM lot) THEN jsonb_build_object('governed',(SELECT governed FROM lot),
+            'materials',coalesce((SELECT jsonb_agg(item ORDER BY direction,code) FROM lot_items),'[]'::jsonb))
+        WHEN EXISTS (SELECT 1 FROM link) THEN jsonb_build_object(
+            'governed',EXISTS (SELECT 1 FROM link JOIN control_recipe_material m ON m.revision_id=link.revision_id),
+            'materials',coalesce((SELECT jsonb_agg(x ORDER BY x->>'direction',x->>'code') FROM link CROSS JOIN scope
+                CROSS JOIN LATERAL jsonb_array_elements(control_recipe_revision_materials(link.revision_id,scope.element_code)) x),'[]'::jsonb))
+        ELSE jsonb_build_object('governed',false,'materials','[]'::jsonb) END
+$$;
+
+-- Vrijgaveblokkade voor een nog niet ondersteunde massagrondslag (D148) of lotmateriaalschaling (D149).
+CREATE OR REPLACE FUNCTION recipe_lot_contract_blockers(p_version uuid)
+RETURNS TABLE(code text,record_id uuid,detail text)
+LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    WITH RECURSIVE tree AS (
+        SELECT id,required,ARRAY[position] AS positions FROM recipe_procedural_element
+        WHERE recipe_version_id=p_version AND parent_id IS NULL
+        UNION ALL
+        SELECT e.id,t.required AND e.required,t.positions||e.position
+        FROM recipe_procedural_element e JOIN tree t ON t.id=e.parent_id
+        WHERE e.recipe_version_id=p_version
+    ), phases AS (
+        SELECT b.id AS binding_id,b.procedural_element_id,b.processtap_id,b.execution_level,t.required,t.positions
+        FROM recipe_step_binding b JOIN tree t ON t.id=b.procedural_element_id
+        WHERE b.recipe_version_id=p_version
+    ), first_lot AS (
+        SELECT * FROM phases WHERE execution_level='lot' ORDER BY positions LIMIT 1
+    ), formation AS (
+        SELECT * FROM recipe_lot_formation WHERE recipe_version_id=p_version
+    ), scales AS (
+        SELECT * FROM recipe_lot_parameter_scale WHERE recipe_version_id=p_version
+    )
+    SELECT 'lot_formation_invalid',p_version,'Wijs de eerste verplichte lottoepassing aan voor lotvorming'
+    WHERE NOT EXISTS (SELECT 1 FROM formation f JOIN first_lot l ON l.binding_id=f.step_binding_id WHERE l.required)
+    UNION ALL
+    SELECT 'lot_parameter_scale_missing',l.id,'Een lotgrens vereist een expliciete schaalgrondslag'
+    FROM recipe_parameter_limit l JOIN recipe_parameter p ON p.id=l.parameter_id
+    JOIN phases ph ON ph.procedural_element_id=p.procedural_element_id AND ph.execution_level='lot'
+    WHERE l.recipe_version_id=p_version AND NOT EXISTS (
+        SELECT 1 FROM scales s WHERE s.parameter_id=l.parameter_id AND s.category=l.category)
+    UNION ALL
+    SELECT 'lot_parameter_scale_unsupported',s.id,'Massaschaling op een meting tijdens het lot wordt nog niet ondersteund; kies de massa van de deelnemende batches'
+    FROM scales s WHERE s.basis='measured_mass' AND s.aggregation IS DISTINCT FROM 'sum_participating_batches'
+    UNION ALL
+    -- D151: een materiaal in een lotfase heeft een vaste receptschaling en een expliciete lotgrondslag.
+    SELECT 'lot_material_scaling_unsupported',m.id,'Materiaal '||m.code||' in een lotfase: zet de receptschaling op vast; de lotgrondslag bepaalt de hoeveelheid'
+    FROM recipe_material_requirement m JOIN phases ph ON ph.procedural_element_id=m.procedural_element_id AND ph.execution_level='lot'
+    WHERE m.recipe_version_id=p_version AND m.scaling<>'fixed'
+    UNION ALL
+    SELECT 'lot_material_scale_missing',m.id,'Materiaal '||m.code||' in een lotfase vereist een expliciete lotgrondslag'
+    FROM recipe_material_requirement m JOIN phases ph ON ph.procedural_element_id=m.procedural_element_id AND ph.execution_level='lot'
+    WHERE m.recipe_version_id=p_version
+      AND NOT EXISTS (SELECT 1 FROM recipe_lot_material_scale s WHERE s.recipe_version_id=p_version AND s.material_requirement_id=m.id)
+    UNION ALL
+    SELECT 'lot_parameter_scale_unsupported',s.id,'Massaschaling op een meting tijdens het lot wordt nog niet ondersteund; kies de massa van de deelnemende batches'
+    FROM recipe_lot_material_scale s WHERE s.recipe_version_id=p_version AND s.basis='measured_mass' AND s.aggregation IS DISTINCT FROM 'sum_participating_batches'
+    UNION ALL
+    SELECT 'lot_material_scale_invalid',s.id,'Lotgrondslag of meetbron van materiaal '||m.code||' is ongeldig'
+    FROM recipe_lot_material_scale s JOIN recipe_material_requirement m ON m.id=s.material_requirement_id
+    LEFT JOIN phases target ON target.procedural_element_id=m.procedural_element_id
+    LEFT JOIN recipe_parameter source ON source.id=s.mass_parameter_id
+    LEFT JOIN phases source_phase ON source_phase.procedural_element_id=source.procedural_element_id
+    LEFT JOIN recipe_parameter_binding field ON field.recipe_version_id=p_version AND field.parameter_id=source.id
+    LEFT JOIN measurement_unit unit ON unit.id=s.mass_unit_id
+    LEFT JOIN quantity_kind kind ON kind.id=unit.quantity_kind_id
+    LEFT JOIN quantity_dimension dim ON dim.id=kind.dimension_id
+    WHERE s.recipe_version_id=p_version AND (target.execution_level IS DISTINCT FROM 'lot'
+       OR (s.basis='batch_count' AND NOT EXISTS (SELECT 1 FROM recipe_lot_rule WHERE recipe_version_id=p_version))
+       OR (s.basis='measured_mass' AND (
+            source_phase.positions IS NULL OR source_phase.positions>=target.positions
+            OR source_phase.required IS DISTINCT FROM true OR source.required IS DISTINCT FROM true
+            OR source.measurement_unit_id IS DISTINCT FROM s.mass_unit_id
+            OR source.unit IS DISTINCT FROM unit.symbol OR field.veld_eenheid IS DISTINCT FROM unit.symbol
+            OR field.veld_processtap_id IS DISTINCT FROM source_phase.processtap_id
+            OR kind.value_semantics IS DISTINCT FROM 'ratio'
+            OR ROW(dim.length_exp,dim.mass_exp,dim.time_exp,dim.current_exp,dim.temperature_exp,dim.amount_exp,dim.luminous_exp)
+                IS DISTINCT FROM ROW(0,1,0,0,0,0,0)
+            OR source_phase.execution_level IS DISTINCT FROM
+                CASE s.aggregation WHEN 'sum_participating_batches' THEN 'batch' ELSE 'lot' END)))
+    UNION ALL
+    -- D151: een afhankelijkheid met een lotfase volgt de receptvolgorde; de lotroute loopt in die volgorde.
+    SELECT 'lot_dependency_order',d.id,'Afhankelijkheid tegen de receptvolgorde in bij een lotfase'
+    FROM recipe_dependency d JOIN phases a ON a.procedural_element_id=d.predecessor_id
+    JOIN phases b ON b.procedural_element_id=d.successor_id
+    WHERE d.recipe_version_id=p_version AND 'lot' IN (a.execution_level,b.execution_level)
+      AND (a.positions>=b.positions OR (a.execution_level='lot' AND b.execution_level='batch'))
+    UNION ALL
+    SELECT 'lot_parameter_scale_invalid',s.id,'Lotgrondslag, norm of meetbron is ongeldig'
+    FROM scales s JOIN recipe_parameter p ON p.id=s.parameter_id
+    LEFT JOIN phases target ON target.procedural_element_id=p.procedural_element_id
+    LEFT JOIN recipe_parameter source ON source.id=s.mass_parameter_id
+    LEFT JOIN phases source_phase ON source_phase.procedural_element_id=source.procedural_element_id
+    LEFT JOIN recipe_parameter_binding field ON field.recipe_version_id=p_version AND field.parameter_id=source.id
+    LEFT JOIN measurement_unit unit ON unit.id=s.mass_unit_id
+    LEFT JOIN quantity_kind kind ON kind.id=unit.quantity_kind_id
+    LEFT JOIN quantity_dimension dim ON dim.id=kind.dimension_id
+    WHERE target.execution_level IS DISTINCT FROM 'lot'
+       OR (s.basis='batch_count' AND NOT EXISTS (SELECT 1 FROM recipe_lot_rule WHERE recipe_version_id=p_version))
+       OR (s.basis='measured_mass' AND (
+            source_phase.positions IS NULL OR source_phase.positions>=target.positions
+            OR source_phase.required IS DISTINCT FROM true OR source.required IS DISTINCT FROM true
+            OR source.measurement_unit_id IS DISTINCT FROM s.mass_unit_id
+            OR source.unit IS DISTINCT FROM unit.symbol OR field.veld_eenheid IS DISTINCT FROM unit.symbol
+            OR field.veld_processtap_id IS DISTINCT FROM source_phase.processtap_id
+            OR kind.value_semantics IS DISTINCT FROM 'ratio'
+            OR ROW(dim.length_exp,dim.mass_exp,dim.time_exp,dim.current_exp,dim.temperature_exp,dim.amount_exp,dim.luminous_exp)
+                IS DISTINCT FROM ROW(0,1,0,0,0,0,0)
+            OR source_phase.execution_level IS DISTINCT FROM
+                CASE s.aggregation WHEN 'sum_participating_batches' THEN 'batch' ELSE 'lot' END
+       ))
+$$;
+
+-- D151: ook de lotgrondslagen van materialen.
+-- Receptvereisten tonen ook de vormingsfase en de lotgrondslagen (D148).
+CREATE OR REPLACE FUNCTION recipe_requirements_list(p_version uuid) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE product uuid; result jsonb;
+BEGIN
+ SELECT r.product_id INTO product FROM master_recipe_version v
+ JOIN master_recipe r ON r.id=v.master_recipe_id WHERE v.id=p_version;
+ PERFORM recipe_draft_actor(product);
+ SELECT jsonb_build_object('change_no',v.change_no,
+   'equipment_requirements',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_equipment_requirement x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
+   'personnel_requirements',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_personnel_requirement x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
+   'instructions',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_instruction x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
+   'specification_links',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_specification_link x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
+   'lot_rules',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_lot_rule x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
+   'lot_formation',(SELECT to_jsonb(x) FROM recipe_lot_formation x WHERE x.recipe_version_id=v.id),
+   'lot_scales',COALESCE((SELECT jsonb_agg(to_jsonb(x)||jsonb_build_object('reference_mass',x.reference_mass::text) ORDER BY x.parameter_id,x.category)
+       FROM recipe_lot_parameter_scale x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
+   'lot_material_scales',COALESCE((SELECT jsonb_agg(to_jsonb(x)||jsonb_build_object('reference_mass',x.reference_mass::text) ORDER BY x.material_requirement_id)
+       FROM recipe_lot_material_scale x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
+   'compatibility_rules',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_compatibility_rule x WHERE x.recipe_version_id=v.id),'[]'::jsonb)
+ ) INTO result FROM master_recipe_version v WHERE v.id=p_version;
+ RETURN result;
+END $$;
+
+-- D151: de MOC-momentopname bevat de lotgrondslagen van materialen.
+-- fabriek.recipe_review_snapshot(uuid)
+CREATE OR REPLACE FUNCTION fabriek.recipe_review_snapshot(p_version uuid)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
+ SELECT jsonb_build_object('header',to_jsonb(v)-'lifecycle_status',
+ 'recipe_procedural_element',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_procedural_element x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
+ 'recipe_dependency',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_dependency x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
+ 'recipe_parameter',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_parameter x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
+ 'recipe_parameter_limit',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_parameter_limit x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
+ 'recipe_formula',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_formula x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
+ 'recipe_material_requirement',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_material_requirement x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
+ 'recipe_equipment_requirement',COALESCE((SELECT jsonb_agg((CASE WHEN x.capacity_property_definition_id IS NULL THEN (CASE WHEN x.equipment_class_id IS NULL THEN to_jsonb(x)-'equipment_class_id' ELSE to_jsonb(x) END)-'capacity_property_definition_id' ELSE (CASE WHEN x.equipment_class_id IS NULL THEN to_jsonb(x)-'equipment_class_id' ELSE to_jsonb(x) END) END) ORDER BY x.id) FROM recipe_equipment_requirement x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
+ 'recipe_personnel_requirement',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_personnel_requirement x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
+ 'recipe_instruction',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_instruction x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
+ 'recipe_specification_link',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_specification_link x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
+ 'recipe_lot_rule',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_lot_rule x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
+ 'recipe_compatibility_rule',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_compatibility_rule x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
+ 'recipe_scaling_rule',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_scaling_rule x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
+ 'recipe_scaling_input',COALESCE((SELECT jsonb_agg(((CASE WHEN x.equipment_property_definition_id IS NULL THEN to_jsonb(x)-'equipment_property_definition_id' ELSE to_jsonb(x) END)-(CASE WHEN x.material_requirement_id IS NULL THEN ARRAY['material_requirement_id','material_property_kind'] ELSE ARRAY[]::text[] END)) ORDER BY x.id) FROM recipe_scaling_input x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
+ 'recipe_scaling_binding',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_scaling_binding x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
+ 'recipe_scaling_expression',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_scaling_expression x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
+ 'recipe_change_request',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_change_request x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
+ 'recipe_change_impact',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_change_impact x WHERE x.recipe_version_id=v.id),'[]'::jsonb)
+ ) || (CASE WHEN EXISTS (SELECT 1 FROM recipe_step_binding WHERE recipe_version_id=v.id) OR EXISTS (SELECT 1 FROM recipe_parameter_binding WHERE recipe_version_id=v.id)
+   THEN jsonb_build_object(
+ 'recipe_step_binding',COALESCE((SELECT jsonb_agg((CASE WHEN x.execution_level IS NULL THEN to_jsonb(x)-'execution_level' ELSE to_jsonb(x) END) ORDER BY x.id) FROM recipe_step_binding x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
+ 'recipe_parameter_binding',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_parameter_binding x WHERE x.recipe_version_id=v.id),'[]'::jsonb))
+   ELSE '{}'::jsonb END)
+ || (CASE WHEN EXISTS (SELECT 1 FROM recipe_instruction_adjustment WHERE recipe_version_id=v.id) OR EXISTS (SELECT 1 FROM recipe_execution_option WHERE recipe_version_id=v.id)
+   THEN jsonb_build_object(
+ 'recipe_instruction_adjustment',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_instruction_adjustment x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
+ 'recipe_execution_option',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_execution_option x WHERE x.recipe_version_id=v.id),'[]'::jsonb))
+   ELSE '{}'::jsonb END) || coalesce((SELECT jsonb_build_object('recipe_lot_formation',to_jsonb(f))
+                 FROM recipe_lot_formation f WHERE f.recipe_version_id=v.id),'{}'::jsonb)
+              || COALESCE((SELECT jsonb_build_object('recipe_lot_parameter_scale',jsonb_agg(to_jsonb(s) ORDER BY s.id))
+                 FROM recipe_lot_parameter_scale s WHERE s.recipe_version_id=v.id HAVING count(*)>0),'{}'::jsonb)
+              || COALESCE((SELECT jsonb_build_object('recipe_lot_material_scale',jsonb_agg(to_jsonb(s) ORDER BY s.id))
+                 FROM recipe_lot_material_scale s WHERE s.recipe_version_id=v.id HAVING count(*)>0),'{}'::jsonb)
+         FROM master_recipe_version v WHERE v.id=p_version
+$function$;
+
+-- D151: vergelijking toont de lotgrondslagen van materialen.
+-- fabriek.recipe_comparison_rows(uuid)
+CREATE OR REPLACE FUNCTION fabriek.recipe_comparison_rows(p_version uuid)
+ RETURNS TABLE(area text, entity text, item_key text, content jsonb)
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
+ SELECT 'header'::text,'master_recipe_version'::text,'header'::text,jsonb_build_object('name',v.name,'description',v.description)
+ FROM master_recipe_version v WHERE v.id=p_version
+ UNION ALL
+ SELECT 'procedure'::text,'recipe_procedural_element'::text,(x.code)::text,(to_jsonb(x)-ARRAY['id','recipe_version_id','parent_id']) || jsonb_build_object('parent_code',(SELECT code FROM recipe_procedural_element WHERE id=x.parent_id)) FROM recipe_procedural_element x WHERE x.recipe_version_id=p_version
+ UNION ALL
+ SELECT 'procedure'::text,'recipe_dependency'::text,(jsonb_build_array((SELECT code FROM recipe_procedural_element WHERE id=x.predecessor_id),(SELECT code FROM recipe_procedural_element WHERE id=x.successor_id))::text)::text,(to_jsonb(x)-ARRAY['id','recipe_version_id','predecessor_id','successor_id']) || jsonb_build_object('predecessor_code',(SELECT code FROM recipe_procedural_element WHERE id=x.predecessor_id),'successor_code',(SELECT code FROM recipe_procedural_element WHERE id=x.successor_id)) FROM recipe_dependency x WHERE x.recipe_version_id=p_version
+ UNION ALL
+ SELECT 'parameters'::text,'recipe_parameter'::text,(x.code)::text,(to_jsonb(x)-ARRAY['id','recipe_version_id','procedural_element_id']) || jsonb_build_object('element_code',(SELECT code FROM recipe_procedural_element WHERE id=x.procedural_element_id)) FROM recipe_parameter x WHERE x.recipe_version_id=p_version
+ UNION ALL
+ SELECT 'parameters'::text,'recipe_parameter_limit'::text,(jsonb_build_array((SELECT code FROM recipe_parameter WHERE id=x.parameter_id),x.category)::text)::text,(to_jsonb(x)-ARRAY['id','recipe_version_id','parameter_id']) || jsonb_build_object('parameter_code',(SELECT code FROM recipe_parameter WHERE id=x.parameter_id)) FROM recipe_parameter_limit x WHERE x.recipe_version_id=p_version
+ UNION ALL
+ SELECT 'formula'::text,'recipe_formula'::text,('reference')::text,(to_jsonb(x)-ARRAY['id','recipe_version_id']) FROM recipe_formula x WHERE x.recipe_version_id=p_version
+ UNION ALL
+ SELECT 'materials'::text,'recipe_material_requirement'::text,(x.code)::text,(to_jsonb(x)-ARRAY['id','recipe_version_id','formula_id','procedural_element_id']) || jsonb_build_object('element_code',(SELECT code FROM recipe_procedural_element WHERE id=x.procedural_element_id)) FROM recipe_material_requirement x WHERE x.recipe_version_id=p_version
+ UNION ALL
+ SELECT 'equipment'::text,'recipe_equipment_requirement'::text,(x.code)::text,((CASE WHEN x.capacity_property_definition_id IS NULL THEN (CASE WHEN x.equipment_class_id IS NULL THEN to_jsonb(x)-'equipment_class_id' ELSE to_jsonb(x) END)-'capacity_property_definition_id' ELSE (CASE WHEN x.equipment_class_id IS NULL THEN to_jsonb(x)-'equipment_class_id' ELSE to_jsonb(x) END) END)-ARRAY['id','recipe_version_id','procedural_element_id']) || jsonb_build_object('element_code',(SELECT code FROM recipe_procedural_element WHERE id=x.procedural_element_id)) FROM recipe_equipment_requirement x WHERE x.recipe_version_id=p_version
+ UNION ALL
+ SELECT 'personnel'::text,'recipe_personnel_requirement'::text,(x.code)::text,(to_jsonb(x)-ARRAY['id','recipe_version_id','procedural_element_id']) || jsonb_build_object('element_code',(SELECT code FROM recipe_procedural_element WHERE id=x.procedural_element_id)) FROM recipe_personnel_requirement x WHERE x.recipe_version_id=p_version
+ UNION ALL
+ SELECT 'instructions'::text,'recipe_instruction'::text,(x.code)::text,(to_jsonb(x)-ARRAY['id','recipe_version_id','procedural_element_id']) || jsonb_build_object('element_code',(SELECT code FROM recipe_procedural_element WHERE id=x.procedural_element_id)) FROM recipe_instruction x WHERE x.recipe_version_id=p_version
+ UNION ALL
+ SELECT 'quality'::text,'recipe_specification_link'::text,(x.code)::text,(to_jsonb(x)-ARRAY['id','recipe_version_id','parameter_limit_id']) || jsonb_build_object('parameter_limit',(SELECT jsonb_build_array(p.code,l.category) FROM recipe_parameter_limit l JOIN recipe_parameter p ON p.id=l.parameter_id WHERE l.id=x.parameter_limit_id)) FROM recipe_specification_link x WHERE x.recipe_version_id=p_version
+ UNION ALL
+ SELECT 'lot'::text,'recipe_lot_rule'::text,('norm')::text,(to_jsonb(x)-ARRAY['id','recipe_version_id']) FROM recipe_lot_rule x WHERE x.recipe_version_id=p_version
+ UNION ALL
+ SELECT 'lot'::text,'recipe_compatibility_rule'::text,(x.other_recipe_version_id::text)::text,(to_jsonb(x)-ARRAY['id','recipe_version_id']) FROM recipe_compatibility_rule x WHERE x.recipe_version_id=p_version
+ UNION ALL
+ SELECT 'scaling'::text,'recipe_scaling_rule'::text,(x.code)::text,(to_jsonb(x)-ARRAY['id','recipe_version_id']) FROM recipe_scaling_rule x WHERE x.recipe_version_id=p_version
+ UNION ALL
+ SELECT 'scaling'::text,'recipe_scaling_input'::text,(jsonb_build_array((SELECT code FROM recipe_scaling_rule WHERE id=x.rule_id),x.code)::text)::text,(((CASE WHEN x.equipment_property_definition_id IS NULL THEN to_jsonb(x)-'equipment_property_definition_id' ELSE to_jsonb(x) END)-(CASE WHEN x.material_requirement_id IS NULL THEN ARRAY['material_requirement_id','material_property_kind'] ELSE ARRAY[]::text[] END))-ARRAY['id','recipe_version_id','rule_id','parameter_id']) || jsonb_build_object('rule_code',(SELECT code FROM recipe_scaling_rule WHERE id=x.rule_id),'parameter_code',(SELECT code FROM recipe_parameter WHERE id=x.parameter_id)) FROM recipe_scaling_input x WHERE x.recipe_version_id=p_version
+ UNION ALL
+ SELECT 'scaling'::text,'recipe_scaling_binding'::text,(CASE WHEN x.parameter_limit_id IS NOT NULL THEN jsonb_build_array('parameter',(SELECT p.code FROM recipe_parameter_limit l JOIN recipe_parameter p ON p.id=l.parameter_id WHERE l.id=x.parameter_limit_id),(SELECT category FROM recipe_parameter_limit WHERE id=x.parameter_limit_id))::text ELSE jsonb_build_array('material',(SELECT code FROM recipe_material_requirement WHERE id=x.material_requirement_id))::text END)::text,(to_jsonb(x)-ARRAY['id','recipe_version_id','rule_id','parameter_limit_id','material_requirement_id']) || jsonb_build_object('rule_code',(SELECT code FROM recipe_scaling_rule WHERE id=x.rule_id)) FROM recipe_scaling_binding x WHERE x.recipe_version_id=p_version
+ UNION ALL
+ SELECT 'scaling'::text,'recipe_scaling_expression'::text,((SELECT code FROM recipe_scaling_rule WHERE id=x.rule_id))::text,(to_jsonb(x)-ARRAY['id','recipe_version_id','rule_id','tokens']) || jsonb_build_object('tokens',(SELECT jsonb_agg(CASE WHEN t.value->>'op'='input' THEN jsonb_build_object('op','input','code',(SELECT i.code FROM recipe_scaling_input i WHERE i.id=(t.value->>'id')::uuid AND i.rule_id=x.rule_id)) ELSE t.value END ORDER BY t.ordinality) FROM jsonb_array_elements(x.tokens) WITH ORDINALITY t(value,ordinality))) FROM recipe_scaling_expression x WHERE x.recipe_version_id=p_version
+ UNION ALL
+ SELECT 'execution'::text,'recipe_step_binding'::text,((SELECT code FROM recipe_procedural_element WHERE id=x.procedural_element_id))::text,((CASE WHEN x.execution_level IS NULL THEN to_jsonb(x)-'execution_level' ELSE to_jsonb(x) END)-ARRAY['id','recipe_version_id','procedural_element_id','processtap_id']) || jsonb_build_object('element_code',(SELECT code FROM recipe_procedural_element WHERE id=x.procedural_element_id)) FROM recipe_step_binding x WHERE x.recipe_version_id=p_version
+ UNION ALL
+ SELECT 'execution'::text,'recipe_parameter_binding'::text,((SELECT code FROM recipe_parameter WHERE id=x.parameter_id))::text,(to_jsonb(x)-ARRAY['id','recipe_version_id','parameter_id','veld_id','veld_processtap_id']) || jsonb_build_object('parameter_code',(SELECT code FROM recipe_parameter WHERE id=x.parameter_id),'processtap_code',(SELECT code FROM processtap WHERE id=x.veld_processtap_id)) FROM recipe_parameter_binding x WHERE x.recipe_version_id=p_version
+ UNION ALL
+ SELECT 'instructions'::text,'recipe_instruction_adjustment'::text,((SELECT code FROM recipe_instruction WHERE id=x.instruction_id))::text,jsonb_build_object('instruction_code',(SELECT code FROM recipe_instruction WHERE id=x.instruction_id),'adjustable_after_start_by','shift_supervisor') FROM recipe_instruction_adjustment x WHERE x.recipe_version_id=p_version
+ UNION ALL
+ SELECT 'parameters'::text,'recipe_execution_option'::text,(jsonb_build_array((SELECT code FROM recipe_parameter WHERE id=x.parameter_id),x.code)::text)::text,(to_jsonb(x)-ARRAY['id','recipe_version_id','parameter_id']) || jsonb_build_object('parameter_code',(SELECT code FROM recipe_parameter WHERE id=x.parameter_id)) FROM recipe_execution_option x WHERE x.recipe_version_id=p_version
+      UNION ALL
+      SELECT 'lot','recipe_lot_formation','formation',jsonb_build_object('element_code',e.code)
+      FROM recipe_lot_formation f JOIN recipe_step_binding b ON b.id=f.step_binding_id
+      JOIN recipe_procedural_element e ON e.id=b.procedural_element_id WHERE f.recipe_version_id=p_version
+      UNION ALL
+      SELECT 'lot','recipe_lot_parameter_scale',jsonb_build_array(p.code,s.category)::text,
+          (to_jsonb(s)-ARRAY['id','recipe_version_id','parameter_id','mass_parameter_id'])
+          || jsonb_build_object('element_code',e.code,'mass_parameter_code',source.code,'mass_element_code',se.code,
+                                'mass_field_id',field.veld_id)
+      FROM recipe_lot_parameter_scale s JOIN recipe_parameter p ON p.id=s.parameter_id
+      LEFT JOIN recipe_procedural_element e ON e.id=p.procedural_element_id
+      LEFT JOIN recipe_parameter source ON source.id=s.mass_parameter_id
+      LEFT JOIN recipe_procedural_element se ON se.id=source.procedural_element_id
+      LEFT JOIN recipe_parameter_binding field ON field.recipe_version_id=s.recipe_version_id AND field.parameter_id=source.id
+      WHERE s.recipe_version_id=p_version
+      UNION ALL
+      SELECT 'lot','recipe_lot_material_scale',m.code,
+          (to_jsonb(s)-ARRAY['id','recipe_version_id','material_requirement_id','mass_parameter_id'])
+          || jsonb_build_object('mass_parameter_code',source.code)
+      FROM recipe_lot_material_scale s JOIN recipe_material_requirement m ON m.id=s.material_requirement_id
+      LEFT JOIN recipe_parameter source ON source.id=s.mass_parameter_id
+      WHERE s.recipe_version_id=p_version
+$function$;
+
+-- D151: een lotgrondslag van een materiaal betekent ook een lotcontract.
+CREATE OR REPLACE FUNCTION work_request_lot_activate_new() RETURNS trigger
+LANGUAGE plpgsql SET search_path=pg_catalog,fabriek,pg_temp AS $$
+BEGIN
+    -- Before cutover, existing planning clients can still create work on
+    -- historical unconfigured norms. Configured norms always require D142.
+    IF EXISTS (
+        SELECT 1 FROM recipe_release r WHERE r.id=NEW.norm_recipe_release_id AND (
+            EXISTS (SELECT 1 FROM recipe_lot_formation f WHERE f.recipe_version_id=r.recipe_version_id)
+            OR EXISTS (SELECT 1 FROM recipe_lot_parameter_scale s WHERE s.recipe_version_id=r.recipe_version_id)
+            OR EXISTS (SELECT 1 FROM recipe_lot_material_scale s WHERE s.recipe_version_id=r.recipe_version_id))
+    ) THEN
+        INSERT INTO work_request_lot_activation(work_request_id,original_release_id,selected_release_id,activated_by)
+        VALUES (NEW.id,NEW.norm_recipe_release_id,NEW.norm_recipe_release_id,NEW.created_by);
+    END IF;
+    RETURN NEW;
+END $$;
+
+-- D151: een lotgrondslag van een materiaal betekent ook een lotcontract.
+-- Lot vormen: geactiveerd werk via het bevroren lotcontract (D148).
+-- fabriek.work_request_form_lot(uuid,uuid,text,text,text,uuid,uuid,uuid)
+CREATE OR REPLACE FUNCTION fabriek.work_request_form_lot(p_lot uuid, p_wr uuid, p_lotnummer text, p_reason text, p_password text, p_pc uuid, p_operator uuid, p_registratie uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'fabriek', 'public', 'pg_temp'
+AS $function$
+DECLARE actor uuid; w work_request%ROWTYPE; o production_order%ROWTYPE; pv jsonb; ids uuid[]; n integer; reason text:=nullif(btrim(p_reason),'');
+    approval boolean; approver uuid; auth text; lotstap processtap%ROWTYPE; wn integer; vers uuid[]; batch_composition jsonb;
+BEGIN
+    actor:=execution_transaction_actor();
+    IF current_setting('transaction_isolation') <> 'read committed' THEN
+        RAISE EXCEPTION 'Lotvorming vereist READ COMMITTED' USING ERRCODE='25001';
+    END IF;
+    IF p_lot IS NULL OR p_wr IS NULL OR p_lotnummer IS NULL OR p_registratie IS NULL THEN
+        RAISE EXCEPTION 'Verzoek-ID, work request, lotnummer en registratie vereist' USING ERRCODE='22023';
+    END IF;
+    -- D148: een work request met lotactivering vormt via het bevroren lotcontract (zelfde aanvraag, D18).
+    IF EXISTS (SELECT 1 FROM work_request_lot_activation a WHERE a.work_request_id=p_wr) THEN
+        RETURN execution_work_request_form_lot_contract(p_lot,p_wr,p_lotnummer,p_reason,p_password,p_pc,p_operator,p_registratie);
+    END IF;
+    SELECT * INTO w FROM work_request WHERE id=p_wr FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Onbekend work request' USING ERRCODE='23503'; END IF;
+    SELECT * INTO o FROM production_order WHERE id=w.production_order_id;
+    IF authorization_permits(actor,'execution.lot.create',planning_area_code(w.hierarchy_id),o.product_id,NULL) IS NOT TRUE THEN
+        RAISE EXCEPTION 'Geen actuele bevoegdheid om dit lot te vormen' USING ERRCODE='42501';
+    END IF;
+    -- Same lock order as work release, completion and rework: batch before job.
+    IF EXISTS (SELECT 1 FROM lot_contract_snapshot x WHERE x.lot_id=p_lot OR x.work_request_id=w.id)
+       OR EXISTS (SELECT 1 FROM work_request_lot_activation a WHERE a.work_request_id=w.id) THEN
+        RAISE EXCEPTION 'Bevroren lotcontract vereist de exacte vormingsaanvraag' USING ERRCODE='55000';
+    END IF;
+    IF EXISTS (SELECT 1 FROM lot_control_recipe x WHERE x.lot_id=p_lot) THEN
+        IF NOT EXISTS (SELECT 1 FROM lot_control_recipe x JOIN lot l ON l.id=x.lot_id
+                        JOIN stapregistratie r ON r.lot_id=l.id AND r.id=p_registratie AND r.poging=1
+                        JOIN processtap s ON s.id=r.processtap_id AND s.is_lot_stap
+                        WHERE x.lot_id=p_lot AND x.work_request_id=p_wr AND l.lotnummer=p_lotnummer) THEN
+            RAISE EXCEPTION 'Verzoek-ID hoort bij een ander lot of een andere lotregistratie' USING ERRCODE='23505';
+        END IF;
+        RETURN jsonb_build_object('status','replayed','lot_id',p_lot);
+    END IF;
+    PERFORM 1 FROM batch WHERE id IN (SELECT batch_id FROM job_order WHERE work_request_id=w.id) ORDER BY id FOR UPDATE;
+    PERFORM 1 FROM job_order WHERE work_request_id=w.id ORDER BY id FOR UPDATE;
+    IF EXISTS (
+        SELECT 1 FROM recipe_release r WHERE r.id=w.norm_recipe_release_id AND (
+            EXISTS (SELECT 1 FROM recipe_lot_formation f WHERE f.recipe_version_id=r.recipe_version_id)
+            OR EXISTS (SELECT 1 FROM recipe_lot_parameter_scale s WHERE s.recipe_version_id=r.recipe_version_id)
+            OR EXISTS (SELECT 1 FROM recipe_lot_material_scale s WHERE s.recipe_version_id=r.recipe_version_id)
+        )
+    ) THEN
+        RAISE EXCEPTION 'Vrijgegeven lotcontract vereist de exacte vormingsaanvraag' USING ERRCODE='55000';
+    END IF;
+    pv:=work_request_lot_preview(w.id);
+    IF jsonb_array_length(pv->'blockers')>0 THEN
+        RAISE EXCEPTION 'Lot kan nog niet worden gevormd: %', CASE pv->'blockers'->>0
+            WHEN 'not_open' THEN 'het work request is al gevormd of geannuleerd'
+            WHEN 'job_orders_open' THEN 'er lopen nog job orders; voltooi of annuleer ze eerst'
+            WHEN 'no_completed_batch' THEN 'er is geen voltooide batch'
+            ELSE 'een voltooide batch is nog niet klaar voor een lot' END USING ERRCODE='55000';
+    END IF;
+    SELECT array_agg(e.batch_id ORDER BY e.sequence_no),array_agg(DISTINCT e.recipe_version_id),
+           jsonb_agg(jsonb_build_object('batchnummer',e.batch_number,'job_order_code',e.job_code,'control_recipe_code',e.control_code,
+               'revision',e.revision,'master_recipe_version_id',e.recipe_version_id,'control_recipe_revision_id',e.revision_id,
+               'recipe_release_id',e.recipe_release_id) ORDER BY e.sequence_no)
+      INTO ids,vers,batch_composition
+      FROM work_request_lot_batch_evidence(w.id) e WHERE e.ready;
+    -- Gemengde revisies alleen als niet expliciet incompatibel (in elke richting).
+    IF EXISTS (SELECT 1 FROM recipe_compatibility_rule c WHERE c.recipe_version_id=ANY(vers) AND c.other_recipe_version_id=ANY(vers)) THEN
+        RAISE EXCEPTION 'Receptrevisies in dit lot zijn expliciet incompatibel' USING ERRCODE='23514';
+    END IF;
+    n:=cardinality(ids);
+    approval:=(pv->>'approval_required')::boolean;
+    IF n<>w.nominal_batch_count THEN
+        IF reason IS NULL OR char_length(reason) NOT BETWEEN 3 AND 2000 THEN
+            RAISE EXCEPTION 'Het lot heeft % batches in plaats van %; geef een reden', n, w.nominal_batch_count USING ERRCODE='22023';
+        END IF;
+        IF approval THEN
+            IF authorization_permits(actor,'execution.correct',planning_area_code(w.hierarchy_id),o.product_id,NULL) IS NOT TRUE THEN
+                RAISE EXCEPTION 'Het recept eist goedkeuring van een afwijkend aantal; laat de ploegleider het lot vormen' USING ERRCODE='42501';
+            END IF;
+            auth:=work_release_authenticate(actor,p_password);
+            IF auth<>'ok' THEN RETURN jsonb_build_object('status',auth); END IF;
+            approver:=actor;
+        END IF;
+    ELSE
+        reason:=NULL;
+    END IF;
+    SELECT * INTO lotstap FROM processtap WHERE is_lot_stap AND actief;
+    INSERT INTO lot(id,lotnummer) VALUES (p_lot,p_lotnummer);
+    UPDATE batch SET status='in_lot',lot_id=p_lot WHERE id=ANY(ids);
+    INSERT INTO lot_control_recipe(lot_id,work_request_id,nominal_batch_count,actual_batch_count,deviation_reason,approval_required,approved_by,
+        composition,lot_route,formed_by)
+    VALUES (p_lot,w.id,w.nominal_batch_count,n,reason,approval,approver,
+        batch_composition,
+        coalesce((SELECT jsonb_agg(s.code ORDER BY r.plek) FROM route(o.product_id) r JOIN processtap s ON s.id=r.processtap_id WHERE s.niveau='lot'),'[]'::jsonb),
+        actor);
+    PERFORM set_config('fabriek.work_request_lot','on',true);
+    UPDATE work_request SET status='lot_formed',lot_id=p_lot,change_no=change_no+1 WHERE id=w.id RETURNING change_no INTO wn;
+    PERFORM set_config('fabriek.work_request_lot','',true);
+    INSERT INTO work_request_status_history(work_request_id,change_no,from_status,to_status,changed_by,reason)
+    VALUES (w.id,wn,'planned','lot_formed',actor,reason);
+    PERFORM set_config('fabriek.maak_lot','aan',true);
+    INSERT INTO stapregistratie(id,processtap_id,lot_id,poging,pc_id,operator_id) VALUES (p_registratie,lotstap.id,p_lot,1,p_pc,p_operator);
+    PERFORM set_config('fabriek.maak_lot','uit',true);
+    RETURN jsonb_build_object('status','formed','lot_id',p_lot,'batch_count',n,'deviation',reason IS NOT NULL);
+END $function$;
+
+-- 0253 (D151, #159): lotgrenzen en lotmaterialen die meeschalen met een weging tijdens het lot.
+-- Grondslag 'per gemeten massa' met als bron een parameter van een eerdere lotfase (bijvoorbeeld het lotgewicht bij
+-- vorming). De vorming kan die nog niet berekenen en legt de regel als 'later' vast. Bij de start van de latere stap
+-- neemt de server de actuele waarde van die weging in de laatst afgeronde poging van de bronfase van hetzelfde lot,
+-- berekent de grenzen en hoeveelheden en bevriest ze voor die poging. Een latere correctie van de weging verandert
+-- een gestarte stap niet. Ontbreekt de weging, dan start de stap niet.
+SET search_path = fabriek, public;
+
+CREATE TABLE lot_contract_applied_scale (
+    registration_id uuid NOT NULL REFERENCES lot_contract_attempt(registration_id),
+    rule_id uuid NOT NULL,
+    kind text NOT NULL CHECK (kind IN ('limit','material')),
+    source_registration_id uuid NOT NULL REFERENCES stapregistratie(id),
+    source_value_id uuid NOT NULL,
+    mass numeric NOT NULL CHECK (mass>0 AND mass<'Infinity'::numeric),
+    reference numeric NOT NULL CHECK (reference>0),
+    target numeric, lower_value numeric, upper_value numeric, quantity numeric,
+    recorded_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    PRIMARY KEY (registration_id,rule_id)
+);
+COMMENT ON TABLE lot_contract_applied_scale IS
+'D151: limits or material quantity of one lot registration scaled on a weight measured in an earlier lot phase, frozen at the start of that registration.';
+CREATE TRIGGER lot_contract_applied_scale_immutable BEFORE UPDATE OR DELETE ON lot_contract_applied_scale
+    FOR EACH ROW EXECUTE FUNCTION control_recipe_immutable();
+REVOKE ALL ON lot_contract_applied_scale FROM PUBLIC;
+
+-- Bij de start van een lotpoging: grenzen en hoeveelheden op een eerdere lotweging vastzetten.
+CREATE FUNCTION lot_contract_applied_scale_capture() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE app lot_contract_application%ROWTYPE; snap lot_contract_snapshot%ROWTYPE; r record; src record;
+BEGIN
+    SELECT * INTO app FROM lot_contract_application WHERE id=NEW.application_id;
+    SELECT * INTO snap FROM lot_contract_snapshot WHERE lot_id=app.lot_id;
+    FOR r IN
+        SELECT 'limit' AS kind,s.id,s.mass_parameter_id,s.reference_mass,l.target_value,l.lower_value,l.upper_value,NULL::numeric AS quantity,p.code
+          FROM recipe_lot_parameter_scale s JOIN recipe_parameter p ON p.id=s.parameter_id
+          JOIN recipe_parameter_limit l ON (l.recipe_version_id,l.parameter_id,l.category)=(s.recipe_version_id,s.parameter_id,s.category)
+         WHERE s.recipe_version_id=snap.recipe_version_id AND s.basis='measured_mass' AND s.aggregation='single_lot_attempt'
+           AND p.procedural_element_id=app.recipe_occurrence_id
+           AND EXISTS (SELECT 1 FROM jsonb_array_elements(snap.evidence->'candidate'->'scale_rules') x WHERE x->>'id'=s.id::text)
+        UNION ALL
+        SELECT 'material',s.id,s.mass_parameter_id,s.reference_mass,NULL,NULL,NULL,m.quantity,m.code
+          FROM recipe_lot_material_scale s JOIN recipe_material_requirement m ON m.id=s.material_requirement_id
+         WHERE s.recipe_version_id=snap.recipe_version_id AND s.basis='measured_mass' AND s.aggregation='single_lot_attempt'
+           AND m.procedural_element_id=app.recipe_occurrence_id
+           AND EXISTS (SELECT 1 FROM jsonb_array_elements(snap.evidence->'candidate'->'material_quantities') x
+                       WHERE x->>'material_requirement_id'=s.material_requirement_id::text)
+    LOOP
+        -- De actuele weging in de laatst afgeronde poging van de bronfase van hetzelfde lot.
+        SELECT a.registration_id,v.id AS value_id,v.gemeten,se.code AS step_code INTO src
+          FROM recipe_parameter p
+          JOIN recipe_parameter_binding b ON b.recipe_version_id=snap.recipe_version_id AND b.parameter_id=p.id
+          JOIN lot_contract_application sa ON sa.lot_id=app.lot_id AND sa.recipe_occurrence_id=p.procedural_element_id
+          JOIN lot_contract_attempt a ON a.application_id=sa.id
+          JOIN stapregistratie reg ON reg.id=a.registration_id AND reg.status='afgerond'
+          JOIN processtap se ON se.id=reg.processtap_id
+          JOIN waarde_actueel v ON v.stapregistratie_id=reg.id AND v.veld_id=b.veld_id
+         WHERE p.id=r.mass_parameter_id AND sa.position<app.position
+         ORDER BY a.attempt_no DESC LIMIT 1;
+        IF src.value_id IS NULL OR NOT (src.gemeten>0 AND src.gemeten<'Infinity'::numeric) THEN
+            RAISE EXCEPTION 'De lotweging voor % ontbreekt; rond eerst de stap met die weging af', r.code USING ERRCODE='55000';
+        END IF;
+        INSERT INTO lot_contract_applied_scale(registration_id,rule_id,kind,source_registration_id,source_value_id,mass,reference,
+            target,lower_value,upper_value,quantity)
+        VALUES (NEW.registration_id,r.id,r.kind,src.registration_id,src.value_id,src.gemeten,r.reference_mass,
+            control_recipe_scale(r.target_value,'linear',src.gemeten,r.reference_mass),
+            control_recipe_scale(r.lower_value,'linear',src.gemeten,r.reference_mass),
+            control_recipe_scale(r.upper_value,'linear',src.gemeten,r.reference_mass),
+            control_recipe_scale(r.quantity,'linear',src.gemeten,r.reference_mass));
+    END LOOP;
+    RETURN NULL;
+END $$;
+CREATE TRIGGER lot_contract_applied_scale_capture AFTER INSERT ON lot_contract_attempt
+    FOR EACH ROW EXECUTE FUNCTION lot_contract_applied_scale_capture();
+REVOKE ALL ON FUNCTION lot_contract_applied_scale_capture() FROM PUBLIC;
+
+-- D151: een grens op een lotweging wordt bij vorming als 'later' vastgelegd.
+-- Vormingsberekening voor alle lotfasen (D140, D148).
+CREATE OR REPLACE FUNCTION work_request_lot_formation_limits(p_request uuid,p_release uuid,p_before timestamptz)
+RETURNS jsonb LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    WITH context AS (
+        SELECT w.id,r.id AS release_id,r.recipe_version_id,formation.procedural_element_id AS occurrence_id,
+               w.nominal_batch_count AS request_nominal,n.nominal_batch_count AS recipe_nominal
+        FROM work_request w JOIN recipe_release r ON r.id=p_release
+        JOIN recipe_lot_formation f ON f.recipe_version_id=r.recipe_version_id
+        JOIN recipe_step_binding formation ON formation.id=f.step_binding_id
+        LEFT JOIN recipe_lot_rule n ON n.recipe_version_id=r.recipe_version_id
+        WHERE w.id=p_request AND w.status='planned' AND w.lot_id IS NULL
+          AND isfinite(p_before) AND p_before<=statement_timestamp()
+          AND NOT EXISTS (SELECT 1 FROM recipe_lot_contract_blockers(r.recipe_version_id))
+          -- Normal path only. D139 requires independently proven compatibility.
+          AND w.norm_recipe_release_id=r.id
+    ), batches AS MATERIALIZED (
+        SELECT e.* FROM context c CROSS JOIN LATERAL work_request_lot_batch_evidence(c.id) e
+    ), counts AS (
+        SELECT count(*) AS total,count(*) FILTER (WHERE ready) AS ready,
+               count(DISTINCT batch_id) AS unique_batches FROM batches
+    ), rules AS (
+        SELECT s.*,p.data_type,c.recipe_nominal,l.target_value,l.lower_value,l.upper_value
+        -- D148: alle lotgrondslagen van de receptversie, niet alleen die van de vormingsfase.
+        FROM context c JOIN recipe_parameter p ON p.recipe_version_id=c.recipe_version_id
+        JOIN recipe_lot_parameter_scale s ON s.parameter_id=p.id AND s.recipe_version_id=c.recipe_version_id
+        JOIN recipe_parameter_limit l ON (l.recipe_version_id,l.parameter_id,l.category)
+                                      = (s.recipe_version_id,s.parameter_id,s.category)
+    ), mass_values AS (
+        SELECT s.id AS rule_id,b.batch_id,a.id AS attempt_id,v.id AS value_id,v.gemeten,v.ontvangen_op
+        FROM rules s JOIN recipe_parameter p ON p.id=s.mass_parameter_id
+        JOIN recipe_parameter_binding field ON field.recipe_version_id=s.recipe_version_id AND field.parameter_id=p.id
+        CROSS JOIN batches b
+        JOIN control_recipe_parameter cp ON cp.revision_id=b.revision_id AND cp.recipe_parameter_id=p.id
+            AND cp.veld_id=field.veld_id AND cp.measurement_unit_id=s.mass_unit_id
+            AND cp.unit=field.veld_eenheid AND cp.veld_processtap_id=field.veld_processtap_id
+        CROSS JOIN LATERAL control_recipe_occurrence_progress(b.batch_id,b.revision_id) progress
+        JOIN stapregistratie a ON a.id=progress.last_registration_id AND a.batch_id=b.batch_id AND a.lot_id IS NULL
+        JOIN control_recipe_execution_link link ON link.stapregistratie_id=a.id AND link.revision_id=b.revision_id
+        JOIN control_recipe_execution_step step ON step.execution_link_id=link.id AND step.control_recipe_step_id=progress.snapshot_id
+        JOIN waarde_actueel v ON v.stapregistratie_id=a.id AND v.veld_id=field.veld_id
+        WHERE s.basis='measured_mass' AND s.aggregation='sum_participating_batches'
+          AND b.ready AND b.recipe_version_id=s.recipe_version_id
+          AND progress.occurrence_id=p.procedural_element_id AND progress.state='done'
+          AND a.afgerond_ontvangen_op<p_before AND v.ontvangen_op<p_before AND v.gemeten>0 AND v.gemeten<'Infinity'::numeric
+    ), mass_totals AS (
+        SELECT rule_id,sum(gemeten) AS mass,count(*) AS value_count,
+               count(DISTINCT attempt_id) AS attempt_count,count(DISTINCT batch_id) AS batch_count,
+               jsonb_agg(jsonb_build_object('batch_id',batch_id,'attempt_id',attempt_id,'value_id',value_id,
+                   'measured',gemeten,'received_at',ontvangen_op) ORDER BY batch_id) AS sources
+        FROM mass_values GROUP BY rule_id
+    ), quantities AS (
+        SELECT s.*,CASE s.basis WHEN 'fixed' THEN 1 WHEN 'batch_count' THEN counts.ready
+                    WHEN 'measured_mass' THEN m.mass END AS actual,
+               CASE s.basis WHEN 'fixed' THEN 1 WHEN 'batch_count' THEN s.recipe_nominal
+                    WHEN 'measured_mass' THEN s.reference_mass END AS reference,
+               CASE WHEN s.basis='measured_mass' AND s.aggregation='sum_participating_batches' AND
+                    (m.value_count IS DISTINCT FROM counts.ready OR m.attempt_count IS DISTINCT FROM counts.ready
+                     OR m.batch_count IS DISTINCT FROM counts.ready) THEN 'missing_or_duplicate_mass_evidence' END AS blocker,
+               coalesce(m.sources,'[]'::jsonb) AS sources
+        FROM rules s CROSS JOIN counts LEFT JOIN mass_totals m ON m.rule_id=s.id
+    ), limits AS (
+        SELECT q.*,CASE WHEN q.blocker IS NULL AND NOT (q.basis='measured_mass' AND q.aggregation='single_lot_attempt') THEN control_recipe_scale(target_value,k.scaling,actual,reference) END AS scaled_target,
+               CASE WHEN q.blocker IS NULL AND NOT (q.basis='measured_mass' AND q.aggregation='single_lot_attempt') THEN control_recipe_scale(lower_value,k.scaling,actual,reference) END AS scaled_lower,
+               CASE WHEN q.blocker IS NULL AND NOT (q.basis='measured_mass' AND q.aggregation='single_lot_attempt') THEN control_recipe_scale(upper_value,k.scaling,actual,reference) END AS scaled_upper
+        FROM quantities q CROSS JOIN counts
+        CROSS JOIN LATERAL (VALUES (CASE WHEN q.basis='fixed' THEN 'fixed' ELSE 'linear' END)) k(scaling)
+        WHERE counts.total=counts.ready AND counts.total=counts.unique_batches AND counts.total>0
+    ), blockers AS (
+        SELECT 'unproven_formation_contract' AS code WHERE NOT EXISTS (SELECT 1 FROM context)
+        UNION ALL
+        SELECT 'unproven_batch_membership' FROM counts WHERE total=0 OR total<>ready OR total<>unique_batches
+        UNION ALL
+        SELECT 'nominal_batch_count_differs' FROM context WHERE request_nominal IS DISTINCT FROM recipe_nominal
+            AND EXISTS (SELECT 1 FROM rules WHERE basis='batch_count')
+        UNION ALL
+        SELECT DISTINCT blocker FROM limits WHERE blocker IS NOT NULL
+        UNION ALL
+        SELECT 'scaled_integer_limit_is_fractional' FROM limits WHERE data_type='integer' AND NOT (basis='measured_mass' AND aggregation='single_lot_attempt')
+            AND (scaled_target<>trunc(scaled_target) OR scaled_lower<>trunc(scaled_lower) OR scaled_upper<>trunc(scaled_upper))
+    )
+    SELECT jsonb_build_object(
+        'formation_authorized',false,'release_id',p_release,'cutoff',p_before,
+        'blockers',coalesce((SELECT jsonb_agg(DISTINCT code ORDER BY code) FROM blockers),'[]'::jsonb),
+        'limits',CASE WHEN EXISTS (SELECT 1 FROM blockers) THEN NULL ELSE
+            coalesce((SELECT jsonb_agg(jsonb_build_object('rule_id',id,'basis',basis,'actual',actual,
+                'reference',reference,'unit_id',mass_unit_id,'sources',sources,'category',category,
+                'target',scaled_target,'lower',scaled_lower,'upper',scaled_upper,
+                'rounding',CASE WHEN basis='fixed' THEN 'unchanged' ELSE 'half_away_from_zero_6' END,
+                -- D151: op een weging tijdens het lot: berekend bij de start van de latere stap.
+                'deferred',basis='measured_mass' AND aggregation='single_lot_attempt')
+                ORDER BY parameter_id,category) FROM limits),'[]'::jsonb) END)
+$$;
+
+-- Vormingsberekening van de materiaalhoeveelheden in lotfasen (zelfde grondslagen als de lotgrenzen).
+CREATE OR REPLACE FUNCTION work_request_lot_material_quantities(p_request uuid,p_release uuid,p_before timestamptz)
+RETURNS jsonb LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    WITH context AS (
+        SELECT w.id,r.id AS release_id,r.recipe_version_id,n.nominal_batch_count AS recipe_nominal
+        FROM work_request w JOIN recipe_release r ON r.id=p_release
+        LEFT JOIN recipe_lot_rule n ON n.recipe_version_id=r.recipe_version_id
+        WHERE w.id=p_request AND w.status='planned' AND w.lot_id IS NULL
+          AND isfinite(p_before) AND p_before<=statement_timestamp() AND w.norm_recipe_release_id=r.id
+    ), batches AS MATERIALIZED (
+        SELECT e.* FROM context c CROSS JOIN LATERAL work_request_lot_batch_evidence(c.id) e
+    ), counts AS (
+        SELECT count(*) AS total,count(*) FILTER (WHERE ready) AS ready FROM batches
+    ), rules AS (
+        SELECT s.*,m.code,m.quantity,m.unit,m.measurement_unit_id,c.recipe_nominal
+        FROM context c JOIN recipe_lot_material_scale s ON s.recipe_version_id=c.recipe_version_id
+        JOIN recipe_material_requirement m ON m.id=s.material_requirement_id
+    ), mass_values AS (
+        SELECT s.id AS rule_id,b.batch_id,a.id AS attempt_id,v.id AS value_id,v.gemeten
+        FROM rules s JOIN recipe_parameter p ON p.id=s.mass_parameter_id
+        JOIN recipe_parameter_binding field ON field.recipe_version_id=s.recipe_version_id AND field.parameter_id=p.id
+        CROSS JOIN batches b
+        JOIN control_recipe_parameter cp ON cp.revision_id=b.revision_id AND cp.recipe_parameter_id=p.id
+            AND cp.veld_id=field.veld_id AND cp.measurement_unit_id=s.mass_unit_id
+        CROSS JOIN LATERAL control_recipe_occurrence_progress(b.batch_id,b.revision_id) progress
+        JOIN stapregistratie a ON a.id=progress.last_registration_id AND a.batch_id=b.batch_id AND a.lot_id IS NULL
+        JOIN waarde_actueel v ON v.stapregistratie_id=a.id AND v.veld_id=field.veld_id
+        WHERE s.basis='measured_mass' AND s.aggregation='sum_participating_batches'
+          AND b.ready AND progress.occurrence_id=p.procedural_element_id AND progress.state='done'
+          AND a.afgerond_ontvangen_op<p_before AND v.ontvangen_op<p_before AND v.gemeten>0 AND v.gemeten<'Infinity'::numeric
+    ), mass_totals AS (
+        SELECT rule_id,sum(gemeten) AS mass,count(*) AS value_count,count(DISTINCT batch_id) AS batch_count
+        FROM mass_values GROUP BY rule_id
+    ), quantities AS (
+        SELECT s.*,CASE s.basis WHEN 'fixed' THEN 1 WHEN 'batch_count' THEN counts.ready WHEN 'measured_mass' THEN m.mass END AS actual,
+               CASE s.basis WHEN 'fixed' THEN 1 WHEN 'batch_count' THEN s.recipe_nominal WHEN 'measured_mass' THEN s.reference_mass END AS reference,
+               CASE WHEN s.basis='measured_mass' AND s.aggregation<>'sum_participating_batches' THEN NULL
+                    WHEN s.basis='measured_mass' AND (m.value_count IS DISTINCT FROM counts.ready OR m.batch_count IS DISTINCT FROM counts.ready)
+                    THEN 'missing_or_duplicate_mass_evidence' END AS blocker
+        FROM rules s CROSS JOIN counts LEFT JOIN mass_totals m ON m.rule_id=s.id
+    ), blockers AS (
+        SELECT 'unproven_material_context' AS code WHERE NOT EXISTS (SELECT 1 FROM context)
+        UNION ALL SELECT 'unproven_batch_membership' FROM counts WHERE total=0 OR total<>ready
+        UNION ALL SELECT DISTINCT blocker FROM quantities WHERE blocker IS NOT NULL
+        UNION ALL SELECT 'missing_nominal_batch_count' FROM quantities WHERE basis='batch_count' AND reference IS NULL
+    )
+    SELECT jsonb_build_object('formation_authorized',false,
+        'blockers',coalesce((SELECT jsonb_agg(DISTINCT code ORDER BY code) FROM blockers),'[]'::jsonb),
+        'quantities',CASE WHEN EXISTS (SELECT 1 FROM blockers) THEN NULL ELSE
+            coalesce((SELECT jsonb_agg(jsonb_build_object('material_requirement_id',material_requirement_id,'code',code,
+                'basis',basis,'aggregation',aggregation,'deferred',basis='measured_mass' AND aggregation='single_lot_attempt','source_quantity',quantity,'unit',unit,'actual',actual,'reference',reference,
+                -- Massa uit een lotmeting volgt bij de start van de latere stap (0253).
+                'quantity',CASE WHEN basis='measured_mass' AND aggregation<>'sum_participating_batches' THEN NULL
+                    ELSE control_recipe_scale(quantity,CASE WHEN basis='fixed' THEN 'fixed' ELSE 'linear' END,actual,reference) END)
+                ORDER BY code) FROM quantities),'[]'::jsonb) END)
+$$;
+
+-- D151: een grens op een lotweging komt uit de bij de start bevroren berekening.
+-- Toegepaste lotgrenzen van één registratie: de bij vorming bevroren grenzen van deze lotfase.
+-- Een contract van vóór 0247 bevat alleen de vormingsfase; latere fasen rekenen dan vast of per aantal.
+CREATE OR REPLACE FUNCTION lot_contract_registration_limits(p_registration uuid)
+RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE evidence jsonb; target lot_contract_application%ROWTYPE; snapshot lot_contract_snapshot%ROWTYPE;
+    contract jsonb; result jsonb; expected integer;
+BEGIN
+    evidence:=lot_contract_registration_parameters(p_registration);
+    IF evidence IS NULL THEN RETURN NULL; END IF;
+    SELECT * INTO target FROM lot_contract_application WHERE id=(evidence->>'application_id')::uuid;
+    SELECT * INTO snapshot FROM lot_contract_snapshot WHERE lot_id=target.lot_id;
+    contract:=snapshot.evidence->'candidate';
+    SELECT count(*) INTO expected FROM jsonb_array_elements(evidence->'parameters') p(item)
+      CROSS JOIN LATERAL jsonb_array_elements(p.item->'limit_identities') l(item);
+    SELECT coalesce(jsonb_agg(jsonb_build_object(
+            'recipe_parameter_id',p.item->'recipe_parameter_id',
+            'recipe_parameter_limit_id',l.item->'recipe_parameter_limit_id',
+            'field_id',p.item->'field_id','rule_id',r.item->'id','category',l.item->'category',
+            'basis',f.item->'basis','actual',f.item->'actual','reference',f.item->'reference',
+            'target',CASE WHEN (f.item->>'deferred')::boolean THEN to_jsonb(x.target) ELSE f.item->'target' END,
+            'lower',CASE WHEN (f.item->>'deferred')::boolean THEN to_jsonb(x.lower_value) ELSE f.item->'lower' END,
+            'upper',CASE WHEN (f.item->>'deferred')::boolean THEN to_jsonb(x.upper_value) ELSE f.item->'upper' END,
+            'rounding',f.item->'rounding')),'[]'::jsonb)
+      INTO result
+      FROM jsonb_array_elements(evidence->'parameters') p(item)
+      CROSS JOIN LATERAL jsonb_array_elements(p.item->'limit_identities') l(item)
+      JOIN jsonb_array_elements(contract->'scale_rules') r(item)
+        ON r.item->'parameter_id'=p.item->'recipe_parameter_id' AND r.item->'category'=l.item->'category'
+      JOIN jsonb_array_elements(contract->'formation_limits') f(item) ON f.item->'rule_id'=r.item->'id'
+      LEFT JOIN lot_contract_applied_scale x ON x.registration_id=p_registration AND x.rule_id::text=r.item->>'id'
+     WHERE NOT coalesce((f.item->>'deferred')::boolean,false) OR x.registration_id IS NOT NULL;
+    IF jsonb_array_length(result)=expected THEN RETURN result; END IF;
+    IF target.recipe_binding_id IS DISTINCT FROM snapshot.formation_binding_id THEN
+        RETURN lot_contract_registration_count_limits(p_registration)->'limits';
+    END IF;
+    RETURN NULL;
+END $$;
+
+-- D151: ook een lotmateriaal op een lotweging.
+-- D151: een lotmateriaal krijgt de bij vorming bevroren hoeveelheid.
+-- Materialen van precies deze registratie: batch via de Control Recipe-toepassing, lot via het bevroren lotcontract.
+-- governed: het recept bevat materialen en is dus de bron (ook als deze fase er geen heeft).
+CREATE OR REPLACE FUNCTION control_recipe_registration_materials(p_reg uuid)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    WITH lot AS (
+        SELECT e.code AS element_code,s.evidence->'candidate'->'material_quantities' AS quantities,
+               s.evidence->'candidate'->'materials'->'materials'->'applications'->(a.position-1)->'materials' AS items,
+               jsonb_path_exists(s.evidence,'$.candidate.materials.materials.applications[*].materials[*]') AS governed
+          FROM lot_contract_attempt t JOIN lot_contract_application a ON a.id=t.application_id
+          JOIN lot_contract_snapshot s ON s.lot_id=a.lot_id
+          JOIN recipe_procedural_element e ON e.id=a.recipe_occurrence_id
+         WHERE t.registration_id=p_reg
+    ), lot_items AS (
+        SELECT jsonb_build_object('code',m->>'code','element_code',m->>'element_code',
+                   'material_code',d.code,'material_name',v.name,'material_revision',v.revision,'direction',m->>'direction',
+                   'scaling',coalesce(qq.q->>'basis',m->>'scaling'),
+                   'quantity',CASE WHEN coalesce((qq.q->>'deferred')::boolean,false)
+                                   THEN (SELECT x.quantity FROM lot_contract_applied_scale x JOIN recipe_lot_material_scale s ON s.id=x.rule_id
+                                          WHERE x.registration_id=p_reg AND s.material_requirement_id::text=qq.q->>'material_requirement_id')
+                                   WHEN qq.q IS NOT NULL THEN (qq.q->>'quantity')::numeric WHEN m->>'scaling'='fixed' THEN (m->>'source_quantity')::numeric END,
+                   'unit',m->>'unit','raw_material_id',d.raw_material_id,'raw_material_code',g.code,'raw_material_name',g.naam,
+                   'raw_material_unit',g.eenheid) AS item, m->>'direction' AS direction, m->>'code' AS code
+          FROM lot l CROSS JOIN LATERAL jsonb_array_elements(coalesce(l.items,'[]'::jsonb)) m
+          LEFT JOIN LATERAL (SELECT x AS q FROM jsonb_array_elements(coalesce(l.quantities,'[]'::jsonb)) x
+                              WHERE x->>'code'=m->>'code' LIMIT 1) qq ON true
+          JOIN material_definition_version v ON v.id=(m->>'material_version_id')::uuid
+          JOIN material_definition d ON d.id=v.material_definition_id LEFT JOIN grondstof g ON g.id=d.raw_material_id
+         WHERE m->>'element_code'=l.element_code
+    ), link AS (
+        SELECT l.id,l.revision_id,r.processtap_id FROM stapregistratie r JOIN control_recipe_execution_link l ON l.stapregistratie_id=r.id
+         WHERE r.id=p_reg AND NOT EXISTS (SELECT 1 FROM lot)
+    ), scope AS (
+        SELECT x.element_code FROM link JOIN control_recipe_execution_step es ON es.execution_link_id=link.id
+          JOIN control_recipe_step x ON x.id=es.control_recipe_step_id
+        UNION
+        SELECT s.element_code FROM link JOIN control_recipe_step s ON s.revision_id=link.revision_id AND s.processtap_id=link.processtap_id
+         WHERE NOT EXISTS (SELECT 1 FROM control_recipe_execution_step es WHERE es.execution_link_id=link.id)
+    )
+    SELECT CASE
+        WHEN EXISTS (SELECT 1 FROM lot) THEN jsonb_build_object('governed',(SELECT governed FROM lot),
+            'materials',coalesce((SELECT jsonb_agg(item ORDER BY direction,code) FROM lot_items),'[]'::jsonb))
+        WHEN EXISTS (SELECT 1 FROM link) THEN jsonb_build_object(
+            'governed',EXISTS (SELECT 1 FROM link JOIN control_recipe_material m ON m.revision_id=link.revision_id),
+            'materials',coalesce((SELECT jsonb_agg(x ORDER BY x->>'direction',x->>'code') FROM link CROSS JOIN scope
+                CROSS JOIN LATERAL jsonb_array_elements(control_recipe_revision_materials(link.revision_id,scope.element_code)) x),'[]'::jsonb))
+        ELSE jsonb_build_object('governed',false,'materials','[]'::jsonb) END
+$$;
+
+-- D151: massaschaling op een lotweging is uitvoerbaar.
+-- D151: materialen in lotfasen zijn uitvoerbaar.
+-- Middelen en afhankelijkheden in lotfasen zijn uitvoerbaar (D151).
+-- Massaschaling op de batchmassa geldt in alle lotfasen (D148).
+-- Bij vorming: parameters en schaalregels zijn nu uitvoerbaar. Instructies, middelen, personeel,
+-- afhankelijkheden en materialen in lotfasen nog niet; massaschaling alleen in de vormingsfase.
+CREATE OR REPLACE FUNCTION lot_contract_formation_execution_check(p_contract jsonb) RETURNS void
+LANGUAGE plpgsql VOLATILE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE formation_step uuid:=(p_contract->'formation'->>'step_id')::uuid;
+BEGIN
+    IF formation_step IS NULL OR jsonb_typeof(p_contract->'lot_applications') IS DISTINCT FROM 'array'
+       OR jsonb_array_length(p_contract->'lot_applications')=0
+       OR p_contract->'lot_applications'->0->>'source_step_id' IS DISTINCT FROM p_contract->'formation'->>'step_binding_id'
+       OR p_contract->'lot_applications'->0->>'step_id' IS DISTINCT FROM formation_step::text THEN
+        RAISE EXCEPTION 'Exacte vormingstoepassing vereist' USING ERRCODE='55000';
+    END IF;
+END $$;
+
+-- Vrijgaveblokkade voor een nog niet ondersteunde massagrondslag (D148) of lotmateriaalschaling (D149).
+CREATE OR REPLACE FUNCTION recipe_lot_contract_blockers(p_version uuid)
+RETURNS TABLE(code text,record_id uuid,detail text)
+LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    WITH RECURSIVE tree AS (
+        SELECT id,required,ARRAY[position] AS positions FROM recipe_procedural_element
+        WHERE recipe_version_id=p_version AND parent_id IS NULL
+        UNION ALL
+        SELECT e.id,t.required AND e.required,t.positions||e.position
+        FROM recipe_procedural_element e JOIN tree t ON t.id=e.parent_id
+        WHERE e.recipe_version_id=p_version
+    ), phases AS (
+        SELECT b.id AS binding_id,b.procedural_element_id,b.processtap_id,b.execution_level,t.required,t.positions
+        FROM recipe_step_binding b JOIN tree t ON t.id=b.procedural_element_id
+        WHERE b.recipe_version_id=p_version
+    ), first_lot AS (
+        SELECT * FROM phases WHERE execution_level='lot' ORDER BY positions LIMIT 1
+    ), formation AS (
+        SELECT * FROM recipe_lot_formation WHERE recipe_version_id=p_version
+    ), scales AS (
+        SELECT * FROM recipe_lot_parameter_scale WHERE recipe_version_id=p_version
+    )
+    SELECT 'lot_formation_invalid',p_version,'Wijs de eerste verplichte lottoepassing aan voor lotvorming'
+    WHERE NOT EXISTS (SELECT 1 FROM formation f JOIN first_lot l ON l.binding_id=f.step_binding_id WHERE l.required)
+    UNION ALL
+    SELECT 'lot_parameter_scale_missing',l.id,'Een lotgrens vereist een expliciete schaalgrondslag'
+    FROM recipe_parameter_limit l JOIN recipe_parameter p ON p.id=l.parameter_id
+    JOIN phases ph ON ph.procedural_element_id=p.procedural_element_id AND ph.execution_level='lot'
+    WHERE l.recipe_version_id=p_version AND NOT EXISTS (
+        SELECT 1 FROM scales s WHERE s.parameter_id=l.parameter_id AND s.category=l.category)
+    UNION ALL
+    -- D151: een materiaal in een lotfase heeft een vaste receptschaling en een expliciete lotgrondslag.
+    SELECT 'lot_material_scaling_unsupported',m.id,'Materiaal '||m.code||' in een lotfase: zet de receptschaling op vast; de lotgrondslag bepaalt de hoeveelheid'
+    FROM recipe_material_requirement m JOIN phases ph ON ph.procedural_element_id=m.procedural_element_id AND ph.execution_level='lot'
+    WHERE m.recipe_version_id=p_version AND m.scaling<>'fixed'
+    UNION ALL
+    SELECT 'lot_material_scale_missing',m.id,'Materiaal '||m.code||' in een lotfase vereist een expliciete lotgrondslag'
+    FROM recipe_material_requirement m JOIN phases ph ON ph.procedural_element_id=m.procedural_element_id AND ph.execution_level='lot'
+    WHERE m.recipe_version_id=p_version
+      AND NOT EXISTS (SELECT 1 FROM recipe_lot_material_scale s WHERE s.recipe_version_id=p_version AND s.material_requirement_id=m.id)
+    UNION ALL
+    SELECT 'lot_material_scale_invalid',s.id,'Lotgrondslag of meetbron van materiaal '||m.code||' is ongeldig'
+    FROM recipe_lot_material_scale s JOIN recipe_material_requirement m ON m.id=s.material_requirement_id
+    LEFT JOIN phases target ON target.procedural_element_id=m.procedural_element_id
+    LEFT JOIN recipe_parameter source ON source.id=s.mass_parameter_id
+    LEFT JOIN phases source_phase ON source_phase.procedural_element_id=source.procedural_element_id
+    LEFT JOIN recipe_parameter_binding field ON field.recipe_version_id=p_version AND field.parameter_id=source.id
+    LEFT JOIN measurement_unit unit ON unit.id=s.mass_unit_id
+    LEFT JOIN quantity_kind kind ON kind.id=unit.quantity_kind_id
+    LEFT JOIN quantity_dimension dim ON dim.id=kind.dimension_id
+    WHERE s.recipe_version_id=p_version AND (target.execution_level IS DISTINCT FROM 'lot'
+       OR (s.basis='batch_count' AND NOT EXISTS (SELECT 1 FROM recipe_lot_rule WHERE recipe_version_id=p_version))
+       OR (s.basis='measured_mass' AND (
+            source_phase.positions IS NULL OR source_phase.positions>=target.positions
+            OR source_phase.required IS DISTINCT FROM true OR source.required IS DISTINCT FROM true
+            OR source.measurement_unit_id IS DISTINCT FROM s.mass_unit_id
+            OR source.unit IS DISTINCT FROM unit.symbol OR field.veld_eenheid IS DISTINCT FROM unit.symbol
+            OR field.veld_processtap_id IS DISTINCT FROM source_phase.processtap_id
+            OR kind.value_semantics IS DISTINCT FROM 'ratio'
+            OR ROW(dim.length_exp,dim.mass_exp,dim.time_exp,dim.current_exp,dim.temperature_exp,dim.amount_exp,dim.luminous_exp)
+                IS DISTINCT FROM ROW(0,1,0,0,0,0,0)
+            OR source_phase.execution_level IS DISTINCT FROM
+                CASE s.aggregation WHEN 'sum_participating_batches' THEN 'batch' ELSE 'lot' END)))
+    UNION ALL
+    -- D151: een afhankelijkheid met een lotfase volgt de receptvolgorde; de lotroute loopt in die volgorde.
+    SELECT 'lot_dependency_order',d.id,'Afhankelijkheid tegen de receptvolgorde in bij een lotfase'
+    FROM recipe_dependency d JOIN phases a ON a.procedural_element_id=d.predecessor_id
+    JOIN phases b ON b.procedural_element_id=d.successor_id
+    WHERE d.recipe_version_id=p_version AND 'lot' IN (a.execution_level,b.execution_level)
+      AND (a.positions>=b.positions OR (a.execution_level='lot' AND b.execution_level='batch'))
+    UNION ALL
+    SELECT 'lot_parameter_scale_invalid',s.id,'Lotgrondslag, norm of meetbron is ongeldig'
+    FROM scales s JOIN recipe_parameter p ON p.id=s.parameter_id
+    LEFT JOIN phases target ON target.procedural_element_id=p.procedural_element_id
+    LEFT JOIN recipe_parameter source ON source.id=s.mass_parameter_id
+    LEFT JOIN phases source_phase ON source_phase.procedural_element_id=source.procedural_element_id
+    LEFT JOIN recipe_parameter_binding field ON field.recipe_version_id=p_version AND field.parameter_id=source.id
+    LEFT JOIN measurement_unit unit ON unit.id=s.mass_unit_id
+    LEFT JOIN quantity_kind kind ON kind.id=unit.quantity_kind_id
+    LEFT JOIN quantity_dimension dim ON dim.id=kind.dimension_id
+    WHERE target.execution_level IS DISTINCT FROM 'lot'
+       OR (s.basis='batch_count' AND NOT EXISTS (SELECT 1 FROM recipe_lot_rule WHERE recipe_version_id=p_version))
+       OR (s.basis='measured_mass' AND (
+            source_phase.positions IS NULL OR source_phase.positions>=target.positions
+            OR source_phase.required IS DISTINCT FROM true OR source.required IS DISTINCT FROM true
+            OR source.measurement_unit_id IS DISTINCT FROM s.mass_unit_id
+            OR source.unit IS DISTINCT FROM unit.symbol OR field.veld_eenheid IS DISTINCT FROM unit.symbol
+            OR field.veld_processtap_id IS DISTINCT FROM source_phase.processtap_id
+            OR kind.value_semantics IS DISTINCT FROM 'ratio'
+            OR ROW(dim.length_exp,dim.mass_exp,dim.time_exp,dim.current_exp,dim.temperature_exp,dim.amount_exp,dim.luminous_exp)
+                IS DISTINCT FROM ROW(0,1,0,0,0,0,0)
+            OR source_phase.execution_level IS DISTINCT FROM
+                CASE s.aggregation WHEN 'sum_participating_batches' THEN 'batch' ELSE 'lot' END
+       ))
+$$;
+
+-- 0254 (D151, #159): dezelfde lotstap meer dan eens in één recept (bijvoorbeeld PS17 vóór en na een tussenstap).
+-- Bij een lot met lotcontract volgt de uitvoering de lottoepassingen in receptvolgorde in plaats van de processtappen.
+-- Wie een lotstap start, krijgt automatisch de eerstvolgende openstaande toepassing; een herbewerking gaat naar de
+-- laatst doorlopen toepassing van die stap. Een registratie draagt haar toepassing (procedural_element_id) en haar
+-- poging telt per toepassing. Na een herbewerking moeten de latere toepassingen opnieuw. Een lot is gereed als de
+-- laatste toepassing is afgerond (en vrijgegeven). Oude lots zonder contract werken zoals voorheen.
+SET search_path = fabriek, public;
+
+-- Voortgang per lottoepassing, in receptvolgorde.
+CREATE FUNCTION lot_contract_progress(p_lot uuid)
+RETURNS TABLE(application_id uuid,"position" integer,step_id uuid,occurrence_id uuid,repeat_no integer,repeat_count integer,
+    last_registration_id uuid,attempt_no integer,state text,completed_at timestamptz)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE app record; r stapregistratie%ROWTYPE; previous_done timestamptz:=NULL; chain boolean:=true; att integer;
+BEGIN
+    FOR app IN SELECT a.id,a.position,(a.application->>'step_id')::uuid AS step,a.recipe_occurrence_id,
+            row_number() OVER (PARTITION BY a.application->>'step_id' ORDER BY a.position)::integer AS rn,
+            count(*) OVER (PARTITION BY a.application->>'step_id')::integer AS rc
+          FROM lot_contract_application a WHERE a.lot_id=p_lot ORDER BY a.position LOOP
+        r:=NULL; att:=NULL;
+        SELECT s.*,x.attempt_no INTO r FROM lot_contract_attempt x JOIN stapregistratie s ON s.id=x.registration_id
+         WHERE x.application_id=app.id ORDER BY x.attempt_no DESC LIMIT 1;
+        SELECT x.attempt_no INTO att FROM lot_contract_attempt x WHERE x.registration_id=r.id;
+        application_id:=app.id; "position":=app.position; step_id:=app.step; occurrence_id:=app.recipe_occurrence_id;
+        repeat_no:=app.rn; repeat_count:=app.rc; last_registration_id:=r.id; attempt_no:=att; completed_at:=NULL;
+        IF r.id IS NULL OR r.status='afgebroken' THEN state:='todo';
+        ELSIF r.status='open' THEN state:='open';
+        ELSIF EXISTS (SELECT 1 FROM keuring k WHERE k.stapregistratie_id=r.id AND k.status<>'vrijgegeven') THEN state:='quality';
+        ELSIF chain AND (previous_done IS NULL OR r.gestart_op>=previous_done) THEN state:='done'; completed_at:=r.afgerond_op;
+        ELSE state:='todo';
+        END IF;
+        -- Een latere toepassing telt pas als gedaan als ze na de vorige is gestart (herbewerking maakt latere ongeldig).
+        IF state='done' THEN previous_done:=r.afgerond_op; ELSE chain:=false; END IF;
+        RETURN NEXT;
+    END LOOP;
+END $$;
+COMMENT ON FUNCTION lot_contract_progress(uuid) IS
+'D151: progress per frozen lot application in recipe order (todo, open, quality, done); a later application is only done when started after the previous one completed.';
+
+-- Is deze registratie de laatste stap van het lot?
+CREATE FUNCTION lot_registration_is_last(p_reg uuid) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    SELECT CASE WHEN EXISTS (SELECT 1 FROM lot_contract_attempt x WHERE x.registration_id=p_reg)
+        THEN (SELECT a.position=(SELECT max(o.position) FROM lot_contract_application o WHERE o.lot_id=a.lot_id)
+                FROM lot_contract_attempt x JOIN lot_contract_application a ON a.id=x.application_id WHERE x.registration_id=p_reg)
+        ELSE (SELECT r.processtap_id=lot_execution_last(r.lot_id) FROM stapregistratie r WHERE r.id=p_reg) END
+$$;
+REVOKE ALL ON FUNCTION lot_contract_progress(uuid),lot_registration_is_last(uuid) FROM PUBLIC;
+
+-- Een lotregistratie mag haar lottoepassing dragen (zonder Control Recipe-stap).
+ALTER TABLE stapregistratie DROP CONSTRAINT stapreg_batchtoepassing;
+ALTER TABLE stapregistratie ADD CONSTRAINT stapreg_batchtoepassing CHECK (
+    (control_recipe_step_id IS NULL AND procedural_element_id IS NULL)
+    OR (control_recipe_step_id IS NOT NULL AND procedural_element_id IS NOT NULL AND batch_id IS NOT NULL AND lot_id IS NULL)
+    OR (control_recipe_step_id IS NULL AND procedural_element_id IS NOT NULL AND lot_id IS NOT NULL AND batch_id IS NULL));
+
+-- Lotregistraties met een toepassing tellen hun poging per toepassing.
+DROP INDEX stapreg_uniek_lot;
+CREATE UNIQUE INDEX stapreg_uniek_lot ON stapregistratie(processtap_id,lot_id,poging)
+    WHERE lot_id IS NOT NULL AND procedural_element_id IS NULL;
+CREATE UNIQUE INDEX stapregistratie_lot_application_attempt_key ON stapregistratie(lot_id,procedural_element_id,poging)
+    WHERE lot_id IS NOT NULL AND procedural_element_id IS NOT NULL;
+
+-- D151: een lot met lotcontract mag dezelfde stap meer dan eens in zijn route hebben.
+CREATE OR REPLACE FUNCTION lot_execution_route(lot_id uuid)
+RETURNS TABLE(processtap_id uuid, plek integer)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    WITH frozen AS (
+        SELECT s.id, item.position::integer
+          FROM lot_control_recipe x
+          CROSS JOIN LATERAL jsonb_array_elements_text(x.lot_route) WITH ORDINALITY AS item(code,position)
+          LEFT JOIN processtap s ON s.code=item.code
+         WHERE x.lot_id=lot_execution_route.lot_id
+    )
+    -- D151: de bevroren route van een lot met lotcontract (geactiveerd work request) mag dezelfde stap meer dan
+    -- eens bevatten (herhaalde lotfase); een onbekende stap of een dubbele stap in een ander lot blijft onuitvoerbaar.
+    SELECT f.id,f.position FROM frozen f
+     WHERE (SELECT count(*)=count(id) FROM frozen)
+       AND ((SELECT count(*)=count(DISTINCT id) FROM frozen)
+            OR EXISTS (SELECT 1 FROM lot_control_recipe x JOIN work_request_lot_activation a ON a.work_request_id=x.work_request_id
+                        WHERE x.lot_id=lot_execution_route.lot_id))
+    UNION ALL
+    SELECT r.processtap_id,r.plek
+      FROM lot l CROSS JOIN LATERAL route(lot_product(l.id)) r
+      JOIN processtap s ON s.id=r.processtap_id AND s.niveau='lot'
+     WHERE l.id=lot_execution_route.lot_id AND NOT EXISTS (
+         SELECT 1 FROM lot_control_recipe x WHERE x.lot_id=l.id
+     )
+$$;
+
+-- D151: een stap mag meer dan eens in het lotcontract staan; de toepassing volgt uit de voortgang.
+-- Een lot met bevroren lotcontract mag alleen stappen uit dat contract uitvoeren. Iedere nieuwe
+-- registratie krijgt na het invoegen haar exacte toepassing en poging (zie lot_contract_attempt_capture).
+-- Metingen, materialen en keuringen horen bij zo'n registratie. Herbewerkingsbesluiten zijn toegestaan.
+CREATE OR REPLACE FUNCTION lot_contract_block_legacy_execution() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE registration uuid; target_lot uuid;
+BEGIN
+    IF TG_ARGV[0]='lot' THEN
+        IF TG_TABLE_NAME='herbewerking' THEN RETURN NEW; END IF;
+        IF NOT EXISTS (SELECT 1 FROM lot_contract_snapshot s WHERE s.lot_id=NEW.lot_id)
+           AND (TG_OP='INSERT' OR NOT EXISTS (SELECT 1 FROM lot_contract_snapshot s WHERE s.lot_id=OLD.lot_id)) THEN
+            RETURN NEW;
+        END IF;
+        IF TG_OP='UPDATE' THEN
+            IF NEW.lot_id IS DISTINCT FROM OLD.lot_id OR NEW.processtap_id IS DISTINCT FROM OLD.processtap_id
+               OR NEW.poging IS DISTINCT FROM OLD.poging
+               OR NOT EXISTS (SELECT 1 FROM lot_contract_attempt WHERE registration_id=NEW.id) THEN
+                RAISE EXCEPTION 'Bevroren lot vereist toepassingsgebonden uitvoering' USING ERRCODE='55000';
+            END IF;
+            RETURN NEW;
+        END IF;
+        IF NEW.batch_id IS NOT NULL OR NOT EXISTS (SELECT 1 FROM lot_contract_application a
+               WHERE a.lot_id=NEW.lot_id AND a.application->>'step_id'=NEW.processtap_id::text) THEN
+            RAISE EXCEPTION 'Stap % hoort niet bij het bevroren lotcontract',
+                (SELECT code FROM processtap WHERE id=NEW.processtap_id) USING ERRCODE='55000';
+        END IF;
+        RETURN NEW;
+    END IF;
+    registration:=NEW.stapregistratie_id;
+    SELECT r.lot_id INTO target_lot FROM stapregistratie r WHERE r.id=registration;
+    IF EXISTS (SELECT 1 FROM lot_contract_snapshot s WHERE s.lot_id=target_lot)
+       AND NOT EXISTS (SELECT 1 FROM lot_contract_attempt WHERE registration_id=registration) THEN
+        RAISE EXCEPTION 'Bevroren lot vereist toepassingsgebonden uitvoering' USING ERRCODE='55000';
+    END IF;
+    RETURN NEW;
+END $$;
+
+-- D151: lot met lotcontract volgt zijn toepassingen (ook een herhaalde stap).
+-- fabriek.controleer_stapregistratie()
+CREATE OR REPLACE FUNCTION fabriek.controleer_stapregistratie()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'pg_catalog', 'fabriek', 'public', 'pg_temp'
+AS $function$
+DECLARE
+    v_stap        processtap%ROWTYPE;
+    v_vorige      processtap%ROWTYPE;
+    v_status      text;
+    v_vorige_reg  stapregistratie%ROWTYPE;
+    v_deze_laatst stapregistratie%ROWTYPE;
+    v_max_poging  int;
+    v_product     uuid;
+    v_vorige_id   uuid;
+    v_opdracht    herbewerking%ROWTYPE;
+    v_next_attempt integer;
+    v_revision uuid;
+    v_repeated boolean := false;
+    v_previous_snapshot uuid;
+    v_own_open boolean;
+    v_app record;
+BEGIN
+    SELECT * INTO v_stap FROM processtap WHERE id = NEW.processtap_id;
+    IF NOT v_stap.actief THEN
+        RAISE EXCEPTION 'Stap % is inactief', v_stap.code;
+    END IF;
+
+    -- Niveau moet kloppen.
+    IF v_stap.niveau = 'batch' AND NEW.batch_id IS NULL THEN
+        RAISE EXCEPTION 'Stap % wordt per batch geregistreerd', v_stap.code;
+    END IF;
+    IF v_stap.niveau = 'lot' AND NEW.lot_id IS NULL THEN
+        RAISE EXCEPTION 'Stap % wordt per lot geregistreerd', v_stap.code;
+    END IF;
+
+    -- Route: de stap moet bij het product van de batch of het lot horen (D55).
+    v_product := CASE WHEN NEW.batch_id IS NOT NULL THEN (SELECT product_id FROM batch WHERE id = NEW.batch_id)
+                      ELSE lot_product(NEW.lot_id) END;
+    IF NOT (CASE WHEN NEW.batch_id IS NOT NULL THEN batch_in_route(NEW.batch_id, v_stap.id) ELSE EXISTS (SELECT 1 FROM lot_execution_route(NEW.lot_id) r WHERE r.processtap_id=v_stap.id) END) THEN
+        RAISE EXCEPTION 'Stap % hoort niet bij de route van product %', v_stap.code, (SELECT code FROM product WHERE id = v_product);
+    END IF;
+    NEW.product_id := v_product;   -- vastgelegd voor grenzen en analyses per product (sinds 0019)
+    -- D101: actuele MES-grant en volledige productscope, geen legacy-rol.
+    IF v_stap.soort = 'keuring' AND NOT EXISTS (
+        SELECT 1 FROM operator o WHERE o.id=NEW.operator_id AND o.actief
+          AND authorization_permits(o.gebruiker_id,'inspection.start',NULL,v_product,NULL)
+          AND (NEW.lot_id IS NULL OR NOT EXISTS (
+              SELECT 1 FROM batch b WHERE b.lot_id=NEW.lot_id
+                AND NOT authorization_permits(o.gebruiker_id,'inspection.start',NULL,b.product_id,NULL)))
+    ) THEN
+        RAISE EXCEPTION 'Stap % is een keuring; actuele MES-keuringsbevoegdheid vereist', v_stap.code USING ERRCODE='42501';
+    END IF;
+
+    -- Batchstatus.
+    IF NEW.batch_id IS NOT NULL THEN
+        SELECT status INTO v_status FROM batch WHERE id = NEW.batch_id;
+        IF v_status <> 'in_productie' THEN
+            RAISE EXCEPTION 'Batch heeft status % en kan niet verder', v_status;
+        END IF;
+    END IF;
+
+    -- De lot-stap wordt alleen via maak_lot() aangemaakt (poging 1).
+    IF v_stap.is_lot_stap AND NEW.poging = 1 AND current_setting('fabriek.maak_lot', true) IS DISTINCT FROM 'aan' THEN
+        RAISE EXCEPTION 'Gebruik maak_lot() om een lot samen te stellen';
+    END IF;
+
+    -- D151: een lot met lotcontract volgt zijn toepassingen in receptvolgorde; de vormingsregistratie zelf
+    -- (vóór het contract bestaat) volgt de bestaande weg.
+    IF NEW.lot_id IS NOT NULL AND NEW.batch_id IS NULL
+       AND EXISTS (SELECT 1 FROM lot_contract_progress(NEW.lot_id)) THEN
+        SELECT * INTO v_opdracht FROM herbewerking WHERE status='open' AND lot_id=NEW.lot_id;
+        IF FOUND OR NEW.herbewerking_start THEN
+            IF v_opdracht.id IS NOT NULL AND v_opdracht.processtap_id<>NEW.processtap_id THEN
+                RAISE EXCEPTION 'Er staat een herbewerking open: eerst terug naar stap %',
+                    (SELECT code FROM processtap WHERE id=v_opdracht.processtap_id);
+            END IF;
+            IF EXISTS (SELECT 1 FROM stapregistratie WHERE lot_id=NEW.lot_id AND status='open') THEN
+                RAISE EXCEPTION 'Lot heeft nog een open stap; rond die eerst af';
+            END IF;
+            -- Herbewerking van de laatst doorlopen toepassing van deze stap.
+            SELECT * INTO v_app FROM lot_contract_progress(NEW.lot_id) p
+             WHERE p.step_id=NEW.processtap_id AND p.last_registration_id IS NOT NULL ORDER BY p.position DESC LIMIT 1;
+            IF NOT FOUND THEN
+                RAISE EXCEPTION 'Stap % is voor dit lot nog niet doorlopen; geen herbewerking mogelijk', v_stap.code;
+            END IF;
+            IF NOT NEW.herbewerking_start THEN
+                NEW.herbewerking_start:=true;
+                NEW.reden:=v_opdracht.reden;
+            END IF;
+        ELSE
+            IF EXISTS (SELECT 1 FROM keuring k JOIN stapregistratie x ON x.id=k.stapregistratie_id
+                        WHERE k.status='open' AND x.lot_id=NEW.lot_id) THEN
+                RAISE EXCEPTION 'Wacht op Kwaliteit: eerst de keuring van stap %',
+                    (SELECT s.code FROM keuring k JOIN stapregistratie x ON x.id=k.stapregistratie_id JOIN processtap s ON s.id=x.processtap_id
+                      WHERE k.status='open' AND x.lot_id=NEW.lot_id LIMIT 1);
+            END IF;
+            SELECT * INTO v_app FROM lot_contract_progress(NEW.lot_id) p WHERE p.state<>'done' ORDER BY p.position LIMIT 1;
+            IF NOT FOUND THEN
+                RAISE EXCEPTION 'Stap % is al doorlopen; herhalen kan alleen via herbewerking', v_stap.code;
+            ELSIF v_app.state='open' THEN
+                RAISE EXCEPTION 'Stap % staat nog open. Open hem bij Bezig om hem af te maken.',
+                    (SELECT code FROM processtap WHERE id=v_app.step_id);
+            ELSIF v_app.state='quality' THEN
+                RAISE EXCEPTION 'Stap % wacht op Kwaliteit', (SELECT code FROM processtap WHERE id=v_app.step_id);
+            ELSIF v_app.step_id<>NEW.processtap_id THEN
+                IF EXISTS (SELECT 1 FROM lot_contract_progress(NEW.lot_id) p WHERE p.step_id=NEW.processtap_id AND p.position<v_app.position) THEN
+                    RAISE EXCEPTION 'Stap % is al doorlopen; nu eerst stap %', v_stap.code, (SELECT code FROM processtap WHERE id=v_app.step_id);
+                END IF;
+                RAISE EXCEPTION 'Stap % moet eerst afgerond zijn', (SELECT code FROM processtap WHERE id=v_app.step_id);
+            END IF;
+        END IF;
+        NEW.procedural_element_id:=v_app.occurrence_id;
+        NEW.poging:=coalesce(v_app.attempt_no,0)+1;
+        RETURN NEW;
+    END IF;
+
+    -- Expliciete pogingen volgen de toepassing en het exacte historische bewijs.
+    IF NEW.control_recipe_step_id IS NOT NULL THEN
+        SELECT s.revision_id INTO STRICT v_revision FROM control_recipe_step s WHERE s.id=NEW.control_recipe_step_id;
+        v_repeated:=control_recipe_repeats_step(v_revision);
+        SELECT a.next_attempt INTO v_next_attempt FROM control_recipe_occurrence_attempts(NEW.control_recipe_step_id) a;
+        IF v_next_attempt IS NULL THEN
+            RAISE EXCEPTION 'Poginghistorie van deze toepassing is niet eenduidig' USING ERRCODE='55000';
+        END IF;
+        v_max_poging:=nullif(v_next_attempt-1,0);
+    ELSIF NEW.batch_id IS NOT NULL THEN
+        SELECT max(poging) INTO v_max_poging FROM stapregistratie
+         WHERE processtap_id = NEW.processtap_id AND batch_id = NEW.batch_id;
+    ELSE
+        SELECT max(poging) INTO v_max_poging FROM stapregistratie
+         WHERE processtap_id = NEW.processtap_id AND lot_id = NEW.lot_id;
+    END IF;
+    IF NEW.poging <> coalesce(v_max_poging, 0) + 1 THEN
+        RAISE EXCEPTION 'Poging moet % zijn', coalesce(v_max_poging, 0) + 1;
+    END IF;
+
+    -- Een herbewerking die nog niet gestart is (sinds 0021): de batch of het lot kan alleen die stap
+    -- starten, en die start is dan de herbewerking (ook vanaf een ouder invoerscherm).
+    SELECT * INTO v_opdracht FROM herbewerking
+     WHERE status = 'open' AND (batch_id = NEW.batch_id OR lot_id = NEW.lot_id);
+    IF FOUND THEN
+        IF (v_repeated OR EXISTS (SELECT 1 FROM rework_order_application x WHERE x.order_id=v_opdracht.id))
+           AND NOT EXISTS (
+               SELECT 1 FROM rework_order_application x
+               JOIN control_recipe_occurrence_progress(NEW.batch_id,v_revision) p ON p.snapshot_id=x.requested_snapshot_id
+               WHERE x.order_id=v_opdracht.id AND p.snapshot_id=NEW.control_recipe_step_id
+                 AND p.last_registration_id=x.source_registration_id AND p.state='done'
+           ) THEN
+            RAISE EXCEPTION 'Herbewerkingsopdracht past niet bij de huidige batchtoepassing en poging' USING ERRCODE='55000';
+        END IF;
+        IF v_opdracht.processtap_id <> NEW.processtap_id THEN
+            RAISE EXCEPTION 'Er staat een herbewerking open: eerst terug naar stap %',
+                (SELECT code FROM processtap WHERE id = v_opdracht.processtap_id);
+        END IF;
+        IF NOT NEW.herbewerking_start THEN
+            NEW.herbewerking_start := true;
+            NEW.reden := v_opdracht.reden;
+        END IF;
+    END IF;
+
+    IF v_repeated AND (
+        (NEW.herbewerking_start AND NOT EXISTS (
+            SELECT 1 FROM herbewerking h JOIN rework_order_application x ON x.order_id=h.id
+             WHERE h.batch_id=NEW.batch_id AND h.status='open' AND x.requested_snapshot_id=NEW.control_recipe_step_id
+        )) OR
+        (NOT NEW.herbewerking_start AND NEW.poging>1 AND NOT EXISTS (
+            SELECT 1 FROM control_recipe_occurrence_progress(NEW.batch_id,v_revision) p
+             WHERE p.snapshot_id=NEW.control_recipe_step_id AND p.state='rework_invalidated'
+        ))
+    ) THEN
+        RAISE EXCEPTION 'Herbewerking van herhaalde staptoepassingen vereist een geldige toepassingsopdracht of ongeldige voortgang' USING ERRCODE='55000';
+    END IF;
+
+    -- Wacht de batch of het lot op Kwaliteit, dan kan er niets starten (sinds 0022, #64).
+    IF EXISTS (SELECT 1 FROM keuring k JOIN stapregistratie x ON x.id = k.stapregistratie_id
+                WHERE k.status = 'open' AND (x.batch_id = NEW.batch_id OR x.lot_id = NEW.lot_id)) THEN
+        RAISE EXCEPTION 'Wacht op Kwaliteit: eerst de keuring van stap %',
+            (SELECT s.code FROM keuring k JOIN stapregistratie x ON x.id = k.stapregistratie_id JOIN processtap s ON s.id = x.processtap_id
+              WHERE k.status = 'open' AND (x.batch_id = NEW.batch_id OR x.lot_id = NEW.lot_id) LIMIT 1);
+    END IF;
+
+    -- Herbewerking: een stap die al eens doorlopen is, zonder open stap (batch sinds 0021, D4).
+    IF NEW.herbewerking_start THEN
+        IF v_max_poging IS NULL THEN
+            RAISE EXCEPTION 'Stap % is voor % nog niet doorlopen; geen herbewerking mogelijk', v_stap.code,
+                CASE WHEN NEW.lot_id IS NULL THEN 'deze batch' ELSE 'dit lot' END;
+        END IF;
+        IF EXISTS (SELECT 1 FROM stapregistratie WHERE (batch_id = NEW.batch_id OR lot_id = NEW.lot_id) AND status = 'open') THEN
+            RAISE EXCEPTION '% heeft nog een open stap; rond die eerst af', CASE WHEN NEW.lot_id IS NULL THEN 'Batch' ELSE 'Lot' END;
+        END IF;
+        RETURN NEW;
+    END IF;
+
+    -- Interne herhaalde route: processtapcode identificeert de positie en open poging niet.
+    IF v_repeated THEN
+        SELECT EXISTS (SELECT 1 FROM control_recipe_registration_attempt a WHERE a.batch_id=NEW.batch_id
+                        AND a.procedural_element_id=NEW.procedural_element_id AND a.status='open') INTO v_own_open;
+        IF v_own_open THEN
+            RAISE EXCEPTION 'Deze staptoepassing staat nog open' USING ERRCODE='55000';
+        END IF;
+        SELECT p.control_recipe_step_id INTO v_previous_snapshot
+          FROM control_recipe_occurrence_route(v_revision) p
+          JOIN control_recipe_occurrence_route(v_revision) x ON x.control_recipe_step_id=NEW.control_recipe_step_id
+          JOIN control_recipe_step s ON s.id=p.control_recipe_step_id
+          JOIN processtap d ON d.id=p.processtap_id
+         WHERE p.required AND p.plek<x.plek AND (s.execution_level='batch' OR d.niveau='batch')
+         ORDER BY p.plek DESC LIMIT 1;
+        IF v_previous_snapshot IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM control_recipe_step s WHERE s.id=v_previous_snapshot AND s.execution_level='batch'
+        ) THEN
+            RAISE EXCEPTION 'Uitvoeringsniveau van vorige verplichte toepassing is niet eenduidig' USING ERRCODE='55000';
+        END IF;
+        IF v_previous_snapshot IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM control_recipe_occurrence_progress(NEW.batch_id,v_revision) p
+             WHERE p.snapshot_id=v_previous_snapshot AND p.state='done'
+        ) THEN
+            RAISE EXCEPTION 'Vorige verplichte batchtoepassing moet eerst afgerond en vrijgegeven zijn' USING ERRCODE='55000';
+        END IF;
+        RETURN NEW;
+    END IF;
+
+    -- Niets openzetten als dezelfde stap nog open staat.
+    IF EXISTS (SELECT 1 FROM stapregistratie
+                WHERE processtap_id = NEW.processtap_id
+                  AND (batch_id = NEW.batch_id OR lot_id = NEW.lot_id) AND status = 'open') THEN
+        -- Met wie startte, waar en wanneer (sinds 0023, #55): meestal startte een andere pc hem, of een pc die
+        -- offline was en zijn wachtrij later stuurde. Wie hem afmaakt, opent hem bij Bezig.
+        RAISE EXCEPTION 'Stap % staat nog open: gestart door %. Open hem bij Bezig om hem af te maken.', v_stap.code,
+            (SELECT format('%s op %s om %s', o.naam, p.naam, to_char(r.gestart_op, 'DD-MM-YYYY HH24:MI'))
+               FROM stapregistratie r JOIN operator o ON o.id = r.operator_id JOIN pc p ON p.id = r.pc_id
+              WHERE r.processtap_id = NEW.processtap_id AND (r.batch_id = NEW.batch_id OR r.lot_id = NEW.lot_id)
+                AND r.status = 'open'
+              LIMIT 1);
+    END IF;
+
+    -- Volgorde: de vorige stap van hetzelfde niveau in de route moet afgerond
+    -- zijn, en nieuwer zijn dan de laatste registratie van deze stap
+    -- (zo moet een lot na herbewerking alle volgende stappen opnieuw doen).
+    v_vorige_id := CASE WHEN NEW.batch_id IS NOT NULL THEN batch_route_vorige(NEW.batch_id, v_stap.id) ELSE lot_execution_previous(NEW.lot_id, v_stap.id) END;
+
+    -- Batch (sinds 0021): de vorige stap gedaan en deze nog niet, met herbewerkingen meegerekend.
+    IF NEW.batch_id IS NOT NULL THEN
+        IF v_vorige_id IS NOT NULL AND NOT batch_stap_gedaan(NEW.batch_id, v_vorige_id) THEN
+            IF EXISTS (SELECT 1 FROM keuring k JOIN stapregistratie x ON x.id = k.stapregistratie_id
+                        WHERE x.batch_id = NEW.batch_id AND x.processtap_id = v_vorige_id AND k.status = 'open') THEN
+                RAISE EXCEPTION 'Stap % wacht op Kwaliteit', (SELECT code FROM processtap WHERE id = v_vorige_id);
+            END IF;
+            RAISE EXCEPTION 'Stap % moet eerst afgerond zijn', (SELECT code FROM processtap WHERE id = v_vorige_id);
+        END IF;
+        IF batch_stap_gedaan(NEW.batch_id, v_stap.id) THEN
+            RAISE EXCEPTION 'Stap % is al doorlopen; herhalen kan alleen via herbewerking', v_stap.code;
+        END IF;
+        RETURN NEW;
+    END IF;
+
+    IF v_vorige_id IS NOT NULL THEN
+        SELECT * INTO v_vorige FROM processtap WHERE id = v_vorige_id;
+        SELECT * INTO v_vorige_reg FROM stapregistratie
+         WHERE processtap_id = v_vorige.id
+           AND (batch_id = NEW.batch_id OR lot_id = NEW.lot_id)
+         ORDER BY poging DESC LIMIT 1;
+        IF NOT FOUND OR v_vorige_reg.status <> 'afgerond' THEN
+            RAISE EXCEPTION 'Stap % moet eerst afgerond zijn', v_vorige.code;
+        END IF;
+        -- Meet Kwaliteit in de vorige stap, dan eerst de vrijgave (sinds 0022).
+        IF EXISTS (SELECT 1 FROM keuring k WHERE k.stapregistratie_id = v_vorige_reg.id AND k.status <> 'vrijgegeven') THEN
+            RAISE EXCEPTION 'Stap % wacht op Kwaliteit', v_vorige.code;
+        END IF;
+
+        SELECT * INTO v_deze_laatst FROM stapregistratie
+         WHERE processtap_id = NEW.processtap_id
+           AND (batch_id = NEW.batch_id OR lot_id = NEW.lot_id)
+         ORDER BY poging DESC LIMIT 1;
+        IF FOUND AND v_vorige_reg.afgerond_op <= v_deze_laatst.gestart_op THEN
+            RAISE EXCEPTION 'Stap % is al doorlopen; herhalen kan alleen via herbewerking', v_stap.code;
+        END IF;
+    ELSIF v_max_poging IS NOT NULL THEN
+        -- Eerste stap van dit niveau: herhalen kan alleen via herbewerking.
+        RAISE EXCEPTION 'Stap % is al doorlopen; herhalen kan alleen via herbewerking', v_stap.code;
+    END IF;
+
+    RETURN NEW;
+END $function$;
+
+ALTER FUNCTION controleer_stapregistratie() SET search_path=pg_catalog,fabriek,public,pg_temp;
+
+-- D151: de poging hoort bij de toepassing die de controle heeft gekozen.
+-- Na het invoegen: exacte toepassing en poging vastleggen voor een registratie van een contractlot.
+-- De vormingsregistratie legt de vorming zelf vast (het contract bestaat dan nog niet).
+CREATE OR REPLACE FUNCTION lot_contract_attempt_capture() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE target uuid;
+BEGIN
+    IF NEW.lot_id IS NULL OR NEW.batch_id IS NOT NULL
+       OR NOT EXISTS (SELECT 1 FROM lot_contract_snapshot s WHERE s.lot_id=NEW.lot_id)
+       OR EXISTS (SELECT 1 FROM lot_contract_attempt WHERE registration_id=NEW.id) THEN
+        RETURN NULL;
+    END IF;
+    IF NEW.procedural_element_id IS NOT NULL THEN
+        SELECT a.id INTO STRICT target FROM lot_contract_application a
+         WHERE a.lot_id=NEW.lot_id AND a.recipe_occurrence_id=NEW.procedural_element_id
+           AND a.application->>'step_id'=NEW.processtap_id::text;
+    ELSE
+        SELECT a.id INTO STRICT target FROM lot_contract_application a
+         WHERE a.lot_id=NEW.lot_id AND a.application->>'step_id'=NEW.processtap_id::text;
+    END IF;
+    INSERT INTO lot_contract_attempt(registration_id,application_id,attempt_no) VALUES (NEW.id,target,NEW.poging);
+    RETURN NULL;
+END $$;
+
+-- fabriek.werk_lotstatus_bij()
+CREATE OR REPLACE FUNCTION fabriek.werk_lotstatus_bij()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
+DECLARE
+    v_laatste uuid;
+BEGIN
+    IF NEW.lot_id IS NULL THEN RETURN NEW; END IF;
+    IF TG_OP = 'INSERT' AND NEW.herbewerking_start THEN
+        UPDATE lot SET status = 'in_productie' WHERE id = NEW.lot_id AND status = 'gereed';
+    ELSIF TG_OP = 'UPDATE' AND NEW.status = 'afgerond' AND OLD.status = 'open' THEN
+        -- D151: de laatste toepassing (bij een lot met contract), anders de laatste stap van de route.
+        -- Meet Kwaliteit in die stap, dan pas gereed na de vrijgave (beslis_keuring, sinds 0022).
+        IF lot_registration_is_last(NEW.id) AND NOT stap_meet_kwaliteit(NEW.processtap_id) THEN
+            UPDATE lot SET status = 'gereed' WHERE id = NEW.lot_id;
+        END IF;
+    END IF;
+    RETURN NEW;
+END $function$;
+
+ALTER FUNCTION werk_lotstatus_bij() SET search_path=pg_catalog,fabriek,pg_temp;
+
+-- D151: gereed na de laatste toepassing.
+-- fabriek.beslis_keuring(uuid,text,text,uuid,text)
+CREATE OR REPLACE FUNCTION fabriek.beslis_keuring(p_keuring uuid, p_besluit text, p_reden text, p_door uuid, p_stapcode text DEFAULT NULL::text)
+ RETURNS void
+ LANGUAGE plpgsql
+ SET search_path TO 'pg_catalog', 'fabriek', 'public', 'pg_temp'
+AS $function$
+DECLARE
+    v_k        keuring%ROWTYPE;
+    v_reg      stapregistratie%ROWTYPE;
+    v_stap     processtap%ROWTYPE;
+    v_nummer   text;
+    v_status   text;
+    v_mist     text;
+    v_h        uuid;
+BEGIN
+    IF p_besluit NOT IN ('vrijgegeven', 'herbewerken', 'afgekeurd') THEN
+        RAISE EXCEPTION 'Onbekend besluit %', p_besluit;
+    END IF;
+    SELECT * INTO v_k FROM keuring WHERE id = p_keuring FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Keuring bestaat niet'; END IF;
+    SELECT * INTO v_reg FROM stapregistratie WHERE id = v_k.stapregistratie_id;
+    IF NOT authorization_permits(p_door,'inspection.decide',NULL,v_reg.product_id,NULL)
+       OR (v_reg.lot_id IS NOT NULL AND EXISTS (
+          SELECT 1 FROM batch b WHERE b.lot_id=v_reg.lot_id
+            AND NOT authorization_permits(p_door,'inspection.decide',NULL,b.product_id,NULL))) THEN
+        RAISE EXCEPTION 'Geen actuele MES-keuringsbeslisbevoegdheid' USING ERRCODE='42501';
+    END IF;
+    IF v_k.status = p_besluit THEN RETURN; END IF;
+    IF v_k.status <> 'open' THEN RAISE EXCEPTION 'Over deze stap is al beslist'; END IF;
+    SELECT * INTO v_stap FROM processtap WHERE id = v_reg.processtap_id;
+    v_nummer := coalesce((SELECT batchnummer FROM batch WHERE id = v_reg.batch_id), (SELECT lotnummer FROM lot WHERE id = v_reg.lot_id));
+    IF p_besluit <> 'vrijgegeven' AND length(trim(coalesce(p_reden, ''))) = 0 THEN
+        RAISE EXCEPTION 'Geef de reden';
+    END IF;
+
+    IF p_besluit = 'vrijgegeven' THEN
+        SELECT string_agg(v.code, ', ' ORDER BY v.volgnummer) INTO v_mist
+          FROM veld v WHERE v.processtap_id = v_reg.processtap_id AND v.actief AND v.verplicht AND v.gemeten_door = 'kwaliteit'
+           AND NOT EXISTS (SELECT 1 FROM waarde w WHERE w.stapregistratie_id = v_reg.id AND w.veld_id = v.id);
+        IF v_mist IS NOT NULL THEN
+            RAISE EXCEPTION 'Nog niet gemeten: %', v_mist;
+        END IF;
+        UPDATE keuring SET status = 'vrijgegeven', besloten_door = p_door, besloten_op = now(), reden = nullif(trim(coalesce(p_reden, '')), '')
+         WHERE id = v_k.id;
+        -- De laatste lotstap: nu is het lot gereed.
+        IF v_reg.lot_id IS NOT NULL AND lot_registration_is_last(v_reg.id) THEN
+            UPDATE lot SET status = 'gereed' WHERE id = v_reg.lot_id AND status = 'in_productie';
+        END IF;
+    ELSIF p_besluit = 'herbewerken' THEN
+        v_h := maak_herbewerking(v_nummer, coalesce(p_stapcode, v_stap.code), p_reden, p_door);
+        UPDATE keuring SET status = 'herbewerken', besloten_door = p_door, besloten_op = now(), reden = trim(p_reden), herbewerking_id = v_h
+         WHERE id = v_k.id;
+    ELSIF v_reg.batch_id IS NOT NULL THEN
+        SELECT status INTO v_status FROM batch WHERE id = v_reg.batch_id;
+        IF v_status = 'in_productie' THEN
+            INSERT INTO batch_besluit (batch_id, besluit, reden, besloten_door)
+            VALUES (v_reg.batch_id, 'in_beoordeling', 'Keuring ' || v_stap.code || ': ' || trim(p_reden), p_door);
+        END IF;
+        -- Het keurresultaat NOK zet ook deze keuring op afgekeurd (verwerk_batch_besluit).
+        INSERT INTO batch_besluit (batch_id, besluit, reden, besloten_door) VALUES (v_reg.batch_id, 'afgekeurd', trim(p_reden), p_door);
+        UPDATE keuring SET status = 'afgekeurd', besloten_door = p_door, besloten_op = now(), reden = trim(p_reden)
+         WHERE id = v_k.id AND status = 'open';
+    ELSE
+        UPDATE lot SET status = 'geblokkeerd' WHERE id = v_reg.lot_id;
+        UPDATE keuring SET status = 'afgekeurd', besloten_door = p_door, besloten_op = now(), reden = trim(p_reden) WHERE id = v_k.id;
+        INSERT INTO melding (soort, ernst, tekst, lotnummer, voor_rollen, bron_id)
+        VALUES ('afgekeurd', 'kritiek',
+                format('Lot %s afgekeurd bij %s door %s: %s', v_nummer, v_stap.code, (SELECT gebruikersnaam FROM gebruiker WHERE id = p_door), trim(p_reden)),
+                v_nummer, ARRAY['ploegleider','planner','productiemanager','kwaliteit'], v_k.id);
+    END IF;
+END $function$;
+
+-- D151: werkvoorraad volgt bij een lot met contract de toepassingen.
+-- fabriek.werkvoorraad(text)
+CREATE OR REPLACE FUNCTION fabriek.werkvoorraad(p_stapcode text)
+ RETURNS TABLE(soort text, nummer text, sinds timestamp with time zone)
+ LANGUAGE plpgsql
+ STABLE
+ SET search_path TO 'pg_catalog', 'fabriek', 'public', 'pg_temp'
+AS $function$
+DECLARE
+    v_stap    processtap%ROWTYPE;
+BEGIN
+    SELECT * INTO v_stap FROM processtap WHERE code = p_stapcode AND actief;
+    IF NOT FOUND THEN RETURN; END IF;
+
+    -- De vorige stap hangt af van de route van het product (D55).
+    IF v_stap.is_lot_stap THEN
+        -- Batches die alle batchstappen van hun route afrondden en in productie zijn.
+        RETURN QUERY
+        SELECT 'batch', b.batchnummer,
+               (SELECT max(r.afgerond_op) FROM stapregistratie r WHERE r.batch_id = b.id)
+          FROM batch b
+         WHERE b.status = 'in_productie' AND batch_klaar_voor_lot(b.id) AND NOT batch_has_control_recipe(b.id)
+         ORDER BY 3;
+    ELSIF v_stap.niveau = 'batch' THEN
+        -- Volgende stap volgens de route (met herbewerkingen meegerekend, sinds 0021), plus de batches
+        -- met een herbewerking naar deze stap die nog niet gestart is.
+        RETURN QUERY
+        SELECT x.soort, x.nummer, x.sinds FROM (
+            SELECT 'batch'::text AS soort, b.batchnummer AS nummer,
+                   coalesce((SELECT max(r.afgerond_op) FROM stapregistratie r
+                              WHERE r.batch_id = b.id AND r.processtap_id = v.vorige),
+                            CASE WHEN b.status = 'gepland' THEN greatest(b.aangemaakt_op, b.geplande_dag::timestamptz) ELSE b.aangemaakt_op END) AS sinds
+              FROM batch b
+              CROSS JOIN LATERAL (SELECT batch_route_vorige(b.id, v_stap.id) AS vorige) v
+             WHERE b.status IN ('in_productie', 'gepland')
+               AND (b.status = 'in_productie' OR (v.vorige IS NULL AND b.geplande_dag <= current_date))
+               -- 0169 (D120/D122): een batch onder werkvrijgave staat pas klaar als hij geldig is vrijgegeven.
+               AND (b.status <> 'gepland' OR work_release_startable(b.id))
+               AND batch_in_route(b.id, v_stap.id)
+               AND NOT EXISTS (SELECT 1 FROM herbewerking h WHERE h.batch_id = b.id AND h.status = 'open')
+               AND NOT EXISTS (SELECT 1 FROM keuring k JOIN stapregistratie r ON r.id = k.stapregistratie_id
+                                WHERE r.batch_id = b.id AND k.status = 'open')   -- wacht op Kwaliteit (sinds 0022)
+               AND NOT EXISTS (SELECT 1 FROM stapregistratie r WHERE r.batch_id = b.id AND r.processtap_id = v_stap.id AND r.status = 'open')
+               AND NOT batch_stap_gedaan(b.id, v_stap.id)
+               AND (v.vorige IS NULL OR batch_stap_gedaan(b.id, v.vorige))
+            UNION ALL
+            SELECT 'batch', b.batchnummer, h.aangemaakt_op
+              FROM herbewerking h JOIN batch b ON b.id = h.batch_id
+             WHERE h.status = 'open' AND h.processtap_id = v_stap.id AND b.status = 'in_productie'
+               AND NOT EXISTS (SELECT 1 FROM stapregistratie r WHERE r.batch_id = b.id AND r.status = 'open')
+        ) x
+         ORDER BY 3;
+    ELSE
+        -- Lotstap na de lot-stap: vorige stap (laatste poging) afgerond en
+        -- deze stap sindsdien nog niet gestart.
+        -- Plus lots met een herbewerking naar deze stap die nog niet gestart is (sinds 0021).
+        RETURN QUERY
+        SELECT x.soort, x.nummer, x.sinds FROM (
+            SELECT 'lot'::text AS soort, l.lotnummer AS nummer, vr.afgerond_op AS sinds
+              FROM lot l
+              CROSS JOIN LATERAL (SELECT lot_execution_previous(l.id, v_stap.id) AS vorige) v
+              JOIN LATERAL (SELECT r.* FROM stapregistratie r WHERE r.lot_id = l.id AND r.processtap_id = v.vorige
+                             ORDER BY r.poging DESC LIMIT 1) vr ON vr.status = 'afgerond'
+                     AND NOT EXISTS (SELECT 1 FROM keuring k WHERE k.stapregistratie_id = vr.id AND k.status <> 'vrijgegeven')
+              LEFT JOIN LATERAL (SELECT r.* FROM stapregistratie r WHERE r.lot_id = l.id AND r.processtap_id = v_stap.id
+                                  ORDER BY r.poging DESC LIMIT 1) dr ON true
+             WHERE l.status = 'in_productie'
+               AND NOT EXISTS (SELECT 1 FROM lot_contract_progress(l.id))
+               AND NOT EXISTS (SELECT 1 FROM herbewerking h WHERE h.lot_id = l.id AND h.status = 'open')
+               AND (dr.id IS NULL OR dr.gestart_op < vr.afgerond_op)
+            UNION ALL
+            -- D151: lot met lotcontract: de eerstvolgende openstaande toepassing.
+            SELECT 'lot', l.lotnummer, coalesce((SELECT max(p.completed_at) FROM lot_contract_progress(l.id) p WHERE p.position<n.position), l.aangemaakt_op)
+              FROM lot l
+              CROSS JOIN LATERAL (SELECT p.* FROM lot_contract_progress(l.id) p WHERE p.state<>'done' ORDER BY p.position LIMIT 1) n
+             WHERE l.status = 'in_productie' AND n.state = 'todo' AND n.step_id = v_stap.id
+               AND NOT EXISTS (SELECT 1 FROM herbewerking h WHERE h.lot_id = l.id AND h.status = 'open')
+               AND NOT EXISTS (SELECT 1 FROM keuring k JOIN stapregistratie x ON x.id = k.stapregistratie_id
+                                WHERE k.status = 'open' AND x.lot_id = l.id)
+            UNION ALL
+            SELECT 'lot', l.lotnummer, h.aangemaakt_op
+              FROM herbewerking h JOIN lot l ON l.id = h.lot_id
+             WHERE h.status = 'open' AND h.processtap_id = v_stap.id AND l.status IN ('in_productie', 'gereed')
+               AND NOT EXISTS (SELECT 1 FROM stapregistratie r WHERE r.lot_id = l.id AND r.status = 'open')
+        ) x
+         ORDER BY 3;
+    END IF;
+END $function$;
+
+-- CREATE OR REPLACE wist de functie-instellingen: veilig zoekpad van 0075 opnieuw vastzetten.
+
+ALTER FUNCTION werkvoorraad(text) SET search_path=pg_catalog,fabriek,public,pg_temp;
+
+-- D151: een lotstap mag meer dan eens in de lotprocedure voorkomen.
+CREATE OR REPLACE FUNCTION lot_procedure_structure(p_release uuid,p_revision uuid)
+RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE version_id uuid; result jsonb;
+BEGIN
+    SELECT rr.recipe_version_id INTO version_id
+      FROM recipe_release rr JOIN master_recipe_version v ON v.id=rr.recipe_version_id
+      WHERE rr.id=p_release AND v.master_recipe_id=rr.master_recipe_id;
+    IF version_id IS NULL OR (p_revision IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM control_recipe_revision r
+        WHERE r.id=p_revision AND r.recipe_release_id=p_release AND r.recipe_version_id=version_id
+    )) THEN
+        RETURN jsonb_build_object('scope','structure_only','release_id',p_release,'revision_id',p_revision,
+               'lot_steps','[]'::jsonb,'structure','[]'::jsonb,'blockers',jsonb_build_array('invalid_source'));
+    END IF;
+    WITH RECURSIVE tree AS (
+        SELECT e.id,e.kind,e.code,e.name,e.required,ARRAY[e.position] AS positions,
+               jsonb_build_array(jsonb_build_object('kind',e.kind,'code',e.code,'position',e.position,'required',e.required)) AS path
+          FROM recipe_procedural_element e WHERE e.recipe_version_id=version_id AND e.parent_id IS NULL
+        UNION ALL
+        SELECT e.id,e.kind,e.code,e.name,e.required,t.positions||e.position,
+               t.path||jsonb_build_array(jsonb_build_object('kind',e.kind,'code',e.code,'position',e.position,'required',e.required))
+          FROM recipe_procedural_element e JOIN tree t ON t.id=e.parent_id
+         WHERE e.recipe_version_id=version_id
+    ), phases AS (
+        SELECT t.id AS occurrence_id,t.code,t.required,t.positions,t.path,
+               CASE WHEN p_revision IS NULL THEN b.id ELSE s.id END AS source_step_id,
+               CASE WHEN p_revision IS NULL THEN b.processtap_id ELSE s.processtap_id END AS step_id,
+               CASE WHEN p_revision IS NULL THEN b.processtap_code ELSE s.processtap_code END AS step_code,
+               CASE WHEN p_revision IS NULL THEN b.execution_level ELSE s.execution_level END AS execution_level,
+               p_revision IS NOT NULL AND (
+                   s.id IS NULL OR
+                   (s.element_code,s.element_name,s.required,s.processtap_id,s.processtap_code,s.execution_level)
+                   IS DISTINCT FROM (t.code,t.name,t.required,b.processtap_id,b.processtap_code,b.execution_level)
+               ) AS snapshot_mismatch
+          FROM tree t LEFT JOIN recipe_step_binding b ON b.recipe_version_id=version_id AND b.procedural_element_id=t.id
+          LEFT JOIN control_recipe_step s ON s.revision_id=p_revision AND s.procedural_element_id=t.id
+         WHERE t.kind='phase'
+    ), lot_steps AS (
+        SELECT p.*,jsonb_build_object('path',p.path,'step_id',p.step_id,'step_code',p.step_code,'required',p.required) AS semantic
+          FROM phases p WHERE p.execution_level='lot'
+    ), findings AS (
+        SELECT 'incomplete_procedure_tree' AS code WHERE
+            (SELECT count(*) FROM tree)<>(SELECT count(*) FROM recipe_procedural_element e WHERE e.recipe_version_id=version_id)
+        UNION ALL SELECT 'unbound_phase' WHERE EXISTS (SELECT 1 FROM phases WHERE step_id IS NULL OR source_step_id IS NULL)
+        UNION ALL SELECT 'unknown_execution_level' WHERE EXISTS (SELECT 1 FROM phases WHERE step_id IS NOT NULL AND execution_level IS NULL)
+        UNION ALL SELECT 'snapshot_structure_mismatch' WHERE EXISTS (SELECT 1 FROM phases WHERE snapshot_mismatch)
+            OR (p_revision IS NOT NULL AND EXISTS (
+                SELECT 1 FROM control_recipe_step s WHERE s.revision_id=p_revision
+                AND NOT EXISTS (SELECT 1 FROM tree t WHERE t.id=s.procedural_element_id)
+            ))
+        UNION ALL SELECT 'repeated_step_unsupported' WHERE EXISTS (
+            SELECT 1 FROM phases WHERE step_id IS NOT NULL AND execution_level IS DISTINCT FROM 'lot' GROUP BY step_id HAVING count(*)>1
+        )
+        UNION ALL SELECT 'no_explicit_lot_phase' WHERE NOT EXISTS (SELECT 1 FROM lot_steps)
+    )
+    SELECT jsonb_build_object('scope','structure_only','release_id',p_release,'revision_id',p_revision,
+        'lot_steps',coalesce((SELECT jsonb_agg(semantic||jsonb_build_object('occurrence_id',occurrence_id,'source_step_id',source_step_id)
+                            ORDER BY positions) FROM lot_steps),'[]'::jsonb),
+        'structure',coalesce((SELECT jsonb_agg(semantic ORDER BY positions) FROM lot_steps),'[]'::jsonb),
+        'blockers',coalesce((SELECT jsonb_agg(code ORDER BY code) FROM findings),'[]'::jsonb))
+      INTO result;
+    RETURN result;
+END $$;
+
+-- D151: een herhaalde lotstap is geen herhaalde batchtoepassing; die volgt het lot.
+CREATE OR REPLACE FUNCTION control_recipe_repeats_step(p_revision uuid) RETURNS boolean
+LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    SELECT EXISTS (SELECT 1 FROM control_recipe_step WHERE revision_id=p_revision AND processtap_id IS NOT NULL
+                   AND execution_level IS DISTINCT FROM 'lot'
+                   GROUP BY processtap_id HAVING count(*)>1)
+$$;
+
+-- Vrijgaveblokkades: een uitvoerbaar materiaal vraagt een gekoppelde grondstof (D149).
+CREATE OR REPLACE FUNCTION fabriek.recipe_release_blockers(p_version uuid)
+ RETURNS TABLE(code text, record_id uuid, detail text)
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
+ SELECT 'missing_version'::text,p_version,'Onbekende receptversie'::text
+ WHERE NOT EXISTS (SELECT 1 FROM master_recipe_version WHERE id=p_version)
+ UNION ALL
+ SELECT 'missing_moc',p_version,'MOC-dossier ontbreekt'
+ WHERE NOT EXISTS (SELECT 1 FROM recipe_change_request WHERE recipe_version_id=p_version)
+ UNION ALL
+ SELECT 'missing_root',p_version,'Procedure-root ontbreekt'
+ WHERE NOT EXISTS (SELECT 1 FROM recipe_procedural_element WHERE recipe_version_id=p_version AND kind='procedure')
+ UNION ALL
+ SELECT 'empty_procedure_branch',x.id,'Procedure-element heeft geen onderliggend element'
+ FROM recipe_procedural_element x
+ WHERE x.recipe_version_id=p_version AND x.kind<>'phase'
+ AND NOT EXISTS (SELECT 1 FROM recipe_procedural_element c WHERE c.recipe_version_id=p_version AND c.parent_id=x.id)
+ UNION ALL
+ SELECT 'missing_formula',p_version,'Referentieformule ontbreekt'
+ WHERE NOT EXISTS (SELECT 1 FROM recipe_formula WHERE recipe_version_id=p_version)
+ UNION ALL
+ SELECT 'unmapped_formula_unit',f.id,'Referentie-eenheid niet expliciet gekoppeld'
+ FROM recipe_formula f WHERE f.recipe_version_id=p_version AND f.reference_unit_id IS NULL
+ UNION ALL
+ SELECT 'unmapped_material_unit',m.id,'Materiaaleenheid niet expliciet gekoppeld'
+ FROM recipe_material_requirement m JOIN material_definition_version v ON v.id=m.material_version_id
+ WHERE m.recipe_version_id=p_version AND (m.measurement_unit_id IS NULL OR v.measurement_unit_id IS DISTINCT FROM m.measurement_unit_id OR v.unit IS DISTINCT FROM m.unit)
+ UNION ALL
+ SELECT 'unmapped_parameter_unit',p.id,'Numerieke parametereenheid niet expliciet gekoppeld'
+ FROM recipe_parameter p WHERE p.recipe_version_id=p_version AND p.data_type IN ('decimal','integer')
+ AND p.measurement_unit_id IS NULL
+ UNION ALL
+ SELECT 'missing_lot_rule',p_version,'Expliciete lotnorm ontbreekt'
+ WHERE NOT EXISTS (SELECT 1 FROM recipe_lot_rule WHERE recipe_version_id=p_version)
+ UNION ALL
+ SELECT 'unverified_linear_parameter',l.id,'Lineaire schaling vereist bewezen ratio-eenheid en gehele-waardebeleid'
+ FROM recipe_parameter_limit l JOIN recipe_parameter p ON p.id=l.parameter_id
+ LEFT JOIN measurement_unit u ON u.id=p.measurement_unit_id LEFT JOIN quantity_kind k ON k.id=u.quantity_kind_id
+ WHERE l.recipe_version_id=p_version AND l.scaling='linear' AND (k.value_semantics IS DISTINCT FROM 'ratio' OR p.data_type='integer')
+ UNION ALL
+ SELECT 'unverified_linear_material',m.id,'Lineaire materiaalschaling vereist bewezen ratio-eenheid'
+ FROM recipe_material_requirement m LEFT JOIN measurement_unit u ON u.id=m.measurement_unit_id LEFT JOIN quantity_kind k ON k.id=u.quantity_kind_id
+ WHERE m.recipe_version_id=p_version AND m.scaling='linear' AND k.value_semantics IS DISTINCT FROM 'ratio'
+ UNION ALL
+ SELECT 'unverified_reference_scaling',f.id,'Referentiegrootte voor lineaire schaling vereist ratio-eenheid'
+ FROM recipe_formula f LEFT JOIN measurement_unit u ON u.id=f.reference_unit_id LEFT JOIN quantity_kind k ON k.id=u.quantity_kind_id
+ WHERE f.recipe_version_id=p_version AND k.value_semantics IS DISTINCT FROM 'ratio'
+ AND (EXISTS (SELECT 1 FROM recipe_material_requirement m WHERE m.recipe_version_id=p_version AND m.scaling='linear')
+ OR EXISTS (SELECT 1 FROM recipe_parameter_limit l WHERE l.recipe_version_id=p_version AND l.scaling='linear'))
+ UNION ALL
+ SELECT 'complex_scaling_unproven',r.id,'Schaalregel '||r.code||' niet uitvoerbaar: '||x.why
+ FROM recipe_scaling_rule r CROSS JOIN LATERAL (SELECT recipe_scaling_rule_problem(p_version,r.id) AS why) x WHERE r.recipe_version_id=p_version AND x.why IS NOT NULL
+ UNION ALL
+ SELECT 'execution_option_invalid',o.id,'Uitvoeringskeuze '||o.code||': de parameter wordt berekend met een schaalregel'
+ FROM recipe_execution_option o WHERE o.recipe_version_id=p_version AND EXISTS (SELECT 1 FROM recipe_parameter_limit l JOIN recipe_scaling_binding b ON b.parameter_limit_id=l.id
+   WHERE l.recipe_version_id=p_version AND l.parameter_id=o.parameter_id AND l.category IN ('target','operating_tolerance','process_limit'))
+ UNION ALL
+ SELECT 'equipment_class_unverified',e.id,'Middelklasse vereist een expliciete cataloguskoppeling'
+ FROM recipe_equipment_requirement e WHERE e.recipe_version_id=p_version
+ AND e.equipment_class_id IS NULL
+ UNION ALL
+ SELECT 'equipment_capacity_unverified',e.id,'Capaciteit vereist een expliciete eigenschapsdefinitie met dezelfde cataloguseenheid'
+ FROM recipe_equipment_requirement e WHERE e.recipe_version_id=p_version
+ AND e.minimum_capacity IS NOT NULL AND e.capacity_property_definition_id IS NULL
+ UNION ALL
+ SELECT 'qualification_changed',p.id,'Kwalificatiebetekenis wijkt af van vastgelegde eis'
+ FROM recipe_personnel_requirement p LEFT JOIN qualification q ON q.code=p.qualification_code
+ WHERE p.recipe_version_id=p_version AND q.description IS DISTINCT FROM p.qualification_description
+ UNION ALL
+ SELECT 'unbound_required_phase',e.id,'Verplichte receptfase '||e.code||' is niet gekoppeld aan een processtap'
+ FROM recipe_procedural_element e WHERE e.recipe_version_id=p_version AND e.kind='phase' AND e.required
+ AND NOT EXISTS (SELECT 1 FROM recipe_step_binding b WHERE b.recipe_version_id=p_version AND b.procedural_element_id=e.id)
+ UNION ALL
+ SELECT 'unbound_required_parameter',p.id,'Verplichte parameter '||p.code||' is niet gekoppeld aan een invoerveld'||CASE WHEN p.data_type NOT IN ('decimal','integer') THEN ' (datatype '||p.data_type||' niet ondersteund)' ELSE '' END
+ FROM recipe_parameter p WHERE p.recipe_version_id=p_version AND p.required
+ AND NOT EXISTS (SELECT 1 FROM recipe_parameter_binding b WHERE b.recipe_version_id=p_version AND b.parameter_id=p.id)
+ UNION ALL
+ SELECT 'binding_step_repeated_unsupported',b.id,'Processtap '||b.processtap_code||' komt meerdere keren voor; afzonderlijke staptoepassingen zijn nog niet uitvoerbaar'
+ FROM recipe_step_binding b WHERE b.recipe_version_id=p_version
+ AND EXISTS (SELECT 1 FROM recipe_step_binding x WHERE x.recipe_version_id=b.recipe_version_id
+             AND x.processtap_id=b.processtap_id AND x.id<>b.id)
+ -- D151: een lotstap mag meer dan eens voorkomen als al haar koppelingen per lot zijn.
+ AND EXISTS (SELECT 1 FROM recipe_step_binding x WHERE x.recipe_version_id=b.recipe_version_id
+             AND x.processtap_id=b.processtap_id AND x.execution_level IS DISTINCT FROM 'lot')
+ UNION ALL
+ SELECT 'binding_step_not_in_route',b.id,'Processtap '||b.processtap_code||' hoort niet (meer) bij de actieve productroute'
+ FROM recipe_step_binding b JOIN master_recipe_version v ON v.id=b.recipe_version_id JOIN master_recipe r ON r.id=v.master_recipe_id
+ WHERE b.recipe_version_id=p_version AND NOT EXISTS (SELECT 1 FROM route(r.product_id) x WHERE x.processtap_id=b.processtap_id)
+ UNION ALL
+ SELECT 'binding_step_changed',b.id,'Processtap '||b.processtap_code||' is gewijzigd sinds het koppelen; koppel opnieuw'
+ FROM recipe_step_binding b JOIN processtap s ON s.id=b.processtap_id
+ WHERE b.recipe_version_id=p_version AND ((s.code,s.naam) IS DISTINCT FROM (b.processtap_code,b.processtap_naam) OR (b.execution_level IS NOT NULL AND b.execution_level IS DISTINCT FROM s.niveau))
+ UNION ALL
+ -- #157: wat een batchstart blokkeert, moet al bij de receptvrijgave blokkeren.
+ SELECT 'binding_level_unknown',b.id,'Receptfase gekoppeld aan processtap '||b.processtap_code||' zonder vastgelegd uitvoeringsniveau (batch of lot); koppel opnieuw'
+ FROM recipe_step_binding b WHERE b.recipe_version_id=p_version AND b.execution_level IS NULL
+ UNION ALL
+ SELECT 'no_batch_phase',p_version,'Geen enkele receptfase is per batch aan een processtap gekoppeld; batches van dit recept kunnen dan niet starten'
+ WHERE EXISTS (SELECT 1 FROM master_recipe_version WHERE id=p_version)
+   AND NOT EXISTS (SELECT 1 FROM recipe_step_binding b WHERE b.recipe_version_id=p_version AND b.execution_level='batch')
+ UNION ALL
+ SELECT 'binding_field_changed',b.id,'Invoerveld '||b.veld_code||' is gewijzigd of niet actief sinds het koppelen; koppel opnieuw'
+ FROM recipe_parameter_binding b JOIN veld f ON f.id=b.veld_id
+ WHERE b.recipe_version_id=p_version AND (NOT f.actief OR (f.processtap_id,f.code,f.naam,f.soort,f.eenheid,f.decimalen) IS DISTINCT FROM
+   (b.veld_processtap_id,b.veld_code,b.veld_naam,b.veld_soort,b.veld_eenheid,b.veld_decimalen))
+ UNION ALL
+ SELECT 'binding_parameter_inconsistent',b.id,'Parameter '||p.code||' past niet meer bij invoerveld '||b.veld_code||' (datatype, eenheid of processtap)'
+ FROM recipe_parameter_binding b JOIN recipe_parameter p ON p.id=b.parameter_id
+ LEFT JOIN recipe_step_binding sb ON sb.recipe_version_id=b.recipe_version_id AND sb.procedural_element_id=p.procedural_element_id
+ WHERE b.recipe_version_id=p_version AND (p.data_type NOT IN ('decimal','integer')
+   OR nullif(btrim(coalesce(p.unit,'')),'') IS DISTINCT FROM nullif(btrim(coalesce(b.veld_eenheid,'')),'')
+   OR (p.procedural_element_id IS NOT NULL AND sb.processtap_id IS DISTINCT FROM b.veld_processtap_id)
+   OR (p.procedural_element_id IS NULL AND NOT EXISTS (SELECT 1 FROM recipe_step_binding x WHERE x.recipe_version_id=b.recipe_version_id AND x.processtap_id=b.veld_processtap_id)))
+ UNION ALL
+ SELECT 'execution_option_invalid',o.id,'Uitvoeringskeuze '||o.code||': '||x.why
+ FROM recipe_execution_option o CROSS JOIN LATERAL (SELECT recipe_execution_option_problem(o.recipe_version_id,o.parameter_id,o.target_value,o.tolerance_lower,o.tolerance_upper,o.process_lower,o.process_upper) AS why) x
+ WHERE o.recipe_version_id=p_version AND x.why IS NOT NULL
+ UNION ALL
+ -- D149: operators registreren een materiaal via de gekoppelde grondstof.
+ SELECT 'material_not_registrable',m.id,'Materiaal '||m.code||' heeft geen gekoppelde grondstof; operators kunnen het niet vastleggen'
+ FROM recipe_material_requirement m JOIN material_definition_version v ON v.id=m.material_version_id
+ JOIN material_definition d ON d.id=v.material_definition_id
+ WHERE m.recipe_version_id=p_version AND m.direction='input' AND d.raw_material_id IS NULL
+   AND EXISTS (SELECT 1 FROM recipe_step_binding b WHERE b.recipe_version_id=p_version AND b.procedural_element_id=m.procedural_element_id)
+      UNION ALL
+      SELECT * FROM recipe_lot_contract_blockers(p_version)
+      WHERE EXISTS (SELECT 1 FROM recipe_lot_formation WHERE recipe_version_id=p_version)
+         OR EXISTS (SELECT 1 FROM recipe_lot_parameter_scale WHERE recipe_version_id=p_version)
+         -- D148: een recept met lotfasen legt altijd de vormingsfase en de lotgrondslagen vast.
+         OR EXISTS (SELECT 1 FROM recipe_step_binding WHERE recipe_version_id=p_version AND execution_level='lot')
+$function$;
+
+-- D151: bij een herhaalde lotstap ook het hoeveelste voorkomen.
+-- Lotstap toont haar bevroren instructies (D148) en de middelenkeuze (D151).
+-- control_recipe_registration: ook voor een lotregistratie met bevroren lotcontract (D148).
+-- Project immutable batch application identity using the same evidence as attempt history.
+-- The captured registration snapshot can differ from the snapshot requested at start.
+CREATE OR REPLACE FUNCTION fabriek.control_recipe_registration(p_reg uuid)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
+    -- D148: een lotregistratie toont het bevroren lotcontract in dezelfde vorm.
+    SELECT jsonb_build_object('code','LCR-'||n.lotnummer,'revision',1,'baseline','start',
+        'occurrence',jsonb_build_object('element_code',e.code,'element_name',e.name,
+            'repeat_no',(SELECT p.repeat_no FROM lot_contract_progress(a.lot_id) p WHERE p.application_id=a.id),
+            'repeat_count',(SELECT p.repeat_count FROM lot_contract_progress(a.lot_id) p WHERE p.application_id=a.id)),
+        'occurrence_identity',NULL,'current_revision',1,
+        'fields',coalesce((SELECT jsonb_agg(lot_contract_field(p_reg,(x.item->>'field_id')::uuid)
+                    ||jsonb_build_object('veld_code',x.item->'definition'->'binding'->>'code')
+                    ORDER BY x.item->'definition'->'binding'->>'code')
+                 FROM jsonb_array_elements(lot_contract_registration_parameters(p_reg)->'parameters') x(item)),'[]'::jsonb),
+        'instructions',coalesce((SELECT jsonb_agg(jsonb_build_object('code',i.code,'element_code',i.element_code,'phase',i.phase,'text',i.text,
+                 'confirmation_required',i.confirmation_required,
+                 'confirmed_at',k.received_at,'confirmed_by_name',coalesce(o.naam,g.gebruikersnaam)) ORDER BY i.phase,i.element_code,i.pos)
+                 FROM lot_contract_step_instructions(p_reg) i
+                 LEFT JOIN lot_contract_instruction_confirmation k ON k.registration_id=p_reg AND k.instruction_code=i.code
+                 LEFT JOIN gebruiker g ON g.id=k.confirmed_by LEFT JOIN operator o ON o.id=k.operator_id),'[]'::jsonb),
+        'equipment',coalesce((SELECT jsonb_agg(jsonb_build_object('requirement_code',u.requirement_code,'equipment_code',e.code,
+                 'status',coalesce((SELECT h.status FROM equipment_status_history h WHERE h.equipment_id=e.id ORDER BY h.revision DESC LIMIT 1),'available'))
+                 ORDER BY u.requirement_code,e.code)
+                 FROM lot_contract_equipment_use u JOIN equipment e ON e.id=u.equipment_id WHERE u.registration_id=p_reg),'[]'::jsonb),
+        'equipment_options',lot_contract_equipment_options(p_reg),'held',false)
+      FROM lot_contract_attempt t JOIN lot_contract_application a ON a.id=t.application_id
+      JOIN lot n ON n.id=a.lot_id JOIN recipe_procedural_element e ON e.id=a.recipe_occurrence_id
+     WHERE t.registration_id=p_reg
+    UNION ALL
+    SELECT jsonb_build_object('code',c.code,'revision',r.revision,'baseline',r.baseline,
+        'occurrence',(SELECT jsonb_build_object('element_code',cs.element_code,'element_name',cs.element_name)
+            FROM control_recipe_execution_step es JOIN control_recipe_step cs ON cs.id=es.control_recipe_step_id
+            WHERE es.execution_link_id=l.id AND cs.revision_id=r.id),
+        'occurrence_identity',(SELECT jsonb_build_object(
+            'revision_id',r.id,'snapshot_id',x.control_recipe_step_id,'occurrence_id',x.occurrence_id)
+            FROM control_recipe_execution_step es
+            JOIN control_recipe_step_occurrence x
+              ON x.control_recipe_step_id=es.control_recipe_step_id AND x.revision_id=r.id
+            JOIN control_recipe_registration_attempt a
+              ON a.registration_id=l.stapregistratie_id AND a.batch_id=x.batch_id
+             AND a.procedural_element_id=x.occurrence_id
+            WHERE es.execution_link_id=l.id),
+        'current_revision',(SELECT x.revision FROM control_recipe_revision x WHERE x.id=control_recipe_current_revision(c.batch_id)),
+        'fields',coalesce((SELECT jsonb_agg(control_recipe_field(p_reg,p.veld_id)||jsonb_build_object('veld_code',p.veld_code) ORDER BY p.veld_code)
+                 FROM control_recipe_registration_parameters(p_reg) p),'[]'::jsonb),
+        'instructions',coalesce((SELECT jsonb_agg(jsonb_build_object('code',i.code,'element_code',i.element_code,'phase',i.phase,'text',i.text,
+                 'confirmation_required',i.confirmation_required,
+                 'confirmed_at',k.received_at,'confirmed_by_name',coalesce(o.naam,g.gebruikersnaam)) ORDER BY i.phase,i.element_code,i.pos)
+                 FROM control_recipe_step_instructions(p_reg) i
+                 LEFT JOIN control_recipe_instruction_confirmation k ON k.stapregistratie_id=p_reg AND k.instruction_code=i.code
+                 LEFT JOIN gebruiker g ON g.id=k.confirmed_by LEFT JOIN operator o ON o.id=k.operator_id),'[]'::jsonb),
+        'equipment',coalesce((SELECT jsonb_agg(jsonb_build_object('requirement_code',e.requirement_code,'equipment_code',e.equipment_code,'status',e.status)
+                 ORDER BY e.requirement_code,e.equipment_code)
+                 FROM control_recipe_registration_equipment(p_reg) e),'[]'::jsonb),
+        'held',EXISTS (SELECT 1 FROM batch_execution_hold h WHERE h.batch_id=c.batch_id AND h.released_at IS NULL))
+      FROM control_recipe_execution_link l JOIN control_recipe_revision r ON r.id=l.revision_id JOIN control_recipe c ON c.id=r.control_recipe_id
+     WHERE l.stapregistratie_id=p_reg
+       AND NOT EXISTS (SELECT 1 FROM lot_contract_attempt WHERE registration_id=p_reg)
+$function$;
+
+-- 0255 (W46-02-I, #159): een recept kopiëren neemt ook de lotinstellingen mee.
+-- Lotvorming (bij welke stap het lot ontstaat), lotgrenzen en lotmaterialen per grondslag
+-- (0246, 0247, 0252) gingen bij een kopie of nieuwe revisie verloren. De kopie krijgt ze nu
+-- met nieuwe interne verwijzingen; besluiten, vrijgave en geschiedenis gaan nog steeds niet mee.
+SET search_path = fabriek, public;
+
+-- NULL p_new_code: nieuwe revisie van dezelfde identiteit (verwachte laatste
+-- revisie verplicht). Anders een nieuwe identiteit binnen hetzelfde product.
+-- Alle inhoudsinserts passeren de bestaande guards en persoonlijke audittriggers.
+CREATE OR REPLACE FUNCTION recipe_duplicate(p_source uuid,p_expected integer,p_new_code text,
+    p_expected_latest integer,p_name text,p_description text)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE
+    source_row master_recipe_version%ROWTYPE;
+    product uuid; actor uuid; recipe_id uuid; target uuid;
+    tbl text; ref_key text; item jsonb; mapped jsonb; token_list jsonb;
+    ids jsonb := '{}'::jsonb;
+    tables CONSTANT text[] := ARRAY[
+      'recipe_procedural_element','recipe_dependency','recipe_parameter','recipe_parameter_limit',
+      'recipe_formula','recipe_material_requirement','recipe_equipment_requirement',
+      'recipe_personnel_requirement','recipe_instruction','recipe_specification_link',
+      'recipe_lot_rule','recipe_compatibility_rule','recipe_scaling_rule','recipe_scaling_input',
+      'recipe_scaling_binding','recipe_scaling_expression','recipe_step_binding',
+      'recipe_parameter_binding','recipe_execution_option','recipe_instruction_adjustment',
+      'recipe_lot_formation','recipe_lot_parameter_scale','recipe_lot_material_scale'];
+    refs CONSTANT text[] := ARRAY['parent_id','predecessor_id','successor_id',
+      'procedural_element_id','parameter_id','parameter_limit_id','formula_id',
+      'material_requirement_id','rule_id','instruction_id','step_binding_id','mass_parameter_id'];
+BEGIN
+    SELECT r.product_id,r.id INTO product,recipe_id
+      FROM master_recipe_version v JOIN master_recipe r ON r.id=v.master_recipe_id
+      WHERE v.id=p_source;
+    actor:=recipe_draft_actor(product);
+    -- Zelfde identiteitsslot als recipe_create_next_version, vóór versieslot.
+    PERFORM 1 FROM master_recipe WHERE id=recipe_id FOR UPDATE;
+    SELECT * INTO STRICT source_row FROM master_recipe_version WHERE id=p_source FOR UPDATE;
+    IF source_row.change_no IS DISTINCT FROM p_expected THEN
+      RAISE EXCEPTION 'Bronrecept is ondertussen gewijzigd' USING ERRCODE='40001';
+    END IF;
+    IF p_new_code IS NULL THEN
+      target:=recipe_create_next_version(recipe_id,p_expected_latest,p_name,p_description);
+    ELSE
+      IF p_expected_latest IS NOT NULL THEN
+        RAISE EXCEPTION 'Nieuwe receptidentiteit vereist geen verwachte revisie' USING ERRCODE='22023';
+      END IF;
+      recipe_id:=recipe_create(product,p_new_code,p_name,p_description);
+      SELECT id INTO STRICT target FROM master_recipe_version
+        WHERE master_recipe_id=recipe_id AND revision=1;
+    END IF;
+    PERFORM recipe_lock_draft(target,0);
+
+    -- Eerst alle nieuwe IDs reserveren; geen tijdelijke tabellen of caller-state.
+    FOREACH tbl IN ARRAY tables LOOP
+      FOR item IN EXECUTE format('SELECT to_jsonb(x) FROM fabriek.%I x WHERE recipe_version_id=$1',tbl)
+        USING p_source LOOP
+        IF ids ? (item->>'id') THEN
+          RAISE EXCEPTION 'Dubbele interne bronidentificatie' USING ERRCODE='23514';
+        END IF;
+        ids:=ids || jsonb_build_object(item->>'id',gen_random_uuid());
+      END LOOP;
+    END LOOP;
+
+    -- Vaste allowlist van inhoudstabellen, in FK/guard-volgorde. Catalogus-
+    -- verwijzingen en overige kolommen blijven behouden; geen historische records.
+    FOREACH tbl IN ARRAY tables LOOP
+      FOR item IN EXECUTE format(
+        'SELECT to_jsonb(x) FROM fabriek.%I x WHERE recipe_version_id=$1 %s',
+        tbl,CASE WHEN tbl='recipe_procedural_element'
+          THEN 'ORDER BY CASE kind WHEN ''procedure'' THEN 1 WHEN ''unit_procedure'' THEN 2 WHEN ''operation'' THEN 3 ELSE 4 END, position'
+          ELSE 'ORDER BY id' END) USING p_source LOOP
+        mapped:=item || jsonb_build_object('id',ids->(item->>'id'),'recipe_version_id',target);
+        FOREACH ref_key IN ARRAY refs LOOP
+          IF item->>ref_key IS NOT NULL THEN
+            IF NOT (ids ? (item->>ref_key)) THEN
+              RAISE EXCEPTION 'Interne receptverwijzing ontbreekt: %.%',tbl,ref_key USING ERRCODE='23514';
+            END IF;
+            mapped:=jsonb_set(mapped,ARRAY[ref_key],ids->(item->>ref_key));
+          END IF;
+        END LOOP;
+        IF tbl='recipe_scaling_expression' THEN
+          SELECT jsonb_agg(CASE WHEN t.value->>'op'='input'
+            THEN jsonb_set(t.value,'{id}',COALESCE(ids->(t.value->>'id'),'null'::jsonb))
+            ELSE t.value END ORDER BY t.ordinality)
+          INTO token_list FROM jsonb_array_elements(item->'tokens') WITH ORDINALITY t(value,ordinality);
+          mapped:=jsonb_set(mapped,'{tokens}',token_list);
+        END IF;
+        -- Expliciete tabelnaam uit de constante allowlist, data als parameter.
+        EXECUTE format('INSERT INTO fabriek.%I SELECT (jsonb_populate_record(NULL::fabriek.%I,$1)).*',tbl,tbl)
+          USING mapped;
+      END LOOP;
+    END LOOP;
+    UPDATE master_recipe_version SET change_no=1 WHERE id=target;
+    INSERT INTO recipe_duplication_origin(recipe_version_id,source_version_id,source_change_no,copied_by)
+      VALUES(target,p_source,p_expected,actor);
+    RETURN jsonb_build_object('recipe_id',recipe_id,'id',target,'change_no',1);
+END $$;
+
+REVOKE ALL ON FUNCTION recipe_duplicate(uuid,integer,text,integer,text,text) FROM PUBLIC;
+
+-- Een gekopieerde revisie toont waar ze vandaan komt (receptcode, revisie en wijzigingsteller van de bron).
+-- Alleen kopieën krijgen het veld copied_from; andere revisies blijven ongewijzigd.
+CREATE OR REPLACE FUNCTION recipe_list(p_product uuid) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+BEGIN
+ PERFORM recipe_draft_actor(p_product);
+ RETURN COALESCE((SELECT jsonb_agg(to_jsonb(r)||jsonb_build_object('versions',
+   COALESCE((SELECT jsonb_agg(to_jsonb(v)||COALESCE((SELECT jsonb_build_object('copied_from',jsonb_build_object(
+         'code',sr.code,'revision',sv.revision,'change_no',o.source_change_no))
+       FROM recipe_duplication_origin o JOIN master_recipe_version sv ON sv.id=o.source_version_id
+       JOIN master_recipe sr ON sr.id=sv.master_recipe_id WHERE o.recipe_version_id=v.id),'{}'::jsonb)
+     ORDER BY v.revision) FROM master_recipe_version v WHERE v.master_recipe_id=r.id),'[]'::jsonb))
+   ORDER BY r.code) FROM master_recipe r WHERE r.product_id=p_product),'[]'::jsonb);
+END $$;
+
+-- 0256 (W07-UX09, D153): vrijgaveblokkades noemen het onderdeel waar ze over gaan.
+-- recipe_record_label geeft voor een record van een receptrevisie een leesbare naam
+-- ("Materiaal LM1", "Receptfase PH1 — Mengen"); NULL als het record de revisie zelf is.
+-- recipe_release_validation geeft die naam per blokkade mee als subject (alleen erbij, niets weg).
+-- Beoordelingsdossier en MOC-dossier krijgen labels: per persoon de gebruikersnaam en per
+-- receptrevisie "CODE revisie N", zodat de schermen geen interne ID's meer tonen.
+SET search_path = fabriek, public;
+
+CREATE FUNCTION recipe_record_label(p_version uuid,p_record uuid) RETURNS text
+LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+ SELECT COALESCE(
+  (SELECT CASE e.kind WHEN 'procedure' THEN 'Procedure ' WHEN 'unit_procedure' THEN 'Deelprocedure '
+     WHEN 'operation' THEN 'Bewerking ' ELSE 'Receptfase ' END||e.code||' — '||e.name
+     FROM recipe_procedural_element e WHERE e.id=p_record AND e.recipe_version_id=p_version),
+  (SELECT 'Parameter '||p.code||' — '||p.name FROM recipe_parameter p WHERE p.id=p_record AND p.recipe_version_id=p_version),
+  (SELECT CASE l.category WHEN 'target' THEN 'Doelwaarde' WHEN 'operating_tolerance' THEN 'Tolerantie'
+     WHEN 'process_limit' THEN 'Procesgrens' WHEN 'specification_limit' THEN 'Specificatiegrens'
+     ELSE 'Regelkaartgrens' END||' van parameter '||p.code
+     FROM recipe_parameter_limit l JOIN recipe_parameter p ON p.id=l.parameter_id
+     WHERE l.id=p_record AND l.recipe_version_id=p_version),
+  (SELECT 'Formule' FROM recipe_formula f WHERE f.id=p_record AND f.recipe_version_id=p_version),
+  (SELECT 'Materiaal '||m.code FROM recipe_material_requirement m WHERE m.id=p_record AND m.recipe_version_id=p_version),
+  (SELECT 'Middelenvereiste '||q.code||' ('||q.equipment_class_code||')' FROM recipe_equipment_requirement q
+     WHERE q.id=p_record AND q.recipe_version_id=p_version),
+  (SELECT 'Personeelsvereiste '||q.code||' ('||q.qualification_code||')' FROM recipe_personnel_requirement q
+     WHERE q.id=p_record AND q.recipe_version_id=p_version),
+  (SELECT 'Instructie '||i.code FROM recipe_instruction i WHERE i.id=p_record AND i.recipe_version_id=p_version),
+  (SELECT 'Koppeling '||e.code||' → '||b.processtap_code FROM recipe_step_binding b
+     JOIN recipe_procedural_element e ON e.id=b.procedural_element_id WHERE b.id=p_record AND b.recipe_version_id=p_version),
+  (SELECT 'Veldkoppeling '||p.code||' → '||b.veld_code FROM recipe_parameter_binding b
+     JOIN recipe_parameter p ON p.id=b.parameter_id WHERE b.id=p_record AND b.recipe_version_id=p_version),
+  (SELECT 'Uitvoeringskeuze '||o.code||' van parameter '||p.code FROM recipe_execution_option o
+     JOIN recipe_parameter p ON p.id=o.parameter_id WHERE o.id=p_record AND o.recipe_version_id=p_version),
+  (SELECT 'Schaalregel '||r.code FROM recipe_scaling_rule r WHERE r.id=p_record AND r.recipe_version_id=p_version),
+  (SELECT 'Schaalinvoer '||i.code FROM recipe_scaling_input i WHERE i.id=p_record AND i.recipe_version_id=p_version),
+  (SELECT 'Afhankelijkheid '||a.code||' → '||b.code FROM recipe_dependency d
+     JOIN recipe_procedural_element a ON a.id=d.predecessor_id JOIN recipe_procedural_element b ON b.id=d.successor_id
+     WHERE d.id=p_record AND d.recipe_version_id=p_version),
+  (SELECT 'Lotnorm' FROM recipe_lot_rule x WHERE x.id=p_record AND x.recipe_version_id=p_version),
+  (SELECT 'Lotvorming' FROM recipe_lot_formation x WHERE x.id=p_record AND x.recipe_version_id=p_version),
+  (SELECT 'Lotgrens van parameter '||p.code FROM recipe_lot_parameter_scale s JOIN recipe_parameter p ON p.id=s.parameter_id
+     WHERE s.id=p_record AND s.recipe_version_id=p_version),
+  (SELECT 'Lotmateriaal '||m.code FROM recipe_lot_material_scale s JOIN recipe_material_requirement m ON m.id=s.material_requirement_id
+     WHERE s.id=p_record AND s.recipe_version_id=p_version))
+$$;
+REVOKE ALL ON FUNCTION recipe_record_label(uuid,uuid) FROM PUBLIC;
+
+-- Leesbare namen voor personen en receptrevisies; alleen voor gebruik binnen de dossierfuncties
+-- (die de toegang al controleren). Onbekende of lege ID's worden overgeslagen.
+CREATE FUNCTION recipe_display_labels(p_users uuid[],p_versions uuid[]) RETURNS jsonb
+LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+ SELECT COALESCE((SELECT jsonb_object_agg(g.id,g.gebruikersnaam) FROM gebruiker g WHERE g.id=ANY(p_users)),'{}'::jsonb)
+     || COALESCE((SELECT jsonb_object_agg(v.id,m.code||' revisie '||v.revision) FROM master_recipe_version v
+          JOIN master_recipe m ON m.id=v.master_recipe_id WHERE v.id=ANY(p_versions)),'{}'::jsonb)
+$$;
+REVOKE ALL ON FUNCTION recipe_display_labels(uuid[],uuid[]) FROM PUBLIC;
+
+CREATE OR REPLACE FUNCTION recipe_release_validation(p_version uuid) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE product uuid; actor uuid; n integer; state text; blockers jsonb;
+BEGIN
+ actor:=execution_transaction_actor();
+ SELECT r.product_id INTO product FROM master_recipe_version v JOIN master_recipe r ON r.id=v.master_recipe_id WHERE v.id=p_version;
+ IF product IS NULL THEN
+   RAISE EXCEPTION 'Geen actuele MES-vrijgaveleestoegang' USING ERRCODE='42501';
+ END IF;
+ SELECT change_no,lifecycle_status INTO n,state FROM master_recipe_version WHERE id=p_version FOR SHARE;
+ -- Geen leestoegang tot niet-ingediende of opnieuw geopende concepten
+ -- voor beoordelaars; auteurs behouden hun bestaande conceptrecht.
+ IF authorization_permits(actor,'recipe.draft.manage',NULL,product,NULL) IS NOT TRUE AND
+   (state='draft' OR recipe_review_read_permitted(actor,product) IS NOT TRUE OR
+    NOT EXISTS (SELECT 1 FROM recipe_review_round WHERE recipe_version_id=p_version)) THEN
+   RAISE EXCEPTION 'Geen actuele MES-vrijgaveleestoegang' USING ERRCODE='42501';
+ END IF;
+ SELECT COALESCE(jsonb_agg(to_jsonb(b)||jsonb_build_object('subject',recipe_record_label(p_version,b.record_id))
+   ORDER BY b.code,b.record_id),'[]'::jsonb) INTO blockers FROM recipe_release_blockers(p_version) b;
+ RETURN jsonb_build_object('recipe_version_id',p_version,'change_no',n,'lifecycle_status',state,
+ 'content_valid',jsonb_array_length(blockers)=0,'blockers',blockers);
+END $$;
+
+REVOKE ALL ON FUNCTION recipe_release_validation(uuid) FROM PUBLIC;
+
+-- Exacte snapshot als TEXT: de JSONB-getallen mogen niet ongemerkt door
+-- JavaScript Number worden afgerond. HTTP retourneert deze tekst expliciet.
+CREATE OR REPLACE FUNCTION recipe_review_dossier(p_round uuid) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE actor uuid; product uuid; r recipe_review_round%ROWTYPE; v master_recipe_version%ROWTYPE; result jsonb;
+BEGIN
+ actor:=execution_transaction_actor();
+ SELECT m.product_id INTO product FROM recipe_review_round rr JOIN master_recipe_version x ON x.id=rr.recipe_version_id
+ JOIN master_recipe m ON m.id=x.master_recipe_id WHERE rr.id=p_round;
+ IF recipe_review_read_permitted(actor,product) IS NOT TRUE THEN
+   RAISE EXCEPTION 'Geen actuele MES-beoordelingsleestoegang' USING ERRCODE='42501';
+ END IF;
+ SELECT * INTO STRICT r FROM recipe_review_round WHERE id=p_round;
+ SELECT * INTO STRICT v FROM master_recipe_version WHERE id=r.recipe_version_id FOR SHARE;
+ SELECT jsonb_build_object(
+ 'round', (to_jsonb(r)-'snapshot') || jsonb_build_object('snapshot_text',r.snapshot::text),
+ 'lifecycle_status',v.lifecycle_status,
+ 'is_current',v.lifecycle_status IN ('in_review','approved','released','withdrawn')
+     AND v.change_no=r.change_no
+     AND NOT EXISTS (SELECT 1 FROM recipe_review_round x WHERE x.recipe_version_id=v.id AND x.round_no>r.round_no),
+ 'decisions',COALESCE((SELECT jsonb_agg(to_jsonb(d) ORDER BY d.decided_at,d.id) FROM recipe_review_decision d WHERE d.round_id=r.id),'[]'::jsonb),
+ 'release',(SELECT to_jsonb(z) FROM recipe_release z WHERE z.round_id=r.id),
+ 'withdrawal',(SELECT to_jsonb(w) FROM recipe_release z JOIN recipe_release_withdrawal w ON w.release_id=z.id WHERE z.round_id=r.id),
+ 'labels',recipe_display_labels(
+     ARRAY[r.created_by]||r.contributors
+       ||ARRAY(SELECT d.reviewer_id FROM recipe_review_decision d WHERE d.round_id=r.id)
+       ||ARRAY(SELECT z.released_by FROM recipe_release z WHERE z.round_id=r.id)
+       ||ARRAY(SELECT w.withdrawn_by FROM recipe_release z JOIN recipe_release_withdrawal w ON w.release_id=z.id WHERE z.round_id=r.id),
+     ARRAY[r.recipe_version_id,r.baseline_version_id])
+ ) INTO result;
+ RETURN result;
+END $$;
+
+CREATE OR REPLACE FUNCTION recipe_change_list(p_version uuid) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE product uuid; result jsonb;
+BEGIN
+ SELECT r.product_id INTO product FROM master_recipe_version v JOIN master_recipe r ON r.id=v.master_recipe_id WHERE v.id=p_version;
+ PERFORM recipe_draft_actor(product);
+ SELECT jsonb_build_object('change_no',v.change_no,'lifecycle_status',v.lifecycle_status,
+   'request',(SELECT to_jsonb(c) FROM recipe_change_request c WHERE c.recipe_version_id=v.id),
+   'impacts',COALESCE((SELECT jsonb_agg(to_jsonb(i) ORDER BY i.area) FROM recipe_change_impact i WHERE i.recipe_version_id=v.id),'[]'::jsonb),
+   'labels',recipe_display_labels(ARRAY(SELECT c.created_by FROM recipe_change_request c WHERE c.recipe_version_id=v.id),
+     ARRAY(SELECT c.baseline_version_id FROM recipe_change_request c WHERE c.recipe_version_id=v.id)))
+ INTO result FROM master_recipe_version v WHERE v.id=p_version;
+ RETURN result;
+END $$;
 
 COMMIT;

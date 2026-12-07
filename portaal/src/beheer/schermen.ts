@@ -75,6 +75,10 @@ export async function stappen(code?: string) {
         : { naam: "gemeten_door", label: "Wie meet", opties: [["productie", "Productie: de operator, bij de stap"], ["kwaliteit", "Kwaliteit: na het afronden, daarna vrijgave"]] as [string, string][],
             waarde: v?.gemeten_door ?? "productie",
             hint: "Meet Kwaliteit, dan wacht de batch of het lot na de stap op de metingen en de vrijgave van Kwaliteit." },
+      // W46-12-A (D147): het doel bepaalt in welk portaal de regelkaart staat.
+      { naam: "measurement_purpose", label: "Doel van de meting", opties: [["process", "Proces sturen: procesregelkaart (Process Engineering)"], ["product", "Product beoordelen: productregelkaart (Kwaliteit)"]] as [string, string][],
+        waarde: v?.measurement_purpose ?? (s.soort === "keuring" ? "product" : "process"),
+        hint: "Bepaalt of de regelkaart van dit veld bij Process Engineering of bij Kwaliteit staat." },
       { naam: "verplicht", label: "Verplicht (om af te ronden, of bij Kwaliteit: om vrij te geven)", opties: [["ja", "Ja"], ["nee", "Nee"]], waarde: v ? (v.verplicht ? "ja" : "nee") : "ja" },
       { naam: "op_certificaat", label: "Op het certificaat per lot", opties: [["nee", "Nee"], ["ja", "Ja"]], waarde: v?.op_certificaat ? "ja" : "nee" },
     ];
@@ -94,6 +98,7 @@ export async function stappen(code?: string) {
       op_certificaat: r.op_certificaat === "ja",
       decimalen,
       gemeten_door: r.gemeten_door === "kwaliteit" ? "kwaliteit" : "productie",
+      measurement_purpose: r.measurement_purpose === "product" ? "product" : "process",
     };
   };
 
@@ -205,7 +210,7 @@ export async function stappen(code?: string) {
           h("div", {}, h("h2", {}, `${s.code} ${s.naam}`),
             h("p", { class: "sub" }, s.soort === "keuring"
               ? `Keuringsstap, per ${s.niveau === "batch" ? "batch" : "lot"}: alleen Kwaliteit meet. Waar het product aan moet voldoen staat per product in de specificatie (Kwaliteit → Specificaties).`
-              : `${s.niveau === "batch" ? "Per batch" : "Per lot"}${s.is_lot_stap ? ", hier worden 4 batches één lot" : ""}`)),
+              : `${s.niveau === "batch" ? "Per batch" : "Per lot"}${s.is_lot_stap ? ", hier worden batches één lot (aantal volgens het recept)" : ""}`)),
           h("div", { class: "knoppen-klein" },
             h("button", { class: "knop", onclick: hernoem }, "Naam wijzigen"),
             h("button", { class: "knop knop-hoofd", onclick: veldToevoegen }, "Veld toevoegen"))),
@@ -223,7 +228,8 @@ export async function stappen(code?: string) {
                   !product && v.per_product?.length ? h("div", { class: "sub per-product" }, `Eigen grenzen: ${v.per_product.map((p) => p.product).join(", ")}`) : null),
                 // Wie meet staat erbij als het Kwaliteit is; Productie is het gewone geval.
                 h("div", {}, SOORTEN.find(([k]) => k === v.soort)?.[1].replace(/ \(.*\)/, "") ?? v.soort,
-                  v.gemeten_door === "kwaliteit" ? h("div", { class: "sub" }, h("strong", {}, "Kwaliteit"), " meet") : null),
+                  v.gemeten_door === "kwaliteit" ? h("div", { class: "sub" }, h("strong", {}, "Kwaliteit"), " meet") : null,
+                  h("div", { class: "sub" }, v.measurement_purpose === "product" ? "Productmeting" : "Procesmeting")),
                 h("span", { class: "getal" }, getalCel(g.grens_min, v.eenheid)),
                 h("span", { class: "getal" }, getalCel(g.grens_max, v.eenheid)),
                 v.soort === "procesparameter" ? tolerantieTekst(g, v.eenheid) : "",
@@ -239,7 +245,7 @@ export async function stappen(code?: string) {
 }
 
 // ---------- Velden via een Excel-sjabloon (0.22.0, D46) ----------
-const SJABLOON = ["Stap", "Code", "Naam", "Soort", "Eenheid", "Verplicht", "Tolerantie", "Tolerantie in", "Ondergrens", "Bovengrens", "Decimalen", "Op certificaat", "Actief", "Gemeten door"];
+const SJABLOON = ["Stap", "Code", "Naam", "Soort", "Eenheid", "Verplicht", "Tolerantie", "Tolerantie in", "Ondergrens", "Bovengrens", "Decimalen", "Op certificaat", "Actief", "Gemeten door", "Doel"];
 
 function sjabloonDownloaden(alle: Stap[]) {
   const nl = (n: number | null) => (n === null ? "" : String(n).replace(".", ","));
@@ -249,6 +255,7 @@ function sjabloonDownloaden(alle: Stap[]) {
     v.decimalen === null || v.decimalen === undefined ? "" : String(v.decimalen),
     v.op_certificaat ? "ja" : "nee", v.actief ? "ja" : "nee",
     v.gemeten_door === "kwaliteit" ? "Kwaliteit" : "Productie",
+    v.measurement_purpose === "product" ? "Product" : "Proces",
   ]));
   // Tweede blad (0.31.0, D55): eigen grenzen per product. Dit blad is de volledige lijst; een regel weghalen haalt de eigen grenzen weg.
   const grenzen = alle.flatMap((s) => s.velden.flatMap((v) => (v.per_product ?? []).map((p) => [
@@ -270,6 +277,7 @@ interface ImportRegel {
   tolerantie: number | null; tolerantie_soort: string | null; grens_min: number | null; grens_max: number | null; op_certificaat: boolean; actief: boolean;
   decimalen?: number | null;
   gemeten_door?: string | null;
+  measurement_purpose?: string | null;
 }
 interface ImportUitkomst { regel: number; stapcode: string; code: string | null; naam: string; actie: "nieuw" | "wijzigen" | "gelijk" | "fout"; wijzigingen: string[]; fout: string | null }
 interface ImportAntwoord {
@@ -346,6 +354,8 @@ function leesSjabloon(rijen: Cel[][]): { regels: ImportRegel[]; fouten: ImportUi
       ...(kolom("Decimalen") >= 0 ? { decimalen: getal("Decimalen") } : {}),
       // Zonder kolom "Gemeten door" (sjabloon van vóór 0.37.0) blijft het zoals het is.
       ...(kolom("Gemeten door") >= 0 ? { gemeten_door: tekst("Gemeten door") } : {}),
+      // Zonder kolom "Doel" (sjabloon van vóór W46-12-A) blijft het zoals het is.
+      ...(kolom("Doel") >= 0 ? { measurement_purpose: tekst("Doel") } : {}),
     };
     if (regel.decimalen !== undefined && regel.decimalen !== null && (!Number.isInteger(regel.decimalen) || regel.decimalen < 0 || regel.decimalen > 6))
       problemen.push(`Decimalen "${regel.decimalen}" moet een heel getal van 0 tot en met 6 zijn`);
@@ -810,12 +820,12 @@ const ONDERDEEL: Record<string, string> = { processtap: "Stap", veld: "Veld", ge
   capaciteit_afwijking: "Afwijkende capaciteit",
   ploeg: "Dienst", rooster: "Rooster", rooster_ploeg: "Ploeg", stilstand_oorzaak: "Stilstandoorzaak", instelling: "Instelling" };
 const KOLOM: Record<string, string> = {
-  gemeten_door: "wie meet", naam: "naam", eenheid: "eenheid", grens_min: "ondergrens", grens_max: "bovengrens", tolerantie: "tolerantie", tolerantie_soort: "tolerantie in", decimalen: "decimalen",
+  gemeten_door: "wie meet", measurement_purpose: "doel van de meting", naam: "naam", eenheid: "eenheid", grens_min: "ondergrens", grens_max: "bovengrens", tolerantie: "tolerantie", tolerantie_soort: "tolerantie in", decimalen: "decimalen",
   verplicht: "verplicht", actief: "actief", rol: "rol", locatie: "locatie", volgnummer: "volgorde", soort: "soort",
   wachtwoord_wijzigen: "tijdelijk wachtwoord", max_batches: "batches per dag", max_per_dag: "per dag", reden: "reden", procent: "capaciteit (%)", van: "van", tot: "tot en met",
 };
 const WEEKDAG = ["maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag", "zondag"];
-const toonWaarde = (v: unknown) => (v === null || v === undefined || v === "" ? "leeg" : typeof v === "boolean" ? jaNee(v) : String(v));
+const toonWaarde = (v: unknown) => (v === null || v === undefined || v === "" ? "leeg" : typeof v === "boolean" ? jaNee(v) : v === "process" ? "proces" : String(v));
 
 function beschrijf(r: Regel): { onderwerp: string; wat: string } {
   const d = (r.nieuw ?? r.oud ?? {}) as Record<string, unknown>;
@@ -860,6 +870,36 @@ export async function logboek() {
           return [datum(r.gewijzigd_op), r.gewijzigd_door, ONDERDEEL[r.tabel] ?? r.tabel, h("strong", {}, b.onderwerp), b.wat];
         }), "compact")
       : h("p", { class: "leeg" }, "Nog geen wijzigingen."),
+  );
+}
+
+// ---------- Startblokkades (#157, D146) ----------
+interface StartBlockRow { reason_code: string; configuration_block: boolean; product_code: string; step_code: string; step_name: string;
+  reports: number; paper_fallbacks: number; last_reported_at: string }
+let startBlockDays = 30;
+const START_BLOCK_REASON: Record<string, string> = {
+  application_ambiguous: "Recept legt voor deze stap geen eenduidige receptfase per batch vast",
+  other: "Andere reden (zie toelichting bij de melding)",
+};
+export async function startBlocks() {
+  const isCurrent = vastHouden();
+  toon(kop("Startblokkades"), laden());
+  let rows: StartBlockRow[];
+  try { rows = await haal<StartBlockRow[]>(`/start-blocks/overview${qs({ days: startBlockDays })}`); } catch (e) { return fout(e); }
+  if (!isCurrent()) return;
+  const daysSelect = h("select", { id: "f-dagen", onchange: (e: Event) => { startBlockDays = Number((e.target as HTMLSelectElement).value); void startBlocks(); } },
+    [7, 30, 90, 365].map((d) => h("option", { value: String(d), selected: d === startBlockDays }, `Laatste ${d} dagen`)));
+  const total = rows.reduce((n, r) => n + r.reports, 0);
+  toon(
+    kop("Startblokkades", "Hoe vaak de vloer een stap niet kon starten, per reden, product en stap. Wat vaak voorkomt, is meestal een instelling die hersteld moet worden. " +
+      "Een blokkade door de receptinstellingen kan de ploegleider laten doorgaan op papier; nainvoeren kan pas na herstel van het recept."),
+    h("div", { class: "filters" }, h("label", { for: "f-dagen", class: "filter" }, "Periode", daysSelect)),
+    rows.length
+      ? tabel(["Reden", "Door instellingen", "Product", "Stap", "Meldingen", "Doorgaan op papier", "Laatst"], rows.map((r) => [
+          START_BLOCK_REASON[r.reason_code] ?? r.reason_code, r.configuration_block ? "Ja" : "Nee", r.product_code,
+          `${r.step_code} ${r.step_name}`, String(r.reports), String(r.paper_fallbacks), datum(r.last_reported_at)]), "compact")
+      : h("p", { class: "leeg" }, "Geen startblokkades gemeld in deze periode."),
+    total ? h("p", { class: "sub" }, `${total} ${total === 1 ? "melding" : "meldingen"} in totaal.`) : null,
   );
 }
 

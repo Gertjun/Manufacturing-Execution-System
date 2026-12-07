@@ -8,7 +8,7 @@ import { acties, heeftWachtende, voegToe, voegActiesToe } from "./wachtrij";
 
 import { heeftProductRecht } from "./rechten";
 import { bewaarEigenRegistratie, leesEigenRegistratie, registratieIdentiteit } from "./registratieopslag";
-import { bewaardeStappen, geldig, metWerkpakket, pakketBatch, toepassingsStart } from "./werkpakket";
+import { bewaardeStappen, geldig, metWerkpakket, leesWerkpakket, toepassingsStart, type ApplicationSelection } from "./werkpakket";
 let stappenCache: Stap[] | null = null;
 let stappenToken: string | null = null;
 
@@ -89,20 +89,27 @@ function lokaal(s: Stap, id: string, nummer: { batchnummer?: string; lotnummer?:
 
 /** Start een stap voor een batch of lot. Geeft de (lokale) registratie terug. Met herbewerking (de reden): de server
  *  maakt van deze start de herbewerking die Kwaliteit of de productiemanager heeft aangemaakt (#61). */
-export async function startStap(stapcode: string, nummer: { batchnummer?: string; lotnummer?: string }, product?: string | null, herbewerking?: string | null) {
+export async function startStap(stapcode: string, nummer: { batchnummer?: string; lotnummer?: string },
+  application: { selection: ApplicationSelection | null; packageRequired: boolean }, product?: string | null, herbewerking?: string | null) {
   const token = sessie.token;
   const s = await stap(stapcode);
   const id = nieuwId();
   let reg = lokaal(s, id, nummer, herbewerking ? { herbewerking_start: true, reden: herbewerking } : {}, product);
   // #122 (D129): batch met Control Recipe uit het werkpakket; zonder verbinding alleen binnen de geldigheid.
-  const pakket = await pakketBatch(nummer.batchnummer);
-  const selectie = pakket && !herbewerking ? toepassingsStart(pakket, stapcode) : {};
-  if ("control_recipe_stap_id" in selectie && pakket && !geldig(pakket))
+  const werkpakket = nummer.batchnummer ? await leesWerkpakket() : null;
+  const pakket = werkpakket?.batches.find(b => b.batchnummer === nummer.batchnummer);
+  if (application.packageRequired && !pakket)
+    throw new Error("Voor deze batch ontbreekt het werkpakket. Vernieuw het pakket voordat je start.");
+  const selectie = pakket && werkpakket ? toepassingsStart(pakket, stapcode, werkpakket.version) : null;
+  if (selectie?.control_recipe_revisie_id !== application.selection?.control_recipe_revisie_id ||
+      selectie?.control_recipe_stap_id !== application.selection?.control_recipe_stap_id)
+    throw new Error("Recepttoepassing gewijzigd. Vernieuw de werkvoorraad voordat je start.");
+  if (selectie && pakket && !geldig(pakket))
     throw new Error("Het werkpakket is verlopen. Vernieuw het werkpakket voordat je deze recepttoepassing start.");
   if (pakket) {
     if (!navigator.onLine && !geldig(pakket)) throw new Error("Het offline werkpakket van deze batch is verlopen. Maak verbinding om verder te gaan.");
     if (!navigator.onLine && pakket.held) throw new Error("De ploegleider houdt deze batch vast. Een nieuwe stap start pas na vrijgeven.");
-    reg = metWerkpakket(reg, pakket);
+    reg = metWerkpakket(reg, pakket, selectie ?? undefined);
   }
   await voegToe({
     omschrijving: `${stapcode} starten voor ${nummer.batchnummer ?? nummer.lotnummer}`,
@@ -236,6 +243,28 @@ export async function bevestigInstructie(reg: Registratie, code: string) {
     methode: "POST",
     pad: `/registraties/${reg.id}/instructies`,
     body: { id: nieuwId(), code, tekst: instructie.tekst },
+    registratieId: reg.id,
+  }, { registratie: reg }, token);
+  Object.assign(origineel, reg);
+  return reg;
+}
+
+/** D151: middel kiezen voor een lotstap; gaat via de wachtrij, de server toetst bij versturen opnieuw. */
+export async function chooseEquipment(reg: Registratie, eis: string, middel: string) {
+  const origineel = reg;
+  reg = structuredClone(reg);
+  const token = sessie.token;
+  const keuze = reg.control_recipe?.middelkeuze?.find((k) => k.eis === eis);
+  if (!keuze) throw new Error("Onbekende middelenvereiste");
+  keuze.gekozen = [...keuze.gekozen, middel];
+  keuze.kandidaten = keuze.kandidaten.filter((k) => k.middel !== middel);
+  keuze.wacht = true;
+  reg.lokaal = true;
+  await voegToe({
+    omschrijving: `${reg.stapcode} ${reg.batchnummer ?? reg.lotnummer}: middel ${middel} gekozen`,
+    methode: "POST",
+    pad: `/registraties/${reg.id}/middelen`,
+    body: { id: nieuwId(), eis, middel },
     registratieId: reg.id,
   }, { registratie: reg }, token);
   Object.assign(origineel, reg);

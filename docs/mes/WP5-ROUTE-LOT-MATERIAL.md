@@ -77,6 +77,26 @@ Broninventarisatie op `583fe927d57dc41b421c3b8b550cb6063446464d`. Uitbreiding va
 
 WP5-A01 legacy upgrade 0186/0187 behoudt aantallen en hashes van registraties, waarden, CR-baselines en besluiten; onbekende historische mapping blijft zichtbaar. A02 PS3–PS9–PS3 levert twee afzonderlijke PS3-registraties met poging 1. A03 rework op eerste PS3 heeft eigen poging en maakt latere toepassingsvoortgang opnieuw te beoordelen. A04 dezelfde velddefinitie krijgt twee verschillende receptgrenzen; meting gebruikt eigen toepassing. A05 PS14 is batch in recept A en lot in B. A06 wijziging productroute na vrijgave en na lotvorming verandert bevroren uitvoering niet. A07 stale en vreemde toepassings-ID, onjuiste scope en replay met afwijkende toepassing worden geweigerd. A08 offline pakket en replay bewaren toepassing/baseline; oude ambigue opdracht wordt conflict. A09 lotnorm 4, werkelijk 3: expliciet geregelde lotgrens; vaste parameter blijft gelijk. A10 certificaat kiest uitsluitend de aangewezen toepassing. A11 receptduplicatie remapt identiteit, zonder vrijgave of historie. A12 instructie-, middelen-, kwalificatie- en wijzigingscontrole blijft per toepassing werken.
 
+### WP5.3 — Procedurebron en overgang voor open werk
+
+**Technische uitwerking voor beoordeling.** Bij werkvrijgave bevat het lotcontract de release van het normrecept uit het work request. Iedere deelnemende batch levert de expliciete lottoepassingen van haar geldende Control Recipe-revisie. Het normrecept levert de gezaghebbende volgorde en toepassingsidentiteit, ook wanneer alle batches een andere, semantisch equivalente receptrevisie hebben. Het bewijs in 0213 legt de exacte batchbronnen vast. De selectie van de productieprocedure zelf volgt nog.
+
+| Onderdeel | Te vergelijken of vast te leggen |
+| --- | --- |
+| Procedure | Geordende boom met lottoepassingen, niveau, functie lotvorming, vereiste fasen en afhankelijkheden. Eén verplichte lotvormingstoepassing op een positie die de volgorde uitvoerbaar maakt. Vergelijk procesdefinitie en relevante betekenis per positie. Gebruik release- en snapshot-ID’s voor herkomst. |
+| Vereisten | Toepassings- en voorouderinstructies, bevestigingsplicht, kwalificatie, equipmentklasse, capaciteit en materiaal-/veldbindingen. Verschillende concrete batchmiddelen of uitvoerders maken gelijkwaardige eisen op zichzelf niet incompatibel. Een gewijzigde instructie in de Control Recipe telt mee wanneer deze op de lottoepassing doorwerkt. |
+| Parameters | Vergelijk gebonden veldbetekenis, datatype, exacte eenheid, normwaarden per categorie, schaalregel, benodigde gemeten bron en afronding. Gebruik bronwaarden voor vergelijking van lineaire regels. Bewaar resultaatwaarden eenmalig per vastgelegde lotuitvoering. |
+| Controle | Weiger een expliciete incompatibiliteit in beide richtingen, een ontbrekende bron en een inhoudelijk verschil. Geef de reden in de voorvertoning en voer dezelfde validatie uit bij vormen onder de sloten van 0213. Laat onbekende of onbewezen semantiek blokkeren. |
+| Uitvoering | Leg per lottoepassing stabiele lotidentiteit, bronrevisie en poging vast vóór registratie. Laat werkvoorraad, persoonlijk startpad, instructies, metingen, lotgereedheid, keuring, herwerk en replay daarna dezelfde toepassingsidentiteit gebruiken. PS14 kan pas op beide niveaus worden gebruikt wanneer beide paden het vrijgegeven niveau afdwingen. |
+
+**Overgang volgens D139.** De 0212-overdrachtsdataset heeft 148 work requests, waarvan 14 nog in planning en 134 al gevormd. Geen van de 148 normreceptverwijzingen of 1096 Control Recipe-revisies bevat een expliciete lottoepassing. Vier open work requests hebben al vrijgegeven, gestarte of voltooide batches. Voor dat open werk legt een bevoegde persoon per work request de procedure en herkomst expliciet vast, met auditbewijs. Tot die vastlegging is lotvorming geblokkeerd onder het nieuwe contract. De bestaande D130-route van gevormde lots blijft leesbaar. Nieuwe work requests worden verbonden aan de volledige vrijgegeven procedure.
+
+**Lotgebonden schaalgrondslag volgens D140.** Leg per Master Recipe en schaalregel vast of de waarde vast blijft, lineair schaalt met `actual_batch_count` gedeeld door het nominale aantal, of lineair schaalt met gemeten massa gedeeld door de referentiemassa. Leg ook de afronding vast. De receptbeheerder wijst voor massaschaling de versiegebonden toepassing en parameter- of veldidentiteit aan. Bewaar de exacte eenheid, de bron en het tijdstip van de meting en de aggregatie over unieke geldige pogingen. De meting moet vóór start van de te schalen toepassing beschikbaar zijn. Een meting tijdens lotvorming kan pas latere toepassingen schalen. Bij ontbrekend eerder meetbewijs blokkeert massaschaling tijdens vorming. Verkeerde eenheid, hergebruik van dezelfde poging en circulaire afhankelijkheid blokkeren. De bestaande velden, waaronder S16.2, en grenzen van 1520–1760 kg blijven historisch bewijs. Zolang geen productiebron is aangewezen gebruikt het technische bewijs expliciete fictieve bronnen.
+
+**Aanvullende lotinhoud volgens D139 en D141.** De persoonlijk bevestigde, persoonlijk vrijgegeven kandidaat levert uitsluitend de ontbrekende lottoepassingen en de eisen en afhankelijkheden die deze toepassingen nodig hebben. Vergelijk daarnaast de bestaande batchprocedures en hun relevante afhankelijkheden semantisch op de exacte oorspronkelijke release, vrijgegeven batchrevisies en snapshots. Toets onder meer procedurevolgorde, veld- en materiaalbindingen, instructies, kwalificaties, equipmentvereisten en de betekenis van afhankelijkheden tussen batch- en lottoepassingen. Een nieuwe lotafhankelijkheid mag geen wijziging aan bestaande batchsemantiek verhullen. Een afwijking, ontbrekende identiteit, stale kandidaat of expliciete incompatibiliteit blokkeert. Gebruik dezelfde controle in de voorvertoning en onder de 0213-sloten. Oorspronkelijke historische bronnen blijven intact. Er is geen automatische revisiekeuze of backfill.
+
+Een positieve fixture voor het volgende deel moet via de persoonlijke MOC-, vrijgave-, werkvrijgave- en lotvormingspaden lopen. Gebruik twee gereviseerde, procedureel equivalente recepten en een revisie met één inhoudelijk verschil. Verifieer een vaste grens en afzonderlijke lineaire regels voor aantal en massa. Neem een ontbrekende bron, verouderde revisie, dubbeltelling, onvoltooide batch en gelijktijdige herwerkstart op.
+
 Open vóór eerste implementatie: volledige actuele SQL-functiedefinities (latere migraties kunnen oudere overschrijven), exacte lotprocedurebron voor bestaande work requests, compatibiliteitsbeleid voor open historische uitvoeringen en keuze van eerste verticale implementatieslice. Geen database- of applicatiecode gewijzigd.
 
 ### WP5.2b – Identiteitsfundering (0189)
@@ -168,3 +188,111 @@ Uitgangspunt integratiecommit 8b3c6cd81a0dd6bb8d4726d440b7df6859d8f705 (schema 0
 ### 0207 – onafhankelijk gevalideerd
 
 [Generatie 46959241926](https://github.com/Gertjun/Manufacturing-Execution-System/actions/runs/46959241926): officiële schemagenerator, 90-daagse dataset via PostgreSQL 18.7, preflight en databasedocumentatie geslaagd; botcommit `2b6d910ec99329cfdd0a1b79ee1375ce12b9ac26`. [Tests 46961333766](https://github.com/Gertjun/Manufacturing-Execution-System/actions/runs/46961333766), head `a492969563ea804a2ec3fb5f99e7c015387c1777`, base `8b3c6cd81a0dd6bb8d4726d440b7df6859d8f705`, tree `8a55af89e47c8098fb4914cec3ccefa955c8d531`: 2830/2830 SQL, 145/145 API, 16/16 en 11/11 regressies; alle zes 0207-herwerkcontroles uitgevoerd. Eenduidig herwerk invalideert oudere downstream-afronding tot nieuwe geldige poging; rollback herstelt oorspronkelijke voortgang. De 0206-kwaliteitsproef gebruikt ownerfixtures voor de keuringen en echte persoonlijke beslissingen. Onbekende herwerkidentiteit en gelijke/onbekende tijden zijn conservatieve codepaden zonder afzonderlijk testbewijs. Geen nieuwe runtimegrant, herhaalde routes blijven geblokkeerd (0188/0201). Brede Node 26, afzonderlijke compatibiliteitsjob, Chrome en W46 niet uitgevoerd. Geen integrale faseacceptatie of release.
+
+
+### WP5.3 – Gedeeltelijke lotsemantiek 0217 (concept)
+
+De interne vergelijking onderscheidt onbewijsbare bron, expliciete incompatibiliteit, verschillende eisen en gelijke eisen. Zij projecteert procedureafhankelijkheden die de lottoepassing of haar voorouders raken, geordende lottoepassingen, instructies, kwalificaties en equipmentvereisten. Instructies en personeel worden bij een CR uit de exacte snapshot gelezen; ontbrekende identiteit blokkeert. Concrete geplande middelen en gebruikers zijn geen semantische eis. Een gelijk resultaat is uitsluitend een gedeeltelijke vergelijking, nooit lotvormingsvrijgave. Parameters, materiaal, schaalgrondslag, expliciete vormingsfunctie en positieve persoonlijke keten volgen. Geen nieuwe appgrant.
+
+
+### WP5.3 – Gedeeltelijke parametersemantiek 0218 (concept)
+
+Vergelijk de gebonden parameter per lottoepassing op bronwaarden per categorie, exacte veld- en eenheidsidentiteit, frequentie, activiteit, datatype en kriticiteit. De CR-snapshot moet identieke bronidentiteit en geldige toegepaste vaste/lineaire waarden hebben. De lineaire batchreferentie is uitsluitend controlebewijs voor de snapshot, geen bewijs voor lotmassa of lotaantal. Afwijkingen en complexe schaalregels zijn voorlopig onbewezen; geen nieuwe uitvoeringsvrijgave. Veldmetadata die niet apart in de CR is opgeslagen komt uit het exacte vrijgegeven MBR. Materiaal- en lotgebonden schaalgrondslag blijven open.
+
+
+### WP5.3 – Gedeeltelijke materiaalsemantiek 0219 (concept)
+
+Vergelijk expliciete materiaalvereisten per lottoepassing en voorouders op materiaalversie, input/output, bronhoeveelheid, eenheid, vaste/lineaire schaalregel en referentie. Controleer de exacte CR-snapshot en toegepaste batchhoeveelheden. Ongebonden formulemateriaal wordt niet automatisch aan een lot toegewezen; een vooroudereis die bij meerdere toepassingen zichtbaar is mag niet worden opgeteld als verbruik. Substitutie, gewijzigde bron en complexe schaalregel blijven onbewezen. Geen daadwerkelijke materiaalregistratie of lotmassa-/lotantalomrekening en geen nieuwe uitvoeringsvrijgave.
+
+### WP5.3 — Incompatibiliteit tussen deelnemende revisies (0221)
+
+De interne work-requestdiagnose controleert ook expliciete incompatibiliteit tussen alle gereed bevonden deelnemers. Zij leidt de receptversies af uit de exacte vrijgaven uit het batchbewijs van 0213. Eén regel tussen twee deelnemende versies volstaat om te blokkeren, ongeacht de richting van de regel en ongeacht de normrevisie. Een onvoltooide of onbewijsbare batch krijgt zoals voorheen een afzonderlijke blokkade. De diagnose is alleen beschikbaar voor de eigenaar en blijft een leescontrole buiten het operationele vormingspad.
+
+### WP5.3 — MOC-contract en interne controles (0222–0225)
+
+0222 legt per MBR-versie één expliciete lotvormingstoepassing vast en per lotparametergrens een eigen schaalgrondslag. De vormingstoepassing is de eerste verplichte lottoepassing. De conceptbewerkingen gebruiken het bestaande persoonlijke receptscopebewijs, de wijzigingsteller en de lifecyclelock. De configuratie staat in de MOC-vergelijking, beoordelingsmomentopname en vrijgavevalidatie. Revisies zonder nieuw lotcontract behouden hun bestaande momentopname. De bewerkingen zijn voor intern gebruik.
+
+Een massaregel verwijst naar de vereiste parameter van een eerdere toepassing binnen dezelfde MBR-versie, naar de exacte ratio-eenheid voor massa en naar de aggregatie per deelnemende batch of over één lotpoging. De veldkoppeling is onderdeel van de bevroren receptinhoud. 0224 berekent grenzen voor vorming op de oorspronkelijke normvrijgave, op basis van de gereed bevonden batches en, voor massaschaling, exacte voltooide batchpogingen uit de betreffende CR-revisies. De actuele meetwaarde én afronding moeten vóór het gekozen meetvenster zijn ontvangen. Een ontbrekende, vervangen of dubbel toegerekende meting blokkeert de berekening. De bron-ID's en het gebruikte meetvenster zijn zichtbaar in de interne uitkomst. Lineaire resultaten gebruiken de bestaande afronding op zes decimalen. Een fractie voor een integergrens blokkeert. Massameting tijdens lotvorming kan pas latere toepassingen schalen. Het uitlezen en bevriezen van bewijs uit een latere lotpoging volgt met de toepassingsidentiteit.
+
+0223 vergelijkt bij D141 batch- en gedeelde receptinhoud via de MOC-projectie. Het filtert expliciet lotgebonden inhoud en afhankelijkheden naar lotinhoud weg. Gedeelde eisen en afhankelijkheden die een batchfase raken als opvolger blijven in de vergelijking. De aanvullende toets op de Control Recipe controleert de exacte release, revisie, fases en uitvoeringsniveaus. De inhoudelijke toets op alle CR-snapshots blijft vereist, inclusief per batch aangepaste instructies en overige eisen.
+
+0225 roept dezelfde interne voorvertoning opnieuw aan na actuele scopecontrole en de slotvolgorde work request, batches, jobs. De controle blijft buiten het operationele vormingspad. Voor operationele toepassing zijn ook de volledige D141-toets, opslag van het uitgevoerde lotcontract, exacte lotpogingen en bewijs voor replay, rollback en concurrerende herwerkstart vereist. De operationele transactie moet daarbij vastleggen welke meetwaarden en vrijgaven zijn gebruikt en wijzigingen aan die bronnen tijdens vorming uitsluiten of opnieuw valideren.
+
+### WP5.3 — Bevroren batchinhoud bij een D141-overgang (0226)
+
+De geselecteerde opvolger wordt met de oorspronkelijke normvrijgave en met iedere gereed bevonden batchvrijgave vergeleken. Voor deze overgang levert de opvolger de ontbrekende lotinhoud. De deelnemende CR hoeft daarom zelf geen lottoepassingen te bevatten. De diagnose controleert daarnaast het expliciete vormingscontract van de opvolger.
+
+De interne toets zoekt per deelnemer de eigen, exacte werkvrijgavebaseline via CR-, job-, batch-, dispatch- en release-ID. Hij vergelijkt procedurefasen, parameters en toegepaste grenzen, geschaalde materialen, instructies, kwalificatie-eisen, vooraf goedgekeurde uitvoeringskeuzes en opgeslagen rekenherleiding. Dubbele en ontbrekende bronrijen tellen mee. De toets gebruikt de eerder bevroren rekenuitkomst en herleidingsgegevens. De MBR-vergelijking dekt de procedure, relevante afhankelijkheden en de eisen aan middelen. Concrete personen en middelen zijn batchspecifieke toewijzingen. Voor eerdere registraties is een exact vastgelegde stapsnapshot vereist. Een afwijkende eerder uitgevoerde revisie blokkeert ook wanneer de huidige revisie weer overeenkomt.
+
+De voorvertoning en 0225-hercontrole komen via dezelfde afgeschermde leestoets uit. De bestaande voorwaarde voor één actuele, expliciet aangewezen overgang blijft gelden. Open werk, afwijkingen aan bronbewijs, incompatibiliteit en ongeldige deelneming leveren afzonderlijke blokkades op. De huidige lotvormingsfunctie kiest nog de wereldwijd aangewezen vormingsstap en schrijft stapcodegebonden pogingen. Voor aansluiting moet de nieuwe transactie de vrijgegeven vormingstoepassing, overige lottoepassingen, grenswaarden en bronpogingen eenduidig bevriezen. Bewijs voor meting over equivalente releases, latere lotpogingen, herwerk, replay en rollback volgt binnen M2.
+
+
+### WP5.3 — Kandidaatprojectie voor bevriezing (0227, concept)
+De interne `work_request_lot_contract_candidate_locked` bouwt onder 0225-sloten een exacte kandidaat op vanuit de bevestigde receptbron en huidige deelnemers. Zie [uitvoeringsregister](../project/PHASE-6.1.md). De projectie is geen onveranderlijk opgeslagen feit of vormingsvrijgave. Persistering met de exacte lotpoging en hercontrole van meetbronnen binnen dezelfde vormingstransactie blijven vereist.
+
+
+### WP5.3 — Afgeschermd opslagfundament (0228, concept)
+`lot_contract_snapshot` bewaart de volledige intern geprojecteerde kandidaat bij één lot, één work request en één vormingsregistratie, met relationele verwijzingen naar de exacte vrijgaven, reviewronde, bevestiging en vormingsbinding. De insertguard vergelijkt de opgeslagen kandidaat met de gevormde samenstelling en bronidentiteiten. Geen runtimewriter of automatische reconstructie; een eigenaarfixture bewijst hoogstens opslagcontracten. De toekomstige persoonlijke vorming moet de kandidaat opnieuw onder dezelfde locks bepalen, actuele bronmetingen beschermen en de exacte lotpoging en snapshot atomair schrijven. Zie [uitvoeringsregister](../project/PHASE-6.1.md).
+
+
+### WP5.3 — Lottoepassingsidentiteit (0229, concept)
+De afgeschermde `lot_contract_application` heeft een eigen lotgebonden identiteit, exacte bronbinding en MBR-occurrence, ordinale positie en ongewijzigde toepassing uit het bevroren lotcontract. `lot_contract_application_capture` schrijft de volledige set onder slot op de snapshot; identieke herhaling behoudt IDs en onvolledige sets blokkeren. Geen selectie via actuele productroute, geen historische backfill of operationele schrijfroute. Pogingen, autorisatie, schaalbewijs en uitvoering volgen afzonderlijk.
+
+
+### WP5.3 — Exact lotpogingbewijs (0230, concept)
+`lot_contract_attempt` bewaart onveranderlijk de relatie tussen de stapregistratie en de bevroren lottoepassing; unieke poging per toepassing. Interne vormingscapture gebruikt uitsluitend de exacte registratie van de snapshot; identieke replay behoudt de link. `lot_contract_attempts` geeft geen volgend nummer bij open, onbekende of niet-aaneengesloten historie. Geen nieuwe runtimewriter, indexmigratie of historische reconstructie. De bestaande poorten verhinderen operationele herhaling; latere pogingen, autorisatie, schaalbewijs en herwerk moeten nog in dezelfde uitvoeringsketen worden bewezen.
+
+### WP5.3 — Atomaire contractvorming en scheiding van bestaande vorming (0231–0232)
+
+0231 vormt onder persoonlijk bewijs en de slotvolgorde order → work request → batch → job. De receptidentiteiten zijn geserialiseerd tegen vrijgavewijzigingen. Onder deze sloten projecteert de schrijver hetzelfde exacte contract opnieuw. Hij valideert de vrijgegeven vormingsbinding, deelnemers en lotnorm. Bij afwijkend aantal gelden de vrijgegeven reden- en wachtwoordvoorwaarden. Lot, deelnemers, statushistorie, eerste registratie, snapshot, toepassingen en eerste poging vallen onder één transactie. Identieke replay controleert actor, workstation, aanvraagidentiteiten, afwijkingsreden en meetvenster tegen het eerder vastgelegde resultaat.
+
+0232 bewaakt de bestaande acht-argumenteningang. Een expliciete vormingsconfiguratie of lotgrondslag op de normvrijgave vereist de exacte ingang. Replay van een vastgelegd lotcontract vereist eveneens die ingang. Historische work requests zonder contractconfiguratie behouden hun bestaande ingang. Een fout in de interne schrijver valt terug op rollback.
+
+Aansluiting op de API vereist een expliciet contract voor de bevestigde overgang en het meetvenster. De huidige API-aanvraag heeft daarvoor geen velden. De registratie- en meetpaden voor een lot lezen bovendien nog de globale processtap en veldgrenzen. De interne atomaire schrijver houdt schaalregels en vormingslimieten daarom geblokkeerd en blijft afgeschermd. Voor operationele activering moet vaststaan welke bevroren lotvelden en eisen het registratiescherm en de database afdwingen, inclusief velden waarvoor de lotrevisie geen definitie bevat. Bewijs voor metingen over equivalente releases, latere lotpogingen en gelijktijdige correctie en herwerk blijft vereist. 0188 en 0201 blijven actief.
+
+### WP5.3 — D142-activering en afgeschermde vormingsingang (0233–0235)
+
+0233 legt bij uitgifte van een work request met expliciet geconfigureerde normvrijgave een onveranderlijke activering vast. Voor bestaand open werk vereist de interne activering dezelfde bevestigende persoon, actuele D139-bevoegdheid en nog geldig exact overgangsbewijs. De bestaande vormingsingang weigert geactiveerd werk. De overgang trekt bestaande historische feiten intact door. De invoeringsgrens voor nieuwe aanvragen zonder expliciete normconfiguratie blijft onderdeel van de operationele aansluiting.
+
+0234 laat de interne vormingsingang uitsluitend een enkele exact gebonden vormingstoepassing beproeven zolang geen ongedekte eisen, velden, materialen of schaalregels aanwezig zijn. Generieke registratie, herwerk, metingen, materiaalregistratie en keuring mogen na vorming een geactiveerd contractlot niet muteren. De toepassingsgebonden schrijfpaden moeten de bevroren uitvoeringsvoorwaarden nog volledig afdwingen.
+
+0235 vereist een persoonlijk gebonden transactie, exact workstation, actieve operator en lotvormingsbevoegdheid binnen product en gebied. De server leest de vastgelegde activering en kiest het tijdstip voor het meetvenster. Identieke replay gebruikt het opgeslagen tijdstip. De interne atomaire schrijver hercontroleert D139–D141 en bewaart de eerste poging bij de exacte lottoepassing. De applicatierol heeft geen EXECUTE-recht. Operationele aansluiting vereist aanvullend bewijs voor bevroren eisen en grenzen, reauthenticatie en replay, D140 over equivalente vrijgaven, latere pogingen en gelijktijdige correctie en herwerk. 0188 en 0201 blijven van kracht.
+
+
+### WP5.3 — definitieve uitvoeringsguard onder slot (0236, concept)
+
+De afgeschermde atomaire writer vergelijkt bij geactiveerde aanvragen de definitief onder master-recipe- en processtapsloten geprojecteerde vrijgave met de duurzame activering. Vóór vorming wordt dezelfde fail-closed uitvoeringsguard toegepast op dit contract. Tijdelijke tabelbrede SHARE NOWAIT-sloten op globale velden en materialen verhinderen ook nieuwe regels tot transactie-einde; bij conflict geen vorming. T1 en afzonderlijk concurrencybewijs vereist, zie [uitvoeringsregister](../project/PHASE-6.1.md). Geen nieuwe runtimebevoegdheid; 0188/0201 blijven actief.
+
+
+### WP5.3 — exacte bronidentiteit per bevroren lottoepassing (0237, concept)
+
+Per geselecteerde vrijgave wordt de bestaande semantische parameterprojectie gekoppeld aan exacte parameter-, veldbinding-, veld- en grenswaarde-ID's binnen de geordende lottoepassing. Ontbrekende of dubbelzinnige bronidentiteit blokkeert de kandidaat. De atomaire vorming bewaart de nieuwe projectie in het contract; geen historische terugvulling. Bronwaarden zijn geen toegepaste lotgrenzen. De registratiegebonden leestoets, D140 en meetwriter blijven open; geen runtimegrant of verandering van 0188/0201. Zie [uitvoeringsregister](../project/PHASE-6.1.md).
+
+
+### WP5.3 — registratiegebonden bevroren parameterleestoets (0238, concept)
+
+Nieuwe snapshots verifiëren de exacte vrijgavegebonden parameteridentiteiten, semantische definitie en toepassingsvolgorde. De afgeschermde leestoets volgt de exacte registratie/poging/toepassing naar de immutable snapshot. Ontbrekend of afwijkend bewijs is NULL; een bewezen lege parameterset is []. Geen globaal veld als fallback, geen toegepaste grenswaarden of meetwriter. Zie [uitvoeringsregister](../project/PHASE-6.1.md). 0188/0201 blijven actief.
+
+
+De gerichte 0238-herstelcontrole is groen (2985/2985 SQL, tien nieuwe regressies); gezamenlijke officiële generatie 0236–0238 aangevraagd, gevolgd door onafhankelijke bundelvalidatie. Zie [uitvoeringsregister](../project/PHASE-6.1.md). Geen operationele vrijgave.
+
+
+Officiële bundel 0238 gegenereerd; schema, 90-daagse dataset en databasedocumentatie op versie 0238, reproduceerbare diagrammen, preflight groen. Onafhankelijke bundelvalidatie nog open. Zie [uitvoeringsregister](../project/PHASE-6.1.md).
+
+
+### WP5.3 — interne D140-preview vaste/aantalgrenzen (0239, concept)
+
+Vaste waarden blijven gelijk, batchaantalgrenzen volgen werkelijke/nominale aantallen van het gevormde lot. De exacte bevroren parameter-, grens- en regelidentiteit blijft behouden. Onbewijsbare bron, massa-afhankelijke regel of niet-lege opvolgerschaling blokkeert de preview. Geen toegepaste-grensopslag, uitvoeringstoestemming of runtimegrant. Zie [uitvoeringsregister](../project/PHASE-6.1.md).
+
+
+### WP5.3 — interne D140-projectie exacte batchmassabronnen (0240, concept)
+
+De nieuwe interne leestoets volgt per expliciete batchmassaregel de oorspronkelijke vrijgave, gereedstaande deelnemers, exacte Control Recipe-revisie, toepassingssnapshot, voltooide poging, parameter en actuele meetwaarde vóór het meetvenster. Eén unieke positieve meting per batch, zonder impliciete eenheid of conversie. De projectie is nog geen duurzame meetbronbevriezing, geen D141-opvolgermapping en geen bewijs voor een latere lotmeting of operationele uitvoering. Zie [uitvoeringsregister](../project/PHASE-6.1.md).
+
+### WP5 — één werkende lotketen (0246, D148)
+
+Koerswijziging 6 december 2026: zie [D148](../../DECISIONS.md#d148--één-werkende-lotketen-volgens-het-vrijgegeven-recept-6-december-2026-wp5). De D139/D141-overgang wordt niet gebruikt; fictieve gegevens worden opnieuw gemaakt. 0246 maakt de vorming en uitvoering van contractlots operationeel met vaste en aantalgrenzen en massagrenzen in de vormingsfase. Afwijkend van het eerdere voorstel volgen velden zonder receptparameter de veldgrenzen, zoals bij batches. Open punten staan in ROADMAP #159.
+
+### WP5.4 — materialen uit het recept (0249, D149)
+
+Uitwerking van ontwerppunt 5 en 6 hierboven. Bron per registratie: `control_recipe_registration_materials(registratie)`; bij een batch de materialen van de exacte Control Recipe-toepassing, bij een lot die van de lottoepassing in het contract. Materialen op een hoger procedureniveau of zonder fase horen bij de formule en worden niet per stap geregistreerd. Geen automatische legacy-mapping: alleen de bij het aanmaken vastgelegde koppeling materiaal → grondstof telt. Werkelijk verbruik wordt per registratie vastgelegd in de bestaande grondstofregistratie (partij, hoeveelheid, correctie door ploegleider). Open: schalende materiaalhoeveelheden in lotfasen, uitgaande materialen registreren, voorraad en massabalans (fase 9).

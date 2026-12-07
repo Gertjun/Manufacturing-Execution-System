@@ -638,7 +638,7 @@ async function routeBewerken(code: string) {
             h("button", { class: "knop knop-klein knop-stil", disabled: !eerderKan, "aria-label": `${s.code} eerder`, onclick: () => verplaats(c, -1) }, h("span", { "aria-hidden": "true" }, "↑ "), "Eerder"),
             h("button", { class: "knop knop-klein knop-stil", disabled: !laterKan, "aria-label": `${s.code} later`, onclick: () => verplaats(c, 1) }, h("span", { "aria-hidden": "true" }, "↓ "), "Later"),
             h("button", { class: "knop knop-klein knop-stil", "aria-label": `${s.code} weghalen uit de route`, onclick: () => weg(c) }, "Weghalen"))
-        : s.is_lot_stap ? h("span", { class: "sub" }, "Altijd in de route: hier worden 4 batches één lot") : null);
+        : s.is_lot_stap ? h("span", { class: "sub" }, "Altijd in de route: hier worden batches één lot (aantal volgens het recept)") : null);
   };
 
   const opslaan = async () => {
@@ -659,8 +659,8 @@ async function routeBewerken(code: string) {
     const buiten = alle.filter((s) => !route.includes(s.code));
     toon(
       kop(`Route van ${code}`,
-        `${product!.naam}. Welke stappen dit product doorloopt en in welke volgorde. Eerst de batchstappen, dan ${lotstap?.code ?? "de lotstap"} (4 batches worden één lot), dan de lotstappen. ` +
-        "Lopende batches van dit product volgen een gewijzigde route meteen; wat al gedaan is, blijft staan.",
+        `${product!.naam}. Welke stappen dit product doorloopt en in welke volgorde. Eerst de batchstappen, dan ${lotstap?.code ?? "de lotstap"} (batches worden één lot; hoeveel staat in het recept), dan de lotstappen. ` +
+        "Batches met een Control Recipe volgen de stappen van hun eigen recept; een gewijzigde route verandert die niet. Alleen oudere batches zonder Control Recipe volgen een gewijzigde route meteen; wat al gedaan is, blijft staan.",
         h("a", { class: "knop knop-stil", href: "#/planning/producten" }, "Terug naar producten")),
       h("p", { class: "sub" }, isStandaard() ? "Nu: alle processtappen (de standaardroute), zonder keuringen." : `Nu: ${routeSamenvatting(route, alle)}.`),
       h("section", { class: "blok planning-definitie" }, h("h2", {}, `Batchstappen (${batch.length})`),
@@ -818,7 +818,7 @@ function capaciteitPerStap(regels: CapRegel[], nogInvullen: number, uren: number
   const gewichtZetten = async (p: CapProduct) => {
     const r = await vraag(`Gewicht per batch van ${p.code}`, [
       { naam: "kg", label: "Gewicht per batch (kg)", type: "getal", waarde: p.batchgewicht_kg ? kgGetal(p.batchgewicht_kg, 3).replace(/\./g, "") : "", controle: kgCheck },
-    ], "Opslaan", "Een lot weegt 4 batches. Hiermee rekent het systeem de kilogrammen om naar batches en lots per dag. Voor de pilot een vast gewicht per product.");
+    ], "Opslaan", "Hiermee rekent het systeem de kilogrammen om naar batches en lots per dag. Voor deze capaciteitsschatting telt een lot als 4 batches, ook als het recept een andere lotnorm heeft. Voor de pilot een vast gewicht per product.");
     if (r) await wijzig(() => stuur("PATCH", `/planning/producten/${p.id}`, { batchgewicht_kg: leesKg(r.kg) }), "Gewicht opgeslagen", refresh);
   };
   const weg = (x: CapRegel) => wijzig(() => opslaan(x, null), "Weggehaald", refresh);
@@ -841,7 +841,7 @@ function capaciteitPerStap(regels: CapRegel[], nogInvullen: number, uren: number
               h("div", {}, h("h2", { style: "margin:0" }, `${code} – ${rijen[0].productnaam}`),
                 zonderGewicht
                   ? h("p", { class: "label-nog-invullen" }, "Gewicht per batch nog invullen")
-                  : p ? h("p", { class: "sub" }, `Gewicht per batch ${kgTekst(p.batchgewicht_kg!, 3)}, een lot ${kgTekst(p.batchgewicht_kg! * 4, 3)}`) : null,
+                  : p ? h("p", { class: "sub" }, `Gewicht per batch ${kgTekst(p.batchgewicht_kg!, 3)}, een lot van 4 batches ${kgTekst(p.batchgewicht_kg! * 4, 3)} (schatting)`) : null,
                 h("p", { class: open.length ? "label-nog-invullen" : "sub" }, open.length ? `${open.length === 1 ? "1 stap" : `${open.length} stappen`} nog invullen` : "Alle stappen van de route ingevuld")),
               (magPlannen() || magProductBeheren())
                 ? h("div", { class: "knoppen-klein" },

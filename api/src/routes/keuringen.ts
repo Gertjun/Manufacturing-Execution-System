@@ -25,6 +25,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
             product: Type.Union([Type.Null(), Type.String()]),
             stap: Type.String(),
             stapnaam: Type.String(),
+            recipe_phase: Type.Optional(Type.Union([Type.Null(), Type.Object({ element_code: Type.String(), element_name: Type.String() })])),
             sinds: Type.String({ format: "date-time" }),
             te_meten: Type.Integer({ description: "Verplichte velden van Kwaliteit die nog niet zijn ingevuld" }),
             afwijkingen: Type.Integer({ description: "Afwijkende metingen in deze stap" }),
@@ -37,6 +38,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
         app.db,
         `SELECT k.id, r.id AS registratie_id, CASE WHEN r.batch_id IS NOT NULL THEN 'batch' ELSE 'lot' END AS soort,
                 coalesce(b.batchnummer, l.lotnummer) AS nummer, p.code AS product, s.code AS stap, s.naam AS stapnaam,
+                control_recipe_registration(r.id)->'occurrence' AS recipe_phase,
                 coalesce(r.afgerond_op, k.aangemaakt_op) AS sinds,
                 (SELECT count(*) FROM veld v WHERE v.processtap_id = s.id AND v.actief AND v.verplicht AND v.gemeten_door = 'kwaliteit'
                     AND NOT EXISTS (SELECT 1 FROM waarde w WHERE w.stapregistratie_id = r.id AND w.veld_id = v.id))::int AS te_meten,

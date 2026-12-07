@@ -241,7 +241,7 @@
     },
     {
       "path": "portaal/e2e/portaal.mjs",
-      "sha256": "5e38a49de2e095915f540213645dfc95cfa9ba5ad888ee1c960ac144a78e9a30",
+      "sha256": "f753f1916936b846c20347d5a76637f3f703fd68dc816d3f98209fd0c0c860b9",
       "lines": [
         32
       ],
@@ -268,6 +268,22 @@
       "sha256": "3f4cfa7bfe9014090c4252ea715b90acdf4cadf9d99b4b0f93f7fcfc0d8494d6",
       "lines": [
         23
+      ],
+      "kind": "test_helper"
+    },
+    {
+      "path": "portaal/e2e/lotvorming.mjs",
+      "sha256": "29181868d4218627c3f366811bc239e7313ed96a517836ba9d5f4bca89f2ba8d",
+      "lines": [
+        24
+      ],
+      "kind": "test_helper"
+    },
+    {
+      "path": "portaal/e2e/materialen.mjs",
+      "sha256": "3ecc58eb3499eb349ae168e3f828b8730ed5b368dae7d2a047acd19ca572039b",
+      "lines": [
+        26
       ],
       "kind": "test_helper"
     },

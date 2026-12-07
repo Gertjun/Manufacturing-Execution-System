@@ -1,5 +1,5 @@
 // 113.5a–c: MOC, comparison and confirmed review submission. No release action.
-import { h, melding } from "../../../gedeeld/ui";
+import { h, melding, formatDateTime } from "../../../gedeeld/ui";
 import { haal, stuur, magReceptconcept } from "../basis";
 import { type RecipeValidation, reviewResponsibilities, validationResult } from "./moc-presentatie";
 
@@ -11,7 +11,7 @@ interface ReviewRequirements {matrix_version:number;recipe_version_id:string;cha
 interface ComparisonIndex {recipe_version_id:string;change_no:number;baseline_version_id:string|null;baseline_change_no:number|null;differences:{area:string;entity:string;item_key:string;change:"added"|"removed"|"changed"}[]}
 
 const changeLabels:Record<string,string>={added:"Toegevoegd",removed:"Verwijderd",changed:"Gewijzigd"};
-interface Moc {change_no:number;lifecycle_status:string;request:Request|null;impacts:Impact[]}
+interface Moc {change_no:number;lifecycle_status:string;request:Request|null;impacts:Impact[];labels?:Record<string,string>}
 const areas:Record<Area,string>={header:"Receptheader",procedure:"Procedure",parameters:"Procesparameters",formula:"Formule",materials:"Materialen",equipment:"Equipment",personnel:"Personeel",instructions:"Instructies",quality:"Kwaliteit",lot:"Lotregels",scaling:"Schaalregels",other:"Overig"};
 const field=(name:string,control:Node)=>h("label",{},name,control);
 const textarea=(value="")=>h("textarea",{required:true,maxlength:10000,rows:4},value);
@@ -159,7 +159,7 @@ export function mocPane(version:Version,versions:Version[],current:()=>boolean,r
       pane.replaceChildren(h("p",{class:"sub"},"Wijzigingsteller: "+data.change_no+(editable?" · Concept":" · Alleen lezen")),
         h("p",{class:"sub"},"Eén onverwijderbaar dossier per receptrevisie. Impactlabels beschrijven de wijziging, maar bewijzen geen volledigheid en bepalen geen autorisatie."),
         r?h("div",{},h("p",{},r.change_kind==="initial"?"Initiële receptdefinitie":"Referentie: "+label(r.baseline_version_id??"")),
-          h("p",{class:"sub"},"Aangemaakt: "+r.created_at+" · Persoonlijke actor-ID: "+r.created_by),
+          h("p",{class:"sub"},"Aangemaakt door "+(data.labels?.[r.created_by]??"onbekende gebruiker")+" op "+formatDateTime(r.created_at)),
           h("h5",{},"Reden"),h("p",{},r.reason),h("h5",{},"Algemene impact"),h("p",{},r.impact_description),
           editable?requestForm(r):null,h("h5",{},"Impactgebieden"),
           ...data.impacts.map(i=>h("details",{},h("summary",{},areas[i.area]),h("p",{},i.explanation),

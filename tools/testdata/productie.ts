@@ -130,7 +130,12 @@ function waarde(c: Context, veld: any, stap: string, moment: Date, operator: str
     }
     case "kg": {
       if (veld.soort !== "gewicht") break;
-      if (["PS16", "PS17", "PS18"].includes(stap)) return [null, Math.round(rnd.normaal(1640, 22) * 10) / 10];
+      if (["PS16", "PS17", "PS18"].includes(stap)) {
+        // D148: lotgrenzen schalen met het aantal batches; meet rond het midden van de geldende procesgrens.
+        const lo = veld.recept?.procesgrens_min != null ? Number(veld.recept.procesgrens_min) : 1520;
+        const hi = veld.recept?.procesgrens_max != null ? Number(veld.recept.procesgrens_max) : 1760;
+        return [null, Math.round(rnd.normaal((lo + hi) / 2 + (hi - lo) / 12, (hi - lo) / 11) * 10) / 10];
+      }
       let g = stap === "PS9" && product === "PRD-C" ? rnd.normaal(430, 7) : rnd.normaal(410, 7);
       if (stap === "PS9" && operator === "mes.operator.f" && moment >= c.zwarePeriode[0] && moment < c.zwarePeriode[1]) g += rnd.normaal(28, 4);
       return [null, Math.round(g * 10) / 10];
@@ -149,6 +154,13 @@ function waarde(c: Context, veld: any, stap: string, moment: Date, operator: str
 const PARTIJ = (code: string, c: Context, d: Date) => `LEV-${code}-${String(d.getUTCFullYear()).slice(2)}${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(Math.floor((d.getTime() - c.begin.getTime()) / (4 * 86400e3)) + 1).padStart(2, "0")}`;
 const pcVoor = (stap: string) => `PC-${String(((Number(stap.replace(/\D/g, "")) || 1) - 1) % 19 + 1).padStart(2, "0")}`;
 
+/** Gebruikte hoeveelheid: rond de receptmaat (D149, ±1%), anders zoals vóór receptmaterialen. */
+const hoeveelheid = (g: any, c: Context) => {
+  const r = g.recept?.hoeveelheid;
+  if (typeof r === "number") return Math.round(c.rnd.normaal(r, r * 0.01) * (r < 10 ? 100 : 10)) / (r < 10 ? 100 : 10);
+  return g.eenheid === "kg" ? Math.round(c.rnd.normaal(120, 4) * 10) / 10 : null;
+};
+
 /** Eén stap: starten (instructies, grondstoffen), meten en afronden als aparte handelingen in de tijd. */
 async function doeStap(c: Context, stap: string, doel: { batchnummer?: string; lotnummer?: string; registratie?: string }, operator: string,
   product: string, nat: boolean, klaar: (eind: Date, reg: any) => Promise<void>, geblokkeerd: () => boolean = () => false) {
@@ -160,10 +172,19 @@ async function doeStap(c: Context, stap: string, doel: { batchnummer?: string; l
     : await api(c.k, "POST", "/registraties", token, { stapcode: stap, ...(doel.batchnummer ? { batchnummer: doel.batchnummer } : { lotnummer: doel.lotnummer }) });
   for (const ins of reg.control_recipe?.instructies ?? [])
     if (ins.bevestigen && !ins.bevestigd_op) await api(c.k, "POST", `/registraties/${reg.id}/instructies`, token, { id: nieuwId(), code: ins.code, tekst: ins.tekst });
+  // D151: middelen van een lotstap kiezen; willekeurig uit wat nu vrij en geschikt is.
+  for (const k of reg.control_recipe?.middelkeuze ?? [])
+    for (let n = k.gekozen.length; n < k.aantal; n++) {
+      const vrij = k.kandidaten.filter((x: any) => !x.reden && !k.gekozen.includes(x.middel));
+      if (!vrij.length) throw new Error(`Geen vrij middel voor ${k.eis} bij ${stap}`);
+      const m = c.rnd.kies(vrij).middel;
+      k.gekozen.push(m);
+      await api(c.k, "POST", `/registraties/${reg.id}/middelen`, token, { id: nieuwId(), eis: k.eis, middel: m });
+    }
   const gs = (reg.grondstoffen ?? []).filter((g: any) => !g.gebruik);
   const nu = huidig();
   if (gs.length) await api(c.k, "POST", `/registraties/${reg.id}/grondstoffen`, token,
-    { grondstoffen: gs.map((g: any) => ({ id: nieuwId(), code: g.code, partij: PARTIJ(g.code, c, nu), hoeveelheid: g.eenheid === "kg" ? Math.round(c.rnd.normaal(120, 4) * 10) / 10 : null })) });
+    { grondstoffen: gs.map((g: any) => ({ id: nieuwId(), code: g.code, partij: PARTIJ(g.code, c, nu), hoeveelheid: hoeveelheid(g, c) })) });
   const duur = keuring ? c.rnd.geheel(2, 10) : c.rnd.geheel(20, 70);
   const eigen = (reg.velden ?? []).filter((f: any) => (keuring || f.gemeten_door !== "kwaliteit") && f.waarde == null);
   c.agenda.plan(minuten(nu, duur * 0.8), async () => {
@@ -289,7 +310,10 @@ export function vormLot(c: Context, wr: string, product: string, moment: Date, a
     await api(c.k, "POST", `/lots/work-requests/${wr}`, token, { id: nieuwId(), registratieId: registratie, lotnummer: nummer,
       reden: afwijking ? "Eén batch afgekeurd" : null, wachtwoord: afwijking ? "demo" : null });
     c.stats.lots++;
-    const route = await lotroute(c, product);
+    // D151: een lot met lotcontract volgt zijn bevroren route (een stap kan er twee keer in staan).
+    const { rows: [bevroren] } = await c.k.eigenaar.query(`SELECT x.lot_route FROM fabriek.lot_control_recipe x
+      JOIN fabriek.lot l ON l.id = x.lot_id WHERE l.lotnummer = $1`, [nummer]);
+    const route: string[] = bevroren?.lot_route ?? await lotroute(c, product);
     const nat = huidig() >= c.natteWeek[0] && huidig() < c.natteWeek[1];
     let herhaald = false;
     const stap = async (i: number) => {

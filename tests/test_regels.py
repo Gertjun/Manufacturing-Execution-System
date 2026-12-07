@@ -2293,7 +2293,7 @@ def main(group="full"):
         v=val("INSERT INTO master_recipe_version(master_recipe_id,revision,name,created_by) VALUES (%s,1,'Fictief',%s) RETURNING id",(rid,actor))
         def codes():
             return set(val("SELECT array_agg(DISTINCT code) FROM recipe_release_blockers(%s)",(v,)) or [])
-        check("#112 onvolledig recept geblokkeerd",codes()=={"missing_moc","missing_root","missing_formula","missing_lot_rule"})
+        check("#112 onvolledig recept geblokkeerd",codes()=={"missing_moc","missing_root","missing_formula","missing_lot_rule","no_batch_phase"})
         root=val("INSERT INTO recipe_procedural_element(recipe_version_id,kind,code,name,position) VALUES (%s,'procedure','ROOT','Root',1) RETURNING id",(v,))
         check("#112 lege proceduretak geblokkeerd","empty_procedure_branch" in codes())
         con.execute("INSERT INTO recipe_formula(recipe_version_id,reference_quantity,reference_unit) VALUES (%s,100,'kg')",(v,))
@@ -2369,6 +2369,113 @@ def main(group="full"):
         con.execute("RESET ROLE")
     check("#112 interne leeshelper afgeschermd",not val("SELECT has_function_privilege('mes_app','fabriek.recipe_review_read_permitted(uuid,uuid)','EXECUTE')"))
     check("#112 geen directe snapshottoegang",not val("SELECT has_table_privilege('mes_app','fabriek.recipe_review_round','SELECT')"))
+
+    print("\nWP5.3 D140 en D141: persoonlijke MOC-vrijgaven met lotcontract")
+    con.execute("BEGIN")
+    try:
+        product=val("SELECT id FROM product WHERE code='PRD-A'")
+        engineer=val("SELECT id FROM gebruiker WHERE gebruikersnaam='mes.engineer'")
+        batch_step=val("SELECT id FROM processtap WHERE code='PS1'")
+        formation_step=val("SELECT id FROM processtap WHERE code='PS16'")
+        dim=one("""SELECT id FROM quantity_dimension
+                   WHERE (length_exp,mass_exp,time_exp,current_exp,temperature_exp,amount_exp,luminous_exp)=(0,1,0,0,0,0,0)""")
+        dimension_id=dim[0] if dim else val("""INSERT INTO quantity_dimension
+            (length_exp,mass_exp,time_exp,current_exp,temperature_exp,amount_exp,luminous_exp)
+            VALUES (0,1,0,0,0,0,0) RETURNING id""")
+        kind=val("INSERT INTO quantity_kind(dimension_id,code,name,value_semantics) VALUES (%s,'MASS-M2','Fictief','ratio') RETURNING id",(dimension_id,))
+        kg=val("INSERT INTO measurement_unit(quantity_kind_id,code,symbol,name) VALUES (%s,'KG-M2','kg','Fictief') RETURNING id",(kind,))
+        field_ids={}
+        for code,step in (("SOURCE",batch_step),("TARGET",formation_step)):
+            field_ids[code]=val("""INSERT INTO veld(processtap_id,code,naam,soort,eenheid,volgnummer)
+                                  VALUES (%s,%s,'Fictief M2','gewicht','kg',990) RETURNING id""",(step,"M2-"+code))
+        recipe=val("INSERT INTO master_recipe(product_id,code,created_by) VALUES (%s,'M2-LOT-CONTRACT',%s) RETURNING id",(product,engineer))
+
+        def lot_review_login(name):
+            session=val("SELECT session_proof FROM execution_session_login(%s,'demo',NULL)",(name,))
+            con.execute("SELECT set_config('fabriek.execution_proof',%s,true)",(session,))
+
+        def lot_revision(revision,baseline=None,changed_batch=False):
+            con.execute("RESET ROLE")
+            lot_review_login("mes.engineer")
+            version=val("""INSERT INTO master_recipe_version(master_recipe_id,revision,name,created_by)
+                            VALUES (%s,%s,'Fictief M2',%s) RETURNING id""",(recipe,revision,engineer))
+            parent=None
+            parent_kind=None
+            for kind,code in (("procedure","P"),("unit_procedure","UP"),("operation","OP")):
+                parent=val("""INSERT INTO recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position)
+                               VALUES (%s,%s,%s,%s,%s,%s,1) RETURNING id""",(version,parent,parent_kind,kind,code,code))
+                parent_kind=kind
+            steps=[("SOURCE",batch_step)]
+            if baseline:
+                steps.append(("TARGET",formation_step))
+            parameters={}
+            for position,(code,step) in enumerate(steps,1):
+                element=val("""INSERT INTO recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position)
+                                VALUES (%s,%s,'operation','phase',%s,%s,%s) RETURNING id""",
+                            (version,parent,code,"Gewijzigde batchfase" if changed_batch and code=="SOURCE" else code,position))
+                binding=val("""INSERT INTO recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam,execution_level)
+                                SELECT %s,%s,id,code,naam,niveau FROM processtap WHERE id=%s RETURNING id""",(version,element,step))
+                parameter=val("""INSERT INTO recipe_parameter(recipe_version_id,procedural_element_id,code,name,data_type,unit,
+                                  measurement_unit_id,frequency,required,responsible_activity,critical)
+                                VALUES (%s,%s,%s,%s,'decimal','kg',%s,'per toepassing',true,'productie',false) RETURNING id""",
+                              (version,element,code,code,kg))
+                con.execute("""INSERT INTO recipe_parameter_binding(recipe_version_id,parameter_id,veld_id,veld_processtap_id,
+                                   veld_code,veld_naam,veld_soort)
+                               VALUES (%s,%s,%s,%s,'-','-','-')""",(version,parameter,field_ids[code],step))
+                parameters[code]=(parameter,binding)
+            con.execute("INSERT INTO recipe_formula(recipe_version_id,reference_quantity,reference_unit,reference_unit_id) VALUES (%s,100,'kg',%s)",(version,kg))
+            con.execute("INSERT INTO recipe_lot_rule(recipe_version_id,nominal_batch_count,deviation_approval_required) VALUES (%s,3,true)",(version,))
+            counter=val("SELECT (recipe_create_change_request(%s,0,%s,'Fictief M2','Fictieve lotprocedure')->>'change_no')::int",
+                        (version,baseline))
+            if baseline:
+                parameter,binding=parameters["TARGET"]
+                con.execute("""INSERT INTO recipe_parameter_limit(recipe_version_id,parameter_id,data_type,category,target_value,lower_value,upper_value)
+                               VALUES (%s,%s,'decimal','target',10,NULL,NULL),(%s,%s,'decimal','operating_tolerance',NULL,5,15),
+                                      (%s,%s,'decimal','process_limit',NULL,1,30)""",(version,parameter)*3)
+                counter=val("SELECT recipe_save_lot_formation(%s,%s,%s)",(version,counter,binding))
+                check("D140 lotgrens zonder grondslag blokkeert vrijgave",
+                      val("SELECT count(*) FROM recipe_release_blockers(%s) WHERE code='lot_parameter_scale_missing'",(version,))==3)
+                for category,basis,source,unit,reference,aggregation in (
+                    ("target","fixed",None,None,None,None),
+                    ("operating_tolerance","batch_count",None,None,None,None),
+                    ("process_limit","measured_mass",parameters["SOURCE"][0],kg,100,"sum_participating_batches"),
+                ):
+                    counter=val("SELECT recipe_save_lot_parameter_scale(%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                                (version,counter,parameter,category,basis,source,unit,reference,aggregation))
+                check("D140 geldige contractconfiguratie en vier persoonlijke mutaties",
+                      counter==5 and val("SELECT count(*) FROM recipe_lot_contract_blockers(%s)",(version,))==0)
+            baseline_counter=val("SELECT change_no FROM master_recipe_version WHERE id=%s",(baseline,)) if baseline else None
+            con.execute("SET LOCAL ROLE mes_app")
+            round_id=val("SELECT recipe_submit_review_confirmed(%s,%s,%s,'demo')->>'round_id'",(version,counter,baseline_counter))
+            con.execute("RESET ROLE")
+            domains=val("SELECT required_reviews FROM recipe_review_round WHERE id=%s",(round_id,))
+            if baseline:
+                check("D140 daadwerkelijke MOC-ronde bevat de vorming en alle schaalregels",
+                      val("""SELECT snapshot->'current'->'recipe_lot_formation'->>'step_binding_id'=%s
+                                    AND jsonb_array_length(snapshot->'current'->'recipe_lot_parameter_scale')=3
+                             FROM recipe_review_round WHERE id=%s""",(str(binding),round_id)))
+            con.execute("SET LOCAL ROLE mes_app")
+            reviewers={"engineering":"mes.eng.approver","production":"mes.manager","quality":"mes.quality.approver"}
+            for domain in domains:
+                lot_review_login(reviewers[domain])
+                val("SELECT recipe_decide_review_confirmed(%s,%s,%s,'approve','Fictief M2','demo')",(round_id,counter,domain))
+            lot_review_login("mes.eng.approver")
+            release=val("SELECT recipe_release_confirmed(%s,%s,%s,NULL,'Fictief M2','demo')->>'release_id'",(version,round_id,counter))
+            con.execute("RESET ROLE")
+            return version,release
+
+        original,original_release=lot_revision(1)
+        equivalent,equivalent_release=lot_revision(2,original)
+        con.execute("SAVEPOINT lot_contract_immutable")
+        faalt("D140 vrijgegeven schaalcontract is onveranderlijk",
+              "DELETE FROM recipe_lot_parameter_scale WHERE recipe_version_id=%s",(equivalent,),sqlstate="55000")
+        con.execute("ROLLBACK TO SAVEPOINT lot_contract_immutable")
+        con.execute("RELEASE SAVEPOINT lot_contract_immutable")
+        check("D140 contractbewerkingen zijn intern",
+              not val("SELECT has_function_privilege('mes_app','fabriek.recipe_save_lot_formation(uuid,integer,uuid)','EXECUTE')"))
+    finally:
+        con.execute("ROLLBACK")
+        con.execute("RESET ROLE")
 
     if group == "db-master-recipe":
         con.close()
@@ -5524,6 +5631,23 @@ def main(group="full"):
         a9=inp(r9,"X","constant",u_1,constant_value=2); b9=inp(r9,"E","constant",u_1,constant_value=12)
         expr(r9,[I(a9),I(b9),O("power")])
         check("F6-142-B02 regel zonder koppeling en macht buiten -10..10 blokkeren",prob(r9)=="uitvoerkoppeling ontbreekt")
+        # W46-02-H / 0244: proefberekening met dezelfde rekenregels als de werkvrijgave; alleen lezen.
+        trial="SELECT recipe_scaling_trial(%s,%s,%s)"
+        t1=doe("pe",trial,(ver,r1,1000))
+        check("W46-02-H proefberekening: water = 1000 kg × 0,4 ÷ 0,998 kg/L",
+              t1["status"]=="ok" and t1["results"][0]["value"]=="400.801603" and t1["results"][0]["output_unit"]=="L", t1)
+        check("W46-02-H proefberekening toont de SI-invoer van de rekenregel",
+              [i["code"] for i in t1["results"][0]["inputs"]]==["BATCH","AANDEEL","DICHT"])
+        t9=doe("pe",trial,(ver,r9,1000))
+        check("W46-02-H proefberekening geeft dezelfde reden als de werkvrijgave",
+              t9["status"]=="not_executable" and "uitvoerkoppeling ontbreekt" in t9["message"], t9)
+        t2=doe("pe",trial,(ver,r2,1000))
+        check("W46-02-H middeleigenschap vraagt een batch met toegewezen middel",
+              t2["status"]=="not_executable" and "middelen" in t2["message"], t2)
+        d142("op","W46-02-H proefberekening alleen met receptbevoegdheid",trial,(ver,r1,1000),"","42501")
+        d142("pe","W46-02-H proefberekening vraagt een positieve hoeveelheid",trial,(ver,r1,0),"groter dan nul","22023")
+        d142("pe","W46-02-H regel van een andere versie geweigerd",trial,(val("SELECT gen_random_uuid()"),r1,1000),"Onbekende receptversie","22023")
+        check("W46-02-H proefberekening schrijft niets",val("SELECT count(*) FROM control_recipe_calculation WHERE rule_id=%s",(r1,))==0)
         con.execute("INSERT INTO recipe_parameter(recipe_version_id,procedural_element_id,code,name,data_type,unit,frequency,required,responsible_activity,critical,measurement_unit_id) VALUES (%s,%s,'FACTOR','Factor','decimal','1','per batch',false,'productie',false,%s)",(ver,pe_,u_1))
         fl=val("INSERT INTO recipe_parameter_limit(recipe_version_id,parameter_id,data_type,category,target_value,scaling) SELECT %s,id,'decimal','target',1,'fixed' FROM recipe_parameter WHERE recipe_version_id=%s AND code='FACTOR' RETURNING id",(ver,ver))
         con.execute("INSERT INTO recipe_scaling_binding(recipe_version_id,rule_id,parameter_limit_id) VALUES (%s,%s,%s)",(ver,r9,fl))
@@ -5824,6 +5948,28 @@ def main(group="full"):
             nr207=val("SELECT batchnummer FROM batch WHERE id=%s",(ba,))
             code207=val("SELECT code FROM processtap WHERE id=%s",(st1,))
             order207=val("SELECT maak_herbewerking(%s,%s,'Fictief WP5.2b 0207',%s)",(nr207,code207,manager207))
+            # The explicit start interface must still consume the same authorized
+            # rework order and invalidate only later proof on this batch.
+            con.execute("SAVEPOINT wp5_explicit_rework208")
+            try:
+                revision208=cur(ba)
+                snapshot208=val("SELECT id FROM control_recipe_step WHERE revision_id=%s AND procedural_element_id=%s",(revision208,el["PH1"]))
+                con.execute("SELECT execution_bind_transaction(%s,%s)",(proof["op1"],u["op1"]))
+                explicit208=val("SELECT control_recipe_occurrence_start(%s,%s,%s,%s,%s,gen_random_uuid())",
+                                (ba,revision208,snapshot208,pc,ops["op1"]))
+                state208=val("SELECT control_recipe_execution_state_json(%s)",(ba,))
+                phases208={p["occurrence_id"]:p for p in state208["phases"]}
+                check("WP5.2b 0208 expliciete herwerkstart gebruikt bestaande opdracht",
+                      one("SELECT herbewerking_start,poging FROM stapregistratie WHERE id=%s",(explicit208,))==(True,2)
+                      and val("SELECT stapregistratie_id FROM herbewerking WHERE id=%s",(order207,))==explicit208)
+                check("WP5.2b 0208 jobprojectie toont alleen eigen fase en downstream-invalidatie",
+                      phases208[str(el["PH1"])]["last_registration_id"]==str(explicit208)
+                      and phases208[str(el["PH1"])]["progress_state"]=="running"
+                      and phases208[str(el["PH2"])]["last_registration_id"]==str(reg2)
+                      and phases208[str(el["PH2"])]["progress_state"]=="rework_invalidated")
+            finally:
+                con.execute("ROLLBACK TO SAVEPOINT wp5_explicit_rework208")
+                con.execute("RELEASE SAVEPOINT wp5_explicit_rework208")
             rw207=val("SELECT start_stap(%s,%s,NULL,%s,%s)",(code207,ba,pc,ops["op1"]))
             check("WP5.2b 0207 echte herwerkstart op dezelfde toepassing",
                   one("SELECT herbewerking_start,poging FROM stapregistratie WHERE id=%s",(rw207,))==(True,2)
@@ -6354,6 +6500,8 @@ def main(group="full"):
     for signature in ("batch_route(uuid)","batch_has_control_recipe(uuid)","batch_in_route(uuid,uuid)","batch_route_vorige(uuid,uuid)","batch_route_eerste(uuid)"):
         check("F6-104-00 routehulp leesbaar zoals route() "+signature.split("(")[0],val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
     check("F6-104-00 interne functie afgesloten work_request_lot_preview",not val("SELECT has_function_privilege('mes_app','fabriek.work_request_lot_preview(uuid)','EXECUTE')"))
+    check("WP5.3 lot source evidence remains internal",
+          not val("SELECT has_function_privilege('mes_app','fabriek.work_request_lot_batch_evidence(uuid)','EXECUTE')"))
     check("F6-104-00 geen directe tabeltoegang lot_control_recipe",not any(val("SELECT has_table_privilege('mes_app','fabriek.lot_control_recipe',%s)",(pr,)) for pr in ("SELECT","INSERT","UPDATE","DELETE")))
     con.execute("BEGIN")
     try:
@@ -6409,6 +6557,439 @@ def main(group="full"):
         val("SELECT work_release_confirmed(gen_random_uuid(),%s::uuid[],%s::uuid[],false,NULL,NULL,'fictief-f119')",(jg,jg))
         con.execute("RESET ROLE")
         ba,bb,bc=(val("SELECT batch_id FROM job_order WHERE id=%s",(j,)) for j in jg)
+        # #157 / 0243: blokkade melden en doorgaan op papier, alleen bij een blokkade door de receptinstellingen.
+        nr157=val("SELECT batchnummer FROM batch WHERE id=%s",(ba,))
+        st4code=val("SELECT s.code FROM route(%s) r JOIN processtap s ON s.id=r.processtap_id WHERE s.niveau='batch' AND s.id<>ALL(%s) ORDER BY r.plek LIMIT 1",(w_prod,[st1,st2,st3]))
+        report157="SELECT start_block_report_create(%s,%s,%s,%s,NULL)"
+        r_bound=doe("op1",report157,(nr157,st1code,"application_ambiguous",None))
+        check("#157 eenduidig gekoppelde stap is geen blokkade door instellingen",
+              r_bound["configuration_block"] is False and r_bound["paper_fallback_allowed"] is False)
+        r_op=doe("op1",report157,(nr157,st4code,"application_ambiguous",None))
+        check("#157 stap zonder receptfase per batch is een blokkade door instellingen; operator mag melden, niet uitwijken",
+              r_op["configuration_block"] is True and r_op["paper_fallback_allowed"] is False)
+        r_sup=doe("sup",report157,(nr157,st4code,"application_ambiguous","Fictief: geen receptfase"))
+        check("#157 ploegleider krijgt de uitwijk aangeboden",r_sup["paper_fallback_allowed"] is True)
+        d104("op1","#157 operator kan geen uitwijk vastleggen","SELECT paper_fallback_create(%s,'fictief')",(r_op["id"],),"ploegleider","42501")
+        d104("sup","#157 geen uitwijk bij een eenduidig gekoppelde stap","SELECT paper_fallback_create(%s,'fictief')",(r_bound["id"],),"instellingen","55000")
+        d104("sup","#157 uitwijk vraagt een reden","SELECT paper_fallback_create(%s,'  ')",(r_sup["id"],),"reden","22023")
+        fb157=doe("sup","SELECT paper_fallback_create(%s,'Fictief: verder op papier')",(r_sup["id"],))
+        check("#157 ploegleider legt doorgaan op papier vast",fb157 is not None)
+        d104("sup","#157 één uitwijk per melding","SELECT paper_fallback_create(%s,'nogmaals')",(r_sup["id"],),"al doorgaan op papier","23505")
+        r_other=doe("sup",report157,(nr157,st1code,"other","Fictief: scanner werkt niet"))
+        check("#157 andere blokkade nooit een uitwijk",r_other["configuration_block"] is False)
+        d104("op1","#157 andere blokkade vraagt een beschrijving",report157,(nr157,st1code,"other",None),"Beschrijf","22023")
+        con.execute("SAVEPOINT p157")
+        try:
+            con.execute("SET LOCAL ROLE mes_app")
+            con.execute("SELECT set_config('fabriek.execution_proof','',true)")
+            faalt("#157 melden vraagt een persoonlijk bewijs",report157,(nr157,st1code,"application_ambiguous",None))
+        finally:
+            con.execute("ROLLBACK TO SAVEPOINT p157"); con.execute("RELEASE SAVEPOINT p157"); con.execute("RESET ROLE")
+        con.execute("SAVEPOINT r157")
+        try:
+            con.execute("SET LOCAL session_replication_role = origin")
+            faalt("#157 meldingen zijn niet te wijzigen","UPDATE start_block_report SET detail='x' WHERE id=%s",(r_op["id"],))
+        finally:
+            con.execute("ROLLBACK TO SAVEPOINT r157"); con.execute("RELEASE SAVEPOINT r157")
+        con.execute("SET LOCAL ROLE mes_app")
+        rows157=con.execute("SELECT reason_code,configuration_block,step_code,reports,paper_fallbacks FROM start_block_overview(30) WHERE product_code=(SELECT code FROM product WHERE id=%s) ORDER BY 1,2,3",(w_prod,)).fetchall()
+        con.execute("RESET ROLE")
+        check("#157 overzicht telt meldingen en uitwijken per reden en stap",
+              ("application_ambiguous",True,st4code,2,1) in rows157 and ("application_ambiguous",False,st1code,1,0) in rows157
+              and ("other",False,st1code,1,0) in rows157, rows157)
+        for t157 in ("start_block_report","paper_fallback"):
+            check("#157 geen directe schrijftoegang "+t157,not val("SELECT has_table_privilege('mes_app',%s,'INSERT') OR has_table_privilege('mes_app',%s,'UPDATE')",("fabriek."+t157,"fabriek."+t157)))
+        check("#157 interne controle afgeschermd",not val("SELECT has_function_privilege('mes_app','fabriek.start_block_is_configuration(uuid,uuid)','EXECUTE')"))
+        # 0214: read-only structural evidence. Owner fixture; no runtime activation or MOC proof.
+        structure214="SELECT lot_procedure_structure(%s,%s)"
+        rev214=val("SELECT control_recipe_current_revision(%s)",(ba,))
+        check("WP5.3 0214 internal structure has no app grant",
+              not val("SELECT has_function_privilege('mes_app','fabriek.lot_procedure_structure(uuid,uuid)','EXECUTE')"))
+        check("WP5.3 0214 no explicit lot phase is not structural evidence",
+              val(structure214,(rel,None))["blockers"]==["no_explicit_lot_phase"]
+              and val(structure214,(rel,rev214))["blockers"]==["no_explicit_lot_phase"])
+        check("WP5.3 0214 invalid release or revision never falls back",
+              val(structure214,(val("SELECT gen_random_uuid()"),None))["blockers"]==["invalid_source"]
+              and val(structure214,(rel,val("SELECT gen_random_uuid()")))["blockers"]==["invalid_source"])
+        con.execute("SAVEPOINT lot_structure214")
+        try:
+            con.execute("SET LOCAL session_replication_role = replica")
+            lot_occurrences214=[]
+            for pos,code,stepcode in ((4,"LOT_FORM_214","PS16"),(5,"LOT_FINISH_214","PS18")):
+                occurrence214=val("""INSERT INTO recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position)
+                       VALUES (%s,%s,'operation','phase',%s,%s,%s) RETURNING id""",(ver,el["OP"],code,code,pos))
+                binding214=val("""INSERT INTO recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam,execution_level)
+                       SELECT %s,%s,s.id,s.code,s.naam,'lot' FROM processtap s WHERE s.code=%s RETURNING id""",(ver,occurrence214,stepcode))
+                snapshot214=val("""INSERT INTO control_recipe_step(revision_id,procedural_element_id,element_code,element_name,required,processtap_id,processtap_code,processtap_naam,execution_level)
+                       SELECT %s,%s,%s,%s,true,s.id,s.code,s.naam,'lot' FROM processtap s WHERE s.code=%s RETURNING id""",
+                       (rev214,occurrence214,code,code,stepcode))
+                lot_occurrences214.append((occurrence214,binding214,snapshot214))
+            con.execute("SET LOCAL session_replication_role = origin")
+            mbr214=val(structure214,(rel,None))
+            cr214=val(structure214,(rel,rev214))
+            check("WP5.3 0214 structural lot order comes from the released procedure",
+                  mbr214["scope"]=="structure_only" and cr214["scope"]=="structure_only"
+                  and mbr214["blockers"]==cr214["blockers"]==[]
+                  and [p["step_code"] for p in mbr214["lot_steps"]]==["PS16","PS18"]
+                  and mbr214["structure"]==cr214["structure"])
+            check("WP5.3 0214 release binding and CR snapshot keep separate exact provenance",
+                  [(p["occurrence_id"],p["source_step_id"]) for p in mbr214["lot_steps"]]
+                  ==[(str(o),str(b)) for o,b,s in lot_occurrences214]
+                  and [(p["occurrence_id"],p["source_step_id"]) for p in cr214["lot_steps"]]
+                  ==[(str(o),str(s)) for o,b,s in lot_occurrences214])
+            # 0217: isolated partial semantic proof, not a released operational lot.
+            requirements217="SELECT lot_procedure_requirements(%s::uuid,%s::uuid)"
+            compare217="SELECT lot_procedure_requirements_compare(%s::uuid,%s::uuid,%s::uuid)"
+            check("WP5.3 0217 internal requirements have no app grant",
+                  not any(val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+sig,))
+                          for sig in ("lot_procedure_requirements(uuid,uuid)","lot_procedure_requirements_compare(uuid,uuid,uuid)")))
+            check("WP5.3 0217 missing revision never matches",
+                  val(compare217,(rel,rel,None))["status"]=="unproven_source")
+            con.execute("SAVEPOINT requirements217")
+            try:
+                con.execute("SET LOCAL session_replication_role = replica")
+                con.execute("""INSERT INTO recipe_instruction(recipe_version_id,procedural_element_id,code,position,instruction_text,confirmation_required)
+                               VALUES (%s,%s,'LOT-I217',1,'Fictieve lotinstructie',true)""",(ver,lot_occurrences214[0][0]))
+                con.execute("""UPDATE control_recipe_revision SET instructions=instructions||jsonb_build_array(
+                               jsonb_build_object('code','LOT-I217','element_code','LOT_FORM_214','position',1,'text','Fictieve lotinstructie','confirmation_required',true))
+                               WHERE id=%s""",(rev214,))
+                con.execute("INSERT INTO recipe_dependency(recipe_version_id,predecessor_id,successor_id) VALUES (%s,%s,%s)",
+                            (ver,lot_occurrences214[0][0],lot_occurrences214[1][0]))
+                con.execute("SET LOCAL session_replication_role = origin")
+                matched217=val(compare217,(rel,rel,rev214))
+                check("WP5.3 0217 matching partial requirements never authorize formation",
+                      matched217["status"]=="requirements_match" and matched217["formation_authorized"] is False
+                      and matched217["norm"]["requirements"]==matched217["batch"]["requirements"])
+                apps217=matched217["norm"]["requirements"]["applications"]
+                check("WP5.3 0217 lot-specific instruction not copied to other application",
+                      any(i["code"]=="LOT-I217" and i["confirmation_required"] for i in apps217[0]["instructions"])
+                      and not any(i["code"]=="LOT-I217" for i in apps217[1]["instructions"]))
+                check("WP5.3 0217 explicit lot dependency captured",
+                      {"predecessor":"LOT_FORM_214","successor":"LOT_FINISH_214"} in matched217["norm"]["requirements"]["dependencies"])
+                con.execute("SET LOCAL session_replication_role = replica")
+                con.execute("""UPDATE control_recipe_revision SET instructions=(SELECT jsonb_agg(
+                    CASE WHEN i->>'code'='LOT-I217' THEN i||'{"text":"Afwijkend"}'::jsonb ELSE i END)
+                    FROM jsonb_array_elements(instructions) i) WHERE id=%s""",(rev214,))
+                con.execute("SET LOCAL session_replication_role = origin")
+                check("WP5.3 0217 changed snapshot instruction differs",
+                      val(compare217,(rel,rel,rev214))["status"]=="requirements_differ")
+                con.execute("SET LOCAL session_replication_role = replica")
+                con.execute("""UPDATE control_recipe_revision SET instructions=(SELECT coalesce(jsonb_agg(i),'[]'::jsonb)
+                    FROM jsonb_array_elements(instructions) i WHERE i->>'code'<>'LOT-I217') WHERE id=%s""",(rev214,))
+                con.execute("SET LOCAL session_replication_role = origin")
+                missing217=val(compare217,(rel,rel,rev214))
+                check("WP5.3 0217 missing snapshot instruction blocks partial comparison",
+                      missing217["status"]=="unproven_source" and "instruction_identity_mismatch" in missing217["batch"]["blockers"])
+            finally:
+                con.execute("ROLLBACK TO SAVEPOINT requirements217")
+                con.execute("RELEASE SAVEPOINT requirements217")
+            check("WP5.3 0217 fixture rollback preserves structural evidence",
+                  val(structure214,(rel,rev214))==cr214)
+            # 0218: fixed/linear parameter source comparison; all injected evidence rolls back.
+            compare218="SELECT lot_procedure_parameters_compare(%s::uuid,%s::uuid,%s::uuid)"
+            check("WP5.3 0218 parameter functions have no app grant",
+                  not any(val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+sig,))
+                          for sig in ("lot_procedure_parameters(uuid,uuid)","lot_procedure_parameters_compare(uuid,uuid,uuid)")))
+            check("WP5.3 0218 missing revision is unproven",
+                  val(compare218,(rel,rel,None))["status"]=="unproven_source")
+            con.execute("SAVEPOINT parameters218")
+            try:
+                con.execute("SET LOCAL session_replication_role = replica")
+                field218=val("""INSERT INTO veld(processtap_id,code,naam,soort,eenheid,volgnummer)
+                      SELECT s.id,'F104-LOT-218','Fictief gewicht','gewicht','kg',
+                        coalesce((SELECT max(v.volgnummer) FROM veld v WHERE v.processtap_id=s.id),0)+1
+                      FROM processtap s WHERE s.code='PS16' RETURNING id""")
+                par218=val("""INSERT INTO recipe_parameter(recipe_version_id,procedural_element_id,code,name,data_type,unit,
+                     measurement_unit_id,frequency,required,responsible_activity,critical)
+                     VALUES (%s,%s,'LOT-P218','Fictief gewicht','decimal','kg',%s,'per lot',true,'productie',true) RETURNING id""",
+                     (ver,lot_occurrences214[0][0],w_kg))
+                bind218=val("""INSERT INTO recipe_parameter_binding(recipe_version_id,parameter_id,veld_id,veld_processtap_id,veld_code,
+                    veld_naam,veld_soort,veld_eenheid,veld_decimalen)
+                    SELECT %s,%s,v.id,v.processtap_id,v.code,v.naam,v.soort,v.eenheid,v.decimalen FROM veld v WHERE v.id=%s RETURNING id""",
+                    (ver,par218,field218))
+                target218=val("""INSERT INTO recipe_parameter_limit(recipe_version_id,parameter_id,data_type,category,target_value,scaling)
+                    VALUES (%s,%s,'decimal','target',10,'linear') RETURNING id""",(ver,par218))
+                limit218=val("""INSERT INTO recipe_parameter_limit(recipe_version_id,parameter_id,data_type,category,lower_value,upper_value,scaling)
+                    VALUES (%s,%s,'decimal','process_limit',2,20,'fixed') RETURNING id""",(ver,par218))
+                cp218=val("""INSERT INTO control_recipe_parameter(revision_id,recipe_parameter_id,code,name,data_type,unit,
+                    measurement_unit_id,required,critical,element_code,veld_id,veld_code,veld_processtap_id)
+                    SELECT %s,p.id,p.code,p.name,p.data_type,p.unit,p.measurement_unit_id,p.required,p.critical,e.code,
+                        b.veld_id,b.veld_code,b.veld_processtap_id FROM recipe_parameter p
+                        JOIN recipe_parameter_binding b ON b.parameter_id=p.id
+                        JOIN recipe_procedural_element e ON e.id=p.procedural_element_id WHERE p.id=%s RETURNING id""",(rev214,par218))
+                con.execute("""UPDATE control_recipe_revision SET planned_quantity=2000 WHERE id=%s""",(rev214,))
+                con.execute("""INSERT INTO control_recipe_parameter_limit(parameter_id,recipe_parameter_limit_id,category,scaling,
+                    source_target,source_lower,source_upper,target_value,lower_value,upper_value)
+                    SELECT %s,l.id,l.category,l.scaling,l.target_value,l.lower_value,l.upper_value,
+                        control_recipe_scale(l.target_value,l.scaling,r.planned_quantity,r.reference_quantity),
+                        control_recipe_scale(l.lower_value,l.scaling,r.planned_quantity,r.reference_quantity),
+                        control_recipe_scale(l.upper_value,l.scaling,r.planned_quantity,r.reference_quantity)
+                    FROM recipe_parameter_limit l CROSS JOIN control_recipe_revision r
+                    WHERE l.parameter_id=%s AND r.id=%s""",(cp218,par218,rev214))
+                con.execute("SET LOCAL session_replication_role = origin")
+                matched218=val(compare218,(rel,rel,rev214))
+                check("WP5.3 0218 fixed and linear source match never authorizes formation",
+                      matched218["status"]=="parameters_match" and matched218["formation_authorized"] is False
+                      and matched218["norm"]["parameters"]==matched218["batch"]["parameters"])
+                p218=matched218["norm"]["parameters"]["applications"][0]["parameters"][0]
+                check("WP5.3 0218 source value distinct from applied batch value",
+                      p218["binding"]["field_id"]==str(field218) and p218["limits"][1]["source_target"]==10
+                      and p218["limits"][1]["linear_reference"]["quantity"]==1000
+                      and val("SELECT target_value FROM control_recipe_parameter_limit WHERE parameter_id=%s AND recipe_parameter_limit_id=%s",(cp218,target218))==20)
+                check("WP5.3 0218 lot parameter scoped to exact application",
+                      not matched218["norm"]["parameters"]["applications"][1]["parameters"])
+                identity237="SELECT lot_procedure_parameter_identities(%s)"
+                identities237=val(identity237,(rel,))
+                first237=identities237[0]
+                parameter237=first237["parameters"][0]
+                check("WP5.3 0237 exact released occurrence parameter and binding identities",
+                      first237["occurrence_id"]==str(lot_occurrences214[0][0])
+                      and parameter237["recipe_parameter_id"]==str(par218)
+                      and parameter237["recipe_parameter_binding_id"]==str(bind218)
+                      and parameter237["field_id"]==str(field218)
+                      and parameter237["definition"]==p218)
+                check("WP5.3 0237 limit IDs retain categories and source values, not applied batch values",
+                      {x["category"]:x["recipe_parameter_limit_id"] for x in parameter237["limit_identities"]}
+                      =={"target":str(target218),"process_limit":str(limit218)}
+                      and parameter237["definition"]["limits"][1]["source_target"]==10)
+                check("WP5.3 0237 another exact lot application has explicit empty parameters",
+                      len(identities237)==2 and identities237[1]["occurrence_id"]!=first237["occurrence_id"]
+                      and identities237[1]["parameters"]==[])
+                check("WP5.3 0237 unknown release cannot infer parameter identities",
+                      val(identity237,(val("SELECT gen_random_uuid()"),)) is None)
+                check("WP5.3 0237 no runtime execute privilege",
+                      not val("SELECT has_function_privilege('mes_app','fabriek.lot_procedure_parameter_identities(uuid)','EXECUTE')"))
+                # The non-empty frozen projection is tested independently of formation.
+                steps238=val("SELECT lot_procedure_structure(%s,NULL)->'lot_steps'",(rel,))
+                contract238={"lot_applications":steps238,"parameter_identities":identities237,
+                             "parameters":matched218["norm"]}
+                project238="SELECT lot_contract_frozen_application_parameters(%s::jsonb,%s::integer,%s::jsonb)"
+                check("WP5.3 0238 frozen nonempty application returns exact source parameter definitions",
+                      val(project238,(Json(contract238),1,Json(steps238[0])))==first237["parameters"])
+                check("WP5.3 0238 wrong application position never resolves parameters",
+                      val(project238,(Json(contract238),2,Json(steps238[0]))) is None)
+                bad238=dict(contract238,parameter_identities=[])
+                check("WP5.3 0238 missing frozen parameter identity never returns empty proof",
+                      val(project238,(Json(bad238),1,Json(steps238[0]))) is None)
+                bad_first238=dict(first237,parameters=[dict(parameter237,definition=dict(p218,unit="FICTIVE"))])
+                bad238=dict(contract238,parameter_identities=[bad_first238,*identities237[1:]])
+                check("WP5.3 0238 conflicting frozen parameter definition is unproven",
+                      val(project238,(Json(bad238),1,Json(steps238[0]))) is None)
+                # D140 internal numerical fixture, not an operational release or measurement.
+                rules239=[{"id":str(val("SELECT gen_random_uuid()")),"recipe_version_id":str(ver),
+                           "occurrence_id":first237["occurrence_id"],"parameter_id":str(par218),
+                           "category":category,"basis":basis}
+                          for category,basis in (("target","batch_count"),("process_limit","fixed"))]
+                count_contract239=dict(contract238,recipe_version_id=str(ver),scale_rules=rules239)
+                count_sql239="SELECT lot_contract_count_limits(%s::jsonb,%s::integer,%s::jsonb,%s::integer,%s::integer)"
+                def limits239(contract,actual=3,nominal=4):
+                    return val(count_sql239,(Json(contract),1,Json(steps238[0]),actual,nominal))
+                result239=limits239(count_contract239)
+                by_category239={x["category"]:x for x in result239} if result239 is not None else {}
+                check("WP5.3 0239 count-based target uses actual three of nominal four",
+                      by_category239.get("target",{}).get("target")==7.5
+                      and by_category239.get("target",{}).get("recipe_parameter_limit_id")==str(target218))
+                check("WP5.3 0239 fixed process bounds remain unchanged",
+                      by_category239.get("process_limit",{}).get("lower")==2
+                      and by_category239.get("process_limit",{}).get("upper")==20
+                      and by_category239.get("process_limit",{}).get("rule_id")==rules239[1]["id"])
+                check("WP5.3 0239 zero actual or nominal count blocked",
+                      limits239(count_contract239,0,4) is None and limits239(count_contract239,3,0) is None)
+                check("WP5.3 0239 missing explicit scale rule blocked",
+                      limits239(dict(count_contract239,scale_rules=rules239[:1])) is None)
+                check("WP5.3 0239 duplicate scale rule blocked",
+                      limits239(dict(count_contract239,scale_rules=rules239+[rules239[0]])) is None)
+                check("WP5.3 0239 measured mass never substitutes batch count",
+                      limits239(dict(count_contract239,scale_rules=[dict(rules239[0],basis="measured_mass"),rules239[1]])) is None)
+                check("WP5.3 0239 foreign recipe scale rule blocked",
+                      limits239(dict(count_contract239,scale_rules=[dict(rules239[0],recipe_version_id=str(val("SELECT gen_random_uuid()"))),rules239[1]])) is None)
+                check("WP5.3 0239 fractional integer limit blocked",
+                      limits239(dict(count_contract239,parameter_identities=[dict(first237,parameters=[dict(parameter237,definition=dict(p218,data_type="integer"))]),*identities237[1:]],
+                                     parameters=dict(matched218["norm"],parameters=dict(matched218["norm"]["parameters"],applications=[dict(matched218["norm"]["parameters"]["applications"][0],parameters=[dict(p218,data_type="integer")]),*matched218["norm"]["parameters"]["applications"][1:]])))) is None)
+                for label218,sql218,params218,blocker218 in (
+                    ("changed applied target","UPDATE control_recipe_parameter_limit SET target_value=21 WHERE parameter_id=%s AND recipe_parameter_limit_id=%s",(cp218,target218),"limit_snapshot_value_mismatch"),
+                    ("changed source bound","UPDATE control_recipe_parameter_limit SET source_lower=3 WHERE parameter_id=%s AND recipe_parameter_limit_id=%s",(cp218,limit218),"limit_snapshot_source_mismatch"),
+                    ("missing category","DELETE FROM control_recipe_parameter_limit WHERE parameter_id=%s AND recipe_parameter_limit_id=%s",(cp218,limit218),"limit_snapshot_identity_mismatch"),
+                    ("changed field identity","UPDATE control_recipe_parameter SET veld_code='OTHER' WHERE id=%s",(cp218,),"parameter_snapshot_content_mismatch"),
+                    ("complex rule unproven","UPDATE control_recipe_parameter_limit SET scaling='rule' WHERE parameter_id=%s AND recipe_parameter_limit_id=%s",(cp218,target218),"unsupported_scaling_rule"),
+                    ("missing binding","DELETE FROM recipe_parameter_binding WHERE id=%s",(bind218,),"missing_parameter_binding"),
+                    ("changed reference","UPDATE control_recipe_revision SET reference_quantity=500 WHERE id=%s",(rev214,),"unproven_linear_reference"),
+                ):
+                    con.execute("SAVEPOINT parameter_variant218")
+                    try:
+                        con.execute("SET LOCAL session_replication_role = replica")
+                        con.execute(sql218,params218)
+                        con.execute("SET LOCAL session_replication_role = origin")
+                        problem218=val(compare218,(rel,rel,rev214))
+                        check("WP5.3 0218 "+label218,problem218["status"]=="unproven_source"
+                              and blocker218 in (problem218["norm"]["blockers"]+problem218["batch"]["blockers"]))
+                    finally:
+                        con.execute("ROLLBACK TO SAVEPOINT parameter_variant218")
+                        con.execute("RELEASE SAVEPOINT parameter_variant218")
+            finally:
+                con.execute("ROLLBACK TO SAVEPOINT parameters218")
+                con.execute("RELEASE SAVEPOINT parameters218")
+            check("WP5.3 0218 fixture rollback preserves structural evidence",
+                  val(structure214,(rel,rev214))==cr214)
+            compare220="SELECT lot_procedure_compare(%s::uuid,%s::uuid,%s::uuid)"
+            check("WP5.3 0220 combined comparison and request check have no app grant",
+                  not any(val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+sig,))
+                          for sig in ("lot_procedure_compare(uuid,uuid,uuid)",
+                                      "work_request_lot_procedure_check(uuid)")))
+            check("WP5.3 0220 exact revision required and unknown release blocked",
+                  "missing_control_recipe_revision" in val(compare220,(rel,rel,None))["blockers"]
+                  and "unproven_structure" in val(compare220,(rel,None,rev214))["blockers"])
+            # 0219: explicit material requirement comparison, never actual material consumption.
+            compare219="SELECT lot_procedure_materials_compare(%s::uuid,%s::uuid,%s::uuid)"
+            check("WP5.3 0219 material functions have no app grant",
+                  not any(val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+sig,))
+                          for sig in ("lot_procedure_materials(uuid,uuid)","lot_procedure_materials_compare(uuid,uuid,uuid)")))
+            check("WP5.3 0219 missing revision is unproven",
+                  val(compare219,(rel,rel,None))["status"]=="unproven_source")
+            con.execute("SAVEPOINT materials219")
+            try:
+                con.execute("SET LOCAL session_replication_role = replica")
+                md219=val("INSERT INTO material_definition(code) VALUES ('F104-MAT-219') RETURNING id")
+                mv219=val("""INSERT INTO material_definition_version(material_definition_id,revision,name,unit,measurement_unit_id,created_by)
+                            VALUES (%s,1,'Fictief materiaal','kg',%s,%s) RETURNING id""",(md219,w_kg,owner))
+                mv2_219=val("""INSERT INTO material_definition_version(material_definition_id,revision,name,unit,measurement_unit_id,created_by)
+                            VALUES (%s,2,'Fictief materiaal revisie 2','kg',%s,%s) RETURNING id""",(md219,w_kg,owner))
+                form219=val("SELECT id FROM recipe_formula WHERE recipe_version_id=%s",(ver,))
+                req219=val("""INSERT INTO recipe_material_requirement(recipe_version_id,formula_id,procedural_element_id,material_version_id,
+                      code,direction,quantity,unit,scaling,measurement_unit_id)
+                      VALUES (%s,%s,%s,%s,'LOT-M219','input',10,'kg','linear',%s) RETURNING id""",
+                      (ver,form219,lot_occurrences214[0][0],mv219,w_kg))
+                fixed219=val("""INSERT INTO recipe_material_requirement(recipe_version_id,formula_id,procedural_element_id,material_version_id,
+                      code,direction,quantity,unit,scaling,measurement_unit_id)
+                      VALUES (%s,%s,%s,%s,'LOT-F219','output',2,'kg','fixed',%s) RETURNING id""",
+                      (ver,form219,el["OP"],mv219,w_kg))
+                con.execute("UPDATE control_recipe_revision SET planned_quantity=2000 WHERE id=%s",(rev214,))
+                con.execute("""INSERT INTO control_recipe_material(revision_id,recipe_material_requirement_id,code,material_version_id,
+                    direction,scaling,source_quantity,quantity,unit,measurement_unit_id,element_code)
+                    SELECT r.id,m.id,m.code,m.material_version_id,m.direction,m.scaling,m.quantity,
+                        control_recipe_scale(m.quantity,m.scaling,r.planned_quantity,r.reference_quantity),
+                        m.unit,m.measurement_unit_id,e.code
+                    FROM recipe_material_requirement m JOIN recipe_procedural_element e ON e.id=m.procedural_element_id
+                    CROSS JOIN control_recipe_revision r WHERE m.id IN (%s,%s) AND r.id=%s""",(req219,fixed219,rev214))
+                con.execute("SET LOCAL session_replication_role = origin")
+                matched219=val(compare219,(rel,rel,rev214))
+                check("WP5.3 0219 fixed and linear source match never authorizes formation",
+                      matched219["status"]=="materials_match" and matched219["formation_authorized"] is False
+                      and matched219["norm"]["materials"]==matched219["batch"]["materials"])
+                apps219=matched219["norm"]["materials"]["applications"]
+                rows219={m["code"]:m for m in apps219[0]["materials"]}
+                check("WP5.3 0219 exact material version and source separate from applied amount",
+                      rows219["LOT-M219"]["material_version_id"]==str(mv219)
+                      and rows219["LOT-M219"]["source_quantity"]==10
+                      and rows219["LOT-M219"]["linear_reference"]["quantity"]==1000
+                      and val("SELECT quantity FROM control_recipe_material WHERE revision_id=%s AND recipe_material_requirement_id=%s",(rev214,req219))==20
+                      and val("SELECT quantity FROM control_recipe_material WHERE revision_id=%s AND recipe_material_requirement_id=%s",(rev214,fixed219))==2)
+                check("WP5.3 0219 phase material isolated and ancestor requirement inherited",
+                      [m["code"] for m in apps219[1]["materials"]]==["LOT-F219"])
+                for label219,sql219,params219,blocker219 in (
+                    ("changed applied quantity","UPDATE control_recipe_material SET quantity=21 WHERE revision_id=%s AND recipe_material_requirement_id=%s",(rev214,req219),"material_snapshot_value_mismatch"),
+                    ("changed source quantity","UPDATE control_recipe_material SET source_quantity=11 WHERE revision_id=%s AND recipe_material_requirement_id=%s",(rev214,req219),"material_snapshot_source_mismatch"),
+                    ("changed material version","UPDATE control_recipe_material SET material_version_id=%s WHERE revision_id=%s AND recipe_material_requirement_id=%s",(mv2_219,rev214,req219),"material_snapshot_source_mismatch"),
+                    ("missing snapshot","DELETE FROM control_recipe_material WHERE revision_id=%s AND recipe_material_requirement_id=%s",(rev214,req219),"material_snapshot_identity_mismatch"),
+                    ("missing unit","UPDATE recipe_material_requirement SET measurement_unit_id=NULL WHERE id=%s",(req219,),"unproven_material_unit"),
+                    ("unallocated material","UPDATE recipe_material_requirement SET procedural_element_id=NULL WHERE id=%s",(req219,),"unallocated_material_scope"),
+                    ("complex rule unproven","UPDATE control_recipe_material SET scaling='rule' WHERE revision_id=%s AND recipe_material_requirement_id=%s",(rev214,req219),"unsupported_material_scaling"),
+                    ("changed reference","UPDATE control_recipe_revision SET reference_quantity=500 WHERE id=%s",(rev214,),"unproven_material_reference"),
+                ):
+                    con.execute("SAVEPOINT material_variant219")
+                    try:
+                        con.execute("SET LOCAL session_replication_role = replica")
+                        con.execute(sql219,params219)
+                        con.execute("SET LOCAL session_replication_role = origin")
+                        problem219=val(compare219,(rel,rel,rev214))
+                        check("WP5.3 0219 "+label219,problem219["status"]=="unproven_source"
+                              and blocker219 in (problem219["norm"]["blockers"]+problem219["batch"]["blockers"]))
+                    finally:
+                        con.execute("ROLLBACK TO SAVEPOINT material_variant219")
+                        con.execute("RELEASE SAVEPOINT material_variant219")
+            finally:
+                con.execute("ROLLBACK TO SAVEPOINT materials219")
+                con.execute("RELEASE SAVEPOINT materials219")
+            check("WP5.3 0219 fixture rollback preserves structural evidence",
+                  val(structure214,(rel,rev214))==cr214)
+            combined220=val(compare220,(rel,rel,rev214))
+            check("WP5.3 0220 all partial projections participate without formation authorization",
+                  combined220["status"]=="projections_match" and combined220["blockers"]==[]
+                  and combined220["formation_authorized"] is False,str(combined220["blockers"]))
+            con.execute("SET LOCAL session_replication_role = replica")
+            con.execute("UPDATE control_recipe_step SET execution_level=NULL WHERE id=%s",(lot_occurrences214[0][2],))
+            con.execute("SET LOCAL session_replication_role = origin")
+            check("WP5.3 0220 changed structural snapshot blocks combined comparison",
+                  "unproven_structure" in val(compare220,(rel,rel,rev214))["blockers"])
+            check("WP5.3 0214 unknown level and changed snapshot block structural proof",
+                  {"unknown_execution_level","snapshot_structure_mismatch"}.issubset(val(structure214,(rel,rev214))["blockers"]))
+            con.execute("SET LOCAL session_replication_role = replica")
+            con.execute("DELETE FROM control_recipe_step WHERE id=%s",(lot_occurrences214[1][2],))
+            con.execute("SET LOCAL session_replication_role = origin")
+            check("WP5.3 0214 missing snapshot remains explicit",
+                  {"unbound_phase","snapshot_structure_mismatch"}.issubset(val(structure214,(rel,rev214))["blockers"]))
+        finally:
+            con.execute("ROLLBACK TO SAVEPOINT lot_structure214")
+            con.execute("RELEASE SAVEPOINT lot_structure214")
+        check("WP5.3 0214 structural fixture rollback preserves original release and revision",
+              val(structure214,(rel,None))["blockers"]==["no_explicit_lot_phase"]
+              and val(structure214,(rel,rev214))["blockers"]==["no_explicit_lot_phase"])
+        # 0220 (D150): the procedure check uses only the request's own norm release.
+        request220="SELECT work_request_lot_procedure_check(%s::uuid)"
+        open220=val(request220,(wr,))
+        check("WP5.3 0220 open batches block and nothing is authorized",
+              open220["norm_release_id"]==str(rel) and "batch_not_ready" in open220["blockers"]
+              and open220["formation_authorized"] is False and "transition_status" not in open220)
+        check("WP5.3 0220 unknown request fails closed",
+              "request_not_open" in val(request220,(val("SELECT gen_random_uuid()"),))["blockers"])
+        check("D150 transition interfaces and evidence are gone",
+              val("SELECT to_regclass('fabriek.work_request_lot_transition_evidence')") is None
+              and val("SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='fabriek' AND p.proname ~ '(^|_)lot_transition|_lot_transition_|transition_batch'")==0
+              and not val("SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='fabriek' AND column_name='transition_evidence_id')"))
+        # 0221: participant compatibility, isolated from missing CR snapshots of the simulated releases.
+        con.execute("SAVEPOINT participant_compatibility221")
+        try:
+            con.execute("SET LOCAL session_replication_role = replica")
+            versions221=[val("""INSERT INTO master_recipe_version
+                (master_recipe_id,revision,name,created_by,lifecycle_status)
+                VALUES (%s,%s,%s,%s,'released') RETURNING id""",(rec,n,"Fictieve deelnemer 0221-"+str(n),owner)) for n in (2,3)]
+            releases221=[val("""INSERT INTO recipe_release
+                (master_recipe_id,recipe_version_id,round_id,effective_from,released_at,released_by,reason)
+                VALUES (%s,%s,gen_random_uuid(),clock_timestamp(),clock_timestamp()-interval '1 second',%s,
+                        'Fictieve deelnemer 0221') RETURNING id""",(rec,v,owner)) for v in versions221]
+            con.execute("SET LOCAL session_replication_role = origin")
+            con.execute("CREATE TEMP TABLE participant_evidence221(batch_id uuid, release_id uuid, ready boolean)")
+            con.execute("""INSERT INTO participant_evidence221 VALUES
+                (gen_random_uuid(),%s,true),(gen_random_uuid(),%s,true)""",tuple(releases221))
+            con.execute("""CREATE OR REPLACE FUNCTION work_request_lot_batch_evidence(request_id uuid)
+                RETURNS TABLE(batch_id uuid,batch_number text,batch_status text,job_code text,job_status text,
+                              sequence_no integer,control_code text,revision integer,revision_id uuid,
+                              recipe_version_id uuid,recipe_release_id uuid,ready boolean)
+                LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+                    SELECT f.batch_id,NULL::text,NULL::text,NULL::text,NULL::text,NULL::integer,
+                           NULL::text,NULL::integer,NULL::uuid,r.recipe_version_id,f.release_id,f.ready
+                    FROM pg_temp.participant_evidence221 f JOIN recipe_release r ON r.id=f.release_id
+                $$""")
+            participant_blocker221="participating_revision_incompatibility"
+            check("WP5.3 0221 participants without a rule are not incompatible",
+                  participant_blocker221 not in val(request220,(wr,))["blockers"])
+            con.execute("SET LOCAL session_replication_role = replica")
+            con.execute("""INSERT INTO recipe_compatibility_rule(recipe_version_id,other_recipe_version_id,reason)
+                           VALUES (%s,%s,'Fictieve wederzijdse incompatibiliteit')""",tuple(versions221))
+            con.execute("SET LOCAL session_replication_role = origin")
+            blocked221=val(request220,(wr,))
+            check("WP5.3 0221 a rule between ready participants blocks",
+                  blocked221["norm_release_id"]==str(rel)
+                  and participant_blocker221 in blocked221["blockers"]
+                  and blocked221["formation_authorized"] is False)
+            con.execute("UPDATE participant_evidence221 SET ready=false WHERE release_id=%s",(releases221[1],))
+            not_ready221=val(request220,(wr,))
+            check("WP5.3 0221 a non-ready source blocks separately",
+                  participant_blocker221 not in not_ready221["blockers"]
+                  and "batch_not_ready" in not_ready221["blockers"])
+        finally:
+            con.execute("ROLLBACK TO SAVEPOINT participant_compatibility221")
+            con.execute("RELEASE SAVEPOINT participant_compatibility221")
         # 0196: use this explicit, freshly released fixture; never silently skip.
         revision196=val("SELECT control_recipe_current_revision(%s)",(ba,))
         step196=val("SELECT id FROM control_recipe_step WHERE revision_id=%s AND element_code='PH1'",(revision196,))
@@ -6714,6 +7295,11 @@ def main(group="full"):
                       doe("qa",quality206,(u["qa"],sv206["qa"],qa206,"vrijgegeven",None))=="decided"
                       and [row[3] for row in voortgang206(r_change)]==["done","done","quality_blocked"]
                       and val(complete206,(bc,r_change)) is False)
+                job208=val("SELECT control_recipe_execution_state_json(%s)",(bc,))
+                ps3_phases=[phase for phase in job208["phases"] if phase["processtap_code"]=="PS3"]
+                check("WP5.2b 0208 herhaalde PS3 heeft afzonderlijke joborderstatus per registratie",
+                      [(phase["last_registration_id"],phase["last_attempt"],phase["progress_state"])
+                       for phase in ps3_phases]==[(str(a_id),1,"done"),(str(b_id),1,"quality_blocked")])
                 con.execute("SAVEPOINT wp5_quality_decision206")
                 try:
                     check("WP5.2b 0206 persoonlijke afkeur B blokkeert batch",
@@ -6731,6 +7317,38 @@ def main(group="full"):
             finally:
                 con.execute("ROLLBACK TO SAVEPOINT wp5_quality206")
                 con.execute("RELEASE SAVEPOINT wp5_quality206")
+            con.execute("SAVEPOINT wp5_rework210")
+            try:
+                order210="SELECT control_recipe_occurrence_rework_order(%s,%s,%s,%s,%s)"
+                args210=(bc,r_change,a_change,a_id,"Fictieve herbewerking van de eerste PS3")
+                d104("op1","WP5.2b 0210 geen runtimegrant voor toepassingsgebonden opdracht",
+                     order210,args210,"permission denied","42501")
+                con.execute("SELECT execution_bind_transaction(%s,%s)",(proof["qa"],u["qa"]))
+                d104(None,"WP5.2b 0210 opdracht op verkeerde PS3-poging geweigerd",order210,
+                     (bc,r_change,a_change,b_id,"Fictieve verkeerde registratie"),"laatst geldig afgeronde","23514")
+                exact_order=val(order210,args210)
+                con.execute("SELECT execution_bind_transaction(%s,%s)",(proof["op1"],u["op1"]))
+                d104(None,"WP5.2b 0210 tweede PS3 kan opdracht van eerste PS3 niet verbruiken",start197,
+                     (bc,r_change,b_change,pc,ops["op1"],nieuw_id()),"past niet bij","55000")
+                rework_id=nieuw_id()
+                intern_start(r_change,"PH1",rework_id)
+                check("WP5.2b 0210 exacte opdracht start tweede poging van alleen eerste PS3",
+                      one("SELECT stapregistratie_id,status FROM herbewerking WHERE id=%s",(exact_order,))==(rework_id,"gestart")
+                      and [row[2:] for row in voortgang206(r_change)]==[(2,"running"),(1,"rework_invalidated"),(1,"rework_invalidated")])
+                klaar(rework_id)
+                # klaar clears personal proof; bind again to reach the dependency guard as the operator.
+                con.execute("SELECT execution_bind_transaction(%s,%s)",(proof["op1"],u["op1"]))
+                d104(None,"WP5.2b 0210 herhaalde PS3 wacht op opnieuw gevalideerde PS9",start197,
+                     (bc,r_change,b_change,pc,ops["op1"],nieuw_id()),"Vorige verplichte","55000")
+                new_mid=nieuw_id()
+                klaar(intern_start(r_change,"PH2",new_mid))
+                new_last=nieuw_id()
+                klaar(intern_start(r_change,"PH3",new_last))
+                check("WP5.2b 0210 downstream-herhaling herstelt voortgang zonder tweede herwerkopdracht",
+                      voortgang206(r_change)==[(el["PH1"],rework_id,2,"done"),(el["PH2"],new_mid,2,"done"),(el["PH3"],new_last,2,"done")])
+            finally:
+                con.execute("ROLLBACK TO SAVEPOINT wp5_rework210")
+                con.execute("RELEASE SAVEPOINT wp5_rework210")
             con.execute("SAVEPOINT wp5_missing206")
             try:
                 con.execute("SET LOCAL session_replication_role = replica")
@@ -6761,6 +7379,497 @@ def main(group="full"):
         jc=val("SELECT change_no FROM job_order WHERE id=%s",(jg[2],))
         con.execute("SELECT work_release_cancel_confirmed(%s,%s,'Fictief: niet meer nodig','fictief-f119')",(jg[2],jc))
         con.execute("RESET ROLE")
+        # Validate the shared preview and the locked recheck without activating the new path.
+        cutoff225=val("SELECT statement_timestamp()")
+        preview225="SELECT work_request_lot_contract_preview(%s,%s)"
+        locked225="SELECT work_request_lot_contract_check_locked(%s,%s)"
+        con.execute("SELECT execution_bind_transaction(%s,%s)",(proof["sup"],u["sup"]))
+        check("WP5.3 0225 unchanged preview and private 0213 lock recheck agree",
+              val(preview225,(wr,cutoff225))==val(locked225,(wr,cutoff225)))
+        check("WP5.3 0225 locked check is internal and does not authorize formation",
+              val(locked225,(wr,cutoff225))["formation_authorized"] is False
+              and not val("""SELECT has_function_privilege(
+                  'mes_app','fabriek.work_request_lot_contract_check_locked(uuid,timestamptz)','EXECUTE')"""))
+
+        con.execute("SAVEPOINT lot_contract_fixture226")
+        try:
+            con.execute("INSERT INTO resource_area_scope(area_code,hierarchy_id) VALUES ('F104-LOT-226',%s)",(w_hal,))
+            # D150: the request's own norm release gets a lot formation phase, with the same phase in the frozen
+            # Control Recipe of every completed batch and an exact review round (owner fixture, rolled back).
+            con.execute("SET LOCAL session_replication_role = replica")
+            candidate_version,candidate_release=ver,rel
+            candidate_round=val("SELECT round_id FROM recipe_release WHERE id=%s",(rel,))
+            phase226=val("""INSERT INTO recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position)
+                            VALUES (%s,%s,'operation','phase','FICTIVE-LOT226','Fictief lot',4) RETURNING id""",(ver,el["OP"]))
+            candidate_formation=val("""INSERT INTO recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,
+                    processtap_code,processtap_naam,execution_level)
+                SELECT %s,%s,p.id,p.code,p.naam,'lot' FROM processtap p WHERE p.code='PS16' RETURNING id""",(ver,phase226))
+            con.execute("INSERT INTO recipe_lot_formation(recipe_version_id,step_binding_id) VALUES (%s,%s)",(ver,candidate_formation))
+            con.execute("""INSERT INTO recipe_review_round(id,recipe_version_id,round_no,change_no,matrix_version,snapshot,
+                    required_reviews,contributors,created_by)
+                VALUES (%s,%s,1,0,1,jsonb_build_object('current',recipe_review_snapshot(%s)),ARRAY['engineering'],ARRAY[%s]::uuid[],%s)""",
+                (candidate_round,ver,ver,owner,owner))
+            for revision226 in [x[0] for x in con.execute("""SELECT revision_id FROM work_request_lot_batch_evidence(%s)
+                                                            WHERE ready ORDER BY sequence_no""",(wr,)).fetchall()]:
+                con.execute("""INSERT INTO control_recipe_step(revision_id,procedural_element_id,element_code,element_name,required,
+                        processtap_id,processtap_code,processtap_naam,execution_level)
+                    SELECT %s,%s,'FICTIVE-LOT226','Fictief lot',true,s.id,s.code,s.naam,'lot' FROM processtap s WHERE s.code='PS16'""",
+                    (revision226,phase226))
+            con.execute("SET LOCAL session_replication_role = origin")
+            def owner215(n,sql,params):
+                con.execute("SELECT execution_bind_transaction(%s,%s)",(proof[n],u[n]))
+                return val(sql,params)
+            candidate_sources=val("SELECT work_request_lot_contract_sources(%s)",(wr,))
+            cutoff=val("SELECT statement_timestamp()")
+            preview=val("SELECT work_request_lot_contract_preview(%s,%s)",(wr,cutoff))
+            check("D150 own norm with a lot formation phase matches the completed batches",
+                  preview["procedure"]["blockers"]==[] and preview["procedure"]["norm_release_id"]==str(rel)
+                  and len([b for b in preview["procedure"]["batches"] if b["ready"]])==2
+                  and all(b["comparison"]["status"]=="projections_match" for b in preview["procedure"]["batches"] if b["ready"])
+                  and preview["formation_authorized"] is False,str(preview))
+            check("D150 same evidence under scoped locks",
+                  owner215("sup","SELECT work_request_lot_contract_check_locked(%s,%s)",(wr,cutoff))==preview)
+            # 0227: project exact formation and participant identities, without creating any lot.
+            candidate_sql227="SELECT work_request_lot_contract_candidate_locked(%s,%s)"
+            result227=owner215("sup",candidate_sql227,(wr,cutoff))
+            contract227=result227["candidate"] or {}
+            check("WP5.3 0227 exact released formation and review identities",
+                  contract227.get("selected_release_id")==str(rel)
+                  and contract227.get("original_release_id")==str(rel)
+                  and contract227.get("recipe_version_id")==str(ver)
+                  and contract227.get("review_round_id")==str(candidate_round)
+                  and "transition_evidence_id" not in contract227
+                  and contract227.get("formation",{}).get("step_binding_id")==str(candidate_formation)
+                  and any(app["source_step_id"]==str(candidate_formation)
+                          for app in contract227.get("lot_applications",[])),str(result227))
+            check("WP5.3 0227 exact participant and original request source evidence",
+                  contract227.get("source_evidence")==candidate_sources
+                  and len(contract227.get("source_evidence",{}).get("jobs",[]))==2
+                  and contract227.get("procedure_evidence")==preview["procedure"])
+            check("WP5.3 0227 no formation limits is explicit, never a formation approval",
+                  contract227.get("formation_limits")==[] and contract227.get("scale_rules")==[]
+                  and result227["formation_authorized"] is False
+                  and val("SELECT status FROM work_request WHERE id=%s",(wr,))=="planned"
+                  and not val("SELECT EXISTS (SELECT 1 FROM lot_control_recipe WHERE work_request_id=%s)",(wr,)))
+            con.execute("SELECT execution_bind_transaction(%s,%s)",(proof["sup"],u["sup"]))
+            d104(None,"WP5.3 0227 unknown request never returns a contract candidate",candidate_sql227,
+                 (gid(),cutoff),"Onbekend work request","23503")
+            future227=owner215("sup",candidate_sql227,(wr,val("SELECT statement_timestamp()+interval '1 day'")))
+            check("WP5.3 0227 future cutoff fails closed",
+                  future227["status"]=="blocked" and future227["candidate"] is None
+                  and "invalid_measurement_cutoff" in future227["blockers"])
+            check("WP5.3 0227 no runtime execute privilege",
+                  not val("SELECT has_function_privilege('mes_app','fabriek.work_request_lot_contract_candidate_locked(uuid,timestamptz)','EXECUTE')"))
+            # D142/D150: the server routes an activated request to the contract. Keep the
+            # activation separate from the existing 0228 legacy-storage regressions.
+            gateway235="SELECT execution_work_request_form_lot_contract(%s,%s,%s,%s,%s,%s,%s,%s)"
+            args235=(gid(),wr,"L-2026-8101","Fictieve D142-vorming","fictief-f104",pc,ops["sup"],gid())
+            con.execute("SAVEPOINT activation233")
+            try:
+                check("WP5.3 0233 nobody can write an activation via the runtime role",
+                      not val("SELECT has_table_privilege('mes_app','fabriek.work_request_lot_activation','INSERT')"))
+                d104("sup","WP5.3 0235 privileged gateway has no runtime grant",gateway235,
+                     args235,"permission denied","42501")
+                con.execute("SELECT execution_bind_transaction(%s,%s)",(proof["sup"],u["sup"]))
+                d104(None,"WP5.3 0235 unbound workstation refused",gateway235,
+                     args235,"Werkstation komt niet overeen","42501")
+                station_proof=val("SELECT execution_session_workstation(%s,%s)",(proof["sup"],pc))
+                con.execute("SELECT execution_bind_transaction(%s,%s)",(station_proof,u["sup"]))
+                d104(None,"WP5.3 0235 no inferred activation",gateway235,args235,"Duurzame lotactivering","55000")
+                # The request existed before its norm got a formation phase: activate it as the owner,
+                # exactly as the trigger does for a new request (D142).
+                con.execute("""INSERT INTO work_request_lot_activation(work_request_id,original_release_id,selected_release_id,activated_by)
+                               VALUES (%s,%s,%s,%s)""",(wr,rel,rel,u["sup"]))
+                d104(None,"D150 activation can only select the norm release",
+                     """INSERT INTO work_request_lot_activation(work_request_id,original_release_id,selected_release_id,activated_by)
+                        VALUES (%s,%s,%s,%s)""",(gid(),rel,gid(),u["sup"]),"norm_release","23514")
+                d104(None,"WP5.3 0233 activation cannot be modified",
+                     "UPDATE work_request_lot_activation SET activated_at=clock_timestamp() WHERE work_request_id=%s",
+                     (wr,),"onveranderlijk","55000")
+                # D148: de bestaande vormingsingang stuurt een geactiveerd work request naar het contract;
+                # zonder gebonden werkstation weigert de contractingang.
+                d104("sup","D148 activated request: existing entry routes to the contract gateway",fl,args235,
+                     "Werkstation komt niet overeen","42501")
+                check("WP5.3 0235 refused execution leaves activation and source work intact",
+                      val("SELECT work_request_lot_contract_sources(%s)",(wr,))==candidate_sources
+                      and not val("SELECT EXISTS(SELECT 1 FROM lot WHERE id=%s)",(args235[0],)))
+                # This fictive phase has no live fields in the positive subcase.
+                con.execute("UPDATE veld SET actief=false WHERE processtap_id=(SELECT id FROM processtap WHERE code='PS16')")
+                formed235=val(gateway235,args235)
+                check("WP5.3 0235 scoped gateway uses the norm release and a server cutoff",
+                      formed235["status"]=="formed" and val("""SELECT selected_release_id=%s AND measurement_cutoff IS NOT NULL
+                          FROM lot_contract_snapshot WHERE lot_id=%s""",(rel,args235[0])))
+                frozen237=val("SELECT evidence->'candidate'->'parameter_identities' FROM lot_contract_snapshot WHERE lot_id=%s",
+                              (args235[0],))
+                check("WP5.3 0237 atomic formation freezes the selected application identities",
+                      frozen237==val("SELECT lot_procedure_parameter_identities(%s)",(candidate_release,))
+                      and len(frozen237)==1 and frozen237[0]["step_binding_id"]==str(candidate_formation)
+                      and frozen237[0]["parameters"]==[])
+                read238="SELECT lot_contract_registration_parameters(%s)"
+                field238="SELECT lot_contract_registration_field(%s,%s)"
+                evidence238=val(read238,(args235[7],))
+                check("WP5.3 0238 exact formation registration resolves only its frozen application",
+                      evidence238 is not None and evidence238["registration_id"]==str(args235[7])
+                      and evidence238["lot_id"]==str(args235[0]) and evidence238["attempt_no"]==1
+                      and evidence238["selected_release_id"]==str(candidate_release)
+                      and evidence238["parameters"]==[]
+                      and evidence238["application_id"]==str(val("SELECT application_id FROM lot_contract_attempt WHERE registration_id=%s",(args235[7],))))
+                check("WP5.3 0238 unknown registration has no inferred parameter proof",
+                      val(read238,(val("SELECT gen_random_uuid()"),)) is None)
+                global238=val("SELECT id FROM veld WHERE code='S16.2'")
+                check("WP5.3 0238 global field never replaces absent frozen parameter",
+                      global238 is not None and val(field238,(args235[7],global238)) is None)
+                check("WP5.3 0238 no runtime grants on internal parameter reader or guard",
+                      not any(val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",(sig,))
+                          for sig in ("fabriek.lot_contract_snapshot_parameter_guard()",
+                                      "fabriek.lot_contract_frozen_application_parameters(jsonb,integer,jsonb)",
+                                      "fabriek.lot_contract_registration_parameters(uuid)",
+                                      "fabriek.lot_contract_registration_field(uuid,uuid)")))
+                preview239=val("SELECT lot_contract_registration_count_limits(%s)",(args235[7],))
+                check("WP5.3 0239 exact empty formation has no applied limits or authorization",
+                      preview239 is not None and preview239["registration_id"]==str(args235[7])
+                      and preview239["limits"]==[] and preview239["formation_authorized"] is False)
+                check("WP5.3 0239 unknown registration cannot calculate limits",
+                      val("SELECT lot_contract_registration_count_limits(%s)",(val("SELECT gen_random_uuid()"),)) is None)
+                check("WP5.3 0239 no runtime grant on count limit functions",
+                      not any(val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",(sig,))
+                          for sig in ("fabriek.lot_contract_count_limits(jsonb,integer,jsonb,integer,integer)",
+                                      "fabriek.lot_contract_registration_count_limits(uuid)")))
+                check("WP5.3 0235 replay reuses the saved server cutoff",
+                      val(gateway235,args235)["status"]=="replayed")
+                # D148: de vormingsregistratie heeft haar exacte poging; een stap buiten het lotcontract niet.
+                check("D148 formation registration carries its exact application attempt",
+                      val("SELECT attempt_no FROM lot_contract_attempt WHERE registration_id=%s",(args235[7],))==1)
+                d104(None,"D148 a step outside the frozen lot contract is refused",
+                     """INSERT INTO stapregistratie(processtap_id,lot_id,poging,pc_id,operator_id)
+                        SELECT id,%s,1,%s,%s FROM processtap WHERE code='PS17'""",
+                     (args235[0],pc,ops["sup"]),"hoort niet")
+            finally:
+                con.execute("ROLLBACK TO SAVEPOINT activation233")
+                con.execute("RELEASE SAVEPOINT activation233")
+            # Real atomic writer under the existing personal proof, in a rollback fixture.
+            form231="SELECT work_request_form_lot_contract(%s,%s,%s,%s,%s,%s,%s,%s,%s)"
+            args231=(gid(),wr,"L-2026-8101","Fictieve contractvorming","fictief-f104",pc,ops["sup"],
+                     gid(),cutoff)
+            d104("sup","WP5.3 0231 no direct runtime grant",form231,args231,"permission denied","42501")
+            con.execute("SAVEPOINT atomic_formation231")
+            try:
+                con.execute("SELECT execution_bind_transaction(%s,%s)",(proof["sup"],u["sup"]))
+                d104(None,"WP5.3 0231 invalid cutoff never falls back",form231,
+                     (*args231[:8],val("SELECT statement_timestamp()+interval '1 day'")),"geldig meetvenster","22023")
+                d104(None,"WP5.3 0231 foreign operator cannot form a lot",form231,
+                     (*args231[:6],ops["op1"],*args231[7:]),"persoonlijke bevoegdheid","42501")
+                occupied231=val("SELECT id FROM stapregistratie ORDER BY id LIMIT 1")
+                d104(None,"WP5.3 0231 registration fault rolls back earlier writes",form231,
+                     (*args231[:7],occupied231,*args231[8:]),"", "23505")
+                check("WP5.3 0231 registration fault leaves source batches and request intact",
+                      val("SELECT work_request_lot_contract_sources(%s)",(wr,))==candidate_sources
+                      and not val("SELECT EXISTS (SELECT 1 FROM lot WHERE id=%s)",(args231[0],)))
+                formed231=val(form231,args231)
+                check("WP5.3 0231 commits formation snapshot application and exact first attempt together",
+                      formed231["status"]=="formed" and val("""SELECT count(*) FROM lot_contract_snapshot s
+                          JOIN lot_contract_application f ON f.lot_id=s.lot_id AND f.recipe_binding_id=s.formation_binding_id
+                          JOIN lot_contract_attempt t ON t.application_id=f.id AND t.registration_id=s.formation_registration_id
+                          WHERE s.lot_id=%s AND s.selected_release_id=%s AND s.original_release_id=%s AND t.attempt_no=1""",
+                          (args231[0],rel,rel))==1)
+                d104("sup","WP5.3 0232 contracted replay requires the exact entry point",fl,
+                     args231[:8],"Bevroren lotcontract vereist","55000")
+                check("WP5.3 0231 identical replay returns existing lot",val(form231,args231)["status"]=="replayed")
+                d104(None,"WP5.3 0231 mismatched replay refused",form231,
+                     (*args231[:3],"Andere fictieve reden",*args231[4:]),"andere lotvorming","23505")
+            finally:
+                con.execute("ROLLBACK TO SAVEPOINT atomic_formation231")
+                con.execute("RELEASE SAVEPOINT atomic_formation231")
+            check("WP5.3 0231 rollback restores work request and removes all formation evidence",
+                  val("SELECT work_request_lot_contract_sources(%s)",(wr,))==candidate_sources
+                  and not val("SELECT EXISTS (SELECT 1 FROM lot WHERE id=%s)",(args231[0],)))
+            # Owner-only storage fixture. The legacy formation route deliberately has no snapshot writer.
+            # All lot, release and snapshot facts below disappear with the surrounding savepoint.
+            check("WP5.3 0228 storage fixture uses a projected contract",
+                  result227["status"]=="projected" and result227["blockers"]==[],str(result227))
+            lot228,registration228=gid(),gid()
+            # Legacy formation is only open for a norm without a formation phase: lift it for this one formation.
+            con.execute("SET LOCAL session_replication_role = replica")
+            con.execute("DELETE FROM recipe_lot_formation WHERE recipe_version_id=%s",(ver,))
+            con.execute("SET LOCAL session_replication_role = origin")
+            formed228=doe("sup",fl,(lot228,wr,"L-2026-8101","Fictief opslagbewijs","fictief-f104",pc,ops["sup"],registration228))
+            con.execute("SET LOCAL session_replication_role = replica")
+            con.execute("INSERT INTO recipe_lot_formation(recipe_version_id,step_binding_id) VALUES (%s,%s)",(ver,candidate_formation))
+            con.execute("SET LOCAL session_replication_role = origin")
+            check("WP5.3 0228 legacy formation does not synthesize a snapshot",
+                  formed228["status"]=="formed"
+                  and not val("SELECT EXISTS (SELECT 1 FROM lot_contract_snapshot WHERE lot_id=%s)",(lot228,)))
+            insert228="""INSERT INTO lot_contract_snapshot(lot_id,work_request_id,original_release_id,
+                    selected_release_id,recipe_version_id,review_round_id,
+                    formation_binding_id,formation_registration_id,measurement_cutoff,evidence)
+                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)"""
+            args228=(lot228,wr,rel,candidate_release,candidate_version,candidate_round,
+                     candidate_formation,registration228,cutoff,Json(result227))
+            d104(None,"WP5.3 0228 wrong formation registration rejected",insert228,
+                 (*args228[:7],gid(),*args228[8:]),"geen exacte vormingsregistratie","23514")
+            damaged228=dict(result227,candidate=dict(contract227,recipe_version_id=str(gid())))
+            d104(None,"WP5.3 0228 mismatched candidate identity rejected",insert228,
+                 (*args228[:-1],Json(damaged228)),"Lotcontractidentiteit wijkt af","23514")
+            blocked228=dict(result227,status="blocked",blockers=["fictive_blocker"])
+            d104(None,"WP5.3 0228 blocked projection cannot be stored",insert228,
+                 (*args228[:-1],Json(blocked228)),"Onbewezen lotcontract","23514")
+            missing238=dict(result227,candidate={k:v for k,v in contract227.items() if k!="parameter_identities"})
+            d104(None,"WP5.3 0238 new snapshot without parameter identities refused",insert228,
+                 (*args228[:-1],Json(missing238)),"bevroren lotparameterbewijs","23514")
+            altered238=dict(result227,candidate=dict(contract227,parameter_identities=[]))
+            d104(None,"WP5.3 0238 new snapshot with conflicting parameter identities refused",insert228,
+                 (*args228[:-1],Json(altered238)),"bevroren lotparameterbewijs","23514")
+            con.execute(insert228,args228)
+            check("WP5.3 0228 owner fixture preserves exact evidence and registration",
+                  val("SELECT evidence FROM lot_contract_snapshot WHERE lot_id=%s AND formation_registration_id=%s",
+                      (lot228,registration228))==result227)
+            # 0229: internal capture from a frozen contract, never from the current product route.
+            capture229="SELECT lot_contract_application_capture(%s)"
+            d104(None,"WP5.3 0229 unknown lot has no inferred applications",capture229,
+                 (gid(),),"Geen bewezen lotprocedure","23514")
+            frozen229=contract227["lot_applications"]
+            first229=frozen229[0]
+            direct229="""INSERT INTO lot_contract_application(lot_id,recipe_occurrence_id,recipe_binding_id,position,application)
+                          VALUES (%s,%s,%s,%s,%s)"""
+            d104(None,"WP5.3 0229 wrong application position rejected",direct229,
+                 (lot228,first229["occurrence_id"],first229["source_step_id"],len(frozen229)+1,Json(first229)),
+                 "wijkt af van het bevroren lotcontract","23514")
+            d104(None,"WP5.3 0229 foreign binding rejected",direct229,
+                 (lot228,first229["occurrence_id"],gid(),1,Json(first229)),
+                 "wijkt af van het bevroren lotcontract","23514")
+            check("WP5.3 0229 capture creates all exact lot application identities",
+                  val(capture229,(lot228,))==len(frozen229)
+                  and val("SELECT jsonb_agg(application ORDER BY position) FROM lot_contract_application WHERE lot_id=%s",
+                          (lot228,))==frozen229)
+            ids229=val("SELECT array_agg(id ORDER BY position) FROM lot_contract_application WHERE lot_id=%s",(lot228,))
+            check("WP5.3 0229 replay retains exact application IDs",
+                  val(capture229,(lot228,))==len(frozen229)
+                  and val("SELECT array_agg(id ORDER BY position) FROM lot_contract_application WHERE lot_id=%s",(lot228,))==ids229)
+            d104(None,"WP5.3 0229 duplicate application rejected",direct229,
+                 (lot228,first229["occurrence_id"],first229["source_step_id"],1,Json(first229)),
+                 "duplicate key","23505")
+            d104(None,"WP5.3 0229 immutable application update rejected",
+                 "UPDATE lot_contract_application SET position=position WHERE id=%s",(ids229[0],),
+                 "onveranderlijk","55000")
+            d104(None,"WP5.3 0229 immutable application delete rejected",
+                 "DELETE FROM lot_contract_application WHERE id=%s",(ids229[0],),
+                 "onveranderlijk","55000")
+            check("WP5.3 0229 no direct runtime table or capture privilege",
+                  not any(val("SELECT has_table_privilege('mes_app','fabriek.lot_contract_application',%s)",(p,))
+                          for p in ("SELECT","INSERT","UPDATE","DELETE","TRUNCATE"))
+                  and not any(val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",(signature,))
+                          for signature in ("fabriek.lot_contract_application_capture(uuid)",
+                                            "fabriek.lot_contract_application_insert_guard()")))
+
+            # 0230: owner-only proof of the exact formation link, not a new operational writer.
+            formation230=val("SELECT id FROM lot_contract_application WHERE lot_id=%s AND recipe_binding_id=%s",
+                             (lot228,candidate_formation))
+            history230="SELECT registration_count,max_attempt,next_attempt,unresolved_history,open_attempt FROM lot_contract_attempts(%s)"
+            capture230="SELECT lot_contract_formation_attempt_capture(%s)"
+            insert230="INSERT INTO lot_contract_attempt(registration_id,application_id,attempt_no) VALUES (%s,%s,%s)"
+            check("WP5.3 0230 unknown application has no attempt history",
+                  con.execute(history230,(gid(),)).fetchone() is None)
+            check("WP5.3 0230 unlinked same-step history blocks next attempt",
+                  con.execute(history230,(formation230,)).fetchone()==(0,None,None,True,False))
+            d104(None,"WP5.3 0230 unknown lot cannot infer formation attempt",capture230,
+                 (gid(),),"Geen bewezen lotcontract","23514")
+            d104(None,"WP5.3 0230 unknown application rejected",insert230,
+                 (registration228,gid(),1),"past niet bij exacte toepassing","23514")
+            d104(None,"WP5.3 0230 wrong attempt number rejected",insert230,
+                 (registration228,formation230,2),"past niet bij exacte toepassing","23514")
+            d104(None,"WP5.3 0230 unknown registration rejected",insert230,
+                 (gid(),formation230,1),"past niet bij exacte toepassing","23514")
+            check("WP5.3 0230 capture links exact formation registration and application",
+                  str(val(capture230,(lot228,)))==str(registration228)
+                  and con.execute("SELECT application_id,attempt_no FROM lot_contract_attempt WHERE registration_id=%s",
+                                  (registration228,)).fetchone()==(formation230,1))
+            check("WP5.3 0230 exact open attempt has no next number",
+                  con.execute(history230,(formation230,)).fetchone()==(1,1,None,False,True))
+            check("WP5.3 0230 identical formation replay preserves one link",
+                  str(val(capture230,(lot228,)))==str(registration228)
+                  and val("SELECT count(*) FROM lot_contract_attempt WHERE application_id=%s",(formation230,))==1)
+            d104(None,"WP5.3 0230 duplicate attempt rejected",insert230,
+                 (registration228,formation230,1),"Dubbele lotpoging","23505")
+            d104(None,"WP5.3 0230 attempt update rejected",
+                 "UPDATE lot_contract_attempt SET attempt_no=attempt_no WHERE registration_id=%s",(registration228,),
+                 "onveranderlijk","55000")
+            d104(None,"WP5.3 0230 attempt delete rejected",
+                 "DELETE FROM lot_contract_attempt WHERE registration_id=%s",(registration228,),
+                 "onveranderlijk","55000")
+            check("WP5.3 0230 no direct runtime table or function privileges",
+                  not any(val("SELECT has_table_privilege('mes_app','fabriek.lot_contract_attempt',%s)",(p,))
+                          for p in ("SELECT","INSERT","UPDATE","DELETE","TRUNCATE"))
+                  and not any(val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",(signature,))
+                          for signature in ("fabriek.lot_contract_attempts(uuid)",
+                                            "fabriek.lot_contract_attempt_insert_guard()",
+                                            "fabriek.lot_contract_formation_attempt_capture(uuid)")))
+
+            d104(None,"WP5.3 0228 duplicate snapshot rejected",insert228,args228,"duplicate key","23505")
+            d104(None,"WP5.3 0228 immutable update rejected",
+                 "UPDATE lot_contract_snapshot SET evidence=evidence WHERE lot_id=%s",(lot228,),"onveranderlijk","55000")
+            d104(None,"WP5.3 0228 immutable delete rejected",
+                 "DELETE FROM lot_contract_snapshot WHERE lot_id=%s",(lot228,),"onveranderlijk","55000")
+            check("WP5.3 0228 no direct runtime table or guard privilege",
+                  not any(val("SELECT has_table_privilege('mes_app','fabriek.lot_contract_snapshot',%s)",(p,))
+                          for p in ("SELECT","INSERT","UPDATE","DELETE","TRUNCATE"))
+                  and not val("SELECT has_function_privilege('mes_app','fabriek.lot_contract_snapshot_insert_guard()','EXECUTE')"))
+
+
+        finally:
+            con.execute("ROLLBACK TO SAVEPOINT lot_contract_fixture226")
+            con.execute("RELEASE SAVEPOINT lot_contract_fixture226")
+            con.execute("RESET ROLE")
+
+        check("WP5.3 0228 rollback removes fixture lot and contract without changing original request",
+              not val("SELECT EXISTS (SELECT 1 FROM lot_contract_snapshot WHERE lot_id=%s)",(lot228,))
+              and not val("SELECT EXISTS (SELECT 1 FROM lot WHERE id=%s)",(lot228,))
+              and val("SELECT status FROM work_request WHERE id=%s",(wr,))=="planned")
+
+        check("WP5.3 0229 rollback removes exact application identities",
+              not val("SELECT EXISTS (SELECT 1 FROM lot_contract_application WHERE lot_id=%s)",(lot228,)))
+
+        check("WP5.3 0230 rollback removes formation attempt evidence",
+              not val("SELECT EXISTS (SELECT 1 FROM lot_contract_attempt WHERE registration_id=%s)",(registration228,)))
+
+        con.execute("SAVEPOINT lot_scale_fixture224")
+        try:
+            con.execute("SET LOCAL session_replication_role = replica")
+            phase224=val("""INSERT INTO recipe_procedural_element
+                             (recipe_version_id,parent_id,parent_kind,kind,code,name,position)
+                             VALUES (%s,%s,'operation','phase','FICTIVE-FORM','Fictief',4) RETURNING id""",(ver,el["OP"]))
+            binding224=val("""INSERT INTO recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,
+                               processtap_code,processtap_naam,execution_level)
+                               SELECT %s,%s,id,code,naam,'lot' FROM processtap WHERE code='PS16' RETURNING id""",(ver,phase224))
+            con.execute("INSERT INTO recipe_lot_formation(recipe_version_id,step_binding_id) VALUES (%s,%s)",(ver,binding224))
+            parameter224=val("""INSERT INTO recipe_parameter(recipe_version_id,procedural_element_id,code,name,data_type,
+                                unit,measurement_unit_id,frequency,required,responsible_activity,critical)
+                                VALUES (%s,%s,'FICTIVE-LIMIT','Fictief','decimal','kg',%s,'per lot',true,'productie',false)
+                                RETURNING id""",(ver,phase224,w_kg))
+            con.execute("""INSERT INTO recipe_parameter_limit(recipe_version_id,parameter_id,data_type,category,target_value,lower_value,upper_value)
+                           VALUES (%s,%s,'decimal','target',10,NULL,NULL),(%s,%s,'decimal','process_limit',NULL,6,12)""",
+                        (ver,parameter224)*2)
+            con.execute("""INSERT INTO recipe_lot_parameter_scale(recipe_version_id,parameter_id,category,basis)
+                           VALUES (%s,%s,'target','fixed'),(%s,%s,'process_limit','batch_count')""",(ver,parameter224)*2)
+            con.execute("SET LOCAL session_replication_role = origin")
+            d104("sup","WP5.3 0232 configured norm cannot fall back to legacy formation",fl,
+                 (gid(),wr,"L-2026-8101","Fictief","fictief-f104",pc,ops["sup"],gid()),
+                 "Vrijgegeven lotcontract vereist","55000")
+            con.execute("SAVEPOINT new_activation233")
+            try:
+                order233=val("SELECT production_order_id FROM work_request WHERE id=%s",(wr,))
+                als("planner")
+                new233=val("SELECT planning_request_create(%s,%s,%s,3,'Fictief D142')->>'id'",
+                           (order233,w_hal,rel))
+                con.execute("RESET ROLE")
+                check("WP5.3 0233 configured new request captures its norm automatically",
+                      one("""SELECT original_release_id,selected_release_id FROM work_request_lot_activation
+                          WHERE work_request_id=%s""",(new233,))==(rel,rel))
+            finally:
+                con.execute("ROLLBACK TO SAVEPOINT new_activation233")
+                con.execute("RELEASE SAVEPOINT new_activation233")
+                con.execute("RESET ROLE")
+            scale224="SELECT work_request_lot_formation_limits(%s,%s,%s)"
+            result224=val(scale224,(wr,rel,cutoff225))
+            limits224={x["basis"]:x for x in result224["limits"] or []}
+            check("D140 werkelijke 2 van 3 deelnemende batches schalen alleen de lineaire grens",
+                  result224["blockers"]==[] and limits224.get("fixed",{}).get("target")==10
+                  and limits224.get("batch_count",{}).get("lower")==4 and limits224.get("batch_count",{}).get("upper")==8,
+                  str(result224))
+            check("D140 toekomstig meetvenster levert geen grenswaarden",
+                  val("SELECT work_request_lot_formation_limits(%s,%s,statement_timestamp()+interval '1 second')",
+                      (wr,rel))["limits"] is None)
+            con.execute("SET LOCAL session_replication_role = replica")
+            source224=val("""INSERT INTO recipe_parameter(recipe_version_id,procedural_element_id,code,name,data_type,
+                             unit,measurement_unit_id,frequency,required,responsible_activity,critical)
+                             VALUES (%s,%s,'FICTIVE-MASS','Fictief','decimal','kg',%s,'per batch',true,'productie',false)
+                             RETURNING id""",(ver,el["PH1"],w_kg))
+            field224=val("""INSERT INTO veld(processtap_id,code,naam,soort,eenheid,volgnummer)
+                            VALUES (%s,'FICTIVE-MASS','Fictief','gewicht','kg',991) RETURNING id""",(st2,))
+            con.execute("""INSERT INTO recipe_parameter_binding(recipe_version_id,parameter_id,veld_id,veld_processtap_id,
+                               veld_code,veld_naam,veld_soort,veld_eenheid)
+                           VALUES (%s,%s,%s,%s,'FICTIVE-MASS','Fictief','gewicht','kg')""",(ver,source224,field224,st2))
+            con.execute("""UPDATE recipe_lot_parameter_scale SET basis='measured_mass',mass_parameter_id=%s,
+                               mass_unit_id=%s,reference_mass=100,aggregation='sum_participating_batches'
+                           WHERE parameter_id=%s AND category='process_limit'""",(source224,w_kg,parameter224))
+            con.execute("SET LOCAL session_replication_role = origin")
+            check("D140 ontbrekende meetwaarde blokkeert de hele grensset",
+                  "missing_or_duplicate_mass_evidence" in val(scale224,(wr,rel,cutoff225))["blockers"])
+            rule240=val("SELECT id FROM recipe_lot_parameter_scale WHERE parameter_id=%s AND category='process_limit'",(parameter224,))
+            mass_sql240="SELECT work_request_lot_batch_mass_evidence(%s::uuid,%s::uuid,%s::uuid,%s::timestamptz)"
+            check("WP5.3 0240 missing exact batch mass evidence blocks preview",
+                  val(mass_sql240,(wr,rel,rule240,cutoff225)) is None)
+            con.execute("SET LOCAL session_replication_role = replica")
+            measurements224=[]
+            for batch224,measured224 in ((ba,40),(bb,35)):
+                revision224=val("SELECT control_recipe_current_revision(%s)",(batch224,))
+                attempt224=val("""SELECT last_registration_id FROM control_recipe_occurrence_progress(%s,%s)
+                                  WHERE occurrence_id=%s""",(batch224,revision224,el["PH1"]))
+                con.execute("""INSERT INTO control_recipe_parameter(revision_id,recipe_parameter_id,code,name,data_type,
+                                   unit,measurement_unit_id,required,critical,element_code,veld_id,veld_code,veld_processtap_id)
+                               VALUES (%s,%s,'FICTIVE-MASS','Fictief','decimal','kg',%s,true,false,'PH1',%s,'FICTIVE-MASS',%s)""",
+                            (revision224,source224,w_kg,field224,st2))
+                measurement224=val("""INSERT INTO waarde(stapregistratie_id,veld_id,gemeten,markering,ingevoerd_door)
+                                       VALUES (%s,%s,%s,'ok',%s) RETURNING id""",(attempt224,field224,measured224,ops["op1"]))
+                measurements224.append((attempt224,measurement224))
+            con.execute("SET LOCAL session_replication_role = origin")
+            mass_cutoff224=val("SELECT statement_timestamp()")
+            mass224=val(scale224,(wr,rel,mass_cutoff224))
+            scaled224={x["basis"]:x for x in mass224["limits"] or []}.get("measured_mass",{})
+            check("D140 75 kg uit twee exacte voltooide pogingen schaalt op 100 kg referentie",
+                  mass224["blockers"]==[] and scaled224.get("actual")==75 and scaled224.get("lower")==4.5
+                  and scaled224.get("upper")==9 and len(scaled224.get("sources",[]))==2,str(mass224))
+            proof240=val(mass_sql240,(wr,rel,rule240,mass_cutoff224)) or {}
+            check("WP5.3 0240 exact mass source retains rule, unit and selected source identities",
+                  proof240.get("mass")==75 and proof240.get("reference_mass")==100
+                  and proof240.get("rule_id")==str(rule240) and proof240.get("source_parameter_id")==str(source224)
+                  and proof240.get("source_occurrence_id")==str(el["PH1"]) and proof240.get("field_id")==str(field224)
+                  and proof240.get("unit_id")==str(w_kg) and proof240.get("formation_authorized") is False,
+                  str(proof240))
+            check("WP5.3 0240 every participant has exact revision, registration and value evidence",
+                  len(proof240.get("sources",[]))==2
+                  and {x["batch_id"] for x in proof240.get("sources",[])}=={str(ba),str(bb)}
+                  and {(x["registration_id"],x["value_id"]) for x in proof240.get("sources",[])}
+                      =={(str(a),str(v)) for a,v in measurements224}
+                  and all(x["revision_id"] and x["parameter_snapshot_id"] and x["recipe_release_id"]==str(rel)
+                          for x in proof240.get("sources",[])))
+            check("WP5.3 0240 unknown rule or release and future cutoff fail closed",
+                  val(mass_sql240,(wr,rel,val("SELECT gen_random_uuid()"),mass_cutoff224)) is None
+                  and val(mass_sql240,(wr,val("SELECT gen_random_uuid()"),rule240,mass_cutoff224)) is None
+                  and val(mass_sql240,(wr,rel,rule240,val("SELECT statement_timestamp()+interval '1 second'"))) is None)
+            check("WP5.3 0240 mass evidence helper has no runtime grant",
+                  not val("SELECT has_function_privilege('mes_app','fabriek.work_request_lot_batch_mass_evidence(uuid,uuid,uuid,timestamptz)','EXECUTE')"))
+            con.execute("SET LOCAL session_replication_role = replica")
+            con.execute("""INSERT INTO waarde(stapregistratie_id,veld_id,gemeten,markering,vervangt_waarde_id,
+                               gecorrigeerd_door,correctie_reden)
+                           VALUES (%s,%s,45,'ok',%s,%s,'Fictieve correctie na meetvenster')""",
+                        (measurements224[0][0],field224,measurements224[0][1],u["sup"]))
+            con.execute("SET LOCAL session_replication_role = origin")
+            check("D140 gewijzigde meetbron maakt het eerdere meetvenster ongeldig",
+                  "missing_or_duplicate_mass_evidence" in val(scale224,(wr,rel,mass_cutoff224))["blockers"])
+            check("WP5.3 0240 current correction invalidates earlier mass cutoff",
+                  val(mass_sql240,(wr,rel,rule240,mass_cutoff224)) is None)
+        finally:
+            con.execute("ROLLBACK TO SAVEPOINT lot_scale_fixture224")
+            con.execute("RELEASE SAVEPOINT lot_scale_fixture224")
+        con.execute("SAVEPOINT lot_source_evidence")
+        try:
+            con.execute("SET LOCAL session_replication_role = replica")
+            con.execute("DELETE FROM control_recipe WHERE batch_id=%s",(bb,))
+            con.execute("SET LOCAL session_replication_role = origin")
+            damaged_preview=val("SELECT work_request_lot_preview(%s)",(wr,))
+            check("WP5.3 lot preview refuses an incomplete set of recipe sources",
+                  damaged_preview["blockers"]==["batch_not_ready"] and [b["ready"] for b in damaged_preview["batches"]]==[True,False])
+            rejected_lot=gid()
+            d104("sup","WP5.3 lot formation refuses the same incomplete set",fl,
+                 (rejected_lot,wr,"L-2026-8101","Fictief: bron ontbreekt","fictief-f104",pc,ops["sup"],gid()),
+                 "nog niet klaar voor een lot","55000")
+            check("WP5.3 refused formation preserves both completed batches and the work request",
+                  val("SELECT count(*) FROM batch WHERE id IN (%s,%s) AND status='in_productie' AND lot_id IS NULL",(ba,bb))==2
+                  and val("SELECT status FROM work_request WHERE id=%s",(wr,))=="planned"
+                  and not val("SELECT EXISTS (SELECT 1 FROM lot WHERE id=%s)",(rejected_lot,)))
+        finally:
+            con.execute("ROLLBACK TO SAVEPOINT lot_source_evidence")
+            con.execute("RELEASE SAVEPOINT lot_source_evidence")
         d104("op1","F6-104-B03 afwijkend aantal zonder reden geweigerd",fl,(gid(),wr,"L-2026-8101",None,None,pc,ops["op1"],gid()),"2 batches in plaats van 3","22023")
         d104("op1","F6-104-B04 recept eist goedkeuring: operator vormt het afwijkende lot niet",fl,(gid(),wr,"L-2026-8101","Fictief: één batch vervallen",None,pc,ops["op1"],gid()),"ploegleider","42501")
         check("F6-104-B04 verkeerd wachtwoord: geen lot",doe("sup",fl,(gid(),wr,"L-2026-8101","Fictief: één batch vervallen","fout",pc,ops["sup"],gid()))=={"status":"denied"}
@@ -6777,12 +7886,71 @@ def main(group="full"):
               and val("SELECT to_status FROM work_request_status_history WHERE work_request_id=%s ORDER BY change_no DESC LIMIT 1",(wr,))=="lot_formed"
               and val("SELECT status FROM stapregistratie WHERE id=%s",(reg,))=="open")
         check("F6-104-B08 herhaald verzoek: vastgelegde uitkomst",doe("sup",fl,(lid,wr,"L-2026-8101","Fictief: één batch vervallen","fictief-f104",pc,ops["sup"],reg))["status"]=="replayed")
+        sources=val("SELECT composition FROM lot_control_recipe WHERE lot_id=%s",(lid,))
+        check("WP5.3 formed lot records the exact Control Recipe revisions and releases",
+              [(s["control_recipe_revision_id"],s["recipe_release_id"]) for s in sources]
+              ==[(str(val("SELECT control_recipe_current_revision(%s)",(batch,))),str(rel)) for batch in (ba,bb)])
+        d104("sup","WP5.3 replay requires the original lot step registration",fl,
+             (lid,wr,"L-2026-8101","Fictief: één batch vervallen","fictief-f104",pc,ops["sup"],gid()),
+             "andere lotregistratie","23505")
         d104(None,"F6-104-B09 lot-Control Recipe onveranderlijk","UPDATE lot_control_recipe SET deviation_reason='x' WHERE lot_id=%s",(lid,),"onveranderlijk","55000")
         d104(None,"F6-104-B10 work request niet buiten de lotstap op gevormd","UPDATE work_request SET status='cancelled',change_no=change_no+1 WHERE id=%s",(wr,),"onveranderlijk","55000")
         d104(None,"F6-104-B11 PoC-lotvorming weigert batches met Control Recipe",
              "SELECT maak_lot('L-2026-8102',ARRAY[%s,%s,%s,%s]::uuid[],%s,%s)",(ba,bb,bc,ba,pc,ops["op1"]),"work request","55000")
         rd=doe("sup","SELECT lot_control_recipe_read('L-2026-8101')")
         check("F6-104-B12 lot-Control Recipe leesbaar voor wie het lot mag zien",rd and rd["actual_batch_count"]==2 and rd["approved_by"]=="f104.sup",str(rd))
+        con.execute("SAVEPOINT frozen_lot212")
+        try:
+            # Fictieve routewijziging na lotvorming, zonder de opgeslagen snapshot aan te raken.
+            remove_step=val("SELECT id FROM processtap WHERE code=%s",(x[5][1],))
+            actual_route="SELECT s.code FROM lot_execution_route(%s) r JOIN processtap s ON s.id=r.processtap_id ORDER BY r.plek"
+            con.execute("SET LOCAL session_replication_role = replica")
+            con.execute("""INSERT INTO product_stap(product_id,processtap_id,plek)
+                           SELECT %s,processtap_id,plek FROM route(%s) WHERE processtap_id<>%s ON CONFLICT DO NOTHING""",
+                        (w_prod,w_prod,remove_step))
+            con.execute("DELETE FROM product_stap WHERE product_id=%s AND processtap_id=%s",(w_prod,remove_step))
+            con.execute("SET LOCAL session_replication_role = origin")
+            check("WP5.3 0212 productroute wijzigen verandert opgeslagen lotroute niet",
+                  val("SELECT in_route(%s,%s)",(w_prod,remove_step)) is False
+                  and [code for (code,) in con.execute(actual_route,(lid,))]==x[5])
+            con.execute("SET LOCAL session_replication_role = replica")
+            con.execute("UPDATE stapregistratie SET status='afgerond',afgerond_op=clock_timestamp(),afgerond_door=operator_id WHERE id=%s",(reg,))
+            con.execute("SET LOCAL session_replication_role = origin")
+            check("WP5.3 0212 toegewezen lotstap blijft zichtbaar in werkvoorraad",
+                  "L-2026-8101" in wv(x[5][1]))
+            # Owner-only fault injection, rolled back before the real positive start.
+            # An invalid frozen route must never fall back to the current product route.
+            for route_kind, invalid_route in (
+                ("duplicate", x[5]+[x[5][1]]),
+                ("unknown", x[5]+["FICTIEF-ONBEKENDE-LOTSTAP-0212"]),
+            ):
+                con.execute("SAVEPOINT invalid_frozen_lot_route")
+                try:
+                    con.execute("SET LOCAL session_replication_role = replica")
+                    con.execute("UPDATE lot_control_recipe SET lot_route=%s WHERE lot_id=%s",(Json(invalid_route),lid))
+                    con.execute("SET LOCAL session_replication_role = origin")
+                    check(f"WP5.3 0212 {route_kind} frozen route has no executable steps",
+                          val("SELECT count(*) FROM lot_execution_route(%s)",(lid,))==0
+                          and val("SELECT lot_execution_previous(%s,%s)",(lid,remove_step)) is None
+                          and val("SELECT lot_execution_last(%s)",(lid,)) is None)
+                    check(f"WP5.3 0212 {route_kind} frozen route excludes lot from work queue",
+                          "L-2026-8101" not in wv(x[5][1]))
+                    d104("op1",f"WP5.3 0212 {route_kind} frozen route rejects personal start",
+                         "SELECT execution_step_start(%s,NULL,%s,%s,%s,%s)",
+                         (x[5][1],lid,pc,ops["op1"],gid()),"hoort niet bij de route")
+                finally:
+                    con.execute("ROLLBACK TO SAVEPOINT invalid_frozen_lot_route")
+                    con.execute("RELEASE SAVEPOINT invalid_frozen_lot_route")
+            check("WP5.3 0212 rollback restores frozen route and work queue",
+                  [code for (code,) in con.execute(actual_route,(lid,))]==x[5]
+                  and "L-2026-8101" in wv(x[5][1]))
+            started212=doe("op1","SELECT execution_step_start(%s,NULL,%s,%s,%s,%s)",(x[5][1],lid,pc,ops["op1"],gid()))
+            check("WP5.3 0212 persoonlijke start volgt de bevroren lotroute",
+                  one("SELECT lot_id,processtap_id FROM stapregistratie WHERE id=%s",(started212,))==(lid,remove_step))
+        finally:
+            con.execute("ROLLBACK TO SAVEPOINT frozen_lot212")
+            con.execute("RELEASE SAVEPOINT frozen_lot212")
+
     finally:
         con.execute("ROLLBACK")
         con.execute("RESET ROLE")

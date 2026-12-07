@@ -1,0 +1,237 @@
+import { stopTestApi } from "../../tests/screen-api-lifecycle.mjs";
+// Lotvorming volgens het vrijgegeven recept (WP5, D148) in Chrome, op de vaste testdata (tools/pakket/testdata.sql).
+// Process Engineering ziet de vormingsfase en de lotgrondslagen; een lotstap toont het lotcontract met de geschaalde grens.
+// Gebruik: node e2e/lotvorming.mjs   (start zelf de API op poort 3473)
+import { spawn } from "node:child_process";
+import { mkdirSync } from "node:fs";
+import { chromium } from "playwright-core";
+import pg from "pg";
+
+const DB = process.env.DATABASE_URL ?? "postgres://postgres@localhost/batchgui?host=/tmp&port=5433";
+const APP_DB = process.env.TEST_APP_DATABASE_URL;
+if (!APP_DB || APP_DB === DB) throw new Error("TEST_APP_DATABASE_URL moet een afzonderlijke beperkte MES-testverbinding zijn");
+const SHOTS = process.env.SHOTS ?? "/tmp/shots-lotvorming";
+const BASIS = "http://localhost:3473";
+mkdirSync(SHOTS, { recursive: true });
+
+let failures = 0;
+const check = (naam, ok, extra = "") => {
+  console.log(`${ok ? "  OK  " : "  FOUT"} ${naam}${!ok && extra ? `  [${extra}]` : ""}`);
+  if (!ok) failures++;
+};
+const db = new pg.Client({ connectionString: DB });
+await db.connect();
+const q = async (sql, p = []) => (await db.query(sql, p)).rows;
+
+const api = spawn(process.execPath, ["--import", "tsx", "src/index.ts"], {
+  cwd: new URL("../../api/", import.meta.url).pathname,
+  env: { ...process.env, DATABASE_URL: APP_DB, JWT_GEHEIM: "e2e-".repeat(10), POORT: "3473", PORTAAL_MAP: new URL("../dist", import.meta.url).pathname },
+  stdio: ["ignore", "ignore", "inherit"],
+  detached: true,
+});
+const stopApi = () => stopTestApi(api);
+for (let i = 0; i < 40; i++) {
+  try { if ((await fetch(`${BASIS}/gezondheid`)).ok) break; } catch {}
+  await new Promise((r) => setTimeout(r, 250));
+}
+
+const browser = await chromium.launch({ executablePath: "/usr/bin/google-chrome", args: ["--no-sandbox"] });
+const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, locale: "nl-NL", timezoneId: "Europe/Amsterdam" });
+const page = await context.newPage();
+page.on("pageerror", (e) => { console.log("  PAGINAFOUT", e.message); failures++; });
+const shot = (naam) => (naam === "fout" || process.env.MES_SCREENSHOTS === "review") ? page.screenshot({ path: `${SHOTS}/${naam}.png`, fullPage: true }) : Promise.resolve();
+const dialoog = () => page.getByRole("dialog");
+const login = async (naam) => {
+  await page.goto(`${BASIS}/portaal/#/login`);
+  await page.getByLabel("Gebruikersnaam").fill(naam);
+  await page.getByLabel("Wachtwoord").fill("demo");
+  await page.getByRole("button", { name: "Inloggen" }).click();
+};
+
+try {
+  console.log("\nProcess Engineering: vormingsfase en lotgrondslagen (D148)");
+  await login("mes.engineer");
+  await page.locator(".startpagina").waitFor();
+  const [prdA] = await q("SELECT id FROM fabriek.product WHERE code = 'PRD-A'");
+  await page.goto(`${BASIS}/portaal/#/engineering/recepten`);
+  await page.getByLabel("Product", { exact: true }).selectOption(prdA.id);
+  const recipe = page.locator("section.blok").filter({ has: page.getByRole("heading", { name: "MR-PRD-A", exact: true }) });
+  await recipe.getByText(/^Revisie \d+ — .* · Formeel vrijgegeven$/).first().click();
+  await recipe.getByRole("button", { name: "Receptinhoud laden / vernieuwen", exact: true }).first().click();
+  await recipe.getByRole("button", { name: "Alles openklappen", exact: true }).first().click();
+  const lot = recipe.locator("details.content-section[data-record-key='section:lot']").first();
+  await lot.getByText("Vormingsfase: PS16", { exact: true }).waitFor();
+  const text = await lot.innerText();
+  check("Vormingsfase PS16 aangewezen", text.includes("Vormingsfase: PS16"));
+  check("Lotgewicht bij vorming schaalt op de gemeten batchmassa", /S16_2 · Procesgrens: Per gemeten massa/.test(text), text.slice(0, 300));
+  check("Lotgewicht in PS17 schaalt per aantal batches", /S17_2 · Procesgrens: Per aantal batches/.test(text));
+  check("Temperatuur blijft vast", /S16_1 · Doelwaarde: Vast/.test(text));
+  check("Geen ontbrekende grondslag of vormingsfase", !/zonder grondslag|Vormingsfase ontbreekt/.test(text));
+  if (process.env.MES_SCREENSHOTS === "review") await lot.screenshot({ path: `${SHOTS}/01-receptinhoud-lot.png` });
+
+  console.log("\nDatabase: instructies en kwalificaties in lotfasen (D148, transactie zonder blijvende wijziging)");
+  await db.query("BEGIN");
+  try {
+    await db.query("SET LOCAL search_path = fabriek, public");
+    const [ctx] = (await db.query(`SELECT n.id AS lot, n.lotnummer,
+        (SELECT o.id FROM operator o JOIN gebruiker g ON g.id = o.gebruiker_id WHERE g.gebruikersnaam = 'mes.operator' LIMIT 1) AS op,
+        (SELECT id FROM gebruiker WHERE gebruikersnaam = 'mes.operator') AS gebruiker,
+        (SELECT id FROM gebruiker WHERE gebruikersnaam = 'mes.quality.approver') AS kwaliteit,
+        (SELECT id FROM pc ORDER BY naam LIMIT 1) AS pc
+      FROM lot n JOIN lot_contract_snapshot x ON x.lot_id = n.id WHERE n.status = 'gereed' ORDER BY n.lotnummer LIMIT 1`)).rows;
+    const refusal = async (sql, args) => { await db.query("SAVEPOINT p"); try { await db.query(sql, args); return ""; }
+      catch (e) { return e.message; } finally { await db.query("ROLLBACK TO SAVEPOINT p"); } };
+    await db.query("SAVEPOINT kwalificatie");
+    await db.query("UPDATE personnel_qualification SET revoked_at = now() - interval '1 minute' WHERE user_id=$1 AND qualification_code='weegtraining' AND revoked_at IS NULL", [ctx.gebruiker]);
+    await db.query("INSERT INTO herbewerking(lot_id,processtap_id,reden,aangemaakt_door) SELECT $1,id,'fictief',$2 FROM processtap WHERE code='PS16'", [ctx.lot, ctx.kwaliteit]);
+    const vorming = await refusal("SELECT start_stap('PS16',NULL,$1,$2,$3)", [ctx.lot, ctx.pc, ctx.op]);
+    check("Zonder geldige kwalificatie start de vormingsfase niet", /kwalificatie/i.test(vorming), vorming);
+    await db.query("ROLLBACK TO SAVEPOINT kwalificatie");
+    await db.query("INSERT INTO herbewerking(lot_id,processtap_id,reden,aangemaakt_door) SELECT $1,id,'fictief',$2 FROM processtap WHERE code='PS18'", [ctx.lot, ctx.kwaliteit]);
+    const reg = (await db.query("SELECT start_stap('PS18',NULL,$1,$2,$3) AS id", [ctx.lot, ctx.pc, ctx.op])).rows[0].id;
+    check("Een nieuwe lotpoging krijgt automatisch haar toepassing", (await db.query("SELECT attempt_no FROM lot_contract_attempt WHERE registration_id=$1", [reg])).rows[0]?.attempt_no === 2);
+    await db.query(`INSERT INTO waarde(stapregistratie_id,veld_id,setting,gemeten,ingevoerd_door)
+      SELECT $1,v.id,CASE WHEN v.soort='procesparameter' THEN 80 END,CASE WHEN v.soort='procesparameter' THEN 80 ELSE 1640 END,$2
+        FROM veld v JOIN processtap s ON s.id=v.processtap_id WHERE s.code='PS18' AND v.gemeten_door='productie' AND v.actief`, [reg, ctx.op]);
+    // D151: het lotgewicht in PS18 schaalt op de weging bij de vorming (PS16), vastgezet bij de start van deze poging.
+    const [m] = (await db.query(`SELECT w.grens_min::float8 AS lo, w.grens_max::float8 AS hi, x.lower_value::float8 AS xlo, x.mass::float8 AS mass,
+        (SELECT wa.gemeten::float8 FROM waarde_actueel wa WHERE wa.id=x.source_value_id) AS source
+        FROM waarde w JOIN veld v ON v.id=w.veld_id JOIN lot_contract_applied_scale x ON x.registration_id=w.stapregistratie_id
+       WHERE w.stapregistratie_id=$1 AND v.code='S18.2' LIMIT 1`, [reg])).rows;
+    check("Lotgewicht in PS18 schaalt op de lotweging bij vorming (bevroren bij de start)",
+      !!m && m.lo === m.xlo && m.mass === m.source && m.lo !== 1520, JSON.stringify(m));
+    check("Afronden zonder bevestigde instructie wordt geweigerd",
+      /Nog niet bevestigd: instructie I-ETIKET/.test(await refusal("SELECT rond_stap_af($1,$2,$3)", [reg, ctx.op, ctx.pc])));
+    await db.query(`INSERT INTO lot_contract_instruction_confirmation(id,registration_id,instruction_code,element_code,shown_text,confirmed_by,operator_id,pc_id)
+      SELECT gen_random_uuid(),$1,code,element_code,text,$2,$3,$4 FROM lot_contract_step_instructions($1) WHERE code='I-ETIKET'`, [reg, ctx.gebruiker, ctx.op, ctx.pc]);
+    // D151: verpakken vraagt een verpakkingslijn die de operator kiest.
+    check("Afronden zonder gekozen middel wordt geweigerd",
+      /Nog geen middel gekozen: LIJN/.test(await refusal("SELECT rond_stap_af($1,$2,$3)", [reg, ctx.op, ctx.pc])));
+    const problem = async (code) => (await db.query(`SELECT lot_contract_equipment_problem($1,'LIJN',(SELECT id FROM equipment WHERE code=$2)) AS p`, [reg, code])).rows[0].p;
+    check("Een menger is geen verpakkingslijn", (await problem("M-01")) === "class");
+    check("Een vrije verpakkingslijn kan worden gekozen", (await problem("V-02")) === null);
+    await db.query("SAVEPOINT blokkade");
+    await db.query("SET LOCAL session_replication_role = replica");
+    await db.query(`INSERT INTO equipment_status_history(equipment_id,revision,status,reason,created_by)
+      SELECT id,coalesce((SELECT max(revision) FROM equipment_status_history h WHERE h.equipment_id=e.id),0)+1,'blocked','fictief',$1
+        FROM equipment e WHERE code='V-02'`, [ctx.gebruiker]);
+    await db.query("SET LOCAL session_replication_role = origin");
+    check("Een geblokkeerde lijn kan niet worden gekozen", (await problem("V-02")) === "blocked");
+    await db.query("ROLLBACK TO SAVEPOINT blokkade");
+    const options = (await db.query("SELECT lot_contract_equipment_options($1) AS o", [reg])).rows[0].o;
+    check("De keuzelijst toont de drie verpakkingslijnen", options.length === 1 && options[0].candidates.length === 3, JSON.stringify(options));
+    await db.query(`INSERT INTO lot_contract_equipment_use(id,registration_id,requirement_code,equipment_id,selected_by,operator_id,pc_id)
+      SELECT gen_random_uuid(),$1,'LIJN',id,$2,$3,$4 FROM equipment WHERE code='V-01'`, [reg, ctx.gebruiker, ctx.op, ctx.pc]);
+    await db.query("SAVEPOINT afhankelijkheid");
+    await db.query("SET LOCAL session_replication_role = replica");
+    const [deps] = (await db.query(`INSERT INTO recipe_dependency(recipe_version_id,predecessor_id,successor_id)
+      SELECT d.recipe_version_id,d.successor_id,d.predecessor_id FROM recipe_dependency d
+       WHERE d.recipe_version_id=(SELECT recipe_version_id FROM lot_contract_snapshot WHERE lot_id=$1)
+      RETURNING recipe_version_id`, [ctx.lot])).rows;
+    await db.query("SET LOCAL session_replication_role = origin");
+    const order = (await db.query("SELECT code FROM recipe_lot_contract_blockers($1)", [deps?.recipe_version_id])).rows.map((x) => x.code);
+    check("Een afhankelijkheid tegen de receptvolgorde in blokkeert de vrijgave", order.includes("lot_dependency_order"), order.join(","));
+    await db.query("ROLLBACK TO SAVEPOINT afhankelijkheid");
+    check("Met de bevestiging en de gekozen lijn kan de lotstap worden afgerond", (await refusal("SELECT rond_stap_af($1,$2,$3)", [reg, ctx.op, ctx.pc])) === "");
+    await db.query("SELECT rond_stap_af($1,$2,$3)", [reg, ctx.op, ctx.pc]);
+  } finally {
+    await db.query("ROLLBACK");
+  }
+
+  console.log("\nInvoerscherm: lotstap van een lot van 3 batches");
+  const [reg] = await q(`SELECT r.id, n.lotnummer FROM fabriek.lot_control_recipe c JOIN fabriek.lot n ON n.id = c.lot_id
+      JOIN fabriek.stapregistratie r ON r.lot_id = c.lot_id JOIN fabriek.processtap s ON s.id = r.processtap_id
+     WHERE c.actual_batch_count = 3 AND c.nominal_batch_count = 4 AND s.code = 'PS17' ORDER BY r.gestart_op LIMIT 1`);
+  check("De testdata bevat een lot van 3 van de 4 batches", !!reg);
+  const [poging] = await q("SELECT count(*)::int AS n FROM fabriek.lot_contract_attempt WHERE registration_id = $1", [reg.id]);
+  check("De lotregistratie heeft haar exacte toepassing en poging", poging.n === 1);
+  const [grens] = await q(`SELECT w.grens_min::float8 AS lo, w.grens_max::float8 AS hi FROM fabriek.waarde_actueel w
+      JOIN fabriek.veld v ON v.id = w.veld_id WHERE w.stapregistratie_id = $1 AND v.code = 'S17.2'`, [reg.id]);
+  check("Gewichtsgrens geschaald naar 3 van 4 batches", grens?.lo === 1140 && grens?.hi === 1320, JSON.stringify(grens));
+  await page.goto(`${BASIS}/portaal/#/`);
+  await page.getByRole("button", { name: "Afmelden", exact: true }).first().click();
+  await page.getByLabel("Gebruikersnaam").waitFor();
+  await login("mes.supervisor");
+  await page.locator(".startpagina").waitFor();
+  await page.locator(".starttegel-invoer").click();
+  const pc = page.getByRole("button", { name: /^PC-/ }).first();
+  const done = page.getByRole("heading", { name: "Kies een stap" });
+  await Promise.race([pc.waitFor(), done.waitFor()]);
+  if (await pc.isVisible()) await pc.click();
+  await done.waitFor();
+  await page.goto(`${BASIS}/invoer/#/reg/${reg.id}`);
+  await page.getByText(`Lot-Control Recipe van lot ${reg.lotnummer}`).waitFor();
+  const screenText = await page.locator("main").innerText();
+  check("Het invoerscherm noemt het lotcontract", screenText.includes(`Lot-Control Recipe van lot ${reg.lotnummer}`));
+  check("Het invoerscherm toont de receptfase", screenText.includes("Receptfase PS17"));
+  check("De geschaalde gewichtsgrens staat op het scherm", /1[.]?140/.test(screenText) && /1[.]?320/.test(screenText), screenText.slice(0, 600));
+  await shot("02-lotstap");
+
+  console.log("\nHerhaalde lotstap: PS17 voor en na het verpakken (D151)");
+  const [repeat] = await q(`SELECT n.id AS lot, n.lotnummer, n.status FROM fabriek.lot n JOIN fabriek.lot_control_recipe x ON x.lot_id = n.id
+      WHERE x.lot_route = '["PS16","PS17","PS18","PS17"]'::jsonb AND n.status = 'gereed' ORDER BY n.lotnummer LIMIT 1`);
+  check("De testdata bevat een gereed lot met PS17 twee keer", !!repeat);
+  const regs = await q(`SELECT s.code, r.poging, e.code AS element FROM fabriek.stapregistratie r JOIN fabriek.processtap s ON s.id = r.processtap_id
+      LEFT JOIN fabriek.recipe_procedural_element e ON e.id = r.procedural_element_id WHERE r.lot_id = $1 AND s.code = 'PS17' ORDER BY r.gestart_op`, [repeat.lot]);
+  check("Beide PS17-toepassingen hebben hun eigen eerste poging",
+    regs.length === 2 && regs.every((r) => r.poging === 1) && regs[0].element === "PS17" && regs[1].element === "PS17-NA", JSON.stringify(regs));
+  await db.query("BEGIN");
+  try {
+    await db.query("SET LOCAL search_path = fabriek, public");
+    const [c2] = (await db.query(`SELECT (SELECT o.id FROM operator o JOIN gebruiker g ON g.id = o.gebruiker_id WHERE g.gebruikersnaam = 'mes.operator' LIMIT 1) AS op,
+        (SELECT id FROM gebruiker WHERE gebruikersnaam = 'mes.operator') AS gebruiker,
+        (SELECT id FROM gebruiker WHERE gebruikersnaam = 'mes.quality.approver') AS kwaliteit, (SELECT id FROM pc ORDER BY naam LIMIT 1) AS pc`)).rows;
+    const refusal = async (sql, args) => { await db.query("SAVEPOINT p"); try { await db.query(sql, args); return ""; }
+      catch (e) { return e.message; } finally { await db.query("ROLLBACK TO SAVEPOINT p"); } };
+    await db.query("INSERT INTO herbewerking(lot_id,processtap_id,reden,aangemaakt_door) SELECT $1,id,'fictief',$2 FROM processtap WHERE code='PS18'", [repeat.lot, c2.kwaliteit]);
+    const redo = (await db.query("SELECT start_stap('PS18',NULL,$1,$2,$3) AS id", [repeat.lot, c2.pc, c2.op])).rows[0].id;
+    const [redoRow] = (await db.query("SELECT r.poging, e.code FROM stapregistratie r JOIN recipe_procedural_element e ON e.id=r.procedural_element_id WHERE r.id=$1", [redo])).rows;
+    check("Herbewerking van verpakken is poging 2 van die toepassing", redoRow?.poging === 2 && redoRow?.code === "PS18", JSON.stringify(redoRow));
+    await db.query(`INSERT INTO waarde(stapregistratie_id,veld_id,setting,gemeten,ingevoerd_door)
+      SELECT $1,v.id,CASE WHEN v.soort='procesparameter' THEN 80 END,CASE WHEN v.soort='procesparameter' THEN 80 ELSE 1640 END,$2
+        FROM veld v JOIN processtap s ON s.id=v.processtap_id WHERE s.code='PS18' AND v.gemeten_door='productie' AND v.actief`, [redo, c2.op]);
+    await db.query(`INSERT INTO lot_contract_instruction_confirmation(id,registration_id,instruction_code,element_code,shown_text,confirmed_by,operator_id,pc_id)
+      SELECT gen_random_uuid(),$1,code,element_code,text,$2,$3,$4 FROM lot_contract_step_instructions($1) WHERE confirmation_required`, [redo, c2.gebruiker, c2.op, c2.pc]);
+    await db.query(`INSERT INTO lot_contract_equipment_use(id,registration_id,requirement_code,equipment_id,selected_by)
+      SELECT gen_random_uuid(),$1,'LIJN',id,$2 FROM equipment WHERE code='V-03'`, [redo, c2.gebruiker]);
+    await db.query("SELECT rond_stap_af($1,$2,$3)", [redo, c2.op, c2.pc]);
+    await db.query("UPDATE keuring SET status='vrijgegeven', besloten_door=$2, besloten_op=now() WHERE stapregistratie_id=$1 AND status='open'", [redo, c2.kwaliteit]);
+    check("Na de herbewerking is het lot niet gereed tot de nacontrole opnieuw is gedaan",
+      (await db.query("SELECT status FROM lot WHERE id=$1", [repeat.lot])).rows[0].status !== "gereed"
+      || (await db.query("SELECT state FROM lot_contract_progress($1) ORDER BY position DESC LIMIT 1", [repeat.lot])).rows[0].state === "todo");
+    const next = (await db.query("SELECT start_stap('PS17',NULL,$1,$2,$3) AS id", [repeat.lot, c2.pc, c2.op])).rows[0].id;
+    const [nextRow] = (await db.query("SELECT r.poging, e.code FROM stapregistratie r JOIN recipe_procedural_element e ON e.id=r.procedural_element_id WHERE r.id=$1", [next])).rows;
+    check("PS17 starten gaat naar de nacontrole, poging 2", nextRow?.code === "PS17-NA" && nextRow?.poging === 2, JSON.stringify(nextRow));
+    check("Een stap die nu niet aan de beurt is wordt geweigerd",
+      /staat nog open|nog een open stap/.test(await refusal("SELECT start_stap('PS18',NULL,$1,$2,$3)", [repeat.lot, c2.pc, c2.op])));
+  } finally {
+    await db.query("ROLLBACK");
+  }
+  const [na] = await q(`SELECT r.id FROM fabriek.stapregistratie r JOIN fabriek.recipe_procedural_element e ON e.id = r.procedural_element_id
+      WHERE r.lot_id = $1 AND e.code = 'PS17-NA'`, [repeat.lot]);
+  await page.goto(`${BASIS}/invoer/#/reg/${na.id}`);
+  await page.getByText(/Receptfase PS17-NA/).waitFor();
+  const naText = await page.locator("main").innerText();
+  check("Het invoerscherm toont de tweede PS17", naText.includes("PS17 (2e)"), naText.slice(0, 400));
+
+  console.log("\nInvoerscherm: gekozen verpakkingslijn bij verpakken (D151)");
+  const [packed] = await q(`SELECT r.id, e.code FROM fabriek.lot_contract_equipment_use u JOIN fabriek.stapregistratie r ON r.id = u.registration_id
+      JOIN fabriek.equipment e ON e.id = u.equipment_id ORDER BY r.gestart_op LIMIT 1`);
+  check("De testdata bevat verpakken met een gekozen lijn", !!packed);
+  await page.goto(`${BASIS}/invoer/#/reg/${packed.id}`);
+  await page.getByRole("heading", { name: "Middelen" }).waitFor();
+  const lineRow = await page.locator(".veld").filter({ hasText: "LIJN Verpakkingslijn" }).innerText();
+  check("Het invoerscherm toont de gekozen lijn", lineRow.includes(packed.code), lineRow);
+  await shot("03-verpakken");
+} catch (e) {
+  console.log("  AFGEBROKEN", e.message);
+  await shot("fout").catch(() => {});
+  failures++;
+} finally {
+  if (failures > 0) await page.screenshot({ path: `${SHOTS}/fout-eind.png` }).catch(() => {});
+  await browser.close();
+  await db.end();
+  await stopApi();
+}
+console.log(failures ? `\n${failures} fout(en)` : "\nAlles geslaagd");
+process.exit(failures ? 1 : 0);

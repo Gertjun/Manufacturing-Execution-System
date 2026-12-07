@@ -26,7 +26,7 @@ class DatabaseGroupContract(unittest.TestCase):
         names = [n.func.id for n in ast.walk(main) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)]
         self.assertEqual(names.count("run_db_authorization"), 1)
         self.assertLess(names.index("run_db_security"), names.index("run_db_authorization"))
-        self.assertEqual(len([n for n in ast.walk(group) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in ("check", "faalt")]), 231)
+        self.assertEqual(len([n for n in ast.walk(group) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in ("check", "faalt")]), 241)
 
     def test_production_fixture_and_batch_lot_boundary(self):
         suite = ast.parse((ROOT / "test_regels.py").read_text())
