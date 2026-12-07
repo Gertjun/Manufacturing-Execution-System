@@ -440,8 +440,12 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   check("Geplande batch zichtbaar zonder batchnummer", (await rij.innerText()).includes("Nog geen nummer") && (await rij.innerText()).includes("Gepland"));
   await rij.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Gekozen batches controleren" }).click();
-  await page.locator("#melding", { hasText: "Geen geldige bevoegdheid" }).waitFor();
-  check("Planner zonder delegatie kan niet vrijgeven (serverweigering)", true);
+  // D155: de planner controleert, maar geeft niet vrij (geen bevestigknop; de server weigert vrijgeven, F5-119-N07).
+  await page.locator(".werkvrijgave-controle table").waitFor();
+  const plannerCheck = await page.locator(".werkvrijgave-controle").innerText();
+  check("D155 planner controleert de werkvrijgave zonder vrij te geven",
+    (await page.getByRole("button", { name: /^Bevestig vrijgave/ }).count()) === 0
+      && (plannerCheck.includes("Klaar voor vrijgave door de ploegleider") || plannerCheck.includes("Niet vrijgegeven")), plannerCheck);
   await shot("09-werkvrijgave-planner");
 
   await page.evaluate(() => localStorage.clear());

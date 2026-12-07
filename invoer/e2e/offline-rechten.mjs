@@ -149,11 +149,12 @@ try {
       await render();
       check("F4-115-G geen gecachete middelkeuze offline",!button(screen,"Melden")&&screen.textContent.includes("Geen verbinding"));
       check("F4-115-G geen middelactie in IndexedDB",(await opslag.alle("wachtrij")).length===0);
-      // Phase 4 review: no resource context for this workstation/step (403) is not an operator error.
+      // Phase 4 review: no resource context for this workstation (403) is not an operator error.
+      // Windows-hertest 6.1 bevinding 7 / D156: explain it instead of hiding the block.
       fresh=true;noContext=true;
       const reads=choiceReads;
       await render();
-      check("F4-116.5 geen middelencontext: geen blok en geen foutmelding",choiceReads===reads+1&&!screen.querySelector(".foutmelding")&&!screen.textContent.includes("Middelstilstand"));
+      check("F4-116.5 geen middelencontext: uitleg zonder foutmelding",choiceReads===reads+1&&!screen.querySelector(".foutmelding")&&screen.textContent.includes("geen middel aan deze pc gekoppeld")&&!button(screen,"Melden"));
       noContext=false;
     }finally{
       window.fetch=originalFetch;
