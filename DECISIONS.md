@@ -1024,3 +1024,14 @@ Besluiten Geert na de review van 7 december (punten 12–14):
 1. **Herziet D125.** Uitvoeringskeuzes en aanpasbare instructies (klasse 1 en 2, #149) blijven gebouwd, maar zijn geen voorwaarde meer voor de pilot. De testdata krijgt wel een recept met een uitvoeringskeuze, zodat de functie getest kan worden (bevinding 34).
 2. **Herziet de planning in D137.** Nieuwe technische namen blijven Engels (AGENTS.md, `check_new_identifiers.py`). De brede hernoeming van bestaande namen (6.1-WP7, #28) hoort niet meer bij de eindpoort van fase 6.1 en volgt na de pilot.
 3. **Besluit D150 deel B en rondt D130/L4 af.** Na de Windows-hertest worden Weekplanning, Lotvoorstellen en de oude lotvorming zonder recept ingetrokken. Eerst volgt een verwijderingsvoorstel met de gevolgen voor gebruikers, gegevens en tests; historische gegevens blijven bewaard (D11). Stappen plannen en capaciteit per stap blijven tot het besluit over het capaciteitsmodel.
+
+## D159 – Voortgang standaard op GitHub, zodat elke AI kan overnemen (7 december 2026)
+
+Besluit Geert: op elk moment moet het werk kunnen overgaan tussen Claude en ChatGPT (bijvoorbeeld als het gebruikersbudget op is). Daarom legt de AI die schrijft de voortgang standaard vast als commentaar op GitHub, niet alleen in de chat of in een Claude- of ChatGPT-project:
+
+1. **Windows-praktijktest:** na elk afgerond testblok, en zodra Geert uitkomsten of resultaten in de chat deelt, een tussenverslag op PR #18: stand per test, nieuwe bevindingen met hun nummer, testobjecten en de volgende stap. Uitkomsten van schermafbeeldingen in tekst; geen afbeeldingen.
+2. **Bouwen:** na elke afgeronde stap een taakrapport op de taak-PR: head, wat gebouwd is, tests met uitkomst, wat open is en de volgende stap (zoals WORKFLOW.md al vraagt).
+3. **Adviezen en besluitrondes:** de opties en het advies voor punten die nog open staan, als commentaar bij de taak-PR; genomen besluiten blijven in DECISIONS.md, taken in ROADMAP.md.
+4. Elk commentaar eindigt met **"Volgende stap"**, zodat een nieuwe AI daar kan beginnen. Eerdere commentaren worden niet gewijzigd; een nieuw commentaar vervangt de stand.
+5. Commentaren zijn verslag, geen besluit, acceptatie of registratie volgens het registratievoorschrift; de formele eindregistratie op PR #18 blijft na akkoord van Geert. Alleen fictieve gegevens, geen wachtwoorden.
+6. Het commentaar op GitHub is leidend; een kopie in een Claude- of ChatGPT-project is alleen een gemak (D41).

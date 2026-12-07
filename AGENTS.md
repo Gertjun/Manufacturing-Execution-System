@@ -9,6 +9,7 @@ Volg CLAUDE.md, DECISIONS.md en ROADMAP.md. Geen merge of publicatie zonder expl
 
 ## Samenwerking Chat, Work en Codex (opdrachtgever akkoord 2 december 2026)
 - Lees `docs/project/WORKFLOW.md` voor taakverdeling, overdracht en testpoorten. GitHub is de bron van waarheid; geen afhankelijkheid van chatgeheugen.
+- D159: leg voortgang standaard vast als commentaar op GitHub (tussenverslag Windows-test op PR #18, taakrapport op de taak-PR), elk met "Volgende stap", zodat Claude en ChatGPT elkaar op elk moment kunnen opvolgen. Begin zelf bij het laatste commentaar op PR #18 en de taak-PR.
 - Fase 6.1 volledig technisch afronden, inclusief alle UX-bevindingen, voordat een nieuw Windows-kandidaatpakket voor hervatting W46 wordt aangeboden. Geen scope-uitbreiding naar fase 7/9.
 - Eén schrijver per branch/werkpakket. Codex werkt op een aparte taakbranch vanaf de actuele overeengekomen integratie-HEAD. Geen merge, release, tag, publicatie of wijziging van branchbeveiliging zonder expliciete toestemming; ook integratie van taakbranches vraagt akkoord.
 - Testbewijs en testselectie volgens de centrale teststrategie. Geen echte fabrieksgegevens of geheimen.
