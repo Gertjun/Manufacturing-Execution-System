@@ -1,5 +1,6 @@
 import { h, toon, vastHouden, melding, vraag, laden } from "../../../gedeeld/ui";
-import { haal, stuur, sessie, magWerkplanning } from "../basis";
+import { haal, stuur, sessie, magWerkplanning, gekozenProduct } from "../basis";
+import { productKeuze } from "../kwaliteit/schermen";
 
 // Fase 5 (#117.5): productieorders, lots (work requests), batches (job orders) en werkvrijgave.
 // De UI is geen beveiligingsgrens: iedere handeling wordt in API en database opnieuw getoetst.
@@ -46,6 +47,11 @@ const waarde = (f: Field) => f.input.value.trim();
 
 let generatie = 0;
 const geselecteerd = new Set<string>();
+// W46-01-A: filters en opengeklapte orders blijven staan zolang het portaal open is (ook na Vernieuwen of een handeling).
+type StatusFilter = "open" | "draft" | "released" | "closed";
+const orderFilter = { status: "open" as StatusFilter, search: "" };
+const openOrders = new Set<string>();
+const STATUS_FILTERS: [StatusFilter, string][] = [["open", "Open (concept en vrij voor planning)"], ["draft", "Concept"], ["released", "Vrij voor planning"], ["closed", "Afgesloten of geannuleerd"]];
 
 export async function werkvrijgave() {
   const mijn = ++generatie, route = vastHouden(), token = sessie.token, hash = location.hash;
@@ -53,7 +59,8 @@ export async function werkvrijgave() {
   if (!magWerkplanning()) return toon(h("p", { class: "leeg", role: "alert" }, "Geen actuele planningsbevoegdheid."));
   toon(h("div", { class: "kop" }, h("h1", {}, "Productieorders en werkvrijgave")), laden("Planning ophalen…"));
   try {
-    const [ov, producten] = await Promise.all([haal<{ orders: Order[] }>("/work-planning/overview"), haal<Product[]>("/work-planning/products")]);
+    const [ov, producten] = await Promise.all([haal<{ orders: Order[] }>("/work-planning/overview" + (orderFilter.status === "closed" ? "?include_closed=true" : "")),
+      haal<Product[]>("/work-planning/products")]);
     if (!actueel()) return;
     const herlaad = async (tekstOk: string) => { melding(tekstOk, "ok"); if (actueel()) await werkvrijgave(); };
     const fout = (e: unknown) => { if (actueel()) melding((e as Error).message, "fout"); };
@@ -76,6 +83,9 @@ export async function werkvrijgave() {
     // Nieuwe productieorder: eenheid uit de vrijgegeven recepten van het product (geen vrije eenheid).
     const beheerbaar = producten.filter(p => p.can_manage);
     const pKeuze = keuze("Product", beheerbaar.map(p => ({ id: p.id, label: p.code + " — " + p.name })));
+    // Het gekozen product van de filterbalk staat alvast klaar in een nieuwe order.
+    const preferred = beheerbaar.find(p => p.code === gekozenProduct.code);
+    if (preferred) (pKeuze.input as HTMLSelectElement).value = preferred.id;
     const eKeuze = keuze("Eenheid", []);
     const hoeveel = decimaal("Gevraagde hoeveelheid"), gereed = moment("Gereed op (lokale tijd)");
     const prio = veld("Prioriteit (1 hoog – 9 laag)", h("input", { type: "number", min: 1, max: 9, step: 1, value: "5", required: true }));
@@ -87,6 +97,15 @@ export async function werkvrijgave() {
       const units = new Map(refs.releases.filter(r => r.measurement_unit_id && !r.withdrawn).map(r => [r.measurement_unit_id!, r.unit!]));
       units.forEach((sym, id) => eKeuze.input.append(h("option", { value: id }, sym)));
     });
+    // Wissel je het product in de filterbalk, dan wisselt een nog niet zelf gekozen product in de nieuwe order mee.
+    let suggested = preferred?.id ?? "";
+    const followProduct = () => {
+      if (waarde(pKeuze) !== suggested) return;
+      suggested = beheerbaar.find(p => p.code === gekozenProduct.code)?.id ?? "";
+      (pKeuze.input as HTMLSelectElement).value = suggested;
+      pKeuze.input.dispatchEvent(new Event("change"));
+    };
+    if (preferred) pKeuze.input.dispatchEvent(new Event("change"));
     const nieuweOrder = beheerbaar.length > 0 && formulier("Nieuwe productieorder", [pKeuze, hoeveel, eKeuze, gereed, prio, extern], () => stuur("POST", "/work-planning/orders", {
       product_id: waarde(pKeuze), requested_quantity: waarde(hoeveel), measurement_unit_id: waarde(eKeuze), due_at: iso(waarde(gereed)),
       priority: Number(waarde(prio)), external_reference: waarde(extern) || null, description: "" }), "Productieorder aangemaakt");
@@ -157,16 +176,29 @@ export async function werkvrijgave() {
         norm.input.replaceChildren(h("option", { value: "" }, "Maak een keuze"), ...r.releases.filter(x => !x.withdrawn && x.nominal_batch_count)
           .map(x => h("option", { value: x.id }, `${x.recipe_code} revisie ${x.revision}: ${x.nominal_batch_count} batches`)));
       });
-      return h("section", { class: "blok mes-kaart-structuur engineering-kaart" },
+      const lots = o.requests.length;
+      const batches = o.requests.reduce((n, w) => n + w.jobs.filter(j => j.status !== "cancelled").length, 0);
+      const lotsPanel = h("details", { class: "engineering-details order-lots", open: openOrders.has(o.id),
+          ontoggle: (e: Event) => { (e.target as HTMLDetailsElement).open ? openOrders.add(o.id) : openOrders.delete(o.id); } },
+        h("summary", {}, lots ? `Lots en batches (${lots} ${lots === 1 ? "lot" : "lots"}, ${batches} ${batches === 1 ? "batch" : "batches"})` : "Lots en batches (nog geen lot)"),
+        o.requests.map(w => lotBlok(o, w, refs)), lotForm);
+      const card = h("section", { class: "blok mes-kaart-structuur engineering-kaart order-card" },
         h("div", { class: "kop" }, h("h2", {}, `${o.code} · ${o.product_code}`), h("span", { class: "label" }, STATUS[o.status] ?? o.status)),
         h("p", { class: "sub" }, `${o.requested_quantity} ${o.unit} · gereed ${datum(o.due_at)} · prioriteit ${o.priority}` + (o.external_reference ? " · " + o.external_reference : "")),
         o.can_manage && h("div", { class: "knoppen" },
-          o.status === "draft" && h("button", { class: "knop knop-hoofd", onclick: () => handeling(() => stuur("POST", `/work-planning/orders/${o.id}/release`, { expected_change_no: o.change_no }), "Order vrij voor planning") }, "Vrijgeven voor planning"),
+          o.status === "draft" && h("button", { class: "knop knop-hoofd", onclick: () => { openOrders.add(o.id); return handeling(() => stuur("POST", `/work-planning/orders/${o.id}/release`, { expected_change_no: o.change_no }), "Order vrij voor planning"); } }, "Vrijgeven voor planning"),
           ["draft", "released"].includes(o.status) && h("button", { class: "knop", onclick: async () => {
             const r = await reden("Productieorder annuleren", "Annuleren", false); if (!r) return;
             await handeling(() => stuur("POST", `/work-planning/orders/${o.id}/cancel`, { expected_change_no: o.change_no, reason: r.reden }), "Order geannuleerd");
           } }, "Annuleren")),
-        o.requests.map(w => lotBlok(o, w, refs)), lotForm);
+        lotsPanel);
+      // Zoektekst: ordernummer, externe referentie, lot, batch en batchnummer.
+      const searchText = [o.code, o.external_reference, ...o.requests.flatMap(w => [w.code, ...w.jobs.flatMap(j => [j.code, j.batchnummer])])]
+        .filter(Boolean).join(" ").toLocaleLowerCase("nl-NL");
+      const nestedText = [...o.requests.map(w => w.code), ...o.requests.flatMap(w => w.jobs.flatMap(j => [j.code, j.batchnummer]))]
+        .filter(Boolean).join(" ").toLocaleLowerCase("nl-NL");
+      const hasSelection = o.requests.some(w => w.jobs.some(j => geselecteerd.has(j.id)));
+      return { o, card, lotsPanel: lotsPanel as HTMLDetailsElement, searchText, nestedText, hasSelection };
     };
 
     // Werkvrijgave: eerst controle (geen wachtwoord), dan bevestigen met één wachtwoord.
@@ -201,11 +233,47 @@ export async function werkvrijgave() {
         } catch (e) { fout(e); }
       } }, "Gekozen batches controleren"), controle);
 
+    // W46-01-A: product kiezen (onthouden), status en zoeken. Filteren verbergt alleen cards;
+    // gekozen batches, open formulieren en de werkvrijgave blijven ongemoeid.
+    const cards = ov.orders.map(orderKaart);
+    const list = h("div", { class: "werkorders" }, cards.map(k => k.card));
+    const counter = h("p", { class: "sub", "aria-live": "polite" });
+    const emptyNote = h("p", { class: "leeg", hidden: true });
+    const applyFilters = () => {
+      const search = orderFilter.search.trim().toLocaleLowerCase("nl-NL"), product = gekozenProduct.code;
+      let visible = 0;
+      for (const k of cards) {
+        const status = orderFilter.status === "closed" ? ["closed", "cancelled"].includes(k.o.status)
+          : orderFilter.status === "open" ? ["draft", "released"].includes(k.o.status) : k.o.status === orderFilter.status;
+        const show = status && (!product || k.o.product_code === product) && (!search || k.searchText.includes(search));
+        k.card.hidden = !show;
+        if (show) visible++;
+      }
+      for (const k of cards) if (!k.card.hidden && ((search && k.nestedText.includes(search)) || k.hasSelection || visible === 1)) k.lotsPanel.open = true;
+      const selected = [...geselecteerd].filter(id => vrijgeefbaar.has(id)).length;
+      counter.textContent = `${visible} van ${cards.length} ${cards.length === 1 ? "order" : "orders"}` + (product ? ` van ${product}` : "") + (selected ? ` · ${selected} ${selected === 1 ? "batch" : "batches"} gekozen voor vrijgave` : "");
+      emptyNote.hidden = visible > 0 || cards.length === 0;
+      emptyNote.textContent = "Geen orders die passen bij deze selected." + (product ? " Kies eventueel Alle producten." : "");
+    };
+    list.addEventListener("change", e => { if ((e.target as HTMLElement).matches("input[type=checkbox]")) applyFilters(); });
+    const statusSelect = h("select", { id: "order-status", onchange: async (e: Event) => {
+      const previous = orderFilter.status; orderFilter.status = (e.target as HTMLSelectElement).value as StatusFilter;
+      if ((previous === "closed") !== (orderFilter.status === "closed")) await werkvrijgave(); else applyFilters();
+    } }, STATUS_FILTERS.map(([w, t]) => h("option", { value: w, selected: w === orderFilter.status }, t)));
+    const searchField = h("input", { id: "order-search", type: "search", value: orderFilter.search, placeholder: "Ordernummer, referentie, lot of batch", autocomplete: "off",
+      oninput: (e: Event) => { orderFilter.search = (e.target as HTMLInputElement).value; applyFilters(); } });
+    const filters = h("div", { class: "filters" },
+      productKeuze(() => { followProduct(); applyFilters(); }),
+      h("label", { for: "order-status", class: "filter" }, "Status", statusSelect),
+      h("label", { for: "order-search", class: "filter breed" }, "Zoeken", searchField));
+    applyFilters();
+
     toon(h("div", { class: "kop" }, h("div", {}, h("h1", {}, "Productieorders en werkvrijgave"),
         h("p", { class: "sub" }, "Orders, lots en batches volgens ISA-95; de bestaande dagplanning blijft daarnaast beschikbaar.")),
         h("button", { class: "knop", onclick: werkvrijgave }, "Vernieuwen")),
       nieuweOrder, vrijgaveBlok,
-      ov.orders.length ? h("div", { class: "werkorders" }, ov.orders.map(orderKaart)) : h("p", { class: "leeg" }, "Geen open productieorders binnen je bevoegdheid."));
+      h("section", { class: "blok mes-kaart-structuur" }, h("h2", {}, "Productieorders"), filters, counter,
+        cards.length ? list : h("p", { class: "leeg" }, orderFilter.status === "closed" ? "Geen afgesloten of geannuleerde orders binnen je bevoegdheid." : "Geen open productieorders binnen je bevoegdheid."), emptyNote));
   } catch (e) {
     if (actueel()) toon(h("p", { class: "foutmelding", role: "alert" }, (e as Error).message), h("button", { class: "knop", onclick: werkvrijgave }, "Opnieuw proberen"));
   }

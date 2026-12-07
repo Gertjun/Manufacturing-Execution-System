@@ -9,7 +9,7 @@ import { bevestig, bezigBij, h, laden, melding, tijd, toon, vastHouden, vraag } 
 import { acties, voegToe } from "../wachtrij";
 import { vorigeOverdrachtBlok } from "./overdracht";
 import { zetScanActie } from "../scan";
-import { geldig, leesWerkpakket, vernieuwWerkpakket } from "../werkpakket";
+import { geldig, leesWerkpakket, vernieuwWerkpakket, toepassingsStart, type ApplicationSelection, type PakketBatch } from "../werkpakket";
 
 /** Wat er lokaal al gebeurd is maar nog niet in de werkvoorraad van de server staat. */
 async function lokaleAanpassingen() {
@@ -37,7 +37,7 @@ function pasAan(stap: Stap, w: Werkvoorraad, l: Awaited<ReturnType<typeof lokale
 }
 
 // ---------- Keuring door Kwaliteit (#64) ----------
-interface KeuringRij { id: string; registratie_id: string; soort: "batch" | "lot"; nummer: string; product: string | null; stap: string; stapnaam: string; sinds: string; te_meten: number; afwijkingen: number }
+interface KeuringRij { id: string; registratie_id: string; soort: "batch" | "lot"; nummer: string; product: string | null; stap: string; stapnaam: string; sinds: string; te_meten: number; afwijkingen: number; recipe_phase?: { element_code: string; element_name: string } | null }
 
 /** Wat op Kwaliteit wacht (met verbinding vers, anders de laatst bekende lijst). */
 async function keuringen(stap?: string): Promise<KeuringRij[]> {
@@ -49,7 +49,8 @@ function keuringLijst(lijst: KeuringRij[], metStap: boolean) {
     h("li", {}, h("a", { class: "rij", href: `#/reg/${k.registratie_id}` },
       h("div", {},
         h("div", { class: "rij-hoofd" }, k.nummer, h("span", { class: "label label-keuring-open" }, "Wacht op Kwaliteit")),
-        h("div", { class: "rij-info" }, [metStap ? `${k.stap} ${k.stapnaam}` : null, k.product, `afgerond ${tijd(k.sinds)}`,
+        h("div", { class: "rij-info" }, [metStap ? `${k.stap} ${k.stapnaam}` : null,
+          k.recipe_phase ? `Receptfase ${k.recipe_phase.element_code} — ${k.recipe_phase.element_name}` : null, k.product, `afgerond ${tijd(k.sinds)}`,
           k.te_meten ? `${k.te_meten} ${k.te_meten === 1 ? "meting" : "metingen"} te doen` : "alles gemeten",
           k.afwijkingen ? `${k.afwijkingen} afwijkend` : null].filter(Boolean).join(" · "))),
       h("span", { class: "knop knop-klein" }, heeftProductRecht(k.product,"inspection.record") ? "Meten" : "Bekijken")))));
@@ -203,7 +204,7 @@ function stilstandBlok(st: Stilstand, s: Stap, magMelden: boolean, opnieuw: () =
 }
 
 // ---------- Middelstilstand: uitsluitend online, nooit via de wachtrij ----------
-interface MiddelKeuze { id:string; code:string; name:string; open_downtime_id:string|null }
+interface EquipmentChoice { id:string; code:string; name:string; open_downtime_id:string|null }
 type MiddelMelding={id:string;stapcode:string;equipmentId:string;oorzaak:string;toelichting:string|null};
 // Alleen in geheugen, uitsluitend bij exact dezelfde persoonlijke sessie.
 let pendingMiddel:{token:string|null;body:MiddelMelding}|null=null;
@@ -243,10 +244,10 @@ export async function middelstilstandBlok(s:Stap, opnieuw:()=>void, actueel:()=>
       h("button",{class:"knop knop-hoofd",onclick:()=>send(body)},"Zelfde melding opnieuw proberen"));
     return section;
   }
-  let choices:MiddelKeuze[];
+  let choices:EquipmentChoice[];
   try{
     if(!navigator.onLine)throw new GeenVerbinding();
-    choices=await stuur<MiddelKeuze[]>("GET",pad+"/keuzes?stapcode="+encodeURIComponent(s.code),undefined,{authorization:"Bearer "+token});
+    choices=await stuur<EquipmentChoice[]>("GET",pad+"/keuzes?stapcode="+encodeURIComponent(s.code),undefined,{authorization:"Bearer "+token});
   }catch(e){
     if(!geldig())return null;
     // 403: geen middelencontext voor dit werkstation of deze stap. Verwacht, geen fout voor de operator;
@@ -338,6 +339,67 @@ function regRij(r: Registratie) {
   );
 }
 
+type StartBlockResult = { id: string; configuration_block: boolean; paper_fallback_allowed: boolean };
+
+/**
+ * #157 (D146): een startblokkade melden. Bij een blokkade door de receptinstellingen kan een ploegleider meteen
+ * doorgaan op papier vastleggen; nainvoeren kan pas als het recept van de batch is hersteld (geen achterdeur).
+ */
+async function reportStartBlock(batchNumber: string, stepCode: string, stepName: string, blockText: string | null, refresh: () => void) {
+  const reason = blockText?.startsWith("Geen eenduidige batchtoepassing") ? "application_ambiguous" : "other";
+  const answer = await vraag("Blokkade melden",
+    [{ naam: "detail", label: "Toelichting", type: "tekstvak", optioneel: reason !== "other", maxLengte: 500,
+       hint: reason === "other" ? "Beschrijf kort wat de start tegenhoudt." : undefined }],
+    "Melden", `${batchNumber} · ${stepName}: ${blockText ?? "de start lukt niet"}`);
+  if (!answer) return;
+  let result: StartBlockResult;
+  try {
+    result = await stuur<StartBlockResult>("POST", "/start-blocks", {
+      batch: batchNumber, step: stepCode, reason, detail: answer.detail?.trim() || null, pc: sessie.inhoud()?.pcId ?? null,
+    });
+  } catch (e) {
+    melding(e instanceof GeenVerbinding ? "Melden kan alleen met verbinding. Waarschuw de ploegleider." : (e as Error).message, "fout");
+    return;
+  }
+  if (!result.paper_fallback_allowed) {
+    melding(result.configuration_block
+      ? "Blokkade gemeld. Dit komt door de receptinstellingen: waarschuw de ploegleider, die kan doorgaan op papier vastleggen."
+      : "Blokkade gemeld. Beheer ziet hoe vaak deze blokkade voorkomt.", "ok");
+    return;
+  }
+  const paper = await vraag("Doorgaan op papier",
+    [{ naam: "reason", label: "Reden", type: "tekstvak", maxLengte: 500 }], "Vastleggen",
+    "De blokkade komt door de receptinstellingen. Werk verder op het lege formulier van deze stap. " +
+    "Nainvoeren kan pas als Process Engineering het recept van deze batch heeft hersteld.");
+  if (!paper) { melding("Blokkade gemeld, zonder doorgaan op papier.", "ok"); return; }
+  try {
+    await stuur("POST", `/start-blocks/${result.id}/paper-fallback`, { reason: paper.reason.trim() });
+    melding(`Doorgaan op papier vastgelegd voor ${batchNumber}. Gebruik het lege formulier van ${stepName}.`, "ok");
+    refresh();
+  } catch (e) {
+    melding((e as Error).message, "fout");
+  }
+}
+
+/** Zichtbare context en uitvoerbaarheid van de toepassing in het lokale pakket. */
+export function recepttoepassingContext(pakket: PakketBatch | undefined, code: string, version: number | undefined, applicationRequired = false): {
+  label: string | null; blocked: boolean; selection: ApplicationSelection | null; packageRequired: boolean;
+} {
+  if (!pakket) return applicationRequired
+    ? { label: "Werkpakket ontbreekt. Vernieuw het pakket voordat je start.", blocked: true, selection: null, packageRequired: true }
+    : { label: null, blocked: false, selection: null, packageRequired: false };
+  try {
+    const selection = toepassingsStart(pakket, code, version ?? 0);
+    if (!selection) return { label: null, blocked: false, selection, packageRequired: true };
+    const phase = pakket.steps.find(s => s.control_recipe_stap_id === selection.control_recipe_stap_id);
+    const label = [phase?.element_code, phase?.element_name].filter(Boolean).join(" — ");
+    return { label: `Control Recipe ${pakket.control_recipe.code} · revisie ${pakket.control_recipe.revision}` +
+      (label ? ` · receptfase ${label}` : " · recepttoepassing geselecteerd"), blocked: false, selection, packageRequired: true };
+  } catch (error) {
+    return { label: (error as Error).message, blocked: true, selection: null, packageRequired: true };
+  }
+}
+
 export async function stapScherm(code: string) {
   const actueel = vastHouden();
   toon(h("h1", {}, code), laden());
@@ -381,7 +443,7 @@ export async function stapScherm(code: string) {
     { class: "kop" },
     h("div", {}, h("h1", {}, s.naam), h("p", { class: "sub" },
       isKeuring ? `Keuring door Kwaliteit, per ${s.niveau === "batch" ? "batch" : "lot"}. Start de keuring, meet en geef vrij, laat herbewerken of keur af.`
-        : s.is_lot_stap ? "Hier worden 4 batches één lot." : s.niveau === "batch" ? "Per batch" : "Per lot")),
+        : s.is_lot_stap ? "Hier worden batches één lot. Hoeveel staat bij het work request; bij oudere batches zonder recept zijn het er 4." : s.niveau === "batch" ? "Per batch" : "Per lot")),
     h("div", { class: "kop-rechts" },
       vers ? null : h("span", { class: "label label-wacht" }, "Laatst bekende stand"),
       pakket?.batches.length ? h("span", { class: "label werkpakket-geldig" }, `Offline geldig tot ${tijd(pakket.offline_valid_until)}`) : null,
@@ -396,6 +458,13 @@ export async function stapScherm(code: string) {
   // Alleen operators en ploegleiders voeren in; andere rollen kijken mee. Een keuringsstap (#80) doet alleen Kwaliteit.
   const startRecht = isKeuring ? "inspection.start" : "execution.start";
   const kanStarten = (product: string | null | undefined) => heeftProductRecht(product, startRecht);
+  const waitingContext = (x: Werkvoorraad["wachtend"][number]) => recepttoepassingContext(
+    x.soort === "batch" && !s.is_lot_stap ? pakketVan(x.nummer) : undefined, s.code, pakket?.version, x.recipe_application_required);
+  const startWaiting = async (x: Werkvoorraad["wachtend"][number], context: ReturnType<typeof recepttoepassingContext>) => {
+    if (context.blocked) throw new Error(context.label ?? "Recepttoepassing ontbreekt.");
+    const reg = await startStap(s.code, x.soort === "batch" ? { batchnummer: x.nummer } : { lotnummer: x.nummer }, context, x.product, x.herbewerking);
+    location.hash = `#/reg/${reg.id}`;
+  };
   const lotRecht = enigRecht("execution.lot.create");
   let klaar: Node[];
   if (s.is_lot_stap && lotRecht) klaar = [...(vers ? await werkRequestLots() : []),
@@ -408,8 +477,9 @@ export async function stapScherm(code: string) {
         ? h(
             "ul",
             { class: "lijst" },
-            w.wachtend.map((x) =>
-              h(
+            w.wachtend.map((x) => {
+              const context = waitingContext(x);
+              return h(
                 "li",
                 { class: "rij" },
                 h("div", {}, h("div", { class: "rij-hoofd" }, x.nummer, plek.has(x.nummer) ? h("span", { class: "label label-plan" }, `Gepland, nr ${plek.get(x.nummer)}`) : null,
@@ -418,7 +488,7 @@ export async function stapScherm(code: string) {
                     !vers && pakketVan(x.nummer) && !geldig(pakketVan(x.nummer)!) ? h("span", { class: "label label-wacht" }, "Werkpakket verlopen") : null),
                   h("div", { class: "rij-info" }, x.herbewerking
                     ? [x.product, `Terug naar deze stap: ${x.herbewerking}`].filter(Boolean).join(" · ")
-                    : [x.product, eerste ? "Nog niet gestart" : x.sinds ? `Klaar sinds ${tijd(x.sinds)}` : ""].filter(Boolean).join(" · "))),
+                    : [x.product, eerste ? "Nog niet gestart" : x.sinds ? `Klaar sinds ${tijd(x.sinds)}` : ""].filter(Boolean).join(" · ")), context.label ? h("div", { class: "rij-info recepttoepassing" }, context.label) : null),
                 (() => {
                   const k = keuzes.find(b => b.batchnummer === x.nummer);
                   if (!k || !kanStarten(x.product)) return null;
@@ -426,19 +496,19 @@ export async function stapScherm(code: string) {
                   return h("div", { class: "rij-keuze" }, gemaakt.length ? h("span", { class: "label label-plan" }, `Keuze ${gemaakt.join(", ")}`) : null,
                     h("button", { class: "knop", onclick: () => keuzeMaken(k, opnieuw) }, "Uitvoeringskeuze"));
                 })(),
-                !kanStarten(x.product) || s.is_lot_stap ? null : h(
+                context.blocked && heeftProductRecht(x.product, "execution.start", "execution.record", "execution.correct")
+                  ? h("button", { class: "knop", onclick: () => reportStartBlock(x.nummer, s.code, s.naam, context.label, opnieuw) }, "Blokkade melden")
+                  : null,
+                !kanStarten(x.product) || s.is_lot_stap || context.blocked ? null : h(
                   "button",
                   {
                     class: "knop knop-hoofd",
-                    onclick: async () => {
-                      const reg = await startStap(s.code, x.soort === "batch" ? { batchnummer: x.nummer } : { lotnummer: x.nummer }, x.product, x.herbewerking);
-                      location.hash = `#/reg/${reg.id}`;
-                    },
+                    onclick: () => startWaiting(x, context),
                   },
                   isKeuring ? "Keuring starten" : "Start",
                 ),
-              ),
-            ),
+              );
+            }),
           )
         : h("p", { class: "leeg" }, eerste ? "Er staat geen vrijgegeven of gepland werk klaar. Vraag de ploegleider om werkvrijgave (ook voor spoedwerk)." : "Nog niets klaar voor deze stap."),
     ].filter(Boolean) as Node[];
@@ -466,9 +536,8 @@ export async function stapScherm(code: string) {
       if (vink) { vink.checked = !vink.checked; vink.dispatchEvent(new Event("change")); melding(`${code} ${vink.checked ? "gekozen" : "niet meer gekozen"}`, "info"); }
       return;
     }
-    const reg = await startStap(s.code, x.soort === "batch" ? { batchnummer: x.nummer } : { lotnummer: x.nummer }, x.product);
+    await startWaiting(x, waitingContext(x));
     melding(`${code} gestart`, "ok");
-    location.hash = `#/reg/${reg.id}`;
   });
 }
 

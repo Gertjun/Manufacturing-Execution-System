@@ -13,7 +13,8 @@ if ! diff -u docs/DATABASE.md "$NIEUW" >/dev/null; then
 fi
 rm -f "$NIEUW"
 # Het plaatje moet alle tabellen uit schema.sql noemen.
-n=$(grep -c '^CREATE TABLE' db/schema.sql)
+# Een latere migratie kan een tabel verwijderen (DROP TABLE, sinds 0250).
+n=$(( $(grep -c '^CREATE TABLE' db/schema.sql) - $(grep -c '^DROP TABLE' db/schema.sql) ))
 m=$(grep -c '^### ' docs/DATABASE.md)
 [ "$n" = "$m" ] || { echo "FOUT: schema.sql heeft $n tabellen, het plaatje $m."; exit 1; }
 echo "Plaatje van de database is bij ($m tabellen)."

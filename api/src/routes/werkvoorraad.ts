@@ -68,6 +68,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
                 soort: Type.Union([Type.Literal("batch"), Type.Literal("lot")]),
                 nummer: Type.String(),
                 sinds: Type.Union([Type.Null(), Type.String({ format: "date-time" })]),
+                recipe_application_required: Type.Optional(Type.Boolean()),
                 product: Type.Optional(Type.Union([Type.Null(), Type.String()], { description: "Productcode (D55)" })),
                 herbewerking: Type.Optional(Type.Union([Type.Null(), Type.String()], { description: "Reden, als dit een herbewerking is die hier start (#61)" })),
               }),
@@ -83,6 +84,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       const wachtend = await lees(
         app.db,
         `SELECT w.soort, w.nummer, w.sinds, coalesce(pb.code, pl.code) AS product,
+                b.id IS NOT NULL AND batch_has_control_recipe(b.id) AS recipe_application_required,
                 (SELECT h.reden FROM herbewerking h JOIN processtap s ON s.id = h.processtap_id
                   WHERE h.status = 'open' AND s.code = $1 AND (h.batch_id = b.id OR h.lot_id = l.id)) AS herbewerking
            FROM werkvoorraad($1) w

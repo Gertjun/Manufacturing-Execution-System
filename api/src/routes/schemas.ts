@@ -77,6 +77,10 @@ export const GrondstofMetGebruik = Type.Object({
   naam: Type.String(),
   eenheid: OptTekst,
   verplicht: Type.Boolean(),
+  recept: Type.Optional(Type.Union([Type.Null(), Type.Object({
+    materiaal: Type.String(), naam: Type.String(), revisie: Type.Integer(),
+    hoeveelheid: OptGetal, eenheid: Type.String(),
+  })], { description: "Materiaal en hoeveelheid volgens het recept (D149); leeg als de stap geen receptmaterialen heeft" })),
   gebruik: Type.Union([
     Type.Object({
       id: Type.String({ format: "uuid" }),
@@ -121,6 +125,14 @@ export const RegistratieDetail = Type.Intersect([
     conflicten: Type.Optional(Type.Array(Conflict, { description: "Open conflicten in deze stap (sinds 0.52.0, #85)" })),
     control_recipe: Type.Optional(Type.Union([Type.Null(), Type.Object({
       code: Type.String(), revisie: Type.Integer(), baseline: Type.String(), actuele_revisie: Type.Integer(),
+      receptfase: Type.Optional(Type.Union([Type.Null(), Type.Object({ element_code: Type.String(), element_name: Type.String(),
+        herhaling: Type.Optional(Type.Object({ nummer: Type.Integer(), aantal: Type.Integer() },
+          { description: "Herhaalde lotstap: het hoeveelste voorkomen van deze stap in het recept (D151)" })) })])),
+      occurrence_identity: Type.Optional(Type.Union([Type.Null(), Type.Object({
+        revision_id: Type.String({ format: "uuid" }),
+        snapshot_id: Type.String({ format: "uuid" }),
+        occurrence_id: Type.String({ format: "uuid" }),
+      })], { description: "Vastgelegde batchtoepassing bij deze registratie" })),
       instructies: Type.Optional(Type.Array(Type.Object({
         code: Type.String(), element: Type.String(), receptfase: Type.Boolean(), tekst: Type.String(), bevestigen: Type.Boolean(),
         bevestigd_op: Type.Union([Type.String(), Type.Null()]), bevestigd_door: Type.Union([Type.String(), Type.Null()]),
@@ -128,6 +140,15 @@ export const RegistratieDetail = Type.Intersect([
       middelen: Type.Optional(Type.Array(Type.Object({ eis: Type.String(), middel: Type.String(), status: Type.String() }),
         { description: "Toegewezen middelen voor deze receptfase met actuele status (#121/U2)" })),
       vastgehouden: Type.Optional(Type.Boolean({ description: "De ploegleider houdt de batch vast; geen nieuwe stap (#121/U3)" })),
+      middelkeuze: Type.Optional(Type.Array(Type.Object({
+        eis: Type.String(), omschrijving: Type.String(), aantal: Type.Integer(), gekozen: Type.Array(Type.String()),
+        kandidaten: Type.Array(Type.Object({ middel: Type.String(), naam: Type.String(), reden: Type.Union([Type.String(), Type.Null()]) })),
+      }), { description: "Lotstap: per middelenvereiste de gekozen middelen en de kandidaten met de reden waarom ze niet kunnen (D151)" })),
+      materialen: Type.Optional(Type.Array(Type.Object({
+        code: Type.String(), materiaal: Type.String(), naam: Type.String(), revisie: Type.Integer(),
+        richting: Type.Union([Type.Literal("input"), Type.Literal("output")]), hoeveelheid: OptGetal, eenheid: Type.String(),
+        grondstof: Type.Union([Type.String(), Type.Null()]),
+      }), { description: "Materialen van deze receptfase (D149); ingaande materialen legt de operator vast via de gekoppelde grondstof" })),
     })], { description: "Control Recipe-revisie die voor deze registratie geldt (#120.7); leeg zonder Control Recipe" })),
   }),
 ]);
@@ -151,6 +172,7 @@ export const Besluit = Type.Object({
 });
 
 export const PaspoortRegel = Type.Object({
+  registration_id: Type.Optional(Type.String({ format: "uuid" })),
   batch_of_lot: Type.String(),
   stap: Type.String(),
   poging: Type.Integer(),

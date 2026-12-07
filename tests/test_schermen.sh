@@ -56,6 +56,13 @@ testdata() {
   $PSQL -f db/schema.sql >/dev/null
   $PSQL -f db/rechten.sql >/dev/null
   { echo "BEGIN; SET LOCAL session_replication_role = replica;"; grep -v '^\\' tools/pakket/testdata.sql; cat tools/pakket/naar_nu.sql; echo "COMMIT;"; } | $PSQL >/dev/null
+  # De vaste dump bevat de demo-identiteiten van het moment van generatie.
+  # Pas uitsluitend in deze exclusieve, opnieuw opgebouwde fictieve testdatabase
+  # hetzelfde actuele MES-bootstrapblok toe als de Windows-starter.
+  { echo "BEGIN; SET LOCAL search_path = fabriek, public; SELECT set_config('fabriek.gebruiker', 'seed', true);";
+    sed -n '/^-- BEGIN MES DEMO IDENTITIES (ook gebruikt door Windows-starter)$/,/^-- END MES DEMO IDENTITIES$/p' db/seed_accounts_demo.sql;
+    echo "COMMIT;";
+  } | $PSQL >/dev/null
   $PSQL -f tests/fixtures/scherm_grants.sql >/dev/null
 }
 draai() { # map, script
@@ -98,7 +105,7 @@ draai invoer flow.mjs
 
 # Portalen op maanden testdata. Deze tests veranderen de gegevens; in deze volgorde passen ze bij elkaar.
 testdata
-for t in formaten portaal productie wandscherm grondstoffen meldingen certificaat regelkaarten excel hulp nalevering specificaties; do
+for t in formaten portaal productie wandscherm grondstoffen meldingen certificaat regelkaarten excel hulp nalevering specificaties lotvorming materialen; do
   draai portaal "$t.mjs"
 done
 # Beheer gebruikt de voorgaande fictieve dataset; planning en sjabloon initialiseren zelf.

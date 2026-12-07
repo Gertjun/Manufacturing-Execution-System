@@ -14,24 +14,28 @@ Elk onderwerp staat op één plek; de andere bestanden verwijzen ernaar (D48).
 | Toekomst | Wat moet er nog gebeuren, in welke volgorde en wanneer? | [`ROADMAP.md`](ROADMAP.md) |
 | Verleden | Wat is er per versie veranderd? | [`CHANGELOG.md`](CHANGELOG.md) |
 | Verleden | Waarom is iets zo gekozen? | [`DECISIONS.md`](DECISIONS.md) |
+| Testbeleid | Welke tests en acceptatiepoorten gelden? | [`TEST-STRATEGY.md`](docs/project/TEST-STRATEGY.md) |
 
 De opbouw van de database als plaatje: [`docs/DATABASE.md`](docs/DATABASE.md) (automatisch gemaakt uit `db/schema.sql`, D84). Handleidingen voor een bepaalde lezer: [`docs/SERVER.md`](docs/SERVER.md) (IT installeert de fabrieksserver), [`docs/PRAKTIJKTESTS.md`](docs/PRAKTIJKTESTS.md) (de tests met echte apparaten en het fabrieksnetwerk, #33), [`tools/pakket/README.md`](tools/pakket/README.md) (het laptoppakket, gaat mee in de zip) en [`CLAUDE.md`](CLAUDE.md) (werkafspraken voor Claude).
 
 ## Stand
 
-Bijgewerkt: 30 november 2026 · versie **0.64.0** (officieel uitgebracht).
+Bijgewerkt: 6 december 2026 · versie **0.64.0** (officieel uitgebracht).
 
+- **Fase 6.1 (Claude, sinds 5 december één schrijver op PR #33):** W46-01-A, W46-02-A/B/E en W46-02-H (receptonderdelen, formule in gewone notatie, proefberekening 0244, navigatie vanuit vrijgaveblokkades) gebouwd; D137-naamcontrole; D145 leesbare functiebronnen (0241, `db/functions/`); #157 startblokkades (0242 vrijgaveblokkades, 0243 Blokkade melden, Doorgaan op papier en Beheer → Startblokkades, D146); W46-12-A regelkaarten per doel van de meting (0245, D147: Procesregelkaarten in Process Engineering, Productregelkaarten in Kwaliteit). Daarmee zijn alle schermpunten uit de Windows-test gebouwd. WP5 lotvorming als één werkende keten (0246, D148): lot vormen en lotstappen uitvoeren volgens het vrijgegeven recept, met vaste en aantalgrenzen; Process Engineering wijst vormingsfase en grondslagen aan (onderdeel 7). Daarna (0247–0248) lotgrenzen op batchmassa in alle lotfasen en werkinstructies en kwalificaties in lotfasen. WP5.4 materialen (0249, D149): het recept bepaalt per receptfase materiaal en hoeveelheid, de operator legt partij en gebruikte hoeveelheid vast; materiaalcatalogus in de testgegevens. De ongebruikte D139/D141-overgang is verwijderd (0250, D150). Lotketen compleet (0251–0254, D151): middelen kiezen in lotstappen, lotmaterialen met grondslag, schaling op een lotweging en herhaalde lotstappen. Recept kopiëren (0255, D152, W46-02-I): per revisie Kopiëren als nieuwe revisie of als nieuw recept, inclusief lotinstellingen, met zichtbare herkomst; hulp voor operators aangevuld. Leesbare dossiers en namen in plaats van ID's, blokkades met onderdeel, meldingen met sluitknop (0256, D153, W07-UX09/10/11, W12-UX01). Open: besluit oude lotvorming zonder recept (na de Windows-hertest). Schema 0256. Lokaal groen (0256): databaseregels (3079), API (147), schermtests portaal, productie, specificaties, certificaat, regelkaarten, hulp, nalevering, grondstoffen, lotvorming, materialen en de groepen engineering, flow, planning en beheer. Windows-hertest open.
 - **Ontwikkeling:** fase 1 gepubliceerd als v0.63.0; fase 2 en 3 technisch geaccepteerd en gemerged, schema 0129. Windows-praktijktest W01–W12 uitgevoerd; 11 blokken geslaagd binnen hun uitgevoerde scope, W10 met fysieke 4K-beperking. Functioneel geaccepteerd op 27 november 2026 op bron 33b7a91, inclusief beperkingen en 14 verbeterpunten ([functionele acceptatie PR #9](https://github.com/Gertjun/Manufacturing-Execution-System/pull/9#issuecomment-7217036681)); officieel gepubliceerd op 27 november 2026 ([release v0.64.0](https://github.com/Gertjun/Manufacturing-Execution-System/releases/tag/v0.64.0)). Zie ROADMAP en ACCEPTANCE-CRITERIA. D110: structurele MBR Excel-import/export geparkeerd; ISA-model leidend.
-- **Databaseplaatje:** schema 0186 (147 tabellen en 360 relaties), `docs/DATABASE.md` en technische SVG's uit de schema-generatie op `873a041` (Diagramcontrole-run [115](https://github.com/Gertjun/Manufacturing-Execution-System/actions/runs/46320557270), archief-SHA-256 `7ff3b6d0…08d42c` gecontroleerd; lokaal `tests/test_schema_plaatje.sh` groen). Vóór release opnieuw verifiëren op de geaccepteerde tree (D115-aanvulling).
+- **Databaseplaatje:** het [databaseoverzicht](docs/DATABASE.md) toont het schema van de taakbranch met 164 tabellen en 421 foreign keys. Vóór release volgt verificatie op de geaccepteerde tree (D115).
+- **WP5.3:** schema 0238 onafhankelijk gevalideerd. Bundel 0233–0235 bevat duurzame activering en afgeschermde vorming. 0236 hercontroleert de definitieve uitvoeringsvoorwaarden (T1 groen); 0237 bevriest parameteridentiteit (T1 groen); 0238 bewaakt opslag en koppelt de bronleestoets aan de exacte registratie (T1 groen); officiële generatie en onafhankelijke validatie 0236–0238 groen; 0239 berekent vaste/aantalgebonden lotgrenzen intern (T1 groen); concept 0240 projecteert exacte batchmassabronnen vóór vorming voor de oorspronkelijke vrijgave. Operationele toepassingsgebonden registratie blijft open. De officiële schema- en datasetbestanden blijven 0238 totdat de volgende bundel gereed is. Zie het [uitvoeringsregister](docs/project/PHASE-6.1.md).
+- **Batchpogingen:** een expliciete persoonlijke batchstart legt de logische recepttoepassing en de exacte Control Recipe-stap vast vóór de pogingvalidatie. Vrijgavepoort 0188 blijft actief. Zie [WP5-bewijs](docs/mes/WP5-ROUTE-LOT-MATERIAL.md).
 - **Omgevingen:** Windows-laptoppakket en PostgreSQL leidend; browserdemo historisch en buiten verplichte scope (D99). Alleen fictieve gegevens.
-- **Open:** fasen 4, 5 en 6 technisch geaccepteerd en gemerged (fase 6: PR #16, merge `dc5955d`, schema 0186; acceptatie [1044](https://github.com/Gertjun/Manufacturing-Execution-System/actions/runs/46368405816) en Diagramcontrole [119](https://github.com/Gertjun/Manufacturing-Execution-System/actions/runs/46368405741) op `b6abba8`, controle op main [1046](https://github.com/Gertjun/Manufacturing-Execution-System/actions/runs/46381222396)). Nu op `feature/mes-testdata`: #154 (scherm Weekplanning, gebouwd) en #151 representatieve MES-testdata (gebouwd, uitgebreide dataset en volledige regressie groen; PR #17 nog niet technisch geaccepteerd). Daarna de Windows-praktijkacceptatie fasen 4–6 (D119), ook praktijkvalidatie DOC6 per rol. Geen nieuwe release of pilotvrijgave. Zie ROADMAP en ACCEPTANCE-CRITERIA.
+- **Open:** fasen 4, 5 en 6 zijn technisch geaccepteerd en gemerged. De eerste Windows-praktijkronde is bij W46-03 onderbroken. Fase 6.1 loopt in [concept-PR #33](https://github.com/Gertjun/Manufacturing-Execution-System/pull/33) naar `feature/windows-acceptance-4-6`. W46 blijft onderbroken totdat de UX-bevindingen, integrale CI en gecontroleerde upgrade vanaf schema 0186 zonder reset zijn afgerond. Zie het [uitvoeringsregister](docs/project/PHASE-6.1.md) en [PRAKTIJKTESTS.md](docs/PRAKTIJKTESTS.md).
 - **Releases:** uitsluitend op aanvraag na acceptatie. Fase 1 is uitgebracht; fase 2 en 3 gepubliceerd als v0.64.0 (D111). Fasen 4 en 5 technisch gemerged; gezamenlijke release fasen 4–6 na praktijkacceptatie en afzonderlijke toestemming (D119).
 
 **Links**
 - Code: https://github.com/Gertjun/Manufacturing-Execution-System (privé)
 - Browserdemo (historische momentopname, niet ondersteund): https://claude.ai/artifact/AvBGewCSnACg6h6CeUKZQN
-- Invulblad praktijktests (blijft actueel, de uitkomsten van #33): https://claude.ai/artifact/WQn3YnEVcuy5W5ieXenwRg
-- Projectdocument in het Claude-project: `claude/architectuur-en-besluiten.md` (korte instap met links)
+- Praktijktests en actuele bewijsprocedure: [docs/PRAKTIJKTESTS.md](docs/PRAKTIJKTESTS.md). Het oude externe invulblad blijft historische referentie, geen verplichte actuele bewijsbron: https://claude.ai/artifact/WQn3YnEVcuy5W5ieXenwRg
+- Actuele projectinstructies: [AGENTS.md](AGENTS.md), [WORKFLOW.md](docs/project/WORKFLOW.md) en [TEST-STRATEGY.md](docs/project/TEST-STRATEGY.md).
 - Momentopnamen, worden niet bijgewerkt: Whiteboard eerste projectplan https://claude.ai/artifact/Nm9L5rFHZY6Dtgk2JMncnF · advies fabrieksserver https://claude.ai/artifact/XbFZ7nQRDn18zSS5tnQhUf · datamodel v1 https://claude.ai/artifact/54cg2QSsWQ3j6hbkzYBVTA · doorlichting 19-11-2026 https://claude.ai/artifact/6FL8onRKNHTbnqJWSF6U7i · UI/UX-review 20-11-2026 https://claude.ai/artifact/EK83QWUsor3w4ofFDzBra4
 
 ## Het platform in het kort
@@ -70,7 +74,7 @@ Eén platform met één login. Na het inloggen toont de startpagina (`/`, D54) e
 - **Zonder verbinding** gaat de invoer door: alles wordt op de pc bewaard en daarna op volgorde verstuurd, met het moment van invoer en de naam van wie het invoerde (D43). De statusbalk toont hoeveel acties wachten; afmelden met wachtende acties vraagt eerst om bevestiging. Correcties, besluiten, zoeken en inloggen vragen wel verbinding.
 
 ### Portaal Kwaliteit
-Bij de analyses en in het lotpaspoort staat in de filterbalk een gele productkeuze: alle producten of één product, onthouden op deze computer (D55, D82). Hetzelfde geldt voor doorlooptijden, productie per week en correcties in Manufacturing Operations.
+Bij de analyses en in het lotpaspoort staat in de filterbalk een blauwe productkeuze: alle producten of één product, onthouden op deze computer (D55, D82, D143). Ook Productieorders en werkvrijgave in Planning heeft hem (W46-01-A). Hetzelfde geldt voor doorlooptijden, productie per week en correcties in Manufacturing Operations.
 
 | Onderdeel | Wat je ziet |
 | --- | --- |
@@ -79,7 +83,7 @@ Bij de analyses en in het lotpaspoort staat in de filterbalk een gele productkeu
 | Lotpaspoort | Eén lot met zijn 4 batches, afwijkingen bovenaan (klik op het resultaat voor de meting, correcties en keurresultaat), grondstofpartijen, afdrukbaar; met etiket en certificaat |
 | Certificaat | Analysecertificaat per lot: concept, uitgeven met volgnummer, afdrukken of pdf (D37) |
 | Grondstoffen terugzoeken | Op partijnummer: in welke batches en lots zit die partij |
-| Regelkaarten | Per veld een regelkaart met signalen en Cpk (D38); onder 20 metingen voorlopig en zonder Cpk |
+| Productregelkaarten | Per productmeting een regelkaart met signalen en Cpk (D38); onder 20 metingen voorlopig en zonder Cpk. Procesmetingen staan als Procesregelkaarten in Process Engineering; wie beide mag lezen, kiest met Soort (D147) |
 | Afwijkingen | Alle metingen buiten tolerantie of grens, met filters |
 | Trend per veld | Eén veld door de tijd, met tolerantielijnen (oranje, gestreept) en grenzen (rood) |
 | Specificaties | Per product en keuringsstap (TK, EK) waar het product aan moet voldoen, met versies: concept, vaststellen, eerdere versies. Metingen in een keuring houden hun versie; die staat ook op het certificaat (D73) |
@@ -148,6 +152,8 @@ Beheertools op de server (lezen `instellingen.json`, `BATCHGUI_INSTELLINGEN` of 
 
 ## Ontwikkelen
 
+Databasewijzigingen (D135): voeg een genummerde migratie toe en voer `python3 tools/generate_schema.py` uit. Het volledige schema is gegenereerd, niet handmatig te wijzigen. Controleer met `python3 tools/generate_schema.py --check`, `python3 tests/test_schema_generation.py` en `tests/test_migraties.sh`. De generator vereist alleen Python 3; geen database voor de tekstcontrole.
+
 ### Mappen
 | Map of bestand | Wat |
 | --- | --- |
@@ -187,33 +193,25 @@ Alle regels zitten in de database (D9); de API vertaalt ze naar leesbare melding
 ### API starten
 ```
 cd api && npm install && npm run build
-set DATABASE_URL=postgres://postgres@localhost:5432/batchgui
+set DATABASE_URL=postgres://mes_app@localhost:5432/batchgui
 set JWT_GEHEIM=<willekeurige tekst van minstens 32 tekens>
 npm start
 ```
 Inloggen: `POST /auth/login` met gebruikersnaam, wachtwoord en (op het invoerscherm) de pc-naam. Een eigen account van een operator of ploegleider krijgt meteen zijn naam in het token; alleen het oude gedeelde account kiest daarna een naam (`POST /auth/operator`, D53). Van de startpagina naar het invoerscherm: `POST /auth/pc` geeft hetzelfde account met de pc erbij (D54). Invoeren kan alleen met een pc in het token. Het token gaat mee als `Authorization: Bearer <token>`.
 
 ### Testdata
-Eén vaste fictieve MES-dataset (#151, D132, ontwerp in [docs/mes/TESTDATA.md](docs/mes/TESTDATA.md)): `tools/pakket/testdata.sql`. Het laptoppakket en de schermtests laden hem en schuiven alles op tot nu (`tools/pakket/naar_nu.sql`). Opnieuw maken (na een migratie die de data raakt; `tests/test_tools.sh` bewaakt de schemaversie):
+Eén vaste fictieve MES-dataset (#151, D132, ontwerp in [docs/mes/TESTDATA.md](docs/mes/TESTDATA.md)): `tools/pakket/testdata.sql`. Het laptoppakket en de schermtests laden hem en schuiven alles op tot nu (`tools/pakket/naar_nu.sql`). Opnieuw maken (na iedere migratie, eventueel gebundeld vóór de zware tests; D136 en de [centrale teststrategie](docs/project/TEST-STRATEGY.md) zijn leidend):
 ```
 tools/testdata/maak.sh 90        # PGHOST/PGPORT/PGUSER (superuser); MES_APP_WACHTWOORD als mes_app een wachtwoord heeft
 ```
 De generator (`tools/testdata/genereer.ts`) doet alles via de echte API als `mes_app`, met persoonlijke sessies van de MES-demo-identiteiten (ook `mes.operator.b` t/m `g` en `mes.supervisor.b`): recepten met MOC, beoordeling en vrijgave (PRD-A krijgt halverwege revisie 2, PRD-B een afgekeurde ronde), weekplanning met work requests en job orders, dagelijkse werkvrijgave, uitvoering van de Control Recipe-stappen, lots uit work requests, keuringen, beoordelingen, herbewerkingen, stilstand en overdrachten. Ingebouwde patronen: S5.1 loopt op, `mes.operator.f` weegt twee weken te zwaar in PS9, een natte week met te hoog vochtgehalte. De tijd wordt nagebootst (live maken, daarna terugzetten).
 
 ### Testen
-Vóór elke push (zie ook `CLAUDE.md`):
 
-| Wat | Hoe | Op GitHub |
-| --- | --- | --- |
-| Roadmap bij met de laatste versie | `tests/test_roadmap.sh` | ja |
-| Databaseregels | `python3 tests/test_regels.py "<verbinding>"` (leegt de database) | ja |
-| API | `cd api && npm test` met `TEST_DATABASE_URL` en `TEST_APP_DATABASE_URL` (voor `mes_app`) | ja |
-| Schema en migraties gelijk | `tests/test_migraties.sh` | ja |
-| Plaatje van de database bij (`docs/DATABASE.md`, D84) | `tests/test_schema_plaatje.sh` | ja |
-| Beheertools | `tests/test_tools.sh` | ja |
-| Opruimschema back-ups | `node --test tests/rotatie.test.mjs` | ja |
-| Laptoppakket | `tests/test_laptoppakket.sh` (als gewone gebruiker) | ja |
-| Schermtests in Chrome: invoerscherm en alle portalen (PostgreSQL) | `tests/test_schermen.sh` (met `DATABASE_URL`; zet zelf telkens de juiste testdata klaar). Eén test los: `cd portaal && node e2e/<naam>.mjs` (formaten: alle schermen in zes formaten van telefoon tot pc, D64; portaal, productie, wandscherm, grondstoffen, meldingen, certificaat, regelkaarten, excel op verse testdata; hulp vraagt alleen de testaccounts; nalevering op verse testdata; beheer, planning en sjabloon zetten zelf hun database klaar) | ja |
+Volg de [centrale teststrategie](docs/project/TEST-STRATEGY.md) voor de actuele testniveaus, commando's, geïsoleerde fixtures, CI-labels en acceptatiepoorten. Draai gerichte tests tijdens ontwikkeling en de volledige suites bij technische acceptatie. De SQL-suite is destructief: uitsluitend op een exclusieve fictieve testomgeving. De API-tests gebruiken een beperkte `mes_app`-verbinding en een afzonderlijke eigenaarverbinding voor fixtures. Voor een afzonderlijke schermtest geldt de centrale fixture- en lifecycleprocedure, niet willekeurig hergebruik van een bestaande database.
 
 ### Versies
 Eén versienummer voor het hele platform (D17), in `VERSIE`; zetten met `tools/zet_versie.sh <versie>`. Een release wordt uitsluitend op aanvraag gemaakt (`release.yml`), na acceptatie van de exacte inhoud, met het Windows-laptoppakket als bijlage (D88). Tussentijdse wijzigingen staan onder Unreleased. Downloaden: repository → Releases → versie → Assets. Wat er per versie veranderde: [`CHANGELOG.md`](CHANGELOG.md).
+
+
+**Ontwikkelstand fase 6.1 (concept):** WP5.2b #24 bevat intern toepassingsgebonden voltooiingscontract schema 0207 (inclusief downstream-herwerkinvalidatie; gerichte CI groen); geen operationele vrijgave van herhaalde routes. WP7 #28 reserveert technische naamgevingsharmonisatie (D137) vóór de eindpoort. Geen releaseclaim.

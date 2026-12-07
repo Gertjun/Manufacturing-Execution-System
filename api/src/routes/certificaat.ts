@@ -51,6 +51,25 @@ async function maakInhoud(db: Db, lotnummer: string) {
     [lotnummer],
   );
   if (!lot) throw niet("Lot");
+  const [ambiguity] = await lees<{ ambiguous: boolean }>(db, `
+    WITH measured_applications AS MATERIALIZED (
+      SELECT b.id AS batch_id,v.id AS field_id,
+             control_recipe_registration(r.id)->'occurrence_identity'->>'occurrence_id' AS occurrence_id
+        FROM batch b
+        JOIN stapregistratie r ON r.batch_id=b.id AND r.status='afgerond'
+        JOIN waarde_actueel w ON w.stapregistratie_id=r.id
+        JOIN veld v ON v.id=w.veld_id AND v.op_certificaat AND v.actief
+       WHERE b.lot_id=$1
+    )
+    SELECT EXISTS (
+      SELECT 1 FROM measured_applications
+       GROUP BY batch_id,field_id
+      HAVING count(DISTINCT occurrence_id)>1
+          OR (count(occurrence_id)>0 AND count(occurrence_id)<count(*))
+    ) AS ambiguous`, [lot.id]);
+  if (ambiguity?.ambiguous)
+    throw new ApiFout(409, "Certificaatkenmerk heeft geen eenduidige batchtoepassing");
+
   const instellingen = new Map((await lees<{ sleutel: string; waarde: string }>(db, "SELECT sleutel, waarde FROM instelling")).map((r) => [r.sleutel, r.waarde]));
   // Per kenmerk: de laatste afgeronde meting per batch (of van het lot), met correcties verwerkt.
   const regels = await lees<{ veld: string; naam: string; stap: string; niveau: string; eenheid: string | null; decimalen: number | null; spec_min: number | null; spec_max: number | null; nummer: string | null; waarde: number | null; markering: string | null }>(

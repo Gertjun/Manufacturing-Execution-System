@@ -15,6 +15,13 @@ on:
       - 'tools/pakket/README.md'
       - 'tools/verifieer_docs_test.mjs'
       - 'db/schema.sql'
+      - 'db/migraties/**'
+      - 'db/baseline/**'
+      - 'tools/generate_schema.py'
+      - 'tools/function_sources.py'
+      - 'db/functions/**'
+      - 'tests/test_schema_generation.py'
+      - 'AGENTS.md'
       - 'tests/test_schema_plaatje.sh'
       - 'tests/test_roadmap.sh'
       - 'tests/test_diagram_style.py'
@@ -27,8 +34,11 @@ on:
       - 'tools/render_diagrams.py'
       - 'tests/technical-diagrams-render.mjs'
       - 'docs/mes/**'
+      - 'docs/project/**'
+      - 'docs/manuals/**'
   pull_request:
-    branches: [main]
+    branches: [main, feature/windows-acceptance-4-6]
+    types: [opened, synchronize, reopened, labeled]
     paths:
       - 'README.md'
       - 'CLAUDE.md'
@@ -41,6 +51,13 @@ on:
       - 'tools/pakket/README.md'
       - 'tools/verifieer_docs_test.mjs'
       - 'db/schema.sql'
+      - 'db/migraties/**'
+      - 'db/baseline/**'
+      - 'tools/generate_schema.py'
+      - 'tools/function_sources.py'
+      - 'db/functions/**'
+      - 'tests/test_schema_generation.py'
+      - 'AGENTS.md'
       - 'tests/test_schema_plaatje.sh'
       - 'tests/test_roadmap.sh'
       - 'tests/test_diagram_style.py'
@@ -53,6 +70,8 @@ on:
       - 'tools/render_diagrams.py'
       - 'tests/technical-diagrams-render.mjs'
       - 'docs/mes/**'
+      - 'docs/project/**'
+      - 'docs/manuals/**'
 
 concurrency:
   group: documentatie-${{ github.ref }}
@@ -65,6 +84,7 @@ permissions:
 jobs:
   documentatie:
     name: Documentatieconsistentie
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && ((github.base_ref == 'main' && github.event.action != 'labeled') || (github.event.action == 'labeled' && (github.event.label.name == 'documentatie-test' || github.event.label.name == 'acceptatie-test'))))
     runs-on: ubuntu-latest
     outputs:
       schema: ${{ steps.wijzigingen.outputs.schema }}
@@ -74,6 +94,11 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
+      - name: Schemagenerator, functiebronnen (D145) en SQL-bronintegriteit controleren
+        run: |
+          python3 tests/test_schema_generation.py
+          python3 tools/generate_schema.py --check
+          python3 tools/function_sources.py --check
       - name: Bepaal gewijzigde bronnen en controleer versiebeleid
         id: wijzigingen
         env:

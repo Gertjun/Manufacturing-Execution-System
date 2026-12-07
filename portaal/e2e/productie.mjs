@@ -230,8 +230,9 @@ try {
   const tegels = await page.locator(".starttegel strong").allInnerTexts();
   const portalIds = selector => page.locator(selector).evaluateAll(nodes => nodes.map(n => n.getAttribute("data-portaal")));
   check("Ploegleider: gelijke portalsets", JSON.stringify(await portalIds(".starttegel[data-portaal]")) === JSON.stringify(await portalIds("#menu .menu-portaal[data-portaal]")));
+  // W46-12-A (D147): de ploegleider leest regelkaarten, dus ook Process Engineering en Kwaliteit (alleen regelkaarten).
   check("Ploegleider: invoer, productie en planning; geen display of technisch beheer",
-    tegels[0] === "Production Execution" && tegels.includes("Manufacturing Operations") && tegels.includes("Planning") && !tegels.includes("Beheer") && !tegels.includes("Kwaliteit") && await page.locator(".starttegel-wandscherm").count() === 0, tegels.join(", "));
+    tegels[0] === "Production Execution" && tegels.includes("Manufacturing Operations") && tegels.includes("Planning") && !tegels.includes("Beheer") && await page.locator(".starttegel-wandscherm").count() === 0, tegels.join(", "));
   await shot("09-startpagina");
   const [voorPc] = await q("SELECT count(*)::int AS n FROM fabriek.inlogpoging WHERE gebruikersnaam = 'ploegleider1' AND pc = 'PC-03' AND uitkomst = 'gelukt'");
   await page.locator(".starttegel-invoer").click();
@@ -281,8 +282,8 @@ try {
   await page.getByRole("button",{name:"Inloggen",exact:true}).click();
   check("mes.quality persoonlijke aanmelding", (await qualityLogin).status() === 200);
   await page.getByRole("heading",{name:"Welkom, mes.quality",exact:true}).waitFor();
-  check("mes.quality exacte portalsets", JSON.stringify(await portalIds(".starttegel[data-portaal]")) === JSON.stringify(["invoer","kwaliteit"]) &&
-    JSON.stringify(await portalIds("#menu .menu-portaal[data-portaal]")) === JSON.stringify(["invoer","kwaliteit"]));
+  check("mes.quality exacte portalsets", JSON.stringify(await portalIds(".starttegel[data-portaal]")) === JSON.stringify(["invoer","engineering","kwaliteit"]) &&
+    JSON.stringify(await portalIds("#menu .menu-portaal[data-portaal]")) === JSON.stringify(["invoer","engineering","kwaliteit"]));
   const qualityBinding = page.waitForResponse(r => new URL(r.url()).pathname === "/auth/pc" && r.request().method() === "POST");
   await page.locator("#menu [data-portaal=invoer]").click();
   check("mes.quality werkstationbinding", (await qualityBinding).status() === 200);
@@ -298,20 +299,28 @@ try {
 
   // Verwachte bestemmingen uit de goedgekeurde rolgrants, niet uit het UI-register.
   // Fase 4 (115.6e1): Maintenance toont Actuele middelstilstand bij downtime.read of maintenance.downtime.read.
+  // W46-12-A (D147): procesregelkaarten in Process Engineering, productregelkaarten in Kwaliteit.
   const matrix = {
     "mes.operator":["invoer","maintenance","productie","planning"],
-    "mes.supervisor":["invoer","maintenance","productie","planning","nainvoeren"],
+    "mes.operator.b":["invoer","maintenance","productie","planning"],
+    "mes.operator.c":["invoer","maintenance","productie","planning"],
+    "mes.operator.d":["invoer","maintenance","productie","planning"],
+    "mes.operator.e":["invoer","maintenance","productie","planning"],
+    "mes.operator.f":["invoer","maintenance","productie","planning"],
+    "mes.operator.g":["invoer","maintenance","productie","planning"],
+    "mes.supervisor":["invoer","maintenance","engineering","kwaliteit","productie","planning","nainvoeren"],
+    "mes.supervisor.b":["invoer","maintenance","engineering","kwaliteit","productie","planning","nainvoeren"],
     "mes.manager":["maintenance","engineering","kwaliteit","productie","planning","beheer"],
     "mes.planner":["productie","planning"],
-    "mes.engineer":["engineering","planning","beheer"],
-    "mes.eng.approver":["engineering"],
-    "mes.quality":["invoer","kwaliteit"],
+    "mes.engineer":["engineering","kwaliteit","planning","beheer"],
+    "mes.eng.approver":["engineering","kwaliteit"],
+    "mes.quality":["invoer","engineering","kwaliteit"],
     "mes.quality.approver":["invoer","engineering","kwaliteit"],
-    "mes.maintenance":["maintenance"],
+    "mes.maintenance":["maintenance","engineering"],
     "mes.system":["beheer"],
-    "mes.security.a":[],
+    "mes.security.a":["beheer"],
     "mes.security.b":[],
-    "mes.analyst":["kwaliteit","productie"],
+    "mes.analyst":["engineering","kwaliteit","productie"],
     "mes.display":["wandscherm"],
   };
   for (const [naam, verwacht] of Object.entries(matrix)) {
@@ -330,13 +339,26 @@ try {
       check(naam+" exacte portalsets",JSON.stringify(await portalIds(".starttegel[data-portaal]"))===JSON.stringify(verwacht) &&
         JSON.stringify(await portalIds("#menu .menu-portaal[data-portaal]"))===JSON.stringify(verwacht),JSON.stringify(await portalIds(".starttegel[data-portaal]")));
     }
-    if (naam==="mes.quality") {
+    if (naam === "mes.maintenance") {
+      for (const [pad,label] of [["middelen","Middelenbeheer"],["capaciteiten","Eigenschappen en capaciteit"],["status","Technische middelenstatus"],["werkstations","Werkstationkoppelingen"]]) {
+        await page.goto(BASIS+"/portaal/#/maintenance/"+pad);
+        await page.getByRole("link",{name:label,exact:true}).waitFor();
+        check(naam+" directe route "+pad,new URL(page.url()).hash==="#/maintenance/"+pad);
+      }
+    }
+    if (["mes.quality","mes.security.a","mes.security.b","mes.maintenance"].includes(naam)) {
       await page.goto(BASIS+"/portaal/#/beheer/accounts");
       await page.reload();
-      await page.waitForFunction(()=>location.hash==="#/");
-      await page.getByRole("heading",{name:"Welkom, mes.quality",exact:true}).waitFor();
-      check("mes.quality directe beheerroute geweigerd",new URL(page.url()).hash==="#/");
-      check("mes.quality onafhankelijke account-API geweigerd",(await fetch(BASIS+"/beheer/gebruikers",{headers:{authorization:"Bearer "+token}})).status===403);
+      const fallback = naam === "mes.security.a" ? "#/beheer" : "#/";
+      await page.waitForFunction(p=>location.hash===p,fallback);
+      if (naam === "mes.security.a") {
+        await page.getByRole("link",{name:"Scopemapping middelen",exact:true}).waitFor();
+        check(naam+" geen accountmenu",await page.getByRole("link",{name:"Accounts",exact:true}).count()===0);
+      } else {
+        await page.getByRole("heading",{name:"Welkom, "+naam,exact:true}).waitFor();
+      }
+      check(naam+" directe beheerroute geweigerd",new URL(page.url()).hash===fallback);
+      check(naam+" onafhankelijke account-API geweigerd",(await fetch(BASIS+"/beheer/gebruikers",{headers:{authorization:"Bearer "+token}})).status===403);
     }
   }
 

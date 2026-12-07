@@ -31,7 +31,15 @@ rm -rf "$DOEL"; mkdir -p "$DOEL/server" "$DOEL/web" "$DOEL/db"
 (cd "$ROOT/portaal" && npm run build --silent)
 cp -r "$ROOT/api/dist" "$DOEL/server/dist"
 cp "$ROOT/api/package.json" "$ROOT/api/package-lock.json" "$DOEL/server/"
-(cd "$DOEL/server" && npm ci --omit=dev --ignore-scripts --no-audit --no-fund --silent)
+if [ "$PLATFORM" = "windows" ]; then
+  # Runtime imports modules directly; Linux npm CLI symlinks are not needed on Windows.
+  (cd "$DOEL/server" && npm ci --omit=dev --ignore-scripts --no-bin-links --no-audit --no-fund --silent)
+  # @fastify/send ships a Unicode filename test fixture that Windows tar cannot read.
+  # This is upstream test data, not a runtime asset. Keep the rest of the module intact.
+  rm -rf "$DOEL/server/node_modules/@fastify/send/test/fixtures/snow ☃"
+else
+  (cd "$DOEL/server" && npm ci --omit=dev --ignore-scripts --no-audit --no-fund --silent)
+fi
 cp -r "$ROOT/invoer/dist" "$DOEL/web/invoer"
 cp -r "$ROOT/portaal/dist" "$DOEL/web/portaal"
 cp "$ROOT/db/schema.sql" "$ROOT/db/seed_config.sql" "$ROOT/db/seed_accounts_demo.sql" "$ROOT/tools/pakket/testdata.sql" "$ROOT/tools/pakket/naar_nu.sql" "$DOEL/db/"
@@ -60,7 +68,7 @@ pg_inbouwen() { # pg_inbouwen <npm-platform>
   # Niet nodig voor de database (onderdelen van grafische hulpprogramma's en ontwikkelbestanden)
   rm -f "$DOEL"/postgres/bin/wx*.dll "$DOEL"/postgres/bin/testplug.dll "$DOEL"/postgres/lib/*.lib "$DOEL"/postgres/lib/*.a
   # npm bewaart geen symbolische koppelingen; het pakket somt ze op in pg-symlinks.json
-  if [ -f "$N/pg-symlinks.json" ]; then
+  if [ "$PLATFORM" != windows ] && [ -f "$N/pg-symlinks.json" ]; then
     node -e '
       const fs = require("fs"), p = require("path"), [doel, lijst] = process.argv.slice(1);
       for (const { source, target } of JSON.parse(fs.readFileSync(lijst, "utf8"))) {
@@ -93,6 +101,11 @@ esac
 echo "Laptoppakket ($PLATFORM) klaar in $DOEL"
 if command -v zip >/dev/null; then
   Z="$(cd "$(dirname "$DOEL")" && pwd)/batch-gui-laptop-$V-$PLATFORM.zip"
-  rm -f "$Z"; (cd "$(dirname "$DOEL")" && zip -qry "$Z" "$(basename "$DOEL")")
+  rm -f "$Z"
+  if [ "$PLATFORM" = windows ]; then
+    python3 "$ROOT/tools/controleer_windows_zip.py" --maak "$DOEL" "$Z"
+  else
+    (cd "$(dirname "$DOEL")" && zip -qry "$Z" "$(basename "$DOEL")")
+  fi
   echo "Zip: $Z ($(du -h "$Z" | cut -f1))"
 fi

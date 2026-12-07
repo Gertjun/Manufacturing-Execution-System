@@ -1,6 +1,7 @@
 // 113.4b: reference formula and independent numerical parameter conditions.
 import { h, melding } from "../../../gedeeld/ui";
 import { haal, stuur, magReceptconcept } from "../basis";
+import { formatFormula, parseFormula } from "./formula";
 
 type DataType="decimal"|"integer"|"boolean"|"text";
 type Category="target"|"operating_tolerance"|"process_limit"|"specification_limit"|"statistical_control_limit";
@@ -21,18 +22,22 @@ type SourceKind="batch_quantity"|"parameter"|"equipment_property"|"constant"|"ma
 interface ScalingInput {id:string;rule_id:string;code:string;source_kind:SourceKind;parameter_id:string|null;equipment_property:string|null;constant_value:string|null;unit_id:string;conversion_version_id:string|null;equipment_property_definition_id:string|null;material_requirement_id?:string|null;material_property_kind?:"density"|"molar_mass"|null}
 type Operator="add"|"subtract"|"multiply"|"divide"|"power";
 type ScalingToken={op:"input";id:string}|{op:Operator};
+type TrialResult={status:"ok"|"not_executable";message?:string;planned?:string;reference?:string;reference_unit?:string;
+  results?:{target_code:string;value:string;output_unit:string;inputs:{code:string;unit:string|null;source_value:string|null;si_value:string}[]}[]};
 interface ScalingExpression {id:string;rule_id:string;grammar_version:1;tokens:ScalingToken[]}
 interface ScalingBinding {id:string;rule_id:string;parameter_limit_id:string|null;material_requirement_id:string|null}
 interface Scaling {change_no:number;rules:ScalingRule[];inputs:ScalingInput[];expressions:ScalingExpression[];bindings:ScalingBinding[]}
-const operators:Record<Operator,string>={add:"+",subtract:"−",multiply:"×",divide:"÷",power:"^"};
 const sourceKinds:Record<SourceKind,string>={batch_quantity:"Batchhoeveelheid",parameter:"Procesparameter",equipment_property:"Equipmenteigenschap",constant:"Constante",material_property:"Materiaaleigenschap"};
 const ruleKinds:Record<RuleKind,string>={nonlinear:"Niet-lineair",parameter_dependent:"Parameterafhankelijk",equipment_dependent:"Equipmentafhankelijk"};
-interface Requirements {lot_rules:LotRule[];compatibility_rules:CompatibilityRule[];change_no:number;equipment_requirements:EquipmentRequirement[];personnel_requirements:PersonnelRequirement[];instructions:Instruction[];specification_links:SpecificationLink[]}
+type LotBasis="fixed"|"batch_count"|"measured_mass";
+interface LotScale {id:string;parameter_id:string;category:Category;basis:LotBasis;mass_parameter_id:string|null;mass_unit_id:string|null;reference_mass:string|null;aggregation:string|null}
+interface LotMaterialScale {id:string;material_requirement_id:string;basis:LotBasis;mass_parameter_id:string|null;mass_unit_id:string|null;reference_mass:string|null;aggregation:string|null}
+interface Requirements {lot_formation?:{id:string;step_binding_id:string}|null;lot_scales?:LotScale[];lot_material_scales?:LotMaterialScale[];lot_rules:LotRule[];compatibility_rules:CompatibilityRule[];change_no:number;equipment_requirements:EquipmentRequirement[];personnel_requirements:PersonnelRequirement[];instructions:Instruction[];specification_links:SpecificationLink[]}
 interface EquipmentClassReference {id:string;code:string;name:string}
 interface EquipmentPropertyReference {id:string;code:string;name:string;quantity_kind_id:string;measurement_unit_id:string}
 interface References {materials:MaterialReference[];qualifications:{code:string;description:string}[];equipment_classes:EquipmentClassReference[];equipment_properties:EquipmentPropertyReference[]}
 interface Content {change_no:number;parameters:Parameter[];parameter_limits:Limit[];formulas:Formula[];material_requirements:MaterialRequirement[]}
-interface Bindings {change_no:number;step_bindings:{id:string;procedural_element_id:string;element_code:string;processtap_id:string;processtap_code:string;processtap_naam:string}[];
+interface Bindings {change_no:number;step_bindings:{id:string;procedural_element_id:string;element_code:string;processtap_id:string;processtap_code:string;processtap_naam:string;execution_level?:"batch"|"lot"|null}[];
   parameter_bindings:{id:string;parameter_id:string;parameter_code:string;veld_id:string;veld_code:string;veld_naam:string;veld_soort:string;veld_eenheid:string|null;veld_decimalen:number|null;veld_processtap_id:string}[];
   route_steps:{id:string;code:string;naam:string;plek:number}[];fields:{id:string;processtap_id:string;code:string;naam:string;soort:string;eenheid:string|null;decimalen:number|null}[]}
 interface ExecutionOption {id:string;parameter_id:string;parameter_code:string;code:string;name:string;target_value:string|null;tolerance_lower:string|null;tolerance_upper:string|null;process_lower:string|null;process_upper:string|null}
@@ -50,7 +55,7 @@ const exact=(v:string|null="",required=false)=>h("input",{type:"text",inputmode:
 const field=(name:string,control:Node)=>h("label",{},name,control);
 const decimalValue=(f:HTMLInputElement)=>f.value.trim()||null;
 
-export function contentPane(version:{id:string;lifecycle_status:string},productId:string,current:()=>boolean,refresh:()=>Promise<void>,productVersions:Choice[]) {
+export function contentPane(version:{id:string;lifecycle_status:string},productId:string,current:()=>boolean,refresh:()=>Promise<void>,productVersions:Choice[],restore=false,records:ReadonlySet<string>=new Set()) {
   const prefix="/recipes/versions/"+encodeURIComponent(version.id);
   const base=prefix+"/content";
   const area=h("div",{});
@@ -64,6 +69,7 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
       const options=await haal<ExecutionOptions>(prefix+"/execution-options");
       if(!active())return;
       if(data.change_no!==procedure.change_no||data.change_no!==requirements.change_no||data.change_no!==scaling.change_no||data.change_no!==bindings.change_no||data.change_no!==options.change_no)throw Error("Recept is ondertussen gewijzigd. Vernieuw het onderdeel.");
+      area.dataset.loadedPane="content";
       const editable=version.lifecycle_status==="draft"&&magReceptconcept();
       const error=h("p",{class:"foutmelding",role:"alert"});
       const unitOptions=catalog.units.map(u=>({id:u.id,label:u.code+" — "+u.symbol+" ("+u.name+")"}));
@@ -125,16 +131,29 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
         const category=choice(available.map(c=>({id:c,label:categories[c]})),l?.category??"");
         const target=exact(l?.target_value),lower=exact(l?.lower_value),upper=exact(l?.upper_value);
         const scaling=choice([{id:"fixed",label:"Vast"},{id:"linear",label:"Lineair"}],l?.scaling??"fixed");
+        const uitleg=h("p",{class:"sub","aria-live":"polite"});
+        const onderLabel=h("span",{},"Ondergrens"),bovenLabel=h("span",{},"Bovengrens");
         function sync(){
+          const gekozen=available.includes(category.value as Category);
           const isTarget=category.value==="target";
-          target.disabled=!isTarget;target.required=isTarget;
-          lower.disabled=isTarget;upper.disabled=isTarget;
+          target.disabled=!gekozen||!isTarget;target.required=gekozen&&isTarget;
+          lower.disabled=!gekozen||isTarget;upper.disabled=!gekozen||isTarget;
           lower.required=false;upper.required=false;
+          const naam=gekozen?categories[category.value as Category]:"";
+          onderLabel.textContent=gekozen&&!isTarget?naam+" — ondergrens":"Ondergrens";
+          bovenLabel.textContent=gekozen&&!isTarget?naam+" — bovengrens":"Bovengrens";
+          uitleg.textContent=!gekozen?"Kies eerst een categorie; daarna worden de toepasselijke invoervelden beschikbaar.":
+            isTarget?"Gewenste waarde van de parameter. Dit is geen onder- of bovengrens.":
+            category.value==="process_limit"?"Procesgrenzen: toegestane proceswaarden, niet de statistische regelgrenzen.":
+            category.value==="specification_limit"?"Specificatiegrenzen: eisen aan het product of resultaat.":
+            category.value==="operating_tolerance"?"Bedrijfstolerantie: toegestane waarden binnen deze bedrijfsvoorwaarde.":
+            "Statistische beheersgrenzen: afzonderlijk vastgelegde statistische voorwaarden; geen productspecificatie.";
         }
         category.addEventListener("change",sync);sync();
         return save(l?"Voorwaarde wijzigen":"Voorwaarde toevoegen",[
-          field("Categorie",category),field("Doelwaarde",target),field("Ondergrens",lower),field("Bovengrens",upper),field("Schaling",scaling)
+          field("Categorie",category),uitleg,field("Doelwaarde",target),h("label",{},onderLabel,lower),h("label",{},bovenLabel,upper),field("Schaling",scaling)
         ],"parameter-limits",()=>{
+          if(!available.includes(category.value as Category))throw Error("Kies eerst een categorie.");
           const isTarget=category.value==="target";
           const lo=isTarget?null:decimalValue(lower),hi=isTarget?null:decimalValue(upper);
           if(!isTarget&&lo===null&&hi===null)throw Error("Geef ten minste één grens op.");
@@ -142,19 +161,18 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
         },l?.id);
       }
       const bindingsRoot=prefix+"/execution-bindings";
-      const unboundPhases=procedure.elements.filter(e=>e.kind==="phase"&&!bindings.step_bindings.some(b=>b.procedural_element_id===e.id));
-      const unboundParameters=data.parameters.filter(p=>numeric(p.data_type)&&!bindings.parameter_bindings.some(b=>b.parameter_id===p.id));
-      function stepBindingForm() {
-        const phase=choice(unboundPhases.map(e=>({id:e.id,label:e.code+" — "+e.name})),"");
-        const step=choice(bindings.route_steps.map(r=>({id:r.id,label:r.code+" — "+r.naam})),"");
-        return save("Receptfase koppelen aan processtap",[field("Receptfase",phase),field("Processtap",step)],"steps",()=>({procedural_element_id:phase.value,processtap_id:step.value}),undefined,bindingsRoot);
-      }
-      function parameterBindingForm() {
-        const parameter=choice(unboundParameters.map(p=>({id:p.id,label:p.code+" — "+p.name+" ("+(p.unit??"geen eenheid")+")"})),"");
-        const stepCode=(id:string)=>bindings.route_steps.find(r=>r.id===id)?.code??"";
-        const veld=choice(bindings.fields.filter(f=>bindings.step_bindings.some(b=>b.processtap_id===f.processtap_id)&&!bindings.parameter_bindings.some(b=>b.veld_id===f.id))
-          .map(f=>({id:f.id,label:stepCode(f.processtap_id)+" · "+f.code+" — "+f.naam+" ("+(f.eenheid??"geen eenheid")+")"})),"");
-        return save("Parameter koppelen aan invoerveld",[field("Parameter",parameter),field("Invoerveld",veld)],"parameters",()=>({parameter_id:parameter.value,veld_id:veld.value}),undefined,bindingsRoot);
+      function parameterBinding(p:Parameter) {
+        const existing=bindings.parameter_bindings.find(b=>b.parameter_id===p.id);
+        const step=bindings.step_bindings.find(b=>b.procedural_element_id===p.procedural_element_id);
+        if(existing)return h("div",{class:"koppeling"},h("p",{},p.code+" → "+existing.veld_code+" "+existing.veld_naam+" ("+(existing.veld_eenheid??"geen eenheid")+(existing.veld_decimalen!==null?", "+existing.veld_decimalen+" decimalen":"")+")"),
+          editable?remove("parameters",existing.id,"Koppeling van parameter "+p.code,bindingsRoot):null);
+        if(!numeric(p.data_type))return h("p",{class:"sub"},"Geen numerieke invoerveldkoppeling voor dit datatype.");
+        if(!step)return h("p",{class:"sub"},"Koppel eerst de receptfase aan een processtap onder Procedure en afhankelijkheden.");
+        const fields=bindings.fields.filter(f=>f.processtap_id===step.processtap_id&&(f.eenheid??"").trim()===(p.unit??"").trim()&&!bindings.parameter_bindings.some(b=>b.veld_id===f.id));
+        const veld=choice(fields.map(f=>({id:f.id,label:step.processtap_code+" · "+f.code+" — "+f.naam+" ("+(f.eenheid??"geen eenheid")+")"})));
+        return h("div",{},h("p",{class:"sub"},"Nog geen invoerveld gekoppeld · "+step.processtap_code+" "+step.processtap_naam),
+          editable&&fields.length?save("Parameter koppelen aan invoerveld",[field("Invoerveld",veld)],"parameters",()=>({parameter_id:p.id,veld_id:veld.value}),undefined,bindingsRoot):null,
+          editable&&!fields.length?h("p",{class:"sub"},"Geen ongekoppelde invoervelden met dezelfde eenheid bij deze processtap."):null);
       }
       // #149: vooraf goedgekeurde uitvoeringskeuzes (klasse 1) en aanpasbare instructies (klasse 2); vorm en grenzen toetst de database.
       const optionsRoot=prefix+"/execution-options";
@@ -308,6 +326,80 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
           return {nominal_batch_count:n,deviation_approval_required:approval.checked};
         },r?.id,requirementsRoot);
       }
+      // D148: lotfasen, de vormingsfase en per lotgrens de grondslag (D140).
+      const lotPhases=bindings.step_bindings.filter(b=>b.execution_level==="lot");
+      const lotParameters=data.parameters.filter(p=>lotPhases.some(b=>b.procedural_element_id===p.procedural_element_id));
+      const codeOf=(l:Limit)=>lotParameters.find(p=>p.id===l.parameter_id)?.code??"";
+      const lotCategoryOrder=Object.keys(categories);
+      const lotLimits=data.parameter_limits.filter(l=>lotParameters.some(p=>p.id===l.parameter_id))
+        .sort((a,b)=>codeOf(a).localeCompare(codeOf(b),"nl")||lotCategoryOrder.indexOf(a.category)-lotCategoryOrder.indexOf(b.category));
+      const lotScales=requirements.lot_scales??[];
+      const scaleOf=(l:Limit)=>lotScales.find(s=>s.parameter_id===l.parameter_id&&s.category===l.category);
+      // D151: massa van de batches (opgeteld) of een weging in een eerdere lotfase (bij de start van de stap vastgezet).
+      const massSources=()=>data.parameters.filter(p=>numeric(p.data_type)).map(p=>({id:p.id,
+        label:p.code+" — "+p.name+(lotParameters.includes(p)?" (lotweging)":" (batches)")}));
+      const aggregationOf=(id:string)=>lotParameters.some(p=>p.id===id)?"lot_measurement":"sum_participating_batches";
+      const basisLabel:Record<LotBasis,string>={fixed:"Vast",batch_count:"Per aantal batches",measured_mass:"Per gemeten massa"};
+      // D151: materialen in lotfasen met hun lotgrondslag.
+      const lotMaterials=data.material_requirements.filter(m=>lotPhases.some(b=>b.procedural_element_id===m.procedural_element_id))
+        .sort((a,b)=>a.code.localeCompare(b.code,"nl"));
+      const materialScaleOf=(m:MaterialRequirement)=>(requirements.lot_material_scales??[]).find(s=>s.material_requirement_id===m.id);
+      async function put(path:string,body:object) {
+        if(!active()||busy||!editable)return;
+        busy=true;error.textContent="";
+        try{await stuur("PUT",requirementsRoot+"/"+path,{expected_change_no:data.change_no,...body});}
+        catch(e){if(active())error.textContent=(e as Error).message;return;}
+        finally{busy=false;}
+        if(!active())return;
+        melding("Receptinhoud opgeslagen","ok");
+        await refresh();
+      }
+      function formationForm() {
+        const phase=choice(lotPhases.map(b=>({id:b.id,label:b.element_code+" — "+b.processtap_naam})),requirements.lot_formation?.step_binding_id??"",false);
+        return h("form",{class:"formulier-blok lot-formation",onsubmit:async(e:Event)=>{e.preventDefault();await put("lot-formation",{step_binding_id:phase.value||null});}},
+          field("Vormingsfase (de eerste verplichte lotfase)",phase),h("button",{class:"knop knop-hoofd",type:"submit"},"Vormingsfase opslaan"));
+      }
+      function scaleForm(l:Limit) {
+        const current=scaleOf(l);
+        const parameter=lotParameters.find(p=>p.id===l.parameter_id)!;
+        const basis=choice((Object.keys(basisLabel) as LotBasis[]).map(b=>({id:b,label:basisLabel[b]})),current?.basis??"",false);
+        const massParameter=choice(massSources(),current?.mass_parameter_id??"",false);
+        const massUnit=choice(unitOptions,current?.mass_unit_id??"",false);
+        const reference=exact(current?.reference_mass??"");
+        const mass=h("div",{class:"lot-mass"},field("Massa van (batchparameter: opgeteld over de batches; lotweging: bij de start van de stap)",massParameter),field("Eenheid van de massa",massUnit),field("Referentiemassa (bij de lotnorm)",reference));
+        const sync=()=>{mass.hidden=basis.value!=="measured_mass";};
+        basis.addEventListener("change",sync);sync();
+        return h("form",{class:"formulier-blok lot-scale","data-limit":l.id,onsubmit:async(e:Event)=>{
+          e.preventDefault();
+          const b=basis.value as LotBasis|"";
+          await put("lot-scales",{parameter_id:l.parameter_id,category:l.category,basis:b||null,
+            ...(b==="measured_mass"?{mass_parameter_id:massParameter.value||null,mass_unit_id:massUnit.value||null,
+              reference_mass:decimalValue(reference as HTMLInputElement),aggregation:aggregationOf(massParameter.value)}:{})});
+        }},
+          h("p",{},h("strong",{},parameter.code)," · "+categories[l.category]+" "+[l.target_value,l.lower_value,l.upper_value].filter(x=>x!==null).join(" – ")+(parameter.unit?" "+parameter.unit:"")),
+          field("Grondslag bij lotvorming",basis),mass,
+          editable?h("button",{class:"knop knop-klein",type:"submit"},"Grondslag opslaan"):null);
+      }
+      function materialScaleForm(m:MaterialRequirement) {
+        const current=materialScaleOf(m);
+        const basis=choice((Object.keys(basisLabel) as LotBasis[]).map(b=>({id:b,label:basisLabel[b]})),current?.basis??"",false);
+        const massParameter=choice(massSources(),current?.mass_parameter_id??"",false);
+        const massUnit=choice(unitOptions,current?.mass_unit_id??"",false);
+        const reference=exact(current?.reference_mass??"");
+        const mass=h("div",{class:"lot-mass"},field("Massa van (batchparameter: opgeteld over de batches; lotweging: bij de start van de stap)",massParameter),field("Eenheid van de massa",massUnit),field("Referentiemassa (bij de lotnorm)",reference));
+        const sync=()=>{mass.hidden=basis.value!=="measured_mass";};
+        basis.addEventListener("change",sync);sync();
+        return h("form",{class:"formulier-blok lot-material-scale","data-material":m.id,onsubmit:async(e:Event)=>{
+          e.preventDefault();
+          const b=basis.value as LotBasis|"";
+          await put("lot-material-scales",{material_requirement_id:m.id,basis:b||null,
+            ...(b==="measured_mass"?{mass_parameter_id:massParameter.value||null,mass_unit_id:massUnit.value||null,
+              reference_mass:decimalValue(reference as HTMLInputElement),aggregation:aggregationOf(massParameter.value)}:{})});
+        }},
+          h("p",{},h("strong",{},m.code)," · "+m.quantity+" "+m.unit+(m.scaling==="linear"?" · zet de receptschaling op vast":"")),
+          field("Grondslag bij lotvorming",basis),mass,
+          editable?h("button",{class:"knop knop-klein",type:"submit"},"Grondslag opslaan"):null);
+      }
       const otherVersions=productVersions.filter(v=>v.id!==version.id);
       const availableVersions=(r?:CompatibilityRule)=>otherVersions.filter(v=>!requirements.compatibility_rules.some(x=>x.id!==r?.id&&x.other_recipe_version_id===v.id));
       function compatibilityForm(r?:CompatibilityRule) {
@@ -429,67 +521,86 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
           editable?remove("inputs",r.id,"Schaalinvoer "+r.code,scalingRoot):null);
       }
       function expressionPane(rule:ScalingRule) {
+        // W46-02-H: formule in gewone notatie; opgeslagen wordt dezelfde postfixreeks als voorheen.
         const inputs=scaling.inputs.filter(i=>i.rule_id===rule.id);
+        const formulaInputs=inputs.map(i=>({id:i.id,code:i.code}));
         const stored=scaling.expressions.find(e=>e.rule_id===rule.id);
-        const tokens:ScalingToken[]=[...(stored?.tokens??[])];
+        const storedText=stored?formatFormula(stored.tokens,formulaInputs):null;
         const path=scalingRoot+"/rules/"+encodeURIComponent(rule.id)+"/expression";
-        function describe(items:ScalingToken[]) {
-          const stack:string[]=[];
-          for(const t of items) {
-            if(t.op==="input") {
-              const i=inputs.find(i=>i.id===t.id);
-              if(!i)return {valid:false,text:"Onbekende invoer-ID: "+t.id};
-              stack.push(i.code);
-            } else {
-              if(stack.length<2)return {valid:false,text:"Onvoldoende operanden voor "+operators[t.op]};
-              const right=stack.pop()!,left=stack.pop()!;
-              stack.push("("+left+" "+operators[t.op]+" "+right+")");
-            }
-          }
-          return {valid:items.length>=1&&items.length<=128&&stack.length===1,text:stack.join(" ; ")||"Nog geen formule"};
-        }
-        const tokenLabel=(t:ScalingToken)=>t.op==="input"?(inputs.find(i=>i.id===t.id)?.code??t.id):operators[t.op];
-        const preview=h("p",{class:"sub","aria-live":"polite"});
-        const sequence=h("ol",{});
-        const pick=choice(inputs.map(i=>({id:i.id,label:i.code+" ("+(unit(i.unit_id)?.symbol??i.unit_id)+")"})));
-        const op=choice(Object.entries(operators).map(([id,label])=>({id,label})));
-        const addInput=h("button",{type:"button",class:"knop knop-klein",onclick:()=>{
-          if(!active()||busy||!editable||tokens.length>=128||!inputs.some(i=>i.id===pick.value))return;
-          tokens.push({op:"input",id:pick.value});render();
-        }},"Invoer toevoegen");
-        const addOperator=h("button",{type:"button",class:"knop knop-klein",onclick:()=>{
-          if(!active()||busy||!editable||tokens.length>=128||!Object.prototype.hasOwnProperty.call(operators,op.value))return;
-          tokens.push({op:op.value as Operator});render();
-        }},"Operator toevoegen");
-        const undo=h("button",{type:"button",class:"knop knop-klein",onclick:()=>{
-          if(!active()||busy||!editable)return;tokens.pop();render();
-        }},"Laatste token verwijderen");
-        const reset=h("button",{type:"button",class:"knop knop-klein",onclick:()=>{
-          if(!active()||busy||!editable)return;tokens.splice(0,tokens.length,...(stored?.tokens??[]));render();
-        }},"Lokale wijzigingen herstellen");
+        const formulaField=h("input",{type:"text",id:"formula-"+rule.id,autocomplete:"off",spellcheck:false,class:"formula-field",
+          value:stored?formatFormula(stored.tokens,formulaInputs,true)??"":"",placeholder:inputs.length>1?inputs[0].code+" * "+inputs[1].code:inputs[0]?.code??""}) as HTMLInputElement;
+        const parsed=h("p",{class:"sub","aria-live":"polite"});
+        let current:ReturnType<typeof parseFormula>={ok:false,error:"Nog geen formule."};
+        const same=(a:ScalingToken[],b:ScalingToken[])=>JSON.stringify(a)===JSON.stringify(b);
         const submit=h("button",{type:"button",class:"knop knop-hoofd",onclick:async()=>{
-          if(!active()||!editable||!describe(tokens).valid)return;
-          await mutate("PUT",path,{expected_change_no:data.change_no,tokens:[...tokens]});
-        }},"Formule opslaan");
-        function render(){
-          const result=describe(tokens);
-          sequence.replaceChildren(...tokens.map(t=>h("li",{},tokenLabel(t))));
-          preview.textContent=tokens.length+"/128 tokens · "+(result.valid?"Structureel compleet: ":"Nog niet compleet: ")+result.text;
-          addInput.disabled=tokens.length>=128||!inputs.length;
-          addOperator.disabled=tokens.length>=128;
-          undo.disabled=!tokens.length;submit.disabled=!result.valid;
+          if(!active()||!editable||!current.ok)return;
+          await mutate("PUT",path,{expected_change_no:data.change_no,tokens:current.tokens});
+        }},"Formule opslaan") as HTMLButtonElement;
+        function check(){
+          current=parseFormula(formulaField.value,formulaInputs);
+          if(current.ok){
+            const unchanged=!!stored&&same(current.tokens,stored.tokens);
+            parsed.textContent=(unchanged?"Opgeslagen: ":"Wordt opgeslagen als: ")+formatFormula(current.tokens,formulaInputs)+
+              " · uitvoer in "+(unit(rule.output_unit_id)?.symbol??"?")+". De server controleert eenheden en dimensies.";
+            parsed.classList.remove("foutmelding");
+            submit.disabled=unchanged;
+          }else{
+            parsed.textContent=current.error;parsed.classList.toggle("foutmelding",formulaField.value.trim()!=="");
+            submit.disabled=true;
+          }
+          trialButton.disabled=!stored||!(current.ok&&same(current.tokens,stored.tokens));
+          trialHint.textContent=!stored?"Sla eerst een formule op; de proefberekening rekent met de opgeslagen formule.":
+            trialButton.disabled?"Sla de gewijzigde formule eerst op; de proefberekening rekent met de opgeslagen formule.":"";
         }
-        render();
-        return h("div",{},h("h5",{},"Gecontroleerde formule"),
-          h("p",{class:"sub"},"Grammatica v1: voeg eerst operanden toe en daarna de operator (postfix). De voorbeeldweergave is symbolisch; de server controleert structuur, dimensies en grootheidsemantiek. Geen numerieke berekening."),
-          stored?h("p",{},"Opgeslagen formule: "+describe(stored.tokens).text):h("p",{class:"leeg"},"Nog geen opgeslagen formule."),
-          editable&&inputs.length?h("details",{},h("summary",{},"Formule samenstellen"),
-            field("Invoer",pick),addInput,field("Operator",op),addOperator,sequence,preview,undo,reset,submit):null,
+        formulaField.addEventListener("input",check);
+        const insert=(text:string)=>{
+          const a=formulaField.selectionStart??formulaField.value.length,b=formulaField.selectionEnd??a;
+          const before=formulaField.value.slice(0,a),after=formulaField.value.slice(b);
+          const piece=(before&&!/\s$/.test(before)?" ":"")+text+(after&&!/^\s/.test(after)?" ":"");
+          formulaField.value=before+piece+after;formulaField.focus();
+          formulaField.setSelectionRange(before.length+piece.length,before.length+piece.length);check();
+        };
+        const chips=h("div",{class:"knoppen formula-chips"},
+          ...inputs.map(i=>h("button",{type:"button",class:"knop knop-klein",onclick:()=>insert(i.code)},i.code+" ("+(unit(i.unit_id)?.symbol??"?")+")")),
+          ...["+","-","*","/","^","(",")"].map(t=>h("button",{type:"button",class:"knop knop-klein","aria-label":"Teken "+t,onclick:()=>insert(t)},t)));
+        // Proefberekening via de server (0244): zelfde rekenregels als de werkvrijgave, niets wordt opgeslagen.
+        const reference=data.formulas[0];
+        const plannedField=h("input",{type:"text",inputmode:"decimal",id:"trial-"+rule.id,autocomplete:"off",value:reference?String(reference.reference_quantity):""}) as HTMLInputElement;
+        const trialResult=h("div",{"aria-live":"polite"});
+        const trialHint=h("p",{class:"sub"});
+        const trialButton=h("button",{type:"button",class:"knop",onclick:async()=>{
+          if(!active()||busy)return;
+          const planned=plannedField.value.trim().replace(",",".");
+          if(!/^[0-9]{1,12}(\.[0-9]{1,6})?$/.test(planned)||Number(planned)<=0){trialResult.replaceChildren(h("p",{class:"foutmelding"},"Geef een geplande hoeveelheid groter dan nul (hoogstens 6 decimalen)."));return;}
+          trialButton.disabled=true;trialResult.replaceChildren(h("p",{class:"sub"},"Bezig met rekenen…"));
+          try{
+            const r=await stuur<TrialResult>("POST",scalingRoot+"/rules/"+encodeURIComponent(rule.id)+"/trial",{planned_quantity:planned});
+            if(!active())return;
+            if(r.status!=="ok"){trialResult.replaceChildren(h("p",{class:"foutmelding"},"Niet uit te rekenen: "+(r.message??"onbekende reden")));return;}
+            const nl=(v:string|null)=>v===null?"—":Number(v).toLocaleString("nl-NL",{maximumFractionDigits:6});
+            trialResult.replaceChildren(
+              ...(r.results??[]).map(x=>h("p",{},h("strong",{},x.target_code+": "+nl(x.value)+" "+x.output_unit),
+                " · bij "+nl(r.planned??null)+" "+(r.reference_unit??"")+" (referentie "+nl(r.reference??null)+" "+(r.reference_unit??"")+")")),
+              ...((r.results??[]).length?[h("table",{class:"tabel compact"},h("thead",{},h("tr",{},h("th",{},"Invoer"),h("th",{},"Waarde"),h("th",{},"In SI-eenheden"))),
+                h("tbody",{},...(r.results![0].inputs.map(i=>h("tr",{},h("td",{},i.code),h("td",{},nl(i.source_value)+" "+(i.unit??"")),h("td",{},nl(i.si_value)))))))]:[]));
+          }catch(e){if(active())trialResult.replaceChildren(h("p",{class:"foutmelding",role:"alert"},(e as Error).message));}
+          finally{check();}
+        }},"Proefberekening") as HTMLButtonElement;
+        check();
+        return h("div",{},h("h5",{},"Formule"),
+          h("p",{class:"sub"},"Schrijf de formule met de codes van de invoer en de tekens + − × ÷ ^ en haakjes, bijvoorbeeld "+
+            (inputs.length>1?inputs[0].code+" * "+inputs[1].code:"A * B / C")+". Een vast getal is een invoer van het soort Constante."),
+          storedText?h("p",{},"Opgeslagen formule: "+storedText):h("p",{class:"leeg"},"Nog geen opgeslagen formule."),
+          editable&&inputs.length?h("div",{class:"formula-editor"},
+            h("label",{for:"formula-"+rule.id},"Formule voor "+rule.code),formulaField,chips,parsed,submit):null,
           editable&&!inputs.length?h("p",{class:"sub"},"Definieer eerst schaalinvoer."):null,
           editable&&stored?h("button",{type:"button",class:"knop knop-klein",onclick:async()=>{
             if(active()&&window.confirm("Opgeslagen schaalformule verwijderen uit dit concept?"))await mutate("DELETE",path+"?expected_change_no="+data.change_no);
           }},"Opgeslagen formule verwijderen"):null,
-          stored?h("p",{class:"sub"},"Verwijder eerst de opgeslagen formule voordat invoer of uitvoereenheid wordt gewijzigd."):null);
+          stored?h("p",{class:"sub"},"Verwijder eerst de opgeslagen formule voordat invoer of uitvoereenheid wordt gewijzigd."):null,
+          editable?h("div",{class:"formula-trial"},h("h5",{},"Proefberekening"),
+            h("p",{class:"sub"},"Rekent met dezelfde regels als de werkvrijgave. Er wordt niets opgeslagen. Een middeleigenschap kan pas worden berekend bij een batch met toegewezen middel."),
+            h("label",{for:"trial-"+rule.id},"Geplande hoeveelheid"+(reference?" ("+reference.reference_unit+")":"")),plannedField,trialButton,trialHint,trialResult):null);
       }
       function bindingLimitLabel(l:Limit) {
         const p=data.parameters.find(p=>p.id===l.parameter_id);
@@ -537,14 +648,68 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
           editable&&bindingTargets(rule).length?bindingForm(rule):null,
           editable&&!bindingTargets(rule).length?h("p",{class:"sub"},"Geen vrije doelen met exact dezelfde cataloguseenheid beschikbaar."):null);
       }
+      // W46-02-H: receptinhoud in genummerde secties met een overzicht; de engineer ziet per onderdeel wat er is en wat ontbreekt.
+      const elementIndex=(id:string|null)=>{const i=procedure.elements.findIndex(e=>e.id===id);return i<0?Number.MAX_SAFE_INTEGER:i;};
+      const phaseStep=(id:string)=>{const b=bindings.step_bindings.find(b=>b.procedural_element_id===id);return b?b.processtap_code+" "+b.processtap_naam:"nog geen processtap";};
+      function parameterGroups():[Procedure["elements"][number]|undefined,Parameter[]][] {
+        const groups=new Map<string,Parameter[]>();
+        for(const p of [...data.parameters].sort((a,b)=>elementIndex(a.procedural_element_id)-elementIndex(b.procedural_element_id)||a.code.localeCompare(b.code)))
+          groups.set(p.procedural_element_id,[...(groups.get(p.procedural_element_id)??[]),p]);
+        return [...groups].map(([id,ps])=>[procedure.elements.find(e=>e.id===id),ps]);
+      }
+      const limitShort=(p:Parameter,l:Limit)=>l.category==="target"?"doel "+l.target_value+(p.unit?" "+p.unit:"")
+        :categories[l.category].toLowerCase()+" "+(l.lower_value??"…")+" tot "+(l.upper_value??"…")+(p.unit?" "+p.unit:"");
+      const categoryOrder:Category[]=["target","operating_tolerance","process_limit","specification_limit","statistical_control_limit"];
+      function parameterShort(p:Parameter) {
+        const ls=data.parameter_limits.filter(l=>l.parameter_id===p.id).sort((a,b)=>categoryOrder.indexOf(a.category)-categoryOrder.indexOf(b.category));
+        const boundField=bindings.parameter_bindings.find(b=>b.parameter_id===p.id);
+        return [" · "+(ls.length?ls.map(l=>limitShort(p,l)).join(" · "):numeric(p.data_type)?"nog geen voorwaarden":p.data_type),
+          numeric(p.data_type)?(boundField?"veld "+boundField.veld_code:p.required?"⚠ geen invoerveld":"geen invoerveld"):null,p.required?null:"optioneel"].filter(Boolean).join(" · ");
+      }
+      type Status={text:string;warnings:string[]};
+      const countLabel=(n:number,one:string,many:string)=>n+" "+(n===1?one:many);
+      const formulaStatus=():Status=>({text:(data.formulas[0]?"referentie "+data.formulas[0].reference_quantity+" "+data.formulas[0].reference_unit:"geen referentieformule")+" · "+countLabel(data.material_requirements.length,"materiaal","materialen"),
+        warnings:[...(data.formulas.length?[]:["Referentieformule ontbreekt"]),...(data.formulas.some(f=>!f.reference_unit_id)?["Formule zonder cataloguseenheid"]:[]),
+          ...(data.material_requirements.some(m=>!m.measurement_unit_id)?[countLabel(data.material_requirements.filter(m=>!m.measurement_unit_id).length,"materiaal","materialen")+" zonder cataloguseenheid"]:[])]});
+      const withoutField=()=>data.parameters.filter(p=>numeric(p.data_type)&&p.required&&!bindings.parameter_bindings.some(b=>b.parameter_id===p.id));
+      const withoutLimit=()=>data.parameters.filter(p=>numeric(p.data_type)&&!data.parameter_limits.some(l=>l.parameter_id===p.id));
+      const parameterStatus=():Status=>({text:countLabel(data.parameters.length,"parameter","parameters"),
+        warnings:[...(withoutField().length?[countLabel(withoutField().length,"verplichte parameter","verplichte parameters")+" zonder invoerveld: "+withoutField().map(p=>p.code).join(", ")]:[]),
+          ...(withoutLimit().length?[countLabel(withoutLimit().length,"parameter","parameters")+" zonder doelwaarde of grens: "+withoutLimit().map(p=>p.code).join(", ")]:[])]});
+      const optionStatus=():Status=>({text:countLabel(options.options.length,"keuze","keuzes")+" · "+countLabel(options.adjustable_instruction_ids.length,"aanpasbare instructie","aanpasbare instructies"),warnings:[]});
+      const resourceStatus=():Status=>({text:countLabel(requirements.equipment_requirements.length,"middelvereiste","middelvereisten")+" · "+countLabel(requirements.personnel_requirements.length,"personeelsvereiste","personeelsvereisten"),
+        warnings:requirements.equipment_requirements.some(r=>!r.equipment_class_id)?["Middelklasse niet gekoppeld aan de catalogus"]:[]});
+      const instructionStatus=():Status=>({text:countLabel(requirements.instructions.length,"instructie","instructies"),warnings:[]});
+      const specificationStatus=():Status=>({text:countLabel(requirements.specification_links.length,"koppeling","koppelingen"),warnings:[]});
+      const lotStatus=():Status=>({text:(requirements.lot_rules[0]?requirements.lot_rules[0].nominal_batch_count+" batches per lot":"geen lotnorm")
+          +(lotPhases.length?" · "+countLabel(lotPhases.length,"lotfase","lotfasen"):""),
+        warnings:[...(requirements.lot_rules.length?[]:["Lotnorm ontbreekt"]),
+          ...(lotPhases.length&&!requirements.lot_formation?["Vormingsfase ontbreekt"]:[]),
+          ...(lotLimits.some(l=>!scaleOf(l))?[countLabel(lotLimits.filter(l=>!scaleOf(l)).length,"lotgrens","lotgrenzen")+" zonder grondslag"]:[]),
+          ...(lotMaterials.some(m=>!materialScaleOf(m))?[countLabel(lotMaterials.filter(m=>!materialScaleOf(m)).length,"lotmateriaal","lotmaterialen")+" zonder grondslag"]:[])]});
+      const scalingStatus=():Status=>({text:countLabel(scaling.rules.length,"regel","regels"),warnings:[]});
+      function section(key:string,title:string,st:Status,...children:(Node|null)[]) {
+        return h("details",{class:"engineering-details content-section","data-record-key":"section:"+key,id:"content-"+version.id+"-"+key,open:records.has("section:"+key)},
+          h("summary",{},title,h("span",{class:"sub content-short"}," · "+st.text+(st.warnings.length?" · ⚠ let op":""))),
+          st.warnings.length?h("ul",{class:"content-warnings"},st.warnings.map(t=>h("li",{},"⚠ "+t))):null,...children);
+      }
+      const sections:[string,string,Status][]=[["formule","1. Formule en materialen",formulaStatus()],["parameters","2. Procesparameters",parameterStatus()],["keuzes","3. Uitvoeringskeuzes en aanpasbare instructies",optionStatus()],["middelen","4. Middelen en personeel",resourceStatus()],["instructies","5. Werkinstructies",instructionStatus()],["specificaties","6. Specificatiekoppelingen",specificationStatus()],["lot","7. Lotnorm en receptincompatibiliteit",lotStatus()],["schaling","8. Geavanceerde schaalregels",scalingStatus()]];
       area.replaceChildren(
-        h("p",{class:"sub"},"Wijzigingsteller: "+data.change_no+(editable?" · Concept":" · Alleen lezen")),
-        h("h4",{},"Referentieformule"),
+        h("div",{class:"content-overview"},
+          h("p",{class:"sub"},"Wijzigingsteller: "+data.change_no+(editable?" · Concept":" · Alleen lezen")),
+          h("ol",{class:"content-steps"},sections.map(([key,title,st])=>h("li",{},
+            h("button",{type:"button",class:"content-goto",onclick:()=>{const d=area.querySelector<HTMLDetailsElement>("[data-record-key='section:"+key+"']");if(d){d.open=true;d.scrollIntoView({block:"start"});d.querySelector("summary")?.focus();}}},title.replace(/^\d+\. /,"")),
+            " · "+st.text,st.warnings.length?h("span",{class:"content-warning-short"}," · ⚠ "+st.warnings.join("; ")):null))),
+          h("div",{class:"knoppen"},
+            h("button",{type:"button",class:"knop knop-klein",onclick:()=>area.querySelectorAll<HTMLDetailsElement>("details.content-section").forEach(d=>d.open=true)},"Alles openklappen"),
+            h("button",{type:"button",class:"knop knop-klein",onclick:()=>area.querySelectorAll<HTMLDetailsElement>("details.content-section").forEach(d=>d.open=false)},"Alles inklappen"))),
+        section("formule","1. Formule en materialen",formulaStatus(),
+        h("h5",{},"Referentieformule"),
         ...(data.formulas.length?data.formulas.map(f=>h("div",{},h("p",{},f.reference_quantity+" "+f.reference_unit+(f.reference_unit_id?"":" — niet gekoppeld")),
           editable&&unitOptions.length?formulaForm(f):null,editable?remove("formulas",f.id,"Referentieformule"):null)):[h("p",{class:"leeg"},"Nog geen referentieformule.")]),
         ...(editable&&!data.formulas.length&&unitOptions.length?[formulaForm()]:[]),
         ...(editable&&!unitOptions.length?[h("p",{class:"sub"},"Maak eerst een cataloguseenheid aan.")]:[]),
-        h("h4",{},"Materiaalvereisten"),
+        h("h5",{},"Materiaalvereisten"),
         h("p",{class:"sub"},"Exacte materiaalrevisie en bijbehorende eenheid. Hoeveelheden horen bij de referentieformule; er wordt hier niet gerekend of geconverteerd."),
         ...data.material_requirements.map(m=>{
           const reference=references.materials.find(r=>r.id===m.material_version_id);
@@ -559,8 +724,40 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
         ...(data.material_requirements.length?[]:[h("p",{class:"leeg"},"Nog geen materiaalvereisten.")]),
         ...(editable&&data.formulas.length&&usableMaterials.length?[materialForm()]:[]),
         ...(editable&&!data.formulas.length?[h("p",{class:"sub"},"Maak eerst de referentieformule aan.")]:[]),
-        ...(editable&&!usableMaterials.length?[h("p",{class:"sub"},"Geen materiaalrevisies met expliciet gekoppelde cataloguseenheid beschikbaar.")]:[]),
-        h("h4",{},"Equipmentvereisten"),
+        ...(editable&&!usableMaterials.length?[h("p",{class:"sub"},"Geen materiaalrevisies met expliciet gekoppelde cataloguseenheid beschikbaar.")]:[])),
+        section("parameters","2. Procesparameters",parameterStatus(),
+        h("p",{class:"sub"},"Per receptfase, in de volgorde van de procedure. Achter elke parameter staan doelwaarde, grenzen en het invoerveld; klap open om te wijzigen."),
+        ...parameterGroups().map(([e,ps])=>h("div",{class:"content-group"},
+          h("h5",{},e?e.code+" — "+e.name+" · "+phaseStep(e.id):"Zonder procedure-element"),
+          ...ps.map(p=>{
+          const limits=data.parameter_limits.filter(l=>l.parameter_id===p.id);
+          return h("details",{"data-record-key":"parameter:"+p.id,open:records.has("parameter:"+p.id)},h("summary",{},p.code+" — "+p.name,h("span",{class:"sub content-short"},parameterShort(p))),
+            h("p",{class:"sub"},(procedure.elements.find(e=>e.id===p.procedural_element_id)?.code??p.procedural_element_id)+" · "+p.data_type+" · "+(p.unit??"geen eenheid")),
+            h("p",{},"Frequentie: "+p.frequency+" · Activiteit: "+p.responsible_activity+" · "+(p.required?"Verplicht":"Optioneel")+" · "+(p.critical?"Kritisch":"Niet kritisch")),
+            editable?parameterForm(p):null,editable?remove("parameters",p.id,"Parameter "+p.code):null,
+            h("h5",{},"Koppeling met invoerveld"),parameterBinding(p),
+            h("h5",{},"Onafhankelijke voorwaarden"),
+            ...limits.map(l=>h("div",{},h("p",{},categories[l.category]+": "+(l.category==="target"?"Doelwaarde "+l.target_value:"Ondergrens "+(l.lower_value??"—")+" · Bovengrens "+(l.upper_value??"—"))+" · "+(p.unit??"geen eenheid")+" · "+l.scaling),
+              editable?limitForm(p,l):null,editable?remove("parameter-limits",l.id,categories[l.category]):null)),
+            editable&&numeric(p.data_type)&&limits.length<5?limitForm(p):null);
+          }))),
+        ...(data.parameters.length?[]:[h("p",{class:"leeg"},"Nog geen procesparameters.")]),
+        ...(editable&&elementOptions.length?[parameterForm()]:[]),
+        ...(editable&&!elementOptions.length?[h("p",{class:"sub"},"Maak eerst procedure-elementen aan.")]:[])),
+        section("keuzes","3. Uitvoeringskeuzes en aanpasbare instructies",optionStatus(),
+        h("h5",{},"Uitvoeringskeuzes en aanpasbare instructies"),
+        h("p",{class:"sub"},"Vooraf goedgekeurde keuzes per parameter: de uitvoerder kiest er vóór de start van de stap één, zonder aanvraag (klasse 1). Een keuze geeft volledige waarden in dezelfde vorm als de voorwaarden van de parameter; specificatiegrenzen blijven gelijk. Een instructie bij een receptfase kan aanpasbaar zijn: de Shift Supervisor mag de tekst dan na start aanpassen, met reden en wachtwoord (klasse 2)."),
+        ...options.options.map(o=>h("div",{class:"koppeling"},h("p",{},o.parameter_code+" · "+o.code+" — "+o.name+": "+optionText(o)),
+          editable?remove("execution-options",o.id,"Uitvoeringskeuze "+o.code,prefix):null)),
+        ...(options.options.length?[]:[h("p",{class:"leeg"},"Nog geen uitvoeringskeuzes.")]),
+        ...(editable&&optionParameters.length?[optionForm()]:[]),
+        ...phaseInstructions.map(r=>{
+          const on=options.adjustable_instruction_ids.includes(r.id);
+          return h("div",{class:"koppeling"},h("p",{},r.code+": "+(on?"aanpasbaar na start door de Shift Supervisor":"niet aanpasbaar")),editable?adjustableToggle(r,on):null);
+        }),
+        ...(phaseInstructions.length?[]:[h("p",{class:"leeg"},"Geen werkinstructies bij een receptfase.")])),
+        section("middelen","4. Middelen en personeel",resourceStatus(),
+        h("h5",{},"Equipmentvereisten"),
         h("p",{class:"sub"},"Expliciete middelklasse en optionele capaciteitseigenschap per procedure-element. Geen fysieke toewijzing of bewijs van actuele inzetbaarheid."),
         ...requirements.equipment_requirements.map(r=>{
           const element=procedure.elements.find(e=>e.id===r.procedural_element_id);
@@ -576,7 +773,7 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
         }),
         ...(requirements.equipment_requirements.length?[]:[h("p",{class:"leeg"},"Nog geen equipmentvereisten.")]),
         ...(editable&&elementOptions.length?[equipmentForm()]:[]),
-        h("h4",{},"Personeelsvereisten"),
+        h("h5",{},"Personeelsvereisten"),
         h("p",{class:"sub"},"Kwalificatie-eisen per procedure-element. Dit kent geen kwalificaties, bevoegdheden of medewerkers toe."),
         ...requirements.personnel_requirements.map(r=>{
           const element=procedure.elements.find(e=>e.id===r.procedural_element_id);
@@ -588,8 +785,9 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
         }),
         ...(requirements.personnel_requirements.length?[]:[h("p",{class:"leeg"},"Nog geen personeelsvereisten.")]),
         ...(editable&&elementOptions.length&&references.qualifications.length?[personnelForm()]:[]),
-        ...(editable&&!references.qualifications.length?[h("p",{class:"sub"},"Geen kwalificaties in de referentiecatalogus beschikbaar.")]:[]),
-        h("h4",{},"Werkinstructies"),
+        ...(editable&&!references.qualifications.length?[h("p",{class:"sub"},"Geen kwalificaties in de referentiecatalogus beschikbaar.")]:[])),
+        section("instructies","5. Werkinstructies",instructionStatus(),
+        h("h5",{},"Werkinstructies"),
         h("p",{class:"sub"},"Versiegebonden instructies per procedure-element, met expliciete volgorde en bevestigingsplicht. Geen uitvoeringsregistratie."),
         ...[...requirements.instructions].sort((a,b)=>a.procedural_element_id.localeCompare(b.procedural_element_id)||a.position-b.position).map(r=>{
           const e=procedure.elements.find(e=>e.id===r.procedural_element_id);
@@ -599,8 +797,9 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
             editable?remove("instructions",r.id,"Instructie "+r.code,requirementsRoot):null);
         }),
         ...(requirements.instructions.length?[]:[h("p",{class:"leeg"},"Nog geen werkinstructies.")]),
-        ...(editable&&elementOptions.length?[instructionForm()]:[]),
-        h("h4",{},"Specificatiekoppelingen"),
+        ...(editable&&elementOptions.length?[instructionForm()]:[])),
+        section("specificaties","6. Specificatiekoppelingen",specificationStatus(),
+        h("h5",{},"Specificatiekoppelingen"),
         h("p",{class:"sub"},"Verwijzingen naar exacte specificatiegrenzen in deze receptrevisie, niet naar dynamische legacy-specificaties. Geen kwaliteitsvrijgave."),
         ...requirements.specification_links.map(r=>{
           const l=specificationLimits.find(l=>l.id===r.parameter_limit_id);
@@ -611,25 +810,39 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
         }),
         ...(requirements.specification_links.length?[]:[h("p",{class:"leeg"},"Nog geen specificatiekoppelingen.")]),
         ...(editable&&specificationLimits.some(l=>!requirements.specification_links.some(r=>r.parameter_limit_id===l.id))?[specificationForm()]:[]),
-        ...(editable&&!specificationLimits.length?[h("p",{class:"sub"},"Maak eerst een specificatiegrens aan bij een numerieke procesparameter.")]:[]),
-        h("h4",{},"Lotnorm"),
+        ...(editable&&!specificationLimits.length?[h("p",{class:"sub"},"Maak eerst een specificatiegrens aan bij een numerieke procesparameter.")]:[])),
+        section("lot","7. Lotnorm, lotvorming en receptincompatibiliteit",lotStatus(),
+        h("h5",{},"Lotnorm"),
         h("p",{class:"sub"},"De norm hoort bij deze receptrevisie. Geen standaard vier batches en geen automatische lotvorming."),
         ...requirements.lot_rules.map(r=>h("div",{},h("p",{},r.nominal_batch_count+" batches per lot"),
           h("p",{class:"sub"},"Afwijkingsreden altijd verplicht · "+(r.deviation_approval_required?"Onafhankelijke goedkeuring verplicht":"Geen aanvullende goedkeuring vereist")),
           editable?lotForm(r):null,editable?remove("lot-rules",r.id,"Lotnorm",requirementsRoot):null)),
         ...(requirements.lot_rules.length?[]:[h("p",{class:"leeg"},"Nog geen lotnorm vastgelegd.")]),
         ...(editable&&!requirements.lot_rules.length?[lotForm()]:[]),
-        h("h4",{},"Expliciete receptincompatibiliteit"),
+        h("h5",{},"Lotvorming"),
+        h("p",{class:"sub"},"Het lot wordt gevormd in de eerste verplichte lotfase. Het lot volgt daarna de lotfasen van dit recept, met de grenzen die hier per lotgrens zijn geregeld."),
+        ...(lotPhases.length?[
+          h("p",{},"Vormingsfase: "+(lotPhases.find(b=>b.id===requirements.lot_formation?.step_binding_id)?.element_code??"nog niet gekozen")),
+          editable?formationForm():null,
+          h("h5",{},"Lotgrenzen"),
+          h("p",{class:"sub"},"Per grens: vast, per aantal batches (bijvoorbeeld 3 van 4 batches geeft drie kwart van de grens) of per gemeten massa: van de batches, of een weging in een eerdere lotfase die bij de start van de stap wordt vastgezet."),
+          ...(lotLimits.length?lotLimits.map(l=>editable?scaleForm(l):h("p",{},(lotParameters.find(p=>p.id===l.parameter_id)?.code??"")+" · "+categories[l.category]+": "+(scaleOf(l)?basisLabel[scaleOf(l)!.basis]:"geen grondslag"))):[h("p",{class:"leeg"},"Geen grenzen in de lotfasen.")]),
+          h("h5",{},"Lotmaterialen"),
+          h("p",{class:"sub"},"Per materiaal in een lotfase: vast, per aantal batches (de hoeveelheid geldt voor de lotnorm) of per gemeten massa van de batches (de hoeveelheid geldt voor de referentiemassa)."),
+          ...(lotMaterials.length?lotMaterials.map(m=>editable?materialScaleForm(m):h("p",{},m.code+": "+(materialScaleOf(m)?basisLabel[materialScaleOf(m)!.basis]:"geen grondslag"))):[h("p",{class:"leeg"},"Geen materialen in de lotfasen.")])
+        ]:[h("p",{class:"leeg"},"Dit recept heeft geen lotfasen. Koppel lotstappen in de procedure om het lot volgens dit recept te vormen.")]),
+        h("h5",{},"Expliciete receptincompatibiliteit"),
         h("p",{class:"sub"},"Een verbod geldt bij latere lotvorming in beide richtingen. Geen verbod betekent niet dat een lot automatisch wordt vrijgegeven. Verschillende lotnormen vereisen later een expliciete keuze."),
         ...requirements.compatibility_rules.map(r=>h("details",{},h("summary",{},otherVersions.find(v=>v.id===r.other_recipe_version_id)?.label??r.other_recipe_version_id),
           h("p",{},r.reason),editable&&availableVersions(r).length?compatibilityForm(r):null,
           editable?remove("compatibility-rules",r.id,"Incompatibiliteitsregel",requirementsRoot):null)),
         ...(requirements.compatibility_rules.length?[]:[h("p",{class:"leeg"},"Geen uitgaande incompatibiliteitsregels vastgelegd voor deze revisie.")]),
         ...(editable&&availableVersions().length?[compatibilityForm()]:[]),
-        ...(editable&&!otherVersions.length?[h("p",{class:"sub"},"Er zijn nog geen andere receptrevisies van dit product.")]:[]),
-        h("h4",{},"Geavanceerde schaalregels"),
-        h("p",{class:"sub"},"Uitsluitend conceptdefinities. Getypeerde invoer, exacte conversierevisies, gecontroleerde formule en expliciete uitvoerkoppelingen. Complexe regels blijven onder verplichte vrijgaveblokkade; geen berekening of impliciete terugval op vast/lineair."),
-        ...scaling.rules.map(r=>h("details",{},h("summary",{},r.code+" — "+ruleKinds[r.rule_kind]),
+        ...(editable&&!otherVersions.length?[h("p",{class:"sub"},"Er zijn nog geen andere receptrevisies van dit product.")]:[])),
+        section("schaling","8. Geavanceerde schaalregels",scalingStatus(),
+        h("h5",{},"Geavanceerde schaalregels"),
+        h("p",{class:"sub"},"Per regel: getypeerde invoer, exacte conversierevisies, een formule en expliciete uitvoerkoppelingen. Met de proefberekening zie je de uitkomst volgens dezelfde rekenregels als de werkvrijgave; er wordt dan niets opgeslagen. Geen impliciete terugval op vast of lineair."),
+        ...scaling.rules.map(r=>h("details",{"data-record-key":"scaling:"+r.id,open:records.has("scaling:"+r.id)},h("summary",{},r.code+" — "+ruleKinds[r.rule_kind]),
           h("p",{},r.description),
           h("p",{class:"sub"},"Uitvoereenheid: "+(unit(r.output_unit_id)?.symbol??r.output_unit_id)),
           h("p",{},"Bronreferentie: "+r.source_reference),h("p",{},"Toepassingsgebied: "+r.applicability),
@@ -640,46 +853,11 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
           scaling.inputs.some(i=>i.rule_id===r.id)?null:h("p",{class:"leeg"},"Nog geen schaalinvoer."),
           editable&&unitOptions.length?scalingInputForm(r):null,editable&&unitOptions.length?linkedScalingInputForm(r):null,editable&&unitOptions.length&&data.material_requirements.length?materialScalingInputForm(r):null,expressionPane(r),bindingPane(r))),
         ...(scaling.rules.length?[]:[h("p",{class:"leeg"},"Nog geen geavanceerde schaalregels.")]),
-        ...(editable&&unitOptions.length?[scalingRuleForm()]:[]),
-        h("h4",{},"Koppeling met de uitvoering"),
-        h("p",{class:"sub"},"Per receptfase de processtap waarin hij wordt uitgevoerd, en per numerieke parameter het invoerveld waarin hij wordt geregistreerd. De definitie van stap en veld wordt bij het koppelen vastgelegd; latere wijzigingen daarvan veranderen deze revisie niet."),
-        ...bindings.step_bindings.map(b=>h("div",{class:"koppeling"},h("p",{},b.element_code+" → "+b.processtap_code+" "+b.processtap_naam),
-          editable?remove("steps",b.id,"Koppeling van receptfase "+b.element_code,bindingsRoot):null)),
-        ...(bindings.step_bindings.length?[]:[h("p",{class:"leeg"},"Nog geen receptfase gekoppeld aan een processtap.")]),
-        ...(editable&&unboundPhases.length&&bindings.route_steps.length?[stepBindingForm()]:[]),
-        ...(editable&&!procedure.elements.some(e=>e.kind==="phase")?[h("p",{class:"sub"},"Maak eerst een receptfase (phase) aan.")]:[]),
-        ...bindings.parameter_bindings.map(b=>h("div",{class:"koppeling"},h("p",{},b.parameter_code+" → "+b.veld_code+" "+b.veld_naam+" ("+(b.veld_eenheid??"geen eenheid")+(b.veld_decimalen!==null?", "+b.veld_decimalen+" decimalen":"")+")"),
-          editable?remove("parameters",b.id,"Koppeling van parameter "+b.parameter_code,bindingsRoot):null)),
-        ...(bindings.parameter_bindings.length?[]:[h("p",{class:"leeg"},"Nog geen parameter gekoppeld aan een invoerveld.")]),
-        ...(editable&&unboundParameters.length&&bindings.step_bindings.length?[parameterBindingForm()]:[]),
-        h("h4",{},"Uitvoeringskeuzes en aanpasbare instructies"),
-        h("p",{class:"sub"},"Vooraf goedgekeurde keuzes per parameter: de uitvoerder kiest er vóór de start van de stap één, zonder aanvraag (klasse 1). Een keuze geeft volledige waarden in dezelfde vorm als de voorwaarden van de parameter; specificatiegrenzen blijven gelijk. Een instructie bij een receptfase kan aanpasbaar zijn: de Shift Supervisor mag de tekst dan na start aanpassen, met reden en wachtwoord (klasse 2)."),
-        ...options.options.map(o=>h("div",{class:"koppeling"},h("p",{},o.parameter_code+" · "+o.code+" — "+o.name+": "+optionText(o)),
-          editable?remove("execution-options",o.id,"Uitvoeringskeuze "+o.code,prefix):null)),
-        ...(options.options.length?[]:[h("p",{class:"leeg"},"Nog geen uitvoeringskeuzes.")]),
-        ...(editable&&optionParameters.length?[optionForm()]:[]),
-        ...phaseInstructions.map(r=>{
-          const on=options.adjustable_instruction_ids.includes(r.id);
-          return h("div",{class:"koppeling"},h("p",{},r.code+": "+(on?"aanpasbaar na start door de Shift Supervisor":"niet aanpasbaar")),editable?adjustableToggle(r,on):null);
-        }),
-        ...(phaseInstructions.length?[]:[h("p",{class:"leeg"},"Geen werkinstructies bij een receptfase.")]),
-        h("h4",{},"Procesparameters"),
-        ...data.parameters.map(p=>{
-          const limits=data.parameter_limits.filter(l=>l.parameter_id===p.id);
-          return h("details",{},h("summary",{},p.code+" — "+p.name),
-            h("p",{class:"sub"},(procedure.elements.find(e=>e.id===p.procedural_element_id)?.code??p.procedural_element_id)+" · "+p.data_type+" · "+(p.unit??"geen eenheid")),
-            h("p",{},"Frequentie: "+p.frequency+" · Activiteit: "+p.responsible_activity+" · "+(p.required?"Verplicht":"Optioneel")+" · "+(p.critical?"Kritisch":"Niet kritisch")),
-            editable?parameterForm(p):null,editable?remove("parameters",p.id,"Parameter "+p.code):null,
-            h("h5",{},"Onafhankelijke voorwaarden"),
-            ...limits.map(l=>h("div",{},h("p",{},categories[l.category]+": "+(l.category==="target"?l.target_value:(l.lower_value??"—")+" tot "+(l.upper_value??"—"))+" · "+l.scaling),
-              editable?limitForm(p,l):null,editable?remove("parameter-limits",l.id,categories[l.category]):null)),
-            editable&&numeric(p.data_type)&&limits.length<5?limitForm(p):null);
-        }),
-        ...(data.parameters.length?[]:[h("p",{class:"leeg"},"Nog geen procesparameters.")]),
-        ...(editable&&elementOptions.length?[parameterForm()]:[]),
-        ...(editable&&!elementOptions.length?[h("p",{class:"sub"},"Maak eerst procedure-elementen aan.")]:[]),error
+        ...(editable&&unitOptions.length?[scalingRuleForm()]:[])),
+        error
       );
     }catch(e){if(active())area.replaceChildren(h("p",{class:"foutmelding",role:"alert"},(e as Error).message));}
   }
-  return h("section",{class:"engineering-paneel"},h("h3",{},"Formule, vereisten, instructies, uitvoeringskoppeling en procesparameters"),h("button",{type:"button",class:"knop",onclick:load},"Receptinhoud laden / vernieuwen"),area);
+  if(restore)void load();
+  return h("section",{class:"engineering-paneel"},h("h3",{},"Receptinhoud: formule, parameters, vereisten en instructies"),h("button",{type:"button",class:"knop",onclick:load},"Receptinhoud laden / vernieuwen"),area);
 }

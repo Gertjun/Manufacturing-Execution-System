@@ -6,7 +6,7 @@ Bij de start staan er 90 dagen fictieve productie in. Je kunt ook met een lege f
 
 ## Starten
 
-1. **Pak de zip uit** naar een vaste map, bijvoorbeeld `C:\batch-gui`. Niet in OneDrive (Bureaublad en Documenten worden vaak gesynchroniseerd) en niet vanuit het zip-venster zelf starten.
+1. **Pak de zip uit** naar een vaste map, bijvoorbeeld `C:\MES`. Gebruik een korte lokale map, niet in OneDrive (Bureaublad en Documenten worden vaak gesynchroniseerd) en niet vanuit het zip-venster zelf starten.
 2. **Dubbelklik op `START.bat`.** De eerste keer maakt hij de database aan en laadt de testdata; dat duurt minder dan een minuut.
 3. De browser opent vanzelf op http://localhost:3000/ met links naar het invoerscherm, de portalen en de API-documentatie.
 
@@ -21,6 +21,8 @@ Uitsluitend voor de nieuwe fictieve database: alle onderstaande persoonlijke MES
 | Account | Rol |
 | --- | --- |
 | `mes.operator` | Operator |
+| `mes.operator.b` t/m `mes.operator.g` | Fictieve collega-operators |
+| `mes.supervisor.b` | Fictieve tweede ploegleider en operator |
 | `mes.supervisor` | Ploegleider en operator |
 | `mes.manager` | Manufacturing Manager |
 | `mes.planner` | Productieplanner |
@@ -28,12 +30,14 @@ Uitsluitend voor de nieuwe fictieve database: alle onderstaande persoonlijke MES
 | `mes.eng.approver` | Engineering-beoordelaar |
 | `mes.quality` | Kwaliteitsmedewerker |
 | `mes.quality.approver` | Kwaliteitsbeoordelaar |
-| `mes.maintenance` | Onderhoudsmedewerker |
+| `mes.maintenance` | Onderhoudsmedewerker, middelenbeheer en technische status |
 | `mes.system` | Technisch beheer |
-| `mes.security.a` | Autorisatiebeheer A |
+| `mes.security.a` | Autorisatiebeheer A, scopemapping middelen |
 | `mes.security.b` | Autorisatiebeheer B |
 | `mes.analyst` | Analist |
 | `mes.display` | Stilstanddisplay |
+
+**Fase 6.1 (kandidaat):** de aanvullende middelenrechten gelden bij nieuw opgebouwde fictieve testdata. Security B behoudt de onafhankelijke securityrol zonder scopemapping of technisch accountbeheer. Het persoonlijke securitykanaal vereist afzonderlijke IT-inrichting en geverifieerde TLS (zie docs/SERVER.md in de repository); het lokale pakket levert die niet standaard. Voor bestaande fictieve W46-praktijkdata (schema 0186) is een afzonderlijke kandidaat-herstelroute toegevoegd; technische en fysieke validatie staan nog open. Gebruik niet TESTDATA OPNIEUW. Stop de applicatie volledig, bewaar de originele pakketmap met data en instellingen.json en voer in de nieuwe pakketmap `runtime\\node.exe opstarten.mjs --demo-grants-herstellen` uit. Bevestig uitsluitend voor fictieve praktijkdata met `FICTIEVE W46`. Het hulpmiddel maakt eerst een offline back-up en weigert afwijkende accounts, historische/introkken of scoped grants en eerdere aanvragen voor ontbrekende rollen. Alleen de drie vaste demo-grants kunnen worden toegevoegd; gewone upgrades blijven ongewijzigd. Dit is een lokale eigenaar-fixturecorrectie, geen reguliere vierogenautorisatie. Na succes start je normaal met START.bat. De controles op demo-identiteiten vormen geen bewijs dat alle gegevens fictief zijn; die bevestiging blijft de verantwoordelijkheid van de uitvoerder.
 
 ## Wat je kunt uitproberen
 
@@ -41,7 +45,7 @@ Uitsluitend voor de nieuwe fictieve database: alle onderstaande persoonlijke MES
 - **Offline:** stop de applicatie terwijl het invoerscherm open is. Het invoerscherm blijft werken en verstuurt alles zodra je START.bat weer start.
 - **Kwaliteit:** de batches die op een keurresultaat wachten, de trend van S5.1 die langzaam oploopt, het lotpaspoort.
 - **Productie:** werkvoorraad, doorlooptijden en de correcties.
-- **Planning:** log in als `mes.planner`, plan batches voor de komende dagen, bekijk de planning per stap en de lotvoorstellen.
+- **Planning:** log in als `mes.planner`, maak productieorders, work requests en job orders; plan bezetting, laat de ploegleider werk vrijgeven en bekijk Weekplanning en Stappen plannen. Nieuwe batches ontstaan alleen bij werkvrijgave.
 - **Wandscherm:** log in als `mes.display` voor het overzicht dat later op een tv in de hal komt.
 - **Beheer:** log in als `mes.system` en bekijk onder **Server** de versie en laatste back-up. Inhoudelijke instellingen zijn uitsluitend voor afzonderlijk bevoegde MES-rollen.
 

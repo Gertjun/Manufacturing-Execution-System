@@ -124,3 +124,42 @@ test("D115: concept-PR stelt alleen afgeleide schema-documentatie uit",()=>{
  assert.ok(diagram.includes("diff -r docs/diagrams/rendered /tmp/mes-diagrams")&&diagram.includes("tests/test_schema_plaatje.sh"));
  assert.ok(release.includes('--require-diagrams'));
 });
+
+
+test("Taak-PR CI: expliciete testlabels op integratiebranch, automatische tests alleen main",()=>{
+ const ci=readFileSync(new URL("../.github/workflows/tests.yml",import.meta.url),"utf8");
+ const guard=name=>ci.slice(ci.indexOf("\n  "+name+":")).split("\n").find(line=>line.startsWith("    if:"));
+ assert.match(ci,/  push:\n    branches: \[main\]/);
+ assert.match(ci,/  pull_request:\n    branches: \[main, feature\/windows-acceptance-4-6\]/);
+ assert.ok(guard("pr-bewijs").includes("github.base_ref == 'main' && (github.event.action == 'ready_for_review' || github.event.action == 'reopened')"));
+ assert.ok(guard("compatibility").includes("github.base_ref == 'main' && github.event.action != 'labeled'"));
+ assert.ok(guard("database-baseline").includes("github.event.action == 'labeled' && github.event.label.name == 'database-baseline'"));
+ assert.ok(guard("full-tests").includes("github.event.action == 'labeled' && github.event.label.name == 'acceptatie-test'"));
+ assert.ok(guard("ci-policy").includes("github.event.label.name == 'ci-policy-test'"));
+});
+
+
+test("Integratiebranch krijgt alleen expliciete documentatie- en diagramcontrole; geen automatische zware taak-PR tests",()=>{
+ const doc=readFileSync(new URL("../.github/workflows/documentatie.yml",import.meta.url),"utf8");
+ const diagram=readFileSync(new URL("../.github/workflows/diagrammen.yml",import.meta.url),"utf8");
+ assert.match(doc,/pull_request:\n    branches: \[main, feature\/windows-acceptance-4-6\]\n    types: \[opened, synchronize, reopened, labeled\]/);
+ assert.match(diagram,/pull_request:\n    branches: \[main, feature\/windows-acceptance-4-6\]\n    types: \[labeled\]/);
+ assert.ok(doc.includes("github.base_ref == 'main' && github.event.action != 'labeled'"));
+ assert.ok(doc.includes("github.event.action == 'labeled' && (github.event.label.name == 'documentatie-test' || github.event.label.name == 'acceptatie-test')"));
+ assert.ok(doc.includes("'docs/project/**'") && doc.includes("'docs/manuals/**'"));
+ assert.ok(diagram.includes("git merge-base --is-ancestor") && diagram.includes("diff -r docs/diagrams/rendered /tmp/mes-diagrams"));
+});
+
+test("Integrale acceptatie behoudt beide werkelijke suites, en autorisatie wordt alleen bij geblokkeerde API apart uitgevoerd",()=>{
+ const ci=readFileSync(new URL("../.github/workflows/tests.yml",import.meta.url),"utf8");
+ const baseline=ci.slice(ci.indexOf("  database-baseline:"),ci.indexOf("  laptop-security:"));
+ assert.match(baseline,/if: always\(\) && steps\.npm\.outcome == 'success' && steps\.schema\.outcome != 'success'[\s\S]{0,300}run: npm run test:authorization/);
+ assert.match(baseline,/name: API-regressies met beperkte rechten[\s\S]{0,500}run: npm test/);
+ const pkg=JSON.parse(readFileSync(new URL("../api/package.json",import.meta.url),"utf8"));
+ assert.equal(pkg.scripts.test,"tsx --test test/*.test.ts");
+ assert.equal(pkg.scripts["test:authorization"],"tsx --test test/authorization.test.ts");
+ const full=ci.slice(ci.indexOf("  full-tests:"),ci.indexOf("  screen-regression:"));
+ assert.ok(full.includes("github.event.label.name == 'acceptatie-test'"));
+ assert.ok(full.includes("needs.schema-preflight.result == 'success'"));
+ for(const required of ["tests/test_regels.py","tests/test_migraties.sh","tests/test_schema_plaatje.sh","npm test","tests/test_historische_upgrade.sh","tests/test_laptoppakket.sh","tests/test_schermen.sh"])assert.ok(full.includes(required),required);
+});

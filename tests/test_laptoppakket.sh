@@ -4,6 +4,11 @@
 #   tests/test_laptoppakket.sh [pakketmap]   (standaard bouwt hij er zelf een in een tijdelijke map)
 set -e
 cd "$(dirname "$0")/.."
+# Historische bron voor de W46-03-A upgradeproef. Alleen deze wegwerp-testdatabase.
+HIST=$(mktemp -d)
+trap 'rm -rf "$HIST"' EXIT
+git archive 1594e4a7df73f0e2fd3b0353dee710d09f2ba217 db/schema.sql db/rechten.sql tools/pakket/testdata.sql tools/pakket/naar_nu.sql | tar -x -C "$HIST"
+export HIST
 P="${1:-}"
 if [ -z "$P" ]; then T=$(mktemp -d); tools/maak_laptoppakket.sh "$T/pakket" linux; P="$T/pakket"; fi
 cd "$P"; rm -rf data instellingen.json
@@ -64,7 +69,9 @@ const names=["mes.operator","mes.operator.b","mes.operator.c","mes.operator.d","
     const {rows}=await c.query("SELECT gebruikersnaam FROM fabriek.gebruiker WHERE actief ORDER BY gebruikersnaam");
     assert.deepEqual(rows.map(r=>r.gebruikersnaam), [...names].sort());
     const {rows:[g]}=await c.query("SELECT count(*)::int AS n FROM fabriek.authorization_grant WHERE revoked_at IS NULL");
-    assert.equal(g.n,23); // #151: zeven operators en twee ploegleiders (elk ook operator)
+    assert.equal(g.n,26); // 23 basisgrants + drie expliciete fictieve middelengrants (W46-03-A)
+    const {rows: extra}=await c.query(`SELECT u.gebruikersnaam, a.role_code FROM fabriek.authorization_grant a JOIN fabriek.gebruiker u ON u.id=a.user_id WHERE a.revoked_at IS NULL AND a.role_code IN ('resource_catalog_manager','resource_status_manager','resource_status_reader','resource_scope_administrator','work_release_delegate') ORDER BY u.gebruikersnaam,a.role_code`);
+    assert.deepEqual(extra,[{gebruikersnaam:'mes.maintenance',role_code:'resource_catalog_manager'},{gebruikersnaam:'mes.maintenance',role_code:'resource_status_manager'},{gebruikersnaam:'mes.security.a',role_code:'resource_scope_administrator'}]);
     const {rows:[v]}=await c.query("SELECT count(*)::int AS n FROM fabriek.operator o JOIN fabriek.gebruiker g ON g.id=o.gebruiker_id WHERE g.actief");
     assert.equal(v.n,11);
   } finally {await c.end();}
@@ -88,6 +95,149 @@ TOK=$(curl -fsS -X POST localhost:3000/auth/login -H 'content-type: application/
 curl -fsS localhost:3000/beheer/server -H "authorization: Bearer $TOK" | grep -q '"postgres":"18' || fout "serverinformatie niet beschikbaar voor technische MES-testidentiteit of verkeerde PostgreSQL-versie"
 stopApp
 pgDraait && fout "database draait nog na Ctrl+C"
+
+# W46-03-A: simuleer de oorspronkelijke 23-grant fixture zonder andere data
+# te wijzigen. Het echte herstel mag uitsluitend de drie extra grants toevoegen.
+demoBewijs() {
+  node --input-type=commonjs - "$1" <<'JS'
+const fs=require("node:fs");
+const {Client}=require("./server/node_modules/pg");
+const assert=require("node:assert/strict");
+const mode=process.argv[2];
+const extra=["resource_catalog_manager","resource_status_manager","resource_scope_administrator"];
+(async()=>{
+ const i=JSON.parse(fs.readFileSync("instellingen.json","utf8"));
+ const c=new Client(i.beheerDb); await c.connect();
+ try {
+  if(mode==="verwijder"){
+   const x=await c.query("DELETE FROM fabriek.authorization_grant WHERE role_code=ANY($1)",[extra]);
+   assert.equal(x.rowCount,3);
+  }
+  const {rows:[g]}=await c.query("SELECT count(*)::int AS n FROM fabriek.authorization_grant WHERE role_code=ANY($1)",[extra]);
+  assert.equal(g.n,mode==="hersteld"?3:0);
+  if(mode==="hersteld"){
+   const {rows}=await c.query("SELECT u.gebruikersnaam,a.role_code FROM fabriek.authorization_grant a JOIN fabriek.gebruiker u ON u.id=a.user_id WHERE a.role_code=ANY($1) ORDER BY u.gebruikersnaam,a.role_code",[extra]);
+   assert.deepEqual(rows,[{gebruikersnaam:"mes.maintenance",role_code:"resource_catalog_manager"},{gebruikersnaam:"mes.maintenance",role_code:"resource_status_manager"},{gebruikersnaam:"mes.security.a",role_code:"resource_scope_administrator"}]);
+   const {rowCount}=await c.query("SELECT 1 FROM fabriek.onderhoud_log WHERE soort='herstel' AND gelukt AND melding LIKE 'W46-03-A eigenaarcorrectie fictieve fixture:%'");
+   assert.ok(rowCount>=1);
+  }
+  if(mode==="voor-upgrade"){
+   const {rows:[v]}=await c.query("SELECT max(nummer)::int AS n FROM fabriek.schema_versie");
+   assert.equal(v.n,186);
+   assert.equal((await c.query("SELECT to_regclass('fabriek.recipe_duplication_origin') AS t")).rows[0].t,null);
+  }
+  if(mode==="hersteld"){
+   const {rows:[v]}=await c.query("SELECT max(nummer)::int AS n FROM fabriek.schema_versie");
+   const fs=require("node:fs");
+   const latest=Math.max(...fs.readdirSync("db/migraties").filter(n=>/^\d{4}_.+\.sql$/.test(n)).map(n=>Number(n.slice(0,4))));
+   assert.equal(v.n,latest);
+  }
+  const bewijs={};
+  const historischeFeiten={
+   stapregistratie:["control_recipe_step_id","procedural_element_id"],
+   waarde:[],
+   control_recipe_revision:[],
+   control_recipe_step:["execution_level"],
+   control_recipe_execution_link:[],
+   work_release_request_item:[],
+   batch_besluit:[],
+   keuring:[]
+  };
+  if(mode==="hersteld"){
+   const {rows:[r]}=await c.query(`
+     SELECT NOT EXISTS (SELECT 1 FROM fabriek.stapregistratie
+                         WHERE control_recipe_step_id IS NOT NULL OR procedural_element_id IS NOT NULL)
+        AND NOT EXISTS (SELECT 1 FROM fabriek.control_recipe_step WHERE execution_level IS NOT NULL) AS zonder_backfill
+   `);
+   assert.equal(r.zonder_backfill,true,"0186-feiten krijgen geen afgeleide identiteit of niveau");
+  }
+  for(const [t,nieuweKolommen] of Object.entries({
+   batch:[],lot:[],master_recipe:[],master_recipe_version:[],gebruiker:[],operator:[],...historischeFeiten
+  })){
+   const {rows:[r]}=await c.query(
+     "SELECT count(*)::int AS n,md5(string_agg(feit::text,',' ORDER BY feit::text)) AS hash "+
+     "FROM (SELECT to_jsonb(x) - $1::text[] AS feit FROM fabriek."+t+" x) feiten",
+     [nieuweKolommen]);
+   if(Object.hasOwn(historischeFeiten,t)) assert.ok(r.n>0,"Lege fictieve upgradefixture: "+t);
+   bewijs[t]=r;
+  }
+  const {rows:[r]}=await c.query("SELECT count(*)::int AS n,md5(string_agg(to_jsonb(x)::text,',' ORDER BY id)) AS hash FROM fabriek.authorization_grant x WHERE NOT(role_code=ANY($1))",[extra]);
+  bewijs.basisgrants=r;
+  console.log(JSON.stringify(bewijs));
+ }finally{await c.end();}
+})().catch(e=>{console.error(e.message);process.exitCode=1;});
+JS
+}
+start
+DEMO_VOOR=$(demoBewijs verwijder) || fout "oorspronkelijke demo-grants simuleren"
+if printf 'FICTIEVE W46\n' | node opstarten.mjs --demo-grants-herstellen --geen-browser >/tmp/demoherstel.log 2>&1; then fout "herstel op draaiende database toegestaan"; fi
+curl -sf localhost:3000/gezondheid >/dev/null || fout "geweigerde herstelpoging heeft de server gestopt"
+stopApp
+start
+[ "$(demoBewijs ontbrekend)" = "$DEMO_VOOR" ] || fout "normale start wijzigt demo-grants of praktijkdata"
+stopApp
+# Het nieuwe schema mag niet via de oude herstelroute worden gecorrigeerd.
+if printf 'FICTIEVE W46\n' | node opstarten.mjs --demo-grants-herstellen --geen-browser >/tmp/demoherstel.log 2>&1; then fout "herstel na upgrade toegestaan"; fi
+grep -q "uitsluitend op schema 0186" /tmp/demoherstel.log || fout "onjuiste afwijzingsreden na upgrade"
+pgDraait && fout "geweigerd demoherstel laat database draaien"
+# Vervang uitsluitend het schema in de geïsoleerde wegwerpdatabase door de
+# historische installatie en bijbehorende dataset; geen omgekeerde migraties.
+postgres/bin/pg_ctl start -D data/pgdata -l /tmp/laptop-historical-pg.log -w -o "-p 54329" >/dev/null
+node --input-type=commonjs <<'JS' || fout "historische 0186-fixture opbouwen"
+const fs=require("node:fs");
+const path=require("node:path");
+const assert=require("node:assert/strict");
+const {Client}=require("./server/node_modules/pg");
+const i=JSON.parse(fs.readFileSync("instellingen.json","utf8"));
+const read=p=>fs.readFileSync(p,"utf8").split(/\r?\n/).filter(r=>!r.startsWith("\\")).join("\n");
+(async()=>{
+ const c=new Client(i.beheerDb); await c.connect();
+ try {
+  const historical=process.env.HIST;
+  const data=read(path.join(historical,"tools/pakket/testdata.sql"));
+  assert.match(data,/^-- Schemaversie: 186$/m);
+  await c.query(read(path.join(historical,"db/schema.sql")));
+  const seed=read("db/seed_accounts_demo.sql");
+  const parts=seed.split("-- BEGIN MES DEMO IDENTITIES (ook gebruikt door Windows-starter)");
+  const blocks=parts[1]?.split("-- END MES DEMO IDENTITIES");
+  assert.equal(parts.length,2);
+  assert.equal(blocks?.length,2);
+  await c.query("BEGIN");
+  try {
+   await c.query("SET LOCAL session_replication_role = replica");
+   await c.query(data);
+   await c.query(read(path.join(historical,"tools/pakket/naar_nu.sql")));
+   await c.query("SET LOCAL session_replication_role = origin");
+   await c.query("SET LOCAL search_path = fabriek, public");
+   await c.query("SELECT set_config('fabriek.gebruiker', 'seed', true)");
+   await c.query("UPDATE gebruiker SET actief=false WHERE actief");
+   await c.query(blocks[0]);
+   // De oorspronkelijke praktijkfixture mist precies deze drie grants.
+   const removed=await c.query("DELETE FROM fabriek.authorization_grant WHERE role_code=ANY($1)",[["resource_catalog_manager","resource_status_manager","resource_scope_administrator"]]);
+   assert.equal(removed.rowCount,3);
+   const {rows:[g]}=await c.query("SELECT count(*)::int AS n FROM fabriek.authorization_grant WHERE revoked_at IS NULL");
+   assert.equal(g.n,23);
+   await c.query("COMMIT");
+  } catch(e) { await c.query("ROLLBACK"); throw e; }
+  await c.query(read(path.join(historical,"db/rechten.sql")));
+ } finally { await c.end(); }
+})().catch(e=>{console.error(e.message);process.exitCode=1;});
+JS
+DEMO_VOOR=$(demoBewijs voor-upgrade) || fout "historisch praktijkbewijs ontbreekt"
+postgres/bin/pg_ctl stop -D data/pgdata -m fast -w >/dev/null
+if printf 'NEE\n' | node opstarten.mjs --demo-grants-herstellen --geen-browser >/tmp/demoherstel.log 2>&1; then fout "herstel zonder bevestiging toegestaan"; fi
+pgDraait && fout "geweigerd demoherstel laat database draaien"
+printf 'FICTIEVE W46\n' | node opstarten.mjs --demo-grants-herstellen --geen-browser >/tmp/demoherstel.log 2>&1 || { cat /tmp/demoherstel.log; fout "demoherstel mislukt"; }
+pgDraait && fout "demoherstel laat database draaien"
+grep -q "3 vaste grants toegevoegd" /tmp/demoherstel.log || fout "demoherstel mist drie grants"
+# Herhaal de herstelcontrole vóór de normale start, die naar het actuele schema migreert.
+printf 'FICTIEVE W46\n' | node opstarten.mjs --demo-grants-herstellen --geen-browser >/tmp/demoherstel.log 2>&1 || fout "herhaalde controle mislukt"
+grep -q "0 vaste grants toegevoegd" /tmp/demoherstel.log || fout "demoherstel is niet idempotent"
+pgDraait && fout "herhaalde demoherstelcontrole laat database draaien"
+start
+[ "$(demoBewijs hersteld)" = "$DEMO_VOOR" ] || fout "praktijkdata of bestaande basisgrants gewijzigd bij upgrade"
+stopApp
+
 
 # Simuleer de oude pakketconfiguratie op een kopie van de fictieve database:
 # authenticatie en instellingen zijn legacy; schema blijft 0086.

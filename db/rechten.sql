@@ -142,6 +142,18 @@ BEGIN
      'execution_create_legacy_batch(uuid,text,uuid)',
      'execution_create_lot(text,uuid[],uuid,uuid,uuid,uuid,text)',
      'execution_paper_entry(text,text,text[],uuid,uuid,timestamptz,timestamptz,text,jsonb,jsonb)',
+     'start_block_report_create(text,text,text,text,uuid)',
+     'paper_fallback_create(uuid,text)',
+     'start_block_overview(integer)',
+     'recipe_scaling_trial(uuid,uuid,numeric)',
+     'spc_read_allowed(uuid,text,uuid)',
+     'control_recipe_registration_materials(uuid)',
+     'lot_contract_equipment_select(uuid,uuid,text,text,timestamptz,uuid,uuid)',
+     'lot_contract_progress(uuid)',
+     'lot_registration_is_last(uuid)',
+     'recipe_set_lot_formation(uuid,integer,uuid)',
+     'recipe_set_lot_parameter_scale(uuid,integer,uuid,text,text,uuid,uuid,numeric,text)',
+     'recipe_set_lot_material_scale(uuid,integer,uuid,text,uuid,uuid,numeric,text)',
      'execution_plan_legacy_batches(int,date,uuid,text)',
      'execution_resolve_conflict(uuid,text,text)',
      'execution_session_actor(text)',
@@ -161,6 +173,8 @@ BEGIN
      'leg_invoerconflict_vast(uuid,uuid,numeric,numeric,uuid,uuid,uuid)',
      'leg_weigering_vast(uuid,uuid,uuid,text,int,text,text,text)',
      'lot_product(uuid)',
+     'lot_execution_route(uuid)',
+     'lot_execution_previous(uuid,uuid)',
      'mag_invoeren_namens(uuid,uuid,uuid)',
      'meld_iets(uuid,uuid,uuid,uuid,text,text,text)',
      'nieuwe_specificatie(uuid,uuid,uuid)',
@@ -173,6 +187,8 @@ BEGIN
      'quality_decision_confirmed(uuid,bigint,text,uuid,text,text,text,text)',
      'rework_cancel_confirmed(uuid,bigint,uuid,text,text)',
      'rework_order_confirmed(uuid,bigint,text,text,text,uuid,text)',
+     'rework_application_choices(text)',
+     'occurrence_rework_order_confirmed(text,text,uuid,uuid,uuid,text,uuid,text)',
      'rooster_op(date)',
      'route(uuid)',
      'route_eerste(uuid,text)',
@@ -201,6 +217,22 @@ BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'batchgui_app') THEN
     GRANT mes_app TO batchgui_app;
   END IF;
+END $$;
+
+-- Startblokkades en uitwijk naar papier (#157): alleen aanvullen via de functies, nooit direct.
+DO $$
+DECLARE t text; login text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['start_block_report','paper_fallback'] LOOP
+    IF to_regclass('fabriek.' || t) IS NOT NULL THEN
+      EXECUTE format('REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON fabriek.%I FROM PUBLIC', t);
+      FOREACH login IN ARRAY ARRAY['mes_app','batchgui_app'] LOOP
+        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = login) THEN
+          EXECUTE format('REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON fabriek.%I FROM %I', t, login);
+        END IF;
+      END LOOP;
+    END IF;
+  END LOOP;
 END $$;
 
 -- Autorisaties en kwalificaties: geen directe wijzigingen door de applicatie.
@@ -1139,6 +1171,23 @@ BEGIN
      fabriek.batch_route_vorige(uuid,uuid),fabriek.batch_route_eerste(uuid) TO mes_app;
    GRANT EXECUTE ON FUNCTION fabriek.work_request_lot_candidates(),fabriek.work_request_form_lot(uuid,uuid,text,text,text,uuid,uuid,uuid),
      fabriek.lot_control_recipe_read(text) TO mes_app;
+ END IF;
+END $$;
+
+-- 0187: persoonlijke receptduplicatie en herkomst, zonder rechtstreekse tabelrechten.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=187) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.recipe_duplicate(uuid,integer,text,integer,text,text),
+     fabriek.recipe_duplication_source(uuid) TO mes_app;
+ END IF;
+END $$;
+
+-- 0198: uitsluitend de persoonlijke toepassingsgebonden startinterface.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=198) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.execution_occurrence_start(text,uuid,uuid,uuid,uuid,uuid,uuid) TO mes_app;
  END IF;
 END $$;
 

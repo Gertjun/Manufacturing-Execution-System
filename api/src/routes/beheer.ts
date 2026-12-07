@@ -32,6 +32,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
           verplicht: Type.Optional(Type.Boolean()),
           decimalen: Type.Optional(NulGeheel({ minimum: 0, maximum: 6, description: "Aantal decimalen bij het tonen; leeg = automatisch" })),
     gemeten_door: Type.Optional(Type.Union([Type.Literal("productie"), Type.Literal("kwaliteit")], { description: "Wie meet: de operator of Kwaliteit (sinds 0.37.0, #64)" })),
+    measurement_purpose: Type.Optional(Type.Union([Type.Literal("process"), Type.Literal("product")], { description: "Doel van de meting: process = proces sturen (procesregelkaart), product = product beoordelen (productregelkaart). W46-12-A" })),
         }),
         response: { 201: Veld },
       },
@@ -55,6 +56,8 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
           [stap.id, code, b.naam, b.soort, b.eenheid ?? null, b.grens_min ?? null, b.grens_max ?? null, b.tolerantie ?? null,
             b.tolerantie_soort ?? null, m[0].volg, b.verplicht ?? null, b.decimalen ?? null, b.gemeten_door ?? null],
         );
+        // Zonder keuze volgt het doel de regel in de database (0245); een gekozen doel geldt direct.
+        if (b.measurement_purpose) await tx.query("UPDATE veld SET measurement_purpose = $2 WHERE code = $1", [code, b.measurement_purpose]);
         return code;
       });
       const [veld] = await lees(app.db, "SELECT * FROM veld WHERE code = $1", [code]);
@@ -83,6 +86,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
             op_certificaat: Type.Optional(Type.Boolean()),
             decimalen: Type.Optional(NulGeheel({ minimum: 0, maximum: 6, description: "Aantal decimalen bij het tonen; leeg = automatisch" })),
     gemeten_door: Type.Optional(Type.Union([Type.Literal("productie"), Type.Literal("kwaliteit")], { description: "Wie meet: de operator of Kwaliteit (sinds 0.37.0, #64)" })),
+    measurement_purpose: Type.Optional(Type.Union([Type.Literal("process"), Type.Literal("product")], { description: "Doel van de meting: process = proces sturen (procesregelkaart), product = product beoordelen (productregelkaart). W46-12-A" })),
           },
           { additionalProperties: false, minProperties: 1 },
         ),
@@ -91,7 +95,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
     },
     async (req) => {
       const kolommen = Object.keys(req.body);
-      const toegestaan = ["naam", "eenheid", "grens_min", "grens_max", "tolerantie", "tolerantie_soort", "verplicht", "actief", "op_certificaat", "decimalen", "gemeten_door"];
+      const toegestaan = ["naam", "eenheid", "grens_min", "grens_max", "tolerantie", "tolerantie_soort", "verplicht", "actief", "op_certificaat", "decimalen", "gemeten_door", "measurement_purpose"];
       if (kolommen.length === 0) throw new ApiFout(400, "Niets te wijzigen");
       if (kolommen.some((k) => !toegestaan.includes(k))) throw new ApiFout(400, "Onbekend veld in wijziging");
       const waarden = kolommen.map((k) => (req.body as Record<string, unknown>)[k]);
@@ -184,6 +188,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
     actief: Type.Boolean(),
     decimalen: Type.Optional(NulGeheel({ minimum: 0, maximum: 6, description: "Aantal decimalen bij het tonen; leeg = automatisch" })),
     gemeten_door: Type.Optional(Type.Union([Type.Null(), Type.String()], { description: "Productie of Kwaliteit (sinds 0.37.0); leeg of zonder kolom = zoals het is" })),
+    measurement_purpose: Type.Optional(Type.Union([Type.Null(), Type.String()], { description: "Doel van de meting uit de kolom Doel: Proces of Product (W46-12-A); leeg of zonder kolom = zoals het is" })),
   }, { additionalProperties: false });
   const ImportUitkomst = Type.Object({
     regel: Type.Integer(), stapcode: Type.String(), code: Type.Union([Type.Null(), Type.String()]), naam: Type.String(),
@@ -208,9 +213,9 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
   const KOLOMMEN: [string, string][] = [
     ["naam", "naam"], ["eenheid", "eenheid"], ["verplicht", "verplicht"], ["tolerantie", "tolerantie"], ["tolerantie_soort", "tolerantie in"],
     ["grens_min", "ondergrens"], ["grens_max", "bovengrens"], ["decimalen", "decimalen"], ["op_certificaat", "op certificaat"], ["actief", "actief"],
-    ["gemeten_door", "gemeten door"],
+    ["gemeten_door", "gemeten door"], ["measurement_purpose", "doel"],
   ];
-  const toonWaarde = (w: unknown) => (w === null || w === undefined || w === "" ? "leeg" : typeof w === "boolean" ? (w ? "ja" : "nee") : String(w).replace(".", ","));
+  const toonWaarde = (w: unknown) => (w === null || w === undefined || w === "" ? "leeg" : typeof w === "boolean" ? (w ? "ja" : "nee") : w === "process" ? "proces" : String(w).replace(".", ","));
 
   app.post(
     "/velden/import",
@@ -253,6 +258,9 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
             if (!r.naam.trim()) throw new ApiFout(422, "Naam ontbreekt");
             const door = r.gemeten_door?.trim().toLowerCase() || undefined;
             if (door !== undefined && !["productie", "kwaliteit"].includes(door)) throw new ApiFout(422, `Gemeten door "${r.gemeten_door}" is onbekend (Productie of Kwaliteit)`);
+            const purposeText = r.measurement_purpose?.trim().toLowerCase() || undefined;
+            const purpose = purposeText === undefined ? undefined : purposeText === "proces" ? "process" : purposeText === "product" ? "product" : null;
+            if (purpose === null) throw new ApiFout(422, `Doel "${r.measurement_purpose}" is onbekend (Proces of Product)`);
             const { rows: st } = await tx.query("SELECT id, volgorde FROM processtap WHERE code = $1 FOR UPDATE", [r.stapcode.trim().toUpperCase()]);
             if (!st[0]) throw new ApiFout(422, `Onbekende stap "${r.stapcode}"`);
             const nieuw = {
@@ -262,6 +270,8 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
               decimalen: r.decimalen,
               // Zonder kolom Gemeten door (sjabloon van vóór 0.37.0) blijft het zoals het is.
               gemeten_door: door,
+              // Zonder kolom Doel (sjabloon van vóór W46-12-A) blijft het zoals het is.
+              measurement_purpose: purpose,
             };
             if (rij.code) {
               if (gezien.has(rij.code)) throw new ApiFout(422, `${rij.code} staat twee keer in het bestand`);
@@ -274,6 +284,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
               const anders = KOLOMMEN.filter(([k]) => {
                 if (k === "decimalen" && nieuw.decimalen === undefined) return false;
                 if (k === "gemeten_door" && nieuw.gemeten_door === undefined) return false;
+                if (k === "measurement_purpose" && nieuw.measurement_purpose === undefined) return false;
                 const a = (v[0] as Record<string, unknown>)[k], b = (nieuw as Record<string, unknown>)[k];
                 return typeof a === "number" || typeof b === "number" ? (a === null ? null : Number(a)) !== (b === null ? null : Number(b)) : (a ?? null) !== (b ?? null);
               });
@@ -294,6 +305,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
                  VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,coalesce($15,'productie'))`,
                 [st[0].id, rij.code, nieuw.naam, soort, nieuw.eenheid, nieuw.grens_min, nieuw.grens_max, nieuw.tolerantie, nieuw.tolerantie_soort,
                   m[0].volg, nieuw.verplicht, nieuw.op_certificaat, nieuw.actief, nieuw.decimalen ?? null, nieuw.gemeten_door ?? null]);
+              if (nieuw.measurement_purpose) await tx.query("UPDATE veld SET measurement_purpose = $2 WHERE code = $1", [rij.code, nieuw.measurement_purpose]);
             }
             await tx.query("RELEASE SAVEPOINT rij");
           } catch (e) {

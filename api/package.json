@@ -9,7 +9,8 @@
     "build": "tsc",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test test/*.test.ts",
-    "openapi": "tsx src/openapi.ts"
+    "openapi": "tsx src/openapi.ts",
+    "test:authorization": "tsx --test test/authorization.test.ts"
   },
   "license": "UNLICENSED",
   "dependencies": {

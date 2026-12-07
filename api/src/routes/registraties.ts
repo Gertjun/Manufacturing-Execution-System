@@ -11,12 +11,18 @@ const intussenGewijzigd = () => new ApiFout(409, "Dit is intussen door iemand an
 const Id = Type.Object({ id: Type.String({ format: "uuid" }) });
 
 type Getal = number | null;
-interface ControlRecipeProjectie { code: string; revision: number; baseline: string; current_revision: number;
+interface RecipeMaterial { code: string; element_code: string; material_code: string; material_name: string; material_revision: number;
+  direction: "input" | "output"; scaling: string; quantity: Getal; unit: string; raw_material_id: string | null; raw_material_code: string | null }
+interface ControlRecipeProjectie { occurrence?: { element_code: string; element_name: string; repeat_no?: number | null; repeat_count?: number | null } | null; code: string; revision: number; baseline: string; current_revision: number;
+  occurrence_identity?: { revision_id: string; snapshot_id: string; occurrence_id: string } | null;
   fields: { veld_code: string; parameter_code: string; target_value: Getal; operating_lower: Getal; operating_upper: Getal; process_lower: Getal;
     process_upper: Getal; specification_lower: Getal; specification_upper: Getal; statistical_lower: Getal; statistical_upper: Getal }[];
   instructions?: { code: string; element_code: string; phase: boolean; text: string; confirmation_required: boolean;
     confirmed_at: string | null; confirmed_by_name: string | null }[];
-  equipment?: { requirement_code: string; equipment_code: string; status: string }[]; held?: boolean }
+  equipment?: { requirement_code: string; equipment_code: string; status: string }[]; held?: boolean;
+  equipment_options?: { requirement_code: string; element_code: string; description: string; required_count: number;
+    chosen: { equipment_code: string; equipment_name: string }[];
+    candidates: { equipment_code: string; equipment_name: string; problem: string | null }[] }[] }
 
 export async function registratieDetail(db: Db, id: string) {
   const [reg] = await lees(db, `${REGISTRATIE_SQL} WHERE r.id = $1`, [id]);
@@ -41,7 +47,29 @@ export async function registratieDetail(db: Db, id: string) {
       ORDER BY v.volgnummer`,
     [id],
   );
-  const grondstoffen = await lees(
+  // D149: bevat het recept materialen, dan bepaalt de receptfase welke grondstoffen horen (met de receptmaat);
+  // anders de stapkoppeling van Beheer. Oudere invoerschermen negeren het extra veld recept (D18).
+  const [mat] = await lees<{ data: { governed: boolean; materials: RecipeMaterial[] } }>(db,
+    "SELECT control_recipe_registration_materials($1) AS data", [id]);
+  const recept = mat?.data?.governed ? mat.data.materials : null;
+  const grondstoffen = recept ? await lees(
+    db,
+    `WITH m AS (SELECT x FROM jsonb_array_elements($2::jsonb) x WHERE x->>'direction' = 'input' AND x->>'raw_material_id' IS NOT NULL)
+     SELECT g.code, g.naam, g.eenheid, m.x IS NOT NULL AS verplicht,
+            CASE WHEN m.x IS NULL THEN NULL ELSE json_build_object(
+              'materiaal', m.x->>'material_code', 'naam', m.x->>'material_name', 'revisie', (m.x->>'material_revision')::int,
+              'hoeveelheid', (m.x->>'quantity')::float8, 'eenheid', m.x->>'unit') END AS recept,
+            CASE WHEN u.id IS NULL THEN NULL ELSE json_build_object(
+              'id', u.id, 'partij', u.partij, 'hoeveelheid', u.hoeveelheid,
+              'gecorrigeerd', u.vervangt_id IS NOT NULL, 'ingevoerd_op', u.ingevoerd_op) END AS gebruik
+       FROM stapregistratie r
+       JOIN grondstof g ON true
+       LEFT JOIN m ON (m.x->>'raw_material_id')::uuid = g.id
+       LEFT JOIN grondstof_gebruik_actueel u ON u.stapregistratie_id = r.id AND u.grondstof_id = g.id
+      WHERE r.id = $1 AND (m.x IS NOT NULL OR u.id IS NOT NULL)
+      ORDER BY g.code`,
+    [id, JSON.stringify(recept)],
+  ) : await lees(
     db,
     `SELECT g.code, g.naam, g.eenheid, coalesce(x.verplicht AND x.actief, false) AS verplicht,
             CASE WHEN u.id IS NULL THEN NULL ELSE json_build_object(
@@ -83,10 +111,21 @@ export async function registratieDetail(db: Db, id: string) {
     }
   }
   const control_recipe = projectie ? { code: projectie.code, revisie: projectie.revision, baseline: projectie.baseline, actuele_revisie: projectie.current_revision,
+    // D151: bij een herhaalde lotstap ook het hoeveelste voorkomen; anders zoals voorheen.
+    receptfase: projectie.occurrence ? { element_code: projectie.occurrence.element_code, element_name: projectie.occurrence.element_name,
+      ...((projectie.occurrence.repeat_count ?? 1) > 1 ? { herhaling: { nummer: projectie.occurrence.repeat_no!, aantal: projectie.occurrence.repeat_count! } } : {}) } : null,
+    occurrence_identity: projectie.occurrence_identity ?? null,
     instructies: (projectie.instructions ?? []).map(i => ({ code: i.code, element: i.element_code, receptfase: i.phase, tekst: i.text,
       bevestigen: i.confirmation_required, bevestigd_op: i.confirmed_at, bevestigd_door: i.confirmed_by_name })),
     middelen: (projectie.equipment ?? []).map(e => ({ eis: e.requirement_code, middel: e.equipment_code, status: e.status })),
-    vastgehouden: projectie.held ?? false } : null;
+    // D151: in een lotstap kiest de operator de middelen; alleen aanwezig als de lotfase middelen vraagt.
+    ...(projectie.equipment_options?.length ? { middelkeuze: projectie.equipment_options.map(q => ({ eis: q.requirement_code,
+      omschrijving: q.description, aantal: q.required_count, gekozen: q.chosen.map(c => c.equipment_code),
+      kandidaten: q.candidates.map(c => ({ middel: c.equipment_code, naam: c.equipment_name, reden: c.problem })) })) } : {}),
+    vastgehouden: projectie.held ?? false,
+    // Alleen als het recept materialen bevat; zonder materialen blijft het antwoord zoals voorheen.
+    ...(recept ? { materialen: recept.map(m => ({ code: m.code, materiaal: m.material_code, naam: m.material_name, revisie: m.material_revision,
+      richting: m.direction, hoeveelheid: m.quantity, eenheid: m.unit, grondstof: m.raw_material_code })) } : {}) } : null;
   return { ...reg, velden, grondstoffen, keuring: keuring ?? null, conflicten, control_recipe };
 }
 
@@ -139,13 +178,18 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
           stapcode: StapCode,
           batchnummer: Type.Optional(BatchNummer),
           lotnummer: Type.Optional(LotNummer),
+          control_recipe_revisie_id: Type.Optional(Type.String({ format: "uuid" })),
+          control_recipe_stap_id: Type.Optional(Type.String({ format: "uuid" })),
         }),
         response: { 200: RegistratieDetail, 201: RegistratieDetail },
       },
     },
     async (req, reply) => {
       const { pcId, operatorId } = await invoerContext(app.db, req);
-      const { id, stapcode, batchnummer, lotnummer } = req.body;
+      const { id, stapcode, batchnummer, lotnummer, control_recipe_revisie_id, control_recipe_stap_id } = req.body;
+      const expliciet = control_recipe_revisie_id !== undefined || control_recipe_stap_id !== undefined;
+      if (expliciet && (!id || !batchnummer || lotnummer || !control_recipe_revisie_id || !control_recipe_stap_id))
+        throw new ApiFout(400, "Een recepttoepassing vereist batch, registratie-ID, revisie-ID en stap-ID");
       if (!batchnummer === !lotnummer) throw new ApiFout(400, "Geef een batchnummer óf een lotnummer");
       let opnieuw = false;
       const nieuwId = await invoerTransactie(app.db, req, async (tx) => {
@@ -173,9 +217,18 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
           if (existing) {
             if (existing.code !== stapcode || existing.batch_id !== batchId || existing.lot_id !== lotId) throw new ApiFout(409,"Dit id hoort bij een andere registratie");
             await registrationPermission(tx, req.user.sub, id, permission);
+            if (batchId) {
+              await tx.query("SELECT execution_occurrence_start($1,$2,$3,$4,$5,$6,$7)",
+                [stapcode,batchId,control_recipe_revisie_id ?? null,control_recipe_stap_id ?? null,pcId,operatorId,id]);
+            }
             opnieuw = true;
             return id;
           }
+        }
+        if (expliciet) {
+          const { rows } = await tx.query("SELECT execution_occurrence_start($1,$2,$3,$4,$5,$6,$7) AS id",
+            [stapcode,batchId,control_recipe_revisie_id,control_recipe_stap_id,pcId,operatorId,id]);
+          return rows[0].id as string;
         }
         const { rows } = await tx.query("SELECT execution_step_start($1, $2, $3, $4, $5, $6) AS id", [
           stapcode,
@@ -330,6 +383,34 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
         await registrationPermission(tx, req.user.sub, req.params.id, "execution.record");
         await tx.query("SELECT control_recipe_instruction_confirm($1,$2,$3,$4,$5,$6,$7)",
           [req.body.id, req.params.id, req.body.code, req.body.tekst, apparaatMoment(req), operatorId, pcId]);
+      });
+      return (await registratieDetail(app.db, req.params.id)) as never;
+    },
+  );
+
+  // D151: middel kiezen voor een lotstap. Mag in de offline wachtrij; de server toetst opnieuw (soort, gebied,
+  // capaciteit, geblokkeerd, bezet). Hetzelfde id geeft de vastgelegde keuze terug.
+  app.post(
+    "/:id/middelen",
+    {
+      preHandler: personalSession,
+      schema: {
+        tags: ["registraties"],
+        params: Id,
+        body: Type.Object({
+          id: Type.String({ format: "uuid" }),
+          eis: Type.String({ minLength: 1, maxLength: 100 }),
+          middel: Type.String({ minLength: 1, maxLength: 100 }),
+        }, { additionalProperties: false }),
+        response: { 200: RegistratieDetail },
+      },
+    },
+    async (req) => {
+      const { pcId, operatorId } = await invoerContext(app.db, req);
+      await invoerTransactie(app.db, req, async (tx) => {
+        await registrationPermission(tx, req.user.sub, req.params.id, "execution.record");
+        await tx.query("SELECT lot_contract_equipment_select($1,$2,$3,$4,$5,$6,$7)",
+          [req.body.id, req.params.id, req.body.eis, req.body.middel, apparaatMoment(req), operatorId, pcId]);
       });
       return (await registratieDetail(app.db, req.params.id)) as never;
     },

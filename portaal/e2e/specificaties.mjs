@@ -116,9 +116,13 @@ try {
   await rij.getByRole("button", { name: "Keuring starten" }).waitFor();
   check("Batch staat klaar voor TK1 in de werkvoorraad",await rij.getByRole("button", { name: "Keuring starten" }).isVisible());
   await rij.getByRole("button", { name: "Keuring starten" }).click();
-  // Zodra de start bij de server is, ververst het scherm: afgerond en de keuring staat open.
-  await page.getByText("Wacht op Kwaliteit").first().waitFor({ timeout: 15000 });
-  check("Na de start: keuring open, grens uit versie 1 zichtbaar", (await page.locator("body").innerText()).includes("Maximaal 4"));
+  // Zodra de start bij de server is, opent de registratie van deze keuring. Niet wachten op de tekst
+  // "Wacht op Kwaliteit": in de testdata wacht al een andere batch, dus die tekst staat er al vóór de start.
+  await page.waitForURL((u) => u.hash.startsWith("#/reg/"), { timeout: 15000 });
+  await page.getByText(nr).first().waitFor();
+  // De grenzen komen met de velden mee; geef het scherm even de tijd.
+  const grens = await page.getByText("Maximaal 4").first().waitFor({ timeout: 10000 }).then(() => true, () => false);
+  check("Na de start: keuring open, grens uit versie 1 zichtbaar", grens);
   const velden = stap === "TK1" ? [["TK1.1", "3,9"], ["TK1.2", "260"]] : [["TK2.1", "620"]];
   for (const [code, w] of velden) await page.locator(`[id="g-${code}"]`).fill(w);
   await page.getByRole("button", { name: "Opslaan" }).click();

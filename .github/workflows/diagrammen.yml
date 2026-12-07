@@ -2,7 +2,7 @@ name: Diagramcontrole
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, feature/windows-acceptance-4-6]
     types: [labeled]
   workflow_dispatch:
 
@@ -19,11 +19,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
       - name: Geteste commit en roadmap-SVG vastleggen
         env:
           HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           test "$(git rev-parse HEAD)" = "$HEAD"
+          if [ -n "$BASE" ]; then git merge-base --is-ancestor "$BASE" HEAD; fi
           python3 tools/roadmap_diagram.py --check
       - name: Node.js 22 instellen
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6

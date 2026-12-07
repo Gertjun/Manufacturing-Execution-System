@@ -67,6 +67,8 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
     },
     async (req, reply) => {
       const b = req.body;
+      if (Object.hasOwn(b, "control_recipe_revisie_id") || Object.hasOwn(b, "control_recipe_stap_id"))
+        throw new ApiFout(400, "Een expliciete recepttoepassing wordt bij papieren nalevering nog niet ondersteund");
       const [stap] = await lees<{ is_lot_stap: boolean }>(app.db, "SELECT is_lot_stap FROM processtap WHERE code = $1", [b.stapcode]);
       if (stap?.is_lot_stap && !b.batches) throw new ApiFout(400, "Geef de 4 batchnummers van het lot");
       const id = await invoerTransactie(app.db, req, async (tx) => {

@@ -109,7 +109,7 @@ export function controleerOfflineActie(actie: NieuweActie, context?: Context): v
     product = reg.product;
     if (actie.pad === "/lots") vereisten.push("execution.lot.create");
     else if (actie.pad === "/registraties" && context?.startRecht) vereisten.push(context.startRecht);
-    else if (actie.pad.endsWith("/grondstoffen") || actie.pad.endsWith("/instructies")) vereisten.push("execution.record");
+    else if (actie.pad.endsWith("/grondstoffen") || actie.pad.endsWith("/instructies") || actie.pad.endsWith("/middelen")) vereisten.push("execution.record");
     else if (actie.pad.endsWith("/afronden")) vereisten.push("execution.complete");
     else if (actie.pad.endsWith("/waarden")) {
       const waarden = (actie.body as { waarden?: { veldcode: string }[] } | undefined)?.waarden;
@@ -207,6 +207,28 @@ export async function verwerk(): Promise<void> {
         await tel();
         continue;
       }
+      // A refused start must not release dependent measurements or completion to the server.
+      const blockedStart = alle.find(a => a.registratieId && a.registratieId === volgende.registratieId &&
+        a.pad === "/registraties" && a.status !== "wacht" &&
+        (a.volgnr ?? 0) < (volgende.volgnr ?? 0) &&
+        a.userId === volgende.userId && a.operatorId === volgende.operatorId);
+      if (blockedStart) {
+        await opslag.zet("wachtrij", { ...volgende, status: "beoordeling",
+          fout: "Startregistratie niet bevestigd; afhankelijke invoer bewaard voor gecontroleerde beoordeling" });
+        await tel();
+        continue;
+      }
+      const startBody = volgende.pad === "/registraties"
+        ? volgende.body as { control_recipe_revisie_id?: unknown; control_recipe_stap_id?: unknown } | undefined
+        : undefined;
+      const explicitStart = startBody?.control_recipe_revisie_id !== undefined || startBody?.control_recipe_stap_id !== undefined;
+      if (explicitStart && (typeof startBody?.control_recipe_revisie_id !== "string" || !startBody.control_recipe_revisie_id ||
+          typeof startBody.control_recipe_stap_id !== "string" || !startBody.control_recipe_stap_id)) {
+        await opslag.zet("wachtrij", { ...volgende, status: "beoordeling",
+          fout: "Recepttoepassing ontbreekt of is onvolledig; startverzoek bewaard voor gecontroleerde beoordeling" });
+        await tel();
+        continue;
+      }
       try {
         const token = sessie.token;
         if (!token || sessie.inhoud()?.sub !== identiteit.sub) break;
@@ -225,7 +247,7 @@ export async function verwerk(): Promise<void> {
         }
         // De server weigert: bewaren met de melding, zodat iemand ernaar kan kijken.
         meld({ verbonden: true });
-        await opslag.zet("wachtrij", { ...volgende, status: "fout", fout: (e as Error).message });
+        await opslag.zet("wachtrij", { ...volgende, status: explicitStart ? "beoordeling" : "fout", fout: (e as Error).message });
       }
       await tel();
     }

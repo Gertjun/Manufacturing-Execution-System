@@ -15048,6 +15048,10 @@
                           "afgerond_op"
                         ],
                         "properties": {
+                          "registration_id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
                           "batch_of_lot": {
                             "type": "string"
                           },
@@ -15305,6 +15309,14 @@
                     "type": "string",
                     "pattern": "^L-[0-9]{4}-[0-9]{4}$",
                     "example": "L-2026-0042"
+                  },
+                  "control_recipe_revisie_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "control_recipe_stap_id": {
+                    "type": "string",
+                    "format": "uuid"
                   }
                 }
               }
@@ -15844,6 +15856,46 @@
                             },
                             "actuele_revisie": {
                               "type": "integer"
+                            },
+                            "receptfase": {
+                              "type": "object",
+                              "required": [
+                                "element_code",
+                                "element_name"
+                              ],
+                              "properties": {
+                                "element_code": {
+                                  "type": "string"
+                                },
+                                "element_name": {
+                                  "type": "string"
+                                }
+                              },
+                              "nullable": true
+                            },
+                            "occurrence_identity": {
+                              "description": "Vastgelegde batchtoepassing bij deze registratie",
+                              "type": "object",
+                              "required": [
+                                "revision_id",
+                                "snapshot_id",
+                                "occurrence_id"
+                              ],
+                              "properties": {
+                                "revision_id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "snapshot_id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "occurrence_id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                }
+                              },
+                              "nullable": true
                             },
                             "instructies": {
                               "type": "array",
@@ -16455,6 +16507,46 @@
                             },
                             "actuele_revisie": {
                               "type": "integer"
+                            },
+                            "receptfase": {
+                              "type": "object",
+                              "required": [
+                                "element_code",
+                                "element_name"
+                              ],
+                              "properties": {
+                                "element_code": {
+                                  "type": "string"
+                                },
+                                "element_name": {
+                                  "type": "string"
+                                }
+                              },
+                              "nullable": true
+                            },
+                            "occurrence_identity": {
+                              "description": "Vastgelegde batchtoepassing bij deze registratie",
+                              "type": "object",
+                              "required": [
+                                "revision_id",
+                                "snapshot_id",
+                                "occurrence_id"
+                              ],
+                              "properties": {
+                                "revision_id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "snapshot_id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "occurrence_id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                }
+                              },
+                              "nullable": true
                             },
                             "instructies": {
                               "type": "array",
@@ -17277,6 +17369,46 @@
                             "actuele_revisie": {
                               "type": "integer"
                             },
+                            "receptfase": {
+                              "type": "object",
+                              "required": [
+                                "element_code",
+                                "element_name"
+                              ],
+                              "properties": {
+                                "element_code": {
+                                  "type": "string"
+                                },
+                                "element_name": {
+                                  "type": "string"
+                                }
+                              },
+                              "nullable": true
+                            },
+                            "occurrence_identity": {
+                              "description": "Vastgelegde batchtoepassing bij deze registratie",
+                              "type": "object",
+                              "required": [
+                                "revision_id",
+                                "snapshot_id",
+                                "occurrence_id"
+                              ],
+                              "properties": {
+                                "revision_id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "snapshot_id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "occurrence_id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                }
+                              },
+                              "nullable": true
+                            },
                             "instructies": {
                               "type": "array",
                               "items": {
@@ -17951,6 +18083,46 @@
                             "actuele_revisie": {
                               "type": "integer"
                             },
+                            "receptfase": {
+                              "type": "object",
+                              "required": [
+                                "element_code",
+                                "element_name"
+                              ],
+                              "properties": {
+                                "element_code": {
+                                  "type": "string"
+                                },
+                                "element_name": {
+                                  "type": "string"
+                                }
+                              },
+                              "nullable": true
+                            },
+                            "occurrence_identity": {
+                              "description": "Vastgelegde batchtoepassing bij deze registratie",
+                              "type": "object",
+                              "required": [
+                                "revision_id",
+                                "snapshot_id",
+                                "occurrence_id"
+                              ],
+                              "properties": {
+                                "revision_id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "snapshot_id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "occurrence_id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                }
+                              },
+                              "nullable": true
+                            },
                             "instructies": {
                               "type": "array",
                               "items": {
@@ -18581,6 +18753,46 @@
                             },
                             "actuele_revisie": {
                               "type": "integer"
+                            },
+                            "receptfase": {
+                              "type": "object",
+                              "required": [
+                                "element_code",
+                                "element_name"
+                              ],
+                              "properties": {
+                                "element_code": {
+                                  "type": "string"
+                                },
+                                "element_name": {
+                                  "type": "string"
+                                }
+                              },
+                              "nullable": true
+                            },
+                            "occurrence_identity": {
+                              "description": "Vastgelegde batchtoepassing bij deze registratie",
+                              "type": "object",
+                              "required": [
+                                "revision_id",
+                                "snapshot_id",
+                                "occurrence_id"
+                              ],
+                              "properties": {
+                                "revision_id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "snapshot_id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "occurrence_id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                }
+                              },
+                              "nullable": true
                             },
                             "instructies": {
                               "type": "array",
@@ -19244,6 +19456,46 @@
                             },
                             "actuele_revisie": {
                               "type": "integer"
+                            },
+                            "receptfase": {
+                              "type": "object",
+                              "required": [
+                                "element_code",
+                                "element_name"
+                              ],
+                              "properties": {
+                                "element_code": {
+                                  "type": "string"
+                                },
+                                "element_name": {
+                                  "type": "string"
+                                }
+                              },
+                              "nullable": true
+                            },
+                            "occurrence_identity": {
+                              "description": "Vastgelegde batchtoepassing bij deze registratie",
+                              "type": "object",
+                              "required": [
+                                "revision_id",
+                                "snapshot_id",
+                                "occurrence_id"
+                              ],
+                              "properties": {
+                                "revision_id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "snapshot_id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "occurrence_id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                }
+                              },
+                              "nullable": true
                             },
                             "instructies": {
                               "type": "array",
@@ -19923,6 +20175,46 @@
                             "actuele_revisie": {
                               "type": "integer"
                             },
+                            "receptfase": {
+                              "type": "object",
+                              "required": [
+                                "element_code",
+                                "element_name"
+                              ],
+                              "properties": {
+                                "element_code": {
+                                  "type": "string"
+                                },
+                                "element_name": {
+                                  "type": "string"
+                                }
+                              },
+                              "nullable": true
+                            },
+                            "occurrence_identity": {
+                              "description": "Vastgelegde batchtoepassing bij deze registratie",
+                              "type": "object",
+                              "required": [
+                                "revision_id",
+                                "snapshot_id",
+                                "occurrence_id"
+                              ],
+                              "properties": {
+                                "revision_id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "snapshot_id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "occurrence_id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                }
+                              },
+                              "nullable": true
+                            },
                             "instructies": {
                               "type": "array",
                               "items": {
@@ -20597,6 +20889,46 @@
                             "actuele_revisie": {
                               "type": "integer"
                             },
+                            "receptfase": {
+                              "type": "object",
+                              "required": [
+                                "element_code",
+                                "element_name"
+                              ],
+                              "properties": {
+                                "element_code": {
+                                  "type": "string"
+                                },
+                                "element_name": {
+                                  "type": "string"
+                                }
+                              },
+                              "nullable": true
+                            },
+                            "occurrence_identity": {
+                              "description": "Vastgelegde batchtoepassing bij deze registratie",
+                              "type": "object",
+                              "required": [
+                                "revision_id",
+                                "snapshot_id",
+                                "occurrence_id"
+                              ],
+                              "properties": {
+                                "revision_id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "snapshot_id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "occurrence_id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                }
+                              },
+                              "nullable": true
+                            },
                             "instructies": {
                               "type": "array",
                               "items": {
@@ -21267,6 +21599,46 @@
                             },
                             "actuele_revisie": {
                               "type": "integer"
+                            },
+                            "receptfase": {
+                              "type": "object",
+                              "required": [
+                                "element_code",
+                                "element_name"
+                              ],
+                              "properties": {
+                                "element_code": {
+                                  "type": "string"
+                                },
+                                "element_name": {
+                                  "type": "string"
+                                }
+                              },
+                              "nullable": true
+                            },
+                            "occurrence_identity": {
+                              "description": "Vastgelegde batchtoepassing bij deze registratie",
+                              "type": "object",
+                              "required": [
+                                "revision_id",
+                                "snapshot_id",
+                                "occurrence_id"
+                              ],
+                              "properties": {
+                                "revision_id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "snapshot_id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "occurrence_id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                }
+                              },
+                              "nullable": true
                             },
                             "instructies": {
                               "type": "array",
@@ -21981,6 +22353,46 @@
                                 "actuele_revisie": {
                                   "type": "integer"
                                 },
+                                "receptfase": {
+                                  "type": "object",
+                                  "required": [
+                                    "element_code",
+                                    "element_name"
+                                  ],
+                                  "properties": {
+                                    "element_code": {
+                                      "type": "string"
+                                    },
+                                    "element_name": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "nullable": true
+                                },
+                                "occurrence_identity": {
+                                  "description": "Vastgelegde batchtoepassing bij deze registratie",
+                                  "type": "object",
+                                  "required": [
+                                    "revision_id",
+                                    "snapshot_id",
+                                    "occurrence_id"
+                                  ],
+                                  "properties": {
+                                    "revision_id": {
+                                      "type": "string",
+                                      "format": "uuid"
+                                    },
+                                    "snapshot_id": {
+                                      "type": "string",
+                                      "format": "uuid"
+                                    },
+                                    "occurrence_id": {
+                                      "type": "string",
+                                      "format": "uuid"
+                                    }
+                                  },
+                                  "nullable": true
+                                },
                                 "instructies": {
                                   "type": "array",
                                   "items": {
@@ -22685,6 +23097,46 @@
                                 "actuele_revisie": {
                                   "type": "integer"
                                 },
+                                "receptfase": {
+                                  "type": "object",
+                                  "required": [
+                                    "element_code",
+                                    "element_name"
+                                  ],
+                                  "properties": {
+                                    "element_code": {
+                                      "type": "string"
+                                    },
+                                    "element_name": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "nullable": true
+                                },
+                                "occurrence_identity": {
+                                  "description": "Vastgelegde batchtoepassing bij deze registratie",
+                                  "type": "object",
+                                  "required": [
+                                    "revision_id",
+                                    "snapshot_id",
+                                    "occurrence_id"
+                                  ],
+                                  "properties": {
+                                    "revision_id": {
+                                      "type": "string",
+                                      "format": "uuid"
+                                    },
+                                    "snapshot_id": {
+                                      "type": "string",
+                                      "format": "uuid"
+                                    },
+                                    "occurrence_id": {
+                                      "type": "string",
+                                      "format": "uuid"
+                                    }
+                                  },
+                                  "nullable": true
+                                },
                                 "instructies": {
                                   "type": "array",
                                   "items": {
@@ -23331,6 +23783,46 @@
                                 },
                                 "actuele_revisie": {
                                   "type": "integer"
+                                },
+                                "receptfase": {
+                                  "type": "object",
+                                  "required": [
+                                    "element_code",
+                                    "element_name"
+                                  ],
+                                  "properties": {
+                                    "element_code": {
+                                      "type": "string"
+                                    },
+                                    "element_name": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "nullable": true
+                                },
+                                "occurrence_identity": {
+                                  "description": "Vastgelegde batchtoepassing bij deze registratie",
+                                  "type": "object",
+                                  "required": [
+                                    "revision_id",
+                                    "snapshot_id",
+                                    "occurrence_id"
+                                  ],
+                                  "properties": {
+                                    "revision_id": {
+                                      "type": "string",
+                                      "format": "uuid"
+                                    },
+                                    "snapshot_id": {
+                                      "type": "string",
+                                      "format": "uuid"
+                                    },
+                                    "occurrence_id": {
+                                      "type": "string",
+                                      "format": "uuid"
+                                    }
+                                  },
+                                  "nullable": true
                                 },
                                 "instructies": {
                                   "type": "array",
@@ -24278,6 +24770,46 @@
                             "actuele_revisie": {
                               "type": "integer"
                             },
+                            "receptfase": {
+                              "type": "object",
+                              "required": [
+                                "element_code",
+                                "element_name"
+                              ],
+                              "properties": {
+                                "element_code": {
+                                  "type": "string"
+                                },
+                                "element_name": {
+                                  "type": "string"
+                                }
+                              },
+                              "nullable": true
+                            },
+                            "occurrence_identity": {
+                              "description": "Vastgelegde batchtoepassing bij deze registratie",
+                              "type": "object",
+                              "required": [
+                                "revision_id",
+                                "snapshot_id",
+                                "occurrence_id"
+                              ],
+                              "properties": {
+                                "revision_id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "snapshot_id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "occurrence_id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                }
+                              },
+                              "nullable": true
+                            },
                             "instructies": {
                               "type": "array",
                               "items": {
@@ -24412,6 +24944,15 @@
             "in": "query",
             "name": "veld",
             "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "query",
+            "name": "registration_id",
+            "required": false
           },
           {
             "schema": {
@@ -24703,6 +25244,10 @@
                           "afgerond_op"
                         ],
                         "properties": {
+                          "registration_id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
                           "batch_of_lot": {
                             "type": "string"
                           },
@@ -29623,6 +30168,9 @@
                             "format": "date-time",
                             "nullable": true
                           },
+                          "recipe_application_required": {
+                            "type": "boolean"
+                          },
                           "product": {
                             "description": "Productcode (D55)",
                             "type": "string",
@@ -29853,6 +30401,28 @@
                     "type": "string",
                     "example": "PS3"
                   },
+                  "application": {
+                    "type": "object",
+                    "required": [
+                      "revision_id",
+                      "snapshot_id",
+                      "registration_id"
+                    ],
+                    "properties": {
+                      "revision_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "snapshot_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "registration_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    }
+                  },
                   "reden": {
                     "type": "string",
                     "minLength": 1,
@@ -30038,6 +30608,28 @@
                       },
                       "naam": {
                         "type": "string"
+                      },
+                      "application": {
+                        "type": "object",
+                        "required": [
+                          "revision_id",
+                          "snapshot_id",
+                          "registration_id"
+                        ],
+                        "properties": {
+                          "revision_id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "snapshot_id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "registration_id": {
+                            "type": "string",
+                            "format": "uuid"
+                          }
+                        }
                       }
                     }
                   }
@@ -30300,6 +30892,22 @@
                       },
                       "stapnaam": {
                         "type": "string"
+                      },
+                      "recipe_phase": {
+                        "type": "object",
+                        "required": [
+                          "element_code",
+                          "element_name"
+                        ],
+                        "properties": {
+                          "element_code": {
+                            "type": "string"
+                          },
+                          "element_name": {
+                            "type": "string"
+                          }
+                        },
+                        "nullable": true
                       },
                       "sinds": {
                         "type": "string",
@@ -30923,6 +31531,46 @@
                             },
                             "actuele_revisie": {
                               "type": "integer"
+                            },
+                            "receptfase": {
+                              "type": "object",
+                              "required": [
+                                "element_code",
+                                "element_name"
+                              ],
+                              "properties": {
+                                "element_code": {
+                                  "type": "string"
+                                },
+                                "element_name": {
+                                  "type": "string"
+                                }
+                              },
+                              "nullable": true
+                            },
+                            "occurrence_identity": {
+                              "description": "Vastgelegde batchtoepassing bij deze registratie",
+                              "type": "object",
+                              "required": [
+                                "revision_id",
+                                "snapshot_id",
+                                "occurrence_id"
+                              ],
+                              "properties": {
+                                "revision_id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "snapshot_id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "occurrence_id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                }
+                              },
+                              "nullable": true
                             },
                             "instructies": {
                               "type": "array",
@@ -31717,6 +32365,46 @@
                             },
                             "actuele_revisie": {
                               "type": "integer"
+                            },
+                            "receptfase": {
+                              "type": "object",
+                              "required": [
+                                "element_code",
+                                "element_name"
+                              ],
+                              "properties": {
+                                "element_code": {
+                                  "type": "string"
+                                },
+                                "element_name": {
+                                  "type": "string"
+                                }
+                              },
+                              "nullable": true
+                            },
+                            "occurrence_identity": {
+                              "description": "Vastgelegde batchtoepassing bij deze registratie",
+                              "type": "object",
+                              "required": [
+                                "revision_id",
+                                "snapshot_id",
+                                "occurrence_id"
+                              ],
+                              "properties": {
+                                "revision_id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "snapshot_id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "occurrence_id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                }
+                              },
+                              "nullable": true
                             },
                             "instructies": {
                               "type": "array",
@@ -33103,6 +33791,46 @@
                             },
                             "actuele_revisie": {
                               "type": "integer"
+                            },
+                            "receptfase": {
+                              "type": "object",
+                              "required": [
+                                "element_code",
+                                "element_name"
+                              ],
+                              "properties": {
+                                "element_code": {
+                                  "type": "string"
+                                },
+                                "element_name": {
+                                  "type": "string"
+                                }
+                              },
+                              "nullable": true
+                            },
+                            "occurrence_identity": {
+                              "description": "Vastgelegde batchtoepassing bij deze registratie",
+                              "type": "object",
+                              "required": [
+                                "revision_id",
+                                "snapshot_id",
+                                "occurrence_id"
+                              ],
+                              "properties": {
+                                "revision_id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "snapshot_id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "occurrence_id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                }
+                              },
+                              "nullable": true
                             },
                             "instructies": {
                               "type": "array",

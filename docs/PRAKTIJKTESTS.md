@@ -1,13 +1,13 @@
 # Praktijktests – wat de automatische tests niet bewijzen
 
 > **Dit bestand:** welke tests met echte apparaten, echte pc's en het netwerk van de fabriek nodig zijn, hoe je ze doet en wanneer ze goed zijn (roadmap #33, poort B).
-> **Niet hier:** de uitkomsten. Die staan in het invulblad **Praktijktests – uitkomsten** op claude.ai: <https://claude.ai/artifact/WQn3YnEVcuy5W5ieXenwRg> (per test wie, wanneer, uitkomst, wat er misging). Wat misgaat wordt een nieuw punt in [`ROADMAP.md`](../ROADMAP.md).
+> **Uitkomsten:** leg per test de uitvoerder, datum, kandidaatversie/herkomst, uitkomst en afwijking vast in het bijbehorende acceptatiebewijs en de [acceptatiecriteria](mes/ACCEPTANCE-CRITERIA.md). Het oudere externe invulblad is geen verplichte actuele bewijsbron. Bestaande historische resultaten blijven behouden. Open afwijkingen horen in [ROADMAP.md](../ROADMAP.md).
 
-De automatische tests draaien bij elke versie op GitHub (zie README, "Testen"). Ze bewijzen niet dat een handscanner, een printer, een tv, een tablet, een echte Windows-pc of het netwerk in de fabriek werkt. Daarvoor zijn deze tests.
+Automatische tests volgen de [centrale teststrategie](project/TEST-STRATEGY.md); zij vervangen deze praktijkprotocollen niet. Scenario-ID's T1 en T2 hieronder zijn geen testniveaus T1–T4. Ze bewijzen niet dat een handscanner, een printer, een tv, een tablet, een echte Windows-pc of het netwerk in de fabriek werkt. Daarvoor zijn deze tests.
 
 **Zo werk je:**
-- Gebruik de nieuwste versie van het laptoppakket (GitHub → Releases → Assets) en **alleen fictieve gegevens**: de testdata van het pakket, of zelf verzonnen batches. Geen echte batchnummers, namen of meetwaarden.
-- Doe een test, vul in het invulblad in wie, wanneer en met welke versie, en kies **Goed**, **Fout** of **Niet gedaan**. Bij Fout: wat je deed, wat je zag (een foto van het scherm helpt) en wat je had verwacht.
+- Gebruik het voor deze praktijkronde expliciet vrijgegeven kandidaatpakket of de bijbehorende release (voor W46 geldt de afzonderlijke eindpoort) en **alleen fictieve gegevens**: de testdata van het pakket, of zelf verzonnen batches. Geen echte batchnummers, namen of meetwaarden.
+- Doe een test, leg in het acceptatiebewijs vast wie, wanneer en met welke versie, en kies **Goed**, **Fout** of **Niet gedaan**. Bij Fout: wat je deed, wat je zag (een foto van het scherm helpt) en wat je had verwacht.
 - Een test die niet kan (bijvoorbeeld omdat er nog geen server is) blijft op Niet gedaan, met de reden.
 - **Poort B is gehaald** als elke test een uitkomst heeft en wat fout ging is opgelost of bewust geaccepteerd.
 
@@ -133,3 +133,61 @@ Uitkomsten W01–W12 op 27 november 2026: [acceptatiebewijs 140.3](mes/ACCEPTANC
 
 Maak in het laptoppakket zelf een product-, recept- en orderketen met eigen codes (bijvoorbeeld WIN-RECEPT en een order met externe referentie WIN-ORDER) volgens de handleidingen, en leg die naast de referentieset REF- (REF-RECEPT, REF-ORDER, mengers REF-MIX-1/2). Vergelijk met `cd api && npx tsx ../tools/testdata/vergelijk.ts <eigenaar-url> REF-RECEPT WIN-RECEPT REF-ORDER WIN-ORDER`. Moet overeenkomen: receptfasen en gekoppelde stappen (bij dezelfde route), procesgrenzen, instructie met bevestigingsplicht, middelen- en personeelsvereiste, lotnorm, beoordeling door drie domeinen, orderstatus, work request, job orders met middel, uitvoerder, batchnummer en Control Recipe per batch, lotstatus en aantal batches in het lot. Namen (wie vrijgaf) mogen verschillen. Noteer afwijkingen met reden.
 
+## Gecombineerd Windows-uitvoeringsblad fasen 4–6 (D119, D115)
+
+Kandidaatbron: `1594e4a7df73f0e2fd3b0353dee710d09f2ba217`, schema 0186, uitsluitend fictief. Gebruik het afzonderlijke kandidaatartifact, niet de officiële release 0.64.0. Controleer HERKOMST.txt en SHA256SUMS.txt. Uitkomsten nog open. Registreer per ID uitvoerder, datum, Windows-versie, browser, pakketcommit, resultaat, afwijking en bewijs. B01–B05 zijn hieronder geïntegreerd. L/A/V/T/S/F1 blijven gelden waar toepasselijk; ontbrekende apparatuur expliciet registreren.
+
+| ID | Rol / uitvoering | Verwacht resultaat |
+|---|---|---|
+| W46-01 | Installatie in nieuwe map buiten OneDrive; SHA256 controleren; START.bat, Beheer → Server, persoonlijke login; REF-RECEPT en REF-ORDER zoeken. | Herkomst klopt, schema 0186, fictieve dataset beschikbaar; oude PoC-accounts geweigerd. |
+| W46-02 | Process Engineer: volg de handleiding, maak eigen WIN-product, route en recept op basis van REF; eenheden, materialen, procedure, velden, formule, instructies, middelen en lotnorm. | Opslaan en teruglezen; verplichte ontbrekende koppeling blokkeert vrijgave; historische revisie ongewijzigd. |
+| W46-03 | Maintenance Technician: volg handleiding; middelen, capaciteit, technische status en stilstand; blokkeer een afzonderlijk fictief middel. | Middel en capaciteit zichtbaar; blokkade verhindert toepasselijke vrijgave/start; herstel met reden zichtbaar. |
+| W46-04 | Engineer en drie bevoegde domeinbeoordelaars: MOC, indiening, beoordeling, afwijzing/herindiening en vrijgave; probeer onbevoegde actie. | Onafhankelijke besluiten op exacte revisie, persoonlijke audit; vrijgegeven inhoud alleen-lezen. |
+| W46-05 | Planner: maak WIN-ORDER, work request en job orders met dezelfde lotnorm als REF, middelen, uitvoerder, tijd en hoeveelheid; probeer ontbrekende/ontoereikende bezetting. | Voorcontrole verklaart blokkades; complexe schaalberekening herleidbaar; nog geen batchnummer; Weekplanning maakt geen nieuwe batches. |
+| W46-06 | Ploegleider: controleer en geef meerdere batches vrij; apart scenario voor fout wachtwoord, spoed met reden, intrekken/hervrijgeven door bevoegde rol en annuleren. | Per batch uniek nummer en Control Recipe; hervrijgave behoudt nummer, nieuwe revisie; onbevoegde acties geweigerd. |
+| W46-07 | Operator: start vrijgegeven batch, controleer instructies, middelen, receptwaarden; probeer afronden zonder bevestiging, registreer afwijking, rond af; herhaal persoonswissel. | Geldende revisie en grenzen zichtbaar; bevestiging verplicht; audit op werkelijke identiteit; geen ongeplande batchstart. |
+| W46-08 | Ploegleider en beoordelaar: hold en vrijgave, uitvoeringskeuze, instructiewijziging en gecontroleerde wijziging na start volgens bevoegdheden; gebruik aparte scenariojobs. | Nieuwe revisie waar toegestaan; uitgevoerde onderdelen en Master Recipe onveranderd; hold blokkeert volgende start. |
+| W46-09 | Operator: laad werkpakket, onderbreek lokale serververbinding, registreer en bevestig offline, herstel; afzonderlijk offline conflict en persoonswissel. | Eén verwerking met oorspronkelijke identiteit/tijd; geweigerde actie als zaak, andere bevoegde persoon handelt af; geen stil verlies. Echte fabrieksnetwerkproef afzonderlijk registreren. |
+| W46-10 | Voltooi WIN-keten, vorm lot uit work request; aparte afwijkende lotnorm met reden en bevoegde goedkeuring, waar mogelijk gemengde receptrevisies in één lot. | Lot-Control Recipe, samenstelling en revisies zichtbaar; dubbele of onvoltooide batches geweigerd. |
+| W46-11 | Kwaliteitsmedewerker en beoordelaar: keuring, afwijking, herbewerkingsopdracht, lotpaspoort, certificaat en regelkaart; vergelijk REF. | Bevoegdheden, procesgrenzen, traceerbaarheid en historie kloppen; PDF/Excel indien beschikbaar. |
+| W46-12 | Manager, analist, beheer, display: werkvoorraad, trends, stilstand, meldingen, autorisaties en relevante schermformaten; fase 4: catalogus, conversies en revisies controleren. | Juiste tegels/routes, geen onbevoegde toegang; leesbare schermen; pilotrapportage blijft geblokkeerd. |
+| W46-13 | Afmelden/herstarten; teruglezen, back-up en herstel in aparte fictieve map; REF/WIN vergelijken via schermen. | Gegevens blijven behouden; vergelijkingskenmerken uit voorgaande sectie vastgelegd, verschillen verklaard; geen credentials delen. |
+| W46-14 | DOC6: vier handleidingen per rol stap voor stap beoordelen; afwijkingen, screenshots zonder gevoelige gegevens en beschikbare fysieke apparatuur registreren. | Iedere stap beoordeeld; geen gevalideerde versie/PDF/geïntegreerde hulp claimen vóór verwerking van bevindingen. |
+
+### Aanvulling hertest fase 6.1 (D149–D153, 7 december 2026)
+
+Nieuw sinds de vorige kandidaat; toets naast W46-01–14 met hetzelfde registratievoorschrift. Kandidaatbron en schema (0256) staan in HERKOMST.txt van het nieuwe kandidaatartifact.
+
+| ID | Rol / uitvoering | Verwacht resultaat |
+|---|---|---|
+| W61-01 | Process Engineer: kies bij een vrijgegeven recept **Kopiëren als nieuwe revisie**, daarna bij een ander recept **Kopiëren als nieuw recept** met een eigen code (D152). | Beide kopieën zijn concept met alle inhoud, ook lotvorming, lotgrenzen en lotmaterialen; "Kopie van … revisie …" zichtbaar; geen besluiten of vrijgave overgenomen; bron ongewijzigd. |
+| W61-02 | Process Engineer: in een concept een vereiste weghalen of leeg laten en **Vrijgavecontrole** openen (D153). | Elke blokkade in gewone woorden met "Onderdeel: …"; code en ID alleen onder Technische gegevens; "Naar het onderdeel" opent de juiste plek. |
+| W61-03 | Beoordelaars: open een dossier in Receptbeoordelingen, ook een historische ronde (D153). | Status bovenaan met namen en leesbare tijden; beoordelingsmatrix en besluitenhistorie; Vastgezette receptinhoud per onderdeel uitklapbaar; geen interne ID's buiten Technische gegevens. Ook op tablet-/telefoonbreedte leesbaar. |
+| W61-04 | Operator: grondstofinvoer in een receptstap met "Recept: …" (D149). | Recepthoeveelheid zichtbaar; hoeveelheid verplicht; grondstof buiten het recept geweigerd met duidelijke melding. |
+| W61-05 | Operator: start lotstap PS18 (verpakken) en kies bij **Middelen** een verpakkingslijn V-01–V-03; probeer eerst afronden zonder keuze (D151). | Zonder gekozen middel geen afronding; keuze blijft bewaard; lotgewicht in PS18 schaalt op de lotweging uit PS16, vastgezet bij de start. |
+| W61-06 | Ploegleider/operator: lot van PRD-B door PS17 en daarna PS17-NA; let op "(2e)" (D151). | Tweede keer heet "PS17 (2e)" en volgt automatisch; volgorde volgens recept; geen dubbele registratie op dezelfde toepassing. |
+| W61-07 | Process Engineer: Lotmaterialen bij een lotrecept (bijvoorbeeld HS-C-LOT, GS-B-LOT) bekijken en wijzigen in een concept (D151). | Grondslag vast, per aantal batches of naar gemeten massa; ontbrekende of ongeldige instelling blokkeert vrijgave. |
+| W61-08 | Elke rol: lok een bevestiging, een informatiemelding en een fout uit (bijvoorbeeld fout wachtwoord bij een besluit) (D153). | Sluitknop werkt met muis en toetsenbord; melding blijft staan zolang de muis erop staat; daarna verdwijnt hij na ongeveer 5 / 10 / 15 s. |
+| W61-09 | Operator en ploegleider: hulp (vraagteken) openen en afdrukken. | Operator ziet receptmaat, Middelen en "(2e)"; ploegleider "(2e)"; elk blad op één A4. |
+
+De vergelijkingshulp `vergelijk.ts` vereist een ontwikkelomgeving met broncode en databaseverbinding; het zelfstandige laptoppakket bevat die niet. Vergelijk daarom tijdens de Windows-test via de schermen; eventuele technische vergelijking alleen in een afzonderlijke gecontroleerde fictieve omgeving. Geen database-eigenaarcredentials delen. Fysieke scanner, wandscherm, 4K en fabrieksnetwerk die ontbreken blijven niet uitgevoerd. Geen functionele acceptatie, release of pilotvrijgave zonder expliciet besluit.
+
+### W46-01 eerste poging (30 november 2026)
+Download geslaagd; uitpakken via Verkenner faalde met 0x80010135 (pad te lang), vervolgens Windows tar met onleesbare bestandsnamen en ongeldige koppelingen in server/node_modules/.bin (pino, safe-regex2, mime, yaml, semver). Start en databasecontrole niet uitgevoerd. Kandidatenbuild 46431688780 / artifact 15385380447 niet gebruiken. Herstel: geen Linux npm-binlinks in Windows-pakket, Windows ZIP-padcontrole en fysieke uitpakcontrole op GitHub Windows-runner; nieuwe kandidaat en nieuwe checksum vereist. Applicatiebasis blijft 1594e4a; pakketbouw wijzigt. Hertest open.
+
+Hertest CI 46435897809: build en checksum groen; Windows tar geeft nog twee onleesbare bestandsnamen, geen eerdere .bin-fouten. Runtimecontrole niet bereikt. Tweede correctie: Windows-ZIP via Python zipfile met expliciete UTF-8-vlag voor niet-ASCII-namen, controle van die vlag en tar-lijstcontrole. Oorzaak van de resterende namen nog niet definitief bewezen; hertest vereist.
+
+Hertest 46436487920: Windows tar faalt reeds bij de lijst van ZIP-namen. Buildlog toont precies twee niet-ASCII-paden: `@fastify/send/test/fixtures/snow ☃` en het onderliggende `index.html`; UTF-8-vlag correct maar niet afdoende voor Windows tar. Gerichte uitsluiting van uitsluitend deze upstream testfixture uit Windows-distributie, geen verwijdering van runtimecode. ZIP- en Windows-uitpakcontroles blijven ongewijzigd; resultaat nog open.
+
+### Ronde 1 onderbroken — 1 december 2026
+
+Opdrachtgever besluit fase 6.1 – Integrale stabilisatie en praktijkoptimalisatie in te voegen. W46-01 geslaagd op artifact 15387283072 (build 46436854716), W46-02 configuratie doorlopen onder voorbehoud, W46-03 geblokkeerd door ontbrekende demoautorisaties; W46-04–14 niet uitgevoerd. Voortgang 14,3% is een gelijkgewogen indicatie van doorlopen blokken, geen acceptatie. Alle 14 bevindingen en oorspronkelijke bewijsregistraties in [PR #18](https://github.com/Gertjun/Manufacturing-Execution-System/pull/18). Werkpakketmapping in ROADMAP fase 6.1. Uitgestelde controles blijven open, inclusief numerieke schaling, conversies, uitvoeringskeuzes, veldmutaties, materiaalafhankelijkheden en servervalidatie. WIN-RECEPT en WIN-SCALE blijven concept. Nieuwe kandidaat moet bestaande fictieve database vanaf 0186 upgraden zonder gegevensverlies, inclusief gecontroleerd herstel demoautorisaties. Bewaar data en instellingen.json uitsluitend na volledige stop en lokaal beveiligd; geen credentials delen. De voorwaarden voor hervatting staan hieronder. Formele acceptatie, merge, release en fase 7 blijven open.
+
+
+### Ronde 2 — hervatting na technische afronding (2 december 2026)
+
+W46 blijft onderbroken tot fase 6.1 volledig technisch is afgerond, inclusief UX en geslaagde integrale CI. Vóór hervatting is een definitief kandidaatpakket vereist met een gecontroleerde upgrade van de bestaande fictieve database vanaf schema 0186 zonder reset. Zie de [eindpoort in WORKFLOW.md](project/WORKFLOW.md#eindpoort) en de [faseplanning](../ROADMAP.md#fase-61--integrale-stabilisatie-en-praktijkoptimalisatie).
+
+Verifieer vóór installatie de definitieve pakketbron, het artifact, de SHA-256 en het testbewijs. Stop de installatie volledig, bewaar de originele pakketmap en kopieer `Data` en `instellingen.json` naar de kandidaat. Het expliciete W46-demoherstel geldt uitsluitend voor de bestaande fictieve database op 0186 vóór de upgrade. Als herstel nodig is, voer dat uit vóór de eerste normale start. Laat `--opnieuw` weg. Stop bij afwijkende grants, afwijkende identiteiten of een herstelweigering en leg de diagnose vast.
+
+Controleer na herstel en upgrade de versie, het schema, de persoonlijke aanmelding, de WIN-objecten en de historie. Hertest daarna W46-01/02 waar geraakt, hervat W46-03 en werk de overige open blokken af. Leg eventueel uitgestelde controles vast als open. De nieuwe kandidaat en de fysieke acceptatie blijven open.

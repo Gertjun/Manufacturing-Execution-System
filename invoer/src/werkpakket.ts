@@ -14,13 +14,24 @@ export interface PakketVeld {
 }
 export interface PakketStap {
   processtap_code: string;
+  control_recipe_stap_id?: string | null;
+  element_code?: string;
+  element_name?: string;
   fields: PakketVeld[];
   instructions: { code: string; element_code: string; phase: boolean; text: string; confirmation_required: boolean }[];
   equipment: { requirement_code: string; equipment_code: string; status: string }[];
+  /** D149: materialen van deze receptfase; ontbreekt in een ouder werkpakket. */
+  materials?: PackageMaterial[];
+}
+export interface PackageMaterial {
+  code: string; material_code: string; material_name: string; material_revision: number; direction: "input" | "output";
+  quantity: number | null; unit: string; raw_material_code: string | null; raw_material_name: string | null; raw_material_unit: string | null;
 }
 export interface PakketBatch {
   batch_id: string; batchnummer: string; batch_status: string; product: string | null; job_order_code: string; job_status: string;
-  state: string; held: boolean; valid_until: string; ready_steps: string[]; control_recipe: { code: string; revision: number }; steps: PakketStap[];
+  state: string; held: boolean; valid_until: string; ready_steps: string[]; control_recipe: { code: string; revision: number; revision_id?: string }; steps: PakketStap[];
+  /** D149: het recept bevat materialen en bepaalt dus de grondstoffen; ontbreekt in een ouder werkpakket. */
+  materials_governed?: boolean;
 }
 export interface Werkpakket { version: number; issued_at: string; offline_valid_until: string; batches: PakketBatch[] }
 
@@ -85,14 +96,30 @@ export async function wisWerkpakket(): Promise<void> {
 
 export const geldig = (b: { valid_until: string }, nu = Date.now()) => Date.parse(b.valid_until) > nu;
 
-export async function pakketBatch(batchnummer: string | null | undefined): Promise<PakketBatch | null> {
-  if (!batchnummer) return null;
-  return (await leesWerkpakket())?.batches.find((b) => b.batchnummer === batchnummer) ?? null;
+export type ApplicationSelection = { control_recipe_revisie_id: string; control_recipe_stap_id: string };
+
+export function toepassingsStart(b: PakketBatch, stapcode: string, version: number): ApplicationSelection | null {
+  const matches = b.steps.filter(s => s.processtap_code === stapcode);
+  if (matches.length > 1) throw new Error("Recepttoepassing is niet eenduidig; vernieuw het werkpakket.");
+  const step = matches[0]?.control_recipe_stap_id;
+  const revision = b.control_recipe.revision_id;
+  if (version === 1 && matches.length === 1 && step === undefined && revision === undefined) return null;
+  if (version !== 2) throw new Error("Dit werkpakket ondersteunt deze start niet; vernieuw het werkpakket.");
+  if (!revision) throw new Error("Receptrevisie ontbreekt; vernieuw het werkpakket.");
+  // 0201 omits repeated definitions and uses null for applications outside batch execution.
+  if (!step) throw new Error("Geen eenduidige batchtoepassing in deze receptrevisie: het recept legt voor deze stap geen receptfase per batch vast. Starten kan niet. Vernieuw eerst het werkpakket; blijft dit staan, waarschuw dan de ploegleider (het recept moet worden aangepast door Process Engineering).");
+  return { control_recipe_revisie_id: revision, control_recipe_stap_id: step };
 }
 
 /** Lokale registratie aanvullen met de Control Recipe uit het werkpakket (receptwaarden, instructies, middelen). */
-export function metWerkpakket(reg: Registratie, b: PakketBatch): Registratie {
-  const s = b.steps.find((x) => x.processtap_code === reg.stapcode);
+export function metWerkpakket(reg: Registratie, b: PakketBatch, selection?: ApplicationSelection): Registratie {
+  const matches = b.steps.filter((x) => x.processtap_code === reg.stapcode);
+  // Ook bij herbewerking mag geen willekeurige fase worden geprojecteerd.
+  if (matches.length > 1) throw new Error("Recepttoepassing is niet eenduidig; vernieuw het werkpakket.");
+  const s = matches[0];
+  if (selection && (b.control_recipe.revision_id !== selection.control_recipe_revisie_id ||
+      !s || s.control_recipe_stap_id !== selection.control_recipe_stap_id))
+    throw new Error("De recepttoepassing past niet bij dit werkpakket; vernieuw het werkpakket.");
   if (!s) return reg;
   for (const v of reg.velden ?? []) {
     const f = s.fields.find((x) => x.veld_code === v.code);
@@ -108,10 +135,21 @@ export function metWerkpakket(reg: Registratie, b: PakketBatch): Registratie {
   }
   reg.control_recipe = {
     code: b.control_recipe.code, revisie: b.control_recipe.revision, baseline: "werkpakket", actuele_revisie: b.control_recipe.revision,
+    receptfase: s.control_recipe_stap_id && s.element_code && s.element_name ? { element_code: s.element_code, element_name: s.element_name } : null,
     instructies: s.instructions.map((i) => ({ code: i.code, element: i.element_code, receptfase: i.phase, tekst: i.text,
       bevestigen: i.confirmation_required, bevestigd_op: null, bevestigd_door: null })),
     middelen: s.equipment.map((e) => ({ eis: e.requirement_code, middel: e.equipment_code, status: e.status })),
     vastgehouden: b.held,
+    materialen: (s.materials ?? []).map((m) => ({ code: m.code, materiaal: m.material_code, naam: m.material_name, revisie: m.material_revision,
+      richting: m.direction, hoeveelheid: m.quantity, eenheid: m.unit, grondstof: m.raw_material_code })),
   };
+  // D149: bevat het recept materialen, dan zijn de ingaande materialen van deze fase de grondstoffen van de stap.
+  if (b.materials_governed && s.materials) {
+    reg.grondstoffen = s.materials.filter((m) => m.direction === "input" && m.raw_material_code).map((m) => ({
+      code: m.raw_material_code!, naam: m.raw_material_name ?? m.raw_material_code!, eenheid: m.raw_material_unit, verplicht: true,
+      recept: { materiaal: m.material_code, naam: m.material_name, revisie: m.material_revision, hoeveelheid: m.quantity, eenheid: m.unit },
+      gebruik: null,
+    }));
+  }
   return reg;
 }

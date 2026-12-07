@@ -133,7 +133,14 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
 
   console.log("\nAfwijkende dagen (D69)");
   await page.getByRole("link", { name: "Capaciteit" }).click();
+  const capKeuze=page.getByLabel("Product",{exact:true});
+  await capKeuze.waitFor();
+  check("Capaciteit: eerst product kiezen",await page.locator(".cap-product").count()===0);
+  await page.getByRole("searchbox",{name:"Zoek product"}).fill("PRD-A");
+  check("Zoekfilter beperkt producten",await capKeuze.locator("option").count()===2);
+  await capKeuze.selectOption("PRD-A");
   await page.getByRole("heading", { name: "Afwijkende dagen" }).waitFor();
+  check("Alleen gekozen product zichtbaar",await page.locator(".cap-product").count()===1);
   check("Geen blok per weekdag meer", (await page.getByRole("heading", { name: "Per weekdag" }).count()) === 0);
   await page.getByRole("button", { name: "Afwijking toevoegen" }).click();
   await dialoog().locator("#v-product").selectOption("PRD-A");
@@ -150,16 +157,21 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   check("Weekplanning: reden van de afwijking", (await page.locator(".dagkaart.vandaag .afwijking-tekst").innerText()).includes("PRD-A, alle stappen: geen productie (onderhoud lijn 1)"));
   check("Weekplanning: PS1 dicht", (await page.locator(".dagkaart.vandaag .stap-vol").innerText()).includes("PS1 dicht"));
   await page.getByRole("link", { name: "Capaciteit" }).click();
+  await capKeuze.selectOption("PRD-B");
+  await page.getByRole("heading",{name:"Afwijkende dagen"}).waitFor();
+  check("PRD-A afwijking niet zichtbaar bij PRD-B",await page.locator("tr",{hasText:"onderhoud lijn 1"}).count()===0);
+  await capKeuze.selectOption("PRD-A");
   await page.getByRole("button", { name: /onderhoud lijn 1 weghalen/ }).click();
   await page.locator("#melding", { hasText: "Weggehaald" }).waitFor();
   check("Afwijking weggehaald", (await q("SELECT count(*)::int AS n FROM fabriek.capaciteit_afwijking WHERE actief"))[0].n === 0);
 
   console.log("\nCapaciteit per stap en product (D55, D71)");
+  await capKeuze.selectOption("PRD-B");
   const blokB = page.locator(".cap-product", { has: page.getByRole("heading", { name: /^PRD-B / }) });
   const ps1B = await blokB.locator("tr", { hasText: /^PS1 Process/ }).innerText();
   // #90: in kilogram per uur, dag en maand, en hoeveel batches dat zijn bij 410 kg per batch.
   check("Regels uit de instellingen in kg, met batches per dag", ps1B.includes("51,3 kg") && ps1B.includes("1.230 kg") && ps1B.includes("37.413 kg") && ps1B.includes("3 batches"), ps1B);
-  check("Gewicht per batch bij het product", (await blokB.innerText()).includes("Gewicht per batch 410 kg, een lot 1.640 kg"));
+  check("Gewicht per batch bij het product", (await blokB.innerText()).includes("Gewicht per batch 410 kg, een lot van 4 batches 1.640 kg (schatting)"));
   check("Stap uit de route zonder capaciteit: nog invullen (#81)", (await blokB.locator("tr", { hasText: /^PS2 Process/ }).innerText()).includes("Nog invullen"));
   check("Stap buiten de route van PRD-B staat er niet bij", (await blokB.locator("tr", { hasText: /^PS12 Process/ }).count()) === 0);
   check("Melding: stappen zonder capaciteit", (await page.locator(".let-op-blok", { hasText: "nog geen capaciteit" }).count()) === 1);
@@ -167,6 +179,7 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   await page.waitForFunction(() => !!document.querySelector('a[href="#/planning/capaciteit"] .teller')?.textContent);
   const voor = await capTeller();
   check("Menu telt de stappen zonder capaciteit", voor > 0, String(voor));
+  await capKeuze.selectOption("PRD-A");
   await page.getByRole("button", { name: "Capaciteit PS1 PRD-A wijzigen" }).click();
   // 85,5 kg per uur × 24 uur = 2052 kg per dag = 5 batches van 410 kg.
   await dialoog().getByLabel("Capaciteit (kg)").fill("85,5");
@@ -176,7 +189,10 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   const [cs] = await q(`SELECT c.kg_per_dag::float AS kg, fabriek.capaciteit_stap_voor(s.id, p.id) AS max FROM fabriek.capaciteit_stap c JOIN fabriek.processtap s ON s.id = c.processtap_id
                          JOIN fabriek.product p ON p.id = c.product_id WHERE s.code = 'PS1' AND p.code = 'PRD-A'`);
   check("Capaciteit PS1 voor PRD-A: 85,5 kg per uur = 2052 kg per dag = 5 batches", cs?.kg === 2052 && cs?.max === 5, JSON.stringify(cs));
+  await page.locator(".cap-product").waitFor();
+  check("Productkeuze blijft behouden na opslaan",await capKeuze.inputValue()==="PRD-A");
   // Alle open stappen van één product in één venster; leeg blijft nog invullen.
+  await capKeuze.selectOption("PRD-C");
   await page.getByRole("button", { name: "Invullen voor PRD-C" }).click();
   await dialoog().locator("#v-PS2").fill("1640");
   await dialoog().locator("#v-PS3").fill("2460");
@@ -188,6 +204,7 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   await page.reload();
   await page.waitForFunction((n) => document.querySelector('a[href="#/planning/capaciteit"] .teller')?.textContent === String(n), voor - 2, { timeout: 10000 })
     .then(() => check("Teller twee lager", true), () => check("Teller twee lager", false));
+  await capKeuze.selectOption("PRD-C");
   await shot("05c-capaciteit-per-stap");
   // Wat de database als belasting van PS1 vandaag geeft (elk product naar rato van zijn capaciteit).
   const belastingPS1 = async () => (await q(`SELECT round(100 * sum(aantal::numeric / max_per_dag))::int AS p
@@ -365,6 +382,12 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   await db.query("SET LOCAL session_replication_role = replica");
   const [{ id: wpRec }] = await q("INSERT INTO fabriek.master_recipe(product_id,code,created_by) VALUES ($1,'WV-RECEPT',$2) RETURNING id", [wpProduct, wpPlanner]);
   const [{ id: wpVer }] = await q("INSERT INTO fabriek.master_recipe_version(master_recipe_id,revision,name,created_by,lifecycle_status) VALUES ($1,1,'Fictief',$2,'released') RETURNING id", [wpRec, wpPlanner]);
+  // WP5.2b: een vrijgegeven recept heeft minstens één receptfase met batchtoepassing; anders weigert het
+  // invoerscherm de start terecht (offline-rechten "ontbrekende toepassing in bekende revisie weigeren").
+  const [wpStap] = await q("SELECT s.id,s.code,s.naam FROM fabriek.route($1) r JOIN fabriek.processtap s ON s.id=r.processtap_id WHERE s.niveau='batch' ORDER BY r.plek LIMIT 1", [wpProduct]);
+  const wvEl = async (parent, kind, code, pk) => (await q("INSERT INTO fabriek.recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES ($1,$2,$3,$4,$5,$5,1) RETURNING id", [wpVer, parent, pk, kind, code]))[0].id;
+  const wvPh = await wvEl(await wvEl(await wvEl(await wvEl(null, "procedure", "P", null), "unit_procedure", "UP", "procedure"), "operation", "OP", "unit_procedure"), "phase", "PH1", "operation");
+  await q("INSERT INTO fabriek.recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam,execution_level) VALUES ($1,$2,$3,$4,$5,'batch')", [wpVer, wvPh, wpStap.id, wpStap.code, wpStap.naam]);
   await q("INSERT INTO fabriek.recipe_formula(recipe_version_id,reference_quantity,reference_unit,reference_unit_id) VALUES ($1,1000,'kg',$2)", [wpVer, wpKg]);
   await q("INSERT INTO fabriek.recipe_lot_rule(recipe_version_id,nominal_batch_count,deviation_approval_required) VALUES ($1,4,false)", [wpVer]);
   await q("INSERT INTO fabriek.recipe_release(master_recipe_id,recipe_version_id,round_id,effective_from,released_at,released_by,reason) VALUES ($1,$2,gen_random_uuid(),'2026-01-01T00:00:00Z','2026-01-01T00:00:00Z',$3,'Fictief')", [wpRec, wpVer, wpPlanner]);
@@ -393,7 +416,7 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   await kaart.getByRole("button", { name: "Vrijgeven voor planning" }).click();
   await page.locator("#melding", { hasText: "Order vrij voor planning" }).waitFor();
   const kaart2 = page.locator(".engineering-kaart").filter({ has: page.locator(".label", { hasText: "Vrij voor planning" }) }).first();
-  const lot = kaart2.locator("details", { hasText: "Lot toevoegen" });
+  const lot = kaart2.locator("details:not(.order-lots)", { hasText: "Lot toevoegen" });
   await lot.locator("summary").click();
   await lot.getByLabel("Gebied").locator("option", { hasText: "WV-HAL" }).waitFor({ state: "attached" });
   await lot.getByLabel("Gebied").selectOption({ label: "WV-HAL — Fictieve hal" });
@@ -467,6 +490,67 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   await page.getByRole("heading", { name: /^Week van/ }).waitFor();
   check("Bestaande dagplanning blijft werken naast de werkvrijgave", true);
 
+  console.log("\nOrders per product, status en zoeken (W46-01-A)");
+  // Fictieve tweede order van een ander product, als eigenaar (alleen voor de filtertest).
+  await db.query("BEGIN");
+  await db.query("SET LOCAL session_replication_role = replica");
+  await q(`INSERT INTO fabriek.production_order(code,product_id,requested_quantity,measurement_unit_id,due_at,priority,external_reference,created_by)
+           VALUES ('PO-2027-9901',(SELECT id FROM fabriek.product WHERE code='PRD-B'),500,$1,'2027-06-30T06:00:00Z',5,'KLANT-B-77',$2)`, [wpKg, wpPlanner]);
+  await db.query("COMMIT");
+  await page.evaluate(() => localStorage.clear());
+  await inloggen("planner1");
+  await page.goto(`${BASIS}/portaal/#/planning/werkvrijgave`);
+  await page.getByRole("heading", { name: "Productieorders en werkvrijgave" }).waitFor();
+  const orderHeading = (code) => page.locator(".order-card:visible h2", { hasText: code });
+  const orderCounter = page.locator(".mes-kaart-structuur p.sub[aria-live]");
+  await orderHeading("PO-2027-9901").waitFor();
+  check("W46-01-A alle producten: beide orders zichtbaar", (await page.locator(".order-card:visible").count()) === 2 && (await orderCounter.innerText()).startsWith("2 van 2 orders"), await orderCounter.innerText());
+  check("W46-01-A lots en batches van een nog niet geopende order zijn ingeklapt", (await page.locator(".order-card", { hasText: "PO-2027-9901" }).locator("details.order-lots[open]").count()) === 0);
+  await page.locator("#product-keuze option[value='PRD-B']").waitFor({ state: "attached" });
+  await page.selectOption("#product-keuze", "PRD-B");
+  await orderHeading("PO-2027-9901").waitFor();
+  await shot("09b-orders-per-product", false);
+  check("W46-01-A productkeuze PRD-B toont alleen de order van PRD-B", (await page.locator(".order-card:visible").count()) === 1 && (await orderCounter.innerText()).includes("van PRD-B"), await orderCounter.innerText());
+  const newOrderForm = page.locator("details", { hasText: "Nieuwe productieorder" });
+  await newOrderForm.locator("summary").click();
+  check("W46-01-A productkeuze geldt ook voor een nieuwe order", (await newOrderForm.getByLabel("Product").locator("option:checked").innerText()).startsWith("PRD-B"));
+  await newOrderForm.locator("summary").click();
+  await page.reload();
+  await page.getByRole("heading", { name: "Productieorders en werkvrijgave" }).waitFor();
+  await orderHeading("PO-2027-9901").waitFor();
+  check("W46-01-A productkeuze onthouden na herladen", (await page.locator("#product-keuze").inputValue()) === "PRD-B" && (await page.locator(".order-card:visible").count()) === 1);
+  await page.selectOption("#product-keuze", "");
+  await page.getByLabel("Zoeken").fill(vrij.batchnummer.toLowerCase());
+  const found = page.locator(".order-card:visible");
+  await found.locator("tr", { hasText: vrij.batchnummer }).waitFor();
+  check("W46-01-A zoeken op batchnummer toont de order en klapt lots open", (await found.count()) === 1 && (await found.locator("h2").innerText()).includes("PRD-A"));
+  await page.getByLabel("Zoeken").fill("klant-b-77");
+  await orderHeading("PO-2027-9901").waitFor();
+  check("W46-01-A zoeken op externe referentie", (await page.locator(".order-card:visible").count()) === 1);
+  await page.getByLabel("Zoeken").fill("");
+  await page.getByLabel("Status").selectOption({ label: "Concept" });
+  await orderHeading("PO-2027-9901").waitFor();
+  check("W46-01-A status Concept verbergt de order die vrij is voor planning", (await page.locator(".order-card:visible").count()) === 1);
+  await page.getByLabel("Status").selectOption({ label: "Vrij voor planning" });
+  await orderHeading("PRD-A").waitFor();
+  check("W46-01-A status Vrij voor planning", (await page.locator(".order-card:visible").count()) === 1 && (await orderHeading("PO-2027-9901").count()) === 0);
+  // Een gekozen batch blijft gekozen als de filter hem verbergt.
+  await page.getByLabel("Status").selectOption({ label: "Open (concept en vrij voor planning)" });
+  const lotsA = page.locator(".order-card:visible", { hasText: "PRD-A" }).locator("details.order-lots");
+  if (await lotsA.evaluate((d) => !d.open)) await lotsA.locator("> summary").click();
+  await page.locator("tr", { hasText: vrij.batchnummer }).getByRole("checkbox").check();
+  await page.selectOption("#product-keuze", "PRD-B");
+  await orderHeading("PO-2027-9901").waitFor();
+  check("W46-01-A gekozen batch blijft gekozen als het filter hem verbergt", (await orderCounter.innerText()).includes("1 batch gekozen voor vrijgave"), await orderCounter.innerText());
+  await page.selectOption("#product-keuze", "");
+  check("W46-01-A vinkje staat er nog na terugwisselen", await page.locator("tr", { hasText: vrij.batchnummer }).getByRole("checkbox").isChecked());
+  await page.locator("tr", { hasText: vrij.batchnummer }).getByRole("checkbox").uncheck();
+  await page.evaluate(() => localStorage.removeItem("portaal.product"));
+  await db.query("BEGIN");
+  await db.query("SET LOCAL session_replication_role = replica");
+  await q("DELETE FROM fabriek.production_order WHERE code='PO-2027-9901'");
+  await db.query("COMMIT");
+
   console.log("\nVan planning via collectieve hervrijgave naar batchstart in het invoerscherm (F5-119-I)");
   // Lokale tijd in de fabriek; begin een uur terug, zodat de batch vandaag (of rond middernacht gisteren) klaarstaat.
   const lokaal = (d) => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Amsterdam", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).format(d).replace(" ", "T");
@@ -522,6 +606,37 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   await page.getByRole("heading", { name: "Process Step 1" }).waitFor();
   const klaarRij = page.locator(".rij", { hasText: vandaag.batchnummer });
   await klaarRij.waitFor();
+
+  // #157: zonder eenduidige receptfase per batch geen Start, wel "Blokkade melden". Fictief en tijdelijk: het
+  // uitvoeringsniveau van de receptstap van deze batch wordt als eigenaar leeggemaakt en daarna hersteld.
+  const setBlockLevel = async (level) => {
+    await db.query("BEGIN"); await db.query("SET LOCAL session_replication_role = replica");
+    await q(`UPDATE fabriek.control_recipe_step s SET execution_level=$2 FROM fabriek.batch b
+              WHERE b.batchnummer=$1 AND s.revision_id=fabriek.control_recipe_current_revision(b.id) AND s.processtap_id IS NOT NULL`, [vandaag.batchnummer, level]);
+    await db.query("COMMIT");
+  };
+  await setBlockLevel(null);
+  await page.reload();
+  const blockRow = page.locator(".rij", { hasText: vandaag.batchnummer });
+  await blockRow.getByRole("button", { name: "Blokkade melden" }).waitFor();
+  check("#157 invoerscherm: geen Start bij een blokkade door de receptinstellingen, wel Blokkade melden",
+    (await blockRow.getByRole("button", { name: "Start" }).count()) === 0 && (await blockRow.innerText()).includes("Geen eenduidige batchtoepassing"));
+  await blockRow.getByRole("button", { name: "Blokkade melden" }).click();
+  const reportDialog = page.locator("dialog[open]");
+  await reportDialog.getByRole("heading", { name: "Blokkade melden" }).waitFor();
+  await reportDialog.getByLabel(/^Toelichting/).fill("Fictief: geen Start op PC-01");
+  const reportResponse = page.waitForResponse((r) => r.url().endsWith("/start-blocks") && r.request().method() === "POST");
+  await reportDialog.getByRole("button", { name: "Melden" }).click();
+  const reportBody = await (await reportResponse).json();
+  check("#157 operator meldt de blokkade; database herkent een blokkade door instellingen zonder uitwijk voor de operator",
+    reportBody.configuration_block === true && reportBody.paper_fallback_allowed === false, JSON.stringify(reportBody));
+  await page.getByText(/Blokkade gemeld\. Dit komt door de receptinstellingen/).waitFor();
+  const [reported] = await q(`SELECT r.reason_code, g.gebruikersnaam AS door, r.detail FROM fabriek.start_block_report r
+                                JOIN fabriek.batch b ON b.id=r.batch_id JOIN fabriek.gebruiker g ON g.id=r.reported_by WHERE b.batchnummer=$1`, [vandaag.batchnummer]);
+  check("#157 melding persoonlijk vastgelegd", reported?.reason_code === "application_ambiguous" && reported?.door === "operator.a" && reported?.detail === "Fictief: geen Start op PC-01", JSON.stringify(reported));
+  await setBlockLevel("batch");
+  await page.reload();
+  await page.locator(".rij", { hasText: vandaag.batchnummer }).getByRole("button", { name: "Start" }).waitFor();
   check("Invoerscherm: vrijgegeven batch van vandaag staat klaar met het toegekende nummer", (await klaarRij.getByRole("button", { name: "Start" }).count()) === 1);
   check("Invoerscherm: vrijgegeven batch voor een latere dag staat nog niet klaar", (await page.locator(".rij", { hasText: vrij.batchnummer }).count()) === 0);
   await shot("11-invoer-vrijgegeven-batch");
@@ -561,7 +676,8 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   const el = async (parent, kind, code, pos, pk) => (await q("INSERT INTO fabriek.recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES ($1,$2,$3,$4,$5,$5,$6) RETURNING id", [wzVer, parent, pk, kind, code, pos]))[0].id;
   const wzRoot = await el(null, "procedure", "P", 1, null), wzUp = await el(wzRoot, "unit_procedure", "UP", 1, "procedure"), wzOp = await el(wzUp, "operation", "OP", 1, "unit_procedure");
   const wzPh = [await el(wzOp, "phase", "PH1", 1, "operation"), await el(wzOp, "phase", "PH2", 2, "operation")];
-  for (const [i, st] of [s1, s2].entries()) await q("INSERT INTO fabriek.recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam) VALUES ($1,$2,$3,$4,$5)", [wzVer, wzPh[i], st.id, st.code, st.naam]);
+  // Zoals de persoonlijke API (0195): het uitvoeringsniveau komt uit de processtap.
+  for (const [i, st] of [s1, s2].entries()) await q("INSERT INTO fabriek.recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam,execution_level) VALUES ($1,$2,$3,$4,$5,(SELECT niveau FROM fabriek.processtap WHERE id=$3))", [wzVer, wzPh[i], st.id, st.code, st.naam]);
   await q("INSERT INTO fabriek.recipe_formula(recipe_version_id,reference_quantity,reference_unit,reference_unit_id) VALUES ($1,1000,'kg',$2)", [wzVer, wpKg]);
   await q("INSERT INTO fabriek.recipe_lot_rule(recipe_version_id,nominal_batch_count,deviation_approval_required) VALUES ($1,4,false)", [wzVer]);
   const [{ id: wzPar }] = await q("INSERT INTO fabriek.recipe_parameter(recipe_version_id,procedural_element_id,code,name,data_type,unit,frequency,required,responsible_activity,critical) VALUES ($1,$2,'DRUK','Druk','decimal','bar','per batch',true,'productie',false) RETURNING id", [wzVer, wzPh[1]]);
@@ -863,7 +979,7 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   const [{ id: kcVer }] = await q("INSERT INTO fabriek.master_recipe_version(master_recipe_id,revision,name,created_by,lifecycle_status) VALUES ($1,1,'Fictief',$2,'released') RETURNING id", [kcRec, wpPlanner]);
   const kel = async (parent, kind, code, pk) => (await q("INSERT INTO fabriek.recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES ($1,$2,$3,$4,$5,$5,1) RETURNING id", [kcVer, parent, pk, kind, code]))[0].id;
   const kcPh = await kel(await kel(await kel(await kel(null, "procedure", "P", null), "unit_procedure", "UP", "procedure"), "operation", "OP", "unit_procedure"), "phase", "PERSEN", "operation");
-  await q("INSERT INTO fabriek.recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam) VALUES ($1,$2,$3,$4,$5)", [kcVer, kcPh, s1.id, s1.code, s1.naam]);
+  await q("INSERT INTO fabriek.recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam,execution_level) VALUES ($1,$2,$3,$4,$5,(SELECT niveau FROM fabriek.processtap WHERE id=$3))", [kcVer, kcPh, s1.id, s1.code, s1.naam]);
   await q("INSERT INTO fabriek.recipe_formula(recipe_version_id,reference_quantity,reference_unit,reference_unit_id) VALUES ($1,1000,'kg',$2)", [kcVer, wpKg]);
   await q("INSERT INTO fabriek.recipe_lot_rule(recipe_version_id,nominal_batch_count,deviation_approval_required) VALUES ($1,3,true)", [kcVer]);
   const [{ id: kcPar }] = await q("INSERT INTO fabriek.recipe_parameter(recipe_version_id,procedural_element_id,code,name,data_type,unit,frequency,required,responsible_activity,critical,measurement_unit_id) VALUES ($1,$2,'DOSIS','Dosis','decimal','kg','per batch',false,'productie',false,$3) RETURNING id", [kcVer, kcPh, wpKg]);
