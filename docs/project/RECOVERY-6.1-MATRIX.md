@@ -136,3 +136,22 @@ Bronstand 512e532, schema 0259, fictieve dataset 0256. Primaire cluster, bewijss
 | 130 | H1 | O | P0 | Middelkeuze D151 door gecontroleerde route; rechten, bezetting, idempotentie, foutfeedback en behoud. | [bron](https://github.com/Gertjun/Manufacturing-Execution-System/pull/18#issuecomment-7620230539) | H6-130 · individuele proef en bewijs open | W61-05 |
 | 131 | H4 | O | P1 | Lokale fout bij veld/actie, begrijpelijk NL, technische code alleen detail. | [bron](https://github.com/Gertjun/Manufacturing-Execution-System/pull/18#issuecomment-7620400807) | H6-131 · individuele proef en bewijs open | W61-07 |
 | 132 | H5 | O | P2 | Testinstructie Hulp i.p.v. vraagteken, vindbaarheid H4; beide A4 behouden. | [bron](https://github.com/Gertjun/Manufacturing-Execution-System/pull/18#issuecomment-7620493529) | H6-132 · individuele proef en bewijs open | W61-09 |
+
+## Afzonderlijke ontwerpvoorstellen uit het bronregister
+
+Voorstelnummering uit het [oorspronkelijke tussenverslag](https://github.com/Gertjun/Manufacturing-Execution-System/pull/18#issuecomment-7588504560). Dit overzicht volgt D154–D161 en het herstelcontract.
+
+| Nr | Thema | Besluit of werkpakket | Bewijsgrens |
+|---:|---|---|---|
+| 1 | Werkvrijgave en hiërarchie | D121/D155 en D160/K1 | H2-T02, aparte controle en persoonlijke uitgifte in doelcontext |
+| 2 | Werk vervroegen | D160/K2 | H2-T03, uitvoering en test open |
+| 3 | Configureerbare rollen | D160/K3 | SEC-R01–R11, ontwerpbeoordeling open |
+| 4 | Stilstand melden | D156/D160, H2c | H2-T06, integrale praktijkproef open |
+| 5 | Middelkaart | D160, H2c | H2-T07, implementatie en test open |
+| 6 | Engineer-meldingen | D160, H2c | H2-T08, scope en taakcontext toetsen |
+| 7 | Kleur en symbool | H4 en D153/D160 | H4-T03, toets per route en rol open |
+| 8 | Regelkaarten | D154, H3c | H3-T06/T07, context en exportbewijs open |
+| 9 | Doorklik bij hold | D157, H1a/H4 | H1-T01 en echte scopeproef |
+| 10 | Nederlands en Engels | D160 en bevinding 42 | Engels na pilot, NL-notatie H4-T05 |
+| 11 | Batch/lot per product en productkeuze | D161/K7 | K7-T01–T10, onafhankelijke ontwerpbeoordeling open |
+| 12 | Lotnummer bij aanvraag | D160/K8 | H2-T04, samenloop K7-T04 en upgrade |

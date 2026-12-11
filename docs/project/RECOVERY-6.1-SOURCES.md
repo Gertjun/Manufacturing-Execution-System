@@ -420,3 +420,18 @@ Momentopname van bronankers op 512e532. De index identificeert bestanden per zoe
 | invoer/src/main.ts:250 | `overdracht` | routevariant |
 | invoer/src/main.ts:251 | `meldingen` | routevariant |
 | invoer/src/main.ts:252 | `wachtwoord` | routevariant |
+
+### H4 · ingangen zonder menuonderdeel
+
+| Ingang | Bron en toegangsvariant | Extra varianten |
+|---|---|---|
+| Portaalstart/login/wachtwoord | `portaal/src/main.ts route`, sessie en actuele rechten | gefaalde rechtenprojectie, afgebroken sessie, herstel |
+| Afgescheiden display | `portaal/src/main.ts beperktDisplay` en `magDisplay`, displayaccount | lege stand, actieve stilstand, verbinding weg, donkere 4K |
+| Papierregistratie en formulieren | `nainvoeren`, `magNalevering`, formulierdetail | alleen bevoegde rol, lege A4, fout, afdruk |
+| Etiketten | `etiketten`, `magEtiketten`, bestaand lot of batch | formaten, ontbrekend object, print en Code 128 |
+| Portaalmeldingen en hulp | `meldingen`, `heeftMeldingen`, `hulp` | eigen scope, tabblad alle, rolhandleiding, A4 |
+| Invoerlogin, pc, overdrachtssessie | `invoer/src/main.ts route`, `vanStartpagina`, `pcScherm` | ontbrekende pc, offline, andere persoon, verlopen token |
+| Invoerhulp | `invoer/src/main.ts hulpScherm` vóór pc/login | pakket offline, rolgerichte uitleg, A4 |
+| Invoertegels, werk en registratie | `invoer/src/schermen/werk.ts`, `registratie.ts`, `magInvoer` en productpermissies | proces/keuring, batch/lot, hold, scan, herwerk, offline |
+| Accountgebonden wachtrij | `invoer/src/main.ts` en `schermen/zoek.ts` | eigen en afgeschermde acties, weigering, zaak open/gesloten, server onbereikbaar |
+| Alias en directe links | `portaal/src/main.ts` en `invoer/src/main.ts`, dezelfde actieve guards | Trend→Regelkaarten, batch-/lotdetails, receptrevisie, ongeldige parameter |
