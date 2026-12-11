@@ -1,7 +1,7 @@
 // Portaal Kwaliteit: overzicht, te beoordelen, lot- en batchpaspoort,
 // afwijkingen, trend per veld, herbewerkingen en afkeur.
 import { regelkaartGrafiek, type RkPunt } from "../grafiek";
-import { tabelNaarExcel } from "../excel";
+import { tabelNaarExcel, xlsxBladen, downloadXlsx, vandaag, type ExportCell, type TypedSheet } from "../excel";
 import { h, laden, melding, tijd, toon, vastHouden, vraag } from "../../../gedeeld/ui";
 import { markeringTekst, toonGetal } from "../../../gedeeld/markering";
 import type { Markering, Stap } from "../../../gedeeld/types";
@@ -60,7 +60,14 @@ export function productKeuze(opnieuw: () => void): HTMLElement {
   return label;
 }
 
-export function tabel(koppen: string[], rijen: (Node | string | number | null)[][], klasse = "") {
+interface TypedTableExport {
+  title: string;
+  headers: string[];
+  rows: ExportCell[][];
+  context: [string, ExportCell][];
+}
+
+export function tabel(koppen: string[], rijen: (Node | string | number | null)[][], klasse = "", typedExport?: TypedTableExport) {
   // Kolommen met alleen getallen (ook met eenheid of duur, zoals "3 u 15") staan rechts, kop en cellen (richtlijnen §2).
   const rechts = koppen.map((_, k) => {
     const gevuld = rijen.map((r) => r[k]).filter((c) => c !== null && c !== "" && !(c instanceof Node && !c.textContent?.trim()));
@@ -78,13 +85,32 @@ export function tabel(koppen: string[], rijen: (Node | string | number | null)[]
   const t = h("table", { class: `tabel kaartjes ${klasse}`, role: "table" },
     h("thead", { role: "rowgroup" }, h("tr", { role: "row" }, koppen.map((k, i) => h("th", { scope: "col", role: "columnheader", class: rechts[i] ? "rechts" : undefined }, k)))),
     h("tbody", { role: "rowgroup" }, rijen.map((r) => h("tr", { role: "row" }, r.map((c, i) => h("td", { role: "cell", class: klas(i), "data-kop": koppen[i] || undefined }, c ?? "")))))) as HTMLTableElement;
+  const sourceRows = new WeakMap<HTMLTableRowElement, ExportCell[]>();
+  if (typedExport) {
+    if (typedExport.rows.length !== rijen.length) throw Error("Export komt niet overeen met de tabel");
+    Array.from(t.tBodies[0].rows).forEach((row, i) => sourceRows.set(row, typedExport.rows[i]));
+  }
   // Elke tabel kan naar Excel; de naam komt van de dichtstbijzijnde kop (blok of pagina).
   const knop = h("button", {
     class: "knop knop-klein knop-stil excel-knop", type: "button",
     onclick: () => {
       const blok = knop.closest("section, .blok");
       const kopTekst = (blok?.querySelector("h2")?.textContent ?? document.querySelector("#scherm h1")?.textContent ?? "Tabel").trim();
-      tabelNaarExcel(t, kopTekst);
+      if (!typedExport) { tabelNaarExcel(t, kopTekst); return; }
+      // Preserve current DOM sort/filter order but never read the measurement values from formatted text.
+      const visible = Array.from(t.tBodies[0].rows).filter(row => !row.hidden && !row.classList.contains("meting-detail"));
+      const rows = visible.map(row => sourceRows.get(row));
+      if (rows.some(row => row === undefined)) { melding("Export niet mogelijk: tabel gewijzigd. Vernieuw het overzicht.", "fout"); return; }
+      const filters: [string, ExportCell][] = Array.from(filterVak.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input, select"))
+        .filter(el => el.value.trim() !== "").map(el => [
+          "Kolomfilter: " + (el.closest("label")?.firstChild?.textContent?.trim() || el.id), el.value]);
+      const context: TypedSheet = { typed: true, naam: "Selectie", koppen: ["Kenmerk", "Waarde"], rijen: [
+        ...typedExport.context, ...filters, ["Beschikbare regels", typedExport.rows.length], ["Geëxporteerde regels", visible.length],
+        ["Tijdnotatie", "UTC; vastgelegd invoermoment, niet noodzakelijk fysieke meettijd"], ["Geëxporteerd (UTC)", new Date()]
+      ] };
+      const data: TypedSheet = { typed: true, naam: "Metingen", koppen: typedExport.headers, rijen: rows as ExportCell[][] };
+      const name = typedExport.title.replace(/[\\/:*?"<>|]/g, " ").replace(/\s+/g, " ").trim();
+      downloadXlsx(xlsxBladen([data, context]), `${name} ${vandaag()}.xlsx`);
     },
   }, "Naar Excel") as HTMLButtonElement;
   // Sorteren op elke kolom (klik op de kop) en filteren per kolom bij langere tabellen (#94, D83).
@@ -238,7 +264,7 @@ export async function overzicht() {
     weekLijst.replaceChildren(...([
       h("h3", {}, titel),
       afgekapt(rijen.length, 500, "afwijkende metingen"),
-      rijen.length ? afwijkingTabel(rijen) : h("p", { class: "leeg" }, "Geen afwijkingen in deze periode."),
+      rijen.length ? afwijkingTabel(rijen, [["Scherm", titel], ["Van (inclusief)", van], ["Tot (exclusief)", totIso], ["Product", bereik.product ?? "Alle producten"], ["Limiet", 500]]) : h("p", { class: "leeg" }, "Geen afwijkingen in deze periode."),
     ] as (Node | null)[]).filter((x): x is Node => x !== null));
   };
   const tegel = (getal: number | string, tekst: string, link?: string, nadruk = false) =>
@@ -322,8 +348,28 @@ interface Regel extends MeasurementEvidence {
   nageleverd?: boolean;
 }
 
+function recordedDate(value?: string | null): Date | null {
+  if (!value) return null;
+  const parsed = new Date(value);
+  return Number.isFinite(parsed.getTime()) ? parsed : null;
+}
+function measurementExport(regels: (Regel & { lotnummer?: string | null; product?: string | null })[],
+  title: string, context: [string, ExportCell][], lotnummer?: string): TypedTableExport {
+  return {
+    title, context,
+    headers: ["Batch of lot", "Lot", "Product", "Stap", "Poging", "Registratie-ID", "Veld", "Veldnaam",
+      "Instelling", "Gemeten", "Eenheid", "Ondergrens", "Bovengrens", "Tolerantie", "Tolerantiesoort", "Resultaat",
+      "Oorspronkelijk ingevoerd door", "Oorspronkelijk invoermoment (UTC)", "Gecorrigeerd", "Correctie door", "Correctiemoment (UTC)", "Papier"],
+    rows: regels.map(r => [r.batch_of_lot, r.lotnummer ?? lotnummer ?? null, r.product ?? null, r.stap, r.poging, r.registration_id ?? null,
+      r.veld, r.veldnaam, r.setting, r.gemeten, r.eenheid, r.grens_min, r.grens_max, r.tolerantie, r.tolerantie_soort, markeringTekst[r.markering],
+      recordedBy(r.original_recorded_by), recordedDate(r.original_recorded_at), r.gecorrigeerd ? "Ja" : "Nee",
+      r.gecorrigeerd ? recordedBy(r.effective_recorded_by) : null, r.gecorrigeerd ? recordedDate(r.effective_recorded_at) : null,
+      r.nageleverd === undefined ? "Onbekend" : r.nageleverd ? "Ja" : "Nee"])
+  };
+}
+
 /** Tabel met metingen. Met een lotnummer is het resultaat van een afwijking een knop die de meting openklapt (#56). */
-function regelsTabel(regels: Regel[], metBatch: boolean, lotnummer?: string) {
+function regelsTabel(regels: Regel[], metBatch: boolean, lotnummer?: string, selection = "Alle metingen", detailLot = lotnummer) {
   const koppen = ["Stap", ...(metBatch ? ["Batch of lot"] : []), "Veld", "Instelling", "Gemeten", "Grenzen", "Resultaat", "Oorspronkelijk ingevoerd door", "Oorspronkelijk invoermoment", "Correctie door", "Correctiemoment"];
   return tabel(
     koppen,
@@ -333,10 +379,12 @@ function regelsTabel(regels: Regel[], metBatch: boolean, lotnummer?: string) {
       `${r.veld} ${r.veldnaam}`,
       h("span", { class: "getal" }, r.setting !== null ? toonGetal(r.setting, r.decimalen) : ""),
       h("span", { class: "getal" }, `${toonGetal(r.gemeten, r.decimalen)}${r.eenheid ? ` ${r.eenheid}` : ""}`, r.gecorrigeerd ? h("span", { class: "noot" }, " gecorrigeerd") : ""),
-      grenzen(r), lotnummer && r.markering !== "ok" ? metingKnop(lotnummer, r, koppen.length) : label(r.markering), recordedBy(r.original_recorded_by) + (r.nageleverd ? " (papier)" : ""), recordedAt(r.original_recorded_at),
+      grenzen(r), detailLot && r.markering !== "ok" ? metingKnop(detailLot, r, koppen.length) : label(r.markering), recordedBy(r.original_recorded_by) + (r.nageleverd ? " (papier)" : ""), recordedAt(r.original_recorded_at),
       r.gecorrigeerd ? recordedBy(r.effective_recorded_by) : "", r.gecorrigeerd ? recordedAt(r.effective_recorded_at) : "",
     ]),
-    "compact",
+    "compact", measurementExport(regels, `${lotnummer ?? regels[0]?.batch_of_lot ?? "Paspoort"} - ${selection}`, [
+      ["Scherm", "Paspoort"], ["Lot", lotnummer ?? null], ["Selectie", selection], ["Batch", metBatch ? null : regels[0]?.batch_of_lot ?? null]
+    ], lotnummer),
   );
 }
 
@@ -471,7 +519,7 @@ async function toonLotpaspoort(nummer: string) {
     ),
     h("p", { class: "sub" }, "De invoermomenten komen uit de meetregistraties, niet uit de afronding of keuring. Bij papieren nainvoer is de vastgelegde tijd niet noodzakelijk de fysieke meettijd."),
     h("section", { class: "blok kwaliteit-kaart" }, h("h2", {}, "Afwijkingen"),
-      afw.length ? [h("p", { class: "sub" }, "Klik op een resultaat voor de meting, correcties en het keurresultaat."), regelsTabel(afw, true, lot.lotnummer)]
+      afw.length ? [h("p", { class: "sub" }, "Klik op een resultaat voor de meting, correcties en het keurresultaat."), regelsTabel(afw, true, lot.lotnummer, "Afwijkingen")]
         : h("p", { class: "leeg goed" }, "Geen afwijkingen in dit lot en zijn batches.")),
     herb.length ? h("section", { class: "blok kwaliteit-kaart geen-print" }, h("h2", {}, "Herbewerkingen"), herbewerkingTabel(herb, opnieuw, false)) : null,
     pas.grondstoffen?.length
@@ -483,7 +531,7 @@ async function toonLotpaspoort(nummer: string) {
       : null,
     h("section", { class: "blok kwaliteit-kaart" }, h("h2", {}, "Metingen binnen grenzen"),
       h("details", { class: "meer" }, h("summary", {}, `Alle ${pas.regels.length - afw.length} metingen binnen grenzen tonen`),
-        regelsTabel(pas.regels.filter((r) => r.markering === "ok").sort((a, b) => a.stap.localeCompare(b.stap, "nl", { numeric: true }) || a.batch_of_lot.localeCompare(b.batch_of_lot)), true))),
+        regelsTabel(pas.regels.filter((r) => r.markering === "ok").sort((a, b) => a.stap.localeCompare(b.stap, "nl", { numeric: true }) || a.batch_of_lot.localeCompare(b.batch_of_lot)), true, lot.lotnummer, "Metingen binnen grenzen"))),
     h("p", { class: "afdruk-voet" }, `Afgedrukt ${new Date().toLocaleString("nl-NL")} door ${sessie.naam}. Fictieve gegevens.`),
   );
 }
@@ -527,7 +575,7 @@ export async function batch(nummer: string) {
       : null,
     h("p", { class: "sub" }, "Oorspronkelijke invoer en eventuele correctie staan apart. Een stapafronding of kwaliteitsbesluit geldt niet als meettijd. Bij papieren nainvoer is de fysieke meettijd niet afzonderlijk bewezen."),
     h("section", { class: "blok kwaliteit-kaart" }, h("h2", {}, b.aantal_afwijkingen ? `Metingen (${b.aantal_afwijkingen} afwijkend, bovenaan)` : "Metingen"),
-      b.regels.length ? regelsTabel(b.regels, false) : h("p", { class: "leeg" }, "Nog geen metingen.")),
+      b.regels.length ? regelsTabel(b.regels, false, undefined, "Alle metingen") : h("p", { class: "leeg" }, "Nog geen metingen.")),
   );
 }
 
@@ -539,9 +587,10 @@ export async function afwijkingen() {
   const actueel = vastHouden();
   toon(kop("Afwijkingen"), laden());
   let rijen: Afwijking[], stappen: Stap[];
+  const query = { ...periode.bereik(), stapcode: filterStap, markering: filterSoort };
   try {
     [rijen, stappen] = await Promise.all([
-      haal<Afwijking[]>(`/analyse/afwijkingen${qs({ ...periode.bereik(), stapcode: filterStap, markering: filterSoort })}`),
+      haal<Afwijking[]>(`/analyse/afwijkingen${qs(query)}`),
       haal<Stap[]>("/config/stappen"),
     ]);
   } catch (e) { return fout(e); }
@@ -557,13 +606,13 @@ export async function afwijkingen() {
       h("span", { class: "sub" }, `${rijen.length} ${rijen.length === 1 ? "meting" : "metingen"}`)),
     afgekapt(rijen.length, 500, "afwijkende metingen"),
     rijen.length
-      ? afwijkingTabel(rijen)
+      ? afwijkingTabel(rijen, [["Scherm", "Afwijkingen"], ["Van (inclusief)", query.van ?? "Geen ondergrens"], ["Tot (exclusief)", "Geen bovengrens"], ["Product", query.product ?? "Alle producten"], ["Stap", query.stapcode || "Alle stappen"], ["Resultaat", query.markering || "Beide"], ["Limiet", 500]])
       : h("p", { class: "leeg goed" }, "Geen afwijkingen met deze filters."),
   );
 }
 
 /** Tabel met afwijkende metingen (scherm Afwijkingen en de weeklijst in het overzicht). */
-function afwijkingTabel(rijen: Afwijking[]) {
+function afwijkingTabel(rijen: Afwijking[], context: [string, ExportCell][]) {
   return tabel(["Laatste vastlegging", "Batch of lot", "Lot", ...(gekozenProduct.code ? [] : ["Product"]), "Stap", "Veld", "Instelling", "Gemeten", "Grenzen", "Resultaat", "Oorspronkelijk ingevoerd door", "Oorspronkelijk invoermoment", "Correctie door", ""],
           rijen.map((r) => [
             recordedAt(r.effective_recorded_at),
@@ -575,7 +624,7 @@ function afwijkingTabel(rijen: Afwijking[]) {
             h("span", { class: "getal" }, `${toonGetal(r.gemeten, r.decimalen)}${r.eenheid ? ` ${r.eenheid}` : ""}`),
             grenzen(r), label(r.markering), recordedBy(r.original_recorded_by) + (r.nageleverd ? " (papier)" : ""), recordedAt(r.original_recorded_at),
             r.gecorrigeerd ? recordedBy(r.effective_recorded_by) : "", controlChartLink(r.veld, "Regelkaart"),
-          ]), "compact");
+          ]), "compact", measurementExport(rijen, "Afwijkingen - " + String(context.find(([key]) => key === "Product")?.[1] ?? "Alle producten"), context));
 }
 
 /** Voorstel 8 (W46-12, D154): de regelkaart vervangt "Trend per veld". De link opent in Kwaliteit;

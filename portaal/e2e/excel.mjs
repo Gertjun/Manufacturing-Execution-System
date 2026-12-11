@@ -51,7 +51,7 @@ const leesXlsx = (pad) => JSON.parse(execFileSync("python3", ["-c", `
 import sys, json, openpyxl
 wb = openpyxl.load_workbook(sys.argv[1])
 ws = wb.active
-print(json.dumps({"blad": ws.title, "rijen": [[c for c in r] for r in ws.iter_rows(values_only=True)]}, default=str))`, pad]).toString());
+print(json.dumps({"blad": ws.title, "rijen": [[c for c in r] for r in ws.iter_rows(values_only=True)], "types": [[c.data_type for c in r] for r in ws.iter_rows()], "bladen": {s.title: [[c for c in r] for r in s.iter_rows(values_only=True)] for s in wb}}, default=str))`, pad]).toString());
 const libre = (pad) => execFileSync("soffice", ["--headless", "--convert-to", "csv", "--outdir", SHOTS, pad], { timeout: 120000 }).toString();
 try {
   console.log("\nProductie: stilstand per stap");
@@ -89,6 +89,51 @@ try {
   const y = leesXlsx(pad2);
   check("Alle zichtbare regels in Excel", y.rijen.length - 1 === zichtbaar, `${y.rijen.length - 1} / ${zichtbaar}`);
   check("Geen knoppen in de export", !JSON.stringify(y.rijen).includes("Naar Excel"));
+  check("Getypeerde export heeft bronkolommen en selectieblad", y.blad === "Metingen" && !!y.bladen.Selectie
+    && ["Gemeten","Eenheid","Ondergrens","Bovengrens","Oorspronkelijk ingevoerd door","Oorspronkelijk invoermoment (UTC)"].every(k => y.rijen[0].includes(k)));
+  const get = k => y.rijen[0].indexOf(k);
+  check("Alle meetwaarden numeriek", y.rijen.slice(1).every(row => typeof row[get("Gemeten")] === "number"));
+  check("Geen HTML-resultaatknoppen of regelkaartlink", !y.rijen[0].includes("Regelkaart"));
+
+  // Explicit fictional browser fixture: preservation of typed cells, filter and row order.
+  const path = url => url.pathname === "/analyse/afwijkingen";
+  const fixtures = Array.from({length:6}, (_, i) => ({
+    batch_of_lot: "B-FICTIEF-"+i, lotnummer: null, product: "00123", stap: "PS1", poging: 1,
+    veld: "S1.1", veldnaam: "Fictieve meting", eenheid: "%", setting: 0, gemeten: 3.2+i,
+    grens_min: null, grens_max: 3, tolerantie: 0, tolerantie_soort: "absoluut",
+    markering: "buiten_grens", operator: "Andere starter", pc: "TEST-PC", gecorrigeerd: i===0, nageleverd: false,
+    original_recorded_by: i===0 ? "00123" : "=1+1", original_recorded_at: "2026-01-02T03:04:05.123Z",
+    effective_recorded_by: i===0 ? "Fictieve corrector" : "=1+1", effective_recorded_at: i===0 ? "2026-01-02T04:05:06.789Z" : "2026-01-02T03:04:05.123Z",
+    ingevoerd_op: "2026-01-02T04:05:06.789Z"
+  }));
+  await page.route(path, route => route.fulfill({ json: fixtures }));
+  try {
+    await page.reload();
+    await page.locator("tbody tr").first().waitFor();
+    await page.getByRole("button", {name: "Filteren", exact:true}).click();
+    await page.locator(".tabel-filtervak").getByLabel("Batch of lot",{exact:true}).selectOption("B-FICTIEF-0");
+    const [download] = await Promise.all([page.waitForEvent("download"),page.getByRole("button",{name:"Naar Excel",exact:true}).click()]);
+    const target = SHOTS+"/typed-fixture.xlsx";
+    await download.saveAs(target);
+    const typed = leesXlsx(target);
+    const index = k => typed.rijen[0].indexOf(k);
+    const row = typed.rijen[1], types = typed.types[1];
+    check("H6-105: alleen geselecteerde bronrij", typed.rijen.length === 2 && row[index("Batch of lot")] === "B-FICTIEF-0");
+    check("H6-105: waarde, nul en lege grens", row[index("Gemeten")]===3.2 && row[index("Instelling")]===0 && row[index("Ondergrens")]===null);
+    check("H6-105: eenheid los en nul behouden", row[index("Eenheid")]==="%" && row[index("Tolerantie")]===0);
+    check("H6-105: identificatie blijft tekst", row[index("Oorspronkelijk ingevoerd door")]==="00123" && types[index("Oorspronkelijk ingevoerd door")]==="s" && row[index("Product")]==="00123");
+    check("H6-105: UTC datums als Excel datum", types[index("Oorspronkelijk invoermoment (UTC)")] === "d" && row[index("Oorspronkelijk invoermoment (UTC)")] === "2026-01-02 03:04:05.123000");
+    check("H6-105: correctie afzonderlijk", row[index("Correctie door")] === "Fictieve corrector" && row[index("Correctiemoment (UTC)")] === "2026-01-02 04:05:06.789000");
+    check("H6-105: filter vastgelegd", typed.bladen.Selectie.some(r => r[0]==="Kolomfilter: Batch of lot" && r[1]==="B-FICTIEF-0"));
+    await page.getByRole("button",{name:"Filters wissen"}).click();
+    await page.getByRole("button",{name:"Gemeten",exact:true}).click();
+    await page.getByRole("button",{name:"Gemeten",exact:true}).click();
+    const [all]=await Promise.all([page.waitForEvent("download"),page.getByRole("button",{name:"Naar Excel",exact:true}).click()]);
+    const allTarget=SHOTS+"/typed-all.xlsx"; await all.saveAs(allTarget);
+    const sorted=leesXlsx(allTarget);
+    check("H6-105: sortering van de zichtbare bronrijen", sorted.rijen.length===7 && sorted.rijen[1][index("Gemeten")]===8.2);
+    check("H6-105: formuleachtige actor blijft tekst", sorted.rijen[1][index("Oorspronkelijk ingevoerd door")]==="=1+1" && sorted.types[1][index("Oorspronkelijk ingevoerd door")]==="s");
+  } finally { await page.unroute(path); }
   if (process.env.MES_SCREENSHOTS === "review") await page.screenshot({ path: `${SHOTS}/01-afwijkingen.png` });
 } catch (e) {
   console.log("  AFGEBROKEN", e.message.split("\n")[0]);

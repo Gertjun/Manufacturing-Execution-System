@@ -7,6 +7,8 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- Herstel H3 (#160, 105): kwaliteitsmeettabellen exporteren numerieke bronwaarden, afzonderlijke eenheden, UTC-datums, oorspronkelijke invoerder en correctie plus selectieblad. Zichtbare sortering/filters behouden; andere exports ongewijzigd. Excel-regressie open.
+
 - Herstel H3a (#160, 97): oorspronkelijke meetinvoer en effectieve correctie als afzonderlijke read-only API-feiten; paspoort en afwijkingen tonen deze in plaats van stapoperator/afronding. Oude velden en bestaande rechten blijven. OpenAPI-generatie en regressies open.
 
 - Herstel H3 (#160, 41/104): procesregelkaart toont vastgelegde meetafwijkingen onafhankelijk van statistische signalen en trekt geen actuele veldgrens als historische receptgrens. Historische beoordeling en rekenmethode ongewijzigd; exacte grensprojectie en regressiebewijs open.
