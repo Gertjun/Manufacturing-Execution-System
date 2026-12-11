@@ -1270,3 +1270,12 @@ BEGIN
  END IF;
 END $$;
 
+
+-- H1 afgeschermde serverkern. Geen inschrijving van werkstations via mes_app.
+DO $$
+BEGIN
+ IF to_regprocedure('fabriek.start_request_lookup(uuid,uuid,uuid)') IS NOT NULL THEN
+   GRANT EXECUTE ON FUNCTION fabriek.legacy_start_request_lock(uuid),fabriek.start_request_lookup(uuid,uuid,uuid),
+       fabriek.start_request_submit(uuid,uuid,uuid,text,uuid,text,uuid,uuid,integer) TO mes_app;
+ END IF;
+END $$;

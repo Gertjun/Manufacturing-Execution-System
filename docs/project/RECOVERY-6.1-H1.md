@@ -2,6 +2,11 @@
 
 Review H1-F01–F04 op bron `7734628`. Dit ontwerp wacht op onafhankelijke GO. De clientcorrectie die vervolginvoer blokkeert blijft van kracht.
 
+
+## Serverproef 0260
+
+De geïsoleerde serverbouw voegt het typed pad alleen toe met de interne bouwoptie `startRequestTestRoutes`. Ook dan moet een eigenaar een fictieve pc inschrijven. De normale startconfiguratie biedt de routes niet aan en installatie/upgrade schrijft geen pc in. Het eerste terminale bewijs omvat een onder slot geconstateerde hold en een afwijkende poging na rollback van voorlopige writes. Andere domein-/transportfouten zonder expliciet terminal bewijs blijven onzeker. Bestaande starts delen een UUID-slot en de registratie-insertguard controleert overige schrijvers. Geen historisch herstel, tombstone of browserwijziging. `H1-T06a` voert de lokale serverproef uit met echte PostgreSQL en mes_app.
+
 ## H1-F01 · identiteit en persoonlijke raadpleging
 
 Gebruik een nieuw persoonlijk startcontract voor batch én bestaand lot. Voorgesteld pad `POST /registraties/startverzoek`, met read-only bewijs via `GET /registraties/startverzoeken/:uuid`. De server bindt beide aan de logische bron `/registraties` zodat vreemde routes en oude zaakrecords geen verwisselbare identiteit vormen. Bestaande POST blijft compatibel voor oude, aantoonbaar niet-geblokkeerde werkzaamheden onder de hieronder beschreven uitrolpoort. De request bevat een nieuw UUID (ook registratie-ID), doelsoort en stabiel doel-ID, vrijgegeven contractrevisie, toepassings-ID en verwachte uitvoeringspoging. Bestaande legacy zonder toepassing gebruikt alleen een serverbewezen eenduidige legacy-identiteit. Account, operator en pc komen uit actuele persoonlijke sessie plus pc-binding. De server vormt een versiegebonden canonieke tuple uit gevalideerde waarden, bewaart deze naast de uitkomst en vergelijkt die exact. Hash is hoogstens een indexhulp. Sessietoken zelf maakt geen deel uit van de blijvende sleutel.

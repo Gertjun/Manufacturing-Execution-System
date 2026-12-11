@@ -44,6 +44,8 @@ export interface AppOpties {
   db: Db;
   jwtGeheim: string;
   logger?: boolean | { level: string };
+  /** Alleen voor geïsoleerde serverproeven met ingeschreven testwerkstations. */
+  startRequestTestRoutes?: boolean;
   /** Map met het gebouwde invoerscherm; wordt op /invoer/ aangeboden. */
   invoerMap?: string;
   /** Map met de gebouwde portalen-app; wordt op /portaal/ aangeboden. */
@@ -58,7 +60,7 @@ declare module "fastify" {
   }
 }
 
-export async function bouwApp({ db, jwtGeheim, logger = false, invoerMap, portaalMap, https }: AppOpties) {
+export async function bouwApp({ db, jwtGeheim, logger = false, invoerMap, portaalMap, https, startRequestTestRoutes = false }: AppOpties) {
   // Strikt: onbekende eigenschappen geven een fout in plaats van stil te verdwijnen.
   // Met https is het type van de onderliggende server anders; voor de routes maakt dat niet uit.
   const app = (
@@ -141,7 +143,7 @@ export async function bouwApp({ db, jwtGeheim, logger = false, invoerMap, portaa
   await app.register(recipeRoutes, { prefix: "/recipes" });
   await app.register(resourceRoutes, { prefix: "/resources" });
   await app.register(batchRoutes, { prefix: "/batches" });
-  await app.register(registratieRoutes, { prefix: "/registraties" });
+  await app.register(registratieRoutes, { prefix: "/registraties", startRequestTestRoutes });
   await app.register(lotRoutes, { prefix: "/lots" });
   await app.register(beheerRoutes, { prefix: "/beheer" });
   await app.register(analyseRoutes, { prefix: "/analyse" });

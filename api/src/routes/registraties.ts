@@ -1,7 +1,7 @@
 import { personalSession, requireTransactionPermission } from "../modules/authorization/access.js";
 import { Type } from "@fastify/type-provider-typebox";
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
-import { apparaatMoment, invoerContext, invoerTransactie } from "../auth.js";
+import { apparaatMoment, invoerContext, invoerTransactie, persoonlijkeTransactie } from "../auth.js";
 import { lees, type Db, type Tx } from "../db.js";
 import { ApiFout, niet } from "../fouten.js";
 import { BatchNummer, LotNummer, RegistratieDetail, RegistratieKort, REGISTRATIE_SQL, StapCode, NulGetal } from "./schemas.js";
@@ -161,7 +161,37 @@ async function registrationPermission(tx: Tx, userId: string, id: string, permis
   await requireTransactionPermission(tx, userId, permission, { product: target.product_id ?? undefined });
 }
 
-const routes: FastifyPluginAsyncTypebox = async (app) => {
+const routes: FastifyPluginAsyncTypebox<{ startRequestTestRoutes?: boolean }> = async (app, options) => {
+  if (options.startRequestTestRoutes) {
+    const uuid = Type.String({ format: "uuid" });
+    const nullableUuid = Type.Union([uuid, Type.Null()]);
+    const schema = Type.Object({
+      id: uuid, kind: Type.Union([Type.Literal("batch"), Type.Literal("lot")]),
+      target_id: uuid, step_code: StapCode, revision_id: nullableUuid, application_id: nullableUuid,
+      attempt: Type.Integer({ minimum: 1, maximum: 2147483647 }),
+    }, { additionalProperties: false });
+    app.post("/startverzoek", { preHandler: personalSession, schema: { body: schema } }, async (req, reply) => {
+      const { pcId, operatorId } = await invoerContext(app.db, req);
+      const body = req.body;
+      const outcome = await persoonlijkeTransactie(app.db, req, async tx => {
+        const { rows: [row] } = await tx.query(
+          "SELECT start_request_submit($1,$2,$3,$4,$5,$6,$7,$8,$9) AS outcome",
+          [body.id, pcId, operatorId, body.kind, body.target_id, body.step_code, body.revision_id, body.application_id, body.attempt]);
+        return row.outcome;
+      });
+      return reply.status(outcome.status === "committed" ? (outcome.replayed ? 200 : 201) : 409).send(outcome);
+    });
+    app.get("/startverzoeken/:id", { preHandler: personalSession, schema: { params: Id } }, async (req, reply) => {
+      const { pcId, operatorId } = req.user;
+      if (!pcId || !operatorId) return reply.status(404).send({ status: "unverified" });
+      const outcome = await persoonlijkeTransactie(app.db, req, async tx => {
+        const { rows: [row] } = await tx.query("SELECT start_request_lookup($1,$2,$3) AS outcome",
+          [req.params.id, pcId, operatorId]);
+        return row.outcome;
+      });
+      return outcome ?? reply.status(404).send({ status: "unverified" });
+    });
+  }
   // Een stap starten voor een batch (PS1-PS15) of een lot (PS17-PS18).
   // Met een eigen id (UUID van het apparaat) is opnieuw versturen veilig.
   app.post(
@@ -193,6 +223,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       if (!batchnummer === !lotnummer) throw new ApiFout(400, "Geef een batchnummer óf een lotnummer");
       let opnieuw = false;
       const nieuwId = await invoerTransactie(app.db, req, async (tx) => {
+        if (id) await tx.query("SELECT legacy_start_request_lock($1)", [id]);
         let batchId: string | null = null;
         let lotId: string | null = null;
         if (batchnummer) {
