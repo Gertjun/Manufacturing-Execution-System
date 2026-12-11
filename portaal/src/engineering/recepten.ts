@@ -62,22 +62,29 @@ export async function recepten() {
         // Existing personal read boundary also permits recipe.draft.manage; never use review data from another product.
         const reviewRows=await haal<ReviewInboxRow[]>("/recipes/reviews?product_id="+encodeURIComponent(id)).catch(()=>null);
         if(!active(id,g))return;
+        const reviewLoaders=new Map<string,()=>void>();
         function reviewSummary(v:Version){
           const box=h("div",{class:"recipe-review-summary"});
           if(reviewRows===null){box.append(h("p",{class:"sub"},"Beoordelingsinformatie niet beschikbaar. Vernieuw het overzicht."));return box;}
           const row=reviewRows.filter(x=>x.recipe_version_id===v.id).sort((a,b)=>b.round_no-a.round_no)[0];
           if(!row)return box;
-          if(row.lifecycle_status!==v.lifecycle_status){box.append(h("p",{class:"sub"},"Beoordelingsstand gewijzigd. Vernieuw het overzicht."));return box;}
+          if(row.lifecycle_status!==v.lifecycle_status||(v.lifecycle_status==="in_review"&&row.change_no!==v.change_no)){box.append(h("p",{class:"sub"},"Beoordelingsstand gewijzigd. Vernieuw het overzicht."));return box;}
           box.append(h("p",{class:"sub"}, "Laatste beoordelingsronde "+row.round_no+" · "+reviewTaskSummary(row)));
           if(!(row.rejected_domains??[]).length)return box;
-          const reasons=h("div",{role:"status"},h("p",{class:"sub"},"Afwijzingsonderbouwing ophalen…"));
+          const reasons=h("div",{role:"status"});
           box.append(reasons);
-          void haal<ReviewReasonEvidence>("/recipes/reviews/"+encodeURIComponent(row.round_id)).then(dossier=>{
-            if(!active(id,g))return;
-            const evidence=reviewRejectionReasons(row,dossier);
-            reasons.replaceChildren(h("p",{class:"engineering-afgewezen"},h("strong",{},"Afwijzing in ronde "+row.round_no)),
-              h("ul",{},evidence.map(reason=>h("li",{},reason))));
-          }).catch(()=>{if(active(id,g))reasons.replaceChildren(h("p",{class:"sub"},"Onderbouwing niet beschikbaar of gewijzigd. Vernieuw het overzicht."));});
+          let requested=false;
+          reviewLoaders.set(v.id,()=>{
+            if(requested||!active(id,g))return;
+            requested=true;
+            reasons.replaceChildren(h("p",{class:"sub"},"Afwijzingsonderbouwing ophalen…"));
+            void haal<ReviewReasonEvidence>("/recipes/reviews/"+encodeURIComponent(row.round_id)).then(dossier=>{
+              if(!active(id,g))return;
+              const evidence=reviewRejectionReasons(row,dossier);
+              reasons.replaceChildren(h("p",{class:"engineering-afgewezen"},h("strong",{},"Afwijzing in ronde "+row.round_no)),
+                h("ul",{},evidence.map(reason=>h("li",{},reason))));
+            }).catch(()=>{if(active(id,g))reasons.replaceChildren(h("p",{class:"sub"},"Onderbouwing niet beschikbaar of gewijzigd. Vernieuw het overzicht."));});
+          });
           return box;
         }
         function editForm(title:string,path:string,method:string,build:(name:string,description:string,code:string)=>object,initial?:Version,withCode=false,done="Receptgegevens opgeslagen",submit="Opslaan") {
@@ -110,7 +117,7 @@ export async function recepten() {
             return h("section",{class:"blok mes-kaart-structuur engineering-kaart","data-recipe-search":[r.code,...versions.flatMap(v=>[v.name,"revisie "+v.revision,status[v.lifecycle_status]??v.lifecycle_status])].join(" ").toLocaleLowerCase("nl-NL")},h("h2",{},r.code),
               latest?editForm("Nieuwe lege conceptrevisie","/recipes/"+r.id+"/versions","POST",(name,description)=>({expected_revision:latest.revision,name,description}),latest):null,
               latest?h("p",{class:"sub"},"Een nieuwe lege revisie begint zonder receptinhoud. Verder bouwen op een bestaande revisie? Kies bij die revisie Kopiëren."):null,
-              ...versions.map(v=>h("details",{class:"engineering-details engineering-revisie","data-revision-id":v.id,open:remembered.get(v.id)?.open??false},h("summary",{},"Revisie "+v.revision+" — "+v.name+" · "+(status[v.lifecycle_status]??v.lifecycle_status)),
+              ...versions.map(v=>h("details",{class:"engineering-details engineering-revisie","data-revision-id":v.id,open:remembered.get(v.id)?.open??false,ontoggle:(e:Event)=>{if((e.currentTarget as HTMLDetailsElement).open)reviewLoaders.get(v.id)?.();}},h("summary",{},"Revisie "+v.revision+" — "+v.name+" · "+(status[v.lifecycle_status]??v.lifecycle_status)),
                 reviewSummary(v),
                 h("p",{},v.description||"Geen beschrijving"),
                 h("p",{class:"sub"},"Wijzigingsteller: "+v.change_no),
@@ -129,6 +136,7 @@ export async function recepten() {
           ...(recipes.length?[]:[h("p",{class:"leeg"},"Voor dit product zijn nog geen Master Recipes.")])
         );
         filterRecipes();
+        for(const rev of Array.from(content.querySelectorAll<HTMLDetailsElement>("details[data-revision-id][open]")))reviewLoaders.get(rev.dataset.revisionId!)?.();
       }catch(e){if(active(id,g))content.replaceChildren(h("p",{class:"foutmelding",role:"alert"},(e as Error).message));}
     }
     picker.addEventListener("change",()=>void load());
