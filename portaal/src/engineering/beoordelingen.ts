@@ -1,7 +1,7 @@
 // 113.5c–d: personal review inbox, immutable evidence and confirmed decisions.
 import { h, toon, vastHouden, melding, formatDateTime } from "../../../gedeeld/ui";
 import { haal, stuur, sessie, magReceptbeoordeling, heeftRecht, rechten } from "../basis";
-import { type RecipeValidation, reviewDomains, reviewResponsibilities, validationResult, snapshotView } from "./moc-presentatie";
+import { type RecipeValidation, reviewDomains, reviewResponsibilities, validationResult, snapshotView, reviewTaskSummary } from "./moc-presentatie";
 
 interface Product {id:string;code:string;name:string;can_review:boolean}
 interface Inbox {master_recipe_id:string;recipe_code:string;recipe_version_id:string;revision:number;lifecycle_status:string;round_id:string;round_no:number;change_no:number;name:string;required_reviews:string[];approved_domains:string[];my_pending_domains:string[];rejected_domains?:string[];newer_round_no?:number|null}
@@ -173,13 +173,14 @@ export async function beoordelingen(){
                 h("details",{},h("summary",{},"Vastgezette receptinhoud"),
                   h("p",{class:"sub"},"Precies wat ter beoordeling is ingediend, niet de huidige stamgegevens."),snapshotView(round.snapshot_text),
                   h("details",{},h("summary",{},"Exact vastgezet dossier (server-JSON)"),h("pre",{style:"white-space:pre-wrap;overflow-wrap:anywhere"},round.snapshot_text))),
-                pending.length?decisionForm():h("p",{class:"sub"},"Geen actuele persoonlijke beoordelingsactie beschikbaar. Goedkeuring is geen formele vrijgave."),releasePane(),technical);
+                pending.length?decisionForm():h("p",{class:"sub"},!dossier.is_current?"Deze ronde is historisch of afgesloten. Er is geen nieuwe beoordeling mogelijk.":dossier.lifecycle_status!=="in_review"?"De revisie wacht niet op een onafhankelijk besluit. Goedkeuring is geen formele vrijgave.":"Geen actuele persoonlijke beoordelingsactie beschikbaar. "+reviewTaskSummary(row)),releasePane(),technical);
             }catch(e){if(active())detail.replaceChildren(h("p",{class:"foutmelding",role:"alert"},(e as Error).message));}
             finally{reading=false;}
           }
           return h("section",{class:"blok mes-kaart-structuur engineering-kaart"},h("h2",{},row.recipe_code+" · revisie "+row.revision+" — "+row.name),
             h("p",{class:"sub engineering-revisiestatus"+((row.rejected_domains??[]).length?" engineering-afgewezen":"")},roundOutcome(row)+" · ronde "+row.round_no),
             h("p",{},"Goedgekeurd: "+(row.approved_domains.map(name).join(", ")||"Geen")+" · Mijn openstaande domeinen: "+(row.my_pending_domains.map(name).join(", ")||"Geen")),
+            h("p",{class:"review-task-summary"},reviewTaskSummary(row)),
             h("button",{type:"button",class:"knop",onclick:open},"Vastgezet dossier laden / vernieuwen"),detail);
         }
         area.replaceChildren(...rows.map(roundPane),...(rows.length?[]:[h("p",{class:"leeg"},"Geen beoordelingsrondes voor dit product.")]));

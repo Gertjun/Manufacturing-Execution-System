@@ -7,6 +7,8 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- Herstel H4 (#160, 3/14/15): procedurefasen compact uitklapbaar; Master Recipes toont laatste beoordelingsronde en afwijzingsonderbouwing binnen bestaande persoonlijke leestoegang. Open domeinen en persoonlijke taken duidelijker; bestaande autorisatie en besluitroutes onveranderd. Tests open.
+
 - Herstel H2a/H4 (#160, 4/24/44/62/125): beschikbare bevroren receptmaterialen apart van werkelijk gebruikte grondstoffen; expliciete waarschuwing bij ontbrekende of afwijkende koppeling. Proefberekening toont identieke invoerfeiten eenmaal en behoudt exacte decimale tekst. Geen gewijzigde rekenregel of materiaalacceptatie; tests open.
 
 - Herstel H2b/H4 (#160, K1, 16/23/71): Werkuitgifte in planning en invoerhulp; controle toont nog te bevestigen werk en vervalt bij selectiewijziging. Bestaande rechten en serverroutes ongewijzigd. Regressiebewijs open.
