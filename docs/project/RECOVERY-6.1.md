@@ -102,8 +102,45 @@ H5a: veilige kort-/lang-pad installatie, upgrade en originele herstelkopie; back
 
 H6: matrix voor alle 132 oorspronkelijke nummers en 12 voorstellen plus K3-scope: broncommentaar, actuele callsite, bestaand bewijs, wijziging, primaire cluster en afhankelijkheid, concreet criterium, technische test-ID/resultaat en W46/W61-hertest-ID. B/P/O/D/E blijven bewijsstatus, niet automatisch gesloten. Deze conceptcontracten zijn nog geen afgeronde individuele matrix. 0188/0201 behouden; volledig SQL/API/security/authorization, alle browsergroepen en acht formaten, Node22/26, schema-generatie/preflight, OpenAPI/ERD/diagrammen, gecontroleerde upgrade vanaf 0186 zonder reset, verse installatie, dataset-/zip-hash/provenance op exacte kandidaat; onafhankelijke review. W61-08 en DOC6, echte apparaten/netwerk/4K/schaling en nog niet uitgevoerde fysieke criteria afzonderlijk. Geen nieuwe Windows-kandidaat vóór integrale technische/UX-poort; fysieke acceptatie blijft later en afzonderlijk. Geen merge/release/versieverhoging.
 
-## 7. K7 – expliciet open
+## 7. K7 – receptgebonden uitvoeringsniveau en directe lots (D161)
 
-De huidige werkprojectie in `invoer/src/schermen/werk.ts` kiest onder meer met `s.is_lot_stap` en `s.niveau` globale stapcontext, terwijl 0258 de CR-projectie al een `execution_level` per receptstap geeft en D151 exacte lottoepassingen ondersteunt. Eerst onderzoeken waar globale aannames nog de bestaande receptcontext overschrijven. Bestaande contractfouten oplossen onafhankelijk van K7; geen nieuw model zonder besluit.
+Eigenaarakkoord 11 december 2026 op [K7-A/B](https://github.com/Gertjun/Manufacturing-Execution-System/pull/35#issuecomment-7621349216); D161 is gezaghebbend. Dit is een eerste technische ontwerpuitwerking, nog geen volledig schema-/API-contract, onafhankelijke ontwerpacceptatie of bouwbewijs. Alle overige D160-contracten blijven gelden; §2/K8 en §1/H1 zijn ook op directe lots van toepassing.
 
-Praktijkvraag: kan **dezelfde fysieke processtap** bijvoorbeeld PS17 voor product A op iedere afzonderlijke batch en voor product B op een gevormd lot worden uitgevoerd? Zo ja, moet bij gelijktijdig werk op die pc zowel batch- als lotwerk zichtbaar zijn, gegroepeerd naar product/toepassing? Advies: recepttoepassing bepaalt niveau; werkstation/scope bepalen toegankelijkheid; optioneel productfilter verandert geen rechten. Alternatief als dit niet voorkomt: bestaande stapinrichting behouden en alleen de huidige bevroren route correct projecteren. Bij bevestigde variatie moeten D55/D82/D130/D151 en oude globale start-/teller-/kwaliteit-/offlinepaden afzonderlijk getoetst worden. Geen onbewezen conversie van bestaande registratie. Geen blokkade voor overige ontwerp- en herstelbundels.
+### 7.1 Identiteit, status en contract
+
+| Productiewijze | Planbare identiteit | Uitvoering |
+| --- | --- | --- |
+| Batches | bestaande batch-job orders | batchtoepassingen volgens CR; bestaande lotgroepering niet veranderen |
+| Batch naar lot | bestaande batch-job orders, daarna één gevormd lot per work request | batchtoepassingen, daarna lotcontract uit echte voltooide leden |
+| Direct lot | één work request, één lot-job order, gereserveerd lotnummer; geen batch | één lotobject/uitvoeringscontract bij werkuitgifte, uitsluitend lottoepassingen |
+
+Een expliciete doelsoort en stabiele doelidentiteit van job/dispatch/response moet worden ontworpen, bij voorkeur uitbreiding van bestaande job-orderketen met exclusieve typed koppeling (batch XOR lot), niet een tweede plannings- of uitgiftesysteem. Geen fictieve batch of nul/één als semantische lotnorm. Directe variant is bewezen door exacte vrijgegeven receptrevisie, niet door afwezigheid van leden. Product, gebied, receptrelease, eenheid, geplande hoeveelheid, venster en oorspronkelijke actor uit vertrouwde records, vastgelegd bij uitgifte. Reservering nummer bij aanvraag D160/K8, lotobject bij uitgifte; terugdraaien van mislukte transactie laat geen halve uitgifte achter. Intrekking/annulering/heruitgifte behoudt nummer, historie en onveranderlijke baseline. Uitgifte en eerste uitvoering onderscheiden; geen start zonder geldige uitgifte. Onderzoek bestaande statusconstraints (work_request/job_order/job_dispatch/job_response/lot), afsluiting, eventuele éénmalige link en exact historische compatibiliteit. Geen definitieve migratienamen of statussen voordat inventaris klaar is.
+
+### 7.2 Recept, schaal en werkuitvoering
+
+Recepttoepassing bepaalt niveau; fysieke processtap en pc bepalen werkplekcontext. Direct lot: alleen lottoepassingen, expliciete eerste verplichte uitvoering (geen samenvoeging van batches); vaste regels, expliciete lothoeveelheid als schaalbasis en eerdere lotweging op exacte poging waar ondersteund. Batch_count en sum_participating_batches uitsluitend bij werkelijk aanwezige batchleden. Geen overgang door ontbrekende gegevens te gokken. Bestaande 0188/0201, D151 herhaalde lottoepassingen, bevroren bronmetingen, materiaal, afhankelijkheden, middelen, kwalificaties en start-/afrondingscontroles intact. Direct lot gebruikt dezelfde gezaghebbende uitvoeringsroute en audit waar mogelijk; geen vrije keuze van niveau. K2 vervroeging en K9 capaciteit op beide job-doelsoorten, geen bypass.
+
+Werkvoorraad, tile, zoek, scanner en detail gebruiken dezelfde exact getypeerde identiteit (batch/lot, contractrevisie, toepassing, poging). Gelijktijdig batch- en lotwerk van verschillende producten; geautoriseerde productfilters, geen uitbreiding bevoegdheid door filter. Hold, ingetrokken/ongeldig recept, niet-uitgegeven werk, bezetting en verlopen venster blokkeren; expliciete reden. Offline: bestaande D129 batchpakketten ongewijzigd; direct-lotpakket pas activeren na gelijkwaardige context-/identiteits-/scope-/verval-/replay-/revocatieproeven. Geen nieuwe offline beslissingen of middelkeuzes.
+
+### 7.3 Productscope, kwaliteit en historie
+
+Direct lot product/gebied uit bewezen work request en bevroren contract, ook zonder registraties; bestaande lots met leden behouden controle op ieder lid. Lege historische lots zonder bewijs blijven conservatief behandeld, geen automatische omzetting of globale grant. Alle SQL/API/UI-reads en writes inclusief lotpaspoort, exports, SPC, rework, zoek, notificaties en analyse moeten dezelfde context gebruiken. Originele meetactor/tijd, correctie-/besluitactor, broncontract en poging behouden. Geen fictieve batchtellingen; bij analyses zonder batchbasis expliciet niet van toepassing. Geen fase 7/9 uitbreiden.
+
+### 7.4 Verplichte impactmatrix en bewijs
+
+Bevestigde ankers op c9337bf: work_request_guard, work_request_form_lot_contract, work_request_lot_batch_evidence, work_request_lot_contract_sources, work_request_lot_formation_limits, recipe_lot_contract_blockers, lot_product, authorization_read_lot, work_release_startable, api/src/routes/lots.ts, invoer/src/schermen/werk.ts. Uitbreiden naar alle schema-FK/check/trigger/ACL, batchafgeleide lotcontext (incl. query's zonder helper), job-/dispatch-/response-schrijvers, receptvalidator, route- en werkpakketprojectie, planning, kwaliteit, SPC, export, security, fixture en upgrade. Per callsite: aanname, vervanging, scope, backward compatibility, migratie en test-ID. Leg definitief modelcontract met transactiegrenzen, slots, statusovergangen, bron-/doelidentiteit, fout/replay/withdrawal, schema/API-compatibiliteit en expliciete negatieve testen vast vóór wijziging van schema of security. Geen historische migratie wijzigen; generator en D145.
+
+| ID | Bewijs |
+| --- | --- |
+| K7-T01 | bestaande batchrecepten en batch→lot exact behouden, gemengde werkplek per product en exacte toepassing |
+| K7-T02 | direct lot: planning, gereserveerd nummer, geldige werkuitgifte, start, afronding; nul aangemaakte batchrijen |
+| K7-T03 | verkeerde doelsoort, mix van direct en batchleden, dubbele link, ontbrekende identiteit/uitgifte, ingetrokken recept en hold geweigerd |
+| K7-T04 | idempotente gelijktijdige aanvraag/uitgifte, intrekking, heruitgifte, annulering, rollback, oorspronkelijke baseline |
+| K7-T05 | vaste/lothoeveelheids-/latere weegschaling, ongeldige batchbasis, ontbrekende bron, exacte eenheden en bevroren waarden |
+| K7-T06 | product/gebied/pc/kwalificaties, meerdere rollen, directe lot zonder registratie, lege historische lots, lees- én schrijfgrenzen |
+| K7-T07 | lotkeuring, correctie, herwerk, traceerbaarheid en export zonder hulpbatch; meting versus besluitactor |
+| K7-T08 | offline batchregressie; directe lot alleen bij bewezen pakket/actor/replay, verlopen of ingetrokken context; geen offline beslisrechten |
+| K7-T09 | 0186-upgrade, historische bevroren contracten, oude clients, officiële fictieve dataset drie productiewijzen, volledige CI |
+| K7-T10 | onafhankelijke ontwerp- en implementatiebeoordeling, integrale technische/UX-poort; fysieke Windows-bewijs apart |
+
+Geen nieuwe runtimewijziging door dit contract. H2d/K7 model eerst; H1d/H3d verticale keten en UI-uitrol daarop. K3 securityontwerp onafhankelijk, geen concurrerende schrijvers. H1a/H1b bestaande hold-/replaycorrecties mogen worden afgerond zonder vooruit te lopen op nieuwe lotidentiteit. 
