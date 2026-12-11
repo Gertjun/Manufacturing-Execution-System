@@ -30,3 +30,21 @@ Lees uitsluitend de dertien onderstaande correctierijen opnieuw, behoudens aanto
 ## Vier oorspronkelijke NOT RUN-criteria
 
 K7-T01–T10 op werkende code, SEC-R01–R11 op werkende code, H1 echte browser–API–DB-keten, integrale H4 UI/UX-acceptatie. Eerdere lokale runtimecijfers blijven bewijs voor de eerdere Codex-bundel. Deze ontwerpbundel levert statische en read-only cataloguscontroles. De drie ontwerp-NO-GO's blijven gelden.
+
+## Uitkomst gerichte herbeoordeling v0.5 (11 december 2026)
+
+[Onafhankelijke herreview 7623352645](https://github.com/Gertjun/Manufacturing-Execution-System/pull/35#issuecomment-7623352645) op fcebdd7: zeven volledig PASS, vijf FAIL, één gesplitst H1-F02. Tien eerdere PASS behouden, vier runtime NOT RUN. Deze nieuwe uitkomst gaat vóór de oorspronkelijke statuskolom, die historische correctieopdracht blijft.
+
+| ID | Oordeel en vervolg |
+|---|---|
+| K7-F01/F04 | PASS; behoud scope. |
+| K7-F02/F03 | FAIL: concrete helperlockketen, directe DB-lezers/ACL; vóór directe-lotbouw. |
+| K3-F01/F02 | PASS; GO begrensde implementatie, activering pas na bewijs. |
+| H1-F01/F04 | PASS ontwerp. |
+| H1-F02 | PASS nieuwe serverkern; FAIL historische 0259-afhandeling. Gescheiden gates. |
+| H1-F03 | FAIL; lookupclaim toegevoegd als correctievoorstel in H1, nog herreview. |
+| Inventaris-F01 | PASS met open brontracering; afzonderlijk historisch bewijs 52/74. |
+| Inventaris-F02 | FAIL voor betrokken K7-paden; niet blokkeren H1-server/K3. |
+| Inventaris-F03 | FAIL voor H4-aftekening; concrete routecorrecties toegevoegd in H4, nog herreview/uitvoering. |
+
+Geen nieuwe runtime-PASS of wijziging D160/D161. 
