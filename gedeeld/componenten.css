@@ -64,3 +64,30 @@
   .mes-blokkade::before { content: "×" / ""; }
   ul.mes-meldingenlijst { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--space-2); }
 }
+
+/* H4-T04: herkenbare native uitklapper, ook bruikbaar zonder kleur of muis. */
+@media screen {
+  .mes-disclosure { min-width: 0; margin-block: var(--space-2); }
+  .mes-disclosure > summary {
+    display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2);
+    min-height: var(--doel-min); padding: var(--space-2) var(--space-3);
+    border: 1.5px solid var(--lijn-sterk); border-radius: var(--radius-xs);
+    background: var(--vlak); color: var(--mes-structuur); font-weight: 700;
+    cursor: pointer; list-style: none; overflow-wrap: anywhere;
+  }
+  .mes-disclosure > summary::-webkit-details-marker { display: none; }
+  .mes-disclosure > summary::before { content: "+" / ""; flex: 0 0 1em; text-align: center; }
+  .mes-disclosure[open] > summary::before { content: "−" / ""; }
+  .mes-disclosure > summary:hover, .mes-disclosure[open] > summary { background: var(--mes-structuur-vlak); }
+  .mes-disclosure > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .mes-disclosure-label { flex: 1 1 12em; min-width: 0; }
+  .mes-disclosure-show, .mes-disclosure-hide { font-size: var(--text-sm); }
+  .mes-disclosure-hide, .mes-disclosure[open] > summary .mes-disclosure-show { display: none; }
+  .mes-disclosure[open] > summary .mes-disclosure-hide { display: inline; }
+  .mes-disclosure-content { min-width: 0; padding: var(--space-2) 0; }
+  .mes-disclosure-content pre { max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; overflow-x: auto; }
+  .case-state { display: inline-flex; gap: var(--space-1); align-items: baseline; border: 1px solid var(--lijn-sterk); border-radius: var(--radius-xs); padding: var(--space-1) var(--space-2); font-weight: 700; }
+  .case-state-open { color: var(--mes-structuur); background: var(--mes-structuur-vlak); }
+  .case-state-rejected { color: var(--grens); background: var(--grens-vlak); border-color: var(--grens); }
+  .case-state-handled { color: var(--inkt-zacht); background: var(--vlak-2); }
+}

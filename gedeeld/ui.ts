@@ -20,6 +20,15 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Attrs = 
   return el;
 }
 
+/** Herkenbare, native uitklapbediening; toetsenbord en toegankelijkheidsstatus blijven browsergestuurd. */
+export function disclosure(label: string, ...content: (Kind | Kind[])[]): HTMLDetailsElement {
+  return h("details", { class: "mes-disclosure" },
+    h("summary", {}, h("span", { class: "mes-disclosure-label" }, label),
+      h("span", { class: "mes-disclosure-show", "aria-hidden": "true" }, "Tonen"),
+      h("span", { class: "mes-disclosure-hide", "aria-hidden": "true" }, "Verbergen")),
+    h("div", { class: "mes-disclosure-content" }, ...content));
+}
+
 /** Geeft een klik- of verzendfunctie een promise terug, dan is de knop "bezig" tot die klaar is. */
 function metBezig(el: HTMLElement, soort: string, fn: (e: Event) => unknown): EventListener {
   if (soort !== "click" && soort !== "submit") return fn as EventListener;

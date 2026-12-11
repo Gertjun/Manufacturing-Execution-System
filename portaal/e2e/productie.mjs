@@ -67,6 +67,46 @@ try {
   const [{ n }] = await q("SELECT count(*)::int AS n FROM fabriek.werkvoorraad($1)", [code]);
   check(`Stap ${code}: wachtende lijst klopt`, (await page.getByRole("heading", { name: `Klaar om te starten (${n})` }).count()) === 1);
 
+  // H4-T03/T04: fictieve readprojectie; werkelijke navigatie en DOM, geen zaakmutatie.
+  const caseFixture = { id: "00000000-0000-4000-8000-000000000050", source_path: "/registraties", payload: { demo: "FICTIEF-TECHNISCH" },
+    pc: "TEST-PC", user: "test.operator", operator: "Testoperator", batchnummer: "B-TEST", stapcode: "PS1",
+    registered_at: "2026-01-01T10:00:00Z", received_at: "2026-01-01T10:00:01Z", http_status: 409,
+    reason_code: "rejected_input", reason: "Fictieve weigering", status: "open", resolved_by: null, resolved_at: null, resolution_note: null };
+  const caseRoute = "**/conflicten/offline-invoer?open=*";
+  await page.route(caseRoute, async route => {
+    const onlyOpen = new URL(route.request().url()).searchParams.get("open") === "true";
+    const closedCase = { ...caseFixture, id: "00000000-0000-4000-8000-000000000051", status: "rejected", resolved_by: "test.supervisor", resolved_at: "2026-01-01T10:01:00Z", resolution_note: "Fictief afgewezen" };
+    await route.fulfill({ json: onlyOpen ? [caseFixture] : [caseFixture, closedCase] });
+  });
+  try {
+    await page.getByRole("link", { name: "Invoer ter beoordeling", exact: true }).click();
+    await page.getByRole("heading", { name: "Invoer ter beoordeling", exact: true }).waitFor();
+    const caseCard = page.locator(".offline-zaak").first();
+    await caseCard.waitFor();
+    const summary = caseCard.locator("summary");
+    const detail = caseCard.locator("pre");
+    check("H4-T03: neutrale titel en expliciet onbekend online/offline", (await page.locator("#scherm").innerText()).includes("niet betrouwbaar geregistreerd"));
+    check("H4-T04: technische route en payload standaard ingeklapt", !(await detail.isVisible()));
+    await summary.focus();
+    await page.keyboard.press("Enter");
+    check("H4-T04: Enter opent native details", await detail.isVisible() && (await detail.innerText()).includes("FICTIEF-TECHNISCH"));
+    check("H4-T04: klikdoel minimaal 44 CSS-pixels", (await summary.boundingBox())?.height >= 44);
+    await page.keyboard.press("Space");
+    check("H4-T04: Space sluit details", !(await detail.isVisible()));
+    await page.getByRole("button", { name: "Ook afgehandelde tonen" }).click();
+    await page.locator(".case-state-rejected").waitFor();
+    check("H4-T03: open en afgewezen tekstueel onderscheiden", await page.getByText("Open – beoordeling nodig", { exact: true }).isVisible()
+      && await page.getByText("Afgewezen", { exact: true }).isVisible());
+    const closedCard = page.locator(".offline-zaak").nth(1);
+    check("H4-T03: afgewezen zaak heeft geen afhandelknoppen", (await closedCard.getByRole("button").count()) === 0);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await summary.click();
+    check("H4-T04: uitklapper past in mobiel scherm", await summary.evaluate(el => el.getBoundingClientRect().right <= document.documentElement.clientWidth));
+  } finally {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.unroute(caseRoute);
+  }
+
   console.log("\nDoorlooptijden");
   await page.getByRole("link", { name: "Doorlooptijden" }).click();
   await page.locator(".grafiek > svg").waitFor();
