@@ -7,6 +7,8 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- Herstel H2b/H4 (#160, K1, 16/23/71): Werkuitgifte in planning en invoerhulp; controle toont nog te bevestigen werk en vervalt bij selectiewijziging. Bestaande rechten en serverroutes ongewijzigd. Regressiebewijs open.
+
 - Herstel H4 (#160, 50/51/75): Invoer ter beoordeling is neutraal benoemd; status en uitklapbare technische details zijn herkenbaarder. Online/offline-herkomst wordt niet gegokt. Visuele en browserregressie nog open.
 
 - Herstel #160: geïsoleerde serverproef voor bindende startuitkomsten en persoonlijke raadpleging (0260/0262), plus geïsoleerde proefbediening voor configureerbare rollen (0261). De normale werkomgeving krijgt geen inschrijving of activering.

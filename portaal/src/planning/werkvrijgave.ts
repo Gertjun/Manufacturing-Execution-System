@@ -24,7 +24,7 @@ type Preview = { items: { job_order_id: string; code: string; releasable: boolea
 type Field = { label: string; input: HTMLInputElement | HTMLSelectElement };
 
 const STATUS: Record<string, string> = { draft: "Concept", released: "Vrij voor planning", closed: "Afgesloten", cancelled: "Geannuleerd",
-  planned: "Gepland", dispatched: "Vrijgegeven", in_execution: "In uitvoering", completed: "Afgerond", lot_formed: "Lot gevormd" };
+  planned: "Gepland", dispatched: "Uitgegeven", in_execution: "In uitvoering", completed: "Afgerond", lot_formed: "Lot gevormd" };
 // Vaste woorden voor blokkades en waarschuwingen (D51): geen technische codes op het scherm.
 export const BEVINDING: Record<string, string> = {
   no_permission: "Geen bevoegdheid voor dit gebied of product", not_planned: "Batch is niet gepland",
@@ -49,6 +49,7 @@ const waarde = (f: Field) => f.input.value.trim();
 
 let generatie = 0;
 const geselecteerd = new Set<string>();
+let selectieToken: string | null | undefined;
 // W46-01-A: filters en opengeklapte orders blijven staan zolang het portaal open is (ook na Vernieuwen of een handeling).
 type StatusFilter = "open" | "draft" | "released" | "closed";
 const orderFilter = { status: "open" as StatusFilter, search: "" };
@@ -58,8 +59,9 @@ const STATUS_FILTERS: [StatusFilter, string][] = [["open", "Open (concept en vri
 export async function werkvrijgave() {
   const mijn = ++generatie, route = vastHouden(), token = sessie.token, hash = location.hash;
   const actueel = () => mijn === generatie && route() && token === sessie.token && hash === location.hash;
+  if (selectieToken !== token) { geselecteerd.clear(); selectieToken = token; }
   if (!magWerkplanning()) return toon(h("p", { class: "leeg", role: "alert" }, "Geen actuele planningsbevoegdheid."));
-  toon(h("div", { class: "kop" }, h("h1", {}, "Productieorders en werkvrijgave")), laden("Planning ophalen…"));
+  toon(h("div", { class: "kop" }, h("h1", {}, "Productieorders en werkuitgifte")), laden("Planning ophalen…"));
   try {
     const [ov, producten] = await Promise.all([haal<{ orders: Order[] }>("/work-planning/overview" + (orderFilter.status === "closed" ? "?include_closed=true" : "")),
       haal<Product[]>("/work-planning/products")]);
@@ -113,9 +115,14 @@ export async function werkvrijgave() {
       priority: Number(waarde(prio)), external_reference: waarde(extern) || null, description: "" }), "Productieorder aangemaakt");
 
     const vrijgeefbaar = new Set<string>();
+    let selectieRevisie = 0;
+    const wijzigSelectie = () => {
+      selectieRevisie++;
+      controle.replaceChildren(h("p", { class: "sub" }, "Selectie gewijzigd. Controleer de gekozen batches opnieuw."));
+    };
     const jobRij = (o: Order, w: Request, j: Job) => {
       const kies = h("input", { type: "checkbox", "aria-label": "Selecteer " + j.code, checked: geselecteerd.has(j.id),
-        onchange: (e: Event) => { (e.target as HTMLInputElement).checked ? geselecteerd.add(j.id) : geselecteerd.delete(j.id); } });
+        onchange: (e: Event) => { (e.target as HTMLInputElement).checked ? geselecteerd.add(j.id) : geselecteerd.delete(j.id); wijzigSelectie(); } });
       if (j.status === "planned") vrijgeefbaar.add(j.id);
       const acties = h("div", { class: "knoppen" },
         h("a", { class: "knop", href: "#/planning/batch/" + j.id }, "Bezetting"),
@@ -124,13 +131,13 @@ export async function werkvrijgave() {
           await handeling(() => stuur("POST", `/work-planning/jobs/${j.id}/cancel`, { expected_change_no: j.change_no, reason: r.reden }), "Batch geannuleerd");
         } }, "Annuleren"),
         j.status === "dispatched" && h("button", { class: "knop", onclick: async () => {
-          const r = await reden("Werkvrijgave intrekken — " + (j.batchnummer ?? j.code), "Intrekken", true); if (!r) return;
-          await handeling(() => stuur("POST", `/work-planning/jobs/${j.id}/revoke`, { expected_change_no: j.change_no, reason: r.reden, password: r.wachtwoord }), "Vrijgave ingetrokken; batchnummer blijft");
+          const r = await reden("Werkuitgifte intrekken — " + (j.batchnummer ?? j.code), "Intrekken", true); if (!r) return;
+          await handeling(() => stuur("POST", `/work-planning/jobs/${j.id}/revoke`, { expected_change_no: j.change_no, reason: r.reden, password: r.wachtwoord }), "Uitgifte ingetrokken; batchnummer blijft");
         } }, "Intrekken"),
         ["planned", "dispatched"].includes(j.status) && j.batchnummer && h("button", { class: "knop knop-gevaar", onclick: async () => {
-          const r = await reden("Vrijgegeven werk annuleren — " + j.batchnummer, "Annuleren", true); if (!r) return;
+          const r = await reden("Uitgegeven werk annuleren — " + j.batchnummer, "Annuleren", true); if (!r) return;
           await handeling(() => stuur("POST", `/work-planning/jobs/${j.id}/cancel-released`, { expected_change_no: j.change_no, reason: r.reden, password: r.wachtwoord }), "Werk geannuleerd; batch vervallen");
-        } }, "Annuleren vrijgegeven werk"));
+        } }, "Annuleren uitgegeven werk"));
       return h("tr", {}, h("td", {}, j.status === "planned" ? kies : ""), h("td", {}, j.code), h("td", {}, j.batchnummer ?? "Nog geen nummer"),
         h("td", {}, j.recipe_code + " r" + j.recipe_revision), h("td", {}, dec(j.planned_quantity) + " " + j.unit),
         h("td", {}, datum(j.planned_start) + " – " + datum(j.planned_end)), h("td", {}, h("span", { class: "label" }, STATUS[j.status] ?? j.status),
@@ -205,47 +212,55 @@ export async function werkvrijgave() {
 
     // Werkvrijgave: eerst controle (geen wachtwoord), dan bevestigen met één wachtwoord.
     const controle = h("div", { class: "werkvrijgave-controle", "aria-live": "polite" });
-    const vrijgaveBlok = h("section", { class: "blok mes-kaart-uitvoering" }, h("h2", {}, "Werkvrijgave"),
-      h("p", { class: "sub" }, "Kies geplande batches, controleer en geef vrij. Vrijgave is geen start en geen kwaliteitsvrijgave; het batchnummer ontstaat bij de eerste vrijgave."),
+    const vrijgaveBlok = h("section", { class: "blok mes-kaart-uitvoering", id: "werkuitgifte-blok" }, h("h2", {}, "Werkuitgifte"),
+      h("p", { class: "sub" }, "Kies geplande batches, controleer en geef werk uit. Werkuitgifte is geen start en geen kwaliteitsvrijgave; het batchnummer ontstaat bij de eerste uitgifte."),
       h("button", { class: "knop knop-hoofd", onclick: async () => {
         const ids = [...geselecteerd].filter(id => vrijgeefbaar.has(id));
+        const revisie = selectieRevisie;
+        const controleActueel = () => actueel() && revisie === selectieRevisie;
+        controle.replaceChildren(h("p", { class: "sub" }, "Selectie controleren…"));
         if (!ids.length) { melding("Kies eerst een of meer geplande batches", "info"); return; }
         try {
           const pv = await stuur<Preview>("POST", "/work-planning/release-preview", { job_order_ids: ids });
-          if (!actueel()) return;
+          if (!controleActueel()) return;
           const ok = pv.items.filter(i => i.releasable && i.may_release !== false).map(i => i.job_order_id);
           // D155: de planner en de productieleiding controleren; vrijgeven doet de ploegleider.
           const ready = pv.items.filter(i => i.releasable && i.may_release === false).length;
           controle.replaceChildren(h("div", { class: "tabel-kader" }, h("table", { class: "tabel compact" },
             h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Opdracht"), h("th", { scope: "col" }, "Uitkomst"))),
             h("tbody", {}, pv.items.map(i => h("tr", {}, h("td", {}, i.code), h("td", {}, !i.releasable
-              ? h("span", { class: "label label-buiten_grens" }, "Niet vrijgegeven: " + i.blockers.map(bevinding).join("; "))
-              : i.may_release === false ? h("span", { class: "label label-ok" }, "Klaar voor vrijgave door de ploegleider")
-              : h("span", { class: "label label-ok" }, "Wordt vrijgegeven")))))) ),
-            ready && !ok.length ? h("p", { class: "sub" }, "Je kunt deze batches controleren, maar niet zelf vrijgeven. De ploegleider geeft ze vrij.")
+              ? h("span", { class: "label label-buiten_grens" }, "Niet uitgiftegereed: " + i.blockers.map(bevinding).join("; "))
+              : i.may_release === false ? h("span", { class: "label label-ok" }, "Klaar voor uitgifte door de ploegleider")
+              : h("span", { class: "label label-ok" }, "Klaar voor uitgifte – bevestiging nodig")))))) ),
+            ready && !ok.length ? h("p", { class: "sub" }, "Je kunt deze batches controleren, maar niet zelf uitgeven. De ploegleider geeft het werk uit.")
             : ok.length ? h("button", { class: "knop knop-hoofd", onclick: async () => {
-              const r = await vraag(`${ok.length} batch(es) vrijgeven`, [
-                { naam: "spoed", label: "Spoedvrijgave", opties: [["nee", "Nee"], ["ja", "Ja — reden verplicht"]] },
+              const r = await vraag(`${ok.length} batch(es) uitgeven`, [
+                { naam: "spoed", label: "Spoeduitgifte", opties: [["nee", "Nee"], ["ja", "Ja — reden verplicht"]] },
                 { naam: "reden", label: "Reden (verplicht bij spoed)", type: "tekstvak", maxLengte: 500, optioneel: true },
-                { naam: "wachtwoord", label: "Je wachtwoord (bevestiging)", type: "password" }], "Vrijgeven");
-              if (!r) return;
+                { naam: "wachtwoord", label: "Je wachtwoord (bevestiging)", type: "password" }], "Werk uitgeven");
+              if (!r || !controleActueel()) return;
               try {
                 const res = await stuur<{ status: string; items: { outcome: string; batchnummer?: string }[] }>("POST", "/work-planning/releases", {
                   request_id: crypto.randomUUID(), job_order_ids: ids, expected_released_ids: ok, rush: r.spoed === "ja",
                   reason: r.reden?.trim() || null, valid_until: null, password: r.wachtwoord });
                 ids.forEach(id => geselecteerd.delete(id));
-                await herlaad("Vrijgegeven: " + res.items.filter(i => i.outcome === "released").map(i => i.batchnummer).join(", "));
+                await herlaad("Uitgegeven: " + res.items.filter(i => i.outcome === "released").map(i => i.batchnummer).join(", "));
               } catch (e) { fout(e); }
-            } }, `Bevestig vrijgave van ${ok.length} batch(es)`) : h("p", { class: "leeg" }, "Geen van de gekozen batches kan nu worden vrijgegeven."));
-        } catch (e) { fout(e); }
+            } }, `Bevestig uitgifte van ${ok.length} batch(es)`) : h("p", { class: "leeg" }, "Geen van de gekozen batches kan nu worden uitgegeven."));
+        } catch (e) { if (controleActueel()) { controle.replaceChildren(); fout(e); } }
       } }, "Gekozen batches controleren"), controle);
 
     // W46-01-A: product kiezen (onthouden), status en zoeken. Filteren verbergt alleen cards;
     // gekozen batches, open formulieren en de werkvrijgave blijven ongemoeid.
     const cards = ov.orders.map(orderKaart);
+    for (const id of geselecteerd) if (!vrijgeefbaar.has(id)) geselecteerd.delete(id);
     const list = h("div", { class: "werkorders" }, cards.map(k => k.card));
     const counter = h("p", { class: "sub", "aria-live": "polite" });
     const emptyNote = h("p", { class: "leeg", hidden: true });
+    const naarControle = h("button", { class: "knop", hidden: true, onclick: () => {
+      const knop = vrijgaveBlok.querySelector("button");
+      knop?.focus(); knop?.scrollIntoView({ block: "nearest" });
+    } }, "Naar controle gekozen batches");
     const applyFilters = () => {
       const search = orderFilter.search.trim().toLocaleLowerCase("nl-NL"), product = gekozenProduct.code;
       let visible = 0;
@@ -258,9 +273,10 @@ export async function werkvrijgave() {
       }
       for (const k of cards) if (!k.card.hidden && ((search && k.nestedText.includes(search)) || k.hasSelection || visible === 1)) k.lotsPanel.open = true;
       const selected = [...geselecteerd].filter(id => vrijgeefbaar.has(id)).length;
-      counter.textContent = `${visible} van ${cards.length} ${cards.length === 1 ? "order" : "orders"}` + (product ? ` van ${product}` : "") + (selected ? ` · ${selected} ${selected === 1 ? "batch" : "batches"} gekozen voor vrijgave` : "");
+      counter.textContent = `${visible} van ${cards.length} ${cards.length === 1 ? "order" : "orders"}` + (product ? ` van ${product}` : "") + (selected ? ` · ${selected} ${selected === 1 ? "batch" : "batches"} gekozen voor uitgifte` : "");
+      naarControle.hidden = selected === 0;
       emptyNote.hidden = visible > 0 || cards.length === 0;
-      emptyNote.textContent = "Geen orders die passen bij deze selected." + (product ? " Kies eventueel Alle producten." : "");
+      emptyNote.textContent = "Geen orders die passen bij deze selectie." + (product ? " Kies eventueel Alle producten." : "");
     };
     list.addEventListener("change", e => { if ((e.target as HTMLElement).matches("input[type=checkbox]")) applyFilters(); });
     const statusSelect = h("select", { id: "order-status", onchange: async (e: Event) => {
@@ -275,12 +291,12 @@ export async function werkvrijgave() {
       h("label", { for: "order-search", class: "filter breed" }, "Zoeken", searchField));
     applyFilters();
 
-    toon(h("div", { class: "kop" }, h("div", {}, h("h1", {}, "Productieorders en werkvrijgave"),
+    toon(h("div", { class: "kop" }, h("div", {}, h("h1", {}, "Productieorders en werkuitgifte"),
         h("p", { class: "sub" }, "Orders, lots en batches volgens ISA-95; de bestaande dagplanning blijft daarnaast beschikbaar.")),
         h("button", { class: "knop", onclick: werkvrijgave }, "Vernieuwen")),
       nieuweOrder, vrijgaveBlok,
       h("section", { class: "blok mes-kaart-structuur" }, h("h2", {}, "Productieorders"), filters, counter,
-        cards.length ? list : h("p", { class: "leeg" }, orderFilter.status === "closed" ? "Geen afgesloten of geannuleerde orders binnen je bevoegdheid." : "Geen open productieorders binnen je bevoegdheid."), emptyNote));
+        cards.length ? list : h("p", { class: "leeg" }, orderFilter.status === "closed" ? "Geen afgesloten of geannuleerde orders binnen je bevoegdheid." : "Geen open productieorders binnen je bevoegdheid."), emptyNote, naarControle));
   } catch (e) {
     if (actueel()) toon(h("p", { class: "foutmelding", role: "alert" }, (e as Error).message), h("button", { class: "knop", onclick: werkvrijgave }, "Opnieuw proberen"));
   }
@@ -324,7 +340,7 @@ export async function batchBezetting(id?: string) {
     toon(h("div", { class: "kop" }, h("div", {}, h("h1", {}, `Bezetting ${j.code}`),
         h("p", { class: "sub" }, `${j.batchnummer ?? "Nog geen batchnummer"} · ${STATUS[j.status] ?? j.status} · ${j.recipe_code} r${j.recipe_revision} · ${datum(j.planned_start)} – ${datum(j.planned_end)}`)),
         h("a", { class: "knop", href: "#/planning/werkvrijgave" }, "Terug")),
-      !open && h("p", { class: "sub" }, "Vrijgegeven of gestart werk is bevroren; wijzigen kan pas na intrekking van de vrijgave."),
+      !open && h("p", { class: "sub" }, "Uitgegeven of gestart werk is bevroren; wijzigen kan alleen via een toegestane route. Intrekking is uitsluitend vóór de start mogelijk."),
       h("section", { class: "blok mes-kaart-uitvoering" }, h("h2", {}, "Waarschuwingen"),
         d.warnings.length ? h("ul", { class: "mes-meldingenlijst" }, d.warnings.map(w => h("li", { class: "mes-waarschuwing" }, bevinding(w)))) : h("p", { class: "leeg" }, "Geen waarschuwingen.")),
       open && (d.equipment_requirements.length || d.personnel_requirements.length) ? h("p", { class: "sub" }, "Toevoegen slaat de keuze direct op; met × haal je hem weer weg.") : null,
@@ -335,7 +351,7 @@ export async function batchBezetting(id?: string) {
       h("section", { class: "blok mes-kaart-uitvoering" }, h("h2", {}, "Historie"),
         tabel(["Moment", "Van", "Naar", "Door", "Reden"], d.history.map(x => h("tr", {}, h("td", {}, datum(x.changed_at)), h("td", {}, x.from_status ? STATUS[x.from_status] ?? x.from_status : "—"),
           h("td", {}, STATUS[x.to_status] ?? x.to_status), h("td", {}, x.changed_by_name), h("td", {}, x.reason ?? "—")))),
-        d.dispatches.length ? tabel(["Vrijgave", "Moment", "Door", "Spoed", "Ingetrokken"], d.dispatches.map(x => h("tr", {}, h("td", {}, String(x.dispatch_no)), h("td", {}, datum(x.released_at)),
+        d.dispatches.length ? tabel(["Uitgifte", "Moment", "Door", "Spoed", "Ingetrokken"], d.dispatches.map(x => h("tr", {}, h("td", {}, String(x.dispatch_no)), h("td", {}, datum(x.released_at)),
           h("td", {}, x.released_by_name), h("td", {}, x.rush ? "Ja" : "Nee"), h("td", {}, x.revoked_at ? `${datum(x.revoked_at)} door ${x.revoked_by_name}: ${x.revoke_reason}` : "—")))) : ""));
   } catch (e) {
     if (actueel()) toon(h("p", { class: "foutmelding", role: "alert" }, (e as Error).message), h("a", { class: "knop", href: "#/planning/werkvrijgave" }, "Terug"));
@@ -353,7 +369,7 @@ interface CrRevision { revision: number; baseline: string; planned_quantity: str
   materials: { code: string; direction: string; scaling: string; source_quantity: string; quantity: string; unit: string }[] }
 interface ControlRecipe { control_recipe: { code: string } | null; revisions: CrRevision[] }
 function controlRecipeBlok(cr: ControlRecipe, tabel: (koppen: string[], rijen: Node[], leeg?: string) => Node) {
-  if (!cr.control_recipe) return h("section", { class: "blok mes-kaart-structuur" }, h("h2", {}, "Control Recipe"), h("p", { class: "leeg" }, "Ontstaat bij de werkvrijgave."));
+  if (!cr.control_recipe) return h("section", { class: "blok mes-kaart-structuur" }, h("h2", {}, "Control Recipe"), h("p", { class: "leeg" }, "Ontstaat bij de werkuitgifte."));
   const waarde = (l: CrLimit) => l.category === "target" ? dec(l.target_value) : `${dec(l.lower_value)} tot ${dec(l.upper_value)}`;
   const bron = (l: CrLimit) => l.category === "target" ? dec(l.source_target) : `${dec(l.source_lower)} tot ${dec(l.source_upper)}`;
   return h("section", { class: "blok mes-kaart-structuur" }, h("h2", {}, "Control Recipe " + cr.control_recipe.code),
@@ -386,7 +402,7 @@ function berekeningBlok(b: Berekeningen, tabel: (koppen: string[], rijen: Node[]
     h("td", {}, `${dec(x.result ?? x.value)} ${x.output_unit}`), h("td", { class: "sub" }, dec(x.unrounded))));
   if (!b.preview && !b.calculations.length) return null;
   return h("section", { class: "blok mes-kaart-structuur" }, h("h2", {}, "Berekeningen"),
-    h("p", { class: "sub" }, "De uitkomst wordt bij de werkvrijgave vastgelegd en daarna niet meer opnieuw berekend."),
+    h("p", { class: "sub" }, "De uitkomst wordt bij de werkuitgifte vastgelegd en daarna niet meer opnieuw berekend."),
     h("details", { class: "technical-details" }, h("summary", {}, "Hoe wordt er gerekend?"),
       h("p", { class: "sub" }, "In SI-eenheden, afgerond op 6 decimalen (de helft naar boven, weg van nul). De kolom Onafgerond toont de exacte waarde vóór afronding.")),
     b.preview ? (b.preview.ok ? tabel(["Regel", "Uitkomst voor", "Invoer", "Proefuitkomst", "Onafgerond"], rijen(b.preview.results ?? []))
