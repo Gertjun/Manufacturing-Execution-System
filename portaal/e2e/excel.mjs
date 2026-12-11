@@ -134,6 +134,43 @@ try {
     check("H6-105: sortering van de zichtbare bronrijen", sorted.rijen.length===7 && sorted.rijen[1][index("Gemeten")]===8.2);
     check("H6-105: formuleachtige actor blijft tekst", sorted.rijen[1][index("Oorspronkelijk ingevoerd door")]==="=1+1" && sorted.types[1][index("Oorspronkelijk ingevoerd door")]==="s");
   } finally { await page.unroute(path); }
+
+  // H6-082/098/101: fictional projection to exercise the DOM and exported evidence,
+  // not a substitute for the API formation/authorization regression.
+  const lotNumber="L-2026-9998", batchNumber="B-2026-9998";
+  const lotPath=url=>url.pathname==="/lots/"+lotNumber;
+  const passportPath=url=>url.pathname==="/lots/"+lotNumber+"/paspoort";
+  const formationPath=url=>url.pathname==="/lots/"+lotNumber+"/formation-evidence";
+  const reworkPath=url=>url.pathname==="/herbewerkingen"&&url.searchParams.get("nummer")===lotNumber;
+  await page.route(lotPath,route=>route.fulfill({json:{lotnummer:lotNumber,status:"gereed",aangemaakt_op:"2026-01-02T03:04:05Z",batches:[batchNumber],registraties:[]}}));
+  await page.route(passportPath,route=>route.fulfill({json:{lotnummer:lotNumber,batches:[batchNumber],aantal_afwijkingen:0,regels:[],grondstoffen:[]}}));
+  await page.route(reworkPath,route=>route.fulfill({json:[]}));
+  let hasFormation=true;
+  await page.route(formationPath,route=>hasFormation?route.fulfill({json:{
+    work_request_code:"WR-FICTIEF",nominal_batch_count:2,actual_batch_count:1,deviation_reason:"Fictieve normafwijking",
+    approval_required:true,approved_by:"Fictieve goedkeurder",formed_by:"Fictieve vormer",formed_at:"2026-01-02T03:04:05Z",
+    lot_route:["PS16","PS17"],composition:[{batchnummer:batchNumber,job_order_code:"JO-FICTIEF",control_recipe_code:"CR-FICTIEF",
+      revision:2,master_recipe_version_id:"FICTIEF-MR",control_recipe_revision_id:"FICTIEF-CR",recipe_release_id:"FICTIEF-REL"}]
+  }}):route.fulfill({status:404,json:{fout:"Vormingsbewijs niet gevonden"}}));
+  try{
+    await page.goto(BASIS+"/portaal/#/kwaliteit/lotpaspoort/"+lotNumber);
+    const section=page.locator(".formation-evidence");await section.waitFor();
+    const text=await section.innerText();
+    check("H6-101: normafwijking en afzonderlijke vormer/goedkeurder",text.includes("Fictieve normafwijking")&&text.includes("Fictieve goedkeurder")&&text.includes("Fictieve vormer"));
+    check("H6-098: bevroren batchrevisie en geen afgeleid goedkeuringsmoment",text.includes("CR-FICTIEF")&&text.includes("niet automatisch het afzonderlijke goedkeuringsmoment"));
+    const [download]=await Promise.all([page.waitForEvent("download"),section.getByRole("button",{name:"Naar Excel"}).click()]);
+    const target=SHOTS+"/formation-fixture.xlsx";await download.saveAs(target);
+    const formation=leesXlsx(target);
+    check("H6-101: Excel vormingsbewijs met norm, actor en datum",formation.blad==="Samenstelling"&&formation.rijen[1][3]===2
+      &&formation.bladen.Selectie.some(r=>r[0]==="Lotnorm (batches)"&&r[1]===2)
+      &&formation.bladen.Selectie.some(r=>r[0]==="Vormingsmoment (UTC)"&&r[1]==="2026-01-02 03:04:05")
+      &&formation.bladen.Selectie.some(r=>r[0]==="Vastgelegde goedkeurder"&&r[1]==="Fictieve goedkeurder"));
+    hasFormation=false;await page.reload();
+    await page.getByText("Geen vormingsbewijs beschikbaar voor dit lot.",{exact:false}).waitFor();
+    check("H6-082: geen verzonnen historische vormingsgegevens",await page.locator(".formation-evidence").count()===0);
+  }finally{
+    await page.unroute(lotPath);await page.unroute(passportPath);await page.unroute(reworkPath);await page.unroute(formationPath);
+  }
   if (process.env.MES_SCREENSHOTS === "review") await page.screenshot({ path: `${SHOTS}/01-afwijkingen.png` });
 } catch (e) {
   console.log("  AFGEBROKEN", e.message.split("\n")[0]);

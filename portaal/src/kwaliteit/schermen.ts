@@ -107,7 +107,7 @@ export function tabel(koppen: string[], rijen: (Node | string | number | null)[]
           "Kolomfilter: " + (el.closest("label")?.firstChild?.textContent?.trim() || el.id), el.value]);
       const context: TypedSheet = { typed: true, naam: "Selectie", koppen: ["Kenmerk", "Waarde"], rijen: [
         ...typedExport.context, ...filters, ["Beschikbare regels", typedExport.rows.length], ["Geëxporteerde regels", visible.length],
-        ["Tijdnotatie", "UTC; vastgelegd invoermoment, niet noodzakelijk fysieke meettijd"], ["Geëxporteerd (UTC)", new Date()]
+        ["Tijdnotatie", "Datum/tijd in UTC"], ["Geëxporteerd (UTC)", new Date()]
       ] };
       const data: TypedSheet = { typed: true, naam: typedExport.sheetName ?? "Metingen", koppen: typedExport.headers, rijen: rows as ExportCell[][] };
       const name = typedExport.title.replace(/[\\/:*?"<>|]/g, " ").replace(/\s+/g, " ").trim();
@@ -357,7 +357,7 @@ function recordedDate(value?: string | null): Date | null {
 function measurementExport(regels: (Regel & { lotnummer?: string | null; product?: string | null })[],
   title: string, context: [string, ExportCell][], lotnummer?: string): TypedTableExport {
   return {
-    title, context,
+    title, context: [...context, ["Betekenis meettijd", "Vastgelegd invoermoment, niet noodzakelijk fysieke meettijd"]],
     headers: ["Batch of lot", "Lot", "Product", "Stap", "Poging", "Registratie-ID", "Veld", "Veldnaam",
       "Instelling", "Gemeten", "Eenheid", "Ondergrens", "Bovengrens", "Tolerantie", "Tolerantiesoort", "Resultaat",
       "Oorspronkelijk ingevoerd door", "Oorspronkelijk invoermoment (UTC)", "Gecorrigeerd", "Correctie door", "Correctiemoment (UTC)", "Papier"],
