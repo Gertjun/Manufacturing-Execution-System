@@ -540,8 +540,12 @@ try {
   await page.locator("#g-S2\\.2").fill("412");
   check("Vrijgeven kan pas als alles gemeten is", await page.getByRole("button", { name: "Vrijgeven" }).isDisabled());
   await page.getByRole("button", { name: "Opslaan" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Opslaan" }).click();
+  const qualitySaveDialog = page.getByRole("dialog");
+  check("H6-092: kwaliteitsinvoer belooft geen directe correctie", (await qualitySaveDialog.innerText()).includes("Een opgeslagen kwaliteitsmeting kan niet rechtstreeks worden gecorrigeerd") && !(await qualitySaveDialog.innerText()).includes("alleen een ploegleider"));
+  await qualitySaveDialog.getByRole("button", { name: "Opslaan" }).click();
   await page.getByRole("button", { name: "Vrijgeven" }).and(page.locator(":not([disabled])")).waitFor();
+  const qualityField = page.locator(".veld", { hasText: "S2.2" });
+  check("H6-092: opgeslagen kwaliteitsmeting heeft geen directe correctieknop", (await qualityField.getByText("Kwaliteitsmeting: geen directe correctie.", { exact: true }).count()) === 1 && (await qualityField.getByRole("button", { name: "Corrigeer", exact: true }).count()) === 0);
   await shot("14d-meting-kwaliteit");
   await page.getByRole("button", { name: "Vrijgeven" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Vrijgeven" }).click();

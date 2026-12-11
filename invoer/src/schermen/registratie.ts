@@ -315,7 +315,7 @@ function teken(reg: Registratie) {
       rechts.append(markeringLabel(v.waarde.markering));
       if (v.waarde.wacht) rechts.append(h("span", { class: "label label-wacht" }, "Nog niet verstuurd"));
       if (v.waarde.gecorrigeerd) rechts.append(h("span", { class: "label label-afgerond" }, "Gecorrigeerd"));
-      if (magCorrigeren && !v.waarde.wacht) {
+      if (magCorrigeren && !v.waarde.wacht && !vanKwaliteit(v)) {
         rechts.append(
           h("button", {
             class: "knop knop-klein",
@@ -340,6 +340,7 @@ function teken(reg: Registratie) {
           }, "Corrigeer"),
         );
       }
+      if (vanKwaliteit(v) && !v.waarde.wacht) rechts.append(h("span", { class: "sub" }, "Kwaliteitsmeting: geen directe correctie."));
     } else if (magVeld(v)) {
       const gemeten = h("input", { type: "text", inputmode: "decimal", autocomplete: "off", id: `g-${v.code}`, "aria-describedby": `f-${v.code}`, oninput: werkBij }) as HTMLInputElement;
       const setting =
@@ -476,7 +477,8 @@ function teken(reg: Registratie) {
           }),
         ),
         afwijkend ? h("p", { class: "waarschuwing" }, `${afwijkend} ${afwijkend === 1 ? "waarde wijkt" : "waarden wijken"} af. Controleer of je goed hebt afgelezen.`) : null,
-        h("p", { class: "sub" }, "Na opslaan kan alleen een ploegleider een waarde nog corrigeren."),
+        regels.some(({ v }) => vanKwaliteit(v)) ? h("p", { class: "sub" }, "Een opgeslagen kwaliteitsmeting kan niet rechtstreeks worden gecorrigeerd. Meld een invoerfout bij Kwaliteit voor gecontroleerde afhandeling.") : null,
+        regels.some(({ v }) => !vanKwaliteit(v)) || gsKlaar.length ? h("p", { class: "sub" }, "Een opgeslagen productie-invoer kan alleen worden gecorrigeerd met de daarvoor geldende bevoegdheid.") : null,
       ),
       "Opslaan",
     );

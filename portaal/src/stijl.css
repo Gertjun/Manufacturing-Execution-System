@@ -415,7 +415,7 @@ body.wand .wand-stap { min-height: 0; overflow: hidden; }
 
 /* Certificaat per lot (A4) */
 .certificaat { background: var(--vlak); color: var(--print-inkt); max-width: 210mm; padding: 16mm 16mm 12mm; margin-top: var(--space-4); border: 1px solid var(--lijn); box-shadow: var(--print-schaduw); position: relative; font-size: 10.5pt; }
-.certificaat.concept::before { content: "CONCEPT"; position: absolute; inset: 40% 0 auto; text-align: center; font-size: 72pt; font-weight: 700; color: var(--print-concept); transform: rotate(-20deg); pointer-events: none; }
+.certificaat.concept .cert-nummer { border: 2px solid currentColor; padding: var(--space-1) var(--space-2); }
 .cert-kop { display: flex; justify-content: space-between; gap: var(--space-4); border-bottom: 2px solid var(--print-inkt); padding-bottom: var(--space-2); margin-bottom: var(--space-3); }
 .cert-bedrijf { font-size: 14pt; font-weight: 700; }
 .cert-titel { text-align: right; }
