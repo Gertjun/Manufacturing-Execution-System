@@ -344,7 +344,7 @@ interface MetingDetail extends MeasurementEvidence {
   batch_of_lot: string; stap: string; stapnaam: string; poging: number; herbewerking_reden: string | null; veld: string; veldnaam: string; soort: string;
   eenheid: string | null; decimalen: number | null; operator: string; pc: string; gestart_op: string; afgerond_op: string | null; product: string | null;
   versies: { setting: number | null; gemeten: number; grens_min: number | null; grens_max: number | null; tolerantie: number | null; tolerantie_soort: string | null;
-    markering: Markering; ingevoerd_op: string; door: string; correctie_reden: string | null }[];
+    markering: Markering; ingevoerd_op: string; door: string; correctie_reden: string | null; is_original?: boolean; is_effective?: boolean }[];
   besluiten: { besluit: string; reden: string; besloten_door: string; besloten_op: string }[];
   herbewerkingen: { stap: string; poging: number; reden: string | null; gestart_op: string }[];
 }
@@ -369,26 +369,29 @@ function metingKnop(lotnummer: string, r: Regel, kolommen: number): Node {
 }
 
 function metingDetail(m: MetingDetail): Node {
-  const nu = m.versies[m.versies.length - 1];
-  if (!nu) return h("p", { class: "leeg" }, "Geen meetversies beschikbaar.");
+  if (!m.versies.length) return h("p", { class: "leeg" }, "Geen meetversies beschikbaar.");
+  const effective = m.versies.filter(v => v.is_effective === true);
+  const roots = m.versies.filter(v => v.is_original === true);
+  const nu = effective.length === 1 && roots.length === 1 ? effective[0] : null;
   const g = (n: number | null) => (n === null ? "" : toonGetal(n, m.decimalen));
   const eenheid = m.eenheid ? ` ${m.eenheid}` : "";
-  const verschil = nu.setting !== null ? nu.gemeten - nu.setting : null;
+  const verschil = nu && nu.setting !== null ? nu.gemeten - nu.setting : null;
   const isBatch = m.batch_of_lot.startsWith("B-");
   return h("div", { class: "meting-vak" },
     h("dl", { class: "feiten" },
       h("div", {}, h("dt", {}, "Meting"), h("dd", {}, `${m.veld} ${m.veldnaam}, ${m.stap} ${m.stapnaam}${m.poging > 1 ? ` (poging ${m.poging})` : ""}`)),
-      h("div", {}, h("dt", {}, "Gemeten"), h("dd", {}, `${g(nu.gemeten)}${eenheid}`,
-        nu.setting !== null ? ` bij instelling ${g(nu.setting)}${eenheid} (verschil ${verschil! > 0 ? "+" : ""}${toonGetal(verschil!, m.decimalen)}${eenheid})` : "")),
-      h("div", {}, h("dt", {}, "Grenzen toen"), h("dd", {}, grenzen({ ...nu, eenheid: m.eenheid }) || "Geen")),
+      h("div", {}, h("dt", {}, "Geldende meetwaarde"), h("dd", {}, nu ? `${g(nu.gemeten)}${eenheid}` : "Niet eenduidig vastgesteld",
+        nu && nu.setting !== null ? ` bij instelling ${g(nu.setting)}${eenheid} (verschil ${verschil! > 0 ? "+" : ""}${toonGetal(verschil!, m.decimalen)}${eenheid})` : "")),
+      h("div", {}, h("dt", {}, "Grenzen toen"), h("dd", {}, nu ? grenzen({ ...nu, eenheid: m.eenheid }) || "Geen" : "Onbekend")),
       h("div", {}, h("dt", {}, "Oorspronkelijke invoer"), h("dd", {}, `${recordedAt(m.original_recorded_at)} door ${recordedBy(m.original_recorded_by)}`)),
       h("div", {}, h("dt", {}, "Laatste vastlegging"), h("dd", {}, `${recordedAt(m.effective_recorded_at)} door ${recordedBy(m.effective_recorded_by)}`)),
       h("div", {}, h("dt", {}, "Stapregistratie"), h("dd", {}, `Gestart ${datum(m.gestart_op)} · afgerond ${datum(m.afgerond_op) || "nog niet"} · pc ${m.pc}${m.product ? ` · product ${m.product}` : ""}`))),
-    m.versies.length > 1
-      ? h("div", {}, h("h3", {}, "Correcties"),
-          h("ol", { class: "meting-versies" }, m.versies.map((v, i) =>
-            h("li", {}, `${kort(v.ingevoerd_op)}: ${g(v.gemeten)}${eenheid} `, label(v.markering), ` door ${v.door}`,
-              i > 0 && v.correctie_reden ? h("div", { class: "sub" }, `Reden: ${v.correctie_reden}`) : null))))
+    m.versies.length > 1 || !nu
+      ? h("div", {}, h("h3", {}, "Meetversies en correcties"),
+          h("ol", { class: "meting-versies" }, m.versies.map(v =>
+            h("li", {}, h("strong", {}, v.is_original === true ? "Oorspronkelijk" : v.is_original === false ? "Correctie" : "Versie"),
+              v === nu ? " · Geldend" : "", ` · ${datum(v.ingevoerd_op)}: ${g(v.gemeten)}${eenheid} `, label(v.markering), ` door ${recordedBy(v.door === "?" ? null : v.door)}`,
+              v.correctie_reden ? h("div", { class: "sub" }, `Reden: ${v.correctie_reden}`) : null))))
       : null,
     isBatch
       ? h("div", {}, h("h3", {}, "Beoordeling van de batch"),

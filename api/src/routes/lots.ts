@@ -223,7 +223,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       preHandler: personalSession,
       schema: {
         tags: ["lots", "analyse"],
-        description: "Eén meting uit het lotpaspoort: alle versies (de laatste geldt), en het keurresultaat van de batch of de herbewerkingen van het lot.",
+        description: "Eén meting uit het lotpaspoort: alle versies, de effectieve versie en het keurresultaat van de batch of de herbewerkingen van het lot.",
         params: Type.Object({ lotnummer: LotNummer }),
         querystring: Type.Object({ nummer: Type.String({ description: "Batch- of lotnummer zoals in het lotpaspoort" }), stap: StapCode, poging: Type.Integer({ minimum: 1 }), veld: Type.String(), registration_id: Type.Optional(Type.String({ format: "uuid" })) }),
         response: {
@@ -236,7 +236,8 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
             versies: Type.Array(Type.Object({
               setting: OptN, gemeten: Type.Number(), grens_min: OptN, grens_max: OptN, tolerantie: OptN, tolerantie_soort: OptT,
               markering: Type.String(), ingevoerd_op: Type.String({ format: "date-time" }), door: Type.String(), correctie_reden: OptT,
-            }), { description: "Oudste eerst; de laatste geldt" }),
+              is_original: Type.Optional(Type.Boolean()), is_effective: Type.Optional(Type.Boolean()),
+            }), { description: "Op invoermoment gesorteerd; is_effective volgt de vervangingsketen, niet het tijdstip" }),
             besluiten: Type.Array(Type.Object({ besluit: Type.String(), reden: Type.String(), besloten_door: Type.String(), besloten_op: Type.String({ format: "date-time" }) })),
             herbewerkingen: Type.Array(Type.Object({ stap: Type.String(), poging: Type.Integer(), reden: OptT, gestart_op: Type.String({ format: "date-time" }) })),
           }),
@@ -250,8 +251,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
         `SELECT r.id, r.batch_id, l.id AS lot_id, coalesce(b.batchnummer, l.lotnummer) AS batch_of_lot, s.code AS stap, s.naam AS stapnaam,
                 r.poging, r.reden AS herbewerking_reden, v.code AS veld, v.naam AS veldnaam, v.soort, v.eenheid, v.decimalen,
                 -- Wie de oorspronkelijke waarde invoerde; bij een overgenomen stap (#55) is dat niet altijd wie startte.
-                coalesce((SELECT io.naam FROM waarde w0 JOIN operator io ON io.id = w0.ingevoerd_door
-                           WHERE w0.stapregistratie_id = r.id AND w0.veld_id = v.id AND w0.vervangt_waarde_id IS NULL), o.naam) AS operator,
+                coalesce(evidence.original_recorded_by, o.naam) AS operator,
                 p.naam AS pc, r.gestart_op, r.afgerond_op, pr.code AS product,
                 ${measurementEvidenceColumns}
            FROM lot l
@@ -275,11 +275,13 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       const versies = await lees(
         app.db,
         `SELECT w.setting, w.gemeten, w.grens_min, w.grens_max, w.tolerantie, w.tolerantie_soort, w.markering, w.ingevoerd_op,
-                coalesce(g.gebruikersnaam, o.naam, '?') AS door, w.correctie_reden
+                coalesce(CASE WHEN w.vervangt_waarde_id IS NULL THEN o.naam ELSE g.gebruikersnaam END, '?') AS door,
+                w.correctie_reden, (w.vervangt_waarde_id IS NULL) AS is_original,
+                EXISTS (SELECT 1 FROM waarde_actueel current_value WHERE current_value.id=w.id) AS is_effective
            FROM waarde w JOIN veld v ON v.id = w.veld_id
            LEFT JOIN operator o ON o.id = w.ingevoerd_door LEFT JOIN gebruiker g ON g.id = w.gecorrigeerd_door
           WHERE w.stapregistratie_id = $1 AND v.code = $2
-          ORDER BY w.ingevoerd_op, w.vervangt_waarde_id NULLS FIRST`,
+          ORDER BY w.ingevoerd_op, w.vervangt_waarde_id NULLS FIRST, w.id`,
         [r.id, q.veld],
       );
       const besluiten = r.batch_id

@@ -558,6 +558,9 @@ describe("productie van batch tot lot", () => {
     const m11 = await verzoek("GET", `/lots/L-2026-0001/meting?nummer=${s11.batch_of_lot}&stap=PS1&poging=1&veld=S1.1`, op);
     assert.equal(m11.body.versies.length, 2);
     assert.ok(m11.body.versies[1].correctie_reden);
+    assert.equal(m11.body.versies.filter((v:any)=>v.is_original).length,1);
+    assert.equal(m11.body.versies.filter((v:any)=>v.is_effective).length,1);
+    assert.equal(m11.body.versies.find((v:any)=>v.is_effective).gemeten,82);
     // H6-097: original recording and correction are separate, exact registration/field evidence.
     const {rows:[origin]}=await beheerDb.query(`SELECT o.naam AS actor,w.ingevoerd_op AS moment FROM fabriek.waarde w
       JOIN fabriek.veld v ON v.id=w.veld_id JOIN fabriek.operator o ON o.id=w.ingevoerd_door
@@ -618,6 +621,18 @@ describe("productie van batch tot lot", () => {
     assert.equal(vrij.status, 200, JSON.stringify(vrij.body));
     assert.equal(vrij.body.keuring.status, "vrijgegeven");
     assert.equal(vrij.body.keuring.besloten_door, "kwaliteit1");
+    // H6-097: quality recording after production completion must not inherit the starter or completion time.
+    const passport=await verzoek("GET","/batches/B-2026-0120/paspoort",kw);
+    assert.equal(passport.status,200);
+    const measured=passport.body.regels.find((r:any)=>r.registration_id===start.body.id&&r.veld==="S2.2");
+    const {rows:[source]}=await beheerDb.query(`SELECT o.naam AS actor,w.ingevoerd_op AS moment FROM fabriek.waarde w
+      JOIN fabriek.veld v ON v.id=w.veld_id JOIN fabriek.operator o ON o.id=w.ingevoerd_door
+      WHERE w.stapregistratie_id=$1 AND v.code='S2.2' AND w.vervangt_waarde_id IS NULL`,[start.body.id]);
+    assert.equal(measured.original_recorded_by,source.actor);
+    assert.notEqual(measured.original_recorded_by,measured.operator);
+    assert.equal(new Date(measured.original_recorded_at).toISOString(),source.moment.toISOString());
+    assert.equal(measured.effective_recorded_by,source.actor);
+    assert.equal(measured.gecorrigeerd,false);
     assert.equal((await verzoek("POST", `/keuringen/${k.id}/besluit`, kw, { besluit: "vrijgegeven", wachtwoord: "demo" })).status, 409);
     assert.ok((await verzoek("GET", "/werkvoorraad/PS3", op)).body.wachtend.some((w: any) => w.nummer === "B-2026-0120"));
     await verzoek("PATCH", "/beheer/velden/S2.2", bh, { gemeten_door: "productie" });
