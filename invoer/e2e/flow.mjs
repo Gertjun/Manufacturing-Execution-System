@@ -78,7 +78,7 @@ try {
   console.log("\nEen gestarte stap overnemen (#55)");
   const bezigRij = page.locator(".rij", { hasText: "B-2026-0005" });
   check("Bij Bezig: wie startte en op welke pc", (await bezigRij.innerText()).includes("Operator C op PC-05"), await bezigRij.innerText());
-  check("Gestart door een ander: knop Afmaken", (await bezigRij.locator(".knop", { hasText: "Afmaken" }).count()) === 1);
+  check("H6-126: zelfde actie bij overname met context", (await bezigRij.locator(".knop", { hasText: "Verder invullen" }).count()) === 1 && (await bezigRij.getByText("Overname van een andere medewerker").count()) === 1);
   await bezigRij.click();
   await page.locator(".overname").waitFor();
   await shot("04b-stap-overnemen");

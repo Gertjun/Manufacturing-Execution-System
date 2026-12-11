@@ -49,12 +49,12 @@ function keuringLijst(lijst: KeuringRij[], metStap: boolean) {
   return h("ul", { class: "lijst" }, lijst.map((k) =>
     h("li", {}, h("a", { class: "rij", href: `#/reg/${k.registratie_id}` },
       h("div", {},
-        h("div", { class: "rij-hoofd" }, k.nummer, h("span", { class: "label label-keuring-open" }, "Wacht op Kwaliteit")),
+        h("div", { class: "rij-hoofd" }, k.nummer, h("span", { class: "label label-keuring-open" }, k.te_meten > 0 ? "Meten" : "Besluit nemen")),
         h("div", { class: "rij-info" }, [metStap ? `${k.stap} ${k.stapnaam}` : null,
           k.recipe_phase ? `Receptfase ${k.recipe_phase.element_code} — ${k.recipe_phase.element_name}` : null, k.product, `afgerond ${tijd(k.sinds)}`,
           k.te_meten ? `${k.te_meten} ${k.te_meten === 1 ? "meting" : "metingen"} te doen` : "alles gemeten",
           k.afwijkingen ? `${k.afwijkingen} afwijkend` : null].filter(Boolean).join(" · "))),
-      h("span", { class: "knop knop-klein" }, heeftProductRecht(k.product,"inspection.record") ? "Meten" : "Bekijken")))));
+      h("span", { class: "knop knop-klein" }, k.te_meten > 0 && heeftProductRecht(k.product,"inspection.record") ? "Meten" : k.te_meten === 0 && heeftProductRecht(k.product,"inspection.decide") ? "Beoordelen" : "Bekijken")))));
 }
 
 /** Actuele werkvoorraad voor Kwaliteit; geen voorspellingen (D96). */
@@ -336,10 +336,11 @@ function regRij(r: Registratie) {
           r.poging && r.poging > 1 ? `, poging ${r.poging}` : "",
           r.herbewerking_start ? `, herbewerking: ${r.reden}` : "",
         ),
+        !r.lokaal && sessie.operatornaam && r.operator !== sessie.operatornaam ? h("p", { class: "sub" }, "Overname van een andere medewerker") : null,
       ),
       r.lokaal ? h("span", { class: "label label-wacht" }, "Nog niet verstuurd")
-        // Gestart door een ander (vorige ploeg): afmaken kan gewoon (#55).
-        : h("span", { class: "knop knop-klein" }, sessie.operatornaam && r.operator !== sessie.operatornaam ? "Afmaken" : "Verder invullen"),
+        // Zelfde actie en maat, ook bij overname (#55). De persoonlijke registratie blijft ongewijzigd.
+        : h("span", { class: "knop knop-klein" }, "Verder invullen"),
     ),
     !r.batchnummer && r.lotnummer ? lotComposition(r.lotnummer) : null,
   );

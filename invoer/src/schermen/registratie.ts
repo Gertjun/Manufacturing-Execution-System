@@ -288,9 +288,9 @@ function teken(reg: Registratie) {
     hint.textContent = isKwaliteit
       ? (half > 0 ? "Vul een geldig getal in" :
          klaar > 0 ? `${klaar} ${klaar === 1 ? "meting" : "metingen"} klaar om op te slaan` :
-         ontbreekt > 0 ? `Nog ${ontbreekt} ${ontbreekt === 1 ? "meting" : "metingen"} van Kwaliteit; daarna kun je vrijgeven` :
-         keuringOpen ? "Alle metingen zijn ingevuld: vrijgeven, herbewerken of afkeuren"
-           : reg.lokaal ? "Nog niet bij de server; zodra er verbinding is, kun je beslissen" : "De operator rondt de stap nog af; daarna kun je beslissen")
+         ontbreekt > 0 ? `Nog ${ontbreekt} ${ontbreekt === 1 ? "meting" : "metingen"} van Kwaliteit; daarna volgt de beoordeling` :
+         keuringOpen ? (magBeslissen ? "Alle verplichte metingen zijn ingevuld: beoordeel de stap." : "Alle verplichte metingen zijn ingevuld. De bevoegde kwaliteitsbeoordelaar beslist.")
+           : reg.lokaal ? "Nog niet bij de server; de beoordeling volgt na bevestiging door de server." : reg.keuring && reg.keuring.status !== "open" ? "De beoordeling is afgerond." : "De operator rondt de stap nog af; daarna volgt de beoordeling.")
       : half > 0 ? (gs.fout ? "Vul bij een grondstof het partijnummer in, en een geldige hoeveelheid" : "Vul bij een procesparameter zowel instelling als gemeten waarde in") :
       klaar > 0 ? `${klaar} ${klaar === 1 ? "invoer" : "invoeren"} klaar om op te slaan${ontbreekt > 0 ? "; de stap afronden kan als alle verplichte velden zijn opgeslagen" : ""}` :
       ontbreekt > 0 ? `Nog ${ontbreekt} ${ontbreekt === 1 ? "veld" : "velden"} in te vullen; daarna kun je de stap afronden` :
@@ -542,7 +542,7 @@ function teken(reg: Registratie) {
   const KEURING: Record<string, string> = { open: "Wacht op Kwaliteit", vrijgegeven: "Vrijgegeven", herbewerken: "Herbewerken", afgekeurd: "Afgekeurd" };
   const keuringLabel = reg.keuring
     ? h("span", { class: `label label-keuring-${reg.keuring.status}` }, KEURING[reg.keuring.status],
-        reg.keuring.wacht ? " (nog niet verstuurd)" : reg.keuring.besloten_door ? ` door ${reg.keuring.besloten_door}` : "")
+        reg.keuring.wacht ? " (nog niet verstuurd)" : reg.keuring.status !== "open" ? ` door ${reg.keuring.besloten_door ?? "onbekend"} · ${reg.keuring.besloten_op ? tijd(reg.keuring.besloten_op) : "beslismoment onbekend"}` : "")
     : null;
 
   const statusLabel = reg.lokaal

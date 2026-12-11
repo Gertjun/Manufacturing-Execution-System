@@ -135,6 +135,33 @@ try {
     check("H6-105: formuleachtige actor blijft tekst", sorted.rijen[1][index("Oorspronkelijk ingevoerd door")]==="=1+1" && sorted.types[1][index("Oorspronkelijk ingevoerd door")]==="s");
   } finally { await page.unroute(path); }
 
+  // H6-100: reloading a table replaces only its own relocated controls, including empty results.
+  const listPath = url => url.pathname === "/lots";
+  const listRows = query => query === "leeg" ? [] : Array.from({length:6}, (_, i) => ({
+    lotnummer: `L-2026-99${10+i}`, product: query || "Fictief", status: "gereed",
+    aangemaakt_op: "2026-01-02T03:04:05Z", batches: ["B-2026-9998"], afwijkingen: i, herbewerkingen: 0
+  }));
+  await page.route(listPath, route => route.fulfill({ json: listRows(new URL(route.request().url()).searchParams.get("zoek") || "") }));
+  try {
+    await page.goto(`${BASIS}/portaal/#/kwaliteit/lotpaspoort`);
+    const search = page.getByLabel("Zoeken", {exact:true});
+    const head = page.locator("#scherm > .kop");
+    for (const term of ["eerste", "tweede", "derde", "leeg", "laatste"]) {
+      await search.fill(term);
+      if (term === "leeg") {
+        await page.getByText("Geen lots gevonden.", {exact:true}).waitFor();
+        check("H6-100: lege resultaten verwijderen oude acties", await head.getByRole("button", {name:"Naar Excel",exact:true}).count() === 0 && await head.getByRole("button", {name:"Filteren",exact:true}).count() === 0);
+      } else {
+        await page.locator("tbody tr").first().getByText(term,{exact:true}).waitFor();
+        check("H6-100: één actuele actie per tabel na zoeken "+term, await head.getByRole("button",{name:"Naar Excel",exact:true}).count() === 1 && await head.getByRole("button",{name:"Filteren",exact:true}).count() === 1);
+      }
+    }
+    const [download] = await Promise.all([page.waitForEvent("download"),head.getByRole("button",{name:"Naar Excel",exact:true}).click()]);
+    const target = SHOTS+"/lot-search-current.xlsx"; await download.saveAs(target);
+    const latest = leesXlsx(target);
+    check("H6-100: export hoort bij laatste zoekresultaat", latest.rijen.length === 7 && latest.rijen.slice(1).every(row=>row[1]==="laatste"));
+  } finally { await page.unroute(listPath); }
+
   // H6-082/098/101: fictional projection to exercise the DOM and exported evidence,
   // not a substitute for the API formation/authorization regression.
   const lotNumber="L-2026-9998", batchNumber="B-2026-9998";

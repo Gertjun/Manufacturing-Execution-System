@@ -307,26 +307,26 @@ export async function beoordelen() {
   try { [rijen, keuringen] = await Promise.all([haal<TeBeoordelen[]>("/analyse/te-beoordelen"), haal<KeuringRij[]>("/keuringen")]); } catch (e) { return fout(e); }
   if (!actueel()) return;
   // #64: stappen die op de metingen en de vrijgave van Kwaliteit wachten. Meten en beslissen gebeurt in het invoerscherm (lab-pc).
-  const wachtOpKwaliteit = h("section", { class: `blok kwaliteit-kaart${keuringen.length ? " kwaliteit-open" : ""}` }, h("h2", {}, `Wacht op meting van Kwaliteit (${keuringen.length})`),
+  const wachtOpKwaliteit = h("section", { class: `blok kwaliteit-kaart${keuringen.length ? " kwaliteit-open" : ""}` }, h("h2", {}, `Wacht op Kwaliteit (${keuringen.length})`),
     keuringen.length
       ? [h("p", { class: "sub" }, "Deze batches en lots zijn afgerond maar gaan pas verder na de vrijgave. Meten en vrijgeven doe je in het invoerscherm, op de lab-pc."),
-         tabel(["Batch of lot", "Product", "Stap", "Afgerond", "Nog te meten", "Afwijkend"], keuringen.map((k) => [
+         tabel(["Batch of lot", "Product", "Stap", "Afgerond", "Volgende taak", "Nog te meten", "Afwijkend"], keuringen.map((k) => [
            h("a", { href: k.soort === "lot" ? `#/kwaliteit/lotpaspoort/${k.nummer}` : `#/kwaliteit/batch/${k.nummer}`, class: "sterk" }, k.nummer),
            k.product ?? "", h("div", {}, `${k.stap} ${k.stapnaam}`,
-             k.recipe_phase ? h("div", { class: "sub" }, `Receptfase ${k.recipe_phase.element_code} — ${k.recipe_phase.element_name}`) : null), datum(k.sinds), h("span", { class: "getal" }, k.te_meten), h("span", { class: "getal" }, k.afwijkingen)]), "compact")]
-      : h("p", { class: "leeg goed" }, "Er wacht niets op een meting van Kwaliteit."));
+             k.recipe_phase ? h("div", { class: "sub" }, `Receptfase ${k.recipe_phase.element_code} — ${k.recipe_phase.element_name}`) : null), datum(k.sinds), k.te_meten > 0 ? "Meten" : "Besluit nemen", h("span", { class: "getal" }, k.te_meten), h("span", { class: "getal" }, k.afwijkingen)]), "compact")]
+      : h("p", { class: "leeg goed" }, "Er wachten geen metingen of besluiten op Kwaliteit."));
   toon(
     kop("Te beoordelen", magKeuren()
       ? "Batches die in beoordeling staan. OK geeft de batch vrij voor de volgende stap, NOK keurt hem af, Herbewerken stuurt hem terug naar een eerdere stap."
-      : "Batches die in beoordeling staan. Alleen Kwaliteit voert het keurresultaat in."),
-    rijen.length
+      : "Batches die in beoordeling staan. Alleen een bevoegde kwaliteitsbeoordelaar voert het keurresultaat in."),
+    h("section", { class: "blok kwaliteit-kaart" }, h("h2", {}, `Batches in beoordeling (${rijen.length})`), rijen.length
       ? tabel(["Batch", "In beoordeling sinds", "Reden", "Door", "Laatst afgerond", "Afwijkingen", magKeuren() || magKeurHerbewerking() ? "Keurresultaat" : ""],
           rijen.map((r) => [
             h("a", { href: `#/kwaliteit/batch/${r.batchnummer}`, class: "sterk" }, r.batchnummer), datum(r.sinds), r.reden, r.door,
             r.laatst_afgeronde_stap ?? "Nog geen stap", h("span", { class: "getal" }, r.afwijkingen),
             magKeuren() || magKeurHerbewerking() ? h("div", { class: "knoppen-klein" }, magKeuren() ? keurKnoppen(r.batchnummer, beoordelen) : null, magKeurHerbewerking() ? herbewerkingKnop(r.batchnummer, beoordelen, true) : null) : "",
           ]))
-      : h("p", { class: "leeg" }, "Er staan geen batches in beoordeling."),
+      : h("p", { class: "leeg" }, "Er staan geen batches in beoordeling.")),
     wachtOpKwaliteit,
   );
 }
@@ -477,7 +477,7 @@ export async function lotpaspoort(nummer?: string) {
             l.batches.join(", "), h("span", { class: l.afwijkingen ? "getal let-op" : "getal" }, l.afwijkingen ?? 0), h("span", { class: "getal" }, l.herbewerkingen ?? 0),
           ]))
         : h("p", { class: "leeg" }, "Geen lots gevonden."));
-    } catch (e) { lijst.replaceChildren(h("p", { class: "leeg" }, (e as Error).message)); }
+    } catch (e) { if (actueel() && mijn === laatste) lijst.replaceChildren(h("p", { class: "leeg" }, (e as Error).message)); }
   };
   let timer: number | undefined;
   zoek.addEventListener("input", () => { clearTimeout(timer); timer = window.setTimeout(laad, 250); });
