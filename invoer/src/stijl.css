@@ -378,3 +378,7 @@ a.balk-wie { text-decoration: none; display: inline-flex; align-items: center; }
 @media screen {
   .meer-paneel .mes-versie { color: var(--inkt-zacht); padding: var(--space-1) var(--space-3); }
 }
+
+/* H6-045: compact source context, separate from status and alarm semantics. */
+.registration-context { display: grid; gap: var(--space-1); padding: var(--space-2) var(--space-3); margin-block: var(--space-2); border-inline-start: var(--mes-linkeraccent) solid var(--mes-uitvoering); background: var(--vlak); overflow-wrap: anywhere; min-width: 0; }
+.registration-context p { margin: 0; }

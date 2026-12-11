@@ -179,7 +179,10 @@ try {
   await page.getByRole("dialog").getByRole("button", { name: "Opslaan" }).click();
   await page.waitForFunction(() => document.querySelectorAll(".label-wacht").length === 0, null, { timeout: 8000 }).catch(() => {});
   await page.getByRole("button", { name: "Stap afronden" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Afronden" }).click();
+  const completeDialog = page.getByRole("dialog");
+  check("H6-087: afrondvraag noemt exacte batch", await completeDialog.getByRole("heading", { name: /afronden voor batch B-2026-0100/ }).isVisible());
+  check("H6-087: opgeslagen afwijking in afrondvraag", await completeDialog.getByText("1 opgeslagen afwijkende waarde:").isVisible() && await completeDialog.getByText("Buiten tolerantie", { exact: true }).isVisible());
+  await completeDialog.getByRole("button", { name: "Afronden" }).click();
   await page.getByRole("heading", { name: "Process Step 1" }).waitFor();
   await page.waitForTimeout(1200);
   const [ps1] = await q(`SELECT r.status, (SELECT count(*) FROM fabriek.waarde w WHERE w.stapregistratie_id = r.id) AS n,

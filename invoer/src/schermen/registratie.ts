@@ -11,6 +11,7 @@ import type { Conflict, Instructie, Markering, EquipmentChoice, Registratie, Vel
 import { bevestig, bezigBij, h, laden, melding, tijd, toon, vastHouden, vraag } from "../ui";
 import { formatExactDecimal } from "../../../gedeeld/notatie";
 import { lotComposition } from "./lot-composition";
+import { completionSummary, displayUnit } from "./registration-presentation";
 
 /** Receptwaarden (Control Recipe, #120.7): wat moest; apart van wat de operator registreert. */
 function receptTekst(v: VeldMetWaarde): string {
@@ -388,25 +389,26 @@ function teken(reg: Registratie) {
           : null;
       return h("div", { class: "veld" }, h("div", {}, h("div", { class: "veld-code" }, m.code + " · " + m.naam),
         h("p", { class: "veld-grens" }, m.materiaal + " · revisie " + m.revisie + " · " + (m.richting === "input" ? "Ingaand" : "Uitgaand"))),
-        h("div", {}, h("p", {}, m.hoeveelheid === null || m.hoeveelheid === undefined ? "Recepthoeveelheid niet vastgesteld" : "Recept: " + formatExactDecimal(m.hoeveelheid) + " " + m.eenheid),
+        h("div", {}, h("p", {}, m.hoeveelheid === null || m.hoeveelheid === undefined ? "Recepthoeveelheid niet vastgesteld" : "Recept: " + formatExactDecimal(m.hoeveelheid) + " " + displayUnit(m.eenheid)),
           m.richting === "input" && m.grondstof ? h("p", { class: "veld-grens" }, "Grondstofveld: " + m.grondstof) : null,
           problem ? h("p", { class: "mes-waarschuwing" }, problem) : null));
     })) : null;
 
   const grondstoffen = (reg.grondstoffen ?? []).map((g) => {
     const rij = h("div", { class: "veld veld-grondstof" });
-    const eenheid = g.eenheid ? ` (${g.eenheid})` : "";
+    const unit = displayUnit(g.eenheid);
+    const eenheid = unit ? ` (${unit})` : "";
     // D149: met een receptmaat toont de regel welk materiaal en hoeveel het recept voorschrijft.
-    const maat = g.recept ? `Recept: ${g.recept.hoeveelheid !== null ? `${toonGetal(g.recept.hoeveelheid)} ${g.recept.eenheid}` : "hoeveelheid volgens recept"}`
+    const maat = g.recept ? `Recept: ${g.recept.hoeveelheid !== null ? `${toonGetal(g.recept.hoeveelheid)} ${displayUnit(g.recept.eenheid)}` : "hoeveelheid volgens recept"}`
       + ` (materiaal ${g.recept.materiaal}, revisie ${g.recept.revisie})` : null;
     const links = h("div", {}, h("div", { class: "veld-code" }, `${g.code} ${g.naam}`),
       maat ? h("div", { class: "veld-grens" }, maat) : null,
-      h("div", { class: "veld-grens" }, g.recept ? "Partijnummer en gebruikte hoeveelheid" : g.verplicht ? "Partijnummer van de leverancier" : "Partijnummer, niet verplicht"));
+      h("div", { class: "veld-grens" }, g.recept ? "Partijnummer en gebruikte hoeveelheid" : "Partijnummer van de leverancier"));
     const rechts = h("div", { class: "veld-rechts" });
     let midden: HTMLElement;
     if (g.gebruik) {
       midden = h("div", { class: "veld-waarde" }, g.gebruik.partij,
-        g.gebruik.hoeveelheid !== null ? h("span", { class: "eenheid" }, `, ${toonGetal(g.gebruik.hoeveelheid)}${g.eenheid ? ` ${g.eenheid}` : ""}`) : null);
+        g.gebruik.hoeveelheid !== null ? h("span", { class: "eenheid" }, `, ${toonGetal(g.gebruik.hoeveelheid)}${unit ? ` ${unit}` : ""}`) : null);
       if (g.gebruik.wacht) rechts.append(h("span", { class: "label label-wacht" }, "Nog niet verstuurd"));
       if (g.gebruik.gecorrigeerd) rechts.append(h("span", { class: "label label-afgerond" }, "Gecorrigeerd"));
       if (magCorrigeren && !g.gebruik.wacht) {
@@ -441,11 +443,11 @@ function teken(reg: Registratie) {
         h("label", { for: `p-${g.code}` }, "Partijnummer", partij),
         h("label", { for: `h-${g.code}` }, `Hoeveelheid${eenheid}`, hoeveelheid),
         fout);
-      if (!g.verplicht) rechts.append(h("span", { class: "veld-grens" }, "Niet verplicht"));
     } else {
       midden = h("div", { class: "sub" }, "Niet ingevuld");
     }
     rij.append(links, midden, rechts);
+    if (!g.verplicht) rechts.append(h("span", { class: "veld-grens" }, "Niet verplicht"));
     for (const c of (reg.conflicten ?? []).filter((x) => x.soort === "grondstof" && x.code === g.code)) rij.append(conflictBlok(reg, c, teken));
     return rij;
   });
@@ -491,8 +493,13 @@ function teken(reg: Registratie) {
   }));
 
   afronden.addEventListener("click", bezigBij(async () => {
-    const ok = await bevestig(`${reg.stapnaam} afronden?`,
-      metKwaliteit ? "Daarna wacht de batch of het lot op de metingen en de vrijgave van Kwaliteit." : "Daarna kan de batch of het lot door naar de volgende stap.", "Afronden");
+    const summary = completionSummary(reg, metKwaliteit);
+    const ok = await bevestig(summary.title, h("div", {},
+      h("p", {}, summary.outcome),
+      summary.deviations.length ? h("div", { class: "waarschuwing" },
+        h("p", {}, `${summary.deviations.length} ${summary.deviations.length === 1 ? "opgeslagen afwijkende waarde" : "opgeslagen afwijkende waarden"}:`),
+        h("ul", {}, summary.deviations.map(v => h("li", {}, `${v.code} ${v.name}: `, markeringLabel(v.marking), v.pending ? " (nog niet verstuurd)" : "")))) : null,
+      !navigator.onLine || reg.lokaal || reg.velden?.some(v => v.waarde?.wacht) ? h("p", { class: "sub" }, "Nog niet alle gegevens zijn door de server bevestigd. Afronden is geen vrijgave.") : null), "Afronden");
     if (!ok) return;
     await rondAf(reg);
     melding(`${reg.stapnaam} afgerond voor ${reg.batchnummer ?? reg.lotnummer}`, "ok");
@@ -554,11 +561,13 @@ function teken(reg: Registratie) {
         h("p", { class: "sub" }, h("a", { href: `#/stap/${reg.stapcode}` }, reg.stapnaam)),
         h("h1", { class: "getal" }, reg.batchnummer ?? reg.lotnummer),
         // D148: een lotstap van een volgens recept gevormd lot toont het bevroren lotcontract.
-        reg.control_recipe?.code.startsWith("LCR-") ? h("p", { class: "sub control-recipe" }, `Lot-Control Recipe van lot ${reg.control_recipe.code.slice(4)}`)
-        : reg.control_recipe ? h("p", { class: "sub control-recipe" }, `Control Recipe ${reg.control_recipe.code} · revisie ${reg.control_recipe.revisie}`
-          + (reg.control_recipe.baseline === "change" ? " (gewijzigd)" : "")
-          + (reg.control_recipe.actuele_revisie !== reg.control_recipe.revisie ? ` · actuele revisie ${reg.control_recipe.actuele_revisie}` : "")) : null,
-        reg.control_recipe?.receptfase ? h("p", { class: "sub recepttoepassing" }, `Receptfase ${reg.control_recipe.receptfase.element_code} — ${reg.control_recipe.receptfase.element_name}${reg.control_recipe.receptfase.herhaling ? ` · ${reg.stapcode} (${reg.control_recipe.receptfase.herhaling.nummer}e)` : ""}`) : null,
+        reg.control_recipe || middelen.length ? h("section", { class: "registration-context", "aria-label": "Recept en middelen" },
+          reg.control_recipe?.code.startsWith("LCR-") ? h("p", { class: "control-recipe" }, h("strong", {}, `Lot-Control Recipe van lot ${reg.control_recipe.code.slice(4)}`))
+          : reg.control_recipe ? h("p", { class: "control-recipe" }, h("strong", {}, `Control Recipe ${reg.control_recipe.code} · revisie ${reg.control_recipe.revisie}`),
+            (reg.control_recipe.baseline === "change" ? " (gewijzigd)" : "")
+            + (reg.control_recipe.actuele_revisie !== reg.control_recipe.revisie ? ` · actuele revisie ${reg.control_recipe.actuele_revisie}` : "")) : null,
+          reg.control_recipe?.receptfase ? h("p", { class: "sub recepttoepassing" }, `Receptfase ${reg.control_recipe.receptfase.element_code} — ${reg.control_recipe.receptfase.element_name}${reg.control_recipe.receptfase.herhaling ? ` · ${reg.stapcode} (${reg.control_recipe.receptfase.herhaling.nummer}e)` : ""}`) : null,
+          middelen.length ? h("p", {}, h("strong", {}, "Middel: "), middelen.map((m) => `${m.middel}${m.status === "blocked" ? " (geblokkeerd)" : ""}`).join(", ")) : null) : null,
         h(
           "p",
           { class: "sub" },
@@ -573,7 +582,6 @@ function teken(reg: Registratie) {
           : null,
         reg.herbewerking_start ? h("p", { class: "waarschuwing" }, `Herbewerking: ${reg.reden}`) : null,
         reg.control_recipe?.vastgehouden ? h("p", { class: "waarschuwing" }, "De ploegleider houdt deze batch vast. Deze stap kun je afronden; een volgende stap start pas na vrijgeven.") : null,
-        middelen.length ? h("p", { class: "sub" }, "Middel: ", middelen.map((m) => `${m.middel}${m.status === "blocked" ? " (geblokkeerd)" : ""}`).join(", ")) : null,
         reg.nageleverd_door ? h("p", { class: "sub" }, `Nageleverd van papier door ${reg.nageleverd_door}: ${reg.nageleverd_reden ?? ""}`) : null,
         reg.status === "afgebroken" ? h("p", { class: "waarschuwing" }, reg.reden ?? "Afgebroken") : null,
         reg.conflicten?.length
