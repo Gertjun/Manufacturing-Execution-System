@@ -131,87 +131,6 @@ after(async () => {
   if (beheerDb) await beheerDb.end();
 });
 
-test("H1-T06a server proof is isolated, durable and personally scoped", async () => {
-  const secret = "test-geheim-dat-lang-genoeg-is-0123456789";
-  const gated = await bouwApp({ db, jwtGeheim: secret, startRequestTestRoutes: true });
-  const a = await login("operator.a", "PC-01");
-  const b = await login("operator.b", "PC-01");
-  const otherPc = await login("operator.a", "PC-02");
-  const headers = { authorization: `Bearer ${a}`, "content-type": "application/json" };
-  const lookup = (id: string, token = a) => gated.inject({
-    method: "GET", url: `/registraties/startverzoeken/${id}`, headers: { authorization: `Bearer ${token}` },
-  });
-  const post = (body: object) => gated.inject({ method: "POST", url: "/registraties/startverzoek", headers, payload: body });
-  const target = randomUUID();
-  const refused = randomUUID();
-  const writeFailure = randomUUID();
-  const committed = randomUUID();
-  const request = { id: refused, kind: "batch", target_id: target, step_code: "PS1",
-    revision_id: null, application_id: null, attempt: 2 };
-  gated.addHook("onSend", (req, reply, payload, done) => {
-    if (req.method === "POST" && req.url === "/registraties/startverzoek" &&
-        (req.body as { id?: string } | undefined)?.id === committed && reply.statusCode === 201) {
-      reply.hijack();
-      reply.raw.destroy();
-    } else done(null, payload);
-  });
-  try {
-    assert.equal((await verzoek("GET", `/registraties/startverzoeken/${refused}`, a)).status, 404);
-    assert.equal((await post(request)).statusCode, 403);
-    await beheerDb.query("INSERT INTO fabriek.start_request_test_workstation SELECT id FROM fabriek.pc WHERE naam='PC-01'");
-    await bestaandeBatch("B-2026-0991", target);
-    await assert.rejects(db.query("SELECT * FROM fabriek.start_request_outcome"), { code: "42501" });
-    // Fail during durable refusal recording, after the savepoint rolled the start back.
-    await beheerDb.query(`ALTER TABLE fabriek.start_request_outcome ADD CONSTRAINT h1_test_write_fail CHECK (id <> '${writeFailure}')`);
-    const failed = await post({ ...request, id: writeFailure });
-    assert.ok(failed.statusCode >= 400);
-    assert.equal((await lookup(writeFailure)).statusCode, 404);
-    const { rows: [failedState] } = await beheerDb.query(
-      "SELECT (SELECT count(*) FROM fabriek.stapregistratie WHERE id=$1) AS registrations, (SELECT count(*) FROM fabriek.execution_input_case WHERE request_key=$1::text) AS cases",
-      [writeFailure]);
-    assert.deepEqual(failedState, { registrations: 0, cases: 0 });
-
-    const refusal = await post(request);
-    assert.equal(refusal.statusCode, 409);
-    assert.equal(refusal.json().status, "terminal_refusal");
-    assert.equal(refusal.json().reason_code, "attempt_changed");
-    assert.equal((await post(request)).json().case_id, refusal.json().case_id);
-    assert.equal((await post({ ...request, attempt: 1 })).json().status, "conflict");
-    const unknown = await lookup(randomUUID());
-    for (const token of [b, otherPc]) {
-      const wrong = await lookup(refused, token);
-      assert.equal(wrong.statusCode, unknown.statusCode);
-      assert.equal(wrong.body, unknown.body);
-    }
-    const legacy = await verzoek("POST", "/registraties", a, { id: refused, stapcode: "PS1", batchnummer: "B-2026-0991" });
-    assert.ok(legacy.status >= 400);
-
-    const address = await gated.listen({ host: "127.0.0.1", port: 0 });
-    const successfulRequest = { ...request, id: committed, attempt: 1 };
-    await assert.rejects(fetch(address + "/registraties/startverzoek", {
-      method: "POST", headers, body: JSON.stringify(successfulRequest),
-    }));
-    const proof = await lookup(committed);
-    assert.equal(proof.statusCode, 200);
-    assert.equal(proof.json().registration_id, committed);
-    const results = await Promise.all([post(successfulRequest), post(successfulRequest)]);
-    assert.ok(results.every(response => response.statusCode === 200 && response.json().replayed));
-    const { rows: [counts] } = await beheerDb.query(
-      "SELECT (SELECT count(*) FROM fabriek.stapregistratie WHERE id=$1) AS registrations, (SELECT count(*) FROM fabriek.start_request_outcome WHERE id=$1) AS outcomes",
-      [committed]);
-    assert.deepEqual(counts, { registrations: 1, outcomes: 1 });
-    const racedTarget = randomUUID();
-    await bestaandeBatch("B-2026-0992", racedTarget);
-    const raced = { ...successfulRequest, id: randomUUID(), target_id: racedTarget };
-    const concurrent = await Promise.all([post(raced), post(raced)]);
-    assert.deepEqual(concurrent.map(response => response.statusCode).sort(), [200, 201]);
-    assert.ok(concurrent.every(response => response.json().registration_id === raced.id));
-  } finally {
-    await beheerDb.query("ALTER TABLE fabriek.start_request_outcome DROP CONSTRAINT IF EXISTS h1_test_write_fail");
-    await gated.close();
-  }
-});
-
 describe("W46-03-A standaard MES-demoautorisaties", () => {
   test("werkelijke demoaccounts zonder tijdelijke grants: middelen en security gescheiden", async () => {
     const matrix = [
@@ -4692,4 +4611,107 @@ describe("#148 ketenregressie MBR → productie-uitvoering (A02)", () => {
     assert.ok([403,409].includes(dagplan.status),"F6-148-K12 geen batch buiten de werkvrijgave: "+JSON.stringify(dagplan.body));
     assert.equal((await beheerDb.query("SELECT count(*)::int AS n FROM fabriek.batch WHERE geplande_dag='2027-06-01'")).rows[0].n,0);
   });
+});
+
+test("H1-T06a server proof is isolated, durable and personally scoped", async () => {
+  const secret = "test-geheim-dat-lang-genoeg-is-0123456789";
+  const gated = await bouwApp({ db, jwtGeheim: secret, startRequestTestRoutes: true });
+  const a = await login("operator.a", "PC-01");
+  const b = await login("operator.b", "PC-01");
+  const otherPc = await login("operator.a", "PC-02");
+  const headers = { authorization: `Bearer ${a}`, "content-type": "application/json" };
+  const lookup = (id: string, token = a) => gated.inject({
+    method: "GET", url: `/registraties/startverzoeken/${id}`, headers: { authorization: `Bearer ${token}` },
+  });
+  const post = (body: object) => gated.inject({ method: "POST", url: "/registraties/startverzoek", headers, payload: body });
+  const target = randomUUID();
+  const refused = randomUUID();
+  const writeFailure = randomUUID();
+  const committed = randomUUID();
+  const request = { id: refused, kind: "batch", target_id: target, step_code: "PS1",
+    revision_id: null, application_id: null, attempt: 2 };
+  gated.addHook("onSend", (req, reply, payload, done) => {
+    if (req.method === "POST" && req.url === "/registraties/startverzoek" &&
+        (req.body as { id?: string } | undefined)?.id === committed && reply.statusCode === 201) {
+      reply.hijack();
+      reply.raw.destroy();
+    } else done(null, payload);
+  });
+  try {
+    assert.equal((await verzoek("GET", `/registraties/startverzoeken/${refused}`, a)).status, 404);
+    assert.equal((await post(request)).statusCode, 403);
+    await beheerDb.query("INSERT INTO fabriek.start_request_test_workstation SELECT id FROM fabriek.pc WHERE naam IN ('PC-01','PC-02')");
+    await bestaandeBatch("B-2026-0991", target);
+    await assert.rejects(db.query("SELECT * FROM fabriek.start_request_outcome"), { code: "42501" });
+    // Fail during durable refusal recording, after the savepoint rolled the start back.
+    await beheerDb.query(`ALTER TABLE fabriek.start_request_outcome ADD CONSTRAINT h1_test_write_fail CHECK (id <> '${writeFailure}')`);
+    const failed = await post({ ...request, id: writeFailure });
+    assert.ok(failed.statusCode >= 400);
+    assert.equal((await lookup(writeFailure)).statusCode, 404);
+    const { rows: [failedState] } = await beheerDb.query(
+      "SELECT (SELECT count(*) FROM fabriek.stapregistratie WHERE id=$1) AS registrations, (SELECT count(*) FROM fabriek.execution_input_case WHERE request_key=$1::text) AS cases",
+      [writeFailure]);
+    assert.deepEqual(failedState, { registrations: 0, cases: 0 });
+
+    const refusal = await post(request);
+    assert.equal(refusal.statusCode, 409);
+    assert.equal(refusal.json().status, "terminal_refusal");
+    assert.equal(refusal.json().reason_code, "attempt_changed");
+    assert.equal((await post(request)).json().case_id, refusal.json().case_id);
+    assert.equal((await post({ ...request, attempt: 1 })).json().status, "conflict");
+    const unknown = await lookup(randomUUID());
+    for (const token of [b, otherPc]) {
+      const wrong = await lookup(refused, token);
+      assert.equal(wrong.statusCode, unknown.statusCode);
+      assert.equal(wrong.body, unknown.body);
+    }
+    // Existing old evidence is a fixture for lookup retention, never reconstructed by the server.
+    const historical = randomUUID();
+    await beheerDb.query(`WITH original AS (
+         SELECT * FROM fabriek.start_request_outcome WHERE id=$1
+      ), old_case AS (
+         INSERT INTO fabriek.execution_input_case(request_key,source_path,payload,pc_id,user_id,operator_id,received_at,
+             http_status,reason_code,reason,status,resolved_by,resolved_at,resolution_note)
+         SELECT $2::text,'/registraties',request_payload||jsonb_build_object('id',$2::uuid),pc_id,actor_id,operator_id,
+             now()-interval '30 days',409,'rejected_input','Fictief','rejected',
+             (SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam='ploegleider1'),now()-interval '29 days','Fictief besluit'
+           FROM original RETURNING id
+      )
+      INSERT INTO fabriek.start_request_outcome(id,actor_id,operator_id,pc_id,request_payload,case_id,reason_code,recorded_at)
+      SELECT $2::uuid,actor_id,operator_id,pc_id,request_payload||jsonb_build_object('id',$2::uuid),old_case.id,reason_code,
+             now()-interval '30 days' FROM original CROSS JOIN old_case`, [refused, historical]);
+    assert.equal((await lookup(historical)).json().case_status, "rejected");
+    const legacy = await verzoek("POST", "/registraties", a, { id: refused, stapcode: "PS1", batchnummer: "B-2026-0991" });
+    assert.ok(legacy.status >= 400);
+
+    const address = await gated.listen({ host: "127.0.0.1", port: 0 });
+    const successfulRequest = { ...request, id: committed, attempt: 1 };
+    await assert.rejects(fetch(address + "/registraties/startverzoek", {
+      method: "POST", headers, body: JSON.stringify(successfulRequest),
+    }));
+    const proof = await lookup(committed);
+    assert.equal(proof.statusCode, 200);
+    assert.equal(proof.json().registration_id, committed);
+    // A delayed independent audit case cannot overwrite the committed result.
+    await beheerDb.query(`SELECT fabriek.execution_input_case_record(pc_id,actor_id,operator_id,'/registraties',500,
+      'Fictieve late auditzaak',request_payload,NULL,id::text,NULL,'PS1') FROM fabriek.start_request_outcome WHERE id=$1`, [committed]);
+    const afterAudit = (await lookup(committed)).json();
+    assert.equal(afterAudit.status, "committed");
+    assert.equal(afterAudit.case_id, null);
+    const results = await Promise.all([post(successfulRequest), post(successfulRequest)]);
+    assert.ok(results.every(response => response.statusCode === 200 && response.json().replayed));
+    const { rows: [counts] } = await beheerDb.query(
+      "SELECT (SELECT count(*) FROM fabriek.stapregistratie WHERE id=$1) AS registrations, (SELECT count(*) FROM fabriek.start_request_outcome WHERE id=$1) AS outcomes",
+      [committed]);
+    assert.deepEqual(counts, { registrations: 1, outcomes: 1 });
+    const racedTarget = randomUUID();
+    await bestaandeBatch("B-2026-0992", racedTarget);
+    const raced = { ...successfulRequest, id: randomUUID(), target_id: racedTarget };
+    const concurrent = await Promise.all([post(raced), post(raced)]);
+    assert.deepEqual(concurrent.map(response => response.statusCode).sort(), [200, 201]);
+    assert.ok(concurrent.every(response => response.json().registration_id === raced.id));
+  } finally {
+    await beheerDb.query("ALTER TABLE fabriek.start_request_outcome DROP CONSTRAINT IF EXISTS h1_test_write_fail");
+    await gated.close();
+  }
 });

@@ -2,6 +2,11 @@
 
 Detailcontract voor K3-F01/F02 op bron `7734628`, ter herreview. Gebruik dezelfde runtimecatalogus en grants voor vaste en configureerbare rollen. Eén volledig passende grant, actief account, actuele scope en bestaande kwalificaties en functiescheiding blijven vereist. Technische, security- en displayrollen blijven beschermd.
 
+
+## Gebouwde proefgrens 0261
+
+Installatie laat de testschakelaar leeg. De build registreert geen rol of grant voor een bestaande installatie. De nieuwe desktopbediening is een afzonderlijk native Python/Tk-programma op Windows met rechtstreekse libpq-TLS. Persoonlijke kanaalwrappers delen één transactioneel securitykanaalslot vóór account-/versielocks. Dit is een bewuste seriële startvariant voor het kleine administratieve verkeer en vermijdt omgekeerde lockvolgordes met de vaste CLI. Persoonlijke accountslots delen de bestaande controlepunten voor deactivation en herbinding. Conceptinvoer blijft in het formuliervenster tot exacte indiening; de server bewaart immutable versies vanaf indiening. De GUI is als proefbron te verpakken volgens [beheerinstructie](../../tools/security-gui/README.md). De lokale proeven bevestigen de databaseketen en echte TLS-clientverbinding, CA- en hostnaamweigering. Fysieke Windows-lifecycle, reproduceerbaar geïnstalleerd pakket, integrale H4 en onafhankelijke SEC-R11 blijven open.
+
 ## K3-F01 · rolversie en schrijvers
 
 Een custom rolfamilie heeft stabiele ID en domein. Elke ingediende versie bevat immutable versie-ID, voorganger, canoniek gesorteerde permissions, catalogusversies van die definities, auteur en reden. Een uniek afgeleid role_code verwijst na activering naar precies één versie. Eén actieve versie per familie voor nieuwe aanvragen. Een opvolgerversie vraagt expliciete uitfasering van de vorige in dezelfde activeringstransactie. Bestaande grants blijven op de toegewezen versie. Geen rechten door rolgoedkeuring alleen. Concept mag worden bewerkt door maker met change_no. Ingediend payload is immutable. Overgangen zijn ingediend → actief/afgewezen en actief → uitgefaseerd. Aparte immutable statusfeiten bevatten acteur, tijd, verwachte versie, reden en beslisbewijs. Herhaalde actie met gelijk command-ID, actor en payload leest eerder bewijs, anders conflict.

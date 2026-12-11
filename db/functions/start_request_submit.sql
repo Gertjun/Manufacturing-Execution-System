@@ -1,7 +1,7 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
-CREATE FUNCTION start_request_submit(p_id uuid, p_pc uuid, p_operator uuid, p_kind text, p_target uuid,
+CREATE OR REPLACE FUNCTION start_request_submit(p_id uuid, p_pc uuid, p_operator uuid, p_kind text, p_target uuid,
     p_code text, p_revision uuid, p_application uuid, p_attempt integer) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
 DECLARE actor uuid := execution_transaction_actor(); payload jsonb;
@@ -56,6 +56,11 @@ BEGIN
         WHERE a.id=p_application AND a.lot_id=p_target AND s.recipe_version_id=p_revision
           AND a.application->>'step_id'=step_row.id::text) THEN
         RAISE EXCEPTION 'Lottoepassing past niet bij het contract' USING ERRCODE='22023';
+    END IF;
+    IF p_kind='batch' THEN
+        -- Hold set/release serialize on the same job and Control Recipe rows.
+        PERFORM 1 FROM job_order WHERE batch_id=p_target FOR UPDATE;
+        PERFORM 1 FROM control_recipe WHERE batch_id=p_target FOR UPDATE;
     END IF;
     BEGIN
         IF p_kind='batch' AND EXISTS (

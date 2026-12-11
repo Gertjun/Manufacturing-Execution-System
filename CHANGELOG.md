@@ -7,6 +7,8 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- Herstel #160: geïsoleerde serverproef voor bindende startuitkomsten en persoonlijke raadpleging (0260/0262), plus geïsoleerde proefbediening voor configureerbare rollen (0261). De normale werkomgeving krijgt geen inschrijving of activering.
+
 - Herstel H1b (#160): een geweigerde start blokkeert nieuwe invoer voor die registratie. Verzenden bewaart de oorspronkelijke start en de weigering voor beoordeling.
 
 - Herstel H1a (bevinding 48, #160): een bekende vastgehouden batch toont geen startknop of receptblokkade-uitweg; ook scannen en rechtstreeks lokaal starten worden bij de bekende hold tegengehouden. De server blijft leidend. Conceptcorrectie, regressiebewijs open.

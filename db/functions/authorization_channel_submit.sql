@@ -20,13 +20,19 @@ BEGIN
     RETURN QUERY SELECT 'submitted'::text,v_id;
 END $$;
 
-CREATE FUNCTION authorization_channel_submit(p_user uuid,p_role text,p_area text,p_product uuid,p_equipment text,
+CREATE OR REPLACE FUNCTION authorization_channel_submit(p_user uuid,p_role text,p_area text,p_product uuid,p_equipment text,
  p_from timestamptz,p_until timestamptz,p_reason text,p_password text)
 RETURNS TABLE(status text,request_id uuid)
-LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog,fabriek,public,pg_temp AS $$
- SELECT * FROM authorization_channel_submit(authorization_channel_actor('authorization.request'),
-   p_user,p_role,p_area,p_product,p_equipment,p_from,p_until,p_reason,p_password)
-$$;
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE actor uuid;
+BEGIN
+    PERFORM security_channel_write_lock();
+    actor:=authorization_channel_actor('authorization.request');
+    IF EXISTS (SELECT 1 FROM custom_role_version WHERE role_code=p_role) THEN
+        RAISE EXCEPTION 'Configureerbare rol vereist het versiegebonden kanaal' USING ERRCODE='55000';
+    END IF;
+    RETURN QUERY SELECT * FROM authorization_channel_submit(actor,p_user,p_role,p_area,p_product,p_equipment,p_from,p_until,p_reason,p_password);
+END $$;
 
 -- Alleen voor de aparte groepsrol; gewone applicatie en PUBLIC nooit.
 REVOKE ALL ON FUNCTION authorization_channel_submit(uuid,uuid,text,text,uuid,text,timestamptz,timestamptz,text,text),

@@ -1279,3 +1279,12 @@ BEGIN
        fabriek.start_request_submit(uuid,uuid,uuid,text,uuid,text,uuid,uuid,integer) TO mes_app;
  END IF;
 END $$;
+
+-- K3: begrensde functies, gedeeld met de persoonlijke bindingscontrole.
+DO $$
+BEGIN
+ IF to_regprocedure('fabriek.custom_role_channel_overview()') IS NOT NULL THEN
+   GRANT EXECUTE ON FUNCTION fabriek.custom_role_channel_overview(),fabriek.custom_role_channel_command(uuid,text,jsonb,text)
+       TO mes_security_channel;
+ END IF;
+END $$;
