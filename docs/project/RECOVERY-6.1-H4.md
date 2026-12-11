@@ -88,3 +88,8 @@ Bron `7734628`, voor Inventaris-F03. De rolnaam beschrijft een proefpersona. Toe
 | Security GUI Persoonsgrants en Audit | Persoonlijk grant-/inzagerecht, scope en vier ogen | R/M | T02/T04/T05/T06/T07; intrekking, herstelbewijs en geen payload na logout |
 
 De specifieke routecorrecties voor Inventaris-F03 zijn op 11 december toegevoegd op basis van [herreview 7623352645](https://github.com/Gertjun/Manufacturing-Execution-System/pull/35#issuecomment-7623352645). Nog gericht beoordelen en later werkelijk uitvoeren; geen H4-acceptatie of nieuwe rechten. 
+
+
+### Broncontrole op 070f58c
+
+`portaal/src/main.ts:236–245` toetst het niet-persoonlijke sessietype vóór de displayguard en stuurt een persoonlijke aanvraag naar de startpagina. `invoer/src/main.ts:201–252` plaatst hulp vóór pc en sessie, vernieuwt rechten vóór routerdispatch, maakt uitsluitend voor wachtrij en eigen wachtwoord een uitzondering op `magInvoer` en toetst afzonderlijk `handover.read` en `heeftMeldingen`. De bovenliggende en specifieke guards staan daarom op afzonderlijke proefrijen. Voor T04/T07 registreert de proef per route de uiteindelijke URL, afwezigheid van vreemde gegevens en getoonde beperking. Voor T06/T08 van hulp: zonder pc en zonder login openen, daarna verbinding verbreken en printvoorbeeld opvragen. Broncontrole groen; uitvoering per persona, formaten, Windows en onafhankelijke acceptatie blijven NOT RUN.

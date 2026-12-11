@@ -2,6 +2,9 @@
 
 Bron `7734628`. Dit document specificeert aanpassingen voor bouw na GO, gegroepeerd waar meerdere callsites dezelfde grens delen. De [zoekindex](RECOVERY-6.1-SOURCES.md) blijft inventaris. Catalogusproeven hieronder betreffen 0259. Voorgestelde rechten zijn ontwerp, geen actuele grants.
 
+
+De actuele [F02/F03-bron- en afhankelijkheidsmatrix](RECOVERY-6.1-K7-BOUNDARY.md) beslist welke fysieke relaties afgescheiden blijven en welke gedeelde helpers een modeguard krijgen. Geen directe record wordt in een oude leesrelatie gemengd.
+
 ## K7-F03/F04 en Inventaris-F02
 
 | Schrijver/lezer op 0259 | Huidige bindende aanname en overgang | Nieuwe autorisatie/compatibiliteit | Proef |

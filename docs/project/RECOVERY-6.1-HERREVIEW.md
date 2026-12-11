@@ -48,3 +48,15 @@ K7-T01–T10 op werkende code, SEC-R01–R11 op werkende code, H1 echte browser�
 | Inventaris-F03 | FAIL voor H4-aftekening; concrete routecorrecties toegevoegd in H4, nog herreview/uitvoering. |
 
 Geen nieuwe runtime-PASS of wijziging D160/D161. 
+
+
+## Bouwcyclus en gerichte herreview
+
+| Resterend criterium | Nieuwe bron | Wat de volgende beoordeling nog vereist |
+|---|---|---|
+| H1-F03 | [H1-lookupclaim en T06b](RECOVERY-6.1-H1.md#lookupclaimproef-t06b-voor-gerichte-herreview) | Beoordeel exclusieve claim van hetzelfde UUID en actor/pc, lease en late GET/POST. Clientimplementatie blijft dicht. |
+| H1-F02 historisch | [Historische bewijsgrens](RECOVERY-6.1-H1.md#historische-bewijsgrens) | Heropen alleen bij nieuw sluitend bewijs. Server-T06a bewijst nieuwe ledgerverbinding, geen oude browserreconciliatie. |
+| K7-F02/F03 en Inventaris-F02 | [Concrete callgraph en relationele grens](RECOVERY-6.1-K7-BOUNDARY.md) | Beoordeel slotvolgorde, gesegregeerde directe feiten, gedeelde planrelaties en modeguards voor legacy-lezers. Geen K7-runtimebouw in deze bundel. |
+| Inventaris-F03 | [H4-broncontrole](RECOVERY-6.1-H4.md#broncontrole-op-070f58c) | Gerichte herreview per displaysessie en aparte invoerroute. Latere H4-uitvoering apart beoordelen. |
+
+K3 en H1-server waren begrensd GO voor bouw. Migraties 0260–0262 en lokale proeven voegen implementatiebewijs toe binnen die grens. Geen nieuwe eigenaaracceptatie, browseractivering, productieactivering of directe-lotarchitectuur.
