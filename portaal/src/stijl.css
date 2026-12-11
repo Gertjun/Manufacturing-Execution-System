@@ -919,3 +919,10 @@ a.merk:hover { text-decoration: underline; }
   .engineering-revisiestatus.engineering-afgewezen { color: var(--tol); background: var(--signaal-vlak); font-weight: 700; }
   .engineering-revisiestatus.engineering-afgewezen::before { content: "⚠ " / ""; }
 }
+
+/* H3/H4: a stored assessment uses a frame, separate from the statistical diamond. */
+.regelkaart .rk-assessment-limit, .regelkaart .rk-assessment-tolerance { fill: none; stroke-width: 2; pointer-events: none; }
+.regelkaart .rk-assessment-limit { stroke: var(--grens); }
+.regelkaart .rk-assessment-tolerance { stroke: var(--tol); stroke-dasharray: 3 2; }
+.rk-leg-assessment-limit, .rk-leg-assessment-tolerance { display: inline-block; width: 12px; height: 12px; margin-right: var(--space-1); vertical-align: middle; border: 2px solid var(--grens); }
+.rk-leg-assessment-tolerance { border-color: var(--tol); border-style: dashed; }

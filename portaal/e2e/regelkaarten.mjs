@@ -156,6 +156,27 @@ try {
   check("Regelkaart opent binnen Process Engineering", eng.url().includes("#/engineering/regelkaarten/")
     && (await eng.getByRole("link", { name: "Alle procesregelkaarten" }).count()) === 1);
   if (process.env.MES_SCREENSHOTS === "review") await eng.screenshot({ path: `${SHOTS}/05-engineering.png`, fullPage: true });
+  // H6-104/H6-041: fictitious presentation case, independent of the real DB/SPC check above.
+  const spcPath=url=>url.pathname==="/analyse/regelkaart" && url.searchParams.get("veld")==="S9.1";
+  await eng.route(spcPath,route=>route.fulfill({json:{
+    veld:{code:"S9.1",naam:"Fictieve temperatuur",stap:"PS9",soort:"procesparameter",eenheid:"°C",purpose:"process",grens_min:380,grens_max:440,decimalen:1,grenzen_per_product:false},
+    getekend:"afwijking_van_setting",punten:[
+      {tijd:"2026-01-01T10:00:00Z",nummer:"FICTIEF-A",waarde:0,gemeten:80,setting:80,markering:"ok",signaal:null},
+      {tijd:"2026-01-01T11:00:00Z",nummer:"FICTIEF-B",waarde:10,gemeten:90,setting:80,markering:"buiten_grens",signaal:null},
+      {tijd:"2026-01-01T12:00:00Z",nummer:"FICTIEF-C",waarde:2,gemeten:82,setting:80,markering:"buiten_tolerantie",signaal:1}
+    ],gemiddelde:4,sigma:5,bovengrens:19,ondergrens:-11,mr_gemiddeld:9,mr_bovengrens:29.4,cpk:null,voorlopig:true,min_metingen:20,regels:{"1":"Fictief statistisch signaal"}
+  }}));
+  try {
+    await eng.goto(BASIS+"/portaal/#/engineering/regelkaarten/S9.1");
+    await eng.locator(".stored-assessments").waitFor();
+    check("H6-104: grensafwijking zichtbaar zonder statistisch signaal", (await eng.locator(".stored-assessments tbody tr").filter({hasText:"FICTIEF-B"}).innerText()).includes("Geen"));
+    check("H6-104: afwijkingskader en statistische ruit onafhankelijk", await eng.locator("svg .rk-assessment-limit").count()===1
+      && await eng.locator("svg .rk-assessment-tolerance").count()===1 && await eng.locator("svg .rk-signaal").count()===1);
+    await eng.getByLabel("Weergave").selectOption("gemeten");
+    await eng.locator("svg[aria-label='Gemeten waarde S9.1']").waitFor();
+    check("H6-041: gemeten weergave behoudt beoordeling, geen statistische ruit of actuele veldgrens", await eng.locator("svg .rk-assessment-limit").count()===1
+      && await eng.locator("svg .rk-assessment-tolerance").count()===1 && await eng.locator("svg .rk-signaal, svg .rk-spec").count()===0);
+  } finally { await eng.unroute(spcPath); }
   await eng.context().close();
   const mt = await asUser("mes.maintenance");
   const maintenance = await menuLinks(mt, "engineering");

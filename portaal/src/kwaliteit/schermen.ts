@@ -694,7 +694,7 @@ function regelkaartUitleg(): Node {
       h("dt", {}, "Regelgrens"),
       h("dd", {}, "Wat het proces normaal doet: het gemiddelde plus en min 3 keer de spreiding (sigma), berekend uit de metingen zelf. Dit zegt niets over goed of fout, alleen over gewoon of ongewoon."),
       h("dt", {}, "Signaal"),
-      h("dd", {}, "Een patroon dat bij een stabiel proces bijna nooit toevallig voorkomt. Het wijst op een verandering: een andere grondstof, slijtage, een andere instelling. Een signaal is geen afwijking; het kan ruim binnen de specificatie vallen. Het is een reden om te kijken, vóórdat er afwijkingen komen.")),
+      h("dd", {}, "Een patroon dat bij een stabiel proces bijna nooit toevallig voorkomt. Het wijst op een verandering: een andere grondstof, slijtage, een andere instelling. Een statistisch signaal is niet hetzelfde als een geregistreerde afwijking; beide kunnen tegelijk voorkomen. Het is een reden om te kijken, vóórdat er afwijkingen komen.")),
     h("p", {}, h("strong", {}, "De vier regels")),
     h("ol", { class: "uitleg-regels" },
       h("li", {}, h("strong", {}, "Eén punt buiten de regelgrens. "), "Er was iets ongewoons bij die ene batch of dat lot."),
@@ -777,6 +777,9 @@ async function regelkaartDetail(code: string, portal: SpcPortal) {
   }
   const e = v.eenheid ? ` ${v.eenheid}` : "";
   const signalen = r.punten.filter((p) => p.signaal);
+  const processChart = v.purpose === "process";
+  const storedDeviations = r.punten.filter(p => p.markering === "buiten_grens" || p.markering === "buiten_tolerantie");
+  const unknownAssessments = r.punten.filter(p => p.markering !== "ok" && p.markering !== "buiten_grens" && p.markering !== "buiten_tolerantie").length;
   // Gemiddelde en spreiding met één decimaal meer dan het veld (gangbaar bij regelkaarten).
   const statD = v.decimalen === null || v.decimalen === undefined ? null : v.decimalen + 1;
   const isDifference = r.getekend === "afwijking_van_setting";
@@ -790,19 +793,19 @@ async function regelkaartDetail(code: string, portal: SpcPortal) {
     : null;
   const grafiek = () => {
     if (measuredView) {
-      const punten = r.punten.map((p) => ({ tijd: p.tijd, nummer: p.nummer, waarde: p.gemeten!, signaal: null }));
+      const punten = r.punten.map((p) => ({ ...p, waarde: p.gemeten!, signaal: null }));
       const gem = punten.reduce((a, p) => a + p.waarde, 0) / punten.length;
-      const spec = v.grenzen_per_product && !gekozenProduct.code ? undefined : { min: v.grens_min, max: v.grens_max };
+      const spec = processChart || (v.grenzen_per_product && !gekozenProduct.code) ? undefined : { min: v.grens_min, max: v.grens_max };
       return [
-        regelkaartGrafiek(punten, { gemiddelde: gem, sigma: null, bovengrens: null, ondergrens: null }, e, spec, `Gemeten waarde ${v.code}`, { middenLabel: "gem. gemeten" }),
-        h("p", { class: "sub" }, "Hier staat de gemeten waarde zelf, met de grenzen van het veld. Regelgrenzen en signalen gelden alleen voor het verschil met de instelling: de instelling kan per batch anders zijn. Kies \"Verschil met instelling\" voor de regelkaart."),
+        regelkaartGrafiek(punten, { gemiddelde: gem, sigma: null, bovengrens: null, ondergrens: null }, e, spec, `Gemeten waarde ${v.code}`, { middenLabel: "gem. gemeten", storedAssessment: processChart, measuredOnly: true }),
+        h("p", { class: "sub" }, "Hier staat de gemeten waarde zelf. "+(processChart ? "De kaders tonen de vastgelegde beoordeling per meting; actuele veldgrenzen worden niet als historische receptgrenzen getekend. " : "")+"Regelgrenzen en signalen gelden alleen voor het verschil met de instelling: de instelling kan per batch anders zijn. Kies \"Verschil met instelling\" voor de regelkaart."),
       ];
     }
     return [
-      regelkaartGrafiek(r.punten, r, e, r.getekend === "gemeten" && !(v.grenzen_per_product && !gekozenProduct.code) ? { min: v.grens_min, max: v.grens_max } : undefined,
-        `Regelkaart ${v.code}`, isDifference ? { middenLabel: "gem. verschil" } : undefined),
+      regelkaartGrafiek(r.punten, r, e, !processChart && r.getekend === "gemeten" && !(v.grenzen_per_product && !gekozenProduct.code) ? { min: v.grens_min, max: v.grens_max } : undefined,
+        `Regelkaart ${v.code}`, { middenLabel: isDifference ? "gem. verschil" : undefined, storedAssessment: processChart }),
       isDifference ? h("p", { class: "sub" }, "Elk punt is gemeten min instelling. 0 betekent: precies op de instelling. Een signaal zegt dat het proces verandert; dat is iets anders dan een meting buiten de grenzen (die staat bij Afwijkingen).") : null,
-      v.grenzen_per_product && !gekozenProduct.code && r.getekend === "gemeten"
+      !processChart && v.grenzen_per_product && !gekozenProduct.code && r.getekend === "gemeten"
         ? h("p", { class: "sub" }, "Dit veld heeft eigen grenzen per product: kies bovenin een product voor de specificatie en de Cpk.")
         : null,
     ];
@@ -810,8 +813,16 @@ async function regelkaartDetail(code: string, portal: SpcPortal) {
   toon(
     h("p", { class: "terug" }, h("a", { href: `#/${portal}/regelkaarten` }, v.purpose === "process" ? "Alle procesregelkaarten" : v.purpose === "product" ? "Alle productregelkaarten" : "Alle regelkaarten")),
     kop(`Regelkaart ${v.code} ${v.naam}`,
-      isDifference ? `${v.stap}. Getekend: gemeten min instelling (de instelling kan per batch anders zijn).` : `${v.stap}. Getekend: de gemeten waarde, met de specificatie erbij.`,
+      isDifference ? `${v.stap}. Getekend: gemeten min instelling (de instelling kan per batch anders zijn).` : `${v.stap}. Getekend: de gemeten waarde${processChart ? "." : ", met de veldspecificatie indien beschikbaar."}`,
       viewSelect ? h("div", { class: "filter-groep" }, viewSelect, periodeKeuze(() => regelkaartDetail(code, portal))) : periodeKeuze(() => regelkaartDetail(code, portal))),
+    processChart ? h("section", { class: "blok kwaliteit-kaart stored-assessments" },
+      h("h2", {}, "Vastgelegde meetbeoordelingen"),
+      h("p", { class: "sub" }, "De serverbeoordeling van elke meting blijft leidend, ook zonder statistisch signaal. De exacte destijds toegepaste receptgrenzen worden nog niet geleverd door deze regelkaart; raadpleeg het betreffende meetdossier. Er wordt niet opnieuw beoordeeld tegen de huidige stamgegevens."),
+      h("p", {}, `${storedDeviations.length} afwijkende ${storedDeviations.length === 1 ? "meting" : "metingen"} · ${unknownAssessments} zonder bekende beoordeling`),
+      storedDeviations.length ? tabel(["Wanneer", "Batch of lot", "Gemeten", "Vastgelegde beoordeling", "Statistisch signaal"], storedDeviations.slice(-50).reverse().map(p => [
+        kort(p.tijd), p.nummer, typeof p.gemeten === "number" ? `${toonGetal(p.gemeten, v.decimalen)}${e}` : "—",
+        label(p.markering === "buiten_grens" ? "buiten_grens" : "buiten_tolerantie"), p.signaal ? `Regel ${p.signaal}` : "Geen"]), "compact") : h("p", { class: "sub" }, "Geen vastgelegde afwijking in deze meetreeks."),
+      storedDeviations.length > 50 ? h("p", { class: "sub" }, "De 50 recentste afwijkingen zijn getoond. Verkort de periode voor de overige metingen.") : null) : null,
     r.punten.length < 2
       ? h("p", { class: "leeg" }, "Te weinig metingen in deze periode voor een regelkaart.")
       : h("div", {},
@@ -822,7 +833,7 @@ async function regelkaartDetail(code: string, portal: SpcPortal) {
             h("div", { class: `tegel kwaliteit-cijfer${signalen.length ? " let-op" : ""}` }, h("span", { class: "tegel-getal" }, signalen.length), h("span", { class: "tegel-tekst" }, "signalen")),
             r.cpk !== null ? h("div", { class: "tegel kwaliteit-cijfer" }, h("span", { class: "tegel-getal" }, toonGetal(r.cpk)), h("span", { class: "tegel-tekst" }, "Cpk")) : null),
           r.voorlopig
-            ? h("p", { class: "blok let-op-blok voorlopig" }, `Voorlopig: nog maar ${r.punten.length} metingen in deze periode. Vanaf ${r.min_metingen} zijn de grenzen betrouwbaar; tot die tijd zijn signalen een eerste indruk en staat er geen Cpk. Kies eventueel een langere periode.`)
+            ? h("p", { class: "blok let-op-blok voorlopig" }, `Voorlopig: nog maar ${r.punten.length} metingen in deze periode. Vanaf ${r.min_metingen} metingen vervalt de voorlopige aanduiding; tot die tijd zijn signalen een eerste indruk en staat er geen Cpk. Kies eventueel een langere periode.`)
             : null,
           h("section", { class: "blok kwaliteit-kaart" }, h("h2", {}, "Metingen"), ...grafiek()),
           signalen.length
@@ -831,7 +842,7 @@ async function regelkaartDetail(code: string, portal: SpcPortal) {
                   kort(p.tijd), p.nummer, `${toonGetal(p.waarde, v.decimalen)}${e}`,
                   ...(isDifference ? [typeof p.gemeten === "number" ? `${toonGetal(p.gemeten, v.decimalen)}${e}` : ""] : []),
                   `${p.signaal}: ${r.regels[String(p.signaal)]}`]), "compact"))
-            : h("p", { class: r.voorlopig ? "leeg" : "leeg goed" }, r.voorlopig ? "Geen signalen in deze metingen; met zo weinig metingen zegt dat nog niet veel." : "Geen signalen: het proces is stabiel in deze periode."),
+            : h("p", { class: r.voorlopig ? "leeg" : "leeg goed" }, r.voorlopig ? "Geen statistische signalen in deze metingen; met zo weinig metingen zegt dat nog niet veel." : "Geen statistische signalen in deze periode. Dit bewijst niet dat alle metingen binnen hun grenzen liggen of dat het proces stabiel is."),
           regelkaartUitleg()),
   );
 }

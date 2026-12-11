@@ -262,7 +262,7 @@ export interface RkPunt { tijd: string; nummer: string; waarde: number; signaal:
 export function regelkaartGrafiek(
   punten: RkPunt[], k: { gemiddelde: number | null; sigma: number | null; bovengrens: number | null; ondergrens: number | null },
   eenheid: string, spec?: { min: number | null; max: number | null }, titel = "Regelkaart",
-  opties: { middenLabel?: string } = {},
+  opties: { middenLabel?: string; storedAssessment?: boolean; measuredOnly?: boolean } = {},
 ): HTMLElement {
   const B = 900, H = 340, m = { l: 64, r: 120, t: 12, b: 34 };
   const waarden = punten.map((p) => p.waarde);
@@ -305,12 +305,19 @@ export function regelkaartGrafiek(
     const x = X(i), y = Y(p.waarde);
     const vorm = p.signaal ? s("path", { d: `M${x},${y - 6}L${x + 6},${y}L${x},${y + 6}L${x - 6},${y}Z`, class: "rk-signaal" }) : s("circle", { cx: x, cy: y, r: 3, class: "rk-punt" });
     svg.append(vorm);
+    // Stored assessment is independent of the statistical signal, even at the same point.
+    if (opties.storedAssessment && (p.markering === "buiten_grens" || p.markering === "buiten_tolerantie")) {
+      svg.append(s("rect", { x: x - 8, y: y - 8, width: 16, height: 16,
+        class: p.markering === "buiten_grens" ? "rk-assessment-limit" : "rk-assessment-tolerance",
+        "aria-hidden": "true" }));
+    }
     const raak = s("circle", { cx: x, cy: y, r: 9, class: "raakvlak" });
     raak.addEventListener("mouseenter", (e) => {
       const kader = houder.getBoundingClientRect();
       tip.toon((e as MouseEvent).clientX - kader.left, (e as MouseEvent).clientY - kader.top,
         [h("strong", {}, p.nummer), `${new Date(p.tijd).toLocaleString("nl-NL", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`,
-          `${getal(p.waarde)}${eenheid}`, ...(p.signaal ? [h("strong", { class: "tip-signaal" }, `Signaal regel ${p.signaal}`)] : [])], kader);
+          `${getal(p.waarde)}${eenheid}`, ...(p.signaal ? [h("strong", { class: "tip-signaal" }, `Statistisch signaal regel ${p.signaal}`)] : []),
+          ...(opties.storedAssessment ? ["Vastgelegde beoordeling: " + (p.markering === "buiten_grens" ? "Buiten grens" : p.markering === "buiten_tolerantie" ? "Buiten tolerantie" : p.markering === "ok" ? "Binnen grenzen" : "Onbekend")] : [])], kader);
     });
     raak.addEventListener("mouseleave", () => tip.verberg());
     svg.append(raak);
@@ -318,8 +325,10 @@ export function regelkaartGrafiek(
   const houder = h("div", { class: "grafiek" }, svg, tip.el,
     h("div", { class: "legenda" },
       h("span", {}, h("span", { class: "rk-leg-punt", "aria-hidden": "true" }), "Meting"),
-      h("span", {}, h("span", { class: "rk-leg-signaal", "aria-hidden": "true" }), "Signaal"),
-      h("span", {}, h("span", { class: "rk-leg-grens", "aria-hidden": "true" }), "Regelgrens (3 sigma)"),
+      !opties.measuredOnly ? h("span", {}, h("span", { class: "rk-leg-signaal", "aria-hidden": "true" }), "Statistisch signaal") : null,
+      !opties.measuredOnly ? h("span", {}, h("span", { class: "rk-leg-grens", "aria-hidden": "true" }), "Regelgrens (3 sigma)") : null,
+      opties.storedAssessment ? h("span", {}, h("span", { class: "rk-leg-assessment-limit", "aria-hidden": "true" }), "Vastgelegd: buiten grens") : null,
+      opties.storedAssessment ? h("span", {}, h("span", { class: "rk-leg-assessment-tolerance", "aria-hidden": "true" }), "Vastgelegd: buiten tolerantie") : null,
       spec ? h("span", {}, h("span", { class: "rk-leg-spec", "aria-hidden": "true" }), "Specificatie") : null));
   return houder;
 }
