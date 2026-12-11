@@ -72,11 +72,12 @@ try {
     pc: "TEST-PC", user: "test.operator", operator: "Testoperator", batchnummer: "B-TEST", stapcode: "PS1",
     registered_at: "2026-01-01T10:00:00Z", received_at: "2026-01-01T10:00:01Z", http_status: 409,
     reason_code: "rejected_input", reason: "Fictieve weigering", status: "open", resolved_by: null, resolved_at: null, resolution_note: null };
-  const caseRoute = "**/conflicten/offline-invoer?open=*";
+  const caseRoute = url => url.pathname === "/conflicten/offline-invoer" && url.searchParams.has("open");
   await page.route(caseRoute, async route => {
     const onlyOpen = new URL(route.request().url()).searchParams.get("open") === "true";
     const closedCase = { ...caseFixture, id: "00000000-0000-4000-8000-000000000051", status: "rejected", resolved_by: "test.supervisor", resolved_at: "2026-01-01T10:01:00Z", resolution_note: "Fictief afgewezen" };
-    await route.fulfill({ json: onlyOpen ? [caseFixture] : [caseFixture, closedCase] });
+    const handledCase = { ...closedCase, id: "00000000-0000-4000-8000-000000000075", status: "handled", resolution_note: "Fictief afgehandeld" };
+    await route.fulfill({ json: onlyOpen ? [caseFixture] : [caseFixture, closedCase, handledCase] });
   });
   try {
     await page.getByRole("link", { name: "Invoer ter beoordeling", exact: true }).click();
@@ -89,16 +90,21 @@ try {
     check("H4-T04: technische route en payload standaard ingeklapt", !(await detail.isVisible()));
     await summary.focus();
     await page.keyboard.press("Enter");
+    await detail.waitFor({ state: "visible" });
     check("H4-T04: Enter opent native details", await detail.isVisible() && (await detail.innerText()).includes("FICTIEF-TECHNISCH"));
     check("H4-T04: klikdoel minimaal 44 CSS-pixels", (await summary.boundingBox())?.height >= 44);
     await page.keyboard.press("Space");
+    await detail.waitFor({ state: "hidden" });
     check("H4-T04: Space sluit details", !(await detail.isVisible()));
     await page.getByRole("button", { name: "Ook afgehandelde tonen" }).click();
     await page.locator(".case-state-rejected").waitFor();
-    check("H4-T03: open en afgewezen tekstueel onderscheiden", await page.getByText("Open – beoordeling nodig", { exact: true }).isVisible()
-      && await page.getByText("Afgewezen", { exact: true }).isVisible());
+    check("H4-T03: open, afgewezen en afgehandeld tekstueel onderscheiden",
+      (await page.locator(".case-state-open").innerText()).includes("Open – beoordeling nodig")
+      && (await page.locator(".case-state-rejected").innerText()).includes("Afgewezen")
+      && (await page.locator(".case-state-handled").innerText()).includes("Afgehandeld"));
     const closedCard = page.locator(".offline-zaak").nth(1);
-    check("H4-T03: afgewezen zaak heeft geen afhandelknoppen", (await closedCard.getByRole("button").count()) === 0);
+    check("H4-T03: gesloten zaken hebben geen afhandelknoppen", (await closedCard.getByRole("button").count()) === 0
+      && (await page.locator(".offline-zaak").nth(2).getByRole("button").count()) === 0);
     await page.setViewportSize({ width: 390, height: 844 });
     await summary.click();
     check("H4-T04: uitklapper past in mobiel scherm", await summary.evaluate(el => el.getBoundingClientRect().right <= document.documentElement.clientWidth));
