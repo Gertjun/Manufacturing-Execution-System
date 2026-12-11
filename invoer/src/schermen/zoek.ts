@@ -187,7 +187,7 @@ export async function wachtrijScherm() {
     stuur<Zaak[]>("GET", "/conflicten/offline-invoer/mijn").catch(() => null)]);
   if (!actueel() || token !== sessie.token) return;
   const beoordelingNodig = (a: Actie) =>
-    a.status === "beoordeling" || (a.status === "fout" && (!a.userId || a.fout?.startsWith("Persoonlijke herkomst")));
+    a.status === "beoordeling" || (a.status === "fout" && (a.pad === "/registraties" || !a.userId || a.fout?.startsWith("Persoonlijke herkomst")));
   const rij = (a: Actie) => {
     const voorBeoordeling = beoordelingNodig(a);
     return h(

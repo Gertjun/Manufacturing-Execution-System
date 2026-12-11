@@ -37,20 +37,25 @@ async function bak(naam: string, modus: IDBTransactionMode = "readonly") {
 }
 
 export const opslag = {
-  async voegActiesToe(acties: unknown[], registratie: { sleutel: string; waarde: unknown } | undefined, controleer: () => void): Promise<void> {
+  async voegActiesToe(acties: unknown[], registratie: { sleutel: string; waarde: unknown } | undefined, controleer: (queue?: unknown[]) => void): Promise<void> {
     const db = await open();
     controleer();
     await new Promise<void>((ok, fout) => {
       const tx = db.transaction(["wachtrij", "cache"], "readwrite");
       tx.oncomplete = () => ok();
       tx.onabort = () => fout(tx.error ?? new Error("Opslagtransactie afgebroken"));
-      try {
-        for (const actie of acties) tx.objectStore("wachtrij").add(actie);
-        if (registratie) tx.objectStore("cache").put(registratie.waarde, registratie.sleutel);
-      } catch (e) {
-        tx.abort();
-        fout(e);
-      }
+      const queue = tx.objectStore("wachtrij");
+      const existing = queue.getAll();
+      existing.onsuccess = () => {
+        try {
+          controleer(existing.result);
+          for (const actie of acties) queue.add(actie);
+          if (registratie) tx.objectStore("cache").put(registratie.waarde, registratie.sleutel);
+        } catch (e) {
+          tx.abort();
+          fout(e);
+        }
+      };
     });
   },
   async alle<T>(naam: string): Promise<T[]> {

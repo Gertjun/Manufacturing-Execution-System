@@ -257,10 +257,12 @@ try {
     const previousPc = sessie.pc;
     const previousFetch = window.fetch;
     sessie.pc = "FICT-PC";
-    projectie.products.push({ product: "P1", permission: "execution.start" });
+    projectie.products.push({ product: "P1", permission: "execution.start" }, { product: "P1", permission: "execution.record" });
     window.fetch = async (url, options) => {
       if (url === "/config/stappen") return Response.json([{ ...step, niveau: "batch", velden: [] }]);
       if (url === "/werkvoorraad/werkpakket") return Response.json({ version: 2, offline_valid_until: packageExpiry, batches: [activeBatch] });
+      if (url === "/werkvoorraad/PS1")
+        return Response.json({ open: [], wachtend: [{ soort: "batch", nummer: "FICT", product: "P1", recipe_application_required: true }] });
       if (options?.method === "POST") throw new TypeError("Fictief offline");
       return previousFetch(url, options);
     };
@@ -293,6 +295,19 @@ try {
         if (onlineDescriptor) Object.defineProperty(navigator, "onLine", onlineDescriptor);
         else delete navigator.onLine;
       }
+      const { stapScherm } = await import("/invoer/src/schermen/werk.ts");
+      const { startScanner, wisScanActie } = await import("/invoer/src/scan.ts");
+      startScanner();
+      await stapScherm("PS1");
+      check("H1-T01 DOM toont hold zonder startknop",
+        /houdt deze batch vast/.test(screen.textContent) &&
+        ![...screen.querySelectorAll("button")].some(button => button.textContent === "Start"));
+      const priorHash = location.hash;
+      for (const key of ["F", "I", "C", "T", "Enter"])
+        document.body.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+      check("H1-T01 scanner toont hold en start niet", /houdt deze batch vast/.test(document.querySelector(".melding-fout")?.textContent ?? "") &&
+        location.hash === priorHash && (await opslag.alle("wachtrij")).length === 0);
+      wisScanActie();
       activeBatch = { ...batch, held: false };
       await vernieuwWerkpakket();
       const started = await startStap("PS1", { batchnummer: "FICT" }, displayed, "P1");
@@ -322,6 +337,16 @@ try {
       check("WP5.2b exacte selectie verzonden zonder herschrijven", calls.length === 1 && JSON.stringify(calls[0].body) === JSON.stringify(startBody));
       check("WP5.2b geweigerde start en vervolgacties blijven voor beoordeling", pending.length === 3 && pending.every(a => a.status === "beoordeling"));
       check("WP5.2b oorspronkelijke meetwaarde behouden", pending.some(a => a.body?.waarden?.[0]?.gemeten === 3));
+      await weigert("H1-T02 weigert nieuwe invoer na geweigerde start", () =>
+        slaWaardenOp(reg, [{ code: "P", setting: null, gemeten: 4 }]), /Startregistratie niet bevestigd/);
+      check("H1-T02 behoudt bewijs zonder nieuwe actie", (await opslag.alle("wachtrij")).length === 3 &&
+        calls.length === 1 && reg.velden.every(v => v.waarde === null));
+      const { registratieScherm } = await import("/invoer/src/schermen/registratie.ts");
+      await registratieScherm(reg.id);
+      check("H1-T02 detail toont weigering en uitweg zonder invoervelden",
+        screen.querySelector("h1")?.textContent === "Start geweigerd" &&
+        screen.querySelector('[role="alert"]')?.textContent.includes("Revisie gewijzigd") &&
+        screen.querySelector('a[href="#/wachtrij"]') !== null && !screen.querySelector("input"));
       for (const action of pending) await opslag.weg("wachtrij", action.volgnr);
       const invalid = { ...startBody, control_recipe_stap_id: null };
       await opslag.zet("wachtrij", { ...base, pad: "/registraties", body: invalid });

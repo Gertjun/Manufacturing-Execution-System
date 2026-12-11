@@ -2,6 +2,9 @@
 
 Status: conceptontwerp na eigenaarbesluiten D160 (11 december 2026). Besluiten zelf staan uitsluitend in DECISIONS.md. Planning, IE en taken uitsluitend ROADMAP #160. Leidende bronregisters [132 bevindingen](https://github.com/Gertjun/Manufacturing-Execution-System/pull/35#issuecomment-7620704944), [eigenaarbesluiten](https://github.com/Gertjun/Manufacturing-Execution-System/pull/35#issuecomment-7621044970), [eindverslag](https://github.com/Gertjun/Manufacturing-Execution-System/pull/18#issuecomment-7620572187). Bronbaseline 9c48fd43020e7cb19de5db8c0892717452f8d381, tree bb0911310f07c6a9a785dda61fdaea02896afc8b; schema 0259, dataset 0256. Geen implementatiebewijs. Detailkeuzes hieronder zijn technische voorstellen binnen D160; bij strijd met een besluit stoppen voor betreffende deel. Andere bundels kunnen verder.
 
+
+Uitwerking H0/H1 op bron 512e532 staat in het [ontwerpvoorstel](RECOVERY-6.1-DESIGN.md), de [bronindex](RECOVERY-6.1-SOURCES.md) en de [bevindingenmatrix](RECOVERY-6.1-MATRIX.md). K3 en K7 wachten op onafhankelijke ontwerpbeoordeling. H1 blokkeert vervolginvoer wanneer de lokale start is geweigerd. Voor hervatten na centrale zaaksluiting is exacte correlatie tussen startverzoek en zaak vereist.
+
 ## 1. H1 – uitvoering en offline
 
 H1a: in `invoer/src/schermen/werk.ts` projectie startbaarheid scheiden van bevoegdheid, lokale status en bekende hold; centrale serverassert behouden. De tile, werkvoorraad en detail gebruiken dezelfde geselecteerde toepassing/poging en stabiele werkidentiteit. Geen start bij bekende hold/ongeldige context. Serverweigering bij gelijktijdige hold blijft verplicht. Bij bevestigde opheffing opnieuw werkprojectie ophalen en lokale status alleen reconciliëren indien serverstatus bewezen is. Geen opslagwissen. Uitgegeven toekomstig werk en niet-startbaar werk gescheiden; K2 vervroegen via H2b, geen impliciete spoedroute.

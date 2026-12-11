@@ -125,13 +125,26 @@ export function controleerOfflineActie(actie: NieuweActie, context?: Context): v
     throw new Error("Geen MES-bevoegdheid voor deze handeling");
 }
 
+export function refusedStart(queue: Actie[], registrationId: string): Actie | undefined {
+  return queue.find(action => action.registratieId === registrationId && action.pad === "/registraties" &&
+    action.status !== "wacht" && eigenActie(action));
+}
+
+export function startRefusalMessage(action: Actie): string {
+  return "Startregistratie niet bevestigd. " + (action.fout ?? "Laat de geweigerde start beoordelen via Verzenden.");
+}
+
 // Context is uitsluitend lokaal voor de UI-controle; nooit autorisatiebewijs voor de server.
 export async function voegActiesToe(nieuweActies: NieuweActie[], context?: Context, token = sessie.token) {
   const identiteit = registratieIdentiteit();
   const i = sessie.inhoud()!;
-  const controleer = () => {
+  const controleer = (queue?: unknown[]) => {
     if (token !== sessie.token || identiteit !== registratieIdentiteit()) throw new Error("Sessie gewijzigd");
     for (const actie of nieuweActies) controleerOfflineActie(actie, context);
+    if (queue && context) {
+      const refusal = refusedStart(queue as Actie[], context.registratie.id);
+      if (refusal) throw new Error(startRefusalMessage(refusal));
+    }
   };
   controleer();
   await opslag.voegActiesToe(nieuweActies.map(actie => ({
@@ -148,7 +161,7 @@ export async function voegToe(actie: NieuweActie, context?: Context, token = ses
 
 export async function verwijder(volgnr: number) {
   const actie = await opslag.haal<Actie>("wachtrij", volgnr);
-  if (!actie || actie.status !== "fout" || !actie.userId || actie.userId !== sessie.inhoud()?.sub || actie.operatorId !== sessie.inhoud()?.operatorId || actie.fout?.startsWith("Persoonlijke herkomst")) return;
+  if (!actie || actie.status !== "fout" || actie.pad === "/registraties" || !actie.userId || actie.userId !== sessie.inhoud()?.sub || actie.operatorId !== sessie.inhoud()?.operatorId || actie.fout?.startsWith("Persoonlijke herkomst")) return;
   await opslag.weg("wachtrij", volgnr);
   await tel();
 }
@@ -247,7 +260,7 @@ export async function verwerk(): Promise<void> {
         }
         // De server weigert: bewaren met de melding, zodat iemand ernaar kan kijken.
         meld({ verbonden: true });
-        await opslag.zet("wachtrij", { ...volgende, status: explicitStart ? "beoordeling" : "fout", fout: (e as Error).message });
+        await opslag.zet("wachtrij", { ...volgende, status: volgende.pad === "/registraties" ? "beoordeling" : "fout", fout: (e as Error).message });
       }
       await tel();
     }

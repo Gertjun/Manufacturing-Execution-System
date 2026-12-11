@@ -4,7 +4,7 @@ import { ApiFout, GeenVerbinding, haal, nieuwId, stuur } from "./api";
 import { markeringVoorVeld } from "./markering";
 import { sessie } from "./sessie";
 import type { Registratie, Stap, VeldMetWaarde } from "./types";
-import { acties, heeftWachtende, voegToe, voegActiesToe } from "./wachtrij";
+import { acties, heeftWachtende, refusedStart, startRefusalMessage, voegToe, voegActiesToe } from "./wachtrij";
 
 import { heeftProductRecht } from "./rechten";
 import { bewaarEigenRegistratie, leesEigenRegistratie, registratieIdentiteit } from "./registratieopslag";
@@ -322,6 +322,8 @@ export async function registratie(id: string): Promise<Registratie | undefined> 
   // Oude optimistische besluiten zijn geen serverbevestiging.
   const veilig = hier && leesbaar(hier) && !hier.keuring?.wacht && !eigen.some(a => a.status === "beoordeling" || /\/keuringen\//.test(a.pad));
   if (token !== sessie.token) throw new Error("Sessie gewijzigd");
+  const refusal = refusedStart(eigen, id);
+  if (refusal) throw new Error(startRefusalMessage(refusal));
   try {
     const vers = await stuur<Registratie>("GET", `/registraties/${id}`);
     if (token !== sessie.token) throw new Error("Sessie gewijzigd");
@@ -346,7 +348,7 @@ export async function lokaleRegistraties(): Promise<Registratie[]> {
   const uit: Registratie[] = [];
   for (const id of ids) {
     const r = await leesEigenRegistratie(id, identiteit);
-    if (r?.lokaal && !r.keuring?.wacht && !eigen.some(a => a.registratieId === id && (a.status === "beoordeling" || /\/keuringen\//.test(a.pad))) &&
+    if (r?.lokaal && !r.keuring?.wacht && !refusedStart(eigen, id) && !eigen.some(a => a.registratieId === id && (a.status === "beoordeling" || /\/keuringen\//.test(a.pad))) &&
       heeftProductRecht(r.product,"execution.read","inspection.read","engineering.execution.read","analysis.execution.read")) uit.push(r);
   }
   return token === sessie.token ? uit : [];
