@@ -7,6 +7,8 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- Herstel H3a (#160, 97): oorspronkelijke meetinvoer en effectieve correctie als afzonderlijke read-only API-feiten; paspoort en afwijkingen tonen deze in plaats van stapoperator/afronding. Oude velden en bestaande rechten blijven. OpenAPI-generatie en regressies open.
+
 - Herstel H3 (#160, 41/104): procesregelkaart toont vastgelegde meetafwijkingen onafhankelijk van statistische signalen en trekt geen actuele veldgrens als historische receptgrens. Historische beoordeling en rekenmethode ongewijzigd; exacte grensprojectie en regressiebewijs open.
 
 - Herstel H4 (#160, 3/14/15): procedurefasen compact uitklapbaar; Master Recipes toont laatste beoordelingsronde en afwijzingsonderbouwing binnen bestaande persoonlijke leestoegang. Open domeinen en persoonlijke taken duidelijker; bestaande autorisatie en besluitroutes onveranderd. Tests open.

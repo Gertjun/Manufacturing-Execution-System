@@ -558,6 +558,22 @@ describe("productie van batch tot lot", () => {
     const m11 = await verzoek("GET", `/lots/L-2026-0001/meting?nummer=${s11.batch_of_lot}&stap=PS1&poging=1&veld=S1.1`, op);
     assert.equal(m11.body.versies.length, 2);
     assert.ok(m11.body.versies[1].correctie_reden);
+    // H6-097: original recording and correction are separate, exact registration/field evidence.
+    const {rows:[origin]}=await beheerDb.query(`SELECT o.naam AS actor,w.ingevoerd_op AS moment FROM fabriek.waarde w
+      JOIN fabriek.veld v ON v.id=w.veld_id JOIN fabriek.operator o ON o.id=w.ingevoerd_door
+      WHERE w.stapregistratie_id=$1 AND v.code='S1.1' AND w.vervangt_waarde_id IS NULL`,[s11.registration_id]);
+    const {rows:[effective]}=await beheerDb.query(`SELECT g.gebruikersnaam AS actor,w.ingevoerd_op AS moment FROM fabriek.waarde_actueel w
+      JOIN fabriek.veld v ON v.id=w.veld_id JOIN fabriek.gebruiker g ON g.id=w.gecorrigeerd_door
+      WHERE w.stapregistratie_id=$1 AND v.code='S1.1'`,[s11.registration_id]);
+    const bp97=await verzoek("GET",`/batches/${s11.batch_of_lot}/paspoort`,op);
+    assert.equal(bp97.status,200);
+    const b11=bp97.body.regels.find((r:any)=>r.registration_id===s11.registration_id&&r.veld==="S1.1");
+    for(const entry of [s11,m11.body,b11]){
+      assert.equal(entry.original_recorded_by,origin.actor);
+      assert.equal(new Date(entry.original_recorded_at).toISOString(),origin.moment.toISOString());
+      assert.equal(entry.effective_recorded_by,effective.actor);
+      assert.equal(new Date(entry.effective_recorded_at).toISOString(),effective.moment.toISOString());
+    }
     assert.ok(Array.isArray(m11.body.besluiten));
     assert.equal((await verzoek("GET", `/lots/L-2026-0001/meting?nummer=B-2026-9999&stap=PS1&poging=1&veld=S1.1`, op)).status, 404);
 
@@ -566,6 +582,10 @@ describe("productie van batch tot lot", () => {
     assert.equal(herbLijst.body[0].reden, "te nat na verpakken");
     const afw = await verzoek("GET", "/analyse/afwijkingen", op);
     assert.ok(afw.body.some((a: any) => a.veld === "S18.3" && a.lotnummer === "L-2026-0001"));
+    const a18=afw.body.find((a:any)=>a.veld==="S18.3"&&a.lotnummer==="L-2026-0001"&&a.poging===1);
+    assert.equal(a18.original_recorded_by,m18.body.versies[0].door);
+    assert.equal(a18.original_recorded_at,m18.body.versies[0].ingevoerd_op);
+    assert.equal(a18.effective_recorded_by,a18.original_recorded_by);
   });
 
   test("keuring: Kwaliteit meet na het afronden en geeft vrij; daarna pas de volgende stap (#64)", async () => {

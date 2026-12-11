@@ -4,9 +4,11 @@ import { requiresGlobalExecutionRead, personalSession } from "../modules/authori
 import type { FastifyRequest } from "fastify";
 import { lees } from "../db.js";
 import { ApiFout, niet } from "../fouten.js";
-import { Markering, StapCode, NulGetal, NulGeheel } from "./schemas.js";
+import { Markering, StapCode, NulGetal, NulGeheel, MeasurementEvidence } from "./schemas.js";
 import { Stilstand, STILSTAND_SQL } from "./stilstand.js";
 import { cpk, regelkaart, REGELS, MIN_PUNTEN } from "../regelkaart.js";
+
+import { measurementEvidenceColumns, measurementEvidenceJoin } from "./measurement-evidence.js";
 
 // Analyses voor de portalen. Elke analyse is een eigen route, zodat een portaal
 // kan kiezen welke het toont.
@@ -31,7 +33,7 @@ const OptGetal = NulGetal();
 
 /** Basis: alle actuele waarden met hun context. */
 const WAARDEN_SQL = `
-  SELECT w.id, coalesce(b.batchnummer, l.lotnummer) AS batch_of_lot,
+  SELECT w.id, r.id AS registration_id, v.id AS field_id, (r.nageleverd_door IS NOT NULL) AS nageleverd, coalesce(b.batchnummer, l.lotnummer) AS batch_of_lot,
          coalesce(l.lotnummer, lb.lotnummer) AS lotnummer,
          s.code AS stap, s.volgorde, r.poging, v.code AS veld, v.naam AS veldnaam, v.eenheid, v.decimalen,
          w.setting, w.gemeten, w.grens_min, w.grens_max, w.tolerantie, w.tolerantie_soort,
@@ -203,6 +205,8 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
               gecorrigeerd: Type.Boolean(),
               ingevoerd_op: Tijd,
               product: Type.Optional(OptTekst),
+              nageleverd: Type.Optional(Type.Boolean()),
+              ...MeasurementEvidence,
             }),
           ),
         },
@@ -212,11 +216,13 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       const q = req.query;
       return lees(
         app.db,
-        `SELECT * FROM (${WAARDEN_SQL}) x
+        `SELECT x.*, ${measurementEvidenceColumns} FROM (SELECT * FROM (${WAARDEN_SQL}) x
           WHERE markering <> 'ok' AND ${PERIODE_SQL("ingevoerd_op", 1, 2)}
             AND ($3::text IS NULL OR stap = $3) AND ($4::text IS NULL OR veld = $4) AND ($5::text IS NULL OR markering = $5)
             AND ${PRODUCT_SQL("product_id", 7)}
-          ORDER BY ingevoerd_op DESC LIMIT $6`,
+          ORDER BY ingevoerd_op DESC, id LIMIT $6) x
+          ${measurementEvidenceJoin("x.registration_id", "x.field_id")}
+          ORDER BY x.ingevoerd_op DESC, x.id`,
         [q.van ?? null, q.tot ?? null, q.stapcode ?? null, q.veld ?? null, q.markering ?? null, q.limiet ?? 500, q.product ?? null],
       ) as never;
     },

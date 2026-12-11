@@ -7,6 +7,9 @@ import { ApiFout, niet } from "../fouten.js";
 import { registratieDetail } from "./registraties.js";
 import { BatchNummer, LotNummer, PaspoortRegel, RegistratieDetail, RegistratieKort, REGISTRATIE_SQL, StapCode, NulGetal } from "./schemas.js";
 
+import { measurementEvidenceColumns, measurementEvidenceJoin } from "./measurement-evidence.js";
+import { MeasurementEvidence } from "./schemas.js";
+
 const Lot = Type.Object({
   lotnummer: Type.String(),
   status: Type.String(),
@@ -229,6 +232,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
             veld: Type.String(), veldnaam: Type.String(), soort: Type.String(), eenheid: OptT, decimalen: Type.Union([Type.Null(), Type.Integer()]),
             operator: Type.String(), pc: Type.String(), gestart_op: Type.String({ format: "date-time" }), afgerond_op: Type.Union([Type.Null(), Type.String({ format: "date-time" })]),
             product: OptT,
+            ...MeasurementEvidence,
             versies: Type.Array(Type.Object({
               setting: OptN, gemeten: Type.Number(), grens_min: OptN, grens_max: OptN, tolerantie: OptN, tolerantie_soort: OptT,
               markering: Type.String(), ingevoerd_op: Type.String({ format: "date-time" }), door: Type.String(), correctie_reden: OptT,
@@ -248,7 +252,8 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
                 -- Wie de oorspronkelijke waarde invoerde; bij een overgenomen stap (#55) is dat niet altijd wie startte.
                 coalesce((SELECT io.naam FROM waarde w0 JOIN operator io ON io.id = w0.ingevoerd_door
                            WHERE w0.stapregistratie_id = r.id AND w0.veld_id = v.id AND w0.vervangt_waarde_id IS NULL), o.naam) AS operator,
-                p.naam AS pc, r.gestart_op, r.afgerond_op, pr.code AS product
+                p.naam AS pc, r.gestart_op, r.afgerond_op, pr.code AS product,
+                ${measurementEvidenceColumns}
            FROM lot l
            JOIN stapregistratie r ON r.lot_id = l.id OR r.batch_id IN (SELECT id FROM batch WHERE lot_id = l.id)
            LEFT JOIN batch b ON b.id = r.batch_id
@@ -257,6 +262,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
            JOIN operator o ON o.id = r.operator_id
            JOIN pc p ON p.id = r.pc_id
            LEFT JOIN product pr ON pr.id = r.product_id
+           ${measurementEvidenceJoin("r.id", "v.id")}
           WHERE l.lotnummer = $1 AND authorization_read_lot($6,l.id) AND coalesce(b.batchnummer, l.lotnummer) = $2 AND s.code = $3 AND r.poging = $4
             AND ($7::uuid IS NULL OR r.id = $7)
           LIMIT 2`,
@@ -322,8 +328,11 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       if (!lot) throw niet("Lot");
       const regels = await lees<{ markering: string }>(
         app.db,
-        `SELECT * FROM lotpaspoort WHERE lotnummer = $1 AND (NOT $2 OR markering <> 'ok')
-          ORDER BY (markering = 'ok'), volgorde, batch_of_lot, poging, veld`,
+        `SELECT lp.*, ${measurementEvidenceColumns} FROM lotpaspoort lp
+          LEFT JOIN veld v ON v.code=lp.veld
+          ${measurementEvidenceJoin("lp.registration_id", "v.id")}
+          WHERE lp.lotnummer = $1 AND (NOT $2 OR lp.markering <> 'ok')
+          ORDER BY (lp.markering = 'ok'), lp.volgorde, lp.batch_of_lot, lp.poging, lp.veld`,
         [req.params.lotnummer, req.query.alleenAfwijkingen ?? false],
       );
       const [{ n }] = await lees<{ n: number }>(

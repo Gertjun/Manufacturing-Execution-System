@@ -305,7 +305,16 @@ export async function beoordelen() {
 }
 
 // ---------- Paspoorten ----------
-interface Regel {
+interface MeasurementEvidence {
+  original_recorded_by?: string | null;
+  original_recorded_at?: string | null;
+  effective_recorded_by?: string | null;
+  effective_recorded_at?: string | null;
+}
+function recordedBy(name?: string | null) { return name?.trim() || "Onbekend"; }
+function recordedAt(moment?: string | null) { return moment ? datum(moment) : "Onbekend"; }
+
+interface Regel extends MeasurementEvidence {
   registration_id?: string;
   batch_of_lot: string; stap: string; poging: number; herbewerking_reden: string | null; veld: string; veldnaam: string; eenheid: string | null;
   setting: number | null; gemeten: number; grens_min: number | null; grens_max: number | null; tolerantie: number | null; tolerantie_soort: string | null;
@@ -315,7 +324,7 @@ interface Regel {
 
 /** Tabel met metingen. Met een lotnummer is het resultaat van een afwijking een knop die de meting openklapt (#56). */
 function regelsTabel(regels: Regel[], metBatch: boolean, lotnummer?: string) {
-  const koppen = ["Stap", ...(metBatch ? ["Batch of lot"] : []), "Veld", "Instelling", "Gemeten", "Grenzen", "Resultaat", "Operator", "Afgerond"];
+  const koppen = ["Stap", ...(metBatch ? ["Batch of lot"] : []), "Veld", "Instelling", "Gemeten", "Grenzen", "Resultaat", "Oorspronkelijk ingevoerd door", "Oorspronkelijk invoermoment", "Correctie door", "Correctiemoment"];
   return tabel(
     koppen,
     regels.map((r) => [
@@ -324,13 +333,14 @@ function regelsTabel(regels: Regel[], metBatch: boolean, lotnummer?: string) {
       `${r.veld} ${r.veldnaam}`,
       h("span", { class: "getal" }, r.setting !== null ? toonGetal(r.setting, r.decimalen) : ""),
       h("span", { class: "getal" }, `${toonGetal(r.gemeten, r.decimalen)}${r.eenheid ? ` ${r.eenheid}` : ""}`, r.gecorrigeerd ? h("span", { class: "noot" }, " gecorrigeerd") : ""),
-      grenzen(r), lotnummer && r.markering !== "ok" ? metingKnop(lotnummer, r, koppen.length) : label(r.markering), r.nageleverd ? `${r.operator} (papier)` : r.operator, kort(r.afgerond_op),
+      grenzen(r), lotnummer && r.markering !== "ok" ? metingKnop(lotnummer, r, koppen.length) : label(r.markering), recordedBy(r.original_recorded_by) + (r.nageleverd ? " (papier)" : ""), recordedAt(r.original_recorded_at),
+      r.gecorrigeerd ? recordedBy(r.effective_recorded_by) : "", r.gecorrigeerd ? recordedAt(r.effective_recorded_at) : "",
     ]),
     "compact",
   );
 }
 
-interface MetingDetail {
+interface MetingDetail extends MeasurementEvidence {
   batch_of_lot: string; stap: string; stapnaam: string; poging: number; herbewerking_reden: string | null; veld: string; veldnaam: string; soort: string;
   eenheid: string | null; decimalen: number | null; operator: string; pc: string; gestart_op: string; afgerond_op: string | null; product: string | null;
   versies: { setting: number | null; gemeten: number; grens_min: number | null; grens_max: number | null; tolerantie: number | null; tolerantie_soort: string | null;
@@ -360,6 +370,7 @@ function metingKnop(lotnummer: string, r: Regel, kolommen: number): Node {
 
 function metingDetail(m: MetingDetail): Node {
   const nu = m.versies[m.versies.length - 1];
+  if (!nu) return h("p", { class: "leeg" }, "Geen meetversies beschikbaar.");
   const g = (n: number | null) => (n === null ? "" : toonGetal(n, m.decimalen));
   const eenheid = m.eenheid ? ` ${m.eenheid}` : "";
   const verschil = nu.setting !== null ? nu.gemeten - nu.setting : null;
@@ -370,7 +381,9 @@ function metingDetail(m: MetingDetail): Node {
       h("div", {}, h("dt", {}, "Gemeten"), h("dd", {}, `${g(nu.gemeten)}${eenheid}`,
         nu.setting !== null ? ` bij instelling ${g(nu.setting)}${eenheid} (verschil ${verschil! > 0 ? "+" : ""}${toonGetal(verschil!, m.decimalen)}${eenheid})` : "")),
       h("div", {}, h("dt", {}, "Grenzen toen"), h("dd", {}, grenzen({ ...nu, eenheid: m.eenheid }) || "Geen")),
-      h("div", {}, h("dt", {}, "Ingevoerd"), h("dd", {}, `${kort(m.versies[0].ingevoerd_op)} door ${m.operator} op ${m.pc}${m.product ? `, product ${m.product}` : ""}`))),
+      h("div", {}, h("dt", {}, "Oorspronkelijke invoer"), h("dd", {}, `${recordedAt(m.original_recorded_at)} door ${recordedBy(m.original_recorded_by)}`)),
+      h("div", {}, h("dt", {}, "Laatste vastlegging"), h("dd", {}, `${recordedAt(m.effective_recorded_at)} door ${recordedBy(m.effective_recorded_by)}`)),
+      h("div", {}, h("dt", {}, "Stapregistratie"), h("dd", {}, `Gestart ${datum(m.gestart_op)} · afgerond ${datum(m.afgerond_op) || "nog niet"} · pc ${m.pc}${m.product ? ` · product ${m.product}` : ""}`))),
     m.versies.length > 1
       ? h("div", {}, h("h3", {}, "Correcties"),
           h("ol", { class: "meting-versies" }, m.versies.map((v, i) =>
@@ -453,6 +466,7 @@ async function toonLotpaspoort(nummer: string) {
       h("div", {}, h("dt", {}, "Herbewerkingen"), h("dd", {}, herb.length ? herb.map((r) => `${r.stap}: ${r.reden} (${STAND[r.stand].toLowerCase()})`).join("; ") : "Geen")),
       h("div", {}, h("dt", {}, "Metingen"), h("dd", {}, String(pas.regels.length))),
     ),
+    h("p", { class: "sub" }, "De invoermomenten komen uit de meetregistraties, niet uit de afronding of keuring. Bij papieren nainvoer is de vastgelegde tijd niet noodzakelijk de fysieke meettijd."),
     h("section", { class: "blok kwaliteit-kaart" }, h("h2", {}, "Afwijkingen"),
       afw.length ? [h("p", { class: "sub" }, "Klik op een resultaat voor de meting, correcties en het keurresultaat."), regelsTabel(afw, true, lot.lotnummer)]
         : h("p", { class: "leeg goed" }, "Geen afwijkingen in dit lot en zijn batches.")),
@@ -508,6 +522,7 @@ export async function batch(nummer: string) {
       ? h("section", { class: "blok kwaliteit-kaart" }, h("h2", {}, "Besluiten"),
           h("ol", { class: "tijdlijn" }, b.besluiten.map((d) => h("li", {}, h("strong", {}, besluitTekst[d.besluit] ?? d.besluit), h("span", {}, `${d.reden}, ${d.besloten_door}, ${datum(d.besloten_op)}`)))))
       : null,
+    h("p", { class: "sub" }, "Oorspronkelijke invoer en eventuele correctie staan apart. Een stapafronding of kwaliteitsbesluit geldt niet als meettijd. Bij papieren nainvoer is de fysieke meettijd niet afzonderlijk bewezen."),
     h("section", { class: "blok kwaliteit-kaart" }, h("h2", {}, b.aantal_afwijkingen ? `Metingen (${b.aantal_afwijkingen} afwijkend, bovenaan)` : "Metingen"),
       b.regels.length ? regelsTabel(b.regels, false) : h("p", { class: "leeg" }, "Nog geen metingen.")),
   );
@@ -546,16 +561,17 @@ export async function afwijkingen() {
 
 /** Tabel met afwijkende metingen (scherm Afwijkingen en de weeklijst in het overzicht). */
 function afwijkingTabel(rijen: Afwijking[]) {
-  return tabel(["Ingevoerd", "Batch of lot", "Lot", ...(gekozenProduct.code ? [] : ["Product"]), "Stap", "Veld", "Instelling", "Gemeten", "Grenzen", "Resultaat", "Operator", ""],
+  return tabel(["Laatste vastlegging", "Batch of lot", "Lot", ...(gekozenProduct.code ? [] : ["Product"]), "Stap", "Veld", "Instelling", "Gemeten", "Grenzen", "Resultaat", "Oorspronkelijk ingevoerd door", "Oorspronkelijk invoermoment", "Correctie door", ""],
           rijen.map((r) => [
-            kort(r.ingevoerd_op),
+            recordedAt(r.effective_recorded_at),
             h("a", { href: r.batch_of_lot.startsWith("L-") ? `#/kwaliteit/lotpaspoort/${r.batch_of_lot}` : `#/kwaliteit/batch/${r.batch_of_lot}` }, r.batch_of_lot),
             r.lotnummer ? h("a", { href: `#/kwaliteit/lotpaspoort/${r.lotnummer}` }, r.lotnummer) : "",
             ...(gekozenProduct.code ? [] : [r.product ?? ""]),
             `${r.stap}${r.poging > 1 ? ` (${r.poging})` : ""}`, `${r.veld} ${r.veldnaam}`,
             h("span", { class: "getal" }, r.setting !== null ? toonGetal(r.setting, r.decimalen) : ""),
             h("span", { class: "getal" }, `${toonGetal(r.gemeten, r.decimalen)}${r.eenheid ? ` ${r.eenheid}` : ""}`),
-            grenzen(r), label(r.markering), r.operator, controlChartLink(r.veld, "Regelkaart"),
+            grenzen(r), label(r.markering), recordedBy(r.original_recorded_by) + (r.nageleverd ? " (papier)" : ""), recordedAt(r.original_recorded_at),
+            r.gecorrigeerd ? recordedBy(r.effective_recorded_by) : "", controlChartLink(r.veld, "Regelkaart"),
           ]), "compact");
 }
 
