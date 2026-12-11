@@ -1,7 +1,7 @@
 import { h, toon, vastHouden, melding, vraag, laden } from "../../../gedeeld/ui";
 import { haal, stuur, sessie, magWerkplanning, gekozenProduct } from "../basis";
 import { productKeuze } from "../kwaliteit/schermen";
-import { formatExactDecimal as dec } from "../../../gedeeld/notatie";
+import { formatExactDecimal as dec, distinctCalculationInputs } from "../../../gedeeld/notatie";
 
 // Fase 5 (#117.5): productieorders, lots (work requests), batches (job orders) en werkvrijgave.
 // De UI is geen beveiligingsgrens: iedere handeling wordt in API en database opnieuw getoetst.
@@ -398,7 +398,7 @@ function invoerTekst(i: Invoer) {
 }
 function berekeningBlok(b: Berekeningen, tabel: (koppen: string[], rijen: Node[]) => Node) {
   const rijen = (xs: Resultaat[]) => xs.map(x => h("tr", {}, ...(x.revision !== undefined ? [h("td", {}, String(x.revision))] : []), h("td", {}, x.rule_code),
-    h("td", {}, (x.target_kind === "material_requirement" ? "Materiaal " : "Doelwaarde ") + x.target_code), h("td", {}, x.inputs.map(invoerTekst).join(" · ")),
+    h("td", {}, (x.target_kind === "material_requirement" ? "Materiaal " : "Doelwaarde ") + x.target_code), h("td", {}, distinctCalculationInputs(x.inputs).map(invoerTekst).join(" · ")),
     h("td", {}, `${dec(x.result ?? x.value)} ${x.output_unit}`), h("td", { class: "sub" }, dec(x.unrounded))));
   if (!b.preview && !b.calculations.length) return null;
   return h("section", { class: "blok mes-kaart-structuur" }, h("h2", {}, "Berekeningen"),

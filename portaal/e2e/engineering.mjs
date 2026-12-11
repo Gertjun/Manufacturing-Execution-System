@@ -524,6 +524,25 @@ try {
   assert.equal(trialBody.status,"not_executable",JSON.stringify(trialBody));
   await ruleDetails.locator(".formula-trial .foutmelding").filter({hasText:/^Niet uit te rekenen: /}).waitFor();
   if(process.env.MES_SCREENSHOTS==="review"){mkdirSync("/tmp/shots-engineering",{recursive:true});await ruleDetails.screenshot({path:"/tmp/shots-engineering/formula-editor.png"});}
+  // H4-T04/T05: presentatie met fictieve serverprojectie; de echte proef hierboven blijft ongewijzigd.
+  const trialPath=url=>url.pathname.endsWith("/rules/"+scaleRule.id+"/trial");
+  const duplicateInput={code:"BATCH",source_value:"1000.000",unit:"kg",si_value:"1000.000",source_kind:"batch_quantity"};
+  const referenceInput={code:"REF",source_value:"1200.000",unit:"kg",si_value:"1200.000",source_kind:"constant"};
+  await page.route(trialPath,route=>route.fulfill({json:{status:"ok",planned:"1000",reference:"1200",reference_unit:"kg",results:[
+    {target_code:"FICTIEF-A",value:"0.1234567890123456789",output_unit:"kg",inputs:[duplicateInput,referenceInput,duplicateInput,referenceInput]},
+    {target_code:"FICTIEF-B",value:"1.25",output_unit:"kg",inputs:[duplicateInput,referenceInput,duplicateInput,referenceInput]}
+  ]}}));
+  try{
+    await ruleDetails.getByRole("button",{name:"Proefberekening",exact:true}).click();
+    const evidence=ruleDetails.locator(".trial-evidence");
+    await evidence.waitFor();
+    assert.equal(await evidence.locator("tbody tr").count(),2,"Identieke invoerfeiten eenmaal, beide uitvoerdoelen behouden");
+    assert.match(await evidence.innerText(),/0,1234567890123456789/,"Exacte decimaal zonder Number-afronding");
+    assert.equal(await evidence.locator(".trial-output").count(),2);
+    await ruleDetails.getByLabel(/^Geplande hoeveelheid/).fill("800");
+    await evidence.waitFor({state:"detached"});
+    assert.equal(await evidence.count(),0,"Verouderde proefuitkomst verdwijnt na wijziging hoeveelheid");
+  }finally{await page.unroute(trialPath);}
   assert.equal((await db.query("SELECT count(*)::int AS n FROM fabriek.control_recipe_calculation WHERE rule_id=$1",[scaleRule.id])).rows[0].n,0,"Proefberekening schrijft niets");
   await request("DELETE",scalingRoot+"/rules/"+scaleRule.id+"/expression?expected_change_no="+scaleNo,engineer,null,200);
   scaleNo++;

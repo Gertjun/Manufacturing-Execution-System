@@ -9,6 +9,7 @@ import { heeftProductRecht, rechtenOnline } from "../rechten";
 import { acties, heeftWachtende, opStatus, refusedStart, startRefusalMessage } from "../wachtrij";
 import type { Conflict, Instructie, Markering, EquipmentChoice, Registratie, VeldMetWaarde } from "../types";
 import { bevestig, bezigBij, h, laden, melding, tijd, toon, vastHouden, vraag } from "../ui";
+import { formatExactDecimal } from "../../../gedeeld/notatie";
 
 /** Receptwaarden (Control Recipe, #120.7): wat moest; apart van wat de operator registreert. */
 function receptTekst(v: VeldMetWaarde): string {
@@ -371,6 +372,25 @@ function teken(reg: Registratie) {
     return rij;
   });
 
+  // D149: toon álle bevroren receptmaterialen, ook zonder grondstofveld en uitgaande materialen.
+  // Geen nieuwe registratie-identiteit, koppeling of hoeveelheid afleiden uit deze weergave.
+  const recipeMaterials = reg.control_recipe?.materialen ?? [];
+  const materialOverview = recipeMaterials.length ? h("section", { class: "formulier" },
+    ...recipeMaterials.map(m => {
+      const linked = m.grondstof ? (reg.grondstoffen ?? []).filter(g => g.code === m.grondstof) : [];
+      const matching = m.grondstof ? recipeMaterials.filter(x => x.richting === "input" && x.grondstof === m.grondstof) : [];
+      const problem = m.richting === "input" && (!m.grondstof || linked.length !== 1 || matching.length !== 1)
+        ? "Geen eenduidig grondstofveld beschikbaar. Laat de receptkoppeling controleren; gebruik geen ander veld."
+        : m.richting === "input" && linked[0]?.eenheid !== m.eenheid
+          ? "Eenheid van grondstofveld wijkt af van recept. Laat de koppeling controleren."
+          : null;
+      return h("div", { class: "veld" }, h("div", {}, h("div", { class: "veld-code" }, m.code + " · " + m.naam),
+        h("p", { class: "veld-grens" }, m.materiaal + " · revisie " + m.revisie + " · " + (m.richting === "input" ? "Ingaand" : "Uitgaand"))),
+        h("div", {}, h("p", {}, m.hoeveelheid === null || m.hoeveelheid === undefined ? "Recepthoeveelheid niet vastgesteld" : "Recept: " + formatExactDecimal(m.hoeveelheid) + " " + m.eenheid),
+          m.richting === "input" && m.grondstof ? h("p", { class: "veld-grens" }, "Grondstofveld: " + m.grondstof) : null,
+          problem ? h("p", { class: "mes-waarschuwing" }, problem) : null));
+    })) : null;
+
   const grondstoffen = (reg.grondstoffen ?? []).map((g) => {
     const rij = h("div", { class: "veld veld-grondstof" });
     const eenheid = g.eenheid ? ` (${g.eenheid})` : "";
@@ -565,8 +585,11 @@ function teken(reg: Registratie) {
     middelkeuze.length ? h("div", { class: "formulier" }, middelkeuze.map(equipmentRow)) : null,
     instructies.length ? h("h2", { class: "tussenkop-invoer" }, "Instructies") : null,
     instructies.length ? h("div", { class: "instructies" }, instructies.map(instructieRij)) : null,
+    velden.length ? h("h2", { class: "tussenkop-invoer" }, "Metingen en procesparameters") : null,
     h("div", { class: "formulier" }, velden),
-    grondstoffen.length ? h("h2", { class: "tussenkop-invoer" }, "Grondstoffen") : null,
+    materialOverview ? h("h2", { class: "tussenkop-invoer" }, "Receptmaterialen (voorgeschreven)") : null,
+    materialOverview,
+    grondstoffen.length ? h("h2", { class: "tussenkop-invoer" }, "Grondstoffen (werkelijk gebruikt)") : null,
     grondstoffen.length ? h("div", { class: "formulier" }, grondstoffen) : null,
     (magInvoeren || (isKwaliteit && (reg.status === "open" || keuringOpen) && metKwaliteit) || (magAfronden && reg.status === "open") || (magBeslissen && keuringOpen))
       ? h("div", { class: "balk-onder" }, h("div", {}, hint, magInvoeren || isKwaliteit ? opslaan : null, magAfronden && reg.status === "open" ? afronden : null, magBeslissen && keuringOpen ? [vrijgeven, herbewerken, afkeuren] : null)) : null,

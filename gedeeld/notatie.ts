@@ -30,3 +30,18 @@ export function formatDurationMinutes(minutes: number | null | undefined, langua
   if (days > 0) return hours ? `${days} ${d} ${hours} ${u}` : `${days} ${d}`;
   return `${hours} ${u} ${String(rest).padStart(2, "0")} ${m}`;
 }
+
+/** Herleiding mag identieke invoerfeiten éénmaal tonen. Verschillende bronrevisies of conversies blijven afzonderlijk.
+ * Uitsluitend weergave: behoud tokenvolgorde, originele audit en alle opgeslagen waarden. */
+export function distinctCalculationInputs<T extends object>(inputs: readonly T[]): T[] {
+  const canonical = (value: unknown): string => {
+    if (Array.isArray(value)) return "[" + value.map(canonical).join(",") + "]";
+    if (value !== null && typeof value === "object") {
+      const record = value as Record<string, unknown>;
+      return "{" + Object.keys(record).sort().map(key => JSON.stringify(key) + ":" + canonical(record[key])).join(",") + "}";
+    }
+    return JSON.stringify(value) ?? "undefined";
+  };
+  const seen = new Set<string>();
+  return inputs.filter(input => { const key = canonical(input); if (seen.has(key)) return false; seen.add(key); return true; });
+}
