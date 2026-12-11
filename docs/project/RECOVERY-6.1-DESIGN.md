@@ -1,5 +1,12 @@
 # Ontwerpbeoordeling H0/H1 voor fase 6.1
 
+## Detailbundel v0.5 · ter gerichte herreview
+
+De actuele ontwerpkeuzes staan in de detailcontracten voor [K7](RECOVERY-6.1-K7.md), [K3](RECOVERY-6.1-K3.md) en [H1](RECOVERY-6.1-H1.md). De [impactmatrix](RECOVERY-6.1-IMPACT.md), [H4-routes](RECOVERY-6.1-H4.md) en [bevindingenmatrix](RECOVERY-6.1-MATRIX.md) leveren de bron- en proefkoppelingen. De [herreviewmatrix](RECOVERY-6.1-HERREVIEW.md) bevat de dertien gewijzigde criteria en de resterende bewijsgrenzen. Bij afwijking gaan de detailcontracten voor op de historische voorstellen hieronder. De drie ontwerp-NO-GO’s blijven van kracht.
+
+## Historische uitgangspunten en correctierichting v0.4
+
+
 Bron 512e532, tree af0edcb, schema 0259. D160/D161 en het [herstelcontract](RECOVERY-6.1.md) bepalen de scope. Hieronder staan voorstellen voor beoordeling. De statische bronindex naast dit document geeft de zoekankers voor de resterende volledigheidscontrole.
 
 ## K7 · getypeerd uitvoeringsdoel
