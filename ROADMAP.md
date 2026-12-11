@@ -212,6 +212,8 @@ Voorlopige herijking na K3: 180 IE (150 eerder + 25 voor configureerbare rollen 
 | H5 | 40 | 22,2% | H5a pakket/backup; H5b fictieve dataset; H5c DOC6; H5d configureerbare rollen (25 IE) |
 | H6 | 30 | 16,7% | H6a trace- en testmatrix; H6b integrale CI/upgrade; H6c onafhankelijke review/kandidaatplan; H6d extra securitybewijs (5 IE) |
 
+H1a eerste conceptcorrectie (bevinding 48, 11 december): bekende batchhold verhindert knop en scanstart en wordt ook in de lokale startfunctie gecontroleerd. H1-T01 regressie toegevoegd; uitvoering, echte DOM/scanner- en serverraceproeven open. Geen sluiting van bevinding 48 of andere H1-punten.
+
 M-H0: detailontwerp en bronreconciliatie; M-H1: gedeelde componenten en P0-contracten, security-inventaris en onafhankelijke beveiligingsreview; M-H2: kritieke verticale ketens H1/H2/H3; M-H3: functionele bundels H2/H3/H5 en security na ontwerpcontrole; M-H4: alle schermen H4 + handleidingen; M-H5: integrale H6. Onafhankelijke bundels logisch parallel, één schrijver. IE telt pas na concrete afgebakende bron-/ontwerpoplevering met toepasselijke bewijscriteria; technische, onafhankelijke en eigenaaracceptatie gescheiden. Geen kandidaat vóór H6; K7 geen stilzwijgende nieuwe scope.
 
 ### Eindpoort voor volgende Windows-kandidaat (geactualiseerd 11 december 2026)

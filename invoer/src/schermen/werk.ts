@@ -464,10 +464,19 @@ export async function stapScherm(code: string) {
   const kanStarten = (product: string | null | undefined) => heeftProductRecht(product, startRecht);
   const waitingContext = (x: Werkvoorraad["wachtend"][number]) => recepttoepassingContext(
     x.soort === "batch" && !s.is_lot_stap ? pakketVan(x.nummer) : undefined, s.code, pakket?.version, x.recipe_application_required);
+  // H1a: een bekende hold verhindert zowel klikken als scannen. De server blijft
+  // leidend bij een hold die na het ophalen van de werkvoorraad is opgelegd.
+  const knownHold = (x: Werkvoorraad["wachtend"][number]) =>
+    x.soort === "batch" && pakketVan(x.nummer)?.held === true;
   const startWaiting = async (x: Werkvoorraad["wachtend"][number], context: ReturnType<typeof recepttoepassingContext>) => {
-    if (context.blocked) throw new Error(context.label ?? "Recepttoepassing ontbreekt.");
-    const reg = await startStap(s.code, x.soort === "batch" ? { batchnummer: x.nummer } : { lotnummer: x.nummer }, context, x.product, x.herbewerking);
-    location.hash = `#/reg/${reg.id}`;
+    try {
+      if (knownHold(x)) throw new Error("De ploegleider houdt deze batch vast. Een nieuwe stap start pas na vrijgeven.");
+      if (context.blocked) throw new Error(context.label ?? "Recepttoepassing ontbreekt.");
+      const reg = await startStap(s.code, x.soort === "batch" ? { batchnummer: x.nummer } : { lotnummer: x.nummer }, context, x.product, x.herbewerking);
+      if (actueel()) location.hash = `#/reg/${reg.id}`;
+    } catch (error) {
+      if (actueel()) melding((error as Error).message, "fout");
+    }
   };
   const lotRecht = enigRecht("execution.lot.create");
   let klaar: Node[];
@@ -483,19 +492,21 @@ export async function stapScherm(code: string) {
             { class: "lijst" },
             w.wachtend.map((x) => {
               const context = waitingContext(x);
+              const held = knownHold(x);
               return h(
                 "li",
                 { class: "rij" },
                 h("div", {}, h("div", { class: "rij-hoofd" }, x.nummer, plek.has(x.nummer) ? h("span", { class: "label label-plan" }, `Gepland, nr ${plek.get(x.nummer)}`) : null,
                     x.herbewerking ? h("span", { class: "label label-herbewerking" }, "Herbewerking") : null,
-                    pakketVan(x.nummer)?.held ? h("span", { class: "label label-wacht" }, "Vastgehouden") : null,
+                    held ? h("span", { class: "label label-wacht" }, "Vastgehouden") : null,
                     // D157 (voorstel 9): wie mag vasthouden en vrijgeven, gaat direct naar deze batch in Batchuitvoering.
-                    pakketVan(x.nummer)?.held && heeftProductRecht(x.product, "execution.hold")
+                    held && heeftProductRecht(x.product, "execution.hold")
                       ? h("a", { class: "knop knop-klein", href: `../portaal/index.html#/productie/uitvoering/${encodeURIComponent(x.nummer)}` }, "Naar Batchuitvoering") : null,
                     !vers && pakketVan(x.nummer) && !geldig(pakketVan(x.nummer)!) ? h("span", { class: "label label-wacht" }, "Werkpakket verlopen") : null),
                   h("div", { class: "rij-info" }, x.herbewerking
                     ? [x.product, `Terug naar deze stap: ${x.herbewerking}`].filter(Boolean).join(" · ")
-                    : [x.product, eerste ? "Nog niet gestart" : x.sinds ? `Klaar sinds ${tijd(x.sinds)}` : ""].filter(Boolean).join(" · ")), context.label ? h("div", { class: "rij-info recepttoepassing" }, context.label) : null),
+                    : [x.product, eerste ? "Nog niet gestart" : x.sinds ? `Klaar sinds ${tijd(x.sinds)}` : ""].filter(Boolean).join(" · ")), context.label ? h("div", { class: "rij-info recepttoepassing" }, context.label) : null,
+                  held ? h("p", { class: "sub" }, "De ploegleider houdt deze batch vast. Starten kan pas na vrijgeven.") : null),
                 (() => {
                   const k = keuzes.find(b => b.batchnummer === x.nummer);
                   if (!k || !kanStarten(x.product)) return null;
@@ -503,10 +514,10 @@ export async function stapScherm(code: string) {
                   return h("div", { class: "rij-keuze" }, gemaakt.length ? h("span", { class: "label label-plan" }, `Keuze ${gemaakt.join(", ")}`) : null,
                     h("button", { class: "knop", onclick: () => keuzeMaken(k, opnieuw) }, "Uitvoeringskeuze"));
                 })(),
-                context.blocked && heeftProductRecht(x.product, "execution.start", "execution.record", "execution.correct")
+                !held && context.blocked && heeftProductRecht(x.product, "execution.start", "execution.record", "execution.correct")
                   ? h("button", { class: "knop", onclick: () => reportStartBlock(x.nummer, s.code, s.naam, context.label, opnieuw) }, "Blokkade melden")
                   : null,
-                !kanStarten(x.product) || s.is_lot_stap || context.blocked ? null : h(
+                !kanStarten(x.product) || s.is_lot_stap || context.blocked || held ? null : h(
                   "button",
                   {
                     class: "knop knop-hoofd",
@@ -544,7 +555,6 @@ export async function stapScherm(code: string) {
       return;
     }
     await startWaiting(x, waitingContext(x));
-    melding(`${code} gestart`, "ok");
   });
 }
 

@@ -277,7 +277,23 @@ try {
       await weigert("WP5.2b start weigert gewijzigde snapshot sinds weergave werkvoorraad",
         () => startStap("PS1", { batchnummer: "FICT" }, displayed, "P1"), /Recepttoepassing gewijzigd/);
       check("WP5.2b gewijzigde werkpakketidentiteit schrijft geen wachtrijactie", (await opslag.alle("wachtrij")).length === 0);
-      activeBatch = batch;
+      // H1a / bevinding 48: een inmiddels bekende hold blokkeert ook de online start,
+      // zonder wachtrijactie. Dezelfde selectie werkt weer na bevestigde opheffing.
+      activeBatch = { ...batch, held: true };
+      await vernieuwWerkpakket();
+      const onlineDescriptor = Object.getOwnPropertyDescriptor(navigator, "onLine");
+      try {
+        for (const online of [true, false]) {
+          Object.defineProperty(navigator, "onLine", { configurable: true, get: () => online });
+          await weigert(`H1-T01 bekende hold blokkeert ${online ? "online" : "offline"} start`,
+            () => startStap("PS1", { batchnummer: "FICT" }, displayed, "P1"), /houdt deze batch vast/);
+          check(`H1-T01 hold ${online ? "online" : "offline"} maakt geen wachtrijactie`, (await opslag.alle("wachtrij")).length === 0);
+        }
+      } finally {
+        if (onlineDescriptor) Object.defineProperty(navigator, "onLine", onlineDescriptor);
+        else delete navigator.onLine;
+      }
+      activeBatch = { ...batch, held: false };
       await vernieuwWerkpakket();
       const started = await startStap("PS1", { batchnummer: "FICT" }, displayed, "P1");
       const [queued] = await opslag.alle("wachtrij");
