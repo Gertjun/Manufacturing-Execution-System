@@ -7,6 +7,8 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- Herstel H3a (#160, 82): lotregistratie en lotkaart tonen op verzoek de actuele batchleden via bestaande persoonlijke lotleestoegang; geen offline terugval of nieuw leesrecht. Historisch contractbewijs en regressies open.
+
 - Herstel H3 (#160, 92/102): invoer belooft geen directe correctie van kwaliteitsmetingen; generieke correctieknop daar verwijderd. Certificaatconcept verduidelijkt getoonde grens en opgeslagen beoordeling, verklaring vóór kenmerken, conceptaanduiding bovenaan en exact gelijke resultaten eenmaal met aantal. Historische herdruk en uitgifteblokkade behouden; gecontroleerde kwaliteitscorrectie, bronbewijs en regressies open.
 
 - Herstel H3a (#160, 82/98/101): lotpaspoort toont opgeslagen vormingsbewijs, batchnorm en afwijkingsreden, vormer en goedkeurder, deelnemende batchreceptrevisies en export. Oude lots zonder bewijs blijven onbekend. Geen nieuwe leesrechten; OpenAPI-generatie en regressies open.

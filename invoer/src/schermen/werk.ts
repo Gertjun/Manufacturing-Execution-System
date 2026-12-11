@@ -8,6 +8,7 @@ import type { Overzicht, Registratie, Stap, Werkvoorraad } from "../types";
 import { bevestig, bezigBij, h, laden, melding, tijd, toon, vastHouden, vraag } from "../ui";
 import { acties, voegToe } from "../wachtrij";
 import { vorigeOverdrachtBlok } from "./overdracht";
+import { lotComposition } from "./lot-composition";
 import { zetScanActie } from "../scan";
 import { geldig, leesWerkpakket, vernieuwWerkpakket, toepassingsStart, type ApplicationSelection, type PakketBatch } from "../werkpakket";
 
@@ -340,6 +341,7 @@ function regRij(r: Registratie) {
         // Gestart door een ander (vorige ploeg): afmaken kan gewoon (#55).
         : h("span", { class: "knop knop-klein" }, sessie.operatornaam && r.operator !== sessie.operatornaam ? "Afmaken" : "Verder invullen"),
     ),
+    !r.batchnummer && r.lotnummer ? lotComposition(r.lotnummer) : null,
   );
 }
 
@@ -506,7 +508,8 @@ export async function stapScherm(code: string) {
                   h("div", { class: "rij-info" }, x.herbewerking
                     ? [x.product, `Terug naar deze stap: ${x.herbewerking}`].filter(Boolean).join(" · ")
                     : [x.product, eerste ? "Nog niet gestart" : x.sinds ? `Klaar sinds ${tijd(x.sinds)}` : ""].filter(Boolean).join(" · ")), context.label ? h("div", { class: "rij-info recepttoepassing" }, context.label) : null,
-                  held ? h("p", { class: "sub" }, "De ploegleider houdt deze batch vast. Starten kan pas na vrijgeven.") : null),
+                  held ? h("p", { class: "sub" }, "De ploegleider houdt deze batch vast. Starten kan pas na vrijgeven.") : null,
+                  x.soort === "lot" ? lotComposition(x.nummer) : null),
                 (() => {
                   const k = keuzes.find(b => b.batchnummer === x.nummer);
                   if (!k || !kanStarten(x.product)) return null;
