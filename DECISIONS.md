@@ -1035,3 +1035,25 @@ Besluit Geert: op elk moment moet het werk kunnen overgaan tussen Claude en Chat
 4. Elk commentaar eindigt met **"Volgende stap"**, zodat een nieuwe AI daar kan beginnen. Eerdere commentaren worden niet gewijzigd; een nieuw commentaar vervangt de stand.
 5. Commentaren zijn verslag, geen besluit, acceptatie of registratie volgens het registratievoorschrift; de formele eindregistratie op PR #18 blijft na akkoord van Geert. Alleen fictieve gegevens, geen wachtwoorden.
 6. Het commentaar op GitHub is leidend; een kopie in een Claude- of ChatGPT-project is alleen een gemak (D41).
+
+## D160 – Integraal herstelprogramma: eigenaarbesluiten K1–K13 (11 december 2026)
+
+Opdrachtgever heeft [expliciet gekozen](https://github.com/Gertjun/Manufacturing-Execution-System/pull/35#issuecomment-7621044970) op basis van [ontwerpvoorstel](https://github.com/Gertjun/Manufacturing-Execution-System/pull/35#issuecomment-7620931883). Uitvoering binnen fase 6.1 op bestaande herstel-PR #35; geen wijziging in acceptatie-, release- of mergeautorisatie. De ontwerpuitwerking in [herstelcontract](docs/project/RECOVERY-6.1.md) is technisch concept, geen afzonderlijk geaccepteerd detailontwerp. De volgende keuzes zijn bindend:
+
+| Keuze | Besluit | Bestaande grenzen |
+| --- | --- | --- |
+| K1 | Werkuitgifte als gebruikerstaal; bestaande rechten | D121/D155, technische codes behouden; recept- en kwaliteitsvrijgave blijven onderscheiden |
+| K2 | Ploegleider haalt werk binnen eigen dienst naar voren, reden én persoonlijk wachtwoord | Actuele hercontrole, geen stille wijziging van vrijgegeven plan of CR, D122; online |
+| K3 | Configureerbare rollen nu implementeren, niet uitstellen | D89 P01–P05, D101, onafhankelijke goedkeuring, geen zelftoekenning, apart persoonlijk securitykanaal, functiescheiding en scope behouden; geen automatische grants |
+| K4 | Eén ingang voor stap- en middelstilstand; middelstilstand uitsluitend online | D118/D156/D129; bestaande offline stapstilstand behouden |
+| K5 | Eigen middelkaart | Bestaande geautoriseerde inzage, geen CMMS of onderhoudswerkorders |
+| K6 | Taakgerichte meldingen op recht én scope | D99; geen broadcast of nieuwe leesrechten |
+| K7 | Eerst nader bespreken | Geen aanvullende modelwijziging geautoriseerd; bestaande D148/D151-contracten herstellen |
+| K8 | Lotnummer per product, doorlopende teller | D121/B1 één work request per toekomstig lot; centraal bij work request; uniek, geen hergebruik of hernummering, geen Exact nu |
+| K9 | Middel en recept leidend voor capaciteit; stapcapaciteit indicatief | D158; stapplanning behouden, geen tweede harde capaciteitspoort |
+| K10 | Onbekende middelstatus veilig blokkeren; gecontroleerd fictief herstel; alleen bekende geplande/werkelijke duur | Geen automatische productiegrants of verzonnen duur |
+| K11 | Gecontroleerde offline lifecycle/persoonswissel volgens advies | D124/C4, D129, D151; originele actor/payload/idempotentie behouden; nooit replay door ander, geen nieuwe offline beslisrechten |
+| K12 | Kwaliteitscorrectie en herbewerking volgens advies | Originele meting bewaren, persoonlijke geautoriseerde correctie, functiescheiding, opnieuw beoordelen waar vereist; geen fase 7/9 uitbreiden |
+| K13 | Gecontroleerd uitfaseren conform D158 | Eerst concrete impact/verwijderingsvoorstel; historische gegevens behouden; geen ongecontroleerde verwijdering |
+
+K3 wijzigt de eerder voorgestelde fasering: configureerbare rollen zijn onderdeel van de technische eindpoort van deze herstelronde. Het detailontwerp behoudt bestaande beveiligingsgrenzen; uitbreiding buiten die grenzen vereist afzonderlijk akkoord. De integrale UI/UX-eis blijft onverminderd gelden, inclusief de nieuwe securitybediening. Geen formele acceptatie van nog niet gebouwd of getest gedrag. Voorstellen 7–10: bestaande visuele norm, D154/D157 en Nederlands tot na pilot blijven gelden.
