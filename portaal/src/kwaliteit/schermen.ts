@@ -62,6 +62,7 @@ export function productKeuze(opnieuw: () => void): HTMLElement {
 
 interface TypedTableExport {
   title: string;
+  sheetName?: string;
   headers: string[];
   rows: ExportCell[][];
   context: [string, ExportCell][];
@@ -108,7 +109,7 @@ export function tabel(koppen: string[], rijen: (Node | string | number | null)[]
         ...typedExport.context, ...filters, ["Beschikbare regels", typedExport.rows.length], ["Geëxporteerde regels", visible.length],
         ["Tijdnotatie", "UTC; vastgelegd invoermoment, niet noodzakelijk fysieke meettijd"], ["Geëxporteerd (UTC)", new Date()]
       ] };
-      const data: TypedSheet = { typed: true, naam: "Metingen", koppen: typedExport.headers, rijen: rows as ExportCell[][] };
+      const data: TypedSheet = { typed: true, naam: typedExport.sheetName ?? "Metingen", koppen: typedExport.headers, rijen: rows as ExportCell[][] };
       const name = typedExport.title.replace(/[\\/:*?"<>|]/g, " ").replace(/\s+/g, " ").trim();
       downloadXlsx(xlsxBladen([data, context]), `${name} ${vandaag()}.xlsx`);
     },
@@ -489,14 +490,76 @@ export async function lotpaspoort(nummer?: string) {
   zoek.focus();
 }
 
+interface FormationEvidence {
+  work_request_code: string;
+  nominal_batch_count: number;
+  actual_batch_count: number;
+  deviation_reason: string | null;
+  approval_required: boolean;
+  approved_by: string | null;
+  formed_by: string | null;
+  formed_at: string;
+  lot_route: string[];
+  composition: {
+    batchnummer: string;
+    job_order_code?: string | null;
+    control_recipe_code?: string | null;
+    revision?: number | null;
+    master_recipe_version_id?: string | null;
+    control_recipe_revision_id?: string | null;
+    recipe_release_id?: string | null;
+  }[];
+}
+function formationSection(lot: Lot, evidence: FormationEvidence | null) {
+  if (!evidence) return h("section", { class: "blok kwaliteit-kaart" }, h("h2", {}, "Vorming en samenstelling"),
+    h("p", { class: "sub" }, "Geen vormingsbewijs beschikbaar voor dit lot. Er worden geen norm, goedkeuring of receptrevisies afgeleid uit de huidige gegevens."));
+  const differs = evidence.actual_batch_count !== evidence.nominal_batch_count;
+  const compositionMatches = evidence.composition.length === evidence.actual_batch_count &&
+    JSON.stringify(evidence.composition.map(c => c.batchnummer).sort()) === JSON.stringify([...lot.batches].sort());
+  const approval = evidence.approved_by ?? (differs && evidence.approval_required ? "Onbekend" : "Geen goedkeurder vastgelegd");
+  const reason = evidence.deviation_reason ?? (differs ? "Onbekend" : "Geen reden vastgelegd");
+  const headers = ["Batch", "Batchopdracht", "Control Recipe", "Revisie", "Master Recipe-versie-ID", "Control Recipe-revisie-ID", "Receptvrijgave-ID"];
+  const rows: ExportCell[][] = evidence.composition.map(c => [c.batchnummer, c.job_order_code ?? null, c.control_recipe_code ?? null,
+    c.revision ?? null, c.master_recipe_version_id ?? null, c.control_recipe_revision_id ?? null, c.recipe_release_id ?? null]);
+  return h("section", { class: "blok kwaliteit-kaart formation-evidence" }, h("h2", {}, "Vorming en samenstelling"),
+    h("p", { class: "sub" }, "Vastgelegde gegevens bij lotvorming, niet de huidige recept- of planningsstand."),
+    h("dl", { class: "feiten" },
+      h("div", {}, h("dt", {}, "Werkopdracht"), h("dd", {}, evidence.work_request_code)),
+      h("div", {}, h("dt", {}, "Lotnorm (batches)"), h("dd", {}, String(evidence.nominal_batch_count))),
+      h("div", {}, h("dt", {}, "Werkelijk bij vorming"), h("dd", {}, String(evidence.actual_batch_count))),
+      h("div", {}, h("dt", {}, "Reden afwijkende lotnorm"), h("dd", {}, reason)),
+      h("div", {}, h("dt", {}, "Goedkeuring vereist bij normafwijking"), h("dd", {}, evidence.approval_required ? "Ja" : "Nee")),
+      h("div", {}, h("dt", {}, "Vastgelegde goedkeurder"), h("dd", {}, approval)),
+      h("div", {}, h("dt", {}, "Gevormd door"), h("dd", {}, recordedBy(evidence.formed_by))),
+      h("div", {}, h("dt", {}, "Vormingsmoment"), h("dd", {}, recordedAt(evidence.formed_at))),
+      h("div", {}, h("dt", {}, "Vastgelegde lotroute"), h("dd", {}, evidence.lot_route.join(" → ") || "Niet beschikbaar"))),
+    differs ? h("p", { class: "mes-waarschuwing" }, "Afwijkende lotnorm. Het vormingsmoment is niet automatisch het afzonderlijke goedkeuringsmoment.") : null,
+    !compositionMatches ? h("p", { class: "mes-waarschuwing" }, "Vastgelegde samenstelling wijkt af van het actuele ledenoverzicht. Controleer het dossier; de historische gegevens zijn niet aangepast.") : null,
+    h("h3", {}, "Receptrevisies van deelnemende batches"),
+    tabel(headers, evidence.composition.map(c => [
+      lot.batches.includes(c.batchnummer) ? h("a", { href: `#/kwaliteit/batch/${encodeURIComponent(c.batchnummer)}` }, c.batchnummer) : c.batchnummer,
+      c.job_order_code ?? "Onbekend", c.control_recipe_code ?? "Onbekend", c.revision ?? "Onbekend",
+      c.master_recipe_version_id ?? "Onbekend", c.control_recipe_revision_id ?? "Onbekend", c.recipe_release_id ?? "Onbekend"
+    ]), "compact", { title: `${lot.lotnummer} - Vorming en samenstelling`, sheetName: "Samenstelling", headers, rows, context: [
+      ["Lot", lot.lotnummer], ["Werkopdracht", evidence.work_request_code],
+      ["Lotnorm (batches)", evidence.nominal_batch_count], ["Werkelijk bij vorming", evidence.actual_batch_count],
+      ["Reden normafwijking", evidence.deviation_reason], ["Goedkeuring vereist bij afwijking", evidence.approval_required ? "Ja" : "Nee"],
+      ["Vastgelegde goedkeurder", evidence.approved_by], ["Gevormd door", evidence.formed_by], ["Vormingsmoment (UTC)", recordedDate(evidence.formed_at)],
+      ["Vastgelegde lotroute", evidence.lot_route.join(" → ")], ["Samenstelling komt overeen met huidig ledenoverzicht", compositionMatches ? "Ja" : "Nee"],
+      ["Bron", "Historisch vormingsbewijs, geen afzonderlijk goedkeuringsmoment of geselecteerde lotcontractrevisie afgeleid"]
+    ] }),
+    h("p", { class: "sub" }, "De geselecteerde contractrevisie van het lot zelf en de volledige productieorder- en keuringsgenealogie zijn hier nog niet beschikbaar."));
+}
+
 async function toonLotpaspoort(nummer: string) {
   const actueel = vastHouden();
   toon(kop(`Lot ${nummer}`), laden());
-  let lot: Lot, pas: { aantal_afwijkingen: number; regels: Regel[]; grondstoffen?: GsPaspoort[] }, herb: Herbewerking[];
+  let lot: Lot, pas: { aantal_afwijkingen: number; regels: Regel[]; grondstoffen?: GsPaspoort[] }, herb: Herbewerking[], formation: FormationEvidence | null;
   try {
-    [lot, pas, herb] = await Promise.all([haal<Lot>(`/lots/${nummer}`),
+    [lot, pas, herb, formation] = await Promise.all([haal<Lot>(`/lots/${nummer}`),
       haal<{ aantal_afwijkingen: number; regels: Regel[]; grondstoffen?: GsPaspoort[] }>(`/lots/${nummer}/paspoort`),
-      haal<Herbewerking[]>(`/herbewerkingen${qs({ nummer })}`)]);
+      haal<Herbewerking[]>(`/herbewerkingen${qs({ nummer })}`),
+      haal<FormationEvidence>(`/lots/${encodeURIComponent(nummer)}/formation-evidence`).catch(() => null)]);
   } catch (e) { return fout(e, `Lot ${nummer}`); }
   if (!actueel()) return;
   const afw = pas.regels.filter((r) => r.markering !== "ok");
@@ -517,6 +580,7 @@ async function toonLotpaspoort(nummer: string) {
       h("div", {}, h("dt", {}, "Herbewerkingen"), h("dd", {}, herb.length ? herb.map((r) => `${r.stap}: ${r.reden} (${STAND[r.stand].toLowerCase()})`).join("; ") : "Geen")),
       h("div", {}, h("dt", {}, "Metingen"), h("dd", {}, String(pas.regels.length))),
     ),
+    formationSection(lot, formation),
     h("p", { class: "sub" }, "De invoermomenten komen uit de meetregistraties, niet uit de afronding of keuring. Bij papieren nainvoer is de vastgelegde tijd niet noodzakelijk de fysieke meettijd."),
     h("section", { class: "blok kwaliteit-kaart" }, h("h2", {}, "Afwijkingen"),
       afw.length ? [h("p", { class: "sub" }, "Klik op een resultaat voor de meting, correcties en het keurresultaat."), regelsTabel(afw, true, lot.lotnummer, "Afwijkingen")]

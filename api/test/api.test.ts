@@ -4621,6 +4621,31 @@ describe("#148 ketenregressie MBR → productie-uitvoering (A02)", () => {
     assert.equal(pas.status,200,JSON.stringify(pas.body));
     assert.deepEqual([...pas.body.batches].sort(),[...nrs].sort());
     assert.ok(pas.body.regels.some((r:any)=>r.veld==="KET-DRUK"),"F6-148-K10 meting van de gekoppelde parameter in het lotpaspoort");
+    // H6-082/098/101: read only the formation evidence under the existing whole-lot scope.
+    const formationPath="/lots/L-2026-8301/formation-evidence";
+    const qualityToken=await login("kwaliteit1");
+    const formation=await verzoek("GET",formationPath,qualityToken);
+    assert.equal(formation.status,200,JSON.stringify(formation.body));
+    assert.deepEqual([formation.body.nominal_batch_count,formation.body.actual_batch_count,formation.body.deviation_reason,formation.body.approved_by],
+      [3,2,lcr.deviation_reason,lcr.goedgekeurd]);
+    assert.deepEqual(formation.body.composition,lcr.composition);
+    const {rows:[formed]}=await beheerDb.query(`SELECT c.formed_at,g.gebruikersnaam AS formed_by,w.code AS work_request_code
+      FROM fabriek.lot_control_recipe c JOIN fabriek.lot l ON l.id=c.lot_id JOIN fabriek.gebruiker g ON g.id=c.formed_by
+      JOIN fabriek.work_request w ON w.id=c.work_request_id WHERE l.lotnummer='L-2026-8301'`);
+    assert.equal(formation.body.work_request_code,formed.work_request_code);
+    assert.equal(formation.body.formed_by,formed.formed_by);
+    assert.equal(new Date(formation.body.formed_at).toISOString(),formed.formed_at.toISOString());
+    assert.equal((await verzoek("GET",formationPath)).status,401);
+    const absent=await verzoek("GET","/lots/L-2026-9999/formation-evidence",qualityToken);
+    assert.equal(absent.status,404);
+    const oldLot=await verzoek("GET","/lots/L-2026-0001/formation-evidence",qualityToken);
+    assert.equal(oldLot.status,404,"Historisch lot zonder vormingsbewijs blijft onbekend");
+    // A planning-only account must not acquire access through the new read route.
+    const {rows:[scope]}=await beheerDb.query(`SELECT fabriek.authorization_read_lot(g.id,l.id) AS allowed
+      FROM fabriek.gebruiker g CROSS JOIN fabriek.lot l WHERE g.gebruikersnaam=$1 AND l.lotnummer='L-2026-8301'`,[prefix+"planner"]);
+    const plannerFormation=await verzoek("GET",formationPath,pl);
+    assert.equal(plannerFormation.status,scope.allowed?200:404);
+    if(!scope.allowed) assert.deepEqual(plannerFormation.body,absent.body);
     const {rows:[link]}=await beheerDb.query(`SELECT count(*)::int AS n, count(*) FILTER (WHERE r.baseline='start')::int AS start FROM fabriek.stapregistratie s
       JOIN fabriek.batch b ON b.id=s.batch_id JOIN fabriek.control_recipe_execution_link l ON l.stapregistratie_id=s.id
       JOIN fabriek.control_recipe_revision r ON r.id=l.revision_id WHERE b.batchnummer=ANY($1)`,[nrs]);

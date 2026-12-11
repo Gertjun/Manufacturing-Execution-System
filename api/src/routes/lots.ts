@@ -299,7 +299,43 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
     },
   );
 
-  // Lotpaspoort: alle actuele waarden van het lot en zijn 4 batches.
+  // H3a: immutable formation evidence, not the current recipe or planning state.
+  // The existing SECURITY DEFINER reader verifies the personal proof and all lot member scopes.
+  app.get("/:lotnummer/formation-evidence", {
+    preHandler: personalSession,
+    schema: {
+      tags: ["lots", "analyse"],
+      description: "Vastgelegde lotvorming en samenstelling; geen huidige recept- of normreconstructie.",
+      params: Type.Object({ lotnummer: LotNummer }),
+      response: { 200: Type.Object({
+        work_request_code: Type.String(),
+        nominal_batch_count: Type.Integer(),
+        actual_batch_count: Type.Integer(),
+        deviation_reason: OptT,
+        approval_required: Type.Boolean(),
+        approved_by: OptT,
+        formed_by: OptT,
+        formed_at: Type.String({ format: "date-time" }),
+        lot_route: Type.Array(Type.String()),
+        composition: Type.Array(Type.Object({
+          batchnummer: Type.String(),
+          job_order_code: Type.Optional(OptT),
+          control_recipe_code: Type.Optional(OptT),
+          revision: Type.Optional(Type.Union([Type.Null(), Type.Integer()])),
+          master_recipe_version_id: Type.Optional(OptT),
+          control_recipe_revision_id: Type.Optional(OptT),
+          recipe_release_id: Type.Optional(OptT),
+        })),
+      }) },
+    },
+  }, async req => persoonlijkeTransactie(app.db, req, async tx => {
+    const { rows: [result] } = await tx.query("SELECT fabriek.lot_control_recipe_read($1) AS data", [req.params.lotnummer]);
+    // Missing evidence and inaccessible evidence have the same externally visible result.
+    if (!result?.data) throw niet("Vormingsbewijs");
+    return result.data;
+  }));
+
+  // Lotpaspoort: alle actuele waarden van het lot en zijn batches.
   app.get(
     "/:lotnummer/paspoort",
     {
