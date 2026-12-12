@@ -4,6 +4,7 @@ Gebruik:  python3 tests/test_regels.py "host=/tmp port=5433 user=postgres dbname
 Het script laadt schema.sql, seed_config.sql en seed_accounts_demo.sql opnieuw, dus de database wordt leeggemaakt.
 """
 import argparse
+import json
 import pathlib
 import sys
 
@@ -7548,6 +7549,123 @@ def main(group="full"):
                     finally:
                         con.execute("ROLLBACK TO negative_genealogy")
                         con.execute("RELEASE SAVEPOINT negative_genealogy")
+                # H3a-B2 / B1-F03 (P0): every actual and claimed endpoint is resolved and authorized before
+                # projection. Isolated owner fixtures under savepoint only; the positive formation stays intact.
+                lot264=args235[0]
+                foreign264=val("SELECT id FROM product WHERE id<>%s ORDER BY code LIMIT 1",(w_prod,))
+                def copy264(table,key,over):
+                    return val(f"""INSERT INTO {table} SELECT (jsonb_populate_record(NULL::{table},to_jsonb(x)||%s::jsonb)).*
+                                   FROM {table} x WHERE id=%s RETURNING id""",(Json({k:(None if v is None else str(v)) for k,v in over.items()}),key))
+                def both264():
+                    return (doe("sup","SELECT lot_genealogy_read('L-2026-8101')"),
+                            doe("sup","SELECT lot_control_recipe_read('L-2026-8101')"))
+                con.execute("SAVEPOINT closure264")
+                try:
+                    con.execute("SET LOCAL session_replication_role=replica")
+                    job264,batch264,cr264,rev264=con.execute("""SELECT j.id,j.batch_id,c.id,rv.id FROM job_order j
+                        JOIN control_recipe c ON c.job_order_id=j.id JOIN control_recipe_revision rv ON rv.control_recipe_id=c.id
+                        JOIN batch b ON b.id=j.batch_id WHERE j.work_request_id=%s AND b.lot_id=%s
+                        ORDER BY j.sequence,rv.revision LIMIT 1""",(wr,lot264)).fetchone()
+                    reg264=val("SELECT id FROM stapregistratie WHERE batch_id=%s ORDER BY gestart_op,id LIMIT 1",(batch264,))
+                    fmr=copy264("master_recipe",rec,{"id":gid(),"product_id":str(foreign264),"code":"F264-MBR"})
+                    fver=copy264("master_recipe_version",ver,{"id":gid(),"master_recipe_id":str(fmr)})
+                    frel=copy264("recipe_release",rel,{"id":gid(),"master_recipe_id":str(fmr),"recipe_version_id":str(fver),"round_id":gid()})
+                    fbatch=copy264("batch",batch264,{"id":gid(),"product_id":str(foreign264),"batchnummer":"B-2099-0901","lot_id":None,"status":"in_productie"})
+                    fbatch2=copy264("batch",batch264,{"id":gid(),"product_id":str(foreign264),"batchnummer":"B-2099-0902","lot_id":None,"status":"in_productie"})
+                    fpo=copy264("production_order",o,{"id":gid(),"product_id":str(foreign264),"code":"PO-2099-0901"})
+                    fwr=copy264("work_request",wr,{"id":gid(),"production_order_id":str(fpo),"code":"WR-2099-0901","lot_id":None,"status":"planned"})
+                    fjob=copy264("job_order",job264,{"id":gid(),"code":"JO-2099-0901","work_request_id":str(fwr),"sequence":99,
+                                                     "batch_id":str(fbatch),"recipe_release_id":str(frel)})
+                    fcr=copy264("control_recipe",cr264,{"id":gid(),"code":"CR-B-2099-0901","batch_id":str(fbatch),"job_order_id":str(fjob)})
+                    frev=copy264("control_recipe_revision",rev264,{"id":gid(),"control_recipe_id":str(fcr),
+                                                                  "recipe_release_id":str(frel),"recipe_version_id":str(fver),"job_dispatch_id":None,"change_id":None,"baseline":"start"})
+                    fstep=copy264("control_recipe_step",val("SELECT id FROM control_recipe_step WHERE revision_id=%s LIMIT 1",(rev264,)),
+                                  {"id":gid(),"revision_id":str(frev)})
+                    fbinding=copy264("recipe_step_binding",val("SELECT recipe_binding_id FROM lot_contract_application WHERE lot_id=%s ORDER BY position LIMIT 1",(lot264,)),
+                                     {"id":gid(),"recipe_version_id":str(fver)})
+                    freg=copy264("stapregistratie",reg264,{"id":gid(),"product_id":str(foreign264),"batch_id":str(fbatch)})
+                    rework264=gid()
+                    con.execute("""INSERT INTO herbewerking(id,batch_id,processtap_id,reden,status,aangemaakt_door,aangemaakt_op)
+                        SELECT %s,batch_id,processtap_id,'Fictieve F03-proef','open',%s,now() FROM stapregistratie WHERE id=%s""",
+                        (rework264,u["sup"],reg264))
+                    member_step=val("SELECT id FROM control_recipe_step WHERE revision_id=%s LIMIT 1",(rev264,))
+                    con.execute("SET LOCAL session_replication_role=origin")
+                    con.execute("SAVEPOINT closure264_grant")
+                    con.execute("SET LOCAL session_replication_role=replica")
+                    con.execute("UPDATE authorization_grant SET product_id=%s WHERE user_id=%s",(w_prod,u["sup"]))
+                    con.execute("SET LOCAL session_replication_role=origin")
+                    own=both264()[0]
+                    check("B1-F03 own-product grant still reads the complete positive genealogy",
+                          own is not None and own["sections"]["contract"]["status"]=="recorded"
+                          and own["sections"]["frozen_members"]["status"]=="recorded")
+                    con.execute("ROLLBACK TO closure264_grant"); con.execute("RELEASE SAVEPOINT closure264_grant")
+                    # (label, mutation, foreign_authorized_is_readable): readable means proven, unscoped context -> 200 inconsistent.
+                    cases264=(
+                        ("deviating work request of a frozen job","UPDATE job_order SET work_request_id=%s WHERE id=%s",(fwr,job264),True),
+                        ("work request of the lot in another production order","UPDATE work_request SET production_order_id=%s WHERE id=%s",(fpo,wr),True),
+                        ("deviating control recipe batch","UPDATE control_recipe SET batch_id=%s WHERE id=%s",(fbatch2,cr264),True),
+                        ("actual application binding of another recipe","UPDATE lot_contract_application SET recipe_binding_id=%s WHERE lot_id=%s AND position=1",(fbinding,lot264),True),
+                        ("activation on another product's release","UPDATE work_request_lot_activation SET original_release_id=%s,selected_release_id=%s WHERE work_request_id=%s",(frel,frel,wr),True),
+                        ("rework requested snapshot of another revision","INSERT INTO rework_order_application(order_id,requested_snapshot_id,source_registration_id) VALUES (%s,%s,%s)",(rework264,fstep,reg264),True),
+                        ("rework source registration of another product","INSERT INTO rework_order_application(order_id,requested_snapshot_id,source_registration_id) VALUES (%s,%s,%s)",(rework264,member_step,freg),True),
+                        # A registration keeps its product at start (F02): authorized, it is a fact, not a contradiction.
+                        ("stored registration product of a member","UPDATE stapregistratie SET product_id=%s WHERE id=%s",(foreign264,reg264),"recorded"),
+                        ("unknown claimed job release","UPDATE lot_contract_snapshot SET evidence=jsonb_set(evidence,'{candidate,source_evidence,jobs,0,job_release_id}',to_jsonb(%s::text)) WHERE lot_id=%s",(gid(),lot264),False),
+                        ("unknown actual application occurrence","UPDATE lot_contract_application SET recipe_occurrence_id=%s WHERE lot_id=%s AND position=1",(gid(),lot264),False),
+                        ("unknown rework requested snapshot","INSERT INTO rework_order_application(order_id,requested_snapshot_id,source_registration_id) VALUES (%s,%s,%s)",(rework264,gid(),reg264),False),
+                    )
+                    for label,mutation,params,readable in cases264:
+                        con.execute("SAVEPOINT closure264_case")
+                        try:
+                            con.execute("SET LOCAL session_replication_role=replica")
+                            con.execute(mutation,params)
+                            con.execute("UPDATE authorization_grant SET product_id=%s WHERE user_id=%s",(w_prod,u["sup"]))
+                            con.execute("SET LOCAL session_replication_role=origin")
+                            scoped=both264()
+                            check("B1-F03 own-product grant: "+label+" gives identical 404 on both readers",scoped==(None,None),str(scoped)[:200])
+                            con.execute("SET LOCAL session_replication_role=replica")
+                            con.execute("UPDATE authorization_grant SET product_id=NULL WHERE user_id=%s",(u["sup"],))
+                            con.execute("SET LOCAL session_replication_role=origin")
+                            full,old=both264()
+                            if readable=="recorded":
+                                check("B1-F03 fully authorized: "+label+" is 200 and the registration keeps its stored product",
+                                      full is not None and full["sections"]["registrations"]["status"]=="recorded"
+                                      and any(r["registration_id"]==str(reg264) and r["product_id"]==str(foreign264)
+                                              for r in full["sections"]["registrations"]["data"]))
+                            elif readable:
+                                statuses=[item["status"] for item in full["sections"].values()] if full else []
+                                check("B1-F03 fully authorized: "+label+" is 200 with an inconsistent section, no foreign identity",
+                                      full is not None and "inconsistent" in statuses
+                                      and not any(str(x) in json.dumps(full) for x in (foreign264,fbatch,fbatch2,fwr,frel,fver,freg)),
+                                      str(statuses))
+                            else:
+                                check("B1-F03 fully authorized: "+label+" stays an identical 404",(full,old)==(None,None))
+                        finally:
+                            con.execute("ROLLBACK TO closure264_case"); con.execute("RELEASE SAVEPOINT closure264_case")
+                    # B1-F01: modern regime needs the durable activation on exactly the norm release (same product, readable).
+                    con.execute("SET LOCAL session_replication_role=replica")
+                    sver=copy264("master_recipe_version",ver,{"id":gid(),"revision":99})
+                    srel=copy264("recipe_release",rel,{"id":gid(),"recipe_version_id":str(sver),"round_id":gid(),
+                                                       "effective_from":"2099-01-01T00:00:00Z","released_at":"2098-12-31T00:00:00Z"})
+                    con.execute("SET LOCAL session_replication_role=origin")
+                    for label,mutation,params in (
+                        ("missing activation","DELETE FROM work_request_lot_activation WHERE work_request_id=%s",(wr,)),
+                        ("activation on another release of the same recipe",
+                         "UPDATE work_request_lot_activation SET original_release_id=%s,selected_release_id=%s WHERE work_request_id=%s",(srel,srel,wr)),
+                    ):
+                        con.execute("SAVEPOINT activation264")
+                        try:
+                            con.execute("SET LOCAL session_replication_role=replica")
+                            con.execute(mutation,params)
+                            con.execute("SET LOCAL session_replication_role=origin")
+                            full,old=both264()
+                            check("B1-F01 "+label+": 200 with formation and contract inconsistent, no contract data",
+                                  full is not None and full["sections"]["formation"]=={"status":"inconsistent","data":None}
+                                  and full["sections"]["contract"]["data"] is None and old is None)
+                        finally:
+                            con.execute("ROLLBACK TO activation264"); con.execute("RELEASE SAVEPOINT activation264")
+                finally:
+                    con.execute("ROLLBACK TO closure264"); con.execute("RELEASE SAVEPOINT closure264")
                 con.execute("SELECT execution_bind_transaction(%s,%s)",(station_proof,u["sup"]))
                 frozen237=val("SELECT evidence->'candidate'->'parameter_identities' FROM lot_contract_snapshot WHERE lot_id=%s",
                               (args235[0],))

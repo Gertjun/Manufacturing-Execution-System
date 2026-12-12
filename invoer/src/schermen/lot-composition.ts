@@ -15,7 +15,7 @@ export function lotComposition(lotNumber: string): HTMLDetailsElement {
     panel.append(genealogyPanel({
       number: lotNumber, token: () => sessie.token, scope: rechten,
       active: () => details.open,
-      fetch: () => stuur("GET", `/lots/${encodeURIComponent(lotNumber)}/genealogy`),
+      fetch: signal => stuur("GET", `/lots/${encodeURIComponent(lotNumber)}/genealogy`, undefined, undefined, signal),
     }));
   });
   return details;

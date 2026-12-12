@@ -1,17 +1,18 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
+-- B1-F07: a fixed number of statements, independent of the number of members, attempts or grants.
+-- B1-F01/F02/F04 tightenings are inline; the contract and history helpers follow below.
 CREATE OR REPLACE FUNCTION lot_genealogy_read(p_number text) RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp SET timezone='UTC' AS $$
 DECLARE
  actor uuid:=execution_transaction_actor(); target uuid; f lot_control_recipe; w work_request; o production_order;
- s lot_contract_snapshot; modern boolean; jobs jsonb; candidate jsonb; source_data jsonb; item jsonb;
- current_ids uuid[]; candidates uuid[]; members uuid[]:='{}'; job_keys uuid[]:='{}'; snapshot_keys uuid[]:='{}';
- extra_regs uuid[]:='{}'; releases uuid[]:='{}'; versions uuid[]:='{}'; requests uuid[]:='{}';
- j job_order; b batch; c control_recipe; v control_recipe_revision; key_id uuid; context_id uuid;
- original jsonb; frozen jsonb:='[]'; formation jsonb; contract jsonb; current_rows jsonb;
+ s lot_contract_snapshot; modern boolean; jobs jsonb; candidate jsonb; source_data jsonb;
+ current_ids uuid[]; members uuid[]:='{}'; job_keys uuid[]:='{}'; snapshot_keys uuid[]:='{}';
+ seeds jsonb:='[]'; part jsonb; original jsonb; frozen jsonb:='[]'; formation jsonb; contract jsonb; current_rows jsonb;
  state text:='recorded'; reconciliation text:='not_applicable'; result text:='complete'; exclusion text;
- has_parent boolean; selected_version uuid; route_state text;
+ has_parent boolean; selected_version uuid; route_state text; scope_state text;
+ unresolved boolean; bad boolean; residue boolean; regime_required boolean; activation_ok boolean;
 BEGIN
  -- execution_transaction_actor takes the personal lock. Require that the
  -- same session also existed in the STABLE reader's statement snapshot.
@@ -22,156 +23,207 @@ BEGIN
      AND es.expires_at>statement_timestamp()) THEN RETURN NULL; END IF;
  SELECT id INTO target FROM lot WHERE lotnummer=p_number;
  SELECT array_agg(id) INTO current_ids FROM batch WHERE lot_id=target;
- IF current_ids IS NULL OR authorization_read_lot(actor,target) IS NOT TRUE THEN RETURN NULL; END IF;
- candidates:=current_ids;
+ -- An empty (K7) lot is never a genealogy. The lot read rule itself is applied inside the candidate
+ -- graph below for every lot node (all members and lot registrations), once per product (B1-F07).
+ IF current_ids IS NULL THEN RETURN NULL; END IF;
  SELECT * INTO f FROM lot_control_recipe WHERE lot_id=target;
  has_parent:=FOUND;
  SELECT * INTO s FROM lot_contract_snapshot WHERE lot_id=target;
  modern:=FOUND;
+ seeds:=jsonb_build_array(jsonb_build_object('kind','lot','key',target));
  IF has_parent THEN
   SELECT * INTO STRICT w FROM work_request WHERE id=f.work_request_id;
   SELECT * INTO STRICT o FROM production_order WHERE id=w.production_order_id;
-  requests:=array_append(requests,w.id);
-  releases:=array_append(releases,w.norm_recipe_release_id);
   IF w.lot_id IS DISTINCT FROM target OR w.status<>'lot_formed' OR w.nominal_batch_count<>f.nominal_batch_count
    OR NOT isfinite(f.formed_at) OR f.actual_batch_count<>jsonb_array_length(f.composition)
+   OR f.actual_batch_count NOT BETWEEN 1 AND 50
    OR (f.approval_required AND f.actual_batch_count<>f.nominal_batch_count AND f.approved_by IS DISTINCT FROM f.formed_by)
    THEN state:='inconsistent'; END IF;
-  IF w.lot_id IS NOT NULL AND authorization_read_lot(actor,w.lot_id) IS NOT TRUE THEN RETURN NULL; END IF;
  ELSE state:=CASE WHEN modern THEN 'inconsistent' ELSE 'unavailable' END;
  END IF;
+
  IF modern THEN
   candidate:=s.evidence->'candidate'; source_data:=candidate->'source_evidence'; jobs:=source_data->'jobs';
-  IF jsonb_typeof(jobs) IS DISTINCT FROM 'array' THEN RETURN NULL; END IF;
-  extra_regs:=ARRAY[s.formation_registration_id];
-  requests:=requests||ARRAY[s.work_request_id,(candidate->>'request_id')::uuid,(source_data->>'request_id')::uuid];
-  releases:=releases||ARRAY[s.original_release_id,s.selected_release_id,(candidate->>'original_release_id')::uuid,
-    (candidate->>'selected_release_id')::uuid,(source_data->>'original_release_id')::uuid];
-  versions:=ARRAY[s.recipe_version_id,(candidate->>'recipe_version_id')::uuid,
-    (SELECT recipe_version_id FROM recipe_review_round WHERE id=s.review_round_id),
-    (SELECT recipe_version_id FROM recipe_review_round WHERE id=(candidate->>'review_round_id')::uuid),
-    (SELECT recipe_version_id FROM recipe_step_binding WHERE id=s.formation_binding_id)];
-  context_id:=(source_data->>'product_id')::uuid;
-  IF NOT EXISTS (SELECT FROM product WHERE id=context_id) OR authorization_read_execution(actor,context_id) IS NOT TRUE THEN RETURN NULL; END IF;
-  IF jsonb_typeof(candidate->'lot_applications') IS DISTINCT FROM 'array' THEN RETURN NULL; END IF;
-  FOR item IN SELECT value FROM jsonb_array_elements(candidate->'lot_applications')
-      UNION ALL SELECT a.application FROM lot_contract_application a WHERE a.lot_id=target LOOP
-   versions:=versions||ARRAY[
-    (SELECT recipe_version_id FROM recipe_step_binding WHERE id=(item->>'source_step_id')::uuid),
-    (SELECT recipe_version_id FROM recipe_procedural_element WHERE id=(item->>'occurrence_id')::uuid)];
-  END LOOP;
-  versions:=versions||ARRAY[
-    (SELECT recipe_version_id FROM recipe_step_binding WHERE id=(candidate#>>'{formation,step_binding_id}')::uuid),
-    (SELECT recipe_version_id FROM recipe_procedural_element WHERE id=(candidate#>>'{formation,occurrence_id}')::uuid)];
-  FOR item IN SELECT value FROM jsonb_array_elements(jobs) LOOP
-   SELECT * INTO STRICT j FROM job_order WHERE id=(item->>'job_id')::uuid;
-   SELECT * INTO STRICT v FROM control_recipe_revision WHERE id=(item->>'revision_id')::uuid;
-   SELECT * INTO STRICT c FROM control_recipe WHERE id=v.control_recipe_id;
-   candidates:=candidates||ARRAY[j.batch_id,c.batch_id,(item->>'batch_id')::uuid];
-   requests:=array_append(requests,j.work_request_id);
-   releases:=releases||ARRAY[j.recipe_release_id,v.recipe_release_id,(item->>'revision_release_id')::uuid,(item->>'job_release_id')::uuid];
-   versions:=versions||ARRAY[v.recipe_version_id,(item->>'recipe_version_id')::uuid];
-  END LOOP;
-  SELECT coalesce(array_agg((x->>'job_id')::uuid),'{}') INTO snapshot_keys FROM jsonb_array_elements(jobs) x;
+  IF jsonb_typeof(jobs) IS DISTINCT FROM 'array' OR jsonb_typeof(candidate->'lot_applications') IS DISTINCT FROM 'array'
+   OR NOT EXISTS (SELECT FROM product WHERE id=(source_data->>'product_id')::uuid)
+   OR authorization_read_execution(actor,(source_data->>'product_id')::uuid) IS NOT TRUE THEN RETURN NULL; END IF;
+  -- Every claimed identity of the snapshot is a node of the candidate graph (unknown -> 404).
+  SELECT coalesce(jsonb_agg(jsonb_build_object('kind',k,'key',v)),'[]') INTO part FROM (VALUES
+    ('request',(candidate->>'request_id')::uuid),('request',(source_data->>'request_id')::uuid),
+    ('release',(candidate->>'original_release_id')::uuid),('release',(candidate->>'selected_release_id')::uuid),
+    ('release',(source_data->>'original_release_id')::uuid),('version',(candidate->>'recipe_version_id')::uuid),
+    ('round',(candidate->>'review_round_id')::uuid),('binding',(candidate#>>'{formation,step_binding_id}')::uuid),
+    ('occurrence',(candidate#>>'{formation,occurrence_id}')::uuid)) x(k,v);
+  seeds:=seeds||part;
+  SELECT coalesce(jsonb_agg(jsonb_build_object('kind',k,'key',v)),'[]') INTO part FROM jsonb_array_elements(candidate->'lot_applications') a(item)
+    CROSS JOIN LATERAL (VALUES ('binding',(a.item->>'source_step_id')::uuid),('occurrence',(a.item->>'occurrence_id')::uuid)) x(k,v);
+  seeds:=seeds||part;
+  -- Frozen jobs: one statement. Every claim must resolve exactly (as STRICT did), and becomes a node.
+  SELECT coalesce(array_agg((x.item->>'job_id')::uuid ORDER BY pos),'{}') INTO snapshot_keys
+    FROM jsonb_array_elements(jobs) WITH ORDINALITY x(item,pos);
+  SELECT bool_or(j.id IS NULL OR v.id IS NULL),coalesce(jsonb_agg(e.node) FILTER (WHERE e.node IS NOT NULL),'[]')
+   INTO unresolved,part
+   FROM jsonb_array_elements(jobs) x(item)
+   LEFT JOIN job_order j ON j.id=(x.item->>'job_id')::uuid
+   LEFT JOIN control_recipe_revision v ON v.id=(x.item->>'revision_id')::uuid
+   LEFT JOIN control_recipe c ON c.id=v.control_recipe_id
+   LEFT JOIN LATERAL (SELECT jsonb_build_object('kind',k,'key',n) AS node FROM (VALUES
+     ('batch',j.batch_id),('batch',c.batch_id),('batch',(x.item->>'batch_id')::uuid),('job',j.id),('job',c.job_order_id),
+     ('cr',c.id),('revision',v.id),('request',j.work_request_id),('release',j.recipe_release_id),
+     ('release',v.recipe_release_id),('release',(x.item->>'revision_release_id')::uuid),
+     ('release',(x.item->>'job_release_id')::uuid),('version',v.recipe_version_id),
+     ('version',(x.item->>'recipe_version_id')::uuid)) y(k,n)) e ON true;
+  IF unresolved THEN RETURN NULL; END IF;
+  seeds:=seeds||part||jsonb_build_array(jsonb_build_object('kind','reg','key',s.formation_registration_id));
   IF cardinality(snapshot_keys) IS DISTINCT FROM f.actual_batch_count THEN state:='inconsistent'; END IF;
  END IF;
 
- FOR item IN SELECT value FROM jsonb_array_elements(f.composition) LOOP
-  IF item - ARRAY['batchnummer','job_order_code','control_recipe_code','revision','master_recipe_version_id',
-     'recipe_release_id','control_recipe_revision_id'] <> '{}'::jsonb THEN RETURN NULL; END IF;
-  SELECT * INTO STRICT b FROM batch WHERE batchnummer=item->>'batchnummer';
-  SELECT * INTO STRICT j FROM job_order WHERE code=item->>'job_order_code';
-  SELECT * INTO STRICT c FROM control_recipe WHERE code=item->>'control_recipe_code';
-  SELECT * INTO v FROM control_recipe_revision WHERE control_recipe_id=c.id AND revision::text=item->>'revision';
-  candidates:=candidates||ARRAY[b.id,j.batch_id,c.batch_id];
-  requests:=array_append(requests,j.work_request_id);
-  releases:=array_append(releases,j.recipe_release_id);
-  versions:=array_append(versions,(item->>'master_recipe_version_id')::uuid);
-  IF item ? 'recipe_release_id' THEN releases:=array_append(releases,(item->>'recipe_release_id')::uuid); END IF;
-  IF item ? 'control_recipe_revision_id' THEN
-   SELECT cc.batch_id,rr.recipe_release_id,rr.recipe_version_id INTO STRICT key_id,context_id,selected_version
-    FROM control_recipe_revision rr JOIN control_recipe cc ON cc.id=rr.control_recipe_id
-    WHERE rr.id=(item->>'control_recipe_revision_id')::uuid;
-   candidates:=array_append(candidates,key_id); releases:=array_append(releases,context_id); versions:=array_append(versions,selected_version);
-  END IF;
-  IF v.id IS NOT NULL THEN
-   releases:=array_append(releases,v.recipe_release_id); versions:=array_append(versions,v.recipe_version_id);
-  END IF;
-  IF b.id=ANY(members) OR j.id=ANY(job_keys) OR j.status<>'completed'
-    OR (j.work_request_id,j.batch_id,c.batch_id,c.job_order_id,b.product_id) IS DISTINCT FROM (w.id,b.id,b.id,j.id,o.product_id)
-    OR v.id IS NULL OR v.recipe_release_id<>j.recipe_release_id
-    OR NOT EXISTS (SELECT FROM recipe_release rr WHERE rr.id=j.recipe_release_id AND rr.recipe_version_id=v.recipe_version_id)
-    OR item->'revision' IS DISTINCT FROM to_jsonb(v.revision)
-    OR item->>'master_recipe_version_id' IS DISTINCT FROM v.recipe_version_id::text THEN state:='inconsistent'; END IF;
-  IF modern THEN
-   IF item->>'recipe_release_id' IS DISTINCT FROM v.recipe_release_id::text
-    OR item->>'control_recipe_revision_id' IS DISTINCT FROM v.id::text
-    OR (SELECT count(*) FROM jsonb_array_elements(jobs) x WHERE x @> jsonb_build_object(
-       'job_id',j.id,'job_change_no',j.change_no,'job_status','completed','batch_id',b.id,'batch_status','in_productie',
-       'job_release_id',j.recipe_release_id,'revision_id',v.id,'revision_release_id',v.recipe_release_id,
-       'recipe_version_id',v.recipe_version_id))<>1 THEN state:='inconsistent'; END IF;
-  ELSIF item ?| ARRAY['recipe_release_id','control_recipe_revision_id'] AND
-    (item->>'recipe_release_id',item->>'control_recipe_revision_id') IS DISTINCT FROM
-    (v.recipe_release_id::text,v.id::text) THEN state:='inconsistent'; END IF;
-  members:=array_append(members,b.id); job_keys:=array_append(job_keys,j.id);
-  frozen:=frozen||jsonb_build_object('batch_id',b.id,'batch_number',b.batchnummer,'job_order_id',j.id,
-    'job_order_code',j.code,'control_recipe_id',c.id,'control_recipe_code',c.code,'revision_id',v.id,
-    'revision',v.revision,'recipe_version_id',v.recipe_version_id,'recipe_release_id',v.recipe_release_id);
- END LOOP;
- FOR j IN SELECT * FROM job_order WHERE work_request_id=w.id AND status<>'cancelled' LOOP
-  FOR v IN SELECT rv.* FROM control_recipe cr JOIN control_recipe_revision rv ON rv.control_recipe_id=cr.id
-        WHERE cr.job_order_id=j.id OR cr.batch_id=j.batch_id LOOP
-   releases:=array_append(releases,v.recipe_release_id);
-   versions:=array_append(versions,v.recipe_version_id);
-  END LOOP;
-  candidates:=array_append(candidates,j.batch_id); releases:=array_append(releases,j.recipe_release_id);
-  IF j.batch_id IS NULL THEN RETURN NULL; END IF;
-  IF j.status<>'completed' OR NOT EXISTS (SELECT FROM control_recipe cr JOIN batch bb ON bb.id=cr.batch_id
-   JOIN control_recipe_revision rv ON rv.control_recipe_id=cr.id JOIN recipe_release rr ON rr.id=rv.recipe_release_id
-   WHERE cr.job_order_id=j.id AND cr.batch_id=j.batch_id AND bb.product_id=o.product_id
-    AND rr.id=j.recipe_release_id AND rv.recipe_version_id=rr.recipe_version_id) THEN state:='inconsistent'; END IF;
-  IF NOT j.id=ANY(job_keys) THEN
+ IF has_parent THEN
+  -- Frozen composition in one statement. Unknown keys or unresolved identities: 404 (as before).
+  WITH entry AS (
+    SELECT e.pos,e.item,b.id AS b_id,b.batchnummer,b.product_id AS b_product,j.id AS j_id,j.code AS j_code,j.status AS j_status,
+      j.work_request_id AS j_request,j.batch_id AS j_batch,j.recipe_release_id AS j_release,j.change_no AS j_change,
+      c.id AS c_id,c.code AS c_code,c.batch_id AS c_batch,c.job_order_id AS c_job,
+      v.id AS v_id,v.revision AS v_revision,v.recipe_release_id AS v_release,v.recipe_version_id AS v_version,
+      jr.recipe_version_id AS jr_version,cv.id AS cv_id,cc.batch_id AS cv_batch,cv.recipe_release_id AS cv_release,
+      cv.recipe_version_id AS cv_version,
+      count(*) OVER (PARTITION BY b.id) AS batch_uses,count(*) OVER (PARTITION BY j.id) AS job_uses
+    FROM jsonb_array_elements(f.composition) WITH ORDINALITY e(item,pos)
+    LEFT JOIN batch b ON b.batchnummer=e.item->>'batchnummer'
+    LEFT JOIN job_order j ON j.code=e.item->>'job_order_code'
+    LEFT JOIN control_recipe c ON c.code=e.item->>'control_recipe_code'
+    LEFT JOIN control_recipe_revision v ON v.control_recipe_id=c.id AND v.revision::text=e.item->>'revision'
+    LEFT JOIN recipe_release jr ON jr.id=j.recipe_release_id
+    LEFT JOIN control_recipe_revision cv ON cv.id=(e.item->>'control_recipe_revision_id')::uuid
+    LEFT JOIN control_recipe cc ON cc.id=cv.control_recipe_id)
+  SELECT bool_or(jsonb_typeof(item) IS DISTINCT FROM 'object' OR item - ARRAY['batchnummer','job_order_code','control_recipe_code',
+      'revision','master_recipe_version_id','recipe_release_id','control_recipe_revision_id'] <> '{}'::jsonb
+      OR NOT item ? 'master_recipe_version_id'
+      OR b_id IS NULL OR j_id IS NULL OR c_id IS NULL OR (item ? 'control_recipe_revision_id' AND cv_id IS NULL)),
+    bool_or(batch_uses>1 OR job_uses>1 OR j_status<>'completed'
+      OR (j_request,j_batch,c_batch,c_job,b_product) IS DISTINCT FROM (w.id,b_id,b_id,j_id,o.product_id)
+      OR v_id IS NULL OR v_release<>j_release OR jr_version IS DISTINCT FROM v_version
+      OR item->'revision' IS DISTINCT FROM to_jsonb(v_revision)
+      OR item->>'master_recipe_version_id' IS DISTINCT FROM v_version::text
+      OR (modern AND (item->>'recipe_release_id' IS DISTINCT FROM v_release::text
+        OR item->>'control_recipe_revision_id' IS DISTINCT FROM v_id::text
+        OR (SELECT count(*) FROM jsonb_array_elements(jobs) x WHERE x @> jsonb_build_object(
+          'job_id',j_id,'job_change_no',j_change,'job_status','completed','batch_id',b_id,'batch_status','in_productie',
+          'job_release_id',j_release,'revision_id',v_id,'revision_release_id',v_release,'recipe_version_id',v_version))<>1))
+      OR (NOT modern AND item ?| ARRAY['recipe_release_id','control_recipe_revision_id']
+        AND (item->>'recipe_release_id',item->>'control_recipe_revision_id') IS DISTINCT FROM (v_release::text,v_id::text))),
+    coalesce(array_agg(b_id ORDER BY pos),'{}'),coalesce(array_agg(j_id ORDER BY pos),'{}'),
+    coalesce(jsonb_agg(jsonb_build_object('batch_id',b_id,'batch_number',batchnummer,'job_order_id',j_id,
+      'job_order_code',j_code,'control_recipe_id',c_id,'control_recipe_code',c_code,'revision_id',v_id,
+      'revision',v_revision,'recipe_version_id',v_version,'recipe_release_id',v_release) ORDER BY pos),'[]'),
+    coalesce((SELECT jsonb_agg(jsonb_build_object('kind',k,'key',n)) FROM entry x CROSS JOIN LATERAL (VALUES
+      ('batch',x.b_id),('batch',x.j_batch),('batch',x.c_batch),('batch',x.cv_batch),('job',x.j_id),('job',x.c_job),('cr',x.c_id),
+      ('revision',x.v_id),('revision',x.cv_id),('request',x.j_request),('release',x.j_release),('release',x.v_release),
+      ('release',x.cv_release),('release',(x.item->>'recipe_release_id')::uuid),('version',x.v_version),('version',x.cv_version),
+      ('version',(x.item->>'master_recipe_version_id')::uuid)) y(k,n)
+      WHERE n IS NOT NULL),'[]')
+   INTO unresolved,bad,members,job_keys,frozen,part FROM entry;
+  IF unresolved IS NOT FALSE THEN RETURN NULL; END IF;
+  IF bad THEN state:='inconsistent'; END IF;
+  seeds:=seeds||part||jsonb_build_array(jsonb_build_object('kind','request','key',w.id));
+
+  -- Work request job set W in one statement: S (selected), C (current), E (excluded).
+  -- B1-F02: an exclusion is recorded only with one unique, causally ordered decision chain of existing actors.
+  WITH jobset AS (
+    SELECT j.*,EXISTS (SELECT FROM control_recipe cr JOIN batch bb ON bb.id=cr.batch_id
+        JOIN control_recipe_revision rv ON rv.control_recipe_id=cr.id JOIN recipe_release rr ON rr.id=rv.recipe_release_id
+        WHERE cr.job_order_id=j.id AND cr.batch_id=j.batch_id AND bb.product_id=o.product_id
+          AND rr.id=j.recipe_release_id AND rv.recipe_version_id=rr.recipe_version_id) AS chain_ok,
+      j.id=ANY(job_keys) AS selected
+    FROM job_order j WHERE j.work_request_id=w.id AND j.status<>'cancelled'),
+  excluded AS (
+    SELECT j.id,
+      (SELECT count(*) FROM job_order_status_history h WHERE h.job_order_id=j.id AND h.change_no=j.change_no) AS completion_rows,
+      (SELECT h.changed_at FROM job_order_status_history h WHERE h.job_order_id=j.id AND h.change_no=j.change_no
+         AND (h.from_status,h.to_status)=('in_execution','completed')) AS completed_at,
+      (SELECT count(*) FROM job_order_status_history h WHERE h.job_order_id=j.id AND h.change_no=j.change_no
+         AND (h.from_status,h.to_status) IS DISTINCT FROM ('in_execution','completed')) AS completion_bad,
+      (SELECT count(*) FROM batch_besluit d WHERE d.batch_id=j.batch_id AND d.besluit='afgekeurd') AS rejections,
+      d.besloten_op AS rejected_at,d.besloten_door AS rejected_by,d.reden AS rejected_reason,
+      EXISTS (SELECT FROM gebruiker g WHERE g.id=d.besloten_door) AS rejector_exists,
+      EXISTS (SELECT FROM batch_besluit later WHERE later.batch_id=j.batch_id AND later.id<>d.id AND later.besloten_op>d.besloten_op) AS after_rejection,
+      -- The historical writer records hold and rejection in one transaction (equal now()); any other
+      -- decision at the same moment makes the order uncertain.
+      EXISTS (SELECT FROM batch_besluit tie WHERE tie.batch_id=j.batch_id AND tie.id<>d.id AND tie.besloten_op=d.besloten_op
+        AND tie.besluit<>'in_beoordeling') AS tie,
+      (SELECT count(*) FROM batch_besluit hold WHERE hold.batch_id=j.batch_id AND hold.besluit='in_beoordeling' AND hold.besloten_op<=d.besloten_op) AS holds,
+      (SELECT max(hold.besloten_op) FROM batch_besluit hold WHERE hold.batch_id=j.batch_id AND hold.besluit='in_beoordeling' AND hold.besloten_op<=d.besloten_op) AS last_hold,
+      EXISTS (SELECT FROM batch_besluit mid WHERE mid.batch_id=j.batch_id AND mid.besluit IN ('vrijgegeven','herbewerken')
+        AND mid.besloten_op<d.besloten_op AND mid.besloten_op>=(SELECT max(hold.besloten_op) FROM batch_besluit hold
+          WHERE hold.batch_id=j.batch_id AND hold.besluit='in_beoordeling' AND hold.besloten_op<=d.besloten_op)) AS interrupted,
+      EXISTS (SELECT FROM batch bb WHERE bb.id=j.batch_id AND bb.status<>'afgekeurd') AS batch_not_rejected
+    FROM jobset j LEFT JOIN batch_besluit d ON d.batch_id=j.batch_id AND d.besluit='afgekeurd'
+    WHERE NOT j.selected),
+  formation_history AS (
+    SELECT count(*) AS n,bool_or((h.from_status,h.to_status,h.changed_by,h.reason)
+        IS DISTINCT FROM ('planned'::text,'lot_formed'::text,f.formed_by,f.deviation_reason)) AS bad,
+      min(h.changed_at) AS changed_at
+    FROM work_request_status_history h WHERE h.work_request_id=w.id AND h.change_no=w.change_no),
+  classified AS (
+    SELECT CASE
+      WHEN modern THEN 'inconsistent'
+      WHEN e.completion_rows>1 OR e.completion_bad>0 OR e.rejections>1 OR fh.n>1 OR fh.bad
+        OR (e.rejections=1 AND (e.batch_not_rejected OR e.after_rejection)) THEN 'inconsistent'
+      WHEN e.rejections=1 AND e.completion_rows=1 AND fh.n=1 AND e.rejector_exists AND btrim(e.rejected_reason)<>''
+        AND e.holds>=1 AND NOT e.interrupted AND NOT e.tie AND isfinite(e.completed_at) AND isfinite(e.rejected_at)
+        AND isfinite(e.last_hold) AND isfinite(f.formed_at) AND isfinite(fh.changed_at)
+        AND e.completed_at<e.rejected_at AND e.last_hold<=e.rejected_at AND e.rejected_at<f.formed_at AND f.formed_at<=fh.changed_at
+        THEN 'recorded'
+      ELSE 'unavailable' END AS verdict
+    FROM excluded e CROSS JOIN formation_history fh)
+  SELECT bool_or(j.batch_id IS NULL),bool_or(j.status<>'completed' OR NOT j.chain_ok),bool_or(NOT j.selected),
+    (SELECT CASE WHEN bool_or(verdict='inconsistent') THEN 'inconsistent' WHEN bool_or(verdict='unavailable') THEN 'unavailable'
+       WHEN bool_or(verdict='recorded') THEN 'recorded' END FROM classified)
+   INTO unresolved,bad,residue,exclusion FROM jobset j;
+  IF unresolved THEN RETURN NULL; END IF;
+  IF bad THEN state:='inconsistent'; END IF;
+  IF residue THEN
    result:='proven_exclusions';
-   exclusion:=CASE WHEN modern THEN 'inconsistent' ELSE genealogy_exclusion(j,w,f) END;
    IF state='recorded' OR exclusion='inconsistent' THEN state:=exclusion; END IF;
   END IF;
- END LOOP;
- IF modern AND (EXISTS (SELECT unnest(snapshot_keys) EXCEPT SELECT unnest(job_keys))
-   OR EXISTS (SELECT unnest(job_keys) EXCEPT SELECT unnest(snapshot_keys))) THEN state:='inconsistent'; END IF;
+  IF modern AND (EXISTS (SELECT unnest(snapshot_keys) EXCEPT SELECT unnest(job_keys))
+    OR EXISTS (SELECT unnest(job_keys) EXCEPT SELECT unnest(snapshot_keys))) THEN state:='inconsistent'; END IF;
+ END IF;
 
- IF genealogy_scope(actor,target,candidates,extra_regs) IS NOT TRUE THEN RETURN NULL; END IF;
- FOR key_id IN SELECT DISTINCT unnest(requests) LOOP
-  SELECT po.product_id,wr.norm_recipe_release_id INTO STRICT context_id,selected_version FROM work_request wr
-    JOIN production_order po ON po.id=wr.production_order_id WHERE wr.id=key_id;
-  IF authorization_read_execution(actor,context_id) IS NOT TRUE THEN RETURN NULL; END IF;
-  releases:=array_append(releases,selected_version);
- END LOOP;
- FOR key_id IN SELECT DISTINCT unnest(releases) LOOP
-  SELECT mr.product_id,rr.recipe_version_id INTO STRICT context_id,selected_version FROM recipe_release rr
-    JOIN master_recipe mr ON mr.id=rr.master_recipe_id WHERE rr.id=key_id;
-  IF authorization_read_execution(actor,context_id) IS NOT TRUE THEN RETURN NULL; END IF;
-  versions:=array_append(versions,selected_version);
- END LOOP;
- FOR key_id IN SELECT DISTINCT unnest(versions) LOOP
-  SELECT mr.product_id INTO STRICT context_id FROM master_recipe_version mv JOIN master_recipe mr ON mr.id=mv.master_recipe_id WHERE mv.id=key_id;
-  IF authorization_read_execution(actor,context_id) IS NOT TRUE THEN RETURN NULL; END IF;
-  IF context_id IS DISTINCT FROM o.product_id THEN state:='inconsistent'; END IF;
- END LOOP;
+ -- B1-F03: resolve and authorize the complete typed candidate graph before any projection.
+ SELECT seeds||coalesce(jsonb_agg(jsonb_build_object('kind','batch','key',x)),'[]') INTO seeds FROM unnest(current_ids) x;
+ scope_state:=genealogy_candidate_scope(actor,seeds,CASE WHEN has_parent THEN o.product_id END);
+ IF scope_state='inconsistent' THEN state:='inconsistent';
+ ELSIF scope_state IS DISTINCT FROM 'authorized' THEN RETURN NULL; END IF;
+
  IF has_parent THEN
   IF w.lot_id=target AND w.status='lot_formed' THEN original:=genealogy_release(w.norm_recipe_release_id,o.product_id); END IF;
   selected_version:=coalesce(s.recipe_version_id,(original->>'recipe_version_id')::uuid);
+  -- B1-F01: the writer regime is proven independently. A norm with a lot formation, parameter or
+  -- material basis requires the durable activation on exactly the norm release; any modern residue
+  -- (activation, application, attempt) without a snapshot contradicts the legacy regime.
+  regime_required:=EXISTS (SELECT FROM recipe_lot_formation lf WHERE lf.recipe_version_id=selected_version)
+    OR EXISTS (SELECT FROM recipe_lot_parameter_scale sc WHERE sc.recipe_version_id=selected_version)
+    OR EXISTS (SELECT FROM recipe_lot_material_scale sc WHERE sc.recipe_version_id=selected_version);
+  SELECT count(*)=1 AND bool_and(act.original_release_id=w.norm_recipe_release_id AND act.selected_release_id=w.norm_recipe_release_id
+      AND (NOT modern OR (act.original_release_id,act.selected_release_id)=(s.original_release_id,s.selected_release_id)))
+   INTO activation_ok FROM work_request_lot_activation act WHERE act.work_request_id=w.id;
+  residue:=EXISTS (SELECT FROM work_request_lot_activation act WHERE act.work_request_id=w.id)
+    OR EXISTS (SELECT FROM lot_contract_application a WHERE a.lot_id=target)
+    OR EXISTS (SELECT FROM lot_contract_application a JOIN lot_contract_attempt t ON t.application_id=a.id WHERE a.lot_id=target);
   IF original IS NULL OR NOT EXISTS (SELECT FROM recipe_lot_rule rule WHERE rule.recipe_version_id=selected_version
       AND rule.nominal_batch_count=f.nominal_batch_count AND rule.deviation_approval_required=f.approval_required)
-    OR (NOT modern AND (EXISTS (SELECT FROM work_request_lot_activation act WHERE act.work_request_id=w.id)
-      OR EXISTS (SELECT FROM recipe_lot_formation lf WHERE lf.recipe_version_id=selected_version)
-      OR EXISTS (SELECT FROM recipe_lot_parameter_scale sc WHERE sc.recipe_version_id=selected_version)))
+    OR (modern AND (NOT regime_required OR activation_ok IS NOT TRUE))
+    OR (NOT modern AND (regime_required OR residue))
     THEN state:='inconsistent'; END IF;
   IF NOT modern THEN reconciliation:=state; END IF;
  END IF;
  route_state:=state;
  IF state='recorded' THEN
-  IF jsonb_array_length(f.lot_route)=0 THEN route_state:=CASE WHEN modern THEN 'inconsistent' ELSE 'unavailable' END; END IF;
-  IF EXISTS (SELECT FROM jsonb_array_elements(f.lot_route) x WHERE jsonb_typeof(x)<>'string' OR btrim(x#>>'{}')='') THEN route_state:='inconsistent'; END IF;
+  IF jsonb_typeof(f.lot_route) IS DISTINCT FROM 'array' THEN route_state:='inconsistent';
+  ELSIF jsonb_array_length(f.lot_route)=0 THEN route_state:=CASE WHEN modern THEN 'inconsistent' ELSE 'unavailable' END; END IF;
+  IF jsonb_typeof(f.lot_route)='array' AND EXISTS (SELECT FROM jsonb_array_elements(f.lot_route) x
+      WHERE jsonb_typeof(x)<>'string' OR btrim(x#>>'{}')='') THEN route_state:='inconsistent'; END IF;
   IF modern THEN
    contract:=genealogy_contract(s,w,f,o.product_id,original);
    IF contract IS NULL THEN route_state:='inconsistent'; END IF;
@@ -180,11 +232,17 @@ BEGIN
  SELECT jsonb_agg(jsonb_build_object('batch_id',id,'batch_number',batchnummer) ORDER BY batchnummer,id)
   INTO current_rows FROM batch WHERE id=ANY(current_ids);
  IF route_state='recorded' THEN
-  formation:=jsonb_build_object('lot_id',target,'work_request_id',w.id,'work_request_code',w.code,
+  SELECT jsonb_build_object('lot_id',target,'work_request_id',w.id,'work_request_code',w.code,
     'production_order_id',o.id,'production_order_code',o.code,'nominal_batch_count',f.nominal_batch_count,
     'actual_batch_count',f.actual_batch_count,'deviation_reason',genealogy_field(to_jsonb(f.deviation_reason),'not_applicable'),
-    'approval_required',f.approval_required,'approved_by',genealogy_actor(f.approved_by),'approval_at',genealogy_field(NULL),
-    'formed_by',genealogy_actor(f.formed_by),'formed_at',f.formed_at,'lot_route',f.lot_route);
+    'approval_required',f.approval_required,
+    'approved_by',jsonb_build_object('id',f.approved_by,'identifier',ga.gebruikersnaam,'label_kind',
+       CASE WHEN ga.gebruikersnaam IS NULL THEN 'unknown' ELSE 'current_identifier' END),
+    'approval_at',genealogy_field(NULL),
+    'formed_by',jsonb_build_object('id',f.formed_by,'identifier',gf.gebruikersnaam,'label_kind',
+       CASE WHEN gf.gebruikersnaam IS NULL THEN 'unknown' ELSE 'current_identifier' END),
+    'formed_at',f.formed_at,'lot_route',f.lot_route)
+   INTO formation FROM (SELECT) seed LEFT JOIN gebruiker ga ON ga.id=f.approved_by LEFT JOIN gebruiker gf ON gf.id=f.formed_by;
  END IF;
  RETURN jsonb_build_object('schema_version',1,'lot',jsonb_build_object('id',target,'number',p_number),'read_at',statement_timestamp(),
   'sections',jsonb_build_object('current_members',genealogy_section('recorded',current_rows),

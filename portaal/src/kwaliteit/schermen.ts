@@ -494,19 +494,20 @@ export async function lotpaspoort(nummer?: string) {
 function formationSection(number: string, active: () => boolean) {
   return genealogyPanel({
     number, active, token: () => sessie.token, scope: rechten,
-    fetch: () => haal(`/lots/${encodeURIComponent(number)}/genealogy`),
+    fetch: signal => stuur("GET", `/lots/${encodeURIComponent(number)}/genealogy`, undefined, undefined, signal),
     excel(data) {
       const selection: TypedSheet = { naam: "Selectie", typed: true, koppen: ["Kenmerk", "Waarde"], rijen: [
         ["Lot", data.lot.number], ["Lot-ID", data.lot.id], ["Schemaversie", data.schema_version],
         ["Gelezen op (UTC)", data.read_at], ["Filter", "Alle registraties van dit lot en zijn batches"],
       ] };
-      const sheets = tables(data).map(({ title, rows, headers, status }): TypedSheet => {
+      // B1-F06: exact ISO text stays next to a typed Excel date for every time field (also a standalone
+      // Besluitmoment); counts numeric, identifiers text. Types come from the source field, not the label.
+      const sheets = tables(data).map(({ title, rows, headers, status, kinds }): TypedSheet => {
         selection.rijen.push([title, status]);
-        const times = headers.filter(key => /^(Vormingsmoment|Gestart|Voltooid|Aangemaakt op|Ingetrokken op|Meetgrens|Vastgelegd op|Keuring · (Aangemaakt op|Besluitmoment))/.test(key) && rows.some(row => typeof row[key] === "string" &&
-          /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d/.test(String(row[key])) && Number.isFinite(Date.parse(String(row[key])))));
+        const times = headers.filter(key => kinds[key] === "time");
         return { naam: title, typed: true, koppen: ["Sectiestatus", ...headers, ...times.map(key => key + " (Excel UTC)")],
           rijen: rows.length ? rows.map(row => [status, ...headers.map(key => row[key] ?? null),
-            ...times.map(key => row[key] ? new Date(String(row[key])) : null)]) : [[status]] };
+            ...times.map(key => typeof row[key] === "string" && Number.isFinite(Date.parse(String(row[key]))) ? new Date(String(row[key])) : null)]) : [[status]] };
       });
       downloadXlsx(xlsxBladen([selection, ...sheets]), number + "-genealogie.xlsx");
     },

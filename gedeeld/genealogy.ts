@@ -29,6 +29,22 @@ function matches(rule: Shape, value: unknown): boolean {
     default: return false;
   }
 }
+/** B1-F05: invariants a JSON schema cannot express. Any violation fails closed like a shape error. */
+export function semanticallyValid(data: Projection): boolean {
+  const contract = data.sections.contract;
+  if (contract.status === "recorded") {
+    const value = contract.data as { original_release: unknown; selected_release: unknown };
+    if (canonical(value.original_release) !== canonical(value.selected_release)) return false;
+  }
+  const original = data.sections.original_norm_release;
+  if (contract.status === "recorded" && (original.status !== "recorded"
+    || canonical(original.data) !== canonical((contract.data as { original_release: unknown }).original_release))) return false;
+  const formation = data.sections.formation, frozen = data.sections.frozen_members;
+  if (formation.status === "recorded" && frozen.status === "recorded"
+    && (formation.data as { actual_batch_count: number }).actual_batch_count !== (frozen.data as unknown[]).length) return false;
+  if (formation.status === "recorded" && (formation.data as { lot_id: string }).lot_id !== data.lot.id) return false;
+  return true;
+}
 type Cell = string | number | null;
 type Row = Record<string, Cell>;
 type Section = { status: string; data: Record<string, unknown> | Record<string, unknown>[] | null };
@@ -64,12 +80,21 @@ const messages: Record<string, string> = {
   proven_exclusions: "Niet alle batchopdrachten zijn in dit lot opgenomen; de historische uitsluiting is onderbouwd.",
   complete: "De historische samenstelling is volledig.", current_identifier: "Huidige identificatie",
 };
-function flatten(source: Record<string, unknown>, row: Row = {}, prefix = ""): Row {
+// B1-F06: column type from the source field name, never from a display label.
+const TIME_FIELDS = new Set(["formed_at", "started_at", "completed_at", "created_at", "withdrawn_at", "decided_at",
+  "measurement_cutoff", "recorded_at"]);
+const COUNT_FIELDS = new Set(["nominal_batch_count", "actual_batch_count", "revision", "attempt_no", "formation_attempt_no"]);
+export type ColumnKind = "time" | "count" | "text";
+function flatten(source: Record<string, unknown>, row: Row = {}, prefix = "", kinds: Record<string, ColumnKind> = {}, parent = ""): Row {
   for (const [key, value] of Object.entries(source)) {
     const label = prefix + (names[key] ?? key.replaceAll("_", " "));
-    if (Array.isArray(value)) row[label] = value.join(" → ");
-    else if (value && typeof value === "object") flatten(value as Record<string, unknown>, row, label + " · ");
-    else row[label] = typeof value === "boolean" ? value ? "Ja" : "Nee" : value as Cell;
+    const field = key === "value" ? parent : key;
+    if (Array.isArray(value)) { row[label] = value.join(" → "); kinds[label] = "text"; }
+    else if (value && typeof value === "object") flatten(value as Record<string, unknown>, row, label + " · ", kinds, key);
+    else {
+      row[label] = typeof value === "boolean" ? value ? "Ja" : "Nee" : value as Cell;
+      kinds[label] = TIME_FIELDS.has(field) ? "time" : COUNT_FIELDS.has(field) && typeof value === "number" ? "count" : "text";
+    }
   }
   return row;
 }
@@ -77,9 +102,10 @@ export function tables(data: Projection) {
   return Object.entries(titles).map(([key, title]) => {
     const { status, data: content } = data.sections[key];
     const records = Array.isArray(content) ? content : content ? [content] : [];
-    const rows = records.map(record => flatten(record));
+    const kinds: Record<string, ColumnKind> = {};
+    const rows = records.map(record => flatten(record, {}, "", kinds));
     const headers = [...new Set(rows.flatMap(row => Object.keys(row)))];
-    return { key, title, status, rows, headers };
+    return { key, title, status, rows, headers, kinds };
   });
 }
 function render(data: Projection) {
@@ -112,7 +138,8 @@ function canonical(value: unknown): string {
 }
 export interface Selection {
   number: string; token: () => string | null; scope: () => unknown; active: () => boolean;
-  fetch: () => Promise<unknown>; excel?: (data: Projection) => void;
+  /** B1-F06: the request is really aborted when the selection becomes invalid; the generation stays decisive. */
+  fetch: (signal: AbortSignal) => Promise<unknown>; excel?: (data: Projection) => void;
 }
 export function genealogyPanel(selection: Selection) {
   const root = h("section", { class: "blok kwaliteit-kaart", "aria-live": "polite" });
@@ -142,9 +169,9 @@ export function genealogyPanel(selection: Selection) {
     const request = ++generation;
     root.replaceChildren(h("p", {}, "Lotgenealogie ophalen…"));
     try {
-      const result = await selection.fetch();
+      const result = await selection.fetch(controller.signal);
       if (request !== generation || !current()) return;
-      if (!matches(schema, result)) throw new Error("Ongeldige gegevens");
+      if (!matches(schema, result) || !semanticallyValid(result as Projection)) throw new Error("Ongeldige gegevens");
       const data = result as Projection;
       if (data.lot.number !== selection.number) throw new Error("Ander lot");
       const { read_at, ...semantic } = data;

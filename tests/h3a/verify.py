@@ -8,6 +8,7 @@ if not __debug__ or socket_dir.parent != Path("/tmp") or not socket_dir.name.sta
     raise RuntimeError("Run via tests/h3a/historical.sh on a private fixture cluster")
 
 import json
+import time
 import sys
 import psycopg
 
@@ -64,6 +65,11 @@ with psycopg.connect(dbname=sys.argv[1], options="-c search_path=fabriek") as db
             ("unknown identity", """UPDATE lot_control_recipe SET composition=jsonb_set(composition,
                 '{0,batchnummer}','"B-0000-0000"') WHERE EXISTS(SELECT FROM batch WHERE id=%s)""", None),
             ("excluded registration outside scope", """UPDATE stapregistratie SET product_id=NULL WHERE batch_id=%s""", None),
+            # B1-F01: modern residue contradicts a snapshotless legacy formation (not a fallback to 0185).
+            ("legacy with durable activation", """INSERT INTO work_request_lot_activation(work_request_id,original_release_id,
+                selected_release_id,activated_by) SELECT w.id,w.norm_recipe_release_id,w.norm_recipe_release_id,w.created_by
+                FROM work_request w JOIN lot_control_recipe f ON f.work_request_id=w.id
+                WHERE EXISTS(SELECT FROM batch WHERE id=%s)""", "inconsistent"),
         ]:
             db.execute("SAVEPOINT negative")
             db.execute("SET LOCAL session_replication_role=replica")
@@ -171,4 +177,58 @@ with psycopg.connect(dbname=sys.argv[1], options="-c search_path=fabriek -c stat
     assert len(large["sections"]["registrations"]["data"])>=480
     print("PASS H3-T03 h outer plan",plan["Plan"]["Node Type"],plan["Execution Time"],"ms",
           plan["Plan"]["Shared Hit Blocks"],"buffer hits")
+    db.rollback()
+
+# B1-F07: the number of internal (nested) statements must not grow with members, attempts or grants.
+# auto_explain logs every nested statement to this client only; nothing is exposed through the API.
+with psycopg.connect(dbname=sys.argv[1], options="-c search_path=fabriek -c statement_timeout=60000") as db:
+    db.execute("LOAD 'auto_explain'")
+    db.execute("SET LOCAL ROLE mes_app")
+    proof = scalar("SELECT session_proof FROM execution_session_login('f104.sup','fictief-f104',NULL)")
+    scalar("SELECT execution_bind_transaction(%s,%s)", (proof,actor))
+    db.execute("RESET ROLE")
+    sample = db.execute("""SELECT r.id FROM stapregistratie r JOIN batch b ON b.id=r.batch_id
+        JOIN lot_control_recipe f ON f.lot_id=b.lot_id LIMIT 1""").fetchone()[0]
+    counts = {}
+    base = scalar("SELECT count(*) FROM batch WHERE lot_id=(SELECT lot_id FROM lot_control_recipe)")
+    for size, attempts, grants in ((base,1,1),(max(base,4),3,2),(50,5,3)):
+        db.execute("SAVEPOINT cost")
+        db.execute("SET LOCAL session_replication_role=replica")
+        existing = scalar("SELECT count(*) FROM batch WHERE lot_id=(SELECT lot_id FROM lot_control_recipe)")
+        db.execute("""INSERT INTO batch(batchnummer,product_id,status,lot_id)
+            SELECT 'B-2097-'||lpad(n::text,4,'0'),%s,'in_lot',lot_id
+            FROM lot_control_recipe CROSS JOIN generate_series(1,%s) n""",(product,max(0,size-existing)))
+        db.execute("""INSERT INTO stapregistratie(processtap_id,batch_id,poging,pc_id,operator_id,product_id,status,afgerond_op)
+            SELECT sample.processtap_id,b.id,n,sample.pc_id,sample.operator_id,b.product_id,'afgerond',clock_timestamp()
+            FROM batch b CROSS JOIN generate_series(1,%s) n CROSS JOIN
+              (SELECT processtap_id,pc_id,operator_id FROM stapregistratie WHERE id=%s) sample
+            WHERE b.batchnummer LIKE 'B-2097-%%'""",(attempts,sample))
+        for n in range(1,grants):
+            # Extra fictive area-scoped grants; the existing unscoped grant stays decisive.
+            db.execute("""INSERT INTO authorization_grant(user_id,role_code,area_code)
+                SELECT user_id,role_code,'H3A-COST-'||%s FROM authorization_grant WHERE user_id=%s AND area_code IS NULL LIMIT 1""",(n,actor))
+        db.execute("SET LOCAL session_replication_role=origin")
+        db.execute("SET LOCAL auto_explain.log_min_duration=0")
+        db.execute("SET LOCAL auto_explain.log_nested_statements=on")
+        db.execute("SET LOCAL auto_explain.log_analyze=on")
+        db.execute("SET LOCAL auto_explain.log_buffers=on")
+        db.execute("SET LOCAL client_min_messages=log")
+        logged = []
+        db.add_notice_handler(lambda d: logged.append(d.message_primary or ""))
+        db.execute("SET LOCAL ROLE mes_app")
+        started = time.perf_counter()
+        data = scalar("SELECT lot_genealogy_read('L-2026-8101')")
+        elapsed = time.perf_counter() - started
+        db.execute("RESET ROLE")
+        db.execute("SET LOCAL client_min_messages=notice")
+        db._notice_handlers.clear()
+        members = len(data["sections"]["current_members"]["data"])
+        statements = sum(1 for m in logged if m.startswith("duration:"))
+        counts[size] = statements
+        print(f"PASS-INFO H3-T03 h members={members} attempts={attempts} grants={grants} "
+              f"nested_statements={statements} elapsed={elapsed*1000:.1f}ms")
+        assert members == size, (members, size)
+        db.execute("ROLLBACK TO cost")
+    assert len(set(counts.values())) == 1, counts
+    print("PASS H3-T03 h statement count independent of members/attempts/grants", counts)
     db.rollback()

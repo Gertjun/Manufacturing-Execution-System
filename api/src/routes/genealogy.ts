@@ -9,9 +9,10 @@ const time = T.String({ format: "date-time", pattern: "(Z|[+]00:00)$" });
 const count = T.Integer({ minimum: 1 });
 const text = T.String();
 const nullableId = T.Union([id, T.Null()]);
+// B1-F05: an actor ID whose account row no longer resolves stays recorded, but without a label.
 const actor = T.Union([
   object({ id, identifier: text, label_kind: T.Literal("current_identifier") }),
-  object({ id: T.Null(), identifier: T.Null(), label_kind: T.Literal("unknown") }),
+  object({ id: nullableId, identifier: T.Null(), label_kind: T.Literal("unknown") }),
 ]);
 const section = <S extends TSchema>(data: S) => T.Union([
   object({ status: T.Literal("recorded"), data }),
@@ -56,10 +57,8 @@ const contract = object({
   snapshot_lot_id: id, original_release: release, selected_release: release,
   formation_binding_id: id, formation_registration_id: id, formation_application_id: id,
   formation_attempt_no: T.Literal(1), measurement_cutoff: time, recorded_at: time,
-  transition: section(object({
-    id, original_release_id: id, selected_release_id: id, selected_review_round_id: id,
-    confirmed_by: actor, confirmed_at: time, reason: text,
-  })),
+  // D150/v0.6: a successor release is impossible; the transition section can only be not_applicable.
+  transition: object({ status: T.Literal("not_applicable"), data: T.Null() }),
 });
 
 export const Genealogy = object({

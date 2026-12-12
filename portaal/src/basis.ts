@@ -45,7 +45,7 @@ export class ApiFout extends Error {
   constructor(public status: number, bericht: string) { super(bericht); }
 }
 
-export async function stuur<T>(methode: string, pad: string, body?: unknown, token?: string): Promise<T> {
+export async function stuur<T>(methode: string, pad: string, body?: unknown, token?: string, signal?: AbortSignal): Promise<T> {
   const headers: Record<string, string> = {};
   if (body !== undefined) headers["content-type"] = "application/json";
   // Een eigen token: het tijdelijke na een inlog met een tijdelijk wachtwoord (#76), dat niet wordt bewaard.
@@ -53,7 +53,7 @@ export async function stuur<T>(methode: string, pad: string, body?: unknown, tok
   if (t) headers.authorization = `Bearer ${t}`;
   let r: Response;
   try {
-    r = await fetch(pad, { method: methode, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    r = await fetch(pad, { method: methode, headers, body: body === undefined ? undefined : JSON.stringify(body), signal });
   } catch {
     throw new ApiFout(0, "Geen verbinding met de server. Controleer het netwerk en probeer het opnieuw.");
   }

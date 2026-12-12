@@ -29376,11 +29376,9 @@
                                           ],
                                           "properties": {
                                             "id": {
-                                              "type": "object",
-                                              "nullable": true,
-                                              "enum": [
-                                                null
-                                              ]
+                                              "type": "string",
+                                              "format": "uuid",
+                                              "nullable": true
                                             },
                                             "identifier": {
                                               "type": "object",
@@ -29458,11 +29456,9 @@
                                           ],
                                           "properties": {
                                             "id": {
-                                              "type": "object",
-                                              "nullable": true,
-                                              "enum": [
-                                                null
-                                              ]
+                                              "type": "string",
+                                              "format": "uuid",
+                                              "nullable": true
                                             },
                                             "identifier": {
                                               "type": "object",
@@ -29785,161 +29781,27 @@
                                       "pattern": "(Z|[+]00:00)$"
                                     },
                                     "transition": {
-                                      "anyOf": [
-                                        {
-                                          "type": "object",
-                                          "required": [
-                                            "status",
-                                            "data"
-                                          ],
-                                          "properties": {
-                                            "status": {
-                                              "type": "string",
-                                              "enum": [
-                                                "recorded"
-                                              ]
-                                            },
-                                            "data": {
-                                              "type": "object",
-                                              "required": [
-                                                "id",
-                                                "original_release_id",
-                                                "selected_release_id",
-                                                "selected_review_round_id",
-                                                "confirmed_by",
-                                                "confirmed_at",
-                                                "reason"
-                                              ],
-                                              "properties": {
-                                                "id": {
-                                                  "type": "string",
-                                                  "format": "uuid"
-                                                },
-                                                "original_release_id": {
-                                                  "type": "string",
-                                                  "format": "uuid"
-                                                },
-                                                "selected_release_id": {
-                                                  "type": "string",
-                                                  "format": "uuid"
-                                                },
-                                                "selected_review_round_id": {
-                                                  "type": "string",
-                                                  "format": "uuid"
-                                                },
-                                                "confirmed_by": {
-                                                  "anyOf": [
-                                                    {
-                                                      "type": "object",
-                                                      "required": [
-                                                        "id",
-                                                        "identifier",
-                                                        "label_kind"
-                                                      ],
-                                                      "properties": {
-                                                        "id": {
-                                                          "type": "string",
-                                                          "format": "uuid"
-                                                        },
-                                                        "identifier": {
-                                                          "type": "string"
-                                                        },
-                                                        "label_kind": {
-                                                          "type": "string",
-                                                          "enum": [
-                                                            "current_identifier"
-                                                          ]
-                                                        }
-                                                      },
-                                                      "additionalProperties": false
-                                                    },
-                                                    {
-                                                      "type": "object",
-                                                      "required": [
-                                                        "id",
-                                                        "identifier",
-                                                        "label_kind"
-                                                      ],
-                                                      "properties": {
-                                                        "id": {
-                                                          "type": "object",
-                                                          "nullable": true,
-                                                          "enum": [
-                                                            null
-                                                          ]
-                                                        },
-                                                        "identifier": {
-                                                          "type": "object",
-                                                          "nullable": true,
-                                                          "enum": [
-                                                            null
-                                                          ]
-                                                        },
-                                                        "label_kind": {
-                                                          "type": "string",
-                                                          "enum": [
-                                                            "unknown"
-                                                          ]
-                                                        }
-                                                      },
-                                                      "additionalProperties": false
-                                                    }
-                                                  ]
-                                                },
-                                                "confirmed_at": {
-                                                  "type": "string",
-                                                  "format": "date-time",
-                                                  "pattern": "(Z|[+]00:00)$"
-                                                },
-                                                "reason": {
-                                                  "type": "string"
-                                                }
-                                              },
-                                              "additionalProperties": false
-                                            }
-                                          },
-                                          "additionalProperties": false
+                                      "type": "object",
+                                      "required": [
+                                        "status",
+                                        "data"
+                                      ],
+                                      "properties": {
+                                        "status": {
+                                          "type": "string",
+                                          "enum": [
+                                            "not_applicable"
+                                          ]
                                         },
-                                        {
+                                        "data": {
                                           "type": "object",
-                                          "required": [
-                                            "status",
-                                            "data"
-                                          ],
-                                          "properties": {
-                                            "status": {
-                                              "anyOf": [
-                                                {
-                                                  "type": "string",
-                                                  "enum": [
-                                                    "unavailable"
-                                                  ]
-                                                },
-                                                {
-                                                  "type": "string",
-                                                  "enum": [
-                                                    "inconsistent"
-                                                  ]
-                                                },
-                                                {
-                                                  "type": "string",
-                                                  "enum": [
-                                                    "not_applicable"
-                                                  ]
-                                                }
-                                              ]
-                                            },
-                                            "data": {
-                                              "type": "object",
-                                              "nullable": true,
-                                              "enum": [
-                                                null
-                                              ]
-                                            }
-                                          },
-                                          "additionalProperties": false
+                                          "nullable": true,
+                                          "enum": [
+                                            null
+                                          ]
                                         }
-                                      ]
+                                      },
+                                      "additionalProperties": false
                                     }
                                   },
                                   "additionalProperties": false
@@ -30526,11 +30388,9 @@
                                                         ],
                                                         "properties": {
                                                           "id": {
-                                                            "type": "object",
-                                                            "nullable": true,
-                                                            "enum": [
-                                                              null
-                                                            ]
+                                                            "type": "string",
+                                                            "format": "uuid",
+                                                            "nullable": true
                                                           },
                                                           "identifier": {
                                                             "type": "object",
@@ -30887,11 +30747,9 @@
                                             ],
                                             "properties": {
                                               "id": {
-                                                "type": "object",
-                                                "nullable": true,
-                                                "enum": [
-                                                  null
-                                                ]
+                                                "type": "string",
+                                                "format": "uuid",
+                                                "nullable": true
                                               },
                                               "identifier": {
                                                 "type": "object",
@@ -30951,11 +30809,9 @@
                                             ],
                                             "properties": {
                                               "id": {
-                                                "type": "object",
-                                                "nullable": true,
-                                                "enum": [
-                                                  null
-                                                ]
+                                                "type": "string",
+                                                "format": "uuid",
+                                                "nullable": true
                                               },
                                               "identifier": {
                                                 "type": "object",
@@ -31366,11 +31222,9 @@
                                             ],
                                             "properties": {
                                               "id": {
-                                                "type": "object",
-                                                "nullable": true,
-                                                "enum": [
-                                                  null
-                                                ]
+                                                "type": "string",
+                                                "format": "uuid",
+                                                "nullable": true
                                               },
                                               "identifier": {
                                                 "type": "object",

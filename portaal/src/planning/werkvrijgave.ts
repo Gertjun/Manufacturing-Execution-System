@@ -49,7 +49,7 @@ const waarde = (f: Field) => f.input.value.trim();
 
 let generatie = 0;
 const geselecteerd = new Set<string>();
-let selectieToken: string | null | undefined;
+let selectionToken: string | null | undefined;
 // W46-01-A: filters en opengeklapte orders blijven staan zolang het portaal open is (ook na Vernieuwen of een handeling).
 type StatusFilter = "open" | "draft" | "released" | "closed";
 const orderFilter = { status: "open" as StatusFilter, search: "" };
@@ -59,7 +59,7 @@ const STATUS_FILTERS: [StatusFilter, string][] = [["open", "Open (concept en vri
 export async function werkvrijgave() {
   const mijn = ++generatie, route = vastHouden(), token = sessie.token, hash = location.hash;
   const actueel = () => mijn === generatie && route() && token === sessie.token && hash === location.hash;
-  if (selectieToken !== token) { geselecteerd.clear(); selectieToken = token; }
+  if (selectionToken !== token) { geselecteerd.clear(); selectionToken = token; }
   if (!magWerkplanning()) return toon(h("p", { class: "leeg", role: "alert" }, "Geen actuele planningsbevoegdheid."));
   toon(h("div", { class: "kop" }, h("h1", {}, "Productieorders en werkuitgifte")), laden("Planning ophalen…"));
   try {
@@ -115,14 +115,14 @@ export async function werkvrijgave() {
       priority: Number(waarde(prio)), external_reference: waarde(extern) || null, description: "" }), "Productieorder aangemaakt");
 
     const vrijgeefbaar = new Set<string>();
-    let selectieRevisie = 0;
-    const wijzigSelectie = () => {
-      selectieRevisie++;
+    let selectionRevision = 0;
+    const changeSelection = () => {
+      selectionRevision++;
       controle.replaceChildren(h("p", { class: "sub" }, "Selectie gewijzigd. Controleer de gekozen batches opnieuw."));
     };
     const jobRij = (o: Order, w: Request, j: Job) => {
       const kies = h("input", { type: "checkbox", "aria-label": "Selecteer " + j.code, checked: geselecteerd.has(j.id),
-        onchange: (e: Event) => { (e.target as HTMLInputElement).checked ? geselecteerd.add(j.id) : geselecteerd.delete(j.id); wijzigSelectie(); } });
+        onchange: (e: Event) => { (e.target as HTMLInputElement).checked ? geselecteerd.add(j.id) : geselecteerd.delete(j.id); changeSelection(); } });
       if (j.status === "planned") vrijgeefbaar.add(j.id);
       const acties = h("div", { class: "knoppen" },
         h("a", { class: "knop", href: "#/planning/batch/" + j.id }, "Bezetting"),
@@ -216,13 +216,13 @@ export async function werkvrijgave() {
       h("p", { class: "sub" }, "Kies geplande batches, controleer en geef werk uit. Werkuitgifte is geen start en geen kwaliteitsvrijgave; het batchnummer ontstaat bij de eerste uitgifte."),
       h("button", { class: "knop knop-hoofd", onclick: async () => {
         const ids = [...geselecteerd].filter(id => vrijgeefbaar.has(id));
-        const revisie = selectieRevisie;
-        const controleActueel = () => actueel() && revisie === selectieRevisie;
+        const revisie = selectionRevision;
+        const checkIsCurrent = () => actueel() && revisie === selectionRevision;
         controle.replaceChildren(h("p", { class: "sub" }, "Selectie controleren…"));
         if (!ids.length) { melding("Kies eerst een of meer geplande batches", "info"); return; }
         try {
           const pv = await stuur<Preview>("POST", "/work-planning/release-preview", { job_order_ids: ids });
-          if (!controleActueel()) return;
+          if (!checkIsCurrent()) return;
           const ok = pv.items.filter(i => i.releasable && i.may_release !== false).map(i => i.job_order_id);
           // D155: de planner en de productieleiding controleren; vrijgeven doet de ploegleider.
           const ready = pv.items.filter(i => i.releasable && i.may_release === false).length;
@@ -238,7 +238,7 @@ export async function werkvrijgave() {
                 { naam: "spoed", label: "Spoeduitgifte", opties: [["nee", "Nee"], ["ja", "Ja — reden verplicht"]] },
                 { naam: "reden", label: "Reden (verplicht bij spoed)", type: "tekstvak", maxLengte: 500, optioneel: true },
                 { naam: "wachtwoord", label: "Je wachtwoord (bevestiging)", type: "password" }], "Werk uitgeven");
-              if (!r || !controleActueel()) return;
+              if (!r || !checkIsCurrent()) return;
               try {
                 const res = await stuur<{ status: string; items: { outcome: string; batchnummer?: string }[] }>("POST", "/work-planning/releases", {
                   request_id: crypto.randomUUID(), job_order_ids: ids, expected_released_ids: ok, rush: r.spoed === "ja",
@@ -247,7 +247,7 @@ export async function werkvrijgave() {
                 await herlaad("Uitgegeven: " + res.items.filter(i => i.outcome === "released").map(i => i.batchnummer).join(", "));
               } catch (e) { fout(e); }
             } }, `Bevestig uitgifte van ${ok.length} batch(es)`) : h("p", { class: "leeg" }, "Geen van de gekozen batches kan nu worden uitgegeven."));
-        } catch (e) { if (controleActueel()) { controle.replaceChildren(); fout(e); } }
+        } catch (e) { if (checkIsCurrent()) { controle.replaceChildren(); fout(e); } }
       } }, "Gekozen batches controleren"), controle);
 
     // W46-01-A: product kiezen (onthouden), status en zoeken. Filteren verbergt alleen cards;

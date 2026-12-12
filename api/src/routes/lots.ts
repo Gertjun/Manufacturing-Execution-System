@@ -318,6 +318,8 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
   // H3a: immutable formation evidence, not the current recipe or planning state.
   // The existing SECURITY DEFINER reader verifies the personal proof and all lot member scopes.
   app.get("/:lotnummer/formation-evidence", {
+    // B1-F05: historical evidence is never cached, also not by an older client.
+    onRequest: async (_req, reply) => { reply.header("Cache-Control", "no-store"); },
     preHandler: personalSession,
     schema: {
       tags: ["lots", "analyse"],

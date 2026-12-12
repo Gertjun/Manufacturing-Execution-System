@@ -93,11 +93,81 @@ assert book["Gekozen lotcontract"]["A2"].value=="unavailable"
   assert.equal(downloads,0);
   assert.equal(await section.count(),0);
   await page.unroute("**"+path);
+  // B1-F05: closed contract plus semantic invariants. Every forbidden payload fails closed: no DOM, no actions.
+  const failsClosed = async (label, change) => {
+    await page.route("**"+path,async route=>{
+      const data=await (await route.fetch()).json(); change(data); await route.fulfill({json:data});
+    });
+    await page.reload();
+    await page.getByText("Lotgenealogie kan niet worden opgehaald",{exact:true}).waitFor();
+    assert.equal(await section.count(),0,label);
+    assert.equal(await page.getByText("Genealogie afdrukken").count(),0,label);
+    await page.unroute("**"+path);
+  };
+  const contractWith = (data, transition, selected) => {
+    const release = data.sections.original_norm_release.data;
+    assert.ok(release, "fixture has a recorded norm release");
+    data.sections.contract = { status:"recorded", data:{ snapshot_lot_id:data.lot.id, original_release:release,
+      selected_release:selected ?? release, formation_binding_id:data.lot.id, formation_registration_id:data.lot.id,
+      formation_application_id:data.lot.id, formation_attempt_no:1, measurement_cutoff:data.read_at, recorded_at:data.read_at,
+      transition } };
+  };
+  await failsClosed("recorded transition", data=>contractWith(data,{status:"recorded",data:{id:data.lot.id}}));
+  await failsClosed("different selected release", data=>contractWith(data,{status:"not_applicable",data:null},
+    {...data.sections.original_norm_release.data, release_id:"00000000-0000-4000-8000-000000000001"}));
+  await failsClosed("extra field", data=>{ data.sections.formation.data.extra=1; });
+  await failsClosed("malformed identifier", data=>{ data.lot.id="geen-uuid"; });
+  await failsClosed("known actor without label", data=>{ data.sections.formation.data.formed_by.identifier=null; });
+  await failsClosed("malformed time", data=>{ data.sections.formation.data.formed_at="2026-13-40T00:00:00Z"; });
+  await failsClosed("count differs from frozen members", data=>{ data.sections.formation.data.actual_batch_count+=1; });
+  // A known actor ID whose account no longer resolves is valid: ID kept, no label.
+  await page.route("**"+path,async route=>{
+    const data=await (await route.fetch()).json();
+    data.sections.formation.data.formed_by={id:data.sections.formation.data.formed_by.id,identifier:null,label_kind:"unknown"};
+    await route.fulfill({json:data});
+  });
   await page.reload();
+  await section.waitFor();
+  await page.unroute("**"+path);
+  // B1-F06: a standalone batch decision time is typed in Excel; exact ISO text (microseconds) stays next to it.
+  await page.route("**"+path,async route=>{
+    const data=await (await route.fetch()).json();
+    const batch=data.sections.current_members.data[0].batch_id;
+    data.sections.batch_decisions={status:"recorded",data:[{decision_id:"00000000-0000-4000-8000-000000000002",batch_id:batch,
+      decision:"in_beoordeling",reason:"Fictieve F06-proef",decided_by:{id:null,identifier:null,label_kind:"unknown"},
+      decided_at:"2026-12-12T09:15:30.123456Z"}]};
+    await route.fulfill({json:data});
+  });
+  await page.reload();
+  await section.waitFor();
+  const [typed] = await Promise.all([page.waitForEvent("download"),section.getByText("Naar Excel").click()]);
+  execFileSync("python3",["-c",`
+import openpyxl,sys,datetime
+book=openpyxl.load_workbook(open(sys.argv[1],"rb"))
+headers,row=list(book["Batchbesluiten"].values)[:2]
+data=dict(zip(headers,row))
+assert data["Besluitmoment"]=="2026-12-12T09:15:30.123456Z", data
+assert isinstance(data["Besluitmoment (Excel UTC)"],datetime.datetime), data
+assert data["Sectiestatus"]=="recorded"
+`,await typed.path()]);
+  await page.unroute("**"+path);
+  // B1-F06: leaving the selection really aborts the pending request; the late answer is never shown.
+  const aborted=[];
+  page.on("requestfailed",request=>{ if(request.url().endsWith(path)) aborted.push(request.failure()?.errorText); });
+  await page.route("**"+path,async route=>{ await new Promise(resolve=>setTimeout(resolve,1500)); await route.continue().catch(()=>{}); });
+  await page.reload();
+  await page.getByText("Lotgenealogie ophalen…").waitFor();
+  await page.evaluate(()=>{ location.hash="#/kwaliteit/lotpaspoort"; });
+  await page.waitForFunction(()=>!document.querySelector(".formation-evidence"));
+  await new Promise(resolve=>setTimeout(resolve,2000));
+  assert.ok(aborted.length>=1, "pending genealogy request aborted");
+  assert.equal(await section.count(),0);
+  await page.unroute("**"+path);
+  await page.goto(url+"/portaal/#/kwaliteit/lotpaspoort/L-2026-8301");
   await section.waitFor();
   await page.evaluate(()=>window.dispatchEvent(new Event("offline")));
   assert.equal(await section.count(),0);
-  console.log("PASS H3-T03 g DOM, typed XLSX, beforeprint, reauthorization and changed selection");
+  console.log("PASS H3-T03 g DOM, typed XLSX, beforeprint, reauthorization, changed selection, B1-F05 fail-closed contract, B1-F06 typed decision time and real abort");
 } finally {
   await browser?.close();
   await stopTestApi(api);

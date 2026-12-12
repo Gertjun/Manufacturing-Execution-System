@@ -4645,6 +4645,9 @@ describe("#148 ketenregressie MBR → productie-uitvoering (A02)", () => {
     const response = await app.inject({ method: "GET", url: path, headers: { authorization: `Bearer ${qualityToken}` } });
     assert.equal(response.statusCode, 200, response.body);
     assert.equal(response.headers["cache-control"], "no-store");
+    const formationResponse = await app.inject({ method: "GET", url: formationPath, headers: { authorization: `Bearer ${qualityToken}` } });
+    assert.equal(formationResponse.statusCode, 200, formationResponse.body);
+    assert.equal(formationResponse.headers["cache-control"], "no-store", "B1-F05 old historical GET is not cacheable either");
     const { sections } = response.json();
     // This non-activated work request has exact composition keys but no contract snapshot.
     assert.deepEqual(sections.contract, { status: "unavailable", data: null });
