@@ -311,10 +311,37 @@ start
 grep -q "draait nog van de vorige keer" /tmp/laptoptest.log || fout "database van harde stop niet hergebruikt"
 stopApp
 
+# Bevinding 110: afbreken verandert niets en legt niets vast.
+VOOR_AFBREKEN=$(ls -d data/pgdata_voor_herstel_* 2>/dev/null | wc -l)
+printf '\n' | node opstarten.mjs --herstel --geen-browser > /tmp/laptoptest.log 2>&1 || true
+grep -q "Afgebroken; er is niets veranderd." /tmp/laptoptest.log || fout "afbreken herstel"
+[ "$(ls -d data/pgdata_voor_herstel_* 2>/dev/null | wc -l)" = "$VOOR_AFBREKEN" ] || fout "afbreken heeft de database verplaatst"
+pgDraait && fout "database gestart na afbreken"
+KEUZE=$(ls data/backups | sort -r | head -1)
 printf '1\n' | node opstarten.mjs --herstel --geen-browser > /tmp/laptoptest.log 2>&1 &
 for i in $(seq 1 90); do curl -sf localhost:3000/gezondheid >/dev/null && break; sleep 1; done
 curl -sf localhost:3000/gezondheid >/dev/null || fout "beveiligde back-up start niet"
 grep -q "Back-up teruggezet" /tmp/laptoptest.log || fout "terugzetten"
+grep -q "^Back-up teruggezet en gecontroleerd: $KEUZE (schemaversie [0-9]*). Vastgelegd in het onderhoudslogboek als handmatig herstel; dit is geen hersteltest.$" /tmp/laptoptest.log || fout "herstel niet bevestigd na registratie"
+[ "$(grep -n "Back-up gekopieerd. De database wordt nu gestart" /tmp/laptoptest.log | cut -d: -f1)" -lt "$(grep -n "^Back-up teruggezet en gecontroleerd" /tmp/laptoptest.log | cut -d: -f1)" ] || fout "succes gemeld vóór controle"
+KEUZE="$KEUZE" node --input-type=commonjs <<'JS' || fout "herstelregistratie in onderhoudslogboek"
+const fs = require("node:fs");
+const { Client } = require("./server/node_modules/pg");
+const assert = require("node:assert/strict");
+const i = JSON.parse(fs.readFileSync("instellingen.json", "utf8"));
+(async () => {
+  const c = new Client(i.db);
+  await c.connect();
+  try {
+    const { rows: [r] } = await c.query("SELECT soort, gelukt, bestand, melding FROM fabriek.onderhoud_log WHERE soort='herstel' ORDER BY id DESC LIMIT 1");
+    assert.equal(r.gelukt, true);
+    assert.equal(r.bestand, process.env.KEUZE);
+    assert.match(r.melding, /^Handmatig teruggezet op deze laptop .*geen hersteltest/);
+    const { rows: [t] } = await c.query("SELECT count(*)::int AS n FROM fabriek.onderhoud_log WHERE soort='hersteltest'");
+    assert.equal(t.n, 0, "handmatig herstel is geen hersteltest");
+  } finally { await c.end(); }
+})().catch(e => { console.error(e.message); process.exit(1); });
+JS
 stopApp
 wacht() { for i in $(seq 1 90); do curl -sf localhost:3000/gezondheid >/dev/null && return 0; sleep 1; done; fout "applicatie start niet"; }
 login() { curl -s -o /dev/null -w "%{http_code}" -X POST localhost:3000/auth/login -H 'content-type: application/json' -d "{\"gebruikersnaam\":\"$1\",\"wachtwoord\":\"$2\"}"; }

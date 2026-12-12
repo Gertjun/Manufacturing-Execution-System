@@ -232,6 +232,8 @@ function beveiligCluster() {
   writeFileSync(HBA, veiligeHba);
 }
 let backupVoorLog = null;
+/** Bevinding 110: handmatig herstel (BACKUP TERUGZETTEN.bat). Pas vastleggen en bevestigen na start, controle en registratie. */
+let restoreForLog = null;
 if (ingebouwd) {
   mkdirSync(DATA, { recursive: true });
   if (inst.beheerDb.user !== "postgres" || inst.db.user !== "mes_app" ||
@@ -262,7 +264,7 @@ if (ingebouwd) {
     writeFileSync(HBA, veiligeHba);
     startPostgres(inst.db.port);
   } else {
-    if (args.has("--herstel")) await herstel();
+    if (args.has("--herstel")) restoreForLog = await herstel();
     console.log("Back-up maken …");
     backupVoorLog = maakBackup();
     beveiligCluster();
@@ -286,11 +288,15 @@ async function herstel() {
   rl.close();
   const keuze = Number((value ?? "").trim());
   if (!keuze || !lijst[keuze - 1]) stop("Afgebroken; er is niets veranderd.");
+  const startedAt = new Date();
   const bewaar = join(DATA, `pgdata_voor_herstel_${tijdstempel()}`);
   renameSync(PGDATA, bewaar);
   cpSync(join(BACKUPS, lijst[keuze - 1]), PGDATA, { recursive: true });
   if (process.platform !== "win32") chmodSync(PGDATA, 0o700); // PostgreSQL eist een afgeschermde map
-  console.log(`Back-up teruggezet. De database van daarvoor staat nog in data\\${bewaar.split(/[\\/]/).pop()}.`);
+  const preservedDir = bewaar.split(/[\\/]/).pop();
+  // Bevinding 110: nog geen succesmelding; die volgt pas na starten, controleren en vastleggen.
+  console.log(`Back-up gekopieerd. De database wordt nu gestart en gecontroleerd. De database van daarvoor staat in ${join("data", preservedDir)}.`);
+  return { source: lijst[keuze - 1], startedAt, preservedDir };
 }
 
 // ---------- 4. Verbinden ----------
@@ -459,6 +465,25 @@ if (ingebouwd) {
   await c.query("SELECT fabriek.ruim_inlogpogingen_op()").catch(() => {});
   await c.query("SELECT fabriek.ruim_weigeringen_op()").catch(() => {});
   await c.end();
+}
+
+// Bevinding 110: handmatig herstel vastleggen in de teruggezette database, als soort "herstel" (geen hersteltest).
+// Dit gebeurt pas nadat de kopie is beveiligd, gestart, bijgewerkt en verbonden; mislukt een van die stappen,
+// dan is het script al gestopt en ontstaat er geen succesregel. Geen persoon als uitvoerder: die is hier niet bekend.
+if (restoreForLog) {
+  const c = await verbind(inst.db.database);
+  try {
+    const { rows: [check] } = await c.query("SELECT (SELECT max(nummer) FROM fabriek.schema_versie)::int AS schema_number, (SELECT count(*) FROM fabriek.processtap)::int AS steps");
+    if (!check?.schema_number) throw new Error("de teruggezette database heeft geen schemaversie");
+    await c.query(
+      "INSERT INTO fabriek.onderhoud_log (soort, gestart_op, gelukt, bestand, versie, melding) VALUES ('herstel', $1, true, $2, $3, $4)",
+      [restoreForLog.startedAt, restoreForLog.source, VERSIE || null,
+        `Handmatig teruggezet op deze laptop (BACKUP TERUGZETTEN), geen hersteltest. Gestart en gecontroleerd op schemaversie ${check.schema_number}; database van daarvoor bewaard in ${join("data", restoreForLog.preservedDir)}.`],
+    );
+    console.log(`Back-up teruggezet en gecontroleerd: ${restoreForLog.source} (schemaversie ${check.schema_number}). Vastgelegd in het onderhoudslogboek als handmatig herstel; dit is geen hersteltest.`);
+  } catch (e) {
+    console.log(`Let op: de back-up ${restoreForLog.source} is teruggezet en de applicatie start, maar het herstel is niet vastgelegd in het onderhoudslogboek (${e.message}). De database van daarvoor staat in ${join("data", restoreForLog.preservedDir)}.`);
+  } finally { await c.end(); }
 }
 
 // Back-up van deze start vastleggen, zodat Beheer → Server hem toont.
