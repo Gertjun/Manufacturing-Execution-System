@@ -7,6 +7,8 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- Herstel H4/H5 (#160, 37/108/109/110/111/113, tijdelijke taakbranch): duur overal in d/u/min zonder weggevallen minuten, sorteren op de echte minuten; back-up bij start meldt naam, plek en grootte en apart of het vastleggen lukte; Beheer → Server claimt op een laptop geen geteste herstelbaarheid; handmatig terugzetten staat in het onderhoudslogboek als herstel; onderhoudslogboek met vaste kop en leesbare datum en tekst. Geen rekenregels, rechten of migraties gewijzigd.
+
 - H3a (#160, 82/98/101) in ontwikkeling. Het lotpaspoort en de invoer onderscheiden actuele batches van de samenstelling bij vorming. Voor Excel en afdruk wordt het lot opnieuw opgehaald. De controle op een andere lotvrijgave wacht op correctie van het testontwerp.
 
 - Herstel H4 (#160, 89/90/91/94/100/126): kwaliteitswerkstatus en rolhint, bestaande beslistijd, tabelacties gekoppeld aan actuele tabel en uniforme actie bij overname. Geen gewijzigde keuring of rechten.
