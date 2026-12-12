@@ -343,6 +343,36 @@ const i = JSON.parse(fs.readFileSync("instellingen.json", "utf8"));
 })().catch(e => { console.error(e.message); process.exit(1); });
 JS
 stopApp
+
+# Bevinding 110: veilig terugzetten. Fictieve kapotte back-ups krijgen een naam die als nieuwste bovenaan staat.
+herstelAantal() { ls -d data/pgdata_voor_herstel_* 2>/dev/null | wc -l; }
+# a) Onvolledige back-up: kopie wordt geweigerd vóór het wisselen; er verandert niets.
+mkdir -p data/backups/backup_2099-01-01_000000_vtest && echo fictief > data/backups/backup_2099-01-01_000000_vtest/LEESMIJ
+VOOR_A=$(herstelAantal)
+printf '1\n' | node opstarten.mjs --herstel --geen-browser > /tmp/laptoptest.log 2>&1 && fout "onvolledige back-up niet geweigerd"
+grep -q "Terugzetten mislukt: de back-up bevat geen volledige database" /tmp/laptoptest.log || fout "geen duidelijke melding bij onvolledige back-up"
+grep -q "Er is niets veranderd" /tmp/laptoptest.log || fout "geen bevestiging dat er niets veranderde"
+[ "$(herstelAantal)" = "$VOOR_A" ] || fout "huidige database verplaatst bij onvolledige back-up"
+[ -z "$(ls -A data | grep '^\.restore_incomplete_')" ] || fout "tijdelijke herstelkopie achtergebleven"
+pgDraait && fout "database draait na geweigerd terugzetten"
+rm -rf data/backups/backup_2099-01-01_000000_vtest
+# b) Back-up die niet start: na het wisselen faalt de start; de oude database komt automatisch terug.
+echo fictief > data/pgdata/mes_test_marker
+AANTAL_BACKUPS=$(ls data/backups | wc -l)
+cp -r "data/backups/$(ls data/backups | sort -r | head -1)" data/backups/backup_2099-01-01_000000_vtest
+rm -f data/backups/backup_2099-01-01_000000_vtest/global/pg_control data/backups/backup_2099-01-01_000000_vtest/mes_test_marker
+printf '1\n' | node opstarten.mjs --herstel --geen-browser > /tmp/laptoptest.log 2>&1 && fout "kapotte back-up toch gestart"
+grep -q "Back-up gekopieerd" /tmp/laptoptest.log || fout "kapotte back-up niet tot het wisselen gekomen"
+grep -q "automatisch teruggezet; er is niets verwijderd" /tmp/laptoptest.log || fout "geen automatisch terugzetten na mislukte start"
+! grep -q "Back-up teruggezet en gecontroleerd" /tmp/laptoptest.log || fout "succes gemeld bij mislukte start"
+[ -f data/pgdata/mes_test_marker ] || fout "oorspronkelijke database niet terug na mislukte start"
+[ "$(ls -d data/pgdata_mislukt_herstel_* 2>/dev/null | wc -l)" = "1" ] || fout "mislukte poging niet apart bewaard"
+[ "$(ls data/backups | wc -l)" = "$((AANTAL_BACKUPS + 1))" ] || fout "start-back-up van ongecontroleerde database of back-up weggeroteerd"
+pgDraait && fout "database draait na mislukt terugzetten"
+rm -rf data/backups/backup_2099-01-01_000000_vtest data/pgdata/mes_test_marker data/pgdata_mislukt_herstel_*
+start
+[ "$(batchBewijs)" = "$VOOR" ] || fout "batchhistorie gewijzigd na automatisch terugzetten"
+stopApp
 wacht() { for i in $(seq 1 90); do curl -sf localhost:3000/gezondheid >/dev/null && return 0; sleep 1; done; fout "applicatie start niet"; }
 login() { curl -s -o /dev/null -w "%{http_code}" -X POST localhost:3000/auth/login -H 'content-type: application/json' -d "{\"gebruikersnaam\":\"$1\",\"wachtwoord\":\"$2\"}"; }
 
