@@ -34176,7 +34176,8 @@
                     "laatsteHersteltest",
                     "recent",
                     "waarschuwingen",
-                    "testaccounts"
+                    "testaccounts",
+                    "maintenance_regime"
                   ],
                   "properties": {
                     "versie": {
@@ -34406,6 +34407,23 @@
                         "type": "string"
                       },
                       "description": "Actieve testaccounts met wachtwoord demo (sinds 0.22.1); hoort leeg te zijn in een echte installatie"
+                    },
+                    "maintenance_regime": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "laptop"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "server"
+                          ]
+                        }
+                      ],
+                      "description": "Werkelijk ingestelde onderhoudsvorm (bevinding 109). laptop: back-up bij elke start, geen automatische hersteltest. server: back-ups en maandelijkse hersteltest volgens het IT-schema. Oudere clients negeren dit veld."
                     }
                   }
                 }

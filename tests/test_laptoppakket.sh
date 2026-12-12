@@ -290,12 +290,22 @@ stopApp
 # Begin de bestaande back-uprotatieproef met een lege lijst van uitsluitend
 # fictieve testback-ups; de actuele database blijft behouden.
 rm -rf data/backups
+# Bevinding 108: rest van een afgebroken kopie telt nooit als back-up en wordt opgeruimd.
+mkdir -p data/backups/.incomplete_backup_fictief && echo fictief > data/backups/.incomplete_backup_fictief/PG_VERSION
 
 start
 grep -q "Back-up maken" /tmp/laptoptest.log || fout "geen back-up bij tweede start"
 [ "$(ls data/backups | wc -l)" = "1" ] || fout "back-upmap klopt niet"
+[ ! -e data/backups/.incomplete_backup_fictief ] || fout "onvolledige kopie niet opgeruimd"
+[ "$(ls -A data/backups | wc -l)" = "1" ] || fout "tijdelijke kopie achtergebleven"
+NIEUW=$(ls data/backups)
+grep -Eq "^Back-up gemaakt: data/backups/$NIEUW \([0-9]+,[0-9] (kB|MB|GB)\)\.$" /tmp/laptoptest.log || fout "geen bevestiging met naam, locatie en grootte"
+grep -q "^Back-up vastgelegd in het onderhoudslogboek" /tmp/laptoptest.log || fout "geen afzonderlijke registratiebevestiging"
 TOK=$(curl -fsS -X POST localhost:3000/auth/login -H 'content-type: application/json' -d '{"gebruikersnaam":"mes.system","wachtwoord":"demo"}' | node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>{const t=JSON.parse(s).token;if(!t)process.exit(1);console.log(t)})') || fout "technische MES-testlogin mislukt"
-curl -fsS localhost:3000/beheer/server -H "authorization: Bearer $TOK" | grep -q '"waarschuwingen":\[\]' || fout "waarschuwingen na back-up"
+SERVER=$(curl -fsS localhost:3000/beheer/server -H "authorization: Bearer $TOK")
+echo "$SERVER" | grep -q '"waarschuwingen":\[\]' || fout "waarschuwingen na back-up"
+echo "$SERVER" | grep -q '"maintenance_regime":"laptop"' || fout "onderhoudsvorm laptop niet gemeld (bevinding 109)"
+echo "$SERVER" | grep -q '"laatsteHersteltest":null' || fout "laptop zonder hersteltest toont toch een hersteltest"
 pkill -9 -f "node opstarten.mjs"; sleep 1
 start
 grep -q "draait nog van de vorige keer" /tmp/laptoptest.log || fout "database van harde stop niet hergebruikt"

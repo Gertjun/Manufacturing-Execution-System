@@ -1023,6 +1023,23 @@ describe("server en onderhoud", () => {
     assert.equal(r.body.schema.nummer, readdirSync(new URL("../../db/migraties/", import.meta.url)).filter((f) => f.endsWith(".sql")).length);
     assert.equal(r.body.laatsteBackup, null);
     assert.ok(r.body.waarschuwingen.some((w: any) => w.niveau === "fout" && /nooit een back-up/.test(w.tekst)));
+    // Bevinding 109: de server meldt zijn werkelijke onderhoudsvorm en waarschuwt dat een hersteltest ontbreekt.
+    assert.equal(r.body.maintenance_regime, "server");
+    assert.ok(r.body.waarschuwingen.some((w: any) => /nog geen hersteltest/.test(w.tekst)));
+  });
+  test("laptop: onderhoudsvorm laptop, geen hersteltestwaarschuwing en geen verzonnen hersteltest (bevinding 109)", async () => {
+    const previous = process.env.BATCHGUI_OMGEVING;
+    process.env.BATCHGUI_OMGEVING = "laptop";
+    try {
+      const r = await verzoek("GET", "/beheer/server", await login("beheerder1"));
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+      assert.equal(r.body.maintenance_regime, "laptop");
+      assert.equal(r.body.laatsteHersteltest, null);
+      assert.ok(!r.body.waarschuwingen.some((w: any) => /hersteltest/.test(w.tekst)), JSON.stringify(r.body.waarschuwingen));
+      assert.ok(r.body.waarschuwingen.some((w: any) => w.niveau === "let_op" && /nog geen back-up/.test(w.tekst)));
+    } finally {
+      if (previous === undefined) delete process.env.BATCHGUI_OMGEVING; else process.env.BATCHGUI_OMGEVING = previous;
+    }
   });
   test("recente back-up en hersteltest: geen waarschuwingen", async () => {
     await beheerDb.query(`INSERT INTO fabriek.onderhoud_log (soort, gestart_op, klaar_op, gelukt, bestand, grootte_bytes, melding) VALUES

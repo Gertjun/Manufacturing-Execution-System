@@ -929,3 +929,13 @@ a.merk:hover { text-decoration: underline; }
 .regelkaart .rk-assessment-tolerance { stroke: var(--tol); stroke-dasharray: 3 2; }
 .rk-leg-assessment-limit, .rk-leg-assessment-tolerance { display: inline-block; width: 12px; height: 12px; margin-right: var(--space-1); vertical-align: middle; border: 2px solid var(--grens); }
 .rk-leg-assessment-tolerance { border-color: var(--tol); border-style: dashed; }
+
+/* Bevinding 109/111: Beheer → Server. Neutrale stand zonder groene herstelclaim; onderhoudslogboek met vaste kop
+   in een eigen scrollvak op brede schermen. Telefoon houdt de kaartjes, afdrukken toont het hele logboek. */
+.maintenance-date { white-space: nowrap; }
+.maintenance-file { overflow-wrap: anywhere; }
+.maintenance-note { display: inline-block; min-width: 16ch; max-width: 48ch; white-space: normal; overflow-wrap: anywhere; }
+@media screen and (min-width: 600px) {
+  .maintenance-log .tabel-kader { max-height: 28rem; overflow: auto; }
+  .maintenance-log .tabel thead th { position: sticky; top: 0; z-index: 1; }
+}

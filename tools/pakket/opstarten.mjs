@@ -73,15 +73,45 @@ function tijdstempel(d = new Date()) {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
 }
 
-/** Back-up = kopie van de databasemap terwijl PostgreSQL uit staat. Bewaart de laatste 5. */
+/** Leesbare grootte voor de console: "12,3 MB". */
+function formatBytes(bytes) {
+  const units = [["GB", 1024 ** 3], ["MB", 1024 ** 2], ["kB", 1024]];
+  for (const [unit, size] of units) if (bytes >= size) return `${(bytes / size).toFixed(1).replace(".", ",")} ${unit}`;
+  return `${bytes} bytes`;
+}
+const backupDisplayPath = (name) => join("data", "backups", name);
+
+/** Back-up = kopie van de databasemap terwijl PostgreSQL uit staat. Bewaart de laatste 5.
+ *  Bevinding 108: eerst naar een tijdelijke map kopiëren en pas na een volledige kopie de echte naam geven,
+ *  zodat een onvolledige kopie nooit als back-up telt en oudere goede back-ups pas daarna worden opgeruimd. */
 function maakBackup() {
   mkdirSync(BACKUPS, { recursive: true });
-  const naam = `backup_${tijdstempel()}${VERSIE ? `_v${VERSIE}` : ""}${demoHerstel ? "_w46_"+randomBytes(8).toString("hex") : ""}`;
+  // Resten van een eerder afgebroken kopie zijn nooit een bruikbare back-up.
+  for (const leftover of readdirSync(BACKUPS).filter((f) => f.startsWith(".incomplete_"))) rmSync(join(BACKUPS, leftover), { recursive: true, force: true });
+  const backupName = () => `backup_${tijdstempel()}${VERSIE ? `_v${VERSIE}` : ""}${demoHerstel ? "_w46_"+randomBytes(8).toString("hex") : ""}`;
+  let naam = backupName();
+  // Nooit een bestaande back-up aanvullen of overschrijven: bij dezelfde naam (zelfde seconde) even wachten.
+  for (let attempt = 0; existsSync(join(BACKUPS, naam)); attempt++) {
+    if (attempt > 3) stop(`De back-up is niet gemaakt: ${backupDisplayPath(naam)} bestaat al. Er is niets verwijderd of overschreven.`);
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1100);
+    naam = backupName();
+  }
   const start = new Date();
-  cpSync(PGDATA, join(BACKUPS, naam), { recursive: true, filter: (bron) => !/postmaster\.(pid|opts)$/.test(bron) });
+  const incomplete = join(BACKUPS, `.incomplete_${naam}`);
+  let grootte;
+  try {
+    cpSync(PGDATA, incomplete, { recursive: true, errorOnExist: true, force: false, filter: (bron) => !/postmaster\.(pid|opts)$/.test(bron) });
+    grootte = grootteMap(incomplete);
+    renameSync(incomplete, join(BACKUPS, naam));
+  } catch (e) {
+    rmSync(incomplete, { recursive: true, force: true });
+    stop(`De back-up is mislukt: ${e.message}\nEr is geen nieuwe back-up gemaakt en er zijn geen oudere back-ups verwijderd.\nControleer de vrije schijfruimte en de map data\\backups, en start daarna opnieuw.`);
+  }
   const lijst = readdirSync(BACKUPS).filter((f) => f.startsWith("backup_")).sort().reverse();
   for (const oud of lijst.slice(BEWAAR_BACKUPS)) rmSync(join(BACKUPS, oud), { recursive: true, force: true });
-  return { naam, start, grootte: grootteMap(join(BACKUPS, naam)) };
+  // Alleen bevestigen wat zeker is: de kopie is volledig gemaakt. Of hij terug te zetten is, toont pas een hersteltest.
+  console.log(`Back-up gemaakt: ${backupDisplayPath(naam)} (${formatBytes(grootte)}).`);
+  return { naam, start, grootte };
 }
 
 function startPostgres(poort) {
@@ -439,7 +469,9 @@ if (backupVoorLog) {
       "INSERT INTO fabriek.onderhoud_log (soort, gestart_op, gelukt, bestand, grootte_bytes, versie, melding) VALUES ('backup', $1, true, $2, $3, $4, 'Kopie van de database bij het starten (laptop)')",
       [backupVoorLog.start, backupVoorLog.naam, backupVoorLog.grootte, VERSIE || null],
     )
-    .catch(() => {});
+    // Bevinding 108: vastleggen afzonderlijk bevestigen; een fout niet verzwijgen, de back-up zelf blijft staan.
+    .then(() => console.log("Back-up vastgelegd in het onderhoudslogboek (Beheer → Server)."))
+    .catch((e) => console.log(`Let op: de back-up staat in ${backupDisplayPath(backupVoorLog.naam)}, maar kon niet in het onderhoudslogboek worden vastgelegd (${e.message}). Beheer → Server toont hem daarom niet.`));
   await c.end();
 }
 
