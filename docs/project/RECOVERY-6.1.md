@@ -437,3 +437,26 @@ f: uitgesloten/extra E-kandidaat en eigen historische registratieproduct of rele
 #### G-H3a-R3 – uitsluitend resterende legacy-uitzondering
 
 Herbeoordeel alleen GH3A-R2-01 (G3A-01 legacy), v0.3/v0.4/v0.5 en review #7646979409. Behoud moderne R1-01, R1-02 en overige vijf PASS tenzij aantoonbare regressie. Controleer 0185 historische writerselectie, exact onafhankelijke W/C/afkeur-/statushistoriebewijs en tijdvolgorde zonder commitmoment te verzinnen, unknown versus inconsistent, kandidaat-unie, doorwerking op legacy GET/nieuwe response/DOM/Excel/print en H3-T03 a/c/f/g. Geef integraal GO/NO-GO uitsluitend voor begrensde leesimplementatie op exacte HEAD/tree, controleer CI, scheid ontwerpfout van bewijs na bouw en registreer in PR #35. Geen implementatie, branchwijziging, CI-dispatch, migratie, merge, release of publicatie tijdens review.
+
+### H3a bouwstand 0263
+
+12 december 2026 · #160 · 82/98/101 · [D159 tussenrapport](https://github.com/Gertjun/Manufacturing-Execution-System/pull/35#issuecomment-7647757003). Concept op de taakbranch, geen formele acceptatie. De ontwerpteksten en oorspronkelijke proeven hierboven blijven als bron behouden.
+
+**Blokkade H3-T03 b.** De positieve overgang uit F01 en F04 vereist een andere geselecteerde vrijgave, een overgangs-ID en een bijbehorende bewijsrij. [D150](../../DECISIONS.md) verwijderde deze mogelijkheid. [0250](../../db/migraties/0250_remove_lot_transition.sql) weigert een upgrade bij overgangsbewijs, verwijdert de tabel en beide kolommen en legt gelijke vrijgaven op bij activering en snapshot. De eerste lezer met de ontworpen tabelverwijzing kon op geen van beide upgrades worden geïnstalleerd. De twee CHECK-constraints en afwezigheid van de tabel zijn op PostgreSQL gecontroleerd. De conceptlezer geeft alleen bij bewezen gelijke vrijgaven een contract met transition not_applicable. Hij reconstrueert geen overgang. Een geldige snapshotloze writer kan sinds de uitbreiding van de samenstelling ook exacte revisie- en vrijgave-ID’s bevatten. Deze ID’s bewijzen op zichzelf geen contract.
+
+**Te besluiten en opnieuw te beoordelen.** Behoud D150. Vervang na expliciete goedkeuring het positieve overgangsgeval door bewijs van de gelijke normvrijgave, de 0250-upgradeweigering en negatieve proeven voor afwijkende vrijgaven. Laat ook het contract voor een ontbrekende snapshot bij een geactiveerd work request, alle afwijkende linkuiteinden en de afhankelijke sectiestatussen onafhankelijk toetsen. Deze aanbeveling wijzigt de acceptatiepoort niet.
+
+| H3-T03 | Lokaal ontwikkelbewijs op fictieve gegevens | Open |
+|---|---|---|
+| a | Echte 0185-vorming met twee voltooide JO’s, met en zonder afkeur. Onbekende identiteit, dubbele samenstelling, afwijkende status, moderne frozen change, status, dubbel job-ID en ontbrekend lid. | Overige set-, type-, sleutel- en cardinaliteitsvarianten. |
+| b | Geactiveerde normvrijgave en exacte poging, verkeerde route, ontbrekende toepassing, poging en snapshot. | D150-conflict, volledige route- en bindingmatrix. |
+| c | Historische upgrade, beide aantoonbare lockvolgorden, ontbrekend besluit en gelijke tijd, oude lezer. | Overige ambiguïteit en historische herkomst. |
+| d | Norm 3 met één of twee leden, afwijkingsreden, actor, onbekend approval_at. | Exact 1/4 en alle tijdvarianten. |
+| e | Vier keurstatussen met en zonder link, zelfstandige opdrachten, startflag en onbekende actor. Bestaande 0210-writerregressies. | Exacte 0021-upgrade en volledige negatieve 0210-leesmatrix. |
+| f | Persoonlijk bewijs, helper-ACL, afgeschermde tabellen, grant- en kwalificatiegrenzen, uitgesloten registratie buiten scope, 401/404. | Alle afwijkende product- en linkcontexten, sessie- en werkplekraces. |
+| g | Gerichte API, Chromium, DOM, tien XLSX-bladen, beforeprint, gewijzigde of geweigerde herlezing, offline wissen en statusonderdrukking. | Volledige invoer-, stale-response-, H4-, D18-, afdruk- en schermregressie. |
+| h | Actorlock, keuring en grant tijdens SELECT en volgende aanvraag, buitenplan met 48 extra batches en 480 pogingen. | Interne plannen en aantal zoekopdrachten per lid, overige gelijktijdige wijzigingen en prestatietoets. |
+
+Herhaal de historische proef met `bash tests/h3a/historical.sh` op Linux met PostgreSQL 17 in PATH, psycopg 3 en Git-object d552d14099a98d21793cfe4e4a94d70bfb4aaa33. Het script maakt een privécluster met uitsluitend een lokale socket. De ronde is fictieve fixture-invoer vóór vrijgave. Beide transacties gebruiken de historische writers via mes_app. Negatieve varianten gebruiken afzonderlijke rollbackproeven. De test voor gelijktijdigheid gebruikt een aparte kopie. Voor het moderne pad gebruikt `tests/test_regels.py --group db-control-execution` een eigen lege testdatabase. Draai `node portaal/e2e/genealogy.mjs` op de opgebouwde #148-API-testfixture met TEST_APP_DATABASE_URL voor mes_app en CHROME_BIN voor Chromium.
+
+Dataset 0256 tegenover 0263 houdt de integrale poorten gesloten. Geen verkorte vervanging, CI-dispatch of vrijgave. De officiële 90-daagse generatie volgt na een afgeronde groene bundel. 0188, 0201, H6, acht viewports, pakket, upgrade en Windows blijven afzonderlijke poorten.

@@ -1,3 +1,4 @@
+import { Genealogy } from "./genealogy.js";
 import { Type } from "@fastify/type-provider-typebox";
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import { invoerContext, invoerTransactie, persoonlijkeTransactie } from "../auth.js";
@@ -298,6 +299,21 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       return { ...rest, versies, besluiten, herbewerkingen } as never;
     },
   );
+
+  app.get("/:lotnummer/genealogy", {
+    onRequest: async (_req, reply) => { reply.header("Cache-Control", "no-store"); },
+    preHandler: personalSession,
+    schema: {
+      tags: ["lots", "analyse"],
+      description: "Historische lotgenealogie voor één persoonlijke selectie.",
+      params: Type.Object({ lotnummer: LotNummer }, { additionalProperties: false }),
+      response: { 200: Genealogy },
+    },
+  }, async req => persoonlijkeTransactie(app.db, req, async tx => {
+    const { rows: [result] } = await tx.query("SELECT fabriek.lot_genealogy_read($1) AS data", [req.params.lotnummer]);
+    if (!result?.data) throw niet("Lot");
+    return result.data;
+  }));
 
   // H3a: immutable formation evidence, not the current recipe or planning state.
   // The existing SECURITY DEFINER reader verifies the personal proof and all lot member scopes.

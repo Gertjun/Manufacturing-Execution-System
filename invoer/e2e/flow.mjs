@@ -218,11 +218,11 @@ try {
   await lotPanel.getByText(lotMembers[0], { exact: true }).waitFor();
   check("H6-082: lotregistratie toont alle actuele leden", JSON.stringify(await lotPanel.locator("li").allTextContents()) === JSON.stringify(lotMembers));
   await lotPanel.locator("summary").click();
-  const memberRoute = "**/lots/L-2026-0001";
+  const memberRoute = "**/lots/L-2026-0001/genealogy";
   await page.route(memberRoute, route => route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ fout: "Lot niet gevonden" }) }));
   try {
     await lotPanel.locator("summary").click();
-    await lotPanel.getByText("Samenstelling niet beschikbaar.", { exact: false }).waitFor();
+    await lotPanel.getByText("Lot niet beschikbaar", { exact: false }).waitFor();
     check("H6-082: weigering toont geen eerder gelezen batchleden", await lotPanel.locator("li").count() === 0);
     await lotPanel.locator("summary").click();
   } finally { await page.unroute(memberRoute); }

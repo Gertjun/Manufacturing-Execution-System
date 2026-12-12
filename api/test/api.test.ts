@@ -4624,6 +4624,20 @@ describe("#148 ketenregressie MBR → productie-uitvoering (A02)", () => {
     // H6-082/098/101: read only the formation evidence under the existing whole-lot scope.
     const formationPath="/lots/L-2026-8301/formation-evidence";
     const qualityToken=await login("kwaliteit1");
+    const path = "/lots/L-2026-8301/genealogy";
+    const response = await app.inject({ method: "GET", url: path, headers: { authorization: `Bearer ${qualityToken}` } });
+    assert.equal(response.statusCode, 200, response.body);
+    assert.equal(response.headers["cache-control"], "no-store");
+    const { sections } = response.json();
+    // This non-activated work request has exact composition keys but no contract snapshot.
+    assert.deepEqual(sections.contract, { status: "unavailable", data: null });
+    assert.equal(sections.original_norm_release.data.release_id, rel);
+    assert.equal(sections.legacy_membership_reconciliation.data.result, "complete");
+    assert.equal(sections.frozen_members.data.length, 2);
+    assert.equal(sections.formation.data.approval_at.status, "unknown");
+    assert.equal(sections.registrations.status, "recorded");
+    assert.equal((await verzoek("GET", path)).status, 401);
+    assert.deepEqual(await verzoek("GET", path, await login("beheerder1")), await verzoek("GET", "/lots/L-2026-9999/genealogy", qualityToken));
     const formation=await verzoek("GET",formationPath,qualityToken);
     assert.equal(formation.status,200,JSON.stringify(formation.body));
     assert.deepEqual([formation.body.nominal_batch_count,formation.body.actual_batch_count,formation.body.deviation_reason,formation.body.approved_by],

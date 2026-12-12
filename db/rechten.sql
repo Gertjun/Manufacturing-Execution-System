@@ -1191,6 +1191,12 @@ BEGIN
  END IF;
 END $$;
 
+DO $$ BEGIN
+ IF to_regprocedure('fabriek.lot_genealogy_read(text)') IS NOT NULL THEN
+   GRANT EXECUTE ON FUNCTION fabriek.lot_genealogy_read(text) TO mes_app;
+ END IF;
+END $$;
+
 -- D100: controleer de geïnstalleerde SECURITY DEFINER-interface, niet alleen broncode.
 -- Een afwijkende eigenaar wordt niet automatisch gewijzigd: IT moet dit beoordelen.
 DO $$

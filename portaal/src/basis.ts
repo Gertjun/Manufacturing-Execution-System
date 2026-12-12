@@ -9,6 +9,7 @@ export const sessie = {
     try { return localStorage.getItem(TOKEN); } catch { return null; }
   },
   set token(t: string | null) {
+    if (this.token !== t && typeof window !== "undefined") window.dispatchEvent(new Event("genealogy-invalidated"));
     try {
       if (localStorage.getItem(TOKEN) !== t) {
         wisPortaloverdracht();
@@ -79,6 +80,7 @@ let projection: Permissions | null = null;
 let projectionToken: string | null = null;
 let requestGeneration = 0;
 export async function vernieuwRechten(): Promise<boolean> {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event("genealogy-invalidated"));
   const token = sessie.token;
   const generation = ++requestGeneration;
   projection = null;

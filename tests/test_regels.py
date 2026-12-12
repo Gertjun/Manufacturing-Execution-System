@@ -6545,7 +6545,11 @@ def main(group="full"):
         con.execute("INSERT INTO recipe_lot_rule(recipe_version_id,nominal_batch_count,deviation_approval_required) VALUES (%s,3,true)",(ver,))
         con.execute("SET LOCAL session_replication_role = replica")
         con.execute("UPDATE master_recipe_version SET lifecycle_status='released' WHERE id=%s",(ver,))
-        rel=val("INSERT INTO recipe_release(master_recipe_id,recipe_version_id,round_id,effective_from,released_at,released_by,reason) VALUES (%s,%s,gen_random_uuid(),'2026-01-01 00:00+01','2026-01-01 00:00+01',%s,'Fictief') RETURNING id",(rec,ver,owner))
+        review_id=val("""INSERT INTO recipe_review_round(recipe_version_id,round_no,change_no,matrix_version,snapshot,
+                    required_reviews,contributors,created_by)
+                VALUES (%s,1,0,1,jsonb_build_object('current',recipe_review_snapshot(%s)),ARRAY['engineering'],ARRAY[%s]::uuid[],%s)
+                RETURNING id""",(ver,ver,owner,owner))
+        rel=val("INSERT INTO recipe_release(master_recipe_id,recipe_version_id,round_id,effective_from,released_at,released_by,reason) VALUES (%s,%s,%s,'2026-01-01 00:00+01','2026-01-01 00:00+01',%s,'Fictief') RETURNING id",(rec,ver,review_id,owner))
         con.execute("SET LOCAL session_replication_role = origin")
         proof={n:val("SELECT session_proof FROM execution_session_login(%s,'fictief-f104',NULL)",("f104."+n,)) for n in u}
         def als(n):
@@ -7420,10 +7424,8 @@ def main(group="full"):
                     processtap_code,processtap_naam,execution_level)
                 SELECT %s,%s,p.id,p.code,p.naam,'lot' FROM processtap p WHERE p.code='PS16' RETURNING id""",(ver,phase226))
             con.execute("INSERT INTO recipe_lot_formation(recipe_version_id,step_binding_id) VALUES (%s,%s)",(ver,candidate_formation))
-            con.execute("""INSERT INTO recipe_review_round(id,recipe_version_id,round_no,change_no,matrix_version,snapshot,
-                    required_reviews,contributors,created_by)
-                VALUES (%s,%s,1,0,1,jsonb_build_object('current',recipe_review_snapshot(%s)),ARRAY['engineering'],ARRAY[%s]::uuid[],%s)""",
-                (candidate_round,ver,ver,owner,owner))
+            con.execute("""UPDATE recipe_review_round SET snapshot=jsonb_build_object('current',recipe_review_snapshot(%s))
+                           WHERE id=%s AND recipe_version_id=%s""",(ver,candidate_round,ver))
             for revision226 in [x[0] for x in con.execute("""SELECT revision_id FROM work_request_lot_batch_evidence(%s)
                                                             WHERE ready ORDER BY sequence_no""",(wr,)).fetchall()]:
                 con.execute("""INSERT INTO control_recipe_step(revision_id,procedural_element_id,element_code,element_name,required,
@@ -7514,6 +7516,39 @@ def main(group="full"):
                 check("WP5.3 0235 scoped gateway uses the norm release and a server cutoff",
                       formed235["status"]=="formed" and val("""SELECT selected_release_id=%s AND measurement_cutoff IS NOT NULL
                           FROM lot_contract_snapshot WHERE lot_id=%s""",(rel,args235[0])))
+                projection=doe("sup","SELECT lot_genealogy_read('L-2026-8101')")
+                sections=projection["sections"] if projection else {}
+                check("H3-T03 b D150 exact norm release and formation attempt",
+                      sections and sections["contract"]["status"]=="recorded"
+                      and sections["contract"]["data"]["selected_release"]["release_id"]==str(rel)
+                      and sections["contract"]["data"]["transition"]=={"status":"not_applicable","data":None}
+                      and sections["contract"]["data"]["formation_registration_id"]==str(args235[7]),
+                      str({key:item["status"] for key,item in sections.items()}))
+                for label,mutation in (
+                    ("wrong frozen change", "UPDATE lot_contract_snapshot SET evidence=jsonb_set(evidence,'{candidate,source_evidence,jobs,0,job_change_no}','999')"),
+                    ("missing frozen status", "UPDATE lot_contract_snapshot SET evidence=evidence #- '{candidate,source_evidence,jobs,0,job_status}'"),
+                    ("wrong frozen batch status", """UPDATE lot_contract_snapshot SET evidence=jsonb_set(evidence,'{candidate,source_evidence,jobs,0,batch_status}','"in_lot"')"""),
+                    ("duplicate source job", "UPDATE lot_contract_snapshot SET evidence=jsonb_set(evidence,'{candidate,source_evidence,jobs,1}',evidence#>'{candidate,source_evidence,jobs,0}')"),
+                    ("missing composition entry", "UPDATE lot_control_recipe SET composition=composition-0"),
+                    ("wrong route", """UPDATE lot_control_recipe SET lot_route='["FICTIVE"]'"""),
+                    ("missing application", "DELETE FROM lot_contract_application"),
+                    ("missing formation attempt", "DELETE FROM lot_contract_attempt"),
+                    ("missing snapshot", "DELETE FROM lot_contract_snapshot"),
+                ):
+                    con.execute("SAVEPOINT negative_genealogy")
+                    try:
+                        con.execute("SET LOCAL session_replication_role=replica")
+                        con.execute(mutation)
+                        con.execute("SET LOCAL session_replication_role=origin")
+                        invalid=doe("sup","SELECT lot_genealogy_read('L-2026-8101')")
+                        check("H3-T03 a/b "+label,invalid is not None
+                              and invalid["sections"]["formation"]=={"status":"inconsistent","data":None}
+                              and invalid["sections"]["contract"]["data"] is None
+                              and doe("sup","SELECT lot_control_recipe_read('L-2026-8101')") is None)
+                    finally:
+                        con.execute("ROLLBACK TO negative_genealogy")
+                        con.execute("RELEASE SAVEPOINT negative_genealogy")
+                con.execute("SELECT execution_bind_transaction(%s,%s)",(station_proof,u["sup"]))
                 frozen237=val("SELECT evidence->'candidate'->'parameter_identities' FROM lot_contract_snapshot WHERE lot_id=%s",
                               (args235[0],))
                 check("WP5.3 0237 atomic formation freezes the selected application identities",

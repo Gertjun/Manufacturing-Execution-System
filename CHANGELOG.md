@@ -7,6 +7,8 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- H3a (#160, 82/98/101) in ontwikkeling. Het lotpaspoort en de invoer onderscheiden actuele batches van de samenstelling bij vorming. Voor Excel en afdruk wordt het lot opnieuw opgehaald. De controle op een andere lotvrijgave wacht op correctie van het testontwerp.
+
 - Herstel H4 (#160, 89/90/91/94/100/126): kwaliteitswerkstatus en rolhint, bestaande beslistijd, tabelacties gekoppeld aan actuele tabel en uniforme actie bij overname. Geen gewijzigde keuring of rechten.
 
 - Herstel H4 (#160, 45/76/87): duidelijke recept- en middelcontext, eenmalig label voor optionele grondstoffen en L-weergave, afrondbevestiging met concrete batch/lot en opgeslagen afwijkingen. Geen gewijzigde vrijgave- of meetlogica.
