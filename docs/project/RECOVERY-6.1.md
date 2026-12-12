@@ -461,6 +461,34 @@ Herhaal de historische proef met `bash tests/h3a/historical.sh` op Linux met Pos
 
 Dataset 0256 tegenover 0263 houdt de integrale poorten gesloten. Geen verkorte vervanging, CI-dispatch of vrijgave. De officiële 90-daagse generatie volgt na een afgeronde groene bundel. 0188, 0201, H6, acht viewports, pakket, upgrade en Windows blijven afzonderlijke poorten.
 
+### H3a-B2 bouwstand 0264
+
+12 december 2026 · #160 · 82/98/101 · uitgevoerd door Claude na eigenaarbesluit om het onderbroken Codex-werk opnieuw te bouwen (lokale Codex-diff vervalt). Taakbranch `recovery/h4-h5-independent-20261212`, vertrek 730f1ed, migratie [0264](../../db/migraties/0264_genealogy_candidate_closure.sql). Concept, geen formele acceptatie; onafhankelijke herbeoordeling G-H3a-B2 vereist.
+
+| Bevinding | Correctie |
+|---|---|
+| B1-F03 (P0) | Eén gesloten getypeerde kandidaatgraaf `genealogy_candidate_scope` over alle werkelijke en geclaimde uiteinden (lot, batch, registratie, herwerk, WR, PO, JO, CR, revisie, CR-stap, activering, toepassing, vrijgave, versie, ronde). Onopgeloste of onbevoegde knoop: identieke 404 op beide lezers; volledig bevoegd maar ander product in order-/receptcontext: 200 inconsistent. Geen nieuwe rechten. |
+| B1-F01 | Modern: precies één duurzame activering op de normvrijgave én de snapshotvrijgave, en een vormingsgrondslag. Snapshotloos met modern residu (activering, toepassing, poging) of grondslag: inconsistent. Geen 0185-fallback. |
+| B1-F02 | Uitsluiting alleen recorded bij één afkeur van een bestaande actor, ten minste één voorafgaande vasthouding zonder tussentijds vrijgeven/herbewerken en causale volgorde; ander besluit op hetzelfde moment onzeker. Vasthouding en afkeur in één transactie (historische schrijver) blijft geldig. |
+| B1-F04 | Lotpoging exact via toepassing, binding, occurrence, stap en poging; 0210-bronketen met batch, stap en poging; XOR-onderwerp, enkelvoudige toepassingsclaim. Besluiten met eigen sectiestatus. |
+| B1-F05 | Overgang uitsluitend not_applicable/null; ActorRef met bekende ID zonder account; semantische controle in browser; oude GET no-store. |
+| B1-F06 | Excel-typen uit bronveld (ook losse Besluitmoment), exacte ISO-tekst ernaast; verzoek wordt werkelijk afgebroken. |
+| B1-F07 | Lezer en historie setgericht, autorisatie één keer per product (regel van authorization_read_lot via de lotranden). |
+| B1-B02 | Vier identifiers in werkvrijgave.ts Engels; identifiercontrole groen tegen b1bc1c6 en 730f1ed. |
+
+| H3-T03 | Eigen lokaal bewijs (PostgreSQL 16, fictief) | Open |
+|---|---|---|
+| a | Bestaande negatieven moderne en historische set; volledige databasegroep 3118/3118. | Overige type-/sleutelvarianten buiten de bestaande lijst. |
+| b1–b4 | b1/b3 moderne positieve vorming en ontbrekende of afwijkende activering; b2 `tests/h3a/guard0250.sh`: 0250 weigert drie varianten met 55000 met behoud van rijen en kolommen, overgangsloze upgrade 0249→0264 (overgangsrijen eigenaarfixture, niet via oorspronkelijke schrijver); b4 API/DOM/Excel/afdruk zie g. | b4 op modern lot in de browser; b2 via oorspronkelijke D139/D141-schrijver. |
+| c | `tests/h3a/historical.sh`: 0185-schrijver, beide lockvolgorden, ontbrekend besluit, gelijke tijd, legacy met activering. | Overige ambigue herkomstvarianten. |
+| d | Norm 3 met één/twee leden, reden, actor, onbekend approval_at. | Exact 1/4 en tijdmatrix. |
+| e | Keurmatrix 4×2, herwerk 3×2, zelfstandige opdracht. | 0021-upgrade en volledige negatieve 0210-leesmatrix. |
+| f | Elf F03-randen met eigen productrecht (404) en volledig recht (200 inconsistent of recorded); grant- en kwalificatiegrenzen; ACL. | Sessie-/werkplekraces. |
+| g | `portaal/e2e/genealogy.mjs`: DOM, tien XLSX-bladen, afdruk, herlezing, zeven verboden payloads, getypeerde besluittijd, echte abort. Invoer H6-082-paneel in flow. | Acht viewports, fysieke afdruk; flow en planning falen elders op bestaande fouten (ook op 730f1ed). |
+| h | 39 interne statements bij 1/4/50 leden, extra pogingen en grants (auto_explain); actorlock, keuring en grant tijdens SELECT. | Lid-/sessie-/rolraces, prestatietoets op PostgreSQL 18. |
+
+Geen CI uitgevoerd. Windows en fysieke afdruk NOT RUN. 0/230 IE formeel gevalideerd.
+
 ### H3a – genealogie v0.6: D150-reconciliatie en onafhankelijke bouwreview G-H3a-B1 (12 december 2026)
 
 **Eigenaarakkoord:** opdrachtgever antwoordde “Akkoord ga verder” op het uitdrukkelijke voorstel D150 te behouden en het genealogieontwerp en H3-T03b te corrigeren. Zie [Chat-voorstel #7647983527](https://github.com/Gertjun/Manufacturing-Execution-System/pull/35#issuecomment-7647983527), [Codex-eindrapport #7647861657](https://github.com/Gertjun/Manufacturing-Execution-System/pull/35#issuecomment-7647861657). Dit is correctie van een strijdige ontwerpaanname, geen nieuw productbesluit of wijziging van DECISIONS.md. D150 A/B, D148, D151, D160/D161, eerdere onafhankelijke ontwerpbeoordelingen en bestaande fasegrenzen blijven van kracht behalve de uitdrukkelijk hieronder vervangen overgangsaanname. De afwijkende gekozen normvrijgave in eerdere v0.2/v0.3/F01/F04, G3A-01 en H3-T03b en alle daarvan afhankelijke verwijzingen in v0.4/v0.5 zijn **vervallen als implementatie-eis**; ze blijven in het historische ontwerpdossier zichtbaar als herleidbaar beoordeelde tekst. De overige bron-/scope-/status-/projectie- en testcontracten worden niet versoepeld. De onafhankelijke R3-GO van 6/6 is geen bewijs dat deze correctie of de bouw al is geaccepteerd.

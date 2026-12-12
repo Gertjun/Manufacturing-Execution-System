@@ -214,21 +214,21 @@ try {
   check("Lot met 4 batches in de database", Number(lot.n) === 4);
   const lotMembers = ["B-2026-0001", "B-2026-0002", "B-2026-0003", "B-2026-0004"];
   const lotPanel = page.locator("details.lot-composition");
-  await lotPanel.locator("summary").click();
+  await lotPanel.locator(":scope > summary").click();
   await lotPanel.getByText(lotMembers[0], { exact: true }).waitFor();
   check("H6-082: lotregistratie toont alle actuele leden", JSON.stringify(await lotPanel.locator("li").allTextContents()) === JSON.stringify(lotMembers));
-  await lotPanel.locator("summary").click();
+  await lotPanel.locator(":scope > summary").click();
   const memberRoute = "**/lots/L-2026-0001/genealogy";
   await page.route(memberRoute, route => route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ fout: "Lot niet gevonden" }) }));
   try {
-    await lotPanel.locator("summary").click();
+    await lotPanel.locator(":scope > summary").click();
     await lotPanel.getByText("Lot niet beschikbaar", { exact: false }).waitFor();
     check("H6-082: weigering toont geen eerder gelezen batchleden", await lotPanel.locator("li").count() === 0);
-    await lotPanel.locator("summary").click();
+    await lotPanel.locator(":scope > summary").click();
   } finally { await page.unroute(memberRoute); }
   await page.goto(`${BASIS}/invoer/#/stap/PS16`);
   const lotCard = page.locator("li").filter({ has: page.locator("a.rij").filter({ hasText: "L-2026-0001" }) }).filter({ has: page.locator("details.lot-composition") }).last();
-  await lotCard.locator("details.lot-composition summary").click();
+  await lotCard.locator("details.lot-composition > summary").click();
   await lotCard.getByText(lotMembers[0], { exact: true }).waitFor();
   check("H6-082: lotkaart toont dezelfde samenstelling zonder startactie", JSON.stringify(await lotCard.locator("details.lot-composition li").allTextContents()) === JSON.stringify(lotMembers) && page.url().endsWith("#/stap/PS16"));
   const [vs] = await q("SELECT status, afwijking_reden FROM fabriek.lot_voorstel WHERE nummer = 1");
