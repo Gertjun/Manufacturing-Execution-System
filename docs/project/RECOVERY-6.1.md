@@ -489,6 +489,24 @@ Dataset 0256 tegenover 0263 houdt de integrale poorten gesloten. Geen verkorte v
 
 Geen CI uitgevoerd. Windows en fysieke afdruk NOT RUN. 0/230 IE formeel gevalideerd.
 
+### H3a-B3 bouwstand 0265
+
+12 december 2026 · #160 · herstel na [G-H3a-B2](https://github.com/Gertjun/Manufacturing-Execution-System/pull/35#issuecomment-7653661063) (NO-GO). Migratie [0265](../../db/migraties/0265_genealogy_closure_completion.sql) met volledige functiedefinities; 0264 ongewijzigd. Concept, geen acceptatie; G-H3a-B3 vereist.
+
+| Bevinding | Correctie |
+|---|---|
+| N01 (P0) | Graaf volgt vrijgave→ronde, binding/CR-stap→occurrence, opgeslagen occurrence en historische execution-link (revisie en stappen) van iedere registratie. |
+| N02 (P0) | Werkelijke én JSON-geclaimde toepassing per bereikt lot; snapshotclaims, jobs en samenstelling van ieder bereikt lot (niet alleen het anker); batch→actueel lot. |
+| N03 (P0) | Poging→toepassing als eigen knoop (dangling = 404); verplichte claim afwezig = nil-UUID (nooit opgelost); iedere product-ID moet een productrij zijn; PO als eigen knoop. |
+| N04 | Residu telt ook pogingen zonder toepassing en lots zonder parent; positief regimebewijs: één statusovergang planned→lot_formed door vormer met reden, anders unavailable, strijdig inconsistent. |
+| N05 | Uitsluiting recorded alleen met precies één vasthouding na voltooiing, door bestaande actor, bij gelijk tijdstip dezelfde actor als de afkeur; precies één CR per job, alle revisies op de jobvrijgave; ontbrekende legacy-revisiesleutels unavailable. |
+| N06 | Lotpoging conform insert-guard (cutoff, vormingspoging, aaneengesloten 1..n); 0210-bron is de laatste afgeronde poging vóór de opdracht. Besluitactor is FK-gegarandeerd. |
+| N07/N08 | Browser: contract van dit lot, alleen naast recorded vorming en samenstelling, unieke bron-ID's. Selectieblad met getypeerd leesmoment. |
+| N09 | JIT stond aan door een te hoge schatting van de recursieve graaf: 1,8 s compilatie. `jit=off` op de drie lezers: ~20–40 ms per lezing; statements constant 40. |
+| N10 | Echte ronde in fixtures; ontbrekende ronde 404; herwerklink naar andere stap of ander onderwerp; 0250-proef met exacte rijen, versie en schemavingerafdruk, officiële `migreer.mjs`. Afzonderlijke 0250-deelvoorwaarden zijn bij 0249 door CHECK niet maakbaar (gemeld). |
+
+Bestaand geval "missing application" geeft nu 404 in plaats van 200 inconsistent (strenger door N03). Open: oorspronkelijke D139/D141-schrijver voor b2, exact 1/4, 0021-upgrade, sessie-/werkplek-/rolraces, acht viewports, PostgreSQL 18, Windows en fysieke afdruk.
+
 ### H3a – genealogie v0.6: D150-reconciliatie en onafhankelijke bouwreview G-H3a-B1 (12 december 2026)
 
 **Eigenaarakkoord:** opdrachtgever antwoordde “Akkoord ga verder” op het uitdrukkelijke voorstel D150 te behouden en het genealogieontwerp en H3-T03b te corrigeren. Zie [Chat-voorstel #7647983527](https://github.com/Gertjun/Manufacturing-Execution-System/pull/35#issuecomment-7647983527), [Codex-eindrapport #7647861657](https://github.com/Gertjun/Manufacturing-Execution-System/pull/35#issuecomment-7647861657). Dit is correctie van een strijdige ontwerpaanname, geen nieuw productbesluit of wijziging van DECISIONS.md. D150 A/B, D148, D151, D160/D161, eerdere onafhankelijke ontwerpbeoordelingen en bestaande fasegrenzen blijven van kracht behalve de uitdrukkelijk hieronder vervangen overgangsaanname. De afwijkende gekozen normvrijgave in eerdere v0.2/v0.3/F01/F04, G3A-01 en H3-T03b en alle daarvan afhankelijke verwijzingen in v0.4/v0.5 zijn **vervallen als implementatie-eis**; ze blijven in het historische ontwerpdossier zichtbaar als herleidbaar beoordeelde tekst. De overige bron-/scope-/status-/projectie- en testcontracten worden niet versoepeld. De onafhankelijke R3-GO van 6/6 is geen bewijs dat deze correctie of de bouw al is geaccepteerd.

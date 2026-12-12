@@ -7,6 +7,8 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- Herstel H3a-B3 (#160, 82/98/101, migratie 0265): de lotgenealogie volgt nu ook rondes, receptfasen, opgeslagen toepassingsgegevens en gekoppelde andere lots; een onvindbare koppeling maakt het lot niet beschikbaar. Strengere bewijsregels voor vorming, afkeur en pogingen. Een lezing duurt nu tientallen milliseconden in plaats van bijna twee seconden.
+
 - Herstel H3a-B2 (#160, 82/98/101, migratie 0264): de lotgenealogie controleert eerst alle gekoppelde batches, opdrachten, recepten en registraties; ontbreekt er één of mag de lezer er één niet zien, dan is het lot niet beschikbaar. Strengere controle van activering, uitsluiting en pogingen, overgang altijd "niet van toepassing", Excel-tijden ook voor losse batchbesluiten, en een vast aantal databasevragen ongeacht het aantal batches. Geen nieuwe rechten.
 
 - Herstel H4/H5 (#160, 37/108/109/110/111/113, tijdelijke taakbranch): duur overal in d/u/min zonder weggevallen minuten, sorteren op de echte minuten; back-up bij start meldt naam, plek en grootte en apart of het vastleggen lukte; Beheer → Server claimt op een laptop geen geteste herstelbaarheid; handmatig terugzetten staat in het onderhoudslogboek als herstel; onderhoudslogboek met vaste kop en leesbare datum en tekst. Geen rekenregels, rechten of migraties gewijzigd.

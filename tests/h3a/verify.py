@@ -65,6 +65,19 @@ with psycopg.connect(dbname=sys.argv[1], options="-c search_path=fabriek") as db
             ("unknown identity", """UPDATE lot_control_recipe SET composition=jsonb_set(composition,
                 '{0,batchnummer}','"B-0000-0000"') WHERE EXISTS(SELECT FROM batch WHERE id=%s)""", None),
             ("excluded registration outside scope", """UPDATE stapregistratie SET product_id=NULL WHERE batch_id=%s""", None),
+            # G-H3a-B2 N05: the exclusion needs one hold after completion, by the rejecting actor when simultaneous.
+            ("second hold", """INSERT INTO batch_besluit(batch_id,besluit,reden,besloten_door,besloten_op)
+                SELECT batch_id,'in_beoordeling','Fictieve tweede vasthouding',besloten_door,besloten_op-interval '1 minute'
+                FROM batch_besluit WHERE besluit='in_beoordeling' AND batch_id=%s""", "unavailable"),
+            ("simultaneous hold by another actor", """UPDATE batch_besluit d SET besloten_door=(SELECT g.id FROM gebruiker g
+                WHERE g.id<>d.besloten_door ORDER BY g.id LIMIT 1) WHERE besluit='in_beoordeling' AND batch_id=%s""", "unavailable"),
+            ("hold before completion", """UPDATE batch_besluit d SET besloten_op=(SELECT h.changed_at-interval '1 second'
+                FROM job_order j JOIN job_order_status_history h ON h.job_order_id=j.id AND h.change_no=j.change_no
+                WHERE j.batch_id=d.batch_id) WHERE besluit='in_beoordeling' AND batch_id=%s""", "unavailable"),
+            # G-H3a-B2 N04: without the formation writer's status transition the regime is not proven.
+            ("formation history missing", """DELETE FROM work_request_status_history WHERE (work_request_id,change_no)=
+                (SELECT w.id,w.change_no FROM work_request w JOIN lot_control_recipe f ON f.work_request_id=w.id)
+                AND EXISTS(SELECT FROM batch WHERE id=%s)""", "unavailable"),
             # B1-F01: modern residue contradicts a snapshotless legacy formation (not a fallback to 0185).
             ("legacy with durable activation", """INSERT INTO work_request_lot_activation(work_request_id,original_release_id,
                 selected_release_id,activated_by) SELECT w.id,w.norm_recipe_release_id,w.norm_recipe_release_id,w.created_by
@@ -135,6 +148,20 @@ with psycopg.connect(dbname=sys.argv[1], options="-c search_path=fabriek") as db
                 assert orders["data"][0]["origin_inspection"]["status"] == "unknown"
             db.execute("ROLLBACK TO rework")
     print("PASS H3-T03 e independent orders and start flag")
+    # G-H3a-B2 N10: a started order linked to a follow-up of another step or another subject is a contradiction.
+    other_step = scalar("SELECT id FROM processtap WHERE id<>%s ORDER BY code LIMIT 1", (step,))
+    foreign_reg = scalar("SELECT id FROM stapregistratie WHERE batch_id IS DISTINCT FROM %s ORDER BY id LIMIT 1", (subject,))
+    for label, target_step, link in (("other step", other_step, reg), ("other subject", step, foreign_reg)):
+        db.execute("SAVEPOINT link")
+        db.execute("SET LOCAL session_replication_role=replica")
+        db.execute("UPDATE stapregistratie SET herbewerking_start=true,reden='Fictief H3' WHERE id=%s", (link,))
+        db.execute("""INSERT INTO herbewerking(batch_id,processtap_id,reden,status,stapregistratie_id)
+            VALUES (%s,%s,'Fictief H3','gestart',%s)""", (subject,target_step,link))
+        db.execute("SET LOCAL session_replication_role=origin")
+        data, _ = read()
+        assert data is None or data["sections"]["rework_orders"]["status"] == "inconsistent", label
+        db.execute("ROLLBACK TO link")
+    print("PASS H3-T03 e started order linked to another step or subject is never recorded")
     db.rollback()
 
 with psycopg.connect(dbname=sys.argv[1], options="-c search_path=fabriek -c statement_timeout=30000") as db:

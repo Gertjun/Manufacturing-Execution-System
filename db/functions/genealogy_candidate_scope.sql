@@ -1,49 +1,98 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
+-- G-H3a-B2 N01-N03: the candidate graph follows, for EVERY reachable object, the same actual and claimed
+-- endpoints: round of a release, stored occurrence and execution link of a registration, occurrence of
+-- a binding/step, JSON claims of every reached lot (snapshot candidate and composition), the actual lot
+-- of a batch, and attempts as typed objects (a dangling application stays a node). A required claim that
+-- is absent becomes the nil UUID, which never resolves: denied. Optional absent relations stay absent.
+-- The recursive estimate is far too large and would trigger JIT compilation (seconds, not milliseconds):
+-- jit=off for these readers only; the result is identical.
 CREATE OR REPLACE FUNCTION genealogy_candidate_scope(actor uuid,seeds jsonb,product_key uuid) RETURNS text
-LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp SET jit=off AS $$
  WITH RECURSIVE nodes(kind,key) AS (
-   SELECT x->>'kind',(x->>'key')::uuid FROM jsonb_array_elements(seeds) x
+   SELECT x->>'kind',coalesce((x->>'key')::uuid,'00000000-0000-0000-0000-000000000000') FROM jsonb_array_elements(seeds) x
    UNION
    SELECT edge.kind,edge.key FROM nodes n CROSS JOIN LATERAL (
-     -- Executions, inspections and rework on both endpoints (unchanged from 0263).
+     -- Executions, inspections and rework on both endpoints.
      SELECT 'reg',r.id FROM stapregistratie r WHERE (n.kind='batch' AND r.batch_id=n.key) OR (n.kind='lot' AND r.lot_id=n.key)
      UNION ALL SELECT 'order',h.id FROM herbewerking h WHERE (n.kind='batch' AND h.batch_id=n.key)
         OR (n.kind='lot' AND h.lot_id=n.key) OR (n.kind='reg' AND h.stapregistratie_id=n.key)
      UNION ALL SELECT 'order',k.herbewerking_id FROM keuring k WHERE n.kind='reg' AND k.stapregistratie_id=n.key
      UNION ALL SELECT 'reg',k.stapregistratie_id FROM keuring k WHERE n.kind='order' AND k.herbewerking_id=n.key
      UNION ALL SELECT 'reg',h.stapregistratie_id FROM herbewerking h WHERE n.kind='order' AND h.id=n.key
-     UNION ALL SELECT 'reg',x.source_registration_id FROM rework_order_application x WHERE n.kind='order' AND x.order_id=n.key
+     UNION ALL SELECT v.kind,v.key FROM rework_order_application x CROSS JOIN LATERAL (VALUES
+        ('reg',x.source_registration_id),('crstep',x.requested_snapshot_id)) v(kind,key) WHERE n.kind='order' AND x.order_id=n.key
      UNION ALL SELECT 'order',x.order_id FROM rework_order_application x WHERE n.kind='reg' AND x.source_registration_id=n.key
-     UNION ALL SELECT 'crstep',x.requested_snapshot_id FROM rework_order_application x WHERE n.kind='order' AND x.order_id=n.key
-     UNION ALL SELECT 'crstep',r.control_recipe_step_id FROM stapregistratie r WHERE n.kind='reg' AND r.id=n.key
-     UNION ALL SELECT 'batch',r.batch_id FROM stapregistratie r WHERE n.kind='reg' AND r.id=n.key
-     UNION ALL SELECT 'lot',r.lot_id FROM stapregistratie r WHERE n.kind='reg' AND r.id=n.key
-     UNION ALL SELECT 'batch',h.batch_id FROM herbewerking h WHERE n.kind='order' AND h.id=n.key
-     UNION ALL SELECT 'lot',h.lot_id FROM herbewerking h WHERE n.kind='order' AND h.id=n.key
-     UNION ALL SELECT 'lot',a.lot_id FROM lot_contract_attempt t JOIN lot_contract_application a ON a.id=t.application_id
-        WHERE n.kind='reg' AND t.registration_id=n.key
-     UNION ALL SELECT 'reg',t.registration_id FROM lot_contract_application a JOIN lot_contract_attempt t ON t.application_id=a.id
-        WHERE n.kind='lot' AND a.lot_id=n.key
-     -- Lot context: members, parent, snapshot, applications, every work request claiming the lot.
+     UNION ALL SELECT v.kind,v.key FROM stapregistratie r CROSS JOIN LATERAL (VALUES
+        ('batch',r.batch_id),('lot',r.lot_id),('crstep',r.control_recipe_step_id),('occurrence',r.procedural_element_id)) v(kind,key)
+        WHERE n.kind='reg' AND r.id=n.key
+     -- Historical execution link of a registration (0203): link revision and executed steps.
+     UNION ALL SELECT 'revision',l.revision_id FROM control_recipe_execution_link l WHERE n.kind='reg' AND l.stapregistratie_id=n.key
+     UNION ALL SELECT 'crstep',e.control_recipe_step_id FROM control_recipe_execution_link l
+        JOIN control_recipe_execution_step e ON e.execution_link_id=l.id WHERE n.kind='reg' AND l.stapregistratie_id=n.key
+     UNION ALL SELECT v.kind,v.key FROM herbewerking h CROSS JOIN LATERAL (VALUES
+        ('batch',h.batch_id),('lot',h.lot_id)) v(kind,key) WHERE n.kind='order' AND h.id=n.key
+     -- Lot attempts are objects of their own: a dangling application id is a node that does not resolve.
+     UNION ALL SELECT 'application',t.application_id FROM lot_contract_attempt t WHERE n.kind='reg' AND t.registration_id=n.key
+     UNION ALL SELECT 'reg',t.registration_id FROM lot_contract_attempt t WHERE n.kind='application' AND t.application_id=n.key
+     UNION ALL SELECT v.kind,v.key FROM lot_contract_application a CROSS JOIN LATERAL (VALUES
+        ('lot',a.lot_id),('binding',a.recipe_binding_id),('occurrence',a.recipe_occurrence_id),
+        ('binding',coalesce((a.application->>'source_step_id')::uuid,'00000000-0000-0000-0000-000000000000')),
+        ('occurrence',coalesce((a.application->>'occurrence_id')::uuid,'00000000-0000-0000-0000-000000000000'))) v(kind,key)
+        WHERE n.kind='application' AND a.id=n.key
+     -- Lot context: members, applications, parent, every claiming work request, snapshot columns and claims.
      UNION ALL SELECT 'batch',b.id FROM batch b WHERE n.kind='lot' AND b.lot_id=n.key
+     UNION ALL SELECT 'application',a.id FROM lot_contract_application a WHERE n.kind='lot' AND a.lot_id=n.key
      UNION ALL SELECT 'request',f.work_request_id FROM lot_control_recipe f WHERE n.kind='lot' AND f.lot_id=n.key
      UNION ALL SELECT 'request',w.id FROM work_request w WHERE n.kind='lot' AND w.lot_id=n.key
-     UNION ALL SELECT v.kind,v.key FROM lot_contract_snapshot s CROSS JOIN LATERAL (VALUES
+     UNION ALL SELECT v.kind,coalesce(v.key,'00000000-0000-0000-0000-000000000000') FROM lot_contract_snapshot s
+        CROSS JOIN LATERAL (SELECT s.evidence->'candidate' AS c) cand CROSS JOIN LATERAL (VALUES
         ('request',s.work_request_id),('release',s.original_release_id),('release',s.selected_release_id),
         ('version',s.recipe_version_id),('round',s.review_round_id),('binding',s.formation_binding_id),
-        ('reg',s.formation_registration_id)) v(kind,key) WHERE n.kind='lot' AND s.lot_id=n.key
-     UNION ALL SELECT v.kind,v.key FROM lot_contract_application a CROSS JOIN LATERAL (VALUES
-        ('binding',a.recipe_binding_id),('occurrence',a.recipe_occurrence_id)) v(kind,key) WHERE n.kind='lot' AND a.lot_id=n.key
-     -- Work request: lot, norm, durable activation (both releases) and every job, cancelled included.
+        ('reg',s.formation_registration_id),
+        ('request',(cand.c->>'request_id')::uuid),('release',(cand.c->>'original_release_id')::uuid),
+        ('release',(cand.c->>'selected_release_id')::uuid),('version',(cand.c->>'recipe_version_id')::uuid),
+        ('round',(cand.c->>'review_round_id')::uuid),('binding',(cand.c#>>'{formation,step_binding_id}')::uuid),
+        ('occurrence',(cand.c#>>'{formation,occurrence_id}')::uuid),
+        ('request',(cand.c#>>'{source_evidence,request_id}')::uuid),
+        ('release',(cand.c#>>'{source_evidence,original_release_id}')::uuid),
+        ('product',(cand.c#>>'{source_evidence,product_id}')::uuid)) v(kind,key)
+        WHERE n.kind='lot' AND s.lot_id=n.key
+     UNION ALL SELECT v.kind,coalesce(v.key,'00000000-0000-0000-0000-000000000000') FROM lot_contract_snapshot s
+        CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(s.evidence#>'{candidate,source_evidence,jobs}')='array'
+          THEN s.evidence#>'{candidate,source_evidence,jobs}' ELSE '[null]' END) j(item)
+        CROSS JOIN LATERAL (VALUES ('job',(j.item->>'job_id')::uuid),('revision',(j.item->>'revision_id')::uuid),
+          ('batch',(j.item->>'batch_id')::uuid),('release',(j.item->>'revision_release_id')::uuid),
+          ('release',(j.item->>'job_release_id')::uuid),('version',(j.item->>'recipe_version_id')::uuid)) v(kind,key)
+        WHERE n.kind='lot' AND s.lot_id=n.key
+     UNION ALL SELECT v.kind,coalesce(v.key,'00000000-0000-0000-0000-000000000000') FROM lot_contract_snapshot s
+        CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(s.evidence#>'{candidate,lot_applications}')='array'
+          THEN s.evidence#>'{candidate,lot_applications}' ELSE '[null]' END) a(item)
+        CROSS JOIN LATERAL (VALUES ('binding',(a.item->>'source_step_id')::uuid),('occurrence',(a.item->>'occurrence_id')::uuid)) v(kind,key)
+        WHERE n.kind='lot' AND s.lot_id=n.key
+     -- Frozen composition of every reached lot: identities by number/code; unresolvable codes never vanish.
+     UNION ALL SELECT v.kind,coalesce(v.key,'00000000-0000-0000-0000-000000000000') FROM lot_control_recipe f
+        CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(f.composition)='array' THEN f.composition ELSE '[null]' END) e(item)
+        CROSS JOIN LATERAL (VALUES
+          ('batch',(SELECT b.id FROM batch b WHERE b.batchnummer=e.item->>'batchnummer')),
+          ('job',(SELECT j.id FROM job_order j WHERE j.code=e.item->>'job_order_code')),
+          ('cr',(SELECT c.id FROM control_recipe c WHERE c.code=e.item->>'control_recipe_code'))) v(kind,key)
+        WHERE n.kind='lot' AND f.lot_id=n.key
+     UNION ALL SELECT v.kind,v.key FROM lot_control_recipe f
+        CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(f.composition)='array' THEN f.composition ELSE '[]' END) e(item)
+        CROSS JOIN LATERAL (VALUES ('release',(e.item->>'recipe_release_id')::uuid),
+          ('revision',(e.item->>'control_recipe_revision_id')::uuid),('version',(e.item->>'master_recipe_version_id')::uuid)) v(kind,key)
+        WHERE n.kind='lot' AND f.lot_id=n.key
+     -- Work request: production order, lot, norm, durable activation and every job, cancelled included.
      UNION ALL SELECT v.kind,v.key FROM work_request w CROSS JOIN LATERAL (VALUES
-        ('lot',w.lot_id),('release',w.norm_recipe_release_id)) v(kind,key) WHERE n.kind='request' AND w.id=n.key
+        ('po',w.production_order_id),('lot',w.lot_id),('release',w.norm_recipe_release_id)) v(kind,key) WHERE n.kind='request' AND w.id=n.key
      UNION ALL SELECT v.kind,v.key FROM work_request_lot_activation act CROSS JOIN LATERAL (VALUES
         ('release',act.original_release_id),('release',act.selected_release_id)) v(kind,key)
         WHERE n.kind='request' AND act.work_request_id=n.key
      UNION ALL SELECT 'job',j.id FROM job_order j WHERE n.kind='request' AND j.work_request_id=n.key
-     -- Batch, job order and control recipe in both directions, including deviating endpoints.
+     -- Batch, job order and control recipe in both directions, including the actual lot of a batch.
+     UNION ALL SELECT 'lot',b.lot_id FROM batch b WHERE n.kind='batch' AND b.id=n.key
      UNION ALL SELECT 'job',j.id FROM job_order j WHERE n.kind='batch' AND j.batch_id=n.key
      UNION ALL SELECT 'cr',c.id FROM control_recipe c WHERE (n.kind='batch' AND c.batch_id=n.key) OR (n.kind='job' AND c.job_order_id=n.key)
      UNION ALL SELECT v.kind,v.key FROM job_order j CROSS JOIN LATERAL (VALUES
@@ -54,15 +103,17 @@ LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
      UNION ALL SELECT v.kind,v.key FROM control_recipe_revision rv CROSS JOIN LATERAL (VALUES
         ('cr',rv.control_recipe_id),('release',rv.recipe_release_id),('version',rv.recipe_version_id)) v(kind,key)
         WHERE n.kind='revision' AND rv.id=n.key
-     UNION ALL SELECT 'revision',st.revision_id FROM control_recipe_step st WHERE n.kind='crstep' AND st.id=n.key
+     UNION ALL SELECT v.kind,v.key FROM control_recipe_step st CROSS JOIN LATERAL (VALUES
+        ('revision',st.revision_id),('occurrence',st.procedural_element_id)) v(kind,key) WHERE n.kind='crstep' AND st.id=n.key
      -- Recipe identities resolve to the version whose master recipe carries the product context.
-     UNION ALL SELECT 'version',r.recipe_version_id FROM recipe_release r WHERE n.kind='release' AND r.id=n.key
+     UNION ALL SELECT v.kind,v.key FROM recipe_release r CROSS JOIN LATERAL (VALUES
+        ('version',r.recipe_version_id),('round',r.round_id)) v(kind,key) WHERE n.kind='release' AND r.id=n.key
      UNION ALL SELECT 'version',q.recipe_version_id FROM recipe_review_round q WHERE n.kind='round' AND q.id=n.key
-     UNION ALL SELECT 'version',sb.recipe_version_id FROM recipe_step_binding sb WHERE n.kind='binding' AND sb.id=n.key
+     UNION ALL SELECT v.kind,v.key FROM recipe_step_binding sb CROSS JOIN LATERAL (VALUES
+        ('version',sb.recipe_version_id),('occurrence',sb.procedural_element_id)) v(kind,key) WHERE n.kind='binding' AND sb.id=n.key
      UNION ALL SELECT 'version',pe.recipe_version_id FROM recipe_procedural_element pe WHERE n.kind='occurrence' AND pe.id=n.key
-   ) edge(kind,key) WHERE n.key IS NOT NULL AND edge.key IS NOT NULL
+   ) edge(kind,key) WHERE edge.key IS NOT NULL
  ), resolved AS (
-   -- has_row: the referenced row exists. scoped: a product context must be read-authorized (NULL = proven productless).
    SELECT n.kind,n.key,
      CASE n.kind
        WHEN 'lot' THEN EXISTS (SELECT FROM lot WHERE id=n.key)
@@ -73,36 +124,41 @@ LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
        WHEN 'cr' THEN EXISTS (SELECT FROM control_recipe WHERE id=n.key)
        WHEN 'revision' THEN EXISTS (SELECT FROM control_recipe_revision WHERE id=n.key)
        WHEN 'crstep' THEN EXISTS (SELECT FROM control_recipe_step WHERE id=n.key)
-       WHEN 'request' THEN EXISTS (SELECT FROM work_request w JOIN production_order o ON o.id=w.production_order_id WHERE w.id=n.key)
+       WHEN 'request' THEN EXISTS (SELECT FROM work_request WHERE id=n.key)
+       WHEN 'po' THEN EXISTS (SELECT FROM production_order WHERE id=n.key)
        WHEN 'release' THEN EXISTS (SELECT FROM recipe_release r JOIN master_recipe m ON m.id=r.master_recipe_id WHERE r.id=n.key)
        WHEN 'version' THEN EXISTS (SELECT FROM master_recipe_version v JOIN master_recipe m ON m.id=v.master_recipe_id WHERE v.id=n.key)
        WHEN 'round' THEN EXISTS (SELECT FROM recipe_review_round WHERE id=n.key)
        WHEN 'binding' THEN EXISTS (SELECT FROM recipe_step_binding WHERE id=n.key)
        WHEN 'occurrence' THEN EXISTS (SELECT FROM recipe_procedural_element WHERE id=n.key)
+       WHEN 'application' THEN EXISTS (SELECT FROM lot_contract_application WHERE id=n.key)
+       WHEN 'product' THEN EXISTS (SELECT FROM product WHERE id=n.key)
        ELSE false END AS has_row,
      CASE n.kind
        WHEN 'batch' THEN (SELECT b.product_id FROM batch b WHERE b.id=n.key)
        WHEN 'reg' THEN (SELECT r.product_id FROM stapregistratie r WHERE r.id=n.key)
-       WHEN 'request' THEN (SELECT o.product_id FROM work_request w JOIN production_order o ON o.id=w.production_order_id WHERE w.id=n.key)
+       WHEN 'po' THEN (SELECT o.product_id FROM production_order o WHERE o.id=n.key)
        WHEN 'release' THEN (SELECT m.product_id FROM recipe_release r JOIN master_recipe m ON m.id=r.master_recipe_id WHERE r.id=n.key)
        WHEN 'version' THEN (SELECT m.product_id FROM master_recipe_version v JOIN master_recipe m ON m.id=v.master_recipe_id WHERE v.id=n.key)
+       WHEN 'product' THEN n.key
      END AS product_id
    FROM nodes n
  )
- -- B1-F07: authorize each distinct product context once (not per node or member). The lot rule is the
- -- rule of authorization_read_lot: every member batch and lot registration is a node through the lot
- -- edges above, so their products are checked here; an empty lot needs the unbounded grant.
- , products AS MATERIALIZED (SELECT DISTINCT product_id FROM resolved WHERE kind IN ('batch','reg','request','release','version'))
+ -- Each distinct product context once (B1-F07); every non-NULL product must resolve to a product row.
+ , products AS MATERIALIZED (SELECT DISTINCT product_id FROM resolved WHERE kind IN ('batch','reg','po','release','version','product'))
  SELECT CASE
-   WHEN EXISTS (SELECT FROM resolved WHERE key IS NULL OR NOT has_row) THEN 'denied'
+   WHEN EXISTS (SELECT FROM resolved WHERE NOT has_row) THEN 'denied'
+   WHEN EXISTS (SELECT FROM products p WHERE p.product_id IS NOT NULL AND NOT EXISTS (SELECT FROM product WHERE id=p.product_id)) THEN 'denied'
    WHEN EXISTS (SELECT FROM products WHERE authorization_read_execution(actor,product_id) IS NOT TRUE) THEN 'denied'
    WHEN EXISTS (SELECT FROM resolved l WHERE l.kind='lot' AND NOT EXISTS (SELECT FROM batch b WHERE b.lot_id=l.key))
         AND authorization_read_execution(actor,NULL) IS NOT TRUE THEN 'denied'
-   -- Everything is authorized: a recipe or order context of another product is a contradiction, not a secret.
-   WHEN product_key IS NOT NULL AND EXISTS (SELECT FROM resolved WHERE kind IN ('request','release','version')
+   -- Everything resolved and authorized: an order or recipe context of another product is a contradiction.
+   WHEN product_key IS NOT NULL AND EXISTS (SELECT FROM resolved WHERE kind IN ('po','release','version','product')
                 AND product_id IS DISTINCT FROM product_key) THEN 'inconsistent'
    ELSE 'authorized' END
 $$;
 
 REVOKE ALL ON FUNCTION genealogy_candidate_scope(uuid,jsonb,uuid),genealogy_actor(uuid),
  genealogy_history(uuid,uuid[],boolean,text),lot_genealogy_read(text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION genealogy_candidate_scope(uuid,jsonb,uuid),genealogy_history(uuid,uuid[],boolean,text),
+ lot_genealogy_read(text) FROM PUBLIC;

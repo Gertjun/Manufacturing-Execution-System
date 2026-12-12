@@ -498,7 +498,8 @@ function formationSection(number: string, active: () => boolean) {
     excel(data) {
       const selection: TypedSheet = { naam: "Selectie", typed: true, koppen: ["Kenmerk", "Waarde"], rijen: [
         ["Lot", data.lot.number], ["Lot-ID", data.lot.id], ["Schemaversie", data.schema_version],
-        ["Gelezen op (UTC)", data.read_at], ["Filter", "Alle registraties van dit lot en zijn batches"],
+        ["Gelezen op (UTC)", data.read_at], ["Gelezen op (Excel UTC)", new Date(data.read_at)],
+        ["Filter", "Alle registraties van dit lot en zijn batches"],
       ] };
       // B1-F06: exact ISO text stays next to a typed Excel date for every time field (also a standalone
       // Besluitmoment); counts numeric, identifiers text. Types come from the source field, not the label.

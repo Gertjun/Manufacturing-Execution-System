@@ -43,7 +43,18 @@ export function semanticallyValid(data: Projection): boolean {
   if (formation.status === "recorded" && frozen.status === "recorded"
     && (formation.data as { actual_batch_count: number }).actual_batch_count !== (frozen.data as unknown[]).length) return false;
   if (formation.status === "recorded" && (formation.data as { lot_id: string }).lot_id !== data.lot.id) return false;
-  return true;
+  // G-H3a-B2 N07: a recorded contract belongs to this lot and needs recorded formation and composition.
+  if (contract.status === "recorded" && ((contract.data as { snapshot_lot_id: string }).snapshot_lot_id !== data.lot.id
+    || formation.status !== "recorded" || frozen.status !== "recorded")) return false;
+  // Source identities are unique within their section.
+  const unique = (key: string, field: string) => {
+    const section = data.sections[key];
+    if (section.status !== "recorded" || !Array.isArray(section.data)) return true;
+    const ids = section.data.map(item => item[field]);
+    return new Set(ids).size === ids.length;
+  };
+  return unique("current_members", "batch_id") && unique("frozen_members", "batch_id") && unique("frozen_members", "job_order_id")
+    && unique("registrations", "registration_id") && unique("rework_orders", "rework_id") && unique("batch_decisions", "decision_id");
 }
 type Cell = string | number | null;
 type Row = Record<string, Cell>;

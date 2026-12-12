@@ -1,10 +1,8 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- B1-F04 and F07: history in a fixed number of statements; no helper call per row.
--- Exact lot attempt chain (application, binding, occurrence, step, attempt) and exact 0210 rework source chain.
 CREATE OR REPLACE FUNCTION genealogy_history(target uuid,members uuid[],modern boolean,state text) RETURNS jsonb
-LANGUAGE plpgsql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+LANGUAGE plpgsql STABLE SET search_path=pg_catalog,fabriek,pg_temp SET jit=off AS $$
 DECLARE registrations jsonb; orders jsonb; decisions jsonb; history_state text:=state; decision_state text:=state; bad_time boolean;
 BEGIN
  IF state='recorded' THEN
@@ -21,6 +19,7 @@ BEGIN
     LEFT JOIN lot_contract_attempt t ON t.registration_id=r.id
     LEFT JOIN lot_contract_application a ON a.id=t.application_id
     LEFT JOIN recipe_step_binding sb ON sb.id=a.recipe_binding_id
+    LEFT JOIN lot_contract_snapshot s ON s.lot_id=r.lot_id
     WHERE (r.batch_id=ANY(members) OR r.lot_id=target) AND (
       (r.batch_id IS NULL)=(r.lot_id IS NULL)
       OR (k.status='herbewerken')<>(k.herbewerking_id IS NOT NULL)
@@ -33,7 +32,11 @@ BEGIN
           OR (sb.processtap_id,sb.procedural_element_id,sb.execution_level) IS DISTINCT FROM (r.processtap_id,a.recipe_occurrence_id,'lot')
           OR (r.procedural_element_id IS NOT NULL AND r.procedural_element_id IS DISTINCT FROM a.recipe_occurrence_id)
           OR a.application->>'occurrence_id' IS DISTINCT FROM a.recipe_occurrence_id::text
-          OR a.application->>'source_step_id' IS DISTINCT FROM a.recipe_binding_id::text))
+          OR a.application->>'source_step_id' IS DISTINCT FROM a.recipe_binding_id::text
+          -- G-H3a-B2 N06: writer invariants of lot_contract_attempt_insert_guard.
+          OR s.lot_id IS NULL OR r.gestart_op<s.measurement_cutoff
+          OR (t.registration_id=s.formation_registration_id) IS DISTINCT FROM (a.recipe_binding_id=s.formation_binding_id AND t.attempt_no=1)
+          OR (SELECT count(*)<>max(x.attempt_no) OR min(x.attempt_no)<>1 FROM lot_contract_attempt x WHERE x.application_id=a.id)))
       OR (SELECT count(*) FROM lot_contract_attempt other WHERE other.registration_id=r.id)>1
     )
   ) OR EXISTS (
@@ -58,6 +61,9 @@ BEGIN
         OR NOT EXISTS (SELECT FROM control_recipe_registration_attempt ra WHERE ra.registration_id=src.id
            AND ra.procedural_element_id=st.procedural_element_id AND ra.batch_id=h.batch_id
            AND (ra.processtap_id,ra.poging)=(src.processtap_id,src.poging))
+        -- G-H3a-B2 N06: the source is the last completed attempt of that step before the order was created.
+        OR EXISTS (SELECT FROM stapregistratie later WHERE later.batch_id=src.batch_id AND later.processtap_id=src.processtap_id
+           AND later.poging>src.poging AND later.status='afgerond' AND later.afgerond_op<=h.aangemaakt_op AND later.id IS DISTINCT FROM f.id)
         OR (h.status='gestart' AND NOT EXISTS (SELECT FROM control_recipe_registration_attempt ra
            WHERE ra.registration_id=f.id AND ra.procedural_element_id=st.procedural_element_id AND ra.batch_id=h.batch_id
              AND (ra.processtap_id,ra.poging)=(f.processtap_id,f.poging)))

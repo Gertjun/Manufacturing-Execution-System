@@ -120,6 +120,12 @@ assert book["Gekozen lotcontract"]["A2"].value=="unavailable"
   await failsClosed("known actor without label", data=>{ data.sections.formation.data.formed_by.identifier=null; });
   await failsClosed("malformed time", data=>{ data.sections.formation.data.formed_at="2026-13-40T00:00:00Z"; });
   await failsClosed("count differs from frozen members", data=>{ data.sections.formation.data.actual_batch_count+=1; });
+  // G-H3a-B2 N07: contract of another lot, contract next to an unproven composition, duplicate source identity.
+  await failsClosed("contract of another lot", data=>{ contractWith(data,{status:"not_applicable",data:null});
+    data.sections.contract.data.snapshot_lot_id="00000000-0000-4000-8000-000000000003"; });
+  await failsClosed("recorded contract with unavailable composition", data=>{ contractWith(data,{status:"not_applicable",data:null});
+    data.sections.frozen_members={status:"unavailable",data:null}; });
+  await failsClosed("duplicate current member", data=>{ const m=data.sections.current_members.data; m.push({...m[0]}); });
   // A known actor ID whose account no longer resolves is valid: ID kept, no label.
   await page.route("**"+path,async route=>{
     const data=await (await route.fetch()).json();
@@ -149,6 +155,8 @@ data=dict(zip(headers,row))
 assert data["Besluitmoment"]=="2026-12-12T09:15:30.123456Z", data
 assert isinstance(data["Besluitmoment (Excel UTC)"],datetime.datetime), data
 assert data["Sectiestatus"]=="recorded"
+selection=dict(list(book["Selectie"].values)[1:])
+assert isinstance(selection["Gelezen op (Excel UTC)"],datetime.datetime) and isinstance(selection["Gelezen op (UTC)"],str)
 `,await typed.path()]);
   await page.unroute("**"+path);
   // B1-F06: leaving the selection really aborts the pending request; the late answer is never shown.

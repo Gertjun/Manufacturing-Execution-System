@@ -7542,6 +7542,11 @@ def main(group="full"):
                         con.execute(mutation)
                         con.execute("SET LOCAL session_replication_role=origin")
                         invalid=doe("sup","SELECT lot_genealogy_read('L-2026-8101')")
+                        if label=="missing application":
+                            # G-H3a-B2 N03: attempts now point to applications that do not resolve: identical 404.
+                            check("H3-T03 a/b "+label+" (dangling attempt application) gives 404 on both readers",
+                                  invalid is None and doe("sup","SELECT lot_control_recipe_read('L-2026-8101')") is None)
+                            continue
                         check("H3-T03 a/b "+label,invalid is not None
                               and invalid["sections"]["formation"]=={"status":"inconsistent","data":None}
                               and invalid["sections"]["contract"]["data"] is None
@@ -7569,7 +7574,18 @@ def main(group="full"):
                     reg264=val("SELECT id FROM stapregistratie WHERE batch_id=%s ORDER BY gestart_op,id LIMIT 1",(batch264,))
                     fmr=copy264("master_recipe",rec,{"id":gid(),"product_id":str(foreign264),"code":"F264-MBR"})
                     fver=copy264("master_recipe_version",ver,{"id":gid(),"master_recipe_id":str(fmr)})
-                    frel=copy264("recipe_release",rel,{"id":gid(),"master_recipe_id":str(fmr),"recipe_version_id":str(fver),"round_id":gid()})
+                    round264=val("SELECT round_id FROM recipe_release WHERE id=%s",(rel,))
+                    fround=copy264("recipe_review_round",round264,{"id":gid(),"recipe_version_id":str(fver)})
+                    frel=copy264("recipe_release",rel,{"id":gid(),"master_recipe_id":str(fmr),"recipe_version_id":str(fver),"round_id":str(fround)})
+                    focc=copy264("recipe_procedural_element",val("SELECT recipe_occurrence_id FROM lot_contract_application WHERE lot_id=%s ORDER BY position LIMIT 1",(lot264,)),
+                                 {"id":gid(),"recipe_version_id":str(fver),"parent_id":None,"parent_kind":None,"kind":"procedure","code":"F264-P"})
+                    # Second lot reached through a cancelled job of the same work request (N02 connected lot).
+                    lot2=copy264("lot",lot264,{"id":gid(),"lotnummer":"L-2099-0901"})
+                    wr2=copy264("work_request",wr,{"id":gid(),"code":"WR-2099-0902","lot_id":None,"status":"planned"})
+                    batch2=copy264("batch",batch264,{"id":gid(),"batchnummer":"B-2099-0903","lot_id":str(lot2),"status":"in_lot"})
+                    copy264("job_order",job264,{"id":gid(),"code":"JO-2099-0902","batch_id":str(batch2),"status":"cancelled","sequence":98})
+                    con.execute("""INSERT INTO lot_control_recipe SELECT (jsonb_populate_record(NULL::lot_control_recipe,to_jsonb(f)||%s::jsonb)).*
+                        FROM lot_control_recipe f WHERE lot_id=%s""",(Json({"lot_id":str(lot2),"work_request_id":str(wr2)}),lot264))
                     fbatch=copy264("batch",batch264,{"id":gid(),"product_id":str(foreign264),"batchnummer":"B-2099-0901","lot_id":None,"status":"in_productie"})
                     fbatch2=copy264("batch",batch264,{"id":gid(),"product_id":str(foreign264),"batchnummer":"B-2099-0902","lot_id":None,"status":"in_productie"})
                     fpo=copy264("production_order",o,{"id":gid(),"product_id":str(foreign264),"code":"PO-2099-0901"})
@@ -7613,12 +7629,20 @@ def main(group="full"):
                         ("unknown claimed job release","UPDATE lot_contract_snapshot SET evidence=jsonb_set(evidence,'{candidate,source_evidence,jobs,0,job_release_id}',to_jsonb(%s::text)) WHERE lot_id=%s",(gid(),lot264),False),
                         ("unknown actual application occurrence","UPDATE lot_contract_application SET recipe_occurrence_id=%s WHERE lot_id=%s AND position=1",(gid(),lot264),False),
                         ("unknown rework requested snapshot","INSERT INTO rework_order_application(order_id,requested_snapshot_id,source_registration_id) VALUES (%s,%s,%s)",(rework264,gid(),reg264),False),
+                        # G-H3a-B2 N01-N03: round of a release, stored occurrence, JSON claims, dangling attempt, connected lot.
+                        ("release with a missing review round","UPDATE recipe_release SET round_id=%s WHERE id=%s",(gid(),rel),False),
+                        ("registration with a foreign stored occurrence","UPDATE stapregistratie SET procedural_element_id=%s WHERE id=%s AND procedural_element_id IS NOT NULL",(focc,reg264),True),
+                        ("application JSON claims a foreign occurrence","UPDATE lot_contract_application SET application=jsonb_set(application,'{occurrence_id}',to_jsonb(%s::text)) WHERE lot_id=%s AND position=1",(focc,lot264),True),
+                        ("attempt with a dangling application","UPDATE lot_contract_attempt SET application_id=%s WHERE registration_id=(SELECT formation_registration_id FROM lot_contract_snapshot WHERE lot_id=%s)",(gid(),lot264),False),
+                        ("historical execution link to a foreign revision","UPDATE control_recipe_execution_link SET revision_id=%s WHERE stapregistratie_id=%s",(frev,reg264),True),
+                        ("connected lot whose composition claims a foreign batch","UPDATE lot_control_recipe SET composition=jsonb_set(composition,'{0,batchnummer}','\"B-2099-0901\"') WHERE lot_id=%s",(lot2,),"any"),
+                        ("connected lot whose composition claims an unknown batch","UPDATE lot_control_recipe SET composition=jsonb_set(composition,'{0,batchnummer}','\"B-0000-0000\"') WHERE lot_id=%s",(lot2,),False),
                     )
                     for label,mutation,params,readable in cases264:
                         con.execute("SAVEPOINT closure264_case")
                         try:
                             con.execute("SET LOCAL session_replication_role=replica")
-                            con.execute(mutation,params)
+                            assert con.execute(mutation,params).rowcount>0,label
                             con.execute("UPDATE authorization_grant SET product_id=%s WHERE user_id=%s",(w_prod,u["sup"]))
                             con.execute("SET LOCAL session_replication_role=origin")
                             scoped=both264()
@@ -7627,7 +7651,9 @@ def main(group="full"):
                             con.execute("UPDATE authorization_grant SET product_id=NULL WHERE user_id=%s",(u["sup"],))
                             con.execute("SET LOCAL session_replication_role=origin")
                             full,old=both264()
-                            if readable=="recorded":
+                            if readable=="any":
+                                check("B1-F03 fully authorized: "+label+" is readable (200)",full is not None)
+                            elif readable=="recorded":
                                 check("B1-F03 fully authorized: "+label+" is 200 and the registration keeps its stored product",
                                       full is not None and full["sections"]["registrations"]["status"]=="recorded"
                                       and any(r["registration_id"]==str(reg264) and r["product_id"]==str(foreign264)
@@ -7645,7 +7671,8 @@ def main(group="full"):
                     # B1-F01: modern regime needs the durable activation on exactly the norm release (same product, readable).
                     con.execute("SET LOCAL session_replication_role=replica")
                     sver=copy264("master_recipe_version",ver,{"id":gid(),"revision":99})
-                    srel=copy264("recipe_release",rel,{"id":gid(),"recipe_version_id":str(sver),"round_id":gid(),
+                    sround=copy264("recipe_review_round",round264,{"id":gid(),"recipe_version_id":str(sver)})
+                    srel=copy264("recipe_release",rel,{"id":gid(),"recipe_version_id":str(sver),"round_id":str(sround),
                                                        "effective_from":"2099-01-01T00:00:00Z","released_at":"2098-12-31T00:00:00Z"})
                     con.execute("SET LOCAL session_replication_role=origin")
                     for label,mutation,params in (
