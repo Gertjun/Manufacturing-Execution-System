@@ -478,6 +478,9 @@ label.knop:has(+ .verborgen:focus-visible) { outline: 3px solid var(--focus, var
 /* Stilstand is overal rood (D51, ROADMAP #43). */
 .stil-blok { border-left: var(--mes-linkeraccent) solid var(--status-kritiek); }
 .stil-blok h2 { color: var(--grens); }
+/* Bevinding 113: herkenbaar symbool naast "Nu stil", niet alleen kleur; duur blijft op één regel. */
+.stil-blok .standstill-symbol { margin-right: var(--space-2); }
+.duration-value { white-space: nowrap; }
 
 /* Planning: vorige stap niet op tijd (D52). Oranje tekst met ⚠, nooit alleen kleur. */
 .plan-waarschuwing { color: var(--tol); font-weight: 700; }

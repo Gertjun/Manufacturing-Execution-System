@@ -168,9 +168,12 @@ export interface Deel { naam: string; waarde: number; klasse: string }
 
 /** Eén liggende staaf per rij, opgebouwd uit delen (samen één geheel). */
 export function liggendeStaven(rijen: { label: string; delen: Deel[]; tip: string[] }[], eenheid: (n: number) => string, legendaItems: { naam: string; klasse: string }[], vasteStappen?: number[], titel = "Doorlooptijd per stap"): HTMLElement {
-  const rij = 26, B = 760, m = { l: 150, r: 70, t: 4, b: 26 };
-  const H = m.t + rijen.length * rij + m.b;
+  const rij = 26, B = 760;
   const max = Math.max(1, ...rijen.map((r) => r.delen.reduce((a, d) => a + d.waarde, 0)));
+  // Bevinding 37/113: ruimte rechts voor het langste eindlabel ("11 d 10 u 54 min"), zodat een lange duur niet wordt afgekapt.
+  const longestEndLabel = Math.max(0, ...rijen.map((r) => eenheid(r.delen.reduce((a, d) => a + Math.max(0, d.waarde), 0)).length));
+  const m = { l: 150, r: Math.max(70, Math.ceil(longestEndLabel * 7 + 12)), t: 4, b: 26 };
+  const H = m.t + rijen.length * rij + m.b;
   // Met vaste stappen (bv. 30 of 60 minuten) een as die voor tijd logisch leest.
   let ticks: number[];
   if (vasteStappen) {

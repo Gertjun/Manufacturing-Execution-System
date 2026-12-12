@@ -20,14 +20,14 @@ export function formatExactDecimal(value: string | number | null | undefined, la
   return (negative ? "−" : "") + groupedWhole + (trimmed ? separator + trimmed : "");
 }
 
-/** Minuten als leesbare duur: "45 min", "3 u 05 min", "7 d 2 u". */
+/** Minuten als leesbare duur: "45 min", "3 u 05 min", "7 d 2 u", "10 d 2 u 7 min" (bevinding 37/113: geen restminuten weglaten). */
 export function formatDurationMinutes(minutes: number | null | undefined, language: NotationLanguage = "nl"): string {
   if (minutes === null || minutes === undefined || !Number.isFinite(minutes)) return "—";
   const total = Math.max(0, Math.round(minutes));
   const [d, u, m] = language === "nl" ? ["d", "u", "min"] : ["d", "h", "min"];
   if (total < 60) return `${total} ${m}`;
   const days = Math.floor(total / 1440), hours = Math.floor((total % 1440) / 60), rest = total % 60;
-  if (days > 0) return hours ? `${days} ${d} ${hours} ${u}` : `${days} ${d}`;
+  if (days > 0) return [`${days} ${d}`, hours ? `${hours} ${u}` : "", rest ? `${rest} ${m}` : ""].filter(Boolean).join(" ");
   return `${hours} ${u} ${String(rest).padStart(2, "0")} ${m}`;
 }
 
