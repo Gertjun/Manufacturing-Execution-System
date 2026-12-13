@@ -7,6 +7,8 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- Herstel H3a-B11 (#160, 82/98/101, migratie 0273, D162): bij herwerk controleert de lotgenealogie alle onderdelen van "afgerond" (eerdere pogingen, onbekende pogingen, keuring en ongeldig makend herwerk) op de vastgelegde controlemomenten met de tijden van de server. De tijd op de pc hoeft alleen geldig te zijn. Geen nieuwe rechten.
+
 - Herstel H3a-B10 (#160, 82/98/101, migratie 0272, D162): de database legt voortaan vast wanneer bij een herwerkopdracht en bij de start de bron is gecontroleerd. De lotgenealogie gebruikt die momenten als grens, ook voor de bron zelf. Opdrachten zonder vastgelegd moment gelden als niet eenduidig. Geen scherm-, API- of rechtenwijziging.
 
 - Herstel H3a-B9 (#160, 82/98/101, migratie 0271): bij herwerk telt de lotgenealogie alleen eerdere pogingen die de server op het moment van de opdracht en van de start al had ontvangen, niet de tijd op de pc. Ontbreekt een ontvangsttijd, dan geldt de herwerkgeschiedenis als niet eenduidig. Geen nieuwe rechten.

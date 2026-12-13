@@ -507,6 +507,41 @@ Geen CI uitgevoerd. Windows en fysieke afdruk NOT RUN. 0/230 IE formeel gevalide
 
 Bestaand geval "missing application" geeft nu 404 in plaats van 200 inconsistent (strenger door N03). Open: oorspronkelijke D139/D141-schrijver voor b2, exact 1/4, 0021-upgrade, sessie-/werkplek-/rolraces, acht viewports, PostgreSQL 18, Windows en fysieke afdruk.
 
+### H3a-B11 bouwstand 0273
+
+13 december 2026 · #160 · herstel na [G-H3a-B10](https://github.com/Gertjun/Manufacturing-Execution-System/pull/35#issuecomment-7679789403) (NO-GO: alleen F02, P1). Werkwijze op verzoek van Geert: eerst de volledige matrix van wat de 0210-schrijver controleert, per element de tijdbasis, per element een positieve en een negatieve proef, en een eigen tegenvoorbeeldronde vóór de beoordeling. Migratie [0273](../../db/migraties/0273_genealogy_done_at_check_moments.sql): volledige definitie van `genealogy_history`; tabel en triggers uit 0272 ongewijzigd; 0264–0272 ongewijzigd; geen nieuwe rechten.
+
+**Principe (D162, doorgetrokken).** De 0210-schrijver toetst serverstaat op twee momenten: de opdrachtcontrole (`oc`) en de startcontrole (`sc`). Alles wat de schrijver toen kon zien, is vóór dat moment door de server ontvangen of besloten: ontvangsttijd (`clock_timestamp()`) of besluittijd (`now()`) ≤ commit ≤ snapshot ≤ vastgelegd moment. De lezer telt daarom alles met ontvangst- of besluittijd ≤ moment mee. Onbekende tijden tellen als aanwezig (fail-closed). Pc-tijden moeten alleen eindig zijn.
+
+| # | Wat de schrijver controleert (bron) | Bewijs in 0273, per moment `oc` en (bij gestart) `sc` | Positieve proef | Negatieve proef |
+|---|---|---|---|---|
+| S1 | Opdracht bestaat vóór de vervolgstart (start in latere transactie) | `f.gestart_ontvangen_op ≥ oc`, eindig; `sc ≥ oc`, `sc.registration_id = f` | follow-up as next attempt | follow-up start received before the order; follow-up started before the order |
+| S2 | De bron is de exacte laatste afgeronde poging (`progress.last_registration_id`) | Bron: start en afronding ontvangen ≤ `oc`, eindig (rechtstreeks op de bron) | rework source on its own snapshot | source start received only after the order check; source not yet received while another registration with its attempt number is; source completion received only after the order |
+| A | Poginghistorie uniek en aaneengesloten 1..n (`control_recipe_occurrence_attempts`) | Per moment: pogingen met ontvangst ≤ moment, zonder het vervolg: aantal = n, distinct, 1..n; onbekende ontvangst → fail-closed | earlier attempt in the history before the order | without its earlier attempts; only between order and start; started on the PC before but received after; without a receipt time; follow-up skipping an attempt |
+| B | Geen poging van de stap zonder opgeloste occurrence (`unresolved`) | Per moment: zo'n poging met ontvangst ≤ moment of onbekende ontvangst → inconsistent | – (geen in de positieven) | attempt of unknown occurrence before the order |
+| C | Keuring van de bron vrijgegeven (`quality_blocked`) | Per moment: keuring met aanmaak ≤ moment die niet vóór dat moment is vrijgegeven → inconsistent | inspection released before the order; inspection released after the order transaction began, before the check | inspection still open at the order; inspection released only after the check; inspection opened after the order, still open at the follow-up start |
+| D | Geen ongeldig makende herwerkstart (`rework_invalidated`, eigen ontvangstvergelijking) | Per moment: herwerkstart ontvangen ≤ moment (of onbekend), route ≤ eigen positie (onbekend → fail-closed), ontvangstvergelijking van de schrijver | rework start before the source | rework start after the source before the order; received after the order transaction began, before the check; between order and follow-up start |
+| E | Exacte snapshot, occurrence, revisie, route, batch en processtap; vervolg = poging n+1 op die snapshot | Ongewijzigd uit eerdere rondes (geen tijdsgrens) | valid MOC revision | another occurrence; MOC snapshot without route position; follow-up skipping an attempt |
+| P | Pc-tijden | Alleen eindig; geen vergelijking met servermomenten | PC completion after the order transaction began; follow-up started on a PC clock behind the server | – |
+| R | Echte schrijver | Momenten na de controle vastgelegd | real 0210 writer: source received after the order transaction began | order without a recorded check moment |
+
+**Niet in de genealogie bewezen (bewust, geregistreerd):** de batchstatus `in_productie` en de actuele revisie op het controlemoment (er is geen historie van; de revisie wordt via snapshot, route en MOC-regels getoetst), en de commitvolgorde van gelijktijdige transacties. Een rij of besluit met een tijd vóór het moment maar een commit erna wordt meegeteld alsof de schrijver hem zag. Dat kan in beide richtingen uitpakken: een onterechte afwijzing (bijvoorbeeld een open keuring die de schrijver nog niet zag) of de acceptatie van een spoor dat in werkelijkheid niet kon ontstaan (bijvoorbeeld een vrijgave waarvan de transactie vóór het moment begon maar erna committe). Uit de opgeslagen tijden is dat niet te onderscheiden; dit blijft onder de race-achterstand van ROADMAP #160 en vraagt, als het nodig is, een commitvolgordebewijs in de schrijver.
+
+**Zelfcontrole vóór beoordeling.**
+- *Onderscheid tegen 0272* (zelfde testsuite, 0272-lezer): vier gevallen vallen om. Dat zijn: bron nog niet ontvangen naast een registratie met haar pogingnummer; vrijgave na transactiestart vóór de controle; herwerkstart in dat venster; vervolg op een achterlopende pc-klok. "Inspection released only after the check" is ook op 0272 al `inconsistent` (isolatieproef).
+- *Mutatierun per clausule* (PostgreSQL 18, elke clausule apart uitgeschakeld, volledige `test_regels.py`):
+
+| Uitgeschakeld | Vallende proeven |
+|---|---|
+| (a) poginghistorie | without its earlier attempts; only between order and start; started on the PC before but received after |
+| (b) onopgeloste poging | attempt of unknown occurrence before the order |
+| (c) keuring | inspection still open at the order; opened after the order, still open at the start; released only after the check |
+| (d) ongeldig makend herwerk | rework start after the source before the order; between order and start; received after transaction start, before the check |
+| S2 bronstart rechtstreeks | source not yet received while another registration with its attempt number is (zonder deze clausule vangt (a) het gewone geval, niet dit) |
+| S1 ontvangst vervolgstart | follow-up start received before the order; follow-up started before the order |
+
+**Lokale uitslagen (eigen runs, geen CI).** PostgreSQL 16 en 18.7: regels 3225/3225; `dataset.py` 0 fouten (32 controles) op dataset 0273; `genealogy_dataset.mjs` PASS; `historical.sh` 64 PASS; `upgrade0021.sh` 3 PASS; API 149/149; `genealogy.mjs` PASS. Alleen PostgreSQL 16: `guard0250.sh` 13 PASS, productie-schermtest, beheertools en laptoppakket groen, schemavoorcontrole 0273, generator en functiebronnen byte-identiek, nieuwe namen tegen b1bc1c6 en e06b503 schoon, roadmaptest groen. `projection_check.mjs` PASS op de PostgreSQL 18-projectie. Dataset: `maak.sh 90`, schemaversie 273, 1215 s, sha256 5fb02d8f0474ab6b….
+
 ### H3a-B10 bouwstand 0272
 
 13 december 2026 · #160 · herstel na [G-H3a-B9](https://github.com/Gertjun/Manufacturing-Execution-System/pull/35#issuecomment-7678097012) (NO-GO: alleen F02, P1). Ontwerpkeuze A ([D162](../../DECISIONS.md)), akkoord Geert: de schrijver legt vast wanneer hij de bron controleerde. Migratie [0272](../../db/migraties/0272_rework_order_check_moments.sql): nieuwe onveranderlijke tabel `rework_order_check` (moment van de controle bij opdracht en bij start, vastgelegd door databasetriggers met `clock_timestamp()`, geen API- of schermwijziging, geen rechten voor `mes_app`) en de volledige definitie van `genealogy_history`. 0264–0271 ongewijzigd. Concept, geen acceptatie; G-H3a-B10 vereist.

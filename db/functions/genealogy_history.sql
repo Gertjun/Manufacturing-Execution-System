@@ -81,7 +81,12 @@ BEGIN
         -- received by the order; the follow-up start was received (not only started on the PC) after the order.
         -- Missing or non-finite receipt times on the 0210 path fail closed.
         OR isfinite(src.afgerond_ontvangen_op) IS NOT TRUE
-        OR (h.status='gestart' AND (isfinite(f.gestart_ontvangen_op) IS NOT TRUE OR f.gestart_ontvangen_op<h.aangemaakt_op))
+        -- G-H3a-B10 (D162, matrix in RECOVERY-6.1 "H3a-B11"): the follow-up start was received after the order
+        -- check (it is written in a later transaction than the order).
+        OR (h.status='gestart' AND (isfinite(f.gestart_ontvangen_op) IS NOT TRUE OR f.gestart_ontvangen_op<oc.checked_at))
+        -- G-H3a-B10: the source itself was visible at the order check: its start and its completion were received
+        -- by then, finite; checked directly on the source, not only through the attempt count.
+        OR isfinite(src.gestart_ontvangen_op) IS NOT TRUE OR src.gestart_ontvangen_op>oc.checked_at
         -- G-H3a-B9 F02: the order boundary is the recorded check moment of the writer (not the transaction start
         -- of the order); the start boundary is the recorded check moment of the follow-up start. Both are finite
         -- and causal; without them (e.g. an order from before 0272) the history is unprovable. The source's own
@@ -94,47 +99,47 @@ BEGIN
         -- G-H3a-B6 F02: both boundaries are finite and causal (order, then start); the requested snapshot's own
         -- position in its revision's route is proven on its own, not only when a rework start exists.
         OR isfinite(h.aangemaakt_op) IS NOT TRUE
-        OR (h.status='gestart' AND (isfinite(f.gestart_op) IS NOT TRUE OR f.gestart_op<h.aangemaakt_op))
+        -- G-H3a-B10: the writer reads server state; the PC start time of the follow-up is only required finite
+        -- (a PC clock behind the server is a valid state; the receipt order is checked above).
+        OR (h.status='gestart' AND isfinite(f.gestart_op) IS NOT TRUE)
         OR NOT EXISTS (SELECT FROM control_recipe_occurrence_route(st.revision_id) own
            WHERE own.control_recipe_step_id=st.id AND own.occurrence_id=st.procedural_element_id)
-        -- G-H3a-B4 N04: the 0210 writer required progress.state='done' for this source at order time; that is
-        -- re-proven from history, never from current progress. 0203: the attempts of this occurrence known
-        -- then (other than the follow-up) are unique and contiguous 1..n with the source as n.
-        -- G-H3a-B7 F02: the 0210 writer required done at the order AND again at the start, so the attempt
-        -- history is proven at each boundary on its own: an attempt that only appears between order and start
-        -- cannot fill a gap that existed at the order.
-        -- G-H3a-B8 F02: an attempt is part of the history at a boundary only once the server had received its start
-        -- (gestart_ontvangen_op), not from the PC time; the start boundary is the server's receipt of the follow-up.
-        -- An attempt of this occurrence without a finite receipt time leaves the history unprovable.
+        -- G-H3a-B10 (D162): control_recipe_occurrence_progress gave state='done' for the source at the order check
+        -- and again at the follow-up start check. Every element of 'done' is re-proven per check moment from what
+        -- the server had received or decided by then (receipt and decision times; the follow-up itself is not yet
+        -- part of the history at its own start check). Unknown times count as present (fail-closed).
+        --  (a) attempt history (control_recipe_occurrence_attempts): unique, contiguous 1..n, the source is n;
+        --  (b) no attempt of the step without a resolved occurrence;
+        --  (c) no inspection of the source that existed and was not released by then;
+        --  (d) no rework start at or before this occurrence in the route, received by then, that the writer's
+        --      own receipt comparison would count as invalidating.
         OR EXISTS (SELECT FROM control_recipe_registration_attempt ra JOIN stapregistratie rr ON rr.id=ra.registration_id
            WHERE ra.batch_id=h.batch_id AND ra.procedural_element_id=st.procedural_element_id AND rr.id IS DISTINCT FROM f.id
              AND isfinite(rr.gestart_ontvangen_op) IS NOT TRUE)
         OR EXISTS (SELECT FROM (VALUES (oc.checked_at),(CASE WHEN h.status='gestart' THEN sc.checked_at ELSE oc.checked_at END)) bound(at)
-           WHERE (SELECT count(*)<>src.poging OR count(DISTINCT ra.poging)<>src.poging OR min(ra.poging)<>1 OR max(ra.poging)<>src.poging
-             FROM control_recipe_registration_attempt ra JOIN stapregistratie rr ON rr.id=ra.registration_id
-             WHERE ra.batch_id=h.batch_id AND ra.procedural_element_id=st.procedural_element_id
-               AND rr.gestart_ontvangen_op<=bound.at AND rr.id IS DISTINCT FROM f.id) IS NOT FALSE)
-        -- Quality: an inspection of the source that existed at order time was released by then; G-H3a-B5 R04:
-        -- the start trigger re-checks done, so the same holds at the follow-up's start.
-        OR EXISTS (SELECT FROM keuring k WHERE k.stapregistratie_id=src.id AND k.aangemaakt_op<=h.aangemaakt_op
-           AND (k.status<>'vrijgegeven' OR k.besloten_op IS NULL OR k.besloten_op>h.aangemaakt_op))
-        OR (h.status='gestart' AND EXISTS (SELECT FROM keuring k WHERE k.stapregistratie_id=src.id AND k.aangemaakt_op<=f.gestart_op
-           AND (k.status<>'vrijgegeven' OR k.besloten_op IS NULL OR k.besloten_op>f.gestart_op)))
-        -- Rework invalidation (control_recipe_occurrence_progress): no rework start at or before this occurrence
-        -- in the route of the requested snapshot's revision, started before the order and not before the
-        -- source; unknown position or timestamps fail closed.
-        OR EXISTS (SELECT FROM stapregistratie rw LEFT JOIN control_recipe_registration_attempt ra ON ra.registration_id=rw.id
-           LEFT JOIN control_recipe_occurrence_route(st.revision_id) rr ON rr.occurrence_id=ra.procedural_element_id
-           WHERE rw.batch_id=h.batch_id AND rw.herbewerking_start AND rw.id<>src.id AND rw.id IS DISTINCT FROM f.id
-             AND rw.gestart_op<=CASE WHEN h.status='gestart' THEN greatest(h.aangemaakt_op,f.gestart_op) ELSE h.aangemaakt_op END
-             -- unknown own or other route position fails closed (R04)
-             AND (rr.plek IS NULL OR rr.plek<=coalesce((SELECT own.plek FROM control_recipe_occurrence_route(st.revision_id) own
-               WHERE own.occurrence_id=st.procedural_element_id),2147483647))
-             AND coalesce(coalesce(rw.gestart_ontvangen_op,rw.gestart_op)>=coalesce(src.gestart_ontvangen_op,src.gestart_op),true))
-        OR EXISTS (SELECT FROM control_recipe_registration_attempt unknown JOIN stapregistratie ur ON ur.id=unknown.registration_id
-           WHERE unknown.batch_id=h.batch_id AND unknown.processtap_id=src.processtap_id AND unknown.procedural_element_id IS NULL
-             AND ur.gestart_op<=CASE WHEN h.status='gestart' THEN greatest(h.aangemaakt_op,f.gestart_op) ELSE h.aangemaakt_op END
-             AND ur.id IS DISTINCT FROM f.id)
+           WHERE
+             -- (a)
+             (SELECT count(*)<>src.poging OR count(DISTINCT ra.poging)<>src.poging OR min(ra.poging)<>1 OR max(ra.poging)<>src.poging
+               FROM control_recipe_registration_attempt ra JOIN stapregistratie rr ON rr.id=ra.registration_id
+               WHERE ra.batch_id=h.batch_id AND ra.procedural_element_id=st.procedural_element_id
+                 AND rr.gestart_ontvangen_op<=bound.at AND rr.id IS DISTINCT FROM f.id) IS NOT FALSE
+             -- (b)
+             OR EXISTS (SELECT FROM control_recipe_registration_attempt unknown JOIN stapregistratie ur ON ur.id=unknown.registration_id
+               WHERE unknown.batch_id=h.batch_id AND unknown.processtap_id=src.processtap_id AND unknown.procedural_element_id IS NULL
+                 AND ur.id IS DISTINCT FROM f.id AND (ur.gestart_ontvangen_op<=bound.at OR isfinite(ur.gestart_ontvangen_op) IS NOT TRUE))
+             -- (c)
+             OR EXISTS (SELECT FROM keuring k WHERE k.stapregistratie_id=src.id
+               AND (k.aangemaakt_op<=bound.at OR isfinite(k.aangemaakt_op) IS NOT TRUE)
+               AND NOT (k.status='vrijgegeven' AND isfinite(k.besloten_op) AND k.besloten_op<=bound.at))
+             -- (d)
+             OR EXISTS (SELECT FROM stapregistratie rw LEFT JOIN control_recipe_registration_attempt ra ON ra.registration_id=rw.id
+               LEFT JOIN control_recipe_occurrence_route(st.revision_id) rr ON rr.occurrence_id=ra.procedural_element_id
+               WHERE rw.batch_id=h.batch_id AND rw.herbewerking_start AND rw.id<>src.id AND rw.id IS DISTINCT FROM f.id
+                 AND (rw.gestart_ontvangen_op<=bound.at OR isfinite(rw.gestart_ontvangen_op) IS NOT TRUE)
+                 -- unknown own or other route position fails closed (R04)
+                 AND (rr.plek IS NULL OR rr.plek<=coalesce((SELECT own.plek FROM control_recipe_occurrence_route(st.revision_id) own
+                   WHERE own.occurrence_id=st.procedural_element_id),2147483647))
+                 AND coalesce(coalesce(rw.gestart_ontvangen_op,rw.gestart_op)>=coalesce(src.gestart_ontvangen_op,src.gestart_op),true)))
         OR (h.status='gestart' AND NOT EXISTS (SELECT FROM control_recipe_registration_attempt ra
            WHERE ra.registration_id=f.id AND ra.procedural_element_id=st.procedural_element_id AND ra.batch_id=h.batch_id
              AND (ra.processtap_id,ra.poging)=(f.processtap_id,f.poging)))
