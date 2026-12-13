@@ -55,6 +55,17 @@ LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp SET jit=off AS $$
      UNION ALL SELECT 'application',a.id FROM lot_contract_application a WHERE n.kind='lot' AND a.lot_id=n.key
      UNION ALL SELECT 'request',f.work_request_id FROM lot_control_recipe f WHERE n.kind='lot' AND f.lot_id=n.key
      UNION ALL SELECT 'request',w.id FROM work_request w WHERE n.kind='lot' AND w.lot_id=n.key
+     -- G-H3a-B4 N01: a lot whose formation regime requires the contract needs its snapshot, whatever else
+     -- vanished: a durable activation of the parent or a claiming request (a planned activation without a
+     -- formed lot is not reached here), or lot requirements in the norm version (same rule as the anchor).
+     UNION ALL SELECT 'snapshot',l.id FROM lot l WHERE n.kind='lot' AND l.id=n.key AND (
+        EXISTS (SELECT FROM work_request x JOIN work_request_lot_activation act ON act.work_request_id=x.id
+          WHERE x.lot_id=l.id OR x.id IN (SELECT f.work_request_id FROM lot_control_recipe f WHERE f.lot_id=l.id))
+        OR EXISTS (SELECT FROM lot_control_recipe f JOIN work_request x ON x.id=f.work_request_id
+          JOIN recipe_release rr ON rr.id=x.norm_recipe_release_id WHERE f.lot_id=l.id
+          AND (EXISTS (SELECT FROM recipe_lot_formation lf WHERE lf.recipe_version_id=rr.recipe_version_id)
+            OR EXISTS (SELECT FROM recipe_lot_parameter_scale sc WHERE sc.recipe_version_id=rr.recipe_version_id)
+            OR EXISTS (SELECT FROM recipe_lot_material_scale sc WHERE sc.recipe_version_id=rr.recipe_version_id))))
      UNION ALL SELECT v.kind,coalesce(v.key,'00000000-0000-0000-0000-000000000000') FROM lot_contract_snapshot s
         CROSS JOIN LATERAL (SELECT s.evidence->'candidate' AS c) cand CROSS JOIN LATERAL (VALUES
         ('request',s.work_request_id),('release',s.original_release_id),('release',s.selected_release_id),
@@ -90,15 +101,14 @@ LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp SET jit=off AS $$
           ('application',(SELECT x.id FROM lot_contract_application x WHERE x.lot_id=s.lot_id AND x.position=a.pos))) v(kind,key)
         WHERE n.kind='lot' AND s.lot_id=n.key
      -- F03: frozen measurement sources of every limit (formation_limits and scale_evidence). A measured,
-     -- summed limit needs one source per frozen job; fixed, count and deferred limits may have none.
-     -- An absent key (older snapshot) claims nothing; a present key that is not an array is 'missing'.
+     -- summed limit needs one source per frozen job; fixed, count and deferred limits carry an empty array.
+     -- G-H3a-B4 N02: every snapshot writer since 0228 freezes both arrays and, since 0247, a sources array
+     -- per limit. No non-fictive older snapshot exists (no pilot, D97), so absent arrays are 'missing'.
      UNION ALL SELECT v.kind,coalesce(v.key,'00000000-0000-0000-0000-000000000000') FROM lot_contract_snapshot s
         CROSS JOIN LATERAL (SELECT lim.item FROM jsonb_array_elements(CASE
-            WHEN s.evidence#>'{candidate,formation_limits}' IS NULL THEN '[]'
             WHEN jsonb_typeof(s.evidence#>'{candidate,formation_limits}')='array' THEN s.evidence#>'{candidate,formation_limits}'
             ELSE '[null]' END) lim(item)
           UNION ALL SELECT lim.item FROM jsonb_array_elements(CASE
-            WHEN s.evidence#>'{candidate,scale_evidence}' IS NULL THEN '[]'
             WHEN jsonb_typeof(s.evidence#>'{candidate,scale_evidence,limits}')='array' THEN s.evidence#>'{candidate,scale_evidence,limits}'
             ELSE '[null]' END) lim(item)) l
         CROSS JOIN LATERAL jsonb_array_elements(CASE
@@ -108,7 +118,6 @@ LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp SET jit=off AS $$
                 OR jsonb_array_length(l.item->'sources')<>jsonb_array_length(s.evidence#>'{candidate,source_evidence,jobs}')
                 OR jsonb_array_length(l.item->'sources')=0) THEN '[null]'
             WHEN jsonb_typeof(l.item->'sources')='array' THEN l.item->'sources'
-            WHEN l.item->'sources' IS NULL THEN '[]'
             ELSE '[null]' END) src(item)
         CROSS JOIN LATERAL (VALUES ('batch',(src.item->>'batch_id')::uuid),('reg',(src.item->>'attempt_id')::uuid),
           ('value',(src.item->>'value_id')::uuid)) v(kind,key)
@@ -199,12 +208,53 @@ LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp SET jit=off AS $$
  )
  -- Each distinct product context once (B1-F07); every non-NULL product must resolve to a product row.
  , products AS MATERIALIZED (SELECT DISTINCT product_id FROM resolved WHERE kind IN ('batch','reg','po','release','version','product'))
+ -- G-H3a-B4 N02: a fully resolved and authorized source set must also be the writer's set
+ -- (work_request_lot_formation_limits): both frozen copies identical, one limit per frozen rule, a known
+ -- basis, sources only for a summed measured limit, and there exactly one unique batch, attempt and value per
+ -- frozen participant, linked as batch -> its own batch attempt -> its own value, equal to the frozen
+ -- measurement, received before the cutoff and not replaced before it. Otherwise: a contradiction.
+ , source_defects AS MATERIALIZED (
+   SELECT EXISTS (
+     SELECT FROM resolved l JOIN lot_contract_snapshot s ON s.lot_id=l.key
+     CROSS JOIN LATERAL (SELECT s.evidence->'candidate' AS c,
+       CASE WHEN jsonb_typeof(s.evidence#>'{candidate,source_evidence,jobs}')='array' THEN s.evidence#>'{candidate,source_evidence,jobs}' ELSE '[]' END AS jobs,
+       CASE WHEN jsonb_typeof(s.evidence#>'{candidate,formation_limits}')='array' THEN s.evidence#>'{candidate,formation_limits}' ELSE '[]' END AS limits) cand
+     WHERE l.kind='lot' AND (
+       cand.c->'formation_limits' IS DISTINCT FROM cand.c#>'{scale_evidence,limits}'
+       OR jsonb_typeof(cand.c->'scale_rules') IS DISTINCT FROM 'array'
+       OR jsonb_array_length(cand.limits)<>CASE WHEN jsonb_typeof(cand.c->'scale_rules')='array' THEN jsonb_array_length(cand.c->'scale_rules') END
+       OR EXISTS (SELECT FROM jsonb_array_elements(cand.limits) lim(item)
+         CROSS JOIN LATERAL (SELECT lim.item->>'basis' AS basis,
+           CASE WHEN jsonb_typeof(lim.item->'deferred')='boolean' THEN (lim.item->>'deferred')::boolean END AS deferred,
+           CASE WHEN jsonb_typeof(lim.item->'sources')='array' THEN lim.item->'sources' ELSE '[]' END AS sources) d
+         WHERE d.basis IS NULL OR d.basis NOT IN ('fixed','batch_count','measured_mass') OR d.deferred IS NULL
+           OR (d.deferred AND d.basis<>'measured_mass')
+           OR (NOT (d.basis='measured_mass' AND NOT d.deferred) AND jsonb_array_length(d.sources)<>0)
+           OR (d.basis='measured_mass' AND NOT d.deferred AND (
+             (SELECT count(DISTINCT x->>'batch_id')<>jsonb_array_length(cand.jobs) OR count(DISTINCT x->>'attempt_id')<>jsonb_array_length(cand.jobs)
+                OR count(DISTINCT x->>'value_id')<>jsonb_array_length(cand.jobs) OR count(*)<>jsonb_array_length(cand.jobs)
+              FROM jsonb_array_elements(d.sources) x)
+             OR (SELECT array_agg(x->>'batch_id' ORDER BY x->>'batch_id') FROM jsonb_array_elements(d.sources) x)
+               IS DISTINCT FROM (SELECT array_agg(j->>'batch_id' ORDER BY j->>'batch_id') FROM jsonb_array_elements(cand.jobs) j)
+             OR EXISTS (SELECT FROM jsonb_array_elements(d.sources) x
+               LEFT JOIN stapregistratie a ON a.id=(x->>'attempt_id')::uuid
+               LEFT JOIN waarde v ON v.id=(x->>'value_id')::uuid
+               WHERE a.batch_id IS DISTINCT FROM (x->>'batch_id')::uuid OR a.lot_id IS NOT NULL OR a.status IS DISTINCT FROM 'afgerond'
+                 OR v.stapregistratie_id IS DISTINCT FROM a.id
+                 OR (x->>'measured')::numeric IS DISTINCT FROM v.gemeten
+                 OR (x->>'received_at')::timestamptz IS DISTINCT FROM v.ontvangen_op
+                 OR NOT (a.afgerond_ontvangen_op<(cand.c->>'measurement_cutoff')::timestamptz)
+                 OR NOT (v.ontvangen_op<(cand.c->>'measurement_cutoff')::timestamptz)
+                 OR EXISTS (SELECT FROM waarde r WHERE r.vervangt_waarde_id=v.id
+                   AND r.ontvangen_op<(cand.c->>'measurement_cutoff')::timestamptz)))))))
+   AS defect)
  SELECT CASE
    WHEN EXISTS (SELECT FROM resolved WHERE NOT has_row) THEN 'denied'
    WHEN EXISTS (SELECT FROM products p WHERE p.product_id IS NOT NULL AND NOT EXISTS (SELECT FROM product WHERE id=p.product_id)) THEN 'denied'
    WHEN EXISTS (SELECT FROM products WHERE authorization_read_execution(actor,product_id) IS NOT TRUE) THEN 'denied'
    WHEN EXISTS (SELECT FROM resolved l WHERE l.kind='lot' AND NOT EXISTS (SELECT FROM batch b WHERE b.lot_id=l.key))
         AND authorization_read_execution(actor,NULL) IS NOT TRUE THEN 'denied'
+   WHEN (SELECT defect FROM source_defects) THEN 'inconsistent'
    -- Everything resolved and authorized: an order or recipe context of another product is a contradiction.
    WHEN product_key IS NOT NULL AND EXISTS (SELECT FROM resolved WHERE kind IN ('po','release','version','product')
                 AND product_id IS DISTINCT FROM product_key) THEN 'inconsistent'

@@ -78,11 +78,12 @@ with psycopg.connect(dbname=sys.argv[1], options="-c search_path=fabriek") as db
             ("formation history missing", """DELETE FROM work_request_status_history WHERE (work_request_id,change_no)=
                 (SELECT w.id,w.change_no FROM work_request w JOIN lot_control_recipe f ON f.work_request_id=w.id)
                 AND EXISTS(SELECT FROM batch WHERE id=%s)""", "unavailable"),
-            # B1-F01: modern residue contradicts a snapshotless legacy formation (not a fallback to 0185).
+            # B1-F01 / G-H3a-B4 N01: a durable activation makes the contract regime required; its snapshot is
+            # then a required node of the candidate graph, so without it the scope is unprovable: identical 404.
             ("legacy with durable activation", """INSERT INTO work_request_lot_activation(work_request_id,original_release_id,
                 selected_release_id,activated_by) SELECT w.id,w.norm_recipe_release_id,w.norm_recipe_release_id,w.created_by
                 FROM work_request w JOIN lot_control_recipe f ON f.work_request_id=w.id
-                WHERE EXISTS(SELECT FROM batch WHERE id=%s)""", "inconsistent"),
+                WHERE EXISTS(SELECT FROM batch WHERE id=%s)""", None),
         ]:
             db.execute("SAVEPOINT negative")
             db.execute("SET LOCAL session_replication_role=replica")
@@ -138,9 +139,38 @@ with psycopg.connect(dbname=sys.argv[1], options="-c search_path=fabriek") as db
             ("formation transition before formed_at", """UPDATE work_request_status_history SET changed_at=(SELECT formed_at-interval '1 second' FROM lot_control_recipe)
                 WHERE (work_request_id,change_no)=(SELECT w.id,w.change_no FROM work_request w JOIN lot_control_recipe f ON f.work_request_id=w.id)
                 AND EXISTS(SELECT FROM batch WHERE id=%s)""", "inconsistent"),
-            # Present release/revision keys must match (the later non-contract writer stores them too).
-            ("legacy composition with a release key and no matching revision id", """UPDATE lot_control_recipe f SET composition=jsonb_set(composition,'{0,recipe_release_id}',
-                to_jsonb((SELECT w.norm_recipe_release_id::text FROM work_request w WHERE w.id=f.work_request_id)))
+            # G-H3a-B4 N03: the later snapshotless writer stores release and revision ids as well. Each present
+            # key is compared on its own; a missing key is a gap (unavailable), never a contradiction.
+            ("extended snapshotless entry", """UPDATE lot_control_recipe SET composition=jsonb_set(composition,'{0}',(composition->0)||(SELECT jsonb_build_object('recipe_release_id',j.recipe_release_id::text,'control_recipe_revision_id',v.id::text)
+                FROM job_order j JOIN control_recipe c ON c.job_order_id=j.id JOIN control_recipe_revision v ON v.control_recipe_id=c.id
+                WHERE j.code=composition#>>'{0,job_order_code}' AND v.revision::text=composition#>>'{0,revision}'))
+                WHERE EXISTS(SELECT FROM batch WHERE id=%s)""", "recorded"),
+            ("extended entry without numeric revision", """UPDATE lot_control_recipe SET composition=jsonb_set(composition,'{0}',((composition->0)||(SELECT jsonb_build_object('recipe_release_id',j.recipe_release_id::text,'control_recipe_revision_id',v.id::text)
+                FROM job_order j JOIN control_recipe c ON c.job_order_id=j.id JOIN control_recipe_revision v ON v.control_recipe_id=c.id
+                WHERE j.code=composition#>>'{0,job_order_code}' AND v.revision::text=composition#>>'{0,revision}'))-'revision')
+                WHERE EXISTS(SELECT FROM batch WHERE id=%s)""", "unavailable"),
+            ("extended entry without version", """UPDATE lot_control_recipe SET composition=jsonb_set(composition,'{0}',((composition->0)||(SELECT jsonb_build_object('recipe_release_id',j.recipe_release_id::text,'control_recipe_revision_id',v.id::text)
+                FROM job_order j JOIN control_recipe c ON c.job_order_id=j.id JOIN control_recipe_revision v ON v.control_recipe_id=c.id
+                WHERE j.code=composition#>>'{0,job_order_code}' AND v.revision::text=composition#>>'{0,revision}'))-'master_recipe_version_id')
+                WHERE EXISTS(SELECT FROM batch WHERE id=%s)""", "unavailable"),
+            ("extended entry with release id only", """UPDATE lot_control_recipe SET composition=jsonb_set(composition,'{0}',((composition->0)||(SELECT jsonb_build_object('recipe_release_id',j.recipe_release_id::text,'control_recipe_revision_id',v.id::text)
+                FROM job_order j JOIN control_recipe c ON c.job_order_id=j.id JOIN control_recipe_revision v ON v.control_recipe_id=c.id
+                WHERE j.code=composition#>>'{0,job_order_code}' AND v.revision::text=composition#>>'{0,revision}'))-'control_recipe_revision_id')
+                WHERE EXISTS(SELECT FROM batch WHERE id=%s)""", "unavailable"),
+            ("extended entry with revision id only and no numeric revision", """UPDATE lot_control_recipe SET composition=jsonb_set(composition,'{0}',((composition->0)||(SELECT jsonb_build_object('recipe_release_id',j.recipe_release_id::text,'control_recipe_revision_id',v.id::text)
+                FROM job_order j JOIN control_recipe c ON c.job_order_id=j.id JOIN control_recipe_revision v ON v.control_recipe_id=c.id
+                WHERE j.code=composition#>>'{0,job_order_code}' AND v.revision::text=composition#>>'{0,revision}'))-'recipe_release_id'-'revision')
+                WHERE EXISTS(SELECT FROM batch WHERE id=%s)""", "unavailable"),
+            # A release of another recipe is an identity outside the proven product scope: identical 404.
+            ("extended entry with a release id of another recipe", """UPDATE lot_control_recipe SET composition=jsonb_set(composition,'{0,recipe_release_id}',
+                to_jsonb((SELECT r.id::text FROM recipe_release r JOIN job_order j ON j.code=composition#>>'{0,job_order_code}'
+                  WHERE r.id<>j.recipe_release_id ORDER BY r.id LIMIT 1)))
+                WHERE EXISTS(SELECT FROM batch WHERE id=%s)""", None),
+            ("extended entry without numeric revision and a revision id of another job of the request", """UPDATE lot_control_recipe SET composition=jsonb_set(composition,'{0}',
+                ((composition->0)-'revision')||jsonb_build_object('recipe_release_id',(SELECT j.recipe_release_id::text FROM job_order j WHERE j.code=composition#>>'{0,job_order_code}'),
+                  'control_recipe_revision_id',(SELECT v.id::text FROM control_recipe_revision v JOIN control_recipe c ON c.id=v.control_recipe_id
+                    JOIN job_order other ON other.id=c.job_order_id JOIN job_order own ON own.code=composition#>>'{0,job_order_code}'
+                    WHERE other.work_request_id=own.work_request_id AND c.code<>composition#>>'{0,control_recipe_code}' ORDER BY v.id LIMIT 1)))
                 WHERE EXISTS(SELECT FROM batch WHERE id=%s)""", "inconsistent"),
             # F06: without the parent, a claiming work request is residue; without it the lot is merely unproven.
             ("no parent but a claiming work request", "DELETE FROM lot_control_recipe WHERE EXISTS(SELECT FROM batch WHERE id=%s)",
@@ -154,6 +184,11 @@ with psycopg.connect(dbname=sys.argv[1], options="-c search_path=fabriek") as db
             assert db.execute(change, (batch,)).rowcount, label
             db.execute("SET LOCAL session_replication_role=origin")
             response, legacy = read()
+            if expected is None:
+                assert response is None and legacy is None, label
+                db.execute("ROLLBACK TO writer")
+                print("PASS H3-T03 c writer semantics:", label, "-> identical 404")
+                continue
             assert response is not None, label
             statuses = {key: item["status"] for key, item in response["sections"].items()}
             if expected == "recorded":

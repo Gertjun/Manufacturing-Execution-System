@@ -91,7 +91,7 @@ BEGIN
       c.id AS c_id,c.code AS c_code,c.batch_id AS c_batch,c.job_order_id AS c_job,
       v.id AS v_id,v.revision AS v_revision,v.recipe_release_id AS v_release,v.recipe_version_id AS v_version,
       jr.recipe_version_id AS jr_version,cv.id AS cv_id,cc.batch_id AS cv_batch,cv.recipe_release_id AS cv_release,
-      cv.recipe_version_id AS cv_version,
+      cv.recipe_version_id AS cv_version,cc.id AS cv_cr,
       count(*) OVER (PARTITION BY b.id) AS batch_uses,count(*) OVER (PARTITION BY j.id) AS job_uses
     FROM jsonb_array_elements(f.composition) WITH ORDINALITY e(item,pos)
     LEFT JOIN batch b ON b.batchnummer=e.item->>'batchnummer'
@@ -109,7 +109,7 @@ BEGIN
       -- G-H3a-B3 F08: without a revision key no revision is linked; only present keys are compared.
       OR (item ? 'revision' AND v_id IS NULL) OR v_release<>j_release OR (v_id IS NOT NULL AND jr_version IS DISTINCT FROM v_version)
       OR (item ? 'revision' AND item->'revision' IS DISTINCT FROM to_jsonb(v_revision))
-      OR (item ? 'master_recipe_version_id' AND item->>'master_recipe_version_id' IS DISTINCT FROM coalesce(v_version,jr_version)::text)
+      OR (item ? 'master_recipe_version_id' AND item->>'master_recipe_version_id' IS DISTINCT FROM coalesce(v_version,cv_version,jr_version)::text)
       OR (modern AND NOT item ?& ARRAY['revision','master_recipe_version_id'])
       OR (modern AND (item->>'recipe_release_id' IS DISTINCT FROM v_release::text
         OR item->>'control_recipe_revision_id' IS DISTINCT FROM v_id::text
@@ -117,11 +117,19 @@ BEGIN
           'job_id',j_id,'job_change_no',j_change,'job_status','completed','batch_id',b_id,'batch_status','in_productie',
           'job_release_id',j_release,'revision_id',v_id,'revision_release_id',v_release,'recipe_version_id',v_version))<>1))
       -- The later non-contract writer (work_request_form_lot) also stores release and revision ids, so the
-      -- composition shape is no regime discriminator; present keys must match exactly.
-      OR (NOT modern AND item ?| ARRAY['recipe_release_id','control_recipe_revision_id']
-        AND (item->>'recipe_release_id',item->>'control_recipe_revision_id') IS DISTINCT FROM (v_release::text,v_id::text))),
-    -- G-H3a-B2 N05: a legacy entry without its revision keys is missing evidence, not a contradiction.
-    bool_or(NOT modern AND NOT item ?& ARRAY['revision','master_recipe_version_id']),
+      -- composition shape is no regime discriminator. G-H3a-B4 N03: every present key is compared exactly
+      -- and on its own, against what is proven without it: the release against the job release (every
+      -- revision carries it, F08), the revision id against the numbered revision when that key is present,
+      -- otherwise against its own control recipe and job release. A missing key is never a contradiction.
+      OR (NOT modern AND item ? 'recipe_release_id' AND item->>'recipe_release_id' IS DISTINCT FROM j_release::text)
+      OR (NOT modern AND item ? 'control_recipe_revision_id' AND (cv_cr IS DISTINCT FROM c_id OR cv_release IS DISTINCT FROM j_release
+        OR cv_version IS DISTINCT FROM jr_version OR (v_id IS NOT NULL AND cv_id IS DISTINCT FROM v_id)))),
+    -- G-H3a-B2 N05 / G-H3a-B4 N03: a snapshotless entry without one of its revision keys is missing
+    -- evidence, not a contradiction: the 0185 shape lacks revision or version, the later shape one of
+    -- its release or revision ids.
+    bool_or(NOT modern AND (NOT item ?& ARRAY['revision','master_recipe_version_id']
+      OR (item ?| ARRAY['recipe_release_id','control_recipe_revision_id']
+        AND NOT item ?& ARRAY['recipe_release_id','control_recipe_revision_id']))),
     coalesce(array_agg(b_id ORDER BY pos),'{}'),coalesce(array_agg(j_id ORDER BY pos),'{}'),
     coalesce(jsonb_agg(jsonb_build_object('batch_id',b_id,'batch_number',batchnummer,'job_order_id',j_id,
       'job_order_code',j_code,'control_recipe_id',c_id,'control_recipe_code',c_code,'revision_id',v_id,

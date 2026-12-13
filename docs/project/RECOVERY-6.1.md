@@ -507,6 +507,21 @@ Geen CI uitgevoerd. Windows en fysieke afdruk NOT RUN. 0/230 IE formeel gevalide
 
 Bestaand geval "missing application" geeft nu 404 in plaats van 200 inconsistent (strenger door N03). Open: oorspronkelijke D139/D141-schrijver voor b2, exact 1/4, 0021-upgrade, sessie-/werkplek-/rolraces, acht viewports, PostgreSQL 18, Windows en fysieke afdruk.
 
+### H3a-B5 bouwstand 0267
+
+13 december 2026 · #160 · herstel na [G-H3a-B4](https://github.com/Gertjun/Manufacturing-Execution-System/pull/35#issuecomment-7666740551) (NO-GO, 7 PASS / 6 FAIL). Migratie [0267](../../db/migraties/0267_genealogy_source_regime.sql) met volledige definities van de drie lezers; 0264–0266 ongewijzigd. Goedgekeurde criteria (F02, F04–F07, F09, F12) niet verbouwd. Concept, geen acceptatie; G-H3a-B5 vereist.
+
+| Bevinding | Correctie |
+|---|---|
+| N01 (P0) | Per bereikt lot (ook het anker) is de snapshot een verplichte knoop zodra het regime het contract vereist: duurzame activering van de parent of een claimend WR, of lotvereisten in de normversie (zelfde regel als het anker). Snapshot, toepassingen en pogingen samen verwijderd: identieke 404. Een geplande activering zonder gevormd lot wordt niet bereikt. Gevolg: 0185-lot mét duurzame activering is nu 404 in plaats van inconsistent (strenger, onbewijsbare scope). |
+| N02 (P0) | Bevroren bronnen moeten de bronset van de schrijver zijn (`work_request_lot_formation_limits`): beide kopieën gelijk, één grens per bevroren regel, bekende grondslag, bronnen alleen bij gesommeerde massa, daar per deelnemer precies één unieke batch, poging en waarde, gekoppeld batch → eigen batchpoging (afgerond, geen lot) → eigen waarde, gelijk aan meting en ontvangsttijd, ontvangen vóór de cutoff en niet vóór de cutoff vervangen. Ontbrekend of onoplosbaar: 404; opgelost maar strijdig: 200 met formatiesecties inconsistent. Afwezige arrays zijn `missing`: iedere schrijver sinds 0228/0247 bevriest ze en er bestaat geen niet-fictieve oudere snapshot (geen pilot, D97). Echte positieve proef met verschillende bron-ID's per deelnemer. |
+| N03 | Snapshotloze uitgebreide samenstelling (`work_request_form_lot`): iedere aanwezige sleutel afzonderlijk exact vergeleken (release met jobvrijgave, revisie-ID met genummerde revisie of anders met eigen CR en jobvrijgave, versie); iedere ontbrekende sleutel is een lacune (unavailable). |
+| N04 | 0210-bron historisch herbewezen, nooit uit huidige voortgang: pogingen van de occurrence bij de opdracht uniek en aaneengesloten 1..n met de bron als n; keuring van de bron die toen bestond, toen vrijgegeven; geen herwerkstart op of vóór deze occurrence ná de bron en vóór de opdracht (onbekende positie/tijd fail-closed). Vervolg bij start: exact de gevraagde snapshot en poging bron+1. |
+| N05 | Browser: contract → vormingsregistratie (lot, poging 1, vormingstoepassing), één binding/occurrence per toepassing en unieke (toepassing, poging), vervolgstap = herwerkdoel, unieke keuring en unieke herwerkverwijzing. Fail-closed zonder DOM, afdruk of Excel-knop. Echte moderne projectie uit de databaseproef door dezelfde browserpoort (`tests/h3a/projection_check.mjs`). |
+| N06 | Positieve gevallen: volledige lezing identiek onder eigen en volledig recht, legacy GET inbegrepen. Strijdige gevallen: precies de formatiesecties inconsistent zonder data, legacy GET 404. Writer-semantiek onder beide rechten met legacy GET. |
+
+Bewijs (lokaal, fictief): zie het D159-herstelrapport bij deze commit. Nog open: D139/D141-schrijver voor b2, exact 1/4, 0021-upgrade, sessie-/werkplek-/rolraces, acht viewports, Windows, fysieke afdruk, echte moderne browser-DOM via API-fixture en pg_dump 18.
+
 ### H3a-B4 bouwstand 0266
 
 13 december 2026 · #160 · herstel na [G-H3a-B3](https://github.com/Gertjun/Manufacturing-Execution-System/pull/35#issuecomment-7660271689) (NO-GO). Migratie [0266](../../db/migraties/0266_genealogy_closure_sources.sql) met volledige functiedefinities van de drie lezers; 0264 en 0265 ongewijzigd. Concept, geen acceptatie; G-H3a-B4 vereist.

@@ -4,6 +4,7 @@ Gebruik:  python3 tests/test_regels.py "host=/tmp port=5433 user=postgres dbname
 Het script laadt schema.sql, seed_config.sql en seed_accounts_demo.sql opnieuw, dus de database wordt leeggemaakt.
 """
 import argparse
+import os
 import json
 import pathlib
 import sys
@@ -7566,6 +7567,9 @@ def main(group="full"):
                 def copy264(table,key,over):
                     return val(f"""INSERT INTO {table} SELECT (jsonb_populate_record(NULL::{table},to_jsonb(x)||%s::jsonb)).*
                                    FROM {table} x WHERE id=%s RETURNING id""",(Json({k:(None if v is None else str(v)) for k,v in over.items()}),key))
+                state264=("frozen_members","formation","registrations","rework_orders","batch_decisions")
+                def normalized264(pair):
+                    return json.dumps([{k:v for k,v in (x or {}).items() if k!="read_at"} if isinstance(x,dict) else x for x in pair],sort_keys=True)
                 def both264():
                     return (doe("sup","SELECT lot_genealogy_read('L-2026-8101')"),
                             doe("sup","SELECT lot_control_recipe_read('L-2026-8101')"))
@@ -7623,15 +7627,42 @@ def main(group="full"):
                     njobs264=val("SELECT jsonb_array_length(evidence#>'{candidate,source_evidence,jobs}') FROM lot_contract_snapshot WHERE lot_id=%s",(lot264,))
                     fvalue=copy264("waarde",val("SELECT id FROM waarde ORDER BY id LIMIT 1"),{"id":gid(),"stapregistratie_id":str(freg),"vervangt_waarde_id":None})
                     own_value=copy264("waarde",val("SELECT id FROM waarde ORDER BY id LIMIT 1"),{"id":gid(),"stapregistratie_id":str(reg264),"vervangt_waarde_id":None})
-                    def limit264(basis,deferred,sources):
-                        return Json([{"rule_id":str(gid()),"basis":basis,"deferred":deferred,"sources":sources}])
-                    own_sources=[{"batch_id":str(batch264),"attempt_id":str(reg264),"value_id":str(own_value)}]*njobs264
+                    # G-H3a-B4 N02: a real positive source set, as work_request_lot_formation_limits freezes it: per frozen
+                    # participant its own completed batch attempt and its own value, received before the cutoff.
+                    cutoff264=val("SELECT (evidence#>>'{candidate,measurement_cutoff}')::timestamptz FROM lot_contract_snapshot WHERE lot_id=%s",(lot264,))
+                    job_batches264=[r[0] for r in con.execute("""SELECT x->>'batch_id' FROM lot_contract_snapshot s
+                        CROSS JOIN jsonb_array_elements(s.evidence#>'{candidate,source_evidence,jobs}') x WHERE s.lot_id=%s""",(lot264,))]
+                    assert cutoff264 is not None and len(job_batches264)==njobs264>=2
+                    source_values=[]
+                    for b in job_batches264:
+                        attempt=val("""SELECT id FROM stapregistratie WHERE batch_id=%s AND lot_id IS NULL AND status='afgerond'
+                            AND afgerond_ontvangen_op<%s ORDER BY gestart_op DESC,id LIMIT 1""",(b,cutoff264))
+                        assert attempt is not None,b
+                        source_values.append(copy264("waarde",val("SELECT id FROM waarde ORDER BY id LIMIT 1"),{"id":gid(),"stapregistratie_id":attempt,
+                            "vervangt_waarde_id":None,"gemeten":"12.5","ontvangen_op":val("SELECT %s::timestamptz-interval '1 minute'",(cutoff264,))}))
+                    own_text=val("""SELECT jsonb_agg(jsonb_build_object('batch_id',r.batch_id,'attempt_id',r.id,'value_id',v.id,
+                        'measured',v.gemeten,'received_at',v.ontvangen_op) ORDER BY r.batch_id)::text
+                        FROM waarde v JOIN stapregistratie r ON r.id=v.stapregistratie_id WHERE v.id=ANY(%s::uuid[])""",([str(x) for x in source_values],))
+                    own_sources=json.loads(own_text,parse_float=str)
+                    assert len({x["attempt_id"] for x in own_sources})==len({x["value_id"] for x in own_sources})==njobs264
+                    def lim(basis,deferred,sources,**extra):
+                        return [dict({"rule_id":str(gid()),"basis":basis,"deferred":deferred,"sources":sources},**extra)]
+                    limits_sql="""UPDATE lot_contract_snapshot SET evidence=jsonb_set(jsonb_set(jsonb_set(evidence,'{candidate,formation_limits}',%s::jsonb),
+                        '{candidate,scale_evidence,limits}',%s::jsonb),'{candidate,scale_rules}',%s::jsonb) WHERE lot_id=%s"""
+                    def frozen(limits,copy=None,rules=None):
+                        return (limits_sql,(json.dumps(limits),json.dumps(limits if copy is None else copy),
+                                            json.dumps([{}]*(len(limits) if rules is None else rules)),lot264))
+                    def with_source(i,**change):
+                        out=[dict(x) for x in own_sources]; out[i].update(change); return out
                     con.execute("SET LOCAL session_replication_role=origin")
                     con.execute("SAVEPOINT closure264_grant")
                     con.execute("SET LOCAL session_replication_role=replica")
                     con.execute("UPDATE authorization_grant SET product_id=%s WHERE user_id=%s",(w_prod,u["sup"]))
                     con.execute("SET LOCAL session_replication_role=origin")
                     own=both264()[0]
+                    # G-H3a-B4 N05: the real modern projection, for the browser gate (tests/h3a/projection_check.mjs).
+                    if os.environ.get("H3A_PROJECTION_OUT") and own is not None:
+                        pathlib.Path(os.environ["H3A_PROJECTION_OUT"]).write_text(json.dumps(own,default=str))
                     check("B1-F03 own-product grant still reads the complete positive genealogy",
                           own is not None and own["sections"]["contract"]["status"]=="recorded"
                           and own["sections"]["frozen_members"]["status"]=="recorded")
@@ -7669,14 +7700,11 @@ def main(group="full"):
                         # G-H3a-B3 F02: an application of a reached lot needs the snapshot it references.
                         ("connected application without its snapshot","DELETE FROM lot_contract_snapshot WHERE lot_id=%s",(lot2,),False),
                         # G-H3a-B3 F03: frozen measurement sources are part of the graph, with their cardinality.
-                        ("frozen mass source of another product","UPDATE lot_contract_snapshot SET evidence=jsonb_set(evidence,'{candidate,formation_limits}',%s::jsonb) WHERE lot_id=%s",
-                         (limit264("measured_mass",False,[{"batch_id":str(fbatch),"attempt_id":str(freg),"value_id":str(fvalue)}]*njobs264),lot264),True),
-                        ("frozen mass source with an unknown value","UPDATE lot_contract_snapshot SET evidence=jsonb_set(evidence,'{candidate,formation_limits}',%s::jsonb) WHERE lot_id=%s",
-                         (limit264("measured_mass",False,[{"batch_id":str(batch264),"attempt_id":str(reg264),"value_id":str(gid())}]*njobs264),lot264),False),
-                        ("frozen mass sources fewer than frozen jobs","UPDATE lot_contract_snapshot SET evidence=jsonb_set(evidence,'{candidate,formation_limits}',%s::jsonb) WHERE lot_id=%s",
-                         (limit264("measured_mass",False,own_sources[:njobs264-1]),lot264),False),
-                        ("scale evidence source of an unknown registration","UPDATE lot_contract_snapshot SET evidence=jsonb_set(evidence,'{candidate,scale_evidence,limits}',%s::jsonb) WHERE lot_id=%s",
-                         (limit264("measured_mass",False,[{"batch_id":str(batch264),"attempt_id":str(gid()),"value_id":str(own_value)}]*njobs264),lot264),False),
+                        ("frozen mass source of another product",*frozen(lim("measured_mass",False,with_source(0,batch_id=str(fbatch),attempt_id=str(freg),value_id=str(fvalue)))),True),
+                        ("frozen mass source with an unknown value",*frozen(lim("measured_mass",False,with_source(0,value_id=str(gid())))),False),
+                        ("frozen mass sources fewer than frozen jobs",*frozen(lim("measured_mass",False,own_sources[:-1])),False),
+                        ("scale evidence source of an unknown registration",*frozen(lim("measured_mass",False,own_sources),
+                            copy=lim("measured_mass",False,with_source(0,attempt_id=str(gid())))),False),
                         ("frozen limits that are not an array","UPDATE lot_contract_snapshot SET evidence=jsonb_set(evidence,'{candidate,formation_limits}','{}') WHERE lot_id=%s",(lot264,),False),
                         # G-H3a-B3 F04: a nil key is 'missing' even when a row with the nil id exists.
                         ("claimed batch is the nil id while a nil batch row exists","""WITH nil AS (INSERT INTO batch SELECT (jsonb_populate_record(NULL::batch,to_jsonb(b)||
@@ -7688,12 +7716,43 @@ def main(group="full"):
                         # Optional relations stay optional: these keep the own-product read (200).
                         ("connected cancelled job without batch","""INSERT INTO job_order SELECT (jsonb_populate_record(NULL::job_order,to_jsonb(j)||jsonb_build_object('id',gen_random_uuid(),'code','JO-2099-0904','batch_id',NULL,'status','cancelled','work_request_id',%s::text))).* FROM job_order j WHERE j.code='JO-2099-0902'""",(str(wr2),),"own"),
                         ("connected planned job without batch","""INSERT INTO job_order SELECT (jsonb_populate_record(NULL::job_order,to_jsonb(j)||jsonb_build_object('id',gen_random_uuid(),'code','JO-2099-0904','batch_id',NULL,'status','planned','work_request_id',%s::text))).* FROM job_order j WHERE j.code='JO-2099-0902'""",(str(wr2),),"own"),
-                        ("deferred mass limit without sources","UPDATE lot_contract_snapshot SET evidence=jsonb_set(evidence,'{candidate,formation_limits}',%s::jsonb) WHERE lot_id=%s",
-                         (limit264("measured_mass",True,[]),lot264),"own"),
-                        ("fixed limit without sources","UPDATE lot_contract_snapshot SET evidence=jsonb_set(evidence,'{candidate,formation_limits}',%s::jsonb) WHERE lot_id=%s",
-                         (limit264("fixed",False,[]),lot264),"own"),
-                        ("own measured mass sources","UPDATE lot_contract_snapshot SET evidence=jsonb_set(evidence,'{candidate,formation_limits}',%s::jsonb) WHERE lot_id=%s",
-                         (limit264("measured_mass",False,own_sources),lot264),"own"),
+                        ("deferred mass limit without sources",*frozen(lim("measured_mass",True,[])),"own"),
+                        ("fixed limit without sources",*frozen(lim("fixed",False,[])),"own"),
+                        ("own unique measured mass sources",*frozen(lim("measured_mass",False,own_sources)),"own"),
+                        ("own sources whose value was replaced after the cutoff","""WITH r AS (INSERT INTO waarde SELECT (jsonb_populate_record(NULL::waarde,to_jsonb(v)||
+                            jsonb_build_object('id',gen_random_uuid(),'vervangt_waarde_id',v.id,'gecorrigeerd_door',v.ingevoerd_door,
+                            'correctie_reden','Fictieve correctie','ontvangen_op',%s::timestamptz+interval '1 minute'))).*
+                            FROM waarde v WHERE v.id=%s RETURNING 1) """+frozen(lim("measured_mass",False,own_sources))[0],
+                         (cutoff264,source_values[0])+frozen(lim("measured_mass",False,own_sources))[1],"own"),
+                        # G-H3a-B4 N02: resolved, authorized, but not the writer's source set -> contradiction (200, inconsistent).
+                        ("duplicate measured source for every job",*frozen(lim("measured_mass",False,[own_sources[0]]*njobs264)),"contradiction"),
+                        ("measured source value of another participant",*frozen(lim("measured_mass",False,
+                            with_source(0,value_id=own_sources[1]["value_id"]))),"contradiction"),
+                        ("measured source attempt of another batch",*frozen(lim("measured_mass",False,
+                            with_source(0,attempt_id=own_sources[1]["attempt_id"]))),"contradiction"),
+                        ("measured source with another measurement",*frozen(lim("measured_mass",False,with_source(0,measured="999"))),"contradiction"),
+                        ("measured source with another receipt time",*frozen(lim("measured_mass",False,
+                            with_source(0,received_at="2001-01-01T00:00:00+00:00"))),"contradiction"),
+                        ("frozen limit copies that differ",*frozen(lim("measured_mass",False,own_sources),
+                            copy=lim("measured_mass",False,with_source(0,measured="999"))),"contradiction"),
+                        ("more frozen limits than frozen rules",*frozen(lim("fixed",False,[]),rules=2),"contradiction"),
+                        ("unknown limit basis",*frozen(lim("volume",False,[])),"contradiction"),
+                        ("deferred fixed limit",*frozen(lim("fixed",True,[])),"contradiction"),
+                        ("fixed limit with measured sources",*frozen(lim("fixed",False,own_sources)),"contradiction"),
+                        ("own source value replaced before the cutoff","""WITH r AS (INSERT INTO waarde SELECT (jsonb_populate_record(NULL::waarde,to_jsonb(v)||
+                            jsonb_build_object('id',gen_random_uuid(),'vervangt_waarde_id',v.id,'gecorrigeerd_door',v.ingevoerd_door,
+                            'correctie_reden','Fictieve correctie','ontvangen_op',%s::timestamptz-interval '1 second'))).*
+                            FROM waarde v WHERE v.id=%s RETURNING 1) """+frozen(lim("measured_mass",False,own_sources))[0],
+                         (cutoff264,source_values[0])+frozen(lim("measured_mass",False,own_sources))[1],"contradiction"),
+                        # Absent frozen arrays: every writer since 0228/0247 freezes them -> identity lost, identical 404.
+                        ("frozen formation limits absent","UPDATE lot_contract_snapshot SET evidence=evidence #- '{candidate,formation_limits}' WHERE lot_id=%s",(lot264,),False),
+                        ("frozen scale evidence absent","UPDATE lot_contract_snapshot SET evidence=evidence #- '{candidate,scale_evidence}' WHERE lot_id=%s",(lot264,),False),
+                        ("measured limit without sources key",*frozen([{k:v for k,v in lim("measured_mass",False,[])[0].items() if k!="sources"}]),False),
+                        ("fixed limit without sources key",*frozen([{k:v for k,v in lim("fixed",False,[])[0].items() if k!="sources"}]),False),
+                        # G-H3a-B4 N01: a connected lot whose norm requires the contract, with snapshot, applications and
+                        # attempts all gone: the required snapshot node does not resolve -> identical 404.
+                        ("connected contract lot without snapshot, applications and attempts","""WITH gone AS (DELETE FROM lot_contract_application
+                            WHERE lot_id=%s RETURNING 1) DELETE FROM lot_contract_snapshot WHERE lot_id=%s""",(lot2,lot2),False),
                     )
                     for label,mutation,params,readable in cases264:
                         con.execute("SAVEPOINT closure264_case")
@@ -7703,15 +7762,34 @@ def main(group="full"):
                             con.execute("UPDATE authorization_grant SET product_id=%s WHERE user_id=%s",(w_prod,u["sup"]))
                             con.execute("SET LOCAL session_replication_role=origin")
                             scoped=both264()
+                            def full_read():
+                                con.execute("SET LOCAL session_replication_role=replica")
+                                con.execute("UPDATE authorization_grant SET product_id=NULL WHERE user_id=%s",(u["sup"],))
+                                con.execute("SET LOCAL session_replication_role=origin")
+                                return both264()
                             if readable=="own":
-                                check("G-H3a-B3 own-product grant: "+label+" is an optional relation and stays readable (200)",
-                                      scoped[0] is not None and scoped[0]["sections"]["current_members"]["status"]=="recorded",str(scoped)[:200])
+                                # G-H3a-B4 N06: an optional relation: the complete positive reading under both rights,
+                                # identical apart from the reading moment, the legacy GET included.
+                                full,old=full_read()
+                                check("G-H3a-B4 "+label+": complete positive reading (200) under own and full rights, legacy GET included",
+                                      scoped[0] is not None and scoped[1] is not None and old is not None
+                                      and all(v["status"] in ("recorded","not_applicable") for v in scoped[0]["sections"].values())
+                                      and normalized264(scoped)==normalized264((full,old)),
+                                      str(scoped[0] and {k:v["status"] for k,v in scoped[0]["sections"].items()}))
+                                continue
+                            if readable=="contradiction":
+                                # G-H3a-B4 N02/N06: proven own scope, contradicting source set: the formation sections are
+                                # inconsistent without data, the legacy GET is 404, identically under both rights.
+                                full,old=full_read()
+                                check("G-H3a-B4 "+label+": 200 with exactly the formation sections inconsistent, legacy GET 404, both rights",
+                                      scoped[0] is not None and scoped[1] is None and old is None
+                                      and all(scoped[0]["sections"][k]=={"status":"inconsistent","data":None} for k in state264)
+                                      and scoped[0]["sections"]["current_members"]["status"]=="recorded"
+                                      and normalized264(scoped)==normalized264((full,old)),
+                                      str(scoped[0] and {k:v["status"] for k,v in scoped[0]["sections"].items()}))
                                 continue
                             check("B1-F03 own-product grant: "+label+" gives identical 404 on both readers",scoped==(None,None),str(scoped)[:200])
-                            con.execute("SET LOCAL session_replication_role=replica")
-                            con.execute("UPDATE authorization_grant SET product_id=NULL WHERE user_id=%s",(u["sup"],))
-                            con.execute("SET LOCAL session_replication_role=origin")
-                            full,old=both264()
+                            full,old=full_read()
                             if readable=="any":
                                 # G-H3a-B3 F13: readable, the legacy GET as well, and no foreign identity is projected.
                                 check("B1-F03 fully authorized: "+label+" is 200 on both readers without any foreign identity",
@@ -7723,9 +7801,11 @@ def main(group="full"):
                                       and any(r["registration_id"]==str(reg264) and r["product_id"]==str(foreign264)
                                               for r in full["sections"]["registrations"]["data"]))
                             elif readable:
-                                statuses=[item["status"] for item in full["sections"].values()] if full else []
-                                check("B1-F03 fully authorized: "+label+" is 200 with an inconsistent section, no foreign identity",
-                                      full is not None and "inconsistent" in statuses
+                                # G-H3a-B4 N06: exactly which sections are suppressed, and the legacy GET with them.
+                                statuses={k:item["status"] for k,item in full["sections"].items()} if full else {}
+                                check("B1-F03 fully authorized: "+label+" is 200 with the formation sections inconsistent, legacy GET 404, no foreign identity",
+                                      full is not None and old is None
+                                      and all(full["sections"][k]=={"status":"inconsistent","data":None} for k in state264)
                                       and not any(str(x) in json.dumps(full) for x in (foreign264,fbatch,fbatch2,fwr,frel,fver,freg,fvalue)),
                                       str(statuses))
                             else:
@@ -7764,6 +7844,24 @@ def main(group="full"):
                     order_now=("""UPDATE herbewerking SET aangemaakt_op=clock_timestamp(),
                         processtap_id=(SELECT processtap_id FROM stapregistratie WHERE id=%s) WHERE id=%s""",(src264,rework264))
                     close_formation=("UPDATE stapregistratie SET status='afgerond',afgerond_op=clock_timestamp() WHERE id=%s",(formreg264,))
+                    inspection_sql="""INSERT INTO keuring(stapregistratie_id,status,aangemaakt_op,besloten_door,besloten_op)
+                        SELECT r.id,'vrijgegeven',r.afgerond_op,%s,clock_timestamp()+%s::interval FROM stapregistratie r WHERE r.id=%s
+                        ON CONFLICT (stapregistratie_id) DO UPDATE SET status='vrijgegeven',aangemaakt_op=excluded.aangemaakt_op,
+                          besloten_door=excluded.besloten_door,besloten_op=excluded.besloten_op"""
+                    # A rework start on another step of the same batch, timed relative to the source start.
+                    rework_start_sql="""INSERT INTO stapregistratie SELECT (jsonb_populate_record(NULL::stapregistratie,to_jsonb(r)||jsonb_build_object(
+                          'id',gen_random_uuid(),'herbewerking_start',true,'reden','Fictieve herbewerking','poging',r.poging+50,'control_recipe_step_id',NULL,'procedural_element_id',NULL,
+                          'gestart_op',s.gestart_op+%s::interval,'gestart_ontvangen_op',coalesce(s.gestart_ontvangen_op,s.gestart_op)+%s::interval))).*
+                        FROM stapregistratie s JOIN stapregistratie r ON r.id=(SELECT x.id FROM stapregistratie x WHERE x.batch_id=%s
+                          AND x.processtap_id<>s.processtap_id AND x.lot_id IS NULL ORDER BY x.id LIMIT 1) WHERE s.id=%s"""
+                    followup_sql="""WITH f AS (INSERT INTO stapregistratie SELECT (jsonb_populate_record(NULL::stapregistratie,to_jsonb(r)||jsonb_build_object(
+                          'id',gen_random_uuid(),'poging',r.poging+%s,'herbewerking_start',true,'reden','Fictieve herbewerking','status','open','afgerond_op',NULL,'afgerond_ontvangen_op',NULL,
+                          'gestart_op',clock_timestamp(),'gestart_ontvangen_op',clock_timestamp(),'control_recipe_step_id',%s::uuid,'procedural_element_id',%s::uuid))).*
+                          FROM stapregistratie r WHERE r.id=%s RETURNING id),
+                        l AS (INSERT INTO control_recipe_execution_link(stapregistratie_id,revision_id)
+                          SELECT f.id,st.revision_id FROM f CROSS JOIN control_recipe_step st WHERE st.id=%s RETURNING id),
+                        e AS (INSERT INTO control_recipe_execution_step(execution_link_id,control_recipe_step_id) SELECT l.id,%s FROM l RETURNING 1)
+                        UPDATE herbewerking SET status='gestart',stapregistratie_id=(SELECT id FROM f) WHERE id=%s"""
                     semantic=(
                         ("rework source on its own snapshot","rework_orders",[order_now,(rework_sql,(rework264,src_step,reg264))],"recorded"),
                         ("rework source after a valid MOC revision (same occurrence, newer snapshot)","rework_orders",
@@ -7775,6 +7873,21 @@ def main(group="full"):
                         ("rework source with an attempt of unknown occurrence before the order","rework_orders",[order_now,(rework_sql,(rework264,src_step,reg264)),
                          ("""INSERT INTO stapregistratie SELECT (jsonb_populate_record(NULL::stapregistratie,to_jsonb(r)||jsonb_build_object('id',gen_random_uuid(),
                              'poging',r.poging+1,'control_recipe_step_id',NULL,'procedural_element_id',NULL,'gestart_op',r.afgerond_op))).* FROM stapregistratie r WHERE r.id=%s""",(reg264,))],"inconsistent"),
+                        # G-H3a-B4 N04: the 0210 source state at order time and the follow-up at start.
+                        ("rework source without its earlier attempts","rework_orders",[order_now,(rework_sql,(rework264,src_step,reg264)),
+                         ("UPDATE stapregistratie SET poging=poging+50 WHERE id=%s",(src264,))],"inconsistent"),
+                        ("rework source inspection released before the order","rework_orders",[(inspection_sql,(u["sup"],"-1 day",src264)),
+                         order_now,(rework_sql,(rework264,src_step,reg264))],"recorded"),
+                        ("rework source inspection still open at the order","rework_orders",[order_now,(rework_sql,(rework264,src_step,reg264)),
+                         (inspection_sql,(u["sup"],"1 day",src264))],"inconsistent"),
+                        ("rework start before the source (no invalidation)","rework_orders",[(rework_start_sql,("-1 day","-1 day",batch264,src264)),
+                         order_now,(rework_sql,(rework264,src_step,reg264))],"recorded"),
+                        ("rework start after the source invalidates it before the order","rework_orders",[(rework_start_sql,("1 second","1 second",batch264,src264)),
+                         order_now,(rework_sql,(rework264,src_step,reg264))],"inconsistent"),
+                        ("follow-up as next attempt on the requested snapshot","rework_orders",[order_now,(rework_sql,(rework264,src_step,reg264)),
+                         (followup_sql,(1,src_step,occ264,src264,src_step,src_step,rework264))],"recorded"),
+                        ("follow-up skipping an attempt","rework_orders",[order_now,(rework_sql,(rework264,src_step,reg264)),
+                         (followup_sql,(2,src_step,occ264,src264,src_step,src_step,rework264))],"inconsistent"),
                         ("closed earlier lot attempt beside a later one","registrations",[close_formation,second_attempt],"recorded"),
                         ("open earlier lot attempt beside a later one","registrations",[second_attempt,
                          ("UPDATE stapregistratie SET status='open',afgerond_op=NULL WHERE id=%s",(formreg264,))],"inconsistent"),
@@ -7787,11 +7900,21 @@ def main(group="full"):
                             con.execute("SET LOCAL session_replication_role=replica")
                             for statement in statements:
                                 assert con.execute(*statement).rowcount>0,label
+                            con.execute("UPDATE authorization_grant SET product_id=%s WHERE user_id=%s",(w_prod,u["sup"]))
+                            con.execute("SET LOCAL session_replication_role=origin")
+                            scoped=both264()
+                            con.execute("SET LOCAL session_replication_role=replica")
                             con.execute("UPDATE authorization_grant SET product_id=NULL WHERE user_id=%s",(u["sup"],))
                             con.execute("SET LOCAL session_replication_role=origin")
-                            full=both264()[0]
-                            check("G-H3a-B3 "+label+": "+section+" is "+expected,
-                                  full is not None and full["sections"][section]["status"]==expected,
+                            full_pair=both264(); full=full_pair[0]
+                            # G-H3a-B4 N06: the exact section, under both rights, and the legacy GET: an attempt in
+                            # another product context is outside the own scope (identical 404), all else identical.
+                            foreign_case="another product" in label
+                            check("G-H3a-B3 "+label+": "+section+" is "+expected+" (full right); own right "+("404" if foreign_case else "identical"),
+                                  full is not None and full["sections"][section]["status"]==expected
+                                  and (full["sections"][section]["data"] is None)==(expected!="recorded")
+                                  and full_pair[1] is not None
+                                  and (scoped==(None,None) if foreign_case else normalized264(scoped)==normalized264(full_pair)),
                                   str(full and {k:v["status"] for k,v in full["sections"].items()}))
                         finally:
                             con.execute("ROLLBACK TO semantic266"); con.execute("RELEASE SAVEPOINT semantic266")

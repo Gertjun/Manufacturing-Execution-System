@@ -72,11 +72,26 @@ BEGIN
            AND (ra.processtap_id,ra.poging)=(src.processtap_id,src.poging))
         -- The source was completed when the order was created.
         OR src.afgerond_op IS NULL OR NOT isfinite(src.afgerond_op) OR src.afgerond_op>h.aangemaakt_op
-        -- It was the last attempt of that occurrence: no later attempt of the same occurrence (other than the
-        -- follow-up) started before the order, and no attempt of that step with unknown occurrence then.
-        OR EXISTS (SELECT FROM control_recipe_registration_attempt later JOIN stapregistratie lr ON lr.id=later.registration_id
-           WHERE later.batch_id=h.batch_id AND later.procedural_element_id=st.procedural_element_id
-             AND later.poging>src.poging AND lr.gestart_op<=h.aangemaakt_op AND lr.id IS DISTINCT FROM f.id)
+        -- G-H3a-B4 N04: the 0210 writer required progress.state='done' for this source at order time; that is
+        -- re-proven from history, never from current progress. 0203: the attempts of this occurrence known
+        -- then (other than the follow-up) are unique and contiguous 1..n with the source as n.
+        OR (SELECT count(*)<>src.poging OR count(DISTINCT ra.poging)<>src.poging OR min(ra.poging)<>1 OR max(ra.poging)<>src.poging
+            FROM control_recipe_registration_attempt ra JOIN stapregistratie rr ON rr.id=ra.registration_id
+            WHERE ra.batch_id=h.batch_id AND ra.procedural_element_id=st.procedural_element_id
+              AND (rr.gestart_op<=h.aangemaakt_op OR rr.id=src.id) AND rr.id IS DISTINCT FROM f.id)
+        -- Quality: an inspection of the source that existed at order time was released by then.
+        OR EXISTS (SELECT FROM keuring k WHERE k.stapregistratie_id=src.id AND k.aangemaakt_op<=h.aangemaakt_op
+           AND (k.status<>'vrijgegeven' OR k.besloten_op IS NULL OR k.besloten_op>h.aangemaakt_op))
+        -- Rework invalidation (control_recipe_occurrence_progress): no rework start at or before this occurrence
+        -- in the route of the requested snapshot's revision, started before the order and not before the
+        -- source; unknown position or timestamps fail closed.
+        OR EXISTS (SELECT FROM stapregistratie rw LEFT JOIN control_recipe_registration_attempt ra ON ra.registration_id=rw.id
+           LEFT JOIN control_recipe_occurrence_route(st.revision_id) rr ON rr.occurrence_id=ra.procedural_element_id
+           WHERE rw.batch_id=h.batch_id AND rw.herbewerking_start AND rw.id<>src.id AND rw.id IS DISTINCT FROM f.id
+             AND rw.gestart_op<=h.aangemaakt_op
+             AND (rr.plek IS NULL OR rr.plek<=(SELECT own.plek FROM control_recipe_occurrence_route(st.revision_id) own
+               WHERE own.occurrence_id=st.procedural_element_id))
+             AND coalesce(coalesce(rw.gestart_ontvangen_op,rw.gestart_op)>=coalesce(src.gestart_ontvangen_op,src.gestart_op),true))
         OR EXISTS (SELECT FROM control_recipe_registration_attempt unknown JOIN stapregistratie ur ON ur.id=unknown.registration_id
            WHERE unknown.batch_id=h.batch_id AND unknown.processtap_id=src.processtap_id AND unknown.procedural_element_id IS NULL
              AND ur.gestart_op<=h.aangemaakt_op AND ur.id IS DISTINCT FROM f.id)
@@ -85,7 +100,9 @@ BEGIN
              AND (ra.processtap_id,ra.poging)=(f.processtap_id,f.poging)))
         OR (src.batch_id,c.batch_id,st.processtap_id,src.processtap_id)
         IS DISTINCT FROM (h.batch_id,h.batch_id,h.processtap_id,h.processtap_id)
-        OR (h.status='gestart' AND f.id=src.id)))
+        -- 0210 start trigger: the follow-up is the next attempt on exactly the requested snapshot.
+        OR (h.status='gestart' AND (f.id=src.id OR f.control_recipe_step_id IS DISTINCT FROM st.id
+          OR f.poging IS DISTINCT FROM src.poging+1))))
     )
   ) THEN history_state:='inconsistent'; END IF;
  END IF;

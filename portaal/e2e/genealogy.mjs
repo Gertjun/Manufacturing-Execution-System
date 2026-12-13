@@ -102,6 +102,9 @@ assert book["Gekozen lotcontract"]["A2"].value=="unavailable"
     await page.getByText("Lotgenealogie kan niet worden opgehaald",{exact:true}).waitFor();
     assert.equal(await section.count(),0,label);
     assert.equal(await page.getByText("Genealogie afdrukken").count(),0,label);
+    // G-H3a-B4 N05: no export either, and printing the page carries no genealogy.
+    assert.equal(await page.locator(".formation-evidence").getByText("Naar Excel").count(),0,label);
+    assert.equal(await page.evaluate(()=>document.body.innerText.includes("Lotgenealogie kan niet worden opgehaald")),true,label);
     await page.unroute("**"+path);
   };
   const contractWith = (data, transition, selected) => {
@@ -140,8 +143,24 @@ assert book["Gekozen lotcontract"]["A2"].value=="unavailable"
       withdrawal_reason:{status:"not_applicable",value:null},origin_inspection:{status:"recorded",value:{inspection_id:ids(4)}},
       followup_registration:{status:"recorded",value:{registration_id:ids(6),attempt_no:2}}};
     edit({registration,followup,order});
-    data.sections.registrations={status:"recorded",data:[registration,followup]};
-    data.sections.rework_orders={status:"recorded",data:[order]};
+    // Added to the real recorded sections, never replacing them.
+    const keep = key => data.sections[key].status==="recorded" ? data.sections[key].data : [];
+    data.sections.registrations={status:"recorded",data:[...keep("registrations"),registration,followup]};
+    data.sections.rework_orders={status:"recorded",data:[...keep("rework_orders"),order]};
+  };
+  // A recorded contract with its own formation registration (attempt 1 of the formation application, on the lot).
+  const formationRegistration = data => {
+    const at=data.read_at;
+    return {registration_id:ids(30),subject_id:data.lot.id,subject_kind:"lot",product_id:ids(2),step_id:ids(31),attempt_no:1,
+      application:{status:"recorded",value:{application_id:ids(32),binding_id:ids(33),occurrence_id:ids(34)}},status:"afgerond",
+      started_at:at,completed_at:{status:"recorded",value:at},inspection:{status:"not_applicable",data:null}};
+  };
+  const withContract = (data, edit) => {
+    contractWith(data, {status:"not_applicable",data:null});
+    Object.assign(data.sections.contract.data,{formation_registration_id:ids(30),formation_application_id:ids(32)});
+    const own=formationRegistration(data); edit(own);
+    const keep = data.sections.registrations.status==="recorded" ? data.sections.registrations.data : [];
+    data.sections.registrations={status:"recorded",data:[...keep,own]};
   };
   await failsClosed("inspection of another registration", data=>linked(data,x=>{ x.registration.inspection.data.registration_id=ids(6); }));
   await failsClosed("inspection points to another rework order", data=>linked(data,x=>{ x.registration.inspection.data.rework_id=ids(7); }));
@@ -152,10 +171,23 @@ assert book["Gekozen lotcontract"]["A2"].value=="unavailable"
     x.followup.subject_id=ids(10); x.order.subject_id=ids(10); }));
   await failsClosed("lot application on a batch registration", data=>linked(data,x=>{
     x.followup.application={status:"recorded",value:{application_id:ids(11),binding_id:ids(12),occurrence_id:ids(13)}}; }));
+  // G-H3a-B4 N05: contract, application, follow-up step and unique inspection relations.
+  await failsClosed("contract without its formation registration", data=>withContract(data,own=>{ own.registration_id=ids(35); }));
+  await failsClosed("formation registration on another application", data=>withContract(data,own=>{ own.application.value.application_id=ids(36); }));
+  await failsClosed("formation registration as a later attempt", data=>withContract(data,own=>{ own.attempt_no=2; }));
+  await failsClosed("one application with two bindings", data=>linked(data,x=>{
+    x.registration.subject_kind="lot"; x.registration.subject_id=data.lot.id; x.followup.subject_kind="lot"; x.followup.subject_id=data.lot.id;
+    x.order.subject_kind="lot"; x.order.subject_id=data.lot.id;
+    x.registration.application={status:"recorded",value:{application_id:ids(40),binding_id:ids(41),occurrence_id:ids(42)}};
+    x.followup.application={status:"recorded",value:{application_id:ids(40),binding_id:ids(43),occurrence_id:ids(42)}}; }));
+  await failsClosed("follow-up on another step than the rework target", data=>linked(data,x=>{ x.followup.step_id=ids(20); }));
+  await failsClosed("one inspection on two registrations", data=>linked(data,x=>{
+    x.followup.inspection={status:"recorded",data:{...x.registration.inspection.data,registration_id:ids(6),rework_id:null}}; }));
   await failsClosed("decision of a batch outside the lot", data=>{ data.sections.batch_decisions={status:"recorded",data:[{decision_id:ids(14),
     batch_id:ids(15),decision:"in_beoordeling",reason:"Fictief",decided_by:{id:null,identifier:null,label_kind:"unknown"},decided_at:data.read_at}]}; });
   // The consistent pair is valid and renders; an unavailable section is respected, never reconstructed.
   for (const [label, change] of [["consistent links", data=>linked(data,()=>{})],
+    ["recorded contract with its formation registration", data=>withContract(data,()=>{})],
     ["links next to unavailable registrations", data=>{ linked(data,()=>{}); data.sections.registrations={status:"unavailable",data:null}; }]]) {
     await page.route("**"+path,async route=>{ const data=await (await route.fetch()).json(); change(data); await route.fulfill({json:data}); });
     await page.reload();

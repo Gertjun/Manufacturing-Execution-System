@@ -29,6 +29,10 @@ function matches(rule: Shape, value: unknown): boolean {
     default: return false;
   }
 }
+/** Closed contract plus semantic invariants: the only gate before DOM and exports. */
+export function validProjection(value: unknown): boolean {
+  return matches(schema as Shape, value) && semanticallyValid(value as Projection);
+}
 /** B1-F05: invariants a JSON schema cannot express. Any violation fails closed like a shape error. */
 export function semanticallyValid(data: Projection): boolean {
   const contract = data.sections.contract;
@@ -72,6 +76,31 @@ function crossLinksValid(data: Projection): boolean {
   if (decisions && membersKnown && decisions.some(item => !batches.has(item.batch_id))) return false;
   const byRegistration = new Map((registrations ?? []).map(item => [item.registration_id, item]));
   const byOrder = new Map((orders ?? []).map(item => [item.rework_id, item]));
+  // G-H3a-B4 N05: an inspection, and the rework order it points to, occur once.
+  const inspections = (registrations ?? []).map(item => item.inspection as { status: string; data: Record<string, unknown> | null })
+    .filter(inspection => inspection.status === "recorded").map(inspection => inspection.data!);
+  const reworkLinks = inspections.map(inspection => inspection.rework_id).filter(id => id !== null);
+  if (new Set(inspections.map(inspection => inspection.inspection_id)).size !== inspections.length
+    || new Set(reworkLinks).size !== reworkLinks.length) return false;
+  // One application per (application, attempt), always with the same binding and occurrence.
+  const applications = new Map<unknown, string>(), attempts = new Set<string>();
+  for (const item of registrations ?? []) {
+    const application = item.application as Linked;
+    if (application.status !== "recorded") continue;
+    const key = String(application.value!.application_id), shape = `${application.value!.binding_id}/${application.value!.occurrence_id}`;
+    if ((applications.has(key) && applications.get(key) !== shape) || attempts.has(`${key}#${item.attempt_no}`)) return false;
+    applications.set(key, shape); attempts.add(`${key}#${item.attempt_no}`);
+  }
+  // The recorded contract names its formation registration: attempt 1 of the formation application, on the lot.
+  const contract = data.sections.contract;
+  if (contract.status === "recorded" && registrations) {
+    const formation = contract.data as Record<string, unknown>;
+    const registration = byRegistration.get(formation.formation_registration_id);
+    const application = registration?.application as Linked | undefined;
+    if (!registration || registration.subject_kind !== "lot" || registration.subject_id !== data.lot.id
+      || registration.attempt_no !== formation.formation_attempt_no || application?.status !== "recorded"
+      || application.value!.application_id !== formation.formation_application_id) return false;
+  }
   for (const item of registrations ?? []) {
     if (!subjectOk(item)) return false;
     const application = item.application as Linked;
@@ -93,7 +122,7 @@ function crossLinksValid(data: Projection): boolean {
     if (followup.status === "recorded" && registrations) {
       const registration = byRegistration.get(followup.value?.registration_id);
       if (!registration || registration.subject_id !== order.subject_id
-        || registration.attempt_no !== followup.value?.attempt_no) return false;
+        || registration.attempt_no !== followup.value?.attempt_no || registration.step_id !== order.target_step_id) return false;
     }
     const origin = order.origin_inspection as Linked;
     if (origin.status === "recorded" && registrations && !(registrations).some(item => {
@@ -230,7 +259,7 @@ export function genealogyPanel(selection: Selection) {
     try {
       const result = await selection.fetch(controller.signal);
       if (request !== generation || !current()) return;
-      if (!matches(schema, result) || !semanticallyValid(result as Projection)) throw new Error("Ongeldige gegevens");
+      if (!validProjection(result)) throw new Error("Ongeldige gegevens");
       const data = result as Projection;
       if (data.lot.number !== selection.number) throw new Error("Ander lot");
       const { read_at, ...semantic } = data;
