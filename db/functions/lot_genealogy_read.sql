@@ -92,6 +92,8 @@ BEGIN
       v.id AS v_id,v.revision AS v_revision,v.recipe_release_id AS v_release,v.recipe_version_id AS v_version,
       jr.recipe_version_id AS jr_version,cv.id AS cv_id,cc.batch_id AS cv_batch,cv.recipe_release_id AS cv_release,
       cv.recipe_version_id AS cv_version,cc.id AS cv_cr,
+      -- G-H3a-B5 R03: a writer stores one shape per lot; one extended entry proves the extended shape.
+      bool_or(e.item ?| ARRAY['recipe_release_id','control_recipe_revision_id']) OVER () AS lot_extended,
       count(*) OVER (PARTITION BY b.id) AS batch_uses,count(*) OVER (PARTITION BY j.id) AS job_uses
     FROM jsonb_array_elements(f.composition) WITH ORDINALITY e(item,pos)
     LEFT JOIN batch b ON b.batchnummer=e.item->>'batchnummer'
@@ -128,8 +130,7 @@ BEGIN
     -- evidence, not a contradiction: the 0185 shape lacks revision or version, the later shape one of
     -- its release or revision ids.
     bool_or(NOT modern AND (NOT item ?& ARRAY['revision','master_recipe_version_id']
-      OR (item ?| ARRAY['recipe_release_id','control_recipe_revision_id']
-        AND NOT item ?& ARRAY['recipe_release_id','control_recipe_revision_id']))),
+      OR (lot_extended AND NOT item ?& ARRAY['recipe_release_id','control_recipe_revision_id']))),
     coalesce(array_agg(b_id ORDER BY pos),'{}'),coalesce(array_agg(j_id ORDER BY pos),'{}'),
     coalesce(jsonb_agg(jsonb_build_object('batch_id',b_id,'batch_number',batchnummer,'job_order_id',j_id,
       'job_order_code',j_code,'control_recipe_id',c_id,'control_recipe_code',c_code,'revision_id',v_id,

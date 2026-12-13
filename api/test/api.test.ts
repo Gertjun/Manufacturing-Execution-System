@@ -4656,6 +4656,30 @@ describe("#148 ketenregressie MBR → productie-uitvoering (A02)", () => {
     assert.equal(sections.frozen_members.data.length, 2);
     assert.equal(sections.formation.data.approval_at.status, "unknown");
     assert.equal(sections.registrations.status, "recorded");
+    // G-H3a-B5 R03/R06: real later writer, two extended entries. One entry losing both extended IDs is a gap
+    // (unavailable), never a valid older shape; the legacy GET over HTTP follows. Restored afterwards.
+    const vectorOf = (body: any) => Object.fromEntries(Object.entries(body.sections).map(([k, x]: [string, any]) => [k, x.status]));
+    const positiveVector = vectorOf(response.json());
+    const lotFilter = "lot_id=(SELECT id FROM fabriek.lot WHERE lotnummer='L-2026-8301')";
+    const { rows: [shape] } = await beheerDb.query(`SELECT jsonb_array_length(composition) AS n,
+      bool_and(x ?& ARRAY['recipe_release_id','control_recipe_revision_id']) AS extended
+      FROM fabriek.lot_control_recipe CROSS JOIN jsonb_array_elements(composition) x WHERE ${lotFilter} GROUP BY composition`);
+    assert.deepEqual([shape.n, shape.extended], [2, true], "the real later writer stores the extended shape in every entry");
+    // The parent is append-only; this fictive fixture change bypasses its guard, like the database tests do.
+    const asOwner = (sql: string) => beheerDb.query(`BEGIN; SET LOCAL session_replication_role=replica; ${sql}; COMMIT`);
+    await asOwner(`UPDATE fabriek.lot_control_recipe SET composition=jsonb_set(composition,'{1}',
+      (composition->1)-'recipe_release_id'-'control_recipe_revision_id') WHERE ${lotFilter}`);
+    try {
+      const gap = await verzoek("GET", path, qualityToken);
+      assert.equal(gap.status, 200, JSON.stringify(gap.body));
+      assert.deepEqual(vectorOf(gap.body), { ...positiveVector, formation: "unavailable", frozen_members: "unavailable",
+        legacy_membership_reconciliation: "unavailable", registrations: "unavailable", rework_orders: "unavailable",
+        batch_decisions: "unavailable" }, "R03 one entry without both extended IDs is a gap");
+      assert.equal((await verzoek("GET", formationPath, qualityToken)).status, 404, "R06 legacy GET over HTTP follows the gap");
+    } finally {
+      await asOwner(`UPDATE fabriek.lot_control_recipe SET composition='${JSON.stringify(lcr.composition).replace(/'/g, "''")}'::jsonb WHERE ${lotFilter}`);
+    }
+    assert.deepEqual(vectorOf((await verzoek("GET", path, qualityToken)).body), positiveVector);
     assert.equal((await verzoek("GET", path)).status, 401);
     assert.deepEqual(await verzoek("GET", path, await login("beheerder1")), await verzoek("GET", "/lots/L-2026-9999/genealogy", qualityToken));
     const formation=await verzoek("GET",formationPath,qualityToken);

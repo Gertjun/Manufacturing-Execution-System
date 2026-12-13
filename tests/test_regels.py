@@ -7567,7 +7567,16 @@ def main(group="full"):
                 def copy264(table,key,over):
                     return val(f"""INSERT INTO {table} SELECT (jsonb_populate_record(NULL::{table},to_jsonb(x)||%s::jsonb)).*
                                    FROM {table} x WHERE id=%s RETURNING id""",(Json({k:(None if v is None else str(v)) for k,v in over.items()}),key))
-                state264=("frozen_members","formation","registrations","rework_orders","batch_decisions")
+                state264=("frozen_members","formation","contract","registrations","rework_orders","batch_decisions")
+                # G-H3a-B5 R06: the complete expected section vector, not only the suppressed sections.
+                positive264={"current_members":"recorded","formation":"recorded","frozen_members":"recorded","original_norm_release":"recorded",
+                             "contract":"recorded","legacy_membership_reconciliation":"not_applicable","registrations":"recorded",
+                             "rework_orders":"recorded","batch_decisions":"recorded"}
+                contradiction264=dict(positive264,**{k:"inconsistent" for k in state264})
+                # Registrations and rework orders share one history state; batch decisions are projected separately.
+                history264=dict(positive264,registrations="inconsistent",rework_orders="inconsistent")
+                def vector264(x):
+                    return None if x is None else {k:v["status"] for k,v in x["sections"].items()}
                 def normalized264(pair):
                     return json.dumps([{k:v for k,v in (x or {}).items() if k!="read_at"} if isinstance(x,dict) else x for x in pair],sort_keys=True)
                 def both264():
@@ -7716,14 +7725,17 @@ def main(group="full"):
                         # Optional relations stay optional: these keep the own-product read (200).
                         ("connected cancelled job without batch","""INSERT INTO job_order SELECT (jsonb_populate_record(NULL::job_order,to_jsonb(j)||jsonb_build_object('id',gen_random_uuid(),'code','JO-2099-0904','batch_id',NULL,'status','cancelled','work_request_id',%s::text))).* FROM job_order j WHERE j.code='JO-2099-0902'""",(str(wr2),),"own"),
                         ("connected planned job without batch","""INSERT INTO job_order SELECT (jsonb_populate_record(NULL::job_order,to_jsonb(j)||jsonb_build_object('id',gen_random_uuid(),'code','JO-2099-0904','batch_id',NULL,'status','planned','work_request_id',%s::text))).* FROM job_order j WHERE j.code='JO-2099-0902'""",(str(wr2),),"own"),
-                        ("deferred mass limit without sources",*frozen(lim("measured_mass",True,[])),"own"),
-                        ("fixed limit without sources",*frozen(lim("fixed",False,[])),"own"),
-                        ("own unique measured mass sources",*frozen(lim("measured_mass",False,own_sources)),"own"),
+                        # G-H3a-B5 R02: this fixture's recipe version has no scale rules, so every frozen limit is a
+                        # rule the writer never froze: a contradiction. Real positive limits and sources (real rules,
+                        # writer output): tests/h3a/dataset.py on the official dataset.
+                        ("deferred mass limit without sources",*frozen(lim("measured_mass",True,[])),"contradiction"),
+                        ("fixed limit without sources",*frozen(lim("fixed",False,[])),"contradiction"),
+                        ("own unique measured mass sources",*frozen(lim("measured_mass",False,own_sources)),"contradiction"),
                         ("own sources whose value was replaced after the cutoff","""WITH r AS (INSERT INTO waarde SELECT (jsonb_populate_record(NULL::waarde,to_jsonb(v)||
                             jsonb_build_object('id',gen_random_uuid(),'vervangt_waarde_id',v.id,'gecorrigeerd_door',v.ingevoerd_door,
                             'correctie_reden','Fictieve correctie','ontvangen_op',%s::timestamptz+interval '1 minute'))).*
                             FROM waarde v WHERE v.id=%s RETURNING 1) """+frozen(lim("measured_mass",False,own_sources))[0],
-                         (cutoff264,source_values[0])+frozen(lim("measured_mass",False,own_sources))[1],"own"),
+                         (cutoff264,source_values[0])+frozen(lim("measured_mass",False,own_sources))[1],"contradiction"),
                         # G-H3a-B4 N02: resolved, authorized, but not the writer's source set -> contradiction (200, inconsistent).
                         ("duplicate measured source for every job",*frozen(lim("measured_mass",False,[own_sources[0]]*njobs264)),"contradiction"),
                         ("measured source value of another participant",*frozen(lim("measured_mass",False,
@@ -7751,6 +7763,9 @@ def main(group="full"):
                         ("fixed limit without sources key",*frozen([{k:v for k,v in lim("fixed",False,[])[0].items() if k!="sources"}]),False),
                         # G-H3a-B4 N01: a connected lot whose norm requires the contract, with snapshot, applications and
                         # attempts all gone: the required snapshot node does not resolve -> identical 404.
+                        ("connected contract lot without snapshot, applications and parent (members' job release remains)","""WITH a AS (DELETE FROM lot_contract_application
+                            WHERE lot_id=%s RETURNING 1),sn AS (DELETE FROM lot_contract_snapshot WHERE lot_id=%s RETURNING 1)
+                            DELETE FROM lot_control_recipe WHERE lot_id=%s""",(lot2,lot2,lot2),False),
                         ("connected contract lot without snapshot, applications and attempts","""WITH gone AS (DELETE FROM lot_contract_application
                             WHERE lot_id=%s RETURNING 1) DELETE FROM lot_contract_snapshot WHERE lot_id=%s""",(lot2,lot2),False),
                     )
@@ -7773,7 +7788,7 @@ def main(group="full"):
                                 full,old=full_read()
                                 check("G-H3a-B4 "+label+": complete positive reading (200) under own and full rights, legacy GET included",
                                       scoped[0] is not None and scoped[1] is not None and old is not None
-                                      and all(v["status"] in ("recorded","not_applicable") for v in scoped[0]["sections"].values())
+                                      and vector264(scoped[0])==positive264
                                       and normalized264(scoped)==normalized264((full,old)),
                                       str(scoped[0] and {k:v["status"] for k,v in scoped[0]["sections"].items()}))
                                 continue
@@ -7783,8 +7798,8 @@ def main(group="full"):
                                 full,old=full_read()
                                 check("G-H3a-B4 "+label+": 200 with exactly the formation sections inconsistent, legacy GET 404, both rights",
                                       scoped[0] is not None and scoped[1] is None and old is None
-                                      and all(scoped[0]["sections"][k]=={"status":"inconsistent","data":None} for k in state264)
-                                      and scoped[0]["sections"]["current_members"]["status"]=="recorded"
+                                      and vector264(scoped[0])==contradiction264
+                                      and all(scoped[0]["sections"][k]["data"] is None for k in state264)
                                       and normalized264(scoped)==normalized264((full,old)),
                                       str(scoped[0] and {k:v["status"] for k,v in scoped[0]["sections"].items()}))
                                 continue
@@ -7805,7 +7820,10 @@ def main(group="full"):
                                 statuses={k:item["status"] for k,item in full["sections"].items()} if full else {}
                                 check("B1-F03 fully authorized: "+label+" is 200 with the formation sections inconsistent, legacy GET 404, no foreign identity",
                                       full is not None and old is None
-                                      and all(full["sections"][k]=={"status":"inconsistent","data":None} for k in state264)
+                                      # a work request of another order also makes the original norm release unprovable
+                                      and vector264(full)==(dict(contradiction264,original_norm_release="inconsistent")
+                                                             if "another production order" in label else contradiction264)
+                                      and all(full["sections"][k]["data"] is None for k in state264)
                                       and not any(str(x) in json.dumps(full) for x in (foreign264,fbatch,fbatch2,fwr,frel,fver,freg,fvalue)),
                                       str(statuses))
                             else:
@@ -7886,6 +7904,15 @@ def main(group="full"):
                          order_now,(rework_sql,(rework264,src_step,reg264))],"inconsistent"),
                         ("follow-up as next attempt on the requested snapshot","rework_orders",[order_now,(rework_sql,(rework264,src_step,reg264)),
                          (followup_sql,(1,src_step,occ264,src264,src_step,src_step,rework264))],"recorded"),
+                        # G-H3a-B5 R04: the start trigger re-checks the source; between order and start nothing may invalidate it.
+                        ("rework start between order and follow-up start","rework_orders",[order_now,(rework_sql,(rework264,src_step,reg264)),
+                         (rework_start_sql,("2 seconds","2 seconds",batch264,src264)),
+                         ("UPDATE stapregistratie SET gestart_op=clock_timestamp(),gestart_ontvangen_op=clock_timestamp() WHERE batch_id=%s AND herbewerking_start AND poging>=50",(batch264,)),
+                         (followup_sql,(1,src_step,occ264,src264,src_step,src_step,rework264))],"inconsistent"),
+                        ("inspection opened after the order, still open at the follow-up start","rework_orders",[order_now,(rework_sql,(rework264,src_step,reg264)),
+                         ("""INSERT INTO keuring(stapregistratie_id,status,aangemaakt_op) VALUES (%s,'open',clock_timestamp())
+                             ON CONFLICT (stapregistratie_id) DO UPDATE SET status='open',aangemaakt_op=excluded.aangemaakt_op,besloten_door=NULL,besloten_op=NULL""",(src264,)),
+                         (followup_sql,(1,src_step,occ264,src264,src_step,src_step,rework264))],"inconsistent"),
                         ("follow-up skipping an attempt","rework_orders",[order_now,(rework_sql,(rework264,src_step,reg264)),
                          (followup_sql,(2,src_step,occ264,src264,src_step,src_step,rework264))],"inconsistent"),
                         ("closed earlier lot attempt beside a later one","registrations",[close_formation,second_attempt],"recorded"),
@@ -7911,7 +7938,7 @@ def main(group="full"):
                             # another product context is outside the own scope (identical 404), all else identical.
                             foreign_case="another product" in label
                             check("G-H3a-B3 "+label+": "+section+" is "+expected+" (full right); own right "+("404" if foreign_case else "identical"),
-                                  full is not None and full["sections"][section]["status"]==expected
+                                  full is not None and vector264(full)==(positive264 if expected=="recorded" else history264)
                                   and (full["sections"][section]["data"] is None)==(expected!="recorded")
                                   and full_pair[1] is not None
                                   and (scoped==(None,None) if foreign_case else normalized264(scoped)==normalized264(full_pair)),

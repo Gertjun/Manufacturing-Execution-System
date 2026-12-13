@@ -78,23 +78,29 @@ BEGIN
         OR (SELECT count(*)<>src.poging OR count(DISTINCT ra.poging)<>src.poging OR min(ra.poging)<>1 OR max(ra.poging)<>src.poging
             FROM control_recipe_registration_attempt ra JOIN stapregistratie rr ON rr.id=ra.registration_id
             WHERE ra.batch_id=h.batch_id AND ra.procedural_element_id=st.procedural_element_id
-              AND (rr.gestart_op<=h.aangemaakt_op OR rr.id=src.id) AND rr.id IS DISTINCT FROM f.id)
-        -- Quality: an inspection of the source that existed at order time was released by then.
+              AND (rr.gestart_op<=CASE WHEN h.status='gestart' THEN greatest(h.aangemaakt_op,f.gestart_op) ELSE h.aangemaakt_op END
+                OR rr.id=src.id) AND rr.id IS DISTINCT FROM f.id)
+        -- Quality: an inspection of the source that existed at order time was released by then; G-H3a-B5 R04:
+        -- the start trigger re-checks done, so the same holds at the follow-up's start.
         OR EXISTS (SELECT FROM keuring k WHERE k.stapregistratie_id=src.id AND k.aangemaakt_op<=h.aangemaakt_op
            AND (k.status<>'vrijgegeven' OR k.besloten_op IS NULL OR k.besloten_op>h.aangemaakt_op))
+        OR (h.status='gestart' AND EXISTS (SELECT FROM keuring k WHERE k.stapregistratie_id=src.id AND k.aangemaakt_op<=f.gestart_op
+           AND (k.status<>'vrijgegeven' OR k.besloten_op IS NULL OR k.besloten_op>f.gestart_op)))
         -- Rework invalidation (control_recipe_occurrence_progress): no rework start at or before this occurrence
         -- in the route of the requested snapshot's revision, started before the order and not before the
         -- source; unknown position or timestamps fail closed.
         OR EXISTS (SELECT FROM stapregistratie rw LEFT JOIN control_recipe_registration_attempt ra ON ra.registration_id=rw.id
            LEFT JOIN control_recipe_occurrence_route(st.revision_id) rr ON rr.occurrence_id=ra.procedural_element_id
            WHERE rw.batch_id=h.batch_id AND rw.herbewerking_start AND rw.id<>src.id AND rw.id IS DISTINCT FROM f.id
-             AND rw.gestart_op<=h.aangemaakt_op
-             AND (rr.plek IS NULL OR rr.plek<=(SELECT own.plek FROM control_recipe_occurrence_route(st.revision_id) own
-               WHERE own.occurrence_id=st.procedural_element_id))
+             AND rw.gestart_op<=CASE WHEN h.status='gestart' THEN greatest(h.aangemaakt_op,f.gestart_op) ELSE h.aangemaakt_op END
+             -- unknown own or other route position fails closed (R04)
+             AND (rr.plek IS NULL OR rr.plek<=coalesce((SELECT own.plek FROM control_recipe_occurrence_route(st.revision_id) own
+               WHERE own.occurrence_id=st.procedural_element_id),2147483647))
              AND coalesce(coalesce(rw.gestart_ontvangen_op,rw.gestart_op)>=coalesce(src.gestart_ontvangen_op,src.gestart_op),true))
         OR EXISTS (SELECT FROM control_recipe_registration_attempt unknown JOIN stapregistratie ur ON ur.id=unknown.registration_id
            WHERE unknown.batch_id=h.batch_id AND unknown.processtap_id=src.processtap_id AND unknown.procedural_element_id IS NULL
-             AND ur.gestart_op<=h.aangemaakt_op AND ur.id IS DISTINCT FROM f.id)
+             AND ur.gestart_op<=CASE WHEN h.status='gestart' THEN greatest(h.aangemaakt_op,f.gestart_op) ELSE h.aangemaakt_op END
+             AND ur.id IS DISTINCT FROM f.id)
         OR (h.status='gestart' AND NOT EXISTS (SELECT FROM control_recipe_registration_attempt ra
            WHERE ra.registration_id=f.id AND ra.procedural_element_id=st.procedural_element_id AND ra.batch_id=h.batch_id
              AND (ra.processtap_id,ra.poging)=(f.processtap_id,f.poging)))

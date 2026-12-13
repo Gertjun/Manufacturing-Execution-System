@@ -146,7 +146,8 @@ assert book["Gekozen lotcontract"]["A2"].value=="unavailable"
     // Added to the real recorded sections, never replacing them.
     const keep = key => data.sections[key].status==="recorded" ? data.sections[key].data : [];
     data.sections.registrations={status:"recorded",data:[...keep("registrations"),registration,followup]};
-    data.sections.rework_orders={status:"recorded",data:[...keep("rework_orders"),order]};
+    data.sections.rework_orders={status:"recorded",data:[...keep("rework_orders"),order,...(data.__second?[data.__second]:[])]};
+    delete data.__second;
   };
   // A recorded contract with its own formation registration (attempt 1 of the formation application, on the lot).
   const formationRegistration = data => {
@@ -157,7 +158,7 @@ assert book["Gekozen lotcontract"]["A2"].value=="unavailable"
   };
   const withContract = (data, edit) => {
     contractWith(data, {status:"not_applicable",data:null});
-    Object.assign(data.sections.contract.data,{formation_registration_id:ids(30),formation_application_id:ids(32)});
+    Object.assign(data.sections.contract.data,{formation_registration_id:ids(30),formation_application_id:ids(32),formation_binding_id:ids(33)});
     const own=formationRegistration(data); edit(own);
     const keep = data.sections.registrations.status==="recorded" ? data.sections.registrations.data : [];
     data.sections.registrations={status:"recorded",data:[...keep,own]};
@@ -175,6 +176,16 @@ assert book["Gekozen lotcontract"]["A2"].value=="unavailable"
   await failsClosed("contract without its formation registration", data=>withContract(data,own=>{ own.registration_id=ids(35); }));
   await failsClosed("formation registration on another application", data=>withContract(data,own=>{ own.application.value.application_id=ids(36); }));
   await failsClosed("formation registration as a later attempt", data=>withContract(data,own=>{ own.attempt_no=2; }));
+  // G-H3a-B5 R05: the contract's formation binding, one step per application and one follow-up per registration.
+  await failsClosed("contract with another formation binding", data=>withContract(data,()=>{ data.sections.contract.data.formation_binding_id=ids(44); }));
+  await failsClosed("one application on two steps", data=>linked(data,x=>{
+    for (const r of [x.registration,x.followup]) { r.subject_kind="lot"; r.subject_id=data.lot.id; }
+    x.order.subject_kind="lot"; x.order.subject_id=data.lot.id;
+    x.registration.application={status:"recorded",value:{application_id:ids(40),binding_id:ids(41),occurrence_id:ids(42)}};
+    x.followup.application={status:"recorded",value:{application_id:ids(40),binding_id:ids(41),occurrence_id:ids(42)}};
+    x.followup.step_id=ids(45); x.order.target_step_id=ids(45); }));
+  await failsClosed("one follow-up for two rework orders", data=>linked(data,x=>{
+    data.__second={...x.order,rework_id:ids(46),origin_inspection:{status:"unknown",value:null}}; }));
   await failsClosed("one application with two bindings", data=>linked(data,x=>{
     x.registration.subject_kind="lot"; x.registration.subject_id=data.lot.id; x.followup.subject_kind="lot"; x.followup.subject_id=data.lot.id;
     x.order.subject_kind="lot"; x.order.subject_id=data.lot.id;

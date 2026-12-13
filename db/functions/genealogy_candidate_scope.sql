@@ -61,8 +61,13 @@ LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp SET jit=off AS $$
      UNION ALL SELECT 'snapshot',l.id FROM lot l WHERE n.kind='lot' AND l.id=n.key AND (
         EXISTS (SELECT FROM work_request x JOIN work_request_lot_activation act ON act.work_request_id=x.id
           WHERE x.lot_id=l.id OR x.id IN (SELECT f.work_request_id FROM lot_control_recipe f WHERE f.lot_id=l.id))
-        OR EXISTS (SELECT FROM lot_control_recipe f JOIN work_request x ON x.id=f.work_request_id
-          JOIN recipe_release rr ON rr.id=x.norm_recipe_release_id WHERE f.lot_id=l.id
+        -- G-H3a-B5 R01: every release that can still be traced to the lot counts, so the requirement does not
+        -- vanish with the parent or the activation: the norm of the parent, of every claiming request, and
+        -- the release of every member's job.
+        OR EXISTS (SELECT FROM recipe_release rr WHERE rr.id IN (
+            SELECT x.norm_recipe_release_id FROM lot_control_recipe f JOIN work_request x ON x.id=f.work_request_id WHERE f.lot_id=l.id
+            UNION SELECT x.norm_recipe_release_id FROM work_request x WHERE x.lot_id=l.id
+            UNION SELECT j.recipe_release_id FROM batch b JOIN job_order j ON j.batch_id=b.id WHERE b.lot_id=l.id)
           AND (EXISTS (SELECT FROM recipe_lot_formation lf WHERE lf.recipe_version_id=rr.recipe_version_id)
             OR EXISTS (SELECT FROM recipe_lot_parameter_scale sc WHERE sc.recipe_version_id=rr.recipe_version_id)
             OR EXISTS (SELECT FROM recipe_lot_material_scale sc WHERE sc.recipe_version_id=rr.recipe_version_id))))
@@ -111,14 +116,16 @@ LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp SET jit=off AS $$
           UNION ALL SELECT lim.item FROM jsonb_array_elements(CASE
             WHEN jsonb_typeof(s.evidence#>'{candidate,scale_evidence,limits}')='array' THEN s.evidence#>'{candidate,scale_evidence,limits}'
             ELSE '[null]' END) lim(item)) l
-        CROSS JOIN LATERAL jsonb_array_elements(CASE
-            WHEN jsonb_typeof(l.item) IS DISTINCT FROM 'object' THEN '[null]'
-            WHEN l.item->>'basis'='measured_mass' AND l.item->'deferred' IS DISTINCT FROM 'true'::jsonb
-              AND (jsonb_typeof(l.item->'sources') IS DISTINCT FROM 'array' OR jsonb_typeof(s.evidence#>'{candidate,source_evidence,jobs}') IS DISTINCT FROM 'array'
-                OR jsonb_array_length(l.item->'sources')<>jsonb_array_length(s.evidence#>'{candidate,source_evidence,jobs}')
-                OR jsonb_array_length(l.item->'sources')=0) THEN '[null]'
-            WHEN jsonb_typeof(l.item->'sources')='array' THEN l.item->'sources'
-            ELSE '[null]' END) src(item)
+        -- G-H3a-B5 R02: every claimed source is traversed, also beyond the frozen job count (a resolvable
+        -- extra source is a contradiction, not skipped); fewer sources than participants is 'missing'.
+        CROSS JOIN LATERAL (SELECT x.item FROM jsonb_array_elements(CASE
+              WHEN jsonb_typeof(l.item) IS DISTINCT FROM 'object' OR jsonb_typeof(l.item->'sources') IS DISTINCT FROM 'array' THEN '[null]'
+              ELSE l.item->'sources' END) x(item)
+          UNION ALL SELECT NULL::jsonb WHERE jsonb_typeof(l.item)='object' AND l.item->>'basis'='measured_mass'
+            AND l.item->'deferred' IS DISTINCT FROM 'true'::jsonb
+            AND (jsonb_typeof(l.item->'sources') IS DISTINCT FROM 'array' OR jsonb_typeof(s.evidence#>'{candidate,source_evidence,jobs}') IS DISTINCT FROM 'array'
+              OR jsonb_array_length(l.item->'sources')<jsonb_array_length(s.evidence#>'{candidate,source_evidence,jobs}')
+              OR jsonb_array_length(l.item->'sources')=0)) src(item)
         CROSS JOIN LATERAL (VALUES ('batch',(src.item->>'batch_id')::uuid),('reg',(src.item->>'attempt_id')::uuid),
           ('value',(src.item->>'value_id')::uuid)) v(kind,key)
         WHERE n.kind='lot' AND s.lot_id=n.key
@@ -208,45 +215,84 @@ LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp SET jit=off AS $$
  )
  -- Each distinct product context once (B1-F07); every non-NULL product must resolve to a product row.
  , products AS MATERIALIZED (SELECT DISTINCT product_id FROM resolved WHERE kind IN ('batch','reg','po','release','version','product'))
- -- G-H3a-B4 N02: a fully resolved and authorized source set must also be the writer's set
- -- (work_request_lot_formation_limits): both frozen copies identical, one limit per frozen rule, a known
- -- basis, sources only for a summed measured limit, and there exactly one unique batch, attempt and value per
- -- frozen participant, linked as batch -> its own batch attempt -> its own value, equal to the frozen
- -- measurement, received before the cutoff and not replaced before it. Otherwise: a contradiction.
+ -- G-H3a-B4 N02 / G-H3a-B5 R02: a fully resolved and authorized source set must also be the writer's own set
+ -- (work_request_lot_formation_limits, 0247): both frozen copies and their cutoffs identical; exactly one
+ -- limit per scale rule of the frozen recipe version (rule_id, category, basis, aggregation); sources only for
+ -- a summed measured limit, and there per frozen participant exactly one unique batch, attempt and value:
+ -- the batch's own completed attempt of the mass parameter's occurrence on the frozen revision, its value of
+ -- the bound field with a control recipe parameter in the rule's unit, positive and finite, equal to the
+ -- frozen measurement. Historical state at the cutoff, never current progress: received before it, not
+ -- replaced before it, the last of a unique contiguous attempt history then, its inspection released by
+ -- then, and no rework start at or before the occurrence between the attempt and the cutoff (unknown route
+ -- position fails closed). Row times are compared with the snapshot's cutoff column, which genealogy_contract
+ -- requires to equal the frozen cutoff; the frozen receipt time equals the value's row. The fictive dataset
+ -- tools move evidence times together with row times (tools/testdata/kern.ts, tools/pakket/naar_nu.sql).
+ , frozen_limits AS MATERIALIZED (
+   SELECT s.lot_id,s.measurement_cutoff AS cutoff,s.evidence->'candidate' AS c,
+     (s.evidence#>>'{candidate,recipe_version_id}')::uuid AS version_id,
+     CASE WHEN jsonb_typeof(s.evidence#>'{candidate,source_evidence,jobs}')='array' THEN s.evidence#>'{candidate,source_evidence,jobs}' ELSE '[]' END AS jobs,
+     CASE WHEN jsonb_typeof(s.evidence#>'{candidate,formation_limits}')='array' THEN s.evidence#>'{candidate,formation_limits}' ELSE '[]' END AS limits
+   FROM resolved l JOIN lot_contract_snapshot s ON s.lot_id=l.key WHERE l.kind='lot')
  , source_defects AS MATERIALIZED (
    SELECT EXISTS (
-     SELECT FROM resolved l JOIN lot_contract_snapshot s ON s.lot_id=l.key
-     CROSS JOIN LATERAL (SELECT s.evidence->'candidate' AS c,
-       CASE WHEN jsonb_typeof(s.evidence#>'{candidate,source_evidence,jobs}')='array' THEN s.evidence#>'{candidate,source_evidence,jobs}' ELSE '[]' END AS jobs,
-       CASE WHEN jsonb_typeof(s.evidence#>'{candidate,formation_limits}')='array' THEN s.evidence#>'{candidate,formation_limits}' ELSE '[]' END AS limits) cand
-     WHERE l.kind='lot' AND (
-       cand.c->'formation_limits' IS DISTINCT FROM cand.c#>'{scale_evidence,limits}'
-       OR jsonb_typeof(cand.c->'scale_rules') IS DISTINCT FROM 'array'
-       OR jsonb_array_length(cand.limits)<>CASE WHEN jsonb_typeof(cand.c->'scale_rules')='array' THEN jsonb_array_length(cand.c->'scale_rules') END
-       OR EXISTS (SELECT FROM jsonb_array_elements(cand.limits) lim(item)
+     SELECT FROM frozen_limits f WHERE
+       f.c->'formation_limits' IS DISTINCT FROM f.c#>'{scale_evidence,limits}'
+       OR f.c->'measurement_cutoff' IS DISTINCT FROM f.c#>'{scale_evidence,cutoff}'
+       OR jsonb_typeof(f.c->'scale_rules') IS DISTINCT FROM 'array'
+       OR jsonb_array_length(f.limits)<>CASE WHEN jsonb_typeof(f.c->'scale_rules')='array' THEN jsonb_array_length(f.c->'scale_rules') END
+       -- the frozen limits name exactly the scale rules of the frozen version, each once
+       OR (SELECT count(DISTINCT x->>'rule_id')<>count(*) FROM jsonb_array_elements(f.limits) x)
+       OR (SELECT array_agg(x->>'rule_id' ORDER BY x->>'rule_id') FROM jsonb_array_elements(f.limits) x)
+          IS DISTINCT FROM (SELECT array_agg(r.id::text ORDER BY r.id::text) FROM recipe_lot_parameter_scale r WHERE r.recipe_version_id=f.version_id)
+       OR EXISTS (SELECT FROM jsonb_array_elements(f.limits) lim(item)
+         LEFT JOIN recipe_lot_parameter_scale r ON r.id::text=lim.item->>'rule_id' AND r.recipe_version_id=f.version_id
          CROSS JOIN LATERAL (SELECT lim.item->>'basis' AS basis,
            CASE WHEN jsonb_typeof(lim.item->'deferred')='boolean' THEN (lim.item->>'deferred')::boolean END AS deferred,
            CASE WHEN jsonb_typeof(lim.item->'sources')='array' THEN lim.item->'sources' ELSE '[]' END AS sources) d
-         WHERE d.basis IS NULL OR d.basis NOT IN ('fixed','batch_count','measured_mass') OR d.deferred IS NULL
-           OR (d.deferred AND d.basis<>'measured_mass')
-           OR (NOT (d.basis='measured_mass' AND NOT d.deferred) AND jsonb_array_length(d.sources)<>0)
-           OR (d.basis='measured_mass' AND NOT d.deferred AND (
-             (SELECT count(DISTINCT x->>'batch_id')<>jsonb_array_length(cand.jobs) OR count(DISTINCT x->>'attempt_id')<>jsonb_array_length(cand.jobs)
-                OR count(DISTINCT x->>'value_id')<>jsonb_array_length(cand.jobs) OR count(*)<>jsonb_array_length(cand.jobs)
+         WHERE r.id IS NULL OR d.basis IS DISTINCT FROM r.basis OR lim.item->>'category' IS DISTINCT FROM r.category
+           OR d.deferred IS DISTINCT FROM (r.basis='measured_mass' AND r.aggregation='single_lot_attempt')
+           OR (NOT (r.basis='measured_mass' AND r.aggregation='sum_participating_batches') AND jsonb_array_length(d.sources)<>0)
+           OR (r.basis='measured_mass' AND r.aggregation='sum_participating_batches' AND (
+             (SELECT count(DISTINCT x->>'batch_id')<>jsonb_array_length(f.jobs) OR count(DISTINCT x->>'attempt_id')<>jsonb_array_length(f.jobs)
+                OR count(DISTINCT x->>'value_id')<>jsonb_array_length(f.jobs) OR count(*)<>jsonb_array_length(f.jobs)
               FROM jsonb_array_elements(d.sources) x)
              OR (SELECT array_agg(x->>'batch_id' ORDER BY x->>'batch_id') FROM jsonb_array_elements(d.sources) x)
-               IS DISTINCT FROM (SELECT array_agg(j->>'batch_id' ORDER BY j->>'batch_id') FROM jsonb_array_elements(cand.jobs) j)
+               IS DISTINCT FROM (SELECT array_agg(j->>'batch_id' ORDER BY j->>'batch_id') FROM jsonb_array_elements(f.jobs) j)
              OR EXISTS (SELECT FROM jsonb_array_elements(d.sources) x
                LEFT JOIN stapregistratie a ON a.id=(x->>'attempt_id')::uuid
                LEFT JOIN waarde v ON v.id=(x->>'value_id')::uuid
+               LEFT JOIN recipe_parameter mp ON mp.id=r.mass_parameter_id AND mp.recipe_version_id=r.recipe_version_id
+               LEFT JOIN recipe_parameter_binding field ON field.recipe_version_id=r.recipe_version_id AND field.parameter_id=r.mass_parameter_id
+               LEFT JOIN LATERAL (SELECT (j->>'revision_id')::uuid AS revision_id FROM jsonb_array_elements(f.jobs) j
+                 WHERE j->>'batch_id'=x->>'batch_id' LIMIT 1) job ON true
+               LEFT JOIN control_recipe_registration_attempt ra ON ra.registration_id=a.id
                WHERE a.batch_id IS DISTINCT FROM (x->>'batch_id')::uuid OR a.lot_id IS NOT NULL OR a.status IS DISTINCT FROM 'afgerond'
-                 OR v.stapregistratie_id IS DISTINCT FROM a.id
-                 OR (x->>'measured')::numeric IS DISTINCT FROM v.gemeten
+                 OR v.stapregistratie_id IS DISTINCT FROM a.id OR v.veld_id IS DISTINCT FROM field.veld_id
+                 OR (x->>'measured')::numeric IS DISTINCT FROM v.gemeten OR NOT (v.gemeten>0 AND v.gemeten<'Infinity'::numeric)
                  OR (x->>'received_at')::timestamptz IS DISTINCT FROM v.ontvangen_op
-                 OR NOT (a.afgerond_ontvangen_op<(cand.c->>'measurement_cutoff')::timestamptz)
-                 OR NOT (v.ontvangen_op<(cand.c->>'measurement_cutoff')::timestamptz)
-                 OR EXISTS (SELECT FROM waarde r WHERE r.vervangt_waarde_id=v.id
-                   AND r.ontvangen_op<(cand.c->>'measurement_cutoff')::timestamptz)))))))
+                 OR ra.procedural_element_id IS DISTINCT FROM mp.procedural_element_id
+                 OR NOT EXISTS (SELECT FROM control_recipe_execution_link link WHERE link.stapregistratie_id=a.id AND link.revision_id=job.revision_id)
+                 OR NOT EXISTS (SELECT FROM control_recipe_parameter cp WHERE cp.revision_id=job.revision_id
+                   AND cp.recipe_parameter_id=r.mass_parameter_id AND cp.veld_id=field.veld_id AND cp.measurement_unit_id=r.mass_unit_id)
+                 OR NOT (a.afgerond_ontvangen_op<f.cutoff) OR NOT (v.ontvangen_op<f.cutoff)
+                 OR EXISTS (SELECT FROM waarde rep WHERE rep.vervangt_waarde_id=v.id AND rep.ontvangen_op<f.cutoff)
+                 -- the last of a unique, contiguous attempt history of the occurrence at the cutoff
+                 OR (SELECT count(*)<>a.poging OR count(DISTINCT h.poging)<>a.poging OR max(h.poging)<>a.poging
+                     FROM control_recipe_registration_attempt h JOIN stapregistratie hr ON hr.id=h.registration_id
+                     WHERE h.batch_id=a.batch_id AND h.procedural_element_id=ra.procedural_element_id
+                       AND coalesce(hr.gestart_ontvangen_op,hr.gestart_op)<f.cutoff)
+                 OR EXISTS (SELECT FROM control_recipe_registration_attempt u JOIN stapregistratie ur ON ur.id=u.registration_id
+                     WHERE u.batch_id=a.batch_id AND u.processtap_id=a.processtap_id AND u.procedural_element_id IS NULL
+                       AND coalesce(ur.gestart_ontvangen_op,ur.gestart_op)<f.cutoff)
+                 OR EXISTS (SELECT FROM keuring k WHERE k.stapregistratie_id=a.id AND k.aangemaakt_op<f.cutoff
+                     AND (k.status<>'vrijgegeven' OR k.besloten_op IS NULL OR k.besloten_op>=f.cutoff))
+                 OR EXISTS (SELECT FROM stapregistratie rw LEFT JOIN control_recipe_registration_attempt rwa ON rwa.registration_id=rw.id
+                     LEFT JOIN control_recipe_occurrence_route(job.revision_id) rr ON rr.occurrence_id=rwa.procedural_element_id
+                     WHERE rw.batch_id=a.batch_id AND rw.herbewerking_start AND rw.id<>a.id
+                       AND coalesce(rw.gestart_ontvangen_op,rw.gestart_op)<f.cutoff
+                       AND coalesce(rw.gestart_ontvangen_op,rw.gestart_op)>=coalesce(a.gestart_ontvangen_op,a.gestart_op)
+                       AND (rr.plek IS NULL OR rr.plek<=coalesce((SELECT own.plek FROM control_recipe_occurrence_route(job.revision_id) own
+                         WHERE own.occurrence_id=ra.procedural_element_id),2147483647))))))))
    AS defect)
  SELECT CASE
    WHEN EXISTS (SELECT FROM resolved WHERE NOT has_row) THEN 'denied'

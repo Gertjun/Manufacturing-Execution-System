@@ -82,12 +82,14 @@ function crossLinksValid(data: Projection): boolean {
   const reworkLinks = inspections.map(inspection => inspection.rework_id).filter(id => id !== null);
   if (new Set(inspections.map(inspection => inspection.inspection_id)).size !== inspections.length
     || new Set(reworkLinks).size !== reworkLinks.length) return false;
-  // One application per (application, attempt), always with the same binding and occurrence.
+  // One application per (application, attempt), always with the same binding, occurrence, physical step and
+  // subject (G-H3a-B5 R05).
   const applications = new Map<unknown, string>(), attempts = new Set<string>();
   for (const item of registrations ?? []) {
     const application = item.application as Linked;
     if (application.status !== "recorded") continue;
-    const key = String(application.value!.application_id), shape = `${application.value!.binding_id}/${application.value!.occurrence_id}`;
+    const key = String(application.value!.application_id);
+    const shape = `${application.value!.binding_id}/${application.value!.occurrence_id}/${item.step_id}/${item.subject_id}`;
     if ((applications.has(key) && applications.get(key) !== shape) || attempts.has(`${key}#${item.attempt_no}`)) return false;
     applications.set(key, shape); attempts.add(`${key}#${item.attempt_no}`);
   }
@@ -99,7 +101,8 @@ function crossLinksValid(data: Projection): boolean {
     const application = registration?.application as Linked | undefined;
     if (!registration || registration.subject_kind !== "lot" || registration.subject_id !== data.lot.id
       || registration.attempt_no !== formation.formation_attempt_no || application?.status !== "recorded"
-      || application.value!.application_id !== formation.formation_application_id) return false;
+      || application.value!.application_id !== formation.formation_application_id
+      || application.value!.binding_id !== formation.formation_binding_id) return false;
   }
   for (const item of registrations ?? []) {
     if (!subjectOk(item)) return false;
@@ -116,6 +119,10 @@ function crossLinksValid(data: Projection): boolean {
         || origin?.status !== "recorded" || origin.value?.inspection_id !== own.inspection_id) return false;
     }
   }
+  // A registration is the follow-up of at most one rework order.
+  const followups = (orders ?? []).map(order => order.followup_registration as Linked)
+    .filter(link => link.status === "recorded").map(link => link.value!.registration_id);
+  if (new Set(followups).size !== followups.length) return false;
   for (const order of orders ?? []) {
     if (!subjectOk(order)) return false;
     const followup = order.followup_registration as Linked;

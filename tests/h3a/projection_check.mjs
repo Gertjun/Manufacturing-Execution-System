@@ -9,4 +9,8 @@ assert.equal(validProjection(projection), true, "the real modern projection pass
 const broken = structuredClone(projection);
 broken.sections.contract.data.formation_registration_id = "00000000-0000-4000-8000-000000000099";
 assert.equal(validProjection(broken), false, "a contract naming another formation registration fails closed");
-console.log("PASS H3-T03 g real modern projection accepted by the browser gate; changed formation registration refused");
+// G-H3a-B5 R05: only the contract's formation binding changed: fails closed as well.
+const otherBinding = structuredClone(projection);
+otherBinding.sections.contract.data.formation_binding_id = "00000000-0000-4000-8000-000000000098";
+assert.equal(validProjection(otherBinding), false, "a contract naming another formation binding fails closed");
+console.log("PASS H3-T03 g real modern projection accepted by the browser gate; changed formation registration or binding refused");

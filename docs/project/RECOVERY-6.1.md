@@ -507,6 +507,23 @@ Geen CI uitgevoerd. Windows en fysieke afdruk NOT RUN. 0/230 IE formeel gevalide
 
 Bestaand geval "missing application" geeft nu 404 in plaats van 200 inconsistent (strenger door N03). Open: oorspronkelijke D139/D141-schrijver voor b2, exact 1/4, 0021-upgrade, sessie-/werkplek-/rolraces, acht viewports, PostgreSQL 18, Windows en fysieke afdruk.
 
+### H3a-B6 bouwstand 0268
+
+13 december 2026 · #160 · herstel na [G-H3a-B5](https://github.com/Gertjun/Manufacturing-Execution-System/pull/35#issuecomment-7668342195) (NO-GO). Migratie [0268](../../db/migraties/0268_genealogy_writer_sources.sql) met volledige definities van de drie lezers; 0264–0267 ongewijzigd. Eerdere PASS-criteria niet verbouwd. Concept, geen acceptatie; G-H3a-B6 vereist.
+
+**Echte schrijveruitvoer.** De officiële fictieve dataset vormt zijn lots via de API en dus met de echte schrijver: 134 contractlots met echte grenzen (fixed, batch_count, gesommeerde en deferred massa) en echte meetbronnen. Bij het toetsen bleek dat **alle 134 lots al sinds H3a 'inconsistent' lazen**: de generator (`tools/testdata/kern.ts`, tijdreis) en `tools/pakket/naar_nu.sql` verschuiven tijdstippen in rijen, maar niet in het bevroren lotcontract; `genealogy_contract` vergelijkt de bevroren meetgrens terecht met de kolom. Correctie in de fictieve hulpmiddelen (D97): tijdstrings in ISO-notatie in `lot_contract_snapshot.evidence` schuiven met dezelfde omzetting mee. De lezer blijft streng. Daarna lezen alle 134 lots volledig positief.
+
+**Prestatie op echte gegevens.** De 0267-lezer had per echt datasetlot met negen grenzen circa 150 s nodig (bronvergelijking per bereikt lot zonder gematerialiseerde tussenstap); 0268 leest hetzelfde lot in 0,1–0,2 s en alle 134 lots in circa 7 s. Informatief, geen nieuwe norm.
+
+| Bevinding | Correctie |
+|---|---|
+| R01 (P0) | Snapshot verplicht zodra een nog herleidbare release lotvereisten heeft: norm van de parent, van elk claimend WR en de release van de job van elk lid. Blijft gelden als snapshot, toepassingen, pogingen, parent, activering en claim verdwenen zijn. |
+| R02 (P0) | Bronset van de schrijver: precies de schaalregels van de bevroren versie (uniek, rule_id, categorie, grondslag, aggregatie, deferred); bronnen per deelnemer: eigen afgeronde poging van de occurrence van de massaparameter op de bevroren revisie, waarde van het gebonden veld met control-recipe-parameter in de eenheid van de regel, positief en eindig, gelijk aan meting en ontvangsttijd; historische toestand op de meetgrens (laatste van een unieke aaneengesloten reeks, keuring toen vrijgegeven, geen herwerkstart ertussen, onbekende routepositie fail-closed); beide kopieën en meetgrenzen gelijk. Extra opgeloste bron wordt doorlopen (strijdig), minder bronnen dan deelnemers is `missing`. |
+| R03 | Eén uitgebreide regel bewijst de uitgebreide vorm voor het hele lot; ontbrekende ID's in een andere regel zijn een lacune. |
+| R04 | Brontoestand ook bij de start van het vervolg: pogingen, keuring en herwerkstart tot de start; onbekende eigen routepositie fail-closed. |
+| R05 | Browser: vormingsbinding van het contract = binding van de vormingsregistratie; per toepassing één stap en onderwerp; één vervolg per registratie. Echte datasetlot via API, DOM, getypeerde Excel en afdruk (`portaal/e2e/genealogy_dataset.mjs`). |
+| R06 | Volledige sectievector in alle proeven; legacy GET via HTTP in de datasetproef; nieuwe proef `tests/h3a/dataset.py` op echte schrijveruitvoer met beide rechten. |
+
 ### H3a-B5 bouwstand 0267
 
 13 december 2026 · #160 · herstel na [G-H3a-B4](https://github.com/Gertjun/Manufacturing-Execution-System/pull/35#issuecomment-7666740551) (NO-GO, 7 PASS / 6 FAIL). Migratie [0267](../../db/migraties/0267_genealogy_source_regime.sql) met volledige definities van de drie lezers; 0264–0266 ongewijzigd. Goedgekeurde criteria (F02, F04–F07, F09, F12) niet verbouwd. Concept, geen acceptatie; G-H3a-B5 vereist.
