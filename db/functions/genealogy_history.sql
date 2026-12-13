@@ -51,6 +51,9 @@ BEGIN
     LEFT JOIN stapregistratie src ON src.id=x.source_registration_id
     LEFT JOIN control_recipe_step st ON st.id=x.requested_snapshot_id
     LEFT JOIN control_recipe_revision v ON v.id=st.revision_id LEFT JOIN control_recipe c ON c.id=v.control_recipe_id
+    -- G-H3a-B9 F02: the moments at which the 0210 writer checked the source (0272), recorded by the database.
+    LEFT JOIN rework_order_check oc ON oc.order_id=h.id AND oc.boundary='order'
+    LEFT JOIN rework_order_check sc ON sc.order_id=h.id AND sc.boundary='start'
     WHERE (h.batch_id=ANY(members) OR h.lot_id=target) AND (
       (h.batch_id IS NULL)=(h.lot_id IS NULL)
       OR (h.status='gestart')<>(h.stapregistratie_id IS NOT NULL)
@@ -70,13 +73,24 @@ BEGIN
         OR NOT EXISTS (SELECT FROM control_recipe_registration_attempt ra WHERE ra.registration_id=src.id
            AND ra.procedural_element_id=st.procedural_element_id AND ra.batch_id=h.batch_id
            AND (ra.processtap_id,ra.poging)=(src.processtap_id,src.poging))
-        -- The source was completed when the order was created.
-        OR src.afgerond_op IS NULL OR NOT isfinite(src.afgerond_op) OR src.afgerond_op>h.aangemaakt_op
+        -- The source was completed when the writer checked it. G-H3a-B9 F02: the writer reads server state, not
+        -- the PC clock: the completion must be finite and RECEIVED by the order check (below); a PC completion time
+        -- after the order transaction began (clock skew, or completion during that transaction) is a valid state.
+        OR src.afgerond_op IS NULL OR NOT isfinite(src.afgerond_op)
         -- G-H3a-B8 F02: what the writer could see is what the server had received. The source's completion was
         -- received by the order; the follow-up start was received (not only started on the PC) after the order.
         -- Missing or non-finite receipt times on the 0210 path fail closed.
-        OR isfinite(src.afgerond_ontvangen_op) IS NOT TRUE OR src.afgerond_ontvangen_op>h.aangemaakt_op
+        OR isfinite(src.afgerond_ontvangen_op) IS NOT TRUE
         OR (h.status='gestart' AND (isfinite(f.gestart_ontvangen_op) IS NOT TRUE OR f.gestart_ontvangen_op<h.aangemaakt_op))
+        -- G-H3a-B9 F02: the order boundary is the recorded check moment of the writer (not the transaction start
+        -- of the order); the start boundary is the recorded check moment of the follow-up start. Both are finite
+        -- and causal; without them (e.g. an order from before 0272) the history is unprovable. The source's own
+        -- start and completion were received by the order check, like every other attempt (no exception).
+        OR isfinite(oc.checked_at) IS NOT TRUE OR oc.checked_at<h.aangemaakt_op
+        OR src.afgerond_ontvangen_op>oc.checked_at
+        OR (h.status='gestart' AND (isfinite(sc.checked_at) IS NOT TRUE OR sc.registration_id IS DISTINCT FROM f.id
+            OR sc.checked_at<oc.checked_at OR f.gestart_ontvangen_op>sc.checked_at))
+        OR (h.status<>'gestart' AND sc.order_id IS NOT NULL)
         -- G-H3a-B6 F02: both boundaries are finite and causal (order, then start); the requested snapshot's own
         -- position in its revision's route is proven on its own, not only when a rework start exists.
         OR isfinite(h.aangemaakt_op) IS NOT TRUE
@@ -95,11 +109,11 @@ BEGIN
         OR EXISTS (SELECT FROM control_recipe_registration_attempt ra JOIN stapregistratie rr ON rr.id=ra.registration_id
            WHERE ra.batch_id=h.batch_id AND ra.procedural_element_id=st.procedural_element_id AND rr.id IS DISTINCT FROM f.id
              AND isfinite(rr.gestart_ontvangen_op) IS NOT TRUE)
-        OR EXISTS (SELECT FROM (VALUES (h.aangemaakt_op),(CASE WHEN h.status='gestart' THEN f.gestart_ontvangen_op ELSE h.aangemaakt_op END)) bound(at)
+        OR EXISTS (SELECT FROM (VALUES (oc.checked_at),(CASE WHEN h.status='gestart' THEN sc.checked_at ELSE oc.checked_at END)) bound(at)
            WHERE (SELECT count(*)<>src.poging OR count(DISTINCT ra.poging)<>src.poging OR min(ra.poging)<>1 OR max(ra.poging)<>src.poging
              FROM control_recipe_registration_attempt ra JOIN stapregistratie rr ON rr.id=ra.registration_id
              WHERE ra.batch_id=h.batch_id AND ra.procedural_element_id=st.procedural_element_id
-               AND (rr.gestart_ontvangen_op<=bound.at OR rr.id=src.id) AND rr.id IS DISTINCT FROM f.id) IS NOT FALSE)
+               AND rr.gestart_ontvangen_op<=bound.at AND rr.id IS DISTINCT FROM f.id) IS NOT FALSE)
         -- Quality: an inspection of the source that existed at order time was released by then; G-H3a-B5 R04:
         -- the start trigger re-checks done, so the same holds at the follow-up's start.
         OR EXISTS (SELECT FROM keuring k WHERE k.stapregistratie_id=src.id AND k.aangemaakt_op<=h.aangemaakt_op

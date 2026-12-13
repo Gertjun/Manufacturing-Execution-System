@@ -1067,3 +1067,12 @@ Opdrachtgever heeft bevestigd dat dezelfde fysieke processtap voor verschillende
 - D130/L2, D148–D151: verzamelen van voltooide batches en batchafhankelijke schaling gelden alleen voor recepten met echte batchleden. Direct lot heeft uitsluitend lottoepassingen; batchafhankelijke grondslagen blokkeren vrijgave. Vaste grondslag of expliciete lotgrondslag (bevroren geplande lothoeveelheid, respectievelijk eerdere gemeten lotweging volgens D151); ontbrekende bron blokkeert, geen 0/1-fallback. Historische batch-/lotgegevens en bevroren contracten blijven ongewijzigd.
 - Product-/gebiedscontext bij directe lots uit gezaghebbende order en contract, ook vóór eerste registratie; lege historische lots zonder bewezen context niet als directe lots interpreteren. Geen verruiming van bestaande lees- of schrijfrechten. Directe lotuitvoering offline uitsluitend na bewezen equivalent pakket-/actor-/replaycontract binnen D129, geen nieuwe offline beslisrechten.
 - Integrale technische en UI/UX-poort, 0188/0201, D89/D101 en oorspronkelijke 132 bevindingen blijven. Alleen fictieve gegevens, nieuwe migraties via generator, geen fase 7/9, geen merge/release/versieverhoging. Detailcontract, impactmatrix, risicobeoordeling en testplan vóór schema-activering. Zie [herstelcontract §7](docs/project/RECOVERY-6.1.md#7-k7--receptgebonden-uitvoeringsniveau-en-directe-lots-d161).
+
+## D162 – Vastgelegd controlemoment van de 0210-herwerkschrijver (13 december 2026, #160/H3a-B10)
+
+Opdrachtgever heeft na G-H3a-B9 gekozen voor keuze A: de grens voor de herwerkgeschiedenis is het moment waarop de schrijver de bron controleerde, niet de transactiestart van de opdracht en niet de pc-tijd.
+
+- De database legt dat moment vast in de onveranderlijke tabel `rework_order_check`: bij de opdracht (na de 0210-controle) en bij de vervolgstart, met `clock_timestamp()` via triggers. Geen API-, scherm- of rechtenwijziging; oudere invoerschermen blijven werken (D18).
+- De lotgenealogie telt alleen pogingen, inclusief de bron, waarvan de server de start vóór dat moment had ontvangen; de bronafronding is vóór de opdrachtcontrole ontvangen. Een pc-afronding na de start van de opdrachttransactie is geldig.
+- Opdrachten zonder vastgelegd moment (vóór 0272; alleen fictieve gegevens, D97) gelden in de genealogie als niet eenduidig; er wordt niets bijgeschat.
+- Restrisico: commitvolgorde van gelijktijdige transacties kan afwijken van tijdstempels; dit valt onder de bestaande race-achterstand in ROADMAP #160.

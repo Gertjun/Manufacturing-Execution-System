@@ -7347,6 +7347,12 @@ def main(group="full"):
                 con.execute("SELECT execution_bind_transaction(%s,%s)",(proof["qa"],u["qa"]))
                 d104(None,"WP5.2b 0210 opdracht op verkeerde PS3-poging geweigerd",order210,
                      (bc,r_change,a_change,b_id,"Fictieve verkeerde registratie"),"laatst geldig afgeronde","23514")
+                # G-H3a-B9 F02: a legitimate writer state. The source completion is received after the order
+                # transaction began (herbewerking.aangemaakt_op = now()) but before the writer checks it; the
+                # recorded check moment (0272) is the boundary, so the genealogy reads this order as recorded.
+                con.execute("SET LOCAL session_replication_role = replica")
+                con.execute("UPDATE stapregistratie SET afgerond_ontvangen_op=clock_timestamp() WHERE id=%s",(a_id,))
+                con.execute("SET LOCAL session_replication_role = origin")
                 exact_order=val(order210,args210)
                 con.execute("SELECT execution_bind_transaction(%s,%s)",(proof["op1"],u["op1"]))
                 d104(None,"WP5.2b 0210 tweede PS3 kan opdracht van eerste PS3 niet verbruiken",start197,
@@ -7356,6 +7362,16 @@ def main(group="full"):
                 check("WP5.2b 0210 exacte opdracht start tweede poging van alleen eerste PS3",
                       one("SELECT stapregistratie_id,status FROM herbewerking WHERE id=%s",(exact_order,))==(rework_id,"gestart")
                       and [row[2:] for row in voortgang206(r_change)]==[(2,"running"),(1,"rework_invalidated"),(1,"rework_invalidated")])
+                check("G-H3a-B9 F02 real 0210 writer records order and start check moments after the order and its source receipt",
+                      one("""SELECT h.aangemaakt_op<r.afgerond_ontvangen_op AND r.afgerond_ontvangen_op<=oc.checked_at
+                               AND oc.checked_at<=sc.checked_at AND sc.registration_id=%s AND f.gestart_ontvangen_op<=sc.checked_at
+                             FROM herbewerking h JOIN stapregistratie r ON r.id=%s JOIN stapregistratie f ON f.id=h.stapregistratie_id
+                             JOIN rework_order_check oc ON oc.order_id=h.id AND oc.boundary='order'
+                             JOIN rework_order_check sc ON sc.order_id=h.id AND sc.boundary='start' WHERE h.id=%s""",(rework_id,a_id,exact_order))==(True,))
+                history210=val("SELECT genealogy_history(NULL,ARRAY[%s]::uuid[],true,'recorded')",(bc,))
+                check("G-H3a-B9 F02 real 0210 writer: source received after the order transaction began reads as recorded",
+                      history210["rework_orders"]["status"]=="recorded",
+                      str({k:v.get("status") for k,v in history210.items()}))
                 klaar(rework_id)
                 # klaar clears personal proof; bind again to reach the dependency guard as the operator.
                 con.execute("SELECT execution_bind_transaction(%s,%s)",(proof["op1"],u["op1"]))
@@ -7852,7 +7868,9 @@ def main(group="full"):
                          copy_sql("control_recipe_step",src_step,{"id":moc_step,"revision_id":moc_rev})]
                     other=[copy_sql("recipe_procedural_element",occ264,{"id":other_occ,"code":"F266-OTHER","position":99}),
                            copy_sql("control_recipe_step",src_step,{"id":other_step,"procedural_element_id":other_occ})]
-                    rework_sql="INSERT INTO rework_order_application(order_id,requested_snapshot_id,source_registration_id) VALUES (%s,%s,%s)"
+                    # Replica fixtures write what the 0210 writer writes, including the check moment its trigger records (0272).
+                    rework_sql="""WITH a AS (INSERT INTO rework_order_application(order_id,requested_snapshot_id,source_registration_id) VALUES (%s,%s,%s) RETURNING order_id)
+                        INSERT INTO rework_order_check(order_id,boundary,checked_at) SELECT order_id,'order',clock_timestamp() FROM a"""
                     noroute_step,noroute_ver=gid(),gid()
                     second_attempt=("""WITH r AS (INSERT INTO stapregistratie SELECT (jsonb_populate_record(NULL::stapregistratie,to_jsonb(x)||
                             jsonb_build_object('id',gen_random_uuid(),'poging',2,'status','afgerond','gestart_op',clock_timestamp(),'afgerond_op',clock_timestamp()))).* FROM stapregistratie x WHERE x.id=%s RETURNING id)
@@ -7879,8 +7897,9 @@ def main(group="full"):
                           FROM stapregistratie r WHERE r.id=%s RETURNING id),
                         l AS (INSERT INTO control_recipe_execution_link(stapregistratie_id,revision_id)
                           SELECT f.id,st.revision_id FROM f CROSS JOIN control_recipe_step st WHERE st.id=%s RETURNING id),
-                        e AS (INSERT INTO control_recipe_execution_step(execution_link_id,control_recipe_step_id) SELECT l.id,%s FROM l RETURNING 1)
-                        UPDATE herbewerking SET status='gestart',stapregistratie_id=(SELECT id FROM f) WHERE id=%s"""
+                        e AS (INSERT INTO control_recipe_execution_step(execution_link_id,control_recipe_step_id) SELECT l.id,%s FROM l RETURNING 1),
+                        u AS (UPDATE herbewerking SET status='gestart',stapregistratie_id=(SELECT id FROM f) WHERE id=%s RETURNING id,stapregistratie_id)
+                        INSERT INTO rework_order_check(order_id,boundary,registration_id,checked_at) SELECT id,'start',stapregistratie_id,clock_timestamp() FROM u"""
                     # A completed copy of the source, with the source's own execution link and step, as its earlier attempt (poging-1):
                     # just before the source, or only after the order; G-H3a-B8: or started on the PC before the source but
                     # received by the server only after the order ('late receipt'), or without a receipt time ('no receipt').
@@ -7904,8 +7923,11 @@ def main(group="full"):
                          moc+[order_now,(rework_sql,(rework264,moc_step,reg264))],"recorded"),
                         ("rework source on another occurrence of the same step","rework_orders",
                          other+[order_now,(rework_sql,(rework264,other_step,reg264))],"inconsistent"),
-                        ("rework source completed after the order","rework_orders",[order_now,(rework_sql,(rework264,src_step,reg264)),
-                         ("UPDATE herbewerking SET aangemaakt_op=(SELECT afgerond_op-interval '1 second' FROM stapregistratie WHERE id=%s) WHERE id=%s",(reg264,rework264))],"inconsistent"),
+                        # G-H3a-B9 F02: the writer checks server state; a PC completion after the order transaction began,
+                        # received before the writer's check, is valid (was "inconsistent" up to 0271). A completion
+                        # received after the check stays inconsistent (case "source completion received only after the order").
+                        ("rework source completed on the PC after the order began, received before the check","rework_orders",[order_now,(rework_sql,(rework264,src_step,reg264)),
+                         ("UPDATE herbewerking SET aangemaakt_op=(SELECT afgerond_op-interval '1 second' FROM stapregistratie WHERE id=%s) WHERE id=%s",(reg264,rework264))],"recorded"),
                         ("rework source with an attempt of unknown occurrence before the order","rework_orders",[order_now,(rework_sql,(rework264,src_step,reg264)),
                          ("""INSERT INTO stapregistratie SELECT (jsonb_populate_record(NULL::stapregistratie,to_jsonb(r)||jsonb_build_object('id',gen_random_uuid(),
                              'poging',r.poging+1,'control_recipe_step_id',NULL,'procedural_element_id',NULL,'gestart_op',r.afgerond_op))).* FROM stapregistratie r WHERE r.id=%s""",(reg264,))],"inconsistent"),
@@ -7944,21 +7966,30 @@ def main(group="full"):
                          ("UPDATE stapregistratie SET poging=poging+1 WHERE id=%s",(src264,)),
                          (earlier_attempt_sql,("order",rework264,src264,src264,src264)),
                          (followup_sql,(1,src_step,occ264,src264,src_step,src_step,rework264)),
-                         ("""UPDATE stapregistratie SET gestart_op=h.aangemaakt_op+interval '3 seconds',gestart_ontvangen_op=h.aangemaakt_op+interval '3 seconds'
-                             FROM herbewerking h WHERE h.id=%s AND stapregistratie.id=h.stapregistratie_id""",(rework264,))],"inconsistent"),
+                         ("""WITH s AS (UPDATE stapregistratie SET gestart_op=h.aangemaakt_op+interval '3 seconds',gestart_ontvangen_op=h.aangemaakt_op+interval '3 seconds'
+                             FROM herbewerking h WHERE h.id=%s AND stapregistratie.id=h.stapregistratie_id RETURNING h.id,h.aangemaakt_op)
+                           UPDATE rework_order_check c SET checked_at=s.aangemaakt_op+interval '3 seconds' FROM s WHERE c.order_id=s.id AND c.boundary='start'""",(rework264,))],"inconsistent"),
                         # G-H3a-B8 F02: what the server had received decides, not the PC time; missing receipt fails closed.
                         ("earlier attempt started on the PC before the order but received only between order and start","rework_orders",[order_now,(rework_sql,(rework264,src_step,reg264)),
                          ("UPDATE stapregistratie SET poging=poging+1 WHERE id=%s",(src264,)),
                          (earlier_attempt_sql,("late receipt",rework264,src264,src264,src264)),
                          (followup_sql,(1,src_step,occ264,src264,src_step,src_step,rework264)),
-                         ("""UPDATE stapregistratie SET gestart_op=h.aangemaakt_op+interval '3 seconds',gestart_ontvangen_op=h.aangemaakt_op+interval '3 seconds'
-                             FROM herbewerking h WHERE h.id=%s AND stapregistratie.id=h.stapregistratie_id""",(rework264,))],"inconsistent"),
+                         ("""WITH s AS (UPDATE stapregistratie SET gestart_op=h.aangemaakt_op+interval '3 seconds',gestart_ontvangen_op=h.aangemaakt_op+interval '3 seconds'
+                             FROM herbewerking h WHERE h.id=%s AND stapregistratie.id=h.stapregistratie_id RETURNING h.id,h.aangemaakt_op)
+                           UPDATE rework_order_check c SET checked_at=s.aangemaakt_op+interval '3 seconds' FROM s WHERE c.order_id=s.id AND c.boundary='start'""",(rework264,))],"inconsistent"),
                         ("earlier attempt without a receipt time","rework_orders",[order_now,(rework_sql,(rework264,src_step,reg264)),
                          ("UPDATE stapregistratie SET poging=poging+1 WHERE id=%s",(src264,)),
                          (earlier_attempt_sql,("no receipt",rework264,src264,src264,src264)),
                          (followup_sql,(1,src_step,occ264,src264,src_step,src_step,rework264))],"inconsistent"),
                         ("source completion received only after the order","rework_orders",[order_now,(rework_sql,(rework264,src_step,reg264)),
                          ("UPDATE stapregistratie SET afgerond_ontvangen_op=h.aangemaakt_op+interval '1 second' FROM herbewerking h WHERE h.id=%s AND stapregistratie.id=%s",(rework264,src264))],"inconsistent"),
+                        # G-H3a-B9 F02: the source itself has no exception: its start was received by the order check too.
+                        ("source start received only after the order check","rework_orders",[order_now,(rework_sql,(rework264,src_step,reg264)),
+                         ("""UPDATE stapregistratie SET gestart_ontvangen_op=c.checked_at+interval '1 second' FROM rework_order_check c
+                             WHERE c.order_id=%s AND c.boundary='order' AND stapregistratie.id=%s""",(rework264,src264))],"inconsistent"),
+                        ("order without a recorded check moment (e.g. from before 0272)","rework_orders",[order_now,(rework_sql,(rework264,src_step,reg264)),
+                         # replica role: ordinary triggers (immutability) do not fire, as in the other fixtures
+                         ("DELETE FROM rework_order_check WHERE order_id=%s",(rework264,))],"inconsistent"),
                         ("follow-up start received before the order","rework_orders",[order_now,(rework_sql,(rework264,src_step,reg264)),
                          (followup_sql,(1,src_step,occ264,src264,src_step,src_step,rework264)),
                          ("""UPDATE stapregistratie SET gestart_ontvangen_op=h.aangemaakt_op-interval '1 second'
