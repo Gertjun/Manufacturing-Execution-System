@@ -72,6 +72,12 @@ BEGIN
            AND (ra.processtap_id,ra.poging)=(src.processtap_id,src.poging))
         -- The source was completed when the order was created.
         OR src.afgerond_op IS NULL OR NOT isfinite(src.afgerond_op) OR src.afgerond_op>h.aangemaakt_op
+        -- G-H3a-B6 F02: both boundaries are finite and causal (order, then start); the requested snapshot's own
+        -- position in its revision's route is proven on its own, not only when a rework start exists.
+        OR isfinite(h.aangemaakt_op) IS NOT TRUE
+        OR (h.status='gestart' AND (isfinite(f.gestart_op) IS NOT TRUE OR f.gestart_op<h.aangemaakt_op))
+        OR NOT EXISTS (SELECT FROM control_recipe_occurrence_route(st.revision_id) own
+           WHERE own.control_recipe_step_id=st.id AND own.occurrence_id=st.procedural_element_id)
         -- G-H3a-B4 N04: the 0210 writer required progress.state='done' for this source at order time; that is
         -- re-proven from history, never from current progress. 0203: the attempts of this occurrence known
         -- then (other than the follow-up) are unique and contiguous 1..n with the source as n.

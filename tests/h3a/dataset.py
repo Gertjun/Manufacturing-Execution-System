@@ -56,9 +56,16 @@ def normalized(pair):
                       sort_keys=True, default=str)
 
 
+import os
+FULL_ONLY = os.environ.get("H3A_FULL_ONLY") == "1"   # discrimination runs on slow old readers: one read per case
+ONLY = os.environ.get("H3A_CASES", "")                 # substring filter on case labels
+
+
 def both(number, product):
     """(unscoped read, product-scoped read) of one lot."""
     full = read(number)
+    if FULL_ONLY:
+        return full, full
     db.execute("SAVEPOINT scoped")
     db.execute("SET LOCAL session_replication_role=replica")
     db.execute("UPDATE authorization_grant SET product_id=%s WHERE user_id=%s", (product, user))
@@ -71,10 +78,16 @@ def both(number, product):
 with db.transaction():
     lots = db.execute("""SELECT l.lotnummer FROM lot l JOIN lot_contract_snapshot s ON s.lot_id=l.id ORDER BY 1""").fetchall()
     vectors = {}
-    for (number,) in lots:
+    for (number,) in ([] if FULL_ONLY else lots):
         vectors[number] = vector(read(number)[0])
+    # G-H3a-B6 F03: the fixed official dataset: exactly 134 contract lots covering all four limit kinds.
+    kinds = {r[0] for r in db.execute("""SELECT x->>'basis'||CASE WHEN (x->>'deferred')::boolean THEN ':deferred'
+        WHEN x->>'basis'='measured_mass' THEN ':summed' ELSE '' END FROM lot_contract_snapshot s
+        CROSS JOIN jsonb_array_elements(s.evidence#>'{candidate,formation_limits}') x""")}
+    check("F03 fixture: 134 real contract lots with fixed, batch_count, summed and deferred measured limits",
+          len(lots) == 134 and kinds == {"fixed", "batch_count", "measured_mass:summed", "measured_mass:deferred"}, (len(lots), kinds))
     check(f"R02 all {len(lots)} real contract lots read with the complete positive vector",
-          len(lots) > 0 and all(v == POSITIVE for v in vectors.values()),
+          FULL_ONLY or (len(lots) > 0 and all(v == POSITIVE for v in vectors.values())),
           [n for n, v in vectors.items() if v != POSITIVE][:5])
     # A real lot with a summed measured limit and at least two distinct sources.
     number, lot, product, rule = db.execute("""SELECT l.lotnummer,l.id,(s.evidence#>>'{candidate,source_evidence,product_id}')::uuid,x->>'rule_id'
@@ -170,9 +183,35 @@ with db.transaction():
                  f AS (DELETE FROM lot_control_recipe WHERE lot_id=%s RETURNING 1)
             UPDATE work_request SET lot_id=NULL,status='planned' WHERE lot_id=%s""", (lot, lot, lot, lot, lot))], "missing"),
     ]
-    if fixed_index is not None:
-        cases.append(("R02 measured sources on a fixed limit", [frozen(lambda n: n[fixed_index].update(sources=sources))], "contradiction"))
+    assert fixed_index is not None, "F03: the fixed-limit negative is mandatory"
+    cases.append(("R02 measured sources on a fixed limit", [frozen(lambda n: n[fixed_index].update(sources=sources))], "contradiction"))
+    # G-H3a-B6 F01: frozen scale rules field by field, limit unit, executed snapshot step, parameter context, NULL time.
+    rule_position = val("""SELECT p-1 FROM lot_contract_snapshot s CROSS JOIN jsonb_array_elements(s.evidence#>'{candidate,scale_rules}')
+        WITH ORDINALITY r(x,p) WHERE s.lot_id=%s AND x->>'id'=%s""", (lot, rule))
+    def scale_rule(field, value):
+        return ("""UPDATE lot_contract_snapshot SET evidence=jsonb_set(evidence,%s,to_jsonb(%s::text)) WHERE lot_id=%s""",
+                (["candidate", "scale_rules", str(rule_position), field], value, lot))
+    link_step = ["""UPDATE control_recipe_execution_step e SET control_recipe_step_id=(SELECT o.id FROM control_recipe_step o
+            WHERE o.revision_id=l.revision_id AND o.id<>e.control_recipe_step_id ORDER BY o.id LIMIT 1)
+        FROM control_recipe_execution_link l WHERE l.id=e.execution_link_id AND l.stapregistratie_id=%s""", (attempt,)]
+    cp_context = lambda column, value: [f"""UPDATE control_recipe_parameter cp SET {column}={value}
+        FROM recipe_lot_parameter_scale r, control_recipe_execution_link l
+        WHERE r.id=%s AND cp.recipe_parameter_id=r.mass_parameter_id AND l.stapregistratie_id=%s AND cp.revision_id=l.revision_id""", (rule, attempt)]
+    other_unit = val("SELECT id::text FROM measurement_unit WHERE id<>(SELECT mass_unit_id FROM recipe_lot_parameter_scale WHERE id=%s) ORDER BY id LIMIT 1", (rule,))
+    cases += [
+        ("F01 frozen scale rule with another mass unit", [scale_rule("mass_unit_id", other_unit)], "contradiction"),
+        ("F01 frozen scale rule with another aggregation", [scale_rule("aggregation", "single_lot_attempt")], "contradiction"),
+        ("F01 frozen scale rule with another parameter", [scale_rule("parameter_id", "00000000-0000-4000-8000-000000000003")], "contradiction"),
+        ("F01 measured limit with another unit", [frozen(lambda n: n[index].update(unit_id=other_unit))], "contradiction"),
+        ("F01 source attempt executed on another snapshot step", [link_step], "contradiction"),
+        ("F01 control recipe parameter with another unit text", [cp_context("unit", "'fictief'")], "contradiction"),
+        ("F01 control recipe parameter on another field step", [cp_context("veld_processtap_id",
+            "(SELECT id FROM processtap WHERE id<>cp.veld_processtap_id ORDER BY id LIMIT 1)")], "contradiction"),
+        ("F01 source attempt without receipt time", [("UPDATE stapregistratie SET afgerond_ontvangen_op=NULL WHERE id=%s", (attempt,))], "contradiction"),
+    ]
     for label, statements, expected in cases:
+        if ONLY and ONLY not in label:
+            continue
         db.execute("SAVEPOINT h3a_case")
         try:
             db.execute("SET LOCAL session_replication_role=replica")

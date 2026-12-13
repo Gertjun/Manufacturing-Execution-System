@@ -7,6 +7,8 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- Herstel H3a-B7 (#160, 82/98/101, migratie 0269): de lotgenealogie vergelijkt de bevroren schaalregels veld voor veld met het recept, controleert de eenheid van een gemeten lotgrens, de exacte uitgevoerde receptstap en de volledige veldcontext van iedere meetbron, en is bij ontbrekende waarden streng. Herwerk wordt pas na de opdracht gestart en de bronstap moet een eigen plek in de route hebben. Nieuwe proeven voor lotnorm 1/4 en de upgrade vanaf versie 0020. Geen nieuwe rechten.
+
 - Herstel H3a-B6 (#160, 82/98/101, migratie 0268): de lotgenealogie toetst bevroren lotgrenzen en meetbronnen aan de receptregels, het invoerveld, de bevroren revisie en de toestand op het meetmoment, en blijft de momentopname eisen als alleen de batches van het lot nog naar een contractrecept wijzen. Herwerk wordt ook bij de start getoetst; het scherm vergelijkt de vormingsstap van het contract. De fictieve testdata en `naar_nu.sql` verschuiven nu ook de tijden in het bevroren lotcontract mee, zodat de lotgenealogie van de demolots weer leesbaar is (alle 134 lots waren eerder 'niet eenduidig'). Geen nieuwe rechten.
 
 - Herstel H3a-B5 (#160, 82/98/101, migratie 0267): de lotgenealogie eist de momentopname van ieder lot waarvan het recept of de activering een lotcontract vereist, controleert dat de bevroren meetbronnen precies één eigen batch, registratie en meetwaarde per deelnemer zijn, behandelt een ontbrekende sleutel in de latere samenstelling als ontbrekend gegeven, en toetst herwerk aan de toestand op het moment van de opdracht. Het scherm controleert ook vormingsregistratie, toepassing, herwerkstap en dubbele keuringen. Geen nieuwe rechten.

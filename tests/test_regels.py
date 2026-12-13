@@ -7853,6 +7853,7 @@ def main(group="full"):
                     other=[copy_sql("recipe_procedural_element",occ264,{"id":other_occ,"code":"F266-OTHER","position":99}),
                            copy_sql("control_recipe_step",src_step,{"id":other_step,"procedural_element_id":other_occ})]
                     rework_sql="INSERT INTO rework_order_application(order_id,requested_snapshot_id,source_registration_id) VALUES (%s,%s,%s)"
+                    noroute_step,noroute_ver=gid(),gid()
                     second_attempt=("""WITH r AS (INSERT INTO stapregistratie SELECT (jsonb_populate_record(NULL::stapregistratie,to_jsonb(x)||
                             jsonb_build_object('id',gen_random_uuid(),'poging',2,'status','afgerond','gestart_op',clock_timestamp(),'afgerond_op',clock_timestamp()))).* FROM stapregistratie x WHERE x.id=%s RETURNING id)
                         INSERT INTO lot_contract_attempt(application_id,registration_id,attempt_no)
@@ -7915,6 +7916,21 @@ def main(group="full"):
                          (followup_sql,(1,src_step,occ264,src264,src_step,src_step,rework264))],"inconsistent"),
                         ("follow-up skipping an attempt","rework_orders",[order_now,(rework_sql,(rework264,src_step,reg264)),
                          (followup_sql,(2,src_step,occ264,src264,src_step,src_step,rework264))],"inconsistent"),
+                        # G-H3a-B6 F02: the 0210 source needs its own route position, without any further rework,
+                        # and the follow-up starts only after the order (finite, causal order).
+                        ("rework source MOC snapshot without a route position (no further rework)","rework_orders",
+                         # Same as the valid MOC case (same occurrence, same process step), except that the newer snapshot
+                         # belongs to a recipe version whose procedure does not contain the occurrence: no route position.
+                         # The candidate graph already refuses that revision for the whole lot (complete contradiction).
+                         [copy_sql("master_recipe_version",ver,{"id":noroute_ver,"revision":val("SELECT max(revision)+1 FROM master_recipe_version WHERE master_recipe_id=%s",(rec,))}),
+                          copy_sql("control_recipe_revision",rev264,{"id":moc_rev,"job_dispatch_id":None,"baseline":"change","change_id":gid(),"recipe_version_id":noroute_ver,
+                            "revision":val("SELECT max(revision)+1 FROM control_recipe_revision WHERE control_recipe_id=%s",(cr264,))}),
+                          copy_sql("control_recipe_step",src_step,{"id":noroute_step,"revision_id":moc_rev}),
+                          order_now,(rework_sql,(rework264,noroute_step,reg264))],"contradiction"),
+                        ("follow-up started before the order","rework_orders",[order_now,(rework_sql,(rework264,src_step,reg264)),
+                         (followup_sql,(1,src_step,occ264,src264,src_step,src_step,rework264)),
+                         ("""UPDATE stapregistratie SET gestart_op=h.aangemaakt_op-interval '1 second',gestart_ontvangen_op=h.aangemaakt_op-interval '1 second'
+                             FROM herbewerking h WHERE h.id=%s AND stapregistratie.id=h.stapregistratie_id""",(rework264,))],"inconsistent"),
                         ("closed earlier lot attempt beside a later one","registrations",[close_formation,second_attempt],"recorded"),
                         ("open earlier lot attempt beside a later one","registrations",[second_attempt,
                          ("UPDATE stapregistratie SET status='open',afgerond_op=NULL WHERE id=%s",(formreg264,))],"inconsistent"),
@@ -7938,9 +7954,9 @@ def main(group="full"):
                             # another product context is outside the own scope (identical 404), all else identical.
                             foreign_case="another product" in label
                             check("G-H3a-B3 "+label+": "+section+" is "+expected+" (full right); own right "+("404" if foreign_case else "identical"),
-                                  full is not None and vector264(full)==(positive264 if expected=="recorded" else history264)
+                                  full is not None and vector264(full)==(positive264 if expected=="recorded" else contradiction264 if expected=="contradiction" else history264)
                                   and (full["sections"][section]["data"] is None)==(expected!="recorded")
-                                  and full_pair[1] is not None
+                                  and (full_pair[1] is None)==(expected=="contradiction")
                                   and (scoped==(None,None) if foreign_case else normalized264(scoped)==normalized264(full_pair)),
                                   str(full and {k:v["status"] for k,v in full["sections"].items()}))
                         finally:

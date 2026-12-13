@@ -240,6 +240,21 @@ LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp SET jit=off AS $$
        OR f.c->'measurement_cutoff' IS DISTINCT FROM f.c#>'{scale_evidence,cutoff}'
        OR jsonb_typeof(f.c->'scale_rules') IS DISTINCT FROM 'array'
        OR jsonb_array_length(f.limits)<>CASE WHEN jsonb_typeof(f.c->'scale_rules')='array' THEN jsonb_array_length(f.c->'scale_rules') END
+       -- G-H3a-B6 F01: the frozen scale rules are the version's rules field by field (the writer freezes
+       -- to_jsonb(rule) plus the occurrence of its parameter), each exactly once, nothing else.
+       OR (SELECT count(DISTINCT x->>'id')<>count(*) FROM jsonb_array_elements(CASE WHEN jsonb_typeof(f.c->'scale_rules')='array' THEN f.c->'scale_rules' ELSE '[]' END) x)
+       OR EXISTS (SELECT FROM jsonb_array_elements(CASE WHEN jsonb_typeof(f.c->'scale_rules')='array' THEN f.c->'scale_rules' ELSE '[null]' END) x
+         LEFT JOIN recipe_lot_parameter_scale r ON r.id::text=x->>'id' AND r.recipe_version_id=f.version_id
+         LEFT JOIN recipe_parameter p ON (p.recipe_version_id,p.id)=(r.recipe_version_id,r.parameter_id)
+         WHERE r.id IS NULL OR jsonb_typeof(x) IS DISTINCT FROM 'object'
+           OR (x->>'recipe_version_id',x->>'parameter_id',x->>'category',x->>'basis',x->>'mass_parameter_id',x->>'mass_unit_id',
+               x->>'aggregation',x->>'occurrence_id')
+              IS DISTINCT FROM (r.recipe_version_id::text,r.parameter_id::text,r.category,r.basis,r.mass_parameter_id::text,
+               r.mass_unit_id::text,r.aggregation,p.procedural_element_id::text)
+           OR (CASE WHEN jsonb_typeof(x->'reference_mass')='number' THEN (x->>'reference_mass')::numeric END) IS DISTINCT FROM r.reference_mass
+           OR (x ? 'reference_mass' AND jsonb_typeof(x->'reference_mass') NOT IN ('number','null')))
+       OR (SELECT count(*) FROM recipe_lot_parameter_scale r WHERE r.recipe_version_id=f.version_id)
+          <>CASE WHEN jsonb_typeof(f.c->'scale_rules')='array' THEN jsonb_array_length(f.c->'scale_rules') END
        -- the frozen limits name exactly the scale rules of the frozen version, each once
        OR (SELECT count(DISTINCT x->>'rule_id')<>count(*) FROM jsonb_array_elements(f.limits) x)
        OR (SELECT array_agg(x->>'rule_id' ORDER BY x->>'rule_id') FROM jsonb_array_elements(f.limits) x)
@@ -250,6 +265,7 @@ LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp SET jit=off AS $$
            CASE WHEN jsonb_typeof(lim.item->'deferred')='boolean' THEN (lim.item->>'deferred')::boolean END AS deferred,
            CASE WHEN jsonb_typeof(lim.item->'sources')='array' THEN lim.item->'sources' ELSE '[]' END AS sources) d
          WHERE r.id IS NULL OR d.basis IS DISTINCT FROM r.basis OR lim.item->>'category' IS DISTINCT FROM r.category
+           OR lim.item->>'unit_id' IS DISTINCT FROM r.mass_unit_id::text
            OR d.deferred IS DISTINCT FROM (r.basis='measured_mass' AND r.aggregation='single_lot_attempt')
            OR (NOT (r.basis='measured_mass' AND r.aggregation='sum_participating_batches') AND jsonb_array_length(d.sources)<>0)
            OR (r.basis='measured_mass' AND r.aggregation='sum_participating_batches' AND (
@@ -268,13 +284,24 @@ LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp SET jit=off AS $$
                LEFT JOIN control_recipe_registration_attempt ra ON ra.registration_id=a.id
                WHERE a.batch_id IS DISTINCT FROM (x->>'batch_id')::uuid OR a.lot_id IS NOT NULL OR a.status IS DISTINCT FROM 'afgerond'
                  OR v.stapregistratie_id IS DISTINCT FROM a.id OR v.veld_id IS DISTINCT FROM field.veld_id
-                 OR (x->>'measured')::numeric IS DISTINCT FROM v.gemeten OR NOT (v.gemeten>0 AND v.gemeten<'Infinity'::numeric)
+                 OR (x->>'measured')::numeric IS DISTINCT FROM v.gemeten OR (v.gemeten>0 AND v.gemeten<'Infinity'::numeric) IS NOT TRUE
                  OR (x->>'received_at')::timestamptz IS DISTINCT FROM v.ontvangen_op
                  OR ra.procedural_element_id IS DISTINCT FROM mp.procedural_element_id
-                 OR NOT EXISTS (SELECT FROM control_recipe_execution_link link WHERE link.stapregistratie_id=a.id AND link.revision_id=job.revision_id)
+                 -- G-H3a-B6 F01: executed on exactly the snapshot step of the mass parameter's occurrence in the
+                 -- frozen revision, which is in that revision's route (writer: progress.snapshot_id).
+                 OR NOT EXISTS (SELECT FROM control_recipe_execution_link link
+                   JOIN control_recipe_execution_step es ON es.execution_link_id=link.id
+                   JOIN control_recipe_step st ON st.id=es.control_recipe_step_id
+                   JOIN control_recipe_occurrence_route(job.revision_id) route ON route.control_recipe_step_id=st.id
+                   WHERE link.stapregistratie_id=a.id AND link.revision_id=job.revision_id AND st.revision_id=job.revision_id
+                     AND st.procedural_element_id=mp.procedural_element_id AND route.occurrence_id=mp.procedural_element_id
+                     AND st.execution_level='batch')
+                 -- the full control recipe parameter context of the writer
                  OR NOT EXISTS (SELECT FROM control_recipe_parameter cp WHERE cp.revision_id=job.revision_id
-                   AND cp.recipe_parameter_id=r.mass_parameter_id AND cp.veld_id=field.veld_id AND cp.measurement_unit_id=r.mass_unit_id)
-                 OR NOT (a.afgerond_ontvangen_op<f.cutoff) OR NOT (v.ontvangen_op<f.cutoff)
+                   AND cp.recipe_parameter_id=r.mass_parameter_id AND cp.veld_id=field.veld_id AND cp.measurement_unit_id=r.mass_unit_id
+                   AND cp.unit=field.veld_eenheid AND cp.veld_processtap_id=field.veld_processtap_id)
+                 -- NULL-safe: an unknown time is never "before the cutoff"
+                 OR (a.afgerond_ontvangen_op<f.cutoff) IS NOT TRUE OR (v.ontvangen_op<f.cutoff) IS NOT TRUE
                  OR EXISTS (SELECT FROM waarde rep WHERE rep.vervangt_waarde_id=v.id AND rep.ontvangen_op<f.cutoff)
                  -- the last of a unique, contiguous attempt history of the occurrence at the cutoff
                  OR (SELECT count(*)<>a.poging OR count(DISTINCT h.poging)<>a.poging OR max(h.poging)<>a.poging

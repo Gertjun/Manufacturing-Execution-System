@@ -41,5 +41,21 @@ for direction in forward reverse; do
     psql -Xq -d "$direction" -v ON_ERROR_STOP=1 -1 -f -
   python3 tests/h3a/verify.py "$direction" "$direction"
 done
+# H3-T03 d: the same pinned fixture with lot norm 4 and approval required; the real 0185 writer forms 1/4.
+python3 - "$work" <<'PY'
+from pathlib import Path
+import sys
+root = Path(sys.argv[1]) / "tests"
+source = (root / "base.py").read_text()
+for old, new in (("VALUES (%s,3,true)", "VALUES (%s,4,true)"), ("planning_request_create(%s,%s,%s,3,'')", "planning_request_create(%s,%s,%s,4,'')")):
+    assert source.count(old) >= 1, old
+    source = source.replace(old, new)
+(root / "base14.py").write_text(source)
+PY
+createdb fixture14
+python3 "$work/tests/base14.py" dbname=fixture14
+python3 tests/h3a/locks.py fixture14 forward
+cat db/migraties/018[6-9]* db/migraties/019* db/migraties/02* db/rechten.sql | psql -Xq -d fixture14 -v ON_ERROR_STOP=1 -1 -f -
+python3 tests/h3a/norm14.py fixture14
 createdb -T forward snapshot
 python3 tests/h3a/snapshot.py snapshot
