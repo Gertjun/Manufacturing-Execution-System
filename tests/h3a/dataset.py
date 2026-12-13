@@ -209,6 +209,20 @@ with db.transaction():
             "(SELECT id FROM processtap WHERE id<>cp.veld_processtap_id ORDER BY id LIMIT 1)")], "contradiction"),
         ("F01 source attempt without receipt time", [("UPDATE stapregistratie SET afgerond_ontvangen_op=NULL WHERE id=%s", (attempt,))], "contradiction"),
     ]
+    # G-H3a-B7 F01: the frozen rule is the writer's row exactly, key set included. The fixed rule's nullable
+    # fields are explicit nulls in the writer's output; a missing key or an extra key is a different row.
+    fixed_rule = limits[fixed_index]["rule_id"]
+    fixed_position = val("""SELECT p-1 FROM lot_contract_snapshot s CROSS JOIN jsonb_array_elements(s.evidence#>'{candidate,scale_rules}')
+        WITH ORDINALITY r(x,p) WHERE s.lot_id=%s AND x->>'id'=%s AND x->'reference_mass'='null'::jsonb AND x->'mass_unit_id'='null'::jsonb""", (lot, fixed_rule))
+    assert fixed_position is not None, "B7 F01: the fixed rule is frozen with explicit null fields"
+    drop_key = lambda position, key: ("""UPDATE lot_contract_snapshot SET evidence=evidence #- %s WHERE lot_id=%s""",
+                                      (["candidate", "scale_rules", str(position), key], lot))
+    cases += [
+        ("B7 F01 fixed rule frozen without its null reference_mass key", [drop_key(fixed_position, "reference_mass")], "contradiction"),
+        ("B7 F01 fixed rule frozen without its null mass_unit_id key", [drop_key(fixed_position, "mass_unit_id")], "contradiction"),
+        ("B7 F01 frozen measured rule with an extra key", [("""UPDATE lot_contract_snapshot SET evidence=jsonb_set(evidence,%s,'"fictief"')
+            WHERE lot_id=%s""", (["candidate", "scale_rules", str(rule_position), "note"], lot))], "contradiction"),
+    ]
     for label, statements, expected in cases:
         if ONLY and ONLY not in label:
             continue

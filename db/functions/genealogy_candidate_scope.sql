@@ -1,18 +1,6 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- G-H3a-B3 F01-F05: the candidate graph follows, for EVERY reachable object, the same actual and claimed
--- endpoints as before (round, occurrence, execution link, JSON claims, batch -> lot, attempts) and adds:
---  * F01 the required claims of every reached lot by regime: a lot with a snapshot (modern) must carry the
---    release, revision and version in every composition entry and a non-empty job set of the same size;
---    a key that is present but not a string never vanishes. Absent legacy keys stay absent.
---  * F02 an application points to the snapshot of its lot (0229 FK): a typed snapshot node.
---  * F03 the frozen measurement sources of formation_limits and scale_evidence (batch, registration, value)
---    with the cardinality of their basis; fixed, count and deferred limits legitimately carry none.
---  * F04 a required claim that is absent becomes the explicit kind 'missing', which never resolves,
---    independent of any row. The nil UUID never denotes an object: a nil key is 'missing' as well.
---  * F05 a dispatched, running or completed job must have its batch; a planned or cancelled job need not.
--- jit=off (planner setting only, no rights): the recursive estimate would otherwise trigger JIT compilation.
 CREATE OR REPLACE FUNCTION genealogy_candidate_scope(actor uuid,seeds jsonb,product_key uuid) RETURNS text
 LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp SET jit=off AS $$
  WITH RECURSIVE nodes(kind,key) AS (
@@ -252,7 +240,10 @@ LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp SET jit=off AS $$
               IS DISTINCT FROM (r.recipe_version_id::text,r.parameter_id::text,r.category,r.basis,r.mass_parameter_id::text,
                r.mass_unit_id::text,r.aggregation,p.procedural_element_id::text)
            OR (CASE WHEN jsonb_typeof(x->'reference_mass')='number' THEN (x->>'reference_mass')::numeric END) IS DISTINCT FROM r.reference_mass
-           OR (x ? 'reference_mass' AND jsonb_typeof(x->'reference_mass') NOT IN ('number','null')))
+           OR (x ? 'reference_mass' AND jsonb_typeof(x->'reference_mass') NOT IN ('number','null'))
+           -- G-H3a-B7 F01: the frozen entry is exactly the writer's row, key set included: to_jsonb(rule)
+           -- carries every column, NULLs as explicit nulls, plus the occurrence of its parameter.
+           OR x IS DISTINCT FROM to_jsonb(r)||jsonb_build_object('occurrence_id',p.procedural_element_id))
        OR (SELECT count(*) FROM recipe_lot_parameter_scale r WHERE r.recipe_version_id=f.version_id)
           <>CASE WHEN jsonb_typeof(f.c->'scale_rules')='array' THEN jsonb_array_length(f.c->'scale_rules') END
        -- the frozen limits name exactly the scale rules of the frozen version, each once
@@ -338,3 +329,4 @@ REVOKE ALL ON FUNCTION genealogy_candidate_scope(uuid,jsonb,uuid),genealogy_acto
  genealogy_history(uuid,uuid[],boolean,text),lot_genealogy_read(text) FROM PUBLIC;
 REVOKE ALL ON FUNCTION genealogy_candidate_scope(uuid,jsonb,uuid),genealogy_history(uuid,uuid[],boolean,text),
  lot_genealogy_read(text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION genealogy_candidate_scope(uuid,jsonb,uuid),genealogy_history(uuid,uuid[],boolean,text) FROM PUBLIC;

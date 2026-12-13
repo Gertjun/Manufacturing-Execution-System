@@ -7881,6 +7881,19 @@ def main(group="full"):
                           SELECT f.id,st.revision_id FROM f CROSS JOIN control_recipe_step st WHERE st.id=%s RETURNING id),
                         e AS (INSERT INTO control_recipe_execution_step(execution_link_id,control_recipe_step_id) SELECT l.id,%s FROM l RETURNING 1)
                         UPDATE herbewerking SET status='gestart',stapregistratie_id=(SELECT id FROM f) WHERE id=%s"""
+                    # A completed copy of the source, with the source's own execution link and step, as its earlier attempt (poging-1):
+                    # just before the source, or only after the order.
+                    earlier_attempt_sql="""WITH n AS (INSERT INTO stapregistratie SELECT (jsonb_populate_record(NULL::stapregistratie,to_jsonb(r)||jsonb_build_object(
+                          'id',gen_random_uuid(),'poging',r.poging-1,'status','afgerond',
+                          'gestart_op',t.at,'gestart_ontvangen_op',t.at,'afgerond_op',t.at,'afgerond_ontvangen_op',t.at))).*
+                          FROM herbewerking h, stapregistratie r,
+                            LATERAL (SELECT CASE %s WHEN 'source' THEN r.gestart_op-interval '1 second' ELSE h.aangemaakt_op+interval '1 second' END AS at) t
+                          WHERE h.id=%s AND r.id=%s RETURNING id),
+                        l AS (INSERT INTO control_recipe_execution_link(stapregistratie_id,revision_id)
+                          SELECT n.id,sl.revision_id FROM n CROSS JOIN control_recipe_execution_link sl WHERE sl.stapregistratie_id=%s RETURNING id)
+                        INSERT INTO control_recipe_execution_step(execution_link_id,control_recipe_step_id)
+                          SELECT l.id,se.control_recipe_step_id FROM l CROSS JOIN control_recipe_execution_link sl
+                          JOIN control_recipe_execution_step se ON se.execution_link_id=sl.id WHERE sl.stapregistratie_id=%s"""
                     semantic=(
                         ("rework source on its own snapshot","rework_orders",[order_now,(rework_sql,(rework264,src_step,reg264))],"recorded"),
                         ("rework source after a valid MOC revision (same occurrence, newer snapshot)","rework_orders",
@@ -7916,6 +7929,19 @@ def main(group="full"):
                          (followup_sql,(1,src_step,occ264,src264,src_step,src_step,rework264))],"inconsistent"),
                         ("follow-up skipping an attempt","rework_orders",[order_now,(rework_sql,(rework264,src_step,reg264)),
                          (followup_sql,(2,src_step,occ264,src264,src_step,src_step,rework264))],"inconsistent"),
+                        # G-H3a-B7 F02: the attempt history is proven at the order and at the start separately. The source
+                        # becomes attempt n+1; its attempt n is completed either before the order (valid) or only between
+                        # order and start (at the order the history had a gap: 0210 required done at both boundaries).
+                        ("earlier attempt in the history before the order, follow-up started","rework_orders",[order_now,(rework_sql,(rework264,src_step,reg264)),
+                         ("UPDATE stapregistratie SET poging=poging+1 WHERE id=%s",(src264,)),
+                         (earlier_attempt_sql,("source",rework264,src264,src264,src264)),
+                         (followup_sql,(1,src_step,occ264,src264,src_step,src_step,rework264))],"recorded"),
+                        ("earlier attempt only between order and start fills the gap at the order","rework_orders",[order_now,(rework_sql,(rework264,src_step,reg264)),
+                         ("UPDATE stapregistratie SET poging=poging+1 WHERE id=%s",(src264,)),
+                         (earlier_attempt_sql,("order",rework264,src264,src264,src264)),
+                         (followup_sql,(1,src_step,occ264,src264,src_step,src_step,rework264)),
+                         ("""UPDATE stapregistratie SET gestart_op=h.aangemaakt_op+interval '3 seconds',gestart_ontvangen_op=h.aangemaakt_op+interval '3 seconds'
+                             FROM herbewerking h WHERE h.id=%s AND stapregistratie.id=h.stapregistratie_id""",(rework264,))],"inconsistent"),
                         # G-H3a-B6 F02: the 0210 source needs its own route position, without any further rework,
                         # and the follow-up starts only after the order (finite, causal order).
                         ("rework source MOC snapshot without a route position (no further rework)","rework_orders",

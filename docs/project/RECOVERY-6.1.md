@@ -507,6 +507,18 @@ Geen CI uitgevoerd. Windows en fysieke afdruk NOT RUN. 0/230 IE formeel gevalide
 
 Bestaand geval "missing application" geeft nu 404 in plaats van 200 inconsistent (strenger door N03). Open: oorspronkelijke D139/D141-schrijver voor b2, exact 1/4, 0021-upgrade, sessie-/werkplek-/rolraces, acht viewports, PostgreSQL 18, Windows en fysieke afdruk.
 
+### H3a-B8 bouwstand 0270
+
+13 december 2026 · #160 · herstel na [G-H3a-B7](https://github.com/Gertjun/Manufacturing-Execution-System/pull/35#issuecomment-7672486208) (NO-GO: F01 P0, F02 P1, F03 P1 proef). Migratie [0270](../../db/migraties/0270_genealogy_frozen_rule_attempt_bounds.sql) met volledige definities van `genealogy_candidate_scope` en `genealogy_history`; `lot_genealogy_read` houdt zijn 0269-definitie; 0264–0269 ongewijzigd. Geen nieuwe rechten. Concept, geen acceptatie; G-H3a-B8 vereist.
+
+| Bevinding | Correctie | Onderscheidend bewijs |
+|---|---|---|
+| F01 (P0) | Elke bevroren schaalregel is exact de schrijverrij: `to_jsonb(regel) || occurrence` (sleutelset en waarden, lege velden als expliciete null). De veldcontroles van 0269 blijven. | `tests/h3a/dataset.py`, 3 nieuwe gevallen: fixed-regel zonder lege `reference_mass`-sleutel, zonder lege `mass_unit_id`-sleutel, gemeten regel met extra sleutel. 0270: 3/3 PASS; met de 0269-lezers op dezelfde data: 3/3 FAIL. Alle 134 echte lots blijven positief. |
+| F02 (P1) | De poginghistorie van de 0210-bron wordt afzonderlijk bewezen op het opdrachtmoment en op het startmoment (niet meer eenmaal tot `greatest`). | `test_regels.py`: "earlier attempt only between order and start fills the gap at the order" → 0269 las `recorded`, 0270 `inconsistent`. Positieve tegenhanger "earlier attempt in the history before the order, follow-up started" blijft op beide `recorded`. |
+| F03 (P1, proef) | `genealogy_dataset.mjs` installeert de afdrukwaarnemer met `addInitScript` vóór elk document. Positief: de waarnemer ziet de echte keten (afdrukframe, `print`, `beforeprint`). Na de weigering: waarnemer aantoonbaar actief in het weigerende document, logboek leeg, geen download; daarna een controle-afdruk in hetzelfde document die wél wordt waargenomen. | Lokale runs PASS; de controle-afdruk toont dat de lege meting niet triviaal is. |
+
+**Lokale uitslagen (eigen runs, geen CI).** PostgreSQL 16 en 18.7: regels 3212/3212; `dataset.py` 0 fouten (32 controles) op dataset 0270; `genealogy_dataset.mjs` PASS; `historical.sh` 64 PASS; `upgrade0021.sh` 3 PASS; API 149/149; `genealogy.mjs` PASS. Alleen PostgreSQL 16: `guard0250.sh` 13 PASS, productie-schermtest, beheertools en laptoppakket groen, schemavoorcontrole 0270, generator en functiebronnen byte-identiek, nieuwe namen tegen b1bc1c6 en 097e893 schoon, roadmaptest groen. `projection_check.mjs` PASS op de PostgreSQL 18-projectie. Dataset: `maak.sh 90`, schemaversie 270, 1350 s, sha256 ab0a3375e00da52e….
+
 ### H3a-B7 bouwstand 0269
 
 13 december 2026 · #160 · herstel na [G-H3a-B6](https://github.com/Gertjun/Manufacturing-Execution-System/pull/35#issuecomment-7669768578) (NO-GO: F01 P0, F02 P1, F03 P1). Migratie [0269](../../db/migraties/0269_genealogy_exact_writer_context.sql) met volledige definities van de drie lezers; 0264–0268 ongewijzigd. R01, R03, R05 en de D97-tijdcorrectie behouden. Geen nieuwe rechten. Concept, geen acceptatie; G-H3a-B7 vereist.

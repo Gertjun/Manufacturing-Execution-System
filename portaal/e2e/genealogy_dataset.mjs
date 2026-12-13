@@ -92,6 +92,28 @@ try {
 
   browser = await chromium.launch({executablePath:process.env.CHROME_BIN || "/usr/bin/google-chrome"});
   const page = await browser.newPage({acceptDownloads:true});
+  // G-H3a-B7 F03: the print observer is installed before EVERY document (also after a reload), so a refusal is
+  // measured in the very document that refuses. It logs every print frame, print call and beforeprint event.
+  await page.addInitScript(()=>{
+    window.printObserver={installed:true,log:[]};
+    const note=entry=>window.printObserver.log.push(entry);
+    const print=window.print;
+    window.print=function(){ note("window.print"); return print.apply(this,arguments); };
+    window.addEventListener("beforeprint",()=>note("beforeprint"));
+    const append=Element.prototype.append;
+    Element.prototype.append=function(...nodes){
+      append.apply(this,nodes);
+      for(const node of nodes) if(node instanceof HTMLIFrameElement && node.contentWindow){
+        note("print frame");
+        const framePrint=node.contentWindow.print;
+        node.contentWindow.print=function(){ note("frame.print"); return framePrint.apply(this,arguments); };
+        node.contentWindow.addEventListener("beforeprint",()=>{
+          note("frame beforeprint");
+          window.printedEvidence=node.contentDocument.body.innerText;
+        });
+      }
+    };
+  });
   page.setDefaultTimeout(15000);
   page.on("pageerror",error=>console.error(error.message));
   await page.goto(url+"/portaal/#/login");
@@ -126,17 +148,11 @@ assert isinstance(contract["Meetgrens (Excel UTC)"],datetime.datetime), contract
 formation=dict(zip(*list(book["Lotvorming"].values)[:2]))
 assert formation["Werkopdracht"]==sys.argv[4], formation
 `,await download.path(),contract.formation_registration_id,contract.formation_binding_id,data.sections.formation.data.work_request_code]);
-  await page.evaluate(()=>{
-    const append=Element.prototype.append;
-    Element.prototype.append=function(...nodes){
-      append.apply(this,nodes);
-      for(const node of nodes) if(node instanceof HTMLIFrameElement) node.contentWindow.addEventListener("beforeprint",()=>{
-        window.printedEvidence=node.contentDocument.body.innerText;
-      });
-    };
-  });
+  assert.equal(await page.evaluate(()=>window.printObserver?.installed),true,"print observer active in this document");
   await section.getByText("Genealogie afdrukken").click();
   await page.waitForFunction(()=>window.printedEvidence);
+  // Positive control: the observer sees the real print chain.
+  assert.deepEqual(await page.evaluate(()=>window.printObserver.log),["print frame","frame.print","frame beforeprint"],"observed print chain");
   const printed = await page.evaluate(()=>window.printedEvidence);
   for (const identity of [data.sections.formation.data.work_request_code, contract.formation_registration_id, contract.formation_binding_id])
     assert.ok(printed.includes(identity), "print carries " + identity);
@@ -149,14 +165,20 @@ assert formation["Werkopdracht"]==sys.argv[4], formation
   });
   let downloads = 0;
   page.on("download", () => downloads++);
-  await page.evaluate(()=>{ window.printedEvidence=undefined; });
   await page.reload();
   await page.getByText("Lotgenealogie kan niet worden opgehaald",{exact:true}).waitFor();
+  // Measured in the refusing document itself: the observer is installed there and stays silent.
+  assert.equal(await page.evaluate(()=>window.printObserver?.installed),true,"print observer active in the refusing document");
+  await page.waitForTimeout(1000);
   assert.equal(await section.count(),0);
   assert.equal(await page.getByText("Genealogie afdrukken").count(),0);
   assert.equal(await section.getByText("Naar Excel").count(),0);
   assert.equal(downloads, 0, "no export after the refusal");
   assert.equal(await page.evaluate(()=>window.printedEvidence), undefined, "no print after the refusal");
+  assert.deepEqual(await page.evaluate(()=>window.printObserver.log),[],"no print frame, print call or beforeprint after the refusal");
+  // Control in the same document: a print chain started here would have been observed.
+  await page.evaluate(()=>{ const frame=document.createElement("iframe"); document.body.append(frame); frame.contentWindow.print(); });
+  await page.waitForFunction(()=>window.printObserver.log.includes("frame.print"));
   await page.unroute("**"+path);
   console.log(`PASS H3-T03 g real dataset contract lot ${number}: summed measured sources, API vector, legacy GET, exact identities in DOM, typed Excel cells and print, new source contradictions over HTTP (unscoped and product-scoped), no export or print after a refusal`);
 } finally {

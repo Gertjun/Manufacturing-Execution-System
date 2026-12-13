@@ -81,11 +81,14 @@ BEGIN
         -- G-H3a-B4 N04: the 0210 writer required progress.state='done' for this source at order time; that is
         -- re-proven from history, never from current progress. 0203: the attempts of this occurrence known
         -- then (other than the follow-up) are unique and contiguous 1..n with the source as n.
-        OR (SELECT count(*)<>src.poging OR count(DISTINCT ra.poging)<>src.poging OR min(ra.poging)<>1 OR max(ra.poging)<>src.poging
-            FROM control_recipe_registration_attempt ra JOIN stapregistratie rr ON rr.id=ra.registration_id
-            WHERE ra.batch_id=h.batch_id AND ra.procedural_element_id=st.procedural_element_id
-              AND (rr.gestart_op<=CASE WHEN h.status='gestart' THEN greatest(h.aangemaakt_op,f.gestart_op) ELSE h.aangemaakt_op END
-                OR rr.id=src.id) AND rr.id IS DISTINCT FROM f.id)
+        -- G-H3a-B7 F02: the 0210 writer required done at the order AND again at the start, so the attempt
+        -- history is proven at each boundary on its own: an attempt that only appears between order and start
+        -- cannot fill a gap that existed at the order.
+        OR EXISTS (SELECT FROM (VALUES (h.aangemaakt_op),(CASE WHEN h.status='gestart' THEN f.gestart_op ELSE h.aangemaakt_op END)) bound(at)
+           WHERE (SELECT count(*)<>src.poging OR count(DISTINCT ra.poging)<>src.poging OR min(ra.poging)<>1 OR max(ra.poging)<>src.poging
+             FROM control_recipe_registration_attempt ra JOIN stapregistratie rr ON rr.id=ra.registration_id
+             WHERE ra.batch_id=h.batch_id AND ra.procedural_element_id=st.procedural_element_id
+               AND (rr.gestart_op<=bound.at OR rr.id=src.id) AND rr.id IS DISTINCT FROM f.id) IS NOT FALSE)
         -- Quality: an inspection of the source that existed at order time was released by then; G-H3a-B5 R04:
         -- the start trigger re-checks done, so the same holds at the follow-up's start.
         OR EXISTS (SELECT FROM keuring k WHERE k.stapregistratie_id=src.id AND k.aangemaakt_op<=h.aangemaakt_op
