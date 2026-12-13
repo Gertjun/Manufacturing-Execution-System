@@ -6429,7 +6429,7 @@ END $$;
 
 REVOKE EXECUTE ON FUNCTION verwerk_batch_besluit(),beslis_keuring(uuid,text,text,uuid,text),maak_herbewerking(text,text,text,uuid,uuid),trek_herbewerking_in(uuid,text,uuid) FROM PUBLIC;
 
-INSERT INTO schema_versie (nummer, naam) VALUES (1, 'basis'), (2, 'onderhoud'), (3, 'planning'), (4, 'wandscherm'), (5, 'grondstoffen'), (6, 'ploegoverdracht'), (7, 'meldingen'), (8, 'stilstand'), (9, 'capaciteit'), (10, 'certificaat'), (11, 'apparaattijd'), (12, 'tijdzone'), (13, 'inloggen'), (14, 'opruimen'), (15, 'decimalen'), (16, 'planningvolgorde'), (17, 'eigen_inlog'), (18, 'route_per_product'), (19, 'grenzen_per_product'), (20, 'capaciteit_per_stap'), (21, 'herbewerking'), (22, 'keuring'), (23, 'afgerond_door'), (24, 'nalevering'), (25, 'tijdelijk_wachtwoord'), (26, 'iets_melden'), (27, 'stilstand_notitie'), (28, 'pilotoverzicht'), (29, 'capaciteit_afwijking'), (30, 'capaciteit_route'), (31, 'keuringsstap'), (32, 'invoerconflict'), (33, 'ploegrooster'), (34, 'medewerker_ploeg'), (35, 'capaciteit_kg'), (36, 'authorization'), (37, 'personal_execution'), (38, 'authorization_approval'), (39, 'authorization_identity'), (40, 'credential_visibility'), (41, 'authorization_revocation'), (42, 'operator_identity_projection'), (43, 'mes_role_catalog'), (44, 'management_permissions'), (45, 'execution_permissions'), (46, 'execution_read_permissions'), (47, 'planning_permissions'), (48, 'operations_permissions'), (49, 'batch_lot_permissions'), (50, 'authentication_hardening'), (51, 'administrative_separation'), (52, 'legacy_role_guard'), (53, 'identity_reset_guard'), (54, 'controlled_bootstrap'), (55, 'controlled_recovery'), (56, 'session_version'), (57, 'recovery_readiness'), (58, 'personnel_separation'), (59, 'security_channel'), (60, 'security_identity_binding'), (61, 'security_binding_lifecycle'), (62, 'quality_confirmation'), (63, 'rework_order_required'), (64, 'rework_order_authorization'), (65, 'rework_execution_permission'), (66, 'execution_session_proof'), (67, 'execution_session_api'), (68, 'execution_transaction_identity'), (69, 'execution_measurement_identity'), (70, 'execution_conflict_identity'), (71, 'execution_paper_entry'), (72, 'execution_object_status'), (73, 'execution_legacy_batch_creation'), (74, 'execution_step_lifecycle'), (75, 'function_search_path_hardening'), (76, 'function_execute_allowlist'), (77, 'table_write_allowlist'), (78, 'table_read_allowlist'), (79, 'config_audit_write_guard'), (80, 'config_audit_actor'), (81, 'config_audit_identity'), (82, 'notification_authorization'), (83, 'configuration_authorization'), (84, 'operations_authorization'), (85, 'personnel_link'), (86, 'qualification_lifecycle'), (87, 'legacy_admin_retirement'), (88, 'inspection_permission_guards'), (89, 'correction_permission_guards'), (90, 'paper_entry_permissions'), (91, 'quality_rework_permissions'), (92, 'rework_search_path'), (93, 'security_channel_privileges'), (94, 'existing_identity_bootstrap'), (95, 'mes_demo_accounts'), (96, 'material_master'), (97, 'material_management'), (98, 'master_recipe'), (99, 'recipe_draft_edit'), (100, 'recipe_procedure'), (101, 'recipe_procedure_manage'), (102, 'recipe_parameters'), (103, 'recipe_formula'), (104, 'unit_catalog'), (105, 'recipe_scaling_rules'), (106, 'recipe_requirements'), (107, 'recipe_lot_rules'), (108, 'recipe_content_manage'), (109, 'recipe_requirements_manage'), (110, 'unit_catalog_manage'), (111, 'recipe_scaling_manage'), (112, 'recipe_scaling_expression'), (113, 'recipe_scaling_physical_validation'), (114, 'material_unit_mapping'), (115, 'recipe_lifecycle'), (116, 'recipe_change_request'), (117, 'recipe_comparison'), (118, 'recipe_review_matrix'), (119, 'recipe_review_round'), (120, 'recipe_review_workflow'), (121, 'recipe_release_validation'), (122, 'recipe_release_evidence'), (123, 'recipe_release_workflow'), (124, 'recipe_review_read'), (125, 'recipe_release_read'), (126, 'recipe_products'), (127, 'recipe_reference_catalog'), (128, 'recipe_review_history'), (129, 'personal_transaction_lock'), (130, 'equipment_hierarchy'), (131, 'equipment_catalog'), (132, 'physical_assets'), (133, 'resource_catalog_authorization'), (134, 'resource_catalog_objects'), (135, 'resource_catalog_assignments'), (136, 'resource_catalog_scopes'), (137, 'resource_scope_management'), (138, 'resource_catalog_read'), (139, 'equipment_capability'), (140, 'equipment_capability_manage'), (141, 'equipment_capacity'), (142, 'equipment_capacity_manage'), (143, 'equipment_suitability'), (144, 'equipment_status_history'), (145, 'equipment_status_manage'), (146, 'equipment_workstation'), (147, 'equipment_workstation_manage'), (148, 'downtime_equipment_context'), (149, 'resource_downtime'), (150, 'execution_session_workstation'), (151, 'resource_read_projections'), (152, 'resource_workstation_downtime_projections'), (153, 'resource_property_references'), (154, 'resource_downtime_replay_guard'), (155, 'resource_status_read'), (156, 'recipe_equipment_class_reference'), (157, 'recipe_equipment_property_reference'), (158, 'recipe_equipment_release_validation'), (159, 'recipe_equipment_linked_mutations'), (160, 'recipe_equipment_reference_catalog'), (161, 'recipe_equipment_unit_guard'), (162, 'planning_orders_schedules'), (163, 'planning_order_schedule_manage'), (164, 'planning_work_requests_job_orders'), (165, 'work_release'), (166, 'job_order_resources'), (167, 'planning_read'), (168, 'planning_access'), (169, 'work_release_worklist'), (170, 'work_release_scope_audit'), (171, 'work_release_batchnumber_independent'), (172, 'recipe_execution_binding'), (173, 'recipe_execution_binding_route'), (174, 'recipe_execution_binding_release'), (175, 'control_recipe'), (176, 'control_recipe_start'), (177, 'execution_input_case'), (178, 'legacy_batch_route_closed'), (179, 'control_recipe_change'), (180, 'control_recipe_measurement'), (181, 'control_recipe_execution_options'), (182, 'control_recipe_calculation'), (183, 'control_recipe_procedure_execution'), (184, 'production_execution_offline'), (185, 'control_recipe_route_lot'), (186, 'legacy_planning_retired'), (187, 'recipe_duplication'), (188, 'recipe_occurrence_guard'), (189, 'execution_occurrence_identity'), (190, 'execution_step_snapshot'), (191, 'execution_occurrence_parameters'), (192, 'recipe_field_occurrence_binding'), (193, 'execution_occurrence_scope'), (194, 'execution_occurrence_route_attempts'), (195, 'execution_occurrence_level'), (196, 'execution_occurrence_start_selection'), (197, 'execution_occurrence_start'), (198, 'execution_occurrence_interface'), (199, 'execution_occurrence_request'), (200, 'offline_occurrence_package'), (201, 'offline_occurrence_labels'), (202, 'registration_occurrence_label'), (203, 'batch_occurrence_attempt_identity'), (204, 'batch_attempt_replay_locking'), (205, 'personal_account_fk_lock'), (206, 'occurrence_completion'), (207, 'occurrence_rework_progress'), (208, 'registration_occurrence_identity'), (209, 'paper_and_passport_identity'), (210, 'occurrence_rework_order_identity'), (211, 'historical_execution_phase_projection'), (212, 'frozen_lot_execution_route'), (213, 'lot_formation_evidence'), (214, 'lot_procedure_structure'), (215, 'lot_transition_evidence'), (216, 'lot_transition_candidate_status'), (217, 'lot_procedure_requirements'), (218, 'lot_procedure_parameters'), (219, 'lot_procedure_materials'), (220, 'lot_procedure_comparison'), (221, 'lot_participant_compatibility'), (222, 'recipe_lot_contract'), (223, 'lot_transition_batch_projection'), (224, 'lot_formation_scaling'), (225, 'lot_contract_locked_check'), (226, 'lot_transition_control_recipe_content'), (227, 'lot_contract_candidate'), (228, 'lot_contract_snapshot'), (229, 'lot_contract_application'), (230, 'lot_contract_attempt'), (231, 'atomic_lot_contract_formation'), (232, 'lot_contract_legacy_boundary'), (233, 'work_request_lot_activation'), (234, 'lot_contract_execution_conditions'), (235, 'lot_contract_formation_interface'), (236, 'lot_contract_final_execution_guard'), (237, 'lot_contract_parameter_identities'), (238, 'lot_contract_registration_parameters'), (239, 'lot_contract_count_limits'), (240, 'lot_batch_mass_evidence'), (241, 'function_source_consolidation'), (242, 'start_blockers_shift_left'), (243, 'start_block_reports'), (244, 'scaling_trial'), (245, 'spc_measurement_purpose'), (246, 'lot_contract_execution'), (247, 'lot_mass_limits'), (248, 'lot_instructions_personnel'), (249, 'recipe_material_execution'), (250, 'remove_lot_transition'), (251, 'lot_equipment_dependencies'), (252, 'lot_material_scales'), (253, 'lot_measurement_scaling'), (254, 'repeated_lot_phases'), (255, 'recipe_duplicate_lot_settings'), (256, 'readable_release_blockers'), (257, 'review_inbox_round_outcome'), (258, 'procedure_order_projection'), (259, 'planner_release_check_equipment_downtime'), (260, 'start_request_outcome'), (261, 'custom_role_channel'), (262, 'start_request_hold_lock'), (263, 'lot_genealogy'), (264, 'genealogy_candidate_closure'), (265, 'genealogy_closure_completion'), (266, 'genealogy_closure_sources'), (267, 'genealogy_source_regime'), (268, 'genealogy_writer_sources'), (269, 'genealogy_exact_writer_context'), (270, 'genealogy_frozen_rule_attempt_bounds');
+INSERT INTO schema_versie (nummer, naam) VALUES (1, 'basis'), (2, 'onderhoud'), (3, 'planning'), (4, 'wandscherm'), (5, 'grondstoffen'), (6, 'ploegoverdracht'), (7, 'meldingen'), (8, 'stilstand'), (9, 'capaciteit'), (10, 'certificaat'), (11, 'apparaattijd'), (12, 'tijdzone'), (13, 'inloggen'), (14, 'opruimen'), (15, 'decimalen'), (16, 'planningvolgorde'), (17, 'eigen_inlog'), (18, 'route_per_product'), (19, 'grenzen_per_product'), (20, 'capaciteit_per_stap'), (21, 'herbewerking'), (22, 'keuring'), (23, 'afgerond_door'), (24, 'nalevering'), (25, 'tijdelijk_wachtwoord'), (26, 'iets_melden'), (27, 'stilstand_notitie'), (28, 'pilotoverzicht'), (29, 'capaciteit_afwijking'), (30, 'capaciteit_route'), (31, 'keuringsstap'), (32, 'invoerconflict'), (33, 'ploegrooster'), (34, 'medewerker_ploeg'), (35, 'capaciteit_kg'), (36, 'authorization'), (37, 'personal_execution'), (38, 'authorization_approval'), (39, 'authorization_identity'), (40, 'credential_visibility'), (41, 'authorization_revocation'), (42, 'operator_identity_projection'), (43, 'mes_role_catalog'), (44, 'management_permissions'), (45, 'execution_permissions'), (46, 'execution_read_permissions'), (47, 'planning_permissions'), (48, 'operations_permissions'), (49, 'batch_lot_permissions'), (50, 'authentication_hardening'), (51, 'administrative_separation'), (52, 'legacy_role_guard'), (53, 'identity_reset_guard'), (54, 'controlled_bootstrap'), (55, 'controlled_recovery'), (56, 'session_version'), (57, 'recovery_readiness'), (58, 'personnel_separation'), (59, 'security_channel'), (60, 'security_identity_binding'), (61, 'security_binding_lifecycle'), (62, 'quality_confirmation'), (63, 'rework_order_required'), (64, 'rework_order_authorization'), (65, 'rework_execution_permission'), (66, 'execution_session_proof'), (67, 'execution_session_api'), (68, 'execution_transaction_identity'), (69, 'execution_measurement_identity'), (70, 'execution_conflict_identity'), (71, 'execution_paper_entry'), (72, 'execution_object_status'), (73, 'execution_legacy_batch_creation'), (74, 'execution_step_lifecycle'), (75, 'function_search_path_hardening'), (76, 'function_execute_allowlist'), (77, 'table_write_allowlist'), (78, 'table_read_allowlist'), (79, 'config_audit_write_guard'), (80, 'config_audit_actor'), (81, 'config_audit_identity'), (82, 'notification_authorization'), (83, 'configuration_authorization'), (84, 'operations_authorization'), (85, 'personnel_link'), (86, 'qualification_lifecycle'), (87, 'legacy_admin_retirement'), (88, 'inspection_permission_guards'), (89, 'correction_permission_guards'), (90, 'paper_entry_permissions'), (91, 'quality_rework_permissions'), (92, 'rework_search_path'), (93, 'security_channel_privileges'), (94, 'existing_identity_bootstrap'), (95, 'mes_demo_accounts'), (96, 'material_master'), (97, 'material_management'), (98, 'master_recipe'), (99, 'recipe_draft_edit'), (100, 'recipe_procedure'), (101, 'recipe_procedure_manage'), (102, 'recipe_parameters'), (103, 'recipe_formula'), (104, 'unit_catalog'), (105, 'recipe_scaling_rules'), (106, 'recipe_requirements'), (107, 'recipe_lot_rules'), (108, 'recipe_content_manage'), (109, 'recipe_requirements_manage'), (110, 'unit_catalog_manage'), (111, 'recipe_scaling_manage'), (112, 'recipe_scaling_expression'), (113, 'recipe_scaling_physical_validation'), (114, 'material_unit_mapping'), (115, 'recipe_lifecycle'), (116, 'recipe_change_request'), (117, 'recipe_comparison'), (118, 'recipe_review_matrix'), (119, 'recipe_review_round'), (120, 'recipe_review_workflow'), (121, 'recipe_release_validation'), (122, 'recipe_release_evidence'), (123, 'recipe_release_workflow'), (124, 'recipe_review_read'), (125, 'recipe_release_read'), (126, 'recipe_products'), (127, 'recipe_reference_catalog'), (128, 'recipe_review_history'), (129, 'personal_transaction_lock'), (130, 'equipment_hierarchy'), (131, 'equipment_catalog'), (132, 'physical_assets'), (133, 'resource_catalog_authorization'), (134, 'resource_catalog_objects'), (135, 'resource_catalog_assignments'), (136, 'resource_catalog_scopes'), (137, 'resource_scope_management'), (138, 'resource_catalog_read'), (139, 'equipment_capability'), (140, 'equipment_capability_manage'), (141, 'equipment_capacity'), (142, 'equipment_capacity_manage'), (143, 'equipment_suitability'), (144, 'equipment_status_history'), (145, 'equipment_status_manage'), (146, 'equipment_workstation'), (147, 'equipment_workstation_manage'), (148, 'downtime_equipment_context'), (149, 'resource_downtime'), (150, 'execution_session_workstation'), (151, 'resource_read_projections'), (152, 'resource_workstation_downtime_projections'), (153, 'resource_property_references'), (154, 'resource_downtime_replay_guard'), (155, 'resource_status_read'), (156, 'recipe_equipment_class_reference'), (157, 'recipe_equipment_property_reference'), (158, 'recipe_equipment_release_validation'), (159, 'recipe_equipment_linked_mutations'), (160, 'recipe_equipment_reference_catalog'), (161, 'recipe_equipment_unit_guard'), (162, 'planning_orders_schedules'), (163, 'planning_order_schedule_manage'), (164, 'planning_work_requests_job_orders'), (165, 'work_release'), (166, 'job_order_resources'), (167, 'planning_read'), (168, 'planning_access'), (169, 'work_release_worklist'), (170, 'work_release_scope_audit'), (171, 'work_release_batchnumber_independent'), (172, 'recipe_execution_binding'), (173, 'recipe_execution_binding_route'), (174, 'recipe_execution_binding_release'), (175, 'control_recipe'), (176, 'control_recipe_start'), (177, 'execution_input_case'), (178, 'legacy_batch_route_closed'), (179, 'control_recipe_change'), (180, 'control_recipe_measurement'), (181, 'control_recipe_execution_options'), (182, 'control_recipe_calculation'), (183, 'control_recipe_procedure_execution'), (184, 'production_execution_offline'), (185, 'control_recipe_route_lot'), (186, 'legacy_planning_retired'), (187, 'recipe_duplication'), (188, 'recipe_occurrence_guard'), (189, 'execution_occurrence_identity'), (190, 'execution_step_snapshot'), (191, 'execution_occurrence_parameters'), (192, 'recipe_field_occurrence_binding'), (193, 'execution_occurrence_scope'), (194, 'execution_occurrence_route_attempts'), (195, 'execution_occurrence_level'), (196, 'execution_occurrence_start_selection'), (197, 'execution_occurrence_start'), (198, 'execution_occurrence_interface'), (199, 'execution_occurrence_request'), (200, 'offline_occurrence_package'), (201, 'offline_occurrence_labels'), (202, 'registration_occurrence_label'), (203, 'batch_occurrence_attempt_identity'), (204, 'batch_attempt_replay_locking'), (205, 'personal_account_fk_lock'), (206, 'occurrence_completion'), (207, 'occurrence_rework_progress'), (208, 'registration_occurrence_identity'), (209, 'paper_and_passport_identity'), (210, 'occurrence_rework_order_identity'), (211, 'historical_execution_phase_projection'), (212, 'frozen_lot_execution_route'), (213, 'lot_formation_evidence'), (214, 'lot_procedure_structure'), (215, 'lot_transition_evidence'), (216, 'lot_transition_candidate_status'), (217, 'lot_procedure_requirements'), (218, 'lot_procedure_parameters'), (219, 'lot_procedure_materials'), (220, 'lot_procedure_comparison'), (221, 'lot_participant_compatibility'), (222, 'recipe_lot_contract'), (223, 'lot_transition_batch_projection'), (224, 'lot_formation_scaling'), (225, 'lot_contract_locked_check'), (226, 'lot_transition_control_recipe_content'), (227, 'lot_contract_candidate'), (228, 'lot_contract_snapshot'), (229, 'lot_contract_application'), (230, 'lot_contract_attempt'), (231, 'atomic_lot_contract_formation'), (232, 'lot_contract_legacy_boundary'), (233, 'work_request_lot_activation'), (234, 'lot_contract_execution_conditions'), (235, 'lot_contract_formation_interface'), (236, 'lot_contract_final_execution_guard'), (237, 'lot_contract_parameter_identities'), (238, 'lot_contract_registration_parameters'), (239, 'lot_contract_count_limits'), (240, 'lot_batch_mass_evidence'), (241, 'function_source_consolidation'), (242, 'start_blockers_shift_left'), (243, 'start_block_reports'), (244, 'scaling_trial'), (245, 'spc_measurement_purpose'), (246, 'lot_contract_execution'), (247, 'lot_mass_limits'), (248, 'lot_instructions_personnel'), (249, 'recipe_material_execution'), (250, 'remove_lot_transition'), (251, 'lot_equipment_dependencies'), (252, 'lot_material_scales'), (253, 'lot_measurement_scaling'), (254, 'repeated_lot_phases'), (255, 'recipe_duplicate_lot_settings'), (256, 'readable_release_blockers'), (257, 'review_inbox_round_outcome'), (258, 'procedure_order_projection'), (259, 'planner_release_check_equipment_downtime'), (260, 'start_request_outcome'), (261, 'custom_role_channel'), (262, 'start_request_hold_lock'), (263, 'lot_genealogy'), (264, 'genealogy_candidate_closure'), (265, 'genealogy_closure_completion'), (266, 'genealogy_closure_sources'), (267, 'genealogy_source_regime'), (268, 'genealogy_writer_sources'), (269, 'genealogy_exact_writer_context'), (270, 'genealogy_frozen_rule_attempt_bounds'), (271, 'genealogy_attempt_receipt_bounds');
 
 -- ---------------------------------------------------------------------
 -- Elke functie werkt in schema fabriek, ongeacht de instelling van wie hem aanroept.
@@ -37549,5 +37549,182 @@ BEGIN
 END $$;
 
 REVOKE ALL ON FUNCTION genealogy_candidate_scope(uuid,jsonb,uuid),genealogy_history(uuid,uuid[],boolean,text) FROM PUBLIC;
+
+-- H3a-B9 (G-H3a-B8 F02): complete CREATE OR REPLACE definition of genealogy_history (D145); 0264-0270 stay
+-- unchanged, genealogy_candidate_scope keeps its 0270 and lot_genealogy_read its 0269 definition. The 0210 source
+-- history is proven from what the server had received at the order and at the start (receipt times, fail-closed
+-- when missing). No new rights.
+SET search_path=fabriek,public;
+
+CREATE OR REPLACE FUNCTION genealogy_history(target uuid,members uuid[],modern boolean,state text) RETURNS jsonb
+LANGUAGE plpgsql STABLE SET search_path=pg_catalog,fabriek,pg_temp SET jit=off AS $$
+DECLARE registrations jsonb; orders jsonb; decisions jsonb; history_state text:=state; decision_state text:=state; bad_time boolean;
+BEGIN
+ IF state='recorded' THEN
+  SELECT coalesce(jsonb_agg(jsonb_build_object('decision_id',d.id,'batch_id',d.batch_id,'decision',d.besluit,
+    'reason',d.reden,'decided_by',jsonb_build_object('id',d.besloten_door,'identifier',g.gebruikersnaam,
+      'label_kind',CASE WHEN g.gebruikersnaam IS NULL THEN 'unknown' ELSE 'current_identifier' END),'decided_at',d.besloten_op)
+    ORDER BY d.besloten_op,d.id),'[]'),bool_or(NOT isfinite(d.besloten_op))
+   INTO decisions,bad_time FROM batch_besluit d LEFT JOIN gebruiker g ON g.id=d.besloten_door WHERE d.batch_id=ANY(members);
+  IF bad_time THEN decision_state:='inconsistent'; END IF;
+
+  IF EXISTS (
+    SELECT FROM stapregistratie r LEFT JOIN keuring k ON k.stapregistratie_id=r.id
+    LEFT JOIN herbewerking h ON h.id=k.herbewerking_id
+    LEFT JOIN lot_contract_attempt t ON t.registration_id=r.id
+    LEFT JOIN lot_contract_application a ON a.id=t.application_id
+    LEFT JOIN recipe_step_binding sb ON sb.id=a.recipe_binding_id
+    LEFT JOIN lot_contract_snapshot s ON s.lot_id=r.lot_id
+    WHERE (r.batch_id=ANY(members) OR r.lot_id=target) AND (
+      (r.batch_id IS NULL)=(r.lot_id IS NULL)
+      OR (k.status='herbewerken')<>(k.herbewerking_id IS NOT NULL)
+      OR (k.status='open')<>(k.besloten_op IS NULL)
+      OR (k.status IN ('herbewerken','afgekeurd') AND nullif(btrim(k.reden),'') IS NULL)
+      OR (k.herbewerking_id IS NOT NULL AND (h.batch_id,h.lot_id) IS DISTINCT FROM (r.batch_id,r.lot_id))
+      OR (r.lot_id IS NOT NULL AND modern AND a.id IS NULL)
+      OR (t.registration_id IS NOT NULL AND (NOT modern OR r.batch_id IS NOT NULL
+          OR (a.lot_id,t.attempt_no,a.application->>'step_id') IS DISTINCT FROM (r.lot_id,r.poging,r.processtap_id::text)
+          OR (sb.processtap_id,sb.procedural_element_id,sb.execution_level) IS DISTINCT FROM (r.processtap_id,a.recipe_occurrence_id,'lot')
+          OR (r.procedural_element_id IS NOT NULL AND r.procedural_element_id IS DISTINCT FROM a.recipe_occurrence_id)
+          OR a.application->>'occurrence_id' IS DISTINCT FROM a.recipe_occurrence_id::text
+          OR a.application->>'source_step_id' IS DISTINCT FROM a.recipe_binding_id::text
+          -- G-H3a-B2 N06: writer invariants of lot_contract_attempt_insert_guard.
+          OR s.lot_id IS NULL OR r.gestart_op<s.measurement_cutoff
+          OR (t.registration_id=s.formation_registration_id) IS DISTINCT FROM (a.recipe_binding_id=s.formation_binding_id AND t.attempt_no=1)
+          OR (SELECT count(*)<>max(x.attempt_no) OR min(x.attempt_no)<>1 FROM lot_contract_attempt x WHERE x.application_id=a.id)
+          -- G-H3a-B3 F09: the guard refuses a next attempt while an earlier one is open; registrations do
+          -- not reopen, so an open earlier attempt beside a later one contradicts the writer.
+          OR EXISTS (SELECT FROM lot_contract_attempt x JOIN stapregistratie xr ON xr.id=x.registration_id
+             WHERE x.application_id=a.id AND x.attempt_no<t.attempt_no AND xr.status='open')
+          -- v0.3: a lot attempt is registered in the product context of the frozen contract.
+          OR r.product_id::text IS DISTINCT FROM s.evidence#>>'{candidate,source_evidence,product_id}'))
+      OR (SELECT count(*) FROM lot_contract_attempt other WHERE other.registration_id=r.id)>1
+    )
+  ) OR EXISTS (
+    SELECT FROM herbewerking h LEFT JOIN stapregistratie f ON f.id=h.stapregistratie_id
+    LEFT JOIN rework_order_application x ON x.order_id=h.id
+    LEFT JOIN stapregistratie src ON src.id=x.source_registration_id
+    LEFT JOIN control_recipe_step st ON st.id=x.requested_snapshot_id
+    LEFT JOIN control_recipe_revision v ON v.id=st.revision_id LEFT JOIN control_recipe c ON c.id=v.control_recipe_id
+    WHERE (h.batch_id=ANY(members) OR h.lot_id=target) AND (
+      (h.batch_id IS NULL)=(h.lot_id IS NULL)
+      OR (h.status='gestart')<>(h.stapregistratie_id IS NOT NULL)
+      OR (h.status='ingetrokken')<>(h.ingetrokken_reden IS NOT NULL)
+      OR (h.status='gestart' AND (f.batch_id,f.lot_id,f.processtap_id,f.herbewerking_start)
+        IS DISTINCT FROM (h.batch_id,h.lot_id,h.processtap_id,true))
+      OR (SELECT count(*) FROM herbewerking other WHERE other.stapregistratie_id=h.stapregistratie_id)>1
+      OR (SELECT count(*) FROM keuring k WHERE k.herbewerking_id=h.id)>1
+      OR (SELECT count(*) FROM rework_order_application other WHERE other.order_id=h.id)>1
+      OR EXISTS (SELECT FROM keuring k JOIN stapregistratie r ON r.id=k.stapregistratie_id
+          WHERE k.herbewerking_id=h.id AND (r.batch_id,r.lot_id) IS DISTINCT FROM (h.batch_id,h.lot_id))
+      OR (x.order_id IS NOT NULL AND (h.batch_id IS NULL OR src.status IS DISTINCT FROM 'afgerond'
+        OR st.execution_level IS DISTINCT FROM 'batch'
+        -- G-H3a-B3 F10: 0210 keys the source on the logical occurrence of the requested snapshot, not on
+        -- the physical step or the snapshot id: after a valid MOC revision the requested snapshot belongs to
+        -- the newer revision while the source registration keeps its historical execution link.
+        OR NOT EXISTS (SELECT FROM control_recipe_registration_attempt ra WHERE ra.registration_id=src.id
+           AND ra.procedural_element_id=st.procedural_element_id AND ra.batch_id=h.batch_id
+           AND (ra.processtap_id,ra.poging)=(src.processtap_id,src.poging))
+        -- The source was completed when the order was created.
+        OR src.afgerond_op IS NULL OR NOT isfinite(src.afgerond_op) OR src.afgerond_op>h.aangemaakt_op
+        -- G-H3a-B8 F02: what the writer could see is what the server had received. The source's completion was
+        -- received by the order; the follow-up start was received (not only started on the PC) after the order.
+        -- Missing or non-finite receipt times on the 0210 path fail closed.
+        OR isfinite(src.afgerond_ontvangen_op) IS NOT TRUE OR src.afgerond_ontvangen_op>h.aangemaakt_op
+        OR (h.status='gestart' AND (isfinite(f.gestart_ontvangen_op) IS NOT TRUE OR f.gestart_ontvangen_op<h.aangemaakt_op))
+        -- G-H3a-B6 F02: both boundaries are finite and causal (order, then start); the requested snapshot's own
+        -- position in its revision's route is proven on its own, not only when a rework start exists.
+        OR isfinite(h.aangemaakt_op) IS NOT TRUE
+        OR (h.status='gestart' AND (isfinite(f.gestart_op) IS NOT TRUE OR f.gestart_op<h.aangemaakt_op))
+        OR NOT EXISTS (SELECT FROM control_recipe_occurrence_route(st.revision_id) own
+           WHERE own.control_recipe_step_id=st.id AND own.occurrence_id=st.procedural_element_id)
+        -- G-H3a-B4 N04: the 0210 writer required progress.state='done' for this source at order time; that is
+        -- re-proven from history, never from current progress. 0203: the attempts of this occurrence known
+        -- then (other than the follow-up) are unique and contiguous 1..n with the source as n.
+        -- G-H3a-B7 F02: the 0210 writer required done at the order AND again at the start, so the attempt
+        -- history is proven at each boundary on its own: an attempt that only appears between order and start
+        -- cannot fill a gap that existed at the order.
+        -- G-H3a-B8 F02: an attempt is part of the history at a boundary only once the server had received its start
+        -- (gestart_ontvangen_op), not from the PC time; the start boundary is the server's receipt of the follow-up.
+        -- An attempt of this occurrence without a finite receipt time leaves the history unprovable.
+        OR EXISTS (SELECT FROM control_recipe_registration_attempt ra JOIN stapregistratie rr ON rr.id=ra.registration_id
+           WHERE ra.batch_id=h.batch_id AND ra.procedural_element_id=st.procedural_element_id AND rr.id IS DISTINCT FROM f.id
+             AND isfinite(rr.gestart_ontvangen_op) IS NOT TRUE)
+        OR EXISTS (SELECT FROM (VALUES (h.aangemaakt_op),(CASE WHEN h.status='gestart' THEN f.gestart_ontvangen_op ELSE h.aangemaakt_op END)) bound(at)
+           WHERE (SELECT count(*)<>src.poging OR count(DISTINCT ra.poging)<>src.poging OR min(ra.poging)<>1 OR max(ra.poging)<>src.poging
+             FROM control_recipe_registration_attempt ra JOIN stapregistratie rr ON rr.id=ra.registration_id
+             WHERE ra.batch_id=h.batch_id AND ra.procedural_element_id=st.procedural_element_id
+               AND (rr.gestart_ontvangen_op<=bound.at OR rr.id=src.id) AND rr.id IS DISTINCT FROM f.id) IS NOT FALSE)
+        -- Quality: an inspection of the source that existed at order time was released by then; G-H3a-B5 R04:
+        -- the start trigger re-checks done, so the same holds at the follow-up's start.
+        OR EXISTS (SELECT FROM keuring k WHERE k.stapregistratie_id=src.id AND k.aangemaakt_op<=h.aangemaakt_op
+           AND (k.status<>'vrijgegeven' OR k.besloten_op IS NULL OR k.besloten_op>h.aangemaakt_op))
+        OR (h.status='gestart' AND EXISTS (SELECT FROM keuring k WHERE k.stapregistratie_id=src.id AND k.aangemaakt_op<=f.gestart_op
+           AND (k.status<>'vrijgegeven' OR k.besloten_op IS NULL OR k.besloten_op>f.gestart_op)))
+        -- Rework invalidation (control_recipe_occurrence_progress): no rework start at or before this occurrence
+        -- in the route of the requested snapshot's revision, started before the order and not before the
+        -- source; unknown position or timestamps fail closed.
+        OR EXISTS (SELECT FROM stapregistratie rw LEFT JOIN control_recipe_registration_attempt ra ON ra.registration_id=rw.id
+           LEFT JOIN control_recipe_occurrence_route(st.revision_id) rr ON rr.occurrence_id=ra.procedural_element_id
+           WHERE rw.batch_id=h.batch_id AND rw.herbewerking_start AND rw.id<>src.id AND rw.id IS DISTINCT FROM f.id
+             AND rw.gestart_op<=CASE WHEN h.status='gestart' THEN greatest(h.aangemaakt_op,f.gestart_op) ELSE h.aangemaakt_op END
+             -- unknown own or other route position fails closed (R04)
+             AND (rr.plek IS NULL OR rr.plek<=coalesce((SELECT own.plek FROM control_recipe_occurrence_route(st.revision_id) own
+               WHERE own.occurrence_id=st.procedural_element_id),2147483647))
+             AND coalesce(coalesce(rw.gestart_ontvangen_op,rw.gestart_op)>=coalesce(src.gestart_ontvangen_op,src.gestart_op),true))
+        OR EXISTS (SELECT FROM control_recipe_registration_attempt unknown JOIN stapregistratie ur ON ur.id=unknown.registration_id
+           WHERE unknown.batch_id=h.batch_id AND unknown.processtap_id=src.processtap_id AND unknown.procedural_element_id IS NULL
+             AND ur.gestart_op<=CASE WHEN h.status='gestart' THEN greatest(h.aangemaakt_op,f.gestart_op) ELSE h.aangemaakt_op END
+             AND ur.id IS DISTINCT FROM f.id)
+        OR (h.status='gestart' AND NOT EXISTS (SELECT FROM control_recipe_registration_attempt ra
+           WHERE ra.registration_id=f.id AND ra.procedural_element_id=st.procedural_element_id AND ra.batch_id=h.batch_id
+             AND (ra.processtap_id,ra.poging)=(f.processtap_id,f.poging)))
+        OR (src.batch_id,c.batch_id,st.processtap_id,src.processtap_id)
+        IS DISTINCT FROM (h.batch_id,h.batch_id,h.processtap_id,h.processtap_id)
+        -- 0210 start trigger: the follow-up is the next attempt on exactly the requested snapshot.
+        OR (h.status='gestart' AND (f.id=src.id OR f.control_recipe_step_id IS DISTINCT FROM st.id
+          OR f.poging IS DISTINCT FROM src.poging+1))))
+    )
+  ) THEN history_state:='inconsistent'; END IF;
+ END IF;
+ IF history_state='recorded' THEN
+  SELECT coalesce(jsonb_agg(jsonb_build_object('registration_id',r.id,'subject_id',coalesce(r.batch_id,r.lot_id),
+    'subject_kind',CASE WHEN r.batch_id IS NULL THEN 'lot' ELSE 'batch' END,
+    'product_id',r.product_id,'step_id',r.processtap_id,'attempt_no',r.poging,
+    'application',jsonb_build_object('status',CASE WHEN a.id IS NOT NULL THEN 'recorded' WHEN r.batch_id IS NULL THEN 'unknown' ELSE 'not_applicable' END,
+      'value',CASE WHEN a.id IS NOT NULL THEN jsonb_build_object('application_id',a.id,'binding_id',a.recipe_binding_id,'occurrence_id',a.recipe_occurrence_id) END),
+    'status',r.status,'started_at',r.gestart_op,
+    'completed_at',jsonb_build_object('status',CASE WHEN r.afgerond_op IS NOT NULL THEN 'recorded' WHEN r.status='open' THEN 'not_applicable' ELSE 'unknown' END,'value',r.afgerond_op),
+    'inspection',jsonb_build_object('status',CASE WHEN k.id IS NULL THEN 'not_applicable' ELSE 'recorded' END,'data',CASE WHEN k.id IS NOT NULL THEN
+      jsonb_build_object('inspection_id',k.id,'registration_id',r.id,'status',k.status,'created_at',k.aangemaakt_op,
+      'decided_by',jsonb_build_object('id',k.besloten_door,'identifier',gk.gebruikersnaam,'label_kind',CASE WHEN gk.gebruikersnaam IS NULL THEN 'unknown' ELSE 'current_identifier' END),
+      'decided_at',jsonb_build_object('status',CASE WHEN k.besloten_op IS NOT NULL THEN 'recorded' ELSE 'not_applicable' END,'value',k.besloten_op),
+      'reason',jsonb_build_object('status',CASE WHEN k.reden IS NOT NULL THEN 'recorded' ELSE 'not_applicable' END,'value',k.reden),
+      'rework_id',k.herbewerking_id) END))
+    ORDER BY coalesce(r.batch_id,r.lot_id),r.gestart_op,r.id),'[]') INTO registrations
+    FROM stapregistratie r LEFT JOIN keuring k ON k.stapregistratie_id=r.id LEFT JOIN gebruiker gk ON gk.id=k.besloten_door
+    LEFT JOIN lot_contract_attempt t ON t.registration_id=r.id LEFT JOIN lot_contract_application a ON a.id=t.application_id
+    WHERE r.batch_id=ANY(members) OR r.lot_id=target;
+  SELECT coalesce(jsonb_agg(jsonb_build_object('rework_id',h.id,'subject_id',coalesce(h.batch_id,h.lot_id),
+    'subject_kind',CASE WHEN h.batch_id IS NULL THEN 'lot' ELSE 'batch' END,
+    'target_step_id',h.processtap_id,'status',h.status,'reason',h.reden,
+    'created_by',jsonb_build_object('id',h.aangemaakt_door,'identifier',gc.gebruikersnaam,'label_kind',CASE WHEN gc.gebruikersnaam IS NULL THEN 'unknown' ELSE 'current_identifier' END),
+    'created_at',h.aangemaakt_op,
+    'withdrawn_by',jsonb_build_object('id',h.ingetrokken_door,'identifier',gw.gebruikersnaam,'label_kind',CASE WHEN gw.gebruikersnaam IS NULL THEN 'unknown' ELSE 'current_identifier' END),
+    'withdrawn_at',jsonb_build_object('status',CASE WHEN h.ingetrokken_op IS NOT NULL THEN 'recorded' WHEN h.status='ingetrokken' THEN 'unknown' ELSE 'not_applicable' END,'value',h.ingetrokken_op),
+    'withdrawal_reason',jsonb_build_object('status',CASE WHEN h.ingetrokken_reden IS NOT NULL THEN 'recorded' ELSE 'not_applicable' END,'value',h.ingetrokken_reden),
+    'origin_inspection',jsonb_build_object('status',CASE WHEN k.id IS NOT NULL THEN 'recorded' ELSE 'unknown' END,'value',CASE WHEN k.id IS NOT NULL THEN jsonb_build_object('inspection_id',k.id) END),
+    'followup_registration',jsonb_build_object('status',CASE WHEN r.id IS NOT NULL THEN 'recorded' ELSE 'not_applicable' END,'value',CASE WHEN r.id IS NOT NULL THEN jsonb_build_object(
+      'registration_id',r.id,'attempt_no',r.poging) END)) ORDER BY h.aangemaakt_op,h.id),'[]') INTO orders
+    FROM herbewerking h LEFT JOIN keuring k ON k.herbewerking_id=h.id
+    LEFT JOIN stapregistratie r ON r.id=h.stapregistratie_id
+    LEFT JOIN gebruiker gc ON gc.id=h.aangemaakt_door LEFT JOIN gebruiker gw ON gw.id=h.ingetrokken_door
+    WHERE h.batch_id=ANY(members) OR h.lot_id=target;
+ END IF;
+ RETURN jsonb_build_object('registrations',genealogy_section(history_state,registrations),
+   'rework_orders',genealogy_section(history_state,orders),'batch_decisions',genealogy_section(decision_state,decisions));
+END $$;
+
+REVOKE ALL ON FUNCTION genealogy_history(uuid,uuid[],boolean,text) FROM PUBLIC;
 
 COMMIT;

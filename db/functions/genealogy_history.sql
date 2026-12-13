@@ -72,6 +72,11 @@ BEGIN
            AND (ra.processtap_id,ra.poging)=(src.processtap_id,src.poging))
         -- The source was completed when the order was created.
         OR src.afgerond_op IS NULL OR NOT isfinite(src.afgerond_op) OR src.afgerond_op>h.aangemaakt_op
+        -- G-H3a-B8 F02: what the writer could see is what the server had received. The source's completion was
+        -- received by the order; the follow-up start was received (not only started on the PC) after the order.
+        -- Missing or non-finite receipt times on the 0210 path fail closed.
+        OR isfinite(src.afgerond_ontvangen_op) IS NOT TRUE OR src.afgerond_ontvangen_op>h.aangemaakt_op
+        OR (h.status='gestart' AND (isfinite(f.gestart_ontvangen_op) IS NOT TRUE OR f.gestart_ontvangen_op<h.aangemaakt_op))
         -- G-H3a-B6 F02: both boundaries are finite and causal (order, then start); the requested snapshot's own
         -- position in its revision's route is proven on its own, not only when a rework start exists.
         OR isfinite(h.aangemaakt_op) IS NOT TRUE
@@ -84,11 +89,17 @@ BEGIN
         -- G-H3a-B7 F02: the 0210 writer required done at the order AND again at the start, so the attempt
         -- history is proven at each boundary on its own: an attempt that only appears between order and start
         -- cannot fill a gap that existed at the order.
-        OR EXISTS (SELECT FROM (VALUES (h.aangemaakt_op),(CASE WHEN h.status='gestart' THEN f.gestart_op ELSE h.aangemaakt_op END)) bound(at)
+        -- G-H3a-B8 F02: an attempt is part of the history at a boundary only once the server had received its start
+        -- (gestart_ontvangen_op), not from the PC time; the start boundary is the server's receipt of the follow-up.
+        -- An attempt of this occurrence without a finite receipt time leaves the history unprovable.
+        OR EXISTS (SELECT FROM control_recipe_registration_attempt ra JOIN stapregistratie rr ON rr.id=ra.registration_id
+           WHERE ra.batch_id=h.batch_id AND ra.procedural_element_id=st.procedural_element_id AND rr.id IS DISTINCT FROM f.id
+             AND isfinite(rr.gestart_ontvangen_op) IS NOT TRUE)
+        OR EXISTS (SELECT FROM (VALUES (h.aangemaakt_op),(CASE WHEN h.status='gestart' THEN f.gestart_ontvangen_op ELSE h.aangemaakt_op END)) bound(at)
            WHERE (SELECT count(*)<>src.poging OR count(DISTINCT ra.poging)<>src.poging OR min(ra.poging)<>1 OR max(ra.poging)<>src.poging
              FROM control_recipe_registration_attempt ra JOIN stapregistratie rr ON rr.id=ra.registration_id
              WHERE ra.batch_id=h.batch_id AND ra.procedural_element_id=st.procedural_element_id
-               AND (rr.gestart_op<=bound.at OR rr.id=src.id) AND rr.id IS DISTINCT FROM f.id) IS NOT FALSE)
+               AND (rr.gestart_ontvangen_op<=bound.at OR rr.id=src.id) AND rr.id IS DISTINCT FROM f.id) IS NOT FALSE)
         -- Quality: an inspection of the source that existed at order time was released by then; G-H3a-B5 R04:
         -- the start trigger re-checks done, so the same holds at the follow-up's start.
         OR EXISTS (SELECT FROM keuring k WHERE k.stapregistratie_id=src.id AND k.aangemaakt_op<=h.aangemaakt_op
@@ -158,3 +169,5 @@ BEGIN
  RETURN jsonb_build_object('registrations',genealogy_section(history_state,registrations),
    'rework_orders',genealogy_section(history_state,orders),'batch_decisions',genealogy_section(decision_state,decisions));
 END $$;
+
+REVOKE ALL ON FUNCTION genealogy_history(uuid,uuid[],boolean,text) FROM PUBLIC;

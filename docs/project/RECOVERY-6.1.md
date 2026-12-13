@@ -507,6 +507,16 @@ Geen CI uitgevoerd. Windows en fysieke afdruk NOT RUN. 0/230 IE formeel gevalide
 
 Bestaand geval "missing application" geeft nu 404 in plaats van 200 inconsistent (strenger door N03). Open: oorspronkelijke D139/D141-schrijver voor b2, exact 1/4, 0021-upgrade, sessie-/werkplek-/rolraces, acht viewports, PostgreSQL 18, Windows en fysieke afdruk.
 
+### H3a-B9 bouwstand 0271
+
+13 december 2026 · #160 · herstel na [G-H3a-B8](https://github.com/Gertjun/Manufacturing-Execution-System/pull/35#issuecomment-7675909298) (NO-GO: alleen F02, P1). Migratie [0271](../../db/migraties/0271_genealogy_attempt_receipt_bounds.sql) met de volledige definitie van `genealogy_history`; `genealogy_candidate_scope` houdt 0270, `lot_genealogy_read` 0269; 0264–0270 ongewijzigd. Geen nieuwe rechten. Concept, geen acceptatie; G-H3a-B9 vereist.
+
+| Bevinding | Correctie | Onderscheidend bewijs |
+|---|---|---|
+| F02 (P1) | Op het 0210-pad telt wat de server had ontvangen, niet de pc-tijd. Een eerdere poging hoort pas bij de historie op een grens als `gestart_ontvangen_op` ≤ die grens; de startgrens is de ontvangst van de vervolgstart. De afronding van de bron moet vóór de opdracht ontvangen zijn; de vervolgstart wordt na de opdracht ontvangen. Een poging van de occurrence zonder eindige ontvangsttijd, of een bron/vervolg zonder eindige ontvangsttijd, maakt de historie onbewijsbaar (fail-closed). | `test_regels.py`, vier nieuwe gevallen: pc-start vóór de opdracht maar ontvangst tussen opdracht en start; eerdere poging zonder ontvangsttijd; bronafronding pas na de opdracht ontvangen; vervolgstart ontvangen vóór de opdracht. 0271: alle 4 `inconsistent`; met de 0270-lezers alle 4 `recorded` (onderscheidend). De twee B8-gevallen en alle eerdere gevallen blijven gelijk. Alle 134 echte lots blijven positief. |
+
+**Lokale uitslagen (eigen runs, geen CI).** PostgreSQL 16 en 18.7: regels 3216/3216; `dataset.py` 0 fouten (32 controles) op dataset 0271; `genealogy_dataset.mjs` PASS; `historical.sh` 64 PASS; `upgrade0021.sh` 3 PASS; API 149/149; `genealogy.mjs` PASS. Alleen PostgreSQL 16: `guard0250.sh` 13 PASS, productie-schermtest, beheertools en laptoppakket groen, schemavoorcontrole 0271, generator en functiebronnen byte-identiek, nieuwe namen tegen b1bc1c6 en c82a91c schoon, roadmaptest groen. `projection_check.mjs` PASS op de PostgreSQL 18-projectie. Dataset: `maak.sh 90`, schemaversie 271, 1245 s, sha256 c9df23b17c82446a….
+
 ### H3a-B8 bouwstand 0270
 
 13 december 2026 · #160 · herstel na [G-H3a-B7](https://github.com/Gertjun/Manufacturing-Execution-System/pull/35#issuecomment-7672486208) (NO-GO: F01 P0, F02 P1, F03 P1 proef). Migratie [0270](../../db/migraties/0270_genealogy_frozen_rule_attempt_bounds.sql) met volledige definities van `genealogy_candidate_scope` en `genealogy_history`; `lot_genealogy_read` houdt zijn 0269-definitie; 0264–0269 ongewijzigd. Geen nieuwe rechten. Concept, geen acceptatie; G-H3a-B8 vereist.

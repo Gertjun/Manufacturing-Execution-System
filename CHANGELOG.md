@@ -7,6 +7,8 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- Herstel H3a-B9 (#160, 82/98/101, migratie 0271): bij herwerk telt de lotgenealogie alleen eerdere pogingen die de server op het moment van de opdracht en van de start al had ontvangen, niet de tijd op de pc. Ontbreekt een ontvangsttijd, dan geldt de herwerkgeschiedenis als niet eenduidig. Geen nieuwe rechten.
+
 - Herstel H3a-B8 (#160, 82/98/101, migratie 0270): de lotgenealogie vergelijkt iedere vastgelegde receptregel exact met de regel zoals die bij het vormen is vastgelegd, ook als een leeg veld ontbreekt. De eerdere pogingen vóór herwerk worden zowel op het moment van de opdracht als bij de start gecontroleerd. De browserproef meet een geweigerde afdruk nu in het weigerende scherm zelf. Geen nieuwe rechten.
 
 - Herstel H3a-B7 (#160, 82/98/101, migratie 0269): de lotgenealogie vergelijkt de bevroren schaalregels veld voor veld met het recept, controleert de eenheid van een gemeten lotgrens, de exacte uitgevoerde receptstap en de volledige veldcontext van iedere meetbron, en is bij ontbrekende waarden streng. Herwerk wordt pas na de opdracht gestart en de bronstap moet een eigen plek in de route hebben. Nieuwe proeven voor lotnorm 1/4 en de upgrade vanaf versie 0020. Geen nieuwe rechten.

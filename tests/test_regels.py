@@ -7882,12 +7882,16 @@ def main(group="full"):
                         e AS (INSERT INTO control_recipe_execution_step(execution_link_id,control_recipe_step_id) SELECT l.id,%s FROM l RETURNING 1)
                         UPDATE herbewerking SET status='gestart',stapregistratie_id=(SELECT id FROM f) WHERE id=%s"""
                     # A completed copy of the source, with the source's own execution link and step, as its earlier attempt (poging-1):
-                    # just before the source, or only after the order.
+                    # just before the source, or only after the order; G-H3a-B8: or started on the PC before the source but
+                    # received by the server only after the order ('late receipt'), or without a receipt time ('no receipt').
                     earlier_attempt_sql="""WITH n AS (INSERT INTO stapregistratie SELECT (jsonb_populate_record(NULL::stapregistratie,to_jsonb(r)||jsonb_build_object(
                           'id',gen_random_uuid(),'poging',r.poging-1,'status','afgerond',
-                          'gestart_op',t.at,'gestart_ontvangen_op',t.at,'afgerond_op',t.at,'afgerond_ontvangen_op',t.at))).*
+                          'gestart_op',t.at,'gestart_ontvangen_op',t.received,'afgerond_op',t.at,'afgerond_ontvangen_op',coalesce(t.received,t.at)))).*
                           FROM herbewerking h, stapregistratie r,
-                            LATERAL (SELECT CASE %s WHEN 'source' THEN r.gestart_op-interval '1 second' ELSE h.aangemaakt_op+interval '1 second' END AS at) t
+                            LATERAL (SELECT m.at,CASE m.mode WHEN 'late receipt' THEN h.aangemaakt_op+interval '1 second'
+                                                             WHEN 'no receipt' THEN NULL ELSE m.at END AS received
+                              FROM (SELECT %s::text AS mode) x, LATERAL (SELECT x.mode,CASE WHEN x.mode='order' THEN h.aangemaakt_op+interval '1 second'
+                                ELSE r.gestart_op-interval '1 second' END AS at) m) t
                           WHERE h.id=%s AND r.id=%s RETURNING id),
                         l AS (INSERT INTO control_recipe_execution_link(stapregistratie_id,revision_id)
                           SELECT n.id,sl.revision_id FROM n CROSS JOIN control_recipe_execution_link sl WHERE sl.stapregistratie_id=%s RETURNING id)
@@ -7941,6 +7945,23 @@ def main(group="full"):
                          (earlier_attempt_sql,("order",rework264,src264,src264,src264)),
                          (followup_sql,(1,src_step,occ264,src264,src_step,src_step,rework264)),
                          ("""UPDATE stapregistratie SET gestart_op=h.aangemaakt_op+interval '3 seconds',gestart_ontvangen_op=h.aangemaakt_op+interval '3 seconds'
+                             FROM herbewerking h WHERE h.id=%s AND stapregistratie.id=h.stapregistratie_id""",(rework264,))],"inconsistent"),
+                        # G-H3a-B8 F02: what the server had received decides, not the PC time; missing receipt fails closed.
+                        ("earlier attempt started on the PC before the order but received only between order and start","rework_orders",[order_now,(rework_sql,(rework264,src_step,reg264)),
+                         ("UPDATE stapregistratie SET poging=poging+1 WHERE id=%s",(src264,)),
+                         (earlier_attempt_sql,("late receipt",rework264,src264,src264,src264)),
+                         (followup_sql,(1,src_step,occ264,src264,src_step,src_step,rework264)),
+                         ("""UPDATE stapregistratie SET gestart_op=h.aangemaakt_op+interval '3 seconds',gestart_ontvangen_op=h.aangemaakt_op+interval '3 seconds'
+                             FROM herbewerking h WHERE h.id=%s AND stapregistratie.id=h.stapregistratie_id""",(rework264,))],"inconsistent"),
+                        ("earlier attempt without a receipt time","rework_orders",[order_now,(rework_sql,(rework264,src_step,reg264)),
+                         ("UPDATE stapregistratie SET poging=poging+1 WHERE id=%s",(src264,)),
+                         (earlier_attempt_sql,("no receipt",rework264,src264,src264,src264)),
+                         (followup_sql,(1,src_step,occ264,src264,src_step,src_step,rework264))],"inconsistent"),
+                        ("source completion received only after the order","rework_orders",[order_now,(rework_sql,(rework264,src_step,reg264)),
+                         ("UPDATE stapregistratie SET afgerond_ontvangen_op=h.aangemaakt_op+interval '1 second' FROM herbewerking h WHERE h.id=%s AND stapregistratie.id=%s",(rework264,src264))],"inconsistent"),
+                        ("follow-up start received before the order","rework_orders",[order_now,(rework_sql,(rework264,src_step,reg264)),
+                         (followup_sql,(1,src_step,occ264,src264,src_step,src_step,rework264)),
+                         ("""UPDATE stapregistratie SET gestart_ontvangen_op=h.aangemaakt_op-interval '1 second'
                              FROM herbewerking h WHERE h.id=%s AND stapregistratie.id=h.stapregistratie_id""",(rework264,))],"inconsistent"),
                         # G-H3a-B6 F02: the 0210 source needs its own route position, without any further rework,
                         # and the follow-up starts only after the order (finite, causal order).
