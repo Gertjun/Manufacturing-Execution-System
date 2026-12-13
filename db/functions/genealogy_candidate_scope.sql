@@ -1,19 +1,26 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- G-H3a-B2 N01-N03: the candidate graph follows, for EVERY reachable object, the same actual and claimed
--- endpoints: round of a release, stored occurrence and execution link of a registration, occurrence of
--- a binding/step, JSON claims of every reached lot (snapshot candidate and composition), the actual lot
--- of a batch, and attempts as typed objects (a dangling application stays a node). A required claim that
--- is absent becomes the nil UUID, which never resolves: denied. Optional absent relations stay absent.
--- The recursive estimate is far too large and would trigger JIT compilation (seconds, not milliseconds):
--- jit=off for these readers only; the result is identical.
+-- G-H3a-B3 F01-F05: the candidate graph follows, for EVERY reachable object, the same actual and claimed
+-- endpoints as before (round, occurrence, execution link, JSON claims, batch -> lot, attempts) and adds:
+--  * F01 the required claims of every reached lot by regime: a lot with a snapshot (modern) must carry the
+--    release, revision and version in every composition entry and a non-empty job set of the same size;
+--    a key that is present but not a string never vanishes. Absent legacy keys stay absent.
+--  * F02 an application points to the snapshot of its lot (0229 FK): a typed snapshot node.
+--  * F03 the frozen measurement sources of formation_limits and scale_evidence (batch, registration, value)
+--    with the cardinality of their basis; fixed, count and deferred limits legitimately carry none.
+--  * F04 a required claim that is absent becomes the explicit kind 'missing', which never resolves,
+--    independent of any row. The nil UUID never denotes an object: a nil key is 'missing' as well.
+--  * F05 a dispatched, running or completed job must have its batch; a planned or cancelled job need not.
+-- jit=off (planner setting only, no rights): the recursive estimate would otherwise trigger JIT compilation.
 CREATE OR REPLACE FUNCTION genealogy_candidate_scope(actor uuid,seeds jsonb,product_key uuid) RETURNS text
 LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp SET jit=off AS $$
  WITH RECURSIVE nodes(kind,key) AS (
-   SELECT x->>'kind',coalesce((x->>'key')::uuid,'00000000-0000-0000-0000-000000000000') FROM jsonb_array_elements(seeds) x
+   SELECT CASE WHEN x->>'key' IS NULL OR (x->>'key')::uuid='00000000-0000-0000-0000-000000000000' THEN 'missing' ELSE x->>'kind' END,
+     coalesce((x->>'key')::uuid,'00000000-0000-0000-0000-000000000000') FROM jsonb_array_elements(seeds) x
    UNION
-   SELECT edge.kind,edge.key FROM nodes n CROSS JOIN LATERAL (
+   SELECT CASE WHEN edge.key='00000000-0000-0000-0000-000000000000' THEN 'missing' ELSE edge.kind END,edge.key
+   FROM nodes n CROSS JOIN LATERAL (
      -- Executions, inspections and rework on both endpoints.
      SELECT 'reg',r.id FROM stapregistratie r WHERE (n.kind='batch' AND r.batch_id=n.key) OR (n.kind='lot' AND r.lot_id=n.key)
      UNION ALL SELECT 'order',h.id FROM herbewerking h WHERE (n.kind='batch' AND h.batch_id=n.key)
@@ -36,11 +43,13 @@ LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp SET jit=off AS $$
      -- Lot attempts are objects of their own: a dangling application id is a node that does not resolve.
      UNION ALL SELECT 'application',t.application_id FROM lot_contract_attempt t WHERE n.kind='reg' AND t.registration_id=n.key
      UNION ALL SELECT 'reg',t.registration_id FROM lot_contract_attempt t WHERE n.kind='application' AND t.application_id=n.key
+     -- F02: an application references the snapshot of its lot, which is a node of its own.
      UNION ALL SELECT v.kind,v.key FROM lot_contract_application a CROSS JOIN LATERAL (VALUES
-        ('lot',a.lot_id),('binding',a.recipe_binding_id),('occurrence',a.recipe_occurrence_id),
+        ('lot',a.lot_id),('snapshot',a.lot_id),('binding',a.recipe_binding_id),('occurrence',a.recipe_occurrence_id),
         ('binding',coalesce((a.application->>'source_step_id')::uuid,'00000000-0000-0000-0000-000000000000')),
         ('occurrence',coalesce((a.application->>'occurrence_id')::uuid,'00000000-0000-0000-0000-000000000000'))) v(kind,key)
         WHERE n.kind='application' AND a.id=n.key
+     UNION ALL SELECT 'lot',n.key WHERE n.kind='snapshot'
      -- Lot context: members, applications, parent, every claiming work request, snapshot columns and claims.
      UNION ALL SELECT 'batch',b.id FROM batch b WHERE n.kind='lot' AND b.lot_id=n.key
      UNION ALL SELECT 'application',a.id FROM lot_contract_application a WHERE n.kind='lot' AND a.lot_id=n.key
@@ -57,33 +66,71 @@ LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp SET jit=off AS $$
         ('occurrence',(cand.c#>>'{formation,occurrence_id}')::uuid),
         ('request',(cand.c#>>'{source_evidence,request_id}')::uuid),
         ('release',(cand.c#>>'{source_evidence,original_release_id}')::uuid),
-        ('product',(cand.c#>>'{source_evidence,product_id}')::uuid)) v(kind,key)
+        ('product',(cand.c#>>'{source_evidence,product_id}')::uuid),
+        -- F01: a modern lot always has its parent formation record.
+        ('request',(SELECT f.work_request_id FROM lot_control_recipe f WHERE f.lot_id=s.lot_id))) v(kind,key)
         WHERE n.kind='lot' AND s.lot_id=n.key
+     -- F01: the frozen job set of a modern lot is non-empty (the writer freezes at least one job); an empty or
+     -- non-array set has lost its identities and the single null element below yields 'missing'. A count that
+     -- differs from the composition is a contradiction the reader reports, not a lost identity.
      UNION ALL SELECT v.kind,coalesce(v.key,'00000000-0000-0000-0000-000000000000') FROM lot_contract_snapshot s
         CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(s.evidence#>'{candidate,source_evidence,jobs}')='array'
+          AND jsonb_array_length(s.evidence#>'{candidate,source_evidence,jobs}')>0
           THEN s.evidence#>'{candidate,source_evidence,jobs}' ELSE '[null]' END) j(item)
         CROSS JOIN LATERAL (VALUES ('job',(j.item->>'job_id')::uuid),('revision',(j.item->>'revision_id')::uuid),
           ('batch',(j.item->>'batch_id')::uuid),('release',(j.item->>'revision_release_id')::uuid),
           ('release',(j.item->>'job_release_id')::uuid),('version',(j.item->>'recipe_version_id')::uuid)) v(kind,key)
         WHERE n.kind='lot' AND s.lot_id=n.key
+     -- Frozen lot applications: non-empty, and every claimed position has its application row.
      UNION ALL SELECT v.kind,coalesce(v.key,'00000000-0000-0000-0000-000000000000') FROM lot_contract_snapshot s
         CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(s.evidence#>'{candidate,lot_applications}')='array'
-          THEN s.evidence#>'{candidate,lot_applications}' ELSE '[null]' END) a(item)
-        CROSS JOIN LATERAL (VALUES ('binding',(a.item->>'source_step_id')::uuid),('occurrence',(a.item->>'occurrence_id')::uuid)) v(kind,key)
+          AND jsonb_array_length(s.evidence#>'{candidate,lot_applications}')>0
+          THEN s.evidence#>'{candidate,lot_applications}' ELSE '[null]' END) WITH ORDINALITY a(item,pos)
+        CROSS JOIN LATERAL (VALUES ('binding',(a.item->>'source_step_id')::uuid),('occurrence',(a.item->>'occurrence_id')::uuid),
+          ('application',(SELECT x.id FROM lot_contract_application x WHERE x.lot_id=s.lot_id AND x.position=a.pos))) v(kind,key)
         WHERE n.kind='lot' AND s.lot_id=n.key
-     -- Frozen composition of every reached lot: identities by number/code; unresolvable codes never vanish.
+     -- F03: frozen measurement sources of every limit (formation_limits and scale_evidence). A measured,
+     -- summed limit needs one source per frozen job; fixed, count and deferred limits may have none.
+     -- An absent key (older snapshot) claims nothing; a present key that is not an array is 'missing'.
+     UNION ALL SELECT v.kind,coalesce(v.key,'00000000-0000-0000-0000-000000000000') FROM lot_contract_snapshot s
+        CROSS JOIN LATERAL (SELECT lim.item FROM jsonb_array_elements(CASE
+            WHEN s.evidence#>'{candidate,formation_limits}' IS NULL THEN '[]'
+            WHEN jsonb_typeof(s.evidence#>'{candidate,formation_limits}')='array' THEN s.evidence#>'{candidate,formation_limits}'
+            ELSE '[null]' END) lim(item)
+          UNION ALL SELECT lim.item FROM jsonb_array_elements(CASE
+            WHEN s.evidence#>'{candidate,scale_evidence}' IS NULL THEN '[]'
+            WHEN jsonb_typeof(s.evidence#>'{candidate,scale_evidence,limits}')='array' THEN s.evidence#>'{candidate,scale_evidence,limits}'
+            ELSE '[null]' END) lim(item)) l
+        CROSS JOIN LATERAL jsonb_array_elements(CASE
+            WHEN jsonb_typeof(l.item) IS DISTINCT FROM 'object' THEN '[null]'
+            WHEN l.item->>'basis'='measured_mass' AND l.item->'deferred' IS DISTINCT FROM 'true'::jsonb
+              AND (jsonb_typeof(l.item->'sources') IS DISTINCT FROM 'array' OR jsonb_typeof(s.evidence#>'{candidate,source_evidence,jobs}') IS DISTINCT FROM 'array'
+                OR jsonb_array_length(l.item->'sources')<>jsonb_array_length(s.evidence#>'{candidate,source_evidence,jobs}')
+                OR jsonb_array_length(l.item->'sources')=0) THEN '[null]'
+            WHEN jsonb_typeof(l.item->'sources')='array' THEN l.item->'sources'
+            WHEN l.item->'sources' IS NULL THEN '[]'
+            ELSE '[null]' END) src(item)
+        CROSS JOIN LATERAL (VALUES ('batch',(src.item->>'batch_id')::uuid),('reg',(src.item->>'attempt_id')::uuid),
+          ('value',(src.item->>'value_id')::uuid)) v(kind,key)
+        WHERE n.kind='lot' AND s.lot_id=n.key
+     UNION ALL SELECT 'reg',x.stapregistratie_id FROM waarde x WHERE n.kind='value' AND x.id=n.key
+     -- F01: frozen composition of every reached lot. Identities by number/code; an empty or non-array
+     -- composition is 'missing'. Recipe keys: required for a modern lot, and never a present non-string.
      UNION ALL SELECT v.kind,coalesce(v.key,'00000000-0000-0000-0000-000000000000') FROM lot_control_recipe f
-        CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(f.composition)='array' THEN f.composition ELSE '[null]' END) e(item)
+        CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(f.composition)='array' AND jsonb_array_length(f.composition)>0
+          THEN f.composition ELSE '[null]' END) e(item)
         CROSS JOIN LATERAL (VALUES
           ('batch',(SELECT b.id FROM batch b WHERE b.batchnummer=e.item->>'batchnummer')),
           ('job',(SELECT j.id FROM job_order j WHERE j.code=e.item->>'job_order_code')),
           ('cr',(SELECT c.id FROM control_recipe c WHERE c.code=e.item->>'control_recipe_code'))) v(kind,key)
         WHERE n.kind='lot' AND f.lot_id=n.key
-     UNION ALL SELECT v.kind,v.key FROM lot_control_recipe f
+     UNION ALL SELECT k.kind,coalesce(CASE WHEN jsonb_typeof(e.item->k.field)='string' THEN (e.item->>k.field)::uuid END,
+          '00000000-0000-0000-0000-000000000000') FROM lot_control_recipe f
+        CROSS JOIN LATERAL (SELECT EXISTS (SELECT FROM lot_contract_snapshot s WHERE s.lot_id=f.lot_id) AS modern) m
         CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(f.composition)='array' THEN f.composition ELSE '[]' END) e(item)
-        CROSS JOIN LATERAL (VALUES ('release',(e.item->>'recipe_release_id')::uuid),
-          ('revision',(e.item->>'control_recipe_revision_id')::uuid),('version',(e.item->>'master_recipe_version_id')::uuid)) v(kind,key)
-        WHERE n.kind='lot' AND f.lot_id=n.key
+        CROSS JOIN LATERAL (VALUES ('release','recipe_release_id'),('revision','control_recipe_revision_id'),
+          ('version','master_recipe_version_id')) k(kind,field)
+        WHERE n.kind='lot' AND f.lot_id=n.key AND (m.modern OR e.item ? k.field)
      -- Work request: production order, lot, norm, durable activation and every job, cancelled included.
      UNION ALL SELECT v.kind,v.key FROM work_request w CROSS JOIN LATERAL (VALUES
         ('po',w.production_order_id),('lot',w.lot_id),('release',w.norm_recipe_release_id)) v(kind,key) WHERE n.kind='request' AND w.id=n.key
@@ -95,8 +142,11 @@ LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp SET jit=off AS $$
      UNION ALL SELECT 'lot',b.lot_id FROM batch b WHERE n.kind='batch' AND b.id=n.key
      UNION ALL SELECT 'job',j.id FROM job_order j WHERE n.kind='batch' AND j.batch_id=n.key
      UNION ALL SELECT 'cr',c.id FROM control_recipe c WHERE (n.kind='batch' AND c.batch_id=n.key) OR (n.kind='job' AND c.job_order_id=n.key)
+     -- F05: dispatch assigns the batch (planned -> dispatched); from then on it is required.
      UNION ALL SELECT v.kind,v.key FROM job_order j CROSS JOIN LATERAL (VALUES
-        ('batch',j.batch_id),('request',j.work_request_id),('release',j.recipe_release_id)) v(kind,key) WHERE n.kind='job' AND j.id=n.key
+        ('batch',CASE WHEN j.batch_id IS NULL AND j.status IN ('dispatched','in_execution','completed')
+           THEN '00000000-0000-0000-0000-000000000000'::uuid ELSE j.batch_id END),
+        ('request',j.work_request_id),('release',j.recipe_release_id)) v(kind,key) WHERE n.kind='job' AND j.id=n.key
      UNION ALL SELECT v.kind,v.key FROM control_recipe c CROSS JOIN LATERAL (VALUES
         ('batch',c.batch_id),('job',c.job_order_id)) v(kind,key) WHERE n.kind='cr' AND c.id=n.key
      UNION ALL SELECT 'revision',rv.id FROM control_recipe_revision rv WHERE n.kind='cr' AND rv.control_recipe_id=n.key
@@ -112,10 +162,11 @@ LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp SET jit=off AS $$
      UNION ALL SELECT v.kind,v.key FROM recipe_step_binding sb CROSS JOIN LATERAL (VALUES
         ('version',sb.recipe_version_id),('occurrence',sb.procedural_element_id)) v(kind,key) WHERE n.kind='binding' AND sb.id=n.key
      UNION ALL SELECT 'version',pe.recipe_version_id FROM recipe_procedural_element pe WHERE n.kind='occurrence' AND pe.id=n.key
-   ) edge(kind,key) WHERE edge.key IS NOT NULL
+   ) edge(kind,key) WHERE edge.key IS NOT NULL AND n.kind<>'missing'
  ), resolved AS (
    SELECT n.kind,n.key,
      CASE n.kind
+       WHEN 'missing' THEN false
        WHEN 'lot' THEN EXISTS (SELECT FROM lot WHERE id=n.key)
        WHEN 'batch' THEN EXISTS (SELECT FROM batch WHERE id=n.key)
        WHEN 'reg' THEN EXISTS (SELECT FROM stapregistratie WHERE id=n.key)
@@ -132,6 +183,8 @@ LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp SET jit=off AS $$
        WHEN 'binding' THEN EXISTS (SELECT FROM recipe_step_binding WHERE id=n.key)
        WHEN 'occurrence' THEN EXISTS (SELECT FROM recipe_procedural_element WHERE id=n.key)
        WHEN 'application' THEN EXISTS (SELECT FROM lot_contract_application WHERE id=n.key)
+       WHEN 'snapshot' THEN EXISTS (SELECT FROM lot_contract_snapshot WHERE lot_id=n.key)
+       WHEN 'value' THEN EXISTS (SELECT FROM waarde WHERE id=n.key)
        WHEN 'product' THEN EXISTS (SELECT FROM product WHERE id=n.key)
        ELSE false END AS has_row,
      CASE n.kind

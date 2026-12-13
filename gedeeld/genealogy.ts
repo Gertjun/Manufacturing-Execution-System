@@ -54,7 +54,55 @@ export function semanticallyValid(data: Projection): boolean {
     return new Set(ids).size === ids.length;
   };
   return unique("current_members", "batch_id") && unique("frozen_members", "batch_id") && unique("frozen_members", "job_order_id")
-    && unique("registrations", "registration_id") && unique("rework_orders", "rework_id") && unique("batch_decisions", "decision_id");
+    && unique("registrations", "registration_id") && unique("rework_orders", "rework_id") && unique("batch_decisions", "decision_id")
+    && crossLinksValid(data);
+}
+type Linked = { status: string; value: Record<string, unknown> | null };
+/** G-H3a-B3 F11: links between recorded sections must agree. Sections that are not recorded are respected
+ * as such and never reconstructed; a contradiction between two recorded sections fails closed. */
+function crossLinksValid(data: Projection): boolean {
+  const recorded = (key: string) => data.sections[key].status === "recorded" && Array.isArray(data.sections[key].data)
+    ? data.sections[key].data as Record<string, unknown>[] : null;
+  const members = [recorded("current_members"), recorded("frozen_members")].filter(Boolean).flat() as Record<string, unknown>[];
+  const batches = new Set(members.map(item => item.batch_id));
+  const membersKnown = data.sections.current_members.status === "recorded";
+  const subjectOk = (item: Record<string, unknown>) => item.subject_kind === "lot" ? item.subject_id === data.lot.id
+    : item.subject_kind === "batch" && (!membersKnown || batches.has(item.subject_id));
+  const registrations = recorded("registrations"), orders = recorded("rework_orders"), decisions = recorded("batch_decisions");
+  if (decisions && membersKnown && decisions.some(item => !batches.has(item.batch_id))) return false;
+  const byRegistration = new Map((registrations ?? []).map(item => [item.registration_id, item]));
+  const byOrder = new Map((orders ?? []).map(item => [item.rework_id, item]));
+  for (const item of registrations ?? []) {
+    if (!subjectOk(item)) return false;
+    const application = item.application as Linked;
+    if (application.status === "recorded" && item.subject_kind !== "lot") return false;
+    const inspection = item.inspection as { status: string; data: Record<string, unknown> | null };
+    if (inspection.status !== "recorded") continue;
+    const own = inspection.data!;
+    if (own.registration_id !== item.registration_id) return false;
+    if (own.rework_id !== null && orders) {
+      const order = byOrder.get(own.rework_id);
+      const origin = order?.origin_inspection as Linked | undefined;
+      if (!order || order.subject_id !== item.subject_id
+        || origin?.status !== "recorded" || origin.value?.inspection_id !== own.inspection_id) return false;
+    }
+  }
+  for (const order of orders ?? []) {
+    if (!subjectOk(order)) return false;
+    const followup = order.followup_registration as Linked;
+    if (followup.status === "recorded" && registrations) {
+      const registration = byRegistration.get(followup.value?.registration_id);
+      if (!registration || registration.subject_id !== order.subject_id
+        || registration.attempt_no !== followup.value?.attempt_no) return false;
+    }
+    const origin = order.origin_inspection as Linked;
+    if (origin.status === "recorded" && registrations && !(registrations).some(item => {
+      const inspection = item.inspection as { status: string; data: Record<string, unknown> | null };
+      return inspection.status === "recorded" && inspection.data!.inspection_id === origin.value?.inspection_id
+        && inspection.data!.rework_id === order.rework_id && item.subject_id === order.subject_id;
+    })) return false;
+  }
+  return true;
 }
 type Cell = string | number | null;
 type Row = Record<string, Cell>;

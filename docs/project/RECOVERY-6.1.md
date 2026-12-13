@@ -507,6 +507,28 @@ Geen CI uitgevoerd. Windows en fysieke afdruk NOT RUN. 0/230 IE formeel gevalide
 
 Bestaand geval "missing application" geeft nu 404 in plaats van 200 inconsistent (strenger door N03). Open: oorspronkelijke D139/D141-schrijver voor b2, exact 1/4, 0021-upgrade, sessie-/werkplek-/rolraces, acht viewports, PostgreSQL 18, Windows en fysieke afdruk.
 
+### H3a-B4 bouwstand 0266
+
+13 december 2026 · #160 · herstel na [G-H3a-B3](https://github.com/Gertjun/Manufacturing-Execution-System/pull/35#issuecomment-7660271689) (NO-GO). Migratie [0266](../../db/migraties/0266_genealogy_closure_sources.sql) met volledige functiedefinities van de drie lezers; 0264 en 0265 ongewijzigd. Concept, geen acceptatie; G-H3a-B4 vereist.
+
+| Bevinding | Correctie |
+|---|---|
+| F01 (P0) | Iedere bereikte lot met snapshot (modern) moet in elke samenstellingsregel release, revisie en versie hebben; een aanwezige sleutel die geen tekst is verdwijnt nooit. Lege of niet-array samenstelling of jobset, ontbrekende toepassingspositie en snapshot zonder parent zijn `missing`. Afwezige legacy-sleutels blijven afwezig. |
+| F02 (P0) | Toepassing → snapshot van haar lot als eigen getypeerde knoop (0229 FK). Bestaand geval "missing snapshot" geeft nu 404 op beide lezers (strenger). |
+| F03 (P0) | Bronnen van `formation_limits` en `scale_evidence.limits` (batch, registratie, waarde → registratie) in de graaf; gemeten gesommeerde grens vereist één bron per bevroren job; fixed, count en deferred mogen zonder bron. Aanwezige niet-array is `missing`; ontbrekende sleutel (ouder snapshot) claimt niets. |
+| F04 (P0) | Expliciete knoopsoort `missing`, die nooit oplost, los van bestaande rijen. Een nil-UUID-sleutel wordt altijd `missing`, ook als er een rij met die ID bestaat (negatieve eigenaarfixture). |
+| F05 (P0) | Job in dispatched/in_execution/completed zonder batch is `missing`; planned/cancelled zonder batch blijft geldig (positieve proeven). |
+| F06 | Zonder parent is ook een claimend work request of zijn activering residu; historie volgt dan dezelfde status. Overgang planned→lot_formed vereist eindige tijd niet vóór `formed_at` (beide schrijvers, clock_timestamp). Regimeonderscheid blijft snapshot, activering, receptvereisten en residu; de vorm van de samenstelling is géén onderscheid: de echte latere schrijver `work_request_form_lot` legt zonder snapshot ook release- en revisie-ID vast (bewezen door API-keten en F6-104-B12). |
+| F07 | Uitsluiting accepteert eerder gesloten cycli (vasthouding → vrijgave/herwerk) in strikt oplopende tijd, ook vóór voltooiing; de laatste is de terminale vasthouding na voltooiing (gelijk tijdstip alleen bij dezelfde actor). |
+| F08 | Ontbrekende revisiesleutel geeft geen versievergelijking meer (unavailable, niet inconsistent); aanwezige versiesleutel vergelijkt met de jobvrijgave. Alle CR-revisies dragen release én versie van de jobvrijgave (control_recipe_change_apply). |
+| F09 | Open eerdere lotpoging naast een latere is inconsistent; lotpoging in productcontext van het contract. |
+| F10 | 0210-bron op logische occurrence: geldige MOC-revisie (nieuwere snapshot, zelfde occurrence) is recorded; andere occurrence, bron voltooid ná de opdracht, of poging met onbekende occurrence vóór de opdracht is inconsistent. 0021-opdrachten zonder toepassing ongewijzigd. |
+| F11 | Browser controleert kruisrelaties tussen recorded secties (keuring↔registratie, keuring↔herbewerking↔oorsprong, vervolgregistratie, onderwerp, toepassing alleen bij lot, besluit binnen lot); niet-recorded secties worden niet gereconstrueerd. |
+| F12 | Claim gecorrigeerd: 40 interne statements gelden voor de gemeten fixture (leden/pogingen/grants). Per extra productcontext groeit het aantal (autorisatie per product, B1-F07): keten van 50 lots / 25 producten ≈ 90 statements, ~50 ms. Geen nieuwe prestatienorm. |
+| F13 | 0250: officiële `migreer.mjs` per maakbare guardvariant met volledige `pg_dump`-vergelijking (enige verschil: één gelogde weigering in `onderhoud_log`); onmaakbare varianten bewezen met de CHECK-definitie. Nieuwe positieve en negatieve proeven F01–F11 met beperkt én volledig recht en legacy GET; `readable=any` aangescherpt. |
+
+Bewijs (lokaal, fictief): zie het D159-herstelrapport bij deze commit. Nog open: D139/D141-schrijver voor b2, exact 1/4, 0021-upgrade, sessie-/werkplek-/rolraces, acht viewports, Windows en fysieke afdruk.
+
 ### H3a – genealogie v0.6: D150-reconciliatie en onafhankelijke bouwreview G-H3a-B1 (12 december 2026)
 
 **Eigenaarakkoord:** opdrachtgever antwoordde “Akkoord ga verder” op het uitdrukkelijke voorstel D150 te behouden en het genealogieontwerp en H3-T03b te corrigeren. Zie [Chat-voorstel #7647983527](https://github.com/Gertjun/Manufacturing-Execution-System/pull/35#issuecomment-7647983527), [Codex-eindrapport #7647861657](https://github.com/Gertjun/Manufacturing-Execution-System/pull/35#issuecomment-7647861657). Dit is correctie van een strijdige ontwerpaanname, geen nieuw productbesluit of wijziging van DECISIONS.md. D150 A/B, D148, D151, D160/D161, eerdere onafhankelijke ontwerpbeoordelingen en bestaande fasegrenzen blijven van kracht behalve de uitdrukkelijk hieronder vervangen overgangsaanname. De afwijkende gekozen normvrijgave in eerdere v0.2/v0.3/F01/F04, G3A-01 en H3-T03b en alle daarvan afhankelijke verwijzingen in v0.4/v0.5 zijn **vervallen als implementatie-eis**; ze blijven in het historische ontwerpdossier zichtbaar als herleidbaar beoordeelde tekst. De overige bron-/scope-/status-/projectie- en testcontracten worden niet versoepeld. De onafhankelijke R3-GO van 6/6 is geen bewijs dat deze correctie of de bouw al is geaccepteerd.

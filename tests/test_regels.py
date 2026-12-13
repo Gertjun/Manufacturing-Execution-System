@@ -7547,6 +7547,11 @@ def main(group="full"):
                             check("H3-T03 a/b "+label+" (dangling attempt application) gives 404 on both readers",
                                   invalid is None and doe("sup","SELECT lot_control_recipe_read('L-2026-8101')") is None)
                             continue
+                        if label=="missing snapshot":
+                            # G-H3a-B3 F02: the applications reference the vanished snapshot (0229 FK): identical 404.
+                            check("H3-T03 a/b "+label+" (applications without their snapshot) gives 404 on both readers",
+                                  invalid is None and doe("sup","SELECT lot_control_recipe_read('L-2026-8101')") is None)
+                            continue
                         check("H3-T03 a/b "+label,invalid is not None
                               and invalid["sections"]["formation"]=={"status":"inconsistent","data":None}
                               and invalid["sections"]["contract"]["data"] is None
@@ -7605,6 +7610,22 @@ def main(group="full"):
                         SELECT %s,batch_id,processtap_id,'Fictieve F03-proef','open',%s,now() FROM stapregistratie WHERE id=%s""",
                         (rework264,u["sup"],reg264))
                     member_step=val("SELECT id FROM control_recipe_step WHERE revision_id=%s LIMIT 1",(rev264,))
+                    # G-H3a-B3 F01-F03: lot2 becomes a complete modern connected lot (snapshot, applications, own
+                    # formation registration), so its required claims can be removed one by one.
+                    formreg264=val("SELECT formation_registration_id FROM lot_contract_snapshot WHERE lot_id=%s",(lot264,))
+                    reg2=copy264("stapregistratie",formreg264,{"id":gid(),"lot_id":str(lot2)})
+                    con.execute("""INSERT INTO lot_contract_snapshot SELECT (jsonb_populate_record(NULL::lot_contract_snapshot,to_jsonb(s)||%s::jsonb)).*
+                        FROM lot_contract_snapshot s WHERE lot_id=%s""",(Json({"lot_id":str(lot2),"work_request_id":str(wr2),
+                        "formation_registration_id":str(reg2)}),lot264))
+                    con.execute("""INSERT INTO lot_contract_application SELECT (jsonb_populate_record(NULL::lot_contract_application,
+                        to_jsonb(a)||jsonb_build_object('id',gen_random_uuid(),'lot_id',%s::text))).* FROM lot_contract_application a WHERE lot_id=%s""",
+                        (str(lot2),lot264))
+                    njobs264=val("SELECT jsonb_array_length(evidence#>'{candidate,source_evidence,jobs}') FROM lot_contract_snapshot WHERE lot_id=%s",(lot264,))
+                    fvalue=copy264("waarde",val("SELECT id FROM waarde ORDER BY id LIMIT 1"),{"id":gid(),"stapregistratie_id":str(freg),"vervangt_waarde_id":None})
+                    own_value=copy264("waarde",val("SELECT id FROM waarde ORDER BY id LIMIT 1"),{"id":gid(),"stapregistratie_id":str(reg264),"vervangt_waarde_id":None})
+                    def limit264(basis,deferred,sources):
+                        return Json([{"rule_id":str(gid()),"basis":basis,"deferred":deferred,"sources":sources}])
+                    own_sources=[{"batch_id":str(batch264),"attempt_id":str(reg264),"value_id":str(own_value)}]*njobs264
                     con.execute("SET LOCAL session_replication_role=origin")
                     con.execute("SAVEPOINT closure264_grant")
                     con.execute("SET LOCAL session_replication_role=replica")
@@ -7635,8 +7656,44 @@ def main(group="full"):
                         ("application JSON claims a foreign occurrence","UPDATE lot_contract_application SET application=jsonb_set(application,'{occurrence_id}',to_jsonb(%s::text)) WHERE lot_id=%s AND position=1",(focc,lot264),True),
                         ("attempt with a dangling application","UPDATE lot_contract_attempt SET application_id=%s WHERE registration_id=(SELECT formation_registration_id FROM lot_contract_snapshot WHERE lot_id=%s)",(gid(),lot264),False),
                         ("historical execution link to a foreign revision","UPDATE control_recipe_execution_link SET revision_id=%s WHERE stapregistratie_id=%s",(frev,reg264),True),
-                        ("connected lot whose composition claims a foreign batch","UPDATE lot_control_recipe SET composition=jsonb_set(composition,'{0,batchnummer}','\"B-2099-0901\"') WHERE lot_id=%s",(lot2,),"any"),
+                        ("connected lot whose composition claims a foreign batch","UPDATE lot_control_recipe SET composition=jsonb_set(composition,'{0,batchnummer}','\"B-2099-0901\"') WHERE lot_id=%s",(lot2,),True),
                         ("connected lot whose composition claims an unknown batch","UPDATE lot_control_recipe SET composition=jsonb_set(composition,'{0,batchnummer}','\"B-0000-0000\"') WHERE lot_id=%s",(lot2,),False),
+                        # G-H3a-B3 F01: required claims of a reached modern lot never vanish.
+                        ("connected modern lot without a composition revision id","UPDATE lot_control_recipe SET composition=jsonb_set(composition,'{0}',(composition->0)-'control_recipe_revision_id') WHERE lot_id=%s",(lot2,),False),
+                        ("connected modern lot without a composition release id","UPDATE lot_control_recipe SET composition=jsonb_set(composition,'{0}',(composition->0)-'recipe_release_id') WHERE lot_id=%s",(lot2,),False),
+                        ("connected modern lot with a JSON-null composition version","UPDATE lot_control_recipe SET composition=jsonb_set(composition,'{0,master_recipe_version_id}','null') WHERE lot_id=%s",(lot2,),False),
+                        # An empty composition is refused by lot_control_recipe_composition_check itself (not representable).
+                        ("connected modern lot with an empty frozen job set","UPDATE lot_contract_snapshot SET evidence=jsonb_set(evidence,'{candidate,source_evidence,jobs}','[]') WHERE lot_id=%s",(lot2,),False),
+                        ("connected modern lot with a missing application position","DELETE FROM lot_contract_application WHERE lot_id=%s AND position=1",(lot2,),False),
+                        ("connected modern lot without its parent formation","DELETE FROM lot_control_recipe WHERE lot_id=%s",(lot2,),False),
+                        # G-H3a-B3 F02: an application of a reached lot needs the snapshot it references.
+                        ("connected application without its snapshot","DELETE FROM lot_contract_snapshot WHERE lot_id=%s",(lot2,),False),
+                        # G-H3a-B3 F03: frozen measurement sources are part of the graph, with their cardinality.
+                        ("frozen mass source of another product","UPDATE lot_contract_snapshot SET evidence=jsonb_set(evidence,'{candidate,formation_limits}',%s::jsonb) WHERE lot_id=%s",
+                         (limit264("measured_mass",False,[{"batch_id":str(fbatch),"attempt_id":str(freg),"value_id":str(fvalue)}]*njobs264),lot264),True),
+                        ("frozen mass source with an unknown value","UPDATE lot_contract_snapshot SET evidence=jsonb_set(evidence,'{candidate,formation_limits}',%s::jsonb) WHERE lot_id=%s",
+                         (limit264("measured_mass",False,[{"batch_id":str(batch264),"attempt_id":str(reg264),"value_id":str(gid())}]*njobs264),lot264),False),
+                        ("frozen mass sources fewer than frozen jobs","UPDATE lot_contract_snapshot SET evidence=jsonb_set(evidence,'{candidate,formation_limits}',%s::jsonb) WHERE lot_id=%s",
+                         (limit264("measured_mass",False,own_sources[:njobs264-1]),lot264),False),
+                        ("scale evidence source of an unknown registration","UPDATE lot_contract_snapshot SET evidence=jsonb_set(evidence,'{candidate,scale_evidence,limits}',%s::jsonb) WHERE lot_id=%s",
+                         (limit264("measured_mass",False,[{"batch_id":str(batch264),"attempt_id":str(gid()),"value_id":str(own_value)}]*njobs264),lot264),False),
+                        ("frozen limits that are not an array","UPDATE lot_contract_snapshot SET evidence=jsonb_set(evidence,'{candidate,formation_limits}','{}') WHERE lot_id=%s",(lot264,),False),
+                        # G-H3a-B3 F04: a nil key is 'missing' even when a row with the nil id exists.
+                        ("claimed batch is the nil id while a nil batch row exists","""WITH nil AS (INSERT INTO batch SELECT (jsonb_populate_record(NULL::batch,to_jsonb(b)||
+                            '{"id":"00000000-0000-0000-0000-000000000000","batchnummer":"B-2099-0000","lot_id":null,"status":"in_productie"}'::jsonb)).* FROM batch b WHERE b.id=%s RETURNING id)
+                          UPDATE lot_contract_snapshot SET evidence=jsonb_set(evidence,'{candidate,source_evidence,jobs,0,batch_id}',(SELECT to_jsonb(id::text) FROM nil)) WHERE lot_id=%s""",(batch264,lot264),False),
+                        # G-H3a-B3 F05: a reached completed job must have its batch.
+                        ("connected completed job without batch","""INSERT INTO job_order SELECT (jsonb_populate_record(NULL::job_order,to_jsonb(j)||jsonb_build_object('id',gen_random_uuid(),'code','JO-2099-0904','batch_id',NULL,'status','completed','work_request_id',%s::text))).* FROM job_order j WHERE j.code='JO-2099-0902'""",(str(wr2),),False),
+                        ("connected running job without batch","""INSERT INTO job_order SELECT (jsonb_populate_record(NULL::job_order,to_jsonb(j)||jsonb_build_object('id',gen_random_uuid(),'code','JO-2099-0904','batch_id',NULL,'status','in_execution','work_request_id',%s::text))).* FROM job_order j WHERE j.code='JO-2099-0902'""",(str(wr2),),False),
+                        # Optional relations stay optional: these keep the own-product read (200).
+                        ("connected cancelled job without batch","""INSERT INTO job_order SELECT (jsonb_populate_record(NULL::job_order,to_jsonb(j)||jsonb_build_object('id',gen_random_uuid(),'code','JO-2099-0904','batch_id',NULL,'status','cancelled','work_request_id',%s::text))).* FROM job_order j WHERE j.code='JO-2099-0902'""",(str(wr2),),"own"),
+                        ("connected planned job without batch","""INSERT INTO job_order SELECT (jsonb_populate_record(NULL::job_order,to_jsonb(j)||jsonb_build_object('id',gen_random_uuid(),'code','JO-2099-0904','batch_id',NULL,'status','planned','work_request_id',%s::text))).* FROM job_order j WHERE j.code='JO-2099-0902'""",(str(wr2),),"own"),
+                        ("deferred mass limit without sources","UPDATE lot_contract_snapshot SET evidence=jsonb_set(evidence,'{candidate,formation_limits}',%s::jsonb) WHERE lot_id=%s",
+                         (limit264("measured_mass",True,[]),lot264),"own"),
+                        ("fixed limit without sources","UPDATE lot_contract_snapshot SET evidence=jsonb_set(evidence,'{candidate,formation_limits}',%s::jsonb) WHERE lot_id=%s",
+                         (limit264("fixed",False,[]),lot264),"own"),
+                        ("own measured mass sources","UPDATE lot_contract_snapshot SET evidence=jsonb_set(evidence,'{candidate,formation_limits}',%s::jsonb) WHERE lot_id=%s",
+                         (limit264("measured_mass",False,own_sources),lot264),"own"),
                     )
                     for label,mutation,params,readable in cases264:
                         con.execute("SAVEPOINT closure264_case")
@@ -7646,13 +7703,20 @@ def main(group="full"):
                             con.execute("UPDATE authorization_grant SET product_id=%s WHERE user_id=%s",(w_prod,u["sup"]))
                             con.execute("SET LOCAL session_replication_role=origin")
                             scoped=both264()
+                            if readable=="own":
+                                check("G-H3a-B3 own-product grant: "+label+" is an optional relation and stays readable (200)",
+                                      scoped[0] is not None and scoped[0]["sections"]["current_members"]["status"]=="recorded",str(scoped)[:200])
+                                continue
                             check("B1-F03 own-product grant: "+label+" gives identical 404 on both readers",scoped==(None,None),str(scoped)[:200])
                             con.execute("SET LOCAL session_replication_role=replica")
                             con.execute("UPDATE authorization_grant SET product_id=NULL WHERE user_id=%s",(u["sup"],))
                             con.execute("SET LOCAL session_replication_role=origin")
                             full,old=both264()
                             if readable=="any":
-                                check("B1-F03 fully authorized: "+label+" is readable (200)",full is not None)
+                                # G-H3a-B3 F13: readable, the legacy GET as well, and no foreign identity is projected.
+                                check("B1-F03 fully authorized: "+label+" is 200 on both readers without any foreign identity",
+                                      full is not None and old is not None
+                                      and not any(str(x) in json.dumps([full,old]) for x in (foreign264,fbatch,fbatch2,fwr,frel,fver,freg,fvalue)))
                             elif readable=="recorded":
                                 check("B1-F03 fully authorized: "+label+" is 200 and the registration keeps its stored product",
                                       full is not None and full["sections"]["registrations"]["status"]=="recorded"
@@ -7662,12 +7726,76 @@ def main(group="full"):
                                 statuses=[item["status"] for item in full["sections"].values()] if full else []
                                 check("B1-F03 fully authorized: "+label+" is 200 with an inconsistent section, no foreign identity",
                                       full is not None and "inconsistent" in statuses
-                                      and not any(str(x) in json.dumps(full) for x in (foreign264,fbatch,fbatch2,fwr,frel,fver,freg)),
+                                      and not any(str(x) in json.dumps(full) for x in (foreign264,fbatch,fbatch2,fwr,frel,fver,freg,fvalue)),
                                       str(statuses))
                             else:
                                 check("B1-F03 fully authorized: "+label+" stays an identical 404",(full,old)==(None,None))
                         finally:
                             con.execute("ROLLBACK TO closure264_case"); con.execute("RELEASE SAVEPOINT closure264_case")
+                    # G-H3a-B3 F09/F10: writer semantics of lot attempts and of the 0210 rework source, fully authorized.
+                    # A valid 0210 source: a completed registration that is the last attempt of its logical occurrence,
+                    # with a snapshot of that occurrence in the member's control recipe.
+                    src264,occ264,src_step=con.execute("""SELECT ra.registration_id,ra.procedural_element_id,st.id
+                        FROM control_recipe_registration_attempt ra JOIN stapregistratie r ON r.id=ra.registration_id
+                        JOIN control_recipe_step st ON st.revision_id=%s AND st.procedural_element_id=ra.procedural_element_id AND st.execution_level='batch'
+                        WHERE ra.batch_id=%s AND r.status='afgerond' AND NOT r.herbewerking_start
+                          AND NOT EXISTS (SELECT FROM control_recipe_registration_attempt x WHERE x.batch_id=ra.batch_id
+                            AND (x.procedural_element_id=ra.procedural_element_id AND x.poging>ra.poging
+                              OR x.processtap_id=ra.processtap_id AND x.procedural_element_id IS NULL))
+                        ORDER BY r.gestart_op,r.id LIMIT 1""",(rev264,batch264)).fetchone()
+                    reg264_saved=reg264; reg264=src264
+                    moc_rev,moc_step,other_occ,other_step=gid(),gid(),gid(),gid()
+                    def copy_sql(table,key,over):
+                        return (f"""INSERT INTO {table} SELECT (jsonb_populate_record(NULL::{table},to_jsonb(x)||%s::jsonb)).* FROM {table} x WHERE id=%s""",
+                                (Json({k:(None if v is None else str(v)) for k,v in over.items()}),key))
+                    # A valid MOC revision of the same control recipe: the same logical occurrence in a newer snapshot.
+                    moc=[copy_sql("control_recipe_revision",rev264,{"id":moc_rev,"job_dispatch_id":None,"baseline":"change","change_id":gid(),
+                            "revision":val("SELECT max(revision)+1 FROM control_recipe_revision WHERE control_recipe_id=%s",(cr264,))}),
+                         copy_sql("control_recipe_step",src_step,{"id":moc_step,"revision_id":moc_rev})]
+                    other=[copy_sql("recipe_procedural_element",occ264,{"id":other_occ,"code":"F266-OTHER","position":99}),
+                           copy_sql("control_recipe_step",src_step,{"id":other_step,"procedural_element_id":other_occ})]
+                    rework_sql="INSERT INTO rework_order_application(order_id,requested_snapshot_id,source_registration_id) VALUES (%s,%s,%s)"
+                    second_attempt=("""WITH r AS (INSERT INTO stapregistratie SELECT (jsonb_populate_record(NULL::stapregistratie,to_jsonb(x)||
+                            jsonb_build_object('id',gen_random_uuid(),'poging',2,'status','afgerond','gestart_op',clock_timestamp(),'afgerond_op',clock_timestamp()))).* FROM stapregistratie x WHERE x.id=%s RETURNING id)
+                        INSERT INTO lot_contract_attempt(application_id,registration_id,attempt_no)
+                        SELECT t.application_id,r.id,2 FROM lot_contract_attempt t CROSS JOIN r WHERE t.registration_id=%s""",(formreg264,formreg264))
+                    # The fixture order was created at transaction start; place it after the completed source first,
+                    # so each case differs from the valid writer state only in its own defect.
+                    order_now=("""UPDATE herbewerking SET aangemaakt_op=clock_timestamp(),
+                        processtap_id=(SELECT processtap_id FROM stapregistratie WHERE id=%s) WHERE id=%s""",(src264,rework264))
+                    close_formation=("UPDATE stapregistratie SET status='afgerond',afgerond_op=clock_timestamp() WHERE id=%s",(formreg264,))
+                    semantic=(
+                        ("rework source on its own snapshot","rework_orders",[order_now,(rework_sql,(rework264,src_step,reg264))],"recorded"),
+                        ("rework source after a valid MOC revision (same occurrence, newer snapshot)","rework_orders",
+                         moc+[order_now,(rework_sql,(rework264,moc_step,reg264))],"recorded"),
+                        ("rework source on another occurrence of the same step","rework_orders",
+                         other+[order_now,(rework_sql,(rework264,other_step,reg264))],"inconsistent"),
+                        ("rework source completed after the order","rework_orders",[order_now,(rework_sql,(rework264,src_step,reg264)),
+                         ("UPDATE herbewerking SET aangemaakt_op=(SELECT afgerond_op-interval '1 second' FROM stapregistratie WHERE id=%s) WHERE id=%s",(reg264,rework264))],"inconsistent"),
+                        ("rework source with an attempt of unknown occurrence before the order","rework_orders",[order_now,(rework_sql,(rework264,src_step,reg264)),
+                         ("""INSERT INTO stapregistratie SELECT (jsonb_populate_record(NULL::stapregistratie,to_jsonb(r)||jsonb_build_object('id',gen_random_uuid(),
+                             'poging',r.poging+1,'control_recipe_step_id',NULL,'procedural_element_id',NULL,'gestart_op',r.afgerond_op))).* FROM stapregistratie r WHERE r.id=%s""",(reg264,))],"inconsistent"),
+                        ("closed earlier lot attempt beside a later one","registrations",[close_formation,second_attempt],"recorded"),
+                        ("open earlier lot attempt beside a later one","registrations",[second_attempt,
+                         ("UPDATE stapregistratie SET status='open',afgerond_op=NULL WHERE id=%s",(formreg264,))],"inconsistent"),
+                        ("lot attempt registered in another product context","registrations",[close_formation,second_attempt,
+                         ("UPDATE stapregistratie SET product_id=%s WHERE lot_id=%s AND poging=2",(foreign264,lot264))],"inconsistent"),
+                    )
+                    for label,section,statements,expected in semantic:
+                        con.execute("SAVEPOINT semantic266")
+                        try:
+                            con.execute("SET LOCAL session_replication_role=replica")
+                            for statement in statements:
+                                assert con.execute(*statement).rowcount>0,label
+                            con.execute("UPDATE authorization_grant SET product_id=NULL WHERE user_id=%s",(u["sup"],))
+                            con.execute("SET LOCAL session_replication_role=origin")
+                            full=both264()[0]
+                            check("G-H3a-B3 "+label+": "+section+" is "+expected,
+                                  full is not None and full["sections"][section]["status"]==expected,
+                                  str(full and {k:v["status"] for k,v in full["sections"].items()}))
+                        finally:
+                            con.execute("ROLLBACK TO semantic266"); con.execute("RELEASE SAVEPOINT semantic266")
+                    reg264=reg264_saved
                     # B1-F01: modern regime needs the durable activation on exactly the norm release (same product, readable).
                     con.execute("SET LOCAL session_replication_role=replica")
                     sver=copy264("master_recipe_version",ver,{"id":gid(),"revision":99})

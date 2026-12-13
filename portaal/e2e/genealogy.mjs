@@ -126,6 +126,43 @@ assert book["Gekozen lotcontract"]["A2"].value=="unavailable"
   await failsClosed("recorded contract with unavailable composition", data=>{ contractWith(data,{status:"not_applicable",data:null});
     data.sections.frozen_members={status:"unavailable",data:null}; });
   await failsClosed("duplicate current member", data=>{ const m=data.sections.current_members.data; m.push({...m[0]}); });
+  // G-H3a-B3 F11: links between recorded sections must agree (inspection, rework, subject, application).
+  const ids = n => "00000000-0000-4000-8000-0000000001"+String(n).padStart(2,"0");
+  const linked = (data, edit) => {
+    const batch=data.sections.current_members.data[0].batch_id, at=data.read_at, nobody={id:null,identifier:null,label_kind:"unknown"};
+    const registration={registration_id:ids(1),subject_id:batch,subject_kind:"batch",product_id:ids(2),step_id:ids(3),attempt_no:1,
+      application:{status:"not_applicable",value:null},status:"afgerond",started_at:at,completed_at:{status:"recorded",value:at},
+      inspection:{status:"recorded",data:{inspection_id:ids(4),registration_id:ids(1),status:"herbewerken",created_at:at,decided_by:nobody,
+        decided_at:{status:"recorded",value:at},reason:{status:"recorded",value:"Fictieve F11-proef"},rework_id:ids(5)}}};
+    const followup={...registration,registration_id:ids(6),attempt_no:2,inspection:{status:"not_applicable",data:null}};
+    const order={rework_id:ids(5),subject_id:batch,subject_kind:"batch",target_step_id:ids(3),status:"gestart",reason:"Fictieve F11-proef",
+      created_by:nobody,created_at:at,withdrawn_by:nobody,withdrawn_at:{status:"not_applicable",value:null},
+      withdrawal_reason:{status:"not_applicable",value:null},origin_inspection:{status:"recorded",value:{inspection_id:ids(4)}},
+      followup_registration:{status:"recorded",value:{registration_id:ids(6),attempt_no:2}}};
+    edit({registration,followup,order});
+    data.sections.registrations={status:"recorded",data:[registration,followup]};
+    data.sections.rework_orders={status:"recorded",data:[order]};
+  };
+  await failsClosed("inspection of another registration", data=>linked(data,x=>{ x.registration.inspection.data.registration_id=ids(6); }));
+  await failsClosed("inspection points to another rework order", data=>linked(data,x=>{ x.registration.inspection.data.rework_id=ids(7); }));
+  await failsClosed("rework origin is another inspection", data=>linked(data,x=>{ x.order.origin_inspection.value.inspection_id=ids(8); }));
+  await failsClosed("follow-up registration of another subject", data=>linked(data,x=>{ x.followup.subject_id=ids(9); }));
+  await failsClosed("follow-up attempt differs", data=>linked(data,x=>{ x.order.followup_registration.value.attempt_no=3; }));
+  await failsClosed("registration subject outside the lot", data=>linked(data,x=>{ x.registration.subject_id=ids(10);
+    x.followup.subject_id=ids(10); x.order.subject_id=ids(10); }));
+  await failsClosed("lot application on a batch registration", data=>linked(data,x=>{
+    x.followup.application={status:"recorded",value:{application_id:ids(11),binding_id:ids(12),occurrence_id:ids(13)}}; }));
+  await failsClosed("decision of a batch outside the lot", data=>{ data.sections.batch_decisions={status:"recorded",data:[{decision_id:ids(14),
+    batch_id:ids(15),decision:"in_beoordeling",reason:"Fictief",decided_by:{id:null,identifier:null,label_kind:"unknown"},decided_at:data.read_at}]}; });
+  // The consistent pair is valid and renders; an unavailable section is respected, never reconstructed.
+  for (const [label, change] of [["consistent links", data=>linked(data,()=>{})],
+    ["links next to unavailable registrations", data=>{ linked(data,()=>{}); data.sections.registrations={status:"unavailable",data:null}; }]]) {
+    await page.route("**"+path,async route=>{ const data=await (await route.fetch()).json(); change(data); await route.fulfill({json:data}); });
+    await page.reload();
+    await section.waitFor();
+    assert.equal(await page.getByText("Genealogie afdrukken").count(),1,label);
+    await page.unroute("**"+path);
+  }
   // A known actor ID whose account no longer resolves is valid: ID kept, no label.
   await page.route("**"+path,async route=>{
     const data=await (await route.fetch()).json();

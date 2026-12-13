@@ -38,8 +38,12 @@ BEGIN
    OR (f.approval_required AND f.actual_batch_count<>f.nominal_batch_count AND f.approved_by IS DISTINCT FROM f.formed_by)
    THEN state:='inconsistent'; END IF;
  -- Without a parent no formation is proven; modern residue there is a contradiction (G-H3a-B2 N04).
+ -- G-H3a-B3 F06: both writers create the parent together with the claiming work request and its status
+ -- transition, so a claiming work request or its activation without a parent is residue as well.
  ELSE state:=CASE WHEN modern OR EXISTS (SELECT FROM lot_contract_application a WHERE a.lot_id=target)
    OR EXISTS (SELECT FROM lot_contract_attempt t JOIN stapregistratie r ON r.id=t.registration_id WHERE r.lot_id=target)
+   OR EXISTS (SELECT FROM work_request x WHERE x.lot_id=target)
+   OR EXISTS (SELECT FROM work_request_lot_activation act JOIN work_request x ON x.id=act.work_request_id WHERE x.lot_id=target)
    THEN 'inconsistent' ELSE 'unavailable' END;
  END IF;
 
@@ -102,15 +106,18 @@ BEGIN
       OR b_id IS NULL OR j_id IS NULL OR c_id IS NULL OR (item ? 'control_recipe_revision_id' AND cv_id IS NULL)),
     bool_or(batch_uses>1 OR job_uses>1 OR j_status<>'completed'
       OR (j_request,j_batch,c_batch,c_job,b_product) IS DISTINCT FROM (w.id,b_id,b_id,j_id,o.product_id)
-      OR (item ? 'revision' AND v_id IS NULL) OR v_release<>j_release OR jr_version IS DISTINCT FROM v_version
+      -- G-H3a-B3 F08: without a revision key no revision is linked; only present keys are compared.
+      OR (item ? 'revision' AND v_id IS NULL) OR v_release<>j_release OR (v_id IS NOT NULL AND jr_version IS DISTINCT FROM v_version)
       OR (item ? 'revision' AND item->'revision' IS DISTINCT FROM to_jsonb(v_revision))
-      OR (item ? 'master_recipe_version_id' AND item->>'master_recipe_version_id' IS DISTINCT FROM v_version::text)
+      OR (item ? 'master_recipe_version_id' AND item->>'master_recipe_version_id' IS DISTINCT FROM coalesce(v_version,jr_version)::text)
       OR (modern AND NOT item ?& ARRAY['revision','master_recipe_version_id'])
       OR (modern AND (item->>'recipe_release_id' IS DISTINCT FROM v_release::text
         OR item->>'control_recipe_revision_id' IS DISTINCT FROM v_id::text
         OR (SELECT count(*) FROM jsonb_array_elements(jobs) x WHERE x @> jsonb_build_object(
           'job_id',j_id,'job_change_no',j_change,'job_status','completed','batch_id',b_id,'batch_status','in_productie',
           'job_release_id',j_release,'revision_id',v_id,'revision_release_id',v_release,'recipe_version_id',v_version))<>1))
+      -- The later non-contract writer (work_request_form_lot) also stores release and revision ids, so the
+      -- composition shape is no regime discriminator; present keys must match exactly.
       OR (NOT modern AND item ?| ARRAY['recipe_release_id','control_recipe_revision_id']
         AND (item->>'recipe_release_id',item->>'control_recipe_revision_id') IS DISTINCT FROM (v_release::text,v_id::text))),
     -- G-H3a-B2 N05: a legacy entry without its revision keys is missing evidence, not a contradiction.
@@ -140,7 +147,12 @@ BEGIN
         -- G-H3a-B2 N05: exactly one control recipe for this job and batch, all of its revisions on the job release.
         AND (SELECT count(*) FROM control_recipe cr WHERE cr.job_order_id=j.id OR cr.batch_id=j.batch_id)=1
         AND NOT EXISTS (SELECT FROM control_recipe cr JOIN control_recipe_revision rv ON rv.control_recipe_id=cr.id
-          WHERE cr.job_order_id=j.id AND rv.recipe_release_id IS DISTINCT FROM j.recipe_release_id) AS chain_ok,
+          WHERE cr.job_order_id=j.id AND rv.recipe_release_id IS DISTINCT FROM j.recipe_release_id)
+        -- G-H3a-B3 F08: control_recipe_change_apply copies release AND version from its base revision, so
+        -- every revision (MOC included) carries the version of the job release.
+        AND NOT EXISTS (SELECT FROM control_recipe cr JOIN control_recipe_revision rv ON rv.control_recipe_id=cr.id
+          JOIN recipe_release rr ON rr.id=j.recipe_release_id
+          WHERE cr.job_order_id=j.id AND rv.recipe_version_id IS DISTINCT FROM rr.recipe_version_id) AS chain_ok,
       j.id=ANY(job_keys) AS selected
     FROM job_order j WHERE j.work_request_id=w.id AND j.status<>'cancelled'),
   excluded AS (
@@ -158,18 +170,23 @@ BEGIN
       -- decision at the same moment makes the order uncertain.
       EXISTS (SELECT FROM batch_besluit tie WHERE tie.batch_id=j.batch_id AND tie.id<>d.id AND tie.besloten_op=d.besloten_op
         AND tie.besluit<>'in_beoordeling') AS tie,
-      (SELECT count(*) FROM batch_besluit hold WHERE hold.batch_id=j.batch_id AND hold.besluit='in_beoordeling' AND hold.besloten_op<=d.besloten_op) AS holds,
-      (SELECT max(hold.besloten_op) FROM batch_besluit hold WHERE hold.batch_id=j.batch_id AND hold.besluit='in_beoordeling' AND hold.besloten_op<=d.besloten_op) AS last_hold,
-      -- G-H3a-B2 N05: the single hold; at the same moment as the rejection it must be the same actor
-      -- (one writer transaction), otherwise the order of events is not proven.
-      (SELECT bool_and(EXISTS (SELECT FROM gebruiker g WHERE g.id=hold.besloten_door)
-          AND (hold.besloten_op<d.besloten_op OR hold.besloten_door=d.besloten_door))
-       FROM batch_besluit hold WHERE hold.batch_id=j.batch_id AND hold.besluit='in_beoordeling' AND hold.besloten_op<=d.besloten_op) AS hold_ok,
-      EXISTS (SELECT FROM batch_besluit mid WHERE mid.batch_id=j.batch_id AND mid.besluit IN ('vrijgegeven','herbewerken')
-        AND mid.besloten_op<d.besloten_op AND mid.besloten_op>=(SELECT max(hold.besloten_op) FROM batch_besluit hold
-          WHERE hold.batch_id=j.batch_id AND hold.besluit='in_beoordeling' AND hold.besloten_op<=d.besloten_op)) AS interrupted,
+      -- G-H3a-B3 F07: verwerk_batch_besluit allows hold -> release/rework -> hold -> ... -> hold -> rejection.
+      -- Every decision before the rejection must form that alternation in strictly increasing time (closed
+      -- earlier cycles are allowed, also before completion); the last one is the terminal hold.
+      (SELECT count(*)%2=1 AND bool_and(CASE WHEN q.pos%2=1 THEN q.besluit='in_beoordeling'
+           ELSE q.besluit IN ('vrijgegeven','herbewerken') END AND (q.prev_at IS NULL OR q.besloten_op>q.prev_at))
+       FROM (SELECT x.besluit,x.besloten_op,row_number() OVER w AS pos,lag(x.besloten_op) OVER w AS prev_at
+             FROM batch_besluit x WHERE x.batch_id=j.batch_id AND x.id IS DISTINCT FROM d.id
+             WINDOW w AS (ORDER BY x.besloten_op,x.id)) q) AS cycles_ok,
+      last.besloten_op AS last_hold,
+      -- The terminal hold: an existing actor; at the same moment as the rejection it must be the same actor
+      -- (one writer transaction), otherwise the order of events is not proven (v0.5).
+      (last.besluit='in_beoordeling' AND EXISTS (SELECT FROM gebruiker g WHERE g.id=last.besloten_door)
+        AND (last.besloten_op<d.besloten_op OR last.besloten_door=d.besloten_door)) AS hold_ok,
       EXISTS (SELECT FROM batch bb WHERE bb.id=j.batch_id AND bb.status<>'afgekeurd') AS batch_not_rejected
     FROM jobset j LEFT JOIN batch_besluit d ON d.batch_id=j.batch_id AND d.besluit='afgekeurd'
+    LEFT JOIN LATERAL (SELECT x.* FROM batch_besluit x WHERE x.batch_id=j.batch_id AND x.id IS DISTINCT FROM d.id
+      ORDER BY x.besloten_op DESC,x.id DESC LIMIT 1) last ON true
     WHERE NOT j.selected),
   formation_history AS (
     SELECT count(*) AS n,bool_or((h.from_status,h.to_status,h.changed_by,h.reason)
@@ -182,7 +199,7 @@ BEGIN
       WHEN e.completion_rows>1 OR e.completion_bad>0 OR e.rejections>1 OR fh.n>1 OR fh.bad
         OR (e.rejections=1 AND (e.batch_not_rejected OR e.after_rejection)) THEN 'inconsistent'
       WHEN e.rejections=1 AND e.completion_rows=1 AND fh.n=1 AND e.rejector_exists AND btrim(e.rejected_reason)<>''
-        AND e.holds=1 AND e.hold_ok AND NOT e.interrupted AND NOT e.tie AND isfinite(e.completed_at) AND isfinite(e.rejected_at)
+        AND e.cycles_ok AND e.hold_ok AND NOT e.tie AND isfinite(e.completed_at) AND isfinite(e.rejected_at)
         AND isfinite(e.last_hold) AND isfinite(f.formed_at) AND isfinite(fh.changed_at)
         AND e.completed_at<e.last_hold AND e.last_hold<=e.rejected_at AND e.rejected_at<f.formed_at AND f.formed_at<=fh.changed_at
         THEN 'recorded'
@@ -226,8 +243,12 @@ BEGIN
     OR EXISTS (SELECT FROM lot_contract_attempt t JOIN stapregistratie r ON r.id=t.registration_id WHERE r.lot_id=target);
   -- Positive trace of the formation writer: exactly one status transition planned -> lot_formed by the
   -- forming actor with the recorded reason. Absent: evidence missing (unavailable), never a fallback.
+  -- G-H3a-B3 F06: the transition is the shared trace of both writers, not the regime discriminator (that
+  -- is the snapshot, the durable activation, the recipe's lot requirements and the absence of residue above). Both write it after the parent in the same
+  -- transaction with clock_timestamp(): a finite moment not before formed_at. Never proof of order itself.
   SELECT CASE WHEN count(*)=0 THEN NULL ELSE count(*)=1 AND bool_and((h.from_status,h.to_status,h.changed_by,h.reason)
-      IS NOT DISTINCT FROM ('planned'::text,'lot_formed'::text,f.formed_by,f.deviation_reason)) END
+      IS NOT DISTINCT FROM ('planned'::text,'lot_formed'::text,f.formed_by,f.deviation_reason)
+      AND isfinite(h.changed_at) AND isfinite(f.formed_at) AND h.changed_at>=f.formed_at) END
    INTO regime_proven FROM work_request_status_history h WHERE h.work_request_id=w.id AND h.change_no=w.change_no;
   IF original IS NULL OR NOT EXISTS (SELECT FROM recipe_lot_rule rule WHERE rule.recipe_version_id=selected_version
       AND rule.nominal_batch_count=f.nominal_batch_count AND rule.deviation_approval_required=f.approval_required)
@@ -270,6 +291,9 @@ BEGIN
     'original_norm_release',genealogy_section(CASE WHEN original IS NOT NULL THEN 'recorded' WHEN has_parent THEN 'inconsistent' ELSE 'unavailable' END,original),
     'contract',genealogy_section(CASE WHEN modern THEN route_state ELSE 'unavailable' END,contract),
     'legacy_membership_reconciliation',genealogy_section(reconciliation,jsonb_build_object('result',result)))
-    ||genealogy_history(target,current_ids||members,modern,CASE WHEN NOT has_parent AND NOT modern THEN 'recorded' ELSE route_state END));
+    -- G-H3a-B3 F06: a lot without parent shows its plain history only when no residue was found
+    -- (state unavailable); residue makes the history inconsistent as well.
+    ||genealogy_history(target,current_ids||members,modern,CASE WHEN NOT has_parent THEN
+      CASE WHEN state='unavailable' THEN 'recorded' ELSE state END ELSE route_state END));
 EXCEPTION WHEN no_data_found OR too_many_rows OR data_exception THEN RETURN NULL;
 END $$;

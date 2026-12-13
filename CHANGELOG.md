@@ -7,6 +7,8 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- Herstel H3a-B4 (#160, 82/98/101, migratie 0266): de lotgenealogie controleert nu ook verplichte gegevens van gekoppelde lots, de vastgelegde momentopname bij een lottoepassing en de bronnen van bevroren meetgrenzen; een ontbrekend verplicht gegeven maakt het lot altijd niet beschikbaar. Een eerder afgesloten vasthouding en een ontbrekende oude receptsleutel maken een historisch lot niet langer onterecht onbeschikbaar; herwerk na een receptwijziging wordt correct herkend. Het scherm weigert tegenstrijdige koppelingen tussen registraties, keuringen en herbewerkingen. Geen nieuwe rechten.
+
 - Herstel H3a-B3 (#160, 82/98/101, migratie 0265): de lotgenealogie volgt nu ook rondes, receptfasen, opgeslagen toepassingsgegevens en gekoppelde andere lots; een onvindbare koppeling maakt het lot niet beschikbaar. Strengere bewijsregels voor vorming, afkeur en pogingen. Een lezing duurt nu tientallen milliseconden in plaats van bijna twee seconden.
 
 - Herstel H3a-B2 (#160, 82/98/101, migratie 0264): de lotgenealogie controleert eerst alle gekoppelde batches, opdrachten, recepten en registraties; ontbreekt er één of mag de lezer er één niet zien, dan is het lot niet beschikbaar. Strengere controle van activering, uitsluiting en pogingen, overgang altijd "niet van toepassing", Excel-tijden ook voor losse batchbesluiten, en een vast aantal databasevragen ongeacht het aantal batches. Geen nieuwe rechten.

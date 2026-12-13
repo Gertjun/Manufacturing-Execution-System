@@ -57,6 +57,32 @@ def snapshot_state(db):
              FROM pg_proc p WHERE p.pronamespace='fabriek'::regnamespace))""").fetchone()
 
 
+def official_migrate(database):
+    """The official entry point (tools/migreer.mjs): pending migrations, registration and rights."""
+    settings = socket_dir / f"{database}.json"
+    settings.write_text(json.dumps({"db": {"host": str(socket_dir), "port": 5432, "database": database, "user": "mes_app", "password": ""},
+                                    "beheerDb": {"user": "postgres", "password": ""}}))
+    return subprocess.run(["node", str(ROOT / "tools/migreer.mjs"), "--instellingen", str(settings)],
+                          capture_output=True, text=True, cwd=ROOT)
+
+
+def full_dump(database):
+    """Complete plain dump (schema, data, ACLs) except the maintenance log, whose one intended refusal row is
+    asserted separately; the random \\restrict keys and the dump header are dropped."""
+    out = subprocess.run(["pg_dump", "--no-sync", "--exclude-table-data=fabriek.onderhoud_log", "-d", database],
+                         capture_output=True, text=True, check=True).stdout
+    return "\n".join(line for line in out.splitlines()
+                     if not line.startswith(("-- Dumped ", "\\restrict ", "\\unrestrict "))
+                     and "onderhoud_log_id_seq'" not in line)
+
+
+def refusal_logged(database):
+    """The official tool records exactly one failed 0250 run in the maintenance log, nothing else."""
+    with psycopg.connect(dbname=database) as db:
+        return db.execute("""SELECT count(*)=1 AND bool_and(soort='migratie' AND NOT gelukt AND melding LIKE '%%Migratie 0250 gestopt%%')
+            FROM fabriek.onderhoud_log""").fetchone()[0]
+
+
 # Each guard subcondition separately. A variant the 0249 constraints already forbid is reported, not faked.
 variants = {
     "transition evidence row": [("work_request_lot_transition_evidence", {})],
@@ -83,7 +109,11 @@ for label, rows in variants.items():
                 for table, overrides in rows:
                     fill(db, table, overrides)
         except psycopg.errors.CheckViolation as error:
-            print("INFO H3-T03 b2 variant not representable at 0249 (constraint):", label, error.diag.constraint_name)
+            definition = db.execute("""SELECT pg_get_constraintdef(oid) FROM pg_constraint
+                WHERE conname=%s AND connamespace='fabriek'::regnamespace""", (error.diag.constraint_name,)).fetchone()[0]
+            # Proof instead of a fake: the 0249 schema itself forbids this variant.
+            assert "transition_evidence_id IS NULL" in definition, definition
+            print("PASS H3-T03 b2 variant unreachable at 0249:", label, "-", error.diag.constraint_name, definition)
             continue
         before = snapshot_state(db)
         assert before[3] == 249, before
@@ -96,6 +126,21 @@ for label, rows in variants.items():
         after = snapshot_state(db)
         assert after == before, (label, before, after)
         print("PASS H3-T03 b2 0250 refuses", label, "with 55000; exact rows, version and schema fingerprint unchanged")
+    # G-H3a-B3 F13: the same variant through the official entry point, compared on a complete dump
+    # (all schemas, rows, defaults, indexes, triggers, ACLs and function sources), not only a fingerprint.
+    official = name + "_official"
+    with psycopg.connect(dbname="postgres", autocommit=True) as admin:
+        admin.execute(f"CREATE DATABASE {official} TEMPLATE {name}")
+    dump_before = full_dump(official)
+    result = official_migrate(official)
+    assert result.returncode != 0 and "Migratie 0250 gestopt" in result.stdout + result.stderr, (label, result.stdout[-400:] + result.stderr[-400:])
+    dump_after = full_dump(official)
+    assert refusal_logged(official), label + ": refusal not logged exactly once"
+    if dump_after != dump_before:
+        import difflib
+        print("\n".join(list(difflib.unified_diff(dump_before.splitlines(), dump_after.splitlines(), lineterm=""))[:60]))
+    assert dump_after == dump_before, label + ": official refusal changed the database"
+    print("PASS H3-T03 b2 official migreer.mjs refuses", label, "; complete dump unchanged apart from one logged refusal")
 
 with psycopg.connect(dbname="postgres", autocommit=True) as admin:
     admin.execute("CREATE DATABASE guard_clean")
@@ -114,15 +159,6 @@ with psycopg.connect(dbname="guard_clean", autocommit=True) as db:
         FROM schema_versie""").fetchone()
     assert state == (len(migrations), True, True, True), state
     print("PASS H3-T03 b2 transition-free upgrade 0249 -> %04d" % state[0])
-
-
-def official_migrate(database):
-    """The official entry point (tools/migreer.mjs): pending migrations, registration and rights."""
-    settings = socket_dir / f"{database}.json"
-    settings.write_text(json.dumps({"db": {"host": str(socket_dir), "port": 5432, "database": database, "user": "mes_app", "password": ""},
-                                    "beheerDb": {"user": "postgres", "password": ""}}))
-    return subprocess.run(["node", str(ROOT / "tools/migreer.mjs"), "--instellingen", str(settings)],
-                          capture_output=True, text=True, cwd=ROOT)
 
 
 # Official upgrade path: refused with evidence (state unchanged), complete without evidence.

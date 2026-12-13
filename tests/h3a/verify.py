@@ -102,6 +102,73 @@ with psycopg.connect(dbname=sys.argv[1], options="-c search_path=fabriek") as db
                     assert response["sections"][key] == {"status":expected,"data":None}, (label,key)
             db.execute("ROLLBACK TO negative")
             print("PASS H3-T03",label)
+        # G-H3a-B3 F06-F08: positive and negative writer semantics on the same real 0185 fixture.
+        # expected: a status for all six sections, or a dict of section -> status ("recorded" keeps data).
+        six = ["frozen_members","formation","legacy_membership_reconciliation","registrations","rework_orders","batch_decisions"]
+        for label, change, expected in [
+            # F07: an earlier closed cycle (hold -> release) before the terminal hold is valid, also before completion.
+            ("earlier closed hold cycle", """INSERT INTO batch_besluit(batch_id,besluit,reden,besloten_door,besloten_op)
+                SELECT d.batch_id,v.besluit,'Fictieve eerdere cyclus',d.besloten_door,d.besloten_op-v.shift
+                FROM batch_besluit d CROSS JOIN (VALUES ('in_beoordeling',interval '3 days'),('vrijgegeven',interval '2 days')) v(besluit,shift)
+                WHERE d.besluit='in_beoordeling' AND d.batch_id=%s""", "recorded"),
+            ("earlier closed rework cycle", """INSERT INTO batch_besluit(batch_id,besluit,reden,besloten_door,besloten_op)
+                SELECT d.batch_id,v.besluit,'Fictieve eerdere cyclus',d.besloten_door,d.besloten_op-v.shift
+                FROM batch_besluit d CROSS JOIN (VALUES ('in_beoordeling',interval '2 minutes'),('herbewerken',interval '1 minute')) v(besluit,shift)
+                WHERE d.besluit='in_beoordeling' AND d.batch_id=%s""", "recorded"),
+            ("earlier cycle closed at the moment of the terminal hold", """INSERT INTO batch_besluit(batch_id,besluit,reden,besloten_door,besloten_op)
+                SELECT d.batch_id,v.besluit,'Fictieve eerdere cyclus',d.besloten_door,d.besloten_op-v.shift
+                FROM batch_besluit d CROSS JOIN (VALUES ('in_beoordeling',interval '1 minute'),('vrijgegeven',interval '0')) v(besluit,shift)
+                WHERE d.besluit='in_beoordeling' AND d.batch_id=%s""", "unavailable"),
+            ("release at the moment of the rejection", """INSERT INTO batch_besluit(batch_id,besluit,reden,besloten_door,besloten_op)
+                SELECT r.batch_id,'vrijgegeven','Fictief',r.besloten_door,r.besloten_op
+                FROM batch_besluit r WHERE r.besluit='afgekeurd' AND r.batch_id=%s""", "unavailable"),
+            # F08: a legacy entry without its revision (or version) key is missing evidence, not a contradiction.
+            ("legacy entry without revision key", """UPDATE lot_control_recipe SET composition=jsonb_set(composition,'{0}',(composition->0)-'revision')
+                WHERE EXISTS(SELECT FROM batch WHERE id=%s)""", "unavailable"),
+            ("legacy entry without version key", """UPDATE lot_control_recipe SET composition=jsonb_set(composition,'{0}',(composition->0)-'master_recipe_version_id')
+                WHERE EXISTS(SELECT FROM batch WHERE id=%s)""", "unavailable"),
+            ("legacy entry without both revision keys", """UPDATE lot_control_recipe SET composition=jsonb_set(composition,'{0}',
+                (composition->0)-'revision'-'master_recipe_version_id') WHERE EXISTS(SELECT FROM batch WHERE id=%s)""", "unavailable"),
+            ("legacy entry with a contradicting version key", """WITH copy AS (INSERT INTO master_recipe_version
+                SELECT (jsonb_populate_record(NULL::master_recipe_version,to_jsonb(v)||jsonb_build_object('id',gen_random_uuid(),'revision',99))).*
+                FROM master_recipe_version v JOIN lot_control_recipe f ON v.id::text=f.composition#>>'{0,master_recipe_version_id}' RETURNING id)
+                UPDATE lot_control_recipe SET composition=jsonb_set(composition,'{0,master_recipe_version_id}',(SELECT to_jsonb(id::text) FROM copy))
+                WHERE EXISTS(SELECT FROM batch WHERE id=%s)""", "inconsistent"),
+            # F06: the shared transition is not before formation.
+            ("formation transition before formed_at", """UPDATE work_request_status_history SET changed_at=(SELECT formed_at-interval '1 second' FROM lot_control_recipe)
+                WHERE (work_request_id,change_no)=(SELECT w.id,w.change_no FROM work_request w JOIN lot_control_recipe f ON f.work_request_id=w.id)
+                AND EXISTS(SELECT FROM batch WHERE id=%s)""", "inconsistent"),
+            # Present release/revision keys must match (the later non-contract writer stores them too).
+            ("legacy composition with a release key and no matching revision id", """UPDATE lot_control_recipe f SET composition=jsonb_set(composition,'{0,recipe_release_id}',
+                to_jsonb((SELECT w.norm_recipe_release_id::text FROM work_request w WHERE w.id=f.work_request_id)))
+                WHERE EXISTS(SELECT FROM batch WHERE id=%s)""", "inconsistent"),
+            # F06: without the parent, a claiming work request is residue; without it the lot is merely unproven.
+            ("no parent but a claiming work request", "DELETE FROM lot_control_recipe WHERE EXISTS(SELECT FROM batch WHERE id=%s)",
+             {"frozen_members":"inconsistent","formation":"inconsistent","registrations":"inconsistent","batch_decisions":"inconsistent"}),
+            ("no parent and no claiming work request", """WITH gone AS (DELETE FROM lot_control_recipe WHERE EXISTS(SELECT FROM batch WHERE id=%s)
+                RETURNING work_request_id) UPDATE work_request SET lot_id=NULL,status='planned' WHERE id IN (SELECT work_request_id FROM gone)""",
+             {"frozen_members":"unavailable","formation":"unavailable","registrations":"recorded","batch_decisions":"recorded"}),
+        ]:
+            db.execute("SAVEPOINT writer")
+            db.execute("SET LOCAL session_replication_role=replica")
+            assert db.execute(change, (batch,)).rowcount, label
+            db.execute("SET LOCAL session_replication_role=origin")
+            response, legacy = read()
+            assert response is not None, label
+            statuses = {key: item["status"] for key, item in response["sections"].items()}
+            if expected == "recorded":
+                assert all(statuses[key] == "recorded" for key in six), (label, statuses)
+                assert response["sections"]["legacy_membership_reconciliation"]["data"]["result"] == "proven_exclusions", label
+                assert number not in json.dumps([response, legacy]), label
+            elif isinstance(expected, dict):
+                assert all(statuses[key] == value for key, value in expected.items()), (label, statuses)
+                assert legacy is None, label
+            else:
+                assert legacy is None, label
+                for key in six:
+                    assert response["sections"][key] == {"status":expected,"data":None}, (label,key)
+            db.execute("ROLLBACK TO writer")
+            print("PASS H3-T03 c writer semantics:", label, "->", expected if isinstance(expected, str) else "per section")
     db.rollback()
 
 # Status and link matrix on the current member. All synthetic rows roll back.
@@ -258,4 +325,67 @@ with psycopg.connect(dbname=sys.argv[1], options="-c search_path=fabriek -c stat
         db.execute("ROLLBACK TO cost")
     assert len(set(counts.values())) == 1, counts
     print("PASS H3-T03 h statement count independent of members/attempts/grants", counts)
+    db.rollback()
+
+# G-H3a-B3 F12: connected chains and diverse product contexts. Information only: no new acceptance norm.
+# Each extra lot hangs off the previous work request through a cancelled job whose batch is in that lot,
+# so the candidate graph must traverse the whole chain; every batch gets its own fictive product copy.
+with psycopg.connect(dbname=sys.argv[1], options="-c search_path=fabriek -c statement_timeout=120000") as db:
+    db.execute("LOAD 'auto_explain'")
+    db.execute("SET LOCAL ROLE mes_app")
+    proof = scalar("SELECT session_proof FROM execution_session_login('f104.sup','fictief-f104',NULL)")
+    scalar("SELECT execution_bind_transaction(%s,%s)", (proof, actor))
+    db.execute("RESET ROLE")
+    for length, products in ((1, 1), (10, 5), (50, 25)):
+        db.execute("SAVEPOINT chain")
+        db.execute("SET LOCAL session_replication_role=replica")
+        # Fictive product copies, unscoped grant of the actor stays decisive.
+        db.execute("""INSERT INTO product SELECT (jsonb_populate_record(NULL::product,to_jsonb(p)||jsonb_build_object(
+                'id',gen_random_uuid(),'code','H3A-P'||n))).* FROM product p CROSS JOIN generate_series(1,%s) n
+            WHERE p.id=%s""", (products, product))
+        db.execute("UPDATE authorization_grant SET product_id=NULL WHERE user_id=%s", (actor,))
+        db.execute("""DO $$
+            DECLARE f lot_control_recipe; w work_request; j job_order; b batch; prev uuid; lot_i uuid; wr_i uuid; batch_i uuid;
+              products uuid[]:=ARRAY(SELECT id FROM product WHERE code LIKE 'H3A-P%%' ORDER BY code);
+            BEGIN
+              SELECT * INTO f FROM lot_control_recipe LIMIT 1;
+              SELECT * INTO w FROM work_request WHERE id=f.work_request_id;
+              SELECT * INTO j FROM job_order WHERE work_request_id=w.id ORDER BY sequence LIMIT 1;
+              SELECT * INTO b FROM batch WHERE id=j.batch_id;
+              prev:=w.id;
+              FOR i IN 1..%s LOOP
+                lot_i:=gen_random_uuid(); wr_i:=gen_random_uuid(); batch_i:=gen_random_uuid();
+                INSERT INTO lot SELECT (jsonb_populate_record(NULL::lot,to_jsonb(l)||jsonb_build_object('id',lot_i,
+                  'lotnummer','L-2096-'||lpad(i::text,4,'0')))).* FROM lot l WHERE l.id=f.lot_id;
+                INSERT INTO work_request SELECT (jsonb_populate_record(NULL::work_request,to_jsonb(w)||jsonb_build_object('id',wr_i,
+                  'code','WR-2096-'||lpad(i::text,4,'0'),'lot_id',lot_i))).*;
+                INSERT INTO lot_control_recipe SELECT (jsonb_populate_record(NULL::lot_control_recipe,to_jsonb(f)||jsonb_build_object(
+                  'lot_id',lot_i,'work_request_id',wr_i))).*;
+                INSERT INTO batch SELECT (jsonb_populate_record(NULL::batch,to_jsonb(b)||jsonb_build_object('id',batch_i,
+                  'batchnummer','B-2096-'||lpad(i::text,4,'0'),'lot_id',lot_i,'status','in_lot',
+                  'product_id',products[1+(i %% array_length(products,1))]))).*;
+                INSERT INTO job_order SELECT (jsonb_populate_record(NULL::job_order,to_jsonb(j)||jsonb_build_object('id',gen_random_uuid(),
+                  'code','JO-2096-'||lpad(i::text,4,'0'),'work_request_id',prev,'batch_id',batch_i,'status','cancelled','sequence',900+i))).*;
+                prev:=wr_i;
+              END LOOP;
+            END $$""".replace("%s", str(length)).replace("%%", "%"))
+        db.execute("SET LOCAL session_replication_role=origin")
+        db.execute("SET LOCAL auto_explain.log_min_duration=0")
+        db.execute("SET LOCAL auto_explain.log_nested_statements=on")
+        db.execute("SET LOCAL client_min_messages=log")
+        logged = []
+        db.add_notice_handler(lambda d: logged.append(d.message_primary or ""))
+        db.execute("SET LOCAL ROLE mes_app")
+        started = time.perf_counter()
+        data = scalar("SELECT lot_genealogy_read('L-2026-8101')")
+        elapsed = time.perf_counter() - started
+        statements = sum(1 for m in logged if m.startswith("duration:"))
+        plan = scalar("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) SELECT lot_genealogy_read('L-2026-8101')")[0]
+        db.execute("RESET ROLE")
+        db.execute("SET LOCAL client_min_messages=notice")
+        db._notice_handlers.clear()
+        assert data is not None and data["sections"]["current_members"]["status"] == "recorded", length
+        print(f"PASS-INFO H3-T03 h chain lots={length} distinct_products={products} nested_statements={statements} "
+              f"elapsed={elapsed*1000:.1f}ms explain={plan['Execution Time']:.1f}ms buffer_hits={plan['Plan']['Shared Hit Blocks']}")
+        db.execute("ROLLBACK TO chain")
     db.rollback()

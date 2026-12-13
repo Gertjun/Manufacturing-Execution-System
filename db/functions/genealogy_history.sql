@@ -36,7 +36,13 @@ BEGIN
           -- G-H3a-B2 N06: writer invariants of lot_contract_attempt_insert_guard.
           OR s.lot_id IS NULL OR r.gestart_op<s.measurement_cutoff
           OR (t.registration_id=s.formation_registration_id) IS DISTINCT FROM (a.recipe_binding_id=s.formation_binding_id AND t.attempt_no=1)
-          OR (SELECT count(*)<>max(x.attempt_no) OR min(x.attempt_no)<>1 FROM lot_contract_attempt x WHERE x.application_id=a.id)))
+          OR (SELECT count(*)<>max(x.attempt_no) OR min(x.attempt_no)<>1 FROM lot_contract_attempt x WHERE x.application_id=a.id)
+          -- G-H3a-B3 F09: the guard refuses a next attempt while an earlier one is open; registrations do
+          -- not reopen, so an open earlier attempt beside a later one contradicts the writer.
+          OR EXISTS (SELECT FROM lot_contract_attempt x JOIN stapregistratie xr ON xr.id=x.registration_id
+             WHERE x.application_id=a.id AND x.attempt_no<t.attempt_no AND xr.status='open')
+          -- v0.3: a lot attempt is registered in the product context of the frozen contract.
+          OR r.product_id::text IS DISTINCT FROM s.evidence#>>'{candidate,source_evidence,product_id}'))
       OR (SELECT count(*) FROM lot_contract_attempt other WHERE other.registration_id=r.id)>1
     )
   ) OR EXISTS (
@@ -58,18 +64,28 @@ BEGIN
           WHERE k.herbewerking_id=h.id AND (r.batch_id,r.lot_id) IS DISTINCT FROM (h.batch_id,h.lot_id))
       OR (x.order_id IS NOT NULL AND (h.batch_id IS NULL OR src.status IS DISTINCT FROM 'afgerond'
         OR st.execution_level IS DISTINCT FROM 'batch'
+        -- G-H3a-B3 F10: 0210 keys the source on the logical occurrence of the requested snapshot, not on
+        -- the physical step or the snapshot id: after a valid MOC revision the requested snapshot belongs to
+        -- the newer revision while the source registration keeps its historical execution link.
         OR NOT EXISTS (SELECT FROM control_recipe_registration_attempt ra WHERE ra.registration_id=src.id
            AND ra.procedural_element_id=st.procedural_element_id AND ra.batch_id=h.batch_id
            AND (ra.processtap_id,ra.poging)=(src.processtap_id,src.poging))
-        -- G-H3a-B2 N06: the source is the last completed attempt of that step before the order was created.
-        OR EXISTS (SELECT FROM stapregistratie later WHERE later.batch_id=src.batch_id AND later.processtap_id=src.processtap_id
-           AND later.poging>src.poging AND later.status='afgerond' AND later.afgerond_op<=h.aangemaakt_op AND later.id IS DISTINCT FROM f.id)
+        -- The source was completed when the order was created.
+        OR src.afgerond_op IS NULL OR NOT isfinite(src.afgerond_op) OR src.afgerond_op>h.aangemaakt_op
+        -- It was the last attempt of that occurrence: no later attempt of the same occurrence (other than the
+        -- follow-up) started before the order, and no attempt of that step with unknown occurrence then.
+        OR EXISTS (SELECT FROM control_recipe_registration_attempt later JOIN stapregistratie lr ON lr.id=later.registration_id
+           WHERE later.batch_id=h.batch_id AND later.procedural_element_id=st.procedural_element_id
+             AND later.poging>src.poging AND lr.gestart_op<=h.aangemaakt_op AND lr.id IS DISTINCT FROM f.id)
+        OR EXISTS (SELECT FROM control_recipe_registration_attempt unknown JOIN stapregistratie ur ON ur.id=unknown.registration_id
+           WHERE unknown.batch_id=h.batch_id AND unknown.processtap_id=src.processtap_id AND unknown.procedural_element_id IS NULL
+             AND ur.gestart_op<=h.aangemaakt_op AND ur.id IS DISTINCT FROM f.id)
         OR (h.status='gestart' AND NOT EXISTS (SELECT FROM control_recipe_registration_attempt ra
            WHERE ra.registration_id=f.id AND ra.procedural_element_id=st.procedural_element_id AND ra.batch_id=h.batch_id
              AND (ra.processtap_id,ra.poging)=(f.processtap_id,f.poging)))
-        OR (src.batch_id,c.batch_id,st.processtap_id,src.control_recipe_step_id,src.processtap_id)
-        IS DISTINCT FROM (h.batch_id,h.batch_id,h.processtap_id,st.id,h.processtap_id)
-        OR (h.status='gestart' AND (f.control_recipe_step_id IS DISTINCT FROM st.id OR f.id=src.id))))
+        OR (src.batch_id,c.batch_id,st.processtap_id,src.processtap_id)
+        IS DISTINCT FROM (h.batch_id,h.batch_id,h.processtap_id,h.processtap_id)
+        OR (h.status='gestart' AND f.id=src.id)))
     )
   ) THEN history_state:='inconsistent'; END IF;
  END IF;
