@@ -6,7 +6,7 @@ import { drukEtikettenAf, FORMATEN, type EtiketInfo, type Formaat } from "../../
 import { beslisKeuring, bevestigInstructie, chooseEquipment, corrigeer, corrigeerGrondstof, losConflictOp, registratie, rondAf, slaGrondstoffenOp, slaWaardenOp, stappen, type GrondstofInvoer, type Invoer } from "../registraties";
 import { sessie } from "../sessie";
 import { heeftProductRecht, rechtenOnline } from "../rechten";
-import { acties, heeftWachtende, opStatus, refusedStart, startRefusalMessage } from "../wachtrij";
+import { blockedRegistration, heeftWachtende, opStatus, startRefusalMessage } from "../wachtrij";
 import type { Conflict, Instructie, Markering, EquipmentChoice, Registratie, VeldMetWaarde } from "../types";
 import { bevestig, bezigBij, h, laden, melding, tijd, toon, vastHouden, vraag } from "../ui";
 import { formatExactDecimal } from "../../../gedeeld/notatie";
@@ -52,7 +52,7 @@ export async function registratieScherm(id: string) {
     reg = await registratie(id);
     if (!actueel()) return;
   } catch (e) {
-    const refusal = refusedStart(await acties(), id);
+    const refusal = await blockedRegistration(id);
     if (!actueel() || token !== sessie.token) return;
     if (refusal) return showRefusedStart(startRefusalMessage(refusal));
     toon(h("h1", {}, "Registratie niet gevonden"), h("p", {}, (e as Error).message), h("a", { href: "#/stappen" }, "Terug naar de stappen"));
@@ -93,7 +93,7 @@ function watchLocalRegistration(reg: Registratie) {
     bezig = true;
     void (async () => {
       try {
-        const refusal = refusedStart(await acties(), reg.id);
+        const refusal = await blockedRegistration(reg.id);
         if (!nogActueel()) return;
         if (refusal) {
           klaar();

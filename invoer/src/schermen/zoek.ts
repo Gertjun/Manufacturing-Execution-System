@@ -5,7 +5,7 @@ import { sessie } from "../sessie";
 import { heeftProductRecht, rechtenOnline } from "../rechten";
 import type { Registratie } from "../types";
 import { h, laden, melding, tijd, toon, vastHouden, vraag } from "../ui";
-import { acties, afgeschermdeActies, createsRegistration, currentQueueVersion, hasCaseLink, hasConfirmedCase, isArchived, onQueueChanged, reconcileInputCases, verwerk, verwijder, type Actie } from "../wachtrij";
+import { acties, afgeschermdeActies, createsRegistration, currentQueueVersion, hasCaseLink, hasConfirmedCase, isArchived, onQueueChanged, reconcileInputCases, refreshQueueStatus, verwerk, verwijder, type Actie } from "../wachtrij";
 
 interface BatchDetail {
   product?: string | null;
@@ -181,14 +181,31 @@ const ZAAK: Record<string, string> = { open: "Wacht op beoordeling", rejected: "
 
 let stopQueueListener: (() => void) | undefined;
 let refreshOnFocus = false;
+// G-161-B3 P09: gelijktijdige verversingen samenvoegen tot één lopende plus hoogstens één volgende.
+let rendering: Promise<void> | null = null;
+let pendingRender: boolean | null = null;
 
-export async function wachtrijScherm(reconcile = true) {
+export function wachtrijScherm(reconcile = true): Promise<void> {
+  if (rendering) {
+    pendingRender = (pendingRender ?? false) || reconcile;
+    return rendering;
+  }
+  rendering = renderQueueScreen(reconcile).finally(() => {
+    rendering = null;
+    const next = pendingRender;
+    pendingRender = null;
+    if (next !== null) void wachtrijScherm(next);
+  });
+  return rendering;
+}
+
+async function renderQueueScreen(reconcile: boolean) {
   const actueel = vastHouden();
   const token = sessie.token;
   // Zonder meldingen tussen tabbladen (of bij een gemiste melding) ververst het scherm bij terugkeer naar het venster.
   if (!refreshOnFocus) {
     refreshOnFocus = true;
-    const again = () => { if (location.hash === "#/wachtrij" && document.visibilityState === "visible") void wachtrijScherm(); };
+    const again = () => { if (location.hash === "#/wachtrij" && document.visibilityState === "visible") { void refreshQueueStatus(); void wachtrijScherm(); } };
     window.addEventListener("focus", again);
     document.addEventListener("visibilitychange", again);
   }
@@ -205,27 +222,27 @@ export async function wachtrijScherm(reconcile = true) {
   const [zaken, lijst, afgeschermd] = await Promise.all([stuur<Zaak[]>("GET", "/conflicten/offline-invoer/mijn").catch(() => null),
     acties(), afgeschermdeActies()]);
   if (!actueel() || token !== sessie.token) return;
-  if (version !== currentQueueVersion()) return wachtrijScherm(false);
+  if (version !== currentQueueVersion()) { pendingRender = pendingRender ?? false; return; }
   const centraal = lijst.filter(hasConfirmedCase);
-  const archief = lijst.filter(isArchived);
+  const archiveRows = lijst.filter(isArchived);
   const beoordelingNodig = (a: Actie) => !hasConfirmedCase(a) && !isArchived(a) && (a.status === "beoordeling" || hasCaseLink(a) ||
     (a.status === "fout" && (createsRegistration(a) || !a.userId || a.fout?.startsWith("Persoonlijke herkomst"))));
   const rij = (a: Actie) => {
     const bevestigd = hasConfirmedCase(a);
-    const gearchiveerd = isArchived(a);
-    const voorBeoordeling = bevestigd || gearchiveerd || beoordelingNodig(a);
+    const archived = isArchived(a);
+    const voorBeoordeling = bevestigd || archived || beoordelingNodig(a);
     return h(
       "li",
       { class: `rij wachtrij-${voorBeoordeling ? "beoordeling" : a.status}` },
       h("div", {}, h("div", { class: "rij-hoofd" }, a.omschrijving), h("div", { class: "rij-info" }, tijd(a.aangemaakt), a.operatornaam ? ` · ${a.operatornaam}` : ""),
         a.fout ? h("div", { class: "label-buiten_grens", style: "font-weight:700" }, a.fout) : null,
         bevestigd ? h("div", { class: "rij-info" }, "Centraal bewaard voor beoordeling; gaat na afhandeling naar Afgehandeld.")
-          : gearchiveerd ? h("div", { class: "rij-info" }, "Centraal beoordeeld. Bewaard op deze pc; wordt niet opnieuw verstuurd.")
+          : archived ? h("div", { class: "rij-info" }, "Centraal beoordeeld. Bewaard op deze pc; wordt niet opnieuw verstuurd.")
           : a.caseStatus === "missing" ? h("div", { class: "rij-info" }, "Eerder centraal bevestigd, nu niet meer. Laat dit beoordelen.")
           : a.serverRejected ? h("div", { class: "rij-info" }, "Centrale bevestiging ontbreekt nog; blijft op deze pc staan.") : null),
       bevestigd
         ? h("span", { class: "label label-wacht" }, "Ter beoordeling")
-        : gearchiveerd
+        : archived
         ? h("span", { class: "label" }, a.caseStatus === "rejected" ? "Afgewezen" : "Afgehandeld")
         : voorBeoordeling
         ? h("span", { class: "label label-wacht" }, "Beoordeling nodig")
@@ -259,9 +276,9 @@ export async function wachtrijScherm(reconcile = true) {
     fouten.length ? h("ul", { class: "lijst" }, fouten.map(rij)) : null,
     h("h2", {}, "Wacht op verzending"),
     wacht.length ? h("ul", { class: "lijst" }, wacht.map(rij)) : h("p", { class: "leeg" }, centraal.length || beoordeling.length || fouten.length || afgeschermd ? "Geen eigen acties klaar voor verzending." : "Alles is verstuurd."),
-    archief.length ? h("details", { class: "archief" }, h("summary", {}, `Afgehandeld op de server (${archief.length})`),
+    archiveRows.length ? h("details", { class: "archief" }, h("summary", {}, `Afgehandeld op de server (${archiveRows.length})`),
       h("p", {}, "Centraal afgewezen of afgehandeld. Deze regels blijven op deze pc bewaard en worden niet opnieuw verstuurd."),
-      h("ul", { class: "lijst archief-lijst" }, archief.map(rij))) : null,
+      h("ul", { class: "lijst archief-lijst" }, archiveRows.map(rij))) : null,
     h("h2", {}, "Mijn zaken ter beoordeling"),
     zaken === null ? h("p", { class: "leeg" }, "Alleen zichtbaar met verbinding.")
       : zaken.length ? h("ul", { class: "lijst zaken" }, zaken.map((z) => h("li", { class: "rij" },

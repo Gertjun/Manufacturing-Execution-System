@@ -327,7 +327,7 @@ try {
   await page.reload();
   await page.getByRole("heading", { name: "Centraal ter beoordeling" }).waitFor();
   check("Open zaak: lokale kopie blijft na herladen", (await reviewRow.count()) === 1 && (await queueRows()).some(a => a.caseId === zaken[0].id && a.volgnr === rowsBefore[0].volgnr));
-  // Een ploegleider handelt de zaak centraal af; daarna verdwijnt de lokale kopie vanzelf van deze pc.
+  // Een ploegleider handelt de zaak centraal af; daarna wordt de lokale kopie op deze pc gearchiveerd (D164).
   const svLogin = await (await fetch(`${BASIS}/auth/login`, { method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ gebruikersnaam: "mes.supervisor", wachtwoord: "demo" }) })).json();
   const afhandeling = await fetch(`${BASIS}/conflicten/offline-invoer/${zaken[0].id}/afhandelen`, { method: "POST",
@@ -343,9 +343,13 @@ try {
     rowsAfter.length === 1 && rowsAfter[0].volgnr === rowsBefore[0].volgnr && rowsAfter[0].id === rowsBefore[0].id &&
     rowsAfter[0].caseId === zaken[0].id && rowsAfter[0].caseStatus === "handled" &&
     (await page.getByRole("heading", { name: "Centraal ter beoordeling" }).count()) === 0, JSON.stringify(rowsAfter));
+  // Archief openklappen en zichtbaar controleren (G-161-B3).
+  await page.locator("details.archief summary").click();
   const archiveRow = page.locator(".archief-lijst .rij", { hasText: "B-2026-0101" });
-  check("Archiefregel zonder verwijderknop, met label Afgehandeld", (await archiveRow.count()) === 1 &&
-    (await archiveRow.textContent()).includes("Afgehandeld") && (await archiveRow.getByRole("button").count()) === 0);
+  await archiveRow.waitFor();
+  check("Archiefregel zichtbaar na openklappen, zonder knoppen, met label Afgehandeld", (await archiveRow.count()) === 1 &&
+    (await archiveRow.innerText()).includes("Afgehandeld") && (await archiveRow.innerText()).includes("wordt niet opnieuw verstuurd") &&
+    (await page.locator("details.archief button").count()) === 0, await archiveRow.innerText());
   check("Centrale zaak blijft bewaard als afgehandeld", (await q("SELECT status FROM fabriek.execution_input_case WHERE id=$1", [zaken[0].id]))[0]?.status === "handled");
   await page.locator(".verbinding", { hasText: "Verbonden" }).waitFor();
   check("Statusbalk na archiveren: gewoon Verbonden", (await page.locator(".verbinding").innerText()).trim() === "Verbonden" &&

@@ -3604,7 +3604,13 @@ describe("#120.5 conflictproces geweigerde offline invoer (D124/C4)", () => {
     assert.ok(dagen>=29,"precies deze zaak is 30 dagen oud");
     const eigen=await status(opa,[{path:"/batches",request_key:body.id,registered_at:moment},{path:"/batches",request_key:randomUUID(),registered_at:moment}]);
     assert.equal(eigen.status,200,JSON.stringify(eigen.body));
-    assert.deepEqual(eigen.body,[{path:"/batches",request_key:body.id,registered_at:moment,case_id:z.id,status:"rejected"}],"alleen het eigen, gevonden verzoek; ook na 30 dagen");
+    assert.deepEqual(eigen.body,[{path:"/batches",request_key:body.id,registered_at:moment,case_id:z.id,status:"rejected",payload:body}],"alleen het eigen, gevonden verzoek, met inhoud; ook na 30 dagen");
+    // G-161-B3 P08: een ongeldige kalenderdatum treft alleen dat ene verzoek; een gelijk tijdstip in een andere schrijfwijze telt.
+    const calendarCheck=await status(opa,[{path:"/batches",request_key:body.id,registered_at:"2026-02-31T06:00:00.000Z"},{path:"/batches",request_key:body.id,registered_at:moment}]);
+    assert.equal(calendarCheck.status,200,JSON.stringify(calendarCheck.body));
+    assert.deepEqual(calendarCheck.body.map((x:any)=>x.registered_at),[moment],"ongeldige datum alleen overgeslagen");
+    const timeZoneVariant=await status(opa,[{path:"/batches",request_key:body.id,registered_at:"2026-11-29T07:00:00.000+01:00"}]);
+    assert.deepEqual(timeZoneVariant.body.map((x:any)=>[x.case_id,x.registered_at]),[[z.id,"2026-11-29T07:00:00.000+01:00"]],"zelfde tijdstip, andere timeZoneVariant; gevraagde schrijfwijze terug");
     assert.deepEqual((await status(sv,[{path:"/batches",request_key:body.id,registered_at:moment}])).body,[],"zaak van een ander: geen antwoord");
     assert.deepEqual((await status(opa,[{path:"/lots",request_key:body.id,registered_at:moment}])).body,[],"ander pad: geen antwoord");
     assert.deepEqual((await status(opa,[{path:"/batches",request_key:body.id,registered_at:"2026-11-29T06:00:01.000Z"}])).body,[],"ander moment (hergebruikte sleutel): geen antwoord");
@@ -3625,6 +3631,11 @@ describe("#120.5 conflictproces geweigerde offline invoer (D124/C4)", () => {
     }
     assert.equal(gevonden.length,1,"zaak op de eigen verzoeksleutel");
     assert.equal(gevonden[0].status,"open");
+    assert.deepEqual(gevonden[0].payload,{batchnummer:bestaand.batchnummer},"opgeslagen inhoud mee terug (P07)");
+    // Een zaak zonder geldig moment wordt nooit bevestigd.
+    const keyWithoutMoment=randomUUID();
+    await beheerDb.query("SELECT fabriek.execution_input_case_record(NULL,(SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam='operator.a'),NULL,'/batches',409,'Fictief','{}'::jsonb,'geen-tijd',$1,NULL,NULL)",[keyWithoutMoment]);
+    assert.deepEqual((await status(opa,[{path:"/batches",request_key:keyWithoutMoment,registered_at:moment}])).body,[],"zaak zonder moment: geen antwoord");
     // Ongeldige kop: de server valt terug op de bestaande hash; die zaak bestaat echt (G-161-B2 N10).
     const ongeldigBody={batchnummer:bestaand.batchnummer,notitie:"fictief-ongeldige-kop-"+randomUUID()};
     const ongeldig=await verzoek("POST","/batches",opa,ongeldigBody,{...koppen,"x-batchgui-request-key":"geen-uuid"});

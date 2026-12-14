@@ -6,7 +6,7 @@ const enigRecht = (...codes: string[]) => heeftRecht(...codes) || !!rechten()?.p
 import { lokaleRegistraties, maakLot, startStap, stappen } from "../registraties";
 import type { Overzicht, Registratie, Stap, Werkvoorraad } from "../types";
 import { bevestig, bezigBij, h, laden, melding, tijd, toon, vastHouden, vraag } from "../ui";
-import { acties, voegToe } from "../wachtrij";
+import { acties, isArchived, voegToe } from "../wachtrij";
 import { vorigeOverdrachtBlok } from "./overdracht";
 import { lotComposition } from "./lot-composition";
 import { zetScanActie } from "../scan";
@@ -18,6 +18,8 @@ async function lokaleAanpassingen() {
   const gestart = new Set<string>(); // "PS3|B-2026-0001"
   const inLot = new Set<string>(); // batchnummers in een lot dat nog onderweg is
   for (const a of lijst) {
+    // Alleen actuele acties; een gearchiveerde start of lot verbergt geen nieuwe poging van de server (G-161-B3 P05).
+    if (isArchived(a)) continue;
     const b = a.body as Record<string, unknown> | undefined;
     if (a.pad === "/registraties" && b) gestart.add(`${b.stapcode}|${b.batchnummer ?? b.lotnummer}`);
     if (a.pad === "/lots" && b) (b.batchnummers as string[]).forEach((n) => inLot.add(n));

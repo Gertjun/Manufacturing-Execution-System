@@ -4,7 +4,7 @@ import { ApiFout, GeenVerbinding, haal, nieuwId, stuur } from "./api";
 import { markeringVoorVeld } from "./markering";
 import { sessie } from "./sessie";
 import type { Registratie, Stap, VeldMetWaarde } from "./types";
-import { acties, heeftWachtende, refusedStart, startRefusalMessage, voegToe, voegActiesToe } from "./wachtrij";
+import { acties, blockedRegistration, heeftWachtende, isArchived, startRefusalMessage, voegToe, voegActiesToe } from "./wachtrij";
 
 import { heeftProductRecht } from "./rechten";
 import { bewaarEigenRegistratie, leesEigenRegistratie, registratieIdentiteit } from "./registratieopslag";
@@ -206,6 +206,8 @@ export async function slaGrondstoffenOp(reg: Registratie, invoer: GrondstofInvoe
 export async function corrigeerGrondstof(reg: Registratie, code: string, partij: string, hoeveelheid: number | null | undefined, reden: string) {
   // Met het id dat je zag: heeft een ander het intussen gecorrigeerd, dan weigert de server (#85).
   const vervangt = reg.grondstoffen?.find((g) => g.code === code)?.gebruik?.id;
+  const blocked = await blockedRegistration(reg.id);
+  if (blocked) throw new Error(startRefusalMessage(blocked));
   const identiteit = registratieIdentiteit();
   const antwoord = await stuur<Registratie>("POST", `/registraties/${reg.id}/grondstoffen/${encodeURIComponent(code)}/correctie`, {
     partij,
@@ -290,6 +292,8 @@ export async function rondAf(reg: Registratie) {
 /** Correctie door een ploegleider: alleen met verbinding, want direct gecontroleerd. */
 export async function corrigeer(reg: Registratie, veldcode: string, gemeten: number, setting: number | null | undefined, reden: string) {
   const vervangt = reg.velden?.find((v) => v.code === veldcode)?.waarde?.id;
+  const blocked = await blockedRegistration(reg.id);
+  if (blocked) throw new Error(startRefusalMessage(blocked));
   const identiteit = registratieIdentiteit();
   const antwoord = await stuur<Registratie>("POST", `/registraties/${reg.id}/waarden/${veldcode}/correctie`, {
     gemeten,
@@ -317,12 +321,13 @@ export async function registratie(id: string): Promise<Registratie | undefined> 
   const identiteit = registratieIdentiteit();
   const token = sessie.token;
   const hier = await leesEigenRegistratie(id, identiteit);
-  const eigen = (await acties()).filter(a => a.registratieId === id);
+  // Gearchiveerde regels zijn geen lopende wijziging (G-161-B3 P04).
+  const eigen = (await acties()).filter(a => a.registratieId === id && !isArchived(a));
   const leesbaar = (reg: Registratie) => heeftProductRecht(reg.product, "execution.read","inspection.read","engineering.execution.read","analysis.execution.read");
   // Oude optimistische besluiten zijn geen serverbevestiging.
   const veilig = hier && leesbaar(hier) && !hier.keuring?.wacht && !eigen.some(a => a.status === "beoordeling" || /\/keuringen\//.test(a.pad));
   if (token !== sessie.token) throw new Error("Sessie gewijzigd");
-  const refusal = refusedStart(eigen, id);
+  const refusal = await blockedRegistration(id);
   if (refusal) throw new Error(startRefusalMessage(refusal));
   try {
     const vers = await stuur<Registratie>("GET", `/registraties/${id}`);
@@ -348,7 +353,7 @@ export async function lokaleRegistraties(): Promise<Registratie[]> {
   const uit: Registratie[] = [];
   for (const id of ids) {
     const r = await leesEigenRegistratie(id, identiteit);
-    if (r?.lokaal && !r.keuring?.wacht && !refusedStart(eigen, id) && !eigen.some(a => a.registratieId === id && (a.status === "beoordeling" || /\/keuringen\//.test(a.pad))) &&
+    if (r?.lokaal && !r.keuring?.wacht && !(await blockedRegistration(id)) && !eigen.some(a => a.registratieId === id && (a.status === "beoordeling" || /\/keuringen\//.test(a.pad))) &&
       heeftProductRecht(r.product,"execution.read","inspection.read","engineering.execution.read","analysis.execution.read")) uit.push(r);
   }
   return token === sessie.token ? uit : [];

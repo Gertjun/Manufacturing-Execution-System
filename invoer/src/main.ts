@@ -29,8 +29,11 @@ function tekenBalk() {
   let verbinding: HTMLElement | null = null;
   if (s && ingelogd) {
     const underReview = s.verbonden && !s.inloggenNodig && s.fout === 0 && s.wacht === 0 && s.beoordeling > 0;
-    const klasse = s.fout > 0 || s.inloggenNodig ? "verbinding probleem" : !s.verbonden ? "verbinding uit" : underReview ? "verbinding review" : "verbinding";
-    const tekst = s.inloggenNodig
+    const klasse = s.unsupported || s.fout > 0 || s.inloggenNodig ? "verbinding probleem" : !s.verbonden ? "verbinding uit" : underReview ? "verbinding review" : "verbinding";
+    const tekst = s.unsupported
+      // G-161-B3 P02: zonder Web Locks wordt niets verstuurd; invoer blijft veilig op deze pc.
+      ? "Browser niet ondersteund: niets verstuurd"
+      : s.inloggenNodig
       ? "Opnieuw inloggen nodig"
       : s.fout > 0
         ? `${s.fout} geweigerd`

@@ -47,9 +47,11 @@ export interface Status {
   /** #161 (D164): centraal afgewezen of afgehandeld; bewaard op deze pc, telt niet meer mee. */
   archived: number;
   inloggenNodig: boolean;
+  /** G-161-B2/B3 (D164): deze browser kan niet veilig verzenden (geen Web Locks); niets wordt verstuurd. */
+  unsupported: boolean;
 }
 
-let status: Status = { verbonden: navigator.onLine, wacht: 0, fout: 0, beoordeling: 0, archived: 0, inloggenNodig: false };
+let status: Status = { verbonden: navigator.onLine, wacht: 0, fout: 0, beoordeling: 0, archived: 0, inloggenNodig: false, unsupported: false };
 const luisteraars = new Set<(s: Status) => void>();
 let bezig = false;
 let opnieuw: number | undefined;
@@ -81,6 +83,36 @@ export function hasCaseLink(a: Actie): boolean {
   return typeof a.caseId === "string" && a.caseId.length > 0;
 }
 
+/** Acties die op deze pc een registratie aanmaken: een start of een lotvorming (G-161-B2 N07). */
+export const createsRegistration = (a: Actie) => a.pad === "/registraties" || a.pad === "/lots";
+const FOLLOW_UP = /^\/registraties\/([0-9a-f-]{36})\//i;
+/** Bij welke registratie hoort deze actie? Ook voor oudere regels zonder registratieId (G-161-B3 P03). */
+export function registrationOf(a: Actie): string | undefined {
+  if (a.registratieId) return a.registratieId;
+  const b = a.body as { id?: unknown; registratieId?: unknown } | undefined;
+  if (a.pad === "/registraties" && typeof b?.id === "string") return b.id;
+  if (a.pad === "/lots" && typeof b?.registratieId === "string") return b.registratieId;
+  return FOLLOW_UP.exec(a.pad)?.[1];
+}
+/**
+ * Een geweigerde (ook gearchiveerde) start of lotvorming blokkeert alle verdere invoer op die registratie, op de
+ * hele pc en voor elke operator (G-161-B3 P03).
+ */
+export function refusedStart(queue: Actie[], registrationId: string): Actie | undefined {
+  return queue.find((action) => createsRegistration(action) && action.status !== "wacht" && registrationOf(action) === registrationId);
+}
+export async function blockedRegistration(registrationId: string): Promise<Actie | undefined> {
+  return refusedStart(await opslag.alle<Actie>("wachtrij"), registrationId);
+}
+export function startRefusalMessage(action: Actie): string {
+  // Van een andere operator tonen we geen inhoud of reden.
+  if (!eigenActie(action)) return "Startregistratie niet bevestigd op deze pc. Laat de geweigerde start gecontroleerd beoordelen.";
+  return "Startregistratie niet bevestigd. " + (action.fout ?? "Laat de geweigerde start beoordelen via Verzenden.");
+}
+
+/** Tellers opnieuw lezen (bijvoorbeeld bij terugkeer naar het venster zonder melding tussen tabbladen). */
+export async function refreshQueueStatus() { await tel(); }
+
 async function tel() {
   const acties = await opslag.alle<Actie>("wachtrij");
   const open = acties.filter(hasConfirmedCase).length;
@@ -91,10 +123,14 @@ async function tel() {
 
 // #161 (D164): verwerken en opruimen nooit tegelijk, ook niet over tabbladen heen (Web Locks waar beschikbaar).
 const queueLocks = () => (globalThis.navigator as (Navigator & { locks?: LockManager }) | undefined)?.locks;
-async function withQueueLock<T>(fn: () => Promise<T>): Promise<T> {
+/**
+ * Alle verzending en alle zaakbijwerking lopen onder één slot voor de hele pc (alle tabbladen), ook tijdens de
+ * servervraag zelf; zo kan geen verouderd antwoord een nieuwere stand overschrijven (G-161-B3 P01). Zonder Web Locks
+ * gebeurt er niets (P02): de aanroeper toont dan dat deze browser niet veilig kan verzenden.
+ */
+async function withQueueLock<T>(fn: () => Promise<T>): Promise<T | undefined> {
   const locks = queueLocks();
-  // Zonder Web Locks verstuurt verwerk() zoals vóór D164 (de server ontdubbelt op id); bijwerken van zaken gebeurt dan niet.
-  return locks?.request ? locks.request("batchgui-wachtrij", fn) as Promise<T> : fn();
+  return locks?.request ? locks.request("batchgui-wachtrij", fn) as Promise<T> : undefined;
 }
 
 // #161 (D164): andere tabbladen horen dat de wachtrij veranderde en tonen dan de actuele stand.
@@ -126,57 +162,77 @@ async function requestKey(a: Actie): Promise<string> {
   return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", data)), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-interface CaseState { path: string; request_key: string; registered_at?: string; case_id: string; status: string }
+interface CaseState { path: string; request_key: string; registered_at?: string; case_id: string; status: string; payload?: unknown }
 const CASE_STATES = new Set(["open", "handled", "rejected"]);
 const sameAction = (x: Actie, y: Actie) => x.volgnr === y.volgnr && x.userId === y.userId && x.operatorId === y.operatorId &&
   x.pad === y.pad && x.aangemaakt === y.aangemaakt && x.requestKey === y.requestKey && x.registratieId === y.registratieId &&
+  x.status === y.status && x.caseId === y.caseId && x.caseStatus === y.caseStatus &&
   JSON.stringify(x.body ?? null) === JSON.stringify(y.body ?? null);
 /** Geldt dezelfde persoonlijke sessie nog, op het moment van schrijven? */
 function sameSession(token: string, sub: string, operatorId: string): boolean {
   const now = sessie.inhoud();
   return sessie.token === token && sessie.geldig() && !!now && !now.gedeeld && now.sub === sub && now.operatorId === operatorId;
 }
+/** Inhoudelijk gelijk, ongeacht de volgorde van velden (G-161-B3 P07). */
+function sameContent(x: unknown, y: unknown): boolean {
+  if (x === y) return true;
+  if (Array.isArray(x) || Array.isArray(y)) return Array.isArray(x) && Array.isArray(y) && x.length === y.length && x.every((v, i) => sameContent(v, y[i]));
+  if (!x || !y || typeof x !== "object" || typeof y !== "object") return false;
+  const kx = Object.keys(x).sort(), ky = Object.keys(y).sort();
+  return kx.length === ky.length && kx.every((k, i) => k === ky[i] && sameContent((x as Record<string, unknown>)[k], (y as Record<string, unknown>)[k]));
+}
+/** Een geldig ISO-tijdstip dat precies zo terugkomt (geen 31 februari, G-161-B3 P08). */
+const validMoment = (m: string) => { const t = Date.parse(m); return Number.isFinite(t) && new Date(t).toISOString() === m; };
 let lookupCursor = 0;
 
 /**
- * #161 (D164, keuze A voor alle wachtrijpaden; na G-161-B2: archiveren, nooit automatisch wissen). De pc vraagt
- * per eigen, geweigerde actie of er een eigen centrale zaak bestaat voor exact dat verzoek (pad, sleutel, moment).
- * Open: rustig "ter beoordeling". Afgewezen of afgehandeld: gearchiveerd; de regel blijft als bewijs en als
- * blokkade voor vervolginvoer op de pc staan. Eerder gekoppeld en nu niet meer bevestigd: rood ("missing").
+ * #161 (D164, keuze A voor alle wachtrijpaden; archiveren, nooit automatisch wissen). De pc vraagt per eigen,
+ * geweigerde actie of er een eigen centrale zaak bestaat voor exact dat verzoek (pad, sleutel, moment en inhoud).
+ * Open: rustig "ter beoordeling". Afgewezen of afgehandeld: gearchiveerd en daarna definitief. Eerder gekoppeld en nu
+ * niet meer bevestigd: rood ("missing"). De hele ronde (lezen, servervraag, schrijven) loopt onder het wachtrijslot.
  * Elke schrijfbeslissing controleert opnieuw de sessie en de ongewijzigde regel. Geeft terug of er iets veranderde.
  */
 export async function reconcileInputCases(): Promise<boolean> {
-  if (!queueLocks()?.request) return false;
   const token = sessie.token;
   const identity = sessie.inhoud();
   if (!token || !sessie.geldig() || !identity || identity.gedeeld || !identity.operatorId) return false;
   const { sub, operatorId } = identity as { sub: string; operatorId: string };
-  const eligible = (await opslag.alle<Actie>("wachtrij")).filter((a) => a.status !== "wacht" && a.volgnr !== undefined &&
-    !isArchived(a) && a.userId === sub && a.operatorId === operatorId).sort((x, y) => x.volgnr! - y.volgnr!);
-  const keyedAll = (await Promise.all(eligible.map(async (a) => ({ action: a, key: await requestKey(a) }))))
-    .filter(({ key }) => key.length > 0 && key.length <= 200);
-  if (!keyedAll.length) return false;
-  // Doorschuiven in groepen van hoogstens 100, zodat ook regel 101 en verder aan de beurt komen.
-  const offset = lookupCursor % keyedAll.length;
-  const keyed = [...keyedAll.slice(offset), ...keyedAll.slice(0, offset)].slice(0, 100);
-  lookupCursor = offset + keyed.length;
-  let answer: CaseState[];
-  try {
-    answer = await stuur<CaseState[]>("POST", "/conflicten/offline-invoer/status", { requests: keyed.map(({ action, key }) =>
-      ({ path: action.pad, request_key: key, registered_at: action.aangemaakt })) }, { authorization: `Bearer ${token}` });
-  } catch {
-    return false;
-  }
-  if (!Array.isArray(answer) || !sameSession(token, sub, operatorId)) return false;
-  let changed = false;
-  await withQueueLock(async () => {
+  const changed = await withQueueLock(async () => {
+    if (!sameSession(token, sub, operatorId)) return false;
+    const eligible = (await opslag.alle<Actie>("wachtrij")).filter((a) => a.status !== "wacht" && a.volgnr !== undefined &&
+      !isArchived(a) && a.userId === sub && a.operatorId === operatorId && validMoment(a.aangemaakt)).sort((x, y) => x.volgnr! - y.volgnr!);
+    const keyedAll = (await Promise.all(eligible.map(async (a) => ({ action: a, key: await requestKey(a) }))))
+      .filter(({ key }) => key.length > 0 && key.length <= 200);
+    if (!keyedAll.length) return false;
+    // Doorschuiven in groepen van hoogstens 100, zodat ook regel 101 en verder aan de beurt komen.
+    const offset = lookupCursor % keyedAll.length;
+    const keyed = [...keyedAll.slice(offset), ...keyedAll.slice(0, offset)].slice(0, 100);
+    lookupCursor = offset + keyed.length;
+    const combo = (path: string, key: string, at: unknown) => JSON.stringify([path, key, at]);
+    const asked = new Map<string, number>();
+    for (const { action, key } of keyed) { const c = combo(action.pad, key, action.aangemaakt); asked.set(c, (asked.get(c) ?? 0) + 1); }
+    let answer: CaseState[];
+    try {
+      answer = await stuur<CaseState[]>("POST", "/conflicten/offline-invoer/status", { requests: [...asked.keys()].map((c) => {
+        const [path, request_key, registered_at] = JSON.parse(c) as [string, string, string];
+        return { path, request_key, registered_at };
+      }) }, { authorization: `Bearer ${token}` });
+    } catch {
+      return false;
+    }
+    // Een ongevraagd of onleesbaar antwoord: de hele ronde niets doen (G-161-B3 P06).
+    if (!Array.isArray(answer) || !sameSession(token, sub, operatorId) ||
+        answer.some((c) => !c || typeof c !== "object" || !asked.has(combo(c.path, c.request_key, c.registered_at)))) return false;
+    let any = false;
     for (const { action, key } of keyed) {
-      const matches = answer.filter((c) => c && c.path === action.pad && c.request_key === key);
-      const match = matches.length === 1 && matches[0].registered_at === action.aangemaakt && typeof matches[0].case_id === "string" &&
-        UUID.test(matches[0].case_id) && CASE_STATES.has(matches[0].status) ? matches[0] : null;
-      if (matches.length && !match) continue; // afwijkend antwoord: niets doen
+      const c = combo(action.pad, key, action.aangemaakt);
+      if (asked.get(c)! > 1) continue; // twee lokale regels met hetzelfde verzoek: niet te onderscheiden, rood laten
+      const matches = answer.filter((x) => combo(x.path, x.request_key, x.registered_at) === c);
+      const match = matches.length === 1 && typeof matches[0].case_id === "string" && UUID.test(matches[0].case_id) &&
+        CASE_STATES.has(matches[0].status) && sameContent(matches[0].payload, action.body ?? {}) ? matches[0] : null;
+      if (matches.length && !match) continue; // afwijkend antwoord of andere inhoud: niets doen
       const outcome = await opslag.updateQueueEntry<Actie>(action.volgnr!, (current) => {
-        if (!sameSession(token, sub, operatorId) || !current || current.status === "wacht" || !sameAction(current, action)) return null;
+        if (!sameSession(token, sub, operatorId) || !current || current.status === "wacht" || isArchived(current) || !sameAction(current, action)) return null;
         if (!match) {
           // Geldige opvraag zonder bevestiging: een eerdere koppeling is niet meer zeker (rood, niet te verwijderen).
           return hasCaseLink(current) && current.caseStatus !== "missing" ? { ...current, caseStatus: "missing" } : null;
@@ -185,9 +241,10 @@ export async function reconcileInputCases(): Promise<boolean> {
         const next = match.status as "open" | "handled" | "rejected";
         return current.caseId === match.case_id && current.caseStatus === next ? null : { ...current, caseId: match.case_id, caseStatus: next };
       });
-      if (outcome !== "unchanged") changed = true;
+      if (outcome !== "unchanged") any = true;
     }
-  });
+    return any;
+  }) ?? false;
   if (changed) {
     await tel();
     announceQueueChange(true);
@@ -209,7 +266,7 @@ export async function acties(): Promise<Actie[]> {
 // Andere/onbekende herkomst: uitsluitend een aantal, geen inhoud of namen.
 export async function afgeschermdeActies(): Promise<number> {
   const alle = await opslag.alle<Actie>("wachtrij");
-  return alle.filter(a => !eigenActie(a)).length;
+  return alle.filter(a => !eigenActie(a) && !isArchived(a)).length;
 }
 
 // Alleen de expliciet behouden, reguliere offline acties. Geen besluiten,
@@ -266,19 +323,6 @@ export function controleerOfflineActie(actie: NieuweActie, context?: Context): v
     throw new Error("Geen MES-bevoegdheid voor deze handeling");
 }
 
-/** Acties die op deze pc een registratie aanmaken: een start of een lotvorming (G-161-B2 N07). */
-export const createsRegistration = (a: Actie) => a.pad === "/registraties" || a.pad === "/lots";
-
-/** Een geweigerde (ook gearchiveerde) aanmaakactie blokkeert alle verdere invoer voor die registratie. */
-export function refusedStart(queue: Actie[], registrationId: string): Actie | undefined {
-  return queue.find(action => action.registratieId === registrationId && createsRegistration(action) &&
-    action.status !== "wacht" && eigenActie(action));
-}
-
-export function startRefusalMessage(action: Actie): string {
-  return "Startregistratie niet bevestigd. " + (action.fout ?? "Laat de geweigerde start beoordelen via Verzenden.");
-}
-
 // Context is uitsluitend lokaal voor de UI-controle; nooit autorisatiebewijs voor de server.
 export async function voegActiesToe(nieuweActies: NieuweActie[], context?: Context, token = sessie.token) {
   const identiteit = registratieIdentiteit();
@@ -297,6 +341,7 @@ export async function voegActiesToe(nieuweActies: NieuweActie[], context?: Conte
     userId: i.sub, operatorId: i.operatorId, operatornaam: sessie.operatornaam ?? undefined, requestKey: nieuwId(),
   })), context ? { sleutel: registratieSleutel(context.registratie.id, identiteit), waarde: context.registratie } : undefined, controleer);
   await tel();
+  announceQueueChange(true);
   void verwerk();
 }
 
@@ -329,7 +374,8 @@ export async function verwijder(volgnr: number, expected?: Actie) {
 /** Heeft deze registratie nog acties in de wachtrij (behalve `behalve`)? */
 export async function heeftWachtende(registratieId: string, behalve?: number): Promise<boolean> {
   const alle = await opslag.alle<Actie>("wachtrij");
-  return alle.some((a) => a.registratieId === registratieId && a.volgnr !== behalve);
+  // Gearchiveerde regels zijn geen lopende wijziging (G-161-B3 P04); de start-/lotblokkade loopt via refusedStart.
+  return alle.some((a) => a.registratieId === registratieId && a.volgnr !== behalve && !isArchived(a));
 }
 
 /** Bewaar wat de server teruggaf, tenzij er nog lokale wijzigingen onderweg zijn. */
@@ -358,9 +404,32 @@ export async function vasteOpslag(): Promise<boolean> {
   }
 }
 
-export async function verwerk(): Promise<void> {
-  if (bezig || status.inloggenNodig) return;
+/** Schrijf alleen als de regel nog precies zo is als bij het lezen (G-161-B3 P02); geeft terug of het lukte. */
+async function writeIfCurrent(snapshot: Actie, next: Actie | "delete"): Promise<boolean> {
+  return (await opslag.updateQueueEntry<Actie>(snapshot.volgnr!, (current) =>
+    current && sameAction(current, snapshot) ? next : null)) !== "unchanged";
+}
+
+let processing: Promise<void> = Promise.resolve();
+/** Wacht tot een lopende verwerking (ook een eerder op de achtergrond gestarte) klaar is. */
+export const queueIdle = () => processing;
+
+export function verwerk(): Promise<void> {
+  // Loopt er al een ronde, dan daarna nog één met de nieuwste stand (geen gemiste regels, G-161-B3).
+  if (bezig) return processing.then(() => verwerk());
+  if (status.inloggenNodig) return Promise.resolve();
+  if (!queueLocks()?.request) {
+    // G-161-B3 P02: zonder Web Locks kan verzenden niet veilig over tabbladen heen; niets versturen.
+    meld({ unsupported: true });
+    return Promise.resolve();
+  }
+  if (status.unsupported) meld({ unsupported: false });
   bezig = true;
+  processing = runQueue().finally(() => { bezig = false; });
+  return processing;
+}
+
+async function runQueue(): Promise<void> {
   let before = "";
   let after = "";
   try {
@@ -371,7 +440,7 @@ export async function verwerk(): Promise<void> {
       // Ook oude acties zonder persoonlijke bevestiging nooit automatisch versturen.
       for (const a of alle) {
         if (bevatGeheim(a.body) || (!toegestaanOffline(a.pad) && a.status !== "beoordeling")) {
-          await opslag.zet("wachtrij", { ...a, body: zonderGeheim(a.body), status: "beoordeling", caseId: undefined, caseStatus: undefined, fout: "Niet toegestane offline handeling; oorspronkelijke niet-geheime gegevens bewaard voor gecontroleerde beoordeling" });
+          await writeIfCurrent(a, { ...a, body: zonderGeheim(a.body), status: "beoordeling", caseId: undefined, caseStatus: undefined, fout: "Niet toegestane offline handeling; oorspronkelijke niet-geheime gegevens bewaard voor gecontroleerde beoordeling" });
           a.status = "beoordeling";
         }
       }
@@ -381,17 +450,16 @@ export async function verwerk(): Promise<void> {
       if (!volgende) break;
       // Onzekere herkomst of andere persoon: niets versturen of heretiketteren.
       if (!volgende.userId || volgende.userId !== identiteit.sub || volgende.operatorId !== identiteit.operatorId) {
-        await opslag.zet("wachtrij", { ...volgende, status: "beoordeling", caseId: undefined, caseStatus: undefined, fout: "Persoonlijke herkomst niet bevestigd; bewaard voor gecontroleerde beoordeling" });
+        await writeIfCurrent(volgende, { ...volgende, status: "beoordeling", caseId: undefined, caseStatus: undefined, fout: "Persoonlijke herkomst niet bevestigd; bewaard voor gecontroleerde beoordeling" });
         await tel();
         continue;
       }
-      // A refused start must not release dependent measurements or completion to the server.
-      const blockedStart = alle.find(a => a.registratieId && a.registratieId === volgende.registratieId &&
-        createsRegistration(a) && a.status !== "wacht" &&
-        (a.volgnr ?? 0) < (volgende.volgnr ?? 0) &&
-        a.userId === volgende.userId && a.operatorId === volgende.operatorId);
+      // Een geweigerde start of lotvorming laat niets meer door voor die registratie, van welke operator ook (P03).
+      const registration = registrationOf(volgende);
+      const blockedStart = registration && alle.some((a) => a.volgnr !== volgende.volgnr && createsRegistration(a) &&
+        a.status !== "wacht" && registrationOf(a) === registration);
       if (blockedStart) {
-        await opslag.zet("wachtrij", { ...volgende, status: "beoordeling", caseId: undefined, caseStatus: undefined,
+        await writeIfCurrent(volgende, { ...volgende, status: "beoordeling", caseId: undefined, caseStatus: undefined,
           fout: "Startregistratie niet bevestigd; afhankelijke invoer bewaard voor gecontroleerde beoordeling" });
         await tel();
         continue;
@@ -402,7 +470,7 @@ export async function verwerk(): Promise<void> {
       const explicitStart = startBody?.control_recipe_revisie_id !== undefined || startBody?.control_recipe_stap_id !== undefined;
       if (explicitStart && (typeof startBody?.control_recipe_revisie_id !== "string" || !startBody.control_recipe_revisie_id ||
           typeof startBody.control_recipe_stap_id !== "string" || !startBody.control_recipe_stap_id)) {
-        await opslag.zet("wachtrij", { ...volgende, status: "beoordeling", caseId: undefined, caseStatus: undefined,
+        await writeIfCurrent(volgende, { ...volgende, status: "beoordeling", caseId: undefined, caseStatus: undefined,
           fout: "Recepttoepassing ontbreekt of is onvolledig; startverzoek bewaard voor gecontroleerde beoordeling" });
         await tel();
         continue;
@@ -413,7 +481,8 @@ export async function verwerk(): Promise<void> {
         const antwoord = await stuur("POST", volgende.pad, volgende.body, { ...koppen(volgende), authorization: `Bearer ${token}` });
         meld({ verbonden: true });
         await bewaarAntwoord(antwoord, volgende.volgnr!, identiteit.sub + ":" + identiteit.operatorId);
-        await opslag.weg("wachtrij", volgende.volgnr!);
+        // Alleen de verzonden, nog wachtende versie verdwijnt.
+        await writeIfCurrent(volgende, "delete");
       } catch (e) {
         if (e instanceof GeenVerbinding) {
           meld({ verbonden: false });
@@ -426,7 +495,7 @@ export async function verwerk(): Promise<void> {
         // De server weigert: bewaren met de melding, zodat iemand ernaar kan kijken.
         meld({ verbonden: true });
         // #161 (D164): of er centraal een zaak is, bevestigt pas reconcileInputCases; tot dan rood.
-        await opslag.zet("wachtrij", { ...volgende, status: createsRegistration(volgende) ? "beoordeling" : "fout", fout: (e as Error).message,
+        await writeIfCurrent(volgende, { ...volgende, status: createsRegistration(volgende) ? "beoordeling" : "fout", fout: (e as Error).message,
           serverRejected: true, caseId: undefined, caseStatus: undefined });
       }
       await tel();
@@ -434,11 +503,10 @@ export async function verwerk(): Promise<void> {
     after = queueSignature(await opslag.alle<Actie>("wachtrij"));
     });
   } finally {
-    bezig = false;
     await tel();
   }
   if (before !== after) announceQueueChange(true);
-  // #161 (D164): eigen centrale zaken laten bevestigen en afgehandelde opruimen (alleen met verbinding).
+  // #161 (D164): eigen centrale zaken laten bevestigen (alleen met verbinding).
   if (status.verbonden && !status.inloggenNodig) await reconcileInputCases().catch(() => false);
 }
 

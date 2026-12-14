@@ -1087,18 +1087,26 @@ Besluit Geert na G-H3a-B11, getoetst aan de afgesproken H3a-scope (82/98/101: be
 - De indeling per schrijfregel staat in de matrix van de bouwstand 0273 (RECOVERY-6.1). Een nieuwe schrijfregel wordt bij invoering ingedeeld. Een verschuiving van operationele poort naar achteraf bewezen vraagt een nieuw besluit.
 - Integriteit van operationele poorten rust op databasehandhaving, beperkte rechten (D24) en onveranderlijke vastlegging. Directe eigenaarswijzigingen vallen daarbuiten en blijven onder de bestaande race-, beheer- en auditachterstand van ROADMAP #160.
 
-## D164 – Geweigerde offline invoer: de pc houdt vast; alleen een bevestigde centrale zaak telt (14 december 2026, #161)
+## D164 – Geweigerde offline invoer: de pc houdt vast; alleen een bevestigde centrale zaak telt (14–15 december 2026, #161)
 
-Besluit Geert (keuze A) bij de schermregressies op PR #35. Aangescherpt na G-161-B1 (keuze A: voor alle wachtrijhandelingen) en na G-161-B2 (keuze A: de pc wist niets meer zelf). Een handeling uit de offline wachtrij die de server weigert, wordt centraal een zaak ter beoordeling (D124/C4, D129 V5). Op de pc geldt:
+Besluit Geert (keuze A) bij de schermregressies op PR #35. Aangescherpt na drie onafhankelijke beoordelingen:
+- G-161-B1: keuze A geldt voor alle wachtrijhandelingen.
+- G-161-B2: de pc wist niets meer zelf.
+- G-161-B3: akkoord op serialiseren, verzenden alleen met Web Locks, blokkade voor de hele pc en de afbakening van vervolgbeoordelingen.
 
-- **Bevestiging.** Een geweigerde actie blijft staan. Alleen een zaak die de server bevestigt, telt. De pc vraagt per actie of er een eigen centrale zaak bestaat voor exact dat verzoek: pad, verzoeksleutel en moment van invoer (`execution_input_case_lookup`, migraties 0276–0277, route `POST /conflicten/offline-invoer/status`). De server antwoordt alleen over zaken van de ingelogde gebruiker zelf, zonder tijdvenster. Per ronde gaan hoogstens 100 regels mee; volgende rondes schuiven door.
+Een handeling uit de offline wachtrij die de server weigert, wordt centraal een zaak ter beoordeling (D124/C4, D129 V5). Op de pc geldt:
+
+- **Bevestiging.** Een geweigerde actie blijft staan. Alleen een zaak die de server bevestigt, telt. De pc vraagt per actie of er een eigen centrale zaak bestaat voor exact dat verzoek: pad, verzoeksleutel en moment van invoer. Daarbij moet ook de opgeslagen inhoud gelijk zijn (`execution_input_case_lookup`, migraties 0276–0278, route `POST /conflicten/offline-invoer/status`). De server antwoordt alleen over zaken van de ingelogde gebruiker zelf, zonder tijdvenster. Een ongeldig moment treft alleen dat ene verzoek. Per ronde gaan hoogstens 100 regels mee; volgende rondes schuiven door.
 - **Open.** De regel staat onder "Centraal ter beoordeling", zonder verwijderknop. De statusbalk toont rustig "Verbonden · n ter beoordeling".
-- **Afgewezen of afgehandeld.** De regel wordt gearchiveerd op de pc ("Afgehandeld op de server", ingeklapt). Hij telt niet meer mee, wordt nooit opnieuw verstuurd en nooit automatisch gewist. Een gearchiveerde start of lotvorming blijft een blokkade voor alle verdere invoer op die registratie (ook vanuit een open formulier).
-- **Niet bevestigd.** Geldt bijvoorbeeld bij een serverfout, een andere eigenaar, nog geen antwoord, of een eerdere bevestiging die niet meer klopt. De regel blijft rood. Een regel die ooit aan een zaak gekoppeld was, en elke start of lotvorming, is niet lokaal te verwijderen.
+- **Afgewezen of afgehandeld.** De regel wordt gearchiveerd op de pc ("Afgehandeld op de server", ingeklapt). Dat is definitief. De regel telt nergens meer mee: niet in de tellers, niet als lopende wijziging, niet in de werkvoorraad. Hij wordt nooit opnieuw verstuurd en nooit automatisch gewist.
+- **Blokkade.** Een geweigerde of gearchiveerde start of lotvorming blokkeert alle verdere invoer op die registratie, op de hele pc en voor elke operator. Dat geldt ook voor directe correcties en voor oudere regels zonder `registratieId`. Van een andere operator wordt geen reden getoond.
+- **Niet bevestigd.** Geldt bijvoorbeeld bij een serverfout, een andere eigenaar, andere inhoud, nog geen antwoord, of een eerdere bevestiging die niet meer klopt. De regel blijft rood. Een regel die ooit aan een zaak gekoppeld was, en elke start of lotvorming, is niet lokaal te verwijderen. **Uitzondering:** een gewone geweigerde handeling (geen start of lot) die nooit centraal is bevestigd, mag de eigen operator bewust verwijderen met de knop "Verwijderen".
 - **Veiligheid.**
-  - Een afwijkend antwoord (andere zaak, onbekende status, ander moment, dubbel) verandert niets.
-  - Elke wijziging controleert in één opslagtransactie dezelfde geldige persoonlijke sessie en de ongewijzigde regel. Dat geldt ook voor de verwijderknop.
-  - Verwerken en bijwerken lopen onder één Web Lock. Zonder Web Locks worden zaken niet bijgewerkt.
-  - Andere tabbladen tonen de nieuwe stand (BroadcastChannel, en bij terugkeer naar het venster).
+  - Verzenden en het bijwerken van zaken lopen, inclusief de servervraag, onder één Web Lock voor de hele pc.
+  - Zonder Web Locks wordt niets verstuurd. De statusbalk meldt dan "Browser niet ondersteund: niets verstuurd" en de invoer blijft veilig op de pc.
+  - Elke schrijfactie controleert in één opslagtransactie de geldige persoonlijke sessie en de ongewijzigde regel. Dat geldt ook bij het verwijderen van een verzonden regel na succes.
+  - Afwijkende of ongevraagde antwoorden veranderen niets.
+  - Andere tabbladen tonen de nieuwe stand.
 - **Verzoeksleutel.** Volgorde: het id in de inhoud, anders een eigen UUID van de pc (kop `x-batchgui-request-key`), anders de bestaande hash. Oudere pc's sturen geen kop en blijven werken (D18).
 - **Opruimen van gearchiveerde regels** is een apart, nog te nemen besluit (#162).
+- **Afbakening van beoordelingen** (G-161-B3, akkoord Geert): een vervolgbeoordeling deelt elke bevinding in als "veroorzaakt door deze wijziging" of "bestaand gedrag". Alleen het eerste blokkeert een GO voor #161. Bestaand gedrag gaat met een eigen nummer naar `ROADMAP.md`.

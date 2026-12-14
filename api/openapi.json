@@ -39382,7 +39382,8 @@
                       "request_key",
                       "registered_at",
                       "case_id",
-                      "status"
+                      "status",
+                      "payload"
                     ],
                     "properties": {
                       "path": {
@@ -39418,7 +39419,8 @@
                             ]
                           }
                         ]
-                      }
+                      },
+                      "payload": {}
                     }
                   }
                 }
