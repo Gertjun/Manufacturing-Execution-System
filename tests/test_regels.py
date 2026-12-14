@@ -8041,6 +8041,23 @@ def main(group="full"):
                          ("""UPDATE stapregistratie SET gestart_op=c.checked_at-interval '1 second',gestart_ontvangen_op=c.checked_at-interval '1 second'
                              FROM herbewerking h JOIN rework_order_check c ON c.order_id=h.id AND c.boundary='order'
                              WHERE h.id=%s AND stapregistratie.id=h.stapregistratie_id""",(rework264,))],"inconsistent"),
+                        # G-H3a-B12 F01: causal server order of the source (start INSERT before completion UPDATE, 0011).
+                        ("source start and completion received at the same moment","rework_orders",[order_now,(rework_sql,(rework264,src_step,reg264)),
+                         ("UPDATE stapregistratie SET gestart_ontvangen_op=afgerond_ontvangen_op WHERE id=%s",(src264,))],"recorded"),
+                        ("source start received after its completion","rework_orders",[order_now,(rework_sql,(rework264,src_step,reg264)),
+                         ("UPDATE stapregistratie SET gestart_ontvangen_op=afgerond_ontvangen_op+interval '1 second' WHERE id=%s",(src264,))],"inconsistent"),
+                        # G-H3a-B12 F02: contradictory non-finite times inside the proven chain.
+                        ("source PC start time not finite","rework_orders",[order_now,(rework_sql,(rework264,src_step,reg264)),
+                         ("UPDATE stapregistratie SET gestart_op='-infinity' WHERE id=%s",(src264,))],"inconsistent"),
+                        ("released source inspection created at a non-finite time","rework_orders",[order_now,(rework_sql,(rework264,src_step,reg264)),
+                         (inspection_sql,(u["sup"],"0 seconds",src264)),
+                         # released before the order check, so only the non-finite creation time is wrong (isolated)
+                         ("""UPDATE keuring k SET aangemaakt_op='-infinity',besloten_op=c.checked_at-interval '1 second'
+                             FROM rework_order_check c WHERE c.order_id=%s AND c.boundary='order' AND k.stapregistratie_id=%s""",(rework264,src264))],"inconsistent"),
+                        # (also rejected by clause (c) since 0273; the general finiteness check adds the same for every inspection)
+                        ("source inspection released at a non-finite time","rework_orders",[order_now,(rework_sql,(rework264,src_step,reg264)),
+                         (inspection_sql,(u["sup"],"0 seconds",src264)),
+                         ("UPDATE keuring SET besloten_op='-infinity' WHERE stapregistratie_id=%s",(src264,))],"inconsistent"),
                         ("follow-up start received before the order","rework_orders",[order_now,(rework_sql,(rework264,src_step,reg264)),
                          (followup_sql,(1,src_step,occ264,src264,src_step,src_step,rework264)),
                          ("""UPDATE stapregistratie SET gestart_ontvangen_op=h.aangemaakt_op-interval '1 second'

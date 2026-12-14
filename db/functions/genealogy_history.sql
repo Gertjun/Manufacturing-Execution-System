@@ -24,6 +24,8 @@ BEGIN
       (r.batch_id IS NULL)=(r.lot_id IS NULL)
       OR (k.status='herbewerken')<>(k.herbewerking_id IS NOT NULL)
       OR (k.status='open')<>(k.besloten_op IS NULL)
+      -- G-H3a-B12 F02: inspection times are finite (creation always, decision when decided).
+      OR (k.id IS NOT NULL AND (isfinite(k.aangemaakt_op) IS NOT TRUE OR (k.besloten_op IS NOT NULL AND NOT isfinite(k.besloten_op))))
       OR (k.status IN ('herbewerken','afgekeurd') AND nullif(btrim(k.reden),'') IS NULL)
       OR (k.herbewerking_id IS NOT NULL AND (h.batch_id,h.lot_id) IS DISTINCT FROM (r.batch_id,r.lot_id))
       OR (r.lot_id IS NOT NULL AND modern AND a.id IS NULL)
@@ -77,16 +79,22 @@ BEGIN
         -- the PC clock: the completion must be finite and RECEIVED by the order check (below); a PC completion time
         -- after the order transaction began (clock skew, or completion during that transaction) is a valid state.
         OR src.afgerond_op IS NULL OR NOT isfinite(src.afgerond_op)
+        -- G-H3a-B12 F02: the source's PC start time is finite too (only finiteness: PC times are not compared
+        -- with server boundaries, D162/D163).
+        OR isfinite(src.gestart_op) IS NOT TRUE
         -- G-H3a-B8 F02: what the writer could see is what the server had received. The source's completion was
         -- received by the order; the follow-up start was received (not only started on the PC) after the order.
         -- Missing or non-finite receipt times on the 0210 path fail closed.
         OR isfinite(src.afgerond_ontvangen_op) IS NOT TRUE
         -- G-H3a-B10 (D162, matrix in RECOVERY-6.1 "H3a-B11"): the follow-up start was received after the order
-        -- check (it is written in a later transaction than the order).
+        -- check (the start follows the order, in the same or a later transaction).
         OR (h.status='gestart' AND (isfinite(f.gestart_ontvangen_op) IS NOT TRUE OR f.gestart_ontvangen_op<oc.checked_at))
         -- G-H3a-B10: the source itself was visible at the order check: its start and its completion were received
         -- by then, finite; checked directly on the source, not only through the attempt count.
         OR isfinite(src.gestart_ontvangen_op) IS NOT TRUE OR src.gestart_ontvangen_op>oc.checked_at
+        -- G-H3a-B12 F01: causal server order of the source: its start (INSERT) was received no later than its
+        -- completion (later UPDATE, 0011); equal receipt times are allowed.
+        OR src.gestart_ontvangen_op>src.afgerond_ontvangen_op
         -- G-H3a-B9 F02: the order boundary is the recorded check moment of the writer (not the transaction start
         -- of the order); the start boundary is the recorded check moment of the follow-up start. Both are finite
         -- and causal; without them (e.g. an order from before 0272) the history is unprovable. The source's own

@@ -507,6 +507,41 @@ Geen CI uitgevoerd. Windows en fysieke afdruk NOT RUN. 0/230 IE formeel gevalide
 
 Bestaand geval "missing application" geeft nu 404 in plaats van 200 inconsistent (strenger door N03). Open: oorspronkelijke D139/D141-schrijver voor b2, exact 1/4, 0021-upgrade, sessie-/werkplek-/rolraces, acht viewports, PostgreSQL 18, Windows en fysieke afdruk.
 
+### H3a-B13 bouwstand 0274
+
+14 december 2026 · #160 · herstel na [G-H3a-B12](https://github.com/Gertjun/Manufacturing-Execution-System/pull/35#issuecomment-7691406615). Die beoordeling gaf NO-GO op alleen F01 en F02 binnen de herwerkketen; de D163-indeling, B11-F02, scope en regressie waren PASS. Migratie [0274](../../db/migraties/0274_genealogy_source_receipt_order.sql) bevat de volledige definitie van `genealogy_history`; 0264–0273 zijn ongewijzigd. Geen nieuwe rechten, geen API- of schermwijziging. Concept, geen acceptatie; G-H3a-B13 vereist. De matrix en de D163-indeling in de bouwstand 0273 blijven gelden, met de aanvullingen hieronder.
+
+| Bevinding | Correctie (matrixrij) | Proeven |
+|---|---|---|
+| F01 ontvangstvolgorde van de bron | S2: `src.gestart_ontvangen_op ≤ src.afgerond_ontvangen_op`. De start (INSERT) is niet later ontvangen dan de afronding (latere UPDATE, 0011); gelijke tijden zijn toegestaan. | "source start and completion received at the same moment" → `recorded`; "source start received after its completion" → `inconsistent` |
+| F02 niet-eindige tijden | P: ook de pc-start van de bron moet eindig zijn (geen vergelijking met servergrenzen). Keuringen (algemene historiecontrole, dus ook de bronkeuring): aanmaaktijd eindig en, bij een besluit, besluittijd eindig. | "source PC start time not finite"; "released source inspection created at a non-finite time"; "source inspection released at a non-finite time" → `inconsistent` voor beide geschiedenissecties |
+| P2 redactioneel | Toelichting S1 in de nieuwe functietekst: dezelfde of een latere transactie (0273 blijft ongewijzigd). | – |
+
+**Zelfcontrole en uitslagen (eigen runs, geen CI).**
+- *Onderscheid tegen 0273* (zelfde suite, 0273-functie): 3229/3232. Drie FOUT: start na afronding ontvangen, niet-eindige pc-start, niet-eindige aanmaak van een vrijgegeven bronkeuring.
+- *Niet-eindig besluitmoment:* "released at a non-finite time" wordt sinds 0273 al door clausule (c) geweigerd. De nieuwe algemene eindigheidscontrole doet hetzelfde voor elke keuring.
+- *Mutatierun* (PostgreSQL 18, per nieuwe clausule uitgeschakeld):
+  - ontvangstvolgorde → "source start received after its completion";
+  - pc-start bron → "source PC start time not finite";
+  - keuringstijden → "released source inspection created at a non-finite time".
+- *Correctie tijdens de zelfcontrole:* de eerste versie van de keuringsproef gaf ook op 0273 al `inconsistent`, want de vrijgave lag na de controle. De proef zet nu de vrijgave vóór de controle, zodat alleen de aanmaaktijd fout is.
+
+| Controle | PostgreSQL 16 | PostgreSQL 18.7 |
+|---|---|---|
+| Regels (`test_regels.py`) | 3232/3232 | 3232/3232 |
+| `dataset.py` (dataset 0274) | 0 fouten, 32 controles | 0 fouten, 32 controles |
+| `genealogy_dataset.mjs` | PASS | PASS |
+| `historical.sh` | 64 PASS | 64 PASS |
+| `upgrade0021.sh` | 3 PASS | 3 PASS |
+| API | 149/149 | 149/149 |
+| `genealogy.mjs` | PASS | PASS |
+| `guard0250.sh` | 13 PASS | niet gedraaid (pg_dump 18 ontbreekt) |
+| `projection_check.mjs` | niet gedraaid | PASS (op de PostgreSQL 18-projectie) |
+| Productie-schermtest, beheertools, laptoppakket | groen | niet gedraaid |
+| Schemavoorcontrole 0274, generator en functiebronnen byte-identiek, nieuwe namen tegen b1bc1c6 en aafdb41 schoon, roadmaptest | groen | niet van toepassing |
+
+Dataset: `maak.sh 90`, schemaversie 274, 1246 s, sha256 d3badc4c1767c163….
+
 ### H3a-B11 bouwstand 0273
 
 13 december 2026 · #160 · herstel na [G-H3a-B10](https://github.com/Gertjun/Manufacturing-Execution-System/pull/35#issuecomment-7679789403) (NO-GO: alleen F02, P1). Werkwijze op verzoek van Geert: eerst de volledige matrix van wat de 0210-schrijver controleert, per element de tijdbasis, per element een positieve en een negatieve proef, en een eigen tegenvoorbeeldronde vóór de beoordeling. Migratie [0273](../../db/migraties/0273_genealogy_done_at_check_moments.sql): volledige definitie van `genealogy_history`; tabel en triggers uit 0272 ongewijzigd; 0264–0272 ongewijzigd; geen nieuwe rechten.

@@ -7,6 +7,8 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- Herstel H3a-B13 (#160, 82/98/101, migratie 0274): de lotgenealogie controleert bij herwerk ook dat de start van de bron niet later binnenkwam dan haar afronding, en dat de pc-starttijd van de bron en de tijden van keuringen geldige waarden zijn. Geen nieuwe rechten.
+
 - H3a-B12 (#160, 82/98/101, D163): vastgelegd dat de lotgenealogie de herwerkketen zelf bewijst. Overige schrijfregels (open stap of keuring elders in de batch, autorisatie, operator, reden, stap- en batchstatus) zijn operationele poorten die de database bij het schrijven afdwingt. Proeven aangevuld; geen database- of schermwijziging.
 
 - Herstel H3a-B11 (#160, 82/98/101, migratie 0273, D162): bij herwerk controleert de lotgenealogie alle onderdelen van "afgerond" (eerdere pogingen, onbekende pogingen, keuring en ongeldig makend herwerk) op de vastgelegde controlemomenten met de tijden van de server. De tijd op de pc hoeft alleen geldig te zijn. Geen nieuwe rechten.
