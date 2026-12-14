@@ -9,7 +9,7 @@ try {
   await server.listen();
   const origin = "http://127.0.0.1:" + server.httpServer.address().port;
   browser = await chromium.launch({ executablePath: "/usr/bin/google-chrome", args: ["--no-sandbox"] });
-  const page = await browser.newPage();
+  const page = await (await browser.newContext()).newPage();
   // Laad productiemodules via Vite in een geïsoleerde pagina met fictieve API-antwoorden.
   await page.route(origin + "/invoer/test-offline.html", route => route.fulfill({ contentType: "text/html", body: "<!doctype html><title>D101 test</title><main id=scherm tabindex=-1></main>" }));
   await page.goto(origin + "/invoer/test-offline.html");
@@ -361,15 +361,21 @@ try {
         JSON.stringify(quarantined[0].body) === JSON.stringify(invalid));
     } finally { window.fetch = originalFetch; }
 
-    // #161 / G-161-B1 (D164): centrale zaak alleen na eigenaargebonden bevestiging; echte IndexedDB.
+    // #161 / G-161-B1 en G-161-B2 (D164): bevestigen, archiveren, nooit automatisch wissen; echte IndexedDB.
     {
-      const { reconcileInputCases, opStatus, verwijder: verwijderActie } = await import("/invoer/src/wachtrij.ts");
+      const { reconcileInputCases, opStatus, verwijder: removeAction } = await import("/invoer/src/wachtrij.ts");
       sessie.token = aToken;
+      await vernieuwRechten();
       for (const a of await opslag.alle("wachtrij")) await opslag.weg("wachtrij", a.volgnr);
       let latestStatus; opStatus(x => { latestStatus = x; });
-      const ownBase = { omschrijving: "Fictieve D164-actie", methode: "POST", aangemaakt: "2026-12-01T06:00:00.000Z", userId: "a", operatorId: "persoon-a" };
-      const addRow = async (extra) => { const k = await opslag.zet("wachtrij", { ...ownBase, ...extra }); return k; };
+      const at = "2026-12-01T06:00:00.000Z";
+      const ownBase = { omschrijving: "Fictieve D164-actie", methode: "POST", aangemaakt: at, userId: "a", operatorId: "persoon-a" };
+      const addRow = async (extra) => opslag.zet("wachtrij", { ...ownBase, ...extra });
       const readRow = async (k) => opslag.haal("wachtrij", k);
+      const caseIds = new Map();
+      const caseId = key => { if (!caseIds.has(key)) caseIds.set(key, "aaaaaaaa-1111-4111-8111-" + String(caseIds.size + 1).padStart(12, "0")); return caseIds.get(key); };
+      const caseFor = (req, path, key, status, extra = {}) => req.filter(r => r.path === path && r.request_key === key)
+        .map(r => ({ ...r, case_id: caseId(key), status, ...extra }));
       let answer = () => [];
       const seen = [];
       const sent = [];
@@ -384,98 +390,195 @@ try {
         if (options?.method === "POST") { sent.push({ url, headers: options.headers }); return new Response(JSON.stringify({ fout: "Fictieve serverfout" }), { status: 500 }); }
         return originalFetch(url, options);
       };
-      const caseFor = (req, path, key, status) => req.filter(r => r.path === path && r.request_key === key).map(r => ({ ...r, case_id: "aaaaaaaa-1111-4111-8111-"+String(Math.floor(Math.random()*1e12)).padStart(12,"0"), status }));
+      const refreshCounts = async () => { answer = answer; await verwerk(); };
       try {
         // Mislukte centrale opslag: weigering zonder bevestigde zaak blijft rood en blijft staan.
-        const k500 = "11111111-1111-4111-8111-111111111111";
-        const r500 = await addRow({ pad: "/overdracht", body: {}, status: "wacht", requestKey: k500 });
+        const k1 = "11111111-1111-4111-8111-111111111111";
+        const r1 = await addRow({ pad: "/overdracht", body: {}, status: "wacht", requestKey: k1 });
         await verwerk();
-        const na500 = await readRow(r500);
-        check("D164 weigering met eigen verzoeksleutel in de kop", sent.length === 1 && sent[0].headers["x-batchgui-request-key"] === k500);
+        const na500 = await readRow(r1);
+        check("D164 weigering met eigen verzoeksleutel in de kop", sent.length === 1 && sent[0].headers["x-batchgui-request-key"] === k1);
         check("D164 serverfout zonder bevestigde zaak: rood, blijft staan", na500?.status === "fout" && na500.serverRejected === true && !na500.caseId &&
           latestStatus.fout === 1 && latestStatus.beoordeling === 0);
-        // Bevestigd open (ook een afronding of overdracht, keuze A): rustig en niet lokaal te verwijderen.
-        answer = req => caseFor(req, "/overdracht", k500, "open");
+        check("D164 opvraag met pad, sleutel en moment", seen.at(-1)?.req.some(r => r.request_key === k1 && r.registered_at === at && r.path === "/overdracht"));
+        // N01: scherm toont 'Verwijderen'; intussen bevestigt de server de zaak; de oude klik wist niets.
+        const snapshot = await readRow(r1);
+        answer = req => caseFor(req, "/overdracht", k1, "open");
         await reconcileInputCases();
-        const open = await readRow(r500);
-        check("D164 open zaak bevestigd: ter beoordeling, niet rood", typeof open?.caseId === "string" && latestStatus.beoordeling === 1 && latestStatus.fout === 0);
-        await verwijderActie(r500);
-        check("D164 bevestigde zaak niet lokaal te verwijderen", !!(await readRow(r500)));
-        // Afgehandeld: verdwijnt; ook voor 'rejected'.
-        answer = req => caseFor(req, "/overdracht", k500, "handled");
+        check("D164 open zaak bevestigd: ter beoordeling, niet rood", (await readRow(r1))?.caseStatus === "open" && latestStatus.beoordeling === 1 && latestStatus.fout === 0);
+        await removeAction(r1, snapshot);
+        await removeAction(r1);
+        check("N01 bevestigde zaak niet te verwijderen, ook niet via een eerdere klik", !!(await readRow(r1)));
+        // N02: afwijkende antwoorden veranderen niets.
+        for (const bad of [{ status: undefined }, { status: "closed" }, { case_id: "aaaaaaaa-1111-4111-8111-999999999999", status: "handled" }, { case_id: "geen-uuid", status: "handled" }]) {
+          answer = req => caseFor(req, "/overdracht", k1, "handled", bad);
+          await reconcileInputCases();
+        }
+        check("N02 zonder status, onbekende status, andere of ongeldige zaak-ID: ongewijzigd", (await readRow(r1))?.caseStatus === "open");
+        answer = req => [...caseFor(req, "/overdracht", k1, "handled"), ...caseFor(req, "/overdracht", k1, "handled")];
         await reconcileInputCases();
-        check("D164 afgehandeld: lokale regel verdwenen uit IndexedDB", !(await readRow(r500)));
-        const kRej = "22222222-2222-4222-8222-222222222222";
-        const rRej = await addRow({ pad: "/overdracht", body: {}, status: "fout", serverRejected: true, requestKey: kRej });
-        answer = req => caseFor(req, "/overdracht", kRej, "rejected");
+        check("N02 dubbel antwoord: ongewijzigd", (await readRow(r1))?.caseStatus === "open");
+        answer = req => caseFor(req, "/overdracht", k1, "handled", { registered_at: "2026-12-01T06:00:01.000Z" });
         await reconcileInputCases();
-        check("D164 afgewezen: lokale regel verdwenen", !(await readRow(rRej)));
-        // Sessiewissel tijdens de opvraag: antwoord hoort bij de vorige sessie, niets gewist.
-        const kSw = "33333333-3333-4333-8333-333333333333";
-        const rSw = await addRow({ pad: "/overdracht", body: {}, status: "fout", serverRejected: true, requestKey: kSw });
-        answer = req => caseFor(req, "/overdracht", kSw, "handled");
+        check("N04 ander moment in het antwoord: ongewijzigd", (await readRow(r1))?.caseStatus === "open");
+        // N03: sessie verloopt tussen vraag en schrijven.
+        const realNow = Date.now;
+        answer = req => caseFor(req, "/overdracht", k1, "handled");
+        onStatus = async () => { Date.now = () => realNow() + 2 * 3600 * 1000; };
+        try { await reconcileInputCases(); } finally { Date.now = realNow; onStatus = null; }
+        check("N03 verlopen sessie bij het schrijven: ongewijzigd", (await readRow(r1))?.caseStatus === "open");
+        // Sessiewissel tijdens de opvraag.
         onStatus = async () => { sessie.token = token("b"); };
         await reconcileInputCases();
         onStatus = null; sessie.token = aToken;
-        check("D164 sessiewissel tijdens opvraag: niets gewist", !!(await readRow(rSw)) && seen.at(-1).authorization === "Bearer " + aToken);
-        // Zelfde sleutel van een andere gebruiker: de server antwoordt niet; regel blijft.
+        check("D164 sessiewissel tijdens opvraag: ongewijzigd", (await readRow(r1))?.caseStatus === "open" && seen.at(-1).authorization === "Bearer " + aToken);
+        // N05: eerder bevestigd, nu bij een geldige opvraag niet meer: rood en niet te verwijderen.
         answer = () => [];
         await reconcileInputCases();
-        check("D164 geen eigen zaak gevonden: regel blijft", !!(await readRow(rSw)));
-        await opslag.weg("wachtrij", rSw);
-        // Andere gebruiker op deze pc: diens regel wordt niet eens opgevraagd of gewist.
-        const rB = await addRow({ pad: "/overdracht", body: {}, status: "fout", serverRejected: true, requestKey: kSw, userId: "b", operatorId: "persoon-b" });
-        answer = req => caseFor(req, "/overdracht", kSw, "handled");
+        const missing = await readRow(r1);
+        await removeAction(r1, missing);
+        check("N05 bevestiging vervalt: rood, niet te verwijderen", missing?.caseStatus === "missing" && latestStatus.fout === 1 && !!(await readRow(r1)));
+        // Netwerkfout bij de opvraag verandert niets.
+        const savedFetch = window.fetch;
+        window.fetch = async (url, options) => url === "/conflicten/offline-invoer/status" ? Promise.reject(new TypeError("Fictief offline")) : savedFetch(url, options);
+        await reconcileInputCases();
+        window.fetch = savedFetch;
+        check("N05 netwerkfout: ongewijzigd", (await readRow(r1))?.caseStatus === "missing");
+        // Afgehandeld: gearchiveerd, niet gewist; telt niet meer mee.
+        answer = req => caseFor(req, "/overdracht", k1, "handled");
+        await reconcileInputCases();
+        const archived = await readRow(r1);
+        check("D164 afgehandeld: gearchiveerd in IndexedDB, niet gewist", archived?.caseStatus === "handled" && archived.caseId === caseId(k1) &&
+          latestStatus.archived === 1 && latestStatus.fout === 0 && latestStatus.beoordeling === 0);
+        await removeAction(r1, archived);
+        check("D164 gearchiveerde regel niet te verwijderen en niet verstuurd", !!(await readRow(r1)) && !sent.some(x => x.url === "/overdracht" && sent.length > 1));
+        const k2 = "22222222-2222-4222-8222-222222222222";
+        const r2 = await addRow({ pad: "/overdracht", body: {}, status: "fout", serverRejected: true, requestKey: k2 });
+        answer = req => caseFor(req, "/overdracht", k2, "rejected");
+        await reconcileInputCases();
+        check("D164 afgewezen: gearchiveerd", (await readRow(r2))?.caseStatus === "rejected");
+        check("D164 gearchiveerde regels niet opnieuw opgevraagd", !seen.at(-1).req.some(r => r.request_key === k1));
+        // Andere gebruiker op deze pc: niet opgevraagd en niet gewijzigd.
+        const kB = "33333333-3333-4333-8333-333333333333";
+        const rB = await addRow({ pad: "/overdracht", body: {}, status: "fout", serverRejected: true, requestKey: kB, userId: "b", operatorId: "persoon-b" });
+        answer = req => caseFor(req, "/overdracht", kB, "handled");
         seen.length = 0;
         await reconcileInputCases();
-        check("D164 regel van een andere gebruiker niet opgevraagd en niet gewist", seen.length === 0 && !!(await readRow(rB)));
+        check("D164 regel van een andere gebruiker niet opgevraagd of gewijzigd", seen.every(x => !x.req.some(r => r.request_key === kB)) && !(await readRow(rB)).caseId);
         await opslag.weg("wachtrij", rB);
-        // Regel gewijzigd tussen opvraag en schrijven: niet wissen.
-        const kCh = "44444444-4444-4444-8444-444444444444";
-        const rCh = await addRow({ pad: "/overdracht", body: { notitie: "oud" }, status: "fout", serverRejected: true, requestKey: kCh });
-        answer = req => caseFor(req, "/overdracht", kCh, "handled");
-        onStatus = async () => { const cur = await readRow(rCh); await opslag.zet("wachtrij", { ...cur, body: { notitie: "nieuw" } }); };
+        // Regel gewijzigd tussen opvraag en schrijven (ook alleen de registratiekoppeling).
+        const kC = "44444444-4444-4444-8444-444444444444";
+        const rC = await addRow({ pad: "/overdracht", body: {}, status: "fout", serverRejected: true, requestKey: kC, registratieId: "r-oud" });
+        answer = req => caseFor(req, "/overdracht", kC, "handled");
+        onStatus = async () => { const cur = await readRow(rC); await opslag.zet("wachtrij", { ...cur, registratieId: "r-nieuw" }); };
         await reconcileInputCases();
         onStatus = null;
-        check("D164 gewijzigde regel niet gewist", (await readRow(rCh))?.body?.notitie === "nieuw");
-        await opslag.weg("wachtrij", rCh);
+        check("N04 gewijzigde registratiekoppeling: ongewijzigd", !(await readRow(rC)).caseId);
+        await opslag.weg("wachtrij", rC);
         // Oude regel zonder eigen sleutel en zonder id: dezelfde sha256 als de server.
-        const oud = { pad: "/overdracht", body: { notitie: "oud formaat" }, status: "fout", fout: "Fictief geweigerd" };
-        const rOld = await addRow(oud);
-        const data = new TextEncoder().encode(JSON.stringify(["a", oud.pad, ownBase.aangemaakt, oud.body]));
+        const old = { pad: "/overdracht", body: { notitie: "oud formaat" }, status: "fout", fout: "Fictief geweigerd" };
+        const rOld = await addRow(old);
+        const data = new TextEncoder().encode(JSON.stringify(["a", old.pad, at, old.body]));
         const hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", data)), b => b.toString(16).padStart(2, "0")).join("");
         answer = () => [];
-        await verwerk(); // telt opnieuw en vraagt de zaken op
-        check("D164 oude regel zonder bevestiging: rood en blijft", !!(await readRow(rOld)) && latestStatus.fout >= 1 && seen.at(-1).req.some(r => r.request_key === hash));
+        await verwerk();
+        check("D164 oude regel zonder bevestiging: rood", !(await readRow(rOld)).caseId && latestStatus.fout >= 1 && seen.at(-1).req.some(r => r.request_key === hash));
         answer = req => caseFor(req, "/overdracht", hash, "handled");
         await reconcileInputCases();
-        check("D164 oude regel na positieve servermatch op de hash opgeruimd", !(await readRow(rOld)));
-        // Afhankelijke actie wacht nog: start blijft tot het vervolg lokaal is tegengehouden.
+        check("D164 oude regel na positieve servermatch op de hash gearchiveerd", (await readRow(rOld))?.caseStatus === "handled");
+        // N06: afgewezen start blijft als blokkade; een open formulier kan niets meer versturen.
         const startId = "55555555-5555-4555-8555-555555555555";
         const rStart = await addRow({ pad: "/registraties", registratieId: reg.id, body: { id: startId }, status: "beoordeling", serverRejected: true, fout: "Fictief" });
-        const rNext = await addRow({ pad: "/registraties/"+reg.id+"/afronden", registratieId: reg.id, body: {}, status: "wacht", requestKey: "66666666-6666-4666-8666-666666666666", caseId: "stale" });
-        answer = req => caseFor(req, "/registraties", startId, "handled");
+        answer = req => caseFor(req, "/registraties", startId, "rejected");
         await reconcileInputCases();
-        check("D164 start blijft zolang een vervolgactie wacht", !!(await readRow(rStart)) && (await readRow(rNext))?.status === "wacht");
+        check("N06 afgewezen start gearchiveerd en blijft staan", (await readRow(rStart))?.caseStatus === "rejected");
+        sent.length = 0;
+        await weigert("N06 open formulier na afgewezen start: geen nieuwe invoer", () =>
+          slaWaardenOp(reg, [{ code: "P", setting: null, gemeten: 7 }]), /Startregistratie niet bevestigd/);
+        const rNext = await addRow({ pad: "/registraties/"+reg.id+"/waarden", registratieId: reg.id, body: { waarden: [] }, status: "wacht", requestKey: "66666666-6666-4666-8666-666666666666" });
+        await verwerk();
+        check("N06 al wachtende vervolgactie niet verstuurd, lokaal tegengehouden", sent.length === 0 && (await readRow(rNext))?.status === "beoordeling");
+        await opslag.weg("wachtrij", rNext); await opslag.weg("wachtrij", rStart);
+        // N07: een geweigerde lotvorming blokkeert de afronding van die lotregistratie.
+        const lotReg = "77777777-7777-4777-8777-777777777777";
+        const rLot = await addRow({ pad: "/lots", registratieId: lotReg, body: { id: "77777777-7777-4777-8777-777777777778", registratieId: lotReg }, status: "fout", serverRejected: true, fout: "Fictief" });
+        const rDone = await addRow({ pad: "/registraties/"+lotReg+"/afronden", registratieId: lotReg, body: {}, status: "wacht", requestKey: "88888888-8888-4888-8888-888888888888" });
         sent.length = 0;
         await verwerk();
-        const held = await readRow(rNext);
-        check("D164 vervolgactie lokaal tegengehouden, niet verstuurd, zonder zaakbevestiging", sent.length === 0 && held?.status === "beoordeling" && held.caseId === undefined &&
-          held.fout.startsWith("Startregistratie niet bevestigd"));
-        check("D164 daarna start opgeruimd, tegengehouden vervolg blijft rood", !(await readRow(rStart)) && !!held && latestStatus.fout >= 1);
-        await opslag.weg("wachtrij", rNext);
-        // Twee gelijktijdige opruimers (zoals twee tabbladen): één keer gewist, geen fout.
-        const kTwo = "77777777-7777-4777-8777-777777777777";
-        const rTwo = await addRow({ pad: "/overdracht", body: {}, status: "fout", serverRejected: true, requestKey: kTwo });
-        const rKeep = await addRow({ pad: "/overdracht", body: {}, status: "fout", serverRejected: true, requestKey: "88888888-8888-4888-8888-888888888888" });
-        answer = req => caseFor(req, "/overdracht", kTwo, "handled");
-        const both = await Promise.all([reconcileInputCases(), reconcileInputCases()]);
-        check("D164 twee gelijktijdige opruimers: alleen de bedoelde regel weg", both.includes(true) && !(await readRow(rTwo)) && !!(await readRow(rKeep)));
-        await opslag.weg("wachtrij", rKeep);
+        await removeAction(rLot);
+        check("N07 afronding na geweigerde lotvorming niet verstuurd; lotvorming niet te verwijderen", sent.length === 0 &&
+          (await readRow(rDone))?.status === "beoordeling" && !!(await readRow(rLot)));
+        await opslag.weg("wachtrij", rDone); await opslag.weg("wachtrij", rLot);
+        // Twee gelijktijdige opruimers: één keer gearchiveerd, andere regel ongemoeid.
+        const kT = "99999999-9999-4999-8999-999999999991";
+        const rT = await addRow({ pad: "/overdracht", body: {}, status: "fout", serverRejected: true, requestKey: kT });
+        const rKeep = await addRow({ pad: "/overdracht", body: {}, status: "fout", serverRejected: true, requestKey: "99999999-9999-4999-8999-999999999992" });
+        answer = req => caseFor(req, "/overdracht", kT, "handled");
+        await Promise.all([reconcileInputCases(), reconcileInputCases()]);
+        check("D164 twee gelijktijdige opvragers: alleen de bedoelde regel gearchiveerd", (await readRow(rT))?.caseStatus === "handled" && !(await readRow(rKeep)).caseId);
+        // N09: meer dan 100 open regels: de volgende ronde komt regel 101 en verder aan de beurt.
+        for (const a of await opslag.alle("wachtrij")) await opslag.weg("wachtrij", a.volgnr);
+        const many = [];
+        for (let i = 0; i < 101; i++) many.push(await addRow({ pad: "/overdracht", body: {}, status: "fout", serverRejected: true,
+          requestKey: "cccccccc-cccc-4ccc-8ccc-" + String(i).padStart(12, "0") }));
+        answer = () => []; seen.length = 0;
+        await reconcileInputCases(); await reconcileInputCases();
+        const asked = new Set(seen.flatMap(x => x.req.map(r => r.request_key)));
+        check("N09 alle 101 regels binnen twee rondes opgevraagd, hoogstens 100 per keer", asked.size === 101 && seen.every(x => x.req.length <= 100));
+        // N08: zonder Web Locks geen bijwerking van zaken.
+        Object.defineProperty(navigator, "locks", { configurable: true, value: undefined });
+        seen.length = 0;
+        await reconcileInputCases();
+        delete navigator.locks;
+        check("N08 zonder Web Locks geen opvraag of wijziging", seen.length === 0 && !!navigator.locks);
+        for (const a of await opslag.alle("wachtrij")) await opslag.weg("wachtrij", a.volgnr);
       } finally { window.fetch = originalFetch; }
     }
     return geslaagd;
   });
+  // G-161-B2 N08: twee echte tabbladen (zelfde opslag, Web Locks en BroadcastChannel).
+  {
+    const second = await page.context().newPage();
+    await second.route(origin + "/invoer/test-offline.html", route => route.fulfill({ contentType: "text/html", body: "<!doctype html><title>D164 tab 2</title><main id=scherm tabindex=-1></main>" }));
+    await second.goto(origin + "/invoer/test-offline.html");
+    const setup = async ({ key, answerStatus }) => {
+      const { sessie } = await import("/invoer/src/sessie.ts");
+      sessie.token = "test." + btoa(JSON.stringify({ sub: "a", operatorId: "persoon-a", rol: "operator", exp: Math.floor(Date.now()/1000)+3600 })) + ".test";
+      window.__answer = answerStatus;
+      window.fetch = async (url, options) => {
+        if (url === "/conflicten/offline-invoer/status") {
+          const req = JSON.parse(options.body).requests;
+          return new Response(JSON.stringify(window.__answer ? req.filter(r => r.request_key === key).map(r => ({ ...r, case_id: "bbbbbbbb-2222-4222-8222-000000000001", status: window.__answer })) : []), { status: 200 });
+        }
+        if (url === "/conflicten/offline-invoer/mijn") return new Response("[]", { status: 200 });
+        throw new TypeError("Fictief offline");
+      };
+    };
+    const key = "dddddddd-dddd-4ddd-8ddd-000000000001";
+    await page.evaluate(setup, { key, answerStatus: null });
+    await second.evaluate(setup, { key, answerStatus: null });
+    await page.evaluate(async (key) => {
+      const { opslag } = await import("/invoer/src/opslag.ts");
+      for (const a of await opslag.alle("wachtrij")) await opslag.weg("wachtrij", a.volgnr);
+      await opslag.zet("wachtrij", { omschrijving: "Fictieve tweede-tab-actie", methode: "POST", pad: "/overdracht", body: {}, status: "fout", serverRejected: true,
+        requestKey: key, aangemaakt: "2026-12-01T07:00:00.000Z", userId: "a", operatorId: "persoon-a" });
+    }, key);
+    await second.evaluate(async () => { location.hash = "#/wachtrij"; const { wachtrijScherm } = await import("/invoer/src/schermen/zoek.ts"); await wachtrijScherm(); });
+    const before = await second.evaluate(() => document.getElementById("scherm").textContent.includes("Fictieve tweede-tab-actie") && !document.querySelector("details.archief"));
+    // Tab 1 krijgt de afhandeling binnen; beide tabs vragen tegelijk op; tab 2 toont daarna het archief.
+    await page.evaluate(() => { window.__answer = "handled"; });
+    await second.evaluate(() => { window.__answer = "handled"; });
+    await Promise.all([
+      page.evaluate(async () => { const { reconcileInputCases } = await import("/invoer/src/wachtrij.ts"); return reconcileInputCases(); }),
+      second.evaluate(async () => { const { reconcileInputCases } = await import("/invoer/src/wachtrij.ts"); return reconcileInputCases(); }),
+    ]);
+    await second.waitForFunction(() => document.querySelector("details.archief summary")?.textContent === "Afgehandeld op de server (1)", null, { timeout: 5000 });
+    const rows = await page.evaluate(async () => { const { opslag } = await import("/invoer/src/opslag.ts"); return opslag.alle("wachtrij"); });
+    assert.ok(before, "tab 2 toont eerst de rode regel");
+    assert.ok(rows.length === 1 && rows[0].caseStatus === "handled", "twee tabs: één regel, gearchiveerd, niet gewist");
+    results.push("N08 twee echte tabbladen: één keer gearchiveerd, ander tabblad ververst");
+    await second.close();
+  }
   for (const naam of results) console.log("OK " + naam);
   assert.ok(results.length >= 18);
   console.log(results.length + " D101-controles geslaagd");

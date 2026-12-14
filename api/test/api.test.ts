@@ -3,7 +3,7 @@
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { bouwApp, startpagina, type App } from "../src/app.js";
 import { maakPool, controleerRuntimeRechten, type Db } from "../src/db.js";
 
@@ -3588,22 +3588,31 @@ describe("#120.5 conflictproces geweigerde offline invoer (D124/C4)", () => {
     assert.equal((await verzoek("POST",pad,sv,{besluit:"handled",reden:"Tweede besluit",wachtwoord:"demo"})).status,409);
     const {rows:[na]}=await beheerDb.query("SELECT status,payload FROM fabriek.execution_input_case WHERE id=$1",[z.id]);
     assert.equal(na.status,"rejected"); assert.deepEqual(na.payload,body);
-    // #161 (D164): eigenaargebonden opvraag per verzoek, zonder tijdvenster.
+    // #161 (D164): eigenaargebonden opvraag per verzoek (pad, sleutel en moment), zonder tijdvenster.
     const status=(t:string,requests:unknown)=>verzoek("POST","/conflicten/offline-invoer/status",t,{requests});
-    // Fictief verouderen; de onveranderlijkheidstrigger alleen binnen deze testtransactie overslaan.
+    const moment=koppen["x-batchgui-moment"];
+    // Fictief verouderen; de onveranderlijkheidstrigger alleen binnen deze testtransactie overslaan (G-161-B2 N10).
     const oud=await beheerDb.connect();
     try {
       await oud.query("BEGIN");
       await oud.query("SET LOCAL session_replication_role=replica");
-      await oud.query("UPDATE fabriek.execution_input_case SET received_at=now()-interval '30 days' WHERE id=$1",[z.id]);
+      const veroudering=await oud.query("UPDATE fabriek.execution_input_case SET received_at=now()-interval '30 days' WHERE id=$1",[z.id]);
+      assert.equal(veroudering.rowCount,1);
       await oud.query("COMMIT");
-    } finally { oud.release(); }
-    const eigen=await status(opa,[{path:"/batches",request_key:body.id},{path:"/batches",request_key:randomUUID()}]);
+    } catch (e) { await oud.query("ROLLBACK"); throw e; } finally { oud.release(); }
+    const {rows:[{dagen}]}=await beheerDb.query("SELECT extract(day FROM now()-received_at)::int AS dagen FROM fabriek.execution_input_case WHERE id=$1",[z.id]);
+    assert.ok(dagen>=29,"precies deze zaak is 30 dagen oud");
+    const eigen=await status(opa,[{path:"/batches",request_key:body.id,registered_at:moment},{path:"/batches",request_key:randomUUID(),registered_at:moment}]);
     assert.equal(eigen.status,200,JSON.stringify(eigen.body));
-    assert.deepEqual(eigen.body,[{path:"/batches",request_key:body.id,case_id:z.id,status:"rejected"}],"alleen het eigen, gevonden verzoek; ook na 30 dagen");
-    assert.deepEqual((await status(sv,[{path:"/batches",request_key:body.id}])).body,[],"zaak van een ander: geen antwoord");
-    assert.deepEqual((await status(opa,[{path:"/lots",request_key:body.id}])).body,[],"ander pad: geen antwoord");
-    assert.equal((await status(opa,Array.from({length:101},()=>({path:"/batches",request_key:randomUUID()})))).status,400);
+    assert.deepEqual(eigen.body,[{path:"/batches",request_key:body.id,registered_at:moment,case_id:z.id,status:"rejected"}],"alleen het eigen, gevonden verzoek; ook na 30 dagen");
+    assert.deepEqual((await status(sv,[{path:"/batches",request_key:body.id,registered_at:moment}])).body,[],"zaak van een ander: geen antwoord");
+    assert.deepEqual((await status(opa,[{path:"/lots",request_key:body.id,registered_at:moment}])).body,[],"ander pad: geen antwoord");
+    assert.deepEqual((await status(opa,[{path:"/batches",request_key:body.id,registered_at:"2026-11-29T06:00:01.000Z"}])).body,[],"ander moment (hergebruikte sleutel): geen antwoord");
+    assert.deepEqual((await status(opa,[{path:"/batches",request_key:body.id,registered_at:"geen-datum-maar-wel-lang"}])).body,[],"ongeldig moment: geen antwoord");
+    assert.equal((await status(opa,[{path:"/batches",request_key:body.id}])).status,400,"moment verplicht");
+    assert.equal((await status(opa,[{path:"/batches",request_key:"x".repeat(201),registered_at:moment}])).status,400);
+    assert.equal((await status(opa,[{path:"/batches",request_key:body.id,registered_at:moment,extra:1}])).status,400,"extra veld in een verzoek");
+    assert.equal((await status(opa,Array.from({length:101},()=>({path:"/batches",request_key:randomUUID(),registered_at:moment})))).status,400);
     assert.equal((await verzoek("POST","/conflicten/offline-invoer/status",opa,{requests:[],extra:1})).status,400);
     // Inhoud zonder id: de eigen verzoeksleutel uit de kop (alleen UUID) wordt de zaaksleutel.
     const headerKey=randomUUID();
@@ -3611,16 +3620,23 @@ describe("#120.5 conflictproces geweigerde offline invoer (D124/C4)", () => {
     assert.ok(zonderId.status>=400,JSON.stringify(zonderId));
     let gevonden:any[]=[];
     for (let i=0;i<40 && !gevonden.length;i++) {
-      gevonden=(await status(opa,[{path:"/batches",request_key:headerKey}])).body;
+      gevonden=(await status(opa,[{path:"/batches",request_key:headerKey,registered_at:moment}])).body;
       if (!gevonden.length) await new Promise(r=>setTimeout(r,50));
     }
     assert.equal(gevonden.length,1,"zaak op de eigen verzoeksleutel");
     assert.equal(gevonden[0].status,"open");
-    const ongeldig=await verzoek("POST","/batches",opa,{batchnummer:bestaand.batchnummer,notitie:"fictief-ongeldige-kop"},{...koppen,"x-batchgui-request-key":"geen-uuid"});
+    // Ongeldige kop: de server valt terug op de bestaande hash; die zaak bestaat echt (G-161-B2 N10).
+    const ongeldigBody={batchnummer:bestaand.batchnummer,notitie:"fictief-ongeldige-kop-"+randomUUID()};
+    const ongeldig=await verzoek("POST","/batches",opa,ongeldigBody,{...koppen,"x-batchgui-request-key":"geen-uuid"});
     assert.ok(ongeldig.status>=400);
-    await new Promise(r=>setTimeout(r,300));
-    const {rows:geenKop}=await beheerDb.query("SELECT request_key FROM fabriek.execution_input_case WHERE request_key='geen-uuid'");
-    assert.equal(geenKop.length,0,"een ongeldige kop wordt nooit de sleutel");
+    const {rows:[{id:opaId}]}=await beheerDb.query("SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam='operator.a'");
+    const hash=createHash("sha256").update(JSON.stringify([opaId,"/batches",moment,ongeldigBody])).digest("hex");
+    let opHash:any[]=[];
+    for (let i=0;i<40 && !opHash.length;i++) {
+      opHash=(await beheerDb.query("SELECT request_key FROM fabriek.execution_input_case WHERE payload->>'notitie'=$1",[ongeldigBody.notitie])).rows;
+      if (!opHash.length) await new Promise(r=>setTimeout(r,50));
+    }
+    assert.deepEqual(opHash.map(r=>r.request_key),[hash],"een ongeldige kop wordt nooit de sleutel; de hash wel");
   });
 });
 

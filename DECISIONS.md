@@ -1087,12 +1087,18 @@ Besluit Geert na G-H3a-B11, getoetst aan de afgesproken H3a-scope (82/98/101: be
 - De indeling per schrijfregel staat in de matrix van de bouwstand 0273 (RECOVERY-6.1). Een nieuwe schrijfregel wordt bij invoering ingedeeld. Een verschuiving van operationele poort naar achteraf bewezen vraagt een nieuw besluit.
 - Integriteit van operationele poorten rust op databasehandhaving, beperkte rechten (D24) en onveranderlijke vastlegging. Directe eigenaarswijzigingen vallen daarbuiten en blijven onder de bestaande race-, beheer- en auditachterstand van ROADMAP #160.
 
-## D164 – Geweigerde offline invoer: de pc houdt vast tot de centrale zaak is afgehandeld (14 december 2026, #161)
+## D164 – Geweigerde offline invoer: de pc houdt vast; alleen een bevestigde centrale zaak telt (14 december 2026, #161)
 
-Besluit Geert (keuze A) bij de schermregressies op PR #35, aangescherpt na G-161-B1 (keuze A: voor alle wachtrijhandelingen). Een handeling uit de offline wachtrij die de server weigert, wordt centraal een zaak ter beoordeling (D124/C4, D129 V5). Op de pc geldt:
+Besluit Geert (keuze A) bij de schermregressies op PR #35. Aangescherpt na G-161-B1 (keuze A: voor alle wachtrijhandelingen) en na G-161-B2 (keuze A: de pc wist niets meer zelf). Een handeling uit de offline wachtrij die de server weigert, wordt centraal een zaak ter beoordeling (D124/C4, D129 V5). Op de pc geldt:
 
-- Een geweigerde actie blijft staan. Alleen een zaak die de server bevestigt, telt: de pc vraagt per actie of er een eigen centrale zaak bestaat voor exact dat verzoek (pad en verzoeksleutel; `execution_input_case_lookup`, migratie 0276, route `POST /conflicten/offline-invoer/status`). De server antwoordt alleen over zaken van de ingelogde gebruiker zelf, zonder tijdvenster.
-- Bevestigd en open: de regel staat onder "Centraal ter beoordeling", zonder verwijderknop, en de statusbalk toont rustig "Verbonden · n ter beoordeling". Niet bevestigd (bijvoorbeeld een serverfout, een andere eigenaar of nog geen antwoord) en lokaal tegengehouden: rood, zoals voorheen.
-- Bevestigd en afgewezen of afgehandeld: de regel verdwijnt vanzelf, maar pas als er geen latere actie van dezelfde registratie meer wacht. Het antwoord geldt alleen voor de sessie die de vraag stelde; de regel moet bij het wissen nog precies dezelfde zijn (één opslagtransactie). Verwerken en opruimen lopen nooit tegelijk, ook niet over tabbladen; andere tabbladen tonen de nieuwe stand.
-- Verzoeksleutel: het id in de inhoud, anders een eigen UUID van de pc (kop `x-batchgui-request-key`), anders de bestaande hash. Oudere pc's sturen geen kop en blijven werken (D18).
-- "Mijn zaken" (`execution_input_case_mine`, 0275) geeft ook de verzoeksleutel; dat is alleen nog informatie, geen opruimgrond.
+- **Bevestiging.** Een geweigerde actie blijft staan. Alleen een zaak die de server bevestigt, telt. De pc vraagt per actie of er een eigen centrale zaak bestaat voor exact dat verzoek: pad, verzoeksleutel en moment van invoer (`execution_input_case_lookup`, migraties 0276–0277, route `POST /conflicten/offline-invoer/status`). De server antwoordt alleen over zaken van de ingelogde gebruiker zelf, zonder tijdvenster. Per ronde gaan hoogstens 100 regels mee; volgende rondes schuiven door.
+- **Open.** De regel staat onder "Centraal ter beoordeling", zonder verwijderknop. De statusbalk toont rustig "Verbonden · n ter beoordeling".
+- **Afgewezen of afgehandeld.** De regel wordt gearchiveerd op de pc ("Afgehandeld op de server", ingeklapt). Hij telt niet meer mee, wordt nooit opnieuw verstuurd en nooit automatisch gewist. Een gearchiveerde start of lotvorming blijft een blokkade voor alle verdere invoer op die registratie (ook vanuit een open formulier).
+- **Niet bevestigd.** Geldt bijvoorbeeld bij een serverfout, een andere eigenaar, nog geen antwoord, of een eerdere bevestiging die niet meer klopt. De regel blijft rood. Een regel die ooit aan een zaak gekoppeld was, en elke start of lotvorming, is niet lokaal te verwijderen.
+- **Veiligheid.**
+  - Een afwijkend antwoord (andere zaak, onbekende status, ander moment, dubbel) verandert niets.
+  - Elke wijziging controleert in één opslagtransactie dezelfde geldige persoonlijke sessie en de ongewijzigde regel. Dat geldt ook voor de verwijderknop.
+  - Verwerken en bijwerken lopen onder één Web Lock. Zonder Web Locks worden zaken niet bijgewerkt.
+  - Andere tabbladen tonen de nieuwe stand (BroadcastChannel, en bij terugkeer naar het venster).
+- **Verzoeksleutel.** Volgorde: het id in de inhoud, anders een eigen UUID van de pc (kop `x-batchgui-request-key`), anders de bestaande hash. Oudere pc's sturen geen kop en blijven werken (D18).
+- **Opruimen van gearchiveerde regels** is een apart, nog te nemen besluit (#162).

@@ -39338,7 +39338,8 @@
                       "type": "object",
                       "required": [
                         "path",
-                        "request_key"
+                        "request_key",
+                        "registered_at"
                       ],
                       "properties": {
                         "path": {
@@ -39350,6 +39351,11 @@
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 200
+                        },
+                        "registered_at": {
+                          "type": "string",
+                          "minLength": 20,
+                          "maxLength": 40
                         }
                       },
                       "additionalProperties": false
@@ -39374,6 +39380,7 @@
                     "required": [
                       "path",
                       "request_key",
+                      "registered_at",
                       "case_id",
                       "status"
                     ],
@@ -39384,11 +39391,33 @@
                       "request_key": {
                         "type": "string"
                       },
+                      "registered_at": {
+                        "type": "string"
+                      },
                       "case_id": {
                         "type": "string"
                       },
                       "status": {
-                        "type": "string"
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "open"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "handled"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "rejected"
+                            ]
+                          }
+                        ]
                       }
                     }
                   }

@@ -303,16 +303,16 @@ try {
     const open = indexedDB.open("batch-invoer");
     open.onerror = () => reject(open.error);
     open.onsuccess = () => { const db = open.result; const read = db.transaction("wachtrij").objectStore("wachtrij").getAll();
-      read.onsuccess = () => { db.close(); resolve(read.result.map(a => ({ pad: a.pad, status: a.status, caseId: a.caseId ?? null, batch: a.body?.batchnummer ?? null, id: a.body?.id ?? null }))); };
+      read.onsuccess = () => { db.close(); resolve(read.result.map(a => ({ volgnr: a.volgnr, pad: a.pad, status: a.status, caseId: a.caseId ?? null, caseStatus: a.caseStatus ?? null, batch: a.body?.batchnummer ?? null, id: a.body?.id ?? null }))); };
       read.onerror = () => reject(read.error); };
   }));
   await page.goto(`${BASIS}/invoer/#/wachtrij`);
   await page.getByRole("heading", { name: "Centraal ter beoordeling" }).waitFor();
   await shot("10-geweigerd");
-  const reviewRow = page.locator(".lijst:not(.zaken) .rij", { hasText: "B-2026-0101" });
+  const reviewRow = page.locator(".lijst.centraal .rij", { hasText: "B-2026-0101" });
   check("Geweigerde offline start staat ter beoordeling met uitleg, zonder verwijderknop",
     (await reviewRow.count()) === 1 && (await reviewRow.innerText()).includes("Ter beoordeling")
-    && (await reviewRow.innerText()).includes("verdwijnt hier zodra de zaak is afgehandeld")
+    && (await reviewRow.innerText()).includes("gaat na afhandeling naar Afgehandeld")
     && (await page.getByRole("button", { name: "Verwijderen" }).count()) === 0, await reviewRow.innerText());
   // #122 (D129 V5): dezelfde start staat bij de eigen zaken op de server, met reden.
   const zaakRij = page.locator(".lijst.zaken .rij", { hasText: "B-2026-0101" });
@@ -326,7 +326,7 @@ try {
   // Herladen terwijl de zaak open is: de lokale kopie blijft (er gaat niets verloren).
   await page.reload();
   await page.getByRole("heading", { name: "Centraal ter beoordeling" }).waitFor();
-  check("Open zaak: lokale kopie blijft na herladen", (await reviewRow.count()) === 1 && (await queueRows()).some(a => a.caseId === zaken[0].id));
+  check("Open zaak: lokale kopie blijft na herladen", (await reviewRow.count()) === 1 && (await queueRows()).some(a => a.caseId === zaken[0].id && a.volgnr === rowsBefore[0].volgnr));
   // Een ploegleider handelt de zaak centraal af; daarna verdwijnt de lokale kopie vanzelf van deze pc.
   const svLogin = await (await fetch(`${BASIS}/auth/login`, { method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ gebruikersnaam: "mes.supervisor", wachtwoord: "demo" }) })).json();
@@ -336,12 +336,20 @@ try {
   check("Ploegleider handelt de zaak centraal af", afhandeling.status === 200, `${afhandeling.status} ${await afhandeling.clone().text()}`);
   await page.reload();
   await page.locator(".lijst.zaken .rij", { hasText: "B-2026-0101" }).filter({ hasText: "Afgehandeld" }).waitFor();
-  await page.locator(".lijst:not(.zaken) .rij", { hasText: "B-2026-0101" }).waitFor({ state: "detached", timeout: 10000 }).catch(() => {});
+  // D164 (na G-161-B2): afgehandeld wordt gearchiveerd op de pc, nooit automatisch gewist.
+  await page.locator("details.archief summary", { hasText: "Afgehandeld op de server (1)" }).waitFor({ timeout: 15000 });
   const rowsAfter = (await queueRows()).filter(a => a.pad === "/registraties" && a.batch === "B-2026-0101");
-  check("Na afhandeling: lokale kopie van deze pc verdwenen, ook uit IndexedDB", (await page.locator(".lijst:not(.zaken) .rij", { hasText: "B-2026-0101" }).count()) === 0
-    && (await page.getByRole("heading", { name: "Centraal ter beoordeling" }).count()) === 0 && rowsAfter.length === 0, JSON.stringify(rowsAfter));
+  check("Na afhandeling: dezelfde regel gearchiveerd in IndexedDB, niet meer onder Centraal ter beoordeling",
+    rowsAfter.length === 1 && rowsAfter[0].volgnr === rowsBefore[0].volgnr && rowsAfter[0].id === rowsBefore[0].id &&
+    rowsAfter[0].caseId === zaken[0].id && rowsAfter[0].caseStatus === "handled" &&
+    (await page.getByRole("heading", { name: "Centraal ter beoordeling" }).count()) === 0, JSON.stringify(rowsAfter));
+  const archiveRow = page.locator(".archief-lijst .rij", { hasText: "B-2026-0101" });
+  check("Archiefregel zonder verwijderknop, met label Afgehandeld", (await archiveRow.count()) === 1 &&
+    (await archiveRow.textContent()).includes("Afgehandeld") && (await archiveRow.getByRole("button").count()) === 0);
   check("Centrale zaak blijft bewaard als afgehandeld", (await q("SELECT status FROM fabriek.execution_input_case WHERE id=$1", [zaken[0].id]))[0]?.status === "handled");
   await page.locator(".verbinding", { hasText: "Verbonden" }).waitFor();
+  check("Statusbalk na archiveren: gewoon Verbonden", (await page.locator(".verbinding").innerText()).trim() === "Verbonden" &&
+    (await page.locator(".verbinding.review, .verbinding.probleem").count()) === 0, await page.locator(".verbinding").innerText());
 
   console.log("\nStilstand");
   await page.goto(`${BASIS}/invoer/#/stap/PS4`);

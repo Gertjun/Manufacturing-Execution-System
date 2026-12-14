@@ -5,7 +5,7 @@ import { sessie } from "../sessie";
 import { heeftProductRecht, rechtenOnline } from "../rechten";
 import type { Registratie } from "../types";
 import { h, laden, melding, tijd, toon, vastHouden, vraag } from "../ui";
-import { acties, afgeschermdeActies, hasConfirmedCase, onQueueChanged, reconcileInputCases, verwerk, verwijder, type Actie } from "../wachtrij";
+import { acties, afgeschermdeActies, createsRegistration, currentQueueVersion, hasCaseLink, hasConfirmedCase, isArchived, onQueueChanged, reconcileInputCases, verwerk, verwijder, type Actie } from "../wachtrij";
 
 interface BatchDetail {
   product?: string | null;
@@ -180,43 +180,60 @@ interface Zaak { id: string; source_path: string; batchnummer: string | null; st
 const ZAAK: Record<string, string> = { open: "Wacht op beoordeling", rejected: "Afgewezen", handled: "Afgehandeld" };
 
 let stopQueueListener: (() => void) | undefined;
+let refreshOnFocus = false;
 
 export async function wachtrijScherm(reconcile = true) {
   const actueel = vastHouden();
   const token = sessie.token;
-  // #161 (D164): eerst eigen zaken laten bevestigen en afgehandelde opruimen, daarna pas de wachtrij lezen.
-  if (reconcile) await reconcileInputCases().catch(() => false);
-  // #122 (D129 V5): eigen geweigerde acties op de server (zaken ter beoordeling), alleen met verbinding.
-  const [zaken, lijst, afgeschermd] = await Promise.all([stuur<Zaak[]>("GET", "/conflicten/offline-invoer/mijn").catch(() => null),
-    acties(), afgeschermdeActies()]);
-  if (!actueel() || token !== sessie.token) return;
-  // Verandert de wachtrij in dit of een ander tabblad, dan dit scherm opnieuw tonen (zonder nieuwe opvraag).
+  // Zonder meldingen tussen tabbladen (of bij een gemiste melding) ververst het scherm bij terugkeer naar het venster.
+  if (!refreshOnFocus) {
+    refreshOnFocus = true;
+    const again = () => { if (location.hash === "#/wachtrij" && document.visibilityState === "visible") void wachtrijScherm(); };
+    window.addEventListener("focus", again);
+    document.addEventListener("visibilitychange", again);
+  }
+  // Luisteren vóór het lezen, zodat een wijziging tijdens het laden niet verloren gaat (G-161-B2 N08).
   stopQueueListener?.();
   stopQueueListener = onQueueChanged(() => {
     if (actueel() && token === sessie.token) void wachtrijScherm(false);
     else { stopQueueListener?.(); stopQueueListener = undefined; }
   });
+  // #161 (D164): eerst eigen zaken laten bevestigen, daarna pas de wachtrij lezen.
+  if (reconcile) await reconcileInputCases().catch(() => false);
+  const version = currentQueueVersion();
+  // #122 (D129 V5): eigen geweigerde acties op de server (zaken ter beoordeling), alleen met verbinding.
+  const [zaken, lijst, afgeschermd] = await Promise.all([stuur<Zaak[]>("GET", "/conflicten/offline-invoer/mijn").catch(() => null),
+    acties(), afgeschermdeActies()]);
+  if (!actueel() || token !== sessie.token) return;
+  if (version !== currentQueueVersion()) return wachtrijScherm(false);
   const centraal = lijst.filter(hasConfirmedCase);
-  const beoordelingNodig = (a: Actie) => !hasConfirmedCase(a) && (a.status === "beoordeling" || (a.status === "fout" && (a.pad === "/registraties" || !a.userId || a.fout?.startsWith("Persoonlijke herkomst"))));
+  const archief = lijst.filter(isArchived);
+  const beoordelingNodig = (a: Actie) => !hasConfirmedCase(a) && !isArchived(a) && (a.status === "beoordeling" || hasCaseLink(a) ||
+    (a.status === "fout" && (createsRegistration(a) || !a.userId || a.fout?.startsWith("Persoonlijke herkomst"))));
   const rij = (a: Actie) => {
     const bevestigd = hasConfirmedCase(a);
-    const voorBeoordeling = bevestigd || beoordelingNodig(a);
+    const gearchiveerd = isArchived(a);
+    const voorBeoordeling = bevestigd || gearchiveerd || beoordelingNodig(a);
     return h(
       "li",
       { class: `rij wachtrij-${voorBeoordeling ? "beoordeling" : a.status}` },
       h("div", {}, h("div", { class: "rij-hoofd" }, a.omschrijving), h("div", { class: "rij-info" }, tijd(a.aangemaakt), a.operatornaam ? ` · ${a.operatornaam}` : ""),
         a.fout ? h("div", { class: "label-buiten_grens", style: "font-weight:700" }, a.fout) : null,
-        bevestigd ? h("div", { class: "rij-info" }, "Centraal bewaard voor beoordeling; verdwijnt hier zodra de zaak is afgehandeld.")
-          : a.serverRejected ? h("div", { class: "rij-info" }, "Nog niet centraal bevestigd; blijft op deze pc staan.") : null),
+        bevestigd ? h("div", { class: "rij-info" }, "Centraal bewaard voor beoordeling; gaat na afhandeling naar Afgehandeld.")
+          : gearchiveerd ? h("div", { class: "rij-info" }, "Centraal beoordeeld. Bewaard op deze pc; wordt niet opnieuw verstuurd.")
+          : a.caseStatus === "missing" ? h("div", { class: "rij-info" }, "Eerder centraal bevestigd, nu niet meer. Laat dit beoordelen.")
+          : a.serverRejected ? h("div", { class: "rij-info" }, "Centrale bevestiging ontbreekt nog; blijft op deze pc staan.") : null),
       bevestigd
         ? h("span", { class: "label label-wacht" }, "Ter beoordeling")
+        : gearchiveerd
+        ? h("span", { class: "label" }, a.caseStatus === "rejected" ? "Afgewezen" : "Afgehandeld")
         : voorBeoordeling
         ? h("span", { class: "label label-wacht" }, "Beoordeling nodig")
         : a.status === "fout"
         ? h("button", {
             class: "knop knop-klein",
             onclick: async () => {
-              await verwijder(a.volgnr!);
+              await verwijder(a.volgnr!, a);
               void wachtrijScherm();
             },
           }, "Verwijderen")
@@ -224,7 +241,7 @@ export async function wachtrijScherm(reconcile = true) {
     );
   };
   const beoordeling = lijst.filter(beoordelingNodig);
-  const fouten = lijst.filter((a) => a.status === "fout" && !hasConfirmedCase(a) && !beoordelingNodig(a));
+  const fouten = lijst.filter((a) => a.status === "fout" && !hasConfirmedCase(a) && !isArchived(a) && !beoordelingNodig(a));
   const wacht = lijst.filter((a) => a.status === "wacht");
   toon(
     h("div", { class: "kop" }, h("h1", {}, "Verzenden"),
@@ -238,10 +255,13 @@ export async function wachtrijScherm(reconcile = true) {
     beoordeling.length ? h("p", {}, "Niet opnieuw invoeren of verwijderen. Laat de oorspronkelijke gegevens door een bevoegde medewerker beoordelen.") : null,
     beoordeling.length ? h("ul", { class: "lijst" }, beoordeling.map(rij)) : null,
     fouten.length ? h("h2", {}, "Geweigerd door de server") : null,
-    fouten.length ? h("p", {}, "Deze invoer is niet opgeslagen. Lees de melding, voer het zo nodig opnieuw in en verwijder de regel daarna.") : null,
+    fouten.length ? h("p", {}, "De server heeft deze invoer niet verwerkt; een centrale bevestiging ontbreekt. Lees de melding, voer het zo nodig opnieuw in en verwijder de regel daarna.") : null,
     fouten.length ? h("ul", { class: "lijst" }, fouten.map(rij)) : null,
     h("h2", {}, "Wacht op verzending"),
     wacht.length ? h("ul", { class: "lijst" }, wacht.map(rij)) : h("p", { class: "leeg" }, centraal.length || beoordeling.length || fouten.length || afgeschermd ? "Geen eigen acties klaar voor verzending." : "Alles is verstuurd."),
+    archief.length ? h("details", { class: "archief" }, h("summary", {}, `Afgehandeld op de server (${archief.length})`),
+      h("p", {}, "Centraal afgewezen of afgehandeld. Deze regels blijven op deze pc bewaard en worden niet opnieuw verstuurd."),
+      h("ul", { class: "lijst archief-lijst" }, archief.map(rij))) : null,
     h("h2", {}, "Mijn zaken ter beoordeling"),
     zaken === null ? h("p", { class: "leeg" }, "Alleen zichtbaar met verbinding.")
       : zaken.length ? h("ul", { class: "lijst zaken" }, zaken.map((z) => h("li", { class: "rij" },
