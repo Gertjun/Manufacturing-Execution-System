@@ -366,10 +366,10 @@ try {
       const { reconcileInputCases, opStatus, verwijder: verwijderActie } = await import("/invoer/src/wachtrij.ts");
       sessie.token = aToken;
       for (const a of await opslag.alle("wachtrij")) await opslag.weg("wachtrij", a.volgnr);
-      let laatste; opStatus(x => { laatste = x; });
+      let latestStatus; opStatus(x => { latestStatus = x; });
       const ownBase = { omschrijving: "Fictieve D164-actie", methode: "POST", aangemaakt: "2026-12-01T06:00:00.000Z", userId: "a", operatorId: "persoon-a" };
-      const rij = async (extra) => { const k = await opslag.zet("wachtrij", { ...ownBase, ...extra }); return k; };
-      const lees = async (k) => opslag.haal("wachtrij", k);
+      const addRow = async (extra) => { const k = await opslag.zet("wachtrij", { ...ownBase, ...extra }); return k; };
+      const readRow = async (k) => opslag.haal("wachtrij", k);
       let answer = () => [];
       const seen = [];
       const sent = [];
@@ -388,89 +388,89 @@ try {
       try {
         // Mislukte centrale opslag: weigering zonder bevestigde zaak blijft rood en blijft staan.
         const k500 = "11111111-1111-4111-8111-111111111111";
-        const r500 = await rij({ pad: "/overdracht", body: {}, status: "wacht", requestKey: k500 });
+        const r500 = await addRow({ pad: "/overdracht", body: {}, status: "wacht", requestKey: k500 });
         await verwerk();
-        const na500 = await lees(r500);
+        const na500 = await readRow(r500);
         check("D164 weigering met eigen verzoeksleutel in de kop", sent.length === 1 && sent[0].headers["x-batchgui-request-key"] === k500);
         check("D164 serverfout zonder bevestigde zaak: rood, blijft staan", na500?.status === "fout" && na500.serverRejected === true && !na500.caseId &&
-          laatste.fout === 1 && laatste.beoordeling === 0);
+          latestStatus.fout === 1 && latestStatus.beoordeling === 0);
         // Bevestigd open (ook een afronding of overdracht, keuze A): rustig en niet lokaal te verwijderen.
         answer = req => caseFor(req, "/overdracht", k500, "open");
         await reconcileInputCases();
-        const open = await lees(r500);
-        check("D164 open zaak bevestigd: ter beoordeling, niet rood", typeof open?.caseId === "string" && laatste.beoordeling === 1 && laatste.fout === 0);
+        const open = await readRow(r500);
+        check("D164 open zaak bevestigd: ter beoordeling, niet rood", typeof open?.caseId === "string" && latestStatus.beoordeling === 1 && latestStatus.fout === 0);
         await verwijderActie(r500);
-        check("D164 bevestigde zaak niet lokaal te verwijderen", !!(await lees(r500)));
+        check("D164 bevestigde zaak niet lokaal te verwijderen", !!(await readRow(r500)));
         // Afgehandeld: verdwijnt; ook voor 'rejected'.
         answer = req => caseFor(req, "/overdracht", k500, "handled");
         await reconcileInputCases();
-        check("D164 afgehandeld: lokale regel verdwenen uit IndexedDB", !(await lees(r500)));
+        check("D164 afgehandeld: lokale regel verdwenen uit IndexedDB", !(await readRow(r500)));
         const kRej = "22222222-2222-4222-8222-222222222222";
-        const rRej = await rij({ pad: "/overdracht", body: {}, status: "fout", serverRejected: true, requestKey: kRej });
+        const rRej = await addRow({ pad: "/overdracht", body: {}, status: "fout", serverRejected: true, requestKey: kRej });
         answer = req => caseFor(req, "/overdracht", kRej, "rejected");
         await reconcileInputCases();
-        check("D164 afgewezen: lokale regel verdwenen", !(await lees(rRej)));
+        check("D164 afgewezen: lokale regel verdwenen", !(await readRow(rRej)));
         // Sessiewissel tijdens de opvraag: antwoord hoort bij de vorige sessie, niets gewist.
         const kSw = "33333333-3333-4333-8333-333333333333";
-        const rSw = await rij({ pad: "/overdracht", body: {}, status: "fout", serverRejected: true, requestKey: kSw });
+        const rSw = await addRow({ pad: "/overdracht", body: {}, status: "fout", serverRejected: true, requestKey: kSw });
         answer = req => caseFor(req, "/overdracht", kSw, "handled");
         onStatus = async () => { sessie.token = token("b"); };
         await reconcileInputCases();
         onStatus = null; sessie.token = aToken;
-        check("D164 sessiewissel tijdens opvraag: niets gewist", !!(await lees(rSw)) && seen.at(-1).authorization === "Bearer " + aToken);
+        check("D164 sessiewissel tijdens opvraag: niets gewist", !!(await readRow(rSw)) && seen.at(-1).authorization === "Bearer " + aToken);
         // Zelfde sleutel van een andere gebruiker: de server antwoordt niet; regel blijft.
         answer = () => [];
         await reconcileInputCases();
-        check("D164 geen eigen zaak gevonden: regel blijft", !!(await lees(rSw)));
+        check("D164 geen eigen zaak gevonden: regel blijft", !!(await readRow(rSw)));
         await opslag.weg("wachtrij", rSw);
         // Andere gebruiker op deze pc: diens regel wordt niet eens opgevraagd of gewist.
-        const rB = await rij({ pad: "/overdracht", body: {}, status: "fout", serverRejected: true, requestKey: kSw, userId: "b", operatorId: "persoon-b" });
+        const rB = await addRow({ pad: "/overdracht", body: {}, status: "fout", serverRejected: true, requestKey: kSw, userId: "b", operatorId: "persoon-b" });
         answer = req => caseFor(req, "/overdracht", kSw, "handled");
         seen.length = 0;
         await reconcileInputCases();
-        check("D164 regel van een andere gebruiker niet opgevraagd en niet gewist", seen.length === 0 && !!(await lees(rB)));
+        check("D164 regel van een andere gebruiker niet opgevraagd en niet gewist", seen.length === 0 && !!(await readRow(rB)));
         await opslag.weg("wachtrij", rB);
         // Regel gewijzigd tussen opvraag en schrijven: niet wissen.
         const kCh = "44444444-4444-4444-8444-444444444444";
-        const rCh = await rij({ pad: "/overdracht", body: { notitie: "oud" }, status: "fout", serverRejected: true, requestKey: kCh });
+        const rCh = await addRow({ pad: "/overdracht", body: { notitie: "oud" }, status: "fout", serverRejected: true, requestKey: kCh });
         answer = req => caseFor(req, "/overdracht", kCh, "handled");
-        onStatus = async () => { const cur = await lees(rCh); await opslag.zet("wachtrij", { ...cur, body: { notitie: "nieuw" } }); };
+        onStatus = async () => { const cur = await readRow(rCh); await opslag.zet("wachtrij", { ...cur, body: { notitie: "nieuw" } }); };
         await reconcileInputCases();
         onStatus = null;
-        check("D164 gewijzigde regel niet gewist", (await lees(rCh))?.body?.notitie === "nieuw");
+        check("D164 gewijzigde regel niet gewist", (await readRow(rCh))?.body?.notitie === "nieuw");
         await opslag.weg("wachtrij", rCh);
         // Oude regel zonder eigen sleutel en zonder id: dezelfde sha256 als de server.
         const oud = { pad: "/overdracht", body: { notitie: "oud formaat" }, status: "fout", fout: "Fictief geweigerd" };
-        const rOld = await rij(oud);
+        const rOld = await addRow(oud);
         const data = new TextEncoder().encode(JSON.stringify(["a", oud.pad, ownBase.aangemaakt, oud.body]));
         const hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", data)), b => b.toString(16).padStart(2, "0")).join("");
         answer = () => [];
         await verwerk(); // telt opnieuw en vraagt de zaken op
-        check("D164 oude regel zonder bevestiging: rood en blijft", !!(await lees(rOld)) && laatste.fout >= 1 && seen.at(-1).req.some(r => r.request_key === hash));
+        check("D164 oude regel zonder bevestiging: rood en blijft", !!(await readRow(rOld)) && latestStatus.fout >= 1 && seen.at(-1).req.some(r => r.request_key === hash));
         answer = req => caseFor(req, "/overdracht", hash, "handled");
         await reconcileInputCases();
-        check("D164 oude regel na positieve servermatch op de hash opgeruimd", !(await lees(rOld)));
+        check("D164 oude regel na positieve servermatch op de hash opgeruimd", !(await readRow(rOld)));
         // Afhankelijke actie wacht nog: start blijft tot het vervolg lokaal is tegengehouden.
         const startId = "55555555-5555-4555-8555-555555555555";
-        const rStart = await rij({ pad: "/registraties", registratieId: reg.id, body: { id: startId }, status: "beoordeling", serverRejected: true, fout: "Fictief" });
-        const rNext = await rij({ pad: "/registraties/"+reg.id+"/afronden", registratieId: reg.id, body: {}, status: "wacht", requestKey: "66666666-6666-4666-8666-666666666666", caseId: "stale" });
+        const rStart = await addRow({ pad: "/registraties", registratieId: reg.id, body: { id: startId }, status: "beoordeling", serverRejected: true, fout: "Fictief" });
+        const rNext = await addRow({ pad: "/registraties/"+reg.id+"/afronden", registratieId: reg.id, body: {}, status: "wacht", requestKey: "66666666-6666-4666-8666-666666666666", caseId: "stale" });
         answer = req => caseFor(req, "/registraties", startId, "handled");
         await reconcileInputCases();
-        check("D164 start blijft zolang een vervolgactie wacht", !!(await lees(rStart)) && (await lees(rNext))?.status === "wacht");
+        check("D164 start blijft zolang een vervolgactie wacht", !!(await readRow(rStart)) && (await readRow(rNext))?.status === "wacht");
         sent.length = 0;
         await verwerk();
-        const held = await lees(rNext);
+        const held = await readRow(rNext);
         check("D164 vervolgactie lokaal tegengehouden, niet verstuurd, zonder zaakbevestiging", sent.length === 0 && held?.status === "beoordeling" && held.caseId === undefined &&
           held.fout.startsWith("Startregistratie niet bevestigd"));
-        check("D164 daarna start opgeruimd, tegengehouden vervolg blijft rood", !(await lees(rStart)) && !!held && laatste.fout >= 1);
+        check("D164 daarna start opgeruimd, tegengehouden vervolg blijft rood", !(await readRow(rStart)) && !!held && latestStatus.fout >= 1);
         await opslag.weg("wachtrij", rNext);
         // Twee gelijktijdige opruimers (zoals twee tabbladen): één keer gewist, geen fout.
         const kTwo = "77777777-7777-4777-8777-777777777777";
-        const rTwo = await rij({ pad: "/overdracht", body: {}, status: "fout", serverRejected: true, requestKey: kTwo });
-        const rKeep = await rij({ pad: "/overdracht", body: {}, status: "fout", serverRejected: true, requestKey: "88888888-8888-4888-8888-888888888888" });
+        const rTwo = await addRow({ pad: "/overdracht", body: {}, status: "fout", serverRejected: true, requestKey: kTwo });
+        const rKeep = await addRow({ pad: "/overdracht", body: {}, status: "fout", serverRejected: true, requestKey: "88888888-8888-4888-8888-888888888888" });
         answer = req => caseFor(req, "/overdracht", kTwo, "handled");
         const both = await Promise.all([reconcileInputCases(), reconcileInputCases()]);
-        check("D164 twee gelijktijdige opruimers: alleen de bedoelde regel weg", both.includes(true) && !(await lees(rTwo)) && !!(await lees(rKeep)));
+        check("D164 twee gelijktijdige opruimers: alleen de bedoelde regel weg", both.includes(true) && !(await readRow(rTwo)) && !!(await readRow(rKeep)));
         await opslag.weg("wachtrij", rKeep);
       } finally { window.fetch = originalFetch; }
     }

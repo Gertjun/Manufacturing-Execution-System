@@ -3606,12 +3606,12 @@ describe("#120.5 conflictproces geweigerde offline invoer (D124/C4)", () => {
     assert.equal((await status(opa,Array.from({length:101},()=>({path:"/batches",request_key:randomUUID()})))).status,400);
     assert.equal((await verzoek("POST","/conflicten/offline-invoer/status",opa,{requests:[],extra:1})).status,400);
     // Inhoud zonder id: de eigen verzoeksleutel uit de kop (alleen UUID) wordt de zaaksleutel.
-    const kopSleutel=randomUUID();
-    const zonderId=await verzoek("POST","/batches",opa,{batchnummer:bestaand.batchnummer},{...koppen,"x-batchgui-request-key":kopSleutel.toUpperCase()});
+    const headerKey=randomUUID();
+    const zonderId=await verzoek("POST","/batches",opa,{batchnummer:bestaand.batchnummer},{...koppen,"x-batchgui-request-key":headerKey.toUpperCase()});
     assert.ok(zonderId.status>=400,JSON.stringify(zonderId));
     let gevonden:any[]=[];
     for (let i=0;i<40 && !gevonden.length;i++) {
-      gevonden=(await status(opa,[{path:"/batches",request_key:kopSleutel}])).body;
+      gevonden=(await status(opa,[{path:"/batches",request_key:headerKey}])).body;
       if (!gevonden.length) await new Promise(r=>setTimeout(r,50));
     }
     assert.equal(gevonden.length,1,"zaak op de eigen verzoeksleutel");
