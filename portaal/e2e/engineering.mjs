@@ -114,6 +114,8 @@ try {
   await formulaBlocker.getByRole("button",{name:"Naar het onderdeel",exact:true}).click();
   const formulaSection=recipe.locator("details.content-section[data-record-key='section:formule']");
   await formulaSection.waitFor();
+  // #161: wachten tot het onderdeel echt open is (het bestaat al voordat de receptinhoud geladen en geopend is).
+  await recipe.locator("details.content-section[data-record-key='section:formule'][open]").waitFor({timeout:10000}).catch(()=>{});
   assert.ok(await formulaSection.evaluate(d=>d.open),"Onderdeel Formule en materialen geopend vanuit de blokkade");
   await recipe.getByRole("button",{name:"Vergelijking en matrix laden / vernieuwen"}).click();
   await recipe.getByText(/Beoordeel technische uitvoerbaarheid/).waitFor();
