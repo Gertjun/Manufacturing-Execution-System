@@ -7358,7 +7358,14 @@ def main(group="full"):
                 d104(None,"WP5.2b 0210 tweede PS3 kan opdracht van eerste PS3 niet verbruiken",start197,
                      (bc,r_change,b_change,pc,ops["op1"],nieuw_id()),"past niet bij","55000")
                 rework_id=nieuw_id()
+                # G-H3a-B11: the follow-up comes from a PC whose clock is an hour behind; 0011 clamps the start to the
+                # last completion of the batch (apparaat_moment lower bound), still before the server receipt.
+                con.execute("SELECT set_config('fabriek.moment',(clock_timestamp()-interval '1 hour')::text,true)")
                 intern_start(r_change,"PH1",rework_id)
+                con.execute("SELECT set_config('fabriek.moment','',true)")
+                check("G-H3a-B11 real start from a PC clock behind the server is clamped by 0011 and received later",
+                      one("""SELECT f.gestart_op=(SELECT max(r.afgerond_op) FROM stapregistratie r WHERE r.batch_id=f.batch_id AND r.id<>f.id)
+                               AND f.gestart_op<f.gestart_ontvangen_op FROM stapregistratie f WHERE f.id=%s""",(rework_id,))==(True,))
                 check("WP5.2b 0210 exacte opdracht start tweede poging van alleen eerste PS3",
                       one("SELECT stapregistratie_id,status FROM herbewerking WHERE id=%s",(exact_order,))==(rework_id,"gestart")
                       and [row[2:] for row in voortgang206(r_change)]==[(2,"running"),(1,"rework_invalidated"),(1,"rework_invalidated")])
@@ -7650,7 +7657,7 @@ def main(group="full"):
                         to_jsonb(a)||jsonb_build_object('id',gen_random_uuid(),'lot_id',%s::text))).* FROM lot_contract_application a WHERE lot_id=%s""",
                         (str(lot2),lot264))
                     njobs264=val("SELECT jsonb_array_length(evidence#>'{candidate,source_evidence,jobs}') FROM lot_contract_snapshot WHERE lot_id=%s",(lot264,))
-                    fvalue=copy264("waarde",val("SELECT id FROM waarde ORDER BY id LIMIT 1"),{"id":gid(),"stapregistratie_id":str(freg),"vervangt_waarde_id":None})
+                    fvalue=copy264("waarde",val("SELECT id FROM waarde WHERE vervangt_waarde_id IS NULL ORDER BY id LIMIT 1"),{"id":gid(),"stapregistratie_id":str(freg),"vervangt_waarde_id":None})
                     own_value=copy264("waarde",val("SELECT id FROM waarde ORDER BY id LIMIT 1"),{"id":gid(),"stapregistratie_id":str(reg264),"vervangt_waarde_id":None})
                     # G-H3a-B4 N02: a real positive source set, as work_request_lot_formation_limits freezes it: per frozen
                     # participant its own completed batch attempt and its own value, received before the cutoff.
@@ -8026,6 +8033,14 @@ def main(group="full"):
                         ("follow-up started on a PC clock behind the server","rework_orders",[order_now,(rework_sql,(rework264,src_step,reg264)),
                          (followup_sql,(1,src_step,occ264,src264,src_step,src_step,rework264)),
                          ("UPDATE stapregistratie SET gestart_op=h.aangemaakt_op-interval '1 hour' FROM herbewerking h WHERE h.id=%s AND stapregistratie.id=h.stapregistratie_id",(rework264,))],"recorded"),
+                        # G-H3a-B11: S1 isolated: the follow-up receipt lies after the order transaction began but before the
+                        # recorded order check (the old lower bound h.aangemaakt_op would accept it).
+                        ("follow-up start received after the order transaction began, before the order check","rework_orders",[order_now,(rework_sql,(rework264,src_step,reg264)),
+                         (followup_sql,(1,src_step,occ264,src264,src_step,src_step,rework264)),
+                         ("UPDATE herbewerking h SET aangemaakt_op=c.checked_at-interval '2 seconds' FROM rework_order_check c WHERE c.order_id=h.id AND c.boundary='order' AND h.id=%s",(rework264,)),
+                         ("""UPDATE stapregistratie SET gestart_op=c.checked_at-interval '1 second',gestart_ontvangen_op=c.checked_at-interval '1 second'
+                             FROM herbewerking h JOIN rework_order_check c ON c.order_id=h.id AND c.boundary='order'
+                             WHERE h.id=%s AND stapregistratie.id=h.stapregistratie_id""",(rework264,))],"inconsistent"),
                         ("follow-up start received before the order","rework_orders",[order_now,(rework_sql,(rework264,src_step,reg264)),
                          (followup_sql,(1,src_step,occ264,src264,src_step,src_step,rework264)),
                          ("""UPDATE stapregistratie SET gestart_ontvangen_op=h.aangemaakt_op-interval '1 second'

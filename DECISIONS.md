@@ -1077,3 +1077,13 @@ Opdrachtgever heeft na G-H3a-B9 gekozen voor keuze A: de grens voor de herwerkge
 - Opdrachten zonder vastgelegd moment (vóór 0272; alleen fictieve gegevens, D97) gelden in de genealogie als niet eenduidig; er wordt niets bijgeschat.
 - Restrisico: commitvolgorde van gelijktijdige transacties kan afwijken van tijdstempels, in beide richtingen (onterechte afwijzing of acceptatie van een spoor dat niet kon ontstaan); dit valt onder de bestaande race-achterstand in ROADMAP #160.
 - Aanvulling H3a-B11 (0273): alle onderdelen van `done` (poginghistorie, onopgeloste pogingen, keuring, ongeldig makend herwerk) worden per vastgelegd moment bewezen uit ontvangst- en besluittijden; pc-tijden moeten alleen eindig zijn. De matrix staat in de bouwstand 0273 van RECOVERY-6.1.
+
+## D163 – Wat de lotgenealogie achteraf bewijst en wat een operationele poort is (14 december 2026, #160/H3a-B12)
+
+Besluit Geert na G-H3a-B11, getoetst aan de afgesproken H3a-scope (82/98/101: begrensde leesweergave van opgeslagen feiten met exacte identiteiten, zonder afgeleide conclusies) en aan de opzet van ISA-88 deel 4 en ISA-95 (geen formele normclaim, D89):
+
+- **Achteraf bewezen door de genealogie:** de herwerkketen zelf. Welke bron, poging en occurrence herwerkt zijn, de poginghistorie van die occurrence, onopgeloste pogingen van die stap, de keuring van de bron en ongeldig makend herwerk, per vastgelegd controlemoment (D162). Daarnaast tegenstrijdigheden binnen de vastgelegde gegevens (identiteiten, route, MOC, tijden die niet eindig of niet causaal zijn).
+- **Operationele poort, niet achteraf opnieuw bewezen:** schrijfregels die de database op het moment zelf afdwingt en die `mes_app` niet kan omzeilen. Dat zijn een open stap of open keuring elders in de batch bij de vervolgstart, autorisatie en scope, persoonlijke operator en bewijs, reden, actuele stapstatus en toewijzing, batchstatus en de actuele revisie op het controlemoment. De genealogie toont `recorded` als "de vastgelegde keten is consistent", niet als "elke poort is achteraf aangetoond".
+- De indeling per schrijfregel staat in de matrix van de bouwstand 0273 (RECOVERY-6.1). Een nieuwe schrijfregel wordt bij invoering ingedeeld. Een verschuiving van operationele poort naar achteraf bewezen vraagt een nieuw besluit.
+- Integriteit van operationele poorten rust op databasehandhaving, beperkte rechten (D24) en onveranderlijke vastlegging. Directe eigenaarswijzigingen vallen daarbuiten en blijven onder de bestaande race-, beheer- en auditachterstand van ROADMAP #160.
+
