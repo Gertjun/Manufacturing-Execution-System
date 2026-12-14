@@ -293,23 +293,41 @@ try {
   await q("UPDATE fabriek.batch SET status='vervallen', vervallen_reden='Fictief vervallen tijdens offline werken' WHERE batchnummer='B-2026-0101'");
   await context.setOffline(false);
   await page.evaluate(() => window.dispatchEvent(new Event("online")));
-  await page.locator(".verbinding.probleem").waitFor({ timeout: 15000 });
+  // #161 (besluit Geert, keuze A): centraal bewaard en wacht op beoordeling: rustige melding, geen storing.
+  await page.locator(".verbinding.beoordeling", { hasText: "1 ter beoordeling" }).waitFor({ timeout: 15000 });
+  check("Statusbalk: verbonden, 1 ter beoordeling, niet rood", (await page.locator(".verbinding.probleem").count()) === 0
+    && (await page.locator(".verbinding").innerText()).includes("Verbonden"), await page.locator(".verbinding").innerText());
   await page.goto(`${BASIS}/invoer/#/wachtrij`);
-  await page.getByRole("heading", { name: "Geweigerd door de server" }).waitFor();
+  await page.getByRole("heading", { name: "Gecontroleerde beoordeling nodig" }).waitFor();
   await shot("10-geweigerd");
-  const geweigerdeRijen = await page.locator(".lijst:not(.zaken) .rij").allInnerTexts();
-  check("Geweigerde offline start staat als geweigerd met uitleg", geweigerdeRijen.filter(t => t.includes("B-2026-0101")).length === 1, geweigerdeRijen.join(" | "));
+  const beoordelingRij = page.locator(".lijst:not(.zaken) .rij", { hasText: "B-2026-0101" });
+  check("Geweigerde offline start staat ter beoordeling met uitleg, zonder verwijderknop",
+    (await beoordelingRij.count()) === 1 && (await beoordelingRij.innerText()).includes("Beoordeling nodig")
+    && (await beoordelingRij.innerText()).includes("verdwijnt hier zodra de zaak is afgehandeld")
+    && (await page.getByRole("button", { name: "Verwijderen" }).count()) === 0, await beoordelingRij.innerText());
   // #122 (D129 V5): dezelfde start staat bij de eigen zaken op de server, met reden.
   const zaakRij = page.locator(".lijst.zaken .rij", { hasText: "B-2026-0101" });
   await zaakRij.waitFor();
   check("Mijn zaken toont de geweigerde start met reden en status", (await zaakRij.innerText()).includes("Reden:") && (await zaakRij.innerText()).includes("Wacht op beoordeling"), await zaakRij.innerText());
-  const zaken = await q("SELECT source_path, payload->>'stapcode' AS stap, registered_at IS NOT NULL AS tijd, status FROM fabriek.execution_input_case WHERE batchnummer='B-2026-0101'");
+  const zaken = await q("SELECT id, source_path, payload->>'stapcode' AS stap, registered_at IS NOT NULL AS tijd, status FROM fabriek.execution_input_case WHERE batchnummer='B-2026-0101'");
   check("Geweigerde offline invoer centraal bewaard voor beoordeling, één keer (D124/C4)",
     zaken.length === 1 && zaken[0].source_path === "/registraties" && zaken[0].stap === "PS1" && zaken[0].tijd && zaken[0].status === "open", JSON.stringify(zaken));
-  while (await page.getByRole("button", { name: "Verwijderen" }).count()) {
-    await page.getByRole("button", { name: "Verwijderen" }).first().click();
-    await page.waitForTimeout(200);
-  }
+  // Herladen terwijl de zaak open is: de lokale kopie blijft (er gaat niets verloren).
+  await page.reload();
+  await page.getByRole("heading", { name: "Gecontroleerde beoordeling nodig" }).waitFor();
+  check("Open zaak: lokale kopie blijft na herladen", (await beoordelingRij.count()) === 1);
+  // Een ploegleider handelt de zaak centraal af; daarna verdwijnt de lokale kopie vanzelf van deze pc.
+  const svLogin = await (await fetch(`${BASIS}/auth/login`, { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ gebruikersnaam: "mes.supervisor", wachtwoord: "demo" }) })).json();
+  const afhandeling = await fetch(`${BASIS}/conflicten/offline-invoer/${zaken[0].id}/afhandelen`, { method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${svLogin.token}` },
+    body: JSON.stringify({ besluit: "handled", reden: "Fictief: batch was vervallen, niets opnieuw invoeren", wachtwoord: "demo" }) });
+  check("Ploegleider handelt de zaak centraal af", afhandeling.status === 200, `${afhandeling.status} ${await afhandeling.clone().text()}`);
+  await page.reload();
+  await page.locator(".lijst.zaken .rij", { hasText: "B-2026-0101" }).filter({ hasText: "Afgehandeld" }).waitFor();
+  check("Na afhandeling: lokale kopie van deze pc verdwenen", (await page.locator(".lijst:not(.zaken) .rij", { hasText: "B-2026-0101" }).count()) === 0
+    && (await page.getByRole("heading", { name: "Gecontroleerde beoordeling nodig" }).count()) === 0);
+  check("Centrale zaak blijft bewaard als afgehandeld", (await q("SELECT status FROM fabriek.execution_input_case WHERE id=$1", [zaken[0].id]))[0]?.status === "handled");
   await page.locator(".verbinding", { hasText: "Verbonden" }).waitFor();
 
   console.log("\nStilstand");

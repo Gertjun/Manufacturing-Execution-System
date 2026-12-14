@@ -4352,10 +4352,13 @@ describe("#121 procedure-uitvoering API (instructies, vasthouden, ISA-88-status,
     assert.equal(offline.status,201,"offline start van vóór het vasthouden: "+JSON.stringify(offline.body));
     // Eigen zaken: alleen de eigen geweigerde acties.
     const {rows:[{id:opUser}]}=await beheerDb.query("SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam='operator.a'");
-    await beheerDb.query("SELECT fabriek.execution_input_case_record(NULL,$1,NULL,'/registraties',409,'Fictief: geweigerd','{}'::jsonb,now()::text,$2,$3,$4)",[opUser,"api-122-"+randomUUID(),nr,steps[1].code]);
+    const sleutel="api-122-"+randomUUID();
+    await beheerDb.query("SELECT fabriek.execution_input_case_record(NULL,$1,NULL,'/registraties',409,'Fictief: geweigerd','{}'::jsonb,now()::text,$2,$3,$4)",[opUser,sleutel,nr,steps[1].code]);
     const mijn=await verzoek("GET","/conflicten/offline-invoer/mijn",opa);
     assert.equal(mijn.status,200,JSON.stringify(mijn.body));
     assert.ok(mijn.body.some((z:any)=>z.batchnummer===nr&&z.reason==="Fictief: geweigerd"&&z.status==="open"&&!("payload" in z)));
+    // #161 (keuze A): de eigen verzoeksleutel komt mee, zodat de pc de lokale kopie na afhandeling kan opruimen.
+    assert.ok(mijn.body.some((z:any)=>z.batchnummer===nr&&z.request_key===sleutel),JSON.stringify(mijn.body));
     assert.equal((await verzoek("GET","/conflicten/offline-invoer/mijn",sv)).body.some((z:any)=>z.batchnummer===nr),false);
   });
 

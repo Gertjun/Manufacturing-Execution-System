@@ -1087,3 +1087,12 @@ Besluit Geert na G-H3a-B11, getoetst aan de afgesproken H3a-scope (82/98/101: be
 - De indeling per schrijfregel staat in de matrix van de bouwstand 0273 (RECOVERY-6.1). Een nieuwe schrijfregel wordt bij invoering ingedeeld. Een verschuiving van operationele poort naar achteraf bewezen vraagt een nieuw besluit.
 - Integriteit van operationele poorten rust op databasehandhaving, beperkte rechten (D24) en onveranderlijke vastlegging. Directe eigenaarswijzigingen vallen daarbuiten en blijven onder de bestaande race-, beheer- en auditachterstand van ROADMAP #160.
 
+## D164 – Geweigerde offline invoer: de pc houdt vast tot de centrale zaak is afgehandeld (14 december 2026, #161)
+
+Besluit Geert (keuze A) bij de schermregressies op PR #35. Een offline registratie die de server bij het versturen weigert, wordt centraal een zaak ter beoordeling (D124/C4, D129 V5). Op de pc geldt:
+
+- De lokale kopie blijft staan onder "Gecontroleerde beoordeling nodig", zonder verwijderknop, tot de eigen centrale zaak is afgewezen of afgehandeld. Daarna verdwijnt hij vanzelf bij de volgende synchronisatie of bij het openen van het wachtrijscherm.
+- Opruimen gebeurt alleen met verbinding, met een geldige persoonlijke sessie van dezelfde gebruiker, en alleen als de zaak met dezelfde verzoeksleutel (id van de actie, anders de bestaande hash) gevonden is en niet meer open staat. In alle andere gevallen blijft de kopie staan: er gaat nooit iets verloren.
+- De statusbalk toont zolang een rustige, niet-rode melding "Verbonden · n ter beoordeling". Rood ("n geweigerd") blijft voor weigeringen zonder centrale zaak en lokaal tegengehouden acties.
+- "Mijn zaken" (`execution_input_case_mine`, migratie 0275) geeft daarvoor ook de verzoeksleutel terug; oudere invoerschermen negeren dat veld (D18).
+

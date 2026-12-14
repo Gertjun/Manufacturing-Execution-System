@@ -5,7 +5,7 @@ import { sessie } from "../sessie";
 import { heeftProductRecht, rechtenOnline } from "../rechten";
 import type { Registratie } from "../types";
 import { h, laden, melding, tijd, toon, vastHouden, vraag } from "../ui";
-import { acties, afgeschermdeActies, verwerk, verwijder, type Actie } from "../wachtrij";
+import { acties, afgeschermdeActies, heeftCentraleZaak, ruimAfgehandeldeZakenOp, verwerk, verwijder, type Actie } from "../wachtrij";
 
 interface BatchDetail {
   product?: string | null;
@@ -176,7 +176,7 @@ function toonBatch(b: BatchDetail) {
 }
 
 interface Zaak { id: string; source_path: string; batchnummer: string | null; stapcode: string | null; registered_at: string | null;
-  received_at: string; reason: string | null; status: string; resolved_at: string | null; resolution_note: string | null }
+  received_at: string; reason: string | null; status: string; resolved_at: string | null; resolution_note: string | null; request_key?: string | null }
 const ZAAK: Record<string, string> = { open: "Wacht op beoordeling", rejected: "Afgewezen", handled: "Afgehandeld" };
 
 export async function wachtrijScherm() {
@@ -186,6 +186,8 @@ export async function wachtrijScherm() {
   const [lijst, afgeschermd, zaken] = await Promise.all([acties(), afgeschermdeActies(),
     stuur<Zaak[]>("GET", "/conflicten/offline-invoer/mijn").catch(() => null)]);
   if (!actueel() || token !== sessie.token) return;
+  // #161: wat centraal is afgehandeld, verdwijnt hier; daarna het scherm opnieuw opbouwen.
+  if (zaken && await ruimAfgehandeldeZakenOp(zaken)) return wachtrijScherm();
   const beoordelingNodig = (a: Actie) =>
     a.status === "beoordeling" || (a.status === "fout" && (a.pad === "/registraties" || !a.userId || a.fout?.startsWith("Persoonlijke herkomst")));
   const rij = (a: Actie) => {
@@ -194,7 +196,8 @@ export async function wachtrijScherm() {
       "li",
       { class: `rij wachtrij-${voorBeoordeling ? "beoordeling" : a.status}` },
       h("div", {}, h("div", { class: "rij-hoofd" }, a.omschrijving), h("div", { class: "rij-info" }, tijd(a.aangemaakt), a.operatornaam ? ` · ${a.operatornaam}` : ""),
-        a.fout ? h("div", { class: "label-buiten_grens", style: "font-weight:700" }, a.fout) : null),
+        a.fout ? h("div", { class: "label-buiten_grens", style: "font-weight:700" }, a.fout) : null,
+        heeftCentraleZaak(a) ? h("div", { class: "rij-info" }, "Centraal bewaard voor beoordeling; verdwijnt hier zodra de zaak is afgehandeld.") : null),
       voorBeoordeling
         ? h("span", { class: "label label-wacht" }, "Beoordeling nodig")
         : a.status === "fout"
