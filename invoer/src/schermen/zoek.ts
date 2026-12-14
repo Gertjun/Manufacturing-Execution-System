@@ -183,11 +183,12 @@ export async function wachtrijScherm() {
   const actueel = vastHouden();
   const token = sessie.token;
   // #122 (D129 V5): eigen geweigerde acties op de server (zaken ter beoordeling), alleen met verbinding.
-  const [lijst, afgeschermd, zaken] = await Promise.all([acties(), afgeschermdeActies(),
-    stuur<Zaak[]>("GET", "/conflicten/offline-invoer/mijn").catch(() => null)]);
+  const zaken = await stuur<Zaak[]>("GET", "/conflicten/offline-invoer/mijn").catch(() => null);
+  // #161 (D164): eerst opruimen wat centraal is afgehandeld, daarna pas de wachtrij lezen. Zo toont het scherm
+  // ook geen oude regel als een gelijktijdige synchronisatie dezelfde actie al heeft opgeruimd.
+  if (zaken) await ruimAfgehandeldeZakenOp(zaken).catch(() => false);
+  const [lijst, afgeschermd] = await Promise.all([acties(), afgeschermdeActies()]);
   if (!actueel() || token !== sessie.token) return;
-  // #161: wat centraal is afgehandeld, verdwijnt hier; daarna het scherm opnieuw opbouwen.
-  if (zaken && await ruimAfgehandeldeZakenOp(zaken)) return wachtrijScherm();
   const beoordelingNodig = (a: Actie) =>
     a.status === "beoordeling" || (a.status === "fout" && (a.pad === "/registraties" || !a.userId || a.fout?.startsWith("Persoonlijke herkomst")));
   const rij = (a: Actie) => {

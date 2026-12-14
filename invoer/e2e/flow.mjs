@@ -325,6 +325,7 @@ try {
   check("Ploegleider handelt de zaak centraal af", afhandeling.status === 200, `${afhandeling.status} ${await afhandeling.clone().text()}`);
   await page.reload();
   await page.locator(".lijst.zaken .rij", { hasText: "B-2026-0101" }).filter({ hasText: "Afgehandeld" }).waitFor();
+  await page.locator(".lijst:not(.zaken) .rij", { hasText: "B-2026-0101" }).waitFor({ state: "detached", timeout: 10000 }).catch(() => {});
   check("Na afhandeling: lokale kopie van deze pc verdwenen", (await page.locator(".lijst:not(.zaken) .rij", { hasText: "B-2026-0101" }).count()) === 0
     && (await page.getByRole("heading", { name: "Gecontroleerde beoordeling nodig" }).count()) === 0);
   check("Centrale zaak blijft bewaard als afgehandeld", (await q("SELECT status FROM fabriek.execution_input_case WHERE id=$1", [zaken[0].id]))[0]?.status === "handled");
