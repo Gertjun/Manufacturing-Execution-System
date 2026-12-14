@@ -543,11 +543,12 @@ async function toonLotpaspoort(nummer: string) {
       h("div", {}, h("dt", {}, "Herbewerkingen"), h("dd", {}, herb.length ? herb.map((r) => `${r.stap}: ${r.reden} (${STAND[r.stand].toLowerCase()})`).join("; ") : "Geen")),
       h("div", {}, h("dt", {}, "Metingen"), h("dd", {}, String(pas.regels.length))),
     ),
-    formationSection(nummer, actueel),
     h("p", { class: "sub" }, "De invoermomenten komen uit de meetregistraties, niet uit de afronding of keuring. Bij papieren nainvoer is de vastgelegde tijd niet noodzakelijk de fysieke meettijd."),
     h("section", { class: "blok kwaliteit-kaart" }, h("h2", {}, "Afwijkingen"),
       afw.length ? [h("p", { class: "sub" }, "Klik op een resultaat voor de meting, correcties en het keurresultaat."), regelsTabel(afw, true, lot.lotnummer, "Afwijkingen")]
         : h("p", { class: "leeg goed" }, "Geen afwijkingen in dit lot en zijn batches.")),
+    // #161: afwijkingen blijven bovenaan het lotpaspoort; de genealogie (H3a) volgt direct daaronder.
+    formationSection(nummer, actueel),
     herb.length ? h("section", { class: "blok kwaliteit-kaart geen-print" }, h("h2", {}, "Herbewerkingen"), herbewerkingTabel(herb, opnieuw, false)) : null,
     pas.grondstoffen?.length
       ? h("section", { class: "blok kwaliteit-kaart" }, h("h2", {}, "Grondstoffen"),

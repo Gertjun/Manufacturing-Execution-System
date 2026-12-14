@@ -111,7 +111,7 @@ try {
     await page.reload();
     await page.locator("tbody tr").first().waitFor();
     await page.getByRole("button", {name: "Filteren", exact:true}).click();
-    await page.locator(".tabel-filtervak").getByLabel("Batch of lot",{exact:true}).selectOption("B-FICTIEF-0");
+    await page.locator(".tabel-filtervak").getByLabel(/^Batch of lot/).selectOption("B-FICTIEF-0"); // #161: keuzelijst in een <label>: naam bevat de opties (valkuil CLAUDE.md)
     const [download] = await Promise.all([page.waitForEvent("download"),page.getByRole("button",{name:"Naar Excel",exact:true}).click()]);
     const target = SHOTS+"/typed-fixture.xlsx";
     await download.saveAs(target);
@@ -126,8 +126,10 @@ try {
     check("H6-105: correctie afzonderlijk", row[index("Correctie door")] === "Fictieve corrector" && row[index("Correctiemoment (UTC)")] === "2026-01-02 04:05:06.789000");
     check("H6-105: filter vastgelegd", typed.bladen.Selectie.some(r => r[0]==="Kolomfilter: Batch of lot" && r[1]==="B-FICTIEF-0"));
     await page.getByRole("button",{name:"Filters wissen"}).click();
-    await page.getByRole("button",{name:"Gemeten",exact:true}).click();
-    await page.getByRole("button",{name:"Gemeten",exact:true}).click();
+    // #161: after the first click the sort arrow (CSS ::after) becomes part of the accessible name ("Gemeten ▲").
+    const sortMeasured = page.getByRole("button",{name:/^Gemeten( [▲▼])?$/});
+    await sortMeasured.click();
+    await sortMeasured.click();
     const [all]=await Promise.all([page.waitForEvent("download"),page.getByRole("button",{name:"Naar Excel",exact:true}).click()]);
     const allTarget=SHOTS+"/typed-all.xlsx"; await all.saveAs(allTarget);
     const sorted=leesXlsx(allTarget);

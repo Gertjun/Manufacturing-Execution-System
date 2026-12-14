@@ -265,7 +265,8 @@ try {
   await linkedRecipe.getByText("Wijzigingsteller: "+changeNo+" · Concept",{exact:true}).waitFor();
   await linkedRecipe.getByRole("button",{name:"Procedure laden / vernieuwen",exact:true}).click();
   const procedureSection=linkedRecipe.locator("section.engineering-paneel").filter({has:page.getByRole("heading",{name:"Procedure en afhankelijkheden",exact:true})});
-  const phaseBranch=procedureSection.locator("details.procedure-branch").filter({has:procedureSection.locator("summary").filter({hasText:/^Phase · /})}).last();
+  // #161: the inner locator of `has` is relative to each details element, so it must not start at procedureSection.
+  const phaseBranch=procedureSection.locator("details.procedure-branch").filter({has:page.locator("summary").filter({hasText:/^Phase · /})}).last();
   await phaseBranch.waitFor();
   assert.equal(await phaseBranch.evaluate(d=>d.open),false,"Faseacties standaard ingeklapt");
   await phaseBranch.locator(":scope > summary").focus();
@@ -287,7 +288,8 @@ try {
   await linkedRecipe.getByRole("button",{name:"Receptinhoud laden / vernieuwen",exact:true}).click();
   await linkedRecipe.getByRole("button",{name:"Alles openklappen",exact:true}).click(); // W46-02-H: secties zijn standaard ingeklapt
   await linkedRecipe.getByRole("button",{name:"Procedure laden / vernieuwen",exact:true}).click();
-  await procedureSection.getByText("PHASE → "+routeStep.code,{exact:false}).first().waitFor();
+  // #161: phases are collapsed by default (f809847); the binding is present inside the closed phase.
+  await procedureSection.getByText("PHASE → "+routeStep.code,{exact:false}).first().waitFor({state:"attached"});
   const bindRead=await request("GET",releaseBase+"/execution-bindings",engineer,null,200);
   assert.equal(bindRead.change_no,changeNo);
   assert.deepEqual(bindRead.step_bindings.map(b=>[b.element_code,b.processtap_code]),[["PHASE",routeStep.code]]);

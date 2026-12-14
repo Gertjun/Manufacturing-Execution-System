@@ -149,9 +149,11 @@ try {
   console.log("\nProductkiezer en grenzen per product (D55)");
   const metingen = async () => Number((await page.locator(".tegel", { hasText: "metingen" }).first().locator(".tegel-getal").innerText()).trim());
   const alleN = await metingen();
-  // #89: producten met verschillende grenzen door elkaar: geen specificatie, wel uitleg.
-  check("Alle producten: bij S9.2 geen specificatie en uitleg over de grenzen per product",
-    (await page.locator(".legenda", { hasText: "Specificatie" }).count()) === 0 && (await page.locator("main p", { hasText: "eigen grenzen per product" }).count()) === 1);
+  // #161: S9.2 is een procesmeting (D147/D154). Een procesregelkaart tekent geen actuele veldgrenzen als specificatie
+  // en geeft dus ook geen uitleg over grenzen per product (7eb524e). De D55-uitleg bij een productmeting met eigen
+  // grenzen per product wordt getoetst op S18.3 in regelkaarten.mjs.
+  check("Alle producten: procesregelkaart S9.2 zonder specificatie en zonder uitleg over grenzen per product",
+    (await page.locator(".legenda", { hasText: "Specificatie" }).count()) === 0 && (await page.locator("main p", { hasText: "eigen grenzen per product" }).count()) === 0);
   // #93: de productkeuze staat geel in de filterbalk, niet meer in het menu.
   check("Productkeuze in de filterbalk, niet in het menu", (await page.locator(".filter-product #product-keuze").count()) === 1
     && (await page.locator("#menu #product-keuze").count()) === 0);
@@ -162,7 +164,7 @@ try {
   await page.locator("svg.regelkaart").waitFor();
   const cN = await metingen();
   check("PRD-C: alleen de metingen van dat product", cN > 0 && cN < alleN, `${cN} van ${alleN}`);
-  check("PRD-C: specificatie van PRD-C en geen uitleg", (await page.locator(".legenda", { hasText: "Specificatie" }).count()) === 1
+  check("PRD-C: procesregelkaart S9.2 ook met gekozen product zonder specificatie en zonder uitleg", (await page.locator(".legenda", { hasText: "Specificatie" }).count()) === 0
     && (await page.locator("main p", { hasText: "eigen grenzen per product" }).count()) === 0);
   await page.waitForTimeout(300);
   await shot("04b-regelkaart-S9.2-PRD-C", false);
@@ -204,7 +206,7 @@ try {
   const tabelBeoordeling = page.locator("main .tabel").first();
   const rijen = await tabelBeoordeling.locator("tbody tr").count();
   check("Alle batches in beoordeling staan in de lijst", rijen === inBeoordeling, String(rijen));
-  check("Wacht op meting van Kwaliteit staat eronder", (await page.locator("section", { hasText: "Wacht op meting van Kwaliteit" }).locator("tbody tr").count()) === keuringOpen);
+  check("Wacht op Kwaliteit staat eronder", (await page.locator("section", { has: page.getByRole("heading", { name: `Wacht op Kwaliteit (${keuringOpen})`, exact: true }) }).locator("tbody tr").count()) === keuringOpen);
   const eerste = (await page.locator(".tabel tbody tr").first().locator("a").innerText()).trim();
   const tweede = (await page.locator(".tabel tbody tr").nth(1).locator("a").innerText()).trim();
   await page.locator(".tabel tbody tr").first().getByRole("button", { name: "OK", exact: true }).click();
@@ -283,7 +285,7 @@ try {
   await knopMeting.click();
   await page.locator("tr.meting-detail .feiten").first().waitFor();
   const detail = await page.locator("tr.meting-detail").first().innerText();
-  check("Resultaat openklikken: meting met grenzen van toen en wie het invoerde (#56)", detail.includes("Grenzen toen") && detail.includes("Ingevoerd"), detail.slice(0, 200));
+  check("Resultaat openklikken: meting met grenzen van toen en wie het invoerde (#56)", detail.includes("Grenzen toen") && detail.includes("Oorspronkelijke invoer"), detail.slice(0, 200));
   check("Knop zegt dat hij open is", (await knopMeting.getAttribute("aria-expanded")) === "true");
   await shot("08b-lotpaspoort-meting");
   await knopMeting.click();
@@ -311,7 +313,9 @@ try {
   await page.selectOption("#f-soort", "");
   await page.waitForFunction(() => document.querySelectorAll(".tabel tbody tr").length > 10);
   await page.getByRole("button", { name: "Filteren" }).waitFor();
-  const voor = await kolom("Ingevoerd");
+  // #161: sinds de traceerbaarheidsscheiding (f6e0cd7) heet de tijdkolom "Laatste vastlegging" en de operator
+  // "Oorspronkelijk ingevoerd door"; met de oude namen werden deze controles leeg (en dus ongemerkt) uitgevoerd.
+  const voor = await kolom("Laatste vastlegging");
   await page.locator("th", { hasText: "Gemeten" }).getByRole("button").click();
   const op = (await kolom("Gemeten")).map(getal);
   check("Klik op Gemeten: oplopend", op.length > 1 && op.every((x, i) => i === 0 || op[i - 1] <= x) && (await page.locator('th[aria-sort="ascending"]').innerText()).includes("Gemeten"), op.slice(0, 5).join(","));
@@ -319,29 +323,29 @@ try {
   const af = (await kolom("Gemeten")).map(getal);
   check("Nog een klik: aflopend", af.every((x, i) => i === 0 || af[i - 1] >= x) && (await page.locator('th[aria-sort="descending"]').count()) === 1);
   await page.locator("th", { hasText: "Gemeten" }).getByRole("button").click();
-  check("Derde klik: weer de oorspronkelijke volgorde", JSON.stringify(await kolom("Ingevoerd")) === JSON.stringify(voor) && (await page.locator("th[aria-sort]").count()) === 0);
-  await page.locator("th", { hasText: "Ingevoerd" }).getByRole("button").click();
-  const opTijd = await kolom("Ingevoerd");
+  check("Derde klik: weer de oorspronkelijke volgorde", voor.length > 1 && JSON.stringify(await kolom("Laatste vastlegging")) === JSON.stringify(voor) && (await page.locator("th[aria-sort]").count()) === 0);
+  await page.locator("th", { hasText: "Laatste vastlegging" }).getByRole("button").click();
+  const opTijd = await kolom("Laatste vastlegging");
   // De lijst staat nieuwste eerst; oplopend op tijd begint dus bij de oudste.
-  check("Sorteren op datum: oudste eerst", opTijd[0] === voor[voor.length - 1] && opTijd[opTijd.length - 1] === voor[0], `${opTijd[0]} / ${voor[voor.length - 1]}`);
-  await page.locator("th", { hasText: "Ingevoerd" }).getByRole("button").click();
-  await page.locator("th", { hasText: "Ingevoerd" }).getByRole("button").click();
-  const operators = await kolom("Operator");
+  check("Sorteren op datum: oudste eerst", opTijd.length > 1 && opTijd[0] === voor[voor.length - 1] && opTijd[opTijd.length - 1] === voor[0], `${opTijd[0]} / ${voor[voor.length - 1]}`);
+  await page.locator("th", { hasText: "Laatste vastlegging" }).getByRole("button").click();
+  await page.locator("th", { hasText: "Laatste vastlegging" }).getByRole("button").click();
+  const operators = await kolom("Oorspronkelijk ingevoerd door");
   const deel = operators[0];
   await page.getByRole("button", { name: "Filteren" }).click();
   await page.locator(".tabel-filters").waitFor();
-  const opVeld = page.locator(".tabel-filters").getByLabel("Operator");
+  const opVeld = page.locator(".tabel-filters").getByLabel(/^Oorspronkelijk ingevoerd door/);
   // Weinig verschillende waarden: een keuzelijst; veel: een zoekveld.
   // Een keuzelijst filtert op precies die waarde, een zoekveld op "bevat" ("mes.operator" past ook op "mes.operator.b").
   const isSelect = (await opVeld.evaluate((el) => el.tagName)) === "SELECT";
   if (isSelect) await opVeld.selectOption(operators[0]); else await opVeld.fill(deel);
   const past = (o) => isSelect ? o === deel : o.toLowerCase().includes(deel.toLowerCase());
-  const gefilterd = await kolom("Operator");
+  const gefilterd = await kolom("Oorspronkelijk ingevoerd door");
   const verwacht = operators.filter(past).length;
-  check("Filter per kolom: alleen regels met die operator", gefilterd.length === verwacht && gefilterd.every(past), `${gefilterd.length} / ${verwacht}`);
+  check("Filter per kolom: alleen regels met die operator", operators.length > 0 && gefilterd.length === verwacht && gefilterd.every(past), `${gefilterd.length} / ${verwacht}`);
   check("De knop zegt hoeveel regels je ziet", verwacht === operators.length || (await page.getByRole("button", { name: /^Filteren \(\d+ van \d+\)$/ }).count()) === 1);
   await page.getByRole("button", { name: "Filters wissen" }).click();
-  check("Filters wissen: alles weer zichtbaar", (await kolom("Operator")).length === operators.length);
+  check("Filters wissen: alles weer zichtbaar", (await kolom("Oorspronkelijk ingevoerd door")).length === operators.length);
   await shot("10b-afwijkingen-filteren");
   await page.getByRole("link", { name: "Herbewerkingen en afkeur" }).click();
   await page.getByRole("heading", { name: /Afgekeurde batches/ }).waitFor();

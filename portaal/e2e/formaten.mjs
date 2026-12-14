@@ -102,7 +102,7 @@ try {
     await page.locator(".tabel tbody tr").first().waitFor();
     const weergave = await page.locator(".tabel tbody tr").first().evaluate((tr) => getComputedStyle(tr).display);
     const kop = await page.locator(".tabel tbody td").first().evaluate((td) => getComputedStyle(td, "::before").content);
-    if (f.width < 600) check("Tabel als kaartjes, met de kolomnaam bij elke waarde", weergave === "block" && kop.includes("Ingevoerd"), `${weergave} ${kop}`);
+    if (f.width < 600) check("Tabel als kaartjes, met de kolomnaam bij elke waarde", weergave === "block" && kop.includes("Laatste vastlegging"), `${weergave} ${kop}`);
     else check("Tabel als gewone tabel", weergave === "table-row", weergave);
 
     // Menu: op een staande telefoon een paneel over het hele scherm.

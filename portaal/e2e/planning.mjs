@@ -556,7 +556,7 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   await page.locator("tr", { hasText: vrij.batchnummer }).getByRole("checkbox").check();
   await page.selectOption("#product-keuze", "PRD-B");
   await orderHeading("PO-2027-9901").waitFor();
-  check("W46-01-A gekozen batch blijft gekozen als het filter hem verbergt", (await orderCounter.innerText()).includes("1 batch gekozen voor vrijgave"), await orderCounter.innerText());
+  check("W46-01-A gekozen batch blijft gekozen als het filter hem verbergt", (await orderCounter.innerText()).includes("1 batch gekozen voor uitgifte"), await orderCounter.innerText());
   await page.selectOption("#product-keuze", "");
   check("W46-01-A vinkje staat er nog na terugwisselen", await page.locator("tr", { hasText: vrij.batchnummer }).getByRole("checkbox").isChecked());
   await page.locator("tr", { hasText: vrij.batchnummer }).getByRole("checkbox").uncheck();
@@ -925,7 +925,7 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   await page.locator(`section[data-batch="${wzNr}"]`).getByRole("button", { name: "Vrijgeven" }).click();
   await dialoog().getByLabel("Reden").fill("Fictief: geen lekkage");
   await dialoog().getByLabel("Je wachtwoord (bevestiging)").fill("demo");
-  await dialoog().getByRole("button", { name: "Werk uitgeven" }).click();
+  await dialoog().getByRole("button", { name: "Vrijgeven", exact: true }).click();
   await page.locator("#melding", { hasText: `${wzNr} vrijgegeven` }).waitFor();
   await page.locator(`section[data-batch="${wzNr}"]`).locator(".label", { hasText: "Actief" }).waitFor();
   const [vrijH] = await q(`SELECT h.release_reason FROM fabriek.batch_execution_hold h JOIN fabriek.batch b ON b.id=h.batch_id WHERE b.batchnummer=$1`, [wzNr]);

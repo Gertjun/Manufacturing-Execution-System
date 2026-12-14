@@ -7,6 +7,8 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- Schermregressies PR #35 (#161): het lotpaspoort toont de afwijkingen weer bovenaan, met de lotgenealogie direct daaronder. Verouderde schermtests bijgewerkt na eerdere schermwijzigingen (kolomnamen, "Wacht op Kwaliteit", werkuitgifte, procesregelkaarten, ingeklapte receptfasen, filters en sorteerpijlen). De offline-weigeringstest wacht op een besluit.
+
 - Herstel H3a-B13 (#160, 82/98/101, migratie 0274): de lotgenealogie controleert bij herwerk ook dat de start van de bron niet later binnenkwam dan haar afronding, en dat de pc-starttijd van de bron en de tijden van keuringen geldige waarden zijn. Geen nieuwe rechten.
 
 - H3a-B12 (#160, 82/98/101, D163): vastgelegd dat de lotgenealogie de herwerkketen zelf bewijst. Overige schrijfregels (open stap of keuring elders in de batch, autorisatie, operator, reden, stap- en batchstatus) zijn operationele poorten die de database bij het schrijven afdwingt. Proeven aangevuld; geen database- of schermwijziging.
