@@ -28,8 +28,8 @@ function tekenBalk() {
 
   let verbinding: HTMLElement | null = null;
   if (s && ingelogd) {
-    const terBeoordeling = s.verbonden && !s.inloggenNodig && s.fout === 0 && s.wacht === 0 && s.beoordeling > 0;
-    const klasse = s.fout > 0 || s.inloggenNodig ? "verbinding probleem" : !s.verbonden ? "verbinding uit" : terBeoordeling ? "verbinding beoordeling" : "verbinding";
+    const underReview = s.verbonden && !s.inloggenNodig && s.fout === 0 && s.wacht === 0 && s.beoordeling > 0;
+    const klasse = s.fout > 0 || s.inloggenNodig ? "verbinding probleem" : !s.verbonden ? "verbinding uit" : underReview ? "verbinding review" : "verbinding";
     const tekst = s.inloggenNodig
       ? "Opnieuw inloggen nodig"
       : s.fout > 0
@@ -38,7 +38,7 @@ function tekenBalk() {
           ? s.wacht > 0 ? `Geen verbinding, ${s.wacht} wachten` : "Geen verbinding"
           : s.wacht > 0 ? `Versturen (${s.wacht})`
             // #161: centraal bewaard, wacht op beoordeling; geen storing, dus geen rode melding.
-            : terBeoordeling ? `Verbonden · ${s.beoordeling} ter beoordeling` : "Verbonden";
+            : underReview ? `Verbonden · ${s.beoordeling} ter beoordeling` : "Verbonden";
     verbinding = h("a", { class: klasse, href: s.inloggenNodig ? "#/login" : "#/wachtrij", title: "Status van de verbinding en de wachtrij" }, h("span", {}, tekst));
   }
 

@@ -55,12 +55,12 @@ function meld(wijziging: Partial<Status>) {
 }
 
 // Lokale redenen om een actie tegen te houden: die actie heeft de server nooit bereikt en heeft dus geen centrale zaak.
-const LOKALE_BEOORDELING = ["Persoonlijke herkomst", "Startregistratie niet bevestigd", "Recepttoepassing ontbreekt", "Niet toegestane offline handeling"];
+const LOCAL_HOLD_REASONS = ["Persoonlijke herkomst", "Startregistratie niet bevestigd", "Recepttoepassing ontbreekt", "Niet toegestane offline handeling"];
 
 /** #161: een door de server geweigerde wachtrijactie waarvan de server een zaak bewaart (ook acties van vóór deze versie). */
 export function heeftCentraleZaak(a: Actie): boolean {
   if (a.status !== "beoordeling" || a.pad !== "/registraties") return false;
-  return a.zaak === true || (a.zaak === undefined && !LOKALE_BEOORDELING.some((r) => a.fout?.startsWith(r)));
+  return a.zaak === true || (a.zaak === undefined && !LOCAL_HOLD_REASONS.some((r) => a.fout?.startsWith(r)));
 }
 
 async function tel() {
@@ -70,10 +70,10 @@ async function tel() {
     fout: acties.filter((a) => a.status !== "wacht").length - centraal, beoordeling: centraal });
 }
 
-interface EigenZaak { source_path: string; status: string; request_key?: string | null }
+interface OwnInputCase { source_path: string; status: string; request_key?: string | null }
 
 /** Dezelfde sleutel als de server (api/src/app.ts): de id van de actie, anders sha256 van [gebruiker, pad, moment, inhoud]. */
-async function verzoekSleutel(a: Actie): Promise<string> {
+async function requestKey(a: Actie): Promise<string> {
   const id = (a.body as { id?: unknown } | undefined)?.id;
   if (typeof id === "string") return id;
   const data = new TextEncoder().encode(JSON.stringify([a.userId ?? null, a.pad, a.aangemaakt, a.body ?? {}]));
@@ -86,17 +86,17 @@ async function verzoekSleutel(a: Actie): Promise<string> {
  * zonder eigen persoonlijke sessie of zonder gevonden zaak blijft alles staan: er gaat nooit iets verloren.
  * Geeft terug of er iets is opgeruimd.
  */
-export async function ruimAfgehandeldeZakenOp(zaken?: EigenZaak[] | null): Promise<boolean> {
+export async function ruimAfgehandeldeZakenOp(zaken?: OwnInputCase[] | null): Promise<boolean> {
   const identiteit = sessie.inhoud();
   if (!sessie.geldig() || !identiteit || identiteit.gedeeld) return false;
   const eigen = (await opslag.alle<Actie>("wachtrij")).filter((a) => heeftCentraleZaak(a) && eigenActie(a));
   if (!eigen.length) return false;
-  const lijst = zaken ?? await stuur<EigenZaak[]>("GET", "/conflicten/offline-invoer/mijn").catch(() => null);
-  if (!lijst || sessie.inhoud()?.sub !== identiteit.sub) return false;
+  const cases = zaken ?? await stuur<OwnInputCase[]>("GET", "/conflicten/offline-invoer/mijn").catch(() => null);
+  if (!cases || sessie.inhoud()?.sub !== identiteit.sub) return false;
   let opgeruimd = false;
   for (const a of eigen) {
-    const sleutel = await verzoekSleutel(a);
-    const zaak = lijst.find((z) => z.request_key === sleutel && z.source_path === a.pad);
+    const sleutel = await requestKey(a);
+    const zaak = cases.find((z) => z.request_key === sleutel && z.source_path === a.pad);
     if (zaak && zaak.status !== "open" && a.volgnr !== undefined) {
       await opslag.weg("wachtrij", a.volgnr);
       opgeruimd = true;

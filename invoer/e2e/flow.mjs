@@ -294,17 +294,17 @@ try {
   await context.setOffline(false);
   await page.evaluate(() => window.dispatchEvent(new Event("online")));
   // #161 (besluit Geert, keuze A): centraal bewaard en wacht op beoordeling: rustige melding, geen storing.
-  await page.locator(".verbinding.beoordeling", { hasText: "1 ter beoordeling" }).waitFor({ timeout: 15000 });
+  await page.locator(".verbinding.review", { hasText: "1 ter beoordeling" }).waitFor({ timeout: 15000 });
   check("Statusbalk: verbonden, 1 ter beoordeling, niet rood", (await page.locator(".verbinding.probleem").count()) === 0
     && (await page.locator(".verbinding").innerText()).includes("Verbonden"), await page.locator(".verbinding").innerText());
   await page.goto(`${BASIS}/invoer/#/wachtrij`);
   await page.getByRole("heading", { name: "Gecontroleerde beoordeling nodig" }).waitFor();
   await shot("10-geweigerd");
-  const beoordelingRij = page.locator(".lijst:not(.zaken) .rij", { hasText: "B-2026-0101" });
+  const reviewRow = page.locator(".lijst:not(.zaken) .rij", { hasText: "B-2026-0101" });
   check("Geweigerde offline start staat ter beoordeling met uitleg, zonder verwijderknop",
-    (await beoordelingRij.count()) === 1 && (await beoordelingRij.innerText()).includes("Beoordeling nodig")
-    && (await beoordelingRij.innerText()).includes("verdwijnt hier zodra de zaak is afgehandeld")
-    && (await page.getByRole("button", { name: "Verwijderen" }).count()) === 0, await beoordelingRij.innerText());
+    (await reviewRow.count()) === 1 && (await reviewRow.innerText()).includes("Beoordeling nodig")
+    && (await reviewRow.innerText()).includes("verdwijnt hier zodra de zaak is afgehandeld")
+    && (await page.getByRole("button", { name: "Verwijderen" }).count()) === 0, await reviewRow.innerText());
   // #122 (D129 V5): dezelfde start staat bij de eigen zaken op de server, met reden.
   const zaakRij = page.locator(".lijst.zaken .rij", { hasText: "B-2026-0101" });
   await zaakRij.waitFor();
@@ -315,7 +315,7 @@ try {
   // Herladen terwijl de zaak open is: de lokale kopie blijft (er gaat niets verloren).
   await page.reload();
   await page.getByRole("heading", { name: "Gecontroleerde beoordeling nodig" }).waitFor();
-  check("Open zaak: lokale kopie blijft na herladen", (await beoordelingRij.count()) === 1);
+  check("Open zaak: lokale kopie blijft na herladen", (await reviewRow.count()) === 1);
   // Een ploegleider handelt de zaak centraal af; daarna verdwijnt de lokale kopie vanzelf van deze pc.
   const svLogin = await (await fetch(`${BASIS}/auth/login`, { method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ gebruikersnaam: "mes.supervisor", wachtwoord: "demo" }) })).json();

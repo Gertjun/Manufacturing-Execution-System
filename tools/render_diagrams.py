@@ -198,6 +198,7 @@ PHYSICAL_DOMAINS = {
         authorization_recovery authorization_request authorization_revocation authorization_role
         authorization_role_permission gebruiker inlogpoging operator personnel_qualification
         qualification qualification_issue qualification_revocation
+        custom_role_family custom_role_version custom_role_state custom_role_command custom_role_grant_request
     """.split(),
     "master-data": """
         equipment_hierarchy equipment equipment_class equipment_class_assignment physical_asset equipment_asset_assignment resource_area_scope resource_equipment_scope
@@ -214,8 +215,8 @@ PHYSICAL_DOMAINS = {
     "execution": """
         batch batch_besluit control_recipe_execution_step equipment_status_history
         execution_occurrence_request execution_session geweigerde_invoer grondstof_gebruik
-        herbewerking invoerconflict overdracht rework_order_application stapregistratie stilstand stilstand_oorzaak
-        terugmelding
+        herbewerking invoerconflict overdracht rework_order_application rework_order_check start_request_outcome
+        stapregistratie stilstand stilstand_oorzaak terugmelding
     """.split(),
     "planning": """
         capaciteit_afwijking capaciteit_stap lot lot_voorstel lot_voorstel_batch
@@ -227,7 +228,7 @@ PHYSICAL_DOMAINS = {
         job_dispatch job_dispatch_revocation job_order_equipment_plan job_order_personnel_plan
     """.split(),
     "quality": "certificaat keuring specificatie specificatie_regel waarde".split(),
-    "support": "config_log instelling melding melding_gelezen onderhoud_log pc pc_stap schema_versie".split(),
+    "support": "config_log instelling melding melding_gelezen onderhoud_log pc pc_stap schema_versie custom_role_test_channel start_request_test_workstation".split(),
 }
 ACTOR_TABLES = {"gebruiker", "operator", "pc"}
 
