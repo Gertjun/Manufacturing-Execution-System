@@ -517,6 +517,8 @@ Bestaand geval "missing application" geeft nu 404 in plaats van 200 inconsistent
 | F02 niet-eindige tijden | P: ook de pc-start van de bron moet eindig zijn (geen vergelijking met servergrenzen). Keuringen (algemene historiecontrole, dus ook de bronkeuring): aanmaaktijd eindig en, bij een besluit, besluittijd eindig. | "source PC start time not finite"; "released source inspection created at a non-finite time"; "source inspection released at a non-finite time" → `inconsistent` voor beide geschiedenissecties |
 | P2 redactioneel | Toelichting S1 in de nieuwe functietekst: dezelfde of een latere transactie (0273 blijft ongewijzigd). | – |
 
+**Uitslag [G-H3a-B13](https://github.com/Gertjun/Manufacturing-Execution-System/pull/35#issuecomment-7697288029) (14 december 2026):** technische H3a **GO** op `9214c6d` (tree `17a87d9`). Alle vier punten PASS; de onafhankelijke heruitvoering van PostgreSQL- en mutatieruns is NOT PROVEN (P2) en hoort bij de CI-reconciliatie. Reconciliatie: de taakbranch is met akkoord van Geert doorgezet naar herstel-PR #35 (`fix/windows-hertest-6-1-ronde1`, fast-forward) voor CI. Bewijsachterstand ongewijzigd (ROADMAP #160).
+
 **Zelfcontrole en uitslagen (eigen runs, geen CI).**
 - *Onderscheid tegen 0273* (zelfde suite, 0273-functie): 3229/3232. Drie FOUT: start na afronding ontvangen, niet-eindige pc-start, niet-eindige aanmaak van een vrijgegeven bronkeuring.
 - *Niet-eindig besluitmoment:* "released at a non-finite time" wordt sinds 0273 al door clausule (c) geweigerd. De nieuwe algemene eindigheidscontrole doet hetzelfde voor elke keuring.
