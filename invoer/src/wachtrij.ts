@@ -1,7 +1,7 @@
 // Offline wachtrij. Elke invoer wordt eerst lokaal bewaard en daarna, op
 // volgorde, naar de server gestuurd. Alles krijgt een id van dit apparaat,
 // dus opnieuw versturen na een haperende verbinding maakt nooit dubbele records.
-import { ApiFout, GeenVerbinding, stuur } from "./api";
+import { ApiFout, GeenVerbinding, nieuwId, stuur } from "./api";
 import { opslag } from "./opslag";
 import { sessie } from "./sessie";
 import type { Registratie } from "./types";
@@ -24,16 +24,20 @@ export interface Actie {
   userId?: string;
   operatorId?: string;
   operatornaam?: string;
-  /** #161: de server heeft deze geweigerde actie centraal als zaak bewaard (D124/C4). */
-  zaak?: boolean;
+  /** #161 (D164): eigen verzoeksleutel van deze pc (UUID), gaat mee als x-batchgui-request-key. Oudere acties hebben die niet. */
+  requestKey?: string;
+  /** #161 (D164): de server weigerde deze actie (een centrale zaak is pas zeker na bevestiging). */
+  serverRejected?: boolean;
+  /** #161 (D164): door de server bevestigde eigen centrale zaak voor exact dit verzoek. */
+  caseId?: string;
 }
 
 export interface Status {
   verbonden: boolean;
   wacht: number;
-  /** Geweigerd of lokaal tegengehouden, zonder centrale zaak: aandacht nodig. */
+  /** Geweigerd of lokaal tegengehouden, zonder bevestigde centrale zaak: aandacht nodig. */
   fout: number;
-  /** #161: centraal bewaard en wacht op beoordeling; verdwijnt hier zodra de zaak is afgehandeld. */
+  /** #161 (D164): centraal bevestigd ter beoordeling; verdwijnt hier zodra de zaak is afgehandeld. */
   beoordeling: number;
   inloggenNodig: boolean;
 }
@@ -54,56 +58,97 @@ function meld(wijziging: Partial<Status>) {
   luisteraars.forEach((fn) => fn(status));
 }
 
-// Lokale redenen om een actie tegen te houden: die actie heeft de server nooit bereikt en heeft dus geen centrale zaak.
-const LOCAL_HOLD_REASONS = ["Persoonlijke herkomst", "Startregistratie niet bevestigd", "Recepttoepassing ontbreekt", "Niet toegestane offline handeling"];
-
-/** #161: een door de server geweigerde wachtrijactie waarvan de server een zaak bewaart (ook acties van vóór deze versie). */
-export function heeftCentraleZaak(a: Actie): boolean {
-  if (a.status !== "beoordeling" || a.pad !== "/registraties") return false;
-  return a.zaak === true || (a.zaak === undefined && !LOCAL_HOLD_REASONS.some((r) => a.fout?.startsWith(r)));
+/** #161 (D164): de server heeft een eigen centrale zaak voor exact deze geweigerde actie bevestigd. */
+export function hasConfirmedCase(a: Actie): boolean {
+  return a.status !== "wacht" && typeof a.caseId === "string" && a.caseId.length > 0;
 }
 
 async function tel() {
   const acties = await opslag.alle<Actie>("wachtrij");
-  const centraal = acties.filter(heeftCentraleZaak).length;
+  const confirmed = acties.filter(hasConfirmedCase).length;
   meld({ wacht: acties.filter((a) => a.status === "wacht").length,
-    fout: acties.filter((a) => a.status !== "wacht").length - centraal, beoordeling: centraal });
+    fout: acties.filter((a) => a.status !== "wacht").length - confirmed, beoordeling: confirmed });
 }
 
-interface OwnInputCase { source_path: string; status: string; request_key?: string | null }
+// #161 (D164): verwerken en opruimen nooit tegelijk, ook niet over tabbladen heen (Web Locks waar beschikbaar).
+async function withQueueLock<T>(fn: () => Promise<T>): Promise<T> {
+  const locks = (globalThis.navigator as (Navigator & { locks?: LockManager }) | undefined)?.locks;
+  return locks?.request ? locks.request("batchgui-wachtrij", fn) as Promise<T> : fn();
+}
 
-/** Dezelfde sleutel als de server (api/src/app.ts): de id van de actie, anders sha256 van [gebruiker, pad, moment, inhoud]. */
+// #161 (D164): andere tabbladen horen dat de wachtrij veranderde en tonen dan de actuele stand.
+const queueChannel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("batchgui-wachtrij") : null;
+(queueChannel as unknown as { unref?: () => void } | null)?.unref?.();
+const queueListeners = new Set<() => void>();
+if (queueChannel) queueChannel.onmessage = () => { void tel(); queueListeners.forEach((fn) => fn()); };
+export function onQueueChanged(fn: () => void): () => void {
+  queueListeners.add(fn);
+  return () => { queueListeners.delete(fn); };
+}
+function announceQueueChange(includeThisTab: boolean) {
+  queueChannel?.postMessage("changed");
+  if (includeThisTab) queueListeners.forEach((fn) => fn());
+}
+const queueSignature = (queue: Actie[]) => JSON.stringify(queue.map((a) => [a.volgnr, a.status, a.caseId ?? null]));
+
+/** Dezelfde sleutel als de server (api/src/app.ts): id van de inhoud, anders de eigen verzoeksleutel, anders sha256. */
 async function requestKey(a: Actie): Promise<string> {
   const id = (a.body as { id?: unknown } | undefined)?.id;
   if (typeof id === "string") return id;
+  if (a.requestKey) return a.requestKey.toLowerCase();
   const data = new TextEncoder().encode(JSON.stringify([a.userId ?? null, a.pad, a.aangemaakt, a.body ?? {}]));
   return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", data)), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+interface CaseState { path: string; request_key: string; case_id: string; status: string }
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const sameAction = (x: Actie, y: Actie) => x.userId === y.userId && x.operatorId === y.operatorId && x.pad === y.pad &&
+  x.aangemaakt === y.aangemaakt && x.requestKey === y.requestKey && JSON.stringify(x.body ?? null) === JSON.stringify(y.body ?? null);
+
 /**
- * #161 (besluit Geert, keuze A): een lokaal bewaarde, centraal als zaak vastgelegde actie blijft op deze pc
- * tot de zaak centraal is afgehandeld (afgewezen of afgehandeld) en verdwijnt dan vanzelf. Zonder verbinding,
- * zonder eigen persoonlijke sessie of zonder gevonden zaak blijft alles staan: er gaat nooit iets verloren.
- * Geeft terug of er iets is opgeruimd.
+ * #161 (D164, keuze A voor alle wachtrijpaden): vraag de server per eigen, geweigerde actie of er een eigen centrale
+ * zaak voor exact dat verzoek bestaat. Open: de regel wordt "ter beoordeling" (rustig). Afgewezen of afgehandeld:
+ * de regel verdwijnt, maar pas als er geen latere actie van dezelfde registratie meer wacht. Alles is gebonden aan
+ * het token waarmee de vraag is gesteld; bij een andere sessie, een gewijzigde regel of geen antwoord blijft alles staan.
+ * Geeft terug of er iets veranderde.
  */
-export async function ruimAfgehandeldeZakenOp(zaken?: OwnInputCase[] | null): Promise<boolean> {
-  const identiteit = sessie.inhoud();
-  if (!sessie.geldig() || !identiteit || identiteit.gedeeld) return false;
-  const eigen = (await opslag.alle<Actie>("wachtrij")).filter((a) => heeftCentraleZaak(a) && eigenActie(a));
-  if (!eigen.length) return false;
-  const cases = zaken ?? await stuur<OwnInputCase[]>("GET", "/conflicten/offline-invoer/mijn").catch(() => null);
-  if (!cases || sessie.inhoud()?.sub !== identiteit.sub) return false;
-  let opgeruimd = false;
-  for (const a of eigen) {
-    const sleutel = await requestKey(a);
-    const zaak = cases.find((z) => z.request_key === sleutel && z.source_path === a.pad);
-    if (zaak && zaak.status !== "open" && a.volgnr !== undefined) {
-      await opslag.weg("wachtrij", a.volgnr);
-      opgeruimd = true;
-    }
+export async function reconcileInputCases(options: { announceThisTab?: boolean } = {}): Promise<boolean> {
+  const token = sessie.token;
+  const identity = sessie.inhoud();
+  if (!token || !sessie.geldig() || !identity || identity.gedeeld || !identity.operatorId) return false;
+  const own = (await opslag.alle<Actie>("wachtrij")).filter((a) => a.status !== "wacht" && a.volgnr !== undefined &&
+    a.userId === identity.sub && a.operatorId === identity.operatorId).slice(0, 100);
+  if (!own.length) return false;
+  const keyed = await Promise.all(own.map(async (a) => ({ action: a, key: await requestKey(a) })));
+  let answer: CaseState[];
+  try {
+    answer = await stuur<CaseState[]>("POST", "/conflicten/offline-invoer/status",
+      { requests: keyed.map(({ action, key }) => ({ path: action.pad, request_key: key })) }, { authorization: `Bearer ${token}` });
+  } catch {
+    return false;
   }
-  if (opgeruimd) await tel();
-  return opgeruimd;
+  if (!Array.isArray(answer) || sessie.token !== token) return false;
+  let changed = false;
+  await withQueueLock(async () => {
+    for (const { action, key } of keyed) {
+      const match = answer.find((c) => c && c.path === action.pad && c.request_key === key && typeof c.case_id === "string" && UUID.test(c.case_id));
+      if (!match) continue;
+      const outcome = await opslag.updateQueueEntry<Actie>(action.volgnr!, (current, queue) => {
+        if (sessie.token !== token || !current || current.status === "wacht" || !sameAction(current, action)) return null;
+        if (match.status === "open") return current.caseId === match.case_id ? null : { ...current, caseId: match.case_id };
+        const dependentWaiting = !!current.registratieId && queue.some((o) => o.status === "wacht" &&
+          (o.volgnr ?? 0) > (current.volgnr ?? 0) && o.registratieId === current.registratieId && o.userId === current.userId);
+        if (dependentWaiting) return current.caseId === match.case_id ? null : { ...current, caseId: match.case_id };
+        return "delete";
+      });
+      if (outcome !== "unchanged") changed = true;
+    }
+  });
+  if (changed) {
+    await tel();
+    announceQueueChange(options.announceThisTab ?? false);
+  }
+  return changed;
 }
 
 // UI krijgt uitsluitend de eigen, aantoonbaar persoonlijk herleidbare acties.
@@ -201,7 +246,7 @@ export async function voegActiesToe(nieuweActies: NieuweActie[], context?: Conte
   controleer();
   await opslag.voegActiesToe(nieuweActies.map(actie => ({
     ...actie, status: "wacht", aangemaakt: new Date().toISOString(),
-    userId: i.sub, operatorId: i.operatorId, operatornaam: sessie.operatornaam ?? undefined,
+    userId: i.sub, operatorId: i.operatorId, operatornaam: sessie.operatornaam ?? undefined, requestKey: nieuwId(),
   })), context ? { sleutel: registratieSleutel(context.registratie.id, identiteit), waarde: context.registratie } : undefined, controleer);
   await tel();
   void verwerk();
@@ -213,7 +258,7 @@ export async function voegToe(actie: NieuweActie, context?: Context, token = ses
 
 export async function verwijder(volgnr: number) {
   const actie = await opslag.haal<Actie>("wachtrij", volgnr);
-  if (!actie || actie.status !== "fout" || actie.pad === "/registraties" || !actie.userId || actie.userId !== sessie.inhoud()?.sub || actie.operatorId !== sessie.inhoud()?.operatorId || actie.fout?.startsWith("Persoonlijke herkomst")) return;
+  if (!actie || actie.status !== "fout" || hasConfirmedCase(actie) || actie.pad === "/registraties" || !actie.userId || actie.userId !== sessie.inhoud()?.sub || actie.operatorId !== sessie.inhoud()?.operatorId || actie.fout?.startsWith("Persoonlijke herkomst")) return;
   await opslag.weg("wachtrij", volgnr);
   await tel();
 }
@@ -237,6 +282,7 @@ async function bewaarAntwoord(antwoord: unknown, volgnr: number, identiteit: str
 function koppen(a: Actie): Record<string, string> {
   const k: Record<string, string> = { "x-batchgui-moment": a.aangemaakt, "x-batchgui-verzonden": new Date().toISOString() };
   if (a.operatorId) k["x-batchgui-operator"] = a.operatorId;
+  if (a.requestKey && UUID.test(a.requestKey)) k["x-batchgui-request-key"] = a.requestKey;
   return k;
 }
 
@@ -252,13 +298,17 @@ export async function vasteOpslag(): Promise<boolean> {
 export async function verwerk(): Promise<void> {
   if (bezig || status.inloggenNodig) return;
   bezig = true;
+  let before = "";
+  let after = "";
   try {
+    await withQueueLock(async () => {
+    before = queueSignature(await opslag.alle<Actie>("wachtrij"));
     for (;;) {
       const alle = await opslag.alle<Actie>("wachtrij");
       // Ook oude acties zonder persoonlijke bevestiging nooit automatisch versturen.
       for (const a of alle) {
         if (bevatGeheim(a.body) || (!toegestaanOffline(a.pad) && a.status !== "beoordeling")) {
-          await opslag.zet("wachtrij", { ...a, body: zonderGeheim(a.body), status: "beoordeling", fout: "Niet toegestane offline handeling; oorspronkelijke niet-geheime gegevens bewaard voor gecontroleerde beoordeling" });
+          await opslag.zet("wachtrij", { ...a, body: zonderGeheim(a.body), status: "beoordeling", caseId: undefined, fout: "Niet toegestane offline handeling; oorspronkelijke niet-geheime gegevens bewaard voor gecontroleerde beoordeling" });
           a.status = "beoordeling";
         }
       }
@@ -268,7 +318,7 @@ export async function verwerk(): Promise<void> {
       if (!volgende) break;
       // Onzekere herkomst of andere persoon: niets versturen of heretiketteren.
       if (!volgende.userId || volgende.userId !== identiteit.sub || volgende.operatorId !== identiteit.operatorId) {
-        await opslag.zet("wachtrij", { ...volgende, status: "beoordeling", fout: "Persoonlijke herkomst niet bevestigd; bewaard voor gecontroleerde beoordeling" });
+        await opslag.zet("wachtrij", { ...volgende, status: "beoordeling", caseId: undefined, fout: "Persoonlijke herkomst niet bevestigd; bewaard voor gecontroleerde beoordeling" });
         await tel();
         continue;
       }
@@ -278,7 +328,7 @@ export async function verwerk(): Promise<void> {
         (a.volgnr ?? 0) < (volgende.volgnr ?? 0) &&
         a.userId === volgende.userId && a.operatorId === volgende.operatorId);
       if (blockedStart) {
-        await opslag.zet("wachtrij", { ...volgende, status: "beoordeling",
+        await opslag.zet("wachtrij", { ...volgende, status: "beoordeling", caseId: undefined,
           fout: "Startregistratie niet bevestigd; afhankelijke invoer bewaard voor gecontroleerde beoordeling" });
         await tel();
         continue;
@@ -289,7 +339,7 @@ export async function verwerk(): Promise<void> {
       const explicitStart = startBody?.control_recipe_revisie_id !== undefined || startBody?.control_recipe_stap_id !== undefined;
       if (explicitStart && (typeof startBody?.control_recipe_revisie_id !== "string" || !startBody.control_recipe_revisie_id ||
           typeof startBody.control_recipe_stap_id !== "string" || !startBody.control_recipe_stap_id)) {
-        await opslag.zet("wachtrij", { ...volgende, status: "beoordeling",
+        await opslag.zet("wachtrij", { ...volgende, status: "beoordeling", caseId: undefined,
           fout: "Recepttoepassing ontbreekt of is onvolledig; startverzoek bewaard voor gecontroleerde beoordeling" });
         await tel();
         continue;
@@ -312,17 +362,21 @@ export async function verwerk(): Promise<void> {
         }
         // De server weigert: bewaren met de melding, zodat iemand ernaar kan kijken.
         meld({ verbonden: true });
+        // #161 (D164): of er centraal een zaak is, bevestigt pas reconcileInputCases; tot dan rood.
         await opslag.zet("wachtrij", { ...volgende, status: volgende.pad === "/registraties" ? "beoordeling" : "fout", fout: (e as Error).message,
-          ...(volgende.pad === "/registraties" ? { zaak: true } : {}) });
+          serverRejected: true, caseId: undefined });
       }
       await tel();
     }
+    after = queueSignature(await opslag.alle<Actie>("wachtrij"));
+    });
   } finally {
     bezig = false;
     await tel();
   }
-  // #161: centraal afgehandelde zaken van deze pc opruimen (alleen met verbinding).
-  if (status.verbonden && !status.inloggenNodig) await ruimAfgehandeldeZakenOp().catch(() => false);
+  if (before !== after) announceQueueChange(true);
+  // #161 (D164): eigen centrale zaken laten bevestigen en afgehandelde opruimen (alleen met verbinding).
+  if (status.verbonden && !status.inloggenNodig) await reconcileInputCases({ announceThisTab: true }).catch(() => false);
 }
 
 export function inloggenGelukt() {

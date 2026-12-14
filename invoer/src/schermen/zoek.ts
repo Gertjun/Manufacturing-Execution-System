@@ -5,7 +5,7 @@ import { sessie } from "../sessie";
 import { heeftProductRecht, rechtenOnline } from "../rechten";
 import type { Registratie } from "../types";
 import { h, laden, melding, tijd, toon, vastHouden, vraag } from "../ui";
-import { acties, afgeschermdeActies, heeftCentraleZaak, ruimAfgehandeldeZakenOp, verwerk, verwijder, type Actie } from "../wachtrij";
+import { acties, afgeschermdeActies, hasConfirmedCase, onQueueChanged, reconcileInputCases, verwerk, verwijder, type Actie } from "../wachtrij";
 
 interface BatchDetail {
   product?: string | null;
@@ -179,27 +179,38 @@ interface Zaak { id: string; source_path: string; batchnummer: string | null; st
   received_at: string; reason: string | null; status: string; resolved_at: string | null; resolution_note: string | null; request_key?: string | null }
 const ZAAK: Record<string, string> = { open: "Wacht op beoordeling", rejected: "Afgewezen", handled: "Afgehandeld" };
 
-export async function wachtrijScherm() {
+let stopQueueListener: (() => void) | undefined;
+
+export async function wachtrijScherm(reconcile = true) {
   const actueel = vastHouden();
   const token = sessie.token;
+  // #161 (D164): eerst eigen zaken laten bevestigen en afgehandelde opruimen, daarna pas de wachtrij lezen.
+  if (reconcile) await reconcileInputCases().catch(() => false);
   // #122 (D129 V5): eigen geweigerde acties op de server (zaken ter beoordeling), alleen met verbinding.
-  const zaken = await stuur<Zaak[]>("GET", "/conflicten/offline-invoer/mijn").catch(() => null);
-  // #161 (D164): eerst opruimen wat centraal is afgehandeld, daarna pas de wachtrij lezen. Zo toont het scherm
-  // ook geen oude regel als een gelijktijdige synchronisatie dezelfde actie al heeft opgeruimd.
-  if (zaken) await ruimAfgehandeldeZakenOp(zaken).catch(() => false);
-  const [lijst, afgeschermd] = await Promise.all([acties(), afgeschermdeActies()]);
+  const [zaken, lijst, afgeschermd] = await Promise.all([stuur<Zaak[]>("GET", "/conflicten/offline-invoer/mijn").catch(() => null),
+    acties(), afgeschermdeActies()]);
   if (!actueel() || token !== sessie.token) return;
-  const beoordelingNodig = (a: Actie) =>
-    a.status === "beoordeling" || (a.status === "fout" && (a.pad === "/registraties" || !a.userId || a.fout?.startsWith("Persoonlijke herkomst")));
+  // Verandert de wachtrij in dit of een ander tabblad, dan dit scherm opnieuw tonen (zonder nieuwe opvraag).
+  stopQueueListener?.();
+  stopQueueListener = onQueueChanged(() => {
+    if (actueel() && token === sessie.token) void wachtrijScherm(false);
+    else { stopQueueListener?.(); stopQueueListener = undefined; }
+  });
+  const centraal = lijst.filter(hasConfirmedCase);
+  const beoordelingNodig = (a: Actie) => !hasConfirmedCase(a) && (a.status === "beoordeling" || (a.status === "fout" && (a.pad === "/registraties" || !a.userId || a.fout?.startsWith("Persoonlijke herkomst"))));
   const rij = (a: Actie) => {
-    const voorBeoordeling = beoordelingNodig(a);
+    const bevestigd = hasConfirmedCase(a);
+    const voorBeoordeling = bevestigd || beoordelingNodig(a);
     return h(
       "li",
       { class: `rij wachtrij-${voorBeoordeling ? "beoordeling" : a.status}` },
       h("div", {}, h("div", { class: "rij-hoofd" }, a.omschrijving), h("div", { class: "rij-info" }, tijd(a.aangemaakt), a.operatornaam ? ` · ${a.operatornaam}` : ""),
         a.fout ? h("div", { class: "label-buiten_grens", style: "font-weight:700" }, a.fout) : null,
-        heeftCentraleZaak(a) ? h("div", { class: "rij-info" }, "Centraal bewaard voor beoordeling; verdwijnt hier zodra de zaak is afgehandeld.") : null),
-      voorBeoordeling
+        bevestigd ? h("div", { class: "rij-info" }, "Centraal bewaard voor beoordeling; verdwijnt hier zodra de zaak is afgehandeld.")
+          : a.serverRejected ? h("div", { class: "rij-info" }, "Nog niet centraal bevestigd; blijft op deze pc staan.") : null),
+      bevestigd
+        ? h("span", { class: "label label-wacht" }, "Ter beoordeling")
+        : voorBeoordeling
         ? h("span", { class: "label label-wacht" }, "Beoordeling nodig")
         : a.status === "fout"
         ? h("button", {
@@ -213,13 +224,16 @@ export async function wachtrijScherm() {
     );
   };
   const beoordeling = lijst.filter(beoordelingNodig);
-  const fouten = lijst.filter((a) => a.status === "fout" && !beoordelingNodig(a));
+  const fouten = lijst.filter((a) => a.status === "fout" && !hasConfirmedCase(a) && !beoordelingNodig(a));
   const wacht = lijst.filter((a) => a.status === "wacht");
   toon(
     h("div", { class: "kop" }, h("h1", {}, "Verzenden"),
       h("button", { class: "knop", onclick: async () => { await verwerk(); void wachtrijScherm(); } }, "Nu versturen")),
     h("p", { class: "sub" }, "Invoer wordt eerst op deze pc bewaard en daarna automatisch naar de server gestuurd."),
     afgeschermd ? h("p", { class: "waarschuwing" }, `${afgeschermd} afgeschermde acties met andere of onbekende herkomst. De inhoud is niet zichtbaar. Laat ze gecontroleerd beoordelen.`) : null,
+    centraal.length ? h("h2", {}, "Centraal ter beoordeling") : null,
+    centraal.length ? h("p", {}, "De server bewaart deze invoer voor beoordeling. Niet opnieuw invoeren; de regel verdwijnt hier vanzelf na afhandeling.") : null,
+    centraal.length ? h("ul", { class: "lijst centraal" }, centraal.map(rij)) : null,
     beoordeling.length ? h("h2", {}, "Gecontroleerde beoordeling nodig") : null,
     beoordeling.length ? h("p", {}, "Niet opnieuw invoeren of verwijderen. Laat de oorspronkelijke gegevens door een bevoegde medewerker beoordelen.") : null,
     beoordeling.length ? h("ul", { class: "lijst" }, beoordeling.map(rij)) : null,
@@ -227,7 +241,7 @@ export async function wachtrijScherm() {
     fouten.length ? h("p", {}, "Deze invoer is niet opgeslagen. Lees de melding, voer het zo nodig opnieuw in en verwijder de regel daarna.") : null,
     fouten.length ? h("ul", { class: "lijst" }, fouten.map(rij)) : null,
     h("h2", {}, "Wacht op verzending"),
-    wacht.length ? h("ul", { class: "lijst" }, wacht.map(rij)) : h("p", { class: "leeg" }, beoordeling.length || fouten.length || afgeschermd ? "Geen eigen acties klaar voor verzending." : "Alles is verstuurd."),
+    wacht.length ? h("ul", { class: "lijst" }, wacht.map(rij)) : h("p", { class: "leeg" }, centraal.length || beoordeling.length || fouten.length || afgeschermd ? "Geen eigen acties klaar voor verzending." : "Alles is verstuurd."),
     h("h2", {}, "Mijn zaken ter beoordeling"),
     zaken === null ? h("p", { class: "leeg" }, "Alleen zichtbaar met verbinding.")
       : zaken.length ? h("ul", { class: "lijst zaken" }, zaken.map((z) => h("li", { class: "rij" },

@@ -1089,10 +1089,10 @@ Besluit Geert na G-H3a-B11, getoetst aan de afgesproken H3a-scope (82/98/101: be
 
 ## D164 – Geweigerde offline invoer: de pc houdt vast tot de centrale zaak is afgehandeld (14 december 2026, #161)
 
-Besluit Geert (keuze A) bij de schermregressies op PR #35. Een offline registratie die de server bij het versturen weigert, wordt centraal een zaak ter beoordeling (D124/C4, D129 V5). Op de pc geldt:
+Besluit Geert (keuze A) bij de schermregressies op PR #35, aangescherpt na G-161-B1 (keuze A: voor alle wachtrijhandelingen). Een handeling uit de offline wachtrij die de server weigert, wordt centraal een zaak ter beoordeling (D124/C4, D129 V5). Op de pc geldt:
 
-- De lokale kopie blijft staan onder "Gecontroleerde beoordeling nodig", zonder verwijderknop, tot de eigen centrale zaak is afgewezen of afgehandeld. Daarna verdwijnt hij vanzelf bij de volgende synchronisatie of bij het openen van het wachtrijscherm.
-- Opruimen gebeurt alleen met verbinding, met een geldige persoonlijke sessie van dezelfde gebruiker, en alleen als de zaak met dezelfde verzoeksleutel (id van de actie, anders de bestaande hash) gevonden is en niet meer open staat. In alle andere gevallen blijft de kopie staan: er gaat nooit iets verloren.
-- De statusbalk toont zolang een rustige, niet-rode melding "Verbonden · n ter beoordeling". Rood ("n geweigerd") blijft voor weigeringen zonder centrale zaak en lokaal tegengehouden acties.
-- "Mijn zaken" (`execution_input_case_mine`, migratie 0275) geeft daarvoor ook de verzoeksleutel terug; oudere invoerschermen negeren dat veld (D18).
-
+- Een geweigerde actie blijft staan. Alleen een zaak die de server bevestigt, telt: de pc vraagt per actie of er een eigen centrale zaak bestaat voor exact dat verzoek (pad en verzoeksleutel; `execution_input_case_lookup`, migratie 0276, route `POST /conflicten/offline-invoer/status`). De server antwoordt alleen over zaken van de ingelogde gebruiker zelf, zonder tijdvenster.
+- Bevestigd en open: de regel staat onder "Centraal ter beoordeling", zonder verwijderknop, en de statusbalk toont rustig "Verbonden · n ter beoordeling". Niet bevestigd (bijvoorbeeld een serverfout, een andere eigenaar of nog geen antwoord) en lokaal tegengehouden: rood, zoals voorheen.
+- Bevestigd en afgewezen of afgehandeld: de regel verdwijnt vanzelf, maar pas als er geen latere actie van dezelfde registratie meer wacht. Het antwoord geldt alleen voor de sessie die de vraag stelde; de regel moet bij het wissen nog precies dezelfde zijn (één opslagtransactie). Verwerken en opruimen lopen nooit tegelijk, ook niet over tabbladen; andere tabbladen tonen de nieuwe stand.
+- Verzoeksleutel: het id in de inhoud, anders een eigen UUID van de pc (kop `x-batchgui-request-key`), anders de bestaande hash. Oudere pc's sturen geen kop en blijven werken (D18).
+- "Mijn zaken" (`execution_input_case_mine`, 0275) geeft ook de verzoeksleutel; dat is alleen nog informatie, geen opruimgrond.

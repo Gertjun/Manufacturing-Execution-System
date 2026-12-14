@@ -1163,6 +1163,14 @@ BEGIN
  END IF;
 END $$;
 
+-- #161 (D164): eigen offline zaak per verzoek opvragen (0276).
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=276) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.execution_input_case_lookup(jsonb) TO mes_app;
+ END IF;
+END $$;
+
 DO $$
 BEGIN
  IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=185) THEN

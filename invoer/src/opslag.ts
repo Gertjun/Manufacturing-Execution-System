@@ -70,4 +70,31 @@ export const opslag = {
   async weg(naam: string, sleutel: IDBValidKey): Promise<void> {
     await verzoek((await bak(naam, "readwrite")).delete(sleutel));
   },
+  /**
+   * #161 (D164): één wachtrijregel in één readwrite-transactie bijwerken of verwijderen, op basis van de
+   * actuele regel en de actuele wachtrij. `decide` geeft "delete", een nieuwe waarde of null (niets doen).
+   */
+  async updateQueueEntry<T>(key: IDBValidKey, decide: (current: T | undefined, queue: T[]) => "delete" | T | null): Promise<"deleted" | "updated" | "unchanged"> {
+    const db = await open();
+    return new Promise((ok, fout) => {
+      const tx = db.transaction("wachtrij", "readwrite");
+      const store = tx.objectStore("wachtrij");
+      let outcome: "deleted" | "updated" | "unchanged" = "unchanged";
+      tx.oncomplete = () => ok(outcome);
+      tx.onabort = () => fout(tx.error ?? new Error("Opslagtransactie afgebroken"));
+      const all = store.getAll();
+      all.onsuccess = () => {
+        try {
+          const queue = all.result as T[];
+          const current = queue.find((entry) => (entry as { volgnr?: IDBValidKey }).volgnr === key);
+          const decision = decide(current, queue);
+          if (decision === "delete") { store.delete(key); outcome = "deleted"; }
+          else if (decision !== null) { store.put(decision); outcome = "updated"; }
+        } catch (e) {
+          tx.abort();
+          fout(e);
+        }
+      };
+    });
+  },
 };

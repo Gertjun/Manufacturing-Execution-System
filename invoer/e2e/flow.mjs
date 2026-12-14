@@ -294,15 +294,24 @@ try {
   await context.setOffline(false);
   await page.evaluate(() => window.dispatchEvent(new Event("online")));
   // #161 (besluit Geert, keuze A): centraal bewaard en wacht op beoordeling: rustige melding, geen storing.
-  await page.locator(".verbinding.review", { hasText: "1 ter beoordeling" }).waitFor({ timeout: 15000 });
+  // De zaak wordt pas rustig na bevestiging door de server (D164); dat kan één synchronisatieronde duren.
+  await page.locator(".verbinding.review", { hasText: "1 ter beoordeling" }).waitFor({ timeout: 30000 });
   check("Statusbalk: verbonden, 1 ter beoordeling, niet rood", (await page.locator(".verbinding.probleem").count()) === 0
     && (await page.locator(".verbinding").innerText()).includes("Verbonden"), await page.locator(".verbinding").innerText());
+  // G-161-B1 F06: de exacte regel in IndexedDB, met de door de server bevestigde zaak.
+  const queueRows = () => page.evaluate(() => new Promise((resolve, reject) => {
+    const open = indexedDB.open("batch-invoer");
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => { const db = open.result; const read = db.transaction("wachtrij").objectStore("wachtrij").getAll();
+      read.onsuccess = () => { db.close(); resolve(read.result.map(a => ({ pad: a.pad, status: a.status, caseId: a.caseId ?? null, batch: a.body?.batchnummer ?? null, id: a.body?.id ?? null }))); };
+      read.onerror = () => reject(read.error); };
+  }));
   await page.goto(`${BASIS}/invoer/#/wachtrij`);
-  await page.getByRole("heading", { name: "Gecontroleerde beoordeling nodig" }).waitFor();
+  await page.getByRole("heading", { name: "Centraal ter beoordeling" }).waitFor();
   await shot("10-geweigerd");
   const reviewRow = page.locator(".lijst:not(.zaken) .rij", { hasText: "B-2026-0101" });
   check("Geweigerde offline start staat ter beoordeling met uitleg, zonder verwijderknop",
-    (await reviewRow.count()) === 1 && (await reviewRow.innerText()).includes("Beoordeling nodig")
+    (await reviewRow.count()) === 1 && (await reviewRow.innerText()).includes("Ter beoordeling")
     && (await reviewRow.innerText()).includes("verdwijnt hier zodra de zaak is afgehandeld")
     && (await page.getByRole("button", { name: "Verwijderen" }).count()) === 0, await reviewRow.innerText());
   // #122 (D129 V5): dezelfde start staat bij de eigen zaken op de server, met reden.
@@ -312,10 +321,12 @@ try {
   const zaken = await q("SELECT id, source_path, payload->>'stapcode' AS stap, registered_at IS NOT NULL AS tijd, status FROM fabriek.execution_input_case WHERE batchnummer='B-2026-0101'");
   check("Geweigerde offline invoer centraal bewaard voor beoordeling, één keer (D124/C4)",
     zaken.length === 1 && zaken[0].source_path === "/registraties" && zaken[0].stap === "PS1" && zaken[0].tijd && zaken[0].status === "open", JSON.stringify(zaken));
+  const rowsBefore = (await queueRows()).filter(a => a.pad === "/registraties" && a.batch === "B-2026-0101");
+  check("IndexedDB: precies de geweigerde start, gekoppeld aan de eigen centrale zaak", rowsBefore.length === 1 && rowsBefore[0].status === "beoordeling" && rowsBefore[0].caseId === zaken[0].id, JSON.stringify(rowsBefore));
   // Herladen terwijl de zaak open is: de lokale kopie blijft (er gaat niets verloren).
   await page.reload();
-  await page.getByRole("heading", { name: "Gecontroleerde beoordeling nodig" }).waitFor();
-  check("Open zaak: lokale kopie blijft na herladen", (await reviewRow.count()) === 1);
+  await page.getByRole("heading", { name: "Centraal ter beoordeling" }).waitFor();
+  check("Open zaak: lokale kopie blijft na herladen", (await reviewRow.count()) === 1 && (await queueRows()).some(a => a.caseId === zaken[0].id));
   // Een ploegleider handelt de zaak centraal af; daarna verdwijnt de lokale kopie vanzelf van deze pc.
   const svLogin = await (await fetch(`${BASIS}/auth/login`, { method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({ gebruikersnaam: "mes.supervisor", wachtwoord: "demo" }) })).json();
@@ -326,8 +337,9 @@ try {
   await page.reload();
   await page.locator(".lijst.zaken .rij", { hasText: "B-2026-0101" }).filter({ hasText: "Afgehandeld" }).waitFor();
   await page.locator(".lijst:not(.zaken) .rij", { hasText: "B-2026-0101" }).waitFor({ state: "detached", timeout: 10000 }).catch(() => {});
-  check("Na afhandeling: lokale kopie van deze pc verdwenen", (await page.locator(".lijst:not(.zaken) .rij", { hasText: "B-2026-0101" }).count()) === 0
-    && (await page.getByRole("heading", { name: "Gecontroleerde beoordeling nodig" }).count()) === 0);
+  const rowsAfter = (await queueRows()).filter(a => a.pad === "/registraties" && a.batch === "B-2026-0101");
+  check("Na afhandeling: lokale kopie van deze pc verdwenen, ook uit IndexedDB", (await page.locator(".lijst:not(.zaken) .rij", { hasText: "B-2026-0101" }).count()) === 0
+    && (await page.getByRole("heading", { name: "Centraal ter beoordeling" }).count()) === 0 && rowsAfter.length === 0, JSON.stringify(rowsAfter));
   check("Centrale zaak blijft bewaard als afgehandeld", (await q("SELECT status FROM fabriek.execution_input_case WHERE id=$1", [zaken[0].id]))[0]?.status === "handled");
   await page.locator(".verbinding", { hasText: "Verbonden" }).waitFor();
 

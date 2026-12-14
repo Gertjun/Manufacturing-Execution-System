@@ -112,7 +112,11 @@ export async function bouwApp({ db, jwtGeheim, logger = false, invoerMap, portaa
     const moment = req.headers["x-batchgui-moment"];
     if (typeof moment === "string" && moment) {
       const pad = req.url.split("?")[0];
-      const sleutel = tekst(body.id) ?? createHash("sha256").update(JSON.stringify([sub ?? null, pad, moment, body])).digest("hex");
+      // #161 (D164): een nieuwe pc stuurt een eigen verzoeksleutel mee (alleen UUID); oudere pc's niet (D18).
+      const requestKeyHeader = req.headers["x-batchgui-request-key"];
+      const clientKey = typeof requestKeyHeader === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestKeyHeader)
+        ? requestKeyHeader.toLowerCase() : null;
+      const sleutel = tekst(body.id) ?? clientKey ?? createHash("sha256").update(JSON.stringify([sub ?? null, pad, moment, body])).digest("hex");
       await app.db.query("SELECT fabriek.execution_input_case_record($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11)",
         [pcId, sub ?? null, operatorId ?? null, pad, status, (req as { weigering?: string }).weigering ?? null, JSON.stringify(body), moment, sleutel, batch, tekst(body.stapcode)])
         .catch((e: Error) => req.log.warn({ err: e }, "offline invoerzaak niet vastgelegd"));

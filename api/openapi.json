@@ -39316,6 +39316,89 @@
         }
       }
     },
+    "/conflicten/offline-invoer/status": {
+      "post": {
+        "tags": [
+          "conflicten"
+        ],
+        "description": "Status van eigen centrale zaken voor lokaal bewaarde, geweigerde wachtrijverzoeken.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "requests"
+                ],
+                "properties": {
+                  "requests": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "path",
+                        "request_key"
+                      ],
+                      "properties": {
+                        "path": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "request_key": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "maxItems": 100
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "path",
+                      "request_key",
+                      "case_id",
+                      "status"
+                    ],
+                    "properties": {
+                      "path": {
+                        "type": "string"
+                      },
+                      "request_key": {
+                        "type": "string"
+                      },
+                      "case_id": {
+                        "type": "string"
+                      },
+                      "status": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/conflicten/offline-invoer/{id}/afhandelen": {
       "post": {
         "tags": [

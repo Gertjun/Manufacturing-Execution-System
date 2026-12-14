@@ -7,9 +7,9 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
-- Geweigerde offline invoer (#161, D164, migratie 0275): een registratie die de server weigert en centraal ter beoordeling bewaart, blijft op de pc staan tot de zaak is afgehandeld en verdwijnt daarna vanzelf. Zolang toont de statusbalk "Verbonden · n ter beoordeling" in plaats van een rode melding. "Mijn zaken" geeft daarvoor ook de verzoeksleutel terug.
+- Geweigerde offline invoer (#161, D164, migraties 0275–0276): een actie uit de wachtrij die de server weigert, blijft op de pc staan. Bevestigt de server een eigen centrale zaak voor precies dat verzoek, dan staat hij onder "Centraal ter beoordeling" zonder verwijderknop, met in de statusbalk "Verbonden · n ter beoordeling"; na afhandeling verdwijnt hij vanzelf. Zonder bevestiging blijft hij rood. Geldt voor alle wachtrijhandelingen. Nieuwe pc's sturen een eigen verzoeksleutel mee; oudere pc's blijven werken.
 
-- Schermregressies PR #35 (#161): het lotpaspoort toont de afwijkingen weer bovenaan, met de lotgenealogie direct daaronder. Verouderde schermtests bijgewerkt na eerdere schermwijzigingen (kolomnamen, "Wacht op Kwaliteit", werkuitgifte, procesregelkaarten, ingeklapte receptfasen, filters en sorteerpijlen). De offline-weigeringstest wacht op een besluit.
+- Schermregressies PR #35 (#161): het lotpaspoort toont de afwijkingen weer bovenaan, met de lotgenealogie direct daaronder. Verouderde schermtests bijgewerkt na eerdere schermwijzigingen (kolomnamen, "Wacht op Kwaliteit", werkuitgifte, procesregelkaarten, ingeklapte receptfasen, filters en sorteerpijlen). De ERD-diagrammen tonen de H3a-tabellen.
 
 - Herstel H3a-B13 (#160, 82/98/101, migratie 0274): de lotgenealogie controleert bij herwerk ook dat de start van de bron niet later binnenkwam dan haar afronding, en dat de pc-starttijd van de bron en de tijden van keuringen geldige waarden zijn. Geen nieuwe rechten.
 
