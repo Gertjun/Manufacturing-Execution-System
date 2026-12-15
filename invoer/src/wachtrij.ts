@@ -176,6 +176,14 @@ function sameSession(token: string, sub: string, operatorId: string): boolean {
   const now = sessie.inhoud();
   return sessie.token === token && sessie.geldig() && !!now && !now.gedeeld && now.sub === sub && now.operatorId === operatorId;
 }
+/** Zelfde verzoek als de server het ziet: zelfde eigenaar, pad, moment en sleutel (id, eigen sleutel of inhoud). */
+function sameRequest(x: Actie, y: Actie): boolean {
+  const keyOf = (a: Actie) => {
+    const id = (a.body as { id?: unknown } | undefined)?.id;
+    return typeof id === "string" ? "id:" + id : a.requestKey ? "key:" + a.requestKey.toLowerCase() : "body:" + JSON.stringify(a.body ?? {});
+  };
+  return x.userId === y.userId && x.pad === y.pad && x.aangemaakt === y.aangemaakt && keyOf(x) === keyOf(y);
+}
 /** Inhoudelijk gelijk, ongeacht de volgorde van velden (G-161-B3 P07). */
 function sameContent(x: unknown, y: unknown): boolean {
   if (x === y) return true;
@@ -199,7 +207,8 @@ async function withTimeout<T>(run: (signal: AbortSignal) => Promise<T>): Promise
 async function invalidateLocalRegistration(registrationId: string, identity: string) {
   const key = registratieSleutel(registrationId, identity);
   const cached = await opslag.haal<Registratie & { staleAfterRejection?: boolean }>("cache", key);
-  if (cached && !cached.staleAfterRejection) await opslag.zet("cache", { ...cached, staleAfterRejection: true }, key);
+  // Alleen een kopie met optimistische invoer (lokaal) kan de afgewezen waarde bevatten (G-161-B5 R03).
+  if (cached && cached.lokaal && !cached.staleAfterRejection) await opslag.zet("cache", { ...cached, staleAfterRejection: true }, key);
 }
 
 /**
@@ -225,7 +234,8 @@ export async function reconcileInputCases(): Promise<boolean> {
     // Dubbele lokale verzoeken tellen over de hele wachtrij, vóór het opdelen in groepen (G-161-B4 Q07).
     const occurrences = new Map<string, number>();
     for (const a of (await opslag.alle<Actie>("wachtrij"))) {
-      if (a.status === "wacht" || a.userId !== sub) continue;
+      // Alle eigen exemplaren tellen, ook wachtende (G-161-B5 R02).
+      if (a.userId !== sub) continue;
       const c = combo(a.pad, await requestKey(a), a.aangemaakt);
       occurrences.set(c, (occurrences.get(c) ?? 0) + 1);
     }
@@ -255,10 +265,13 @@ export async function reconcileInputCases(): Promise<boolean> {
       const match = matches.length === 1 && typeof matches[0].case_id === "string" && UUID.test(matches[0].case_id) &&
         CASE_STATES.has(matches[0].status) && sameContent(matches[0].payload, action.body ?? {}) ? matches[0] : null;
       if (matches.length && !match) continue; // afwijkend antwoord of andere inhoud: niets doen
+      // G-161-B5 R01: eerst de lokale kopie ongeldig maken, dan pas archiveren (nooit een archief met een bruikbare oude kopie).
+      const registrationForCopy = registrationOf(action);
+      if (match && match.status !== "open" && registrationForCopy && !createsRegistration(action)) await invalidateLocalRegistration(registrationForCopy, sub + ":" + operatorId);
       const outcome = await opslag.updateQueueEntry<Actie>(action.volgnr!, (current, queue) => {
         if (!sameSession(token, sub, operatorId) || !current || current.status === "wacht" || isArchived(current) || !sameAction(current, action)) return null;
-        // Een zaak hoort bij hoogstens één lokale regel (G-161-B4 Q07).
-        if (match && queue.some((o) => o.volgnr !== current.volgnr && o.caseId === match.case_id)) return null;
+        // Een zaak hoort bij hoogstens één lokale regel (G-161-B4 Q07), en een gelijk verzoek mag er niet bijgekomen zijn (R02).
+        if (match && queue.some((o) => o.volgnr !== current.volgnr && (o.caseId === match.case_id || sameRequest(o, current)))) return null;
         if (!match) {
           // Geldige opvraag zonder bevestiging: een eerdere koppeling is niet meer zeker (rood, niet te verwijderen).
           return hasCaseLink(current) && current.caseStatus !== "missing" ? { ...current, caseStatus: "missing" } : null;
@@ -267,13 +280,7 @@ export async function reconcileInputCases(): Promise<boolean> {
         const next = match.status as "open" | "handled" | "rejected";
         return current.caseId === match.case_id && current.caseStatus === next ? null : { ...current, caseId: match.case_id, caseStatus: next };
       });
-      if (outcome !== "unchanged") {
-        any = true;
-        // G-161-B4 Q04: een afgewezen of afgehandelde wijziging maakt de optimistische lokale kopie van die registratie
-        // ongeldig; die wordt pas weer gebruikt na een nieuwe serverversie.
-        const registration = registrationOf(action);
-        if (match && match.status !== "open" && registration && !createsRegistration(action)) await invalidateLocalRegistration(registration, sub + ":" + operatorId);
-      }
+      if (outcome !== "unchanged") any = true;
     }
     return any;
   }) ?? false;
@@ -458,9 +465,10 @@ let processing: Promise<void> = Promise.resolve();
 export const queueIdle = () => processing;
 
 let rerunRequested = false;
-export function verwerk(): Promise<void> {
+export function verwerk(options: { periodic?: boolean } = {}): Promise<void> {
   // Loopt er al een ronde, dan volgt in dezelfde belofte nog één ronde met de nieuwste stand (G-161-B4 Q10).
-  if (bezig) { rerunRequested = true; return processing; }
+  // Een periodieke tik slaat een lopende ronde over en verlengt die niet (G-161-B5 R04).
+  if (bezig) { if (!options.periodic) rerunRequested = true; return processing; }
   if (status.inloggenNodig) return Promise.resolve();
   if (!queueLocks()?.request) {
     // G-161-B3 P02: zonder Web Locks kan verzenden niet veilig over tabbladen heen; niets versturen.
@@ -581,7 +589,7 @@ export function startWachtrij() {
   window.addEventListener("online", () => void peil());
   window.addEventListener("offline", () => meld({ verbonden: false }));
   clearInterval(opnieuw);
-  opnieuw = window.setInterval(() => (status.wacht > 0 ? void verwerk() : void peil()), 10_000);
+  opnieuw = window.setInterval(() => (status.wacht > 0 ? void verwerk({ periodic: true }) : void peil()), 10_000);
   void tel().then(peil);
   void vasteOpslag();
 }

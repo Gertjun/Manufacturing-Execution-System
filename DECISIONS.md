@@ -1100,7 +1100,9 @@ Een handeling uit de offline wachtrij die de server weigert, wordt centraal een 
 - **Open.** De regel staat onder "Centraal ter beoordeling", zonder verwijderknop. De statusbalk toont rustig "Verbonden · n ter beoordeling".
 - **Afgewezen of afgehandeld.** De regel wordt gearchiveerd op de pc ("Afgehandeld op de server", ingeklapt). Dat is definitief. De regel wordt nooit opnieuw verstuurd en nooit automatisch gewist.
   - `acties()` geeft alleen actuele acties. Het archief telt daarom in geen scherm mee als lopende of geschreven wijziging; alleen het wachtrijscherm toont het (`archivedActions()`).
-  - Een afgewezen of afgehandelde wijziging maakt de optimistische lokale kopie van die registratie ongeldig (`staleAfterRejection`). Die kopie wordt pas weer gebruikt na een nieuwe serverversie; offline geeft de registratie dan geen oude waarde.
+  - Een afgewezen of afgehandelde wijziging maakt een optimistische lokale kopie (`lokaal`) van die registratie ongeldig (`staleAfterRejection`), vóórdat de regel wordt gearchiveerd. Een bevestigde serverkopie blijft bruikbaar.
+  - Een ongeldige kopie wordt pas weer gebruikt na een nieuwe serverversie. Offline geeft de registratie dan een melding in plaats van een oude waarde, ook als de lezing al liep tijdens de archivering.
+  - Op een ongeldige kopie kan geen nieuwe optimistische invoer worden gedaan, ook niet vanuit een formulier dat nog open staat. Een lokale opslag wist de markering niet.
 - **Blokkade.** Een geweigerde of gearchiveerde start of lotvorming blokkeert alle verdere invoer op die registratie, op de hele pc en voor elke operator. Dat geldt ook voor directe correcties, keuringsbesluiten, conflictoplossing en oudere regels zonder `registratieId`. UUID's worden in kleine letters vergeleken. Van een andere operator wordt geen reden getoond.
 - **Niet bevestigd.** Geldt bijvoorbeeld bij een serverfout, een andere eigenaar, andere inhoud, nog geen antwoord, of een eerdere bevestiging die niet meer klopt. De regel blijft rood. Een regel die ooit aan een zaak gekoppeld was, en elke start of lotvorming, is niet lokaal te verwijderen. **Uitzondering:** een gewone geweigerde handeling (geen start of lot) die nooit centraal is bevestigd, mag de eigen operator bewust verwijderen met de knop "Verwijderen".
 - **Veiligheid.**
@@ -1108,7 +1110,8 @@ Een handeling uit de offline wachtrij die de server weigert, wordt centraal een 
   - Zonder Web Locks wordt niets verstuurd. De statusbalk meldt dan "Browser niet ondersteund: niets verstuurd" en de invoer blijft veilig op de pc.
   - Elke schrijfbeslissing op basis van een zaakopvraag, en elke handmatige verwijdering, controleert in één opslagtransactie de geldige persoonlijke sessie en de ongewijzigde regel.
   - Na een verzending legt de pc de uitkomst vast op de exact verzonden versie (`writeIfCurrent`). Bij succes wordt die versie verwijderd en bij een weigering als geweigerd voor de eigen operator bewaard, ook als de sessie intussen wisselde. De server heeft het verzoek dan al met het token van die operator beoordeeld; de regel laten staan zou bij paden zonder id tot een dubbele verzending leiden. Na een sessiewissel stopt de ronde direct (G-161-B4 Q01).
-  - Twee lokale regels met exact hetzelfde verzoek worden over de hele wachtrij geteld en nooit gekoppeld. Een zaak hoort bij hoogstens één lokale regel.
+  - Lokale regels met exact hetzelfde verzoek (ook als één ervan nog wacht) worden over de hele eigen wachtrij geteld, en bij het schrijven opnieuw gecontroleerd; ze worden nooit gekoppeld. Een zaak hoort bij hoogstens één lokale regel.
+  - Een periodieke verzendtik slaat een lopende ronde over; alleen nieuwe invoer of een expliciet verzoek vraagt een volgende ronde aan.
   - Afwijkende of ongevraagde antwoorden veranderen niets.
   - Andere tabbladen tonen de nieuwe stand.
 - **Verzoeksleutel.** Volgorde: het id in de inhoud, anders een eigen UUID van de pc (kop `x-batchgui-request-key`), anders de bestaande hash. Oudere pc's sturen geen kop en blijven werken (D18).

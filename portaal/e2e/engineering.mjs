@@ -117,7 +117,9 @@ try {
   // #161: wachten tot het onderdeel echt open is (het bestaat al voordat de receptinhoud geladen en geopend is).
   await recipe.locator("details.content-section[data-record-key='section:formule'][open]").waitFor({timeout:10000});
   assert.ok(await formulaSection.evaluate(d=>d.open),"Onderdeel Formule en materialen geopend vanuit de blokkade");
-  assert.ok((await formulaSection.innerText()).trim().length>0,"Onderdeel Formule en materialen toont geladen inhoud");
+  // G-161-B5 R06: geladen inhoud buiten de summary (de kop "Referentieformule" en de lege-toestand bij een ontbrekende formule).
+  await formulaSection.getByRole("heading",{name:"Referentieformule",exact:true}).waitFor({timeout:10000});
+  assert.ok(await formulaSection.getByText("Nog geen referentieformule.",{exact:true}).isVisible(),"Onderdeel Formule en materialen toont geladen inhoud");
   await recipe.getByRole("button",{name:"Vergelijking en matrix laden / vernieuwen"}).click();
   await recipe.getByText(/Beoordeel technische uitvoerbaarheid/).waitFor();
   await recipe.getByText(/Beoordeel praktische uitvoerbaarheid/).waitFor();

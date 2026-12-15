@@ -385,6 +385,7 @@ try {
       let onStatus = null;
       let onPost = null;
       let statusResponder = null;
+      let getResponder = null;
       window.fetch = async (url, options) => {
         if (url === "/conflicten/offline-invoer/status") {
           const req = JSON.parse(options.body).requests;
@@ -393,6 +394,7 @@ try {
           if (onStatus) await onStatus();
           return new Response(JSON.stringify(answer(req)), { status: 200 });
         }
+        if (getResponder && (options?.method ?? "GET") === "GET") { const r = await getResponder(url); if (r !== undefined) return r; }
         if (url === "/conflicten/offline-invoer/mijn") { window.__mijnGets = (window.__mijnGets ?? 0) + 1; return new Response("[]", { status: 200 }); }
         if (options?.method === "POST") {
           sent.push({ url, headers: options.headers });
@@ -652,23 +654,57 @@ try {
         check("Q03 hoofdletter-/kleineletter-UUID: vervolg tegengehouden, niet verstuurd", sent.length === 0 && (await readRow(nextL))?.status === "beoordeling" &&
           !!(await wq.blockedRegistration(upper.toLowerCase())));
         await opslag.weg("wachtrij", startU); await opslag.weg("wachtrij", nextL);
-        // Q04: afgewezen meting maakt de optimistische lokale kopie ongeldig; offline geen oude waarde.
-        const { registratieSleutel } = await import("/invoer/src/registratieopslag.ts");
+        // Q04/R01: met leesrecht is de optimistische kopie offline eerst leesbaar; na afwijzing niet meer, ook niet tijdens
+        // een lopende lezing of vanuit een open formulier (G-161-B5).
+        const { registratieSleutel, STALE_COPY_MESSAGE } = await import("/invoer/src/registratieopslag.ts");
         const { registratie } = await import("/invoer/src/registraties.ts");
+        projectie.products.push({ product: "P1", permission: "execution.read" });
+        await vernieuwRechten();
         const regQ4 = "f4f4f4f4-0000-4000-8000-000000000001";
-        await opslag.zet("cache", { ...reg, id: regQ4, lokaal: true, keuring: null }, registratieSleutel(regQ4, "a:persoon-a"));
-        const meas = await addRow({ pad: "/registraties/" + regQ4 + "/waarden", registratieId: regQ4, body: { waarden: [{ id: "m1" }] }, status: "fout", serverRejected: true,
-          requestKey: "f4f4f4f4-0000-4000-8000-000000000002" });
-        answer = req => caseFor(req, "/registraties/" + regQ4 + "/waarden", "f4f4f4f4-0000-4000-8000-000000000002", "rejected", { payload: { waarden: [{ id: "m1" }] } });
+        const keyQ4 = registratieSleutel(regQ4, "a:persoon-a");
+        const offlineGet = (url) => url.startsWith("/registraties/") ? Promise.reject(new TypeError("Fictief offline")) : undefined;
+        getResponder = offlineGet;
+        await opslag.zet("cache", { ...reg, id: regQ4, lokaal: true, keuring: null, fictiefZichtbaar: 8 }, keyQ4);
+        const measKey = "f4f4f4f4-0000-4000-8000-000000000002";
+        const meas = await addRow({ pad: "/registraties/" + regQ4 + "/waarden", registratieId: regQ4, body: { waarden: [{ id: "m1" }] }, status: "fout", serverRejected: true, requestKey: measKey });
+        const beforeQ4 = await registratie(regQ4);
+        check("Q04 vóór afwijzing: optimistische kopie offline leesbaar (waarde 8)", beforeQ4?.fictiefZichtbaar === 8);
+        // Lopende lezing: de GET blijft hangen, intussen wordt de zaak afgewezen en gearchiveerd.
+        let releaseGet;
+        getResponder = (url) => url.startsWith("/registraties/") ? new Promise((_, reject) => { releaseGet = () => reject(new TypeError("Fictief offline")); }) : undefined;
+        const pendingRead = registratie(regQ4).then(r => ({ ok: r }), e => ({ error: String(e) }));
+        await new Promise(r => setTimeout(r, 50));
+        answer = req => caseFor(req, "/registraties/" + regQ4 + "/waarden", measKey, "rejected", { payload: { waarden: [{ id: "m1" }] } });
         await reconcileInputCases();
-        const cachedQ4 = await opslag.haal("cache", registratieSleutel(regQ4, "a:persoon-a"));
-        let offlineQ4 = "geen fout";
-        try { await registratie(regQ4); } catch (e) { offlineQ4 = e.constructor.name; }
-        check("Q04 archivering maakt de lokale kopie ongeldig; offline geen optimistische waarde", (await readRow(meas))?.caseStatus === "rejected" &&
-          cachedQ4?.staleAfterRejection === true && offlineQ4 !== "geen fout");
+        releaseGet();
+        const raced = await pendingRead;
+        getResponder = offlineGet;
+        check("R01 lopende lezing na archivering: geen oude waarde, wel de specifieke melding", !raced.ok && raced.error.includes(STALE_COPY_MESSAGE) && (await readRow(meas))?.caseStatus === "rejected");
+        let afterQ4 = "geen fout";
+        try { await registratie(regQ4); } catch (e) { afterQ4 = String(e); }
+        check("Q04 na afwijzing: offline de specifieke melding", afterQ4.includes(STALE_COPY_MESSAGE));
+        // Open formulier met de oude kopie: geen nieuwe optimistische invoer, markering blijft.
+        const queuedBefore = (await opslag.alle("wachtrij")).length;
+        await weigert("R01 open formulier op ongeldige kopie geweigerd", () => slaWaardenOp(beforeQ4, [{ code: "P", setting: null, gemeten: 5 }]), /centraal afgewezen of afgehandeld/);
+        check("R01 niets bijgezet en markering behouden", (await opslag.alle("wachtrij")).length === queuedBefore && (await opslag.haal("cache", keyQ4))?.staleAfterRejection === true);
+        // Een nieuwe serverversie maakt de kopie weer bruikbaar.
+        getResponder = (url) => url === "/registraties/" + regQ4 ? new Response(JSON.stringify({ ...reg, id: regQ4, lokaal: false, keuring: null, fictiefZichtbaar: 4 }), { status: 200 }) : undefined;
+        const fresh = await registratie(regQ4);
+        getResponder = offlineGet;
+        const offlineFresh = await registratie(regQ4);
+        check("Q04 na nieuwe serverversie: markering weg, offline de serverwaarde 4", fresh?.fictiefZichtbaar === 4 && offlineFresh?.fictiefZichtbaar === 4 &&
+          !(await opslag.haal("cache", keyQ4))?.staleAfterRejection);
+        // R03: een bevestigde serverkopie (lokaal=false) wordt bij een latere afwijzing niet ongeldig gemaakt.
+        const measKey2 = "f4f4f4f4-0000-4000-8000-000000000003";
+        const meas2 = await addRow({ pad: "/registraties/" + regQ4 + "/waarden", registratieId: regQ4, body: { waarden: [{ id: "m2" }] }, status: "fout", serverRejected: true, requestKey: measKey2 });
+        answer = req => caseFor(req, "/registraties/" + regQ4 + "/waarden", measKey2, "rejected", { payload: { waarden: [{ id: "m2" }] } });
+        await reconcileInputCases();
+        check("R03 bevestigde serverkopie blijft bruikbaar na latere afwijzing", (await readRow(meas2))?.caseStatus === "rejected" &&
+          !(await opslag.haal("cache", keyQ4))?.staleAfterRejection && (await registratie(regQ4))?.fictiefZichtbaar === 4);
+        getResponder = null;
         // Q05/Q06: acties() bevat nooit archief; alleen het wachtrijscherm leest het apart.
         check("Q05/Q06 acties() zonder archief, archivedActions() met", !(await wq.acties()).some(a => a.volgnr === meas) && (await wq.archivedActions()).some(a => a.volgnr === meas));
-        await opslag.weg("wachtrij", meas); await opslag.weg("cache", registratieSleutel(regQ4, "a:persoon-a"));
+        await opslag.weg("wachtrij", meas); await opslag.weg("wachtrij", meas2); await opslag.weg("cache", keyQ4);
         // Q07: identieke verzoeken op positie 1 en 101 (99 andere ertussen) worden nooit gekoppeld.
         for (const a of await opslag.alle("wachtrij")) await opslag.weg("wachtrij", a.volgnr);
         const dupKey = "f7f7f7f7-0000-4000-8000-000000000001";
@@ -700,6 +736,31 @@ try {
           document.querySelector("details.archief summary")?.textContent === "Afgehandeld op de server (2)", JSON.stringify(firstRender) + " " + window.__mijnGets);
         location.hash = "";
         for (const a of await opslag.alle("wachtrij")) await opslag.weg("wachtrij", a.volgnr);
+        // R02: gelijk verzoek, één geweigerd en één nog wachtend (beide volgordes): nooit gekoppeld.
+        for (const order of [["fout", "wacht"], ["wacht", "fout"]]) {
+          for (const a of await opslag.alle("wachtrij")) await opslag.weg("wachtrij", a.volgnr);
+          const kMix = "f9f9f9f9-0000-4000-8000-00000000000" + (order[0] === "fout" ? "1" : "2");
+          const m1 = await addRow({ pad: "/overdracht", body: {}, status: order[0], ...(order[0] === "fout" ? { serverRejected: true } : {}), requestKey: kMix });
+          const m2 = await addRow({ pad: "/overdracht", body: {}, status: order[1], ...(order[1] === "fout" ? { serverRejected: true } : {}), requestKey: kMix });
+          answer = req => caseFor(req, "/overdracht", kMix, "handled");
+          seen.length = 0;
+          await reconcileInputCases();
+          check(`R02 gelijk verzoek ${order.join("+")}: niet opgevraagd en niet gekoppeld`, !(await readRow(m1)).caseId && !(await readRow(m2)).caseId &&
+            !seen.some(x => x.req.some(r => r.request_key === kMix)));
+        }
+        for (const a of await opslag.alle("wachtrij")) await opslag.weg("wachtrij", a.volgnr);
+        // R04: een periodieke tik verlengt een lopende ronde niet.
+        wq.setQueueRequestTimeout(300);
+        const r4 = await addRow({ pad: "/overdracht", body: { id: "f9f9f9f9-0000-4000-8000-000000000010" }, status: "wacht" });
+        sent.length = 0;
+        onPost = (url, options) => new Promise((_, reject) => options.signal.addEventListener("abort", () => reject(new DOMException("Afgebroken", "AbortError"))));
+        const running = verwerk();
+        await new Promise(r => setTimeout(r, 50));
+        void verwerk({ periodic: true }); void verwerk({ periodic: true });
+        await running; await wq.queueIdle();
+        onPost = null; wq.setQueueRequestTimeout(20000);
+        check("R04 periodieke tikken tijdens een lopende ronde: één poging, regel blijft wachten", sent.length === 1 && (await readRow(r4))?.status === "wacht");
+        await opslag.weg("wachtrij", r4);
         // P07 verscherpt: meerdere velden in omgekeerde volgorde.
         const kOrd = "f7f7f7f7-2222-4222-8222-000000000001";
         const rOrd = await addRow({ pad: "/overdracht", body: { a: 1, b: { c: 2, d: [1, 2] } }, status: "fout", serverRejected: true, requestKey: kOrd });
@@ -785,7 +846,7 @@ try {
   }
   for (const naam of results) console.log("OK " + naam);
   // Exacte telling: een stil overgeslagen controle valt zo op (G-161-B4).
-  assert.equal(results.length, 127, `aantal controles ${results.length}`);
+  assert.equal(results.length, 136, `aantal controles ${results.length}`);
   console.log(results.length + " D101-controles geslaagd");
 } finally {
   await browser?.close();

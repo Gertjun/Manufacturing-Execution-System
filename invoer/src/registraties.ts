@@ -7,7 +7,7 @@ import type { Registratie, Stap, VeldMetWaarde } from "./types";
 import { acties, blockedRegistration, heeftWachtende, isArchived, startRefusalMessage, voegToe, voegActiesToe } from "./wachtrij";
 
 import { heeftProductRecht } from "./rechten";
-import { bewaarEigenRegistratie, leesEigenRegistratie, registratieIdentiteit } from "./registratieopslag";
+import { assertLocalCopyUsable, bewaarEigenRegistratie, isLocalCopyStale, leesEigenRegistratie, registratieIdentiteit, STALE_COPY_MESSAGE } from "./registratieopslag";
 import { bewaardeStappen, geldig, metWerkpakket, leesWerkpakket, toepassingsStart, type ApplicationSelection } from "./werkpakket";
 let stappenCache: Stap[] | null = null;
 let stappenToken: string | null = null;
@@ -142,6 +142,7 @@ export interface Invoer {
 
 export async function slaWaardenOp(reg: Registratie, invoer: Invoer[]) {
   const origineel = reg;
+  await assertLocalCopyUsable(reg.id);
   reg = structuredClone(reg);
   const token = sessie.token;
   const waarden = invoer.map((i) => ({ id: nieuwId(), veldcode: i.code, setting: i.setting, gemeten: i.gemeten }));
@@ -182,6 +183,7 @@ export interface GrondstofInvoer {
 
 export async function slaGrondstoffenOp(reg: Registratie, invoer: GrondstofInvoer[]) {
   const origineel = reg;
+  await assertLocalCopyUsable(reg.id);
   reg = structuredClone(reg);
   const token = sessie.token;
   const regels = invoer.map((g) => ({ id: nieuwId(), code: g.code, partij: g.partij, hoeveelheid: g.hoeveelheid }));
@@ -234,6 +236,7 @@ export async function beslisKeuring(reg: Registratie, besluit: "vrijgegeven" | "
 /** Instructie bevestigen (#121/U1): ook offline, in de wachtrij vóór het afronden; de server controleert de getoonde tekst. */
 export async function bevestigInstructie(reg: Registratie, code: string) {
   const origineel = reg;
+  await assertLocalCopyUsable(reg.id);
   reg = structuredClone(reg);
   const token = sessie.token;
   const instructie = reg.control_recipe?.instructies?.find((i) => i.code === code);
@@ -256,6 +259,7 @@ export async function bevestigInstructie(reg: Registratie, code: string) {
 /** D151: middel kiezen voor een lotstap; gaat via de wachtrij, de server toetst bij versturen opnieuw. */
 export async function chooseEquipment(reg: Registratie, eis: string, middel: string) {
   const origineel = reg;
+  await assertLocalCopyUsable(reg.id);
   reg = structuredClone(reg);
   const token = sessie.token;
   const keuze = reg.control_recipe?.middelkeuze?.find((k) => k.eis === eis);
@@ -277,6 +281,7 @@ export async function chooseEquipment(reg: Registratie, eis: string, middel: str
 
 export async function rondAf(reg: Registratie) {
   const origineel = reg;
+  await assertLocalCopyUsable(reg.id);
   reg = structuredClone(reg);
   const token = sessie.token;
   reg.status = "afgerond";
@@ -338,14 +343,17 @@ export async function registratie(id: string): Promise<Registratie | undefined> 
   try {
     const vers = await stuur<Registratie>("GET", `/registraties/${id}`);
     if (token !== sessie.token) throw new Error("Sessie gewijzigd");
-    if (veilig && eigen.some(a => a.status === "wacht" || a.status === "fout")) return hier;
+    // G-161-B5 R01: de markering opnieuw lezen; ze kan tijdens de servervraag gezet zijn.
+    if (veilig && !(await isLocalCopyStale(id, identiteit)) && eigen.some(a => a.status === "wacht" || a.status === "fout")) return hier;
     await bewaarEigenRegistratie({ ...vers, lokaal: false }, identiteit);
     return vers;
   } catch (e) {
     if (token !== sessie.token) throw new Error("Sessie gewijzigd");
+    const staleNow = await isLocalCopyStale(id, identiteit);
+    if (e instanceof GeenVerbinding && staleNow && hier) throw new Error(STALE_COPY_MESSAGE);
     if (e instanceof GeenVerbinding && veilig) return hier;
     // Een eigen nieuw lokaal record kan nog niet bij de server bestaan.
-    if (e instanceof ApiFout && e.status === 404 && veilig && hier.lokaal && eigen.some(a => a.status === "wacht" && (a.pad === "/registraties" || a.pad === "/lots"))) return hier;
+    if (e instanceof ApiFout && e.status === 404 && veilig && !staleNow && hier.lokaal && eigen.some(a => a.status === "wacht" && (a.pad === "/registraties" || a.pad === "/lots"))) return hier;
     throw e;
   }
 }
