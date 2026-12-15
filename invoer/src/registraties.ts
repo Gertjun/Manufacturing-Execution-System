@@ -4,10 +4,10 @@ import { ApiFout, GeenVerbinding, haal, nieuwId, stuur } from "./api";
 import { markeringVoorVeld } from "./markering";
 import { sessie } from "./sessie";
 import type { Registratie, Stap, VeldMetWaarde } from "./types";
-import { acties, blockedRegistration, heeftWachtende, isArchived, startRefusalMessage, voegToe, voegActiesToe } from "./wachtrij";
+import { acties, blockedRegistration, eigenActie, heeftWachtende, isArchived, refusedStart, registrationOf, startRefusalMessage, voegToe, voegActiesToe, type Actie } from "./wachtrij";
 
 import { heeftProductRecht } from "./rechten";
-import { assertLocalCopyUsable, bewaarEigenRegistratie, isLocalCopyStale, leesEigenRegistratie, registratieIdentiteit, STALE_COPY_MESSAGE } from "./registratieopslag";
+import { assertLocalCopyUsable, bewaarEigenRegistratie, isLocalCopyStale, leesEigenRegistratie, registratieIdentiteit, registrationSnapshot, STALE_COPY_MESSAGE } from "./registratieopslag";
 import { bewaardeStappen, geldig, metWerkpakket, leesWerkpakket, toepassingsStart, type ApplicationSelection } from "./werkpakket";
 let stappenCache: Stap[] | null = null;
 let stappenToken: string | null = null;
@@ -140,6 +140,10 @@ export interface Invoer {
   gemeten: number;
 }
 
+/** G-161-B7 T03: de actuele lokale kopie past niet meer bij het formulier. */
+export const changedCopyMessage = (part: string) =>
+  `Deze registratie is intussen gewijzigd (${part} bestaat niet meer of is aangepast). Je invoer is niet opgeslagen; open de registratie opnieuw.`;
+
 export async function slaWaardenOp(reg: Registratie, invoer: Invoer[]) {
   const origineel = reg;
   await assertLocalCopyUsable(reg.id);
@@ -149,6 +153,8 @@ export async function slaWaardenOp(reg: Registratie, invoer: Invoer[]) {
   // G-161-B6 S02/S03: alleen deze wijziging, toegepast op de actuele lokale kopie (in de opslagtransactie).
   const change = (base: Registratie): Registratie => {
     const r = structuredClone(base);
+    // G-161-B7 T03: elk ingevoerd veld moet in de actuele kopie bestaan; anders de hele invoer weigeren.
+    for (const w of waarden) if (!r.velden?.some((v) => v.code === w.veldcode)) throw new Error(changedCopyMessage(`veld ${w.veldcode}`));
     r.velden = r.velden!.map((v) => {
       const w = waarden.find((x) => x.veldcode === v.code);
       if (!w) return v;
@@ -197,6 +203,7 @@ export async function slaGrondstoffenOp(reg: Registratie, invoer: GrondstofInvoe
   const nu = new Date().toISOString();
   const change = (base: Registratie): Registratie => {
     const c = structuredClone(base);
+    for (const r of regels) if (!(c.grondstoffen ?? []).some((g) => g.code === r.code)) throw new Error(changedCopyMessage(`grondstof ${r.code}`));
     c.grondstoffen = (c.grondstoffen ?? []).map((g) => {
       const r = regels.find((x) => x.code === g.code);
       return r ? { ...g, gebruik: { id: r.id, partij: r.partij, hoeveelheid: r.hoeveelheid, gecorrigeerd: false, ingevoerd_op: nu, wacht: true } } : g;
@@ -258,7 +265,8 @@ export async function bevestigInstructie(reg: Registratie, code: string) {
   const change = (base: Registratie): Registratie => {
     const c = structuredClone(base);
     const instructie = c.control_recipe?.instructies?.find((i) => i.code === code);
-    if (!instructie) throw new Error("Onbekende instructie");
+    // De bevestigde tekst moet dezelfde zijn als die de server ontvangt (G-161-B7 T03).
+    if (!instructie || instructie.tekst !== tekst) throw new Error(changedCopyMessage(`instructie ${code}`));
     instructie.bevestigd_op = moment;
     instructie.bevestigd_door = door;
     instructie.wacht = true;
@@ -288,7 +296,7 @@ export async function chooseEquipment(reg: Registratie, eis: string, middel: str
   const change = (base: Registratie): Registratie => {
     const c = structuredClone(base);
     const keuze = c.control_recipe?.middelkeuze?.find((k) => k.eis === eis);
-    if (!keuze) throw new Error("Onbekende middelenvereiste");
+    if (!keuze || !keuze.kandidaten.some((k) => k.middel === middel)) throw new Error(changedCopyMessage(`middelenvereiste ${eis}`));
     keuze.gekozen = [...keuze.gekozen, middel];
     keuze.kandidaten = keuze.kandidaten.filter((k) => k.middel !== middel);
     keuze.wacht = true;
@@ -366,22 +374,23 @@ export async function losConflictOp(reg: Registratie, id: string, keuze: "bestaa
 export async function registratie(id: string): Promise<Registratie | undefined> {
   const identiteit = registratieIdentiteit();
   const token = sessie.token;
-  const hier = await leesEigenRegistratie(id, identiteit);
-  // Gearchiveerde regels zijn geen lopende wijziging (G-161-B3 P04).
-  const eigen = (await acties()).filter(a => a.registratieId === id && !isArchived(a));
   const leesbaar = (reg: Registratie) => heeftProductRecht(reg.product, "execution.read","inspection.read","engineering.execution.read","analysis.execution.read");
-  // Oude optimistische besluiten zijn geen serverbevestiging.
-  // G-161-B4 Q04: na een afgewezen of afgehandelde wijziging is de optimistische kopie ongeldig tot een nieuwe serverversie.
-  const veilig = hier && leesbaar(hier) && !hier.keuring?.wacht && !(hier as { staleAfterRejection?: boolean }).staleAfterRejection &&
-    !eigen.some(a => a.status === "beoordeling" || /\/keuringen\//.test(a.pad));
   if (token !== sessie.token) throw new Error("Sessie gewijzigd");
   const refusal = await blockedRegistration(id);
   if (refusal) throw new Error(startRefusalMessage(refusal));
+  // G-161-B7 T01: kopie en wachtrij als één momentopname lezen en daarop toetsen; sessie na de laatste await opnieuw.
   const currentSafeCopy = async () => {
-    const copy = await leesEigenRegistratie(id, identiteit);
-    const own = (await acties()).filter(a => a.registratieId === id && !isArchived(a));
-    if (!veilig || !copy || !leesbaar(copy) || copy.keuring?.wacht || copy.staleAfterRejection ||
-        own.some(a => a.status === "beoordeling" || /\/keuringen\//.test(a.pad)) || await blockedRegistration(id)) return undefined;
+    const snap = await registrationSnapshot(id, identiteit);
+    if (token !== sessie.token) throw new Error("Sessie gewijzigd");
+    const copy = snap.copy;
+    const queue = snap.queue as Actie[];
+    // Gearchiveerde regels zijn geen lopende wijziging (G-161-B3 P04).
+    const own = queue.filter(a => eigenActie(a) && !isArchived(a) && registrationOf(a) === id.toLowerCase());
+    if (!copy || !leesbaar(copy) || copy.keuring?.wacht || copy.staleAfterRejection || refusedStart(queue, id) ||
+        own.some(a => a.status === "beoordeling" || /\/keuringen\//.test(a.pad))) return undefined;
+    // Vlak vóór het teruggeven nog één keer: is de kopie intussen ongeldig gemaakt of de sessie gewisseld?
+    if (await isLocalCopyStale(id, identiteit)) return undefined;
+    if (token !== sessie.token) throw new Error("Sessie gewijzigd");
     return { copy: copy as Registratie, own };
   };
   try {
@@ -393,9 +402,11 @@ export async function registratie(id: string): Promise<Registratie | undefined> 
     return bewaarEigenRegistratie({ ...vers, lokaal: false }, identiteit);
   } catch (e) {
     if (token !== sessie.token) throw new Error("Sessie gewijzigd");
-    if (e instanceof GeenVerbinding && hier && await isLocalCopyStale(id, identiteit)) throw new Error(STALE_COPY_MESSAGE);
     const current = await currentSafeCopy();
     if (e instanceof GeenVerbinding && current) return current.copy;
+    // Oude optimistische besluiten zijn geen serverbevestiging; een ongeldige kopie geeft offline de melding (G-161-B4 Q04),
+    // getoetst ná de laatste momentopname (G-161-B7 T01).
+    if (e instanceof GeenVerbinding && await isLocalCopyStale(id, identiteit)) throw new Error(STALE_COPY_MESSAGE);
     // Een eigen nieuw lokaal record kan nog niet bij de server bestaan.
     if (e instanceof ApiFout && e.status === 404 && current && current.copy.lokaal &&
         current.own.some(a => a.status === "wacht" && (a.pad === "/registraties" || a.pad === "/lots"))) return current.copy;

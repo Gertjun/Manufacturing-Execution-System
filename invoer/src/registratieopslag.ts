@@ -7,30 +7,32 @@ export function registratieIdentiteit(): string {
   if (!sessie.geldig() || !i?.sub || !i.operatorId) throw new Error("Persoonlijke sessie vereist");
   return i.sub + ":" + i.operatorId;
 }
-// G-161-B6 S05: registratie-ID's in de sleutel altijd in kleine letters; een oudere schrijfwijze blijft leesbaar.
-export const registratieSleutel = (id: string, identiteit: string) => "registratie:v2:" + identiteit + ":" + id.toLowerCase();
-export const legacyRegistrationCacheKey = (id: string, identiteit: string) =>
-  id === id.toLowerCase() ? undefined : "registratie:v2:" + identiteit + ":" + id;
+// G-161-B6 S05 / B7 T02: registratie-ID's in de sleutel altijd in kleine letters; elke oudere schrijfwijze wordt
+// gevonden, gelezen, mee ongeldig gemaakt en bij de volgende opslag opgeruimd.
+export const registrationCachePrefix = (identiteit: string) => "registratie:v2:" + identiteit + ":";
+export const registratieSleutel = (id: string, identiteit: string) => registrationCachePrefix(identiteit) + id.toLowerCase();
 type CachedCopy = Registratie & { staleAfterRejection?: boolean; cacheRevision?: string };
 const newRevision = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Date.now()) + Math.random());
 // Oude gedeelde kopieën blijven ongemoeid; nieuwe kopieën krijgen een eigen sleutel.
 /**
  * Een serverversie (lokaal=false) wist de ongeldig-markering; een lokale opslag neemt een bestaande markering over
- * (G-161-B5 R01). Elke opslag krijgt een nieuwe versie (G-161-B6 S02).
+ * (G-161-B5 R01). Elke opslag krijgt een nieuwe versie en vervangt alle oudere sleutelvarianten in één transactie.
  */
 export async function bewaarEigenRegistratie(reg: Registratie, identiteit: string): Promise<Registratie> {
-  const key = registratieSleutel(reg.id, identiteit);
-  const current = await leesEigenRegistratie(reg.id, identiteit);
-  const stale = reg.lokaal && !!current?.staleAfterRejection;
-  const next: CachedCopy = { ...(reg as CachedCopy), cacheRevision: newRevision() };
-  if (stale) next.staleAfterRejection = true; else delete next.staleAfterRejection;
-  await opslag.zet("cache", next, key);
-  return next;
+  return opslag.putRegistrationCopy(registrationCachePrefix(identiteit), reg.id.toLowerCase(), (current) => {
+    const stale = reg.lokaal && !!(current as CachedCopy | undefined)?.staleAfterRejection;
+    const next: CachedCopy = { ...(reg as CachedCopy), cacheRevision: newRevision() };
+    if (stale) next.staleAfterRejection = true; else delete next.staleAfterRejection;
+    return next;
+  }) as Promise<Registratie>;
 }
 export async function leesEigenRegistratie(id: string, identiteit: string): Promise<CachedCopy | undefined> {
-  const current = await opslag.haal<CachedCopy>("cache", registratieSleutel(id, identiteit));
-  const legacy = legacyRegistrationCacheKey(id, identiteit);
-  return current ?? (legacy ? opslag.haal<CachedCopy>("cache", legacy) : undefined);
+  return (await opslag.registrationSnapshot(registrationCachePrefix(identiteit), id.toLowerCase())).copy as CachedCopy | undefined;
+}
+/** Kopie en wachtrij als één momentopname (G-161-B7 T01). */
+export async function registrationSnapshot(id: string, identiteit: string): Promise<{ copy: CachedCopy | undefined; queue: unknown[] }> {
+  const snap = await opslag.registrationSnapshot(registrationCachePrefix(identiteit), id.toLowerCase());
+  return { copy: snap.copy as CachedCopy | undefined, queue: snap.queue };
 }
 export const STALE_COPY_MESSAGE = "Eerdere invoer op deze registratie is centraal afgewezen of afgehandeld. Open de registratie opnieuw met verbinding.";
 export async function isLocalCopyStale(id: string, identiteit: string): Promise<boolean> {

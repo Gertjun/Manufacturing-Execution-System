@@ -5,7 +5,7 @@ import { ApiFout, GeenVerbinding, nieuwId, stuur } from "./api";
 import { opslag } from "./opslag";
 import { sessie } from "./sessie";
 import type { Registratie } from "./types";
-import { bewaarEigenRegistratie, legacyRegistrationCacheKey, nextCacheRevision, registratieSleutel, registratieIdentiteit, STALE_COPY_MESSAGE, type CachedCopy } from "./registratieopslag";
+import { bewaarEigenRegistratie, nextCacheRevision, registrationCachePrefix, registratieIdentiteit, STALE_COPY_MESSAGE, type CachedCopy } from "./registratieopslag";
 import { rechten, heeftProductRecht } from "./rechten";
 
 export interface Actie {
@@ -262,11 +262,9 @@ export async function reconcileInputCases(): Promise<boolean> {
       // G-161-B6 S04: archiveren en de optimistische kopie ongeldig maken in één transactie; geen koppeling = kopie ongemoeid.
       const registrationForCopy = registrationOf(action);
       const identity = sub + ":" + operatorId;
-      const cacheKeys = registrationForCopy && !createsRegistration(action)
-        ? [registratieSleutel(registrationForCopy, identity), ...(action.registratieId && legacyRegistrationCacheKey(action.registratieId, identity) ? [legacyRegistrationCacheKey(action.registratieId, identity)!] : [])]
-        : [];
-      const cacheEffect = cacheKeys.length ? {
-        keys: cacheKeys,
+      const cacheEffect = registrationForCopy && !createsRegistration(action) ? {
+        prefix: registrationCachePrefix(identity),
+        id: registrationForCopy,
         when: (decision: Actie) => isArchived(decision),
         // Alleen een kopie met optimistische invoer (lokaal) kan de afgewezen waarde bevatten (G-161-B5 R03).
         apply: (value: unknown) => {
@@ -400,6 +398,8 @@ export async function voegActiesToe(nieuweActies: NieuweActie[], context?: Conte
       const current = currentCopy as CachedCopy | undefined;
       if (current?.staleAfterRejection) throw new Error(STALE_COPY_MESSAGE);
       const next = current && context.applyTo ? context.applyTo(current) : context.registratie;
+      // G-161-B7 T03: rechten en offline-toelating opnieuw op de actuele kopie (product, stap) toetsen.
+      if (next !== context.registratie) for (const actie of nieuweActies) controleerOfflineActie(actie, { ...context, registratie: next });
       toStore = { ...(next as CachedCopy), cacheRevision: nextCacheRevision() } as Registratie;
       delete (toStore as CachedCopy).staleAfterRejection;
       return toStore;
@@ -410,8 +410,7 @@ export async function voegActiesToe(nieuweActies: NieuweActie[], context?: Conte
   await opslag.voegActiesToe(nieuweActies.map(actie => ({
     ...actie, status: "wacht", aangemaakt: new Date().toISOString(),
     userId: i.sub, operatorId: i.operatorId, operatornaam: sessie.operatornaam ?? undefined, requestKey: nieuwId(),
-  })), context ? { sleutel: registratieSleutel(context.registratie.id, identiteit),
-    legacySleutel: legacyRegistrationCacheKey(context.registratie.id, identiteit), waarde: context.registratie } : undefined, controleer);
+  })), context ? { prefix: registrationCachePrefix(identiteit), id: context.registratie.id.toLowerCase(), waarde: context.registratie } : undefined, controleer);
   if (context && toStore) context.stored = toStore;
   await tel();
   announceQueueChange(true);
