@@ -25,7 +25,7 @@ const zonderVerbinding: HulpDeel = {
   ],
 };
 
-const RECIPE_EQUIPMENT_HINT = "Bij \"Recept: …\" vul je ook de gebruikte hoeveelheid in. Bij Middelen: kies het middel en druk op Kiezen.";
+const RECIPE_EQUIPMENT_HINT = "Bij \"Recept: …\" vul je ook de gebruikte hoeveelheid in. Bij Middelen: kies het middel en druk op Kiezen (alleen met verbinding).";
 
 const stapDoen: HulpDeel = {
   kop: "Een stap doen",

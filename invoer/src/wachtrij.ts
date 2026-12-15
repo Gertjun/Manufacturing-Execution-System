@@ -323,7 +323,7 @@ export async function afgeschermdeActies(): Promise<number> {
 }
 
 // Alleen de expliciet behouden, reguliere offline acties. Geen besluiten,
-// correcties, feedback of wachtwoorden via de wachtrij.
+// correcties, middelkeuzes (#163, D165), feedback of wachtwoorden via de wachtrij.
 function toegestaanOffline(pad: string): boolean {
   return ["/registraties","/batches","/lots","/stilstand","/overdracht"].includes(pad)
     || /^\/registraties\/[0-9a-f-]{36}\/(waarden|grondstoffen|instructies|afronden)$/i.test(pad)
@@ -369,7 +369,7 @@ export function controleerOfflineActie(actie: NieuweActie, context?: Context): v
     product = reg.product;
     if (actie.pad === "/lots") vereisten.push("execution.lot.create");
     else if (actie.pad === "/registraties" && context?.startRecht) vereisten.push(context.startRecht);
-    else if (actie.pad.endsWith("/grondstoffen") || actie.pad.endsWith("/instructies") || actie.pad.endsWith("/middelen")) vereisten.push("execution.record");
+    else if (actie.pad.endsWith("/grondstoffen") || actie.pad.endsWith("/instructies")) vereisten.push("execution.record");
     else if (actie.pad.endsWith("/afronden")) vereisten.push("execution.complete");
     else if (actie.pad.endsWith("/waarden")) {
       const waarden = (actie.body as { waarden?: { veldcode: string }[] } | undefined)?.waarden;
@@ -451,6 +451,12 @@ export async function heeftWachtende(registratieId: string, behalve?: number): P
   // Gearchiveerde regels zijn geen lopende wijziging (G-161-B3 P04); de start-/lotblokkade loopt via refusedStart.
   const wanted = registratieId.toLowerCase();
   return alle.some((a) => registrationOf(a) === wanted && a.volgnr !== behalve && !isArchived(a));
+}
+
+/** Staat er voor deze registratie nog invoer te wachten op verzending (van wie ook)? */
+export async function hasUnsentInput(registrationId: string): Promise<boolean> {
+  const wanted = registrationId.toLowerCase();
+  return (await opslag.alle<Actie>("wachtrij")).some((a) => a.status === "wacht" && registrationOf(a) === wanted);
 }
 
 /** Bewaar wat de server teruggaf, tenzij er nog lokale wijzigingen onderweg zijn. */

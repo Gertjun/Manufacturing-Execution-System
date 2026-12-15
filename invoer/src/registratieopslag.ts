@@ -26,6 +26,19 @@ export async function bewaarEigenRegistratie(reg: Registratie, identiteit: strin
     return next;
   }) as Promise<Registratie>;
 }
+/**
+ * #163 (D165): een door de server bevestigde middelkeuze bewaren. Van een bestaande, geldige kopie veranderen alleen de
+ * middelen; nog niet verstuurde of intussen nieuwere invoer blijft dus staan. Anders geldt de hele serverversie.
+ */
+export async function storeEquipmentChoice(answer: Registratie, identiteit: string): Promise<Registratie> {
+  return opslag.putRegistrationCopy(registrationCachePrefix(identiteit), answer.id.toLowerCase(), (current) => {
+    const copy = current as CachedCopy | undefined;
+    const next: CachedCopy = copy?.control_recipe && answer.control_recipe && !copy.staleAfterRejection
+      ? { ...copy, control_recipe: { ...copy.control_recipe, middelkeuze: answer.control_recipe.middelkeuze, middelen: answer.control_recipe.middelen } }
+      : { ...answer, lokaal: false };
+    return { ...next, cacheRevision: newRevision() };
+  }) as Promise<Registratie>;
+}
 export async function leesEigenRegistratie(id: string, identiteit: string): Promise<CachedCopy | undefined> {
   return (await opslag.registrationSnapshot(registrationCachePrefix(identiteit), id.toLowerCase())).copy as CachedCopy | undefined;
 }

@@ -4,10 +4,10 @@ import { ApiFout, GeenVerbinding, haal, nieuwId, stuur } from "./api";
 import { markeringVoorVeld } from "./markering";
 import { sessie } from "./sessie";
 import type { Registratie, Stap, VeldMetWaarde } from "./types";
-import { acties, blockedRegistration, eigenActie, heeftWachtende, isArchived, refusedStart, registrationOf, startRefusalMessage, voegToe, voegActiesToe, type Actie } from "./wachtrij";
+import { acties, blockedRegistration, eigenActie, hasUnsentInput, heeftWachtende, isArchived, refusedStart, registrationOf, startRefusalMessage, verwerk, voegToe, voegActiesToe, type Actie } from "./wachtrij";
 
 import { heeftProductRecht } from "./rechten";
-import { assertLocalCopyUsable, bewaarEigenRegistratie, isLocalCopyStale, leesEigenRegistratie, registratieIdentiteit, registrationSnapshot, STALE_COPY_MESSAGE } from "./registratieopslag";
+import { assertLocalCopyUsable, bewaarEigenRegistratie, isLocalCopyStale, leesEigenRegistratie, registratieIdentiteit, registrationSnapshot, STALE_COPY_MESSAGE, storeEquipmentChoice } from "./registratieopslag";
 import { bewaardeStappen, geldig, metWerkpakket, leesWerkpakket, toepassingsStart, type ApplicationSelection } from "./werkpakket";
 let stappenCache: Stap[] | null = null;
 let stappenToken: string | null = null;
@@ -303,25 +303,68 @@ export async function bevestigInstructie(reg: Registratie, code: string) {
   return reg;
 }
 
-/** D151: middel kiezen voor een lotstap; gaat via de wachtrij, de server toetst bij versturen opnieuw. */
-export async function chooseEquipment(reg: Registratie, eis: string, middel: string) {
-  const origineel = reg;
-  await assertLocalCopyUsable(reg.id);
+/** Getoond bij de keuze en bij een poging zonder verbinding (#163, D165). */
+export const EQUIPMENT_ONLINE_ONLY = "Een middel kiezen kan alleen met verbinding.";
+const EQUIPMENT_REQUEST_TIMEOUT_MS = 20_000;
+interface EquipmentRequest { token: string; registrationId: string; body: { id: string; eis: string; middel: string } }
+// Alleen in geheugen en alleen voor dezelfde sessie: een verzoek waarvan de uitkomst nog onzeker is.
+let uncertainChoice: EquipmentRequest | null = null;
+let choiceInProgress = false;
+const isChosen = (reg: Registratie, eis: string, middel: string) =>
+  !!reg.control_recipe?.middelkeuze?.some((k) => k.eis === eis && k.gekozen.includes(middel));
+
+/**
+ * D151/D165 (#163): middel kiezen voor een lotstap. Uitsluitend rechtstreeks en met verbinding, nooit via de wachtrij:
+ * de server toetst recht, recept, gebied, capaciteit, blokkade en bezetting, en pas zijn bevestiging telt.
+ * Blijft het antwoord uit, dan hergebruikt dezelfde keuze hetzelfde verzoek-id.
+ */
+export async function chooseEquipment(reg: Registratie, eis: string, middel: string): Promise<Registratie> {
   const token = sessie.token;
-  const change = (base: Registratie): Registratie => applyEquipmentChoice(base, eis, middel);
-  reg = change(reg);
-  const context = { registratie: reg, applyTo: change };
-  await voegToe({
-    omschrijving: `${reg.stapcode} ${reg.batchnummer ?? reg.lotnummer}: middel ${middel} gekozen`,
-    methode: "POST",
-    pad: `/registraties/${reg.id}/middelen`,
-    body: { id: nieuwId(), eis, middel },
-    registratieId: reg.id,
-  }, context, token);
-  // Het formulier krijgt de werkelijk opgeslagen kopie (actuele stand plus deze wijziging).
-  reg = (context as { stored?: Registratie }).stored ?? reg;
-  Object.assign(origineel, reg);
-  return reg;
+  const identity = registratieIdentiteit();
+  const assertSession = () => { if (!token || token !== sessie.token) throw new Error("Sessie gewijzigd"); };
+  if (!heeftProductRecht(reg.product, "execution.record")) throw new Error("Geen MES-bevoegdheid voor deze handeling");
+  if (!navigator.onLine) throw new Error(EQUIPMENT_ONLINE_ONLY);
+  if (choiceInProgress) throw new Error("Er loopt al een middelkeuze; wacht op het antwoord");
+  choiceInProgress = true;
+  try {
+    // De server moet de stap en eerdere invoer al kennen.
+    await verwerk();
+    assertSession();
+    const blocked = await blockedRegistration(reg.id);
+    if (blocked) throw new Error(startRefusalMessage(blocked));
+    await assertLocalCopyUsable(reg.id);
+    if (await hasUnsentInput(reg.id)) throw new Error(`${EQUIPMENT_ONLINE_ONLY} Eerdere invoer voor deze stap is nog niet verstuurd.`);
+    // Het middel moet in de actuele stand nog kandidaat zijn; de bevestiging zelf komt van de server.
+    const local = (await leesEigenRegistratie(reg.id, identity)) ?? reg;
+    applyEquipmentChoice(local, eis, middel);
+    assertSession();
+    const call = (method: "GET" | "POST", path: string, body?: unknown) =>
+      stuur<Registratie>(method, path, body, { authorization: `Bearer ${token}` }, AbortSignal.timeout(EQUIPMENT_REQUEST_TIMEOUT_MS));
+    if (uncertainChoice && (uncertainChoice.token !== token || uncertainChoice.registrationId !== reg.id ||
+        isChosen(local, uncertainChoice.body.eis, uncertainChoice.body.middel))) uncertainChoice = null;
+    if (uncertainChoice && (uncertainChoice.body.eis !== eis || uncertainChoice.body.middel !== middel)) {
+      // Eerst weten of de vorige, onzekere keuze is vastgelegd; anders zouden er ongemerkt twee middelen gekozen zijn.
+      const previous = uncertainChoice.body;
+      const actual = await call("GET", `/registraties/${reg.id}`);
+      assertSession();
+      uncertainChoice = null;
+      if (isChosen(actual, previous.eis, previous.middel)) return await storeEquipmentChoice(actual, identity);
+    }
+    const request = uncertainChoice ?? { token: token!, registrationId: reg.id, body: { id: nieuwId(), eis, middel } };
+    uncertainChoice = request;
+    let answer: Registratie;
+    try {
+      answer = await call("POST", `/registraties/${reg.id}/middelen`, request.body);
+    } catch (e) {
+      if (e instanceof ApiFout && e.status >= 400 && e.status < 500) { uncertainChoice = null; throw e; }
+      throw new Error(`Geen bevestiging van de server: niet zeker of ${middel} is gekozen. Kies ${middel} opnieuw zodra er verbinding is.`);
+    }
+    assertSession();
+    if (answer?.id !== reg.id || !isChosen(answer, eis, middel))
+      throw new Error("Onverwacht antwoord van de server; open de registratie opnieuw om de keuze te controleren");
+    uncertainChoice = null;
+    return await storeEquipmentChoice(answer, identity);
+  } finally { choiceInProgress = false; }
 }
 
 export async function rondAf(reg: Registratie) {

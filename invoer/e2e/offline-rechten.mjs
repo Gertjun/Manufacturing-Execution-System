@@ -1007,6 +1007,137 @@ try {
         check("#164 401 op het actuele token: inlogvlag aan, één poging, regel blijft wachten", latestStatus.inloggenNodig === true &&
           currentCalls === 1 && (await readRow(rowCurrent))?.status === "wacht");
         await clearQueue(); wq.inloggenGelukt(); await wq.queueIdle();
+        // #163 (D165): middel kiezen gaat alleen rechtstreeks en met verbinding. Verwachtingen vooraf: nooit een
+        // wachtrijregel, de kopie verandert pas na bevestiging, en een onzekere poging hergebruikt haar verzoek-id.
+        {
+          sessie.token = aToken;
+          projectie = { ...projectie, products: [{ product: "P1", permission: "execution.record" }, { product: "P1", permission: "execution.read" }, { product: "P1", permission: "execution.complete" }] };
+          await vernieuwRechten();
+          const { chooseEquipment, registratie: openRegistration } = await import("/invoer/src/registraties.ts");
+          const { registratieScherm } = await import("/invoer/src/schermen/registratie.ts");
+          const regId = "a1630000-0000-4000-8000-000000000001", path = `/registraties/${regId}/middelen`;
+          const key = registratieSleutel(regId, "a:persoon-a");
+          const field = { code: "P", naam: "Fictief veld", soort: "meting", eenheid: "kg", grens_min: null, grens_max: null, tolerantie: null,
+            tolerantie_soort: "absoluut", verplicht: true, decimalen: 1, gemeten_door: "productie", waarde: null };
+          const build = (chosen = [], extra = {}) => ({ id: regId, product: "P1", stapcode: "PS18", stapnaam: "PS18 Verpakken", niveau: "lot", batchnummer: null,
+            lotnummer: null, status: "open", gestart_op: at, operator: "Fictief", pc: "PC-F", velden: [structuredClone(field)], grondstoffen: [], keuring: null, conflicten: [],
+            control_recipe: { code: "LCR-F", revisie: 1, baseline: "start", actuele_revisie: 1, receptfase: null, instructies: [], vastgehouden: false,
+              middelen: [], middelkeuze: [{ eis: "LIJN", omschrijving: "Fictieve lijn", aantal: 2, gekozen: chosen,
+                kandidaten: ["M1", "M2"].filter(m => !chosen.includes(m)).map(m => ({ middel: m, naam: "Fictief " + m, reden: null })) }] }, ...extra });
+          const json = (value, status = 200) => new Response(JSON.stringify(value), { status });
+          let online = true, serverChosen = [], requests = [];
+          Object.defineProperty(navigator, "onLine", { configurable: true, get: () => online });
+          getResponder = url => url === `/registraties/${regId}` ? (online ? json(build(serverChosen)) : Promise.reject(new TypeError("Fictief offline"))) : undefined;
+          const reset = async (chosen = []) => {
+            await clearQueue(); sessie.token = aToken; wq.inloggenGelukt(); await wq.queueIdle();
+            online = true; serverChosen = chosen; requests = []; onPost = null;
+            await opslag.zet("cache", { ...build(chosen), lokaal: false, cacheRevision: "start" }, key);
+            return build(chosen);
+          };
+          const server = async (url, options) => {
+            const body = JSON.parse(options.body);
+            requests.push({ url, body, headers: options.headers });
+            if (!serverChosen.includes(body.middel)) serverChosen = [...serverChosen, body.middel];
+            return json(build(serverChosen));
+          };
+          const copy = () => opslag.haal("cache", key);
+          const chosenIn = r => r?.control_recipe.middelkeuze[0].gekozen.join(",");
+          const queueLength = async () => (await opslag.alle("wachtrij")).length;
+          try {
+            let form = await reset(); onPost = server;
+            const done = await chooseEquipment(form, "LIJN", "M1");
+            check("#163 met verbinding: één rechtstreeks verzoek met eigen token, bevestigd en zonder wachtrijregel", requests.length === 1 && requests[0].url === path &&
+              bearer(requests[0]) === aToken && !("x-batchgui-moment" in requests[0].headers) && chosenIn(done) === "M1" && !done.lokaal &&
+              !done.control_recipe.middelkeuze[0].wacht && await queueLength() === 0);
+            check("#163 heropenen met verbinding: keuze staat er", chosenIn(await openRegistration(regId)) === "M1");
+            online = false;
+            check("#163 heropenen zonder verbinding: bevestigde keuze staat er", chosenIn(await openRegistration(regId)) === "M1");
+
+            form = await reset(); onPost = server; online = false;
+            await weigert("#163 zonder verbinding: geweigerd met reden", () => chooseEquipment(form, "LIJN", "M1"), /kan alleen met verbinding/);
+            check("#163 zonder verbinding: geen verzoek, geen wachtrijregel, kopie ongewijzigd", requests.length === 0 && await queueLength() === 0 && chosenIn(await copy()) === "");
+            check("#163 heropenen zonder verbinding: geen keuze getoond", chosenIn(await openRegistration(regId)) === "");
+            await weigert("#163 middelkeuze nooit in de wachtrij", () => voegToe({ omschrijving: "Fictief", methode: "POST", pad: path, body: { id: idA, eis: "LIJN", middel: "M1" },
+              registratieId: regId }, { registratie: form }), /niet in de offline/);
+
+            form = await reset();
+            onPost = async (url, options) => { await server(url, options); throw new TypeError("Antwoord verloren"); };
+            await weigert("#163 antwoord verloren: uitkomst onzeker gemeld", () => chooseEquipment(form, "LIJN", "M1"), /niet zeker of M1 is gekozen/);
+            check("#163 antwoord verloren: niet als gekozen getoond en niets in de wachtrij", chosenIn(await copy()) === "" && await queueLength() === 0);
+            onPost = server;
+            await chooseEquipment(form, "LIJN", "M1");
+            check("#163 herhaling van dezelfde keuze: zelfde verzoek-id en inhoud", requests.length === 2 && JSON.stringify(requests[0].body) === JSON.stringify(requests[1].body) && chosenIn(await copy()) === "M1");
+
+            form = await reset();
+            onPost = async (url, options) => { await server(url, options); return json({ fout: "Fictieve serverfout" }, 500); };
+            await chooseEquipment(form, "LIJN", "M1").catch(() => {});
+            onPost = server;
+            const recovered = await chooseEquipment(form, "LIJN", "M2");
+            check("#163 ander middel na een onzekere, toch vastgelegde keuze: geen tweede keuze, de vorige wordt getoond", requests.length === 1 && chosenIn(recovered) === "M1");
+
+            form = await reset();
+            onPost = async (url, options) => { requests.push({ body: JSON.parse(options.body) }); return json({ fout: "Middel M1 is bezet" }, 409); };
+            await weigert("#163 serverweigering: reden getoond", () => chooseEquipment(form, "LIJN", "M1"), /M1 is bezet/);
+            check("#163 serverweigering: kopie ongewijzigd, geen wachtrijregel", chosenIn(await copy()) === "" && await queueLength() === 0);
+            onPost = server;
+            await chooseEquipment(form, "LIJN", "M1");
+            check("#163 nieuwe poging na een weigering krijgt een nieuw verzoek-id", requests.length === 2 && requests[0].body.id !== requests[1].body.id);
+
+            form = await reset(); onPost = server;
+            await weigert("#163 zonder productrecht: geweigerd", () => chooseEquipment({ ...form, product: "P2" }, "LIJN", "M1"), /Geen MES-bevoegdheid/);
+            await weigert("#163 middel geen kandidaat in de actuele stand: geweigerd", () => chooseEquipment(form, "LIJN", "M9"), /intussen gewijzigd/);
+            check("#163 geen recht of geen kandidaat: geen verzoek", requests.length === 0);
+
+            onPost = async () => { throw new TypeError("Fictief offline"); };
+            await slaWaardenOp(form, [{ code: "P", setting: null, gemeten: 5 }]);
+            await wq.queueIdle();
+            await weigert("#163 onverzonden invoer voor deze stap: eerst versturen", () => chooseEquipment(form, "LIJN", "M1"), /nog niet verstuurd/);
+            check("#163 onverzonden meting blijft staan", await queueLength() === 1 && (await copy()).velden[0].waarde?.gemeten === 5);
+
+            form = await reset();
+            onPost = async (url, options) => {
+              if (url !== path) throw new TypeError("Fictief offline");
+              await slaWaardenOp(structuredClone(form), [{ code: "P", setting: null, gemeten: 7 }]);
+              return server(url, options);
+            };
+            await chooseEquipment(form, "LIJN", "M1");
+            const merged = await copy();
+            check("#163 meting tijdens het wachten blijft staan naast de bevestigde keuze", merged.velden[0].waarde?.gemeten === 7 && merged.lokaal === true && chosenIn(merged) === "M1");
+            await wq.queueIdle();
+
+            form = await reset();
+            onPost = async (url, options) => { sessie.token = bToken; return server(url, options); };
+            await weigert("#163 sessiewissel tijdens het wachten: geen bevestiging voor de nieuwe gebruiker", () => chooseEquipment(form, "LIJN", "M1"), /Sessie gewijzigd/);
+            check("#163 sessiewissel: kopie van A ongewijzigd, geen kopie voor B", chosenIn(await copy()) === "" && !(await opslag.haal("cache", registratieSleutel(regId, "b:persoon-b"))));
+
+            // Het echte scherm: zonder verbinding uit met reden, met verbinding weer aan, getypte waarde blijft staan.
+            await reset(); await vernieuwRechten(); onPost = async (url, options) => url === path ? server(url, options) : json({});
+            await addRow({ pad: "/overdracht", body: { id: idB }, status: "wacht" });
+            await verwerk(); await wq.queueIdle(); // een geslaagde verzending: de pc weet dat er verbinding is
+            await registratieScherm(regId);
+            const main = document.getElementById("scherm");
+            const chooseButton = () => [...main.querySelectorAll("button")].find(b => b.textContent === "Kiezen");
+            const notice = () => [...main.querySelectorAll(".waarschuwing")].find(x => x.textContent.includes("kan alleen met verbinding"));
+            const usable = !chooseButton().disabled && notice().hidden;
+            await addRow({ pad: "/overdracht", body: { id: idB }, status: "wacht" });
+            onPost = async () => { throw new TypeError("Fictief offline"); };
+            await verwerk(); await wq.queueIdle();
+            check("#163 scherm zonder verbinding: knop uit en reden zichtbaar", usable && chooseButton().disabled && !notice().hidden);
+            onPost = async (url, options) => url === path ? server(url, options) : json({});
+            await verwerk(); await wq.queueIdle();
+            check("#163 scherm met verbinding: knop weer aan", !chooseButton().disabled && notice().hidden);
+            main.querySelector("#m-LIJN").value = "M2";
+            main.querySelector("#g-P").value = "12,5";
+            chooseButton().click();
+            for (let i = 0; i < 100 && !main.querySelector(".veld-waarde")?.textContent.includes("M2"); i++) await new Promise(r => setTimeout(r, 20));
+            check("#163 scherm na Kiezen: middel gekozen en getypte meting bewaard", main.querySelector(".veld-waarde")?.textContent === "M2" && main.querySelector("#g-P").value === "12,5");
+          } finally {
+            delete navigator.onLine; getResponder = null; onPost = null;
+            await clearQueue(); await opslag.weg("cache", key);
+            document.getElementById("scherm").replaceChildren();
+            sessie.token = aToken;
+          }
+        }
         // P07 verscherpt: meerdere velden in omgekeerde volgorde.
         const kOrd = "f7f7f7f7-2222-4222-8222-000000000001";
         const rOrd = await addRow({ pad: "/overdracht", body: { a: 1, b: { c: 2, d: [1, 2] } }, status: "fout", serverRejected: true, requestKey: kOrd });
@@ -1092,7 +1223,7 @@ try {
   }
   for (const naam of results) console.log("OK " + naam);
   // Exacte telling: een stil overgeslagen controle valt zo op (G-161-B4).
-  assert.equal(results.length, 162, `aantal controles ${results.length}`);
+  assert.equal(results.length, 187, `aantal controles ${results.length}`);
   console.log(results.length + " D101-controles geslaagd");
 } finally {
   await browser?.close();

@@ -223,6 +223,73 @@ try {
   const lineRow = await page.locator(".veld").filter({ hasText: "LIJN Verpakkingslijn" }).innerText();
   check("Het invoerscherm toont de gekozen lijn", lineRow.includes(packed.code), lineRow);
   await shot("03-verpakken");
+
+  console.log("\nInvoerscherm: middel kiezen met en zonder verbinding (#163, D165)");
+  // Verwachtingen vooraf: zonder verbinding is Kiezen uit en ontstaat niets; met verbinding legt de server precies één
+  // keuze vast, ook bij herhaling van hetzelfde verzoek; zonder productrecht of met een vreemde eis weigert de server.
+  const [open] = await q(`SELECT n.id AS lot, n.lotnummer,
+      (SELECT o.id FROM fabriek.operator o JOIN fabriek.gebruiker g ON g.id = o.gebruiker_id WHERE g.gebruikersnaam = 'mes.operator' LIMIT 1) AS op,
+      (SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam = 'mes.quality.approver') AS quality,
+      (SELECT id FROM fabriek.pc ORDER BY naam LIMIT 1) AS pc
+    FROM fabriek.lot n JOIN fabriek.lot_contract_snapshot x ON x.lot_id = n.id WHERE n.status = 'gereed' ORDER BY n.lotnummer LIMIT 1`);
+  await q("INSERT INTO fabriek.herbewerking(lot_id,processtap_id,reden,aangemaakt_door) SELECT $1,id,'fictief',$2 FROM fabriek.processtap WHERE code='PS18'", [open.lot, open.quality]);
+  await db.query("BEGIN");
+  await db.query("SET LOCAL search_path = fabriek, public");
+  const packing = (await db.query("SELECT start_stap('PS18',NULL,$1,$2,$3) AS id", [open.lot, open.pc, open.op])).rows[0].id;
+  await db.query("COMMIT");
+  const uses = async () => q(`SELECT u.id, e.code, g.gebruikersnaam AS who FROM fabriek.lot_contract_equipment_use u JOIN fabriek.equipment e ON e.id = u.equipment_id
+      JOIN fabriek.gebruiker g ON g.id = u.selected_by WHERE u.registration_id = $1`, [packing]);
+  const queued = () => page.evaluate(() => new Promise((ok, fail) => {
+    const request = indexedDB.open("batch-invoer");
+    request.onerror = () => fail(request.error);
+    request.onsuccess = () => { const all = request.result.transaction("wachtrij").objectStore("wachtrij").getAll(); all.onsuccess = () => { ok(all.result.length); request.result.close(); }; };
+  }));
+  const row = page.locator(".veld").filter({ hasText: "LIJN Verpakkingslijn" });
+  const chooseButton = row.getByRole("button", { name: "Kiezen", exact: true });
+  const notice = page.getByText("Een middel kiezen kan alleen met verbinding.");
+  const reopen = async () => {
+    await page.evaluate(() => { location.hash = "#/wachtrij"; });
+    await page.getByRole("heading", { level: 1 }).waitFor();
+    await page.evaluate((id) => { location.hash = `#/reg/${id}`; }, packing);
+    await page.getByRole("heading", { name: "Middelen", exact: true }).waitFor();
+  };
+  await page.goto(`${BASIS}/invoer/#/reg/${packing}`);
+  await chooseButton.waitFor();
+  const freeLine = await row.locator("select").evaluate((s) => [...s.options].find((o) => o.value && !o.disabled)?.value);
+  check("Er is een vrije verpakkingslijn te kiezen", !!freeLine);
+  await context.setOffline(true);
+  await notice.waitFor();
+  check("Zonder verbinding: knop Kiezen uit, reden zichtbaar", await chooseButton.isDisabled());
+  await shot("04-middel-zonder-verbinding");
+  await reopen();
+  check("Heropenen zonder verbinding: nog geen keuze, knop uit", await chooseButton.isDisabled() && (await uses()).length === 0 && (await queued()) === 0);
+  await context.setOffline(false);
+  await page.waitForFunction(() => ![...document.querySelectorAll("button")].find((b) => b.textContent === "Kiezen")?.disabled, null, { timeout: 20000 });
+  await row.locator("select").selectOption(freeLine);
+  const sentRequest = page.waitForRequest((r) => r.url().endsWith(`/registraties/${packing}/middelen`) && r.method() === "POST");
+  await chooseButton.click();
+  const request = await sentRequest;
+  await row.locator(".veld-waarde").waitFor();
+  const stored = await uses();
+  check("Met verbinding: de server legt precies één keuze vast op naam van de gebruiker", stored.length === 1 && stored[0].code === freeLine && stored[0].who === "mes.supervisor", JSON.stringify(stored));
+  check("Het scherm toont de bevestigde keuze, niets in de wachtrij", (await row.locator(".veld-waarde").innerText()).trim() === freeLine && (await queued()) === 0);
+  await shot("05-middel-gekozen");
+  const post = async (body, authorization = request.headers().authorization) => (await fetch(`${BASIS}/registraties/${packing}/middelen`, {
+    method: "POST", headers: { "content-type": "application/json", authorization }, body: JSON.stringify(body) })).status;
+  check("Hetzelfde verzoek nogmaals: geaccepteerd zonder tweede keuze", (await post(request.postDataJSON())) === 200 && (await uses()).length === 1);
+  check("Hetzelfde verzoek-id met een ander middel: geweigerd", (await post({ ...request.postDataJSON(), middel: "M-01" })) >= 400 && (await uses()).length === 1);
+  check("Een eis die niet bij deze stap hoort: geweigerd", (await post({ id: crypto.randomUUID(), eis: "ONBEKEND", middel: freeLine })) >= 400);
+  const [station] = await q("SELECT naam FROM fabriek.pc WHERE id = $1", [open.pc]);
+  const signIn = await (await fetch(`${BASIS}/auth/login`, { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ gebruikersnaam: "mes.quality.approver", wachtwoord: "demo", pc: station.naam }) })).json();
+  const denied = await post({ id: crypto.randomUUID(), eis: "LIJN", middel: freeLine }, `Bearer ${signIn.token}`);
+  check("Zonder uitvoeringsrecht: geweigerd", !!signIn.token && denied === 403 && (await uses()).length === 1, String(denied));
+  await reopen();
+  check("Heropenen met verbinding: keuze staat er", (await row.innerText()).includes(freeLine));
+  await context.setOffline(true);
+  await reopen();
+  check("Heropenen zonder verbinding: bevestigde keuze staat er", (await row.innerText()).includes(freeLine));
+  await context.setOffline(false);
 } catch (e) {
   console.log("  AFGEBROKEN", e.message);
   await shot("fout").catch(() => {});

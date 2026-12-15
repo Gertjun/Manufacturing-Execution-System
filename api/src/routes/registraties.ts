@@ -419,7 +419,7 @@ const routes: FastifyPluginAsyncTypebox<{ startRequestTestRoutes?: boolean }> = 
     },
   );
 
-  // D151: middel kiezen voor een lotstap. Mag in de offline wachtrij; de server toetst opnieuw (soort, gebied,
+  // D151: middel kiezen voor een lotstap. Het invoerscherm doet dit alleen met verbinding (D165); de server toetst (soort, gebied,
   // capaciteit, geblokkeerd, bezet). Hetzelfde id geeft de vastgelegde keuze terug.
   app.post(
     "/:id/middelen",

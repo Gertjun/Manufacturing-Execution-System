@@ -3,7 +3,7 @@
 import { GeenVerbinding, stuur } from "../api";
 import { leesGetal, markeringTekst, markeringVoorVeld, toonGetal } from "../markering";
 import { drukEtikettenAf, FORMATEN, type EtiketInfo, type Formaat } from "../../../gedeeld/etiket";
-import { beslisKeuring, bevestigInstructie, chooseEquipment, corrigeer, corrigeerGrondstof, losConflictOp, registratie, rondAf, slaGrondstoffenOp, slaWaardenOp, stappen, type GrondstofInvoer, type Invoer } from "../registraties";
+import { beslisKeuring, bevestigInstructie, chooseEquipment, corrigeer, EQUIPMENT_ONLINE_ONLY, corrigeerGrondstof, losConflictOp, registratie, rondAf, slaGrondstoffenOp, slaWaardenOp, stappen, type GrondstofInvoer, type Invoer } from "../registraties";
 import { sessie } from "../sessie";
 import { heeftProductRecht, rechtenOnline } from "../rechten";
 import { blockedRegistration, heeftWachtende, opStatus, startRefusalMessage } from "../wachtrij";
@@ -144,6 +144,16 @@ function conflictBlok(reg: Registratie, c: Conflict, teken: (r: Registratie) => 
       : h("p", { class: "sub" }, c.wie_kiest === "kwaliteit" ? "Kwaliteit kiest welke blijft." : "Een ploegleider kiest welke blijft."));
 }
 
+/** Opnieuw tekenen na een antwoord van de server, met behoud van wat intussen is getypt (#163). */
+function redrawKeepingInput(reg: Registratie) {
+  const typed = [...document.querySelectorAll<HTMLInputElement>("#scherm input[id]")].filter((i) => i.value !== "").map((i) => [i.id, i.value] as const);
+  teken(reg);
+  for (const [id, value] of typed) {
+    const input = document.getElementById(id) as HTMLInputElement | null;
+    if (input?.value === "") { input.value = value; input.dispatchEvent(new Event("input")); }
+  }
+}
+
 function teken(reg: Registratie) {
   const opVloer = heeftProductRecht(reg.product, "execution.record");
   const isKwaliteit = heeftProductRecht(reg.product, "inspection.record");
@@ -187,24 +197,38 @@ function teken(reg: Registratie) {
   const nogKiezen = middelkeuze.filter((k) => k.gekozen.length < k.aantal).length;
   const REASON_TEXT: Record<string, string> = { class: "andere soort", area: "ander gebied", capacity: "te weinig capaciteit",
     capacity_unknown: "capaciteit onbekend", blocked: "geblokkeerd", in_use: "bezet" };
+  // #163 (D165): kiezen kan alleen met verbinding; zonder verbinding staat de reden erbij en is de knop uit.
+  const equipmentButtons: HTMLButtonElement[] = [];
+  const equipmentNotice = h("p", { class: "waarschuwing", role: "status", hidden: true }, `${EQUIPMENT_ONLINE_ONLY} Andere invoer kun je wel opslaan.`);
   const equipmentRow = (k: EquipmentChoice) => {
     const vrij = k.kandidaten.filter((c) => !c.reden);
     const keuze = h("select", { id: `m-${k.eis}` },
       h("option", { value: "" }, vrij.length ? "Maak een keuze" : "Geen middel beschikbaar"),
       k.kandidaten.map((c) => h("option", { value: c.middel, disabled: !!c.reden }, `${c.middel} ${c.naam}${c.reden ? ` (${REASON_TEXT[c.reden] ?? "niet beschikbaar"})` : ""}`))) as HTMLSelectElement;
     const kan = k.gekozen.length < k.aantal && opVloer && reg.status === "open";
+    const choose = kan ? h("button", { class: "knop knop-klein", onclick: bezigBij(async () => {
+      const chosen = keuze.value;
+      if (!chosen) return melding("Kies eerst een middel", "fout");
+      const current = vastHouden();
+      try {
+        const updated = await chooseEquipment(reg, k.eis, chosen);
+        if (!current()) return;
+        reg = updated;
+        redrawKeepingInput(reg);
+        if (reg.control_recipe?.middelkeuze?.some((x) => x.eis === k.eis && x.gekozen.includes(chosen))) melding(`Middel ${chosen} gekozen`, "ok");
+        else melding("Je vorige keuze bleek al vastgelegd. Controleer de gekozen middelen.", "info");
+      } catch (e) {
+        if (current()) melding((e as Error).message, "fout");
+      }
+    }) }, "Kiezen") as HTMLButtonElement : null;
+    if (choose) equipmentButtons.push(choose);
     return h("div", { class: "veld" },
       h("div", {}, h("div", { class: "veld-code" }, `${k.eis} ${k.omschrijving}`),
         h("div", { class: "veld-grens" }, k.aantal === 1 ? "Kies één middel" : `Kies ${k.aantal} middelen`)),
       k.gekozen.length ? h("div", { class: "veld-waarde" }, k.gekozen.join(", "), k.wacht ? h("span", { class: "eenheid" }, " (nog niet verstuurd)") : null)
         : kan ? h("div", { class: "veld-invoer" }, h("label", { for: `m-${k.eis}` }, "Middel", keuze)) : h("div", { class: "sub" }, "Nog niet gekozen"),
       h("div", { class: "veld-rechts" }, kan && k.gekozen.length ? h("label", { for: `m-${k.eis}` }, "Nog een middel", keuze) : null,
-        kan ? h("button", { class: "knop knop-klein", onclick: bezigBij(async () => {
-          if (!keuze.value) return melding("Kies eerst een middel", "fout");
-          reg = await chooseEquipment(reg, k.eis, keuze.value);
-          teken(reg);
-          melding(`Middel ${keuze.value} gekozen`, "ok");
-        }) }, "Kiezen") : null));
+        choose));
   };
 
   const opslaan = h("button", { class: "knop knop-hoofd", disabled: true }, "Opslaan") as HTMLButtonElement;
@@ -594,6 +618,7 @@ function teken(reg: Registratie) {
     ),
     !reg.batchnummer && reg.lotnummer ? lotComposition(reg.lotnummer) : null,
     middelkeuze.length ? h("h2", { class: "tussenkop-invoer" }, "Middelen") : null,
+    middelkeuze.length ? equipmentNotice : null,
     middelkeuze.length ? h("div", { class: "formulier" }, middelkeuze.map(equipmentRow)) : null,
     instructies.length ? h("h2", { class: "tussenkop-invoer" }, "Instructies") : null,
     instructies.length ? h("div", { class: "instructies" }, instructies.map(instructieRij)) : null,
@@ -607,7 +632,18 @@ function teken(reg: Registratie) {
       ? h("div", { class: "balk-onder" }, h("div", {}, hint, magInvoeren || isKwaliteit ? opslaan : null, magAfronden && reg.status === "open" ? afronden : null, magBeslissen && keuringOpen ? [vrijgeven, herbewerken, afkeuren] : null)) : null,
   );
   werkBij();
+  if (equipmentButtons.length) watchEquipmentConnection(equipmentNotice, equipmentButtons);
   watchLocalRegistration(reg);
+}
+
+/** Zolang deze knoppen op het scherm staan: uit zonder verbinding, met de reden erbij (#163, D165). */
+function watchEquipmentConnection(notice: HTMLElement, buttons: HTMLButtonElement[]) {
+  let stop: (() => void) | undefined;
+  stop = opStatus((st) => {
+    if (!notice.isConnected) { stop?.(); return; }
+    notice.hidden = st.verbonden;
+    for (const button of buttons) button.disabled = !st.verbonden;
+  });
 }
 
 /** Etiket voor deze batch of dit lot. Met verbinding met product en dag; zonder alleen nummer en barcode. */

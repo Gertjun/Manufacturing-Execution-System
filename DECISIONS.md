@@ -1120,3 +1120,14 @@ Een handeling uit de offline wachtrij die de server weigert, wordt centraal een 
 - **Verzoeksleutel.** Volgorde: het id in de inhoud, anders een eigen UUID van de pc (kop `x-batchgui-request-key`), anders de bestaande hash. Oudere pc's sturen geen kop en blijven werken (D18).
 - **Opruimen van gearchiveerde regels** is een apart, nog te nemen besluit (#162).
 - **Afbakening van beoordelingen** (G-161-B3, akkoord Geert): een vervolgbeoordeling deelt elke bevinding in als "veroorzaakt door deze wijziging" of "bestaand gedrag". Alleen het eerste blokkeert een GO voor #161. Bestaand gedrag gaat met een eigen nummer naar `ROADMAP.md`.
+
+## D165 – Middel kiezen in een lotstap alleen met verbinding (15 december 2026, #163)
+
+Besluit Geert (optie A): de operator kiest een middel in een lotstap (D151) alleen met verbinding. De keuze gaat nooit in de offline wachtrij.
+
+- **Waarom:** of een middel vrij, geschikt en niet geblokkeerd is, weet alleen de server op dat moment. Een offline keuze zou pas worden getoetst nadat het werk is gedaan. Dit volgt K11 en het herstelcontract H1c: geen nieuw offline keuzerecht.
+- **Gevolg:** zonder verbinding kan een lotstap die nog een middel vraagt niet worden afgerond. Andere invoer voor die stap blijft offline mogelijk. Een eerder bevestigde keuze blijft offline zichtbaar.
+- **Bevestiging:** de keuze telt pas na het antwoord van de server en wordt niet vooraf getoond. Van de lokale kopie veranderen dan alleen de middelen.
+- **Volgorde:** eerdere invoer voor dezelfde stap moet eerst verstuurd zijn.
+- **Herhaling:** blijft het antwoord uit, dan gebruikt dezelfde keuze in dezelfde sessie hetzelfde verzoek-id. Bij een andere keuze vraagt het scherm eerst aan de server of de vorige is vastgelegd. Na herladen vangt de server een herhaling van hetzelfde middel op ("al gekozen").
+- **Server:** route, rechten en databaseregels zijn niet gewijzigd.
