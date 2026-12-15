@@ -388,11 +388,11 @@ export async function registratie(id: string): Promise<Registratie | undefined> 
   // momentopname: alleen als die precies hetzelfde exemplaar toont, wordt dát exemplaar teruggegeven; anders wordt de
   // nieuwe stand opnieuw beoordeeld. De laatste toets geldt dus altijd de kopie die wordt teruggegeven.
   const evaluate = (snap: Awaited<ReturnType<typeof registrationSnapshot>>) => {
-    const copy = snap.copy as (Registratie & { staleAfterRejection?: boolean; divergentVariants?: boolean }) | undefined;
+    const copy = snap.copy as (Registratie & { staleAfterRejection?: boolean }) | undefined;
     const queue = snap.queue as Actie[];
     // Gearchiveerde regels zijn geen lopende wijziging (G-161-B3 P04).
     const own = queue.filter(a => eigenActie(a) && !isArchived(a) && registrationOf(a) === id.toLowerCase());
-    if (!copy || !leesbaar(copy) || copy.keuring?.wacht || copy.staleAfterRejection || copy.divergentVariants || refusedStart(queue, id) ||
+    if (!copy || !leesbaar(copy) || copy.keuring?.wacht || copy.staleAfterRejection || refusedStart(queue, id) ||
         own.some(a => a.status === "beoordeling" || /\/keuringen\//.test(a.pad))) return undefined;
     return { copy: copy as Registratie, own };
   };
@@ -437,8 +437,7 @@ export async function lokaleRegistraties(): Promise<Registratie[]> {
   const uit: Registratie[] = [];
   for (const id of ids) {
     const r = await leesEigenRegistratie(id, identiteit);
-    if (r?.lokaal && !r.keuring?.wacht && !(r as { staleAfterRejection?: boolean }).staleAfterRejection &&
-        !(r as { divergentVariants?: boolean }).divergentVariants && !(await blockedRegistration(id)) && !eigen.some(a => a.registratieId === id && (a.status === "beoordeling" || /\/keuringen\//.test(a.pad))) &&
+    if (r?.lokaal && !r.keuring?.wacht && !(r as { staleAfterRejection?: boolean }).staleAfterRejection && !(await blockedRegistration(id)) && !eigen.some(a => a.registratieId === id && (a.status === "beoordeling" || /\/keuringen\//.test(a.pad))) &&
       heeftProductRecht(r.product,"execution.read","inspection.read","engineering.execution.read","analysis.execution.read")) uit.push(r);
   }
   return token === sessie.token ? uit : [];

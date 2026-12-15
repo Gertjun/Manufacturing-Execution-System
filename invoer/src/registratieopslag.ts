@@ -7,8 +7,8 @@ export function registratieIdentiteit(): string {
   if (!sessie.geldig() || !i?.sub || !i.operatorId) throw new Error("Persoonlijke sessie vereist");
   return i.sub + ":" + i.operatorId;
 }
-// G-161-B6 S05 / B7 T02: registratie-ID's in de sleutel altijd in kleine letters; elke oudere schrijfwijze wordt
-// gevonden, gelezen, mee ongeldig gemaakt en bij de volgende opslag opgeruimd.
+// Registratie-ID's in de sleutel altijd in kleine letters; één sleutel per registratie en persoon. Andere schrijfwijzen
+// worden bewust niet ondersteund (D164 na G-161-B9, D97).
 export const registrationCachePrefix = (identiteit: string) => "registratie:v2:" + identiteit + ":";
 export const registratieSleutel = (id: string, identiteit: string) => registrationCachePrefix(identiteit) + id.toLowerCase();
 type CachedCopy = Registratie & { staleAfterRejection?: boolean; cacheRevision?: string };
@@ -16,7 +16,7 @@ const newRevision = () => (typeof crypto !== "undefined" && "randomUUID" in cryp
 // Oude gedeelde kopieën blijven ongemoeid; nieuwe kopieën krijgen een eigen sleutel.
 /**
  * Een serverversie (lokaal=false) wist de ongeldig-markering; een lokale opslag neemt een bestaande markering over
- * (G-161-B5 R01). Elke opslag krijgt een nieuwe versie en vervangt alle oudere sleutelvarianten in één transactie.
+ * (G-161-B5 R01). Elke opslag krijgt een nieuwe versie.
  */
 export async function bewaarEigenRegistratie(reg: Registratie, identiteit: string): Promise<Registratie> {
   return opslag.putRegistrationCopy(registrationCachePrefix(identiteit), reg.id.toLowerCase(), (current) => {
@@ -34,7 +34,6 @@ export async function registrationSnapshot(id: string, identiteit: string): Prom
   const snap = await opslag.registrationSnapshot(registrationCachePrefix(identiteit), id.toLowerCase());
   return { copy: snap.copy as CachedCopy | undefined, queue: snap.queue };
 }
-export const DIVERGENT_COPY_MESSAGE = "Op deze pc staan meerdere afwijkende lokale versies van deze registratie. Verstuur eerst de wachtende invoer en open de registratie opnieuw met verbinding.";
 export const STALE_COPY_MESSAGE = "Eerdere invoer op deze registratie is centraal afgewezen of afgehandeld. Open de registratie opnieuw met verbinding.";
 export async function isLocalCopyStale(id: string, identiteit: string): Promise<boolean> {
   return !!(await leesEigenRegistratie(id, identiteit))?.staleAfterRejection;

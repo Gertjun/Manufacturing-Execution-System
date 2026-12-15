@@ -5,7 +5,7 @@ import { ApiFout, GeenVerbinding, nieuwId, stuur } from "./api";
 import { opslag } from "./opslag";
 import { sessie } from "./sessie";
 import type { Registratie } from "./types";
-import { bewaarEigenRegistratie, DIVERGENT_COPY_MESSAGE, nextCacheRevision, registrationCachePrefix, registratieIdentiteit, STALE_COPY_MESSAGE, type CachedCopy } from "./registratieopslag";
+import { bewaarEigenRegistratie, nextCacheRevision, registrationCachePrefix, registratieIdentiteit, STALE_COPY_MESSAGE, type CachedCopy } from "./registratieopslag";
 import { rechten, heeftProductRecht } from "./rechten";
 
 export interface Actie {
@@ -397,10 +397,8 @@ export async function voegActiesToe(nieuweActies: NieuweActie[], context?: Conte
       const refusal = refusedStart(queue as Actie[], context.registratie.id);
       if (refusal) throw new Error(startRefusalMessage(refusal));
       // G-161-B6 S03: markering in dezelfde transactie; S02: nooit het oude formulier als geheel wegschrijven.
-      const current = currentCopy as (CachedCopy & { divergentVariants?: boolean }) | undefined;
+      const current = currentCopy as CachedCopy | undefined;
       if (current?.staleAfterRejection) throw new Error(STALE_COPY_MESSAGE);
-      // G-161-B8 U02: afwijkende oudere kopieën met mogelijk nog wachtende invoer: niet samenvoegen of weggooien.
-      if (current?.divergentVariants) throw new Error(DIVERGENT_COPY_MESSAGE);
       const next = current && context.applyTo ? context.applyTo(current) : context.registratie;
       // G-161-B7 T03: rechten en offline-toelating opnieuw op de actuele kopie (product, stap) toetsen.
       if (next !== context.registratie) for (const actie of nieuweActies) controleerOfflineActie(actie, { ...context, registratie: next });

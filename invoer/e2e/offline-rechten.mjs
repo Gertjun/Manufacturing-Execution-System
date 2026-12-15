@@ -776,19 +776,25 @@ try {
         await reconcileInputCases();
         onStatus = null;
         check("S04 laat duplicaat: geen koppeling en geen ongeldig-markering", !(await readRow(rowS4)).caseId && !(await opslag.haal("cache", keyS4))?.staleAfterRejection);
-        // S05: kopie onder een oudere sleutel met hoofdletters wordt ook ongeldig gemaakt.
-        const regS5 = "A5A5A5A5-0000-4000-8000-000000000001";
-        const legacyS5 = "registratie:v2:a:persoon-a:" + regS5;
-        await opslag.zet("cache", { ...reg, id: regS5, lokaal: true, keuring: null, fictiefZichtbaar: 8 }, legacyS5);
-        const caseS5 = "a5a5a5a5-0000-4000-8000-000000000002";
-        await freshCase(regS5, caseS5, { waarden: [{ id: "s5" }] });
-        const beforeS5 = await registratie(regS5);
-        answer = req => caseFor(req, "/registraties/" + regS5 + "/waarden", caseS5, "rejected", { payload: { waarden: [{ id: "s5" }] } });
+        // D164 (na G-161-B9): één sleutel per registratie, ID in kleine letters; invoer via een hoofdletter-ID en lezen in
+        // kleine letters raken dezelfde kopie, en afwijzing maakt precies die kopie ongeldig.
+        const regOne = "F5F5F5F5-0000-4000-8000-000000000001";
+        const keyOne = registratieSleutel(regOne, "a:persoon-a");
+        await opslag.zet("cache", { ...reg, id: regOne.toLowerCase(), lokaal: false, keuring: null }, keyOne);
+        await slaWaardenOp({ ...reg, id: regOne, lokaal: false, keuring: null }, [{ code: "P", setting: null, gemeten: 6 }]);
+        const caseOne = "f5f5f5f5-0000-4000-8000-000000000002";
+        const rowOne = (await opslag.alle("wachtrij")).find(a => (a.registratieId ?? "").toLowerCase() === regOne.toLowerCase());
+        const allCache = await opslag.alle("cache");
+        const copiesOne = allCache.filter(c => (c.id ?? "").toLowerCase() === regOne.toLowerCase());
+        await opslag.zet("wachtrij", { ...rowOne, status: "fout", serverRejected: true, requestKey: caseOne });
+        answer = req => req.filter(r => r.request_key === (rowOne.body?.id ?? caseOne)).map(r => ({ ...r, case_id: caseId(caseOne), status: "rejected", payload: rowOne.body }));
         await reconcileInputCases();
-        let errS5 = "";
-        try { await registratie(regS5); } catch (e) { errS5 = String(e); }
-        check("S05 oudere hoofdlettersleutel: eerst leesbaar, na afwijzing de specifieke melding", beforeS5?.fictiefZichtbaar === 8 && errS5.includes(STALE_COPY_MESSAGE));
-        for (const k of [keyS1, keyS2, keyS3, keyS4, legacyS5]) await opslag.weg("cache", k);
+        let errOne = "";
+        try { await registratie(regOne.toLowerCase()); } catch (e) { errOne = String(e); }
+        check("D164 één kopie onder één sleutel in kleine letters; afwijzing maakt die kopie ongeldig", copiesOne.length === 1 &&
+          fieldP(await opslag.haal("cache", keyOne)) === 6 && (await opslag.haal("cache", keyOne))?.staleAfterRejection === true && errOne.includes(STALE_COPY_MESSAGE));
+        await opslag.weg("wachtrij", rowOne.volgnr); await opslag.weg("cache", keyOne);
+        for (const k of [keyS1, keyS2, keyS3, keyS4]) await opslag.weg("cache", k);
         // ---- G-161-B7 ----
         // T01: afwijzing precies tussen het lezen van de kopie en van de wachtrij: de lezer ziet één samenhangende stand.
         const regT1 = "b1b1b1b1-0000-4000-8000-000000000001";
@@ -815,31 +821,6 @@ try {
           !resultT1.ok && resultT1.error?.includes(STALE_COPY_MESSAGE) &&
           String(await registratie(regT1).catch(e => e)).includes(STALE_COPY_MESSAGE));
         await opslag.weg("cache", keyT1);
-        // T02: gemengde schrijfwijze, lezen in kleine letters, oudere regel zonder registratieId, en twee varianten tegelijk.
-        const regT2 = "c2C2c2C2-0000-4000-8000-00000000000A";
-        const mixedKey = "registratie:v2:a:persoon-a:" + regT2;
-        await opslag.zet("cache", { ...reg, id: regT2, lokaal: true, keuring: null, fictiefZichtbaar: 8 }, mixedKey);
-        const readLower = await registratie(regT2.toLowerCase());
-        const caseT2 = "c2c2c2c2-0000-4000-8000-000000000002";
-        const rowT2 = await addRow({ pad: "/registraties/" + regT2.toLowerCase() + "/waarden", body: { waarden: [{ id: "t2" }] }, status: "fout", serverRejected: true, requestKey: caseT2 });
-        answer = req => caseFor(req, "/registraties/" + regT2.toLowerCase() + "/waarden", caseT2, "rejected", { payload: { waarden: [{ id: "t2" }] } });
-        await reconcileInputCases();
-        let errT2 = "";
-        try { await registratie(regT2); } catch (e) { errT2 = String(e); }
-        check("T02 gemengde schrijfwijze: in kleine letters leesbaar; oudere regel zonder registratieId maakt de variant ongeldig",
-          readLower?.fictiefZichtbaar === 8 && (await readRow(rowT2))?.caseStatus === "rejected" && (await opslag.haal("cache", mixedKey))?.staleAfterRejection === true &&
-          errT2.includes(STALE_COPY_MESSAGE));
-        // Twee varianten tegelijk: een serverversie bewaart alleen nog de canonieke sleutel; de markering verdwijnt pas dan.
-        const canonT2 = registratieSleutel(regT2, "a:persoon-a");
-        await opslag.zet("cache", { ...reg, id: regT2, lokaal: true, keuring: null, fictiefZichtbaar: 7 }, canonT2);
-        getResponder = (url) => url === "/registraties/" + regT2 ? new Response(JSON.stringify({ ...reg, id: regT2, lokaal: false, keuring: null, fictiefZichtbaar: 4 }), { status: 200 }) : undefined;
-        let errBoth = "";
-        try { await registratie(regT2); } catch (e) { errBoth = String(e); }
-        getResponder = offlineGet;
-        check("T02 canonieke en oude variant tegelijk: na verversing één kopie (4), oude variant opgeruimd", errBoth === "" &&
-          (await opslag.haal("cache", canonT2))?.fictiefZichtbaar === 4 && !(await opslag.haal("cache", mixedKey)) &&
-          (await registratie(regT2))?.fictiefZichtbaar === 4);
-        await opslag.weg("wachtrij", rowT2); await opslag.weg("cache", canonT2);
         // T03: de actuele kopie mist het ingevoerde veld: hele invoer geweigerd, niets bijgezet.
         const regT3 = "d3d3d3d3-0000-4000-8000-000000000001";
         const keyT3 = registratieSleutel(regT3, "a:persoon-a");
@@ -861,7 +842,7 @@ try {
         await weigert("T03 actuele kopie hoort bij een product zonder recht: geweigerd", () => slaWaardenOp(structuredClone(formT3), [{ code: "P", setting: null, gemeten: 5 }]), /Geen MES-bevoegdheid/);
         await opslag.weg("cache", keyT3);
         // ---- G-161-B8 ----
-        const { bewaarEigenRegistratie, DIVERGENT_COPY_MESSAGE } = await import("/invoer/src/registratieopslag.ts");
+        const { bewaarEigenRegistratie } = await import("/invoer/src/registratieopslag.ts");
         // U01: na de eerste momentopname wordt de zaak afgewezen én schrijft een andere lezing de serverwaarde 4: nooit 8.
         const regU1 = "e1e1e1e1-0000-4000-8000-000000000001";
         const keyU1 = registratieSleutel(regU1, "a:persoon-a");
@@ -885,30 +866,6 @@ try {
         check("U01 afwijzing plus verversing vóór de laatste toets: 4 of een veilige melding, nooit 8", doneU1 &&
           (resultU1.ok ? resultU1.ok.fictiefZichtbaar === 4 : !resultU1.error.includes("8")) && (await opslag.haal("cache", keyU1))?.fictiefZichtbaar === 4);
         await opslag.weg("cache", keyU1);
-        // U02: twee afwijkende varianten met nog wachtende invoer (beide volgordes): niet samenvoegen, niet weggooien, invoer geweigerd.
-        for (const [canonValue, aliasValue] of [[4, 5], [5, 4]]) {
-          const regU2 = "e2e2e2e2-0000-4000-8000-00000000000" + canonValue;
-          const upperU2 = regU2.toUpperCase();
-          const canonKey = registratieSleutel(regU2, "a:persoon-a");
-          const aliasKey = "registratie:v2:a:persoon-a:" + upperU2;
-          await opslag.zet("cache", { ...reg, id: regU2, lokaal: canonValue === 5, keuring: null, fictiefZichtbaar: canonValue }, canonKey);
-          await opslag.zet("cache", { ...reg, id: upperU2, lokaal: aliasValue === 5, keuring: null, fictiefZichtbaar: aliasValue }, aliasKey);
-          const pendingU2 = await addRow({ pad: "/registraties/" + regU2 + "/waarden", registratieId: regU2, body: { waarden: [{ id: "u2" }] }, status: "wacht",
-            requestKey: "e2e2e2e2-1111-4111-8111-00000000000" + canonValue });
-          const countU2 = (await opslag.alle("wachtrij")).length;
-          await weigert(`U02 afwijkende varianten (${canonValue}/${aliasValue}) met wachtende invoer: Q=6 geweigerd`,
-            () => slaWaardenOp({ ...reg, id: regU2, lokaal: false, keuring: null, fictiefZichtbaar: 4 }, [{ code: "P", setting: null, gemeten: 6 }]), /meerdere afwijkende lokale versies/);
-          check(`U02 (${canonValue}/${aliasValue}) beide varianten bewaard, niets bijgezet`, (await opslag.alle("wachtrij")).length === countU2 &&
-            (await opslag.haal("cache", canonKey))?.fictiefZichtbaar === canonValue && (await opslag.haal("cache", aliasKey))?.fictiefZichtbaar === aliasValue);
-          // Serverversie terwijl de invoer nog wacht: oude varianten blijven; na verzending (geen open invoer) worden ze opgeruimd.
-          await bewaarEigenRegistratie({ ...reg, id: regU2, lokaal: false, keuring: null, fictiefZichtbaar: 9 }, "a:persoon-a");
-          const keptAlias = !!(await opslag.haal("cache", aliasKey));
-          await opslag.weg("wachtrij", pendingU2);
-          await bewaarEigenRegistratie({ ...reg, id: regU2, lokaal: false, keuring: null, fictiefZichtbaar: 9 }, "a:persoon-a");
-          check(`U02 (${canonValue}/${aliasValue}) oude variant blijft zolang invoer wacht, daarna opgeruimd`, keptAlias && !(await opslag.haal("cache", aliasKey)) &&
-            (await opslag.haal("cache", canonKey))?.fictiefZichtbaar === 9);
-          await opslag.weg("cache", canonKey);
-        }
         // U03: oud formulier met hoofdletter-ID, actuele kopie in kleine letters: gewone invoer werkt.
         const regU3 = "e3e3e3e3-0000-4000-8000-00000000000a";
         await opslag.zet("cache", { ...reg, id: regU3, lokaal: false, keuring: null }, registratieSleutel(regU3, "a:persoon-a"));
@@ -1078,7 +1035,7 @@ try {
   }
   for (const naam of results) console.log("OK " + naam);
   // Exacte telling: een stil overgeslagen controle valt zo op (G-161-B4).
-  assert.equal(results.length, 161, `aantal controles ${results.length}`);
+  assert.equal(results.length, 153, `aantal controles ${results.length}`);
   console.log(results.length + " D101-controles geslaagd");
 } finally {
   await browser?.close();
