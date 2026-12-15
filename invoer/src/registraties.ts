@@ -140,6 +140,21 @@ export interface Invoer {
   gemeten: number;
 }
 
+/**
+ * De middelkeuze op een (actuele) kopie toepassen; weigert als de eis of het middel daar niet meer als kandidaat
+ * staat (G-161-B7 T03). Los te toetsen, onafhankelijk van welke paden offline zijn toegestaan (G-161-B8 U04).
+ */
+export function applyEquipmentChoice(base: Registratie, eis: string, middel: string): Registratie {
+  const c = structuredClone(base);
+  const keuze = c.control_recipe?.middelkeuze?.find((k) => k.eis === eis);
+  if (!keuze || !keuze.kandidaten.some((k) => k.middel === middel)) throw new Error(changedCopyMessage(`middelenvereiste ${eis}`));
+  keuze.gekozen = [...keuze.gekozen, middel];
+  keuze.kandidaten = keuze.kandidaten.filter((k) => k.middel !== middel);
+  keuze.wacht = true;
+  c.lokaal = true;
+  return c;
+}
+
 /** G-161-B7 T03: de actuele lokale kopie past niet meer bij het formulier. */
 export const changedCopyMessage = (part: string) =>
   `Deze registratie is intussen gewijzigd (${part} bestaat niet meer of is aangepast). Je invoer is niet opgeslagen; open de registratie opnieuw.`;
@@ -293,16 +308,7 @@ export async function chooseEquipment(reg: Registratie, eis: string, middel: str
   const origineel = reg;
   await assertLocalCopyUsable(reg.id);
   const token = sessie.token;
-  const change = (base: Registratie): Registratie => {
-    const c = structuredClone(base);
-    const keuze = c.control_recipe?.middelkeuze?.find((k) => k.eis === eis);
-    if (!keuze || !keuze.kandidaten.some((k) => k.middel === middel)) throw new Error(changedCopyMessage(`middelenvereiste ${eis}`));
-    keuze.gekozen = [...keuze.gekozen, middel];
-    keuze.kandidaten = keuze.kandidaten.filter((k) => k.middel !== middel);
-    keuze.wacht = true;
-    c.lokaal = true;
-    return c;
-  };
+  const change = (base: Registratie): Registratie => applyEquipmentChoice(base, eis, middel);
   reg = change(reg);
   const context = { registratie: reg, applyTo: change };
   await voegToe({
@@ -378,20 +384,28 @@ export async function registratie(id: string): Promise<Registratie | undefined> 
   if (token !== sessie.token) throw new Error("Sessie gewijzigd");
   const refusal = await blockedRegistration(id);
   if (refusal) throw new Error(startRefusalMessage(refusal));
-  // G-161-B7 T01: kopie en wachtrij als één momentopname lezen en daarop toetsen; sessie na de laatste await opnieuw.
-  const currentSafeCopy = async () => {
-    const snap = await registrationSnapshot(id, identiteit);
-    if (token !== sessie.token) throw new Error("Sessie gewijzigd");
-    const copy = snap.copy;
+  // G-161-B7 T01 / B8 U01: kopie en wachtrij als één momentopname lezen en daarop toetsen. Daarna nogmaals een
+  // momentopname: alleen als die precies hetzelfde exemplaar toont, wordt dát exemplaar teruggegeven; anders wordt de
+  // nieuwe stand opnieuw beoordeeld. De laatste toets geldt dus altijd de kopie die wordt teruggegeven.
+  const evaluate = (snap: Awaited<ReturnType<typeof registrationSnapshot>>) => {
+    const copy = snap.copy as (Registratie & { staleAfterRejection?: boolean; divergentVariants?: boolean }) | undefined;
     const queue = snap.queue as Actie[];
     // Gearchiveerde regels zijn geen lopende wijziging (G-161-B3 P04).
     const own = queue.filter(a => eigenActie(a) && !isArchived(a) && registrationOf(a) === id.toLowerCase());
-    if (!copy || !leesbaar(copy) || copy.keuring?.wacht || copy.staleAfterRejection || refusedStart(queue, id) ||
+    if (!copy || !leesbaar(copy) || copy.keuring?.wacht || copy.staleAfterRejection || copy.divergentVariants || refusedStart(queue, id) ||
         own.some(a => a.status === "beoordeling" || /\/keuringen\//.test(a.pad))) return undefined;
-    // Vlak vóór het teruggeven nog één keer: is de kopie intussen ongeldig gemaakt of de sessie gewisseld?
-    if (await isLocalCopyStale(id, identiteit)) return undefined;
-    if (token !== sessie.token) throw new Error("Sessie gewijzigd");
     return { copy: copy as Registratie, own };
+  };
+  const currentSafeCopy = async () => {
+    let snap = await registrationSnapshot(id, identiteit);
+    for (let attempt = 0; attempt < 5; attempt++) {
+      if (token !== sessie.token) throw new Error("Sessie gewijzigd");
+      const again = await registrationSnapshot(id, identiteit);
+      if (token !== sessie.token) throw new Error("Sessie gewijzigd");
+      if (JSON.stringify(again.copy ?? null) === JSON.stringify(snap.copy ?? null)) return evaluate(again);
+      snap = again;
+    }
+    return undefined; // blijft wisselen: geen lokale kopie tonen
   };
   try {
     const vers = await stuur<Registratie>("GET", `/registraties/${id}`);
@@ -423,7 +437,8 @@ export async function lokaleRegistraties(): Promise<Registratie[]> {
   const uit: Registratie[] = [];
   for (const id of ids) {
     const r = await leesEigenRegistratie(id, identiteit);
-    if (r?.lokaal && !r.keuring?.wacht && !(r as { staleAfterRejection?: boolean }).staleAfterRejection && !(await blockedRegistration(id)) && !eigen.some(a => a.registratieId === id && (a.status === "beoordeling" || /\/keuringen\//.test(a.pad))) &&
+    if (r?.lokaal && !r.keuring?.wacht && !(r as { staleAfterRejection?: boolean }).staleAfterRejection &&
+        !(r as { divergentVariants?: boolean }).divergentVariants && !(await blockedRegistration(id)) && !eigen.some(a => a.registratieId === id && (a.status === "beoordeling" || /\/keuringen\//.test(a.pad))) &&
       heeftProductRecht(r.product,"execution.read","inspection.read","engineering.execution.read","analysis.execution.read")) uit.push(r);
   }
   return token === sessie.token ? uit : [];

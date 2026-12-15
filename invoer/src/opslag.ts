@@ -53,12 +53,31 @@ function registrationVariants(cache: IDBObjectStore, prefix: string, id: string,
     }
   };
 }
-/** Eén samengevoegde kopie: de canonieke sleutel eerst; een markering op welke variant ook telt mee. */
+/** Inhoud van een kopie zonder de technische velden, om varianten te vergelijken. */
+function copyContent(value: unknown): string {
+  const { cacheRevision: _r, staleAfterRejection: _s, id, ...rest } = value as Record<string, unknown>;
+  return JSON.stringify({ ...rest, id: typeof id === "string" ? id.toLowerCase() : id });
+}
+/**
+ * Eén samengevoegde kopie: de canonieke sleutel eerst; een markering op welke variant ook telt mee. Wijken varianten
+ * inhoudelijk af, dan krijgt de kopie `divergentVariants` (G-161-B8 U02): die is niet te gebruiken voor optimistische
+ * invoer of als offline weergave, en de varianten worden niet weggegooid zolang er eigen invoer openstaat.
+ */
 function mergeVariants(found: { key: string; value: unknown }[], canonical: string): unknown {
   if (!found.length) return undefined;
   const main = (found.find((f) => f.key === canonical) ?? found[0]).value as Record<string, unknown>;
   const stale = found.some((f) => (f.value as { staleAfterRejection?: boolean }).staleAfterRejection);
-  return stale && !main.staleAfterRejection ? { ...main, staleAfterRejection: true } : main;
+  const divergent = new Set(found.map((f) => copyContent(f.value))).size > 1;
+  return stale || divergent ? { ...main, ...(stale ? { staleAfterRejection: true } : {}), ...(divergent ? { divergentVariants: true } : {}) } : main;
+}
+/** Staat er in de wachtrij nog niet-gearchiveerde invoer voor deze registratie? (ID in kleine letters) */
+function hasOpenQueueEntries(queue: unknown[], id: string): boolean {
+  return queue.some((a) => {
+    const r = a as { registratieId?: string; pad?: string; caseStatus?: string; caseId?: string; status?: string };
+    const archived = r.status !== "wacht" && !!r.caseId && (r.caseStatus === "handled" || r.caseStatus === "rejected");
+    const reg = r.registratieId?.toLowerCase() ?? /^\/registraties\/([0-9a-f-]{36})\//i.exec(r.pad ?? "")?.[1]?.toLowerCase();
+    return !archived && reg === id;
+  });
 }
 
 export const opslag = {
@@ -80,15 +99,20 @@ export const opslag = {
   async putRegistrationCopy(prefix: string, id: string, next: (current: unknown) => unknown): Promise<unknown> {
     const db = await open();
     return new Promise((ok, fout) => {
-      const tx = db.transaction(["cache"], "readwrite");
+      const tx = db.transaction(["cache", "wachtrij"], "readwrite");
       const cache = tx.objectStore("cache");
       let stored: unknown;
       tx.oncomplete = () => ok(stored);
       tx.onabort = () => fout(tx.error ?? new Error("Opslagtransactie afgebroken"));
-      registrationVariants(cache, prefix, id, (found) => {
-        stored = next(mergeVariants(found, prefix + id));
+      const queue = tx.objectStore("wachtrij").getAll();
+      queue.onsuccess = () => registrationVariants(cache, prefix, id, (found) => {
+        const merged = mergeVariants(found, prefix + id) as { divergentVariants?: boolean } | undefined;
+        stored = next(merged);
+        delete (stored as { divergentVariants?: boolean }).divergentVariants;
         cache.put(stored, prefix + id);
-        for (const f of found) if (f.key !== prefix + id) cache.delete(f.key);
+        // Oudere varianten alleen weg als ze niet afwijken, of als er geen eigen invoer meer openstaat (G-161-B8 U02).
+        if (!merged?.divergentVariants || !hasOpenQueueEntries(queue.result, id))
+          for (const f of found) if (f.key !== prefix + id) cache.delete(f.key);
       });
     });
   },

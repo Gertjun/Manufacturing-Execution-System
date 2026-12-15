@@ -34,6 +34,7 @@ export async function registrationSnapshot(id: string, identiteit: string): Prom
   const snap = await opslag.registrationSnapshot(registrationCachePrefix(identiteit), id.toLowerCase());
   return { copy: snap.copy as CachedCopy | undefined, queue: snap.queue };
 }
+export const DIVERGENT_COPY_MESSAGE = "Op deze pc staan meerdere afwijkende lokale versies van deze registratie. Verstuur eerst de wachtende invoer en open de registratie opnieuw met verbinding.";
 export const STALE_COPY_MESSAGE = "Eerdere invoer op deze registratie is centraal afgewezen of afgehandeld. Open de registratie opnieuw met verbinding.";
 export async function isLocalCopyStale(id: string, identiteit: string): Promise<boolean> {
   return !!(await leesEigenRegistratie(id, identiteit))?.staleAfterRejection;
