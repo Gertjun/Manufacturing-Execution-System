@@ -222,6 +222,8 @@ export async function corrigeerGrondstof(reg: Registratie, code: string, partij:
 /** Kritisch besluit: uitsluitend rechtstreeks, persoonlijk bevestigd, geen optimistische status. */
 export async function beslisKeuring(reg: Registratie, besluit: "vrijgegeven" | "herbewerken" | "afgekeurd", reden: string | null, wachtwoord: string, stapcode?: string) {
   if (!reg.keuring || reg.lokaal || await heeftWachtende(reg.id)) throw new Error("Verstuur eerst alle invoer en laad de registratie opnieuw");
+  const blocked = await blockedRegistration(reg.id);
+  if (blocked) throw new Error(startRefusalMessage(blocked));
   if (!wachtwoord) throw new Error("Persoonlijke bevestiging vereist");
   const identiteit = registratieIdentiteit();
   const antwoord = await stuur<Registratie>("POST", `/keuringen/${reg.keuring.id}/besluit`, { besluit, reden, wachtwoord, ...(stapcode ? { stapcode } : {}) });
@@ -307,6 +309,8 @@ export async function corrigeer(reg: Registratie, veldcode: string, gemeten: num
 
 /** Een conflict oplossen (#85): welke invoer blijft. Alleen met verbinding, zoals een correctie. */
 export async function losConflictOp(reg: Registratie, id: string, keuze: "bestaand" | "nieuw", reden: string | null) {
+  const blocked = await blockedRegistration(reg.id);
+  if (blocked) throw new Error(startRefusalMessage(blocked));
   const identiteit = registratieIdentiteit();
   const antwoord = await stuur<Registratie>("POST", `/conflicten/${id}/oplossen`, { keuze, reden });
   await bewaarEigenRegistratie({ ...antwoord, lokaal: false }, identiteit);
@@ -325,7 +329,9 @@ export async function registratie(id: string): Promise<Registratie | undefined> 
   const eigen = (await acties()).filter(a => a.registratieId === id && !isArchived(a));
   const leesbaar = (reg: Registratie) => heeftProductRecht(reg.product, "execution.read","inspection.read","engineering.execution.read","analysis.execution.read");
   // Oude optimistische besluiten zijn geen serverbevestiging.
-  const veilig = hier && leesbaar(hier) && !hier.keuring?.wacht && !eigen.some(a => a.status === "beoordeling" || /\/keuringen\//.test(a.pad));
+  // G-161-B4 Q04: na een afgewezen of afgehandelde wijziging is de optimistische kopie ongeldig tot een nieuwe serverversie.
+  const veilig = hier && leesbaar(hier) && !hier.keuring?.wacht && !(hier as { staleAfterRejection?: boolean }).staleAfterRejection &&
+    !eigen.some(a => a.status === "beoordeling" || /\/keuringen\//.test(a.pad));
   if (token !== sessie.token) throw new Error("Sessie gewijzigd");
   const refusal = await blockedRegistration(id);
   if (refusal) throw new Error(startRefusalMessage(refusal));
@@ -353,7 +359,7 @@ export async function lokaleRegistraties(): Promise<Registratie[]> {
   const uit: Registratie[] = [];
   for (const id of ids) {
     const r = await leesEigenRegistratie(id, identiteit);
-    if (r?.lokaal && !r.keuring?.wacht && !(await blockedRegistration(id)) && !eigen.some(a => a.registratieId === id && (a.status === "beoordeling" || /\/keuringen\//.test(a.pad))) &&
+    if (r?.lokaal && !r.keuring?.wacht && !(r as { staleAfterRejection?: boolean }).staleAfterRejection && !(await blockedRegistration(id)) && !eigen.some(a => a.registratieId === id && (a.status === "beoordeling" || /\/keuringen\//.test(a.pad))) &&
       heeftProductRecht(r.product,"execution.read","inspection.read","engineering.execution.read","analysis.execution.read")) uit.push(r);
   }
   return token === sessie.token ? uit : [];

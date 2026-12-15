@@ -88,18 +88,21 @@ export const createsRegistration = (a: Actie) => a.pad === "/registraties" || a.
 const FOLLOW_UP = /^\/registraties\/([0-9a-f-]{36})\//i;
 /** Bij welke registratie hoort deze actie? Ook voor oudere regels zonder registratieId (G-161-B3 P03). */
 export function registrationOf(a: Actie): string | undefined {
-  if (a.registratieId) return a.registratieId;
   const b = a.body as { id?: unknown; registratieId?: unknown } | undefined;
-  if (a.pad === "/registraties" && typeof b?.id === "string") return b.id;
-  if (a.pad === "/lots" && typeof b?.registratieId === "string") return b.registratieId;
-  return FOLLOW_UP.exec(a.pad)?.[1];
+  const raw = a.registratieId ??
+    (a.pad === "/registraties" && typeof b?.id === "string" ? b.id
+      : a.pad === "/lots" && typeof b?.registratieId === "string" ? b.registratieId
+      : FOLLOW_UP.exec(a.pad)?.[1]);
+  // UUID's vergelijken we altijd in kleine letters (G-161-B4 Q03).
+  return raw?.toLowerCase();
 }
 /**
  * Een geweigerde (ook gearchiveerde) start of lotvorming blokkeert alle verdere invoer op die registratie, op de
  * hele pc en voor elke operator (G-161-B3 P03).
  */
 export function refusedStart(queue: Actie[], registrationId: string): Actie | undefined {
-  return queue.find((action) => createsRegistration(action) && action.status !== "wacht" && registrationOf(action) === registrationId);
+  const wanted = registrationId.toLowerCase();
+  return queue.find((action) => createsRegistration(action) && action.status !== "wacht" && registrationOf(action) === wanted);
 }
 export async function blockedRegistration(registrationId: string): Promise<Actie | undefined> {
   return refusedStart(await opslag.alle<Actie>("wachtrij"), registrationId);
@@ -184,6 +187,20 @@ function sameContent(x: unknown, y: unknown): boolean {
 /** Een geldig ISO-tijdstip dat precies zo terugkomt (geen 31 februari, G-161-B3 P08). */
 const validMoment = (m: string) => { const t = Date.parse(m); return Number.isFinite(t) && new Date(t).toISOString() === m; };
 let lookupCursor = 0;
+/** Elke servervraag onder het wachtrijslot is begrensd, inclusief het lezen van het antwoord (G-161-B4 Q09). */
+let queueRequestTimeoutMs = 20000;
+/** Alleen voor tests: de termijn tijdelijk korter zetten. */
+export function setQueueRequestTimeout(ms: number) { queueRequestTimeoutMs = ms; }
+async function withTimeout<T>(run: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), queueRequestTimeoutMs);
+  try { return await run(controller.signal); } finally { clearTimeout(timer); }
+}
+async function invalidateLocalRegistration(registrationId: string, identity: string) {
+  const key = registratieSleutel(registrationId, identity);
+  const cached = await opslag.haal<Registratie & { staleAfterRejection?: boolean }>("cache", key);
+  if (cached && !cached.staleAfterRejection) await opslag.zet("cache", { ...cached, staleAfterRejection: true }, key);
+}
 
 /**
  * #161 (D164, keuze A voor alle wachtrijpaden; archiveren, nooit automatisch wissen). De pc vraagt per eigen,
@@ -204,19 +221,27 @@ export async function reconcileInputCases(): Promise<boolean> {
     const keyedAll = (await Promise.all(eligible.map(async (a) => ({ action: a, key: await requestKey(a) }))))
       .filter(({ key }) => key.length > 0 && key.length <= 200);
     if (!keyedAll.length) return false;
-    // Doorschuiven in groepen van hoogstens 100, zodat ook regel 101 en verder aan de beurt komen.
-    const offset = lookupCursor % keyedAll.length;
-    const keyed = [...keyedAll.slice(offset), ...keyedAll.slice(0, offset)].slice(0, 100);
-    lookupCursor = offset + keyed.length;
     const combo = (path: string, key: string, at: unknown) => JSON.stringify([path, key, at]);
-    const asked = new Map<string, number>();
-    for (const { action, key } of keyed) { const c = combo(action.pad, key, action.aangemaakt); asked.set(c, (asked.get(c) ?? 0) + 1); }
+    // Dubbele lokale verzoeken tellen over de hele wachtrij, vóór het opdelen in groepen (G-161-B4 Q07).
+    const occurrences = new Map<string, number>();
+    for (const a of (await opslag.alle<Actie>("wachtrij"))) {
+      if (a.status === "wacht" || a.userId !== sub) continue;
+      const c = combo(a.pad, await requestKey(a), a.aangemaakt);
+      occurrences.set(c, (occurrences.get(c) ?? 0) + 1);
+    }
+    const unique = keyedAll.filter(({ action, key }) => occurrences.get(combo(action.pad, key, action.aangemaakt)) === 1);
+    if (!unique.length) return false;
+    // Doorschuiven in groepen van hoogstens 100, zodat ook regel 101 en verder aan de beurt komen.
+    const offset = lookupCursor % unique.length;
+    const keyed = [...unique.slice(offset), ...unique.slice(0, offset)].slice(0, 100);
+    lookupCursor = offset + keyed.length;
+    const asked = new Set<string>(keyed.map(({ action, key }) => combo(action.pad, key, action.aangemaakt)));
     let answer: CaseState[];
     try {
-      answer = await stuur<CaseState[]>("POST", "/conflicten/offline-invoer/status", { requests: [...asked.keys()].map((c) => {
+      answer = await withTimeout((signal) => stuur<CaseState[]>("POST", "/conflicten/offline-invoer/status", { requests: [...asked].map((c) => {
         const [path, request_key, registered_at] = JSON.parse(c) as [string, string, string];
         return { path, request_key, registered_at };
-      }) }, { authorization: `Bearer ${token}` });
+      }) }, { authorization: `Bearer ${token}` }, signal));
     } catch {
       return false;
     }
@@ -226,13 +251,14 @@ export async function reconcileInputCases(): Promise<boolean> {
     let any = false;
     for (const { action, key } of keyed) {
       const c = combo(action.pad, key, action.aangemaakt);
-      if (asked.get(c)! > 1) continue; // twee lokale regels met hetzelfde verzoek: niet te onderscheiden, rood laten
       const matches = answer.filter((x) => combo(x.path, x.request_key, x.registered_at) === c);
       const match = matches.length === 1 && typeof matches[0].case_id === "string" && UUID.test(matches[0].case_id) &&
         CASE_STATES.has(matches[0].status) && sameContent(matches[0].payload, action.body ?? {}) ? matches[0] : null;
       if (matches.length && !match) continue; // afwijkend antwoord of andere inhoud: niets doen
-      const outcome = await opslag.updateQueueEntry<Actie>(action.volgnr!, (current) => {
+      const outcome = await opslag.updateQueueEntry<Actie>(action.volgnr!, (current, queue) => {
         if (!sameSession(token, sub, operatorId) || !current || current.status === "wacht" || isArchived(current) || !sameAction(current, action)) return null;
+        // Een zaak hoort bij hoogstens één lokale regel (G-161-B4 Q07).
+        if (match && queue.some((o) => o.volgnr !== current.volgnr && o.caseId === match.case_id)) return null;
         if (!match) {
           // Geldige opvraag zonder bevestiging: een eerdere koppeling is niet meer zeker (rood, niet te verwijderen).
           return hasCaseLink(current) && current.caseStatus !== "missing" ? { ...current, caseStatus: "missing" } : null;
@@ -241,7 +267,13 @@ export async function reconcileInputCases(): Promise<boolean> {
         const next = match.status as "open" | "handled" | "rejected";
         return current.caseId === match.case_id && current.caseStatus === next ? null : { ...current, caseId: match.case_id, caseStatus: next };
       });
-      if (outcome !== "unchanged") any = true;
+      if (outcome !== "unchanged") {
+        any = true;
+        // G-161-B4 Q04: een afgewezen of afgehandelde wijziging maakt de optimistische lokale kopie van die registratie
+        // ongeldig; die wordt pas weer gebruikt na een nieuwe serverversie.
+        const registration = registrationOf(action);
+        if (match && match.status !== "open" && registration && !createsRegistration(action)) await invalidateLocalRegistration(registration, sub + ":" + operatorId);
+      }
     }
     return any;
   }) ?? false;
@@ -258,10 +290,20 @@ export function eigenActie(a: Actie): boolean {
   return !!i && sessie.geldig() && !!i.operatorId && !!a.userId &&
     a.userId === i.sub && a.operatorId === i.operatorId;
 }
+/**
+ * Eigen, actuele acties. Gearchiveerde regels (D164) horen hier nooit bij: ze tellen in geen enkel scherm mee als
+ * lopende of geschreven wijziging (G-161-B4 Q05, Q06). Alleen het wachtrijscherm toont ze, via archivedActions().
+ */
 export async function acties(): Promise<Actie[]> {
   const token = sessie.token;
   const alle = await opslag.alle<Actie>("wachtrij");
-  return token === sessie.token ? alle.filter(eigenActie) : [];
+  return token === sessie.token ? alle.filter((a) => eigenActie(a) && !isArchived(a)) : [];
+}
+/** Eigen gearchiveerde regels, uitsluitend voor het wachtrijscherm. */
+export async function archivedActions(): Promise<Actie[]> {
+  const token = sessie.token;
+  const alle = await opslag.alle<Actie>("wachtrij");
+  return token === sessie.token ? alle.filter((a) => eigenActie(a) && isArchived(a)) : [];
 }
 // Andere/onbekende herkomst: uitsluitend een aantal, geen inhoud of namen.
 export async function afgeschermdeActies(): Promise<number> {
@@ -375,7 +417,8 @@ export async function verwijder(volgnr: number, expected?: Actie) {
 export async function heeftWachtende(registratieId: string, behalve?: number): Promise<boolean> {
   const alle = await opslag.alle<Actie>("wachtrij");
   // Gearchiveerde regels zijn geen lopende wijziging (G-161-B3 P04); de start-/lotblokkade loopt via refusedStart.
-  return alle.some((a) => a.registratieId === registratieId && a.volgnr !== behalve && !isArchived(a));
+  const wanted = registratieId.toLowerCase();
+  return alle.some((a) => registrationOf(a) === wanted && a.volgnr !== behalve && !isArchived(a));
 }
 
 /** Bewaar wat de server teruggaf, tenzij er nog lokale wijzigingen onderweg zijn. */
@@ -414,9 +457,10 @@ let processing: Promise<void> = Promise.resolve();
 /** Wacht tot een lopende verwerking (ook een eerder op de achtergrond gestarte) klaar is. */
 export const queueIdle = () => processing;
 
+let rerunRequested = false;
 export function verwerk(): Promise<void> {
-  // Loopt er al een ronde, dan daarna nog één met de nieuwste stand (geen gemiste regels, G-161-B3).
-  if (bezig) return processing.then(() => verwerk());
+  // Loopt er al een ronde, dan volgt in dezelfde belofte nog één ronde met de nieuwste stand (G-161-B4 Q10).
+  if (bezig) { rerunRequested = true; return processing; }
   if (status.inloggenNodig) return Promise.resolve();
   if (!queueLocks()?.request) {
     // G-161-B3 P02: zonder Web Locks kan verzenden niet veilig over tabbladen heen; niets versturen.
@@ -425,7 +469,11 @@ export function verwerk(): Promise<void> {
   }
   if (status.unsupported) meld({ unsupported: false });
   bezig = true;
-  processing = runQueue().finally(() => { bezig = false; });
+  processing = (async () => {
+    try {
+      do { rerunRequested = false; await runQueue(); } while (rerunRequested && !status.inloggenNodig);
+    } finally { bezig = false; }
+  })();
   return processing;
 }
 
@@ -478,7 +526,7 @@ async function runQueue(): Promise<void> {
       try {
         const token = sessie.token;
         if (!token || sessie.inhoud()?.sub !== identiteit.sub) break;
-        const antwoord = await stuur("POST", volgende.pad, volgende.body, { ...koppen(volgende), authorization: `Bearer ${token}` });
+        const antwoord = await withTimeout((signal) => stuur("POST", volgende.pad, volgende.body, { ...koppen(volgende), authorization: `Bearer ${token}` }, signal));
         meld({ verbonden: true });
         await bewaarAntwoord(antwoord, volgende.volgnr!, identiteit.sub + ":" + identiteit.operatorId);
         // Alleen de verzonden, nog wachtende versie verdwijnt.
@@ -499,6 +547,9 @@ async function runQueue(): Promise<void> {
           serverRejected: true, caseId: undefined, caseStatus: undefined });
       }
       await tel();
+      // G-161-B4 Q01: wisselt de sessie tijdens een verzending, dan stopt deze ronde direct.
+      const now = sessie.inhoud();
+      if (!sessie.geldig() || !now || now.sub !== identiteit.sub || now.operatorId !== identiteit.operatorId) break;
     }
     after = queueSignature(await opslag.alle<Actie>("wachtrij"));
     });

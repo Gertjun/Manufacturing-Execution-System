@@ -5,7 +5,7 @@ import { sessie } from "../sessie";
 import { heeftProductRecht, rechtenOnline } from "../rechten";
 import type { Registratie } from "../types";
 import { h, laden, melding, tijd, toon, vastHouden, vraag } from "../ui";
-import { acties, afgeschermdeActies, createsRegistration, currentQueueVersion, hasCaseLink, hasConfirmedCase, isArchived, onQueueChanged, reconcileInputCases, refreshQueueStatus, verwerk, verwijder, type Actie } from "../wachtrij";
+import { acties, afgeschermdeActies, archivedActions, createsRegistration, currentQueueVersion, hasCaseLink, hasConfirmedCase, isArchived, onQueueChanged, reconcileInputCases, refreshQueueStatus, verwerk, verwijder, type Actie } from "../wachtrij";
 
 interface BatchDetail {
   product?: string | null;
@@ -184,6 +184,8 @@ let refreshOnFocus = false;
 // G-161-B3 P09: gelijktijdige verversingen samenvoegen tot één lopende plus hoogstens één volgende.
 let rendering: Promise<void> | null = null;
 let pendingRender: boolean | null = null;
+// G-161-B4 Q08: alleen opnieuw tekenen voor een wijziging die nieuwer is dan wat al gelezen is.
+let renderedVersion = -1;
 
 export function wachtrijScherm(reconcile = true): Promise<void> {
   if (rendering) {
@@ -194,7 +196,7 @@ export function wachtrijScherm(reconcile = true): Promise<void> {
     rendering = null;
     const next = pendingRender;
     pendingRender = null;
-    if (next !== null) void wachtrijScherm(next);
+    if (next === true || (next === false && currentQueueVersion() !== renderedVersion)) void wachtrijScherm(next);
   });
   return rendering;
 }
@@ -219,12 +221,13 @@ async function renderQueueScreen(reconcile: boolean) {
   if (reconcile) await reconcileInputCases().catch(() => false);
   const version = currentQueueVersion();
   // #122 (D129 V5): eigen geweigerde acties op de server (zaken ter beoordeling), alleen met verbinding.
-  const [zaken, lijst, afgeschermd] = await Promise.all([stuur<Zaak[]>("GET", "/conflicten/offline-invoer/mijn").catch(() => null),
-    acties(), afgeschermdeActies()]);
+  const [zaken, lijst, archiveRows, afgeschermd] = await Promise.all([stuur<Zaak[]>("GET", "/conflicten/offline-invoer/mijn").catch(() => null),
+    acties(), archivedActions(), afgeschermdeActies()]);
   if (!actueel() || token !== sessie.token) return;
   if (version !== currentQueueVersion()) { pendingRender = pendingRender ?? false; return; }
+  renderedVersion = version;
+  const archiveWasOpen = !!document.querySelector("details.archief[open]");
   const centraal = lijst.filter(hasConfirmedCase);
-  const archiveRows = lijst.filter(isArchived);
   const beoordelingNodig = (a: Actie) => !hasConfirmedCase(a) && !isArchived(a) && (a.status === "beoordeling" || hasCaseLink(a) ||
     (a.status === "fout" && (createsRegistration(a) || !a.userId || a.fout?.startsWith("Persoonlijke herkomst"))));
   const rij = (a: Actie) => {
@@ -276,7 +279,7 @@ async function renderQueueScreen(reconcile: boolean) {
     fouten.length ? h("ul", { class: "lijst" }, fouten.map(rij)) : null,
     h("h2", {}, "Wacht op verzending"),
     wacht.length ? h("ul", { class: "lijst" }, wacht.map(rij)) : h("p", { class: "leeg" }, centraal.length || beoordeling.length || fouten.length || afgeschermd ? "Geen eigen acties klaar voor verzending." : "Alles is verstuurd."),
-    archiveRows.length ? h("details", { class: "archief" }, h("summary", {}, `Afgehandeld op de server (${archiveRows.length})`),
+    archiveRows.length ? h("details", { class: "archief", ...(archiveWasOpen ? { open: "" } : {}) }, h("summary", {}, `Afgehandeld op de server (${archiveRows.length})`),
       h("p", {}, "Centraal afgewezen of afgehandeld. Deze regels blijven op deze pc bewaard en worden niet opnieuw verstuurd."),
       h("ul", { class: "lijst archief-lijst" }, archiveRows.map(rij))) : null,
     h("h2", {}, "Mijn zaken ter beoordeling"),

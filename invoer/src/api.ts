@@ -24,7 +24,9 @@ export async function stuur<T>(methode: string, pad: string, body?: unknown, ext
   } catch {
     throw new GeenVerbinding();
   }
-  const tekst = await r.text();
+  // Een antwoord dat halverwege stokt of wordt afgebroken, geldt als geen verbinding (onzekere uitkomst, regel blijft staan).
+  let tekst: string;
+  try { tekst = await r.text(); } catch { throw new GeenVerbinding(); }
   const data = tekst ? JSON.parse(tekst) : null;
   if (!r.ok) throw new ApiFout(r.status, data?.fout ?? `Fout ${r.status}`);
   return data as T;

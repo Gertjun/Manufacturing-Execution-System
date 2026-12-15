@@ -383,14 +383,22 @@ try {
       const seen = [];
       const sent = [];
       let onStatus = null;
+      let onPost = null;
+      let statusResponder = null;
       window.fetch = async (url, options) => {
         if (url === "/conflicten/offline-invoer/status") {
           const req = JSON.parse(options.body).requests;
           seen.push({ req, authorization: options.headers.authorization });
+          if (statusResponder) return statusResponder(options);
           if (onStatus) await onStatus();
           return new Response(JSON.stringify(answer(req)), { status: 200 });
         }
-        if (options?.method === "POST") { sent.push({ url, headers: options.headers }); return new Response(JSON.stringify({ fout: "Fictieve serverfout" }), { status: 500 }); }
+        if (url === "/conflicten/offline-invoer/mijn") { window.__mijnGets = (window.__mijnGets ?? 0) + 1; return new Response("[]", { status: 200 }); }
+        if (options?.method === "POST") {
+          sent.push({ url, headers: options.headers });
+          if (onPost) return onPost(url, options);
+          return new Response(JSON.stringify({ fout: "Fictieve serverfout" }), { status: 500 });
+        }
         return originalFetch(url, options);
       };
       const refreshCounts = async () => { answer = answer; await verwerk(); };
@@ -541,8 +549,8 @@ try {
         const rD2 = await addRow({ pad: "/overdracht", body: {}, status: "fout", serverRejected: true, requestKey: kDup });
         answer = req => caseFor(req, "/overdracht", kDup, "handled");
         await reconcileInputCases();
-        check("P06 dubbele lokale regels blijven rood", !(await readRow(rD1)).caseId && !(await readRow(rD2)).caseId &&
-          seen.at(-1).req.filter(r => r.request_key === kDup).length === 1);
+        check("P06/Q07 dubbele lokale regels blijven rood en worden niet opgevraagd", !(await readRow(rD1)).caseId && !(await readRow(rD2)).caseId &&
+          !seen.at(-1).req.some(r => r.request_key === kDup));
         // P07: andere opgeslagen inhoud: geen koppeling.
         const kPay = "eeeeeeee-eeee-4eee-8eee-000000000003";
         const rPay = await addRow({ pad: "/overdracht", body: { notitie: "lokaal" }, status: "fout", serverRejected: true, requestKey: kPay });
@@ -577,6 +585,129 @@ try {
           requestKey: "eeeeeeee-eeee-4eee-8eee-000000000007", caseId: "aaaaaaaa-1111-4111-8111-777777777777", caseStatus: "rejected" });
         check("P04 gearchiveerde meting telt niet als lopende wijziging", !(await heeftWachtende(regX)));
         await opslag.weg("wachtrij", rMeas);
+        // ---- G-161-B4 ----
+        const wq = await import("/invoer/src/wachtrij.ts");
+        // Q01: sessiewissel tijdens een verzending: geaccepteerd verzoek weg, weigering vastgelegd voor A, ronde stopt.
+        for (const [code, expectRow] of [[200, false], [409, true]]) {
+          for (const a of await opslag.alle("wachtrij")) await opslag.weg("wachtrij", a.volgnr);
+          sessie.token = aToken;
+          const q1 = await addRow({ pad: "/overdracht", body: { id: "f1f1f1f1-0000-4000-8000-00000000000" + (code === 200 ? "1" : "2") }, status: "wacht" });
+          const q1b = await addRow({ pad: "/overdracht", body: { id: "f1f1f1f1-0000-4000-8000-00000000001" + (code === 200 ? "1" : "2") }, status: "wacht" });
+          sent.length = 0;
+          onPost = async () => { sessie.token = token("b"); return new Response(code === 200 ? "{}" : JSON.stringify({ fout: "Fictief geweigerd" }), { status: code }); };
+          await verwerk(); await wq.queueIdle();
+          onPost = null; sessie.token = aToken;
+          const after = await readRow(q1);
+          check(`Q01 sessiewissel tijdens verzending (${code}): ${expectRow ? "weigering vastgelegd voor A" : "geaccepteerd verzoek verwijderd"}, ronde gestopt`,
+            sent.length === 1 && (expectRow ? after?.status === "fout" && after.userId === "a" : !after) && (await readRow(q1b))?.status === "wacht");
+          await opslag.weg("wachtrij", q1b); if (after) await opslag.weg("wachtrij", q1);
+        }
+        // Q10: twee gelijktijdige verwerk-aanroepen: één gedeelde belofte dekt beide rondes.
+        const q10 = await addRow({ pad: "/overdracht", body: { id: "f1f1f1f1-0000-4000-8000-000000000021" }, status: "wacht" });
+        sent.length = 0;
+        onPost = async () => { throw new TypeError("Fictief offline"); };
+        const p1 = verwerk(); const p2 = verwerk();
+        await wq.queueIdle();
+        const attemptsAtIdle = sent.length;
+        await Promise.all([p1, p2]);
+        onPost = null;
+        check("Q10 queueIdle wacht tot ook de tweede aangevraagde ronde klaar is", attemptsAtIdle === 2 && sent.length === 2 && (await readRow(q10))?.status === "wacht");
+        await opslag.weg("wachtrij", q10);
+        // Q09: een vastgelopen statusvraag en een stokkend antwoord houden het slot niet vast.
+        wq.setQueueRequestTimeout(300);
+        const q9 = await addRow({ pad: "/overdracht", body: {}, status: "fout", serverRejected: true, requestKey: "f1f1f1f1-0000-4000-8000-000000000031" });
+        statusResponder = (options) => new Promise((_, reject) => options.signal.addEventListener("abort", () => reject(new DOMException("Afgebroken", "AbortError"))));
+        const t0 = Date.now();
+        const hung = await reconcileInputCases();
+        check("Q09 vastgelopen statusvraag na de termijn afgebroken, niets veranderd", hung === false && Date.now() - t0 < 3000 && !(await readRow(q9)).caseId);
+        statusResponder = (options) => new Response(new ReadableStream({ start(c) { options.signal.addEventListener("abort", () => c.error(new DOMException("Afgebroken", "AbortError"))); } }), { status: 200 });
+        const stalled = await reconcileInputCases();
+        statusResponder = null;
+        const q9s = await addRow({ pad: "/overdracht", body: { id: "f1f1f1f1-0000-4000-8000-000000000032" }, status: "wacht" });
+        onPost = (url, options) => new Response(new ReadableStream({ start(c) { options.signal.addEventListener("abort", () => c.error(new DOMException("Afgebroken", "AbortError"))); } }), { status: 200 });
+        sent.length = 0;
+        await verwerk(); await wq.queueIdle();
+        onPost = null;
+        wq.setQueueRequestTimeout(20000);
+        check("Q09 stokkend antwoord: statusvraag afgebroken, verzending onzeker, regel blijft wachten", stalled === false && sent.length === 1 &&
+          (await readRow(q9s))?.status === "wacht" && (await navigator.locks.query()).held.length === 0);
+        await opslag.weg("wachtrij", q9); await opslag.weg("wachtrij", q9s);
+        // Q02: keuringsbesluit en conflictoplossing geblokkeerd na een geweigerde lotvorming van een andere operator.
+        const regQ2 = "f2f2f2f2-0000-4000-8000-000000000001";
+        const lotB = await addRow({ pad: "/lots", registratieId: regQ2, body: { id: "f2f2f2f2-0000-4000-8000-000000000002", registratieId: regQ2 }, status: "beoordeling",
+          serverRejected: true, caseId: "aaaaaaaa-1111-4111-8111-f20000000001", caseStatus: "rejected", userId: "b", operatorId: "persoon-b" });
+        const { beslisKeuring, losConflictOp } = await import("/invoer/src/registraties.ts");
+        sent.length = 0;
+        await weigert("Q02 keuringsbesluit geblokkeerd", () => beslisKeuring({ ...reg, id: regQ2, lokaal: false, keuring: { id: "k-fictief" } }, "vrijgegeven", null, "fictief"), /Startregistratie niet bevestigd/);
+        await weigert("Q02 conflictoplossing geblokkeerd", () => losConflictOp({ ...reg, id: regQ2 }, "c-fictief", "bestaand", null), /Startregistratie niet bevestigd/);
+        check("Q02 niets verstuurd", sent.length === 0);
+        await opslag.weg("wachtrij", lotB);
+        // Q03: UUID in hoofdletters bij de start, kleine letters bij het vervolg: toch geblokkeerd.
+        const upper = "F3F3F3F3-AAAA-4AAA-8AAA-00000000000A";
+        const startU = await addRow({ pad: "/registraties", body: { id: upper }, status: "beoordeling", serverRejected: true,
+          caseId: "aaaaaaaa-1111-4111-8111-f30000000001", caseStatus: "rejected", userId: "b", operatorId: "persoon-b" });
+        const nextL = await addRow({ pad: "/registraties/" + upper.toLowerCase() + "/waarden", body: { waarden: [] }, status: "wacht" });
+        sent.length = 0;
+        await verwerk(); await wq.queueIdle();
+        check("Q03 hoofdletter-/kleineletter-UUID: vervolg tegengehouden, niet verstuurd", sent.length === 0 && (await readRow(nextL))?.status === "beoordeling" &&
+          !!(await wq.blockedRegistration(upper.toLowerCase())));
+        await opslag.weg("wachtrij", startU); await opslag.weg("wachtrij", nextL);
+        // Q04: afgewezen meting maakt de optimistische lokale kopie ongeldig; offline geen oude waarde.
+        const { registratieSleutel } = await import("/invoer/src/registratieopslag.ts");
+        const { registratie } = await import("/invoer/src/registraties.ts");
+        const regQ4 = "f4f4f4f4-0000-4000-8000-000000000001";
+        await opslag.zet("cache", { ...reg, id: regQ4, lokaal: true, keuring: null }, registratieSleutel(regQ4, "a:persoon-a"));
+        const meas = await addRow({ pad: "/registraties/" + regQ4 + "/waarden", registratieId: regQ4, body: { waarden: [{ id: "m1" }] }, status: "fout", serverRejected: true,
+          requestKey: "f4f4f4f4-0000-4000-8000-000000000002" });
+        answer = req => caseFor(req, "/registraties/" + regQ4 + "/waarden", "f4f4f4f4-0000-4000-8000-000000000002", "rejected", { payload: { waarden: [{ id: "m1" }] } });
+        await reconcileInputCases();
+        const cachedQ4 = await opslag.haal("cache", registratieSleutel(regQ4, "a:persoon-a"));
+        let offlineQ4 = "geen fout";
+        try { await registratie(regQ4); } catch (e) { offlineQ4 = e.constructor.name; }
+        check("Q04 archivering maakt de lokale kopie ongeldig; offline geen optimistische waarde", (await readRow(meas))?.caseStatus === "rejected" &&
+          cachedQ4?.staleAfterRejection === true && offlineQ4 !== "geen fout");
+        // Q05/Q06: acties() bevat nooit archief; alleen het wachtrijscherm leest het apart.
+        check("Q05/Q06 acties() zonder archief, archivedActions() met", !(await wq.acties()).some(a => a.volgnr === meas) && (await wq.archivedActions()).some(a => a.volgnr === meas));
+        await opslag.weg("wachtrij", meas); await opslag.weg("cache", registratieSleutel(regQ4, "a:persoon-a"));
+        // Q07: identieke verzoeken op positie 1 en 101 (99 andere ertussen) worden nooit gekoppeld.
+        for (const a of await opslag.alle("wachtrij")) await opslag.weg("wachtrij", a.volgnr);
+        const dupKey = "f7f7f7f7-0000-4000-8000-000000000001";
+        const d1 = await addRow({ pad: "/overdracht", body: {}, status: "fout", serverRejected: true, requestKey: dupKey });
+        for (let i = 0; i < 99; i++) await addRow({ pad: "/overdracht", body: {}, status: "fout", serverRejected: true, requestKey: "f7f7f7f7-1111-4111-8111-" + String(i).padStart(12, "0") });
+        const d101 = await addRow({ pad: "/overdracht", body: {}, status: "fout", serverRejected: true, requestKey: dupKey });
+        answer = req => caseFor(req, "/overdracht", dupKey, "handled");
+        await reconcileInputCases(); await reconcileInputCases();
+        check("Q07 dubbel verzoek over de groepsgrens: geen enkele koppeling", !(await readRow(d1)).caseId && !(await readRow(d101)).caseId);
+        for (const a of await opslag.alle("wachtrij")) await opslag.weg("wachtrij", a.volgnr);
+        // Q08: één schermopening met één overgang: één statusvraag, één lezing van 'Mijn zaken'; open archief blijft open.
+        const { wachtrijScherm } = await import("/invoer/src/schermen/zoek.ts");
+        location.hash = "#/wachtrij";
+        const k8 = "f8f8f8f8-0000-4000-8000-000000000001";
+        await addRow({ pad: "/overdracht", body: {}, status: "fout", serverRejected: true, requestKey: k8 });
+        answer = req => caseFor(req, "/overdracht", k8, "handled");
+        window.__mijnGets = 0; seen.length = 0;
+        await wachtrijScherm();
+        await new Promise(r => setTimeout(r, 300));
+        const firstRender = { gets: window.__mijnGets, posts: seen.length, archive: !!document.querySelector("details.archief") };
+        document.querySelector("details.archief").open = true;
+        const k8b = "f8f8f8f8-0000-4000-8000-000000000002";
+        await addRow({ pad: "/overdracht", body: {}, status: "fout", serverRejected: true, requestKey: k8b });
+        answer = req => [...caseFor(req, "/overdracht", k8, "handled"), ...caseFor(req, "/overdracht", k8b, "handled")];
+        await reconcileInputCases();
+        await new Promise(r => setTimeout(r, 300));
+        check("Q08 één status-POST en één GET per overgang; open archief blijft open na verversen", firstRender.gets === 1 && firstRender.posts === 1 &&
+          firstRender.archive && window.__mijnGets === 2 && document.querySelector("details.archief")?.open === true &&
+          document.querySelector("details.archief summary")?.textContent === "Afgehandeld op de server (2)", JSON.stringify(firstRender) + " " + window.__mijnGets);
+        location.hash = "";
+        for (const a of await opslag.alle("wachtrij")) await opslag.weg("wachtrij", a.volgnr);
+        // P07 verscherpt: meerdere velden in omgekeerde volgorde.
+        const kOrd = "f7f7f7f7-2222-4222-8222-000000000001";
+        const rOrd = await addRow({ pad: "/overdracht", body: { a: 1, b: { c: 2, d: [1, 2] } }, status: "fout", serverRejected: true, requestKey: kOrd });
+        answer = req => caseFor(req, "/overdracht", kOrd, "open", { payload: { b: { d: [1, 2], c: 2 }, a: 1 } });
+        await reconcileInputCases();
+        check("P07 omgekeerde veldvolgorde op meerdere niveaus: gekoppeld", (await readRow(rOrd))?.caseStatus === "open");
+        answer = () => [];
+        await opslag.weg("wachtrij", rOrd);
         // N09: meer dan 100 open regels: de volgende ronde komt regel 101 en verder aan de beurt.
         for (const a of await opslag.alle("wachtrij")) await opslag.weg("wachtrij", a.volgnr);
         const many = [];
@@ -653,7 +784,8 @@ try {
     await second.close();
   }
   for (const naam of results) console.log("OK " + naam);
-  assert.ok(results.length >= 18);
+  // Exacte telling: een stil overgeslagen controle valt zo op (G-161-B4).
+  assert.equal(results.length, 127, `aantal controles ${results.length}`);
   console.log(results.length + " D101-controles geslaagd");
 } finally {
   await browser?.close();
