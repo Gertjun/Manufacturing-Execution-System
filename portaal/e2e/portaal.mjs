@@ -276,7 +276,10 @@ try {
   await page.getByRole("link", { name: herb.lotnummer }).click();
   await page.getByRole("heading", { name: `Lotpaspoort ${herb.lotnummer}` }).waitFor();
   await shot("08-lotpaspoort");
-  check("Lotpaspoort toont de herbewerking", (await page.locator(".feiten").innerText()).includes("te nat na verpakken"));
+  // #161: het lotpaspoort heeft meerdere feitenblokken die na elkaar verschijnen; zoek gericht het blok met de herbewerking.
+  const herbFeiten = page.locator(".feiten", { hasText: "te nat na verpakken" }).first();
+  await herbFeiten.waitFor({ timeout: 10000 });
+  check("Lotpaspoort toont de herbewerking", (await herbFeiten.innerText()).includes("te nat na verpakken"));
   const afwijkingenBlok = page.locator("main .blok").first();
   check("Afwijkingen bovenaan het lotpaspoort", await afwijkingenBlok.getByRole("heading", {name:"Afwijkingen",exact:true}).count() === 1);
   check("Afwijking (vochtgehalte) bovenaan", (await afwijkingenBlok.innerText()).includes("S18.3"));
