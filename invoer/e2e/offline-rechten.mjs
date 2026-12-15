@@ -950,6 +950,63 @@ try {
         onPost = null; wq.setQueueRequestTimeout(20000);
         check("R04 periodieke tikken tijdens een lopende ronde: één poging, regel blijft wachten", sent.length === 1 && (await readRow(r4))?.status === "wacht");
         await opslag.weg("wachtrij", r4);
+        // #164: een late 401 op een verzoek van een eerdere sessie laat de nieuwe sessie ongemoeid. Verwachtingen vooraf:
+        // (a) wissel A naar B: geen inlogvlag; de regel van A blijft van A en gaat nooit met het token van B mee;
+        //     de regel van B wordt met het token van B verstuurd. (b) nieuw token voor A: dezelfde regel gaat met het
+        //     nieuwe token. (c) 401 op het actuele token: vlag aan, regel blijft wachten, geen herhaling.
+        const bearer = options => options.headers.authorization.slice("Bearer ".length);
+        const clearQueue = async () => { for (const a of await opslag.alle("wachtrij")) await opslag.weg("wachtrij", a.volgnr); };
+        const unauthorized = () => new Response(JSON.stringify({ fout: "Sessie verlopen" }), { status: 401 });
+        const renewed = "test." + btoa(JSON.stringify({ sub: "a", operatorId: "persoon-a", rol: "operator", exp: Math.floor(Date.now() / 1000) + 7200 })) + ".test";
+        const bToken = token("b");
+        // Het eerste verzoek wacht tot de sessie is gewisseld en krijgt dan pas 401; daarna geldt alleen het actuele token.
+        const lateUnauthorized = async (nextToken, announce) => {
+          const calls = [];
+          let release;
+          const gate = new Promise(r => { release = r; });
+          onPost = async (url, options) => {
+            calls.push({ url, token: bearer(options), id: JSON.parse(options.body).id });
+            if (calls.length === 1) { await gate; return unauthorized(); }
+            return bearer(options) === nextToken ? new Response("{}", { status: 200 }) : unauthorized();
+          };
+          const round = verwerk();
+          for (let i = 0; i < 100 && !calls.length; i++) await new Promise(r => setTimeout(r, 10));
+          sessie.token = nextToken;
+          if (announce) wq.inloggenGelukt();
+          release();
+          await round; await wq.queueIdle();
+          onPost = null;
+          return calls;
+        };
+        const idA = "a1640000-0000-4000-8000-000000000001", idB = "b1640000-0000-4000-8000-000000000001";
+        for (const announce of [true, false]) {
+          const how = announce ? "na aanmelden in dit tabblad" : "na wissel buiten dit tabblad om";
+          await clearQueue(); sessie.token = aToken; wq.inloggenGelukt(); await wq.queueIdle();
+          const rowA = await addRow({ pad: "/overdracht", body: { id: idA }, status: "wacht" });
+          const rowB = await addRow({ pad: "/overdracht", body: { id: idB }, status: "wacht", userId: "b", operatorId: "persoon-b" });
+          const calls = await lateUnauthorized(bToken, announce);
+          const keptA = await readRow(rowA);
+          check(`#164 late 401 van A, ${how} naar B: geen inlogvlag`, latestStatus.inloggenNodig === false && latestStatus.verbonden === true);
+          check(`#164 ${how} naar B: regel van A blijft van A en gaat niet met het token van B mee`, keptA?.userId === "a" &&
+            keptA.operatorId === "persoon-a" && keptA.body.id === idA && calls.filter(c => c.id === idA).every(c => c.token === aToken), JSON.stringify(calls.map(c => c.id)));
+          check(`#164 ${how} naar B: regel van B verstuurd met het token van B`, !(await readRow(rowB)) &&
+            calls.filter(c => c.id === idB).length === 1 && calls.find(c => c.id === idB).token === bToken);
+          await clearQueue(); sessie.token = aToken; wq.inloggenGelukt(); await wq.queueIdle();
+          const rowRenewed = await addRow({ pad: "/overdracht", body: { id: idA }, status: "wacht" });
+          const again = await lateUnauthorized(renewed, announce);
+          check(`#164 late 401, ${how} met nieuw token voor A: geen inlogvlag en dezelfde regel met het nieuwe token verstuurd`,
+            latestStatus.inloggenNodig === false && !(await readRow(rowRenewed)) && again.length === 2 && again[0].token === aToken &&
+            again[1].token === renewed && again.every(c => c.id === idA));
+        }
+        await clearQueue(); sessie.token = aToken; wq.inloggenGelukt(); await wq.queueIdle();
+        const rowCurrent = await addRow({ pad: "/overdracht", body: { id: idA }, status: "wacht" });
+        let currentCalls = 0;
+        onPost = async () => { currentCalls++; return unauthorized(); };
+        await verwerk(); await wq.queueIdle();
+        onPost = null;
+        check("#164 401 op het actuele token: inlogvlag aan, één poging, regel blijft wachten", latestStatus.inloggenNodig === true &&
+          currentCalls === 1 && (await readRow(rowCurrent))?.status === "wacht");
+        await clearQueue(); wq.inloggenGelukt(); await wq.queueIdle();
         // P07 verscherpt: meerdere velden in omgekeerde volgorde.
         const kOrd = "f7f7f7f7-2222-4222-8222-000000000001";
         const rOrd = await addRow({ pad: "/overdracht", body: { a: 1, b: { c: 2, d: [1, 2] } }, status: "fout", serverRejected: true, requestKey: kOrd });
@@ -1035,7 +1092,7 @@ try {
   }
   for (const naam of results) console.log("OK " + naam);
   // Exacte telling: een stil overgeslagen controle valt zo op (G-161-B4).
-  assert.equal(results.length, 153, `aantal controles ${results.length}`);
+  assert.equal(results.length, 162, `aantal controles ${results.length}`);
   console.log(results.length + " D101-controles geslaagd");
 } finally {
   await browser?.close();

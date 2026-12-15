@@ -556,8 +556,8 @@ async function runQueue(): Promise<void> {
         await tel();
         continue;
       }
+      const token = sessie.token;
       try {
-        const token = sessie.token;
         if (!token || sessie.inhoud()?.sub !== identiteit.sub) break;
         const antwoord = await withTimeout((signal) => stuur("POST", volgende.pad, volgende.body, { ...koppen(volgende), authorization: `Bearer ${token}` }, signal));
         meld({ verbonden: true });
@@ -570,6 +570,13 @@ async function runQueue(): Promise<void> {
           break; // later opnieuw, volgorde blijft bewaard
         }
         if (e instanceof ApiFout && e.status === 401) {
+          if (token !== sessie.token) {
+            // #164: deze 401 hoort bij een eerdere sessie. De regel blijft wachten, met zijn eigenaar; een nieuwe
+            // ronde beoordeelt de wachtrij met de sessie van nu.
+            meld({ verbonden: true });
+            rerunRequested = true;
+            break;
+          }
           meld({ verbonden: true, inloggenNodig: true });
           break;
         }
