@@ -5,7 +5,7 @@ import { ApiFout, GeenVerbinding, nieuwId, stuur } from "./api";
 import { opslag } from "./opslag";
 import { sessie } from "./sessie";
 import type { Registratie } from "./types";
-import { bewaarEigenRegistratie, registratieSleutel, registratieIdentiteit } from "./registratieopslag";
+import { bewaarEigenRegistratie, legacyRegistrationCacheKey, nextCacheRevision, registratieSleutel, registratieIdentiteit, STALE_COPY_MESSAGE, type CachedCopy } from "./registratieopslag";
 import { rechten, heeftProductRecht } from "./rechten";
 
 export interface Actie {
@@ -204,12 +204,6 @@ async function withTimeout<T>(run: (signal: AbortSignal) => Promise<T>): Promise
   const timer = setTimeout(() => controller.abort(), queueRequestTimeoutMs);
   try { return await run(controller.signal); } finally { clearTimeout(timer); }
 }
-async function invalidateLocalRegistration(registrationId: string, identity: string) {
-  const key = registratieSleutel(registrationId, identity);
-  const cached = await opslag.haal<Registratie & { staleAfterRejection?: boolean }>("cache", key);
-  // Alleen een kopie met optimistische invoer (lokaal) kan de afgewezen waarde bevatten (G-161-B5 R03).
-  if (cached && cached.lokaal && !cached.staleAfterRejection) await opslag.zet("cache", { ...cached, staleAfterRejection: true }, key);
-}
 
 /**
  * #161 (D164, keuze A voor alle wachtrijpaden; archiveren, nooit automatisch wissen). De pc vraagt per eigen,
@@ -265,9 +259,21 @@ export async function reconcileInputCases(): Promise<boolean> {
       const match = matches.length === 1 && typeof matches[0].case_id === "string" && UUID.test(matches[0].case_id) &&
         CASE_STATES.has(matches[0].status) && sameContent(matches[0].payload, action.body ?? {}) ? matches[0] : null;
       if (matches.length && !match) continue; // afwijkend antwoord of andere inhoud: niets doen
-      // G-161-B5 R01: eerst de lokale kopie ongeldig maken, dan pas archiveren (nooit een archief met een bruikbare oude kopie).
+      // G-161-B6 S04: archiveren en de optimistische kopie ongeldig maken in één transactie; geen koppeling = kopie ongemoeid.
       const registrationForCopy = registrationOf(action);
-      if (match && match.status !== "open" && registrationForCopy && !createsRegistration(action)) await invalidateLocalRegistration(registrationForCopy, sub + ":" + operatorId);
+      const identity = sub + ":" + operatorId;
+      const cacheKeys = registrationForCopy && !createsRegistration(action)
+        ? [registratieSleutel(registrationForCopy, identity), ...(action.registratieId && legacyRegistrationCacheKey(action.registratieId, identity) ? [legacyRegistrationCacheKey(action.registratieId, identity)!] : [])]
+        : [];
+      const cacheEffect = cacheKeys.length ? {
+        keys: cacheKeys,
+        when: (decision: Actie) => isArchived(decision),
+        // Alleen een kopie met optimistische invoer (lokaal) kan de afgewezen waarde bevatten (G-161-B5 R03).
+        apply: (value: unknown) => {
+          const copy = value as CachedCopy;
+          return copy.lokaal && !copy.staleAfterRejection ? { ...copy, staleAfterRejection: true, cacheRevision: nextCacheRevision() } : null;
+        },
+      } : undefined;
       const outcome = await opslag.updateQueueEntry<Actie>(action.volgnr!, (current, queue) => {
         if (!sameSession(token, sub, operatorId) || !current || current.status === "wacht" || isArchived(current) || !sameAction(current, action)) return null;
         // Een zaak hoort bij hoogstens één lokale regel (G-161-B4 Q07), en een gelijk verzoek mag er niet bijgekomen zijn (R02).
@@ -279,7 +285,7 @@ export async function reconcileInputCases(): Promise<boolean> {
         if (hasCaseLink(current) && current.caseId !== match.case_id) return null; // nooit een andere zaak overnemen
         const next = match.status as "open" | "handled" | "rejected";
         return current.caseId === match.case_id && current.caseStatus === next ? null : { ...current, caseId: match.case_id, caseStatus: next };
-      });
+      }, cacheEffect);
       if (outcome !== "unchanged") any = true;
     }
     return any;
@@ -336,7 +342,14 @@ function zonderGeheim(body: unknown): unknown {
 }
 
 type NieuweActie = Omit<Actie, "status" | "aangemaakt" | "operatorId" | "operatornaam" | "userId">;
-type Context = { registratie: Registratie; startRecht?: "execution.start" | "inspection.start" };
+type Context = {
+  registratie: Registratie;
+  startRecht?: "execution.start" | "inspection.start";
+  /** G-161-B6: past alleen deze wijziging toe op de actuele lokale kopie, binnen de opslagtransactie. */
+  applyTo?: (base: Registratie) => Registratie;
+  /** Na afloop: de werkelijk opgeslagen kopie. */
+  stored?: Registratie;
+};
 
 export function controleerOfflineActie(actie: NieuweActie, context?: Context): void {
   if (!sessie.geldig() || !sessie.inhoud()?.operatorId || !rechten()?.personal || !rechten()?.linkedPerson)
@@ -376,19 +389,30 @@ export function controleerOfflineActie(actie: NieuweActie, context?: Context): v
 export async function voegActiesToe(nieuweActies: NieuweActie[], context?: Context, token = sessie.token) {
   const identiteit = registratieIdentiteit();
   const i = sessie.inhoud()!;
-  const controleer = (queue?: unknown[]) => {
+  let toStore: Registratie | undefined;
+  const controleer = (queue?: unknown[], currentCopy?: unknown) => {
     if (token !== sessie.token || identiteit !== registratieIdentiteit()) throw new Error("Sessie gewijzigd");
     for (const actie of nieuweActies) controleerOfflineActie(actie, context);
     if (queue && context) {
       const refusal = refusedStart(queue as Actie[], context.registratie.id);
       if (refusal) throw new Error(startRefusalMessage(refusal));
+      // G-161-B6 S03: markering in dezelfde transactie; S02: nooit het oude formulier als geheel wegschrijven.
+      const current = currentCopy as CachedCopy | undefined;
+      if (current?.staleAfterRejection) throw new Error(STALE_COPY_MESSAGE);
+      const next = current && context.applyTo ? context.applyTo(current) : context.registratie;
+      toStore = { ...(next as CachedCopy), cacheRevision: nextCacheRevision() } as Registratie;
+      delete (toStore as CachedCopy).staleAfterRejection;
+      return toStore;
     }
+    return undefined;
   };
   controleer();
   await opslag.voegActiesToe(nieuweActies.map(actie => ({
     ...actie, status: "wacht", aangemaakt: new Date().toISOString(),
     userId: i.sub, operatorId: i.operatorId, operatornaam: sessie.operatornaam ?? undefined, requestKey: nieuwId(),
-  })), context ? { sleutel: registratieSleutel(context.registratie.id, identiteit), waarde: context.registratie } : undefined, controleer);
+  })), context ? { sleutel: registratieSleutel(context.registratie.id, identiteit),
+    legacySleutel: legacyRegistrationCacheKey(context.registratie.id, identiteit), waarde: context.registratie } : undefined, controleer);
+  if (context && toStore) context.stored = toStore;
   await tel();
   announceQueueChange(true);
   void verwerk();

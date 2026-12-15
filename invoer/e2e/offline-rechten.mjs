@@ -701,6 +701,94 @@ try {
         await reconcileInputCases();
         check("R03 bevestigde serverkopie blijft bruikbaar na latere afwijzing", (await readRow(meas2))?.caseStatus === "rejected" &&
           !(await opslag.haal("cache", keyQ4))?.staleAfterRejection && (await registratie(regQ4))?.fictiefZichtbaar === 4);
+        // ---- G-161-B6 ----
+        const fieldP = (r) => r?.velden?.find(v => v.code === "P")?.waarde?.gemeten;
+        const freshCase = async (id, key, payload) => {
+          const row = await addRow({ pad: "/registraties/" + id + "/waarden", registratieId: id, body: payload, status: "fout", serverRejected: true, requestKey: key });
+          return row;
+        };
+        // S01: lezing A houdt oude X=8 vast; na afwijzing haalt lezing B de serverwaarde 4; A eindigt offline en geeft 4.
+        const regS1 = "a1a1a1a1-0000-4000-8000-000000000001";
+        const keyS1 = registratieSleutel(regS1, "a:persoon-a");
+        await opslag.zet("cache", { ...reg, id: regS1, lokaal: true, keuring: null, fictiefZichtbaar: 8 }, keyS1);
+        const caseS1 = "a1a1a1a1-0000-4000-8000-000000000002";
+        await freshCase(regS1, caseS1, { waarden: [{ id: "s1" }] });
+        let releaseA; let getCalls = 0;
+        getResponder = (url) => {
+          if (url !== "/registraties/" + regS1) return url.startsWith("/registraties/") ? Promise.reject(new TypeError("Fictief offline")) : undefined;
+          getCalls++;
+          if (getCalls === 1) return new Promise((_, reject) => { releaseA = () => reject(new TypeError("Fictief offline")); });
+          return new Response(JSON.stringify({ ...reg, id: regS1, lokaal: false, keuring: null, fictiefZichtbaar: 4 }), { status: 200 });
+        };
+        const readA = registratie(regS1).then(r => ({ ok: r }), e => ({ error: String(e) }));
+        await new Promise(r => setTimeout(r, 50));
+        answer = req => caseFor(req, "/registraties/" + regS1 + "/waarden", caseS1, "rejected", { payload: { waarden: [{ id: "s1" }] } });
+        await reconcileInputCases();
+        const readB = await registratie(regS1);
+        releaseA();
+        const resultA = await readA;
+        check("S01 lopende lezing na verversing geeft de actuele kopie (4), nooit de oude 8", readB?.fictiefZichtbaar === 4 && resultA.ok?.fictiefZichtbaar === 4);
+        getResponder = offlineGet;
+        // S02: oud formulier (X=8) na afwijzing en verversing naar 4: nieuwe invoer P=5 komt op de actuele kopie (4), niet op 8.
+        const regS2 = "a2a2a2a2-0000-4000-8000-000000000001";
+        const keyS2 = registratieSleutel(regS2, "a:persoon-a");
+        await opslag.zet("cache", { ...reg, id: regS2, lokaal: true, keuring: null, fictiefZichtbaar: 8 }, keyS2);
+        const caseS2 = "a2a2a2a2-0000-4000-8000-000000000002";
+        await freshCase(regS2, caseS2, { waarden: [{ id: "s2" }] });
+        const oldForm = await registratie(regS2);
+        const oldFormValue = oldForm?.fictiefZichtbaar;
+        answer = req => caseFor(req, "/registraties/" + regS2 + "/waarden", caseS2, "rejected", { payload: { waarden: [{ id: "s2" }] } });
+        await reconcileInputCases();
+        getResponder = (url) => url === "/registraties/" + regS2 ? new Response(JSON.stringify({ ...reg, id: regS2, lokaal: false, keuring: null, fictiefZichtbaar: 4 }), { status: 200 }) : undefined;
+        await registratie(regS2);
+        getResponder = offlineGet;
+        await slaWaardenOp(oldForm, [{ code: "P", setting: null, gemeten: 5 }]);
+        const afterS2 = await registratie(regS2);
+        check("S02 oud formulier: alleen de nieuwe wijziging op de actuele kopie (4 met P=5), nooit 8", oldFormValue === 8 &&
+          afterS2?.fictiefZichtbaar === 4 && fieldP(afterS2) === 5 && oldForm.fictiefZichtbaar === 4);
+        // S03: afwijzing precies tussen de voorcontrole en de opslagtransactie: transactie weigert, niets bijgezet, markering blijft.
+        const regS3 = "a3a3a3a3-0000-4000-8000-000000000001";
+        const keyS3 = registratieSleutel(regS3, "a:persoon-a");
+        await opslag.zet("cache", { ...reg, id: regS3, lokaal: true, keuring: null, fictiefZichtbaar: 8 }, keyS3);
+        const caseS3 = "a3a3a3a3-0000-4000-8000-000000000002";
+        await freshCase(regS3, caseS3, { waarden: [{ id: "s3" }] });
+        const formS3 = await registratie(regS3);
+        const realAdd = opslag.voegActiesToe;
+        opslag.voegActiesToe = async (...args) => {
+          answer = req => caseFor(req, "/registraties/" + regS3 + "/waarden", caseS3, "rejected", { payload: { waarden: [{ id: "s3" }] } });
+          await reconcileInputCases();
+          return realAdd.apply(opslag, args);
+        };
+        const countS3 = (await opslag.alle("wachtrij")).length;
+        let errS3 = "";
+        try { await slaWaardenOp(formS3, [{ code: "P", setting: null, gemeten: 5 }]); } catch (e) { errS3 = String(e); } finally { opslag.voegActiesToe = realAdd; }
+        check("S03 afwijzing tijdens het opslaan: transactie weigert, niets bijgezet, markering blijft", errS3.includes(STALE_COPY_MESSAGE) &&
+          (await opslag.alle("wachtrij")).length === countS3 && (await opslag.haal("cache", keyS3))?.staleAfterRejection === true && (await opslag.haal("cache", keyS3))?.fictiefZichtbaar === 8);
+        // S04: een identieke regel verschijnt tijdens de statusvraag: geen koppeling en de kopie blijft ongemoeid.
+        const regS4 = "a4a4a4a4-0000-4000-8000-000000000001";
+        const keyS4 = registratieSleutel(regS4, "a:persoon-a");
+        await opslag.zet("cache", { ...reg, id: regS4, lokaal: true, keuring: null, fictiefZichtbaar: 8 }, keyS4);
+        const caseS4 = "a4a4a4a4-0000-4000-8000-000000000002";
+        const rowS4 = await freshCase(regS4, caseS4, { waarden: [{ id: "s4" }] });
+        answer = req => caseFor(req, "/registraties/" + regS4 + "/waarden", caseS4, "rejected", { payload: { waarden: [{ id: "s4" }] } });
+        onStatus = async () => { const cur = await readRow(rowS4); const { volgnr, ...copy } = cur; await opslag.zet("wachtrij", { ...copy, status: "wacht", serverRejected: undefined }); };
+        await reconcileInputCases();
+        onStatus = null;
+        check("S04 laat duplicaat: geen koppeling en geen ongeldig-markering", !(await readRow(rowS4)).caseId && !(await opslag.haal("cache", keyS4))?.staleAfterRejection);
+        // S05: kopie onder een oudere sleutel met hoofdletters wordt ook ongeldig gemaakt.
+        const regS5 = "A5A5A5A5-0000-4000-8000-000000000001";
+        const { legacyRegistrationCacheKey } = await import("/invoer/src/registratieopslag.ts");
+        const legacyS5 = legacyRegistrationCacheKey(regS5, "a:persoon-a");
+        await opslag.zet("cache", { ...reg, id: regS5, lokaal: true, keuring: null, fictiefZichtbaar: 8 }, legacyS5);
+        const caseS5 = "a5a5a5a5-0000-4000-8000-000000000002";
+        await freshCase(regS5, caseS5, { waarden: [{ id: "s5" }] });
+        const beforeS5 = await registratie(regS5);
+        answer = req => caseFor(req, "/registraties/" + regS5 + "/waarden", caseS5, "rejected", { payload: { waarden: [{ id: "s5" }] } });
+        await reconcileInputCases();
+        let errS5 = "";
+        try { await registratie(regS5); } catch (e) { errS5 = String(e); }
+        check("S05 oudere hoofdlettersleutel: eerst leesbaar, na afwijzing de specifieke melding", beforeS5?.fictiefZichtbaar === 8 && errS5.includes(STALE_COPY_MESSAGE));
+        for (const k of [keyS1, keyS2, keyS3, keyS4, legacyS5]) await opslag.weg("cache", k);
         getResponder = null;
         // Q05/Q06: acties() bevat nooit archief; alleen het wachtrijscherm leest het apart.
         check("Q05/Q06 acties() zonder archief, archivedActions() met", !(await wq.acties()).some(a => a.volgnr === meas) && (await wq.archivedActions()).some(a => a.volgnr === meas));
@@ -846,7 +934,7 @@ try {
   }
   for (const naam of results) console.log("OK " + naam);
   // Exacte telling: een stil overgeslagen controle valt zo op (G-161-B4).
-  assert.equal(results.length, 136, `aantal controles ${results.length}`);
+  assert.equal(results.length, 141, `aantal controles ${results.length}`);
   console.log(results.length + " D101-controles geslaagd");
 } finally {
   await browser?.close();

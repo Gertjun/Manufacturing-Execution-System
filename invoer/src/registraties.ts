@@ -143,34 +143,42 @@ export interface Invoer {
 export async function slaWaardenOp(reg: Registratie, invoer: Invoer[]) {
   const origineel = reg;
   await assertLocalCopyUsable(reg.id);
-  reg = structuredClone(reg);
   const token = sessie.token;
   const waarden = invoer.map((i) => ({ id: nieuwId(), veldcode: i.code, setting: i.setting, gemeten: i.gemeten }));
   const nu = new Date().toISOString();
-  reg.velden = reg.velden!.map((v) => {
-    const w = waarden.find((x) => x.veldcode === v.code);
-    if (!w) return v;
-    return {
-      ...v,
-      waarde: {
-        id: w.id,
-        setting: w.setting,
-        gemeten: w.gemeten,
-        markering: markeringVoorVeld(v, w.setting, w.gemeten),
-        gecorrigeerd: false,
-        ingevoerd_op: nu,
-        wacht: true,
-      },
-    };
-  });
-  reg.lokaal = true;
+  // G-161-B6 S02/S03: alleen deze wijziging, toegepast op de actuele lokale kopie (in de opslagtransactie).
+  const change = (base: Registratie): Registratie => {
+    const r = structuredClone(base);
+    r.velden = r.velden!.map((v) => {
+      const w = waarden.find((x) => x.veldcode === v.code);
+      if (!w) return v;
+      return {
+        ...v,
+        waarde: {
+          id: w.id,
+          setting: w.setting,
+          gemeten: w.gemeten,
+          markering: markeringVoorVeld(v, w.setting, w.gemeten),
+          gecorrigeerd: false,
+          ingevoerd_op: nu,
+          wacht: true,
+        },
+      };
+    });
+    r.lokaal = true;
+    return r;
+  };
+  reg = change(reg);
+  const context = { registratie: reg, applyTo: change };
   await voegToe({
     omschrijving: `${reg.stapcode} ${reg.batchnummer ?? reg.lotnummer}: ${invoer.map((i) => i.code).join(", ")} opslaan`,
     methode: "POST",
     pad: `/registraties/${reg.id}/waarden`,
     body: { waarden },
     registratieId: reg.id,
-  }, { registratie: reg }, token);
+  }, context, token);
+  // Het formulier krijgt de werkelijk opgeslagen kopie (actuele stand plus deze wijziging).
+  reg = (context as { stored?: Registratie }).stored ?? reg;
   Object.assign(origineel, reg);
   return reg;
 }
@@ -184,22 +192,29 @@ export interface GrondstofInvoer {
 export async function slaGrondstoffenOp(reg: Registratie, invoer: GrondstofInvoer[]) {
   const origineel = reg;
   await assertLocalCopyUsable(reg.id);
-  reg = structuredClone(reg);
   const token = sessie.token;
   const regels = invoer.map((g) => ({ id: nieuwId(), code: g.code, partij: g.partij, hoeveelheid: g.hoeveelheid }));
   const nu = new Date().toISOString();
-  reg.grondstoffen = (reg.grondstoffen ?? []).map((g) => {
-    const r = regels.find((x) => x.code === g.code);
-    return r ? { ...g, gebruik: { id: r.id, partij: r.partij, hoeveelheid: r.hoeveelheid, gecorrigeerd: false, ingevoerd_op: nu, wacht: true } } : g;
-  });
-  reg.lokaal = true;
+  const change = (base: Registratie): Registratie => {
+    const c = structuredClone(base);
+    c.grondstoffen = (c.grondstoffen ?? []).map((g) => {
+      const r = regels.find((x) => x.code === g.code);
+      return r ? { ...g, gebruik: { id: r.id, partij: r.partij, hoeveelheid: r.hoeveelheid, gecorrigeerd: false, ingevoerd_op: nu, wacht: true } } : g;
+    });
+    c.lokaal = true;
+    return c;
+  };
+  reg = change(reg);
+  const context = { registratie: reg, applyTo: change };
   await voegToe({
     omschrijving: `${reg.stapcode} ${reg.batchnummer ?? reg.lotnummer}: grondstof ${invoer.map((g) => `${g.code} ${g.partij}`).join(", ")}`,
     methode: "POST",
     pad: `/registraties/${reg.id}/grondstoffen`,
     body: { grondstoffen: regels },
     registratieId: reg.id,
-  }, { registratie: reg }, token);
+  }, context, token);
+  // Het formulier krijgt de werkelijk opgeslagen kopie (actuele stand plus deze wijziging).
+  reg = (context as { stored?: Registratie }).stored ?? reg;
   Object.assign(origineel, reg);
   return reg;
 }
@@ -217,8 +232,7 @@ export async function corrigeerGrondstof(reg: Registratie, code: string, partij:
     reden,
     ...(vervangt ? { vervangt } : {}),
   });
-  await bewaarEigenRegistratie({ ...antwoord, lokaal: false }, identiteit);
-  return antwoord;
+  return bewaarEigenRegistratie({ ...antwoord, lokaal: false }, identiteit);
 }
 
 /** Kritisch besluit: uitsluitend rechtstreeks, persoonlijk bevestigd, geen optimistische status. */
@@ -229,29 +243,39 @@ export async function beslisKeuring(reg: Registratie, besluit: "vrijgegeven" | "
   if (!wachtwoord) throw new Error("Persoonlijke bevestiging vereist");
   const identiteit = registratieIdentiteit();
   const antwoord = await stuur<Registratie>("POST", `/keuringen/${reg.keuring.id}/besluit`, { besluit, reden, wachtwoord, ...(stapcode ? { stapcode } : {}) });
-  await bewaarEigenRegistratie({ ...antwoord, lokaal: false }, identiteit);
-  return antwoord;
+  return bewaarEigenRegistratie({ ...antwoord, lokaal: false }, identiteit);
 }
 
 /** Instructie bevestigen (#121/U1): ook offline, in de wachtrij vóór het afronden; de server controleert de getoonde tekst. */
 export async function bevestigInstructie(reg: Registratie, code: string) {
   const origineel = reg;
   await assertLocalCopyUsable(reg.id);
-  reg = structuredClone(reg);
   const token = sessie.token;
-  const instructie = reg.control_recipe?.instructies?.find((i) => i.code === code);
-  if (!instructie) throw new Error("Onbekende instructie");
-  instructie.bevestigd_op = new Date().toISOString();
-  instructie.bevestigd_door = sessie.operatornaam ?? null;
-  instructie.wacht = true;
-  reg.lokaal = true;
+  const tekst = reg.control_recipe?.instructies?.find((i) => i.code === code)?.tekst;
+  if (tekst === undefined) throw new Error("Onbekende instructie");
+  const moment = new Date().toISOString();
+  const door = sessie.operatornaam ?? null;
+  const change = (base: Registratie): Registratie => {
+    const c = structuredClone(base);
+    const instructie = c.control_recipe?.instructies?.find((i) => i.code === code);
+    if (!instructie) throw new Error("Onbekende instructie");
+    instructie.bevestigd_op = moment;
+    instructie.bevestigd_door = door;
+    instructie.wacht = true;
+    c.lokaal = true;
+    return c;
+  };
+  reg = change(reg);
+  const context = { registratie: reg, applyTo: change };
   await voegToe({
     omschrijving: `${reg.stapcode} ${reg.batchnummer ?? reg.lotnummer}: instructie ${code} bevestigd`,
     methode: "POST",
     pad: `/registraties/${reg.id}/instructies`,
-    body: { id: nieuwId(), code, tekst: instructie.tekst },
+    body: { id: nieuwId(), code, tekst },
     registratieId: reg.id,
-  }, { registratie: reg }, token);
+  }, context, token);
+  // Het formulier krijgt de werkelijk opgeslagen kopie (actuele stand plus deze wijziging).
+  reg = (context as { stored?: Registratie }).stored ?? reg;
   Object.assign(origineel, reg);
   return reg;
 }
@@ -260,21 +284,28 @@ export async function bevestigInstructie(reg: Registratie, code: string) {
 export async function chooseEquipment(reg: Registratie, eis: string, middel: string) {
   const origineel = reg;
   await assertLocalCopyUsable(reg.id);
-  reg = structuredClone(reg);
   const token = sessie.token;
-  const keuze = reg.control_recipe?.middelkeuze?.find((k) => k.eis === eis);
-  if (!keuze) throw new Error("Onbekende middelenvereiste");
-  keuze.gekozen = [...keuze.gekozen, middel];
-  keuze.kandidaten = keuze.kandidaten.filter((k) => k.middel !== middel);
-  keuze.wacht = true;
-  reg.lokaal = true;
+  const change = (base: Registratie): Registratie => {
+    const c = structuredClone(base);
+    const keuze = c.control_recipe?.middelkeuze?.find((k) => k.eis === eis);
+    if (!keuze) throw new Error("Onbekende middelenvereiste");
+    keuze.gekozen = [...keuze.gekozen, middel];
+    keuze.kandidaten = keuze.kandidaten.filter((k) => k.middel !== middel);
+    keuze.wacht = true;
+    c.lokaal = true;
+    return c;
+  };
+  reg = change(reg);
+  const context = { registratie: reg, applyTo: change };
   await voegToe({
     omschrijving: `${reg.stapcode} ${reg.batchnummer ?? reg.lotnummer}: middel ${middel} gekozen`,
     methode: "POST",
     pad: `/registraties/${reg.id}/middelen`,
     body: { id: nieuwId(), eis, middel },
     registratieId: reg.id,
-  }, { registratie: reg }, token);
+  }, context, token);
+  // Het formulier krijgt de werkelijk opgeslagen kopie (actuele stand plus deze wijziging).
+  reg = (context as { stored?: Registratie }).stored ?? reg;
   Object.assign(origineel, reg);
   return reg;
 }
@@ -282,17 +313,25 @@ export async function chooseEquipment(reg: Registratie, eis: string, middel: str
 export async function rondAf(reg: Registratie) {
   const origineel = reg;
   await assertLocalCopyUsable(reg.id);
-  reg = structuredClone(reg);
   const token = sessie.token;
-  reg.status = "afgerond";
-  reg.afgerond_op = new Date().toISOString();
-  reg.lokaal = true;
+  const moment = new Date().toISOString();
+  const change = (base: Registratie): Registratie => {
+    const c = structuredClone(base);
+    c.status = "afgerond";
+    c.afgerond_op = moment;
+    c.lokaal = true;
+    return c;
+  };
+  reg = change(reg);
+  const context = { registratie: reg, applyTo: change };
   await voegToe({
     omschrijving: `${reg.stapcode} ${reg.batchnummer ?? reg.lotnummer} afronden`,
     methode: "POST",
     pad: `/registraties/${reg.id}/afronden`,
     registratieId: reg.id,
-  }, { registratie: reg }, token);
+  }, context, token);
+  // Het formulier krijgt de werkelijk opgeslagen kopie (actuele stand plus deze wijziging).
+  reg = (context as { stored?: Registratie }).stored ?? reg;
   Object.assign(origineel, reg);
 }
 
@@ -308,8 +347,7 @@ export async function corrigeer(reg: Registratie, veldcode: string, gemeten: num
     reden,
     ...(vervangt ? { vervangt } : {}),
   });
-  await bewaarEigenRegistratie({ ...antwoord, lokaal: false }, identiteit);
-  return antwoord;
+  return bewaarEigenRegistratie({ ...antwoord, lokaal: false }, identiteit);
 }
 
 /** Een conflict oplossen (#85): welke invoer blijft. Alleen met verbinding, zoals een correctie. */
@@ -318,8 +356,7 @@ export async function losConflictOp(reg: Registratie, id: string, keuze: "bestaa
   if (blocked) throw new Error(startRefusalMessage(blocked));
   const identiteit = registratieIdentiteit();
   const antwoord = await stuur<Registratie>("POST", `/conflicten/${id}/oplossen`, { keuze, reden });
-  await bewaarEigenRegistratie({ ...antwoord, lokaal: false }, identiteit);
-  return antwoord;
+  return bewaarEigenRegistratie({ ...antwoord, lokaal: false }, identiteit);
 }
 
 /**
@@ -340,20 +377,28 @@ export async function registratie(id: string): Promise<Registratie | undefined> 
   if (token !== sessie.token) throw new Error("Sessie gewijzigd");
   const refusal = await blockedRegistration(id);
   if (refusal) throw new Error(startRefusalMessage(refusal));
+  const currentSafeCopy = async () => {
+    const copy = await leesEigenRegistratie(id, identiteit);
+    const own = (await acties()).filter(a => a.registratieId === id && !isArchived(a));
+    if (!veilig || !copy || !leesbaar(copy) || copy.keuring?.wacht || copy.staleAfterRejection ||
+        own.some(a => a.status === "beoordeling" || /\/keuringen\//.test(a.pad)) || await blockedRegistration(id)) return undefined;
+    return { copy: copy as Registratie, own };
+  };
   try {
     const vers = await stuur<Registratie>("GET", `/registraties/${id}`);
     if (token !== sessie.token) throw new Error("Sessie gewijzigd");
-    // G-161-B5 R01: de markering opnieuw lezen; ze kan tijdens de servervraag gezet zijn.
-    if (veilig && !(await isLocalCopyStale(id, identiteit)) && eigen.some(a => a.status === "wacht" || a.status === "fout")) return hier;
-    await bewaarEigenRegistratie({ ...vers, lokaal: false }, identiteit);
-    return vers;
+    // G-161-B6 S01: nooit het vooraf gelezen exemplaar teruggeven; altijd de actuele kopie opnieuw lezen en toetsen.
+    const current = await currentSafeCopy();
+    if (current && current.own.some(a => a.status === "wacht" || a.status === "fout")) return current.copy;
+    return bewaarEigenRegistratie({ ...vers, lokaal: false }, identiteit);
   } catch (e) {
     if (token !== sessie.token) throw new Error("Sessie gewijzigd");
-    const staleNow = await isLocalCopyStale(id, identiteit);
-    if (e instanceof GeenVerbinding && staleNow && hier) throw new Error(STALE_COPY_MESSAGE);
-    if (e instanceof GeenVerbinding && veilig) return hier;
+    if (e instanceof GeenVerbinding && hier && await isLocalCopyStale(id, identiteit)) throw new Error(STALE_COPY_MESSAGE);
+    const current = await currentSafeCopy();
+    if (e instanceof GeenVerbinding && current) return current.copy;
     // Een eigen nieuw lokaal record kan nog niet bij de server bestaan.
-    if (e instanceof ApiFout && e.status === 404 && veilig && !staleNow && hier.lokaal && eigen.some(a => a.status === "wacht" && (a.pad === "/registraties" || a.pad === "/lots"))) return hier;
+    if (e instanceof ApiFout && e.status === 404 && current && current.copy.lokaal &&
+        current.own.some(a => a.status === "wacht" && (a.pad === "/registraties" || a.pad === "/lots"))) return current.copy;
     throw e;
   }
 }
