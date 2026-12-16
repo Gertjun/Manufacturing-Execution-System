@@ -7665,7 +7665,7 @@ def main(group="full"):
                         (str(lot2),lot264))
                     njobs264=val("SELECT jsonb_array_length(evidence#>'{candidate,source_evidence,jobs}') FROM lot_contract_snapshot WHERE lot_id=%s",(lot264,))
                     fvalue=copy264("waarde",val("SELECT id FROM waarde WHERE vervangt_waarde_id IS NULL ORDER BY id LIMIT 1"),{"id":gid(),"stapregistratie_id":str(freg),"vervangt_waarde_id":None})
-                    own_value=copy264("waarde",val("SELECT id FROM waarde ORDER BY id LIMIT 1"),{"id":gid(),"stapregistratie_id":str(reg264),"vervangt_waarde_id":None})
+                    own_value=copy264("waarde",val("SELECT id FROM waarde WHERE vervangt_waarde_id IS NULL ORDER BY id LIMIT 1"),{"id":gid(),"stapregistratie_id":str(reg264),"vervangt_waarde_id":None})
                     # G-H3a-B4 N02: a real positive source set, as work_request_lot_formation_limits freezes it: per frozen
                     # participant its own completed batch attempt and its own value, received before the cutoff.
                     cutoff264=val("SELECT (evidence#>>'{candidate,measurement_cutoff}')::timestamptz FROM lot_contract_snapshot WHERE lot_id=%s",(lot264,))
@@ -7677,7 +7677,7 @@ def main(group="full"):
                         attempt=val("""SELECT id FROM stapregistratie WHERE batch_id=%s AND lot_id IS NULL AND status='afgerond'
                             AND afgerond_ontvangen_op<%s ORDER BY gestart_op DESC,id LIMIT 1""",(b,cutoff264))
                         assert attempt is not None,b
-                        source_values.append(copy264("waarde",val("SELECT id FROM waarde ORDER BY id LIMIT 1"),{"id":gid(),"stapregistratie_id":attempt,
+                        source_values.append(copy264("waarde",val("SELECT id FROM waarde WHERE vervangt_waarde_id IS NULL ORDER BY id LIMIT 1"),{"id":gid(),"stapregistratie_id":attempt,
                             "vervangt_waarde_id":None,"gemeten":"12.5","ontvangen_op":val("SELECT %s::timestamptz-interval '1 minute'",(cutoff264,))}))
                     own_text=val("""SELECT jsonb_agg(jsonb_build_object('batch_id',r.batch_id,'attempt_id',r.id,'value_id',v.id,
                         'measured',v.gemeten,'received_at',v.ontvangen_op) ORDER BY r.batch_id)::text
