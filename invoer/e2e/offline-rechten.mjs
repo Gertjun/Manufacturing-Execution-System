@@ -1308,9 +1308,12 @@ try {
   {
     const tabB = await page.context().newPage();
     await tabB.route(origin + "/invoer/test-offline.html", route => route.fulfill({ contentType: "text/html", body: "<!doctype html><title>D165 tab 2</title><main id=scherm tabindex=-1></main>" }));
-    const prepare = async () => {
+    // Beide tabbladen delen één aanmelding. Elk een eigen token (tijd in seconden) zou bij een secondewissel de rechten van
+    // het andere tabblad terecht ongeldig maken.
+    const sharedToken = "test." + Buffer.from(JSON.stringify({ sub: "a", operatorId: "persoon-a", rol: "operator", exp: Math.floor(Date.now() / 1000) + 3600 })).toString("base64") + ".test";
+    const prepare = async (sharedToken) => {
       const { sessie } = await import("/invoer/src/sessie.ts");
-      sessie.token = "test." + btoa(JSON.stringify({ sub: "a", operatorId: "persoon-a", rol: "operator", exp: Math.floor(Date.now() / 1000) + 3600 })) + ".test";
+      sessie.token = sharedToken;
       const id = "a1630000-0000-4000-8000-000000000009";
       window.__build = chosen => ({ id, product: "P1", stapcode: "PS18", stapnaam: "Verpakken", niveau: "lot", status: "open", velden: [], grondstoffen: [], keuring: null,
         control_recipe: { middelen: chosen.map(middel => ({ eis: "LIJN", middel, status: "available" })), middelkeuze: [{ eis: "LIJN", omschrijving: "Fictief", aantal: 2, gekozen: chosen,
@@ -1333,7 +1336,7 @@ try {
       };
     };
     await tabB.goto(origin + "/invoer/test-offline.html");
-    await page.evaluate(prepare); await tabB.evaluate(prepare);
+    await page.evaluate(prepare, sharedToken); await tabB.evaluate(prepare, sharedToken);
     await page.evaluate(() => { window.__answer = () => new Promise(ok => { window.__release = () => ok(["M1"]); }); });
     const slowChoice = page.evaluate(() => window.__choose("M1"));
     await page.waitForFunction(() => window.__posts.length === 1);
@@ -1354,7 +1357,7 @@ try {
       await opslag.zet("cache", window.__build([]), registratieSleutel("a1630000-0000-4000-8000-000000000009", "a:persoon-a")); window.__answer = () => new Promise(() => {}); window.__posts = []; void window.__choose("M1"); });
     await tabB.waitForFunction(() => window.__posts.length === 1);
     const interrupted = await tabB.evaluate(() => window.__posts[0].id);
-    await tabB.reload(); await tabB.evaluate(prepare);
+    await tabB.reload(); await tabB.evaluate(prepare, sharedToken);
     await tabB.evaluate(() => { window.__answer = async () => ["M1"]; });
     assert.match(await tabB.evaluate(() => window.__choose("M2")), /niet zeker of M1 is gekozen/, "na herladen geen ander middel");
     assert.equal(await tabB.evaluate(() => window.__choose("M1")), "M1");
