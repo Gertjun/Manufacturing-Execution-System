@@ -5,7 +5,7 @@ import { ApiFout, GeenVerbinding, nieuwId, stuur } from "./api";
 import { opslag } from "./opslag";
 import { sessie } from "./sessie";
 import type { Registratie } from "./types";
-import { bewaarEigenRegistratie, nextCacheRevision, registrationCachePrefix, registratieIdentiteit, STALE_COPY_MESSAGE, type CachedCopy } from "./registratieopslag";
+import { bewaarEigenRegistratie, copyRevision, nextCacheRevision, registrationCachePrefix, registratieIdentiteit, STALE_COPY_MESSAGE, type CachedCopy } from "./registratieopslag";
 import { rechten, heeftProductRecht } from "./rechten";
 
 export interface Actie {
@@ -453,18 +453,22 @@ export async function heeftWachtende(registratieId: string, behalve?: number): P
   return alle.some((a) => registrationOf(a) === wanted && a.volgnr !== behalve && !isArchived(a));
 }
 
-/** Staat er voor deze registratie nog invoer te wachten op verzending (van wie ook)? */
+/**
+ * Staat er voor deze registratie nog invoer, van wie ook, die nooit naar de server is gegaan? Ook een op deze pc
+ * tegengehouden regel telt mee; wat de server heeft geweigerd of al behandelt niet (G-163-B1 V04).
+ */
 export async function hasUnsentInput(registrationId: string): Promise<boolean> {
   const wanted = registrationId.toLowerCase();
-  return (await opslag.alle<Actie>("wachtrij")).some((a) => a.status === "wacht" && registrationOf(a) === wanted);
+  return (await opslag.alle<Actie>("wachtrij")).some((a) => registrationOf(a) === wanted &&
+    (a.status === "wacht" || (a.status === "beoordeling" && !a.serverRejected && !hasCaseLink(a))));
 }
 
 /** Bewaar wat de server teruggaf, tenzij er nog lokale wijzigingen onderweg zijn. */
-async function bewaarAntwoord(antwoord: unknown, volgnr: number, identiteit: string) {
+async function bewaarAntwoord(antwoord: unknown, volgnr: number, identiteit: string, baseRevision?: string) {
   const a = antwoord as { id?: string; stapcode?: string; registratie?: Registratie } | null;
   const reg = a?.registratie ?? (a?.id && a?.stapcode ? (a as Registratie) : null);
   if (reg && !(await heeftWachtende(reg.id, volgnr))) {
-    await bewaarEigenRegistratie({ ...reg, lokaal: false }, identiteit);
+    await bewaarEigenRegistratie({ ...reg, lokaal: false }, identiteit, baseRevision);
   }
 }
 
@@ -565,9 +569,12 @@ async function runQueue(): Promise<void> {
       const token = sessie.token;
       try {
         if (!token || sessie.inhoud()?.sub !== identiteit.sub) break;
+        const owner = identiteit.sub + ":" + identiteit.operatorId;
+        const baseRevision = registration && await copyRevision(registration, owner);
+        if (token !== sessie.token) { rerunRequested = true; break; }
         const antwoord = await withTimeout((signal) => stuur("POST", volgende.pad, volgende.body, { ...koppen(volgende), authorization: `Bearer ${token}` }, signal));
         meld({ verbonden: true });
-        await bewaarAntwoord(antwoord, volgende.volgnr!, identiteit.sub + ":" + identiteit.operatorId);
+        await bewaarAntwoord(antwoord, volgende.volgnr!, owner, baseRevision);
         // Alleen de verzonden, nog wachtende versie verdwijnt.
         await writeIfCurrent(volgende, "delete");
       } catch (e) {

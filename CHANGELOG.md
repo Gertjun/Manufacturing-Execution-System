@@ -7,7 +7,7 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
-- Middel kiezen in een lotstap (#163, D165): Kiezen werkt weer. De keuze gaat rechtstreeks naar de server en staat er pas na diens bevestiging; andere, al getypte of nog niet verstuurde invoer blijft staan. Zonder verbinding is de knop uit, met de reden erbij. Blijft het antwoord uit, dan meldt het scherm dat de uitkomst onzeker is en leidt opnieuw kiezen niet tot een dubbele keuze.
+- Middel kiezen in een lotstap (#163, D165): Kiezen werkt weer. De keuze gaat rechtstreeks naar de server en staat er pas na diens bevestiging; andere, al getypte of nog niet verstuurde invoer blijft staan. Zonder verbinding is de knop uit, met de reden erbij. Blijft het antwoord uit, dan toont het scherm de knop "Controleer" met dat middel; een ander middel kiezen kan pas als dat is uitgezocht, ook na herladen. Staat er op de pc nog niet-verstuurde invoer voor die stap, dan moet die eerst worden afgehandeld.
 
 - Late weigering van een eerdere sessie (#164): antwoordt de server pas na een persoonswissel of nieuwe aanmelding dat de vorige sessie is verlopen, dan vraagt het invoerscherm de nieuwe gebruiker niet meer om opnieuw in te loggen. De wachtende invoer blijft van degene die hem invoerde: bij een nieuwe aanmelding van dezelfde persoon wordt hij alsnog verstuurd, bij een andere persoon nooit onder diens naam. Verloopt de huidige sessie, dan verschijnt "Opnieuw inloggen nodig" zoals voorheen.
 

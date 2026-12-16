@@ -7,7 +7,7 @@ import type { Registratie, Stap, VeldMetWaarde } from "./types";
 import { acties, blockedRegistration, eigenActie, hasUnsentInput, heeftWachtende, isArchived, refusedStart, registrationOf, startRefusalMessage, verwerk, voegToe, voegActiesToe, type Actie } from "./wachtrij";
 
 import { heeftProductRecht } from "./rechten";
-import { assertLocalCopyUsable, bewaarEigenRegistratie, isLocalCopyStale, leesEigenRegistratie, registratieIdentiteit, registrationSnapshot, STALE_COPY_MESSAGE, storeEquipmentChoice } from "./registratieopslag";
+import { assertLocalCopyUsable, bewaarEigenRegistratie, claimEquipmentRequest, clearEquipmentRequest, copyRevision, isLocalCopyStale, leesEigenRegistratie, readEquipmentRequest, registratieIdentiteit, registrationSnapshot, STALE_COPY_MESSAGE, storeEquipmentChoice, type EquipmentRequest } from "./registratieopslag";
 import { bewaardeStappen, geldig, metWerkpakket, leesWerkpakket, toepassingsStart, type ApplicationSelection } from "./werkpakket";
 let stappenCache: Stap[] | null = null;
 let stappenToken: string | null = null;
@@ -306,17 +306,31 @@ export async function bevestigInstructie(reg: Registratie, code: string) {
 /** Getoond bij de keuze en bij een poging zonder verbinding (#163, D165). */
 export const EQUIPMENT_ONLINE_ONLY = "Een middel kiezen kan alleen met verbinding.";
 const EQUIPMENT_REQUEST_TIMEOUT_MS = 20_000;
-interface EquipmentRequest { token: string; registrationId: string; body: { id: string; eis: string; middel: string } }
-// Alleen in geheugen en alleen voor dezelfde sessie: een verzoek waarvan de uitkomst nog onzeker is.
-let uncertainChoice: EquipmentRequest | null = null;
 let choiceInProgress = false;
 const isChosen = (reg: Registratie, eis: string, middel: string) =>
   !!reg.control_recipe?.middelkeuze?.some((k) => k.eis === eis && k.gekozen.includes(middel));
+/** Kan dit verzoek in de bevestigde stand niets meer veranderen? Keuzes worden op de server nooit ingetrokken. */
+const isSettled = (reg: Registratie, request: EquipmentRequest) => {
+  const choice = reg.control_recipe?.middelkeuze?.find((k) => k.eis === request.eis);
+  return !!choice && (choice.gekozen.includes(request.middel) || choice.gekozen.length >= choice.aantal);
+};
+const uncertainMessage = (middel: string) =>
+  `Geen bevestiging van de server: niet zeker of ${middel} is gekozen. Druk op "Controleer ${middel}" zodra er verbinding is.`;
+
+/** De eigen middelkeuze waarvan de uitkomst nog niet zeker is (G-163-B1 V01); een achterhaald verzoek wordt opgeruimd. */
+export async function uncertainEquipment(reg: Registratie): Promise<EquipmentRequest | undefined> {
+  const identity = registratieIdentiteit();
+  const request = await readEquipmentRequest(reg.id, identity);
+  if (!request || !isSettled(reg, request)) return request;
+  await clearEquipmentRequest(reg.id, identity, request);
+  return undefined;
+}
 
 /**
  * D151/D165 (#163): middel kiezen voor een lotstap. Uitsluitend rechtstreeks en met verbinding, nooit via de wachtrij:
  * de server toetst recht, recept, gebied, capaciteit, blokkade en bezetting, en pas zijn bevestiging telt.
- * Blijft het antwoord uit, dan hergebruikt dezelfde keuze hetzelfde verzoek-id.
+ * Blijft het antwoord uit, dan kan alleen dezelfde poging (zelfde verzoek-id) uitsluitsel geven: op de server wacht die op
+ * een nog lopende eerste poging. Tot dan gaat er voor deze registratie geen andere keuze uit (G-163-B1 V01, V02).
  */
 export async function chooseEquipment(reg: Registratie, eis: string, middel: string): Promise<Registratie> {
   const token = sessie.token;
@@ -333,37 +347,37 @@ export async function chooseEquipment(reg: Registratie, eis: string, middel: str
     const blocked = await blockedRegistration(reg.id);
     if (blocked) throw new Error(startRefusalMessage(blocked));
     await assertLocalCopyUsable(reg.id);
-    if (await hasUnsentInput(reg.id)) throw new Error(`${EQUIPMENT_ONLINE_ONLY} Eerdere invoer voor deze stap is nog niet verstuurd.`);
+    if (await hasUnsentInput(reg.id))
+      throw new Error("Eerdere invoer voor deze stap is nog niet verstuurd vanaf deze pc. Kijk bij Verzenden. Is die van een collega, vraag dan de ploegleider.");
+    const copy = await leesEigenRegistratie(reg.id, identity);
+    const local = copy ?? reg;
+    const open = await uncertainEquipment(local);
+    if (open && (open.eis !== eis || open.middel !== middel)) throw new Error(uncertainMessage(open.middel));
+    if (!open && isChosen(local, eis, middel)) return local;
     // Het middel moet in de actuele stand nog kandidaat zijn; de bevestiging zelf komt van de server.
-    const local = (await leesEigenRegistratie(reg.id, identity)) ?? reg;
-    applyEquipmentChoice(local, eis, middel);
+    if (!open) applyEquipmentChoice(local, eis, middel);
     assertSession();
-    const call = (method: "GET" | "POST", path: string, body?: unknown) =>
-      stuur<Registratie>(method, path, body, { authorization: `Bearer ${token}` }, AbortSignal.timeout(EQUIPMENT_REQUEST_TIMEOUT_MS));
-    if (uncertainChoice && (uncertainChoice.token !== token || uncertainChoice.registrationId !== reg.id ||
-        isChosen(local, uncertainChoice.body.eis, uncertainChoice.body.middel))) uncertainChoice = null;
-    if (uncertainChoice && (uncertainChoice.body.eis !== eis || uncertainChoice.body.middel !== middel)) {
-      // Eerst weten of de vorige, onzekere keuze is vastgelegd; anders zouden er ongemerkt twee middelen gekozen zijn.
-      const previous = uncertainChoice.body;
-      const actual = await call("GET", `/registraties/${reg.id}`);
-      assertSession();
-      uncertainChoice = null;
-      if (isChosen(actual, previous.eis, previous.middel)) return await storeEquipmentChoice(actual, identity);
-    }
-    const request = uncertainChoice ?? { token: token!, registrationId: reg.id, body: { id: nieuwId(), eis, middel } };
-    uncertainChoice = request;
+    const own: EquipmentRequest = { id: nieuwId(), eis, middel };
+    const request = await claimEquipmentRequest(reg.id, identity, own);
+    if (request.eis !== eis || request.middel !== middel) throw new Error(uncertainMessage(request.middel));
+    assertSession();
     let answer: Registratie;
     try {
-      answer = await call("POST", `/registraties/${reg.id}/middelen`, request.body);
+      answer = await stuur<Registratie>("POST", `/registraties/${reg.id}/middelen`, request, { authorization: `Bearer ${token}` },
+        AbortSignal.timeout(EQUIPMENT_REQUEST_TIMEOUT_MS));
     } catch (e) {
-      if (e instanceof ApiFout && e.status >= 400 && e.status < 500) { uncertainChoice = null; throw e; }
-      throw new Error(`Geen bevestiging van de server: niet zeker of ${middel} is gekozen. Kies ${middel} opnieuw zodra er verbinding is.`);
+      // Bij een herhaling zegt alleen een inhoudelijke weigering iets over de eerste poging; een weigering wegens
+      // aanmelding of rechten niet.
+      const final = request.id === own.id ? [400, 401, 403, 404, 409, 422] : [400, 409, 422];
+      if (e instanceof ApiFout && final.includes(e.status)) { await clearEquipmentRequest(reg.id, identity, request); throw e; }
+      if (e instanceof ApiFout && e.status < 500) throw e;
+      throw new Error(uncertainMessage(middel));
     }
     assertSession();
-    if (answer?.id !== reg.id || !isChosen(answer, eis, middel))
-      throw new Error("Onverwacht antwoord van de server; open de registratie opnieuw om de keuze te controleren");
-    uncertainChoice = null;
-    return await storeEquipmentChoice(answer, identity);
+    if (answer?.id !== reg.id || !isChosen(answer, eis, middel)) throw new Error(uncertainMessage(middel));
+    const stored = await storeEquipmentChoice(answer, identity, copy?.cacheRevision);
+    await clearEquipmentRequest(reg.id, identity, request);
+    return stored;
   } finally { choiceInProgress = false; }
 }
 
@@ -450,13 +464,14 @@ export async function registratie(id: string): Promise<Registratie | undefined> 
     }
     return undefined; // blijft wisselen: geen lokale kopie tonen
   };
+  const baseRevision = await copyRevision(id, identiteit);
   try {
     const vers = await stuur<Registratie>("GET", `/registraties/${id}`);
     if (token !== sessie.token) throw new Error("Sessie gewijzigd");
     // G-161-B6 S01: nooit het vooraf gelezen exemplaar teruggeven; altijd de actuele kopie opnieuw lezen en toetsen.
     const current = await currentSafeCopy();
     if (current && current.own.some(a => a.status === "wacht" || a.status === "fout")) return current.copy;
-    return bewaarEigenRegistratie({ ...vers, lokaal: false }, identiteit);
+    return bewaarEigenRegistratie({ ...vers, lokaal: false }, identiteit, baseRevision);
   } catch (e) {
     if (token !== sessie.token) throw new Error("Sessie gewijzigd");
     const current = await currentSafeCopy();

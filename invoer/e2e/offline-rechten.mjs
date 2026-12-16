@@ -1016,7 +1016,7 @@ try {
           const { chooseEquipment, registratie: openRegistration } = await import("/invoer/src/registraties.ts");
           const { registratieScherm } = await import("/invoer/src/schermen/registratie.ts");
           const regId = "a1630000-0000-4000-8000-000000000001", path = `/registraties/${regId}/middelen`;
-          const key = registratieSleutel(regId, "a:persoon-a");
+          const key = registratieSleutel(regId, "a:persoon-a"), pendingKey = `equipment-request:v1:a:persoon-a:${regId}`;
           const field = { code: "P", naam: "Fictief veld", soort: "meting", eenheid: "kg", grens_min: null, grens_max: null, tolerantie: null,
             tolerantie_soort: "absoluut", verplicht: true, decimalen: 1, gemeten_door: "productie", waarde: null };
           const build = (chosen = [], extra = {}) => ({ id: regId, product: "P1", stapcode: "PS18", stapnaam: "PS18 Verpakken", niveau: "lot", batchnummer: null,
@@ -1031,6 +1031,7 @@ try {
           const reset = async (chosen = []) => {
             await clearQueue(); sessie.token = aToken; wq.inloggenGelukt(); await wq.queueIdle();
             online = true; serverChosen = chosen; requests = []; onPost = null;
+            await opslag.weg("cache", pendingKey);
             await opslag.zet("cache", { ...build(chosen), lokaal: false, cacheRevision: "start" }, key);
             return build(chosen);
           };
@@ -1068,12 +1069,77 @@ try {
             await chooseEquipment(form, "LIJN", "M1");
             check("#163 herhaling van dezelfde keuze: zelfde verzoek-id en inhoud", requests.length === 2 && JSON.stringify(requests[0].body) === JSON.stringify(requests[1].body) && chosenIn(await copy()) === "M1");
 
+            // G-163-B1 V01/V02: zolang een keuze onzeker is, gaat er geen ander middel uit; ook niet na een keuze op een andere
+            // registratie, offline heropenen, een nieuw token of herladen. Alleen dezelfde poging geeft uitsluitsel.
             form = await reset();
-            onPost = async (url, options) => { await server(url, options); return json({ fout: "Fictieve serverfout" }, 500); };
+            const lost = async (url, options) => { await server(url, options); throw new TypeError("Antwoord verloren"); };
+            onPost = lost;
+            await chooseEquipment(form, "LIJN", "M1").catch(() => {});
+            const uncertainId = requests[0].body.id;
+            const otherId = "a1630000-0000-4000-8000-000000000002", otherKey = registratieSleutel(otherId, "a:persoon-a");
+            const other = { ...build(), id: otherId };
+            await opslag.zet("cache", { ...other, lokaal: false, cacheRevision: "start" }, otherKey);
+            onPost = async (url, options) => url === `/registraties/${otherId}/middelen` ? json({ ...build(["M2"]), id: otherId }) : server(url, options);
+            await chooseEquipment(other, "LIJN", "M2");
+            await opslag.weg("cache", otherKey);
+            online = false;
+            const offlineForm = await openRegistration(regId);
+            online = true; requests = [];
+            await weigert("V01 onzekere keuze blijft bekend na een keuze op een andere registratie en offline heropenen", () => chooseEquipment(offlineForm, "LIJN", "M2"), /niet zeker of M1 is gekozen/);
+            check("V01/V02 ander middel bij een onzekere keuze: geen enkel verzoek", requests.length === 0 && serverChosen.join() === "M1");
+            sessie.token = renewed; await vernieuwRechten();
+            await weigert("V01 ook na een nieuw token voor dezelfde persoon geen ander middel", () => chooseEquipment(offlineForm, "LIJN", "M2"), /niet zeker of M1 is gekozen/);
+            const settled = await chooseEquipment(offlineForm, "LIJN", "M1");
+            check("V01 dezelfde poging geeft uitsluitsel met hetzelfde verzoek-id en het nieuwe token", requests.length === 1 && requests[0].body.id === uncertainId &&
+              bearer(requests[0]) === renewed && chosenIn(settled) === "M1");
+            await chooseEquipment(settled, "LIJN", "M2");
+            check("V02 na uitsluitsel kan bewust een tweede middel worden gekozen", requests.length === 2 && requests[1].body.id !== uncertainId && chosenIn(await copy()) === "M1,M2");
+            sessie.token = aToken; await vernieuwRechten();
+
+            // De server is nog bezig: de stand toont M1 nog niet, maar dat bewijst niets. De keuze blijft dicht tot een definitief antwoord.
+            form = await reset();
+            onPost = async (url, options) => { requests.push({ url, body: JSON.parse(options.body) }); throw new TypeError("Tijdslimiet"); };
             await chooseEquipment(form, "LIJN", "M1").catch(() => {});
             onPost = server;
-            const recovered = await chooseEquipment(form, "LIJN", "M2");
-            check("#163 ander middel na een onzekere, toch vastgelegde keuze: geen tweede keuze, de vorige wordt getoond", requests.length === 1 && chosenIn(recovered) === "M1");
+            await openRegistration(regId);
+            await weigert("V02 serverstand zonder M1 is geen bewijs: ander middel blijft dicht", () => chooseEquipment(form, "LIJN", "M2"), /niet zeker of M1 is gekozen/);
+            onPost = async () => json({ fout: "Niet ingelogd" }, 403);
+            await chooseEquipment(form, "LIJN", "M1").catch(() => {});
+            await weigert("V02 een weigering wegens rechten zegt niets over de eerste poging", () => chooseEquipment(form, "LIJN", "M2"), /niet zeker of M1 is gekozen/);
+            onPost = async () => json({ fout: "Middel M1 is bezet" }, 409);
+            await weigert("V02 definitieve weigering bij controle: reden getoond", () => chooseEquipment(form, "LIJN", "M1"), /M1 is bezet/);
+            requests = []; onPost = server;
+            await chooseEquipment(form, "LIJN", "M2");
+            check("V02 na een definitieve weigering is een ander middel mogelijk", requests.length === 1 && requests[0].body.middel === "M2" && chosenIn(await copy()) === "M2");
+
+            // V03: een gewoon serverantwoord van vóór de keuze komt later binnen; de bevestigde keuze blijft staan.
+            form = await reset();
+            onPost = async (url, options) => {
+              if (url === path) return server(url, options);
+              await opslag.zet("cache", { ...build(["M1"]), lokaal: false, cacheRevision: "bevestigd-in-ander-tabblad" }, key);
+              return json(build([]));
+            };
+            await addRow({ pad: `/registraties/${regId}/waarden`, body: { waarden: [] }, registratieId: regId, status: "wacht" });
+            await verwerk(); await wq.queueIdle();
+            check("V03 ouder wachtrijantwoord wist een bevestigde keuze niet", chosenIn(await copy()) === "M1");
+            form = await reset();
+            getResponder = async url => { if (url !== `/registraties/${regId}`) return undefined;
+              await opslag.zet("cache", { ...build(["M1"]), lokaal: false, cacheRevision: "bevestigd-in-ander-tabblad" }, key); return json(build([])); };
+            check("V03 ouder GET-antwoord wist een bevestigde keuze niet", chosenIn(await openRegistration(regId)) === "M1" && chosenIn(await copy()) === "M1");
+            getResponder = url => url === `/registraties/${regId}` ? (online ? json(build(serverChosen)) : Promise.reject(new TypeError("Fictief offline"))) : undefined;
+            await reset(["M1"]); serverChosen = [];
+            check("V03 zonder tussentijdse wijziging blijft de server leidend", chosenIn(await openRegistration(regId)) === "" && chosenIn(await copy()) === "");
+
+            // V04: tegengehouden invoer van een ander is niet verstuurd en houdt de keuze dicht; een weigering door de server niet.
+            form = await reset(); onPost = server;
+            const foreign = await addRow({ pad: `/registraties/${regId}/waarden`, body: { waarden: [{ veldcode: "P", gemeten: 3 }] }, registratieId: regId, status: "wacht", userId: "b", operatorId: "persoon-b" });
+            await weigert("V04 nooit verzonden invoer van een andere persoon: geen middelkeuze", () => chooseEquipment(form, "LIJN", "M1"), /niet verstuurd/);
+            const foreignRow = await readRow(foreign);
+            check("V04 invoer van de ander blijft van hem en er ging niets uit", requests.length === 0 && foreignRow.status === "beoordeling" && foreignRow.userId === "b" && foreignRow.body.waarden[0].gemeten === 3);
+            await clearQueue();
+            await addRow({ pad: `/registraties/${regId}/waarden`, body: { waarden: [] }, registratieId: regId, status: "fout", serverRejected: true, fout: "Fictief geweigerd" });
+            await chooseEquipment(form, "LIJN", "M1");
+            check("V04 door de server geweigerde invoer houdt de keuze niet dicht", requests.length === 1 && chosenIn(await copy()) === "M1");
 
             form = await reset();
             onPost = async (url, options) => { requests.push({ body: JSON.parse(options.body) }); return json({ fout: "Middel M1 is bezet" }, 409); };
@@ -1109,6 +1175,7 @@ try {
             onPost = async (url, options) => { sessie.token = bToken; return server(url, options); };
             await weigert("#163 sessiewissel tijdens het wachten: geen bevestiging voor de nieuwe gebruiker", () => chooseEquipment(form, "LIJN", "M1"), /Sessie gewijzigd/);
             check("#163 sessiewissel: kopie van A ongewijzigd, geen kopie voor B", chosenIn(await copy()) === "" && !(await opslag.haal("cache", registratieSleutel(regId, "b:persoon-b"))));
+            check("V01 sessiewissel: de onzekere keuze blijft van A bewaard", (await opslag.haal("cache", pendingKey))?.middel === "M1" && !(await opslag.haal("cache", `equipment-request:v1:b:persoon-b:${regId}`)));
 
             // Het echte scherm: zonder verbinding uit met reden, met verbinding weer aan, getypte waarde blijft staan.
             await reset(); await vernieuwRechten(); onPost = async (url, options) => url === path ? server(url, options) : json({});
@@ -1131,9 +1198,25 @@ try {
             chooseButton().click();
             for (let i = 0; i < 100 && !main.querySelector(".veld-waarde")?.textContent.includes("M2"); i++) await new Promise(r => setTimeout(r, 20));
             check("#163 scherm na Kiezen: middel gekozen en getypte meting bewaard", main.querySelector(".veld-waarde")?.textContent === "M2" && main.querySelector("#g-P").value === "12,5");
+            // V01/V02 op het scherm: onzekere keuze zichtbaar, geen keuzelijst meer, één knop om het uit te zoeken.
+            await reset(); onPost = async (url, options) => { if (url !== path) return json({}); await server(url, options); throw new TypeError("Antwoord verloren"); };
+            const waitFor = async (test) => { for (let i = 0; i < 150 && !test(); i++) await new Promise(r => setTimeout(r, 20)); return test(); };
+            const buttonNamed = name => [...main.querySelectorAll("button")].find(b => b.textContent === name);
+            await registratieScherm(regId);
+            main.querySelector("#m-LIJN").value = "M1"; chooseButton().click();
+            check("V02 scherm: onzekere keuze toont Controleer M1 en geen andere keuze", await waitFor(() => buttonNamed("Controleer M1")) && main.querySelector("#m-LIJN").disabled &&
+              main.textContent.includes("Niet zeker of M1 is gekozen") && !chooseButton());
+            online = false; await registratieScherm(regId); await waitFor(() => buttonNamed("Controleer M1"));
+            check("V01 scherm na offline heropenen: nog steeds Controleer M1", !!buttonNamed("Controleer M1") && main.querySelector("#m-LIJN").disabled);
+            online = true; onPost = async (url, options) => url === path ? server(url, options) : json({});
+            await addRow({ pad: "/overdracht", body: { id: idB }, status: "wacht" });
+            await verwerk(); await wq.queueIdle();
+            buttonNamed("Controleer M1").click();
+            check("V02 scherm na controle: M1 gekozen, knop Kiezen terug voor het tweede middel", await waitFor(() => main.querySelector(".veld-waarde")?.textContent === "M1") && !!chooseButton() &&
+              !buttonNamed("Controleer M1") && !main.querySelector("#m-LIJN").disabled);
           } finally {
             delete navigator.onLine; getResponder = null; onPost = null;
-            await clearQueue(); await opslag.weg("cache", key);
+            await clearQueue(); await opslag.weg("cache", key); await opslag.weg("cache", pendingKey);
             document.getElementById("scherm").replaceChildren();
             sessie.token = aToken;
           }
@@ -1170,6 +1253,64 @@ try {
     }
     return geslaagd;
   });
+  // G-163-B1 V02/V03: twee echte tabbladen met dezelfde persoon en omgekeerde bevestigingen; daarna herladen.
+  {
+    const tabB = await page.context().newPage();
+    await tabB.route(origin + "/invoer/test-offline.html", route => route.fulfill({ contentType: "text/html", body: "<!doctype html><title>D165 tab 2</title><main id=scherm tabindex=-1></main>" }));
+    const prepare = async () => {
+      const { sessie } = await import("/invoer/src/sessie.ts");
+      sessie.token = "test." + btoa(JSON.stringify({ sub: "a", operatorId: "persoon-a", rol: "operator", exp: Math.floor(Date.now() / 1000) + 3600 })) + ".test";
+      const id = "a1630000-0000-4000-8000-000000000009";
+      window.__build = chosen => ({ id, product: "P1", stapcode: "PS18", stapnaam: "Verpakken", niveau: "lot", status: "open", velden: [], grondstoffen: [], keuring: null,
+        control_recipe: { middelen: chosen.map(middel => ({ eis: "LIJN", middel, status: "available" })), middelkeuze: [{ eis: "LIJN", omschrijving: "Fictief", aantal: 2, gekozen: chosen,
+          kandidaten: ["M1", "M2"].filter(m => !chosen.includes(m)).map(middel => ({ middel, naam: middel, reden: null })) }] } });
+      window.__posts = []; window.__answer = null;
+      window.fetch = async (url, options) => {
+        if (url === "/auth/permissions") return new Response(JSON.stringify({ personal: true, linkedPerson: true, global: [], products: [{ product: "P1", permission: "execution.record" }, { product: "P1", permission: "execution.read" }] }), { status: 200 });
+        if (options?.method === "POST" && url.endsWith("/middelen")) { window.__posts.push(JSON.parse(options.body)); const chosen = await window.__answer(); return new Response(JSON.stringify(window.__build(chosen)), { status: 200 }); }
+        throw new TypeError("Fictief offline");
+      };
+      await (await import("/invoer/src/rechten.ts")).vernieuwRechten();
+      window.__choose = async middel => {
+        const { chooseEquipment } = await import("/invoer/src/registraties.ts");
+        try { return (await chooseEquipment(window.__build([]), "LIJN", middel)).control_recipe.middelkeuze[0].gekozen.join(); } catch (e) { return "FOUT " + e.message; }
+      };
+      window.__copy = async () => {
+        const { leesEigenRegistratie } = await import("/invoer/src/registratieopslag.ts");
+        const r = (await leesEigenRegistratie(id, "a:persoon-a"))?.control_recipe;
+        return r && r.middelkeuze[0].gekozen.join() + "|" + r.middelen.map(m => m.middel).join();
+      };
+    };
+    await tabB.goto(origin + "/invoer/test-offline.html");
+    await page.evaluate(prepare); await tabB.evaluate(prepare);
+    await page.evaluate(() => { window.__answer = () => new Promise(ok => { window.__release = () => ok(["M1"]); }); });
+    const slowChoice = page.evaluate(() => window.__choose("M1"));
+    await page.waitForFunction(() => window.__posts.length === 1);
+    await tabB.evaluate(() => { window.__answer = async () => ["M1"]; });
+    assert.match(await tabB.evaluate(() => window.__choose("M2")), /niet zeker of M1 is gekozen/, "tab 2: geen ander middel zolang tab 1 wacht");
+    assert.equal(await tabB.evaluate(() => window.__posts.length), 0);
+    results.push("V02 tweede tabblad: geen ander middel zolang de eerste keuze nog loopt");
+    assert.equal(await tabB.evaluate(() => window.__choose("M1")), "M1");
+    assert.equal(await tabB.evaluate(() => window.__posts[0].id), await page.evaluate(() => window.__posts[0].id), "zelfde verzoek-id over tabbladen");
+    await tabB.evaluate(() => { window.__answer = async () => ["M1", "M2"]; });
+    assert.equal(await tabB.evaluate(() => window.__choose("M2")), "M1,M2");
+    await page.evaluate(() => window.__release());
+    assert.equal(await slowChoice, "M1,M2", "tab 1 toont de nieuwste bevestigde stand");
+    assert.equal(await tabB.evaluate(() => window.__copy()), "M1,M2|M1,M2");
+    results.push("V03 ouder bevestigingsantwoord in het andere tabblad wist de nieuwere keuze niet");
+    // Herladen terwijl een verzoek nog loopt: de poging blijft bekend.
+    await tabB.evaluate(async () => { const { opslag } = await import("/invoer/src/opslag.ts"); const { registratieSleutel } = await import("/invoer/src/registratieopslag.ts");
+      await opslag.zet("cache", window.__build([]), registratieSleutel("a1630000-0000-4000-8000-000000000009", "a:persoon-a")); window.__answer = () => new Promise(() => {}); window.__posts = []; void window.__choose("M1"); });
+    await tabB.waitForFunction(() => window.__posts.length === 1);
+    const interrupted = await tabB.evaluate(() => window.__posts[0].id);
+    await tabB.reload(); await tabB.evaluate(prepare);
+    await tabB.evaluate(() => { window.__answer = async () => ["M1"]; });
+    assert.match(await tabB.evaluate(() => window.__choose("M2")), /niet zeker of M1 is gekozen/, "na herladen geen ander middel");
+    assert.equal(await tabB.evaluate(() => window.__choose("M1")), "M1");
+    assert.deepEqual(await tabB.evaluate(() => window.__posts.map(x => x.id)), [interrupted], "na herladen hetzelfde verzoek-id");
+    results.push("V02 na herladen: onzekere keuze bekend, alleen dezelfde poging met hetzelfde verzoek-id");
+    await tabB.close();
+  }
   // G-161-B2 N08: twee echte tabbladen (zelfde opslag, Web Locks en BroadcastChannel).
   {
     const second = await page.context().newPage();
@@ -1223,7 +1364,7 @@ try {
   }
   for (const naam of results) console.log("OK " + naam);
   // Exacte telling: een stil overgeslagen controle valt zo op (G-161-B4).
-  assert.equal(results.length, 187, `aantal controles ${results.length}`);
+  assert.equal(results.length, 208, `aantal controles ${results.length}`);
   console.log(results.length + " D101-controles geslaagd");
 } finally {
   await browser?.close();

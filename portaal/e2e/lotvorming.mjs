@@ -290,6 +290,44 @@ try {
   await reopen();
   check("Heropenen zonder verbinding: bevestigde keuze staat er", (await row.innerText()).includes(freeLine));
   await context.setOffline(false);
+
+  console.log("\nInvoerscherm: server nog bezig na de tijdslimiet (G-163-B1 V02)");
+  // Verwachtingen vooraf: de eerste transactie hangt echt (rij vergrendeld). Na de tijdslimiet is alleen Controleer
+  // mogelijk; die wacht op de eerste poging en er ontstaat precies één keuze, met het eerste verzoek-id. Daarna herladen.
+  const [late] = await q(`SELECT n.id AS lot FROM fabriek.lot n JOIN fabriek.lot_contract_snapshot x ON x.lot_id = n.id
+    WHERE n.status = 'gereed' AND n.id <> $1 AND NOT EXISTS (SELECT 1 FROM fabriek.herbewerking h WHERE h.lot_id = n.id) ORDER BY n.lotnummer LIMIT 1`, [open.lot]);
+  await q("INSERT INTO fabriek.herbewerking(lot_id,processtap_id,reden,aangemaakt_door) SELECT $1,id,'fictief',$2 FROM fabriek.processtap WHERE code='PS18'", [late.lot, open.quality]);
+  await db.query("BEGIN");
+  await db.query("SET LOCAL search_path = fabriek, public");
+  const latePacking = (await db.query("SELECT start_stap('PS18',NULL,$1,$2,$3) AS id", [late.lot, open.pc, open.op])).rows[0].id;
+  await db.query("COMMIT");
+  const lateUses = () => q(`SELECT u.id, e.code FROM fabriek.lot_contract_equipment_use u JOIN fabriek.equipment e ON e.id = u.equipment_id WHERE u.registration_id = $1`, [latePacking]);
+  await page.evaluate((id) => { location.hash = `#/reg/${id}`; }, latePacking);
+  await page.waitForFunction(() => [...document.querySelectorAll("button")].find((b) => b.textContent === "Kiezen")?.disabled === false, null, { timeout: 20000 });
+  const lateLine = await row.locator("select").evaluate((s) => [...s.options].find((o) => o.value && !o.disabled)?.value);
+  const sent = [];
+  page.on("request", (r) => { if (r.method() === "POST" && r.url().endsWith(`/registraties/${latePacking}/middelen`)) sent.push(r.postDataJSON()); });
+  await db.query("BEGIN");
+  await db.query("SELECT id FROM fabriek.stapregistratie WHERE id = $1 FOR UPDATE", [latePacking]);
+  await row.locator("select").selectOption(lateLine);
+  await chooseButton.click();
+  const verify = row.getByRole("button", { name: `Controleer ${lateLine}`, exact: true });
+  await verify.waitFor({ timeout: 30000 });
+  check("Na de tijdslimiet: uitkomst onzeker, geen ander middel te kiezen", sent.length === 1 && await row.locator("select").isDisabled() && (await chooseButton.count()) === 0);
+  await shot("06-middel-onzeker");
+  check("De server heeft nog niets vastgelegd", (await lateUses()).length === 0);
+  await page.waitForFunction((name) => [...document.querySelectorAll("button")].find((b) => b.textContent === name)?.disabled === false, `Controleer ${lateLine}`, { timeout: 20000 });
+  await verify.click();
+  await page.waitForTimeout(1000);
+  const waiting = sent.length === 2 && (await row.locator(".veld-waarde").count()) === 0;
+  await db.query("COMMIT");
+  await row.locator(".veld-waarde").waitFor({ timeout: 20000 });
+  const lateStored = await lateUses();
+  check("Controleer wacht op de eerste poging en geeft precies één keuze met het eerste verzoek-id", waiting && lateStored.length === 1 && lateStored[0].code === lateLine &&
+    lateStored[0].id === sent[0].id && sent[1].id === sent[0].id, JSON.stringify({ sent, lateStored }));
+  await page.reload();
+  await row.locator(".veld-waarde").waitFor({ timeout: 20000 });
+  check("Na herladen: de keuze staat er en er is niets meer te controleren", (await row.locator(".veld-waarde").innerText()).trim() === lateLine && (await verify.count()) === 0);
 } catch (e) {
   console.log("  AFGEBROKEN", e.message);
   await shot("fout").catch(() => {});

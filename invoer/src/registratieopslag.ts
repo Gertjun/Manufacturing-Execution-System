@@ -15,29 +15,71 @@ type CachedCopy = Registratie & { staleAfterRejection?: boolean; cacheRevision?:
 const newRevision = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Date.now()) + Math.random());
 // Oude gedeelde kopieën blijven ongemoeid; nieuwe kopieën krijgen een eigen sleutel.
 /**
- * Een serverversie (lokaal=false) wist de ongeldig-markering; een lokale opslag neemt een bestaande markering over
- * (G-161-B5 R01). Elke opslag krijgt een nieuwe versie.
+ * G-163-B1 V03: een gekozen middel verdwijnt op de server nooit meer uit een registratie. Is de kopie sinds het verzoek
+ * gewijzigd (`baseRevision`), dan kan een ouder antwoord een bevestigde keuze missen; die keuze blijft dan staan.
+ * Zonder tussentijdse wijziging is het antwoord leidend.
  */
-export async function bewaarEigenRegistratie(reg: Registratie, identiteit: string): Promise<Registratie> {
-  return opslag.putRegistrationCopy(registrationCachePrefix(identiteit), reg.id.toLowerCase(), (current) => {
-    const stale = reg.lokaal && !!(current as CachedCopy | undefined)?.staleAfterRejection;
-    const next: CachedCopy = { ...(reg as CachedCopy), cacheRevision: newRevision() };
+function keepConfirmedEquipment(next: CachedCopy, current: CachedCopy | undefined, baseRevision: string | undefined): CachedCopy {
+  const known = current?.control_recipe, answered = next.control_recipe;
+  if (!known?.middelkeuze || !answered?.middelkeuze || current?.cacheRevision === baseRevision) return next;
+  const kept = new Set<string>();
+  const middelkeuze = answered.middelkeuze.map((choice) => {
+    const before = known.middelkeuze!.find((k) => k.eis === choice.eis);
+    if (!before || before.wacht || before.gekozen.length <= choice.gekozen.length || !choice.gekozen.every((m) => before.gekozen.includes(m))) return choice;
+    kept.add(choice.eis);
+    return before;
+  });
+  if (!kept.size) return next;
+  const middelen = [...(answered.middelen ?? []).filter((m) => !kept.has(m.eis)), ...(known.middelen ?? []).filter((m) => kept.has(m.eis))];
+  return { ...next, control_recipe: { ...answered, middelkeuze, middelen } };
+}
+/**
+ * Een serverversie (lokaal=false) wist de ongeldig-markering; een lokale opslag neemt een bestaande markering over
+ * (G-161-B5 R01). Elke opslag krijgt een nieuwe versie. `baseRevision`: de versie van de kopie vóór het serververzoek.
+ */
+export async function bewaarEigenRegistratie(reg: Registratie, identiteit: string, baseRevision?: string): Promise<Registratie> {
+  return opslag.putRegistrationCopy(registrationCachePrefix(identiteit), reg.id.toLowerCase(), (value) => {
+    const current = value as CachedCopy | undefined;
+    const stale = reg.lokaal && !!current?.staleAfterRejection;
+    const next: CachedCopy = { ...keepConfirmedEquipment(reg as CachedCopy, current, baseRevision), cacheRevision: newRevision() };
     if (stale) next.staleAfterRejection = true; else delete next.staleAfterRejection;
     return next;
   }) as Promise<Registratie>;
+}
+/** De versie van de eigen kopie nu, om mee te geven aan een serververzoek (G-163-B1 V03). */
+export async function copyRevision(id: string, identiteit: string): Promise<string | undefined> {
+  return (await leesEigenRegistratie(id, identiteit))?.cacheRevision;
 }
 /**
  * #163 (D165): een door de server bevestigde middelkeuze bewaren. Van een bestaande, geldige kopie veranderen alleen de
  * middelen; nog niet verstuurde of intussen nieuwere invoer blijft dus staan. Anders geldt de hele serverversie.
  */
-export async function storeEquipmentChoice(answer: Registratie, identiteit: string): Promise<Registratie> {
+export async function storeEquipmentChoice(answer: Registratie, identiteit: string, baseRevision: string | undefined): Promise<Registratie> {
   return opslag.putRegistrationCopy(registrationCachePrefix(identiteit), answer.id.toLowerCase(), (current) => {
     const copy = current as CachedCopy | undefined;
-    const next: CachedCopy = copy?.control_recipe && answer.control_recipe && !copy.staleAfterRejection
-      ? { ...copy, control_recipe: { ...copy.control_recipe, middelkeuze: answer.control_recipe.middelkeuze, middelen: answer.control_recipe.middelen } }
-      : { ...answer, lokaal: false };
+    const confirmed = keepConfirmedEquipment(answer as CachedCopy, copy, baseRevision);
+    const next: CachedCopy = copy?.control_recipe && confirmed.control_recipe && !copy.staleAfterRejection
+      ? { ...copy, control_recipe: { ...copy.control_recipe, middelkeuze: confirmed.control_recipe.middelkeuze, middelen: confirmed.control_recipe.middelen } }
+      : { ...confirmed, lokaal: false };
     return { ...next, cacheRevision: newRevision() };
   }) as Promise<Registratie>;
+}
+
+/**
+ * G-163-B1 V01/V02: een verstuurde middelkeuze zonder definitief antwoord. Staat vóór het versturen vast in de opslag van
+ * deze pc, per persoon en registratie, zodat ook een ander tabblad, een nieuw token en herladen hem kennen. Geen
+ * wachtrijregel: hij wordt nooit vanzelf verstuurd.
+ */
+export interface EquipmentRequest { id: string; eis: string; middel: string }
+const equipmentRequestKey = (id: string, identiteit: string) => "equipment-request:v1:" + identiteit + ":" + id.toLowerCase();
+export const readEquipmentRequest = (id: string, identiteit: string) => opslag.haal<EquipmentRequest>("cache", equipmentRequestKey(id, identiteit));
+/** Legt het verzoek vast, tenzij er al een openstaat; geeft het openstaande verzoek terug. */
+export async function claimEquipmentRequest(id: string, identiteit: string, request: EquipmentRequest): Promise<EquipmentRequest> {
+  return (await opslag.updateCacheEntry<EquipmentRequest>(equipmentRequestKey(id, identiteit), (current) => current ? null : request))!;
+}
+/** Wist alleen precies dit verzoek. */
+export async function clearEquipmentRequest(id: string, identiteit: string, request: EquipmentRequest): Promise<void> {
+  await opslag.updateCacheEntry<EquipmentRequest>(equipmentRequestKey(id, identiteit), (current) => current?.id === request.id ? "delete" : null);
 }
 export async function leesEigenRegistratie(id: string, identiteit: string): Promise<CachedCopy | undefined> {
   return (await opslag.registrationSnapshot(registrationCachePrefix(identiteit), id.toLowerCase())).copy as CachedCopy | undefined;

@@ -190,6 +190,7 @@ Schema 0226 vergelijkt de bevroren Control Recipes voor een expliciete D141-kand
 - #165 **Gelijktijdige serverantwoorden en lokale invoer (bestaand gedrag, G-161-B7 T04, nog te beoordelen)** — Toets de resterende wachtrij en schrijf de serverkopie in één opslagtransactie. Bewaar nieuwe optimistische invoer bij een vertraagd antwoord. Test nieuwe meting tijdens antwoordverwerking, meerdere tabbladen en offline heropening. Nu kan een laat serverantwoord (P=4) de kopie terugzetten terwijl intussen P=5 is ingevoerd; de P=5-regel blijft in de wachtrij (al zo op `b1bc1c6`). Geen scope-uitbreiding.
 - #166 **Inlogvlag in een ander tabblad (bestaand gedrag, gevonden bij #164, nog te beoordelen)** — Staat in een tabblad "Opnieuw inloggen nodig" en meldt iemand zich in een ander tabblad van dezelfde pc aan, dan blijft de melding in het eerste tabblad staan en verstuurt dat tabblad niets tot het opnieuw is geladen of daar is ingelogd (al zo op `b1bc1c6`; vastgesteld in de code, niet beproefd). Er gaat geen invoer verloren.
 - #167 **Keuzelijst Middelen kapt de tekst af (bestaand gedrag, gevonden bij #163, nog te beoordelen)** — Op het invoerscherm is de keuzelijst bij Middelen te smal: "Maak een keuze" en middelen met een langere naam vallen deels weg. Breder maken volgens VISUAL-STYLE.md en toetsen op de ondersteunde schermformaten.
+- #168 **Leeg invoerscherm zolang de server hangt (bestaand gedrag, gevonden bij G-163-B1 V02, nog te beoordelen)** — Wie het invoerscherm herlaadt terwijl een eerder verzoek van dezelfde aanmelding op de server nog loopt, ziet alleen de bovenbalk tot dat verzoek klaar is: de server laat verzoeken van één aanmelding op elkaar wachten en het opvragen van de rechten heeft geen tijdslimiet of melding (al zo op `b1bc1c6`). Toon een melding en val na een tijdslimiet terug op de laatst bekende stand.
 
 ### Aanvullend herstelprogramma H1–H6 onder #160 (11 december 2026)
 
@@ -311,7 +312,7 @@ Schema 0207 bevat de intern gevalideerde voltooiings- en herwerkcorrectie van [i
 
 ## Werkafspraken
 
-- Nieuwe taken met het volgende vrije nummer (nu #168); gebouwde nummers in CHANGELOG onder Unreleased, geen nieuwe versie zonder releaseverzoek.
+- Nieuwe taken met het volgende vrije nummer (nu #169); gebouwde nummers in CHANGELOG onder Unreleased, geen nieuwe versie zonder releaseverzoek.
 - Faseacceptatie volgens docs/mes/ACCEPTANCE-CRITERIA.md en D88; eigenaar merget. Geen automatische release.
 
 Fase 1 (0058): personeelsrechten en koppeling afgeschermd; gecontroleerde identiteitsoverdracht, kwalificaties, UI en testbewijs nog open.

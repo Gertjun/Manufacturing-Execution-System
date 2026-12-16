@@ -3,7 +3,7 @@
 import { GeenVerbinding, stuur } from "../api";
 import { leesGetal, markeringTekst, markeringVoorVeld, toonGetal } from "../markering";
 import { drukEtikettenAf, FORMATEN, type EtiketInfo, type Formaat } from "../../../gedeeld/etiket";
-import { beslisKeuring, bevestigInstructie, chooseEquipment, corrigeer, EQUIPMENT_ONLINE_ONLY, corrigeerGrondstof, losConflictOp, registratie, rondAf, slaGrondstoffenOp, slaWaardenOp, stappen, type GrondstofInvoer, type Invoer } from "../registraties";
+import { beslisKeuring, bevestigInstructie, chooseEquipment, corrigeer, EQUIPMENT_ONLINE_ONLY, corrigeerGrondstof, losConflictOp, registratie, rondAf, slaGrondstoffenOp, slaWaardenOp, stappen, type GrondstofInvoer, type Invoer, uncertainEquipment } from "../registraties";
 import { sessie } from "../sessie";
 import { heeftProductRecht, rechtenOnline } from "../rechten";
 import { blockedRegistration, heeftWachtende, opStatus, startRefusalMessage } from "../wachtrij";
@@ -200,6 +200,19 @@ function teken(reg: Registratie) {
   // #163 (D165): kiezen kan alleen met verbinding; zonder verbinding staat de reden erbij en is de knop uit.
   const equipmentButtons: HTMLButtonElement[] = [];
   const equipmentNotice = h("p", { class: "waarschuwing", role: "status", hidden: true }, `${EQUIPMENT_ONLINE_ONLY} Andere invoer kun je wel opslaan.`);
+  // G-163-B1 V01/V02: is een eerdere keuze nog onzeker, dan kan op die rij alleen die keuze worden gecontroleerd.
+  let uncertain: { eis: string; middel: string } | undefined;
+  const equipmentRows: { eis: string; select: HTMLSelectElement; button: HTMLButtonElement; note: HTMLElement }[] = [];
+  const showUncertainEquipment = async () => {
+    uncertain = await uncertainEquipment(reg).catch(() => undefined);
+    for (const row of equipmentRows) {
+      const mine = uncertain?.eis === row.eis;
+      row.select.disabled = mine;
+      row.button.textContent = mine ? `Controleer ${uncertain!.middel}` : "Kiezen";
+      row.note.hidden = !mine;
+      row.note.textContent = mine ? `Niet zeker of ${uncertain!.middel} is gekozen. Controleer dit eerst; daarna kun je verder.` : "";
+    }
+  };
   const equipmentRow = (k: EquipmentChoice) => {
     const vrij = k.kandidaten.filter((c) => !c.reden);
     const keuze = h("select", { id: `m-${k.eis}` },
@@ -207,7 +220,8 @@ function teken(reg: Registratie) {
       k.kandidaten.map((c) => h("option", { value: c.middel, disabled: !!c.reden }, `${c.middel} ${c.naam}${c.reden ? ` (${REASON_TEXT[c.reden] ?? "niet beschikbaar"})` : ""}`))) as HTMLSelectElement;
     const kan = k.gekozen.length < k.aantal && opVloer && reg.status === "open";
     const choose = kan ? h("button", { class: "knop knop-klein", onclick: bezigBij(async () => {
-      const chosen = keuze.value;
+      const checking = uncertain?.eis === k.eis;
+      const chosen = checking ? uncertain!.middel : keuze.value;
       if (!chosen) return melding("Kies eerst een middel", "fout");
       const current = vastHouden();
       try {
@@ -215,16 +229,21 @@ function teken(reg: Registratie) {
         if (!current()) return;
         reg = updated;
         redrawKeepingInput(reg);
-        if (reg.control_recipe?.middelkeuze?.some((x) => x.eis === k.eis && x.gekozen.includes(chosen))) melding(`Middel ${chosen} gekozen`, "ok");
-        else melding("Je vorige keuze bleek al vastgelegd. Controleer de gekozen middelen.", "info");
+        melding(`Middel ${chosen} gekozen`, "ok");
       } catch (e) {
-        if (current()) melding((e as Error).message, "fout");
+        if (!current()) return;
+        await showUncertainEquipment();
+        melding((e as Error).message, "fout");
       }
     }) }, "Kiezen") as HTMLButtonElement : null;
-    if (choose) equipmentButtons.push(choose);
+    const uncertainNote = h("div", { class: "waarschuwing", role: "status", hidden: true });
+    if (choose) {
+      equipmentButtons.push(choose);
+      equipmentRows.push({ eis: k.eis, select: keuze, button: choose, note: uncertainNote });
+    }
     return h("div", { class: "veld" },
       h("div", {}, h("div", { class: "veld-code" }, `${k.eis} ${k.omschrijving}`),
-        h("div", { class: "veld-grens" }, k.aantal === 1 ? "Kies één middel" : `Kies ${k.aantal} middelen`)),
+        h("div", { class: "veld-grens" }, k.aantal === 1 ? "Kies één middel" : `Kies ${k.aantal} middelen`), uncertainNote),
       k.gekozen.length ? h("div", { class: "veld-waarde" }, k.gekozen.join(", "), k.wacht ? h("span", { class: "eenheid" }, " (nog niet verstuurd)") : null)
         : kan ? h("div", { class: "veld-invoer" }, h("label", { for: `m-${k.eis}` }, "Middel", keuze)) : h("div", { class: "sub" }, "Nog niet gekozen"),
       h("div", { class: "veld-rechts" }, kan && k.gekozen.length ? h("label", { for: `m-${k.eis}` }, "Nog een middel", keuze) : null,
@@ -632,7 +651,10 @@ function teken(reg: Registratie) {
       ? h("div", { class: "balk-onder" }, h("div", {}, hint, magInvoeren || isKwaliteit ? opslaan : null, magAfronden && reg.status === "open" ? afronden : null, magBeslissen && keuringOpen ? [vrijgeven, herbewerken, afkeuren] : null)) : null,
   );
   werkBij();
-  if (equipmentButtons.length) watchEquipmentConnection(equipmentNotice, equipmentButtons);
+  if (equipmentButtons.length) {
+    watchEquipmentConnection(equipmentNotice, equipmentButtons);
+    void showUncertainEquipment();
+  }
   watchLocalRegistration(reg);
 }
 
