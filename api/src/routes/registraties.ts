@@ -447,6 +447,38 @@ const routes: FastifyPluginAsyncTypebox<{ startRequestTestRoutes?: boolean }> = 
     },
   );
 
+  // #163 (D166): uitzondering van de ploegleider als niet-verzonden invoer op deze pc de middelkeuze tegenhoudt. De pc
+  // meldt alleen het aantal regels; reden, persoon en moment komen als open zaak bij "Invoer ter beoordeling".
+  app.post(
+    "/:id/middelen/uitzondering",
+    {
+      preHandler: personalSession,
+      schema: {
+        tags: ["registraties"],
+        params: Id,
+        body: Type.Object({
+          id: Type.String({ format: "uuid" }),
+          aantal: Type.Integer({ minimum: 1, maximum: 10000 }),
+          reden: Type.String({ minLength: 3, maxLength: 500 }),
+          wachtwoord: Type.String({ minLength: 1, maxLength: 200 }),
+        }, { additionalProperties: false }),
+        response: { 200: Type.Object({ status: Type.Literal("recorded"), id: Type.String() }), 403: Type.Object({ fout: Type.String() }), 429: Type.Object({ fout: Type.String() }) },
+      },
+    },
+    async (req, reply) => {
+      const { pcId, operatorId } = await invoerContext(app.db, req);
+      const r = await invoerTransactie(app.db, req, async (tx) => {
+        await registrationPermission(tx, req.user.sub, req.params.id, "execution.correct");
+        return (await tx.query("SELECT held_input_exception_record($1,$2,$3,$4,$5,$6,$7) AS data",
+          [req.body.id, req.params.id, req.body.aantal, req.body.reden, req.body.wachtwoord, operatorId, pcId])).rows[0].data as { status: string; id: string };
+      });
+      // Een onjuist wachtwoord is geteld en vastgelegd; daarom geen fout binnen de transactie.
+      if (r.status === "denied") return reply.status(403).send({ fout: "Het wachtwoord klopt niet" } as never);
+      if (r.status === "locked") return reply.status(429).send({ fout: "Te veel onjuiste pogingen. Wacht even en probeer het opnieuw" } as never);
+      return r as never;
+    },
+  );
+
   // Grondstoffen: partijnummer (en eventueel hoeveelheid) per grondstof van de stap.
   app.post(
     "/:id/grondstoffen",

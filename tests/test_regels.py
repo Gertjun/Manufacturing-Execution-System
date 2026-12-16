@@ -5179,6 +5179,8 @@ def main(group="full"):
     print("\n#120.5 (0177): conflictproces voor geweigerde offline invoer (D124/C4)")
     for signature in ("execution_input_case_record(uuid,uuid,uuid,text,integer,text,jsonb,text,text,text,text)","execution_input_case_list(boolean)","execution_input_case_resolve_confirmed(uuid,text,text,text)"):
         check("F6-120-E00 smalle app-interface "+signature.split("(")[0],val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
+    held="held_input_exception_record(uuid,uuid,integer,text,text,uuid,uuid)"
+    check("D166 uitzondering alleen via de smalle app-interface",val("SELECT has_function_privilege('mes_app',%s,'EXECUTE') AND NOT EXISTS (SELECT 1 FROM aclexplode((SELECT proacl FROM pg_proc WHERE oid=%s::regprocedure)) a WHERE a.grantee=0)",("fabriek."+held,"fabriek."+held)))
     check("F6-120-E00 geen directe tabeltoegang offline invoerzaken",not any(val("SELECT has_table_privilege('mes_app','fabriek.execution_input_case',%s)",(pr,)) for pr in ("SELECT","INSERT","UPDATE","DELETE")))
     con.execute("BEGIN")
     try:
@@ -5212,6 +5214,11 @@ def main(group="full"):
         check("F6-120-E04 ploegleider ziet open zaken met inhoud en herkomst",any(z["id"]==str(c1) and z["payload"]==payload and z["batchnummer"]=="B-2026-0999" for z in lijst))
         d=lambda label,sql,params,bevat,state: (con.execute("SAVEPOINT f1205b"),faalt(label,sql,params,bevat,state),con.execute("ROLLBACK TO SAVEPOINT f1205b"))
         d("F6-120-E05 afhandeling vereist reden","SELECT execution_input_case_resolve_confirmed(%s,'rejected','x','fictief-f1205')",(c1,),"reden","23514")
+        held_sql="SELECT held_input_exception_record(gen_random_uuid(),%s,%s,%s,'fictief-f1205',NULL,NULL)"
+        batch_step=val("SELECT id FROM stapregistratie WHERE batch_id IS NOT NULL LIMIT 1") or "6d7e2f9a-0000-4000-8000-0000000001ff"
+        d("D166 uitzondering alleen in een lotstap",held_sql,(batch_step,1,"Fictieve reden"),"alleen in een lotstap","55000")
+        d("D166 uitzondering vereist reden",held_sql,(batch_step,1,"  x "),"reden","23514")
+        d("D166 uitzondering vereist niet-verzonden regels",held_sql,(batch_step,0,"Fictieve reden"),"aantal","22023")
         out=val("SELECT execution_input_case_resolve_confirmed(%s,'rejected','Fictief: route gesloten, opnieuw via werkvrijgave','fout')",(c1,))
         check("F6-120-E05 verkeerd wachtwoord: geweigerd (zaak blijft open, zie E06)",out=={"status":"denied"})
         out=val("SELECT execution_input_case_resolve_confirmed(%s,'rejected','Fictief: route gesloten, opnieuw via werkvrijgave','fictief-f1205')",(c1,))

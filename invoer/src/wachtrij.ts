@@ -35,6 +35,8 @@ export interface Actie {
    * verstuurd, nooit automatisch gewist). "missing": eerder gekoppeld, nu niet meer bevestigd (rood, niet te verwijderen).
    */
   caseStatus?: "open" | "handled" | "rejected" | "missing";
+  /** #163 (D166): door de server vastgelegde uitzondering van een ploegleider; deze regel houdt de middelkeuze niet meer tegen. */
+  equipmentExceptionId?: string;
 }
 
 export interface Status {
@@ -453,14 +455,29 @@ export async function heeftWachtende(registratieId: string, behalve?: number): P
   return alle.some((a) => registrationOf(a) === wanted && a.volgnr !== behalve && !isArchived(a));
 }
 
+/** Nooit naar de server gegaan en op deze pc tegengehouden; wat de server weigerde of al behandelt, hoort hier niet bij. */
+const isHeldUnsent = (a: Actie) => a.status === "beoordeling" && !a.serverRejected && !hasCaseLink(a);
 /**
- * Staat er voor deze registratie nog invoer, van wie ook, die nooit naar de server is gegaan? Ook een op deze pc
- * tegengehouden regel telt mee; wat de server heeft geweigerd of al behandelt niet (G-163-B1 V04).
+ * Tegengehouden, nooit verzonden invoer voor deze registratie, van wie ook, die de middelkeuze nog tegenhoudt
+ * (G-163-B1 V04). Na een uitzondering van een ploegleider telt een regel niet meer mee (D166). Alleen voor intern
+ * gebruik: aan een ander nooit inhoud of naam tonen.
  */
-export async function hasUnsentInput(registrationId: string): Promise<boolean> {
+export async function heldInput(registrationId: string): Promise<Actie[]> {
   const wanted = registrationId.toLowerCase();
-  return (await opslag.alle<Actie>("wachtrij")).some((a) => registrationOf(a) === wanted &&
-    (a.status === "wacht" || (a.status === "beoordeling" && !a.serverRejected && !hasCaseLink(a))));
+  return (await opslag.alle<Actie>("wachtrij")).filter((a) => isHeldUnsent(a) && !a.equipmentExceptionId && registrationOf(a) === wanted);
+}
+/** Staat er voor deze registratie nog invoer die gewoon op verzending wacht? */
+export async function hasWaitingInput(registrationId: string): Promise<boolean> {
+  const wanted = registrationId.toLowerCase();
+  return (await opslag.alle<Actie>("wachtrij")).some((a) => a.status === "wacht" && registrationOf(a) === wanted);
+}
+/** Vermeld de uitzondering bij precies deze regels; inhoud, eigenaar en status blijven gelijk (D166). */
+export async function markEquipmentException(rows: Actie[], exceptionId: string): Promise<void> {
+  for (const row of rows) {
+    await opslag.updateQueueEntry<Actie>(row.volgnr!, (current) =>
+      current && sameAction(current, row) && isHeldUnsent(current) ? { ...current, equipmentExceptionId: exceptionId } : null);
+  }
+  announceQueueChange(true);
 }
 
 /** Bewaar wat de server teruggaf, tenzij er nog lokale wijzigingen onderweg zijn. */

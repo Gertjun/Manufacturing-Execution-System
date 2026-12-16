@@ -305,6 +305,58 @@ try {
   await page.evaluate((id) => { location.hash = `#/reg/${id}`; }, latePacking);
   await page.waitForFunction(() => [...document.querySelectorAll("button")].find((b) => b.textContent === "Kiezen")?.disabled === false, null, { timeout: 20000 });
   const lateLine = await row.locator("select").evaluate((s) => [...s.options].find((o) => o.value && !o.disabled)?.value);
+
+  console.log("\nUitzondering van de ploegleider bij niet-verzonden invoer (D166)");
+  // Verwachtingen vooraf: invoer van een ander op deze pc houdt de keuze tegen; alleen een ploegleider met reden en
+  // wachtwoord kan dat opheffen; de server bewaart precies één open zaak zonder inhoud van de ander.
+  await page.evaluate((id) => new Promise((ok, fail) => {
+    const request = indexedDB.open("batch-invoer");
+    request.onerror = () => fail(request.error);
+    request.onsuccess = () => { const tx = request.result.transaction("wachtrij", "readwrite");
+      tx.objectStore("wachtrij").add({ omschrijving: "Fictieve meting", methode: "POST", pad: `/registraties/${id}/waarden`, registratieId: id, status: "beoordeling",
+        body: { waarden: [{ id: crypto.randomUUID(), veldcode: "S18.1", gemeten: 81 }] }, fout: "Persoonlijke herkomst niet bevestigd; bewaard voor gecontroleerde beoordeling",
+        aangemaakt: new Date().toISOString(), userId: "00000000-0000-4000-8000-00000000000b", operatorId: "00000000-0000-4000-8000-00000000000c" });
+      tx.oncomplete = () => { request.result.close(); ok(); }; };
+  }), latePacking);
+  const cases = () => q("SELECT c.*, g.gebruikersnaam AS who FROM fabriek.execution_input_case c JOIN fabriek.gebruiker g ON g.id = c.user_id WHERE c.source_path = $1", [`/registraties/${latePacking}/middelen/uitzondering`]);
+  await row.locator("select").selectOption(lateLine);
+  await chooseButton.click();
+  await page.getByText("Een ploegleider kan hier een uitzondering maken.").waitFor();
+  check("Niet-verzonden invoer van een ander houdt de keuze tegen", (await lateUses()).length === 0);
+  const exception = page.getByRole("button", { name: "Uitzondering maken", exact: true });
+  await exception.waitFor();
+  await shot("06a-uitzondering-nodig");
+  const confirmException = async (password) => {
+    await exception.click();
+    await page.getByLabel("Reden").fill("Fictief: collega naar huis, lijn moet door");
+    await page.getByLabel("Je wachtwoord (bevestiging)").fill(password);
+    await shot("06b-uitzondering-venster");
+    await page.getByRole("button", { name: "Uitzondering vastleggen", exact: true }).click();
+  };
+  await confirmException("onjuist");
+  await page.getByText("Het wachtwoord klopt niet").waitFor();
+  check("Onjuist wachtwoord: geen uitzondering, poging geteld", (await cases()).length === 0);
+  const exceptionRequest = page.waitForRequest((r) => r.url().endsWith("/middelen/uitzondering") && r.method() === "POST");
+  await confirmException("demo");
+  const recorded = await exceptionRequest;
+  await page.getByText("Uitzondering vastgelegd.").waitFor();
+  const [made, ...more] = await cases();
+  check("De server bewaart wie, waar, welk lot en waarom; geen inhoud en geen wachtwoord", more.length === 0 && made.who === "mes.supervisor" && made.status === "open" && made.pc_id && made.batchnummer &&
+    made.stapcode === "PS18" && made.reason === "Fictief: collega naar huis, lijn moet door" && JSON.stringify(made.payload) === JSON.stringify({ scope: "equipment_selection", held_input_count: 1 }), JSON.stringify(made));
+  check("De melding is weg en de invoer van de ander staat er nog", !(await exception.isVisible()) && (await queued()) === 1);
+  const ask = async (change, authorization = recorded.headers().authorization, id = latePacking) => (await fetch(`${BASIS}/registraties/${id}/middelen/uitzondering`, { method: "POST",
+    headers: { "content-type": "application/json", authorization }, body: JSON.stringify({ ...recorded.postDataJSON(), ...change }) })).status;
+  check("Herhaling met hetzelfde verzoek-id: zelfde zaak", (await ask({})) === 200 && (await cases()).length === 1);
+  check("Zelfde verzoek-id met andere reden: geweigerd", (await ask({ reden: "Iets anders" })) === 409);
+  const tokenFor = async (user) => (await (await fetch(`${BASIS}/auth/login`, { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ gebruikersnaam: user, wachtwoord: "demo", pc: (await q("SELECT naam FROM fabriek.pc WHERE id = $1", [open.pc]))[0].naam }) })).json()).token;
+  const operatorToken = await tokenFor("mes.operator");
+  check("Een operator kan geen uitzondering maken", !!operatorToken && (await ask({ id: crypto.randomUUID() }, `Bearer ${operatorToken}`)) === 403 && (await cases()).length === 1);
+  const [batchStep] = await q("SELECT r.id FROM fabriek.stapregistratie r WHERE r.batch_id IS NOT NULL ORDER BY r.gestart_op DESC LIMIT 1");
+  check("Geen uitzondering buiten een lotstap", [403, 409].includes(await ask({ id: crypto.randomUUID() }, undefined, batchStep.id)));
+  await page.waitForFunction(() => [...document.querySelectorAll("button")].find((b) => b.textContent === "Kiezen")?.disabled === false, null, { timeout: 20000 });
+
+  console.log("\nVervolg: server nog bezig na de tijdslimiet");
   const sent = [];
   page.on("request", (r) => { if (r.method() === "POST" && r.url().endsWith(`/registraties/${latePacking}/middelen`)) sent.push(r.postDataJSON()); });
   await db.query("BEGIN");
@@ -328,6 +380,19 @@ try {
   await page.reload();
   await row.locator(".veld-waarde").waitFor({ timeout: 20000 });
   check("Na herladen: de keuze staat er en er is niets meer te controleren", (await row.locator(".veld-waarde").innerText()).trim() === lateLine && (await verify.count()) === 0);
+  await page.goto(`${BASIS}/portaal/#/productie/offline-invoer`);
+  const card = page.locator(".offline-zaak").filter({ hasText: "Uitzondering: middel kiezen met niet-verzonden invoer" });
+  await card.waitFor();
+  const cardText = await card.innerText();
+  check("Portaal: uitzondering zichtbaar met reden en alleen Nagekeken", cardText.includes("Reden van de ploegleider: Fictief: collega naar huis") && cardText.includes("mes.supervisor") &&
+    await card.getByRole("button", { name: "Nagekeken", exact: true }).count() === 1 && await card.getByRole("button", { name: "Afwijzen", exact: true }).count() === 0);
+  await shot("07-portaal-uitzondering");
+  await card.getByRole("button", { name: "Nagekeken", exact: true }).click();
+  await page.getByLabel("Reden").fill("Zelf nagekeken");
+  await page.getByLabel("Je wachtwoord (bevestiging)").fill("demo");
+  await page.locator("dialog").getByRole("button", { name: "Afgehandeld", exact: true }).click();
+  await page.waitForTimeout(800);
+  check("Een ander dan de maker sluit de uitzondering", (await cases())[0].status === "open");
 } catch (e) {
   console.log("  AFGEBROKEN", e.message);
   await shot("fout").catch(() => {});

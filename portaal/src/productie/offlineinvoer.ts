@@ -9,8 +9,12 @@ interface Zaak { id: string; source_path: string; payload: unknown; pc: string |
   resolved_by: string | null; resolved_at: string | null; resolution_note: string | null }
 
 const tijd = (t: string | null) => t ? new Date(t).toLocaleString("nl-NL", { timeZone: "Europe/Amsterdam" }) : "onbekend";
-const REDEN: Record<string, string> = { legacy_unplanned_batch_closed: "Ongeplande batch (route gesloten)", rejected_input: "Geweigerd door de server" };
+const REDEN: Record<string, string> = { legacy_unplanned_batch_closed: "Ongeplande batch (route gesloten)", rejected_input: "Geweigerd door de server",
+  held_input_exception: "Uitzondering: middel kiezen met niet-verzonden invoer" };
 const STATUS: Record<string, string> = { open: "Open – beoordeling nodig", rejected: "Afgewezen", handled: "Afgehandeld" };
+// D166: geen weigering maar een uitzondering van een ploegleider; alleen nakijken en sluiten.
+const isException = (z: Zaak) => z.reason_code === "held_input_exception";
+const heldCount = (z: Zaak) => (z.payload as { held_input_count?: number } | null)?.held_input_count ?? "onbekend aantal";
 const caseState = (status: string) => {
   const known = Object.prototype.hasOwnProperty.call(STATUS, status);
   const symbol = status === "open" ? "○" : status === "rejected" ? "×" : status === "handled" ? "✓" : "?";
@@ -25,7 +29,7 @@ export async function offlineInvoer(alleen_open = true): Promise<void> {
     const zaken = await haal<Zaak[]>("/conflicten/offline-invoer?open=" + String(alleen_open));
     if (!actueel()) return;
     const afhandelen = async (z: Zaak, besluit: "rejected" | "handled") => {
-      const r = await vraag(besluit === "rejected" ? "Afwijzen" : "Afgehandeld buiten deze route", [
+      const r = await vraag(besluit === "rejected" ? "Afwijzen" : isException(z) ? "Uitzondering nagekeken" : "Afgehandeld buiten deze route", [
         { naam: "reden", label: "Reden", type: "tekstvak", maxLengte: 500 },
         { naam: "wachtwoord", label: "Je wachtwoord (bevestiging)", type: "password" },
       ], besluit === "rejected" ? "Afwijzen" : "Afgehandeld");
@@ -43,14 +47,15 @@ export async function offlineInvoer(alleen_open = true): Promise<void> {
         h("h2", {}, `${[z.batchnummer, z.stapcode].filter(Boolean).join(" · ") || "Uitvoeringscontext onbekend"} · ${REDEN[z.reason_code] ?? "Onbekende reden"}`),
         h("p", {}, caseState(z.status)),
         h("p", { class: "sub" }, `${z.user ?? "onbekende gebruiker"} (${z.operator ?? "onbekende naam"}) op ${z.pc ?? "onbekende pc"}`),
-        h("p", {}, `Ingevoerd op het apparaat: ${tijd(z.registered_at)} · ontvangen: ${tijd(z.received_at)}`),
-        h("p", {}, "Reden van de server: " + (z.reason ?? "geen uitleg")),
+        ...(isException(z) ? [h("p", {}, `Vastgelegd: ${tijd(z.received_at)}`), h("p", {}, "Reden van de ploegleider: " + (z.reason ?? "geen uitleg")),
+          h("p", {}, `Op deze pc staat nog ${heldCount(z)} keer invoer die niet is verstuurd. Laat nagaan wat dat was en of alles alsnog is vastgelegd. Een ander dan de ploegleider die de uitzondering maakte, sluit deze zaak.`)]
+          : [h("p", {}, `Ingevoerd op het apparaat: ${tijd(z.registered_at)} · ontvangen: ${tijd(z.received_at)}`), h("p", {}, "Reden van de server: " + (z.reason ?? "geen uitleg"))]),
         disclosure("Oorspronkelijke invoer – technische details",
           h("p", {}, `Technische route: ${z.source_path} · HTTP ${z.http_status} · ${z.reason_code}`),
           h("pre", { class: "code" }, JSON.stringify(z.payload, null, 2))),
         z.status === "open"
-          ? h("div", { class: "knoppen" }, h("button", { class: "knop", onclick: () => afhandelen(z, "rejected") }, "Afwijzen"),
-              h("button", { class: "knop", onclick: () => afhandelen(z, "handled") }, "Afgehandeld buiten deze route"))
+          ? h("div", { class: "knoppen" }, isException(z) ? null : h("button", { class: "knop", onclick: () => afhandelen(z, "rejected") }, "Afwijzen"),
+              h("button", { class: "knop", onclick: () => afhandelen(z, "handled") }, isException(z) ? "Nagekeken" : "Afgehandeld buiten deze route"))
           : h("p", { class: "sub" }, `${STATUS[z.status]} door ${z.resolved_by} op ${tijd(z.resolved_at)}: ${z.resolution_note}`))))
         : h("p", { class: "leeg" }, alleen_open ? "Geen open zaken." : "Geen zaken."));
   } catch (e) {

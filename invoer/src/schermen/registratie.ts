@@ -3,10 +3,10 @@
 import { GeenVerbinding, stuur } from "../api";
 import { leesGetal, markeringTekst, markeringVoorVeld, toonGetal } from "../markering";
 import { drukEtikettenAf, FORMATEN, type EtiketInfo, type Formaat } from "../../../gedeeld/etiket";
-import { beslisKeuring, bevestigInstructie, chooseEquipment, corrigeer, EQUIPMENT_ONLINE_ONLY, corrigeerGrondstof, losConflictOp, registratie, rondAf, slaGrondstoffenOp, slaWaardenOp, stappen, type GrondstofInvoer, type Invoer, uncertainEquipment } from "../registraties";
+import { beslisKeuring, bevestigInstructie, chooseEquipment, corrigeer, EQUIPMENT_ONLINE_ONLY, makeEquipmentException, mayMakeEquipmentException, corrigeerGrondstof, losConflictOp, registratie, rondAf, slaGrondstoffenOp, slaWaardenOp, stappen, type GrondstofInvoer, type Invoer, uncertainEquipment } from "../registraties";
 import { sessie } from "../sessie";
 import { heeftProductRecht, rechtenOnline } from "../rechten";
-import { blockedRegistration, heeftWachtende, opStatus, startRefusalMessage } from "../wachtrij";
+import { blockedRegistration, heeftWachtende, heldInput, opStatus, startRefusalMessage } from "../wachtrij";
 import type { Conflict, Instructie, Markering, EquipmentChoice, Registratie, VeldMetWaarde } from "../types";
 import { bevestig, bezigBij, h, laden, melding, tijd, toon, vastHouden, vraag } from "../ui";
 import { formatExactDecimal } from "../../../gedeeld/notatie";
@@ -213,6 +213,31 @@ function teken(reg: Registratie) {
       row.note.textContent = mine ? `Niet zeker of ${uncertain!.middel} is gekozen. Controleer dit eerst; daarna kun je verder.` : "";
     }
   };
+  // D166: houdt invoer van een ander op deze pc de keuze tegen, dan kan een ploegleider een uitzondering maken.
+  const heldNotice = h("div", { class: "waarschuwing", role: "status", hidden: true });
+  const exceptionButton = h("button", { class: "knop knop-klein", onclick: bezigBij(async () => {
+    const current = vastHouden();
+    const r = await vraag("Uitzondering maken", [
+      { naam: "reden", label: "Reden", type: "tekstvak", maxLengte: 500 },
+      { naam: "wachtwoord", label: "Je wachtwoord (bevestiging)", type: "password" },
+    ], "Uitzondering vastleggen", "Daarna kan voor deze stap weer een middel worden gekozen. De tegengehouden invoer wordt niet verstuurd: voer die waarden zo nodig opnieuw in. De uitzondering staat op jouw naam en komt bij Invoer ter beoordeling.");
+    if (!r || !current()) return;
+    try {
+      await makeEquipmentException(reg, r.reden, r.wachtwoord);
+      if (!current()) return;
+      await showHeldInput();
+      melding("Uitzondering vastgelegd. Er kan weer een middel worden gekozen.", "ok");
+    } catch (e) {
+      if (current()) melding((e as Error).message, "fout");
+    }
+  }) }, "Uitzondering maken") as HTMLButtonElement;
+  const showHeldInput = async () => {
+    const n = (await heldInput(reg.id)).length;
+    heldNotice.hidden = !n;
+    const allowed = mayMakeEquipmentException(reg);
+    heldNotice.replaceChildren(h("p", {}, `Op deze pc staat nog ${n === 1 ? "1 invoer" : `${n} keer invoer`} voor deze stap die niet is verstuurd. Daarom kan hier nog geen middel worden gekozen.`),
+      allowed ? exceptionButton : h("p", {}, "Een ploegleider kan op deze pc inloggen en een uitzondering maken."));
+  };
   const equipmentRow = (k: EquipmentChoice) => {
     const vrij = k.kandidaten.filter((c) => !c.reden);
     const keuze = h("select", { id: `m-${k.eis}` },
@@ -233,6 +258,7 @@ function teken(reg: Registratie) {
       } catch (e) {
         if (!current()) return;
         await showUncertainEquipment();
+        await showHeldInput();
         melding((e as Error).message, "fout");
       }
     }) }, "Kiezen") as HTMLButtonElement : null;
@@ -638,6 +664,7 @@ function teken(reg: Registratie) {
     !reg.batchnummer && reg.lotnummer ? lotComposition(reg.lotnummer) : null,
     middelkeuze.length ? h("h2", { class: "tussenkop-invoer" }, "Middelen") : null,
     middelkeuze.length ? equipmentNotice : null,
+    middelkeuze.length ? heldNotice : null,
     middelkeuze.length ? h("div", { class: "formulier" }, middelkeuze.map(equipmentRow)) : null,
     instructies.length ? h("h2", { class: "tussenkop-invoer" }, "Instructies") : null,
     instructies.length ? h("div", { class: "instructies" }, instructies.map(instructieRij)) : null,
@@ -652,8 +679,9 @@ function teken(reg: Registratie) {
   );
   werkBij();
   if (equipmentButtons.length) {
-    watchEquipmentConnection(equipmentNotice, equipmentButtons);
+    watchEquipmentConnection(equipmentNotice, [...equipmentButtons, exceptionButton]);
     void showUncertainEquipment();
+    void showHeldInput();
   }
   watchLocalRegistration(reg);
 }

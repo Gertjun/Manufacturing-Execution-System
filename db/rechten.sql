@@ -1171,6 +1171,14 @@ BEGIN
  END IF;
 END $$;
 
+-- #163 (D166): uitzondering van de ploegleider bij niet-verzonden invoer (0279).
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=279) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.held_input_exception_record(uuid,uuid,integer,text,text,uuid,uuid) TO mes_app;
+ END IF;
+END $$;
+
 DO $$
 BEGIN
  IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=185) THEN

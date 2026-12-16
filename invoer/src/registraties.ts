@@ -4,7 +4,7 @@ import { ApiFout, GeenVerbinding, haal, nieuwId, stuur } from "./api";
 import { markeringVoorVeld } from "./markering";
 import { sessie } from "./sessie";
 import type { Registratie, Stap, VeldMetWaarde } from "./types";
-import { acties, blockedRegistration, eigenActie, hasUnsentInput, heeftWachtende, isArchived, refusedStart, registrationOf, startRefusalMessage, verwerk, voegToe, voegActiesToe, type Actie } from "./wachtrij";
+import { acties, blockedRegistration, eigenActie, hasWaitingInput, heeftWachtende, heldInput, isArchived, markEquipmentException, refusedStart, registrationOf, startRefusalMessage, verwerk, voegToe, voegActiesToe, type Actie } from "./wachtrij";
 
 import { heeftProductRecht } from "./rechten";
 import { assertLocalCopyUsable, bewaarEigenRegistratie, claimEquipmentRequest, clearEquipmentRequest, copyRevision, isLocalCopyStale, leesEigenRegistratie, readEquipmentRequest, registratieIdentiteit, registrationSnapshot, STALE_COPY_MESSAGE, storeEquipmentChoice, type EquipmentRequest } from "./registratieopslag";
@@ -347,8 +347,9 @@ export async function chooseEquipment(reg: Registratie, eis: string, middel: str
     const blocked = await blockedRegistration(reg.id);
     if (blocked) throw new Error(startRefusalMessage(blocked));
     await assertLocalCopyUsable(reg.id);
-    if (await hasUnsentInput(reg.id))
-      throw new Error("Eerdere invoer voor deze stap is nog niet verstuurd vanaf deze pc. Kijk bij Verzenden. Is die van een collega, vraag dan de ploegleider.");
+    if (await hasWaitingInput(reg.id)) throw new Error("Eerdere invoer voor deze stap is nog niet verstuurd. Probeer het zo opnieuw.");
+    if ((await heldInput(reg.id)).length)
+      throw new Error("Eerdere invoer voor deze stap is niet verstuurd en staat nog op deze pc. Een ploegleider kan hier een uitzondering maken.");
     const copy = await leesEigenRegistratie(reg.id, identity);
     const local = copy ?? reg;
     const open = await uncertainEquipment(local);
@@ -379,6 +380,38 @@ export async function chooseEquipment(reg: Registratie, eis: string, middel: str
     await clearEquipmentRequest(reg.id, identity, request);
     return stored;
   } finally { choiceInProgress = false; }
+}
+
+/** Mag deze gebruiker een uitzondering maken (ploegleider, D166)? De server toetst het opnieuw. */
+export const mayMakeEquipmentException = (reg: Registratie) => heeftProductRecht(reg.product, "execution.correct");
+// Zelfde poging na een weggevallen antwoord: zelfde verzoek-id, dus geen tweede zaak.
+let lastException: { key: string; id: string } | null = null;
+/**
+ * D166 (#163): productie mag niet stilvallen door invoer van een ander die op deze pc is tegengehouden. Een ploegleider
+ * legt met reden en wachtwoord een uitzondering vast op de server; daarna houden precies deze regels de middelkeuze niet
+ * meer tegen. De invoer zelf blijft staan, wordt niet verzonden en gaat niet op een andere naam.
+ */
+export async function makeEquipmentException(reg: Registratie, reason: string, password: string): Promise<void> {
+  const token = sessie.token;
+  registratieIdentiteit();
+  if (!mayMakeEquipmentException(reg)) throw new Error("Alleen een ploegleider kan hier een uitzondering maken");
+  if (!navigator.onLine) throw new Error("Een uitzondering maken kan alleen met verbinding.");
+  const rows = await heldInput(reg.id);
+  if (!rows.length) return;
+  const key = JSON.stringify([token, reg.id, reason, rows.map((a) => a.volgnr)]);
+  if (lastException?.key !== key) lastException = { key, id: nieuwId() };
+  if (!token || token !== sessie.token) throw new Error("Sessie gewijzigd");
+  let answer: { status: string; id: string };
+  try {
+    answer = await stuur("POST", `/registraties/${reg.id}/middelen/uitzondering`, { id: lastException.id, aantal: rows.length, reden: reason, wachtwoord: password },
+      { authorization: `Bearer ${token}` }, AbortSignal.timeout(EQUIPMENT_REQUEST_TIMEOUT_MS));
+  } catch (e) {
+    if (e instanceof ApiFout) throw e;
+    throw new Error("Geen bevestiging van de server; de uitzondering geldt nog niet. Probeer het opnieuw.");
+  }
+  if (answer?.status !== "recorded" || !answer.id) throw new Error("Onverwacht antwoord van de server; de uitzondering geldt nog niet");
+  await markEquipmentException(rows, answer.id);
+  lastException = null;
 }
 
 export async function rondAf(reg: Registratie) {

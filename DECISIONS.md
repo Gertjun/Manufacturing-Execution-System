@@ -1128,6 +1128,17 @@ Besluit Geert (optie A): de operator kiest een middel in een lotstap (D151) alle
 - **Waarom:** of een middel vrij, geschikt en niet geblokkeerd is, weet alleen de server op dat moment. Een offline keuze zou pas worden getoetst nadat het werk is gedaan. Dit volgt K11 en het herstelcontract H1c: geen nieuw offline keuzerecht.
 - **Gevolg:** zonder verbinding kan een lotstap die nog een middel vraagt niet worden afgerond. Andere invoer voor die stap blijft offline mogelijk. Een eerder bevestigde keuze blijft offline zichtbaar.
 - **Bevestiging:** de keuze telt pas na het antwoord van de server en wordt niet vooraf getoond. Van de lokale kopie veranderen dan alleen de middelen. Een antwoord dat ouder is dan de kopie wist geen bevestigde keuze: de server trekt een keuze nooit in (G-163-B1 V03). Wie dat later wel mogelijk maakt, past deze regel mee aan.
-- **Volgorde:** eerdere invoer voor dezelfde stap moet eerst verstuurd zijn, van wie die ook is. Invoer die op de pc is tegengehouden (bijvoorbeeld na een persoonswissel) is niet verstuurd en houdt de keuze op die pc dus ook dicht; invoer die de server heeft geweigerd niet (G-163-B1 V04).
+- **Volgorde:** eerdere invoer voor dezelfde stap moet eerst verstuurd zijn, van wie die ook is. Invoer die op de pc is tegengehouden (bijvoorbeeld na een persoonswissel) is niet verstuurd en houdt de keuze op die pc dus ook dicht, tot een ploegleider een uitzondering maakt (D166); invoer die de server heeft geweigerd niet (G-163-B1 V04).
 - **Onzekere uitkomst (G-163-B1 V01, V02):** het verzoek staat vóór verzending vast op de pc, per persoon en registratie. Het is geen wachtrijregel en wordt nooit vanzelf verstuurd. Blijft het antwoord uit, dan kan voor die registratie alleen dezelfde keuze worden gecontroleerd, met hetzelfde verzoek-id; ook in een ander tabblad, na opnieuw inloggen en na herladen. Een ander middel kan pas na een bevestiging of een inhoudelijke weigering. Dat de server de keuze nog niet toont, is geen bewijs dat die is mislukt.
-- **Server:** route, rechten en databaseregels zijn niet gewijzigd.
+- **Server:** de route voor de keuze, haar rechten en databaseregels zijn niet gewijzigd.
+
+## D166 – Uitzondering door de ploegleider bij niet-verzonden invoer (16 december 2026, #163)
+
+Besluit Geert: een ploegleider moet een uitzondering kunnen maken. Productie mag niet stilvallen omdat er in het systeem iets wordt tegengehouden.
+
+- **Wanneer:** in een lotstap waar niet-verzonden invoer op de pc de middelkeuze tegenhoudt (D165, Volgorde). Wie invoert, ziet dat en waarom; een ander ziet nooit inhoud of naam.
+- **Wie en hoe:** wie het recht `execution.correct` heeft voor alle producten in het lot, op die pc en met verbinding, met een reden en zijn wachtwoord. De server toetst dit en het is geen besluit dat offline kan (K11).
+- **Werking:** de uitzondering geldt precies voor de regels die er op dat moment staan; latere tegengehouden invoer vraagt een nieuwe. Daarna kan iedereen met uitvoeringsrecht een middel kiezen. De ploegleider hoeft dat niet zelf te doen. Alle controles op het middel zelf blijven gelden.
+- **Achtergebleven invoer:** blijft ongewijzigd op de pc, wordt niet verstuurd en komt niet op een andere naam (D94, D164). Ontbrekende waarden voert men opnieuw in; het afronden van de stap blijft die eisen.
+- **Vastlegging:** als open zaak bij Invoer ter beoordeling, met persoon, pc, lot, stap, moment, reden en aantal regels (0279). Een ander dan de maker sluit haar na controle. Zo blijft zichtbaar dat er nog invoer ligt.
+- **Bredere regel:** een blokkade in het systeem moet een uitweg hebben voor een bevoegde persoon, met vastlegging. Dit besluit opent alleen de uitweg hierboven; andere blokkades worden in ROADMAP #169 beoordeeld en niet stilzwijgend versoepeld.

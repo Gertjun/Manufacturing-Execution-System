@@ -1136,6 +1136,45 @@ try {
             await weigert("V04 nooit verzonden invoer van een andere persoon: geen middelkeuze", () => chooseEquipment(form, "LIJN", "M1"), /niet verstuurd/);
             const foreignRow = await readRow(foreign);
             check("V04 invoer van de ander blijft van hem en er ging niets uit", requests.length === 0 && foreignRow.status === "beoordeling" && foreignRow.userId === "b" && foreignRow.body.waarden[0].gemeten === 3);
+
+            // D166: een ploegleider maakt met reden en wachtwoord een uitzondering. Verwachtingen vooraf: zonder recht, zonder
+            // verbinding of zonder bevestiging verandert er niets; daarna telt alleen precies deze regel niet meer mee.
+            const { makeEquipmentException } = await import("/invoer/src/registraties.ts");
+            const exceptionPath = `${path}/uitzondering`, caseId = "c1660000-0000-4000-8000-000000000001";
+            const asked = [];
+            const approve = async (url, options) => { if (url !== exceptionPath) return server(url, options); asked.push(JSON.parse(options.body)); return json({ status: "recorded", id: caseId }); };
+            const heldRow = () => readRow(foreign);
+            onPost = approve;
+            await weigert("D166 zonder ploegleidersrecht geen uitzondering", () => makeEquipmentException(form, "Fictieve reden", "fictief"), /Alleen een ploegleider/);
+            const operatorRights = projectie;
+            projectie = { ...projectie, products: [...projectie.products, { product: "P1", permission: "execution.correct" }] };
+            await vernieuwRechten();
+            online = false;
+            await weigert("D166 zonder verbinding geen uitzondering", () => makeEquipmentException(form, "Fictieve reden", "fictief"), /alleen met verbinding/);
+            online = true;
+            check("D166 zonder recht of verbinding: geen verzoek", asked.length === 0);
+            onPost = async () => json({ fout: "Het wachtwoord klopt niet" }, 403);
+            await weigert("D166 onjuist wachtwoord: reden getoond", () => makeEquipmentException(form, "Fictieve reden", "fout"), /wachtwoord klopt niet/);
+            onPost = async (url, options) => { await approve(url, options); throw new TypeError("Antwoord verloren"); };
+            await weigert("D166 antwoord verloren: uitzondering geldt nog niet", () => makeEquipmentException(form, "Fictieve reden", "fictief"), /geldt nog niet/);
+            onPost = approve;
+            await weigert("D166 zonder bevestigde uitzondering blijft de keuze dicht", () => chooseEquipment(form, "LIJN", "M1"), /uitzondering/);
+            check("D166 mislukte pogingen laten de regel ongewijzigd", JSON.stringify(await heldRow()) === JSON.stringify(foreignRow));
+            await makeEquipmentException(form, "Fictieve reden", "fictief");
+            const released = await heldRow();
+            check("D166 herhaling met hetzelfde verzoek-id; alleen aantal, reden en bevestiging gaan mee", asked.length === 2 && asked[0].id === asked[1].id &&
+              JSON.stringify(Object.keys(asked[1]).sort()) === JSON.stringify(["aantal", "id", "reden", "wachtwoord"]) && asked[1].aantal === 1);
+            check("D166 regel van de ander verder ongewijzigd, met verwijzing naar de uitzondering", released.equipmentExceptionId === caseId &&
+              JSON.stringify({ ...released, equipmentExceptionId: undefined }) === JSON.stringify({ ...foreignRow, equipmentExceptionId: undefined }));
+            check("D166 geen wachtwoord bewaard op de pc", !JSON.stringify([await opslag.alle("wachtrij"), await opslag.alle("cache")]).includes('"wachtwoord"'));
+            projectie = operatorRights; await vernieuwRechten();
+            requests = [];
+            check("D166 na de uitzondering kan ook een operator kiezen; de invoer van de ander wordt niet verzonden",
+              chosenIn(await chooseEquipment(form, "LIJN", "M1")) === "M1" && requests.length === 1 && requests[0].url === path && !!(await heldRow()));
+            const later = await addRow({ pad: `/registraties/${regId}/waarden`, body: { waarden: [] }, registratieId: regId, status: "beoordeling", userId: "b", operatorId: "persoon-b" });
+            await weigert("D166 nieuwe tegengehouden invoer valt niet onder de oude uitzondering", async () => chooseEquipment(await copy(), "LIJN", "M2"), /uitzondering/);
+            await opslag.weg("wachtrij", later);
+            form = await reset(); onPost = server;
             await clearQueue();
             await addRow({ pad: `/registraties/${regId}/waarden`, body: { waarden: [] }, registratieId: regId, status: "fout", serverRejected: true, fout: "Fictief geweigerd" });
             await chooseEquipment(form, "LIJN", "M1");
@@ -1198,6 +1237,18 @@ try {
             chooseButton().click();
             for (let i = 0; i < 100 && !main.querySelector(".veld-waarde")?.textContent.includes("M2"); i++) await new Promise(r => setTimeout(r, 20));
             check("#163 scherm na Kiezen: middel gekozen en getypte meting bewaard", main.querySelector(".veld-waarde")?.textContent === "M2" && main.querySelector("#g-P").value === "12,5");
+            // D166 op het scherm: operator ziet wat te doen, ploegleider krijgt de knop; nooit inhoud of naam van de ander.
+            await reset();
+            await addRow({ pad: `/registraties/${regId}/waarden`, body: { waarden: [{ veldcode: "P", gemeten: 987 }] }, registratieId: regId, status: "beoordeling", userId: "b", operatorId: "persoon-b", operatornaam: "Fictieve collega" });
+            const heldNotice = () => [...main.querySelectorAll(".waarschuwing")].find(x => x.textContent.includes("niet is verstuurd"));
+            const settle = async () => { for (let i = 0; i < 100 && !(heldNotice() && !heldNotice().hidden); i++) await new Promise(r => setTimeout(r, 20)); };
+            await registratieScherm(regId); await settle();
+            const forOperator = heldNotice().textContent;
+            check("D166 scherm operator: uitleg zonder knop, inhoud of naam", forOperator.includes("Een ploegleider kan op deze pc inloggen") && !heldNotice().querySelector("button") &&
+              !forOperator.includes("987") && !main.textContent.includes("Fictieve collega"));
+            projectie = { ...projectie, products: [...projectie.products, { product: "P1", permission: "execution.correct" }] }; await vernieuwRechten();
+            await registratieScherm(regId); await settle();
+            check("D166 scherm ploegleider: knop Uitzondering maken", heldNotice().querySelector("button")?.textContent === "Uitzondering maken");
             // V01/V02 op het scherm: onzekere keuze zichtbaar, geen keuzelijst meer, één knop om het uit te zoeken.
             await reset(); onPost = async (url, options) => { if (url !== path) return json({}); await server(url, options); throw new TypeError("Antwoord verloren"); };
             const waitFor = async (test) => { for (let i = 0; i < 150 && !test(); i++) await new Promise(r => setTimeout(r, 20)); return test(); };
@@ -1364,7 +1415,7 @@ try {
   }
   for (const naam of results) console.log("OK " + naam);
   // Exacte telling: een stil overgeslagen controle valt zo op (G-161-B4).
-  assert.equal(results.length, 208, `aantal controles ${results.length}`);
+  assert.equal(results.length, 222, `aantal controles ${results.length}`);
   console.log(results.length + " D101-controles geslaagd");
 } finally {
   await browser?.close();
