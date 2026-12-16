@@ -3583,11 +3583,12 @@ describe("#120.5 conflictproces geweigerde offline invoer (D124/C4)", () => {
     // D166: uitzondering bij niet-verzonden invoer; volledig verloop met een echte lotstap staat in portaal/e2e/lotvorming.mjs.
     const {rows:[step]}=await beheerDb.query("SELECT id FROM fabriek.stapregistratie WHERE batch_id IS NOT NULL LIMIT 1");
     if (step) {
+      const svPc=await login("mes.supervisor","PC-01");
       const exceptionPath=`/registraties/${step.id}/middelen/uitzondering`, exception={id:randomUUID(),aantal:1,reden:"Fictieve reden",wachtwoord:"demo"};
       assert.equal((await verzoek("POST",exceptionPath,opa,exception)).status,403,"operator maakt geen uitzondering");
-      assert.equal((await verzoek("POST",exceptionPath,sv,{...exception,reden:"x"})).status,400);
-      assert.equal((await verzoek("POST",exceptionPath,sv,{...exception,aantal:0})).status,400);
-      assert.equal((await verzoek("POST",exceptionPath,sv,exception)).status,409,"alleen in een lotstap");
+      assert.equal((await verzoek("POST",exceptionPath,svPc,{...exception,reden:"x"})).status,400);
+      assert.equal((await verzoek("POST",exceptionPath,svPc,{...exception,aantal:0})).status,400);
+      assert.equal((await verzoek("POST",exceptionPath,svPc,exception)).status,409,"alleen in een lotstap");
     }
     const pad="/conflicten/offline-invoer/"+z.id+"/afhandelen";
     assert.equal((await verzoek("POST",pad,sv,{besluit:"rejected",reden:"x",wachtwoord:"demo"})).status,400);
