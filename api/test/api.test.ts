@@ -3589,6 +3589,16 @@ describe("#120.5 conflictproces geweigerde offline invoer (D124/C4)", () => {
       assert.equal((await verzoek("POST",exceptionPath,svPc,{...exception,reden:"x"})).status,400);
       assert.equal((await verzoek("POST",exceptionPath,svPc,{...exception,aantal:0})).status,400);
       assert.equal((await verzoek("POST",exceptionPath,svPc,exception)).status,409,"alleen in een lotstap");
+      // G-163-B2 N05: ook met de kop van de wachtrij wordt een geweigerd verzoek met wachtwoord nergens als zaak bewaard.
+      const secret="fictief-geheim-n05";
+      const secretPaths:[string,unknown][]=[[exceptionPath,{...exception,id:randomUUID(),wachtwoord:secret}],[exceptionPath,{id:randomUUID(),reden:"x",wachtwoord:secret}],
+        ["/conflicten/offline-invoer/"+randomUUID()+"/afhandelen",{besluit:"handled",reden:"Fictieve reden",wachtwoord:secret}],["/batches",{id:randomUUID(),batchnummer:bestaand.batchnummer,extra:{wachtwoord:secret}}]];
+      for (const [p,b] of secretPaths) assert.ok((await verzoek("POST",p,svPc,b,koppen)).status>=400,p);
+      const control={id:randomUUID(),batchnummer:bestaand.batchnummer};
+      await verzoek("POST","/batches",opa,control,koppen);
+      for (let i=0;i<40;i++) { if ((await beheerDb.query("SELECT 1 FROM fabriek.execution_input_case WHERE request_key=$1",[control.id])).rowCount) break; await new Promise(r=>setTimeout(r,50)); }
+      const {rows:[leak]}=await beheerDb.query("SELECT count(*) FILTER (WHERE c::text LIKE '%'||$1||'%')::int AS n,count(*) FILTER (WHERE request_key=$2)::int AS control FROM fabriek.execution_input_case c",[secret,control.id]);
+      assert.deepEqual(leak,{n:0,control:1},"geen wachtwoord in een zaak; gewone wachtrijinvoer nog wel bewaard");
     }
     const pad="/conflicten/offline-invoer/"+z.id+"/afhandelen";
     assert.equal((await verzoek("POST",pad,sv,{besluit:"rejected",reden:"x",wachtwoord:"demo"})).status,400);

@@ -4,7 +4,7 @@ import { ApiFout, GeenVerbinding, haal, nieuwId, stuur } from "./api";
 import { markeringVoorVeld } from "./markering";
 import { sessie } from "./sessie";
 import type { Registratie, Stap, VeldMetWaarde } from "./types";
-import { acties, blockedRegistration, eigenActie, hasWaitingInput, heeftWachtende, heldInput, isArchived, markEquipmentException, refusedStart, registrationOf, startRefusalMessage, verwerk, voegToe, voegActiesToe, type Actie } from "./wachtrij";
+import { acties, blockedRegistration, eigenActie, dropEquipmentExceptions, heeftWachtende, heldInput, isArchived, markEquipmentException, refusedStart, registrationOf, queuedActions, startRefusalMessage, unsentInput, verwerk, voegToe, voegActiesToe, withQueueLock, type Actie } from "./wachtrij";
 
 import { heeftProductRecht } from "./rechten";
 import { assertLocalCopyUsable, bewaarEigenRegistratie, claimEquipmentRequest, clearEquipmentRequest, copyRevision, isLocalCopyStale, leesEigenRegistratie, readEquipmentRequest, registratieIdentiteit, registrationSnapshot, STALE_COPY_MESSAGE, storeEquipmentChoice, type EquipmentRequest } from "./registratieopslag";
@@ -248,13 +248,14 @@ export async function corrigeerGrondstof(reg: Registratie, code: string, partij:
   const blocked = await blockedRegistration(reg.id);
   if (blocked) throw new Error(startRefusalMessage(blocked));
   const identiteit = registratieIdentiteit();
+  const baseRevision = await copyRevision(reg.id, identiteit);
   const antwoord = await stuur<Registratie>("POST", `/registraties/${reg.id}/grondstoffen/${encodeURIComponent(code)}/correctie`, {
     partij,
     ...(hoeveelheid === undefined ? {} : { hoeveelheid }),
     reden,
     ...(vervangt ? { vervangt } : {}),
   });
-  return bewaarEigenRegistratie({ ...antwoord, lokaal: false }, identiteit);
+  return bewaarEigenRegistratie({ ...antwoord, lokaal: false }, identiteit, baseRevision);
 }
 
 /** Kritisch besluit: uitsluitend rechtstreeks, persoonlijk bevestigd, geen optimistische status. */
@@ -264,8 +265,9 @@ export async function beslisKeuring(reg: Registratie, besluit: "vrijgegeven" | "
   if (blocked) throw new Error(startRefusalMessage(blocked));
   if (!wachtwoord) throw new Error("Persoonlijke bevestiging vereist");
   const identiteit = registratieIdentiteit();
+  const baseRevision = await copyRevision(reg.id, identiteit);
   const antwoord = await stuur<Registratie>("POST", `/keuringen/${reg.keuring.id}/besluit`, { besluit, reden, wachtwoord, ...(stapcode ? { stapcode } : {}) });
-  return bewaarEigenRegistratie({ ...antwoord, lokaal: false }, identiteit);
+  return bewaarEigenRegistratie({ ...antwoord, lokaal: false }, identiteit, baseRevision);
 }
 
 /** Instructie bevestigen (#121/U1): ook offline, in de wachtrij vóór het afronden; de server controleert de getoonde tekst. */
@@ -309,10 +311,11 @@ const EQUIPMENT_REQUEST_TIMEOUT_MS = 20_000;
 let choiceInProgress = false;
 const isChosen = (reg: Registratie, eis: string, middel: string) =>
   !!reg.control_recipe?.middelkeuze?.some((k) => k.eis === eis && k.gekozen.includes(middel));
-/** Kan dit verzoek in de bevestigde stand niets meer veranderen? Keuzes worden op de server nooit ingetrokken. */
+/** Kan dit verzoek in de bevestigde stand niets meer vastleggen? Keuzes worden op de server nooit ingetrokken. */
 const isSettled = (reg: Registratie, request: EquipmentRequest) => {
-  const choice = reg.control_recipe?.middelkeuze?.find((k) => k.eis === request.eis);
-  return !!choice && (choice.gekozen.includes(request.middel) || choice.gekozen.length >= choice.aantal);
+  const choices = reg.control_recipe?.middelkeuze ?? [];
+  const choice = choices.find((k) => k.eis === request.eis);
+  return choices.some((k) => k.gekozen.includes(request.middel)) || (!!choice && choice.gekozen.length >= choice.aantal);
 };
 const uncertainMessage = (middel: string) =>
   `Geen bevestiging van de server: niet zeker of ${middel} is gekozen. Druk op "Controleer ${middel}" zodra er verbinding is.`;
@@ -326,11 +329,22 @@ export async function uncertainEquipment(reg: Registratie): Promise<EquipmentReq
   return undefined;
 }
 
+/** Eerdere invoer voor deze stap moet de server eerst kennen, van wie die ook is (D165, D166). */
+function assertEarlierInputSent(queue: unknown[], registrationId: string) {
+  const { waiting, held } = unsentInput(queue as Actie[], registrationId);
+  if (waiting.length) throw new Error("Eerdere invoer voor deze stap is nog niet verstuurd. Probeer het zo opnieuw.");
+  if (held.length) throw new Error("Eerdere invoer voor deze stap is niet verstuurd en staat nog op deze pc. Een ploegleider kan hier een uitzondering maken.");
+}
+// Antwoorden waarmee de server een verzoek afsluit zonder iets vast te leggen.
+const NOT_APPLIED = [400, 401, 403, 404, 409, 422];
+
 /**
  * D151/D165 (#163): middel kiezen voor een lotstap. Uitsluitend rechtstreeks en met verbinding, nooit via de wachtrij:
  * de server toetst recht, recept, gebied, capaciteit, blokkade en bezetting, en pas zijn bevestiging telt.
- * Blijft het antwoord uit, dan kan alleen dezelfde poging (zelfde verzoek-id) uitsluitsel geven: op de server wacht die op
- * een nog lopende eerste poging. Tot dan gaat er voor deze registratie geen andere keuze uit (G-163-B1 V01, V02).
+ *
+ * Per pc loopt er één verzending tegelijk (zelfde slot als de wachtrij, over alle tabbladen). Een verzoek verdwijnt pas na
+ * een vaste uitslag: bevestigd, of door de server als geweigerd vastgelegd (`outcome`), of afgewezen terwijl het de enige
+ * poging was. Tot dan gaat er voor deze registratie geen andere keuze uit (G-163-B1 V01, V02; G-163-B2 N01, N02).
  */
 export async function chooseEquipment(reg: Registratie, eis: string, middel: string): Promise<Registratie> {
   const token = sessie.token;
@@ -339,45 +353,64 @@ export async function chooseEquipment(reg: Registratie, eis: string, middel: str
   if (!heeftProductRecht(reg.product, "execution.record")) throw new Error("Geen MES-bevoegdheid voor deze handeling");
   if (!navigator.onLine) throw new Error(EQUIPMENT_ONLINE_ONLY);
   if (choiceInProgress) throw new Error("Er loopt al een middelkeuze; wacht op het antwoord");
+  const assertNoOther = (request: EquipmentRequest | undefined) => {
+    if (request && (request.eis !== eis || request.middel !== middel)) throw new Error(uncertainMessage(request.middel));
+  };
   choiceInProgress = true;
   try {
+    // Meteen duidelijk, ook als een ander tabblad nog op antwoord wacht.
+    assertNoOther(await uncertainEquipment((await leesEigenRegistratie(reg.id, identity)) ?? reg));
     // De server moet de stap en eerdere invoer al kennen.
     await verwerk();
-    assertSession();
-    const blocked = await blockedRegistration(reg.id);
-    if (blocked) throw new Error(startRefusalMessage(blocked));
-    await assertLocalCopyUsable(reg.id);
-    if (await hasWaitingInput(reg.id)) throw new Error("Eerdere invoer voor deze stap is nog niet verstuurd. Probeer het zo opnieuw.");
-    if ((await heldInput(reg.id)).length)
-      throw new Error("Eerdere invoer voor deze stap is niet verstuurd en staat nog op deze pc. Een ploegleider kan hier een uitzondering maken.");
-    const copy = await leesEigenRegistratie(reg.id, identity);
-    const local = copy ?? reg;
-    const open = await uncertainEquipment(local);
-    if (open && (open.eis !== eis || open.middel !== middel)) throw new Error(uncertainMessage(open.middel));
-    if (!open && isChosen(local, eis, middel)) return local;
-    // Het middel moet in de actuele stand nog kandidaat zijn; de bevestiging zelf komt van de server.
-    if (!open) applyEquipmentChoice(local, eis, middel);
-    assertSession();
-    const own: EquipmentRequest = { id: nieuwId(), eis, middel };
-    const request = await claimEquipmentRequest(reg.id, identity, own);
-    if (request.eis !== eis || request.middel !== middel) throw new Error(uncertainMessage(request.middel));
-    assertSession();
-    let answer: Registratie;
-    try {
-      answer = await stuur<Registratie>("POST", `/registraties/${reg.id}/middelen`, request, { authorization: `Bearer ${token}` },
-        AbortSignal.timeout(EQUIPMENT_REQUEST_TIMEOUT_MS));
-    } catch (e) {
-      // Bij een herhaling zegt alleen een inhoudelijke weigering iets over de eerste poging; een weigering wegens
-      // aanmelding of rechten niet.
-      const final = request.id === own.id ? [400, 401, 403, 404, 409, 422] : [400, 409, 422];
-      if (e instanceof ApiFout && final.includes(e.status)) { await clearEquipmentRequest(reg.id, identity, request); throw e; }
-      if (e instanceof ApiFout && e.status < 500) throw e;
-      throw new Error(uncertainMessage(middel));
-    }
-    assertSession();
-    if (answer?.id !== reg.id || !isChosen(answer, eis, middel)) throw new Error(uncertainMessage(middel));
-    const stored = await storeEquipmentChoice(answer, identity, copy?.cacheRevision);
-    await clearEquipmentRequest(reg.id, identity, request);
+    const stored = await withQueueLock(async () => {
+      assertSession();
+      const blocked = await blockedRegistration(reg.id);
+      if (blocked) throw new Error(startRefusalMessage(blocked));
+      await assertLocalCopyUsable(reg.id);
+      const copy = await leesEigenRegistratie(reg.id, identity);
+      const local = copy ?? reg;
+      const open = await uncertainEquipment(local);
+      assertNoOther(open);
+      if (!open && isChosen(local, eis, middel)) return local;
+      // Vroege, duidelijke meldingen; de claim hieronder toetst de wachtrij opnieuw in dezelfde transactie.
+      const queue = await queuedActions();
+      if (!open) {
+        assertEarlierInputSent(queue, reg.id);
+        // Het middel moet in de actuele stand nog kandidaat zijn; de bevestiging zelf komt van de server.
+        applyEquipmentChoice(local, eis, middel);
+      }
+      assertSession();
+      let exceptions = unsentInput(queue, reg.id).exceptions;
+      const request = await claimEquipmentRequest(reg.id, identity, { id: nieuwId(), eis, middel }, (current) => {
+        assertEarlierInputSent(current, reg.id);
+        exceptions = unsentInput(current as Actie[], reg.id).exceptions;
+      });
+      assertNoOther(request);
+      assertSession();
+      let answer: Registratie;
+      try {
+        answer = await stuur<Registratie>("POST", `/registraties/${reg.id}/middelen`,
+          { id: request.id, eis, middel, ...(exceptions.length ? { uitzonderingen: exceptions } : {}) },
+          { authorization: `Bearer ${token}` }, AbortSignal.timeout(EQUIPMENT_REQUEST_TIMEOUT_MS));
+      } catch (e) {
+        if (!(e instanceof ApiFout)) throw new Error(uncertainMessage(middel));
+        const refusal = e.data as { outcome?: string; missing_exceptions?: string[] } | null | undefined;
+        if (refusal?.outcome === "refused") {
+          if (refusal.missing_exceptions?.length) await dropEquipmentExceptions(reg.id, refusal.missing_exceptions);
+          await clearEquipmentRequest(reg.id, identity, request);
+          throw e;
+        }
+        if (request.attempts === 1 && NOT_APPLIED.includes(e.status)) await clearEquipmentRequest(reg.id, identity, request);
+        else if (e.status >= 500) throw new Error(uncertainMessage(middel));
+        throw e;
+      }
+      assertSession();
+      if (answer?.id !== reg.id || !isChosen(answer, eis, middel)) throw new Error(uncertainMessage(middel));
+      const confirmed = await storeEquipmentChoice(answer, identity, copy?.equipmentRevision);
+      await clearEquipmentRequest(reg.id, identity, request);
+      return confirmed;
+    });
+    if (!stored) throw new Error("Deze browser wordt niet ondersteund: er is niets gekozen");
     return stored;
   } finally { choiceInProgress = false; }
 }
@@ -445,13 +478,14 @@ export async function corrigeer(reg: Registratie, veldcode: string, gemeten: num
   const blocked = await blockedRegistration(reg.id);
   if (blocked) throw new Error(startRefusalMessage(blocked));
   const identiteit = registratieIdentiteit();
+  const baseRevision = await copyRevision(reg.id, identiteit);
   const antwoord = await stuur<Registratie>("POST", `/registraties/${reg.id}/waarden/${veldcode}/correctie`, {
     gemeten,
     ...(setting === undefined ? {} : { setting }),
     reden,
     ...(vervangt ? { vervangt } : {}),
   });
-  return bewaarEigenRegistratie({ ...antwoord, lokaal: false }, identiteit);
+  return bewaarEigenRegistratie({ ...antwoord, lokaal: false }, identiteit, baseRevision);
 }
 
 /** Een conflict oplossen (#85): welke invoer blijft. Alleen met verbinding, zoals een correctie. */
@@ -459,8 +493,9 @@ export async function losConflictOp(reg: Registratie, id: string, keuze: "bestaa
   const blocked = await blockedRegistration(reg.id);
   if (blocked) throw new Error(startRefusalMessage(blocked));
   const identiteit = registratieIdentiteit();
+  const baseRevision = await copyRevision(reg.id, identiteit);
   const antwoord = await stuur<Registratie>("POST", `/conflicten/${id}/oplossen`, { keuze, reden });
-  return bewaarEigenRegistratie({ ...antwoord, lokaal: false }, identiteit);
+  return bewaarEigenRegistratie({ ...antwoord, lokaal: false }, identiteit, baseRevision);
 }
 
 /**

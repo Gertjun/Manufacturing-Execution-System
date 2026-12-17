@@ -133,7 +133,7 @@ const queueLocks = () => (globalThis.navigator as (Navigator & { locks?: LockMan
  * servervraag zelf; zo kan geen verouderd antwoord een nieuwere stand overschrijven (G-161-B3 P01). Zonder Web Locks
  * gebeurt er niets (P02): de aanroeper toont dan dat deze browser niet veilig kan verzenden.
  */
-async function withQueueLock<T>(fn: () => Promise<T>): Promise<T | undefined> {
+export async function withQueueLock<T>(fn: () => Promise<T>): Promise<T | undefined> {
   const locks = queueLocks();
   return locks?.request ? locks.request("batchgui-wachtrij", fn) as Promise<T> : undefined;
 }
@@ -463,13 +463,33 @@ const isHeldUnsent = (a: Actie) => a.status === "beoordeling" && !a.serverReject
  * gebruik: aan een ander nooit inhoud of naam tonen.
  */
 export async function heldInput(registrationId: string): Promise<Actie[]> {
-  const wanted = registrationId.toLowerCase();
-  return (await opslag.alle<Actie>("wachtrij")).filter((a) => isHeldUnsent(a) && !a.equipmentExceptionId && registrationOf(a) === wanted);
+  return unsentInput(await opslag.alle<Actie>("wachtrij"), registrationId).held;
 }
-/** Staat er voor deze registratie nog invoer die gewoon op verzending wacht? */
-export async function hasWaitingInput(registrationId: string): Promise<boolean> {
+/** De hele wachtrij, alleen voor interne toetsen; aan een ander nooit inhoud of naam tonen. */
+export const queuedActions = () => opslag.alle<Actie>("wachtrij");
+/** Eerdere invoer voor deze registratie die de server nog niet heeft, in één gegeven stand van de wachtrij. */
+export function unsentInput(queue: Actie[], registrationId: string): { waiting: Actie[]; held: Actie[]; exceptions: string[] } {
   const wanted = registrationId.toLowerCase();
-  return (await opslag.alle<Actie>("wachtrij")).some((a) => a.status === "wacht" && registrationOf(a) === wanted);
+  const rows = queue.filter((a) => registrationOf(a) === wanted);
+  const held = rows.filter(isHeldUnsent);
+  return {
+    waiting: rows.filter((a) => a.status === "wacht"),
+    held: held.filter((a) => !a.equipmentExceptionId),
+    exceptions: [...new Set(held.flatMap((a) => a.equipmentExceptionId ? [a.equipmentExceptionId] : []))],
+  };
+}
+/** G-163-B2 N06: de server kent deze uitzonderingen niet (meer); de regels houden de middelkeuze weer tegen. */
+export async function dropEquipmentExceptions(registrationId: string, missing: string[]): Promise<void> {
+  const wanted = registrationId.toLowerCase();
+  for (const row of await opslag.alle<Actie>("wachtrij")) {
+    if (registrationOf(row) !== wanted || !row.equipmentExceptionId || !missing.includes(row.equipmentExceptionId)) continue;
+    await opslag.updateQueueEntry<Actie>(row.volgnr!, (current) => {
+      if (!current?.equipmentExceptionId || !missing.includes(current.equipmentExceptionId)) return null;
+      const { equipmentExceptionId: _dropped, ...rest } = current;
+      return rest;
+    });
+  }
+  announceQueueChange(true);
 }
 /** Vermeld de uitzondering bij precies deze regels; inhoud, eigenaar en status blijven gelijk (D166). */
 export async function markEquipmentException(rows: Actie[], exceptionId: string): Promise<void> {
@@ -481,7 +501,7 @@ export async function markEquipmentException(rows: Actie[], exceptionId: string)
 }
 
 /** Bewaar wat de server teruggaf, tenzij er nog lokale wijzigingen onderweg zijn. */
-async function bewaarAntwoord(antwoord: unknown, volgnr: number, identiteit: string, baseRevision?: string) {
+async function bewaarAntwoord(antwoord: unknown, volgnr: number, identiteit: string, baseRevision: string | undefined) {
   const a = antwoord as { id?: string; stapcode?: string; registratie?: Registratie } | null;
   const reg = a?.registratie ?? (a?.id && a?.stapcode ? (a as Registratie) : null);
   if (reg && !(await heeftWachtende(reg.id, volgnr))) {
@@ -587,7 +607,7 @@ async function runQueue(): Promise<void> {
       try {
         if (!token || sessie.inhoud()?.sub !== identiteit.sub) break;
         const owner = identiteit.sub + ":" + identiteit.operatorId;
-        const baseRevision = registration && await copyRevision(registration, owner);
+        const baseRevision = registration ? await copyRevision(registration, owner) : undefined;
         if (token !== sessie.token) { rerunRequested = true; break; }
         const antwoord = await withTimeout((signal) => stuur("POST", volgende.pad, volgende.body, { ...koppen(volgende), authorization: `Bearer ${token}` }, signal));
         meld({ verbonden: true });

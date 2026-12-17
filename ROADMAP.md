@@ -2,7 +2,7 @@
 
 Enige centrale takenlijst; besluiten in DECISIONS.md, gerealiseerd in CHANGELOG.md, actuele werking in README.md. D89: 69 ontwerpbesluiten, nieuwe start vanaf main; PR #1 niet mergen.
 
-Bijgewerkt: 12 december 2026 · huidige versie 0.64.0 (officieel uitgebracht)
+Bijgewerkt: 17 december 2026 · huidige versie 0.64.0 (officieel uitgebracht)
 
 D110: ISA-88/95 leidend voor alle nieuwe fasen; legacywensen zonder aangetoonde noodzaak of architectuurfit eerst naar het wishlist-/beoordelingsregister onderaan deze roadmap. Noodzakelijke fabrieks-, veiligheids-, kwaliteits-, wettelijke, integriteits- en migratievereisten blijven binnen passende scope. Geen automatische scope-uitbreiding.
 
@@ -191,7 +191,7 @@ Schema 0226 vergelijkt de bevroren Control Recipes voor een expliciete D141-kand
 - #166 **Inlogvlag in een ander tabblad (bestaand gedrag, gevonden bij #164, nog te beoordelen)** — Staat in een tabblad "Opnieuw inloggen nodig" en meldt iemand zich in een ander tabblad van dezelfde pc aan, dan blijft de melding in het eerste tabblad staan en verstuurt dat tabblad niets tot het opnieuw is geladen of daar is ingelogd (al zo op `b1bc1c6`; vastgesteld in de code, niet beproefd). Er gaat geen invoer verloren.
 - #167 **Keuzelijst Middelen kapt de tekst af (bestaand gedrag, gevonden bij #163, nog te beoordelen)** — Op het invoerscherm is de keuzelijst bij Middelen te smal: "Maak een keuze" en middelen met een langere naam vallen deels weg. Breder maken volgens VISUAL-STYLE.md en toetsen op de ondersteunde schermformaten.
 - #168 **Leeg invoerscherm zolang de server hangt (bestaand gedrag, gevonden bij G-163-B1 V02, nog te beoordelen)** — Wie het invoerscherm herlaadt terwijl een eerder verzoek van dezelfde aanmelding op de server nog loopt, ziet alleen de bovenbalk tot dat verzoek klaar is: de server laat verzoeken van één aanmelding op elkaar wachten en het opvragen van de rechten heeft geen tijdslimiet of melding (al zo op `b1bc1c6`). Toon een melding en val na een tijdslimiet terug op de laatst bekende stand.
-- #169 **Uitweg bij blokkades op de werkvloer (D166, nog te beoordelen)** — Besluit Geert: productie mag niet stilvallen omdat het systeem iets tegenhoudt. Loop de bestaande blokkades in de uitvoering na en leg per blokkade voor: wie mag eromheen, onder welke voorwaarden en hoe wordt dat vastgelegd. In elk geval: (1) een geweigerde start of lotvorming blokkeert alle verdere invoer voor die registratie op de pc (D164); (2) een lotstap die nog een middel vraagt, kan zonder verbinding niet worden afgerond (D165); (3) tegengehouden invoer van een collega kan niet worden verstuurd of opgeruimd (D94, #162, matrix 65). Blokkades voor veiligheid en kwaliteit blijven gelden tot er per punt een besluit is.
+- #169 **Uitweg bij blokkades op de werkvloer (D167, besloten; bouw na GO en acceptatie van #163/#164)** — Drie pakketten in deze volgorde: (1) achtergebleven invoer van een collega bevestigen of laten beoordelen (ook #162 en matrix 65); (2) opnieuw starten na een geweigerde start; (3) "Werk klaar" melden in een lotstap zonder verbinding. Inhoud en voorwaarden staan in D167. Andere blokkades versoepelen alleen na een eigen besluit.
 
 ### Aanvullend herstelprogramma H1–H6 onder #160 (11 december 2026)
 

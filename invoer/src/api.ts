@@ -2,7 +2,8 @@ import { opslag } from "./opslag";
 import { sessie } from "./sessie";
 
 export class ApiFout extends Error {
-  constructor(public status: number, bericht: string) {
+  /** `data`: het volledige antwoord van de server bij de fout. */
+  constructor(public status: number, bericht: string, public data?: unknown) {
     super(bericht);
   }
 }
@@ -28,7 +29,7 @@ export async function stuur<T>(methode: string, pad: string, body?: unknown, ext
   let tekst: string;
   try { tekst = await r.text(); } catch { throw new GeenVerbinding(); }
   const data = tekst ? JSON.parse(tekst) : null;
-  if (!r.ok) throw new ApiFout(r.status, data?.fout ?? `Fout ${r.status}`);
+  if (!r.ok) throw new ApiFout(r.status, data?.fout ?? `Fout ${r.status}`, data);
   return data as T;
 }
 

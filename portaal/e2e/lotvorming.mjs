@@ -333,13 +333,26 @@ try {
     await shot("06b-uitzondering-venster");
     await page.getByRole("button", { name: "Uitzondering vastleggen", exact: true }).click();
   };
-  await confirmException("onjuist");
+  // G-163-B2 N05: ook mét de kop van de offline wachtrij mag een geweigerd verzoek nergens met wachtwoord terechtkomen,
+  // en het verzoek-id moet bruikbaar blijven voor de herhaling met het juiste wachtwoord.
+  const queueHeaders = { "x-batchgui-moment": "2026-12-17T08:00:00.000Z", "x-batchgui-request-key": "00000000-0000-4000-8000-0000000005aa" };
+  await page.route("**/middelen/uitzondering", (route) => route.continue({ headers: { ...route.request().headers(), ...queueHeaders } }));
+  const attemptsBefore = (await q("SELECT count(*)::int AS n FROM fabriek.inlogpoging"))[0].n;
+  const rejectedRequest = page.waitForRequest((r) => r.url().endsWith("/middelen/uitzondering") && r.method() === "POST");
+  await confirmException("onjuist-fictief-5aa");
+  const rejectedId = (await rejectedRequest).postDataJSON().id;
   await page.getByText("Het wachtwoord klopt niet").waitFor();
-  check("Onjuist wachtwoord: geen uitzondering, poging geteld", (await cases()).length === 0);
+  await page.waitForTimeout(500);
+  check("Onjuist wachtwoord: geen uitzondering, poging geteld", (await cases()).length === 0 && (await q("SELECT count(*)::int AS n FROM fabriek.inlogpoging"))[0].n > attemptsBefore);
+  const leaks = async () => (await q(`SELECT (SELECT count(*) FROM fabriek.execution_input_case c WHERE c::text LIKE '%onjuist-fictief-5aa%' OR c.payload ? 'wachtwoord')
+    + (SELECT count(*) FROM fabriek.config_log l WHERE l::text LIKE '%onjuist-fictief-5aa%') AS n`))[0].n;
+  check("N05 het wachtwoord staat in geen enkele zaak of logregel", Number(await leaks()) === 0);
   const exceptionRequest = page.waitForRequest((r) => r.url().endsWith("/middelen/uitzondering") && r.method() === "POST");
   await confirmException("demo");
   const recorded = await exceptionRequest;
   await page.getByText("Uitzondering vastgelegd.").waitFor();
+  await page.unroute("**/middelen/uitzondering");
+  check("N05 herhaling met het juiste wachtwoord slaagt met hetzelfde verzoek-id", recorded.postDataJSON().id === rejectedId);
   const [made, ...more] = await cases();
   check("De server bewaart wie, waar, welk lot en waarom; geen inhoud en geen wachtwoord", more.length === 0 && made.who === "mes.supervisor" && made.status === "open" && made.pc_id && made.batchnummer &&
     made.stapcode === "PS18" && made.reason === "Fictief: collega naar huis, lijn moet door" && JSON.stringify(made.payload) === JSON.stringify({ scope: "equipment_selection", held_input_count: 1 }), JSON.stringify(made));
@@ -354,6 +367,22 @@ try {
   check("Een operator kan geen uitzondering maken", !!operatorToken && (await ask({ id: crypto.randomUUID() }, `Bearer ${operatorToken}`)) === 403 && (await cases()).length === 1);
   const [batchStep] = await q("SELECT r.id FROM fabriek.stapregistratie r WHERE r.batch_id IS NOT NULL ORDER BY r.gestart_op DESC LIMIT 1");
   check("Geen uitzondering buiten een lotstap", [403, 409].includes(await ask({ id: crypto.randomUUID() }, undefined, batchStep.id)));
+  // G-163-B2 N07: dezelfde persoon op een andere pc is geen herhaling van dit verzoek.
+  const [otherStation] = await q("SELECT naam FROM fabriek.pc WHERE id <> $1 AND actief ORDER BY naam LIMIT 1", [open.pc]);
+  const otherStationToken = (await (await fetch(`${BASIS}/auth/login`, { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ gebruikersnaam: "mes.supervisor", wachtwoord: "demo", pc: otherStation.naam }) })).json()).token;
+  check("N07 zelfde verzoek-id vanaf een andere pc: geweigerd", !!otherStationToken && (await ask({}, `Bearer ${otherStationToken}`)) === 409 && (await cases()).length === 1);
+  // G-163-B2 N06 en N01: een uitzondering die de server niet kent geeft een vaste weigering; hetzelfde verzoek kan later niets meer vastleggen.
+  const choose = async (body) => { const r = await fetch(`${BASIS}/registraties/${latePacking}/middelen`, { method: "POST",
+    headers: { "content-type": "application/json", authorization: recorded.headers().authorization, ...queueHeaders }, body: JSON.stringify({ eis: "LIJN", middel: lateLine, ...body }) }); return { status: r.status, body: await r.json() }; };
+  const lostException = crypto.randomUUID(), refusedId = crypto.randomUUID();
+  const refused = await choose({ id: refusedId, uitzonderingen: [made.id, lostException] });
+  check("N06 uitzondering bestaat niet op de server: geweigerd en precies die genoemd", refused.status === 409 && refused.body.outcome === "refused" &&
+    JSON.stringify(refused.body.missing_exceptions) === JSON.stringify([lostException]) && (await lateUses()).length === 0, JSON.stringify(refused));
+  const lateDuplicate = await choose({ id: refusedId });
+  check("N01 een geweigerd verzoek dat later nog eens binnenkomt, legt niets vast", lateDuplicate.status === 409 && lateDuplicate.body.outcome === "refused" && (await lateUses()).length === 0 &&
+    (await q("SELECT count(*)::int AS n FROM fabriek.lot_contract_equipment_refusal WHERE registration_id = $1", [latePacking]))[0].n === 1, JSON.stringify(lateDuplicate));
+  check("N05 een geweigerde middelkeuze wordt ook met wachtrijkop geen offline zaak", (await q("SELECT count(*)::int AS n FROM fabriek.execution_input_case WHERE source_path = $1", [`/registraties/${latePacking}/middelen`]))[0].n === 0);
   await page.waitForFunction(() => [...document.querySelectorAll("button")].find((b) => b.textContent === "Kiezen")?.disabled === false, null, { timeout: 20000 });
 
   console.log("\nVervolg: server nog bezig na de tijdslimiet");
@@ -377,6 +406,34 @@ try {
   const lateStored = await lateUses();
   check("Controleer wacht op de eerste poging en geeft precies één keuze met het eerste verzoek-id", waiting && lateStored.length === 1 && lateStored[0].code === lateLine &&
     lateStored[0].id === sent[0].id && sent[1].id === sent[0].id, JSON.stringify({ sent, lateStored }));
+  check("N06 de keuze steunt op de vastgelegde uitzondering", JSON.stringify(sent[0].uitzonderingen) === JSON.stringify([made.id]));
+  // G-163-B2 N02: twee eisen met hetzelfde middel als kandidaat. De tweede eis bestaat alleen binnen deze teruggedraaide transactie.
+  await db.query("BEGIN");
+  try {
+    await db.query("SET LOCAL search_path = fabriek, public");
+    const { rows: [person] } = await db.query("SELECT id FROM gebruiker WHERE gebruikersnaam = 'mes.supervisor'");
+    const { rows: [session] } = await db.query("SELECT session_proof FROM execution_session_login('mes.supervisor','demo',$1)", [station.naam]);
+    await db.query("SELECT execution_bind_transaction($1,$2)", [session.session_proof, person.id]);
+    await db.query("ALTER FUNCTION lot_contract_step_equipment(uuid) RENAME TO lot_contract_step_equipment_frozen");
+    await db.query(`CREATE FUNCTION lot_contract_step_equipment(p_reg uuid) RETURNS TABLE(requirement_code text,element_code text,description text,equipment_class_id uuid,
+      equipment_class_code text,required_count integer,minimum_capacity numeric,capacity_unit_id uuid,capacity_property_definition_id uuid) LANGUAGE sql STABLE AS $f$
+      SELECT * FROM fabriek.lot_contract_step_equipment_frozen(p_reg) UNION ALL
+      SELECT 'E2',element_code,description,equipment_class_id,equipment_class_code,required_count,minimum_capacity,capacity_unit_id,capacity_property_definition_id
+        FROM fabriek.lot_contract_step_equipment_frozen(p_reg) WHERE requirement_code = 'LIJN' $f$`);
+    const decide = async (id, need) => (await db.query("SELECT lot_contract_equipment_decide($1,$2,$3,$4,'{}',NULL,$5,$6) AS d", [id, latePacking, need, lateLine, made.operator_id, open.pc])).rows[0].d;
+    const id = crypto.randomUUID();
+    const other = await decide(id, "E2"), again = await decide(id, "E2"), same = await decide(crypto.randomUUID(), "LIJN");
+    check("N02 middel al gekozen voor een andere eis: vaste weigering met reden, ook bij herhaling", other.status === "refused" && other.reason.includes("al gekozen voor LIJN") &&
+      again.status === "refused" && again.reason === other.reason, JSON.stringify(other));
+    check("N02 middel al gekozen voor dezelfde eis: bevestigd", same.status === "already_chosen", JSON.stringify(same));
+    // N07: ook buiten de API om zijn pc en invoerder verplicht en moeten ze kloppen.
+    for (const [label, operator, pc] of [["zonder pc", made.operator_id, null], ["zonder invoerder", null, open.pc], ["met onbekende pc", made.operator_id, crypto.randomUUID()]]) {
+      await db.query("SAVEPOINT identity");
+      const code = await db.query("SELECT held_input_exception_record($1,$2,1,'Fictieve reden','demo',$3,$4)", [crypto.randomUUID(), latePacking, operator, pc]).then(() => "gelukt", (e) => e.code);
+      await db.query("ROLLBACK TO SAVEPOINT identity");
+      check(`N07 uitzondering ${label}: geweigerd`, code === "42501", code);
+    }
+  } finally { await db.query("ROLLBACK"); }
   await page.reload();
   await row.locator(".veld-waarde").waitFor({ timeout: 20000 });
   check("Na herladen: de keuze staat er en er is niets meer te controleren", (await row.locator(".veld-waarde").innerText()).trim() === lateLine && (await verify.count()) === 0);
@@ -392,7 +449,16 @@ try {
   await page.getByLabel("Je wachtwoord (bevestiging)").fill("demo");
   await page.locator("dialog").getByRole("button", { name: "Afgehandeld", exact: true }).click();
   await page.waitForTimeout(800);
-  check("Een ander dan de maker sluit de uitzondering", (await cases())[0].status === "open");
+  check("De maker kan zijn eigen uitzondering niet sluiten", (await cases())[0].status === "open");
+  // G-163-B2 N08: een tweede bevoegde kan haar niet afwijzen, wel nakijken; daarna blijft zij geldig voor de keuze.
+  await q("INSERT INTO fabriek.gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES ('f163.reviewer','pending',fabriek.wachtwoord_hash('demo'))");
+  await q("INSERT INTO fabriek.authorization_grant(user_id,role_code) SELECT id,'shift_supervisor' FROM fabriek.gebruiker WHERE gebruikersnaam = 'f163.reviewer'");
+  const reviewer = (await (await fetch(`${BASIS}/auth/login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ gebruikersnaam: "f163.reviewer", wachtwoord: "demo" }) })).json()).token;
+  const resolve = async (besluit) => (await fetch(`${BASIS}/conflicten/offline-invoer/${made.id}/afhandelen`, { method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${reviewer}` }, body: JSON.stringify({ besluit, reden: "Fictief nagekeken", wachtwoord: "demo" }) })).status;
+  check("N08 tweede bevoegde: afwijzen geweigerd, zaak blijft open", !!reviewer && (await resolve("rejected")) === 422 && (await cases())[0].status === "open");
+  check("N08 tweede bevoegde: nagekeken", (await resolve("handled")) === 200 && (await cases())[0].status === "handled");
+  check("N06 een nagekeken uitzondering blijft geldig", JSON.stringify((await q("SELECT fabriek.held_input_exception_missing($1,ARRAY[$2]::uuid[]) AS m", [latePacking, made.id]))[0].m) === "[]");
 } catch (e) {
   console.log("  AFGEBROKEN", e.message);
   await shot("fout").catch(() => {});

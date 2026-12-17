@@ -420,11 +420,14 @@ const routes: FastifyPluginAsyncTypebox<{ startRequestTestRoutes?: boolean }> = 
   );
 
   // D151: middel kiezen voor een lotstap. Het invoerscherm doet dit alleen met verbinding (D165); de server toetst (soort, gebied,
-  // capaciteit, geblokkeerd, bezet). Hetzelfde id geeft de vastgelegde keuze terug.
+  // capaciteit, geblokkeerd, bezet). Elk verzoek-id krijgt één vaste uitslag: gekozen, of geweigerd (409 met outcome
+  // "refused"); een later binnenkomend dubbel verzoek verandert die niet (G-163-B2 N01, N02). `uitzonderingen`: de
+  // uitzonderingen van een ploegleider waarop de pc zich beroept (D166); ontbreekt er een, dan wordt de keuze geweigerd.
   app.post(
     "/:id/middelen",
     {
       preHandler: personalSession,
+      config: { directOnly: true },
       schema: {
         tags: ["registraties"],
         params: Id,
@@ -432,17 +435,23 @@ const routes: FastifyPluginAsyncTypebox<{ startRequestTestRoutes?: boolean }> = 
           id: Type.String({ format: "uuid" }),
           eis: Type.String({ minLength: 1, maxLength: 100 }),
           middel: Type.String({ minLength: 1, maxLength: 100 }),
+          uitzonderingen: Type.Optional(Type.Array(Type.String({ format: "uuid" }), { maxItems: 1000 })),
         }, { additionalProperties: false }),
-        response: { 200: RegistratieDetail },
+        response: { 200: RegistratieDetail, 409: Type.Object({ fout: Type.String(), outcome: Type.Optional(Type.Literal("refused")),
+          missing_exceptions: Type.Optional(Type.Array(Type.String())) }) },
       },
     },
-    async (req) => {
+    async (req, reply) => {
       const { pcId, operatorId } = await invoerContext(app.db, req);
-      await invoerTransactie(app.db, req, async (tx) => {
+      const result = await invoerTransactie(app.db, req, async (tx) => {
         await registrationPermission(tx, req.user.sub, req.params.id, "execution.record");
-        await tx.query("SELECT lot_contract_equipment_select($1,$2,$3,$4,$5,$6,$7)",
-          [req.body.id, req.params.id, req.body.eis, req.body.middel, apparaatMoment(req), operatorId, pcId]);
+        return (await tx.query("SELECT lot_contract_equipment_decide($1,$2,$3,$4,$5,$6,$7,$8) AS data",
+          [req.body.id, req.params.id, req.body.eis, req.body.middel, req.body.uitzonderingen ?? [], apparaatMoment(req), operatorId, pcId])).rows[0].data as
+          { status: string; reason?: string; missing_exceptions?: string[] };
       });
+      // De weigering is vastgelegd; daarom geen fout binnen de transactie.
+      if (result.status === "refused")
+        return reply.status(409).send({ fout: result.reason ?? "Geweigerd", outcome: "refused", missing_exceptions: result.missing_exceptions ?? [] } as never);
       return (await registratieDetail(app.db, req.params.id)) as never;
     },
   );
@@ -453,6 +462,7 @@ const routes: FastifyPluginAsyncTypebox<{ startRequestTestRoutes?: boolean }> = 
     "/:id/middelen/uitzondering",
     {
       preHandler: personalSession,
+      config: { directOnly: true },
       schema: {
         tags: ["registraties"],
         params: Id,

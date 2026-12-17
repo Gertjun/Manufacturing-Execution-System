@@ -60,6 +60,18 @@ declare module "fastify" {
   }
 }
 
+declare module "fastify" {
+  interface FastifyContextConfig {
+    /** Nooit via de offline wachtrij: een geweigerd verzoek wordt niet als offline invoer bewaard. */
+    directOnly?: boolean;
+  }
+}
+/** Dezelfde namen als het invoerscherm uit de wachtrij weert (invoer/src/wachtrij.ts). */
+function containsSecret(body: unknown): boolean {
+  if (!body || typeof body !== "object") return false;
+  return Object.entries(body).some(([key, value]) => /wachtwoord|password|passphrase|authorization|token|sessionproof/i.test(key) || containsSecret(value));
+}
+
 export async function bouwApp({ db, jwtGeheim, logger = false, invoerMap, portaalMap, https, startRequestTestRoutes = false }: AppOpties) {
   // Strikt: onbekende eigenschappen geven een fout in plaats van stil te verdwijnen.
   // Met https is het type van de onderliggende server anders; voor de routes maakt dat niet uit.
@@ -109,8 +121,10 @@ export async function bouwApp({ db, jwtGeheim, logger = false, invoerMap, portaa
       .catch((e: Error) => req.log.warn({ err: e }, "geweigerde invoer niet vastgelegd"));
     // #120.5 (D124/C4): geweigerde handeling uit de offline wachtrij volledig bewaren voor gecontroleerde
     // beoordeling. Alleen wachtrijverzoeken (kop met apparaattijd); hetzelfde verzoek geeft geen tweede zaak.
+    // G-163-B2 N05: de kop komt van de client en is dus geen bewijs. Een route die nooit via de wachtrij loopt en elk
+    // verzoek met een wachtwoord of token krijgt hier geen zaak; zulke inhoud wordt nergens bewaard.
     const moment = req.headers["x-batchgui-moment"];
-    if (typeof moment === "string" && moment) {
+    if (typeof moment === "string" && moment && !req.routeOptions.config.directOnly && !containsSecret(req.body)) {
       const pad = req.url.split("?")[0];
       // #161 (D164): een nieuwe pc stuurt een eigen verzoeksleutel mee (alleen UUID); oudere pc's niet (D18).
       const requestKeyHeader = req.headers["x-batchgui-request-key"];

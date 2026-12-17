@@ -1013,8 +1013,9 @@ try {
           sessie.token = aToken;
           projectie = { ...projectie, products: [{ product: "P1", permission: "execution.record" }, { product: "P1", permission: "execution.read" }, { product: "P1", permission: "execution.complete" }] };
           await vernieuwRechten();
-          const { chooseEquipment, registratie: openRegistration } = await import("/invoer/src/registraties.ts");
+          const { chooseEquipment, uncertainEquipment, registratie: openRegistration } = await import("/invoer/src/registraties.ts");
           const { registratieScherm } = await import("/invoer/src/schermen/registratie.ts");
+          const { bewaarEigenRegistratie, storeEquipmentChoice } = await import("/invoer/src/registratieopslag.ts");
           const regId = "a1630000-0000-4000-8000-000000000001", path = `/registraties/${regId}/middelen`;
           const key = registratieSleutel(regId, "a:persoon-a"), pendingKey = `equipment-request:v1:a:persoon-a:${regId}`;
           const field = { code: "P", naam: "Fictief veld", soort: "meting", eenheid: "kg", grens_min: null, grens_max: null, tolerantie: null,
@@ -1106,7 +1107,16 @@ try {
             onPost = async () => json({ fout: "Niet ingelogd" }, 403);
             await chooseEquipment(form, "LIJN", "M1").catch(() => {});
             await weigert("V02 een weigering wegens rechten zegt niets over de eerste poging", () => chooseEquipment(form, "LIJN", "M2"), /niet zeker of M1 is gekozen/);
-            onPost = async () => json({ fout: "Middel M1 is bezet" }, 409);
+            // G-163-B2 N01: ook 400, 401, 404 en 409 zonder vastgelegde uitslag (zoals een botsing) zeggen niets over de eerste poging.
+            for (const status of [400, 401, 404, 409, 422]) {
+              onPost = async () => json({ fout: "Fictief zonder uitslag" }, status);
+              await chooseEquipment(form, "LIJN", "M1").catch(() => {});
+              sessie.token = aToken; await vernieuwRechten();
+              requests = []; onPost = server;
+              await weigert(`N01 antwoord ${status} bij een herhaling: ander middel blijft dicht`, () => chooseEquipment(form, "LIJN", "M2"), /niet zeker of M1 is gekozen/);
+              check(`N01 antwoord ${status} bij een herhaling: geen verzoek voor het andere middel`, requests.length === 0);
+            }
+            onPost = async () => json({ fout: "Middel M1 is bezet", outcome: "refused", missing_exceptions: [] }, 409);
             await weigert("V02 definitieve weigering bij controle: reden getoond", () => chooseEquipment(form, "LIJN", "M1"), /M1 is bezet/);
             requests = []; onPost = server;
             await chooseEquipment(form, "LIJN", "M2");
@@ -1116,7 +1126,7 @@ try {
             form = await reset();
             onPost = async (url, options) => {
               if (url === path) return server(url, options);
-              await opslag.zet("cache", { ...build(["M1"]), lokaal: false, cacheRevision: "bevestigd-in-ander-tabblad" }, key);
+              await storeEquipmentChoice(build(["M1"]), "a:persoon-a", undefined);
               return json(build([]));
             };
             await addRow({ pad: `/registraties/${regId}/waarden`, body: { waarden: [] }, registratieId: regId, status: "wacht" });
@@ -1124,11 +1134,67 @@ try {
             check("V03 ouder wachtrijantwoord wist een bevestigde keuze niet", chosenIn(await copy()) === "M1");
             form = await reset();
             getResponder = async url => { if (url !== `/registraties/${regId}`) return undefined;
-              await opslag.zet("cache", { ...build(["M1"]), lokaal: false, cacheRevision: "bevestigd-in-ander-tabblad" }, key); return json(build([])); };
+              await storeEquipmentChoice(build(["M1"]), "a:persoon-a", undefined); return json(build([])); };
             check("V03 ouder GET-antwoord wist een bevestigde keuze niet", chosenIn(await openRegistration(regId)) === "M1" && chosenIn(await copy()) === "M1");
             getResponder = url => url === `/registraties/${regId}` ? (online ? json(build(serverChosen)) : Promise.reject(new TypeError("Fictief offline"))) : undefined;
             await reset(["M1"]); serverChosen = [];
             check("V03 zonder tussentijdse wijziging blijft de server leidend", chosenIn(await openRegistration(regId)) === "" && chosenIn(await copy()) === "");
+
+            // G-163-B2 N03: elk direct antwoordpad volgt de server als M1 daar niet (meer) bestaat, ook als er tijdens het
+            // wachten gewoon iets is ingevuld; een keuze die tijdens het wachten is bevestigd, blijft staan.
+            {
+              const direct = await import("/invoer/src/registraties.ts");
+              const paths = { corrigeerGrondstof: r => direct.corrigeerGrondstof(r, "g1", "L1", 1, "Fictieve reden"), beslisKeuring: r => direct.beslisKeuring({ ...r, keuring: { id: "k1", status: "open" } }, "vrijgegeven", "Fictieve reden", "fictief"),
+                corrigeer: r => direct.corrigeer(r, "P", 4, undefined, "Fictieve reden"), losConflictOp: r => direct.losConflictOp(r, "c1", "nieuw", "Fictieve reden") };
+              const rightsBefore = projectie;
+              projectie = { ...projectie, products: ["execution.record", "execution.read", "execution.complete", "execution.correct", "inspection.record", "inspection.decide", "execution.conflict.resolve", "materials.correct"].map(permission => ({ product: "P1", permission })) };
+              await vernieuwRechten();
+              for (const [name, act] of Object.entries(paths)) {
+                await reset(["M1"]);
+                onPost = async () => { await bewaarEigenRegistratie({ ...build(["M1"]), lokaal: false }, "a:persoon-a", undefined); return json(build([])); };
+                let failure = ""; await act(await copy()).catch(e => { failure = String(e); });
+                check(`N03 ${name}: na een teruggezette back-up verdwijnt de niet-bestaande keuze${failure && " " + failure}`, !failure && chosenIn(await copy()) === "");
+                await reset();
+                onPost = async () => { await storeEquipmentChoice(build(["M1"]), "a:persoon-a", undefined); return json(build([])); };
+                await act(await copy()).catch(() => {});
+                check(`N03 ${name}: een keuze die tijdens het wachten is bevestigd, blijft staan`, chosenIn(await copy()) === "M1");
+              }
+              projectie = rightsBefore; await vernieuwRechten();
+            }
+
+            // G-163-B2 N02: de server weigert met een vaste uitslag (middel al gekozen voor een andere eis); daarna is de rij weer vrij.
+            form = await reset();
+            onPost = async (url, options) => { requests.push({ url, body: JSON.parse(options.body) }); return json({ fout: "Middel M1 is in deze stap al gekozen voor E2", outcome: "refused", missing_exceptions: [] }, 409); };
+            await weigert("N02 middel al gekozen voor een andere eis: reden getoond", () => chooseEquipment(form, "LIJN", "M1"), /al gekozen voor E2/);
+            check("N02 geen onzekere keuze meer open", !(await opslag.haal("cache", pendingKey)));
+            onPost = server; requests = [];
+            await chooseEquipment(form, "LIJN", "M2");
+            check("N02 daarna is een ander middel te kiezen", requests.length === 1 && chosenIn(await copy()) === "M2");
+            // Een onzekere keuze waarvan het middel intussen bij een andere eis staat, is ook uitgemaakt.
+            form = await reset(); onPost = async () => { throw new TypeError("Tijdslimiet"); };
+            await chooseEquipment(form, "LIJN", "M1").catch(() => {});
+            {
+              const two = build([]); two.control_recipe.middelkeuze.push({ eis: "E2", omschrijving: "Fictief", aantal: 1, gekozen: ["M1"], kandidaten: [] });
+              await storeEquipmentChoice(two, "a:persoon-a", undefined);
+              check("N02 middel staat bij een andere eis: geen blijvend onzekere keuze", !(await uncertainEquipment(await copy())));
+            }
+
+            // G-163-B2 N04: een ander tabblad bewaart invoer ná de controles maar vóór het vastleggen van de keuze.
+            for (const [label, status, pattern] of [["wachtende", "wacht", /nog niet verstuurd/], ["tegengehouden", "beoordeling", /uitzondering/]]) {
+              form = await reset(); onPost = server;
+              const original = opslag.updateCacheEntry;
+              opslag.updateCacheEntry = async (k, decide) => {
+                if (k === pendingKey) { opslag.updateCacheEntry = original;
+                  await addRow({ pad: `/registraties/${regId}/waarden`, body: { waarden: [] }, registratieId: regId, status, userId: "b", operatorId: "persoon-b" }); }
+                return original.call(opslag, k, decide);
+              };
+              try { await weigert(`N04 ${label} invoer uit een ander tabblad net vóór de keuze: geweigerd`, () => chooseEquipment(form, "LIJN", "M1"), pattern); } finally { opslag.updateCacheEntry = original; }
+              check(`N04 ${label} invoer: geen verzoek en geen openstaande keuze`, requests.length === 0 && !(await opslag.haal("cache", pendingKey)));
+            }
+            // Oude regel zonder registratieId en met hoofdletters in het pad telt ook mee (D18).
+            form = await reset(); onPost = server;
+            await addRow({ pad: `/registraties/${regId.toUpperCase()}/waarden`, body: { waarden: [] }, status: "beoordeling", userId: "b", operatorId: "persoon-b" });
+            await weigert("V04 oude regel zonder registratieId en met hoofdletters houdt de keuze ook dicht", () => chooseEquipment(form, "LIJN", "M1"), /uitzondering/);
 
             // V04: tegengehouden invoer van een ander is niet verstuurd en houdt de keuze dicht; een weigering door de server niet.
             form = await reset(); onPost = server;
@@ -1171,6 +1237,16 @@ try {
             requests = [];
             check("D166 na de uitzondering kan ook een operator kiezen; de invoer van de ander wordt niet verzonden",
               chosenIn(await chooseEquipment(form, "LIJN", "M1")) === "M1" && requests.length === 1 && requests[0].url === path && !!(await heldRow()));
+            check("N06 de keuze noemt de uitzondering waarop zij steunt", JSON.stringify(requests[0].body.uitzonderingen) === JSON.stringify([caseId]));
+            // N06: na het terugzetten van een back-up kent de server de uitzondering niet meer.
+            onPost = async () => json({ fout: "De uitzondering van de ploegleider is niet (meer) vastgelegd.", outcome: "refused", missing_exceptions: [caseId] }, 409);
+            await weigert("N06 uitzondering ontbreekt op de server: keuze geweigerd", async () => chooseEquipment(await copy(), "LIJN", "M2"), /niet \(meer\) vastgelegd/);
+            const blockedAgain = await heldRow();
+            check("N06 de verwijzing vervalt en de invoer van de ander blijft ongewijzigd", !("equipmentExceptionId" in blockedAgain) && JSON.stringify(blockedAgain) === JSON.stringify(foreignRow));
+            requests = []; onPost = server;
+            await weigert("N06 zonder nieuwe uitzondering blijft de keuze dicht", async () => chooseEquipment(await copy(), "LIJN", "M2"), /uitzondering/);
+            check("N06 daarbij gaat geen verzoek uit", requests.length === 0);
+            await wq.markEquipmentException([blockedAgain], caseId);
             const later = await addRow({ pad: `/registraties/${regId}/waarden`, body: { waarden: [] }, registratieId: regId, status: "beoordeling", userId: "b", operatorId: "persoon-b" });
             await weigert("D166 nieuwe tegengehouden invoer valt niet onder de oude uitzondering", async () => chooseEquipment(await copy(), "LIJN", "M2"), /uitzondering/);
             await opslag.weg("wachtrij", later);
@@ -1344,14 +1420,19 @@ try {
     assert.match(await tabB.evaluate(() => window.__choose("M2")), /niet zeker of M1 is gekozen/, "tab 2: geen ander middel zolang tab 1 wacht");
     assert.equal(await tabB.evaluate(() => window.__posts.length), 0);
     results.push("V02 tweede tabblad: geen ander middel zolang de eerste keuze nog loopt");
-    assert.equal(await tabB.evaluate(() => window.__choose("M1")), "M1");
-    assert.equal(await tabB.evaluate(() => window.__posts[0].id), await page.evaluate(() => window.__posts[0].id), "zelfde verzoek-id over tabbladen");
+    // G-163-B2 N01: dezelfde keuze in tab 2 wacht tot tab 1 antwoord heeft; nooit twee verzendingen tegelijk.
+    const repeated = tabB.evaluate(() => window.__choose("M1"));
+    await new Promise(r => setTimeout(r, 500));
+    assert.equal(await tabB.evaluate(() => window.__posts.length), 0, "tab 2 wacht op het antwoord in tab 1");
+    results.push("N01 tweede tabblad: dezelfde keuze gaat niet uit zolang de eerste poging nog loopt");
+    await page.evaluate(() => window.__release());
+    assert.equal(await slowChoice, "M1");
+    assert.equal(await repeated, "M1");
+    assert.equal(await tabB.evaluate(() => window.__posts.length), 0, "al bevestigd: geen tweede verzoek");
     await tabB.evaluate(() => { window.__answer = async () => ["M1", "M2"]; });
     assert.equal(await tabB.evaluate(() => window.__choose("M2")), "M1,M2");
-    await page.evaluate(() => window.__release());
-    assert.equal(await slowChoice, "M1,M2", "tab 1 toont de nieuwste bevestigde stand");
     assert.equal(await tabB.evaluate(() => window.__copy()), "M1,M2|M1,M2");
-    results.push("V03 ouder bevestigingsantwoord in het andere tabblad wist de nieuwere keuze niet");
+    results.push("V03 na bevestiging in tab 1 vult tab 2 de keuze aan zonder haar te wissen");
     // Herladen terwijl een verzoek nog loopt: de poging blijft bekend.
     await tabB.evaluate(async () => { const { opslag } = await import("/invoer/src/opslag.ts"); const { registratieSleutel } = await import("/invoer/src/registratieopslag.ts");
       await opslag.zet("cache", window.__build([]), registratieSleutel("a1630000-0000-4000-8000-000000000009", "a:persoon-a")); window.__answer = () => new Promise(() => {}); window.__posts = []; void window.__choose("M1"); });
@@ -1418,7 +1499,7 @@ try {
   }
   for (const naam of results) console.log("OK " + naam);
   // Exacte telling: een stil overgeslagen controle valt zo op (G-161-B4).
-  assert.equal(results.length, 222, `aantal controles ${results.length}`);
+  assert.equal(results.length, 255, `aantal controles ${results.length}`);
   console.log(results.length + " D101-controles geslaagd");
 } finally {
   await browser?.close();

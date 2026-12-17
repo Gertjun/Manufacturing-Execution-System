@@ -1179,6 +1179,21 @@ BEGIN
  END IF;
 END $$;
 
+-- #163 (D165, G-163-B2): een middelkeuze gaat alleen via de functie met een vaste uitslag per verzoek (0280).
+DO $$
+DECLARE login text;
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=280) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.lot_contract_equipment_decide(uuid,uuid,text,text,uuid[],timestamptz,uuid,uuid) TO mes_app;
+   FOREACH login IN ARRAY ARRAY['mes_app','batchgui_app'] LOOP
+     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname=login) THEN
+       EXECUTE format('REVOKE ALL ON fabriek.lot_contract_equipment_refusal FROM %I',login);
+       EXECUTE format('REVOKE EXECUTE ON FUNCTION fabriek.lot_contract_equipment_select(uuid,uuid,text,text,timestamptz,uuid,uuid) FROM %I',login);
+     END IF;
+   END LOOP;
+ END IF;
+END $$;
+
 DO $$
 BEGIN
  IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=185) THEN

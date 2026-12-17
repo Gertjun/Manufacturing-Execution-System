@@ -116,21 +116,30 @@ export const opslag = {
   async weg(naam: string, sleutel: IDBValidKey): Promise<void> {
     await verzoek((await bak(naam, "readwrite")).delete(sleutel));
   },
-  /** Eén cachewaarde lezen en bijwerken in één transactie; `decide` geeft "delete", een nieuwe waarde of null. Geeft de waarde daarna. */
-  async updateCacheEntry<T>(key: string, decide: (current: T | undefined) => "delete" | T | null): Promise<T | undefined> {
+  /**
+   * Eén cachewaarde lezen en bijwerken in één transactie, met de wachtrij van dat moment erbij; `decide` geeft "delete",
+   * een nieuwe waarde of null, of gooit een fout (dan verandert er niets). Geeft de waarde daarna.
+   */
+  async updateCacheEntry<T>(key: string, decide: (current: T | undefined, queue: unknown[]) => "delete" | T | null): Promise<T | undefined> {
     const db = await open();
     return new Promise((ok, fout) => {
-      const tx = db.transaction(["cache"], "readwrite");
+      const tx = db.transaction(["wachtrij", "cache"], "readwrite");
       const cache = tx.objectStore("cache");
       let result: T | undefined;
       tx.oncomplete = () => ok(result);
       tx.onabort = () => fout(tx.error ?? new Error("Opslagtransactie afgebroken"));
-      readCopy(cache, key, (value) => {
-        const current = value as T | undefined;
-        const decision = decide(current);
-        if (decision === "delete") cache.delete(key);
-        else if (decision !== null) { cache.put(decision, key); result = decision; }
-        else result = current;
+      const queue = tx.objectStore("wachtrij").getAll();
+      queue.onsuccess = () => readCopy(cache, key, (value) => {
+        try {
+          const current = value as T | undefined;
+          const decision = decide(current, queue.result);
+          if (decision === "delete") cache.delete(key);
+          else if (decision !== null) { cache.put(decision, key); result = decision; }
+          else result = current;
+        } catch (e) {
+          tx.abort();
+          fout(e);
+        }
       });
     });
   },

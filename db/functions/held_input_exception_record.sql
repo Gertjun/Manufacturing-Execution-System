@@ -1,7 +1,7 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
-CREATE FUNCTION held_input_exception_record(p_id uuid,p_reg uuid,p_held_count integer,p_reason text,p_password text,
+CREATE OR REPLACE FUNCTION held_input_exception_record(p_id uuid,p_reg uuid,p_held_count integer,p_reason text,p_password text,
     p_operator uuid,p_pc uuid) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
 DECLARE actor uuid; r stapregistratie%ROWTYPE; prev execution_input_case%ROWTYPE; auth text;
@@ -22,15 +22,17 @@ BEGIN
                AND authorization_permits(actor,'execution.correct',NULL,b.product_id,NULL) IS NOT TRUE) THEN
         RAISE EXCEPTION 'Geen actuele bevoegdheid om hier een uitzondering te maken' USING ERRCODE='42501';
     END IF;
-    IF p_operator IS NOT NULL AND NOT EXISTS (SELECT 1 FROM operator o WHERE o.id=p_operator AND o.gebruiker_id=actor) THEN
-        RAISE EXCEPTION 'Invoerder komt niet overeen met bewezen identiteit' USING ERRCODE='42501';
+    -- G-163-B2 N07: pc en invoerder zijn verplicht en actueel; ook buiten de API om.
+    IF p_pc IS NULL OR p_operator IS NULL OR mag_invoeren_namens(actor,p_operator,p_pc) IS NOT TRUE THEN
+        RAISE EXCEPTION 'Invoerder of pc komt niet overeen met bewezen identiteit' USING ERRCODE='42501';
     END IF;
     auth:=work_release_authenticate(actor,p_password);
     IF auth<>'ok' THEN RETURN jsonb_build_object('status',auth); END IF;
     content:=jsonb_build_object('scope','equipment_selection','held_input_count',p_held_count);
     SELECT * INTO prev FROM execution_input_case WHERE source_path=path AND request_key=p_id::text;
     IF FOUND THEN
-        IF (prev.user_id,prev.payload,prev.reason,prev.reason_code) IS DISTINCT FROM (actor,content,note,'held_input_exception'::text) THEN
+        IF (prev.user_id,prev.pc_id,prev.operator_id,prev.payload,prev.reason,prev.reason_code)
+           IS DISTINCT FROM (actor,p_pc,p_operator,content,note,'held_input_exception'::text) THEN
             RAISE EXCEPTION 'Verzoek-ID hoort bij een andere uitzondering' USING ERRCODE='23505';
         END IF;
         RETURN jsonb_build_object('status','recorded','id',prev.id);
