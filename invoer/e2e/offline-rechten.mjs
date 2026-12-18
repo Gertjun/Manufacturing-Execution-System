@@ -1122,46 +1122,73 @@ try {
             await chooseEquipment(form, "LIJN", "M2");
             check("V02 na een definitieve weigering is een ander middel mogelijk", requests.length === 1 && requests[0].body.middel === "M2" && chosenIn(await copy()) === "M2");
 
-            // V03: een gewoon serverantwoord van vóór de keuze komt later binnen; de bevestigde keuze blijft staan.
+            // V03, G-163-B3 V01 en G-163-B4 R01: komt een antwoord binnen terwijl de kopie intussen door een ander serverantwoord
+            // is bijgewerkt, dan wordt niets samengevoegd: de kopie blijft staan en de pc vraagt de stand opnieuw op. `serverChosen`
+            // is steeds wat de server op dat moment heeft.
+            const serverGet = url => url === `/registraties/${regId}` ? (online ? json(build(serverChosen)) : Promise.reject(new TypeError("Fictief offline"))) : undefined;
+            const lateOnce = (meanwhile, late) => { let first = true; return url => {
+              if (url !== `/registraties/${regId}` || !first) return serverGet(url);
+              first = false; return (async () => { await meanwhile(); return json(build(late)); })(); }; };
+            const keyRevision = async () => (await opslag.haal("cache", key))?.equipmentRevision;
+            const otherTabGet = async chosen => { serverChosen = chosen; await bewaarEigenRegistratie({ ...build(chosen), lokaal: false }, "a:persoon-a", await keyRevision()); };
+            const otherTabChoice = async chosen => { serverChosen = chosen; await storeEquipmentChoice(build(chosen), "a:persoon-a", await keyRevision()); };
+            const offlineCopy = async () => { getResponder = url => url === `/registraties/${regId}` ? Promise.reject(new TypeError("Fictief offline")) : undefined;
+              online = false; const shown = chosenIn(await openRegistration(regId)); online = true; getResponder = serverGet; return shown; };
+
             form = await reset();
-            onPost = async (url, options) => {
-              if (url === path) return server(url, options);
-              await storeEquipmentChoice(build(["M1"]), "a:persoon-a", undefined);
-              return json(build([]));
-            };
+            onPost = async (url, options) => { if (url === path) return server(url, options); await otherTabChoice(["M1"]); return json(build([])); };
             await addRow({ pad: `/registraties/${regId}/waarden`, body: { waarden: [] }, registratieId: regId, status: "wacht" });
             await verwerk(); await wq.queueIdle();
             check("V03 ouder wachtrijantwoord wist een bevestigde keuze niet", chosenIn(await copy()) === "M1");
-            form = await reset();
-            getResponder = async url => { if (url !== `/registraties/${regId}`) return undefined;
-              await storeEquipmentChoice(build(["M1"]), "a:persoon-a", undefined); return json(build([])); };
+            await reset();
+            getResponder = lateOnce(() => otherTabChoice(["M1"]), []);
             check("V03 ouder GET-antwoord wist een bevestigde keuze niet", chosenIn(await openRegistration(regId)) === "M1" && chosenIn(await copy()) === "M1");
-            getResponder = url => url === `/registraties/${regId}` ? (online ? json(build(serverChosen)) : Promise.reject(new TypeError("Fictief offline"))) : undefined;
+            getResponder = serverGet;
             await reset(["M1"]); serverChosen = [];
             check("V03 zonder tussentijdse wijziging blijft de server leidend", chosenIn(await openRegistration(regId)) === "" && chosenIn(await copy()) === "");
 
-            // G-163-B3 V01: na een teruggezette back-up bevestigt een ander tabblad een ander middel terwijl dit tabblad nog
-            // een ouder antwoord verwacht; het oude antwoord mag die nieuwe stand niet overschrijven, ook offline niet.
-            for (const [label, prepare, late, expected] of [
-              ["ouder antwoord met M1 tegenover nieuw bevestigde M2", async () => storeEquipmentChoice(build(["M2"]), "a:persoon-a", undefined), ["M1"], "M2"],
-              ["ouder antwoord met M1 tegenover herstel naar leeg", async () => bewaarEigenRegistratie({ ...build([]), lokaal: false }, "a:persoon-a", (await opslag.haal("cache", key)).equipmentRevision), ["M1"], ""],
-              ["ouder leeg antwoord tegenover nieuw bevestigde M2", async () => storeEquipmentChoice(build(["M2"]), "a:persoon-a", undefined), [], "M2"]]) {
-              await reset(label.includes("herstel") ? ["M1"] : []);
-              getResponder = async url => { if (url !== `/registraties/${regId}`) return undefined; await prepare(); return json(build(late)); };
-              await openRegistration(regId);
-              getResponder = url => url === `/registraties/${regId}` ? Promise.reject(new TypeError("Fictief offline")) : undefined;
-              online = false;
-              const offline = chosenIn(await openRegistration(regId));
-              online = true;
-              check(`V01 ${label}: blijft ${expected || "leeg"}, ook offline`, chosenIn(await copy()) === expected && offline === expected, `${chosenIn(await copy())}/${offline}`);
-              getResponder = url => url === `/registraties/${regId}` ? json(build(late)) : undefined;
-              check(`V01 ${label}: bij opnieuw openen is de server weer leidend`, chosenIn(await openRegistration(regId)) === late.join(","));
+            for (const [label, start, meanwhile, late, expected] of [
+              ["V01 ouder antwoord M1, intussen na herstel M2 bevestigd", [], () => otherTabChoice(["M2"]), ["M1"], "M2"],
+              ["V01 ouder antwoord M1, intussen herstel naar leeg", ["M1"], () => otherTabGet([]), ["M1"], ""],
+              ["V01 ouder leeg antwoord, intussen M2 bevestigd", [], () => otherTabChoice(["M2"]), [], "M2"],
+              ["R01c ouder antwoord M1, intussen een nieuw antwoord met dezelfde lege stand", [], () => otherTabGet([]), ["M1"], ""]]) {
+              await reset(start);
+              getResponder = lateOnce(meanwhile, late);
+              const shown = chosenIn(await openRegistration(regId));
+              check(`${label}: getoond, bewaard en offline ${expected || "leeg"}`, shown === expected && chosenIn(await copy()) === expected && await offlineCopy() === expected,
+                `${shown}/${chosenIn(await copy())}`);
             }
-            // V01: de eigen bevestigde keuze telt altijd, ook als intussen een ander tabblad een andere stand bewaarde.
-            form = await reset();
-            onPost = async () => { await storeEquipmentChoice(build(["M2"]), "a:persoon-a", undefined); return json(build(["M2", "M1"])); };
-            check("V01 eigen bevestigde keuze blijft zichtbaar naast een intussen bewaarde stand", chosenIn(await chooseEquipment(form, "LIJN", "M1")) === "M2,M1" && chosenIn(await copy()) === "M2,M1");
-            getResponder = url => url === `/registraties/${regId}` ? (online ? json(build(serverChosen)) : Promise.reject(new TypeError("Fictief offline"))) : undefined;
+            // R01e: na het conflict haalt de pc de stand opnieuw op, ook als die van beide antwoorden verschilt.
+            await reset();
+            getResponder = lateOnce(async () => { await otherTabGet(["M2"]); serverChosen = ["M2", "M1"]; }, []);
+            check("R01e na een conflict haalt de pc de actuele serverstand op", chosenIn(await openRegistration(regId)) === "M2,M1" && chosenIn(await copy()) === "M2,M1");
+            // R01f: verandert de kopie ook tijdens die nieuwe opvraag, dan telt die opvraag niet en volgt er nog een.
+            {
+              await reset(); let calls = 0;
+              getResponder = url => {
+                if (url !== `/registraties/${regId}`) return undefined;
+                calls++;
+                if (calls === 1) return (async () => { await otherTabGet(["M2"]); return json(build(["M1"])); })();
+                if (calls === 2) return (async () => { await otherTabGet(["M1", "M2"]); return json(build(["M2"])); })();
+                return serverGet(url);
+              };
+              const shown = chosenIn(await openRegistration(regId));
+              check("R01f een opvraag waarbij de kopie intussen weer verandert, telt niet", shown === "M1,M2" && chosenIn(await copy()) === "M1,M2" && calls === 3, `${shown}/${calls}`);
+            }
+            getResponder = serverGet;
+
+            // R01: de eigen keuze komt laat binnen; een ander tabblad bewaarde intussen een nieuwere stand.
+            for (const [label, meanwhile, answer, expected, goOffline] of [
+              ["R01a twee plaatsen: laat eigen antwoord M1 wist de intussen bevestigde M2 niet", () => otherTabGet(["M1", "M2"]), ["M1"], "M1,M2"],
+              ["R01a ook als de pc daarna geen verbinding heeft", () => otherTabGet(["M1", "M2"]), ["M1"], "M1,M2", true],
+              ["R01b na herstel tegengesteld: laat eigen antwoord M1 overschrijft M2 niet", () => otherTabGet(["M2"]), ["M1"], "M2"],
+              ["R01d eigen keuze naast een intussen bevestigde M2", async () => { await otherTabChoice(["M2"]); serverChosen = ["M2", "M1"]; }, ["M2", "M1"], "M2,M1"]]) {
+              form = await reset(); requests = [];
+              onPost = async () => { await meanwhile(); if (goOffline) online = false; return json(build(answer)); };
+              let shown = ""; try { shown = chosenIn(await chooseEquipment(form, "LIJN", "M1")); } finally { online = true; }
+              check(`${label}: getoond, bewaard en offline`, shown === expected && chosenIn(await copy()) === expected && await offlineCopy() === expected, `${shown}/${chosenIn(await copy())}`);
+              check(`${label}: opnieuw openen toont de serverstand`, chosenIn(await openRegistration(regId)) === serverChosen.join(","));
+            }
 
             // G-163-B2 N03: elk direct antwoordpad volgt de server als M1 daar niet (meer) bestaat, ook als er tijdens het
             // wachten gewoon iets is ingevuld; een keuze die tijdens het wachten is bevestigd, blijft staan.
@@ -1173,12 +1200,12 @@ try {
               projectie = { ...projectie, products: ["execution.record", "execution.read", "execution.complete", "execution.correct", "inspection.record", "inspection.decide", "execution.conflict.resolve", "materials.correct"].map(permission => ({ product: "P1", permission })) };
               await vernieuwRechten();
               for (const [name, act] of Object.entries(paths)) {
-                await reset(["M1"]);
-                onPost = async () => { await bewaarEigenRegistratie({ ...build(["M1"]), lokaal: false }, "a:persoon-a", undefined); return json(build([])); };
+                await reset(["M1"]); serverChosen = [];
+                onPost = async () => { await opslag.updateCacheEntry(key, c => ({ ...c, cacheRevision: "gewone-invoer-tijdens-wachten" })); return json(build([])); };
                 let failure = ""; await act(await copy()).catch(e => { failure = String(e); });
                 check(`N03 ${name}: na een teruggezette back-up verdwijnt de niet-bestaande keuze${failure && " " + failure}`, !failure && chosenIn(await copy()) === "");
                 await reset();
-                onPost = async () => { await storeEquipmentChoice(build(["M1"]), "a:persoon-a", undefined); return json(build([])); };
+                onPost = async () => { await otherTabChoice(["M1"]); return json(build([])); };
                 await act(await copy()).catch(() => {});
                 check(`N03 ${name}: een keuze die tijdens het wachten is bevestigd, blijft staan`, chosenIn(await copy()) === "M1");
               }
@@ -1522,7 +1549,7 @@ try {
   }
   for (const naam of results) console.log("OK " + naam);
   // Exacte telling: een stil overgeslagen controle valt zo op (G-161-B4).
-  assert.equal(results.length, 262, `aantal controles ${results.length}`);
+  assert.equal(results.length, 269, `aantal controles ${results.length}`);
   console.log(results.length + " D101-controles geslaagd");
 } finally {
   await browser?.close();

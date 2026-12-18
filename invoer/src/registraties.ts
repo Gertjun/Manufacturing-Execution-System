@@ -406,7 +406,7 @@ export async function chooseEquipment(reg: Registratie, eis: string, middel: str
       }
       assertSession();
       if (answer?.id !== reg.id || !isChosen(answer, eis, middel)) throw new Error(uncertainMessage(middel));
-      const confirmed = await storeEquipmentChoice(answer, identity, copy?.equipmentRevision, eis);
+      const confirmed = await storeEquipmentChoice(answer, identity, copy?.equipmentRevision);
       await clearEquipmentRequest(reg.id, identity, request);
       return confirmed;
     });
