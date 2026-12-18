@@ -7,7 +7,7 @@ import type { Registratie, Stap, VeldMetWaarde } from "./types";
 import { acties, blockedRegistration, eigenActie, dropEquipmentExceptions, heeftWachtende, heldInput, isArchived, markEquipmentException, refusedStart, registrationOf, queuedActions, startRefusalMessage, unsentInput, verwerk, voegToe, voegActiesToe, withQueueLock, type Actie } from "./wachtrij";
 
 import { heeftProductRecht } from "./rechten";
-import { assertLocalCopyUsable, bewaarEigenRegistratie, claimEquipmentRequest, clearEquipmentRequest, copyRevision, isLocalCopyStale, leesEigenRegistratie, readEquipmentRequest, registratieIdentiteit, registrationSnapshot, STALE_COPY_MESSAGE, storeEquipmentChoice, type EquipmentRequest } from "./registratieopslag";
+import { assertLocalCopyUsable, bewaarEigenRegistratie, claimEquipmentRequest, clearEquipmentRequest, copyRevision, isLocalCopyStale, leesEigenRegistratie, readEquipmentRequest, registratieIdentiteit, registrationSnapshot, settleServerCopy, STALE_COPY_MESSAGE, storeEquipmentChoice, type EquipmentRequest } from "./registratieopslag";
 import { bewaardeStappen, geldig, metWerkpakket, leesWerkpakket, toepassingsStart, type ApplicationSelection } from "./werkpakket";
 let stappenCache: Stap[] | null = null;
 let stappenToken: string | null = null;
@@ -255,7 +255,7 @@ export async function corrigeerGrondstof(reg: Registratie, code: string, partij:
     reden,
     ...(vervangt ? { vervangt } : {}),
   });
-  return bewaarEigenRegistratie({ ...antwoord, lokaal: false }, identiteit, baseRevision);
+  return settled(await bewaarEigenRegistratie({ ...antwoord, lokaal: false }, identiteit, baseRevision), identiteit, true);
 }
 
 /** Kritisch besluit: uitsluitend rechtstreeks, persoonlijk bevestigd, geen optimistische status. */
@@ -267,7 +267,7 @@ export async function beslisKeuring(reg: Registratie, besluit: "vrijgegeven" | "
   const identiteit = registratieIdentiteit();
   const baseRevision = await copyRevision(reg.id, identiteit);
   const antwoord = await stuur<Registratie>("POST", `/keuringen/${reg.keuring.id}/besluit`, { besluit, reden, wachtwoord, ...(stapcode ? { stapcode } : {}) });
-  return bewaarEigenRegistratie({ ...antwoord, lokaal: false }, identiteit, baseRevision);
+  return settled(await bewaarEigenRegistratie({ ...antwoord, lokaal: false }, identiteit, baseRevision), identiteit, true);
 }
 
 /** Instructie bevestigen (#121/U1): ook offline, in de wachtrij vóór het afronden; de server controleert de getoonde tekst. */
@@ -411,8 +411,19 @@ export async function chooseEquipment(reg: Registratie, eis: string, middel: str
       return confirmed;
     });
     if (!stored) throw new Error("Deze browser wordt niet ondersteund: er is niets gekozen");
-    return stored;
+    // Buiten het slot: een eventuele nieuwe opvraag houdt de wachtrij niet op (G-163-B5 T01).
+    return settled(stored, identity, true);
   } finally { choiceInProgress = false; }
+}
+
+/** Na een conflict de actuele kopie tonen, en een intussen geblokkeerde registratie respecteren (G-163-B5 T03). */
+async function settled(stored: Registratie, identiteit: string, saved: boolean): Promise<Registratie> {
+  const shown = await settleServerCopy(stored, identiteit, saved);
+  if (shown !== stored) {
+    const blocked = await blockedRegistration(stored.id);
+    if (blocked) throw new Error(startRefusalMessage(blocked));
+  }
+  return shown;
 }
 
 /** Mag deze gebruiker een uitzondering maken (ploegleider, D166)? De server toetst het opnieuw. */
@@ -485,7 +496,7 @@ export async function corrigeer(reg: Registratie, veldcode: string, gemeten: num
     reden,
     ...(vervangt ? { vervangt } : {}),
   });
-  return bewaarEigenRegistratie({ ...antwoord, lokaal: false }, identiteit, baseRevision);
+  return settled(await bewaarEigenRegistratie({ ...antwoord, lokaal: false }, identiteit, baseRevision), identiteit, true);
 }
 
 /** Een conflict oplossen (#85): welke invoer blijft. Alleen met verbinding, zoals een correctie. */
@@ -495,7 +506,7 @@ export async function losConflictOp(reg: Registratie, id: string, keuze: "bestaa
   const identiteit = registratieIdentiteit();
   const baseRevision = await copyRevision(reg.id, identiteit);
   const antwoord = await stuur<Registratie>("POST", `/conflicten/${id}/oplossen`, { keuze, reden });
-  return bewaarEigenRegistratie({ ...antwoord, lokaal: false }, identiteit, baseRevision);
+  return settled(await bewaarEigenRegistratie({ ...antwoord, lokaal: false }, identiteit, baseRevision), identiteit, true);
 }
 
 /**
@@ -539,7 +550,7 @@ export async function registratie(id: string): Promise<Registratie | undefined> 
     // G-161-B6 S01: nooit het vooraf gelezen exemplaar teruggeven; altijd de actuele kopie opnieuw lezen en toetsen.
     const current = await currentSafeCopy();
     if (current && current.own.some(a => a.status === "wacht" || a.status === "fout")) return current.copy;
-    return bewaarEigenRegistratie({ ...vers, lokaal: false }, identiteit, baseRevision);
+    return settled(await bewaarEigenRegistratie({ ...vers, lokaal: false }, identiteit, baseRevision), identiteit, false);
   } catch (e) {
     if (token !== sessie.token) throw new Error("Sessie gewijzigd");
     const current = await currentSafeCopy();

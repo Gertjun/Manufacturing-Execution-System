@@ -12,7 +12,7 @@ export function registratieIdentiteit(): string {
 // worden bewust niet ondersteund (D164 na G-161-B9, D97).
 export const registrationCachePrefix = (identiteit: string) => "registratie:v2:" + identiteit + ":";
 export const registratieSleutel = (id: string, identiteit: string) => registrationCachePrefix(identiteit) + id.toLowerCase();
-type CachedCopy = Registratie & { staleAfterRejection?: boolean; cacheRevision?: string; equipmentRevision?: string };
+type CachedCopy = Registratie & { staleAfterRejection?: boolean; cacheRevision?: string; equipmentRevision?: string; equipmentRefresh?: boolean };
 const newRevision = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Date.now()) + Math.random());
 // Oude gedeelde kopieën blijven ongemoeid; nieuwe kopieën krijgen een eigen sleutel.
 /**
@@ -20,40 +20,60 @@ const newRevision = () => (typeof crypto !== "undefined" && "randomUUID" in cryp
  * Elk serverantwoord dat de middelen bepaalt, geeft een nieuwe `equipmentRevision`, ook als de waarden gelijk blijven;
  * gewone lokale invoer verandert hem niet. Is hij nog gelijk aan die van vóór het verzoek (`baseRevision`), dan is het
  * antwoord leidend, ook als er een keuze uit verdwijnt (teruggezette back-up). Anders is niet te zeggen welk antwoord
- * nieuwer is: dan blijven de middelen van de kopie ongewijzigd staan (`conflict`), en haalt de pc ze daarna opnieuw op
- * (`refreshEquipment`). Er wordt nooit samengevoegd.
+ * nieuwer is: dan blijven de middelen van de kopie ongewijzigd staan en krijgt de kopie de markering `equipmentRefresh`.
+ * Er wordt nooit samengevoegd. Opslaan doet nooit zelf een servervraag (G-163-B5 T01, T02); een scherm dat een antwoord
+ * toont, haalt de middelen daarna buiten elk slot opnieuw op (`settleServerCopy`).
  */
 function mergeConfirmedEquipment(next: CachedCopy, current: CachedCopy | undefined, baseRevision: string | undefined): { copy: CachedCopy; conflict: boolean } {
   const known = current?.control_recipe, answered = next.control_recipe;
   if (!known?.middelkeuze || !answered?.middelkeuze || current?.equipmentRevision === baseRevision)
-    return { copy: { ...next, equipmentRevision: newRevision() }, conflict: false };
-  return { copy: { ...next, control_recipe: { ...answered, middelkeuze: known.middelkeuze, middelen: known.middelen }, equipmentRevision: current!.equipmentRevision }, conflict: true };
+    return { copy: { ...next, equipmentRevision: newRevision(), equipmentRefresh: undefined }, conflict: false };
+  return { copy: { ...next, control_recipe: { ...answered, middelkeuze: known.middelkeuze, middelen: known.middelen }, equipmentRevision: current!.equipmentRevision,
+    equipmentRefresh: true }, conflict: true };
 }
 const REFRESH_ATTEMPTS = 3;
+const REFRESH_TIMEOUT_MS = 5_000;
+const currentIdentity = () => { try { return registratieIdentiteit(); } catch { return undefined; } };
 /**
  * G-163-B4 R01: na een conflict de middelen opnieuw bij de server ophalen. Een opvraag die pas begint nadat de kopie is
  * bewaard, is minstens zo nieuw als alles wat al in de kopie staat. Hij telt alleen als de kopie intussen niet weer is
- * veranderd; anders volgt een nieuwe poging. Zonder verbinding of na een fout blijft de kopie zoals hij is.
+ * veranderd; anders volgt een nieuwe poging. Elke poging heeft een tijdslimiet, ook voor de inhoud (G-163-B5 T01). Zonder
+ * verbinding, na een fout of na een sessiewissel blijft de kopie zoals hij is. Gooit nooit.
  */
-async function refreshEquipment(id: string, identiteit: string): Promise<Registratie | undefined> {
+async function refreshEquipment(id: string, identiteit: string): Promise<void> {
   const token = sessie.token;
   for (let attempt = 0; attempt < REFRESH_ATTEMPTS; attempt++) {
-    if (typeof navigator !== "undefined" && !navigator.onLine) return undefined;
-    const baseRevision = await copyRevision(id, identiteit);
+    if (typeof navigator !== "undefined" && !navigator.onLine) return;
+    const before = await leesEigenRegistratie(id, identiteit) as CachedCopy | undefined;
+    if (!before?.equipmentRefresh) return;
     let fresh: Registratie;
-    try { fresh = await stuur<Registratie>("GET", `/registraties/${id}`); } catch { return undefined; }
-    if (!token || token !== sessie.token || registratieIdentiteit() !== identiteit || fresh?.id?.toLowerCase() !== id.toLowerCase()) return undefined;
+    try { fresh = await stuur<Registratie>("GET", `/registraties/${id}`, undefined, undefined, AbortSignal.timeout(REFRESH_TIMEOUT_MS)); } catch { return; }
+    if (!token || token !== sessie.token || currentIdentity() !== identiteit || fresh?.id?.toLowerCase() !== id.toLowerCase() || !fresh.control_recipe) return;
     let applied = false;
-    const stored = await opslag.putRegistrationCopy(registrationCachePrefix(identiteit), id.toLowerCase(), (value) => {
+    await opslag.putRegistrationCopy(registrationCachePrefix(identiteit), id.toLowerCase(), (value) => {
       const current = value as CachedCopy | undefined;
-      if (!current?.control_recipe || !fresh.control_recipe || current.equipmentRevision !== baseRevision) return current;
+      if (!current?.control_recipe || current.equipmentRevision !== before.equipmentRevision) return current;
       applied = true;
-      return { ...current, control_recipe: { ...current.control_recipe, middelkeuze: fresh.control_recipe.middelkeuze, middelen: fresh.control_recipe.middelen },
+      const { equipmentRefresh: _done, ...rest } = current;
+      return { ...rest, control_recipe: { ...current.control_recipe, middelkeuze: fresh.control_recipe!.middelkeuze, middelen: fresh.control_recipe!.middelen },
         equipmentRevision: newRevision(), cacheRevision: newRevision() };
-    }) as Registratie;
-    if (applied) return stored;
+    });
+    if (applied) return;
   }
-  return undefined;
+}
+/**
+ * G-163-B5 T03: wat een scherm na een serverantwoord toont. Zonder conflict het bewaarde exemplaar. Na een conflict eerst
+ * (begrensd) opnieuw ophalen en daarna altijd de actuele kopie lezen, nooit het vooraf bewaarde exemplaar. Is de sessie
+ * intussen gewisseld of de kopie ongeldig geworden, dan een melding. `saved`: de server heeft het verzoek al vastgelegd.
+ */
+export async function settleServerCopy(stored: Registratie, identiteit: string, saved: boolean): Promise<Registratie> {
+  if (!(stored as CachedCopy).equipmentRefresh) return stored;
+  const token = sessie.token;
+  try { await refreshEquipment(stored.id, identiteit); } catch { /* alleen bijwerken; de uitkomst van het verzoek staat al vast */ }
+  if (!token || token !== sessie.token || currentIdentity() !== identiteit) throw new Error("Sessie gewijzigd");
+  const copy = await leesEigenRegistratie(stored.id, identiteit) as CachedCopy | undefined;
+  if (!copy || copy.staleAfterRejection) throw new Error(saved ? "Je invoer is door de server vastgelegd. " + STALE_COPY_MESSAGE : STALE_COPY_MESSAGE);
+  return copy;
 }
 /**
  * Een serverversie (lokaal=false) wist de ongeldig-markering; een lokale opslag neemt een bestaande markering over
@@ -61,17 +81,16 @@ async function refreshEquipment(id: string, identiteit: string): Promise<Registr
  * serververzoek; verplicht, zodat geen antwoordpad hem stil kan vergeten (G-163-B2 N03).
  */
 export async function bewaarEigenRegistratie(reg: Registratie, identiteit: string, baseRevision: string | undefined): Promise<Registratie> {
-  let conflict = false;
   const stored = await opslag.putRegistrationCopy(registrationCachePrefix(identiteit), reg.id.toLowerCase(), (value) => {
     const current = value as CachedCopy | undefined;
     const stale = reg.lokaal && !!current?.staleAfterRejection;
     const merged = mergeConfirmedEquipment(reg as CachedCopy, current, baseRevision);
-    conflict = merged.conflict;
     const next: CachedCopy = { ...merged.copy, cacheRevision: newRevision() };
+    if (!next.equipmentRefresh) delete next.equipmentRefresh;
     if (stale) next.staleAfterRejection = true; else delete next.staleAfterRejection;
     return next;
   }) as Registratie;
-  return conflict ? (await refreshEquipment(reg.id, identiteit)) ?? stored : stored;
+  return stored;
 }
 /** De versie van de bevestigde middelen in de eigen kopie; vóór een serververzoek lezen en bij het bewaren meegeven. */
 export async function copyRevision(id: string, identiteit: string): Promise<string | undefined> {
@@ -82,18 +101,18 @@ export async function copyRevision(id: string, identiteit: string): Promise<stri
  * middelen; nog niet verstuurde of intussen nieuwere invoer blijft dus staan. Anders geldt de hele serverversie.
  */
 export async function storeEquipmentChoice(answer: Registratie, identiteit: string, baseRevision: string | undefined): Promise<Registratie> {
-  let conflict = false;
   const stored = await opslag.putRegistrationCopy(registrationCachePrefix(identiteit), answer.id.toLowerCase(), (current) => {
     const copy = current as CachedCopy | undefined;
     const merged = mergeConfirmedEquipment(answer as CachedCopy, copy, baseRevision);
-    conflict = merged.conflict;
     const confirmed = merged.copy;
     const next: CachedCopy = copy?.control_recipe && confirmed.control_recipe && !copy.staleAfterRejection
       ? { ...copy, control_recipe: { ...copy.control_recipe, middelkeuze: confirmed.control_recipe.middelkeuze, middelen: confirmed.control_recipe.middelen } }
       : { ...confirmed, lokaal: false };
-    return { ...next, equipmentRevision: confirmed.equipmentRevision, cacheRevision: newRevision() };
+    const result: CachedCopy = { ...next, equipmentRevision: confirmed.equipmentRevision, equipmentRefresh: confirmed.equipmentRefresh, cacheRevision: newRevision() };
+    if (!result.equipmentRefresh) delete result.equipmentRefresh;
+    return result;
   }) as Registratie;
-  return conflict ? (await refreshEquipment(answer.id, identiteit)) ?? stored : stored;
+  return stored;
 }
 
 /**

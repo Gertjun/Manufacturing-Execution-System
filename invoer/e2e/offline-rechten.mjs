@@ -394,7 +394,7 @@ try {
           if (onStatus) await onStatus();
           return new Response(JSON.stringify(answer(req)), { status: 200 });
         }
-        if (getResponder && (options?.method ?? "GET") === "GET") { const r = await getResponder(url); if (r !== undefined) return r; }
+        if (getResponder && (options?.method ?? "GET") === "GET") { const r = await getResponder(url, options); if (r !== undefined) return r; }
         if (url === "/conflicten/offline-invoer/mijn") { window.__mijnGets = (window.__mijnGets ?? 0) + 1; return new Response("[]", { status: 200 }); }
         if (options?.method === "POST") {
           sent.push({ url, headers: options.headers });
@@ -1162,7 +1162,8 @@ try {
             await reset();
             getResponder = lateOnce(async () => { await otherTabGet(["M2"]); serverChosen = ["M2", "M1"]; }, []);
             check("R01e na een conflict haalt de pc de actuele serverstand op", chosenIn(await openRegistration(regId)) === "M2,M1" && chosenIn(await copy()) === "M2,M1");
-            // R01f: verandert de kopie ook tijdens die nieuwe opvraag, dan telt die opvraag niet en volgt er nog een.
+            // R01f: verandert de kopie ook tijdens die nieuwe opvraag, dan telt die opvraag niet. Was die wijziging zelf een
+            // leidend serverantwoord, dan is er geen nieuwe opvraag meer nodig.
             {
               await reset(); let calls = 0;
               getResponder = url => {
@@ -1173,7 +1174,7 @@ try {
                 return serverGet(url);
               };
               const shown = chosenIn(await openRegistration(regId));
-              check("R01f een opvraag waarbij de kopie intussen weer verandert, telt niet", shown === "M1,M2" && chosenIn(await copy()) === "M1,M2" && calls === 3, `${shown}/${calls}`);
+              check("R01f een opvraag waarbij de kopie intussen weer verandert, telt niet; de nieuwere serverstand blijft", shown === "M1,M2" && chosenIn(await copy()) === "M1,M2" && calls === 2, `${shown}/${calls}`);
             }
             getResponder = serverGet;
 
@@ -1189,6 +1190,56 @@ try {
               check(`${label}: getoond, bewaard en offline`, shown === expected && chosenIn(await copy()) === expected && await offlineCopy() === expected, `${shown}/${chosenIn(await copy())}`);
               check(`${label}: opnieuw openen toont de serverstand`, chosenIn(await openRegistration(regId)) === serverChosen.join(","));
             }
+
+            // G-163-B5 T01: een nieuwe opvraag die nooit antwoordt, houdt keuze, claim en wachtrij niet vast.
+            {
+              form = await reset();
+              let lockFree = "";
+              onPost = async () => { await otherTabGet(["M2"]); serverChosen = ["M2", "M1"]; return json(build(["M1"])); };
+              getResponder = (url, options) => url !== `/registraties/${regId}` ? undefined : new Promise((_, reject) => {
+                Promise.race([wq.withQueueLock(async () => "vrij"), new Promise(r => setTimeout(() => r("bezet"), 1000))]).then(v => { lockFree = v; });
+                options?.signal?.addEventListener("abort", () => reject(options.signal.reason));
+              });
+              const started = Date.now();
+              const shown = chosenIn(await chooseEquipment(form, "LIJN", "M1"));
+              const took = Date.now() - started;
+              check("T01 vastlopende opvraag na de keuze: binnen de tijdslimiet klaar, slot vrij en claim gewist", took < 9000 && lockFree === "vrij" &&
+                !(await opslag.haal("cache", pendingKey)), `${took}/${lockFree}`);
+              check("T01 daarbij blijft de bewaarde stand staan tot de volgende opvraag", shown === "M2" && chosenIn(await copy()) === "M2");
+              getResponder = serverGet;
+              check("T01 opnieuw openen haalt de serverstand op", chosenIn(await openRegistration(regId)) === "M2,M1" && !(await copy()).equipmentRefresh);
+            }
+            // G-163-B5 T02: de wachtrij doet na een geslaagde verzending nooit een extra opvraag; de verzonden regel verdwijnt.
+            {
+              form = await reset(); let gets = 0;
+              getResponder = url => { if (url === `/registraties/${regId}`) gets++; return serverGet(url); };
+              onPost = async () => { await otherTabGet(["M2"]); return json(build(["M1"])); };
+              await addRow({ pad: `/registraties/${regId}/waarden`, body: { waarden: [] }, registratieId: regId, status: "wacht" });
+              await verwerk(); await wq.queueIdle();
+              check("T02 geslaagde verzending met een conflict: regel weg, geen extra opvraag, bewaarde stand blijft", await queueLength() === 0 && gets === 0 &&
+                chosenIn(await copy()) === "M2" && (await copy()).equipmentRefresh === true, `${await queueLength()}/${gets}`);
+              getResponder = serverGet;
+            }
+            // G-163-B5 T03: na de nieuwe opvraag telt de actuele kopie, nooit het vooraf bewaarde exemplaar.
+            for (const [label, during, expect] of [
+              ["T03 een ander tabblad bewaart M3 en de opvraag mislukt: M3 getoond", async () => { await otherTabChoice(["M3"]); return Promise.reject(new TypeError("Fictief offline")); }, "M3"],
+              ["T03 de kopie wordt intussen ongeldig: melding", async () => { await opslag.updateCacheEntry(key, c => ({ ...c, lokaal: true, staleAfterRejection: true })); return json(build(["M2"])); }, /centraal afgewezen/],
+              ["T03 intussen een andere persoon: melding", async () => { sessie.token = bToken; return json(build(["M2"])); }, /Sessie gewijzigd/]]) {
+              await reset(); let calls = 0;
+              getResponder = url => {
+                if (url !== `/registraties/${regId}`) return undefined;
+                calls++;
+                if (calls === 1) return (async () => { await otherTabChoice(["M2"]); return json(build(["M1"])); })();
+                if (calls === 2) return during();
+                return serverGet(url);
+              };
+              let shown = "", failure = "";
+              try { shown = chosenIn(await openRegistration(regId)); } catch (e) { failure = String(e); }
+              sessie.token = aToken;
+              const ok = typeof expect === "string" ? shown === expect && !failure : expect.test(failure) && !shown;
+              check(label, ok && (label.includes("persoon") ? chosenIn(await copy()) === "M2" : true), `${shown}/${failure}`);
+            }
+            await vernieuwRechten(); getResponder = serverGet;
 
             // G-163-B2 N03: elk direct antwoordpad volgt de server als M1 daar niet (meer) bestaat, ook als er tijdens het
             // wachten gewoon iets is ingevuld; een keuze die tijdens het wachten is bevestigd, blijft staan.
@@ -1549,7 +1600,7 @@ try {
   }
   for (const naam of results) console.log("OK " + naam);
   // Exacte telling: een stil overgeslagen controle valt zo op (G-161-B4).
-  assert.equal(results.length, 269, `aantal controles ${results.length}`);
+  assert.equal(results.length, 276, `aantal controles ${results.length}`);
   console.log(results.length + " D101-controles geslaagd");
 } finally {
   await browser?.close();
