@@ -7,7 +7,7 @@ import type { Registratie, Stap, VeldMetWaarde } from "./types";
 import { acties, blockedRegistration, eigenActie, dropEquipmentExceptions, heeftWachtende, heldInput, isArchived, markEquipmentException, refusedStart, registrationOf, queuedActions, startRefusalMessage, unsentInput, verwerk, voegToe, voegActiesToe, withQueueLock, type Actie } from "./wachtrij";
 
 import { heeftProductRecht } from "./rechten";
-import { assertLocalCopyUsable, bewaarEigenRegistratie, claimEquipmentRequest, clearEquipmentRequest, copyRevision, isLocalCopyStale, leesEigenRegistratie, readEquipmentRequest, registratieIdentiteit, registrationSnapshot, settleServerCopy, STALE_COPY_MESSAGE, storeEquipmentChoice, type EquipmentRequest } from "./registratieopslag";
+import { assertLocalCopyUsable, bewaarEigenRegistratie, claimEquipmentRequest, clearEquipmentRequest, copyRevision, isLocalCopyStale, leesEigenRegistratie, readEquipmentRequest, registratieIdentiteit, applyFreshEquipment, needsEquipmentRefresh, refreshEquipment, registrationSnapshot, STALE_COPY_MESSAGE, storeEquipmentChoice, type EquipmentRequest } from "./registratieopslag";
 import { bewaardeStappen, geldig, metWerkpakket, leesWerkpakket, toepassingsStart, type ApplicationSelection } from "./werkpakket";
 let stappenCache: Stap[] | null = null;
 let stappenToken: string | null = null;
@@ -416,14 +416,39 @@ export async function chooseEquipment(reg: Registratie, eis: string, middel: str
   } finally { choiceInProgress = false; }
 }
 
-/** Na een conflict de actuele kopie tonen, en een intussen geblokkeerde registratie respecteren (G-163-B5 T03). */
-async function settled(stored: Registratie, identiteit: string, saved: boolean): Promise<Registratie> {
-  const shown = await settleServerCopy(stored, identiteit, saved);
-  if (shown !== stored) {
-    const blocked = await blockedRegistration(stored.id);
-    if (blocked) throw new Error(startRefusalMessage(blocked));
+const readable = (reg: Registratie) => heeftProductRecht(reg.product, "execution.read", "inspection.read", "engineering.execution.read", "analysis.execution.read");
+const sameSession = (token: string | null | undefined, identiteit: string) => {
+  try { return !!token && token === sessie.token && registratieIdentiteit() === identiteit; } catch { return false; }
+};
+/**
+ * G-163-B6 U01: de eindlezing na een nieuwe opvraag van de middelen. Kopie en wachtrij als één momentopname, twee keer;
+ * alleen als beide hetzelfde exemplaar tonen, wordt dát exemplaar getoetst en teruggegeven (zoals D164). Na de laatste
+ * lezing volgt geen await meer. `saved`: de server heeft het verzoek zelf al vastgelegd.
+ */
+async function confirmedCopy(id: string, identiteit: string, token: string | null | undefined, saved: boolean): Promise<Registratie> {
+  const savedPrefix = saved ? "Je invoer is door de server vastgelegd. " : "";
+  let snap = await registrationSnapshot(id, identiteit);
+  for (let attempt = 0; attempt < 5; attempt++) {
+    if (!sameSession(token, identiteit)) throw new Error("Sessie gewijzigd");
+    const again = await registrationSnapshot(id, identiteit);
+    if (!sameSession(token, identiteit)) throw new Error("Sessie gewijzigd");
+    if (JSON.stringify(again.copy ?? null) !== JSON.stringify(snap.copy ?? null)) { snap = again; continue; }
+    const copy = again.copy as (Registratie & { staleAfterRejection?: boolean }) | undefined;
+    const refused = refusedStart(again.queue as Actie[], id);
+    if (refused) throw new Error(startRefusalMessage(refused));
+    if (!copy || copy.staleAfterRejection) throw new Error(savedPrefix + STALE_COPY_MESSAGE);
+    if (!readable(copy)) throw new Error("Geen MES-bevoegdheid voor deze handeling");
+    return copy;
   }
-  return shown;
+  throw new Error(savedPrefix + "De registratie verandert steeds op deze pc. Open haar opnieuw.");
+}
+/** Na een conflict: middelen begrensd opnieuw ophalen en daarna de getoetste actuele kopie tonen (G-163-B5 T03, B6 U01). */
+async function settled(stored: Registratie, identiteit: string, saved: boolean): Promise<Registratie> {
+  if (!needsEquipmentRefresh(stored)) return stored;
+  const token = sessie.token;
+  if (!sameSession(token, identiteit)) throw new Error("Sessie gewijzigd");
+  await refreshEquipment(stored.id, identiteit, token);
+  return confirmedCopy(stored.id, identiteit, token, saved);
 }
 
 /** Mag deze gebruiker een uitzondering maken (ploegleider, D166)? De server toetst het opnieuw. */
@@ -516,7 +541,7 @@ export async function losConflictOp(reg: Registratie, id: string, keuze: "bestaa
 export async function registratie(id: string): Promise<Registratie | undefined> {
   const identiteit = registratieIdentiteit();
   const token = sessie.token;
-  const leesbaar = (reg: Registratie) => heeftProductRecht(reg.product, "execution.read","inspection.read","engineering.execution.read","analysis.execution.read");
+  const leesbaar = readable;
   if (token !== sessie.token) throw new Error("Sessie gewijzigd");
   const refusal = await blockedRegistration(id);
   if (refusal) throw new Error(startRefusalMessage(refusal));
@@ -549,7 +574,16 @@ export async function registratie(id: string): Promise<Registratie | undefined> 
     if (token !== sessie.token) throw new Error("Sessie gewijzigd");
     // G-161-B6 S01: nooit het vooraf gelezen exemplaar teruggeven; altijd de actuele kopie opnieuw lezen en toetsen.
     const current = await currentSafeCopy();
-    if (current && current.own.some(a => a.status === "wacht" || a.status === "fout")) return current.copy;
+    if (current && current.own.some(a => a.status === "wacht" || a.status === "fout")) {
+      if (!needsEquipmentRefresh(current.copy)) return current.copy;
+      // G-163-B6 U02: eigen invoer staat nog open, maar de middelen moeten nog bijgewerkt worden. Alleen de middelen
+      // overnemen; andere velden en de wachtrij blijven ongemoeid. Daarna dezelfde toets op de actuele kopie.
+      await applyFreshEquipment(id, identiteit, vers, baseRevision, token);
+      const after = await currentSafeCopy();
+      if (after) return after.copy;
+      if (await isLocalCopyStale(id, identiteit)) throw new Error(STALE_COPY_MESSAGE);
+      throw new Error("De registratie is intussen gewijzigd. Open haar opnieuw.");
+    }
     return settled(await bewaarEigenRegistratie({ ...vers, lokaal: false }, identiteit, baseRevision), identiteit, false);
   } catch (e) {
     if (token !== sessie.token) throw new Error("Sessie gewijzigd");

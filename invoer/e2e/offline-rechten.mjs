@@ -1241,6 +1241,71 @@ try {
             }
             await vernieuwRechten(); getResponder = serverGet;
 
+            // G-163-B6 U01: na de nieuwe opvraag wijzigt iets precies op de eindlezing (de eerste momentopname daarna).
+            const onFinalRead = (action) => {
+              const original = opslag.registrationSnapshot; let armed = false;
+              opslag.registrationSnapshot = async (...args) => { if (armed) { armed = false; opslag.registrationSnapshot = original; await action(); } return original.apply(opslag, args); };
+              return () => { armed = true; };
+            };
+            for (const [label, mutate, expect] of [
+              ["U01 kopie wordt ongeldig op de eindlezing: melding", () => opslag.updateCacheEntry(key, c => ({ ...c, lokaal: true, staleAfterRejection: true })), /centraal afgewezen/],
+              ["U01 andere persoon op de eindlezing: melding", async () => { sessie.token = bToken; }, /Sessie gewijzigd/],
+              ["U01 nieuwere kopie op de eindlezing: die wordt getoond", () => otherTabChoice(["M3"]), "M3"]]) {
+              await reset(); let calls = 0; const arm = onFinalRead(mutate);
+              getResponder = url => {
+                if (url !== `/registraties/${regId}`) return undefined;
+                calls++;
+                if (calls === 1) return (async () => { await otherTabChoice(["M2"]); return json(build(["M1"])); })();
+                if (calls === 2) { arm(); return json(build(["M2"])); }
+                return serverGet(url);
+              };
+              let shown = "", failure = "";
+              try { shown = chosenIn(await openRegistration(regId)); } catch (e) { failure = String(e); }
+              sessie.token = aToken;
+              check(label, typeof expect === "string" ? shown === expect && !failure : expect.test(failure) && !shown, `${shown}/${failure}`);
+            }
+            // U01 bij een keuze: de kopie wordt ongeldig op de eindlezing; de melding zegt dat de keuze wel is vastgelegd.
+            {
+              form = await reset(); const arm = onFinalRead(() => opslag.updateCacheEntry(key, c => ({ ...c, lokaal: true, staleAfterRejection: true })));
+              onPost = async () => { await otherTabChoice(["M2"]); serverChosen = ["M2", "M1"]; return json(build(["M1"])); };
+              getResponder = url => { if (url === `/registraties/${regId}`) arm(); return serverGet(url); };
+              let failure = ""; await chooseEquipment(form, "LIJN", "M1").catch(e => { failure = String(e); });
+              check("U01 keuze: ongeldig op de eindlezing geeft een melding dat de keuze is vastgelegd", /vastgelegd.*centraal afgewezen/.test(failure), failure);
+              getResponder = serverGet;
+            }
+            // U01: een sessiewissel net vóór het overnemen van verse middelen laat de kopie van A ongemoeid.
+            {
+              await reset(); let calls = 0; const original = opslag.putRegistrationCopy;
+              getResponder = url => {
+                if (url !== `/registraties/${regId}`) return undefined;
+                calls++;
+                if (calls === 1) return (async () => { await otherTabChoice(["M2"]); return json(build(["M1"])); })();
+                if (calls === 2) { opslag.putRegistrationCopy = async (...args) => { opslag.putRegistrationCopy = original; sessie.token = bToken; return original.apply(opslag, args); }; return json(build(["M3"])); }
+                return serverGet(url);
+              };
+              let failure = ""; await openRegistration(regId).catch(e => { failure = String(e); });
+              opslag.putRegistrationCopy = original; sessie.token = aToken;
+              check("U01 sessiewissel vlak voor het overnemen: melding en middelen van A ongewijzigd", /Sessie gewijzigd/.test(failure) && chosenIn(await copy()) === "M2" && (await copy()).equipmentRefresh === true, failure);
+            }
+            await vernieuwRechten(); getResponder = serverGet;
+
+            // G-163-B6 U02: geslaagde keuze, mislukte opvraag, en een eigen geweigerde meting die nog beoordeeld moet worden.
+            {
+              form = await reset();
+              onPost = async () => { await otherTabGet(["M2"]); serverChosen = ["M2", "M1"]; return json(build(["M1"])); };
+              getResponder = url => url === `/registraties/${regId}` ? Promise.reject(new TypeError("Fictief offline")) : undefined;
+              check("U02 keuze bevestigd maar opvraag mislukt: bewaarde stand M2 met markering", chosenIn(await chooseEquipment(form, "LIJN", "M1")) === "M2" && (await copy()).equipmentRefresh === true);
+              const rejected = { pad: `/registraties/${regId}/waarden`, body: { waarden: [] }, registratieId: regId, status: "fout", serverRejected: true, fout: "Fictief geweigerd" };
+              await addRow(rejected);
+              getResponder = serverGet;
+              const opened = [];
+              for (let i = 0; i < 3; i++) opened.push(chosenIn(await openRegistration(regId)));
+              const rows = (await opslag.alle("wachtrij")).filter(r => r.registratieId === regId);
+              check("U02 opnieuw openen met verbinding toont de actuele middelen, ook met een open geweigerde meting", opened.every(v => v === "M2,M1") && !(await copy()).equipmentRefresh, opened.join("|"));
+              check("U02 de geweigerde meting blijft ongewijzigd staan", rows.length === 1 && rows[0].status === "fout" && rows[0].serverRejected === true);
+              await reset();
+            }
+
             // G-163-B2 N03: elk direct antwoordpad volgt de server als M1 daar niet (meer) bestaat, ook als er tijdens het
             // wachten gewoon iets is ingevuld; een keuze die tijdens het wachten is bevestigd, blijft staan.
             {
@@ -1600,7 +1665,7 @@ try {
   }
   for (const naam of results) console.log("OK " + naam);
   // Exacte telling: een stil overgeslagen controle valt zo op (G-161-B4).
-  assert.equal(results.length, 276, `aantal controles ${results.length}`);
+  assert.equal(results.length, 284, `aantal controles ${results.length}`);
   console.log(results.length + " D101-controles geslaagd");
 } finally {
   await browser?.close();

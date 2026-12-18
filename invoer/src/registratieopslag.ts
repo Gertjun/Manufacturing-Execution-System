@@ -35,46 +35,45 @@ const REFRESH_ATTEMPTS = 3;
 const REFRESH_TIMEOUT_MS = 5_000;
 const currentIdentity = () => { try { return registratieIdentiteit(); } catch { return undefined; } };
 /**
- * G-163-B4 R01: na een conflict de middelen opnieuw bij de server ophalen. Een opvraag die pas begint nadat de kopie is
- * bewaard, is minstens zo nieuw als alles wat al in de kopie staat. Hij telt alleen als de kopie intussen niet weer is
- * veranderd; anders volgt een nieuwe poging. Elke poging heeft een tijdslimiet, ook voor de inhoud (G-163-B5 T01). Zonder
- * verbinding, na een fout of na een sessiewissel blijft de kopie zoals hij is. Gooit nooit.
+ * Verse middelen van de server overnemen in een gemarkeerde kopie (G-163-B4 R01, G-163-B6 U01, U02). Alles gebeurt in één
+ * opslagtransactie: alleen als de sessie en persoon nog dezelfde zijn, de kopie nog gemarkeerd is en haar middelenrevisie
+ * nog die van vóór de opvraag is. Alleen middelen, revisie en markering veranderen; andere velden, de ongeldig-markering en
+ * de wachtrij blijven ongemoeid. Geeft aan of de middelen zijn overgenomen.
  */
-async function refreshEquipment(id: string, identiteit: string): Promise<void> {
-  const token = sessie.token;
-  for (let attempt = 0; attempt < REFRESH_ATTEMPTS; attempt++) {
-    if (typeof navigator !== "undefined" && !navigator.onLine) return;
-    const before = await leesEigenRegistratie(id, identiteit) as CachedCopy | undefined;
-    if (!before?.equipmentRefresh) return;
-    let fresh: Registratie;
-    try { fresh = await stuur<Registratie>("GET", `/registraties/${id}`, undefined, undefined, AbortSignal.timeout(REFRESH_TIMEOUT_MS)); } catch { return; }
-    if (!token || token !== sessie.token || currentIdentity() !== identiteit || fresh?.id?.toLowerCase() !== id.toLowerCase() || !fresh.control_recipe) return;
-    let applied = false;
-    await opslag.putRegistrationCopy(registrationCachePrefix(identiteit), id.toLowerCase(), (value) => {
-      const current = value as CachedCopy | undefined;
-      if (!current?.control_recipe || current.equipmentRevision !== before.equipmentRevision) return current;
-      applied = true;
-      const { equipmentRefresh: _done, ...rest } = current;
-      return { ...rest, control_recipe: { ...current.control_recipe, middelkeuze: fresh.control_recipe!.middelkeuze, middelen: fresh.control_recipe!.middelen },
-        equipmentRevision: newRevision(), cacheRevision: newRevision() };
-    });
-    if (applied) return;
-  }
+export async function applyFreshEquipment(id: string, identiteit: string, fresh: Registratie, baseRevision: string | undefined, token: string | null | undefined): Promise<boolean> {
+  if (fresh?.id?.toLowerCase() !== id.toLowerCase() || !fresh.control_recipe) return false;
+  let applied = false;
+  await opslag.putRegistrationCopy(registrationCachePrefix(identiteit), id.toLowerCase(), (value) => {
+    const current = value as CachedCopy | undefined;
+    if (!token || token !== sessie.token || currentIdentity() !== identiteit || !current?.equipmentRefresh || !current.control_recipe ||
+        current.equipmentRevision !== baseRevision) return current;
+    applied = true;
+    const { equipmentRefresh: _done, ...rest } = current;
+    return { ...rest, control_recipe: { ...current.control_recipe, middelkeuze: fresh.control_recipe!.middelkeuze, middelen: fresh.control_recipe!.middelen },
+      equipmentRevision: newRevision(), cacheRevision: newRevision() };
+  });
+  return applied;
 }
 /**
- * G-163-B5 T03: wat een scherm na een serverantwoord toont. Zonder conflict het bewaarde exemplaar. Na een conflict eerst
- * (begrensd) opnieuw ophalen en daarna altijd de actuele kopie lezen, nooit het vooraf bewaarde exemplaar. Is de sessie
- * intussen gewisseld of de kopie ongeldig geworden, dan een melding. `saved`: de server heeft het verzoek al vastgelegd.
+ * Na een conflict de middelen opnieuw bij de server ophalen. Een opvraag die pas begint nadat de kopie is bewaard, is
+ * minstens zo nieuw als alles wat al in de kopie staat. Elke poging heeft een tijdslimiet, ook voor de inhoud (G-163-B5
+ * T01); maximaal drie. Zonder verbinding, na een fout of na een sessiewissel stopt hij. Gooit nooit. Wat het scherm
+ * daarna toont, bepaalt de aanroeper met een eigen eindlezing (G-163-B6 U01).
  */
-export async function settleServerCopy(stored: Registratie, identiteit: string, saved: boolean): Promise<Registratie> {
-  if (!(stored as CachedCopy).equipmentRefresh) return stored;
-  const token = sessie.token;
-  try { await refreshEquipment(stored.id, identiteit); } catch { /* alleen bijwerken; de uitkomst van het verzoek staat al vast */ }
-  if (!token || token !== sessie.token || currentIdentity() !== identiteit) throw new Error("Sessie gewijzigd");
-  const copy = await leesEigenRegistratie(stored.id, identiteit) as CachedCopy | undefined;
-  if (!copy || copy.staleAfterRejection) throw new Error(saved ? "Je invoer is door de server vastgelegd. " + STALE_COPY_MESSAGE : STALE_COPY_MESSAGE);
-  return copy;
+export async function refreshEquipment(id: string, identiteit: string, token: string | null | undefined): Promise<void> {
+  try {
+    for (let attempt = 0; attempt < REFRESH_ATTEMPTS; attempt++) {
+      if (typeof navigator !== "undefined" && !navigator.onLine) return;
+      if (!token || token !== sessie.token || currentIdentity() !== identiteit) return;
+      const before = await leesEigenRegistratie(id, identiteit) as CachedCopy | undefined;
+      if (!before?.equipmentRefresh) return;
+      const fresh = await stuur<Registratie>("GET", `/registraties/${id}`, undefined, undefined, AbortSignal.timeout(REFRESH_TIMEOUT_MS));
+      if (await applyFreshEquipment(id, identiteit, fresh, before.equipmentRevision, token)) return;
+    }
+  } catch { /* alleen bijwerken; de uitkomst van het verzoek staat al vast */ }
 }
+/** Staat er voor deze kopie nog een nieuwe opvraag van de middelen open? */
+export const needsEquipmentRefresh = (copy: Registratie | undefined) => !!(copy as CachedCopy | undefined)?.equipmentRefresh;
 /**
  * Een serverversie (lokaal=false) wist de ongeldig-markering; een lokale opslag neemt een bestaande markering over
  * (G-161-B5 R01). Elke opslag krijgt een nieuwe versie. `baseRevision`: `copyRevision` van vóór het
