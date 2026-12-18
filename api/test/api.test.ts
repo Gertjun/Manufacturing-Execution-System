@@ -3592,6 +3592,7 @@ describe("#120.5 conflictproces geweigerde offline invoer (D124/C4)", () => {
       // G-163-B2 N05: ook met de kop van de wachtrij wordt een geweigerd verzoek met wachtwoord nergens als zaak bewaard.
       const secret="fictief-geheim-n05";
       const secretPaths:[string,unknown][]=[[exceptionPath,{...exception,id:randomUUID(),wachtwoord:secret}],[exceptionPath,{id:randomUUID(),reden:"x",wachtwoord:secret}],
+        ["/registraties/"+randomUUID()+"/middelen",{id:randomUUID(),eis:"LIJN",middel:"M1",wachtwoord:secret}],
         ["/conflicten/offline-invoer/"+randomUUID()+"/afhandelen",{besluit:"handled",reden:"Fictieve reden",wachtwoord:secret}],["/batches",{id:randomUUID(),batchnummer:bestaand.batchnummer,extra:{wachtwoord:secret}}]];
       for (const [p,b] of secretPaths) assert.ok((await verzoek("POST",p,svPc,b,koppen)).status>=400,p);
       const control={id:randomUUID(),batchnummer:bestaand.batchnummer};

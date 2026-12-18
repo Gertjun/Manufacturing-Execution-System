@@ -423,11 +423,12 @@ const routes: FastifyPluginAsyncTypebox<{ startRequestTestRoutes?: boolean }> = 
   // capaciteit, geblokkeerd, bezet). Elk verzoek-id krijgt één vaste uitslag: gekozen, of geweigerd (409 met outcome
   // "refused"); een later binnenkomend dubbel verzoek verandert die niet (G-163-B2 N01, N02). `uitzonderingen`: de
   // uitzonderingen van een ploegleider waarop de pc zich beroept (D166); ontbreekt er een, dan wordt de keuze geweigerd.
+  // Nieuwe invoerschermen sturen dit nooit via de wachtrij; een oudere pc kan nog een wachtrijregel hebben. Een weigering
+  // daarvan wordt zoals vroeger een offline zaak (D18, D124; G-163-B3 V02). De inhoud is begrensd en bevat geen geheim.
   app.post(
     "/:id/middelen",
     {
       preHandler: personalSession,
-      config: { directOnly: true },
       schema: {
         tags: ["registraties"],
         params: Id,

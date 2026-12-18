@@ -16,27 +16,23 @@ const newRevision = () => (typeof crypto !== "undefined" && "randomUUID" in cryp
 // Oude gedeelde kopieën blijven ongemoeid; nieuwe kopieën krijgen een eigen sleutel.
 const chosenEquipment = (copy: CachedCopy | undefined) => JSON.stringify((copy?.control_recipe?.middelkeuze ?? []).map((k) => [k.eis, k.gekozen]));
 /**
- * Bevestigde middelen in een serverantwoord tegenover de kopie (G-163-B1 V03, G-163-B2 N03). `equipmentRevision` verandert
- * alleen als de bevestigde keuzes veranderen. Is hij gelijk aan die van vóór het verzoek (`baseRevision`), dan is het
- * antwoord leidend, ook als er een keuze uit verdwijnt (teruggezette back-up). Is hij intussen gewijzigd, dan is het
- * antwoord mogelijk ouder en blijft een uitgebreidere bevestigde keuze staan; de server trekt een keuze nooit in.
+ * Bevestigde middelen in een serverantwoord tegenover de kopie (G-163-B1 V03, G-163-B2 N03, G-163-B3 V01).
+ * `equipmentRevision` verandert alleen als de bevestigde keuzes veranderen. Is hij gelijk aan die van vóór het verzoek
+ * (`baseRevision`), dan is het antwoord leidend, ook als er een keuze uit verdwijnt (teruggezette back-up). Is hij
+ * intussen gewijzigd, dan is niet te zeggen welk van beide nieuwer is: de middelen van de kopie blijven dan staan. Bij
+ * het volgende openen van de stap haalt de pc de stand opnieuw op, en dan is de server weer leidend.
+ * `own`: de keuze die precies dit antwoord bevestigt; voor die eis geldt het antwoord altijd.
  */
-function mergeConfirmedEquipment(next: CachedCopy, current: CachedCopy | undefined, baseRevision: string | undefined): CachedCopy {
-  const merged = keepNewerEquipment(next, current, baseRevision);
+function mergeConfirmedEquipment(next: CachedCopy, current: CachedCopy | undefined, baseRevision: string | undefined, own?: string): CachedCopy {
+  const merged = keepNewerEquipment(next, current, baseRevision, own);
   return { ...merged, equipmentRevision: current && chosenEquipment(merged) === chosenEquipment(current) ? current.equipmentRevision : newRevision() };
 }
-function keepNewerEquipment(next: CachedCopy, current: CachedCopy | undefined, baseRevision: string | undefined): CachedCopy {
+function keepNewerEquipment(next: CachedCopy, current: CachedCopy | undefined, baseRevision: string | undefined, own?: string): CachedCopy {
   const known = current?.control_recipe, answered = next.control_recipe;
   if (!known?.middelkeuze || !answered?.middelkeuze || current?.equipmentRevision === baseRevision) return next;
-  const kept = new Set<string>();
-  const middelkeuze = answered.middelkeuze.map((choice) => {
-    const before = known.middelkeuze!.find((k) => k.eis === choice.eis);
-    if (!before || before.wacht || before.gekozen.length <= choice.gekozen.length || !choice.gekozen.every((m) => before.gekozen.includes(m))) return choice;
-    kept.add(choice.eis);
-    return before;
-  });
-  if (!kept.size) return next;
-  const middelen = [...(answered.middelen ?? []).filter((m) => !kept.has(m.eis)), ...(known.middelen ?? []).filter((m) => kept.has(m.eis))];
+  const fromAnswer = (eis: string) => eis === own || !known.middelkeuze!.some((k) => k.eis === eis);
+  const middelkeuze = answered.middelkeuze.map((choice) => fromAnswer(choice.eis) ? choice : known.middelkeuze!.find((k) => k.eis === choice.eis)!);
+  const middelen = [...(answered.middelen ?? []).filter((m) => fromAnswer(m.eis)), ...(known.middelen ?? []).filter((m) => !fromAnswer(m.eis))];
   return { ...next, control_recipe: { ...answered, middelkeuze, middelen } };
 }
 /**
@@ -58,13 +54,13 @@ export async function copyRevision(id: string, identiteit: string): Promise<stri
   return (await leesEigenRegistratie(id, identiteit))?.equipmentRevision;
 }
 /**
- * #163 (D165): een door de server bevestigde middelkeuze bewaren. Van een bestaande, geldige kopie veranderen alleen de
+ * #163 (D165): een door de server bevestigde middelkeuze bewaren (`own`: de eis van die keuze). Van een bestaande, geldige kopie veranderen alleen de
  * middelen; nog niet verstuurde of intussen nieuwere invoer blijft dus staan. Anders geldt de hele serverversie.
  */
-export async function storeEquipmentChoice(answer: Registratie, identiteit: string, baseRevision: string | undefined): Promise<Registratie> {
+export async function storeEquipmentChoice(answer: Registratie, identiteit: string, baseRevision: string | undefined, own?: string): Promise<Registratie> {
   return opslag.putRegistrationCopy(registrationCachePrefix(identiteit), answer.id.toLowerCase(), (current) => {
     const copy = current as CachedCopy | undefined;
-    const confirmed = mergeConfirmedEquipment(answer as CachedCopy, copy, baseRevision);
+    const confirmed = mergeConfirmedEquipment(answer as CachedCopy, copy, baseRevision, own);
     const next: CachedCopy = copy?.control_recipe && confirmed.control_recipe && !copy.staleAfterRejection
       ? { ...copy, control_recipe: { ...copy.control_recipe, middelkeuze: confirmed.control_recipe.middelkeuze, middelen: confirmed.control_recipe.middelen } }
       : { ...confirmed, lokaal: false };

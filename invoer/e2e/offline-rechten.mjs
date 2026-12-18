@@ -1140,6 +1140,29 @@ try {
             await reset(["M1"]); serverChosen = [];
             check("V03 zonder tussentijdse wijziging blijft de server leidend", chosenIn(await openRegistration(regId)) === "" && chosenIn(await copy()) === "");
 
+            // G-163-B3 V01: na een teruggezette back-up bevestigt een ander tabblad een ander middel terwijl dit tabblad nog
+            // een ouder antwoord verwacht; het oude antwoord mag die nieuwe stand niet overschrijven, ook offline niet.
+            for (const [label, prepare, late, expected] of [
+              ["ouder antwoord met M1 tegenover nieuw bevestigde M2", async () => storeEquipmentChoice(build(["M2"]), "a:persoon-a", undefined), ["M1"], "M2"],
+              ["ouder antwoord met M1 tegenover herstel naar leeg", async () => bewaarEigenRegistratie({ ...build([]), lokaal: false }, "a:persoon-a", (await opslag.haal("cache", key)).equipmentRevision), ["M1"], ""],
+              ["ouder leeg antwoord tegenover nieuw bevestigde M2", async () => storeEquipmentChoice(build(["M2"]), "a:persoon-a", undefined), [], "M2"]]) {
+              await reset(label.includes("herstel") ? ["M1"] : []);
+              getResponder = async url => { if (url !== `/registraties/${regId}`) return undefined; await prepare(); return json(build(late)); };
+              await openRegistration(regId);
+              getResponder = url => url === `/registraties/${regId}` ? Promise.reject(new TypeError("Fictief offline")) : undefined;
+              online = false;
+              const offline = chosenIn(await openRegistration(regId));
+              online = true;
+              check(`V01 ${label}: blijft ${expected || "leeg"}, ook offline`, chosenIn(await copy()) === expected && offline === expected, `${chosenIn(await copy())}/${offline}`);
+              getResponder = url => url === `/registraties/${regId}` ? json(build(late)) : undefined;
+              check(`V01 ${label}: bij opnieuw openen is de server weer leidend`, chosenIn(await openRegistration(regId)) === late.join(","));
+            }
+            // V01: de eigen bevestigde keuze telt altijd, ook als intussen een ander tabblad een andere stand bewaarde.
+            form = await reset();
+            onPost = async () => { await storeEquipmentChoice(build(["M2"]), "a:persoon-a", undefined); return json(build(["M2", "M1"])); };
+            check("V01 eigen bevestigde keuze blijft zichtbaar naast een intussen bewaarde stand", chosenIn(await chooseEquipment(form, "LIJN", "M1")) === "M2,M1" && chosenIn(await copy()) === "M2,M1");
+            getResponder = url => url === `/registraties/${regId}` ? (online ? json(build(serverChosen)) : Promise.reject(new TypeError("Fictief offline"))) : undefined;
+
             // G-163-B2 N03: elk direct antwoordpad volgt de server als M1 daar niet (meer) bestaat, ook als er tijdens het
             // wachten gewoon iets is ingevuld; een keuze die tijdens het wachten is bevestigd, blijft staan.
             {
@@ -1499,7 +1522,7 @@ try {
   }
   for (const naam of results) console.log("OK " + naam);
   // Exacte telling: een stil overgeslagen controle valt zo op (G-161-B4).
-  assert.equal(results.length, 255, `aantal controles ${results.length}`);
+  assert.equal(results.length, 262, `aantal controles ${results.length}`);
   console.log(results.length + " D101-controles geslaagd");
 } finally {
   await browser?.close();

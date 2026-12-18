@@ -373,8 +373,8 @@ try {
     body: JSON.stringify({ gebruikersnaam: "mes.supervisor", wachtwoord: "demo", pc: otherStation.naam }) })).json()).token;
   check("N07 zelfde verzoek-id vanaf een andere pc: geweigerd", !!otherStationToken && (await ask({}, `Bearer ${otherStationToken}`)) === 409 && (await cases()).length === 1);
   // G-163-B2 N06 en N01: een uitzondering die de server niet kent geeft een vaste weigering; hetzelfde verzoek kan later niets meer vastleggen.
-  const choose = async (body) => { const r = await fetch(`${BASIS}/registraties/${latePacking}/middelen`, { method: "POST",
-    headers: { "content-type": "application/json", authorization: recorded.headers().authorization, ...queueHeaders }, body: JSON.stringify({ eis: "LIJN", middel: lateLine, ...body }) }); return { status: r.status, body: await r.json() }; };
+  const choose = async (body, extra = {}) => { const r = await fetch(`${BASIS}/registraties/${latePacking}/middelen`, { method: "POST",
+    headers: { "content-type": "application/json", authorization: recorded.headers().authorization, ...extra }, body: JSON.stringify({ eis: "LIJN", middel: lateLine, ...body }) }); return { status: r.status, body: await r.json() }; };
   const lostException = crypto.randomUUID(), refusedId = crypto.randomUUID();
   const refused = await choose({ id: refusedId, uitzonderingen: [made.id, lostException] });
   check("N06 uitzondering bestaat niet op de server: geweigerd en precies die genoemd", refused.status === 409 && refused.body.outcome === "refused" &&
@@ -382,7 +382,17 @@ try {
   const lateDuplicate = await choose({ id: refusedId });
   check("N01 een geweigerd verzoek dat later nog eens binnenkomt, legt niets vast", lateDuplicate.status === 409 && lateDuplicate.body.outcome === "refused" && (await lateUses()).length === 0 &&
     (await q("SELECT count(*)::int AS n FROM fabriek.lot_contract_equipment_refusal WHERE registration_id = $1", [latePacking]))[0].n === 1, JSON.stringify(lateDuplicate));
-  check("N05 een geweigerde middelkeuze wordt ook met wachtrijkop geen offline zaak", (await q("SELECT count(*)::int AS n FROM fabriek.execution_input_case WHERE source_path = $1", [`/registraties/${latePacking}/middelen`]))[0].n === 0);
+  const choiceCases = () => q("SELECT * FROM fabriek.execution_input_case WHERE source_path = $1", [`/registraties/${latePacking}/middelen`]);
+  check("Rechtstreekse middelkeuze (nieuw invoerscherm): een weigering is geen offline zaak", (await choiceCases()).length === 0);
+  // G-163-B3 V02 (D18, D124): een oudere pc heeft nog een middelkeuze in de wachtrij; de weigering wordt één zaak, ook bij herhaling.
+  const oldRow = { id: crypto.randomUUID(), eis: "LIJN", middel: "ONBEKEND-F" };
+  const oldHeaders = { "x-batchgui-moment": "2026-12-17T07:55:00.000Z", "x-batchgui-request-key": oldRow.id };
+  const oldFirst = await choose(oldRow, oldHeaders), oldAgain = await choose(oldRow, oldHeaders);
+  const [oldCase, ...extraCases] = await choiceCases();
+  check("V02 oude wachtrijregel geweigerd: precies één zaak met de oorspronkelijke tijd en inhoud, ook na herhaling", oldFirst.status === 409 && oldAgain.status === 409 &&
+    !!oldCase && extraCases.length === 0 && oldCase.status === "open" && oldCase.request_key === oldRow.id && new Date(oldCase.registered_at).toISOString() === oldHeaders["x-batchgui-moment"] &&
+    JSON.stringify(oldCase.payload) === JSON.stringify(oldRow) && (await lateUses()).length === 0, JSON.stringify({ oldFirst, oldCase }));
+  check("V02 en de weigering is ook als vaste uitslag vastgelegd", (await q("SELECT count(*)::int AS n FROM fabriek.lot_contract_equipment_refusal WHERE id = $1", [oldRow.id]))[0].n === 1);
   await page.waitForFunction(() => [...document.querySelectorAll("button")].find((b) => b.textContent === "Kiezen")?.disabled === false, null, { timeout: 20000 });
 
   console.log("\nVervolg: server nog bezig na de tijdslimiet");
