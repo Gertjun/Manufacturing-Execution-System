@@ -1454,6 +1454,40 @@ try {
                   marks().length === 1 && JSON.parse(marks()[0])[0] === r2, `${posts}/${JSON.stringify(left)}/${JSON.stringify(marks())}`);
                 await verwerk(); await wq.queueIdle();
               }
+              // f) #172 (D169): de server weigert, maar de pc kan de weigering niet wegschrijven. Niet opnieuw versturen; later alsnog wegschrijven.
+              {
+                const realUpdate = opslag.updateQueueEntry;
+                const broken = () => { opslag.updateQueueEntry = async () => { throw new DOMException("Fictieve opslagfout", "UnknownError"); }; };
+                await reset(); posts = 0; onPost = async () => { posts++; return json({ fout: "Fictief geweigerd" }, 400); };
+                await addRow(measurement());
+                broken(); await verwerk(); await wq.queueIdle(); await verwerk(); await wq.queueIdle();
+                const during = { posts, rows: (await opslag.alle("wachtrij")).filter(r => r.registratieId === regId).map(r => [r.status, !!r.serverRejected]), problem: statusNow.opslagProbleem };
+                opslag.updateQueueEntry = realUpdate;
+                check("#172 weigering niet weg te schrijven: niet nog eens verstuurd, balk meldt het opslagprobleem",
+                  during.posts === 1 && JSON.stringify(during.rows) === JSON.stringify([["wacht", false]]) && during.problem === true, JSON.stringify(during));
+                await verwerk(); await wq.queueIdle();
+                rows = (await opslag.alle("wachtrij")).filter(r => r.registratieId === regId);
+                check("#172 werkt de opslag weer: de weigering wordt alsnog weggeschreven, zonder verzending, melding weg",
+                  posts === 1 && rows.length === 1 && rows[0].status === "fout" && rows[0].serverRejected === true && rows[0].fout === "Fictief geweigerd" && statusNow.opslagProbleem === false,
+                  `${posts}/${JSON.stringify(rows.map(r => [r.status, r.fout]))}/${statusNow.opslagProbleem}`);
+              }
+              // g) #175 (D169): het opruimen van een aangenomen regel mislukt aan het begin van een ronde; een andere regel gaat daarna
+              // wel goed. De melding blijft aan zolang de eerste regel openstaat.
+              {
+                const realUpdate = opslag.updateQueueEntry;
+                await reset(); posts = 0; onPost = async () => { posts++; return json(build([])); };
+                await addRow(measurement());
+                const r1 = (await opslag.alle("wachtrij")).find(r => r.registratieId === regId).volgnr;
+                opslag.updateQueueEntry = async (volgnr, fn) => { if (volgnr === r1) throw new DOMException("Fictieve opslagfout", "UnknownError"); return realUpdate.call(opslag, volgnr, fn); };
+                await verwerk(); await wq.queueIdle();
+                await addRow({ ...measurement(), aangemaakt: "2026-12-01T06:00:02.000Z" });
+                await verwerk(); await wq.queueIdle();
+                const stillOn = statusNow.opslagProbleem === true && posts === 2;
+                opslag.updateQueueEntry = realUpdate;
+                await verwerk(); await wq.queueIdle();
+                check("#175 de melding blijft aan zolang een aangenomen regel niet is opgeruimd, ook als een andere regel goed gaat",
+                  stillOn && statusNow.opslagProbleem === false && posts === 2 && (await opslag.alle("wachtrij")).filter(r => r.registratieId === regId).length === 0, `${stillOn}/${posts}`);
+              }
               stopStatus(); onPost = null; await reset();
             }
 
@@ -1834,6 +1868,38 @@ try {
     results.push("#171 G-171-B2 V07 zonder browseropslag houdt het bericht een ander tabblad tegen");
     await page.evaluate(() => window.__round());
     assert.equal(await page.evaluate(async () => (await window.__rows()).length), 0, "daarna opgeruimd");
+    // #172 (D169) met twee tabbladen: tab A krijgt een weigering die hij niet kan wegschrijven; tab B verstuurt niet en schrijft haar weg.
+    await page.evaluate(async () => {
+      const { opslag } = await import("/invoer/src/opslag.ts");
+      await opslag.zet("wachtrij", { omschrijving: "Fictieve meting", methode: "POST", pad: "/registraties/a1710000-0000-4000-8000-000000000001/waarden", body: { waarden: [] },
+        registratieId: "a1710000-0000-4000-8000-000000000001", status: "wacht", aangemaakt: "2026-12-19T09:00:06.000Z", userId: "a", operatorId: "persoon-a" });
+      window.__posts = 0; window.__answerStatus = 400;
+      window.__storage(false); await window.__round(); window.__storage(true);
+    });
+    await new Promise(r => setTimeout(r, 300));
+    await tabC.evaluate(async () => { window.__posts = 0; window.__answerStatus = 200; await window.__round(); });
+    const rejectedB = { postsA: await page.evaluate(() => window.__posts), postsB: await tabC.evaluate(() => window.__posts),
+      rows: await tabC.evaluate(async () => (await window.__rows()).map(r => [r.status, !!r.serverRejected])) };
+    assert.deepEqual(rejectedB, { postsA: 1, postsB: 0, rows: [["fout", true]] }, "tab B: niet verstuurd, weigering weggeschreven");
+    results.push("#172 twee tabbladen: een weigering die tab A niet kon wegschrijven, gaat niet opnieuw en wordt in tab B alsnog weggeschreven");
+    await page.evaluate(async () => { const { opslag } = await import("/invoer/src/opslag.ts"); for (const a of await opslag.alle("wachtrij")) await opslag.weg("wachtrij", a.volgnr); });
+    // Ook de browseropslag faalt in tab A: alleen het bericht houdt tab B tegen.
+    await page.evaluate(async () => {
+      const { opslag } = await import("/invoer/src/opslag.ts");
+      await opslag.zet("wachtrij", { omschrijving: "Fictieve meting", methode: "POST", pad: "/registraties/a1710000-0000-4000-8000-000000000001/waarden", body: { waarden: [] },
+        registratieId: "a1710000-0000-4000-8000-000000000001", status: "wacht", aangemaakt: "2026-12-19T09:00:07.000Z", userId: "a", operatorId: "persoon-a" });
+      window.__posts = 0; window.__answerStatus = 400;
+      Storage.prototype.setItem = function () { throw new DOMException("Fictief vol", "QuotaExceededError"); };
+      window.__storage(false); await window.__round(); window.__storage(true);
+      Storage.prototype.setItem = window.__realSet;
+    });
+    await new Promise(r => setTimeout(r, 300));
+    await tabC.evaluate(async () => { window.__posts = 0; window.__answerStatus = 200; await window.__round(); });
+    const rejectedViaMessage = { postsA: await page.evaluate(() => window.__posts), postsB: await tabC.evaluate(() => window.__posts),
+      rows: await tabC.evaluate(async () => (await window.__rows()).map(r => [r.status, !!r.serverRejected])) };
+    assert.deepEqual(rejectedViaMessage, { postsA: 1, postsB: 0, rows: [["fout", true]] }, "alleen via het bericht: tab B verstuurt niet en schrijft de weigering weg");
+    results.push("#172 zonder browseropslag houdt het bericht een ander tabblad tegen en schrijft dat de weigering weg");
+    await page.evaluate(async () => { const { opslag } = await import("/invoer/src/opslag.ts"); for (const a of await opslag.alle("wachtrij")) await opslag.weg("wachtrij", a.volgnr); });
     await tabC.close();
   }
   // G-161-B2 N08: twee echte tabbladen (zelfde opslag, Web Locks en BroadcastChannel).
@@ -1889,7 +1955,7 @@ try {
   }
   for (const naam of results) console.log("OK " + naam);
   // Exacte telling: een stil overgeslagen controle valt zo op (G-161-B4).
-  assert.equal(results.length, 314, `aantal controles ${results.length}`);
+  assert.equal(results.length, 319, `aantal controles ${results.length}`);
   console.log(results.length + " D101-controles geslaagd");
 } finally {
   await browser?.close();

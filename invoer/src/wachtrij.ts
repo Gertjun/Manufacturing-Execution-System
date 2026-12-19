@@ -152,6 +152,9 @@ if (queueChannel) queueChannel.onmessage = (event: MessageEvent) => {
   // #171 (G-171-B1 V01): een ander tabblad meldt een regel die de server al aannam; ook hier nooit nog eens versturen.
   const accepted = (event?.data as { accepted?: unknown } | null)?.accepted;
   if (typeof accepted === "string") acceptedNotRemoved.add(accepted);
+  // #172 (D169): idem voor een weigering die dat tabblad niet kon wegschrijven.
+  const rejected = validRejected((event?.data as { rejected?: unknown } | null)?.rejected);
+  if (rejected) rejectedNotStored.set(rejected.key, rejected);
   queueVersion++; void tel(); [...queueListeners].forEach((fn) => fn());
 };
 export function onQueueChanged(fn: () => void): () => void {
@@ -567,20 +570,66 @@ function rememberAccepted(a: Actie) {
   try { queueChannel?.postMessage({ accepted: key }); } catch { /* localStorage en dit tabblad blijven */ }
 }
 /**
- * Aan het begin van een ronde, onder het slot: aangenomen regels die nog in de wachtrij staan alsnog weghalen; markeringen
- * van regels die er niet meer zijn, vergeten. Geeft terug of de opslag daarbij werkte.
+ * #172 (D169): regels die de server heeft geweigerd, maar waarvan deze pc de weigering niet kon wegschrijven. Zelfde
+ * aanpak als bij aangenomen regels (#171): nooit nog eens versturen, de markering op drie plekken, en de weigering alsnog
+ * wegschrijven zodra de opslag weer werkt. De servertekst wordt begrensd bewaard; de inhoud van het verzoek niet.
  */
-async function removeAcceptedRows(queue: Actie[]): Promise<boolean> {
+interface RejectedOutcome { key: string; status: "fout" | "beoordeling"; fout: string }
+const rejectedNotStored = new Map<string, RejectedOutcome>();
+const REJECTED_STORAGE_KEY = "batchgui:wachtrij:geweigerd:v1";
+function validRejected(value: unknown): RejectedOutcome | undefined {
+  const v = value as Partial<RejectedOutcome> | null | undefined;
+  return v && typeof v.key === "string" && (v.status === "fout" || v.status === "beoordeling") && typeof v.fout === "string"
+    ? { key: v.key, status: v.status, fout: v.fout.slice(0, 500) } : undefined;
+}
+function storedRejected(): RejectedOutcome[] {
+  try {
+    const value = JSON.parse(globalThis.localStorage?.getItem(REJECTED_STORAGE_KEY) ?? "[]");
+    return Array.isArray(value) ? value.map(validRejected).filter((r): r is RejectedOutcome => !!r) : [];
+  } catch { return []; }
+}
+function writeRejected(list: RejectedOutcome[]) {
+  try { globalThis.localStorage?.setItem(REJECTED_STORAGE_KEY, JSON.stringify(list)); } catch { /* het tabblad en het bericht blijven */ }
+}
+const rejectedOutcome = (a: Actie) => rejectedNotStored.get(acceptedKey(a)) ?? storedRejected().find((r) => r.key === acceptedKey(a));
+function rememberRejected(a: Actie, status: RejectedOutcome["status"], fout: string) {
+  const outcome = validRejected({ key: acceptedKey(a), status, fout })!;
+  rejectedNotStored.set(outcome.key, outcome);
+  const list = storedRejected();
+  if (!list.some((r) => r.key === outcome.key)) writeRejected([...list, outcome]);
+  try { queueChannel?.postMessage({ rejected: outcome }); } catch { /* localStorage en dit tabblad blijven */ }
+}
+/** De uitkomst van deze regel staat al vast op de server (aangenomen of geweigerd): nooit nog eens versturen. */
+const hasSettledOutcome = (a: Actie) => isAcceptedNotRemoved(a) || !!rejectedOutcome(a);
+/** #175 (D169): staat er nog een vastgestelde uitkomst open die de pc niet kon wegschrijven? */
+const openOutcomes = () => acceptedNotRemoved.size > 0 || storedAccepted().length > 0 || rejectedNotStored.size > 0 || storedRejected().length > 0;
+/**
+ * Aan het begin van een ronde, onder het slot: aangenomen regels die nog in de wachtrij staan alsnog weghalen, en geweigerde
+ * regels alsnog als geweigerd wegschrijven; markeringen van regels die er niet meer zijn, vergeten. Geeft terug of de
+ * opslag daarbij werkte.
+ */
+async function settleOutcomeRows(queue: Actie[]): Promise<boolean> {
   const present = new Set(queue.map(acceptedKey));
   const keys = storedAccepted();
   const kept = keys.filter((k) => present.has(k));
   for (const k of [...acceptedNotRemoved]) if (!present.has(k)) acceptedNotRemoved.delete(k);
+  const rejectedList = storedRejected();
+  const keptRejected = rejectedList.filter((r) => present.has(r.key));
+  for (const k of [...rejectedNotStored.keys()]) if (!present.has(k)) rejectedNotStored.delete(k);
   let ok = true;
   for (const row of queue) {
     const key = acceptedKey(row);
-    if (row.status !== "wacht" || !(acceptedNotRemoved.has(key) || kept.includes(key))) continue;
+    if (row.status !== "wacht") continue;
+    const rejected = rejectedNotStored.get(key) ?? keptRejected.find((r) => r.key === key);
+    if (!rejected && !(acceptedNotRemoved.has(key) || kept.includes(key))) continue;
     try {
-      if (await writeIfCurrent(row, "delete")) {
+      if (rejected) {
+        if (await writeIfCurrent(row, { ...row, status: rejected.status, fout: rejected.fout, serverRejected: true, caseId: undefined, caseStatus: undefined })) {
+          rejectedNotStored.delete(key);
+          const index = keptRejected.findIndex((r) => r.key === key);
+          if (index >= 0) keptRejected.splice(index, 1);
+        }
+      } else if (await writeIfCurrent(row, "delete")) {
         acceptedNotRemoved.delete(key);
         // G-171-B2 V05: alleen de eigen markering weghalen; een markering die alleen in dit tabblad stond, staat niet in de lijst.
         const index = kept.indexOf(key);
@@ -589,6 +638,7 @@ async function removeAcceptedRows(queue: Actie[]): Promise<boolean> {
     } catch { ok = false; break; }
   }
   if (kept.length !== keys.length) writeAccepted(kept);
+  if (keptRejected.length !== rejectedList.length) writeRejected(keptRejected);
   return ok;
 }
 
@@ -623,12 +673,11 @@ async function runQueue(): Promise<void> {
   try {
     await withQueueLock(async () => {
     before = queueSignature(await opslag.alle<Actie>("wachtrij"));
-    const hadAccepted = acceptedNotRemoved.size > 0 || storedAccepted().length > 0;
-    if (hadAccepted) {
-      const ok = await removeAcceptedRows(await opslag.alle<Actie>("wachtrij"));
+    if (openOutcomes()) {
+      const ok = await settleOutcomeRows(await opslag.alle<Actie>("wachtrij"));
       // G-171-B2 V06: lukt het opruimen niet, ook na herladen, dan blijft het opslagprobleem zichtbaar.
       if (!ok) meld({ opslagProbleem: true });
-      else if (acceptedNotRemoved.size === 0 && storedAccepted().length === 0) meld({ opslagProbleem: false });
+      else if (!openOutcomes()) meld({ opslagProbleem: false });
     }
     for (;;) {
       const alle = await opslag.alle<Actie>("wachtrij");
@@ -641,7 +690,7 @@ async function runQueue(): Promise<void> {
       }
       const identiteit = sessie.inhoud();
       if (!sessie.geldig() || !identiteit || identiteit.gedeeld) { meld({ inloggenNodig: true }); break; }
-      const volgende = alle.find((a) => a.status === "wacht" && !isAcceptedNotRemoved(a));
+      const volgende = alle.find((a) => a.status === "wacht" && !hasSettledOutcome(a));
       if (!volgende) break;
       // Onzekere herkomst of andere persoon: niets versturen of heretiketteren.
       if (!volgende.userId || volgende.userId !== identiteit.sub || volgende.operatorId !== identiteit.operatorId) {
@@ -709,13 +758,24 @@ async function runQueue(): Promise<void> {
           // De server weigert: bewaren met de melding, zodat iemand ernaar kan kijken.
           meld({ verbonden: true });
           // #161 (D164): of er centraal een zaak is, bevestigt pas reconcileInputCases; tot dan rood.
-          await writeIfCurrent(volgende, { ...volgende, status: createsRegistration(volgende) ? "beoordeling" : "fout", fout: (e as Error).message,
-            serverRejected: true, caseId: undefined, caseStatus: undefined });
+          const rejectedStatus = createsRegistration(volgende) ? "beoordeling" : "fout";
+          try {
+            await writeIfCurrent(volgende, { ...volgende, status: rejectedStatus, fout: (e as Error).message,
+              serverRejected: true, caseId: undefined, caseStatus: undefined });
+          } catch {
+            // #172 (D169): de weigering staat vast, maar de pc kan haar niet wegschrijven. Niet nog eens versturen; de
+            // volgende ronde schrijft haar alsnog weg. De ronde stopt: de opslag werkt nu niet betrouwbaar.
+            rememberRejected(volgende, rejectedStatus, (e as Error).message);
+            meld({ opslagProbleem: true });
+            await tel().catch(() => undefined);
+            break;
+          }
         }
       }
       if (accepted) {
         if (!removed) rememberAccepted(volgende);
-        meld({ opslagProbleem: !stored || !removed });
+        // #175 (D169): de melding blijft zolang er nog een vastgestelde uitkomst openstaat.
+        meld({ opslagProbleem: !stored || !removed || openOutcomes() });
         // Lukt het weghalen niet, dan stopt deze ronde: de opslag van deze pc werkt nu niet betrouwbaar.
         if (!removed) { await tel().catch(() => undefined); break; }
       }
