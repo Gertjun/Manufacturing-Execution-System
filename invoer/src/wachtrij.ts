@@ -51,9 +51,11 @@ export interface Status {
   inloggenNodig: boolean;
   /** G-161-B2/B3 (D164): deze browser kan niet veilig verzenden (geen Web Locks); niets wordt verstuurd. */
   unsupported: boolean;
+  /** #171 (D168): bewaren op deze pc mislukte; wat de server al aannam, is daarmee niet geweigerd. */
+  opslagProbleem: boolean;
 }
 
-let status: Status = { verbonden: navigator.onLine, wacht: 0, fout: 0, beoordeling: 0, archived: 0, inloggenNodig: false, unsupported: false };
+let status: Status = { verbonden: navigator.onLine, wacht: 0, fout: 0, beoordeling: 0, archived: 0, inloggenNodig: false, unsupported: false, opslagProbleem: false };
 const luisteraars = new Set<(s: Status) => void>();
 let bezig = false;
 let opnieuw: number | undefined;
@@ -532,6 +534,13 @@ async function writeIfCurrent(snapshot: Actie, next: Actie | "delete"): Promise<
     current && sameAction(current, snapshot) ? next : null)) !== "unchanged";
 }
 
+/**
+ * #171 (D168): regels die de server al heeft aangenomen, maar die deze pc daarna niet kon weghalen. Ze worden vanuit dit
+ * tabblad nooit nog eens verstuurd (geen blinde herhaling) en nooit als geweigerd getoond.
+ */
+const acceptedNotRemoved = new Set<string>();
+const acceptedKey = (a: Actie) => JSON.stringify([a.volgnr ?? null, a.userId ?? null, a.operatorId ?? null, a.pad, a.aangemaakt, a.requestKey ?? null]);
+
 let processing: Promise<void> = Promise.resolve();
 /** Wacht tot een lopende verwerking (ook een eerder op de achtergrond gestarte) klaar is. */
 export const queueIdle = () => processing;
@@ -574,7 +583,7 @@ async function runQueue(): Promise<void> {
       }
       const identiteit = sessie.inhoud();
       if (!sessie.geldig() || !identiteit || identiteit.gedeeld) { meld({ inloggenNodig: true }); break; }
-      const volgende = alle.find((a) => a.status === "wacht");
+      const volgende = alle.find((a) => a.status === "wacht" && !acceptedNotRemoved.has(acceptedKey(a)));
       if (!volgende) break;
       // Onzekere herkomst of andere persoon: niets versturen of heretiketteren.
       if (!volgende.userId || volgende.userId !== identiteit.sub || volgende.operatorId !== identiteit.operatorId) {
@@ -604,16 +613,23 @@ async function runQueue(): Promise<void> {
         continue;
       }
       const token = sessie.token;
+      if (!token || sessie.inhoud()?.sub !== identiteit.sub) break;
+      const owner = identiteit.sub + ":" + identiteit.operatorId;
+      // #171 (D168): een lokale fout vóór het versturen is geen serverweigering; niets verstuurd, de regel blijft wachten.
+      let baseRevision: string | undefined;
+      try { baseRevision = registration ? await copyRevision(registration, owner) : undefined; }
+      catch { meld({ opslagProbleem: true }); break; }
+      if (token !== sessie.token) { rerunRequested = true; break; }
+      let accepted = false, stored = true, removed = true;
       try {
-        if (!token || sessie.inhoud()?.sub !== identiteit.sub) break;
-        const owner = identiteit.sub + ":" + identiteit.operatorId;
-        const baseRevision = registration ? await copyRevision(registration, owner) : undefined;
-        if (token !== sessie.token) { rerunRequested = true; break; }
         const antwoord = await withTimeout((signal) => stuur("POST", volgende.pad, volgende.body, { ...koppen(volgende), authorization: `Bearer ${token}` }, signal));
+        accepted = true;
         meld({ verbonden: true });
-        await bewaarAntwoord(antwoord, volgende.volgnr!, owner, baseRevision);
+        // #171 (D168): vanaf hier staat de uitkomst vast: de server heeft de regel aangenomen. Een fout bij het bewaren op
+        // deze pc maakt daar nooit een weigering van, en de regel gaat niet nog eens naar de server.
+        try { await bewaarAntwoord(antwoord, volgende.volgnr!, owner, baseRevision); } catch { stored = false; }
         // Alleen de verzonden, nog wachtende versie verdwijnt.
-        await writeIfCurrent(volgende, "delete");
+        try { await writeIfCurrent(volgende, "delete"); } catch { removed = false; }
       } catch (e) {
         if (e instanceof GeenVerbinding) {
           meld({ verbonden: false });
@@ -635,6 +651,12 @@ async function runQueue(): Promise<void> {
         // #161 (D164): of er centraal een zaak is, bevestigt pas reconcileInputCases; tot dan rood.
         await writeIfCurrent(volgende, { ...volgende, status: createsRegistration(volgende) ? "beoordeling" : "fout", fout: (e as Error).message,
           serverRejected: true, caseId: undefined, caseStatus: undefined });
+      }
+      if (accepted) {
+        if (!removed) acceptedNotRemoved.add(acceptedKey(volgende));
+        meld({ opslagProbleem: !stored || !removed });
+        // Lukt het weghalen niet, dan stopt deze ronde: de opslag van deze pc werkt nu niet betrouwbaar.
+        if (!removed) { await tel().catch(() => undefined); break; }
       }
       await tel();
       // G-161-B4 Q01: wisselt de sessie tijdens een verzending, dan stopt deze ronde direct.

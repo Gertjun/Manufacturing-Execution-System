@@ -1390,6 +1390,51 @@ try {
             }
             await reset();
 
+            // #171 (D168): de server neemt de regel aan, maar het bewaren op deze pc mislukt. Nooit "geweigerd", nooit nog eens verstuurd.
+            {
+              const measurement = () => ({ pad: `/registraties/${regId}/waarden`, body: { waarden: [{ veldcode: "P" }] }, registratieId: regId, status: "wacht" });
+              let posts = 0, statusNow = null;
+              const stopStatus = wq.opStatus(s => { statusNow = s; });
+              const failOnce = (name) => { const original = opslag[name]; opslag[name] = async (...args) => { opslag[name] = original; throw new DOMException("Fictieve opslagfout", "UnknownError"); }; return () => { opslag[name] = original; }; };
+              // a) het antwoord bewaren mislukt; de regel verdwijnt wel.
+              await reset(); onPost = async () => { posts++; return json(build([])); };
+              await addRow(measurement());
+              let restore = failOnce("putRegistrationCopy");
+              await verwerk(); await wq.queueIdle(); restore();
+              let rows = (await opslag.alle("wachtrij")).filter(r => r.registratieId === regId);
+              check("#171 antwoord niet te bewaren: regel niet geweigerd maar weg, één verzending", posts === 1 && rows.length === 0, `${posts}/${JSON.stringify(rows.map(r => r.status))}`);
+              check("#171 antwoord niet te bewaren: de balk meldt het opslagprobleem, niet 'geweigerd'", statusNow.opslagProbleem === true && statusNow.fout === 0);
+              // b) ook het weghalen van de regel mislukt: geen tweede verzending vanaf deze pc in deze sessie.
+              await reset(); posts = 0; onPost = async () => { posts++; return json(build([])); };
+              await addRow(measurement());
+              restore = failOnce("updateQueueEntry");
+              await verwerk(); await wq.queueIdle(); restore();
+              await verwerk(); await wq.queueIdle();
+              rows = (await opslag.alle("wachtrij")).filter(r => r.registratieId === regId);
+              check("#171 regel niet weg te halen: nooit nog eens verstuurd en nooit geweigerd", posts === 1 && rows.every(r => r.status !== "fout" && !r.serverRejected), `${posts}/${JSON.stringify(rows.map(r => [r.status, r.serverRejected]))}`);
+              check("#171 regel niet weg te halen: de balk meldt het opslagprobleem", statusNow.opslagProbleem === true && statusNow.fout === 0);
+              // c) een volgende geslaagde verzending wist de melding; een echte weigering blijft een weigering.
+              await reset(); posts = 0; onPost = async () => { posts++; return json(build([])); };
+              await addRow(measurement());
+              await verwerk(); await wq.queueIdle();
+              check("#171 daarna gewoon verstuurd en bewaard: melding weg", posts === 1 && statusNow.opslagProbleem === false && (await opslag.alle("wachtrij")).filter(r => r.registratieId === regId).length === 0);
+              await reset(); onPost = async () => json({ fout: "Fictief geweigerd" }, 400);
+              await addRow(measurement());
+              await verwerk(); await wq.queueIdle();
+              rows = (await opslag.alle("wachtrij")).filter(r => r.registratieId === regId);
+              check("#171 een echte serverweigering blijft geweigerd", rows.length === 1 && rows[0].status === "fout" && rows[0].serverRejected === true);
+              // d) een lokale fout vóór het versturen: niets verstuurd, niet geweigerd, later gewoon verstuurd.
+              await reset(); posts = 0; onPost = async () => { posts++; return json(build([])); };
+              await addRow(measurement());
+              restore = failOnce("registrationSnapshot");
+              await verwerk(); await wq.queueIdle(); restore();
+              rows = (await opslag.alle("wachtrij")).filter(r => r.registratieId === regId);
+              check("#171 lokale fout vóór het versturen: niets verstuurd, regel wacht nog en is niet geweigerd", posts === 0 && rows.length === 1 && rows[0].status === "wacht" && !rows[0].serverRejected && statusNow.opslagProbleem === true, `${posts}/${JSON.stringify(rows.map(r => r.status))}`);
+              await verwerk(); await wq.queueIdle();
+              check("#171 daarna één keer verstuurd", posts === 1 && (await opslag.alle("wachtrij")).filter(r => r.registratieId === regId).length === 0 && statusNow.opslagProbleem === false);
+              stopStatus(); onPost = null; await reset();
+            }
+
             // G-163-B2 N03: elk direct antwoordpad volgt de server als M1 daar niet (meer) bestaat, ook als er tijdens het
             // wachten gewoon iets is ingevuld; een keuze die tijdens het wachten is bevestigd, blijft staan.
             {
@@ -1749,7 +1794,7 @@ try {
   }
   for (const naam of results) console.log("OK " + naam);
   // Exacte telling: een stil overgeslagen controle valt zo op (G-161-B4).
-  assert.equal(results.length, 299, `aantal controles ${results.length}`);
+  assert.equal(results.length, 307, `aantal controles ${results.length}`);
   console.log(results.length + " D101-controles geslaagd");
 } finally {
   await browser?.close();
