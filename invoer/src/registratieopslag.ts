@@ -20,15 +20,16 @@ const newRevision = () => (typeof crypto !== "undefined" && "randomUUID" in cryp
  * Elk serverantwoord dat de middelen bepaalt, geeft een nieuwe `equipmentRevision`, ook als de waarden gelijk blijven;
  * gewone lokale invoer verandert hem niet. Is hij nog gelijk aan die van vóór het verzoek (`baseRevision`), dan is het
  * antwoord leidend, ook als er een keuze uit verdwijnt (teruggezette back-up). Anders is niet te zeggen welk antwoord
- * nieuwer is: dan blijven de middelen van de kopie ongewijzigd staan en krijgt de kopie de markering `equipmentRefresh`.
- * Er wordt nooit samengevoegd. Opslaan doet nooit zelf een servervraag (G-163-B5 T01, T02); een scherm dat een antwoord
+ * nieuwer is: dan blijven de middelen van de kopie ongewijzigd staan en krijgt de kopie de markering `equipmentRefresh`,
+ * met ook dan een nieuwe `equipmentRevision`. Zo ziet een opvraag die al liep dat er intussen iets is veranderd en kan zij
+ * de markering niet wissen (G-163-B7 X01). Er wordt nooit samengevoegd. Opslaan doet nooit zelf een servervraag (G-163-B5 T01, T02); een scherm dat een antwoord
  * toont, haalt de middelen daarna buiten elk slot opnieuw op (`settleServerCopy`).
  */
 function mergeConfirmedEquipment(next: CachedCopy, current: CachedCopy | undefined, baseRevision: string | undefined): { copy: CachedCopy; conflict: boolean } {
   const known = current?.control_recipe, answered = next.control_recipe;
   if (!known?.middelkeuze || !answered?.middelkeuze || current?.equipmentRevision === baseRevision)
     return { copy: { ...next, equipmentRevision: newRevision(), equipmentRefresh: undefined }, conflict: false };
-  return { copy: { ...next, control_recipe: { ...answered, middelkeuze: known.middelkeuze, middelen: known.middelen }, equipmentRevision: current!.equipmentRevision,
+  return { copy: { ...next, control_recipe: { ...answered, middelkeuze: known.middelkeuze, middelen: known.middelen }, equipmentRevision: newRevision(),
     equipmentRefresh: true }, conflict: true };
 }
 const REFRESH_ATTEMPTS = 3;
@@ -53,6 +54,31 @@ export async function applyFreshEquipment(id: string, identiteit: string, fresh:
       equipmentRevision: newRevision(), cacheRevision: newRevision() };
   });
   return applied;
+}
+/**
+ * G-163-B7 W01 (na X01): een geldig GET-antwoord bij het openen terwijl er eigen gewone invoer open staat of geweigerd is.
+ * In één opslagtransactie, met sessie, persoon en revisie in de schrijfbeslissing zelf. Geldt de revisie van vóór de
+ * opvraag nog, dan worden de middelen overgenomen, met of zonder markering. Is de revisie intussen veranderd, dan blijven
+ * de middelen staan en krijgt de kopie de markering en een nieuwe revisie, zoals bij elk ander conflict (X01). In beide
+ * gevallen veranderen alleen middelen, revisie en markering; andere velden, de ongeldig-markering en de wachtrij niet.
+ */
+export async function applyServerEquipment(id: string, identiteit: string, fresh: Registratie, baseRevision: string | undefined,
+    token: string | null | undefined): Promise<"applied" | "conflict" | "unchanged"> {
+  if (fresh?.id?.toLowerCase() !== id.toLowerCase() || !fresh.control_recipe) return "unchanged";
+  let outcome: "applied" | "conflict" | "unchanged" = "unchanged";
+  await opslag.putRegistrationCopy(registrationCachePrefix(identiteit), id.toLowerCase(), (value) => {
+    const current = value as CachedCopy | undefined;
+    if (!token || token !== sessie.token || currentIdentity() !== identiteit || !current?.control_recipe) return current;
+    if (current.equipmentRevision !== baseRevision) {
+      outcome = "conflict";
+      return { ...current, equipmentRefresh: true, equipmentRevision: newRevision(), cacheRevision: newRevision() };
+    }
+    outcome = "applied";
+    const { equipmentRefresh: _done, ...rest } = current;
+    return { ...rest, control_recipe: { ...current.control_recipe, middelkeuze: fresh.control_recipe!.middelkeuze, middelen: fresh.control_recipe!.middelen },
+      equipmentRevision: newRevision(), cacheRevision: newRevision() };
+  });
+  return outcome;
 }
 /**
  * Na een conflict de middelen opnieuw bij de server ophalen. Een opvraag die pas begint nadat de kopie is bewaard, is

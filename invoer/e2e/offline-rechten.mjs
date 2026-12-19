@@ -1306,6 +1306,88 @@ try {
               await reset();
             }
 
+            // G-163-B7 X01: een conflict tijdens een lopende opvraag. Tab 2 las revisie R1 en kiest M2; tab 1 opent (R2) en opent
+            // opnieuw; de server beantwoordt die opvraag vóór hij M2 verwerkt, daarna komt het conflict van tab 2 binnen.
+            const ownRows = async () => JSON.stringify((await opslag.alle("wachtrij")).filter(r => r.registratieId === regId));
+            const rejectedRow = () => ({ pad: `/registraties/${regId}/waarden`, body: { waarden: [] }, registratieId: regId, status: "fout", serverRejected: true, fout: "Fictief geweigerd" });
+            for (const [label, withRejected] of [["X01 zonder open invoer", false], ["X01 met een eigen geweigerde meting", true]]) {
+              await reset(); let calls = 0;
+              const r1 = await keyRevision();
+              getResponder = url => {
+                if (url !== `/registraties/${regId}`) return undefined;
+                calls++;
+                if (calls === 1) return json(build([]));
+                if (calls === 2) return (async () => { await storeEquipmentChoice(build(["M2"]), "a:persoon-a", r1); serverChosen = ["M2"]; return json(build([])); })();
+                return serverGet(url);
+              };
+              await openRegistration(regId);
+              if (withRejected) await addRow(rejectedRow());
+              const rowsBefore = await ownRows();
+              const shown = chosenIn(await openRegistration(regId));
+              const after = await copy();
+              check(`${label}: het oudere antwoord wist de markering niet`, shown === "M2" || (after.equipmentRefresh === true && chosenIn(after) === ""), `${shown}/${chosenIn(after)}/${after.equipmentRefresh}`);
+              const opened = [chosenIn(await openRegistration(regId)), chosenIn(await openRegistration(regId))];
+              check(`${label}: opnieuw openen met verbinding toont M2`, opened.every(v => v === "M2") && chosenIn(await copy()) === "M2" && !(await copy()).equipmentRefresh, opened.join("|"));
+              if (withRejected) check(`${label}: de geweigerde regel blijft precies gelijk`, await ownRows() === rowsBefore);
+              getResponder = serverGet;
+            }
+
+            // G-163-B7 W01: eigen gewone invoer staat open en de kopie is niet gemarkeerd; de middelen volgen toch de server.
+            const setLocalP = (value) => opslag.updateCacheEntry(key, c => ({ ...c, lokaal: true, velden: [{ ...c.velden[0], waarde: { gemeten: value, setting: null } }] }));
+            for (const [label, start, server, row, expected] of [
+              ["W01 kopie M1, server leeg, eigen foutregel", ["M1"], [], rejectedRow(), ""],
+              ["W01 kopie leeg, server M2, eigen wachtende meetregel", [], ["M2"], { pad: `/registraties/${regId}/waarden`, body: { waarden: [{ veldcode: "P" }] }, registratieId: regId, status: "wacht" }, "M2"]]) {
+              form = await reset(start); serverChosen = server; getResponder = serverGet;
+              onPost = async () => { throw new TypeError("Fictief offline"); };
+              await setLocalP(9); await addRow(row);
+              const rowsBefore = await ownRows();
+              const opened = [];
+              for (let i = 0; i < 3; i++) opened.push(chosenIn(await openRegistration(regId)));
+              const after = await copy();
+              check(`${label}: drie keer openen toont en bewaart de serverstand`, opened.every(v => v === expected) && chosenIn(after) === expected && !after.equipmentRefresh, opened.join("|"));
+              check(`${label}: lokale waarde en wachtrij ongemoeid`, after.velden[0].waarde?.gemeten === 9 && after.lokaal === true && await ownRows() === rowsBefore);
+              if (expected === "M2") {
+                await slaWaardenOp(await openRegistration(regId), [{ code: "P", setting: null, gemeten: 7 }]);
+                await wq.queueIdle();
+                const saved = await copy(), rows = (await opslag.alle("wachtrij")).filter(r => r.registratieId === regId);
+                check(`${label}: een echte nieuwe meetwaarde daarna houdt M2 en de eerste regel`, saved.velden[0].waarde?.gemeten === 7 && chosenIn(saved) === "M2" &&
+                  rows.length === 2 && JSON.stringify([rows[0]]) === rowsBefore, `${saved.velden[0].waarde?.gemeten}/${chosenIn(saved)}/${rows.length}`);
+              }
+            }
+            // W01: een sessiewissel vlak vóór het overnemen bij open invoer laat de kopie van A ongemoeid.
+            {
+              await reset(["M1"]); serverChosen = []; await addRow(rejectedRow());
+              const original = opslag.putRegistrationCopy;
+              getResponder = url => {
+                if (url !== `/registraties/${regId}`) return undefined;
+                opslag.putRegistrationCopy = async (...args) => { opslag.putRegistrationCopy = original; sessie.token = bToken; return original.apply(opslag, args); };
+                return json(build([]));
+              };
+              let failure = ""; await openRegistration(regId).catch(e => { failure = String(e); });
+              opslag.putRegistrationCopy = original; sessie.token = aToken; getResponder = serverGet;
+              check("W01 sessiewissel vlak voor het overnemen bij open invoer: melding en middelen van A ongewijzigd", /Sessie gewijzigd/.test(failure) && chosenIn(await copy()) === "M1", failure);
+            }
+            await vernieuwRechten(); onPost = null; await reset();
+
+            // G-163-B7 W02: na de nieuwe opvraag ontstaat precies op de eindlezing een lokale stand die ook offline niet getoond wordt.
+            for (const [label, mutate] of [
+              ["W02 keuring wacht nog op de pc op de eindlezing: melding", () => opslag.updateCacheEntry(key, c => ({ ...c, lokaal: true, keuring: { id: "k1", status: "open", wacht: true } }))],
+              ["W02 eigen regel ter beoordeling op de eindlezing: melding", () => addRow({ pad: `/registraties/${regId}/waarden`, body: { waarden: [] }, registratieId: regId, status: "beoordeling" })]]) {
+              await reset(); let calls = 0; const arm = onFinalRead(mutate);
+              getResponder = url => {
+                if (url !== `/registraties/${regId}`) return undefined;
+                calls++;
+                if (calls === 1) return (async () => { await otherTabChoice(["M2"]); return json(build(["M1"])); })();
+                if (calls === 2) { arm(); return json(build(["M2"])); }
+                return serverGet(url);
+              };
+              let shown = "", failure = "";
+              try { shown = chosenIn(await openRegistration(regId)); } catch (e) { failure = String(e); }
+              check(label, !shown && /ter beoordeling/.test(failure), `${shown}/${failure}`);
+              getResponder = serverGet;
+            }
+            await reset();
+
             // G-163-B2 N03: elk direct antwoordpad volgt de server als M1 daar niet (meer) bestaat, ook als er tijdens het
             // wachten gewoon iets is ingevuld; een keuze die tijdens het wachten is bevestigd, blijft staan.
             {
@@ -1665,7 +1747,7 @@ try {
   }
   for (const naam of results) console.log("OK " + naam);
   // Exacte telling: een stil overgeslagen controle valt zo op (G-161-B4).
-  assert.equal(results.length, 284, `aantal controles ${results.length}`);
+  assert.equal(results.length, 297, `aantal controles ${results.length}`);
   console.log(results.length + " D101-controles geslaagd");
 } finally {
   await browser?.close();

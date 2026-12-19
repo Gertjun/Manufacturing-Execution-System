@@ -7,7 +7,7 @@ import type { Registratie, Stap, VeldMetWaarde } from "./types";
 import { acties, blockedRegistration, eigenActie, dropEquipmentExceptions, heeftWachtende, heldInput, isArchived, markEquipmentException, refusedStart, registrationOf, queuedActions, startRefusalMessage, unsentInput, verwerk, voegToe, voegActiesToe, withQueueLock, type Actie } from "./wachtrij";
 
 import { heeftProductRecht } from "./rechten";
-import { assertLocalCopyUsable, bewaarEigenRegistratie, claimEquipmentRequest, clearEquipmentRequest, copyRevision, isLocalCopyStale, leesEigenRegistratie, readEquipmentRequest, registratieIdentiteit, applyFreshEquipment, needsEquipmentRefresh, refreshEquipment, registrationSnapshot, STALE_COPY_MESSAGE, storeEquipmentChoice, type EquipmentRequest } from "./registratieopslag";
+import { assertLocalCopyUsable, bewaarEigenRegistratie, claimEquipmentRequest, clearEquipmentRequest, copyRevision, isLocalCopyStale, leesEigenRegistratie, readEquipmentRequest, registratieIdentiteit, applyServerEquipment, needsEquipmentRefresh, refreshEquipment, registrationSnapshot, STALE_COPY_MESSAGE, storeEquipmentChoice, type EquipmentRequest } from "./registratieopslag";
 import { bewaardeStappen, geldig, metWerkpakket, leesWerkpakket, toepassingsStart, type ApplicationSelection } from "./werkpakket";
 let stappenCache: Stap[] | null = null;
 let stappenToken: string | null = null;
@@ -417,13 +417,29 @@ export async function chooseEquipment(reg: Registratie, eis: string, middel: str
 }
 
 const readable = (reg: Registratie) => heeftProductRecht(reg.product, "execution.read", "inspection.read", "engineering.execution.read", "analysis.execution.read");
+type Snapshot = Awaited<ReturnType<typeof registrationSnapshot>>;
+/**
+ * De toets voor een kopie op deze pc (D164), voor elke leesroute dezelfde (G-163-B7 W02): bestaat, leesbaar, geen keuring
+ * die op de pc nog wacht, niet ongeldig, geen geweigerde start, en geen eigen regel ter beoordeling of voor een keuring.
+ */
+function safeLocalCopy(snap: Snapshot, id: string): { copy: Registratie; own: Actie[] } | undefined {
+  const copy = snap.copy as (Registratie & { staleAfterRejection?: boolean }) | undefined;
+  const queue = snap.queue as Actie[];
+  // Gearchiveerde regels zijn geen lopende wijziging (G-161-B3 P04).
+  const own = queue.filter(a => eigenActie(a) && !isArchived(a) && registrationOf(a) === id.toLowerCase());
+  if (!copy || !readable(copy) || copy.keuring?.wacht || copy.staleAfterRejection || refusedStart(queue, id) ||
+      own.some(a => a.status === "beoordeling" || /\/keuringen\//.test(a.pad))) return undefined;
+  return { copy: copy as Registratie, own };
+}
+const PENDING_LOCAL_MESSAGE = "Op deze pc wacht nog een keuring of eigen invoer ter beoordeling voor deze registratie. Open haar opnieuw met verbinding.";
 const sameSession = (token: string | null | undefined, identiteit: string) => {
   try { return !!token && token === sessie.token && registratieIdentiteit() === identiteit; } catch { return false; }
 };
 /**
  * G-163-B6 U01: de eindlezing na een nieuwe opvraag van de middelen. Kopie en wachtrij als één momentopname, twee keer;
  * alleen als beide hetzelfde exemplaar tonen, wordt dát exemplaar getoetst en teruggegeven (zoals D164). Na de laatste
- * lezing volgt geen await meer. `saved`: de server heeft het verzoek zelf al vastgelegd.
+ * lezing volgt geen await meer. `saved`: de server heeft het verzoek zelf al vastgelegd. Na de specifieke meldingen geldt
+ * precies dezelfde toets als voor elke andere lokale kopie (`safeLocalCopy`, G-163-B7 W02).
  */
 async function confirmedCopy(id: string, identiteit: string, token: string | null | undefined, saved: boolean): Promise<Registratie> {
   const savedPrefix = saved ? "Je invoer is door de server vastgelegd. " : "";
@@ -438,7 +454,9 @@ async function confirmedCopy(id: string, identiteit: string, token: string | nul
     if (refused) throw new Error(startRefusalMessage(refused));
     if (!copy || copy.staleAfterRejection) throw new Error(savedPrefix + STALE_COPY_MESSAGE);
     if (!readable(copy)) throw new Error("Geen MES-bevoegdheid voor deze handeling");
-    return copy;
+    const safe = safeLocalCopy(again, id);
+    if (!safe) throw new Error(savedPrefix + PENDING_LOCAL_MESSAGE);
+    return safe.copy;
   }
   throw new Error(savedPrefix + "De registratie verandert steeds op deze pc. Open haar opnieuw.");
 }
@@ -541,22 +559,13 @@ export async function losConflictOp(reg: Registratie, id: string, keuze: "bestaa
 export async function registratie(id: string): Promise<Registratie | undefined> {
   const identiteit = registratieIdentiteit();
   const token = sessie.token;
-  const leesbaar = readable;
   if (token !== sessie.token) throw new Error("Sessie gewijzigd");
   const refusal = await blockedRegistration(id);
   if (refusal) throw new Error(startRefusalMessage(refusal));
   // G-161-B7 T01 / B8 U01: kopie en wachtrij als één momentopname lezen en daarop toetsen. Daarna nogmaals een
   // momentopname: alleen als die precies hetzelfde exemplaar toont, wordt dát exemplaar teruggegeven; anders wordt de
   // nieuwe stand opnieuw beoordeeld. De laatste toets geldt dus altijd de kopie die wordt teruggegeven.
-  const evaluate = (snap: Awaited<ReturnType<typeof registrationSnapshot>>) => {
-    const copy = snap.copy as (Registratie & { staleAfterRejection?: boolean }) | undefined;
-    const queue = snap.queue as Actie[];
-    // Gearchiveerde regels zijn geen lopende wijziging (G-161-B3 P04).
-    const own = queue.filter(a => eigenActie(a) && !isArchived(a) && registrationOf(a) === id.toLowerCase());
-    if (!copy || !leesbaar(copy) || copy.keuring?.wacht || copy.staleAfterRejection || refusedStart(queue, id) ||
-        own.some(a => a.status === "beoordeling" || /\/keuringen\//.test(a.pad))) return undefined;
-    return { copy: copy as Registratie, own };
-  };
+  const evaluate = (snap: Snapshot) => safeLocalCopy(snap, id);
   const currentSafeCopy = async () => {
     let snap = await registrationSnapshot(id, identiteit);
     for (let attempt = 0; attempt < 5; attempt++) {
@@ -575,10 +584,10 @@ export async function registratie(id: string): Promise<Registratie | undefined> 
     // G-161-B6 S01: nooit het vooraf gelezen exemplaar teruggeven; altijd de actuele kopie opnieuw lezen en toetsen.
     const current = await currentSafeCopy();
     if (current && current.own.some(a => a.status === "wacht" || a.status === "fout")) {
-      if (!needsEquipmentRefresh(current.copy)) return current.copy;
-      // G-163-B6 U02: eigen invoer staat nog open, maar de middelen moeten nog bijgewerkt worden. Alleen de middelen
-      // overnemen; andere velden en de wachtrij blijven ongemoeid. Daarna dezelfde toets op de actuele kopie.
-      await applyFreshEquipment(id, identiteit, vers, baseRevision, token);
+      // G-163-B6 U02, G-163-B7 W01: eigen invoer staat nog open of is geweigerd. Alleen de middelen volgen dit antwoord,
+      // met of zonder markering, en alleen als de revisie van vóór de opvraag nog geldt (X01); anders markering en een
+      // nieuwe opvraag. Andere velden en de wachtrij blijven ongemoeid. Daarna dezelfde toets op de actuele kopie.
+      if (await applyServerEquipment(id, identiteit, vers, baseRevision, token) === "conflict") await refreshEquipment(id, identiteit, token);
       const after = await currentSafeCopy();
       if (after) return after.copy;
       if (await isLocalCopyStale(id, identiteit)) throw new Error(STALE_COPY_MESSAGE);
