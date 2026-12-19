@@ -1157,3 +1157,13 @@ Besluit Geert, als uitwerking van de bredere regel in D166. Drie pakketten, in d
 3. **Lotstap zonder verbinding.** De operator meldt "Werk klaar" met het gebruikte middel; de pc bewaart dat met de echte tijd. Met verbinding toetst de server het middel en rondt de operator de stap af. Klopt het middel niet, dan beoordeelt de ploegleider het. **Aanvulling op D165:** dit is een melding van wat is gebruikt, geen offline middelkeuze. Of de volgende stap offline mag starten, volgt uit het ontwerp.
 
 Geblokkeerde middelen, ontbrekende bevoegdheden en vastgehouden batches blijven blokkeren. De bouw start na een GO op #163/#164 en de acceptatie daarvan door Geert.
+
+## D168 – Volgorde na G-163-B8: Z01, acceptatie, #171, #169, #170 (19 december 2026)
+
+Besluit Geert, na de GO in G-163-B8:
+
+1. **Eerst Z01.** Een strenge test legt vast wat D165 belooft: na een conflict haalt de pc met verbinding zelf de actuele middelen op. Alleen testcode; een gerichte controle beoordeelt alleen dat verschil, geen volledige herbeoordeling.
+2. **Daarna technische acceptatie van #163 en #164** op de head met Z01, als die controle GO geeft. Geen merge of release.
+3. **#171 bouwen, vóór #169.** Een regel die de server heeft aangenomen, mag op de pc nooit als geweigerd verschijnen: anders kan een meting dubbel of tegenstrijdig in het dossier komen (juiste vastlegging van productiegegevens, ISA-95; integriteit, D110). #169 pakket 1 bouwt op deze statussen.
+4. **Dan #169** volgens D167.
+5. **#170 vóór de pilot met echte gegevens**, na #169. Het is een beveiligingspunt (alleen bekende velden bewaren); wachtwoorden en tokens worden al geweerd (D166) en er zijn nog geen echte gegevens (D97). Geldige oude wachtrijinvoer mag niet verloren gaan (D18).

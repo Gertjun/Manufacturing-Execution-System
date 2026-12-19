@@ -1326,6 +1326,8 @@ try {
               const shown = chosenIn(await openRegistration(regId));
               const after = await copy();
               check(`${label}: het oudere antwoord wist de markering niet`, shown === "M2" || (after.equipmentRefresh === true && chosenIn(after) === ""), `${shown}/${chosenIn(after)}/${after.equipmentRefresh}`);
+              // G-163-B8 Z01: met een bereikbare server haalt de pc na het conflict zelf M2 op (D165), in precies één extra opvraag.
+              check(`${label}: na het conflict haalt de pc zelf M2 op`, shown === "M2" && chosenIn(after) === "M2" && !after.equipmentRefresh && calls === 3, `${shown}/${chosenIn(after)}/${after.equipmentRefresh}/${calls}`);
               const opened = [chosenIn(await openRegistration(regId)), chosenIn(await openRegistration(regId))];
               check(`${label}: opnieuw openen met verbinding toont M2`, opened.every(v => v === "M2") && chosenIn(await copy()) === "M2" && !(await copy()).equipmentRefresh, opened.join("|"));
               if (withRejected) check(`${label}: de geweigerde regel blijft precies gelijk`, await ownRows() === rowsBefore);
@@ -1747,7 +1749,7 @@ try {
   }
   for (const naam of results) console.log("OK " + naam);
   // Exacte telling: een stil overgeslagen controle valt zo op (G-161-B4).
-  assert.equal(results.length, 297, `aantal controles ${results.length}`);
+  assert.equal(results.length, 299, `aantal controles ${results.length}`);
   console.log(results.length + " D101-controles geslaagd");
 } finally {
   await browser?.close();
