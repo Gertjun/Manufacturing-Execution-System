@@ -1167,3 +1167,12 @@ Besluit Geert, na de GO in G-163-B8:
 3. **#171 bouwen, vóór #169.** Een regel die de server heeft aangenomen, mag op de pc nooit als geweigerd verschijnen: anders kan een meting dubbel of tegenstrijdig in het dossier komen (juiste vastlegging van productiegegevens, ISA-95; integriteit, D110). #169 pakket 1 bouwt op deze statussen. Uitwerking: zodra de server de regel heeft aangenomen, maakt een fout bij het bewaren of weghalen op de pc er nooit een weigering van; lukt het weghalen niet, dan gaat de regel niet nog eens naar de server (geen blinde herhaling) en stopt de ronde. Die markering staat in het tabblad, in de browseropslag die alle tabbladen van de pc delen en die herladen overleeft (`localStorage`, los van de wachtrij), en in een bericht aan de andere tabbladen (G-171-B1 V01). Werkt de opslag weer, dan haalt de volgende ronde zo'n regel alsnog weg, zonder te versturen; tot dan houdt hij als niet-verzonden invoer de middelkeuze voor die stap tegen (veilige kant, D165). Een lokale fout vóór het versturen is ook geen weigering: niets verstuurd, de regel blijft wachten. De balk meldt "Opslaan op deze pc mislukt", met het aantal geweigerde regels erbij. Grens: werken zowel de wachtrijopslag als `localStorage` niet, en wordt het tabblad daarna herladen of werkt een ander tabblad zonder het bericht, dan kan de regel nog één keer gaan; dat is zonder enige werkende opslag op de pc niet uit te sluiten.
 4. **Dan #169** volgens D167.
 5. **#170 vóór de pilot met echte gegevens**, na #169. Het is een beveiligingspunt (alleen bekende velden bewaren); wachtwoorden en tokens worden al geweerd (D166) en er zijn nog geen echte gegevens (D97). Geldige oude wachtrijinvoer mag niet verloren gaan (D18).
+
+## D169 – Acceptatie #171 en volgorde #172–#175 (19 december 2026)
+
+Besluit Geert, na de GO in G-171-B3:
+
+1. **#171 is technisch geaccepteerd op `e5c6fea`** (G-171-B1 NO-GO, B2 en B3 GO). De grens uit D168 blijft: zonder enige werkende opslag op de pc kan een aangenomen regel na herladen nog één keer gaan. Geen merge of release.
+2. **#172 en #175 samen bouwen, vóór #169.** Een weigering die de pc niet kan wegschrijven, mag niet ongemerkt steeds opnieuw naar de server gaan: de server zou haar later alsnog kunnen aannemen, op een onverwacht moment (juiste vastlegging van productiegegevens, ISA-95; integriteit, D110). Zelfde aanpak als #171. #175 hoort bij dezelfde melding.
+3. **Dan #169** volgens D167.
+4. **#170, #173 en #174 vóór de pilot met echte gegevens**, als bundel "veilig bijwerken en bewaren", na #169.
