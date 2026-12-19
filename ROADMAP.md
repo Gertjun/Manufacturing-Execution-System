@@ -195,7 +195,8 @@ Schema 0226 vergelijkt de bevroren Control Recipes voor een expliciete D141-kand
 - #170 **Bewaarde inhoud van geweigerde wachtrijinvoer begrenzen (B uit G-163-B4, besloten in D168: bouwen na #169, vóór de pilot met echte gegevens)** — Bestaand gedrag: bij een verzoek dat het schema afkeurt (400), bewaart de offline zaak de volledige inhoud, ook onbekende velden. Bekende wachtwoord- en tokenvelden worden al geweerd (D166). Voorstel: alleen toegestane velden bewaren, zonder geldige oude wachtrijinvoer te verliezen.
 - #172 **Een serverweigering die de pc niet kan wegschrijven, gaat elke 10 seconden opnieuw (B01 uit G-171-B1, te beoordelen)** — Bestaand gedrag: weigert de server een regel en mislukt daarna het bewaren van de status geweigerd, dan blijft de regel wachten en gaat hij bij elke ronde opnieuw, zonder melding. Voorstel: dezelfde aanpak als #171 (markering buiten de wachtrijopslag, melding in de balk). Niet bouwen zonder besluit van Geert.
 - #173 **Een geslaagd antwoord dat niet te lezen is, telt als weigering (B02 uit G-171-B1, te beoordelen)** — Bestaand gedrag (`invoer/src/api.ts`): geeft de server een geslaagd antwoord met onleesbare inhoud, dan ziet de pc dat als fout en toont de regel als geweigerd, terwijl de server hem misschien heeft aangenomen. Voorstel: zo'n antwoord als onzekere uitkomst behandelen, zonder blinde herhaling. Niet bouwen zonder besluit van Geert.
-- #174 **Een tabblad met de oude code kent de markering van #171 niet (B01 uit G-171-B2, te beoordelen)** — Bestaand gedrag na een update: staat er nog een tabblad open met de vorige versie van het invoerscherm, dan kent dat tabblad de markering "door de server aangenomen" niet en kan het zo'n regel nog versturen. Voorstel: na een update oude tabbladen laten herladen voordat zij de wachtrij verwerken, of het slot per versie scheiden. Niet bouwen zonder besluit van Geert.
+- #174 **Een tabblad met de oude code kent de markering van #171 niet (B01 uit G-171-B2, te beoordelen)** — Na een update (de markering bestaat sinds #171): staat er nog een tabblad open met de vorige versie van het invoerscherm, dan kent dat tabblad de markering "door de server aangenomen" niet en kan het zo'n regel nog versturen. Voorstel: na een update oude tabbladen laten herladen voordat zij de wachtrij verwerken, of het slot per versie scheiden. Niet bouwen zonder besluit van Geert.
+- #175 **De opslagmelding kan binnen een ronde te vroeg uitgaan (B01 uit G-171-B3, te beoordelen)** — Mislukt aan het begin van een ronde het opruimen van een aangenomen regel en wordt daarna in dezelfde ronde een andere regel wel verstuurd en bewaard, dan gaat "Opslaan op deze pc mislukt" uit tot de volgende ronde. De aangenomen regel blijft veilig: niet verstuurd en niet geweigerd. Voorstel: de melding pas uitzetten als er geen markering meer openstaat. Niet bouwen zonder besluit van Geert.
 
 ### Aanvullend herstelprogramma H1–H6 onder #160 (11 december 2026)
 
@@ -317,7 +318,7 @@ Schema 0207 bevat de intern gevalideerde voltooiings- en herwerkcorrectie van [i
 
 ## Werkafspraken
 
-- Nieuwe taken met het volgende vrije nummer (nu #175); gebouwde nummers in CHANGELOG onder Unreleased, geen nieuwe versie zonder releaseverzoek.
+- Nieuwe taken met het volgende vrije nummer (nu #176); gebouwde nummers in CHANGELOG onder Unreleased, geen nieuwe versie zonder releaseverzoek.
 - Faseacceptatie volgens docs/mes/ACCEPTANCE-CRITERIA.md en D88; eigenaar merget. Geen automatische release.
 
 Fase 1 (0058): personeelsrechten en koppeling afgeschermd; gecontroleerde identiteitsoverdracht, kwalificaties, UI en testbewijs nog open.
