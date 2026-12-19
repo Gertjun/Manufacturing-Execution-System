@@ -1409,10 +1409,11 @@ try {
               await addRow(measurement());
               restore = failOnce("updateQueueEntry");
               await verwerk(); await wq.queueIdle(); restore();
+              const problemAfterFirst = statusNow.opslagProbleem === true && statusNow.fout === 0;
               await verwerk(); await wq.queueIdle();
               rows = (await opslag.alle("wachtrij")).filter(r => r.registratieId === regId);
-              check("#171 regel niet weg te halen: nooit nog eens verstuurd en nooit geweigerd", posts === 1 && rows.every(r => r.status !== "fout" && !r.serverRejected), `${posts}/${JSON.stringify(rows.map(r => [r.status, r.serverRejected]))}`);
-              check("#171 regel niet weg te halen: de balk meldt het opslagprobleem", statusNow.opslagProbleem === true && statusNow.fout === 0);
+              check("#171 regel niet weg te halen: nooit nog eens verstuurd en nooit geweigerd; werkt de opslag weer, dan opgeruimd", posts === 1 && rows.length === 0, `${posts}/${JSON.stringify(rows.map(r => [r.status, r.serverRejected]))}`);
+              check("#171 regel niet weg te halen: de balk meldt het opslagprobleem, tot de opruiming lukt", problemAfterFirst && statusNow.opslagProbleem === false);
               // c) een volgende geslaagde verzending wist de melding; een echte weigering blijft een weigering.
               await reset(); posts = 0; onPost = async () => { posts++; return json(build([])); };
               await addRow(measurement());
@@ -1741,6 +1742,61 @@ try {
     results.push("V02 na herladen: onzekere keuze bekend, alleen dezelfde poging met hetzelfde verzoek-id");
     await tabB.close();
   }
+  // G-171-B1 V01 (#171, D168): twee echte tabbladen. De server nam de regel aan in tab A, maar A kon hem niet weghalen.
+  {
+    const tabC = await page.context().newPage();
+    await tabC.route(origin + "/invoer/test-offline.html", route => route.fulfill({ contentType: "text/html", body: "<!doctype html><title>#171 tab 2</title><main id=scherm tabindex=-1></main>" }));
+    await tabC.goto(origin + "/invoer/test-offline.html");
+    const token171 = "test." + Buffer.from(JSON.stringify({ sub: "a", operatorId: "persoon-a", rol: "operator", exp: Math.floor(Date.now() / 1000) + 3600 })).toString("base64") + ".test";
+    const prep171 = async (token) => {
+      const { sessie } = await import("/invoer/src/sessie.ts");
+      sessie.token = token;
+      window.__posts = 0; window.__answerStatus = 200;
+      window.fetch = async (url, options) => {
+        if (url === "/auth/permissions") return new Response(JSON.stringify({ personal: true, linkedPerson: true, global: [], products: [{ product: "P1", permission: "execution.record" }, { product: "P1", permission: "execution.read" }] }), { status: 200 });
+        if (options?.method === "POST" && url.endsWith("/waarden")) { window.__posts++; return new Response(JSON.stringify(window.__answerStatus === 200 ? {} : { fout: "Fictief: al vastgelegd" }), { status: window.__answerStatus }); }
+        throw new TypeError("Fictief offline");
+      };
+      await (await import("/invoer/src/rechten.ts")).vernieuwRechten();
+      const wq = await import("/invoer/src/wachtrij.ts");
+      wq.opStatus(s => { window.__statusNow = s; });
+      const { opslag } = await import("/invoer/src/opslag.ts");
+      window.__realUpdate = opslag.updateQueueEntry;
+      window.__storage = (works) => { opslag.updateQueueEntry = works ? window.__realUpdate : async () => { throw new DOMException("Fictieve opslagfout", "UnknownError"); }; };
+      window.__round = async () => { await wq.verwerk(); await wq.queueIdle(); };
+      window.__rows = async () => (await opslag.alle("wachtrij")).filter(r => r.registratieId === "a1710000-0000-4000-8000-000000000001");
+    };
+    await page.evaluate(prep171, token171); await tabC.evaluate(prep171, token171);
+    await page.evaluate(async () => {
+      const { opslag } = await import("/invoer/src/opslag.ts");
+      for (const a of await opslag.alle("wachtrij")) await opslag.weg("wachtrij", a.volgnr);
+      await opslag.zet("wachtrij", { omschrijving: "Fictieve meting", methode: "POST", pad: "/registraties/a1710000-0000-4000-8000-000000000001/waarden", body: { waarden: [] },
+        registratieId: "a1710000-0000-4000-8000-000000000001", status: "wacht", aangemaakt: "2026-12-19T09:00:00.000Z", userId: "a", operatorId: "persoon-a" });
+      window.__storage(false); await window.__round(); window.__storage(true);
+    });
+    const afterA = await page.evaluate(async () => ({ posts: window.__posts, rows: (await window.__rows()).map(r => r.status), problem: window.__statusNow.opslagProbleem }));
+    assert.deepEqual(afterA, { posts: 1, rows: ["wacht"], problem: true }, "tab A: één keer aangenomen, regel niet weg te halen");
+    results.push("#171 twee tabbladen: tab A verstuurt één keer en meldt het opslagprobleem");
+    // Tab B: ook zijn opslag werkt nu niet; hij mag de regel niet versturen en niet als geweigerd tonen (zou 409 krijgen).
+    await tabC.evaluate(async () => { window.__answerStatus = 409; window.__storage(false); await window.__round(); window.__storage(true); });
+    const afterB = await tabC.evaluate(async () => ({ posts: window.__posts, rows: (await window.__rows()).map(r => [r.status, !!r.serverRejected]) }));
+    assert.deepEqual(afterB, { posts: 0, rows: [["wacht", false]] }, "tab B: niet nog eens verstuurd, niet geweigerd");
+    results.push("#171 twee tabbladen: tab B verstuurt een al aangenomen regel niet en toont hem niet als geweigerd");
+    // Na herladen van tab B (geen geheugen meer, alleen de markering op deze pc): nog steeds niet versturen.
+    await tabC.reload(); await tabC.evaluate(prep171, token171);
+    await tabC.evaluate(async () => { window.__answerStatus = 409; window.__storage(false); await window.__round(); window.__storage(true); });
+    const afterReload = await tabC.evaluate(async () => ({ posts: window.__posts, rows: (await window.__rows()).map(r => [r.status, !!r.serverRejected]) }));
+    assert.deepEqual(afterReload, { posts: 0, rows: [["wacht", false]] }, "na herladen: niet nog eens verstuurd");
+    results.push("#171 na herladen van een tabblad: een al aangenomen regel gaat niet nog eens naar de server");
+    // Werkt de opslag weer, dan ruimt de volgende ronde de regel op zonder te versturen; de melding verdwijnt.
+    await tabC.evaluate(() => window.__round());
+    await page.evaluate(() => window.__round());
+    const cleaned = await page.evaluate(async () => ({ rows: (await window.__rows()).length, problem: window.__statusNow.opslagProbleem, posts: window.__posts,
+      marks: JSON.parse(localStorage.getItem("batchgui:wachtrij:aangenomen:v1") ?? "[]").length }));
+    assert.deepEqual({ ...cleaned, postsB: await tabC.evaluate(() => window.__posts) }, { rows: 0, problem: false, posts: 1, marks: 0, postsB: 0 }, "opgeruimd zonder te versturen");
+    results.push("#171 werkt de opslag weer: regel weggehaald zonder te versturen, markering en melding weg");
+    await tabC.close();
+  }
   // G-161-B2 N08: twee echte tabbladen (zelfde opslag, Web Locks en BroadcastChannel).
   {
     const second = await page.context().newPage();
@@ -1794,7 +1850,7 @@ try {
   }
   for (const naam of results) console.log("OK " + naam);
   // Exacte telling: een stil overgeslagen controle valt zo op (G-161-B4).
-  assert.equal(results.length, 307, `aantal controles ${results.length}`);
+  assert.equal(results.length, 311, `aantal controles ${results.length}`);
   console.log(results.length + " D101-controles geslaagd");
 } finally {
   await browser?.close();

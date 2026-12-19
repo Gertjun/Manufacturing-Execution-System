@@ -37,7 +37,8 @@ function tekenBalk() {
       ? "Opnieuw inloggen nodig"
       // #171 (D168): de pc kon iets niet bewaren; wat de server al aannam, is niet geweigerd.
       : s.opslagProbleem
-      ? "Opslaan op deze pc mislukt"
+      // G-171-B1 V03: een weigering blijft zichtbaar naast het opslagprobleem.
+      ? s.fout > 0 ? `Opslaan op deze pc mislukt · ${s.fout} geweigerd` : "Opslaan op deze pc mislukt"
       : s.fout > 0
         ? `${s.fout} geweigerd`
         : !s.verbonden

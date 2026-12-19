@@ -193,6 +193,8 @@ Schema 0226 vergelijkt de bevroren Control Recipes voor een expliciete D141-kand
 - #168 **Leeg invoerscherm zolang de server hangt (bestaand gedrag, gevonden bij G-163-B1 V02, nog te beoordelen)** — Wie het invoerscherm herlaadt terwijl een eerder verzoek van dezelfde aanmelding op de server nog loopt, ziet alleen de bovenbalk tot dat verzoek klaar is: de server laat verzoeken van één aanmelding op elkaar wachten en het opvragen van de rechten heeft geen tijdslimiet of melding (al zo op `b1bc1c6`). Toon een melding en val na een tijdslimiet terug op de laatst bekende stand.
 - #169 **Uitweg bij blokkades op de werkvloer (D167, besloten; volgende bouwpunt: #163/#164 geaccepteerd en #171 gebouwd, D168)** — Drie pakketten in deze volgorde: (1) achtergebleven invoer van een collega bevestigen of laten beoordelen (ook #162 en matrix 65); (2) opnieuw starten na een geweigerde start; (3) "Werk klaar" melden in een lotstap zonder verbinding. Inhoud en voorwaarden staan in D167. Andere blokkades versoepelen alleen na een eigen besluit.
 - #170 **Bewaarde inhoud van geweigerde wachtrijinvoer begrenzen (B uit G-163-B4, besloten in D168: bouwen na #169, vóór de pilot met echte gegevens)** — Bestaand gedrag: bij een verzoek dat het schema afkeurt (400), bewaart de offline zaak de volledige inhoud, ook onbekende velden. Bekende wachtwoord- en tokenvelden worden al geweerd (D166). Voorstel: alleen toegestane velden bewaren, zonder geldige oude wachtrijinvoer te verliezen.
+- #172 **Een serverweigering die de pc niet kan wegschrijven, gaat elke 10 seconden opnieuw (B01 uit G-171-B1, te beoordelen)** — Bestaand gedrag: weigert de server een regel en mislukt daarna het bewaren van de status geweigerd, dan blijft de regel wachten en gaat hij bij elke ronde opnieuw, zonder melding. Voorstel: dezelfde aanpak als #171 (markering buiten de wachtrijopslag, melding in de balk). Niet bouwen zonder besluit van Geert.
+- #173 **Een geslaagd antwoord dat niet te lezen is, telt als weigering (B02 uit G-171-B1, te beoordelen)** — Bestaand gedrag (`invoer/src/api.ts`): geeft de server een geslaagd antwoord met onleesbare inhoud, dan ziet de pc dat als fout en toont de regel als geweigerd, terwijl de server hem misschien heeft aangenomen. Voorstel: zo'n antwoord als onzekere uitkomst behandelen, zonder blinde herhaling. Niet bouwen zonder besluit van Geert.
 
 ### Aanvullend herstelprogramma H1–H6 onder #160 (11 december 2026)
 
@@ -314,7 +316,7 @@ Schema 0207 bevat de intern gevalideerde voltooiings- en herwerkcorrectie van [i
 
 ## Werkafspraken
 
-- Nieuwe taken met het volgende vrije nummer (nu #172); gebouwde nummers in CHANGELOG onder Unreleased, geen nieuwe versie zonder releaseverzoek.
+- Nieuwe taken met het volgende vrije nummer (nu #174); gebouwde nummers in CHANGELOG onder Unreleased, geen nieuwe versie zonder releaseverzoek.
 - Faseacceptatie volgens docs/mes/ACCEPTANCE-CRITERIA.md en D88; eigenaar merget. Geen automatische release.
 
 Fase 1 (0058): personeelsrechten en koppeling afgeschermd; gecontroleerde identiteitsoverdracht, kwalificaties, UI en testbewijs nog open.

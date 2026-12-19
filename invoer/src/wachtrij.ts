@@ -148,7 +148,12 @@ const queueListeners = new Set<() => void>();
 let queueVersion = 0;
 /** Telt elke bekende wijziging; een scherm vergelijkt dit vóór en na het lezen. */
 export const currentQueueVersion = () => queueVersion;
-if (queueChannel) queueChannel.onmessage = () => { queueVersion++; void tel(); [...queueListeners].forEach((fn) => fn()); };
+if (queueChannel) queueChannel.onmessage = (event: MessageEvent) => {
+  // #171 (G-171-B1 V01): een ander tabblad meldt een regel die de server al aannam; ook hier nooit nog eens versturen.
+  const accepted = (event?.data as { accepted?: unknown } | null)?.accepted;
+  if (typeof accepted === "string") acceptedNotRemoved.add(accepted);
+  queueVersion++; void tel(); [...queueListeners].forEach((fn) => fn());
+};
 export function onQueueChanged(fn: () => void): () => void {
   queueListeners.add(fn);
   return () => { queueListeners.delete(fn); };
@@ -535,11 +540,52 @@ async function writeIfCurrent(snapshot: Actie, next: Actie | "delete"): Promise<
 }
 
 /**
- * #171 (D168): regels die de server al heeft aangenomen, maar die deze pc daarna niet kon weghalen. Ze worden vanuit dit
- * tabblad nooit nog eens verstuurd (geen blinde herhaling) en nooit als geweigerd getoond.
+ * #171 (D168, G-171-B1 V01): regels die de server al heeft aangenomen, maar die deze pc daarna niet kon weghalen. Ze gaan
+ * nooit nog eens naar de server (geen blinde herhaling) en worden nooit als geweigerd getoond, ook niet vanuit een ander
+ * tabblad of na herladen. Daarom staat de markering op drie plekken: in dit tabblad, in `localStorage` (gedeeld door
+ * alle tabbladen van deze pc en bewaard na herladen; los van de wachtrijopslag) en in een bericht aan de andere
+ * tabbladen. Werkt de opslag weer, dan haalt de volgende ronde zo'n regel alsnog weg, zonder te versturen.
  */
 const acceptedNotRemoved = new Set<string>();
+const ACCEPTED_STORAGE_KEY = "batchgui:wachtrij:aangenomen:v1";
 const acceptedKey = (a: Actie) => JSON.stringify([a.volgnr ?? null, a.userId ?? null, a.operatorId ?? null, a.pad, a.aangemaakt, a.requestKey ?? null]);
+function storedAccepted(): string[] {
+  try {
+    const value = JSON.parse(globalThis.localStorage?.getItem(ACCEPTED_STORAGE_KEY) ?? "[]");
+    return Array.isArray(value) ? value.filter((k): k is string => typeof k === "string") : [];
+  } catch { return []; }
+}
+function writeAccepted(keys: string[]) {
+  try { globalThis.localStorage?.setItem(ACCEPTED_STORAGE_KEY, JSON.stringify(keys)); } catch { /* het tabblad en het bericht blijven */ }
+}
+const isAcceptedNotRemoved = (a: Actie) => acceptedNotRemoved.has(acceptedKey(a)) || storedAccepted().includes(acceptedKey(a));
+function rememberAccepted(a: Actie) {
+  const key = acceptedKey(a);
+  acceptedNotRemoved.add(key);
+  const keys = storedAccepted();
+  if (!keys.includes(key)) writeAccepted([...keys, key]);
+  try { queueChannel?.postMessage({ accepted: key }); } catch { /* localStorage en dit tabblad blijven */ }
+}
+/**
+ * Aan het begin van een ronde, onder het slot: aangenomen regels die nog in de wachtrij staan alsnog weghalen; markeringen
+ * van regels die er niet meer zijn, vergeten. Geeft terug of de opslag daarbij werkte.
+ */
+async function removeAcceptedRows(queue: Actie[]): Promise<boolean> {
+  const present = new Set(queue.map(acceptedKey));
+  const keys = storedAccepted();
+  const kept = keys.filter((k) => present.has(k));
+  for (const k of [...acceptedNotRemoved]) if (!present.has(k)) acceptedNotRemoved.delete(k);
+  let ok = true;
+  for (const row of queue) {
+    const key = acceptedKey(row);
+    if (row.status !== "wacht" || !(acceptedNotRemoved.has(key) || kept.includes(key))) continue;
+    try {
+      if (await writeIfCurrent(row, "delete")) { acceptedNotRemoved.delete(key); kept.splice(kept.indexOf(key), 1); }
+    } catch { ok = false; break; }
+  }
+  if (kept.length !== keys.length) writeAccepted(kept);
+  return ok;
+}
 
 let processing: Promise<void> = Promise.resolve();
 /** Wacht tot een lopende verwerking (ook een eerder op de achtergrond gestarte) klaar is. */
@@ -572,6 +618,11 @@ async function runQueue(): Promise<void> {
   try {
     await withQueueLock(async () => {
     before = queueSignature(await opslag.alle<Actie>("wachtrij"));
+    const hadAccepted = acceptedNotRemoved.size > 0 || storedAccepted().length > 0;
+    if (hadAccepted) {
+      const ok = await removeAcceptedRows(await opslag.alle<Actie>("wachtrij"));
+      if (ok && acceptedNotRemoved.size === 0 && storedAccepted().length === 0) meld({ opslagProbleem: false });
+    }
     for (;;) {
       const alle = await opslag.alle<Actie>("wachtrij");
       // Ook oude acties zonder persoonlijke bevestiging nooit automatisch versturen.
@@ -583,7 +634,7 @@ async function runQueue(): Promise<void> {
       }
       const identiteit = sessie.inhoud();
       if (!sessie.geldig() || !identiteit || identiteit.gedeeld) { meld({ inloggenNodig: true }); break; }
-      const volgende = alle.find((a) => a.status === "wacht" && !acceptedNotRemoved.has(acceptedKey(a)));
+      const volgende = alle.find((a) => a.status === "wacht" && !isAcceptedNotRemoved(a));
       if (!volgende) break;
       // Onzekere herkomst of andere persoon: niets versturen of heretiketteren.
       if (!volgende.userId || volgende.userId !== identiteit.sub || volgende.operatorId !== identiteit.operatorId) {
@@ -631,11 +682,13 @@ async function runQueue(): Promise<void> {
         // Alleen de verzonden, nog wachtende versie verdwijnt.
         try { await writeIfCurrent(volgende, "delete"); } catch { removed = false; }
       } catch (e) {
-        if (e instanceof GeenVerbinding) {
+        // G-171-B1 V04: na een aangenomen verzending is er geen weigering meer mogelijk, wat er ook misging.
+        if (accepted) { stored = false; removed = false; }
+        else if (e instanceof GeenVerbinding) {
           meld({ verbonden: false });
           break; // later opnieuw, volgorde blijft bewaard
         }
-        if (e instanceof ApiFout && e.status === 401) {
+        else if (e instanceof ApiFout && e.status === 401) {
           if (token !== sessie.token) {
             // #164: deze 401 hoort bij een eerdere sessie. De regel blijft wachten, met zijn eigenaar; een nieuwe
             // ronde beoordeelt de wachtrij met de sessie van nu.
@@ -645,15 +698,16 @@ async function runQueue(): Promise<void> {
           }
           meld({ verbonden: true, inloggenNodig: true });
           break;
+        } else {
+          // De server weigert: bewaren met de melding, zodat iemand ernaar kan kijken.
+          meld({ verbonden: true });
+          // #161 (D164): of er centraal een zaak is, bevestigt pas reconcileInputCases; tot dan rood.
+          await writeIfCurrent(volgende, { ...volgende, status: createsRegistration(volgende) ? "beoordeling" : "fout", fout: (e as Error).message,
+            serverRejected: true, caseId: undefined, caseStatus: undefined });
         }
-        // De server weigert: bewaren met de melding, zodat iemand ernaar kan kijken.
-        meld({ verbonden: true });
-        // #161 (D164): of er centraal een zaak is, bevestigt pas reconcileInputCases; tot dan rood.
-        await writeIfCurrent(volgende, { ...volgende, status: createsRegistration(volgende) ? "beoordeling" : "fout", fout: (e as Error).message,
-          serverRejected: true, caseId: undefined, caseStatus: undefined });
       }
       if (accepted) {
-        if (!removed) acceptedNotRemoved.add(acceptedKey(volgende));
+        if (!removed) rememberAccepted(volgende);
         meld({ opslagProbleem: !stored || !removed });
         // Lukt het weghalen niet, dan stopt deze ronde: de opslag van deze pc werkt nu niet betrouwbaar.
         if (!removed) { await tel().catch(() => undefined); break; }
