@@ -1471,6 +1471,24 @@ try {
                   posts === 1 && rows.length === 1 && rows[0].status === "fout" && rows[0].serverRejected === true && rows[0].fout === "Fictief geweigerd" && statusNow.opslagProbleem === false,
                   `${posts}/${JSON.stringify(rows.map(r => [r.status, r.fout]))}/${statusNow.opslagProbleem}`);
               }
+              // f2) G-172-B1 V01: een geweigerde start die de pc niet kon wegschrijven, houdt vervolginvoer voor die registratie tegen.
+              {
+                const realUpdate = opslag.updateQueueEntry;
+                await reset(); posts = 0; let measurementPosts = 0;
+                onPost = async (url) => { posts++; if (url === "/registraties") return json({ fout: "Fictieve startweigering" }, 400); measurementPosts++; return json(build([])); };
+                await addRow({ pad: "/registraties", body: { id: regId }, registratieId: regId, status: "wacht" });
+                await addRow({ ...measurement(), aangemaakt: "2026-12-01T06:00:03.000Z" });
+                opslag.updateQueueEntry = async () => { throw new DOMException("Fictieve opslagfout", "UnknownError"); };
+                await verwerk(); await wq.queueIdle(); await verwerk(); await wq.queueIdle();
+                const blocked = measurementPosts === 0 && posts === 1 && (await wq.blockedRegistration(regId))?.pad === "/registraties";
+                opslag.updateQueueEntry = realUpdate;
+                await verwerk(); await wq.queueIdle();
+                rows = (await opslag.alle("wachtrij")).filter(r => r.registratieId === regId);
+                check("#172 G-172-B1 V01 een geweigerde start die nog niet is weggeschreven, houdt de meting tegen; daarna beide ter beoordeling",
+                  blocked && measurementPosts === 0 && posts === 1 && rows.length === 2 && rows.every(r => r.status === "beoordeling"),
+                  `${blocked}/${measurementPosts}/${posts}/${JSON.stringify(rows.map(r => [r.pad, r.status]))}`);
+                await reset();
+              }
               // g) #175 (D169): het opruimen van een aangenomen regel mislukt aan het begin van een ronde; een andere regel gaat daarna
               // wel goed. De melding blijft aan zolang de eerste regel openstaat.
               {
@@ -1482,10 +1500,11 @@ try {
                 await verwerk(); await wq.queueIdle();
                 await addRow({ ...measurement(), aangemaakt: "2026-12-01T06:00:02.000Z" });
                 await verwerk(); await wq.queueIdle();
-                const stillOn = statusNow.opslagProbleem === true && posts === 2;
+                // G-172-B1 V01: mislukt het opruimen, dan gaat er in die ronde niets naar de server; de melding blijft aan.
+                const stillOn = statusNow.opslagProbleem === true && posts === 1;
                 opslag.updateQueueEntry = realUpdate;
                 await verwerk(); await wq.queueIdle();
-                check("#175 de melding blijft aan zolang een aangenomen regel niet is opgeruimd, ook als een andere regel goed gaat",
+                check("#175 de melding blijft aan zolang een aangenomen regel niet is opgeruimd; die ronde verstuurt niets, daarna wel",
                   stillOn && statusNow.opslagProbleem === false && posts === 2 && (await opslag.alle("wachtrij")).filter(r => r.registratieId === regId).length === 0, `${stillOn}/${posts}`);
               }
               stopStatus(); onPost = null; await reset();
@@ -1882,6 +1901,16 @@ try {
       rows: await tabC.evaluate(async () => (await window.__rows()).map(r => [r.status, !!r.serverRejected])) };
     assert.deepEqual(rejectedB, { postsA: 1, postsB: 0, rows: [["fout", true]] }, "tab B: niet verstuurd, weigering weggeschreven");
     results.push("#172 twee tabbladen: een weigering die tab A niet kon wegschrijven, gaat niet opnieuw en wordt in tab B alsnog weggeschreven");
+    // G-172-B1 V02: daarna gaat in beide tabbladen een nieuwe regel goed; de melding verdwijnt overal.
+    for (const tab of [page, tabC]) await tab.evaluate(async () => {
+      const { opslag } = await import("/invoer/src/opslag.ts");
+      await opslag.zet("wachtrij", { omschrijving: "Fictieve meting", methode: "POST", pad: "/registraties/a1710000-0000-4000-8000-000000000001/waarden", body: { waarden: [] },
+        registratieId: "a1710000-0000-4000-8000-000000000001", status: "wacht", aangemaakt: new Date().toISOString(), userId: "a", operatorId: "persoon-a" });
+      window.__answerStatus = 200; await window.__round();
+    });
+    const problems = [await page.evaluate(() => window.__statusNow.opslagProbleem), await tabC.evaluate(() => window.__statusNow.opslagProbleem)];
+    assert.deepEqual(problems, [false, false], "na een geslaagde regel is de melding in beide tabbladen weg");
+    results.push("#172 G-172-B1 V02 na het wegschrijven en een geslaagde regel verdwijnt de melding ook in het andere tabblad");
     await page.evaluate(async () => { const { opslag } = await import("/invoer/src/opslag.ts"); for (const a of await opslag.alle("wachtrij")) await opslag.weg("wachtrij", a.volgnr); });
     // Ook de browseropslag faalt in tab A: alleen het bericht houdt tab B tegen.
     await page.evaluate(async () => {
@@ -1955,7 +1984,7 @@ try {
   }
   for (const naam of results) console.log("OK " + naam);
   // Exacte telling: een stil overgeslagen controle valt zo op (G-161-B4).
-  assert.equal(results.length, 319, `aantal controles ${results.length}`);
+  assert.equal(results.length, 321, `aantal controles ${results.length}`);
   console.log(results.length + " D101-controles geslaagd");
 } finally {
   await browser?.close();

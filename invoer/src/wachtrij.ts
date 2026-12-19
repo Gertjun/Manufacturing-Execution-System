@@ -106,8 +106,13 @@ export function registrationOf(a: Actie): string | undefined {
  */
 export function refusedStart(queue: Actie[], registrationId: string): Actie | undefined {
   const wanted = registrationId.toLowerCase();
-  return queue.find((action) => createsRegistration(action) && action.status !== "wacht" && registrationOf(action) === wanted);
+  const found = queue.find((action) => createsRegistration(action) && isRefusedStart(action) && registrationOf(action) === wanted);
+  // G-172-B1 V01: een weigering die de pc nog niet kon wegschrijven, telt al als geweigerd, met de tekst van de server.
+  const pending = found && found.status === "wacht" ? rejectedOutcome(found) : undefined;
+  return pending && found ? { ...found, status: pending.status, fout: pending.fout, serverRejected: true } : found;
 }
+/** Is dit een start die niet (meer) wacht: verwerkt, of door de server geweigerd maar nog niet weggeschreven (#172)? */
+const isRefusedStart = (a: Actie) => a.status !== "wacht" || !!rejectedOutcome(a);
 export async function blockedRegistration(registrationId: string): Promise<Actie | undefined> {
   return refusedStart(await opslag.alle<Actie>("wachtrij"), registrationId);
 }
@@ -601,15 +606,25 @@ function rememberRejected(a: Actie, status: RejectedOutcome["status"], fout: str
 }
 /** De uitkomst van deze regel staat al vast op de server (aangenomen of geweigerd): nooit nog eens versturen. */
 const hasSettledOutcome = (a: Actie) => isAcceptedNotRemoved(a) || !!rejectedOutcome(a);
-/** #175 (D169): staat er nog een vastgestelde uitkomst open die de pc niet kon wegschrijven? */
-const openOutcomes = () => acceptedNotRemoved.size > 0 || storedAccepted().length > 0 || rejectedNotStored.size > 0 || storedRejected().length > 0;
+/** Is er ergens nog een markering (dan is opruimen aan het begin van een ronde nodig)? */
+const anyOutcomeMarks = () => acceptedNotRemoved.size > 0 || storedAccepted().length > 0 || rejectedNotStored.size > 0 || storedRejected().length > 0;
+/**
+ * #175 (D169), G-172-B1 V02: staat er in de wachtrij nog een wachtende regel met een vastgestelde uitkomst die de pc niet
+ * kon wegschrijven? Geteld op de wachtrij zelf, zodat een oude markering de melding niet blijvend aanhoudt.
+ */
+async function openOutcomes(): Promise<boolean> {
+  try { return (await opslag.alle<Actie>("wachtrij")).some((a) => a.status === "wacht" && hasSettledOutcome(a)); }
+  catch { return true; }
+}
 /**
  * Aan het begin van een ronde, onder het slot: aangenomen regels die nog in de wachtrij staan alsnog weghalen, en geweigerde
  * regels alsnog als geweigerd wegschrijven; markeringen van regels die er niet meer zijn, vergeten. Geeft terug of de
  * opslag daarbij werkte.
  */
 async function settleOutcomeRows(queue: Actie[]): Promise<boolean> {
-  const present = new Set(queue.map(acceptedKey));
+  // Alleen regels die nog wachten, kunnen een open uitkomst hebben; is de regel weg of al bijgewerkt (ook door een ander
+  // tabblad), dan wordt de markering vergeten (G-172-B1 V02).
+  const present = new Set(queue.filter((a) => a.status === "wacht").map(acceptedKey));
   const keys = storedAccepted();
   const kept = keys.filter((k) => present.has(k));
   for (const k of [...acceptedNotRemoved]) if (!present.has(k)) acceptedNotRemoved.delete(k);
@@ -673,13 +688,15 @@ async function runQueue(): Promise<void> {
   try {
     await withQueueLock(async () => {
     before = queueSignature(await opslag.alle<Actie>("wachtrij"));
-    if (openOutcomes()) {
-      const ok = await settleOutcomeRows(await opslag.alle<Actie>("wachtrij"));
-      // G-171-B2 V06: lukt het opruimen niet, ook na herladen, dan blijft het opslagprobleem zichtbaar.
-      if (!ok) meld({ opslagProbleem: true });
-      else if (!openOutcomes()) meld({ opslagProbleem: false });
+    let stopRound = false;
+    if (anyOutcomeMarks()) {
+      const ok = await settleOutcomeRows(await opslag.alle<Actie>("wachtrij")).catch(() => false);
+      // G-171-B2 V06: lukt het opruimen niet, ook na herladen, dan blijft het opslagprobleem zichtbaar. G-172-B1 V01: en dan
+      // gaat er in deze ronde niets naar de server; zonder werkende opslag kan de pc de uitkomst toch niet bewaren.
+      if (!ok) { meld({ opslagProbleem: true }); stopRound = true; }
+      else if (!(await openOutcomes())) meld({ opslagProbleem: false });
     }
-    for (;;) {
+    while (!stopRound) {
       const alle = await opslag.alle<Actie>("wachtrij");
       // Ook oude acties zonder persoonlijke bevestiging nooit automatisch versturen.
       for (const a of alle) {
@@ -701,7 +718,7 @@ async function runQueue(): Promise<void> {
       // Een geweigerde start of lotvorming laat niets meer door voor die registratie, van welke operator ook (P03).
       const registration = registrationOf(volgende);
       const blockedStart = registration && alle.some((a) => a.volgnr !== volgende.volgnr && createsRegistration(a) &&
-        a.status !== "wacht" && registrationOf(a) === registration);
+        isRefusedStart(a) && registrationOf(a) === registration);
       if (blockedStart) {
         await writeIfCurrent(volgende, { ...volgende, status: "beoordeling", caseId: undefined, caseStatus: undefined,
           fout: "Startregistratie niet bevestigd; afhankelijke invoer bewaard voor gecontroleerde beoordeling" });
@@ -775,7 +792,7 @@ async function runQueue(): Promise<void> {
       if (accepted) {
         if (!removed) rememberAccepted(volgende);
         // #175 (D169): de melding blijft zolang er nog een vastgestelde uitkomst openstaat.
-        meld({ opslagProbleem: !stored || !removed || openOutcomes() });
+        meld({ opslagProbleem: !stored || !removed || await openOutcomes() });
         // Lukt het weghalen niet, dan stopt deze ronde: de opslag van deze pc werkt nu niet betrouwbaar.
         if (!removed) { await tel().catch(() => undefined); break; }
       }
