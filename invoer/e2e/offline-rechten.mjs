@@ -1433,6 +1433,27 @@ try {
               check("#171 lokale fout vóór het versturen: niets verstuurd, regel wacht nog en is niet geweigerd", posts === 0 && rows.length === 1 && rows[0].status === "wacht" && !rows[0].serverRejected && statusNow.opslagProbleem === true, `${posts}/${JSON.stringify(rows.map(r => r.status))}`);
               await verwerk(); await wq.queueIdle();
               check("#171 daarna één keer verstuurd", posts === 1 && (await opslag.alle("wachtrij")).filter(r => r.registratieId === regId).length === 0 && statusNow.opslagProbleem === false);
+              // e) G-171-B2 V05: R1 alleen in het geheugen gemarkeerd, R2 ook op de pc. Opruimen van R1 mag de markering van R2 niet wissen.
+              {
+                const marks = () => { try { return JSON.parse(localStorage.getItem("batchgui:wachtrij:aangenomen:v1") ?? "[]"); } catch { return []; } };
+                const realSet = Storage.prototype.setItem, realUpdate = opslag.updateQueueEntry;
+                await reset(); posts = 0; onPost = async () => { posts++; return json(build([])); };
+                const failUpdates = (when) => { opslag.updateQueueEntry = async (volgnr, fn) => { if (when(volgnr)) throw new DOMException("Fictieve opslagfout", "UnknownError"); return realUpdate.call(opslag, volgnr, fn); }; };
+                await addRow(measurement());
+                const r1 = (await opslag.alle("wachtrij")).find(r => r.registratieId === regId).volgnr;
+                Storage.prototype.setItem = function () { throw new DOMException("Fictief vol", "QuotaExceededError"); };
+                failUpdates(() => true); await verwerk(); await wq.queueIdle();
+                Storage.prototype.setItem = realSet;
+                await addRow({ ...measurement(), aangemaakt: "2026-12-01T06:00:01.000Z" });
+                const r2 = (await opslag.alle("wachtrij")).find(r => r.registratieId === regId && r.volgnr !== r1).volgnr;
+                await verwerk(); await wq.queueIdle(); // R1 overgeslagen, R2 aangenomen, weghalen mislukt; R2 staat op de pc
+                failUpdates(v => v === r2); await verwerk(); await wq.queueIdle(); // R1 opgeruimd, R2 nog niet
+                opslag.updateQueueEntry = realUpdate;
+                const left = (await opslag.alle("wachtrij")).filter(r => r.registratieId === regId).map(r => r.volgnr);
+                check("#171 V05 opruimen van een regel wist de markering van een andere regel niet", posts === 2 && left.length === 1 && left[0] === r2 &&
+                  marks().length === 1 && JSON.parse(marks()[0])[0] === r2, `${posts}/${JSON.stringify(left)}/${JSON.stringify(marks())}`);
+                await verwerk(); await wq.queueIdle();
+              }
               stopStatus(); onPost = null; await reset();
             }
 
@@ -1785,9 +1806,10 @@ try {
     // Na herladen van tab B (geen geheugen meer, alleen de markering op deze pc): nog steeds niet versturen.
     await tabC.reload(); await tabC.evaluate(prep171, token171);
     await tabC.evaluate(async () => { window.__answerStatus = 409; window.__storage(false); await window.__round(); window.__storage(true); });
-    const afterReload = await tabC.evaluate(async () => ({ posts: window.__posts, rows: (await window.__rows()).map(r => [r.status, !!r.serverRejected]) }));
-    assert.deepEqual(afterReload, { posts: 0, rows: [["wacht", false]] }, "na herladen: niet nog eens verstuurd");
+    const afterReload = await tabC.evaluate(async () => ({ posts: window.__posts, rows: (await window.__rows()).map(r => [r.status, !!r.serverRejected]), problem: window.__statusNow.opslagProbleem }));
+    assert.deepEqual(afterReload, { posts: 0, rows: [["wacht", false]], problem: true }, "na herladen: niet nog eens verstuurd");
     results.push("#171 na herladen van een tabblad: een al aangenomen regel gaat niet nog eens naar de server");
+    results.push("#171 G-171-B2 V06 lukt het opruimen na herladen niet, dan meldt de balk het opslagprobleem");
     // Werkt de opslag weer, dan ruimt de volgende ronde de regel op zonder te versturen; de melding verdwijnt.
     await tabC.evaluate(() => window.__round());
     await page.evaluate(() => window.__round());
@@ -1795,6 +1817,23 @@ try {
       marks: JSON.parse(localStorage.getItem("batchgui:wachtrij:aangenomen:v1") ?? "[]").length }));
     assert.deepEqual({ ...cleaned, postsB: await tabC.evaluate(() => window.__posts) }, { rows: 0, problem: false, posts: 1, marks: 0, postsB: 0 }, "opgeruimd zonder te versturen");
     results.push("#171 werkt de opslag weer: regel weggehaald zonder te versturen, markering en melding weg");
+    // G-171-B2 V07: ook de browseropslag faalt in tab A; alleen het bericht aan de andere tabbladen houdt tab B tegen.
+    await page.evaluate(async () => {
+      const { opslag } = await import("/invoer/src/opslag.ts");
+      await opslag.zet("wachtrij", { omschrijving: "Fictieve meting", methode: "POST", pad: "/registraties/a1710000-0000-4000-8000-000000000001/waarden", body: { waarden: [] },
+        registratieId: "a1710000-0000-4000-8000-000000000001", status: "wacht", aangemaakt: "2026-12-19T09:00:05.000Z", userId: "a", operatorId: "persoon-a" });
+      window.__realSet = Storage.prototype.setItem;
+      Storage.prototype.setItem = function () { throw new DOMException("Fictief vol", "QuotaExceededError"); };
+      window.__storage(false); await window.__round(); window.__storage(true);
+      Storage.prototype.setItem = window.__realSet;
+    });
+    await new Promise(r => setTimeout(r, 300));
+    await tabC.evaluate(async () => { window.__posts = 0; window.__answerStatus = 409; window.__storage(false); await window.__round(); window.__storage(true); });
+    const viaMessage = await tabC.evaluate(async () => ({ posts: window.__posts, rows: (await window.__rows()).map(r => [r.status, !!r.serverRejected]) }));
+    assert.deepEqual(viaMessage, { posts: 0, rows: [["wacht", false]] }, "alleen via het bericht: tab B verstuurt niet");
+    results.push("#171 G-171-B2 V07 zonder browseropslag houdt het bericht een ander tabblad tegen");
+    await page.evaluate(() => window.__round());
+    assert.equal(await page.evaluate(async () => (await window.__rows()).length), 0, "daarna opgeruimd");
     await tabC.close();
   }
   // G-161-B2 N08: twee echte tabbladen (zelfde opslag, Web Locks en BroadcastChannel).
@@ -1850,7 +1889,7 @@ try {
   }
   for (const naam of results) console.log("OK " + naam);
   // Exacte telling: een stil overgeslagen controle valt zo op (G-161-B4).
-  assert.equal(results.length, 311, `aantal controles ${results.length}`);
+  assert.equal(results.length, 314, `aantal controles ${results.length}`);
   console.log(results.length + " D101-controles geslaagd");
 } finally {
   await browser?.close();

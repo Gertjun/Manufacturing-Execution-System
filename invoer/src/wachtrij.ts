@@ -580,7 +580,12 @@ async function removeAcceptedRows(queue: Actie[]): Promise<boolean> {
     const key = acceptedKey(row);
     if (row.status !== "wacht" || !(acceptedNotRemoved.has(key) || kept.includes(key))) continue;
     try {
-      if (await writeIfCurrent(row, "delete")) { acceptedNotRemoved.delete(key); kept.splice(kept.indexOf(key), 1); }
+      if (await writeIfCurrent(row, "delete")) {
+        acceptedNotRemoved.delete(key);
+        // G-171-B2 V05: alleen de eigen markering weghalen; een markering die alleen in dit tabblad stond, staat niet in de lijst.
+        const index = kept.indexOf(key);
+        if (index >= 0) kept.splice(index, 1);
+      }
     } catch { ok = false; break; }
   }
   if (kept.length !== keys.length) writeAccepted(kept);
@@ -621,7 +626,9 @@ async function runQueue(): Promise<void> {
     const hadAccepted = acceptedNotRemoved.size > 0 || storedAccepted().length > 0;
     if (hadAccepted) {
       const ok = await removeAcceptedRows(await opslag.alle<Actie>("wachtrij"));
-      if (ok && acceptedNotRemoved.size === 0 && storedAccepted().length === 0) meld({ opslagProbleem: false });
+      // G-171-B2 V06: lukt het opruimen niet, ook na herladen, dan blijft het opslagprobleem zichtbaar.
+      if (!ok) meld({ opslagProbleem: true });
+      else if (acceptedNotRemoved.size === 0 && storedAccepted().length === 0) meld({ opslagProbleem: false });
     }
     for (;;) {
       const alle = await opslag.alle<Actie>("wachtrij");
