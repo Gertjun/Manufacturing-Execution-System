@@ -4,8 +4,8 @@ import { stappen } from "../registraties";
 import { sessie } from "../sessie";
 import { heeftProductRecht, rechtenOnline } from "../rechten";
 import type { Registratie } from "../types";
-import { h, laden, melding, tijd, toon, vastHouden, vraag } from "../ui";
-import { acties, afgeschermdeActies, archivedActions, createsRegistration, currentQueueVersion, hasCaseLink, hasConfirmedCase, isArchived, onQueueChanged, reconcileInputCases, refreshQueueStatus, verwerk, verwijder, type Actie } from "../wachtrij";
+import { bezigBij, disclosure, h, laden, melding, tijd, toon, vastHouden, vraag } from "../ui";
+import { acties, afgeschermdeActies, archivedActions, confirmOwnLeftover, createsRegistration, currentQueueVersion, forwardLeftover, hasCaseLink, hasConfirmedCase, isArchived, leftoverOfOthers, onQueueChanged, ownLeftoverInput, reconcileInputCases, refreshQueueStatus, verwerk, verwijder, type Actie } from "../wachtrij";
 
 interface BatchDetail {
   product?: string | null;
@@ -187,6 +187,16 @@ let pendingRender: boolean | null = null;
 // G-161-B4 Q08: alleen opnieuw tekenen voor een wijziging die nieuwer is dan wat al gelezen is.
 let renderedVersion = -1;
 
+/** #169 pakket 1 (D167): achtergebleven invoer per collega, zodat de ploegleider per persoon besluit. */
+function perCollega(rows: Actie[]): [string, Actie[]][] {
+  const groups = new Map<string, { naam: string; rows: Actie[] }>();
+  for (const a of rows) {
+    const key = JSON.stringify([a.userId ?? null, a.operatorId ?? null]);
+    const group = groups.get(key) ?? { naam: a.operatornaam || "Onbekende collega", rows: [] };
+    group.rows.push(a); groups.set(key, group);
+  }
+  return [...groups.values()].map((g) => [g.naam, g.rows]);
+}
 export function wachtrijScherm(reconcile = true): Promise<void> {
   if (rendering) {
     pendingRender = (pendingRender ?? false) || reconcile;
@@ -221,8 +231,8 @@ async function renderQueueScreen(reconcile: boolean) {
   if (reconcile) await reconcileInputCases().catch(() => false);
   const version = currentQueueVersion();
   // #122 (D129 V5): eigen geweigerde acties op de server (zaken ter beoordeling), alleen met verbinding.
-  const [zaken, lijst, archiveRows, afgeschermd] = await Promise.all([stuur<Zaak[]>("GET", "/conflicten/offline-invoer/mijn").catch(() => null),
-    acties(), archivedActions(), afgeschermdeActies()]);
+  const [zaken, lijst, archiveRows, afgeschermd, eigenAchtergebleven, vanCollegas] = await Promise.all([stuur<Zaak[]>("GET", "/conflicten/offline-invoer/mijn").catch(() => null),
+    acties(), archivedActions(), afgeschermdeActies(), ownLeftoverInput(), leftoverOfOthers()]);
   if (!actueel() || token !== sessie.token) return;
   if (version !== currentQueueVersion()) { pendingRender = pendingRender ?? false; return; }
   renderedVersion = version;
@@ -260,14 +270,51 @@ async function renderQueueScreen(reconcile: boolean) {
         : h("span", { class: "label label-wacht" }, "Wacht"),
     );
   };
-  const beoordeling = lijst.filter(beoordelingNodig);
+  // #169 pakket 1 (D167): eigen invoer van een eerdere keer staat in een eigen blok, met bevestigen.
+  const eigenVolgnrs = new Set(eigenAchtergebleven.map((a) => a.volgnr));
+  const beoordeling = lijst.filter((a) => beoordelingNodig(a) && !eigenVolgnrs.has(a.volgnr));
   const fouten = lijst.filter((a) => a.status === "fout" && !hasConfirmedCase(a) && !isArchived(a) && !beoordelingNodig(a));
   const wacht = lijst.filter((a) => a.status === "wacht");
   toon(
     h("div", { class: "kop" }, h("h1", {}, "Verzenden"),
       h("button", { class: "knop", onclick: async () => { await verwerk(); void wachtrijScherm(); } }, "Nu versturen")),
     h("p", { class: "sub" }, "Invoer wordt eerst op deze pc bewaard en daarna automatisch naar de server gestuurd."),
-    afgeschermd ? h("p", { class: "waarschuwing" }, `${afgeschermd} afgeschermde acties met andere of onbekende herkomst. De inhoud is niet zichtbaar. Laat ze gecontroleerd beoordelen.`) : null,
+    eigenAchtergebleven.length ? h("h2", {}, "Jouw invoer van een eerdere keer") : null,
+    eigenAchtergebleven.length ? h("p", {}, "Deze invoer staat op jouw naam, maar is niet verstuurd omdat daarna iemand anders op deze pc werkte. Kijk of hij klopt en bevestig met je wachtwoord; daarna gaat hij op jouw naam naar de server.") : null,
+    eigenAchtergebleven.length ? h("ul", { class: "lijst" }, eigenAchtergebleven.map((a) => h("li", { class: "rij wachtrij-beoordeling" },
+      h("div", {}, h("div", { class: "rij-hoofd" }, a.omschrijving), h("div", { class: "rij-info" }, tijd(a.aangemaakt)))))) : null,
+    eigenAchtergebleven.length ? h("div", { class: "knoppen" }, h("button", { class: "knop", onclick: bezigBij(async () => {
+      const current = vastHouden();
+      const r = await vraag("Eigen invoer bevestigen", [{ naam: "wachtwoord", label: "Je wachtwoord (bevestiging)", type: "password" }],
+        "Bevestigen en versturen", "Je bevestigt dat deze invoer van jou is. De server controleert elke regel daarna gewoon opnieuw.");
+      if (!r || !current()) return;
+      try {
+        const n = await confirmOwnLeftover(r.wachtwoord);
+        if (current()) { melding(n === 1 ? "1 regel bevestigd; hij wordt verstuurd." : `${n} regels bevestigd; ze worden verstuurd.`, "ok"); void wachtrijScherm(); }
+      } catch (e) { if (current()) melding((e as Error).message, "fout"); }
+    }) }, "Bevestigen en versturen")) : null,
+    // D167: alleen een ploegleider ziet hier inhoud en naam van een collega, om die invoer naar beoordeling te sturen.
+    vanCollegas.length ? h("h2", {}, "Achtergebleven invoer van collega's") : null,
+    vanCollegas.length ? h("p", {}, "Deze invoer is niet verstuurd. Is de collega er zelf, laat hem dan inloggen en bevestigen. Is hij er niet, stuur de invoer dan met een reden naar Invoer ter beoordeling. De waarden tellen dan niet vanzelf mee en komen nooit op een andere naam.") : null,
+    ...perCollega(vanCollegas).flatMap(([naam, rows]) => [
+      h("h3", {}, `${naam} · ${rows.length === 1 ? "1 regel" : `${rows.length} regels`}`),
+      h("ul", { class: "lijst achtergebleven" }, rows.map((a) => h("li", { class: "rij wachtrij-beoordeling" },
+        h("div", {}, h("div", { class: "rij-hoofd" }, a.omschrijving), h("div", { class: "rij-info" }, `${tijd(a.aangemaakt)} · ${naam}`),
+          disclosure("Inhoud", h("pre", { class: "code" }, JSON.stringify(a.body ?? {}, null, 2))))))),
+      h("div", { class: "knoppen" }, h("button", { class: "knop", onclick: bezigBij(async () => {
+        const current = vastHouden();
+        const r = await vraag(`Invoer van ${naam} naar beoordeling`, [
+          { naam: "reden", label: "Reden", type: "tekstvak", maxLengte: 500 },
+          { naam: "wachtwoord", label: "Je wachtwoord (bevestiging)", type: "password" },
+        ], "Doorsturen", `De invoer van ${naam} wordt niet verwerkt en komt niet op een andere naam. Een ander dan jij beoordeelt hem bij Invoer ter beoordeling.`);
+        if (!r || !current()) return;
+        try {
+          const n = await forwardLeftover(rows, r.reden, r.wachtwoord);
+          if (current()) { melding(n === 1 ? "1 regel naar Invoer ter beoordeling gestuurd." : `${n} regels naar Invoer ter beoordeling gestuurd.`, "ok"); void wachtrijScherm(); }
+        } catch (e) { if (current()) melding((e as Error).message, "fout"); }
+      }) }, `Invoer van ${naam} doorsturen`)),
+    ]),
+    afgeschermd - vanCollegas.length > 0 ? h("p", { class: "waarschuwing" }, `${afgeschermd - vanCollegas.length} afgeschermde acties met andere of onbekende herkomst. De inhoud is niet zichtbaar. Laat ze gecontroleerd beoordelen.`) : null,
     centraal.length ? h("h2", {}, "Centraal ter beoordeling") : null,
     centraal.length ? h("p", {}, "De server bewaart deze invoer voor beoordeling. Niet opnieuw invoeren; de regel verdwijnt hier vanzelf na afhandeling.") : null,
     centraal.length ? h("ul", { class: "lijst centraal" }, centraal.map(rij)) : null,

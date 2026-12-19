@@ -6429,7 +6429,7 @@ END $$;
 
 REVOKE EXECUTE ON FUNCTION verwerk_batch_besluit(),beslis_keuring(uuid,text,text,uuid,text),maak_herbewerking(text,text,text,uuid,uuid),trek_herbewerking_in(uuid,text,uuid) FROM PUBLIC;
 
-INSERT INTO schema_versie (nummer, naam) VALUES (1, 'basis'), (2, 'onderhoud'), (3, 'planning'), (4, 'wandscherm'), (5, 'grondstoffen'), (6, 'ploegoverdracht'), (7, 'meldingen'), (8, 'stilstand'), (9, 'capaciteit'), (10, 'certificaat'), (11, 'apparaattijd'), (12, 'tijdzone'), (13, 'inloggen'), (14, 'opruimen'), (15, 'decimalen'), (16, 'planningvolgorde'), (17, 'eigen_inlog'), (18, 'route_per_product'), (19, 'grenzen_per_product'), (20, 'capaciteit_per_stap'), (21, 'herbewerking'), (22, 'keuring'), (23, 'afgerond_door'), (24, 'nalevering'), (25, 'tijdelijk_wachtwoord'), (26, 'iets_melden'), (27, 'stilstand_notitie'), (28, 'pilotoverzicht'), (29, 'capaciteit_afwijking'), (30, 'capaciteit_route'), (31, 'keuringsstap'), (32, 'invoerconflict'), (33, 'ploegrooster'), (34, 'medewerker_ploeg'), (35, 'capaciteit_kg'), (36, 'authorization'), (37, 'personal_execution'), (38, 'authorization_approval'), (39, 'authorization_identity'), (40, 'credential_visibility'), (41, 'authorization_revocation'), (42, 'operator_identity_projection'), (43, 'mes_role_catalog'), (44, 'management_permissions'), (45, 'execution_permissions'), (46, 'execution_read_permissions'), (47, 'planning_permissions'), (48, 'operations_permissions'), (49, 'batch_lot_permissions'), (50, 'authentication_hardening'), (51, 'administrative_separation'), (52, 'legacy_role_guard'), (53, 'identity_reset_guard'), (54, 'controlled_bootstrap'), (55, 'controlled_recovery'), (56, 'session_version'), (57, 'recovery_readiness'), (58, 'personnel_separation'), (59, 'security_channel'), (60, 'security_identity_binding'), (61, 'security_binding_lifecycle'), (62, 'quality_confirmation'), (63, 'rework_order_required'), (64, 'rework_order_authorization'), (65, 'rework_execution_permission'), (66, 'execution_session_proof'), (67, 'execution_session_api'), (68, 'execution_transaction_identity'), (69, 'execution_measurement_identity'), (70, 'execution_conflict_identity'), (71, 'execution_paper_entry'), (72, 'execution_object_status'), (73, 'execution_legacy_batch_creation'), (74, 'execution_step_lifecycle'), (75, 'function_search_path_hardening'), (76, 'function_execute_allowlist'), (77, 'table_write_allowlist'), (78, 'table_read_allowlist'), (79, 'config_audit_write_guard'), (80, 'config_audit_actor'), (81, 'config_audit_identity'), (82, 'notification_authorization'), (83, 'configuration_authorization'), (84, 'operations_authorization'), (85, 'personnel_link'), (86, 'qualification_lifecycle'), (87, 'legacy_admin_retirement'), (88, 'inspection_permission_guards'), (89, 'correction_permission_guards'), (90, 'paper_entry_permissions'), (91, 'quality_rework_permissions'), (92, 'rework_search_path'), (93, 'security_channel_privileges'), (94, 'existing_identity_bootstrap'), (95, 'mes_demo_accounts'), (96, 'material_master'), (97, 'material_management'), (98, 'master_recipe'), (99, 'recipe_draft_edit'), (100, 'recipe_procedure'), (101, 'recipe_procedure_manage'), (102, 'recipe_parameters'), (103, 'recipe_formula'), (104, 'unit_catalog'), (105, 'recipe_scaling_rules'), (106, 'recipe_requirements'), (107, 'recipe_lot_rules'), (108, 'recipe_content_manage'), (109, 'recipe_requirements_manage'), (110, 'unit_catalog_manage'), (111, 'recipe_scaling_manage'), (112, 'recipe_scaling_expression'), (113, 'recipe_scaling_physical_validation'), (114, 'material_unit_mapping'), (115, 'recipe_lifecycle'), (116, 'recipe_change_request'), (117, 'recipe_comparison'), (118, 'recipe_review_matrix'), (119, 'recipe_review_round'), (120, 'recipe_review_workflow'), (121, 'recipe_release_validation'), (122, 'recipe_release_evidence'), (123, 'recipe_release_workflow'), (124, 'recipe_review_read'), (125, 'recipe_release_read'), (126, 'recipe_products'), (127, 'recipe_reference_catalog'), (128, 'recipe_review_history'), (129, 'personal_transaction_lock'), (130, 'equipment_hierarchy'), (131, 'equipment_catalog'), (132, 'physical_assets'), (133, 'resource_catalog_authorization'), (134, 'resource_catalog_objects'), (135, 'resource_catalog_assignments'), (136, 'resource_catalog_scopes'), (137, 'resource_scope_management'), (138, 'resource_catalog_read'), (139, 'equipment_capability'), (140, 'equipment_capability_manage'), (141, 'equipment_capacity'), (142, 'equipment_capacity_manage'), (143, 'equipment_suitability'), (144, 'equipment_status_history'), (145, 'equipment_status_manage'), (146, 'equipment_workstation'), (147, 'equipment_workstation_manage'), (148, 'downtime_equipment_context'), (149, 'resource_downtime'), (150, 'execution_session_workstation'), (151, 'resource_read_projections'), (152, 'resource_workstation_downtime_projections'), (153, 'resource_property_references'), (154, 'resource_downtime_replay_guard'), (155, 'resource_status_read'), (156, 'recipe_equipment_class_reference'), (157, 'recipe_equipment_property_reference'), (158, 'recipe_equipment_release_validation'), (159, 'recipe_equipment_linked_mutations'), (160, 'recipe_equipment_reference_catalog'), (161, 'recipe_equipment_unit_guard'), (162, 'planning_orders_schedules'), (163, 'planning_order_schedule_manage'), (164, 'planning_work_requests_job_orders'), (165, 'work_release'), (166, 'job_order_resources'), (167, 'planning_read'), (168, 'planning_access'), (169, 'work_release_worklist'), (170, 'work_release_scope_audit'), (171, 'work_release_batchnumber_independent'), (172, 'recipe_execution_binding'), (173, 'recipe_execution_binding_route'), (174, 'recipe_execution_binding_release'), (175, 'control_recipe'), (176, 'control_recipe_start'), (177, 'execution_input_case'), (178, 'legacy_batch_route_closed'), (179, 'control_recipe_change'), (180, 'control_recipe_measurement'), (181, 'control_recipe_execution_options'), (182, 'control_recipe_calculation'), (183, 'control_recipe_procedure_execution'), (184, 'production_execution_offline'), (185, 'control_recipe_route_lot'), (186, 'legacy_planning_retired'), (187, 'recipe_duplication'), (188, 'recipe_occurrence_guard'), (189, 'execution_occurrence_identity'), (190, 'execution_step_snapshot'), (191, 'execution_occurrence_parameters'), (192, 'recipe_field_occurrence_binding'), (193, 'execution_occurrence_scope'), (194, 'execution_occurrence_route_attempts'), (195, 'execution_occurrence_level'), (196, 'execution_occurrence_start_selection'), (197, 'execution_occurrence_start'), (198, 'execution_occurrence_interface'), (199, 'execution_occurrence_request'), (200, 'offline_occurrence_package'), (201, 'offline_occurrence_labels'), (202, 'registration_occurrence_label'), (203, 'batch_occurrence_attempt_identity'), (204, 'batch_attempt_replay_locking'), (205, 'personal_account_fk_lock'), (206, 'occurrence_completion'), (207, 'occurrence_rework_progress'), (208, 'registration_occurrence_identity'), (209, 'paper_and_passport_identity'), (210, 'occurrence_rework_order_identity'), (211, 'historical_execution_phase_projection'), (212, 'frozen_lot_execution_route'), (213, 'lot_formation_evidence'), (214, 'lot_procedure_structure'), (215, 'lot_transition_evidence'), (216, 'lot_transition_candidate_status'), (217, 'lot_procedure_requirements'), (218, 'lot_procedure_parameters'), (219, 'lot_procedure_materials'), (220, 'lot_procedure_comparison'), (221, 'lot_participant_compatibility'), (222, 'recipe_lot_contract'), (223, 'lot_transition_batch_projection'), (224, 'lot_formation_scaling'), (225, 'lot_contract_locked_check'), (226, 'lot_transition_control_recipe_content'), (227, 'lot_contract_candidate'), (228, 'lot_contract_snapshot'), (229, 'lot_contract_application'), (230, 'lot_contract_attempt'), (231, 'atomic_lot_contract_formation'), (232, 'lot_contract_legacy_boundary'), (233, 'work_request_lot_activation'), (234, 'lot_contract_execution_conditions'), (235, 'lot_contract_formation_interface'), (236, 'lot_contract_final_execution_guard'), (237, 'lot_contract_parameter_identities'), (238, 'lot_contract_registration_parameters'), (239, 'lot_contract_count_limits'), (240, 'lot_batch_mass_evidence'), (241, 'function_source_consolidation'), (242, 'start_blockers_shift_left'), (243, 'start_block_reports'), (244, 'scaling_trial'), (245, 'spc_measurement_purpose'), (246, 'lot_contract_execution'), (247, 'lot_mass_limits'), (248, 'lot_instructions_personnel'), (249, 'recipe_material_execution'), (250, 'remove_lot_transition'), (251, 'lot_equipment_dependencies'), (252, 'lot_material_scales'), (253, 'lot_measurement_scaling'), (254, 'repeated_lot_phases'), (255, 'recipe_duplicate_lot_settings'), (256, 'readable_release_blockers'), (257, 'review_inbox_round_outcome'), (258, 'procedure_order_projection'), (259, 'planner_release_check_equipment_downtime'), (260, 'start_request_outcome'), (261, 'custom_role_channel'), (262, 'start_request_hold_lock'), (263, 'lot_genealogy'), (264, 'genealogy_candidate_closure'), (265, 'genealogy_closure_completion'), (266, 'genealogy_closure_sources'), (267, 'genealogy_source_regime'), (268, 'genealogy_writer_sources'), (269, 'genealogy_exact_writer_context'), (270, 'genealogy_frozen_rule_attempt_bounds'), (271, 'genealogy_attempt_receipt_bounds'), (272, 'rework_order_check_moments'), (273, 'genealogy_done_at_check_moments'), (274, 'genealogy_source_receipt_order'), (275, 'execution_input_case_mine_request_key'), (276, 'execution_input_case_lookup'), (277, 'execution_input_case_lookup_moment'), (278, 'execution_input_case_lookup_payload'), (279, 'held_input_exception'), (280, 'equipment_request_outcome');
+INSERT INTO schema_versie (nummer, naam) VALUES (1, 'basis'), (2, 'onderhoud'), (3, 'planning'), (4, 'wandscherm'), (5, 'grondstoffen'), (6, 'ploegoverdracht'), (7, 'meldingen'), (8, 'stilstand'), (9, 'capaciteit'), (10, 'certificaat'), (11, 'apparaattijd'), (12, 'tijdzone'), (13, 'inloggen'), (14, 'opruimen'), (15, 'decimalen'), (16, 'planningvolgorde'), (17, 'eigen_inlog'), (18, 'route_per_product'), (19, 'grenzen_per_product'), (20, 'capaciteit_per_stap'), (21, 'herbewerking'), (22, 'keuring'), (23, 'afgerond_door'), (24, 'nalevering'), (25, 'tijdelijk_wachtwoord'), (26, 'iets_melden'), (27, 'stilstand_notitie'), (28, 'pilotoverzicht'), (29, 'capaciteit_afwijking'), (30, 'capaciteit_route'), (31, 'keuringsstap'), (32, 'invoerconflict'), (33, 'ploegrooster'), (34, 'medewerker_ploeg'), (35, 'capaciteit_kg'), (36, 'authorization'), (37, 'personal_execution'), (38, 'authorization_approval'), (39, 'authorization_identity'), (40, 'credential_visibility'), (41, 'authorization_revocation'), (42, 'operator_identity_projection'), (43, 'mes_role_catalog'), (44, 'management_permissions'), (45, 'execution_permissions'), (46, 'execution_read_permissions'), (47, 'planning_permissions'), (48, 'operations_permissions'), (49, 'batch_lot_permissions'), (50, 'authentication_hardening'), (51, 'administrative_separation'), (52, 'legacy_role_guard'), (53, 'identity_reset_guard'), (54, 'controlled_bootstrap'), (55, 'controlled_recovery'), (56, 'session_version'), (57, 'recovery_readiness'), (58, 'personnel_separation'), (59, 'security_channel'), (60, 'security_identity_binding'), (61, 'security_binding_lifecycle'), (62, 'quality_confirmation'), (63, 'rework_order_required'), (64, 'rework_order_authorization'), (65, 'rework_execution_permission'), (66, 'execution_session_proof'), (67, 'execution_session_api'), (68, 'execution_transaction_identity'), (69, 'execution_measurement_identity'), (70, 'execution_conflict_identity'), (71, 'execution_paper_entry'), (72, 'execution_object_status'), (73, 'execution_legacy_batch_creation'), (74, 'execution_step_lifecycle'), (75, 'function_search_path_hardening'), (76, 'function_execute_allowlist'), (77, 'table_write_allowlist'), (78, 'table_read_allowlist'), (79, 'config_audit_write_guard'), (80, 'config_audit_actor'), (81, 'config_audit_identity'), (82, 'notification_authorization'), (83, 'configuration_authorization'), (84, 'operations_authorization'), (85, 'personnel_link'), (86, 'qualification_lifecycle'), (87, 'legacy_admin_retirement'), (88, 'inspection_permission_guards'), (89, 'correction_permission_guards'), (90, 'paper_entry_permissions'), (91, 'quality_rework_permissions'), (92, 'rework_search_path'), (93, 'security_channel_privileges'), (94, 'existing_identity_bootstrap'), (95, 'mes_demo_accounts'), (96, 'material_master'), (97, 'material_management'), (98, 'master_recipe'), (99, 'recipe_draft_edit'), (100, 'recipe_procedure'), (101, 'recipe_procedure_manage'), (102, 'recipe_parameters'), (103, 'recipe_formula'), (104, 'unit_catalog'), (105, 'recipe_scaling_rules'), (106, 'recipe_requirements'), (107, 'recipe_lot_rules'), (108, 'recipe_content_manage'), (109, 'recipe_requirements_manage'), (110, 'unit_catalog_manage'), (111, 'recipe_scaling_manage'), (112, 'recipe_scaling_expression'), (113, 'recipe_scaling_physical_validation'), (114, 'material_unit_mapping'), (115, 'recipe_lifecycle'), (116, 'recipe_change_request'), (117, 'recipe_comparison'), (118, 'recipe_review_matrix'), (119, 'recipe_review_round'), (120, 'recipe_review_workflow'), (121, 'recipe_release_validation'), (122, 'recipe_release_evidence'), (123, 'recipe_release_workflow'), (124, 'recipe_review_read'), (125, 'recipe_release_read'), (126, 'recipe_products'), (127, 'recipe_reference_catalog'), (128, 'recipe_review_history'), (129, 'personal_transaction_lock'), (130, 'equipment_hierarchy'), (131, 'equipment_catalog'), (132, 'physical_assets'), (133, 'resource_catalog_authorization'), (134, 'resource_catalog_objects'), (135, 'resource_catalog_assignments'), (136, 'resource_catalog_scopes'), (137, 'resource_scope_management'), (138, 'resource_catalog_read'), (139, 'equipment_capability'), (140, 'equipment_capability_manage'), (141, 'equipment_capacity'), (142, 'equipment_capacity_manage'), (143, 'equipment_suitability'), (144, 'equipment_status_history'), (145, 'equipment_status_manage'), (146, 'equipment_workstation'), (147, 'equipment_workstation_manage'), (148, 'downtime_equipment_context'), (149, 'resource_downtime'), (150, 'execution_session_workstation'), (151, 'resource_read_projections'), (152, 'resource_workstation_downtime_projections'), (153, 'resource_property_references'), (154, 'resource_downtime_replay_guard'), (155, 'resource_status_read'), (156, 'recipe_equipment_class_reference'), (157, 'recipe_equipment_property_reference'), (158, 'recipe_equipment_release_validation'), (159, 'recipe_equipment_linked_mutations'), (160, 'recipe_equipment_reference_catalog'), (161, 'recipe_equipment_unit_guard'), (162, 'planning_orders_schedules'), (163, 'planning_order_schedule_manage'), (164, 'planning_work_requests_job_orders'), (165, 'work_release'), (166, 'job_order_resources'), (167, 'planning_read'), (168, 'planning_access'), (169, 'work_release_worklist'), (170, 'work_release_scope_audit'), (171, 'work_release_batchnumber_independent'), (172, 'recipe_execution_binding'), (173, 'recipe_execution_binding_route'), (174, 'recipe_execution_binding_release'), (175, 'control_recipe'), (176, 'control_recipe_start'), (177, 'execution_input_case'), (178, 'legacy_batch_route_closed'), (179, 'control_recipe_change'), (180, 'control_recipe_measurement'), (181, 'control_recipe_execution_options'), (182, 'control_recipe_calculation'), (183, 'control_recipe_procedure_execution'), (184, 'production_execution_offline'), (185, 'control_recipe_route_lot'), (186, 'legacy_planning_retired'), (187, 'recipe_duplication'), (188, 'recipe_occurrence_guard'), (189, 'execution_occurrence_identity'), (190, 'execution_step_snapshot'), (191, 'execution_occurrence_parameters'), (192, 'recipe_field_occurrence_binding'), (193, 'execution_occurrence_scope'), (194, 'execution_occurrence_route_attempts'), (195, 'execution_occurrence_level'), (196, 'execution_occurrence_start_selection'), (197, 'execution_occurrence_start'), (198, 'execution_occurrence_interface'), (199, 'execution_occurrence_request'), (200, 'offline_occurrence_package'), (201, 'offline_occurrence_labels'), (202, 'registration_occurrence_label'), (203, 'batch_occurrence_attempt_identity'), (204, 'batch_attempt_replay_locking'), (205, 'personal_account_fk_lock'), (206, 'occurrence_completion'), (207, 'occurrence_rework_progress'), (208, 'registration_occurrence_identity'), (209, 'paper_and_passport_identity'), (210, 'occurrence_rework_order_identity'), (211, 'historical_execution_phase_projection'), (212, 'frozen_lot_execution_route'), (213, 'lot_formation_evidence'), (214, 'lot_procedure_structure'), (215, 'lot_transition_evidence'), (216, 'lot_transition_candidate_status'), (217, 'lot_procedure_requirements'), (218, 'lot_procedure_parameters'), (219, 'lot_procedure_materials'), (220, 'lot_procedure_comparison'), (221, 'lot_participant_compatibility'), (222, 'recipe_lot_contract'), (223, 'lot_transition_batch_projection'), (224, 'lot_formation_scaling'), (225, 'lot_contract_locked_check'), (226, 'lot_transition_control_recipe_content'), (227, 'lot_contract_candidate'), (228, 'lot_contract_snapshot'), (229, 'lot_contract_application'), (230, 'lot_contract_attempt'), (231, 'atomic_lot_contract_formation'), (232, 'lot_contract_legacy_boundary'), (233, 'work_request_lot_activation'), (234, 'lot_contract_execution_conditions'), (235, 'lot_contract_formation_interface'), (236, 'lot_contract_final_execution_guard'), (237, 'lot_contract_parameter_identities'), (238, 'lot_contract_registration_parameters'), (239, 'lot_contract_count_limits'), (240, 'lot_batch_mass_evidence'), (241, 'function_source_consolidation'), (242, 'start_blockers_shift_left'), (243, 'start_block_reports'), (244, 'scaling_trial'), (245, 'spc_measurement_purpose'), (246, 'lot_contract_execution'), (247, 'lot_mass_limits'), (248, 'lot_instructions_personnel'), (249, 'recipe_material_execution'), (250, 'remove_lot_transition'), (251, 'lot_equipment_dependencies'), (252, 'lot_material_scales'), (253, 'lot_measurement_scaling'), (254, 'repeated_lot_phases'), (255, 'recipe_duplicate_lot_settings'), (256, 'readable_release_blockers'), (257, 'review_inbox_round_outcome'), (258, 'procedure_order_projection'), (259, 'planner_release_check_equipment_downtime'), (260, 'start_request_outcome'), (261, 'custom_role_channel'), (262, 'start_request_hold_lock'), (263, 'lot_genealogy'), (264, 'genealogy_candidate_closure'), (265, 'genealogy_closure_completion'), (266, 'genealogy_closure_sources'), (267, 'genealogy_source_regime'), (268, 'genealogy_writer_sources'), (269, 'genealogy_exact_writer_context'), (270, 'genealogy_frozen_rule_attempt_bounds'), (271, 'genealogy_attempt_receipt_bounds'), (272, 'rework_order_check_moments'), (273, 'genealogy_done_at_check_moments'), (274, 'genealogy_source_receipt_order'), (275, 'execution_input_case_mine_request_key'), (276, 'execution_input_case_lookup'), (277, 'execution_input_case_lookup_moment'), (278, 'execution_input_case_lookup_payload'), (279, 'held_input_exception'), (280, 'equipment_request_outcome'), (281, 'leftover_input');
 
 -- ---------------------------------------------------------------------
 -- Elke functie werkt in schema fabriek, ongeacht de instelling van wie hem aanroept.
@@ -38701,6 +38701,162 @@ BEGIN
     IF auth<>'ok' THEN RETURN jsonb_build_object('status',auth); END IF;
     UPDATE execution_input_case SET status=p_decision,resolved_by=actor,resolved_at=clock_timestamp(),resolution_note=btrim(p_note) WHERE id=p_case;
     RETURN jsonb_build_object('status',p_decision);
+END $$;
+
+-- #169 pakket 1 / D167: achtergebleven invoer van een collega op een pc.
+-- 1. De oorspronkelijke persoon bevestigt na inloggen met zijn wachtwoord dat de bewaarde invoer van hem is; de pc
+--    verstuurt die daarna op zijn eigen naam (de server toetst elk verzoek daarna gewoon opnieuw).
+-- 2. Is hij er niet, dan stuurt een ploegleider die invoer met reden en wachtwoord naar Invoer ter beoordeling: per regel
+--    een open zaak met de oorspronkelijke inhoud, persoon en pc, en wie haar stuurde. Die waarden tellen niet vanzelf mee
+--    en komen nooit op naam van een ander. Wie de zaak stuurde, sluit haar niet zelf af.
+-- Uitbreiding: een nieuwe reden, een nieuwe kolom (leeg voor bestaande zaken) en twee nieuwe functies. De afsluitfunctie
+-- krijgt één extra voorwaarde; de rest van haar tekst is gelijk aan 0280.
+SET search_path=fabriek,public;
+
+ALTER TABLE execution_input_case DROP CONSTRAINT execution_input_case_reason_code_check;
+ALTER TABLE execution_input_case ADD CONSTRAINT execution_input_case_reason_code_check
+    CHECK (reason_code IN ('legacy_unplanned_batch_closed','rejected_input','held_input_exception','leftover_input'));
+ALTER TABLE execution_input_case ADD COLUMN submitted_by uuid REFERENCES gebruiker(id);
+COMMENT ON COLUMN execution_input_case.submitted_by IS
+'D167: the supervisor who sent leftover input of a colleague for review; NULL for all other cases.';
+
+CREATE FUNCTION leftover_input_confirm(p_password text) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE actor uuid; auth text;
+BEGIN
+    actor:=execution_transaction_actor();
+    auth:=work_release_authenticate(actor,p_password);
+    RETURN jsonb_build_object('status',auth);
+END $$;
+REVOKE ALL ON FUNCTION leftover_input_confirm(text) FROM PUBLIC;
+COMMENT ON FUNCTION leftover_input_confirm(text) IS
+'D167: the original person confirms with his password that leftover input on this workstation is his own.';
+
+CREATE FUNCTION leftover_input_case_record(p_reason text,p_password text,p_pc uuid,p_rows jsonb) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE actor uuid; auth text; note text:=btrim(coalesce(p_reason,'')); item jsonb; prev execution_input_case%ROWTYPE;
+    v_path text; v_key text; v_payload jsonb; v_user uuid; v_operator uuid; v_at timestamptz; v_reg uuid; v_product uuid;
+    result jsonb:='[]'::jsonb;
+BEGIN
+    actor:=execution_transaction_actor();
+    IF length(note) NOT BETWEEN 3 AND 500 THEN
+        RAISE EXCEPTION 'Achtergebleven invoer doorsturen vereist een reden van 3 tot 500 tekens' USING ERRCODE='23514';
+    END IF;
+    IF p_pc IS NULL OR jsonb_typeof(p_rows)<>'array' OR jsonb_array_length(p_rows) NOT BETWEEN 1 AND 100 THEN
+        RAISE EXCEPTION 'Pc en 1 tot 100 regels vereist' USING ERRCODE='22023';
+    END IF;
+    -- Eerst alles toetsen, daarna pas het wachtwoord: een ongeldig verzoek telt geen poging.
+    FOR item IN SELECT value FROM jsonb_array_elements(p_rows) LOOP
+        v_path:=item->>'path'; v_key:=item->>'request_key'; v_payload:=item->'payload';
+        IF v_path IS NULL OR v_path !~ '^/(registraties|batches|lots|stilstand|overdracht)(/[0-9a-f-]{36}(/[a-z-]+)*)?$'
+           OR char_length(v_path)>200 OR v_key IS NULL OR char_length(v_key) NOT BETWEEN 1 AND 200
+           OR jsonb_typeof(v_payload) IS DISTINCT FROM 'object' OR octet_length(v_payload::text)>1048576 THEN
+            RAISE EXCEPTION 'Ongeldige regel achtergebleven invoer' USING ERRCODE='22023';
+        END IF;
+        -- D166: inhoud met een wachtwoord of token wordt nooit als zaak bewaard.
+        IF v_payload::text ~* '"(wachtwoord|nieuw_wachtwoord|password|token|secret)"\s*:' THEN
+            RAISE EXCEPTION 'Deze invoer bevat een wachtwoord of token en wordt niet bewaard' USING ERRCODE='22023';
+        END IF;
+        BEGIN
+            v_user:=nullif(item->>'user_id','')::uuid; v_operator:=nullif(item->>'operator_id','')::uuid;
+            v_at:=nullif(item->>'registered_at','')::timestamptz;
+        EXCEPTION WHEN others THEN RAISE EXCEPTION 'Ongeldige regel achtergebleven invoer' USING ERRCODE='22023'; END;
+        IF v_user IS NOT DISTINCT FROM actor THEN
+            RAISE EXCEPTION 'Eigen invoer bevestig je zelf met je wachtwoord' USING ERRCODE='42501';
+        END IF;
+        IF v_user IS NOT NULL AND NOT EXISTS (SELECT 1 FROM gebruiker WHERE id=v_user) THEN
+            RAISE EXCEPTION 'Onbekende oorspronkelijke persoon' USING ERRCODE='23503';
+        END IF;
+        IF v_operator IS NOT NULL AND NOT EXISTS (SELECT 1 FROM operator o WHERE o.id=v_operator
+               AND (v_user IS NULL OR o.gebruiker_id IS NULL OR o.gebruiker_id=v_user)) THEN
+            RAISE EXCEPTION 'Oorspronkelijke persoon en naam horen niet bij elkaar' USING ERRCODE='23503';
+        END IF;
+        -- Bevoegdheid voor het product van de registratie; is dat niet vast te stellen, dan een bevoegdheid voor alle producten.
+        v_reg:=coalesce(substring(v_path from '^/registraties/([0-9a-f-]{36})/'),
+            CASE WHEN v_path='/registraties' THEN v_payload->>'id' END,
+            v_payload->>'registratieId')::uuid;
+        v_product:=(SELECT product_id FROM stapregistratie WHERE id=v_reg);
+        IF authorization_permits(actor,'execution.correct',NULL,v_product,NULL) IS NOT TRUE THEN
+            RAISE EXCEPTION 'Geen actuele bevoegdheid om achtergebleven invoer door te sturen' USING ERRCODE='42501';
+        END IF;
+    END LOOP;
+    IF NOT EXISTS (SELECT 1 FROM pc WHERE id=p_pc) THEN RAISE EXCEPTION 'Onbekende pc' USING ERRCODE='23503'; END IF;
+    auth:=work_release_authenticate(actor,p_password);
+    IF auth<>'ok' THEN RETURN jsonb_build_object('status',auth); END IF;
+    FOR item IN SELECT value FROM jsonb_array_elements(p_rows) LOOP
+        v_path:=item->>'path'; v_key:=item->>'request_key'; v_payload:=item->'payload';
+        v_user:=nullif(item->>'user_id','')::uuid; v_operator:=nullif(item->>'operator_id','')::uuid;
+        v_at:=nullif(item->>'registered_at','')::timestamptz;
+        SELECT * INTO prev FROM execution_input_case WHERE source_path=v_path AND request_key=v_key FOR UPDATE;
+        IF FOUND THEN
+            -- Hetzelfde verzoek nog eens: dezelfde zaak. Iets anders onder dezelfde sleutel: weigeren.
+            IF (prev.reason_code,prev.payload,prev.user_id,prev.operator_id,prev.pc_id) IS DISTINCT FROM
+               ('leftover_input'::text,v_payload,v_user,v_operator,p_pc) THEN
+                RAISE EXCEPTION 'Voor deze invoer bestaat al een andere zaak' USING ERRCODE='23505';
+            END IF;
+        ELSE
+            INSERT INTO execution_input_case(request_key,source_path,payload,pc_id,user_id,operator_id,batchnummer,stapcode,
+                registered_at,http_status,reason_code,reason,submitted_by)
+            VALUES (v_key,v_path,v_payload,p_pc,v_user,v_operator,
+                left(coalesce(v_payload->>'batchnummer',v_payload->>'lotnummer'),40),left(v_payload->>'stapcode',20),
+                v_at,409,'leftover_input',note,actor)
+            RETURNING * INTO prev;
+        END IF;
+        result:=result||jsonb_build_object('path',v_path,'request_key',v_key,'case_id',prev.id);
+    END LOOP;
+    RETURN jsonb_build_object('status','recorded','cases',result);
+END $$;
+REVOKE ALL ON FUNCTION leftover_input_case_record(text,text,uuid,jsonb) FROM PUBLIC;
+COMMENT ON FUNCTION leftover_input_case_record(text,text,uuid,jsonb) IS
+'D167: a supervisor sends leftover input of an absent colleague, with reason and password, to review; never processed automatically.';
+
+CREATE OR REPLACE FUNCTION execution_input_case_resolve_confirmed(p_case uuid,p_decision text,p_note text,p_password text) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE actor uuid; c execution_input_case%ROWTYPE; auth text;
+BEGIN
+    actor:=execution_transaction_actor();
+    IF authorization_permits(actor,'execution.correct',NULL,NULL,NULL) IS NOT TRUE THEN
+        RAISE EXCEPTION 'Geen actuele bevoegdheid voor beoordeling van offline invoer' USING ERRCODE='42501';
+    END IF;
+    IF p_decision NOT IN ('rejected','handled') THEN RAISE EXCEPTION 'Kies afgewezen of afgehandeld' USING ERRCODE='22023'; END IF;
+    IF length(btrim(coalesce(p_note,''))) NOT BETWEEN 3 AND 500 THEN
+        RAISE EXCEPTION 'Afhandeling vereist een reden van 3 tot 500 tekens' USING ERRCODE='23514';
+    END IF;
+    SELECT * INTO c FROM execution_input_case WHERE id=p_case FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Onbekende offline invoerzaak' USING ERRCODE='23503'; END IF;
+    -- G-163-B2 N08 (D166): een uitzondering is geen geweigerde invoer; die wordt alleen nagekeken.
+    IF c.reason_code='held_input_exception' AND p_decision<>'handled' THEN
+        RAISE EXCEPTION 'Een uitzondering van een ploegleider kan alleen als nagekeken worden afgesloten' USING ERRCODE='22023';
+    END IF;
+    IF c.status<>'open' THEN RAISE EXCEPTION 'Deze zaak is al afgehandeld' USING ERRCODE='55000'; END IF;
+    IF c.user_id IS NOT DISTINCT FROM actor THEN
+        RAISE EXCEPTION 'Eigen geweigerde invoer wordt door een ander beoordeeld' USING ERRCODE='42501';
+    END IF;
+    -- D167: wie achtergebleven invoer doorstuurde, sluit die zaak niet zelf af.
+    IF c.submitted_by IS NOT DISTINCT FROM actor THEN
+        RAISE EXCEPTION 'Doorgestuurde invoer wordt door een ander beoordeeld' USING ERRCODE='42501';
+    END IF;
+    auth:=work_release_authenticate(actor,p_password);
+    IF auth<>'ok' THEN RETURN jsonb_build_object('status',auth); END IF;
+    UPDATE execution_input_case SET status=p_decision,resolved_by=actor,resolved_at=clock_timestamp(),resolution_note=btrim(p_note) WHERE id=p_case;
+    RETURN jsonb_build_object('status',p_decision);
+END $$;
+
+-- De beoordelaar ziet ook wie achtergebleven invoer doorstuurde (nieuw veld; de overige velden zijn gelijk aan 0177).
+CREATE OR REPLACE FUNCTION execution_input_case_list(p_open_only boolean) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE actor uuid;
+BEGIN
+    actor:=execution_transaction_actor();
+    IF authorization_permits(actor,'execution.correct',NULL,NULL,NULL) IS NOT TRUE THEN
+        RAISE EXCEPTION 'Geen actuele bevoegdheid voor beoordeling van offline invoer' USING ERRCODE='42501';
+    END IF;
+    RETURN coalesce((SELECT jsonb_agg(jsonb_build_object('id',c.id,'source_path',c.source_path,'payload',c.payload,'pc',p.naam,'user',g.gebruikersnaam,
+        'operator',o.naam,'batchnummer',c.batchnummer,'stapcode',c.stapcode,'registered_at',c.registered_at,'received_at',c.received_at,
+        'http_status',c.http_status,'reason_code',c.reason_code,'reason',c.reason,'status',c.status,
+        'resolved_by',r.gebruikersnaam,'resolved_at',c.resolved_at,'resolution_note',c.resolution_note,'submitted_by',s.gebruikersnaam) ORDER BY c.received_at,c.id)
+      FROM execution_input_case c LEFT JOIN pc p ON p.id=c.pc_id LEFT JOIN gebruiker g ON g.id=c.user_id LEFT JOIN operator o ON o.id=c.operator_id
+      LEFT JOIN gebruiker r ON r.id=c.resolved_by LEFT JOIN gebruiker s ON s.id=c.submitted_by WHERE NOT p_open_only OR c.status='open'),'[]'::jsonb);
 END $$;
 
 COMMIT;

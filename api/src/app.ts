@@ -7,6 +7,7 @@ import swagger from "@fastify/swagger";
 import swaggerUi from "@fastify/swagger-ui";
 import { Type, type TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import { registreerAuth } from "./auth.js";
+import { containsSecret } from "./geheim.js";
 import type { Db } from "./db.js";
 import { foutAfhandeling } from "./fouten.js";
 import authRoutes from "./routes/auth.js";
@@ -66,11 +67,7 @@ declare module "fastify" {
     directOnly?: boolean;
   }
 }
-/** Dezelfde namen als het invoerscherm uit de wachtrij weert (invoer/src/wachtrij.ts). */
-function containsSecret(body: unknown): boolean {
-  if (!body || typeof body !== "object") return false;
-  return Object.entries(body).some(([key, value]) => /wachtwoord|password|passphrase|authorization|token|sessionproof/i.test(key) || containsSecret(value));
-}
+
 
 export async function bouwApp({ db, jwtGeheim, logger = false, invoerMap, portaalMap, https, startRequestTestRoutes = false }: AppOpties) {
   // Strikt: onbekende eigenschappen geven een fout in plaats van stil te verdwijnen.

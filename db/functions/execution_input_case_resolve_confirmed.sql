@@ -1,7 +1,6 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- Afhandelen: andere persoon dan de invoerder, reden en wachtwoord; nooit automatische verwerking.
 CREATE OR REPLACE FUNCTION execution_input_case_resolve_confirmed(p_case uuid,p_decision text,p_note text,p_password text) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
 DECLARE actor uuid; c execution_input_case%ROWTYPE; auth text;
@@ -23,6 +22,10 @@ BEGIN
     IF c.status<>'open' THEN RAISE EXCEPTION 'Deze zaak is al afgehandeld' USING ERRCODE='55000'; END IF;
     IF c.user_id IS NOT DISTINCT FROM actor THEN
         RAISE EXCEPTION 'Eigen geweigerde invoer wordt door een ander beoordeeld' USING ERRCODE='42501';
+    END IF;
+    -- D167: wie achtergebleven invoer doorstuurde, sluit die zaak niet zelf af.
+    IF c.submitted_by IS NOT DISTINCT FROM actor THEN
+        RAISE EXCEPTION 'Doorgestuurde invoer wordt door een ander beoordeeld' USING ERRCODE='42501';
     END IF;
     auth:=work_release_authenticate(actor,p_password);
     IF auth<>'ok' THEN RETURN jsonb_build_object('status',auth); END IF;

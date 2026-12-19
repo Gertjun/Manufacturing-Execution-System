@@ -339,6 +339,101 @@ export async function afgeschermdeActies(): Promise<number> {
   return alle.filter(a => !eigenActie(a) && !isArchived(a)).length;
 }
 
+/**
+ * #169 pakket 1 (D167): achtergebleven invoer. Een regel die een andere sessie op deze pc vond, komt op "Persoonlijke
+ * herkomst niet bevestigd" te staan en gaat nooit vanzelf verder (D94). Hieronder de twee uitwegen.
+ */
+export const UNCONFIRMED_ORIGIN = "Persoonlijke herkomst niet bevestigd";
+const isUnconfirmedOrigin = (a: Actie) => a.status === "beoordeling" && !hasCaseLink(a) && !a.serverRejected &&
+  !!a.fout?.startsWith(UNCONFIRMED_ORIGIN);
+/** Nooit verstuurd en nog niet doorgestuurd: alleen zulke regels kunnen naar Invoer ter beoordeling. */
+const isLeftover = (a: Actie) => !hasCaseLink(a) && !a.serverRejected && !isArchived(a) && toegestaanOffline(a.pad) && !bevatGeheim(a.body) &&
+  (a.status === "wacht" || isUnconfirmedOrigin(a));
+/** Eigen achtergebleven invoer van een eerdere sessie, die de persoon zelf kan bevestigen. */
+export async function ownLeftoverInput(): Promise<Actie[]> {
+  return (await acties()).filter(isUnconfirmedOrigin);
+}
+/**
+ * De oorspronkelijke persoon bevestigt met zijn wachtwoord dat deze invoer van hem is. Daarna wacht ze weer en gaat ze op
+ * zijn eigen naam naar de server, die elk verzoek gewoon toetst. Alleen met verbinding; per regel in één opslagtransactie,
+ * met dezelfde sessie en de ongewijzigde regel. Geeft het aantal regels terug.
+ */
+export async function confirmOwnLeftover(wachtwoord: string): Promise<number> {
+  const token = sessie.token;
+  const identity = sessie.inhoud();
+  if (!token || !sessie.geldig() || !identity?.operatorId || identity.gedeeld) throw new Error("Log eerst in met je eigen account");
+  if (!navigator.onLine) throw new Error("Bevestigen kan alleen met verbinding.");
+  const { sub, operatorId } = identity as { sub: string; operatorId: string };
+  const rows = await ownLeftoverInput();
+  if (!rows.length) return 0;
+  await stuur("POST", "/conflicten/offline-invoer/eigen-bevestigen", { wachtwoord });
+  if (!sameSession(token, sub, operatorId)) throw new Error("Sessie gewijzigd; bevestig opnieuw");
+  let released = 0;
+  for (const row of rows) {
+    const outcome = await opslag.updateQueueEntry<Actie>(row.volgnr!, (current) => {
+      if (!current || !sameSession(token, sub, operatorId) || !sameAction(current, row) || !isUnconfirmedOrigin(current) ||
+          current.userId !== sub || current.operatorId !== operatorId) return null;
+      const { fout: _fout, ...rest } = current;
+      return { ...rest, status: "wacht" };
+    });
+    if (outcome !== "unchanged") released++;
+  }
+  await tel();
+  announceQueueChange(true);
+  void verwerk();
+  return released;
+}
+/** Mag deze gebruiker achtergebleven invoer van een ander doorsturen (ploegleider, D167)? De server toetst het per product. */
+export const mayForwardLeftover = () => !!rechten()?.personal &&
+  (!!rechten()?.global.includes("execution.correct") || !!rechten()?.products.some((p) => p.permission === "execution.correct"));
+/**
+ * Achtergebleven invoer van collega's op deze pc, alleen voor een ploegleider: hij mag hiervoor de inhoud en de naam zien
+ * (D167, wijziging op D94 en D166). Een ander ziet alleen een aantal (afgeschermdeActies).
+ */
+export async function leftoverOfOthers(): Promise<Actie[]> {
+  if (!mayForwardLeftover()) return [];
+  const token = sessie.token;
+  const alle = await opslag.alle<Actie>("wachtrij");
+  return token === sessie.token && mayForwardLeftover() ? alle.filter((a) => !eigenActie(a) && isLeftover(a)) : [];
+}
+/**
+ * De ploegleider stuurt achtergebleven invoer van een collega met reden en wachtwoord naar Invoer ter beoordeling. De
+ * regels blijven op deze pc, worden nooit verstuurd en komen nooit op een andere naam; ze krijgen de koppeling met hun
+ * zaak. Alleen met verbinding. Geeft het aantal doorgestuurde regels terug.
+ */
+export async function forwardLeftover(rows: Actie[], reden: string, wachtwoord: string): Promise<number> {
+  const token = sessie.token;
+  const identity = sessie.inhoud();
+  if (!token || !sessie.geldig() || !identity?.operatorId || identity.gedeeld) throw new Error("Log eerst in met je eigen account");
+  if (!mayForwardLeftover()) throw new Error("Alleen een ploegleider kan achtergebleven invoer doorsturen");
+  if (!navigator.onLine) throw new Error("Doorsturen kan alleen met verbinding.");
+  const { sub, operatorId } = identity as { sub: string; operatorId: string };
+  const wanted = rows.filter((a) => !eigenActie(a) && isLeftover(a));
+  if (!wanted.length) return 0;
+  const regels = await Promise.all(wanted.map(async (a) => ({
+    path: a.pad, request_key: await requestKey(a), registered_at: a.aangemaakt, payload: a.body ?? {},
+    user_id: a.userId && UUID.test(a.userId) ? a.userId : null, operator_id: a.operatorId && UUID.test(a.operatorId) ? a.operatorId : null,
+  })));
+  const answer = await stuur<{ status: string; cases?: { path: string; request_key: string; case_id: string }[] }>(
+    "POST", "/conflicten/offline-invoer/achtergebleven", { reden, wachtwoord, regels });
+  if (answer?.status !== "recorded" || !Array.isArray(answer.cases)) throw new Error("Onverwacht antwoord van de server; probeer het opnieuw");
+  let linked = 0;
+  for (let i = 0; i < wanted.length; i++) {
+    const row = wanted[i], regel = regels[i];
+    const found = answer.cases.find((c) => c.path === regel.path && c.request_key === regel.request_key);
+    if (!found || !UUID.test(found.case_id)) continue;
+    const outcome = await opslag.updateQueueEntry<Actie>(row.volgnr!, (current) => {
+      if (!current || !sameSession(token, sub, operatorId) || !sameAction(current, row) || !isLeftover(current)) return null;
+      return { ...current, status: "beoordeling", caseId: found.case_id, caseStatus: "open",
+        fout: "Door een ploegleider naar Invoer ter beoordeling gestuurd; wordt niet verstuurd" };
+    });
+    if (outcome !== "unchanged") linked++;
+  }
+  await tel();
+  announceQueueChange(true);
+  return linked;
+}
+
 // Alleen de expliciet behouden, reguliere offline acties. Geen besluiten,
 // correcties, middelkeuzes (#163, D165), feedback of wachtwoorden via de wachtrij.
 function toegestaanOffline(pad: string): boolean {

@@ -3550,6 +3550,56 @@ describe("#117.4/#118/#119 werkplanning en werkvrijgave API", () => {
 });
 
 describe("#120.5 conflictproces geweigerde offline invoer (D124/C4)", () => {
+  test("#169 pakket 1 (D167): eigen achtergebleven invoer bevestigen; ploegleider stuurt invoer van een collega naar beoordeling", async () => {
+    const opa=await login("operator.a","PC-01");
+    const svPc=await login("mes.supervisor","PC-01");
+    const sv2=await login("mes.supervisor.b","PC-01");
+    const ids=(await beheerDb.query("SELECT g.id AS user_id,o.id AS operator_id FROM fabriek.gebruiker g JOIN fabriek.operator o ON o.gebruiker_id=g.id WHERE g.gebruikersnaam='operator.a'")).rows[0];
+    const svId=(await beheerDb.query("SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam='mes.supervisor'")).rows[0].id;
+    // 1. Eigen invoer bevestigen: alleen het juiste wachtwoord; niets wordt vastgelegd.
+    const eigen="/conflicten/offline-invoer/eigen-bevestigen";
+    assert.equal((await verzoek("POST",eigen,opa,{wachtwoord:"fout"})).status,403);
+    assert.equal((await verzoek("POST",eigen,opa,{wachtwoord:"demo",extra:1})).status,400);
+    const ok=await verzoek("POST",eigen,opa,{wachtwoord:"demo"});
+    assert.equal(ok.status,200,JSON.stringify(ok.body)); assert.deepEqual(ok.body,{status:"ok"});
+    // 2. Ploegleider stuurt de invoer van de afwezige operator naar beoordeling.
+    const route="/conflicten/offline-invoer/achtergebleven";
+    const key=randomUUID(), payload={waarden:[{veldcode:"P",gemeten:7}],batchnummer:"B-FICT-169",stapcode:"PS1"};
+    const regel={path:"/registraties/"+randomUUID()+"/waarden",request_key:key,registered_at:"2026-12-19T06:00:00.000Z",payload,...ids};
+    const body={reden:"Fictief: collega is naar huis",wachtwoord:"demo",regels:[regel]};
+    assert.equal((await verzoek("POST",route,opa,{...body,regels:[{...regel,user_id:svId,operator_id:null}]})).status,403,"een operator stuurt geen invoer van een ander door");
+    assert.equal((await verzoek("POST",route,svPc,{...body,reden:"x"})).status,400);
+    assert.equal((await verzoek("POST",route,svPc,{...body,regels:[]})).status,400);
+    assert.equal((await verzoek("POST",route,svPc,{...body,regels:[{...regel,path:"/auth/login"}]})).status,422,"alleen wachtrijpaden");
+    assert.equal((await verzoek("POST",route,svPc,{...body,regels:[{...regel,payload:{wachtwoord:"fictief-geheim-169"}}]})).status,400,"geen wachtwoord als zaak");
+    assert.equal((await verzoek("POST",route,svPc,{...body,regels:[{...regel,user_id:svId,operator_id:null}]})).status,403,"eigen invoer bevestig je zelf");
+    assert.equal((await verzoek("POST",route,svPc,{...body,wachtwoord:"fout"})).status,403);
+    const r=await verzoek("POST",route,svPc,body);
+    assert.equal(r.status,200,JSON.stringify(r.body));
+    assert.equal(r.body.status,"recorded"); assert.equal(r.body.cases.length,1); assert.equal(r.body.cases[0].request_key,key);
+    const {rows:[z]}=await beheerDb.query("SELECT * FROM fabriek.execution_input_case WHERE id=$1",[r.body.cases[0].case_id]);
+    assert.equal(z.reason_code,"leftover_input"); assert.equal(z.status,"open"); assert.deepEqual(z.payload,payload);
+    assert.equal(z.user_id,ids.user_id); assert.equal(z.operator_id,ids.operator_id); assert.equal(z.submitted_by,svId);
+    assert.equal(z.reason,"Fictief: collega is naar huis"); assert.equal(z.batchnummer,"B-FICT-169"); assert.equal(z.stapcode,"PS1");
+    assert.equal(new Date(z.registered_at).toISOString(),"2026-12-19T06:00:00.000Z"); assert.ok(z.pc_id);
+    const {rows:[{n:leak}]}=await beheerDb.query("SELECT count(*)::int AS n FROM fabriek.execution_input_case c WHERE c::text LIKE '%fictief-geheim-169%'");
+    assert.equal(leak,0,"geen wachtwoord bewaard");
+    // Hetzelfde nog eens: dezelfde zaak. Andere inhoud onder dezelfde sleutel: geweigerd.
+    const again=await verzoek("POST",route,svPc,body);
+    assert.equal(again.status,200); assert.equal(again.body.cases[0].case_id,z.id);
+    assert.equal((await verzoek("POST",route,svPc,{...body,regels:[{...regel,payload:{...payload,stapcode:"PS2"}}]})).status,409);
+    // De oorspronkelijke persoon ziet zijn zaak; de beoordelaar ziet wie haar stuurde.
+    assert.ok((await verzoek("GET","/conflicten/offline-invoer/mijn",opa)).body.some((x:any)=>x.id===z.id));
+    const lijst=await verzoek("GET","/conflicten/offline-invoer",sv2);
+    assert.ok(lijst.body.some((x:any)=>x.id===z.id && x.submitted_by==="mes.supervisor" && x.user==="operator.a"),JSON.stringify(lijst.body).slice(0,300));
+    // Wie de zaak stuurde, sluit haar niet zelf af; een andere ploegleider wel.
+    const af="/conflicten/offline-invoer/"+z.id+"/afhandelen";
+    const own=await verzoek("POST",af,svPc,{besluit:"handled",reden:"Fictief nagekeken",wachtwoord:"demo"});
+    assert.equal(own.status,403,JSON.stringify(own.body));
+    const done=await verzoek("POST",af,sv2,{besluit:"handled",reden:"Fictief nagekeken",wachtwoord:"demo"});
+    assert.equal(done.status,200,JSON.stringify(done.body)); assert.equal(done.body.status,"handled");
+  });
+
   test("wachtrijverzoek dat de server weigert: één zaak met volledige inhoud, geautoriseerd afgehandeld", async () => {
     const opa=await login("operator.a","PC-01");
     const {rows:[bestaand]}=await beheerDb.query("SELECT batchnummer FROM fabriek.batch ORDER BY batchnummer LIMIT 1");

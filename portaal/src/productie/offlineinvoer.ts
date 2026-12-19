@@ -6,14 +6,16 @@ import { haal, stuur } from "../basis";
 // automatisch verwerkt. Een eigen geweigerde invoer handelt een ander af (database).
 interface Zaak { id: string; source_path: string; payload: unknown; pc: string | null; user: string | null; operator: string | null; batchnummer: string | null;
   stapcode: string | null; registered_at: string | null; received_at: string; http_status: number; reason_code: string; reason: string | null; status: string;
-  resolved_by: string | null; resolved_at: string | null; resolution_note: string | null }
+  resolved_by: string | null; resolved_at: string | null; resolution_note: string | null; submitted_by?: string | null }
 
 const tijd = (t: string | null) => t ? new Date(t).toLocaleString("nl-NL", { timeZone: "Europe/Amsterdam" }) : "onbekend";
 const REDEN: Record<string, string> = { legacy_unplanned_batch_closed: "Ongeplande batch (route gesloten)", rejected_input: "Geweigerd door de server",
-  held_input_exception: "Uitzondering: middel kiezen met niet-verzonden invoer" };
+  held_input_exception: "Uitzondering: middel kiezen met niet-verzonden invoer", leftover_input: "Achtergebleven invoer, doorgestuurd door een ploegleider" };
 const STATUS: Record<string, string> = { open: "Open – beoordeling nodig", rejected: "Afgewezen", handled: "Afgehandeld" };
 // D166: geen weigering maar een uitzondering van een ploegleider; alleen nakijken en sluiten.
 const isException = (z: Zaak) => z.reason_code === "held_input_exception";
+// #169 pakket 1 (D167): niet verstuurde invoer van een afwezige collega; telt niet vanzelf mee.
+const isLeftover = (z: Zaak) => z.reason_code === "leftover_input";
 const heldCount = (z: Zaak) => (z.payload as { held_input_count?: number } | null)?.held_input_count ?? "onbekend aantal";
 const caseState = (status: string) => {
   const known = Object.prototype.hasOwnProperty.call(STATUS, status);
@@ -49,6 +51,9 @@ export async function offlineInvoer(alleen_open = true): Promise<void> {
         h("p", { class: "sub" }, `${z.user ?? "onbekende gebruiker"} (${z.operator ?? "onbekende naam"}) op ${z.pc ?? "onbekende pc"}`),
         ...(isException(z) ? [h("p", {}, `Vastgelegd: ${tijd(z.received_at)}`), h("p", {}, "Reden van de ploegleider: " + (z.reason ?? "geen uitleg")),
           h("p", {}, `Op deze pc staat nog ${heldCount(z)} keer invoer die niet is verstuurd. Laat nagaan wat dat was en of alles alsnog is vastgelegd. Een ander dan de ploegleider die de uitzondering maakte, sluit deze zaak.`)]
+          : isLeftover(z) ? [h("p", {}, `Ingevoerd op het apparaat: ${tijd(z.registered_at)} · doorgestuurd: ${tijd(z.received_at)}`),
+            h("p", {}, `Doorgestuurd door ${z.submitted_by ?? "onbekend"}. Reden: ${z.reason ?? "geen uitleg"}`),
+            h("p", {}, "Deze invoer is nooit verstuurd en telt niet mee. Laat de collega de waarden zo nodig zelf opnieuw invoeren, of leg ze vast via de gewone correctieroute. Een ander dan wie haar doorstuurde, sluit deze zaak.")]
           : [h("p", {}, `Ingevoerd op het apparaat: ${tijd(z.registered_at)} · ontvangen: ${tijd(z.received_at)}`), h("p", {}, "Reden van de server: " + (z.reason ?? "geen uitleg"))]),
         disclosure("Oorspronkelijke invoer – technische details",
           h("p", {}, `Technische route: ${z.source_path} · HTTP ${z.http_status} · ${z.reason_code}`),

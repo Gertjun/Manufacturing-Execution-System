@@ -1510,6 +1510,68 @@ try {
               stopStatus(); onPost = null; await reset();
             }
 
+            // #169 pakket 1 (D167): achtergebleven invoer van een collega. Eigen invoer bevestigen; ploegleider stuurt door.
+            {
+              const leftoverPath = `/registraties/${regId}/waarden`;
+              const leftoverRow = (extra = {}) => ({ pad: leftoverPath, body: { waarden: [{ veldcode: "P", gemeten: 4 }] }, registratieId: regId, status: "wacht", ...extra });
+              const viaOtherSession = async () => { sessie.token = bToken; await vernieuwRechten(); await verwerk(); await wq.queueIdle(); };
+              const asA = async () => { sessie.token = aToken; projectie = { ...projectie, global: ["handover.record"] }; await vernieuwRechten(); };
+              let confirmStatus = 200, forwardStatus = 200, forwardBody = null, rowPosts = 0;
+              const leftoverServer = async (url, options) => {
+                if (url === "/conflicten/offline-invoer/eigen-bevestigen") return confirmStatus === 200 ? json({ status: "ok" }) : json({ fout: "Het wachtwoord klopt niet" }, confirmStatus);
+                if (url === "/conflicten/offline-invoer/achtergebleven") {
+                  forwardBody = JSON.parse(options.body);
+                  if (forwardStatus !== 200) return json({ fout: "Het wachtwoord klopt niet" }, forwardStatus);
+                  return json({ status: "recorded", cases: forwardBody.regels.map((r, i) => ({ path: r.path, request_key: r.request_key, case_id: "bbbbbbbb-1690-4169-8169-00000000000" + (i + 1) })) });
+                }
+                if (url === leftoverPath) { rowPosts++; return json(build([])); }
+                return json({ fout: "Fictief onverwacht" }, 500);
+              };
+              const fresh = async () => { await reset(); onPost = leftoverServer; };
+              // a) Eigen invoer: na een andere sessie op "herkomst niet bevestigd"; zichtbaar voor de eigenaar, verstuurd na bevestigen.
+              await fresh(); await asA(); await addRow(leftoverRow());
+              await viaOtherSession(); await asA();
+              const own = await wq.ownLeftoverInput();
+              check("#169 eigen invoer van een eerdere keer staat klaar om te bevestigen, niet verstuurd", own.length === 1 && own[0].status === "beoordeling" && rowPosts === 0);
+              confirmStatus = 403;
+              let failure = ""; await wq.confirmOwnLeftover("fout").catch(e => { failure = String(e); });
+              check("#169 onjuist wachtwoord: melding, regel ongewijzigd en niet verstuurd", /wachtwoord/i.test(failure) && (await wq.ownLeftoverInput()).length === 1 && rowPosts === 0, failure);
+              confirmStatus = 200;
+              const released = await wq.confirmOwnLeftover("fictief-goed"); await wq.queueIdle();
+              const leftAfter = (await opslag.alle("wachtrij")).filter(r => r.registratieId === regId);
+              check("#169 bevestigd: precies één keer op eigen naam verstuurd en weg", released === 1 && rowPosts === 1 && leftAfter.length === 0, `${released}/${rowPosts}/${leftAfter.length}`);
+              // b) Een gewone operator ziet van een collega alleen een aantal.
+              await fresh(); rowPosts = 0; await asA(); await addRow(leftoverRow());
+              await viaOtherSession();
+              check("#169 een operator zonder correctierecht ziet geen inhoud of naam van een collega", (await wq.leftoverOfOthers()).length === 0 && await wq.afgeschermdeActies() === 1);
+              // c) De ploegleider ziet de invoer en stuurt hem met reden door; de regel wordt nooit verstuurd.
+              projectie = { ...projectie, products: [...projectie.products, { product: "P1", permission: "execution.correct" }] }; await vernieuwRechten();
+              const theirs = await wq.leftoverOfOthers();
+              check("#169 de ploegleider ziet inhoud en naam van de collega", theirs.length === 1 && theirs[0].userId === "a" && JSON.stringify(theirs[0].body) === JSON.stringify(leftoverRow().body));
+              forwardStatus = 403;
+              failure = ""; await wq.forwardLeftover(theirs, "Fictief: collega is naar huis", "fout").catch(e => { failure = String(e); });
+              const untouched = (await opslag.alle("wachtrij")).filter(r => r.registratieId === regId);
+              check("#169 onjuist wachtwoord bij doorsturen: regel ongewijzigd, geen koppeling", /wachtwoord/i.test(failure) && untouched.length === 1 && !untouched[0].caseId, failure);
+              forwardStatus = 200;
+              const n = await wq.forwardLeftover(theirs, "Fictief: collega is naar huis", "fictief-goed");
+              const sentRow = forwardBody.regels[0];
+              check("#169 doorsturen stuurt pad, sleutel, moment en de oorspronkelijke inhoud mee, en de reden",
+                n === 1 && forwardBody.reden === "Fictief: collega is naar huis" && sentRow.path === leftoverPath && sentRow.registered_at === "2026-12-01T06:00:00.000Z" &&
+                JSON.stringify(sentRow.payload) === JSON.stringify(leftoverRow().body) && sentRow.user_id === null && typeof sentRow.request_key === "string" && sentRow.request_key.length === 64,
+                JSON.stringify(forwardBody).slice(0, 300));
+              await verwerk(); await wq.queueIdle();
+              const linked = (await opslag.alle("wachtrij")).filter(r => r.registratieId === regId);
+              check("#169 doorgestuurde regel blijft op de pc, gekoppeld aan de zaak, en wordt nooit verstuurd",
+                linked.length === 1 && linked[0].caseId === "bbbbbbbb-1690-4169-8169-000000000001" && linked[0].caseStatus === "open" && linked[0].status === "beoordeling" && rowPosts === 0);
+              check("#169 na doorsturen staat de regel niet meer bij achtergebleven invoer", (await wq.leftoverOfOthers()).length === 0);
+              check("#169 een doorgestuurde regel houdt de middelkeuze niet meer tegen (zoals een D166-uitzondering)", (await wq.heldInput(regId)).length === 0);
+              // d) De eigenaar kan een doorgestuurde regel niet meer zelf bevestigen.
+              await asA();
+              check("#169 een doorgestuurde regel kan de eigenaar niet meer bevestigen", (await wq.ownLeftoverInput()).length === 0 && await wq.confirmOwnLeftover("fictief-goed") === 0 && rowPosts === 0);
+              projectie = { ...projectie, products: projectie.products.filter(p => p.permission !== "execution.correct") };
+              await asA(); onPost = null; await reset();
+            }
+
             // G-163-B2 N03: elk direct antwoordpad volgt de server als M1 daar niet (meer) bestaat, ook als er tijdens het
             // wachten gewoon iets is ingevuld; een keuze die tijdens het wachten is bevestigd, blijft staan.
             {
@@ -1984,7 +2046,7 @@ try {
   }
   for (const naam of results) console.log("OK " + naam);
   // Exacte telling: een stil overgeslagen controle valt zo op (G-161-B4).
-  assert.equal(results.length, 321, `aantal controles ${results.length}`);
+  assert.equal(results.length, 332, `aantal controles ${results.length}`);
   console.log(results.length + " D101-controles geslaagd");
 } finally {
   await browser?.close();
