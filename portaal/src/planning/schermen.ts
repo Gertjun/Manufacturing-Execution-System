@@ -181,13 +181,13 @@ export async function week(van?: string) {
 
   toon(
     kop(`Week van ${new Date(`${maandag}T12:00:00`).toLocaleDateString("nl-NL", { day: "numeric", month: "long", year: "numeric" })}`,
-      `Welke batches op welke dag. Nieuwe batches ontstaan bij de werkvrijgave (Productieorders en werkvrijgave); hier verschuif je bestaande batches of laat je ze vervallen. Een operator start een geplande batch in de eerste stap van de route; daarna liggen dag en product vast.${
+      `Welke batches op welke dag. Nieuwe batches ontstaan bij de werkuitgifte (Productieorders en werkuitgifte); hier verschuif je bestaande batches of laat je ze vervallen. Een operator start een geplande batch in de eerste stap van de route; daarna liggen dag en product vast.${
         w.ruimte.length ? ` Deze week nog ruimte voor ${w.ruimte.map((r) => `${r.aantal} van ${r.product}`).join(", ")}.` : ""}`,
       h("div", { class: "knoppen-klein" },
         h("a", { class: "knop knop-stil", href: `#/planning/week/${plusDagen(maandag, -7)}` }, "Vorige week"),
         h("a", { class: "knop knop-stil", href: "#/planning/week" }, "Deze week"),
         h("a", { class: "knop knop-stil", href: `#/planning/week/${plusDagen(maandag, 7)}` }, "Volgende week"),
-        magWerkplanning() ? h("a", { class: "knop knop-hoofd", href: "#/planning/werkvrijgave" }, "Naar werkvrijgave") : null)),
+        magWerkplanning() ? h("a", { class: "knop knop-hoofd", href: "#/planning/werkvrijgave" }, "Naar werkuitgifte") : null)),
     w.achterstand.length
       ? h("section", { class: "blok let-op-blok" },
           h("h2", {}, `Nog niet gestart (${w.achterstand.length})`),

@@ -4,9 +4,11 @@ import { requiresGlobalExecutionRead, personalSession } from "../modules/authori
 import type { FastifyRequest } from "fastify";
 import { lees } from "../db.js";
 import { ApiFout, niet } from "../fouten.js";
-import { Markering, StapCode, NulGetal, NulGeheel } from "./schemas.js";
+import { Markering, StapCode, NulGetal, NulGeheel, MeasurementEvidence } from "./schemas.js";
 import { Stilstand, STILSTAND_SQL } from "./stilstand.js";
 import { cpk, regelkaart, REGELS, MIN_PUNTEN } from "../regelkaart.js";
+
+import { measurementEvidenceColumns, measurementEvidenceJoin } from "./measurement-evidence.js";
 
 // Analyses voor de portalen. Elke analyse is een eigen route, zodat een portaal
 // kan kiezen welke het toont.
@@ -31,7 +33,7 @@ const OptGetal = NulGetal();
 
 /** Basis: alle actuele waarden met hun context. */
 const WAARDEN_SQL = `
-  SELECT w.id, coalesce(b.batchnummer, l.lotnummer) AS batch_of_lot,
+  SELECT w.id, r.id AS registration_id, v.id AS field_id, (r.nageleverd_door IS NOT NULL) AS nageleverd, coalesce(b.batchnummer, l.lotnummer) AS batch_of_lot,
          coalesce(l.lotnummer, lb.lotnummer) AS lotnummer,
          s.code AS stap, s.volgorde, r.poging, v.code AS veld, v.naam AS veldnaam, v.eenheid, v.decimalen,
          w.setting, w.gemeten, w.grens_min, w.grens_max, w.tolerantie, w.tolerantie_soort,
@@ -203,6 +205,8 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
               gecorrigeerd: Type.Boolean(),
               ingevoerd_op: Tijd,
               product: Type.Optional(OptTekst),
+              nageleverd: Type.Optional(Type.Boolean()),
+              ...MeasurementEvidence,
             }),
           ),
         },
@@ -212,11 +216,13 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       const q = req.query;
       return lees(
         app.db,
-        `SELECT * FROM (${WAARDEN_SQL}) x
+        `SELECT x.*, ${measurementEvidenceColumns} FROM (SELECT * FROM (${WAARDEN_SQL}) x
           WHERE markering <> 'ok' AND ${PERIODE_SQL("ingevoerd_op", 1, 2)}
             AND ($3::text IS NULL OR stap = $3) AND ($4::text IS NULL OR veld = $4) AND ($5::text IS NULL OR markering = $5)
             AND ${PRODUCT_SQL("product_id", 7)}
-          ORDER BY ingevoerd_op DESC LIMIT $6`,
+          ORDER BY ingevoerd_op DESC, id LIMIT $6) x
+          ${measurementEvidenceJoin("x.registration_id", "x.field_id")}
+          ORDER BY x.ingevoerd_op DESC, x.id`,
         [q.van ?? null, q.tot ?? null, q.stapcode ?? null, q.veld ?? null, q.markering ?? null, q.limiet ?? 500, q.product ?? null],
       ) as never;
     },
@@ -848,7 +854,10 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
             veld: Type.Object({ code: Type.String(), naam: Type.String(), stap: Type.String(), soort: Type.String(), eenheid: OptTekst, purpose: PurposeSchema, grens_min: OptGetal, grens_max: OptGetal, decimalen: NulGeheel(),
               grenzen_per_product: Type.Optional(Type.Boolean()) }),
             getekend: Type.Union([Type.Literal("gemeten"), Type.Literal("afwijking_van_setting")]),
-            punten: Type.Array(Type.Object({ tijd: Tijd, nummer: Type.String(), waarde: Type.Number(), signaal: NulGeheel() })),
+            punten: Type.Array(Type.Object({ tijd: Tijd, nummer: Type.String(), waarde: Type.Number(), signaal: NulGeheel(),
+              // Voorstel 8 (W46-12): ook de gemeten waarde en de instelling, zodat het scherm kan wisselen tussen
+              // "verschil met instelling" en "gemeten waarde". Optioneel: oudere schermen negeren ze.
+              gemeten: Type.Optional(Type.Number()), setting: Type.Optional(OptGetal), markering: Type.Optional(Type.String()) })),
             gemiddelde: OptGetal, sigma: OptGetal, bovengrens: OptGetal, ondergrens: OptGetal,
             mr_gemiddeld: OptGetal, mr_bovengrens: OptGetal, cpk: OptGetal,
             voorlopig: Type.Boolean({ description: "Minder dan 20 metingen: nog geen betrouwbare grenzen, geen Cpk" }),
@@ -877,7 +886,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       return {
         veld: v,
         getekend: v.soort === "procesparameter" ? "afwijking_van_setting" : "gemeten",
-        punten: p.map((x, i) => ({ tijd: new Date(x.tijd).toISOString(), nummer: x.nummer, waarde: x.waarde, signaal: sig.get(i) ?? null })),
+        punten: p.map((x, i) => ({ tijd: new Date(x.tijd).toISOString(), nummer: x.nummer, waarde: x.waarde, signaal: sig.get(i) ?? null, gemeten: x.gemeten, setting: x.setting, markering: x.markering })),
         gemiddelde: k.gemiddelde, sigma: k.sigma, bovengrens: k.bovengrens, ondergrens: k.ondergrens,
         mr_gemiddeld: k.mr_gemiddeld, mr_bovengrens: k.mr_bovengrens,
         cpk: v.soort === "procesparameter" || k.voorlopig || (v.grenzen_per_product && !req.query.product) ? null : cpk(k.gemiddelde, k.sigma, v.grens_min, v.grens_max),

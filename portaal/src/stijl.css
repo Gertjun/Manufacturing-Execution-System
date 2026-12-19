@@ -415,7 +415,7 @@ body.wand .wand-stap { min-height: 0; overflow: hidden; }
 
 /* Certificaat per lot (A4) */
 .certificaat { background: var(--vlak); color: var(--print-inkt); max-width: 210mm; padding: 16mm 16mm 12mm; margin-top: var(--space-4); border: 1px solid var(--lijn); box-shadow: var(--print-schaduw); position: relative; font-size: 10.5pt; }
-.certificaat.concept::before { content: "CONCEPT"; position: absolute; inset: 40% 0 auto; text-align: center; font-size: 72pt; font-weight: 700; color: var(--print-concept); transform: rotate(-20deg); pointer-events: none; }
+.certificaat.concept .cert-nummer { border: 2px solid currentColor; padding: var(--space-1) var(--space-2); }
 .cert-kop { display: flex; justify-content: space-between; gap: var(--space-4); border-bottom: 2px solid var(--print-inkt); padding-bottom: var(--space-2); margin-bottom: var(--space-3); }
 .cert-bedrijf { font-size: 14pt; font-weight: 700; }
 .cert-titel { text-align: right; }
@@ -478,6 +478,9 @@ label.knop:has(+ .verborgen:focus-visible) { outline: 3px solid var(--focus, var
 /* Stilstand is overal rood (D51, ROADMAP #43). */
 .stil-blok { border-left: var(--mes-linkeraccent) solid var(--status-kritiek); }
 .stil-blok h2 { color: var(--grens); }
+/* Bevinding 113: herkenbaar symbool naast "Nu stil", niet alleen kleur; duur blijft op één regel. */
+.stil-blok .standstill-symbol { margin-right: var(--space-2); }
+.duration-value { white-space: nowrap; }
 
 /* Planning: vorige stap niet op tijd (D52). Oranje tekst met ⚠, nooit alleen kleur. */
 .plan-waarschuwing { color: var(--tol); font-weight: 700; }
@@ -846,9 +849,9 @@ a.merk:hover { text-decoration: underline; }
 .deel-storing { stroke: var(--grens); stroke-width: 1; }
 .blokje.deel-wacht, .blokje.reeks-tol { background: var(--mes-grafiek-tol); border: 1px solid var(--tol); }
 .blokje.deel-storing, .blokje.arcering-kritiek { background: repeating-linear-gradient(-45deg, var(--mes-grafiek-grens) 0 3px, var(--op-kleur) 3px 4.5px); border: 1px solid var(--grens); }
-.regelkaart .rk-zone-1, .trend-zone-1 { fill: var(--mes-zone-1); }
-.regelkaart .rk-zone-2, .trend-zone-2 { fill: var(--mes-zone-2); }
-.regelkaart .rk-zone-3, .trend-zone-3 { fill: var(--mes-zone-3); }
+.regelkaart .rk-zone-1 { fill: var(--mes-zone-1); }
+.regelkaart .rk-zone-2 { fill: var(--mes-zone-2); }
+.regelkaart .rk-zone-3 { fill: var(--mes-zone-3); }
 .regelkaart .rk-lijn { stroke: var(--mes-structuur); opacity: 1; }
 .regelkaart .rk-punt { fill: var(--mes-structuur); }
 .regelkaart .rk-signaal { fill: var(--grens); }
@@ -912,4 +915,27 @@ a.merk:hover { text-decoration: underline; }
   .formula-editor > button, .formula-trial > button { justify-self: start; }
   .formula-trial { border-top: 1px solid var(--lijn); padding-top: var(--space-3); }
   .formula-trial input { max-width: 14rem; min-height: var(--doel-min); }
+}
+
+/* Windows-hertest 6.1, bevinding 12: afgewezen ronde valt op (amber, teken en tekst). */
+@media screen {
+  .engineering-revisiestatus.engineering-afgewezen { color: var(--tol); background: var(--signaal-vlak); font-weight: 700; }
+  .engineering-revisiestatus.engineering-afgewezen::before { content: "⚠ " / ""; }
+}
+
+/* H3/H4: a stored assessment uses a frame, separate from the statistical diamond. */
+.regelkaart .rk-assessment-limit, .regelkaart .rk-assessment-tolerance { fill: none; stroke-width: 2; pointer-events: none; }
+.regelkaart .rk-assessment-limit { stroke: var(--grens); }
+.regelkaart .rk-assessment-tolerance { stroke: var(--tol); stroke-dasharray: 3 2; }
+.rk-leg-assessment-limit, .rk-leg-assessment-tolerance { display: inline-block; width: 12px; height: 12px; margin-right: var(--space-1); vertical-align: middle; border: 2px solid var(--grens); }
+.rk-leg-assessment-tolerance { border-color: var(--tol); border-style: dashed; }
+
+/* Bevinding 109/111: Beheer → Server. Neutrale stand zonder groene herstelclaim; onderhoudslogboek met vaste kop
+   in een eigen scrollvak op brede schermen. Telefoon houdt de kaartjes, afdrukken toont het hele logboek. */
+.maintenance-date { white-space: nowrap; }
+.maintenance-file { overflow-wrap: anywhere; }
+.maintenance-note { display: inline-block; min-width: 16ch; max-width: 48ch; white-space: normal; overflow-wrap: anywhere; }
+@media screen and (min-width: 600px) {
+  .maintenance-log .tabel-kader { max-height: 28rem; overflow: auto; }
+  .maintenance-log .tabel thead th { position: sticky; top: 0; z-index: 1; }
 }

@@ -96,6 +96,19 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
   }, async (req) => persoonlijkeTransactie(app.db, req, async (tx) =>
     (await tx.query("SELECT fabriek.execution_input_case_mine() AS data")).rows[0].data));
 
+  // #161 (D164): bestaat er voor exact deze lokaal bewaarde verzoeken een eigen centrale zaak, en met welke status?
+  // Geen tijdvenster; alleen zaken van de ingelogde gebruiker (andere eigenaar: geen antwoord).
+  app.post("/offline-invoer/status", {
+    preHandler: personalSession,
+    schema: { tags: ["conflicten"], description: "Status van eigen centrale zaken voor lokaal bewaarde, geweigerde wachtrijverzoeken.",
+      body: Type.Object({ requests: Type.Array(Type.Object({ path: Type.String({ minLength: 1, maxLength: 200 }),
+        request_key: Type.String({ minLength: 1, maxLength: 200 }), registered_at: Type.String({ minLength: 20, maxLength: 40 }) },
+        { additionalProperties: false }), { maxItems: 100 }) }, { additionalProperties: false }),
+      response: { 200: Type.Array(Type.Object({ path: Type.String(), request_key: Type.String(), registered_at: Type.String(), case_id: Type.String(),
+        status: Type.Union([Type.Literal("open"), Type.Literal("handled"), Type.Literal("rejected")]), payload: Type.Unknown() })) } },
+  }, async (req) => persoonlijkeTransactie(app.db, req, async (tx) =>
+    (await tx.query("SELECT fabriek.execution_input_case_lookup($1::jsonb) AS data", [JSON.stringify(req.body.requests)])).rows[0].data));
+
   app.post("/offline-invoer/:id/afhandelen", {
     preHandler: personalSession,
     schema: { tags: ["conflicten"], params: Type.Object({ id: Type.String({ format: "uuid" }) }),

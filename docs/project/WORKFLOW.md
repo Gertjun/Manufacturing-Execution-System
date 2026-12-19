@@ -11,6 +11,8 @@ Akkoord opdrachtgever 2 december 2026. Deze werkwijze verandert geen MES-scope o
 ## Overdracht
 Begin iedere taak met actuele PR-head/base en CI, AGENTS.md, CLAUDE.md, ROADMAP.md, DECISIONS.md, relevante acceptatiecriteria en het actieve werkpakket. Leg uitgangscommit, doel, grenzen, gewijzigde bestanden, tests met resultaten, ontbrekend bewijs, risico's en volgende stap vast in taakrapport/PR. Geen parallelle schrijvers op dezelfde branch. Bij uitputting tegoed: stop veilig, bewaar overdraagbare commits op taakbranch of exporteer patch; Chat kan alleen vastgelegde inhoud overnemen. GitHub is de bron van waarheid, niet een gedeelde chatsessie.
 
+**Voortgang standaard op GitHub (D159).** Zodat Claude en ChatGPT elkaar op elk moment kunnen opvolgen: tussenverslag van de Windows-test op PR #18 na elk testblok en zodra Geert uitkomsten deelt; taakrapport op de taak-PR na elke afgeronde bouwstap; open adviezen met opties bij de taak-PR. Elk commentaar eindigt met "Volgende stap". Een opvolgende AI begint bij het laatste commentaar op PR #18 en de taak-PR, en bij ROADMAP #160.
+
 ## Teststrategie
 Volg [TEST-STRATEGY.md](TEST-STRATEGY.md); dit document regelt alleen samenwerking en overdracht.
 

@@ -1,5 +1,7 @@
 # Fase 6.1 — uitvoeringsregister #32
 
+> **Actuele hervatcontext 11 december 2026:** de Windows-hertest is afgesloten met NO-GO functionele acceptatie, GO voorbereiding herstel. Zie ROADMAP #160 en PR #35 voor H1–H6 en de actuele beslis-/bewijsregistraties. De onderstaande M0–M8-standen zijn historisch; WP7 is na pilot (D158). De enige actieve herstelbranch is `fix/windows-hertest-6-1-ronde1`; geen nieuwe fase of kandidaat vóór technische en UX-eindpoort.
+
 Baserevisie `e0f095d82be1bcb29a2e0f3e677efa1b52e7e9b4`, tree `0a0a76a89d4722fc4985afb465bfef11e5732bb5`, schema 0207, versie 0.64.0. Integratiebranch `feature/windows-acceptance-4-6`. GitHub-acceptatie van #29 betreft dezelfde tree via #30, met [Tests 47060748653](https://github.com/Gertjun/Manufacturing-Execution-System/actions/runs/47060748653), 2834 SQL- en 145 API-controles (11 autorisatie), en afzonderlijk catalogus-, diagram-, documentatie- en beleidsbewijs. Zie ook de [onafhankelijke Work-review](https://github.com/Gertjun/Manufacturing-Execution-System/pull/30#issuecomment-7372497807).
 
 ## M0 — inventaris

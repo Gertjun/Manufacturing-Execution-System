@@ -4,10 +4,10 @@ import { ApiFout, GeenVerbinding, haal, nieuwId, stuur } from "./api";
 import { markeringVoorVeld } from "./markering";
 import { sessie } from "./sessie";
 import type { Registratie, Stap, VeldMetWaarde } from "./types";
-import { acties, heeftWachtende, voegToe, voegActiesToe } from "./wachtrij";
+import { acties, blockedRegistration, eigenActie, dropEquipmentExceptions, heeftWachtende, heldInput, isArchived, markEquipmentException, refusedStart, registrationOf, queuedActions, startRefusalMessage, unsentInput, verwerk, voegToe, voegActiesToe, withQueueLock, type Actie } from "./wachtrij";
 
 import { heeftProductRecht } from "./rechten";
-import { bewaarEigenRegistratie, leesEigenRegistratie, registratieIdentiteit } from "./registratieopslag";
+import { assertLocalCopyUsable, bewaarEigenRegistratie, claimEquipmentRequest, clearEquipmentRequest, copyRevision, isLocalCopyStale, leesEigenRegistratie, readEquipmentRequest, registratieIdentiteit, applyServerEquipment, needsEquipmentRefresh, refreshEquipment, registrationSnapshot, STALE_COPY_MESSAGE, storeEquipmentChoice, type EquipmentRequest } from "./registratieopslag";
 import { bewaardeStappen, geldig, metWerkpakket, leesWerkpakket, toepassingsStart, type ApplicationSelection } from "./werkpakket";
 let stappenCache: Stap[] | null = null;
 let stappenToken: string | null = null;
@@ -108,7 +108,7 @@ export async function startStap(stapcode: string, nummer: { batchnummer?: string
     throw new Error("Het werkpakket is verlopen. Vernieuw het werkpakket voordat je deze recepttoepassing start.");
   if (pakket) {
     if (!navigator.onLine && !geldig(pakket)) throw new Error("Het offline werkpakket van deze batch is verlopen. Maak verbinding om verder te gaan.");
-    if (!navigator.onLine && pakket.held) throw new Error("De ploegleider houdt deze batch vast. Een nieuwe stap start pas na vrijgeven.");
+    if (pakket.held) throw new Error("De ploegleider houdt deze batch vast. Een nieuwe stap start pas na vrijgeven.");
     reg = metWerkpakket(reg, pakket, selectie ?? undefined);
   }
   await voegToe({
@@ -140,36 +140,66 @@ export interface Invoer {
   gemeten: number;
 }
 
+/**
+ * De middelkeuze op een (actuele) kopie toepassen; weigert als de eis of het middel daar niet meer als kandidaat
+ * staat (G-161-B7 T03). Los te toetsen, onafhankelijk van welke paden offline zijn toegestaan (G-161-B8 U04).
+ */
+export function applyEquipmentChoice(base: Registratie, eis: string, middel: string): Registratie {
+  const c = structuredClone(base);
+  const keuze = c.control_recipe?.middelkeuze?.find((k) => k.eis === eis);
+  if (!keuze || !keuze.kandidaten.some((k) => k.middel === middel)) throw new Error(changedCopyMessage(`middelenvereiste ${eis}`));
+  keuze.gekozen = [...keuze.gekozen, middel];
+  keuze.kandidaten = keuze.kandidaten.filter((k) => k.middel !== middel);
+  keuze.wacht = true;
+  c.lokaal = true;
+  return c;
+}
+
+/** G-161-B7 T03: de actuele lokale kopie past niet meer bij het formulier. */
+export const changedCopyMessage = (part: string) =>
+  `Deze registratie is intussen gewijzigd (${part} bestaat niet meer of is aangepast). Je invoer is niet opgeslagen; open de registratie opnieuw.`;
+
 export async function slaWaardenOp(reg: Registratie, invoer: Invoer[]) {
   const origineel = reg;
-  reg = structuredClone(reg);
+  await assertLocalCopyUsable(reg.id);
   const token = sessie.token;
   const waarden = invoer.map((i) => ({ id: nieuwId(), veldcode: i.code, setting: i.setting, gemeten: i.gemeten }));
   const nu = new Date().toISOString();
-  reg.velden = reg.velden!.map((v) => {
-    const w = waarden.find((x) => x.veldcode === v.code);
-    if (!w) return v;
-    return {
-      ...v,
-      waarde: {
-        id: w.id,
-        setting: w.setting,
-        gemeten: w.gemeten,
-        markering: markeringVoorVeld(v, w.setting, w.gemeten),
-        gecorrigeerd: false,
-        ingevoerd_op: nu,
-        wacht: true,
-      },
-    };
-  });
-  reg.lokaal = true;
+  // G-161-B6 S02/S03: alleen deze wijziging, toegepast op de actuele lokale kopie (in de opslagtransactie).
+  const change = (base: Registratie): Registratie => {
+    const r = structuredClone(base);
+    // G-161-B7 T03: elk ingevoerd veld moet in de actuele kopie bestaan; anders de hele invoer weigeren.
+    for (const w of waarden) if (!r.velden?.some((v) => v.code === w.veldcode)) throw new Error(changedCopyMessage(`veld ${w.veldcode}`));
+    r.velden = r.velden!.map((v) => {
+      const w = waarden.find((x) => x.veldcode === v.code);
+      if (!w) return v;
+      return {
+        ...v,
+        waarde: {
+          id: w.id,
+          setting: w.setting,
+          gemeten: w.gemeten,
+          markering: markeringVoorVeld(v, w.setting, w.gemeten),
+          gecorrigeerd: false,
+          ingevoerd_op: nu,
+          wacht: true,
+        },
+      };
+    });
+    r.lokaal = true;
+    return r;
+  };
+  reg = change(reg);
+  const context = { registratie: reg, applyTo: change };
   await voegToe({
     omschrijving: `${reg.stapcode} ${reg.batchnummer ?? reg.lotnummer}: ${invoer.map((i) => i.code).join(", ")} opslaan`,
     methode: "POST",
     pad: `/registraties/${reg.id}/waarden`,
     body: { waarden },
     registratieId: reg.id,
-  }, { registratie: reg }, token);
+  }, context, token);
+  // Het formulier krijgt de werkelijk opgeslagen kopie (actuele stand plus deze wijziging).
+  reg = (context as { stored?: Registratie }).stored ?? reg;
   Object.assign(origineel, reg);
   return reg;
 }
@@ -182,22 +212,31 @@ export interface GrondstofInvoer {
 
 export async function slaGrondstoffenOp(reg: Registratie, invoer: GrondstofInvoer[]) {
   const origineel = reg;
-  reg = structuredClone(reg);
+  await assertLocalCopyUsable(reg.id);
   const token = sessie.token;
   const regels = invoer.map((g) => ({ id: nieuwId(), code: g.code, partij: g.partij, hoeveelheid: g.hoeveelheid }));
   const nu = new Date().toISOString();
-  reg.grondstoffen = (reg.grondstoffen ?? []).map((g) => {
-    const r = regels.find((x) => x.code === g.code);
-    return r ? { ...g, gebruik: { id: r.id, partij: r.partij, hoeveelheid: r.hoeveelheid, gecorrigeerd: false, ingevoerd_op: nu, wacht: true } } : g;
-  });
-  reg.lokaal = true;
+  const change = (base: Registratie): Registratie => {
+    const c = structuredClone(base);
+    for (const r of regels) if (!(c.grondstoffen ?? []).some((g) => g.code === r.code)) throw new Error(changedCopyMessage(`grondstof ${r.code}`));
+    c.grondstoffen = (c.grondstoffen ?? []).map((g) => {
+      const r = regels.find((x) => x.code === g.code);
+      return r ? { ...g, gebruik: { id: r.id, partij: r.partij, hoeveelheid: r.hoeveelheid, gecorrigeerd: false, ingevoerd_op: nu, wacht: true } } : g;
+    });
+    c.lokaal = true;
+    return c;
+  };
+  reg = change(reg);
+  const context = { registratie: reg, applyTo: change };
   await voegToe({
     omschrijving: `${reg.stapcode} ${reg.batchnummer ?? reg.lotnummer}: grondstof ${invoer.map((g) => `${g.code} ${g.partij}`).join(", ")}`,
     methode: "POST",
     pad: `/registraties/${reg.id}/grondstoffen`,
     body: { grondstoffen: regels },
     registratieId: reg.id,
-  }, { registratie: reg }, token);
+  }, context, token);
+  // Het formulier krijgt de werkelijk opgeslagen kopie (actuele stand plus deze wijziging).
+  reg = (context as { stored?: Registratie }).stored ?? reg;
   Object.assign(origineel, reg);
   return reg;
 }
@@ -206,107 +245,311 @@ export async function slaGrondstoffenOp(reg: Registratie, invoer: GrondstofInvoe
 export async function corrigeerGrondstof(reg: Registratie, code: string, partij: string, hoeveelheid: number | null | undefined, reden: string) {
   // Met het id dat je zag: heeft een ander het intussen gecorrigeerd, dan weigert de server (#85).
   const vervangt = reg.grondstoffen?.find((g) => g.code === code)?.gebruik?.id;
+  const blocked = await blockedRegistration(reg.id);
+  if (blocked) throw new Error(startRefusalMessage(blocked));
   const identiteit = registratieIdentiteit();
+  const baseRevision = await copyRevision(reg.id, identiteit);
   const antwoord = await stuur<Registratie>("POST", `/registraties/${reg.id}/grondstoffen/${encodeURIComponent(code)}/correctie`, {
     partij,
     ...(hoeveelheid === undefined ? {} : { hoeveelheid }),
     reden,
     ...(vervangt ? { vervangt } : {}),
   });
-  await bewaarEigenRegistratie({ ...antwoord, lokaal: false }, identiteit);
-  return antwoord;
+  return settled(await bewaarEigenRegistratie({ ...antwoord, lokaal: false }, identiteit, baseRevision), identiteit, true);
 }
 
 /** Kritisch besluit: uitsluitend rechtstreeks, persoonlijk bevestigd, geen optimistische status. */
 export async function beslisKeuring(reg: Registratie, besluit: "vrijgegeven" | "herbewerken" | "afgekeurd", reden: string | null, wachtwoord: string, stapcode?: string) {
   if (!reg.keuring || reg.lokaal || await heeftWachtende(reg.id)) throw new Error("Verstuur eerst alle invoer en laad de registratie opnieuw");
+  const blocked = await blockedRegistration(reg.id);
+  if (blocked) throw new Error(startRefusalMessage(blocked));
   if (!wachtwoord) throw new Error("Persoonlijke bevestiging vereist");
   const identiteit = registratieIdentiteit();
+  const baseRevision = await copyRevision(reg.id, identiteit);
   const antwoord = await stuur<Registratie>("POST", `/keuringen/${reg.keuring.id}/besluit`, { besluit, reden, wachtwoord, ...(stapcode ? { stapcode } : {}) });
-  await bewaarEigenRegistratie({ ...antwoord, lokaal: false }, identiteit);
-  return antwoord;
+  return settled(await bewaarEigenRegistratie({ ...antwoord, lokaal: false }, identiteit, baseRevision), identiteit, true);
 }
 
 /** Instructie bevestigen (#121/U1): ook offline, in de wachtrij vóór het afronden; de server controleert de getoonde tekst. */
 export async function bevestigInstructie(reg: Registratie, code: string) {
   const origineel = reg;
-  reg = structuredClone(reg);
+  await assertLocalCopyUsable(reg.id);
   const token = sessie.token;
-  const instructie = reg.control_recipe?.instructies?.find((i) => i.code === code);
-  if (!instructie) throw new Error("Onbekende instructie");
-  instructie.bevestigd_op = new Date().toISOString();
-  instructie.bevestigd_door = sessie.operatornaam ?? null;
-  instructie.wacht = true;
-  reg.lokaal = true;
+  const tekst = reg.control_recipe?.instructies?.find((i) => i.code === code)?.tekst;
+  if (tekst === undefined) throw new Error("Onbekende instructie");
+  const moment = new Date().toISOString();
+  const door = sessie.operatornaam ?? null;
+  const change = (base: Registratie): Registratie => {
+    const c = structuredClone(base);
+    const instructie = c.control_recipe?.instructies?.find((i) => i.code === code);
+    // De bevestigde tekst moet dezelfde zijn als die de server ontvangt (G-161-B7 T03).
+    if (!instructie || instructie.tekst !== tekst) throw new Error(changedCopyMessage(`instructie ${code}`));
+    instructie.bevestigd_op = moment;
+    instructie.bevestigd_door = door;
+    instructie.wacht = true;
+    c.lokaal = true;
+    return c;
+  };
+  reg = change(reg);
+  const context = { registratie: reg, applyTo: change };
   await voegToe({
     omschrijving: `${reg.stapcode} ${reg.batchnummer ?? reg.lotnummer}: instructie ${code} bevestigd`,
     methode: "POST",
     pad: `/registraties/${reg.id}/instructies`,
-    body: { id: nieuwId(), code, tekst: instructie.tekst },
+    body: { id: nieuwId(), code, tekst },
     registratieId: reg.id,
-  }, { registratie: reg }, token);
+  }, context, token);
+  // Het formulier krijgt de werkelijk opgeslagen kopie (actuele stand plus deze wijziging).
+  reg = (context as { stored?: Registratie }).stored ?? reg;
   Object.assign(origineel, reg);
   return reg;
 }
 
-/** D151: middel kiezen voor een lotstap; gaat via de wachtrij, de server toetst bij versturen opnieuw. */
-export async function chooseEquipment(reg: Registratie, eis: string, middel: string) {
-  const origineel = reg;
-  reg = structuredClone(reg);
+/** Getoond bij de keuze en bij een poging zonder verbinding (#163, D165). */
+export const EQUIPMENT_ONLINE_ONLY = "Een middel kiezen kan alleen met verbinding.";
+const EQUIPMENT_REQUEST_TIMEOUT_MS = 20_000;
+let choiceInProgress = false;
+const isChosen = (reg: Registratie, eis: string, middel: string) =>
+  !!reg.control_recipe?.middelkeuze?.some((k) => k.eis === eis && k.gekozen.includes(middel));
+/** Kan dit verzoek in de bevestigde stand niets meer vastleggen? Keuzes worden op de server nooit ingetrokken. */
+const isSettled = (reg: Registratie, request: EquipmentRequest) => {
+  const choices = reg.control_recipe?.middelkeuze ?? [];
+  const choice = choices.find((k) => k.eis === request.eis);
+  return choices.some((k) => k.gekozen.includes(request.middel)) || (!!choice && choice.gekozen.length >= choice.aantal);
+};
+const uncertainMessage = (middel: string) =>
+  `Geen bevestiging van de server: niet zeker of ${middel} is gekozen. Druk op "Controleer ${middel}" zodra er verbinding is.`;
+
+/** De eigen middelkeuze waarvan de uitkomst nog niet zeker is (G-163-B1 V01); een achterhaald verzoek wordt opgeruimd. */
+export async function uncertainEquipment(reg: Registratie): Promise<EquipmentRequest | undefined> {
+  const identity = registratieIdentiteit();
+  const request = await readEquipmentRequest(reg.id, identity);
+  if (!request || !isSettled(reg, request)) return request;
+  await clearEquipmentRequest(reg.id, identity, request);
+  return undefined;
+}
+
+/** Eerdere invoer voor deze stap moet de server eerst kennen, van wie die ook is (D165, D166). */
+function assertEarlierInputSent(queue: unknown[], registrationId: string) {
+  const { waiting, held } = unsentInput(queue as Actie[], registrationId);
+  if (waiting.length) throw new Error("Eerdere invoer voor deze stap is nog niet verstuurd. Probeer het zo opnieuw.");
+  if (held.length) throw new Error("Eerdere invoer voor deze stap is niet verstuurd en staat nog op deze pc. Een ploegleider kan hier een uitzondering maken.");
+}
+// Antwoorden waarmee de server een verzoek afsluit zonder iets vast te leggen.
+const NOT_APPLIED = [400, 401, 403, 404, 409, 422];
+
+/**
+ * D151/D165 (#163): middel kiezen voor een lotstap. Uitsluitend rechtstreeks en met verbinding, nooit via de wachtrij:
+ * de server toetst recht, recept, gebied, capaciteit, blokkade en bezetting, en pas zijn bevestiging telt.
+ *
+ * Per pc loopt er één verzending tegelijk (zelfde slot als de wachtrij, over alle tabbladen). Een verzoek verdwijnt pas na
+ * een vaste uitslag: bevestigd, of door de server als geweigerd vastgelegd (`outcome`), of afgewezen terwijl het de enige
+ * poging was. Tot dan gaat er voor deze registratie geen andere keuze uit (G-163-B1 V01, V02; G-163-B2 N01, N02).
+ */
+export async function chooseEquipment(reg: Registratie, eis: string, middel: string): Promise<Registratie> {
   const token = sessie.token;
-  const keuze = reg.control_recipe?.middelkeuze?.find((k) => k.eis === eis);
-  if (!keuze) throw new Error("Onbekende middelenvereiste");
-  keuze.gekozen = [...keuze.gekozen, middel];
-  keuze.kandidaten = keuze.kandidaten.filter((k) => k.middel !== middel);
-  keuze.wacht = true;
-  reg.lokaal = true;
-  await voegToe({
-    omschrijving: `${reg.stapcode} ${reg.batchnummer ?? reg.lotnummer}: middel ${middel} gekozen`,
-    methode: "POST",
-    pad: `/registraties/${reg.id}/middelen`,
-    body: { id: nieuwId(), eis, middel },
-    registratieId: reg.id,
-  }, { registratie: reg }, token);
-  Object.assign(origineel, reg);
-  return reg;
+  const identity = registratieIdentiteit();
+  const assertSession = () => { if (!token || token !== sessie.token) throw new Error("Sessie gewijzigd"); };
+  if (!heeftProductRecht(reg.product, "execution.record")) throw new Error("Geen MES-bevoegdheid voor deze handeling");
+  if (!navigator.onLine) throw new Error(EQUIPMENT_ONLINE_ONLY);
+  if (choiceInProgress) throw new Error("Er loopt al een middelkeuze; wacht op het antwoord");
+  const assertNoOther = (request: EquipmentRequest | undefined) => {
+    if (request && (request.eis !== eis || request.middel !== middel)) throw new Error(uncertainMessage(request.middel));
+  };
+  choiceInProgress = true;
+  try {
+    // Meteen duidelijk, ook als een ander tabblad nog op antwoord wacht.
+    assertNoOther(await uncertainEquipment((await leesEigenRegistratie(reg.id, identity)) ?? reg));
+    // De server moet de stap en eerdere invoer al kennen.
+    await verwerk();
+    const stored = await withQueueLock(async () => {
+      assertSession();
+      const blocked = await blockedRegistration(reg.id);
+      if (blocked) throw new Error(startRefusalMessage(blocked));
+      await assertLocalCopyUsable(reg.id);
+      const copy = await leesEigenRegistratie(reg.id, identity);
+      const local = copy ?? reg;
+      const open = await uncertainEquipment(local);
+      assertNoOther(open);
+      if (!open && isChosen(local, eis, middel)) return local;
+      // Vroege, duidelijke meldingen; de claim hieronder toetst de wachtrij opnieuw in dezelfde transactie.
+      const queue = await queuedActions();
+      if (!open) {
+        assertEarlierInputSent(queue, reg.id);
+        // Het middel moet in de actuele stand nog kandidaat zijn; de bevestiging zelf komt van de server.
+        applyEquipmentChoice(local, eis, middel);
+      }
+      assertSession();
+      let exceptions = unsentInput(queue, reg.id).exceptions;
+      const request = await claimEquipmentRequest(reg.id, identity, { id: nieuwId(), eis, middel }, (current) => {
+        assertEarlierInputSent(current, reg.id);
+        exceptions = unsentInput(current as Actie[], reg.id).exceptions;
+      });
+      assertNoOther(request);
+      assertSession();
+      let answer: Registratie;
+      try {
+        answer = await stuur<Registratie>("POST", `/registraties/${reg.id}/middelen`,
+          { id: request.id, eis, middel, ...(exceptions.length ? { uitzonderingen: exceptions } : {}) },
+          { authorization: `Bearer ${token}` }, AbortSignal.timeout(EQUIPMENT_REQUEST_TIMEOUT_MS));
+      } catch (e) {
+        if (!(e instanceof ApiFout)) throw new Error(uncertainMessage(middel));
+        const refusal = e.data as { outcome?: string; missing_exceptions?: string[] } | null | undefined;
+        if (refusal?.outcome === "refused") {
+          if (refusal.missing_exceptions?.length) await dropEquipmentExceptions(reg.id, refusal.missing_exceptions);
+          await clearEquipmentRequest(reg.id, identity, request);
+          throw e;
+        }
+        if (request.attempts === 1 && NOT_APPLIED.includes(e.status)) await clearEquipmentRequest(reg.id, identity, request);
+        else if (e.status >= 500) throw new Error(uncertainMessage(middel));
+        throw e;
+      }
+      assertSession();
+      if (answer?.id !== reg.id || !isChosen(answer, eis, middel)) throw new Error(uncertainMessage(middel));
+      const confirmed = await storeEquipmentChoice(answer, identity, copy?.equipmentRevision);
+      await clearEquipmentRequest(reg.id, identity, request);
+      return confirmed;
+    });
+    if (!stored) throw new Error("Deze browser wordt niet ondersteund: er is niets gekozen");
+    // Buiten het slot: een eventuele nieuwe opvraag houdt de wachtrij niet op (G-163-B5 T01).
+    return settled(stored, identity, true);
+  } finally { choiceInProgress = false; }
+}
+
+const readable = (reg: Registratie) => heeftProductRecht(reg.product, "execution.read", "inspection.read", "engineering.execution.read", "analysis.execution.read");
+type Snapshot = Awaited<ReturnType<typeof registrationSnapshot>>;
+/**
+ * De toets voor een kopie op deze pc (D164), voor elke leesroute dezelfde (G-163-B7 W02): bestaat, leesbaar, geen keuring
+ * die op de pc nog wacht, niet ongeldig, geen geweigerde start, en geen eigen regel ter beoordeling of voor een keuring.
+ */
+function safeLocalCopy(snap: Snapshot, id: string): { copy: Registratie; own: Actie[] } | undefined {
+  const copy = snap.copy as (Registratie & { staleAfterRejection?: boolean }) | undefined;
+  const queue = snap.queue as Actie[];
+  // Gearchiveerde regels zijn geen lopende wijziging (G-161-B3 P04).
+  const own = queue.filter(a => eigenActie(a) && !isArchived(a) && registrationOf(a) === id.toLowerCase());
+  if (!copy || !readable(copy) || copy.keuring?.wacht || copy.staleAfterRejection || refusedStart(queue, id) ||
+      own.some(a => a.status === "beoordeling" || /\/keuringen\//.test(a.pad))) return undefined;
+  return { copy: copy as Registratie, own };
+}
+const PENDING_LOCAL_MESSAGE = "Op deze pc wacht nog een keuring of eigen invoer ter beoordeling voor deze registratie. Open haar opnieuw met verbinding.";
+const sameSession = (token: string | null | undefined, identiteit: string) => {
+  try { return !!token && token === sessie.token && registratieIdentiteit() === identiteit; } catch { return false; }
+};
+/**
+ * G-163-B6 U01: de eindlezing na een nieuwe opvraag van de middelen. Kopie en wachtrij als één momentopname, twee keer;
+ * alleen als beide hetzelfde exemplaar tonen, wordt dát exemplaar getoetst en teruggegeven (zoals D164). Na de laatste
+ * lezing volgt geen await meer. `saved`: de server heeft het verzoek zelf al vastgelegd. Na de specifieke meldingen geldt
+ * precies dezelfde toets als voor elke andere lokale kopie (`safeLocalCopy`, G-163-B7 W02).
+ */
+async function confirmedCopy(id: string, identiteit: string, token: string | null | undefined, saved: boolean): Promise<Registratie> {
+  const savedPrefix = saved ? "Je invoer is door de server vastgelegd. " : "";
+  let snap = await registrationSnapshot(id, identiteit);
+  for (let attempt = 0; attempt < 5; attempt++) {
+    if (!sameSession(token, identiteit)) throw new Error("Sessie gewijzigd");
+    const again = await registrationSnapshot(id, identiteit);
+    if (!sameSession(token, identiteit)) throw new Error("Sessie gewijzigd");
+    if (JSON.stringify(again.copy ?? null) !== JSON.stringify(snap.copy ?? null)) { snap = again; continue; }
+    const copy = again.copy as (Registratie & { staleAfterRejection?: boolean }) | undefined;
+    const refused = refusedStart(again.queue as Actie[], id);
+    if (refused) throw new Error(startRefusalMessage(refused));
+    if (!copy || copy.staleAfterRejection) throw new Error(savedPrefix + STALE_COPY_MESSAGE);
+    if (!readable(copy)) throw new Error("Geen MES-bevoegdheid voor deze handeling");
+    const safe = safeLocalCopy(again, id);
+    if (!safe) throw new Error(savedPrefix + PENDING_LOCAL_MESSAGE);
+    return safe.copy;
+  }
+  throw new Error(savedPrefix + "De registratie verandert steeds op deze pc. Open haar opnieuw.");
+}
+/** Na een conflict: middelen begrensd opnieuw ophalen en daarna de getoetste actuele kopie tonen (G-163-B5 T03, B6 U01). */
+async function settled(stored: Registratie, identiteit: string, saved: boolean): Promise<Registratie> {
+  if (!needsEquipmentRefresh(stored)) return stored;
+  const token = sessie.token;
+  if (!sameSession(token, identiteit)) throw new Error("Sessie gewijzigd");
+  await refreshEquipment(stored.id, identiteit, token);
+  return confirmedCopy(stored.id, identiteit, token, saved);
+}
+
+/** Mag deze gebruiker een uitzondering maken (ploegleider, D166)? De server toetst het opnieuw. */
+export const mayMakeEquipmentException = (reg: Registratie) => heeftProductRecht(reg.product, "execution.correct");
+// Zelfde poging na een weggevallen antwoord: zelfde verzoek-id, dus geen tweede zaak.
+let lastException: { key: string; id: string } | null = null;
+/**
+ * D166 (#163): productie mag niet stilvallen door invoer van een ander die op deze pc is tegengehouden. Een ploegleider
+ * legt met reden en wachtwoord een uitzondering vast op de server; daarna houden precies deze regels de middelkeuze niet
+ * meer tegen. De invoer zelf blijft staan, wordt niet verzonden en gaat niet op een andere naam.
+ */
+export async function makeEquipmentException(reg: Registratie, reason: string, password: string): Promise<void> {
+  const token = sessie.token;
+  registratieIdentiteit();
+  if (!mayMakeEquipmentException(reg)) throw new Error("Alleen een ploegleider kan hier een uitzondering maken");
+  if (!navigator.onLine) throw new Error("Een uitzondering maken kan alleen met verbinding.");
+  const rows = await heldInput(reg.id);
+  if (!rows.length) return;
+  const key = JSON.stringify([token, reg.id, reason, rows.map((a) => a.volgnr)]);
+  if (lastException?.key !== key) lastException = { key, id: nieuwId() };
+  if (!token || token !== sessie.token) throw new Error("Sessie gewijzigd");
+  let answer: { status: string; id: string };
+  try {
+    answer = await stuur("POST", `/registraties/${reg.id}/middelen/uitzondering`, { id: lastException.id, aantal: rows.length, reden: reason, wachtwoord: password },
+      { authorization: `Bearer ${token}` }, AbortSignal.timeout(EQUIPMENT_REQUEST_TIMEOUT_MS));
+  } catch (e) {
+    if (e instanceof ApiFout) throw e;
+    throw new Error("Geen bevestiging van de server; de uitzondering geldt nog niet. Probeer het opnieuw.");
+  }
+  if (answer?.status !== "recorded" || !answer.id) throw new Error("Onverwacht antwoord van de server; de uitzondering geldt nog niet");
+  await markEquipmentException(rows, answer.id);
+  lastException = null;
 }
 
 export async function rondAf(reg: Registratie) {
   const origineel = reg;
-  reg = structuredClone(reg);
+  await assertLocalCopyUsable(reg.id);
   const token = sessie.token;
-  reg.status = "afgerond";
-  reg.afgerond_op = new Date().toISOString();
-  reg.lokaal = true;
+  const moment = new Date().toISOString();
+  const change = (base: Registratie): Registratie => {
+    const c = structuredClone(base);
+    c.status = "afgerond";
+    c.afgerond_op = moment;
+    c.lokaal = true;
+    return c;
+  };
+  reg = change(reg);
+  const context = { registratie: reg, applyTo: change };
   await voegToe({
     omschrijving: `${reg.stapcode} ${reg.batchnummer ?? reg.lotnummer} afronden`,
     methode: "POST",
     pad: `/registraties/${reg.id}/afronden`,
     registratieId: reg.id,
-  }, { registratie: reg }, token);
+  }, context, token);
+  // Het formulier krijgt de werkelijk opgeslagen kopie (actuele stand plus deze wijziging).
+  reg = (context as { stored?: Registratie }).stored ?? reg;
   Object.assign(origineel, reg);
 }
 
 /** Correctie door een ploegleider: alleen met verbinding, want direct gecontroleerd. */
 export async function corrigeer(reg: Registratie, veldcode: string, gemeten: number, setting: number | null | undefined, reden: string) {
   const vervangt = reg.velden?.find((v) => v.code === veldcode)?.waarde?.id;
+  const blocked = await blockedRegistration(reg.id);
+  if (blocked) throw new Error(startRefusalMessage(blocked));
   const identiteit = registratieIdentiteit();
+  const baseRevision = await copyRevision(reg.id, identiteit);
   const antwoord = await stuur<Registratie>("POST", `/registraties/${reg.id}/waarden/${veldcode}/correctie`, {
     gemeten,
     ...(setting === undefined ? {} : { setting }),
     reden,
     ...(vervangt ? { vervangt } : {}),
   });
-  await bewaarEigenRegistratie({ ...antwoord, lokaal: false }, identiteit);
-  return antwoord;
+  return settled(await bewaarEigenRegistratie({ ...antwoord, lokaal: false }, identiteit, baseRevision), identiteit, true);
 }
 
 /** Een conflict oplossen (#85): welke invoer blijft. Alleen met verbinding, zoals een correctie. */
 export async function losConflictOp(reg: Registratie, id: string, keuze: "bestaand" | "nieuw", reden: string | null) {
+  const blocked = await blockedRegistration(reg.id);
+  if (blocked) throw new Error(startRefusalMessage(blocked));
   const identiteit = registratieIdentiteit();
+  const baseRevision = await copyRevision(reg.id, identiteit);
   const antwoord = await stuur<Registratie>("POST", `/conflicten/${id}/oplossen`, { keuze, reden });
-  await bewaarEigenRegistratie({ ...antwoord, lokaal: false }, identiteit);
-  return antwoord;
+  return settled(await bewaarEigenRegistratie({ ...antwoord, lokaal: false }, identiteit, baseRevision), identiteit, true);
 }
 
 /**
@@ -316,23 +559,51 @@ export async function losConflictOp(reg: Registratie, id: string, keuze: "bestaa
 export async function registratie(id: string): Promise<Registratie | undefined> {
   const identiteit = registratieIdentiteit();
   const token = sessie.token;
-  const hier = await leesEigenRegistratie(id, identiteit);
-  const eigen = (await acties()).filter(a => a.registratieId === id);
-  const leesbaar = (reg: Registratie) => heeftProductRecht(reg.product, "execution.read","inspection.read","engineering.execution.read","analysis.execution.read");
-  // Oude optimistische besluiten zijn geen serverbevestiging.
-  const veilig = hier && leesbaar(hier) && !hier.keuring?.wacht && !eigen.some(a => a.status === "beoordeling" || /\/keuringen\//.test(a.pad));
   if (token !== sessie.token) throw new Error("Sessie gewijzigd");
+  const refusal = await blockedRegistration(id);
+  if (refusal) throw new Error(startRefusalMessage(refusal));
+  // G-161-B7 T01 / B8 U01: kopie en wachtrij als één momentopname lezen en daarop toetsen. Daarna nogmaals een
+  // momentopname: alleen als die precies hetzelfde exemplaar toont, wordt dát exemplaar teruggegeven; anders wordt de
+  // nieuwe stand opnieuw beoordeeld. De laatste toets geldt dus altijd de kopie die wordt teruggegeven.
+  const evaluate = (snap: Snapshot) => safeLocalCopy(snap, id);
+  const currentSafeCopy = async () => {
+    let snap = await registrationSnapshot(id, identiteit);
+    for (let attempt = 0; attempt < 5; attempt++) {
+      if (token !== sessie.token) throw new Error("Sessie gewijzigd");
+      const again = await registrationSnapshot(id, identiteit);
+      if (token !== sessie.token) throw new Error("Sessie gewijzigd");
+      if (JSON.stringify(again.copy ?? null) === JSON.stringify(snap.copy ?? null)) return evaluate(again);
+      snap = again;
+    }
+    return undefined; // blijft wisselen: geen lokale kopie tonen
+  };
+  const baseRevision = await copyRevision(id, identiteit);
   try {
     const vers = await stuur<Registratie>("GET", `/registraties/${id}`);
     if (token !== sessie.token) throw new Error("Sessie gewijzigd");
-    if (veilig && eigen.some(a => a.status === "wacht" || a.status === "fout")) return hier;
-    await bewaarEigenRegistratie({ ...vers, lokaal: false }, identiteit);
-    return vers;
+    // G-161-B6 S01: nooit het vooraf gelezen exemplaar teruggeven; altijd de actuele kopie opnieuw lezen en toetsen.
+    const current = await currentSafeCopy();
+    if (current && current.own.some(a => a.status === "wacht" || a.status === "fout")) {
+      // G-163-B6 U02, G-163-B7 W01: eigen invoer staat nog open of is geweigerd. Alleen de middelen volgen dit antwoord,
+      // met of zonder markering, en alleen als de revisie van vóór de opvraag nog geldt (X01); anders markering en een
+      // nieuwe opvraag. Andere velden en de wachtrij blijven ongemoeid. Daarna dezelfde toets op de actuele kopie.
+      if (await applyServerEquipment(id, identiteit, vers, baseRevision, token) === "conflict") await refreshEquipment(id, identiteit, token);
+      const after = await currentSafeCopy();
+      if (after) return after.copy;
+      if (await isLocalCopyStale(id, identiteit)) throw new Error(STALE_COPY_MESSAGE);
+      throw new Error("De registratie is intussen gewijzigd. Open haar opnieuw.");
+    }
+    return settled(await bewaarEigenRegistratie({ ...vers, lokaal: false }, identiteit, baseRevision), identiteit, false);
   } catch (e) {
     if (token !== sessie.token) throw new Error("Sessie gewijzigd");
-    if (e instanceof GeenVerbinding && veilig) return hier;
+    const current = await currentSafeCopy();
+    if (e instanceof GeenVerbinding && current) return current.copy;
+    // Oude optimistische besluiten zijn geen serverbevestiging; een ongeldige kopie geeft offline de melding (G-161-B4 Q04),
+    // getoetst ná de laatste momentopname (G-161-B7 T01).
+    if (e instanceof GeenVerbinding && await isLocalCopyStale(id, identiteit)) throw new Error(STALE_COPY_MESSAGE);
     // Een eigen nieuw lokaal record kan nog niet bij de server bestaan.
-    if (e instanceof ApiFout && e.status === 404 && veilig && hier.lokaal && eigen.some(a => a.status === "wacht" && (a.pad === "/registraties" || a.pad === "/lots"))) return hier;
+    if (e instanceof ApiFout && e.status === 404 && current && current.copy.lokaal &&
+        current.own.some(a => a.status === "wacht" && (a.pad === "/registraties" || a.pad === "/lots"))) return current.copy;
     throw e;
   }
 }
@@ -346,7 +617,7 @@ export async function lokaleRegistraties(): Promise<Registratie[]> {
   const uit: Registratie[] = [];
   for (const id of ids) {
     const r = await leesEigenRegistratie(id, identiteit);
-    if (r?.lokaal && !r.keuring?.wacht && !eigen.some(a => a.registratieId === id && (a.status === "beoordeling" || /\/keuringen\//.test(a.pad))) &&
+    if (r?.lokaal && !r.keuring?.wacht && !(r as { staleAfterRejection?: boolean }).staleAfterRejection && !(await blockedRegistration(id)) && !eigen.some(a => a.registratieId === id && (a.status === "beoordeling" || /\/keuringen\//.test(a.pad))) &&
       heeftProductRecht(r.product,"execution.read","inspection.read","engineering.execution.read","analysis.execution.read")) uit.push(r);
   }
   return token === sessie.token ? uit : [];

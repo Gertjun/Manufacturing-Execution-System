@@ -1,7 +1,6 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- Leesprojectie planning: revisies tonen ook de wijzigingsaanvraag waaruit ze ontstonden.
 CREATE OR REPLACE FUNCTION fabriek.control_recipe_read(p_job uuid) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
 DECLARE actor uuid; j job_order%ROWTYPE; w work_request%ROWTYPE; product uuid; cr control_recipe%ROWTYPE;
@@ -24,7 +23,8 @@ BEGIN
                  'limit_category',c.limit_category,'old_value',c.old_value,'new_value',c.new_value,'unit',c.unit,'reason',c.reason)
                  FROM control_recipe_change c WHERE c.id=r.change_id),
           'steps',coalesce((SELECT jsonb_agg(jsonb_build_object('element_code',s.element_code,'element_name',s.element_name,'required',s.required,
-                 'processtap_code',s.processtap_code,'processtap_naam',s.processtap_naam) ORDER BY s.element_code) FROM control_recipe_step s WHERE s.revision_id=r.id),'[]'::jsonb),
+                 'processtap_code',s.processtap_code,'processtap_naam',s.processtap_naam,'execution_level',s.execution_level)
+                 ORDER BY recipe_element_order_key(s.procedural_element_id),s.element_code) FROM control_recipe_step s WHERE s.revision_id=r.id),'[]'::jsonb),
           'parameters',coalesce((SELECT jsonb_agg(jsonb_build_object('code',p.code,'name',p.name,'data_type',p.data_type,'unit',p.unit,'required',p.required,
                  'critical',p.critical,'element_code',p.element_code,'veld_code',p.veld_code,
                  'limits',coalesce((SELECT jsonb_agg(jsonb_build_object('category',l.category,'scaling',l.scaling,

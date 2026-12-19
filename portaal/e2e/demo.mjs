@@ -45,11 +45,11 @@ await p.waitForTimeout(800);
 await p.screenshot({ path: `${SHOTS}/01-kwaliteit.png` });
 check(true, "Portaal Kwaliteit toont overzicht");
 
-// Trend
-await port.getByRole("link", { name: "Trend bekijken" }).first().click();
+// Regelkaart (vervangt Trend per veld, D154)
+await port.getByRole("link", { name: "Regelkaart bekijken" }).first().click();
 await p.waitForTimeout(1500);
 await p.screenshot({ path: `${SHOTS}/02-trend.png` });
-check(await port.locator("svg").count() > 0, "trendgrafiek getekend");
+check(await port.locator("svg").count() > 0, "regelkaart getekend");
 
 // Naast elkaar: invoer links, een nieuwe batch met afwijking invoeren
 await p.getByRole("button", { name: "Naast elkaar" }).click();

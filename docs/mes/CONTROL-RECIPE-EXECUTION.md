@@ -349,3 +349,7 @@ Stand (29 november 2026, schema 0186). Alle fase-6-regels zijn per onderdeel get
 | Chrome-scenario 2 | Bezetting batch met een complexe schaalregel: proefberekening vóór de vrijgave en de herleiding na de vrijgave. |
 
 Test-ID's: F6-148-K01–K12 (API) en F6-148-C1/C2 (Chrome). Bestaande regressies blijven ongewijzigd.
+
+## D161 – recepttoepassing bepaalt uitvoeringsniveau (K7)
+
+De eerdere globale stap-/lotvormingsaannames gelden niet voor toekomstige directe lots zonder batches. De vrijgegeven recepttoepassing bepaalt batch/lot; dezelfde fysieke processtap mag verschillende producten op beide niveaus uitvoeren. Direct lot heeft één bevroren uitvoeringscontract bij geldige werkuitgifte en geen batchleden; batchafhankelijke grondslag is niet toegestaan. Bestaande batch→lotcontracten, exacte toepassingsidentiteit, D151, 0188/0201 en D129 blijven. Zie [herstelcontract §7](../project/RECOVERY-6.1.md#7-k7--receptgebonden-uitvoeringsniveau-en-directe-lots-d161). Nog geen schema- of API-activering; historische contracten niet wijzigen.

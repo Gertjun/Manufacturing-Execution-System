@@ -27,7 +27,7 @@ const check = (naam, ok, extra = "") => {
 const ROUTES = {
   kwaliteit1: ["#/", "#/kwaliteit/overzicht", "#/kwaliteit/beoordelen", "#/kwaliteit/lotpaspoort", "#/kwaliteit/lotpaspoort/L-2026-0131",
     "#/kwaliteit/certificaat/L-2026-0131", "#/kwaliteit/batch/B-2026-0235", "#/kwaliteit/grondstoffen", "#/kwaliteit/regelkaarten",
-    "#/kwaliteit/regelkaarten/S3.2", "#/kwaliteit/afwijkingen", "#/kwaliteit/trend/S3.2", "#/kwaliteit/herbewerkingen", "#/kwaliteit/specificaties/PRD-C"],
+    "#/kwaliteit/regelkaarten/S18.3", "#/kwaliteit/afwijkingen", "#/kwaliteit/herbewerkingen", "#/kwaliteit/specificaties/PRD-C"],
   ploegleider1: ["#/", "#/productie/overzicht", "#/productie/stap/PS3", "#/productie/doorlooptijden", "#/productie/week", "#/productie/correcties", "#/productie/offline-invoer", "#/productie/receptwijzigingen", "#/productie/uitvoering",
     "#/productie/overdracht", "#/productie/stilstand", "#/nainvoeren", "#/nainvoeren/formulier/PS3", "#/hulp", "#/wachtwoord"],
   planner1: ["#/planning/week", "#/planning/dag", "#/planning/overzicht", "#/planning/route", "#/planning/lots", "#/planning/producten", "#/planning/capaciteit", "#/planning/werkvrijgave"],
@@ -102,7 +102,7 @@ try {
     await page.locator(".tabel tbody tr").first().waitFor();
     const weergave = await page.locator(".tabel tbody tr").first().evaluate((tr) => getComputedStyle(tr).display);
     const kop = await page.locator(".tabel tbody td").first().evaluate((td) => getComputedStyle(td, "::before").content);
-    if (f.width < 600) check("Tabel als kaartjes, met de kolomnaam bij elke waarde", weergave === "block" && kop.includes("Ingevoerd"), `${weergave} ${kop}`);
+    if (f.width < 600) check("Tabel als kaartjes, met de kolomnaam bij elke waarde", weergave === "block" && kop.includes("Laatste vastlegging"), `${weergave} ${kop}`);
     else check("Tabel als gewone tabel", weergave === "table-row", weergave);
 
     // Menu: op een staande telefoon een paneel over het hele scherm.

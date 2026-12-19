@@ -25,7 +25,7 @@ const zonderVerbinding: HulpDeel = {
   ],
 };
 
-const RECIPE_EQUIPMENT_HINT = "Bij \"Recept: …\" vul je ook de gebruikte hoeveelheid in. Bij Middelen: kies het middel en druk op Kiezen.";
+const RECIPE_EQUIPMENT_HINT = "Bij \"Recept: …\" vul je ook de gebruikte hoeveelheid in. Bij Middelen: kies het middel en druk op Kiezen (alleen met verbinding). Houdt oude invoer dat tegen, vraag dan de ploegleider.";
 
 const stapDoen: HulpDeel = {
   kop: "Een stap doen",
@@ -43,7 +43,7 @@ const stapDoen: HulpDeel = {
 const eersteEnLot: HulpDeel = {
   kop: "Stap 1 en het lot",
   punten: [
-    "In stap 1 start je een vrijgegeven of geplande batch. Zelf een batch aanmaken kan niet meer; ook spoedwerk loopt via de ploegleider (werkvrijgave).",
+    "In stap 1 start je een uitgegeven of geplande batch. Zelf een batch aanmaken kan niet meer; ook spoedwerk loopt via de ploegleider (werkuitgifte).",
     "In de lotstap worden batches van één product één lot; hoeveel staat bij het work request (afwijken vraagt een reden). Zonder recept: 4 batches via het lotvoorstel. Niet ongedaan te maken. \"PS17 (2e)\": het lot doet die stap voor de tweede keer.",
   ],
 };
@@ -133,7 +133,7 @@ const HULP: Partial<Record<Rol, Hulp>> = {
         kop: "Analyses",
         punten: [
           "Kies boven de grafiek of tabel een product (het blauwe vak), of alle producten. Die keuze blijft op deze computer staan, ook in het lotpaspoort.",
-          "Productregelkaarten (procesmetingen via Soort; onder 20 metingen voorlopig), Afwijkingen, Trend per veld en Grondstoffen terugzoeken. Elke tabel kan Naar Excel.",
+          "Productregelkaarten (onder 20 metingen voorlopig; de procesregelkaarten staan in Process Engineering), Afwijkingen en Grondstoffen terugzoeken. Bij een afwijking opent de link Regelkaart de kaart van dat veld. Elke tabel kan Naar Excel.",
         ],
       },
     ],
@@ -169,7 +169,7 @@ const HULP: Partial<Record<Rol, Hulp>> = {
       {
         kop: "Plannen",
         punten: [
-          "Nieuwe batches: via Productieorders en werkvrijgave; daar krijgt een batch zijn nummer. Weekplanning toont per dag per product hoeveel er starten tegen wat de eerste stap aankan.",
+          "Nieuwe batches: via Productieorders en werkuitgifte; daar krijgt een batch zijn nummer. Weekplanning toont per dag per product hoeveel er starten tegen wat de eerste stap aankan.",
           "Batches wijzigen: Eerder, Later of Andere dag, of Laten vervallen met een reden.",
           "Stappen plannen: per dag en stap Toevoegen. Een ⚠ betekent dat de vorige stap niet op tijd is, niet bij de route hoort of de stap te vol zit. Plannen mag dan toch.",
           "Lotvoorstellen: alleen nog de bestaande; de operator kiest een open voorstel in stap 16, of je laat het vervallen. Een lot met work request vormt de operator in de lotstap.",

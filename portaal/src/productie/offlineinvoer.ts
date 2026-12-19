@@ -1,4 +1,4 @@
-import { h, toon, vastHouden, melding, vraag, laden } from "../../../gedeeld/ui";
+import { h, toon, vastHouden, melding, vraag, laden, disclosure } from "../../../gedeeld/ui";
 import { haal, stuur } from "../basis";
 
 // #120.5 (D124/C4): geweigerde handelingen uit de offline wachtrij, met oorspronkelijke inhoud en herkomst.
@@ -9,39 +9,53 @@ interface Zaak { id: string; source_path: string; payload: unknown; pc: string |
   resolved_by: string | null; resolved_at: string | null; resolution_note: string | null }
 
 const tijd = (t: string | null) => t ? new Date(t).toLocaleString("nl-NL", { timeZone: "Europe/Amsterdam" }) : "onbekend";
-const REDEN: Record<string, string> = { legacy_unplanned_batch_closed: "Ongeplande batch (route gesloten)", rejected_input: "Geweigerd door de server" };
-const STATUS: Record<string, string> = { open: "Open", rejected: "Afgewezen", handled: "Afgehandeld" };
+const REDEN: Record<string, string> = { legacy_unplanned_batch_closed: "Ongeplande batch (route gesloten)", rejected_input: "Geweigerd door de server",
+  held_input_exception: "Uitzondering: middel kiezen met niet-verzonden invoer" };
+const STATUS: Record<string, string> = { open: "Open – beoordeling nodig", rejected: "Afgewezen", handled: "Afgehandeld" };
+// D166: geen weigering maar een uitzondering van een ploegleider; alleen nakijken en sluiten.
+const isException = (z: Zaak) => z.reason_code === "held_input_exception";
+const heldCount = (z: Zaak) => (z.payload as { held_input_count?: number } | null)?.held_input_count ?? "onbekend aantal";
+const caseState = (status: string) => {
+  const known = Object.prototype.hasOwnProperty.call(STATUS, status);
+  const symbol = status === "open" ? "○" : status === "rejected" ? "×" : status === "handled" ? "✓" : "?";
+  return h("span", { class: "case-state" + (known ? " case-state-" + status : "") },
+    h("span", { "aria-hidden": "true" }, symbol), known ? STATUS[status] : "Onbekende status");
+};
 
 export async function offlineInvoer(alleen_open = true): Promise<void> {
   const actueel = vastHouden();
-  toon(h("div", { class: "kop" }, h("h1", {}, "Offline invoer ter beoordeling")), laden());
+  toon(h("div", { class: "kop" }, h("h1", {}, "Invoer ter beoordeling")), laden());
   try {
     const zaken = await haal<Zaak[]>("/conflicten/offline-invoer?open=" + String(alleen_open));
     if (!actueel()) return;
     const afhandelen = async (z: Zaak, besluit: "rejected" | "handled") => {
-      const r = await vraag(besluit === "rejected" ? "Afwijzen" : "Afgehandeld buiten deze route", [
+      const r = await vraag(besluit === "rejected" ? "Afwijzen" : isException(z) ? "Uitzondering nagekeken" : "Afgehandeld buiten deze route", [
         { naam: "reden", label: "Reden", type: "tekstvak", maxLengte: 500 },
         { naam: "wachtwoord", label: "Je wachtwoord (bevestiging)", type: "password" },
       ], besluit === "rejected" ? "Afwijzen" : "Afgehandeld");
-      if (!r) return;
+      if (!r || !actueel()) return;
       try {
         await stuur("POST", `/conflicten/offline-invoer/${z.id}/afhandelen`, { besluit, reden: r.reden, wachtwoord: r.wachtwoord });
         melding(besluit === "rejected" ? "Zaak afgewezen" : "Zaak afgehandeld", "ok");
         if (actueel()) await offlineInvoer(alleen_open);
       } catch (e) { if (actueel()) melding((e as Error).message, "fout"); }
     };
-    toon(h("div", { class: "kop" }, h("div", {}, h("h1", {}, "Offline invoer ter beoordeling"),
-        h("p", { class: "sub" }, "Handelingen van pc's die de server niet kon verwerken. De oorspronkelijke invoer blijft bewaard; niets wordt automatisch verwerkt.")),
+    toon(h("div", { class: "kop" }, h("div", {}, h("h1", {}, "Invoer ter beoordeling"),
+        h("p", { class: "sub" }, "Handelingen van pc's die de server niet kon verwerken. Ook een weigering tijdens online werken kan hier staan. Online of offline ontstaan is bij bestaande zaken niet betrouwbaar geregistreerd. De oorspronkelijke invoer blijft bewaard; niets wordt automatisch verwerkt.")),
         h("button", { class: "knop", onclick: () => offlineInvoer(!alleen_open) }, alleen_open ? "Ook afgehandelde tonen" : "Alleen open tonen")),
       zaken.length ? h("div", {}, zaken.map(z => h("section", { class: "blok mes-kaart-uitvoering offline-zaak" },
-        h("h2", {}, `${z.batchnummer ?? "Zonder batchnummer"} · ${REDEN[z.reason_code] ?? z.reason_code}`),
-        h("p", { class: "sub" }, `${STATUS[z.status] ?? z.status} · ${z.source_path}${z.stapcode ? " · " + z.stapcode : ""} · ${z.user ?? "onbekende gebruiker"} (${z.operator ?? "onbekende naam"}) op ${z.pc ?? "onbekende pc"}`),
-        h("p", {}, `Ingevoerd op het apparaat: ${tijd(z.registered_at)} · ontvangen: ${tijd(z.received_at)}`),
-        h("p", {}, "Reden van de server: " + (z.reason ?? "geen uitleg")),
-        h("details", {}, h("summary", {}, "Oorspronkelijke invoer"), h("pre", { class: "code" }, JSON.stringify(z.payload, null, 2))),
+        h("h2", {}, `${[z.batchnummer, z.stapcode].filter(Boolean).join(" · ") || "Uitvoeringscontext onbekend"} · ${REDEN[z.reason_code] ?? "Onbekende reden"}`),
+        h("p", {}, caseState(z.status)),
+        h("p", { class: "sub" }, `${z.user ?? "onbekende gebruiker"} (${z.operator ?? "onbekende naam"}) op ${z.pc ?? "onbekende pc"}`),
+        ...(isException(z) ? [h("p", {}, `Vastgelegd: ${tijd(z.received_at)}`), h("p", {}, "Reden van de ploegleider: " + (z.reason ?? "geen uitleg")),
+          h("p", {}, `Op deze pc staat nog ${heldCount(z)} keer invoer die niet is verstuurd. Laat nagaan wat dat was en of alles alsnog is vastgelegd. Een ander dan de ploegleider die de uitzondering maakte, sluit deze zaak.`)]
+          : [h("p", {}, `Ingevoerd op het apparaat: ${tijd(z.registered_at)} · ontvangen: ${tijd(z.received_at)}`), h("p", {}, "Reden van de server: " + (z.reason ?? "geen uitleg"))]),
+        disclosure("Oorspronkelijke invoer – technische details",
+          h("p", {}, `Technische route: ${z.source_path} · HTTP ${z.http_status} · ${z.reason_code}`),
+          h("pre", { class: "code" }, JSON.stringify(z.payload, null, 2))),
         z.status === "open"
-          ? h("div", { class: "knoppen" }, h("button", { class: "knop", onclick: () => afhandelen(z, "rejected") }, "Afwijzen"),
-              h("button", { class: "knop", onclick: () => afhandelen(z, "handled") }, "Afgehandeld buiten deze route"))
+          ? h("div", { class: "knoppen" }, isException(z) ? null : h("button", { class: "knop", onclick: () => afhandelen(z, "rejected") }, "Afwijzen"),
+              h("button", { class: "knop", onclick: () => afhandelen(z, "handled") }, isException(z) ? "Nagekeken" : "Afgehandeld buiten deze route"))
           : h("p", { class: "sub" }, `${STATUS[z.status]} door ${z.resolved_by} op ${tijd(z.resolved_at)}: ${z.resolution_note}`))))
         : h("p", { class: "leeg" }, alleen_open ? "Geen open zaken." : "Geen zaken."));
   } catch (e) {

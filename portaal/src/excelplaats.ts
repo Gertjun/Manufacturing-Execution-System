@@ -4,26 +4,49 @@
  * regel met alleen deze knop. Staan er meer tabellen in één blok, dan blijft de knop boven zijn tabel.
  * Werkt op elk scherm dat tabel() gebruikt, ook als het later inhoud bijlaadt.
  */
+const observers = new WeakMap<HTMLElement, MutationObserver>();
+
 export function volgExcelKnoppen(scherm: HTMLElement) {
+  if (observers.has(scherm)) return;
+  // Each moved group belongs to its original table, never to the heading alone.
+  const moved = new Map<HTMLElement, { actions: HTMLElement; buttons: HTMLButtonElement[]; heading: HTMLElement }>();
   const plaats = () => {
+    for (const [table, group] of moved) {
+      if (!scherm.contains(table)) {
+        // Remove only the controls from the obsolete table; retain independent heading actions.
+        for (const button of group.buttons) button.remove();
+        moved.delete(table);
+        continue;
+      }
+      const kop = kopVoor(table, scherm);
+      if (kop !== group.heading || !group.buttons.every(button => group.heading.contains(button))) {
+        group.actions.append(...group.buttons);
+        table.prepend(group.actions);
+        moved.delete(table);
+      }
+    }
     for (const acties of Array.from(scherm.querySelectorAll<HTMLElement>(".tabel-met-acties > .tabel-acties"))) {
+      const table = acties.parentElement!;
+      if (moved.has(table)) continue;
       const knoppen = Array.from(acties.querySelectorAll("button"));
       if (!knoppen.length) continue;
-      const kop = kopVoor(acties, scherm);
+      const kop = kopVoor(table, scherm);
       if (!kop) continue;
       const rechts = rechterdeel(kop);
-      // Filteren en Naar Excel (#94) gaan samen naar de kopregel.
       rechts.append(...knoppen);
       acties.remove();
+      moved.set(table, { actions: acties, buttons: knoppen, heading: kop });
     }
   };
   plaats();
-  new MutationObserver(plaats).observe(scherm, { childList: true, subtree: true });
+  const observer = new MutationObserver(plaats);
+  observer.observe(scherm, { childList: true, subtree: true });
+  observers.set(scherm, observer);
 }
 
 /** De kopregel waar de knop in hoort, of null als hij beter boven zijn tabel blijft. */
-function kopVoor(acties: HTMLElement, scherm: HTMLElement): HTMLElement | null {
-  const blok = acties.closest<HTMLElement>(".blok");
+function kopVoor(table: HTMLElement, scherm: HTMLElement): HTMLElement | null {
+  const blok = table.closest<HTMLElement>(".blok");
   const bereik = blok ?? scherm;
   // Eén tabel per blok (of per pagina buiten blokken); anders weet je niet bij welke tabel de knop hoort.
   const tabellen = Array.from(bereik.querySelectorAll(".tabel-met-acties")).filter((t) => (t.closest(".blok") ?? scherm) === bereik);

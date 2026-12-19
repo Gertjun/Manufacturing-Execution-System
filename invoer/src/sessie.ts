@@ -44,6 +44,7 @@ export const sessie = {
     return lees(TOKEN);
   },
   set token(t: string | null) {
+    if (this.token !== t && typeof window !== "undefined") window.dispatchEvent(new Event("genealogy-invalidated"));
     schrijf(TOKEN, t);
   },
   get operatornaam() {

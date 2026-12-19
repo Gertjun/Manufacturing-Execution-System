@@ -290,21 +290,88 @@ stopApp
 # Begin de bestaande back-uprotatieproef met een lege lijst van uitsluitend
 # fictieve testback-ups; de actuele database blijft behouden.
 rm -rf data/backups
+# Bevinding 108: rest van een afgebroken kopie telt nooit als back-up en wordt opgeruimd.
+mkdir -p data/backups/.incomplete_backup_fictief && echo fictief > data/backups/.incomplete_backup_fictief/PG_VERSION
 
 start
 grep -q "Back-up maken" /tmp/laptoptest.log || fout "geen back-up bij tweede start"
 [ "$(ls data/backups | wc -l)" = "1" ] || fout "back-upmap klopt niet"
+[ ! -e data/backups/.incomplete_backup_fictief ] || fout "onvolledige kopie niet opgeruimd"
+[ "$(ls -A data/backups | wc -l)" = "1" ] || fout "tijdelijke kopie achtergebleven"
+NIEUW=$(ls data/backups)
+grep -Eq "^Back-up gemaakt: data/backups/$NIEUW \([0-9]+,[0-9] (kB|MB|GB)\)\.$" /tmp/laptoptest.log || fout "geen bevestiging met naam, locatie en grootte"
+grep -q "^Back-up vastgelegd in het onderhoudslogboek" /tmp/laptoptest.log || fout "geen afzonderlijke registratiebevestiging"
 TOK=$(curl -fsS -X POST localhost:3000/auth/login -H 'content-type: application/json' -d '{"gebruikersnaam":"mes.system","wachtwoord":"demo"}' | node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>{const t=JSON.parse(s).token;if(!t)process.exit(1);console.log(t)})') || fout "technische MES-testlogin mislukt"
-curl -fsS localhost:3000/beheer/server -H "authorization: Bearer $TOK" | grep -q '"waarschuwingen":\[\]' || fout "waarschuwingen na back-up"
+SERVER=$(curl -fsS localhost:3000/beheer/server -H "authorization: Bearer $TOK")
+echo "$SERVER" | grep -q '"waarschuwingen":\[\]' || fout "waarschuwingen na back-up"
+echo "$SERVER" | grep -q '"maintenance_regime":"laptop"' || fout "onderhoudsvorm laptop niet gemeld (bevinding 109)"
+echo "$SERVER" | grep -q '"laatsteHersteltest":null' || fout "laptop zonder hersteltest toont toch een hersteltest"
 pkill -9 -f "node opstarten.mjs"; sleep 1
 start
 grep -q "draait nog van de vorige keer" /tmp/laptoptest.log || fout "database van harde stop niet hergebruikt"
 stopApp
 
+# Bevinding 110: afbreken verandert niets en legt niets vast.
+VOOR_AFBREKEN=$(ls -d data/pgdata_voor_herstel_* 2>/dev/null | wc -l)
+printf '\n' | node opstarten.mjs --herstel --geen-browser > /tmp/laptoptest.log 2>&1 || true
+grep -q "Afgebroken; er is niets veranderd." /tmp/laptoptest.log || fout "afbreken herstel"
+[ "$(ls -d data/pgdata_voor_herstel_* 2>/dev/null | wc -l)" = "$VOOR_AFBREKEN" ] || fout "afbreken heeft de database verplaatst"
+pgDraait && fout "database gestart na afbreken"
+KEUZE=$(ls data/backups | sort -r | head -1)
 printf '1\n' | node opstarten.mjs --herstel --geen-browser > /tmp/laptoptest.log 2>&1 &
 for i in $(seq 1 90); do curl -sf localhost:3000/gezondheid >/dev/null && break; sleep 1; done
 curl -sf localhost:3000/gezondheid >/dev/null || fout "beveiligde back-up start niet"
 grep -q "Back-up teruggezet" /tmp/laptoptest.log || fout "terugzetten"
+grep -q "^Back-up teruggezet en gecontroleerd: $KEUZE (schemaversie [0-9]*). Vastgelegd in het onderhoudslogboek als handmatig herstel; dit is geen hersteltest.$" /tmp/laptoptest.log || fout "herstel niet bevestigd na registratie"
+[ "$(grep -n "Back-up gekopieerd. De database wordt nu gestart" /tmp/laptoptest.log | cut -d: -f1)" -lt "$(grep -n "^Back-up teruggezet en gecontroleerd" /tmp/laptoptest.log | cut -d: -f1)" ] || fout "succes gemeld vóór controle"
+KEUZE="$KEUZE" node --input-type=commonjs <<'JS' || fout "herstelregistratie in onderhoudslogboek"
+const fs = require("node:fs");
+const { Client } = require("./server/node_modules/pg");
+const assert = require("node:assert/strict");
+const i = JSON.parse(fs.readFileSync("instellingen.json", "utf8"));
+(async () => {
+  const c = new Client(i.db);
+  await c.connect();
+  try {
+    const { rows: [r] } = await c.query("SELECT soort, gelukt, bestand, melding FROM fabriek.onderhoud_log WHERE soort='herstel' ORDER BY id DESC LIMIT 1");
+    assert.equal(r.gelukt, true);
+    assert.equal(r.bestand, process.env.KEUZE);
+    assert.match(r.melding, /^Handmatig teruggezet op deze laptop .*geen hersteltest/);
+    const { rows: [t] } = await c.query("SELECT count(*)::int AS n FROM fabriek.onderhoud_log WHERE soort='hersteltest'");
+    assert.equal(t.n, 0, "handmatig herstel is geen hersteltest");
+  } finally { await c.end(); }
+})().catch(e => { console.error(e.message); process.exit(1); });
+JS
+stopApp
+
+# Bevinding 110: veilig terugzetten. Fictieve kapotte back-ups krijgen een naam die als nieuwste bovenaan staat.
+herstelAantal() { ls -d data/pgdata_voor_herstel_* 2>/dev/null | wc -l; }
+# a) Onvolledige back-up: kopie wordt geweigerd vóór het wisselen; er verandert niets.
+mkdir -p data/backups/backup_2099-01-01_000000_vtest && echo fictief > data/backups/backup_2099-01-01_000000_vtest/LEESMIJ
+VOOR_A=$(herstelAantal)
+printf '1\n' | node opstarten.mjs --herstel --geen-browser > /tmp/laptoptest.log 2>&1 && fout "onvolledige back-up niet geweigerd"
+grep -q "Terugzetten mislukt: de back-up bevat geen volledige database" /tmp/laptoptest.log || fout "geen duidelijke melding bij onvolledige back-up"
+grep -q "Er is niets veranderd" /tmp/laptoptest.log || fout "geen bevestiging dat er niets veranderde"
+[ "$(herstelAantal)" = "$VOOR_A" ] || fout "huidige database verplaatst bij onvolledige back-up"
+[ -z "$(ls -A data | grep '^\.restore_incomplete_')" ] || fout "tijdelijke herstelkopie achtergebleven"
+pgDraait && fout "database draait na geweigerd terugzetten"
+rm -rf data/backups/backup_2099-01-01_000000_vtest
+# b) Back-up die niet start: na het wisselen faalt de start; de oude database komt automatisch terug.
+echo fictief > data/pgdata/mes_test_marker
+AANTAL_BACKUPS=$(ls data/backups | wc -l)
+cp -r "data/backups/$(ls data/backups | sort -r | head -1)" data/backups/backup_2099-01-01_000000_vtest
+rm -f data/backups/backup_2099-01-01_000000_vtest/global/pg_control data/backups/backup_2099-01-01_000000_vtest/mes_test_marker
+printf '1\n' | node opstarten.mjs --herstel --geen-browser > /tmp/laptoptest.log 2>&1 && fout "kapotte back-up toch gestart"
+grep -q "Back-up gekopieerd" /tmp/laptoptest.log || fout "kapotte back-up niet tot het wisselen gekomen"
+grep -q "automatisch teruggezet; er is niets verwijderd" /tmp/laptoptest.log || fout "geen automatisch terugzetten na mislukte start"
+! grep -q "Back-up teruggezet en gecontroleerd" /tmp/laptoptest.log || fout "succes gemeld bij mislukte start"
+[ -f data/pgdata/mes_test_marker ] || fout "oorspronkelijke database niet terug na mislukte start"
+[ "$(ls -d data/pgdata_mislukt_herstel_* 2>/dev/null | wc -l)" = "1" ] || fout "mislukte poging niet apart bewaard"
+[ "$(ls data/backups | wc -l)" = "$((AANTAL_BACKUPS + 1))" ] || fout "start-back-up van ongecontroleerde database of back-up weggeroteerd"
+pgDraait && fout "database draait na mislukt terugzetten"
+rm -rf data/backups/backup_2099-01-01_000000_vtest data/pgdata/mes_test_marker data/pgdata_mislukt_herstel_*
+start
+[ "$(batchBewijs)" = "$VOOR" ] || fout "batchhistorie gewijzigd na automatisch terugzetten"
 stopApp
 wacht() { for i in $(seq 1 90); do curl -sf localhost:3000/gezondheid >/dev/null && return 0; sleep 1; done; fout "applicatie start niet"; }
 login() { curl -s -o /dev/null -w "%{http_code}" -X POST localhost:3000/auth/login -H 'content-type: application/json' -d "{\"gebruikersnaam\":\"$1\",\"wachtwoord\":\"$2\"}"; }

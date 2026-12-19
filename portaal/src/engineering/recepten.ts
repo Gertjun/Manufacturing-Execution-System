@@ -6,6 +6,7 @@ import { haal, stuur, sessie, magReceptconcept } from "../basis";
 import { procedurePane } from "./procedure";
 import { contentPane } from "./inhoud";
 import { mocPane } from "./moc";
+import { type ReviewInboxRow, type ReviewReasonEvidence, reviewTaskSummary, reviewRejectionReasons } from "./moc-presentatie";
 
 interface Product {id:string;code:string;name:string;can_edit:boolean;can_review:boolean}
 interface Version {id:string;revision:number;name:string;description:string;change_no:number;lifecycle_status:string;
@@ -46,7 +47,7 @@ export async function recepten() {
         for(const rev of Array.from(content.querySelectorAll<HTMLDetailsElement>("[data-revision-id]"))){
           remembered.set(rev.dataset.revisionId!,{open:rev.open,
             panes:new Set(Array.from(rev.querySelectorAll<HTMLElement>("[data-loaded-pane]")).map(e=>e.dataset.loadedPane!)),
-            records:new Set(Array.from(rev.querySelectorAll<HTMLDetailsElement>("details[data-record-key][open]")).map(e=>e.dataset.recordKey!))});
+            records:new Set([...Array.from(rev.querySelectorAll<HTMLDetailsElement>("details[data-record-key][open]")).map(e=>e.dataset.recordKey!),...(rev.querySelector("[data-loaded-pane=procedure]")?["procedure:loaded"]:[])])});
         }
       } else search.value="";
       renderedProduct=id;
@@ -58,6 +59,34 @@ export async function recepten() {
       try {
         const recipes=await haal<Recipe[]>("/recipes/?product_id="+encodeURIComponent(id));
         if(!active(id,g))return;
+        // Existing personal read boundary also permits recipe.draft.manage; never use review data from another product.
+        const reviewRows=await haal<ReviewInboxRow[]>("/recipes/reviews?product_id="+encodeURIComponent(id)).catch(()=>null);
+        if(!active(id,g))return;
+        const reviewLoaders=new Map<string,()=>void>();
+        function reviewSummary(v:Version){
+          const box=h("div",{class:"recipe-review-summary"});
+          if(reviewRows===null){box.append(h("p",{class:"sub"},"Beoordelingsinformatie niet beschikbaar. Vernieuw het overzicht."));return box;}
+          const row=reviewRows.filter(x=>x.recipe_version_id===v.id).sort((a,b)=>b.round_no-a.round_no)[0];
+          if(!row)return box;
+          if(row.lifecycle_status!==v.lifecycle_status||(v.lifecycle_status==="in_review"&&row.change_no!==v.change_no)){box.append(h("p",{class:"sub"},"Beoordelingsstand gewijzigd. Vernieuw het overzicht."));return box;}
+          box.append(h("p",{class:"sub"}, "Laatste beoordelingsronde "+row.round_no+" · "+reviewTaskSummary(row)));
+          if(!(row.rejected_domains??[]).length)return box;
+          const reasons=h("div",{role:"status"});
+          box.append(reasons);
+          let requested=false;
+          reviewLoaders.set(v.id,()=>{
+            if(requested||!active(id,g))return;
+            requested=true;
+            reasons.replaceChildren(h("p",{class:"sub"},"Afwijzingsonderbouwing ophalen…"));
+            void haal<ReviewReasonEvidence>("/recipes/reviews/"+encodeURIComponent(row.round_id)).then(dossier=>{
+              if(!active(id,g))return;
+              const evidence=reviewRejectionReasons(row,dossier);
+              reasons.replaceChildren(h("p",{class:"engineering-afgewezen"},h("strong",{},"Afwijzing in ronde "+row.round_no)),
+                h("ul",{},evidence.map(reason=>h("li",{},reason))));
+            }).catch(()=>{if(active(id,g))reasons.replaceChildren(h("p",{class:"sub"},"Onderbouwing niet beschikbaar of gewijzigd. Vernieuw het overzicht."));});
+          });
+          return box;
+        }
         function editForm(title:string,path:string,method:string,build:(name:string,description:string,code:string)=>object,initial?:Version,withCode=false,done="Receptgegevens opgeslagen",submit="Opslaan") {
           const code=h("input",{type:"text",required:withCode,maxlength:100});
           const name=h("input",{type:"text",required:true,maxlength:250,value:initial?.name??""});
@@ -88,7 +117,8 @@ export async function recepten() {
             return h("section",{class:"blok mes-kaart-structuur engineering-kaart","data-recipe-search":[r.code,...versions.flatMap(v=>[v.name,"revisie "+v.revision,status[v.lifecycle_status]??v.lifecycle_status])].join(" ").toLocaleLowerCase("nl-NL")},h("h2",{},r.code),
               latest?editForm("Nieuwe lege conceptrevisie","/recipes/"+r.id+"/versions","POST",(name,description)=>({expected_revision:latest.revision,name,description}),latest):null,
               latest?h("p",{class:"sub"},"Een nieuwe lege revisie begint zonder receptinhoud. Verder bouwen op een bestaande revisie? Kies bij die revisie Kopiëren."):null,
-              ...versions.map(v=>h("details",{class:"engineering-details engineering-revisie","data-revision-id":v.id,open:remembered.get(v.id)?.open??false},h("summary",{},"Revisie "+v.revision+" — "+v.name+" · "+(status[v.lifecycle_status]??v.lifecycle_status)),
+              ...versions.map(v=>h("details",{class:"engineering-details engineering-revisie","data-revision-id":v.id,open:remembered.get(v.id)?.open??false,ontoggle:(e:Event)=>{if((e.currentTarget as HTMLDetailsElement).open)reviewLoaders.get(v.id)?.();}},h("summary",{},"Revisie "+v.revision+" — "+v.name+" · "+(status[v.lifecycle_status]??v.lifecycle_status)),
+                reviewSummary(v),
                 h("p",{},v.description||"Geen beschrijving"),
                 h("p",{class:"sub"},"Wijzigingsteller: "+v.change_no),
                 v.copied_from?h("p",{class:"sub copy-origin"},"Kopie van "+v.copied_from.code+" revisie "+v.copied_from.revision+" (wijzigingsteller "+v.copied_from.change_no+")"):null,
@@ -98,7 +128,7 @@ export async function recepten() {
                   (name,description,code)=>({expected_change_no:v.change_no,new_code:code,name,description}),v,true,"Kopie gemaakt als nieuw recept","Kopie maken"),
                 v.lifecycle_status==="draft"?editForm("Conceptheader wijzigen","/recipes/versions/"+v.id,"PATCH",(name,description)=>({expected_change_no:v.change_no,name,description}),v)
                   :h("p",{class:"sub"},"Deze revisie is niet wijzigbaar."),
-                procedurePane(v,()=>active(id,g),load,remembered.get(v.id)?.panes.has("procedure")),
+                procedurePane(v,()=>active(id,g),load,remembered.get(v.id)?.panes.has("procedure"),remembered.get(v.id)?.records),
                 contentPane(v,id,()=>active(id,g),load,productVersions,remembered.get(v.id)?.panes.has("content"),remembered.get(v.id)?.records),
                 mocPane(v,versions,()=>active(id,g),load,remembered.get(v.id)?.panes.has("moc")),
               )));
@@ -106,6 +136,7 @@ export async function recepten() {
           ...(recipes.length?[]:[h("p",{class:"leeg"},"Voor dit product zijn nog geen Master Recipes.")])
         );
         filterRecipes();
+        for(const rev of Array.from(content.querySelectorAll<HTMLDetailsElement>("details[data-revision-id][open]")))reviewLoaders.get(rev.dataset.revisionId!)?.();
       }catch(e){if(active(id,g))content.replaceChildren(h("p",{class:"foutmelding",role:"alert"},(e as Error).message));}
     }
     picker.addEventListener("change",()=>void load());

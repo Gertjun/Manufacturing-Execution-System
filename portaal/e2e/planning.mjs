@@ -74,8 +74,8 @@ try {
   const getoond = await page.locator(".dagkaart.vandaag .planrij .sterk").allInnerTexts();
   check("Zes bestaande batches vandaag, doorlopend genummerd", getoond.join() === nummers.join() && /^B-\d{4}-0001$/.test(nummers[0]) && nummers[5].endsWith("0006"), getoond.join(" "));
   check("Geen knop meer om batches te plannen; wel naar de werkvrijgave",
-    (await page.getByRole("button", { name: "Batches plannen" }).count()) === 0 && (await page.locator(".kop").getByRole("link", { name: "Naar werkvrijgave" }).count()) === 1);
-  check("Uitleg: nieuwe batches ontstaan bij de werkvrijgave", (await page.locator(".kop").first().innerText()).includes("Nieuwe batches ontstaan bij de werkvrijgave"));
+    (await page.getByRole("button", { name: "Batches plannen" }).count()) === 0 && (await page.locator(".kop").getByRole("link", { name: "Naar werkuitgifte" }).count()) === 1);
+  check("Uitleg: nieuwe batches ontstaan bij de werkvrijgave", (await page.locator(".kop").first().innerText()).includes("Nieuwe batches ontstaan bij de werkuitgifte"));
   const batchesVoor = (await q("SELECT count(*)::int AS n FROM fabriek.batch"))[0].n;
   const geweigerd = await write("POST", "/planning/batches", await tokenVan(), { dag: new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Amsterdam" }), aantal: 1 });
   const gw = await geweigerd.json();
@@ -366,7 +366,7 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   check("Ploegleider ziet de planning zonder knoppen om te plannen",
     (await page.getByRole("button", { name: "Batches plannen" }).count()) === 0 && (await page.locator(".planrij").count()) === 10, "10 batches: 6 + 4 van PRD-A");
 
-  console.log("\nProductieorders en werkvrijgave (fase 5, D120–D122)");
+  console.log("\nProductieorders en werkuitgifte (fase 5, D120–D122)");
   // Eigenaarfixture: gebied met scopemapping, eenheid en een vrijgegeven fictieve receptrevisie.
   const [{ id: wpPlanner }] = await q("SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam='planner1'");
   const [{ id: wpProduct }] = await q("SELECT id FROM fabriek.product WHERE code='PRD-A'");
@@ -396,10 +396,10 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   await page.evaluate(() => localStorage.clear());
   await inloggen("planner1");
   await page.goto(`${BASIS}/portaal/#/planning/werkvrijgave`);
-  await page.getByRole("heading", { name: "Productieorders en werkvrijgave" }).waitFor();
+  await page.getByRole("heading", { name: "Productieorders en werkuitgifte" }).waitFor();
   await page.getByRole("button", { name: "Gekozen batches controleren" }).waitFor();
-  check("Menu toont Productieorders en werkvrijgave naast de Weekplanning (#154), niet meer Batches plannen",
-    (await page.locator("nav").getByText("Productieorders en werkvrijgave").count()) > 0 && (await page.locator("nav").getByText("Weekplanning").count()) > 0
+  check("Menu toont Productieorders en werkuitgifte naast de Weekplanning (#154), niet meer Batches plannen",
+    (await page.locator("nav").getByText("Productieorders en werkuitgifte").count()) > 0 && (await page.locator("nav").getByText("Weekplanning").count()) > 0
       && (await page.locator("nav").getByText("Batches plannen").count()) === 0);
   const nieuw = page.locator("details", { hasText: "Nieuwe productieorder" });
   await nieuw.locator("summary").click();
@@ -440,36 +440,51 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   check("Geplande batch zichtbaar zonder batchnummer", (await rij.innerText()).includes("Nog geen nummer") && (await rij.innerText()).includes("Gepland"));
   await rij.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Gekozen batches controleren" }).click();
-  await page.locator("#melding", { hasText: "Geen geldige bevoegdheid" }).waitFor();
-  check("Planner zonder delegatie kan niet vrijgeven (serverweigering)", true);
+  // D155: de planner controleert, maar geeft niet vrij (geen bevestigknop; de server weigert vrijgeven, F5-119-N07).
+  await page.locator(".werkvrijgave-controle table").waitFor();
+  const plannerCheck = await page.locator(".werkvrijgave-controle").innerText();
+  check("D155 planner controleert de werkvrijgave zonder vrij te geven",
+    (await page.getByRole("button", { name: /^Bevestig uitgifte/ }).count()) === 0
+      && (plannerCheck.includes("Klaar voor uitgifte door de ploegleider") || plannerCheck.includes("Niet uitgiftegereed")), plannerCheck);
   await shot("09-werkvrijgave-planner");
 
   await page.evaluate(() => localStorage.clear());
   await inloggen("ploegleider1");
   await page.goto(`${BASIS}/portaal/#/planning/werkvrijgave`);
-  await page.getByRole("heading", { name: "Productieorders en werkvrijgave" }).waitFor();
+  await page.getByRole("heading", { name: "Productieorders en werkuitgifte" }).waitFor();
   const rij2 = page.locator("tr", { hasText: "Nog geen nummer" }).first();
   await rij2.waitFor();
   check("Ploegleider ziet geen orderbeheer", (await page.locator("details", { hasText: "Nieuwe productieorder" }).count()) === 0);
   await rij2.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Gekozen batches controleren" }).click();
-  await page.locator(".werkvrijgave-controle", { hasText: "Wordt vrijgegeven" }).waitFor();
-  await page.getByRole("button", { name: /^Bevestig vrijgave van 1/ }).click();
+  await page.locator(".werkvrijgave-controle", { hasText: "Klaar voor uitgifte – bevestiging nodig" }).waitFor();
+  // H4-T07: a changed selection invalidates the displayed preview; a second check is required.
+  await rij2.getByRole("checkbox").uncheck();
+  await page.locator(".werkvrijgave-controle", { hasText: "Selectie gewijzigd" }).waitFor();
+  check("K1/H4: selectie wijzigen verwijdert oude uitgiftebevestiging",
+    (await page.getByRole("button", { name: /^Bevestig uitgifte/ }).count()) === 0);
+  await rij2.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Naar controle gekozen batches" }).click();
+  check("H4-T07: vanaf geselecteerde batches direct naar controle",
+    await page.getByRole("button", { name: "Gekozen batches controleren" }).evaluate(el => document.activeElement === el));
+  await page.getByRole("button", { name: "Gekozen batches controleren" }).click();
+  await page.locator(".werkvrijgave-controle", { hasText: "Klaar voor uitgifte – bevestiging nodig" }).waitFor();
+  await page.getByRole("button", { name: /^Bevestig uitgifte van 1/ }).click();
   await dialoog().getByLabel("Je wachtwoord (bevestiging)").fill("fout");
-  await dialoog().getByRole("button", { name: "Vrijgeven" }).click();
+  await dialoog().getByRole("button", { name: "Werk uitgeven" }).click();
   await page.locator("#melding", { hasText: "Wachtwoordbevestiging geweigerd" }).waitFor();
   const [{ n: geenBatch }] = await q("SELECT count(*)::int AS n FROM fabriek.job_order WHERE batch_id IS NOT NULL");
   check("Verkeerd wachtwoord geeft geen batchnummer", geenBatch === 0);
-  await page.getByRole("button", { name: /^Bevestig vrijgave van 1/ }).click();
+  await page.getByRole("button", { name: /^Bevestig uitgifte van 1/ }).click();
   await dialoog().getByLabel("Je wachtwoord (bevestiging)").fill("demo");
-  await dialoog().getByRole("button", { name: "Vrijgeven" }).click();
-  await page.locator("#melding", { hasText: /Vrijgegeven: B-\d{4}-\d{4}/ }).waitFor();
+  await dialoog().getByRole("button", { name: "Werk uitgeven" }).click();
+  await page.locator("#melding", { hasText: /Uitgegeven: B-\d{4}-\d{4}/ }).waitFor();
   const [vrij] = await q(`SELECT b.batchnummer,b.status,b.bron,j.status AS job,g.gebruikersnaam AS door FROM fabriek.job_order j JOIN fabriek.batch b ON b.id=j.batch_id
                            JOIN fabriek.job_dispatch d ON d.job_order_id=j.id JOIN fabriek.gebruiker g ON g.id=d.released_by`);
   check("Vrijgave kent batchnummer toe; batch gepland, niet gestart", vrij && vrij.status === "gepland" && vrij.bron === "planner" && vrij.job === "dispatched" && vrij.door === "ploegleider1", JSON.stringify(vrij));
   const rij3 = page.locator("tr", { hasText: vrij.batchnummer }).first();
   await rij3.waitFor();
-  check("Batchnummer en status zichtbaar in de planning", (await rij3.innerText()).includes("Vrijgegeven"));
+  check("Batchnummer en status zichtbaar in de planning", (await rij3.innerText()).includes("Uitgegeven"));
   await rij3.getByRole("button", { name: "Intrekken" }).click();
   await dialoog().getByLabel("Reden").fill("Fictief herplannen");
   await dialoog().getByLabel("Je wachtwoord (bevestiging)").fill("demo");
@@ -484,7 +499,7 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   check("Batchdetail toont historie met intrekking", (await page.locator("section", { hasText: "Historie" }).innerText()).includes("ploegleider1"));
   const crBlok = page.locator("section", { has: page.getByRole("heading", { name: "Control Recipe CR-" + vrij.batchnummer }) });
   await crBlok.waitFor();
-  check("Batchdetail toont de Control Recipe met vrijgavebaseline (D124/C1)", (await crBlok.innerText()).includes("Revisie 1 · Vrijgavebaseline · 1000 kg"));
+  check("Batchdetail toont de Control Recipe met vrijgavebaseline (D124/C1)", (await crBlok.innerText()).includes("Revisie 1 · Vrijgavebaseline · 1.000 kg"));
   await shot("10-werkvrijgave-detail");
   await page.goto(`${BASIS}/portaal/#/planning/week/2027-05-03`);
   await page.getByRole("heading", { name: /^Week van/ }).waitFor();
@@ -500,7 +515,7 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   await page.evaluate(() => localStorage.clear());
   await inloggen("planner1");
   await page.goto(`${BASIS}/portaal/#/planning/werkvrijgave`);
-  await page.getByRole("heading", { name: "Productieorders en werkvrijgave" }).waitFor();
+  await page.getByRole("heading", { name: "Productieorders en werkuitgifte" }).waitFor();
   const orderHeading = (code) => page.locator(".order-card:visible h2", { hasText: code });
   const orderCounter = page.locator(".mes-kaart-structuur p.sub[aria-live]");
   await orderHeading("PO-2027-9901").waitFor();
@@ -516,7 +531,7 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   check("W46-01-A productkeuze geldt ook voor een nieuwe order", (await newOrderForm.getByLabel("Product").locator("option:checked").innerText()).startsWith("PRD-B"));
   await newOrderForm.locator("summary").click();
   await page.reload();
-  await page.getByRole("heading", { name: "Productieorders en werkvrijgave" }).waitFor();
+  await page.getByRole("heading", { name: "Productieorders en werkuitgifte" }).waitFor();
   await orderHeading("PO-2027-9901").waitFor();
   check("W46-01-A productkeuze onthouden na herladen", (await page.locator("#product-keuze").inputValue()) === "PRD-B" && (await page.locator(".order-card:visible").count()) === 1);
   await page.selectOption("#product-keuze", "");
@@ -541,7 +556,7 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   await page.locator("tr", { hasText: vrij.batchnummer }).getByRole("checkbox").check();
   await page.selectOption("#product-keuze", "PRD-B");
   await orderHeading("PO-2027-9901").waitFor();
-  check("W46-01-A gekozen batch blijft gekozen als het filter hem verbergt", (await orderCounter.innerText()).includes("1 batch gekozen voor vrijgave"), await orderCounter.innerText());
+  check("W46-01-A gekozen batch blijft gekozen als het filter hem verbergt", (await orderCounter.innerText()).includes("1 batch gekozen voor uitgifte"), await orderCounter.innerText());
   await page.selectOption("#product-keuze", "");
   check("W46-01-A vinkje staat er nog na terugwisselen", await page.locator("tr", { hasText: vrij.batchnummer }).getByRole("checkbox").isChecked());
   await page.locator("tr", { hasText: vrij.batchnummer }).getByRole("checkbox").uncheck();
@@ -557,7 +572,7 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   await page.evaluate(() => localStorage.clear());
   await inloggen("planner1");
   await page.goto(`${BASIS}/portaal/#/planning/werkvrijgave`);
-  await page.getByRole("heading", { name: "Productieorders en werkvrijgave" }).waitFor();
+  await page.getByRole("heading", { name: "Productieorders en werkuitgifte" }).waitFor();
   const lotBlok2 = page.locator(".mes-kaart-uitvoering", { hasText: /^Lot WR-/ }).first();
   await lotBlok2.locator("tr", { hasText: vrij.batchnummer }).waitFor();
   const batchForm2 = lotBlok2.locator("details", { hasText: "Batch toevoegen" });
@@ -574,15 +589,15 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   await page.evaluate(() => localStorage.clear());
   await inloggen("ploegleider1");
   await page.goto(`${BASIS}/portaal/#/planning/werkvrijgave`);
-  await page.getByRole("heading", { name: "Productieorders en werkvrijgave" }).waitFor();
+  await page.getByRole("heading", { name: "Productieorders en werkuitgifte" }).waitFor();
   await page.locator("tr", { hasText: "Nog geen nummer" }).first().getByRole("checkbox").check();
   await page.locator("tr", { hasText: vrij.batchnummer }).first().getByRole("checkbox").check();
   await page.getByRole("button", { name: "Gekozen batches controleren" }).click();
-  await page.locator(".werkvrijgave-controle", { hasText: "Wordt vrijgegeven" }).waitFor();
-  await page.getByRole("button", { name: /^Bevestig vrijgave van 2/ }).click();
+  await page.locator(".werkvrijgave-controle", { hasText: "Klaar voor uitgifte – bevestiging nodig" }).waitFor();
+  await page.getByRole("button", { name: /^Bevestig uitgifte van 2/ }).click();
   await dialoog().getByLabel("Je wachtwoord (bevestiging)").fill("demo");
-  await dialoog().getByRole("button", { name: "Vrijgeven" }).click();
-  await page.locator("#melding", { hasText: /Vrijgegeven: B-\d{4}-\d{4}/ }).waitFor();
+  await dialoog().getByRole("button", { name: "Werk uitgeven" }).click();
+  await page.locator("#melding", { hasText: /Uitgegeven: B-\d{4}-\d{4}/ }).waitFor();
   const vrij2 = await q(`SELECT j.code,b.batchnummer,b.geplande_dag::text AS dag,j.status,
                                 (SELECT count(*)::int FROM fabriek.job_dispatch d WHERE d.job_order_id=j.id) AS vrijgaven
                            FROM fabriek.job_order j JOIN fabriek.batch b ON b.id=j.batch_id ORDER BY j.planned_start`);
@@ -659,7 +674,7 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   await page.evaluate(() => localStorage.clear());
   await inloggen("ploegleider1");
   await page.goto(`${BASIS}/portaal/#/planning/werkvrijgave`);
-  await page.getByRole("heading", { name: "Productieorders en werkvrijgave" }).waitFor();
+  await page.getByRole("heading", { name: "Productieorders en werkuitgifte" }).waitFor();
   const lopendRij = page.locator("tr", { hasText: vandaag.batchnummer }).first();
   await lopendRij.locator(".label", { hasText: "In uitvoering" }).waitFor();
   check("Gestart werk: geen intrekken of annuleren meer in de planning",
@@ -910,7 +925,7 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   await page.locator(`section[data-batch="${wzNr}"]`).getByRole("button", { name: "Vrijgeven" }).click();
   await dialoog().getByLabel("Reden").fill("Fictief: geen lekkage");
   await dialoog().getByLabel("Je wachtwoord (bevestiging)").fill("demo");
-  await dialoog().getByRole("button", { name: "Vrijgeven" }).click();
+  await dialoog().getByRole("button", { name: "Vrijgeven", exact: true }).click();
   await page.locator("#melding", { hasText: `${wzNr} vrijgegeven` }).waitFor();
   await page.locator(`section[data-batch="${wzNr}"]`).locator(".label", { hasText: "Actief" }).waitFor();
   const [vrijH] = await q(`SELECT h.release_reason FROM fabriek.batch_execution_hold h JOIN fabriek.batch b ON b.id=h.batch_id WHERE b.batchnummer=$1`, [wzNr]);
@@ -1038,11 +1053,11 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
     await berekening.innerText());
   await page.getByLabel("Kies voor PERS").selectOption({ label: "KC-E1 — Fictieve pers" });
   await page.locator("section", { has: page.getByRole("heading", { name: "Middelen" }) }).getByRole("button", { name: "Toevoegen" }).click();
-  await page.locator("#melding", { hasText: "Gepland" }).waitFor();
+  await page.locator("#melding", { hasText: "Opgeslagen" }).waitFor();
   await page.locator("section", { has: page.getByRole("heading", { name: "Middelen" }) }).locator(".label", { hasText: "KC-E1" }).waitFor();
   const proef = (await page.locator("section", { has: page.getByRole("heading", { name: "Berekeningen" }) }).innerText()).replace(/\s+/g, " ");
   check("F6-148-C2 met één middel: proefuitkomst 1600 kg × 0,5 met herleiding van de invoer",
-    proef.includes("R-DOSIS") && proef.includes("Doelwaarde DOSIS") && proef.includes("CAP: Middel (KC-E1 r1) 1600 kg") && proef.includes("800.000000 kg"), proef);
+    proef.includes("R-DOSIS") && proef.includes("Doelwaarde DOSIS") && proef.includes("CAP: Middel (KC-E1 r1) 1.600 kg") && proef.includes(" 800 kg"), proef);
   await apiCall(tPl, "POST", `/work-planning/jobs/${kcJobs[1].id}/equipment`, { expected_change_no: kcJobs[1].change_no, requirement_id: (await q("SELECT id FROM fabriek.recipe_equipment_requirement WHERE recipe_version_id=$1", [kcVer]))[0].id, equipment_id: (await q("SELECT id FROM fabriek.equipment WHERE code='KC-E2'"))[0].id });
   const kcVrij = await apiCall(tSv, "POST", "/work-planning/releases", { request_id: crypto.randomUUID(), job_order_ids: kcJobs.map((j) => j.id), expected_released_ids: kcJobs.map((j) => j.id), rush: false, reason: null, valid_until: null, password: "demo" });
   check("F6-148-C2 vrijgave van beide batches", kcVrij.status === "completed", JSON.stringify(kcVrij));
@@ -1051,7 +1066,7 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   const herleiding = page.locator("section", { has: page.getByRole("heading", { name: "Berekeningen" }) });
   await herleiding.locator("tr", { hasText: "R-DOSIS" }).waitFor();
   const hl = (await herleiding.innerText()).replace(/\s+/g, " ");
-  check("F6-148-C2 na de vrijgave: vastgelegde herleiding per revisie, niet opnieuw berekend", hl.includes("Uitkomst") && hl.includes("800.000000 kg") && !hl.includes("Proefuitkomst"), hl);
+  check("F6-148-C2 na de vrijgave: vastgelegde herleiding per revisie, niet opnieuw berekend", hl.includes("Uitkomst") && hl.includes(" 800 kg") && !hl.includes("Proefuitkomst"), hl);
   const [kcCr] = await q(`SELECT l.target_value::text AS doel, l.scaling FROM fabriek.control_recipe_parameter_limit l JOIN fabriek.control_recipe_parameter p ON p.id=l.parameter_id
       JOIN fabriek.control_recipe_revision r ON r.id=p.revision_id JOIN fabriek.control_recipe c ON c.id=r.control_recipe_id JOIN fabriek.job_order j ON j.batch_id=c.batch_id
       WHERE j.id=$1 AND p.code='DOSIS' AND l.category='target'`, [kcJobs[0].id]);

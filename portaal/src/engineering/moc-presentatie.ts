@@ -7,6 +7,41 @@ const responsibilities:Record<string,string>={
   production:"Beoordeel praktische uitvoerbaarheid, werkinstructies, inzet van personeel en middelen en gevolgen voor de productie.",
   quality:"Beoordeel productspecificaties, kwaliteitscontroles, acceptatiecriteria en gevolgen voor productkwaliteit."
 };
+/** Read-only projection of an existing review round. Personal tasks come only from the server inbox. */
+export interface ReviewInboxRow {
+  recipe_version_id:string; round_id:string; round_no:number; change_no:number; lifecycle_status:string;
+  required_reviews:string[]; approved_domains:string[]; my_pending_domains:string[];
+  rejected_domains?:string[]; newer_round_no?:number|null;
+}
+export interface ReviewReasonEvidence {
+  round:{id:string;recipe_version_id:string;round_no:number;change_no:number};
+  lifecycle_status:string; is_current:boolean;
+  decisions:{domain:string;decision:"approve"|"reject";reason:string}[];
+}
+export function reviewTaskSummary(row:ReviewInboxRow):string {
+  const domain=(d:string)=>reviewDomains[d]??"Onbekend domein";
+  if(row.newer_round_no)return "Historische ronde – vervangen door ronde "+row.newer_round_no+". Geen nieuwe beoordeling in deze ronde.";
+  if((row.rejected_domains??[]).length)return "Afgewezen – de receptbeheerder verwerkt de onderbouwing in het concept.";
+  if(row.lifecycle_status==="in_review"){
+    const pending=row.required_reviews.filter(d=>!row.approved_domains.includes(d));
+    const mine=row.my_pending_domains.filter(d=>pending.includes(d));
+    return "Aan de beurt: "+(pending.map(domain).join(", ")||"geen open domein volgens het overzicht")+". "
+      +(mine.length?"Jouw beoordelingsactie: "+mine.map(domain).join(", ")+".":"Geen persoonlijke beoordelingsactie beschikbaar. Onafhankelijkheid, eerdere besluiten en actuele bevoegdheid bepalen wie mag beoordelen.");
+  }
+  if(row.lifecycle_status==="approved")return "Alle vereiste beoordelingen afgerond. Formele vrijgave is een afzonderlijke actie na servervalidatie.";
+  if(row.lifecycle_status==="draft")return "Concept – geen lopende beoordelingsactie.";
+  return "Geen nieuwe beoordelingsactie voor deze ronde.";
+}
+export function reviewRejectionReasons(row:ReviewInboxRow,dossier:ReviewReasonEvidence):string[] {
+  if(dossier.round.id!==row.round_id||dossier.round.recipe_version_id!==row.recipe_version_id||
+     dossier.round.round_no!==row.round_no||dossier.round.change_no!==row.change_no||
+     dossier.lifecycle_status!==row.lifecycle_status)throw Error("Beoordelingsronde gewijzigd. Vernieuw het productoverzicht.");
+  const rejected=dossier.decisions.filter(d=>d.decision==="reject");
+  const expected=row.rejected_domains??[];
+  if(rejected.length!==expected.length||!expected.every(d=>rejected.some(x=>x.domain===d)))
+    throw Error("Besluitstand gewijzigd. Vernieuw het productoverzicht.");
+  return rejected.map(d=>(reviewDomains[d.domain]??"Onbekend domein")+": "+d.reason);
+}
 export function reviewResponsibilities(domains:string[]){
   return h("ul",{},...domains.map(d=>h("li",{},h("strong",{},reviewDomains[d]??d)," — "+(responsibilities[d]??"Raadpleeg de geldende beoordelingsprocedure."))));
 }

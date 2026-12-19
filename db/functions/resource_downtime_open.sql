@@ -43,10 +43,7 @@ BEGIN
     IF NOT FOUND THEN
         RAISE EXCEPTION 'Actief werkstation vereist' USING ERRCODE='42501';
     END IF;
-    PERFORM 1 FROM pc_stap WHERE pc_id=p_pc AND processtap_id=p_step FOR SHARE;
-    IF NOT FOUND THEN
-        RAISE EXCEPTION 'Geen expliciete werkstation-stapkoppeling' USING ERRCODE='42501';
-    END IF;
+    -- D156: de koppeling pc ↔ middel is de toegang; geen stapkoppeling van de pc vereist.
     PERFORM id FROM equipment_workstation
         WHERE pc_id=p_pc AND equipment_id=p_equipment AND closed_at IS NULL FOR SHARE;
     IF NOT FOUND THEN

@@ -71,6 +71,7 @@ Nieuwe permissions (domein operations), geen automatische grants, geen uitbreidi
 | `planning.order.manage` | production_planner | product |
 | `planning.schedule.manage` / `planning.schedule.publish` | production_planner | area (via bestaande `resource_area_scope`) |
 | `dispatch.release` | shift_supervisor; `work_release_delegate` (afzonderlijk toe te kennen aan planner of manager, D121) | area + product |
+| `dispatch.preview` | production_planner, manufacturing_manager (controle vooraf zonder vrijgeven, D155, 0259) | area + product |
 | `dispatch.revoke` | shift_supervisor, manufacturing_manager | area + product |
 | `planning.read` | planner, supervisor, manager (operatorprojectie volgt #119) | area/product |
 
@@ -171,3 +172,6 @@ Dit is de toenmalige tussenstand vóór fase 6, niet de actuele scope. Offline: 
 
 Implementatie en geregistreerde audit komen overeen; geen correctie in de database of de schermen nodig. A01 opgenomen in de bestaande Chrome-regressie (F5-119-I). Twee nieuwe risico's voor fase 6: officiële nummeruitgifte telt door vanaf het hoogste bestaande nummer, zodat een vrij ingevoerd hoog nummer uit de tijdelijke operatorroute de vrijgave voor de rest van het jaar blokkeert (R-F5-01); de start toetst nog geen kwalificatie of toewijzing van de operator (R-F5-02). Beide verplicht in #120; ketenregressie MBR → uitvoering in #148. Details en bewijs in ACCEPTANCE-CRITERIA. De granulariteit (work request per lot, job order per batch), rolverdeling, wachtwoordbevestiging en het moment van nummeruitgifte zijn projectbesluiten (D121/D122), geen letterlijke ISA-verplichtingen.
 
+## D161 – uitbreiding van de planbare doelsoort (K7)
+
+De eerdere uitsluitend batchgebonden job order in §2/B1 is voor toekomstige directe lotproductie herzien: één work request per lot, voor direct lot één lot-job order zonder batch. Bestaande batch-job orders en batch→lotvorming blijven. D161 en [herstelcontract §7](../project/RECOVERY-6.1.md#7-k7--receptgebonden-uitvoeringsniveau-en-directe-lots-d161) zijn leidend voor de ontwerpuitwerking; schema-/API-contract nog niet vastgesteld. D160/K8 reserveert lotnummer per product bij work request, ook direct; D121 persoonlijke uitgifte en functiescheiding ongewijzigd. Geen tweede planning-/uitgifteroute of fictieve batch. Eerdere beschrijvingen blijven historische implementatiebasis.

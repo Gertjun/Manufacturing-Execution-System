@@ -223,6 +223,252 @@ try {
   const lineRow = await page.locator(".veld").filter({ hasText: "LIJN Verpakkingslijn" }).innerText();
   check("Het invoerscherm toont de gekozen lijn", lineRow.includes(packed.code), lineRow);
   await shot("03-verpakken");
+
+  console.log("\nInvoerscherm: middel kiezen met en zonder verbinding (#163, D165)");
+  // Verwachtingen vooraf: zonder verbinding is Kiezen uit en ontstaat niets; met verbinding legt de server precies één
+  // keuze vast, ook bij herhaling van hetzelfde verzoek; zonder productrecht of met een vreemde eis weigert de server.
+  const [open] = await q(`SELECT n.id AS lot, n.lotnummer,
+      (SELECT o.id FROM fabriek.operator o JOIN fabriek.gebruiker g ON g.id = o.gebruiker_id WHERE g.gebruikersnaam = 'mes.operator' LIMIT 1) AS op,
+      (SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam = 'mes.quality.approver') AS quality,
+      (SELECT id FROM fabriek.pc ORDER BY naam LIMIT 1) AS pc
+    FROM fabriek.lot n JOIN fabriek.lot_contract_snapshot x ON x.lot_id = n.id WHERE n.status = 'gereed' ORDER BY n.lotnummer LIMIT 1`);
+  await q("INSERT INTO fabriek.herbewerking(lot_id,processtap_id,reden,aangemaakt_door) SELECT $1,id,'fictief',$2 FROM fabriek.processtap WHERE code='PS18'", [open.lot, open.quality]);
+  await db.query("BEGIN");
+  await db.query("SET LOCAL search_path = fabriek, public");
+  const packing = (await db.query("SELECT start_stap('PS18',NULL,$1,$2,$3) AS id", [open.lot, open.pc, open.op])).rows[0].id;
+  await db.query("COMMIT");
+  const uses = async () => q(`SELECT u.id, e.code, g.gebruikersnaam AS who FROM fabriek.lot_contract_equipment_use u JOIN fabriek.equipment e ON e.id = u.equipment_id
+      JOIN fabriek.gebruiker g ON g.id = u.selected_by WHERE u.registration_id = $1`, [packing]);
+  const queued = () => page.evaluate(() => new Promise((ok, fail) => {
+    const request = indexedDB.open("batch-invoer");
+    request.onerror = () => fail(request.error);
+    request.onsuccess = () => { const all = request.result.transaction("wachtrij").objectStore("wachtrij").getAll(); all.onsuccess = () => { ok(all.result.length); request.result.close(); }; };
+  }));
+  const row = page.locator(".veld").filter({ hasText: "LIJN Verpakkingslijn" });
+  const chooseButton = row.getByRole("button", { name: "Kiezen", exact: true });
+  const notice = page.getByText("Een middel kiezen kan alleen met verbinding.");
+  const reopen = async () => {
+    await page.evaluate(() => { location.hash = "#/wachtrij"; });
+    await page.getByRole("heading", { level: 1 }).waitFor();
+    await page.evaluate((id) => { location.hash = `#/reg/${id}`; }, packing);
+    await page.getByRole("heading", { name: "Middelen", exact: true }).waitFor();
+  };
+  await page.goto(`${BASIS}/invoer/#/reg/${packing}`);
+  await chooseButton.waitFor();
+  const freeLine = await row.locator("select").evaluate((s) => [...s.options].find((o) => o.value && !o.disabled)?.value);
+  check("Er is een vrije verpakkingslijn te kiezen", !!freeLine);
+  await context.setOffline(true);
+  await notice.waitFor();
+  check("Zonder verbinding: knop Kiezen uit, reden zichtbaar", await chooseButton.isDisabled());
+  await shot("04-middel-zonder-verbinding");
+  await reopen();
+  check("Heropenen zonder verbinding: nog geen keuze, knop uit", await chooseButton.isDisabled() && (await uses()).length === 0 && (await queued()) === 0);
+  await context.setOffline(false);
+  await page.waitForFunction(() => ![...document.querySelectorAll("button")].find((b) => b.textContent === "Kiezen")?.disabled, null, { timeout: 20000 });
+  await row.locator("select").selectOption(freeLine);
+  const sentRequest = page.waitForRequest((r) => r.url().endsWith(`/registraties/${packing}/middelen`) && r.method() === "POST");
+  await chooseButton.click();
+  const request = await sentRequest;
+  await row.locator(".veld-waarde").waitFor();
+  const stored = await uses();
+  check("Met verbinding: de server legt precies één keuze vast op naam van de gebruiker", stored.length === 1 && stored[0].code === freeLine && stored[0].who === "mes.supervisor", JSON.stringify(stored));
+  check("Het scherm toont de bevestigde keuze, niets in de wachtrij", (await row.locator(".veld-waarde").innerText()).trim() === freeLine && (await queued()) === 0);
+  await shot("05-middel-gekozen");
+  const post = async (body, authorization = request.headers().authorization) => (await fetch(`${BASIS}/registraties/${packing}/middelen`, {
+    method: "POST", headers: { "content-type": "application/json", authorization }, body: JSON.stringify(body) })).status;
+  check("Hetzelfde verzoek nogmaals: geaccepteerd zonder tweede keuze", (await post(request.postDataJSON())) === 200 && (await uses()).length === 1);
+  check("Hetzelfde verzoek-id met een ander middel: geweigerd", (await post({ ...request.postDataJSON(), middel: "M-01" })) >= 400 && (await uses()).length === 1);
+  check("Een eis die niet bij deze stap hoort: geweigerd", (await post({ id: crypto.randomUUID(), eis: "ONBEKEND", middel: freeLine })) >= 400);
+  const [station] = await q("SELECT naam FROM fabriek.pc WHERE id = $1", [open.pc]);
+  const signIn = await (await fetch(`${BASIS}/auth/login`, { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ gebruikersnaam: "mes.quality.approver", wachtwoord: "demo", pc: station.naam }) })).json();
+  const denied = await post({ id: crypto.randomUUID(), eis: "LIJN", middel: freeLine }, `Bearer ${signIn.token}`);
+  check("Zonder uitvoeringsrecht: geweigerd", !!signIn.token && denied === 403 && (await uses()).length === 1, String(denied));
+  await reopen();
+  check("Heropenen met verbinding: keuze staat er", (await row.innerText()).includes(freeLine));
+  await context.setOffline(true);
+  await reopen();
+  check("Heropenen zonder verbinding: bevestigde keuze staat er", (await row.innerText()).includes(freeLine));
+  await context.setOffline(false);
+
+  console.log("\nInvoerscherm: server nog bezig na de tijdslimiet (G-163-B1 V02)");
+  // Verwachtingen vooraf: de eerste transactie hangt echt (rij vergrendeld). Na de tijdslimiet is alleen Controleer
+  // mogelijk; die wacht op de eerste poging en er ontstaat precies één keuze, met het eerste verzoek-id. Daarna herladen.
+  const [late] = await q(`SELECT n.id AS lot FROM fabriek.lot n JOIN fabriek.lot_contract_snapshot x ON x.lot_id = n.id
+    WHERE n.status = 'gereed' AND n.id <> $1 AND NOT EXISTS (SELECT 1 FROM fabriek.herbewerking h WHERE h.lot_id = n.id) ORDER BY n.lotnummer LIMIT 1`, [open.lot]);
+  await q("INSERT INTO fabriek.herbewerking(lot_id,processtap_id,reden,aangemaakt_door) SELECT $1,id,'fictief',$2 FROM fabriek.processtap WHERE code='PS18'", [late.lot, open.quality]);
+  await db.query("BEGIN");
+  await db.query("SET LOCAL search_path = fabriek, public");
+  const latePacking = (await db.query("SELECT start_stap('PS18',NULL,$1,$2,$3) AS id", [late.lot, open.pc, open.op])).rows[0].id;
+  await db.query("COMMIT");
+  const lateUses = () => q(`SELECT u.id, e.code FROM fabriek.lot_contract_equipment_use u JOIN fabriek.equipment e ON e.id = u.equipment_id WHERE u.registration_id = $1`, [latePacking]);
+  await page.evaluate((id) => { location.hash = `#/reg/${id}`; }, latePacking);
+  await page.waitForFunction(() => [...document.querySelectorAll("button")].find((b) => b.textContent === "Kiezen")?.disabled === false, null, { timeout: 20000 });
+  const lateLine = await row.locator("select").evaluate((s) => [...s.options].find((o) => o.value && !o.disabled)?.value);
+
+  console.log("\nUitzondering van de ploegleider bij niet-verzonden invoer (D166)");
+  // Verwachtingen vooraf: invoer van een ander op deze pc houdt de keuze tegen; alleen een ploegleider met reden en
+  // wachtwoord kan dat opheffen; de server bewaart precies één open zaak zonder inhoud van de ander.
+  await page.evaluate((id) => new Promise((ok, fail) => {
+    const request = indexedDB.open("batch-invoer");
+    request.onerror = () => fail(request.error);
+    request.onsuccess = () => { const tx = request.result.transaction("wachtrij", "readwrite");
+      tx.objectStore("wachtrij").add({ omschrijving: "Fictieve meting", methode: "POST", pad: `/registraties/${id}/waarden`, registratieId: id, status: "beoordeling",
+        body: { waarden: [{ id: crypto.randomUUID(), veldcode: "S18.1", gemeten: 81 }] }, fout: "Persoonlijke herkomst niet bevestigd; bewaard voor gecontroleerde beoordeling",
+        aangemaakt: new Date().toISOString(), userId: "00000000-0000-4000-8000-00000000000b", operatorId: "00000000-0000-4000-8000-00000000000c" });
+      tx.oncomplete = () => { request.result.close(); ok(); }; };
+  }), latePacking);
+  const cases = () => q("SELECT c.*, g.gebruikersnaam AS who FROM fabriek.execution_input_case c JOIN fabriek.gebruiker g ON g.id = c.user_id WHERE c.source_path = $1", [`/registraties/${latePacking}/middelen/uitzondering`]);
+  await row.locator("select").selectOption(lateLine);
+  await chooseButton.click();
+  await page.getByText("Een ploegleider kan hier een uitzondering maken.").waitFor();
+  check("Niet-verzonden invoer van een ander houdt de keuze tegen", (await lateUses()).length === 0);
+  const exception = page.getByRole("button", { name: "Uitzondering maken", exact: true });
+  await exception.waitFor();
+  await shot("06a-uitzondering-nodig");
+  const confirmException = async (password) => {
+    await exception.click();
+    await page.getByLabel("Reden").fill("Fictief: collega naar huis, lijn moet door");
+    await page.getByLabel("Je wachtwoord (bevestiging)").fill(password);
+    await shot("06b-uitzondering-venster");
+    await page.getByRole("button", { name: "Uitzondering vastleggen", exact: true }).click();
+  };
+  // G-163-B2 N05: ook mét de kop van de offline wachtrij mag een geweigerd verzoek nergens met wachtwoord terechtkomen,
+  // en het verzoek-id moet bruikbaar blijven voor de herhaling met het juiste wachtwoord.
+  const queueHeaders = { "x-batchgui-moment": "2026-12-17T08:00:00.000Z", "x-batchgui-request-key": "00000000-0000-4000-8000-0000000005aa" };
+  await page.route("**/middelen/uitzondering", (route) => route.continue({ headers: { ...route.request().headers(), ...queueHeaders } }));
+  const attemptsBefore = (await q("SELECT count(*)::int AS n FROM fabriek.inlogpoging"))[0].n;
+  const rejectedRequest = page.waitForRequest((r) => r.url().endsWith("/middelen/uitzondering") && r.method() === "POST");
+  await confirmException("onjuist-fictief-5aa");
+  const rejectedId = (await rejectedRequest).postDataJSON().id;
+  await page.getByText("Het wachtwoord klopt niet").waitFor();
+  await page.waitForTimeout(500);
+  check("Onjuist wachtwoord: geen uitzondering, poging geteld", (await cases()).length === 0 && (await q("SELECT count(*)::int AS n FROM fabriek.inlogpoging"))[0].n > attemptsBefore);
+  const leaks = async () => (await q(`SELECT (SELECT count(*) FROM fabriek.execution_input_case c WHERE c::text LIKE '%onjuist-fictief-5aa%' OR c.payload ? 'wachtwoord')
+    + (SELECT count(*) FROM fabriek.config_log l WHERE l::text LIKE '%onjuist-fictief-5aa%') AS n`))[0].n;
+  check("N05 het wachtwoord staat in geen enkele zaak of logregel", Number(await leaks()) === 0);
+  const exceptionRequest = page.waitForRequest((r) => r.url().endsWith("/middelen/uitzondering") && r.method() === "POST");
+  await confirmException("demo");
+  const recorded = await exceptionRequest;
+  await page.getByText("Uitzondering vastgelegd.").waitFor();
+  await page.unroute("**/middelen/uitzondering");
+  check("N05 herhaling met het juiste wachtwoord slaagt met hetzelfde verzoek-id", recorded.postDataJSON().id === rejectedId);
+  const [made, ...more] = await cases();
+  check("De server bewaart wie, waar, welk lot en waarom; geen inhoud en geen wachtwoord", more.length === 0 && made.who === "mes.supervisor" && made.status === "open" && made.pc_id && made.batchnummer &&
+    made.stapcode === "PS18" && made.reason === "Fictief: collega naar huis, lijn moet door" && JSON.stringify(made.payload) === JSON.stringify({ scope: "equipment_selection", held_input_count: 1 }), JSON.stringify(made));
+  check("De melding is weg en de invoer van de ander staat er nog", !(await exception.isVisible()) && (await queued()) === 1);
+  const ask = async (change, authorization = recorded.headers().authorization, id = latePacking) => (await fetch(`${BASIS}/registraties/${id}/middelen/uitzondering`, { method: "POST",
+    headers: { "content-type": "application/json", authorization }, body: JSON.stringify({ ...recorded.postDataJSON(), ...change }) })).status;
+  check("Herhaling met hetzelfde verzoek-id: zelfde zaak", (await ask({})) === 200 && (await cases()).length === 1);
+  check("Zelfde verzoek-id met andere reden: geweigerd", (await ask({ reden: "Iets anders" })) === 409);
+  const tokenFor = async (user) => (await (await fetch(`${BASIS}/auth/login`, { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ gebruikersnaam: user, wachtwoord: "demo", pc: (await q("SELECT naam FROM fabriek.pc WHERE id = $1", [open.pc]))[0].naam }) })).json()).token;
+  const operatorToken = await tokenFor("mes.operator");
+  check("Een operator kan geen uitzondering maken", !!operatorToken && (await ask({ id: crypto.randomUUID() }, `Bearer ${operatorToken}`)) === 403 && (await cases()).length === 1);
+  const [batchStep] = await q("SELECT r.id FROM fabriek.stapregistratie r WHERE r.batch_id IS NOT NULL ORDER BY r.gestart_op DESC LIMIT 1");
+  check("Geen uitzondering buiten een lotstap", [403, 409].includes(await ask({ id: crypto.randomUUID() }, undefined, batchStep.id)));
+  // G-163-B2 N07: dezelfde persoon op een andere pc is geen herhaling van dit verzoek.
+  const [otherStation] = await q("SELECT naam FROM fabriek.pc WHERE id <> $1 AND actief ORDER BY naam LIMIT 1", [open.pc]);
+  const otherStationToken = (await (await fetch(`${BASIS}/auth/login`, { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ gebruikersnaam: "mes.supervisor", wachtwoord: "demo", pc: otherStation.naam }) })).json()).token;
+  check("N07 zelfde verzoek-id vanaf een andere pc: geweigerd", !!otherStationToken && (await ask({}, `Bearer ${otherStationToken}`)) === 409 && (await cases()).length === 1);
+  // G-163-B2 N06 en N01: een uitzondering die de server niet kent geeft een vaste weigering; hetzelfde verzoek kan later niets meer vastleggen.
+  const choose = async (body, extra = {}) => { const r = await fetch(`${BASIS}/registraties/${latePacking}/middelen`, { method: "POST",
+    headers: { "content-type": "application/json", authorization: recorded.headers().authorization, ...extra }, body: JSON.stringify({ eis: "LIJN", middel: lateLine, ...body }) }); return { status: r.status, body: await r.json() }; };
+  const lostException = crypto.randomUUID(), refusedId = crypto.randomUUID();
+  const refused = await choose({ id: refusedId, uitzonderingen: [made.id, lostException] });
+  check("N06 uitzondering bestaat niet op de server: geweigerd en precies die genoemd", refused.status === 409 && refused.body.outcome === "refused" &&
+    JSON.stringify(refused.body.missing_exceptions) === JSON.stringify([lostException]) && (await lateUses()).length === 0, JSON.stringify(refused));
+  const lateDuplicate = await choose({ id: refusedId });
+  check("N01 een geweigerd verzoek dat later nog eens binnenkomt, legt niets vast", lateDuplicate.status === 409 && lateDuplicate.body.outcome === "refused" && (await lateUses()).length === 0 &&
+    (await q("SELECT count(*)::int AS n FROM fabriek.lot_contract_equipment_refusal WHERE registration_id = $1", [latePacking]))[0].n === 1, JSON.stringify(lateDuplicate));
+  const choiceCases = () => q("SELECT * FROM fabriek.execution_input_case WHERE source_path = $1", [`/registraties/${latePacking}/middelen`]);
+  check("Rechtstreekse middelkeuze (nieuw invoerscherm): een weigering is geen offline zaak", (await choiceCases()).length === 0);
+  // G-163-B3 V02 (D18, D124): een oudere pc heeft nog een middelkeuze in de wachtrij; de weigering wordt één zaak, ook bij herhaling.
+  const oldRow = { id: crypto.randomUUID(), eis: "LIJN", middel: "ONBEKEND-F" };
+  const oldHeaders = { "x-batchgui-moment": "2026-12-17T07:55:00.000Z", "x-batchgui-request-key": oldRow.id };
+  const oldFirst = await choose(oldRow, oldHeaders), oldAgain = await choose(oldRow, oldHeaders);
+  const [oldCase, ...extraCases] = await choiceCases();
+  check("V02 oude wachtrijregel geweigerd: precies één zaak met de oorspronkelijke tijd en inhoud, ook na herhaling", oldFirst.status === 409 && oldAgain.status === 409 &&
+    !!oldCase && extraCases.length === 0 && oldCase.status === "open" && oldCase.request_key === oldRow.id && new Date(oldCase.registered_at).toISOString() === oldHeaders["x-batchgui-moment"] &&
+    JSON.stringify(oldCase.payload) === JSON.stringify(oldRow) && (await lateUses()).length === 0, JSON.stringify({ oldFirst, oldCase }));
+  check("V02 en de weigering is ook als vaste uitslag vastgelegd", (await q("SELECT count(*)::int AS n FROM fabriek.lot_contract_equipment_refusal WHERE id = $1", [oldRow.id]))[0].n === 1);
+  await page.waitForFunction(() => [...document.querySelectorAll("button")].find((b) => b.textContent === "Kiezen")?.disabled === false, null, { timeout: 20000 });
+
+  console.log("\nVervolg: server nog bezig na de tijdslimiet");
+  const sent = [];
+  page.on("request", (r) => { if (r.method() === "POST" && r.url().endsWith(`/registraties/${latePacking}/middelen`)) sent.push(r.postDataJSON()); });
+  await db.query("BEGIN");
+  await db.query("SELECT id FROM fabriek.stapregistratie WHERE id = $1 FOR UPDATE", [latePacking]);
+  await row.locator("select").selectOption(lateLine);
+  await chooseButton.click();
+  const verify = row.getByRole("button", { name: `Controleer ${lateLine}`, exact: true });
+  await verify.waitFor({ timeout: 30000 });
+  check("Na de tijdslimiet: uitkomst onzeker, geen ander middel te kiezen", sent.length === 1 && await row.locator("select").isDisabled() && (await chooseButton.count()) === 0);
+  await shot("06-middel-onzeker");
+  check("De server heeft nog niets vastgelegd", (await lateUses()).length === 0);
+  await page.waitForFunction((name) => [...document.querySelectorAll("button")].find((b) => b.textContent === name)?.disabled === false, `Controleer ${lateLine}`, { timeout: 20000 });
+  await verify.click();
+  await page.waitForTimeout(1000);
+  const waiting = sent.length === 2 && (await row.locator(".veld-waarde").count()) === 0;
+  await db.query("COMMIT");
+  await row.locator(".veld-waarde").waitFor({ timeout: 20000 });
+  const lateStored = await lateUses();
+  check("Controleer wacht op de eerste poging en geeft precies één keuze met het eerste verzoek-id", waiting && lateStored.length === 1 && lateStored[0].code === lateLine &&
+    lateStored[0].id === sent[0].id && sent[1].id === sent[0].id, JSON.stringify({ sent, lateStored }));
+  check("N06 de keuze steunt op de vastgelegde uitzondering", JSON.stringify(sent[0].uitzonderingen) === JSON.stringify([made.id]));
+  // G-163-B2 N02: twee eisen met hetzelfde middel als kandidaat. De tweede eis bestaat alleen binnen deze teruggedraaide transactie.
+  await db.query("BEGIN");
+  try {
+    await db.query("SET LOCAL search_path = fabriek, public");
+    const { rows: [person] } = await db.query("SELECT id FROM gebruiker WHERE gebruikersnaam = 'mes.supervisor'");
+    const { rows: [session] } = await db.query("SELECT session_proof FROM execution_session_login('mes.supervisor','demo',$1)", [station.naam]);
+    await db.query("SELECT execution_bind_transaction($1,$2)", [session.session_proof, person.id]);
+    await db.query("ALTER FUNCTION lot_contract_step_equipment(uuid) RENAME TO lot_contract_step_equipment_frozen");
+    await db.query(`CREATE FUNCTION lot_contract_step_equipment(p_reg uuid) RETURNS TABLE(requirement_code text,element_code text,description text,equipment_class_id uuid,
+      equipment_class_code text,required_count integer,minimum_capacity numeric,capacity_unit_id uuid,capacity_property_definition_id uuid) LANGUAGE sql STABLE AS $f$
+      SELECT * FROM fabriek.lot_contract_step_equipment_frozen(p_reg) UNION ALL
+      SELECT 'E2',element_code,description,equipment_class_id,equipment_class_code,required_count,minimum_capacity,capacity_unit_id,capacity_property_definition_id
+        FROM fabriek.lot_contract_step_equipment_frozen(p_reg) WHERE requirement_code = 'LIJN' $f$`);
+    const decide = async (id, need) => (await db.query("SELECT lot_contract_equipment_decide($1,$2,$3,$4,'{}',NULL,$5,$6) AS d", [id, latePacking, need, lateLine, made.operator_id, open.pc])).rows[0].d;
+    const id = crypto.randomUUID();
+    const other = await decide(id, "E2"), again = await decide(id, "E2"), same = await decide(crypto.randomUUID(), "LIJN");
+    check("N02 middel al gekozen voor een andere eis: vaste weigering met reden, ook bij herhaling", other.status === "refused" && other.reason.includes("al gekozen voor LIJN") &&
+      again.status === "refused" && again.reason === other.reason, JSON.stringify(other));
+    check("N02 middel al gekozen voor dezelfde eis: bevestigd", same.status === "already_chosen", JSON.stringify(same));
+    // N07: ook buiten de API om zijn pc en invoerder verplicht en moeten ze kloppen.
+    for (const [label, operator, pc] of [["zonder pc", made.operator_id, null], ["zonder invoerder", null, open.pc], ["met onbekende pc", made.operator_id, crypto.randomUUID()]]) {
+      await db.query("SAVEPOINT identity");
+      const code = await db.query("SELECT held_input_exception_record($1,$2,1,'Fictieve reden','demo',$3,$4)", [crypto.randomUUID(), latePacking, operator, pc]).then(() => "gelukt", (e) => e.code);
+      await db.query("ROLLBACK TO SAVEPOINT identity");
+      check(`N07 uitzondering ${label}: geweigerd`, code === "42501", code);
+    }
+  } finally { await db.query("ROLLBACK"); }
+  await page.reload();
+  await row.locator(".veld-waarde").waitFor({ timeout: 20000 });
+  check("Na herladen: de keuze staat er en er is niets meer te controleren", (await row.locator(".veld-waarde").innerText()).trim() === lateLine && (await verify.count()) === 0);
+  await page.goto(`${BASIS}/portaal/#/productie/offline-invoer`);
+  const card = page.locator(".offline-zaak").filter({ hasText: "Uitzondering: middel kiezen met niet-verzonden invoer" });
+  await card.waitFor();
+  const cardText = await card.innerText();
+  check("Portaal: uitzondering zichtbaar met reden en alleen Nagekeken", cardText.includes("Reden van de ploegleider: Fictief: collega naar huis") && cardText.includes("mes.supervisor") &&
+    await card.getByRole("button", { name: "Nagekeken", exact: true }).count() === 1 && await card.getByRole("button", { name: "Afwijzen", exact: true }).count() === 0);
+  await shot("07-portaal-uitzondering");
+  await card.getByRole("button", { name: "Nagekeken", exact: true }).click();
+  await page.getByLabel("Reden").fill("Zelf nagekeken");
+  await page.getByLabel("Je wachtwoord (bevestiging)").fill("demo");
+  await page.locator("dialog").getByRole("button", { name: "Afgehandeld", exact: true }).click();
+  await page.waitForTimeout(800);
+  check("De maker kan zijn eigen uitzondering niet sluiten", (await cases())[0].status === "open");
+  // G-163-B2 N08: een tweede bevoegde kan haar niet afwijzen, wel nakijken; daarna blijft zij geldig voor de keuze.
+  await q("INSERT INTO fabriek.gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES ('f163.reviewer','pending',fabriek.wachtwoord_hash('demo'))");
+  await q("INSERT INTO fabriek.authorization_grant(user_id,role_code) SELECT id,'shift_supervisor' FROM fabriek.gebruiker WHERE gebruikersnaam = 'f163.reviewer'");
+  const reviewer = (await (await fetch(`${BASIS}/auth/login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ gebruikersnaam: "f163.reviewer", wachtwoord: "demo" }) })).json()).token;
+  const resolve = async (besluit) => (await fetch(`${BASIS}/conflicten/offline-invoer/${made.id}/afhandelen`, { method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${reviewer}` }, body: JSON.stringify({ besluit, reden: "Fictief nagekeken", wachtwoord: "demo" }) })).status;
+  check("N08 tweede bevoegde: afwijzen geweigerd, zaak blijft open", !!reviewer && (await resolve("rejected")) === 422 && (await cases())[0].status === "open");
+  check("N08 tweede bevoegde: nagekeken", (await resolve("handled")) === 200 && (await cases())[0].status === "handled");
+  check("N06 een nagekeken uitzondering blijft geldig", JSON.stringify((await q("SELECT fabriek.held_input_exception_missing($1,ARRAY[$2]::uuid[]) AS m", [latePacking, made.id]))[0].m) === "[]");
 } catch (e) {
   console.log("  AFGEBROKEN", e.message);
   await shot("fout").catch(() => {});

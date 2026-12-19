@@ -2,7 +2,8 @@ import { opslag } from "./opslag";
 import { sessie } from "./sessie";
 
 export class ApiFout extends Error {
-  constructor(public status: number, bericht: string) {
+  /** `data`: het volledige antwoord van de server bij de fout. */
+  constructor(public status: number, bericht: string, public data?: unknown) {
     super(bericht);
   }
 }
@@ -14,19 +15,21 @@ export class GeenVerbinding extends Error {
   }
 }
 
-export async function stuur<T>(methode: string, pad: string, body?: unknown, extra?: Record<string, string>): Promise<T> {
+export async function stuur<T>(methode: string, pad: string, body?: unknown, extra?: Record<string, string>, signal?: AbortSignal): Promise<T> {
   const headers: Record<string, string> = { ...extra };
   if (body !== undefined) headers["content-type"] = "application/json";
   if (sessie.token && !headers.authorization) headers.authorization = `Bearer ${sessie.token}`;
   let r: Response;
   try {
-    r = await fetch(pad, { method: methode, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    r = await fetch(pad, { method: methode, headers, body: body === undefined ? undefined : JSON.stringify(body), signal });
   } catch {
     throw new GeenVerbinding();
   }
-  const tekst = await r.text();
+  // Een antwoord dat halverwege stokt of wordt afgebroken, geldt als geen verbinding (onzekere uitkomst, regel blijft staan).
+  let tekst: string;
+  try { tekst = await r.text(); } catch { throw new GeenVerbinding(); }
   const data = tekst ? JSON.parse(tekst) : null;
-  if (!r.ok) throw new ApiFout(r.status, data?.fout ?? `Fout ${r.status}`);
+  if (!r.ok) throw new ApiFout(r.status, data?.fout ?? `Fout ${r.status}`, data);
   return data as T;
 }
 

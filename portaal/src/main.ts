@@ -3,7 +3,8 @@ import { mesMerk, mesVersie, mesGebruiker } from "../../gedeeld/mes-identiteit";
 import "./stijl.css";
 import { h, melding, nieuweRoute, toon } from "../../gedeeld/ui";
 import { wachtwoordFormulier } from "../../gedeeld/wachtwoord";
-import { ApiFout, haal, portalenVoor, PORTALEN, zichtbareOnderdelen,  sessie, stuur, tegelsVoor, vernieuwRechten, rechten, magDisplay, magEtiketten, magNalevering, bestemmingenVoor, markeerPortalkeuze } from "./basis";
+import { formatDurationMinutes } from "../../gedeeld/notatie";
+import { ApiFout, haal, portalenVoor, PORTALEN, zichtbareOnderdelen,  sessie, stuur, tegelsVoor, vernieuwRechten, rechten, magDisplay, magEtiketten, magNalevering, bestemmingenVoor, markeerPortalkeuze, heeftRecht } from "./basis";
 import * as kwaliteit from "./kwaliteit/schermen";
 import * as productie from "./productie/schermen";
 import * as beheer from "./beheer/schermen";
@@ -164,7 +165,11 @@ function startScherm() {
             // Kwaliteit neemt de inlog alleen mee als ze zelf voor het invoerscherm kiest (lab-pc, D58); zie invoer/src/sessie.ts.
             onclick: () => markeerPortalkeuze(t.id),
           }, h("strong", {}, t.naam), h("span", {}, t.uitleg)))))
-      : h("p", { class: "leeg" }, "Er is geen portaal beschikbaar met je actuele MES-bevoegdheden. Neem contact op met de bevoegde autorisatiebeheerder."),
+      : h("p", { class: "leeg" }, "Er is geen portaal beschikbaar met je actuele MES-bevoegdheden. ",
+          // Windows-hertest 6.1, bevinding 36: een autorisatiebeheerder hoeft geen autorisatiebeheerder te bellen.
+          heeftRecht("authorization.request", "authorization.approve", "authorization.revoke")
+            ? "Autorisaties beheer je via het afzonderlijk ingerichte, beveiligde beheerkanaal (zie docs/SERVER.md); dat zit niet in het laptoppakket."
+            : "Neem contact op met de bevoegde autorisatiebeheerder."),
     h("p", { class: "sub", style: "margin-top:24px" }, h("a", { href: "#/hulp" }, "Hulp voor jouw rol"), ", ook om af te drukken."),
   );
 }
@@ -194,7 +199,7 @@ async function beperktDisplay() {
     const rows = await haal<{ stap: string; stapnaam: string; oorzaaknaam: string; begin_op: string; minuten: number }[]>("/stilstand");
     if (!actueel()) return;
     toon(h("h1", {}, "Actieve stilstand"),
-      rows.length ? h("ul", {}, rows.map(r => h("li", {}, [r.stap, r.stapnaam, r.oorzaaknaam, Math.round(r.minuten) + " min"].join(" · "))))
+      rows.length ? h("ul", {}, rows.map(r => h("li", {}, [r.stap, r.stapnaam, r.oorzaaknaam, formatDurationMinutes(r.minuten)].join(" · "))))
         : h("p", {}, "Geen actieve stilstand."),
       h("button", { class: "knop", onclick: () => void route() }, "Vernieuwen"));
   } catch (e) {
@@ -274,6 +279,8 @@ async function route() {
     : p.id === "kwaliteit" && deel === "certificaat" ? "lotpaspoort"
     : p.id === "kwaliteit" && deel === "batch" ? "beoordelen"
     : p.id === "planning" && deel === "batch" ? "werkvrijgave" : deel;
+  // "Trend per veld" is vervangen door de regelkaart (D154); oude bladwijzers komen daar uit.
+  if (p.id === "kwaliteit" && deel === "trend") return void location.replace(arg ? `#/kwaliteit/regelkaarten/${arg}` : "#/kwaliteit/regelkaarten");
   if (!zichtbaar.some(o => o.pad === alias)) return void (location.hash = "#/"+p.id);
   const a = arg ? decodeURIComponent(arg) : undefined;
   if (p.id === "maintenance") {
@@ -303,7 +310,7 @@ async function route() {
       case "correcties": return productie.correcties();
       case "offline-invoer": return offlineInvoer();
       case "receptwijzigingen": return receptwijzigingen();
-      case "uitvoering": return batchuitvoering();
+      case "uitvoering": return batchuitvoering(a);
       case "overdracht": return productie.overdracht(a);
       case "stilstand": return productie.stilstand();
       case "middelstilstand": if (actueel()) return middelstilstand(); return;
@@ -358,7 +365,6 @@ async function route() {
     case "certificaat": return certificaat(a ?? "", arg2);
     case "batch": return a ? kwaliteit.batch(a) : kwaliteit.beoordelen();
     case "afwijkingen": return kwaliteit.afwijkingen();
-    case "trend": return kwaliteit.trendScherm(a);
     case "herbewerkingen": return kwaliteit.herbewerkingen();
     case "specificaties": return specificaties(a);
     case "receptwijzigingen": return receptwijzigingen();

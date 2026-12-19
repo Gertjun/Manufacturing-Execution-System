@@ -20,7 +20,7 @@ REGISTER = re.compile(r'app\.register\(\s*(\w+)\s*,\s*\{\s*prefix:\s*["\']([^"\'
 ROUTE = re.compile(r'\bapp\.(get|post|put|patch|delete|head|options)\s*\(\s*["\']([^"\']+)["\']\s*,')
 CALL = re.compile(r'\b(?:fabriek\s*\.\s*)?([A-Za-z_][A-Za-z_0-9]*)\s*\(')
 DYNAMIC = re.compile(r'\b(?:EXECUTE\s+format|quote_ident|quote_literal|to_regclass|to_regprocedure|escapeIdentifier|escapeLiteral|sqlBestand)\s*\(?|(?:\.query|\.execute)\s*(?:<[^>\n]*>)?\s*\(\s*(?:[A-Za-z_][\w.]*\s*[,)]|[^\n]*\$\{)',re.I)
-STORAGE = re.compile(r'\b(?:indexedDB|localStorage|sessionStorage|createObjectStore|caches\.(?:open|delete|keys|match)|opslag\.(?:alle|haal|zet|weg|voegActiesToe)|navigator\.storage)\b')
+STORAGE = re.compile(r'\b(?:indexedDB|localStorage|sessionStorage|createObjectStore|caches\.(?:open|delete|keys|match)|opslag\.(?:alle|haal|zet|weg|voegActiesToe|updateQueueEntry)|navigator\.storage)\b')
 HEADER = re.compile(r'x-batchgui-[a-z-]+',re.I)
 
 

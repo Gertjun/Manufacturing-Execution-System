@@ -171,7 +171,16 @@ export const Besluit = Type.Object({
   besloten_op: Tijd,
 });
 
+// D18: additive fields, keep the old step operator and completion timestamp unchanged.
+export const MeasurementEvidence = {
+  original_recorded_by: Type.Optional(OptTekst),
+  original_recorded_at: Type.Optional(OptTijd),
+  effective_recorded_by: Type.Optional(OptTekst),
+  effective_recorded_at: Type.Optional(OptTijd),
+};
+
 export const PaspoortRegel = Type.Object({
+  ...MeasurementEvidence,
   registration_id: Type.Optional(Type.String({ format: "uuid" })),
   batch_of_lot: Type.String(),
   stap: Type.String(),

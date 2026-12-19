@@ -99,6 +99,17 @@ export async function zetTijdenTerug(k: Kern, extra: (c: { query: Db["query"] })
       const waar = r.kolommen.map((k: string) => `"${k}" >= $1`).join(" OR ");
       await c.query(`UPDATE fabriek."${r.tabel}" SET ${zet} WHERE ${waar}`, [new Date(alle[0]?.van ?? Date.now())]);
     }
+    // G-H3a-B5 R02: het bevroren lotcontract legt tijdstippen van rijen vast (meetgrens, ontvangsttijd van
+    // meetbronnen). De lotgenealogie vergelijkt die met de rijen; zet ze daarom met dezelfde omzetting om
+    // (alleen strings in ISO-tijdnotatie, verder ongewijzigd). Uitsluitend fictieve gegevens (D97).
+    await c.query(`CREATE FUNCTION pg_temp.terug_json(j jsonb) RETURNS jsonb LANGUAGE sql STABLE AS $$
+      SELECT CASE jsonb_typeof(j)
+        WHEN 'object' THEN (SELECT coalesce(jsonb_object_agg(e.k,pg_temp.terug_json(e.v)),'{}'::jsonb) FROM jsonb_each(j) e(k,v))
+        WHEN 'array' THEN (SELECT coalesce(jsonb_agg(pg_temp.terug_json(a.v) ORDER BY a.o),'[]'::jsonb) FROM jsonb_array_elements(j) WITH ORDINALITY a(v,o))
+        WHEN 'string' THEN CASE WHEN (j #>> '{}') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$'
+          THEN to_jsonb(pg_temp.terug((j #>> '{}')::timestamptz)) ELSE j END
+        ELSE j END $$`);
+    await c.query("UPDATE fabriek.lot_contract_snapshot SET evidence = pg_temp.terug_json(evidence)");
     // Alleen niet-ondertekende configuratiemomentopnamen: behoud alle andere JSON en bewijsinhoud.
     // Leid de toegestane sleutels af uit de werkelijke timestamptz-kolommen van de gelogde tabel.
     await c.query(`
