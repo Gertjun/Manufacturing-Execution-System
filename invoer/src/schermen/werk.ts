@@ -6,7 +6,7 @@ const enigRecht = (...codes: string[]) => heeftRecht(...codes) || !!rechten()?.p
 import { lokaleRegistraties, maakLot, restartStep, startStap, stappen } from "../registraties";
 import type { Overzicht, Registratie, Stap, Werkvoorraad } from "../types";
 import { bevestig, bezigBij, h, laden, melding, tijd, toon, vastHouden, vraag } from "../ui";
-import { acties, isArchived, isRestartableStart, registrationOf, voegToe, type Actie } from "../wachtrij";
+import { acties, isArchived, isRestartableStart, voegToe, type Actie } from "../wachtrij";
 import { vorigeOverdrachtBlok } from "./overdracht";
 import { lotComposition } from "./lot-composition";
 import { zetScanActie } from "../scan";
@@ -17,27 +17,25 @@ async function lokaleAanpassingen() {
   const lijst = await acties();
   const gestart = new Set<string>(); // "PS3|B-2026-0001"
   const inLot = new Set<string>(); // batchnummers in een lot dat nog onderweg is
-  // #169 pakket 2 (D171): eigen geweigerde starts die de operator opnieuw kan starten ("PS3|B-2026-0001"), en de
-  // registraties van starts die al opnieuw zijn gestart (hun oude kopie staat niet meer bij Bezig).
+  // #169 pakket 2 (D171): eigen geweigerde starts die de operator opnieuw kan starten ("PS3|B-2026-0001"). De kopie
+  // van een geweigerde start staat nooit bij Bezig (lokaleRegistraties slaat een geblokkeerde registratie over).
   const refused = new Map<string, Actie>();
-  const replaced = new Set<string>();
   for (const a of lijst) {
     // Alleen actuele acties; een gearchiveerde start of lot verbergt geen nieuwe poging van de server (G-161-B3 P05).
     if (isArchived(a)) continue;
     const b = a.body as Record<string, unknown> | undefined;
     if (a.pad === "/registraties" && b && isRestartableStart(a)) { refused.set(`${b.stapcode}|${b.batchnummer ?? b.lotnummer}`, a); continue; }
-    if (a.pad === "/registraties" && a.restartedAs) { const old = registrationOf(a); if (old) replaced.add(old); }
     if (a.pad === "/registraties" && b) gestart.add(`${b.stapcode}|${b.batchnummer ?? b.lotnummer}`);
     if (a.pad === "/lots" && b) (b.batchnummers as string[]).forEach((n) => inLot.add(n));
   }
-  return { gestart, inLot, refused, replaced, lokaal: await lokaleRegistraties() };
+  return { gestart, inLot, refused, lokaal: await lokaleRegistraties() };
 }
 
 function pasAan(stap: Stap, w: Werkvoorraad, l: Awaited<ReturnType<typeof lokaleAanpassingen>>): Werkvoorraad {
   const afgerondLokaal = new Set(l.lokaal.filter((r) => r.status === "afgerond").map((r) => r.id));
   const open = w.open.filter((r) => !afgerondLokaal.has(r.id));
   for (const r of l.lokaal) {
-    if (r.stapcode === stap.code && r.status === "open" && !open.some((o) => o.id === r.id) && !l.replaced.has(r.id.toLowerCase())) open.push(r);
+    if (r.stapcode === stap.code && r.status === "open" && !open.some((o) => o.id === r.id)) open.push(r);
   }
   const wachtend = w.wachtend.filter(
     (x) => !l.gestart.has(`${stap.code}|${x.nummer}`) && !(stap.is_lot_stap && l.inLot.has(x.nummer)),
@@ -493,7 +491,7 @@ export async function stapScherm(code: string) {
   // #169 pakket 2 (D171): eigen geweigerde start opnieuw starten, alleen met verbinding.
   const refusedText = (start: Actie) => {
     const reason = (start.fout ?? "").trim().replace(/[.\s]+$/, "");
-    return `De server weigerde je start${reason ? `: ${reason}` : ""}. Je kunt opnieuw starten: dat is een nieuwe start, die de server opnieuw toetst. Je eerdere meetwaarden staan dan klaar om te controleren.`;
+    return `De server weigerde je start${reason ? `: ${reason}` : ""}. Je kunt opnieuw starten: dat is een nieuwe start, die de server opnieuw toetst. Meetwaarden die je al had ingevoerd, staan dan klaar om te controleren; andere invoer voer je opnieuw in.`;
   };
   const refusedStartFor = (x: Werkvoorraad["wachtend"][number]) => s.is_lot_stap ? undefined : localState.refused.get(`${s.code}|${x.nummer}`);
   const restartWaiting = async (x: Werkvoorraad["wachtend"][number], start: Actie, context: ReturnType<typeof recepttoepassingContext>) => {
@@ -591,6 +589,9 @@ export async function stapScherm(code: string) {
       if (vink) { vink.checked = !vink.checked; vink.dispatchEvent(new Event("change")); melding(`${code} ${vink.checked ? "gekozen" : "niet meer gekozen"}`, "info"); }
       return;
     }
+    // G-169-B4 P01: een batch met een eigen geweigerde start gaat via Opnieuw starten (alleen met verbinding, D171).
+    const refused = refusedStartFor(x);
+    if (refused) { await restartWaiting(x, refused, waitingContext(x)); return; }
     await startWaiting(x, waitingContext(x));
   });
 }

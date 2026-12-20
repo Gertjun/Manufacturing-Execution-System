@@ -338,7 +338,7 @@ try {
           !wq2.isRestartableStart({ ...refusedRow, userId: "b", operatorId: "persoon-b" }) &&
           !wq2.isRestartableStart({ ...refusedRow, status: "beoordeling", serverRejected: undefined, fout: "Persoonlijke herkomst niet bevestigd" }) &&
           !wq2.isRestartableStart({ ...refusedRow, caseId: "eeeeeeee-1690-4169-8169-000000000001", caseStatus: "handled" }));
-        let posted = [], answer = "offline";
+        let posted = [], answer = "offline", release = null;
         const detail = id => ({ id, product: "P1", stapcode: "PS1", stapnaam: "PS1 Fictief", niveau: "batch", batchnummer: "FICT", lotnummer: null, status: "open",
           velden: [{ code: "P", naam: "Fictieve parameter", soort: "meting", eenheid: null, verplicht: true, gemeten_door: "productie", decimalen: 1,
             grens_min: null, grens_max: null, tolerantie: null, tolerantie_soort: null, waarde: null }] });
@@ -347,43 +347,84 @@ try {
           if (options?.method === "POST" && url === "/registraties") {
             posted.push(JSON.parse(options.body));
             if (answer === "offline") throw new TypeError("Fictief: verbinding weg");
-            if (answer === "refuse") return new Response(JSON.stringify({ fout: "Fictief: batch staat niet klaar" }), { status: 409 });
+            if (answer === "hang") await new Promise(r => { release = r; });
+            if (answer === "refuse" || answer === "hang") return new Response(JSON.stringify({ fout: "Fictief: batch staat niet klaar" }), { status: 409 });
+            if (answer === "busy") return new Response(JSON.stringify({ fout: "Fictief: server druk" }), { status: 503 });
+            if (answer === "switch") sessie.token = token("b");
             return new Response(JSON.stringify(detail(posted.at(-1).id)), { status: 201 });
           }
           if (options?.method !== "POST" && typeof url === "string" && /^\/registraties\/[0-9a-f-]{36}$/.test(url) && posted.length) return Response.json(detail(url.split("/")[2]));
           return restartFetch(url, options);
         };
         const onlineDescriptor2 = Object.getOwnPropertyDescriptor(navigator, "onLine");
+        // G-169-B4 P04: de lokale kopie van de geweigerde start.
+        const { bewaarEigenRegistratie, registratieIdentiteit } = await import("/invoer/src/registratieopslag.ts");
+        await bewaarEigenRegistratie({ ...detail(oldId), lokaal: true }, registratieIdentiteit(), undefined);
+        const scan = (code) => { for (const key of [...code, "Enter"]) document.body.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })); };
+        const settle = () => new Promise(r => setTimeout(r, 300));
         try {
           await stapScherm("PS1");
           const buttons = () => [...screen.querySelectorAll("button")].map(b => b.textContent);
           check("#169-2 de werkvoorraad toont de geweigerde start met Opnieuw starten, niet Start",
             /Start geweigerd/.test(screen.textContent) && /batch niet startbaar/.test(screen.textContent) && buttons().includes("Opnieuw starten") && !buttons().includes("Start"));
+          check("#169-2 de tekst belooft alleen meetwaarden en noemt andere invoer", /Meetwaarden die je al had ingevoerd/.test(screen.textContent) && /andere invoer voer je opnieuw in/.test(screen.textContent));
+          check("#169-2 de kopie van de geweigerde start staat niet bij Bezig", !screen.querySelector(`a[href="#/reg/${oldId}"]`) &&
+            !!(await (await import("/invoer/src/registratieopslag.ts")).leesEigenRegistratie(oldId, registratieIdentiteit())));
           Object.defineProperty(navigator, "onLine", { configurable: true, get: () => false });
           await weigert("#169-2 zonder verbinding niet opnieuw starten", () => restartStep(refusedRow, displayed, "P1"), /alleen met verbinding/);
-          check("#169-2 zonder verbinding niets verstuurd of gereserveerd", posted.length === 0 && !(await oldStart()).restartId);
+          // G-169-B4 P01: scannen of een gewone start gaat niet om "alleen met verbinding" heen.
+          const hashBefore = location.hash;
+          document.querySelectorAll(".melding").forEach(m => m.remove());
+          scan("FICT"); await settle(); await wq2.queueIdle();
+          check("#169-2 scannen zonder verbinding: geen nieuwe start, melding", (await rows()).length === 2 && location.hash === hashBefore &&
+            /Opnieuw starten kan alleen met verbinding/.test(document.querySelector(".melding-fout")?.textContent ?? ""));
+          await weigert("#169-2 een gewone start van die batch wordt geweigerd (zonder verbinding)", () => startStap("PS1", { batchnummer: "FICT" }, displayed, "P1"), /Gebruik Opnieuw starten/);
+          check("#169-2 zonder verbinding niets verstuurd of gereserveerd", posted.length === 0 && !(await oldStart()).restartId && (await rows()).length === 2);
           Object.defineProperty(navigator, "onLine", { configurable: true, get: () => true });
-          answer = "refuse";
-          await weigert("#169-2 de server weigert de nieuwe start: melding", async () => restartStep(await oldStart(), displayed, "P1"), /batch staat niet klaar/);
+          await weigert("#169-2 een gewone start van die batch wordt geweigerd (met verbinding)", () => startStap("PS1", { batchnummer: "FICT" }, displayed, "P1"), /Gebruik Opnieuw starten/);
+          // G-169-B4 P05: weigert de pc zelf (vastgehouden batch), dan wordt er geen ID vastgelegd.
+          activeBatch = { ...batch, held: true }; await vernieuwWerkpakket();
+          await weigert("#169-2 vastgehouden batch: niet opnieuw starten", async () => restartStep(await oldStart(), displayed, "P1"), /houdt deze batch vast/);
+          check("#169-2 een weigering op de pc legt geen ID vast", !(await oldStart()).restartId && posted.length === 0);
+          activeBatch = { ...batch, held: false }; await vernieuwWerkpakket();
+          // G-169-B4 P06: de knop toont dat hij bezig is; een tweede klik wordt tegengehouden.
+          await stapScherm("PS1");
+          answer = "hang";
+          const restartButton = [...screen.querySelectorAll("button")].find(b => b.textContent === "Opnieuw starten");
+          restartButton.click(); await settle();
+          const busy = restartButton.classList.contains("knop-bezig");
+          restartButton.click(); await settle();
+          const postsWhileBusy = posted.length;
+          release(); await settle(); await settle();
+          check("#169-2 de knop is bezig tijdens het verzoek; een tweede klik stuurt niets", busy && postsWhileBusy === 1, `${busy}/${postsWhileBusy}`);
           const afterRefusal = await oldStart();
           check("#169-2 na een weigering: ID weer vrij, oude start ongewijzigd geblokkeerd", posted.length === 1 && posted[0].id !== oldId &&
             !afterRefusal.restartId && !afterRefusal.restartedAs && afterRefusal.status === "fout" && wq2.isRestartableStart(afterRefusal));
           answer = "offline";
-          await weigert("#169-2 verbinding weg tijdens de start: onzekere uitkomst", async () => restartStep(await oldStart(), displayed, "P1"), /niet zeker/);
+          await weigert("#169-2 verbinding weg tijdens de start: onzekere uitkomst", async () => restartStep(await oldStart(), displayed, "P1"), /niet zeker/i);
           const uncertain = await oldStart();
           check("#169-2 onzekere uitkomst: het nieuwe ID blijft gereserveerd", uncertain.restartId === posted[1].id && posted[1].id !== posted[0].id);
-          answer = "ok";
-          const started = await restartStep(uncertain, displayed, "P1");
+          // G-169-B4 P03: een serverfout geeft het ID niet vrij (de eerdere poging kan zijn aangenomen).
+          answer = "busy";
+          await weigert("#169-2 serverfout: onzekere uitkomst", async () => restartStep(await oldStart(), displayed, "P1"), /niet zeker/i);
+          check("#169-2 na een serverfout blijft hetzelfde ID staan", (await oldStart()).restartId === posted[1].id && posted[2].id === posted[1].id);
+          // G-169-B4 P02: wisselt de sessie terwijl het antwoord binnenkomt, dan staat de nieuwe start toch vast.
+          answer = "switch";
+          await weigert("#169-2 sessie gewisseld tijdens het antwoord: melding", async () => restartStep(await oldStart(), displayed, "P1"), /Sessie gewijzigd/);
+          sessie.token = aToken;
+          const startedId = posted[3].id;
           const after = await oldStart();
           const all = await rows();
           check("#169-2 opnieuw proberen gebruikt hetzelfde ID; de server start de nieuwe registratie",
-            posted.length === 3 && posted[2].id === posted[1].id && started.id === posted[2].id && posted[2].stapcode === "PS1" && posted[2].batchnummer === "FICT" &&
-            posted[2].control_recipe_revisie_id === revision);
+            posted.length === 4 && posted[3].id === posted[1].id && posted[3].stapcode === "PS1" && posted[3].batchnummer === "FICT" &&
+            posted[3].control_recipe_revisie_id === revision);
+          const started = { id: startedId };
           check("#169-2 de geweigerde start en haar invoer blijven bewaard en geblokkeerd; geen nieuwe wachtrijregel",
             after.restartedAs === started.id && !after.restartId && after.status === "fout" && all.length === 2 &&
             all.find(r => /\/waarden$/.test(r.pad))?.status === "beoordeling" && !!wq2.refusedStart(all, oldId) && !wq2.isRestartableStart(after));
           await stapScherm("PS1");
-          check("#169-2 na opnieuw starten toont de werkvoorraad geen geweigerde start meer", !/Start geweigerd/.test(screen.textContent));
+          check("#169-2 na opnieuw starten toont de werkvoorraad geen geweigerde start meer en de oude kopie niet bij Bezig",
+            !/Start geweigerd/.test(screen.textContent) && !screen.querySelector(`a[href="#/reg/${oldId}"]`));
           const earlier = await wq2.earlierValues(started.id);
           check("#169-2 eerdere meetwaarden horen bij de nieuwe registratie", earlier.get("P")?.gemeten === 3.5 && earlier.get("P")?.setting === null &&
             (await wq2.earlierValues("ffffffff-1690-4169-8169-000000000001")).size === 0);
@@ -2155,7 +2196,7 @@ try {
   }
   for (const naam of results) console.log("OK " + naam);
   // Exacte telling: een stil overgeslagen controle valt zo op (G-161-B4).
-  assert.equal(results.length, 352, `aantal controles ${results.length}`);
+  assert.equal(results.length, 362, `aantal controles ${results.length}`);
   console.log(results.length + " D101-controles geslaagd");
 } finally {
   await browser?.close();
