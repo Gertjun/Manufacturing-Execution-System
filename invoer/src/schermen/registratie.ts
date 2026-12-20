@@ -6,7 +6,7 @@ import { drukEtikettenAf, FORMATEN, type EtiketInfo, type Formaat } from "../../
 import { beslisKeuring, bevestigInstructie, chooseEquipment, corrigeer, EQUIPMENT_ONLINE_ONLY, makeEquipmentException, mayMakeEquipmentException, corrigeerGrondstof, losConflictOp, registratie, rondAf, slaGrondstoffenOp, slaWaardenOp, stappen, type GrondstofInvoer, type Invoer, uncertainEquipment } from "../registraties";
 import { sessie } from "../sessie";
 import { heeftProductRecht, rechtenOnline } from "../rechten";
-import { blockedRegistration, heeftWachtende, heldInput, opStatus, startRefusalMessage } from "../wachtrij";
+import { blockedRegistration, earlierValues, heeftWachtende, heldInput, isRestartableStart, opStatus, startRefusalMessage } from "../wachtrij";
 import type { Conflict, Instructie, Markering, EquipmentChoice, Registratie, VeldMetWaarde } from "../types";
 import { bevestig, bezigBij, h, laden, melding, tijd, toon, vastHouden, vraag } from "../ui";
 import { formatExactDecimal } from "../../../gedeeld/notatie";
@@ -37,8 +37,10 @@ function grensTekst(v: VeldMetWaarde): string {
 
 const markeringLabel = (m: Markering) => h("span", { class: `label label-${m}` }, markeringTekst[m]);
 
-function showRefusedStart(message: string) {
+function showRefusedStart(message: string, restart?: string) {
   toon(h("h1", {}, "Start geweigerd"), h("p", { role: "alert" }, message),
+    // #169 pakket 2 (D171): de eigen geweigerde start kan opnieuw, vanuit de stap.
+    restart ? h("p", {}, h("a", { href: `#/stap/${restart}` }, "Opnieuw starten in de stap"), " (alleen met verbinding)") : null,
     h("a", { href: "#/wachtrij" }, "Naar Verzenden"),
     h("a", { href: "#/stappen" }, "Terug naar de stappen"));
 }
@@ -54,7 +56,8 @@ export async function registratieScherm(id: string) {
   } catch (e) {
     const refusal = await blockedRegistration(id);
     if (!actueel() || token !== sessie.token) return;
-    if (refusal) return showRefusedStart(startRefusalMessage(refusal));
+    if (refusal) return showRefusedStart(startRefusalMessage(refusal),
+      isRestartableStart(refusal) ? (refusal.body as { stapcode?: string } | undefined)?.stapcode : undefined);
     toon(h("h1", {}, "Registratie niet gevonden"), h("p", {}, (e as Error).message), h("a", { href: "#/stappen" }, "Terug naar de stappen"));
     return;
   }
@@ -65,6 +68,34 @@ export async function registratieScherm(id: string) {
     return;
   }
   teken(reg);
+  if (reg.status === "open") await prefillEarlierValues(reg.id, actueel);
+}
+
+/** Getal zoals een operator het intypt (komma, geen scheidingstekens voor duizendtallen). */
+const asTyped = (n: number) => String(n).replace(".", ",");
+/**
+ * #169 pakket 2 (D171): na opnieuw starten staan de meetwaarden van de geweigerde start klaar in de lege velden, gemarkeerd
+ * als eerder ingevoerd. Ze gaan pas mee als de operator zelf opslaat; dan is het gewone nieuwe invoer.
+ */
+async function prefillEarlierValues(id: string, actueel: () => boolean) {
+  let earlier: Awaited<ReturnType<typeof earlierValues>>;
+  try { earlier = await earlierValues(id); } catch { return; }
+  if (!earlier.size || !actueel()) return;
+  let filled = 0;
+  for (const [code, w] of earlier) {
+    const gemeten = document.getElementById(`g-${code}`) as HTMLInputElement | null;
+    if (!gemeten || gemeten.value !== "") continue;
+    const setting = document.getElementById(`s-${code}`) as HTMLInputElement | null;
+    if (setting && setting.value === "" && w.setting !== null) setting.value = asTyped(w.setting);
+    gemeten.value = asTyped(w.gemeten);
+    gemeten.closest(".veld")?.classList.add("field-earlier");
+    gemeten.closest(".veld-invoer")?.append(h("span", { class: "label label-earlier" }, "Eerder ingevoerd"));
+    gemeten.dispatchEvent(new Event("input"));
+    filled++;
+  }
+  if (!filled) return;
+  document.querySelector("#scherm .kop")?.after(h("p", { class: "notice-earlier", role: "status" },
+    `${filled} ${filled === 1 ? "waarde" : "waarden"} van je geweigerde start ${filled === 1 ? "staat" : "staan"} klaar. Controleer ze en sla op; pas dan gaan ze mee.`));
 }
 
 // Vernieuw uitsluitend een eigen lokale kwaliteitsregistratie nadat de server

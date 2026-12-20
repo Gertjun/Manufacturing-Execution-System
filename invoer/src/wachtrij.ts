@@ -37,6 +37,10 @@ export interface Actie {
   caseStatus?: "open" | "handled" | "rejected" | "missing";
   /** #163 (D166): door de server vastgelegde uitzondering van een ploegleider; deze regel houdt de middelkeuze niet meer tegen. */
   equipmentExceptionId?: string;
+  /** #169 pakket 2 (D171): registratie-ID van een nieuwe start die onderweg is of een onzekere uitkomst had (zelfde ID bij opnieuw proberen). */
+  restartId?: string;
+  /** #169 pakket 2 (D171): deze geweigerde start is opnieuw gestart als deze registratie; zij zelf blijft geblokkeerd. */
+  restartedAs?: string;
 }
 
 export interface Status {
@@ -120,6 +124,68 @@ export function startRefusalMessage(action: Actie): string {
   // Van een andere operator tonen we geen inhoud of reden.
   if (!eigenActie(action)) return "Startregistratie niet bevestigd op deze pc. Laat de geweigerde start gecontroleerd beoordelen.";
   return "Startregistratie niet bevestigd. " + (action.fout ?? "Laat de geweigerde start beoordelen via Verzenden.");
+}
+
+/**
+ * #169 pakket 2 (D171): een eigen geweigerde start van een stap die de operator zelf opnieuw mag starten. Alleen wat de
+ * server weigerde (ook als de pc die weigering nog niet kon wegschrijven, #172); geen regel met onbevestigde herkomst,
+ * geen gearchiveerde start (die verbergt de batch al niet meer) en geen start die al opnieuw is gestart.
+ */
+export const isRestartableStart = (a: Actie) => a.pad === "/registraties" && eigenActie(a) && !isArchived(a) && !a.restartedAs &&
+  (a.status === "wacht" ? !!rejectedOutcome(a) : !!a.serverRejected);
+export async function restartableStarts(): Promise<Actie[]> {
+  return (await opslag.alle<Actie>("wachtrij")).filter(isRestartableStart);
+}
+/**
+ * Reserveert het registratie-ID voor de nieuwe start op de geweigerde start zelf, in één opslagtransactie. Een eerder
+ * gereserveerd ID (onzekere uitkomst) blijft: de server neemt een start met hetzelfde ID maar één keer aan.
+ */
+export async function claimRestart(start: Actie): Promise<string> {
+  const token = sessie.token;
+  const identity = sessie.inhoud();
+  if (!token || !sessie.geldig() || !identity?.operatorId || identity.gedeeld) throw new Error("Log eerst in met je eigen account");
+  const { sub, operatorId } = identity as { sub: string; operatorId: string };
+  let id: string | undefined;
+  await opslag.updateQueueEntry<Actie>(start.volgnr!, (current) => {
+    if (!current || !sameSession(token, sub, operatorId) || !sameAction(current, start) || !isRestartableStart(current)) return null;
+    id = current.restartId ?? crypto.randomUUID();
+    return current.restartId ? null : { ...current, restartId: id };
+  });
+  if (!id) throw new Error("Deze start is intussen gewijzigd. Open de stap opnieuw.");
+  return id;
+}
+/** Legt de uitkomst van de nieuwe start vast op de geweigerde start: gestart (blijft geblokkeerd) of geweigerd (ID vrij). */
+export async function finishRestart(start: Actie, id: string, outcome: "started" | "refused") {
+  await opslag.updateQueueEntry<Actie>(start.volgnr!, (current) => {
+    if (!current || current.volgnr !== start.volgnr || current.pad !== "/registraties" || current.aangemaakt !== start.aangemaakt ||
+        current.userId !== start.userId || current.restartId !== id) return null;
+    const { restartId: _id, ...rest } = current;
+    return outcome === "started" ? { ...rest, restartedAs: id } : rest;
+  });
+  announceQueueChange(true);
+}
+/**
+ * De meetwaarden die op een eigen geweigerde start wachtten, voor de nieuwe registratie die haar opnieuw startte. Alleen om
+ * klaar te zetten in het formulier; ze worden niet verstuurd (D171). Per veld de laatst ingevoerde waarde.
+ */
+export async function earlierValues(registrationId: string): Promise<Map<string, { setting: number | null; gemeten: number }>> {
+  const result = new Map<string, { setting: number | null; gemeten: number }>();
+  const wanted = registrationId.toLowerCase();
+  const queue = await opslag.alle<Actie>("wachtrij");
+  const old = queue.find((a) => a.pad === "/registraties" && eigenActie(a) && a.restartedAs?.toLowerCase() === wanted);
+  const oldId = old && registrationOf(old);
+  if (!oldId) return result;
+  const rows = queue.filter((a) => eigenActie(a) && registrationOf(a) === oldId && /\/waarden$/.test(a.pad))
+    .sort((x, y) => (x.volgnr ?? 0) - (y.volgnr ?? 0));
+  for (const row of rows) {
+    const list = (row.body as { waarden?: unknown } | undefined)?.waarden;
+    if (!Array.isArray(list)) continue;
+    for (const w of list as { veldcode?: unknown; setting?: unknown; gemeten?: unknown }[]) {
+      if (typeof w?.veldcode !== "string" || typeof w.gemeten !== "number" || !Number.isFinite(w.gemeten)) continue;
+      result.set(w.veldcode, { gemeten: w.gemeten, setting: typeof w.setting === "number" && Number.isFinite(w.setting) ? w.setting : null });
+    }
+  }
+  return result;
 }
 
 /** Tellers opnieuw lezen (bijvoorbeeld bij terugkeer naar het venster zonder melding tussen tabbladen). */
