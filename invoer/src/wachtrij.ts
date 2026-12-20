@@ -410,17 +410,17 @@ export async function forwardLeftover(rows: Actie[], reden: string, wachtwoord: 
   const { sub, operatorId } = identity as { sub: string; operatorId: string };
   const wanted = rows.filter((a) => !eigenActie(a) && isLeftover(a));
   if (!wanted.length) return 0;
-  const regels = await Promise.all(wanted.map(async (a) => ({
+  const requestRows = await Promise.all(wanted.map(async (a) => ({
     path: a.pad, request_key: await requestKey(a), registered_at: a.aangemaakt, payload: a.body ?? {},
     user_id: a.userId && UUID.test(a.userId) ? a.userId : null, operator_id: a.operatorId && UUID.test(a.operatorId) ? a.operatorId : null,
   })));
   const answer = await stuur<{ status: string; cases?: { path: string; request_key: string; case_id: string }[] }>(
-    "POST", "/conflicten/offline-invoer/achtergebleven", { reden, wachtwoord, regels });
+    "POST", "/conflicten/offline-invoer/achtergebleven", { reden, wachtwoord, regels: requestRows });
   if (answer?.status !== "recorded" || !Array.isArray(answer.cases)) throw new Error("Onverwacht antwoord van de server; probeer het opnieuw");
   let linked = 0;
   for (let i = 0; i < wanted.length; i++) {
-    const row = wanted[i], regel = regels[i];
-    const found = answer.cases.find((c) => c.path === regel.path && c.request_key === regel.request_key);
+    const row = wanted[i], requestRow = requestRows[i];
+    const found = answer.cases.find((c) => c.path === requestRow.path && c.request_key === requestRow.request_key);
     if (!found || !UUID.test(found.case_id)) continue;
     const outcome = await opslag.updateQueueEntry<Actie>(row.volgnr!, (current) => {
       if (!current || !sameSession(token, sub, operatorId) || !sameAction(current, row) || !isLeftover(current)) return null;

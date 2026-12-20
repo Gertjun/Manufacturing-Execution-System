@@ -271,8 +271,8 @@ async function renderQueueScreen(reconcile: boolean) {
     );
   };
   // #169 pakket 1 (D167): eigen invoer van een eerdere keer staat in een eigen blok, met bevestigen.
-  const eigenVolgnrs = new Set(eigenAchtergebleven.map((a) => a.volgnr));
-  const beoordeling = lijst.filter((a) => beoordelingNodig(a) && !eigenVolgnrs.has(a.volgnr));
+  const ownLeftoverNumbers = new Set(eigenAchtergebleven.map((a) => a.volgnr));
+  const beoordeling = lijst.filter((a) => beoordelingNodig(a) && !ownLeftoverNumbers.has(a.volgnr));
   const fouten = lijst.filter((a) => a.status === "fout" && !hasConfirmedCase(a) && !isArchived(a) && !beoordelingNodig(a));
   const wacht = lijst.filter((a) => a.status === "wacht");
   toon(
