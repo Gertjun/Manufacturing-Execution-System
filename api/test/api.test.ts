@@ -3552,6 +3552,9 @@ describe("#117.4/#118/#119 werkplanning en werkvrijgave API", () => {
 describe("#120.5 conflictproces geweigerde offline invoer (D124/C4)", () => {
   test("#169 pakket 1 (D167): eigen achtergebleven invoer bevestigen; ploegleider stuurt invoer van een collega naar beoordeling", async () => {
     const opa=await login("operator.a","PC-01");
+    // Het tijdstip volgens de pc: operator.a werkt op deze pc; daarna loggen de ploegleiders hier in (G-169-B2 N01, G-169-B3 N04).
+    const moment=new Date().toISOString();
+    await new Promise(r=>setTimeout(r,5));
     const svPc=await login("mes.supervisor","PC-01");
     const sv2=await login("mes.supervisor.b","PC-01");
     const ids=(await beheerDb.query("SELECT g.id AS user_id,o.id AS operator_id FROM fabriek.gebruiker g JOIN fabriek.operator o ON o.gebruiker_id=g.id WHERE g.gebruikersnaam='operator.a'")).rows[0];
@@ -3565,8 +3568,6 @@ describe("#120.5 conflictproces geweigerde offline invoer (D124/C4)", () => {
     // 2. Ploegleider stuurt de invoer van de afwezige operator naar beoordeling.
     const route="/conflicten/offline-invoer/achtergebleven";
     const key=randomUUID(), payload={waarden:[{veldcode:"P",gemeten:7}],batchnummer:"B-FICT-169",stapcode:"PS1"};
-    // Het tijdstip volgens de pc ligt in de sessie van operator.a op deze pc (G-169-B2 N01: alleen dat telt).
-    const moment=new Date().toISOString();
     const regel={path:"/registraties/"+randomUUID()+"/waarden",request_key:key,registered_at:moment,payload,...ids};
     const body={reden:"Fictief: collega is naar huis",wachtwoord:"demo",regels:[regel]};
     assert.equal((await verzoek("POST",route,opa,{...body,regels:[{...regel,user_id:svId,operator_id:null}]})).status,403,"een operator stuurt geen invoer van een ander door");
@@ -3607,6 +3608,17 @@ describe("#120.5 conflictproces geweigerde offline invoer (D124/C4)", () => {
     assert.equal((await verified({registered_at:new Date(Date.now()-400*864e5).toISOString()})).origin_verified,false,"operator.a werkte toen niet op deze pc");
     assert.equal((await verified({registered_at:new Date(Date.now()+2*864e5).toISOString()})).origin_verified,false,"tijdstip in de toekomst");
     assert.equal((await verified({registered_at:null})).origin_verified,false,"geen tijdstip");
+    // G-169-B3 N04: logde na die persoon iemand anders op deze pc in, dan bevestigt de eerdere inlog niets meer.
+    const t0=Date.now()-400*864e5;
+    await beheerDb.query("INSERT INTO fabriek.inlogpoging(gebruikersnaam,pc,uitkomst,op) VALUES ('mes.supervisor.b','PC-01','gelukt',$1)",[new Date(t0+3600e3)]);
+    assert.equal((await verified({...d,registered_at:new Date(t0+5*3600e3).toISOString()})).origin_verified,false,"na de inlog van een ander");
+    assert.equal((await verified({...d,registered_at:new Date(t0+60e3).toISOString()})).origin_verified,true,"vóór de inlog van een ander");
+    assert.equal((await verified({...ids,registered_at:new Date(Date.now()+5*60e3).toISOString()})).origin_verified,false,"ploegleiders logden na operator.a in, vóór dit tijdstip");
+    // G-169-B3 N05: een gedeeld account (D6/D53) bevestigt nooit een persoon, ook niet met een eigen inlog op deze pc.
+    const shared=(await beheerDb.query("INSERT INTO fabriek.gebruiker(gebruikersnaam,rol,wachtwoord_hash,gedeeld) VALUES ('mes.fictief.gedeeld','operator',fabriek.wachtwoord_hash('demo'),true) RETURNING id")).rows[0].id;
+    const t1=Date.now()-2*864e5;
+    await beheerDb.query("INSERT INTO fabriek.inlogpoging(gebruikersnaam,pc,uitkomst,op) VALUES ('mes.fictief.gedeeld','PC-01','gelukt',$1)",[new Date(t1)]);
+    assert.equal((await verified({user_id:shared,operator_id:null,registered_at:new Date(t1+60e3).toISOString()})).origin_verified,false,"gedeeld account");
     // G-169-B2 N02: een naam zonder eigen account (zoals bij het oude gedeelde account, D53) gaat als onbevestigde zaak door.
     const loose=(await beheerDb.query("INSERT INTO fabriek.operator(naam) VALUES ('Fictieve naam zonder account') RETURNING id")).rows[0].id;
     // Op een tijdstip waarop het account wel op deze pc ingelogd was: de naam is toch niet bevestigd.

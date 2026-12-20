@@ -17,7 +17,7 @@ COMMENT ON COLUMN execution_input_case.submitted_by IS
 -- G-169-B1 V03: de persoon komt van de pc. De server legt vast of hij dat kan bevestigen; anders is het een bewering.
 ALTER TABLE execution_input_case ADD COLUMN origin_verified boolean;
 COMMENT ON COLUMN execution_input_case.origin_verified IS
-'D167: for leftover input, whether the server found a login or session of the named person on this workstation around the time the workstation gives for the input; NULL for all other cases.';
+'D167: for leftover input, whether the named person had a login or session on this workstation around the time the workstation gives for the input, with no login of anyone else in between; NULL for all other cases.';
 
 -- Inhoud en herkomst blijven onveranderlijk, nu ook wie doorstuurde en of de herkomst bevestigd is (G-169-B1 V06).
 CREATE OR REPLACE FUNCTION execution_input_case_guard() RETURNS trigger
@@ -108,18 +108,27 @@ BEGIN
         v_path:=item->>'path'; v_key:=item->>'request_key'; v_payload:=item->'payload';
         v_user:=nullif(item->>'user_id','')::uuid; v_operator:=nullif(item->>'operator_id','')::uuid;
         v_at:=nullif(item->>'registered_at','')::timestamptz;
-        -- G-169-B1 V03 en G-169-B2 N01: werkte deze persoon volgens de server op deze pc rond het tijdstip van de invoer?
-        -- Telt: een geslaagde inlog met deze pc tot 12 uur ervoor (de langste sessie), of een sessie aan deze pc die toen
-        -- liep, met 15 minuten speling voor de klok van de pc. Een tijdstip in de toekomst, een naam zonder eigen account of
-        -- een naam die niet bij de persoon hoort, bevestigt niets. Zo niet, dan blijft het een bewering van de pc.
+        -- G-169-B1 V03, G-169-B2 N01 en G-169-B3 N04/N05: werkte deze persoon volgens de server op deze pc rond het tijdstip
+        -- van de invoer? Telt: zijn laatste geslaagde inlog of sessie op deze pc die toen liep (een inlog tot 12 uur ervoor,
+        -- de langste sessie, of een sessie tot haar einde; 15 minuten speling voor de klok van de pc), mits er tussen die
+        -- inlog en het tijdstip niemand anders op deze pc inlogde. Een tijdstip in de toekomst of zonder tijdstip, een gedeeld
+        -- account (D6/D53), een naam zonder eigen account of een naam die niet bij de persoon hoort, bevestigt niets. Zo niet,
+        -- dan blijft het een bewering van de pc.
         v_own:=(SELECT o.gebruiker_id FROM operator o WHERE o.id=v_operator);
         v_verified:=CASE WHEN v_user IS NULL OR v_at IS NULL OR v_at>clock_timestamp()+interval '15 minutes'
-                OR (v_operator IS NOT NULL AND v_own IS DISTINCT FROM v_user) THEN false ELSE
-            EXISTS (SELECT 1 FROM inlogpoging ip JOIN gebruiker g ON lower(g.gebruikersnaam)=lower(ip.gebruikersnaam)
-                    JOIN pc p ON p.naam=ip.pc WHERE g.id=v_user AND p.id=p_pc AND ip.uitkomst='gelukt'
-                    AND ip.op BETWEEN v_at-interval '12 hours 15 minutes' AND v_at+interval '15 minutes')
-            OR EXISTS (SELECT 1 FROM execution_session es WHERE es.user_id=v_user AND es.pc_id=p_pc
-                    AND v_at BETWEEN es.issued_at-interval '15 minutes' AND es.expires_at+interval '15 minutes') END;
+                OR (v_operator IS NOT NULL AND v_own IS DISTINCT FROM v_user)
+                OR EXISTS (SELECT 1 FROM gebruiker g WHERE g.id=v_user AND g.gedeeld) THEN false ELSE
+            coalesce((WITH ev AS (
+                    SELECT g.id AS user_id,ip.op AS started,ip.op+interval '12 hours' AS ended
+                      FROM inlogpoging ip JOIN pc p ON p.naam=ip.pc JOIN gebruiker g ON lower(g.gebruikersnaam)=lower(ip.gebruikersnaam)
+                     WHERE p.id=p_pc AND ip.uitkomst='gelukt'
+                    UNION ALL
+                    SELECT es.user_id,es.issued_at,es.expires_at FROM execution_session es WHERE es.pc_id=p_pc)
+                SELECT NOT EXISTS (SELECT 1 FROM ev other WHERE other.user_id<>v_user
+                        AND other.started>mine.started AND other.started<=v_at)
+                  FROM ev mine WHERE mine.user_id=v_user
+                   AND mine.started<=v_at+interval '15 minutes' AND mine.ended>=v_at-interval '15 minutes'
+                 ORDER BY mine.started DESC LIMIT 1),false) END;
         SELECT * INTO prev FROM execution_input_case WHERE source_path=v_path AND request_key=v_key FOR UPDATE;
         IF FOUND THEN
             -- Hetzelfde verzoek nog eens: dezelfde zaak. Iets anders onder dezelfde sleutel: weigeren.
