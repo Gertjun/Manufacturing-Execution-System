@@ -3565,7 +3565,9 @@ describe("#120.5 conflictproces geweigerde offline invoer (D124/C4)", () => {
     // 2. Ploegleider stuurt de invoer van de afwezige operator naar beoordeling.
     const route="/conflicten/offline-invoer/achtergebleven";
     const key=randomUUID(), payload={waarden:[{veldcode:"P",gemeten:7}],batchnummer:"B-FICT-169",stapcode:"PS1"};
-    const regel={path:"/registraties/"+randomUUID()+"/waarden",request_key:key,registered_at:"2026-12-19T06:00:00.000Z",payload,...ids};
+    // Het tijdstip volgens de pc ligt in de sessie van operator.a op deze pc (G-169-B2 N01: alleen dat telt).
+    const moment=new Date().toISOString();
+    const regel={path:"/registraties/"+randomUUID()+"/waarden",request_key:key,registered_at:moment,payload,...ids};
     const body={reden:"Fictief: collega is naar huis",wachtwoord:"demo",regels:[regel]};
     assert.equal((await verzoek("POST",route,opa,{...body,regels:[{...regel,user_id:svId,operator_id:null}]})).status,403,"een operator stuurt geen invoer van een ander door");
     assert.equal((await verzoek("POST",route,svPc,{...body,reden:"x"})).status,400);
@@ -3581,7 +3583,7 @@ describe("#120.5 conflictproces geweigerde offline invoer (D124/C4)", () => {
     assert.equal(z.reason_code,"leftover_input"); assert.equal(z.status,"open"); assert.deepEqual(z.payload,payload);
     assert.equal(z.user_id,ids.user_id); assert.equal(z.operator_id,ids.operator_id); assert.equal(z.submitted_by,svId);
     assert.equal(z.reason,"Fictief: collega is naar huis"); assert.equal(z.batchnummer,"B-FICT-169"); assert.equal(z.stapcode,"PS1");
-    assert.equal(new Date(z.registered_at).toISOString(),"2026-12-19T06:00:00.000Z"); assert.ok(z.pc_id);
+    assert.equal(new Date(z.registered_at).toISOString(),moment); assert.ok(z.pc_id);
     const {rows:[{n:leak}]}=await beheerDb.query("SELECT count(*)::int AS n FROM fabriek.execution_input_case c WHERE c::text LIKE '%fictief-geheim-169%'");
     assert.equal(leak,0,"geen wachtwoord bewaard");
     assert.equal(z.origin_verified,true,"operator.a logde op deze pc in: herkomst bevestigd");
@@ -3593,7 +3595,31 @@ describe("#120.5 conflictproces geweigerde offline invoer (D124/C4)", () => {
     const dCase=await verzoek("POST",route,svPc,{...body,regels:[{...regel,request_key:dKey,...d}]});
     assert.equal(dCase.status,200,JSON.stringify(dCase.body));
     assert.equal((await beheerDb.query("SELECT origin_verified FROM fabriek.execution_input_case WHERE id=$1",[dCase.body.cases[0].case_id])).rows[0].origin_verified,false);
-    assert.equal((await verzoek("POST",route,svPc,{...body,regels:[{...regel,request_key:randomUUID(),user_id:null,operator_id:d.operator_id}]})).status,422,"naam zonder persoon");
+    const verified=async (row:any)=>{
+      const res=await verzoek("POST",route,svPc,{...body,regels:[{...regel,request_key:randomUUID(),...row}]});
+      assert.equal(res.status,200,JSON.stringify(res.body));
+      return (await beheerDb.query("SELECT origin_verified,user_id,operator_id FROM fabriek.execution_input_case WHERE id=$1",[res.body.cases[0].case_id])).rows[0];
+    };
+    // G-169-B2 N01: alleen een inlog of sessie op deze pc rond het tijdstip van de invoer telt, niet een oude.
+    await beheerDb.query("INSERT INTO fabriek.inlogpoging(gebruikersnaam,pc,uitkomst,op) VALUES ('mes.fictief.afwezig','PC-01','gelukt',now()-interval '400 days')");
+    assert.equal((await verified(d)).origin_verified,false,"een inlog van 400 dagen geleden bevestigt niets");
+    assert.equal((await verified({...d,registered_at:new Date(Date.now()-400*864e5+60e3).toISOString()})).origin_verified,true,"wel een inlog vlak voor de invoer");
+    assert.equal((await verified({registered_at:new Date(Date.now()-400*864e5).toISOString()})).origin_verified,false,"operator.a werkte toen niet op deze pc");
+    assert.equal((await verified({registered_at:new Date(Date.now()+2*864e5).toISOString()})).origin_verified,false,"tijdstip in de toekomst");
+    assert.equal((await verified({registered_at:null})).origin_verified,false,"geen tijdstip");
+    // G-169-B2 N02: een naam zonder eigen account (zoals bij het oude gedeelde account, D53) gaat als onbevestigde zaak door.
+    const loose=(await beheerDb.query("INSERT INTO fabriek.operator(naam) VALUES ('Fictieve naam zonder account') RETURNING id")).rows[0].id;
+    // Op een tijdstip waarop het account wel op deze pc ingelogd was: de naam is toch niet bevestigd.
+    const viaShared=await verified({user_id:d.user_id,operator_id:loose,registered_at:new Date(Date.now()-400*864e5+60e3).toISOString()});
+    assert.deepEqual([viaShared.origin_verified,viaShared.user_id,viaShared.operator_id],[false,d.user_id,loose],"naam bij een gedeeld account");
+    const nameOnly=await verified({user_id:null,operator_id:loose});
+    assert.deepEqual([nameOnly.origin_verified,nameOnly.user_id],[false,null],"alleen een naam");
+    assert.equal((await verified({user_id:null,operator_id:d.operator_id})).origin_verified,false,"naam met account, persoon niet meegestuurd");
+    const wrongName=await verzoek("POST",route,svPc,{...body,regels:[{...regel,request_key:randomUUID(),user_id:d.user_id,operator_id:ids.operator_id}]});
+    assert.equal(wrongName.status,422,"naam van een ander account blijft geweigerd");
+    const svOperator=(await beheerDb.query("SELECT id FROM fabriek.operator WHERE gebruiker_id=$1",[svId])).rows[0]?.id;
+    if (svOperator) assert.equal((await verzoek("POST",route,svPc,{...body,regels:[{...regel,request_key:randomUUID(),user_id:null,operator_id:svOperator}]})).status,403,"eigen naam zonder persoon blijft eigen invoer");
+    assert.equal((await verzoek("POST",route,svPc,{...body,regels:[{...regel,request_key:randomUUID(),user_id:null,operator_id:randomUUID()}]})).status,422,"onbekende naam");
     // G-169-B1 V02: alleen wachtrijpaden; de productbevoegdheid volgt het pad, nooit de inhoud.
     assert.equal((await verzoek("POST",route,svPc,{...body,regels:[{...regel,request_key:randomUUID(),path:"/registraties/"+randomUUID()}]})).status,422);
     const {rows:[productStep]}=await beheerDb.query("SELECT id,product_id FROM fabriek.stapregistratie WHERE product_id IS NOT NULL LIMIT 1");

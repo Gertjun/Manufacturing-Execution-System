@@ -38722,7 +38722,7 @@ COMMENT ON COLUMN execution_input_case.submitted_by IS
 -- G-169-B1 V03: de persoon komt van de pc. De server legt vast of hij dat kan bevestigen; anders is het een bewering.
 ALTER TABLE execution_input_case ADD COLUMN origin_verified boolean;
 COMMENT ON COLUMN execution_input_case.origin_verified IS
-'D167: for leftover input, whether the server found that the named person worked on this workstation; NULL for all other cases.';
+'D167: for leftover input, whether the server found a login or session of the named person on this workstation around the time the workstation gives for the input; NULL for all other cases.';
 
 -- Inhoud en herkomst blijven onveranderlijk, nu ook wie doorstuurde en of de herkomst bevestigd is (G-169-B1 V06).
 CREATE OR REPLACE FUNCTION execution_input_case_guard() RETURNS trigger
@@ -38755,7 +38755,7 @@ CREATE FUNCTION leftover_input_case_record(p_reason text,p_password text,p_pc uu
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
 DECLARE actor uuid; auth text; note text:=btrim(coalesce(p_reason,'')); item jsonb; prev execution_input_case%ROWTYPE;
     v_path text; v_key text; v_payload jsonb; v_user uuid; v_operator uuid; v_at timestamptz; v_reg uuid; v_product uuid;
-    v_verified boolean; result jsonb:='[]'::jsonb;
+    v_verified boolean; v_own uuid; result jsonb:='[]'::jsonb;
 BEGIN
     actor:=execution_transaction_actor();
     IF length(note) NOT BETWEEN 3 AND 500 THEN
@@ -38787,9 +38787,16 @@ BEGIN
         IF v_user IS NOT NULL AND NOT EXISTS (SELECT 1 FROM gebruiker WHERE id=v_user) THEN
             RAISE EXCEPTION 'Onbekende oorspronkelijke persoon' USING ERRCODE='23503';
         END IF;
-        IF v_operator IS NOT NULL AND (v_user IS NULL OR NOT EXISTS (SELECT 1 FROM operator o WHERE o.id=v_operator
-               AND o.gebruiker_id=v_user)) THEN
-            RAISE EXCEPTION 'Oorspronkelijke persoon en naam horen niet bij elkaar' USING ERRCODE='23503';
+        -- G-169-B2 N02: een naam zonder eigen account (D53) of een naam zonder meegestuurde persoon gaat als onbevestigde
+        -- zaak door. Alleen een naam die bij het account van een ander hoort, of een onbekende naam, wordt geweigerd.
+        IF v_operator IS NOT NULL THEN
+            SELECT o.gebruiker_id INTO v_own FROM operator o WHERE o.id=v_operator;
+            IF NOT FOUND OR (v_own IS NOT NULL AND v_user IS NOT NULL AND v_own<>v_user) THEN
+                RAISE EXCEPTION 'Oorspronkelijke persoon en naam horen niet bij elkaar' USING ERRCODE='23503';
+            END IF;
+            IF v_own IS NOT DISTINCT FROM actor THEN
+                RAISE EXCEPTION 'Eigen invoer bevestig je zelf met je wachtwoord' USING ERRCODE='42501';
+            END IF;
         END IF;
         -- Bevoegdheid voor het product van de registratie uit het pad; anders (start, batch, lot, stilstand, overdracht) een
         -- bevoegdheid voor alle producten. De inhoud van de pc bepaalt de bevoegdheid nooit (G-169-B1 V02).
@@ -38806,12 +38813,18 @@ BEGIN
         v_path:=item->>'path'; v_key:=item->>'request_key'; v_payload:=item->'payload';
         v_user:=nullif(item->>'user_id','')::uuid; v_operator:=nullif(item->>'operator_id','')::uuid;
         v_at:=nullif(item->>'registered_at','')::timestamptz;
-        -- G-169-B1 V03: werkte deze persoon volgens de server op deze pc (geslaagde inlog met deze pc, of een sessie aan
-        -- deze pc gebonden)? Zo niet, dan blijft het een bewering van de pc; de beoordelaar ziet dat.
-        v_verified:=CASE WHEN v_user IS NULL THEN false ELSE
+        -- G-169-B1 V03 en G-169-B2 N01: werkte deze persoon volgens de server op deze pc rond het tijdstip van de invoer?
+        -- Telt: een geslaagde inlog met deze pc tot 12 uur ervoor (de langste sessie), of een sessie aan deze pc die toen
+        -- liep, met 15 minuten speling voor de klok van de pc. Een tijdstip in de toekomst, een naam zonder eigen account of
+        -- een naam die niet bij de persoon hoort, bevestigt niets. Zo niet, dan blijft het een bewering van de pc.
+        v_own:=(SELECT o.gebruiker_id FROM operator o WHERE o.id=v_operator);
+        v_verified:=CASE WHEN v_user IS NULL OR v_at IS NULL OR v_at>clock_timestamp()+interval '15 minutes'
+                OR (v_operator IS NOT NULL AND v_own IS DISTINCT FROM v_user) THEN false ELSE
             EXISTS (SELECT 1 FROM inlogpoging ip JOIN gebruiker g ON lower(g.gebruikersnaam)=lower(ip.gebruikersnaam)
-                    JOIN pc p ON p.naam=ip.pc WHERE g.id=v_user AND p.id=p_pc AND ip.uitkomst='gelukt')
-            OR EXISTS (SELECT 1 FROM execution_session es WHERE es.user_id=v_user AND es.pc_id=p_pc) END;
+                    JOIN pc p ON p.naam=ip.pc WHERE g.id=v_user AND p.id=p_pc AND ip.uitkomst='gelukt'
+                    AND ip.op BETWEEN v_at-interval '12 hours 15 minutes' AND v_at+interval '15 minutes')
+            OR EXISTS (SELECT 1 FROM execution_session es WHERE es.user_id=v_user AND es.pc_id=p_pc
+                    AND v_at BETWEEN es.issued_at-interval '15 minutes' AND es.expires_at+interval '15 minutes') END;
         SELECT * INTO prev FROM execution_input_case WHERE source_path=v_path AND request_key=v_key FOR UPDATE;
         IF FOUND THEN
             -- Hetzelfde verzoek nog eens: dezelfde zaak. Iets anders onder dezelfde sleutel: weigeren.

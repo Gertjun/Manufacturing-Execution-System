@@ -53,8 +53,11 @@ export async function offlineInvoer(alleen_open = true): Promise<void> {
           h("p", {}, `Op deze pc staat nog ${heldCount(z)} keer invoer die niet is verstuurd. Laat nagaan wat dat was en of alles alsnog is vastgelegd. Een ander dan de ploegleider die de uitzondering maakte, sluit deze zaak.`)]
           : isLeftover(z) ? [h("p", {}, `Ingevoerd op het apparaat: ${tijd(z.registered_at)} · doorgestuurd: ${tijd(z.received_at)}`),
             h("p", {}, `Doorgestuurd door ${z.submitted_by ?? "onbekend"}. Reden: ${z.reason ?? "geen uitleg"}`),
-            // G-169-B1 V03: de persoon komt van de pc; zonder bevestiging door de server is het een bewering.
-            z.origin_verified ? null : h("p", { class: "waarschuwing" }, "Herkomst volgens de pc. De server kan niet bevestigen dat deze persoon op deze pc heeft gewerkt."),
+            // G-169-B1 V03 en G-169-B2 N01: de persoon komt van de pc. Bevestigd betekent alleen dat de server rond dat tijdstip
+            // een inlog of sessie van die persoon op deze pc zag; de inhoud blijft van de pc.
+            z.origin_verified
+              ? h("p", {}, "Herkomst: deze persoon was rond het tijdstip van de invoer (tijd volgens de pc) op deze pc ingelogd. De inhoud komt van de pc.")
+              : h("p", { class: "waarschuwing" }, "Herkomst volgens de pc. De server kan niet bevestigen dat deze persoon rond dit tijdstip op deze pc werkte."),
             h("p", {}, "Deze invoer is nooit verstuurd en telt niet mee. Laat de collega de waarden zo nodig zelf opnieuw invoeren, of leg ze vast via de gewone correctieroute. Een ander dan wie haar doorstuurde, sluit deze zaak.")]
           : [h("p", {}, `Ingevoerd op het apparaat: ${tijd(z.registered_at)} · ontvangen: ${tijd(z.received_at)}`), h("p", {}, "Reden van de server: " + (z.reason ?? "geen uitleg"))]),
         disclosure("Oorspronkelijke invoer – technische details",

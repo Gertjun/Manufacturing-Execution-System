@@ -1555,8 +1555,20 @@ try {
               localStorage.setItem("batchgui:wachtrij:aangenomen:v1", JSON.stringify([markKey]));
               check("#169 een regel die de server al aannam, staat niet bij achtergebleven invoer", (await wq.leftoverOfOthers()).length === 0);
               localStorage.removeItem("batchgui:wachtrij:aangenomen:v1");
+              // G-169-B2 N03: hetzelfde voor een regel die de server weigerde (#172-markering).
+              localStorage.setItem("batchgui:wachtrij:geweigerd:v1", JSON.stringify([{ key: markKey, status: "fout", fout: "Fictief geweigerd" }]));
+              check("#169 een regel die de server weigerde, staat niet bij achtergebleven invoer", (await wq.leftoverOfOthers()).length === 0);
+              localStorage.removeItem("batchgui:wachtrij:geweigerd:v1");
               const theirs = await wq.leftoverOfOthers();
               check("#169 de ploegleider ziet inhoud en naam van de collega", theirs.length === 1 && theirs[0].userId === "a" && JSON.stringify(theirs[0].body) === JSON.stringify(leftoverRow().body));
+              // G-169-B2 N03: met een verouderde lijst (de server nam de regel intussen aan) wordt niets doorgestuurd.
+              localStorage.setItem("batchgui:wachtrij:aangenomen:v1", JSON.stringify([markKey]));
+              forwardBody = null;
+              const staleCount = await wq.forwardLeftover(theirs, "Fictief: collega is naar huis", "fictief-goed");
+              const afterStale = (await opslag.alle("wachtrij")).filter(r => r.registratieId === regId);
+              check("#169 doorsturen met een verouderde lijst stuurt niets en koppelt niets", staleCount === 0 && forwardBody === null && afterStale.length === 1 && !afterStale[0].caseId,
+                `${staleCount}/${JSON.stringify(forwardBody)}`);
+              localStorage.removeItem("batchgui:wachtrij:aangenomen:v1");
               forwardStatus = 403;
               failure = ""; await wq.forwardLeftover(theirs, "Fictief: collega is naar huis", "fout").catch(e => { failure = String(e); });
               const untouched = (await opslag.alle("wachtrij")).filter(r => r.registratieId === regId);
@@ -2056,7 +2068,7 @@ try {
   }
   for (const naam of results) console.log("OK " + naam);
   // Exacte telling: een stil overgeslagen controle valt zo op (G-161-B4).
-  assert.equal(results.length, 335, `aantal controles ${results.length}`);
+  assert.equal(results.length, 337, `aantal controles ${results.length}`);
   console.log(results.length + " D101-controles geslaagd");
 } finally {
   await browser?.close();
