@@ -658,9 +658,10 @@ try {
   // #178 / D173 (S05 uit G-169-B7): een melding die bij ontvangst net te ver vooruit lag, blijft ook later "zonder bruikbaar
   // moment". Een korte blokkade tijdens de stap (daarna weer vrij) telt dan bij Akkoord, ook als de klok het gemelde moment
   // inmiddels heeft ingehaald. Een lijn zonder recente blokkade, zodat de melding om de tijd (niet de blokkade) naar de
-  // ploegleider gaat.
+  // ploegleider gaat. Ook niet een lijn die nu (al langer) geblokkeerd is (G-178-B1 T02): die zou om de blokkade gaan.
   const [calmLine] = await q(`SELECT e.code FROM fabriek.equipment e WHERE e.code IN ('V-01','V-02','V-03')
       AND NOT EXISTS (SELECT 1 FROM fabriek.equipment_status_history h WHERE h.equipment_id = e.id AND h.status = 'blocked' AND h.created_at > now() - interval '2 hours')
+      AND (SELECT h.status FROM fabriek.equipment_status_history h WHERE h.equipment_id = e.id ORDER BY h.revision DESC LIMIT 1) IS DISTINCT FROM 'blocked'
       ORDER BY e.code LIMIT 1`);
   check("S05 voorbereiding: een lijn zonder recente blokkade", !!calmLine, "geen vrije lijn");
   if (calmLine) {

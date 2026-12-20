@@ -25,8 +25,10 @@ BEGIN
     END IF;
     -- Ook bij Akkoord: een middel dat op het gemelde moment geblokkeerd was, blijft blokkeren (D167), los van de reden
     -- die bij de zaak staat; zonder bruikbaar moment elke blokkade sinds de start van de stap (G-169-B6 S01). Of het
-    -- moment bruikbaar is, volgt uit het moment van ontvangst van de melding, niet uit de klok van nu (D173).
-    IF lot_contract_equipment_blocked_at(x.registration_id,x.equipment_id,x.device_at,x.recorded_at) THEN
+    -- moment bruikbaar is, volgt uit het moment van ontvangst van de melding, niet uit de klok van nu (D173). Was het
+    -- moment bij ontvangst onbruikbaar (reden "tijd"), dan blijft het onbruikbaar, ook op de grens (G-178-B1 T01).
+    IF lot_contract_equipment_blocked_at(x.registration_id,x.equipment_id,
+         CASE WHEN x.problem = 'time' THEN NULL ELSE x.device_at END,x.recorded_at) THEN
         RAISE EXCEPTION 'Middel % was geblokkeerd tijdens deze stap; dit kan niet worden goedgekeurd', x.equipment_code USING ERRCODE='55000';
     END IF;
     INSERT INTO lot_contract_equipment_use(id,registration_id,requirement_code,equipment_id,selected_by,operator_id,pc_id,device_at)
@@ -39,3 +41,5 @@ COMMENT ON FUNCTION lot_contract_equipment_report_accept(uuid,uuid) IS
 'D172: internal; a supervisor accepts reported equipment, recorded as used by the reporter at the reported moment.';
 COMMENT ON FUNCTION lot_contract_equipment_report_accept(uuid,uuid) IS
 'D172/D173: internal; a supervisor accepts reported equipment, recorded as used by the reporter at the reported moment; whether that moment is usable follows from when the report was received.';
+COMMENT ON FUNCTION lot_contract_equipment_report_accept(uuid,uuid) IS
+'D172/D173: internal; a supervisor accepts reported equipment, recorded as used by the reporter at the reported moment; whether that moment is usable follows from when the report was received, and a moment that was unusable then (reason time) stays unusable.';
