@@ -4,9 +4,9 @@
 > `tools/schema_plaatje.py` (#100, D84). Niet met de hand wijzigen: `tests/test_schema_plaatje.sh` faalt als het niet bij is.
 > Opnieuw maken: `python3 tools/schema_plaatje.py "host=localhost user=postgres"`.
 > **Niet hier:** de regels in de database en waarom → `db/schema.sql` en [`DECISIONS.md`](../DECISIONS.md).
-> **Momentopname schema 0280:** tijdens conceptontwikkeling kan het actuele SQL-schema voorlopen; bij faseacceptatie en release wordt dit overzicht geverifieerd.
+> **Momentopname schema 0281:** tijdens conceptontwikkeling kan het actuele SQL-schema voorlopen; bij faseacceptatie en release wordt dit overzicht geverifieerd.
 
-Schema `fabriek`: 174 tabellen en 442 verbanden.
+Schema `fabriek`: 174 tabellen en 443 verbanden.
 
 ## Overzicht
 
@@ -316,6 +316,7 @@ erDiagram
     gebruiker |o--o{ equipment_workstation : "closed_by"
     gebruiker ||--o{ equipment_workstation : "opened_by"
     gebruiker |o--o{ execution_input_case : "resolved_by"
+    gebruiker |o--o{ execution_input_case : "submitted_by"
     gebruiker |o--o{ execution_input_case : "user_id"
     gebruiker ||--o{ execution_occurrence_request : "actor_id"
     gebruiker ||--o{ execution_session : "user_id"
@@ -717,7 +718,7 @@ erDiagram
 | [`equipment_property_definition`](#equipment_property_definition) | 5 | `measurement_unit`, `quantity_kind` |  |
 | [`equipment_status_history`](#equipment_status_history) | 7 | `equipment`, `gebruiker` |  |
 | [`equipment_workstation`](#equipment_workstation) | 9 | `equipment`, `gebruiker`, `pc` |  |
-| [`execution_input_case`](#execution_input_case) | 18 | `gebruiker`, `operator`, `pc` | Migratie 0177: gecontroleerd conflictproces voor geweigerde offline invoer (#120.5, D124/C4). |
+| [`execution_input_case`](#execution_input_case) | 19 | `gebruiker`, `operator`, `pc` | Migratie 0177: gecontroleerd conflictproces voor geweigerde offline invoer (#120.5, D124/C4). |
 | [`execution_occurrence_request`](#execution_occurrence_request) | 5 | `control_recipe_revision`, `control_recipe_step`, `gebruiker`, `pc`, `stapregistratie` |  |
 | [`execution_session`](#execution_session) | 6 | `gebruiker`, `pc` |  |
 | [`gebruiker`](#gebruiker) | 8 |  | Persoonlijke accounts (ploegleider, beheerder, analist, planner) en het ene gedeelde operator-account. |
@@ -1518,6 +1519,7 @@ PK = sleutel, FK = verwijst naar een andere tabel, UK = uniek. Zonder "leeg" is 
 | `resolved_by` | uuid | FK leeg | `gebruiker` |
 | `resolved_at` | timestamptz | leeg |  |
 | `resolution_note` | text | leeg |  |
+| `submitted_by` | uuid | FK leeg | `gebruiker` |
 
 ### execution_occurrence_request
 
