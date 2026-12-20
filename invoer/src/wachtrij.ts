@@ -336,7 +336,8 @@ export async function archivedActions(): Promise<Actie[]> {
 // Andere/onbekende herkomst: uitsluitend een aantal, geen inhoud of namen.
 export async function afgeschermdeActies(): Promise<number> {
   const alle = await opslag.alle<Actie>("wachtrij");
-  return alle.filter(a => !eigenActie(a) && !isArchived(a)).length;
+  // G-169-B1 V07: een regel met een centrale zaak hoeft niet meer beoordeeld te worden vanaf deze pc.
+  return alle.filter(a => !eigenActie(a) && !isArchived(a) && !hasCaseLink(a)).length;
 }
 
 /**
@@ -348,7 +349,8 @@ const isUnconfirmedOrigin = (a: Actie) => a.status === "beoordeling" && !hasCase
   !!a.fout?.startsWith(UNCONFIRMED_ORIGIN);
 /** Nooit verstuurd en nog niet doorgestuurd: alleen zulke regels kunnen naar Invoer ter beoordeling. */
 const isLeftover = (a: Actie) => !hasCaseLink(a) && !a.serverRejected && !isArchived(a) && toegestaanOffline(a.pad) && !bevatGeheim(a.body) &&
-  (a.status === "wacht" || isUnconfirmedOrigin(a));
+  // G-169-B1 V01: wat de server al aannam of weigerde (#171, #172), is geen achtergebleven invoer.
+  !hasSettledOutcome(a) && (a.status === "wacht" || isUnconfirmedOrigin(a));
 /** Eigen achtergebleven invoer van een eerdere sessie, die de persoon zelf kan bevestigen. */
 export async function ownLeftoverInput(): Promise<Actie[]> {
   return (await acties()).filter(isUnconfirmedOrigin);
@@ -383,9 +385,12 @@ export async function confirmOwnLeftover(wachtwoord: string): Promise<number> {
   void verwerk();
   return released;
 }
-/** Mag deze gebruiker achtergebleven invoer van een ander doorsturen (ploegleider, D167)? De server toetst het per product. */
-export const mayForwardLeftover = () => !!rechten()?.personal &&
-  (!!rechten()?.global.includes("execution.correct") || !!rechten()?.products.some((p) => p.permission === "execution.correct"));
+/**
+ * Mag deze gebruiker achtergebleven invoer van een ander zien en doorsturen (ploegleider, D167)? Op de pc is het product
+ * van zo'n regel niet betrouwbaar bekend, dus alleen met een bevoegdheid voor alle producten (G-169-B1 V04). De server
+ * toetst het opnieuw.
+ */
+export const mayForwardLeftover = () => !!rechten()?.personal && !!rechten()?.global.includes("execution.correct");
 /**
  * Achtergebleven invoer van collega's op deze pc, alleen voor een ploegleider: hij mag hiervoor de inhoud en de naam zien
  * (D167, wijziging op D94 en D166). Een ander ziet alleen een aantal (afgeschermdeActies).
@@ -414,7 +419,7 @@ export async function forwardLeftover(rows: Actie[], reden: string, wachtwoord: 
     path: a.pad, request_key: await requestKey(a), registered_at: a.aangemaakt, payload: a.body ?? {},
     user_id: a.userId && UUID.test(a.userId) ? a.userId : null, operator_id: a.operatorId && UUID.test(a.operatorId) ? a.operatorId : null,
   })));
-  const answer = await stuur<{ status: string; cases?: { path: string; request_key: string; case_id: string }[] }>(
+  const answer = await stuur<{ status: string; cases?: { path: string; request_key: string; case_id: string; case_status?: string }[] }>(
     "POST", "/conflicten/offline-invoer/achtergebleven", { reden, wachtwoord, regels: requestRows });
   if (answer?.status !== "recorded" || !Array.isArray(answer.cases)) throw new Error("Onverwacht antwoord van de server; probeer het opnieuw");
   let linked = 0;
@@ -424,7 +429,9 @@ export async function forwardLeftover(rows: Actie[], reden: string, wachtwoord: 
     if (!found || !UUID.test(found.case_id)) continue;
     const outcome = await opslag.updateQueueEntry<Actie>(row.volgnr!, (current) => {
       if (!current || !sameSession(token, sub, operatorId) || !sameAction(current, row) || !isLeftover(current)) return null;
-      return { ...current, status: "beoordeling", caseId: found.case_id, caseStatus: "open",
+      // De status van de zaak zoals de server die geeft; een eerder afgesloten zaak blijft afgesloten (G-169-B1 V09).
+      const caseStatus = found.case_status === "handled" || found.case_status === "rejected" ? found.case_status : "open";
+      return { ...current, status: "beoordeling", caseId: found.case_id, caseStatus,
         fout: "Door een ploegleider naar Invoer ter beoordeling gestuurd; wordt niet verstuurd" };
     });
     if (outcome !== "unchanged") linked++;

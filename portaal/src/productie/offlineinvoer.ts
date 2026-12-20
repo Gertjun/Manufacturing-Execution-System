@@ -6,7 +6,7 @@ import { haal, stuur } from "../basis";
 // automatisch verwerkt. Een eigen geweigerde invoer handelt een ander af (database).
 interface Zaak { id: string; source_path: string; payload: unknown; pc: string | null; user: string | null; operator: string | null; batchnummer: string | null;
   stapcode: string | null; registered_at: string | null; received_at: string; http_status: number; reason_code: string; reason: string | null; status: string;
-  resolved_by: string | null; resolved_at: string | null; resolution_note: string | null; submitted_by?: string | null }
+  resolved_by: string | null; resolved_at: string | null; resolution_note: string | null; submitted_by?: string | null; origin_verified?: boolean | null }
 
 const tijd = (t: string | null) => t ? new Date(t).toLocaleString("nl-NL", { timeZone: "Europe/Amsterdam" }) : "onbekend";
 const REDEN: Record<string, string> = { legacy_unplanned_batch_closed: "Ongeplande batch (route gesloten)", rejected_input: "Geweigerd door de server",
@@ -53,6 +53,8 @@ export async function offlineInvoer(alleen_open = true): Promise<void> {
           h("p", {}, `Op deze pc staat nog ${heldCount(z)} keer invoer die niet is verstuurd. Laat nagaan wat dat was en of alles alsnog is vastgelegd. Een ander dan de ploegleider die de uitzondering maakte, sluit deze zaak.`)]
           : isLeftover(z) ? [h("p", {}, `Ingevoerd op het apparaat: ${tijd(z.registered_at)} · doorgestuurd: ${tijd(z.received_at)}`),
             h("p", {}, `Doorgestuurd door ${z.submitted_by ?? "onbekend"}. Reden: ${z.reason ?? "geen uitleg"}`),
+            // G-169-B1 V03: de persoon komt van de pc; zonder bevestiging door de server is het een bewering.
+            z.origin_verified ? null : h("p", { class: "waarschuwing" }, "Herkomst volgens de pc. De server kan niet bevestigen dat deze persoon op deze pc heeft gewerkt."),
             h("p", {}, "Deze invoer is nooit verstuurd en telt niet mee. Laat de collega de waarden zo nodig zelf opnieuw invoeren, of leg ze vast via de gewone correctieroute. Een ander dan wie haar doorstuurde, sluit deze zaak.")]
           : [h("p", {}, `Ingevoerd op het apparaat: ${tijd(z.registered_at)} · ontvangen: ${tijd(z.received_at)}`), h("p", {}, "Reden van de server: " + (z.reason ?? "geen uitleg"))]),
         disclosure("Oorspronkelijke invoer – technische details",

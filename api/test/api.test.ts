@@ -3584,14 +3584,42 @@ describe("#120.5 conflictproces geweigerde offline invoer (D124/C4)", () => {
     assert.equal(new Date(z.registered_at).toISOString(),"2026-12-19T06:00:00.000Z"); assert.ok(z.pc_id);
     const {rows:[{n:leak}]}=await beheerDb.query("SELECT count(*)::int AS n FROM fabriek.execution_input_case c WHERE c::text LIKE '%fictief-geheim-169%'");
     assert.equal(leak,0,"geen wachtwoord bewaard");
+    assert.equal(z.origin_verified,true,"operator.a logde op deze pc in: herkomst bevestigd");
+    // G-169-B1 V03: een persoon die nooit op deze pc werkte, komt als onbevestigde bewering in de zaak.
+    await beheerDb.query("INSERT INTO fabriek.gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES ('mes.fictief.afwezig','operator',fabriek.wachtwoord_hash('demo'))");
+    await beheerDb.query("INSERT INTO fabriek.operator(naam,gebruiker_id) SELECT 'Fictief afwezig',id FROM fabriek.gebruiker WHERE gebruikersnaam='mes.fictief.afwezig'");
+    const d=(await beheerDb.query("SELECT g.id AS user_id,o.id AS operator_id FROM fabriek.gebruiker g JOIN fabriek.operator o ON o.gebruiker_id=g.id WHERE g.gebruikersnaam='mes.fictief.afwezig'")).rows[0];
+    const dKey=randomUUID();
+    const dCase=await verzoek("POST",route,svPc,{...body,regels:[{...regel,request_key:dKey,...d}]});
+    assert.equal(dCase.status,200,JSON.stringify(dCase.body));
+    assert.equal((await beheerDb.query("SELECT origin_verified FROM fabriek.execution_input_case WHERE id=$1",[dCase.body.cases[0].case_id])).rows[0].origin_verified,false);
+    assert.equal((await verzoek("POST",route,svPc,{...body,regels:[{...regel,request_key:randomUUID(),user_id:null,operator_id:d.operator_id}]})).status,422,"naam zonder persoon");
+    // G-169-B1 V02: alleen wachtrijpaden; de productbevoegdheid volgt het pad, nooit de inhoud.
+    assert.equal((await verzoek("POST",route,svPc,{...body,regels:[{...regel,request_key:randomUUID(),path:"/registraties/"+randomUUID()}]})).status,422);
+    const {rows:[productStep]}=await beheerDb.query("SELECT id,product_id FROM fabriek.stapregistratie WHERE product_id IS NOT NULL LIMIT 1");
+    if (productStep) {
+      const scoped="mes.product.supervisor";
+      await beheerDb.query("INSERT INTO fabriek.gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES ($1,'pending',fabriek.wachtwoord_hash('demo'))",[scoped]);
+      await beheerDb.query("INSERT INTO fabriek.authorization_grant(user_id,role_code,product_id) SELECT id,'shift_supervisor',$2 FROM fabriek.gebruiker WHERE gebruikersnaam=$1",[scoped,productStep.product_id]);
+      await beheerDb.query("INSERT INTO fabriek.operator(naam,gebruiker_id) SELECT 'Fictieve productploegleider',id FROM fabriek.gebruiker WHERE gebruikersnaam=$1",[scoped]);
+      const scopedPc=await login(scoped,"PC-01");
+      const viaContent={...regel,request_key:randomUUID(),path:"/batches",payload:{id:randomUUID(),registratieId:productStep.id}};
+      assert.equal((await verzoek("POST",route,scopedPc,{...body,regels:[viaContent]})).status,403,"inhoud geeft geen productbevoegdheid");
+      const viaPath={...regel,request_key:randomUUID(),path:"/registraties/"+productStep.id+"/waarden"};
+      const okScoped=await verzoek("POST",route,scopedPc,{...body,regels:[viaPath]});
+      assert.equal(okScoped.status,200,JSON.stringify(okScoped.body));
+    }
     // Hetzelfde nog eens: dezelfde zaak. Andere inhoud onder dezelfde sleutel: geweigerd.
     const again=await verzoek("POST",route,svPc,body);
-    assert.equal(again.status,200); assert.equal(again.body.cases[0].case_id,z.id);
+    assert.equal(again.status,200); assert.equal(again.body.cases[0].case_id,z.id); assert.equal(again.body.cases[0].case_status,"open");
     assert.equal((await verzoek("POST",route,svPc,{...body,regels:[{...regel,payload:{...payload,stapcode:"PS2"}}]})).status,409);
     // De oorspronkelijke persoon ziet zijn zaak; de beoordelaar ziet wie haar stuurde.
     assert.ok((await verzoek("GET","/conflicten/offline-invoer/mijn",opa)).body.some((x:any)=>x.id===z.id));
     const lijst=await verzoek("GET","/conflicten/offline-invoer",sv2);
-    assert.ok(lijst.body.some((x:any)=>x.id===z.id && x.submitted_by==="mes.supervisor" && x.user==="operator.a"),JSON.stringify(lijst.body).slice(0,300));
+    assert.ok(lijst.body.some((x:any)=>x.id===z.id && x.submitted_by==="mes.supervisor" && x.user==="operator.a" && x.origin_verified===true),JSON.stringify(lijst.body).slice(0,300));
+    // G-169-B1 V06: wie doorstuurde en of de herkomst bevestigd is, zijn onveranderlijk.
+    await assert.rejects(beheerDb.query("UPDATE fabriek.execution_input_case SET submitted_by=NULL WHERE id=$1",[z.id]),/onveranderlijk/);
+    await assert.rejects(beheerDb.query("UPDATE fabriek.execution_input_case SET origin_verified=false WHERE id=$1",[z.id]),/onveranderlijk/);
     // Wie de zaak stuurde, sluit haar niet zelf af; een andere ploegleider wel.
     const af="/conflicten/offline-invoer/"+z.id+"/afhandelen";
     const own=await verzoek("POST",af,svPc,{besluit:"handled",reden:"Fictief nagekeken",wachtwoord:"demo"});

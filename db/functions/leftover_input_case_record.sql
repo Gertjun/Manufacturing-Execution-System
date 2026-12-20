@@ -5,7 +5,7 @@ CREATE FUNCTION leftover_input_case_record(p_reason text,p_password text,p_pc uu
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
 DECLARE actor uuid; auth text; note text:=btrim(coalesce(p_reason,'')); item jsonb; prev execution_input_case%ROWTYPE;
     v_path text; v_key text; v_payload jsonb; v_user uuid; v_operator uuid; v_at timestamptz; v_reg uuid; v_product uuid;
-    result jsonb:='[]'::jsonb;
+    v_verified boolean; result jsonb:='[]'::jsonb;
 BEGIN
     actor:=execution_transaction_actor();
     IF length(note) NOT BETWEEN 3 AND 500 THEN
@@ -17,13 +17,14 @@ BEGIN
     -- Eerst alles toetsen, daarna pas het wachtwoord: een ongeldig verzoek telt geen poging.
     FOR item IN SELECT value FROM jsonb_array_elements(p_rows) LOOP
         v_path:=item->>'path'; v_key:=item->>'request_key'; v_payload:=item->'payload';
-        IF v_path IS NULL OR v_path !~ '^/(registraties|batches|lots|stilstand|overdracht)(/[0-9a-f-]{36}(/[a-z-]+)*)?$'
+        -- Precies de paden die een pc in de wachtrij zet (G-169-B1 V02).
+        IF v_path IS NULL OR v_path !~ '^(/(registraties|batches|lots|stilstand|overdracht)|/registraties/[0-9a-f-]{36}/(waarden|grondstoffen|instructies|afronden)|/stilstand/[0-9a-f-]{36}/einde)$'
            OR char_length(v_path)>200 OR v_key IS NULL OR char_length(v_key) NOT BETWEEN 1 AND 200
            OR jsonb_typeof(v_payload) IS DISTINCT FROM 'object' OR octet_length(v_payload::text)>1048576 THEN
             RAISE EXCEPTION 'Ongeldige regel achtergebleven invoer' USING ERRCODE='22023';
         END IF;
         -- D166: inhoud met een wachtwoord of token wordt nooit als zaak bewaard.
-        IF v_payload::text ~* '"(wachtwoord|nieuw_wachtwoord|password|token|secret)"\s*:' THEN
+        IF v_payload::text ~* '"[^"]*(wachtwoord|password|passphrase|authorization|token|sessionproof|secret)[^"]*"\s*:' THEN
             RAISE EXCEPTION 'Deze invoer bevat een wachtwoord of token en wordt niet bewaard' USING ERRCODE='22023';
         END IF;
         BEGIN
@@ -36,14 +37,13 @@ BEGIN
         IF v_user IS NOT NULL AND NOT EXISTS (SELECT 1 FROM gebruiker WHERE id=v_user) THEN
             RAISE EXCEPTION 'Onbekende oorspronkelijke persoon' USING ERRCODE='23503';
         END IF;
-        IF v_operator IS NOT NULL AND NOT EXISTS (SELECT 1 FROM operator o WHERE o.id=v_operator
-               AND (v_user IS NULL OR o.gebruiker_id IS NULL OR o.gebruiker_id=v_user)) THEN
+        IF v_operator IS NOT NULL AND (v_user IS NULL OR NOT EXISTS (SELECT 1 FROM operator o WHERE o.id=v_operator
+               AND o.gebruiker_id=v_user)) THEN
             RAISE EXCEPTION 'Oorspronkelijke persoon en naam horen niet bij elkaar' USING ERRCODE='23503';
         END IF;
-        -- Bevoegdheid voor het product van de registratie; is dat niet vast te stellen, dan een bevoegdheid voor alle producten.
-        v_reg:=coalesce(substring(v_path from '^/registraties/([0-9a-f-]{36})/'),
-            CASE WHEN v_path='/registraties' THEN v_payload->>'id' END,
-            v_payload->>'registratieId')::uuid;
+        -- Bevoegdheid voor het product van de registratie uit het pad; anders (start, batch, lot, stilstand, overdracht) een
+        -- bevoegdheid voor alle producten. De inhoud van de pc bepaalt de bevoegdheid nooit (G-169-B1 V02).
+        v_reg:=substring(v_path from '^/registraties/([0-9a-f-]{36})/')::uuid;
         v_product:=(SELECT product_id FROM stapregistratie WHERE id=v_reg);
         IF authorization_permits(actor,'execution.correct',NULL,v_product,NULL) IS NOT TRUE THEN
             RAISE EXCEPTION 'Geen actuele bevoegdheid om achtergebleven invoer door te sturen' USING ERRCODE='42501';
@@ -56,6 +56,12 @@ BEGIN
         v_path:=item->>'path'; v_key:=item->>'request_key'; v_payload:=item->'payload';
         v_user:=nullif(item->>'user_id','')::uuid; v_operator:=nullif(item->>'operator_id','')::uuid;
         v_at:=nullif(item->>'registered_at','')::timestamptz;
+        -- G-169-B1 V03: werkte deze persoon volgens de server op deze pc (geslaagde inlog met deze pc, of een sessie aan
+        -- deze pc gebonden)? Zo niet, dan blijft het een bewering van de pc; de beoordelaar ziet dat.
+        v_verified:=CASE WHEN v_user IS NULL THEN false ELSE
+            EXISTS (SELECT 1 FROM inlogpoging ip JOIN gebruiker g ON lower(g.gebruikersnaam)=lower(ip.gebruikersnaam)
+                    JOIN pc p ON p.naam=ip.pc WHERE g.id=v_user AND p.id=p_pc AND ip.uitkomst='gelukt')
+            OR EXISTS (SELECT 1 FROM execution_session es WHERE es.user_id=v_user AND es.pc_id=p_pc) END;
         SELECT * INTO prev FROM execution_input_case WHERE source_path=v_path AND request_key=v_key FOR UPDATE;
         IF FOUND THEN
             -- Hetzelfde verzoek nog eens: dezelfde zaak. Iets anders onder dezelfde sleutel: weigeren.
@@ -65,13 +71,13 @@ BEGIN
             END IF;
         ELSE
             INSERT INTO execution_input_case(request_key,source_path,payload,pc_id,user_id,operator_id,batchnummer,stapcode,
-                registered_at,http_status,reason_code,reason,submitted_by)
+                registered_at,http_status,reason_code,reason,submitted_by,origin_verified)
             VALUES (v_key,v_path,v_payload,p_pc,v_user,v_operator,
                 left(coalesce(v_payload->>'batchnummer',v_payload->>'lotnummer'),40),left(v_payload->>'stapcode',20),
-                v_at,409,'leftover_input',note,actor)
+                v_at,409,'leftover_input',note,actor,v_verified)
             RETURNING * INTO prev;
         END IF;
-        result:=result||jsonb_build_object('path',v_path,'request_key',v_key,'case_id',prev.id);
+        result:=result||jsonb_build_object('path',v_path,'request_key',v_key,'case_id',prev.id,'case_status',prev.status);
     END LOOP;
     RETURN jsonb_build_object('status','recorded','cases',result);
 END $$;

@@ -1544,8 +1544,17 @@ try {
               await fresh(); rowPosts = 0; await asA(); await addRow(leftoverRow());
               await viaOtherSession();
               check("#169 een operator zonder correctierecht ziet geen inhoud of naam van een collega", (await wq.leftoverOfOthers()).length === 0 && await wq.afgeschermdeActies() === 1);
-              // c) De ploegleider ziet de invoer en stuurt hem met reden door; de regel wordt nooit verstuurd.
+              // G-169-B1 V04: correctierecht voor één product is niet genoeg om inhoud en naam van een collega te zien.
               projectie = { ...projectie, products: [...projectie.products, { product: "P1", permission: "execution.correct" }] }; await vernieuwRechten();
+              check("#169 correctierecht voor één product: geen inhoud of naam van een collega", (await wq.leftoverOfOthers()).length === 0);
+              // c) De ploegleider (bevoegd voor alle producten) ziet de invoer en stuurt hem met reden door; nooit verstuurd.
+              projectie = { ...projectie, global: [...projectie.global, "execution.correct"] }; await vernieuwRechten();
+              // G-169-B1 V01: een regel die de server al aannam (#171-markering), is geen achtergebleven invoer.
+              const markedRow = (await opslag.alle("wachtrij")).find(r => r.registratieId === regId);
+              const markKey = JSON.stringify([markedRow.volgnr ?? null, markedRow.userId ?? null, markedRow.operatorId ?? null, markedRow.pad, markedRow.aangemaakt, markedRow.requestKey ?? null]);
+              localStorage.setItem("batchgui:wachtrij:aangenomen:v1", JSON.stringify([markKey]));
+              check("#169 een regel die de server al aannam, staat niet bij achtergebleven invoer", (await wq.leftoverOfOthers()).length === 0);
+              localStorage.removeItem("batchgui:wachtrij:aangenomen:v1");
               const theirs = await wq.leftoverOfOthers();
               check("#169 de ploegleider ziet inhoud en naam van de collega", theirs.length === 1 && theirs[0].userId === "a" && JSON.stringify(theirs[0].body) === JSON.stringify(leftoverRow().body));
               forwardStatus = 403;
@@ -1565,10 +1574,11 @@ try {
                 linked.length === 1 && linked[0].caseId === "bbbbbbbb-1690-4169-8169-000000000001" && linked[0].caseStatus === "open" && linked[0].status === "beoordeling" && rowPosts === 0);
               check("#169 na doorsturen staat de regel niet meer bij achtergebleven invoer", (await wq.leftoverOfOthers()).length === 0);
               check("#169 een doorgestuurde regel houdt de middelkeuze niet meer tegen (zoals een D166-uitzondering)", (await wq.heldInput(regId)).length === 0);
+              check("#169 na doorsturen geen melding meer over afgeschermde acties", await wq.afgeschermdeActies() === 0);
               // d) De eigenaar kan een doorgestuurde regel niet meer zelf bevestigen.
               await asA();
               check("#169 een doorgestuurde regel kan de eigenaar niet meer bevestigen", (await wq.ownLeftoverInput()).length === 0 && await wq.confirmOwnLeftover("fictief-goed") === 0 && rowPosts === 0);
-              projectie = { ...projectie, products: projectie.products.filter(p => p.permission !== "execution.correct") };
+              projectie = { ...projectie, global: projectie.global.filter(c => c !== "execution.correct"), products: projectie.products.filter(p => p.permission !== "execution.correct") };
               await asA(); onPost = null; await reset();
             }
 
@@ -2046,7 +2056,7 @@ try {
   }
   for (const naam of results) console.log("OK " + naam);
   // Exacte telling: een stil overgeslagen controle valt zo op (G-161-B4).
-  assert.equal(results.length, 332, `aantal controles ${results.length}`);
+  assert.equal(results.length, 335, `aantal controles ${results.length}`);
   console.log(results.length + " D101-controles geslaagd");
 } finally {
   await browser?.close();

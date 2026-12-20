@@ -146,7 +146,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
           operator_id: Type.Optional(Type.Union([Type.String({ format: "uuid" }), Type.Null()])),
         }, { additionalProperties: false }), { minItems: 1, maxItems: 100 }),
       }, { additionalProperties: false }),
-      response: { 200: Type.Object({ status: Type.Literal("recorded"), cases: Type.Array(Type.Object({ path: Type.String(), request_key: Type.String(), case_id: Type.String() })) }),
+      response: { 200: Type.Object({ status: Type.Literal("recorded"), cases: Type.Array(Type.Object({ path: Type.String(), request_key: Type.String(), case_id: Type.String(), case_status: Type.String() })) }),
         403: Type.Object({ fout: Type.String() }), 429: Type.Object({ fout: Type.String() }) } },
   }, async (req, reply) => {
     // D166: inhoud met een wachtwoord of token wordt nooit als zaak bewaard.

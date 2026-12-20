@@ -196,6 +196,7 @@ Schema 0226 vergelijkt de bevroren Control Recipes voor een expliciete D141-kand
 - #173 **Een geslaagd antwoord dat niet te lezen is, telt als weigering (B02 uit G-171-B1, besloten in D169: vóór de pilot, met #170, #174 en #176)** — Bestaand gedrag (`invoer/src/api.ts`): geeft de server een geslaagd antwoord met onleesbare inhoud, dan ziet de pc dat als fout en toont de regel als geweigerd, terwijl de server hem misschien heeft aangenomen. Voorstel: zo'n antwoord als onzekere uitkomst behandelen, zonder blinde herhaling.
 - #174 **Een tabblad met de oude code kent de markering van #171 niet (B01 uit G-171-B2, besloten in D169: vóór de pilot, met #170, #173 en #176)** — Na een update (de markering bestaat sinds #171): staat er nog een tabblad open met de vorige versie van het invoerscherm, dan kent dat tabblad de markering "door de server aangenomen" niet en kan het zo'n regel nog versturen. Voorstel: na een update oude tabbladen laten herladen voordat zij de wachtrij verwerken, of het slot per versie scheiden.
 - #176 **Half werkende opslag houdt alle verzending van die pc tegen (N01 uit G-172-B2, besloten in D169: vóór de pilot, met #170, #173 en #174)** — Werkt de opslag op de pc maar half (weghalen lukt, bijwerken niet, bijvoorbeeld bij een volle schijf), dan stopt elke ronde en gaat ook nieuwe invoer voor andere registraties niet naar de server. Er gaat niets verloren of dubbel. Voorstel: in de bundel ontwerpen hoe de pc omgaat met een volle of kapotte opslag, met een duidelijke melding en een uitweg voor de ploegleider.
+- #177 **Doorgestuurde invoer houdt het keuringsbesluit en verversen tegen tot de collega weer inlogt (B01 uit G-169-B1, te beoordelen)** — Bestaand gedrag (al vóór #169): een regel met een open of afgesloten zaak van een collega blijft op de pc niet-gearchiveerd tot die collega weer op deze pc inlogt en de afstemming loopt. Tot dan telt hij in `heeftWachtende` mee, wat onder meer het keuringsbesluit en het vanzelf verversen van een registratie tegenhoudt. Voorstel: een regel met een open centrale zaak niet als lopende wijziging tellen, of de afstemming ook voor regels van een ander laten lopen zonder inhoud te tonen. Niet bouwen zonder besluit van Geert.
 
 ### Aanvullend herstelprogramma H1–H6 onder #160 (11 december 2026)
 
@@ -317,7 +318,7 @@ Schema 0207 bevat de intern gevalideerde voltooiings- en herwerkcorrectie van [i
 
 ## Werkafspraken
 
-- Nieuwe taken met het volgende vrije nummer (nu #177); gebouwde nummers in CHANGELOG onder Unreleased, geen nieuwe versie zonder releaseverzoek.
+- Nieuwe taken met het volgende vrije nummer (nu #178); gebouwde nummers in CHANGELOG onder Unreleased, geen nieuwe versie zonder releaseverzoek.
 - Faseacceptatie volgens docs/mes/ACCEPTANCE-CRITERIA.md en D88; eigenaar merget. Geen automatische release.
 
 Fase 1 (0058): personeelsrechten en koppeling afgeschermd; gecontroleerde identiteitsoverdracht, kwalificaties, UI en testbewijs nog open.
