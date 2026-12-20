@@ -5186,6 +5186,10 @@ def main(group="full"):
     report_fns=("lot_contract_equipment_report_record(uuid,uuid,text,text,timestamptz,uuid,uuid)","lot_contract_equipment_reports(uuid)")
     check("D172 gebruikt middel melden en lezen via de smalle app-interface",all(val("SELECT has_function_privilege('mes_app',%s,'EXECUTE') AND NOT EXISTS (SELECT 1 FROM aclexplode((SELECT proacl FROM pg_proc WHERE oid=%s::regprocedure)) a WHERE a.grantee=0)",("fabriek."+f,"fabriek."+f)) for f in report_fns))
     check("D172 akkoord alleen via de afsluitfunctie (vier ogen, wachtwoord)",not val("SELECT has_function_privilege('mes_app','fabriek.lot_contract_equipment_report_accept(uuid,uuid)','EXECUTE')"))
+    check("D173 blokkadetoets met ontvangstmoment niet voor de app of iedereen",not val("SELECT has_function_privilege('mes_app','fabriek.lot_contract_equipment_blocked_at(uuid,uuid,timestamptz,timestamptz)','EXECUTE')")
+          and not val("SELECT EXISTS (SELECT 1 FROM aclexplode((SELECT proacl FROM pg_proc WHERE oid='fabriek.lot_contract_equipment_blocked_at(uuid,uuid,timestamptz,timestamptz)'::regprocedure)) a WHERE a.grantee=0)"))
+    check("D173 Akkoord geeft het ontvangstmoment mee aan de blokkadetoets",
+          "blocked_at(x.registration_id,x.equipment_id,x.device_at,x.recorded_at)" in val("SELECT prosrc FROM pg_proc WHERE oid='fabriek.lot_contract_equipment_report_accept(uuid,uuid)'::regprocedure"))
     check("D172 geen directe toegang tot middelmeldingen",not any(val("SELECT has_table_privilege('mes_app','fabriek.lot_contract_equipment_report',%s)",(pr,)) for pr in ("SELECT","INSERT","UPDATE","DELETE")))
     check("D165 geen directe toegang tot vastgelegde weigeringen",not any(val("SELECT has_table_privilege('mes_app','fabriek.lot_contract_equipment_refusal',%s)",(pr,)) for pr in ("SELECT","INSERT","UPDATE","DELETE")))
     check("F6-120-E00 geen directe tabeltoegang offline invoerzaken",not any(val("SELECT has_table_privilege('mes_app','fabriek.execution_input_case',%s)",(pr,)) for pr in ("SELECT","INSERT","UPDATE","DELETE")))

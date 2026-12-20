@@ -655,6 +655,33 @@ try {
   check("Niet akkoord op het toekomstige moment", (await decide(timeCase.case_id, "rejected")) === 200);
   await block(lineB, "available");
 
+  // #178 / D173 (S05 uit G-169-B7): een melding die bij ontvangst net te ver vooruit lag, blijft ook later "zonder bruikbaar
+  // moment". Een korte blokkade tijdens de stap (daarna weer vrij) telt dan bij Akkoord, ook als de klok het gemelde moment
+  // inmiddels heeft ingehaald. Een lijn zonder recente blokkade, zodat de melding om de tijd (niet de blokkade) naar de
+  // ploegleider gaat.
+  const [calmLine] = await q(`SELECT e.code FROM fabriek.equipment e WHERE e.code IN ('V-01','V-02','V-03')
+      AND NOT EXISTS (SELECT 1 FROM fabriek.equipment_status_history h WHERE h.equipment_id = e.id AND h.status = 'blocked' AND h.created_at > now() - interval '2 hours')
+      ORDER BY e.code LIMIT 1`);
+  check("S05 voorbereiding: een lijn zonder recente blokkade", !!calmLine, "geen vrije lijn");
+  if (calmLine) {
+    const p8 = await newPacking();
+    const aheadMs = 15 * 60_000 + 4_000;
+    const reportedAhead = new Date(Date.now() + aheadMs);
+    check("S05 net te ver vooruit gemeld: naar de ploegleider om de tijd", (await reportAt(p8, calmLine.code, reportedAhead)) === 200 &&
+      (await reportsOf(p8))[0]?.problem === "time" && (await usesOf(p8)).length === 0, JSON.stringify(await reportsOf(p8)));
+    const [aheadCase] = await reportsOf(p8);
+    await block(calmLine.code, "blocked");
+    await block(calmLine.code, "available");
+    // Wachten tot de klok van de server het gemelde moment heeft ingehaald (binnen de speling van 15 minuten).
+    const [{ wait }] = await q("SELECT greatest(0, extract(epoch FROM ($1::timestamptz - interval '15 minutes' - clock_timestamp())) * 1000 + 1500)::int AS wait", [aheadCase.device_at]);
+    await page.waitForTimeout(wait);
+    const [{ caught }] = await q("SELECT $1::timestamptz <= clock_timestamp() + interval '15 minutes' AS caught", [aheadCase.device_at]);
+    check("S05 de klok heeft het gemelde moment ingehaald", caught === true);
+    check("S05 Akkoord geweigerd: korte blokkade tijdens de stap telt, niets vastgelegd", (await decide(aheadCase.case_id, "handled")) >= 400 &&
+      (await usesOf(p8)).length === 0 && (await reportsOf(p8))[0].case_status === "open" && !(await reportsOf(p8))[0].decision);
+    check("S05 Niet akkoord blijft mogelijk", (await decide(aheadCase.case_id, "rejected")) === 200 && (await reportsOf(p8))[0].decision === "rejected");
+  }
+
   // G-169-B6 S01: geblokkeerd én een andere reden (een menger is geen verpakkingslijn): de zaak noemt de blokkade en Akkoord
   // kan niet. G-169-B6 S02: een ploegleider zonder bevoegdheid voor dit product kan ook Niet akkoord niet geven.
   const p7 = await newPacking();
