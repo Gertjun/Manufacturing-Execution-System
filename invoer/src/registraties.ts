@@ -169,11 +169,20 @@ export async function restartStep(start: Actie, application: { selection: Applic
     // dat de server de start (of een eerdere poging met dit ID) toch heeft aangenomen.
     // G-169-B5 Q01: een 4xx is alleen zeker als dit ID precies één keer is verstuurd. Na een onzekere eerdere poging
     // kan de server de start al hebben aangenomen en de nieuwe poging om een andere reden weigeren (zoals D165).
-    const certain = attempts === 1 && e instanceof ApiFout && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429;
-    if (certain) await finishRestart(reserved, id, "refused");
-    if (!certain) throw new Error("Niet zeker of de nieuwe start is aangekomen. Probeer opnieuw; dat geldt dan als dezelfde start." +
+    const refusal = e instanceof ApiFout && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429;
+    if (refusal && attempts === 1) { await finishRestart(reserved, id, "refused", attempts); throw e; }
+    // G-169-B6 S03: een weigering na een onzekere poging. Vraag de server of de registratie met dit ID bestaat. Bestaat zij,
+    // dan is de start aangenomen; bestaat zij niet (404), dan is ze zeker niet aangenomen en komt het ID vrij.
+    if (refusal) {
+      let existing: Registratie | undefined;
+      try { existing = await stuur<Registratie>("GET", `/registraties/${id}`, undefined, undefined, AbortSignal.timeout(RESTART_TIMEOUT_MS)); }
+      catch (lookup) {
+        if (lookup instanceof ApiFout && lookup.status === 404) { await finishRestart(reserved, id, "refused", attempts); throw e; }
+      }
+      if (existing?.id?.toLowerCase() === id.toLowerCase()) detail = existing;
+      else throw new Error(`Niet zeker of de nieuwe start is aangekomen, en de server weigert nu (${e.message}). Laat de ploegleider kijken.`);
+    } else throw new Error("Niet zeker of de nieuwe start is aangekomen. Probeer opnieuw; dat geldt dan als dezelfde start." +
       (e instanceof ApiFout ? ` (${e.message})` : ""));
-    throw e;
   } finally { clearTimeout(timer); }
   // G-169-B4 P02: wat de server deed, staat vast; dat leggen we altijd vast, ook als de sessie intussen wisselde.
   await finishRestart(reserved, id, "started");

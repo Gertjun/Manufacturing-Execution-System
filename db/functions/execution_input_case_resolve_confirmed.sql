@@ -33,6 +33,7 @@ BEGIN
     IF auth<>'ok' THEN RETURN jsonb_build_object('status',auth); END IF;
     -- D172: gemeld middel. Akkoord legt het vast; Niet akkoord legt het besluit vast zonder middel.
     IF c.reason_code='equipment_reported' THEN
+        PERFORM lot_contract_equipment_report_permission(p_case,actor);
         IF p_decision='handled' THEN
             PERFORM lot_contract_equipment_report_accept(p_case,actor);
         ELSE

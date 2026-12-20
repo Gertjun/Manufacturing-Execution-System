@@ -344,7 +344,7 @@ try {
           !wq2.isRestartableStart({ ...refusedRow, userId: "b", operatorId: "persoon-b" }) &&
           !wq2.isRestartableStart({ ...refusedRow, status: "beoordeling", serverRejected: undefined, fout: "Persoonlijke herkomst niet bevestigd" }) &&
           !wq2.isRestartableStart({ ...refusedRow, caseId: "eeeeeeee-1690-4169-8169-000000000001", caseStatus: "handled" }));
-        let posted = [], answer = "offline", release = null;
+        let posted = [], answer = "offline", release = null, lookup = "exists";
         const detail = id => ({ id, product: "P1", stapcode: "PS1", stapnaam: "PS1 Fictief", niveau: "batch", batchnummer: "FICT", lotnummer: null, status: "open",
           velden: [{ code: "P", naam: "Fictieve parameter", soort: "meting", eenheid: null, verplicht: true, gemeten_door: "productie", decimalen: 1,
             grens_min: null, grens_max: null, tolerantie: null, tolerantie_soort: null, waarde: null }] });
@@ -359,7 +359,12 @@ try {
             if (answer === "switch") sessie.token = token("b");
             return new Response(JSON.stringify(detail(posted.at(-1).id)), { status: 201 });
           }
-          if (options?.method !== "POST" && typeof url === "string" && /^\/registraties\/[0-9a-f-]{36}$/.test(url) && posted.length) return Response.json(detail(url.split("/")[2]));
+          if (options?.method !== "POST" && typeof url === "string" && /^\/registraties\/[0-9a-f-]{36}$/.test(url) && posted.length) {
+            // G-169-B6 S03: opvraag van het nieuwe ID na een weigering bij een volgende poging.
+            if (lookup === "offline") throw new TypeError("Fictief: verbinding weg");
+            if (lookup === "missing") return new Response(JSON.stringify({ fout: "Registratie niet gevonden" }), { status: 404 });
+            return Response.json(detail(url.split("/")[2]));
+          }
           return restartFetch(url, options);
         };
         const onlineDescriptor2 = Object.getOwnPropertyDescriptor(navigator, "onLine");
@@ -447,8 +452,9 @@ try {
           await weigert("#169-2 serverfout: onzekere uitkomst", async () => restartStep(await oldStart(), displayed, "P1"), /niet zeker/i);
           check("#169-2 na een serverfout blijft hetzelfde ID staan", (await oldStart()).restartId === posted[1].id && posted[2].id === posted[1].id);
           // G-169-B5 Q01: een 4xx na een onzekere poging is geen zekere weigering (de eerste poging kan zijn aangenomen).
-          answer = "refuse";
-          await weigert("#169-2 Q01 weigering bij een volgende poging: onzekere uitkomst", async () => restartStep(await oldStart(), displayed, "P1"), /niet zeker/i);
+          answer = "refuse"; lookup = "offline";
+          await weigert("#169-2 Q01 weigering bij een volgende poging: onzekere uitkomst", async () => restartStep(await oldStart(), displayed, "P1"), /niet zeker.*ploegleider/i);
+          lookup = "exists";
           check("#169-2 Q01 na een weigering bij een volgende poging blijft hetzelfde ID staan",
             (await oldStart()).restartId === posted[1].id && posted[3].id === posted[1].id && (await oldStart()).restartAttempts === 3);
           // G-169-B4 P02: wisselt de sessie terwijl het antwoord binnenkomt, dan staat de nieuwe start toch vast.
@@ -481,6 +487,29 @@ try {
           check("#169-2 een andere operator kan de geweigerde start niet opnieuw starten", !wq2.isRestartableStart({ ...after, restartedAs: undefined }) &&
             (await wq2.earlierValues(started.id)).size === 0);
           sessie.token = aToken;
+          // G-169-B6 S03: na een onzekere poging (teller 1, ID gereserveerd) weigert de server. Bestaat de registratie met dat ID
+          // niet (404), dan is het zeker niet aangenomen: ID vrij. Bestaat zij wel, dan is de start aangenomen.
+          const s03Id = "cccccccc-1690-4169-8169-000000000003";
+          await opslag.zet("wachtrij", { ...refusedRow, aangemaakt: "2026-12-01T07:00:00.000Z", body: { ...refusedRow.body, id: s03Id }, registratieId: s03Id,
+            restartId: "cccccccc-1690-4169-8169-0000000000a1", restartAttempts: 1 });
+          const s03 = async () => (await rows()).find(r => r.registratieId === s03Id);
+          answer = "refuse"; lookup = "missing";
+          await weigert("#169-2 S03 weigering en registratie bestaat niet: zekere weigering", async () => restartStep(await s03(), displayed, "P1"), /batch staat niet klaar/);
+          check("#169-2 S03 het ID komt dan vrij", !(await s03()).restartId && !(await s03()).restartAttempts && wq2.isRestartableStart(await s03()));
+          await opslag.zet("wachtrij", { ...(await s03()), restartId: "cccccccc-1690-4169-8169-0000000000a2", restartAttempts: 1 });
+          lookup = "exists";
+          const found = await restartStep(await s03(), displayed, "P1");
+          check("#169-2 S03 weigering maar registratie bestaat: de start is aangenomen", found.id === "cccccccc-1690-4169-8169-0000000000a2" &&
+            (await s03()).restartedAs === found.id && !(await s03()).restartId);
+          // G-169-B6 S04: een ander tabblad reserveerde intussen nog een poging; een weigering van de eerste geeft het ID niet vrij.
+          const s04Id = "cccccccc-1690-4169-8169-000000000004";
+          await opslag.zet("wachtrij", { ...refusedRow, aangemaakt: "2026-12-01T08:00:00.000Z", body: { ...refusedRow.body, id: s04Id }, registratieId: s04Id });
+          const s04 = async () => (await rows()).find(r => r.registratieId === s04Id);
+          const first = await wq2.claimRestart(await s04());
+          const second = await wq2.claimRestart(await s04());
+          await wq2.finishRestart(await s04(), first.id, "refused", first.attempts);
+          check("#169-2 S04 twee pogingen tegelijk: een weigering van de eerste laat het ID staan",
+            first.id === second.id && second.attempts === 2 && (await s04()).restartId === first.id && (await s04()).restartAttempts === 2);
         } finally {
           window.fetch = restartFetch;
           if (onlineDescriptor2) Object.defineProperty(navigator, "onLine", onlineDescriptor2); else delete navigator.onLine;
@@ -2239,7 +2268,7 @@ try {
   }
   for (const naam of results) console.log("OK " + naam);
   // Exacte telling: een stil overgeslagen controle valt zo op (G-161-B4).
-  assert.equal(results.length, 368, `aantal controles ${results.length}`);
+  assert.equal(results.length, 372, `aantal controles ${results.length}`);
   console.log(results.length + " D101-controles geslaagd");
 } finally {
   await browser?.close();

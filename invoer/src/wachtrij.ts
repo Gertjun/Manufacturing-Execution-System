@@ -159,11 +159,16 @@ export async function claimRestart(start: Actie): Promise<{ id: string; attempts
   if (!claim) throw new Error("Deze start is intussen gewijzigd. Open de stap opnieuw.");
   return claim;
 }
-/** Legt de uitkomst van de nieuwe start vast op de geweigerde start: gestart (blijft geblokkeerd) of geweigerd (ID vrij). */
-export async function finishRestart(start: Actie, id: string, outcome: "started" | "refused") {
+/**
+ * Legt de uitkomst van de nieuwe start vast op de geweigerde start: gestart (blijft geblokkeerd) of geweigerd (ID vrij).
+ * G-169-B6 S04: een weigering geeft het ID alleen vrij als er intussen geen andere poging is gereserveerd (zelfde teller,
+ * getoetst in dezelfde opslagtransactie); anders blijft het ID staan.
+ */
+export async function finishRestart(start: Actie, id: string, outcome: "started" | "refused", attempts?: number) {
   await opslag.updateQueueEntry<Actie>(start.volgnr!, (current) => {
     if (!current || current.volgnr !== start.volgnr || current.pad !== "/registraties" || current.aangemaakt !== start.aangemaakt ||
         current.userId !== start.userId || current.restartId !== id) return null;
+    if (outcome === "refused" && (current.restartAttempts ?? 1) !== attempts) return null;
     const { restartId: _id, restartAttempts: _attempts, ...rest } = current;
     return outcome === "started" ? { ...rest, restartedAs: id } : rest;
   });

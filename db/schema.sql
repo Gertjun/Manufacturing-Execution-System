@@ -38972,13 +38972,35 @@ END $$;
 CREATE TRIGGER lot_contract_equipment_report_immutable BEFORE UPDATE OR DELETE ON lot_contract_equipment_report
     FOR EACH ROW EXECUTE FUNCTION lot_contract_equipment_report_guard();
 
+-- Was dit middel op het gemelde moment geblokkeerd? Is dat moment niet te gebruiken, dan weet de server niet wanneer:
+-- dan telt elke blokkade tussen de start van de stap (met 15 minuten speling) en nu (G-169-B6 S01).
+CREATE FUNCTION lot_contract_equipment_blocked_at(p_reg uuid,p_equipment uuid,p_at timestamptz)
+RETURNS boolean LANGUAGE plpgsql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE started timestamptz;
+BEGIN
+    SELECT gestart_op INTO started FROM stapregistratie WHERE id=p_reg;
+    IF p_at IS NOT NULL AND isfinite(p_at) AND started IS NOT NULL
+       AND p_at BETWEEN started-interval '15 minutes' AND clock_timestamp()+interval '15 minutes' THEN
+        RETURN coalesce((SELECT h.status='blocked' FROM equipment_status_history h
+            WHERE h.equipment_id=p_equipment AND h.created_at<=p_at ORDER BY h.revision DESC LIMIT 1),false);
+    END IF;
+    RETURN coalesce((SELECT h.status='blocked' FROM equipment_status_history h WHERE h.equipment_id=p_equipment
+            AND h.created_at<=coalesce(started,'-infinity')-interval '15 minutes' ORDER BY h.revision DESC LIMIT 1),false)
+        OR EXISTS (SELECT 1 FROM equipment_status_history h WHERE h.equipment_id=p_equipment AND h.status='blocked'
+            AND h.created_at>coalesce(started,'-infinity')-interval '15 minutes');
+END $$;
+COMMENT ON FUNCTION lot_contract_equipment_blocked_at(uuid,uuid,timestamptz) IS
+'D172: whether an equipment was blocked at the reported moment; without a usable moment, whether it was blocked at any time since the step started.';
+
 -- Kon dit middel op het gemelde moment voor deze vereiste worden gebruikt? NULL = ja, anders de reden.
--- Soort, gebied en capaciteit zoals nu vastgelegd (die veranderen niet met de tijd van het werk); geblokkeerd en
--- gekozen in een andere open lotstap op het gemelde moment. Een lopende job order met dit middel nu: niet zeker.
+-- Geblokkeerd gaat vóór elke andere reden (D167, G-169-B6 S01). Soort, gebied en capaciteit zoals nu vastgelegd (die
+-- veranderen niet met de tijd van het werk); gekozen in een andere open lotstap op het gemelde moment. Een lopende job
+-- order met dit middel nu: niet zeker.
 CREATE FUNCTION lot_contract_equipment_problem_at(p_reg uuid,p_requirement text,p_equipment uuid,p_at timestamptz)
 RETURNS text LANGUAGE plpgsql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
-DECLARE now_ text; state text; started timestamptz;
+DECLARE now_ text; started timestamptz;
 BEGIN
+    IF lot_contract_equipment_blocked_at(p_reg,p_equipment,p_at) THEN RETURN 'blocked'; END IF;
     IF p_at IS NULL OR NOT isfinite(p_at) OR p_at>clock_timestamp()+interval '15 minutes' THEN RETURN 'time'; END IF;
     SELECT gestart_op INTO started FROM stapregistratie WHERE id=p_reg;
     IF started IS NULL OR p_at<started-interval '15 minutes' THEN RETURN 'time'; END IF;
@@ -38986,9 +39008,6 @@ BEGIN
     IF now_ IN ('requirement_unknown','class','area','capacity','capacity_unknown') THEN
         RETURN CASE WHEN now_='requirement_unknown' THEN 'other_requirement' ELSE now_ END;
     END IF;
-    SELECT h.status INTO state FROM equipment_status_history h
-     WHERE h.equipment_id=p_equipment AND h.created_at<=p_at ORDER BY h.revision DESC LIMIT 1;
-    IF state='blocked' THEN RETURN 'blocked'; END IF;
     IF EXISTS (SELECT 1 FROM lot_contract_equipment_use u JOIN stapregistratie r ON r.id=u.registration_id
                WHERE u.equipment_id=p_equipment AND u.registration_id<>p_reg
                  AND coalesce(u.device_at,u.recorded_at)<=p_at
@@ -39013,7 +39032,7 @@ LANGUAGE sql IMMUTABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
         WHEN 'area' THEN 'Middel '||p_equipment_code||' staat niet in het gebied van dit lot'
         WHEN 'capacity' THEN 'Middel '||p_equipment_code||' heeft te weinig capaciteit'
         WHEN 'capacity_unknown' THEN 'De capaciteit van middel '||p_equipment_code||' is niet vastgelegd'
-        WHEN 'blocked' THEN 'Middel '||p_equipment_code||' was op dat moment geblokkeerd'
+        WHEN 'blocked' THEN 'Middel '||p_equipment_code||' was geblokkeerd tijdens deze stap'
         WHEN 'in_use' THEN 'Middel '||p_equipment_code||' was op dat moment (mogelijk) elders in gebruik'
         ELSE 'Middel '||p_equipment_code||' kon niet worden bevestigd' END
 $$;
@@ -39110,6 +39129,20 @@ COMMENT ON FUNCTION lot_contract_equipment_reports(uuid) IS
 
 -- Akkoord van een ploegleider: het gemelde middel staat vast als gebruikt, op naam van de melder, met de tijd van de
 -- melding. Wat de server zelf zou weigeren te bewaren (geblokkeerd, onbekend, al genoeg of al elders gekozen) blijft dicht.
+-- Bevoegdheid voor een besluit over een gemeld middel, Akkoord én Niet akkoord: execution.correct voor alle producten
+-- van het lot (G-169-B6 S02).
+CREATE FUNCTION lot_contract_equipment_report_permission(p_case uuid,p_actor uuid) RETURNS void
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE lot_ uuid;
+BEGIN
+    SELECT r.lot_id INTO lot_ FROM lot_contract_equipment_report x JOIN stapregistratie r ON r.id=x.registration_id WHERE x.case_id=p_case;
+    IF lot_ IS NULL OR NOT EXISTS (SELECT 1 FROM batch b WHERE b.lot_id=lot_) OR EXISTS (SELECT 1 FROM batch b WHERE b.lot_id=lot_
+               AND authorization_permits(p_actor,'execution.correct',NULL,b.product_id,NULL) IS NOT TRUE) THEN
+        RAISE EXCEPTION 'Geen actuele bevoegdheid om over dit gemelde middel te beslissen' USING ERRCODE='42501';
+    END IF;
+END $$;
+REVOKE ALL ON FUNCTION lot_contract_equipment_report_permission(uuid,uuid) FROM PUBLIC;
+
 CREATE FUNCTION lot_contract_equipment_report_accept(p_case uuid,p_actor uuid) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
 DECLARE x lot_contract_equipment_report%ROWTYPE; r stapregistratie%ROWTYPE; q record;
@@ -39117,10 +39150,7 @@ BEGIN
     SELECT * INTO x FROM lot_contract_equipment_report WHERE case_id=p_case FOR UPDATE;
     IF NOT FOUND THEN RAISE EXCEPTION 'Bij deze zaak hoort geen middelmelding' USING ERRCODE='23503'; END IF;
     SELECT * INTO r FROM stapregistratie WHERE id=x.registration_id FOR UPDATE;
-    IF NOT EXISTS (SELECT 1 FROM batch b WHERE b.lot_id=r.lot_id) OR EXISTS (SELECT 1 FROM batch b WHERE b.lot_id=r.lot_id
-               AND authorization_permits(p_actor,'execution.correct',NULL,b.product_id,NULL) IS NOT TRUE) THEN
-        RAISE EXCEPTION 'Geen actuele bevoegdheid om dit gemelde middel goed te keuren' USING ERRCODE='42501';
-    END IF;
+    PERFORM lot_contract_equipment_report_permission(p_case,p_actor);
     IF x.problem IN ('blocked','unknown_equipment','other_requirement','enough') THEN
         RAISE EXCEPTION '%', lot_contract_equipment_problem_text(x.problem,x.equipment_code)||'; dit kan niet worden goedgekeurd' USING ERRCODE='55000';
     END IF;
@@ -39133,9 +39163,10 @@ BEGIN
     IF (SELECT count(*) FROM lot_contract_equipment_use WHERE registration_id=x.registration_id AND requirement_code=x.requirement_code)>=q.required_count THEN
         RAISE EXCEPTION 'Voor % zijn al genoeg middelen vastgelegd', x.requirement_code USING ERRCODE='55000';
     END IF;
-    -- Ook bij Akkoord: een middel dat op het gemelde moment geblokkeerd was, blijft blokkeren (D167).
-    IF lot_contract_equipment_problem_at(x.registration_id,x.requirement_code,x.equipment_id,x.device_at)='blocked' THEN
-        RAISE EXCEPTION 'Middel % was op dat moment geblokkeerd; dit kan niet worden goedgekeurd', x.equipment_code USING ERRCODE='55000';
+    -- Ook bij Akkoord: een middel dat op het gemelde moment geblokkeerd was, blijft blokkeren (D167), los van de reden
+    -- die bij de zaak staat; zonder bruikbaar moment elke blokkade sinds de start van de stap (G-169-B6 S01).
+    IF lot_contract_equipment_blocked_at(x.registration_id,x.equipment_id,x.device_at) THEN
+        RAISE EXCEPTION 'Middel % was geblokkeerd tijdens deze stap; dit kan niet worden goedgekeurd', x.equipment_code USING ERRCODE='55000';
     END IF;
     INSERT INTO lot_contract_equipment_use(id,registration_id,requirement_code,equipment_id,selected_by,operator_id,pc_id,device_at)
     VALUES (x.id,x.registration_id,x.requirement_code,x.equipment_id,x.reported_by,x.operator_id,x.pc_id,x.device_at);
@@ -39177,6 +39208,7 @@ BEGIN
     IF auth<>'ok' THEN RETURN jsonb_build_object('status',auth); END IF;
     -- D172: gemeld middel. Akkoord legt het vast; Niet akkoord legt het besluit vast zonder middel.
     IF c.reason_code='equipment_reported' THEN
+        PERFORM lot_contract_equipment_report_permission(p_case,actor);
         IF p_decision='handled' THEN
             PERFORM lot_contract_equipment_report_accept(p_case,actor);
         ELSE

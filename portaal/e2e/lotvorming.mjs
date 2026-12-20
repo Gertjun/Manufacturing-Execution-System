@@ -639,7 +639,7 @@ try {
     (await reportsOf(p6))[1]?.problem === "blocked" && (await usesOf(p6)).length === 0, JSON.stringify(await reportsOf(p6)));
   const [timeCase, blockedCase] = await reportsOf(p6);
   await page.goto(`${BASIS}/portaal/#/productie/offline-invoer`);
-  const blockedCard = page.locator(".offline-zaak").filter({ hasText: "op dat moment geblokkeerd" });
+  const blockedCard = page.locator(".offline-zaak").filter({ hasText: "geblokkeerd tijdens deze stap" });
   await blockedCard.waitFor();
   check("Portaal: bij een geblokkeerd middel alleen Niet akkoord", await blockedCard.getByRole("button", { name: "Akkoord", exact: true }).count() === 0 &&
     await blockedCard.getByRole("button", { name: "Niet akkoord", exact: true }).count() === 1 && (await blockedCard.innerText()).includes("ook niet met akkoord"));
@@ -648,8 +648,34 @@ try {
     (await usesOf(p6)).length === 0 && (await reportsOf(p6))[1].case_status === "open");
   check("Niet akkoord: besluit vastgelegd, niets gekozen", (await decide(blockedCase.case_id, "rejected")) === 200 &&
     (await reportsOf(p6))[1].decision === "rejected" && (await reportsOf(p6))[1].case_status === "rejected" && (await usesOf(p6)).length === 0);
+  // G-169-B6 S01: de melding met een onbruikbaar moment ging naar de ploegleider vóór de blokkade; nu is de lijn tijdens de
+  // stap geblokkeerd geweest. Dan geen Akkoord, ook al staat er een andere reden bij de zaak.
+  check("S01 onbruikbaar moment en tijdens de stap geblokkeerd: Akkoord geweigerd", (await decide(timeCase.case_id, "handled")) >= 400 &&
+    (await usesOf(p6)).length === 0 && (await reportsOf(p6))[0].case_status === "open");
   check("Niet akkoord op het toekomstige moment", (await decide(timeCase.case_id, "rejected")) === 200);
   await block(lineB, "available");
+
+  // G-169-B6 S01: geblokkeerd én een andere reden (een menger is geen verpakkingslijn): de zaak noemt de blokkade en Akkoord
+  // kan niet. G-169-B6 S02: een ploegleider zonder bevoegdheid voor dit product kan ook Niet akkoord niet geven.
+  const p7 = await newPacking();
+  const [mixer] = await q("SELECT code FROM fabriek.equipment WHERE code LIKE 'M-%' ORDER BY code DESC LIMIT 1");
+  await block(mixer.code, "blocked");
+  check("S01 geblokkeerd en van een andere soort: de zaak noemt de blokkade", (await reportAt(p7, mixer.code, new Date())) === 200 &&
+    (await reportsOf(p7))[0]?.problem === "blocked", JSON.stringify(await reportsOf(p7)));
+  const [mixerCase] = await reportsOf(p7);
+  check("S01 Akkoord daarop geweigerd, niets vastgelegd", (await decide(mixerCase.case_id, "handled")) >= 400 && (await usesOf(p7)).length === 0);
+  const [otherProduct] = await q(`SELECT p.id FROM fabriek.product p WHERE p.code LIKE 'PRD-%' AND p.id NOT IN
+      (SELECT b.product_id FROM fabriek.batch b JOIN fabriek.stapregistratie r ON r.lot_id = b.lot_id WHERE r.id = $1) ORDER BY p.code LIMIT 1`, [p7]);
+  await q("INSERT INTO fabriek.gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES ('f172.other','pending',fabriek.wachtwoord_hash('demo'))");
+  await q("INSERT INTO fabriek.authorization_grant(user_id,role_code,product_id) SELECT id,'shift_supervisor',$1 FROM fabriek.gebruiker WHERE gebruikersnaam = 'f172.other'", [otherProduct.id]);
+  const otherSupervisor = (await (await fetch(`${BASIS}/auth/login`, { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ gebruikersnaam: "f172.other", wachtwoord: "demo" }) })).json()).token;
+  const rejectAs = async (token) => (await fetch(`${BASIS}/conflicten/offline-invoer/${mixerCase.case_id}/afhandelen`, { method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify({ besluit: "rejected", reden: "Fictief beoordeeld", wachtwoord: "demo" }) })).status;
+  check("S02 ploegleider voor een ander product: Niet akkoord geweigerd, zaak blijft open", !!otherSupervisor && (await rejectAs(otherSupervisor)) >= 400 &&
+    (await reportsOf(p7))[0].case_status === "open" && !(await reportsOf(p7))[0].decision);
+  check("S02 ploegleider voor dit lot: Niet akkoord", (await decide(mixerCase.case_id, "rejected")) === 200 && (await reportsOf(p7))[0].decision === "rejected");
+  await block(mixer.code, "available");
   await page.goto(`${BASIS}/invoer/#/reg/${p6}`);
   await row.getByText(/geen akkoord van de ploegleider/).first().waitFor({ timeout: 20000 });
   check("Invoerscherm na Niet akkoord: melding zichtbaar en Kiezen weer mogelijk", await chooseButton.count() === 1 && await finish.isDisabled());

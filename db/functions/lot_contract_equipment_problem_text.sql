@@ -12,7 +12,7 @@ LANGUAGE sql IMMUTABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
         WHEN 'area' THEN 'Middel '||p_equipment_code||' staat niet in het gebied van dit lot'
         WHEN 'capacity' THEN 'Middel '||p_equipment_code||' heeft te weinig capaciteit'
         WHEN 'capacity_unknown' THEN 'De capaciteit van middel '||p_equipment_code||' is niet vastgelegd'
-        WHEN 'blocked' THEN 'Middel '||p_equipment_code||' was op dat moment geblokkeerd'
+        WHEN 'blocked' THEN 'Middel '||p_equipment_code||' was geblokkeerd tijdens deze stap'
         WHEN 'in_use' THEN 'Middel '||p_equipment_code||' was op dat moment (mogelijk) elders in gebruik'
         ELSE 'Middel '||p_equipment_code||' kon niet worden bevestigd' END
 $$;
