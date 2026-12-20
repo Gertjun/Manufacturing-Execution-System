@@ -6,7 +6,7 @@ const enigRecht = (...codes: string[]) => heeftRecht(...codes) || !!rechten()?.p
 import { lokaleRegistraties, maakLot, restartStep, startStap, stappen } from "../registraties";
 import type { Overzicht, Registratie, Stap, Werkvoorraad } from "../types";
 import { bevestig, bezigBij, h, laden, melding, tijd, toon, vastHouden, vraag } from "../ui";
-import { acties, isArchived, isRestartableStart, registrationOf, startRefusalMessage, voegToe, type Actie } from "../wachtrij";
+import { acties, isArchived, isRestartableStart, registrationOf, voegToe, type Actie } from "../wachtrij";
 import { vorigeOverdrachtBlok } from "./overdracht";
 import { lotComposition } from "./lot-composition";
 import { zetScanActie } from "../scan";
@@ -491,6 +491,10 @@ export async function stapScherm(code: string) {
     }
   };
   // #169 pakket 2 (D171): eigen geweigerde start opnieuw starten, alleen met verbinding.
+  const refusedText = (start: Actie) => {
+    const reason = (start.fout ?? "").trim().replace(/[.\s]+$/, "");
+    return `De server weigerde je start${reason ? `: ${reason}` : ""}. Je kunt opnieuw starten: dat is een nieuwe start, die de server opnieuw toetst. Je eerdere meetwaarden staan dan klaar om te controleren.`;
+  };
   const refusedStartFor = (x: Werkvoorraad["wachtend"][number]) => s.is_lot_stap ? undefined : localState.refused.get(`${s.code}|${x.nummer}`);
   const restartWaiting = async (x: Werkvoorraad["wachtend"][number], start: Actie, context: ReturnType<typeof recepttoepassingContext>) => {
     try {
@@ -533,8 +537,7 @@ export async function stapScherm(code: string) {
                     ? [x.product, `Terug naar deze stap: ${x.herbewerking}`].filter(Boolean).join(" · ")
                     : [x.product, eerste ? "Nog niet gestart" : x.sinds ? `Klaar sinds ${tijd(x.sinds)}` : ""].filter(Boolean).join(" · ")), context.label ? h("div", { class: "rij-info recepttoepassing" }, context.label) : null,
                   held ? h("p", { class: "sub" }, "De ploegleider houdt deze batch vast. Starten kan pas na vrijgeven.") : null,
-                  refused ? h("p", { class: "sub" }, startRefusalMessage(refused).replace(" Laat de geweigerde start beoordelen via Verzenden.", ""),
-                    " Je kunt opnieuw starten: dat is een nieuwe start, die de server opnieuw toetst. Je eerdere invoer staat dan klaar om te controleren.") : null,
+                  refused ? h("p", { class: "sub" }, refusedText(refused)) : null,
                   x.soort === "lot" ? lotComposition(x.nummer) : null),
                 (() => {
                   const k = keuzes.find(b => b.batchnummer === x.nummer);

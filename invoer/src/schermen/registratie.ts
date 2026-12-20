@@ -88,8 +88,9 @@ async function prefillEarlierValues(id: string, actueel: () => boolean) {
     const setting = document.getElementById(`s-${code}`) as HTMLInputElement | null;
     if (setting && setting.value === "" && w.setting !== null) setting.value = asTyped(w.setting);
     gemeten.value = asTyped(w.gemeten);
-    gemeten.closest(".veld")?.classList.add("field-earlier");
-    gemeten.closest(".veld-invoer")?.append(h("span", { class: "label label-earlier" }, "Eerder ingevoerd"));
+    const row = gemeten.closest(".veld");
+    row?.classList.add("field-earlier");
+    row?.lastElementChild?.prepend(h("span", { class: "label label-earlier" }, "Eerder ingevoerd"));
     gemeten.dispatchEvent(new Event("input"));
     filled++;
   }
