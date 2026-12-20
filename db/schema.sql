@@ -6429,7 +6429,7 @@ END $$;
 
 REVOKE EXECUTE ON FUNCTION verwerk_batch_besluit(),beslis_keuring(uuid,text,text,uuid,text),maak_herbewerking(text,text,text,uuid,uuid),trek_herbewerking_in(uuid,text,uuid) FROM PUBLIC;
 
-INSERT INTO schema_versie (nummer, naam) VALUES (1, 'basis'), (2, 'onderhoud'), (3, 'planning'), (4, 'wandscherm'), (5, 'grondstoffen'), (6, 'ploegoverdracht'), (7, 'meldingen'), (8, 'stilstand'), (9, 'capaciteit'), (10, 'certificaat'), (11, 'apparaattijd'), (12, 'tijdzone'), (13, 'inloggen'), (14, 'opruimen'), (15, 'decimalen'), (16, 'planningvolgorde'), (17, 'eigen_inlog'), (18, 'route_per_product'), (19, 'grenzen_per_product'), (20, 'capaciteit_per_stap'), (21, 'herbewerking'), (22, 'keuring'), (23, 'afgerond_door'), (24, 'nalevering'), (25, 'tijdelijk_wachtwoord'), (26, 'iets_melden'), (27, 'stilstand_notitie'), (28, 'pilotoverzicht'), (29, 'capaciteit_afwijking'), (30, 'capaciteit_route'), (31, 'keuringsstap'), (32, 'invoerconflict'), (33, 'ploegrooster'), (34, 'medewerker_ploeg'), (35, 'capaciteit_kg'), (36, 'authorization'), (37, 'personal_execution'), (38, 'authorization_approval'), (39, 'authorization_identity'), (40, 'credential_visibility'), (41, 'authorization_revocation'), (42, 'operator_identity_projection'), (43, 'mes_role_catalog'), (44, 'management_permissions'), (45, 'execution_permissions'), (46, 'execution_read_permissions'), (47, 'planning_permissions'), (48, 'operations_permissions'), (49, 'batch_lot_permissions'), (50, 'authentication_hardening'), (51, 'administrative_separation'), (52, 'legacy_role_guard'), (53, 'identity_reset_guard'), (54, 'controlled_bootstrap'), (55, 'controlled_recovery'), (56, 'session_version'), (57, 'recovery_readiness'), (58, 'personnel_separation'), (59, 'security_channel'), (60, 'security_identity_binding'), (61, 'security_binding_lifecycle'), (62, 'quality_confirmation'), (63, 'rework_order_required'), (64, 'rework_order_authorization'), (65, 'rework_execution_permission'), (66, 'execution_session_proof'), (67, 'execution_session_api'), (68, 'execution_transaction_identity'), (69, 'execution_measurement_identity'), (70, 'execution_conflict_identity'), (71, 'execution_paper_entry'), (72, 'execution_object_status'), (73, 'execution_legacy_batch_creation'), (74, 'execution_step_lifecycle'), (75, 'function_search_path_hardening'), (76, 'function_execute_allowlist'), (77, 'table_write_allowlist'), (78, 'table_read_allowlist'), (79, 'config_audit_write_guard'), (80, 'config_audit_actor'), (81, 'config_audit_identity'), (82, 'notification_authorization'), (83, 'configuration_authorization'), (84, 'operations_authorization'), (85, 'personnel_link'), (86, 'qualification_lifecycle'), (87, 'legacy_admin_retirement'), (88, 'inspection_permission_guards'), (89, 'correction_permission_guards'), (90, 'paper_entry_permissions'), (91, 'quality_rework_permissions'), (92, 'rework_search_path'), (93, 'security_channel_privileges'), (94, 'existing_identity_bootstrap'), (95, 'mes_demo_accounts'), (96, 'material_master'), (97, 'material_management'), (98, 'master_recipe'), (99, 'recipe_draft_edit'), (100, 'recipe_procedure'), (101, 'recipe_procedure_manage'), (102, 'recipe_parameters'), (103, 'recipe_formula'), (104, 'unit_catalog'), (105, 'recipe_scaling_rules'), (106, 'recipe_requirements'), (107, 'recipe_lot_rules'), (108, 'recipe_content_manage'), (109, 'recipe_requirements_manage'), (110, 'unit_catalog_manage'), (111, 'recipe_scaling_manage'), (112, 'recipe_scaling_expression'), (113, 'recipe_scaling_physical_validation'), (114, 'material_unit_mapping'), (115, 'recipe_lifecycle'), (116, 'recipe_change_request'), (117, 'recipe_comparison'), (118, 'recipe_review_matrix'), (119, 'recipe_review_round'), (120, 'recipe_review_workflow'), (121, 'recipe_release_validation'), (122, 'recipe_release_evidence'), (123, 'recipe_release_workflow'), (124, 'recipe_review_read'), (125, 'recipe_release_read'), (126, 'recipe_products'), (127, 'recipe_reference_catalog'), (128, 'recipe_review_history'), (129, 'personal_transaction_lock'), (130, 'equipment_hierarchy'), (131, 'equipment_catalog'), (132, 'physical_assets'), (133, 'resource_catalog_authorization'), (134, 'resource_catalog_objects'), (135, 'resource_catalog_assignments'), (136, 'resource_catalog_scopes'), (137, 'resource_scope_management'), (138, 'resource_catalog_read'), (139, 'equipment_capability'), (140, 'equipment_capability_manage'), (141, 'equipment_capacity'), (142, 'equipment_capacity_manage'), (143, 'equipment_suitability'), (144, 'equipment_status_history'), (145, 'equipment_status_manage'), (146, 'equipment_workstation'), (147, 'equipment_workstation_manage'), (148, 'downtime_equipment_context'), (149, 'resource_downtime'), (150, 'execution_session_workstation'), (151, 'resource_read_projections'), (152, 'resource_workstation_downtime_projections'), (153, 'resource_property_references'), (154, 'resource_downtime_replay_guard'), (155, 'resource_status_read'), (156, 'recipe_equipment_class_reference'), (157, 'recipe_equipment_property_reference'), (158, 'recipe_equipment_release_validation'), (159, 'recipe_equipment_linked_mutations'), (160, 'recipe_equipment_reference_catalog'), (161, 'recipe_equipment_unit_guard'), (162, 'planning_orders_schedules'), (163, 'planning_order_schedule_manage'), (164, 'planning_work_requests_job_orders'), (165, 'work_release'), (166, 'job_order_resources'), (167, 'planning_read'), (168, 'planning_access'), (169, 'work_release_worklist'), (170, 'work_release_scope_audit'), (171, 'work_release_batchnumber_independent'), (172, 'recipe_execution_binding'), (173, 'recipe_execution_binding_route'), (174, 'recipe_execution_binding_release'), (175, 'control_recipe'), (176, 'control_recipe_start'), (177, 'execution_input_case'), (178, 'legacy_batch_route_closed'), (179, 'control_recipe_change'), (180, 'control_recipe_measurement'), (181, 'control_recipe_execution_options'), (182, 'control_recipe_calculation'), (183, 'control_recipe_procedure_execution'), (184, 'production_execution_offline'), (185, 'control_recipe_route_lot'), (186, 'legacy_planning_retired'), (187, 'recipe_duplication'), (188, 'recipe_occurrence_guard'), (189, 'execution_occurrence_identity'), (190, 'execution_step_snapshot'), (191, 'execution_occurrence_parameters'), (192, 'recipe_field_occurrence_binding'), (193, 'execution_occurrence_scope'), (194, 'execution_occurrence_route_attempts'), (195, 'execution_occurrence_level'), (196, 'execution_occurrence_start_selection'), (197, 'execution_occurrence_start'), (198, 'execution_occurrence_interface'), (199, 'execution_occurrence_request'), (200, 'offline_occurrence_package'), (201, 'offline_occurrence_labels'), (202, 'registration_occurrence_label'), (203, 'batch_occurrence_attempt_identity'), (204, 'batch_attempt_replay_locking'), (205, 'personal_account_fk_lock'), (206, 'occurrence_completion'), (207, 'occurrence_rework_progress'), (208, 'registration_occurrence_identity'), (209, 'paper_and_passport_identity'), (210, 'occurrence_rework_order_identity'), (211, 'historical_execution_phase_projection'), (212, 'frozen_lot_execution_route'), (213, 'lot_formation_evidence'), (214, 'lot_procedure_structure'), (215, 'lot_transition_evidence'), (216, 'lot_transition_candidate_status'), (217, 'lot_procedure_requirements'), (218, 'lot_procedure_parameters'), (219, 'lot_procedure_materials'), (220, 'lot_procedure_comparison'), (221, 'lot_participant_compatibility'), (222, 'recipe_lot_contract'), (223, 'lot_transition_batch_projection'), (224, 'lot_formation_scaling'), (225, 'lot_contract_locked_check'), (226, 'lot_transition_control_recipe_content'), (227, 'lot_contract_candidate'), (228, 'lot_contract_snapshot'), (229, 'lot_contract_application'), (230, 'lot_contract_attempt'), (231, 'atomic_lot_contract_formation'), (232, 'lot_contract_legacy_boundary'), (233, 'work_request_lot_activation'), (234, 'lot_contract_execution_conditions'), (235, 'lot_contract_formation_interface'), (236, 'lot_contract_final_execution_guard'), (237, 'lot_contract_parameter_identities'), (238, 'lot_contract_registration_parameters'), (239, 'lot_contract_count_limits'), (240, 'lot_batch_mass_evidence'), (241, 'function_source_consolidation'), (242, 'start_blockers_shift_left'), (243, 'start_block_reports'), (244, 'scaling_trial'), (245, 'spc_measurement_purpose'), (246, 'lot_contract_execution'), (247, 'lot_mass_limits'), (248, 'lot_instructions_personnel'), (249, 'recipe_material_execution'), (250, 'remove_lot_transition'), (251, 'lot_equipment_dependencies'), (252, 'lot_material_scales'), (253, 'lot_measurement_scaling'), (254, 'repeated_lot_phases'), (255, 'recipe_duplicate_lot_settings'), (256, 'readable_release_blockers'), (257, 'review_inbox_round_outcome'), (258, 'procedure_order_projection'), (259, 'planner_release_check_equipment_downtime'), (260, 'start_request_outcome'), (261, 'custom_role_channel'), (262, 'start_request_hold_lock'), (263, 'lot_genealogy'), (264, 'genealogy_candidate_closure'), (265, 'genealogy_closure_completion'), (266, 'genealogy_closure_sources'), (267, 'genealogy_source_regime'), (268, 'genealogy_writer_sources'), (269, 'genealogy_exact_writer_context'), (270, 'genealogy_frozen_rule_attempt_bounds'), (271, 'genealogy_attempt_receipt_bounds'), (272, 'rework_order_check_moments'), (273, 'genealogy_done_at_check_moments'), (274, 'genealogy_source_receipt_order'), (275, 'execution_input_case_mine_request_key'), (276, 'execution_input_case_lookup'), (277, 'execution_input_case_lookup_moment'), (278, 'execution_input_case_lookup_payload'), (279, 'held_input_exception'), (280, 'equipment_request_outcome'), (281, 'leftover_input');
+INSERT INTO schema_versie (nummer, naam) VALUES (1, 'basis'), (2, 'onderhoud'), (3, 'planning'), (4, 'wandscherm'), (5, 'grondstoffen'), (6, 'ploegoverdracht'), (7, 'meldingen'), (8, 'stilstand'), (9, 'capaciteit'), (10, 'certificaat'), (11, 'apparaattijd'), (12, 'tijdzone'), (13, 'inloggen'), (14, 'opruimen'), (15, 'decimalen'), (16, 'planningvolgorde'), (17, 'eigen_inlog'), (18, 'route_per_product'), (19, 'grenzen_per_product'), (20, 'capaciteit_per_stap'), (21, 'herbewerking'), (22, 'keuring'), (23, 'afgerond_door'), (24, 'nalevering'), (25, 'tijdelijk_wachtwoord'), (26, 'iets_melden'), (27, 'stilstand_notitie'), (28, 'pilotoverzicht'), (29, 'capaciteit_afwijking'), (30, 'capaciteit_route'), (31, 'keuringsstap'), (32, 'invoerconflict'), (33, 'ploegrooster'), (34, 'medewerker_ploeg'), (35, 'capaciteit_kg'), (36, 'authorization'), (37, 'personal_execution'), (38, 'authorization_approval'), (39, 'authorization_identity'), (40, 'credential_visibility'), (41, 'authorization_revocation'), (42, 'operator_identity_projection'), (43, 'mes_role_catalog'), (44, 'management_permissions'), (45, 'execution_permissions'), (46, 'execution_read_permissions'), (47, 'planning_permissions'), (48, 'operations_permissions'), (49, 'batch_lot_permissions'), (50, 'authentication_hardening'), (51, 'administrative_separation'), (52, 'legacy_role_guard'), (53, 'identity_reset_guard'), (54, 'controlled_bootstrap'), (55, 'controlled_recovery'), (56, 'session_version'), (57, 'recovery_readiness'), (58, 'personnel_separation'), (59, 'security_channel'), (60, 'security_identity_binding'), (61, 'security_binding_lifecycle'), (62, 'quality_confirmation'), (63, 'rework_order_required'), (64, 'rework_order_authorization'), (65, 'rework_execution_permission'), (66, 'execution_session_proof'), (67, 'execution_session_api'), (68, 'execution_transaction_identity'), (69, 'execution_measurement_identity'), (70, 'execution_conflict_identity'), (71, 'execution_paper_entry'), (72, 'execution_object_status'), (73, 'execution_legacy_batch_creation'), (74, 'execution_step_lifecycle'), (75, 'function_search_path_hardening'), (76, 'function_execute_allowlist'), (77, 'table_write_allowlist'), (78, 'table_read_allowlist'), (79, 'config_audit_write_guard'), (80, 'config_audit_actor'), (81, 'config_audit_identity'), (82, 'notification_authorization'), (83, 'configuration_authorization'), (84, 'operations_authorization'), (85, 'personnel_link'), (86, 'qualification_lifecycle'), (87, 'legacy_admin_retirement'), (88, 'inspection_permission_guards'), (89, 'correction_permission_guards'), (90, 'paper_entry_permissions'), (91, 'quality_rework_permissions'), (92, 'rework_search_path'), (93, 'security_channel_privileges'), (94, 'existing_identity_bootstrap'), (95, 'mes_demo_accounts'), (96, 'material_master'), (97, 'material_management'), (98, 'master_recipe'), (99, 'recipe_draft_edit'), (100, 'recipe_procedure'), (101, 'recipe_procedure_manage'), (102, 'recipe_parameters'), (103, 'recipe_formula'), (104, 'unit_catalog'), (105, 'recipe_scaling_rules'), (106, 'recipe_requirements'), (107, 'recipe_lot_rules'), (108, 'recipe_content_manage'), (109, 'recipe_requirements_manage'), (110, 'unit_catalog_manage'), (111, 'recipe_scaling_manage'), (112, 'recipe_scaling_expression'), (113, 'recipe_scaling_physical_validation'), (114, 'material_unit_mapping'), (115, 'recipe_lifecycle'), (116, 'recipe_change_request'), (117, 'recipe_comparison'), (118, 'recipe_review_matrix'), (119, 'recipe_review_round'), (120, 'recipe_review_workflow'), (121, 'recipe_release_validation'), (122, 'recipe_release_evidence'), (123, 'recipe_release_workflow'), (124, 'recipe_review_read'), (125, 'recipe_release_read'), (126, 'recipe_products'), (127, 'recipe_reference_catalog'), (128, 'recipe_review_history'), (129, 'personal_transaction_lock'), (130, 'equipment_hierarchy'), (131, 'equipment_catalog'), (132, 'physical_assets'), (133, 'resource_catalog_authorization'), (134, 'resource_catalog_objects'), (135, 'resource_catalog_assignments'), (136, 'resource_catalog_scopes'), (137, 'resource_scope_management'), (138, 'resource_catalog_read'), (139, 'equipment_capability'), (140, 'equipment_capability_manage'), (141, 'equipment_capacity'), (142, 'equipment_capacity_manage'), (143, 'equipment_suitability'), (144, 'equipment_status_history'), (145, 'equipment_status_manage'), (146, 'equipment_workstation'), (147, 'equipment_workstation_manage'), (148, 'downtime_equipment_context'), (149, 'resource_downtime'), (150, 'execution_session_workstation'), (151, 'resource_read_projections'), (152, 'resource_workstation_downtime_projections'), (153, 'resource_property_references'), (154, 'resource_downtime_replay_guard'), (155, 'resource_status_read'), (156, 'recipe_equipment_class_reference'), (157, 'recipe_equipment_property_reference'), (158, 'recipe_equipment_release_validation'), (159, 'recipe_equipment_linked_mutations'), (160, 'recipe_equipment_reference_catalog'), (161, 'recipe_equipment_unit_guard'), (162, 'planning_orders_schedules'), (163, 'planning_order_schedule_manage'), (164, 'planning_work_requests_job_orders'), (165, 'work_release'), (166, 'job_order_resources'), (167, 'planning_read'), (168, 'planning_access'), (169, 'work_release_worklist'), (170, 'work_release_scope_audit'), (171, 'work_release_batchnumber_independent'), (172, 'recipe_execution_binding'), (173, 'recipe_execution_binding_route'), (174, 'recipe_execution_binding_release'), (175, 'control_recipe'), (176, 'control_recipe_start'), (177, 'execution_input_case'), (178, 'legacy_batch_route_closed'), (179, 'control_recipe_change'), (180, 'control_recipe_measurement'), (181, 'control_recipe_execution_options'), (182, 'control_recipe_calculation'), (183, 'control_recipe_procedure_execution'), (184, 'production_execution_offline'), (185, 'control_recipe_route_lot'), (186, 'legacy_planning_retired'), (187, 'recipe_duplication'), (188, 'recipe_occurrence_guard'), (189, 'execution_occurrence_identity'), (190, 'execution_step_snapshot'), (191, 'execution_occurrence_parameters'), (192, 'recipe_field_occurrence_binding'), (193, 'execution_occurrence_scope'), (194, 'execution_occurrence_route_attempts'), (195, 'execution_occurrence_level'), (196, 'execution_occurrence_start_selection'), (197, 'execution_occurrence_start'), (198, 'execution_occurrence_interface'), (199, 'execution_occurrence_request'), (200, 'offline_occurrence_package'), (201, 'offline_occurrence_labels'), (202, 'registration_occurrence_label'), (203, 'batch_occurrence_attempt_identity'), (204, 'batch_attempt_replay_locking'), (205, 'personal_account_fk_lock'), (206, 'occurrence_completion'), (207, 'occurrence_rework_progress'), (208, 'registration_occurrence_identity'), (209, 'paper_and_passport_identity'), (210, 'occurrence_rework_order_identity'), (211, 'historical_execution_phase_projection'), (212, 'frozen_lot_execution_route'), (213, 'lot_formation_evidence'), (214, 'lot_procedure_structure'), (215, 'lot_transition_evidence'), (216, 'lot_transition_candidate_status'), (217, 'lot_procedure_requirements'), (218, 'lot_procedure_parameters'), (219, 'lot_procedure_materials'), (220, 'lot_procedure_comparison'), (221, 'lot_participant_compatibility'), (222, 'recipe_lot_contract'), (223, 'lot_transition_batch_projection'), (224, 'lot_formation_scaling'), (225, 'lot_contract_locked_check'), (226, 'lot_transition_control_recipe_content'), (227, 'lot_contract_candidate'), (228, 'lot_contract_snapshot'), (229, 'lot_contract_application'), (230, 'lot_contract_attempt'), (231, 'atomic_lot_contract_formation'), (232, 'lot_contract_legacy_boundary'), (233, 'work_request_lot_activation'), (234, 'lot_contract_execution_conditions'), (235, 'lot_contract_formation_interface'), (236, 'lot_contract_final_execution_guard'), (237, 'lot_contract_parameter_identities'), (238, 'lot_contract_registration_parameters'), (239, 'lot_contract_count_limits'), (240, 'lot_batch_mass_evidence'), (241, 'function_source_consolidation'), (242, 'start_blockers_shift_left'), (243, 'start_block_reports'), (244, 'scaling_trial'), (245, 'spc_measurement_purpose'), (246, 'lot_contract_execution'), (247, 'lot_mass_limits'), (248, 'lot_instructions_personnel'), (249, 'recipe_material_execution'), (250, 'remove_lot_transition'), (251, 'lot_equipment_dependencies'), (252, 'lot_material_scales'), (253, 'lot_measurement_scaling'), (254, 'repeated_lot_phases'), (255, 'recipe_duplicate_lot_settings'), (256, 'readable_release_blockers'), (257, 'review_inbox_round_outcome'), (258, 'procedure_order_projection'), (259, 'planner_release_check_equipment_downtime'), (260, 'start_request_outcome'), (261, 'custom_role_channel'), (262, 'start_request_hold_lock'), (263, 'lot_genealogy'), (264, 'genealogy_candidate_closure'), (265, 'genealogy_closure_completion'), (266, 'genealogy_closure_sources'), (267, 'genealogy_source_regime'), (268, 'genealogy_writer_sources'), (269, 'genealogy_exact_writer_context'), (270, 'genealogy_frozen_rule_attempt_bounds'), (271, 'genealogy_attempt_receipt_bounds'), (272, 'rework_order_check_moments'), (273, 'genealogy_done_at_check_moments'), (274, 'genealogy_source_receipt_order'), (275, 'execution_input_case_mine_request_key'), (276, 'execution_input_case_lookup'), (277, 'execution_input_case_lookup_moment'), (278, 'execution_input_case_lookup_payload'), (279, 'held_input_exception'), (280, 'equipment_request_outcome'), (281, 'leftover_input'), (282, 'equipment_use_report');
 
 -- ---------------------------------------------------------------------
 -- Elke functie werkt in schema fabriek, ongeacht de instelling van wie hem aanroept.
@@ -38768,7 +38768,7 @@ BEGIN
     FOR item IN SELECT value FROM jsonb_array_elements(p_rows) LOOP
         v_path:=item->>'path'; v_key:=item->>'request_key'; v_payload:=item->'payload';
         -- Precies de paden die een pc in de wachtrij zet (G-169-B1 V02).
-        IF v_path IS NULL OR v_path !~ '^(/(registraties|batches|lots|stilstand|overdracht)|/registraties/[0-9a-f-]{36}/(waarden|grondstoffen|instructies|afronden)|/stilstand/[0-9a-f-]{36}/einde)$'
+        IF v_path IS NULL OR v_path !~ '^(/(registraties|batches|lots|stilstand|overdracht)|/registraties/[0-9a-f-]{36}/(waarden|grondstoffen|instructies|afronden|middelen/gemeld)|/stilstand/[0-9a-f-]{36}/einde)$'
            OR char_length(v_path)>200 OR v_key IS NULL OR char_length(v_key) NOT BETWEEN 1 AND 200
            OR jsonb_typeof(v_payload) IS DISTINCT FROM 'object' OR octet_length(v_payload::text)>1048576 THEN
             RAISE EXCEPTION 'Ongeldige regel achtergebleven invoer' USING ERRCODE='22023';
@@ -38905,6 +38905,286 @@ BEGIN
         'origin_verified',c.origin_verified) ORDER BY c.received_at,c.id)
       FROM execution_input_case c LEFT JOIN pc p ON p.id=c.pc_id LEFT JOIN gebruiker g ON g.id=c.user_id LEFT JOIN operator o ON o.id=c.operator_id
       LEFT JOIN gebruiker r ON r.id=c.resolved_by LEFT JOIN gebruiker s ON s.id=c.submitted_by WHERE NOT p_open_only OR c.status='open'),'[]'::jsonb);
+END $$;
+
+-- #169 pakket 3 / D172: "Werk klaar" in een lotstap zonder verbinding. De operator meldt welk middel hij heeft gebruikt;
+-- de pc bewaart die melding met de echte tijd en stuurt haar via de wachtrij zodra er verbinding is. Dit is een melding
+-- van wat is gebruikt, geen offline middelkeuze (aanvulling op D165).
+-- 1. De server toetst het middel op het gemelde moment: soort, gebied en capaciteit, en of het middel toen geblokkeerd of
+--    in een andere open lotstap gekozen was. Klopt alles, dan staat het middel vast als gekozen, met de tijd van de melding.
+-- 2. Klopt het niet, of weet de server het niet zeker, dan wordt de melding een open zaak bij Invoer ter beoordeling. Een
+--    ploegleider (niet de melder) kiest Akkoord: het middel staat vast als gebruikt, en de stap kan worden afgerond. Of
+--    Niet akkoord: er wordt niets vastgelegd en de stap blijft open. Een middel dat toen geblokkeerd was, blijft blokkeren
+--    (D167).
+-- Uitbreiding: een nieuwe tabel, een nieuwe reden en vier nieuwe functies. De afsluitfunctie krijgt een extra tak voor
+-- deze reden; de rest van haar tekst is gelijk aan 0281.
+SET search_path=fabriek,public;
+
+ALTER TABLE execution_input_case DROP CONSTRAINT execution_input_case_reason_code_check;
+ALTER TABLE execution_input_case ADD CONSTRAINT execution_input_case_reason_code_check
+    CHECK (reason_code IN ('legacy_unplanned_batch_closed','rejected_input','held_input_exception','leftover_input','equipment_reported'));
+
+CREATE TABLE lot_contract_equipment_report (
+    id uuid PRIMARY KEY,
+    registration_id uuid NOT NULL REFERENCES lot_contract_attempt(registration_id),
+    requirement_code text NOT NULL CHECK (char_length(requirement_code) BETWEEN 1 AND 100),
+    equipment_code text NOT NULL CHECK (char_length(equipment_code) BETWEEN 1 AND 100),
+    equipment_id uuid REFERENCES equipment(id),
+    reported_by uuid NOT NULL REFERENCES gebruiker(id),
+    operator_id uuid REFERENCES operator(id),
+    pc_id uuid REFERENCES pc(id),
+    device_at timestamptz CHECK (device_at IS NULL OR isfinite(device_at)),
+    recorded_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    outcome text NOT NULL CHECK (outcome IN ('chosen','review')),
+    problem text CHECK (problem IN ('unknown_equipment','other_requirement','enough','time','class','area','capacity',
+        'capacity_unknown','blocked','in_use')),
+    case_id uuid UNIQUE REFERENCES execution_input_case(id),
+    use_id uuid REFERENCES lot_contract_equipment_use(id),
+    decision text CHECK (decision IN ('accepted','rejected')),
+    decided_by uuid REFERENCES gebruiker(id),
+    decided_at timestamptz,
+    CHECK ((outcome='chosen') = (problem IS NULL)),
+    CHECK ((outcome='review') = (case_id IS NOT NULL)),
+    CHECK (outcome='review' OR (use_id IS NOT NULL AND decision IS NULL)),
+    CHECK ((decision IS NULL) = (decided_by IS NULL AND decided_at IS NULL)),
+    CHECK (decision IS DISTINCT FROM 'accepted' OR use_id IS NOT NULL),
+    CHECK (decision IS DISTINCT FROM 'rejected' OR use_id IS NULL)
+);
+CREATE INDEX lot_contract_equipment_report_registration_idx ON lot_contract_equipment_report(registration_id);
+COMMENT ON TABLE lot_contract_equipment_report IS
+'D172: equipment an operator reports as used in a lot step without a connection, checked by the server at the reported moment; a report that does not fit goes to a supervisor.';
+REVOKE ALL ON lot_contract_equipment_report FROM PUBLIC;
+
+-- Alles staat vast; alleen het besluit van de ploegleider wordt één keer ingevuld. Nooit verwijderen.
+CREATE FUNCTION lot_contract_equipment_report_guard() RETURNS trigger
+LANGUAGE plpgsql SET search_path=pg_catalog,fabriek,pg_temp AS $$
+BEGIN
+    IF TG_OP='DELETE' THEN RAISE EXCEPTION 'Een middelmelding wordt niet verwijderd' USING ERRCODE='55000'; END IF;
+    IF (NEW.id,NEW.registration_id,NEW.requirement_code,NEW.equipment_code,NEW.equipment_id,NEW.reported_by,NEW.operator_id,
+        NEW.pc_id,NEW.device_at,NEW.recorded_at,NEW.outcome,NEW.problem,NEW.case_id)
+       IS DISTINCT FROM (OLD.id,OLD.registration_id,OLD.requirement_code,OLD.equipment_code,OLD.equipment_id,OLD.reported_by,OLD.operator_id,
+        OLD.pc_id,OLD.device_at,OLD.recorded_at,OLD.outcome,OLD.problem,OLD.case_id)
+       OR OLD.decision IS NOT NULL OR OLD.use_id IS NOT NULL THEN
+        RAISE EXCEPTION 'Een middelmelding is onveranderlijk; alleen het besluit wordt één keer vastgelegd' USING ERRCODE='55000';
+    END IF;
+    RETURN NEW;
+END $$;
+CREATE TRIGGER lot_contract_equipment_report_immutable BEFORE UPDATE OR DELETE ON lot_contract_equipment_report
+    FOR EACH ROW EXECUTE FUNCTION lot_contract_equipment_report_guard();
+
+-- Kon dit middel op het gemelde moment voor deze vereiste worden gebruikt? NULL = ja, anders de reden.
+-- Soort, gebied en capaciteit zoals nu vastgelegd (die veranderen niet met de tijd van het werk); geblokkeerd en
+-- gekozen in een andere open lotstap op het gemelde moment. Een lopende job order met dit middel nu: niet zeker.
+CREATE FUNCTION lot_contract_equipment_problem_at(p_reg uuid,p_requirement text,p_equipment uuid,p_at timestamptz)
+RETURNS text LANGUAGE plpgsql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE now_ text; state text; started timestamptz;
+BEGIN
+    IF p_at IS NULL OR NOT isfinite(p_at) OR p_at>clock_timestamp()+interval '15 minutes' THEN RETURN 'time'; END IF;
+    SELECT gestart_op INTO started FROM stapregistratie WHERE id=p_reg;
+    IF started IS NULL OR p_at<started-interval '15 minutes' THEN RETURN 'time'; END IF;
+    now_:=lot_contract_equipment_problem(p_reg,p_requirement,p_equipment);
+    IF now_ IN ('requirement_unknown','class','area','capacity','capacity_unknown') THEN
+        RETURN CASE WHEN now_='requirement_unknown' THEN 'other_requirement' ELSE now_ END;
+    END IF;
+    SELECT h.status INTO state FROM equipment_status_history h
+     WHERE h.equipment_id=p_equipment AND h.created_at<=p_at ORDER BY h.revision DESC LIMIT 1;
+    IF state='blocked' THEN RETURN 'blocked'; END IF;
+    IF EXISTS (SELECT 1 FROM lot_contract_equipment_use u JOIN stapregistratie r ON r.id=u.registration_id
+               WHERE u.equipment_id=p_equipment AND u.registration_id<>p_reg
+                 AND coalesce(u.device_at,u.recorded_at)<=p_at
+                 AND (r.status='open' OR (r.afgerond_op IS NOT NULL AND r.afgerond_op>p_at)))
+       OR EXISTS (SELECT 1 FROM job_order_equipment_plan p JOIN job_order j ON j.id=p.job_order_id
+               WHERE p.equipment_id=p_equipment AND p.removed_at IS NULL AND j.status='in_execution') THEN
+        RETURN 'in_use';
+    END IF;
+    RETURN NULL;
+END $$;
+COMMENT ON FUNCTION lot_contract_equipment_problem_at(uuid,text,uuid,timestamptz) IS
+'D172: why an equipment could not be used at the reported moment for a lot requirement; NULL when it could.';
+
+CREATE FUNCTION lot_contract_equipment_problem_text(p_problem text,p_equipment_code text) RETURNS text
+LANGUAGE sql IMMUTABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    SELECT CASE p_problem
+        WHEN 'unknown_equipment' THEN 'Middel '||p_equipment_code||' is onbekend'
+        WHEN 'other_requirement' THEN 'Middel '||p_equipment_code||' is in deze stap al gekozen voor een andere eis'
+        WHEN 'enough' THEN 'Voor deze eis zijn al genoeg middelen vastgelegd'
+        WHEN 'time' THEN 'Het gemelde moment klopt niet met de stap'
+        WHEN 'class' THEN 'Middel '||p_equipment_code||' is niet van de gevraagde soort'
+        WHEN 'area' THEN 'Middel '||p_equipment_code||' staat niet in het gebied van dit lot'
+        WHEN 'capacity' THEN 'Middel '||p_equipment_code||' heeft te weinig capaciteit'
+        WHEN 'capacity_unknown' THEN 'De capaciteit van middel '||p_equipment_code||' is niet vastgelegd'
+        WHEN 'blocked' THEN 'Middel '||p_equipment_code||' was op dat moment geblokkeerd'
+        WHEN 'in_use' THEN 'Middel '||p_equipment_code||' was op dat moment (mogelijk) elders in gebruik'
+        ELSE 'Middel '||p_equipment_code||' kon niet worden bevestigd' END
+$$;
+
+-- Eén vaste uitkomst per melding: gekozen, of ter beoordeling. Een herhaling met hetzelfde ID geeft dezelfde uitkomst.
+CREATE FUNCTION lot_contract_equipment_report_record(p_id uuid,p_reg uuid,p_requirement text,p_equipment_code text,
+    p_device_at timestamptz,p_operator uuid,p_pc uuid) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE actor uuid; r stapregistratie%ROWTYPE; prev lot_contract_equipment_report%ROWTYPE; q record; eq uuid;
+    existing lot_contract_equipment_use%ROWTYPE; problem text; case_ uuid; use_ uuid;
+    at_ timestamptz:=CASE WHEN p_device_at IS NULL OR NOT isfinite(p_device_at) THEN NULL ELSE p_device_at END;
+BEGIN
+    actor:=execution_transaction_actor();
+    IF p_id IS NULL OR p_reg IS NULL OR p_requirement IS NULL OR p_equipment_code IS NULL
+       OR char_length(p_requirement) NOT BETWEEN 1 AND 100 OR char_length(p_equipment_code) NOT BETWEEN 1 AND 100 THEN
+        RAISE EXCEPTION 'Verzoek-ID, registratie, vereiste en middel vereist' USING ERRCODE='22023';
+    END IF;
+    SELECT * INTO r FROM stapregistratie WHERE id=p_reg FOR UPDATE;
+    IF NOT FOUND OR NOT EXISTS (SELECT 1 FROM lot_contract_attempt WHERE registration_id=p_reg) THEN
+        RAISE EXCEPTION 'Een gebruikt middel melden kan alleen in een lotstap volgens het lotcontract' USING ERRCODE='55000';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM batch b WHERE b.lot_id=r.lot_id) OR EXISTS (SELECT 1 FROM batch b WHERE b.lot_id=r.lot_id
+               AND authorization_permits(actor,'execution.record',NULL,b.product_id,NULL) IS NOT TRUE) THEN
+        RAISE EXCEPTION 'Geen actuele bevoegdheid om dit lot uit te voeren' USING ERRCODE='42501';
+    END IF;
+    IF p_operator IS NOT NULL AND NOT EXISTS (SELECT 1 FROM operator o WHERE o.id=p_operator AND o.gebruiker_id=actor) THEN
+        RAISE EXCEPTION 'Invoerder komt niet overeen met bewezen identiteit' USING ERRCODE='42501';
+    END IF;
+    SELECT * INTO prev FROM lot_contract_equipment_report WHERE id=p_id;
+    IF FOUND THEN
+        IF (prev.registration_id,prev.requirement_code,prev.equipment_code,prev.reported_by) IS DISTINCT FROM (p_reg,p_requirement,p_equipment_code,actor) THEN
+            RAISE EXCEPTION 'Verzoek-ID hoort bij een andere melding' USING ERRCODE='23505';
+        END IF;
+        RETURN jsonb_build_object('status',prev.outcome,'id',prev.id,'case_id',prev.case_id);
+    END IF;
+    IF EXISTS (SELECT 1 FROM lot_contract_equipment_use WHERE id=p_id) THEN
+        RAISE EXCEPTION 'Verzoek-ID hoort bij een andere middelkeuze' USING ERRCODE='23505';
+    END IF;
+    IF r.status<>'open' THEN RAISE EXCEPTION 'De stap is niet meer open' USING ERRCODE='55000'; END IF;
+    SELECT * INTO q FROM lot_contract_step_equipment(p_reg) x WHERE x.requirement_code=p_requirement;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Middelenvereiste % hoort niet bij deze stap', p_requirement USING ERRCODE='23503'; END IF;
+    SELECT id INTO eq FROM equipment WHERE code=p_equipment_code;
+    IF eq IS NULL THEN problem:='unknown_equipment';
+    ELSE
+        SELECT * INTO existing FROM lot_contract_equipment_use WHERE registration_id=p_reg AND equipment_id=eq;
+        IF FOUND THEN
+            IF existing.requirement_code=p_requirement THEN use_:=existing.id; ELSE problem:='other_requirement'; END IF;
+        ELSIF (SELECT count(*) FROM lot_contract_equipment_use WHERE registration_id=p_reg AND requirement_code=p_requirement)>=q.required_count THEN
+            problem:='enough';
+        ELSE
+            -- Andere keuzes voor hetzelfde middel wachten op elkaar (zoals bij kiezen).
+            PERFORM 1 FROM equipment WHERE id=eq FOR UPDATE;
+            problem:=lot_contract_equipment_problem_at(p_reg,p_requirement,eq,at_);
+        END IF;
+    END IF;
+    IF problem IS NULL AND use_ IS NULL THEN
+        INSERT INTO lot_contract_equipment_use(id,registration_id,requirement_code,equipment_id,selected_by,operator_id,pc_id,device_at)
+        VALUES (p_id,p_reg,p_requirement,eq,actor,p_operator,p_pc,at_);
+        use_:=p_id;
+    END IF;
+    IF problem IS NOT NULL THEN
+        INSERT INTO execution_input_case(request_key,source_path,payload,pc_id,user_id,operator_id,batchnummer,stapcode,registered_at,
+            http_status,reason_code,reason)
+        VALUES (p_id::text,'/registraties/'||p_reg||'/middelen/gemeld',
+            jsonb_build_object('id',p_id,'eis',p_requirement,'middel',p_equipment_code,'problem',problem),p_pc,actor,p_operator,
+            (SELECT lotnummer FROM lot WHERE id=r.lot_id),(SELECT code FROM processtap WHERE id=r.processtap_id),at_,409,
+            'equipment_reported',lot_contract_equipment_problem_text(problem,p_equipment_code))
+        RETURNING id INTO case_;
+    END IF;
+    INSERT INTO lot_contract_equipment_report(id,registration_id,requirement_code,equipment_code,equipment_id,reported_by,operator_id,pc_id,
+        device_at,outcome,problem,case_id,use_id)
+    VALUES (p_id,p_reg,p_requirement,p_equipment_code,eq,actor,p_operator,p_pc,at_,CASE WHEN problem IS NULL THEN 'chosen' ELSE 'review' END,
+        problem,case_,CASE WHEN problem IS NULL THEN use_ END);
+    RETURN jsonb_build_object('status',CASE WHEN problem IS NULL THEN 'chosen' ELSE 'review' END,'id',p_id,'case_id',case_);
+END $$;
+REVOKE ALL ON FUNCTION lot_contract_equipment_report_record(uuid,uuid,text,text,timestamptz,uuid,uuid) FROM PUBLIC;
+COMMENT ON FUNCTION lot_contract_equipment_report_record(uuid,uuid,text,text,timestamptz,uuid,uuid) IS
+'D172: records equipment reported as used in a lot step; chosen when it fits at the reported moment, otherwise an open case for a supervisor.';
+
+-- Voor het invoerscherm: meldingen die niet vanzelf zijn gekozen en nog geen Akkoord kregen.
+CREATE FUNCTION lot_contract_equipment_reports(p_reg uuid) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+BEGIN
+    -- Leest alleen eis, middel, reden en moment, zoals de rest van het registratiedetail (de route toetst het leesrecht).
+    RETURN coalesce((SELECT jsonb_agg(jsonb_build_object('eis',x.requirement_code,'middel',x.equipment_code,
+            'status',coalesce(x.decision,'review'),'reden',lot_contract_equipment_problem_text(x.problem,x.equipment_code),
+            'gemeld_op',x.device_at) ORDER BY x.recorded_at,x.id)
+        FROM lot_contract_equipment_report x WHERE x.registration_id=p_reg AND x.outcome='review'
+         AND x.decision IS DISTINCT FROM 'accepted'),'[]'::jsonb);
+END $$;
+REVOKE ALL ON FUNCTION lot_contract_equipment_reports(uuid) FROM PUBLIC;
+COMMENT ON FUNCTION lot_contract_equipment_reports(uuid) IS
+'D172: reported equipment of a lot step that awaits or failed supervisor review.';
+
+-- Akkoord van een ploegleider: het gemelde middel staat vast als gebruikt, op naam van de melder, met de tijd van de
+-- melding. Wat de server zelf zou weigeren te bewaren (geblokkeerd, onbekend, al genoeg of al elders gekozen) blijft dicht.
+CREATE FUNCTION lot_contract_equipment_report_accept(p_case uuid,p_actor uuid) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE x lot_contract_equipment_report%ROWTYPE; r stapregistratie%ROWTYPE; q record;
+BEGIN
+    SELECT * INTO x FROM lot_contract_equipment_report WHERE case_id=p_case FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Bij deze zaak hoort geen middelmelding' USING ERRCODE='23503'; END IF;
+    SELECT * INTO r FROM stapregistratie WHERE id=x.registration_id FOR UPDATE;
+    IF NOT EXISTS (SELECT 1 FROM batch b WHERE b.lot_id=r.lot_id) OR EXISTS (SELECT 1 FROM batch b WHERE b.lot_id=r.lot_id
+               AND authorization_permits(p_actor,'execution.correct',NULL,b.product_id,NULL) IS NOT TRUE) THEN
+        RAISE EXCEPTION 'Geen actuele bevoegdheid om dit gemelde middel goed te keuren' USING ERRCODE='42501';
+    END IF;
+    IF x.problem IN ('blocked','unknown_equipment','other_requirement','enough') THEN
+        RAISE EXCEPTION '%', lot_contract_equipment_problem_text(x.problem,x.equipment_code)||'; dit kan niet worden goedgekeurd' USING ERRCODE='55000';
+    END IF;
+    IF r.status<>'open' THEN RAISE EXCEPTION 'De stap is niet meer open' USING ERRCODE='55000'; END IF;
+    SELECT * INTO q FROM lot_contract_step_equipment(x.registration_id) s WHERE s.requirement_code=x.requirement_code;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Middelenvereiste % hoort niet bij deze stap', x.requirement_code USING ERRCODE='23503'; END IF;
+    IF EXISTS (SELECT 1 FROM lot_contract_equipment_use WHERE registration_id=x.registration_id AND equipment_id=x.equipment_id) THEN
+        RAISE EXCEPTION 'Middel % is in deze stap al vastgelegd', x.equipment_code USING ERRCODE='55000';
+    END IF;
+    IF (SELECT count(*) FROM lot_contract_equipment_use WHERE registration_id=x.registration_id AND requirement_code=x.requirement_code)>=q.required_count THEN
+        RAISE EXCEPTION 'Voor % zijn al genoeg middelen vastgelegd', x.requirement_code USING ERRCODE='55000';
+    END IF;
+    -- Ook bij Akkoord: een middel dat op het gemelde moment geblokkeerd was, blijft blokkeren (D167).
+    IF lot_contract_equipment_problem_at(x.registration_id,x.requirement_code,x.equipment_id,x.device_at)='blocked' THEN
+        RAISE EXCEPTION 'Middel % was op dat moment geblokkeerd; dit kan niet worden goedgekeurd', x.equipment_code USING ERRCODE='55000';
+    END IF;
+    INSERT INTO lot_contract_equipment_use(id,registration_id,requirement_code,equipment_id,selected_by,operator_id,pc_id,device_at)
+    VALUES (x.id,x.registration_id,x.requirement_code,x.equipment_id,x.reported_by,x.operator_id,x.pc_id,x.device_at);
+    UPDATE lot_contract_equipment_report SET use_id=x.id,decision='accepted',decided_by=p_actor,decided_at=clock_timestamp() WHERE id=x.id;
+END $$;
+REVOKE ALL ON FUNCTION lot_contract_equipment_report_accept(uuid,uuid) FROM PUBLIC;
+COMMENT ON FUNCTION lot_contract_equipment_report_accept(uuid,uuid) IS
+'D172: internal; a supervisor accepts reported equipment, recorded as used by the reporter at the reported moment.';
+
+-- Afsluiten van een zaak: gelijk aan 0281, met één extra tak. Bij een gemeld middel is Afgehandeld "Akkoord" (het middel
+-- wordt vastgelegd) en Afgewezen "Niet akkoord" (niets vastgelegd).
+CREATE OR REPLACE FUNCTION execution_input_case_resolve_confirmed(p_case uuid,p_decision text,p_note text,p_password text) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE actor uuid; c execution_input_case%ROWTYPE; auth text;
+BEGIN
+    actor:=execution_transaction_actor();
+    IF authorization_permits(actor,'execution.correct',NULL,NULL,NULL) IS NOT TRUE THEN
+        RAISE EXCEPTION 'Geen actuele bevoegdheid voor beoordeling van offline invoer' USING ERRCODE='42501';
+    END IF;
+    IF p_decision NOT IN ('rejected','handled') THEN RAISE EXCEPTION 'Kies afgewezen of afgehandeld' USING ERRCODE='22023'; END IF;
+    IF length(btrim(coalesce(p_note,''))) NOT BETWEEN 3 AND 500 THEN
+        RAISE EXCEPTION 'Afhandeling vereist een reden van 3 tot 500 tekens' USING ERRCODE='23514';
+    END IF;
+    SELECT * INTO c FROM execution_input_case WHERE id=p_case FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Onbekende offline invoerzaak' USING ERRCODE='23503'; END IF;
+    -- G-163-B2 N08 (D166): een uitzondering is geen geweigerde invoer; die wordt alleen nagekeken.
+    IF c.reason_code='held_input_exception' AND p_decision<>'handled' THEN
+        RAISE EXCEPTION 'Een uitzondering van een ploegleider kan alleen als nagekeken worden afgesloten' USING ERRCODE='22023';
+    END IF;
+    IF c.status<>'open' THEN RAISE EXCEPTION 'Deze zaak is al afgehandeld' USING ERRCODE='55000'; END IF;
+    IF c.user_id IS NOT DISTINCT FROM actor THEN
+        RAISE EXCEPTION 'Eigen geweigerde invoer wordt door een ander beoordeeld' USING ERRCODE='42501';
+    END IF;
+    -- D167: wie achtergebleven invoer doorstuurde, sluit die zaak niet zelf af.
+    IF c.submitted_by IS NOT DISTINCT FROM actor THEN
+        RAISE EXCEPTION 'Doorgestuurde invoer wordt door een ander beoordeeld' USING ERRCODE='42501';
+    END IF;
+    auth:=work_release_authenticate(actor,p_password);
+    IF auth<>'ok' THEN RETURN jsonb_build_object('status',auth); END IF;
+    -- D172: gemeld middel. Akkoord legt het vast; Niet akkoord legt het besluit vast zonder middel.
+    IF c.reason_code='equipment_reported' THEN
+        IF p_decision='handled' THEN
+            PERFORM lot_contract_equipment_report_accept(p_case,actor);
+        ELSE
+            UPDATE lot_contract_equipment_report SET decision='rejected',decided_by=actor,decided_at=clock_timestamp() WHERE case_id=p_case;
+        END IF;
+    END IF;
+    UPDATE execution_input_case SET status=p_decision,resolved_by=actor,resolved_at=clock_timestamp(),resolution_note=btrim(p_note) WHERE id=p_case;
+    RETURN jsonb_build_object('status',p_decision);
 END $$;
 
 COMMIT;

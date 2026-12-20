@@ -39,6 +39,8 @@ export interface Actie {
   equipmentExceptionId?: string;
   /** #169 pakket 2 (D171): registratie-ID van een nieuwe start die onderweg is of een onzekere uitkomst had (zelfde ID bij opnieuw proberen). */
   restartId?: string;
+  /** G-169-B5 Q01: hoe vaak dat ID is verstuurd. Alleen na precies één verzending telt een weigering als zeker (zoals D165). */
+  restartAttempts?: number;
   /** #169 pakket 2 (D171): deze geweigerde start is opnieuw gestart als deze registratie; zij zelf blijft geblokkeerd. */
   restartedAs?: string;
 }
@@ -140,26 +142,29 @@ export async function restartableStarts(): Promise<Actie[]> {
  * Reserveert het registratie-ID voor de nieuwe start op de geweigerde start zelf, in één opslagtransactie. Een eerder
  * gereserveerd ID (onzekere uitkomst) blijft: de server neemt een start met hetzelfde ID maar één keer aan.
  */
-export async function claimRestart(start: Actie): Promise<string> {
+export async function claimRestart(start: Actie): Promise<{ id: string; attempts: number }> {
   const token = sessie.token;
   const identity = sessie.inhoud();
   if (!token || !sessie.geldig() || !identity?.operatorId || identity.gedeeld) throw new Error("Log eerst in met je eigen account");
   const { sub, operatorId } = identity as { sub: string; operatorId: string };
-  let id: string | undefined;
+  let claim: { id: string; attempts: number } | undefined;
   await opslag.updateQueueEntry<Actie>(start.volgnr!, (current) => {
     if (!current || !sameSession(token, sub, operatorId) || !sameAction(current, start) || !isRestartableStart(current)) return null;
-    id = current.restartId ?? crypto.randomUUID();
-    return current.restartId ? null : { ...current, restartId: id };
+    // G-169-B5 Q01: elke verzending telt mee, in dezelfde transactie als het reserveren. Een onbekend aantal bij een al
+    // gereserveerd ID (van vóór deze teller) telt als meer dan één.
+    const attempts = current.restartId ? (current.restartAttempts ?? 1) + 1 : 1;
+    claim = { id: current.restartId ?? crypto.randomUUID(), attempts };
+    return { ...current, restartId: claim.id, restartAttempts: attempts };
   });
-  if (!id) throw new Error("Deze start is intussen gewijzigd. Open de stap opnieuw.");
-  return id;
+  if (!claim) throw new Error("Deze start is intussen gewijzigd. Open de stap opnieuw.");
+  return claim;
 }
 /** Legt de uitkomst van de nieuwe start vast op de geweigerde start: gestart (blijft geblokkeerd) of geweigerd (ID vrij). */
 export async function finishRestart(start: Actie, id: string, outcome: "started" | "refused") {
   await opslag.updateQueueEntry<Actie>(start.volgnr!, (current) => {
     if (!current || current.volgnr !== start.volgnr || current.pad !== "/registraties" || current.aangemaakt !== start.aangemaakt ||
         current.userId !== start.userId || current.restartId !== id) return null;
-    const { restartId: _id, ...rest } = current;
+    const { restartId: _id, restartAttempts: _attempts, ...rest } = current;
     return outcome === "started" ? { ...rest, restartedAs: id } : rest;
   });
   announceQueueChange(true);
@@ -511,7 +516,7 @@ export async function forwardLeftover(rows: Actie[], reden: string, wachtwoord: 
 // correcties, middelkeuzes (#163, D165), feedback of wachtwoorden via de wachtrij.
 function toegestaanOffline(pad: string): boolean {
   return ["/registraties","/batches","/lots","/stilstand","/overdracht"].includes(pad)
-    || /^\/registraties\/[0-9a-f-]{36}\/(waarden|grondstoffen|instructies|afronden)$/i.test(pad)
+    || /^\/registraties\/[0-9a-f-]{36}\/(waarden|grondstoffen|instructies|afronden|middelen\/gemeld)$/i.test(pad)
     || /^\/stilstand\/[0-9a-f-]{36}\/einde$/i.test(pad);
 }
 function bevatGeheim(body: unknown): boolean {
@@ -554,7 +559,7 @@ export function controleerOfflineActie(actie: NieuweActie, context?: Context): v
     product = reg.product;
     if (actie.pad === "/lots") vereisten.push("execution.lot.create");
     else if (actie.pad === "/registraties" && context?.startRecht) vereisten.push(context.startRecht);
-    else if (actie.pad.endsWith("/grondstoffen") || actie.pad.endsWith("/instructies")) vereisten.push("execution.record");
+    else if (actie.pad.endsWith("/grondstoffen") || actie.pad.endsWith("/instructies") || actie.pad.endsWith("/middelen/gemeld")) vereisten.push("execution.record");
     else if (actie.pad.endsWith("/afronden")) vereisten.push("execution.complete");
     else if (actie.pad.endsWith("/waarden")) {
       const waarden = (actie.body as { waarden?: { veldcode: string }[] } | undefined)?.waarden;

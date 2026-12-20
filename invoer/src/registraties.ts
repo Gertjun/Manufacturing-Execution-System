@@ -156,7 +156,7 @@ export async function restartStep(start: Actie, application: { selection: Applic
   if (!heeftProductRecht(product, s0.soort === "keuring" ? "inspection.start" : "execution.start")) throw new Error("Geen MES-bevoegdheid om te starten");
   // G-169-B4 P05: eerst de eigen controles op de pc; pas daarna het ID vastleggen en versturen.
   const { selectie } = await prepareStart(body.stapcode, nummer, application, product, null, nieuwId());
-  const id = await claimRestart(start);
+  const { id, attempts } = await claimRestart(start);
   const reserved = { ...start, restartId: id };
   let detail: Registratie;
   // G-169-B4 P06: niet eindeloos wachten; zonder antwoord is de uitkomst onzeker en blijft het ID staan.
@@ -167,7 +167,9 @@ export async function restartStep(start: Actie, application: { selection: Applic
   } catch (e) {
     // G-169-B4 P03: alleen een zekere weigering geeft het ID vrij. Een serverfout, time-out of drukte kan betekenen
     // dat de server de start (of een eerdere poging met dit ID) toch heeft aangenomen.
-    const certain = e instanceof ApiFout && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429;
+    // G-169-B5 Q01: een 4xx is alleen zeker als dit ID precies één keer is verstuurd. Na een onzekere eerdere poging
+    // kan de server de start al hebben aangenomen en de nieuwe poging om een andere reden weigeren (zoals D165).
+    const certain = attempts === 1 && e instanceof ApiFout && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429;
     if (certain) await finishRestart(reserved, id, "refused");
     if (!certain) throw new Error("Niet zeker of de nieuwe start is aangekomen. Probeer opnieuw; dat geldt dan als dezelfde start." +
       (e instanceof ApiFout ? ` (${e.message})` : ""));
@@ -214,6 +216,41 @@ export function applyEquipmentChoice(base: Registratie, eis: string, middel: str
   keuze.wacht = true;
   c.lokaal = true;
   return c;
+}
+
+/** #169 pakket 3 (D172): de lokale kopie toont het gemelde middel als "nog niet verstuurd"; het telt niet als gekozen. */
+export function applyEquipmentReport(base: Registratie, eis: string, middel: string): Registratie {
+  const c = structuredClone(base);
+  const keuze = c.control_recipe?.middelkeuze?.find((k) => k.eis === eis);
+  if (!keuze || !keuze.kandidaten.some((k) => k.middel === middel)) throw new Error(changedCopyMessage(`middelenvereiste ${eis}`));
+  if (keuze.gekozen.includes(middel) || keuze.gemeld?.some((g) => g.middel === middel && g.status !== "rejected"))
+    throw new Error(`${middel} staat al bij ${eis}`);
+  if (keuze.gekozen.length + (keuze.gemeld ?? []).filter((g) => g.status !== "rejected").length >= keuze.aantal)
+    throw new Error(`Voor ${eis} is al genoeg gekozen of gemeld`);
+  keuze.gemeld = [...(keuze.gemeld ?? []), { middel, status: "wacht" }];
+  c.lokaal = true;
+  return c;
+}
+
+/**
+ * #169 pakket 3 (D172): "Werk klaar" in een lotstap zonder verbinding. De operator meldt welk middel hij heeft gebruikt.
+ * Geen middelkeuze (D165): de melding gaat via de wachtrij, met de tijd van nu, en de server toetst het middel op dat moment.
+ * Klopt het, dan staat het vast als gekozen; anders beoordeelt een ploegleider het. Afronden kan pas daarna, met verbinding.
+ */
+export async function reportEquipmentUse(reg: Registratie, eis: string, middel: string) {
+  const origineel = reg;
+  await assertLocalCopyUsable(reg.id);
+  const token = sessie.token;
+  const change = (base: Registratie) => applyEquipmentReport(base, eis, middel);
+  const context = { registratie: change(reg), applyTo: change };
+  await voegToe({
+    omschrijving: `${reg.stapcode} ${reg.lotnummer ?? reg.batchnummer}: ${middel} gebruikt voor ${eis}`,
+    methode: "POST",
+    pad: `/registraties/${reg.id}/middelen/gemeld`,
+    body: { id: nieuwId(), eis, middel },
+    registratieId: reg.id,
+  }, context, token);
+  Object.assign(origineel, (context as { stored?: Registratie }).stored ?? context.registratie);
 }
 
 /** G-161-B7 T03: de actuele lokale kopie past niet meer bij het formulier. */

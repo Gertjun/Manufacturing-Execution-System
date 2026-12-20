@@ -18,7 +18,7 @@ BEGIN
     FOR item IN SELECT value FROM jsonb_array_elements(p_rows) LOOP
         v_path:=item->>'path'; v_key:=item->>'request_key'; v_payload:=item->'payload';
         -- Precies de paden die een pc in de wachtrij zet (G-169-B1 V02).
-        IF v_path IS NULL OR v_path !~ '^(/(registraties|batches|lots|stilstand|overdracht)|/registraties/[0-9a-f-]{36}/(waarden|grondstoffen|instructies|afronden)|/stilstand/[0-9a-f-]{36}/einde)$'
+        IF v_path IS NULL OR v_path !~ '^(/(registraties|batches|lots|stilstand|overdracht)|/registraties/[0-9a-f-]{36}/(waarden|grondstoffen|instructies|afronden|middelen/gemeld)|/stilstand/[0-9a-f-]{36}/einde)$'
            OR char_length(v_path)>200 OR v_key IS NULL OR char_length(v_key) NOT BETWEEN 1 AND 200
            OR jsonb_typeof(v_payload) IS DISTINCT FROM 'object' OR octet_length(v_payload::text)>1048576 THEN
             RAISE EXCEPTION 'Ongeldige regel achtergebleven invoer' USING ERRCODE='22023';

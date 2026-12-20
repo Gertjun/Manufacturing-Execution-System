@@ -62,6 +62,12 @@ try {
     controleerOfflineActie({...handover,pad:"/stilstand/"+reg.id+"/einde",body:{}});
     check("Stapstilstand blijft offline toegestaan",true);
     await weigert("Middelstilstand opening nooit offline",()=>voegToe({...handover,pad:"/stilstand/middelen",body:{id:reg.id}}),/niet in de offline/);
+    // #169 pakket 3 (D172): gebruikt middel melden mag in de wachtrij (met uitvoeringsrecht); een middelkeuze nooit (D165).
+    controleerOfflineActie({ methode: "POST", omschrijving: "Fictieve melding", pad: "/registraties/"+reg.id+"/middelen/gemeld", registratieId: reg.id,
+      body: { id: "eeeeeeee-1720-4172-8172-000000000001", eis: "LIJN", middel: "V-01" } }, context);
+    check("D172 gebruikt middel melden mag offline met uitvoeringsrecht", true);
+    await weigert("D172 middel kiezen blijft niet offline", () => voegToe({ ...handover, pad: "/registraties/"+reg.id+"/middelen", registratieId: reg.id,
+      body: { id: "eeeeeeee-1720-4172-8172-000000000002", eis: "LIJN", middel: "V-01" } }, context), /niet in de offline/);
     await weigert("Middelstilstand einde nooit offline",()=>voegToe({...handover,pad:"/stilstand/middelen/"+reg.id+"/einde",body:{}}),/niet in de offline/);
     check("Geen geweigerde acties opgeslagen", (await opslag.alle("wachtrij")).length === 0);
 
@@ -370,6 +376,28 @@ try {
           check("#169-2 de tekst belooft alleen meetwaarden en noemt andere invoer", /Meetwaarden die je al had ingevoerd/.test(screen.textContent) && /andere invoer voer je opnieuw in/.test(screen.textContent));
           check("#169-2 de kopie van de geweigerde start staat niet bij Bezig", !screen.querySelector(`a[href="#/reg/${oldId}"]`) &&
             !!(await (await import("/invoer/src/registratieopslag.ts")).leesEigenRegistratie(oldId, registratieIdentiteit())));
+          // G-169-B5 Q02: de reden bewijzen. Staat de meetwaarde op de oude registratie nog te wachten (zoals bij een weigering die
+          // de pc nog niet kon wegschrijven, #172), dan houdt alleen de geweigerde start haar buiten "Bezig". Zonder verbinding,
+          // zodat niets wordt verstuurd; daarna gaat de regel terug naar zijn stand.
+          {
+            const { lokaleRegistraties } = await import("/invoer/src/registraties.ts");
+            Object.defineProperty(navigator, "onLine", { configurable: true, get: () => false });
+            // Met leesrecht, anders valt de kopie al om die reden weg.
+            const readRight = { product: "P1", permission: "execution.read" };
+            projectie.products.push(readRight); await vernieuwRechten();
+            const valueRow = (await rows()).find(r => /\/waarden$/.test(r.pad));
+            const { fout: _reason, ...waiting } = valueRow;
+            await opslag.zet("wachtrij", { ...waiting, status: "wacht" });
+            const listed = (await lokaleRegistraties()).map(r => r.id);
+            await stapScherm("PS1");
+            const stillWaiting = (await rows()).find(r => /\/waarden$/.test(r.pad))?.status === "wacht";
+            check("#169-2 Q02 ook met een wachtende meetwaarde staat de geweigerde start niet bij Bezig",
+              stillWaiting && !listed.includes(oldId) && !screen.querySelector(`a[href="#/reg/${oldId}"]`) && posted.length === 0);
+            await opslag.zet("wachtrij", valueRow);
+            projectie.products = projectie.products.filter(p => p !== readRight); await vernieuwRechten();
+            Object.defineProperty(navigator, "onLine", { configurable: true, get: () => true });
+            await stapScherm("PS1");
+          }
           Object.defineProperty(navigator, "onLine", { configurable: true, get: () => false });
           await weigert("#169-2 zonder verbinding niet opnieuw starten", () => restartStep(refusedRow, displayed, "P1"), /alleen met verbinding/);
           // G-169-B4 P01: scannen of een gewone start gaat niet om "alleen met verbinding" heen.
@@ -387,6 +415,16 @@ try {
           await weigert("#169-2 vastgehouden batch: niet opnieuw starten", async () => restartStep(await oldStart(), displayed, "P1"), /houdt deze batch vast/);
           check("#169-2 een weigering op de pc legt geen ID vast", !(await oldStart()).restartId && posted.length === 0);
           activeBatch = { ...batch, held: false }; await vernieuwWerkpakket();
+          // G-169-B5 Q03: scannen mét verbinding gaat via Opnieuw starten, direct naar de server (niet via de wachtrij).
+          await stapScherm("PS1");
+          answer = "refuse";
+          document.querySelectorAll(".melding").forEach(m => m.remove());
+          scan("FICT"); await settle(); await wq2.queueIdle();
+          check("#169-2 Q03 scannen met verbinding start opnieuw, direct naar de server",
+            posted.length === 1 && posted[0].id !== oldId && posted[0].stapcode === "PS1" && posted[0].batchnummer === "FICT" &&
+            (await rows()).length === 2 && !(await oldStart()).restartId && !(await oldStart()).restartAttempts &&
+            /batch staat niet klaar/.test(document.querySelector(".melding-fout")?.textContent ?? ""));
+          posted = [];
           // G-169-B4 P06: de knop toont dat hij bezig is; een tweede klik wordt tegengehouden.
           await stapScherm("PS1");
           answer = "hang";
@@ -399,7 +437,7 @@ try {
           check("#169-2 de knop is bezig tijdens het verzoek; een tweede klik stuurt niets", busy && postsWhileBusy === 1, `${busy}/${postsWhileBusy}`);
           const afterRefusal = await oldStart();
           check("#169-2 na een weigering: ID weer vrij, oude start ongewijzigd geblokkeerd", posted.length === 1 && posted[0].id !== oldId &&
-            !afterRefusal.restartId && !afterRefusal.restartedAs && afterRefusal.status === "fout" && wq2.isRestartableStart(afterRefusal));
+            !afterRefusal.restartId && !afterRefusal.restartAttempts && !afterRefusal.restartedAs && afterRefusal.status === "fout" && wq2.isRestartableStart(afterRefusal));
           answer = "offline";
           await weigert("#169-2 verbinding weg tijdens de start: onzekere uitkomst", async () => restartStep(await oldStart(), displayed, "P1"), /niet zeker/i);
           const uncertain = await oldStart();
@@ -408,19 +446,24 @@ try {
           answer = "busy";
           await weigert("#169-2 serverfout: onzekere uitkomst", async () => restartStep(await oldStart(), displayed, "P1"), /niet zeker/i);
           check("#169-2 na een serverfout blijft hetzelfde ID staan", (await oldStart()).restartId === posted[1].id && posted[2].id === posted[1].id);
+          // G-169-B5 Q01: een 4xx na een onzekere poging is geen zekere weigering (de eerste poging kan zijn aangenomen).
+          answer = "refuse";
+          await weigert("#169-2 Q01 weigering bij een volgende poging: onzekere uitkomst", async () => restartStep(await oldStart(), displayed, "P1"), /niet zeker/i);
+          check("#169-2 Q01 na een weigering bij een volgende poging blijft hetzelfde ID staan",
+            (await oldStart()).restartId === posted[1].id && posted[3].id === posted[1].id && (await oldStart()).restartAttempts === 3);
           // G-169-B4 P02: wisselt de sessie terwijl het antwoord binnenkomt, dan staat de nieuwe start toch vast.
           answer = "switch";
           await weigert("#169-2 sessie gewisseld tijdens het antwoord: melding", async () => restartStep(await oldStart(), displayed, "P1"), /Sessie gewijzigd/);
           sessie.token = aToken;
-          const startedId = posted[3].id;
+          const startedId = posted[4].id;
           const after = await oldStart();
           const all = await rows();
           check("#169-2 opnieuw proberen gebruikt hetzelfde ID; de server start de nieuwe registratie",
-            posted.length === 4 && posted[3].id === posted[1].id && posted[3].stapcode === "PS1" && posted[3].batchnummer === "FICT" &&
-            posted[3].control_recipe_revisie_id === revision);
+            posted.length === 5 && posted[4].id === posted[1].id && posted[4].stapcode === "PS1" && posted[4].batchnummer === "FICT" &&
+            posted[4].control_recipe_revisie_id === revision);
           const started = { id: startedId };
           check("#169-2 de geweigerde start en haar invoer blijven bewaard en geblokkeerd; geen nieuwe wachtrijregel",
-            after.restartedAs === started.id && !after.restartId && after.status === "fout" && all.length === 2 &&
+            after.restartedAs === started.id && !after.restartId && !after.restartAttempts && after.status === "fout" && all.length === 2 &&
             all.find(r => /\/waarden$/.test(r.pad))?.status === "beoordeling" && !!wq2.refusedStart(all, oldId) && !wq2.isRestartableStart(after));
           await stapScherm("PS1");
           check("#169-2 na opnieuw starten toont de werkvoorraad geen geweigerde start meer en de oude kopie niet bij Bezig",
@@ -2196,7 +2239,7 @@ try {
   }
   for (const naam of results) console.log("OK " + naam);
   // Exacte telling: een stil overgeslagen controle valt zo op (G-161-B4).
-  assert.equal(results.length, 362, `aantal controles ${results.length}`);
+  assert.equal(results.length, 368, `aantal controles ${results.length}`);
   console.log(results.length + " D101-controles geslaagd");
 } finally {
   await browser?.close();

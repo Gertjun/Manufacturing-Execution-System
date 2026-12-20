@@ -469,6 +469,191 @@ try {
   check("N08 tweede bevoegde: afwijzen geweigerd, zaak blijft open", !!reviewer && (await resolve("rejected")) === 422 && (await cases())[0].status === "open");
   check("N08 tweede bevoegde: nagekeken", (await resolve("handled")) === 200 && (await cases())[0].status === "handled");
   check("N06 een nagekeken uitzondering blijft geldig", JSON.stringify((await q("SELECT fabriek.held_input_exception_missing($1,ARRAY[$2]::uuid[]) AS m", [latePacking, made.id]))[0].m) === "[]");
+
+  console.log("\nWerk klaar zonder verbinding: gebruikt middel melden (#169 pakket 3, D172)");
+  // Verwachtingen vooraf:
+  // - Zonder verbinding is Kiezen uit en staat "Werk klaar melden" klaar. De melding gaat in de wachtrij met de tijd van de
+  //   melding; er wordt niets gekozen en afronden blijft uit.
+  // - Met verbinding toetst de server het middel op het gemelde moment. Vrij toen: het staat vast als gekozen, met die tijd.
+  //   Toen elders in gebruik: een open zaak "Gebruikt middel gemeld"; niets vastgelegd, Kiezen niet aangeboden.
+  // - Akkoord van een ándere ploegleider legt het middel vast op naam van de melder met de tijd van de melding; de melder zelf
+  //   kan dat niet. Geblokkeerd op het gemelde moment: geen Akkoord mogelijk, Niet akkoord legt niets vast. Pas na dat
+  //   moment geblokkeerd: gewoon gekozen. Een moment in de toekomst gaat naar de ploegleider.
+  // - Hetzelfde verzoek nog eens: dezelfde uitkomst, geen tweede vastlegging. Zonder uitvoeringsrecht: geweigerd.
+  const newPacking = async () => {
+    const [lot] = await q(`SELECT n.id FROM fabriek.lot n JOIN fabriek.lot_contract_snapshot x ON x.lot_id = n.id
+      WHERE n.status = 'gereed' AND NOT EXISTS (SELECT 1 FROM fabriek.herbewerking h WHERE h.lot_id = n.id) ORDER BY n.lotnummer LIMIT 1`);
+    await q("INSERT INTO fabriek.herbewerking(lot_id,processtap_id,reden,aangemaakt_door) SELECT $1,id,'fictief',$2 FROM fabriek.processtap WHERE code='PS18'", [lot.id, open.quality]);
+    await db.query("BEGIN");
+    await db.query("SET LOCAL search_path = fabriek, public");
+    const id = (await db.query("SELECT start_stap('PS18',NULL,$1,$2,$3) AS id", [lot.id, open.pc, open.op])).rows[0].id;
+    await db.query("COMMIT");
+    return id;
+  };
+  const usesOf = (id) => q(`SELECT u.id, e.code, g.gebruikersnaam AS who, u.device_at FROM fabriek.lot_contract_equipment_use u JOIN fabriek.equipment e ON e.id = u.equipment_id
+      JOIN fabriek.gebruiker g ON g.id = u.selected_by WHERE u.registration_id = $1`, [id]);
+  const reportsOf = (id) => q(`SELECT x.*, c.status AS case_status, c.reason_code FROM fabriek.lot_contract_equipment_report x
+      LEFT JOIN fabriek.execution_input_case c ON c.id = x.case_id WHERE x.registration_id = $1 ORDER BY x.recorded_at`, [id]);
+  // Eerst weg van het oude scherm, zodat het wachten op "Middelen" niet het vorige scherm vindt.
+  const openReg = async (id) => {
+    await page.evaluate(() => { location.hash = "#/wachtrij"; });
+    await page.getByRole("heading", { level: 1 }).waitFor();
+    await page.waitForFunction(() => !document.querySelector(".veld-code"));
+    await page.evaluate((x) => { location.hash = `#/reg/${x}`; }, id);
+    await page.getByRole("heading", { name: "Middelen", exact: true }).waitFor();
+  };
+  const reportButton = row.getByRole("button", { name: "Werk klaar melden", exact: true });
+  const reportLine = async (line) => {
+    await row.locator("select").selectOption(line);
+    await reportButton.click();
+    await dialoog().getByRole("button", { name: "Werk klaar melden", exact: true }).click();
+    await row.getByText(`${line} gemeld als gebruikt, nog niet verstuurd`).waitFor();
+  };
+  const finish = page.getByRole("button", { name: "Stap afronden", exact: true });
+  const p3 = await newPacking(), p4 = await newPacking();
+  const busyLines = await q(`SELECT e.code FROM fabriek.lot_contract_equipment_use u JOIN fabriek.equipment e ON e.id = u.equipment_id
+      JOIN fabriek.stapregistratie r ON r.id = u.registration_id WHERE r.status = 'open'`);
+  // Beide stappen eerst met verbinding openen: de pc kent dan de lijnen zoals ze toen waren.
+  await page.goto(`${BASIS}/invoer/#/reg/${p4}`);
+  await chooseButton.waitFor();
+  const reportedLine = await row.locator("select").evaluate((s) => [...s.options].find((o) => o.value && !o.disabled)?.value);
+  await openReg(p3);
+  await chooseButton.waitFor();
+  check("Pakket 3: er is een vrije lijn om te melden", !!reportedLine && !busyLines.some((b) => b.code === reportedLine), reportedLine);
+  await page.waitForFunction(() => [...document.querySelectorAll("button")].find((b) => b.textContent === "Kiezen")?.disabled === false, null, { timeout: 20000 });
+  check("Met verbinding: geen knop Werk klaar melden", await reportButton.isHidden() && await row.locator("button", { hasText: "Werk klaar melden" }).count() === 1);
+  const reports = () => page.evaluate(() => new Promise((ok, fail) => {
+    const request = indexedDB.open("batch-invoer");
+    request.onerror = () => fail(request.error);
+    request.onsuccess = () => { const all = request.result.transaction("wachtrij").objectStore("wachtrij").getAll();
+      all.onsuccess = () => { ok(all.result.filter((a) => a.pad.endsWith("/middelen/gemeld"))); request.result.close(); }; };
+  }));
+  const reportRequests = [];
+  // Alleen verzoeken die de server werkelijk bereikten (een poging zonder verbinding telt niet).
+  page.on("response", (r) => { if (r.request().method() === "POST" && r.url().endsWith("/middelen/gemeld")) reportRequests.push(r.request()); });
+  await context.setOffline(true);
+  await reportButton.waitFor();
+  check("Zonder verbinding: Kiezen uit, Werk klaar melden zichtbaar", await chooseButton.isDisabled() && await reportButton.isVisible());
+  await row.locator("select").selectOption(reportedLine);
+  await reportButton.click();
+  await dialoog().getByText(/bewaart dit met de tijd van nu/).waitFor();
+  await shot("08-werk-klaar-melden-venster");
+  await dialoog().getByRole("button", { name: "Werk klaar melden", exact: true }).click();
+  await row.getByText(`${reportedLine} gemeld als gebruikt, nog niet verstuurd`).waitFor();
+  const t3 = Date.now();
+  const [pending3] = await reports();
+  check("Melding staat in de wachtrij met eis en middel, niets gekozen, afronden uit", (await reports()).length === 1 && pending3.status === "wacht" &&
+    pending3.body.eis === "LIJN" && pending3.body.middel === reportedLine && (await usesOf(p3)).length === 0 && await finish.isDisabled(),
+    JSON.stringify(pending3));
+  await shot("09-werk-klaar-gemeld");
+  // Dezelfde lijn in de tweede stap, iets later; de pc wist nog niet dat die lijn intussen in de eerste stap is gebruikt.
+  await page.waitForTimeout(1200);
+  await openReg(p4);
+  await reportLine(reportedLine);
+  check("Tweede melding in de wachtrij; niets verstuurd", (await reports()).length === 2 && reportRequests.length === 0);
+  await page.waitForTimeout(1500);
+  await context.setOffline(false);
+  for (let i = 0; i < 60 && (await reports()).length; i++) await page.waitForTimeout(500);
+  check("Met verbinding: beide meldingen verstuurd en uit de wachtrij", (await reports()).length === 0 && reportRequests.length === 2);
+  const [used3] = await usesOf(p3);
+  const [rep3] = await reportsOf(p3);
+  check("Met verbinding: de eerste melding staat vast als gekozen, op naam van de melder", !!used3 && used3.code === reportedLine && used3.who === "mes.supervisor" &&
+    rep3?.outcome === "chosen" && rep3.use_id === used3.id, JSON.stringify([used3, rep3]));
+  check("Met de tijd van de melding op de pc, niet die van het versturen", !!used3 && Math.abs(new Date(used3.device_at).getTime() - new Date(pending3.aangemaakt).getTime()) < 1000 &&
+    new Date(used3.device_at).getTime() <= t3, `${used3?.device_at} ${pending3.aangemaakt}`);
+  const [rep4] = await reportsOf(p4);
+  check("Tweede melding: lijn was toen elders in gebruik, dus open zaak en niets vastgelegd",
+    rep4?.outcome === "review" && rep4.problem === "in_use" && rep4.case_status === "open" && rep4.reason_code === "equipment_reported" && (await usesOf(p4)).length === 0,
+    JSON.stringify(rep4));
+  await page.reload();
+  await row.getByText(/de ploegleider beoordeelt het/).waitFor({ timeout: 20000 });
+  check("Het scherm toont dat de ploegleider beoordeelt; Kiezen niet aangeboden, afronden uit",
+    (await chooseButton.count()) === 0 && await finish.isDisabled() && (await row.innerText()).includes("elders in gebruik"));
+  await shot("10-gemeld-ploegleider-beoordeelt");
+  await openReg(p3);
+  check("Eerste stap: lijn gekozen, geen melding meer", (await row.locator(".veld-waarde").innerText()).trim() === reportedLine && !(await row.innerText()).includes("gemeld"));
+
+  // Herhaling en bevoegdheid, met de koppen die de wachtrij meestuurde.
+  const sentReport = reportRequests[0];
+  const resend = async (body, headers = {}) => (await fetch(sentReport.url(), { method: "POST",
+    headers: { ...sentReport.headers(), "content-type": "application/json", ...headers }, body: JSON.stringify(body) })).status;
+  check("Hetzelfde verzoek nog eens: aangenomen, geen tweede vastlegging", (await resend(sentReport.postDataJSON())) === 200 &&
+    (await usesOf(p3)).length === 1 && (await reportsOf(p3)).length === 1);
+  check("Hetzelfde verzoek-id met een ander middel: geweigerd", (await resend({ ...sentReport.postDataJSON(), middel: "V-01" })) >= 400 && (await reportsOf(p3)).length === 1);
+  const [station3] = await q("SELECT naam FROM fabriek.pc WHERE id = $1", [open.pc]);
+  const qa = (await (await fetch(`${BASIS}/auth/login`, { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ gebruikersnaam: "mes.quality.approver", wachtwoord: "demo", pc: station3.naam }) })).json()).token;
+  check("Zonder uitvoeringsrecht: geweigerd", (await resend({ id: crypto.randomUUID(), eis: "LIJN", middel: reportedLine }, { authorization: `Bearer ${qa}` })) === 403);
+
+  // Portaal: de melder ziet de zaak, maar beslist niet zelf; een andere ploegleider geeft akkoord.
+  await page.goto(`${BASIS}/portaal/#/productie/offline-invoer`);
+  const reportCard = page.locator(".offline-zaak").filter({ hasText: "Gebruikt middel gemeld zonder verbinding" });
+  await reportCard.waitFor();
+  const reportText = await reportCard.innerText();
+  check("Portaal: zaak met middel, eis, tijd van de melding, reden en Akkoord/Niet akkoord",
+    reportText.includes(`Gemeld: ${reportedLine} gebruikt voor LIJN`) && reportText.includes("elders in gebruik") && reportText.includes("mes.supervisor") &&
+    await reportCard.getByRole("button", { name: "Akkoord", exact: true }).count() === 1 && await reportCard.getByRole("button", { name: "Niet akkoord", exact: true }).count() === 1);
+  await shot("11-portaal-gemeld-middel");
+  await reportCard.getByRole("button", { name: "Akkoord", exact: true }).click();
+  await page.getByLabel("Reden").fill("Zelf akkoord");
+  await page.getByLabel("Je wachtwoord (bevestiging)").fill("demo");
+  await page.locator("dialog").getByRole("button", { name: "Akkoord", exact: true }).click();
+  await page.waitForTimeout(800);
+  check("De melder kan zijn eigen melding niet goedkeuren", (await reportsOf(p4))[0].case_status === "open" && (await usesOf(p4)).length === 0);
+  await q("INSERT INTO fabriek.gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES ('f172.reviewer','pending',fabriek.wachtwoord_hash('demo'))");
+  await q("INSERT INTO fabriek.authorization_grant(user_id,role_code) SELECT id,'shift_supervisor' FROM fabriek.gebruiker WHERE gebruikersnaam = 'f172.reviewer'");
+  const reviewer172 = (await (await fetch(`${BASIS}/auth/login`, { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ gebruikersnaam: "f172.reviewer", wachtwoord: "demo" }) })).json()).token;
+  const decide = async (caseId, besluit) => (await fetch(`${BASIS}/conflicten/offline-invoer/${caseId}/afhandelen`, { method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${reviewer172}` }, body: JSON.stringify({ besluit, reden: "Fictief beoordeeld", wachtwoord: "demo" }) })).status;
+  check("Andere ploegleider: Akkoord", !!reviewer172 && (await decide(rep4.case_id, "handled")) === 200);
+  const [used4] = await usesOf(p4);
+  const [after4] = await reportsOf(p4);
+  check("Akkoord: lijn vastgelegd op naam van de melder, met de tijd van de melding; zaak afgehandeld",
+    used4?.code === reportedLine && used4.who === "mes.supervisor" && used4.device_at?.getTime() === rep4.device_at?.getTime() &&
+    after4.decision === "accepted" && after4.use_id === used4.id && after4.case_status === "handled", JSON.stringify([used4, after4]));
+  await page.goto(`${BASIS}/invoer/#/reg/${p4}`);
+  await row.locator(".veld-waarde").waitFor({ timeout: 20000 });
+  check("Invoerscherm na akkoord: lijn gekozen, geen melding meer", (await row.locator(".veld-waarde").innerText()).trim() === reportedLine && !(await row.innerText()).includes("gemeld"));
+
+  // Het gemelde moment telt. Een lijn die pas ná de melding werd geblokkeerd: gekozen. Een lijn die toen al geblokkeerd
+  // was: geen Akkoord mogelijk. Een moment in de toekomst: naar de ploegleider.
+  const p5 = await newPacking(), p6 = await newPacking();
+  const [others] = await q(`SELECT array_agg(e.code ORDER BY e.code) AS codes FROM fabriek.equipment e WHERE e.code IN ('V-01','V-02','V-03') AND e.code <> $1`, [reportedLine]);
+  const [lineA, lineB] = others.codes;
+  const [lastUseA] = await q(`SELECT max(coalesce(u.device_at,u.recorded_at)) AS t FROM fabriek.lot_contract_equipment_use u JOIN fabriek.equipment e ON e.id = u.equipment_id WHERE e.code = $1`, [lineA]);
+  const before = new Date((lastUseA.t ? new Date(lastUseA.t).getTime() : Date.now()) - 60_000);
+  const block = async (code, status) => q(`INSERT INTO fabriek.equipment_status_history(equipment_id,revision,status,reason,created_by)
+      SELECT e.id, coalesce((SELECT max(revision) FROM fabriek.equipment_status_history h WHERE h.equipment_id = e.id),0)+1, $2, 'Fictief', $3
+        FROM fabriek.equipment e WHERE e.code = $1`, [code, status, open.quality]);
+  await block(lineA, "blocked");
+  const reportAt = async (reg, line, at) => (await fetch(`${BASIS}/registraties/${reg}/middelen/gemeld`, { method: "POST",
+    headers: { ...sentReport.headers(), "content-type": "application/json", "x-batchgui-moment": at.toISOString(), "x-batchgui-verzonden": new Date().toISOString() },
+    body: JSON.stringify({ id: crypto.randomUUID(), eis: "LIJN", middel: line }) })).status;
+  check("Geblokkeerd pas na het gemelde moment (en toen vrij): gekozen", (await reportAt(p5, lineA, before)) === 200 &&
+    (await usesOf(p5))[0]?.code === lineA && (await reportsOf(p5))[0]?.outcome === "chosen", JSON.stringify(await reportsOf(p5)));
+  check("Een moment in de toekomst: naar de ploegleider", (await reportAt(p6, lineB, new Date(Date.now() + 3_600_000))) === 200 &&
+    (await reportsOf(p6))[0]?.problem === "time" && (await usesOf(p6)).length === 0);
+  await block(lineB, "blocked");
+  check("Geblokkeerd op het gemelde moment: naar de ploegleider", (await reportAt(p6, lineB, new Date())) === 200 &&
+    (await reportsOf(p6))[1]?.problem === "blocked" && (await usesOf(p6)).length === 0, JSON.stringify(await reportsOf(p6)));
+  const [timeCase, blockedCase] = await reportsOf(p6);
+  await page.goto(`${BASIS}/portaal/#/productie/offline-invoer`);
+  const blockedCard = page.locator(".offline-zaak").filter({ hasText: "op dat moment geblokkeerd" });
+  await blockedCard.waitFor();
+  check("Portaal: bij een geblokkeerd middel alleen Niet akkoord", await blockedCard.getByRole("button", { name: "Akkoord", exact: true }).count() === 0 &&
+    await blockedCard.getByRole("button", { name: "Niet akkoord", exact: true }).count() === 1 && (await blockedCard.innerText()).includes("ook niet met akkoord"));
+  await shot("12-portaal-geblokkeerd-middel");
+  check("Akkoord op een geblokkeerd middel: geweigerd, niets vastgelegd", (await decide(blockedCase.case_id, "handled")) >= 400 &&
+    (await usesOf(p6)).length === 0 && (await reportsOf(p6))[1].case_status === "open");
+  check("Niet akkoord: besluit vastgelegd, niets gekozen", (await decide(blockedCase.case_id, "rejected")) === 200 &&
+    (await reportsOf(p6))[1].decision === "rejected" && (await reportsOf(p6))[1].case_status === "rejected" && (await usesOf(p6)).length === 0);
+  check("Niet akkoord op het toekomstige moment", (await decide(timeCase.case_id, "rejected")) === 200);
+  await block(lineB, "available");
+  await page.goto(`${BASIS}/invoer/#/reg/${p6}`);
+  await row.getByText(/geen akkoord van de ploegleider/).first().waitFor({ timeout: 20000 });
+  check("Invoerscherm na Niet akkoord: melding zichtbaar en Kiezen weer mogelijk", await chooseButton.count() === 1 && await finish.isDisabled());
+  await shot("13-geen-akkoord");
 } catch (e) {
   console.log("  AFGEBROKEN", e.message);
   await shot("fout").catch(() => {});

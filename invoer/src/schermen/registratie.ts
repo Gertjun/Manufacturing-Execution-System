@@ -3,7 +3,7 @@
 import { GeenVerbinding, stuur } from "../api";
 import { leesGetal, markeringTekst, markeringVoorVeld, toonGetal } from "../markering";
 import { drukEtikettenAf, FORMATEN, type EtiketInfo, type Formaat } from "../../../gedeeld/etiket";
-import { beslisKeuring, bevestigInstructie, chooseEquipment, corrigeer, EQUIPMENT_ONLINE_ONLY, makeEquipmentException, mayMakeEquipmentException, corrigeerGrondstof, losConflictOp, registratie, rondAf, slaGrondstoffenOp, slaWaardenOp, stappen, type GrondstofInvoer, type Invoer, uncertainEquipment } from "../registraties";
+import { beslisKeuring, bevestigInstructie, chooseEquipment, corrigeer, reportEquipmentUse, EQUIPMENT_ONLINE_ONLY, makeEquipmentException, mayMakeEquipmentException, corrigeerGrondstof, losConflictOp, registratie, rondAf, slaGrondstoffenOp, slaWaardenOp, stappen, type GrondstofInvoer, type Invoer, uncertainEquipment } from "../registraties";
 import { sessie } from "../sessie";
 import { heeftProductRecht, rechtenOnline } from "../rechten";
 import { blockedRegistration, earlierValues, heeftWachtende, heldInput, isRestartableStart, opStatus, startRefusalMessage } from "../wachtrij";
@@ -231,7 +231,14 @@ function teken(reg: Registratie) {
     capacity_unknown: "capaciteit onbekend", blocked: "geblokkeerd", in_use: "bezet" };
   // #163 (D165): kiezen kan alleen met verbinding; zonder verbinding staat de reden erbij en is de knop uit.
   const equipmentButtons: HTMLButtonElement[] = [];
-  const equipmentNotice = h("p", { class: "waarschuwing", role: "status", hidden: true }, `${EQUIPMENT_ONLINE_ONLY} Andere invoer kun je wel opslaan.`);
+  // #169 pakket 3 (D172): zonder verbinding meldt de operator na het werk welk middel hij gebruikte; geen keuze vooraf.
+  const reportButtons: HTMLElement[] = [];
+  const equipmentNotice = h("p", { class: "waarschuwing", role: "status", hidden: true },
+    `${EQUIPMENT_ONLINE_ONLY} Is het werk klaar? Meld dan welk middel je hebt gebruikt; de server controleert dat zodra er verbinding is. Andere invoer kun je wel opslaan.`);
+  const pendingReports = (k: EquipmentChoice) => (k.gemeld ?? []).filter((g) => g.status !== "rejected");
+  const REPORT_TEXT = { wacht: "gemeld als gebruikt, nog niet verstuurd", review: "gemeld als gebruikt; de ploegleider beoordeelt het",
+    rejected: "gemeld als gebruikt; geen akkoord van de ploegleider" } as const;
+  const lowerFirst = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
   // G-163-B1 V01/V02: is een eerdere keuze nog onzeker, dan kan op die rij alleen die keuze worden gecontroleerd.
   let uncertain: { eis: string; middel: string } | undefined;
   const equipmentRows: { eis: string; select: HTMLSelectElement; button: HTMLButtonElement; note: HTMLElement }[] = [];
@@ -275,7 +282,32 @@ function teken(reg: Registratie) {
     const keuze = h("select", { id: `m-${k.eis}` },
       h("option", { value: "" }, vrij.length ? "Maak een keuze" : "Geen middel beschikbaar"),
       k.kandidaten.map((c) => h("option", { value: c.middel, disabled: !!c.reden }, `${c.middel} ${c.naam}${c.reden ? ` (${REASON_TEXT[c.reden] ?? "niet beschikbaar"})` : ""}`))) as HTMLSelectElement;
-    const kan = k.gekozen.length < k.aantal && opVloer && reg.status === "open";
+    // D172: een gemeld middel dat nog wacht of wordt beoordeeld, houdt zijn plaats vast; pas na "geen akkoord" weer kiezen.
+    const kan = k.gekozen.length + pendingReports(k).length < k.aantal && opVloer && reg.status === "open";
+    const canReport = kan;
+    const report = canReport ? h("button", { class: "knop knop-klein", onclick: bezigBij(async () => {
+      const chosen = keuze.value;
+      if (!chosen) return melding("Kies eerst het middel dat je hebt gebruikt", "fout");
+      const current = vastHouden();
+      const ok = await bevestig("Werk klaar melden", h("div", {},
+        h("p", {}, `Je meldt dat je ${chosen} hebt gebruikt voor ${k.eis} ${k.omschrijving}. De pc bewaart dit met de tijd van nu.`),
+        h("p", {}, "Zodra er verbinding is, controleert de server het middel. Klopt het, dan rond je daarna de stap af; anders beoordeelt de ploegleider het.")),
+        "Werk klaar melden");
+      if (!ok || !current()) return;
+      try {
+        await reportEquipmentUse(reg, k.eis, chosen);
+        if (!current()) return;
+        redrawKeepingInput(reg);
+        melding(`${chosen} gemeld als gebruikt`, "ok");
+      } catch (e) {
+        if (current()) melding((e as Error).message, "fout");
+      }
+    }) }, "Werk klaar melden") as HTMLButtonElement : null;
+    // In een span: de knopstijl zou het hidden-attribuut van de knop zelf overschrijven.
+    const reportWrap = report ? h("span", { hidden: true }, report) : null;
+    if (reportWrap) reportButtons.push(reportWrap);
+    const reports = (k.gemeld ?? []).map((g) => h("div", { class: g.status === "rejected" ? "waarschuwing" : "sub", role: "status" },
+      `${g.middel} ${REPORT_TEXT[g.status]}`, g.reden && g.status !== "wacht" ? `: ${lowerFirst(g.reden)}` : "", g.gemeld_op ? ` (gemeld ${tijd(g.gemeld_op)})` : ""));
     const choose = kan ? h("button", { class: "knop knop-klein", onclick: bezigBij(async () => {
       const checking = uncertain?.eis === k.eis;
       const chosen = checking ? uncertain!.middel : keuze.value;
@@ -301,11 +333,12 @@ function teken(reg: Registratie) {
     }
     return h("div", { class: "veld" },
       h("div", {}, h("div", { class: "veld-code" }, `${k.eis} ${k.omschrijving}`),
-        h("div", { class: "veld-grens" }, k.aantal === 1 ? "Kies één middel" : `Kies ${k.aantal} middelen`), uncertainNote),
+        h("div", { class: "veld-grens" }, k.aantal === 1 ? "Kies één middel" : `Kies ${k.aantal} middelen`), uncertainNote, reports),
       k.gekozen.length ? h("div", { class: "veld-waarde" }, k.gekozen.join(", "), k.wacht ? h("span", { class: "eenheid" }, " (nog niet verstuurd)") : null)
-        : kan ? h("div", { class: "veld-invoer" }, h("label", { for: `m-${k.eis}` }, "Middel", keuze)) : h("div", { class: "sub" }, "Nog niet gekozen"),
+        : kan ? h("div", { class: "veld-invoer" }, h("label", { for: `m-${k.eis}` }, "Middel", keuze))
+        : h("div", { class: "sub" }, pendingReports(k).length ? "Nog niet bevestigd" : "Nog niet gekozen"),
       h("div", { class: "veld-rechts" }, kan && k.gekozen.length ? h("label", { for: `m-${k.eis}` }, "Nog een middel", keuze) : null,
-        choose));
+        choose, reportWrap));
   };
 
   const opslaan = h("button", { class: "knop knop-hoofd", disabled: true }, "Opslaan") as HTMLButtonElement;
@@ -396,6 +429,8 @@ function teken(reg: Registratie) {
       klaar > 0 ? `${klaar} ${klaar === 1 ? "invoer" : "invoeren"} klaar om op te slaan${ontbreekt > 0 ? "; de stap afronden kan als alle verplichte velden zijn opgeslagen" : ""}` :
       ontbreekt > 0 ? `Nog ${ontbreekt} ${ontbreekt === 1 ? "veld" : "velden"} in te vullen; daarna kun je de stap afronden` :
       teBevestigen > 0 && reg.status === "open" ? `Nog ${teBevestigen} ${teBevestigen === 1 ? "instructie" : "instructies"} te bevestigen; daarna kun je de stap afronden` :
+      nogKiezen > 0 && reg.status === "open" && middelkeuze.some((k) => pendingReports(k).length) ?
+        "Gebruikt middel gemeld; afronden kan zodra de server het heeft bevestigd (met verbinding)" :
       nogKiezen > 0 && reg.status === "open" ? `Kies nog ${nogKiezen === 1 ? "een middel" : `middelen voor ${nogKiezen} vereisten`}; daarna kun je de stap afronden` :
       reg.status === "open" ? "Alle velden zijn ingevuld" : "";
   };
@@ -711,7 +746,7 @@ function teken(reg: Registratie) {
   );
   werkBij();
   if (equipmentButtons.length) {
-    watchEquipmentConnection(equipmentNotice, [...equipmentButtons, exceptionButton]);
+    watchEquipmentConnection(equipmentNotice, [...equipmentButtons, exceptionButton], reportButtons);
     void showUncertainEquipment();
     void showHeldInput();
   }
@@ -719,12 +754,14 @@ function teken(reg: Registratie) {
 }
 
 /** Zolang deze knoppen op het scherm staan: uit zonder verbinding, met de reden erbij (#163, D165). */
-function watchEquipmentConnection(notice: HTMLElement, buttons: HTMLButtonElement[]) {
+function watchEquipmentConnection(notice: HTMLElement, buttons: HTMLButtonElement[], reportButtons: HTMLElement[] = []) {
   let stop: (() => void) | undefined;
   stop = opStatus((st) => {
     if (!notice.isConnected) { stop?.(); return; }
     notice.hidden = st.verbonden;
     for (const button of buttons) button.disabled = !st.verbonden;
+    // D172: alleen zonder verbinding; met verbinding kies je het middel gewoon.
+    for (const button of reportButtons) button.hidden = st.verbonden;
   });
 }
 
