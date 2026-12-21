@@ -37,7 +37,7 @@ on:
       - 'docs/project/**'
       - 'docs/manuals/**'
   pull_request:
-    branches: [main, feature/windows-acceptance-4-6, feature/169-achtergebleven-invoer]
+    branches: [main, feature/windows-acceptance-4-6]
     types: [opened, synchronize, reopened, labeled]
     paths:
       - 'README.md'
