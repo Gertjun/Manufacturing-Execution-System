@@ -1854,6 +1854,33 @@ try {
                 await verwerk(); await wq.queueIdle();
                 check("G-170 V03 werkt de opslag weer: A opgeruimd zonder tweede verzending", posts === 2 && (await opslag.alle("wachtrij")).length === 0, `${posts}`);
               }
+              // i4) G-170-B2 T-V03: hetzelfde met een weigering (409 { fout }) die de pc niet kan wegschrijven en ook niet buiten
+              // het tabblad kan markeren: elke ronde stopt; daarna gaat B, en wordt de weigering van A zonder tweede verzending bewaard.
+              {
+                const realUpdate = opslag.updateQueueEntry, realSet = Storage.prototype.setItem;
+                await reset(); posts = 0; sentTo.length = 0;
+                onPost = async (url) => { posts++; sentTo.push(url); return url.includes(regB) ? json({}) : new Response(JSON.stringify({ fout: "Fictieve weigering V03" }), { status: 409 }); };
+                await addRow(measurement());
+                const r1 = (await opslag.alle("wachtrij")).find(r => r.registratieId === regId).volgnr;
+                await addRow(measurementB("2026-12-01T06:00:10.000Z"));
+                opslag.updateQueueEntry = async (volgnr, fn) => { if (volgnr === r1) throw new DOMException("Fictieve opslagfout", "UnknownError"); return realUpdate.call(opslag, volgnr, fn); };
+                Storage.prototype.setItem = function (k, v) { if (String(k).startsWith("batchgui:wachtrij:")) throw new DOMException("Fictief vol", "QuotaExceededError"); return realSet.call(this, k, v); };
+                await verwerk(); await wq.queueIdle();
+                const afterFirst = posts;
+                await verwerk(); await wq.queueIdle();
+                await verwerk(); await wq.queueIdle();
+                check("G-170 V03 weigering alleen in dit tabblad: ook de volgende rondes versturen niets, melding blijft",
+                  afterFirst === 1 && posts === 1 && (await opslag.alle("wachtrij")).filter(r => r.registratieId === regB).length === 1 && statusNow.opslagProbleem === true, `${afterFirst}/${posts}`);
+                Storage.prototype.setItem = realSet;
+                await verwerk(); await wq.queueIdle();
+                check("G-170 V03 weigering: kan de markering weer bewaard worden, dan gaat B", posts === 2 &&
+                  (await opslag.alle("wachtrij")).filter(r => r.registratieId === regB).length === 0, `${posts}`);
+                opslag.updateQueueEntry = realUpdate;
+                await verwerk(); await wq.queueIdle();
+                const rowA = (await opslag.alle("wachtrij")).find(r => r.registratieId === regId);
+                check("G-170 V03 weigering: werkt de opslag weer, dan staat A als geweigerd, zonder tweede verzending",
+                  posts === 2 && rowA?.status === "fout" && rowA.serverRejected === true && rowA.fout === "Fictieve weigering V03", `${posts}/${JSON.stringify(rowA)}`);
+              }
               // j) #173 (D174): een geslaagd antwoord dat niet te lezen is (of een foutpagina van een tussenstation), is een onzekere
               // uitkomst: nooit geweigerd, de regel wacht en gaat later met dezelfde sleutel.
               for (const [label, response] of [["200 met onleesbare inhoud", () => new Response("<html>Fictief tussenstation</html>", { status: 200 })],
@@ -2459,7 +2486,7 @@ try {
   }
   for (const naam of results) console.log("OK " + naam);
   // Exacte telling: een stil overgeslagen controle valt zo op (G-161-B4).
-  assert.equal(results.length, 417, `aantal controles ${results.length}`);
+  assert.equal(results.length, 420, `aantal controles ${results.length}`);
   console.log(results.length + " D101-controles geslaagd");
 } finally {
   await browser?.close();

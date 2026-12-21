@@ -16,6 +16,7 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
   - Kleine verbeteringen in de tests van #178 (#179).
   - Een afronding die opnieuw wordt verstuurd omdat het antwoord niet aankwam, geeft geen valse weigering meer (#180, migratie 0286).
   - Ook een leeg antwoord of een foutpagina van een tussenstation telt als onzeker; een vaststaande uitkomst die alleen in het tabblad staat, houdt elke ronde tegen (herstel na G-170-B1).
+  - Ook batchnummer en stapcode van geweigerde invoer komen alleen uit bekende velden (herstel na G-170-B2).
 
 - Akkoord op een gemeld middel kijkt naar het moment van ontvangst (#178, D173, migratie 0283): lag het gemelde moment bij ontvangst te ver vooruit, dan telt bij een later Akkoord nog steeds elke blokkade van dat middel tijdens de stap, ook als de klok dat moment inmiddels heeft ingehaald. Eerder kon zo'n melding na een korte blokkade toch Akkoord krijgen. Dat geldt nu ook precies op de grens van 15 minuten (migratie 0284, G-178-B1 T01): bij reden "tijd" kijkt Akkoord altijd naar elke blokkade tijdens de stap.
 

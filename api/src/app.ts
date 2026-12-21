@@ -118,9 +118,13 @@ export async function bouwApp({ db, jwtGeheim, logger = false, invoerMap, portaa
     if (!pcId) return;
     const body = (req.body ?? {}) as Record<string, unknown>;
     const tekst = (x: unknown) => (typeof x === "string" ? x : null);
-    const batch = tekst(body.batchnummer) ?? (Array.isArray(body.batchnummers) ? tekst(body.batchnummers[0]) : null) ?? tekst(body.lotnummer);
+    // #170 (D174, G-170-B2 V07): alleen de velden die deze route kent. Ook batchnummer en stapcode voor het
+    // pilotoverzicht en de zaak komen hieruit, zodat een onbekend veld nergens als kolom terechtkomt.
+    const known = storableBody((req.routeOptions.schema as { body?: Record<string, unknown> } | undefined)?.body, req.body) as Record<string, unknown>;
+    const batch = tekst(known.batchnummer) ?? (Array.isArray(known.batchnummers) ? tekst(known.batchnummers[0]) : null) ?? tekst(known.lotnummer);
+    const stapcode = tekst(known.stapcode);
     await app.db.query("SELECT fabriek.leg_weigering_vast($1, $2, $3, $4, $5, $6, $7, $8)",
-      [pcId, sub ?? null, operatorId ?? null, req.url.split("?")[0], status, (req as { weigering?: string }).weigering ?? null, tekst(body.stapcode), batch])
+      [pcId, sub ?? null, operatorId ?? null, req.url.split("?")[0], status, (req as { weigering?: string }).weigering ?? null, stapcode, batch])
       .catch((e: Error) => req.log.warn({ err: e }, "geweigerde invoer niet vastgelegd"));
     // #120.5 (D124/C4): geweigerde handeling uit de offline wachtrij volledig bewaren voor gecontroleerde
     // beoordeling. Alleen wachtrijverzoeken (kop met apparaattijd); hetzelfde verzoek geeft geen tweede zaak.
@@ -135,9 +139,8 @@ export async function bouwApp({ db, jwtGeheim, logger = false, invoerMap, portaa
         ? requestKeyHeader.toLowerCase() : null;
       const sleutel = tekst(body.id) ?? clientKey ?? createHash("sha256").update(JSON.stringify([sub ?? null, pad, moment, body])).digest("hex");
       // #170 (D174): alleen de velden die deze route kent; de sleutel hierboven komt nog uit de volledige inhoud (zoals de pc).
-      const payload = storableBody((req.routeOptions.schema as { body?: Record<string, unknown> } | undefined)?.body, req.body);
       await app.db.query("SELECT fabriek.execution_input_case_record($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11)",
-        [pcId, sub ?? null, operatorId ?? null, pad, status, (req as { weigering?: string }).weigering ?? null, JSON.stringify(payload), moment, sleutel, batch, tekst(body.stapcode)])
+        [pcId, sub ?? null, operatorId ?? null, pad, status, (req as { weigering?: string }).weigering ?? null, JSON.stringify(known), moment, sleutel, batch, stapcode])
         .catch((e: Error) => req.log.warn({ err: e }, "offline invoerzaak niet vastgelegd"));
     }
   });

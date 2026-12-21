@@ -471,6 +471,16 @@ describe("productie van batch tot lot", () => {
     const ander = await verzoek("POST", `/registraties/${id}/afronden`, pl);
     assert.equal(ander.status, 422, JSON.stringify(ander.body));
     assert.match(ander.body.fout, /al afgerond of afgebroken/);
+    // G-170-B2 T-V05: alleen zelfde operator én zelfde pc. Zelfde operator op een andere pc, of een andere operator op
+    // dezelfde pc: geweigerd.
+    const completedPc = (await beheerDb.query("SELECT p.naam FROM fabriek.stapregistratie r JOIN fabriek.pc p ON p.id=r.afgerond_pc_id WHERE r.id=$1", [id])).rows[0].naam;
+    assert.equal(completedPc, "PC-01");
+    const opElders = await verzoek("POST", `/registraties/${id}/afronden`, await login("operator.c", "PC-02"));
+    assert.equal(opElders.status, 422, JSON.stringify(opElders.body));
+    assert.match(opElders.body.fout, /al afgerond of afgebroken/);
+    const opB = await verzoek("POST", `/registraties/${id}/afronden`, await login("operator.b", "PC-01"));
+    assert.equal(opB.status, 422, JSON.stringify(opB.body));
+    assert.match(opB.body.fout, /al afgerond of afgebroken/);
   });
 
   test("vier batches doorlopen PS1-PS15 en worden een lot", async () => {
@@ -3830,9 +3840,25 @@ describe("#120.5 conflictproces geweigerde offline invoer (D124/C4)", () => {
     assert.equal(onbekend,0,"geen onbekend veld bewaard");
     // G-170-B1 V01: een route zonder inhoudsschema kent geen enkel veld; de zaak krijgt een lege inhoud.
     const afKey=randomUUID();
-    const af0=await verzoek("POST",`/registraties/${randomUUID()}/afronden`,opa,{onbekend:"fictief-170-e",diep:{lijst:[{x:"fictief-170-f"}]}},{...koppen,"x-batchgui-request-key":afKey});
+    const afPad=`/registraties/${randomUUID()}/afronden`;
+    const af0=await verzoek("POST",afPad,opa,{onbekend:"fictief-170-e",diep:{lijst:[{x:"fictief-170-f"}]},batchnummer:"B-FICT-V07-A",stapcode:"FICT-V07-A"},{...koppen,"x-batchgui-request-key":afKey});
     assert.ok(af0.status>=400,JSON.stringify(af0));
-    assert.deepEqual((await wachtOp(afKey)).payload,{},"geen schema: lege inhoud");
+    const zaf=await wachtOp(afKey);
+    assert.deepEqual(zaf.payload,{},"geen schema: lege inhoud");
+    // G-170-B2 V07: ook batchnummer en stapcode alleen uit bekende velden, in de zaak én in het pilotoverzicht.
+    const geweigerd=async (pad:string)=>{
+      for (let i=0;i<40;i++) { const {rows}=await beheerDb.query("SELECT batchnummer,stapcode FROM fabriek.geweigerde_invoer WHERE pad=$1",[pad]); if (rows.length) return rows; await new Promise(r=>setTimeout(r,50)); }
+      assert.fail("geen geweigerde invoer voor "+pad);
+    };
+    assert.deepEqual([zaf.batchnummer,zaf.stapcode],[null,null],"afronden: onbekend batchnummer en stapcode niet in de zaak");
+    assert.deepEqual((await geweigerd(afPad)).map(r=>[r.batchnummer,r.stapcode]),[[null,null]],"afronden: ook niet in het pilotoverzicht");
+    const wPad=`/registraties/${randomUUID()}/waarden`, wKey=randomUUID();
+    await verzoek("POST",wPad,opa,{waarden:[{veldcode:"P",gemeten:1}],batchnummer:"B-FICT-V07-B",stapcode:"FICT-V07-B"},{...koppen,"x-batchgui-request-key":wKey});
+    const zw=await wachtOp(wKey);
+    assert.deepEqual([zw.batchnummer,zw.stapcode],[null,null],"waarden: onbekend batchnummer en stapcode niet in de zaak");
+    assert.deepEqual((await geweigerd(wPad)).map(r=>[r.batchnummer,r.stapcode]),[[null,null]],"waarden: ook niet in het pilotoverzicht");
+    const {rows:[{n:v07}]}=await beheerDb.query("SELECT count(*)::int AS n FROM fabriek.geweigerde_invoer WHERE batchnummer LIKE 'B-FICT-V07%' OR stapcode LIKE 'FICT-V07%'");
+    assert.equal(v07,0);
     // Een onbekend adres antwoordt in de vaste vorm { fout } (V02: zo onderscheidt de pc een echte weigering).
     const unknownPath=await verzoek("POST","/bestaat-niet-fictief",opa,{});
     assert.equal(unknownPath.status,404); assert.equal(typeof unknownPath.body.fout,"string");
@@ -3840,7 +3866,10 @@ describe("#120.5 conflictproces geweigerde offline invoer (D124/C4)", () => {
     await bestaandeBatch("B-2099-1700");
     const batchBody={id:randomUUID(),batchnummer:"B-2099-1700"};
     await verzoek("POST","/batches",opa,batchBody,koppen);
-    assert.deepEqual((await wachtOp(batchBody.id)).payload,batchBody,"bekende velden volledig bewaard");
+    const zb=await wachtOp(batchBody.id);
+    assert.deepEqual(zb.payload,batchBody,"bekende velden volledig bewaard");
+    assert.equal(zb.batchnummer,"B-2099-1700","bekend batchnummer: kolom gevuld");
+    assert.ok((await geweigerd("/batches")).some(r=>r.batchnummer==="B-2099-1700"),"bekend batchnummer ook in het pilotoverzicht");
     // Doorgestuurde achtergebleven invoer: begrensd op de route van die regel.
     const svPc=await login("mes.supervisor","PC-01");
     const ids=(await beheerDb.query("SELECT g.id AS user_id,o.id AS operator_id FROM fabriek.gebruiker g JOIN fabriek.operator o ON o.gebruiker_id=g.id WHERE g.gebruikersnaam='operator.a'")).rows[0];
