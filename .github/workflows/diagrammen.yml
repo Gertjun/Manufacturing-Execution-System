@@ -2,7 +2,7 @@ name: Diagramcontrole
 
 on:
   pull_request:
-    branches: [main, feature/windows-acceptance-4-6]
+    branches: [main, feature/windows-acceptance-4-6, feature/169-achtergebleven-invoer]
     types: [labeled]
   workflow_dispatch:
 

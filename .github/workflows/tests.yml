@@ -23,7 +23,7 @@ on:
       - 'docs/mes/VISUAL-STYLE.md'
       - 'tools/pakket/README.md'
   pull_request:
-    branches: [main, feature/windows-acceptance-4-6]
+    branches: [main, feature/windows-acceptance-4-6, feature/169-achtergebleven-invoer]
     paths-ignore:
       - 'README.md'
       - 'CLAUDE.md'
