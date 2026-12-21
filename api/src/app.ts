@@ -78,6 +78,9 @@ export async function bouwApp({ db, jwtGeheim, logger = false, invoerMap, portaa
   ).withTypeProvider<TypeBoxTypeProvider>();
   app.decorate("db", db);
   app.setErrorHandler(foutAfhandeling);
+  // G-170-B1 V02: ook een onbekend adres antwoordt in de vaste vorm { fout }, zodat het invoerscherm een echte weigering
+  // (bijvoorbeeld een pad dat na een update niet meer bestaat, D18) kan onderscheiden van een antwoord van een tussenstation.
+  app.setNotFoundHandler((_req, reply) => reply.status(404).send({ fout: "Onbekend adres" }));
   // #170 (D174): het inhoudsschema van elke route, om geweigerde invoer alleen met bekende velden te bewaren.
   app.addHook("onRoute", rememberRouteSchema);
 

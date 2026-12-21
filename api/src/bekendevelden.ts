@@ -2,7 +2,8 @@
  * #170 (D174): van geweigerde wachtrijinvoer bewaart de server alleen de velden die de route kent. Een veld dat het
  * schema van de route niet noemt (een onbekend veld, ook in een geneste lijst of in een object), wordt niet als zaak
  * bewaard. Bekende velden blijven zoals ze binnenkwamen, ook als hun waarde niet klopt: de ploegleider moet kunnen zien
- * wat er is ingevoerd. Een route zonder schema voor de inhoud kent geen beperking; dan blijft alles staan.
+ * wat er is ingevoerd. Een route zonder schema voor de inhoud kent geen enkel veld (G-170-B1 V01): dan wordt een lege
+ * inhoud bewaard. Een veld dat het schema als willekeurig noemt (Type.Unknown), blijft zoals het is.
  */
 import type { RouteOptions } from "fastify";
 
@@ -27,6 +28,9 @@ export function knownFields(schema: Schema, value: unknown): unknown {
   if (unconstrained(schema)) return value;
   const all = branches(schema);
   if (Array.isArray(value)) {
+    // Een vaste rij (tuple): per plaats begrenzen; wat buiten de rij valt, gaat weg.
+    const tuple = all.map((b) => Array.isArray(b.prefixItems) ? b.prefixItems : Array.isArray(b.items) ? b.items : undefined).find((t) => t) as Schema[] | undefined;
+    if (tuple) return value.slice(0, tuple.length).map((v, i) => knownFields(tuple[i], v) ?? null);
     const items = all.map((b) => b.items).filter((i) => i !== undefined && !Array.isArray(i)) as Schema[];
     if (!items.length) return all.some((b) => b.type === "array") ? value : undefined;
     const item: Schema = items.length === 1 ? items[0] : { anyOf: items };
@@ -56,6 +60,7 @@ export function knownFields(schema: Schema, value: unknown): unknown {
 
 /** Bewaarbare inhoud voor een zaak: altijd een object of lijst, alleen met bekende velden. */
 export function storableBody(schema: Schema, body: unknown): unknown {
+  if (schema === undefined) return {}; // G-170-B1 V01: geen schema, dus geen bekend veld
   const pruned = knownFields(schema, body ?? {});
   return pruned === undefined ? {} : pruned;
 }

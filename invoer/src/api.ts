@@ -42,7 +42,11 @@ export async function stuur<T>(methode: string, pad: string, body?: unknown, ext
   // die de server maar één keer aanneemt.
   let data: unknown;
   try { data = tekst ? JSON.parse(tekst) : null; } catch { throw new OnzekereUitkomst(r.status); }
-  if (!r.ok) throw new ApiFout(r.status, (data as { fout?: string } | null)?.fout ?? `Fout ${r.status}`, data);
+  // G-170-B1 V02: een fout van de server heeft altijd de vaste vorm { fout: "..." }. Een andere vorm, of 502, 503 of 504
+  // (tussenstation, of een server die niet bij de database kan), zegt niet of de invoer is aangenomen: ook onzeker.
+  const fout = (data as { fout?: unknown } | null)?.fout;
+  if (!r.ok && (r.status === 502 || r.status === 503 || r.status === 504 || typeof fout !== "string")) throw new OnzekereUitkomst(r.status);
+  if (!r.ok) throw new ApiFout(r.status, fout as string, data);
   return data as T;
 }
 

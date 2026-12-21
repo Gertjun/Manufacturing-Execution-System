@@ -462,6 +462,15 @@ describe("productie van batch tot lot", () => {
     assert.match(laat.body.fout, /intussen/);
     await verzoek("POST", `/registraties/${id}/grondstoffen`, op, { grondstoffen: [{ code: "GS-A", partij: "LEV-GS-A-TEST" }] });
     assert.equal((await verzoek("POST", `/registraties/${id}/afronden`, op)).status, 200);
+    // #180 (D174, 0286): dezelfde afronding nog eens (antwoord kwam niet aan): lukt, en verandert niets.
+    const voor = (await beheerDb.query("SELECT status,afgerond_op,afgerond_door,afgerond_pc_id FROM fabriek.stapregistratie WHERE id=$1", [id])).rows[0];
+    const nogEens = await verzoek("POST", `/registraties/${id}/afronden`, op, undefined, { "x-batchgui-moment": new Date().toISOString(), "x-batchgui-verzonden": new Date().toISOString() });
+    assert.equal(nogEens.status, 200, JSON.stringify(nogEens.body));
+    assert.deepEqual((await beheerDb.query("SELECT status,afgerond_op,afgerond_door,afgerond_pc_id FROM fabriek.stapregistratie WHERE id=$1", [id])).rows[0], voor);
+    // Een ander kan een afgeronde stap niet nog eens afronden.
+    const ander = await verzoek("POST", `/registraties/${id}/afronden`, pl);
+    assert.equal(ander.status, 422, JSON.stringify(ander.body));
+    assert.match(ander.body.fout, /al afgerond of afgebroken/);
   });
 
   test("vier batches doorlopen PS1-PS15 en worden een lot", async () => {
@@ -3819,7 +3828,15 @@ describe("#120.5 conflictproces geweigerde offline invoer (D124/C4)", () => {
     assert.deepEqual(z1.payload,{waarden:[{id:meetId,veldcode:"P",gemeten:"geen getal"},{veldcode:"Q",gemeten:2}]},JSON.stringify(z1.payload));
     const {rows:[{n:onbekend}]}=await beheerDb.query("SELECT count(*)::int AS n FROM fabriek.execution_input_case c WHERE c.payload::text LIKE '%fictief-170-%'");
     assert.equal(onbekend,0,"geen onbekend veld bewaard");
-    // Een route zonder vaste vorm voor de inhoud verandert niet: een geldige oude invoer blijft volledig (D18).
+    // G-170-B1 V01: een route zonder inhoudsschema kent geen enkel veld; de zaak krijgt een lege inhoud.
+    const afKey=randomUUID();
+    const af0=await verzoek("POST",`/registraties/${randomUUID()}/afronden`,opa,{onbekend:"fictief-170-e",diep:{lijst:[{x:"fictief-170-f"}]}},{...koppen,"x-batchgui-request-key":afKey});
+    assert.ok(af0.status>=400,JSON.stringify(af0));
+    assert.deepEqual((await wachtOp(afKey)).payload,{},"geen schema: lege inhoud");
+    // Een onbekend adres antwoordt in de vaste vorm { fout } (V02: zo onderscheidt de pc een echte weigering).
+    const unknownPath=await verzoek("POST","/bestaat-niet-fictief",opa,{});
+    assert.equal(unknownPath.status,404); assert.equal(typeof unknownPath.body.fout,"string");
+    // Een route met vaste vorm: bekende velden blijven volledig (D18).
     await bestaandeBatch("B-2099-1700");
     const batchBody={id:randomUUID(),batchnummer:"B-2099-1700"};
     await verzoek("POST","/batches",opa,batchBody,koppen);

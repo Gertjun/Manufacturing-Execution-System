@@ -7,13 +7,15 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
-- Veilig bijwerken en bewaren, bundel vóór de pilot (#170, #173, #174, #176, #177, #179, D174, migratie 0285):
+- Veilig bijwerken en bewaren, bundel vóór de pilot (#170, #173, #174, #176, #177, #179, #180, D174, migraties 0285 en 0286):
   - Van geweigerde wachtrijinvoer bewaart de server alleen de velden die hij kent (#170).
   - Een antwoord van de server dat niet te lezen is, telt niet meer als weigering: de invoer blijft wachten en gaat later opnieuw (#173).
   - Staat er na een update nog een tabblad met de vorige versie open, dan verstuurt dat tabblad niets meer en vraagt het om herladen (#174).
   - Werkt de opslag op de pc maar half, dan wacht alleen de invoer die er last van heeft; de rest gaat door, met uitleg op het scherm Verzenden (#176).
   - Een afgesloten zaak van een collega houdt het keuringsbesluit niet meer tegen tot die collega weer inlogt; een open zaak wel, met de melding dat het bij de ploegleider ligt (#177).
   - Kleine verbeteringen in de tests van #178 (#179).
+  - Een afronding die opnieuw wordt verstuurd omdat het antwoord niet aankwam, geeft geen valse weigering meer (#180, migratie 0286).
+  - Ook een leeg antwoord of een foutpagina van een tussenstation telt als onzeker; een vaststaande uitkomst die alleen in het tabblad staat, houdt elke ronde tegen (herstel na G-170-B1).
 
 - Akkoord op een gemeld middel kijkt naar het moment van ontvangst (#178, D173, migratie 0283): lag het gemelde moment bij ontvangst te ver vooruit, dan telt bij een later Akkoord nog steeds elke blokkade van dat middel tijdens de stap, ook als de klok dat moment inmiddels heeft ingehaald. Eerder kon zo'n melding na een korte blokkade toch Akkoord krijgen. Dat geldt nu ook precies op de grens van 15 minuten (migratie 0284, G-178-B1 T01): bij reden "tijd" kijkt Akkoord altijd naar elke blokkade tijdens de stap.
 

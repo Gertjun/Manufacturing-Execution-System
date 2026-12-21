@@ -811,6 +811,10 @@ try {
             status: "beoordeling", fout: "Door een ploegleider naar Invoer ter beoordeling gestuurd; wordt niet verstuurd", userId: "b", operatorId: "persoon-b",
             operatornaam: "Fictieve collega", requestKey: "eeeeeeee-eeee-4eee-8eee-00000000177" + n, caseId: caseIdValue, caseStatus: "open" });
           const rOpen = await colleague(caseOpen, 1), rClosed = await colleague(caseClosed, 2);
+          // G-170-B1 V04: de optimistische kopie van de collega moet na het archiveren ongeldig zijn.
+          const { registratieSleutel: sleutel177 } = await import("/invoer/src/registratieopslag.ts");
+          const colleagueCopy = sleutel177(regY, "b:persoon-b");
+          await opslag.zet("cache", { id: regY, product: "P1", stapcode: "PS1", lokaal: true, keuring: null, velden: [], fictiefZichtbaar: 1 }, colleagueCopy);
           let asked = [], zaakAnswer = () => [];
           const before177 = onPost;
           onPost = async (url, options) => {
@@ -825,6 +829,7 @@ try {
           const closedNow = await readRow(rClosed), openNow = await readRow(rOpen);
           check("#177 alleen zaak-ID's gevraagd, geen inhoud of naam", asked.length >= 1 && asked.every(b => Object.keys(b).join() === "cases") &&
             asked.at(-1).cases.includes(caseOpen) && asked.at(-1).cases.includes(caseClosed) && !JSON.stringify(asked).includes("Fictieve collega"));
+          check("#177 kopie van de collega ongeldig na het archiveren", (await opslag.haal("cache", colleagueCopy))?.staleAfterRejection === true);
           check("#177 afgesloten zaak van een collega gearchiveerd; open zaak ongewijzigd", archived177(closedNow) && closedNow.caseStatus === "handled" &&
             openNow.caseStatus === "open" && !archived177(openNow));
           check("#177 open zaak houdt nog tegen", await heeftWachtende(regY) && await waitingOnlyForReview(regY));
@@ -840,6 +845,7 @@ try {
           await reconcileInputCases();
           check("#177 onbekende status: niets gearchiveerd", (await readRow(rOther)).caseStatus === "open");
           for (const r of [rOpen, rClosed, rOther]) await opslag.weg("wachtrij", r);
+          await opslag.weg("cache", colleagueCopy);
           onPost = before177;
         }
         // ---- G-161-B4 ----
@@ -1816,10 +1822,49 @@ try {
                 await verwerk(); await wq.queueIdle();
                 check("#176 daarna A ook verstuurd, melding weg", posts === 2 && (await opslag.alle("wachtrij")).length === 0 && statusNow.opslagProbleem === false, `${posts}/${statusNow.opslagProbleem}`);
               }
+              // j0) G-170-B1 V02: een echte weigering van de server ({ fout }) blijft een weigering.
+              {
+                await reset(); posts = 0;
+                onPost = async () => { posts++; return new Response(JSON.stringify({ fout: "Fictieve weigering" }), { status: 409 }); };
+                await addRow(measurement());
+                await verwerk(); await wq.queueIdle();
+                const row = (await opslag.alle("wachtrij")).find(r => r.registratieId === regId);
+                check("G-170 V02 409 in de vorm van de API: geweigerd zoals voorheen", posts === 1 && row?.status === "fout" && row.serverRejected === true && row.fout === "Fictieve weigering", JSON.stringify(row));
+              }
+              // i3) G-170-B1 V03: blijft de markering alleen in dit tabblad, dan stopt ook de volgende ronde.
+              {
+                const realUpdate = opslag.updateQueueEntry, realSet = Storage.prototype.setItem;
+                await reset(); posts = 0; sentTo.length = 0; onPost = accepting;
+                await addRow(measurement());
+                const r1 = (await opslag.alle("wachtrij")).find(r => r.registratieId === regId).volgnr;
+                await addRow(measurementB("2026-12-01T06:00:09.000Z"));
+                opslag.updateQueueEntry = async (volgnr, fn) => { if (volgnr === r1) throw new DOMException("Fictieve opslagfout", "UnknownError"); return realUpdate.call(opslag, volgnr, fn); };
+                Storage.prototype.setItem = function (k, v) { if (String(k).startsWith("batchgui:wachtrij:")) throw new DOMException("Fictief vol", "QuotaExceededError"); return realSet.call(this, k, v); };
+                await verwerk(); await wq.queueIdle();
+                const afterFirst = posts;
+                await verwerk(); await wq.queueIdle();
+                await verwerk(); await wq.queueIdle();
+                check("G-170 V03 markering alleen in dit tabblad: ook de volgende rondes versturen niets, melding blijft",
+                  afterFirst === 1 && posts === 1 && (await opslag.alle("wachtrij")).filter(r => r.registratieId === regB).length === 1 && statusNow.opslagProbleem === true, `${afterFirst}/${posts}`);
+                Storage.prototype.setItem = realSet;
+                await verwerk(); await wq.queueIdle();
+                check("G-170 V03 kan de markering weer bewaard worden: B gaat, A wacht nog op opruimen", posts === 2 &&
+                  (await opslag.alle("wachtrij")).filter(r => r.registratieId === regB).length === 0, `${posts}`);
+                opslag.updateQueueEntry = realUpdate;
+                await verwerk(); await wq.queueIdle();
+                check("G-170 V03 werkt de opslag weer: A opgeruimd zonder tweede verzending", posts === 2 && (await opslag.alle("wachtrij")).length === 0, `${posts}`);
+              }
               // j) #173 (D174): een geslaagd antwoord dat niet te lezen is (of een foutpagina van een tussenstation), is een onzekere
               // uitkomst: nooit geweigerd, de regel wacht en gaat later met dezelfde sleutel.
               for (const [label, response] of [["200 met onleesbare inhoud", () => new Response("<html>Fictief tussenstation</html>", { status: 200 })],
-                ["502 met een html-pagina", () => new Response("<html>Bad gateway</html>", { status: 502 })]]) {
+                ["502 met een html-pagina", () => new Response("<html>Bad gateway</html>", { status: 502 })],
+                // G-170-B1 V02: ook leeg, null, een lege 502 en een fout in een andere vorm dan { fout } zijn onzeker.
+                ["200 met lege inhoud", () => new Response("", { status: 200 })],
+                ["200 met inhoud null", () => new Response("null", { status: 200 })],
+                ["502 met lege inhoud", () => new Response("", { status: 502 })],
+                ["502 met andere JSON", () => new Response(JSON.stringify({ message: "Fictief tussenstation" }), { status: 502 })],
+                ["503 in de vorm van de API", () => new Response(JSON.stringify({ fout: "Fictief" }), { status: 503 })],
+                ["404 zonder het veld fout", () => new Response(JSON.stringify({ message: "Not Found" }), { status: 404 })]]) {
                 await reset(); posts = 0; const keys = [];
                 onPost = async (url, options) => { posts++; keys.push(options.headers["x-batchgui-request-key"]); return response(); };
                 await addRow({ ...measurement(), requestKey: "eeeeeeee-1730-4173-8173-000000000001" });
@@ -2414,7 +2459,7 @@ try {
   }
   for (const naam of results) console.log("OK " + naam);
   // Exacte telling: een stil overgeslagen controle valt zo op (G-161-B4).
-  assert.equal(results.length, 400, `aantal controles ${results.length}`);
+  assert.equal(results.length, 417, `aantal controles ${results.length}`);
   console.log(results.length + " D101-controles geslaagd");
 } finally {
   await browser?.close();

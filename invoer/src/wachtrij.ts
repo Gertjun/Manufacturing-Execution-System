@@ -1,7 +1,7 @@
 // Offline wachtrij. Elke invoer wordt eerst lokaal bewaard en daarna, op
 // volgorde, naar de server gestuurd. Alles krijgt een id van dit apparaat,
 // dus opnieuw versturen na een haperende verbinding maakt nooit dubbele records.
-import { ApiFout, GeenVerbinding, nieuwId, stuur } from "./api";
+import { ApiFout, GeenVerbinding, OnzekereUitkomst, nieuwId, stuur } from "./api";
 import { opslag } from "./opslag";
 import { sessie } from "./sessie";
 import type { Registratie } from "./types";
@@ -232,9 +232,12 @@ export async function withQueueLock<T>(fn: () => Promise<T>): Promise<T | undefi
  * #174 (D174): na een update kan er nog een tabblad openstaan met de vorige code, die nieuwere afspraken over de wachtrij
  * niet kent (zoals de markering van #171). Elk tabblad schrijft bij het laden zijn versie en een oplopend volgnummer in
  * `localStorage` (gedeeld door alle tabbladen van deze pc). Ziet een tabblad daar een andere versie met een hoger
- * volgnummer, dan is het verouderd: het verstuurt niets meer, beheert de wachtrij niet meer en vraagt om herladen. Het
- * laatst geladen tabblad bepaalt de versie; herladen brengt een tabblad op de versie van de server. Een volgnummer en
- * geen klok, zodat een verzette klok niets uitmaakt. Werkt `localStorage` niet, dan is er geen controle (zoals vóór #174).
+ * volgnummer, dan is het verouderd: het verstuurt niets meer (wachtrij, afstemming, middelkeuze, achtergebleven invoer,
+ * opnieuw starten) en vraagt om herladen. Lokaal kan het de wachtrij nog wel wijzigen (een regel verwijderen, nieuwe invoer
+ * bewaren); dat verstuurt het tabblad met de nieuwe versie. Het laatst geladen tabblad bepaalt de versie, ook als dat een
+ * oudere bouw is; herladen brengt een tabblad op de versie van de server. Een volgnummer en geen klok, zodat een verzette
+ * klok niets uitmaakt. Werkt `localStorage` niet (of is het vol), dan kan een nieuwe versie zich niet aanmelden en is er
+ * geen controle (zoals vóór #174) (G-170-B1 V06).
  */
 declare const __INPUT_BUILD_ID__: string | undefined;
 const OWN_BUILD = typeof __INPUT_BUILD_ID__ === "string" && __INPUT_BUILD_ID__ ? __INPUT_BUILD_ID__ : "onbekend";
@@ -924,6 +927,20 @@ const anyOutcomeMarks = () => acceptedNotRemoved.size > 0 || storedAccepted().le
  * #175 (D169), G-172-B1 V02: staat er in de wachtrij nog een wachtende regel met een vastgestelde uitkomst die de pc niet
  * kon wegschrijven? Geteld op de wachtrij zelf, zodat een oude markering de melding niet blijvend aanhoudt.
  */
+/**
+ * G-170-B1 V03: staan alle markeringen van dit tabblad (aangenomen of geweigerd, nog niet weggeschreven) ook in
+ * `localStorage`? Zo niet, dan eerst nog eens proberen ze daar te bewaren.
+ */
+function outcomeMarksPersisted(): boolean {
+  const accepted = storedAccepted();
+  const missing = [...acceptedNotRemoved].filter((k) => !accepted.includes(k));
+  if (missing.length && !writeAccepted([...accepted, ...missing])) return false;
+  const rejected = storedRejected();
+  const missingRejected = [...rejectedNotStored.values()].filter((r) => !rejected.some((x) => x.key === r.key));
+  if (missingRejected.length && !writeRejected([...rejected, ...missingRejected])) return false;
+  return true;
+}
+
 async function openOutcomes(): Promise<boolean> {
   try { return (await opslag.alle<Actie>("wachtrij")).some((a) => a.status === "wacht" && hasSettledOutcome(a)); }
   catch { return true; }
@@ -1030,7 +1047,11 @@ async function runQueue(): Promise<void> {
       if (!ok) { roundProblem = true; meld({ opslagProbleem: true }); }
       else if (!(await openOutcomes())) meld({ opslagProbleem: false });
     }
-    for (;;) {
+    // G-170-B1 V03: staat een vaststaande uitkomst alleen in dit tabblad (niet in `localStorage`), dan stopt elke ronde,
+    // niet alleen de eerste: na herladen zou die regel anders opnieuw kunnen gaan, en intussen komen er zulke regels bij.
+    const marksSafe = outcomeMarksPersisted();
+    if (!marksSafe) { roundProblem = true; meld({ opslagProbleem: true }); }
+    while (marksSafe) {
       if (isStaleTab()) break;
       const alle = await opslag.alle<Actie>("wachtrij");
       // Ook oude acties zonder persoonlijke bevestiging nooit automatisch versturen.
@@ -1091,6 +1112,9 @@ async function runQueue(): Promise<void> {
       let accepted = false, stored = true, removed = true;
       try {
         const antwoord = await withTimeout((signal) => stuur("POST", volgende.pad, volgende.body, { ...koppen(volgende), authorization: `Bearer ${token}` }, signal));
+        // G-170-B1 V02: op een wachtrijpad antwoordt de server nooit leeg; een leeg antwoord kan van een tussenstation komen
+        // terwijl de server niets kreeg. Onzeker: de regel blijft wachten.
+        if (antwoord === null || antwoord === undefined) throw new OnzekereUitkomst(200);
         accepted = true;
         meld({ verbonden: true });
         // #171 (D168): vanaf hier staat de uitkomst vast: de server heeft de regel aangenomen. Een fout bij het bewaren op

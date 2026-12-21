@@ -5322,15 +5322,28 @@ def main(group="full"):
         check("D173 T01 na geweigerd Akkoord niets vastgelegd, zaak open",
               val("SELECT count(*) FROM lot_contract_equipment_use WHERE registration_id=%s",(reg,))==0
               and one("SELECT x.decision,c.status FROM lot_contract_equipment_report x JOIN execution_input_case c ON c.id=x.case_id WHERE x.case_id=%s",(time_case,))==(None,"open"))
+        # G-170-B1 nit: is Akkoord onterecht gelukt, dan faalt Niet akkoord; die fout als rode controle tonen, niet als traceback.
         con.execute("SET LOCAL ROLE mes_app")
-        out=val(resolve173,(time_case,"rejected"))
+        con.execute("SAVEPOINT f173b")
+        try:
+            out=val(resolve173,(time_case,"rejected"))
+            con.execute("RELEASE SAVEPOINT f173b")
+        except psycopg.Error as e:
+            out=str(e).splitlines()[0]
+            con.execute("ROLLBACK TO SAVEPOINT f173b"); con.execute("RELEASE SAVEPOINT f173b")
         con.execute("RESET ROLE")
         check("D173 T01 Niet akkoord blijft mogelijk",out=={"status":"rejected"}
               and val("SELECT decision FROM lot_contract_equipment_report WHERE case_id=%s",(time_case,))=="rejected"
               and val("SELECT count(*) FROM lot_contract_equipment_use WHERE registration_id=%s",(reg,))==0)
         # Tegenproef: een andere reden had bij ontvangst een bruikbaar moment; dan telt alleen de status op dat moment (vrij).
         con.execute("SET LOCAL ROLE mes_app")
-        out=val(resolve173,(in_use_case,"handled"))
+        con.execute("SAVEPOINT f173c")
+        try:
+            out=val(resolve173,(in_use_case,"handled"))
+            con.execute("RELEASE SAVEPOINT f173c")
+        except psycopg.Error as e:
+            out=str(e).splitlines()[0]
+            con.execute("ROLLBACK TO SAVEPOINT f173c"); con.execute("RELEASE SAVEPOINT f173c")
         con.execute("RESET ROLE")
         check("D173 T01 tegenproef: andere reden, zelfde moment, toen vrij: Akkoord vastgelegd",out=={"status":"handled"}
               and val("SELECT count(*) FROM lot_contract_equipment_use WHERE registration_id=%s AND equipment_id=%s",(reg,eqs["F173-ELDERS"]))==1)
