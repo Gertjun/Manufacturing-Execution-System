@@ -5,7 +5,7 @@ import { sessie } from "../sessie";
 import { heeftProductRecht, rechtenOnline } from "../rechten";
 import type { Registratie } from "../types";
 import { bezigBij, disclosure, h, laden, melding, tijd, toon, vastHouden, vraag } from "../ui";
-import { acties, afgeschermdeActies, archivedActions, confirmOwnLeftover, createsRegistration, currentQueueVersion, forwardLeftover, hasCaseLink, hasConfirmedCase, isArchived, leftoverOfOthers, onQueueChanged, ownLeftoverInput, reconcileInputCases, refreshQueueStatus, verwerk, verwijder, type Actie } from "../wachtrij";
+import { acties, afgeschermdeActies, archivedActions, confirmOwnLeftover, createsRegistration, currentQueueVersion, forwardLeftover, hasCaseLink, hasConfirmedCase, isArchived, leftoverOfOthers, onQueueChanged, ownLeftoverInput, queueStatus, reconcileInputCases, refreshQueueStatus, STALE_TAB_MESSAGE, verwerk, verwijder, type Actie } from "../wachtrij";
 
 interface BatchDetail {
   product?: string | null;
@@ -279,6 +279,13 @@ async function renderQueueScreen(reconcile: boolean) {
     h("div", { class: "kop" }, h("h1", {}, "Verzenden"),
       h("button", { class: "knop", onclick: async () => { await verwerk(); void wachtrijScherm(); } }, "Nu versturen")),
     h("p", { class: "sub" }, "Invoer wordt eerst op deze pc bewaard en daarna automatisch naar de server gestuurd."),
+    // #174 (D174): een verouderd tabblad verstuurt niets meer.
+    queueStatus().verouderd ? h("p", { class: "waarschuwing" }, STALE_TAB_MESSAGE) : null,
+    // #176 (D174): een opslag die maar half werkt, houdt alleen de getroffen invoer tegen; zeg wat te doen.
+    queueStatus().opslagProbleem ? h("p", { class: "waarschuwing" },
+      "De opslag op deze pc werkt nu niet goed, bijvoorbeeld door een volle schijf. Invoer die daardoor niet verder kan, blijft veilig op deze pc staan " +
+      "en gaat niet dubbel naar de server; andere invoer gaat gewoon door. Maak ruimte vrij of start de pc opnieuw. Lukt dat niet, meld het dan " +
+      "bij de ploegleider en ga verder op papier.") : null,
     eigenAchtergebleven.length ? h("h2", {}, "Jouw invoer van een eerdere keer") : null,
     eigenAchtergebleven.length ? h("p", {}, "Deze invoer staat op jouw naam, maar is niet verstuurd omdat daarna iemand anders op deze pc werkte. Kijk of hij klopt en bevestig met je wachtwoord; daarna gaat hij op jouw naam naar de server.") : null,
     eigenAchtergebleven.length ? h("ul", { class: "lijst" }, eigenAchtergebleven.map((a) => h("li", { class: "rij wachtrij-beoordeling" },

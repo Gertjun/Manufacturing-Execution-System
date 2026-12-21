@@ -762,6 +762,20 @@ try {
         answer = req => caseFor(req, "/overdracht", kPay, "open", { payload: { notitie: "lokaal" } });
         await reconcileInputCases();
         check("P07 gelijke inhoud (veldvolgorde los): gekoppeld", (await readRow(rPay))?.caseStatus === "open");
+        // #170 (D174): de server bewaart alleen bekende velden. Dezelfde inhoud zonder onbekende velden hoort bij deze regel;
+        // een andere waarde of een veld dat hier niet staat, niet.
+        for (const [label, serverPayload, linked] of [
+          ["#170 server zonder onbekende velden (ook in een lijst): gekoppeld", { waarden: [{ veldcode: "P", gemeten: 1 }] }, true],
+          ["#170 server met een andere waarde: niet gekoppeld", { waarden: [{ veldcode: "P", gemeten: 2 }] }, false],
+          ["#170 server met een veld dat hier niet staat: niet gekoppeld", { waarden: [{ veldcode: "P", gemeten: 1, setting: 3 }] }, false],
+          ["#170 server met een kortere lijst: niet gekoppeld", { waarden: [] }, false]]) {
+          const kSub = "eeeeeeee-eeee-4eee-8eee-0000000017" + String(Math.floor(Math.random() * 90) + 10);
+          const rSub = await addRow({ pad: "/overdracht", body: { waarden: [{ veldcode: "P", gemeten: 1, onbekend: "fictief" }], extra: { x: 1 } }, status: "fout", serverRejected: true, requestKey: kSub });
+          answer = req => caseFor(req, "/overdracht", kSub, "open", { payload: serverPayload });
+          await reconcileInputCases();
+          check(label, linked ? (await readRow(rSub))?.caseStatus === "open" : !(await readRow(rSub)).caseId);
+          await opslag.weg("wachtrij", rSub);
+        }
         // P08: een regel met een ongeldig moment gaat niet mee en blokkeert de rest niet.
         const rBadAt = await addRow({ pad: "/overdracht", body: {}, status: "fout", serverRejected: true, requestKey: "eeeeeeee-eeee-4eee-8eee-000000000004", aangemaakt: "2026-02-31T06:00:00.000Z" });
         seen.length = 0;
@@ -787,6 +801,47 @@ try {
           requestKey: "eeeeeeee-eeee-4eee-8eee-000000000007", caseId: "aaaaaaaa-1111-4111-8111-777777777777", caseStatus: "rejected" });
         check("P04 gearchiveerde meting telt niet als lopende wijziging", !(await heeftWachtende(regX)));
         await opslag.weg("wachtrij", rMeas);
+        // #177 (D174): invoer van een collega met een centrale zaak. Afgesloten: de pc archiveert zelf (alleen de status, geen
+        // inhoud); open: houdt het besluit tegen, met de melding dat het bij de ploegleider ligt.
+        {
+          const { waitingOnlyForReview, isArchived: archived177 } = await import("/invoer/src/wachtrij.ts");
+          const { beslisKeuring, REVIEW_PENDING_MESSAGE } = await import("/invoer/src/registraties.ts");
+          const regY = "eeeeeeee-eeee-4eee-8eee-000000001771", caseOpen = "aaaaaaaa-1777-4177-8177-000000000001", caseClosed = "aaaaaaaa-1777-4177-8177-000000000002";
+          const colleague = (caseIdValue, n) => addRow({ pad: "/registraties/"+regY+"/waarden", registratieId: regY, body: { waarden: [{ veldcode: "P", gemeten: n }] },
+            status: "beoordeling", fout: "Door een ploegleider naar Invoer ter beoordeling gestuurd; wordt niet verstuurd", userId: "b", operatorId: "persoon-b",
+            operatornaam: "Fictieve collega", requestKey: "eeeeeeee-eeee-4eee-8eee-00000000177" + n, caseId: caseIdValue, caseStatus: "open" });
+          const rOpen = await colleague(caseOpen, 1), rClosed = await colleague(caseClosed, 2);
+          let asked = [], zaakAnswer = () => [];
+          const before177 = onPost;
+          onPost = async (url, options) => {
+            if (url === "/conflicten/offline-invoer/zaakstatus") { const b = JSON.parse(options.body); asked.push(b); return new Response(JSON.stringify(zaakAnswer(b.cases)), { status: 200 }); }
+            return before177 ? before177(url, options) : new Response(JSON.stringify({ fout: "Fictieve serverfout" }), { status: 500 });
+          };
+          const regForDecision = { id: regY, product: "P1", stapcode: "PS1", keuring: { id: "k177", status: "open" }, velden: [] };
+          await weigert("#177 open zaken van een collega: besluit wacht op de ploegleider, met die melding", () => beslisKeuring(regForDecision, "vrijgegeven", null, "fictief"),
+            new RegExp(REVIEW_PENDING_MESSAGE.slice(0, 40)));
+          zaakAnswer = ids => ids.map(id => ({ case_id: id, status: id === caseClosed ? "handled" : "open" }));
+          await reconcileInputCases();
+          const closedNow = await readRow(rClosed), openNow = await readRow(rOpen);
+          check("#177 alleen zaak-ID's gevraagd, geen inhoud of naam", asked.length >= 1 && asked.every(b => Object.keys(b).join() === "cases") &&
+            asked.at(-1).cases.includes(caseOpen) && asked.at(-1).cases.includes(caseClosed) && !JSON.stringify(asked).includes("Fictieve collega"));
+          check("#177 afgesloten zaak van een collega gearchiveerd; open zaak ongewijzigd", archived177(closedNow) && closedNow.caseStatus === "handled" &&
+            openNow.caseStatus === "open" && !archived177(openNow));
+          check("#177 open zaak houdt nog tegen", await heeftWachtende(regY) && await waitingOnlyForReview(regY));
+          zaakAnswer = ids => ids.map(id => ({ case_id: id, status: "rejected" }));
+          await reconcileInputCases();
+          check("#177 ook de open zaak afgesloten: niets houdt de registratie nog tegen", !(await heeftWachtende(regY)) && (await readRow(rOpen)).caseStatus === "rejected");
+          // Een ongevraagd of onleesbaar antwoord verandert niets.
+          const rOther = await colleague("aaaaaaaa-1777-4177-8177-000000000003", 3);
+          zaakAnswer = () => [{ case_id: "aaaaaaaa-1777-4177-8177-000000000099", status: "handled" }];
+          await reconcileInputCases();
+          check("#177 ongevraagd antwoord: niets gearchiveerd", (await readRow(rOther)).caseStatus === "open");
+          zaakAnswer = ids => ids.map(id => ({ case_id: id, status: "verwijderd" }));
+          await reconcileInputCases();
+          check("#177 onbekende status: niets gearchiveerd", (await readRow(rOther)).caseStatus === "open");
+          for (const r of [rOpen, rClosed, rOther]) await opslag.weg("wachtrij", r);
+          onPost = before177;
+        }
         // ---- G-161-B4 ----
         const wq = await import("/invoer/src/wachtrij.ts");
         // Q01: sessiewissel tijdens een verzending: geaccepteerd verzoek weg, weigering vastgelegd voor A, ronde stopt.
@@ -1707,6 +1762,97 @@ try {
                 check("#175 de melding blijft aan zolang een aangenomen regel niet is opgeruimd; die ronde verstuurt niets, daarna wel",
                   stillOn && statusNow.opslagProbleem === false && posts === 2 && (await opslag.alle("wachtrij")).filter(r => r.registratieId === regId).length === 0, `${stillOn}/${posts}`);
               }
+              // h) #176 (D174): de opslag werkt maar half. Een aangenomen regel van registratie A is niet weg te halen; de latere regel van
+              // A wacht, maar invoer voor registratie B gaat in dezelfde ronde gewoon door.
+              const regB = "a1630000-0000-4000-8000-000000000176";
+              const measurementB = (at) => ({ pad: `/registraties/${regB}/waarden`, body: { waarden: [{ veldcode: "P" }] }, registratieId: regB, status: "wacht", aangemaakt: at });
+              const sentTo = [];
+              const accepting = async (url) => { posts++; sentTo.push(url); return url.includes(regB) ? json({}) : json(build([])); };
+              {
+                const realUpdate = opslag.updateQueueEntry;
+                await reset(); posts = 0; sentTo.length = 0; onPost = accepting;
+                await addRow(measurement());
+                const r1 = (await opslag.alle("wachtrij")).find(r => r.registratieId === regId).volgnr;
+                await addRow({ ...measurement(), aangemaakt: "2026-12-01T06:00:05.000Z" });
+                await addRow(measurementB("2026-12-01T06:00:06.000Z"));
+                opslag.updateQueueEntry = async (volgnr, fn) => { if (volgnr === r1) throw new DOMException("Fictieve opslagfout", "UnknownError"); return realUpdate.call(opslag, volgnr, fn); };
+                await verwerk(); await wq.queueIdle();
+                const during = { sentTo: [...sentTo], a: (await opslag.alle("wachtrij")).filter(r => r.registratieId === regId).length,
+                  b: (await opslag.alle("wachtrij")).filter(r => r.registratieId === regB).length, problem: statusNow.opslagProbleem };
+                check("#176 opslag half kapot bij registratie A: invoer voor B gaat door, de latere regel van A wacht, melding aan",
+                  during.sentTo.length === 2 && during.sentTo[1].includes(regB) && during.a === 2 && during.b === 0 && during.problem === true, JSON.stringify(during));
+                opslag.updateQueueEntry = realUpdate;
+                await verwerk(); await wq.queueIdle();
+                check("#176 werkt de opslag weer: A opgeruimd zonder tweede verzending, de latere regel van A verstuurd, melding weg",
+                  posts === 3 && (await opslag.alle("wachtrij")).length === 0 && statusNow.opslagProbleem === false, `${posts}/${statusNow.opslagProbleem}`);
+              }
+              // i) #176: is ook de markering niet buiten dit tabblad te bewaren (localStorage vol), dan stopt de hele ronde.
+              {
+                const realUpdate = opslag.updateQueueEntry, realSet = Storage.prototype.setItem;
+                await reset(); posts = 0; sentTo.length = 0; onPost = accepting;
+                await addRow(measurement());
+                const r1 = (await opslag.alle("wachtrij")).find(r => r.registratieId === regId).volgnr;
+                await addRow(measurementB("2026-12-01T06:00:07.000Z"));
+                opslag.updateQueueEntry = async (volgnr, fn) => { if (volgnr === r1) throw new DOMException("Fictieve opslagfout", "UnknownError"); return realUpdate.call(opslag, volgnr, fn); };
+                Storage.prototype.setItem = function (k, v) { if (String(k).startsWith("batchgui:wachtrij:")) throw new DOMException("Fictief vol", "QuotaExceededError"); return realSet.call(this, k, v); };
+                await verwerk(); await wq.queueIdle();
+                Storage.prototype.setItem = realSet;
+                check("#176 markering niet te bewaren: de ronde stopt, ook B gaat niet", posts === 1 && (await opslag.alle("wachtrij")).filter(r => r.registratieId === regB).length === 1, `${posts}`);
+                opslag.updateQueueEntry = realUpdate;
+                await verwerk(); await wq.queueIdle();
+                check("#176 daarna: A opgeruimd zonder tweede verzending, B verstuurd", posts === 2 && (await opslag.alle("wachtrij")).length === 0, `${posts}`);
+              }
+              // i2) #176: de eigen kopie van registratie A is niet te lezen vóór het versturen. A wacht (niets verstuurd), B gaat door.
+              {
+                await reset(); posts = 0; sentTo.length = 0; onPost = accepting;
+                await addRow(measurement());
+                await addRow(measurementB("2026-12-01T06:00:08.000Z"));
+                const restoreRead = failOnce("registrationSnapshot");
+                await verwerk(); await wq.queueIdle(); restoreRead();
+                const rowsA = (await opslag.alle("wachtrij")).filter(r => r.registratieId === regId);
+                check("#176 kopie van A niet te lezen: A wacht en is niet geweigerd, B verstuurd",
+                  posts === 1 && sentTo[0].includes(regB) && rowsA.length === 1 && rowsA[0].status === "wacht" && !rowsA[0].serverRejected && statusNow.opslagProbleem === true,
+                  `${posts}/${JSON.stringify(sentTo)}/${JSON.stringify(rowsA.map(r => r.status))}`);
+                await verwerk(); await wq.queueIdle();
+                check("#176 daarna A ook verstuurd, melding weg", posts === 2 && (await opslag.alle("wachtrij")).length === 0 && statusNow.opslagProbleem === false, `${posts}/${statusNow.opslagProbleem}`);
+              }
+              // j) #173 (D174): een geslaagd antwoord dat niet te lezen is (of een foutpagina van een tussenstation), is een onzekere
+              // uitkomst: nooit geweigerd, de regel wacht en gaat later met dezelfde sleutel.
+              for (const [label, response] of [["200 met onleesbare inhoud", () => new Response("<html>Fictief tussenstation</html>", { status: 200 })],
+                ["502 met een html-pagina", () => new Response("<html>Bad gateway</html>", { status: 502 })]]) {
+                await reset(); posts = 0; const keys = [];
+                onPost = async (url, options) => { posts++; keys.push(options.headers["x-batchgui-request-key"]); return response(); };
+                await addRow({ ...measurement(), requestKey: "eeeeeeee-1730-4173-8173-000000000001" });
+                await verwerk(); await wq.queueIdle();
+                const row = (await opslag.alle("wachtrij")).find(r => r.registratieId === regId);
+                check(`#173 ${label}: niet geweigerd, regel wacht nog`, posts === 1 && row?.status === "wacht" && !row.serverRejected && statusNow.fout === 0, JSON.stringify(row));
+                onPost = async (url, options) => { posts++; keys.push(options.headers["x-batchgui-request-key"]); return json(build([])); };
+                await verwerk(); await wq.queueIdle();
+                check(`#173 ${label}: later met dezelfde sleutel verstuurd en weg`, posts === 2 && keys[0] === keys[1] && (await opslag.alle("wachtrij")).length === 0, JSON.stringify(keys));
+              }
+              // k) #174 (D174): in een ander tabblad is later een andere versie geladen. Dit tabblad verstuurt niets meer en kiest geen middel.
+              {
+                await reset(); posts = 0; onPost = accepting;
+                await addRow(measurement());
+                const realKey = "batchgui:invoer:bouw:v1", before = localStorage.getItem(realKey);
+                const seq = JSON.parse(before).seq;
+                localStorage.setItem(realKey, JSON.stringify({ build: "fictieve-nieuwere-versie", seq: seq + 1 }));
+                await verwerk(); await wq.queueIdle();
+                check("#174 verouderd tabblad: niets verstuurd, regel wacht, status 'verouderd'", posts === 0 && statusNow.verouderd === true &&
+                  (await opslag.alle("wachtrij")).filter(r => r.registratieId === regId && r.status === "wacht").length === 1, `${posts}/${statusNow.verouderd}`);
+                await weigert("#174 verouderd tabblad: geen middelkeuze", () => chooseEquipment(build([]), "LIJN", "M1"), /nieuwere versie van het invoerscherm/);
+                await weigert("#174 verouderd tabblad: geen achtergebleven invoer bevestigen", () => wq.confirmOwnLeftover("fictief"), /nieuwere versie/);
+                check("#174 ook geen zaakopvraag", (await wq.reconcileInputCases()) === false);
+                localStorage.setItem(realKey, JSON.stringify({ build: "fictieve-nieuwere-versie", seq: seq + 2 }));
+                check("#174 dezelfde andere versie later nog eens: blijft verouderd", wq.isStaleTab());
+                wq.announceBuildForTest(); // herladen
+                await verwerk(); await wq.queueIdle();
+                check("#174 na herladen: gewoon verstuurd", posts === 1 && statusNow.verouderd === false && (await opslag.alle("wachtrij")).length === 0, `${posts}`);
+                // Een ander tabblad met dezelfde versie maakt niets verouderd.
+                const mine = JSON.parse(localStorage.getItem(realKey));
+                localStorage.setItem(realKey, JSON.stringify({ build: mine.build, seq: mine.seq + 5 }));
+                check("#174 ander tabblad met dezelfde versie: niet verouderd", !wq.isStaleTab());
+              }
               stopStatus(); onPost = null; await reset();
             }
 
@@ -2268,7 +2414,7 @@ try {
   }
   for (const naam of results) console.log("OK " + naam);
   // Exacte telling: een stil overgeslagen controle valt zo op (G-161-B4).
-  assert.equal(results.length, 372, `aantal controles ${results.length}`);
+  assert.equal(results.length, 400, `aantal controles ${results.length}`);
   console.log(results.length + " D101-controles geslaagd");
 } finally {
   await browser?.close();

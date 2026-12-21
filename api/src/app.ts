@@ -8,6 +8,7 @@ import swaggerUi from "@fastify/swagger-ui";
 import { Type, type TypeBoxTypeProvider } from "@fastify/type-provider-typebox";
 import { registreerAuth } from "./auth.js";
 import { containsSecret } from "./geheim.js";
+import { rememberRouteSchema, storableBody } from "./bekendevelden.js";
 import type { Db } from "./db.js";
 import { foutAfhandeling } from "./fouten.js";
 import authRoutes from "./routes/auth.js";
@@ -77,6 +78,8 @@ export async function bouwApp({ db, jwtGeheim, logger = false, invoerMap, portaa
   ).withTypeProvider<TypeBoxTypeProvider>();
   app.decorate("db", db);
   app.setErrorHandler(foutAfhandeling);
+  // #170 (D174): het inhoudsschema van elke route, om geweigerde invoer alleen met bekende velden te bewaren.
+  app.addHook("onRoute", rememberRouteSchema);
 
   // Beveiligingskoppen (D45). Pagina's laden alleen scripts, stijlen en gegevens van deze server;
   // de API-documentatie (/docs) gebruikt eigen scripts en krijgt daarom geen CSP.
@@ -128,8 +131,10 @@ export async function bouwApp({ db, jwtGeheim, logger = false, invoerMap, portaa
       const clientKey = typeof requestKeyHeader === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestKeyHeader)
         ? requestKeyHeader.toLowerCase() : null;
       const sleutel = tekst(body.id) ?? clientKey ?? createHash("sha256").update(JSON.stringify([sub ?? null, pad, moment, body])).digest("hex");
+      // #170 (D174): alleen de velden die deze route kent; de sleutel hierboven komt nog uit de volledige inhoud (zoals de pc).
+      const payload = storableBody((req.routeOptions.schema as { body?: Record<string, unknown> } | undefined)?.body, req.body);
       await app.db.query("SELECT fabriek.execution_input_case_record($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11)",
-        [pcId, sub ?? null, operatorId ?? null, pad, status, (req as { weigering?: string }).weigering ?? null, JSON.stringify(body), moment, sleutel, batch, tekst(body.stapcode)])
+        [pcId, sub ?? null, operatorId ?? null, pad, status, (req as { weigering?: string }).weigering ?? null, JSON.stringify(payload), moment, sleutel, batch, tekst(body.stapcode)])
         .catch((e: Error) => req.log.warn({ err: e }, "offline invoerzaak niet vastgelegd"));
     }
   });

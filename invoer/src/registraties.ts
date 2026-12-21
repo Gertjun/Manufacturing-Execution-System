@@ -4,7 +4,7 @@ import { ApiFout, GeenVerbinding, haal, nieuwId, stuur } from "./api";
 import { markeringVoorVeld } from "./markering";
 import { sessie } from "./sessie";
 import type { Registratie, Stap, VeldMetWaarde } from "./types";
-import { acties, blockedRegistration, eigenActie, finishRestart, isRestartableStart, claimRestart, restartableStarts, dropEquipmentExceptions, heeftWachtende, heldInput, isArchived, markEquipmentException, refusedStart, registrationOf, queuedActions, startRefusalMessage, unsentInput, verwerk, voegToe, voegActiesToe, withQueueLock, type Actie } from "./wachtrij";
+import { acties, blockedRegistration, eigenActie, finishRestart, isRestartableStart, claimRestart, restartableStarts, dropEquipmentExceptions, heeftWachtende, heldInput, isArchived, markEquipmentException, refusedStart, registrationOf, queuedActions, startRefusalMessage, unsentInput, verwerk, voegToe, voegActiesToe, withQueueLock, assertCurrentTab, waitingOnlyForReview, type Actie } from "./wachtrij";
 
 import { heeftProductRecht } from "./rechten";
 import { assertLocalCopyUsable, bewaarEigenRegistratie, claimEquipmentRequest, clearEquipmentRequest, copyRevision, isLocalCopyStale, leesEigenRegistratie, readEquipmentRequest, registratieIdentiteit, applyServerEquipment, needsEquipmentRefresh, refreshEquipment, registrationSnapshot, STALE_COPY_MESSAGE, storeEquipmentChoice, type EquipmentRequest } from "./registratieopslag";
@@ -12,6 +12,8 @@ import { bewaardeStappen, geldig, metWerkpakket, leesWerkpakket, toepassingsStar
 let stappenCache: Stap[] | null = null;
 let stappenToken: string | null = null;
 
+/** #177 (D174): alle nog lopende invoer voor deze registratie ligt ter beoordeling bij de ploegleider. */
+export const REVIEW_PENDING_MESSAGE = "Er ligt nog invoer voor deze registratie ter beoordeling bij de ploegleider (Invoer ter beoordeling). Het besluit kan pas daarna.";
 /** Alle stappen met hun velden (laatst bekende versie als er geen verbinding is). */
 export async function stappen(): Promise<Stap[]> {
   const token = sessie.token;
@@ -367,6 +369,8 @@ export async function corrigeerGrondstof(reg: Registratie, code: string, partij:
 
 /** Kritisch besluit: uitsluitend rechtstreeks, persoonlijk bevestigd, geen optimistische status. */
 export async function beslisKeuring(reg: Registratie, besluit: "vrijgegeven" | "herbewerken" | "afgekeurd", reden: string | null, wachtwoord: string, stapcode?: string) {
+  // #177 (D174): invoer die bij de ploegleider ter beoordeling ligt, houdt het besluit tegen; zeg dat dan ook.
+  if (reg.keuring && !reg.lokaal && await heeftWachtende(reg.id) && await waitingOnlyForReview(reg.id)) throw new Error(REVIEW_PENDING_MESSAGE);
   if (!reg.keuring || reg.lokaal || await heeftWachtende(reg.id)) throw new Error("Verstuur eerst alle invoer en laad de registratie opnieuw");
   const blocked = await blockedRegistration(reg.id);
   if (blocked) throw new Error(startRefusalMessage(blocked));
@@ -459,6 +463,7 @@ export async function chooseEquipment(reg: Registratie, eis: string, middel: str
   const assertSession = () => { if (!token || token !== sessie.token) throw new Error("Sessie gewijzigd"); };
   if (!heeftProductRecht(reg.product, "execution.record")) throw new Error("Geen MES-bevoegdheid voor deze handeling");
   if (!navigator.onLine) throw new Error(EQUIPMENT_ONLINE_ONLY);
+  assertCurrentTab(); // #174 (D174)
   if (choiceInProgress) throw new Error("Er loopt al een middelkeuze; wacht op het antwoord");
   const assertNoOther = (request: EquipmentRequest | undefined) => {
     if (request && (request.eis !== eis || request.middel !== middel)) throw new Error(uncertainMessage(request.middel));

@@ -2,6 +2,7 @@ import { Type } from "@fastify/type-provider-typebox";
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import { invoerContext, invoerTransactie, persoonlijkeTransactie } from "../auth.js";
 import { containsSecret } from "../geheim.js";
+import { storableBodyFor } from "../bekendevelden.js";
 import { personalSession } from "../modules/authorization/access.js";
 import { lees } from "../db.js";
 import { ApiFout, niet } from "../fouten.js";
@@ -110,6 +111,21 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
   }, async (req) => persoonlijkeTransactie(app.db, req, async (tx) =>
     (await tx.query("SELECT fabriek.execution_input_case_lookup($1::jsonb) AS data", [JSON.stringify(req.body.requests)])).rows[0].data));
 
+  // #177 (D174): alleen de status van zaken die op deze pc zijn vastgelegd (ook van een collega), zonder inhoud, naam of
+  // reden. Zo kan de pc een afgesloten zaak van een collega archiveren zonder dat die collega eerst weer inlogt.
+  app.post("/offline-invoer/zaakstatus", {
+    preHandler: personalSession,
+    config: { directOnly: true },
+    schema: { tags: ["conflicten"], description: "Status (open, afgehandeld, afgewezen) van centrale zaken die op deze pc zijn vastgelegd; geen inhoud.",
+      body: Type.Object({ cases: Type.Array(Type.String({ format: "uuid" }), { minItems: 1, maxItems: 100 }) }, { additionalProperties: false }),
+      response: { 200: Type.Array(Type.Object({ case_id: Type.String(),
+        status: Type.Union([Type.Literal("open"), Type.Literal("handled"), Type.Literal("rejected")]) }, { additionalProperties: false })) } },
+  }, async (req) => {
+    const { pcId } = await invoerContext(app.db, req);
+    return persoonlijkeTransactie(app.db, req, async (tx) =>
+      (await tx.query("SELECT fabriek.execution_input_case_pc_status($1,$2::jsonb) AS data", [pcId, JSON.stringify(req.body.cases)])).rows[0].data);
+  });
+
   // #169 pakket 1 (D167): de oorspronkelijke persoon bevestigt met zijn wachtwoord dat achtergebleven invoer op deze pc van
   // hem is. De server legt niets vast; de pc verstuurt de invoer daarna op zijn eigen naam en elk verzoek wordt opnieuw getoetst.
   app.post("/offline-invoer/eigen-bevestigen", {
@@ -154,7 +170,8 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
     const { pcId } = await invoerContext(app.db, req);
     const r = await persoonlijkeTransactie(app.db, req, async (tx) =>
       (await tx.query("SELECT fabriek.leftover_input_case_record($1,$2,$3,$4::jsonb) AS data",
-        [req.body.reden, req.body.wachtwoord, pcId, JSON.stringify(req.body.regels)])).rows[0].data as { status: string; cases?: unknown[] });
+        // #170 (D174): per regel alleen de velden die de route van die regel kent.
+        [req.body.reden, req.body.wachtwoord, pcId, JSON.stringify(req.body.regels.map((r) => ({ ...r, payload: storableBodyFor(r.path, r.payload) })))])).rows[0].data as { status: string; cases?: unknown[] });
     // Een onjuist wachtwoord is geteld en vastgelegd; daarom geen fout binnen de transactie.
     if (r.status === "denied") return reply.status(403).send({ fout: "Het wachtwoord klopt niet" } as never);
     if (r.status === "locked") return reply.status(429).send({ fout: "Te veel onjuiste pogingen. Wacht even en probeer het opnieuw" } as never);

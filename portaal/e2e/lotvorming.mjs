@@ -678,8 +678,12 @@ try {
     await page.waitForTimeout(wait);
     const [{ caught }] = await q("SELECT $1::timestamptz <= clock_timestamp() + interval '15 minutes' AS caught", [aheadCase.device_at]);
     check("S05 de klok heeft het gemelde moment ingehaald", caught === true);
-    check("S05 Akkoord geweigerd: korte blokkade tijdens de stap telt, niets vastgelegd", (await decide(aheadCase.case_id, "handled")) >= 400 &&
-      (await usesOf(p8)).length === 0 && (await reportsOf(p8))[0].case_status === "open" && !(await reportsOf(p8))[0].decision);
+    // G-178-B2 T02: de weigering moet om de blokkade gaan, niet om een andere reden (een andere fout zou hier anders ook groen geven).
+    const refusal = await fetch(`${BASIS}/conflicten/offline-invoer/${aheadCase.case_id}/afhandelen`, { method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${reviewer172}` }, body: JSON.stringify({ besluit: "handled", reden: "Fictief beoordeeld", wachtwoord: "demo" }) });
+    const refusalBody = await refusal.json().catch(() => ({}));
+    check("S05 Akkoord geweigerd om de blokkade tijdens de stap, niets vastgelegd", refusal.status >= 400 && /geblokkeerd tijdens deze stap/.test(refusalBody?.fout ?? "") &&
+      (await usesOf(p8)).length === 0 && (await reportsOf(p8))[0].case_status === "open" && !(await reportsOf(p8))[0].decision, `${refusal.status} ${JSON.stringify(refusalBody)}`);
     check("S05 Niet akkoord blijft mogelijk", (await decide(aheadCase.case_id, "rejected")) === 200 && (await reportsOf(p8))[0].decision === "rejected");
   }
 

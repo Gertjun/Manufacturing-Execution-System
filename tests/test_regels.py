@@ -5188,8 +5188,10 @@ def main(group="full"):
     check("D172 akkoord alleen via de afsluitfunctie (vier ogen, wachtwoord)",not val("SELECT has_function_privilege('mes_app','fabriek.lot_contract_equipment_report_accept(uuid,uuid)','EXECUTE')"))
     check("D173 blokkadetoets met ontvangstmoment niet voor de app of iedereen",not val("SELECT has_function_privilege('mes_app','fabriek.lot_contract_equipment_blocked_at(uuid,uuid,timestamptz,timestamptz)','EXECUTE')")
           and not val("SELECT EXISTS (SELECT 1 FROM aclexplode((SELECT proacl FROM pg_proc WHERE oid='fabriek.lot_contract_equipment_blocked_at(uuid,uuid,timestamptz,timestamptz)'::regprocedure)) a WHERE a.grantee=0)"))
+    # G-178-B2 T04: de hele aanroep, met functienaam en alle invoerwaarden, ongeacht witruimte.
+    accept_src="".join(val("SELECT prosrc FROM pg_proc WHERE oid='fabriek.lot_contract_equipment_report_accept(uuid,uuid)'::regprocedure").split())
     check("D173 Akkoord geeft het ontvangstmoment mee aan de blokkadetoets",
-          "CASE WHEN x.problem = 'time' THEN NULL ELSE x.device_at END,x.recorded_at)" in val("SELECT prosrc FROM pg_proc WHERE oid='fabriek.lot_contract_equipment_report_accept(uuid,uuid)'::regprocedure"))
+          "lot_contract_equipment_blocked_at(x.registration_id,x.equipment_id,CASEWHENx.problem='time'THENNULLELSEx.device_atEND,x.recorded_at)" in accept_src)
     check("D172 geen directe toegang tot middelmeldingen",not any(val("SELECT has_table_privilege('mes_app','fabriek.lot_contract_equipment_report',%s)",(pr,)) for pr in ("SELECT","INSERT","UPDATE","DELETE")))
     check("D165 geen directe toegang tot vastgelegde weigeringen",not any(val("SELECT has_table_privilege('mes_app','fabriek.lot_contract_equipment_refusal',%s)",(pr,)) for pr in ("SELECT","INSERT","UPDATE","DELETE")))
     check("F6-120-E00 geen directe tabeltoegang offline invoerzaken",not any(val("SELECT has_table_privilege('mes_app','fabriek.execution_input_case',%s)",(pr,)) for pr in ("SELECT","INSERT","UPDATE","DELETE")))
@@ -5303,9 +5305,19 @@ def main(group="full"):
         con.execute("SET LOCAL ROLE mes_app")
         con.execute("SELECT execution_bind_transaction(%s,%s)",(val("SELECT session_proof FROM execution_session_login('f173.sv','fictief-f173',NULL)"),sv))
         resolve173="SELECT execution_input_case_resolve_confirmed(%s,%s,'Fictief beoordeeld','fictief-f173')"
+        # G-178-B2 T04: alleen bij de verwachte fout terugdraaien; gaat Akkoord onterecht door, dan blijft dat staan en faalt
+        # ook de controle hieronder zelfstandig.
         con.execute("SAVEPOINT f173")
-        faalt("D173 T01 reden tijd, precies ontvangst + 15 min, korte blokkade: Akkoord geweigerd",resolve173,(time_case,"handled"),"geblokkeerd tijdens deze stap","55000")
-        con.execute("ROLLBACK TO SAVEPOINT f173"); con.execute("RELEASE SAVEPOINT f173")
+        err173=None
+        try:
+            con.execute(resolve173,(time_case,"handled"))
+        except psycopg.Error as e:
+            err173=e
+            con.execute("ROLLBACK TO SAVEPOINT f173")
+        con.execute("RELEASE SAVEPOINT f173")
+        check("D173 T01 reden tijd, precies ontvangst + 15 min, korte blokkade: Akkoord geweigerd",
+              err173 is not None and err173.sqlstate=="55000" and "geblokkeerd tijdens deze stap" in str(err173),
+              str(err173).splitlines()[0] if err173 else "geen foutmelding")
         con.execute("RESET ROLE")
         check("D173 T01 na geweigerd Akkoord niets vastgelegd, zaak open",
               val("SELECT count(*) FROM lot_contract_equipment_use WHERE registration_id=%s",(reg,))==0
@@ -5322,6 +5334,41 @@ def main(group="full"):
         con.execute("RESET ROLE")
         check("D173 T01 tegenproef: andere reden, zelfde moment, toen vrij: Akkoord vastgelegd",out=={"status":"handled"}
               and val("SELECT count(*) FROM lot_contract_equipment_use WHERE registration_id=%s AND equipment_id=%s",(reg,eqs["F173-ELDERS"]))==1)
+    finally:
+        con.execute("ROLLBACK")
+        con.execute("RESET ROLE")
+
+    # #177 (D174, 0285): status van zaken van deze pc, zonder inhoud; alleen met persoonlijk bewijs.
+    con.execute("BEGIN")
+    try:
+        pc_a,pc_b=[r[0] for r in con.execute("SELECT id FROM pc ORDER BY naam LIMIT 2").fetchall()]
+        con.execute("INSERT INTO gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES ('f177.op','pending',wachtwoord_hash('fictief-f177'))")
+        u177=val("SELECT id FROM gebruiker WHERE gebruikersnaam='f177.op'")
+        def case177(pc_,status,key):
+            closed=status!="open"
+            return val("""INSERT INTO execution_input_case(request_key,source_path,payload,pc_id,http_status,reason_code,reason,status,resolved_by,resolved_at,resolution_note)
+                          VALUES (%s,'/registraties/x/waarden','{"geheim_veld":"fictieve inhoud"}',%s,400,'rejected_input','Fictief',%s,%s,%s,%s) RETURNING id""",
+                       (key,pc_,status,u177 if closed else None,dt.datetime.now(dt.timezone.utc) if closed else None,"Fictief afgesloten" if closed else None))
+        c_open=case177(pc_a,"open","f177-1"); c_done=case177(pc_a,"handled","f177-2"); c_no=case177(pc_a,"rejected","f177-3"); c_other=case177(pc_b,"handled","f177-4")
+        asked=Json([str(c_open),str(c_done),str(c_no),str(c_other),"geen-uuid"])
+        con.execute("SET LOCAL ROLE mes_app")
+        con.execute("SAVEPOINT f177")
+        faalt("D174 #177 zaakstatus zonder persoonlijk bewijs geweigerd","SELECT execution_input_case_pc_status(%s,%s::jsonb)",(pc_a,asked),"uitvoeringsbewijs","42501")
+        con.execute("ROLLBACK TO SAVEPOINT f177"); con.execute("RELEASE SAVEPOINT f177")
+        con.execute("SELECT execution_bind_transaction(%s,%s)",(val("SELECT session_proof FROM execution_session_login('f177.op','fictief-f177',NULL)"),u177))
+        out=val("SELECT execution_input_case_pc_status(%s,%s::jsonb)",(pc_a,asked))
+        check("D174 #177 alleen zaken van deze pc, met alleen id en status",
+              sorted((x["case_id"],x["status"]) for x in out)==sorted([(str(c_open),"open"),(str(c_done),"handled"),(str(c_no),"rejected")])
+              and all(set(x)=={"case_id","status"} for x in out), json.dumps(out))
+        check("D174 #177 een andere pc ziet deze zaken niet",val("SELECT execution_input_case_pc_status(%s,%s::jsonb)",(pc_b,Json([str(c_open)])))==[])
+        con.execute("SAVEPOINT f177")
+        faalt("D174 #177 meer dan 100 zaken in één vraag geweigerd","SELECT execution_input_case_pc_status(%s,%s::jsonb)",(pc_a,Json([str(c_open)]*101)),"Ongeldige opvraag","22023")
+        con.execute("ROLLBACK TO SAVEPOINT f177"); con.execute("RELEASE SAVEPOINT f177")
+        con.execute("RESET ROLE")
+        check("D174 #177 functie is SECURITY DEFINER, niet voor PUBLIC, wel voor mes_app",
+              val("SELECT prosecdef FROM pg_proc WHERE oid='fabriek.execution_input_case_pc_status(uuid,jsonb)'::regprocedure")
+              and not val("SELECT has_function_privilege('public','fabriek.execution_input_case_pc_status(uuid,jsonb)','EXECUTE')")
+              and val("SELECT has_function_privilege('mes_app','fabriek.execution_input_case_pc_status(uuid,jsonb)','EXECUTE')"))
     finally:
         con.execute("ROLLBACK")
         con.execute("RESET ROLE")

@@ -1343,3 +1343,11 @@ BEGIN
    GRANT EXECUTE ON FUNCTION fabriek.lot_contract_equipment_reports(uuid) TO mes_app;
  END IF;
 END $$;
+
+-- #177 (D174): status van zaken van deze pc, zonder inhoud (0285).
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=285) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.execution_input_case_pc_status(uuid,jsonb) TO mes_app;
+ END IF;
+END $$;

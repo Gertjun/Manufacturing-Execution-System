@@ -3581,9 +3581,15 @@ describe("#120.5 conflictproces geweigerde offline invoer (D124/C4)", () => {
     assert.equal(r.status,200,JSON.stringify(r.body));
     assert.equal(r.body.status,"recorded"); assert.equal(r.body.cases.length,1); assert.equal(r.body.cases[0].request_key,key);
     const {rows:[z]}=await beheerDb.query("SELECT * FROM fabriek.execution_input_case WHERE id=$1",[r.body.cases[0].case_id]);
-    assert.equal(z.reason_code,"leftover_input"); assert.equal(z.status,"open"); assert.deepEqual(z.payload,payload);
+    // #170 (D174): alleen de velden die de route kent; batchnummer en stapcode horen niet bij een meting.
+    assert.equal(z.reason_code,"leftover_input"); assert.equal(z.status,"open"); assert.deepEqual(z.payload,{waarden:payload.waarden});
     assert.equal(z.user_id,ids.user_id); assert.equal(z.operator_id,ids.operator_id); assert.equal(z.submitted_by,svId);
-    assert.equal(z.reason,"Fictief: collega is naar huis"); assert.equal(z.batchnummer,"B-FICT-169"); assert.equal(z.stapcode,"PS1");
+    assert.equal(z.reason,"Fictief: collega is naar huis"); assert.equal(z.batchnummer,null); assert.equal(z.stapcode,null);
+    // Bij een start horen ze wel bij de route: dan blijven ze in de inhoud en vullen ze de zaak.
+    const startCase=await verzoek("POST",route,svPc,{...body,regels:[{...regel,request_key:randomUUID(),path:"/registraties",payload:{id:randomUUID(),stapcode:"PS1",batchnummer:"B-FICT-169",onbekend:1}}]});
+    assert.equal(startCase.status,200,JSON.stringify(startCase.body));
+    const {rows:[zs]}=await beheerDb.query("SELECT payload,batchnummer,stapcode FROM fabriek.execution_input_case WHERE id=$1",[startCase.body.cases[0].case_id]);
+    assert.deepEqual([zs.batchnummer,zs.stapcode,"onbekend" in zs.payload],["B-FICT-169","PS1",false]);
     assert.equal(new Date(z.registered_at).toISOString(),moment); assert.ok(z.pc_id);
     const {rows:[{n:leak}]}=await beheerDb.query("SELECT count(*)::int AS n FROM fabriek.execution_input_case c WHERE c::text LIKE '%fictief-geheim-169%'");
     assert.equal(leak,0,"geen wachtwoord bewaard");
@@ -3650,7 +3656,9 @@ describe("#120.5 conflictproces geweigerde offline invoer (D124/C4)", () => {
     // Hetzelfde nog eens: dezelfde zaak. Andere inhoud onder dezelfde sleutel: geweigerd.
     const again=await verzoek("POST",route,svPc,body);
     assert.equal(again.status,200); assert.equal(again.body.cases[0].case_id,z.id); assert.equal(again.body.cases[0].case_status,"open");
-    assert.equal((await verzoek("POST",route,svPc,{...body,regels:[{...regel,payload:{...payload,stapcode:"PS2"}}]})).status,409);
+    // #170 (D174): een ander bekend veld (een onbekend veld wordt niet bewaard en maakt de inhoud dus niet anders).
+    assert.equal((await verzoek("POST",route,svPc,{...body,regels:[{...regel,payload:{...payload,waarden:[{veldcode:"P",gemeten:8}]}}]})).status,409);
+    assert.equal((await verzoek("POST",route,svPc,{...body,regels:[{...regel,payload:{...payload,stapcode:"PS2"}}]})).status,200,"alleen een onbekend veld anders: dezelfde zaak");
     // De oorspronkelijke persoon ziet zijn zaak; de beoordelaar ziet wie haar stuurde.
     assert.ok((await verzoek("GET","/conflicten/offline-invoer/mijn",opa)).body.some((x:any)=>x.id===z.id));
     const lijst=await verzoek("GET","/conflicten/offline-invoer",sv2);
@@ -3786,10 +3794,63 @@ describe("#120.5 conflictproces geweigerde offline invoer (D124/C4)", () => {
     const hash=createHash("sha256").update(JSON.stringify([opaId,"/batches",moment,ongeldigBody])).digest("hex");
     let opHash:any[]=[];
     for (let i=0;i<40 && !opHash.length;i++) {
-      opHash=(await beheerDb.query("SELECT request_key FROM fabriek.execution_input_case WHERE payload->>'notitie'=$1",[ongeldigBody.notitie])).rows;
+      // #170 (D174): notitie is geen veld van /batches en wordt niet bewaard; daarom op de verwachte sleutel zoeken.
+      opHash=(await beheerDb.query("SELECT request_key,payload FROM fabriek.execution_input_case WHERE request_key=$1",[hash])).rows;
       if (!opHash.length) await new Promise(r=>setTimeout(r,50));
     }
     assert.deepEqual(opHash.map(r=>r.request_key),[hash],"een ongeldige kop wordt nooit de sleutel; de hash wel");
+    assert.deepEqual(opHash[0].payload,{batchnummer:bestaand.batchnummer},"de sleutel komt uit de volledige inhoud, bewaard zijn alleen bekende velden");
+  });
+
+  test("D174 #170 alleen bekende velden in een zaak; #177 zaakstatus van deze pc zonder inhoud", async () => {
+    const opa=await login("operator.a","PC-01");
+    const koppen={"x-batchgui-moment":"2026-12-02T06:00:00.000Z","x-batchgui-verzonden":new Date().toISOString()};
+    const wachtOp=async (key:string)=>{
+      for (let i=0;i<40;i++) { const {rows}=await beheerDb.query("SELECT * FROM fabriek.execution_input_case WHERE request_key=$1",[key]); if (rows.length) return rows[0]; await new Promise(r=>setTimeout(r,50)); }
+      assert.fail("geen zaak voor "+key);
+    };
+    // #170: onbekende velden (bovenaan, in een lijst en in een geneste waarde) worden niet bewaard; bekende velden wel, ook met een foute
+    // waarde. Een object op een plek waar de route een getal verwacht, valt weg.
+    const meetId=randomUUID(), regId=randomUUID();
+    const meting={waarden:[{id:meetId,veldcode:"P",gemeten:"geen getal",onbekend:"fictief-170-a"},{veldcode:"Q",gemeten:2,setting:{diep:"fictief-170-b"}}],extra:{x:"fictief-170-c"}};
+    const r1=await verzoek("POST",`/registraties/${regId}/waarden`,opa,meting,{...koppen,"x-batchgui-request-key":meetId});
+    assert.ok(r1.status>=400,JSON.stringify(r1));
+    const z1=await wachtOp(meetId);
+    assert.deepEqual(z1.payload,{waarden:[{id:meetId,veldcode:"P",gemeten:"geen getal"},{veldcode:"Q",gemeten:2}]},JSON.stringify(z1.payload));
+    const {rows:[{n:onbekend}]}=await beheerDb.query("SELECT count(*)::int AS n FROM fabriek.execution_input_case c WHERE c.payload::text LIKE '%fictief-170-%'");
+    assert.equal(onbekend,0,"geen onbekend veld bewaard");
+    // Een route zonder vaste vorm voor de inhoud verandert niet: een geldige oude invoer blijft volledig (D18).
+    await bestaandeBatch("B-2099-1700");
+    const batchBody={id:randomUUID(),batchnummer:"B-2099-1700"};
+    await verzoek("POST","/batches",opa,batchBody,koppen);
+    assert.deepEqual((await wachtOp(batchBody.id)).payload,batchBody,"bekende velden volledig bewaard");
+    // Doorgestuurde achtergebleven invoer: begrensd op de route van die regel.
+    const svPc=await login("mes.supervisor","PC-01");
+    const ids=(await beheerDb.query("SELECT g.id AS user_id,o.id AS operator_id FROM fabriek.gebruiker g JOIN fabriek.operator o ON o.gebruiker_id=g.id WHERE g.gebruikersnaam='operator.a'")).rows[0];
+    const fwKey=randomUUID();
+    const fw=await verzoek("POST","/conflicten/offline-invoer/achtergebleven",svPc,{reden:"Fictief: collega is weg",wachtwoord:"demo",regels:[{path:`/registraties/${randomUUID()}/waarden`,
+      request_key:fwKey,registered_at:koppen["x-batchgui-moment"],payload:{waarden:[{veldcode:"P",gemeten:3,onbekend:"fictief-170-d"}],extra:1},...ids}]});
+    assert.equal(fw.status,200,JSON.stringify(fw.body));
+    const {rows:[zf]}=await beheerDb.query("SELECT payload FROM fabriek.execution_input_case WHERE id=$1",[fw.body.cases[0].case_id]);
+    assert.deepEqual(zf.payload,{waarden:[{veldcode:"P",gemeten:3}]},"doorgestuurde inhoud begrensd");
+    // #177: alleen de status van zaken van deze pc; geen inhoud, naam of reden; alleen met een persoonlijke sessie.
+    const route="/conflicten/offline-invoer/zaakstatus";
+    const st=await verzoek("POST",route,opa,{cases:[z1.id,fw.body.cases[0].case_id,randomUUID()]});
+    assert.equal(st.status,200,JSON.stringify(st.body));
+    assert.deepEqual([...st.body].sort((a:any,b:any)=>a.case_id.localeCompare(b.case_id)),
+      [{case_id:z1.id,status:"open"},{case_id:fw.body.cases[0].case_id,status:"open"}].sort((a,b)=>a.case_id.localeCompare(b.case_id)));
+    const opb=await login("operator.b","PC-02");
+    assert.deepEqual((await verzoek("POST",route,opb,{cases:[z1.id]})).body,[],"een andere pc ziet de zaak niet");
+    assert.equal((await verzoek("POST",route,opa,{cases:[]})).status,400);
+    assert.equal((await verzoek("POST",route,opa,{cases:["geen-uuid"]})).status,400);
+    assert.equal((await verzoek("POST",route,opa,{cases:[z1.id],extra:1})).status,400);
+    assert.equal((await verzoek("POST",route,opa,{cases:Array.from({length:101},()=>randomUUID())})).status,400);
+    assert.equal((await verzoek("POST",route,undefined,{cases:[z1.id]})).status,401);
+    // Afgehandeld: de pc ziet de nieuwe status.
+    const sv=await login("mes.supervisor");
+    const af=await verzoek("POST",`/conflicten/offline-invoer/${z1.id}/afhandelen`,sv,{besluit:"rejected",reden:"Fictief afgewezen",wachtwoord:"demo"});
+    assert.equal(af.status,200,JSON.stringify(af.body));
+    assert.deepEqual((await verzoek("POST",route,opa,{cases:[z1.id]})).body,[{case_id:z1.id,status:"rejected"}]);
   });
 });
 
