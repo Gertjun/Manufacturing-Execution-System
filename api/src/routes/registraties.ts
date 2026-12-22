@@ -141,7 +141,8 @@ export async function registratieDetail(db: Db, id: string) {
     // Alleen als het recept materialen bevat; zonder materialen blijft het antwoord zoals voorheen.
     ...(recept ? { materialen: recept.map(m => ({ code: m.code, materiaal: m.material_code, naam: m.material_name, revisie: m.material_revision,
       richting: m.direction, hoeveelheid: m.quantity, eenheid: m.unit, grondstof: m.raw_material_code })) } : {}) } : null;
-  return { ...reg, velden, grondstoffen, keuring: keuring ?? null, conflicten, control_recipe };
+  const [notice] = await lees<{ changes: object[] | null }>(db, "SELECT lot_start_context_open($1) AS changes", [id]);
+  return { ...reg, velden, grondstoffen, keuring: keuring ?? null, conflicten, control_recipe, ...(notice?.changes ? { start_context_changes: notice.changes } : {}) };
 }
 
 /** Open conflicten met wat er nu staat en wat er als tweede binnenkwam (#85, D75). */
@@ -226,18 +227,27 @@ const routes: FastifyPluginAsyncTypebox<{ startRequestTestRoutes?: boolean }> = 
           control_recipe_revisie_id: Type.Optional(Type.String({ format: "uuid" })),
           control_recipe_stap_id: Type.Optional(Type.String({ format: "uuid" })),
           lot_application_id: Type.Optional(Type.String({ format: "uuid", description: "Lotstap uit het werkpakket: de receptfase waarvoor de getoonde gegevens golden (D176)" })),
+          weighing_basis: Type.Optional(Type.Array(Type.String({ format: "uuid" }), { maxItems: 50, description: "De wegingen waarop de getoonde grenzen en hoeveelheden berusten (D177)" })),
+          expected_attempt: Type.Optional(Type.Integer({ minimum: 1, maximum: 2147483647, description: "De hoeveelste keer deze stap volgens het scherm werd gestart (D177)" })),
+          expected_rework_id: Type.Optional(Type.Union([Type.Null(), Type.String({ format: "uuid" })], { description: "De herbewerkingsopdracht die de medewerker zag; null: geen. Alleen samen met expected_attempt (D177)" })),
         }),
         response: { 200: RegistratieDetail, 201: RegistratieDetail },
       },
     },
     async (req, reply) => {
       const { pcId, operatorId } = await invoerContext(app.db, req);
-      const { id, stapcode, batchnummer, lotnummer, control_recipe_revisie_id, control_recipe_stap_id, lot_application_id } = req.body;
+      const { id, stapcode, batchnummer, lotnummer, control_recipe_revisie_id, control_recipe_stap_id, lot_application_id, weighing_basis, expected_attempt, expected_rework_id } = req.body;
       const expliciet = control_recipe_revisie_id !== undefined || control_recipe_stap_id !== undefined;
       if (expliciet && (!id || !batchnummer || lotnummer || !control_recipe_revisie_id || !control_recipe_stap_id))
         throw new ApiFout(400, "Een recepttoepassing vereist batch, registratie-ID, revisie-ID en stap-ID");
       if (!batchnummer === !lotnummer) throw new ApiFout(400, "Geef een batchnummer óf een lotnummer");
       if (lot_application_id && !lotnummer) throw new ApiFout(400, "Een lottoepassing hoort bij een lotnummer");
+      if (weighing_basis && !lot_application_id) throw new ApiFout(400, "Een wegingsbasis hoort bij een lottoepassing");
+      if ((expected_attempt === undefined) !== (expected_rework_id === undefined)) throw new ApiFout(400, "Geef de verwachte poging en herbewerking samen op");
+      // G-H1-B1-02 (D177): alleen bij een nieuwe start; dezelfde start opnieuw versturen geeft gewoon de bestaande registratie.
+      const checkExpectation = async (tx: Tx, registration: string) => {
+        if (expected_attempt !== undefined) await tx.query("SELECT execution_start_expectation_check($1,$2,$3)", [registration, expected_attempt, expected_rework_id]);
+      };
       let opnieuw = false;
       const nieuwId = await invoerTransactie(app.db, req, async (tx) => {
         if (id) await tx.query("SELECT legacy_start_request_lock($1)", [id]);
@@ -277,6 +287,7 @@ const routes: FastifyPluginAsyncTypebox<{ startRequestTestRoutes?: boolean }> = 
         if (expliciet) {
           const { rows } = await tx.query("SELECT execution_occurrence_start($1,$2,$3,$4,$5,$6,$7) AS id",
             [stapcode,batchId,control_recipe_revisie_id,control_recipe_stap_id,pcId,operatorId,id]);
+          await checkExpectation(tx, rows[0].id);
           return rows[0].id as string;
         }
         const { rows } = await tx.query("SELECT execution_step_start($1, $2, $3, $4, $5, $6) AS id", [
@@ -289,6 +300,9 @@ const routes: FastifyPluginAsyncTypebox<{ startRequestTestRoutes?: boolean }> = 
         ]);
         // #182 (D176): de start hoort bij de receptfase die de medewerker zag; anders gaat de hele start terug.
         if (lot_application_id) await tx.query("SELECT lot_contract_start_check($1,$2)", [rows[0].id, lot_application_id]);
+        await checkExpectation(tx, rows[0].id);
+        // G-H1-B1-01 (D177): de start blijft staan; verschillen met wat de medewerker zag, worden een melding op de registratie.
+        if (weighing_basis?.length) await tx.query("SELECT lot_start_context_compare($1,$2::uuid[])", [rows[0].id, weighing_basis]);
         return rows[0].id as string;
       });
       return reply.status(opnieuw ? 200 : 201).send((await registratieDetail(app.db, nieuwId)) as never);
@@ -328,6 +342,20 @@ const routes: FastifyPluginAsyncTypebox<{ startRequestTestRoutes?: boolean }> = 
       const [row] = await lees<{ allowed: boolean }>(app.db, "SELECT authorization_read_execution($1,product_id) AS allowed FROM stapregistratie WHERE id=$2", [req.user.sub,req.params.id]);
       if (!row) throw niet("Registratie");
       if (!row.allowed) throw new ApiFout(403,"Geen geldige MES-leesbevoegdheid");
+      return (await registratieDetail(app.db, req.params.id)) as never;
+    },
+  );
+
+  // G-H1-B1-01 (D177): de medewerker heeft zijn waarden gecontroleerd aan de vastgelegde grenzen en hoeveelheden.
+  app.post(
+    "/:id/startgegevens/bevestigen",
+    { preHandler: personalSession, schema: { tags: ["registraties"], params: Id, response: { 200: RegistratieDetail } } },
+    async (req) => {
+      await invoerContext(app.db, req);
+      await invoerTransactie(app.db, req, async (tx) => {
+        await registrationPermission(tx, req.user.sub, req.params.id, "execution.record");
+        await tx.query("SELECT lot_start_context_acknowledge($1)", [req.params.id]);
+      });
       return (await registratieDetail(app.db, req.params.id)) as never;
     },
   );

@@ -1,7 +1,8 @@
 import "./stijl.css";
-import { onLoginElsewhere, sessie } from "./sessie";
+import { claimScreen, isCurrentPerson, onLoginElsewhere, OTHER_PERSON_MESSAGE, screenBelongsToOther, screenPerson, sessie } from "./sessie";
 import { heeftRecht, magInvoer, rechtenOnline, vernieuwRechten } from "./rechten";
-import { bevestig, h, melding, nieuweRoute, toon, vastHouden } from "./ui";
+import { bevestig, h, laden, melding, nieuweRoute, setDialogGuard, setFailureHandler, toon, vastHouden } from "./ui";
+import { unsavedWork } from "./unsaved";
 import { acties, inloggenGelukt, opStatus, startWachtrij, type Status } from "./wachtrij";
 import { stuur } from "./api";
 import { vergeetConfig } from "./registraties";
@@ -206,14 +207,13 @@ async function vanStartpagina(actueel: () => boolean): Promise<boolean> {
 }
 
 // ---------- Navigatie ----------
-/** Staat er iets op het scherm dat de medewerker nog niet heeft opgeslagen? Dan ververst niets vanzelf. */
-const unsavedWork = () => !!document.querySelector("dialog[open]") ||
-  [...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("#scherm input, #scherm textarea")]
-    .some((i) => (i instanceof HTMLInputElement && i.type === "checkbox" ? i.checked : i.value.trim() !== ""));
+// G-H1-B1-03 en 04 (D177): een mislukte actie is nooit stil, en een venster hoort bij wie het opende.
+setFailureHandler((e) => melding(e instanceof Error && e.message ? e.message : "Er ging iets mis; er is niets opgeslagen", "fout"));
+setDialogGuard(() => { const person = screenPerson(); return () => isCurrentPerson(person) ? null : OTHER_PERSON_MESSAGE; });
 const SLOW_SERVER_NOTICE_MS = 1000;
 /** Sinds wanneer dit scherm op de laatst bekende stand draait (geen antwoord op de rechtenvraag). */
 let staleSince: number | null = null;
-async function route() {
+async function route(rightsFresh = false) {
   nieuweRoute();
   wisScanActie();
   const [, scherm, arg] = location.hash.split("/");
@@ -227,9 +227,9 @@ async function route() {
   tekenBalk();
 
   // Hulp kan altijd, ook vóór het inloggen en zonder verbinding (zit in het pakket, D59).
-  if (scherm === "hulp") return hulpScherm();
+  if (scherm === "hulp") { claimScreen(false); return hulpScherm(); }
   if (!sessie.pc && scherm !== "pc") return void (location.hash = "#/pc");
-  if (scherm === "pc") return pcScherm();
+  if (scherm === "pc") { claimScreen(false); return pcScherm(); }
   if (scherm === "login" || !sessie.geldig()) {
     // Al ingelogd op de startpagina (D54)? Dan hetzelfde account op deze pc, zonder opnieuw in te loggen.
     const nogActueel = vastHouden();
@@ -237,6 +237,7 @@ async function route() {
     if (await vanStartpagina(nogActueel)) return;
     if (!nogActueel() || location.hash !== hash) return;
     if (scherm !== "login") return void (location.hash = "#/login");
+    claimScreen(false);
     return loginScherm();
   }
   if (sessie.inhoud()?.gedeeld || !sessie.heeftNaam()) {
@@ -249,7 +250,7 @@ async function route() {
     if (actueel()) toon(h("h1", {}, "Even geduld"), h("p", { role: "status" }, "De server reageert nog niet. Zonder antwoord gaat dit scherm zo verder met de laatst bekende stand. Je invoer blijft bewaard op deze pc."));
   }, SLOW_SERVER_NOTICE_MS);
   try {
-    await vernieuwRechten();
+    if (!rightsFresh) await vernieuwRechten();
   } catch (e) {
     if (!actueel() || sessie.token !== token) return;
     tekenBalk();
@@ -259,6 +260,7 @@ async function route() {
   } finally { clearTimeout(waiting); }
   if (!actueel() || sessie.token !== token) return;
   staleSince = rechtenOnline() ? null : Date.now();
+  claimScreen();
   tekenBalk();
   // Wachtrij en eigen wachtwoord blijven bereikbaar voor dezelfde sessie.
   if (scherm !== "wachtrij" && scherm !== "wachtwoord" && !magInvoer()) {
@@ -283,17 +285,45 @@ async function route() {
   }
 }
 
-window.addEventListener("hashchange", () => void route());
+/**
+ * G-H1-B1-10 (D177): een openstaande lijst verversen. De lijst blijft staan en bruikbaar zolang alleen de vraag naar de
+ * bevoegdheden loopt; komt daar geen antwoord op, dan verandert er niets en volgt later een nieuwe poging.
+ */
+let refreshing = false, refreshDue = false;
+async function refreshList() {
+  if (refreshing) return;
+  refreshing = true;
+  const hash = location.hash, token = sessie.token;
+  try {
+    await vernieuwRechten();
+    if (hash !== location.hash || token !== sessie.token) { refreshDue = false; return; }
+    if (!rechtenOnline()) { staleSince = Date.now(); refreshDue = false; return; }
+    if (unsavedWork()) return; // refreshDue blijft staan
+    refreshDue = false;
+    await route(true);
+  } catch { refreshDue = false; if (hash === location.hash) void route(); }
+  finally {
+    refreshing = false;
+    // Kwam er tijdens het verversen iets bij (alles verstuurd), dan nog één keer; de lijst toont anders een oude stand.
+    if (refreshDue && laatsteStatus?.verbonden && onList() && !unsavedWork()) void refreshList();
+  }
+}
+const onList = () => location.hash === "#/stappen" || location.hash.startsWith("#/stap/");
+
+window.addEventListener("hashchange", () => { refreshDue = false; void route(); });
 opStatus((s) => {
   // #168 (D175): ook na een tijdslimiet op de rechten staat hier de laatst bekende stand; hoogstens elke 10 seconden opnieuw proberen.
   const wasUit = laatsteStatus && !laatsteStatus.verbonden ||
-    staleSince !== null && Date.now() - staleSince >= 10_000 && !unsavedWork();
+    staleSince !== null && Date.now() - staleSince >= 10_000;
   // #160/77 (D175): is alles verstuurd terwijl een lijst openstaat, dan toont die lijst daarna de stand van de server.
-  const allSent = !!laatsteStatus && laatsteStatus.wacht > 0 && s.wacht === 0 && !unsavedWork();
+  const allSent = !!laatsteStatus && laatsteStatus.wacht > 0 && s.wacht === 0;
   laatsteStatus = s;
   tekenBalk();
   // Terug online op het stappenoverzicht: verversen.
-  if ((wasUit || allSent) && s.verbonden && (location.hash === "#/stappen" || location.hash.startsWith("#/stap/"))) void route();
+  // Staat er een venster open of is er iets gekozen, dan volgt het verversen zodra dat klaar is (G-H1-B1-06).
+  if (!onList()) return;
+  if (wasUit || allSent) refreshDue = true;
+  if (refreshDue && s.verbonden && !unsavedWork()) void refreshList();
 });
 // Bij een expliciete overstap wist route() de oude sessie synchroon vóór achtergrondverwerking.
 void route();
@@ -303,9 +333,14 @@ startWachtrij();
 onLoginElsewhere(() => {
   vergeetConfig();
   if (location.hash === "#/login") return void (location.hash = "#/stappen");
-  if (!unsavedWork()) return void route();
-  tekenBalk();
-  melding("In een ander tabblad van deze pc is opnieuw ingelogd. Open dit scherm opnieuw voordat je opslaat.", "info");
+  if (!unsavedWork()) {
+    // Van een ander: het oude scherm meteen weg, zodat er niets meer op te openen is.
+    if (screenBelongsToOther()) toon(h("h1", {}, "Even geduld"), laden());
+    return void route();
+  }
+  if (screenBelongsToOther()) { tekenBalk(); return melding(OTHER_PERSON_MESSAGE, "fout"); }
+  // G-H1-B1-03 (D177): zelfde persoon, nieuwe aanmelding: bevoegdheden opnieuw ophalen zonder het scherm te wissen.
+  void vernieuwRechten().catch((e) => melding((e as Error).message, "fout")).finally(tekenBalk);
 });
 startMeldingen(tekenBalk);
 startScanner();

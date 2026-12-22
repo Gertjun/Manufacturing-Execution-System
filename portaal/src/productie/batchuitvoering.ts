@@ -71,7 +71,7 @@ export async function batchuitvoering(batchnummer?: string): Promise<void> {
     const kaart = (b: Uitvoering) => h("section", { class: "blok mes-kaart-uitvoering batchuitvoering", "data-batch": b.batchnummer },
       h("div", { class: "blok-kop" },
         h("h2", {}, `${b.batchnummer} · `, h("span", { class: `label label-uitvoering-${b.state}` }, TOESTAND[b.state] ?? b.state)),
-        b.may_hold && (b.state === "running" || b.state === "rework" && b.job_status === "in_execution") ? h("button", { class: "knop", onclick: () => vasthouden(b) }, "Vasthouden") : null,
+        b.may_hold && (b.state === "running" || b.state === "rework") ? h("button", { class: "knop", onclick: () => vasthouden(b) }, "Vasthouden") : null,
         b.may_hold && b.state === "held" ? h("button", { class: "knop knop-hoofd", onclick: () => vrijgeven(b) }, "Vrijgeven") : null),
       h("p", { class: "sub" }, `${b.job_order_code} · ${b.control_recipe_code} revisie ${b.revision}`),
       // #181 (D176): een batch met een open herbewerking is niet voltooid, ook niet na een eerder kwaliteitsbesluit.

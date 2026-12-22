@@ -3,7 +3,7 @@
 // dus opnieuw versturen na een haperende verbinding maakt nooit dubbele records.
 import { ApiFout, GeenVerbinding, OnzekereUitkomst, nieuwId, stuur } from "./api";
 import { opslag } from "./opslag";
-import { onLoginElsewhere, sessie } from "./sessie";
+import { assertScreenOwner, onLoginElsewhere, sessie } from "./sessie";
 import type { Registratie } from "./types";
 import { bewaarEigenRegistratie, CONTEXT_PENDING_MESSAGE, copyRevision, nextCacheRevision, registrationCachePrefix, registratieIdentiteit, STALE_COPY_MESSAGE, type CachedCopy } from "./registratieopslag";
 import { rechten, heeftProductRecht } from "./rechten";
@@ -714,6 +714,7 @@ export async function voegActiesToe(nieuweActies: NieuweActie[], context?: Conte
   const i = sessie.inhoud()!;
   let toStore: Registratie | undefined;
   const controleer = (queue?: unknown[], currentCopy?: unknown) => {
+    assertScreenOwner();
     if (token !== sessie.token || identiteit !== registratieIdentiteit()) throw new Error("Sessie gewijzigd");
     for (const actie of nieuweActies) controleerOfflineActie(actie, context);
     if (queue && context) {

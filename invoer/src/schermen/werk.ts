@@ -10,7 +10,7 @@ import { acties, isArchived, isRestartableStart, voegToe, type Actie } from "../
 import { vorigeOverdrachtBlok } from "./overdracht";
 import { lotComposition } from "./lot-composition";
 import { zetScanActie } from "../scan";
-import { geldig, isBlockedInPackage, leesWerkpakket, storedPcSteps, storePcSteps, vernieuwWerkpakket, toepassingsStart, type ApplicationSelection, type PakketBatch } from "../werkpakket";
+import { geldig, isBlockedInPackage, leesWerkpakket, storedPcSteps, storePcSteps, vernieuwWerkpakket, toepassingsStart, type ApplicationSelection, type PakketBatch, packageExpectation } from "../werkpakket";
 
 /** Wat er lokaal al gebeurd is maar nog niet in de werkvoorraad van de server staat. */
 async function lokaleAanpassingen() {
@@ -40,7 +40,7 @@ function pasAan(stap: Stap, w: Werkvoorraad, l: Awaited<ReturnType<typeof lokale
   const wachtend = w.wachtend.filter(
     (x) => !l.gestart.has(`${stap.code}|${x.nummer}`) && !(stap.is_lot_stap && l.inLot.has(x.nummer)),
   );
-  return { open, wachtend };
+  return { ...w, open, wachtend };
 }
 
 // ---------- Keuring door Kwaliteit (#64) ----------
@@ -443,6 +443,14 @@ export function recepttoepassingContext(pakket: PakketBatch | undefined, code: s
   }
 }
 
+/** G-H1-B1-01 (D177): blijft staan tot iemand bij de registratie bevestigt dat de waarden zijn gecontroleerd. */
+function startNotices(notices: Werkvoorraad["start_notices"]) {
+  return notices?.length ? h("section", { class: "start-notices", role: "status" }, h("h2", {}, `Waarden controleren (${notices.length})`),
+    h("p", { class: "waarschuwing" }, "Bij de start van deze lots golden andere grenzen of hoeveelheden dan op het scherm stonden."),
+    h("ul", { class: "lijst" }, notices.map((n) => h("li", {}, h("a", { class: "rij", href: `#/reg/${n.id}` },
+      h("div", {}, h("div", { class: "rij-hoofd" }, n.lotnummer)), h("span", { class: "knop knop-klein" }, "Controleren")))))) : null;
+}
+
 export async function stapScherm(code: string) {
   const actueel = vastHouden();
   toon(h("h1", {}, code), laden());
@@ -469,11 +477,11 @@ export async function stapScherm(code: string) {
     if (b.ready_steps?.includes(code) && !w.wachtend.some((x) => x.nummer === b.batchnummer) && !w.open.some((r) => r.batchnummer === b.batchnummer))
       w.wachtend.push({ soort: "batch", nummer: b.batchnummer, sinds: null, product: b.product,
         // #160/70 (D175): een herbewerking blijft ook zonder verbinding als herbewerking herkenbaar.
-        ...(b.rework?.processtap_code === code ? { herbewerking: b.rework.reason } : {}) });
+        ...(b.rework?.processtap_code === code ? { herbewerking: b.rework.reason } : {}), start_expectation: packageExpectation(b, code) });
   // #182 (D176): ook de lots die volgens het pakket op deze lotstap wachten.
   if (!vers && pakket) for (const l of pakket.lots ?? [])
     if (l.step_code === code && !w.wachtend.some((x) => x.nummer === l.lotnummer) && !w.open.some((r) => r.lotnummer === l.lotnummer))
-      w.wachtend.push({ soort: "lot", nummer: l.lotnummer, sinds: null, product: l.product, lot_contract_required: true, ...(l.rework ? { herbewerking: l.rework } : {}) });
+      w.wachtend.push({ soort: "lot", nummer: l.lotnummer, sinds: null, product: l.product, lot_contract_required: true, ...(l.rework ? { herbewerking: l.rework } : {}), start_expectation: l.expectation });
   const localState = await lokaleAanpassingen();
   w = pasAan(s, w, localState);
   const [plan, voorstellen, stil, teKeuren, keuzes] = await Promise.all([planVandaag(code), s.is_lot_stap ? openVoorstellen() : Promise.resolve([]), lopendeStilstand(code),
@@ -518,7 +526,7 @@ export async function stapScherm(code: string) {
     try {
       if (knownHold(x)) throw new Error("De ploegleider houdt deze batch vast. Een nieuwe stap start pas na vrijgeven.");
       if (context.blocked) throw new Error(context.label ?? "Recepttoepassing ontbreekt.");
-      const reg = await startStap(s.code, x.soort === "batch" ? { batchnummer: x.nummer } : { lotnummer: x.nummer }, context, x.product, x.herbewerking, x.lot_contract_required);
+      const reg = await startStap(s.code, x.soort === "batch" ? { batchnummer: x.nummer } : { lotnummer: x.nummer }, context, x.product, x.herbewerking, x.lot_contract_required, x.start_expectation);
       if (actueel()) location.hash = `#/reg/${reg.id}`;
     } catch (error) {
       if (actueel()) melding((error as Error).message, "fout");
@@ -534,7 +542,7 @@ export async function stapScherm(code: string) {
     try {
       if (knownHold(x)) throw new Error("De ploegleider houdt deze batch vast. Een nieuwe stap start pas na vrijgeven.");
       if (context.blocked) throw new Error(context.label ?? "Recepttoepassing ontbreekt.");
-      const reg = await restartStep(start, context, x.product);
+      const reg = await restartStep(start, context, x.product, x.start_expectation);
       if (actueel()) location.hash = `#/reg/${reg.id}`;
     } catch (error) {
       if (actueel()) { melding((error as Error).message, "fout"); opnieuw(); }
@@ -613,7 +621,7 @@ export async function stapScherm(code: string) {
   const wachtKwaliteit = teKeuren.length ? [h("h2", {}, `Wacht op Kwaliteit (${teKeuren.length})`), keuringLijst(teKeuren, false)] : [];
   // Middelstilstand mag nooit het laden van de bestaande stapregistraties blokkeren.
   const middelContainer=h("div",{});
-  toon(kop, stil ? stilstandBlok(stil, s, opVloer, opnieuw) : null, middelContainer, planBlok(plan), ...bezig, ...wachtKwaliteit, ...klaar);
+  toon(kop, stil ? stilstandBlok(stil, s, opVloer, opnieuw) : null, middelContainer, startNotices(w.start_notices), planBlok(plan), ...bezig, ...wachtKwaliteit, ...klaar);
   if(opVloer&&s.soort==="proces"){
     void middelstilstandBlok(s,opnieuw,()=>actueel()&&middelContainer.isConnected).then(blok=>{
       if(blok&&actueel()&&middelContainer.isConnected)middelContainer.replaceChildren(blok);

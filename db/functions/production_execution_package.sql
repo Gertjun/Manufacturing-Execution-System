@@ -1,8 +1,7 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- #181: een batch met herbewerking na voltooiing hoort weer in het werkpakket; zonder pakket kon de herbewerking op het invoerscherm
--- niet starten. #182: lots.
+-- 02 en 11: het pakket noemt per stap het aantal keren gedaan en de herbewerkingsopdracht.
 CREATE OR REPLACE FUNCTION production_execution_package() RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,fabriek,public,pg_temp AS $$
 DECLARE actor uuid; lots_ jsonb; issued timestamptz:=clock_timestamp(); until_ timestamptz; session_end timestamptz; ready jsonb;
@@ -16,7 +15,7 @@ BEGIN
     -- #182 (D176): lots die nu op een lotstap wachten, met de receptgegevens van precies die toepassing. Alleen binnen het startrecht
     -- voor alle batches van het lot. Is de toepassing bij een herbewerking niet eenduidig, dan ontbreekt het lot (alleen met verbinding).
     SELECT coalesce(jsonb_agg(jsonb_build_object('lot_id',l.id,'lotnummer',l.lotnummer,'product',(SELECT code FROM product WHERE id=lot_product(l.id)),
-            'step_code',w.step_code,'application_id',a.id,'context',lot_contract_application_context(a.id),
+            'step_code',w.step_code,'application_id',a.id,'expectation',execution_start_expectation(NULL,l.id,w.step_code),'context',lot_contract_application_context(a.id),
             'rework',(SELECT h.reden FROM herbewerking h WHERE h.lot_id=l.id AND h.status='open')) ORDER BY l.lotnummer),'[]'::jsonb) INTO lots_
       FROM (SELECT ps.id AS step_id,ps.code AS step_code,x.nummer FROM processtap ps CROSS JOIN LATERAL werkvoorraad(ps.code) x
              WHERE ps.actief AND ps.niveau='lot' AND NOT ps.is_lot_stap AND x.soort='lot') w
@@ -40,7 +39,8 @@ BEGIN
             -- Het einde van de werkvrijgave geldt voor de batchstart; een herbewerking na voltooiing begint geen nieuwe batch.
             'valid_until',CASE WHEN j.status='completed' THEN until_ ELSE least(until_,coalesce((job_order_active_dispatch(j.id)).valid_until,until_)) END,
             'control_recipe',jsonb_build_object('code',c.code,'revision',r.revision,'revision_id',r.id),
-            'rework',(SELECT jsonb_build_object('processtap_code',ps.code,'reason',h.reden) FROM herbewerking h JOIN processtap ps ON ps.id=h.processtap_id
+            'attempts',(SELECT coalesce(jsonb_object_agg(q.code,q.n),'{}'::jsonb) FROM (SELECT s.code,count(*) AS n FROM stapregistratie rr JOIN processtap s ON s.id=rr.processtap_id WHERE rr.batch_id=b.id GROUP BY s.code) q),
+            'rework',(SELECT jsonb_build_object('id',h.id,'processtap_code',ps.code,'reason',h.reden) FROM herbewerking h JOIN processtap ps ON ps.id=h.processtap_id
                 WHERE h.batch_id=b.id AND h.status='open' ORDER BY h.aangemaakt_op DESC LIMIT 1),
             'materials_governed',EXISTS (SELECT 1 FROM control_recipe_material m WHERE m.revision_id=r.id),
             'steps',coalesce((SELECT jsonb_agg(jsonb_build_object('processtap_code',st.processtap_code,'element_code',st.element_code,'element_name',st.element_name,'control_recipe_stap_id',CASE WHEN st.execution_level='batch' THEN st.step_id ELSE NULL END,
@@ -56,6 +56,9 @@ BEGIN
                 FROM (SELECT s.processtap_id,s.processtap_code,s.id AS step_id,s.execution_level,s.element_code,s.element_name FROM control_recipe_step s WHERE s.revision_id=r.id AND s.processtap_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM control_recipe_step other WHERE other.revision_id=s.revision_id AND other.processtap_id=s.processtap_id AND other.id<>s.id)) st),'[]'::jsonb)) AS x
           FROM control_recipe c JOIN job_order j ON j.id=c.job_order_id JOIN batch b ON b.id=c.batch_id
           JOIN control_recipe_revision r ON r.id=control_recipe_current_revision(c.batch_id)
-         WHERE (j.status IN ('dispatched','in_execution') OR (j.status='completed' AND batch_rework(b.id) IS NOT NULL)) AND b.status IN ('gepland','in_productie','in_beoordeling')
+         WHERE CASE WHEN j.status IN ('dispatched','in_execution') THEN true
+              WHEN j.status='completed' AND b.status IN ('in_productie','in_beoordeling')
+               AND EXISTS (SELECT 1 FROM herbewerking h WHERE h.batch_id=b.id AND h.status<>'ingetrokken') THEN batch_rework(b.id) IS NOT NULL OR batch_held_after_completion(b.id)
+              ELSE false END AND b.status IN ('gepland','in_productie','in_beoordeling')
            AND (control_recipe_change_permits(actor,'execution.start',j.id) OR control_recipe_change_permits(actor,'execution.record',j.id))) q),'[]'::jsonb));
 END $$;

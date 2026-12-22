@@ -3,7 +3,7 @@
 import { ApiFout, GeenVerbinding, haal, nieuwId, stuur } from "./api";
 import { markeringVoorVeld } from "./markering";
 import { sessie } from "./sessie";
-import type { Registratie, Stap, VeldMetWaarde } from "./types";
+import type { Registratie, Stap, StartExpectation, VeldMetWaarde } from "./types";
 import { acties, blockedRegistration, eigenActie, finishRestart, isRestartableStart, claimRestart, restartableStarts, dropEquipmentExceptions, heeftWachtende, heldInput, isArchived, markEquipmentException, refusedStart, registrationOf, queuedActions, startRefusalMessage, unsentInput, verwerk, voegToe, voegActiesToe, withQueueLock, assertCurrentTab, waitingOnlyForReview, ownPendingFor, type Actie } from "./wachtrij";
 
 import { heeftProductRecht } from "./rechten";
@@ -93,7 +93,7 @@ function lokaal(s: Stap, id: string, nummer: { batchnummer?: string; lotnummer?:
  *  maakt van deze start de herbewerking die Kwaliteit of de productiemanager heeft aangemaakt (#61). */
 export async function startStap(stapcode: string, nummer: { batchnummer?: string; lotnummer?: string },
   application: { selection: ApplicationSelection | null; packageRequired: boolean }, product?: string | null, herbewerking?: string | null,
-  lotContract = false) {
+  lotContract = false, expectation?: StartExpectation | null) {
   const token = sessie.token;
   // G-169-B4 P01: is je eigen start van deze batch geweigerd, dan kan dat alleen via Opnieuw starten (D171), nooit als
   // gewone start in de wachtrij (ook niet via de scanner).
@@ -106,17 +106,22 @@ export async function startStap(stapcode: string, nummer: { batchnummer?: string
   // #160/128 (D175) en #182 (D176): staan de receptgegevens van deze lotstap in het werkpakket, dan kan de invoer meteen. Anders is
   // er geen invoer op algemene grenzen: de pc wacht tot de server de start bevestigt.
   let applicationField = {};
+  const expected = expectationFields(expectation);
   if (lotContract && nummer.lotnummer) {
     const lot = usableLot(await leesWerkpakket(), nummer.lotnummer, stapcode);
-    if (lot) { withLotContext(reg, lot); applicationField = { lot_application_id: lot.application_id }; }
+    if (lot) { withLotContext(reg, lot); // D177: de wegingen waarop de getoonde grenzen berusten; de server meldt het als hij intussen andere vastlegt.
+      applicationField = { lot_application_id: lot.application_id, ...(lot.context?.weighing_basis?.length ? { weighing_basis: lot.context.weighing_basis } : {}) }; }
     else { reg.contextPending = true; reg.velden = []; reg.grondstoffen = []; }
   }
   await voegToe({
     omschrijving: `${stapcode} starten voor ${nummer.batchnummer ?? nummer.lotnummer}`,
-    methode: "POST", pad: "/registraties", body: { id, stapcode, ...nummer, ...selectie, ...applicationField }, registratieId: id,
+    methode: "POST", pad: "/registraties", body: { id, stapcode, ...nummer, ...selectie, ...applicationField, ...expected }, registratieId: id,
   }, { registratie: reg, startRecht: s.soort === "keuring" ? "inspection.start" : "execution.start" }, token);
   return reg;
 }
+
+/** G-H1-B1-02 (D177): de start hoort bij de poging en herbewerking die de medewerker zag; de server weigert als die niet meer kloppen. */
+const expectationFields = (e?: StartExpectation | null) => e ? { expected_attempt: e.attempt, expected_rework_id: e.rework_id } : {};
 
 export const RESTART_ONLY_MESSAGE = "Je start van deze batch is geweigerd. Gebruik Opnieuw starten in de stap; dat kan alleen met verbinding.";
 /** Maximale wachttijd op het antwoord bij opnieuw starten; daarna is de uitkomst onzeker (zelfde ID bij opnieuw proberen). */
@@ -154,7 +159,7 @@ async function prepareStart(stapcode: string, nummer: { batchnummer?: string; lo
  * met hetzelfde ID (de server neemt het maar één keer aan).
  */
 export async function restartStep(start: Actie, application: { selection: ApplicationSelection | null; packageRequired: boolean },
-  product?: string | null): Promise<Registratie> {
+  product?: string | null, expectation?: StartExpectation | null): Promise<Registratie> {
   const token = sessie.token;
   const identiteit = registratieIdentiteit();
   if (!navigator.onLine) throw new Error("Opnieuw starten kan alleen met verbinding.");
@@ -174,7 +179,7 @@ export async function restartStep(start: Actie, application: { selection: Applic
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), RESTART_TIMEOUT_MS);
   try {
-    detail = await stuur<Registratie>("POST", "/registraties", { id, stapcode: body.stapcode, ...nummer, ...selectie }, undefined, abort.signal);
+    detail = await stuur<Registratie>("POST", "/registraties", { id, stapcode: body.stapcode, ...nummer, ...selectie, ...expectationFields(expectation) }, undefined, abort.signal);
   } catch (e) {
     // G-169-B4 P03: alleen een zekere weigering geeft het ID vrij. Een serverfout, time-out of drukte kan betekenen
     // dat de server de start (of een eerdere poging met dit ID) toch heeft aangenomen.
@@ -320,6 +325,14 @@ export async function slaWaardenOp(reg: Registratie, invoer: Invoer[]) {
   reg = (context as { stored?: Registratie }).stored ?? reg;
   Object.assign(origineel, reg);
   return reg;
+}
+
+/** G-H1-B1-01 (D177): de medewerker heeft zijn waarden gecontroleerd aan de vastgelegde grenzen; alleen met verbinding. */
+export async function acknowledgeStartContext(reg: Registratie): Promise<Registratie> {
+  const identiteit = registratieIdentiteit(), token = sessie.token, baseRevision = await copyRevision(reg.id, identiteit);
+  const answer = await stuur<Registratie>("POST", `/registraties/${reg.id}/startgegevens/bevestigen`);
+  if (token !== sessie.token || identiteit !== registratieIdentiteit()) throw new Error("Sessie gewijzigd");
+  return bewaarEigenRegistratie({ ...answer, lokaal: false }, identiteit, baseRevision, ownPendingFor(reg.id, ["wacht", "fout"]));
 }
 
 export interface GrondstofInvoer {

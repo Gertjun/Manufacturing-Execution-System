@@ -4701,13 +4701,25 @@ describe("#121 procedure-uitvoering API (instructies, vasthouden, ISA-88-status,
       const u=await uitvoering();
       assert.deepEqual([u?.state,u?.rework?.status,u?.rework?.processtap_code,u?.rework?.reason,u?.job_status],["rework","open",laatste.code,"Fictief: opnieuw drogen","completed"],JSON.stringify(u));
       const p=await inPackage();
-      assert.deepEqual([p?.rework,p?.ready_steps,p?.state],[{processtap_code:laatste.code,reason:"Fictief: opnieuw drogen"},[laatste.code],"rework"]);
+      assert.deepEqual([p?.rework,p?.ready_steps,p?.state],[{id:rework,processtap_code:laatste.code,reason:"Fictief: opnieuw drogen"},[laatste.code],"rework"]);
       assert.ok(Date.parse(p.valid_until)>Date.now(),"het einde van de werkvrijgave telt niet voor een herbewerking");
       assert.equal((await verzoek("GET",`/batches/${b.batchnummer}`,opa)).body.rework.status,"open");
       const lots=(await verzoek("GET","/lots/work-requests",opa)).body.find((x:any)=>x.work_request_id===wr.id);
       assert.ok(lots.blockers.length>0,"geen lot zolang de herbewerking openstaat");
       const st=p.steps.find((x:any)=>x.processtap_code===laatste.code);
-      const start=await verzoek("POST","/registraties",opa,{id:randomUUID(),stapcode:laatste.code,batchnummer:b.batchnummer,control_recipe_revisie_id:p.control_recipe.revision_id,control_recipe_stap_id:st.control_recipe_stap_id});
+      // G-H1-B1-02 (0289, D177): een start van vóór deze herbewerking wordt niet de uitvoering ervan; de verwachting uit pakket en lijst wel.
+      const startBody={stapcode:laatste.code,batchnummer:b.batchnummer,control_recipe_revisie_id:p.control_recipe.revision_id,control_recipe_stap_id:st.control_recipe_stap_id};
+      const row=(await verzoek("GET",`/werkvoorraad/${laatste.code}`,opa)).body.wachtend.find((x:any)=>x.nummer===b.batchnummer);
+      assert.deepEqual(row.start_expectation,{attempt:p.attempts[laatste.code]+1,rework_id:rework});
+      const early=await verzoek("POST","/registraties",opa,{...startBody,id:randomUUID(),expected_attempt:p.attempts[laatste.code],expected_rework_id:null});
+      assert.equal(early.status,409,JSON.stringify(early.body)); assert.match(early.body.fout,/intussen opnieuw besteld/);
+      assert.equal((await beheerDb.query("SELECT status FROM fabriek.herbewerking WHERE id=$1",[rework])).rows[0].status,"open");
+      for (const half of [{expected_attempt:1},{expected_rework_id:null},{weighing_basis:[randomUUID()]}])
+        assert.equal((await verzoek("POST","/registraties",opa,{...startBody,id:randomUUID(),...half})).status,400,JSON.stringify(half));
+      const goodBody={...startBody,id:randomUUID(),expected_attempt:row.start_expectation.attempt,expected_rework_id:rework};
+      const start=await verzoek("POST","/registraties",opa,goodBody);
+      assert.equal(start.status,201,JSON.stringify(start.body));
+      assert.equal((await verzoek("POST","/registraties",opa,goodBody)).status,200,"dezelfde start opnieuw versturen");
       if (start.status===201) {
         assert.equal((await uitvoering()).rework.status,"running");
         if (waardenVoor(start.body).length) assert.equal((await verzoek("POST",`/registraties/${start.body.id}/waarden`,opa,{waarden:waardenVoor(start.body)})).status,200);

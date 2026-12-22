@@ -64,8 +64,12 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
         response: {
           200: Type.Object({
             open: Type.Array(RegistratieKort),
+            // G-H1-B1-01 (D177): lots waarvan de grenzen bij de start afweken van wat de medewerker zag, tot hij dat bevestigt.
+            start_notices: Type.Optional(Type.Array(Type.Object({ id: Type.String({ format: "uuid" }), lotnummer: Type.String() }))),
             wachtend: Type.Array(
               Type.Object({
+                start_expectation: Type.Optional(Type.Union([Type.Null(), Type.Object({ attempt: Type.Integer(), rework_id: Type.Union([Type.Null(), Type.String({ format: "uuid" })]) })],
+                  { description: "Wat er nu te starten is: de hoeveelste poging en welke herbewerking; de pc stuurt dit mee bij de start (D177)" })),
                 soort: Type.Union([Type.Literal("batch"), Type.Literal("lot")]),
                 nummer: Type.String(),
                 sinds: Type.Union([Type.Null(), Type.String({ format: "date-time" })]),
@@ -89,6 +93,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
                 b.id IS NOT NULL AND batch_has_control_recipe(b.id) AS recipe_application_required,
                 -- Eigen veld: een ouder invoerscherm leest recipe_application_required bij een lot als blokkade (D18).
                 l.id IS NOT NULL AND EXISTS (SELECT 1 FROM lot_contract_progress(l.id)) AS lot_contract_required,
+                execution_start_expectation(b.id, l.id, $1) AS start_expectation,
                 (SELECT h.reden FROM herbewerking h JOIN processtap s ON s.id = h.processtap_id
                   WHERE h.status = 'open' AND s.code = $1 AND (h.batch_id = b.id OR h.lot_id = l.id)) AS herbewerking
            FROM werkvoorraad($1) w
@@ -99,7 +104,8 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
           ORDER BY w.sinds`,
         [req.params.stapcode],
       );
-      return { open, wachtend } as never;
+      const start_notices = await lees(app.db, "SELECT id, lotnummer FROM lot_start_context_notices($1)", [req.params.stapcode]);
+      return { open, wachtend, ...(start_notices.length ? { start_notices } : {}) } as never;
     },
   );
 };

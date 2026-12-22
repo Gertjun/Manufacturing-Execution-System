@@ -1,5 +1,5 @@
 import { opslag } from "./opslag";
-import { sessie } from "./sessie";
+import { assertScreenOwner, sessie } from "./sessie";
 
 export class ApiFout extends Error {
   /** `data`: het volledige antwoord van de server bij de fout. */
@@ -35,6 +35,8 @@ let serverHangs = false;
 export function setReadTimeouts(normal = READ_TIMEOUT_MS, afterHang = READ_TIMEOUT_AFTER_HANG_MS) { readTimeouts = { normal, afterHang }; serverHangs = false; }
 
 export async function stuur<T>(methode: string, pad: string, body?: unknown, extra?: Record<string, string>, signal?: AbortSignal): Promise<T> {
+  // G-H1-B1-04 (D177): rechtstreeks opslaan hoort bij wie dit scherm opende. Wie zelf een aanmelding meegeeft, toetst die al.
+  if (methode !== "GET" && !extra?.authorization) assertScreenOwner();
   return methode !== "GET" || signal ? request<T>(methode, pad, body, extra, signal) : readWithin<T>(pad, readTimeouts.normal, extra);
 }
 

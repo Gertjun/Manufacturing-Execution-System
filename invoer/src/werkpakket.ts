@@ -5,7 +5,7 @@
 import { GeenVerbinding, stuur } from "./api";
 import { opslag } from "./opslag";
 import { sessie } from "./sessie";
-import type { Registratie, Stap } from "./types";
+import type { Registratie, Stap, StartExpectation } from "./types";
 
 export interface PakketVeld {
   veld_code: string; parameter_code: string; target_value: number | null;
@@ -33,12 +33,14 @@ export interface PakketBatch {
   /** D149: het recept bevat materialen en bepaalt dus de grondstoffen; ontbreekt in een ouder werkpakket. */
   materials_governed?: boolean;
   /** #160/70 (D175): open herbewerking van deze batch; ontbreekt in een ouder werkpakket. */
-  rework?: { processtap_code: string; reason: string } | null;
+  rework?: { id?: string; processtap_code: string; reason: string } | null;
+  /** D177: per stap hoe vaak hij is gestart; ontbreekt in een ouder werkpakket. */
+  attempts?: Record<string, number>;
 }
 /** #182 (D176): een lot dat op een lotstap wacht, met de receptgegevens van die stap. context null: alleen met verbinding. */
 export interface PackageLot {
-  lot_id: string; lotnummer: string; product: string | null; step_code: string; application_id: string; valid_until: string; rework: string | null;
-  context: { code: string; revision: number; occurrence: { element_code: string; element_name: string; repeat_no?: number | null; repeat_count?: number | null };
+  lot_id: string; lotnummer: string; product: string | null; step_code: string; application_id: string; valid_until: string; rework: string | null; expectation?: StartExpectation | null;
+  context: { code: string; revision: number; weighing_basis?: string[]; occurrence: { element_code: string; element_name: string; repeat_no?: number | null; repeat_count?: number | null };
     fields: PakketVeld[]; instructions: PakketStap["instructions"]; materials: PackageMaterial[]; materials_governed: boolean;
     equipment_options: { requirement_code: string; description: string; required_count: number;
       candidates: { equipment_code: string; equipment_name: string; problem: string | null }[] }[] } | null;
@@ -58,10 +60,13 @@ function identiteit(): string | null {
   return `${i.sub}:${i.operatorId}:${sessie.pc}`;
 }
 
+// Twee vragen tegelijk: een ouder antwoord dat later binnenkomt, overschrijft het nieuwere pakket niet (D177).
+let requested = 0, storedRequest = 0;
 /** Ophalen en bewaren (alleen met verbinding en persoonlijke sessie). Geeft null zonder verbinding. */
 export async function vernieuwWerkpakket(): Promise<Werkpakket | null> {
   const wie = identiteit();
   if (!wie) return null;
+  const request = ++requested;
   try {
     const token = sessie.token;
     // null: geen antwoord (bewaarde waarde blijft); undefined: de server weigerde (bewaarde waarde vervalt).
@@ -74,6 +79,8 @@ export async function vernieuwWerkpakket(): Promise<Werkpakket | null> {
     // na herladen zijn stappen of bevoegdheden niet meer. Bevoegdheden alleen van dezelfde aanmelding.
     const old = stappen !== null && rechten !== null ? undefined : await opslag.haal<Bewaard>("cache", SLEUTEL).catch(() => undefined);
     const mine = old?.identiteit === wie ? old : undefined;
+    if (request < storedRequest) return leesWerkpakket();
+    storedRequest = request;
     await opslag.zet("cache", { identiteit: wie, token, pakket, stappen: stappen === null ? mine?.stappen : stappen,
       rechten: rechten === null ? (mine?.token === token ? mine?.rechten : undefined) : rechten } satisfies Bewaard, SLEUTEL);
     return pakket;
@@ -147,6 +154,13 @@ export function toepassingsStart(b: PakketBatch, stapcode: string, version: numb
 export function isBlockedInPackage(b: PakketBatch, stepCode: string, version: number, offline: boolean): boolean {
   if (b.held || (offline && !geldig(b))) return true;
   try { toepassingsStart(b, stepCode, version); return false; } catch { return true; }
+}
+
+/** G-H1-B1-02 (D177): welke poging en welke herbewerking er volgens het pakket te starten is. Onbekend in een ouder pakket. */
+export function packageExpectation(b: PakketBatch, stepCode: string): StartExpectation | null {
+  if (!b.attempts) return null;
+  const rework = b.rework?.processtap_code === stepCode ? b.rework.id : null;
+  return rework === undefined ? null : { attempt: (b.attempts[stepCode] ?? 0) + 1, rework_id: rework };
 }
 
 /** #182 (D176): het lot uit het pakket voor deze stap, als de receptgegevens er zijn en nog gelden. */

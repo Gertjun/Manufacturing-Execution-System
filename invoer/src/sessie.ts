@@ -40,6 +40,19 @@ export function onLoginElsewhere(fn: () => void): () => void {
   return () => window.removeEventListener("storage", listener);
 }
 
+// G-H1-B1-04 (D177): voor wie dit scherm is getekend. Meldt iemand anders zich op deze pc aan (ander tabblad), dan mag wat hier
+// nog openstaat niet op diens naam worden opgeslagen.
+let screenOwner: string | null = null;
+const currentPerson = () => { const i = sessie.inhoud(); return i?.sub ? `${i.sub}:${i.operatorId ?? ""}` : null; };
+export const OTHER_PERSON_MESSAGE = "Op deze pc is intussen iemand anders ingelogd. Er is niets opgeslagen. Schrijf je waarden op en open dit scherm opnieuw, of log eerst zelf weer in.";
+/** Het scherm hoort vanaf nu bij wie er is ingelogd (route); `null` voor schermen zonder persoon (inloggen, pc kiezen, hulp). */
+export function claimScreen(forPerson = true) { screenOwner = forPerson ? currentPerson() : null; }
+export const screenBelongsToOther = () => screenOwner !== null && screenOwner !== currentPerson();
+export function assertScreenOwner() { if (screenBelongsToOther()) throw new Error(OTHER_PERSON_MESSAGE); }
+/** Voor vensters: wie er bij het openen achter dit scherm zat. */
+export const screenPerson = () => screenOwner ?? currentPerson();
+export const isCurrentPerson = (person: string | null) => person === currentPerson();
+
 export const sessie = {
   get pc() {
     return lees(PC);

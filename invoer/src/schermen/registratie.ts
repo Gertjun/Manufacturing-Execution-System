@@ -3,11 +3,12 @@
 import { GeenVerbinding, stuur } from "../api";
 import { leesGetal, markeringTekst, markeringVoorVeld, toonGetal } from "../markering";
 import { drukEtikettenAf, FORMATEN, type EtiketInfo, type Formaat } from "../../../gedeeld/etiket";
-import { beslisKeuring, bevestigInstructie, chooseEquipment, corrigeer, reportEquipmentUse, EQUIPMENT_ONLINE_ONLY, makeEquipmentException, mayMakeEquipmentException, corrigeerGrondstof, losConflictOp, registratie, rondAf, slaGrondstoffenOp, slaWaardenOp, stappen, type GrondstofInvoer, type Invoer, uncertainEquipment } from "../registraties";
+import { acknowledgeStartContext, beslisKeuring, bevestigInstructie, chooseEquipment, corrigeer, reportEquipmentUse, EQUIPMENT_ONLINE_ONLY, makeEquipmentException, mayMakeEquipmentException, corrigeerGrondstof, losConflictOp, registratie, rondAf, slaGrondstoffenOp, slaWaardenOp, stappen, type GrondstofInvoer, type Invoer, uncertainEquipment } from "../registraties";
 import { sessie } from "../sessie";
 import { heeftProductRecht, rechtenOnline } from "../rechten";
-import { blockedRegistration, earlierValues, heeftWachtende, heldInput, isRestartableStart, opStatus, queueStatus, startRefusalMessage, type Status } from "../wachtrij";
-import type { Conflict, Instructie, Markering, EquipmentChoice, Registratie, VeldMetWaarde } from "../types";
+import { acties, blockedRegistration, earlierValues, heldInput, isRestartableStart, opStatus, ownPendingFor, queueStatus, startRefusalMessage, type Status } from "../wachtrij";
+import type { Conflict, Instructie, Markering, EquipmentChoice, Registratie, StartContextChange, VeldMetWaarde } from "../types";
+import { unsavedWork } from "../unsaved";
 import { bevestig, bezigBij, h, laden, melding, tijd, toon, vastHouden, vraag } from "../ui";
 import { formatExactDecimal } from "../../../gedeeld/notatie";
 import { lotComposition } from "./lot-composition";
@@ -119,8 +120,9 @@ function watchLocalRegistration(reg: Registratie) {
   stopVerversing = klaar;
   const nogActueel = () => !gestopt && actueel() && route === location.hash && token === sessie.token;
   // Ook een open venster of een al gekozen middel is werk van de medewerker dat niet mag verdwijnen.
-  const getypt = () => !!document.querySelector("dialog[open]") ||
-    [...document.querySelectorAll<HTMLInputElement | HTMLSelectElement>("#scherm input, #scherm select")].some(i => i.value.trim() !== "");
+  const getypt = unsavedWork;
+  // G-H1-B1-09 (D177): alleen eigen invoer houdt het verversen tegen; die van een collega verandert dit scherm niet.
+  const ownPending = async () => ownPendingFor(reg.id, ["wacht", "fout", "beoordeling"])(await acties());
   const check = (st: Status) => {
     if (!nogActueel()) return klaar();
     // Een status tijdens een lopende controle kan net de laatste zijn (alles verstuurd): daarna nog één keer kijken.
@@ -136,10 +138,10 @@ function watchLocalRegistration(reg: Registratie) {
           return;
         }
         if (!st.verbonden || st.inloggenNodig || getypt()) return;
-        if (await heeftWachtende(reg.id)) return;
+        if (await ownPending()) return;
         if (!nogActueel() || getypt()) return;
         const vers = await registratie(reg.id);
-        if (!nogActueel() || getypt() || !vers || vers.lokaal || await heeftWachtende(reg.id)) return;
+        if (!nogActueel() || getypt() || !vers || vers.lokaal || await ownPending()) return;
         if (!nogActueel() || getypt()) return;
         klaar();
         // Achtergrondverversing: de medewerker blijft op dezelfde plek en in hetzelfde veld.
@@ -208,6 +210,34 @@ function drawContextPending(reg: Registratie) {
       "verschijnen ze hier vanzelf en kun je invoeren."),
     h("p", {}, "Geen verbinding en kan het werk niet wachten? Schrijf de waarden op het lege formulier van deze stap en voer ze in zodra er weer verbinding is."));
   watchLocalRegistration(reg);
+}
+
+const CONTEXT_PARTS: [string, string, string][] = [["proces", "process_lower", "process_upper"], ["specificatie", "specification_lower", "specification_upper"],
+  ["bediening", "operating_lower", "operating_upper"], ["regelgrens", "statistical_lower", "statistical_upper"]];
+const contextNumber = (n: number | null | undefined, decimals?: number) => n === null || n === undefined ? "geen" : decimals === undefined ? formatExactDecimal(n) : toonGetal(n, decimals);
+/** Eén verschil in gewone woorden: "proces 1519 tot 1759 kg". Alleen de onderdelen die verschillen. */
+function contextDifference(c: StartContextChange, side: "shown" | "applied", decimals?: number): string {
+  const values = c[side], unit = displayUnit(c.unit), changed = (key: string) => c.shown[key] !== c.applied[key];
+  if (c.kind === "material") return `${contextNumber(values.quantity)}${unit ? ` ${unit}` : ""}`;
+  return [...(changed("target_value") ? [`doel ${contextNumber(values.target_value, decimals)}`] : []),
+    ...CONTEXT_PARTS.filter(([, lower, upper]) => changed(lower) || changed(upper)).map(([name, lower, upper]) => `${name} ${contextNumber(values[lower], decimals)} tot ${contextNumber(values[upper], decimals)}`)]
+    .map((t) => `${t}${unit ? ` ${unit}` : ""}`).join(", ");
+}
+/** G-H1-B1-01 (D177): de weging is na het ophalen van de gegevens gewijzigd. Blijft staan tot de medewerker bevestigt. */
+function startContextNotice(reg: Registratie, mayConfirm: boolean): HTMLElement | null {
+  const changes = reg.start_context_changes;
+  if (!changes?.length) return null;
+  const online = !reg.lokaal && rechtenOnline();
+  return h("section", { class: "conflict start-context", role: "alert", "aria-label": "Gewijzigde grenzen" },
+    h("p", { class: "conflict-kop" }, "⚠ De grenzen waren gewijzigd toen je startte"),
+    h("p", {}, "De weging van dit lot is gecorrigeerd. De server keurt je waarden op de nieuwe grenzen. Controleer wat je hebt ingevuld."),
+    h("ul", {}, changes.map((c) => { const decimals = c.kind === "field" ? reg.velden?.find((v) => v.code === c.code)?.decimalen ?? undefined : undefined;
+      return h("li", {}, h("strong", {}, c.code), `: op je scherm ${contextDifference(c, "shown", decimals)}; nu geldt ${contextDifference(c, "applied", decimals)}`); })),
+    mayConfirm ? h("button", { class: "knop", disabled: !online, onclick: async () => {
+      try { redrawKeepingInput(await acknowledgeStartContext(reg)); melding("Bevestigd", "ok"); }
+      catch (e) { melding(e instanceof GeenVerbinding ? "Bevestigen kan alleen met verbinding" : (e as Error).message, "fout"); }
+    } }, "Waarden gecontroleerd") : null,
+    mayConfirm && !online ? h("p", { class: "sub" }, "Bevestigen kan zodra alles is verstuurd en er verbinding is.") : null);
 }
 
 function teken(reg: Registratie) {
@@ -647,8 +677,15 @@ function teken(reg: Registratie) {
       "Opslaan",
     );
     if (!ok) return;
-    if (klaar.length) reg = await slaWaardenOp(reg, klaar);
-    if (gsKlaar.length) reg = await slaGrondstoffenOp(reg, gsKlaar);
+    let saved = false;
+    try {
+      if (klaar.length) { reg = await slaWaardenOp(reg, klaar); saved = true; }
+      if (gsKlaar.length) reg = await slaGrondstoffenOp(reg, gsKlaar);
+    } catch (e) {
+      // G-H1-B1-03 (D177): nooit stil. Wat al is opgeslagen, staat vast; de rest blijft in de velden staan.
+      if (saved) redrawKeepingInput(reg);
+      return melding(`${saved ? "De metingen zijn opgeslagen, de grondstoffen niet. " : ""}${(e as Error).message}`, "fout");
+    }
     teken(reg);
     melding("Opgeslagen", "ok");
   }));
@@ -754,6 +791,7 @@ function teken(reg: Registratie) {
         h("button", { class: "knop knop-klein", onclick: () => etiketPrinten(reg.batchnummer ?? reg.lotnummer!, reg.niveau === "batch" ? "batch" : "lot") }, "Etiket printen")),
     ),
     !reg.batchnummer && reg.lotnummer ? lotComposition(reg.lotnummer) : null,
+    startContextNotice(reg, opVloer),
     middelkeuze.length ? h("h2", { class: "tussenkop-invoer" }, "Middelen") : null,
     middelkeuze.length ? equipmentNotice : null,
     middelkeuze.length ? heldNotice : null,

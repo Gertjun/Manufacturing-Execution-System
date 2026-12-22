@@ -126,6 +126,9 @@ export const RegistratieDetail = Type.Intersect([
     grondstoffen: Type.Array(GrondstofMetGebruik),
     keuring: Type.Optional(Type.Union([Type.Null(), Keuring])),
     conflicten: Type.Optional(Type.Array(Conflict, { description: "Open conflicten in deze stap (sinds 0.52.0, #85)" })),
+    start_context_changes: Type.Optional(Type.Array(Type.Object({ kind: Type.Union([Type.Literal("field"), Type.Literal("material")]), code: Type.String(),
+      unit: Type.Union([Type.Null(), Type.String()]), shown: Type.Record(Type.String(), OptGetal), applied: Type.Record(Type.String(), OptGetal) }),
+      { description: "Bij de start golden andere grenzen of hoeveelheden dan de medewerker zag; aanwezig tot hij dat bevestigt (D177)" })),
     control_recipe: Type.Optional(Type.Union([Type.Null(), Type.Object({
       code: Type.String(), revisie: Type.Integer(), baseline: Type.String(), actuele_revisie: Type.Integer(),
       receptfase: Type.Optional(Type.Union([Type.Null(), Type.Object({ element_code: Type.String(), element_name: Type.String(),

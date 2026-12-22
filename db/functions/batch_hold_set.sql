@@ -1,7 +1,7 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
-CREATE FUNCTION batch_hold_set(p_id uuid,p_batch uuid,p_reason text,p_password text) RETURNS jsonb
+CREATE OR REPLACE FUNCTION batch_hold_set(p_id uuid,p_batch uuid,p_reason text,p_password text) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
 DECLARE actor uuid; auth text; prev batch_execution_hold%ROWTYPE; cr control_recipe%ROWTYPE; j job_order%ROWTYPE; b batch%ROWTYPE;
 BEGIN
@@ -28,8 +28,10 @@ BEGIN
         RAISE EXCEPTION 'Geen actuele bevoegdheid om deze batch vast te houden' USING ERRCODE='42501';
     END IF;
     SELECT * INTO b FROM batch WHERE id=p_batch;
-    IF j.status<>'in_execution' OR b.status NOT IN ('in_productie','in_beoordeling') THEN
-        RAISE EXCEPTION 'Alleen een gestarte, lopende batch kan worden vastgehouden' USING ERRCODE='55000';
+    -- 07 (D177): na voltooiing alleen zolang er een herbewerking loopt.
+    IF b.status NOT IN ('in_productie','in_beoordeling')
+       OR NOT (j.status='in_execution' OR (j.status='completed' AND batch_rework(b.id) IS NOT NULL)) THEN
+        RAISE EXCEPTION 'Alleen een gestarte, lopende batch of een batch met een open herbewerking kan worden vastgehouden' USING ERRCODE='55000';
     END IF;
     IF EXISTS (SELECT 1 FROM batch_execution_hold h WHERE h.batch_id=p_batch AND h.released_at IS NULL) THEN
         RAISE EXCEPTION 'Batch % wordt al vastgehouden', b.batchnummer USING ERRCODE='55000';

@@ -7,15 +7,22 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- Herstel na de beoordeling van H1 (G-H1-B1, #160, D177, migratie 0289):
+  - Is een lotweging gecorrigeerd nadat de pc de gegevens ophaalde, dan toont de lotstap de oude en de nieuwe grenzen. De melding blijft tot je bevestigt dat je de waarden hebt gecontroleerd.
+  - Een start die zonder verbinding is gemaakt, wordt nooit de uitvoering van een herbewerking die daarna is besteld.
+  - Log je in een ander tabblad opnieuw in, dan kun je hier gewoon opslaan. Logt iemand anders in, dan wordt opslaan geweigerd met uitleg. Mislukt opslaan geeft altijd een melding.
+  - Een open venster of gewijzigde keuzelijst verdwijnt niet meer als de verbinding terugkomt, en een lijst blijft staan als de server traag reageert.
+  - De ploegleider kan een batch ook vasthouden bij een herbewerking na voltooiing. Batchuitvoering opent sneller.
+
 - Open herbewerking en lots zonder verbinding (#181, #182, D176, migratie 0288):
   - Een batch met een open herbewerking heet "Herbewerking open", met stap en reden, tot alles opnieuw is gedaan en gekeurd.
   - Een herbewerking van een batch die al voltooid was, kan weer op het invoerscherm starten; eerder ontbrak daarvoor het werkpakket.
-  - Een lotstap kun je ook zonder verbinding invullen, met de grenzen en instructies van het recept. Een middel kiezen blijft alleen met verbinding.
+  - Een lotstap kun je ook zonder verbinding invullen, met de grenzen en instructies van het recept, als die in het werkpakket op de pc staan. Een middel kiezen blijft alleen met verbinding.
 
 - Rest van uitvoering en werken zonder verbinding (H1), met vier losse punten (#160, #165, #166, #167, #168, D175, migratie 0287):
   - Na verzending toont een open registratie of lijst vanzelf de stand van de server; getypte invoer blijft staan.
   - Direct na een start verschijnt niet meer af en toe "Registratie niet gevonden" terwijl de start is aangenomen.
-  - Een lotstap met recept vraagt pas invoer als de receptgegevens er zijn. Zonder verbinding wordt de start bewaard en volgt de invoer later.
+  - Een lotstap met recept vraagt pas invoer als de receptgegevens er zijn: uit het werkpakket (#182, hierboven) of van de server. Heeft de pc ze niet, dan wordt de start bewaard en volgt de invoer zodra er verbinding is.
   - Vastgehouden en andere niet te starten batches staan apart van "Klaar om te starten"; de tegels tellen ze apart, ook lots die nog niet compleet zijn.
   - Herladen zonder verbinding toont de stappen en batches uit het werkpakket, met herbewerking en reden.
   - Een zaak ter beoordeling noemt batch of lot, stap en receptfase in plaats van een technisch pad.
