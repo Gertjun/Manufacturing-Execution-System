@@ -5,7 +5,7 @@ import { sessie } from "../sessie";
 import { heeftProductRecht, rechtenOnline } from "../rechten";
 import type { Registratie } from "../types";
 import { h, laden, melding, tijd, toon, vastHouden, vraag } from "../ui";
-import { acties, afgeschermdeActies, verwerk, verwijder, type Actie } from "../wachtrij";
+import { acties, afgeschermdeActies, archivedActions, createsRegistration, currentQueueVersion, hasCaseLink, hasConfirmedCase, isArchived, onQueueChanged, reconcileInputCases, refreshQueueStatus, verwerk, verwijder, type Actie } from "../wachtrij";
 
 interface BatchDetail {
   product?: string | null;
@@ -176,32 +176,84 @@ function toonBatch(b: BatchDetail) {
 }
 
 interface Zaak { id: string; source_path: string; batchnummer: string | null; stapcode: string | null; registered_at: string | null;
-  received_at: string; reason: string | null; status: string; resolved_at: string | null; resolution_note: string | null }
+  received_at: string; reason: string | null; status: string; resolved_at: string | null; resolution_note: string | null; request_key?: string | null }
 const ZAAK: Record<string, string> = { open: "Wacht op beoordeling", rejected: "Afgewezen", handled: "Afgehandeld" };
 
-export async function wachtrijScherm() {
+let stopQueueListener: (() => void) | undefined;
+let refreshOnFocus = false;
+// G-161-B3 P09: gelijktijdige verversingen samenvoegen tot één lopende plus hoogstens één volgende.
+let rendering: Promise<void> | null = null;
+let pendingRender: boolean | null = null;
+// G-161-B4 Q08: alleen opnieuw tekenen voor een wijziging die nieuwer is dan wat al gelezen is.
+let renderedVersion = -1;
+
+export function wachtrijScherm(reconcile = true): Promise<void> {
+  if (rendering) {
+    pendingRender = (pendingRender ?? false) || reconcile;
+    return rendering;
+  }
+  rendering = renderQueueScreen(reconcile).finally(() => {
+    rendering = null;
+    const next = pendingRender;
+    pendingRender = null;
+    if (next === true || (next === false && currentQueueVersion() !== renderedVersion)) void wachtrijScherm(next);
+  });
+  return rendering;
+}
+
+async function renderQueueScreen(reconcile: boolean) {
   const actueel = vastHouden();
   const token = sessie.token;
+  // Zonder meldingen tussen tabbladen (of bij een gemiste melding) ververst het scherm bij terugkeer naar het venster.
+  if (!refreshOnFocus) {
+    refreshOnFocus = true;
+    const again = () => { if (location.hash === "#/wachtrij" && document.visibilityState === "visible") { void refreshQueueStatus(); void wachtrijScherm(); } };
+    window.addEventListener("focus", again);
+    document.addEventListener("visibilitychange", again);
+  }
+  // Luisteren vóór het lezen, zodat een wijziging tijdens het laden niet verloren gaat (G-161-B2 N08).
+  stopQueueListener?.();
+  stopQueueListener = onQueueChanged(() => {
+    if (actueel() && token === sessie.token) void wachtrijScherm(false);
+    else { stopQueueListener?.(); stopQueueListener = undefined; }
+  });
+  // #161 (D164): eerst eigen zaken laten bevestigen, daarna pas de wachtrij lezen.
+  if (reconcile) await reconcileInputCases().catch(() => false);
+  const version = currentQueueVersion();
   // #122 (D129 V5): eigen geweigerde acties op de server (zaken ter beoordeling), alleen met verbinding.
-  const [lijst, afgeschermd, zaken] = await Promise.all([acties(), afgeschermdeActies(),
-    stuur<Zaak[]>("GET", "/conflicten/offline-invoer/mijn").catch(() => null)]);
+  const [zaken, lijst, archiveRows, afgeschermd] = await Promise.all([stuur<Zaak[]>("GET", "/conflicten/offline-invoer/mijn").catch(() => null),
+    acties(), archivedActions(), afgeschermdeActies()]);
   if (!actueel() || token !== sessie.token) return;
-  const beoordelingNodig = (a: Actie) =>
-    a.status === "beoordeling" || (a.status === "fout" && (!a.userId || a.fout?.startsWith("Persoonlijke herkomst")));
+  if (version !== currentQueueVersion()) { pendingRender = pendingRender ?? false; return; }
+  renderedVersion = version;
+  const archiveWasOpen = !!document.querySelector("details.archief[open]");
+  const centraal = lijst.filter(hasConfirmedCase);
+  const beoordelingNodig = (a: Actie) => !hasConfirmedCase(a) && !isArchived(a) && (a.status === "beoordeling" || hasCaseLink(a) ||
+    (a.status === "fout" && (createsRegistration(a) || !a.userId || a.fout?.startsWith("Persoonlijke herkomst"))));
   const rij = (a: Actie) => {
-    const voorBeoordeling = beoordelingNodig(a);
+    const bevestigd = hasConfirmedCase(a);
+    const archived = isArchived(a);
+    const voorBeoordeling = bevestigd || archived || beoordelingNodig(a);
     return h(
       "li",
       { class: `rij wachtrij-${voorBeoordeling ? "beoordeling" : a.status}` },
       h("div", {}, h("div", { class: "rij-hoofd" }, a.omschrijving), h("div", { class: "rij-info" }, tijd(a.aangemaakt), a.operatornaam ? ` · ${a.operatornaam}` : ""),
-        a.fout ? h("div", { class: "label-buiten_grens", style: "font-weight:700" }, a.fout) : null),
-      voorBeoordeling
+        a.fout ? h("div", { class: "label-buiten_grens", style: "font-weight:700" }, a.fout) : null,
+        bevestigd ? h("div", { class: "rij-info" }, "Centraal bewaard voor beoordeling; gaat na afhandeling naar Afgehandeld.")
+          : archived ? h("div", { class: "rij-info" }, "Centraal beoordeeld. Bewaard op deze pc; wordt niet opnieuw verstuurd.")
+          : a.caseStatus === "missing" ? h("div", { class: "rij-info" }, "Eerder centraal bevestigd, nu niet meer. Laat dit beoordelen.")
+          : a.serverRejected ? h("div", { class: "rij-info" }, "Centrale bevestiging ontbreekt nog; blijft op deze pc staan.") : null),
+      bevestigd
+        ? h("span", { class: "label label-wacht" }, "Ter beoordeling")
+        : archived
+        ? h("span", { class: "label" }, a.caseStatus === "rejected" ? "Afgewezen" : "Afgehandeld")
+        : voorBeoordeling
         ? h("span", { class: "label label-wacht" }, "Beoordeling nodig")
         : a.status === "fout"
         ? h("button", {
             class: "knop knop-klein",
             onclick: async () => {
-              await verwijder(a.volgnr!);
+              await verwijder(a.volgnr!, a);
               void wachtrijScherm();
             },
           }, "Verwijderen")
@@ -209,21 +261,27 @@ export async function wachtrijScherm() {
     );
   };
   const beoordeling = lijst.filter(beoordelingNodig);
-  const fouten = lijst.filter((a) => a.status === "fout" && !beoordelingNodig(a));
+  const fouten = lijst.filter((a) => a.status === "fout" && !hasConfirmedCase(a) && !isArchived(a) && !beoordelingNodig(a));
   const wacht = lijst.filter((a) => a.status === "wacht");
   toon(
     h("div", { class: "kop" }, h("h1", {}, "Verzenden"),
       h("button", { class: "knop", onclick: async () => { await verwerk(); void wachtrijScherm(); } }, "Nu versturen")),
     h("p", { class: "sub" }, "Invoer wordt eerst op deze pc bewaard en daarna automatisch naar de server gestuurd."),
     afgeschermd ? h("p", { class: "waarschuwing" }, `${afgeschermd} afgeschermde acties met andere of onbekende herkomst. De inhoud is niet zichtbaar. Laat ze gecontroleerd beoordelen.`) : null,
+    centraal.length ? h("h2", {}, "Centraal ter beoordeling") : null,
+    centraal.length ? h("p", {}, "De server bewaart deze invoer voor beoordeling. Niet opnieuw invoeren; de regel verdwijnt hier vanzelf na afhandeling.") : null,
+    centraal.length ? h("ul", { class: "lijst centraal" }, centraal.map(rij)) : null,
     beoordeling.length ? h("h2", {}, "Gecontroleerde beoordeling nodig") : null,
     beoordeling.length ? h("p", {}, "Niet opnieuw invoeren of verwijderen. Laat de oorspronkelijke gegevens door een bevoegde medewerker beoordelen.") : null,
     beoordeling.length ? h("ul", { class: "lijst" }, beoordeling.map(rij)) : null,
     fouten.length ? h("h2", {}, "Geweigerd door de server") : null,
-    fouten.length ? h("p", {}, "Deze invoer is niet opgeslagen. Lees de melding, voer het zo nodig opnieuw in en verwijder de regel daarna.") : null,
+    fouten.length ? h("p", {}, "De server heeft deze invoer niet verwerkt; een centrale bevestiging ontbreekt. Lees de melding, voer het zo nodig opnieuw in en verwijder de regel daarna.") : null,
     fouten.length ? h("ul", { class: "lijst" }, fouten.map(rij)) : null,
     h("h2", {}, "Wacht op verzending"),
-    wacht.length ? h("ul", { class: "lijst" }, wacht.map(rij)) : h("p", { class: "leeg" }, beoordeling.length || fouten.length || afgeschermd ? "Geen eigen acties klaar voor verzending." : "Alles is verstuurd."),
+    wacht.length ? h("ul", { class: "lijst" }, wacht.map(rij)) : h("p", { class: "leeg" }, centraal.length || beoordeling.length || fouten.length || afgeschermd ? "Geen eigen acties klaar voor verzending." : "Alles is verstuurd."),
+    archiveRows.length ? h("details", { class: "archief", ...(archiveWasOpen ? { open: "" } : {}) }, h("summary", {}, `Afgehandeld op de server (${archiveRows.length})`),
+      h("p", {}, "Centraal afgewezen of afgehandeld. Deze regels blijven op deze pc bewaard en worden niet opnieuw verstuurd."),
+      h("ul", { class: "lijst archief-lijst" }, archiveRows.map(rij))) : null,
     h("h2", {}, "Mijn zaken ter beoordeling"),
     zaken === null ? h("p", { class: "leeg" }, "Alleen zichtbaar met verbinding.")
       : zaken.length ? h("ul", { class: "lijst zaken" }, zaken.map((z) => h("li", { class: "rij" },

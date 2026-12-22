@@ -65,7 +65,11 @@ try {
   await page.getByRole("heading", { name: `Certificaat ${lot.lotnummer} (concept)` }).waitFor();
   check("Concept met 5 kenmerken", (await page.locator(".cert-tabel tbody tr").count()) === 5);
   check("Alle kenmerken voldoen", (await page.locator(".cert-tabel td", { hasText: "✓ Ja" }).count()) === 5);
-  check("Concept-watermerk", await page.locator(".certificaat.concept").isVisible());
+  check("H6-102: concept herkenbaar zonder watermerk over resultaten", await page.locator(".certificaat.concept .cert-nummer").innerText() === "CONCEPT" && await page.locator(".certificaat.concept").evaluate(el => getComputedStyle(el, "::before").content === "none"));
+  check("H6-102: verklaring vóór kenmerken; grens en opgeslagen beoordeling onderscheiden", await page.locator(".certificaat.concept").evaluate(el => Boolean(el.querySelector(".cert-verklaring")?.compareDocumentPosition(el.querySelector(".cert-tabel")) & Node.DOCUMENT_POSITION_FOLLOWING)) && (await page.locator(".cert-tabel thead").innerText()).includes("Opgeslagen beoordeling") && (await page.locator(".certificaat").innerText()).includes("Een productspecificatie is niet hetzelfde als een procesgrens"));
+  await page.emulateMedia({ media: "print" });
+  check("H6-102: conceptaanduiding blijft bij afdrukken zichtbaar", await page.locator(".certificaat.concept .cert-nummer").isVisible());
+  await page.emulateMedia({ media: "screen" });
   check("Geen uitgifteknop in fase 1", await page.getByRole("button", { name: "Uitgeven", exact: true }).count() === 0);
   await page.getByText("Nieuwe certificaatuitgifte wacht op de MES-kwaliteitsvrijgave in fase 7.", { exact: false }).waitFor();
   const token = await page.evaluate(() => localStorage.getItem("portaal.token"));
@@ -74,6 +78,25 @@ try {
   const response = await fetch(BASIS+pad,{headers});
   if (!response.ok) throw new Error("Concept ophalen mislukt: "+response.status);
   const concept = (await response.json()).concept;
+  // Synthetic presentation-only response: equal source numbers vs. distinct numbers with equal rounded text.
+  const conceptRoute = `**${pad}`;
+  await page.route(conceptRoute, async route => {
+    const real = await route.fetch();
+    const body = await real.json();
+    const first = body.concept.kenmerken[0];
+    Object.assign(first, { decimalen: 2, min: 5.1, max: 5.1, gemiddelde: 5.1, resultaten: [{ nummer: "B-TEST-1", waarde: 5.1 }, { nummer: "B-TEST-2", waarde: 5.1 }] });
+    const second = body.concept.kenmerken[1];
+    Object.assign(second, { decimalen: 2, min: 5.101, max: 5.102, gemiddelde: 5.102, resultaten: [{ nummer: "B-TEST-1", waarde: 5.101 }, { nummer: "B-TEST-2", waarde: 5.102 }] });
+    await route.fulfill({ response: real, json: body });
+  });
+  try {
+    await page.reload();
+    await page.getByRole("heading", { name: `Certificaat ${lot.lotnummer} (concept)` }).waitFor();
+    check("H6-102: exact gelijke waarden één keer, aantal behouden", (await page.locator(".cert-tabel tbody tr").nth(0).locator("td").nth(2).innerText()).includes("2 metingen, alle gelijk"));
+    check("H6-102: alleen afgerond gelijke waarden niet samengevoegd", !(await page.locator(".cert-tabel tbody tr").nth(1).locator("td").nth(2).innerText()).includes("alle gelijk"));
+  } finally { await page.unroute(conceptRoute); }
+  await page.reload();
+  await page.getByRole("heading", { name: `Certificaat ${lot.lotnummer} (concept)` }).waitFor();
   const [voor] = await q("SELECT count(*)::int AS n FROM fabriek.certificaat");
   check("Nieuwe uitgifte via API geweigerd", (await fetch(BASIS+pad,{method:"POST",headers})).status === 403);
   check("Geen certificaat toegevoegd", (await q("SELECT count(*)::int AS n FROM fabriek.certificaat"))[0].n === voor.n);

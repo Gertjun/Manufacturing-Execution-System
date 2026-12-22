@@ -912,6 +912,8 @@ interface ServerStand {
   laatsteBackup: Onderhoud | null; laatsteHersteltest: Onderhoud | null; recent: Onderhoud[];
   waarschuwingen: { niveau: "let_op" | "fout"; tekst: string }[];
   testaccounts?: string[];
+  /** Bevinding 109: werkelijk ingestelde onderhoudsvorm; ontbreekt bij een oudere server (dan onbekend, geen aanname). */
+  maintenance_regime?: "laptop" | "server";
 }
 const SOORT_ONDERHOUD: Record<string, string> = { backup: "Back-up", hersteltest: "Hersteltest", herstel: "Herstel", migratie: "Database-update" };
 const grootte = (b: number | null) => (b === null ? "" : b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 1024))} kB` : `${(b / 1024 / 1024).toLocaleString("nl-NL", { maximumFractionDigits: 1 })} MB`);
@@ -933,28 +935,49 @@ export async function server() {
   const tegel = (getal: string, tekst: string, extra?: string, nadruk = false, definitie = false) =>
     h("div", { class: `tegel ${definitie ? "beheer-definitie" : "beheer-gebeurtenis"}${nadruk ? " nadruk" : ""}` }, h("span", { class: "tegel-getal" }, getal), h("span", { class: "tegel-tekst" }, tekst), extra ? h("span", { class: "tegel-extra" }, extra) : null);
   const b = s.laatsteBackup, t = s.laatsteHersteltest;
+  const regime = s.maintenance_regime;
+  // Bevinding 109: alleen "In orde" als de server de hersteltest volgens schema bewaakt. Op een laptop is er geen
+  // automatische hersteltest: dan geen groene herstelclaim. Een oudere server zonder dit veld: onbekend.
+  const noWarnings = regime === "server"
+    ? h("p", { class: "serverstatus-ok" }, h("span", { class: "label label-ok" }, "In orde"), " Back-ups en hersteltests lopen volgens schema.")
+    : regime === "laptop"
+      ? h("p", { class: "serverstatus-ok maintenance-neutral" }, h("span", { class: "label" }, "Laptop"), " Bij elke start wordt een back-up gemaakt. Een automatische hersteltest is op deze laptop niet gepland; of een back-up terug te zetten is, is daarmee niet getest.")
+      : h("p", { class: "serverstatus-ok maintenance-neutral" }, " Geen waarschuwingen. De server meldt niet welke onderhoudsvorm geldt; of hersteltests volgens schema lopen, is onbekend.");
   const meldingen = s.waarschuwingen.length
     ? h("ul", { class: "serverstatus" }, s.waarschuwingen.map((w) =>
         h("li", { class: `status-${w.niveau}` }, h("span", { class: "status-teken", "aria-hidden": "true" }, w.niveau === "fout" ? "!" : "i"), h("strong", {}, w.niveau === "fout" ? "Actie nodig: " : "Let op: "), w.tekst)))
-    : h("p", { class: "serverstatus-ok" }, h("span", { class: "label label-ok" }, "In orde"), " Back-ups en hersteltests lopen volgens schema.");
+    : noWarnings;
+  const restoreTestTile = t
+    ? tegel(geleden(t.klaar_op, nu), "laatste hersteltest", t.gelukt ? t.melding ?? "gelukt" : "mislukt")
+    : regime === "laptop" ? tegel("Niet gepland", "automatische hersteltest", "laptop: geen automatische hersteltest")
+    : regime === "server" ? tegel("Nooit", "laatste hersteltest", "nog geen hersteltest gedaan", true)
+    : tegel("Onbekend", "laatste hersteltest", "onderhoudsvorm niet gemeld door de server");
   const test = s.testaccounts?.length
     ? h("p", { class: "sub testaccounts" }, `Testomgeving: ${s.testaccounts.length} testaccount${s.testaccounts.length === 1 ? "" : "s"} met wachtwoord "demo" (${s.testaccounts.join(", ")}). Prima met fictieve testdata; zet ze uit voordat er echte gegevens in komen.`)
     : null;
   toon(
-    kop("Server", "Versie, database, back-ups en hersteltests. De back-ups en hersteltests maakt de server zelf volgens het schema van IT."),
+    kop("Server", regime === "laptop"
+      ? "Versie, database en back-ups. Op deze laptop wordt bij elke start een back-up gemaakt; een automatische hersteltest is niet gepland."
+      : "Versie, database, back-ups en hersteltests. De back-ups en hersteltests maakt de server zelf volgens het schema van IT."),
     meldingen,
     test,
     h("div", { class: "tegels server-tegels" },
       tegel(s.versie, "versie van de applicatie", s.schema ? `database: schemaversie ${s.schema.nummer}` : "database: schemaversie onbekend", false, true),
       tegel(b ? geleden(b.klaar_op, nu) : "Nooit", "laatste back-up", b ? `${b.gelukt ? grootte(b.grootte_bytes) : "mislukt"} · ${datum(b.klaar_op)}` : undefined, !b || !b.gelukt),
-      tegel(t ? geleden(t.klaar_op, nu) : "Nooit", "laatste hersteltest", t ? (t.gelukt ? t.melding ?? "gelukt" : "mislukt") : undefined),
+      restoreTestTile,
       tegel(grootte(s.database.grootte_bytes), "grootte van de database", s.database.naam, false, true),
     ),
     h("h2", {}, "Laatste onderhoud"),
+    // Bevinding 111: datum op één regel en sorteren op het tijdstip, grootte rechts en sorteren op bytes,
+    // lange bestandsnamen en toelichtingen volledig leesbaar; vaste kop in een eigen scrollvak (alleen dit logboek).
     s.recent.length
-      ? tabel(["Wanneer", "Wat", "Resultaat", "Bestand", "Grootte", "Toelichting"], s.recent.map((o) => [
-          datum(o.klaar_op), SOORT_ONDERHOUD[o.soort] ?? o.soort, resultaat(o), o.bestand ?? "", grootte(o.grootte_bytes), o.melding ?? "",
-        ]), "compact")
+      ? h("div", { class: "maintenance-log" }, tabel(["Wanneer", "Wat", "Resultaat", "Bestand", "Grootte", "Toelichting"], s.recent.map((o) => [
+          h("span", { class: "maintenance-date", "data-sort": String(new Date(o.klaar_op).getTime()) }, datum(o.klaar_op)),
+          SOORT_ONDERHOUD[o.soort] ?? o.soort, resultaat(o),
+          o.bestand ? h("span", { class: "maintenance-file" }, o.bestand) : "",
+          o.grootte_bytes === null ? "" : h("span", { class: "getal", "data-sort": String(o.grootte_bytes) }, grootte(o.grootte_bytes)),
+          o.melding ? h("span", { class: "maintenance-note" }, o.melding) : "",
+        ]), "compact"))
       : h("p", { class: "leeg" }, "Nog geen back-ups, hersteltests of database-updates."),
     h("h2", {}, "Details"),
     tabel(["Onderdeel", "Waarde"], [

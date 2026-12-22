@@ -1,9 +1,9 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- Alleen actuele middelen op het expliciete werkstation van deze sessie.
--- Geen catalogusbeheerrecht of technische vrijgave afleiden uit de koppeling.
-CREATE FUNCTION resource_downtime_choices(p_pc uuid,p_step uuid) RETURNS jsonb
+-- D156: keuzelijst voor middelstilstand. Toegang via de actieve koppeling pc ↔ middel; de stap moet
+-- een actieve processtap zijn, maar hoeft niet aan de pc gekoppeld te zijn.
+CREATE OR REPLACE FUNCTION resource_downtime_choices(p_pc uuid,p_step uuid) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
 DECLARE actor uuid; result jsonb;
 BEGIN
@@ -13,9 +13,8 @@ BEGIN
         RAISE EXCEPTION 'Geen actuele persoonlijke stilstandbevoegdheid' USING ERRCODE='42501';
     END IF;
     PERFORM execution_transaction_workstation(p_pc);
-    IF NOT EXISTS(SELECT 1 FROM pc_stap x JOIN processtap s ON s.id=x.processtap_id
-        WHERE x.pc_id=p_pc AND x.processtap_id=p_step AND s.actief AND s.soort='proces') THEN
-        RAISE EXCEPTION 'Geen actuele werkstation-stapcontext' USING ERRCODE='42501';
+    IF NOT EXISTS(SELECT 1 FROM processtap s WHERE s.id=p_step AND s.actief AND s.soort='proces') THEN
+        RAISE EXCEPTION 'Geen actieve processtap als context' USING ERRCODE='42501';
     END IF;
     SELECT coalesce(jsonb_agg(jsonb_build_object('id',e.id,'code',e.code,'name',e.name,
         'open_downtime_id',d.id) ORDER BY e.code),'[]'::jsonb)

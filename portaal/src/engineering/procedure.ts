@@ -1,5 +1,5 @@
 // 113.4a: versiegebonden ISA-88-procedureboom en expliciete afhankelijkheden.
-import { h, melding } from "../../../gedeeld/ui";
+import { h, melding, disclosure } from "../../../gedeeld/ui";
 import { haal, stuur, magReceptconcept } from "../basis";
 
 type Kind = "procedure"|"unit_procedure"|"operation"|"phase";
@@ -10,7 +10,7 @@ interface StepBindings {change_no:number;step_bindings:{id:string;procedural_ele
 const labels:Record<Kind,string>={procedure:"Procedure",unit_procedure:"Unit procedure",operation:"Operation",phase:"Phase"};
 const child:Partial<Record<Kind,Kind>>={procedure:"unit_procedure",unit_procedure:"operation",operation:"phase"};
 
-export function procedurePane(version:{id:string;lifecycle_status:string},current:()=>boolean,refresh:()=>Promise<void>,restore=false) {
+export function procedurePane(version:{id:string;lifecycle_status:string},current:()=>boolean,refresh:()=>Promise<void>,restore=false,records=new Set<string>()) {
   const base="/recipes/versions/"+encodeURIComponent(version.id)+"/procedure";
   const bindingsRoot="/recipes/versions/"+encodeURIComponent(version.id)+"/execution-bindings";
   const pane=h("section",{class:"engineering-paneel"},h("h3",{},"Procedure en afhankelijkheden"));
@@ -75,18 +75,26 @@ export function procedurePane(version:{id:string;lifecycle_status:string},curren
       const sorted=(parent:string|null)=>data.elements.filter(e=>e.parent_id===parent).sort((a,b)=>a.position-b.position);
       function tree(parent:Element|null):HTMLElement {
         const nodes=sorted(parent?.id??null);
-        return h("ul",{class:"engineering-boom"},nodes.map(e=>h("li",{},
-          h("strong",{},labels[e.kind]+" · "+e.code+" — "+e.name),
-          h("p",{class:"sub"},"Positie "+e.position+" · "+(e.required?"Verplicht":"Optioneel")),
-          stepBinding(e),
-          editable?elementForm(parent,e):null,
-          editable&&child[e.kind]?elementForm(e):null,
-          editable&&!data.elements.some(x=>x.parent_id===e.id)?h("button",{class:"knop knop-klein",type:"button",onclick:async()=>{
-            if(!active()||!window.confirm("Element "+e.code+" verwijderen uit dit concept?"))return;
-            await mutate("DELETE",base+"/elements/"+e.id+"?expected_change_no="+data.change_no);
-          }},"Element verwijderen"):null,
-          sorted(e.id).length?tree(e):null
-        )));
+        return h("ul",{class:"engineering-boom"},nodes.map(e=>{
+          const binding=bindings.step_bindings.find(b=>b.procedural_element_id===e.id);
+          const title=labels[e.kind]+" · "+e.code+" — "+e.name+
+            (e.kind==="phase"?" · "+(binding?binding.processtap_code:"Geen processtap gekoppeld"):"");
+          const branch=disclosure(title,
+            h("p",{class:"sub"},"Positie "+e.position+" · "+(e.required?"Verplicht":"Optioneel")),
+            stepBinding(e),
+            editable?elementForm(parent,e):null,
+            editable&&child[e.kind]?elementForm(e):null,
+            editable&&!data.elements.some(x=>x.parent_id===e.id)?h("button",{class:"knop knop-klein",type:"button",onclick:async()=>{
+              if(!active()||!window.confirm("Element "+e.code+" verwijderen uit dit concept?"))return;
+              await mutate("DELETE",base+"/elements/"+e.id+"?expected_change_no="+data.change_no);
+            }},"Element verwijderen"):null,
+            sorted(e.id).length?tree(e):null);
+          branch.dataset.recordKey="procedure:"+e.id;
+          branch.classList.add("procedure-branch");
+          // Keep the hierarchy navigable without expanding every phase or its repeated edit controls.
+          branch.open=records.has("procedure:"+e.id)||(!records.has("procedure:loaded")&&e.kind!=="phase");
+          return h("li",{},branch);
+        }));
       }
       const name=(id:string)=>data.elements.find(x=>x.id===id)?.code??id;
       const predecessors=data.elements.filter(a=>data.elements.some(b=>b.parent_id===a.parent_id&&b.position>a.position&&!data.dependencies.some(d=>d.predecessor_id===a.id&&d.successor_id===b.id)));
@@ -100,6 +108,7 @@ export function procedurePane(version:{id:string;lifecycle_status:string},curren
       area.replaceChildren(
         h("p",{class:"sub"},"Wijzigingsteller: "+data.change_no+(editable?" · Concept":" · Alleen lezen")),
         h("h4",{},"Procedurehiërarchie"),
+        h("p",{class:"sub"},"Klap een fase open om de koppeling en acties te bekijken. Andere fasen blijven compact."),
         h("p",{class:"sub"},"Koppel iedere receptfase aan de uitvoerende processtap. De stapdefinitie wordt bij het koppelen vastgelegd; latere wijzigingen veranderen deze revisie niet."),
         data.elements.length?tree(null):h("p",{class:"leeg"},"Nog geen procedure."),
         ...(editable&&!data.elements.length?[elementForm(null)!]:[]),

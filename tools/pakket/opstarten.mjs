@@ -14,7 +14,7 @@ import { createRequire } from "node:module";
 import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, appendFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { networkInterfaces } from "node:os";
 import { spawn, spawnSync } from "node:child_process";
 import readline from "node:readline/promises";
@@ -27,6 +27,8 @@ const BACKUPS = join(DATA, "backups");
 const BEWAAR_BACKUPS = 5;
 const args = new Set(process.argv.slice(2));
 const demoHerstel = args.has("--demo-grants-herstellen");
+/** Bevinding 110: na het wisselen van de databasemap, tot de controle na het terugzetten geslaagd is. */
+let restoreRollback = null;
 const VERSIE = existsSync(join(MAP, "VERSIE")) ? readFileSync(join(MAP, "VERSIE"), "utf8").trim() : "";
 
 const major = Number(process.versions.node.split(".")[0]);
@@ -73,15 +75,45 @@ function tijdstempel(d = new Date()) {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
 }
 
-/** Back-up = kopie van de databasemap terwijl PostgreSQL uit staat. Bewaart de laatste 5. */
+/** Leesbare grootte voor de console: "12,3 MB". */
+function formatBytes(bytes) {
+  const units = [["GB", 1024 ** 3], ["MB", 1024 ** 2], ["kB", 1024]];
+  for (const [unit, size] of units) if (bytes >= size) return `${(bytes / size).toFixed(1).replace(".", ",")} ${unit}`;
+  return `${bytes} bytes`;
+}
+const backupDisplayPath = (name) => join("data", "backups", name);
+
+/** Back-up = kopie van de databasemap terwijl PostgreSQL uit staat. Bewaart de laatste 5.
+ *  Bevinding 108: eerst naar een tijdelijke map kopiëren en pas na een volledige kopie de echte naam geven,
+ *  zodat een onvolledige kopie nooit als back-up telt en oudere goede back-ups pas daarna worden opgeruimd. */
 function maakBackup() {
   mkdirSync(BACKUPS, { recursive: true });
-  const naam = `backup_${tijdstempel()}${VERSIE ? `_v${VERSIE}` : ""}${demoHerstel ? "_w46_"+randomBytes(8).toString("hex") : ""}`;
+  // Resten van een eerder afgebroken kopie zijn nooit een bruikbare back-up.
+  for (const leftover of readdirSync(BACKUPS).filter((f) => f.startsWith(".incomplete_"))) rmSync(join(BACKUPS, leftover), { recursive: true, force: true });
+  const backupName = () => `backup_${tijdstempel()}${VERSIE ? `_v${VERSIE}` : ""}${demoHerstel ? "_w46_"+randomBytes(8).toString("hex") : ""}`;
+  let naam = backupName();
+  // Nooit een bestaande back-up aanvullen of overschrijven: bij dezelfde naam (zelfde seconde) even wachten.
+  for (let attempt = 0; existsSync(join(BACKUPS, naam)); attempt++) {
+    if (attempt > 3) stop(`De back-up is niet gemaakt: ${backupDisplayPath(naam)} bestaat al. Er is niets verwijderd of overschreven.`);
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1100);
+    naam = backupName();
+  }
   const start = new Date();
-  cpSync(PGDATA, join(BACKUPS, naam), { recursive: true, filter: (bron) => !/postmaster\.(pid|opts)$/.test(bron) });
+  const incomplete = join(BACKUPS, `.incomplete_${naam}`);
+  let grootte;
+  try {
+    cpSync(PGDATA, incomplete, { recursive: true, errorOnExist: true, force: false, filter: (bron) => !/postmaster\.(pid|opts)$/.test(bron) });
+    grootte = grootteMap(incomplete);
+    renameSync(incomplete, join(BACKUPS, naam));
+  } catch (e) {
+    rmSync(incomplete, { recursive: true, force: true });
+    stop(`De back-up is mislukt: ${e.message}\nEr is geen nieuwe back-up gemaakt en er zijn geen oudere back-ups verwijderd.\nControleer de vrije schijfruimte en de map data\\backups, en start daarna opnieuw.`);
+  }
   const lijst = readdirSync(BACKUPS).filter((f) => f.startsWith("backup_")).sort().reverse();
   for (const oud of lijst.slice(BEWAAR_BACKUPS)) rmSync(join(BACKUPS, oud), { recursive: true, force: true });
-  return { naam, start, grootte: grootteMap(join(BACKUPS, naam)) };
+  // Alleen bevestigen wat zeker is: de kopie is volledig gemaakt. Of hij terug te zetten is, toont pas een hersteltest.
+  console.log(`Back-up gemaakt: ${backupDisplayPath(naam)} (${formatBytes(grootte)}).`);
+  return { naam, start, grootte };
 }
 
 function startPostgres(poort) {
@@ -112,10 +144,28 @@ function stopPostgres() {
 }
 for (const sig of ["SIGINT", "SIGTERM", "SIGHUP", "SIGBREAK"]) {
   try {
-    process.on(sig, () => { stopPostgres(); process.exit(0); });
+    process.on(sig, () => { rollbackRestore("afgebroken"); stopPostgres(); process.exit(0); });
   } catch {}
 }
-process.on("exit", stopPostgres);
+// Elke manier van stoppen vóór de bevestigde controle (melding, fout, venster sluiten) zet de oude database terug.
+process.on("exit", () => { rollbackRestore("de controle na het terugzetten is niet voltooid"); stopPostgres(); });
+
+/** Bevinding 110: oude database automatisch terug als terugzetten niet tot en met de controle lukt.
+ *  Niets wordt verwijderd: de mislukte poging blijft als aparte map staan. Alleen synchrone stappen (ook bij afsluiten). */
+function rollbackRestore(reason) {
+  const pending = restoreRollback;
+  if (!pending) return;
+  restoreRollback = null;
+  try {
+    if (draaitPostgres()) pgTool("pg_ctl", ["stop", "-D", PGDATA, "-m", "fast", "-w", "-t", "30"], true);
+    const failed = join(DATA, `pgdata_mislukt_herstel_${tijdstempel()}`);
+    renameSync(PGDATA, failed);
+    renameSync(pending.preservedPath, PGDATA);
+    console.error(`\nHet terugzetten is niet afgerond (${reason}). De database van vóór het terugzetten is automatisch teruggezet; er is niets verwijderd. De mislukte poging staat in ${join("data", basename(failed))}.\n`);
+  } catch (e) {
+    console.error(`\nHet terugzetten is mislukt en automatisch terugdraaien lukte niet (${e.message}). Er is niets verwijderd: de oorspronkelijke database staat in ${join("data", pending.preservedDir)}. Start niet opnieuw en neem contact op met de beheerder.\n`);
+  }
+}
 
 // ---------- 2. Instellingen ----------
 async function vraagExterneInstellingen() {
@@ -202,6 +252,8 @@ function beveiligCluster() {
   writeFileSync(HBA, veiligeHba);
 }
 let backupVoorLog = null;
+/** Bevinding 110: handmatig herstel (BACKUP TERUGZETTEN.bat). Pas vastleggen en bevestigen na start, controle en registratie. */
+let restoreForLog = null;
 if (ingebouwd) {
   mkdirSync(DATA, { recursive: true });
   if (inst.beheerDb.user !== "postgres" || inst.db.user !== "mes_app" ||
@@ -232,9 +284,15 @@ if (ingebouwd) {
     writeFileSync(HBA, veiligeHba);
     startPostgres(inst.db.port);
   } else {
-    if (args.has("--herstel")) await herstel();
-    console.log("Back-up maken …");
-    backupVoorLog = maakBackup();
+    if (args.has("--herstel")) restoreForLog = await herstel();
+    if (restoreForLog) {
+      // Bevinding 110: geen start-back-up van een nog ongecontroleerde teruggezette database; die zou een goede
+      // oudere back-up kunnen wegroteren. De gekozen back-up blijft zelf ongewijzigd in data/backups staan.
+      console.log(`Geen nieuwe start-back-up: de gekozen back-up ${restoreForLog.source} blijft ongewijzigd bewaard.`);
+    } else {
+      console.log("Back-up maken …");
+      backupVoorLog = maakBackup();
+    }
     beveiligCluster();
     startPostgres(inst.db.port);
     if (demoHerstel) demoHerstelGestart = true;
@@ -256,11 +314,36 @@ async function herstel() {
   rl.close();
   const keuze = Number((value ?? "").trim());
   if (!keuze || !lijst[keuze - 1]) stop("Afgebroken; er is niets veranderd.");
-  const bewaar = join(DATA, `pgdata_voor_herstel_${tijdstempel()}`);
-  renameSync(PGDATA, bewaar);
-  cpSync(join(BACKUPS, lijst[keuze - 1]), PGDATA, { recursive: true });
+  const source = lijst[keuze - 1];
+  const startedAt = new Date();
+  const stamp = tijdstempel(startedAt);
+  // Bevinding 110: eerst volledig kopiëren naar een tijdelijke map; de huidige database blijft tot dan onaangeroerd.
+  for (const leftover of readdirSync(DATA).filter((f) => f.startsWith(".restore_incomplete_"))) rmSync(join(DATA, leftover), { recursive: true, force: true });
+  const staging = join(DATA, `.restore_incomplete_${stamp}`);
+  try {
+    cpSync(join(BACKUPS, source), staging, { recursive: true, errorOnExist: true, force: false });
+    if (!existsSync(join(staging, "PG_VERSION"))) throw new Error("de back-up bevat geen volledige database");
+  } catch (e) {
+    rmSync(staging, { recursive: true, force: true });
+    stop(`Terugzetten mislukt: ${e.message}.\nEr is niets veranderd; de huidige database is ongewijzigd.`);
+  }
+  // Pas na een volledige kopie wisselen. Mislukt het wisselen zelf, dan gaat de oude map direct terug.
+  const bewaar = join(DATA, `pgdata_voor_herstel_${stamp}`);
+  try { renameSync(PGDATA, bewaar); } catch (e) {
+    rmSync(staging, { recursive: true, force: true });
+    stop(`Terugzetten mislukt: de huidige database kon niet opzij worden gezet (${e.message}).\nEr is niets veranderd. Sluit andere vensters van de applicatie en probeer opnieuw.`);
+  }
+  try { renameSync(staging, PGDATA); } catch (e) {
+    renameSync(bewaar, PGDATA);
+    rmSync(staging, { recursive: true, force: true });
+    stop(`Terugzetten mislukt: de back-up kon niet worden geplaatst (${e.message}).\nDe huidige database is teruggezet; er is niets veranderd.`);
+  }
   if (process.platform !== "win32") chmodSync(PGDATA, 0o700); // PostgreSQL eist een afgeschermde map
-  console.log(`Back-up teruggezet. De database van daarvoor staat nog in data\\${bewaar.split(/[\\/]/).pop()}.`);
+  const preservedDir = basename(bewaar);
+  restoreRollback = { preservedPath: bewaar, preservedDir };
+  // Nog geen succesmelding; die volgt pas na starten, controleren en vastleggen.
+  console.log(`Back-up gekopieerd. De database wordt nu gestart en gecontroleerd. De database van daarvoor staat in ${join("data", preservedDir)}; mislukt de controle, dan wordt die automatisch teruggezet.`);
+  return { source, startedAt, preservedDir };
 }
 
 // ---------- 4. Verbinden ----------
@@ -431,6 +514,30 @@ if (ingebouwd) {
   await c.end();
 }
 
+// Bevinding 110: handmatig herstel vastleggen in de teruggezette database, als soort "herstel" (geen hersteltest).
+// Dit gebeurt pas nadat de kopie is beveiligd, gestart, bijgewerkt en verbonden; mislukt een van die stappen,
+// dan is het script al gestopt en ontstaat er geen succesregel. Geen persoon als uitvoerder: die is hier niet bekend.
+if (restoreForLog) {
+  const c = await verbind(inst.db.database);
+  let check;
+  try {
+    ({ rows: [check] } = await c.query("SELECT (SELECT max(nummer) FROM fabriek.schema_versie)::int AS schema_number, (SELECT count(*) FROM fabriek.processtap)::int AS steps"));
+  } catch (e) { await c.end(); stop(`De teruggezette database is niet leesbaar: ${e.message}`); }
+  if (!check?.schema_number) { await c.end(); stop("De teruggezette database heeft geen schemaversie."); }
+  // Controle geslaagd: vanaf hier geldt het terugzetten; de oude database blijft bewaard maar wordt niet meer automatisch teruggezet.
+  restoreRollback = null;
+  try {
+    await c.query(
+      "INSERT INTO fabriek.onderhoud_log (soort, gestart_op, gelukt, bestand, versie, melding) VALUES ('herstel', $1, true, $2, $3, $4)",
+      [restoreForLog.startedAt, restoreForLog.source, VERSIE || null,
+        `Handmatig teruggezet op deze laptop (BACKUP TERUGZETTEN), geen hersteltest. Gestart en gecontroleerd op schemaversie ${check.schema_number}; database van daarvoor bewaard in ${join("data", restoreForLog.preservedDir)}.`],
+    );
+    console.log(`Back-up teruggezet en gecontroleerd: ${restoreForLog.source} (schemaversie ${check.schema_number}). Vastgelegd in het onderhoudslogboek als handmatig herstel; dit is geen hersteltest.`);
+  } catch (e) {
+    console.log(`Let op: de back-up ${restoreForLog.source} is teruggezet en gecontroleerd, maar het herstel is niet vastgelegd in het onderhoudslogboek (${e.message}). De database van daarvoor staat in ${join("data", restoreForLog.preservedDir)}.`);
+  } finally { await c.end(); }
+}
+
 // Back-up van deze start vastleggen, zodat Beheer → Server hem toont.
 if (backupVoorLog) {
   const c = await verbind(inst.db.database);
@@ -439,7 +546,9 @@ if (backupVoorLog) {
       "INSERT INTO fabriek.onderhoud_log (soort, gestart_op, gelukt, bestand, grootte_bytes, versie, melding) VALUES ('backup', $1, true, $2, $3, $4, 'Kopie van de database bij het starten (laptop)')",
       [backupVoorLog.start, backupVoorLog.naam, backupVoorLog.grootte, VERSIE || null],
     )
-    .catch(() => {});
+    // Bevinding 108: vastleggen afzonderlijk bevestigen; een fout niet verzwijgen, de back-up zelf blijft staan.
+    .then(() => console.log("Back-up vastgelegd in het onderhoudslogboek (Beheer → Server)."))
+    .catch((e) => console.log(`Let op: de back-up staat in ${backupDisplayPath(backupVoorLog.naam)}, maar kon niet in het onderhoudslogboek worden vastgelegd (${e.message}). Beheer → Server toont hem daarom niet.`));
   await c.end();
 }
 

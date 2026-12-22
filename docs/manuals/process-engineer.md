@@ -13,7 +13,7 @@ Je legt vast hoe een product gemaakt wordt: de route, de velden die op de vloer 
 | Producten en hun route, stappen en velden, materiaalstamgegevens, eenhedencatalogus (binnen je productscope) | Een recept formeel vrijgeven of intrekken (Engineering Approver) |
 | Conceptrevisies van Master Recipes maken en wijzigen, MOC-dossier, formeel indienen | Je eigen indiening goedkeuren |
 | Wijzigingen van een gestarte Control Recipe goedkeuren als Engineering Approver dat vraagt (alleen met die rol) | Plannen, werk vrijgeven of uitvoeren |
-| Procesregelkaarten en productregelkaarten lezen (Process Engineering → Procesregelkaarten, andere soort via **Soort**; W46-12-A, D147) | Het doel van een meting (proces of product) wijzigen zonder recht op Beheer → Stappen en velden |
+| Procesregelkaarten en productregelkaarten lezen (Process Engineering → Procesregelkaarten; de productregelkaarten via de link naar Kwaliteit → Productregelkaarten; W46-12-A, D147, D154) | Het doel van een meting (proces of product) wijzigen zonder recht op Beheer → Stappen en velden |
 
 ## Voorbereiding
 

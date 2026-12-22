@@ -1,7 +1,6 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- fabriek.execution_occurrence_start(text,uuid,uuid,uuid,uuid,uuid,uuid)
 CREATE OR REPLACE FUNCTION fabriek.execution_occurrence_start(p_code text, p_batch uuid, p_revision uuid, p_step uuid, p_pc uuid, p_operator uuid, p_id uuid)
  RETURNS uuid
  LANGUAGE plpgsql
@@ -11,6 +10,7 @@ AS $function$
 DECLARE actor uuid; reg uuid; evidence execution_occurrence_request%ROWTYPE; kind text;
 BEGIN
     actor:=execution_transaction_actor();
+    PERFORM legacy_start_request_lock(p_id);
     IF p_id IS NULL OR NOT EXISTS (SELECT 1 FROM operator WHERE id=p_operator AND gebruiker_id=actor AND actief)
        OR NOT EXISTS (SELECT 1 FROM pc WHERE id=p_pc AND actief) THEN
         RAISE EXCEPTION 'Persoonlijke operator, registratie-ID en actief werkstation vereist' USING ERRCODE='42501';

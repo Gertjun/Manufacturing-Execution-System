@@ -810,6 +810,9 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
             recent: Type.Array(Onderhoud),
             waarschuwingen: Type.Array(Type.Object({ niveau: Type.Union([Type.Literal("let_op"), Type.Literal("fout")]), tekst: Type.String() })),
             testaccounts: Type.Array(Type.String(), { description: "Actieve testaccounts met wachtwoord demo (sinds 0.22.1); hoort leeg te zijn in een echte installatie" }),
+            maintenance_regime: Type.Union([Type.Literal("laptop"), Type.Literal("server")], {
+              description: "Werkelijk ingestelde onderhoudsvorm (bevinding 109). laptop: back-up bij elke start, geen automatische hersteltest. server: back-ups en maandelijkse hersteltest volgens het IT-schema. Oudere clients negeren dit veld.",
+            }),
           }),
         },
       },
@@ -886,6 +889,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
         recent,
         waarschuwingen,
         testaccounts: demo.map((d) => d.gebruikersnaam),
+        maintenance_regime: laptop ? "laptop" : "server",
       } as never;
     },
   );

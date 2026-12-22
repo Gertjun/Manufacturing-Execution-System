@@ -44,6 +44,8 @@ export interface AppOpties {
   db: Db;
   jwtGeheim: string;
   logger?: boolean | { level: string };
+  /** Alleen voor geïsoleerde serverproeven met ingeschreven testwerkstations. */
+  startRequestTestRoutes?: boolean;
   /** Map met het gebouwde invoerscherm; wordt op /invoer/ aangeboden. */
   invoerMap?: string;
   /** Map met de gebouwde portalen-app; wordt op /portaal/ aangeboden. */
@@ -58,7 +60,19 @@ declare module "fastify" {
   }
 }
 
-export async function bouwApp({ db, jwtGeheim, logger = false, invoerMap, portaalMap, https }: AppOpties) {
+declare module "fastify" {
+  interface FastifyContextConfig {
+    /** Nooit via de offline wachtrij: een geweigerd verzoek wordt niet als offline invoer bewaard. */
+    directOnly?: boolean;
+  }
+}
+/** Dezelfde namen als het invoerscherm uit de wachtrij weert (invoer/src/wachtrij.ts). */
+function containsSecret(body: unknown): boolean {
+  if (!body || typeof body !== "object") return false;
+  return Object.entries(body).some(([key, value]) => /wachtwoord|password|passphrase|authorization|token|sessionproof/i.test(key) || containsSecret(value));
+}
+
+export async function bouwApp({ db, jwtGeheim, logger = false, invoerMap, portaalMap, https, startRequestTestRoutes = false }: AppOpties) {
   // Strikt: onbekende eigenschappen geven een fout in plaats van stil te verdwijnen.
   // Met https is het type van de onderliggende server anders; voor de routes maakt dat niet uit.
   const app = (
@@ -107,10 +121,16 @@ export async function bouwApp({ db, jwtGeheim, logger = false, invoerMap, portaa
       .catch((e: Error) => req.log.warn({ err: e }, "geweigerde invoer niet vastgelegd"));
     // #120.5 (D124/C4): geweigerde handeling uit de offline wachtrij volledig bewaren voor gecontroleerde
     // beoordeling. Alleen wachtrijverzoeken (kop met apparaattijd); hetzelfde verzoek geeft geen tweede zaak.
+    // G-163-B2 N05: de kop komt van de client en is dus geen bewijs. Een route die nooit via de wachtrij loopt en elk
+    // verzoek met een wachtwoord of token krijgt hier geen zaak; zulke inhoud wordt nergens bewaard.
     const moment = req.headers["x-batchgui-moment"];
-    if (typeof moment === "string" && moment) {
+    if (typeof moment === "string" && moment && !req.routeOptions.config.directOnly && !containsSecret(req.body)) {
       const pad = req.url.split("?")[0];
-      const sleutel = tekst(body.id) ?? createHash("sha256").update(JSON.stringify([sub ?? null, pad, moment, body])).digest("hex");
+      // #161 (D164): een nieuwe pc stuurt een eigen verzoeksleutel mee (alleen UUID); oudere pc's niet (D18).
+      const requestKeyHeader = req.headers["x-batchgui-request-key"];
+      const clientKey = typeof requestKeyHeader === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestKeyHeader)
+        ? requestKeyHeader.toLowerCase() : null;
+      const sleutel = tekst(body.id) ?? clientKey ?? createHash("sha256").update(JSON.stringify([sub ?? null, pad, moment, body])).digest("hex");
       await app.db.query("SELECT fabriek.execution_input_case_record($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11)",
         [pcId, sub ?? null, operatorId ?? null, pad, status, (req as { weigering?: string }).weigering ?? null, JSON.stringify(body), moment, sleutel, batch, tekst(body.stapcode)])
         .catch((e: Error) => req.log.warn({ err: e }, "offline invoerzaak niet vastgelegd"));
@@ -141,7 +161,7 @@ export async function bouwApp({ db, jwtGeheim, logger = false, invoerMap, portaa
   await app.register(recipeRoutes, { prefix: "/recipes" });
   await app.register(resourceRoutes, { prefix: "/resources" });
   await app.register(batchRoutes, { prefix: "/batches" });
-  await app.register(registratieRoutes, { prefix: "/registraties" });
+  await app.register(registratieRoutes, { prefix: "/registraties", startRequestTestRoutes });
   await app.register(lotRoutes, { prefix: "/lots" });
   await app.register(beheerRoutes, { prefix: "/beheer" });
   await app.register(analyseRoutes, { prefix: "/analyse" });

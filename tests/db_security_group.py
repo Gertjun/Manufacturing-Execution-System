@@ -75,9 +75,9 @@ def run_db_security(con, one, val, faalt, check, ROOT):
           not val("SELECT has_function_privilege('mes_app','fabriek.authorization_channel_requests()','EXECUTE')"))
     check("D100 securitykanaal kan runtime-login niet uitvoeren",
           not val("SELECT has_function_privilege('mes_security_channel','fabriek.execution_session_login(text,text,text)','EXECUTE')"))
-    check("D100 exact vijf uitvoerbare securitykanaalfuncties",
+    check("D100 exact zeven uitvoerbare securitykanaalfuncties",
           val("""SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
-                 WHERE n.nspname='fabriek' AND has_function_privilege('mes_security_channel',p.oid,'EXECUTE')""")==5)
+                 WHERE n.nspname='fabriek' AND has_function_privilege('mes_security_channel',p.oid,'EXECUTE')""")==7)
     check("D100 persoonlijk gebonden security-aanvragen blijven toegankelijk",
           val("SELECT has_function_privilege('mes_security_channel','fabriek.authorization_channel_requests()','EXECUTE')"))
     check("D100 runtime-login blijft toegankelijk",

@@ -1,7 +1,7 @@
 import { personalSession, requireTransactionPermission } from "../modules/authorization/access.js";
 import { Type } from "@fastify/type-provider-typebox";
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
-import { apparaatMoment, invoerContext, invoerTransactie } from "../auth.js";
+import { apparaatMoment, invoerContext, invoerTransactie, persoonlijkeTransactie } from "../auth.js";
 import { lees, type Db, type Tx } from "../db.js";
 import { ApiFout, niet } from "../fouten.js";
 import { BatchNummer, LotNummer, RegistratieDetail, RegistratieKort, REGISTRATIE_SQL, StapCode, NulGetal } from "./schemas.js";
@@ -161,7 +161,37 @@ async function registrationPermission(tx: Tx, userId: string, id: string, permis
   await requireTransactionPermission(tx, userId, permission, { product: target.product_id ?? undefined });
 }
 
-const routes: FastifyPluginAsyncTypebox = async (app) => {
+const routes: FastifyPluginAsyncTypebox<{ startRequestTestRoutes?: boolean }> = async (app, options) => {
+  if (options.startRequestTestRoutes) {
+    const uuid = Type.String({ format: "uuid" });
+    const nullableUuid = Type.Union([uuid, Type.Null()]);
+    const schema = Type.Object({
+      id: uuid, kind: Type.Union([Type.Literal("batch"), Type.Literal("lot")]),
+      target_id: uuid, step_code: StapCode, revision_id: nullableUuid, application_id: nullableUuid,
+      attempt: Type.Integer({ minimum: 1, maximum: 2147483647 }),
+    }, { additionalProperties: false });
+    app.post("/startverzoek", { preHandler: personalSession, schema: { body: schema } }, async (req, reply) => {
+      const { pcId, operatorId } = await invoerContext(app.db, req);
+      const body = req.body;
+      const outcome = await persoonlijkeTransactie(app.db, req, async tx => {
+        const { rows: [row] } = await tx.query(
+          "SELECT start_request_submit($1,$2,$3,$4,$5,$6,$7,$8,$9) AS outcome",
+          [body.id, pcId, operatorId, body.kind, body.target_id, body.step_code, body.revision_id, body.application_id, body.attempt]);
+        return row.outcome;
+      });
+      return reply.status(outcome.status === "committed" ? (outcome.replayed ? 200 : 201) : 409).send(outcome);
+    });
+    app.get("/startverzoeken/:id", { preHandler: personalSession, schema: { params: Id } }, async (req, reply) => {
+      const { pcId, operatorId } = req.user;
+      if (!pcId || !operatorId) return reply.status(404).send({ status: "unverified" });
+      const outcome = await persoonlijkeTransactie(app.db, req, async tx => {
+        const { rows: [row] } = await tx.query("SELECT start_request_lookup($1,$2,$3) AS outcome",
+          [req.params.id, pcId, operatorId]);
+        return row.outcome;
+      });
+      return outcome ?? reply.status(404).send({ status: "unverified" });
+    });
+  }
   // Een stap starten voor een batch (PS1-PS15) of een lot (PS17-PS18).
   // Met een eigen id (UUID van het apparaat) is opnieuw versturen veilig.
   app.post(
@@ -193,6 +223,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       if (!batchnummer === !lotnummer) throw new ApiFout(400, "Geef een batchnummer óf een lotnummer");
       let opnieuw = false;
       const nieuwId = await invoerTransactie(app.db, req, async (tx) => {
+        if (id) await tx.query("SELECT legacy_start_request_lock($1)", [id]);
         let batchId: string | null = null;
         let lotId: string | null = null;
         if (batchnummer) {
@@ -388,8 +419,12 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
     },
   );
 
-  // D151: middel kiezen voor een lotstap. Mag in de offline wachtrij; de server toetst opnieuw (soort, gebied,
-  // capaciteit, geblokkeerd, bezet). Hetzelfde id geeft de vastgelegde keuze terug.
+  // D151: middel kiezen voor een lotstap. Het invoerscherm doet dit alleen met verbinding (D165); de server toetst (soort, gebied,
+  // capaciteit, geblokkeerd, bezet). Elk verzoek-id krijgt één vaste uitslag: gekozen, of geweigerd (409 met outcome
+  // "refused"); een later binnenkomend dubbel verzoek verandert die niet (G-163-B2 N01, N02). `uitzonderingen`: de
+  // uitzonderingen van een ploegleider waarop de pc zich beroept (D166); ontbreekt er een, dan wordt de keuze geweigerd.
+  // Nieuwe invoerschermen sturen dit nooit via de wachtrij; een oudere pc kan nog een wachtrijregel hebben. Een weigering
+  // daarvan wordt zoals vroeger een offline zaak (D18, D124; G-163-B3 V02). De inhoud is begrensd en bevat geen geheim.
   app.post(
     "/:id/middelen",
     {
@@ -401,18 +436,57 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
           id: Type.String({ format: "uuid" }),
           eis: Type.String({ minLength: 1, maxLength: 100 }),
           middel: Type.String({ minLength: 1, maxLength: 100 }),
+          uitzonderingen: Type.Optional(Type.Array(Type.String({ format: "uuid" }), { maxItems: 1000 })),
         }, { additionalProperties: false }),
-        response: { 200: RegistratieDetail },
+        response: { 200: RegistratieDetail, 409: Type.Object({ fout: Type.String(), outcome: Type.Optional(Type.Literal("refused")),
+          missing_exceptions: Type.Optional(Type.Array(Type.String())) }) },
       },
     },
-    async (req) => {
+    async (req, reply) => {
       const { pcId, operatorId } = await invoerContext(app.db, req);
-      await invoerTransactie(app.db, req, async (tx) => {
+      const result = await invoerTransactie(app.db, req, async (tx) => {
         await registrationPermission(tx, req.user.sub, req.params.id, "execution.record");
-        await tx.query("SELECT lot_contract_equipment_select($1,$2,$3,$4,$5,$6,$7)",
-          [req.body.id, req.params.id, req.body.eis, req.body.middel, apparaatMoment(req), operatorId, pcId]);
+        return (await tx.query("SELECT lot_contract_equipment_decide($1,$2,$3,$4,$5,$6,$7,$8) AS data",
+          [req.body.id, req.params.id, req.body.eis, req.body.middel, req.body.uitzonderingen ?? [], apparaatMoment(req), operatorId, pcId])).rows[0].data as
+          { status: string; reason?: string; missing_exceptions?: string[] };
       });
+      // De weigering is vastgelegd; daarom geen fout binnen de transactie.
+      if (result.status === "refused")
+        return reply.status(409).send({ fout: result.reason ?? "Geweigerd", outcome: "refused", missing_exceptions: result.missing_exceptions ?? [] } as never);
       return (await registratieDetail(app.db, req.params.id)) as never;
+    },
+  );
+
+  // #163 (D166): uitzondering van de ploegleider als niet-verzonden invoer op deze pc de middelkeuze tegenhoudt. De pc
+  // meldt alleen het aantal regels; reden, persoon en moment komen als open zaak bij "Invoer ter beoordeling".
+  app.post(
+    "/:id/middelen/uitzondering",
+    {
+      preHandler: personalSession,
+      config: { directOnly: true },
+      schema: {
+        tags: ["registraties"],
+        params: Id,
+        body: Type.Object({
+          id: Type.String({ format: "uuid" }),
+          aantal: Type.Integer({ minimum: 1, maximum: 10000 }),
+          reden: Type.String({ minLength: 3, maxLength: 500 }),
+          wachtwoord: Type.String({ minLength: 1, maxLength: 200 }),
+        }, { additionalProperties: false }),
+        response: { 200: Type.Object({ status: Type.Literal("recorded"), id: Type.String() }), 403: Type.Object({ fout: Type.String() }), 429: Type.Object({ fout: Type.String() }) },
+      },
+    },
+    async (req, reply) => {
+      const { pcId, operatorId } = await invoerContext(app.db, req);
+      const r = await invoerTransactie(app.db, req, async (tx) => {
+        await registrationPermission(tx, req.user.sub, req.params.id, "execution.correct");
+        return (await tx.query("SELECT held_input_exception_record($1,$2,$3,$4,$5,$6,$7) AS data",
+          [req.body.id, req.params.id, req.body.aantal, req.body.reden, req.body.wachtwoord, operatorId, pcId])).rows[0].data as { status: string; id: string };
+      });
+      // Een onjuist wachtwoord is geteld en vastgelegd; daarom geen fout binnen de transactie.
+      if (r.status === "denied") return reply.status(403).send({ fout: "Het wachtwoord klopt niet" } as never);
+      if (r.status === "locked") return reply.status(429).send({ fout: "Te veel onjuiste pogingen. Wacht even en probeer het opnieuw" } as never);
+      return r as never;
     },
   );
 

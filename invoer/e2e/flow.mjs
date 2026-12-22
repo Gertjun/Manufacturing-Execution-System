@@ -78,7 +78,7 @@ try {
   console.log("\nEen gestarte stap overnemen (#55)");
   const bezigRij = page.locator(".rij", { hasText: "B-2026-0005" });
   check("Bij Bezig: wie startte en op welke pc", (await bezigRij.innerText()).includes("Operator C op PC-05"), await bezigRij.innerText());
-  check("Gestart door een ander: knop Afmaken", (await bezigRij.locator(".knop", { hasText: "Afmaken" }).count()) === 1);
+  check("H6-126: zelfde actie bij overname met context", (await bezigRij.locator(".knop", { hasText: "Verder invullen" }).count()) === 1 && (await bezigRij.getByText("Overname van een andere medewerker").count()) === 1);
   await bezigRij.click();
   await page.locator(".overname").waitFor();
   await shot("04b-stap-overnemen");
@@ -179,7 +179,10 @@ try {
   await page.getByRole("dialog").getByRole("button", { name: "Opslaan" }).click();
   await page.waitForFunction(() => document.querySelectorAll(".label-wacht").length === 0, null, { timeout: 8000 }).catch(() => {});
   await page.getByRole("button", { name: "Stap afronden" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Afronden" }).click();
+  const completeDialog = page.getByRole("dialog");
+  check("H6-087: afrondvraag noemt exacte batch", await completeDialog.getByRole("heading", { name: /afronden voor batch B-2026-0100/ }).isVisible());
+  check("H6-087: opgeslagen afwijking in afrondvraag", await completeDialog.getByText("1 opgeslagen afwijkende waarde:").isVisible() && await completeDialog.getByText("Buiten tolerantie", { exact: true }).isVisible());
+  await completeDialog.getByRole("button", { name: "Afronden" }).click();
   await page.getByRole("heading", { name: "Process Step 1" }).waitFor();
   await page.waitForTimeout(1200);
   const [ps1] = await q(`SELECT r.status, (SELECT count(*) FROM fabriek.waarde w WHERE w.stapregistratie_id = r.id) AS n,
@@ -209,6 +212,25 @@ try {
   await page.waitForTimeout(1200);
   const [lot] = await q("SELECT count(*) AS n FROM fabriek.batch b JOIN fabriek.lot l ON l.id = b.lot_id WHERE l.lotnummer = 'L-2026-0001'");
   check("Lot met 4 batches in de database", Number(lot.n) === 4);
+  const lotMembers = ["B-2026-0001", "B-2026-0002", "B-2026-0003", "B-2026-0004"];
+  const lotPanel = page.locator("details.lot-composition");
+  await lotPanel.locator(":scope > summary").click();
+  await lotPanel.getByText(lotMembers[0], { exact: true }).waitFor();
+  check("H6-082: lotregistratie toont alle actuele leden", JSON.stringify(await lotPanel.locator("li").allTextContents()) === JSON.stringify(lotMembers));
+  await lotPanel.locator(":scope > summary").click();
+  const memberRoute = "**/lots/L-2026-0001/genealogy";
+  await page.route(memberRoute, route => route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ fout: "Lot niet gevonden" }) }));
+  try {
+    await lotPanel.locator(":scope > summary").click();
+    await lotPanel.getByText("Lot niet beschikbaar", { exact: false }).waitFor();
+    check("H6-082: weigering toont geen eerder gelezen batchleden", await lotPanel.locator("li").count() === 0);
+    await lotPanel.locator(":scope > summary").click();
+  } finally { await page.unroute(memberRoute); }
+  await page.goto(`${BASIS}/invoer/#/stap/PS16`);
+  const lotCard = page.locator("li").filter({ has: page.locator("a.rij").filter({ hasText: "L-2026-0001" }) }).filter({ has: page.locator("details.lot-composition") }).last();
+  await lotCard.locator("details.lot-composition > summary").click();
+  await lotCard.getByText(lotMembers[0], { exact: true }).waitFor();
+  check("H6-082: lotkaart toont dezelfde samenstelling zonder startactie", JSON.stringify(await lotCard.locator("details.lot-composition li").allTextContents()) === JSON.stringify(lotMembers) && page.url().endsWith("#/stap/PS16"));
   const [vs] = await q("SELECT status, afwijking_reden FROM fabriek.lot_voorstel WHERE nummer = 1");
   check("Lotvoorstel staat als afgeweken, met de reden", vs.status === "afgeweken" && vs.afwijking_reden === "B-2026-0005 nog niet klaar", JSON.stringify(vs));
 
@@ -271,24 +293,67 @@ try {
   await q("UPDATE fabriek.batch SET status='vervallen', vervallen_reden='Fictief vervallen tijdens offline werken' WHERE batchnummer='B-2026-0101'");
   await context.setOffline(false);
   await page.evaluate(() => window.dispatchEvent(new Event("online")));
-  await page.locator(".verbinding.probleem").waitFor({ timeout: 15000 });
+  // #161 (besluit Geert, keuze A): centraal bewaard en wacht op beoordeling: rustige melding, geen storing.
+  // De zaak wordt pas rustig na bevestiging door de server (D164); dat kan één synchronisatieronde duren.
+  await page.locator(".verbinding.review", { hasText: "1 ter beoordeling" }).waitFor({ timeout: 30000 });
+  check("Statusbalk: verbonden, 1 ter beoordeling, niet rood", (await page.locator(".verbinding.probleem").count()) === 0
+    && (await page.locator(".verbinding").innerText()).includes("Verbonden"), await page.locator(".verbinding").innerText());
+  // G-161-B1 F06: de exacte regel in IndexedDB, met de door de server bevestigde zaak.
+  const queueRows = () => page.evaluate(() => new Promise((resolve, reject) => {
+    const open = indexedDB.open("batch-invoer");
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => { const db = open.result; const read = db.transaction("wachtrij").objectStore("wachtrij").getAll();
+      read.onsuccess = () => { db.close(); resolve(read.result.map(a => ({ volgnr: a.volgnr, pad: a.pad, status: a.status, caseId: a.caseId ?? null, caseStatus: a.caseStatus ?? null, batch: a.body?.batchnummer ?? null, id: a.body?.id ?? null }))); };
+      read.onerror = () => reject(read.error); };
+  }));
   await page.goto(`${BASIS}/invoer/#/wachtrij`);
-  await page.getByRole("heading", { name: "Geweigerd door de server" }).waitFor();
+  await page.getByRole("heading", { name: "Centraal ter beoordeling" }).waitFor();
   await shot("10-geweigerd");
-  const geweigerdeRijen = await page.locator(".lijst:not(.zaken) .rij").allInnerTexts();
-  check("Geweigerde offline start staat als geweigerd met uitleg", geweigerdeRijen.filter(t => t.includes("B-2026-0101")).length === 1, geweigerdeRijen.join(" | "));
+  const reviewRow = page.locator(".lijst.centraal .rij", { hasText: "B-2026-0101" });
+  check("Geweigerde offline start staat ter beoordeling met uitleg, zonder verwijderknop",
+    (await reviewRow.count()) === 1 && (await reviewRow.innerText()).includes("Ter beoordeling")
+    && (await reviewRow.innerText()).includes("gaat na afhandeling naar Afgehandeld")
+    && (await page.getByRole("button", { name: "Verwijderen" }).count()) === 0, await reviewRow.innerText());
   // #122 (D129 V5): dezelfde start staat bij de eigen zaken op de server, met reden.
   const zaakRij = page.locator(".lijst.zaken .rij", { hasText: "B-2026-0101" });
   await zaakRij.waitFor();
   check("Mijn zaken toont de geweigerde start met reden en status", (await zaakRij.innerText()).includes("Reden:") && (await zaakRij.innerText()).includes("Wacht op beoordeling"), await zaakRij.innerText());
-  const zaken = await q("SELECT source_path, payload->>'stapcode' AS stap, registered_at IS NOT NULL AS tijd, status FROM fabriek.execution_input_case WHERE batchnummer='B-2026-0101'");
+  const zaken = await q("SELECT id, source_path, payload->>'stapcode' AS stap, registered_at IS NOT NULL AS tijd, status FROM fabriek.execution_input_case WHERE batchnummer='B-2026-0101'");
   check("Geweigerde offline invoer centraal bewaard voor beoordeling, één keer (D124/C4)",
     zaken.length === 1 && zaken[0].source_path === "/registraties" && zaken[0].stap === "PS1" && zaken[0].tijd && zaken[0].status === "open", JSON.stringify(zaken));
-  while (await page.getByRole("button", { name: "Verwijderen" }).count()) {
-    await page.getByRole("button", { name: "Verwijderen" }).first().click();
-    await page.waitForTimeout(200);
-  }
+  const rowsBefore = (await queueRows()).filter(a => a.pad === "/registraties" && a.batch === "B-2026-0101");
+  check("IndexedDB: precies de geweigerde start, gekoppeld aan de eigen centrale zaak", rowsBefore.length === 1 && rowsBefore[0].status === "beoordeling" && rowsBefore[0].caseId === zaken[0].id, JSON.stringify(rowsBefore));
+  // Herladen terwijl de zaak open is: de lokale kopie blijft (er gaat niets verloren).
+  await page.reload();
+  await page.getByRole("heading", { name: "Centraal ter beoordeling" }).waitFor();
+  check("Open zaak: lokale kopie blijft na herladen", (await reviewRow.count()) === 1 && (await queueRows()).some(a => a.caseId === zaken[0].id && a.volgnr === rowsBefore[0].volgnr));
+  // Een ploegleider handelt de zaak centraal af; daarna wordt de lokale kopie op deze pc gearchiveerd (D164).
+  const svLogin = await (await fetch(`${BASIS}/auth/login`, { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ gebruikersnaam: "mes.supervisor", wachtwoord: "demo" }) })).json();
+  const afhandeling = await fetch(`${BASIS}/conflicten/offline-invoer/${zaken[0].id}/afhandelen`, { method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${svLogin.token}` },
+    body: JSON.stringify({ besluit: "handled", reden: "Fictief: batch was vervallen, niets opnieuw invoeren", wachtwoord: "demo" }) });
+  check("Ploegleider handelt de zaak centraal af", afhandeling.status === 200, `${afhandeling.status} ${await afhandeling.clone().text()}`);
+  await page.reload();
+  await page.locator(".lijst.zaken .rij", { hasText: "B-2026-0101" }).filter({ hasText: "Afgehandeld" }).waitFor();
+  // D164 (na G-161-B2): afgehandeld wordt gearchiveerd op de pc, nooit automatisch gewist.
+  await page.locator("details.archief summary", { hasText: "Afgehandeld op de server (1)" }).waitFor({ timeout: 15000 });
+  const rowsAfter = (await queueRows()).filter(a => a.pad === "/registraties" && a.batch === "B-2026-0101");
+  check("Na afhandeling: dezelfde regel gearchiveerd in IndexedDB, niet meer onder Centraal ter beoordeling",
+    rowsAfter.length === 1 && rowsAfter[0].volgnr === rowsBefore[0].volgnr && rowsAfter[0].id === rowsBefore[0].id &&
+    rowsAfter[0].caseId === zaken[0].id && rowsAfter[0].caseStatus === "handled" &&
+    (await page.getByRole("heading", { name: "Centraal ter beoordeling" }).count()) === 0, JSON.stringify(rowsAfter));
+  // Archief openklappen en zichtbaar controleren (G-161-B3).
+  await page.locator("details.archief summary").click();
+  const archiveRow = page.locator(".archief-lijst .rij", { hasText: "B-2026-0101" });
+  await archiveRow.waitFor();
+  check("Archiefregel zichtbaar na openklappen, zonder knoppen, met label Afgehandeld", (await archiveRow.count()) === 1 &&
+    (await archiveRow.innerText()).includes("Afgehandeld") && (await archiveRow.innerText()).includes("wordt niet opnieuw verstuurd") &&
+    (await page.locator("details.archief button").count()) === 0, await archiveRow.innerText());
+  check("Centrale zaak blijft bewaard als afgehandeld", (await q("SELECT status FROM fabriek.execution_input_case WHERE id=$1", [zaken[0].id]))[0]?.status === "handled");
   await page.locator(".verbinding", { hasText: "Verbonden" }).waitFor();
+  check("Statusbalk na archiveren: gewoon Verbonden", (await page.locator(".verbinding").innerText()).trim() === "Verbonden" &&
+    (await page.locator(".verbinding.review, .verbinding.probleem").count()) === 0, await page.locator(".verbinding").innerText());
 
   console.log("\nStilstand");
   await page.goto(`${BASIS}/invoer/#/stap/PS4`);
@@ -317,8 +382,8 @@ try {
   const [resourceStation] = await q("SELECT id FROM pc WHERE naam='PC-01'");
   const [resourceHierarchy] = await q("INSERT INTO equipment_hierarchy(code,name,level) VALUES ('F115-FLOW-ENT','Fictief','enterprise') RETURNING id");
   const [resourceEquipment] = await q("INSERT INTO equipment(code,name,hierarchy_id) VALUES ('F115-FLOW-E','Fictief testmiddel',$1) RETURNING id",[resourceHierarchy.id]);
-  // Demo PC-01 shows all steps without explicit pc_stap assignments.
-  // The resource API intentionally requires a real, explicit step assignment.
+  // Demo PC-01 shows all steps without explicit pc_stap assignments. Since D156 the resource API
+  // only requires the equipment link; the step assignment below is kept as ordinary context.
   const [resourceStep] = await q("SELECT id FROM processtap WHERE code='PS4' AND actief AND soort='proces'");
   await q("INSERT INTO pc_stap(pc_id,processtap_id) VALUES ($1,$2) ON CONFLICT DO NOTHING",[resourceStation.id,resourceStep.id]);
   await q("INSERT INTO equipment_workstation(pc_id,equipment_id,opened_by,open_reason) VALUES ($1,$2,$3,'Fictieve schermtest')",[resourceStation.id,resourceEquipment.id,resourceActor.id]);
@@ -540,8 +605,12 @@ try {
   await page.locator("#g-S2\\.2").fill("412");
   check("Vrijgeven kan pas als alles gemeten is", await page.getByRole("button", { name: "Vrijgeven" }).isDisabled());
   await page.getByRole("button", { name: "Opslaan" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Opslaan" }).click();
+  const qualitySaveDialog = page.getByRole("dialog");
+  check("H6-092: kwaliteitsinvoer belooft geen directe correctie", (await qualitySaveDialog.innerText()).includes("Een opgeslagen kwaliteitsmeting kan niet rechtstreeks worden gecorrigeerd") && !(await qualitySaveDialog.innerText()).includes("alleen een ploegleider"));
+  await qualitySaveDialog.getByRole("button", { name: "Opslaan" }).click();
   await page.getByRole("button", { name: "Vrijgeven" }).and(page.locator(":not([disabled])")).waitFor();
+  const qualityField = page.locator(".veld", { hasText: "S2.2" });
+  check("H6-092: opgeslagen kwaliteitsmeting heeft geen directe correctieknop", (await qualityField.getByText("Kwaliteitsmeting: geen directe correctie.", { exact: true }).count()) === 1 && (await qualityField.getByRole("button", { name: "Corrigeer", exact: true }).count()) === 0);
   await shot("14d-meting-kwaliteit");
   await page.getByRole("button", { name: "Vrijgeven" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Vrijgeven" }).click();

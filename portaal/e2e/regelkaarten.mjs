@@ -60,11 +60,14 @@ try {
   check("W46-12-A Kwaliteit: één regel per actieve productmeting", (await page.locator("tbody tr").count()) === nProduct, String(nProduct));
   check("W46-12-A Kwaliteit: geen menupunt Regelkaarten meer met alle velden", (await page.getByRole("link", { name: "Regelkaarten", exact: true }).count()) === 0);
   if (process.env.MES_SCREENSHOTS === "review") await page.screenshot({ path: `${SHOTS}/01a-productregelkaarten.png`, fullPage: true });
-  await page.getByLabel("Soort").selectOption("process");
+  // D154 (voorstel 8): geen keuze Soort meer; de procesregelkaarten staan in Process Engineering.
+  check("W46-12-A Kwaliteit: geen keuze Soort", (await page.getByLabel("Soort").count()) === 0);
+  await page.locator("main").getByRole("link", { name: "Procesregelkaarten" }).click();
   await page.getByRole("heading", { name: "Procesregelkaarten" }).waitFor();
   await page.waitForFunction((n) => document.querySelectorAll("tbody tr").length === n, nProces).catch(() => {});
   check("W46-12-A Kwaliteit kan de procesregelkaarten lezen", (await page.locator("tbody tr").count()) === nProces, String(nProces));
-  check("W46-12-A link blijft in het portaal Kwaliteit", (await page.locator("tbody tr a").first().getAttribute("href")).startsWith("#/kwaliteit/regelkaarten/"));
+  check("W46-12-A procesregelkaarten openen in Process Engineering", page.url().includes("#/engineering/regelkaarten")
+    && (await page.locator("tbody tr a").first().getAttribute("href")).startsWith("#/engineering/regelkaarten/"));
   if (process.env.MES_SCREENSHOTS === "review") await page.screenshot({ path: `${SHOTS}/01-overzicht.png`, fullPage: true });
   // #57: uitleg bij de regelkaarten op het scherm.
   await page.locator("details.uitleg summary").click();
@@ -146,12 +149,34 @@ try {
   await eng.getByRole("heading", { name: "Procesregelkaarten" }).waitFor();
   await eng.locator("tbody tr").first().waitFor();
   check("Engineer ziet de procesmetingen", (await eng.locator("tbody tr").count()) === nProces);
-  check("Engineer kan ook de productmetingen kiezen", (await eng.getByLabel("Soort").count()) === 1);
+  check("Engineer: geen keuze Soort, wel een link naar de productregelkaarten in Kwaliteit", (await eng.getByLabel("Soort").count()) === 0
+    && (await eng.locator('main a[href="#/kwaliteit/regelkaarten"]').count()) === 1);
   await eng.locator("tbody tr a").first().click();
   await eng.locator("svg.regelkaart").waitFor();
   check("Regelkaart opent binnen Process Engineering", eng.url().includes("#/engineering/regelkaarten/")
     && (await eng.getByRole("link", { name: "Alle procesregelkaarten" }).count()) === 1);
   if (process.env.MES_SCREENSHOTS === "review") await eng.screenshot({ path: `${SHOTS}/05-engineering.png`, fullPage: true });
+  // H6-104/H6-041: fictitious presentation case, independent of the real DB/SPC check above.
+  const spcPath=url=>url.pathname==="/analyse/regelkaart" && url.searchParams.get("veld")==="S9.1";
+  await eng.route(spcPath,route=>route.fulfill({json:{
+    veld:{code:"S9.1",naam:"Fictieve temperatuur",stap:"PS9",soort:"procesparameter",eenheid:"°C",purpose:"process",grens_min:380,grens_max:440,decimalen:1,grenzen_per_product:false},
+    getekend:"afwijking_van_setting",punten:[
+      {tijd:"2026-01-01T10:00:00Z",nummer:"FICTIEF-A",waarde:0,gemeten:80,setting:80,markering:"ok",signaal:null},
+      {tijd:"2026-01-01T11:00:00Z",nummer:"FICTIEF-B",waarde:10,gemeten:90,setting:80,markering:"buiten_grens",signaal:null},
+      {tijd:"2026-01-01T12:00:00Z",nummer:"FICTIEF-C",waarde:2,gemeten:82,setting:80,markering:"buiten_tolerantie",signaal:1}
+    ],gemiddelde:4,sigma:5,bovengrens:19,ondergrens:-11,mr_gemiddeld:9,mr_bovengrens:29.4,cpk:null,voorlopig:true,min_metingen:20,regels:{"1":"Fictief statistisch signaal"}
+  }}));
+  try {
+    await eng.goto(BASIS+"/portaal/#/engineering/regelkaarten/S9.1");
+    await eng.locator(".stored-assessments").waitFor();
+    check("H6-104: grensafwijking zichtbaar zonder statistisch signaal", (await eng.locator(".stored-assessments tbody tr").filter({hasText:"FICTIEF-B"}).innerText()).includes("Geen"));
+    check("H6-104: afwijkingskader en statistische ruit onafhankelijk", await eng.locator("svg .rk-assessment-limit").count()===1
+      && await eng.locator("svg .rk-assessment-tolerance").count()===1 && await eng.locator("svg .rk-signaal").count()===1);
+    await eng.getByLabel("Weergave").selectOption("gemeten");
+    await eng.locator("svg[aria-label='Gemeten waarde S9.1']").waitFor();
+    check("H6-041: gemeten weergave behoudt beoordeling, geen statistische ruit of actuele veldgrens", await eng.locator("svg .rk-assessment-limit").count()===1
+      && await eng.locator("svg .rk-assessment-tolerance").count()===1 && await eng.locator("svg .rk-signaal, svg .rk-spec").count()===0);
+  } finally { await eng.unroute(spcPath); }
   await eng.context().close();
   const mt = await asUser("mes.maintenance");
   const maintenance = await menuLinks(mt, "engineering");

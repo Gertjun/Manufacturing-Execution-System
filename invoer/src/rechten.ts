@@ -22,6 +22,7 @@ export const magInvoer = () => !!rechten()?.personal && !!rechten()?.linkedPerso
     heeftRecht(c) || rechten()?.products.some(p => p.permission === c));
 export const rechtenOnline = () => online && !!rechten();
 export async function vernieuwRechten(): Promise<boolean> {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event("genealogy-invalidated"));
   const token = sessie.token;
   const g = ++generatie;
   online = false;

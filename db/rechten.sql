@@ -1163,6 +1163,37 @@ BEGIN
  END IF;
 END $$;
 
+-- #161 (D164): eigen offline zaak per verzoek opvragen (0276).
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=276) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.execution_input_case_lookup(jsonb) TO mes_app;
+ END IF;
+END $$;
+
+-- #163 (D166): uitzondering van de ploegleider bij niet-verzonden invoer (0279).
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=279) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.held_input_exception_record(uuid,uuid,integer,text,text,uuid,uuid) TO mes_app;
+ END IF;
+END $$;
+
+-- #163 (D165, G-163-B2): een middelkeuze gaat alleen via de functie met een vaste uitslag per verzoek (0280).
+DO $$
+DECLARE login text;
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=280) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.lot_contract_equipment_decide(uuid,uuid,text,text,uuid[],timestamptz,uuid,uuid) TO mes_app;
+   FOREACH login IN ARRAY ARRAY['mes_app','batchgui_app'] LOOP
+     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname=login) THEN
+       EXECUTE format('REVOKE ALL ON fabriek.lot_contract_equipment_refusal FROM %I',login);
+       EXECUTE format('REVOKE EXECUTE ON FUNCTION fabriek.lot_contract_equipment_select(uuid,uuid,text,text,timestamptz,uuid,uuid) FROM %I',login);
+     END IF;
+   END LOOP;
+ END IF;
+END $$;
+
 DO $$
 BEGIN
  IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=185) THEN
@@ -1188,6 +1219,12 @@ DO $$
 BEGIN
  IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=198) THEN
    GRANT EXECUTE ON FUNCTION fabriek.execution_occurrence_start(text,uuid,uuid,uuid,uuid,uuid,uuid) TO mes_app;
+ END IF;
+END $$;
+
+DO $$ BEGIN
+ IF to_regprocedure('fabriek.lot_genealogy_read(text)') IS NOT NULL THEN
+   GRANT EXECUTE ON FUNCTION fabriek.lot_genealogy_read(text) TO mes_app;
  END IF;
 END $$;
 
@@ -1270,3 +1307,21 @@ BEGIN
  END IF;
 END $$;
 
+
+-- H1 afgeschermde serverkern. Geen inschrijving van werkstations via mes_app.
+DO $$
+BEGIN
+ IF to_regprocedure('fabriek.start_request_lookup(uuid,uuid,uuid)') IS NOT NULL THEN
+   GRANT EXECUTE ON FUNCTION fabriek.legacy_start_request_lock(uuid),fabriek.start_request_lookup(uuid,uuid,uuid),
+       fabriek.start_request_submit(uuid,uuid,uuid,text,uuid,text,uuid,uuid,integer) TO mes_app;
+ END IF;
+END $$;
+
+-- K3: begrensde functies, gedeeld met de persoonlijke bindingscontrole.
+DO $$
+BEGIN
+ IF to_regprocedure('fabriek.custom_role_channel_overview()') IS NOT NULL THEN
+   GRANT EXECUTE ON FUNCTION fabriek.custom_role_channel_overview(),fabriek.custom_role_channel_command(uuid,text,jsonb,text)
+       TO mes_security_channel;
+ END IF;
+END $$;

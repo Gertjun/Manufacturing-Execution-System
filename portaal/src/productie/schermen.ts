@@ -7,14 +7,21 @@ import { liggendeStaven, staven } from "../grafiek";
 import { aanvullen, perCel, perKop, perTekst, perWoord, resolutie } from "../resolutie";
 import { datum, fout, kop, kort, label, periodeKeuze, tabel } from "../kwaliteit/schermen";
 import type { Markering } from "../../../gedeeld/types";
+import { formatDurationMinutes } from "../../../gedeeld/notatie";
 
-/** Minuten leesbaar: "35 min", "2 u 10". */
+/** Minuten leesbaar via de centrale notatie (bevinding 37/113): "35 min", "2 u 10 min", "10 d 2 u 7 min". */
 export function minuten(n: number | null): string {
-  if (n === null) return "–";
-  if (n < 60) return `${Math.round(n)} min`;
-  const u = Math.floor(n / 60), m = Math.round(n % 60);
-  return m ? `${u} u ${m}` : `${u} u`;
+  return formatDurationMinutes(n);
 }
+/** Tabelcel met duur: zichtbare tekst uit de centrale notatie, sorteren op de ongewijzigde ruwe minuten. */
+function durationCell(n: number | null, text = minuten(n), strong = false): HTMLElement {
+  const raw = n !== null && Number.isFinite(n) ? String(n) : "";
+  return h(strong ? "strong" : "span", { class: "getal duration-value", "data-sort": raw }, text);
+}
+/** Tegeltekst: getal en eenheid blijven bij elkaar ("9 min" nooit over twee regels); afbreken alleen tussen d, u en min. */
+const keepDurationUnits = (text: string) => text.replace(/(\d) (d|u|min)\b/g, "$1\u00a0$2");
+/** Tijdas in vaste, voor tijd logische stappen: tot een dag in uren, daarboven in hele dagen (geen afgekapte duur). */
+const DURATION_AXIS_STEPS = [15, 30, 60, 120, 240, 480, 960, 1440, 2880, 7200, 14400, 28800, 43200];
 /** Uren leesbaar: onder 48 uur in uren, daarboven in dagen. */
 function uren(n: number | null): string {
   if (n === null) return "–";
@@ -133,12 +140,12 @@ export async function doorlooptijden() {
               })),
               (n) => minuten(n),
               [{ naam: "Wachten", klasse: "deel-wachten" }, { naam: "Bewerking", klasse: "deel-bewerking" }],
-              [15, 30, 60, 120, 240, 480, 960])),
+              DURATION_AXIS_STEPS)),
           h("section", { class: "blok operations-kaart" }, h("h2", {}, "Per stap in cijfers"),
             tabel(["Stap", "Uitgevoerd", "Wachten (mediaan)", "Wachten (90%)", "Bewerking (mediaan)", "Bewerking (90%)"], d.stappen.map((s) => [
               h("a", { href: `#/productie/stap/${s.stap}`, class: "sterk" }, `${s.stap} ${s.stapnaam}`), h("span", { class: "getal" }, s.aantal),
-              h("span", { class: "getal" }, minuten(s.wachten_mediaan)), h("span", { class: "getal" }, minuten(s.wachten_p90)),
-              h("span", { class: "getal" }, minuten(s.bewerking_mediaan)), h("span", { class: "getal" }, minuten(s.bewerking_p90))]), "compact")),
+              durationCell(s.wachten_mediaan), durationCell(s.wachten_p90),
+              durationCell(s.bewerking_mediaan), durationCell(s.bewerking_p90)]), "compact")),
           h("section", { class: "blok operations-kaart" }, h("h2", {}, `Doorlooptijd ${perWoord(per)}`),
             h("p", { class: "sub" }, "Totaal per lot is de hele weg van de eerste batch tot het lot gereed is. Dat is niet de som van de andere kolommen: het zijn medianen, en de batches wachten nog op elkaar voordat het lot wordt samengesteld (#99)."),
             tabel([perKop(per), "Batches klaar", "Batch: eerste tot laatste batchstap", "Wachten op het lot", "Lots gereed", "Lot: samenstellen tot gereed", "Totaal per lot"],
@@ -320,11 +327,11 @@ export async function stilstand() {
   toon(
     kop("Stilstand", `Registraties op processtapniveau, zonder afzonderlijke middelstilstand, ${PERIODES.find((p) => p.id === periode.id)!.naam.toLowerCase()}. Operators melden stilstand in het invoerscherm.`, periodeKeuze(stilstand, false)),
     lopend.length
-      ? h("section", { class: "blok stil-blok" }, h("h2", {}, `Nu stil (${lopend.length})`),
-          tabel(["Stap", "Oorzaak", "Sinds", "Duur", "Toelichting", "Gemeld door"], lopend.map((x) => [`${x.stap} ${x.stapnaam}`, x.oorzaaknaam, kort(x.begin_op), minuten(x.minuten), x.toelichting ?? "", x.operator ?? ""]), "compact"))
+      ? h("section", { class: "blok stil-blok" }, h("h2", {}, h("span", { class: "standstill-symbol", "aria-hidden": "true" }, "■"), `Nu stil (${lopend.length})`),
+          tabel(["Stap", "Oorzaak", "Sinds", "Duur", "Toelichting", "Gemeld door"], lopend.map((x) => [`${x.stap} ${x.stapnaam}`, x.oorzaaknaam, kort(x.begin_op), durationCell(x.minuten), x.toelichting ?? "", x.operator ?? ""]), "compact"))
       : null,
     h("div", { class: "tegels" },
-      h("div", { class: "tegel operations-cijfer" }, h("span", { class: "tegel-getal" }, minuten(ongepland)), h("span", { class: "tegel-tekst" }, "ongeplande stilstand (storing, wachten, overig)")),
+      h("div", { class: "tegel operations-cijfer" }, h("span", { class: "tegel-getal" }, keepDurationUnits(minuten(ongepland))), h("span", { class: "tegel-tekst" }, "ongeplande stilstand (storing, wachten, overig)")),
       h("div", { class: "tegel operations-cijfer" }, h("span", { class: "tegel-getal" }, procent(gemB)), h("span", { class: "tegel-tekst" }, "beschikbaarheid, gemiddeld over de stappen")),
       slechtst && slechtst.beschikbaarheid! < 1
         ? h("div", { class: "tegel operations-cijfer" }, h("span", { class: "tegel-getal" }, slechtst.stap), h("span", { class: "tegel-tekst" }, `laagste beschikbaarheid: ${procent(slechtst.beschikbaarheid)}`))
@@ -346,20 +353,20 @@ export async function stilstand() {
             })),
             (n) => minuten(n),
             [{ naam: "Storing (gearceerd)", klasse: "deel-storing" }, { naam: "Wachten", klasse: "deel-wacht" }, { naam: "Overig", klasse: "deel-overig" }, { naam: "Gepland (open)", klasse: "deel-gepland" }],
-            [30, 60, 120, 240, 480, 960, 1920, 3840],
+            DURATION_AXIS_STEPS.slice(1),
             "Stilstand per stap")
         : h("p", { class: "leeg" }, "Geen stilstand in deze periode."),
       tabel(["Stap", "Keer", "Storing", "Wachten", "Overig", "Gepland", "Beschikbaarheid"], a.per_stap.map((x) => [
-        `${x.stap} ${x.stapnaam}`, h("span", { class: "getal" }, x.aantal), minuten(x.storing), minuten(x.wachten), minuten(x.overig), minuten(x.gepland),
+        `${x.stap} ${x.stapnaam}`, h("span", { class: "getal" }, x.aantal), durationCell(x.storing), durationCell(x.wachten), durationCell(x.overig), durationCell(x.gepland),
         h("span", { class: x.beschikbaarheid !== null && x.beschikbaarheid < 0.95 ? "getal let-op" : "getal" }, procent(x.beschikbaarheid))]), "compact")),
     a.per_oorzaak.length
       ? h("section", { class: "blok operations-kaart" }, h("h2", {}, "Per oorzaak"),
-          tabel(["Oorzaak", "Soort", "Keer", "Totaal"], a.per_oorzaak.map((x) => [x.oorzaaknaam, CATEGORIE[x.categorie] ?? x.categorie, h("span", { class: "getal" }, x.aantal), minuten(x.minuten)]), "compact"))
+          tabel(["Oorzaak", "Soort", "Keer", "Totaal"], a.per_oorzaak.map((x) => [x.oorzaaknaam, CATEGORIE[x.categorie] ?? x.categorie, h("span", { class: "getal" }, x.aantal), durationCell(x.minuten)]), "compact"))
       : null,
     a.lijst.length
       ? h("section", { class: "blok operations-kaart" }, h("h2", {}, "Laatste 50 keer stilstand"),
           tabel(["Begin", "Stap", "Oorzaak", "Duur", "Toelichting", "Wat er is gedaan", "Gemeld door", "Beëindigd door", "Pc"], a.lijst.slice(0, 50).map((x) => [
-            kort(x.begin_op), x.stap, x.oorzaaknaam, x.eind_op ? minuten(x.minuten) : h("strong", {}, `loopt (${minuten(x.minuten)})`), x.toelichting ?? "",
+            kort(x.begin_op), x.stap, x.oorzaaknaam, x.eind_op ? durationCell(x.minuten) : durationCell(x.minuten, `loopt (${minuten(x.minuten)})`, true), x.toelichting ?? "",
             x.eind_notitie ?? "", x.operator ?? "", x.beeindigd_door ?? "", x.pc ?? ""]), "compact"))
       : null,
   );
