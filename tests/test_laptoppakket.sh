@@ -182,7 +182,10 @@ grep -q "uitsluitend op schema 0186" /tmp/demoherstel.log || fout "onjuiste afwi
 pgDraait && fout "geweigerd demoherstel laat database draaien"
 # Vervang uitsluitend het schema in de geïsoleerde wegwerpdatabase door de
 # historische installatie en bijbehorende dataset; geen omgekeerde migraties.
-postgres/bin/pg_ctl start -D data/pgdata -l /tmp/laptop-historical-pg.log -w -o "-p 54329" >/dev/null
+# Het oude schema over het nieuwe laden houdt in één transactie op elk object een slot vast; bij max_connections = 30
+# (pakketinstelling) past dat sinds 0282 niet meer in de slottabel ("out of shared memory"). Alleen voor deze
+# testopbouw meer sloten; een echte pc bouwt een lege database opnieuw op (DROP DATABASE) en heeft dit niet nodig.
+postgres/bin/pg_ctl start -D data/pgdata -l /tmp/laptop-historical-pg.log -w -o "-p 54329 -c max_locks_per_transaction=256" >/dev/null
 node --input-type=commonjs <<'JS' || fout "historische 0186-fixture opbouwen"
 const fs=require("node:fs");
 const path=require("node:path");

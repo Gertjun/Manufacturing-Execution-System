@@ -95,6 +95,10 @@ export async function registratieDetail(db: Db, id: string) {
   // vastgelegde grenzen. Oudere invoerschermen negeren de extra velden (D18).
   const [cr] = await lees<{ data: ControlRecipeProjectie | null }>(db, "SELECT control_recipe_registration($1) AS data", [id]);
   const projectie = cr?.data ?? null;
+  // #169 pakket 3 (D172): gemelde middelen die op een ploegleider wachten of geen akkoord kregen.
+  const gemeld = projectie?.equipment_options?.length
+    ? ((await lees<{ data: { eis: string; middel: string; status: string; reden: string; gemeld_op: string | null }[] }>(db,
+        "SELECT lot_contract_equipment_reports($1) AS data", [id]))[0]?.data ?? []) : [];
   if (projectie) {
     for (const v of velden as Record<string, unknown>[]) {
       const f = projectie.fields.find(x => x.veld_code === v.code);
@@ -121,6 +125,8 @@ export async function registratieDetail(db: Db, id: string) {
     // D151: in een lotstap kiest de operator de middelen; alleen aanwezig als de lotfase middelen vraagt.
     ...(projectie.equipment_options?.length ? { middelkeuze: projectie.equipment_options.map(q => ({ eis: q.requirement_code,
       omschrijving: q.description, aantal: q.required_count, gekozen: q.chosen.map(c => c.equipment_code),
+      ...(gemeld.some(g => g.eis === q.requirement_code)
+        ? { gemeld: gemeld.filter(g => g.eis === q.requirement_code).map(({ middel, status, reden, gemeld_op }) => ({ middel, status, reden, gemeld_op })) } : {}),
       kandidaten: q.candidates.map(c => ({ middel: c.equipment_code, naam: c.equipment_name, reden: c.problem })) })) } : {}),
     vastgehouden: projectie.held ?? false,
     // Alleen als het recept materialen bevat; zonder materialen blijft het antwoord zoals voorheen.
@@ -453,6 +459,36 @@ const routes: FastifyPluginAsyncTypebox<{ startRequestTestRoutes?: boolean }> = 
       // De weigering is vastgelegd; daarom geen fout binnen de transactie.
       if (result.status === "refused")
         return reply.status(409).send({ fout: result.reason ?? "Geweigerd", outcome: "refused", missing_exceptions: result.missing_exceptions ?? [] } as never);
+      return (await registratieDetail(app.db, req.params.id)) as never;
+    },
+  );
+
+  // #169 pakket 3 (D172): gebruikt middel melden na het werk in een lotstap zonder verbinding. Komt via de offline
+  // wachtrij; het moment is dat van de melding op de pc. De server toetst het middel op dat moment: klopt het, dan staat
+  // het vast als gekozen; anders wordt het een open zaak voor een ploegleider. Beide geven 200 met het detail. Geen keuze
+  // die offline werd gemaakt (D165): alleen wat er is gebruikt. Hetzelfde id geeft dezelfde uitkomst.
+  app.post(
+    "/:id/middelen/gemeld",
+    {
+      preHandler: personalSession,
+      schema: {
+        tags: ["registraties"],
+        params: Id,
+        body: Type.Object({
+          id: Type.String({ format: "uuid" }),
+          eis: Type.String({ minLength: 1, maxLength: 100 }),
+          middel: Type.String({ minLength: 1, maxLength: 100 }),
+        }, { additionalProperties: false }),
+        response: { 200: RegistratieDetail },
+      },
+    },
+    async (req) => {
+      const { pcId, operatorId } = await invoerContext(app.db, req);
+      await invoerTransactie(app.db, req, async (tx) => {
+        await registrationPermission(tx, req.user.sub, req.params.id, "execution.record");
+        await tx.query("SELECT lot_contract_equipment_report_record($1,$2,$3,$4,$5,$6,$7)",
+          [req.body.id, req.params.id, req.body.eis, req.body.middel, apparaatMoment(req), operatorId, pcId]);
+      });
       return (await registratieDetail(app.db, req.params.id)) as never;
     },
   );

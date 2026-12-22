@@ -49,7 +49,10 @@ export interface Stap {
 
 /** Middelenvereiste van een lotstap met keuze (D151). reden: waarom een kandidaat nu niet kan (class, area, capacity, capacity_unknown, blocked, in_use). */
 export interface EquipmentChoice { eis: string; omschrijving: string; aantal: number; gekozen: string[]; wacht?: boolean;
-  kandidaten: { middel: string; naam: string; reden: string | null }[] }
+  kandidaten: { middel: string; naam: string; reden: string | null }[];
+  /** #169 pakket 3 (D172): gebruikt gemeld zonder verbinding. "wacht": nog op deze pc; "review": de server legde het niet
+   *  vanzelf vast en een ploegleider beoordeelt het; "rejected": de ploegleider gaf geen akkoord. */
+  gemeld?: { middel: string; status: "wacht" | "review" | "rejected"; reden?: string; gemeld_op?: string | null }[] }
 
 /** Receptmaat van een grondstof: het materiaal (met revisie) en de voorgeschreven hoeveelheid (D149). */
 export interface RecipeMeasure { materiaal: string; naam: string; revisie: number; hoeveelheid: number | null; eenheid: string }

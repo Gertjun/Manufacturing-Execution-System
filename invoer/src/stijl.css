@@ -128,6 +128,10 @@ label.rij input[type="checkbox"] { width: 28px; height: 28px; accent-color: var(
 .label-wacht { color: var(--inkt); background: var(--signaal); border-color: var(--signaal); }
 .label-open { color: var(--actie); }
 .label-afgerond { color: var(--inkt-zacht); }
+/* #169 pakket 2 (D171): eigen start die de server weigerde; opnieuw starten kan. */
+.label-refused { color: var(--grens); background: var(--grens-vlak); }
+.label-earlier { color: var(--inkt); background: var(--signaal-vlak); }
+.notice-earlier { padding: var(--space-3); border-left: var(--mes-linkeraccent) solid var(--signaal); background: var(--signaal-vlak); margin: var(--space-3) 0; }
 
 /* ---------- Formulier ---------- */
 .formulier { display: grid; gap: var(--space-2); margin-top: var(--space-4); }
@@ -384,3 +388,7 @@ a.balk-wie { text-decoration: none; display: inline-flex; align-items: center; }
 /* H6-045: compact source context, separate from status and alarm semantics. */
 .registration-context { display: grid; gap: var(--space-1); padding: var(--space-2) var(--space-3); margin-block: var(--space-2); border-inline-start: var(--mes-linkeraccent) solid var(--mes-uitvoering); background: var(--vlak); overflow-wrap: anywhere; min-width: 0; }
 .registration-context p { margin: 0; }
+/* #169 pakket 1 (D167): inhoud van achtergebleven invoer, alleen voor een ploegleider. */
+pre.code { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-sm); margin: var(--space-2) 0 0; }
+.achtergebleven .rij > div { flex: 1 1 auto; min-width: 0; }
+.achtergebleven details { margin-top: var(--space-2); }

@@ -3,10 +3,10 @@ import { ApiFout, GeenVerbinding, haal, nieuwId, stuur } from "../api";
 import { sessie } from "../sessie";
 import { heeftRecht, heeftProductRecht, rechten } from "../rechten";
 const enigRecht = (...codes: string[]) => heeftRecht(...codes) || !!rechten()?.products.some(p => codes.includes(p.permission));
-import { lokaleRegistraties, maakLot, startStap, stappen } from "../registraties";
+import { lokaleRegistraties, maakLot, restartStep, startStap, stappen } from "../registraties";
 import type { Overzicht, Registratie, Stap, Werkvoorraad } from "../types";
 import { bevestig, bezigBij, h, laden, melding, tijd, toon, vastHouden, vraag } from "../ui";
-import { acties, isArchived, voegToe } from "../wachtrij";
+import { acties, isArchived, isRestartableStart, voegToe, type Actie } from "../wachtrij";
 import { vorigeOverdrachtBlok } from "./overdracht";
 import { lotComposition } from "./lot-composition";
 import { zetScanActie } from "../scan";
@@ -17,14 +17,18 @@ async function lokaleAanpassingen() {
   const lijst = await acties();
   const gestart = new Set<string>(); // "PS3|B-2026-0001"
   const inLot = new Set<string>(); // batchnummers in een lot dat nog onderweg is
+  // #169 pakket 2 (D171): eigen geweigerde starts die de operator opnieuw kan starten ("PS3|B-2026-0001"). De kopie
+  // van een geweigerde start staat nooit bij Bezig (lokaleRegistraties slaat een geblokkeerde registratie over).
+  const refused = new Map<string, Actie>();
   for (const a of lijst) {
     // Alleen actuele acties; een gearchiveerde start of lot verbergt geen nieuwe poging van de server (G-161-B3 P05).
     if (isArchived(a)) continue;
     const b = a.body as Record<string, unknown> | undefined;
+    if (a.pad === "/registraties" && b && isRestartableStart(a)) { refused.set(`${b.stapcode}|${b.batchnummer ?? b.lotnummer}`, a); continue; }
     if (a.pad === "/registraties" && b) gestart.add(`${b.stapcode}|${b.batchnummer ?? b.lotnummer}`);
     if (a.pad === "/lots" && b) (b.batchnummers as string[]).forEach((n) => inLot.add(n));
   }
-  return { gestart, inLot, lokaal: await lokaleRegistraties() };
+  return { gestart, inLot, refused, lokaal: await lokaleRegistraties() };
 }
 
 function pasAan(stap: Stap, w: Werkvoorraad, l: Awaited<ReturnType<typeof lokaleAanpassingen>>): Werkvoorraad {
@@ -434,7 +438,8 @@ export async function stapScherm(code: string) {
   if (!vers && pakket) for (const b of pakket.batches)
     if (b.ready_steps?.includes(code) && !w.wachtend.some((x) => x.nummer === b.batchnummer) && !w.open.some((r) => r.batchnummer === b.batchnummer))
       w.wachtend.push({ soort: "batch", nummer: b.batchnummer, sinds: null, product: b.product });
-  w = pasAan(s, w, await lokaleAanpassingen());
+  const localState = await lokaleAanpassingen();
+  w = pasAan(s, w, localState);
   const [plan, voorstellen, stil, teKeuren, keuzes] = await Promise.all([planVandaag(code), s.is_lot_stap ? openVoorstellen() : Promise.resolve([]), lopendeStilstand(code),
     s.velden.some((v) => v.gemeten_door === "kwaliteit") ? keuringen(code) : Promise.resolve([] as KeuringRij[]),
     s.soort === "proces" && !s.is_lot_stap && vers ? uitvoeringskeuzes(code) : Promise.resolve([] as KeuzeBatch[])]);
@@ -483,6 +488,22 @@ export async function stapScherm(code: string) {
       if (actueel()) melding((error as Error).message, "fout");
     }
   };
+  // #169 pakket 2 (D171): eigen geweigerde start opnieuw starten, alleen met verbinding.
+  const refusedText = (start: Actie) => {
+    const reason = (start.fout ?? "").trim().replace(/[.\s]+$/, "");
+    return `De server weigerde je start${reason ? `: ${reason}` : ""}. Je kunt opnieuw starten: dat is een nieuwe start, die de server opnieuw toetst. Meetwaarden die je al had ingevoerd, staan dan klaar om te controleren; andere invoer voer je opnieuw in.`;
+  };
+  const refusedStartFor = (x: Werkvoorraad["wachtend"][number]) => s.is_lot_stap ? undefined : localState.refused.get(`${s.code}|${x.nummer}`);
+  const restartWaiting = async (x: Werkvoorraad["wachtend"][number], start: Actie, context: ReturnType<typeof recepttoepassingContext>) => {
+    try {
+      if (knownHold(x)) throw new Error("De ploegleider houdt deze batch vast. Een nieuwe stap start pas na vrijgeven.");
+      if (context.blocked) throw new Error(context.label ?? "Recepttoepassing ontbreekt.");
+      const reg = await restartStep(start, context, x.product);
+      if (actueel()) location.hash = `#/reg/${reg.id}`;
+    } catch (error) {
+      if (actueel()) { melding((error as Error).message, "fout"); opnieuw(); }
+    }
+  };
   const lotRecht = enigRecht("execution.lot.create");
   let klaar: Node[];
   if (s.is_lot_stap && lotRecht) klaar = [...(vers ? await werkRequestLots() : []),
@@ -498,12 +519,14 @@ export async function stapScherm(code: string) {
             w.wachtend.map((x) => {
               const context = waitingContext(x);
               const held = knownHold(x);
+              const refused = refusedStartFor(x);
               return h(
                 "li",
                 { class: "rij" },
                 h("div", {}, h("div", { class: "rij-hoofd" }, x.nummer, plek.has(x.nummer) ? h("span", { class: "label label-plan" }, `Gepland, nr ${plek.get(x.nummer)}`) : null,
                     x.herbewerking ? h("span", { class: "label label-herbewerking" }, "Herbewerking") : null,
                     held ? h("span", { class: "label label-wacht" }, "Vastgehouden") : null,
+                    refused ? h("span", { class: "label label-refused" }, "Start geweigerd") : null,
                     // D157 (voorstel 9): wie mag vasthouden en vrijgeven, gaat direct naar deze batch in Batchuitvoering.
                     held && heeftProductRecht(x.product, "execution.hold")
                       ? h("a", { class: "knop knop-klein", href: `../portaal/index.html#/productie/uitvoering/${encodeURIComponent(x.nummer)}` }, "Naar Batchuitvoering") : null,
@@ -512,6 +535,7 @@ export async function stapScherm(code: string) {
                     ? [x.product, `Terug naar deze stap: ${x.herbewerking}`].filter(Boolean).join(" · ")
                     : [x.product, eerste ? "Nog niet gestart" : x.sinds ? `Klaar sinds ${tijd(x.sinds)}` : ""].filter(Boolean).join(" · ")), context.label ? h("div", { class: "rij-info recepttoepassing" }, context.label) : null,
                   held ? h("p", { class: "sub" }, "De ploegleider houdt deze batch vast. Starten kan pas na vrijgeven.") : null,
+                  refused ? h("p", { class: "sub" }, refusedText(refused)) : null,
                   x.soort === "lot" ? lotComposition(x.nummer) : null),
                 (() => {
                   const k = keuzes.find(b => b.batchnummer === x.nummer);
@@ -523,7 +547,12 @@ export async function stapScherm(code: string) {
                 !held && context.blocked && heeftProductRecht(x.product, "execution.start", "execution.record", "execution.correct")
                   ? h("button", { class: "knop", onclick: () => reportStartBlock(x.nummer, s.code, s.naam, context.label, opnieuw) }, "Blokkade melden")
                   : null,
-                !kanStarten(x.product) || s.is_lot_stap || context.blocked || held ? null : h(
+                !kanStarten(x.product) || s.is_lot_stap || context.blocked || held ? null : refused
+                  ? h("div", { class: "rij-keuze" },
+                      h("button", { class: "knop knop-hoofd", disabled: !navigator.onLine, onclick: () => restartWaiting(x, refused, context) },
+                        refused.restartId ? "Opnieuw proberen" : "Opnieuw starten"),
+                      navigator.onLine ? null : h("span", { class: "sub" }, "Alleen met verbinding"))
+                  : h(
                   "button",
                   {
                     class: "knop knop-hoofd",
@@ -560,6 +589,9 @@ export async function stapScherm(code: string) {
       if (vink) { vink.checked = !vink.checked; vink.dispatchEvent(new Event("change")); melding(`${code} ${vink.checked ? "gekozen" : "niet meer gekozen"}`, "info"); }
       return;
     }
+    // G-169-B4 P01: een batch met een eigen geweigerde start gaat via Opnieuw starten (alleen met verbinding, D171).
+    const refused = refusedStartFor(x);
+    if (refused) { await restartWaiting(x, refused, waitingContext(x)); return; }
     await startWaiting(x, waitingContext(x));
   });
 }

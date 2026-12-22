@@ -21,7 +21,8 @@ const zonderVerbinding: HulpDeel = {
     "Werk gewoon door. Rechtsboven staat \"Geen verbinding\" en hoeveel acties wachten. Ze gaan later mee, met het tijdstip van invoer en jouw naam.",
     "Wis de browsergegevens niet en gebruik geen privévenster: dan gaat wat wacht verloren.",
     "Zoeken, correcties en inloggen vragen wel verbinding.",
-    "Staat er \"geweigerd\"? Klik erop en laat het de ploegleider zien.",
+    "Staat er \"geweigerd\"? Klik erop en laat het de ploegleider zien. Is je start geweigerd, druk dan met verbinding in de stap op Opnieuw starten.",
+    "Lotstap klaar, maar het middel was nog niet gekozen? Kies bij Middelen het middel dat je hebt gebruikt en druk op Werk klaar melden. Met verbinding controleert de server het; daarna rond je de stap af. Klopt het niet, dan beslist de ploegleider.",
   ],
 };
 

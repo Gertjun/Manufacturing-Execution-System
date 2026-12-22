@@ -62,6 +62,12 @@ try {
     controleerOfflineActie({...handover,pad:"/stilstand/"+reg.id+"/einde",body:{}});
     check("Stapstilstand blijft offline toegestaan",true);
     await weigert("Middelstilstand opening nooit offline",()=>voegToe({...handover,pad:"/stilstand/middelen",body:{id:reg.id}}),/niet in de offline/);
+    // #169 pakket 3 (D172): gebruikt middel melden mag in de wachtrij (met uitvoeringsrecht); een middelkeuze nooit (D165).
+    controleerOfflineActie({ methode: "POST", omschrijving: "Fictieve melding", pad: "/registraties/"+reg.id+"/middelen/gemeld", registratieId: reg.id,
+      body: { id: "eeeeeeee-1720-4172-8172-000000000001", eis: "LIJN", middel: "V-01" } }, context);
+    check("D172 gebruikt middel melden mag offline met uitvoeringsrecht", true);
+    await weigert("D172 middel kiezen blijft niet offline", () => voegToe({ ...handover, pad: "/registraties/"+reg.id+"/middelen", registratieId: reg.id,
+      body: { id: "eeeeeeee-1720-4172-8172-000000000002", eis: "LIJN", middel: "V-01" } }, context), /niet in de offline/);
     await weigert("Middelstilstand einde nooit offline",()=>voegToe({...handover,pad:"/stilstand/middelen/"+reg.id+"/einde",body:{}}),/niet in de offline/);
     check("Geen geweigerde acties opgeslagen", (await opslag.alle("wachtrij")).length === 0);
 
@@ -316,6 +322,200 @@ try {
         queued.body.control_recipe_stap_id === stepId && started.control_recipe.receptfase.element_code === "PH1");
       await verwerk();
       await opslag.weg("wachtrij", queued.volgnr);
+      // #169 pakket 2 (D171): de eigen geweigerde start opnieuw starten; alleen met verbinding, direct naar de server.
+      {
+        const wq2 = await import("/invoer/src/wachtrij.ts");
+        const { restartStep, registratie: openReg } = await import("/invoer/src/registraties.ts");
+        const { registratieScherm } = await import("/invoer/src/schermen/registratie.ts");
+        await wq2.queueIdle();
+        for (const a of await opslag.alle("wachtrij")) await opslag.weg("wachtrij", a.volgnr);
+        const oldId = "cccccccc-1690-4169-8169-000000000001";
+        const own = { methode: "POST", userId: "a", operatorId: "persoon-a", aangemaakt: "2026-12-01T06:00:00.000Z", omschrijving: "Fictieve start" };
+        const refusedRow = { ...own, pad: "/registraties", body: { id: oldId, stapcode: "PS1", batchnummer: "FICT", ...selection }, registratieId: oldId,
+          status: "fout", serverRejected: true, fout: "Fictief: batch niet startbaar" };
+        await opslag.zet("wachtrij", refusedRow);
+        await opslag.zet("wachtrij", { ...own, aangemaakt: "2026-12-01T06:00:01.000Z", pad: `/registraties/${oldId}/waarden`, registratieId: oldId,
+          body: { waarden: [{ id: "dddddddd-1690-4169-8169-000000000001", veldcode: "P", setting: null, gemeten: 3.5 }] }, status: "beoordeling",
+          fout: "Startregistratie niet bevestigd; afhankelijke invoer bewaard voor gecontroleerde beoordeling" });
+        const rows = async () => await opslag.alle("wachtrij");
+        const oldStart = async () => (await rows()).find(r => r.pad === "/registraties");
+        check("#169-2 een eigen start die de server weigerde, kan opnieuw", wq2.isRestartableStart(await oldStart()));
+        check("#169-2 niet: start van een ander, onbevestigde herkomst of gearchiveerd",
+          !wq2.isRestartableStart({ ...refusedRow, userId: "b", operatorId: "persoon-b" }) &&
+          !wq2.isRestartableStart({ ...refusedRow, status: "beoordeling", serverRejected: undefined, fout: "Persoonlijke herkomst niet bevestigd" }) &&
+          !wq2.isRestartableStart({ ...refusedRow, caseId: "eeeeeeee-1690-4169-8169-000000000001", caseStatus: "handled" }));
+        let posted = [], answer = "offline", release = null, lookup = "exists";
+        const detail = id => ({ id, product: "P1", stapcode: "PS1", stapnaam: "PS1 Fictief", niveau: "batch", batchnummer: "FICT", lotnummer: null, status: "open",
+          velden: [{ code: "P", naam: "Fictieve parameter", soort: "meting", eenheid: null, verplicht: true, gemeten_door: "productie", decimalen: 1,
+            grens_min: null, grens_max: null, tolerantie: null, tolerantie_soort: null, waarde: null }] });
+        const restartFetch = window.fetch;
+        window.fetch = async (url, options) => {
+          if (options?.method === "POST" && url === "/registraties") {
+            posted.push(JSON.parse(options.body));
+            if (answer === "offline") throw new TypeError("Fictief: verbinding weg");
+            if (answer === "hang") await new Promise(r => { release = r; });
+            if (answer === "refuse" || answer === "hang") return new Response(JSON.stringify({ fout: "Fictief: batch staat niet klaar" }), { status: 409 });
+            if (answer === "busy") return new Response(JSON.stringify({ fout: "Fictief: server druk" }), { status: 503 });
+            if (answer === "switch") sessie.token = token("b");
+            return new Response(JSON.stringify(detail(posted.at(-1).id)), { status: 201 });
+          }
+          if (options?.method !== "POST" && typeof url === "string" && /^\/registraties\/[0-9a-f-]{36}$/.test(url) && posted.length) {
+            // G-169-B6 S03: opvraag van het nieuwe ID na een weigering bij een volgende poging.
+            if (lookup === "offline") throw new TypeError("Fictief: verbinding weg");
+            if (lookup === "missing") return new Response(JSON.stringify({ fout: "Registratie niet gevonden" }), { status: 404 });
+            return Response.json(detail(url.split("/")[2]));
+          }
+          return restartFetch(url, options);
+        };
+        const onlineDescriptor2 = Object.getOwnPropertyDescriptor(navigator, "onLine");
+        // G-169-B4 P04: de lokale kopie van de geweigerde start.
+        const { bewaarEigenRegistratie, registratieIdentiteit } = await import("/invoer/src/registratieopslag.ts");
+        await bewaarEigenRegistratie({ ...detail(oldId), lokaal: true }, registratieIdentiteit(), undefined);
+        const scan = (code) => { for (const key of [...code, "Enter"]) document.body.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })); };
+        const settle = () => new Promise(r => setTimeout(r, 300));
+        try {
+          await stapScherm("PS1");
+          const buttons = () => [...screen.querySelectorAll("button")].map(b => b.textContent);
+          check("#169-2 de werkvoorraad toont de geweigerde start met Opnieuw starten, niet Start",
+            /Start geweigerd/.test(screen.textContent) && /batch niet startbaar/.test(screen.textContent) && buttons().includes("Opnieuw starten") && !buttons().includes("Start"));
+          check("#169-2 de tekst belooft alleen meetwaarden en noemt andere invoer", /Meetwaarden die je al had ingevoerd/.test(screen.textContent) && /andere invoer voer je opnieuw in/.test(screen.textContent));
+          check("#169-2 de kopie van de geweigerde start staat niet bij Bezig", !screen.querySelector(`a[href="#/reg/${oldId}"]`) &&
+            !!(await (await import("/invoer/src/registratieopslag.ts")).leesEigenRegistratie(oldId, registratieIdentiteit())));
+          // G-169-B5 Q02: de reden bewijzen. Staat de meetwaarde op de oude registratie nog te wachten (zoals bij een weigering die
+          // de pc nog niet kon wegschrijven, #172), dan houdt alleen de geweigerde start haar buiten "Bezig". Zonder verbinding,
+          // zodat niets wordt verstuurd; daarna gaat de regel terug naar zijn stand.
+          {
+            const { lokaleRegistraties } = await import("/invoer/src/registraties.ts");
+            Object.defineProperty(navigator, "onLine", { configurable: true, get: () => false });
+            // Met leesrecht, anders valt de kopie al om die reden weg.
+            const readRight = { product: "P1", permission: "execution.read" };
+            projectie.products.push(readRight); await vernieuwRechten();
+            const valueRow = (await rows()).find(r => /\/waarden$/.test(r.pad));
+            const { fout: _reason, ...waiting } = valueRow;
+            await opslag.zet("wachtrij", { ...waiting, status: "wacht" });
+            const listed = (await lokaleRegistraties()).map(r => r.id);
+            await stapScherm("PS1");
+            const stillWaiting = (await rows()).find(r => /\/waarden$/.test(r.pad))?.status === "wacht";
+            check("#169-2 Q02 ook met een wachtende meetwaarde staat de geweigerde start niet bij Bezig",
+              stillWaiting && !listed.includes(oldId) && !screen.querySelector(`a[href="#/reg/${oldId}"]`) && posted.length === 0);
+            await opslag.zet("wachtrij", valueRow);
+            projectie.products = projectie.products.filter(p => p !== readRight); await vernieuwRechten();
+            Object.defineProperty(navigator, "onLine", { configurable: true, get: () => true });
+            await stapScherm("PS1");
+          }
+          Object.defineProperty(navigator, "onLine", { configurable: true, get: () => false });
+          await weigert("#169-2 zonder verbinding niet opnieuw starten", () => restartStep(refusedRow, displayed, "P1"), /alleen met verbinding/);
+          // G-169-B4 P01: scannen of een gewone start gaat niet om "alleen met verbinding" heen.
+          const hashBefore = location.hash;
+          document.querySelectorAll(".melding").forEach(m => m.remove());
+          scan("FICT"); await settle(); await wq2.queueIdle();
+          check("#169-2 scannen zonder verbinding: geen nieuwe start, melding", (await rows()).length === 2 && location.hash === hashBefore &&
+            /Opnieuw starten kan alleen met verbinding/.test(document.querySelector(".melding-fout")?.textContent ?? ""));
+          await weigert("#169-2 een gewone start van die batch wordt geweigerd (zonder verbinding)", () => startStap("PS1", { batchnummer: "FICT" }, displayed, "P1"), /Gebruik Opnieuw starten/);
+          check("#169-2 zonder verbinding niets verstuurd of gereserveerd", posted.length === 0 && !(await oldStart()).restartId && (await rows()).length === 2);
+          Object.defineProperty(navigator, "onLine", { configurable: true, get: () => true });
+          await weigert("#169-2 een gewone start van die batch wordt geweigerd (met verbinding)", () => startStap("PS1", { batchnummer: "FICT" }, displayed, "P1"), /Gebruik Opnieuw starten/);
+          // G-169-B4 P05: weigert de pc zelf (vastgehouden batch), dan wordt er geen ID vastgelegd.
+          activeBatch = { ...batch, held: true }; await vernieuwWerkpakket();
+          await weigert("#169-2 vastgehouden batch: niet opnieuw starten", async () => restartStep(await oldStart(), displayed, "P1"), /houdt deze batch vast/);
+          check("#169-2 een weigering op de pc legt geen ID vast", !(await oldStart()).restartId && posted.length === 0);
+          activeBatch = { ...batch, held: false }; await vernieuwWerkpakket();
+          // G-169-B5 Q03: scannen mét verbinding gaat via Opnieuw starten, direct naar de server (niet via de wachtrij).
+          await stapScherm("PS1");
+          answer = "refuse";
+          document.querySelectorAll(".melding").forEach(m => m.remove());
+          scan("FICT"); await settle(); await wq2.queueIdle();
+          check("#169-2 Q03 scannen met verbinding start opnieuw, direct naar de server",
+            posted.length === 1 && posted[0].id !== oldId && posted[0].stapcode === "PS1" && posted[0].batchnummer === "FICT" &&
+            (await rows()).length === 2 && !(await oldStart()).restartId && !(await oldStart()).restartAttempts &&
+            /batch staat niet klaar/.test(document.querySelector(".melding-fout")?.textContent ?? ""));
+          posted = [];
+          // G-169-B4 P06: de knop toont dat hij bezig is; een tweede klik wordt tegengehouden.
+          await stapScherm("PS1");
+          answer = "hang";
+          const restartButton = [...screen.querySelectorAll("button")].find(b => b.textContent === "Opnieuw starten");
+          restartButton.click(); await settle();
+          const busy = restartButton.classList.contains("knop-bezig");
+          restartButton.click(); await settle();
+          const postsWhileBusy = posted.length;
+          release(); await settle(); await settle();
+          check("#169-2 de knop is bezig tijdens het verzoek; een tweede klik stuurt niets", busy && postsWhileBusy === 1, `${busy}/${postsWhileBusy}`);
+          const afterRefusal = await oldStart();
+          check("#169-2 na een weigering: ID weer vrij, oude start ongewijzigd geblokkeerd", posted.length === 1 && posted[0].id !== oldId &&
+            !afterRefusal.restartId && !afterRefusal.restartAttempts && !afterRefusal.restartedAs && afterRefusal.status === "fout" && wq2.isRestartableStart(afterRefusal));
+          answer = "offline";
+          await weigert("#169-2 verbinding weg tijdens de start: onzekere uitkomst", async () => restartStep(await oldStart(), displayed, "P1"), /niet zeker/i);
+          const uncertain = await oldStart();
+          check("#169-2 onzekere uitkomst: het nieuwe ID blijft gereserveerd", uncertain.restartId === posted[1].id && posted[1].id !== posted[0].id);
+          // G-169-B4 P03: een serverfout geeft het ID niet vrij (de eerdere poging kan zijn aangenomen).
+          answer = "busy";
+          await weigert("#169-2 serverfout: onzekere uitkomst", async () => restartStep(await oldStart(), displayed, "P1"), /niet zeker/i);
+          check("#169-2 na een serverfout blijft hetzelfde ID staan", (await oldStart()).restartId === posted[1].id && posted[2].id === posted[1].id);
+          // G-169-B5 Q01: een 4xx na een onzekere poging is geen zekere weigering (de eerste poging kan zijn aangenomen).
+          answer = "refuse"; lookup = "offline";
+          await weigert("#169-2 Q01 weigering bij een volgende poging: onzekere uitkomst", async () => restartStep(await oldStart(), displayed, "P1"), /niet zeker.*ploegleider/i);
+          lookup = "exists";
+          check("#169-2 Q01 na een weigering bij een volgende poging blijft hetzelfde ID staan",
+            (await oldStart()).restartId === posted[1].id && posted[3].id === posted[1].id && (await oldStart()).restartAttempts === 3);
+          // G-169-B4 P02: wisselt de sessie terwijl het antwoord binnenkomt, dan staat de nieuwe start toch vast.
+          answer = "switch";
+          await weigert("#169-2 sessie gewisseld tijdens het antwoord: melding", async () => restartStep(await oldStart(), displayed, "P1"), /Sessie gewijzigd/);
+          sessie.token = aToken;
+          const startedId = posted[4].id;
+          const after = await oldStart();
+          const all = await rows();
+          check("#169-2 opnieuw proberen gebruikt hetzelfde ID; de server start de nieuwe registratie",
+            posted.length === 5 && posted[4].id === posted[1].id && posted[4].stapcode === "PS1" && posted[4].batchnummer === "FICT" &&
+            posted[4].control_recipe_revisie_id === revision);
+          const started = { id: startedId };
+          check("#169-2 de geweigerde start en haar invoer blijven bewaard en geblokkeerd; geen nieuwe wachtrijregel",
+            after.restartedAs === started.id && !after.restartId && !after.restartAttempts && after.status === "fout" && all.length === 2 &&
+            all.find(r => /\/waarden$/.test(r.pad))?.status === "beoordeling" && !!wq2.refusedStart(all, oldId) && !wq2.isRestartableStart(after));
+          await stapScherm("PS1");
+          check("#169-2 na opnieuw starten toont de werkvoorraad geen geweigerde start meer en de oude kopie niet bij Bezig",
+            !/Start geweigerd/.test(screen.textContent) && !screen.querySelector(`a[href="#/reg/${oldId}"]`));
+          const earlier = await wq2.earlierValues(started.id);
+          check("#169-2 eerdere meetwaarden horen bij de nieuwe registratie", earlier.get("P")?.gemeten === 3.5 && earlier.get("P")?.setting === null &&
+            (await wq2.earlierValues("ffffffff-1690-4169-8169-000000000001")).size === 0);
+          const postsBefore = posted.length;
+          await registratieScherm(started.id);
+          const field = screen.querySelector("#g-P");
+          check("#169-2 het formulier zet de eerdere waarde klaar, gemarkeerd, zonder te versturen",
+            field?.value === "3,5" && /Eerder ingevoerd/.test(screen.textContent) && /van je geweigerde start staat klaar/.test(screen.textContent) &&
+            posted.length === postsBefore && (await rows()).length === 2);
+          sessie.token = token("b");
+          check("#169-2 een andere operator kan de geweigerde start niet opnieuw starten", !wq2.isRestartableStart({ ...after, restartedAs: undefined }) &&
+            (await wq2.earlierValues(started.id)).size === 0);
+          sessie.token = aToken;
+          // G-169-B6 S03: na een onzekere poging (teller 1, ID gereserveerd) weigert de server. Bestaat de registratie met dat ID
+          // niet (404), dan is het zeker niet aangenomen: ID vrij. Bestaat zij wel, dan is de start aangenomen.
+          const s03Id = "cccccccc-1690-4169-8169-000000000003";
+          await opslag.zet("wachtrij", { ...refusedRow, aangemaakt: "2026-12-01T07:00:00.000Z", body: { ...refusedRow.body, id: s03Id }, registratieId: s03Id,
+            restartId: "cccccccc-1690-4169-8169-0000000000a1", restartAttempts: 1 });
+          const s03 = async () => (await rows()).find(r => r.registratieId === s03Id);
+          answer = "refuse"; lookup = "missing";
+          await weigert("#169-2 S03 weigering en registratie bestaat niet: zekere weigering", async () => restartStep(await s03(), displayed, "P1"), /batch staat niet klaar/);
+          check("#169-2 S03 het ID komt dan vrij", !(await s03()).restartId && !(await s03()).restartAttempts && wq2.isRestartableStart(await s03()));
+          await opslag.zet("wachtrij", { ...(await s03()), restartId: "cccccccc-1690-4169-8169-0000000000a2", restartAttempts: 1 });
+          lookup = "exists";
+          const found = await restartStep(await s03(), displayed, "P1");
+          check("#169-2 S03 weigering maar registratie bestaat: de start is aangenomen", found.id === "cccccccc-1690-4169-8169-0000000000a2" &&
+            (await s03()).restartedAs === found.id && !(await s03()).restartId);
+          // G-169-B6 S04: een ander tabblad reserveerde intussen nog een poging; een weigering van de eerste geeft het ID niet vrij.
+          const s04Id = "cccccccc-1690-4169-8169-000000000004";
+          await opslag.zet("wachtrij", { ...refusedRow, aangemaakt: "2026-12-01T08:00:00.000Z", body: { ...refusedRow.body, id: s04Id }, registratieId: s04Id });
+          const s04 = async () => (await rows()).find(r => r.registratieId === s04Id);
+          const first = await wq2.claimRestart(await s04());
+          const second = await wq2.claimRestart(await s04());
+          await wq2.finishRestart(await s04(), first.id, "refused", first.attempts);
+          check("#169-2 S04 twee pogingen tegelijk: een weigering van de eerste laat het ID staan",
+            first.id === second.id && second.attempts === 2 && (await s04()).restartId === first.id && (await s04()).restartAttempts === 2);
+        } finally {
+          window.fetch = restartFetch;
+          if (onlineDescriptor2) Object.defineProperty(navigator, "onLine", onlineDescriptor2); else delete navigator.onLine;
+          for (const a of await opslag.alle("wachtrij")) await opslag.weg("wachtrij", a.volgnr);
+        }
+      }
     } finally {
       await wisWerkpakket();
       sessie.pc = previousPc;
@@ -1510,6 +1710,90 @@ try {
               stopStatus(); onPost = null; await reset();
             }
 
+            // #169 pakket 1 (D167): achtergebleven invoer van een collega. Eigen invoer bevestigen; ploegleider stuurt door.
+            {
+              const leftoverPath = `/registraties/${regId}/waarden`;
+              const leftoverRow = (extra = {}) => ({ pad: leftoverPath, body: { waarden: [{ veldcode: "P", gemeten: 4 }] }, registratieId: regId, status: "wacht", ...extra });
+              const viaOtherSession = async () => { sessie.token = bToken; await vernieuwRechten(); await verwerk(); await wq.queueIdle(); };
+              const asA = async () => { sessie.token = aToken; projectie = { ...projectie, global: ["handover.record"] }; await vernieuwRechten(); };
+              let confirmStatus = 200, forwardStatus = 200, forwardBody = null, rowPosts = 0;
+              const leftoverServer = async (url, options) => {
+                if (url === "/conflicten/offline-invoer/eigen-bevestigen") return confirmStatus === 200 ? json({ status: "ok" }) : json({ fout: "Het wachtwoord klopt niet" }, confirmStatus);
+                if (url === "/conflicten/offline-invoer/achtergebleven") {
+                  forwardBody = JSON.parse(options.body);
+                  if (forwardStatus !== 200) return json({ fout: "Het wachtwoord klopt niet" }, forwardStatus);
+                  return json({ status: "recorded", cases: forwardBody.regels.map((r, i) => ({ path: r.path, request_key: r.request_key, case_id: "bbbbbbbb-1690-4169-8169-00000000000" + (i + 1) })) });
+                }
+                if (url === leftoverPath) { rowPosts++; return json(build([])); }
+                return json({ fout: "Fictief onverwacht" }, 500);
+              };
+              const fresh = async () => { await reset(); onPost = leftoverServer; };
+              // a) Eigen invoer: na een andere sessie op "herkomst niet bevestigd"; zichtbaar voor de eigenaar, verstuurd na bevestigen.
+              await fresh(); await asA(); await addRow(leftoverRow());
+              await viaOtherSession(); await asA();
+              const own = await wq.ownLeftoverInput();
+              check("#169 eigen invoer van een eerdere keer staat klaar om te bevestigen, niet verstuurd", own.length === 1 && own[0].status === "beoordeling" && rowPosts === 0);
+              confirmStatus = 403;
+              let failure = ""; await wq.confirmOwnLeftover("fout").catch(e => { failure = String(e); });
+              check("#169 onjuist wachtwoord: melding, regel ongewijzigd en niet verstuurd", /wachtwoord/i.test(failure) && (await wq.ownLeftoverInput()).length === 1 && rowPosts === 0, failure);
+              confirmStatus = 200;
+              const released = await wq.confirmOwnLeftover("fictief-goed"); await wq.queueIdle();
+              const leftAfter = (await opslag.alle("wachtrij")).filter(r => r.registratieId === regId);
+              check("#169 bevestigd: precies één keer op eigen naam verstuurd en weg", released === 1 && rowPosts === 1 && leftAfter.length === 0, `${released}/${rowPosts}/${leftAfter.length}`);
+              // b) Een gewone operator ziet van een collega alleen een aantal.
+              await fresh(); rowPosts = 0; await asA(); await addRow(leftoverRow());
+              await viaOtherSession();
+              check("#169 een operator zonder correctierecht ziet geen inhoud of naam van een collega", (await wq.leftoverOfOthers()).length === 0 && await wq.afgeschermdeActies() === 1);
+              // G-169-B1 V04: correctierecht voor één product is niet genoeg om inhoud en naam van een collega te zien.
+              projectie = { ...projectie, products: [...projectie.products, { product: "P1", permission: "execution.correct" }] }; await vernieuwRechten();
+              check("#169 correctierecht voor één product: geen inhoud of naam van een collega", (await wq.leftoverOfOthers()).length === 0);
+              // c) De ploegleider (bevoegd voor alle producten) ziet de invoer en stuurt hem met reden door; nooit verstuurd.
+              projectie = { ...projectie, global: [...projectie.global, "execution.correct"] }; await vernieuwRechten();
+              // G-169-B1 V01: een regel die de server al aannam (#171-markering), is geen achtergebleven invoer.
+              const markedRow = (await opslag.alle("wachtrij")).find(r => r.registratieId === regId);
+              const markKey = JSON.stringify([markedRow.volgnr ?? null, markedRow.userId ?? null, markedRow.operatorId ?? null, markedRow.pad, markedRow.aangemaakt, markedRow.requestKey ?? null]);
+              localStorage.setItem("batchgui:wachtrij:aangenomen:v1", JSON.stringify([markKey]));
+              check("#169 een regel die de server al aannam, staat niet bij achtergebleven invoer", (await wq.leftoverOfOthers()).length === 0);
+              localStorage.removeItem("batchgui:wachtrij:aangenomen:v1");
+              // G-169-B2 N03: hetzelfde voor een regel die de server weigerde (#172-markering).
+              localStorage.setItem("batchgui:wachtrij:geweigerd:v1", JSON.stringify([{ key: markKey, status: "fout", fout: "Fictief geweigerd" }]));
+              check("#169 een regel die de server weigerde, staat niet bij achtergebleven invoer", (await wq.leftoverOfOthers()).length === 0);
+              localStorage.removeItem("batchgui:wachtrij:geweigerd:v1");
+              const theirs = await wq.leftoverOfOthers();
+              check("#169 de ploegleider ziet inhoud en naam van de collega", theirs.length === 1 && theirs[0].userId === "a" && JSON.stringify(theirs[0].body) === JSON.stringify(leftoverRow().body));
+              // G-169-B2 N03: met een verouderde lijst (de server nam de regel intussen aan) wordt niets doorgestuurd.
+              localStorage.setItem("batchgui:wachtrij:aangenomen:v1", JSON.stringify([markKey]));
+              forwardBody = null;
+              const staleCount = await wq.forwardLeftover(theirs, "Fictief: collega is naar huis", "fictief-goed");
+              const afterStale = (await opslag.alle("wachtrij")).filter(r => r.registratieId === regId);
+              check("#169 doorsturen met een verouderde lijst stuurt niets en koppelt niets", staleCount === 0 && forwardBody === null && afterStale.length === 1 && !afterStale[0].caseId,
+                `${staleCount}/${JSON.stringify(forwardBody)}`);
+              localStorage.removeItem("batchgui:wachtrij:aangenomen:v1");
+              forwardStatus = 403;
+              failure = ""; await wq.forwardLeftover(theirs, "Fictief: collega is naar huis", "fout").catch(e => { failure = String(e); });
+              const untouched = (await opslag.alle("wachtrij")).filter(r => r.registratieId === regId);
+              check("#169 onjuist wachtwoord bij doorsturen: regel ongewijzigd, geen koppeling", /wachtwoord/i.test(failure) && untouched.length === 1 && !untouched[0].caseId, failure);
+              forwardStatus = 200;
+              const n = await wq.forwardLeftover(theirs, "Fictief: collega is naar huis", "fictief-goed");
+              const sentRow = forwardBody.regels[0];
+              check("#169 doorsturen stuurt pad, sleutel, moment en de oorspronkelijke inhoud mee, en de reden",
+                n === 1 && forwardBody.reden === "Fictief: collega is naar huis" && sentRow.path === leftoverPath && sentRow.registered_at === "2026-12-01T06:00:00.000Z" &&
+                JSON.stringify(sentRow.payload) === JSON.stringify(leftoverRow().body) && sentRow.user_id === null && typeof sentRow.request_key === "string" && sentRow.request_key.length === 64,
+                JSON.stringify(forwardBody).slice(0, 300));
+              await verwerk(); await wq.queueIdle();
+              const linked = (await opslag.alle("wachtrij")).filter(r => r.registratieId === regId);
+              check("#169 doorgestuurde regel blijft op de pc, gekoppeld aan de zaak, en wordt nooit verstuurd",
+                linked.length === 1 && linked[0].caseId === "bbbbbbbb-1690-4169-8169-000000000001" && linked[0].caseStatus === "open" && linked[0].status === "beoordeling" && rowPosts === 0);
+              check("#169 na doorsturen staat de regel niet meer bij achtergebleven invoer", (await wq.leftoverOfOthers()).length === 0);
+              check("#169 een doorgestuurde regel houdt de middelkeuze niet meer tegen (zoals een D166-uitzondering)", (await wq.heldInput(regId)).length === 0);
+              check("#169 na doorsturen geen melding meer over afgeschermde acties", await wq.afgeschermdeActies() === 0);
+              // d) De eigenaar kan een doorgestuurde regel niet meer zelf bevestigen.
+              await asA();
+              check("#169 een doorgestuurde regel kan de eigenaar niet meer bevestigen", (await wq.ownLeftoverInput()).length === 0 && await wq.confirmOwnLeftover("fictief-goed") === 0 && rowPosts === 0);
+              projectie = { ...projectie, global: projectie.global.filter(c => c !== "execution.correct"), products: projectie.products.filter(p => p.permission !== "execution.correct") };
+              await asA(); onPost = null; await reset();
+            }
+
             // G-163-B2 N03: elk direct antwoordpad volgt de server als M1 daar niet (meer) bestaat, ook als er tijdens het
             // wachten gewoon iets is ingevuld; een keuze die tijdens het wachten is bevestigd, blijft staan.
             {
@@ -1984,7 +2268,7 @@ try {
   }
   for (const naam of results) console.log("OK " + naam);
   // Exacte telling: een stil overgeslagen controle valt zo op (G-161-B4).
-  assert.equal(results.length, 321, `aantal controles ${results.length}`);
+  assert.equal(results.length, 372, `aantal controles ${results.length}`);
   console.log(results.length + " D101-controles geslaagd");
 } finally {
   await browser?.close();

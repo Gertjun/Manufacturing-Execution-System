@@ -1325,3 +1325,21 @@ BEGIN
        TO mes_security_channel;
  END IF;
 END $$;
+
+-- #169 pakket 1 (D167): achtergebleven invoer bevestigen of met reden laten beoordelen (0281).
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=281) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.leftover_input_confirm(text) TO mes_app;
+   GRANT EXECUTE ON FUNCTION fabriek.leftover_input_case_record(text,text,uuid,jsonb) TO mes_app;
+ END IF;
+END $$;
+
+-- #169 pakket 3 (D172): gebruikt middel melden in een lotstap zonder verbinding (0282).
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=282) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.lot_contract_equipment_report_record(uuid,uuid,text,text,timestamptz,uuid,uuid) TO mes_app;
+   GRANT EXECUTE ON FUNCTION fabriek.lot_contract_equipment_reports(uuid) TO mes_app;
+ END IF;
+END $$;

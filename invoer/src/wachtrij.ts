@@ -37,6 +37,12 @@ export interface Actie {
   caseStatus?: "open" | "handled" | "rejected" | "missing";
   /** #163 (D166): door de server vastgelegde uitzondering van een ploegleider; deze regel houdt de middelkeuze niet meer tegen. */
   equipmentExceptionId?: string;
+  /** #169 pakket 2 (D171): registratie-ID van een nieuwe start die onderweg is of een onzekere uitkomst had (zelfde ID bij opnieuw proberen). */
+  restartId?: string;
+  /** G-169-B5 Q01: hoe vaak dat ID is verstuurd. Alleen na precies één verzending telt een weigering als zeker (zoals D165). */
+  restartAttempts?: number;
+  /** #169 pakket 2 (D171): deze geweigerde start is opnieuw gestart als deze registratie; zij zelf blijft geblokkeerd. */
+  restartedAs?: string;
 }
 
 export interface Status {
@@ -120,6 +126,76 @@ export function startRefusalMessage(action: Actie): string {
   // Van een andere operator tonen we geen inhoud of reden.
   if (!eigenActie(action)) return "Startregistratie niet bevestigd op deze pc. Laat de geweigerde start gecontroleerd beoordelen.";
   return "Startregistratie niet bevestigd. " + (action.fout ?? "Laat de geweigerde start beoordelen via Verzenden.");
+}
+
+/**
+ * #169 pakket 2 (D171): een eigen geweigerde start van een stap die de operator zelf opnieuw mag starten. Alleen wat de
+ * server weigerde (ook als de pc die weigering nog niet kon wegschrijven, #172); geen regel met onbevestigde herkomst,
+ * geen gearchiveerde start (die verbergt de batch al niet meer) en geen start die al opnieuw is gestart.
+ */
+export const isRestartableStart = (a: Actie) => a.pad === "/registraties" && eigenActie(a) && !isArchived(a) && !a.restartedAs &&
+  (a.status === "wacht" ? !!rejectedOutcome(a) : !!a.serverRejected);
+export async function restartableStarts(): Promise<Actie[]> {
+  return (await opslag.alle<Actie>("wachtrij")).filter(isRestartableStart);
+}
+/**
+ * Reserveert het registratie-ID voor de nieuwe start op de geweigerde start zelf, in één opslagtransactie. Een eerder
+ * gereserveerd ID (onzekere uitkomst) blijft: de server neemt een start met hetzelfde ID maar één keer aan.
+ */
+export async function claimRestart(start: Actie): Promise<{ id: string; attempts: number }> {
+  const token = sessie.token;
+  const identity = sessie.inhoud();
+  if (!token || !sessie.geldig() || !identity?.operatorId || identity.gedeeld) throw new Error("Log eerst in met je eigen account");
+  const { sub, operatorId } = identity as { sub: string; operatorId: string };
+  let claim: { id: string; attempts: number } | undefined;
+  await opslag.updateQueueEntry<Actie>(start.volgnr!, (current) => {
+    if (!current || !sameSession(token, sub, operatorId) || !sameAction(current, start) || !isRestartableStart(current)) return null;
+    // G-169-B5 Q01: elke verzending telt mee, in dezelfde transactie als het reserveren. Een onbekend aantal bij een al
+    // gereserveerd ID (van vóór deze teller) telt als meer dan één.
+    const attempts = current.restartId ? (current.restartAttempts ?? 1) + 1 : 1;
+    claim = { id: current.restartId ?? crypto.randomUUID(), attempts };
+    return { ...current, restartId: claim.id, restartAttempts: attempts };
+  });
+  if (!claim) throw new Error("Deze start is intussen gewijzigd. Open de stap opnieuw.");
+  return claim;
+}
+/**
+ * Legt de uitkomst van de nieuwe start vast op de geweigerde start: gestart (blijft geblokkeerd) of geweigerd (ID vrij).
+ * G-169-B6 S04: een weigering geeft het ID alleen vrij als er intussen geen andere poging is gereserveerd (zelfde teller,
+ * getoetst in dezelfde opslagtransactie); anders blijft het ID staan.
+ */
+export async function finishRestart(start: Actie, id: string, outcome: "started" | "refused", attempts?: number) {
+  await opslag.updateQueueEntry<Actie>(start.volgnr!, (current) => {
+    if (!current || current.volgnr !== start.volgnr || current.pad !== "/registraties" || current.aangemaakt !== start.aangemaakt ||
+        current.userId !== start.userId || current.restartId !== id) return null;
+    if (outcome === "refused" && (current.restartAttempts ?? 1) !== attempts) return null;
+    const { restartId: _id, restartAttempts: _attempts, ...rest } = current;
+    return outcome === "started" ? { ...rest, restartedAs: id } : rest;
+  });
+  announceQueueChange(true);
+}
+/**
+ * De meetwaarden die op een eigen geweigerde start wachtten, voor de nieuwe registratie die haar opnieuw startte. Alleen om
+ * klaar te zetten in het formulier; ze worden niet verstuurd (D171). Per veld de laatst ingevoerde waarde.
+ */
+export async function earlierValues(registrationId: string): Promise<Map<string, { setting: number | null; gemeten: number }>> {
+  const result = new Map<string, { setting: number | null; gemeten: number }>();
+  const wanted = registrationId.toLowerCase();
+  const queue = await opslag.alle<Actie>("wachtrij");
+  const old = queue.find((a) => a.pad === "/registraties" && eigenActie(a) && a.restartedAs?.toLowerCase() === wanted);
+  const oldId = old && registrationOf(old);
+  if (!oldId) return result;
+  const rows = queue.filter((a) => eigenActie(a) && registrationOf(a) === oldId && /\/waarden$/.test(a.pad))
+    .sort((x, y) => (x.volgnr ?? 0) - (y.volgnr ?? 0));
+  for (const row of rows) {
+    const list = (row.body as { waarden?: unknown } | undefined)?.waarden;
+    if (!Array.isArray(list)) continue;
+    for (const w of list as { veldcode?: unknown; setting?: unknown; gemeten?: unknown }[]) {
+      if (typeof w?.veldcode !== "string" || typeof w.gemeten !== "number" || !Number.isFinite(w.gemeten)) continue;
+      result.set(w.veldcode, { gemeten: w.gemeten, setting: typeof w.setting === "number" && Number.isFinite(w.setting) ? w.setting : null });
+    }
+  }
+  return result;
 }
 
 /** Tellers opnieuw lezen (bijvoorbeeld bij terugkeer naar het venster zonder melding tussen tabbladen). */
@@ -336,14 +412,116 @@ export async function archivedActions(): Promise<Actie[]> {
 // Andere/onbekende herkomst: uitsluitend een aantal, geen inhoud of namen.
 export async function afgeschermdeActies(): Promise<number> {
   const alle = await opslag.alle<Actie>("wachtrij");
-  return alle.filter(a => !eigenActie(a) && !isArchived(a)).length;
+  // G-169-B1 V07: een regel met een centrale zaak hoeft niet meer beoordeeld te worden vanaf deze pc.
+  return alle.filter(a => !eigenActie(a) && !isArchived(a) && !hasCaseLink(a)).length;
+}
+
+/**
+ * #169 pakket 1 (D167): achtergebleven invoer. Een regel die een andere sessie op deze pc vond, komt op "Persoonlijke
+ * herkomst niet bevestigd" te staan en gaat nooit vanzelf verder (D94). Hieronder de twee uitwegen.
+ */
+export const UNCONFIRMED_ORIGIN = "Persoonlijke herkomst niet bevestigd";
+const isUnconfirmedOrigin = (a: Actie) => a.status === "beoordeling" && !hasCaseLink(a) && !a.serverRejected &&
+  !!a.fout?.startsWith(UNCONFIRMED_ORIGIN);
+/** Nooit verstuurd en nog niet doorgestuurd: alleen zulke regels kunnen naar Invoer ter beoordeling. */
+const isLeftover = (a: Actie) => !hasCaseLink(a) && !a.serverRejected && !isArchived(a) && toegestaanOffline(a.pad) && !bevatGeheim(a.body) &&
+  // G-169-B1 V01: wat de server al aannam of weigerde (#171, #172), is geen achtergebleven invoer.
+  !hasSettledOutcome(a) && (a.status === "wacht" || isUnconfirmedOrigin(a));
+/** Eigen achtergebleven invoer van een eerdere sessie, die de persoon zelf kan bevestigen. */
+export async function ownLeftoverInput(): Promise<Actie[]> {
+  return (await acties()).filter(isUnconfirmedOrigin);
+}
+/**
+ * De oorspronkelijke persoon bevestigt met zijn wachtwoord dat deze invoer van hem is. Daarna wacht ze weer en gaat ze op
+ * zijn eigen naam naar de server, die elk verzoek gewoon toetst. Alleen met verbinding; per regel in één opslagtransactie,
+ * met dezelfde sessie en de ongewijzigde regel. Geeft het aantal regels terug.
+ */
+export async function confirmOwnLeftover(wachtwoord: string): Promise<number> {
+  const token = sessie.token;
+  const identity = sessie.inhoud();
+  if (!token || !sessie.geldig() || !identity?.operatorId || identity.gedeeld) throw new Error("Log eerst in met je eigen account");
+  if (!navigator.onLine) throw new Error("Bevestigen kan alleen met verbinding.");
+  const { sub, operatorId } = identity as { sub: string; operatorId: string };
+  const rows = await ownLeftoverInput();
+  if (!rows.length) return 0;
+  await stuur("POST", "/conflicten/offline-invoer/eigen-bevestigen", { wachtwoord });
+  if (!sameSession(token, sub, operatorId)) throw new Error("Sessie gewijzigd; bevestig opnieuw");
+  let released = 0;
+  for (const row of rows) {
+    const outcome = await opslag.updateQueueEntry<Actie>(row.volgnr!, (current) => {
+      if (!current || !sameSession(token, sub, operatorId) || !sameAction(current, row) || !isUnconfirmedOrigin(current) ||
+          current.userId !== sub || current.operatorId !== operatorId) return null;
+      const { fout: _fout, ...rest } = current;
+      return { ...rest, status: "wacht" };
+    });
+    if (outcome !== "unchanged") released++;
+  }
+  await tel();
+  announceQueueChange(true);
+  void verwerk();
+  return released;
+}
+/**
+ * Mag deze gebruiker achtergebleven invoer van een ander zien en doorsturen (ploegleider, D167)? Op de pc is het product
+ * van zo'n regel niet betrouwbaar bekend, dus alleen met een bevoegdheid voor alle producten (G-169-B1 V04). De server
+ * toetst het opnieuw.
+ */
+export const mayForwardLeftover = () => !!rechten()?.personal && !!rechten()?.global.includes("execution.correct");
+/**
+ * Achtergebleven invoer van collega's op deze pc, alleen voor een ploegleider: hij mag hiervoor de inhoud en de naam zien
+ * (D167, wijziging op D94 en D166). Een ander ziet alleen een aantal (afgeschermdeActies).
+ */
+export async function leftoverOfOthers(): Promise<Actie[]> {
+  if (!mayForwardLeftover()) return [];
+  const token = sessie.token;
+  const alle = await opslag.alle<Actie>("wachtrij");
+  return token === sessie.token && mayForwardLeftover() ? alle.filter((a) => !eigenActie(a) && isLeftover(a)) : [];
+}
+/**
+ * De ploegleider stuurt achtergebleven invoer van een collega met reden en wachtwoord naar Invoer ter beoordeling. De
+ * regels blijven op deze pc, worden nooit verstuurd en komen nooit op een andere naam; ze krijgen de koppeling met hun
+ * zaak. Alleen met verbinding. Geeft het aantal doorgestuurde regels terug.
+ */
+export async function forwardLeftover(rows: Actie[], reden: string, wachtwoord: string): Promise<number> {
+  const token = sessie.token;
+  const identity = sessie.inhoud();
+  if (!token || !sessie.geldig() || !identity?.operatorId || identity.gedeeld) throw new Error("Log eerst in met je eigen account");
+  if (!mayForwardLeftover()) throw new Error("Alleen een ploegleider kan achtergebleven invoer doorsturen");
+  if (!navigator.onLine) throw new Error("Doorsturen kan alleen met verbinding.");
+  const { sub, operatorId } = identity as { sub: string; operatorId: string };
+  const wanted = rows.filter((a) => !eigenActie(a) && isLeftover(a));
+  if (!wanted.length) return 0;
+  const requestRows = await Promise.all(wanted.map(async (a) => ({
+    path: a.pad, request_key: await requestKey(a), registered_at: a.aangemaakt, payload: a.body ?? {},
+    user_id: a.userId && UUID.test(a.userId) ? a.userId : null, operator_id: a.operatorId && UUID.test(a.operatorId) ? a.operatorId : null,
+  })));
+  const answer = await stuur<{ status: string; cases?: { path: string; request_key: string; case_id: string; case_status?: string }[] }>(
+    "POST", "/conflicten/offline-invoer/achtergebleven", { reden, wachtwoord, regels: requestRows });
+  if (answer?.status !== "recorded" || !Array.isArray(answer.cases)) throw new Error("Onverwacht antwoord van de server; probeer het opnieuw");
+  let linked = 0;
+  for (let i = 0; i < wanted.length; i++) {
+    const row = wanted[i], requestRow = requestRows[i];
+    const found = answer.cases.find((c) => c.path === requestRow.path && c.request_key === requestRow.request_key);
+    if (!found || !UUID.test(found.case_id)) continue;
+    const outcome = await opslag.updateQueueEntry<Actie>(row.volgnr!, (current) => {
+      if (!current || !sameSession(token, sub, operatorId) || !sameAction(current, row) || !isLeftover(current)) return null;
+      // De status van de zaak zoals de server die geeft; een eerder afgesloten zaak blijft afgesloten (G-169-B1 V09).
+      const caseStatus = found.case_status === "handled" || found.case_status === "rejected" ? found.case_status : "open";
+      return { ...current, status: "beoordeling", caseId: found.case_id, caseStatus,
+        fout: "Door een ploegleider naar Invoer ter beoordeling gestuurd; wordt niet verstuurd" };
+    });
+    if (outcome !== "unchanged") linked++;
+  }
+  await tel();
+  announceQueueChange(true);
+  return linked;
 }
 
 // Alleen de expliciet behouden, reguliere offline acties. Geen besluiten,
 // correcties, middelkeuzes (#163, D165), feedback of wachtwoorden via de wachtrij.
 function toegestaanOffline(pad: string): boolean {
   return ["/registraties","/batches","/lots","/stilstand","/overdracht"].includes(pad)
-    || /^\/registraties\/[0-9a-f-]{36}\/(waarden|grondstoffen|instructies|afronden)$/i.test(pad)
+    || /^\/registraties\/[0-9a-f-]{36}\/(waarden|grondstoffen|instructies|afronden|middelen\/gemeld)$/i.test(pad)
     || /^\/stilstand\/[0-9a-f-]{36}\/einde$/i.test(pad);
 }
 function bevatGeheim(body: unknown): boolean {
@@ -386,7 +564,7 @@ export function controleerOfflineActie(actie: NieuweActie, context?: Context): v
     product = reg.product;
     if (actie.pad === "/lots") vereisten.push("execution.lot.create");
     else if (actie.pad === "/registraties" && context?.startRecht) vereisten.push(context.startRecht);
-    else if (actie.pad.endsWith("/grondstoffen") || actie.pad.endsWith("/instructies")) vereisten.push("execution.record");
+    else if (actie.pad.endsWith("/grondstoffen") || actie.pad.endsWith("/instructies") || actie.pad.endsWith("/middelen/gemeld")) vereisten.push("execution.record");
     else if (actie.pad.endsWith("/afronden")) vereisten.push("execution.complete");
     else if (actie.pad.endsWith("/waarden")) {
       const waarden = (actie.body as { waarden?: { veldcode: string }[] } | undefined)?.waarden;

@@ -3550,6 +3550,122 @@ describe("#117.4/#118/#119 werkplanning en werkvrijgave API", () => {
 });
 
 describe("#120.5 conflictproces geweigerde offline invoer (D124/C4)", () => {
+  test("#169 pakket 1 (D167): eigen achtergebleven invoer bevestigen; ploegleider stuurt invoer van een collega naar beoordeling", async () => {
+    const opa=await login("operator.a","PC-01");
+    // Het tijdstip volgens de pc: operator.a werkt op deze pc; daarna loggen de ploegleiders hier in (G-169-B2 N01, G-169-B3 N04).
+    const moment=new Date().toISOString();
+    await new Promise(r=>setTimeout(r,5));
+    const svPc=await login("mes.supervisor","PC-01");
+    const sv2=await login("mes.supervisor.b","PC-01");
+    const ids=(await beheerDb.query("SELECT g.id AS user_id,o.id AS operator_id FROM fabriek.gebruiker g JOIN fabriek.operator o ON o.gebruiker_id=g.id WHERE g.gebruikersnaam='operator.a'")).rows[0];
+    const svId=(await beheerDb.query("SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam='mes.supervisor'")).rows[0].id;
+    // 1. Eigen invoer bevestigen: alleen het juiste wachtwoord; niets wordt vastgelegd.
+    const eigen="/conflicten/offline-invoer/eigen-bevestigen";
+    assert.equal((await verzoek("POST",eigen,opa,{wachtwoord:"fout"})).status,403);
+    assert.equal((await verzoek("POST",eigen,opa,{wachtwoord:"demo",extra:1})).status,400);
+    const ok=await verzoek("POST",eigen,opa,{wachtwoord:"demo"});
+    assert.equal(ok.status,200,JSON.stringify(ok.body)); assert.deepEqual(ok.body,{status:"ok"});
+    // 2. Ploegleider stuurt de invoer van de afwezige operator naar beoordeling.
+    const route="/conflicten/offline-invoer/achtergebleven";
+    const key=randomUUID(), payload={waarden:[{veldcode:"P",gemeten:7}],batchnummer:"B-FICT-169",stapcode:"PS1"};
+    const regel={path:"/registraties/"+randomUUID()+"/waarden",request_key:key,registered_at:moment,payload,...ids};
+    const body={reden:"Fictief: collega is naar huis",wachtwoord:"demo",regels:[regel]};
+    assert.equal((await verzoek("POST",route,opa,{...body,regels:[{...regel,user_id:svId,operator_id:null}]})).status,403,"een operator stuurt geen invoer van een ander door");
+    assert.equal((await verzoek("POST",route,svPc,{...body,reden:"x"})).status,400);
+    assert.equal((await verzoek("POST",route,svPc,{...body,regels:[]})).status,400);
+    assert.equal((await verzoek("POST",route,svPc,{...body,regels:[{...regel,path:"/auth/login"}]})).status,422,"alleen wachtrijpaden");
+    assert.equal((await verzoek("POST",route,svPc,{...body,regels:[{...regel,payload:{wachtwoord:"fictief-geheim-169"}}]})).status,400,"geen wachtwoord als zaak");
+    assert.equal((await verzoek("POST",route,svPc,{...body,regels:[{...regel,user_id:svId,operator_id:null}]})).status,403,"eigen invoer bevestig je zelf");
+    assert.equal((await verzoek("POST",route,svPc,{...body,wachtwoord:"fout"})).status,403);
+    const r=await verzoek("POST",route,svPc,body);
+    assert.equal(r.status,200,JSON.stringify(r.body));
+    assert.equal(r.body.status,"recorded"); assert.equal(r.body.cases.length,1); assert.equal(r.body.cases[0].request_key,key);
+    const {rows:[z]}=await beheerDb.query("SELECT * FROM fabriek.execution_input_case WHERE id=$1",[r.body.cases[0].case_id]);
+    assert.equal(z.reason_code,"leftover_input"); assert.equal(z.status,"open"); assert.deepEqual(z.payload,payload);
+    assert.equal(z.user_id,ids.user_id); assert.equal(z.operator_id,ids.operator_id); assert.equal(z.submitted_by,svId);
+    assert.equal(z.reason,"Fictief: collega is naar huis"); assert.equal(z.batchnummer,"B-FICT-169"); assert.equal(z.stapcode,"PS1");
+    assert.equal(new Date(z.registered_at).toISOString(),moment); assert.ok(z.pc_id);
+    const {rows:[{n:leak}]}=await beheerDb.query("SELECT count(*)::int AS n FROM fabriek.execution_input_case c WHERE c::text LIKE '%fictief-geheim-169%'");
+    assert.equal(leak,0,"geen wachtwoord bewaard");
+    assert.equal(z.origin_verified,true,"operator.a logde op deze pc in: herkomst bevestigd");
+    // G-169-B1 V03: een persoon die nooit op deze pc werkte, komt als onbevestigde bewering in de zaak.
+    await beheerDb.query("INSERT INTO fabriek.gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES ('mes.fictief.afwezig','operator',fabriek.wachtwoord_hash('demo'))");
+    await beheerDb.query("INSERT INTO fabriek.operator(naam,gebruiker_id) SELECT 'Fictief afwezig',id FROM fabriek.gebruiker WHERE gebruikersnaam='mes.fictief.afwezig'");
+    const d=(await beheerDb.query("SELECT g.id AS user_id,o.id AS operator_id FROM fabriek.gebruiker g JOIN fabriek.operator o ON o.gebruiker_id=g.id WHERE g.gebruikersnaam='mes.fictief.afwezig'")).rows[0];
+    const dKey=randomUUID();
+    const dCase=await verzoek("POST",route,svPc,{...body,regels:[{...regel,request_key:dKey,...d}]});
+    assert.equal(dCase.status,200,JSON.stringify(dCase.body));
+    assert.equal((await beheerDb.query("SELECT origin_verified FROM fabriek.execution_input_case WHERE id=$1",[dCase.body.cases[0].case_id])).rows[0].origin_verified,false);
+    const verified=async (row:any)=>{
+      const res=await verzoek("POST",route,svPc,{...body,regels:[{...regel,request_key:randomUUID(),...row}]});
+      assert.equal(res.status,200,JSON.stringify(res.body));
+      return (await beheerDb.query("SELECT origin_verified,user_id,operator_id FROM fabriek.execution_input_case WHERE id=$1",[res.body.cases[0].case_id])).rows[0];
+    };
+    // G-169-B2 N01: alleen een inlog of sessie op deze pc rond het tijdstip van de invoer telt, niet een oude.
+    await beheerDb.query("INSERT INTO fabriek.inlogpoging(gebruikersnaam,pc,uitkomst,op) VALUES ('mes.fictief.afwezig','PC-01','gelukt',now()-interval '400 days')");
+    assert.equal((await verified(d)).origin_verified,false,"een inlog van 400 dagen geleden bevestigt niets");
+    assert.equal((await verified({...d,registered_at:new Date(Date.now()-400*864e5+60e3).toISOString()})).origin_verified,true,"wel een inlog vlak voor de invoer");
+    assert.equal((await verified({registered_at:new Date(Date.now()-400*864e5).toISOString()})).origin_verified,false,"operator.a werkte toen niet op deze pc");
+    assert.equal((await verified({registered_at:new Date(Date.now()+2*864e5).toISOString()})).origin_verified,false,"tijdstip in de toekomst");
+    assert.equal((await verified({registered_at:null})).origin_verified,false,"geen tijdstip");
+    // G-169-B3 N04: logde na die persoon iemand anders op deze pc in, dan bevestigt de eerdere inlog niets meer.
+    const t0=Date.now()-400*864e5;
+    await beheerDb.query("INSERT INTO fabriek.inlogpoging(gebruikersnaam,pc,uitkomst,op) VALUES ('mes.supervisor.b','PC-01','gelukt',$1)",[new Date(t0+3600e3)]);
+    assert.equal((await verified({...d,registered_at:new Date(t0+5*3600e3).toISOString()})).origin_verified,false,"na de inlog van een ander");
+    assert.equal((await verified({...d,registered_at:new Date(t0+60e3).toISOString()})).origin_verified,true,"vóór de inlog van een ander");
+    assert.equal((await verified({...ids,registered_at:new Date(Date.now()+5*60e3).toISOString()})).origin_verified,false,"ploegleiders logden na operator.a in, vóór dit tijdstip");
+    // G-169-B3 N05: een gedeeld account (D6/D53) bevestigt nooit een persoon, ook niet met een eigen inlog op deze pc.
+    const shared=(await beheerDb.query("INSERT INTO fabriek.gebruiker(gebruikersnaam,rol,wachtwoord_hash,gedeeld) VALUES ('mes.fictief.gedeeld','operator',fabriek.wachtwoord_hash('demo'),true) RETURNING id")).rows[0].id;
+    const t1=Date.now()-2*864e5;
+    await beheerDb.query("INSERT INTO fabriek.inlogpoging(gebruikersnaam,pc,uitkomst,op) VALUES ('mes.fictief.gedeeld','PC-01','gelukt',$1)",[new Date(t1)]);
+    assert.equal((await verified({user_id:shared,operator_id:null,registered_at:new Date(t1+60e3).toISOString()})).origin_verified,false,"gedeeld account");
+    // G-169-B2 N02: een naam zonder eigen account (zoals bij het oude gedeelde account, D53) gaat als onbevestigde zaak door.
+    const loose=(await beheerDb.query("INSERT INTO fabriek.operator(naam) VALUES ('Fictieve naam zonder account') RETURNING id")).rows[0].id;
+    // Op een tijdstip waarop het account wel op deze pc ingelogd was: de naam is toch niet bevestigd.
+    const viaShared=await verified({user_id:d.user_id,operator_id:loose,registered_at:new Date(Date.now()-400*864e5+60e3).toISOString()});
+    assert.deepEqual([viaShared.origin_verified,viaShared.user_id,viaShared.operator_id],[false,d.user_id,loose],"naam bij een gedeeld account");
+    const nameOnly=await verified({user_id:null,operator_id:loose});
+    assert.deepEqual([nameOnly.origin_verified,nameOnly.user_id],[false,null],"alleen een naam");
+    assert.equal((await verified({user_id:null,operator_id:d.operator_id})).origin_verified,false,"naam met account, persoon niet meegestuurd");
+    const wrongName=await verzoek("POST",route,svPc,{...body,regels:[{...regel,request_key:randomUUID(),user_id:d.user_id,operator_id:ids.operator_id}]});
+    assert.equal(wrongName.status,422,"naam van een ander account blijft geweigerd");
+    const svOperator=(await beheerDb.query("SELECT id FROM fabriek.operator WHERE gebruiker_id=$1",[svId])).rows[0]?.id;
+    if (svOperator) assert.equal((await verzoek("POST",route,svPc,{...body,regels:[{...regel,request_key:randomUUID(),user_id:null,operator_id:svOperator}]})).status,403,"eigen naam zonder persoon blijft eigen invoer");
+    assert.equal((await verzoek("POST",route,svPc,{...body,regels:[{...regel,request_key:randomUUID(),user_id:null,operator_id:randomUUID()}]})).status,422,"onbekende naam");
+    // G-169-B1 V02: alleen wachtrijpaden; de productbevoegdheid volgt het pad, nooit de inhoud.
+    assert.equal((await verzoek("POST",route,svPc,{...body,regels:[{...regel,request_key:randomUUID(),path:"/registraties/"+randomUUID()}]})).status,422);
+    const {rows:[productStep]}=await beheerDb.query("SELECT id,product_id FROM fabriek.stapregistratie WHERE product_id IS NOT NULL LIMIT 1");
+    if (productStep) {
+      const scoped="mes.product.supervisor";
+      await beheerDb.query("INSERT INTO fabriek.gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES ($1,'pending',fabriek.wachtwoord_hash('demo'))",[scoped]);
+      await beheerDb.query("INSERT INTO fabriek.authorization_grant(user_id,role_code,product_id) SELECT id,'shift_supervisor',$2 FROM fabriek.gebruiker WHERE gebruikersnaam=$1",[scoped,productStep.product_id]);
+      await beheerDb.query("INSERT INTO fabriek.operator(naam,gebruiker_id) SELECT 'Fictieve productploegleider',id FROM fabriek.gebruiker WHERE gebruikersnaam=$1",[scoped]);
+      const scopedPc=await login(scoped,"PC-01");
+      const viaContent={...regel,request_key:randomUUID(),path:"/batches",payload:{id:randomUUID(),registratieId:productStep.id}};
+      assert.equal((await verzoek("POST",route,scopedPc,{...body,regels:[viaContent]})).status,403,"inhoud geeft geen productbevoegdheid");
+      const viaPath={...regel,request_key:randomUUID(),path:"/registraties/"+productStep.id+"/waarden"};
+      const okScoped=await verzoek("POST",route,scopedPc,{...body,regels:[viaPath]});
+      assert.equal(okScoped.status,200,JSON.stringify(okScoped.body));
+    }
+    // Hetzelfde nog eens: dezelfde zaak. Andere inhoud onder dezelfde sleutel: geweigerd.
+    const again=await verzoek("POST",route,svPc,body);
+    assert.equal(again.status,200); assert.equal(again.body.cases[0].case_id,z.id); assert.equal(again.body.cases[0].case_status,"open");
+    assert.equal((await verzoek("POST",route,svPc,{...body,regels:[{...regel,payload:{...payload,stapcode:"PS2"}}]})).status,409);
+    // De oorspronkelijke persoon ziet zijn zaak; de beoordelaar ziet wie haar stuurde.
+    assert.ok((await verzoek("GET","/conflicten/offline-invoer/mijn",opa)).body.some((x:any)=>x.id===z.id));
+    const lijst=await verzoek("GET","/conflicten/offline-invoer",sv2);
+    assert.ok(lijst.body.some((x:any)=>x.id===z.id && x.submitted_by==="mes.supervisor" && x.user==="operator.a" && x.origin_verified===true),JSON.stringify(lijst.body).slice(0,300));
+    // G-169-B1 V06: wie doorstuurde en of de herkomst bevestigd is, zijn onveranderlijk.
+    await assert.rejects(beheerDb.query("UPDATE fabriek.execution_input_case SET submitted_by=NULL WHERE id=$1",[z.id]),/onveranderlijk/);
+    await assert.rejects(beheerDb.query("UPDATE fabriek.execution_input_case SET origin_verified=false WHERE id=$1",[z.id]),/onveranderlijk/);
+    // Wie de zaak stuurde, sluit haar niet zelf af; een andere ploegleider wel.
+    const af="/conflicten/offline-invoer/"+z.id+"/afhandelen";
+    const own=await verzoek("POST",af,svPc,{besluit:"handled",reden:"Fictief nagekeken",wachtwoord:"demo"});
+    assert.equal(own.status,403,JSON.stringify(own.body));
+    const done=await verzoek("POST",af,sv2,{besluit:"handled",reden:"Fictief nagekeken",wachtwoord:"demo"});
+    assert.equal(done.status,200,JSON.stringify(done.body)); assert.equal(done.body.status,"handled");
+  });
+
   test("wachtrijverzoek dat de server weigert: één zaak met volledige inhoud, geautoriseerd afgehandeld", async () => {
     const opa=await login("operator.a","PC-01");
     const {rows:[bestaand]}=await beheerDb.query("SELECT batchnummer FROM fabriek.batch ORDER BY batchnummer LIMIT 1");
@@ -3589,10 +3705,15 @@ describe("#120.5 conflictproces geweigerde offline invoer (D124/C4)", () => {
       assert.equal((await verzoek("POST",exceptionPath,svPc,{...exception,reden:"x"})).status,400);
       assert.equal((await verzoek("POST",exceptionPath,svPc,{...exception,aantal:0})).status,400);
       assert.equal((await verzoek("POST",exceptionPath,svPc,exception)).status,409,"alleen in een lotstap");
+      // #169 pakket 3 (D172): gebruikt middel melden alleen in een lotstap, met een vaste vorm; het volledige verloop staat in lotvorming.mjs.
+      const reportPath=`/registraties/${step.id}/middelen/gemeld`, report={id:randomUUID(),eis:"LIJN",middel:"M1"};
+      assert.equal((await verzoek("POST",reportPath,svPc,{...report,extra:1})).status,400,"D172 vaste vorm");
+      assert.equal((await verzoek("POST",reportPath,svPc,report,koppen)).status,409,"D172 alleen in een lotstap");
       // G-163-B2 N05: ook met de kop van de wachtrij wordt een geweigerd verzoek met wachtwoord nergens als zaak bewaard.
       const secret="fictief-geheim-n05";
       const secretPaths:[string,unknown][]=[[exceptionPath,{...exception,id:randomUUID(),wachtwoord:secret}],[exceptionPath,{id:randomUUID(),reden:"x",wachtwoord:secret}],
         ["/registraties/"+randomUUID()+"/middelen",{id:randomUUID(),eis:"LIJN",middel:"M1",wachtwoord:secret}],
+        ["/registraties/"+randomUUID()+"/middelen/gemeld",{id:randomUUID(),eis:"LIJN",middel:"M1",wachtwoord:secret}],
         ["/conflicten/offline-invoer/"+randomUUID()+"/afhandelen",{besluit:"handled",reden:"Fictieve reden",wachtwoord:secret}],["/batches",{id:randomUUID(),batchnummer:bestaand.batchnummer,extra:{wachtwoord:secret}}]];
       for (const [p,b] of secretPaths) assert.ok((await verzoek("POST",p,svPc,b,koppen)).status>=400,p);
       const control={id:randomUUID(),batchnummer:bestaand.batchnummer};

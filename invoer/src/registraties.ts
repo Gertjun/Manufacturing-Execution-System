@@ -4,7 +4,7 @@ import { ApiFout, GeenVerbinding, haal, nieuwId, stuur } from "./api";
 import { markeringVoorVeld } from "./markering";
 import { sessie } from "./sessie";
 import type { Registratie, Stap, VeldMetWaarde } from "./types";
-import { acties, blockedRegistration, eigenActie, dropEquipmentExceptions, heeftWachtende, heldInput, isArchived, markEquipmentException, refusedStart, registrationOf, queuedActions, startRefusalMessage, unsentInput, verwerk, voegToe, voegActiesToe, withQueueLock, type Actie } from "./wachtrij";
+import { acties, blockedRegistration, eigenActie, finishRestart, isRestartableStart, claimRestart, restartableStarts, dropEquipmentExceptions, heeftWachtende, heldInput, isArchived, markEquipmentException, refusedStart, registrationOf, queuedActions, startRefusalMessage, unsentInput, verwerk, voegToe, voegActiesToe, withQueueLock, type Actie } from "./wachtrij";
 
 import { heeftProductRecht } from "./rechten";
 import { assertLocalCopyUsable, bewaarEigenRegistratie, claimEquipmentRequest, clearEquipmentRequest, copyRevision, isLocalCopyStale, leesEigenRegistratie, readEquipmentRequest, registratieIdentiteit, applyServerEquipment, needsEquipmentRefresh, refreshEquipment, registrationSnapshot, STALE_COPY_MESSAGE, storeEquipmentChoice, type EquipmentRequest } from "./registratieopslag";
@@ -92,8 +92,30 @@ function lokaal(s: Stap, id: string, nummer: { batchnummer?: string; lotnummer?:
 export async function startStap(stapcode: string, nummer: { batchnummer?: string; lotnummer?: string },
   application: { selection: ApplicationSelection | null; packageRequired: boolean }, product?: string | null, herbewerking?: string | null) {
   const token = sessie.token;
+  // G-169-B4 P01: is je eigen start van deze batch geweigerd, dan kan dat alleen via Opnieuw starten (D171), nooit als
+  // gewone start in de wachtrij (ook niet via de scanner).
+  const number = nummer.batchnummer ?? nummer.lotnummer;
+  if ((await restartableStarts()).some((a) => {
+    const b = a.body as { stapcode?: unknown; batchnummer?: unknown; lotnummer?: unknown } | undefined;
+    return b?.stapcode === stapcode && (b.batchnummer ?? b.lotnummer) === number;
+  })) throw new Error(RESTART_ONLY_MESSAGE);
+  const { s, id, reg, selectie } = await prepareStart(stapcode, nummer, application, product, herbewerking, nieuwId());
+  await voegToe({
+    omschrijving: `${stapcode} starten voor ${nummer.batchnummer ?? nummer.lotnummer}`,
+    methode: "POST", pad: "/registraties", body: { id, stapcode, ...nummer, ...selectie }, registratieId: id,
+  }, { registratie: reg, startRecht: s.soort === "keuring" ? "inspection.start" : "execution.start" }, token);
+  return reg;
+}
+
+export const RESTART_ONLY_MESSAGE = "Je start van deze batch is geweigerd. Gebruik Opnieuw starten in de stap; dat kan alleen met verbinding.";
+/** Maximale wachttijd op het antwoord bij opnieuw starten; daarna is de uitkomst onzeker (zelfde ID bij opnieuw proberen). */
+const RESTART_TIMEOUT_MS = 20_000;
+
+/** De controles op de pc vóór elke start (werkpakket, recepttoepassing, vasthouden); de server toetst daarna opnieuw. */
+async function prepareStart(stapcode: string, nummer: { batchnummer?: string; lotnummer?: string },
+  application: { selection: ApplicationSelection | null; packageRequired: boolean }, product: string | null | undefined,
+  herbewerking: string | null | undefined, id: string) {
   const s = await stap(stapcode);
-  const id = nieuwId();
   let reg = lokaal(s, id, nummer, herbewerking ? { herbewerking_start: true, reden: herbewerking } : {}, product);
   // #122 (D129): batch met Control Recipe uit het werkpakket; zonder verbinding alleen binnen de geldigheid.
   const werkpakket = nummer.batchnummer ? await leesWerkpakket() : null;
@@ -111,11 +133,61 @@ export async function startStap(stapcode: string, nummer: { batchnummer?: string
     if (pakket.held) throw new Error("De ploegleider houdt deze batch vast. Een nieuwe stap start pas na vrijgeven.");
     reg = metWerkpakket(reg, pakket, selectie ?? undefined);
   }
-  await voegToe({
-    omschrijving: `${stapcode} starten voor ${nummer.batchnummer ?? nummer.lotnummer}`,
-    methode: "POST", pad: "/registraties", body: { id, stapcode, ...nummer, ...selectie }, registratieId: id,
-  }, { registratie: reg, startRecht: s.soort === "keuring" ? "inspection.start" : "execution.start" }, token);
-  return reg;
+  return { s, id, reg, selectie };
+}
+
+/**
+ * #169 pakket 2 (D171): de eigen geweigerde start opnieuw starten. Alleen met verbinding en direct naar de server, niet via
+ * de wachtrij: een nieuwe start met een nieuwe registratie, die de server volledig toetst. De geweigerde start en haar invoer
+ * blijven bewaard en geblokkeerd. Bij een onzekere uitkomst blijft het nieuwe ID gereserveerd en gaat het volgende verzoek
+ * met hetzelfde ID (de server neemt het maar één keer aan).
+ */
+export async function restartStep(start: Actie, application: { selection: ApplicationSelection | null; packageRequired: boolean },
+  product?: string | null): Promise<Registratie> {
+  const token = sessie.token;
+  const identiteit = registratieIdentiteit();
+  if (!navigator.onLine) throw new Error("Opnieuw starten kan alleen met verbinding.");
+  if (!isRestartableStart(start)) throw new Error("Deze start kun je niet opnieuw starten.");
+  const body = start.body as { stapcode?: unknown; batchnummer?: unknown; lotnummer?: unknown } | undefined;
+  if (typeof body?.stapcode !== "string" || (typeof body.batchnummer !== "string") === (typeof body.lotnummer !== "string"))
+    throw new Error("Deze start kun je niet opnieuw starten.");
+  const nummer = typeof body.batchnummer === "string" ? { batchnummer: body.batchnummer } : { lotnummer: body.lotnummer as string };
+  const s0 = await stap(body.stapcode);
+  if (!heeftProductRecht(product, s0.soort === "keuring" ? "inspection.start" : "execution.start")) throw new Error("Geen MES-bevoegdheid om te starten");
+  // G-169-B4 P05: eerst de eigen controles op de pc; pas daarna het ID vastleggen en versturen.
+  const { selectie } = await prepareStart(body.stapcode, nummer, application, product, null, nieuwId());
+  const { id, attempts } = await claimRestart(start);
+  const reserved = { ...start, restartId: id };
+  let detail: Registratie;
+  // G-169-B4 P06: niet eindeloos wachten; zonder antwoord is de uitkomst onzeker en blijft het ID staan.
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), RESTART_TIMEOUT_MS);
+  try {
+    detail = await stuur<Registratie>("POST", "/registraties", { id, stapcode: body.stapcode, ...nummer, ...selectie }, undefined, abort.signal);
+  } catch (e) {
+    // G-169-B4 P03: alleen een zekere weigering geeft het ID vrij. Een serverfout, time-out of drukte kan betekenen
+    // dat de server de start (of een eerdere poging met dit ID) toch heeft aangenomen.
+    // G-169-B5 Q01: een 4xx is alleen zeker als dit ID precies één keer is verstuurd. Na een onzekere eerdere poging
+    // kan de server de start al hebben aangenomen en de nieuwe poging om een andere reden weigeren (zoals D165).
+    const refusal = e instanceof ApiFout && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429;
+    if (refusal && attempts === 1) { await finishRestart(reserved, id, "refused", attempts); throw e; }
+    // G-169-B6 S03: een weigering na een onzekere poging. Vraag de server of de registratie met dit ID bestaat. Bestaat zij,
+    // dan is de start aangenomen; bestaat zij niet (404), dan is ze zeker niet aangenomen en komt het ID vrij.
+    if (refusal) {
+      let existing: Registratie | undefined;
+      try { existing = await stuur<Registratie>("GET", `/registraties/${id}`, undefined, undefined, AbortSignal.timeout(RESTART_TIMEOUT_MS)); }
+      catch (lookup) {
+        if (lookup instanceof ApiFout && lookup.status === 404) { await finishRestart(reserved, id, "refused", attempts); throw e; }
+      }
+      if (existing?.id?.toLowerCase() === id.toLowerCase()) detail = existing;
+      else throw new Error(`Niet zeker of de nieuwe start is aangekomen, en de server weigert nu (${e.message}). Laat de ploegleider kijken.`);
+    } else throw new Error("Niet zeker of de nieuwe start is aangekomen. Probeer opnieuw; dat geldt dan als dezelfde start." +
+      (e instanceof ApiFout ? ` (${e.message})` : ""));
+  } finally { clearTimeout(timer); }
+  // G-169-B4 P02: wat de server deed, staat vast; dat leggen we altijd vast, ook als de sessie intussen wisselde.
+  await finishRestart(reserved, id, "started");
+  if (token !== sessie.token || identiteit !== registratieIdentiteit()) throw new Error("Sessie gewijzigd");
+  return bewaarEigenRegistratie({ ...detail, lokaal: false }, identiteit, await copyRevision(id, identiteit));
 }
 
 /** Lot-stap: 4 batches samenvoegen. Opent de registratie van de lot-stap. */
@@ -153,6 +225,41 @@ export function applyEquipmentChoice(base: Registratie, eis: string, middel: str
   keuze.wacht = true;
   c.lokaal = true;
   return c;
+}
+
+/** #169 pakket 3 (D172): de lokale kopie toont het gemelde middel als "nog niet verstuurd"; het telt niet als gekozen. */
+export function applyEquipmentReport(base: Registratie, eis: string, middel: string): Registratie {
+  const c = structuredClone(base);
+  const keuze = c.control_recipe?.middelkeuze?.find((k) => k.eis === eis);
+  if (!keuze || !keuze.kandidaten.some((k) => k.middel === middel)) throw new Error(changedCopyMessage(`middelenvereiste ${eis}`));
+  if (keuze.gekozen.includes(middel) || keuze.gemeld?.some((g) => g.middel === middel && g.status !== "rejected"))
+    throw new Error(`${middel} staat al bij ${eis}`);
+  if (keuze.gekozen.length + (keuze.gemeld ?? []).filter((g) => g.status !== "rejected").length >= keuze.aantal)
+    throw new Error(`Voor ${eis} is al genoeg gekozen of gemeld`);
+  keuze.gemeld = [...(keuze.gemeld ?? []), { middel, status: "wacht" }];
+  c.lokaal = true;
+  return c;
+}
+
+/**
+ * #169 pakket 3 (D172): "Werk klaar" in een lotstap zonder verbinding. De operator meldt welk middel hij heeft gebruikt.
+ * Geen middelkeuze (D165): de melding gaat via de wachtrij, met de tijd van nu, en de server toetst het middel op dat moment.
+ * Klopt het, dan staat het vast als gekozen; anders beoordeelt een ploegleider het. Afronden kan pas daarna, met verbinding.
+ */
+export async function reportEquipmentUse(reg: Registratie, eis: string, middel: string) {
+  const origineel = reg;
+  await assertLocalCopyUsable(reg.id);
+  const token = sessie.token;
+  const change = (base: Registratie) => applyEquipmentReport(base, eis, middel);
+  const context = { registratie: change(reg), applyTo: change };
+  await voegToe({
+    omschrijving: `${reg.stapcode} ${reg.lotnummer ?? reg.batchnummer}: ${middel} gebruikt voor ${eis}`,
+    methode: "POST",
+    pad: `/registraties/${reg.id}/middelen/gemeld`,
+    body: { id: nieuwId(), eis, middel },
+    registratieId: reg.id,
+  }, context, token);
+  Object.assign(origineel, (context as { stored?: Registratie }).stored ?? context.registratie);
 }
 
 /** G-161-B7 T03: de actuele lokale kopie past niet meer bij het formulier. */

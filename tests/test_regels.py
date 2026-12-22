@@ -5183,6 +5183,14 @@ def main(group="full"):
     check("D166 uitzondering alleen via de smalle app-interface",val("SELECT has_function_privilege('mes_app',%s,'EXECUTE') AND NOT EXISTS (SELECT 1 FROM aclexplode((SELECT proacl FROM pg_proc WHERE oid=%s::regprocedure)) a WHERE a.grantee=0)",("fabriek."+held,"fabriek."+held)))
     decide="lot_contract_equipment_decide(uuid,uuid,text,text,uuid[],timestamptz,uuid,uuid)"; select_="lot_contract_equipment_select(uuid,uuid,text,text,timestamptz,uuid,uuid)"
     check("D165 middel kiezen alleen via de functie met een vaste uitslag",val("SELECT has_function_privilege('mes_app',%s,'EXECUTE') AND NOT has_function_privilege('mes_app',%s,'EXECUTE')",(decide,select_)))
+    report_fns=("lot_contract_equipment_report_record(uuid,uuid,text,text,timestamptz,uuid,uuid)","lot_contract_equipment_reports(uuid)")
+    check("D172 gebruikt middel melden en lezen via de smalle app-interface",all(val("SELECT has_function_privilege('mes_app',%s,'EXECUTE') AND NOT EXISTS (SELECT 1 FROM aclexplode((SELECT proacl FROM pg_proc WHERE oid=%s::regprocedure)) a WHERE a.grantee=0)",("fabriek."+f,"fabriek."+f)) for f in report_fns))
+    check("D172 akkoord alleen via de afsluitfunctie (vier ogen, wachtwoord)",not val("SELECT has_function_privilege('mes_app','fabriek.lot_contract_equipment_report_accept(uuid,uuid)','EXECUTE')"))
+    check("D173 blokkadetoets met ontvangstmoment niet voor de app of iedereen",not val("SELECT has_function_privilege('mes_app','fabriek.lot_contract_equipment_blocked_at(uuid,uuid,timestamptz,timestamptz)','EXECUTE')")
+          and not val("SELECT EXISTS (SELECT 1 FROM aclexplode((SELECT proacl FROM pg_proc WHERE oid='fabriek.lot_contract_equipment_blocked_at(uuid,uuid,timestamptz,timestamptz)'::regprocedure)) a WHERE a.grantee=0)"))
+    check("D173 Akkoord geeft het ontvangstmoment mee aan de blokkadetoets",
+          "CASE WHEN x.problem = 'time' THEN NULL ELSE x.device_at END,x.recorded_at)" in val("SELECT prosrc FROM pg_proc WHERE oid='fabriek.lot_contract_equipment_report_accept(uuid,uuid)'::regprocedure"))
+    check("D172 geen directe toegang tot middelmeldingen",not any(val("SELECT has_table_privilege('mes_app','fabriek.lot_contract_equipment_report',%s)",(pr,)) for pr in ("SELECT","INSERT","UPDATE","DELETE")))
     check("D165 geen directe toegang tot vastgelegde weigeringen",not any(val("SELECT has_table_privilege('mes_app','fabriek.lot_contract_equipment_refusal',%s)",(pr,)) for pr in ("SELECT","INSERT","UPDATE","DELETE")))
     check("F6-120-E00 geen directe tabeltoegang offline invoerzaken",not any(val("SELECT has_table_privilege('mes_app','fabriek.execution_input_case',%s)",(pr,)) for pr in ("SELECT","INSERT","UPDATE","DELETE")))
     con.execute("BEGIN")
@@ -5246,6 +5254,74 @@ def main(group="full"):
         con.execute("SET LOCAL ROLE mes_app")
         bind1205("f1205.op","fictief-f1205")
         d("F6-120-E07 zonder correctiebevoegdheid geen inzage","SELECT execution_input_case_list(true)",(),"bevoegdheid","42501")
+    finally:
+        con.execute("ROLLBACK")
+        con.execute("RESET ROLE")
+
+    # #178 / D173 (G-178-B1 T01): bij ontvangst lezen de blokkadetoets en de tijdtoets de klok eerder dan recorded_at (DEFAULT
+    # bij de INSERT). Een melding net na die grens kreeg reden "tijd", maar was bij Akkoord met recorded_at bruikbaar. Vaste
+    # tijdlijn (eigenaarsfixture, alles teruggedraaid): start T-60, ontvangst R=T-30, gemeld precies R+15 min, korte blokkade
+    # T-20..T-19 tijdens de stap. Bij reden "tijd" heeft de melding geen bruikbaar moment: elke blokkade sinds de start telt.
+    con.execute("BEGIN")
+    try:
+        pc=val("SELECT id FROM pc ORDER BY naam LIMIT 1")
+        rep_user,rep_op=one("SELECT g.id,o.id FROM operator o JOIN gebruiker g ON g.id=o.gebruiker_id ORDER BY o.naam LIMIT 1")
+        con.execute("INSERT INTO gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES ('f173.sv','pending',wachtwoord_hash('fictief-f173'))")
+        sv=val("SELECT id FROM gebruiker WHERE gebruikersnaam='f173.sv'")
+        con.execute("INSERT INTO authorization_grant(user_id,role_code) VALUES (%s,'shift_supervisor')",(sv,))
+        con.execute("SET LOCAL session_replication_role = replica")
+        prod=val("SELECT id FROM product ORDER BY code LIMIT 1")
+        lot=val("INSERT INTO lot(lotnummer) VALUES ('L-2099-0173') RETURNING id")
+        con.execute("INSERT INTO batch(batchnummer,lot_id,product_id,status) VALUES ('B-2099-0173',%s,%s,'in_lot')",(lot,prod))
+        reg=val("""INSERT INTO stapregistratie(processtap_id,lot_id,poging,pc_id,operator_id,gestart_op,status)
+                   VALUES ((SELECT id FROM processtap ORDER BY code LIMIT 1),%s,1,%s,%s,now()-interval '60 minutes','open') RETURNING id""",(lot,pc,rep_op))
+        app=val("INSERT INTO lot_contract_application(lot_id,recipe_occurrence_id,recipe_binding_id,position,application) VALUES (%s,gen_random_uuid(),gen_random_uuid(),1,'{}') RETURNING id",(lot,))
+        evidence={"candidate":{"requirements":{"requirements":{"applications":[{"equipment_requirements":[{"code":"LIJN","required_count":2}]}]}}}}
+        con.execute("""INSERT INTO lot_contract_snapshot(lot_id,work_request_id,original_release_id,selected_release_id,recipe_version_id,review_round_id,
+                       formation_binding_id,formation_registration_id,measurement_cutoff,evidence)
+                       SELECT %s,gen_random_uuid(),r,r,gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),now(),%s FROM gen_random_uuid() r""",(lot,Json(evidence)))
+        con.execute("INSERT INTO lot_contract_attempt(registration_id,application_id,attempt_no) VALUES (%s,%s,1)",(reg,app))
+        eqs={}
+        for code in ("F173-TIJD","F173-ELDERS"):
+            eqs[code]=val("INSERT INTO equipment(code,name,hierarchy_id) VALUES (%s,'Fictieve lijn',gen_random_uuid()) RETURNING id",(code,))
+            for rev,status,minutes in ((1,"blocked",20),(2,"available",19)):
+                con.execute("INSERT INTO equipment_status_history(equipment_id,revision,status,reason,created_by,created_at) VALUES (%s,%s,%s,'Fictief',%s,now()-%s*interval '1 minute')",(eqs[code],rev,status,sv,minutes))
+        def report173(code,problem):
+            case_=val("""INSERT INTO execution_input_case(request_key,source_path,payload,pc_id,user_id,operator_id,http_status,reason_code,reason)
+                         VALUES (gen_random_uuid()::text,'/registraties/'||%s||'/middelen/gemeld','{}',%s,%s,%s,409,'equipment_reported','Fictief') RETURNING id""",(reg,pc,rep_user,rep_op))
+            con.execute("""INSERT INTO lot_contract_equipment_report(id,registration_id,requirement_code,equipment_code,equipment_id,reported_by,operator_id,pc_id,
+                           device_at,recorded_at,outcome,problem,case_id)
+                           VALUES (gen_random_uuid(),%s,'LIJN',%s,%s,%s,%s,%s,now()-interval '15 minutes',now()-interval '30 minutes','review',%s,%s)""",
+                        (reg,code,eqs[code],rep_user,rep_op,pc,problem,case_))
+            return case_
+        time_case=report173("F173-TIJD","time")
+        in_use_case=report173("F173-ELDERS","in_use")
+        con.execute("SET LOCAL session_replication_role = origin")
+        check("D173 T01 voorbereiding: gemeld precies op ontvangst + 15 min, korte blokkade tijdens de stap",
+              val("SELECT bool_and(device_at=recorded_at+interval '15 minutes') FROM lot_contract_equipment_report WHERE registration_id=%s",(reg,))
+              and val("SELECT count(*) FROM lot_contract_step_equipment(%s)",(reg,))==1)
+        con.execute("SET LOCAL ROLE mes_app")
+        con.execute("SELECT execution_bind_transaction(%s,%s)",(val("SELECT session_proof FROM execution_session_login('f173.sv','fictief-f173',NULL)"),sv))
+        resolve173="SELECT execution_input_case_resolve_confirmed(%s,%s,'Fictief beoordeeld','fictief-f173')"
+        con.execute("SAVEPOINT f173")
+        faalt("D173 T01 reden tijd, precies ontvangst + 15 min, korte blokkade: Akkoord geweigerd",resolve173,(time_case,"handled"),"geblokkeerd tijdens deze stap","55000")
+        con.execute("ROLLBACK TO SAVEPOINT f173"); con.execute("RELEASE SAVEPOINT f173")
+        con.execute("RESET ROLE")
+        check("D173 T01 na geweigerd Akkoord niets vastgelegd, zaak open",
+              val("SELECT count(*) FROM lot_contract_equipment_use WHERE registration_id=%s",(reg,))==0
+              and one("SELECT x.decision,c.status FROM lot_contract_equipment_report x JOIN execution_input_case c ON c.id=x.case_id WHERE x.case_id=%s",(time_case,))==(None,"open"))
+        con.execute("SET LOCAL ROLE mes_app")
+        out=val(resolve173,(time_case,"rejected"))
+        con.execute("RESET ROLE")
+        check("D173 T01 Niet akkoord blijft mogelijk",out=={"status":"rejected"}
+              and val("SELECT decision FROM lot_contract_equipment_report WHERE case_id=%s",(time_case,))=="rejected"
+              and val("SELECT count(*) FROM lot_contract_equipment_use WHERE registration_id=%s",(reg,))==0)
+        # Tegenproef: een andere reden had bij ontvangst een bruikbaar moment; dan telt alleen de status op dat moment (vrij).
+        con.execute("SET LOCAL ROLE mes_app")
+        out=val(resolve173,(in_use_case,"handled"))
+        con.execute("RESET ROLE")
+        check("D173 T01 tegenproef: andere reden, zelfde moment, toen vrij: Akkoord vastgelegd",out=={"status":"handled"}
+              and val("SELECT count(*) FROM lot_contract_equipment_use WHERE registration_id=%s AND equipment_id=%s",(reg,eqs["F173-ELDERS"]))==1)
     finally:
         con.execute("ROLLBACK")
         con.execute("RESET ROLE")
