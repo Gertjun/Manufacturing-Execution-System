@@ -15,6 +15,14 @@ export class GeenVerbinding extends Error {
   }
 }
 
+/** #173 (D174): wel een antwoord, maar niet te lezen; of de server iets aannam, is onzeker. Telt als geen verbinding. */
+export class OnzekereUitkomst extends GeenVerbinding {
+  constructor(public status: number) {
+    super();
+    this.message = "Onleesbaar antwoord van de server; de uitkomst is onzeker";
+  }
+}
+
 export async function stuur<T>(methode: string, pad: string, body?: unknown, extra?: Record<string, string>, signal?: AbortSignal): Promise<T> {
   const headers: Record<string, string> = { ...extra };
   if (body !== undefined) headers["content-type"] = "application/json";
@@ -28,8 +36,17 @@ export async function stuur<T>(methode: string, pad: string, body?: unknown, ext
   // Een antwoord dat halverwege stokt of wordt afgebroken, geldt als geen verbinding (onzekere uitkomst, regel blijft staan).
   let tekst: string;
   try { tekst = await r.text(); } catch { throw new GeenVerbinding(); }
-  const data = tekst ? JSON.parse(tekst) : null;
-  if (!r.ok) throw new ApiFout(r.status, data?.fout ?? `Fout ${r.status}`, data);
+  // #173 (D174): de server antwoordt altijd met leesbare inhoud. Een antwoord dat niet te lezen is (bijvoorbeeld een
+  // pagina van een tussenstation), zegt niet of de server de invoer aannam: een onzekere uitkomst, nooit een weigering.
+  // De wachtrij behandelt dat als geen verbinding: de regel blijft wachten en gaat later met dezelfde sleutel opnieuw,
+  // die de server maar één keer aanneemt.
+  let data: unknown;
+  try { data = tekst ? JSON.parse(tekst) : null; } catch { throw new OnzekereUitkomst(r.status); }
+  // G-170-B1 V02: een fout van de server heeft altijd de vaste vorm { fout: "..." }. Een andere vorm, of 502, 503 of 504
+  // (tussenstation, of een server die niet bij de database kan), zegt niet of de invoer is aangenomen: ook onzeker.
+  const fout = (data as { fout?: unknown } | null)?.fout;
+  if (!r.ok && (r.status === 502 || r.status === 503 || r.status === 504 || typeof fout !== "string")) throw new OnzekereUitkomst(r.status);
+  if (!r.ok) throw new ApiFout(r.status, fout as string, data);
   return data as T;
 }
 

@@ -29,8 +29,11 @@ function tekenBalk() {
   let verbinding: HTMLElement | null = null;
   if (s && ingelogd) {
     const underReview = s.verbonden && !s.inloggenNodig && s.fout === 0 && s.wacht === 0 && s.beoordeling > 0;
-    const klasse = s.unsupported || s.fout > 0 || s.inloggenNodig || s.opslagProbleem ? "verbinding probleem" : !s.verbonden ? "verbinding uit" : underReview ? "verbinding review" : "verbinding";
-    const tekst = s.unsupported
+    const klasse = s.verouderd || s.unsupported || s.fout > 0 || s.inloggenNodig || s.opslagProbleem ? "verbinding probleem" : !s.verbonden ? "verbinding uit" : underReview ? "verbinding review" : "verbinding";
+    const tekst = s.verouderd
+      // #174 (D174): een nieuwere versie is in een ander tabblad geladen; dit tabblad verstuurt niets.
+      ? "Nieuwe versie: herlaad dit scherm"
+      : s.unsupported
       // G-161-B3 P02: zonder Web Locks wordt niets verstuurd; invoer blijft veilig op deze pc.
       ? "Browser niet ondersteund: niets verstuurd"
       : s.inloggenNodig
@@ -46,7 +49,9 @@ function tekenBalk() {
           : s.wacht > 0 ? `Versturen (${s.wacht})`
             // #161: centraal bewaard, wacht op beoordeling; geen storing, dus geen rode melding.
             : underReview ? `Verbonden · ${s.beoordeling} ter beoordeling` : "Verbonden";
-    verbinding = h("a", { class: klasse, href: s.inloggenNodig ? "#/login" : "#/wachtrij", title: "Status van de verbinding en de wachtrij" }, h("span", {}, tekst));
+    verbinding = s.verouderd
+      ? h("a", { class: klasse, href: location.href, title: "Herlaad het scherm met de nieuwe versie", onclick: (e: Event) => { e.preventDefault(); location.reload(); } }, h("span", {}, tekst))
+      : h("a", { class: klasse, href: s.inloggenNodig ? "#/login" : "#/wachtrij", title: "Status van de verbinding en de wachtrij" }, h("span", {}, tekst));
   }
 
   const actief = (r: string) => (route === r || (r === "stappen" && route === "stap") ? "page" : undefined);

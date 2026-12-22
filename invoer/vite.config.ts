@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { defineConfig, type Plugin } from "vite";
 
 // Maakt sw.js met de lijst van alle gebouwde bestanden, zodat de app
@@ -28,5 +28,8 @@ export default defineConfig({
   base: "/invoer/",
   server: { proxy: Object.fromEntries(apiPaden.map((p) => [p, API])), fs: { allow: [".."] } },
   build: { target: "es2022" },
+  // #174 (D174): elke bouw (en elke start van de ontwikkelserver) krijgt een eigen versie-aanduiding; een tabblad dat een
+  // andere, later geladen versie ziet, verstuurt niets meer (invoer/src/wachtrij.ts).
+  define: { __INPUT_BUILD_ID__: JSON.stringify(randomUUID()) },
   plugins: [serviceWorker()],
 });

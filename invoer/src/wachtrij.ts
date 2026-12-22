@@ -1,7 +1,7 @@
 // Offline wachtrij. Elke invoer wordt eerst lokaal bewaard en daarna, op
 // volgorde, naar de server gestuurd. Alles krijgt een id van dit apparaat,
 // dus opnieuw versturen na een haperende verbinding maakt nooit dubbele records.
-import { ApiFout, GeenVerbinding, nieuwId, stuur } from "./api";
+import { ApiFout, GeenVerbinding, OnzekereUitkomst, nieuwId, stuur } from "./api";
 import { opslag } from "./opslag";
 import { sessie } from "./sessie";
 import type { Registratie } from "./types";
@@ -59,12 +59,17 @@ export interface Status {
   unsupported: boolean;
   /** #171 (D168): bewaren op deze pc mislukte; wat de server al aannam, is daarmee niet geweigerd. */
   opslagProbleem: boolean;
+  /** #174 (D174): in een ander tabblad is een andere (nieuwere) versie van het invoerscherm geladen; dit tabblad verstuurt niets. */
+  verouderd: boolean;
 }
 
-let status: Status = { verbonden: navigator.onLine, wacht: 0, fout: 0, beoordeling: 0, archived: 0, inloggenNodig: false, unsupported: false, opslagProbleem: false };
+let status: Status = { verbonden: navigator.onLine, wacht: 0, fout: 0, beoordeling: 0, archived: 0, inloggenNodig: false, unsupported: false, opslagProbleem: false, verouderd: false };
 const luisteraars = new Set<(s: Status) => void>();
 let bezig = false;
 let opnieuw: number | undefined;
+
+/** De laatst bekende status (voor schermen die er een vaste tekst bij tonen). */
+export const queueStatus = (): Status => status;
 
 export function opStatus(fn: (s: Status) => void) {
   luisteraars.add(fn);
@@ -143,6 +148,7 @@ export async function restartableStarts(): Promise<Actie[]> {
  * gereserveerd ID (onzekere uitkomst) blijft: de server neemt een start met hetzelfde ID maar één keer aan.
  */
 export async function claimRestart(start: Actie): Promise<{ id: string; attempts: number }> {
+  assertCurrentTab(); // #174 (D174)
   const token = sessie.token;
   const identity = sessie.inhoud();
   if (!token || !sessie.geldig() || !identity?.operatorId || identity.gedeeld) throw new Error("Log eerst in met je eigen account");
@@ -218,8 +224,56 @@ const queueLocks = () => (globalThis.navigator as (Navigator & { locks?: LockMan
  */
 export async function withQueueLock<T>(fn: () => Promise<T>): Promise<T | undefined> {
   const locks = queueLocks();
-  return locks?.request ? locks.request("batchgui-wachtrij", fn) as Promise<T> : undefined;
+  // #174 (D174): ook wie al op het slot wachtte, doet niets meer zodra er een andere versie is geladen.
+  return locks?.request ? locks.request("batchgui-wachtrij", () => isStaleTab() ? undefined : fn()) as Promise<T | undefined> : undefined;
 }
+
+/**
+ * #174 (D174): na een update kan er nog een tabblad openstaan met de vorige code, die nieuwere afspraken over de wachtrij
+ * niet kent (zoals de markering van #171). Elk tabblad schrijft bij het laden zijn versie en een oplopend volgnummer in
+ * `localStorage` (gedeeld door alle tabbladen van deze pc). Ziet een tabblad daar een andere versie met een hoger
+ * volgnummer, dan is het verouderd: het verstuurt niets meer (wachtrij, afstemming, middelkeuze, achtergebleven invoer,
+ * opnieuw starten) en vraagt om herladen. Lokaal kan het de wachtrij nog wel wijzigen (een regel verwijderen, nieuwe invoer
+ * bewaren); dat verstuurt het tabblad met de nieuwe versie. Het laatst geladen tabblad bepaalt de versie, ook als dat een
+ * oudere bouw is; herladen brengt een tabblad op de versie van de server. Een volgnummer en geen klok, zodat een verzette
+ * klok niets uitmaakt. Werkt `localStorage` niet (of is het vol), dan kan een nieuwe versie zich niet aanmelden en is er
+ * geen controle (zoals vóór #174) (G-170-B1 V06).
+ */
+declare const __INPUT_BUILD_ID__: string | undefined;
+const OWN_BUILD = typeof __INPUT_BUILD_ID__ === "string" && __INPUT_BUILD_ID__ ? __INPUT_BUILD_ID__ : "onbekend";
+const BUILD_STORAGE_KEY = "batchgui:invoer:bouw:v1";
+export const STALE_TAB_MESSAGE = "Er is een nieuwere versie van het invoerscherm geopend. Dit tabblad verstuurt niets meer: herlaad het scherm (F5). Je invoer blijft op deze pc bewaard.";
+let ownLoadSeq = 0;
+let staleTab = false;
+function storedBuild(): { build: string; seq: number } | undefined {
+  try {
+    const v = JSON.parse(globalThis.localStorage?.getItem(BUILD_STORAGE_KEY) ?? "null") as { build?: unknown; seq?: unknown } | null;
+    return v && typeof v.build === "string" && typeof v.seq === "number" && Number.isSafeInteger(v.seq) && v.seq > 0 ? { build: v.build, seq: v.seq } : undefined;
+  } catch { return undefined; }
+}
+/** Meld dit tabblad aan met zijn versie (bij het laden van de module). */
+function announceBuild() {
+  ownLoadSeq = (storedBuild()?.seq ?? 0) + 1;
+  try { globalThis.localStorage?.setItem(BUILD_STORAGE_KEY, JSON.stringify({ build: OWN_BUILD, seq: ownLoadSeq })); } catch { /* geen controle */ }
+}
+/** Is in een ander tabblad later een andere versie geladen? Eenmaal verouderd, blijft dit tabblad dat tot herladen. */
+export function isStaleTab(): boolean {
+  if (staleTab) return true;
+  const now = storedBuild();
+  if (now && now.build !== OWN_BUILD && now.seq > ownLoadSeq) {
+    staleTab = true;
+    meld({ verouderd: true });
+  }
+  return staleTab;
+}
+/** Voor handelingen die de wachtrij wijzigen of versturen: in een verouderd tabblad met een duidelijke melding weigeren. */
+export function assertCurrentTab() {
+  if (isStaleTab()) throw new Error(STALE_TAB_MESSAGE);
+}
+/** Alleen voor tests: dit tabblad opnieuw aanmelden alsof het net geladen is. */
+export function announceBuildForTest() { staleTab = false; meld({ verouderd: false }); announceBuild(); }
+announceBuild();
+globalThis.addEventListener?.("storage", (event: StorageEvent) => { if (event.key === BUILD_STORAGE_KEY) isStaleTab(); });
 
 // #161 (D164): andere tabbladen horen dat de wachtrij veranderde en tonen dan de actuele stand.
 const queueChannel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("batchgui-wachtrij") : null;
@@ -285,6 +339,17 @@ function sameContent(x: unknown, y: unknown): boolean {
   const kx = Object.keys(x).sort(), ky = Object.keys(y).sort();
   return kx.length === ky.length && kx.every((k, i) => k === ky[i] && sameContent((x as Record<string, unknown>)[k], (y as Record<string, unknown>)[k]));
 }
+/**
+ * #170 (D174): de server bewaart van geweigerde invoer alleen de velden die de route kent. De bewaarde inhoud is dan de
+ * eigen inhoud zonder onbekende velden: elk veld dat de server teruggeeft, moet hier precies zo staan; lijsten even lang.
+ */
+function knownSubset(server: unknown, own: unknown): boolean {
+  if (sameContent(server, own)) return true;
+  if (Array.isArray(server) || Array.isArray(own)) return Array.isArray(server) && Array.isArray(own) && server.length === own.length && server.every((v, i) => knownSubset(v, own[i]));
+  if (!server || !own || typeof server !== "object" || typeof own !== "object") return false;
+  return Object.keys(server).every((k) => Object.prototype.hasOwnProperty.call(own, k) &&
+    knownSubset((server as Record<string, unknown>)[k], (own as Record<string, unknown>)[k]));
+}
 /** Een geldig ISO-tijdstip dat precies zo terugkomt (geen 31 februari, G-161-B3 P08). */
 const validMoment = (m: string) => { const t = Date.parse(m); return Number.isFinite(t) && new Date(t).toISOString() === m; };
 let lookupCursor = 0;
@@ -308,7 +373,7 @@ async function withTimeout<T>(run: (signal: AbortSignal) => Promise<T>): Promise
 export async function reconcileInputCases(): Promise<boolean> {
   const token = sessie.token;
   const identity = sessie.inhoud();
-  if (!token || !sessie.geldig() || !identity || identity.gedeeld || !identity.operatorId) return false;
+  if (isStaleTab() || !token || !sessie.geldig() || !identity || identity.gedeeld || !identity.operatorId) return false;
   const { sub, operatorId } = identity as { sub: string; operatorId: string };
   const changed = await withQueueLock(async () => {
     if (!sameSession(token, sub, operatorId)) return false;
@@ -350,7 +415,7 @@ export async function reconcileInputCases(): Promise<boolean> {
       const c = combo(action.pad, key, action.aangemaakt);
       const matches = answer.filter((x) => combo(x.path, x.request_key, x.registered_at) === c);
       const match = matches.length === 1 && typeof matches[0].case_id === "string" && UUID.test(matches[0].case_id) &&
-        CASE_STATES.has(matches[0].status) && sameContent(matches[0].payload, action.body ?? {}) ? matches[0] : null;
+        CASE_STATES.has(matches[0].status) && knownSubset(matches[0].payload, action.body ?? {}) ? matches[0] : null;
       if (matches.length && !match) continue; // afwijkend antwoord of andere inhoud: niets doen
       // G-161-B6 S04: archiveren en de optimistische kopie ongeldig maken in één transactie; geen koppeling = kopie ongemoeid.
       const registrationForCopy = registrationOf(action);
@@ -381,11 +446,64 @@ export async function reconcileInputCases(): Promise<boolean> {
     }
     return any;
   }) ?? false;
-  if (changed) {
+  // #177 (D174): daarna de status van zaken van collega's op deze pc.
+  const othersChanged = await reconcileCasesOfOthers(token, sub, operatorId).catch(() => false);
+  if (changed || othersChanged) {
     await tel();
     announceQueueChange(true);
   }
-  return changed;
+  return changed || othersChanged;
+}
+
+let othersCursor = 0;
+/**
+ * #177 (D174): een regel van een collega met een centrale zaak (doorgestuurd door een ploegleider, of eerder door die
+ * collega zelf bevestigd) bleef "open" tot die collega weer op deze pc inlogde, en hield zo onder meer het keuringsbesluit
+ * tegen. De pc vraagt nu met de sessie van wie er is alleen de status van die zaken (zaken van deze pc, geen inhoud).
+ * Afgehandeld of afgewezen: de regel wordt gearchiveerd, zoals bij een eigen zaak, en de optimistische kopie van die
+ * collega wordt ongeldig. Open of niet gevonden: niets veranderen; een open zaak houdt het besluit dus tegen.
+ */
+async function reconcileCasesOfOthers(token: string, sub: string, operatorId: string): Promise<boolean> {
+  return await withQueueLock(async () => {
+    if (!sameSession(token, sub, operatorId)) return false;
+    const rows = (await opslag.alle<Actie>("wachtrij")).filter((a) => a.volgnr !== undefined && !(a.userId === sub && a.operatorId === operatorId) &&
+      linkedCase(a) && !isArchived(a)).sort((x, y) => x.volgnr! - y.volgnr!);
+    const ids = [...new Set(rows.map((a) => a.caseId!.toLowerCase()))];
+    if (!ids.length) return false;
+    const offset = othersCursor % ids.length;
+    const asked = [...ids.slice(offset), ...ids.slice(0, offset)].slice(0, 100);
+    othersCursor = offset + asked.length;
+    let answer: { case_id: string; status: string }[];
+    try {
+      answer = await withTimeout((signal) => stuur<{ case_id: string; status: string }[]>("POST", "/conflicten/offline-invoer/zaakstatus",
+        { cases: asked }, { authorization: `Bearer ${token}` }, signal));
+    } catch { return false; }
+    // Een ongevraagd of onleesbaar antwoord: niets doen.
+    if (!Array.isArray(answer) || !sameSession(token, sub, operatorId) || answer.some((c) => !c || typeof c !== "object" ||
+        typeof c.case_id !== "string" || !asked.includes(c.case_id.toLowerCase()) || !CASE_STATES.has(c.status))) return false;
+    let any = false;
+    for (const row of rows) {
+      const found = answer.filter((c) => c.case_id.toLowerCase() === row.caseId!.toLowerCase());
+      if (found.length !== 1 || (found[0].status !== "handled" && found[0].status !== "rejected")) continue;
+      const next = found[0].status as "handled" | "rejected";
+      const registration = registrationOf(row);
+      const cacheEffect = registration && !createsRegistration(row) && row.userId && row.operatorId ? {
+        prefix: registrationCachePrefix(row.userId + ":" + row.operatorId),
+        id: registration,
+        when: (decision: Actie) => isArchived(decision),
+        apply: (value: unknown) => {
+          const copy = value as CachedCopy;
+          return copy.lokaal && !copy.staleAfterRejection ? { ...copy, staleAfterRejection: true, cacheRevision: nextCacheRevision() } : null;
+        },
+      } : undefined;
+      const outcome = await opslag.updateQueueEntry<Actie>(row.volgnr!, (current) => {
+        if (!sameSession(token, sub, operatorId) || !current || !sameAction(current, row) || isArchived(current)) return null;
+        return { ...current, caseStatus: next };
+      }, cacheEffect);
+      if (outcome !== "unchanged") any = true;
+    }
+    return any;
+  }) ?? false;
 }
 
 // UI krijgt uitsluitend de eigen, aantoonbaar persoonlijk herleidbare acties.
@@ -437,6 +555,7 @@ export async function ownLeftoverInput(): Promise<Actie[]> {
  * met dezelfde sessie en de ongewijzigde regel. Geeft het aantal regels terug.
  */
 export async function confirmOwnLeftover(wachtwoord: string): Promise<number> {
+  assertCurrentTab(); // #174 (D174)
   const token = sessie.token;
   const identity = sessie.inhoud();
   if (!token || !sessie.geldig() || !identity?.operatorId || identity.gedeeld) throw new Error("Log eerst in met je eigen account");
@@ -483,6 +602,7 @@ export async function leftoverOfOthers(): Promise<Actie[]> {
  * zaak. Alleen met verbinding. Geeft het aantal doorgestuurde regels terug.
  */
 export async function forwardLeftover(rows: Actie[], reden: string, wachtwoord: string): Promise<number> {
+  assertCurrentTab(); // #174 (D174)
   const token = sessie.token;
   const identity = sessie.inhoud();
   if (!token || !sessie.geldig() || !identity?.operatorId || identity.gedeeld) throw new Error("Log eerst in met je eigen account");
@@ -648,6 +768,16 @@ export async function heeftWachtende(registratieId: string, behalve?: number): P
   return alle.some((a) => registrationOf(a) === wanted && a.volgnr !== behalve && !isArchived(a));
 }
 
+/**
+ * #177 (D174): wacht deze registratie alleen nog op zaken die open ter beoordeling liggen (eigen of van een collega)?
+ * Dan is er niets meer te versturen; het besluit wacht op de ploegleider.
+ */
+export async function waitingOnlyForReview(registratieId: string): Promise<boolean> {
+  const wanted = registratieId.toLowerCase();
+  const rows = (await opslag.alle<Actie>("wachtrij")).filter((a) => registrationOf(a) === wanted && !isArchived(a));
+  return rows.length > 0 && rows.every(hasConfirmedCase);
+}
+
 /** Nooit naar de server gegaan en op deze pc tegengehouden; wat de server weigerde of al behandelt, hoort hier niet bij. */
 const isHeldUnsent = (a: Actie) => a.status === "beoordeling" && !a.serverRejected && !hasCaseLink(a);
 /**
@@ -741,16 +871,20 @@ function storedAccepted(): string[] {
     return Array.isArray(value) ? value.filter((k): k is string => typeof k === "string") : [];
   } catch { return []; }
 }
-function writeAccepted(keys: string[]) {
+function writeAccepted(keys: string[]): boolean {
   try { globalThis.localStorage?.setItem(ACCEPTED_STORAGE_KEY, JSON.stringify(keys)); } catch { /* het tabblad en het bericht blijven */ }
+  return sameKeys(storedAccepted(), keys);
 }
+const sameKeys = (x: string[], y: string[]) => x.length === y.length && x.every((k, i) => k === y[i]);
 const isAcceptedNotRemoved = (a: Actie) => acceptedNotRemoved.has(acceptedKey(a)) || storedAccepted().includes(acceptedKey(a));
-function rememberAccepted(a: Actie) {
+/** Geeft terug of de markering ook buiten dit tabblad bewaard is (`localStorage`), dus ook na herladen geldt. */
+function rememberAccepted(a: Actie): boolean {
   const key = acceptedKey(a);
   acceptedNotRemoved.add(key);
   const keys = storedAccepted();
-  if (!keys.includes(key)) writeAccepted([...keys, key]);
+  const persisted = keys.includes(key) || writeAccepted([...keys, key]);
   try { queueChannel?.postMessage({ accepted: key }); } catch { /* localStorage en dit tabblad blijven */ }
+  return persisted;
 }
 /**
  * #172 (D169): regels die de server heeft geweigerd, maar waarvan deze pc de weigering niet kon wegschrijven. Zelfde
@@ -771,16 +905,19 @@ function storedRejected(): RejectedOutcome[] {
     return Array.isArray(value) ? value.map(validRejected).filter((r): r is RejectedOutcome => !!r) : [];
   } catch { return []; }
 }
-function writeRejected(list: RejectedOutcome[]) {
+function writeRejected(list: RejectedOutcome[]): boolean {
   try { globalThis.localStorage?.setItem(REJECTED_STORAGE_KEY, JSON.stringify(list)); } catch { /* het tabblad en het bericht blijven */ }
+  return sameKeys(storedRejected().map((r) => r.key), list.map((r) => r.key));
 }
 const rejectedOutcome = (a: Actie) => rejectedNotStored.get(acceptedKey(a)) ?? storedRejected().find((r) => r.key === acceptedKey(a));
-function rememberRejected(a: Actie, status: RejectedOutcome["status"], fout: string) {
+/** Geeft terug of de markering ook buiten dit tabblad bewaard is (`localStorage`). */
+function rememberRejected(a: Actie, status: RejectedOutcome["status"], fout: string): boolean {
   const outcome = validRejected({ key: acceptedKey(a), status, fout })!;
   rejectedNotStored.set(outcome.key, outcome);
   const list = storedRejected();
-  if (!list.some((r) => r.key === outcome.key)) writeRejected([...list, outcome]);
+  const persisted = list.some((r) => r.key === outcome.key) || writeRejected([...list, outcome]);
   try { queueChannel?.postMessage({ rejected: outcome }); } catch { /* localStorage en dit tabblad blijven */ }
+  return persisted;
 }
 /** De uitkomst van deze regel staat al vast op de server (aangenomen of geweigerd): nooit nog eens versturen. */
 const hasSettledOutcome = (a: Actie) => isAcceptedNotRemoved(a) || !!rejectedOutcome(a);
@@ -790,6 +927,20 @@ const anyOutcomeMarks = () => acceptedNotRemoved.size > 0 || storedAccepted().le
  * #175 (D169), G-172-B1 V02: staat er in de wachtrij nog een wachtende regel met een vastgestelde uitkomst die de pc niet
  * kon wegschrijven? Geteld op de wachtrij zelf, zodat een oude markering de melding niet blijvend aanhoudt.
  */
+/**
+ * G-170-B1 V03: staan alle markeringen van dit tabblad (aangenomen of geweigerd, nog niet weggeschreven) ook in
+ * `localStorage`? Zo niet, dan eerst nog eens proberen ze daar te bewaren.
+ */
+function outcomeMarksPersisted(): boolean {
+  const accepted = storedAccepted();
+  const missing = [...acceptedNotRemoved].filter((k) => !accepted.includes(k));
+  if (missing.length && !writeAccepted([...accepted, ...missing])) return false;
+  const rejected = storedRejected();
+  const missingRejected = [...rejectedNotStored.values()].filter((r) => !rejected.some((x) => x.key === r.key));
+  if (missingRejected.length && !writeRejected([...rejected, ...missingRejected])) return false;
+  return true;
+}
+
 async function openOutcomes(): Promise<boolean> {
   try { return (await opslag.alle<Actie>("wachtrij")).some((a) => a.status === "wacht" && hasSettledOutcome(a)); }
   catch { return true; }
@@ -828,7 +979,7 @@ async function settleOutcomeRows(queue: Actie[]): Promise<boolean> {
         const index = kept.indexOf(key);
         if (index >= 0) kept.splice(index, 1);
       }
-    } catch { ok = false; break; }
+    } catch { ok = false; /* #176 (D174): de andere regels toch proberen */ }
   }
   if (kept.length !== keys.length) writeAccepted(kept);
   if (keptRejected.length !== rejectedList.length) writeRejected(keptRejected);
@@ -845,6 +996,8 @@ export function verwerk(options: { periodic?: boolean } = {}): Promise<void> {
   // Een periodieke tik slaat een lopende ronde over en verlengt die niet (G-161-B5 R04).
   if (bezig) { if (!options.periodic) rerunRequested = true; return processing; }
   if (status.inloggenNodig) return Promise.resolve();
+  // #174 (D174): een verouderd tabblad verstuurt niets meer.
+  if (isStaleTab()) return Promise.resolve();
   if (!queueLocks()?.request) {
     // G-161-B3 P02: zonder Web Locks kan verzenden niet veilig over tabbladen heen; niets versturen.
     meld({ unsupported: true });
@@ -866,31 +1019,63 @@ async function runQueue(): Promise<void> {
   try {
     await withQueueLock(async () => {
     before = queueSignature(await opslag.alle<Actie>("wachtrij"));
-    let stopRound = false;
+    /**
+     * #176 (D174): werkt de opslag maar half (weghalen lukt, bijwerken niet, bijvoorbeeld bij een volle schijf), dan
+     * wachten alleen de regels die er last van hebben, samen met de latere regels van dezelfde registratie (de volgorde
+     * per registratie blijft). Andere invoer gaat door. Alleen als ook de markering van een vaststaande uitkomst niet
+     * buiten dit tabblad te bewaren is (`localStorage`), stopt de hele ronde: na herladen zou die regel anders opnieuw kunnen
+     * gaan.
+     */
+    let roundProblem = false;
+    const skipRows = new Set<number>();
+    const skipRegistrations = new Set<string>();
+    const skip = (a: Actie, wholeRegistration: boolean) => {
+      roundProblem = true;
+      meld({ opslagProbleem: true });
+      const registration = registrationOf(a);
+      if (wholeRegistration && registration) skipRegistrations.add(registration);
+      else if (a.volgnr !== undefined) skipRows.add(a.volgnr);
+    };
+    /** Bijwerken dat mislukt, laat deze regel deze ronde staan (hij gaat dan ook niet weg); geeft terug of het lukte. */
+    const writeOrSkip = async (a: Actie, next: Actie, wholeRegistration = false) => {
+      try { await writeIfCurrent(a, next); return true; } catch { skip(a, wholeRegistration); return false; }
+    };
     if (anyOutcomeMarks()) {
       const ok = await settleOutcomeRows(await opslag.alle<Actie>("wachtrij")).catch(() => false);
-      // G-171-B2 V06: lukt het opruimen niet, ook na herladen, dan blijft het opslagprobleem zichtbaar. G-172-B1 V01: en dan
-      // gaat er in deze ronde niets naar de server; zonder werkende opslag kan de pc de uitkomst toch niet bewaren.
-      if (!ok) { meld({ opslagProbleem: true }); stopRound = true; }
+      // G-171-B2 V06: lukt het opruimen niet, ook na herladen, dan blijft het opslagprobleem zichtbaar. De registraties van
+      // die regels wachten (hieronder); de rest gaat door (#176).
+      if (!ok) { roundProblem = true; meld({ opslagProbleem: true }); }
       else if (!(await openOutcomes())) meld({ opslagProbleem: false });
     }
-    while (!stopRound) {
+    // G-170-B1 V03: staat een vaststaande uitkomst alleen in dit tabblad (niet in `localStorage`), dan stopt elke ronde,
+    // niet alleen de eerste: na herladen zou die regel anders opnieuw kunnen gaan, en intussen komen er zulke regels bij.
+    const marksSafe = outcomeMarksPersisted();
+    if (!marksSafe) { roundProblem = true; meld({ opslagProbleem: true }); }
+    while (marksSafe) {
+      if (isStaleTab()) break;
       const alle = await opslag.alle<Actie>("wachtrij");
       // Ook oude acties zonder persoonlijke bevestiging nooit automatisch versturen.
       for (const a of alle) {
+        if (a.volgnr !== undefined && skipRows.has(a.volgnr)) continue;
         if (bevatGeheim(a.body) || (!toegestaanOffline(a.pad) && a.status !== "beoordeling")) {
-          await writeIfCurrent(a, { ...a, body: zonderGeheim(a.body), status: "beoordeling", caseId: undefined, caseStatus: undefined, fout: "Niet toegestane offline handeling; oorspronkelijke niet-geheime gegevens bewaard voor gecontroleerde beoordeling" });
-          a.status = "beoordeling";
+          if (await writeOrSkip(a, { ...a, body: zonderGeheim(a.body), status: "beoordeling", caseId: undefined, caseStatus: undefined, fout: "Niet toegestane offline handeling; oorspronkelijke niet-geheime gegevens bewaard voor gecontroleerde beoordeling" }))
+            a.status = "beoordeling";
         }
+      }
+      // Een wachtende regel met een vaststaande uitkomst die de pc niet kon wegschrijven, houdt zijn registratie tegen (#176).
+      for (const a of alle) {
+        const registration = registrationOf(a);
+        if (a.status === "wacht" && registration && hasSettledOutcome(a)) skipRegistrations.add(registration);
       }
       const identiteit = sessie.inhoud();
       if (!sessie.geldig() || !identiteit || identiteit.gedeeld) { meld({ inloggenNodig: true }); break; }
-      const volgende = alle.find((a) => a.status === "wacht" && !hasSettledOutcome(a));
+      const volgende = alle.find((a) => a.status === "wacht" && !hasSettledOutcome(a) && !(a.volgnr !== undefined && skipRows.has(a.volgnr)) &&
+        !skipRegistrations.has(registrationOf(a) ?? ""));
       if (!volgende) break;
       // Onzekere herkomst of andere persoon: niets versturen of heretiketteren.
       if (!volgende.userId || volgende.userId !== identiteit.sub || volgende.operatorId !== identiteit.operatorId) {
-        await writeIfCurrent(volgende, { ...volgende, status: "beoordeling", caseId: undefined, caseStatus: undefined, fout: "Persoonlijke herkomst niet bevestigd; bewaard voor gecontroleerde beoordeling" });
-        await tel();
+        await writeOrSkip(volgende, { ...volgende, status: "beoordeling", caseId: undefined, caseStatus: undefined, fout: "Persoonlijke herkomst niet bevestigd; bewaard voor gecontroleerde beoordeling" });
+        await tel().catch(() => undefined);
         continue;
       }
       // Een geweigerde start of lotvorming laat niets meer door voor die registratie, van welke operator ook (P03).
@@ -898,9 +1083,9 @@ async function runQueue(): Promise<void> {
       const blockedStart = registration && alle.some((a) => a.volgnr !== volgende.volgnr && createsRegistration(a) &&
         isRefusedStart(a) && registrationOf(a) === registration);
       if (blockedStart) {
-        await writeIfCurrent(volgende, { ...volgende, status: "beoordeling", caseId: undefined, caseStatus: undefined,
-          fout: "Startregistratie niet bevestigd; afhankelijke invoer bewaard voor gecontroleerde beoordeling" });
-        await tel();
+        await writeOrSkip(volgende, { ...volgende, status: "beoordeling", caseId: undefined, caseStatus: undefined,
+          fout: "Startregistratie niet bevestigd; afhankelijke invoer bewaard voor gecontroleerde beoordeling" }, true);
+        await tel().catch(() => undefined);
         continue;
       }
       const startBody = volgende.pad === "/registraties"
@@ -909,22 +1094,27 @@ async function runQueue(): Promise<void> {
       const explicitStart = startBody?.control_recipe_revisie_id !== undefined || startBody?.control_recipe_stap_id !== undefined;
       if (explicitStart && (typeof startBody?.control_recipe_revisie_id !== "string" || !startBody.control_recipe_revisie_id ||
           typeof startBody.control_recipe_stap_id !== "string" || !startBody.control_recipe_stap_id)) {
-        await writeIfCurrent(volgende, { ...volgende, status: "beoordeling", caseId: undefined, caseStatus: undefined,
-          fout: "Recepttoepassing ontbreekt of is onvolledig; startverzoek bewaard voor gecontroleerde beoordeling" });
-        await tel();
+        await writeOrSkip(volgende, { ...volgende, status: "beoordeling", caseId: undefined, caseStatus: undefined,
+          fout: "Recepttoepassing ontbreekt of is onvolledig; startverzoek bewaard voor gecontroleerde beoordeling" }, true);
+        await tel().catch(() => undefined);
         continue;
       }
       const token = sessie.token;
       if (!token || sessie.inhoud()?.sub !== identiteit.sub) break;
       const owner = identiteit.sub + ":" + identiteit.operatorId;
       // #171 (D168): een lokale fout vóór het versturen is geen serverweigering; niets verstuurd, de regel blijft wachten.
+      // #176: alleen deze registratie wacht; de rest gaat door.
       let baseRevision: string | undefined;
       try { baseRevision = registration ? await copyRevision(registration, owner) : undefined; }
-      catch { meld({ opslagProbleem: true }); break; }
+      catch { skip(volgende, true); continue; }
       if (token !== sessie.token) { rerunRequested = true; break; }
+      if (isStaleTab()) break;
       let accepted = false, stored = true, removed = true;
       try {
         const antwoord = await withTimeout((signal) => stuur("POST", volgende.pad, volgende.body, { ...koppen(volgende), authorization: `Bearer ${token}` }, signal));
+        // G-170-B1 V02: op een wachtrijpad antwoordt de server nooit leeg; een leeg antwoord kan van een tussenstation komen
+        // terwijl de server niets kreeg. Onzeker: de regel blijft wachten.
+        if (antwoord === null || antwoord === undefined) throw new OnzekereUitkomst(200);
         accepted = true;
         meld({ verbonden: true });
         // #171 (D168): vanaf hier staat de uitkomst vast: de server heeft de regel aangenomen. Een fout bij het bewaren op
@@ -936,6 +1126,7 @@ async function runQueue(): Promise<void> {
         // G-171-B1 V04: na een aangenomen verzending is er geen weigering meer mogelijk, wat er ook misging.
         if (accepted) { stored = false; removed = false; }
         else if (e instanceof GeenVerbinding) {
+          // Ook een onleesbaar antwoord (#173): onzeker, de regel blijft wachten en gaat later met dezelfde sleutel.
           meld({ verbonden: false });
           break; // later opnieuw, volgorde blijft bewaard
         }
@@ -959,20 +1150,27 @@ async function runQueue(): Promise<void> {
               serverRejected: true, caseId: undefined, caseStatus: undefined });
           } catch {
             // #172 (D169): de weigering staat vast, maar de pc kan haar niet wegschrijven. Niet nog eens versturen; de
-            // volgende ronde schrijft haar alsnog weg. De ronde stopt: de opslag werkt nu niet betrouwbaar.
-            rememberRejected(volgende, rejectedStatus, (e as Error).message);
-            meld({ opslagProbleem: true });
+            // volgende ronde schrijft haar alsnog weg. #176 (D174): de rest van deze registratie wacht, andere invoer gaat
+            // door, tenzij ook de markering niet buiten dit tabblad te bewaren is.
+            const persisted = rememberRejected(volgende, rejectedStatus, (e as Error).message);
+            skip(volgende, true);
             await tel().catch(() => undefined);
-            break;
+            if (!persisted) break;
+            continue;
           }
         }
       }
       if (accepted) {
-        if (!removed) rememberAccepted(volgende);
+        const persisted = removed || rememberAccepted(volgende);
         // #175 (D169): de melding blijft zolang er nog een vastgestelde uitkomst openstaat.
-        meld({ opslagProbleem: !stored || !removed || await openOutcomes() });
-        // Lukt het weghalen niet, dan stopt deze ronde: de opslag van deze pc werkt nu niet betrouwbaar.
-        if (!removed) { await tel().catch(() => undefined); break; }
+        meld({ opslagProbleem: roundProblem || !stored || !removed || await openOutcomes() });
+        if (!removed) {
+          // #176 (D174): alleen deze registratie wacht; is de markering niet buiten dit tabblad te bewaren, dan stopt de ronde.
+          skip(volgende, true);
+          await tel().catch(() => undefined);
+          if (!persisted) break;
+          continue;
+        }
       }
       await tel();
       // G-161-B4 Q01: wisselt de sessie tijdens een verzending, dan stopt deze ronde direct.
