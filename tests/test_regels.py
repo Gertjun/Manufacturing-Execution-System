@@ -6687,6 +6687,31 @@ def main(group="full"):
         bc_nr=val("SELECT batchnummer FROM batch WHERE id=%s",(bc,))
         check("D175 0287 werkpakket noemt een open herbewerking met stap en reden",pakket287.get(bc_nr)=={"processtap_code":st1code,"reason":"Fictief: opnieuw"},str(pakket287))
         con.execute("ROLLBACK TO SAVEPOINT d175_rework"); con.execute("RELEASE SAVEPOINT d175_rework")
+        # #181 (0288, D176): herbewerking na voltooiing: niet meer "voltooid", zichtbaar in uitvoering en werkpakket; daarna weer voltooid.
+        zicht288=lambda: ([x["state"] for x in doe("sup","SELECT control_recipe_execution_overview()") if x["batch_id"]==str(ba)],
+                          [x["state"] for x in doe("op1","SELECT production_execution_package()")["batches"] if x["batch_id"]==str(ba)])
+        check("D176 0288 voltooide batch zonder herbewerking blijft voltooid en uit de lijsten",state(ba)["state"]=="complete" and state(ba)["rework"] is None and zicht288()==([],[]))
+        con.execute("SAVEPOINT d176_rework")
+        con.execute("SET LOCAL session_replication_role = replica")
+        con.execute("INSERT INTO herbewerking(batch_id,processtap_id,reden) VALUES (%s,%s,'Fictief: nogmaals')",(ba,st2))
+        con.execute("SET LOCAL session_replication_role = origin")
+        # De fixturebatch werd vastgehouden toen de laatste stap werd afgerond (C09); dat vasthouden staat nog open.
+        check("D176 0288 vasthouden gaat voor herbewerking",state(ba)["state"]=="held" and state(ba)["rework"]["status"]=="open",str(state(ba)["state"]))
+        hold288=val("SELECT id FROM batch_execution_hold WHERE batch_id=%s AND released_at IS NULL",(ba,))
+        check("D176 0288 vasthouden is ook na voltooiing op te heffen",doe("sup",hr,(gid(),hold288,"Fictief: opgelost","fictief-f121"))["status"]=="released")
+        check("D176 0288 open herbewerking na voltooiing: status, stap en reden",state(ba)["state"]=="rework" and (state(ba)["rework"]["status"],state(ba)["rework"]["processtap_code"],state(ba)["rework"]["reason"])==("open",st2code,"Fictief: nogmaals"),str(state(ba)["rework"]))
+        check("D176 0288 open herbewerking staat in de uitvoering en het werkpakket",zicht288()==(["rework"],["rework"]),str(zicht288()))
+        con.execute("ROLLBACK TO SAVEPOINT d176_rework"); con.execute("RELEASE SAVEPOINT d176_rework")
+        con.execute("SAVEPOINT d176_rework")
+        con.execute("SET LOCAL session_replication_role = replica")
+        con.execute("INSERT INTO herbewerking(batch_id,processtap_id,reden,status,ingetrokken_door,ingetrokken_op,ingetrokken_reden) VALUES (%s,%s,'Fictief: ingetrokken','ingetrokken',%s,now(),'Fictief')",(ba,st2,u["sup"]))
+        con.execute("SET LOCAL session_replication_role = origin")
+        check("D176 0288 een ingetrokken herbewerking telt niet",state(ba)["state"]=="complete" and state(ba)["rework"] is None)
+        con.execute("ROLLBACK TO SAVEPOINT d176_rework"); con.execute("RELEASE SAVEPOINT d176_rework")
+        check("D176 0288 alleen de smalle functies voor de applicatie",[val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+x,)) for x in
+              ("batch_rework(uuid)","lot_contract_start_check(uuid,uuid)","lot_contract_application_context(uuid)","lot_equipment_problem_before_start(uuid,uuid,jsonb)")]==[True,True,False,False])
+        check("D176 0288 onbekende lottoepassing heeft geen receptgegevens",val("SELECT lot_contract_application_context(gen_random_uuid())") is None)
+        d121(None,"D176 0288 start voor een andere receptfase geweigerd","SELECT lot_contract_start_check(%s,gen_random_uuid())",(reg1,),"andere receptfase","55000")
         check("D175 0287 zonder open herbewerking is het veld leeg",[b.get("rework","ontbreekt") for b in doe("op1","SELECT production_execution_package()")["batches"] if b["batchnummer"]==bc_nr]==[None])
     finally:
         con.execute("ROLLBACK")

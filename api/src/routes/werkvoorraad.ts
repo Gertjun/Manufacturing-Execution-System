@@ -12,7 +12,8 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
     preHandler: personalSession,
     schema: { tags: ["werkvoorraad"], description: "Offline werkpakket (D129 V1/V2). De pc bewaart het tot afmelden; de server blijft leidend bij synchronisatie.",
       response: { 200: Type.Object({ version: Type.Integer(), issued_at: Type.String(), offline_valid_until: Type.String(),
-        batches: Type.Array(Type.Object({}, { additionalProperties: true })) }) } },
+        batches: Type.Array(Type.Object({}, { additionalProperties: true })),
+        lots: Type.Optional(Type.Array(Type.Object({}, { additionalProperties: true }), { description: "Lots die op een lotstap wachten, met de receptgegevens van die stap (D176)" })) }) } },
   }, async (req) => persoonlijkeTransactie(app.db, req, async (tx) =>
     (await tx.query("SELECT fabriek.production_execution_package() AS data")).rows[0].data));
 

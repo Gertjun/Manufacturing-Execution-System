@@ -142,7 +142,8 @@ export async function stappenScherm() {
     // #160/122 en 59 (D175): dezelfde grens als in de stap zelf. Wat klaarstaat maar nu niet kan starten, telt apart; zonder
     // overzicht van de server komt het aantal uit het werkpakket.
     const ready = pakket?.batches.filter((b) => b.ready_steps?.includes(s.code) && !l.gestart.has(`${s.code}|${b.batchnummer}`)) ?? [];
-    const waiting = o?.wachtend ?? (s.is_lot_stap ? 0 : ready.length);
+    const readyLots = pakket?.lots?.filter((x) => x.step_code === s.code && !l.gestart.has(`${s.code}|${x.lotnummer}`)).length ?? 0;
+    const waiting = o?.wachtend ?? (s.is_lot_stap ? 0 : ready.length + readyLots);
     const blocked = s.is_lot_stap ? 0 : Math.min(waiting, ready.filter((b) => isBlockedInPackage(b, s.code, pakket!.version, !overzicht.vers)).length);
     const formable = s.is_lot_stap ? lots?.formable ?? 0 : 0;
     const wachtend = waiting - blocked + formable;
@@ -469,6 +470,10 @@ export async function stapScherm(code: string) {
       w.wachtend.push({ soort: "batch", nummer: b.batchnummer, sinds: null, product: b.product,
         // #160/70 (D175): een herbewerking blijft ook zonder verbinding als herbewerking herkenbaar.
         ...(b.rework?.processtap_code === code ? { herbewerking: b.rework.reason } : {}) });
+  // #182 (D176): ook de lots die volgens het pakket op deze lotstap wachten.
+  if (!vers && pakket) for (const l of pakket.lots ?? [])
+    if (l.step_code === code && !w.wachtend.some((x) => x.nummer === l.lotnummer) && !w.open.some((r) => r.lotnummer === l.lotnummer))
+      w.wachtend.push({ soort: "lot", nummer: l.lotnummer, sinds: null, product: l.product, lot_contract_required: true, ...(l.rework ? { herbewerking: l.rework } : {}) });
   const localState = await lokaleAanpassingen();
   w = pasAan(s, w, localState);
   const [plan, voorstellen, stil, teKeuren, keuzes] = await Promise.all([planVandaag(code), s.is_lot_stap ? openVoorstellen() : Promise.resolve([]), lopendeStilstand(code),
@@ -491,7 +496,7 @@ export async function stapScherm(code: string) {
         : s.is_lot_stap ? "Hier worden batches één lot. Hoeveel staat bij het work request; bij oudere batches zonder recept zijn het er 4." : s.niveau === "batch" ? "Per batch" : "Per lot")),
     h("div", { class: "kop-rechts" },
       vers ? null : h("span", { class: "label label-wacht" }, "Laatst bekende stand"),
-      pakket?.batches.length ? h("span", { class: "label werkpakket-geldig" }, `Offline geldig tot ${tijd(pakket.offline_valid_until)}`) : null,
+      pakket && (pakket.batches.length || pakket.lots?.length) ? h("span", { class: "label werkpakket-geldig" }, `Offline geldig tot ${tijd(pakket.offline_valid_until)}`) : null,
       opVloer && !stil ? h("button", { class: "knop", onclick: () => stilstandMelden(s, opnieuw) }, "Stilstand melden") : null),
   );
 

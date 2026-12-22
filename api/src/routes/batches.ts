@@ -96,7 +96,9 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
         response: {
           200: Type.Intersect([
             Batch,
-            Type.Object({ registraties: Type.Array(RegistratieKort), besluiten: Type.Array(Besluit) }),
+            Type.Object({ registraties: Type.Array(RegistratieKort), besluiten: Type.Array(Besluit),
+              rework: Type.Optional(Type.Union([Type.Null(), Type.Object({ processtap_code: Type.String(), processtap_name: Type.String(), reason: Type.String(), ordered_at: Type.String(), status: Type.String() })],
+                { description: "Lopende herbewerking, tot alles opnieuw is gedaan en gekeurd (#181, D176)" })) }),
           ]),
         },
       },
@@ -114,7 +116,8 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
           WHERE b.batchnummer = $1 ORDER BY d.besloten_op`,
         [req.params.batchnummer],
       );
-      return { ...batch, registraties, besluiten } as never;
+      const [current] = await lees<{ rework: object | null }>(app.db, "SELECT batch_rework(id) AS rework FROM batch WHERE batchnummer = $1", [req.params.batchnummer]);
+      return { ...batch, registraties, besluiten, rework: current?.rework ?? null } as never;
     },
   );
 

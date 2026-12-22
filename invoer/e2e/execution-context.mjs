@@ -247,6 +247,53 @@ export async function executionContextTests({ browser, origin, check }) {
   await page.locator("#g-T18").waitFor({ timeout: 8000 });
   check("128 met verbinding vanzelf verder", true);
 
+  // ---------- #182: receptgegevens van de lotstap uit het werkpakket, ook zonder verbinding ----------
+  await clearQueue(page);
+  const APPLICATION = "ffffffff-1820-4182-8182-000000000001";
+  const lotPackage = (extra = {}) => ({ lot_id: "ffffffff-1820-4182-8182-000000000002", lotnummer: "L-2026-1820", product: "P1", step_code: "PS18", application_id: APPLICATION, valid_until: hours(8), rework: null,
+    context: { code: "LCR-L-2026-1820", revision: 1, occurrence: { element_code: "PH18", element_name: "Afvullen", repeat_no: 2, repeat_count: 2 },
+      fields: [{ veld_code: "T18", parameter_code: "TEMP", target_value: 50, operating_lower: null, operating_upper: null, process_lower: 40, process_upper: 60, specification_lower: null, specification_upper: null, statistical_lower: null, statistical_upper: null }],
+      instructions: [{ code: "I1", element_code: "PH18", phase: true, text: "Controleer de vulling", confirmation_required: true }], materials: [], materials_governed: false,
+      equipment_options: [{ requirement_code: "LIJN", description: "Verpakkingslijn", required_count: 1, candidates: [{ equipment_code: "V-01", equipment_name: "Lijn 1", problem: null }] }] }, ...extra });
+  let lots = [lotPackage()];
+  server.package = () => ({ version: 2, issued_at: hours(0), offline_valid_until: hours(8), batches: [], lots });
+  server.work = () => ({ open: [], wachtend: [] }); server.overview = [];
+  const refreshPackage = async (n) => { await go(page, "#/stappen"); await tile(page, "Process Step 18").waitFor();
+    await page.waitForFunction(async (v) => { const { leesWerkpakket } = await import("/invoer/src/werkpakket.ts"); return (await leesWerkpakket())?.lots?.[0]?.valid_until === v; }, n); };
+  await refreshPackage(lots[0].valid_until);
+  server.mode = "offline"; await page.reload();
+  await tile(page, "Process Step 18").waitFor({ timeout: 15000 });
+  check("#182 tegel telt het lot uit het werkpakket", (await text(tile(page, "Process Step 18"))) === "1 klaar");
+  await go(page, "#/stap/PS18");
+  await page.locator(".rij", { hasText: "L-2026-1820" }).getByRole("button", { name: "Start" }).click();
+  await page.locator("#g-T18").waitFor();
+  const lotText = await page.locator("#scherm").innerText();
+  check("#182 zonder verbinding meteen lotcontract, fase, grens, instructie en middel", lotText.includes("Lot-Control Recipe van lot L-2026-1820") && lotText.includes("(2e)")
+    && lotText.includes("40,0 tot 60,0") && lotText.includes("Controleer de vulling") && lotText.includes("LIJN Verpakkingslijn"));
+  await page.locator("#g-T18").fill("70"); await page.locator("#g-T18").blur();
+  check("#182 markering volgt de receptgrens, niet de algemene grens", (await page.locator(".veld", { has: page.locator("#g-T18") }).getAttribute("data-markering")) === "buiten_grens");
+  await page.locator("#g-T18").fill("51"); await page.getByRole("button", { name: "Opslaan" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Opslaan" }).click();
+  await page.locator(".veld-waarde", { hasText: "51" }).waitFor();
+  await page.reload(); await page.locator(".veld-waarde", { hasText: "51" }).waitFor({ timeout: 15000 });
+  const postsBefore = server.posts.length;
+  server.mode = "online"; await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await page.locator(".kop-rechts", { hasText: "Open" }).waitFor({ timeout: 8000 });
+  const lotPosts = server.posts.slice(postsBefore).filter((p) => p.path.startsWith("/registraties"));
+  check("#182 start noemt de receptfase waarvoor de gegevens golden; daarna de meting", lotPosts[0]?.body.lot_application_id === APPLICATION && lotPosts[0].body.lotnummer === "L-2026-1820"
+    && lotPosts[1]?.body.waarden?.[0]?.gemeten === 51);
+  // Verlopen pakket of niet-aantoonbare gegevens: starten kan, invoeren wacht op de server.
+  for (const [name, extra] of [["verlopen", { valid_until: hours(-1) }], ["zonder gegevens", { valid_until: hours(7), context: null }]]) {
+    lots = [lotPackage(extra)];
+    await refreshPackage(lots[0].valid_until); server.mode = "offline"; await page.reload();
+    await go(page, "#/stap/PS18");
+    await page.locator(".rij", { hasText: "L-2026-1820" }).getByRole("button", { name: "Start" }).click();
+    await page.getByText("Je start is bewaard op deze pc").waitFor();
+    check(`#182 pakket ${name}: geen invoer op algemene grenzen`, (await page.locator("#scherm input").count()) === 0
+      && await page.evaluate(async () => { const { opslag } = await import("/invoer/src/opslag.ts"); return (await opslag.alle("wachtrij")).every((a) => a.body.lot_application_id === undefined); }));
+    await clearQueue(page); server.mode = "online"; await page.reload();
+  }
+
   // ---------- #165: invoer die binnenkomt tijdens het verwerken van een antwoord ----------
   const race = await page.evaluate(async (reg) => {
     const { opslag } = await import("/invoer/src/opslag.ts"), { registratieSleutel, registratieIdentiteit, bewaarEigenRegistratie, leesEigenRegistratie } = await import("/invoer/src/registratieopslag.ts");
@@ -348,6 +395,12 @@ export async function executionContextTests({ browser, origin, check }) {
   await page.getByRole("heading", { name: "Geschiedenis van de batch" }).waitFor();
   const rows = await page.locator("ul.lijst .rij").allInnerTexts();
   check("127 tweede receptfase is geen tweede poging; herbewerking wel", !rows[0].includes("poging") && rows[1].includes("Drogen 2") && !rows[1].includes("poging") && rows[2].includes("Process Step 2, poging 2"));
+
+  // ---------- #181: herbewerking open ----------
+  server.history = { ...server.history, rework: { processtap_code: "PS2", processtap_name: "Process Step 2", reason: "Fictief: te vochtig", ordered_at: hours(-1), status: "open" } };
+  await go(page, "#/zoek/B-2026-1751");
+  await page.getByText("Herbewerking vanaf PS2 Process Step 2: nog te starten. Reden: Fictief: te vochtig").waitFor();
+  check("#181 batch toont een open herbewerking met stap en reden", true);
 
   // ---------- #167: keuzelijst Middelen breed genoeg ----------
   const equipment = { eis: "LIJN", omschrijving: "Verpakkingslijn", aantal: 1, gekozen: [], kandidaten: [{ middel: "V-01", naam: "Verpakkingslijn 1 grote zakken", reden: "in_use" }] };

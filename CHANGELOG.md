@@ -7,6 +7,11 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- Open herbewerking en lots zonder verbinding (#181, #182, D176, migratie 0288):
+  - Een batch met een open herbewerking heet "Herbewerking open", met stap en reden, tot alles opnieuw is gedaan en gekeurd.
+  - Een herbewerking van een batch die al voltooid was, kan weer op het invoerscherm starten; eerder ontbrak daarvoor het werkpakket.
+  - Een lotstap kun je ook zonder verbinding invullen, met de grenzen en instructies van het recept. Een middel kiezen blijft alleen met verbinding.
+
 - Rest van uitvoering en werken zonder verbinding (H1), met vier losse punten (#160, #165, #166, #167, #168, D175, migratie 0287):
   - Na verzending toont een open registratie of lijst vanzelf de stand van de server; getypte invoer blijft staan.
   - Direct na een start verschijnt niet meer af en toe "Registratie niet gevonden" terwijl de start is aangenomen.

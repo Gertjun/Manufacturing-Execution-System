@@ -2488,7 +2488,7 @@ try {
   await executionContextTests({ browser, origin, check: (naam, ok) => { assert.ok(ok, naam); results.push("D175 " + naam); } });
   for (const naam of results) console.log("OK " + naam);
   // Exacte telling: een stil overgeslagen controle valt zo op (G-161-B4).
-  assert.equal(results.length, 453, `aantal controles ${results.length}`);
+  assert.equal(results.length, 460, `aantal controles ${results.length}`);
   console.log(results.length + " D101-controles geslaagd");
 } finally {
   await browser?.close();

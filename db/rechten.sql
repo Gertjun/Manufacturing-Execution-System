@@ -1359,3 +1359,11 @@ BEGIN
    GRANT EXECUTE ON FUNCTION fabriek.registration_recipe_phases(uuid[]) TO mes_app;
  END IF;
 END $$;
+
+-- #181 en #182 (D176): herbewerking bij een batch en controle van de lottoepassing bij de start (0288).
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=288) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.batch_rework(uuid),fabriek.lot_contract_start_check(uuid,uuid) TO mes_app;
+ END IF;
+END $$;

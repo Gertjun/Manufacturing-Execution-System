@@ -35,7 +35,15 @@ export interface PakketBatch {
   /** #160/70 (D175): open herbewerking van deze batch; ontbreekt in een ouder werkpakket. */
   rework?: { processtap_code: string; reason: string } | null;
 }
-export interface Werkpakket { version: number; issued_at: string; offline_valid_until: string; batches: PakketBatch[] }
+/** #182 (D176): een lot dat op een lotstap wacht, met de receptgegevens van die stap. context null: alleen met verbinding. */
+export interface PackageLot {
+  lot_id: string; lotnummer: string; product: string | null; step_code: string; application_id: string; valid_until: string; rework: string | null;
+  context: { code: string; revision: number; occurrence: { element_code: string; element_name: string; repeat_no?: number | null; repeat_count?: number | null };
+    fields: PakketVeld[]; instructions: PakketStap["instructions"]; materials: PackageMaterial[]; materials_governed: boolean;
+    equipment_options: { requirement_code: string; description: string; required_count: number;
+      candidates: { equipment_code: string; equipment_name: string; problem: string | null }[] }[] } | null;
+}
+export interface Werkpakket { version: number; issued_at: string; offline_valid_until: string; batches: PakketBatch[]; lots?: PackageLot[] }
 
 const SLEUTEL = "werkpakket:v1";
 // De stappenconfiguratie en de MES-bevoegdheden gaan mee, zodat het invoerscherm na herladen zonder verbinding
@@ -139,6 +147,26 @@ export function toepassingsStart(b: PakketBatch, stapcode: string, version: numb
 export function isBlockedInPackage(b: PakketBatch, stepCode: string, version: number, offline: boolean): boolean {
   if (b.held || (offline && !geldig(b))) return true;
   try { toepassingsStart(b, stepCode, version); return false; } catch { return true; }
+}
+
+/** #182 (D176): het lot uit het pakket voor deze stap, als de receptgegevens er zijn en nog gelden. */
+export function usableLot(p: Werkpakket | null, lotNumber: string, stepCode: string): PackageLot | undefined {
+  const lot = p?.lots?.find((l) => l.lotnummer === lotNumber && l.step_code === stepCode);
+  return lot?.context && geldig(lot) ? lot : undefined;
+}
+
+/** Lokale registratie van een lotstap aanvullen met het lotcontract uit het werkpakket; dezelfde weergave als van de server. */
+export function withLotContext(reg: Registratie, lot: PackageLot): Registratie {
+  const c = lot.context!;
+  const filled = metWerkpakket(reg, { batch_id: "", batchnummer: "", batch_status: "", product: lot.product, job_order_code: "", job_status: "", state: "", held: false,
+    valid_until: lot.valid_until, ready_steps: [], control_recipe: { code: c.code, revision: c.revision }, materials_governed: c.materials_governed,
+    steps: [{ processtap_code: reg.stapcode, control_recipe_stap_id: lot.application_id, element_code: c.occurrence.element_code, element_name: c.occurrence.element_name,
+      fields: c.fields, instructions: c.instructions, equipment: [], materials: c.materials }] });
+  const recipe = filled.control_recipe!;
+  if ((c.occurrence.repeat_count ?? 1) > 1) recipe.receptfase = { ...recipe.receptfase!, herhaling: { nummer: c.occurrence.repeat_no!, aantal: c.occurrence.repeat_count! } };
+  if (c.equipment_options.length) recipe.middelkeuze = c.equipment_options.map((q) => ({ eis: q.requirement_code, omschrijving: q.description, aantal: q.required_count, gekozen: [],
+    kandidaten: q.candidates.map((e) => ({ middel: e.equipment_code, naam: e.equipment_name, reden: e.problem })) }));
+  return filled;
 }
 
 /** Lokale registratie aanvullen met de Control Recipe uit het werkpakket (receptwaarden, instructies, middelen). */

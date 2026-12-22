@@ -5,10 +5,12 @@ import { sessie } from "../sessie";
 import { heeftProductRecht, rechtenOnline } from "../rechten";
 import type { Registratie } from "../types";
 import { caseAction, caseSubject, phaseText, type InputCaseContext } from "../../../gedeeld/input-case";
+import { reworkText, type Rework } from "../../../gedeeld/rework";
 import { bezigBij, disclosure, h, laden, melding, tijd, toon, vastHouden, vraag } from "../ui";
 import { acties, afgeschermdeActies, archivedActions, confirmOwnLeftover, createsRegistration, currentQueueVersion, forwardLeftover, hasCaseLink, hasConfirmedCase, isArchived, leftoverOfOthers, onQueueChanged, ownLeftoverInput, queueStatus, reconcileInputCases, refreshQueueStatus, STALE_TAB_MESSAGE, verwerk, verwijder, type Actie } from "../wachtrij";
 
 interface BatchDetail {
+  rework?: Rework | null;
   product?: string | null;
   batchnummer: string;
   status: string;
@@ -158,6 +160,7 @@ function toonBatch(b: BatchDetail) {
     h("div", { class: "kop" }, h("div", {}, h("p", { class: "sub" }, "Batch"), h("h1", { class: "getal" }, b.batchnummer),
       b.lotnummer ? h("p", { class: "sub" }, "In lot ", h("a", { href: `#/zoek/${b.lotnummer}` }, b.lotnummer)) : null),
       h("span", { class: `label ${b.status === "afgekeurd" ? "label-buiten_grens" : b.status === "in_beoordeling" ? "label-wacht" : "label-open"}` }, statusTekst[b.status] ?? b.status)),
+    b.rework ? h("p", { class: "waarschuwing", style: "margin-top:16px" }, reworkText(b.rework)) : null,
     zoekVorm(b.batchnummer),
     magBeoordeling && b.status === "in_productie"
       ? h("div", { class: "knoppen" }, h("button", { class: "knop", onclick: () => besluit("in_beoordeling", `${b.batchnummer} in beoordeling zetten`, "In beoordeling zetten") }, "In beoordeling zetten"))

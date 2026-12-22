@@ -8,7 +8,7 @@ import { acties, blockedRegistration, eigenActie, finishRestart, isRestartableSt
 
 import { heeftProductRecht } from "./rechten";
 import { assertLocalCopyUsable, bewaarEigenRegistratie, claimEquipmentRequest, clearEquipmentRequest, copyRevision, isLocalCopyStale, leesEigenRegistratie, readEquipmentRequest, registratieIdentiteit, applyServerEquipment, needsEquipmentRefresh, refreshEquipment, registrationSnapshot, STALE_COPY_MESSAGE, storeEquipmentChoice, type EquipmentRequest } from "./registratieopslag";
-import { bewaardeStappen, geldig, metWerkpakket, leesWerkpakket, toepassingsStart, type ApplicationSelection } from "./werkpakket";
+import { bewaardeStappen, geldig, usableLot, withLotContext, metWerkpakket, leesWerkpakket, toepassingsStart, type ApplicationSelection } from "./werkpakket";
 let stappenCache: Stap[] | null = null;
 let stappenToken: string | null = null;
 
@@ -103,11 +103,17 @@ export async function startStap(stapcode: string, nummer: { batchnummer?: string
     return b?.stapcode === stapcode && (b.batchnummer ?? b.lotnummer) === number;
   })) throw new Error(RESTART_ONLY_MESSAGE);
   const { s, id, reg, selectie } = await prepareStart(stapcode, nummer, application, product, herbewerking, nieuwId());
-  // #160/128 (D175): de pc kent het bevroren lotcontract niet. Tot de server de start bevestigt, is er geen invoer op algemene grenzen.
-  if (lotContract && nummer.lotnummer) { reg.contextPending = true; reg.velden = []; reg.grondstoffen = []; }
+  // #160/128 (D175) en #182 (D176): staan de receptgegevens van deze lotstap in het werkpakket, dan kan de invoer meteen. Anders is
+  // er geen invoer op algemene grenzen: de pc wacht tot de server de start bevestigt.
+  let applicationField = {};
+  if (lotContract && nummer.lotnummer) {
+    const lot = usableLot(await leesWerkpakket(), nummer.lotnummer, stapcode);
+    if (lot) { withLotContext(reg, lot); applicationField = { lot_application_id: lot.application_id }; }
+    else { reg.contextPending = true; reg.velden = []; reg.grondstoffen = []; }
+  }
   await voegToe({
     omschrijving: `${stapcode} starten voor ${nummer.batchnummer ?? nummer.lotnummer}`,
-    methode: "POST", pad: "/registraties", body: { id, stapcode, ...nummer, ...selectie }, registratieId: id,
+    methode: "POST", pad: "/registraties", body: { id, stapcode, ...nummer, ...selectie, ...applicationField }, registratieId: id,
   }, { registratie: reg, startRecht: s.soort === "keuring" ? "inspection.start" : "execution.start" }, token);
   return reg;
 }

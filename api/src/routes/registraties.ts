@@ -225,17 +225,19 @@ const routes: FastifyPluginAsyncTypebox<{ startRequestTestRoutes?: boolean }> = 
           lotnummer: Type.Optional(LotNummer),
           control_recipe_revisie_id: Type.Optional(Type.String({ format: "uuid" })),
           control_recipe_stap_id: Type.Optional(Type.String({ format: "uuid" })),
+          lot_application_id: Type.Optional(Type.String({ format: "uuid", description: "Lotstap uit het werkpakket: de receptfase waarvoor de getoonde gegevens golden (D176)" })),
         }),
         response: { 200: RegistratieDetail, 201: RegistratieDetail },
       },
     },
     async (req, reply) => {
       const { pcId, operatorId } = await invoerContext(app.db, req);
-      const { id, stapcode, batchnummer, lotnummer, control_recipe_revisie_id, control_recipe_stap_id } = req.body;
+      const { id, stapcode, batchnummer, lotnummer, control_recipe_revisie_id, control_recipe_stap_id, lot_application_id } = req.body;
       const expliciet = control_recipe_revisie_id !== undefined || control_recipe_stap_id !== undefined;
       if (expliciet && (!id || !batchnummer || lotnummer || !control_recipe_revisie_id || !control_recipe_stap_id))
         throw new ApiFout(400, "Een recepttoepassing vereist batch, registratie-ID, revisie-ID en stap-ID");
       if (!batchnummer === !lotnummer) throw new ApiFout(400, "Geef een batchnummer óf een lotnummer");
+      if (lot_application_id && !lotnummer) throw new ApiFout(400, "Een lottoepassing hoort bij een lotnummer");
       let opnieuw = false;
       const nieuwId = await invoerTransactie(app.db, req, async (tx) => {
         if (id) await tx.query("SELECT legacy_start_request_lock($1)", [id]);
@@ -267,6 +269,7 @@ const routes: FastifyPluginAsyncTypebox<{ startRequestTestRoutes?: boolean }> = 
               await tx.query("SELECT execution_occurrence_start($1,$2,$3,$4,$5,$6,$7)",
                 [stapcode,batchId,control_recipe_revisie_id ?? null,control_recipe_stap_id ?? null,pcId,operatorId,id]);
             }
+            if (lot_application_id) await tx.query("SELECT lot_contract_start_check($1,$2)", [id, lot_application_id]);
             opnieuw = true;
             return id;
           }
@@ -284,6 +287,8 @@ const routes: FastifyPluginAsyncTypebox<{ startRequestTestRoutes?: boolean }> = 
           operatorId,
           id ?? null,
         ]);
+        // #182 (D176): de start hoort bij de receptfase die de medewerker zag; anders gaat de hele start terug.
+        if (lot_application_id) await tx.query("SELECT lot_contract_start_check($1,$2)", [rows[0].id, lot_application_id]);
         return rows[0].id as string;
       });
       return reply.status(opnieuw ? 200 : 201).send((await registratieDetail(app.db, nieuwId)) as never);

@@ -1,0 +1,4 @@
+// #181 (D176): een lopende herbewerking van een batch in gewone woorden; dezelfde tekst in het portaal en het invoerscherm.
+export interface Rework { processtap_code: string; processtap_name: string; reason: string; ordered_at: string; status: "open" | "running" | "quality" }
+const STATUS: Record<Rework["status"], string> = { open: "nog te starten", running: "bezig; alle volgende stappen gaan opnieuw", quality: "wacht op de keuring van Kwaliteit" };
+export const reworkText = (r: Rework): string => `Herbewerking vanaf ${r.processtap_code} ${r.processtap_name}: ${STATUS[r.status] ?? r.status}. Reden: ${r.reason}`;
