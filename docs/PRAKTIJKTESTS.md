@@ -170,6 +170,24 @@ Nieuw sinds de vorige kandidaat; toets naast W46-01–14 met hetzelfde registrat
 | W61-08 | Elke rol: lok een bevestiging, een informatiemelding en een fout uit (bijvoorbeeld fout wachtwoord bij een besluit) (D153). | Sluitknop werkt met muis en toetsenbord; melding blijft staan zolang de muis erop staat; daarna verdwijnt hij na ongeveer 5 / 10 / 15 s. |
 | W61-09 | Operator en ploegleider: hulp (vraagteken) openen en afdrukken. | Operator ziet receptmaat, Middelen en "(2e)"; ploegleider "(2e)"; elk blad op één A4. |
 
+### Aanvulling hertest fase 6.1, ronde 2 (D164–D174, 22 december 2026)
+
+Nieuw sinds de kandidaat van W61. Toets naast W46-01–14 en W61-01–09, met hetzelfde registratievoorschrift. Kandidaatbron en schema (0286) staan in HERKOMST.txt van het artifact `MES-Windows-fase6-1-hertest-0286`. Begin met een upgrade: bestaande map `data` en `instellingen.json` uit de vorige kandidaat meenemen (L3), niet opnieuw beginnen. "Zonder verbinding" betekent hier: netwerkkabel los of wifi uit op de pc met het invoerscherm, terwijl de server blijft draaien.
+
+| ID | Rol / uitvoering | Verwacht resultaat |
+|---|---|---|
+| W62-01 | Beheer: na de upgrade Beheer → Server openen; daarna een batch en een lot uit de vorige ronde opzoeken. | Nieuwe versie en schema 0286 zichtbaar; eerdere fictieve gegevens zijn er nog. |
+| W62-02 | Operator, zonder verbinding: een meting invoeren die de server zal weigeren (bijvoorbeeld op een al afgeronde stap), verbinding herstellen, daarna als ploegleider **Invoer ter beoordeling** openen (D164). | De regel wordt rood op de pc; bij de ploegleider staat één zaak met de ingevoerde velden; na Afhandelen of Afwijzen verdwijnt de rode regel van de pc. |
+| W62-03 | Operator: zonder verbinding een middel kiezen; daarna met verbinding een middel dat bezet is; ploegleider gebruikt de uitzondering (D165/D166). | Zonder verbinding: duidelijke melding dat het alleen met verbinding kan; bezet middel geweigerd met reden; uitzondering van de ploegleider werkt met wachtwoord en reden. |
+| W62-04 | Operator A voert zonder verbinding iets in en logt uit; operator B logt in op dezelfde pc; ploegleider stuurt de achtergebleven invoer van A door (D167/D170). | B ziet geen inhoud van A; de ploegleider kan die invoer met reden naar Invoer ter beoordeling sturen; daar staat hij onder de naam van A. |
+| W62-05 | Operator: zonder verbinding een start invoeren die de server bij het versturen weigert; daarna met verbinding **Opnieuw starten** (D171). | De geweigerde start blijft zichtbaar als geweigerd; opnieuw starten geeft één nieuwe registratie, geen dubbele. |
+| W62-06 | Operator in een lotstap (PS18), zonder verbinding: **Werk klaar** en een verpakkingslijn melden; met verbinding daarna als ploegleider beoordelen (D172/D173). | De melding komt als zaak bij de ploegleider; Akkoord legt het middel vast op het gemelde moment; was de lijn toen geblokkeerd, dan weigert Akkoord met die reden. |
+| W62-07 | Operator, zonder verbinding: een stap **Afronden**; daarna de verbinding herstellen terwijl het scherm openstaat. | De stap is één keer afgerond; geen rode regel en geen zaak bij de ploegleider. |
+| W62-08 | Twee tabbladen met het invoerscherm open; daarna in één tabblad op F5 drukken na de upgrade (#174). Herhaal met een tabblad uit de vorige versie als dat nog open staat. | Een tabblad met een oudere versie toont "Nieuwe versie: herlaad dit scherm" en verstuurt niets; na herladen werkt het weer. Tabbladen van vóór deze versie kennen de melding nog niet: herlaad die zelf. |
+| W62-09 | Ploegleider: een zaak van een collega afhandelen terwijl die collega is uitgelogd; daarna als Kwaliteit een keuringsbesluit nemen op die registratie (#177). | Na afhandelen houdt de invoer van de collega het besluit niet meer tegen; staat de zaak nog open, dan zegt de melding dat de invoer bij de ploegleider ligt. |
+
+Niet fysiek te testen zonder hulpmiddelen en daarom alleen in de geautomatiseerde tests: een volle schijf of half werkende opslag (#171, #172, #175, #176) een onleesbaar antwoord van een tussenstation (#173), en een afronding waarvan het antwoord onderweg verloren gaat (#180).
+
 De vergelijkingshulp `vergelijk.ts` vereist een ontwikkelomgeving met broncode en databaseverbinding; het zelfstandige laptoppakket bevat die niet. Vergelijk daarom tijdens de Windows-test via de schermen; eventuele technische vergelijking alleen in een afzonderlijke gecontroleerde fictieve omgeving. Geen database-eigenaarcredentials delen. Fysieke scanner, wandscherm, 4K en fabrieksnetwerk die ontbreken blijven niet uitgevoerd. Geen functionele acceptatie, release of pilotvrijgave zonder expliciet besluit.
 
 ### W46-01 eerste poging (30 november 2026)
