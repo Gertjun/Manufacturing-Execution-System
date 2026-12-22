@@ -10,7 +10,7 @@ import { acties, isArchived, isRestartableStart, voegToe, type Actie } from "../
 import { vorigeOverdrachtBlok } from "./overdracht";
 import { lotComposition } from "./lot-composition";
 import { zetScanActie } from "../scan";
-import { geldig, leesWerkpakket, vernieuwWerkpakket, toepassingsStart, type ApplicationSelection, type PakketBatch } from "../werkpakket";
+import { geldig, isBlockedInPackage, leesWerkpakket, storedPcSteps, storePcSteps, vernieuwWerkpakket, toepassingsStart, type ApplicationSelection, type PakketBatch } from "../werkpakket";
 
 /** Wat er lokaal al gebeurd is maar nog niet in de werkvoorraad van de server staat. */
 async function lokaleAanpassingen() {
@@ -91,18 +91,39 @@ async function kwaliteitScherm() {
   );
 }
 
+/** #160/80 (D175): lots uit een work request die nu gevormd kunnen worden, en die nog niet compleet zijn. */
+async function lotFormationCounts(): Promise<{ formable: number; notReady: number } | null> {
+  if (!enigRecht("execution.lot.create")) return null;
+  const list = await stuur<WrLot[]>("GET", "/lots/work-requests").catch(() => null);
+  return Array.isArray(list) ? { formable: list.filter((wr) => !wr.blockers.length).length, notReady: list.filter((wr) => wr.blockers.length).length } : null;
+}
+
 export async function stappenScherm() {
   // Kwaliteit heeft een eigen startscherm (#88): zonder de aantallen per processtap.
   if (!enigRecht("execution.start","execution.record","execution.complete","execution.lot.create") && enigRecht("inspection.start","inspection.record","inspection.decide")) return kwaliteitScherm();
   const actueel = vastHouden();
   toon(h("h1", {}, "Kies een stap"), laden());
+  const pcSteps = async () => {
+    try {
+      const r = await haal<Stap[]>("/config/stappen?voorDezePc=true");
+      if (r.vers) void storePcSteps(r.data.map((s) => s.code));
+      return r;
+    } catch (e) {
+      // #160/59 (D175): na herladen zonder verbinding de bewaarde stappen van deze persoon op deze pc.
+      const stored = e instanceof GeenVerbinding ? await storedPcSteps() : null;
+      if (!stored) throw e;
+      return { data: stored, vers: false };
+    }
+  };
   let geladen;
   try {
     geladen = await Promise.all([
-      haal<Stap[]>("/config/stappen?voorDezePc=true"),
+      pcSteps(),
       haal<Overzicht[]>("/werkvoorraad").catch(() => ({ data: [] as Overzicht[], vers: false })),
       lokaleAanpassingen(),
       vorigeOverdrachtBlok(),
+      vernieuwWerkpakket().then(async (p) => p ?? await leesWerkpakket()),
+      lotFormationCounts(),
     ]);
   } catch (e) {
     // #150: zonder verbinding en zonder bewaarde stappenlijst geen onafgevangen fout, maar een melding.
@@ -111,14 +132,21 @@ export async function stappenScherm() {
       h("button", { class: "knop", onclick: () => void stappenScherm() }, "Opnieuw proberen"));
     return;
   }
-  const [{ data: alle }, overzicht, l, overdracht] = geladen;
+  const [{ data: alle }, overzicht, l, overdracht, pakket, lots] = geladen;
   if (!actueel()) return;
 
   const tegel = (s: Stap) => {
     const o = overzicht.data.find((x) => x.stapcode === s.code);
     const lokaalOpen = l.lokaal.filter((r) => r.stapcode === s.code && r.status === "open").length;
     const open = (o?.open ?? 0) + lokaalOpen;
-    const wachtend = o?.wachtend ?? 0;
+    // #160/122 en 59 (D175): dezelfde grens als in de stap zelf. Wat klaarstaat maar nu niet kan starten, telt apart; zonder
+    // overzicht van de server komt het aantal uit het werkpakket.
+    const ready = pakket?.batches.filter((b) => b.ready_steps?.includes(s.code) && !l.gestart.has(`${s.code}|${b.batchnummer}`)) ?? [];
+    const waiting = o?.wachtend ?? (s.is_lot_stap ? 0 : ready.length);
+    const blocked = s.is_lot_stap ? 0 : Math.min(waiting, ready.filter((b) => isBlockedInPackage(b, s.code, pakket!.version, !overzicht.vers)).length);
+    const formable = s.is_lot_stap ? lots?.formable ?? 0 : 0;
+    const wachtend = waiting - blocked + formable;
+    const notYet = s.is_lot_stap ? lots?.notReady ?? 0 : blocked;
     return h(
       "a",
       { class: open > 0 ? "tegel bezig" : wachtend > 0 ? "tegel" : "tegel leeg", href: `#/stap/${s.code}` },
@@ -131,6 +159,7 @@ export async function stappenScherm() {
         open > 0 && wachtend > 0 ? ", " : null,
         wachtend > 0 ? `${wachtend} klaar` : null,
         open === 0 && wachtend === 0 ? "Niets klaar" : null,
+        notYet > 0 ? h("span", { class: "tile-blocked" }, s.is_lot_stap ? `${notYet} nog niet compleet` : `${notYet} kan nu niet starten`) : null,
       ),
     );
   };
@@ -437,7 +466,9 @@ export async function stapScherm(code: string) {
   const pakketVan = (nummer: string) => pakket?.batches.find((b) => b.batchnummer === nummer);
   if (!vers && pakket) for (const b of pakket.batches)
     if (b.ready_steps?.includes(code) && !w.wachtend.some((x) => x.nummer === b.batchnummer) && !w.open.some((r) => r.batchnummer === b.batchnummer))
-      w.wachtend.push({ soort: "batch", nummer: b.batchnummer, sinds: null, product: b.product });
+      w.wachtend.push({ soort: "batch", nummer: b.batchnummer, sinds: null, product: b.product,
+        // #160/70 (D175): een herbewerking blijft ook zonder verbinding als herbewerking herkenbaar.
+        ...(b.rework?.processtap_code === code ? { herbewerking: b.rework.reason } : {}) });
   const localState = await lokaleAanpassingen();
   w = pasAan(s, w, localState);
   const [plan, voorstellen, stil, teKeuren, keuzes] = await Promise.all([planVandaag(code), s.is_lot_stap ? openVoorstellen() : Promise.resolve([]), lopendeStilstand(code),
@@ -482,7 +513,7 @@ export async function stapScherm(code: string) {
     try {
       if (knownHold(x)) throw new Error("De ploegleider houdt deze batch vast. Een nieuwe stap start pas na vrijgeven.");
       if (context.blocked) throw new Error(context.label ?? "Recepttoepassing ontbreekt.");
-      const reg = await startStap(s.code, x.soort === "batch" ? { batchnummer: x.nummer } : { lotnummer: x.nummer }, context, x.product, x.herbewerking);
+      const reg = await startStap(s.code, x.soort === "batch" ? { batchnummer: x.nummer } : { lotnummer: x.nummer }, context, x.product, x.herbewerking, x.lot_contract_required);
       if (actueel()) location.hash = `#/reg/${reg.id}`;
     } catch (error) {
       if (actueel()) melding((error as Error).message, "fout");
@@ -510,13 +541,13 @@ export async function stapScherm(code: string) {
     ...lotSamenstellen(s, { ...w, wachtend: w.wachtend.filter(x => heeftProductRecht(x.product,"execution.lot.create")) }, voorstellen)];
   else {
     const eerste = eersteBatchStap === s.code;
-    klaar = [
-      h("h2", {}, s.is_lot_stap ? "Batches klaar voor een lot" : "Klaar om te starten"),
-      w.wachtend.length
-        ? h(
+    const expired = (x: Werkvoorraad["wachtend"][number]) => !vers && !!pakketVan(x.nummer) && !geldig(pakketVan(x.nummer)!);
+    // #160/122 (D175): wat nu niet kan starten, staat apart en nooit onder "Klaar om te starten".
+    const cannotStart = (x: Werkvoorraad["wachtend"][number]) => !s.is_lot_stap && (knownHold(x) || waitingContext(x).blocked || expired(x));
+    const rows = (list: Werkvoorraad["wachtend"]) => h(
             "ul",
             { class: "lijst" },
-            w.wachtend.map((x) => {
+            list.map((x) => {
               const context = waitingContext(x);
               const held = knownHold(x);
               const refused = refusedStartFor(x);
@@ -530,7 +561,7 @@ export async function stapScherm(code: string) {
                     // D157 (voorstel 9): wie mag vasthouden en vrijgeven, gaat direct naar deze batch in Batchuitvoering.
                     held && heeftProductRecht(x.product, "execution.hold")
                       ? h("a", { class: "knop knop-klein", href: `../portaal/index.html#/productie/uitvoering/${encodeURIComponent(x.nummer)}` }, "Naar Batchuitvoering") : null,
-                    !vers && pakketVan(x.nummer) && !geldig(pakketVan(x.nummer)!) ? h("span", { class: "label label-wacht" }, "Werkpakket verlopen") : null),
+                    expired(x) ? h("span", { class: "label label-wacht" }, "Werkpakket verlopen") : null),
                   h("div", { class: "rij-info" }, x.herbewerking
                     ? [x.product, `Terug naar deze stap: ${x.herbewerking}`].filter(Boolean).join(" · ")
                     : [x.product, eerste ? "Nog niet gestart" : x.sinds ? `Klaar sinds ${tijd(x.sinds)}` : ""].filter(Boolean).join(" · ")), context.label ? h("div", { class: "rij-info recepttoepassing" }, context.label) : null,
@@ -547,7 +578,7 @@ export async function stapScherm(code: string) {
                 !held && context.blocked && heeftProductRecht(x.product, "execution.start", "execution.record", "execution.correct")
                   ? h("button", { class: "knop", onclick: () => reportStartBlock(x.nummer, s.code, s.naam, context.label, opnieuw) }, "Blokkade melden")
                   : null,
-                !kanStarten(x.product) || s.is_lot_stap || context.blocked || held ? null : refused
+                !kanStarten(x.product) || s.is_lot_stap || cannotStart(x) ? null : refused
                   ? h("div", { class: "rij-keuze" },
                       h("button", { class: "knop knop-hoofd", disabled: !navigator.onLine, onclick: () => restartWaiting(x, refused, context) },
                         refused.restartId ? "Opnieuw proberen" : "Opnieuw starten"),
@@ -562,8 +593,15 @@ export async function stapScherm(code: string) {
                 ),
               );
             }),
-          )
+          );
+    const startable = w.wachtend.filter((x) => !cannotStart(x)), blocked = w.wachtend.filter(cannotStart);
+    klaar = [
+      h("h2", {}, s.is_lot_stap ? "Batches klaar voor een lot" : "Klaar om te starten"),
+      startable.length ? rows(startable)
+        : blocked.length ? h("p", { class: "leeg" }, "Er is nu niets dat kan starten.")
         : h("p", { class: "leeg" }, eerste ? "Er staat vandaag geen uitgegeven werk klaar in deze stap. Werk dat voor een latere dag is gepland, verschijnt op die dag. Moet er vandaag iets gebeuren? Vraag de ploegleider om werkuitgifte (ook voor spoedwerk)." : "Nog niets klaar voor deze stap."),
+      blocked.length ? h("h2", {}, `Kan nu niet starten (${blocked.length})`) : null,
+      blocked.length ? rows(blocked) : null,
     ].filter(Boolean) as Node[];
   }
   // Afgerond, maar wacht nog op de metingen en de vrijgave van Kwaliteit (#64).

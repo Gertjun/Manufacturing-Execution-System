@@ -1351,3 +1351,11 @@ BEGIN
    GRANT EXECUTE ON FUNCTION fabriek.execution_input_case_pc_status(uuid,jsonb) TO mes_app;
  END IF;
 END $$;
+
+-- #160 H1 (D175): receptfase en poging in de geschiedenis van een batch of lot (0287).
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=287) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.registration_recipe_phases(uuid[]) TO mes_app;
+ END IF;
+END $$;

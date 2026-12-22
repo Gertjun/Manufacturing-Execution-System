@@ -4,7 +4,7 @@ import { ApiFout, GeenVerbinding, haal, nieuwId, stuur } from "./api";
 import { markeringVoorVeld } from "./markering";
 import { sessie } from "./sessie";
 import type { Registratie, Stap, VeldMetWaarde } from "./types";
-import { acties, blockedRegistration, eigenActie, finishRestart, isRestartableStart, claimRestart, restartableStarts, dropEquipmentExceptions, heeftWachtende, heldInput, isArchived, markEquipmentException, refusedStart, registrationOf, queuedActions, startRefusalMessage, unsentInput, verwerk, voegToe, voegActiesToe, withQueueLock, assertCurrentTab, waitingOnlyForReview, type Actie } from "./wachtrij";
+import { acties, blockedRegistration, eigenActie, finishRestart, isRestartableStart, claimRestart, restartableStarts, dropEquipmentExceptions, heeftWachtende, heldInput, isArchived, markEquipmentException, refusedStart, registrationOf, queuedActions, startRefusalMessage, unsentInput, verwerk, voegToe, voegActiesToe, withQueueLock, assertCurrentTab, waitingOnlyForReview, ownPendingFor, type Actie } from "./wachtrij";
 
 import { heeftProductRecht } from "./rechten";
 import { assertLocalCopyUsable, bewaarEigenRegistratie, claimEquipmentRequest, clearEquipmentRequest, copyRevision, isLocalCopyStale, leesEigenRegistratie, readEquipmentRequest, registratieIdentiteit, applyServerEquipment, needsEquipmentRefresh, refreshEquipment, registrationSnapshot, STALE_COPY_MESSAGE, storeEquipmentChoice, type EquipmentRequest } from "./registratieopslag";
@@ -92,7 +92,8 @@ function lokaal(s: Stap, id: string, nummer: { batchnummer?: string; lotnummer?:
 /** Start een stap voor een batch of lot. Geeft de (lokale) registratie terug. Met herbewerking (de reden): de server
  *  maakt van deze start de herbewerking die Kwaliteit of de productiemanager heeft aangemaakt (#61). */
 export async function startStap(stapcode: string, nummer: { batchnummer?: string; lotnummer?: string },
-  application: { selection: ApplicationSelection | null; packageRequired: boolean }, product?: string | null, herbewerking?: string | null) {
+  application: { selection: ApplicationSelection | null; packageRequired: boolean }, product?: string | null, herbewerking?: string | null,
+  lotContract = false) {
   const token = sessie.token;
   // G-169-B4 P01: is je eigen start van deze batch geweigerd, dan kan dat alleen via Opnieuw starten (D171), nooit als
   // gewone start in de wachtrij (ook niet via de scanner).
@@ -102,6 +103,8 @@ export async function startStap(stapcode: string, nummer: { batchnummer?: string
     return b?.stapcode === stapcode && (b.batchnummer ?? b.lotnummer) === number;
   })) throw new Error(RESTART_ONLY_MESSAGE);
   const { s, id, reg, selectie } = await prepareStart(stapcode, nummer, application, product, herbewerking, nieuwId());
+  // #160/128 (D175): de pc kent het bevroren lotcontract niet. Tot de server de start bevestigt, is er geen invoer op algemene grenzen.
+  if (lotContract && nummer.lotnummer) { reg.contextPending = true; reg.velden = []; reg.grondstoffen = []; }
   await voegToe({
     omschrijving: `${stapcode} starten voor ${nummer.batchnummer ?? nummer.lotnummer}`,
     methode: "POST", pad: "/registraties", body: { id, stapcode, ...nummer, ...selectie }, registratieId: id,
@@ -364,7 +367,7 @@ export async function corrigeerGrondstof(reg: Registratie, code: string, partij:
     reden,
     ...(vervangt ? { vervangt } : {}),
   });
-  return settled(await bewaarEigenRegistratie({ ...antwoord, lokaal: false }, identiteit, baseRevision), identiteit, true);
+  return settled(await bewaarEigenRegistratie({ ...antwoord, lokaal: false }, identiteit, baseRevision, ownPendingFor(reg.id)), identiteit, true);
 }
 
 /** Kritisch besluit: uitsluitend rechtstreeks, persoonlijk bevestigd, geen optimistische status. */
@@ -378,7 +381,7 @@ export async function beslisKeuring(reg: Registratie, besluit: "vrijgegeven" | "
   const identiteit = registratieIdentiteit();
   const baseRevision = await copyRevision(reg.id, identiteit);
   const antwoord = await stuur<Registratie>("POST", `/keuringen/${reg.keuring.id}/besluit`, { besluit, reden, wachtwoord, ...(stapcode ? { stapcode } : {}) });
-  return settled(await bewaarEigenRegistratie({ ...antwoord, lokaal: false }, identiteit, baseRevision), identiteit, true);
+  return settled(await bewaarEigenRegistratie({ ...antwoord, lokaal: false }, identiteit, baseRevision, ownPendingFor(reg.id)), identiteit, true);
 }
 
 /** Instructie bevestigen (#121/U1): ook offline, in de wachtrij vóór het afronden; de server controleert de getoonde tekst. */
@@ -651,7 +654,7 @@ export async function corrigeer(reg: Registratie, veldcode: string, gemeten: num
     reden,
     ...(vervangt ? { vervangt } : {}),
   });
-  return settled(await bewaarEigenRegistratie({ ...antwoord, lokaal: false }, identiteit, baseRevision), identiteit, true);
+  return settled(await bewaarEigenRegistratie({ ...antwoord, lokaal: false }, identiteit, baseRevision, ownPendingFor(reg.id)), identiteit, true);
 }
 
 /** Een conflict oplossen (#85): welke invoer blijft. Alleen met verbinding, zoals een correctie. */
@@ -661,14 +664,14 @@ export async function losConflictOp(reg: Registratie, id: string, keuze: "bestaa
   const identiteit = registratieIdentiteit();
   const baseRevision = await copyRevision(reg.id, identiteit);
   const antwoord = await stuur<Registratie>("POST", `/conflicten/${id}/oplossen`, { keuze, reden });
-  return settled(await bewaarEigenRegistratie({ ...antwoord, lokaal: false }, identiteit, baseRevision), identiteit, true);
+  return settled(await bewaarEigenRegistratie({ ...antwoord, lokaal: false }, identiteit, baseRevision, ownPendingFor(reg.id)), identiteit, true);
 }
 
 /**
  * Haal een registratie: van de server als dat kan en er lokaal niets meer
  * onderweg is, anders de lokale kopie.
  */
-export async function registratie(id: string): Promise<Registratie | undefined> {
+export async function registratie(id: string, retried = false): Promise<Registratie | undefined> {
   const identiteit = registratieIdentiteit();
   const token = sessie.token;
   if (token !== sessie.token) throw new Error("Sessie gewijzigd");
@@ -705,7 +708,18 @@ export async function registratie(id: string): Promise<Registratie | undefined> 
       if (await isLocalCopyStale(id, identiteit)) throw new Error(STALE_COPY_MESSAGE);
       throw new Error("De registratie is intussen gewijzigd. Open haar opnieuw.");
     }
-    return settled(await bewaarEigenRegistratie({ ...vers, lokaal: false }, identiteit, baseRevision), identiteit, false);
+    // #165 (D175): kwam er tussen de toets hierboven en het schrijven toch eigen invoer bij (ander tabblad), dan blijft de kopie
+    // met die invoer staan en geldt zij, na dezelfde toets.
+    let kept = false;
+    const pending = ownPendingFor(id, ["wacht", "fout"]);
+    const stored = await bewaarEigenRegistratie({ ...vers, lokaal: false }, identiteit, baseRevision, (queue) => (kept = pending(queue)));
+    if (kept) {
+      const after = await currentSafeCopy();
+      if (after) return after.copy;
+      if (await isLocalCopyStale(id, identiteit)) throw new Error(STALE_COPY_MESSAGE);
+      throw new Error("De registratie is intussen gewijzigd. Open haar opnieuw.");
+    }
+    return settled(stored, identiteit, false);
   } catch (e) {
     if (token !== sessie.token) throw new Error("Sessie gewijzigd");
     const current = await currentSafeCopy();
@@ -716,6 +730,10 @@ export async function registratie(id: string): Promise<Registratie | undefined> 
     // Een eigen nieuw lokaal record kan nog niet bij de server bestaan.
     if (e instanceof ApiFout && e.status === 404 && current && current.copy.lokaal &&
         current.own.some(a => a.status === "wacht" && (a.pad === "/registraties" || a.pad === "/lots"))) return current.copy;
+    // D175: de vraag ging weg vóór de start bij de server aankwam, en intussen heeft de server de start bevestigd (nieuwe
+    // revisie van de kopie). Dan is "niet gevonden" achterhaald: één keer opnieuw vragen.
+    if (!retried && e instanceof ApiFout && e.status === 404 && current && !current.copy.lokaal &&
+        (await copyRevision(id, identiteit)) !== baseRevision) return registratie(id, true);
     throw e;
   }
 }

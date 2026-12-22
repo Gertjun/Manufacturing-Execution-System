@@ -177,6 +177,10 @@ export interface Registratie {
   conflicten?: Conflict[];
   /** Alleen lokaal: er wachten nog acties voor deze registratie. */
   lokaal?: boolean;
+  /** Alleen lokaal (D175): lotstap met lotcontract waarvan de server de start nog niet bevestigde; nog geen invoer. */
+  contextPending?: boolean;
+  /** Geschiedenis van een batch of lot (D175): receptfase, voorkomen en poging binnen die fase. */
+  recipe_phase?: { element_code: string; element_name: string; repeat_no?: number; repeat_count?: number; attempt_no?: number | null };
 }
 
 export interface Instructie {
@@ -188,7 +192,9 @@ export interface Instructie {
 
 export interface Werkvoorraad {
   open: Registratie[];
-  wachtend: { soort: "batch" | "lot"; nummer: string; sinds: string | null; product?: string | null; herbewerking?: string | null; recipe_application_required?: boolean }[];
+  wachtend: { soort: "batch" | "lot"; nummer: string; sinds: string | null; product?: string | null; herbewerking?: string | null; recipe_application_required?: boolean;
+    /** Lot met lotcontract (D175): invoer pas na bevestiging van de start. */
+    lot_contract_required?: boolean }[];
 }
 
 export interface Overzicht {

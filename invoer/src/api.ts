@@ -23,7 +23,37 @@ export class OnzekereUitkomst extends GeenVerbinding {
   }
 }
 
+/**
+ * #168 (D175): ophalen heeft altijd een tijdslimiet. Hangt de server, dan telt dat als geen verbinding en valt het scherm terug
+ * op de laatst bekende stand. Na een overschrijding is de limiet kort, zodat een scherm met meer vragen niet telkens weer
+ * volledig wacht; het eerste antwoord zet de gewone limiet terug. Opslaan houdt zijn eigen limiet (wachtrij).
+ */
+const READ_TIMEOUT_MS = 10_000, READ_TIMEOUT_AFTER_HANG_MS = 2_000;
+let readTimeouts = { normal: READ_TIMEOUT_MS, afterHang: READ_TIMEOUT_AFTER_HANG_MS };
+let serverHangs = false;
+/** Alleen voor tests. */
+export function setReadTimeouts(normal = READ_TIMEOUT_MS, afterHang = READ_TIMEOUT_AFTER_HANG_MS) { readTimeouts = { normal, afterHang }; serverHangs = false; }
+
 export async function stuur<T>(methode: string, pad: string, body?: unknown, extra?: Record<string, string>, signal?: AbortSignal): Promise<T> {
+  return methode !== "GET" || signal ? request<T>(methode, pad, body, extra, signal) : readWithin<T>(pad, readTimeouts.normal, extra);
+}
+
+/** Ophalen met een eigen limiet; na een overschrijding geldt voor alle volgende vragen de korte limiet. */
+export async function readWithin<T>(pad: string, limitMs: number, extra?: Record<string, string>): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => { serverHangs = true; controller.abort(); }, serverHangs ? Math.min(limitMs, readTimeouts.afterHang) : limitMs);
+  try {
+    const answer = await request<T>("GET", pad, undefined, extra, controller.signal);
+    serverHangs = false;
+    return answer;
+  } catch (e) {
+    // Ook een weigering is een antwoord.
+    if (!(e instanceof GeenVerbinding)) serverHangs = false;
+    throw e;
+  } finally { clearTimeout(timer); }
+}
+
+async function request<T>(methode: string, pad: string, body?: unknown, extra?: Record<string, string>, signal?: AbortSignal): Promise<T> {
   const headers: Record<string, string> = { ...extra };
   if (body !== undefined) headers["content-type"] = "application/json";
   if (sessie.token && !headers.authorization) headers.authorization = `Bearer ${sessie.token}`;

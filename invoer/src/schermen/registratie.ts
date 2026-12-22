@@ -6,7 +6,7 @@ import { drukEtikettenAf, FORMATEN, type EtiketInfo, type Formaat } from "../../
 import { beslisKeuring, bevestigInstructie, chooseEquipment, corrigeer, reportEquipmentUse, EQUIPMENT_ONLINE_ONLY, makeEquipmentException, mayMakeEquipmentException, corrigeerGrondstof, losConflictOp, registratie, rondAf, slaGrondstoffenOp, slaWaardenOp, stappen, type GrondstofInvoer, type Invoer, uncertainEquipment } from "../registraties";
 import { sessie } from "../sessie";
 import { heeftProductRecht, rechtenOnline } from "../rechten";
-import { blockedRegistration, earlierValues, heeftWachtende, heldInput, isRestartableStart, opStatus, startRefusalMessage } from "../wachtrij";
+import { blockedRegistration, earlierValues, heeftWachtende, heldInput, isRestartableStart, opStatus, queueStatus, startRefusalMessage, type Status } from "../wachtrij";
 import type { Conflict, Instructie, Markering, EquipmentChoice, Registratie, VeldMetWaarde } from "../types";
 import { bevestig, bezigBij, h, laden, melding, tijd, toon, vastHouden, vraag } from "../ui";
 import { formatExactDecimal } from "../../../gedeeld/notatie";
@@ -99,8 +99,8 @@ async function prefillEarlierValues(id: string, actueel: () => boolean) {
     `${filled} ${filled === 1 ? "waarde" : "waarden"} van je geweigerde start ${filled === 1 ? "staat" : "staan"} klaar. Controleer ze en sla op; pas dan gaan ze mee.`));
 }
 
-// Vernieuw uitsluitend een eigen lokale kwaliteitsregistratie nadat de server
-// de acties voor die registratie heeft verwerkt. Geen optimistische vrijgave.
+// Vernieuw een eigen lokale registratie nadat de server de acties voor die registratie heeft verwerkt: status, receptfase en
+// revisie zijn dan die van de server (#160/47, 77, 84 en 128, D175). Geen optimistische vrijgave.
 // Een andere sessie of route, afgewezen invoer of onopgeslagen tekst blokkeert
 // de automatische verversing.
 let stopVerversing: (() => void) | undefined;
@@ -109,7 +109,7 @@ function watchLocalRegistration(reg: Registratie) {
   stopVerversing = undefined;
   if (!reg.lokaal) return;
   const actueel = vastHouden(), route = location.hash, token = sessie.token;
-  let bezig = false, gestopt = false;
+  let bezig = false, gestopt = false, again = false;
   let stop: (() => void) | undefined;
   const klaar = () => {
     gestopt = true;
@@ -118,10 +118,13 @@ function watchLocalRegistration(reg: Registratie) {
   };
   stopVerversing = klaar;
   const nogActueel = () => !gestopt && actueel() && route === location.hash && token === sessie.token;
-  const getypt = () => [...document.querySelectorAll<HTMLInputElement>("#scherm input")].some(i => i.value.trim() !== "");
-  stop = opStatus(st => {
+  // Ook een open venster of een al gekozen middel is werk van de medewerker dat niet mag verdwijnen.
+  const getypt = () => !!document.querySelector("dialog[open]") ||
+    [...document.querySelectorAll<HTMLInputElement | HTMLSelectElement>("#scherm input, #scherm select")].some(i => i.value.trim() !== "");
+  const check = (st: Status) => {
     if (!nogActueel()) return klaar();
-    if (bezig) return;
+    // Een status tijdens een lopende controle kan net de laatste zijn (alles verstuurd): daarna nog één keer kijken.
+    if (bezig) { again = true; return; }
     bezig = true;
     void (async () => {
       try {
@@ -132,18 +135,26 @@ function watchLocalRegistration(reg: Registratie) {
           showRefusedStart(startRefusalMessage(refusal));
           return;
         }
-        if (!st.verbonden || st.inloggenNodig || getypt() || !heeftProductRecht(reg.product, "inspection.read")) return;
+        if (!st.verbonden || st.inloggenNodig || getypt()) return;
         if (await heeftWachtende(reg.id)) return;
         if (!nogActueel() || getypt()) return;
         const vers = await registratie(reg.id);
         if (!nogActueel() || getypt() || !vers || vers.lokaal || await heeftWachtende(reg.id)) return;
         if (!nogActueel() || getypt()) return;
         klaar();
+        // Achtergrondverversing: de medewerker blijft op dezelfde plek en in hetzelfde veld.
+        const focused = document.activeElement?.closest("#scherm") ? document.activeElement.id : "", top = window.scrollY;
         teken(vers);
+        if (focused && focused !== "scherm") document.getElementById(focused)?.focus({ preventScroll: true });
+        window.scrollTo(0, top);
       } catch { /* behoud het scherm en probeer opnieuw bij een volgende status */ }
-      finally { bezig = false; }
+      finally {
+        bezig = false;
+        if (again && !gestopt) { again = false; check(queueStatus()); }
+      }
     })();
-  });
+  };
+  stop = opStatus(check);
   if (gestopt) stop();
 }
 
@@ -186,7 +197,21 @@ function redrawKeepingInput(reg: Registratie) {
   }
 }
 
+/** #160/128 (D175): lotstap met lotcontract waarvan de server de start nog niet bevestigde. Geen invoer op algemene grenzen. */
+function drawContextPending(reg: Registratie) {
+  toon(
+    h("div", { class: "kop" }, h("div", {}, h("p", { class: "sub" }, h("a", { href: `#/stap/${reg.stapcode}` }, reg.stapnaam)),
+      h("h1", { class: "getal" }, reg.lotnummer ?? reg.batchnummer),
+      h("p", { class: "sub" }, `Lot${reg.product ? ` ${reg.product}` : ""}, gestart ${tijd(reg.gestart_op)} door ${reg.operator} op ${reg.pc}`)),
+      h("div", { class: "kop-rechts" }, h("span", { class: "label label-wacht" }, "Nog niet verstuurd"))),
+    h("p", { class: "waarschuwing", role: "status" }, "Je start is bewaard op deze pc. De receptgegevens van deze lotstap komen van de server; zodra de start is bevestigd, " +
+      "verschijnen ze hier vanzelf en kun je invoeren."),
+    h("p", {}, "Geen verbinding en kan het werk niet wachten? Schrijf de waarden op het lege formulier van deze stap en voer ze in zodra er weer verbinding is."));
+  watchLocalRegistration(reg);
+}
+
 function teken(reg: Registratie) {
+  if (reg.contextPending) return drawContextPending(reg);
   const opVloer = heeftProductRecht(reg.product, "execution.record");
   const isKwaliteit = heeftProductRecht(reg.product, "inspection.record");
   const magBeslissen = heeftProductRecht(reg.product, "inspection.decide") && !reg.lokaal && rechtenOnline();

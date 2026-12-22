@@ -3,6 +3,7 @@ import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import { invoerContext, invoerTransactie } from "../auth.js";
 import { personalSession, requiresPermission, requireTransactionPermission } from "../modules/authorization/access.js";
 import { lees } from "../db.js";
+import { withRecipePhases } from "./registraties.js";
 import { ApiFout, niet } from "../fouten.js";
 import { Batch, BatchNummer, Besluit, PaspoortRegel, RegistratieKort, REGISTRATIE_SQL } from "./schemas.js";
 
@@ -103,9 +104,9 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
     async (req) => {
       const [batch] = await lees(app.db, `${BATCH_SQL} WHERE b.batchnummer = $1 AND authorization_read_execution($2,b.product_id)`, [req.params.batchnummer,req.user.sub]);
       if (!batch) throw niet("Batch");
-      const registraties = await lees(app.db, `${REGISTRATIE_SQL} WHERE b.batchnummer = $1 ORDER BY r.gestart_op, s.volgorde`, [
+      const registraties = await withRecipePhases(app.db, await lees(app.db, `${REGISTRATIE_SQL} WHERE b.batchnummer = $1 ORDER BY r.gestart_op, s.volgorde`, [
         req.params.batchnummer,
-      ]);
+      ]));
       const besluiten = await lees(
         app.db,
         `SELECT d.besluit, d.reden, g.gebruikersnaam AS besloten_door, d.besloten_op

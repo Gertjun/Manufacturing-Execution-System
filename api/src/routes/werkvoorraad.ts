@@ -69,6 +69,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
                 nummer: Type.String(),
                 sinds: Type.Union([Type.Null(), Type.String({ format: "date-time" })]),
                 recipe_application_required: Type.Optional(Type.Boolean()),
+                lot_contract_required: Type.Optional(Type.Boolean({ description: "Lot met bevroren lotcontract: de pc toont de invoer pas na bevestiging van de start (D175)" })),
                 product: Type.Optional(Type.Union([Type.Null(), Type.String()], { description: "Productcode (D55)" })),
                 herbewerking: Type.Optional(Type.Union([Type.Null(), Type.String()], { description: "Reden, als dit een herbewerking is die hier start (#61)" })),
               }),
@@ -85,6 +86,8 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
         app.db,
         `SELECT w.soort, w.nummer, w.sinds, coalesce(pb.code, pl.code) AS product,
                 b.id IS NOT NULL AND batch_has_control_recipe(b.id) AS recipe_application_required,
+                -- Eigen veld: een ouder invoerscherm leest recipe_application_required bij een lot als blokkade (D18).
+                l.id IS NOT NULL AND EXISTS (SELECT 1 FROM lot_contract_progress(l.id)) AS lot_contract_required,
                 (SELECT h.reden FROM herbewerking h JOIN processtap s ON s.id = h.processtap_id
                   WHERE h.status = 'open' AND s.code = $1 AND (h.batch_id = b.id OR h.lot_id = l.id)) AS herbewerking
            FROM werkvoorraad($1) w

@@ -24,6 +24,15 @@ interface ControlRecipeProjectie { occurrence?: { element_code: string; element_
     chosen: { equipment_code: string; equipment_name: string }[];
     candidates: { equipment_code: string; equipment_name: string; problem: string | null }[] }[] }
 
+/** Geschiedenis van een batch of lot: per registratie de receptfase, het voorkomen en de poging binnen die fase (D175). */
+export async function withRecipePhases<T extends object>(db: Db, registrations: T[]): Promise<T[]> {
+  const ids = registrations.map((r) => (r as { id: string }).id);
+  if (!ids.length) return registrations;
+  const rows = await lees<{ registration_id: string; recipe_phase: object }>(db, "SELECT registration_id, recipe_phase FROM registration_recipe_phases($1::uuid[])", [ids]);
+  const phases = new Map(rows.map((r) => [r.registration_id, r.recipe_phase]));
+  return registrations.map((r) => { const phase = phases.get((r as { id: string }).id); return phase ? { ...r, recipe_phase: phase } : r; });
+}
+
 export async function registratieDetail(db: Db, id: string) {
   const [reg] = await lees(db, `${REGISTRATIE_SQL} WHERE r.id = $1`, [id]);
   if (!reg) throw niet("Registratie");

@@ -3,9 +3,9 @@
 // dus opnieuw versturen na een haperende verbinding maakt nooit dubbele records.
 import { ApiFout, GeenVerbinding, OnzekereUitkomst, nieuwId, stuur } from "./api";
 import { opslag } from "./opslag";
-import { sessie } from "./sessie";
+import { onLoginElsewhere, sessie } from "./sessie";
 import type { Registratie } from "./types";
-import { bewaarEigenRegistratie, copyRevision, nextCacheRevision, registrationCachePrefix, registratieIdentiteit, STALE_COPY_MESSAGE, type CachedCopy } from "./registratieopslag";
+import { bewaarEigenRegistratie, CONTEXT_PENDING_MESSAGE, copyRevision, nextCacheRevision, registrationCachePrefix, registratieIdentiteit, STALE_COPY_MESSAGE, type CachedCopy } from "./registratieopslag";
 import { rechten, heeftProductRecht } from "./rechten";
 
 export interface Actie {
@@ -77,7 +77,15 @@ export function opStatus(fn: (s: Status) => void) {
   return () => luisteraars.delete(fn);
 }
 
+// #166 (D175): voor welke aanmelding "Opnieuw inloggen nodig" geldt. Meldt iemand zich in een ander tabblad aan, dan is dat
+// token een ander en vervalt de melding hier ook.
+let loginNeededFor: string | null = null;
+function clearLoginNeededAfterNewLogin() {
+  if (status.inloggenNodig && sessie.token !== loginNeededFor && sessie.geldig()) meld({ inloggenNodig: false });
+}
+
 function meld(wijziging: Partial<Status>) {
+  if (wijziging.inloggenNodig) loginNeededFor = sessie.token;
   status = { ...status, ...wijziging };
   luisteraars.forEach((fn) => fn(status));
 }
@@ -714,6 +722,7 @@ export async function voegActiesToe(nieuweActies: NieuweActie[], context?: Conte
       // G-161-B6 S03: markering in dezelfde transactie; S02: nooit het oude formulier als geheel wegschrijven.
       const current = currentCopy as CachedCopy | undefined;
       if (current?.staleAfterRejection) throw new Error(STALE_COPY_MESSAGE);
+      if (current?.contextPending) throw new Error(CONTEXT_PENDING_MESSAGE);
       const next = current && context.applyTo ? context.applyTo(current) : context.registratie;
       // G-161-B7 T03: rechten en offline-toelating opnieuw op de actuele kopie (product, stap) toetsen.
       if (next !== context.registratie) for (const actie of nieuweActies) controleerOfflineActie(actie, { ...context, registratie: next });
@@ -762,11 +771,19 @@ export async function verwijder(volgnr: number, expected?: Actie) {
 
 /** Heeft deze registratie nog acties in de wachtrij (behalve `behalve`)? */
 export async function heeftWachtende(registratieId: string, behalve?: number): Promise<boolean> {
-  const alle = await opslag.alle<Actie>("wachtrij");
+  return pendingFor(registratieId, behalve)(await opslag.alle<Actie>("wachtrij"));
+}
+/** Dezelfde toets op een al gelezen wachtrij, ook binnen een opslagtransactie (#165, D175). */
+export const pendingFor = (registratieId: string, behalve?: number) => (queue: unknown[]): boolean => {
   // Gearchiveerde regels zijn geen lopende wijziging (G-161-B3 P04); de start-/lotblokkade loopt via refusedStart.
   const wanted = registratieId.toLowerCase();
-  return alle.some((a) => registrationOf(a) === wanted && a.volgnr !== behalve && !isArchived(a));
-}
+  return (queue as Actie[]).some((a) => registrationOf(a) === wanted && a.volgnr !== behalve && !isArchived(a));
+};
+/** #165 (D175): eigen invoer die nog wacht (of geweigerd is), voor een rechtstreeks antwoord van de server. */
+export const ownPendingFor = (registratieId: string, statuses: Actie["status"][] = ["wacht"]) => (queue: unknown[]): boolean => {
+  const wanted = registratieId.toLowerCase();
+  return (queue as Actie[]).some((a) => eigenActie(a) && registrationOf(a) === wanted && statuses.includes(a.status) && !isArchived(a));
+};
 
 /**
  * #177 (D174): wacht deze registratie alleen nog op zaken die open ter beoordeling liggen (eigen of van een collega)?
@@ -827,9 +844,9 @@ export async function markEquipmentException(rows: Actie[], exceptionId: string)
 async function bewaarAntwoord(antwoord: unknown, volgnr: number, identiteit: string, baseRevision: string | undefined) {
   const a = antwoord as { id?: string; stapcode?: string; registratie?: Registratie } | null;
   const reg = a?.registratie ?? (a?.id && a?.stapcode ? (a as Registratie) : null);
-  if (reg && !(await heeftWachtende(reg.id, volgnr))) {
-    await bewaarEigenRegistratie({ ...reg, lokaal: false }, identiteit, baseRevision);
-  }
+  // #165 (D175): de toets op nieuwere invoer en het schrijven in één opslagtransactie. Komt er tijdens het antwoord nieuwe
+  // invoer bij, dan blijft die staan; het antwoord op de laatste invoer brengt de volledige serverstand.
+  if (reg) await bewaarEigenRegistratie({ ...reg, lokaal: false }, identiteit, baseRevision, pendingFor(reg.id, volgnr));
 }
 
 /** Wie en wanneer: het moment van invoer en van versturen (zelfde klok), en de operator. */
@@ -995,6 +1012,7 @@ export function verwerk(options: { periodic?: boolean } = {}): Promise<void> {
   // Loopt er al een ronde, dan volgt in dezelfde belofte nog één ronde met de nieuwste stand (G-161-B4 Q10).
   // Een periodieke tik slaat een lopende ronde over en verlengt die niet (G-161-B5 R04).
   if (bezig) { if (!options.periodic) rerunRequested = true; return processing; }
+  clearLoginNeededAfterNewLogin();
   if (status.inloggenNodig) return Promise.resolve();
   // #174 (D174): een verouderd tabblad verstuurt niets meer.
   if (isStaleTab()) return Promise.resolve();
@@ -1206,6 +1224,8 @@ async function peil() {
 export function startWachtrij() {
   window.addEventListener("online", () => void peil());
   window.addEventListener("offline", () => meld({ verbonden: false }));
+  // #166 (D175): inloggen in een ander tabblad van deze pc geldt ook hier.
+  onLoginElsewhere(() => { clearLoginNeededAfterNewLogin(); void verwerk(); });
   clearInterval(opnieuw);
   opnieuw = window.setInterval(() => (status.wacht > 0 ? void verwerk({ periodic: true }) : void peil()), 10_000);
   void tel().then(peil);

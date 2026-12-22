@@ -1,7 +1,7 @@
 import "./stijl.css";
-import { sessie } from "./sessie";
-import { heeftRecht, magInvoer, vernieuwRechten } from "./rechten";
-import { bevestig, h, nieuweRoute, toon, vastHouden } from "./ui";
+import { onLoginElsewhere, sessie } from "./sessie";
+import { heeftRecht, magInvoer, rechtenOnline, vernieuwRechten } from "./rechten";
+import { bevestig, h, melding, nieuweRoute, toon, vastHouden } from "./ui";
 import { acties, inloggenGelukt, opStatus, startWachtrij, type Status } from "./wachtrij";
 import { stuur } from "./api";
 import { vergeetConfig } from "./registraties";
@@ -191,7 +191,7 @@ async function vanStartpagina(actueel: () => boolean): Promise<boolean> {
   if (!t || !pc) return false;
   try {
     const r = await stuur<{ token: string; naamKiezen: boolean; operator?: { id: string; naam: string } | null }>(
-      "POST", "/auth/pc", { pc }, { authorization: `Bearer ${t}` });
+      "POST", "/auth/pc", { pc }, { authorization: `Bearer ${t}` }, AbortSignal.timeout(10_000));
     if (!actueel() || location.hash !== hash || sessie.actueelPortaalToken() !== t ||
         sessie.pc !== pc || sessie.token !== invoerToken) return false;
     sessie.token = r.token;
@@ -206,6 +206,13 @@ async function vanStartpagina(actueel: () => boolean): Promise<boolean> {
 }
 
 // ---------- Navigatie ----------
+/** Staat er iets op het scherm dat de medewerker nog niet heeft opgeslagen? Dan ververst niets vanzelf. */
+const unsavedWork = () => !!document.querySelector("dialog[open]") ||
+  [...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("#scherm input, #scherm textarea")]
+    .some((i) => (i instanceof HTMLInputElement && i.type === "checkbox" ? i.checked : i.value.trim() !== ""));
+const SLOW_SERVER_NOTICE_MS = 1000;
+/** Sinds wanneer dit scherm op de laatst bekende stand draait (geen antwoord op de rechtenvraag). */
+let staleSince: number | null = null;
 async function route() {
   nieuweRoute();
   wisScanActie();
@@ -237,6 +244,10 @@ async function route() {
   }
   const actueel = vastHouden();
   const token = sessie.token;
+  // #168 (D175): laat zien dat er gewacht wordt, in plaats van een leeg of verouderd scherm.
+  const waiting = window.setTimeout(() => {
+    if (actueel()) toon(h("h1", {}, "Even geduld"), h("p", { role: "status" }, "De server reageert nog niet. Zonder antwoord gaat dit scherm zo verder met de laatst bekende stand. Je invoer blijft bewaard op deze pc."));
+  }, SLOW_SERVER_NOTICE_MS);
   try {
     await vernieuwRechten();
   } catch (e) {
@@ -245,8 +256,9 @@ async function route() {
     return toon(h("h1", {}, "Bevoegdheden niet beschikbaar"), h("p", { class: "label-buiten_grens" }, (e as Error).message),
       h("button", { class: "knop", onclick: () => void route() }, "Opnieuw proberen"),
       h("a", { href: "#/login" }, "Opnieuw inloggen"));
-  }
+  } finally { clearTimeout(waiting); }
   if (!actueel() || sessie.token !== token) return;
+  staleSince = rechtenOnline() ? null : Date.now();
   tekenBalk();
   // Wachtrij en eigen wachtwoord blijven bereikbaar voor dezelfde sessie.
   if (scherm !== "wachtrij" && scherm !== "wachtwoord" && !magInvoer()) {
@@ -273,15 +285,28 @@ async function route() {
 
 window.addEventListener("hashchange", () => void route());
 opStatus((s) => {
-  const wasUit = laatsteStatus && !laatsteStatus.verbonden;
+  // #168 (D175): ook na een tijdslimiet op de rechten staat hier de laatst bekende stand; hoogstens elke 10 seconden opnieuw proberen.
+  const wasUit = laatsteStatus && !laatsteStatus.verbonden ||
+    staleSince !== null && Date.now() - staleSince >= 10_000 && !unsavedWork();
+  // #160/77 (D175): is alles verstuurd terwijl een lijst openstaat, dan toont die lijst daarna de stand van de server.
+  const allSent = !!laatsteStatus && laatsteStatus.wacht > 0 && s.wacht === 0 && !unsavedWork();
   laatsteStatus = s;
   tekenBalk();
   // Terug online op het stappenoverzicht: verversen.
-  if (wasUit && s.verbonden && (location.hash === "#/stappen" || location.hash.startsWith("#/stap/"))) void route();
+  if ((wasUit || allSent) && s.verbonden && (location.hash === "#/stappen" || location.hash.startsWith("#/stap/"))) void route();
 });
 // Bij een expliciete overstap wist route() de oude sessie synchroon vóór achtergrondverwerking.
 void route();
 startWachtrij();
+// #166 (D175): in een ander tabblad ingelogd. Zonder open invoer toont dit tabblad de actuele stand; anders blijft staan wat er is
+// getypt. Opslaan toetst daarna gewoon de aanmelding van nu.
+onLoginElsewhere(() => {
+  vergeetConfig();
+  if (location.hash === "#/login") return void (location.hash = "#/stappen");
+  if (!unsavedWork()) return void route();
+  tekenBalk();
+  melding("In een ander tabblad van deze pc is opnieuw ingelogd. Open dit scherm opnieuw voordat je opslaat.", "info");
+});
 startMeldingen(tekenBalk);
 startScanner();
 

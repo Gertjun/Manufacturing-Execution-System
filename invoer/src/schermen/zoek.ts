@@ -4,6 +4,7 @@ import { stappen } from "../registraties";
 import { sessie } from "../sessie";
 import { heeftProductRecht, rechtenOnline } from "../rechten";
 import type { Registratie } from "../types";
+import { caseAction, caseSubject, phaseText, type InputCaseContext } from "../../../gedeeld/input-case";
 import { bezigBij, disclosure, h, laden, melding, tijd, toon, vastHouden, vraag } from "../ui";
 import { acties, afgeschermdeActies, archivedActions, confirmOwnLeftover, createsRegistration, currentQueueVersion, forwardLeftover, hasCaseLink, hasConfirmedCase, isArchived, leftoverOfOthers, onQueueChanged, ownLeftoverInput, queueStatus, reconcileInputCases, refreshQueueStatus, STALE_TAB_MESSAGE, verwerk, verwijder, type Actie } from "../wachtrij";
 
@@ -51,6 +52,8 @@ function zoekVorm(waarde = "") {
   );
 }
 
+const attempt = (r: Registratie) => (r.recipe_phase ? r.recipe_phase.attempt_no : r.poging) ?? 1;
+
 function regLijst(regs: Registratie[]) {
   return h(
     "ul",
@@ -65,7 +68,9 @@ function regLijst(regs: Registratie[]) {
           h(
             "div",
             {},
-            h("div", { class: "rij-hoofd" }, `${r.stapnaam}${r.poging && r.poging > 1 ? `, poging ${r.poging}` : ""}`),
+            // #160/127 (D175): met recept telt de poging binnen de receptfase; een herhaalde fase is geen nieuwe poging.
+            h("div", { class: "rij-hoofd" }, `${r.stapnaam}${attempt(r) > 1 ? `, poging ${attempt(r)}` : ""}`),
+            r.recipe_phase ? h("div", { class: "rij-info" }, phaseText(r.recipe_phase)) : null,
             h("div", { class: "rij-info" }, `${r.batchnummer ?? r.lotnummer}, ${r.operator}, ${tijd(r.gestart_op)}`,
               r.afgerond_door && r.afgerond_door !== r.operator ? `, afgerond door ${r.afgerond_door}` : "",
               r.nageleverd_door ? ", van papier" : "",
@@ -176,7 +181,8 @@ function toonBatch(b: BatchDetail) {
 }
 
 interface Zaak { id: string; source_path: string; batchnummer: string | null; stapcode: string | null; registered_at: string | null;
-  received_at: string; reason: string | null; status: string; resolved_at: string | null; resolution_note: string | null; request_key?: string | null }
+  received_at: string; reason: string | null; status: string; resolved_at: string | null; resolution_note: string | null; request_key?: string | null;
+  context?: InputCaseContext | null }
 const ZAAK: Record<string, string> = { open: "Wacht op beoordeling", rejected: "Afgewezen", handled: "Afgehandeld" };
 
 let stopQueueListener: (() => void) | undefined;
@@ -339,7 +345,8 @@ async function renderQueueScreen(reconcile: boolean) {
     h("h2", {}, "Mijn zaken ter beoordeling"),
     zaken === null ? h("p", { class: "leeg" }, "Alleen zichtbaar met verbinding.")
       : zaken.length ? h("ul", { class: "lijst zaken" }, zaken.map((z) => h("li", { class: "rij" },
-          h("div", {}, h("div", { class: "rij-hoofd" }, [z.stapcode, z.batchnummer].filter(Boolean).join(" · ") || z.source_path),
+          h("div", {}, h("div", { class: "rij-hoofd" }, caseSubject(z)),
+            h("div", { class: "rij-info" }, caseAction(z)),
             h("div", { class: "rij-info" }, `Gedaan ${tijd(z.registered_at ?? z.received_at)} · ontvangen ${tijd(z.received_at)}`),
             z.reason ? h("div", { class: "rij-info" }, `Reden: ${z.reason}`) : null,
             z.resolution_note ? h("div", { class: "rij-info" }, `Afhandeling: ${z.resolution_note}`) : null),

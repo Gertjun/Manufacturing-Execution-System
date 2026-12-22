@@ -7,6 +7,19 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- Rest van uitvoering en werken zonder verbinding (H1), met vier losse punten (#160, #165, #166, #167, #168, D175, migratie 0287):
+  - Na verzending toont een open registratie of lijst vanzelf de stand van de server; getypte invoer blijft staan.
+  - Direct na een start verschijnt niet meer af en toe "Registratie niet gevonden" terwijl de start is aangenomen.
+  - Een lotstap met recept vraagt pas invoer als de receptgegevens er zijn. Zonder verbinding wordt de start bewaard en volgt de invoer later.
+  - Vastgehouden en andere niet te starten batches staan apart van "Klaar om te starten"; de tegels tellen ze apart, ook lots die nog niet compleet zijn.
+  - Herladen zonder verbinding toont de stappen en batches uit het werkpakket, met herbewerking en reden.
+  - Een zaak ter beoordeling noemt batch of lot, stap en receptfase in plaats van een technisch pad.
+  - De geschiedenis van een batch of lot toont de receptfase; een herhaalde fase telt niet als nieuwe poging.
+  - Een laat antwoord van de server overschrijft geen meting die intussen is ingevoerd (#165).
+  - Inloggen in een ander tabblad geldt ook voor de andere tabbladen van die pc (#166).
+  - De keuzelijst bij Middelen is breed genoeg (#167).
+  - Reageert de server niet, dan verschijnt een melding en gaat het scherm verder op de laatst bekende stand (#168).
+
 - Veilig bijwerken en bewaren, bundel vóór de pilot (#170, #173, #174, #176, #177, #179, #180, D174, migraties 0285 en 0286):
   - Van geweigerde wachtrijinvoer bewaart de server alleen de velden die hij kent (#170).
   - Een antwoord van de server dat niet te lezen is, telt niet meer als weigering: de invoer blijft wachten en gaat later opnieuw (#173).

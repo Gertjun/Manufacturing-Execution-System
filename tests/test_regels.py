@@ -6654,6 +6654,40 @@ def main(group="full"):
         eigen=doe("op1","SELECT execution_input_case_mine()")
         check("F6-122-C01 uitvoerder ziet alleen eigen zaken met reden, zonder inhoud",
               [(x["batchnummer"],x["reason"],x["status"]) for x in eigen]==[("B-2026-9999","Fictief: geweigerd","open")] and "payload" not in eigen[0],str(eigen))
+        # #160 H1 (0287, D175): waar een zaak over gaat, receptfasen in de geschiedenis en herbewerking in het werkpakket.
+        rec287="SELECT execution_input_case_record(%s,%s,%s,%s,409,'Fictief: geweigerd',%s::jsonb,now()::text,%s,%s,%s)"
+        ba_nr=val("SELECT batchnummer FROM batch WHERE id=%s",(ba,))
+        refused287=str(gid())
+        con.execute(rec287,(pc,u["op1"],ops["op1"],f"/registraties/{reg1}/waarden",Json({"waarden":[]}),"d175-a",None,None))
+        con.execute(rec287,(pc,u["op1"],ops["op1"],"/registraties",Json({"id":refused287}),refused287,ba_nr,st2code))
+        con.execute(rec287,(pc,u["op1"],ops["op1"],f"/registraties/{refused287}/afronden",Json({}),"d175-b",None,None))
+        con.execute(rec287,(pc,u["op1"],ops["op1"],"/lots",Json({"lotnummer":"L-2026-9999"}),"d175-c","B-2026-9999",None))
+        con.execute(rec287,(pc,u["op1"],ops["op1"],"/overdracht",Json({}),"d175-d",None,None))
+        con.execute(rec287,(pc,u["op1"],ops["op1"],"/registraties/geen-id/waarden",Json({}),"d175-e",None,None))
+        con.execute(rec287,(pc,u["op2"],ops["op2"],f"/registraties/{refused287}/waarden",Json({}),"d175-f",None,None))
+        ctx={x["request_key"]:x["context"] for x in doe("op1","SELECT execution_input_case_mine()")}
+        kort=lambda c:(c["kind"],c["number"],c["step_code"],(c["recipe_phase"] or {}).get("element_code"))
+        check("D175 0287 zaak bij een registratie noemt batch, stap en receptfase",kort(ctx["d175-a"])==("batch",ba_nr,st1code,"PH1") and ctx["d175-a"]["step_name"],str(ctx["d175-a"]))
+        check("D175 0287 vervolginvoer na een geweigerde start neemt batch en stap uit de eigen startzaak",kort(ctx["d175-b"])==("batch",ba_nr,st2code,None),str(ctx["d175-b"]))
+        check("D175 0287 lotvorming noemt het lot, niet de eerste batch",kort(ctx["d175-c"])[:2]==("lot","L-2026-9999") and ctx["d175-c"]["step_code"]==val("SELECT code FROM processtap WHERE is_lot_stap ORDER BY volgorde LIMIT 1"),str(ctx["d175-c"]))
+        check("D175 0287 zonder context blijft onbekend onbekend",kort(ctx["d175-d"])==(None,None,None,None) and kort(ctx["d175-e"])==(None,None,None,None))
+        case287=lambda k: val("SELECT id FROM execution_input_case WHERE request_key=%s",(k,))
+        check("D175 0287 de startzaak van een ander telt niet",kort(val("SELECT execution_input_case_context(%s,%s)",(case287("d175-f"),u["op2"])))==(None,None,None,None))
+        check("D175 0287 buiten het leesbereik geen batch of stap uit het pad",kort(val("SELECT execution_input_case_context(%s,gen_random_uuid())",(case287("d175-a"),)))==(None,None,None,None))
+        check("D175 0287 de beoordelaar ziet dezelfde context",[kort(x["context"]) for x in doe("sup","SELECT execution_input_case_list(true)") if x["id"]==str(case287("d175-a"))]==[("batch",ba_nr,st1code,"PH1")])
+        check("D175 0287 contextfunctie niet rechtstreeks voor de applicatie",not val("SELECT has_function_privilege('mes_app','fabriek.execution_input_case_context(uuid,uuid)','EXECUTE')"))
+        phases287={str(r):p for r,p in con.execute("SELECT registration_id,recipe_phase FROM registration_recipe_phases(ARRAY[%s,%s,gen_random_uuid()]::uuid[])",(reg1,reg_c2)).fetchall()}
+        check("D175 0287 receptfase en poging per registratie; onbekend geeft geen regel",set(phases287)=={str(reg1),str(reg_c2)} and (phases287[str(reg1)]["element_code"],phases287[str(reg1)]["attempt_no"])==("PH1",1)
+              and phases287[str(reg_c2)]["element_code"]=="PH2",str(phases287))
+        con.execute("SAVEPOINT d175_rework")
+        con.execute("SET LOCAL session_replication_role = replica")
+        con.execute("INSERT INTO herbewerking(batch_id,processtap_id,reden) VALUES (%s,%s,'Fictief: opnieuw')",(bc,st1))
+        con.execute("SET LOCAL session_replication_role = origin")
+        pakket287={b["batchnummer"]:b.get("rework","ontbreekt") for b in doe("op1","SELECT production_execution_package()")["batches"]}
+        bc_nr=val("SELECT batchnummer FROM batch WHERE id=%s",(bc,))
+        check("D175 0287 werkpakket noemt een open herbewerking met stap en reden",pakket287.get(bc_nr)=={"processtap_code":st1code,"reason":"Fictief: opnieuw"},str(pakket287))
+        con.execute("ROLLBACK TO SAVEPOINT d175_rework"); con.execute("RELEASE SAVEPOINT d175_rework")
+        check("D175 0287 zonder open herbewerking is het veld leeg",[b.get("rework","ontbreekt") for b in doe("op1","SELECT production_execution_package()")["batches"] if b["batchnummer"]==bc_nr]==[None])
     finally:
         con.execute("ROLLBACK")
         con.execute("RESET ROLE")

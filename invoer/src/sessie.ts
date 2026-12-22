@@ -33,6 +33,13 @@ function schrijf(sleutel: string, waarde: string | null) {
   }
 }
 
+/** #166 (D175): een ander tabblad van deze pc heeft een andere aanmelding opgeslagen (alleen een geldige; niet bij afmelden). */
+export function onLoginElsewhere(fn: () => void): () => void {
+  const listener = (e: StorageEvent) => { if (e.key === TOKEN && e.newValue && e.newValue !== e.oldValue && sessie.geldig()) fn(); };
+  window.addEventListener("storage", listener);
+  return () => window.removeEventListener("storage", listener);
+}
+
 export const sessie = {
   get pc() {
     return lees(PC);

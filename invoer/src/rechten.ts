@@ -1,4 +1,4 @@
-import { GeenVerbinding, stuur } from "./api";
+import { GeenVerbinding, readWithin } from "./api";
 import { sessie } from "./sessie";
 import { bewaardeRechten } from "./werkpakket";
 
@@ -7,6 +7,8 @@ let projectie: Projectie | null = null;
 let tokenVanProjectie: string | null = null;
 let generatie = 0;
 let online = false;
+// #168 (D175): het scherm opent pas na deze vraag; hangt de server, dan geldt na deze tijd de laatst bekende stand.
+const RIGHTS_TIMEOUT_MS = 5000;
 
 // Alleen in geheugen, uitsluitend voor hetzelfde token. Offline is dit een
 // UI-hulpmiddel, nooit bewijs voor de server of een bevestigde beslissing.
@@ -29,7 +31,7 @@ export async function vernieuwRechten(): Promise<boolean> {
   if (!token || token !== tokenVanProjectie) { projectie = null; tokenVanProjectie = null; }
   if (!token) return false;
   try {
-    const r = await stuur<Projectie>("GET","/auth/permissions",undefined,{authorization:"Bearer "+token});
+    const r = await readWithin<Projectie>("/auth/permissions", RIGHTS_TIMEOUT_MS, {authorization:"Bearer "+token});
     if (g !== generatie || token !== sessie.token) return false;
     projectie = r; tokenVanProjectie = token; online = true;
     return true;

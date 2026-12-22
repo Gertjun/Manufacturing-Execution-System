@@ -4668,6 +4668,16 @@ describe("#121 procedure-uitvoering API (instructies, vasthouden, ISA-88-status,
     assert.ok(mijn.body.some((z:any)=>z.batchnummer===nr&&z.reason==="Fictief: geweigerd"&&z.status==="open"&&!("payload" in z)));
     // #161 (keuze A): de eigen verzoeksleutel komt mee, zodat de pc de lokale kopie na afhandeling kan opruimen.
     assert.ok(mijn.body.some((z:any)=>z.batchnummer===nr&&z.request_key===sleutel),JSON.stringify(mijn.body));
+    // #160 H1 (0287, D175): de zaak noemt batch en stap; vervolginvoer die op het vasthouden wordt geweigerd ook.
+    const vervolg=await verzoek("POST",`/registraties/${s1.body.id}/afronden`,await login("operator.b","PC-02"),undefined,{"x-batchgui-moment":new Date().toISOString(),"x-batchgui-verzonden":new Date().toISOString()});
+    assert.equal(vervolg.status>=400&&vervolg.status<500,true,String(vervolg.status));
+    const vanB=(await verzoek("GET","/conflicten/offline-invoer/mijn",await login("operator.b","PC-02"))).body.find((z:any)=>z.source_path===`/registraties/${s1.body.id}/afronden`);
+    assert.deepEqual([vanB?.batchnummer,vanB?.context?.kind,vanB?.context?.number,vanB?.context?.step_code],[null,"batch",nr,steps[0].code],JSON.stringify(vanB));
+    assert.equal(typeof vanB.context.recipe_phase?.element_code,"string");
+    // Geschiedenis: receptfase en poging binnen die fase.
+    const historie=await verzoek("GET",`/batches/${nr}`,opa);
+    assert.equal(historie.status,200);
+    assert.deepEqual(historie.body.registraties.map((r:any)=>[r.stapcode,typeof r.recipe_phase?.element_name,r.recipe_phase?.attempt_no]),[[steps[0].code,"string",1],[steps[1].code,"string",1]]);
     assert.equal((await verzoek("GET","/conflicten/offline-invoer/mijn",sv)).body.some((z:any)=>z.batchnummer===nr),false);
   });
 
@@ -4692,6 +4702,19 @@ describe("#121 procedure-uitvoering API (instructies, vasthouden, ISA-88-status,
     assert.equal((await verzoek("POST",`/lots/work-requests/${wr.id}`,opa,{...body,reden:"Fictief: één batch in dit lot"})).body.status,"replayed");
     const {rows:[x]}=await beheerDb.query("SELECT actual_batch_count,deviation_reason FROM fabriek.lot_control_recipe c JOIN fabriek.lot l ON l.id=c.lot_id WHERE l.lotnummer='L-2026-8201'");
     assert.deepEqual([x.actual_batch_count,x.deviation_reason],[1,"Fictief: één batch in dit lot"]);
+    // #160/128 (D175): een lotstap met lotcontract vraagt de receptgegevens van de server; het oude veld blijft bij een lot
+    // onwaar, want een ouder invoerscherm leest dat als ontbrekend werkpakket (D18).
+    const {rows:contract}=await beheerDb.query("SELECT 1 FROM fabriek.lot l CROSS JOIN LATERAL fabriek.lot_contract_progress(l.id) WHERE l.lotnummer='L-2026-8201'");
+    const {rows:lotstappen}=await beheerDb.query("SELECT code FROM fabriek.processtap WHERE niveau='lot' AND NOT is_lot_stap AND actief ORDER BY volgorde");
+    const wachtend:any[]=[];
+    for (const {code} of lotstappen) wachtend.push(...(await verzoek("GET",`/werkvoorraad/${code}`,opa)).body.wachtend);
+    assert.ok(wachtend.every((w:any)=>w.recipe_application_required===false),"geen batchveld op een lot");
+    for (const w of wachtend) {
+      const {rows}=await beheerDb.query("SELECT count(p.application_id)::int AS n FROM fabriek.lot l LEFT JOIN LATERAL fabriek.lot_contract_progress(l.id) p ON true WHERE l.lotnummer=$1",[w.nummer]);
+      assert.equal(w.lot_contract_required,rows[0].n>0,w.nummer);
+    }
+    const lotdetail=(await verzoek("GET","/lots/L-2026-8201",opa)).body;
+    assert.equal(lotdetail.registraties.length>0&&lotdetail.registraties.every((r:any)=>(typeof r.recipe_phase==="object")===(contract.length>0)),true,JSON.stringify(lotdetail.registraties));
   });
 });
 

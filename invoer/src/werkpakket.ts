@@ -2,7 +2,7 @@
 // Control Recipe de receptwaarden, instructies en middelen op, met "offline geldig tot" (hoogstens
 // 12 uur). Bewaard op de pc, gekoppeld aan persoon, operator en pc; gewist bij afmelden.
 // De server blijft leidend: hij toetst iedere actie opnieuw bij synchronisatie.
-import { stuur } from "./api";
+import { GeenVerbinding, stuur } from "./api";
 import { opslag } from "./opslag";
 import { sessie } from "./sessie";
 import type { Registratie, Stap } from "./types";
@@ -32,6 +32,8 @@ export interface PakketBatch {
   state: string; held: boolean; valid_until: string; ready_steps: string[]; control_recipe: { code: string; revision: number; revision_id?: string }; steps: PakketStap[];
   /** D149: het recept bevat materialen en bepaalt dus de grondstoffen; ontbreekt in een ouder werkpakket. */
   materials_governed?: boolean;
+  /** #160/70 (D175): open herbewerking van deze batch; ontbreekt in een ouder werkpakket. */
+  rework?: { processtap_code: string; reason: string } | null;
 }
 export interface Werkpakket { version: number; issued_at: string; offline_valid_until: string; batches: PakketBatch[] }
 
@@ -54,11 +56,18 @@ export async function vernieuwWerkpakket(): Promise<Werkpakket | null> {
   if (!wie) return null;
   try {
     const token = sessie.token;
+    // null: geen antwoord (bewaarde waarde blijft); undefined: de server weigerde (bewaarde waarde vervalt).
+    const orKeep = (e: unknown) => e instanceof GeenVerbinding ? null : undefined;
     const [pakket, stappen, rechten] = await Promise.all([stuur<Werkpakket>("GET", "/werkvoorraad/werkpakket"),
-      stuur<Stap[]>("GET", "/config/stappen").catch(() => undefined),
-      stuur<BewaardeRechten>("GET", "/auth/permissions").catch(() => undefined)]);
+      stuur<Stap[]>("GET", "/config/stappen").catch(orKeep),
+      stuur<BewaardeRechten>("GET", "/auth/permissions").catch(orKeep)]);
     if (identiteit() !== wie || token !== sessie.token) return null;
-    await opslag.zet("cache", { identiteit: wie, token, pakket, stappen, rechten } satisfies Bewaard, SLEUTEL);
+    // #168 (D175): kwam er op een van de twee vragen geen antwoord, dan blijft staan wat al bewaard was; anders kende dit scherm
+    // na herladen zijn stappen of bevoegdheden niet meer. Bevoegdheden alleen van dezelfde aanmelding.
+    const old = stappen !== null && rechten !== null ? undefined : await opslag.haal<Bewaard>("cache", SLEUTEL).catch(() => undefined);
+    const mine = old?.identiteit === wie ? old : undefined;
+    await opslag.zet("cache", { identiteit: wie, token, pakket, stappen: stappen === null ? mine?.stappen : stappen,
+      rechten: rechten === null ? (mine?.token === token ? mine?.rechten : undefined) : rechten } satisfies Bewaard, SLEUTEL);
     return pakket;
   } catch {
     return null;
@@ -92,6 +101,21 @@ export async function bewaardeRechten(token: string | null): Promise<BewaardeRec
 
 export async function wisWerkpakket(): Promise<void> {
   await opslag.weg("cache", SLEUTEL).catch(() => {});
+  await opslag.weg("cache", PC_STEPS_KEY).catch(() => {});
+}
+
+// #160/59 (D175): welke stappen bij deze pc horen, voor het stappenoverzicht na herladen zonder verbinding.
+const PC_STEPS_KEY = "pc-steps:v1";
+export async function storePcSteps(codes: string[]): Promise<void> {
+  const identity = identiteit();
+  if (identity) await opslag.zet("cache", { identity, codes }, PC_STEPS_KEY).catch(() => {});
+}
+/** De bewaarde stappen van deze pc; zonder bewaarde pc-keuze alle bewaarde stappen van deze persoon. */
+export async function storedPcSteps(): Promise<Stap[] | null> {
+  const steps = await bewaardeStappen();
+  if (!steps) return null;
+  const stored = await opslag.haal<{ identity: string; codes: string[] }>("cache", PC_STEPS_KEY).catch(() => undefined);
+  return stored && stored.identity === identiteit() ? steps.filter((s) => stored.codes.includes(s.code)) : steps;
 }
 
 export const geldig = (b: { valid_until: string }, nu = Date.now()) => Date.parse(b.valid_until) > nu;
@@ -109,6 +133,12 @@ export function toepassingsStart(b: PakketBatch, stapcode: string, version: numb
   // 0201 omits repeated definitions and uses null for applications outside batch execution.
   if (!step) throw new Error("Geen eenduidige batchtoepassing in deze receptrevisie: het recept legt voor deze stap geen receptfase per batch vast. Starten kan niet. Vernieuw eerst het werkpakket; blijft dit staan, waarschuw dan de ploegleider (het recept moet worden aangepast door Process Engineering).");
   return { control_recipe_revisie_id: revision, control_recipe_stap_id: step };
+}
+
+/** #160/122 (D175): staat deze batch volgens het werkpakket klaar in de stap, maar kan hij nu niet starten? */
+export function isBlockedInPackage(b: PakketBatch, stepCode: string, version: number, offline: boolean): boolean {
+  if (b.held || (offline && !geldig(b))) return true;
+  try { toepassingsStart(b, stepCode, version); return false; } catch { return true; }
 }
 
 /** Lokale registratie aanvullen met de Control Recipe uit het werkpakket (receptwaarden, instructies, middelen). */

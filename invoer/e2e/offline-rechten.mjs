@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { createServer } from "vite";
 import { chromium } from "playwright-core";
+import { executionContextTests } from "./execution-context.mjs";
 
 const server = await createServer({ server: { host: "127.0.0.1", port: 0 }, logLevel: "error" });
 let browser;
@@ -2484,9 +2485,10 @@ try {
     results.push("N08 twee echte tabbladen: één keer gearchiveerd, ander tabblad (dat zelf niets schreef als laatste) ververst");
     await second.close();
   }
+  await executionContextTests({ browser, origin, check: (naam, ok) => { assert.ok(ok, naam); results.push("D175 " + naam); } });
   for (const naam of results) console.log("OK " + naam);
   // Exacte telling: een stil overgeslagen controle valt zo op (G-161-B4).
-  assert.equal(results.length, 420, `aantal controles ${results.length}`);
+  assert.equal(results.length, 453, `aantal controles ${results.length}`);
   console.log(results.length + " D101-controles geslaagd");
 } finally {
   await browser?.close();

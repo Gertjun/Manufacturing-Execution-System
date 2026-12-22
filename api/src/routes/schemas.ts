@@ -41,6 +41,9 @@ export const RegistratieKort = Type.Object({
   afgerond_pc: Type.Optional(Type.Union([Type.Null(), Type.String()], { description: "Pc waarop de stap werd afgerond (#55)" })),
   nageleverd_door: Type.Optional(Type.Union([Type.Null(), Type.String()], { description: "Gebruiker die de stap van papier nainvoerde (#75); leeg als hij gewoon is ingevoerd" })),
   nageleverd_reden: Type.Optional(Type.Union([Type.Null(), Type.String()])),
+  recipe_phase: Type.Optional(Type.Object({ element_code: Type.String(), element_name: Type.String(),
+    repeat_no: Type.Optional(Type.Integer()), repeat_count: Type.Optional(Type.Integer()), attempt_no: Type.Optional(Type.Union([Type.Null(), Type.Integer()])),
+  }, { description: "Receptfase in de geschiedenis van een batch of lot: het hoeveelste voorkomen, en de poging binnen die fase (D175)" })),
 });
 
 export const VeldMetWaarde = Type.Object({
