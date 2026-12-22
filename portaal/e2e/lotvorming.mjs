@@ -871,6 +871,8 @@ try {
   }
   const holdRows = await q("SELECT released_at IS NOT NULL AS released FROM fabriek.batch_execution_hold WHERE batch_id=$1", [finished.id]);
   check("07 herbewerking na voltooiing vastgehouden en vrijgegeven in Batchuitvoering", holdRows.length === 1 && holdRows[0].released && (await heldCard.innerText()).includes("Herbewerking open"));
+  // De volgende schermtests gebruiken dezelfde gegevens: deze opdracht niet open laten staan.
+  await q("UPDATE fabriek.herbewerking h SET status='ingetrokken', ingetrokken_reden='Fictief: einde test', ingetrokken_op=now(), ingetrokken_door=h.aangemaakt_door WHERE batch_id=$1 AND status='open'", [finished.id]);
   await reworkPage.close();
 } catch (e) {
   console.log("  AFGEBROKEN", e.message);

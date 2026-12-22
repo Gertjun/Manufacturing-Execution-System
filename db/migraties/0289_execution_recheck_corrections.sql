@@ -3,7 +3,7 @@
 -- 07: vasthouden bij een herbewerking na voltooiing. 11: Batchuitvoering rekent alleen bij batches met een herbewerking.
 SET search_path=fabriek,public;
 
-CREATE INDEX herbewerking_batch ON herbewerking(batch_id) WHERE batch_id IS NOT NULL;
+CREATE INDEX rework_batch_idx ON herbewerking(batch_id) WHERE batch_id IS NOT NULL;
 
 -- 07: vastgehouden nadat een herbewerking was besteld, terwijl de job order al voltooid was. Blijft gelden tot vrijgeven.
 CREATE FUNCTION batch_held_after_completion(p_batch uuid) RETURNS boolean
