@@ -810,7 +810,7 @@ function teken(reg: Registratie) {
   }
   watchLocalRegistration(reg);
   const current = vastHouden();
-  onlineAgain = () => {
+  onlineAgain = rechtenOnline() ? undefined : () => {
     if (!current() || reg.lokaal) return;
     // Niets getypt of gekozen: het hele scherm, want ook corrigeren en beslissen kan nu weer. Anders alleen de melding.
     if (!unsavedWork()) return void redrawInPlace(reg);
@@ -821,7 +821,8 @@ function teken(reg: Registratie) {
 
 /** G-H1-B2-04 (D178): de bevoegdheden zijn na terugkeer van de verbinding opnieuw opgehaald; het geopende scherm volgt. */
 let onlineAgain: (() => void) | undefined;
-export const registrationOnlineAgain = () => onlineAgain?.();
+/** Eén keer per getekend scherm, langs welke weg de bevoegdheden ook terugkwamen (G-H1-B3-01). */
+export function registrationOnlineAgain() { const follow = onlineAgain; onlineAgain = undefined; follow?.(); }
 /** Achtergrondverversing: de medewerker blijft op dezelfde plek en in hetzelfde veld. */
 function redrawInPlace(reg: Registratie) {
   const focused = document.activeElement?.closest("#scherm") ? document.activeElement.id : "", top = window.scrollY;

@@ -314,7 +314,9 @@ async function refreshList() {
  */
 let rightsAskedAt = 0, askingRights = false;
 async function refreshRegistrationRights(connected: boolean) {
-  if (!connected || askingRights || rechtenOnline() || !sessie.geldig() || screenBelongsToOther() || Date.now() - rightsAskedAt < 10_000) return;
+  if (!connected || screenBelongsToOther()) return;
+  if (rechtenOnline()) return registrationOnlineAgain(); // al langs een andere weg teruggekomen
+  if (askingRights || !sessie.geldig() || Date.now() - rightsAskedAt < 10_000) return;
   askingRights = true;
   try {
     await vernieuwRechten();
@@ -356,7 +358,9 @@ onLoginElsewhere(() => {
   }
   if (screenBelongsToOther()) { tekenBalk(); return melding(OTHER_PERSON_MESSAGE, "fout"); }
   // G-H1-B1-03 (D177): zelfde persoon, nieuwe aanmelding: bevoegdheden opnieuw ophalen zonder het scherm te wissen.
-  void vernieuwRechten().catch((e) => melding((e as Error).message, "fout")).finally(tekenBalk);
+  // Een registratie die zonder verbinding is geopend, volgt meteen (G-H1-B3-01, D179).
+  void vernieuwRechten().then(() => { if (rechtenOnline()) { staleSince = null; registrationOnlineAgain(); } })
+    .catch((e) => melding((e as Error).message, "fout")).finally(tekenBalk);
 });
 startMeldingen(tekenBalk);
 startScanner();

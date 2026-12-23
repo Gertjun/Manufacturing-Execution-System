@@ -697,7 +697,7 @@ export async function executionContextTests({ browser, origin, check }) {
       choices = [{ ...EQUIPMENT, open_downtime_id: "77777777-1780-4178-8178-000000000002" }];
       await openDowntime(28, "Beëindigen"); await login("a", 29); await dialog.getByRole("button", { name: "Beëindigen" }).click();
       await toast("Middelstilstand beëindigd").waitFor({ timeout: 6000 });
-      check("B2-02 middelstilstand beëindigen gaat door na opnieuw inloggen", posted(sent, "/stilstand/middelen/77777777-1780-4178-8178-000000000002/einde").length === 1);
+      check("B2-02 middelstilstand beëindigen gaat door na opnieuw inloggen", posted(sent, "/stilstand/middelen/77777777-1780-4178-8178-000000000002/einde").map((p) => p.authorization).join() === "Bearer " + token("a", 29));
       choices = [EQUIPMENT];
     });
     await step2("B2-02 middelstilstand ander", async () => {
@@ -796,6 +796,99 @@ export async function executionContextTests({ browser, origin, check }) {
       await page.locator(".verbinding", { hasText: "Verbonden" }).waitFor({ timeout: 12000 }); await page.waitForTimeout(7500);
       check("B2-06 de lijst blijft ook staan nadat de bevoegdhedenvraag is verlopen", (await page.locator("#scherm h1[data-kept='2']").count()) === 1); server.hang.clear();
     });
+
+    // ---------- G-H1-B3 (D179): bevoegdheden terug langs een andere weg, en tests voor beschermingen zonder rode test ----------
+    server.permissions = { ...baseRights, global: [...baseRights.global, "execution.correct"] };
+    const LIMITS = (shown, applied) => registration({ velden: [{ ...field("T2"), decimalen: null, eenheid: "kg" }], start_context_changes: [{ kind: "field", code: "T2", unit: "kg", shown, applied }] });
+    const changed = LIMITS({ process_lower: 1519, process_upper: 1759 }, { process_lower: 1367, process_upper: 1583 });
+    const limitNotice = page.locator(".start-context"), checked = limitNotice.getByRole("button", { name: "Waarden gecontroleerd" });
+    const usable = () => page.waitForFunction(() => document.querySelector(".start-context button")?.disabled === false, null, { timeout: 6000 });
+    // Inloggen terwijl het verzoek loopt: de aanmelding wisselt, de persoon niet.
+    const loginDuring = async (path, mark, act) => {
+      sent = server.posts.length; server.startDelay = 1200; await act();
+      for (const end = Date.now() + 6000; !posted(sent, path).length && Date.now() < end;) await page.waitForTimeout(30);
+      await login("a", mark, 0);
+    };
+    const queueRow = (sub, extra) => page.evaluate(async ([who, more]) => { const { opslag } = await import("/invoer/src/opslag.ts"); const reg = "aaaaaaaa-1750-4175-8175-000000000001";
+      await opslag.voegActiesToe([{ omschrijving: "Fictieve oude invoer", methode: "POST", pad: `/registraties/${reg}/waarden`, body: { waarden: [{ id: crypto.randomUUID(), veldcode: "T2", gemeten: 1 }] }, registratieId: reg,
+        aangemaakt: new Date().toISOString(), userId: who, operatorId: "persoon-" + who, requestKey: crypto.randomUUID(), ...more }], undefined, () => undefined); }, [sub, extra]);
+    const UNCONFIRMED = { status: "beoordeling", fout: "Persoonlijke herkomst niet bevestigd" };
+    for (const [name, mark, refused] of [["verbinding terug en meteen opnieuw ingelogd", 50, false], ["aanmelding verlopen, daarna opnieuw ingelogd", 53, true]]) await step2("B3-01 " + name, async () => {
+      const rights = server.permissions; await login("a", mark); server.registrations.set(REG, structuredClone(changed)); await resetTo("#/reg/" + REG); await limitNotice.waitFor();
+      await go(page, "#/hulp"); await goOffline(); await go(page, "#/reg/" + REG); await limitNotice.waitFor({ timeout: 12000 }); await page.locator("#g-T2").fill("42"); const before = await checked.isDisabled();
+      if (refused) { server.permissions = { __status: 401, body: { fout: "Fictief: sessie verlopen" } }; await goOnline(); await toast("Fictief: sessie verlopen").waitFor({ timeout: 6000 }); server.permissions = rights; }
+      else server.mode = "online"; // nog zonder melding aan het scherm: de nieuwe aanmelding is de eerste die de bevoegdheden ophaalt
+      await login("a", mark + 1, 0); await usable();
+      check(`B3-01 ${name}: knop bruikbaar, getypte waarde blijft staan`, before && (await page.locator("#g-T2").inputValue()) === "42" && !(await limitNotice.innerText()).includes("Bevestigen kan zodra"));
+    });
+    await step2("B3-02 waarden bevestigen", async () => {
+      server.onPost = (path) => { const r = server.registrations.get(REG); if (path.endsWith("/bevestigen")) delete r.start_context_changes; return r; };
+      await login("a", 56); server.registrations.set(REG, structuredClone(changed)); await resetTo("#/reg/" + REG); await limitNotice.waitFor(); await page.locator("#g-T2").fill("42");
+      await loginDuring(`/registraties/${REG}/startgegevens/bevestigen`, 57, () => checked.click()); await toast("Bevestigd").waitFor({ timeout: 6000 });
+      check("B3-02 waarden bevestigen terwijl de aanmelding wisselt, gaat door", (await limitNotice.count()) === 0 && (await page.locator("#g-T2").inputValue()) === "42");
+    });
+    await step2("B3-02 bijna gelijke grenzen", async () => {
+      server.registrations.set(REG, LIMITS({ process_lower: 1519.0001, process_upper: 1759 }, { process_lower: 1519.0002, process_upper: 1583 })); await resetTo("#/stappen"); await page.waitForTimeout(300); await go(page, "#/reg/" + REG); await limitNotice.waitFor();
+      check("B3-02 grenzen die afgerond gelijk lijken, staan voluit", (await text(limitNotice)).includes("proces 1.519,0001 tot 1.759 kg; nu geldt proces 1.519,0002 tot 1.583 kg"));
+    });
+    await step2("B3-02 lot verder", async () => {
+      server.registrations.clear(); server.work = (code) => ({ open: [], wachtend: code === "PS18" ? [lotRow(2, A, "Fictief: opdracht een"), { ...lotRow(1, null, undefined), nummer: "L-2026-1821" }] : [] });
+      server.package = pack([], [lotNow(2, A, "Fictief: opdracht een", A)]); await resetTo("#/stap/PS18"); await row("L-2026-1820").waitFor(); await packageHas(A);
+      server.package = pack([], [{ ...lotNow(1, B, "Fictief: opdracht twee"), step_code: "PS17" }]); await go(page, "#/stap/PS1"); await packageHas(B);
+      await goOffline(); await go(page, "#/stap/PS18"); await page.getByText("Laatst bekende stand").waitFor({ timeout: 12000 }); await row("L-2026-1821").waitFor();
+      check("B3-02 lot dat volgens het nieuwere pakket in een andere stap klaarstaat, is hier niet te starten", (await row("L-2026-1820").count()) === 0);
+    });
+    await step2("B3-02 volgorde van vragen", async () => {
+      // Het pakket is eerder gevraagd dan de lijst, maar het antwoord komt later: dan is de lijst de nieuwste.
+      server.work = (code) => ({ open: [], wachtend: code === "PS2" ? [batchRow(3, B, "Fictief: opdracht twee")] : [] }); server.package = pack([batchNow(1, A, "Fictief: opdracht een")]); await resetTo("#/wachtrij"); await page.waitForTimeout(400);
+      const inner = server.answer; server.answer = async (url, request) => { if (url.pathname === "/werkvoorraad/werkpakket") await new Promise((r) => setTimeout(r, 800)); return inner(url, request); };
+      const chosen = await page.evaluate(async () => { const { vernieuwWerkpakket, leesWerkpakket, currentWork } = await import("/invoer/src/werkpakket.ts"), { haal } = await import("/invoer/src/api.ts");
+        const slow = vernieuwWerkpakket(); await new Promise((r) => setTimeout(r, 100)); const list = await haal("/werkvoorraad/PS2"); await slow;
+        return currentWork(list.data, list.requestedAt, await leesWerkpakket(), { code: "PS2", niveau: "batch", is_lot_stap: false }).wachtend[0].herbewerking; });
+      server.answer = inner; check("B3-02 een pakket dat eerder is gevraagd maar later binnenkomt, geldt niet als nieuwer", chosen === "Fictief: opdracht twee");
+    });
+    await step2("B3-02 eigen invoer", async () => {
+      server.onPost = () => ({ ok: true }); await login("a", 60); server.registrations.set(REG, registration()); await resetTo("#/hulp"); await queueRow("a", UNCONFIRMED); await go(page, "#/wachtrij");
+      await page.getByRole("button", { name: "Bevestigen en versturen" }).click(); await dialog.locator("input[type=password]").fill("fictief");
+      await loginDuring("/conflicten/offline-invoer/eigen-bevestigen", 61, () => dialog.getByRole("button", { name: "Bevestigen en versturen" }).click()); await toast("1 regel bevestigd").waitFor({ timeout: 6000 });
+      check("B3-02 eigen invoer bevestigen terwijl de aanmelding wisselt: regel wordt verstuurd", !(await queue()).some((a) => a.status === "beoordeling"));
+    });
+    await step2("B3-02 collega", async () => {
+      const CASE = "66666666-1790-4179-8179-000000000001"; await login("a", 62); await resetTo("#/hulp"); await queueRow("c", UNCONFIRMED);
+      server.onPost = (path, body) => path.endsWith("/achtergebleven") ? { status: "recorded", cases: body.regels.map((r) => ({ path: r.path, request_key: r.request_key, case_id: CASE })) } : { ok: true };
+      await go(page, "#/wachtrij"); await page.getByRole("button", { name: /^Invoer van .* doorsturen$/ }).click(); await dialog.locator("textarea").fill("Fictief: collega afwezig"); await dialog.locator("input[type=password]").fill("fictief");
+      await loginDuring("/conflicten/offline-invoer/achtergebleven", 63, () => dialog.getByRole("button", { name: "Doorsturen" }).click()); await toast("1 regel naar Invoer ter beoordeling gestuurd").waitFor({ timeout: 6000 });
+      check("B3-02 invoer van een collega doorsturen terwijl de aanmelding wisselt: regel hoort bij de zaak", (await queue()).some((a) => a.caseId === CASE));
+    });
+    await step2("B3-02 uitzondering", async () => {
+      await login("a", 64); server.startDelay = 0; await resetTo("#/hulp"); await queueRow("c", UNCONFIRMED); await go(page, "#/wachtrij"); await waitUntil(page, async () => { const { rechten } = await import("/invoer/src/rechten.ts"); return !!rechten(); }); sent = server.posts.length;
+      server.onPost = (path, body) => ({ status: "recorded", id: body?.id });
+      // De aanmelding wisselt terwijl de pc zijn eigen opslag leest, dus vóór het versturen.
+      const problem = await page.evaluate(async ([id, next]) => { const { makeEquipmentException } = await import("/invoer/src/registraties.ts"); const run = makeEquipmentException({ id, product: "P1" }, "Fictief: collega afwezig", "fictief").then(() => "", (e) => e.message);
+        for (let i = 0; i < 50; i++) await Promise.resolve(); localStorage.setItem("invoer.token", next); return run; }, [REG, token("a", 65)]);
+      const p = posted(sent, `/registraties/${REG}/middelen/uitzondering`);
+      check("B3-02 uitzondering voor een middel gaat door, met de nieuwe aanmelding", !problem.includes("Sessie gewijzigd") && p.length === 1 && p[0].authorization === "Bearer " + token("a", 65));
+    });
+    await step2("B3 verzenden verlaten", async () => {
+      // Tijdens het laden van Verzenden is nog een keer verversen gevraagd; daarna gaat de medewerker naar een andere stap.
+      server.work = baseWork; server.package = pack([batch(1)]); await login("a", 65); await resetTo("#/stap/PS2"); const inner = server.answer;
+      server.answer = async (url, request) => { if (url.pathname === "/conflicten/offline-invoer/mijn") await new Promise((r) => setTimeout(r, 900)); return inner(url, request); };
+      await go(page, "#/wachtrij"); await page.waitForTimeout(400); await page.evaluate(async () => { const { wachtrijScherm } = await import("/invoer/src/schermen/zoek.ts"); void wachtrijScherm(); location.hash = "#/stap/PS2"; });
+      await row("B-2026-1751").waitFor(); await page.waitForTimeout(2500); server.answer = inner;
+      check("B3 Verzenden verschijnt niet over het scherm dat daarna is geopend", (await row("B-2026-1751").count()) === 1 && (await page.locator("#scherm h1").innerText()) !== "Verzenden");
+    });
+    // Opnieuw starten terwijl de aanmelding wisselt: de start staat op de pc, en ook een weigering komt altijd aan.
+    for (const [name, mark, refused] of [["aangenomen", 66, false], ["geweigerd", 69, true]]) await step2("B3-02 opnieuw starten " + name, async () => {
+      const id = `66666666-1790-4179-8179-0000000000${mark}`; server.startDelay = 0; await login("a", mark); server.registrations.clear();
+      server.work = (code) => ({ open: [], wachtend: code === "PS2" ? [batchRow(4, B, "Fictief: opdracht twee")] : [] }); server.package = pack([batchNow(3, B, "Fictief: opdracht twee")]);
+      server.onPost = (path, body) => { if (path !== "/registraties") return { ok: true }; if (refused) return { __status: 409, body: { fout: "Fictief: nog niet toegestaan" } }; const r = registration({ id: body.id }); server.registrations.set(body.id, r); return r; };
+      await resetTo("#/hulp"); await queueRow("a", { omschrijving: "PS2 starten", pad: "/registraties", body: { id, stapcode: "PS2", batchnummer: "B-2026-1751" }, registratieId: id, status: "fout", serverRejected: true, fout: "Fictief geweigerd" });
+      await go(page, "#/stap/PS2"); await loginDuring("/registraties", mark + 1, () => page.getByRole("button", { name: "Opnieuw starten" }).click());
+      if (refused) { await toast("Fictief: nog niet toegestaan").waitFor({ timeout: 6000 }); return check("B3-02 opnieuw starten geweigerd terwijl de aanmelding wisselt: gemeld", true); }
+      await toast("PS2 opnieuw gestart voor B-2026-1751").waitFor({ timeout: 6000 }); const started = posted(sent, "/registraties")[0].body.id;
+      check("B3-02 opnieuw starten terwijl de aanmelding wisselt: de nieuwe registratie staat op de pc", await page.evaluate(async (r) => { const { leesEigenRegistratie, registratieIdentiteit } = await import("/invoer/src/registratieopslag.ts"); return !!(await leesEigenRegistratie(r, registratieIdentiteit())); }, started));
+    });
+    server.startDelay = 0; server.registrations.clear();
     await other.close(); server.answer = baseAnswer; server.onPost = basePost; server.permissions = baseRights; server.mode = "online"; server.hang.clear(); await resetTo("#/stappen");
   }
 

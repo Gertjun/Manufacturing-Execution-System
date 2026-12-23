@@ -1298,3 +1298,12 @@ G-H1-B2 gaf NO-GO op `707d70e` met drie belangrijke en drie kleine punten. Alle 
 - **Bevoegdheden op een open registratie (B2-04).** Is er weer verbinding, dan vraagt ook dit scherm de bevoegdheden opnieuw op, hoogstens elke 10 seconden. Staat er iets getypt, dan wordt alleen de melding "Gewijzigde grenzen" bijgewerkt. Grenzen in die melding worden afgerond zoals bij het veld; zouden oud en nieuw daardoor gelijk lijken, dan staan ze voluit.
 - **Middel kiezen (B2-05)** toetst eerst van wie het scherm is, met dezelfde uitleg als de andere handelingen.
 - **Bewijs.** Elke fout van B2-01 tot en met B2-05 is eerst nagespeeld en is nu hersteld (`invoer/e2e/execution-context.mjs`, `portaal/e2e/lotvorming.mjs`, `tests/test_regels.py`). De vijf beschermingen uit B2-06 hebben elk een test. Per punt is de fout teruggezet en werd de test rood.
+
+## D179 – Kleine punten na G-H1-B3 (23 december 2026)
+
+G-H1-B3 gaf GO met punten op `fa337d2`. Akkoord Geert om ze in één bundel te herstellen. Geen migratie, geen nieuwe bevoegdheden en geen wijziging in wat de pc naar de server stuurt.
+
+- **Bevoegdheden terug langs elke weg (B3-01).** Een registratie die zonder verbinding is getekend, volgt zodra de bevoegdheden er weer zijn: door de vraag van het scherm zelf of door opnieuw inloggen in een ander tabblad. Eén keer per getekend scherm; getypte invoer blijft staan.
+- **Tests voor negen beschermingen (B3-02).** Per bescherming is de fout teruggezet en werd de test rood (`invoer/e2e/execution-context.mjs`).
+- **Gevonden bij het maken van die tests.** Een uitgesteld verversen van Verzenden hoort bij het scherm dat erom vroeg en tekent niet over een ander scherm. De uitkomst van Opnieuw starten wordt ook gemeld als het scherm intussen is vernieuwd.
+- **Niet hersteld:** een net gestarte batch die na het wegvallen van de verbinding opnieuw als klaar om te starten staat; zie ROADMAP #184.

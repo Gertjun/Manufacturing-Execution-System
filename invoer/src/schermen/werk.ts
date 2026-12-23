@@ -550,8 +550,10 @@ export async function stapScherm(code: string) {
       if (context.blocked) throw new Error(context.label ?? "Recepttoepassing ontbreekt.");
       const reg = await restartStep(start, context, x.product, x.start_expectation);
       if (actueel()) location.hash = `#/reg/${reg.id}`;
+      else melding(`${s.code} opnieuw gestart voor ${x.nummer}`, "ok"); // het scherm is intussen vernieuwd of verlaten (D179)
     } catch (error) {
-      if (actueel()) { melding((error as Error).message, "fout"); opnieuw(); }
+      melding((error as Error).message, "fout");
+      if (actueel()) opnieuw();
     }
   };
   const lotRecht = enigRecht("execution.lot.create");

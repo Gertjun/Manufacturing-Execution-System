@@ -7,6 +7,11 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- Kleine punten na de laatste beoordeling van H1 (G-H1-B3, #160, D179):
+  - "Waarden gecontroleerd" werkt ook als je na een verbroken verbinding opnieuw inlogt in een ander tabblad. Wat je had getypt, blijft staan.
+  - Verlaat je Verzenden terwijl het nog laadt, dan verschijnt het niet meer over het volgende scherm heen.
+  - Weigert de server Opnieuw starten terwijl je opnieuw inlogt, dan krijg je altijd de melding.
+
 - Herstel na de herbeoordeling van H1 (G-H1-B2, #160, D178, migratie 0290):
   - Zonder verbinding toont een stap de nieuwste opdracht die de pc kent. Een terechte start wordt daardoor niet meer geweigerd omdat de lijst verouderd was.
   - Log je opnieuw in terwijl een venster openstaat, dan gaat je besluit, middelstilstand of middelkeuze gewoon door. Stil stoppen gebeurt niet meer.

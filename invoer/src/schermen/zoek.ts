@@ -192,6 +192,8 @@ let refreshOnFocus = false;
 // G-161-B3 P09: gelijktijdige verversingen samenvoegen tot één lopende plus hoogstens één volgende.
 let rendering: Promise<void> | null = null;
 let pendingRender: boolean | null = null;
+/** Hoort het uitgestelde verversen nog bij het scherm dat openstaat? */
+let pendingWanted: (() => boolean) | undefined;
 // G-161-B4 Q08: alleen opnieuw tekenen voor een wijziging die nieuwer is dan wat al gelezen is.
 let renderedVersion = -1;
 
@@ -208,12 +210,14 @@ function perCollega(rows: Actie[]): [string, Actie[]][] {
 export function wachtrijScherm(reconcile = true): Promise<void> {
   if (rendering) {
     pendingRender = (pendingRender ?? false) || reconcile;
+    pendingWanted = vastHouden();
     return rendering;
   }
   rendering = renderQueueScreen(reconcile).finally(() => {
     rendering = null;
-    const next = pendingRender;
-    pendingRender = null;
+    const next = pendingRender, wanted = pendingWanted;
+    pendingRender = null; pendingWanted = undefined;
+    if (wanted && !wanted()) return; // intussen naar een ander scherm: daar niet overheen tekenen (D179)
     if (next === true || (next === false && currentQueueVersion() !== renderedVersion)) void wachtrijScherm(next);
   });
   return rendering;
@@ -242,7 +246,7 @@ async function renderQueueScreen(reconcile: boolean) {
   const [zaken, lijst, archiveRows, afgeschermd, eigenAchtergebleven, vanCollegas] = await Promise.all([stuur<Zaak[]>("GET", "/conflicten/offline-invoer/mijn").catch(() => null),
     acties(), archivedActions(), afgeschermdeActies(), ownLeftoverInput(), leftoverOfOthers()]);
   if (!actueel() || token !== sessie.token) return;
-  if (version !== currentQueueVersion()) { pendingRender = pendingRender ?? false; return; }
+  if (version !== currentQueueVersion()) { pendingRender = pendingRender ?? false; pendingWanted ??= actueel; return; }
   renderedVersion = version;
   const archiveWasOpen = !!document.querySelector("details.archief[open]");
   const centraal = lijst.filter(hasConfirmedCase);
