@@ -4,11 +4,11 @@ import { GeenVerbinding, stuur } from "../api";
 import { leesGetal, markeringTekst, markeringVoorVeld, toonGetal } from "../markering";
 import { drukEtikettenAf, FORMATEN, type EtiketInfo, type Formaat } from "../../../gedeeld/etiket";
 import { acknowledgeStartContext, beslisKeuring, bevestigInstructie, chooseEquipment, corrigeer, reportEquipmentUse, EQUIPMENT_ONLINE_ONLY, makeEquipmentException, mayMakeEquipmentException, corrigeerGrondstof, losConflictOp, registratie, rondAf, slaGrondstoffenOp, slaWaardenOp, stappen, type GrondstofInvoer, type Invoer, uncertainEquipment } from "../registraties";
-import { sessie } from "../sessie";
-import { heeftProductRecht, rechtenOnline } from "../rechten";
+import { currentPerson, isCurrentPerson, sessie } from "../sessie";
+import { heeftProductRecht, rechten, rechtenOnline } from "../rechten";
 import { acties, blockedRegistration, earlierValues, heldInput, isRestartableStart, opStatus, ownPendingFor, queueStatus, startRefusalMessage, type Status } from "../wachtrij";
 import type { Conflict, Instructie, Markering, EquipmentChoice, Registratie, StartContextChange, VeldMetWaarde } from "../types";
-import { unsavedWork } from "../unsaved";
+import { keepScreen, unsavedWork } from "../unsaved";
 import { bevestig, bezigBij, h, laden, melding, tijd, toon, vastHouden, vraag } from "../ui";
 import { formatExactDecimal } from "../../../gedeeld/notatie";
 import { lotComposition } from "./lot-composition";
@@ -107,10 +107,10 @@ async function prefillEarlierValues(id: string, actueel: () => boolean) {
 let stopVerversing: (() => void) | undefined;
 function watchLocalRegistration(reg: Registratie) {
   stopVerversing?.();
-  stopVerversing = undefined;
+  stopVerversing = checkLocalRegistration = undefined;
   if (!reg.lokaal) return;
-  const actueel = vastHouden(), route = location.hash, token = sessie.token;
-  let bezig = false, gestopt = false, again = false;
+  const actueel = vastHouden(), route = location.hash, person = currentPerson();
+  let bezig = false, gestopt = false, again = false, noticeUpdated = false;
   let stop: (() => void) | undefined;
   const klaar = () => {
     gestopt = true;
@@ -118,13 +118,16 @@ function watchLocalRegistration(reg: Registratie) {
     if (stopVerversing === klaar) stopVerversing = undefined;
   };
   stopVerversing = klaar;
-  const nogActueel = () => !gestopt && actueel() && route === location.hash && token === sessie.token;
+  const screenOpen = () => !gestopt && actueel() && route === location.hash;
+  // Opnieuw inloggen als dezelfde persoon stopt het volgen niet (G-H1-B4-01, D180).
+  const nogActueel = () => screenOpen() && isCurrentPerson(person);
   // Ook een open venster of een al gekozen middel is werk van de medewerker dat niet mag verdwijnen.
   const getypt = unsavedWork;
   // G-H1-B1-09 (D177): alleen eigen invoer houdt het verversen tegen; die van een collega verandert dit scherm niet.
   const ownPending = async () => ownPendingFor(reg.id, ["wacht", "fout", "beoordeling"])(await acties());
   const check = (st: Status) => {
-    if (!nogActueel()) return klaar();
+    if (!screenOpen()) return klaar();
+    if (!nogActueel()) return;
     // Een status tijdens een lopende controle kan net de laatste zijn (alles verstuurd): daarna nog één keer kijken.
     if (bezig) { again = true; return; }
     bezig = true;
@@ -137,12 +140,15 @@ function watchLocalRegistration(reg: Registratie) {
           showRefusedStart(startRefusalMessage(refusal));
           return;
         }
-        if (!st.verbonden || st.inloggenNodig || getypt()) return;
+        // Is er iets getypt, dan volgt alleen de melding "Gewijzigde grenzen", één keer; de rest wacht (G-H1-B4-01, D180).
+        const wait = () => getypt() && (noticeUpdated || !rechtenOnline() || !document.querySelector(NOTICE));
+        if (!st.verbonden || st.inloggenNodig || !rechten() || wait()) return;
         if (await ownPending()) return;
-        if (!nogActueel() || getypt()) return;
+        if (!nogActueel() || wait()) return;
         const vers = await registratie(reg.id);
-        if (!nogActueel() || getypt() || !vers || vers.lokaal || await ownPending()) return;
-        if (!nogActueel() || getypt()) return;
+        if (!nogActueel() || wait() || !vers || vers.lokaal || await ownPending()) return;
+        if (!nogActueel() || !rechten() || wait()) return;
+        if (getypt()) { noticeUpdated = true; return replaceNotice(vers); }
         klaar();
         redrawInPlace(vers);
       } catch { /* behoud het scherm en probeer opnieuw bij een volgende status */ }
@@ -152,8 +158,16 @@ function watchLocalRegistration(reg: Registratie) {
       }
     })();
   };
+  checkLocalRegistration = () => check(queueStatus());
   stop = opStatus(check);
   if (gestopt) stop();
+}
+/** Meteen kijken in plaats van bij de volgende status: de bevoegdheden zijn terug. */
+let checkLocalRegistration: (() => void) | undefined;
+const NOTICE = "#scherm .start-context";
+function replaceNotice(reg: Registratie) {
+  const notice = document.querySelector(NOTICE), fresh = startContextNotice(reg, heeftProductRecht(reg.product, "execution.record"));
+  if (fresh) notice?.replaceWith(fresh); else notice?.remove();
 }
 
 /**
@@ -164,10 +178,12 @@ function conflictBlok(reg: Registratie, c: Conflict, teken: (r: Registratie) => 
   const magKiezen = !reg.lokaal && rechtenOnline() && heeftProductRecht(reg.product, c.wie_kiest === "kwaliteit" ? "inspection.decide" : "execution.correct");
   const kies = (keuze: "bestaand" | "nieuw") => bezigBij(async () => {
     const tekst = keuze === "bestaand" ? `${c.bestaand} laten staan` : `${c.nieuw} nemen`;
+    const stillOpen = keepScreen();
     const r = await vraag(`${c.code}: ${tekst}`, [{ naam: "reden", label: "Reden van de keuze" }], tekst);
     if (!r) return;
     try {
-      teken(await losConflictOp(reg, c.id, keuze, r.reden.trim()));
+      const updated = await losConflictOp(reg, c.id, keuze, r.reden.trim());
+      if (stillOpen()) teken(updated);
       melding(`${c.code}: ${tekst}`, "ok");
     } catch (e) {
       melding(e instanceof GeenVerbinding ? "Kiezen kan alleen met verbinding" : (e as Error).message, "fout");
@@ -232,7 +248,8 @@ function startContextNotice(reg: Registratie, mayConfirm: boolean): HTMLElement 
     h("ul", {}, changes.map((c) => { const decimals = c.kind === "field" ? reg.velden?.find((v) => v.code === c.code)?.decimalen ?? null : null;
       return h("li", {}, h("strong", {}, c.code), `: op je scherm ${contextDifference(c, "shown", decimals)}; nu geldt ${contextDifference(c, "applied", decimals)}`); })),
     mayConfirm ? h("button", { class: "knop", disabled: !online, onclick: async () => {
-      try { redrawKeepingInput(await acknowledgeStartContext(reg)); melding("Bevestigd", "ok"); }
+      const stillOpen = keepScreen();
+      try { const updated = await acknowledgeStartContext(reg); if (stillOpen()) redrawKeepingInput(updated); melding("Bevestigd", "ok"); }
       catch (e) { melding(e instanceof GeenVerbinding ? "Bevestigen kan alleen met verbinding" : (e as Error).message, "fout"); }
     } }, "Waarden gecontroleerd") : null,
     mayConfirm && !online ? h("p", { class: "sub" }, "Bevestigen kan zodra alles is verstuurd en er verbinding is.") : null);
@@ -271,8 +288,9 @@ function teken(reg: Registratie) {
       i.bevestigd_op ? ` · bevestigd${i.bevestigd_door ? ` door ${i.bevestigd_door}` : ""} ${tijd(i.bevestigd_op)}${i.wacht ? " (nog niet verstuurd)" : ""}` : ""),
     i.bevestigen && !i.bevestigd_op && opVloer && reg.status === "open"
       ? h("button", { class: "knop knop-klein", onclick: bezigBij(async () => {
+          const stillOpen = keepScreen();
           reg = await bevestigInstructie(reg, i.code);
-          teken(reg);
+          if (stillOpen()) teken(reg);
           melding(`Instructie ${i.code} bevestigd`, "ok");
         }) }, "Gelezen en uitgevoerd")
       : null);
@@ -514,13 +532,15 @@ function teken(reg: Registratie) {
                 { naam: "gemeten", label: `Gemeten${v.eenheid ? ` (${v.eenheid})` : ""}`, type: "getal" },
                 { naam: "reden", label: "Reden van de correctie" },
               ];
+              const stillOpen = keepScreen();
               const r = await vraag(`${v.code} corrigeren`, velden, "Correctie opslaan");
               if (!r) return;
               const gemeten = leesGetal(r.gemeten);
               const setting = r.setting !== undefined ? leesGetal(r.setting) : undefined;
               if (gemeten === null || setting === null) return melding("Vul geldige getallen in", "fout");
               try {
-                teken(await corrigeer(reg, v.code, gemeten, setting, r.reden));
+                const updated = await corrigeer(reg, v.code, gemeten, setting, r.reden);
+                if (stillOpen()) teken(updated);
                 melding(`${v.code} gecorrigeerd`, "ok");
               } catch (e) {
                 melding(e instanceof GeenVerbinding ? "Corrigeren kan alleen met verbinding" : (e as Error).message, "fout");
@@ -602,6 +622,7 @@ function teken(reg: Registratie) {
         rechts.append(h("button", {
           class: "knop knop-klein",
           onclick: async () => {
+            const stillOpen = keepScreen();
             const r = await vraag(`${g.code} corrigeren`, [
               { naam: "partij", label: "Partijnummer", waarde: g.gebruik!.partij },
               { naam: "hoeveelheid", label: `Hoeveelheid${eenheid}`, type: "getal", optioneel: true, waarde: g.gebruik!.hoeveelheid !== null ? toonGetal(g.gebruik!.hoeveelheid) : "" },
@@ -611,7 +632,8 @@ function teken(reg: Registratie) {
             const hv = r.hoeveelheid === "" ? null : leesGetal(r.hoeveelheid);
             if (r.hoeveelheid !== "" && hv === null) return melding("Vul een geldige hoeveelheid in", "fout");
             try {
-              teken(await corrigeerGrondstof(reg, g.code, r.partij, hv, r.reden));
+              const updated = await corrigeerGrondstof(reg, g.code, r.partij, hv, r.reden);
+              if (stillOpen()) teken(updated);
               melding(`${g.code} gecorrigeerd`, "ok");
             } catch (e) {
               melding(e instanceof GeenVerbinding ? "Corrigeren kan alleen met verbinding" : (e as Error).message, "fout");
@@ -648,6 +670,7 @@ function teken(reg: Registratie) {
       return { i, v, m };
     });
     const afwijkend = regels.filter((r) => r.m !== "ok").length;
+    const stillOpen = keepScreen();
     const ok = await bevestig(
       "Klopt dit?",
       h(
@@ -679,15 +702,16 @@ function teken(reg: Registratie) {
       if (gsKlaar.length) reg = await slaGrondstoffenOp(reg, gsKlaar);
     } catch (e) {
       // G-H1-B1-03 (D177): nooit stil. Wat al is opgeslagen, staat vast; de rest blijft in de velden staan.
-      if (saved) redrawKeepingInput(reg);
+      if (saved && stillOpen()) redrawKeepingInput(reg);
       return melding(`${saved ? "De metingen zijn opgeslagen, de grondstoffen niet. " : ""}${(e as Error).message}`, "fout");
     }
-    teken(reg);
+    if (stillOpen()) teken(reg);
     melding("Opgeslagen", "ok");
   }));
 
   afronden.addEventListener("click", bezigBij(async () => {
     const summary = completionSummary(reg, metKwaliteit);
+    const stillOpen = keepScreen();
     const ok = await bevestig(summary.title, h("div", {},
       h("p", {}, summary.outcome),
       summary.deviations.length ? h("div", { class: "waarschuwing" },
@@ -697,19 +721,20 @@ function teken(reg: Registratie) {
     if (!ok) return;
     await rondAf(reg);
     melding(`${reg.stapnaam} afgerond voor ${reg.batchnummer ?? reg.lotnummer}`, "ok");
-    location.hash = `#/stap/${reg.stapcode}`;
+    if (stillOpen()) location.hash = `#/stap/${reg.stapcode}`;
   }));
 
   // Kritische besluiten alleen rechtstreeks en persoonlijk bevestigd.
   const nummer = reg.batchnummer ?? reg.lotnummer;
   const besluit = async (b: "vrijgegeven" | "herbewerken" | "afgekeurd", reden: string | null, stap?: string) => {
     if (!magBeslissen) return melding("Actuele online beslisbevoegdheid vereist", "fout");
+    const stillOpen = keepScreen();
     const r = await vraag("Persoonlijke bevestiging", [{ naam: "wachtwoord", label: "Je eigen wachtwoord", type: "password" }], "Besluit bevestigen");
     if (!r) return; // was het intussen iemand anders, dan heeft het venster dat al gemeld (D177)
     try { reg = await beslisKeuring(reg, b, reden, r.wachtwoord, stap); }
     catch (e) { melding(e instanceof GeenVerbinding ? "Geen bevestiging ontvangen. Controleer de serverstatus voordat je opnieuw beslist." : (e as Error).message, "fout"); return; }
     melding(b === "vrijgegeven" ? `${nummer} vrijgegeven` : b === "herbewerken" ? `${nummer}: herbewerking aangemaakt` : `${nummer} afgekeurd`, b === "afgekeurd" ? "info" : "ok");
-    teken(reg);
+    if (stillOpen()) teken(reg);
   };
   vrijgeven.addEventListener("click", bezigBij(async () => {
     const afw = reg.velden!.filter((v) => v.waarde && v.waarde.markering !== "ok").length;
@@ -811,11 +836,11 @@ function teken(reg: Registratie) {
   watchLocalRegistration(reg);
   const current = vastHouden();
   onlineAgain = rechtenOnline() ? undefined : () => {
-    if (!current() || reg.lokaal) return;
+    if (!current()) return;
+    if (reg.lokaal) return checkLocalRegistration?.();
     // Niets getypt of gekozen: het hele scherm, want ook corrigeren en beslissen kan nu weer. Anders alleen de melding.
     if (!unsavedWork()) return void redrawInPlace(reg);
-    const notice = document.querySelector("#scherm .start-context"), fresh = startContextNotice(reg, opVloer);
-    if (notice && fresh) notice.replaceWith(fresh);
+    replaceNotice(reg);
   };
 }
 

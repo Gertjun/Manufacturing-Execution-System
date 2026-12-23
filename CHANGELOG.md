@@ -7,6 +7,11 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- Punten uit de onafhankelijke controle van H1 (G-H1-B4, #160, D180):
+  - Ga je naar een ander scherm terwijl de server nog bezig is met "Nu versturen", een besluit, een correctie of een andere handeling, dan verschijnt het oude scherm er niet meer overheen. Wat je intussen typt, blijft staan.
+  - "Waarden gecontroleerd" komt ook vrij als eerder opgeslagen invoer is verstuurd terwijl er nog iets getypt staat.
+  - Logt een ander in terwijl jouw Opnieuw starten loopt, dan krijgt die een duidelijke uitleg en een bijgewerkte lijst.
+
 - Kleine punten na de laatste beoordeling van H1 (G-H1-B3, #160, D179):
   - "Waarden gecontroleerd" werkt ook als je na een verbroken verbinding opnieuw inlogt in een ander tabblad. Wat je had getypt, blijft staan.
   - Verlaat je Verzenden terwijl het nog laadt, dan verschijnt het niet meer over het volgende scherm heen.

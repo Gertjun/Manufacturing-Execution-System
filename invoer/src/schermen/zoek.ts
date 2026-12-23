@@ -2,6 +2,7 @@
 import { ApiFout, GeenVerbinding, stuur } from "../api";
 import { stappen } from "../registraties";
 import { sessie } from "../sessie";
+import { keepScreen } from "../unsaved";
 import { heeftProductRecht, rechtenOnline } from "../rechten";
 import type { Registratie } from "../types";
 import { caseAction, caseSubject, phaseText, type InputCaseContext } from "../../../gedeeld/input-case";
@@ -145,12 +146,13 @@ function toonBatch(b: BatchDetail) {
   const magBeoordeling = rechtenOnline() && heeftProductRecht(b.product,"execution.hold","inspection.hold");
   const magKeuren = rechtenOnline() && heeftProductRecht(b.product,"inspection.batch.decide");
   const besluit = async (soort: string, titel: string, knop: string) => {
+    const stillOpen = keepScreen();
     const r = await vraag(titel, [{ naam: "reden", label: "Reden" }, ...(soort === "in_beoordeling" ? [] : [{ naam: "wachtwoord", label: "Bevestig met je eigen wachtwoord", type: "password" as const }])], knop);
     if (!r) return; // was het intussen iemand anders, dan heeft het venster dat al gemeld (D177)
     try {
       await stuur("POST", `/batches/${b.batchnummer}/besluiten`, { besluit: soort, reden: r.reden, ...(soort === "in_beoordeling" ? {} : { wachtwoord: r.wachtwoord }) });
       melding("Besluit vastgelegd", "ok");
-      void zoekScherm(b.batchnummer);
+      if (stillOpen()) void zoekScherm(b.batchnummer);
     } catch (e) {
       melding(e instanceof GeenVerbinding ? "Een besluit vastleggen kan alleen met verbinding" : (e as Error).message, "fout");
     }
@@ -275,8 +277,9 @@ async function renderQueueScreen(reconcile: boolean) {
         ? h("button", {
             class: "knop knop-klein",
             onclick: async () => {
+              const stillOpen = keepScreen();
               await verwijder(a.volgnr!, a);
-              void wachtrijScherm();
+              if (stillOpen()) void wachtrijScherm();
             },
           }, "Verwijderen")
         : h("span", { class: "label label-wacht" }, "Wacht"),
@@ -289,7 +292,7 @@ async function renderQueueScreen(reconcile: boolean) {
   const wacht = lijst.filter((a) => a.status === "wacht");
   toon(
     h("div", { class: "kop" }, h("h1", {}, "Verzenden"),
-      h("button", { class: "knop", onclick: async () => { await verwerk(); void wachtrijScherm(); } }, "Nu versturen")),
+      h("button", { class: "knop", onclick: async () => { const stillOpen = keepScreen(); await verwerk(); if (stillOpen()) void wachtrijScherm(); } }, "Nu versturen")),
     h("p", { class: "sub" }, "Invoer wordt eerst op deze pc bewaard en daarna automatisch naar de server gestuurd."),
     // #174 (D174): een verouderd tabblad verstuurt niets meer.
     queueStatus().verouderd ? h("p", { class: "waarschuwing" }, STALE_TAB_MESSAGE) : null,

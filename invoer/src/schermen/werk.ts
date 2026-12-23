@@ -1,6 +1,7 @@
 // Stappenoverzicht en het werk binnen één stap.
 import { ApiFout, GeenVerbinding, haal, nieuwId, stuur } from "../api";
-import { assertScreenOwner, isSamePerson, OTHER_PERSON_MESSAGE, sessie } from "../sessie";
+import { assertScreenOwner, isCurrentPerson, isSamePerson, OTHER_PERSON_MESSAGE, currentPerson, sessie } from "../sessie";
+import { keepScreen, unsavedWork } from "../unsaved";
 import { ensureRights, heeftRecht, heeftProductRecht, rechten } from "../rechten";
 const enigRecht = (...codes: string[]) => heeftRecht(...codes) || !!rechten()?.products.some(p => codes.includes(p.permission));
 import { lokaleRegistraties, maakLot, restartStep, startStap, stappen } from "../registraties";
@@ -202,6 +203,7 @@ async function stilstandMelden(s: Stap, opnieuw: () => void) {
   let oorzaken: Oorzaak[];
   try { oorzaken = (await haal<Oorzaak[]>("/stilstand/oorzaken")).data; } catch { return melding("De lijst met oorzaken is niet beschikbaar zonder verbinding", "fout"); }
   const groep: Record<string, string> = { storing: "Storing", wachten: "Wachten", gepland: "Gepland", overig: "Overig" };
+  const stillOpen = keepScreen();
   const r = await vraag(`Stilstand in ${s.naam}`, [
     { naam: "oorzaak", label: "Oorzaak", opties: oorzaken.map((o): [string, string] => [o.code, `${groep[o.categorie] ?? o.categorie}: ${o.naam}`]) },
     { naam: "toelichting", label: "Toelichting", optioneel: true, hint: "Bijvoorbeeld welke machine of wat er gebeurt" },
@@ -215,7 +217,7 @@ async function stilstandMelden(s: Stap, opnieuw: () => void) {
     body: { id: nieuwId(), stapcode: s.code, oorzaak: o.code, oorzaaknaam: o.naam, toelichting: r.toelichting || null, begin_op: new Date().toISOString() },
   });
   melding("Stilstand gemeld", "ok");
-  opnieuw();
+  if (stillOpen()) opnieuw();
 }
 
 function stilstandBlok(st: Stilstand, s: Stap, magMelden: boolean, opnieuw: () => void) {
@@ -229,13 +231,14 @@ function stilstandBlok(st: Stilstand, s: Stap, magMelden: boolean, opnieuw: () =
       ? h("button", { class: "knop knop-hoofd", onclick: async () => {
           // D118 (#116.4): geen nieuwe eindnotitie bij processtapstilstand; herstelnotities horen bij de middelstilstand.
           // Bestaande notities blijven historie; de server neemt een notitie van oudere wachtrijen nog aan (D18).
+          const stillOpen = keepScreen();
           const r = await vraag("Stilstand beëindigen", [], "Beëindigen",
             `${s.naam} kan weer verder. Wat er aan een middel is hersteld, leg je vast bij de middelstilstand.`);
           if (!r) return;
           await voegToe({ omschrijving: `Stilstand ${s.code} beëindigd`, methode: "POST", pad: `/stilstand/${st.id}/einde`,
             body: { eind_op: new Date().toISOString() } });
           melding("Stilstand beëindigd", "ok");
-          opnieuw();
+          if (stillOpen()) opnieuw();
         } }, "Stilstand beëindigen")
       : null);
 }
@@ -422,6 +425,7 @@ async function reportStartBlock(batchNumber: string, stepCode: string, stepName:
       : "Blokkade gemeld. Beheer ziet hoe vaak deze blokkade voorkomt.", "ok");
     return;
   }
+  const stillOpen = keepScreen();
   const paper = await vraag("Doorgaan op papier",
     [{ naam: "reason", label: "Reden", type: "tekstvak", maxLengte: 500 }], "Vastleggen",
     "De blokkade komt door de receptinstellingen. Werk verder op het lege formulier van deze stap. " +
@@ -430,7 +434,7 @@ async function reportStartBlock(batchNumber: string, stepCode: string, stepName:
   try {
     await stuur("POST", `/start-blocks/${result.id}/paper-fallback`, { reason: paper.reason.trim() });
     melding(`Doorgaan op papier vastgelegd voor ${batchNumber}. Gebruik het lege formulier van ${stepName}.`, "ok");
-    refresh();
+    if (stillOpen()) refresh();
   } catch (e) {
     melding((e as Error).message, "fout");
   }
@@ -463,8 +467,9 @@ function startNotices(notices: Werkvoorraad["start_notices"]) {
       h("div", {}, h("div", { class: "rij-hoofd" }, n.lotnummer)), h("span", { class: "knop knop-klein" }, "Controleren")))))) : null;
 }
 
+let latestStepDraw = 0;
 export async function stapScherm(code: string) {
-  const actueel = vastHouden();
+  const actueel = vastHouden(), draw = ++latestStepDraw;
   toon(h("h1", {}, code), laden());
   const s = (await stappen()).find((x) => x.code === code);
   if (!s) {
@@ -497,7 +502,7 @@ export async function stapScherm(code: string) {
   const plek = new Map(plan.map((p) => [p.nummer, p.volgorde]));
   w.wachtend.sort((a, b) => (plek.get(a.nummer) ?? 1e6) - (plek.get(b.nummer) ?? 1e6));
   const eersteBatchStap = (await stappen()).filter((x) => x.niveau === "batch")[0]?.code;
-  if (!actueel()) return;
+  if (!actueel() || draw !== latestStepDraw) return; // een nieuwere opvraag van deze lijst tekent zelf
 
   const isKeuring = s.soort === "keuring";
   const opVloer = heeftRecht("downtime.record") && !isKeuring;
@@ -545,15 +550,26 @@ export async function stapScherm(code: string) {
   };
   const refusedStartFor = (x: Werkvoorraad["wachtend"][number]) => s.is_lot_stap ? undefined : localState.refused.get(`${s.code}|${x.nummer}`);
   const restartWaiting = async (x: Werkvoorraad["wachtend"][number], start: Actie, context: ReturnType<typeof recepttoepassingContext>) => {
+    const person = currentPerson(), hash = location.hash;
+    // Is het scherm intussen vernieuwd, dan is de lijst van vóór de uitkomst. Staat deze stap nog open, haal haar dan opnieuw op.
+    const refreshStep = () => { if (location.hash === hash && rechten() && !unsavedWork()) opnieuw(); };
+    // G-H1-B4-02 (D180): de uitkomst hoort bij wie opnieuw startte; een ander krijgt uitleg, niet de uitkomst zelf.
+    const forOther = () => {
+      if (isCurrentPerson(person)) return false;
+      melding(`Opnieuw starten van ${s.code} voor ${x.nummer} hoorde bij wie hiervoor was ingelogd. Kijk in de lijst van deze stap hoe de batch er nu voor staat.`, "info");
+      refreshStep();
+      return true;
+    };
     try {
       if (knownHold(x)) throw new Error("De ploegleider houdt deze batch vast. Een nieuwe stap start pas na vrijgeven.");
       if (context.blocked) throw new Error(context.label ?? "Recepttoepassing ontbreekt.");
       const reg = await restartStep(start, context, x.product, x.start_expectation);
       if (actueel()) location.hash = `#/reg/${reg.id}`;
-      else melding(`${s.code} opnieuw gestart voor ${x.nummer}`, "ok"); // het scherm is intussen vernieuwd of verlaten (D179)
+      else if (!forOther()) { melding(`${s.code} opnieuw gestart voor ${x.nummer}`, "ok"); refreshStep(); } // vernieuwd of verlaten (D179)
     } catch (error) {
+      if (forOther()) return;
       melding((error as Error).message, "fout");
-      if (actueel()) opnieuw();
+      refreshStep();
     }
   };
   const lotRecht = enigRecht("execution.lot.create");
@@ -669,6 +685,7 @@ async function uitvoeringskeuzes(code: string): Promise<KeuzeBatch[]> {
 }
 async function keuzeMaken(b: KeuzeBatch, opnieuw: () => void) {
   if (b.open_change) { melding("Er loopt een wijzigingsaanvraag voor deze batch; kies na de afhandeling", "fout"); return; }
+  const stillOpen = keepScreen();
   const r = await vraag(`Uitvoeringskeuze ${b.batchnummer}`, [
     ...b.parameters.map(p => ({ naam: p.code, label: `${p.name} (${p.code})`, waarde: p.chosen ?? "",
       opties: [["", p.chosen ? "Huidige keuze houden" : "Recept zoals vrijgegeven"] as [string, string],
@@ -686,7 +703,7 @@ async function keuzeMaken(b: KeuzeBatch, opnieuw: () => void) {
   } catch (e) {
     melding(e instanceof GeenVerbinding ? "Een keuze vastleggen kan alleen met verbinding" : (e as Error).message, "fout");
   }
-  opnieuw();
+  if (stillOpen()) opnieuw();
 }
 
 /** Met verbinding meteen controleren of een nummer al bestaat; zonder verbinding controleert de server later. */

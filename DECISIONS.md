@@ -1307,3 +1307,13 @@ G-H1-B3 gaf GO met punten op `fa337d2`. Akkoord Geert om ze in één bundel te h
 - **Tests voor negen beschermingen (B3-02).** Per bescherming is de fout teruggezet en werd de test rood (`invoer/e2e/execution-context.mjs`).
 - **Gevonden bij het maken van die tests.** Een uitgesteld verversen van Verzenden hoort bij het scherm dat erom vroeg en tekent niet over een ander scherm. De uitkomst van Opnieuw starten wordt ook gemeld als het scherm intussen is vernieuwd.
 - **Niet hersteld:** een net gestarte batch die na het wegvallen van de verbinding opnieuw als klaar om te starten staat; zie ROADMAP #184.
+
+## D180 – Uitkomst hoort bij het scherm en de persoon (G-H1-B4; 23 december 2026)
+
+G-H1-B4 gaf GO met punten op `9f7b814`. Akkoord Geert om de vier punten in één bundel te herstellen. Geen migratie, geen nieuwe bevoegdheden en geen wijziging in wat de pc naar de server stuurt.
+
+- **Niet over een ander scherm (B4-04).** Een handeling legt vooraf vast welk scherm openstaat en tekent na het antwoord alleen als dat er nog staat (`keepScreen` in `invoer/src/unsaved.ts`). De melding over de uitkomst komt altijd. Is hetzelfde scherm door opnieuw inloggen vernieuwd, dan wordt alleen getekend voor dezelfde persoon en als er niets is getypt. Dezelfde opbouw stond op meer plekken; ook die zijn aangepast: besluiten, correcties, keuze bij dubbele invoer, instructies, opslaan, afronden, waarden bevestigen, stilstand, uitvoeringskeuze, papier, overdracht en meldingen.
+- **Gewijzigde grenzen bij getypte invoer (B4-01).** Is eerder opgeslagen eigen invoer verstuurd terwijl er nog iets getypt staat, dan haalt de pc de registratie één keer op en werkt hij alleen de melding met de knop bij. Opnieuw inloggen als dezelfde persoon stopt dit niet.
+- **Opnieuw starten en een ander die inlogt (B4-02).** Wie daarna inlogt, krijgt uitleg en niet de uitkomst die voor de eerste was bedoeld. Staat de stap nog open, dan wordt de lijst opnieuw opgehaald.
+- **Test voor Verzenden (B4-03).** Verzenden laadt, de wachtrij verandert, weg en meteen terug.
+- **Bewijs.** Negen controles in `invoer/e2e/execution-context.mjs`; acht waren rood op `9f7b814`, die van B4-03 wordt rood zodra de bescherming wordt verzwakt.
