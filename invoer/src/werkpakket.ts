@@ -5,7 +5,7 @@
 import { GeenVerbinding, stuur } from "./api";
 import { opslag } from "./opslag";
 import { sessie } from "./sessie";
-import type { Registratie, Stap, StartExpectation } from "./types";
+import type { Registratie, Stap, StartExpectation, Werkvoorraad } from "./types";
 
 export interface PakketVeld {
   veld_code: string; parameter_code: string; target_value: number | null;
@@ -45,7 +45,9 @@ export interface PackageLot {
     equipment_options: { requirement_code: string; description: string; required_count: number;
       candidates: { equipment_code: string; equipment_name: string; problem: string | null }[] }[] } | null;
 }
-export interface Werkpakket { version: number; issued_at: string; offline_valid_until: string; batches: PakketBatch[]; lots?: PackageLot[] }
+export interface Werkpakket { version: number; issued_at: string; offline_valid_until: string; batches: PakketBatch[]; lots?: PackageLot[];
+  /** Alleen op de pc (D178): wanneer dit pakket is opgevraagd; ontbreekt bij een pakket dat een oudere versie bewaarde. */
+  requestedAt?: number }
 
 const SLEUTEL = "werkpakket:v1";
 // De stappenconfiguratie en de MES-bevoegdheden gaan mee, zodat het invoerscherm na herladen zonder verbinding
@@ -66,7 +68,7 @@ let requested = 0, storedRequest = 0;
 export async function vernieuwWerkpakket(): Promise<Werkpakket | null> {
   const wie = identiteit();
   if (!wie) return null;
-  const request = ++requested;
+  const request = ++requested, requestedAt = Date.now();
   try {
     const token = sessie.token;
     // null: geen antwoord (bewaarde waarde blijft); undefined: de server weigerde (bewaarde waarde vervalt).
@@ -79,6 +81,7 @@ export async function vernieuwWerkpakket(): Promise<Werkpakket | null> {
     // na herladen zijn stappen of bevoegdheden niet meer. Bevoegdheden alleen van dezelfde aanmelding.
     const old = stappen !== null && rechten !== null ? undefined : await opslag.haal<Bewaard>("cache", SLEUTEL).catch(() => undefined);
     const mine = old?.identiteit === wie ? old : undefined;
+    pakket.requestedAt = requestedAt;
     if (request < storedRequest) return leesWerkpakket();
     storedRequest = request;
     await opslag.zet("cache", { identiteit: wie, token, pakket, stappen: stappen === null ? mine?.stappen : stappen,
@@ -161,6 +164,45 @@ export function packageExpectation(b: PakketBatch, stepCode: string): StartExpec
   if (!b.attempts) return null;
   const rework = b.rework?.processtap_code === stepCode ? b.rework.id : null;
   return rework === undefined ? null : { attempt: (b.attempts[stepCode] ?? 0) + 1, rework_id: rework };
+}
+
+export const sameExpectation = (x: StartExpectation | null | undefined, y: StartExpectation | null | undefined) =>
+  !x || !y || (x.attempt === y.attempt && x.rework_id === y.rework_id);
+
+/**
+ * G-H1-B2-01 (D178): zonder verbinding geldt per batch of lot de nieuwste van twee bronnen: de laatst opgehaalde lijst van deze stap of
+ * het werkpakket. Opdracht en verwachting komen samen uit die ene bron. Is het pakket nieuwer, dan bepaalt het wat van zijn
+ * batches en lots hier klaarstaat; is de lijst nieuwer, dan voegt het pakket er niets aan toe.
+ */
+export function currentWork(list: Werkvoorraad, listRequestedAt: number, p: Werkpakket | null, step: Stap): Werkvoorraad {
+  if (!p || listRequestedAt >= (p.requestedAt ?? 0) && listRequestedAt > 0) return list;
+  type Row = Werkvoorraad["wachtend"][number];
+  const fromPackage = new Map<string, Row>(), elsewhere = new Set<string>();
+  // De samenvoegstap staat per batch in de lijst, maar niet in het pakket: die lijst blijft zoals zij is.
+  if (!step.is_lot_stap) {
+    for (const b of p.batches) {
+      if (!b.ready_steps?.includes(step.code)) { if (step.niveau === "batch") elsewhere.add(b.batchnummer); continue; }
+      // #160/70 (D175): een herbewerking blijft ook zonder verbinding als herbewerking herkenbaar.
+      fromPackage.set(b.batchnummer, { soort: "batch", nummer: b.batchnummer, sinds: null, product: b.product,
+        ...(b.rework?.processtap_code === step.code ? { herbewerking: b.rework.reason } : {}), start_expectation: packageExpectation(b, step.code) });
+    }
+    // #182 (D176): ook de lots die volgens het pakket op een lotstap wachten.
+    for (const l of p.lots ?? []) {
+      if (l.step_code !== step.code) { elsewhere.add(l.lotnummer); continue; }
+      fromPackage.set(l.lotnummer, { soort: "lot", nummer: l.lotnummer, sinds: null, product: l.product, lot_contract_required: true,
+        ...(l.rework ? { herbewerking: l.rework } : {}), start_expectation: l.expectation });
+    }
+  }
+  const known = new Set(list.wachtend.map((x) => x.nummer));
+  const wachtend = list.wachtend.filter((x) => !elsewhere.has(x.nummer)).map((x): Row => {
+    const newer = fromPackage.get(x.nummer);
+    if (!newer) return x;
+    const { herbewerking: _rework, ...rest } = x;
+    return { ...rest, ...newer, sinds: x.sinds };
+  });
+  for (const [number, row] of fromPackage) if (!known.has(number)) wachtend.push(row);
+  // Staat iets volgens het nieuwere pakket klaar, dan is de registratie die de oude lijst nog als bezig noemt intussen klaar.
+  return { ...list, open: list.open.filter((r) => !fromPackage.has(r.batchnummer ?? r.lotnummer ?? "")), wachtend };
 }
 
 /** #182 (D176): het lot uit het pakket voor deze stap, als de receptgegevens er zijn en nog gelden. */

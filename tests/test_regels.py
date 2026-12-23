@@ -6762,6 +6762,27 @@ def main(group="full"):
         check("D177 0289 open herbewerking na voltooiing wel vast te houden, zichtbaar in uitvoering en werkpakket",v289[1]=="held" and v289[2]==("held",(["held"],["held"])) and v289[3]==[True],str(v289))
         check("D177 0289 blijft vastgehouden als de herbewerking klaar is: nog niet in een lot",v289[4]==("held",["held"],False),str(v289[4]))
         check("D177 0289 na vrijgeven voltooid en weer beschikbaar voor een lot",v289[5]=="released" and v289[6]==("complete",[],True),str(v289[5:]))
+        # G-H1-B2-03 (0290, D178): intrekken heft het vasthouden niet op; vasthouden van vóór de voltooiing blijft zoals het was.
+        def stand290(): return state(ba)["state"],zicht288()[0],val("SELECT batch_klaar_voor_lot(%s)",(ba,)),val("SELECT count(*) FROM batch_execution_hold WHERE batch_id=%s AND released_at IS NULL",(ba,))
+        def withdraw290():
+            con.execute("SET LOCAL session_replication_role = replica")
+            con.execute("UPDATE herbewerking SET status='ingetrokken',ingetrokken_reden='Fictief: niet nodig',ingetrokken_op=now(),ingetrokken_door=(SELECT id FROM gebruiker LIMIT 1) WHERE batch_id=%s AND status='open'",(ba,)); origin289()
+        def withdrawn290():
+            uit=[]; release289(); order289(); origin289(); hid=gid(); doe("sup",hs,(hid,ba,"Fictief: 0290","fictief-f121")); uit.append(stand290())
+            withdraw290(); uit.append(stand290())
+            uit.append([b["held"] for b in doe("op1","SELECT production_execution_package()")["batches"] if b["batch_id"]==str(ba)])
+            uit.append([b["may_hold"] for b in doe("sup","SELECT control_recipe_execution_overview()") if b["batch_id"]==str(ba)])
+            uit.append(doe("sup",hr,(gid(),hid,"Fictief: klaar","fictief-f121"))["status"]); uit.append(stand290())
+            return uit
+        w290=trial289(withdrawn290)
+        check("D178 0290 ingetrokken herbewerking: blijft vastgehouden, zichtbaar en niet klaar voor een lot",w290[0]==("held",["held"],False,1) and w290[1]==("held",["held"],False,1) and w290[2]==[True] and w290[3]==[True],str(w290))
+        check("D178 0290 daarna vrij te geven; dan voltooid en klaar voor een lot",w290[4]=="released" and w290[5]==("complete",[],True,0),str(w290[4:]))
+        def before290():
+            # C09: vastgehouden vóór de voltooiing. Een herbewerking van vóór dat vasthouden, later ingetrokken, verandert daar niets aan.
+            uit=[stand290()]; order289(); con.execute("UPDATE herbewerking SET aangemaakt_op=(SELECT held_at-interval '1 minute' FROM batch_execution_hold WHERE batch_id=%s AND released_at IS NULL) WHERE batch_id=%s AND status='open'",(ba,ba))
+            withdraw290(); uit.append(stand290()); return uit
+        b290=trial289(before290)
+        check("D178 0290 vasthouden van vóór de voltooiing: werking ongewijzigd",b290[0]==b290[1] and b290[0][0]=="complete" and b290[0][3]==1,str(b290))
         check("D177 0289 alleen de smalle functies voor de applicatie",[val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+x,)) for x in
               ("execution_start_expectation(uuid,uuid,text)","execution_start_expectation_check(uuid,integer,uuid)","lot_start_context_compare(uuid,uuid[])","lot_start_context_open(uuid)","lot_start_context_notices(text)","lot_start_context_acknowledge(uuid)",
                "lot_contract_context_on(uuid,uuid[])","batch_held_after_completion(uuid)")]==[True]*6+[False]*2 and not val("SELECT has_table_privilege('mes_app','fabriek.lot_start_context_notice','SELECT,INSERT,UPDATE,DELETE')"))

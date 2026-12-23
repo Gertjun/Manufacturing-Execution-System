@@ -2,13 +2,13 @@
 // na controle van de persoonlijke MES-permissions. Zo werkt invoer ook offline.
 import { ApiFout, GeenVerbinding, haal, nieuwId, stuur } from "./api";
 import { markeringVoorVeld } from "./markering";
-import { sessie } from "./sessie";
+import { assertScreenOwner, isSamePerson, sessie } from "./sessie";
 import type { Registratie, Stap, StartExpectation, VeldMetWaarde } from "./types";
 import { acties, blockedRegistration, eigenActie, finishRestart, isRestartableStart, claimRestart, restartableStarts, dropEquipmentExceptions, heeftWachtende, heldInput, isArchived, markEquipmentException, refusedStart, registrationOf, queuedActions, startRefusalMessage, unsentInput, verwerk, voegToe, voegActiesToe, withQueueLock, assertCurrentTab, waitingOnlyForReview, ownPendingFor, type Actie } from "./wachtrij";
 
-import { heeftProductRecht } from "./rechten";
+import { ensureRights, heeftProductRecht } from "./rechten";
 import { assertLocalCopyUsable, bewaarEigenRegistratie, claimEquipmentRequest, clearEquipmentRequest, copyRevision, isLocalCopyStale, leesEigenRegistratie, readEquipmentRequest, registratieIdentiteit, applyServerEquipment, needsEquipmentRefresh, refreshEquipment, registrationSnapshot, STALE_COPY_MESSAGE, storeEquipmentChoice, type EquipmentRequest } from "./registratieopslag";
-import { bewaardeStappen, geldig, usableLot, withLotContext, metWerkpakket, leesWerkpakket, toepassingsStart, type ApplicationSelection } from "./werkpakket";
+import { bewaardeStappen, geldig, sameExpectation, usableLot, withLotContext, metWerkpakket, leesWerkpakket, toepassingsStart, type ApplicationSelection } from "./werkpakket";
 let stappenCache: Stap[] | null = null;
 let stappenToken: string | null = null;
 
@@ -94,6 +94,7 @@ function lokaal(s: Stap, id: string, nummer: { batchnummer?: string; lotnummer?:
 export async function startStap(stapcode: string, nummer: { batchnummer?: string; lotnummer?: string },
   application: { selection: ApplicationSelection | null; packageRequired: boolean }, product?: string | null, herbewerking?: string | null,
   lotContract = false, expectation?: StartExpectation | null) {
+  assertScreenOwner();
   const token = sessie.token;
   // G-169-B4 P01: is je eigen start van deze batch geweigerd, dan kan dat alleen via Opnieuw starten (D171), nooit als
   // gewone start in de wachtrij (ook niet via de scanner).
@@ -108,8 +109,9 @@ export async function startStap(stapcode: string, nummer: { batchnummer?: string
   let applicationField = {};
   const expected = expectationFields(expectation);
   if (lotContract && nummer.lotnummer) {
+    // G-H1-B2-01 (D178): alleen receptgegevens die bij de getoonde opdracht horen; anders wachten op de server.
     const lot = usableLot(await leesWerkpakket(), nummer.lotnummer, stapcode);
-    if (lot) { withLotContext(reg, lot); // D177: de wegingen waarop de getoonde grenzen berusten; de server meldt het als hij intussen andere vastlegt.
+    if (lot && sameExpectation(lot.expectation, expectation)) { withLotContext(reg, lot); // D177: de wegingen waarop de getoonde grenzen berusten; de server meldt het als hij intussen andere vastlegt.
       applicationField = { lot_application_id: lot.application_id, ...(lot.context?.weighing_basis?.length ? { weighing_basis: lot.context.weighing_basis } : {}) }; }
     else { reg.contextPending = true; reg.velden = []; reg.grondstoffen = []; }
   }
@@ -160,6 +162,8 @@ async function prepareStart(stapcode: string, nummer: { batchnummer?: string; lo
  */
 export async function restartStep(start: Actie, application: { selection: ApplicationSelection | null; packageRequired: boolean },
   product?: string | null, expectation?: StartExpectation | null): Promise<Registratie> {
+  assertScreenOwner();
+  await ensureRights();
   const token = sessie.token;
   const identiteit = registratieIdentiteit();
   if (!navigator.onLine) throw new Error("Opnieuw starten kan alleen met verbinding.");
@@ -202,7 +206,7 @@ export async function restartStep(start: Actie, application: { selection: Applic
   } finally { clearTimeout(timer); }
   // G-169-B4 P02: wat de server deed, staat vast; dat leggen we altijd vast, ook als de sessie intussen wisselde.
   await finishRestart(reserved, id, "started");
-  if (token !== sessie.token || identiteit !== registratieIdentiteit()) throw new Error("Sessie gewijzigd");
+  if (!sameSession(token, identiteit)) throw new Error("Sessie gewijzigd");
   return bewaarEigenRegistratie({ ...detail, lokaal: false }, identiteit, await copyRevision(id, identiteit));
 }
 
@@ -331,7 +335,7 @@ export async function slaWaardenOp(reg: Registratie, invoer: Invoer[]) {
 export async function acknowledgeStartContext(reg: Registratie): Promise<Registratie> {
   const identiteit = registratieIdentiteit(), token = sessie.token, baseRevision = await copyRevision(reg.id, identiteit);
   const answer = await stuur<Registratie>("POST", `/registraties/${reg.id}/startgegevens/bevestigen`);
-  if (token !== sessie.token || identiteit !== registratieIdentiteit()) throw new Error("Sessie gewijzigd");
+  if (!sameSession(token, identiteit)) throw new Error("Sessie gewijzigd");
   return bewaarEigenRegistratie({ ...answer, lokaal: false }, identiteit, baseRevision, ownPendingFor(reg.id, ["wacht", "fout"]));
 }
 
@@ -480,9 +484,11 @@ const NOT_APPLIED = [400, 401, 403, 404, 409, 422];
  * poging was. Tot dan gaat er voor deze registratie geen andere keuze uit (G-163-B1 V01, V02; G-163-B2 N01, N02).
  */
 export async function chooseEquipment(reg: Registratie, eis: string, middel: string): Promise<Registratie> {
+  assertScreenOwner(); // G-H1-B2-05 (D178): vóór de toets op bevoegdheden, met dezelfde uitleg als elders
+  await ensureRights();
   const token = sessie.token;
   const identity = registratieIdentiteit();
-  const assertSession = () => { if (!token || token !== sessie.token) throw new Error("Sessie gewijzigd"); };
+  const assertSession = () => { if (!isSamePerson(token)) throw new Error("Sessie gewijzigd"); };
   if (!heeftProductRecht(reg.product, "execution.record")) throw new Error("Geen MES-bevoegdheid voor deze handeling");
   if (!navigator.onLine) throw new Error(EQUIPMENT_ONLINE_ONLY);
   assertCurrentTab(); // #174 (D174)
@@ -525,7 +531,7 @@ export async function chooseEquipment(reg: Registratie, eis: string, middel: str
       try {
         answer = await stuur<Registratie>("POST", `/registraties/${reg.id}/middelen`,
           { id: request.id, eis, middel, ...(exceptions.length ? { uitzonderingen: exceptions } : {}) },
-          { authorization: `Bearer ${token}` }, AbortSignal.timeout(EQUIPMENT_REQUEST_TIMEOUT_MS));
+          { authorization: `Bearer ${sessie.token}` }, AbortSignal.timeout(EQUIPMENT_REQUEST_TIMEOUT_MS));
       } catch (e) {
         if (!(e instanceof ApiFout)) throw new Error(uncertainMessage(middel));
         const refusal = e.data as { outcome?: string; missing_exceptions?: string[] } | null | undefined;
@@ -567,7 +573,7 @@ function safeLocalCopy(snap: Snapshot, id: string): { copy: Registratie; own: Ac
 }
 const PENDING_LOCAL_MESSAGE = "Op deze pc wacht nog een keuring of eigen invoer ter beoordeling voor deze registratie. Open haar opnieuw met verbinding.";
 const sameSession = (token: string | null | undefined, identiteit: string) => {
-  try { return !!token && token === sessie.token && registratieIdentiteit() === identiteit; } catch { return false; }
+  try { return isSamePerson(token) && registratieIdentiteit() === identiteit; } catch { return false; }
 };
 /**
  * G-163-B6 U01: de eindlezing na een nieuwe opvraag van de middelen. Kopie en wachtrij als één momentopname, twee keer;
@@ -613,19 +619,20 @@ let lastException: { key: string; id: string } | null = null;
  * meer tegen. De invoer zelf blijft staan, wordt niet verzonden en gaat niet op een andere naam.
  */
 export async function makeEquipmentException(reg: Registratie, reason: string, password: string): Promise<void> {
-  const token = sessie.token;
-  registratieIdentiteit();
+  assertScreenOwner();
+  await ensureRights();
+  const token = sessie.token, person = registratieIdentiteit();
   if (!mayMakeEquipmentException(reg)) throw new Error("Alleen een ploegleider kan hier een uitzondering maken");
   if (!navigator.onLine) throw new Error("Een uitzondering maken kan alleen met verbinding.");
   const rows = await heldInput(reg.id);
   if (!rows.length) return;
-  const key = JSON.stringify([token, reg.id, reason, rows.map((a) => a.volgnr)]);
+  const key = JSON.stringify([person, reg.id, reason, rows.map((a) => a.volgnr)]);
   if (lastException?.key !== key) lastException = { key, id: nieuwId() };
-  if (!token || token !== sessie.token) throw new Error("Sessie gewijzigd");
+  if (!isSamePerson(token)) throw new Error("Sessie gewijzigd");
   let answer: { status: string; id: string };
   try {
     answer = await stuur("POST", `/registraties/${reg.id}/middelen/uitzondering`, { id: lastException.id, aantal: rows.length, reden: reason, wachtwoord: password },
-      { authorization: `Bearer ${token}` }, AbortSignal.timeout(EQUIPMENT_REQUEST_TIMEOUT_MS));
+      { authorization: `Bearer ${sessie.token}` }, AbortSignal.timeout(EQUIPMENT_REQUEST_TIMEOUT_MS));
   } catch (e) {
     if (e instanceof ApiFout) throw e;
     throw new Error("Geen bevestiging van de server; de uitzondering geldt nog niet. Probeer het opnieuw.");

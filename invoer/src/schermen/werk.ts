@@ -1,7 +1,7 @@
 // Stappenoverzicht en het werk binnen één stap.
 import { ApiFout, GeenVerbinding, haal, nieuwId, stuur } from "../api";
-import { sessie } from "../sessie";
-import { heeftRecht, heeftProductRecht, rechten } from "../rechten";
+import { assertScreenOwner, isSamePerson, OTHER_PERSON_MESSAGE, sessie } from "../sessie";
+import { ensureRights, heeftRecht, heeftProductRecht, rechten } from "../rechten";
 const enigRecht = (...codes: string[]) => heeftRecht(...codes) || !!rechten()?.products.some(p => codes.includes(p.permission));
 import { lokaleRegistraties, maakLot, restartStep, startStap, stappen } from "../registraties";
 import type { Overzicht, Registratie, Stap, Werkvoorraad } from "../types";
@@ -10,7 +10,7 @@ import { acties, isArchived, isRestartableStart, voegToe, type Actie } from "../
 import { vorigeOverdrachtBlok } from "./overdracht";
 import { lotComposition } from "./lot-composition";
 import { zetScanActie } from "../scan";
-import { geldig, isBlockedInPackage, leesWerkpakket, storedPcSteps, storePcSteps, vernieuwWerkpakket, toepassingsStart, type ApplicationSelection, type PakketBatch, packageExpectation } from "../werkpakket";
+import { currentWork, geldig, isBlockedInPackage, leesWerkpakket, storedPcSteps, storePcSteps, vernieuwWerkpakket, toepassingsStart, type ApplicationSelection, type PakketBatch } from "../werkpakket";
 
 /** Wat er lokaal al gebeurd is maar nog niet in de werkvoorraad van de server staat. */
 async function lokaleAanpassingen() {
@@ -248,9 +248,19 @@ let pendingMiddel:{token:string|null;body:MiddelMelding}|null=null;
 let middelVerzoekBezig=false;
 export async function middelstilstandBlok(s:Stap, opnieuw:()=>void, actueel:()=>boolean):Promise<Node|null>{
   const token=sessie.token;
-  const geldig=()=>actueel()&&token===sessie.token&&sessie.geldig()&&heeftRecht("downtime.record");
+  const geldig=()=>actueel()&&isSamePerson(token)&&heeftRecht("downtime.record");
   if(!geldig()||s.soort!=="proces")return null;
-  if(pendingMiddel&&pendingMiddel.token!==token)pendingMiddel=null;
+  if(pendingMiddel&&!isSamePerson(pendingMiddel.token))pendingMiddel=null;
+  // G-H1-B2-02 (D178): wat is bevestigd, stopt nooit stil. Dezelfde persoon gaat door op zijn nieuwe aanmelding.
+  const authorized=async()=>{
+    assertScreenOwner();
+    if(!isSamePerson(token))throw new Error(OTHER_PERSON_MESSAGE);
+    await ensureRights();
+    if(!heeftRecht("downtime.record"))throw new Error("Geen MES-bevoegdheid voor deze handeling");
+    assertScreenOwner();
+    return {authorization:"Bearer "+sessie.token};
+  };
+  const show=(text:string)=>{if(actueel())error.textContent=text;else melding(text,"fout");};
   const pad="/stilstand/middelen";
   const error=h("p",{class:"foutmelding",role:"alert"});
   const section=h("section",{class:"plan"},h("h2",{},"Middelstilstand (online)"),
@@ -260,25 +270,25 @@ export async function middelstilstandBlok(s:Stap, opnieuw:()=>void, actueel:()=>
     h("p",{class:"sub"},"Hier kun je geen middelstilstand melden: er is geen middel aan deze pc gekoppeld. "+
       "Maintenance koppelt het middel aan de pc (Maintenance → Werkstationkoppelingen)."));
   async function send(body:MiddelMelding){
-    if(!geldig()||middelVerzoekBezig)return;
-    if(!navigator.onLine){error.textContent="Geen verbinding; niets in de offlinewachtrij geplaatst.";return;}
+    if(middelVerzoekBezig)return melding("Er loopt al een melding; wacht op het antwoord","info");
+    const headers=await authorized();
+    if(!navigator.onLine){show("Geen verbinding; niets in de offlinewachtrij geplaatst.");return;}
     middelVerzoekBezig=true;
     pendingMiddel={token,body};
     try{
-      await stuur("POST",pad,body,{authorization:"Bearer "+token});
-      if(pendingMiddel?.body.id===body.id&&pendingMiddel.token===token)pendingMiddel=null;
-      if(geldig()){melding("Middelstilstand gemeld","ok");opnieuw();}
+      await stuur("POST",pad,body,headers);
+      if(pendingMiddel?.body.id===body.id)pendingMiddel=null;
+      melding("Middelstilstand gemeld","ok");
+      if(actueel())opnieuw();
     }catch(e){
       // Bij een ontbrekend/ambigu antwoord kan de server al hebben opgeslagen.
       // Hergebruik daarom exact dezelfde UUID en payload.
-      if(e instanceof ApiFout&&e.status>=400&&e.status<500&&pendingMiddel?.body.id===body.id&&pendingMiddel.token===token)pendingMiddel=null;
-      if(geldig()){
-        if(pendingMiddel?.body.id===body.id){melding("Uitkomst onzeker; probeer dezelfde melding opnieuw","fout");opnieuw();}
-        else error.textContent=(e as Error).message;
-      }
+      if(e instanceof ApiFout&&e.status>=400&&e.status<500&&pendingMiddel?.body.id===body.id)pendingMiddel=null;
+      if(pendingMiddel?.body.id===body.id){melding("Uitkomst onzeker; probeer dezelfde melding opnieuw","fout");if(actueel())opnieuw();}
+      else show((e as Error).message);
     }finally{middelVerzoekBezig=false;}
   }
-  if(pendingMiddel?.token===token){
+  if(pendingMiddel){
     const body=pendingMiddel.body;
     section.append(h("p",{class:"sub"},"Een eerder verstuurde middelmelding heeft nog geen bevestigd antwoord (stap "+body.stapcode+")."),
       h("button",{class:"knop knop-hoofd",onclick:()=>send(body)},"Zelfde melding opnieuw proberen"));
@@ -303,26 +313,28 @@ export async function middelstilstandBlok(s:Stap, opnieuw:()=>void, actueel:()=>
     h("div",{},h("div",{class:"rij-hoofd"},m.code+" — "+m.name),
       h("div",{class:"rij-info"},m.open_downtime_id?"Actieve middelstilstand":"Geen actieve middelstilstand geregistreerd")),
     m.open_downtime_id?h("button",{class:"knop",onclick:async()=>{
-      if(!geldig())return;
       const r=await vraag("Middelstilstand beëindigen",[{naam:"notitie",label:"Wat is er gedaan?",type:"tekstvak",optioneel:true,maxLengte:500}],"Beëindigen",m.name+" — dit is geen technische vrijgave.");
-      if(!r||!geldig())return;
-      if(!navigator.onLine){error.textContent="Geen verbinding; niets in de offlinewachtrij geplaatst.";return;}
+      if(!r)return;
+      if(!navigator.onLine){show("Geen verbinding; niets in de offlinewachtrij geplaatst.");return;}
+      const headers=await authorized();
       try{
-        await stuur("POST",pad+"/"+m.open_downtime_id+"/einde",{notitie:r.notitie?.trim()||""},{authorization:"Bearer "+token});
-        if(geldig()){melding("Middelstilstand beëindigd","ok");opnieuw();}
-      }catch(e){if(geldig()){error.textContent=(e as Error).message+" — vernieuw om de actuele stand te controleren.";}}
+        await stuur("POST",pad+"/"+m.open_downtime_id+"/einde",{notitie:r.notitie?.trim()||""},headers);
+        melding("Middelstilstand beëindigd","ok");
+        if(actueel())opnieuw();
+      }catch(e){show((e as Error).message+" — vernieuw om de actuele stand te controleren.");}
     }},"Beëindigen"):h("button",{class:"knop",onclick:async()=>{
-      if(!geldig()||pendingMiddel)return;
-      try{
-        const causes=await stuur<Oorzaak[]>("GET","/stilstand/oorzaken",undefined,{authorization:"Bearer "+token});
-        if(!geldig())return;
-        const r=await vraag("Middelstilstand melden",[
-          {naam:"oorzaak",label:"Oorzaak",opties:causes.map((o):[string,string]=>[o.code,o.naam])},
-          {naam:"toelichting",label:"Toelichting",optioneel:true,maxLengte:500}
-        ],"Melden",m.code+" — "+m.name);
-        if(!r||!geldig()||pendingMiddel)return;
-        await send({id:nieuwId(),stapcode:s.code,equipmentId:m.id,oorzaak:r.oorzaak,toelichting:r.toelichting?.trim()||null});
-      }catch(e){if(geldig())error.textContent=(e as Error).message;}
+      if(pendingMiddel)return melding("Een eerdere melding heeft nog geen bevestigd antwoord; vernieuw de lijst","info");
+      let causes:Oorzaak[];
+      try{causes=await stuur<Oorzaak[]>("GET","/stilstand/oorzaken",undefined,await authorized());}
+      catch(e){return show((e as Error).message);}
+      if(!actueel())return; // nog niets bevestigd: het scherm is intussen verlaten
+      const r=await vraag("Middelstilstand melden",[
+        {naam:"oorzaak",label:"Oorzaak",opties:causes.map((o):[string,string]=>[o.code,o.naam])},
+        {naam:"toelichting",label:"Toelichting",optioneel:true,maxLengte:500}
+      ],"Melden",m.code+" — "+m.name);
+      if(!r)return;
+      if(pendingMiddel)return melding("Een eerdere melding heeft nog geen bevestigd antwoord; vernieuw de lijst","info");
+      await send({id:nieuwId(),stapcode:s.code,equipmentId:m.id,oorzaak:r.oorzaak,toelichting:r.toelichting?.trim()||null});
     }},"Melden"))));
   section.append(list,retry());
   return section;
@@ -460,11 +472,12 @@ export async function stapScherm(code: string) {
     return;
   }
   let w: Werkvoorraad;
-  let vers = true;
+  let vers = true, listRequestedAt = 0;
   try {
     const r = await haal<Werkvoorraad>(`/werkvoorraad/${code}`);
     w = r.data;
     vers = r.vers;
+    listRequestedAt = r.requestedAt;
   } catch {
     w = { open: [], wachtend: [] };
     vers = false;
@@ -473,15 +486,8 @@ export async function stapScherm(code: string) {
   // verbinding staan de batches die volgens het pakket in deze stap klaarstonden weer in de lijst.
   const pakket = (vers ? await vernieuwWerkpakket() : null) ?? await leesWerkpakket();
   const pakketVan = (nummer: string) => pakket?.batches.find((b) => b.batchnummer === nummer);
-  if (!vers && pakket) for (const b of pakket.batches)
-    if (b.ready_steps?.includes(code) && !w.wachtend.some((x) => x.nummer === b.batchnummer) && !w.open.some((r) => r.batchnummer === b.batchnummer))
-      w.wachtend.push({ soort: "batch", nummer: b.batchnummer, sinds: null, product: b.product,
-        // #160/70 (D175): een herbewerking blijft ook zonder verbinding als herbewerking herkenbaar.
-        ...(b.rework?.processtap_code === code ? { herbewerking: b.rework.reason } : {}), start_expectation: packageExpectation(b, code) });
-  // #182 (D176): ook de lots die volgens het pakket op deze lotstap wachten.
-  if (!vers && pakket) for (const l of pakket.lots ?? [])
-    if (l.step_code === code && !w.wachtend.some((x) => x.nummer === l.lotnummer) && !w.open.some((r) => r.lotnummer === l.lotnummer))
-      w.wachtend.push({ soort: "lot", nummer: l.lotnummer, sinds: null, product: l.product, lot_contract_required: true, ...(l.rework ? { herbewerking: l.rework } : {}), start_expectation: l.expectation });
+  // G-H1-B2-01 (D178): per batch of lot de nieuwste van lijst en pakket.
+  if (!vers) w = currentWork(w, listRequestedAt, pakket, s);
   const localState = await lokaleAanpassingen();
   w = pasAan(s, w, localState);
   const [plan, voorstellen, stil, teKeuren, keuzes] = await Promise.all([planVandaag(code), s.is_lot_stap ? openVoorstellen() : Promise.resolve([]), lopendeStilstand(code),

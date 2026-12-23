@@ -3,10 +3,10 @@
 // dus opnieuw versturen na een haperende verbinding maakt nooit dubbele records.
 import { ApiFout, GeenVerbinding, OnzekereUitkomst, nieuwId, stuur } from "./api";
 import { opslag } from "./opslag";
-import { assertScreenOwner, onLoginElsewhere, sessie } from "./sessie";
+import { assertScreenOwner, isSamePerson, onLoginElsewhere, sessie } from "./sessie";
 import type { Registratie } from "./types";
 import { bewaarEigenRegistratie, CONTEXT_PENDING_MESSAGE, copyRevision, nextCacheRevision, registrationCachePrefix, registratieIdentiteit, STALE_COPY_MESSAGE, type CachedCopy } from "./registratieopslag";
-import { rechten, heeftProductRecht } from "./rechten";
+import { ensureRights, rechten, heeftProductRecht } from "./rechten";
 
 export interface Actie {
   volgnr?: number;
@@ -331,6 +331,11 @@ function sameSession(token: string, sub: string, operatorId: string): boolean {
   const now = sessie.inhoud();
   return sessie.token === token && sessie.geldig() && !!now && !now.gedeeld && now.sub === sub && now.operatorId === operatorId;
 }
+/** G-H1-B2-02 (D178): voor wat iemand zelf bevestigt telt de persoon; opnieuw inloggen onderbreekt zijn handeling niet. */
+function stillPerson(sub: string, operatorId: string): boolean {
+  const now = sessie.inhoud();
+  return sessie.geldig() && !!now && !now.gedeeld && now.sub === sub && now.operatorId === operatorId;
+}
 /** Zelfde verzoek als de server het ziet: zelfde eigenaar, pad, moment en sleutel (id, eigen sleutel of inhoud). */
 function sameRequest(x: Actie, y: Actie): boolean {
   const keyOf = (a: Actie) => {
@@ -564,6 +569,8 @@ export async function ownLeftoverInput(): Promise<Actie[]> {
  */
 export async function confirmOwnLeftover(wachtwoord: string): Promise<number> {
   assertCurrentTab(); // #174 (D174)
+  assertScreenOwner();
+  await ensureRights();
   const token = sessie.token;
   const identity = sessie.inhoud();
   if (!token || !sessie.geldig() || !identity?.operatorId || identity.gedeeld) throw new Error("Log eerst in met je eigen account");
@@ -572,11 +579,11 @@ export async function confirmOwnLeftover(wachtwoord: string): Promise<number> {
   const rows = await ownLeftoverInput();
   if (!rows.length) return 0;
   await stuur("POST", "/conflicten/offline-invoer/eigen-bevestigen", { wachtwoord });
-  if (!sameSession(token, sub, operatorId)) throw new Error("Sessie gewijzigd; bevestig opnieuw");
+  if (!stillPerson(sub, operatorId)) throw new Error("Sessie gewijzigd; bevestig opnieuw");
   let released = 0;
   for (const row of rows) {
     const outcome = await opslag.updateQueueEntry<Actie>(row.volgnr!, (current) => {
-      if (!current || !sameSession(token, sub, operatorId) || !sameAction(current, row) || !isUnconfirmedOrigin(current) ||
+      if (!current || !stillPerson(sub, operatorId) || !sameAction(current, row) || !isUnconfirmedOrigin(current) ||
           current.userId !== sub || current.operatorId !== operatorId) return null;
       const { fout: _fout, ...rest } = current;
       return { ...rest, status: "wacht" };
@@ -611,6 +618,8 @@ export async function leftoverOfOthers(): Promise<Actie[]> {
  */
 export async function forwardLeftover(rows: Actie[], reden: string, wachtwoord: string): Promise<number> {
   assertCurrentTab(); // #174 (D174)
+  assertScreenOwner();
+  await ensureRights();
   const token = sessie.token;
   const identity = sessie.inhoud();
   if (!token || !sessie.geldig() || !identity?.operatorId || identity.gedeeld) throw new Error("Log eerst in met je eigen account");
@@ -632,7 +641,7 @@ export async function forwardLeftover(rows: Actie[], reden: string, wachtwoord: 
     const found = answer.cases.find((c) => c.path === requestRow.path && c.request_key === requestRow.request_key);
     if (!found || !UUID.test(found.case_id)) continue;
     const outcome = await opslag.updateQueueEntry<Actie>(row.volgnr!, (current) => {
-      if (!current || !sameSession(token, sub, operatorId) || !sameAction(current, row) || !isLeftover(current)) return null;
+      if (!current || !stillPerson(sub, operatorId) || !sameAction(current, row) || !isLeftover(current)) return null;
       // De status van de zaak zoals de server die geeft; een eerder afgesloten zaak blijft afgesloten (G-169-B1 V09).
       const caseStatus = found.case_status === "handled" || found.case_status === "rejected" ? found.case_status : "open";
       return { ...current, status: "beoordeling", caseId: found.case_id, caseStatus,
@@ -710,12 +719,14 @@ export function controleerOfflineActie(actie: NieuweActie, context?: Context): v
 
 // Context is uitsluitend lokaal voor de UI-controle; nooit autorisatiebewijs voor de server.
 export async function voegActiesToe(nieuweActies: NieuweActie[], context?: Context, token = sessie.token) {
+  assertScreenOwner();
+  await ensureRights();
   const identiteit = registratieIdentiteit();
   const i = sessie.inhoud()!;
   let toStore: Registratie | undefined;
   const controleer = (queue?: unknown[], currentCopy?: unknown) => {
     assertScreenOwner();
-    if (token !== sessie.token || identiteit !== registratieIdentiteit()) throw new Error("Sessie gewijzigd");
+    if (!isSamePerson(token) || identiteit !== registratieIdentiteit()) throw new Error("Sessie gewijzigd");
     for (const actie of nieuweActies) controleerOfflineActie(actie, context);
     if (queue && context) {
       const refusal = refusedStart(queue as Actie[], context.registratie.id);
@@ -754,12 +765,13 @@ export async function voegToe(actie: NieuweActie, context?: Context, token = ses
  * een andere sessie of een regel die intussen is gewijzigd.
  */
 export async function verwijder(volgnr: number, expected?: Actie) {
+  assertScreenOwner();
   const token = sessie.token;
   const identity = sessie.inhoud();
   if (!token || !identity?.operatorId) return;
   const { sub, operatorId } = identity as { sub: string; operatorId: string };
   const outcome = await opslag.updateQueueEntry<Actie>(volgnr, (current) => {
-    if (!current || !sameSession(token, sub, operatorId) || (expected && !sameAction(current, expected))) return null;
+    if (!current || !stillPerson(sub, operatorId) || (expected && !sameAction(current, expected))) return null;
     if (current.status !== "fout" || hasCaseLink(current) || createsRegistration(current) || current.userId !== sub ||
         current.operatorId !== operatorId || current.fout?.startsWith("Persoonlijke herkomst")) return null;
     return "delete";

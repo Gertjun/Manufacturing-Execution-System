@@ -87,10 +87,12 @@ async function request<T>(methode: string, pad: string, body?: unknown, extra?: 
  * antwoord nu van de server kwam.
  */
 let cacheToken: string | null = null;
-const persoonlijkeCache = new Map<string, unknown>();
+/** Met het moment van opvragen, om een bewaarde lijst met het werkpakket te kunnen vergelijken (G-H1-B2-01, D178). */
+const persoonlijkeCache = new Map<string, { data: unknown; requestedAt: number }>();
 export function wisPersoonlijkeCache() { persoonlijkeCache.clear(); cacheToken = null; }
 
-export async function haal<T>(pad: string): Promise<{ data: T; vers: boolean }> {
+export async function haal<T>(pad: string): Promise<{ data: T; vers: boolean; requestedAt: number }> {
+  const requestedAt = Date.now();
   const token = sessie.token;
   const identiteit = sessie.inhoud();
   // Alleen de openbare pc-lijst mag zonder persoonlijke sessie worden bewaard.
@@ -101,18 +103,18 @@ export async function haal<T>(pad: string): Promise<{ data: T; vers: boolean }> 
     const data = await stuur<T>("GET", pad);
     if (token !== sessie.token) throw new ApiFout(409,"Sessie gewijzigd");
     if (openbaar) opslag.zet("cache", data, "public:v2:"+pad).catch(() => {});
-    else if (identiteit && sessie.geldig()) persoonlijkeCache.set(pad, structuredClone(data));
-    return { data, vers: true };
+    else if (identiteit && sessie.geldig()) persoonlijkeCache.set(pad, { data: structuredClone(data), requestedAt });
+    return { data, vers: true, requestedAt };
   } catch (e) {
     if (!(e instanceof GeenVerbinding)) {
       persoonlijkeCache.delete(pad);
       throw e;
     }
     if (token !== sessie.token) throw new ApiFout(409,"Sessie gewijzigd");
-    const bewaard = openbaar ? await opslag.haal<T>("cache","public:v2:"+pad)
-      : identiteit && sessie.geldig() && cacheToken === token ? persoonlijkeCache.get(pad) as T | undefined : undefined;
+    const own = !openbaar && identiteit && sessie.geldig() && cacheToken === token ? persoonlijkeCache.get(pad) : undefined;
+    const bewaard = openbaar ? await opslag.haal<T>("cache","public:v2:"+pad) : own?.data as T | undefined;
     if (bewaard === undefined || token !== sessie.token) throw e;
-    return { data: structuredClone(bewaard), vers: false };
+    return { data: structuredClone(bewaard), vers: false, requestedAt: own?.requestedAt ?? 0 };
   }
 }
 

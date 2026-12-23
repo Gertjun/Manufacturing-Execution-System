@@ -32,9 +32,9 @@ try {
     const aToken = token("a");
     sessie.token = aToken;
     let projectie = { personal: true, linkedPerson: true, global: ["handover.record"], products: [{ product: "P1", permission: "execution.record" }] };
-    let synchronisatie = "offline";
+    let synchronisatie = "offline", rightsAnswer = false;
     window.fetch = async (url, options) => {
-      if (url === "/auth/permissions") return new Response(JSON.stringify(projectie), { status: 200 });
+      if (url === "/auth/permissions" && rightsAnswer) return new Response(JSON.stringify(projectie), { status: 200 });
       if (options?.method === "POST" && synchronisatie === "weigeren")
         return new Response(JSON.stringify({ fout: "Geen actuele bevoegdheid" }), { status: 403 });
       throw new TypeError("Fictief offline");
@@ -46,7 +46,9 @@ try {
     const context = { registratie: reg };
     const actie = codes => ({ methode: "POST", omschrijving: "Fictieve meting", pad: "/registraties/"+reg.id+"/waarden", registratieId: reg.id, body: { waarden: codes.map(veldcode => ({ veldcode })) } });
     const handover = { methode: "POST", omschrijving: "Fictieve overdracht", pad: "/overdracht", body: {} };
+    // De pc vraagt de bevoegdheden zo nodig zelf op (D178); zonder antwoord blijft het een weigering.
     await weigert("Geen projectie", () => voegToe(actie(["P"]), context), /MES-bevoegdheden/);
+    rightsAnswer = true;
     await vernieuwRechten();
     controleerOfflineActie(actie(["P"]), context);
     check("Productgebonden productiemeting toegestaan", true);
@@ -178,7 +180,10 @@ try {
       { ...actie(["P"]), pad: "/registraties" },
     ], { ...context, startRecht: "execution.start" }), /Geen MES-bevoegdheid/);
     sessie.token = token("b");
+    // Zonder antwoord op de vraag voor de nieuwe aanmelding tellen de oude bevoegdheden niet mee.
+    rightsAnswer = false;
     await weigert("Ander token heeft geen oude projectie", () => voegToe(handover), /MES-bevoegdheden/);
+    rightsAnswer = true;
     await vernieuwRechten();
     await weigert("Oorspronkelijk token niet meer geldig voor opslag", () => voegToe(handover, undefined, aToken), /Sessie gewijzigd/);
     sessie.token = aToken;
@@ -2488,7 +2493,7 @@ try {
   await executionContextTests({ browser, origin, check: (naam, ok) => { assert.ok(ok, naam); results.push("D175 " + naam); } });
   for (const naam of results) console.log("OK " + naam);
   // Exacte telling: een stil overgeslagen controle valt zo op (G-161-B4).
-  assert.equal(results.length, 485, `aantal controles ${results.length}`);
+  assert.equal(results.length, 510, `aantal controles ${results.length}`);
   console.log(results.length + " D101-controles geslaagd");
 } finally {
   await browser?.close();

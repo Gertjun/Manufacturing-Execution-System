@@ -144,11 +144,7 @@ function watchLocalRegistration(reg: Registratie) {
         if (!nogActueel() || getypt() || !vers || vers.lokaal || await ownPending()) return;
         if (!nogActueel() || getypt()) return;
         klaar();
-        // Achtergrondverversing: de medewerker blijft op dezelfde plek en in hetzelfde veld.
-        const focused = document.activeElement?.closest("#scherm") ? document.activeElement.id : "", top = window.scrollY;
-        teken(vers);
-        if (focused && focused !== "scherm") document.getElementById(focused)?.focus({ preventScroll: true });
-        window.scrollTo(0, top);
+        redrawInPlace(vers);
       } catch { /* behoud het scherm en probeer opnieuw bij een volgende status */ }
       finally {
         bezig = false;
@@ -214,13 +210,15 @@ function drawContextPending(reg: Registratie) {
 
 const CONTEXT_PARTS: [string, string, string][] = [["proces", "process_lower", "process_upper"], ["specificatie", "specification_lower", "specification_upper"],
   ["bediening", "operating_lower", "operating_upper"], ["regelgrens", "statistical_lower", "statistical_upper"]];
-const contextNumber = (n: number | null | undefined, decimals?: number) => n === null || n === undefined ? "geen" : decimals === undefined ? formatExactDecimal(n) : toonGetal(n, decimals);
+/** Afgerond zoals bij het veld (G-H1-B2-04, D178); vallen oud en nieuw daardoor samen, dan voluit. */
+const contextNumber = (n: number | null | undefined, decimals: number | null, same: boolean) => n === null || n === undefined ? "geen" : same ? formatExactDecimal(n) : toonGetal(n, decimals);
 /** Eén verschil in gewone woorden: "proces 1519 tot 1759 kg". Alleen de onderdelen die verschillen. */
-function contextDifference(c: StartContextChange, side: "shown" | "applied", decimals?: number): string {
+function contextDifference(c: StartContextChange, side: "shown" | "applied", decimals: number | null): string {
   const values = c[side], unit = displayUnit(c.unit), changed = (key: string) => c.shown[key] !== c.applied[key];
-  if (c.kind === "material") return `${contextNumber(values.quantity)}${unit ? ` ${unit}` : ""}`;
-  return [...(changed("target_value") ? [`doel ${contextNumber(values.target_value, decimals)}`] : []),
-    ...CONTEXT_PARTS.filter(([, lower, upper]) => changed(lower) || changed(upper)).map(([name, lower, upper]) => `${name} ${contextNumber(values[lower], decimals)} tot ${contextNumber(values[upper], decimals)}`)]
+  const number = (key: string) => contextNumber(values[key], decimals, changed(key) && toonGetal(c.shown[key] ?? null, decimals) === toonGetal(c.applied[key] ?? null, decimals));
+  if (c.kind === "material") return `${contextNumber(values.quantity, null, true)}${unit ? ` ${unit}` : ""}`;
+  return [...(changed("target_value") ? [`doel ${number("target_value")}`] : []),
+    ...CONTEXT_PARTS.filter(([, lower, upper]) => changed(lower) || changed(upper)).map(([name, lower, upper]) => `${name} ${number(lower)} tot ${number(upper)}`)]
     .map((t) => `${t}${unit ? ` ${unit}` : ""}`).join(", ");
 }
 /** G-H1-B1-01 (D177): de weging is na het ophalen van de gegevens gewijzigd. Blijft staan tot de medewerker bevestigt. */
@@ -231,7 +229,7 @@ function startContextNotice(reg: Registratie, mayConfirm: boolean): HTMLElement 
   return h("section", { class: "conflict start-context", role: "alert", "aria-label": "Gewijzigde grenzen" },
     h("p", { class: "conflict-kop" }, "⚠ De grenzen waren gewijzigd toen je startte"),
     h("p", {}, "De weging van dit lot is gecorrigeerd. De server keurt je waarden op de nieuwe grenzen. Controleer wat je hebt ingevuld."),
-    h("ul", {}, changes.map((c) => { const decimals = c.kind === "field" ? reg.velden?.find((v) => v.code === c.code)?.decimalen ?? undefined : undefined;
+    h("ul", {}, changes.map((c) => { const decimals = c.kind === "field" ? reg.velden?.find((v) => v.code === c.code)?.decimalen ?? null : null;
       return h("li", {}, h("strong", {}, c.code), `: op je scherm ${contextDifference(c, "shown", decimals)}; nu geldt ${contextDifference(c, "applied", decimals)}`); })),
     mayConfirm ? h("button", { class: "knop", disabled: !online, onclick: async () => {
       try { redrawKeepingInput(await acknowledgeStartContext(reg)); melding("Bevestigd", "ok"); }
@@ -315,14 +313,13 @@ function teken(reg: Registratie) {
       { naam: "reden", label: "Reden", type: "tekstvak", maxLengte: 500 },
       { naam: "wachtwoord", label: "Je wachtwoord (bevestiging)", type: "password" },
     ], "Uitzondering vastleggen", "Daarna kan voor deze stap weer een middel worden gekozen. De tegengehouden invoer wordt niet verstuurd: voer die waarden zo nodig opnieuw in. De uitzondering staat op jouw naam en komt bij Invoer ter beoordeling.");
-    if (!r || !current()) return;
+    if (!r) return;
     try {
       await makeEquipmentException(reg, r.reden, r.wachtwoord);
-      if (!current()) return;
-      await showHeldInput();
       melding("Uitzondering vastgelegd. Er kan weer een middel worden gekozen.", "ok");
+      if (current()) await showHeldInput();
     } catch (e) {
-      if (current()) melding((e as Error).message, "fout");
+      melding((e as Error).message, "fout");
     }
   }) }, "Uitzondering maken") as HTMLButtonElement;
   const showHeldInput = async () => {
@@ -348,14 +345,13 @@ function teken(reg: Registratie) {
         h("p", {}, `Je meldt dat je ${chosen} hebt gebruikt voor ${k.eis} ${k.omschrijving}. De pc bewaart dit met de tijd van nu.`),
         h("p", {}, "Zodra er verbinding is, controleert de server het middel. Klopt het, dan rond je daarna de stap af; anders beoordeelt de ploegleider het.")),
         "Werk klaar melden");
-      if (!ok || !current()) return;
+      if (!ok) return;
       try {
         await reportEquipmentUse(reg, k.eis, chosen);
-        if (!current()) return;
-        redrawKeepingInput(reg);
+        if (current()) redrawKeepingInput(reg);
         melding(`${chosen} gemeld als gebruikt`, "ok");
       } catch (e) {
-        if (current()) melding((e as Error).message, "fout");
+        melding((e as Error).message, "fout");
       }
     }) }, "Werk klaar melden") as HTMLButtonElement : null;
     // In een span: de knopstijl zou het hidden-attribuut van de knop zelf overschrijven.
@@ -708,9 +704,8 @@ function teken(reg: Registratie) {
   const nummer = reg.batchnummer ?? reg.lotnummer;
   const besluit = async (b: "vrijgegeven" | "herbewerken" | "afgekeurd", reden: string | null, stap?: string) => {
     if (!magBeslissen) return melding("Actuele online beslisbevoegdheid vereist", "fout");
-    const token = sessie.token;
     const r = await vraag("Persoonlijke bevestiging", [{ naam: "wachtwoord", label: "Je eigen wachtwoord", type: "password" }], "Besluit bevestigen");
-    if (!r || token !== sessie.token) return;
+    if (!r) return; // was het intussen iemand anders, dan heeft het venster dat al gemeld (D177)
     try { reg = await beslisKeuring(reg, b, reden, r.wachtwoord, stap); }
     catch (e) { melding(e instanceof GeenVerbinding ? "Geen bevestiging ontvangen. Controleer de serverstatus voordat je opnieuw beslist." : (e as Error).message, "fout"); return; }
     melding(b === "vrijgegeven" ? `${nummer} vrijgegeven` : b === "herbewerken" ? `${nummer}: herbewerking aangemaakt` : `${nummer} afgekeurd`, b === "afgekeurd" ? "info" : "ok");
@@ -814,6 +809,25 @@ function teken(reg: Registratie) {
     void showHeldInput();
   }
   watchLocalRegistration(reg);
+  const current = vastHouden();
+  onlineAgain = () => {
+    if (!current() || reg.lokaal) return;
+    // Niets getypt of gekozen: het hele scherm, want ook corrigeren en beslissen kan nu weer. Anders alleen de melding.
+    if (!unsavedWork()) return void redrawInPlace(reg);
+    const notice = document.querySelector("#scherm .start-context"), fresh = startContextNotice(reg, opVloer);
+    if (notice && fresh) notice.replaceWith(fresh);
+  };
+}
+
+/** G-H1-B2-04 (D178): de bevoegdheden zijn na terugkeer van de verbinding opnieuw opgehaald; het geopende scherm volgt. */
+let onlineAgain: (() => void) | undefined;
+export const registrationOnlineAgain = () => onlineAgain?.();
+/** Achtergrondverversing: de medewerker blijft op dezelfde plek en in hetzelfde veld. */
+function redrawInPlace(reg: Registratie) {
+  const focused = document.activeElement?.closest("#scherm") ? document.activeElement.id : "", top = window.scrollY;
+  teken(reg);
+  if (focused && focused !== "scherm") document.getElementById(focused)?.focus({ preventScroll: true });
+  window.scrollTo(0, top);
 }
 
 /** Zolang deze knoppen op het scherm staan: uit zonder verbinding, met de reden erbij (#163, D165). */

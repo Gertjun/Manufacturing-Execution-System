@@ -23,7 +23,21 @@ export const magInvoer = () => !!rechten()?.personal && !!rechten()?.linkedPerso
   ["execution.start","execution.record","execution.complete","execution.correct","inspection.start","inspection.record","inspection.decide"].some(c =>
     heeftRecht(c) || rechten()?.products.some(p => p.permission === c));
 export const rechtenOnline = () => online && !!rechten();
-export async function vernieuwRechten(): Promise<boolean> {
+let inFlight: { token: string | null; done: Promise<boolean> } | null = null;
+export function vernieuwRechten(): Promise<boolean> {
+  const mine = { token: sessie.token, done: fetchRights() };
+  inFlight = mine;
+  return mine.done.finally(() => { if (inFlight === mine) inFlight = null; });
+}
+/**
+ * G-H1-B2-02 (D178): vóór een bevestigde handeling. Zijn de bevoegdheden van een nieuwe aanmelding nog onderweg, dan daarop wachten in
+ * plaats van te weigeren. Komt er geen antwoord, dan volgt de gewone toets met zijn eigen melding.
+ */
+export async function ensureRights(): Promise<void> {
+  if (rechten() || !sessie.geldig()) return;
+  await (inFlight?.token === sessie.token ? inFlight.done : vernieuwRechten()).catch(() => false);
+}
+async function fetchRights(): Promise<boolean> {
   if (typeof window !== "undefined") window.dispatchEvent(new Event("genealogy-invalidated"));
   const token = sessie.token;
   const g = ++generatie;

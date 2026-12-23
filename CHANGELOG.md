@@ -7,10 +7,16 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- Herstel na de herbeoordeling van H1 (G-H1-B2, #160, D178, migratie 0290):
+  - Zonder verbinding toont een stap de nieuwste opdracht die de pc kent. Een terechte start wordt daardoor niet meer geweigerd omdat de lijst verouderd was.
+  - Log je opnieuw in terwijl een venster openstaat, dan gaat je besluit, middelstilstand of middelkeuze gewoon door. Stil stoppen gebeurt niet meer.
+  - Een vastgehouden batch blijft vastgehouden als de herbewerking wordt ingetrokken, en is dan nog vrij te geven in Batchuitvoering.
+  - "Waarden gecontroleerd" werkt zodra er weer verbinding is, zonder het scherm opnieuw te openen. De grenzen in die melding zijn afgerond zoals bij het veld.
+
 - Herstel na de beoordeling van H1 (G-H1-B1, #160, D177, migratie 0289):
   - Is een lotweging gecorrigeerd nadat de pc de gegevens ophaalde, dan toont de lotstap de oude en de nieuwe grenzen. De melding blijft tot je bevestigt dat je de waarden hebt gecontroleerd.
-  - Een start die zonder verbinding is gemaakt, wordt nooit de uitvoering van een herbewerking die daarna is besteld.
-  - Log je in een ander tabblad opnieuw in, dan kun je hier gewoon opslaan. Logt iemand anders in, dan wordt opslaan geweigerd met uitleg. Mislukt opslaan geeft altijd een melding.
+  - Een start die op oudere gegevens berust, wordt niet de uitvoering van een herbewerking die daarna is besteld.
+  - Log je in een ander tabblad opnieuw in, dan kun je hier gewoon metingen opslaan. Logt iemand anders in, dan wordt opslaan geweigerd met uitleg. Mislukt opslaan geeft altijd een melding.
   - Een open venster of gewijzigde keuzelijst verdwijnt niet meer als de verbinding terugkomt, en een lijst blijft staan als de server traag reageert.
   - De ploegleider kan een batch ook vasthouden bij een herbewerking na voltooiing. Batchuitvoering opent sneller.
 

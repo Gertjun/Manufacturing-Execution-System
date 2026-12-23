@@ -145,9 +145,8 @@ function toonBatch(b: BatchDetail) {
   const magBeoordeling = rechtenOnline() && heeftProductRecht(b.product,"execution.hold","inspection.hold");
   const magKeuren = rechtenOnline() && heeftProductRecht(b.product,"inspection.batch.decide");
   const besluit = async (soort: string, titel: string, knop: string) => {
-    const token = sessie.token;
     const r = await vraag(titel, [{ naam: "reden", label: "Reden" }, ...(soort === "in_beoordeling" ? [] : [{ naam: "wachtwoord", label: "Bevestig met je eigen wachtwoord", type: "password" as const }])], knop);
-    if (!r || token !== sessie.token) return;
+    if (!r) return; // was het intussen iemand anders, dan heeft het venster dat al gemeld (D177)
     try {
       await stuur("POST", `/batches/${b.batchnummer}/besluiten`, { besluit: soort, reden: r.reden, ...(soort === "in_beoordeling" ? {} : { wachtwoord: r.wachtwoord }) });
       melding("Besluit vastgelegd", "ok");
@@ -303,11 +302,12 @@ async function renderQueueScreen(reconcile: boolean) {
       const current = vastHouden();
       const r = await vraag("Eigen invoer bevestigen", [{ naam: "wachtwoord", label: "Je wachtwoord (bevestiging)", type: "password" }],
         "Bevestigen en versturen", "Je bevestigt dat deze invoer van jou is. De server controleert elke regel daarna gewoon opnieuw.");
-      if (!r || !current()) return;
+      if (!r) return;
       try {
         const n = await confirmOwnLeftover(r.wachtwoord);
-        if (current()) { melding(n === 1 ? "1 regel bevestigd; hij wordt verstuurd." : `${n} regels bevestigd; ze worden verstuurd.`, "ok"); void wachtrijScherm(); }
-      } catch (e) { if (current()) melding((e as Error).message, "fout"); }
+        melding(n === 1 ? "1 regel bevestigd; hij wordt verstuurd." : `${n} regels bevestigd; ze worden verstuurd.`, "ok");
+        if (current()) void wachtrijScherm();
+      } catch (e) { melding((e as Error).message, "fout"); }
     }) }, "Bevestigen en versturen")) : null,
     // D167: alleen een ploegleider ziet hier inhoud en naam van een collega, om die invoer naar beoordeling te sturen.
     vanCollegas.length ? h("h2", {}, "Achtergebleven invoer van collega's") : null,
@@ -323,11 +323,12 @@ async function renderQueueScreen(reconcile: boolean) {
           { naam: "reden", label: "Reden", type: "tekstvak", maxLengte: 500 },
           { naam: "wachtwoord", label: "Je wachtwoord (bevestiging)", type: "password" },
         ], "Doorsturen", `De invoer van ${naam} wordt niet verwerkt en komt niet op een andere naam. Een ander dan jij beoordeelt hem bij Invoer ter beoordeling.`);
-        if (!r || !current()) return;
+        if (!r) return;
         try {
           const n = await forwardLeftover(rows, r.reden, r.wachtwoord);
-          if (current()) { melding(n === 1 ? "1 regel naar Invoer ter beoordeling gestuurd." : `${n} regels naar Invoer ter beoordeling gestuurd.`, "ok"); void wachtrijScherm(); }
-        } catch (e) { if (current()) melding((e as Error).message, "fout"); }
+          melding(n === 1 ? "1 regel naar Invoer ter beoordeling gestuurd." : `${n} regels naar Invoer ter beoordeling gestuurd.`, "ok");
+          if (current()) void wachtrijScherm();
+        } catch (e) { melding((e as Error).message, "fout"); }
       }) }, `Invoer van ${naam} doorsturen`)),
     ]),
     afgeschermd - vanCollegas.length > 0 ? h("p", { class: "waarschuwing" }, `${afgeschermd - vanCollegas.length} afgeschermde acties met andere of onbekende herkomst. De inhoud is niet zichtbaar. Laat ze gecontroleerd beoordelen.`) : null,

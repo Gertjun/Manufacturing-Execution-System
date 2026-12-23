@@ -871,8 +871,24 @@ try {
   }
   const holdRows = await q("SELECT released_at IS NOT NULL AS released FROM fabriek.batch_execution_hold WHERE batch_id=$1", [finished.id]);
   check("07 herbewerking na voltooiing vastgehouden en vrijgegeven in Batchuitvoering", holdRows.length === 1 && holdRows[0].released && (await heldCard.innerText()).includes("Herbewerking open"));
-  // De volgende schermtests gebruiken dezelfde gegevens: deze opdracht niet open laten staan.
-  await q("UPDATE fabriek.herbewerking h SET status='ingetrokken', ingetrokken_reden='Fictief: einde test', ingetrokken_op=now(), ingetrokken_door=h.aangemaakt_door WHERE batch_id=$1 AND status='open'", [finished.id]);
+  // G-H1-B2-03 (D178): nog eens vasthouden en dan de herbewerking intrekken. Het vasthouden geldt tot vrijgeven.
+  const confirmHold = async (button, done) => {
+    await heldCard.getByRole("button", { name: button, exact: true }).click();
+    const box = reworkPage.getByRole("dialog"); await box.locator("textarea").fill("Fictief: navraag"); await box.locator("input[type=password]").fill("demo");
+    await box.getByRole("button", { name: button, exact: true }).click();
+    await reworkPage.getByText(`${finished.batchnummer} ${done}`).first().waitFor();
+  };
+  const readyForLot = async () => (await q("SELECT fabriek.batch_klaar_voor_lot($1) AS r", [finished.id]))[0].r;
+  // Eerst het oude scherm echt weg laten zijn: anders klikt de proef op een kaart die nog wordt vervangen.
+  const reopenCard = async () => { await reworkPage.goto(`${BASIS}/portaal/#/`); await reworkPage.locator(".startpagina").waitFor(); await reworkPage.goto(`${BASIS}/portaal/#/productie/uitvoering/${finished.batchnummer}`); };
+  await confirmHold("Vasthouden", "wordt vastgehouden"); await heldCard.getByRole("button", { name: "Vrijgeven", exact: true }).waitFor();
+  const [openRework] = await q("SELECT id FROM fabriek.herbewerking WHERE batch_id=$1 AND status='open'", [finished.id]);
+  const withdrawn = await asUser(await tokenOf("mes.quality.approver"), "POST", `/herbewerkingen/${openRework.id}/intrekken`, { reden: "Fictief: niet nodig", wachtwoord: "demo" });
+  await reopenCard(); await heldCard.waitFor({ timeout: 10000 }).catch(() => {});
+  check("B2-03 herbewerking ingetrokken: batch blijft vastgehouden, zichtbaar en niet klaar voor een lot", withdrawn.status < 300 && (await heldCard.count()) === 1 && (await heldCard.innerText()).includes("Vastgehouden") && !(await readyForLot()), JSON.stringify([withdrawn, await readyForLot()]).slice(0, 300));
+  await confirmHold("Vrijgeven", "vrijgegeven"); await reopenCard(); await reworkPage.waitForTimeout(800);
+  check("B2-03 na vrijgeven in Batchuitvoering is de batch weer klaar voor een lot", await readyForLot() && (await heldCard.getByRole("button", { name: "Vrijgeven", exact: true }).count()) === 0);
+  // De volgende schermtests gebruiken dezelfde gegevens: er staat nu geen opdracht en geen vasthouden meer open.
   await reworkPage.close();
 } catch (e) {
   console.log("  AFGEBROKEN", e.message);

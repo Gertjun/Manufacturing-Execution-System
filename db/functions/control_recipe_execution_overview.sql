@@ -1,7 +1,7 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- 11: de volgorde ligt vast (CASE), zodat batch_rework alleen draait voor batches met een herbewerking.
+-- Ook een batch met alleen een ingetrokken herbewerking kan nog vastgehouden zijn en blijft dan zichtbaar en vrij te geven.
 CREATE OR REPLACE FUNCTION control_recipe_execution_overview() RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
 DECLARE actor uuid;
@@ -12,7 +12,7 @@ BEGIN
         FROM control_recipe c JOIN job_order j ON j.id=c.job_order_id JOIN batch b ON b.id=c.batch_id
        WHERE CASE WHEN j.status IN ('dispatched','in_execution') THEN true
               WHEN j.status='completed' AND b.status IN ('in_productie','in_beoordeling')
-               AND EXISTS (SELECT 1 FROM herbewerking h WHERE h.batch_id=b.id AND h.status<>'ingetrokken') THEN batch_rework(b.id) IS NOT NULL OR batch_held_after_completion(b.id)
+               AND EXISTS (SELECT 1 FROM herbewerking h WHERE h.batch_id=b.id) THEN batch_rework(b.id) IS NOT NULL OR batch_held_after_completion(b.id)
               ELSE false END
          AND (control_recipe_change_permits(actor,'execution.hold',j.id) OR control_recipe_change_permits(actor,'execution.start',j.id))),'[]'::jsonb);
 END $$;

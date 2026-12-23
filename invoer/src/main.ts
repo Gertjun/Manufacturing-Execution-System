@@ -8,7 +8,7 @@ import { stuur } from "./api";
 import { vergeetConfig } from "./registraties";
 import { loginScherm, pcScherm } from "./schermen/start";
 import { stapScherm, stappenScherm } from "./schermen/werk";
-import { registratieScherm } from "./schermen/registratie";
+import { registrationOnlineAgain, registratieScherm } from "./schermen/registratie";
 import { wisWerkpakket } from "./werkpakket";
 import { wachtrijScherm, zoekScherm } from "./schermen/zoek";
 import { overdrachtScherm } from "./schermen/overdracht";
@@ -308,6 +308,21 @@ async function refreshList() {
     if (refreshDue && laatsteStatus?.verbonden && onList() && !unsavedWork()) void refreshList();
   }
 }
+/**
+ * G-H1-B2-04 (D178): een open registratie zonder antwoord op de bevoegdhedenvraag, bijvoorbeeld geopend zonder verbinding. Met
+ * verbinding opnieuw vragen, hoogstens elke 10 seconden; het scherm blijft staan en getypte invoer ook.
+ */
+let rightsAskedAt = 0, askingRights = false;
+async function refreshRegistrationRights(connected: boolean) {
+  if (!connected || askingRights || rechtenOnline() || !sessie.geldig() || screenBelongsToOther() || Date.now() - rightsAskedAt < 10_000) return;
+  askingRights = true;
+  try {
+    await vernieuwRechten();
+    if (rechtenOnline()) { rightsAskedAt = 0; staleSince = null; registrationOnlineAgain(); }
+    else rightsAskedAt = Date.now();
+  } catch (e) { rightsAskedAt = Date.now() + 60_000; melding((e as Error).message, "fout"); } // geweigerd: niet elke 10 seconden herhalen
+  finally { askingRights = false; tekenBalk(); }
+}
 const onList = () => location.hash === "#/stappen" || location.hash.startsWith("#/stap/");
 
 window.addEventListener("hashchange", () => { refreshDue = false; void route(); });
@@ -321,6 +336,7 @@ opStatus((s) => {
   tekenBalk();
   // Terug online op het stappenoverzicht: verversen.
   // Staat er een venster open of is er iets gekozen, dan volgt het verversen zodra dat klaar is (G-H1-B1-06).
+  if (location.hash.startsWith("#/reg/")) return void refreshRegistrationRights(s.verbonden);
   if (!onList()) return;
   if (wasUit || allSent) refreshDue = true;
   if (refreshDue && s.verbonden && !unsavedWork()) void refreshList();

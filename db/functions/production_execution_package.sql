@@ -1,7 +1,6 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- 02 en 11: het pakket noemt per stap het aantal keren gedaan en de herbewerkingsopdracht.
 CREATE OR REPLACE FUNCTION production_execution_package() RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,fabriek,public,pg_temp AS $$
 DECLARE actor uuid; lots_ jsonb; issued timestamptz:=clock_timestamp(); until_ timestamptz; session_end timestamptz; ready jsonb;
@@ -58,7 +57,7 @@ BEGIN
           JOIN control_recipe_revision r ON r.id=control_recipe_current_revision(c.batch_id)
          WHERE CASE WHEN j.status IN ('dispatched','in_execution') THEN true
               WHEN j.status='completed' AND b.status IN ('in_productie','in_beoordeling')
-               AND EXISTS (SELECT 1 FROM herbewerking h WHERE h.batch_id=b.id AND h.status<>'ingetrokken') THEN batch_rework(b.id) IS NOT NULL OR batch_held_after_completion(b.id)
+               AND EXISTS (SELECT 1 FROM herbewerking h WHERE h.batch_id=b.id) THEN batch_rework(b.id) IS NOT NULL OR batch_held_after_completion(b.id)
               ELSE false END AND b.status IN ('gepland','in_productie','in_beoordeling')
            AND (control_recipe_change_permits(actor,'execution.start',j.id) OR control_recipe_change_permits(actor,'execution.record',j.id))) q),'[]'::jsonb));
 END $$;

@@ -43,7 +43,17 @@ export function onLoginElsewhere(fn: () => void): () => void {
 // G-H1-B1-04 (D177): voor wie dit scherm is getekend. Meldt iemand anders zich op deze pc aan (ander tabblad), dan mag wat hier
 // nog openstaat niet op diens naam worden opgeslagen.
 let screenOwner: string | null = null;
-const currentPerson = () => { const i = sessie.inhoud(); return i?.sub ? `${i.sub}:${i.operatorId ?? ""}` : null; };
+const contentOf = (t: string | null | undefined): TokenInhoud | null => {
+  if (!t) return null;
+  try { return JSON.parse(decodeURIComponent(escape(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))))); } catch { return null; }
+};
+const personOf = (t: string | null | undefined) => { const i = contentOf(t); return i?.sub ? `${i.sub}:${i.operatorId ?? ""}` : null; };
+export const currentPerson = () => personOf(sessie.token);
+/**
+ * G-H1-B2-02 (D178): werkt nu nog dezelfde persoon als bij deze aanmelding? Opnieuw inloggen geeft een nieuw token; een handeling
+ * die iemand heeft bevestigd, gaat dan gewoon door, op de aanmelding van nu.
+ */
+export const isSamePerson = (token: string | null | undefined) => sessie.geldig() && personOf(token) !== null && personOf(token) === currentPerson();
 export const OTHER_PERSON_MESSAGE = "Op deze pc is intussen iemand anders ingelogd. Er is niets opgeslagen. Schrijf je waarden op en open dit scherm opnieuw, of log eerst zelf weer in.";
 /** Het scherm hoort vanaf nu bij wie er is ingelogd (route); `null` voor schermen zonder persoon (inloggen, pc kiezen, hulp). */
 export function claimScreen(forPerson = true) { screenOwner = forPerson ? currentPerson() : null; }
@@ -75,14 +85,7 @@ export const sessie = {
   },
 
   inhoud(): TokenInhoud | null {
-    const t = this.token;
-    if (!t) return null;
-    try {
-      const deel = t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
-      return JSON.parse(decodeURIComponent(escape(atob(deel))));
-    } catch {
-      return null;
-    }
+    return contentOf(this.token);
   },
 
   /** Geldig token, met een kwartier marge. */
