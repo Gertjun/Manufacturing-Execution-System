@@ -1312,8 +1312,21 @@ G-H1-B3 gaf GO met punten op `fa337d2`. Akkoord Geert om ze in één bundel te h
 
 G-H1-B4 gaf GO met punten op `9f7b814`. Akkoord Geert om de vier punten in één bundel te herstellen. Geen migratie, geen nieuwe bevoegdheden en geen wijziging in wat de pc naar de server stuurt.
 
-- **Niet over een ander scherm (B4-04).** Een handeling legt vooraf vast welk scherm openstaat en tekent na het antwoord alleen als dat er nog staat (`keepScreen` in `invoer/src/unsaved.ts`). De melding over de uitkomst komt altijd. Is hetzelfde scherm door opnieuw inloggen vernieuwd, dan wordt alleen getekend voor dezelfde persoon en als er niets is getypt. Dezelfde opbouw stond op meer plekken; ook die zijn aangepast: besluiten, correcties, keuze bij dubbele invoer, instructies, opslaan, afronden, waarden bevestigen, stilstand, uitvoeringskeuze, papier, overdracht en meldingen.
+- **Niet over een ander scherm (B4-04).** Een handeling legt vooraf vast welk scherm openstaat en tekent na het antwoord alleen als dat er nog staat (`keepScreen` in `invoer/src/unsaved.ts`). De melding over de uitkomst komt ook als het scherm is verlaten (bij starten en middel kiezen pas sinds D181). Is hetzelfde scherm door opnieuw inloggen vernieuwd, dan wordt alleen getekend voor dezelfde persoon en als er niets is getypt. Dezelfde opbouw stond op meer plekken; ook die zijn aangepast: besluiten, correcties, keuze bij dubbele invoer, instructies, opslaan, afronden, waarden bevestigen, stilstand, uitvoeringskeuze, papier, overdracht en meldingen. Stilstand melden en papier waren hier nog niet volledig hersteld en lot maken ontbrak; zie D181.
 - **Gewijzigde grenzen bij getypte invoer (B4-01).** Is eerder opgeslagen eigen invoer verstuurd terwijl er nog iets getypt staat, dan haalt de pc de registratie één keer op en werkt hij alleen de melding met de knop bij. Opnieuw inloggen als dezelfde persoon stopt dit niet.
 - **Opnieuw starten en een ander die inlogt (B4-02).** Wie daarna inlogt, krijgt uitleg en niet de uitkomst die voor de eerste was bedoeld. Staat de stap nog open, dan wordt de lijst opnieuw opgehaald.
 - **Test voor Verzenden (B4-03).** Verzenden laadt, de wachtrij verandert, weg en meteen terug.
 - **Bewijs.** Negen controles in `invoer/e2e/execution-context.mjs`; acht waren rood op `9f7b814`, die van B4-03 wordt rood zodra de bescherming wordt verzwakt.
+
+## D181 – Vastleggen vóór het eerste wachten, en getypte waarden blijven (G-H1-B5; 23 december 2026)
+
+G-H1-B5 gaf GO met negen punten op `63d03dc`. Akkoord Geert om ze in één bundel te herstellen. Geen migratie, geen nieuwe bevoegdheden en geen wijziging in wat de pc naar de server stuurt.
+
+- **Vergeten plekken (B5-01, B5-09).** Lot vormen, lot samenstellen en wachtwoord wijzigen gaan na het antwoord alleen verder als hun scherm nog openstaat. Anders komt alleen de melding.
+- **Vóór het eerste wachten (B5-02).** `keepScreen` wordt vastgelegd voordat de pc iets ophaalt, niet pas bij het venster. Is er nog niets bevestigd en is het scherm verlaten, dan komt er geen venster meer (stilstand melden, lot samenstellen, herbewerken). Een blokkade is dan al gemeld: het venster voor doorgaan op papier komt wel.
+- **Getypt is wat afwijkt (B5-03).** Wat het scherm zelf had ingevuld, zoals het nummer bij Zoeken, telt niet als werk van de medewerker.
+- **Lijst van een stap (B5-04).** Alleen de nieuwste opvraag wordt getekend. Mislukt die, dan komt er een uitleg met "Opnieuw proberen" en blijft het scherm niet laden.
+- **Blijven op hetzelfde scherm (B5-07).** Na een instructie, correctie, keuze bij dubbele invoer, besluit of opslaan houdt een registratie wat verder nog getypt is, en blijft de cursor in het veld. Logt een ander in, dan tekent de uitkomst van de eerste niets meer: de getypte waarden blijven staan om op te schrijven.
+- **Nooit stil (B5-08).** Starten en middel kiezen melden de uitkomst ook als het scherm is verlaten. Een ander die intussen inlogde, krijgt bij een start uitleg in plaats van de uitkomst.
+- **Wachtwoord en een ander die inlogt (gevonden bij het bouwen, bestond al).** Het antwoord op een wachtwoordwijziging zette de eerste persoon weer op de pc, ook als intussen een ander was ingelogd. Die blijft nu ingelogd.
+- **Bewijs (B5-05).** 33 controles in `invoer/e2e/leave-screen.mjs`. Zeventien waren rood op `63d03dc`; de andere bewaken bescherming die er al was. Zeven keer is een deel van de bescherming weggehaald: steeds werd een test rood.

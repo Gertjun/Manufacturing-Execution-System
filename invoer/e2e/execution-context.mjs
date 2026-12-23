@@ -2,23 +2,25 @@
 // Wordt aangeroepen vanuit offline-rechten.mjs, dat ook de vaste telling bewaakt.
 import assert from "node:assert/strict";
 
-const REG = "aaaaaaaa-1750-4175-8175-000000000001", REVISION = "bbbbbbbb-1750-4175-8175-000000000001";
+export const REG = "aaaaaaaa-1750-4175-8175-000000000001", REVISION = "bbbbbbbb-1750-4175-8175-000000000001";
 const EXPIRES = Math.floor(Date.now() / 1000) + 7200;
-const token = (sub = "a", mark = 0) => "test." + Buffer.from(JSON.stringify({ sub, operatorId: "persoon-" + sub, naam: "Operator " + sub.toUpperCase(),
+export const token = (sub = "a", mark = 0) => "test." + Buffer.from(JSON.stringify({ sub, operatorId: "persoon-" + sub, naam: "Operator " + sub.toUpperCase(),
   rol: "operator", mark, exp: EXPIRES })).toString("base64") + ".sig" + mark;
-const field = (code) => ({ code, naam: "Temperatuur " + code, soort: "meting", eenheid: "°C", grens_min: 0, grens_max: 100, tolerantie: null, tolerantie_soort: "absoluut",
+export const field = (code) => ({ code, naam: "Temperatuur " + code, soort: "meting", eenheid: "°C", grens_min: 0, grens_max: 100, tolerantie: null, tolerantie_soort: "absoluut",
   verplicht: true, decimalen: 1, gemeten_door: "productie", actief: true, waarde: null });
 const step = (code, volgorde, niveau, extra = {}) => ({ code, naam: "Process Step " + code.slice(2), volgorde, niveau, is_lot_stap: false, soort: "proces", velden: [field("T" + code.slice(2))], grondstoffen: [], ...extra });
 const STEPS = [step("PS1", 1, "batch"), step("PS2", 2, "batch"), step("PS16", 16, "lot", { is_lot_stap: true, velden: [] }), step("PS18", 18, "lot")];
-const hours = (n) => new Date(Date.now() + n * 3600e3).toISOString();
-const packageStep = (code, id = "cccccccc-1750-4175-8175-00000000000" + code.slice(2)) => ({ processtap_code: code, control_recipe_stap_id: id, element_code: "PH" + code.slice(2),
+export const hours = (n) => new Date(Date.now() + n * 3600e3).toISOString();
+export const packageStep = (code, id = "cccccccc-1750-4175-8175-00000000000" + code.slice(2)) => ({ processtap_code: code, control_recipe_stap_id: id, element_code: "PH" + code.slice(2),
   element_name: "Fase " + code.slice(2), fields: [], instructions: [], equipment: [], materials: [] });
-const batch = (n, extra = {}) => ({ batch_id: "dddddddd-1750-4175-8175-00000000000" + n, batchnummer: "B-2026-175" + n, batch_status: "in_productie", product: "P1", job_order_code: "JO" + n,
+export const batch = (n, extra = {}) => ({ batch_id: "dddddddd-1750-4175-8175-00000000000" + n, batchnummer: "B-2026-175" + n, batch_status: "in_productie", product: "P1", job_order_code: "JO" + n,
   job_status: "in_execution", state: "running", held: false, valid_until: hours(8), ready_steps: ["PS2"], control_recipe: { code: "CR-B-2026-175" + n, revision: 1, revision_id: REVISION },
   steps: [packageStep("PS1"), packageStep("PS2")], materials_governed: false, rework: null, ...extra });
-const registration = (extra = {}) => ({ id: REG, stapcode: "PS2", stapnaam: "Process Step 2", niveau: "batch", batchnummer: "B-2026-1751", lotnummer: null, poging: 1, herbewerking_start: false,
+export const registration = (extra = {}) => ({ id: REG, stapcode: "PS2", stapnaam: "Process Step 2", niveau: "batch", batchnummer: "B-2026-1751", lotnummer: null, poging: 1, herbewerking_start: false,
   reden: null, status: "open", operator: "Operator A", pc: "PC-01", gestart_op: hours(-1), afgerond_op: null, product: "P1", velden: [field("T2")], grondstoffen: [], keuring: null, conflicten: [],
   control_recipe: null, ...extra });
+
+export const API = /^\/(auth|config|batches|registraties|lots|werkvoorraad|planning|overdracht|meldingen|stilstand|keuringen|conflicten|gezondheid|control-recipe-changes)(\/|$)/;
 
 /** Een tabblad met het echte invoerscherm; `server` bepaalt de antwoorden en is tussentijds te wijzigen. */
 export function mockServer() {
@@ -56,7 +58,6 @@ export function mockServer() {
 export async function executionContextTests({ browser, origin, check }) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 860 }, locale: "nl-NL", timezoneId: "Europe/Amsterdam" });
   const server = mockServer();
-  const API = /^\/(auth|config|batches|registraties|lots|werkvoorraad|planning|overdracht|meldingen|stilstand|keuringen|conflicten|gezondheid|control-recipe-changes)(\/|$)/;
   await context.route((url) => url.origin === origin && API.test(url.pathname), async (route) => {
     const request = route.request(), url = new URL(request.url());
     server.requests.push(request.method() + " " + url.pathname);

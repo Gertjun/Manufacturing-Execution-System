@@ -7,8 +7,15 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- Punten uit de tweede controle van dat herstel (G-H1-B5, #160, D181):
+  - Een lot vormen of samenstellen, je wachtwoord wijzigen, stilstand melden en doorgaan op papier halen je niet meer weg van een ander scherm. Wat je daar typt, blijft staan.
+  - Bevestig je een instructie of corrigeer je een waarde, dan blijven andere getypte waarden op hetzelfde scherm staan.
+  - Je krijgt ook een melding als je een stap start of een middel kiest en meteen weggaat, zowel gelukt als mislukt.
+  - Wijzig je je wachtwoord en logt er intussen een ander in, dan blijft die ingelogd.
+  - Batch opzoeken toont na een besluit altijd de nieuwe stand. Kan de lijst van een stap niet worden geladen, dan zie je een uitleg met "Opnieuw proberen".
+
 - Punten uit de onafhankelijke controle van H1 (G-H1-B4, #160, D180):
-  - Ga je naar een ander scherm terwijl de server nog bezig is met "Nu versturen", een besluit, een correctie of een andere handeling, dan verschijnt het oude scherm er niet meer overheen. Wat je intussen typt, blijft staan.
+  - Ga je naar een ander scherm terwijl de server nog bezig is met "Nu versturen", een besluit of een correctie, dan verschijnt het oude scherm er niet meer overheen. Wat je intussen typt, blijft staan.
   - "Waarden gecontroleerd" komt ook vrij als eerder opgeslagen invoer is verstuurd terwijl er nog iets getypt staat.
   - Logt een ander in terwijl jouw Opnieuw starten loopt, dan krijgt die een duidelijke uitleg en een bijgewerkte lijst.
 

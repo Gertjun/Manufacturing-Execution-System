@@ -200,10 +200,11 @@ async function lopendeStilstand(code: string): Promise<Stilstand | null> {
 }
 
 async function stilstandMelden(s: Stap, opnieuw: () => void) {
+  const stillOpen = keepScreen();
   let oorzaken: Oorzaak[];
   try { oorzaken = (await haal<Oorzaak[]>("/stilstand/oorzaken")).data; } catch { return melding("De lijst met oorzaken is niet beschikbaar zonder verbinding", "fout"); }
   const groep: Record<string, string> = { storing: "Storing", wachten: "Wachten", gepland: "Gepland", overig: "Overig" };
-  const stillOpen = keepScreen();
+  if (!stillOpen()) return; // nog niets bevestigd: geen venster over een ander scherm (G-H1-B5-02, D181)
   const r = await vraag(`Stilstand in ${s.naam}`, [
     { naam: "oorzaak", label: "Oorzaak", opties: oorzaken.map((o): [string, string] => [o.code, `${groep[o.categorie] ?? o.categorie}: ${o.naam}`]) },
     { naam: "toelichting", label: "Toelichting", optioneel: true, hint: "Bijvoorbeeld welke machine of wat er gebeurt" },
@@ -404,6 +405,7 @@ type StartBlockResult = { id: string; configuration_block: boolean; paper_fallba
  * doorgaan op papier vastleggen; nainvoeren kan pas als het recept van de batch is hersteld (geen achterdeur).
  */
 async function reportStartBlock(batchNumber: string, stepCode: string, stepName: string, blockText: string | null, refresh: () => void) {
+  const stillOpen = keepScreen();
   const reason = blockText?.startsWith("Geen eenduidige batchtoepassing") ? "application_ambiguous" : "other";
   const answer = await vraag("Blokkade melden",
     [{ naam: "detail", label: "Toelichting", type: "tekstvak", optioneel: reason !== "other", maxLengte: 500,
@@ -425,7 +427,7 @@ async function reportStartBlock(batchNumber: string, stepCode: string, stepName:
       : "Blokkade gemeld. Beheer ziet hoe vaak deze blokkade voorkomt.", "ok");
     return;
   }
-  const stillOpen = keepScreen();
+  // De blokkade is al gemeld: het vervolg komt ook als het scherm intussen is verlaten.
   const paper = await vraag("Doorgaan op papier",
     [{ naam: "reason", label: "Reden", type: "tekstvak", maxLengte: 500 }], "Vastleggen",
     "De blokkade komt door de receptinstellingen. Werk verder op het lege formulier van deze stap. " +
@@ -468,12 +470,23 @@ function startNotices(notices: Werkvoorraad["start_notices"]) {
 }
 
 let latestStepDraw = 0;
+/** Een nieuwere opvraag van de lijst vervangt een oudere. Mislukt de nieuwste, dan nooit blijven laden (G-H1-B5-04, D181). */
 export async function stapScherm(code: string) {
-  const actueel = vastHouden(), draw = ++latestStepDraw;
+  const current = vastHouden(), draw = ++latestStepDraw;
+  const isLatest = () => current() && draw === latestStepDraw;
+  try { await drawStep(code, isLatest); }
+  catch (e) {
+    if (!isLatest()) return;
+    toon(h("h1", {}, code), h("p", { class: "leeg", role: "alert" }, `De lijst van deze stap kon niet worden geladen. ${(e as Error).message}`),
+      h("button", { class: "knop", onclick: () => void stapScherm(code) }, "Opnieuw proberen"));
+  }
+}
+async function drawStep(code: string, isLatest: () => boolean) {
+  const actueel = vastHouden();
   toon(h("h1", {}, code), laden());
   const s = (await stappen()).find((x) => x.code === code);
   if (!s) {
-    toon(h("h1", {}, "Onbekende stap"), h("a", { href: "#/stappen" }, "Terug naar de stappen"));
+    if (isLatest()) toon(h("h1", {}, "Onbekende stap"), h("a", { href: "#/stappen" }, "Terug naar de stappen"));
     return;
   }
   let w: Werkvoorraad;
@@ -502,7 +515,7 @@ export async function stapScherm(code: string) {
   const plek = new Map(plan.map((p) => [p.nummer, p.volgorde]));
   w.wachtend.sort((a, b) => (plek.get(a.nummer) ?? 1e6) - (plek.get(b.nummer) ?? 1e6));
   const eersteBatchStap = (await stappen()).filter((x) => x.niveau === "batch")[0]?.code;
-  if (!actueel() || draw !== latestStepDraw) return; // een nieuwere opvraag van deze lijst tekent zelf
+  if (!isLatest()) return; // een nieuwere opvraag van deze lijst tekent zelf
 
   const isKeuring = s.soort === "keuring";
   const opVloer = heeftRecht("downtime.record") && !isKeuring;
@@ -533,14 +546,22 @@ export async function stapScherm(code: string) {
   // leidend bij een hold die na het ophalen van de werkvoorraad is opgelegd.
   const knownHold = (x: Werkvoorraad["wachtend"][number]) =>
     x.soort === "batch" && pakketVan(x.nummer)?.held === true;
+  // De uitkomst van een start hoort bij wie startte; een ander krijgt uitleg, niet de uitkomst zelf (D180, D181).
+  const explainToOther = (person: ReturnType<typeof currentPerson>, action: string, nr: string) => {
+    if (isCurrentPerson(person)) return false;
+    melding(`${action} van ${s.code} voor ${nr} hoorde bij wie hiervoor was ingelogd. Kijk in de lijst van deze stap hoe ${s.niveau === "batch" ? "de batch" : "het lot"} er nu voor staat.`, "info");
+    return true;
+  };
   const startWaiting = async (x: Werkvoorraad["wachtend"][number], context: ReturnType<typeof recepttoepassingContext>) => {
+    const person = currentPerson(), stillOpen = keepScreen();
     try {
       if (knownHold(x)) throw new Error("De ploegleider houdt deze batch vast. Een nieuwe stap start pas na vrijgeven.");
       if (context.blocked) throw new Error(context.label ?? "Recepttoepassing ontbreekt.");
       const reg = await startStap(s.code, x.soort === "batch" ? { batchnummer: x.nummer } : { lotnummer: x.nummer }, context, x.product, x.herbewerking, x.lot_contract_required, x.start_expectation);
-      if (actueel()) location.hash = `#/reg/${reg.id}`;
+      if (stillOpen()) location.hash = `#/reg/${reg.id}`;
+      else if (!explainToOther(person, "Starten", x.nummer)) melding(`${s.code} gestart voor ${x.nummer}`, "ok"); // nooit stil (G-H1-B5-08, D181)
     } catch (error) {
-      if (actueel()) melding((error as Error).message, "fout");
+      if (!explainToOther(person, "Starten", x.nummer)) melding((error as Error).message, "fout");
     }
   };
   // #169 pakket 2 (D171): eigen geweigerde start opnieuw starten, alleen met verbinding.
@@ -555,8 +576,7 @@ export async function stapScherm(code: string) {
     const refreshStep = () => { if (location.hash === hash && rechten() && !unsavedWork()) opnieuw(); };
     // G-H1-B4-02 (D180): de uitkomst hoort bij wie opnieuw startte; een ander krijgt uitleg, niet de uitkomst zelf.
     const forOther = () => {
-      if (isCurrentPerson(person)) return false;
-      melding(`Opnieuw starten van ${s.code} voor ${x.nummer} hoorde bij wie hiervoor was ingelogd. Kijk in de lijst van deze stap hoe de batch er nu voor staat.`, "info");
+      if (!explainToOther(person, "Opnieuw starten", x.nummer)) return false;
       refreshStep();
       return true;
     };
@@ -728,6 +748,7 @@ async function werkRequestLots(): Promise<Node[]> {
   const lijst = await stuur<WrLot[]>("GET", "/lots/work-requests").catch(() => null);
   if (!lijst?.length) return [];
   const vorm = async (wr: WrLot) => {
+    const stillOpen = keepScreen();
     const klaar = wr.batches.filter((b) => b.ready);
     const afwijkend = klaar.length !== wr.nominal_batch_count;
     const r = await vraag(`Lot vormen uit ${wr.code}`, [
@@ -744,7 +765,7 @@ async function werkRequestLots(): Promise<Node[]> {
       return melding(e instanceof GeenVerbinding ? "Geen verbinding; een lot uit een work request vorm je met verbinding." : (e as Error).message, "fout");
     }
     melding(`Lot ${r.lotnummer.trim().toUpperCase()} gevormd`, "ok");
-    location.hash = `#/reg/${registratieId}`;
+    if (stillOpen()) location.hash = `#/reg/${registratieId}`; // niet weg van een ander scherm (G-H1-B5-01, D181)
   };
   return [h("h2", {}, "Lots uit een work request"),
     h("ul", { class: "lijst" }, lijst.map((wr) => h("li", { class: "rij" },
@@ -772,7 +793,9 @@ function lotSamenstellen(s: Stap, w: Werkvoorraad, voorstellen: Voorstel[]): Nod
   knop.addEventListener("click", bezigBij(async () => {
     lotnr.value = lotnr.value.trim().toUpperCase();
     if (!lotnr.reportValidity()) return;
+    const stillOpen = keepScreen();
     if (await bestaatAl(`/lots/${lotnr.value}`)) return melding(`Lot ${lotnr.value} bestaat al`, "fout");
+    if (!stillOpen()) return; // nog niets bevestigd: geen venster over een ander scherm (D181)
     const batches = [...gekozen].sort();
     // Wijkt de keuze af van een lotvoorstel? Dan een reden vragen (de planner ziet die).
     const afwijkend = voorstellen.find((v) => v.batches.some((b) => gekozen.has(b.batchnummer)) &&
@@ -794,7 +817,7 @@ function lotSamenstellen(s: Stap, w: Werkvoorraad, voorstellen: Voorstel[]): Nod
     if (!batches.every(n => w.wachtend.some(x => x.nummer === n && heeftProductRecht(x.product,"execution.lot.create")))) return melding("Geen lotvormingsbevoegdheid voor alle batches", "fout");
     try {
       const reg = await maakLot(lotnr.value, batches, reden, w.wachtend.find((y) => y.nummer === batches[0])?.product);
-      location.hash = `#/reg/${reg.id}`;
+      if (stillOpen()) location.hash = `#/reg/${reg.id}`; else melding(`Lot ${lotnr.value} samengesteld`, "ok");
     } catch (e) {
       melding(e instanceof ApiFout ? e.message : "Opslaan mislukt", "fout");
     }
