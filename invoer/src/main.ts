@@ -1,5 +1,5 @@
 import "./stijl.css";
-import { claimScreen, isCurrentPerson, onLoginElsewhere, OTHER_PERSON_MESSAGE, screenBelongsToOther, screenPerson, sessie } from "./sessie";
+import { claimScreen, isCurrentPerson, onLoginElsewhere, otherPersonMessage, screenBelongsToOther, screenPerson, sessie } from "./sessie";
 import { heeftRecht, magInvoer, rechtenOnline, vernieuwRechten } from "./rechten";
 import { bevestig, h, laden, melding, nieuweRoute, setDialogGuard, setFailureHandler, toon, vastHouden } from "./ui";
 import { unsavedWork } from "./unsaved";
@@ -209,7 +209,7 @@ async function vanStartpagina(actueel: () => boolean): Promise<boolean> {
 // ---------- Navigatie ----------
 // G-H1-B1-03 en 04 (D177): een mislukte actie is nooit stil, en een venster hoort bij wie het opende.
 setFailureHandler((e) => melding(e instanceof Error && e.message ? e.message : "Er ging iets mis; er is niets opgeslagen", "fout"));
-setDialogGuard(() => { const person = screenPerson(); return () => isCurrentPerson(person) ? null : OTHER_PERSON_MESSAGE; });
+setDialogGuard(() => { const person = screenPerson(); return () => isCurrentPerson(person) ? null : otherPersonMessage(); });
 const SLOW_SERVER_NOTICE_MS = 1000;
 /** Sinds wanneer dit scherm op de laatst bekende stand draait (geen antwoord op de rechtenvraag). */
 let staleSince: number | null = null;
@@ -356,7 +356,7 @@ onLoginElsewhere(() => {
     if (screenBelongsToOther()) toon(h("h1", {}, "Even geduld"), laden());
     return void route();
   }
-  if (screenBelongsToOther()) { tekenBalk(); return melding(OTHER_PERSON_MESSAGE, "fout"); }
+  if (screenBelongsToOther()) { tekenBalk(); return melding(otherPersonMessage(), "fout"); }
   // G-H1-B1-03 (D177): zelfde persoon, nieuwe aanmelding: bevoegdheden opnieuw ophalen zonder het scherm te wissen.
   // Een registratie die zonder verbinding is geopend, volgt meteen (G-H1-B3-01, D179).
   void vernieuwRechten().then(() => { if (rechtenOnline()) { staleSince = null; registrationOnlineAgain(); } })

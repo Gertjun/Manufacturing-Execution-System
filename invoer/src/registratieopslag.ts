@@ -5,7 +5,7 @@ import type { Registratie } from "./types";
 
 export function registratieIdentiteit(): string {
   const i = sessie.inhoud();
-  if (!sessie.geldig() || !i?.sub || !i.operatorId) throw new Error("Persoonlijke sessie vereist");
+  if (!sessie.geldig() || !i?.sub || !i.operatorId) throw new Error(sessie.geldig() ? "Log eerst in met je eigen account." : "Je bent op deze pc niet meer ingelogd. Log opnieuw in met je eigen account.");
   return i.sub + ":" + i.operatorId;
 }
 // Registratie-ID's in de sleutel altijd in kleine letters; één sleutel per registratie en persoon. Andere schrijfwijzen

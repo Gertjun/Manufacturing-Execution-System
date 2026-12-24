@@ -3,7 +3,7 @@
 // dus opnieuw versturen na een haperende verbinding maakt nooit dubbele records.
 import { ApiFout, GeenVerbinding, OnzekereUitkomst, nieuwId, stuur } from "./api";
 import { opslag } from "./opslag";
-import { assertScreenOwner, assertStillPerson, isSamePerson, NOT_RECORDED_MESSAGE, onLoginElsewhere, sessie } from "./sessie";
+import { assertScreenOwner, assertStillPerson, isSamePerson, notRecordedMessage, onLoginElsewhere, sessie } from "./sessie";
 import type { Registratie } from "./types";
 import { bewaarEigenRegistratie, CONTEXT_PENDING_MESSAGE, copyRevision, nextCacheRevision, registrationCachePrefix, registratieIdentiteit, STALE_COPY_MESSAGE, type CachedCopy } from "./registratieopslag";
 import { ensureRights, rechten, heeftProductRecht } from "./rechten";
@@ -163,14 +163,14 @@ export async function claimRestart(start: Actie): Promise<{ id: string; attempts
   const { sub, operatorId } = identity as { sub: string; operatorId: string };
   let claim: { id: string; attempts: number } | undefined;
   await opslag.updateQueueEntry<Actie>(start.volgnr!, (current) => {
-    if (!current || !sameSession(token, sub, operatorId) || !sameAction(current, start) || !isRestartableStart(current)) return null;
+    if (!current || !stillPerson(sub, operatorId) || !sameAction(current, start) || !isRestartableStart(current)) return null;
     // G-169-B5 Q01: elke verzending telt mee, in dezelfde transactie als het reserveren. Een onbekend aantal bij een al
     // gereserveerd ID (van vóór deze teller) telt als meer dan één.
     const attempts = current.restartId ? (current.restartAttempts ?? 1) + 1 : 1;
     claim = { id: current.restartId ?? crypto.randomUUID(), attempts };
     return { ...current, restartId: claim.id, restartAttempts: attempts };
   });
-  if (!claim) throw new Error("Deze start is intussen gewijzigd. Open de stap opnieuw.");
+  if (!claim) { assertStillPerson(token); throw new Error("Deze start is intussen gewijzigd. Open de stap opnieuw."); }
   return claim;
 }
 /**
@@ -532,13 +532,13 @@ export function eigenActie(a: Actie): boolean {
 export async function acties(): Promise<Actie[]> {
   const token = sessie.token;
   const alle = await opslag.alle<Actie>("wachtrij");
-  return token === sessie.token ? alle.filter((a) => eigenActie(a) && !isArchived(a)) : [];
+  return isSamePerson(token) ? alle.filter((a) => eigenActie(a) && !isArchived(a)) : [];
 }
 /** Eigen gearchiveerde regels, uitsluitend voor het wachtrijscherm. */
 export async function archivedActions(): Promise<Actie[]> {
   const token = sessie.token;
   const alle = await opslag.alle<Actie>("wachtrij");
-  return token === sessie.token ? alle.filter((a) => eigenActie(a) && isArchived(a)) : [];
+  return isSamePerson(token) ? alle.filter((a) => eigenActie(a) && isArchived(a)) : [];
 }
 // Andere/onbekende herkomst: uitsluitend een aantal, geen inhoud of namen.
 export async function afgeschermdeActies(): Promise<number> {
@@ -578,10 +578,10 @@ export async function confirmOwnLeftover(wachtwoord: string): Promise<number> {
   if (!navigator.onLine) throw new Error("Bevestigen kan alleen met verbinding.");
   const { sub, operatorId } = identity as { sub: string; operatorId: string };
   const rows = await ownLeftoverInput();
+  assertStillPerson(token); // eerst de persoon: anders lijkt "niets gevonden" een uitkomst (G-H1-B7-05, D183)
   if (!rows.length) return 0;
-  assertStillPerson(token);
   await stuur("POST", "/conflicten/offline-invoer/eigen-bevestigen", { wachtwoord });
-  if (!stillPerson(sub, operatorId)) throw new Error("Sessie gewijzigd; bevestig opnieuw");
+  if (!stillPerson(sub, operatorId)) throw new Error(notRecordedMessage());
   let released = 0;
   for (const row of rows) {
     const outcome = await opslag.updateQueueEntry<Actie>(row.volgnr!, (current) => {
@@ -611,7 +611,7 @@ export async function leftoverOfOthers(): Promise<Actie[]> {
   if (!mayForwardLeftover()) return [];
   const token = sessie.token;
   const alle = await opslag.alle<Actie>("wachtrij");
-  return token === sessie.token && mayForwardLeftover() ? alle.filter((a) => !eigenActie(a) && isLeftover(a)) : [];
+  return isSamePerson(token) && mayForwardLeftover() ? alle.filter((a) => !eigenActie(a) && isLeftover(a)) : [];
 }
 /**
  * De ploegleider stuurt achtergebleven invoer van een collega met reden en wachtwoord naar Invoer ter beoordeling. De
@@ -730,7 +730,7 @@ export async function voegActiesToe(nieuweActies: NieuweActie[], context?: Conte
   let toStore: Registratie | undefined;
   const controleer = (queue?: unknown[], currentCopy?: unknown) => {
     assertScreenOwner();
-    if (!isSamePerson(token) || identiteit !== registratieIdentiteit()) throw new Error(`Sessie gewijzigd. ${NOT_RECORDED_MESSAGE}`);
+    if (!isSamePerson(token) || identiteit !== registratieIdentiteit()) throw new Error(`Sessie gewijzigd. ${notRecordedMessage()}`);
     for (const actie of nieuweActies) controleerOfflineActie(actie, context);
     if (queue && context) {
       const refusal = refusedStart(queue as Actie[], context.registratie.id);

@@ -54,20 +54,28 @@ export const currentPerson = () => personOf(sessie.token);
  * die iemand heeft bevestigd, gaat dan gewoon door, op de aanmelding van nu.
  */
 export const isSamePerson = (token: string | null | undefined) => sessie.geldig() && personOf(token) !== null && personOf(token) === currentPerson();
-export const OTHER_PERSON_MESSAGE = "Op deze pc is intussen iemand anders ingelogd. Er is niets opgeslagen. Schrijf je waarden op en open dit scherm opnieuw, of log eerst zelf weer in.";
+/** Uitgelogd of aanmelding verlopen is iets anders dan "iemand anders ingelogd" (G-H1-B7-07, D183). */
+const nobodyLoggedIn = () => currentPerson() === null || !sessie.geldig();
+/** Wat op het scherm staat, mag niet op naam van wie er nu is ingelogd worden opgeslagen. */
+export const otherPersonMessage = () => nobodyLoggedIn()
+  ? "Je bent op deze pc niet meer ingelogd. Wat hier nog staat, is niet opgeslagen. Schrijf je waarden op en log opnieuw in."
+  : "Op deze pc is intussen iemand anders ingelogd. Wat hier nog staat, is niet opgeslagen. Schrijf je waarden op en open dit scherm opnieuw, of log eerst zelf weer in.";
 /** Het scherm hoort vanaf nu bij wie er is ingelogd (route); `null` voor schermen zonder persoon (inloggen, pc kiezen, hulp). */
 export function claimScreen(forPerson = true) { screenOwner = forPerson ? currentPerson() : null; }
 export const screenBelongsToOther = () => screenOwner !== null && screenOwner !== currentPerson();
-export function assertScreenOwner() { if (screenBelongsToOther()) throw new Error(OTHER_PERSON_MESSAGE); }
+export function assertScreenOwner() { if (screenBelongsToOther()) throw new Error(otherPersonMessage()); }
 /** Voor vensters: wie er bij het openen achter dit scherm zat. */
 export const screenPerson = () => screenOwner ?? currentPerson();
 export const isCurrentPerson = (person: string | null) => person === currentPerson();
-export const NOT_RECORDED_MESSAGE = "Op deze pc is intussen iemand anders ingelogd. De handeling van wie hiervoor was ingelogd, is niet vastgelegd.";
+/** Een bevestigde handeling die nog niet was verstuurd en daarom stopt. Niet gebruiken als het verzoek al weg is. */
+export const notRecordedMessage = () => nobodyLoggedIn()
+  ? "Je bent op deze pc niet meer ingelogd. De handeling is niet vastgelegd. Log opnieuw in en doe haar dan opnieuw."
+  : "Op deze pc is intussen iemand anders ingelogd. De handeling van wie hiervoor was ingelogd, is niet vastgelegd.";
 /**
  * G-H1-B6-03 (D182): een handeling hoort bij wie haar bevestigde. Leg de aanmelding vast vóór het eerste wachten en toets hier
  * direct vóór het versturen; anders gaat zij op naam van wie intussen inlogde. Opnieuw inloggen als dezelfde persoon mag.
  */
-export function assertStillPerson(token: string | null | undefined) { if (personOf(token) !== currentPerson()) throw new Error(NOT_RECORDED_MESSAGE); }
+export function assertStillPerson(token: string | null | undefined) { if (personOf(token) !== currentPerson()) throw new Error(notRecordedMessage()); }
 
 export const sessie = {
   get pc() {

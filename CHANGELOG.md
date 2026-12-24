@@ -7,8 +7,16 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- Punten uit de vierde controle van dat herstel (G-H1-B7, #160, D183):
+  - Sla je iets op terwijl een correctie nog loopt, dan toont het scherm ook bij een trage server alle opgeslagen waarden. Kan de pc de actuele stand niet ophalen, dan zegt de melding dat.
+  - Een gekozen middel blijft gekozen als je daarna een instructie bevestigt.
+  - Vulde een collega intussen hetzelfde veld in, dan meldt de pc welke waarde van jou niet is opgeslagen.
+  - Pas je een veld aan tijdens het opslaan, dan krijg je ook een melding als de grondstof niet kon worden opgeslagen of als een correctie het scherm ververste.
+  - Achtergebleven invoer bevestigen en Opnieuw starten gaan door als je zelf opnieuw inlogt.
+  - Duidelijkere meldingen als een ander inlogt of als je bent uitgelogd.
+
 - Punten uit de derde controle van dat herstel (G-H1-B6, #160, D182):
-  - Logt een ander in terwijl jouw handeling nog loopt, dan komt die niet op naam van de ander. Wat nog niet was verstuurd, stopt met een duidelijke uitleg.
+  - Logt een ander in terwijl jouw handeling nog loopt, dan komt die niet op naam van de ander. Wat nog niet was verstuurd, stopt met uitleg.
   - De stap waar lots worden gemaakt, verschijnt niet meer over een ander scherm heen als zij laat laadt.
   - Traag inloggen neemt de pc niet meer over van wie intussen is ingelogd.
   - Een waarde van een geweigerde start houdt het label "Eerder ingevoerd" tot je haar opslaat.

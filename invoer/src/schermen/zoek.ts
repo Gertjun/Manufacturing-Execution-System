@@ -312,7 +312,8 @@ async function renderQueueScreen(reconcile: boolean) {
       if (!r) return;
       try {
         const n = await confirmOwnLeftover(r.wachtwoord);
-        melding(n === 1 ? "1 regel bevestigd; hij wordt verstuurd." : `${n} regels bevestigd; ze worden verstuurd.`, "ok");
+        if (!n) melding("Er is geen regel bevestigd. Kijk in de bijgewerkte lijst wat er nog staat.", "info"); // nooit "0 regels bevestigd" (G-H1-B7-05, D183)
+        else melding(n === 1 ? "1 regel bevestigd; hij wordt verstuurd." : `${n} regels bevestigd; ze worden verstuurd.`, "ok");
         if (current()) void wachtrijScherm();
       } catch (e) { melding((e as Error).message, "fout"); }
     }) }, "Bevestigen en versturen")) : null,
@@ -333,7 +334,8 @@ async function renderQueueScreen(reconcile: boolean) {
         if (!r) return;
         try {
           const n = await forwardLeftover(rows, r.reden, r.wachtwoord);
-          melding(n === 1 ? "1 regel naar Invoer ter beoordeling gestuurd." : `${n} regels naar Invoer ter beoordeling gestuurd.`, "ok");
+          if (!n) melding("Er is op deze pc geen regel bijgewerkt. Kijk in de lijst en bij Invoer ter beoordeling.", "info");
+          else melding(n === 1 ? "1 regel naar Invoer ter beoordeling gestuurd." : `${n} regels naar Invoer ter beoordeling gestuurd.`, "ok");
           if (current()) void wachtrijScherm();
         } catch (e) { melding((e as Error).message, "fout"); }
       }) }, `Invoer van ${naam} doorsturen`)),

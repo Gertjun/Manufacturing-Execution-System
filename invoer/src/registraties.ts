@@ -2,7 +2,7 @@
 // na controle van de persoonlijke MES-permissions. Zo werkt invoer ook offline.
 import { ApiFout, GeenVerbinding, haal, nieuwId, stuur } from "./api";
 import { markeringVoorVeld } from "./markering";
-import { assertScreenOwner, assertStillPerson, isSamePerson, sessie } from "./sessie";
+import { assertScreenOwner, assertStillPerson, isSamePerson, notRecordedMessage, sessie } from "./sessie";
 import type { Registratie, Stap, StartExpectation, VeldMetWaarde } from "./types";
 import { acties, blockedRegistration, eigenActie, finishRestart, isRestartableStart, claimRestart, restartableStarts, dropEquipmentExceptions, heeftWachtende, heldInput, isArchived, markEquipmentException, refusedStart, registrationOf, queuedActions, startRefusalMessage, unsentInput, verwerk, voegToe, voegActiesToe, withQueueLock, assertCurrentTab, waitingOnlyForReview, ownPendingFor, type Actie } from "./wachtrij";
 
@@ -497,7 +497,7 @@ export async function chooseEquipment(reg: Registratie, eis: string, middel: str
   await ensureRights();
   assertStillPerson(token);
   const identity = registratieIdentiteit();
-  const assertSession = () => { if (!isSamePerson(token)) throw new Error("Sessie gewijzigd"); };
+  const assertSession = () => { if (!isSamePerson(token)) throw new Error(notRecordedMessage()); };
   if (!heeftProductRecht(reg.product, "execution.record")) throw new Error("Geen MES-bevoegdheid voor deze handeling");
   if (!navigator.onLine) throw new Error(EQUIPMENT_ONLINE_ONLY);
   assertCurrentTab(); // #174 (D174)
@@ -553,7 +553,8 @@ export async function chooseEquipment(reg: Registratie, eis: string, middel: str
         else if (e.status >= 500) throw new Error(uncertainMessage(middel));
         throw e;
       }
-      assertSession();
+      // Het verzoek is al weg: niet zeggen dat er niets is vastgelegd (G-H1-B7-07, D183).
+      if (!isSamePerson(token)) throw new Error("Sessie gewijzigd. De middelkeuze hoorde bij wie hiervoor was ingelogd. Kijk bij deze stap of het middel is gekozen.");
       if (answer?.id !== reg.id || !isChosen(answer, eis, middel)) throw new Error(uncertainMessage(middel));
       const confirmed = await storeEquipmentChoice(answer, identity, copy?.equipmentRevision);
       await clearEquipmentRequest(reg.id, identity, request);
@@ -639,7 +640,7 @@ export async function makeEquipmentException(reg: Registratie, reason: string, p
   if (!rows.length) return;
   const key = JSON.stringify([person, reg.id, reason, rows.map((a) => a.volgnr)]);
   if (lastException?.key !== key) lastException = { key, id: nieuwId() };
-  if (!isSamePerson(token)) throw new Error("Sessie gewijzigd");
+  if (!isSamePerson(token)) throw new Error(notRecordedMessage());
   let answer: { status: string; id: string };
   try {
     answer = await stuur("POST", `/registraties/${reg.id}/middelen/uitzondering`, { id: lastException.id, aantal: rows.length, reden: reason, wachtwoord: password },

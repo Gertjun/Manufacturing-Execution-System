@@ -1,6 +1,6 @@
 // Stappenoverzicht en het werk binnen één stap.
 import { ApiFout, GeenVerbinding, haal, nieuwId, stuur } from "../api";
-import { assertScreenOwner, isCurrentPerson, isSamePerson, OTHER_PERSON_MESSAGE, currentPerson, sessie } from "../sessie";
+import { assertScreenOwner, isCurrentPerson, isSamePerson, otherPersonMessage, currentPerson, sessie } from "../sessie";
 import { keepScreen, unsavedWork } from "../unsaved";
 import { ensureRights, heeftRecht, heeftProductRecht, rechten } from "../rechten";
 const enigRecht = (...codes: string[]) => heeftRecht(...codes) || !!rechten()?.products.some(p => codes.includes(p.permission));
@@ -258,7 +258,7 @@ export async function middelstilstandBlok(s:Stap, opnieuw:()=>void, actueel:()=>
   // G-H1-B2-02 (D178): wat is bevestigd, stopt nooit stil. Dezelfde persoon gaat door op zijn nieuwe aanmelding.
   const authorized=async()=>{
     assertScreenOwner();
-    if(!isSamePerson(token))throw new Error(OTHER_PERSON_MESSAGE);
+    if(!isSamePerson(token))throw new Error(otherPersonMessage());
     await ensureRights();
     if(!heeftRecht("downtime.record"))throw new Error("Geen MES-bevoegdheid voor deze handeling");
     assertScreenOwner();
@@ -834,7 +834,7 @@ function lotSamenstellen(s: Stap, w: Werkvoorraad, voorstellen: Voorstel[]): Nod
       const reg = await maakLot(lotnr.value, batches, reden, w.wachtend.find((y) => y.nummer === batches[0])?.product);
       if (stillOpen()) location.hash = `#/reg/${reg.id}`; else melding(`Lot ${lotnr.value} samengesteld`, "ok");
     } catch (e) {
-      melding(e instanceof ApiFout ? e.message : "Opslaan mislukt", "fout");
+      melding((e as Error).message || "Opslaan mislukt", "fout"); // altijd de reden (G-H1-B7-07, D183)
     }
   }));
 

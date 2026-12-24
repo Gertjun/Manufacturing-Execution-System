@@ -180,7 +180,7 @@ function conflictBlok(reg: Registratie, c: Conflict): HTMLElement {
     try {
       const updated = await losConflictOp(reg, c.id, keuze, r.reden.trim());
       melding(`${c.code}: ${tekst}`, "ok");
-      await drawAnswer(updated);
+      await drawAnswer(updated, `${c.code}: ${tekst}`);
     } catch (e) {
       melding(e instanceof GeenVerbinding ? "Kiezen kan alleen met verbinding" : (e as Error).message, "fout");
     }
@@ -199,20 +199,34 @@ function conflictBlok(reg: Registratie, c: Conflict): HTMLElement {
 
 /** Elke keer dat een registratie wordt getekend; zo is te zien of er tijdens een verzoek iets anders is opgeslagen. */
 let drawCount = 0;
+/** Een getypte waarde waarvoor na het tekenen geen invoerveld meer is. */
+type LostEntry = { code: string; value: string };
+const lostText = (lost: LostEntry[]) => lost.length
+  ? `Wat je had ingevuld bij ${lost.map((l) => `${l.code} (${l.value})`).join(", ")} is niet opgeslagen: dat is intussen al ingevuld of niet meer in te vullen.` : "";
+/** De uitkomst van een handeling, met wat er bij het tekenen niet kon blijven staan. */
+function tellOutcome(outcome: string, lost: LostEntry[]) {
+  if (lost.length) melding(`${outcome}. ${lostText(lost)}`, "fout"); else melding(outcome, "ok");
+}
 /**
  * De uitkomst van een rechtstreekse handeling tekenen, als het scherm nog openstaat. Is de registratie intussen opnieuw getekend
- * (bijvoorbeeld na opslaan), dan kan het antwoord ouder zijn dan wat er staat: eerst opnieuw ophalen (G-H1-B6-06, D182).
+ * (bijvoorbeeld na opslaan), dan kan het antwoord ouder zijn dan wat er staat: eerst opnieuw ophalen (G-H1-B6-06, D182), net zo
+ * lang tot er tijdens het ophalen niets meer is getekend (G-H1-B7-01, D183). De aanroeper heeft de uitkomst al gemeld; hier
+ * volgt alleen een nieuwe melding als het scherm niet alles kan tonen (B7-02, B7-04).
  */
 function keepAnswer() {
-  const stillOpen = keepScreen(), before = drawCount;
-  return async (updated: Registratie) => {
+  const stillOpen = keepScreen();
+  let seen = drawCount;
+  return async (updated: Registratie, outcome: string) => {
     if (!stillOpen()) return;
-    if (drawCount !== before) {
+    while (drawCount !== seen) {
+      seen = drawCount;
       const fresh = await registratie(updated.id).catch(() => undefined);
-      if (!fresh || !stillOpen()) return;
+      if (!stillOpen()) return;
+      if (!fresh) return melding(`${outcome}, maar de actuele stand kon niet worden opgehaald. Open de registratie opnieuw voordat je verdergaat.`, "fout");
       updated = fresh;
     }
-    redrawKeepingInput(updated);
+    const lost = redrawKeepingInput(updated);
+    if (lost.length) tellOutcome(outcome, lost);
   };
 }
 /** Een waarde van een geweigerde start blijft herkenbaar tot zij is opgeslagen (D171; G-H1-B6-04, D182). */
@@ -226,21 +240,45 @@ function earlierNotice(filled: number) {
     `${filled} ${filled === 1 ? "waarde" : "waarden"} van je geweigerde start ${filled === 1 ? "staat" : "staan"} klaar. Controleer ze en sla op; pas dan gaan ze mee.`));
 }
 
-/** Opnieuw tekenen na een antwoord van de server, met behoud van wat intussen is getypt (#163). */
-function redrawKeepingInput(reg: Registratie) {
-  const typed = [...document.querySelectorAll<HTMLInputElement>("#scherm input[id]")].filter((i) => i.value !== "").map((i) => [i.id, i.value] as const);
+/** Staat precies deze waarde al vast? Dan is er niets verloren als haar invoerveld weg is. */
+function alreadyRecorded(reg: Registratie, id: string, value: string): boolean {
+  const kind = id.slice(0, 2), code = id.slice(2);
+  const measured = reg.velden?.find((v) => v.code === code)?.waarde, used = reg.grondstoffen?.find((g) => g.code === code)?.gebruik;
+  if (kind === "p-") return used?.partij.trim().toLowerCase() === value.trim().toLowerCase();
+  const recorded = kind === "g-" ? measured?.gemeten : kind === "s-" ? measured?.setting : used?.hoeveelheid;
+  return recorded !== null && recorded !== undefined && leesGetal(value) === recorded;
+}
+/**
+ * Opnieuw tekenen na een antwoord van de server, met behoud van wat intussen is getypt (#163) of gekozen (G-H1-B7-04, D183).
+ * Geeft terug wat niet kon blijven staan, omdat er geen invoerveld meer voor is en er iets anders is vastgelegd.
+ */
+function redrawKeepingInput(reg: Registratie): LostEntry[] {
+  const typed = [...document.querySelectorAll<HTMLInputElement>("#scherm input[id]")].filter((i) => i.value !== "")
+    .map((i) => ({ id: i.id, value: i.value, changed: i.value.trim() !== i.defaultValue.trim() }));
+  const chosen = [...document.querySelectorAll<HTMLSelectElement>("#scherm select[id]")].filter((s) => s.value !== "").map((s) => ({ id: s.id, value: s.value }));
   const earlier = [...document.querySelectorAll<HTMLInputElement>('#scherm .field-earlier input[id^="g-"]')].map((i) => i.id);
   const focused = document.activeElement?.closest("#scherm") ? document.activeElement.id : "";
   teken(reg);
-  for (const [id, value] of typed) {
+  const lost: LostEntry[] = [];
+  for (const { id, value, changed } of typed) {
     const input = document.getElementById(id) as HTMLInputElement | null;
     if (input?.value === "") { input.value = value; input.dispatchEvent(new Event("input")); }
+    else if (!input && changed && /^[gsph]-/.test(id) && !alreadyRecorded(reg, id, value)) lost.push({ code: id.slice(2), value: value.trim() });
+  }
+  for (const { id, value } of chosen) {
+    const requirement = reg.control_recipe?.middelkeuze?.find((k) => `m-${k.eis}` === id);
+    // Wat net zelf is gekozen of gemeld, komt niet opnieuw in de lijst te staan.
+    if (requirement?.gekozen.includes(value) || requirement?.gemeld?.some((g) => g.middel === value)) continue;
+    const select = document.getElementById(id) as HTMLSelectElement | null;
+    const available = select && [...select.options].some((o) => o.value === value && !o.disabled);
+    if (available) { select.value = value; select.dispatchEvent(new Event("change")); } else lost.push({ code: id.slice(2), value });
   }
   const stillEarlier = earlier.map((id) => document.getElementById(id)).filter((i): i is HTMLInputElement => i instanceof HTMLInputElement);
   stillEarlier.forEach(markEarlier);
   if (stillEarlier.length) earlierNotice(stillEarlier.length);
   // Wie midden in een veld aan het typen is, typt daar door (G-H1-B5-07, D181).
   if (focused) document.getElementById(focused)?.focus({ preventScroll: true });
+  return lost;
 }
 
 /** #160/128 (D175): lotstap met lotcontract waarvan de server de start nog niet bevestigde. Geen invoer op algemene grenzen. */
@@ -281,7 +319,7 @@ function startContextNotice(reg: Registratie, mayConfirm: boolean): HTMLElement 
       return h("li", {}, h("strong", {}, c.code), `: op je scherm ${contextDifference(c, "shown", decimals)}; nu geldt ${contextDifference(c, "applied", decimals)}`); })),
     mayConfirm ? h("button", { class: "knop", disabled: !online, onclick: async () => {
       const drawAnswer = keepAnswer();
-      try { const updated = await acknowledgeStartContext(reg); melding("Bevestigd", "ok"); await drawAnswer(updated); }
+      try { const updated = await acknowledgeStartContext(reg); melding("Bevestigd", "ok"); await drawAnswer(updated, "Bevestigd"); }
       catch (e) { melding(e instanceof GeenVerbinding ? "Bevestigen kan alleen met verbinding" : (e as Error).message, "fout"); }
     } }, "Waarden gecontroleerd") : null,
     mayConfirm && !online ? h("p", { class: "sub" }, "Bevestigen kan zodra alles is verstuurd en er verbinding is.") : null);
@@ -323,8 +361,7 @@ function teken(reg: Registratie) {
       ? h("button", { class: "knop knop-klein", onclick: bezigBij(async () => {
           const stillOpen = keepScreen();
           reg = await bevestigInstructie(reg, i.code);
-          if (stillOpen()) redrawKeepingInput(reg);
-          melding(`Instructie ${i.code} bevestigd`, "ok");
+          tellOutcome(`Instructie ${i.code} bevestigd`, stillOpen() ? redrawKeepingInput(reg) : []);
         }) }, "Gelezen en uitgevoerd")
       : null);
   const middelen = reg.control_recipe?.middelen ?? [];
@@ -399,8 +436,7 @@ function teken(reg: Registratie) {
       if (!ok) return;
       try {
         await reportEquipmentUse(reg, k.eis, chosen);
-        if (current()) redrawKeepingInput(reg);
-        melding(`${chosen} gemeld als gebruikt`, "ok");
+        tellOutcome(`${chosen} gemeld als gebruikt`, current() ? redrawKeepingInput(reg) : []);
       } catch (e) {
         melding((e as Error).message, "fout");
       }
@@ -418,7 +454,7 @@ function teken(reg: Registratie) {
       try {
         const updated = await chooseEquipment(reg, k.eis, chosen);
         melding(`Middel ${chosen} gekozen`, "ok"); // ook als het scherm is verlaten (G-H1-B5-08, D181)
-        await drawAnswer(updated);
+        await drawAnswer(updated, `Middel ${chosen} gekozen`);
       } catch (e) {
         if (current()) { await showUncertainEquipment(); await showHeldInput(); }
         melding((e as Error).message, "fout");
@@ -570,7 +606,7 @@ function teken(reg: Registratie) {
               try {
                 const updated = await corrigeer(reg, v.code, gemeten, setting, r.reden);
                 melding(`${v.code} gecorrigeerd`, "ok");
-                await drawAnswer(updated);
+                await drawAnswer(updated, `${v.code} gecorrigeerd`);
               } catch (e) {
                 melding(e instanceof GeenVerbinding ? "Corrigeren kan alleen met verbinding" : (e as Error).message, "fout");
               }
@@ -663,7 +699,7 @@ function teken(reg: Registratie) {
             try {
               const updated = await corrigeerGrondstof(reg, g.code, r.partij, hv, r.reden);
               melding(`${g.code} gecorrigeerd`, "ok");
-              await drawAnswer(updated);
+              await drawAnswer(updated, `${g.code} gecorrigeerd`);
             } catch (e) {
               melding(e instanceof GeenVerbinding ? "Corrigeren kan alleen met verbinding" : (e as Error).message, "fout");
             }
@@ -699,6 +735,10 @@ function teken(reg: Registratie) {
       return { i, v, m };
     });
     const afwijkend = regels.filter((r) => r.m !== "ok").length;
+    // Wat er in het venster ter bevestiging staat; daarna aangepast telt niet mee (G-H1-B6-07, D182).
+    const confirmed = [...klaar.map((i) => i.code).flatMap((code) => { const v = invoer.get(code)!; return [[code, v.gemeten], [code, v.setting]] as const; }),
+      ...gsKlaar.flatMap(({ code }) => { const g = gsInvoer.get(code)!; return [[code, g.partij], [code, g.hoeveelheid]] as const; })]
+      .flatMap(([code, input]) => input ? [{ code, id: input.id, value: input.value }] : []);
     const stillOpen = keepScreen();
     const ok = await bevestig(
       "Klopt dit?",
@@ -727,23 +767,26 @@ function teken(reg: Registratie) {
     if (!ok) return;
     // Metingen en grondstoffen horen bij wie nu bevestigde (G-H1-B6-03, D182).
     const token = sessie.token;
-    const confirmed = [...klaar.map((i) => i.code).flatMap((code) => { const v = invoer.get(code)!; return [[code, v.gemeten], [code, v.setting]] as const; }),
-      ...gsKlaar.flatMap(({ code }) => { const g = gsInvoer.get(code)!; return [[code, g.partij], [code, g.hoeveelheid]] as const; })]
-      .flatMap(([code, input]) => input ? [{ code, input, value: input.value }] : []);
+    // Aangepast terwijl het opslaan liep: dat is niet meegegaan, en mag niet stil verdwijnen (G-H1-B6-07, D182). Op het id van het
+    // veld, want een ander antwoord kan het scherm intussen opnieuw hebben getekend (G-H1-B7-03, D183).
+    const redrawSaved = (codes: string[]): string => {
+      if (!stillOpen()) return "";
+      const changed = new Set(confirmed.filter((c) => { const now = document.getElementById(c.id) as HTMLInputElement | null;
+        return codes.includes(c.code) && now && now.value.trim() !== c.value.trim(); }).map((c) => c.code));
+      const lost = redrawKeepingInput(reg).filter((l) => !changed.has(l.code));
+      return [changed.size ? `Je aanpassing van ${[...changed].join(", ")} tijdens het opslaan is niet meegegaan; laat die waarde corrigeren als dat nodig is.` : "", lostText(lost)].filter(Boolean).join(" ");
+    };
     let saved = false;
     try {
       if (klaar.length) { reg = await slaWaardenOp(reg, klaar, token); saved = true; }
       if (gsKlaar.length) reg = await slaGrondstoffenOp(reg, gsKlaar, token);
     } catch (e) {
       // G-H1-B1-03 (D177): nooit stil. Wat al is opgeslagen, staat vast; de rest blijft in de velden staan.
-      if (saved && stillOpen()) redrawKeepingInput(reg);
-      return melding(`${saved ? "De metingen zijn opgeslagen, de grondstoffen niet. " : ""}${(e as Error).message}`, "fout");
+      const note = saved ? redrawSaved(klaar.map((i) => i.code)) : "";
+      return melding(`${saved ? "De metingen zijn opgeslagen, de grondstoffen niet. " : ""}${(e as Error).message}${note ? `${/[.!?]$/.test((e as Error).message) ? "" : "."} ${note}` : ""}`, "fout");
     }
-    // Aangepast terwijl het opslaan liep: dat is niet meegegaan, en mag niet stil verdwijnen (G-H1-B6-07, D182).
-    const changed = [...new Set(confirmed.filter((c) => c.input.isConnected && c.input.value.trim() !== c.value.trim()).map((c) => c.code))];
-    if (stillOpen()) redrawKeepingInput(reg);
-    if (changed.length) melding(`Opgeslagen zoals je bevestigde. Je aanpassing van ${changed.join(", ")} tijdens het opslaan is niet meegegaan; laat die waarde corrigeren als dat nodig is.`, "fout");
-    else melding("Opgeslagen", "ok");
+    const note = redrawSaved(confirmed.map((c) => c.code));
+    if (note) melding(`Opgeslagen zoals je bevestigde. ${note}`, "fout"); else melding("Opgeslagen", "ok");
   }));
 
   afronden.addEventListener("click", bezigBij(async () => {
@@ -769,8 +812,9 @@ function teken(reg: Registratie) {
     if (!r) return; // was het intussen iemand anders, dan heeft het venster dat al gemeld (D177)
     try { reg = await beslisKeuring(reg, b, reden, r.wachtwoord, stap); }
     catch (e) { melding(e instanceof GeenVerbinding ? "Geen bevestiging ontvangen. Controleer de serverstatus voordat je opnieuw beslist." : (e as Error).message, "fout"); return; }
-    melding(b === "vrijgegeven" ? `${nummer} vrijgegeven` : b === "herbewerken" ? `${nummer}: herbewerking aangemaakt` : `${nummer} afgekeurd`, b === "afgekeurd" ? "info" : "ok");
-    await drawAnswer(reg);
+    const outcome = b === "vrijgegeven" ? `${nummer} vrijgegeven` : b === "herbewerken" ? `${nummer}: herbewerking aangemaakt` : `${nummer} afgekeurd`;
+    melding(outcome, b === "afgekeurd" ? "info" : "ok");
+    await drawAnswer(reg, outcome);
   };
   vrijgeven.addEventListener("click", bezigBij(async () => {
     const drawAnswer = keepAnswer();

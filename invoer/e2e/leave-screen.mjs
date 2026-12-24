@@ -1,4 +1,4 @@
-// G-H1-B5 en B6 (D181, D182): weggaan, blijven typen of opnieuw inloggen terwijl een handeling nog loopt. Alleen fictieve gegevens.
+// G-H1-B5 t/m B7 (D181 t/m D183): weggaan, blijven typen of opnieuw inloggen terwijl een handeling nog loopt. Alleen fictieve gegevens.
 // Handelingen die eerst op de pc worden bewaard, worden vertraagd in de opslag (`holdStorage`), niet op de server.
 import { API, batch, field, hours, mockServer, packageStep, REG, registration, token } from "./execution-context.mjs";
 
@@ -262,6 +262,112 @@ export async function leaveScreenTests({ browser, origin, check }) {
   await test("B6-07 etiket printen en dan weg: geen venster over het andere scherm", async () => {
     put(registration()); reply(/^GET \/planning\/etiketten/, 2000, () => []); await open("#/reg/" + REG); await button("Etiket printen").click(); await sent(/etiketten/); await leave(); await page.waitForTimeout(2600);
     return (await dialog.count()) === 0 && await stayed();
+  });
+
+  // ---------- G-H1-B7 (D183) ----------
+  const three = (t3, t2, t4) => registration({ velden: [filled("T3", t3), t2 ? filled("T2", t2) : field("T2"), ...(t4 === undefined ? [] : [t4 ? filled("T4", t4) : field("T4")])] });
+  const values = async () => (await screen.locator(".veld-waarde").allInnerTexts()).join("|");
+  const save = async () => { await button("Opslaan").click(); await confirm("Opslaan"); };
+  const told = (pattern) => page.evaluate((p) => window.__messages.some((m) => new RegExp(p).test(m)), pattern);
+  const queueRows = () => page.evaluate(async () => (await (await import("/invoer/src/opslag.ts")).opslag.alle("wachtrij")).map((a) => ({ status: a.status, as: a.restartedAs, reserved: a.restartId })));
+  const nothingFrom = (who) => !sentBy.some(([, sub]) => sub === who);
+  await test("B7-01 twee keer opslaan terwijl een correctie loopt en het ophalen traag is: beide waarden blijven staan", async () => {
+    put(three(40, 0, 0)); reply(/correctie$/, 3000, () => { put(three(55, 42, 0)); return three(55, 0, 0); });
+    server.onPost = (path, body) => !path.endsWith("/waarden") ? { ok: true } : put(body.waarden[0].veldcode === "T2" ? three(40, 42, 0) : three(55, 42, 43));
+    await open("#/reg/" + REG); await correct(); await page.locator("#g-T2").fill("42"); await save(); await message("Opgeslagen"); await page.waitForTimeout(900);
+    let n = 0; reply(new RegExp("^GET /registraties/" + REG), 0, async () => { const then = server.registrations.get(REG); if (++n === 1) await new Promise((r) => setTimeout(r, 2500)); return then; });
+    await message("T3 gecorrigeerd"); await page.waitForTimeout(300); await page.locator("#g-T4").fill("43"); await save(); await page.waitForTimeout(3700);
+    const shown = await values(); return n >= 1 && (await typed("T4")) === null && ["55", "42", "43"].every((v) => shown.includes(v));
+  });
+  for (const offline of [false, true]) await test(`B7-02 ${offline ? "de verbinding valt weg" : "een storing"} na een correctie: het scherm toont de nieuwe waarde of zegt dat het verouderd is`, async () => {
+    const target = (url) => url.pathname === "/registraties/" + REG;
+    const failure = () => { if (offline) return context.route(target, (r) => r.request().method() === "GET" ? r.abort() : r.fallback()); reply(/^GET \/registraties/, 0, () => ({ __status: 500, body: { fout: "Fictieve storing" } })); };
+    put(three(40, 0)); reply(/correctie$/, 2500, async () => { await failure(); return put(three(55, 42)); }); server.onPost = (path) => path.endsWith("/waarden") ? put(three(40, 42)) : { ok: true };
+    try { await open("#/reg/" + REG); await correct(); await page.locator("#g-T2").fill("42"); await save(); await message("Opgeslagen"); await message("T3 gecorrigeerd"); await page.waitForTimeout(1500);
+      return (await values()).includes("55") || await told("T3 gecorrigeerd, maar de actuele stand kon niet worden opgehaald");
+    } finally { if (offline) await context.unroute(target); }
+  });
+  await test("B7-03 een veld aangepast tijdens het opslaan en de grondstof mislukt: beide worden gemeld", async () => {
+    put(materialEntry()); server.onPost = () => ({ ok: true }); await open("#/reg/" + REG); await page.locator("#g-T2").fill("61"); await page.locator("#p-G1").fill("P-1");
+    await page.evaluate(async () => { const { opslag } = await import("/invoer/src/opslag.ts"), original = opslag.voegActiesToe; let n = 0;
+      opslag.voegActiesToe = async function (...a) { if (++n < 2) return original.apply(this, a); opslag.voegActiesToe = original; throw new Error("Fictief: opslag vol"); }; });
+    await holdStorage(1000); await save(); await storing(); await page.locator("#g-T2").fill("62"); await message("de grondstoffen niet"); await page.waitForTimeout(400);
+    return await told("grondstoffen niet.*Fictief: opslag vol.*Je aanpassing van T2") && (await page.locator("#p-G1").inputValue()) === "P-1";
+  });
+  await test("B7-03 een veld aangepast tijdens het opslaan, terwijl een correctie het scherm ververst: gemeld", async () => {
+    put(three(40, 0)); reply(/correctie$/, 1500, () => put(three(55, 0))); await open("#/reg/" + REG); await correct(); await page.locator("#g-T2").fill("61");
+    await holdStorage(3500); await save(); await page.locator("#g-T2").fill("62"); await message("T3 gecorrigeerd"); await message("Opgeslagen"); return told("Je aanpassing van T2 tijdens het opslaan is niet meegegaan");
+  });
+  await test("B7-04 een gekozen middel blijft gekozen na het bevestigen van een instructie", async () => {
+    const both = instruction(); both.control_recipe.middelkeuze = equipment([]).control_recipe.middelkeuze; put(both); server.onPost = () => ({ ok: true });
+    await open("#/reg/" + REG); await page.locator("#m-LIJN").selectOption("V-01"); await button("Gelezen en uitgevoerd").click(); await message("Instructie I1 bevestigd"); await page.waitForTimeout(500);
+    return (await page.locator("#m-LIJN").inputValue()) === "V-01" && !await told("niet opgeslagen");
+  });
+  await test("B7-04 na Kiezen staat hetzelfde middel niet opnieuw klaar, ook als er nog een middel bij mag", async () => {
+    const two = (chosen) => { const r = equipment(chosen); r.control_recipe.middelkeuze[0].aantal = 2; return r; };
+    put(two([])); reply(/middelen$/, 300, () => put(two(["V-01"]))); await open("#/reg/" + REG); await choose(); await message("Middel V-01 gekozen"); await page.waitForTimeout(600);
+    return (await page.locator("#m-LIJN").inputValue()) === "" && !await told("niet opgeslagen");
+  });
+  await test("B7-04 een collega vulde hetzelfde veld in: jouw getypte waarde wordt gemeld", async () => {
+    put(three(40, 0)); reply(/correctie$/, 800, () => put(three(55, 50))); await open("#/reg/" + REG); await page.locator("#g-T2").fill("42"); await correct(); await message("T3 gecorrigeerd"); await page.waitForTimeout(500);
+    return told("T3 gecorrigeerd\\. Wat je had ingevuld bij T2 \\(42\\) is niet opgeslagen");
+  });
+  await test("B7-04 staat dezelfde waarde er al, dan komt er geen melding over verlies", async () => {
+    put(three(40, 0)); reply(/correctie$/, 800, () => put(three(55, 42))); await open("#/reg/" + REG); await page.locator("#g-T2").fill("42"); await correct(); await message("T3 gecorrigeerd"); await page.waitForTimeout(500);
+    return !await told("niet opgeslagen") && (await values()).includes("42");
+  });
+
+  // [naam, beginscherm, voorbereiding, functie waarin de opslag traag leest, handeling, pad, komt de handeling door bij opnieuw inloggen]
+  const leftover = (owner) => ({ omschrijving: "Fictieve overdracht", methode: "POST", pad: "/overdracht", body: { id: "11111111-1830-4183-8183-000000000001" }, status: "beoordeling", fout: "Persoonlijke herkomst niet bevestigd; bewaard", userId: owner, operatorId: "persoon-" + owner });
+  const change = { kind: "field", code: "T2", unit: "°C", shown: { process_lower: 0, process_upper: 100 }, applied: { process_lower: 0, process_upper: 90 } };
+  const LATE = [
+    ["B7-05 eigen achtergebleven invoer bevestigen", "#/wachtrij", () => addRows([leftover("a")]), "ownLeftoverInput", async () => { await button("Bevestigen en versturen").click(); await dialog.locator("#v-wachtwoord").fill("fictief"); await confirm("Bevestigen en versturen"); }, /eigen-bevestigen$/],
+    ["B7-07 middel kiezen", "#/reg/" + REG, () => { put(equipment([])); reply(/middelen$/, 0, () => put(equipment(["V-01"]))); }, "uncertainEquipment", async () => { await page.locator("#m-LIJN").selectOption("V-01"); await button("Kiezen").click(); }, /middelen$/],
+    ["B7-07 uitzondering voor een middel", "#/reg/" + REG, async () => { put(equipment([])); await addRows([{ ...leftover("c"), pad: `/registraties/${REG}/waarden`, body: { waarden: [] }, registratieId: REG }]); reply(/uitzondering$/, 0, () => ({ status: "recorded", id: "22222222-1830-4183-8183-000000000001" })); },
+      "makeEquipmentException", async () => { await button("Uitzondering maken").click(); await dialog.locator("#v-reden").fill("Fictief"); await dialog.locator("#v-wachtwoord").fill("fictief"); await confirm("Uitzondering vastleggen"); }, /uitzondering$/],
+    ["B7-08 waarden gecontroleerd", "#/reg/" + REG, () => { put(registration({ start_context_changes: [change] })); reply(/bevestigen$/, 0, () => put(registration())); }, "copyRevision", async () => { await button("Waarden gecontroleerd").click(); }, /startgegevens\/bevestigen$/],
+  ];
+  for (const [name, hash, prepare, caller, act, path] of LATE) for (const who of ["b", "a"]) await test(`${name}, trage opslag en ${who === "b" ? "een ander logt in: niets op naam van de ander, wel uitleg" : "opnieuw inloggen: de handeling gaat door"}`, async () => {
+    await prepare(); server.onPost = () => server.registrations.get(REG) ?? { ok: true }; await open(hash); await holdRead(caller); await act(); await reading(); await login(who); await page.waitForTimeout(3000);
+    if (who === "a") return sentBy.some(([p, sub]) => path.test(p) && sub === "a") && !await told("ander ingelogd|gewijzigd|0 regels");
+    return nothingFrom("b") && await told("iemand anders ingelogd.*niet vastgelegd") && !await told("0 regels");
+  });
+  await test("B7-07 lot samenstellen, trage opslag en een ander logt in: uitleg in plaats van Opslaan mislukt", async () => {
+    const [, hash, prepare, act] = ACTIONS.find(([name]) => name === "B5-01 lot samenstellen"); await prepare(); await open(hash); await act(); await login("b"); await page.waitForTimeout(2800);
+    return nothingFrom("b") && await told("iemand anders ingelogd.*niet (vastgelegd|opgeslagen)") && !await told("^Opslaan mislukt");
+  });
+  await test("B7-07 uitloggen tijdens een handeling: de uitleg noemt geen ander, en er gaat niets weg", async () => {
+    put(registration({ velden: [filled("T2", 40)] })); await open("#/reg/" + REG); await holdRead("corrigeer "); await button("Corrigeer").click(); await dialog.locator("#v-gemeten").fill("55"); await dialog.locator("#v-reden").fill("Fictief"); await confirm("Correctie opslaan");
+    await reading(); await other.evaluate(() => localStorage.removeItem("invoer.token")); await page.waitForTimeout(2500); return await told("niet meer ingelogd") && !await told("iemand anders") && !asked.some((k) => /correctie$/.test(k));
+  });
+  await test("B7-07 metingen opgeslagen en dan logt een ander in: de uitleg spreekt zichzelf niet tegen", async () => {
+    put(materialEntry()); server.onPost = () => ({ ok: true }); await open("#/reg/" + REG); await page.locator("#g-T2").fill("61"); await page.locator("#p-G1").fill("P-1"); await holdRead("slaGrondstoffenOp"); await save(); await reading(); await login("b"); await page.waitForTimeout(2500);
+    return nothingFrom("b") && await told("De metingen zijn opgeslagen, de grondstoffen niet.*iemand anders ingelogd") && !await told("niets opgeslagen");
+  });
+
+  // Opnieuw starten: wissel vóór of na het reserveren van het nieuwe nummer.
+  const restart = async (phase, who) => {
+    put(registration()); const OLD = "aaaaaaaa-1750-4175-8175-0000000000b7"; await addRows([start({ body: { id: OLD, stapcode: "PS2", batchnummer: NR }, registratieId: OLD })]);
+    reply(/^POST \/registraties$/, 0, (r) => put(registration({ id: r.postDataJSON().id }))); await open("#/stap/PS2");
+    if (phase === "na") await page.evaluate(async () => { const { opslag } = await import("/invoer/src/opslag.ts"), original = opslag.updateQueueEntry; window.__claimed = false;
+      opslag.updateQueueEntry = async function (...a) { opslag.updateQueueEntry = original; const r = await original.apply(this, a); window.__claimed = true; await new Promise((ok) => setTimeout(ok, 1500)); return r; }; });
+    else await holdStorage(1500);
+    await button("Opnieuw starten").click(); if (phase === "na") await page.waitForFunction(() => window.__claimed, null, { timeout: 6000 }); else await storing();
+    await login(who); await page.waitForTimeout(phase === "na" ? 2500 : 3800); await holdStorage(0); return (await queueRows())[0];
+  };
+  await test("B7-06 opnieuw starten, trage opslag en opnieuw inloggen: de start gaat gewoon door", async () => {
+    const row = await restart("voor", "a"); return !!row?.as && sentBy.filter(([p]) => p === "/registraties").length === 1 && !await told("intussen gewijzigd");
+  });
+  for (const phase of ["voor", "na"]) await test(`B7-08 opnieuw starten en een ander logt in ${phase} het reserveren: geen start, wel uitleg, en het nummer is weer vrij`, async () => {
+    const row = await restart(phase, "b"); return !asked.includes("POST /registraties") && !!row && !row.as && !row.reserved && await told("ander ingelogd|hoorde bij wie");
+  });
+  await test("B7-08 invoer van een collega doorsturen en een ander logt in: niets op naam van de ander", async () => {
+    await addRows([{ ...leftover("c"), operatornaam: "Operator C", body: { tekst: "Fictief" } }]); await page.evaluate(async () => { const { opslag } = await import("/invoer/src/opslag.ts");
+      for (const a of await opslag.alle("wachtrij")) await opslag.updateQueueEntry(a.volgnr, ({ requestKey: _key, ...rest }) => rest); });
+    await open("#/wachtrij"); await button("Invoer van Operator C doorsturen").click(); await dialog.locator("#v-reden").fill("Fictief"); await dialog.locator("#v-wachtwoord").fill("fictief");
+    await page.evaluate(() => { const original = crypto.subtle.digest; window.__digest = false; crypto.subtle.digest = async function (...a) { crypto.subtle.digest = original; window.__digest = true; await new Promise((ok) => setTimeout(ok, 1500)); return original.apply(this, a); }; });
+    await confirm("Doorsturen"); await page.waitForFunction(() => window.__digest, null, { timeout: 6000 }); await login("b"); await page.waitForTimeout(2500);
+    return nothingFrom("b") && await told("iemand anders ingelogd.*niet vastgelegd");
   });
   check("B5 geen onverwachte fouten op de pagina", errors.length === 0);
   await context.close();
