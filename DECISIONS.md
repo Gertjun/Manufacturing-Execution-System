@@ -1354,3 +1354,13 @@ G-H1-B7 gaf GO met acht kleine punten op `22e6bae`. Akkoord Geert om ze in één
 - **Zelfde persoon (B7-05, B7-06).** De eigen wachtrij en het reserveren bij Opnieuw starten kijken naar de persoon, niet naar de aanmelding. "0 regels bevestigd" bestaat niet meer.
 - **Meldingen (B7-07).** Een handeling die stopt omdat een ander inlogde, geeft overal dezelfde uitleg. Is er niemand meer ingelogd, dan staat dat er. "Er is niets opgeslagen" is vervangen door "Wat hier nog staat, is niet opgeslagen", want eerdere metingen kunnen al wel zijn opgeslagen. Is een middelkeuze al verstuurd, dan zegt de pc niet dat er niets is vastgelegd.
 - **Bewijs (B7-08).** 24 nieuwe controles in `invoer/e2e/leave-screen.mjs`; veertien waren rood op `22e6bae`. De andere tien bewaken wat al goed ging. De controle op de persoon is weggehaald bij "Waarden gecontroleerd", bij Opnieuw starten na het reserveren en bij het doorsturen van invoer van een collega: steeds werd een test rood.
+
+## D184 – Receptmateriaal dat de operator niet kan vastleggen, houdt de vrijgave tegen (H2, bevindingen 17, 27 en 62; 24 december 2026)
+
+Eerste bundel van H2. Akkoord Geert om met H2 te beginnen en duidelijke fouten te herstellen; een regelwijziging wordt eerst voorgelegd (#186). Migratie 0291, geen nieuwe bevoegdheden, geen wijziging voor oudere invoerschermen.
+
+- **Materiaal bij de vrijgave (62).** D149 zegt dat het recept per receptfase bepaalt welk materiaal wordt toegevoegd. Drie gevallen glipten door de vrijgave en geven nu een blokkade met uitleg: een ingaand materiaal zonder receptfase (geen enkele operator ziet het), hetzelfde materiaal twee keer in één receptfase (er is maar één hoeveelheid vast te leggen) en een materiaal in een andere eenheid dan de grondstof. Er wordt niets stil omgerekend of samengevoegd. Een materiaal zonder gekoppelde grondstof werd al tegengehouden.
+- **Bereik.** Alleen nieuwe vrijgaven. Al vrijgegeven recepten en lopende batches veranderen niet; dat zijn uitsluitend fictieve gegevens (D97).
+- **Leeg lot annuleren (17).** De planner annuleert een lot zonder open batches apart, met reden. De order en andere lots blijven staan. De server kon dit al.
+- **Tijd wijzigen (27).** De planner verplaatst nog niet uitgegeven werk in tijd. Recept, hoeveelheid, middelen en personeel blijven staan. Uitgegeven werk wijzigt alleen na intrekken (D122). Naar voren halen door de ploegleider (D160/K2) is hiermee nog niet gebouwd.
+- **Blokkades in gewone woorden.** Vijf blokkades van het recept stonden bij de werkuitgifte als "Onbekende blokkade".

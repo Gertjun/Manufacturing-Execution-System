@@ -127,6 +127,34 @@ try {
     check("Een materiaal zonder grondstof in een uitvoerbare fase blokkeert de vrijgave", nu.includes("material_not_registrable"), nu.join(","));
     check("Een schalend materiaal in een lotfase blokkeert de vrijgave", nu.includes("lot_material_scaling_unsupported"), nu.join(","));
     check("Een lotmateriaal zonder lotgrondslag blokkeert de vrijgave", nu.includes("lot_material_scale_missing"), nu.join(","));
+
+    // D184 (H2, bevinding 62): een materiaal dat de operator niet ziet of niet eenduidig kan vastleggen, houdt de vrijgave tegen.
+    const materialCase = async (change, args = []) => {
+      await db.query("SAVEPOINT material_case");
+      await db.query("SET LOCAL session_replication_role = replica");
+      await db.query("DELETE FROM recipe_material_requirement WHERE recipe_version_id = $1 AND code LIKE 'E2E-%'", [ver.id]);
+      await db.query(change, args);
+      const rows = (await db.query("SELECT code, detail FROM recipe_release_blockers($1) WHERE code LIKE 'material%' ORDER BY code", [ver.id])).rows;
+      await db.query("ROLLBACK TO SAVEPOINT material_case");
+      return rows.map((row) => `${row.code}: ${row.detail}`).join(" | ");
+    };
+    const addMaterial = `INSERT INTO recipe_material_requirement(recipe_version_id,formula_id,procedural_element_id,material_version_id,code,direction,quantity,unit,scaling,measurement_unit_id)
+      SELECT $1,$2,$3::uuid,v.id,'E2E-EXTRA',$5,40,'kg','linear',$4 FROM material_definition_version v JOIN material_definition d ON d.id=v.material_definition_id WHERE d.code='MAT-GS-A'`;
+    const [parent] = (await db.query("SELECT parent_id AS id FROM recipe_procedural_element WHERE id = $1", [ver.fase])).rows;
+    const clean = await materialCase("SELECT 1");
+    check("D184 het recept uit de testdata heeft geen van deze blokkades", clean === "", clean);
+    const loose = await materialCase(addMaterial, [ver.id, ver.formule, null, ver.kg, "input"]);
+    check("D184 een ingaand materiaal zonder receptfase blokkeert de vrijgave", loose.startsWith("material_without_phase: Materiaal E2E-EXTRA hoort bij geen receptfase"), loose);
+    const above = await materialCase(addMaterial, [ver.id, ver.formule, parent.id, ver.kg, "input"]);
+    check("D184 een ingaand materiaal op een bewerking boven de receptfase blokkeert de vrijgave", above.startsWith("material_without_phase:"), above);
+    const product = await materialCase(addMaterial, [ver.id, ver.formule, null, ver.kg, "output"]);
+    check("D184 een uitgaand product zonder receptfase blijft toegestaan", product === "", product);
+    const twice = await materialCase(addMaterial, [ver.id, ver.formule, ver.fase, ver.kg, "input"]);
+    check("D184 hetzelfde materiaal twee keer in één receptfase blokkeert de vrijgave één keer", /^material_repeated_in_phase: Materiaal \S+ staat meer dan eens in receptfase PS1;[^|]*$/.test(twice), twice);
+    const elsewhere = await materialCase(addMaterial, [ver.id, ver.formule, (await db.query("SELECT id FROM recipe_procedural_element WHERE recipe_version_id=$1 AND code='PS2'", [ver.id])).rows[0].id, ver.kg, "input"]);
+    check("D184 hetzelfde materiaal in een andere receptfase mag", elsewhere === "", elsewhere);
+    const unit = await materialCase("UPDATE grondstof SET eenheid = 'g' WHERE code = 'GS-A'");
+    check("D184 een recept in kg met een grondstof in g blokkeert de vrijgave", unit.includes("material_unit_mismatch: Materiaal GS-A staat in kg, maar grondstof GS-A wordt vastgelegd in g"), unit);
   } finally {
     await db.query("ROLLBACK");
   }

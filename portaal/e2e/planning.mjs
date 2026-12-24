@@ -426,6 +426,22 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   const lotBlok = page.locator(".mes-kaart-uitvoering", { hasText: /^Lot WR-/ }).first();
   await lotBlok.waitFor();
   check("Lot toont norm en afwijking zonder reden", (await lotBlok.innerText()).includes("Lotnorm 4 batches · gepland 0"));
+  // D184 (H2, bevinding 17): een per ongeluk toegevoegd leeg lot annuleren; het andere lot en de order blijven.
+  const firstLot = (await lotBlok.locator("h3").innerText()).match(/WR-\d{4}-\d{4,}/)[0];
+  await lot.locator("summary").click();
+  await lot.getByLabel("Gebied").locator("option", { hasText: "WV-HAL" }).waitFor({ state: "attached" });
+  await lot.getByLabel("Gebied").selectOption({ label: "WV-HAL — Fictieve hal" });
+  await lot.getByLabel(/^Lotnorm/).selectOption({ label: "WV-RECEPT revisie 1: 4 batches" });
+  await lot.getByRole("button", { name: "Opslaan" }).click();
+  const extraLot = kaart2.locator(".mes-kaart-uitvoering").filter({ hasNotText: firstLot }).filter({ hasText: /Lot WR-/ });
+  await extraLot.getByRole("button", { name: "Lot annuleren" }).click();
+  await page.locator("dialog[open] #v-reden").fill("Fictief: per ongeluk toegevoegd");
+  await page.locator("dialog[open]").getByRole("button", { name: "Lot annuleren" }).click();
+  await page.locator("#melding", { hasText: /Lot WR-\S+ geannuleerd/ }).waitFor();
+  await extraLot.locator(".label", { hasText: "Geannuleerd" }).waitFor();
+  check("D184 leeg lot geannuleerd; het andere lot en de order blijven open", (await extraLot.getByRole("button").count()) === 0
+    && (await kaart2.locator(".order-lots > summary").innerText()).includes("(1 lot, 0 batches)")
+    && (await lotBlok.locator("details", { hasText: "Batch toevoegen" }).count()) === 1, await kaart2.locator(".order-lots").innerText());
   const batchForm = lotBlok.locator("details", { hasText: "Batch toevoegen" });
   await batchForm.locator("summary").click();
   await batchForm.getByLabel("Receptrevisie").locator("option", { hasText: "WV-RECEPT" }).waitFor({ state: "attached" });
@@ -437,6 +453,20 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   await page.locator("#melding", { hasText: "Batch gepland" }).waitFor();
   const rij = page.locator("tr", { hasText: /^JO-|JO-\d{4}-\d{4}/ }).first();
   await rij.waitFor();
+  check("D184 een lot met een open batch heeft geen knop Lot annuleren", (await lotBlok.getByRole("button", { name: "Lot annuleren" }).count()) === 0);
+  // D184 (H2, bevinding 27): nog niet uitgegeven werk in tijd verplaatsen, zonder annuleren en opnieuw aanmaken.
+  const jobBefore = (await rij.innerText()).match(/JO-\d{4}-\d{4,}/)[0];
+  await rij.getByRole("button", { name: "Tijd wijzigen" }).click();
+  check("D184 het venster toont de geplande tijd", (await page.locator("dialog[open] #v-begin").inputValue()) === "2027-05-03T06:00" && (await page.locator("dialog[open] #v-eind").inputValue()) === "2027-05-03T14:00");
+  await page.locator("dialog[open] #v-begin").fill("2027-05-04T07:00"); await page.locator("dialog[open] #v-eind").fill("2027-05-04T15:00");
+  await page.locator("dialog[open]").getByRole("button", { name: "Opslaan" }).click();
+  await page.locator("#melding", { hasText: "Tijd gewijzigd" }).waitFor();
+  const movedRow = page.locator("tr", { hasText: jobBefore }); await movedRow.filter({ hasText: "04-05-2027" }).waitFor();
+  check("D184 dezelfde opdracht staat op de nieuwe tijd, met hetzelfde recept en dezelfde hoeveelheid", /04-05-2027.{0,3}07:00.*04-05-2027.{0,3}15:00/s.test(await movedRow.innerText()) && /WV-RECEPT r1/.test(await movedRow.innerText()) && (await movedRow.innerText()).includes("1.000 kg"), await movedRow.innerText());
+  await rij.getByRole("button", { name: "Tijd wijzigen" }).click();
+  await page.locator("dialog[open] #v-begin").fill("2027-05-03T06:00"); await page.locator("dialog[open] #v-eind").fill("2027-05-03T14:00");
+  await page.locator("dialog[open]").getByRole("button", { name: "Opslaan" }).click();
+  await movedRow.filter({ hasText: "03-05-2027" }).waitFor();
   check("Geplande batch zichtbaar zonder batchnummer", (await rij.innerText()).includes("Nog geen nummer") && (await rij.innerText()).includes("Gepland"));
   await rij.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Gekozen batches controleren" }).click();

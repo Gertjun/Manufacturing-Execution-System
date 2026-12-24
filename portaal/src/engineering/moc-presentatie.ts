@@ -47,7 +47,7 @@ export function reviewResponsibilities(domains:string[]){
 }
 // W46-02-H: welke vrijgaveblokkade bij welk onderdeel van de receptinhoud hoort (secties in inhoud.ts).
 const BLOCKER_SECTION:Record<string,string>={
-  missing_formula:"formule",unmapped_formula_unit:"formule",unmapped_material_unit:"formule",unverified_linear_material:"formule",unverified_reference_scaling:"formule",material_not_registrable:"formule",
+  missing_formula:"formule",unmapped_formula_unit:"formule",unmapped_material_unit:"formule",unverified_linear_material:"formule",unverified_reference_scaling:"formule",material_not_registrable:"formule",material_without_phase:"formule",material_repeated_in_phase:"formule",material_unit_mismatch:"formule",
   unbound_required_parameter:"parameters",unmapped_parameter_unit:"parameters",unverified_linear_parameter:"parameters",binding_field_changed:"parameters",binding_parameter_inconsistent:"parameters",
   execution_option_invalid:"keuzes",equipment_class_unverified:"middelen",equipment_capacity_unverified:"middelen",qualification_changed:"middelen",
   missing_lot_rule:"lot",lot_formation_invalid:"lot",lot_parameter_scale_invalid:"lot",lot_parameter_scale_missing:"lot",lot_parameter_scale_unsupported:"lot",lot_material_scaling_unsupported:"lot",lot_material_scale_missing:"lot",lot_material_scale_invalid:"lot",complex_scaling_unproven:"schaling",

@@ -7,6 +7,12 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- Eerste bundel recepten en planning (H2, #160, D184, migratie 0291):
+  - Een recept kan niet meer worden vrijgegeven als een ingaand materiaal bij geen receptfase hoort, twee keer in dezelfde receptfase staat of een andere eenheid heeft dan de grondstof. De melding zegt wat er moet gebeuren.
+  - De planner kan een leeg lot apart annuleren, zonder de hele order.
+  - De planner kan een nog niet uitgegeven batch in tijd verplaatsen.
+  - Vijf blokkades bij de werkuitgifte stonden als "Onbekende blokkade" op het scherm; ze staan er nu in gewone woorden.
+
 - Punten uit de vierde controle van dat herstel (G-H1-B7, #160, D183):
   - Sla je iets op terwijl een correctie nog loopt, dan toont het scherm ook bij een trage server alle opgeslagen waarden. Kan de pc de actuele stand niet ophalen, dan zegt de melding dat.
   - Een gekozen middel blijft gekozen als je daarna een instructie bevestigt.
