@@ -199,17 +199,33 @@ async function lopendeStilstand(code: string): Promise<Stilstand | null> {
   return lijst.find((x) => x.stap === code && !beeindigd.has(x.id)) ?? null;
 }
 
-async function stilstandMelden(s: Stap, opnieuw: () => void) {
+/**
+ * D187 (D160/K4, bevinding 8): één ingang voor stilstand. De stap kan ook zonder verbinding; een middel alleen met verbinding.
+ * `stepDown`: voor de stap loopt al een stilstand, dan is alleen nog een middel te melden.
+ */
+export async function stilstandMelden(s: Stap, stepDown: boolean, opnieuw: () => void) {
   const stillOpen = keepScreen();
+  if (pendingMiddel) return melding("Een eerdere middelmelding heeft nog geen bevestigd antwoord; probeer die eerst opnieuw", "info");
+  const targets = navigator.onLine ? equipmentTargets(s.code) : [];
+  if (stepDown && !targets.length) return melding("Voor deze stap is al een stilstand gemeld", "info");
+  const about = !navigator.onLine ? " Een middel melden kan alleen met verbinding."
+    : equipment?.step === s.code && equipment.state === "none" ? " Voor deze pc is geen middel gekoppeld; dat doet Maintenance (Werkstationkoppelingen)." : "";
   let oorzaken: Oorzaak[];
   try { oorzaken = (await haal<Oorzaak[]>("/stilstand/oorzaken")).data; } catch { return melding("De lijst met oorzaken is niet beschikbaar zonder verbinding", "fout"); }
   const groep: Record<string, string> = { storing: "Storing", wachten: "Wachten", gepland: "Gepland", overig: "Overig" };
   if (!stillOpen()) return; // nog niets bevestigd: geen venster over een ander scherm (G-H1-B5-02, D181)
   const r = await vraag(`Stilstand in ${s.naam}`, [
+    ...(targets.length ? [{ naam: "wat", label: "Wat staat stil?", opties: [...(stepDown ? [] : [["step", `De hele stap ${s.naam}`] as [string, string]]),
+      ...targets.map((t): [string, string] => [t.id, `Middel ${t.label}`])], waarde: stepDown ? targets[0].id : "step" }] : []),
     { naam: "oorzaak", label: "Oorzaak", opties: oorzaken.map((o): [string, string] => [o.code, `${groep[o.categorie] ?? o.categorie}: ${o.naam}`]) },
     { naam: "toelichting", label: "Toelichting", optioneel: true, hint: "Bijvoorbeeld welke machine of wat er gebeurt" },
-  ], "Stilstand melden", "De stilstand loopt vanaf nu tot je hem beëindigt. Bij een storing krijgt de ploegleider een melding.");
+  ], "Stilstand melden", "De stilstand loopt vanaf nu tot je hem beëindigt. Bij een storing krijgt de ploegleider een melding." + about);
   if (!r) return;
+  if (r.wat && r.wat !== "step") {
+    const target = targets.find((t) => t.id === r.wat)!;
+    try { await target.report(r.oorzaak, r.toelichting?.trim() || null); } catch (e) { melding((e as Error).message, "fout"); }
+    return;
+  }
   const o = oorzaken.find((x) => x.code === r.oorzaak)!;
   await voegToe({
     omschrijving: `Stilstand ${s.code}: ${o.naam}`,
@@ -250,8 +266,13 @@ type MiddelMelding={id:string;stapcode:string;equipmentId:string;oorzaak:string;
 // Alleen in geheugen, uitsluitend bij exact dezelfde persoonlijke sessie.
 let pendingMiddel:{token:string|null;body:MiddelMelding}|null=null;
 let middelVerzoekBezig=false;
+// D187: de middelen die op deze pc nu te melden zijn, voor de ene knop Stilstand melden. Alleen in geheugen, per persoon en stap.
+interface EquipmentTarget { id: string; label: string; report: (cause: string, note: string | null) => Promise<void> }
+let equipment: { step: string; token: string | null; state: "none" | "ready" | "unknown"; targets: EquipmentTarget[] } | null = null;
+const equipmentTargets = (step: string): EquipmentTarget[] => equipment?.step === step && isSamePerson(equipment.token) ? equipment.targets : [];
 export async function middelstilstandBlok(s:Stap, opnieuw:()=>void, actueel:()=>boolean):Promise<Node|null>{
   const token=sessie.token;
+  equipment={step:s.code,token,state:"unknown",targets:[]};
   const geldig=()=>actueel()&&isSamePerson(token)&&heeftRecht("downtime.record");
   if(!geldig()||s.soort!=="proces")return null;
   if(pendingMiddel&&!isSamePerson(pendingMiddel.token))pendingMiddel=null;
@@ -267,12 +288,10 @@ export async function middelstilstandBlok(s:Stap, opnieuw:()=>void, actueel:()=>
   const show=(text:string)=>{if(actueel())error.textContent=text;else melding(text,"fout");};
   const pad="/stilstand/middelen";
   const error=h("p",{class:"foutmelding",role:"alert"});
-  const section=h("section",{class:"plan"},h("h2",{},"Middelstilstand (online)"),
-    h("p",{class:"sub"},"Afzonderlijk van stapstilstand en technische vrijgave."),error);
+  const section=h("section",{class:"plan"},h("h2",{},"Middelen met stilstand"),
+    h("p",{class:"sub"},"Beëindigen kan alleen met verbinding en is geen technische vrijgave."),error);
   const retry=()=>h("button",{class:"knop",onclick:opnieuw},"Vernieuwen");
-  const unavailableNotice=()=>h("section",{class:"plan"},h("h2",{},"Middelstilstand (online)"),
-    h("p",{class:"sub"},"Hier kun je geen middelstilstand melden: er is geen middel aan deze pc gekoppeld. "+
-      "Maintenance koppelt het middel aan de pc (Maintenance → Werkstationkoppelingen)."));
+  const noEquipment=()=>{equipment={step:s.code,token,state:"none",targets:[]};return null;};
   async function send(body:MiddelMelding){
     if(middelVerzoekBezig)return melding("Er loopt al een melding; wacht op het antwoord","info");
     const headers=await authorized();
@@ -306,17 +325,21 @@ export async function middelstilstandBlok(s:Stap, opnieuw:()=>void, actueel:()=>
     if(!geldig())return null;
     // 403: geen middelencontext voor dit werkstation. Verwacht, geen fout voor de operator;
     // de server blijft weigeren. Geen verbinding en andere fouten blijven zichtbaar.
-    // Windows-hertest 6.1, bevinding 7 en D156: niet stil verbergen; het middel aan de pc bepaalt, niet de stap.
-    if(e instanceof ApiFout&&e.status===403)return unavailableNotice();
+    // Bevinding 7 en D156: niet stil verbergen; het venster Stilstand melden zegt dat er geen middel is gekoppeld.
+    if(e instanceof ApiFout&&e.status===403)return noEquipment();
     error.textContent=(e as Error).message;
     section.append(retry());return section;
   }
   if(!geldig())return null;
-  if(!choices.length)return unavailableNotice();
-  const list=h("ul",{class:"lijst"},choices.map(m=>h("li",{class:"rij"},
+  if(!choices.length)return noEquipment();
+  equipment={step:s.code,token,state:"ready",targets:choices.filter(m=>!m.open_downtime_id).map(m=>({id:m.id,label:m.code+" — "+m.name,
+    report:(cause,note)=>send({id:nieuwId(),stapcode:s.code,equipmentId:m.id,oorzaak:cause,toelichting:note})}))};
+  const down=choices.filter(m=>m.open_downtime_id);
+  if(!down.length)return null;
+  const list=h("ul",{class:"lijst"},down.map(m=>h("li",{class:"rij"},
     h("div",{},h("div",{class:"rij-hoofd"},m.code+" — "+m.name),
-      h("div",{class:"rij-info"},m.open_downtime_id?"Actieve middelstilstand":"Geen actieve middelstilstand geregistreerd")),
-    m.open_downtime_id?h("button",{class:"knop",onclick:async()=>{
+      h("div",{class:"rij-info"},"Actieve middelstilstand")),
+    h("button",{class:"knop",onclick:async()=>{
       const r=await vraag("Middelstilstand beëindigen",[{naam:"notitie",label:"Wat is er gedaan?",type:"tekstvak",optioneel:true,maxLengte:500}],"Beëindigen",m.name+" — dit is geen technische vrijgave.");
       if(!r)return;
       if(!navigator.onLine){show("Geen verbinding; niets in de offlinewachtrij geplaatst.");return;}
@@ -326,20 +349,7 @@ export async function middelstilstandBlok(s:Stap, opnieuw:()=>void, actueel:()=>
         melding("Middelstilstand beëindigd","ok");
         if(actueel())opnieuw();
       }catch(e){show((e as Error).message+" — vernieuw om de actuele stand te controleren.");}
-    }},"Beëindigen"):h("button",{class:"knop",onclick:async()=>{
-      if(pendingMiddel)return melding("Een eerdere melding heeft nog geen bevestigd antwoord; vernieuw de lijst","info");
-      let causes:Oorzaak[];
-      try{causes=await stuur<Oorzaak[]>("GET","/stilstand/oorzaken",undefined,await authorized());}
-      catch(e){return show((e as Error).message);}
-      if(!actueel())return; // nog niets bevestigd: het scherm is intussen verlaten
-      const r=await vraag("Middelstilstand melden",[
-        {naam:"oorzaak",label:"Oorzaak",opties:causes.map((o):[string,string]=>[o.code,o.naam])},
-        {naam:"toelichting",label:"Toelichting",optioneel:true,maxLengte:500}
-      ],"Melden",m.code+" — "+m.name);
-      if(!r)return;
-      if(pendingMiddel)return melding("Een eerdere melding heeft nog geen bevestigd antwoord; vernieuw de lijst","info");
-      await send({id:nieuwId(),stapcode:s.code,equipmentId:m.id,oorzaak:r.oorzaak,toelichting:r.toelichting?.trim()||null});
-    }},"Melden"))));
+    }},"Beëindigen"))));
   section.append(list,retry());
   return section;
 }
@@ -525,6 +535,8 @@ async function drawStep(code: string, isLatest: () => boolean) {
   const isKeuring = s.soort === "keuring";
   const opVloer = heeftRecht("downtime.record") && !isKeuring;
   const opnieuw = () => void stapScherm(code);
+  // D187: loopt er al een stilstand voor de stap, dan blijft de knop alleen staan als er nog een middel te melden is.
+  const reportButton = opVloer ? h("button", { class: "knop", hidden: !!stil, onclick: () => stilstandMelden(s, !!stil, opnieuw) }, "Stilstand melden") : null;
   const kop = h(
     "div",
     { class: "kop" },
@@ -534,7 +546,7 @@ async function drawStep(code: string, isLatest: () => boolean) {
     h("div", { class: "kop-rechts" },
       vers ? null : h("span", { class: "label label-wacht" }, "Laatst bekende stand"),
       pakket && (pakket.batches.length || pakket.lots?.length) ? h("span", { class: "label werkpakket-geldig" }, `Offline geldig tot ${tijd(pakket.offline_valid_until)}`) : null,
-      opVloer && !stil ? h("button", { class: "knop", onclick: () => stilstandMelden(s, opnieuw) }, "Stilstand melden") : null),
+      reportButton),
   );
 
   const bezig = [
@@ -661,7 +673,7 @@ async function drawStep(code: string, isLatest: () => boolean) {
       h("h2", {}, s.is_lot_stap ? "Batches klaar voor een lot" : "Klaar om te starten"),
       startable.length ? rows(startable)
         : blocked.length ? h("p", { class: "leeg" }, "Er is nu niets dat kan starten.")
-        : h("p", { class: "leeg" }, eerste ? "Er staat vandaag geen uitgegeven werk klaar in deze stap. Werk dat voor een latere dag is gepland, verschijnt op die dag. Moet er vandaag iets gebeuren? Vraag de ploegleider om werkuitgifte (ook voor spoedwerk)." : "Nog niets klaar voor deze stap."),
+        : h("p", { class: "leeg" }, eerste ? "Er staat vandaag geen uitgegeven werk klaar in deze stap. Werk dat voor een latere dag is gepland, verschijnt op die dag, of als de ploegleider het naar voren haalt. Moet er vandaag iets gebeuren? Vraag de ploegleider om werkuitgifte (ook voor spoedwerk)." : "Nog niets klaar voor deze stap."),
       blocked.length ? h("h2", {}, `Kan nu niet starten (${blocked.length})`) : null,
       blocked.length ? rows(blocked) : null,
     ].filter(Boolean) as Node[];
@@ -674,6 +686,7 @@ async function drawStep(code: string, isLatest: () => boolean) {
   toon(kop, stil ? stilstandBlok(stil, s, opVloer, opnieuw) : null, middelContainer, startNotices(w.start_notices), planBlok(plan), ...bezig, ...wachtKwaliteit, ...klaar);
   if(opVloer&&s.soort==="proces"){
     void middelstilstandBlok(s,opnieuw,()=>actueel()&&middelContainer.isConnected).then(blok=>{
+      if(stil&&reportButton&&actueel())reportButton.hidden=!equipmentTargets(s.code).length;
       if(blok&&actueel()&&middelContainer.isConnected)middelContainer.replaceChildren(blok);
     }).catch(()=>{if(actueel()&&middelContainer.isConnected)middelContainer.replaceChildren(h("p",{class:"sub"},"Middelstilstand niet beschikbaar."));});
   }

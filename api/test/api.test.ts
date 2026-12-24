@@ -3088,6 +3088,11 @@ describe("#112 MOC- en beoordelings-API", () => {
     const reject=await verzoek("POST","/recipes/reviews/"+round+"/decisions",qa,{...body,domain:"quality",decision:"reject"});
     assert.equal(reject.status,201,JSON.stringify(reject.body));
     assert.equal(reject.body.lifecycle_status,"draft");
+    // D186 (bevinding 13): de engineer hoort dat zijn recept is afgewezen; de beoordelaar heeft daar geen taak in.
+    const rejected=(await verzoek("GET","/meldingen",engineer)).body.meldingen.filter((x:any)=>x.soort==="recept_afgewezen");
+    assert.equal(rejected.length,1); assert.match(rejected[0].tekst,/afgewezen door mes\.quality\.approver/);
+    assert.equal((await verzoek("GET","/meldingen",approver)).status,403);
+    assert.ok(!(await verzoek("GET","/meldingen",qa)).body.meldingen.some((x:any)=>x.soort==="recept_afgewezen"));
     const second=await verzoek("POST",base+"/reviews",engineer,{expected_change_no:2,expected_baseline_change_no:null,password:"demo"});
     assert.equal(second.status,201,JSON.stringify(second.body));
     const secondRound=second.body.round_id;

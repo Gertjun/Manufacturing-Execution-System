@@ -2,7 +2,7 @@
 
 Enige centrale takenlijst; besluiten in DECISIONS.md, gerealiseerd in CHANGELOG.md, actuele werking in README.md. D89: 69 ontwerpbesluiten, nieuwe start vanaf main; PR #1 niet mergen.
 
-Bijgewerkt: 24 december 2026 · huidige versie 0.64.0 (officieel uitgebracht)
+Bijgewerkt: 25 december 2026 · huidige versie 0.64.0 (officieel uitgebracht)
 
 D110: ISA-88/95 leidend voor alle nieuwe fasen; legacywensen zonder aangetoonde noodzaak of architectuurfit eerst naar het wishlist-/beoordelingsregister onderaan deze roadmap. Noodzakelijke fabrieks-, veiligheids-, kwaliteits-, wettelijke, integriteits- en migratievereisten blijven binnen passende scope. Geen automatische scope-uitbreiding.
 
@@ -208,6 +208,8 @@ Schema 0226 vergelijkt de bevroren Control Recipes voor een expliciete D141-kand
 - #185 **Afronden bij een batch in beoordeling: vooraf duidelijk maken (gevonden bij het nalopen van W63, bestond al)** — Staat een batch in beoordeling bij Kwaliteit terwijl een stap nog loopt, dan kun je op het invoerscherm invullen en op **Stap afronden** klikken. Daarna weigert de server met "Batchstatus blokkeert proceshandeling" en komt er een zaak bij de ploegleider (voorbeeld B-2026-0539 in de testdata). De regel zelf klopt. Voorstel: op de registratie en in de lijst tonen dat de batch in beoordeling is, afronden dan niet aanbieden, en een reden in gewone woorden. Nog te beoordelen door Geert.
 - #187 **Regelkaarten rekenen nog met de algemene stapgrens (gevonden bij D185)** — De grenslijnen en de Cpk in de regelkaarten komen uit de stapinstelling of de productspecificatie, niet uit het recept. Bij batches van verschillende grootte klopt dat niet. Voorstel: de grens gebruiken die bij de metingen is vastgelegd, en geen Cpk tonen als die grenzen binnen de gekozen periode verschillen. Hoort bij H3 (regelkaarten); nog te beoordelen door Geert.
 
+- #188 **Server weigert een te vroege start nog niet (gevonden bij D186, bestond al)** — Werk van een latere dag staat niet op de schermen, maar een rechtstreeks verzoek aan de server wordt aangenomen. Voorstel: de server laat een batch van een latere dag alleen starten als de ploegleider hem naar voren heeft gehaald. Eerst nagaan wat dat betekent voor invoer die zonder verbinding is gedaan en voor het maken van de testdata.
+
 ### Aanvullend herstelprogramma H1–H6 onder #160 (11 december 2026)
 
 **Volgorde (akkoord Geert, 24 december 2026):** eerst fase 6.1 helemaal afmaken (H2, H3, H4, H5, directe lots, H6) en pas daarna de Windows-test. De testlijst W63 en de pakketbouw op PR #40 gaan mee in die eindtest; tussentijds testen hoeft niet. #183 t/m #185 gaan mee in H4.
@@ -217,7 +219,7 @@ Schema 0226 vergelijkt de bevroren Control Recipes voor een expliciete D141-kand
 | Cluster | Gebouwd, met test | Nog open |
 | --- | --- | --- |
 | H1 (22) | 29, 48, 49, 52, 53, 64, 65, 73, 74, 130 (D164–D174, schema 0286) en 47, 54, 59, 70, 77, 80, 84, 122, 127, 128 (D175, schema 0287) en 107 (D176, schema 0288) | 57 (alleen nog Windows-proef met één gekoppeld middel). Directe lots (K7) volgen apart; NO-GO tot de ontwerppunten dicht zijn. |
-| H2 (16) | 7, 12, 16 volgens de matrix; 17, 27 en 62 (D184, schema 0291); 86 (D185, schema 0292) | De keuzes voor 8, 11, 13, 18, 40, 79, 81, 83 en 88 zijn op 11 december gemaakt (D160: K2, K4–K6, K8–K10, K12, K13) en moeten nog worden gebouwd. Voor 79 eerst een verwijderingsvoorstel (D158). |
+| H2 (16) | 7, 12, 16 volgens de matrix; 17, 27 en 62 (D184, schema 0291); 86 (D185, schema 0292); 13, 40 en naar voren halen (K2) (D186, schema 0293); 8, 11 en 18 en stapcapaciteit als indicatie (K9) (D187, schema 0294) | 88 nog na te lopen. 81 en 83 (lotnummer) wachten op de vorm van het nummer. De keuzes zijn op 11 december gemaakt (D160: K8–K10, K12, K13) en moeten nog worden gebouwd. Voor 79 eerst een verwijderingsvoorstel (D158). |
 | H3 (15) | H3a genealogie (82, 98, 101) technisch GO, schema 0274 | Correcties en herbeoordeling (78, 92, 95), meetactor (97), regelkaarten en export. Niet opnieuw nagelopen. |
 | H4 (64) | 5 volgens de matrix, 9 gedeeltelijk | De meeste schermpunten. Niet opnieuw nagelopen. |
 | H5 (15) | Rollenbeheer (K3) begrensd GO, nog niet actief | Pakket en back-up (109), dataset, handleidingen, activeren van K3. Niet opnieuw nagelopen. |
@@ -342,7 +344,7 @@ Schema 0207 bevat de intern gevalideerde voltooiings- en herwerkcorrectie van [i
 
 ## Werkafspraken
 
-- Nieuwe taken met het volgende vrije nummer (nu #188); gebouwde nummers in CHANGELOG onder Unreleased, geen nieuwe versie zonder releaseverzoek.
+- Nieuwe taken met het volgende vrije nummer (nu #189); gebouwde nummers in CHANGELOG onder Unreleased, geen nieuwe versie zonder releaseverzoek.
 - Faseacceptatie volgens docs/mes/ACCEPTANCE-CRITERIA.md en D88; eigenaar merget. Geen automatische release.
 
 Fase 1 (0058): personeelsrechten en koppeling afgeschermd; gecontroleerde identiteitsoverdracht, kwalificaties, UI en testbewijs nog open.

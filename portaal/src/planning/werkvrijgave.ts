@@ -1,5 +1,5 @@
 import { h, toon, vastHouden, melding, vraag, laden } from "../../../gedeeld/ui";
-import { haal, stuur, sessie, magWerkplanning, gekozenProduct } from "../basis";
+import { haal, stuur, sessie, magWerkplanning, gekozenProduct, heeftProductRecht } from "../basis";
 import { productKeuze } from "../kwaliteit/schermen";
 import { formatExactDecimal as dec, distinctCalculationInputs } from "../../../gedeeld/notatie";
 
@@ -10,13 +10,16 @@ import { formatExactDecimal as dec, distinctCalculationInputs } from "../../../g
 type Dispatch = { dispatch_no: number; released_at: string; released_by_name: string; rush: boolean; reason: string | null; valid_until: string | null };
 type Job = { id: string; code: string; recipe_release_id: string; recipe_code: string; recipe_revision: number; planned_quantity: string;
   measurement_unit_id: string; unit: string; planned_start: string; planned_end: string; sequence: number; status: string; change_no: number;
-  batchnummer: string | null; dispatch: Dispatch | null };
+  batchnummer: string | null; dispatch: Dispatch | null;
+  /** D186 (K2): later gepland en nog niet gestart; en het laatste besluit om het naar voren te halen. */
+  can_advance?: boolean; advance?: { advanced_at: string; advanced_by_name: string; reason: string; valid_until: string; shift_name: string } | null };
 type Request = { id: string; code: string; hierarchy_id: string; hierarchy_code: string; norm_recipe_release_id: string; nominal_batch_count: number;
   deviation_reason: string | null; description: string; status: string; change_no: number; jobs: Job[] };
 type Order = { id: string; code: string; product_id: string; product_code: string; requested_quantity: string; measurement_unit_id: string; unit: string;
   due_at: string; priority: number; external_reference: string | null; description: string; status: string; change_no: number; can_manage: boolean; requests: Request[] };
 type Product = { id: string; code: string; name: string; can_manage: boolean };
 type Release = { id: string; recipe_code: string; revision: number; effective_from: string; withdrawn: boolean; nominal_batch_count: number | null;
+  measured_duration?: { batches: number; median_minutes: number } | null;
   reference_quantity: string | null; measurement_unit_id: string | null; unit: string | null };
 type References = { releases: Release[]; areas: { id: string; code: string; name: string; level: string }[] };
 // D155: may_release ontbreekt bij een oudere server; dan geldt de vroegere betekenis (alleen wie vrijgeeft, controleert).
@@ -36,6 +39,9 @@ export const BEVINDING: Record<string, string> = {
   equipment_overlap: "Middel ook gepland voor ander werk", equipment_conflict: "Middel al in gebruik door vrijgegeven werk",
   qualification_missing: "Persoon mist geldige kwalificatie", unknown_job: "Onbekende batch",
   // D184: deze blokkades stonden als "Onbekende blokkade" op het scherm.
+  not_dispatched: "Batch is niet (meer) uitgegeven", already_started: "Batch is al gestart", not_later: "Batch staat al voor vandaag klaar",
+  dispatch_expired: "Werkuitgifte is verlopen", batch_held: "Batch is vastgehouden", binding_step_changed: "Processtap van het recept is gewijzigd",
+  binding_field_changed: "Invoerveld van het recept is gewijzigd", control_recipe_missing: "Recept van de batch ontbreekt",
   control_recipe_no_reference: "Recept heeft geen geldige referentiehoeveelheid; vraag Process Engineering",
   control_recipe_unit_mismatch: "Eenheid van de batch wijkt af van de referentie-eenheid van het recept",
   control_recipe_unsupported_scaling: "Schaalregel van het recept is niet volledig; vraag Process Engineering",
@@ -54,6 +60,8 @@ const moment = (label: string) => veld(label, h("input", { type: "datetime-local
 const keuze = (label: string, items: { id: string; label: string }[]) =>
   veld(label, h("select", { required: true }, h("option", { value: "" }, "Maak een keuze"), items.map(x => h("option", { value: x.id }, x.label))));
 const waarde = (f: Field) => f.input.value.trim();
+
+const advancedNow = (j: Job) => j.status === "dispatched" && !!j.advance && new Date(j.advance.valid_until) > new Date();
 
 let generatie = 0;
 const geselecteerd = new Set<string>();
@@ -150,6 +158,20 @@ export async function werkvrijgave() {
           const r = await reden("Geplande batch annuleren", "Annuleren", false); if (!r) return;
           await handeling(() => stuur("POST", `/work-planning/jobs/${j.id}/cancel`, { expected_change_no: j.change_no, reason: r.reden }), "Batch geannuleerd");
         } }, "Annuleren"),
+        // D160/K2 (D186): de ploegleider haalt werk van een latere dag naar voren; het plan blijft staan.
+        j.can_advance && heeftProductRecht("dispatch.release") && !advancedNow(j) && h("button", { class: "knop", onclick: async () => {
+          const r = await vraag(`Naar voren halen — ${j.batchnummer}`, [
+            { naam: "reden", label: "Reden", type: "tekstvak", maxLengte: 500 },
+            { naam: "wachtwoord", label: "Je wachtwoord (bevestiging)", type: "password" }], "Naar voren halen",
+            `Gepland op ${datum(j.planned_start)}. De batch kan daarna direct starten, tot het eind van deze dienst en alleen met verbinding. De planning verandert niet.`);
+          if (!r || !actueel()) return;
+          try {
+            const x = await stuur<{ status: string; blockers?: string[]; valid_until?: string }>("POST", `/work-planning/jobs/${j.id}/advance`, {
+              request_id: crypto.randomUUID(), expected_change_no: j.change_no, reason: r.reden, password: r.wachtwoord });
+            if (x.status === "blocked") return fout(new Error("Kan nu niet naar voren: " + (x.blockers ?? []).map(bevinding).join("; ")));
+            await herlaad(`${j.batchnummer} kan nu starten, tot ${datum(x.valid_until ?? null)}`);
+          } catch (e) { fout(e); }
+        } }, "Naar voren halen"),
         j.status === "dispatched" && h("button", { class: "knop", onclick: async () => {
           const r = await reden("Werkuitgifte intrekken — " + (j.batchnummer ?? j.code), "Intrekken", true); if (!r) return;
           await handeling(() => stuur("POST", `/work-planning/jobs/${j.id}/revoke`, { expected_change_no: j.change_no, reason: r.reden, password: r.wachtwoord }), "Uitgifte ingetrokken; batchnummer blijft");
@@ -161,11 +183,22 @@ export async function werkvrijgave() {
       return h("tr", {}, h("td", {}, j.status === "planned" ? kies : ""), h("td", {}, j.code), h("td", {}, j.batchnummer ?? "Nog geen nummer"),
         h("td", {}, j.recipe_code + " r" + j.recipe_revision), h("td", {}, dec(j.planned_quantity) + " " + j.unit),
         h("td", {}, datum(j.planned_start) + " – " + datum(j.planned_end)), h("td", {}, h("span", { class: "label" }, STATUS[j.status] ?? j.status),
-          j.dispatch ? h("span", { class: "sub" }, " " + (j.dispatch.rush ? "Spoed · " : "") + j.dispatch.released_by_name + " " + datum(j.dispatch.released_at)) : ""), h("td", {}, acties));
+          j.dispatch ? h("span", { class: "sub" }, " " + (j.dispatch.rush ? "Spoed · " : "") + j.dispatch.released_by_name + " " + datum(j.dispatch.released_at)) : "",
+          advancedNow(j) ? h("span", { class: "sub" }, ` Naar voren gehaald door ${j.advance!.advanced_by_name}, tot ${datum(j.advance!.valid_until)}: ${j.advance!.reason}`) : ""), h("td", {}, acties));
     };
 
     const lotBlok = (o: Order, w: Request, refs: () => Promise<References>) => {
       const recept = keuze("Receptrevisie", []), qty = decimaal("Hoeveelheid"), start = moment("Begin (lokale tijd)"), eind = moment("Eind (lokale tijd)");
+      // Bevinding 18 (D187): alleen wat echt is gemeten; het vult niets in.
+      const measured = h("p", { class: "sub", role: "status" });
+      recept.input.addEventListener("change", async () => {
+        const chosen = waarde(recept);
+        const d = (await refs()).releases.find(x => x.id === chosen)?.measured_duration;
+        if (chosen !== waarde(recept)) return;
+        const m = d?.median_minutes ?? 0;
+        measured.textContent = !chosen ? "" : d ? `Gemeten duur met dit recept: meestal ${m < 60 ? `${m} minuten` : `${Math.floor(m / 60)} uur en ${m % 60} minuten`} (${d.batches} ${d.batches === 1 ? "batch" : "batches"}, van eerste start tot laatste afronding).`
+          : "Nog geen gemeten duur met dit recept.";
+      });
       const volg = veld("Volgorde in het lot", h("input", { type: "number", min: 1, step: 1, required: true, value: String(w.jobs.filter(j => j.status !== "cancelled").length + 1) }));
       const vulRecepten = async () => {
         const r = await refs();
@@ -175,6 +208,7 @@ export async function werkvrijgave() {
       const formBatch = o.can_manage && w.status === "planned" && formulier("Batch toevoegen", [recept, qty, start, eind, volg], () => stuur("POST", "/work-planning/jobs", {
         work_request_id: w.id, recipe_release_id: waarde(recept), planned_quantity: waarde(qty), measurement_unit_id: o.measurement_unit_id,
         planned_start: iso(waarde(start)), planned_end: iso(waarde(eind)), sequence: Number(waarde(volg)) }), "Batch gepland");
+      if (formBatch) formBatch.querySelector("form")!.insertBefore(measured, formBatch.querySelector("form .foutmelding"));
       if (formBatch) formBatch.addEventListener("toggle", () => { if ((formBatch as HTMLDetailsElement).open) void vulRecepten(); });
       const open = w.jobs.filter(j => j.status !== "cancelled").length;
       // Bevinding 17 (D184): een lot zonder open batches apart annuleren, zonder de hele order.

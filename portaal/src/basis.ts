@@ -102,7 +102,7 @@ const LEES = ["execution.read","inspection.read","engineering.execution.read","a
 const UITVOER = ["execution.start","execution.record","execution.complete","execution.correct","inspection.start","inspection.record","inspection.decide"];
 export const magInvoer = () => !!rechten()?.personal && !!rechten()?.linkedPerson &&
   heeftRecht(...LEES) && heeftProductRecht(...UITVOER);
-export const magMeldingen = () => !!rechten()?.personal && heeftRecht("analysis.execution.read","execution.correct","inspection.decide","planning.manage","operations.rework.order");
+export const magMeldingen = () => !!rechten()?.personal && heeftProductRecht("execution.correct","inspection.decide","planning.manage","operations.rework.order","recipe.draft.manage");
 export const magNalevering = () => !!rechten()?.personal && heeftRecht("execution.correct");
 export const magEtiketten = () => !!rechten()?.personal && heeftRecht(...LEES);
 export const magDisplay = () => rechten()?.personal === false && heeftRecht("display.downtime.read");
@@ -137,6 +137,7 @@ export const magProductregelkaarten = () => !!rechten()?.personal && heeftProduc
 export const magMiddelstilstand = () => !!rechten()?.personal && heeftRecht("downtime.read","maintenance.downtime.read");
 export const PORTALEN: Portaal[] = [
   { id: "maintenance", naam: "Maintenance", klaar: true, onderdelen: [
+    { pad: "middelkaart", naam: "Middelkaart", toegestaan: () => magMiddelenbeheer() || magMiddelenstatus() },
     { pad: "middelen", naam: "Middelenbeheer", toegestaan: magMiddelenbeheer },
     { pad: "capaciteiten", naam: "Eigenschappen en capaciteit", toegestaan: magMiddelenbeheer },
     { pad: "status", naam: "Technische middelenstatus", toegestaan: magMiddelenstatus },

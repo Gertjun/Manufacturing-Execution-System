@@ -684,14 +684,17 @@ export async function executionContextTests({ browser, origin, check }) {
       await toast("Besluit vastgelegd").waitFor({ timeout: 6000 });
       check("B2-02 batchbesluit gaat door na opnieuw inloggen", server.requests.slice(asked).filter((r) => r === "POST /batches/B-2026-1751/besluiten").length === 1);
     });
-    const openDowntime = async (mark, button) => { await login("a", mark); await resetTo("#/stap/PS2"); await page.locator("section", { hasText: "Middelstilstand (online)" }).getByRole("button", { name: button }).last().click(); await dialog.waitFor(); sent = server.posts.length; };
+    const reportEquipment = async () => { await page.getByRole("button", { name: "Stilstand melden" }).click(); await dialog.waitFor({ timeout: 4000 }); await dialog.getByLabel(/Wat staat stil/).selectOption(EQUIPMENT.id); };
+    const openDowntime = async (mark, button) => { await login("a", mark); await resetTo("#/stap/PS2"); await page.waitForTimeout(400);
+      if (button === "Beëindigen") await page.locator("section", { hasText: "Middelen met stilstand" }).getByRole("button", { name: button }).last().click(); else await reportEquipment();
+      await dialog.waitFor(); sent = server.posts.length; };
     await step2("B2-02 middelstilstand", async () => {
       server.onPost = () => ({ id: EQUIPMENT.id }); choices = [EQUIPMENT];
-      await openDowntime(26, "Melden"); await login("a", 27); await dialog.getByRole("button", { name: "Melden" }).click();
+      await openDowntime(26, "Melden"); await login("a", 27); await dialog.getByRole("button", { name: "Stilstand melden" }).click();
       await toast("Middelstilstand gemeld").waitFor({ timeout: 6000 });
       check("B2-02 middelstilstand melden gaat door na opnieuw inloggen", posted(sent, "/stilstand/middelen").length === 1 && posted(sent, "/stilstand/middelen")[0].authorization === "Bearer " + token("a", 27));
-      await page.locator("section", { hasText: "Middelstilstand (online)" }).getByRole("button", { name: "Melden" }).last().click(); await dialog.waitFor({ timeout: 4000 });
-      check("B2-02 de knop Melden werkt daarna nog", true);
+      await page.waitForTimeout(400); await reportEquipment();
+      check("B2-02 de knop Stilstand melden werkt daarna nog", true);
       await dialog.getByRole("button", { name: "Terug" }).click();
     });
     await step2("B2-02 middelstilstand einde", async () => {
@@ -702,7 +705,7 @@ export async function executionContextTests({ browser, origin, check }) {
       choices = [EQUIPMENT];
     });
     await step2("B2-02 middelstilstand ander", async () => {
-      await openDowntime(30, "Melden"); await login("b", 31); await dialog.getByRole("button", { name: "Melden" }).click(); await page.waitForTimeout(800);
+      await openDowntime(30, "Melden"); await login("b", 31); await dialog.getByRole("button", { name: "Stilstand melden" }).click(); await page.waitForTimeout(800);
       check("B2-02 middelstilstand van een ander: geweigerd met uitleg", server.posts.length === sent && (await toast(OTHER).isVisible()));
     });
     await step2("B2-02 rechten onderweg", async () => {

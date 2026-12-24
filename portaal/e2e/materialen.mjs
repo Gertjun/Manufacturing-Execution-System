@@ -260,6 +260,13 @@ try {
   const planner = await session("mes.planner"), supervisor = await session("mes.supervisor");
   const [r] = await q(`SELECT l.id AS release, l.recipe_version_id AS version, rec.product_id FROM fabriek.recipe_release l JOIN fabriek.master_recipe rec ON rec.id = l.master_recipe_id
      JOIN fabriek.master_recipe_version v ON v.id = l.recipe_version_id AND v.lifecycle_status = 'released' WHERE rec.code = 'MR-PRD-A' ORDER BY l.effective_from DESC LIMIT 1`);
+  // D187 (bevinding 18): de gemeten duur bij het plannen komt uit voltooide batches zonder herbewerking.
+  const refs = await call("GET", `/work-planning/references/${r.product_id}`, planner);
+  const minutes = (await q(`SELECT extract(epoch FROM max(s.afgerond_op)-min(s.gestart_op))::float8/60 AS m FROM fabriek.job_order j JOIN fabriek.stapregistratie s ON s.batch_id=j.batch_id
+     WHERE j.recipe_release_id=$1 AND j.status='completed' AND NOT EXISTS (SELECT 1 FROM fabriek.herbewerking h WHERE h.batch_id=j.batch_id) GROUP BY j.id ORDER BY 1`, [r.release])).map((x) => x.m);
+  const middle = minutes.length % 2 ? minutes[(minutes.length - 1) / 2] : (minutes[minutes.length / 2 - 1] + minutes[minutes.length / 2]) / 2;
+  const known = refs.releases.find((x) => x.id === r.release).measured_duration;
+  check("D187 gemeten duur gelijk aan de voltooide batches", minutes.length > 0 && known?.batches === minutes.length && Math.abs(known.median_minutes - middle) <= 1, `${JSON.stringify(known)} ${minutes.length} ${middle}`);
   const one = async (sql, args = []) => (await q(sql, args))[0].id;
   const kg = await one("SELECT id FROM fabriek.measurement_unit WHERE code = 'KG'");
   const day = (h) => new Date(Date.now() + h * 3600e3).toISOString();

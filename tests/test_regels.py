@@ -3891,6 +3891,43 @@ def main(group="full"):
         check("F4-116-C03 geen directe app-mutatie "+table,
               not any(one("SELECT has_table_privilege('mes_app',%s,'INSERT'),has_table_privilege('mes_app',%s,'UPDATE'),has_table_privilege('mes_app',%s,'DELETE')",("fabriek."+table,)*3)))
 
+    print("\nH2 (0294, D187): middelkaart")
+    con.execute("BEGIN")
+    try:
+        h187=val("INSERT INTO equipment_hierarchy(code,name,level) VALUES ('D187-ENT','Fictief','enterprise') RETURNING id")
+        e187=val("INSERT INTO equipment(code,name,hierarchy_id) VALUES ('D187-E','Fictief middel',%s) RETURNING id",(h187,))
+        for n_ in ("maint","reader","none"): con.execute("INSERT INTO gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES (%s,'pending',wachtwoord_hash('fictief'))",("d187."+n_,))
+        g187=lambda n_: val("SELECT id FROM gebruiker WHERE gebruikersnaam=%s",("d187."+n_,))
+        for n_,r_ in (("maint","resource_catalog_manager"),("maint","resource_status_manager"),("maint","maintenance_technician"),("reader","resource_status_reader")):
+            con.execute("INSERT INTO authorization_grant(user_id,role_code) VALUES (%s,%s)",(g187(n_),r_))
+        step187,cause187=val("SELECT id FROM processtap WHERE code='PS1'"),val("SELECT id FROM stilstand_oorzaak LIMIT 1")
+        con.execute("SET LOCAL session_replication_role = replica")
+        for n_,st_,days_ in ((1,"available",20),(2,"blocked",3)):
+            con.execute("INSERT INTO equipment_status_history(equipment_id,revision,status,reason,created_at,created_by) VALUES (%s,%s,%s,'Fictief',now()-%s*interval '1 day',%s)",(e187,n_,st_,days_,g187("maint")))
+        for b_,e_ in ((10,9),(2,None)):
+            con.execute("INSERT INTO stilstand(processtap_id,oorzaak_id,begin_op,eind_op,gemeld_door,equipment_id) VALUES (%s,%s,now()-%s*interval '1 day',now()-%s*interval '1 day',%s,%s)",(step187,cause187,b_,e_,g187("maint"),e187))
+        con.execute("SET LOCAL session_replication_role = origin")
+        def card187(who,days=None,until=None):
+            con.execute("SET LOCAL ROLE mes_app")
+            con.execute("SELECT set_config('fabriek.execution_proof',%s,true)",(val("SELECT session_proof FROM execution_session_login(%s,'fictief',NULL)",("d187."+who,)),))
+            try: return val("SELECT resource_card_read(%s,now()-%s::int*interval '1 day',now()-%s::int*interval '1 day')",(e187,days,until))
+            finally:
+                if con.info.transaction_status!=psycopg.pq.TransactionStatus.INERROR: con.execute("RESET ROLE")
+        full=card187("maint")
+        check("D187 kaart met status, historie en stilstand",full["status"]["status"]=="blocked" and [x_["status"] for x_ in full["status_history"]]==["blocked","available"]
+              and [x_["minutes"] for x_ in full["downtime"]]==[None,1440] and full["location"]==["Fictief"],str(full)[:300])
+        check("D187 periode: een lopende of rakende stilstand telt mee, oudere historie niet",[len(card187("maint",5)[k_]) for k_ in ("status_history","downtime")]==[1,1]
+              and [len(card187("maint",12,5)[k_]) for k_ in ("status_history","downtime")]==[0,1])
+        part=card187("reader")
+        check("D187 zonder recht geen inzage in dat onderdeel (niet leeg maar afwezig)",part["status"]["status"]=="blocked" and all(part[k_] is None for k_ in ("classes","properties","assets","workstations","downtime")),str(part)[:300])
+        for label_,who_,args_ in (("D187 zonder middelenrecht geen kaart","none",()),("D187 omgekeerde periode geweigerd","maint",(1,5))):
+            con.execute("SAVEPOINT d187")
+            try: card187(who_,*args_); check(label_,False)
+            except psycopg.Error as e_: check(label_,e_.sqlstate==("42501" if who_=="none" else "22023"),str(e_))
+            con.execute("ROLLBACK TO SAVEPOINT d187"); con.execute("RELEASE SAVEPOINT d187")
+    finally:
+        con.execute("ROLLBACK"); con.execute("RESET ROLE")
+
     if group == "db-resources":
         con.close()
         return report_results()
@@ -5088,6 +5125,72 @@ def main(group="full"):
         cr3=val("SELECT control_recipe_read(%s)",(jc[0],))
         check("F6-120-C09 latere wijziging van receptbron verandert bestaande Control Recipe niet",cr3["revisions"]==cr2["revisions"])
         con.execute("RESET ROLE")
+        # D186/K2 (0293): uitgegeven werk van een latere dag naar voren halen binnen de lopende dienst.
+        con.execute("SAVEPOINT d186")
+        adv="SELECT work_advance_confirmed(%s,%s,%s,%s,%s)"
+        b186,n186=one("SELECT b.batchnummer,j.change_no FROM job_order j JOIN batch b ON b.id=j.batch_id WHERE j.id=%s",(jc[0],))
+        queue=lambda: val("SELECT count(*) FROM werkvoorraad(%s) WHERE nummer=%s",(stapcode,b186))
+        new=lambda: str(val("SELECT gen_random_uuid()"))
+        def d186(who,label,args,contains,state):
+            con.execute("SET LOCAL ROLE mes_app"); bind1174(who); con.execute("SAVEPOINT d186x")
+            try: faalt(label,adv,args,contains,state)
+            finally: con.execute("ROLLBACK TO SAVEPOINT d186x"); con.execute("RELEASE SAVEPOINT d186x"); con.execute("RESET ROLE")
+        def go186(args,who="supervisor"):
+            con.execute("SET LOCAL ROLE mes_app"); bind1174(who)
+            try: return val(adv,args)
+            finally: con.execute("RESET ROLE")
+        check("D186 werk van een latere dag staat niet in de werkvoorraad",queue()==0)
+        d186("planner","D186 de planner haalt geen werk naar voren",(new(),jc[0],n186,"Fictief","fictief-f119"),"ploegleider","42501")
+        d186("supervisor","D186 naar voren halen vraagt een reden",(new(),jc[0],n186," ","fictief-f119"),"reden","23514")
+        d186("supervisor","D186 verouderde stand geweigerd",(new(),jc[0],n186-1,"Fictief","fictief-f119"),"ondertussen gewijzigd","40001")
+        check("D186 verkeerd wachtwoord: geen besluit",go186((new(),jc[0],n186,"Fictief","fout"))=={"status":"denied"} and val("SELECT count(*) FROM job_order_advance")==0)
+        check("D186 nog niet uitgegeven werk blijft bij de planner",go186((new(),jc[1],val("SELECT change_no FROM job_order WHERE id=%s",(jc[1],)),"Fictief","fictief-f119"))=={"status":"blocked","blockers":["not_dispatched"]})
+        con.execute("SAVEPOINT d186b"); con.execute("UPDATE ploeg SET actief=false")
+        d186("supervisor","D186 zonder lopende dienst geweigerd",(new(),jc[0],n186,"Fictief","fictief-f119"),"geen dienst","55000")
+        con.execute("ROLLBACK TO SAVEPOINT d186b")
+        con.execute("UPDATE veld SET eenheid='K' WHERE id=%s",(veld_t,))
+        check("D186 actuele hercontrole: gewijzigd invoerveld blokkeert",go186((new(),jc[0],n186,"Fictief","fictief-f119"))["blockers"]==["binding_field_changed"])
+        con.execute("ROLLBACK TO SAVEPOINT d186b")
+        plan186="SELECT j.planned_start,j.planned_end,j.status,j.change_no,b.geplande_dag,(SELECT count(*) FROM job_dispatch d WHERE d.job_order_id=j.id),(SELECT count(*) FROM control_recipe_revision r JOIN control_recipe c ON c.id=r.control_recipe_id WHERE c.job_order_id=j.id) FROM job_order j JOIN batch b ON b.id=j.batch_id WHERE j.id=%s"
+        before186=one(plan186,(jc[0],)); request186=new()
+        r186=go186((request186,jc[0],n186,"Fictief: lijn staat leeg","fictief-f119"))
+        check("D186 naar voren gehaald tot het eind van de lopende dienst",r186["status"]=="advanced"
+              and val("SELECT a.valid_until=(SELECT eind_op FROM ploeg_van(now())) FROM job_order_advance a WHERE a.id=%s",(request186,)),str(r186))
+        check("D186 plan, uitgifte en Control Recipe ongewijzigd",one(plan186,(jc[0],))==before186)
+        check("D186 daarna staat het werk klaar in de eerste stap",queue()==1)
+        con.execute("SAVEPOINT d186p")
+        con.execute("INSERT INTO authorization_grant(user_id,role_code) VALUES (%s,'operator')",(u1174["supervisor"],))
+        con.execute("SET LOCAL ROLE mes_app"); bind1174("supervisor")
+        pack186=[x_["ready_steps"] for x_ in val("SELECT production_execution_package()")["batches"] if x_["batchnummer"]==b186]
+        con.execute("RESET ROLE")
+        check("D186 zonder verbinding niet te starten: niet als startklaar in het werkpakket",pack186==[[]],str(pack186))
+        con.execute("ROLLBACK TO SAVEPOINT d186p")
+        check("D186 herhaald verzoek: geen tweede besluit",go186((request186,jc[0],n186,"Fictief","fictief-f119"))["status"]=="replayed" and val("SELECT count(*) FROM job_order_advance")==1)
+        d186("supervisor","D186 verzoek-ID niet voor ander werk",(request186,jc[1],0,"Fictief","fictief-f119"),"ander besluit","23505")
+        check("D186 planner en productieleiding krijgen een melding met product",one("SELECT voor_rollen,product_id,batchnummer FROM melding WHERE bron_id=%s",(request186,))==(["planner","productiemanager"],w_prod,b186))
+        check("D186 besluit persoonlijk vastgelegd",val("SELECT count(*) FROM config_log WHERE tabel='job_order_advance' AND record_id=%s AND actor_origin='personal' AND actor_user_id=%s",(request186,u1174["supervisor"]))==1)
+        con.execute("SAVEPOINT d186c")
+        faalt("D186 besluit is niet te wijzigen","UPDATE job_order_advance SET reason='x' WHERE id=%s",(request186,),"onveranderlijk","55000")
+        con.execute("ROLLBACK TO SAVEPOINT d186c")
+        con.execute("SET LOCAL session_replication_role = replica")
+        con.execute("UPDATE job_order_advance SET advanced_at=now()-interval '9 hours',valid_until=now()-interval '1 second' WHERE id=%s",(request186,))
+        con.execute("SET LOCAL session_replication_role = origin")
+        check("D186 na het eind van de dienst staat het werk weer op zijn eigen dag",queue()==0)
+        con.execute("ROLLBACK TO SAVEPOINT d186c")
+        con.execute("SET LOCAL ROLE mes_app"); bind1174("supervisor")
+        val("SELECT work_release_revoke_confirmed(%s,%s,'Fictief','fictief-f119')",(jc[0],n186)); con.execute("RESET ROLE")
+        check("D186 uitgifte ingetrokken: het besluit vervalt",queue()==0)
+        con.execute("ROLLBACK TO SAVEPOINT d186")
+        check("D186 app heeft geen directe toegang tot de besluiten",not any(val("SELECT has_table_privilege('mes_app','fabriek.job_order_advance',%s)",(x_,)) for x_ in ("SELECT","INSERT","UPDATE","DELETE"))
+              and not val("SELECT has_function_privilege('mes_app','fabriek.work_advance_findings(uuid)','EXECUTE')"))
+        # D186/K6: een recht op één product geeft alleen meldingen van dat product.
+        scoped186=val("INSERT INTO gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES ('d186.kwaliteit','pending',wachtwoord_hash('fictief')) RETURNING id")
+        other186=val("SELECT id FROM product WHERE id<>%s LIMIT 1",(w_prod,))
+        con.execute("INSERT INTO authorization_grant(user_id,role_code,product_id) VALUES (%s,'quality_approver',%s)",(scoped186,w_prod))
+        permits186=lambda roles,product: val("SELECT notification_permits(%s,%s,%s)",(scoped186,roles,product))
+        check("D186 melding op recht én product",permits186(["kwaliteit"],w_prod) and not permits186(["kwaliteit"],other186) and not permits186(["kwaliteit"],None) and not permits186(["planner"],w_prod)
+              and val("SELECT notification_reader(%s)",(scoped186,)))
+        con.execute("ROLLBACK TO SAVEPOINT d186"); con.execute("RELEASE SAVEPOINT d186")
         # Blokkades: niet-ondersteunde rekenregel, ontbrekende referentie en gewijzigde veldkoppeling.
         con.execute("SET LOCAL session_replication_role = replica")
         con.execute("INSERT INTO recipe_scaling_rule(recipe_version_id,code,description,rule_kind,output_unit_id,source_reference,applicability) VALUES (%s,'F1203-RULE','Fictief','parameter_dependent',%s,'Fictief','Fictief')",(ver3,w_kg))

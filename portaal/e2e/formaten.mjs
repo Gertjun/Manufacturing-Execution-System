@@ -35,7 +35,7 @@ const ROUTES = {
   "mes.engineer": ["#/engineering/overzicht", "#/engineering/materialen", "#/engineering/eenheden", "#/engineering/recepten", "#/engineering/beoordelingen", "#/engineering/regelkaarten", "#/engineering/regelkaarten/S3.2", "#/beheer/stappen", "#/beheer/grondstoffen"],
   productiemanager1: ["#/beheer/operators", "#/beheer/ploegen", "#/beheer/oorzaken", "#/kwaliteit/herbewerkingen"],
   // Phase 4 (#114-#116): Maintenance screens and security scope mapping against the real backend.
-  "mes.maintenance": ["#/maintenance/middelen", "#/maintenance/capaciteiten", "#/maintenance/status", "#/maintenance/werkstations", "#/maintenance/middelstilstand"],
+  "mes.maintenance": ["#/maintenance/middelkaart", "#/maintenance/middelen", "#/maintenance/capaciteiten", "#/maintenance/status", "#/maintenance/werkstations", "#/maintenance/middelstilstand"],
   "mes.security.a": ["#/beheer/scopemapping"],
   // #120.6: wijzigingen Control Recipe voor goedkeurders (aanvrager: ploegleider1 hierboven).
   "mes.eng.approver": ["#/engineering/receptwijzigingen"],

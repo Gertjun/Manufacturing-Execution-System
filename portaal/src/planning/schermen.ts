@@ -739,7 +739,7 @@ export async function capaciteit(productCode = "") {
     teken();
   });
   toon(
-    kop("Capaciteit", `Wat elke stap aankan in kilogram, per product, elke dag van de week, in de volgorde van de route. Vul per uur, per dag of per maand in; de andere twee rekent het systeem uit (${kgGetal(c.uren_per_dag ?? 24)} productie-uren per dag, de diensten samen, en ${kgGetal(c.dagen_per_maand ?? 365 / 12, 1)} dagen per maand). Met het gewicht per batch volgt hoeveel batches of lots dat per dag zijn; de eerste stap bepaalt hoeveel batches per dag kunnen starten. Plannen boven de capaciteit kan, maar je krijgt een waarschuwing.`),
+    kop("Capaciteit", `Indicatief: dit helpt bij het plannen van stappen. Of werk echt kan worden uitgegeven, bepalen het recept en de middelen. Wat elke stap aankan in kilogram, per product, elke dag van de week, in de volgorde van de route. Vul per uur, per dag of per maand in; de andere twee rekent het systeem uit (${kgGetal(c.uren_per_dag ?? 24)} productie-uren per dag, de diensten samen, en ${kgGetal(c.dagen_per_maand ?? 365 / 12, 1)} dagen per maand). Met het gewicht per batch volgt hoeveel batches of lots dat per dag zijn; de eerste stap bepaalt hoeveel batches per dag kunnen starten. Plannen boven de capaciteit kan, maar je krijgt een waarschuwing.`),
     h("label",{class:"filter"},"Zoek product",zoek),h("label",{class:"filter"},"Product",keuze),inhoud,
   );
   teken();

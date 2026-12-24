@@ -446,6 +446,8 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   await batchForm.locator("summary").click();
   await batchForm.getByLabel("Receptrevisie").locator("option", { hasText: "WV-RECEPT" }).waitFor({ state: "attached" });
   await batchForm.getByLabel("Receptrevisie").selectOption({ index: 1 });
+  await batchForm.getByText("Nog geen gemeten duur met dit recept.").waitFor();
+  check("D187 onbekende duur blijft onbekend; er wordt niets ingevuld", (await batchForm.getByLabel(/^Begin/).inputValue()) === "" && (await batchForm.getByLabel(/^Eind/).inputValue()) === "");
   await batchForm.getByLabel("Hoeveelheid").fill("1000");
   await batchForm.getByLabel(/^Begin/).fill("2027-05-03T06:00");
   await batchForm.getByLabel(/^Eind/).fill("2027-05-03T14:00");
@@ -515,6 +517,25 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   const rij3 = page.locator("tr", { hasText: vrij.batchnummer }).first();
   await rij3.waitFor();
   check("Batchnummer en status zichtbaar in de planning", (await rij3.innerText()).includes("Uitgegeven"));
+  // D186 (K2): werk van een latere dag naar voren halen; het plan blijft staan.
+  const firstStep = (await q(`SELECT s.code FROM fabriek.batch b JOIN fabriek.route(b.product_id) r ON true JOIN fabriek.processtap s ON s.id=r.processtap_id AND s.niveau='batch'
+      WHERE b.batchnummer=$1 AND fabriek.batch_in_route(b.id,s.id) ORDER BY r.plek LIMIT 1`, [vrij.batchnummer]))[0].code;
+  const waits = async () => (await q("SELECT count(*)::int AS n FROM fabriek.werkvoorraad($1) WHERE nummer=$2", [firstStep, vrij.batchnummer]))[0].n;
+  const planned = async () => JSON.stringify(await q("SELECT j.planned_start,j.planned_end,j.change_no,b.geplande_dag::text FROM fabriek.job_order j JOIN fabriek.batch b ON b.id=j.batch_id WHERE b.batchnummer=$1", [vrij.batchnummer]));
+  const planBefore = await planned();
+  check("D186 werk van een latere dag staat nog niet klaar op de vloer", (await waits()) === 0);
+  await rij3.getByRole("button", { name: "Naar voren halen" }).click();
+  check("D186 het venster zegt wat er gebeurt", /Gepland op .*alleen met verbinding.*planning verandert niet/s.test(await dialoog().innerText()));
+  await dialoog().getByLabel("Reden").fill("Fictief: lijn staat leeg");
+  await dialoog().getByLabel("Je wachtwoord (bevestiging)").fill("demo");
+  await dialoog().getByRole("button", { name: "Naar voren halen" }).click();
+  await page.locator("#melding", { hasText: `${vrij.batchnummer} kan nu starten` }).waitFor();
+  await rij3.getByText(/Naar voren gehaald door ploegleider1/).waitFor();
+  check("D186 de batch staat klaar, het plan is niet veranderd en de knop is weg", (await waits()) === 1 && (await planned()) === planBefore
+    && (await rij3.getByRole("button", { name: "Naar voren halen" }).count()) === 0);
+  const [notice] = await q("SELECT m.voor_rollen FROM fabriek.melding m WHERE m.soort='vervroegd' AND m.batchnummer=$1", [vrij.batchnummer]);
+  check("D186 planner en productieleiding krijgen een melding", JSON.stringify(notice?.voor_rollen) === JSON.stringify(["planner", "productiemanager"]), JSON.stringify(notice));
+  await shot("09-naar-voren-gehaald");
   await rij3.getByRole("button", { name: "Intrekken" }).click();
   await dialoog().getByLabel("Reden").fill("Fictief herplannen");
   await dialoog().getByLabel("Je wachtwoord (bevestiging)").fill("demo");

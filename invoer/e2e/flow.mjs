@@ -397,15 +397,18 @@ try {
   const choicesBody=await choicesResponse.json();
   if(choicesResponse.status()!==200||!Array.isArray(choicesBody)||!choicesBody.some(x=>x.id===resourceEquipment.id))
     throw new Error("F4-115-G actuele middelkeuze: "+choicesResponse.status()+" "+JSON.stringify(choicesBody));
-  const resourceSection = page.locator("section").filter({has:page.getByRole("heading",{name:"Middelstilstand (online)",exact:true})});
+  const resourceSection = page.locator("section").filter({has:page.getByRole("heading",{name:"Middelen met stilstand",exact:true})});
   const resourceRow = resourceSection.locator(".rij").filter({hasText:"F115-FLOW-E"});
-  await resourceRow.getByRole("button",{name:"Melden",exact:true}).waitFor();
-  check("F4-115-G stap- en middelbediening afzonderlijk",await page.getByRole("button",{name:"Stilstand melden",exact:true}).isVisible());
-  await resourceRow.getByRole("button",{name:"Melden",exact:true}).click();
+  // D187 (D160/K4): one entry for step and equipment downtime.
+  await page.waitForTimeout(400);
+  await page.getByRole("button",{name:"Stilstand melden",exact:true}).click();
+  const targetChoice=page.getByRole("dialog").getByLabel(/Wat staat stil/);
+  check("D187 één ingang: de hele stap of een middel",(await targetChoice.locator("option").allInnerTexts()).join("|").includes("Middel F115-FLOW-E — Fictief testmiddel")&&(await targetChoice.inputValue())==="step");
+  await targetChoice.selectOption(resourceEquipment.id);
   await page.getByRole("dialog").getByLabel("Oorzaak").selectOption("STOR-MACH");
   await page.getByRole("dialog").getByLabel(/Toelichting/).fill("Fictieve middelstoring");
   const resourceOpen = page.waitForResponse(r=>r.url().endsWith("/stilstand/middelen")&&r.request().method()==="POST");
-  await page.getByRole("dialog").getByRole("button",{name:"Melden",exact:true}).click();
+  await page.getByRole("dialog").getByRole("button",{name:"Stilstand melden",exact:true}).click();
   const resourceResponse = await resourceOpen;
   check("F4-115-G echte API-opening",resourceResponse.status()===200);
   const resourceRecord = await resourceResponse.json();
@@ -418,7 +421,7 @@ try {
   const resourceClose = page.waitForResponse(r=>r.url().endsWith("/stilstand/middelen/"+resourceRecord.id+"/einde")&&r.request().method()==="POST");
   await page.getByRole("dialog").getByRole("button",{name:"Beëindigen",exact:true}).click();
   check("F4-115-G echte API-afsluiting",(await resourceClose).status()===200);
-  await resourceRow.getByRole("button",{name:"Melden",exact:true}).waitFor();
+  await resourceSection.waitFor({state:"detached"});
   const [resourceClosed] = await q("SELECT eind_op,eind_notitie FROM stilstand WHERE id=$1",[resourceRecord.id]);
   check("F4-115-G afgesloten registratie met notitie",resourceClosed?.eind_op!=null&&resourceClosed.eind_notitie==="Fictief hersteld");
   const [resourceStatus] = await q("SELECT count(*)::int AS n FROM equipment_status_history WHERE equipment_id=$1",[resourceEquipment.id]);

@@ -4,9 +4,9 @@
 > `tools/schema_plaatje.py` (#100, D84). Niet met de hand wijzigen: `tests/test_schema_plaatje.sh` faalt als het niet bij is.
 > Opnieuw maken: `python3 tools/schema_plaatje.py "host=localhost user=postgres"`.
 > **Niet hier:** de regels in de database en waarom → `db/schema.sql` en [`DECISIONS.md`](../DECISIONS.md).
-> **Momentopname schema 0292:** tijdens conceptontwikkeling kan het actuele SQL-schema voorlopen; bij faseacceptatie en release wordt dit overzicht geverifieerd.
+> **Momentopname schema 0294:** tijdens conceptontwikkeling kan het actuele SQL-schema voorlopen; bij faseacceptatie en release wordt dit overzicht geverifieerd.
 
-Schema `fabriek`: 176 tabellen en 453 verbanden.
+Schema `fabriek`: 177 tabellen en 457 verbanden.
 
 ## Overzicht
 
@@ -101,6 +101,7 @@ erDiagram
     job_dispatch
     job_dispatch_revocation
     job_order
+    job_order_advance
     job_order_equipment_plan
     job_order_personnel_plan
     job_order_status_history
@@ -332,6 +333,7 @@ erDiagram
     gebruiker ||--o{ job_dispatch : "released_by"
     gebruiker ||--o{ job_dispatch_revocation : "revoked_by"
     gebruiker ||--o{ job_order : "created_by"
+    gebruiker ||--o{ job_order_advance : "advanced_by"
     gebruiker ||--o{ job_order_equipment_plan : "created_by"
     gebruiker |o--o{ job_order_equipment_plan : "removed_by"
     gebruiker ||--o{ job_order_personnel_plan : "created_by"
@@ -397,11 +399,13 @@ erDiagram
     herbewerking ||--o| rework_order_application : "order_id"
     job_dispatch |o--o| control_recipe_revision : "job_dispatch_id"
     job_dispatch ||--o| job_dispatch_revocation : "dispatch_id"
+    job_dispatch ||--o{ job_order_advance : "dispatch_id"
     job_dispatch |o--o| work_release_request_item : "dispatch_id"
     job_order ||--o{ batch_execution_hold : "job_order_id"
     job_order ||--o| control_recipe : "job_order_id"
     job_order ||--o{ control_recipe_change : "job_order_id"
     job_order ||--o{ job_dispatch : "job_order_id"
+    job_order ||--o{ job_order_advance : "job_order_id"
     job_order ||--o{ job_order_equipment_plan : "job_order_id"
     job_order ||--o{ job_order_personnel_plan : "job_order_id"
     job_order ||--o{ job_order_status_history : "job_order_id"
@@ -552,6 +556,7 @@ erDiagram
     product ||--o{ capaciteit_stap : "product_id"
     product ||--o{ master_recipe : "product_id"
     product |o--o| material_definition : "product_id"
+    product |o--o{ melding : "product_id"
     product ||--o{ product_stap : "product_id"
     product ||--o{ production_order : "product_id"
     product ||--o{ specificatie : "product_id"
@@ -666,7 +671,7 @@ erDiagram
     classDef uitvoering fill:#FDEBD9,stroke:#B45309,color:#1B2430
     classDef ondersteuning fill:#F4F7F9,stroke:#6B7785,color:#1B2430
     class activity_qualification,authorization_permission,authorization_role,authorization_role_permission,capaciteit_stap,custom_role_family,custom_role_version,equipment,equipment_asset_assignment,equipment_capability,equipment_capability_revision,equipment_capacity,equipment_class,equipment_class_assignment,equipment_hierarchy,equipment_property_definition,equipment_workstation,gebruiker,grondstof,instelling,master_recipe,master_recipe_version,material_class,material_definition,material_definition_version,material_property_value,measurement_unit,measurement_unit_coherent_factor,operator,pc,pc_stap,physical_asset,ploeg,processtap,product,product_stap,qualification,quantity_dimension,quantity_kind,recipe_compatibility_rule,recipe_dependency,recipe_duplication_origin,recipe_equipment_requirement,recipe_execution_option,recipe_formula,recipe_instruction,recipe_instruction_adjustment,recipe_lot_formation,recipe_lot_material_scale,recipe_lot_parameter_scale,recipe_lot_rule,recipe_material_requirement,recipe_parameter,recipe_parameter_binding,recipe_parameter_limit,recipe_personnel_requirement,recipe_procedural_element,recipe_scaling_binding,recipe_scaling_expression,recipe_scaling_input,recipe_scaling_rule,recipe_specification_link,recipe_step_binding,resource_area_scope,resource_equipment_scope,rooster,rooster_ploeg,specificatie,specificatie_regel,stap_grondstof,stilstand_oorzaak,unit_conversion,unit_conversion_version,veld,veld_product structuur
-    class authorization_decision,authorization_grant,authorization_personnel_link,authorization_request,authorization_revocation,batch,batch_besluit,batch_execution_hold,capaciteit_afwijking,certificaat,control_recipe,control_recipe_calculation,control_recipe_change,control_recipe_change_approval,control_recipe_execution_link,control_recipe_execution_option,control_recipe_execution_step,control_recipe_instruction_confirmation,control_recipe_material,control_recipe_measurement,control_recipe_parameter,control_recipe_parameter_limit,control_recipe_personnel_requirement,control_recipe_qualification_check,control_recipe_revision,control_recipe_step,custom_role_command,custom_role_grant_request,custom_role_state,equipment_status_history,execution_input_case,execution_occurrence_request,execution_session,geweigerde_invoer,grondstof_gebruik,herbewerking,invoerconflict,job_dispatch,job_dispatch_revocation,job_order,job_order_equipment_plan,job_order_personnel_plan,job_order_status_history,keuring,lot,lot_contract_application,lot_contract_applied_scale,lot_contract_attempt,lot_contract_equipment_refusal,lot_contract_equipment_report,lot_contract_equipment_use,lot_contract_instruction_confirmation,lot_contract_qualification_check,lot_contract_snapshot,lot_control_recipe,lot_start_context_notice,lot_voorstel,lot_voorstel_batch,melding,melding_gelezen,overdracht,paper_fallback,personnel_qualification,production_order,production_order_status_history,qualification_issue,qualification_revocation,recipe_change_impact,recipe_change_request,recipe_release,recipe_release_withdrawal,recipe_review_decision,recipe_review_round,rework_order_application,rework_order_check,stapplanning,stapregistratie,start_block_report,start_request_outcome,stilstand,terugmelding,waarde,work_release_request,work_release_request_item,work_request,work_request_lot_activation,work_request_status_history,work_schedule,work_schedule_status_history uitvoering
+    class authorization_decision,authorization_grant,authorization_personnel_link,authorization_request,authorization_revocation,batch,batch_besluit,batch_execution_hold,capaciteit_afwijking,certificaat,control_recipe,control_recipe_calculation,control_recipe_change,control_recipe_change_approval,control_recipe_execution_link,control_recipe_execution_option,control_recipe_execution_step,control_recipe_instruction_confirmation,control_recipe_material,control_recipe_measurement,control_recipe_parameter,control_recipe_parameter_limit,control_recipe_personnel_requirement,control_recipe_qualification_check,control_recipe_revision,control_recipe_step,custom_role_command,custom_role_grant_request,custom_role_state,equipment_status_history,execution_input_case,execution_occurrence_request,execution_session,geweigerde_invoer,grondstof_gebruik,herbewerking,invoerconflict,job_dispatch,job_dispatch_revocation,job_order,job_order_advance,job_order_equipment_plan,job_order_personnel_plan,job_order_status_history,keuring,lot,lot_contract_application,lot_contract_applied_scale,lot_contract_attempt,lot_contract_equipment_refusal,lot_contract_equipment_report,lot_contract_equipment_use,lot_contract_instruction_confirmation,lot_contract_qualification_check,lot_contract_snapshot,lot_control_recipe,lot_start_context_notice,lot_voorstel,lot_voorstel_batch,melding,melding_gelezen,overdracht,paper_fallback,personnel_qualification,production_order,production_order_status_history,qualification_issue,qualification_revocation,recipe_change_impact,recipe_change_request,recipe_release,recipe_release_withdrawal,recipe_review_decision,recipe_review_round,rework_order_application,rework_order_check,stapplanning,stapregistratie,start_block_report,start_request_outcome,stilstand,terugmelding,waarde,work_release_request,work_release_request_item,work_request,work_request_lot_activation,work_request_status_history,work_schedule,work_schedule_status_history uitvoering
     class authorization_bootstrap,authorization_channel_identity,authorization_channel_identity_revocation,authorization_legacy_snapshot,authorization_recovery,config_log,custom_role_test_channel,inlogpoging,onderhoud_log,planning_code_counter,schema_versie,start_request_test_workstation ondersteuning
 ```
 
@@ -744,6 +749,7 @@ erDiagram
 | [`job_dispatch`](#job_dispatch) | 16 | `batch`, `gebruiker`, `job_order`, `measurement_unit`, `recipe_release`, `work_release_request` |  |
 | [`job_dispatch_revocation`](#job_dispatch_revocation) | 5 | `gebruiker`, `job_dispatch` |  |
 | [`job_order`](#job_order) | 14 | `batch`, `gebruiker`, `measurement_unit`, `recipe_release`, `work_request` | Job order: één batch op één exacte receptvrijgave. |
+| [`job_order_advance`](#job_order_advance) | 9 | `gebruiker`, `job_dispatch`, `job_order` | 1. Naar voren halen: een apart, onveranderlijk besluit. Plan, uitgifte en Control Recipe veranderen niet (D122). |
 | [`job_order_equipment_plan`](#job_order_equipment_plan) | 8 | `equipment`, `gebruiker`, `job_order`, `recipe_equipment_requirement` |  |
 | [`job_order_personnel_plan`](#job_order_personnel_plan) | 8 | `gebruiker`, `job_order`, `recipe_personnel_requirement` |  |
 | [`job_order_status_history`](#job_order_status_history) | 8 | `gebruiker`, `job_order` |  |
@@ -770,7 +776,7 @@ erDiagram
 | [`material_property_value`](#material_property_value) | 10 | `gebruiker`, `material_definition_version`, `measurement_unit` | Dichtheid en molmassa per materiaalversie (R2), met eenheid van de juiste dimensie en condities. |
 | [`measurement_unit`](#measurement_unit) | 5 | `quantity_kind` |  |
 | [`measurement_unit_coherent_factor`](#measurement_unit_coherent_factor) | 8 | `gebruiker`, `measurement_unit` | Migratie 0182: gecontroleerde receptberekeningen bij de werkvrijgave (#142, D106/D127). |
-| [`melding`](#melding) | 10 |  | Meldingen (sinds migratie 0007, versie 0.13.0) |
+| [`melding`](#melding) | 11 | `product` | Meldingen (sinds migratie 0007, versie 0.13.0) |
 | [`melding_gelezen`](#melding_gelezen) | 3 | `gebruiker`, `melding` |  |
 | [`onderhoud_log`](#onderhoud_log) | 9 |  |  |
 | [`operator`](#operator) | 5 | `gebruiker`, `rooster_ploeg` | Namenlijst waaruit operators na het inloggen kiezen. |
@@ -1720,6 +1726,20 @@ PK = sleutel, FK = verwijst naar een andere tabel, UK = uniek. Zonder "leeg" is 
 | `created_by` | uuid | FK | `gebruiker` |
 | `batch_id` | uuid | FK UK leeg | `batch` |
 
+### job_order_advance
+
+| Kolom | Type | | Verwijst naar |
+| --- | --- | --- | --- |
+| `id` | uuid | PK |  |
+| `job_order_id` | uuid | FK | `job_order` |
+| `dispatch_id` | uuid | FK | `job_dispatch` |
+| `planned_start` | timestamptz |  |  |
+| `shift_name` | text |  |  |
+| `advanced_by` | uuid | FK | `gebruiker` |
+| `advanced_at` | timestamptz |  |  |
+| `valid_until` | timestamptz |  |  |
+| `reason` | text |  |  |
+
 ### job_order_equipment_plan
 
 | Kolom | Type | | Verwijst naar |
@@ -2070,6 +2090,7 @@ PK = sleutel, FK = verwijst naar een andere tabel, UK = uniek. Zonder "leeg" is 
 | `voor_rollen` | text[] |  |  |
 | `bron_id` | uuid | leeg |  |
 | `aangemaakt_op` | timestamptz |  |  |
+| `product_id` | uuid | FK leeg | `product` |
 
 ### melding_gelezen
 

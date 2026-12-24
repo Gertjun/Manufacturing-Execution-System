@@ -7,6 +7,16 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- Stilstand en middelen (H2, #160, D187, migratie 0294):
+  - Eén knop Stilstand melden op het invoerscherm: kies de hele stap of een middel.
+  - Bij een nieuwe batch ziet de planner hoe lang eerdere batches met dat recept duurden.
+  - Nieuw scherm Middelkaart in Maintenance: gegevens, status, stilstand en historie van één middel, met een periode.
+
+- Werk naar voren halen en meldingen per taak (H2, #160, D186, migratie 0293):
+  - De ploegleider kan uitgegeven werk van een latere dag naar voren halen, met reden en wachtwoord. De batch kan dan direct starten, tot het eind van de dienst. De planning verandert niet; planner en productieleiding krijgen een melding.
+  - Een engineer krijgt een melding als zijn recept is afgewezen.
+  - Meldingen volgen je taak én je product. Wie alleen meeleest, krijgt geen meldingen meer.
+
 - Grenzen bewust vastleggen (H2, #186, D185, migratie 0292):
   - Een meetwaarde wordt bij werk volgens een recept alleen nog getoetst aan een grens die in het recept staat, of aan de productspecificatie van Kwaliteit. De algemene stapgrens uit Beheer geldt niet meer vanzelf.
   - In het recept kiest de engineer per meetveld: stapgrens overnemen, eigen grens (vast of meeschalend met de batchgrootte) of bewust geen grens met reden. Zonder keuze kan het recept niet worden vrijgegeven.

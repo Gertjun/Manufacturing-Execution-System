@@ -180,6 +180,11 @@ const routes: FastifyPluginAsyncTypebox = async app => {
   app.post("/jobs/:id/revoke", { preHandler: personalSession, schema: { tags, params: Params, body: Confirmed, response: { 200: Data } } },
     async req => confirmed(await fn<{ status: string }>(req, "SELECT work_release_revoke_confirmed($1,$2,$3,$4) AS data",
       [req.params.id, req.body.expected_change_no, req.body.reason, req.body.password])));
+  // D160/K2 (D186): uitgegeven werk van een latere dag naar voren halen binnen de lopende dienst; het plan blijft staan.
+  app.post("/jobs/:id/advance", { preHandler: personalSession, schema: { tags, params: Params,
+      body: Type.Object({ request_id: Id, expected_change_no: Change, reason: Reason, password: Password }, strict), response: { 200: Data } } },
+    async req => confirmed(await fn<{ status: string }>(req, "SELECT work_advance_confirmed($1,$2,$3,$4,$5) AS data",
+      [req.body.request_id, req.params.id, req.body.expected_change_no, req.body.reason, req.body.password])));
   app.post("/jobs/:id/cancel-released", { preHandler: personalSession, schema: { tags, params: Params, body: Confirmed, response: { 200: Data } } },
     async req => confirmed(await fn<{ status: string }>(req, "SELECT work_release_cancel_confirmed($1,$2,$3,$4) AS data",
       [req.params.id, req.body.expected_change_no, req.body.reason, req.body.password])));

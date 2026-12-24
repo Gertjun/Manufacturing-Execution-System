@@ -1,8 +1,6 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- D151: werkvoorraad volgt bij een lot met contract de toepassingen.
--- fabriek.werkvoorraad(text)
 CREATE OR REPLACE FUNCTION fabriek.werkvoorraad(p_stapcode text)
  RETURNS TABLE(soort text, nummer text, sinds timestamp with time zone)
  LANGUAGE plpgsql
@@ -36,7 +34,7 @@ BEGIN
               FROM batch b
               CROSS JOIN LATERAL (SELECT batch_route_vorige(b.id, v_stap.id) AS vorige) v
              WHERE b.status IN ('in_productie', 'gepland')
-               AND (b.status = 'in_productie' OR (v.vorige IS NULL AND b.geplande_dag <= current_date))
+               AND (b.status = 'in_productie' OR (v.vorige IS NULL AND (b.geplande_dag <= current_date OR batch_advanced(b.id))))
                -- 0169 (D120/D122): een batch onder werkvrijgave staat pas klaar als hij geldig is vrijgegeven.
                AND (b.status <> 'gepland' OR work_release_startable(b.id))
                AND batch_in_route(b.id, v_stap.id)

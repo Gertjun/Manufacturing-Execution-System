@@ -1376,3 +1376,29 @@ Eerste bundel van H2. Akkoord Geert om met H2 te beginnen en duidelijke fouten t
 - **Kopiëren** van een recept met een meeschalende grens mislukte, omdat de grenzen vóór de referentieformule werden gezet. Hersteld.
 - **Bereik.** Nieuwe metingen en nieuwe vrijgaven. Vastgelegde metingen houden hun grenzen en beoordeling; registraties zonder recept veranderen niet. Migratie 0292, geen nieuwe bevoegdheden. Oudere invoerschermen blijven werken: de server beoordeelt (D18). Bij al vrijgegeven recepten hebben meetvelden buiten het recept vanaf nu geen grens, tot een nieuwe revisie die vastlegt.
 - **Wijzigt** D55 en D124/C2 voor werk volgens een recept. Regelkaarten en hun Cpk gebruiken nog de algemene grens (#187).
+
+## D186 – Werk naar voren halen, en meldingen per taak en product (H2, bevindingen 13, 27 en 40; 25 december 2026)
+
+Uitwerking van D160/K2 en K6. Akkoord Geert (24 december) om door te bouwen tot en met H6, behalve waar een besluit nodig is. Migratie 0293, geen nieuwe rollen of bevoegdheden.
+
+- **Naar voren halen (K2).** Uitgegeven werk van een latere dag stond pas op die dag klaar. De ploegleider maakt het nu direct startbaar, met reden en eigen wachtwoord. Dat geldt tot het eind van de dienst die dan loopt; daarna staat het werk weer op zijn eigen dag.
+- **Wat niet verandert.** Plan, uitgifte en receptgegevens van de batch blijven gelijk (D122). Het besluit staat apart en is niet te wijzigen. Trekt iemand de uitgifte in, dan vervalt het.
+- **Controle op dit moment.** Recept, vasthouden, middelen in gebruik, blokkades en kwalificaties worden opnieuw bekeken. Kan het niet, dan staat er waarom.
+- **Eigen dienst.** Het systeem weet niet welke ploegleider in welke ploeg zit. "Eigen dienst" is daarom de dienst die op dat moment loopt.
+- **Alleen met verbinding.** Het offline werkpakket noemt zulk werk niet als startklaar.
+- **Grens.** De schermen tonen werk van een latere dag niet; de server weigert een rechtstreekse start ervan nog niet. Dat bestond al (#188).
+- **Meldingen (K6).** Wie een recht heeft op één product, krijgt nu meldingen van dat product; dat was niemand. Alleen meelezen (analyse) geeft geen meldingen meer: dat is geen taak.
+- **Afgewezen recept (13).** De engineer van dat product krijgt een melding met de reden en een knop naar het recept.
+
+## D187 – Eén ingang voor stilstand, en een middelkaart (H2, bevindingen 8 en 11; 25 december 2026)
+
+Uitwerking van D160/K4 en K5. Migratie 0294 (alleen lezen), geen nieuwe bevoegdheden.
+
+- **Eén knop.** Op het invoerscherm vraagt "Stilstand melden" wat er stilstaat: de hele stap of een middel van deze pc. Oorzaak en toelichting vul je één keer in. De stap kan ook zonder verbinding; een middel alleen met verbinding. Het venster zegt het als er geen verbinding of geen gekoppeld middel is.
+- **Lopende middelstilstand** staat apart op het scherm, met Beëindigen. Staat de stap al stil, dan is een middel nog steeds te melden.
+- **Middelkaart.** In Maintenance staat per middel alles bij elkaar: plaats, status, klasse, eigenschappen en capaciteit, stilstand, statushistorie, gekoppelde machines en pc's. Met een periode en sorteren en filteren per tabel.
+- **Inzage.** Dezelfde rechten als de bestaande schermen. Een onderdeel zonder recht zegt dat er geen inzage is; het lijkt dus niet leeg.
+- **Niets geschat (K10).** Een nooit vastgelegde status heet "Onbekend"; een lopende stilstand heeft geen duur.
+- **Gemeten duur bij het plannen (18).** Kiest de planner een recept, dan staat er hoe lang eerdere batches met dat recept meestal duurden, en over hoeveel batches dat gaat. Is er niets gemeten, dan staat dat er. Het vult niets in.
+- **Capaciteit per stap (K9)** heet nu op het scherm indicatief; recept en middelen bepalen of werk uitgegeven kan worden. De controle bij de uitgifte keek al alleen daarnaar.
+- **Grens.** Geen werkorders, onderhoudsplanning of storingsanalyse.

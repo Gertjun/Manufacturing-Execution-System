@@ -1385,3 +1385,21 @@ BEGIN
      fabriek.registration_field_limits(uuid,uuid),fabriek.registration_by_recipe(uuid) TO mes_app;
  END IF;
 END $$;
+
+-- 0293 (D186): werk naar voren halen en meldingen op recht en product. Geen directe toegang tot de besluiten.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=293) THEN
+   REVOKE ALL ON TABLE fabriek.job_order_advance FROM mes_app;
+   GRANT EXECUTE ON FUNCTION fabriek.batch_advanced(uuid),fabriek.work_advance_confirmed(uuid,uuid,integer,text,text),
+     fabriek.notification_permits(uuid,text[],uuid),fabriek.notification_reader(uuid) TO mes_app;
+ END IF;
+END $$;
+
+-- 0294 (D187): middelkaart, alleen lezen.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=294) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.resource_card_list(),fabriek.resource_card_read(uuid,timestamptz,timestamptz) TO mes_app;
+ END IF;
+END $$;
