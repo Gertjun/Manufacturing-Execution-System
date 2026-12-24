@@ -23,9 +23,15 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
     preHandler: personalSession,
     schema: { tags: ["materialen"], response: { 200: Type.Object({
       classes: Type.Array(Klasse), definitions: Type.Array(Definitie), versions: Type.Array(Versie),
+      raw_materials: Type.Optional(Type.Array(Type.Object({ id: Id, code: Type.String(), naam: Type.String(), eenheid: Eenheid }),
+        { description: "Grondstoffen die aan een materiaal gekoppeld kunnen worden (D149)" })),
     }) } },
-  }, async (req) => persoonlijkeTransactie(app.db, req, async tx =>
-    (await tx.query("SELECT material_list() AS data")).rows[0].data));
+  }, async (req) => persoonlijkeTransactie(app.db, req, async tx => {
+    const data = (await tx.query("SELECT material_list() AS data")).rows[0].data;
+    // D149: een materiaal wordt bij het aanmaken expliciet aan een grondstof gekoppeld; nooit automatisch op naam.
+    const raw = (await tx.query("SELECT id, code, naam, eenheid FROM grondstof WHERE actief ORDER BY code")).rows;
+    return { ...data, raw_materials: raw };
+  }));
 
   app.post("/classes", {
     preHandler: personalSession,

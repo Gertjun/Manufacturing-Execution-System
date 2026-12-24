@@ -4,6 +4,7 @@ import { haal, nieuwId } from "../api";
 import { sessie } from "../sessie";
 import { heeftRecht } from "../rechten";
 import { bevestig, h, laden, melding, tijd, toon, vastHouden } from "../ui";
+import { keepScreen } from "../unsaved";
 import { acties, voegToe } from "../wachtrij";
 
 export interface Notitie { id: string; hal: string | null; bijzonderheden: string | null; aandachtspunten: string | null; door: string; pc: string | null; geschreven_op: string; wacht?: boolean }
@@ -134,6 +135,7 @@ export async function overdrachtScherm() {
             e.preventDefault();
             const b = bijz.value.trim(), a = aand.value.trim();
             if (!b && !a) return melding("Vul bijzonderheden of aandachtspunten in", "fout");
+            const stillOpen = keepScreen();
             if (!(await bevestig("Overdracht opslaan?", "De volgende ploeg ziet dit bovenaan het stappenoverzicht. Wijzigen kan daarna niet; je kunt wel een aanvulling schrijven.", "Opslaan"))) return;
             await voegToe({
               omschrijving: `Overdracht ${s?.ploegnaam.toLowerCase() ?? ""}`.trim(),
@@ -142,7 +144,7 @@ export async function overdrachtScherm() {
               body: { id: nieuwId(), bijzonderheden: b || null, aandachtspunten: a || null, moment: new Date().toISOString() },
             });
             melding("Overdracht opgeslagen", "ok");
-            void overdrachtScherm();
+            if (stillOpen()) void overdrachtScherm();
           },
         },
           h("h2", {}, notities.length ? "Aanvulling schrijven" : "Overdracht schrijven"),

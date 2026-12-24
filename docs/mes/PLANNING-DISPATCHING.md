@@ -1,6 +1,6 @@
 # Fase 5 — Planning & Dispatching: ontwerpcontract 117.1
 
-Status: ontwerpcontract, nog geen DDL, API of runtimebewijs. Basis feature/mes-phase-5 `e47dcd8645ceeac04b14d8cddda218808c84fb20`, base main `3b5d6d460a6c6a85f0bdd90ac2c7ecb8e1167869`, schema 0161 (108 tabellen, 229 verbanden). Leidende besluiten: D89 (A06/A09, M01–M12, P06, R04/R11), D98, D99, D101, D106, D109, D110, D115, D117–D119. ROADMAP blijft enige planning, DATA-MODEL het conceptuele model. Geen formele ISA-conformiteitsclaim: de vertaling hieronder is een ontwerpbeoordeling op basis van openbare ISA-95/OPC UA-modellen.
+Historische ontwerpbaseline 117.1 (schema 0161; vóór DDL/API/runtime). Latere implementatie en bewijs staan onder de afzonderlijke historische mijlpalen; raadpleeg ROADMAP en ACCEPTANCE-CRITERIA voor actuele scope. Basis feature/mes-phase-5 `e47dcd8645ceeac04b14d8cddda218808c84fb20`, base main `3b5d6d460a6c6a85f0bdd90ac2c7ecb8e1167869`, schema 0161 (108 tabellen, 229 verbanden). Leidende besluiten: D89 (A06/A09, M01–M12, P06, R04/R11), D98, D99, D101, D106, D109, D110, D115, D117–D119. ROADMAP blijft enige planning, DATA-MODEL het conceptuele model. Geen formele ISA-conformiteitsclaim: de vertaling hieronder is een ontwerpbeoordeling op basis van openbare ISA-95/OPC UA-modellen.
 
 ## 1. Gap-analyse (schema 0161)
 
@@ -71,6 +71,7 @@ Nieuwe permissions (domein operations), geen automatische grants, geen uitbreidi
 | `planning.order.manage` | production_planner | product |
 | `planning.schedule.manage` / `planning.schedule.publish` | production_planner | area (via bestaande `resource_area_scope`) |
 | `dispatch.release` | shift_supervisor; `work_release_delegate` (afzonderlijk toe te kennen aan planner of manager, D121) | area + product |
+| `dispatch.preview` | production_planner, manufacturing_manager (controle vooraf zonder vrijgeven, D155, 0259) | area + product |
 | `dispatch.revoke` | shift_supervisor, manufacturing_manager | area + product |
 | `planning.read` | planner, supervisor, manager (operatorprojectie volgt #119) | area/product |
 
@@ -163,11 +164,14 @@ Nieuw onderdeel "Productieorders en werkvrijgave" in het Planning-portaal (centr
 
 De werkvoorraad van de eerste batchstap toont een batch onder werkvrijgave alleen als die geldig is vrijgegeven (actief, niet verlopen, recept niet ingetrokken), via `work_release_startable` (eigenaarrechten, geeft alleen ja/nee). De operator start met het toegekende batchnummer via de bestaande invoerroute; de databasebewaking (0165) blijft de echte poort, ook voor offline wachtrijen. Batches zonder job order ongewijzigd. Het veilige zoekpad van `werkvoorraad` (0075) is na de herdefinitie opnieuw vastgezet; de bestaande beveiligingsregressie ving het verlies. Lokaal: 2145/2145 SQL, 134/134 API (start via `/registraties`: ingetrokken 409, na hervrijgave 201 met hetzelfde nummer, daarna geen intrekking meer).
 
-## Open grenzen
+## Historische open grenzen op schema 0169
 
-Schema 0169. Offline: een pc met een oude werkvoorraad kan een ingetrokken batch nog tonen; de server weigert de start bij synchronisatie (bestaande conflictafhandeling); offline geldigheid volgt fase 6 (#122). Integrale audit, testreview en faseacceptatie volgen; job responses voorlopig als projectie, afronding/terugmelding in fase 6. Datamodeldiagrammen en `docs/DATABASE.md` worden volgens D115 vóór faseacceptatie gegenereerd; generatorclassificatie is bijgewerkt. Geen Control Recipe, uitvoering, offline geldigheid of synchronisatie (fase 6). Geen ERP-koppeling (#6, fase 12). Geen formele ISA-conformiteit. Geen runtimebewijs, merge of release geclaimd.
+Dit is de toenmalige tussenstand vóór fase 6, niet de actuele scope. Offline: een pc met een oude werkvoorraad kan een ingetrokken batch nog tonen; de server weigert de start bij synchronisatie (bestaande conflictafhandeling); offline geldigheid volgt fase 6 (#122). Integrale audit, testreview en faseacceptatie volgen; job responses voorlopig als projectie, afronding/terugmelding in fase 6. Datamodeldiagrammen en `docs/DATABASE.md` worden volgens D115 vóór faseacceptatie gegenereerd; generatorclassificatie is bijgewerkt. Geen Control Recipe, uitvoering, offline geldigheid of synchronisatie (fase 6). Geen ERP-koppeling (#6, fase 12). Geen formele ISA-conformiteit. Geen verdere runtime-, merge- of releaseclaim vanuit deze toenmalige tussenstand.
 
 ## Technische afsluiting — review A01–A04 (29 november 2026)
 
 Implementatie en geregistreerde audit komen overeen; geen correctie in de database of de schermen nodig. A01 opgenomen in de bestaande Chrome-regressie (F5-119-I). Twee nieuwe risico's voor fase 6: officiële nummeruitgifte telt door vanaf het hoogste bestaande nummer, zodat een vrij ingevoerd hoog nummer uit de tijdelijke operatorroute de vrijgave voor de rest van het jaar blokkeert (R-F5-01); de start toetst nog geen kwalificatie of toewijzing van de operator (R-F5-02). Beide verplicht in #120; ketenregressie MBR → uitvoering in #148. Details en bewijs in ACCEPTANCE-CRITERIA. De granulariteit (work request per lot, job order per batch), rolverdeling, wachtwoordbevestiging en het moment van nummeruitgifte zijn projectbesluiten (D121/D122), geen letterlijke ISA-verplichtingen.
 
+## D161 – uitbreiding van de planbare doelsoort (K7)
+
+De eerdere uitsluitend batchgebonden job order in §2/B1 is voor toekomstige directe lotproductie herzien: één work request per lot, voor direct lot één lot-job order zonder batch. Bestaande batch-job orders en batch→lotvorming blijven. D161 en [herstelcontract §7](../project/RECOVERY-6.1.md#7-k7--receptgebonden-uitvoeringsniveau-en-directe-lots-d161) zijn leidend voor de ontwerpuitwerking; schema-/API-contract nog niet vastgesteld. D160/K8 reserveert lotnummer per product bij work request, ook direct; D121 persoonlijke uitgifte en functiescheiding ongewijzigd. Geen tweede planning-/uitgifteroute of fictieve batch. Eerdere beschrijvingen blijven historische implementatiebasis.

@@ -9,6 +9,7 @@ export const sessie = {
     try { return localStorage.getItem(TOKEN); } catch { return null; }
   },
   set token(t: string | null) {
+    if (this.token !== t && typeof window !== "undefined") window.dispatchEvent(new Event("genealogy-invalidated"));
     try {
       if (localStorage.getItem(TOKEN) !== t) {
         wisPortaloverdracht();
@@ -44,7 +45,7 @@ export class ApiFout extends Error {
   constructor(public status: number, bericht: string) { super(bericht); }
 }
 
-export async function stuur<T>(methode: string, pad: string, body?: unknown, token?: string): Promise<T> {
+export async function stuur<T>(methode: string, pad: string, body?: unknown, token?: string, signal?: AbortSignal): Promise<T> {
   const headers: Record<string, string> = {};
   if (body !== undefined) headers["content-type"] = "application/json";
   // Een eigen token: het tijdelijke na een inlog met een tijdelijk wachtwoord (#76), dat niet wordt bewaard.
@@ -52,7 +53,7 @@ export async function stuur<T>(methode: string, pad: string, body?: unknown, tok
   if (t) headers.authorization = `Bearer ${t}`;
   let r: Response;
   try {
-    r = await fetch(pad, { method: methode, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    r = await fetch(pad, { method: methode, headers, body: body === undefined ? undefined : JSON.stringify(body), signal });
   } catch {
     throw new ApiFout(0, "Geen verbinding met de server. Controleer het netwerk en probeer het opnieuw.");
   }
@@ -79,6 +80,7 @@ let projection: Permissions | null = null;
 let projectionToken: string | null = null;
 let requestGeneration = 0;
 export async function vernieuwRechten(): Promise<boolean> {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event("genealogy-invalidated"));
   const token = sessie.token;
   const generation = ++requestGeneration;
   projection = null;
@@ -127,6 +129,11 @@ export const magMiddelenstatus = () => !!rechten()?.personal && (rechten()?.reso
 export const magWerkstationbeheer = () => !!rechten()?.personal && heeftRecht("resource.catalog.manage");
 // #117.5: menusignaal uit de server (ook gebiedsgrants); geen machtiging.
 export const magWerkplanning = () => !!rechten()?.personal && rechten()?.workPlanning === true;
+// W46-12-A (D147): regelkaarten per doel van de meting; elk domein heeft een eigen leesrecht.
+export const SPC_PROCESS = ["spc.process.read.engineering","spc.process.read.quality","spc.process.read.operations","spc.process.read.analysis","spc.process.read.maintenance"];
+export const SPC_PRODUCT = ["spc.product.read.engineering","spc.product.read.quality","spc.product.read.operations","spc.product.read.analysis"];
+export const magProcesregelkaarten = () => !!rechten()?.personal && heeftProductRecht(...SPC_PROCESS);
+export const magProductregelkaarten = () => !!rechten()?.personal && heeftProductRecht(...SPC_PRODUCT);
 export const magMiddelstilstand = () => !!rechten()?.personal && heeftRecht("downtime.read","maintenance.downtime.read");
 export const PORTALEN: Portaal[] = [
   { id: "maintenance", naam: "Maintenance", klaar: true, onderdelen: [
@@ -143,6 +150,7 @@ export const PORTALEN: Portaal[] = [
     { pad: "recepten", naam: "Master Recipes", toegestaan: magReceptconcept },
     { pad: "beoordelingen", naam: "Receptbeoordelingen", toegestaan: magReceptbeoordeling },
     { pad: "receptwijzigingen", naam: "Wijzigingen Control Recipe", toegestaan: () => !!rechten()?.personal && heeftProductRecht("control_recipe.change.approve.engineering") },
+    { pad: "regelkaarten", naam: "Procesregelkaarten", toegestaan: magProcesregelkaarten },
   ]},
   { id: "kwaliteit", naam: "Kwaliteit", klaar: true, onderdelen: [
     { pad: "overzicht", naam: "Overzicht", toegestaan: kwaliteitLees },
@@ -151,9 +159,8 @@ export const PORTALEN: Portaal[] = [
     } },
     { pad: "lotpaspoort", naam: "Lotpaspoort", toegestaan: kwaliteitLees },
     { pad: "grondstoffen", naam: "Grondstoffen terugzoeken", toegestaan: kwaliteitLees },
-    { pad: "regelkaarten", naam: "Regelkaarten", toegestaan: kwaliteitLees },
+    { pad: "regelkaarten", naam: "Productregelkaarten", toegestaan: magProductregelkaarten },
     { pad: "afwijkingen", naam: "Afwijkingen", toegestaan: kwaliteitLees },
-    { pad: "trend", naam: "Trend per veld", toegestaan: kwaliteitLees },
     { pad: "herbewerkingen", naam: "Herbewerkingen en afkeur", toegestaan: () => lees() && heeftRecht("inspection.read","operations.rework.order") },
     { pad: "specificaties", naam: "Historische specificaties", toegestaan: kwaliteitLees },
     { pad: "receptwijzigingen", naam: "Wijzigingen Control Recipe", toegestaan: () => !!rechten()?.personal && heeftProductRecht("control_recipe.change.approve.quality") },
@@ -163,7 +170,7 @@ export const PORTALEN: Portaal[] = [
     { pad: "doorlooptijden", naam: "Doorlooptijden", toegestaan: () => heeftRecht("execution.read","analysis.execution.read") },
     { pad: "week", naam: "Productie per week", toegestaan: () => heeftRecht("execution.read","analysis.execution.read") },
     { pad: "correcties", naam: "Correcties", toegestaan: () => heeftRecht("execution.correct","analysis.execution.read") },
-    { pad: "offline-invoer", naam: "Offline invoer ter beoordeling", toegestaan: () => heeftRecht("execution.correct") },
+    { pad: "offline-invoer", naam: "Invoer ter beoordeling", toegestaan: () => heeftRecht("execution.correct") },
     { pad: "receptwijzigingen", naam: "Wijzigingen Control Recipe", toegestaan: () => !!rechten()?.personal && heeftProductRecht("control_recipe.change.request") },
     { pad: "uitvoering", naam: "Batchuitvoering", toegestaan: () => !!rechten()?.personal && heeftProductRecht("execution.hold") },
     { pad: "overdracht", naam: "Ploegoverdracht", toegestaan: () => heeftRecht("handover.read") },
@@ -178,7 +185,7 @@ export const PORTALEN: Portaal[] = [
     { pad: "lots", naam: "Lotvoorstellen", toegestaan: planningLees, teller: async () => (await haal<unknown[]>("/planning/lotvoorstellen")).length },
     { pad: "producten", naam: "Producten", toegestaan: planningLees },
     { pad: "capaciteit", naam: "Capaciteit", toegestaan: planningLees, teller: async () => (await haal<{ nog_invullen: number }>("/planning/capaciteit")).nog_invullen },
-    { pad: "werkvrijgave", naam: "Productieorders en werkvrijgave", toegestaan: magWerkplanning },
+    { pad: "werkvrijgave", naam: "Productieorders en werkuitgifte", toegestaan: magWerkplanning },
   ]},
   { id: "beheer", naam: "Beheer", klaar: true, onderdelen: [
     { pad: "stappen", naam: "Stappen en velden", toegestaan: () => lees() && heeftRecht("process.parameter.manage") },
@@ -190,6 +197,7 @@ export const PORTALEN: Portaal[] = [
     { pad: "oorzaken", naam: "Oorzaken van stilstand", toegestaan: () => heeftRecht("downtime.reason.manage") },
     { pad: "pcs", naam: "Pc's", toegestaan: () => heeftRecht("workstation.manage") },
     { pad: "logboek", naam: "Logboek", toegestaan: () => heeftRecht("system.read") },
+    { pad: "startblokkades", naam: "Startblokkades", toegestaan: () => heeftRecht("system.read") },
     { pad: "server", naam: "Server", toegestaan: () => heeftRecht("system.read") },
   ]},
 ];

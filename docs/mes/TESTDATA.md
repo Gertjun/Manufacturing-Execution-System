@@ -44,7 +44,7 @@ Ontwerp, 30 november 2026. Besluiten van Geert (D132): representatieve MES-testd
 |---|---|
 | Bestand | `tools/pakket/testdata.sql` (bestaat al): data-only dump van de gegenereerde database, zonder `schema_versie`, `onderhoud_log` en `inlogpoging`, met de schemaversie in de kop. |
 | Schermtests | `tests/test_schermen.sh` laadt deze dump in plaats van de generator te draaien (productie, formaten, nalevering en de andere selecties op verse testdata). Sneller en gelijk aan wat Geert in het pakket ziet. |
-| Actualiteit | Een test vergelijkt de schemaversie in de dump met de laatste migratie en laadt de dump op het actuele schema; na een migratie die de data raakt moet de dump opnieuw gemaakt worden (`tools/testdata/maak.sh`). |
+| Actualiteit | Een test vergelijkt de schemaversie in de dump met de laatste migratie en laadt de dump op het actuele schema; na iedere migratie moet de vaste dump conform D136 opnieuw worden gegenereerd met `tools/testdata/maak.sh`; volg de [centrale teststrategie](../project/TEST-STRATEGY.md). |
 | Generator zelf | `tests/test_tools.sh` draait de generator kort (enkele dagen) op CI, zodat hij blijft werken. |
 
 ## 6. Testverwachtingen
@@ -59,7 +59,9 @@ Tests die nu uitgaan van PoC-testdata (aantallen, lotvoorstellen, ongeplande bat
 4. Referentieset REF- en vergelijkingshulp; handleidingen en vergelijkingslijst.
 5. Dump, laden in schermtests en pakket, testreview; daarna gericht CI-bewijs en acceptatie op een eigen concept-PR.
 
-## 8. Stand van de bouw (30 november 2026)
+## 8. Historische stand en bewijs (30 november 2026)
+
+De onderstaande resultaten zijn momentopnamen op de vermelde commits/dumps, geen actuele openstaande opdrachten of bewijs voor latere schema's. De actuele roadmap en centrale teststrategie zijn leidend.
 
 Gebouwd in `tools/testdata/` (`kern.ts` tijd en API, `stam.ts`, `recept.ts`, `productie.ts` met een gebeurtenissenagenda, `overig.ts`, `genereer.ts`, `vergelijk.ts`, `maak.sh`) en `tools/pakket/naar_nu.sql`. Inhoud bij 90 dagen: drie producten met Master Recipe (PRD-A revisie 2 halverwege, PRD-B een afgekeurde ronde), weekorders met work requests van vier batches, middel en uitvoerder per batch, dagelijkse werkvrijgave door de ploegleider, uitvoering van alle Control Recipe-stappen met bevestigde instructie, grondstofpartijen en meetpatronen, keuringen TK1/TK2/S18.3/EK, beoordelingen en afkeur (lot met minder batches, reden en goedkeuring), herbewerkingen, lots met lotstappen, stilstand (PS7 vaker), overdrachten en gelezen meldingen; vooruitplanning van een week; op de laatste dag lopende en vrijgegeven maar niet gestarte batches. Referentieset: REF-PRD, REF-RECEPT, REF-MIX-1/2, order REF-ORDER met één lot van vier batches.
 

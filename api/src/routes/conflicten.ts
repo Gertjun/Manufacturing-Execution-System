@@ -1,6 +1,8 @@
 import { Type } from "@fastify/type-provider-typebox";
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
-import { invoerTransactie, persoonlijkeTransactie } from "../auth.js";
+import { invoerContext, invoerTransactie, persoonlijkeTransactie } from "../auth.js";
+import { containsSecret } from "../geheim.js";
+import { storableBodyFor } from "../bekendevelden.js";
 import { personalSession } from "../modules/authorization/access.js";
 import { lees } from "../db.js";
 import { ApiFout, niet } from "../fouten.js";
@@ -96,12 +98,94 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
   }, async (req) => persoonlijkeTransactie(app.db, req, async (tx) =>
     (await tx.query("SELECT fabriek.execution_input_case_mine() AS data")).rows[0].data));
 
+  // #161 (D164): bestaat er voor exact deze lokaal bewaarde verzoeken een eigen centrale zaak, en met welke status?
+  // Geen tijdvenster; alleen zaken van de ingelogde gebruiker (andere eigenaar: geen antwoord).
+  app.post("/offline-invoer/status", {
+    preHandler: personalSession,
+    schema: { tags: ["conflicten"], description: "Status van eigen centrale zaken voor lokaal bewaarde, geweigerde wachtrijverzoeken.",
+      body: Type.Object({ requests: Type.Array(Type.Object({ path: Type.String({ minLength: 1, maxLength: 200 }),
+        request_key: Type.String({ minLength: 1, maxLength: 200 }), registered_at: Type.String({ minLength: 20, maxLength: 40 }) },
+        { additionalProperties: false }), { maxItems: 100 }) }, { additionalProperties: false }),
+      response: { 200: Type.Array(Type.Object({ path: Type.String(), request_key: Type.String(), registered_at: Type.String(), case_id: Type.String(),
+        status: Type.Union([Type.Literal("open"), Type.Literal("handled"), Type.Literal("rejected")]), payload: Type.Unknown() })) } },
+  }, async (req) => persoonlijkeTransactie(app.db, req, async (tx) =>
+    (await tx.query("SELECT fabriek.execution_input_case_lookup($1::jsonb) AS data", [JSON.stringify(req.body.requests)])).rows[0].data));
+
+  // #177 (D174): alleen de status van zaken die op deze pc zijn vastgelegd (ook van een collega), zonder inhoud, naam of
+  // reden. Zo kan de pc een afgesloten zaak van een collega archiveren zonder dat die collega eerst weer inlogt.
+  app.post("/offline-invoer/zaakstatus", {
+    preHandler: personalSession,
+    config: { directOnly: true },
+    schema: { tags: ["conflicten"], description: "Status (open, afgehandeld, afgewezen) van centrale zaken die op deze pc zijn vastgelegd; geen inhoud.",
+      body: Type.Object({ cases: Type.Array(Type.String({ format: "uuid" }), { minItems: 1, maxItems: 100 }) }, { additionalProperties: false }),
+      response: { 200: Type.Array(Type.Object({ case_id: Type.String(),
+        status: Type.Union([Type.Literal("open"), Type.Literal("handled"), Type.Literal("rejected")]) }, { additionalProperties: false })) } },
+  }, async (req) => {
+    const { pcId } = await invoerContext(app.db, req);
+    return persoonlijkeTransactie(app.db, req, async (tx) =>
+      (await tx.query("SELECT fabriek.execution_input_case_pc_status($1,$2::jsonb) AS data", [pcId, JSON.stringify(req.body.cases)])).rows[0].data);
+  });
+
+  // #169 pakket 1 (D167): de oorspronkelijke persoon bevestigt met zijn wachtwoord dat achtergebleven invoer op deze pc van
+  // hem is. De server legt niets vast; de pc verstuurt de invoer daarna op zijn eigen naam en elk verzoek wordt opnieuw getoetst.
+  app.post("/offline-invoer/eigen-bevestigen", {
+    preHandler: personalSession,
+    config: { directOnly: true },
+    schema: { tags: ["conflicten"], description: "Eigen achtergebleven invoer op deze pc bevestigen met het wachtwoord.",
+      body: Type.Object({ wachtwoord: Type.String({ minLength: 1, maxLength: 200 }) }, { additionalProperties: false }),
+      response: { 200: Type.Object({ status: Type.Literal("ok") }), 403: Type.Object({ fout: Type.String() }), 429: Type.Object({ fout: Type.String() }) } },
+  }, async (req, reply) => {
+    await invoerContext(app.db, req);
+    const r = await persoonlijkeTransactie(app.db, req, async (tx) =>
+      (await tx.query("SELECT fabriek.leftover_input_confirm($1) AS data", [req.body.wachtwoord])).rows[0].data as { status: string });
+    if (r.status === "denied") return reply.status(403).send({ fout: "Het wachtwoord klopt niet" } as never);
+    if (r.status === "locked") return reply.status(429).send({ fout: "Te veel onjuiste pogingen. Wacht even en probeer het opnieuw" } as never);
+    if (r.status !== "ok") throw new ApiFout(409, "Bevestigen is niet gelukt");
+    return { status: "ok" as const };
+  });
+
+  // #169 pakket 1 (D167): een ploegleider stuurt achtergebleven invoer van een afwezige collega met reden en wachtwoord naar
+  // Invoer ter beoordeling. Per regel een open zaak met de oorspronkelijke inhoud, persoon en pc; niets wordt verwerkt.
+  app.post("/offline-invoer/achtergebleven", {
+    preHandler: personalSession,
+    config: { directOnly: true },
+    schema: { tags: ["conflicten"], description: "Achtergebleven invoer van een collega op deze pc met reden naar Invoer ter beoordeling.",
+      body: Type.Object({
+        reden: Type.String({ minLength: 3, maxLength: 500 }),
+        wachtwoord: Type.String({ minLength: 1, maxLength: 200 }),
+        regels: Type.Array(Type.Object({
+          path: Type.String({ minLength: 1, maxLength: 200 }),
+          request_key: Type.String({ minLength: 1, maxLength: 200 }),
+          registered_at: Type.Optional(Type.Union([Type.String({ minLength: 20, maxLength: 40 }), Type.Null()])),
+          payload: Type.Unknown(),
+          user_id: Type.Optional(Type.Union([Type.String({ format: "uuid" }), Type.Null()])),
+          operator_id: Type.Optional(Type.Union([Type.String({ format: "uuid" }), Type.Null()])),
+        }, { additionalProperties: false }), { minItems: 1, maxItems: 100 }),
+      }, { additionalProperties: false }),
+      response: { 200: Type.Object({ status: Type.Literal("recorded"), cases: Type.Array(Type.Object({ path: Type.String(), request_key: Type.String(), case_id: Type.String(), case_status: Type.String() })) }),
+        403: Type.Object({ fout: Type.String() }), 429: Type.Object({ fout: Type.String() }) } },
+  }, async (req, reply) => {
+    // D166: inhoud met een wachtwoord of token wordt nooit als zaak bewaard.
+    if (req.body.regels.some((r) => containsSecret(r.payload))) throw new ApiFout(400, "Deze invoer bevat een wachtwoord of token en wordt niet bewaard");
+    const { pcId } = await invoerContext(app.db, req);
+    const r = await persoonlijkeTransactie(app.db, req, async (tx) =>
+      (await tx.query("SELECT fabriek.leftover_input_case_record($1,$2,$3,$4::jsonb) AS data",
+        // #170 (D174): per regel alleen de velden die de route van die regel kent.
+        [req.body.reden, req.body.wachtwoord, pcId, JSON.stringify(req.body.regels.map((r) => ({ ...r, payload: storableBodyFor(r.path, r.payload) })))])).rows[0].data as { status: string; cases?: unknown[] });
+    // Een onjuist wachtwoord is geteld en vastgelegd; daarom geen fout binnen de transactie.
+    if (r.status === "denied") return reply.status(403).send({ fout: "Het wachtwoord klopt niet" } as never);
+    if (r.status === "locked") return reply.status(429).send({ fout: "Te veel onjuiste pogingen. Wacht even en probeer het opnieuw" } as never);
+    return r as never;
+  });
+
   app.post("/offline-invoer/:id/afhandelen", {
     preHandler: personalSession,
     schema: { tags: ["conflicten"], params: Type.Object({ id: Type.String({ format: "uuid" }) }),
       body: Type.Object({ besluit: Type.Union([Type.Literal("rejected"), Type.Literal("handled")]), reden: Type.String({ minLength: 3, maxLength: 500 }),
         wachtwoord: Type.String({ minLength: 1, maxLength: 200 }) }, { additionalProperties: false }),
-      response: { 200: Type.Object({ status: Type.String() }), 403: Type.Object({ status: Type.String() }), 429: Type.Object({ status: Type.String() }) } },
+      // Een 403 is een onjuist wachtwoord (status) of een databaseregel, zoals vier ogen (fout, D167).
+      response: { 200: Type.Object({ status: Type.String() }),
+        403: Type.Object({ status: Type.Optional(Type.String()), fout: Type.Optional(Type.String()) }), 429: Type.Object({ status: Type.String() }) } },
   }, async (req, reply) => {
     const r = await persoonlijkeTransactie(app.db, req, async (tx) =>
       (await tx.query("SELECT fabriek.execution_input_case_resolve_confirmed($1,$2,$3,$4) AS data", [req.params.id, req.body.besluit, req.body.reden, req.body.wachtwoord])).rows[0].data as { status: string });

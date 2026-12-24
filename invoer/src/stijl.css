@@ -56,6 +56,8 @@ a { color: var(--actie); }
 .verbinding.uit span { background: var(--signaal); padding: var(--space-1) var(--space-2); border-radius: var(--radius-xs); }
 .verbinding.uit::before { background: var(--grens); box-shadow: 0 0 0 2px var(--signaal); }
 .verbinding.probleem { background: var(--grens); color: var(--op-kleur); }
+.verbinding.review { background: var(--signaal); color: var(--inkt); }
+.verbinding.review::before { background: var(--inkt); }
 
 /* ---------- Schermen ---------- */
 #scherm h1, #scherm h2 { color: var(--mes-structuur); }
@@ -98,6 +100,8 @@ a { color: var(--actie); }
 @media screen {
   .tegel, .rij, .veld { border-radius: var(--mes-kaart-radius); }
 }
+/* #160/122 (D175): wat klaarstaat maar nu niet kan starten, op een eigen regel. */
+.tile-blocked { display: block; }
 .tegel-werk b { color: var(--inkt); }
 /* Stappen zonder werk zijn rustig, zodat stappen met werk opvallen (richtlijnen §0). */
 .tegel.leeg { background: transparent; border-color: var(--lijn); }
@@ -126,6 +130,10 @@ label.rij input[type="checkbox"] { width: 28px; height: 28px; accent-color: var(
 .label-wacht { color: var(--inkt); background: var(--signaal); border-color: var(--signaal); }
 .label-open { color: var(--actie); }
 .label-afgerond { color: var(--inkt-zacht); }
+/* #169 pakket 2 (D171): eigen start die de server weigerde; opnieuw starten kan. */
+.label-refused { color: var(--grens); background: var(--grens-vlak); }
+.label-earlier { color: var(--inkt); background: var(--signaal-vlak); }
+.notice-earlier { padding: var(--space-3); border-left: var(--mes-linkeraccent) solid var(--signaal); background: var(--signaal-vlak); margin: var(--space-3) 0; }
 
 /* ---------- Formulier ---------- */
 .formulier { display: grid; gap: var(--space-2); margin-top: var(--space-4); }
@@ -138,6 +146,9 @@ label.rij input[type="checkbox"] { width: 28px; height: 28px; accent-color: var(
 .veld-code { font-weight: 700; font-size: var(--text-md); }
 .veld-grens { font-size: var(--text-sm); color: var(--inkt-zacht); }
 .veld-invoer { display: flex; gap: var(--space-3); flex-wrap: wrap; }
+/* #167 (D175): een middel heeft een code en een naam; de keuzelijst krijgt de breedte die daarvoor nodig is. */
+.veld-invoer label:has(select), .veld-rechts label:has(select) { flex: 1 1 100%; grid-template-columns: minmax(0, 1fr); max-width: 34em; }
+.veld-invoer label select, .veld-rechts label select { width: 100%; min-width: 0; font-weight: 400; text-overflow: ellipsis; }
 .veld-invoer label { display: grid; gap: var(--space-1); font-size: var(--text-sm); color: var(--inkt-zacht); }
 input[type="text"], input[type="password"], select, textarea {
   font: inherit; font-size: var(--text-lg); min-height: calc(var(--doel-min) + var(--space-2)); padding: var(--space-1) var(--space-3); width: 9em;
@@ -194,6 +205,9 @@ input[aria-invalid="true"] { border-color: var(--grens); border-width: 3px; }
 .melding.met-actie { pointer-events: auto; display: flex; align-items: center; gap: var(--space-4); }
 .melding-knop { font: inherit; font-weight: 700; color: var(--op-kleur); background: transparent; border: 1.5px solid var(--op-kleur); border-radius: var(--radius-sm); min-height: var(--doel-min); padding: 0 var(--space-3); cursor: pointer; }
 .melding-knop:hover { background: var(--menu-hover); }
+.toast-close { font: inherit; font-size: 1.4em; line-height: 1; color: var(--op-kleur); background: transparent; border: 0; border-radius: var(--radius-sm); min-width: var(--doel-min); min-height: var(--doel-min); margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-3)) calc(-1 * var(--space-2)) 0; cursor: pointer; }
+.toast-close:hover { background: var(--menu-hover); }
+.toast-close:focus-visible, .melding-knop:focus-visible { outline: 2px solid var(--op-kleur); outline-offset: 2px; }
 .melding-fout { background: var(--grens); }
 .melding-ok { background: var(--ok); }
 
@@ -375,3 +389,11 @@ a.balk-wie { text-decoration: none; display: inline-flex; align-items: center; }
 @media screen {
   .meer-paneel .mes-versie { color: var(--inkt-zacht); padding: var(--space-1) var(--space-3); }
 }
+
+/* H6-045: compact source context, separate from status and alarm semantics. */
+.registration-context { display: grid; gap: var(--space-1); padding: var(--space-2) var(--space-3); margin-block: var(--space-2); border-inline-start: var(--mes-linkeraccent) solid var(--mes-uitvoering); background: var(--vlak); overflow-wrap: anywhere; min-width: 0; }
+.registration-context p { margin: 0; }
+/* #169 pakket 1 (D167): inhoud van achtergebleven invoer, alleen voor een ploegleider. */
+pre.code { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-sm); margin: var(--space-2) 0 0; }
+.achtergebleven .rij > div { flex: 1 1 auto; min-width: 0; }
+.achtergebleven details { margin-top: var(--space-2); }

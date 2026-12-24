@@ -51,11 +51,23 @@ try {
   console.log("\nOverzicht");
   await inloggen("kwaliteit1");
   await page.getByRole("heading", { name: "Kwaliteit", exact: true }).waitFor();
-  await page.getByRole("link", { name: "Regelkaarten" }).click();
-  await page.getByRole("heading", { name: "Regelkaarten" }).waitFor();
+  // W46-12-A (D147): in Kwaliteit staan de productregelkaarten; de procesregelkaarten via Soort.
+  await page.getByRole("link", { name: "Productregelkaarten" }).click();
+  await page.getByRole("heading", { name: "Productregelkaarten" }).waitFor();
   await page.locator("tbody tr").first().waitFor();
-  const [{ n }] = await q("SELECT count(*)::int AS n FROM fabriek.veld WHERE actief");
-  check("Eén regel per actief veld", (await page.locator("tbody tr").count()) === n, String(n));
+  const [{ n: nProduct }] = await q("SELECT count(*)::int AS n FROM fabriek.veld WHERE actief AND measurement_purpose='product'");
+  const [{ n: nProces }] = await q("SELECT count(*)::int AS n FROM fabriek.veld WHERE actief AND measurement_purpose='process'");
+  check("W46-12-A Kwaliteit: één regel per actieve productmeting", (await page.locator("tbody tr").count()) === nProduct, String(nProduct));
+  check("W46-12-A Kwaliteit: geen menupunt Regelkaarten meer met alle velden", (await page.getByRole("link", { name: "Regelkaarten", exact: true }).count()) === 0);
+  if (process.env.MES_SCREENSHOTS === "review") await page.screenshot({ path: `${SHOTS}/01a-productregelkaarten.png`, fullPage: true });
+  // D154 (voorstel 8): geen keuze Soort meer; de procesregelkaarten staan in Process Engineering.
+  check("W46-12-A Kwaliteit: geen keuze Soort", (await page.getByLabel("Soort").count()) === 0);
+  await page.locator("main").getByRole("link", { name: "Procesregelkaarten" }).click();
+  await page.getByRole("heading", { name: "Procesregelkaarten" }).waitFor();
+  await page.waitForFunction((n) => document.querySelectorAll("tbody tr").length === n, nProces).catch(() => {});
+  check("W46-12-A Kwaliteit kan de procesregelkaarten lezen", (await page.locator("tbody tr").count()) === nProces, String(nProces));
+  check("W46-12-A procesregelkaarten openen in Process Engineering", page.url().includes("#/engineering/regelkaarten")
+    && (await page.locator("tbody tr a").first().getAttribute("href")).startsWith("#/engineering/regelkaarten/"));
   if (process.env.MES_SCREENSHOTS === "review") await page.screenshot({ path: `${SHOTS}/01-overzicht.png`, fullPage: true });
   // #57: uitleg bij de regelkaarten op het scherm.
   await page.locator("details.uitleg summary").click();
@@ -103,8 +115,88 @@ try {
   check("Weinig metingen (7 dagen): kaart is voorlopig en zonder Cpk", (await page.locator(".tegel", { hasText: "Cpk" }).count()) === 0);
   if (process.env.MES_SCREENSHOTS === "review") await page.screenshot({ path: `${SHOTS}/04-voorlopig.png`, fullPage: true });
   await page.getByLabel("Periode").selectOption("30");
+
+  console.log("\nWie ziet welke regelkaarten (W46-12-A)");
+  // Elke gebruiker in een eigen browsercontext: geen gedeelde sessie.
+  const asUser = async (naam) => {
+    const ctx = await browser.newContext({ viewport: { width: 1920, height: 1080 }, locale: "nl-NL", timezoneId: "Europe/Amsterdam" });
+    const p = await ctx.newPage();
+    p.on("pageerror", (e) => { console.log("  PAGINAFOUT", e.message); fouten++; });
+    await p.goto(`${BASIS}/portaal/#/login`);
+    await p.getByLabel("Gebruikersnaam").fill(naam);
+    await p.getByLabel("Wachtwoord").fill("demo");
+    await p.getByRole("button", { name: "Inloggen" }).click();
+    await p.waitForURL((u) => u.hash === "#/" || u.pathname.startsWith("/invoer/"));
+    if (!new URL(p.url()).pathname.startsWith("/invoer/"))
+      await p.waitForFunction(() => !!document.querySelector("main h1")?.textContent?.startsWith("Welkom,"));
+    return p;
+  };
+  const menuLinks = async (p, portal) => {
+    if (new URL(p.url()).pathname.startsWith("/invoer/")) return [];
+    // De tegels verschijnen pas na het laden van de rechten; wacht er even op.
+    await p.locator(".starttegel").first().waitFor();
+    if (!(await p.locator(`.starttegel-${portal}`).waitFor({ timeout: 5000 }).then(() => true, () => false))) return [];
+    await p.locator(`.starttegel-${portal}`).click();
+    // Wacht tot het portaal echt getekend is (niet meer de startpagina) en het menu er staat.
+    await p.waitForFunction(() => !document.querySelector("main h1")?.textContent?.startsWith("Welkom,"));
+    await p.locator("#menu a").first().waitFor({ state: "attached" });
+    return p.locator("#menu a").evaluateAll((els) => els.map((e) => e.textContent ?? ""));
+  };
+  const eng = await asUser("mes.engineer");
+  const engineer = await menuLinks(eng, "engineering");
+  check("Process Engineering: menupunt Procesregelkaarten voor de engineer", engineer.some((t) => t.includes("Procesregelkaarten")), engineer.join("|"));
+  await eng.locator("#menu").getByRole("link", { name: "Procesregelkaarten" }).click();
+  await eng.getByRole("heading", { name: "Procesregelkaarten" }).waitFor();
+  await eng.locator("tbody tr").first().waitFor();
+  check("Engineer ziet de procesmetingen", (await eng.locator("tbody tr").count()) === nProces);
+  check("Engineer: geen keuze Soort, wel een link naar de productregelkaarten in Kwaliteit", (await eng.getByLabel("Soort").count()) === 0
+    && (await eng.locator('main a[href="#/kwaliteit/regelkaarten"]').count()) === 1);
+  await eng.locator("tbody tr a").first().click();
+  await eng.locator("svg.regelkaart").waitFor();
+  check("Regelkaart opent binnen Process Engineering", eng.url().includes("#/engineering/regelkaarten/")
+    && (await eng.getByRole("link", { name: "Alle procesregelkaarten" }).count()) === 1);
+  if (process.env.MES_SCREENSHOTS === "review") await eng.screenshot({ path: `${SHOTS}/05-engineering.png`, fullPage: true });
+  // H6-104/H6-041: fictitious presentation case, independent of the real DB/SPC check above.
+  const spcPath=url=>url.pathname==="/analyse/regelkaart" && url.searchParams.get("veld")==="S9.1";
+  await eng.route(spcPath,route=>route.fulfill({json:{
+    veld:{code:"S9.1",naam:"Fictieve temperatuur",stap:"PS9",soort:"procesparameter",eenheid:"°C",purpose:"process",grens_min:380,grens_max:440,decimalen:1,grenzen_per_product:false},
+    getekend:"afwijking_van_setting",punten:[
+      {tijd:"2026-01-01T10:00:00Z",nummer:"FICTIEF-A",waarde:0,gemeten:80,setting:80,markering:"ok",signaal:null},
+      {tijd:"2026-01-01T11:00:00Z",nummer:"FICTIEF-B",waarde:10,gemeten:90,setting:80,markering:"buiten_grens",signaal:null},
+      {tijd:"2026-01-01T12:00:00Z",nummer:"FICTIEF-C",waarde:2,gemeten:82,setting:80,markering:"buiten_tolerantie",signaal:1}
+    ],gemiddelde:4,sigma:5,bovengrens:19,ondergrens:-11,mr_gemiddeld:9,mr_bovengrens:29.4,cpk:null,voorlopig:true,min_metingen:20,regels:{"1":"Fictief statistisch signaal"}
+  }}));
+  try {
+    await eng.goto(BASIS+"/portaal/#/engineering/regelkaarten/S9.1");
+    await eng.locator(".stored-assessments").waitFor();
+    check("H6-104: grensafwijking zichtbaar zonder statistisch signaal", (await eng.locator(".stored-assessments tbody tr").filter({hasText:"FICTIEF-B"}).innerText()).includes("Geen"));
+    check("H6-104: afwijkingskader en statistische ruit onafhankelijk", await eng.locator("svg .rk-assessment-limit").count()===1
+      && await eng.locator("svg .rk-assessment-tolerance").count()===1 && await eng.locator("svg .rk-signaal").count()===1);
+    await eng.getByLabel("Weergave").selectOption("gemeten");
+    await eng.locator("svg[aria-label='Gemeten waarde S9.1']").waitFor();
+    check("H6-041: gemeten weergave behoudt beoordeling, geen statistische ruit of actuele veldgrens", await eng.locator("svg .rk-assessment-limit").count()===1
+      && await eng.locator("svg .rk-assessment-tolerance").count()===1 && await eng.locator("svg .rk-signaal, svg .rk-spec").count()===0);
+  } finally { await eng.unroute(spcPath); }
+  await eng.context().close();
+  const mt = await asUser("mes.maintenance");
+  const maintenance = await menuLinks(mt, "engineering");
+  if (maintenance.some((t) => t.includes("Procesregelkaarten"))) {
+    await mt.locator("#menu").getByRole("link", { name: "Procesregelkaarten" }).click();
+    await mt.getByRole("heading", { name: "Procesregelkaarten" }).waitFor();
+    await mt.locator("tbody tr").first().waitFor();
+    check("Onderhoud: procesregelkaarten zonder keuze voor productmetingen", (await mt.getByLabel("Soort").count()) === 0);
+  } else check("Onderhoud: Process Engineering met procesregelkaarten", false, maintenance.join("|") || mt.url());
+  await mt.context().close();
+  for (const naam of ["mes.operator", "mes.planner"]) {
+    const p = await asUser(naam);
+    const links = [...await menuLinks(p, "kwaliteit")];
+    await p.goto(`${BASIS}/portaal/#/`).catch(() => {});
+    links.push(...await menuLinks(p, "engineering"));
+    check(`${naam} ziet geen regelkaarten`, !links.some((t) => /regelkaarten/i.test(t)), links.join("|"));
+    await p.context().close();
+  }
 } catch (e) {
-  console.log("  AFGEBROKEN", e.message.split("\n")[0]);
+  console.log("  AFGEBROKEN", e.message.split("\n")[0], (e.stack ?? "").split("\n").find((l) => l.includes("regelkaarten.mjs")) ?? "");
   await shot("fout").catch(() => {});
   fouten++;
 } finally {

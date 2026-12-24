@@ -3,7 +3,7 @@
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { bouwApp, startpagina, type App } from "../src/app.js";
 import { maakPool, controleerRuntimeRechten, type Db } from "../src/db.js";
 
@@ -129,6 +129,41 @@ after(async () => {
   if (app) await app.close();
   if (db) await db.end();
   if (beheerDb) await beheerDb.end();
+});
+
+describe("W46-03-A standaard MES-demoautorisaties", () => {
+  test("werkelijke demoaccounts zonder tijdelijke grants: middelen en security gescheiden", async () => {
+    const matrix = [
+      ["mes.maintenance", true, true, false, false],
+      ["mes.security.a", false, false, true, false],
+      ["mes.security.b", false, false, false, false],
+      ["mes.system", false, false, false, true],
+      ["mes.operator", false, false, false, false],
+      ["mes.planner", false, false, false, false],
+    ] as const;
+    for (const [name, catalog, status, scope, accounts] of matrix) {
+      const token = await login(name);
+      const p = await verzoek("GET", "/auth/permissions", token);
+      assert.equal(p.status, 200, name);
+      assert.equal(p.body.resourceCatalog, catalog, name);
+      assert.equal(p.body.resourceStatus, status, name);
+      assert.equal(p.body.global.includes("resource.scope.manage"), scope, name);
+      assert.equal(p.body.global.includes("account.manage"), accounts, name);
+      for (const [path, allowed] of [
+        ["/resources/", catalog],
+        ["/resources/capabilities", catalog],
+        ["/resources/workstations", catalog],
+        ["/resources/statuses", status],
+        ["/resources/scopes", scope],
+        ["/beheer/gebruikers", accounts],
+      ] as const) {
+        const response = await verzoek("GET", path, token);
+        assert.equal(response.status, allowed ? 200 : 403, name + " " + path + " " + JSON.stringify(response.body));
+      }
+      assert.equal(p.body.global.includes("dispatch.release"), false, name);
+      assert.equal(p.body.global.includes("recipe.release"), false, name);
+    }
+  });
 });
 
 describe("D24 effectieve runtime-rechten", () => {
@@ -356,6 +391,10 @@ describe("productie van batch tot lot", () => {
       grondstoffen: [{ code: "GS-A", partij: "LEV-PAPIER-75", hoeveelheid: 120 }],
     };
     assert.equal((await verzoek("POST", "/nalevering", op, body)).status, 403);
+    for (const id of [null, randomUUID()]) {
+      const wrongContract = await verzoek("POST", "/nalevering", pl, { ...body, control_recipe_stap_id: id });
+      assert.equal(wrongContract.status, 400, JSON.stringify(wrongContract.body));
+    }
     const r = await verzoek("POST", "/nalevering", pl, body);
     assert.equal(r.status, 201, JSON.stringify(r.body));
     assert.equal(r.body.status, "afgerond");
@@ -423,6 +462,25 @@ describe("productie van batch tot lot", () => {
     assert.match(laat.body.fout, /intussen/);
     await verzoek("POST", `/registraties/${id}/grondstoffen`, op, { grondstoffen: [{ code: "GS-A", partij: "LEV-GS-A-TEST" }] });
     assert.equal((await verzoek("POST", `/registraties/${id}/afronden`, op)).status, 200);
+    // #180 (D174, 0286): dezelfde afronding nog eens (antwoord kwam niet aan): lukt, en verandert niets.
+    const voor = (await beheerDb.query("SELECT status,afgerond_op,afgerond_door,afgerond_pc_id FROM fabriek.stapregistratie WHERE id=$1", [id])).rows[0];
+    const nogEens = await verzoek("POST", `/registraties/${id}/afronden`, op, undefined, { "x-batchgui-moment": new Date().toISOString(), "x-batchgui-verzonden": new Date().toISOString() });
+    assert.equal(nogEens.status, 200, JSON.stringify(nogEens.body));
+    assert.deepEqual((await beheerDb.query("SELECT status,afgerond_op,afgerond_door,afgerond_pc_id FROM fabriek.stapregistratie WHERE id=$1", [id])).rows[0], voor);
+    // Een ander kan een afgeronde stap niet nog eens afronden.
+    const ander = await verzoek("POST", `/registraties/${id}/afronden`, pl);
+    assert.equal(ander.status, 422, JSON.stringify(ander.body));
+    assert.match(ander.body.fout, /al afgerond of afgebroken/);
+    // G-170-B2 T-V05: alleen zelfde operator én zelfde pc. Zelfde operator op een andere pc, of een andere operator op
+    // dezelfde pc: geweigerd.
+    const completedPc = (await beheerDb.query("SELECT p.naam FROM fabriek.stapregistratie r JOIN fabriek.pc p ON p.id=r.afgerond_pc_id WHERE r.id=$1", [id])).rows[0].naam;
+    assert.equal(completedPc, "PC-01");
+    const opElders = await verzoek("POST", `/registraties/${id}/afronden`, await login("operator.c", "PC-02"));
+    assert.equal(opElders.status, 422, JSON.stringify(opElders.body));
+    assert.match(opElders.body.fout, /al afgerond of afgebroken/);
+    const opB = await verzoek("POST", `/registraties/${id}/afronden`, await login("operator.b", "PC-01"));
+    assert.equal(opB.status, 422, JSON.stringify(opB.body));
+    assert.match(opB.body.fout, /al afgerond of afgebroken/);
   });
 
   test("vier batches doorlopen PS1-PS15 en worden een lot", async () => {
@@ -502,11 +560,15 @@ describe("productie van batch tot lot", () => {
     assert.equal(pas.status, 200);
     assert.equal(pas.body.aantal_afwijkingen, 1); // S18.3 poging 1; S1.1 was gecorrigeerd
     assert.equal(pas.body.regels[0].veld, "S18.3");
+    assert.equal(pas.body.regels[0].registration_id, r18.body.id);
     const alleen = await verzoek("GET", "/lots/L-2026-0001/paspoort?alleenAfwijkingen=true", op);
     assert.equal(alleen.body.regels.length, 1);
 
     // Eén meting met alles eromheen (#56).
-    const m18 = await verzoek("GET", "/lots/L-2026-0001/meting?nummer=L-2026-0001&stap=PS18&poging=1&veld=S18.3", op);
+    const measurementPath = "/lots/L-2026-0001/meting?nummer=L-2026-0001&stap=PS18&poging=1&veld=S18.3";
+    const m18 = await verzoek("GET", measurementPath, op);
+    assert.deepEqual(await verzoek("GET", measurementPath + "&registration_id=" + r18.body.id, op), m18);
+    assert.equal((await verzoek("GET", measurementPath + "&registration_id=" + ps16.id, op)).status, 404);
     assert.equal(m18.status, 200, JSON.stringify(m18.body));
     assert.equal(m18.body.versies.length, 1);
     assert.equal(m18.body.versies[0].markering, "buiten_grens");
@@ -515,6 +577,25 @@ describe("productie van batch tot lot", () => {
     const m11 = await verzoek("GET", `/lots/L-2026-0001/meting?nummer=${s11.batch_of_lot}&stap=PS1&poging=1&veld=S1.1`, op);
     assert.equal(m11.body.versies.length, 2);
     assert.ok(m11.body.versies[1].correctie_reden);
+    assert.equal(m11.body.versies.filter((v:any)=>v.is_original).length,1);
+    assert.equal(m11.body.versies.filter((v:any)=>v.is_effective).length,1);
+    assert.equal(m11.body.versies.find((v:any)=>v.is_effective).gemeten,82);
+    // H6-097: original recording and correction are separate, exact registration/field evidence.
+    const {rows:[origin]}=await beheerDb.query(`SELECT o.naam AS actor,w.ingevoerd_op AS moment FROM fabriek.waarde w
+      JOIN fabriek.veld v ON v.id=w.veld_id JOIN fabriek.operator o ON o.id=w.ingevoerd_door
+      WHERE w.stapregistratie_id=$1 AND v.code='S1.1' AND w.vervangt_waarde_id IS NULL`,[s11.registration_id]);
+    const {rows:[effective]}=await beheerDb.query(`SELECT g.gebruikersnaam AS actor,w.ingevoerd_op AS moment FROM fabriek.waarde_actueel w
+      JOIN fabriek.veld v ON v.id=w.veld_id JOIN fabriek.gebruiker g ON g.id=w.gecorrigeerd_door
+      WHERE w.stapregistratie_id=$1 AND v.code='S1.1'`,[s11.registration_id]);
+    const bp97=await verzoek("GET",`/batches/${s11.batch_of_lot}/paspoort`,op);
+    assert.equal(bp97.status,200);
+    const b11=bp97.body.regels.find((r:any)=>r.registration_id===s11.registration_id&&r.veld==="S1.1");
+    for(const entry of [s11,m11.body,b11]){
+      assert.equal(entry.original_recorded_by,origin.actor);
+      assert.equal(new Date(entry.original_recorded_at).toISOString(),origin.moment.toISOString());
+      assert.equal(entry.effective_recorded_by,effective.actor);
+      assert.equal(new Date(entry.effective_recorded_at).toISOString(),effective.moment.toISOString());
+    }
     assert.ok(Array.isArray(m11.body.besluiten));
     assert.equal((await verzoek("GET", `/lots/L-2026-0001/meting?nummer=B-2026-9999&stap=PS1&poging=1&veld=S1.1`, op)).status, 404);
 
@@ -523,6 +604,10 @@ describe("productie van batch tot lot", () => {
     assert.equal(herbLijst.body[0].reden, "te nat na verpakken");
     const afw = await verzoek("GET", "/analyse/afwijkingen", op);
     assert.ok(afw.body.some((a: any) => a.veld === "S18.3" && a.lotnummer === "L-2026-0001"));
+    const a18=afw.body.find((a:any)=>a.veld==="S18.3"&&a.lotnummer==="L-2026-0001"&&a.poging===1);
+    assert.equal(a18.original_recorded_by,m18.body.versies[0].door);
+    assert.equal(a18.original_recorded_at,m18.body.versies[0].ingevoerd_op);
+    assert.equal(a18.effective_recorded_by,a18.original_recorded_by);
   });
 
   test("keuring: Kwaliteit meet na het afronden en geeft vrij; daarna pas de volgende stap (#64)", async () => {
@@ -555,6 +640,18 @@ describe("productie van batch tot lot", () => {
     assert.equal(vrij.status, 200, JSON.stringify(vrij.body));
     assert.equal(vrij.body.keuring.status, "vrijgegeven");
     assert.equal(vrij.body.keuring.besloten_door, "kwaliteit1");
+    // H6-097: quality recording after production completion must not inherit the starter or completion time.
+    const passport=await verzoek("GET","/batches/B-2026-0120/paspoort",kw);
+    assert.equal(passport.status,200);
+    const measured=passport.body.regels.find((r:any)=>r.registration_id===start.body.id&&r.veld==="S2.2");
+    const {rows:[source]}=await beheerDb.query(`SELECT o.naam AS actor,w.ingevoerd_op AS moment FROM fabriek.waarde w
+      JOIN fabriek.veld v ON v.id=w.veld_id JOIN fabriek.operator o ON o.id=w.ingevoerd_door
+      WHERE w.stapregistratie_id=$1 AND v.code='S2.2' AND w.vervangt_waarde_id IS NULL`,[start.body.id]);
+    assert.equal(measured.original_recorded_by,source.actor);
+    assert.notEqual(measured.original_recorded_by,measured.operator);
+    assert.equal(new Date(measured.original_recorded_at).toISOString(),source.moment.toISOString());
+    assert.equal(measured.effective_recorded_by,source.actor);
+    assert.equal(measured.gecorrigeerd,false);
     assert.equal((await verzoek("POST", `/keuringen/${k.id}/besluit`, kw, { besluit: "vrijgegeven", wachtwoord: "demo" })).status, 409);
     assert.ok((await verzoek("GET", "/werkvoorraad/PS3", op)).body.wachtend.some((w: any) => w.nummer === "B-2026-0120"));
     await verzoek("PATCH", "/beheer/velden/S2.2", bh, { gemeten_door: "productie" });
@@ -945,6 +1042,23 @@ describe("server en onderhoud", () => {
     assert.equal(r.body.schema.nummer, readdirSync(new URL("../../db/migraties/", import.meta.url)).filter((f) => f.endsWith(".sql")).length);
     assert.equal(r.body.laatsteBackup, null);
     assert.ok(r.body.waarschuwingen.some((w: any) => w.niveau === "fout" && /nooit een back-up/.test(w.tekst)));
+    // Bevinding 109: de server meldt zijn werkelijke onderhoudsvorm en waarschuwt dat een hersteltest ontbreekt.
+    assert.equal(r.body.maintenance_regime, "server");
+    assert.ok(r.body.waarschuwingen.some((w: any) => /nog geen hersteltest/.test(w.tekst)));
+  });
+  test("laptop: onderhoudsvorm laptop, geen hersteltestwaarschuwing en geen verzonnen hersteltest (bevinding 109)", async () => {
+    const previous = process.env.BATCHGUI_OMGEVING;
+    process.env.BATCHGUI_OMGEVING = "laptop";
+    try {
+      const r = await verzoek("GET", "/beheer/server", await login("beheerder1"));
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+      assert.equal(r.body.maintenance_regime, "laptop");
+      assert.equal(r.body.laatsteHersteltest, null);
+      assert.ok(!r.body.waarschuwingen.some((w: any) => /hersteltest/.test(w.tekst)), JSON.stringify(r.body.waarschuwingen));
+      assert.ok(r.body.waarschuwingen.some((w: any) => w.niveau === "let_op" && /nog geen back-up/.test(w.tekst)));
+    } finally {
+      if (previous === undefined) delete process.env.BATCHGUI_OMGEVING; else process.env.BATCHGUI_OMGEVING = previous;
+    }
   });
   test("recente back-up en hersteltest: geen waarschuwingen", async () => {
     await beheerDb.query(`INSERT INTO fabriek.onderhoud_log (soort, gestart_op, klaar_op, gelukt, bestand, grootte_bytes, melding) VALUES
@@ -971,25 +1085,30 @@ describe("server en onderhoud", () => {
 describe("Portaal Planning", () => {
   let planner: string;
   let op: string;
-  let vandaag: string;
-  let morgen: string;
+  const planningDay = "2020-03-02";
+  const nextPlanningDay = "2020-03-03";
+  const futureDay = "2099-03-02";
+
+  async function todayFixtureDays(): Promise<string[]> {
+    const { rows } = await beheerDb.query(`SELECT (today + offset_days)::text AS day
+      FROM (SELECT (statement_timestamp() AT TIME ZONE fabriek.fabriekstijdzone())::date AS today) context
+      CROSS JOIN generate_series(0, 1) AS offset_days ORDER BY day`);
+    return rows.map(({ day }) => day);
+  }
   let gepland: string[] = [];
 
   before(async () => {
     planner = await login("planner1");
     op = await login("operator.c", "PC-04");
-    const { rows } = await beheerDb.query("SELECT current_date::text AS v, (current_date + 1)::text AS m");
-    vandaag = rows[0].v;
-    morgen = rows[0].m;
   });
 
   test("alleen planner en beheerder mogen plannen; iedereen mag kijken", async () => {
-    assert.equal((await verzoek("POST", "/planning/batches", op, { dag: vandaag, aantal: 1 })).status, 403);
-    assert.equal((await verzoek("POST", "/planning/batches", await login("kwaliteit1"), { dag: vandaag, aantal: 1 })).status, 403);
+    assert.equal((await verzoek("POST", "/planning/batches", op, { dag: planningDay, aantal: 1 })).status, 403);
+    assert.equal((await verzoek("POST", "/planning/batches", await login("kwaliteit1"), { dag: planningDay, aantal: 1 })).status, 403);
     // D130/L4 (#147): ook de planner maakt geen nieuwe batches of lotvoorstellen meer; oudere schermen krijgen uitleg.
     const tel = async () => (await beheerDb.query("SELECT count(*)::int AS n FROM fabriek.batch")).rows[0].n as number;
     const voor = await tel();
-    const nieuw = await verzoek("POST", "/planning/batches", planner, { dag: vandaag, aantal: 1 });
+    const nieuw = await verzoek("POST", "/planning/batches", planner, { dag: planningDay, aantal: 1 });
     assert.equal(nieuw.status, 409, JSON.stringify(nieuw.body));
     assert.match(nieuw.body.fout, /alleen bij de werkvrijgave/);
     assert.equal(await tel(), voor, "geweigerd verzoek maakt geen batch");
@@ -1002,17 +1121,18 @@ describe("Portaal Planning", () => {
 
   test("het systeem nummert door na het hoogste batchnummer van dit jaar", async () => {
     const prod = await verzoek("GET", "/planning/producten", planner);
-    gepland = await planFixture(8, vandaag, prod.body[0].id, "test");
+    gepland = await planFixture(8, planningDay, prod.body[0].id, "test");
     assert.equal(gepland.length, 8);
-    const jaar = vandaag.slice(0, 4);
-    const { rows } = await beheerDb.query(
-      "SELECT max(batchnummer) AS m FROM fabriek.batch WHERE batchnummer LIKE $1 AND bron = 'operator'",
-      [`B-${jaar}-%`],
+    const year = gepland[0].slice(2, 6);
+    const { rows: [{ previous }] } = await beheerDb.query(
+      `SELECT coalesce(max(right(batchnummer, 4)::int), 0) AS previous
+       FROM fabriek.batch WHERE batchnummer LIKE $1 AND NOT (batchnummer = ANY($2::text[]))`,
+      [`B-${year}-%`, gepland],
     );
     const volg = (nr: string) => Number(nr.slice(-4));
-    assert.equal(volg(gepland[0]), volg(rows[0].m) + 1);
+    assert.equal(volg(gepland[0]), previous + 1);
     for (let i = 1; i < 8; i++) assert.equal(volg(gepland[i]), volg(gepland[0]) + i);
-    const week = await verzoek("GET", `/planning/week?van=${vandaag}&dagen=2`, planner);
+    const week = await verzoek("GET", `/planning/week?van=${planningDay}&dagen=2`, planner);
     const dag = week.body.dagen[0].batches.filter((b: any) => b.gepland);
     assert.deepEqual(dag.map((b: any) => b.volgorde), [1, 2, 3, 4, 5, 6, 7, 8]);
     assert.equal(dag[0].product, "PRD-A – Product A standaard");
@@ -1020,7 +1140,7 @@ describe("Portaal Planning", () => {
 
   test("volgorde verschuiven ruilt twee batches", async () => {
     assert.equal((await verzoek("POST", `/planning/batches/${gepland[1]}/volgorde`, planner, { richting: "eerder" })).status, 204);
-    const week = await verzoek("GET", `/planning/week?van=${vandaag}&dagen=1`, planner);
+    const week = await verzoek("GET", `/planning/week?van=${planningDay}&dagen=1`, planner);
     const dag = week.body.dagen[0].batches.filter((b: any) => b.gepland);
     assert.deepEqual(dag.slice(0, 2).map((b: any) => b.batchnummer), [gepland[1], gepland[0]]);
   });
@@ -1035,21 +1155,21 @@ describe("Portaal Planning", () => {
     const b = await verzoek("GET", `/batches/${gepland[0]}`, op);
     assert.equal(b.body.status, "in_productie");
     // Na de start ligt de dag vast.
-    const wijzig = await verzoek("PATCH", `/planning/batches/${gepland[0]}`, planner, { dag: morgen });
+    const wijzig = await verzoek("PATCH", `/planning/batches/${gepland[0]}`, planner, { dag: nextPlanningDay });
     assert.equal(wijzig.status, 422);
     // De opmerking mag wel.
     assert.equal((await verzoek("PATCH", `/planning/batches/${gepland[0]}`, planner, { opmerking: "loopt" })).status, 200);
   });
 
-  test("batch voor morgen staat vandaag niet klaar; vervallen kan alleen vóór de start", async () => {
-    const [nr] = await planFixture(1, morgen);
+  test("batch op een toekomstige datum staat niet klaar; vervallen kan alleen vóór de start", async () => {
+    const [nr] = await planFixture(1, futureDay);
     const ps1 = await verzoek("GET", "/werkvoorraad/PS1", op);
     assert.ok(!ps1.body.wachtend.some((w: any) => w.nummer === nr));
     assert.equal((await verzoek("POST", `/planning/batches/${nr}/vervallen`, planner, { reden: "order geannuleerd" })).status, 204);
     const start = await verzoek("POST", "/registraties", op, { stapcode: "PS1", batchnummer: nr });
     assert.equal(start.status, 422);
     assert.equal((await verzoek("POST", `/planning/batches/${gepland[0]}/vervallen`, planner, { reden: "te laat" })).status, 422);
-    const week = await verzoek("GET", `/planning/week?van=${morgen}&dagen=1`, planner);
+    const week = await verzoek("GET", `/planning/week?van=${futureDay}&dagen=1`, planner);
     const b = week.body.dagen[0].batches.find((x: any) => x.batchnummer === nr);
     assert.equal(b.status, "vervallen");
     assert.equal(b.vervallen_reden, "order geannuleerd");
@@ -1057,31 +1177,43 @@ describe("Portaal Planning", () => {
 
   test("dagplanning per stap: volgorde, stand en vandaag-lijst", async () => {
     const zet = await verzoek("PUT", "/planning/stappen", planner, {
-      dag: vandaag,
+      dag: planningDay,
       stap: "PS1",
       items: [{ nummer: gepland[2] }, { nummer: gepland[0], opmerking: "eerst" }],
     });
     assert.equal(zet.status, 200, JSON.stringify(zet.body));
     assert.deepEqual(zet.body.map((i: any) => [i.nummer, i.status]), [[gepland[2], "gepland"], [gepland[0], "gedaan"]]);
-    const v = await verzoek("GET", "/planning/vandaag?stap=PS1", op);
-    assert.deepEqual(v.body.map((i: any) => i.nummer), [gepland[2], gepland[0]]);
+    const todayDays = await todayFixtureDays();
+    const items = [{ nummer: gepland[2] }, { nummer: gepland[0] }];
+    try {
+      for (const day of todayDays) {
+        assert.equal((await verzoek("PUT", "/planning/stappen", planner, { dag: day, stap: "PS1", items })).status, 200);
+      }
+      const v = await verzoek("GET", "/planning/vandaag?stap=PS1", op);
+      assert.equal(v.status, 200);
+      assert.deepEqual(v.body.map((i: any) => i.nummer), [gepland[2], gepland[0]]);
+    } finally {
+      for (const day of todayDays) {
+        assert.equal((await verzoek("PUT", "/planning/stappen", planner, { dag: day, stap: "PS1", items: [] })).status, 200);
+      }
+    }
     // Vervangen, niet toevoegen.
-    await verzoek("PUT", "/planning/stappen", planner, { dag: vandaag, stap: "PS1", items: [{ nummer: gepland[3] }] });
-    const stappen = await verzoek("GET", `/planning/stappen?dag=${vandaag}`, planner);
+    await verzoek("PUT", "/planning/stappen", planner, { dag: planningDay, stap: "PS1", items: [{ nummer: gepland[3] }] });
+    const stappen = await verzoek("GET", `/planning/stappen?dag=${planningDay}`, planner);
     assert.equal(stappen.body.length, 21);  // 18 processtappen en 3 keuringsstappen (#80)
     assert.deepEqual(stappen.body[0].items.map((i: any) => i.nummer), [gepland[3]]);
     // In de lot-stap plan je een lotvoorstel, geen batch.
-    const fout = await verzoek("PUT", "/planning/stappen", planner, { dag: vandaag, stap: "PS16", items: [{ nummer: gepland[0] }] });
+    const fout = await verzoek("PUT", "/planning/stappen", planner, { dag: planningDay, stap: "PS16", items: [{ nummer: gepland[0] }] });
     assert.equal(fout.status, 400);
     const kand = await verzoek("GET", "/planning/kandidaten?stap=PS2", planner);
     assert.equal(kand.body[0].nummer, gepland[0]);
     assert.equal(kand.body[0].klaar, true);
     // Stand van de vorige stap (D52): waarschuwen, niet weigeren.
-    const k2 = await verzoek("GET", `/planning/kandidaten?stap=PS2&dag=${vandaag}`, planner);
+    const k2 = await verzoek("GET", `/planning/kandidaten?stap=PS2&dag=${planningDay}`, planner);
     const stand = (n: string) => k2.body.find((k: any) => k.nummer === n)?.vorige?.stand;
     assert.equal(stand(gepland[0]), "klaar");
     assert.equal(stand(gepland[3]), "vandaag");
-    const ps3 = await verzoek("PUT", "/planning/stappen", planner, { dag: morgen, stap: "PS3", items: [{ nummer: gepland[1] }] });
+    const ps3 = await verzoek("PUT", "/planning/stappen", planner, { dag: nextPlanningDay, stap: "PS3", items: [{ nummer: gepland[1] }] });
     assert.equal(ps3.status, 200, "plannen vóór de vorige stap mag (alleen een waarschuwing)");
     assert.equal(ps3.body[0].vorige.stand, "niet_gepland");
     assert.equal(ps3.body[0].vorige.stap, "PS2");
@@ -1090,10 +1222,10 @@ describe("Portaal Planning", () => {
     const rij = route.body.batches.find((b: any) => b.batchnummer === gepland[1]);
     const cel = rij.cellen.find((c: any) => c.stap === "PS3");
     assert.equal(cel.stand, "gepland");
-    assert.equal(cel.dag, morgen);
+    assert.equal(cel.dag, nextPlanningDay);
     assert.match(cel.waarschuwing, /PS2 is nog niet gepland/);
     assert.equal(rij.cellen.find((c: any) => c.stap === "PS1").waarschuwing, null);
-    await verzoek("PUT", "/planning/stappen", planner, { dag: morgen, stap: "PS3", items: [] });
+    await verzoek("PUT", "/planning/stappen", planner, { dag: nextPlanningDay, stap: "PS3", items: [] });
   });
 
   test("lotvoorstel: gebruikt bij gelijke samenstelling, afwijken alleen met reden", async () => {
@@ -1138,10 +1270,15 @@ describe("Portaal Planning", () => {
   });
 
   test("lotvoorstel exact gevolgd wordt 'gebruikt'", async () => {
-    const nrs = await planFixture(4, vandaag);
+    const nrs = await planFixture(4, planningDay);
     const p = { body: { nummer: await voorstelFixture(nrs) } };
-    const plan = await verzoek("PUT", "/planning/stappen", planner, { dag: vandaag, stap: "PS16", items: [{ nummer: String(p.body.nummer) }] });
-    assert.equal(plan.body[0].status, "gepland");
+    const todayDays = await todayFixtureDays();
+    for (const day of todayDays) {
+      const plan = await verzoek("PUT", "/planning/stappen", planner,
+        { dag: day, stap: "PS16", items: [{ nummer: String(p.body.nummer) }] });
+      assert.equal(plan.status, 200);
+      assert.equal(plan.body[0].status, "gepland");
+    }
     for (const nr of nrs) await doorloop(op, nr, "batch", 1, 15);
     const kand = await verzoek("GET", "/planning/kandidaten?stap=PS16", planner);
     assert.equal(kand.body.find((k: any) => k.nummer === String(p.body.nummer)).klaar, true);
@@ -1150,7 +1287,8 @@ describe("Portaal Planning", () => {
     const alle = await verzoek("GET", "/planning/lotvoorstellen?alle=true", planner);
     assert.equal(alle.body.find((v: any) => v.nummer === p.body.nummer).status, "gebruikt");
     const v = await verzoek("GET", "/planning/vandaag?stap=PS16", op);
-    assert.equal(v.body[0].status, "gedaan");
+    assert.equal(v.status, 200);
+    assert.equal(v.body.find((item: any) => item.nummer === String(p.body.nummer))?.status, "gedaan");
   });
 
   test("route per product (D55): PRD-C slaat PS6 over; alleen Process Engineers wijzigen een route", async () => {
@@ -1173,7 +1311,7 @@ describe("Portaal Planning", () => {
     // Hier zonder keuringsstappen (die doet Kwaliteit, #80); daarna weer de route uit de instellingen.
     const metKeuring = c.route;
     assert.equal((await verzoek("PUT", `/planning/producten/${c.id}/route`, engineer, { stappen: metKeuring.filter((x: string) => x.startsWith("PS")) })).status, 200);
-    const [nr] = await planFixture(1, vandaag, c.id);
+    const [nr] = await planFixture(1, planningDay, c.id);
     await doorloop(op, nr, "batch", 1, 5);
     const ps6 = await verzoek("POST", "/registraties", op, { stapcode: "PS6", batchnummer: nr });
     assert.equal(ps6.status, 422);
@@ -1189,10 +1327,10 @@ describe("Portaal Planning", () => {
     assert.equal(cellen.find((x: any) => x.stap === "PS5").stand, "klaar");
     assert.equal((await verzoek("GET", `/batches/${nr}`, op)).body.product, "PRD-C");
     // Planning in een stap buiten de route: de waarschuwing zegt het (D52 blijft: niets geweigerd).
-    const plan = await verzoek("PUT", "/planning/stappen", planner, { dag: morgen, stap: "PS6", items: [{ nummer: nr }] });
+    const plan = await verzoek("PUT", "/planning/stappen", planner, { dag: nextPlanningDay, stap: "PS6", items: [{ nummer: nr }] });
     assert.equal(plan.status, 200, JSON.stringify(plan.body));
     assert.deepEqual([plan.body[0].vorige.stand, plan.body[0].vorige.stap], ["niet_in_route", "PRD-C"]);
-    await verzoek("PUT", "/planning/stappen", planner, { dag: morgen, stap: "PS6", items: [] });
+    await verzoek("PUT", "/planning/stappen", planner, { dag: nextPlanningDay, stap: "PS6", items: [] });
     assert.equal((await verzoek("PUT", `/planning/producten/${c.id}/route`, engineer, { stappen: metKeuring })).status, 200);
   });
 
@@ -1212,20 +1350,20 @@ describe("Portaal Planning", () => {
     const prod = (await verzoek("GET", "/planning/producten", planner)).body;
     const a = prod.find((p: any) => p.code === "PRD-A").id;
     const b = prod.find((p: any) => p.code === "PRD-B").id;
-    const na = await planFixture(2, vandaag, a);
-    const nb = await planFixture(1, vandaag, b);
-    const plan = await verzoek("PUT", "/planning/stappen", planner, { dag: morgen, stap: "PS2", items: [...na, ...nb].map((nummer: string) => ({ nummer })) });
+    const na = await planFixture(2, planningDay, a);
+    const nb = await planFixture(1, planningDay, b);
+    const plan = await verzoek("PUT", "/planning/stappen", planner, { dag: nextPlanningDay, stap: "PS2", items: [...na, ...nb].map((nummer: string) => ({ nummer })) });
     assert.equal(plan.status, 200, JSON.stringify(plan.body));
-    const stap = async () => (await verzoek("GET", `/planning/stappen?dag=${morgen}`, planner)).body.find((s: any) => s.code === "PS2").capaciteit;
+    const stap = async () => (await verzoek("GET", `/planning/stappen?dag=${nextPlanningDay}`, planner)).body.find((s: any) => s.code === "PS2").capaciteit;
     let c = await stap();
     assert.equal(c.procent, 75);  // 3 batches, capaciteit 4
     assert.equal((await verzoek("PUT", "/planning/capaciteit/stappen/PS2", planner, { product: "PRD-B", max_per_dag: 1 })).status, 204);
     c = await stap();
     assert.equal(c.procent, 150);  // 2/4 PRD-A + 1/1 PRD-B
     assert.deepEqual(c.regels.map((r: any) => [r.product, r.aantal, r.max]), [["PRD-A", 2, 4], ["PRD-B", 1, 1]]);
-    const week = await verzoek("GET", `/planning/week?van=${vandaag}`, planner);
-    assert.deepEqual(week.body.dagen.find((d: any) => d.dag === morgen).stappen_vol, [{ stap: "PS2", procent: 150, dicht: false }]);
-    assert.equal((await verzoek("GET", `/planning/stappen?dag=${morgen}`, planner)).body.find((s: any) => s.code === "PS3").capaciteit, null);
+    const week = await verzoek("GET", `/planning/week?van=${planningDay}`, planner);
+    assert.deepEqual(week.body.dagen.find((d: any) => d.dag === nextPlanningDay).stappen_vol, [{ stap: "PS2", procent: 150, dicht: false }]);
+    assert.equal((await verzoek("GET", `/planning/stappen?dag=${nextPlanningDay}`, planner)).body.find((s: any) => s.code === "PS3").capaciteit, null);
     for (const product of ["PRD-B", "PRD-A"]) {
       assert.equal((await verzoek("PUT", "/planning/capaciteit/stappen/PS2", planner, { product, max_per_dag: null })).status, 204);
     }
@@ -1234,14 +1372,17 @@ describe("Portaal Planning", () => {
     c = await stap();
     assert.deepEqual(c.regels.map((r: any) => [r.product, r.aantal, r.max]), [["PRD-A", 2, null], ["PRD-B", 1, null]]);
     assert.equal(c.procent, 0);
-    await verzoek("PUT", "/planning/stappen", planner, { dag: morgen, stap: "PS2", items: [] });
+    await verzoek("PUT", "/planning/stappen", planner, { dag: nextPlanningDay, stap: "PS2", items: [] });
     assert.equal(await stap(), null);
   });
 
   test("ongeplande batch blijft mogelijk en is zichtbaar als niet gepland", async () => {
     await bestaandeBatch("B-2026-0900");
     await doorloop(op, "B-2026-0900", "batch", 1, 1);
-    const week = await verzoek("GET", `/planning/week?van=${vandaag}&dagen=1`, planner);
+    const { rows: [{ day }] } = await beheerDb.query(`SELECT
+      (gestart_op AT TIME ZONE fabriek.fabriekstijdzone())::date::text AS day
+      FROM fabriek.batch WHERE batchnummer = 'B-2026-0900'`);
+    const week = await verzoek("GET", `/planning/week?van=${day}&dagen=1`, planner);
     const b = week.body.dagen[0].batches.find((x: any) => x.batchnummer === "B-2026-0900");
     assert.equal(b.gepland, false);
     assert.equal(b.status, "in_productie");
@@ -1371,17 +1512,26 @@ describe("Ploegoverdracht", () => {
     assert.ok(Date.parse(vorige.body.eind_op) <= Date.parse(nu.body.begin_op));
     const alles = await verzoek("GET", `/overdracht/dag?dag=${nu.body.dag}`, await login("productiemanager1"));
     assert.ok(alles.body.some((p: any) => p.ploeg === nu.body.ploeg));
-    // #62: planning van de dag, gelijk aan wat Planning per stap voor die dag laat zien.
-    const plan = await verzoek("GET", `/overdracht/plan?dag=${nu.body.dag}`, await login("planner1"));
-    assert.equal(plan.status, 200);
-    const perStap = await verzoek("GET", `/planning/stappen?dag=${nu.body.dag}`, await login("planner1"));
-    const items = perStap.body.flatMap((x: any) => x.items);
-    assert.equal(plan.body.gepland, items.length);
-    assert.equal(plan.body.afgerond, items.filter((i: any) => i.status === "gedaan").length);
-    assert.equal(plan.body.bezig, items.filter((i: any) => i.status === "bezig").length);
-    // Tussen 00:00 en 06:00 is de lopende ploeg de nachtploeg van gisteren; de testdata plant voor vandaag.
-    const vandaagAmsterdam = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Amsterdam" });
-    if (nu.body.dag === vandaagAmsterdam) assert.ok(plan.body.gepland > 0, "testdata heeft planning voor vandaag");
+    // #62: include a planning fixture on the shift's day, including the night shift's previous date.
+    const planner = await login("planner1");
+    const [plannedNumber] = await planFixture(1, nu.body.dag);
+    const assigned = await verzoek("PUT", "/planning/stappen", planner,
+      { dag: nu.body.dag, stap: "PS1", items: [{ nummer: plannedNumber }] });
+    assert.equal(assigned.status, 200);
+    try {
+      const plan = await verzoek("GET", `/overdracht/plan?dag=${nu.body.dag}`, planner);
+      assert.equal(plan.status, 200);
+      const perStap = await verzoek("GET", `/planning/stappen?dag=${nu.body.dag}`, planner);
+      assert.equal(perStap.status, 200);
+      const items = perStap.body.flatMap((step: any) => step.items);
+      assert.ok(items.some((item: any) => item.nummer === plannedNumber));
+      assert.equal(plan.body.gepland, items.length);
+      assert.equal(plan.body.afgerond, items.filter((item: any) => item.status === "gedaan").length);
+      assert.equal(plan.body.bezig, items.filter((item: any) => item.status === "bezig").length);
+    } finally {
+      assert.equal((await verzoek("PUT", "/planning/stappen", planner,
+        { dag: nu.body.dag, stap: "PS1", items: [] })).status, 200);
+    }
     // Kwaliteit heeft geen impliciet schrijfrecht.
     assert.equal((await verzoek("POST", "/overdracht", await login("kwaliteit1"), { bijzonderheden: "x" })).status, 403);
   });
@@ -1731,6 +1881,71 @@ describe("Regelkaarten", () => {
     assert.equal(g.body.getekend, "gemeten");
     if (g.body.punten.length > 2) assert.ok(g.body.bovengrens >= g.body.gemiddelde);
     assert.equal((await verzoek("GET", "/analyse/regelkaart?veld=S99.9", kw)).status, 404);
+  });
+
+  test("W46-12-A: leesrecht per doel van de meting (D147)", async () => {
+    const doelen = async (naam: string, purpose?: string) => {
+      const r = await verzoek("GET", `/analyse/regelkaarten${purpose ? `?purpose=${purpose}` : ""}`, await login(naam));
+      return r.status === 200 ? [...new Set(r.body.map((x: any) => x.purpose))].sort().join(",") : r.status;
+    };
+    for (const naam of ["mes.engineer", "kwaliteit1", "mes.manager", "mes.supervisor", "mes.analyst"]) {
+      assert.equal(await doelen(naam), "process,product", naam);
+      assert.equal(await doelen(naam, "process"), "process", naam);
+      assert.equal(await doelen(naam, "product"), "product", naam);
+    }
+    assert.equal(await doelen("mes.maintenance"), "process");
+    assert.equal(await doelen("mes.maintenance", "product"), 403);
+    for (const naam of ["mes.operator", "planner1", "mes.system", "mes.security.a"]) assert.equal(await doelen(naam), 403, naam);
+    assert.equal((await verzoek("GET", "/analyse/regelkaarten", await login("mes.display"))).status, 403);
+    // Indeling uit 0245: een keuringsstap of meting door Kwaliteit is een productmeting.
+    const { rows: [pv] } = await beheerDb.query(`SELECT v.code FROM fabriek.veld v JOIN fabriek.processtap s ON s.id = v.processtap_id
+      WHERE v.actief AND v.measurement_purpose = 'product' ORDER BY s.volgorde, v.volgnummer LIMIT 1`);
+    const mt = await login("mes.maintenance");
+    assert.equal((await verzoek("GET", `/analyse/regelkaart?veld=${pv.code}`, mt)).status, 403);
+    assert.equal((await verzoek("GET", "/analyse/regelkaart?veld=S1.1", mt)).body.veld.purpose, "process");
+    // Productgebonden recht: alleen met een gekozen product van die scope.
+    const name = "mes.spc.scoped";
+    await beheerDb.query("INSERT INTO fabriek.gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES ($1,'analist',fabriek.wachtwoord_hash('demo'))", [name]);
+    await beheerDb.query("INSERT INTO fabriek.authorization_grant(user_id,role_code,product_id) SELECT g.id,'quality_technician',p.id FROM fabriek.gebruiker g CROSS JOIN fabriek.product p WHERE g.gebruikersnaam=$1 AND p.code='PRD-A'", [name]);
+    const scoped = await login(name);
+    const zonder = await verzoek("GET", "/analyse/regelkaarten", scoped);
+    assert.equal(zonder.status, 403);
+    assert.match(zonder.body.fout ?? zonder.body.message ?? JSON.stringify(zonder.body), /kies een product/);
+    assert.equal((await verzoek("GET", "/analyse/regelkaarten?product=PRD-A", scoped)).status, 200);
+    assert.equal((await verzoek("GET", "/analyse/regelkaarten?product=PRD-B", scoped)).status, 403);
+    await beheerDb.query("UPDATE fabriek.authorization_grant SET revoked_at=now() WHERE user_id=(SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam=$1)", [name]);
+    // Het doel stel je in bij Beheer; daarna staat de regelkaart bij de andere soort.
+    const eng = await login("mes.engineer");
+    const w = await verzoek("PATCH", "/beheer/velden/S1.2", eng, { measurement_purpose: "product" });
+    assert.equal(w.status, 200, JSON.stringify(w.body));
+    assert.equal(w.body.measurement_purpose, "product");
+    assert.equal((await verzoek("GET", "/analyse/regelkaart?veld=S1.2", mt)).status, 403);
+    assert.equal((await verzoek("PATCH", "/beheer/velden/S1.2", eng, { measurement_purpose: "anders" })).status, 400);
+    assert.equal((await verzoek("PATCH", "/beheer/velden/S1.2", eng, { measurement_purpose: "process" })).status, 200);
+    const cfg = await verzoek("GET", "/config/stappen", eng);
+    const s12 = cfg.body.flatMap((s: any) => s.velden).find((v: any) => v.code === "S1.2");
+    assert.equal(s12.measurement_purpose, "process");
+    // Nieuw veld: zonder keuze volgt het doel de regel in de database (keuringsstap = product); een keuze geldt direct.
+    const createdTk = await verzoek("POST", "/beheer/velden", eng, { stapcode: "TK1", naam: "Fictieve keuring", soort: "overig", gemeten_door: "kwaliteit" });
+    assert.equal(createdTk.status, 201, JSON.stringify(createdTk.body));
+    assert.equal(createdTk.body.measurement_purpose, "product");
+    const createdPs = await verzoek("POST", "/beheer/velden", eng, { stapcode: "PS1", naam: "Fictieve controle", soort: "overig", gemeten_door: "kwaliteit", measurement_purpose: "process" });
+    assert.equal(createdPs.status, 201, JSON.stringify(createdPs.body));
+    assert.equal(createdPs.body.measurement_purpose, "process");
+    const plainField = await verzoek("POST", "/beheer/velden", eng, { stapcode: "PS1", naam: "Gewoon", soort: "overig" });
+    assert.equal(plainField.body.measurement_purpose, "process");
+    for (const v of [createdTk.body.code, createdPs.body.code, plainField.body.code]) assert.equal((await verzoek("PATCH", `/beheer/velden/${v}`, eng, { actief: false })).status, 200);
+    // Sjabloon: kolom Doel (Proces of Product); proefronde toont de wijziging, onbekend doel is een fout.
+    const regel = { regel: 2, stapcode: "PS1", code: "S1.2", naam: s12.naam, soort: s12.soort, eenheid: s12.eenheid, verplicht: s12.verplicht,
+      tolerantie: s12.tolerantie, tolerantie_soort: s12.tolerantie_soort, grens_min: s12.grens_min, grens_max: s12.grens_max,
+      op_certificaat: s12.op_certificaat ?? false, actief: s12.actief };
+    const proef = await verzoek("POST", "/beheer/velden/import", eng, { uitvoeren: false, regels: [{ ...regel, measurement_purpose: "Product" }] });
+    assert.equal(proef.status, 200, JSON.stringify(proef.body));
+    assert.deepEqual(proef.body.regels[0].wijzigingen, ["doel: proces → product"]);
+    const fout = await verzoek("POST", "/beheer/velden/import", eng, { uitvoeren: false, regels: [{ ...regel, measurement_purpose: "Anders" }] });
+    assert.match(fout.body.regels[0].fout, /Doel "Anders" is onbekend/);
+    const withoutColumn = await verzoek("POST", "/beheer/velden/import", eng, { uitvoeren: false, regels: [regel] });
+    assert.equal(withoutColumn.body.regels[0].actie, "gelijk", JSON.stringify(withoutColumn.body.regels[0]));
   });
 });
 
@@ -2179,6 +2394,28 @@ describe("#110 MBR-API", () => {
     assert.equal(audit.gebruikersnaam,naam);
     assert.equal(audit.oud.name,"Fictief A2");
     assert.equal(audit.nieuw.name,"Fictief gewijzigd");
+    // W46-02-I: kopie als volgende revisie of als nieuw recept, met herkomst in de lijst.
+    const source = versions[0].id;
+    const copy = (id:string) => base+"versions/"+id+"/copy";
+    const asRevision = {expected_change_no:0,expected_revision:2,name:"Kopie A",description:""};
+    const asRecipe = {expected_change_no:0,new_code:"API-MBR-KOPIE",name:"Kopie nieuw",description:""};
+    assert.equal((await verzoek("POST",copy(source),scoped,{...asRevision,new_code:"X"})).status,400);
+    assert.equal((await verzoek("POST",copy(source),scoped,{...asRevision,expected_change_no:5})).status,409);
+    assert.equal((await verzoek("POST",copy(otherVersion),scoped,asRecipe)).status,403);
+    assert.equal((await verzoek("POST",copy(source),op,asRecipe)).status,403);
+    const copiedRevision = await verzoek("POST",copy(source),scoped,asRevision);
+    assert.equal(copiedRevision.status,201,JSON.stringify(copiedRevision.body));
+    assert.equal(copiedRevision.body.recipe_id,a.body.id);
+    assert.equal((await verzoek("POST",copy(source),scoped,asRevision)).status,409);
+    const copiedRecipe = await verzoek("POST",copy(source),scoped,asRecipe);
+    assert.equal(copiedRecipe.status,201,JSON.stringify(copiedRecipe.body));
+    assert.notEqual(copiedRecipe.body.recipe_id,a.body.id);
+    const afterCopy = (await verzoek("GET",listA,scoped)).body;
+    const origin = {code:"API-MBR-A",revision:1,change_no:0};
+    assert.deepEqual(afterCopy.find((x:any)=>x.id===a.body.id).versions.map((x:any)=>[x.revision,x.lifecycle_status,x.copied_from??null]),
+      [[1,"draft",null],[2,"draft",null],[3,"draft",origin]]);
+    assert.deepEqual(afterCopy.find((x:any)=>x.code==="API-MBR-KOPIE").versions.map((x:any)=>[x.revision,x.name,x.copied_from]),
+      [[1,"Kopie nieuw",origin]]);
     await beheerDb.query("UPDATE fabriek.authorization_grant SET revoked_at=now() WHERE id=$1",[grant.id]);
     assert.equal((await verzoek("PATCH",target,scoped,{...edit,expected_change_no:1})).status,403);
   });
@@ -2753,6 +2990,8 @@ describe("#141 schaalregel-API", () => {
     const validation=await verzoek("GET",prefix+"/release-validation",scoped);
     assert.equal(validation.status,200,JSON.stringify(validation.body));
     assert.ok(validation.body.blockers.some((x:any)=>x.code==="complex_scaling_unproven"&&x.record_id===linkedRule.id));
+    // 0256: de blokkade noemt het onderdeel bij naam.
+    assert.equal(validation.body.blockers.find((x:any)=>x.record_id===linkedRule.id).subject,"Schaalregel R-LINKED");
     assert.equal((await verzoek("DELETE",base+"/inputs/"+fresh.body.id+"?expected_change_no=18",scoped)).status,200);
     assert.equal((await verzoek("DELETE",base+"/inputs/"+old.id+"?expected_change_no=19",scoped)).status,200);
     assert.equal((await verzoek("DELETE",base+"/rules/"+linkedRule.id+"?expected_change_no=20",scoped)).status,200);
@@ -2781,6 +3020,7 @@ describe("#112 MOC- en beoordelings-API", () => {
     assert.equal(validation.status,200,JSON.stringify(validation.body));
     assert.equal(validation.body.content_valid,false);
     assert.ok(validation.body.blockers.some((x:any)=>x.code==="missing_moc"));
+    assert.equal(validation.body.blockers.find((x:any)=>x.code==="missing_moc").subject,null,"Blokkade over de hele revisie heeft geen onderdeel");
     assert.equal((await verzoek("GET",base+"/release-validation",approver)).status,403);
     assert.equal((await verzoek("GET",base+"/release-validation",operator)).status,403);
     assert.equal((await verzoek("GET",base+"/release-validation")).status,401);
@@ -2812,6 +3052,12 @@ describe("#112 MOC- en beoordelings-API", () => {
     const dossier=await verzoek("GET","/recipes/reviews/"+round,approver);
     assert.equal(dossier.status,200,JSON.stringify(dossier.body));
     assert.equal(JSON.parse(dossier.body.round.snapshot_text).current.recipe_change_request[0].id,moc.body.id);
+    // 0256: leesbare namen voor indiener en revisie.
+    const {rows:[eng]}=await beheerDb.query("SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam='mes.engineer'");
+    assert.equal(dossier.body.labels[eng.id],"mes.engineer");
+    assert.equal(dossier.body.labels[v],"API-MOC-REVIEW revisie 1");
+    const mocView=await verzoek("GET",base+"/moc",engineer);
+    assert.deepEqual(mocView.body.labels,{[eng.id]:"mes.engineer"});
     const body={expected_change_no:2,domain:"engineering",decision:"approve",reason:"Fictief",password:"demo"};
     assert.equal((await verzoek("POST","/recipes/reviews/"+round+"/decisions",engineer,body)).status,403);
     assert.equal((await verzoek("POST","/recipes/reviews/"+round+"/decisions",approver,{...body,password:"onjuist"})).status,403);
@@ -3003,7 +3249,8 @@ describe("#115.5 middelstilstand online", () => {
     assert.equal((await verzoek("POST",path,await login("operator.a"),body)).status,400);
     assert.equal((await verzoek("POST",path,await login("operator.a","PC-01"),body)).status,403);
     assert.equal((await verzoek("POST",path,op,{...body,equipmentId:c})).status,403);
-    assert.equal((await verzoek("POST",path,op,{...body,stapcode:"PS1"})).status,403);
+    // D156: de stap is context; een keuringsstap is geen processtap voor middelstilstand.
+    assert.equal((await verzoek("POST",path,op,{...body,stapcode:"EK"})).status,422);
     assert.equal((await verzoek("POST",path,op,{...body,oorzaak:"ONBEKEND"})).status,422);
     for(const header of ["x-batchgui-moment","x-batchgui-verzonden"]){
       const rejected=await verzoek("POST",path,op,body,{[header]:new Date().toISOString()});
@@ -3178,7 +3425,8 @@ describe("#115.6 middelenprojecties en beheercontracten", () => {
     assert.ok((await get("/resources/workstations",catalog)).assignments.some((x:any)=>x.id===assignment&&x.closed_at===null));
     const choices="/stilstand/middelen/keuzes?stapcode=PS9155";
     assert.deepEqual((await get(choices,op)).map((x:any)=>x.id).sort(),[e,linked].sort());
-    await get(choices,await login("operator.a","PC-01"),403);
+    // D156: een andere pc zonder deze middelen ziet ze niet; een stapkoppeling is geen toegang.
+    assert.ok(!(await get(choices,await login("operator.a","PC-01"))).some((x:any)=>[e,linked].includes(x.id)));
     await get(choices,maintenance,403);
     await get("/stilstand/middelen",catalog,403);
     await get("/stilstand/middelen",display,403);
@@ -3261,7 +3509,8 @@ describe("#117.4/#118/#119 werkplanning en werkvrijgave API", () => {
     assert.deepEqual(jobs().map((j:any)=>[j.code,j.status,j.batchnummer]),[[j1.code,"planned",null],[j2.code,"planned",null],[j3.code,"planned",null]]);
     assert.equal(jobs()[0].planned_quantity,"1000");
     assert.deepEqual((await call("GET",`/jobs/${j1.id}/warnings`,pl)).warnings,[]);
-    await call("POST","/release-preview",pl,{job_order_ids:[j1.id]},403);
+    // D155: de planner controleert, maar geeft niet vrij.
+    assert.deepEqual((await call("POST","/release-preview",pl,{job_order_ids:[j1.id]})).items.map((i:any)=>[i.releasable,i.may_release]),[[true,false]]);
     const pv=await call("POST","/release-preview",sv,{job_order_ids:[j1.id,j2.id]});
     assert.deepEqual(pv.items.map((i:any)=>i.releasable),[true,true]);
     const rel1={request_id:randomUUID(),job_order_ids:[j1.id,j2.id],expected_released_ids:[j1.id,j2.id],rush:false,reason:null,valid_until:null,password:"fout"};
@@ -3320,6 +3569,130 @@ describe("#117.4/#118/#119 werkplanning en werkvrijgave API", () => {
 });
 
 describe("#120.5 conflictproces geweigerde offline invoer (D124/C4)", () => {
+  test("#169 pakket 1 (D167): eigen achtergebleven invoer bevestigen; ploegleider stuurt invoer van een collega naar beoordeling", async () => {
+    const opa=await login("operator.a","PC-01");
+    // Het tijdstip volgens de pc: operator.a werkt op deze pc; daarna loggen de ploegleiders hier in (G-169-B2 N01, G-169-B3 N04).
+    const moment=new Date().toISOString();
+    await new Promise(r=>setTimeout(r,5));
+    const svPc=await login("mes.supervisor","PC-01");
+    const sv2=await login("mes.supervisor.b","PC-01");
+    const ids=(await beheerDb.query("SELECT g.id AS user_id,o.id AS operator_id FROM fabriek.gebruiker g JOIN fabriek.operator o ON o.gebruiker_id=g.id WHERE g.gebruikersnaam='operator.a'")).rows[0];
+    const svId=(await beheerDb.query("SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam='mes.supervisor'")).rows[0].id;
+    // 1. Eigen invoer bevestigen: alleen het juiste wachtwoord; niets wordt vastgelegd.
+    const eigen="/conflicten/offline-invoer/eigen-bevestigen";
+    assert.equal((await verzoek("POST",eigen,opa,{wachtwoord:"fout"})).status,403);
+    assert.equal((await verzoek("POST",eigen,opa,{wachtwoord:"demo",extra:1})).status,400);
+    const ok=await verzoek("POST",eigen,opa,{wachtwoord:"demo"});
+    assert.equal(ok.status,200,JSON.stringify(ok.body)); assert.deepEqual(ok.body,{status:"ok"});
+    // 2. Ploegleider stuurt de invoer van de afwezige operator naar beoordeling.
+    const route="/conflicten/offline-invoer/achtergebleven";
+    const key=randomUUID(), payload={waarden:[{veldcode:"P",gemeten:7}],batchnummer:"B-FICT-169",stapcode:"PS1"};
+    const regel={path:"/registraties/"+randomUUID()+"/waarden",request_key:key,registered_at:moment,payload,...ids};
+    const body={reden:"Fictief: collega is naar huis",wachtwoord:"demo",regels:[regel]};
+    assert.equal((await verzoek("POST",route,opa,{...body,regels:[{...regel,user_id:svId,operator_id:null}]})).status,403,"een operator stuurt geen invoer van een ander door");
+    assert.equal((await verzoek("POST",route,svPc,{...body,reden:"x"})).status,400);
+    assert.equal((await verzoek("POST",route,svPc,{...body,regels:[]})).status,400);
+    assert.equal((await verzoek("POST",route,svPc,{...body,regels:[{...regel,path:"/auth/login"}]})).status,422,"alleen wachtrijpaden");
+    assert.equal((await verzoek("POST",route,svPc,{...body,regels:[{...regel,payload:{wachtwoord:"fictief-geheim-169"}}]})).status,400,"geen wachtwoord als zaak");
+    assert.equal((await verzoek("POST",route,svPc,{...body,regels:[{...regel,user_id:svId,operator_id:null}]})).status,403,"eigen invoer bevestig je zelf");
+    assert.equal((await verzoek("POST",route,svPc,{...body,wachtwoord:"fout"})).status,403);
+    const r=await verzoek("POST",route,svPc,body);
+    assert.equal(r.status,200,JSON.stringify(r.body));
+    assert.equal(r.body.status,"recorded"); assert.equal(r.body.cases.length,1); assert.equal(r.body.cases[0].request_key,key);
+    const {rows:[z]}=await beheerDb.query("SELECT * FROM fabriek.execution_input_case WHERE id=$1",[r.body.cases[0].case_id]);
+    // #170 (D174): alleen de velden die de route kent; batchnummer en stapcode horen niet bij een meting.
+    assert.equal(z.reason_code,"leftover_input"); assert.equal(z.status,"open"); assert.deepEqual(z.payload,{waarden:payload.waarden});
+    assert.equal(z.user_id,ids.user_id); assert.equal(z.operator_id,ids.operator_id); assert.equal(z.submitted_by,svId);
+    assert.equal(z.reason,"Fictief: collega is naar huis"); assert.equal(z.batchnummer,null); assert.equal(z.stapcode,null);
+    // Bij een start horen ze wel bij de route: dan blijven ze in de inhoud en vullen ze de zaak.
+    const startCase=await verzoek("POST",route,svPc,{...body,regels:[{...regel,request_key:randomUUID(),path:"/registraties",payload:{id:randomUUID(),stapcode:"PS1",batchnummer:"B-FICT-169",onbekend:1}}]});
+    assert.equal(startCase.status,200,JSON.stringify(startCase.body));
+    const {rows:[zs]}=await beheerDb.query("SELECT payload,batchnummer,stapcode FROM fabriek.execution_input_case WHERE id=$1",[startCase.body.cases[0].case_id]);
+    assert.deepEqual([zs.batchnummer,zs.stapcode,"onbekend" in zs.payload],["B-FICT-169","PS1",false]);
+    assert.equal(new Date(z.registered_at).toISOString(),moment); assert.ok(z.pc_id);
+    const {rows:[{n:leak}]}=await beheerDb.query("SELECT count(*)::int AS n FROM fabriek.execution_input_case c WHERE c::text LIKE '%fictief-geheim-169%'");
+    assert.equal(leak,0,"geen wachtwoord bewaard");
+    assert.equal(z.origin_verified,true,"operator.a logde op deze pc in: herkomst bevestigd");
+    // G-169-B1 V03: een persoon die nooit op deze pc werkte, komt als onbevestigde bewering in de zaak.
+    await beheerDb.query("INSERT INTO fabriek.gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES ('mes.fictief.afwezig','operator',fabriek.wachtwoord_hash('demo'))");
+    await beheerDb.query("INSERT INTO fabriek.operator(naam,gebruiker_id) SELECT 'Fictief afwezig',id FROM fabriek.gebruiker WHERE gebruikersnaam='mes.fictief.afwezig'");
+    const d=(await beheerDb.query("SELECT g.id AS user_id,o.id AS operator_id FROM fabriek.gebruiker g JOIN fabriek.operator o ON o.gebruiker_id=g.id WHERE g.gebruikersnaam='mes.fictief.afwezig'")).rows[0];
+    const dKey=randomUUID();
+    const dCase=await verzoek("POST",route,svPc,{...body,regels:[{...regel,request_key:dKey,...d}]});
+    assert.equal(dCase.status,200,JSON.stringify(dCase.body));
+    assert.equal((await beheerDb.query("SELECT origin_verified FROM fabriek.execution_input_case WHERE id=$1",[dCase.body.cases[0].case_id])).rows[0].origin_verified,false);
+    const verified=async (row:any)=>{
+      const res=await verzoek("POST",route,svPc,{...body,regels:[{...regel,request_key:randomUUID(),...row}]});
+      assert.equal(res.status,200,JSON.stringify(res.body));
+      return (await beheerDb.query("SELECT origin_verified,user_id,operator_id FROM fabriek.execution_input_case WHERE id=$1",[res.body.cases[0].case_id])).rows[0];
+    };
+    // G-169-B2 N01: alleen een inlog of sessie op deze pc rond het tijdstip van de invoer telt, niet een oude.
+    await beheerDb.query("INSERT INTO fabriek.inlogpoging(gebruikersnaam,pc,uitkomst,op) VALUES ('mes.fictief.afwezig','PC-01','gelukt',now()-interval '400 days')");
+    assert.equal((await verified(d)).origin_verified,false,"een inlog van 400 dagen geleden bevestigt niets");
+    assert.equal((await verified({...d,registered_at:new Date(Date.now()-400*864e5+60e3).toISOString()})).origin_verified,true,"wel een inlog vlak voor de invoer");
+    assert.equal((await verified({registered_at:new Date(Date.now()-400*864e5).toISOString()})).origin_verified,false,"operator.a werkte toen niet op deze pc");
+    assert.equal((await verified({registered_at:new Date(Date.now()+2*864e5).toISOString()})).origin_verified,false,"tijdstip in de toekomst");
+    assert.equal((await verified({registered_at:null})).origin_verified,false,"geen tijdstip");
+    // G-169-B3 N04: logde na die persoon iemand anders op deze pc in, dan bevestigt de eerdere inlog niets meer.
+    const t0=Date.now()-400*864e5;
+    await beheerDb.query("INSERT INTO fabriek.inlogpoging(gebruikersnaam,pc,uitkomst,op) VALUES ('mes.supervisor.b','PC-01','gelukt',$1)",[new Date(t0+3600e3)]);
+    assert.equal((await verified({...d,registered_at:new Date(t0+5*3600e3).toISOString()})).origin_verified,false,"na de inlog van een ander");
+    assert.equal((await verified({...d,registered_at:new Date(t0+60e3).toISOString()})).origin_verified,true,"vóór de inlog van een ander");
+    assert.equal((await verified({...ids,registered_at:new Date(Date.now()+5*60e3).toISOString()})).origin_verified,false,"ploegleiders logden na operator.a in, vóór dit tijdstip");
+    // G-169-B3 N05: een gedeeld account (D6/D53) bevestigt nooit een persoon, ook niet met een eigen inlog op deze pc.
+    const shared=(await beheerDb.query("INSERT INTO fabriek.gebruiker(gebruikersnaam,rol,wachtwoord_hash,gedeeld) VALUES ('mes.fictief.gedeeld','operator',fabriek.wachtwoord_hash('demo'),true) RETURNING id")).rows[0].id;
+    const t1=Date.now()-2*864e5;
+    await beheerDb.query("INSERT INTO fabriek.inlogpoging(gebruikersnaam,pc,uitkomst,op) VALUES ('mes.fictief.gedeeld','PC-01','gelukt',$1)",[new Date(t1)]);
+    assert.equal((await verified({user_id:shared,operator_id:null,registered_at:new Date(t1+60e3).toISOString()})).origin_verified,false,"gedeeld account");
+    // G-169-B2 N02: een naam zonder eigen account (zoals bij het oude gedeelde account, D53) gaat als onbevestigde zaak door.
+    const loose=(await beheerDb.query("INSERT INTO fabriek.operator(naam) VALUES ('Fictieve naam zonder account') RETURNING id")).rows[0].id;
+    // Op een tijdstip waarop het account wel op deze pc ingelogd was: de naam is toch niet bevestigd.
+    const viaShared=await verified({user_id:d.user_id,operator_id:loose,registered_at:new Date(Date.now()-400*864e5+60e3).toISOString()});
+    assert.deepEqual([viaShared.origin_verified,viaShared.user_id,viaShared.operator_id],[false,d.user_id,loose],"naam bij een gedeeld account");
+    const nameOnly=await verified({user_id:null,operator_id:loose});
+    assert.deepEqual([nameOnly.origin_verified,nameOnly.user_id],[false,null],"alleen een naam");
+    assert.equal((await verified({user_id:null,operator_id:d.operator_id})).origin_verified,false,"naam met account, persoon niet meegestuurd");
+    const wrongName=await verzoek("POST",route,svPc,{...body,regels:[{...regel,request_key:randomUUID(),user_id:d.user_id,operator_id:ids.operator_id}]});
+    assert.equal(wrongName.status,422,"naam van een ander account blijft geweigerd");
+    const svOperator=(await beheerDb.query("SELECT id FROM fabriek.operator WHERE gebruiker_id=$1",[svId])).rows[0]?.id;
+    if (svOperator) assert.equal((await verzoek("POST",route,svPc,{...body,regels:[{...regel,request_key:randomUUID(),user_id:null,operator_id:svOperator}]})).status,403,"eigen naam zonder persoon blijft eigen invoer");
+    assert.equal((await verzoek("POST",route,svPc,{...body,regels:[{...regel,request_key:randomUUID(),user_id:null,operator_id:randomUUID()}]})).status,422,"onbekende naam");
+    // G-169-B1 V02: alleen wachtrijpaden; de productbevoegdheid volgt het pad, nooit de inhoud.
+    assert.equal((await verzoek("POST",route,svPc,{...body,regels:[{...regel,request_key:randomUUID(),path:"/registraties/"+randomUUID()}]})).status,422);
+    const {rows:[productStep]}=await beheerDb.query("SELECT id,product_id FROM fabriek.stapregistratie WHERE product_id IS NOT NULL LIMIT 1");
+    if (productStep) {
+      const scoped="mes.product.supervisor";
+      await beheerDb.query("INSERT INTO fabriek.gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES ($1,'pending',fabriek.wachtwoord_hash('demo'))",[scoped]);
+      await beheerDb.query("INSERT INTO fabriek.authorization_grant(user_id,role_code,product_id) SELECT id,'shift_supervisor',$2 FROM fabriek.gebruiker WHERE gebruikersnaam=$1",[scoped,productStep.product_id]);
+      await beheerDb.query("INSERT INTO fabriek.operator(naam,gebruiker_id) SELECT 'Fictieve productploegleider',id FROM fabriek.gebruiker WHERE gebruikersnaam=$1",[scoped]);
+      const scopedPc=await login(scoped,"PC-01");
+      const viaContent={...regel,request_key:randomUUID(),path:"/batches",payload:{id:randomUUID(),registratieId:productStep.id}};
+      assert.equal((await verzoek("POST",route,scopedPc,{...body,regels:[viaContent]})).status,403,"inhoud geeft geen productbevoegdheid");
+      const viaPath={...regel,request_key:randomUUID(),path:"/registraties/"+productStep.id+"/waarden"};
+      const okScoped=await verzoek("POST",route,scopedPc,{...body,regels:[viaPath]});
+      assert.equal(okScoped.status,200,JSON.stringify(okScoped.body));
+    }
+    // Hetzelfde nog eens: dezelfde zaak. Andere inhoud onder dezelfde sleutel: geweigerd.
+    const again=await verzoek("POST",route,svPc,body);
+    assert.equal(again.status,200); assert.equal(again.body.cases[0].case_id,z.id); assert.equal(again.body.cases[0].case_status,"open");
+    // #170 (D174): een ander bekend veld (een onbekend veld wordt niet bewaard en maakt de inhoud dus niet anders).
+    assert.equal((await verzoek("POST",route,svPc,{...body,regels:[{...regel,payload:{...payload,waarden:[{veldcode:"P",gemeten:8}]}}]})).status,409);
+    assert.equal((await verzoek("POST",route,svPc,{...body,regels:[{...regel,payload:{...payload,stapcode:"PS2"}}]})).status,200,"alleen een onbekend veld anders: dezelfde zaak");
+    // De oorspronkelijke persoon ziet zijn zaak; de beoordelaar ziet wie haar stuurde.
+    assert.ok((await verzoek("GET","/conflicten/offline-invoer/mijn",opa)).body.some((x:any)=>x.id===z.id));
+    const lijst=await verzoek("GET","/conflicten/offline-invoer",sv2);
+    assert.ok(lijst.body.some((x:any)=>x.id===z.id && x.submitted_by==="mes.supervisor" && x.user==="operator.a" && x.origin_verified===true),JSON.stringify(lijst.body).slice(0,300));
+    // G-169-B1 V06: wie doorstuurde en of de herkomst bevestigd is, zijn onveranderlijk.
+    await assert.rejects(beheerDb.query("UPDATE fabriek.execution_input_case SET submitted_by=NULL WHERE id=$1",[z.id]),/onveranderlijk/);
+    await assert.rejects(beheerDb.query("UPDATE fabriek.execution_input_case SET origin_verified=false WHERE id=$1",[z.id]),/onveranderlijk/);
+    // Wie de zaak stuurde, sluit haar niet zelf af; een andere ploegleider wel.
+    const af="/conflicten/offline-invoer/"+z.id+"/afhandelen";
+    const own=await verzoek("POST",af,svPc,{besluit:"handled",reden:"Fictief nagekeken",wachtwoord:"demo"});
+    assert.equal(own.status,403,JSON.stringify(own.body));
+    const done=await verzoek("POST",af,sv2,{besluit:"handled",reden:"Fictief nagekeken",wachtwoord:"demo"});
+    assert.equal(done.status,200,JSON.stringify(done.body)); assert.equal(done.body.status,"handled");
+  });
+
   test("wachtrijverzoek dat de server weigert: één zaak met volledige inhoud, geautoriseerd afgehandeld", async () => {
     const opa=await login("operator.a","PC-01");
     const {rows:[bestaand]}=await beheerDb.query("SELECT batchnummer FROM fabriek.batch ORDER BY batchnummer LIMIT 1");
@@ -3350,6 +3723,32 @@ describe("#120.5 conflictproces geweigerde offline invoer (D124/C4)", () => {
     const lijst=await verzoek("GET","/conflicten/offline-invoer",sv);
     assert.equal(lijst.status,200,JSON.stringify(lijst.body));
     assert.ok(lijst.body.some((x:any)=>x.id===z.id && x.status==="open" && x.user==="operator.a"));
+    // D166: uitzondering bij niet-verzonden invoer; volledig verloop met een echte lotstap staat in portaal/e2e/lotvorming.mjs.
+    const {rows:[step]}=await beheerDb.query("SELECT id FROM fabriek.stapregistratie WHERE batch_id IS NOT NULL LIMIT 1");
+    if (step) {
+      const svPc=await login("mes.supervisor","PC-01");
+      const exceptionPath=`/registraties/${step.id}/middelen/uitzondering`, exception={id:randomUUID(),aantal:1,reden:"Fictieve reden",wachtwoord:"demo"};
+      assert.equal((await verzoek("POST",exceptionPath,opa,exception)).status,403,"operator maakt geen uitzondering");
+      assert.equal((await verzoek("POST",exceptionPath,svPc,{...exception,reden:"x"})).status,400);
+      assert.equal((await verzoek("POST",exceptionPath,svPc,{...exception,aantal:0})).status,400);
+      assert.equal((await verzoek("POST",exceptionPath,svPc,exception)).status,409,"alleen in een lotstap");
+      // #169 pakket 3 (D172): gebruikt middel melden alleen in een lotstap, met een vaste vorm; het volledige verloop staat in lotvorming.mjs.
+      const reportPath=`/registraties/${step.id}/middelen/gemeld`, report={id:randomUUID(),eis:"LIJN",middel:"M1"};
+      assert.equal((await verzoek("POST",reportPath,svPc,{...report,extra:1})).status,400,"D172 vaste vorm");
+      assert.equal((await verzoek("POST",reportPath,svPc,report,koppen)).status,409,"D172 alleen in een lotstap");
+      // G-163-B2 N05: ook met de kop van de wachtrij wordt een geweigerd verzoek met wachtwoord nergens als zaak bewaard.
+      const secret="fictief-geheim-n05";
+      const secretPaths:[string,unknown][]=[[exceptionPath,{...exception,id:randomUUID(),wachtwoord:secret}],[exceptionPath,{id:randomUUID(),reden:"x",wachtwoord:secret}],
+        ["/registraties/"+randomUUID()+"/middelen",{id:randomUUID(),eis:"LIJN",middel:"M1",wachtwoord:secret}],
+        ["/registraties/"+randomUUID()+"/middelen/gemeld",{id:randomUUID(),eis:"LIJN",middel:"M1",wachtwoord:secret}],
+        ["/conflicten/offline-invoer/"+randomUUID()+"/afhandelen",{besluit:"handled",reden:"Fictieve reden",wachtwoord:secret}],["/batches",{id:randomUUID(),batchnummer:bestaand.batchnummer,extra:{wachtwoord:secret}}]];
+      for (const [p,b] of secretPaths) assert.ok((await verzoek("POST",p,svPc,b,koppen)).status>=400,p);
+      const control={id:randomUUID(),batchnummer:bestaand.batchnummer};
+      await verzoek("POST","/batches",opa,control,koppen);
+      for (let i=0;i<40;i++) { if ((await beheerDb.query("SELECT 1 FROM fabriek.execution_input_case WHERE request_key=$1",[control.id])).rowCount) break; await new Promise(r=>setTimeout(r,50)); }
+      const {rows:[leak]}=await beheerDb.query("SELECT count(*) FILTER (WHERE c::text LIKE '%'||$1||'%')::int AS n,count(*) FILTER (WHERE request_key=$2)::int AS control FROM fabriek.execution_input_case c",[secret,control.id]);
+      assert.deepEqual(leak,{n:0,control:1},"geen wachtwoord in een zaak; gewone wachtrijinvoer nog wel bewaard");
+    }
     const pad="/conflicten/offline-invoer/"+z.id+"/afhandelen";
     assert.equal((await verzoek("POST",pad,sv,{besluit:"rejected",reden:"x",wachtwoord:"demo"})).status,400);
     assert.equal((await verzoek("POST",pad,sv,{besluit:"rejected",reden:"Fictief: bestaand nummer",wachtwoord:"fout"})).status,403);
@@ -3358,6 +3757,146 @@ describe("#120.5 conflictproces geweigerde offline invoer (D124/C4)", () => {
     assert.equal((await verzoek("POST",pad,sv,{besluit:"handled",reden:"Tweede besluit",wachtwoord:"demo"})).status,409);
     const {rows:[na]}=await beheerDb.query("SELECT status,payload FROM fabriek.execution_input_case WHERE id=$1",[z.id]);
     assert.equal(na.status,"rejected"); assert.deepEqual(na.payload,body);
+    // #161 (D164): eigenaargebonden opvraag per verzoek (pad, sleutel en moment), zonder tijdvenster.
+    const status=(t:string,requests:unknown)=>verzoek("POST","/conflicten/offline-invoer/status",t,{requests});
+    const moment=koppen["x-batchgui-moment"];
+    // Fictief verouderen; de onveranderlijkheidstrigger alleen binnen deze testtransactie overslaan (G-161-B2 N10).
+    const oud=await beheerDb.connect();
+    try {
+      await oud.query("BEGIN");
+      await oud.query("SET LOCAL session_replication_role=replica");
+      const veroudering=await oud.query("UPDATE fabriek.execution_input_case SET received_at=now()-interval '30 days' WHERE id=$1",[z.id]);
+      assert.equal(veroudering.rowCount,1);
+      await oud.query("COMMIT");
+    } catch (e) { await oud.query("ROLLBACK"); throw e; } finally { oud.release(); }
+    const {rows:[{dagen}]}=await beheerDb.query("SELECT extract(day FROM now()-received_at)::int AS dagen FROM fabriek.execution_input_case WHERE id=$1",[z.id]);
+    assert.ok(dagen>=29,"precies deze zaak is 30 dagen oud");
+    const eigen=await status(opa,[{path:"/batches",request_key:body.id,registered_at:moment},{path:"/batches",request_key:randomUUID(),registered_at:moment}]);
+    assert.equal(eigen.status,200,JSON.stringify(eigen.body));
+    assert.deepEqual(eigen.body,[{path:"/batches",request_key:body.id,registered_at:moment,case_id:z.id,status:"rejected",payload:body}],"alleen het eigen, gevonden verzoek, met inhoud; ook na 30 dagen");
+    // G-161-B3 P08: een ongeldige kalenderdatum treft alleen dat ene verzoek; een gelijk tijdstip in een andere schrijfwijze telt.
+    const calendarCheck=await status(opa,[{path:"/batches",request_key:body.id,registered_at:"2026-02-31T06:00:00.000Z"},{path:"/batches",request_key:body.id,registered_at:moment}]);
+    assert.equal(calendarCheck.status,200,JSON.stringify(calendarCheck.body));
+    assert.deepEqual(calendarCheck.body.map((x:any)=>x.registered_at),[moment],"ongeldige datum alleen overgeslagen");
+    const timeZoneVariant=await status(opa,[{path:"/batches",request_key:body.id,registered_at:"2026-11-29T07:00:00.000+01:00"}]);
+    assert.deepEqual(timeZoneVariant.body.map((x:any)=>[x.case_id,x.registered_at]),[[z.id,"2026-11-29T07:00:00.000+01:00"]],"zelfde tijdstip, andere timeZoneVariant; gevraagde schrijfwijze terug");
+    assert.deepEqual((await status(sv,[{path:"/batches",request_key:body.id,registered_at:moment}])).body,[],"zaak van een ander: geen antwoord");
+    assert.deepEqual((await status(opa,[{path:"/lots",request_key:body.id,registered_at:moment}])).body,[],"ander pad: geen antwoord");
+    assert.deepEqual((await status(opa,[{path:"/batches",request_key:body.id,registered_at:"2026-11-29T06:00:01.000Z"}])).body,[],"ander moment (hergebruikte sleutel): geen antwoord");
+    assert.deepEqual((await status(opa,[{path:"/batches",request_key:body.id,registered_at:"geen-datum-maar-wel-lang"}])).body,[],"ongeldig moment: geen antwoord");
+    assert.equal((await status(opa,[{path:"/batches",request_key:body.id}])).status,400,"moment verplicht");
+    assert.equal((await status(opa,[{path:"/batches",request_key:"x".repeat(201),registered_at:moment}])).status,400);
+    assert.equal((await status(opa,[{path:"/batches",request_key:body.id,registered_at:moment,extra:1}])).status,400,"extra veld in een verzoek");
+    assert.equal((await status(opa,Array.from({length:101},()=>({path:"/batches",request_key:randomUUID(),registered_at:moment})))).status,400);
+    assert.equal((await verzoek("POST","/conflicten/offline-invoer/status",opa,{requests:[],extra:1})).status,400);
+    // Inhoud zonder id: de eigen verzoeksleutel uit de kop (alleen UUID) wordt de zaaksleutel.
+    const headerKey=randomUUID();
+    const zonderId=await verzoek("POST","/batches",opa,{batchnummer:bestaand.batchnummer},{...koppen,"x-batchgui-request-key":headerKey.toUpperCase()});
+    assert.ok(zonderId.status>=400,JSON.stringify(zonderId));
+    let gevonden:any[]=[];
+    for (let i=0;i<40 && !gevonden.length;i++) {
+      gevonden=(await status(opa,[{path:"/batches",request_key:headerKey,registered_at:moment}])).body;
+      if (!gevonden.length) await new Promise(r=>setTimeout(r,50));
+    }
+    assert.equal(gevonden.length,1,"zaak op de eigen verzoeksleutel");
+    assert.equal(gevonden[0].status,"open");
+    assert.deepEqual(gevonden[0].payload,{batchnummer:bestaand.batchnummer},"opgeslagen inhoud mee terug (P07)");
+    // Een zaak zonder geldig moment wordt nooit bevestigd.
+    const keyWithoutMoment=randomUUID();
+    await beheerDb.query("SELECT fabriek.execution_input_case_record(NULL,(SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam='operator.a'),NULL,'/batches',409,'Fictief','{}'::jsonb,'geen-tijd',$1,NULL,NULL)",[keyWithoutMoment]);
+    assert.deepEqual((await status(opa,[{path:"/batches",request_key:keyWithoutMoment,registered_at:moment}])).body,[],"zaak zonder moment: geen antwoord");
+    // Ongeldige kop: de server valt terug op de bestaande hash; die zaak bestaat echt (G-161-B2 N10).
+    const ongeldigBody={batchnummer:bestaand.batchnummer,notitie:"fictief-ongeldige-kop-"+randomUUID()};
+    const ongeldig=await verzoek("POST","/batches",opa,ongeldigBody,{...koppen,"x-batchgui-request-key":"geen-uuid"});
+    assert.ok(ongeldig.status>=400);
+    const {rows:[{id:opaId}]}=await beheerDb.query("SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam='operator.a'");
+    const hash=createHash("sha256").update(JSON.stringify([opaId,"/batches",moment,ongeldigBody])).digest("hex");
+    let opHash:any[]=[];
+    for (let i=0;i<40 && !opHash.length;i++) {
+      // #170 (D174): notitie is geen veld van /batches en wordt niet bewaard; daarom op de verwachte sleutel zoeken.
+      opHash=(await beheerDb.query("SELECT request_key,payload FROM fabriek.execution_input_case WHERE request_key=$1",[hash])).rows;
+      if (!opHash.length) await new Promise(r=>setTimeout(r,50));
+    }
+    assert.deepEqual(opHash.map(r=>r.request_key),[hash],"een ongeldige kop wordt nooit de sleutel; de hash wel");
+    assert.deepEqual(opHash[0].payload,{batchnummer:bestaand.batchnummer},"de sleutel komt uit de volledige inhoud, bewaard zijn alleen bekende velden");
+  });
+
+  test("D174 #170 alleen bekende velden in een zaak; #177 zaakstatus van deze pc zonder inhoud", async () => {
+    const opa=await login("operator.a","PC-01");
+    const koppen={"x-batchgui-moment":"2026-12-02T06:00:00.000Z","x-batchgui-verzonden":new Date().toISOString()};
+    const wachtOp=async (key:string)=>{
+      for (let i=0;i<40;i++) { const {rows}=await beheerDb.query("SELECT * FROM fabriek.execution_input_case WHERE request_key=$1",[key]); if (rows.length) return rows[0]; await new Promise(r=>setTimeout(r,50)); }
+      assert.fail("geen zaak voor "+key);
+    };
+    // #170: onbekende velden (bovenaan, in een lijst en in een geneste waarde) worden niet bewaard; bekende velden wel, ook met een foute
+    // waarde. Een object op een plek waar de route een getal verwacht, valt weg.
+    const meetId=randomUUID(), regId=randomUUID();
+    const meting={waarden:[{id:meetId,veldcode:"P",gemeten:"geen getal",onbekend:"fictief-170-a"},{veldcode:"Q",gemeten:2,setting:{diep:"fictief-170-b"}}],extra:{x:"fictief-170-c"}};
+    const r1=await verzoek("POST",`/registraties/${regId}/waarden`,opa,meting,{...koppen,"x-batchgui-request-key":meetId});
+    assert.ok(r1.status>=400,JSON.stringify(r1));
+    const z1=await wachtOp(meetId);
+    assert.deepEqual(z1.payload,{waarden:[{id:meetId,veldcode:"P",gemeten:"geen getal"},{veldcode:"Q",gemeten:2}]},JSON.stringify(z1.payload));
+    const {rows:[{n:onbekend}]}=await beheerDb.query("SELECT count(*)::int AS n FROM fabriek.execution_input_case c WHERE c.payload::text LIKE '%fictief-170-%'");
+    assert.equal(onbekend,0,"geen onbekend veld bewaard");
+    // G-170-B1 V01: een route zonder inhoudsschema kent geen enkel veld; de zaak krijgt een lege inhoud.
+    const afKey=randomUUID();
+    const afPad=`/registraties/${randomUUID()}/afronden`;
+    const af0=await verzoek("POST",afPad,opa,{onbekend:"fictief-170-e",diep:{lijst:[{x:"fictief-170-f"}]},batchnummer:"B-FICT-V07-A",stapcode:"FICT-V07-A"},{...koppen,"x-batchgui-request-key":afKey});
+    assert.ok(af0.status>=400,JSON.stringify(af0));
+    const zaf=await wachtOp(afKey);
+    assert.deepEqual(zaf.payload,{},"geen schema: lege inhoud");
+    // G-170-B2 V07: ook batchnummer en stapcode alleen uit bekende velden, in de zaak én in het pilotoverzicht.
+    const geweigerd=async (pad:string)=>{
+      for (let i=0;i<40;i++) { const {rows}=await beheerDb.query("SELECT batchnummer,stapcode FROM fabriek.geweigerde_invoer WHERE pad=$1",[pad]); if (rows.length) return rows; await new Promise(r=>setTimeout(r,50)); }
+      assert.fail("geen geweigerde invoer voor "+pad);
+    };
+    assert.deepEqual([zaf.batchnummer,zaf.stapcode],[null,null],"afronden: onbekend batchnummer en stapcode niet in de zaak");
+    assert.deepEqual((await geweigerd(afPad)).map(r=>[r.batchnummer,r.stapcode]),[[null,null]],"afronden: ook niet in het pilotoverzicht");
+    const wPad=`/registraties/${randomUUID()}/waarden`, wKey=randomUUID();
+    await verzoek("POST",wPad,opa,{waarden:[{veldcode:"P",gemeten:1}],batchnummer:"B-FICT-V07-B",stapcode:"FICT-V07-B"},{...koppen,"x-batchgui-request-key":wKey});
+    const zw=await wachtOp(wKey);
+    assert.deepEqual([zw.batchnummer,zw.stapcode],[null,null],"waarden: onbekend batchnummer en stapcode niet in de zaak");
+    assert.deepEqual((await geweigerd(wPad)).map(r=>[r.batchnummer,r.stapcode]),[[null,null]],"waarden: ook niet in het pilotoverzicht");
+    const {rows:[{n:v07}]}=await beheerDb.query("SELECT count(*)::int AS n FROM fabriek.geweigerde_invoer WHERE batchnummer LIKE 'B-FICT-V07%' OR stapcode LIKE 'FICT-V07%'");
+    assert.equal(v07,0);
+    // Een onbekend adres antwoordt in de vaste vorm { fout } (V02: zo onderscheidt de pc een echte weigering).
+    const unknownPath=await verzoek("POST","/bestaat-niet-fictief",opa,{});
+    assert.equal(unknownPath.status,404); assert.equal(typeof unknownPath.body.fout,"string");
+    // Een route met vaste vorm: bekende velden blijven volledig (D18).
+    await bestaandeBatch("B-2099-1700");
+    const batchBody={id:randomUUID(),batchnummer:"B-2099-1700"};
+    await verzoek("POST","/batches",opa,batchBody,koppen);
+    const zb=await wachtOp(batchBody.id);
+    assert.deepEqual(zb.payload,batchBody,"bekende velden volledig bewaard");
+    assert.equal(zb.batchnummer,"B-2099-1700","bekend batchnummer: kolom gevuld");
+    assert.ok((await geweigerd("/batches")).some(r=>r.batchnummer==="B-2099-1700"),"bekend batchnummer ook in het pilotoverzicht");
+    // Doorgestuurde achtergebleven invoer: begrensd op de route van die regel.
+    const svPc=await login("mes.supervisor","PC-01");
+    const ids=(await beheerDb.query("SELECT g.id AS user_id,o.id AS operator_id FROM fabriek.gebruiker g JOIN fabriek.operator o ON o.gebruiker_id=g.id WHERE g.gebruikersnaam='operator.a'")).rows[0];
+    const fwKey=randomUUID();
+    const fw=await verzoek("POST","/conflicten/offline-invoer/achtergebleven",svPc,{reden:"Fictief: collega is weg",wachtwoord:"demo",regels:[{path:`/registraties/${randomUUID()}/waarden`,
+      request_key:fwKey,registered_at:koppen["x-batchgui-moment"],payload:{waarden:[{veldcode:"P",gemeten:3,onbekend:"fictief-170-d"}],extra:1},...ids}]});
+    assert.equal(fw.status,200,JSON.stringify(fw.body));
+    const {rows:[zf]}=await beheerDb.query("SELECT payload FROM fabriek.execution_input_case WHERE id=$1",[fw.body.cases[0].case_id]);
+    assert.deepEqual(zf.payload,{waarden:[{veldcode:"P",gemeten:3}]},"doorgestuurde inhoud begrensd");
+    // #177: alleen de status van zaken van deze pc; geen inhoud, naam of reden; alleen met een persoonlijke sessie.
+    const route="/conflicten/offline-invoer/zaakstatus";
+    const st=await verzoek("POST",route,opa,{cases:[z1.id,fw.body.cases[0].case_id,randomUUID()]});
+    assert.equal(st.status,200,JSON.stringify(st.body));
+    assert.deepEqual([...st.body].sort((a:any,b:any)=>a.case_id.localeCompare(b.case_id)),
+      [{case_id:z1.id,status:"open"},{case_id:fw.body.cases[0].case_id,status:"open"}].sort((a,b)=>a.case_id.localeCompare(b.case_id)));
+    const opb=await login("operator.b","PC-02");
+    assert.deepEqual((await verzoek("POST",route,opb,{cases:[z1.id]})).body,[],"een andere pc ziet de zaak niet");
+    assert.equal((await verzoek("POST",route,opa,{cases:[]})).status,400);
+    assert.equal((await verzoek("POST",route,opa,{cases:["geen-uuid"]})).status,400);
+    assert.equal((await verzoek("POST",route,opa,{cases:[z1.id],extra:1})).status,400);
+    assert.equal((await verzoek("POST",route,opa,{cases:Array.from({length:101},()=>randomUUID())})).status,400);
+    assert.equal((await verzoek("POST",route,undefined,{cases:[z1.id]})).status,401);
+    // Afgehandeld: de pc ziet de nieuwe status.
+    const sv=await login("mes.supervisor");
+    const af=await verzoek("POST",`/conflicten/offline-invoer/${z1.id}/afhandelen`,sv,{besluit:"rejected",reden:"Fictief afgewezen",wachtwoord:"demo"});
+    assert.equal(af.status,200,JSON.stringify(af.body));
+    assert.deepEqual((await verzoek("POST",route,opa,{cases:[z1.id]})).body,[{case_id:z1.id,status:"rejected"}]);
   });
 });
 
@@ -3395,7 +3934,7 @@ describe("#120.6 gecontroleerde wijzigingen Control Recipe API (D124/C7)", () =>
       const ph=[] as string[];
       for (const [i,code] of [[1,"PH1"],[2,"PH2"]] as const) {
         ph.push(await q("INSERT INTO fabriek.recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES ($1,$2,'operation','phase',$3,$3,$4) RETURNING id",[ver,op,code,i]));
-        await c.query("INSERT INTO fabriek.recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam) VALUES ($1,$2,$3,$4,$5)",[ver,ph[i-1],steps[i-1].id,steps[i-1].code,steps[i-1].naam]);
+        await c.query("INSERT INTO fabriek.recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam,execution_level) VALUES ($1,$2,$3,$4,$5,'batch')",[ver,ph[i-1],steps[i-1].id,steps[i-1].code,steps[i-1].naam]);
       }
       await c.query("INSERT INTO fabriek.recipe_formula(recipe_version_id,reference_quantity,reference_unit,reference_unit_id) VALUES ($1,1000,'kg',$2)",[ver,kg]);
       await c.query("INSERT INTO fabriek.recipe_lot_rule(recipe_version_id,nominal_batch_count,deviation_approval_required) VALUES ($1,4,false)",[ver]);
@@ -3444,7 +3983,9 @@ describe("#120.6 gecontroleerde wijzigingen Control Recipe API (D124/C7)", () =>
     // #120.7: het registratiedetail toont de geldende revisie en receptwaarden; de meting wordt tegen de receptgrens gemarkeerd.
     const detail=await verzoek("GET",`/registraties/${gestart.body.id}`,opa);
     assert.equal(detail.status,200,JSON.stringify(detail.body));
-    assert.deepEqual(detail.body.control_recipe,{code:"CR-"+out.items[0].batchnummer,revisie:2,baseline:"start",actuele_revisie:2,instructies:[],middelen:[],vastgehouden:false});
+    const { occurrence_identity: identity, ...recipeDetail } = detail.body.control_recipe;
+    assert.ok(identity?.snapshot_id, "Historische registratielink bewijst de batchtoepassing");
+    assert.deepEqual(recipeDetail,{code:"CR-"+out.items[0].batchnummer,revisie:2,baseline:"start",actuele_revisie:2,receptfase:{element_code:"PH1",element_name:"PH1"},instructies:[],middelen:[],vastgehouden:false});
     const temp=detail.body.velden.find((v:any)=>v.code==="CRC-TEMP");
     assert.deepEqual([temp.grens_min,temp.grens_max,temp.tolerantie,temp.recept.doelwaarde,temp.recept.procesgrens_min,temp.recept.procesgrens_max],[60,70,null,65,60,70]);
     assert.ok(detail.body.velden.filter((v:any)=>v.code!=="CRC-TEMP").every((v:any)=>v.recept===undefined),"alleen gekoppelde velden met receptwaarden");
@@ -3483,6 +4024,68 @@ describe("#120.6 gecontroleerde wijzigingen Control Recipe API (D124/C7)", () =>
     assert.deepEqual((await call("GET","/?open=false",sv)).map((x:any)=>x.status).sort(),["activated","withdrawn"]);
     const {rows:[{n}]}=await beheerDb.query("SELECT count(*)::int AS n FROM fabriek.recipe_parameter_limit l JOIN fabriek.recipe_parameter p ON p.id=l.parameter_id WHERE p.code='DRUK' AND l.lower_value=70");
     assert.ok(n>=1,"Master Recipe ongewijzigd");
+
+    const paperJob = await wp("POST", "/jobs", pl, {
+      work_request_id: r.id, recipe_release_id: rel, planned_quantity: "1000", measurement_unit_id: kg,
+      planned_start: start, planned_end: eind, sequence: 2,
+    }, 201);
+    const paperRelease = await wp("POST", "/releases", sv, {
+      request_id: randomUUID(), job_order_ids: [paperJob.id], expected_released_ids: [paperJob.id],
+      rush: false, reason: null, valid_until: null, password: "demo",
+    });
+    assert.equal(paperRelease.status, "completed", JSON.stringify(paperRelease));
+    const paperBatch = paperRelease.items[0].batchnummer;
+    const transcriber = await login("ploegleider1", "PC-02");
+    const paperChoices = await verzoek("GET", "/nalevering/keuzes", transcriber);
+    assert.equal(paperChoices.status, 200);
+    // The full suite's earlier execution-binding fixture adds a required field to this step.
+    // Supply its fictitious reading when present; isolated execution has no such field.
+    const { rows: [bindingFixture] } = await beheerDb.query(`SELECT EXISTS (
+      SELECT 1 FROM fabriek.veld WHERE processtap_id=$1 AND code='API-B-TEMP' AND actief AND verplicht
+    ) AS present`, [steps[0].id]);
+    const paperValues = [{ veldcode: "S1.1", setting: 80, gemeten: 81 }, { veldcode: "S1.2", gemeten: 410 }];
+    if (bindingFixture.present) paperValues.push({ veldcode: "API-B-TEMP", setting: 65, gemeten: 65 });
+    const paper = await verzoek("POST", "/nalevering", transcriber, {
+      stapcode: steps[0].code, nummer: paperBatch,
+      pc: paperChoices.body.pcs.find((choice: any) => choice.naam === "PC-04").id,
+      operator: paperChoices.body.operators.find((choice: any) => choice.naam === "Operator D").id,
+      begin: new Date(Date.now() - 3000).toISOString(), eind: new Date(Date.now() - 1000).toISOString(),
+      reden: "Fictieve papieren overdracht",
+      waarden: paperValues,
+      grondstoffen: [{ code: "GS-A", partij: "LEV-PAPIER-0209", hoeveelheid: 120 }],
+    });
+    assert.equal(paper.status, 201, JSON.stringify(paper.body));
+    assert.deepEqual([paper.body.operator, paper.body.nageleverd_door, paper.body.poging], ["Operator D", "ploegleider1", 1]);
+    const { rows: [paperProof] } = await beheerDb.query(`SELECT s.revision_id, s.id AS snapshot_id, s.procedural_element_id AS occurrence_id
+      FROM fabriek.stapregistratie a JOIN fabriek.control_recipe_step s ON s.id=a.control_recipe_step_id WHERE a.id=$1`, [paper.body.id]);
+    assert.ok(paperProof?.snapshot_id);
+    assert.deepEqual(paper.body.control_recipe.occurrence_identity, paperProof);
+    const eligible = await verzoek("GET", `/herbewerkingen/stappen?nummer=${paperBatch}`, qa);
+    assert.equal(eligible.status, 200, JSON.stringify(eligible.body));
+    const option = eligible.body.find((item: any) => item.code === steps[0].code);
+    const application = { revision_id: paperProof.revision_id, snapshot_id: paperProof.snapshot_id, registration_id: paper.body.id };
+    assert.deepEqual(option?.application, application);
+    const reworkRequest = { nummer: paperBatch, stapcode: steps[0].code, reden: "Fictieve herbewerking", wachtwoord: "demo", application };
+    assert.equal((await verzoek("POST", "/herbewerkingen", opa, reworkRequest)).status, 403);
+    for (const invalid of [null, { revision_id: application.revision_id, snapshot_id: application.snapshot_id }]) {
+      assert.equal((await verzoek("POST", "/herbewerkingen", qa, { ...reworkRequest, application: invalid })).status, 400);
+    }
+    assert.equal((await verzoek("POST", "/herbewerkingen", qa, {
+      ...reworkRequest, application: { ...application, registration_id: gestart.body.id },
+    })).status, 422);
+    const rework = await verzoek("POST", "/herbewerkingen", qa, reworkRequest);
+    assert.equal(rework.status, 201, JSON.stringify(rework.body));
+    const reworked = await verzoek("POST", "/registraties", opa, {
+      id: randomUUID(), stapcode: option.code, batchnummer: paperBatch,
+      control_recipe_revisie_id: application.revision_id, control_recipe_stap_id: application.snapshot_id,
+    });
+    assert.equal(reworked.status, 201, JSON.stringify(reworked.body));
+    assert.deepEqual([reworked.body.poging, reworked.body.herbewerking_start], [2, true]);
+    const { rows: [boundOrder] } = await beheerDb.query(`SELECT h.stapregistratie_id, x.source_registration_id
+      FROM fabriek.herbewerking h JOIN fabriek.rework_order_application x ON x.order_id=h.id WHERE h.id=$1`, [rework.body.id]);
+    assert.deepEqual(boundOrder, { stapregistratie_id: reworked.body.id, source_registration_id: paper.body.id });
+
+
   });
 });
 
@@ -3534,6 +4137,57 @@ describe("#149 uitvoeringskeuzes en aanpasbare instructies API (C7 klasse 1 en 2
     assert.equal(uit.body.change_no,n+1);
     const {rows:[audit]}=await beheerDb.query("SELECT count(*)::int AS n FROM fabriek.config_log WHERE tabel IN ('recipe_execution_option','recipe_instruction_adjustment') AND actor_origin='personal' AND (nieuw->>'recipe_version_id'=$1 OR oud->>'recipe_version_id'=$1)",[v]);
     assert.equal(audit.n,4);
+  });
+
+  test("D148: Process Engineering legt de vormingsfase en de lotgrondslagen vast", async () => {
+    const engineer=await login("mes.engineer");
+    const operator=await login("mes.operator");
+    const {rows:[{id:pa}]}=await beheerDb.query("SELECT id FROM fabriek.product WHERE code='PRD-A'");
+    const {rows:[batchStep]}=await beheerDb.query("SELECT s.id FROM fabriek.route($1) r JOIN fabriek.processtap s ON s.id=r.processtap_id WHERE s.niveau='batch' ORDER BY r.plek LIMIT 1",[pa]);
+    const {rows:[lotStep]}=await beheerDb.query("SELECT id FROM fabriek.processtap WHERE code='PS16'");
+    const {rows:[weight]}=await beheerDb.query("SELECT id FROM fabriek.veld WHERE code='S16.2'");
+    const {rows:[kg]}=await beheerDb.query("SELECT id FROM fabriek.measurement_unit WHERE symbol='kg' LIMIT 1");
+    const r=await verzoek("POST","/recipes/",engineer,{product_id:pa,code:"API-LOT-D148",name:"API-LOT-D148",description:""});
+    assert.equal(r.status,201,JSON.stringify(r.body));
+    const v=(await verzoek("GET","/recipes/?product_id="+pa,engineer)).body.find((x:any)=>x.id===r.body.id).versions[0].id as string;
+    const prefix="/recipes/versions/"+v;
+    let n=0;
+    const send=async(method:string,path:string,body:object,status=method==="POST"?201:200)=>{
+      const x=await verzoek(method,prefix+path,engineer,{expected_change_no:n,...body});
+      assert.equal(x.status,status,path+" "+JSON.stringify(x.body));
+      if(x.status<300&&x.body.change_no)n=x.body.change_no;
+      return x.body;
+    };
+    const el=async(parent:string|null,kind:string,code:string,position=1)=>(await send("POST","/procedure/elements",{parent_id:parent,kind,code,name:code,position,required:true})).id as string;
+    const root=await el(null,"procedure","P"), up=await el(root,"unit_procedure","UP"), op=await el(up,"operation","OP"), ph=await el(op,"phase","PS1");
+    const batchBinding=(await send("POST","/execution-bindings/steps",{procedural_element_id:ph,processtap_id:batchStep.id})).id;
+    const lotUp=await el(root,"unit_procedure","UP-LOT",2), lotOp=await el(lotUp,"operation","OP-LOT"), lotPh=await el(lotOp,"phase","PS16");
+    const lotBinding=(await send("POST","/execution-bindings/steps",{procedural_element_id:lotPh,processtap_id:lotStep.id})).id;
+    const par=(await send("POST","/content/parameters",{procedural_element_id:lotPh,code:"S16_2",name:"Lotgewicht",data_type:"decimal",unit:"kg",frequency:"per lot",required:true,responsible_activity:"productie",critical:false,measurement_unit_id:kg?.id ?? null})).id;
+    await send("POST","/content/parameter-limits",{parameter_id:par,data_type:"decimal",category:"process_limit",target_value:null,lower_value:"1520",upper_value:"1760",scaling:"fixed"});
+    await send("POST","/execution-bindings/parameters",{parameter_id:par,veld_id:weight.id});
+    const bindingen=await verzoek("GET",prefix+"/execution-bindings",engineer);
+    assert.deepEqual(bindingen.body.step_bindings.map((b:any)=>[b.element_code,b.execution_level]).sort(),[["PS1","batch"],["PS16","lot"]]);
+    const blokkades=async()=>(await beheerDb.query("SELECT code FROM fabriek.recipe_release_blockers($1) WHERE code LIKE 'lot%' ORDER BY code",[v])).rows.map((x:any)=>x.code);
+    assert.deepEqual(await blokkades(),["lot_formation_invalid","lot_parameter_scale_missing"],"een recept met lotfasen vraagt vormingsfase en grondslag");
+    assert.equal((await verzoek("PUT",prefix+"/requirements/lot-formation",operator,{expected_change_no:n,step_binding_id:lotBinding})).status,403);
+    const fout=await verzoek("PUT",prefix+"/requirements/lot-formation",engineer,{expected_change_no:n,step_binding_id:batchBinding});
+    assert.ok(fout.status>=400&&fout.status<500,JSON.stringify(fout.body)); assert.match(fout.body.fout,/lotfase/);
+    await send("PUT","/requirements/lot-formation",{step_binding_id:lotBinding});
+    assert.equal((await verzoek("PUT",prefix+"/requirements/lot-scales",engineer,{expected_change_no:n,parameter_id:par,category:"process_limit",basis:"per_lot"})).status,400);
+    const unknownScale=await verzoek("PUT",prefix+"/requirements/lot-scales",engineer,{expected_change_no:n,parameter_id:par,category:"target",basis:"fixed"});
+    assert.ok(unknownScale.status>=400&&unknownScale.status<500,JSON.stringify(unknownScale.body));
+    await send("PUT","/requirements/lot-scales",{parameter_id:par,category:"process_limit",basis:"batch_count"});
+    assert.deepEqual(await blokkades(),["lot_parameter_scale_invalid"],"per aantal batches vraagt een lotnorm");
+    await send("POST","/requirements/lot-rules",{nominal_batch_count:4,deviation_approval_required:true});
+    assert.deepEqual(await blokkades(),[],"vormingsfase en grondslag vastgelegd");
+    const req=await verzoek("GET",prefix+"/requirements",engineer);
+    assert.equal(req.body.lot_formation.step_binding_id,lotBinding);
+    assert.deepEqual(req.body.lot_scales.map((x:any)=>[x.parameter_id,x.category,x.basis]),[[par,"process_limit","batch_count"]]);
+    await send("PUT","/requirements/lot-scales",{parameter_id:par,category:"process_limit",basis:null});
+    assert.deepEqual((await verzoek("GET",prefix+"/requirements",engineer)).body.lot_scales,[]);
+    await send("PUT","/requirements/lot-formation",{step_binding_id:null});
+    assert.equal((await verzoek("GET",prefix+"/requirements",engineer)).body.lot_formation,null);
   });
 
   test("keuze door de uitvoerder vóór de stap en instructieaanpassing door de Shift Supervisor", async () => {
@@ -3659,7 +4313,7 @@ describe("#121 procedure-uitvoering API (instructies, vasthouden, ISA-88-status,
       const ph=[] as string[];
       for (const [i,code] of [[1,"PH1"],[2,"PH2"]] as const) {
         ph.push(await q("INSERT INTO fabriek.recipe_procedural_element(recipe_version_id,parent_id,parent_kind,kind,code,name,position) VALUES ($1,$2,'operation','phase',$3,$3,$4) RETURNING id",[ver,op,code,i]));
-        await c.query("INSERT INTO fabriek.recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam) VALUES ($1,$2,$3,$4,$5)",[ver,ph[i-1],steps[i-1].id,steps[i-1].code,steps[i-1].naam]);
+        await c.query("INSERT INTO fabriek.recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam,execution_level) VALUES ($1,$2,$3,$4,$5,'batch')",[ver,ph[i-1],steps[i-1].id,steps[i-1].code,steps[i-1].naam]);
       }
       await c.query("INSERT INTO fabriek.recipe_formula(recipe_version_id,reference_quantity,reference_unit,reference_unit_id) VALUES ($1,1000,'kg',$2)",[ver,kg]);
       await c.query("INSERT INTO fabriek.recipe_lot_rule(recipe_version_id,nominal_batch_count,deviation_approval_required) VALUES ($1,4,false)",[ver]);
@@ -3691,8 +4345,164 @@ describe("#121 procedure-uitvoering API (instructies, vasthouden, ISA-88-status,
       const gs=reg.grondstoffen.filter((g:any)=>g.verplicht&&!g.gebruik);
       if (gs.length) assert.equal((await verzoek("POST",`/registraties/${reg.id}/grondstoffen`,opa,{grondstoffen:gs.map((g:any)=>({id:randomUUID(),code:g.code,partij:`LEV-${g.code}-TEST`,hoeveelheid:120}))})).status,200);
     };
-    const s1=await verzoek("POST","/registraties",opa,{stapcode:steps[0].code,batchnummer:out.items[0].batchnummer});
+    const pakket=await verzoek("GET","/werkvoorraad/werkpakket",opa);
+    assert.equal(pakket.status,200,JSON.stringify(pakket.body));
+    const vrijgegeven=pakket.body.batches.find((x:any)=>x.batchnummer===out.items[0].batchnummer);
+    assert.ok(vrijgegeven,"vrijgegeven batch in werkpakket");
+    const fase=vrijgegeven.steps.find((s:any)=>s.processtap_code===steps[0].code);
+    assert.ok(fase?.control_recipe_stap_id,"exacte toepassing in vrijgavebaseline");
+    const workQueue = await verzoek("GET", `/werkvoorraad/${steps[0].code}`, opa);
+    assert.equal(workQueue.status, 200);
+    assert.equal(workQueue.body.wachtend.find((item: any) => item.nummer === vrijgegeven.batchnummer)?.recipe_application_required, true);
+    const startverzoek={id:randomUUID(),stapcode:steps[0].code,batchnummer:vrijgegeven.batchnummer,
+      control_recipe_revisie_id:vrijgegeven.control_recipe.revision_id,control_recipe_stap_id:fase.control_recipe_stap_id};
+    const sessie=async (naam:string)=>{
+      const {rows:[r]}=await beheerDb.query(`SELECT x.id,x.session_proof,o.id AS operator,p.id AS pc
+        FROM fabriek.execution_session_login($1,'demo','PC-01') x
+        LEFT JOIN fabriek.operator o ON o.gebruiker_id=x.id
+        CROSS JOIN fabriek.pc p WHERE p.naam='PC-01'`,[naam]);
+      assert.ok(r?.session_proof);
+      return r;
+    };
+    const [persoon,anderPersoon,annuleerder]=await Promise.all(
+      ["operator.a","operator.b",prefix+"supervisor"].map(sessie));
+    const [eerste,tweede]=await Promise.all([db.connect(),db.connect()]);
+    const {rows:[{pid:eerstePid}]}=await eerste.query("SELECT pg_backend_pid() AS pid");
+    const {rows:[{pid:tweedePid}]}=await tweede.query("SELECT pg_backend_pid() AS pid");
+    const begin=async (tx:typeof eerste,persoon:Awaited<ReturnType<typeof sessie>>,
+        niveau:"READ COMMITTED"|"REPEATABLE READ"|"SERIALIZABLE"="READ COMMITTED")=>{
+      await tx.query(`BEGIN ISOLATION LEVEL ${niveau}`);
+      await tx.query("SET LOCAL statement_timeout = '15s'");
+      await tx.query("SET LOCAL search_path = fabriek,public");
+      await tx.query("SELECT execution_bind_transaction($1,$2)",[persoon.session_proof,persoon.id]);
+    };
+    const wachtOp=async (wachtend:number,blokkerend:number)=>{
+      for(let i=0;i<100;i++){
+        const {rows:[r]}=await beheerDb.query("SELECT $2=ANY(pg_blocking_pids($1)) AS wacht",[wachtend,blokkerend]);
+        if(r.wacht) return;
+        await new Promise(resolve=>setTimeout(resolve,25));
+      }
+      assert.fail("Verwachte blokkade tussen beide transacties ontbreekt");
+    };
+    const startExpliciet=(tx:typeof eerste,wie:typeof persoon,code:string,rev:string,stap:string,id:string)=>
+      tx.query("SELECT execution_occurrence_start($1,$2,$3,$4,$5,$6,$7) AS id",[code,batch,rev,stap,wie.pc,wie.operator,id]);
+    const startCompatibel=(tx:typeof eerste,wie:typeof persoon,code:string,id:string)=>
+      tx.query("SELECT execution_step_start($1,$2,NULL,$3,$4,$5) AS id",[code,batch,wie.pc,wie.operator,id]);
+    const {rows:[{change_no:dispatchNo}]}=await beheerDb.query("SELECT change_no FROM fabriek.job_order WHERE id=$1",[j.id]);
+    const annuleer=(tx:typeof eerste)=>tx.query(
+      "SELECT work_release_cancel_confirmed($1,$2,'Fictief auditconflict','demo') AS resultaat",[j.id,dispatchNo]);
+    try {
+      await begin(eerste,persoon);
+      const zelfdeAccount=begin(tweede,persoon);
+      void zelfdeAccount.catch(()=>{});
+      await wachtOp(tweedePid,eerstePid);
+      await eerste.query("ROLLBACK");
+      await zelfdeAccount;
+      await tweede.query("ROLLBACK");
+
+      // Annulering houdt het batcheslot. Na rollback kan de wachtende start invoegen.
+      await begin(eerste,annuleerder);
+      assert.equal((await annuleer(eerste)).rows[0].resultaat.status,"cancelled");
+      await begin(tweede,persoon);
+      const naRollback=startCompatibel(tweede,persoon,steps[0].code,randomUUID());
+      void naRollback.catch(()=>{});
+      await wachtOp(tweedePid,eerstePid);
+      await eerste.query("ROLLBACK");
+      assert.equal((await naRollback).rowCount,1);
+      await tweede.query("ROLLBACK");
+
+      // Pauzeer start op zijn eerste slot, vóór het jobslot. Een annuleerder
+      // die de job al zou bezitten veroorzaakt hier een wachtcyclus.
+      const startTx=await beheerDb.connect();
+      try {
+        await begin(startTx,persoon);
+        const {rows:[{pid}]}=await startTx.query("SELECT pg_backend_pid() AS pid");
+        await startTx.query("SELECT id FROM batch WHERE id=$1 FOR UPDATE",[batch]);
+        await startTx.query("SET LOCAL ROLE mes_app");
+        await begin(tweede,annuleerder);
+        const naStart=annuleer(tweede);
+        void naStart.catch(()=>{});
+        await wachtOp(tweedePid,pid);
+        assert.equal((await startCompatibel(startTx,persoon,steps[0].code,randomUUID())).rowCount,1);
+        await startTx.query("ROLLBACK");
+        assert.equal((await naStart).rows[0].resultaat.status,"cancelled");
+        await tweede.query("ROLLBACK");
+      } finally {
+        await startTx.query("ROLLBACK");
+        startTx.release();
+      }
+      const {rows:[r]}=await beheerDb.query(`SELECT j.status,j.change_no,
+        (SELECT count(*) FROM fabriek.stapregistratie WHERE batch_id=j.batch_id) AS registraties
+        FROM fabriek.job_order j WHERE j.id=$1`,[j.id]);
+      assert.deepEqual(r,{status:"dispatched",change_no:dispatchNo,registraties:0});
+    } finally {
+      await Promise.all([eerste.query("ROLLBACK"),tweede.query("ROLLBACK")]);
+      eerste.release();
+      tweede.release();
+    }
+
+    for (const invalid of [
+      { ...startverzoek, control_recipe_stap_id: undefined },
+      { ...startverzoek, control_recipe_revisie_id: undefined },
+      { ...startverzoek, control_recipe_stap_id: null },
+      { ...startverzoek, control_recipe_revisie_id: null },
+      { ...startverzoek, control_recipe_stap_id: null, control_recipe_revisie_id: null },
+    ]) {
+      assert.equal((await verzoek("POST", "/registraties", opa, invalid)).status, 400,
+        "An incomplete or null identity cannot start by process step code");
+    }
+    const s1=await verzoek("POST","/registraties",opa,startverzoek);
     assert.equal(s1.status,201,JSON.stringify(s1.body));
+    assert.deepEqual([s1.body.id,s1.body.poging],[startverzoek.id,1]);
+    const herhaald=await verzoek("POST","/registraties",opa,startverzoek);
+    assert.deepEqual([herhaald.status,herhaald.body.id],[200,startverzoek.id]);
+    const {rows:[bewijs]}=await beheerDb.query(`SELECT s.id AS stap_id,s.revision_id,s.procedural_element_id,
+          a.procedural_element_id=s.procedural_element_id AND a.procedural_element_id=o.procedural_element_id AS toepassing_klopt
+        FROM fabriek.stapregistratie a JOIN fabriek.control_recipe_step s ON s.id=a.control_recipe_step_id
+        JOIN fabriek.execution_occurrence_request r ON r.registration_id=a.id
+        JOIN fabriek.control_recipe_step o ON o.id=r.requested_step_id WHERE a.id=$1`,[startverzoek.id]);
+    assert.ok(bewijs?.toepassing_klopt,"logische toepassing vastgelegd over de startbaseline");
+    assert.deepEqual(s1.body.control_recipe.occurrence_identity, {
+      revision_id: bewijs.revision_id, snapshot_id: bewijs.stap_id, occurrence_id: bewijs.procedural_element_id,
+    });
+    assert.deepEqual(herhaald.body.control_recipe.occurrence_identity, s1.body.control_recipe.occurrence_identity);
+    const runningJob = await call("GET", `/execution/jobs/${j.id}`, sv);
+    const runningPhase = runningJob.phases.find((phase: any) => phase.snapshot_id === bewijs.stap_id);
+    assert.deepEqual([runningJob.revision_id, runningPhase?.occurrence_id, runningPhase?.last_registration_id,
+      runningPhase?.last_attempt, runningPhase?.progress_state],
+      [bewijs.revision_id, bewijs.procedural_element_id, startverzoek.id, 1, "running"]);
+    assert.notEqual(bewijs.stap_id,startverzoek.control_recipe_stap_id);
+    assert.notEqual(bewijs.revision_id,startverzoek.control_recipe_revisie_id);
+    const andereSnapshot=await verzoek("POST","/registraties",opa,{...startverzoek,
+      control_recipe_revisie_id:bewijs.revision_id,control_recipe_stap_id:bewijs.stap_id});
+    assert.equal(andereSnapshot.status,422,JSON.stringify(andereSnapshot.body));
+    assert.match(andereSnapshot.body.fout,/ander startverzoek/);
+    const zonderSnapshot={id:startverzoek.id,stapcode:startverzoek.stapcode,batchnummer:startverzoek.batchnummer};
+    assert.equal((await verzoek("POST","/registraties",opa,zonderSnapshot)).status,422);
+    // Fictieve rij in de vorm van vóór 0203. Het 0199-verzoekbewijs blijft opgesteld
+    // door de echte startfunctie en blijft tijdens deze fixturebewerking intact.
+    const historie=await beheerDb.connect();
+    try {
+      await historie.query("BEGIN");
+      await historie.query("SET LOCAL session_replication_role = replica");
+      await historie.query(`UPDATE fabriek.stapregistratie
+        SET control_recipe_step_id=NULL,procedural_element_id=NULL WHERE id=$1`,[startverzoek.id]);
+      await historie.query("COMMIT");
+    } finally {
+      await historie.query("ROLLBACK");
+      historie.release();
+    }
+    assert.equal((await verzoek("POST","/registraties",opa,zonderSnapshot)).status,422);
+    assert.equal((await verzoek("POST","/registraties",opa,startverzoek)).status,200);
+
+    const retry=await db.connect();
+    try {
+      await begin(retry,annuleerder);
+      await assert.rejects(annuleer(retry),{code:"40001"});
+    } finally {
+      await retry.query("ROLLBACK");
+      retry.release();
+    }
     assert.deepEqual(s1.body.control_recipe.instructies.map((i:any)=>[i.code,i.receptfase,i.bevestigen,i.bevestigd_op]),[["I0",false,true,null],["I1",true,true,null]]);
     assert.equal(s1.body.control_recipe.vastgehouden,false);
     await vul(s1.body);
@@ -3724,8 +4534,71 @@ describe("#121 procedure-uitvoering API (instructies, vasthouden, ISA-88-status,
     await call("POST",`/holds/${h.id}/release`,opa,vrij,403);
     assert.equal((await call("POST",`/holds/${h.id}/release`,sv,vrij)).status,"released");
     assert.equal((await call("POST",`/holds/${h.id}/release`,sv,vrij)).status,"replayed");
-    const s2=await verzoek("POST","/registraties",opa,{stapcode:steps[1].code,batchnummer:out.items[0].batchnummer});
-    assert.equal(s2.status,201,JSON.stringify(s2.body));
+    const code=steps[1].code;
+    const {rows:[snapshot]}=await beheerDb.query(`SELECT x.id,x.revision_id FROM fabriek.control_recipe_step x
+      WHERE x.revision_id=fabriek.control_recipe_current_revision($1) AND x.processtap_code=$2`,[batch,code]);
+    assert.ok(snapshot?.id);
+    const [a,b]=await Promise.all([db.connect(),db.connect()]);
+    const {rows:[{pid:aPid}]}=await a.query("SELECT pg_backend_pid() AS pid");
+    const {rows:[{pid:bPid}]}=await b.query("SELECT pg_backend_pid() AS pid");
+    const schrijf=(tx:typeof a,expliciet:boolean,wie:typeof persoon,id:string)=>expliciet
+      ? startExpliciet(tx,wie,code,snapshot.revision_id,snapshot.id,id)
+      : startCompatibel(tx,wie,code,id);
+    const {rows:[{id:stapId}]}=await beheerDb.query("SELECT id FROM fabriek.processtap WHERE code=$1",[code]);
+    const bewijsPoging=async(tx:typeof a|null,id:string)=>{
+      // De link is alleen leesbaar voor de beheerverbinding na commit.
+      const {rows:[r]}=await (tx??beheerDb).query(`SELECT count(*) AS aantal,min(poging) AS poging,
+        bool_and(id=$3) AS doel FROM fabriek.stapregistratie WHERE batch_id=$1 AND processtap_id=$2`,[batch,stapId,id]);
+      assert.deepEqual(r,{aantal:1,poging:1,doel:true});
+    };
+    const winnaarId=randomUUID();
+    try {
+      for(const niveau of ["REPEATABLE READ","SERIALIZABLE"] as const){
+        for(const expliciet of [true,false]){
+          await begin(b,anderPersoon,niveau);
+          await begin(a,persoon);
+          await schrijf(a,!expliciet,persoon,randomUUID());
+          const geweigerd=schrijf(b,expliciet,anderPersoon,randomUUID());
+          void geweigerd.catch(()=>{});
+          await wachtOp(bPid,aPid);
+          await a.query("ROLLBACK");
+          await assert.rejects(geweigerd,{code:"25001"});
+          await b.query("ROLLBACK");
+        }
+      }
+      for(const explicietEerst of [true,false]){
+        const eersteId=explicietEerst?randomUUID():winnaarId;
+        const tweedeId=randomUUID();
+        await begin(a,persoon);
+        await begin(b,anderPersoon);
+        assert.equal((await schrijf(a,explicietEerst,persoon,eersteId)).rows[0].id,eersteId);
+        const wacht=schrijf(b,!explicietEerst,anderPersoon,tweedeId);
+        void wacht.catch(()=>{});
+        await wachtOp(bPid,aPid);
+        if(explicietEerst){
+          await bewijsPoging(a,eersteId);
+          await a.query("ROLLBACK");
+          assert.equal((await wacht).rows[0].id,tweedeId);
+          await bewijsPoging(b,tweedeId);
+        }else{
+          await a.query("COMMIT");
+          await assert.rejects(wacht,{code:"P0001"});
+        }
+        await b.query("ROLLBACK");
+      }
+      await bewijsPoging(null,winnaarId);
+      assert.equal((await beheerDb.query(`SELECT count(*) AS n FROM fabriek.control_recipe_execution_link l
+        JOIN fabriek.stapregistratie r ON r.id=l.stapregistratie_id
+        WHERE r.batch_id=$1 AND r.processtap_id=$2 AND l.stapregistratie_id=$3 AND l.revision_id=$4`,
+      [batch,stapId,winnaarId,snapshot.revision_id])).rows[0].n,1);
+    } finally {
+      await Promise.all([a.query("ROLLBACK"),b.query("ROLLBACK")]);
+      a.release();
+      b.release();
+    }
+    const s2=await verzoek("POST","/registraties",opa,{id:winnaarId,stapcode:code,batchnummer:out.items[0].batchnummer});
+    assert.equal(s2.status,200,JSON.stringify(s2.body));
+    assert.equal(s2.body.id,winnaarId);
     assert.deepEqual(s2.body.control_recipe.instructies.map((i:any)=>i.code),["I0"]);
     await vul(s2.body);
     assert.equal((await verzoek("POST",`/registraties/${s2.body.id}/instructies`,opa,{id:randomUUID(),code:"I0",tekst:"Fictief: draag een veiligheidsbril"})).status,200);
@@ -3788,10 +4661,23 @@ describe("#121 procedure-uitvoering API (instructies, vasthouden, ISA-88-status,
     assert.equal(offline.status,201,"offline start van vóór het vasthouden: "+JSON.stringify(offline.body));
     // Eigen zaken: alleen de eigen geweigerde acties.
     const {rows:[{id:opUser}]}=await beheerDb.query("SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam='operator.a'");
-    await beheerDb.query("SELECT fabriek.execution_input_case_record(NULL,$1,NULL,'/registraties',409,'Fictief: geweigerd','{}'::jsonb,now()::text,$2,$3,$4)",[opUser,"api-122-"+randomUUID(),nr,steps[1].code]);
+    const sleutel="api-122-"+randomUUID();
+    await beheerDb.query("SELECT fabriek.execution_input_case_record(NULL,$1,NULL,'/registraties',409,'Fictief: geweigerd','{}'::jsonb,now()::text,$2,$3,$4)",[opUser,sleutel,nr,steps[1].code]);
     const mijn=await verzoek("GET","/conflicten/offline-invoer/mijn",opa);
     assert.equal(mijn.status,200,JSON.stringify(mijn.body));
     assert.ok(mijn.body.some((z:any)=>z.batchnummer===nr&&z.reason==="Fictief: geweigerd"&&z.status==="open"&&!("payload" in z)));
+    // #161 (keuze A): de eigen verzoeksleutel komt mee, zodat de pc de lokale kopie na afhandeling kan opruimen.
+    assert.ok(mijn.body.some((z:any)=>z.batchnummer===nr&&z.request_key===sleutel),JSON.stringify(mijn.body));
+    // #160 H1 (0287, D175): de zaak noemt batch en stap; vervolginvoer die op het vasthouden wordt geweigerd ook.
+    const vervolg=await verzoek("POST",`/registraties/${s1.body.id}/afronden`,await login("operator.b","PC-02"),undefined,{"x-batchgui-moment":new Date().toISOString(),"x-batchgui-verzonden":new Date().toISOString()});
+    assert.equal(vervolg.status>=400&&vervolg.status<500,true,String(vervolg.status));
+    const vanB=(await verzoek("GET","/conflicten/offline-invoer/mijn",await login("operator.b","PC-02"))).body.find((z:any)=>z.source_path===`/registraties/${s1.body.id}/afronden`);
+    assert.deepEqual([vanB?.batchnummer,vanB?.context?.kind,vanB?.context?.number,vanB?.context?.step_code],[null,"batch",nr,steps[0].code],JSON.stringify(vanB));
+    assert.equal(typeof vanB.context.recipe_phase?.element_code,"string");
+    // Geschiedenis: receptfase en poging binnen die fase.
+    const historie=await verzoek("GET",`/batches/${nr}`,opa);
+    assert.equal(historie.status,200);
+    assert.deepEqual(historie.body.registraties.map((r:any)=>[r.stapcode,typeof r.recipe_phase?.element_name,r.recipe_phase?.attempt_no]),[[steps[0].code,"string",1],[steps[1].code,"string",1]]);
     assert.equal((await verzoek("GET","/conflicten/offline-invoer/mijn",sv)).body.some((z:any)=>z.batchnummer===nr),false);
   });
 
@@ -3801,6 +4687,54 @@ describe("#121 procedure-uitvoering API (instructies, vasthouden, ISA-88-status,
        JOIN fabriek.recipe_release r ON r.id=w.norm_recipe_release_id JOIN fabriek.master_recipe m ON m.id=r.master_recipe_id
       WHERE m.code='CR121-MAIN' AND j.status='completed' AND w.status='planned' LIMIT 1`);
     assert.ok(wr,"work request met voltooide batch uit de #121-test");
+    // #181 (0288, D176): een herbewerking na voltooiing. De batch blijft zichtbaar, staat weer in het werkpakket en kan starten.
+    {
+      const sv=await login("mes.cr121.supervisor");
+      const {rows:[b]}=await beheerDb.query(`SELECT b.id,b.batchnummer FROM fabriek.batch b JOIN fabriek.job_order j ON j.batch_id=b.id WHERE j.work_request_id=$1 AND j.status='completed'`,[wr.id]);
+      const uitvoering=async()=>(await verzoek("GET","/control-recipe-changes/execution",sv)).body.find((x:any)=>x.batchnummer===b.batchnummer);
+      const inPackage=async()=>(await verzoek("GET","/werkvoorraad/werkpakket",opa)).body.batches.find((x:any)=>x.batchnummer===b.batchnummer);
+      assert.equal(await uitvoering(),undefined,"voltooide batch staat niet in de uitvoering");
+      assert.equal(await inPackage(),undefined);
+      const {rows:[laatste]}=await beheerDb.query(`SELECT s.id,s.code FROM fabriek.stapregistratie r JOIN fabriek.processtap s ON s.id=r.processtap_id WHERE r.batch_id=$1 ORDER BY r.gestart_op DESC LIMIT 1`,[b.id]);
+      const {rows:[kw]}=await beheerDb.query("SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam='kwaliteit'");
+      const {rows:[{id:rework}]}=await beheerDb.query("INSERT INTO fabriek.herbewerking(batch_id,processtap_id,reden,aangemaakt_door) VALUES ($1,$2,'Fictief: opnieuw drogen',$3) RETURNING id",[b.id,laatste.id,kw?.id??(await beheerDb.query("SELECT id FROM fabriek.gebruiker LIMIT 1")).rows[0].id]);
+      const u=await uitvoering();
+      assert.deepEqual([u?.state,u?.rework?.status,u?.rework?.processtap_code,u?.rework?.reason,u?.job_status],["rework","open",laatste.code,"Fictief: opnieuw drogen","completed"],JSON.stringify(u));
+      const p=await inPackage();
+      assert.deepEqual([p?.rework,p?.ready_steps,p?.state],[{id:rework,processtap_code:laatste.code,reason:"Fictief: opnieuw drogen"},[laatste.code],"rework"]);
+      assert.ok(Date.parse(p.valid_until)>Date.now(),"het einde van de werkvrijgave telt niet voor een herbewerking");
+      assert.equal((await verzoek("GET",`/batches/${b.batchnummer}`,opa)).body.rework.status,"open");
+      const lots=(await verzoek("GET","/lots/work-requests",opa)).body.find((x:any)=>x.work_request_id===wr.id);
+      assert.ok(lots.blockers.length>0,"geen lot zolang de herbewerking openstaat");
+      const st=p.steps.find((x:any)=>x.processtap_code===laatste.code);
+      // G-H1-B1-02 (0289, D177): een start van vóór deze herbewerking wordt niet de uitvoering ervan; de verwachting uit pakket en lijst wel.
+      const startBody={stapcode:laatste.code,batchnummer:b.batchnummer,control_recipe_revisie_id:p.control_recipe.revision_id,control_recipe_stap_id:st.control_recipe_stap_id};
+      const row=(await verzoek("GET",`/werkvoorraad/${laatste.code}`,opa)).body.wachtend.find((x:any)=>x.nummer===b.batchnummer);
+      assert.deepEqual(row.start_expectation,{attempt:p.attempts[laatste.code]+1,rework_id:rework});
+      const early=await verzoek("POST","/registraties",opa,{...startBody,id:randomUUID(),expected_attempt:p.attempts[laatste.code],expected_rework_id:null});
+      assert.equal(early.status,409,JSON.stringify(early.body)); assert.match(early.body.fout,/intussen opnieuw besteld/);
+      assert.equal((await beheerDb.query("SELECT status FROM fabriek.herbewerking WHERE id=$1",[rework])).rows[0].status,"open");
+      for (const half of [{expected_attempt:1},{expected_rework_id:null},{weighing_basis:[randomUUID()]}])
+        assert.equal((await verzoek("POST","/registraties",opa,{...startBody,id:randomUUID(),...half})).status,400,JSON.stringify(half));
+      const goodBody={...startBody,id:randomUUID(),expected_attempt:row.start_expectation.attempt,expected_rework_id:rework};
+      const start=await verzoek("POST","/registraties",opa,goodBody);
+      assert.equal(start.status,201,JSON.stringify(start.body));
+      assert.equal((await verzoek("POST","/registraties",opa,goodBody)).status,200,"dezelfde start opnieuw versturen");
+      if (start.status===201) {
+        assert.equal((await uitvoering()).rework.status,"running");
+        if (waardenVoor(start.body).length) assert.equal((await verzoek("POST",`/registraties/${start.body.id}/waarden`,opa,{waarden:waardenVoor(start.body)})).status,200);
+        const gs=start.body.grondstoffen.filter((g:any)=>g.verplicht&&!g.gebruik);
+        if (gs.length) assert.equal((await verzoek("POST",`/registraties/${start.body.id}/grondstoffen`,opa,{grondstoffen:gs.map((g:any)=>({id:randomUUID(),code:g.code,partij:`LEV-${g.code}-TEST`,hoeveelheid:120}))})).status,200);
+        for (const i of start.body.control_recipe.instructies) assert.equal((await verzoek("POST",`/registraties/${start.body.id}/instructies`,opa,{id:randomUUID(),code:i.code,tekst:i.tekst})).status,200);
+        const af=await verzoek("POST",`/registraties/${start.body.id}/afronden`,opa);
+        assert.equal(af.status,200,JSON.stringify(af.body));
+      } else assert.fail("herbewerking na voltooiing start niet: "+JSON.stringify(start.body));
+      const keuring=await beheerDb.query("SELECT k.id FROM fabriek.keuring k WHERE k.stapregistratie_id=$1 AND k.status='open'",[start.body.id]);
+      if (keuring.rows.length) { assert.equal((await uitvoering()).rework.status,"quality"); await beheerDb.query("UPDATE fabriek.keuring SET status='vrijgegeven',besloten_op=now() WHERE id=$1",[keuring.rows[0].id]); }
+      assert.equal(await uitvoering(),undefined,"na de herbewerking weer voltooid");
+      assert.equal((await verzoek("GET",`/batches/${b.batchnummer}`,opa)).body.rework,null);
+      assert.ok(rework);
+    }
     assert.equal((await verzoek("GET","/lots/work-requests")).status,401);
     const lijst=await verzoek("GET","/lots/work-requests",opa);
     assert.equal(lijst.status,200,JSON.stringify(lijst.body));
@@ -3816,6 +4750,19 @@ describe("#121 procedure-uitvoering API (instructies, vasthouden, ISA-88-status,
     assert.equal((await verzoek("POST",`/lots/work-requests/${wr.id}`,opa,{...body,reden:"Fictief: één batch in dit lot"})).body.status,"replayed");
     const {rows:[x]}=await beheerDb.query("SELECT actual_batch_count,deviation_reason FROM fabriek.lot_control_recipe c JOIN fabriek.lot l ON l.id=c.lot_id WHERE l.lotnummer='L-2026-8201'");
     assert.deepEqual([x.actual_batch_count,x.deviation_reason],[1,"Fictief: één batch in dit lot"]);
+    // #160/128 (D175): een lotstap met lotcontract vraagt de receptgegevens van de server; het oude veld blijft bij een lot
+    // onwaar, want een ouder invoerscherm leest dat als ontbrekend werkpakket (D18).
+    const {rows:contract}=await beheerDb.query("SELECT 1 FROM fabriek.lot l CROSS JOIN LATERAL fabriek.lot_contract_progress(l.id) WHERE l.lotnummer='L-2026-8201'");
+    const {rows:lotstappen}=await beheerDb.query("SELECT code FROM fabriek.processtap WHERE niveau='lot' AND NOT is_lot_stap AND actief ORDER BY volgorde");
+    const wachtend:any[]=[];
+    for (const {code} of lotstappen) wachtend.push(...(await verzoek("GET",`/werkvoorraad/${code}`,opa)).body.wachtend);
+    assert.ok(wachtend.every((w:any)=>w.recipe_application_required===false),"geen batchveld op een lot");
+    for (const w of wachtend) {
+      const {rows}=await beheerDb.query("SELECT count(p.application_id)::int AS n FROM fabriek.lot l LEFT JOIN LATERAL fabriek.lot_contract_progress(l.id) p ON true WHERE l.lotnummer=$1",[w.nummer]);
+      assert.equal(w.lot_contract_required,rows[0].n>0,w.nummer);
+    }
+    const lotdetail=(await verzoek("GET","/lots/L-2026-8201",opa)).body;
+    assert.equal(lotdetail.registraties.length>0&&lotdetail.registraties.every((r:any)=>(typeof r.recipe_phase==="object")===(contract.length>0)),true,JSON.stringify(lotdetail.registraties));
   });
 });
 
@@ -3929,7 +4876,27 @@ describe("#148 ketenregressie MBR → productie-uitvoering (A02)", () => {
     await rpost("/requirements/instructions",{procedural_element_id:ph1,code:"KET-I1",position:1,instruction_text:"Fictief: menger leeg controleren",confirmation_required:true});
     const eqReq=(await rpost("/requirements/linked-equipment-requirements",{procedural_element_id:ph1,code:"MIXER",equipment_class_id:cls,description:"Fictief",required_count:1,minimum_capacity:"1000",capacity_property_definition_id:prop})).id;
     const perReq=(await rpost("/requirements/personnel-requirements",{procedural_element_id:ph1,code:"MENGER",qualification_code:"ket_menger",required_count:1})).id;
-    await rpost("/content/formulas",{reference_quantity:"1000",reference_unit:"kg",reference_unit_id:kg});
+    const formula=(await rpost("/content/formulas",{reference_quantity:"1000",reference_unit:"kg",reference_unit_id:kg})).id;
+    const materialPost=async (path:string,body:object) => {
+      const response=await verzoek("POST","/materials"+path,engineer,body);
+      assert.equal(response.status,201,path+" "+JSON.stringify(response.body));
+      return response.body.id as string;
+    };
+    const rawClass=await materialPost("/classes",{code:"KET-RAW",name:"Fictieve grondstoffen"});
+    const finishedClass=await materialPost("/classes",{code:"KET-FIN",name:"Fictieve eindproducten"});
+    const rawMaterial=await id("SELECT id FROM fabriek.grondstof WHERE code='GS-A'");
+    const raw=await materialPost("/definitions/with-unit",{code:"KET-RAW-A",name:"Fictieve grondstof A",material_class_id:rawClass,measurement_unit_id:kg,product_id:null,raw_material_id:rawMaterial});
+    const finished=await materialPost("/definitions/with-unit",{code:"KET-FIN-A",name:"Fictief eindproduct A",material_class_id:finishedClass,measurement_unit_id:kg,product_id:product,raw_material_id:null});
+    const materials=await verzoek("GET","/materials/",engineer);
+    assert.equal(materials.status,200,JSON.stringify(materials.body));
+    const rawVersion=materials.body.versions.find((m:any)=>m.material_definition_id===raw && m.revision===1).id;
+    const finishedVersion=materials.body.versions.find((m:any)=>m.material_definition_id===finished && m.revision===1).id;
+    const input={formula_id:formula,procedural_element_id:ph1,material_version_id:rawVersion,code:"KET-INPUT",direction:"input",quantity:"600",scaling:"linear"};
+    const wrongUnit=await verzoek("POST",base+"/content/material-requirements",engineer,{expected_change_no:n,...input,unit:"bar",measurement_unit_id:bar});
+    assert.equal(wrongUnit.status,422,JSON.stringify(wrongUnit.body));
+    await rpost("/content/material-requirements",{...input,unit:"kg",measurement_unit_id:kg});
+    await rpost("/content/material-requirements",{formula_id:formula,procedural_element_id:ph2,material_version_id:finishedVersion,code:"KET-OUTPUT",
+      direction:"output",quantity:"25",unit:"kg",measurement_unit_id:kg,scaling:"fixed"});
     await rpost("/requirements/lot-rules",{nominal_batch_count:3,deviation_approval_required:true});
     // K02 MOC, beoordeling door drie domeinen en formele vrijgave.
     const moc=await rpost("/moc",{baseline_version_id:null,reason:"Fictief: nieuw product in de keten",impact_description:"Fictief"});
@@ -3945,6 +4912,8 @@ describe("#148 ketenregressie MBR → productie-uitvoering (A02)", () => {
     const release=await verzoek("POST",base+"/releases",await login("mes.eng.approver"),{round_id:round,expected_change_no:n,effective_from:null,reason:"Fictieve vrijgave keten",password:"demo"});
     assert.equal(release.status,201,JSON.stringify(release.body));
     const rel=release.body.release_id as string;
+    const successorMaterial=await materialPost(`/definitions/${raw}/versions/with-unit`,{expected_revision:1,name:"Fictieve grondstof A revisie 2",material_class_id:rawClass,measurement_unit_id:kg});
+    assert.notEqual(successorMaterial,rawVersion);
 
     // K03 productieorder, lot (work request) en drie batches (job orders) met middel en uitvoerder.
     const [pl,sv]=[await login(prefix+"planner"),await login(prefix+"supervisor")];
@@ -3957,7 +4926,7 @@ describe("#148 ketenregressie MBR → productie-uitvoering (A02)", () => {
     // De vrijgave van het recept geldt vanaf nu; de batches beginnen direct daarna.
     const start=new Date(Date.now()+60e3).toISOString(), eind=new Date(Date.now()+8*3600e3).toISOString();
     const jobs:any[]=[];
-    for (let i=0;i<3;i++) jobs.push(await wp("POST","/jobs",pl,{work_request_id:wr.id,recipe_release_id:rel,planned_quantity:"1000",measurement_unit_id:kg,planned_start:start,planned_end:eind,sequence:i+1},201));
+    for (let i=0;i<3;i++) jobs.push(await wp("POST","/jobs",pl,{work_request_id:wr.id,recipe_release_id:rel,planned_quantity:i===1?"800":"1000",measurement_unit_id:kg,planned_start:start,planned_end:eind,sequence:i+1},201));
     const warn=await wp("GET",`/jobs/${jobs[0].id}/warnings`,pl);
     assert.ok(warn.warnings.includes("equipment_missing") && warn.warnings.includes("personnel_missing"),"F6-148-K03 ontbrekend middel en personeel gemeld: "+JSON.stringify(warn));
     for (let i=0;i<2;i++) {
@@ -3975,6 +4944,16 @@ describe("#148 ketenregressie MBR → productie-uitvoering (A02)", () => {
       const cr=await wp("GET",`/jobs/${it.job_order_id}/control-recipe`,pl);
       assert.equal(cr.control_recipe.code,"CR-"+it.batchnummer,"F6-148-K05 Control Recipe per batch");
     }
+    const {rows:materialSnapshots}=await beheerDb.query(`SELECT j.sequence,m.element_code,m.direction,m.material_version_id,
+        trim_scale(m.quantity)::text AS quantity,m.measurement_unit_id
+      FROM fabriek.job_order j JOIN fabriek.control_recipe c ON c.job_order_id=j.id
+      JOIN fabriek.control_recipe_revision r ON r.control_recipe_id=c.id AND r.baseline='release'
+      JOIN fabriek.control_recipe_material m ON m.revision_id=r.id
+      WHERE j.work_request_id=$1 ORDER BY j.sequence,m.code`,[wr.id]);
+    assert.deepEqual(materialSnapshots.map(m=>[m.sequence,m.element_code,m.direction,m.material_version_id,m.quantity,m.measurement_unit_id]),[
+      [1,"MENGEN","input",rawVersion,"600",kg],[1,"DRUKKEN","output",finishedVersion,"25",kg],
+      [2,"MENGEN","input",rawVersion,"480",kg],[2,"DRUKKEN","output",finishedVersion,"25",kg],
+    ],"WP5.4 phase, fixed and linear quantity, exact unit and material revision at work release");
     const det=await wp("GET",`/jobs/${jobs[2].id}`,pl);
     await wp("POST",`/jobs/${jobs[2].id}/cancel`,pl,{expected_change_no:det.job.change_no,reason:"Fictief: grondstof op"});
 
@@ -4016,6 +4995,11 @@ describe("#148 ketenregressie MBR → productie-uitvoering (A02)", () => {
     const lot=await verzoek("POST",`/lots/work-requests/${wr.id}`,sup,lotBody);
     assert.equal(lot.status,200,JSON.stringify(lot.body));
     assert.equal(lot.body.status,"formed");
+    const replay=await verzoek("POST",`/lots/work-requests/${wr.id}`,sup,lotBody);
+    assert.deepEqual([replay.status,replay.body.status,replay.body.registratie.id],[200,"replayed",lotBody.registratieId]);
+    const otherRegistration=await verzoek("POST",`/lots/work-requests/${wr.id}`,sup,{...lotBody,registratieId:randomUUID()});
+    assert.equal(otherRegistration.status,409,JSON.stringify(otherRegistration.body));
+    assert.equal((await verzoek("POST",`/lots/work-requests/${wr.id}`,await login("kwaliteit1","PC-01"),lotBody)).status,403);
 
     // K10 traceerbaarheid: lot-Control Recipe, lotpaspoort, Control Recipe-revisie en MBR-versie per batch.
     const {rows:[lcr]}=await beheerDb.query(`SELECT c.nominal_batch_count,c.actual_batch_count,c.deviation_reason,g.gebruikersnaam AS goedgekeurd,c.composition
@@ -4023,10 +5007,86 @@ describe("#148 ketenregressie MBR → productie-uitvoering (A02)", () => {
     assert.deepEqual([lcr.nominal_batch_count,lcr.actual_batch_count,lcr.deviation_reason,lcr.goedgekeurd],[3,2,"Fictief: één batch geannuleerd","ploegleider1"]);
     assert.deepEqual(lcr.composition.map((c:any)=>c.batchnummer).sort(),[...nrs].sort(),"F6-148-K10 samenstelling: precies de voltooide batches");
     assert.ok(lcr.composition.every((c:any)=>c.master_recipe_version_id===v && c.revision===2 && c.control_recipe_code==="CR-"+c.batchnummer && /^JO-/.test(c.job_order_code)),"F6-148-K10 MBR-versie en Control Recipe-revisie per batch: "+JSON.stringify(lcr.composition));
+    const {rows:batchSources}=await beheerDb.query(`SELECT b.batchnummer,fabriek.control_recipe_current_revision(b.id) AS revision_id
+      FROM fabriek.batch b WHERE b.batchnummer=ANY($1) ORDER BY b.batchnummer`,[nrs]);
+    assert.deepEqual(lcr.composition.map((c:any)=>[c.batchnummer,c.control_recipe_revision_id,c.recipe_release_id]).sort(),
+      batchSources.map(b=>[b.batchnummer,b.revision_id,rel]),"WP5.3 lot sources preserve the exact revision and release of each participating batch");
+    const {rows:actualMaterials}=await beheerDb.query(`SELECT b.batchnummer,g.partij,g.hoeveelheid::text AS quantity
+      FROM fabriek.grondstof_gebruik_actueel g JOIN fabriek.stapregistratie s ON s.id=g.stapregistratie_id
+      JOIN fabriek.batch b ON b.id=s.batch_id JOIN fabriek.material_definition m ON m.raw_material_id=g.grondstof_id
+      WHERE b.batchnummer=ANY($1) AND m.id=$2 ORDER BY b.batchnummer`,[nrs,raw]);
+    assert.deepEqual(actualMaterials.map(m=>[m.batchnummer,m.partij,Number(m.quantity)]),
+      [...nrs].sort().map(number=>[number,"LEV-GS-A-KET",120]),"WP5.4 explicit material mapping keeps actual usage distinct from planned quantity");
     const pas=await verzoek("GET","/lots/L-2026-8301/paspoort",await login("kwaliteit1"));
     assert.equal(pas.status,200,JSON.stringify(pas.body));
     assert.deepEqual([...pas.body.batches].sort(),[...nrs].sort());
     assert.ok(pas.body.regels.some((r:any)=>r.veld==="KET-DRUK"),"F6-148-K10 meting van de gekoppelde parameter in het lotpaspoort");
+    // H6-082/098/101: read only the formation evidence under the existing whole-lot scope.
+    const formationPath="/lots/L-2026-8301/formation-evidence";
+    const qualityToken=await login("kwaliteit1");
+    const path = "/lots/L-2026-8301/genealogy";
+    const response = await app.inject({ method: "GET", url: path, headers: { authorization: `Bearer ${qualityToken}` } });
+    assert.equal(response.statusCode, 200, response.body);
+    assert.equal(response.headers["cache-control"], "no-store");
+    const formationResponse = await app.inject({ method: "GET", url: formationPath, headers: { authorization: `Bearer ${qualityToken}` } });
+    assert.equal(formationResponse.statusCode, 200, formationResponse.body);
+    assert.equal(formationResponse.headers["cache-control"], "no-store", "B1-F05 old historical GET is not cacheable either");
+    const { sections } = response.json();
+    // This non-activated work request has exact composition keys but no contract snapshot.
+    assert.deepEqual(sections.contract, { status: "unavailable", data: null });
+    assert.equal(sections.original_norm_release.data.release_id, rel);
+    assert.equal(sections.legacy_membership_reconciliation.data.result, "complete");
+    assert.equal(sections.frozen_members.data.length, 2);
+    assert.equal(sections.formation.data.approval_at.status, "unknown");
+    assert.equal(sections.registrations.status, "recorded");
+    // G-H3a-B5 R03/R06: real later writer, two extended entries. One entry losing both extended IDs is a gap
+    // (unavailable), never a valid older shape; the legacy GET over HTTP follows. Restored afterwards.
+    const vectorOf = (body: any) => Object.fromEntries(Object.entries(body.sections).map(([k, x]: [string, any]) => [k, x.status]));
+    const positiveVector = vectorOf(response.json());
+    const lotFilter = "lot_id=(SELECT id FROM fabriek.lot WHERE lotnummer='L-2026-8301')";
+    const { rows: [shape] } = await beheerDb.query(`SELECT jsonb_array_length(composition) AS n,
+      bool_and(x ?& ARRAY['recipe_release_id','control_recipe_revision_id']) AS extended
+      FROM fabriek.lot_control_recipe CROSS JOIN jsonb_array_elements(composition) x WHERE ${lotFilter} GROUP BY composition`);
+    assert.deepEqual([shape.n, shape.extended], [2, true], "the real later writer stores the extended shape in every entry");
+    // The parent is append-only; this fictive fixture change bypasses its guard, like the database tests do.
+    const asOwner = (sql: string) => beheerDb.query(`BEGIN; SET LOCAL session_replication_role=replica; ${sql}; COMMIT`);
+    await asOwner(`UPDATE fabriek.lot_control_recipe SET composition=jsonb_set(composition,'{1}',
+      (composition->1)-'recipe_release_id'-'control_recipe_revision_id') WHERE ${lotFilter}`);
+    try {
+      const gap = await verzoek("GET", path, qualityToken);
+      assert.equal(gap.status, 200, JSON.stringify(gap.body));
+      assert.deepEqual(vectorOf(gap.body), { ...positiveVector, formation: "unavailable", frozen_members: "unavailable",
+        legacy_membership_reconciliation: "unavailable", registrations: "unavailable", rework_orders: "unavailable",
+        batch_decisions: "unavailable" }, "R03 one entry without both extended IDs is a gap");
+      assert.equal((await verzoek("GET", formationPath, qualityToken)).status, 404, "R06 legacy GET over HTTP follows the gap");
+    } finally {
+      await asOwner(`UPDATE fabriek.lot_control_recipe SET composition='${JSON.stringify(lcr.composition).replace(/'/g, "''")}'::jsonb WHERE ${lotFilter}`);
+    }
+    assert.deepEqual(vectorOf((await verzoek("GET", path, qualityToken)).body), positiveVector);
+    assert.equal((await verzoek("GET", path)).status, 401);
+    assert.deepEqual(await verzoek("GET", path, await login("beheerder1")), await verzoek("GET", "/lots/L-2026-9999/genealogy", qualityToken));
+    const formation=await verzoek("GET",formationPath,qualityToken);
+    assert.equal(formation.status,200,JSON.stringify(formation.body));
+    assert.deepEqual([formation.body.nominal_batch_count,formation.body.actual_batch_count,formation.body.deviation_reason,formation.body.approved_by],
+      [3,2,lcr.deviation_reason,lcr.goedgekeurd]);
+    assert.deepEqual(formation.body.composition,lcr.composition);
+    const {rows:[formed]}=await beheerDb.query(`SELECT c.formed_at,g.gebruikersnaam AS formed_by,w.code AS work_request_code
+      FROM fabriek.lot_control_recipe c JOIN fabriek.lot l ON l.id=c.lot_id JOIN fabriek.gebruiker g ON g.id=c.formed_by
+      JOIN fabriek.work_request w ON w.id=c.work_request_id WHERE l.lotnummer='L-2026-8301'`);
+    assert.equal(formation.body.work_request_code,formed.work_request_code);
+    assert.equal(formation.body.formed_by,formed.formed_by);
+    assert.equal(new Date(formation.body.formed_at).toISOString(),formed.formed_at.toISOString());
+    assert.equal((await verzoek("GET",formationPath)).status,401);
+    const absent=await verzoek("GET","/lots/L-2026-9999/formation-evidence",qualityToken);
+    assert.equal(absent.status,404);
+    const oldLot=await verzoek("GET","/lots/L-2026-0001/formation-evidence",qualityToken);
+    assert.equal(oldLot.status,404,"Historisch lot zonder vormingsbewijs blijft onbekend");
+    // A planning-only account must not acquire access through the new read route.
+    const {rows:[scope]}=await beheerDb.query(`SELECT fabriek.authorization_read_lot(g.id,l.id) AS allowed
+      FROM fabriek.gebruiker g CROSS JOIN fabriek.lot l WHERE g.gebruikersnaam=$1 AND l.lotnummer='L-2026-8301'`,[prefix+"planner"]);
+    const plannerFormation=await verzoek("GET",formationPath,pl);
+    assert.equal(plannerFormation.status,scope.allowed?200:404);
+    if(!scope.allowed) assert.deepEqual(plannerFormation.body,absent.body);
     const {rows:[link]}=await beheerDb.query(`SELECT count(*)::int AS n, count(*) FILTER (WHERE r.baseline='start')::int AS start FROM fabriek.stapregistratie s
       JOIN fabriek.batch b ON b.id=s.batch_id JOIN fabriek.control_recipe_execution_link l ON l.stapregistratie_id=s.id
       JOIN fabriek.control_recipe_revision r ON r.id=l.revision_id WHERE b.batchnummer=ANY($1)`,[nrs]);
@@ -4052,4 +5112,107 @@ describe("#148 ketenregressie MBR → productie-uitvoering (A02)", () => {
     assert.ok([403,409].includes(dagplan.status),"F6-148-K12 geen batch buiten de werkvrijgave: "+JSON.stringify(dagplan.body));
     assert.equal((await beheerDb.query("SELECT count(*)::int AS n FROM fabriek.batch WHERE geplande_dag='2027-06-01'")).rows[0].n,0);
   });
+});
+
+test("H1-T06a server proof is isolated, durable and personally scoped", async () => {
+  const secret = "test-geheim-dat-lang-genoeg-is-0123456789";
+  const gated = await bouwApp({ db, jwtGeheim: secret, startRequestTestRoutes: true });
+  const a = await login("operator.a", "PC-01");
+  const b = await login("operator.b", "PC-01");
+  const otherPc = await login("operator.a", "PC-02");
+  const headers = { authorization: `Bearer ${a}`, "content-type": "application/json" };
+  const lookup = (id: string, token = a) => gated.inject({
+    method: "GET", url: `/registraties/startverzoeken/${id}`, headers: { authorization: `Bearer ${token}` },
+  });
+  const post = (body: object) => gated.inject({ method: "POST", url: "/registraties/startverzoek", headers, payload: body });
+  const target = randomUUID();
+  const refused = randomUUID();
+  const writeFailure = randomUUID();
+  const committed = randomUUID();
+  const request = { id: refused, kind: "batch", target_id: target, step_code: "PS1",
+    revision_id: null, application_id: null, attempt: 2 };
+  gated.addHook("onSend", (req, reply, payload, done) => {
+    if (req.method === "POST" && req.url === "/registraties/startverzoek" &&
+        (req.body as { id?: string } | undefined)?.id === committed && reply.statusCode === 201) {
+      reply.hijack();
+      reply.raw.destroy();
+    } else done(null, payload);
+  });
+  try {
+    assert.equal((await verzoek("GET", `/registraties/startverzoeken/${refused}`, a)).status, 404);
+    assert.equal((await post(request)).statusCode, 403);
+    await beheerDb.query("INSERT INTO fabriek.start_request_test_workstation SELECT id FROM fabriek.pc WHERE naam IN ('PC-01','PC-02')");
+    await bestaandeBatch("B-2026-0991", target);
+    await assert.rejects(db.query("SELECT * FROM fabriek.start_request_outcome"), { code: "42501" });
+    // Fail during durable refusal recording, after the savepoint rolled the start back.
+    await beheerDb.query(`ALTER TABLE fabriek.start_request_outcome ADD CONSTRAINT h1_test_write_fail CHECK (id <> '${writeFailure}')`);
+    const failed = await post({ ...request, id: writeFailure });
+    assert.ok(failed.statusCode >= 400);
+    assert.equal((await lookup(writeFailure)).statusCode, 404);
+    const { rows: [failedState] } = await beheerDb.query(
+      "SELECT (SELECT count(*) FROM fabriek.stapregistratie WHERE id=$1) AS registrations, (SELECT count(*) FROM fabriek.execution_input_case WHERE request_key=$1::text) AS cases",
+      [writeFailure]);
+    assert.deepEqual(failedState, { registrations: 0, cases: 0 });
+
+    const refusal = await post(request);
+    assert.equal(refusal.statusCode, 409);
+    assert.equal(refusal.json().status, "terminal_refusal");
+    assert.equal(refusal.json().reason_code, "attempt_changed");
+    assert.equal((await post(request)).json().case_id, refusal.json().case_id);
+    assert.equal((await post({ ...request, attempt: 1 })).json().status, "conflict");
+    const unknown = await lookup(randomUUID());
+    for (const token of [b, otherPc]) {
+      const wrong = await lookup(refused, token);
+      assert.equal(wrong.statusCode, unknown.statusCode);
+      assert.equal(wrong.body, unknown.body);
+    }
+    // Existing old evidence is a fixture for lookup retention, never reconstructed by the server.
+    const historical = randomUUID();
+    await beheerDb.query(`WITH original AS (
+         SELECT * FROM fabriek.start_request_outcome WHERE id=$1
+      ), old_case AS (
+         INSERT INTO fabriek.execution_input_case(request_key,source_path,payload,pc_id,user_id,operator_id,received_at,
+             http_status,reason_code,reason,status,resolved_by,resolved_at,resolution_note)
+         SELECT $2::text,'/registraties',request_payload||jsonb_build_object('id',$2::uuid),pc_id,actor_id,operator_id,
+             now()-interval '30 days',409,'rejected_input','Fictief','rejected',
+             (SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam='ploegleider1'),now()-interval '29 days','Fictief besluit'
+           FROM original RETURNING id
+      )
+      INSERT INTO fabriek.start_request_outcome(id,actor_id,operator_id,pc_id,request_payload,case_id,reason_code,recorded_at)
+      SELECT $2::uuid,actor_id,operator_id,pc_id,request_payload||jsonb_build_object('id',$2::uuid),old_case.id,reason_code,
+             now()-interval '30 days' FROM original CROSS JOIN old_case`, [refused, historical]);
+    assert.equal((await lookup(historical)).json().case_status, "rejected");
+    const legacy = await verzoek("POST", "/registraties", a, { id: refused, stapcode: "PS1", batchnummer: "B-2026-0991" });
+    assert.ok(legacy.status >= 400);
+
+    const address = await gated.listen({ host: "127.0.0.1", port: 0 });
+    const successfulRequest = { ...request, id: committed, attempt: 1 };
+    await assert.rejects(fetch(address + "/registraties/startverzoek", {
+      method: "POST", headers, body: JSON.stringify(successfulRequest),
+    }));
+    const proof = await lookup(committed);
+    assert.equal(proof.statusCode, 200);
+    assert.equal(proof.json().registration_id, committed);
+    // A delayed independent audit case cannot overwrite the committed result.
+    await beheerDb.query(`SELECT fabriek.execution_input_case_record(pc_id,actor_id,operator_id,'/registraties',500,
+      'Fictieve late auditzaak',request_payload,NULL,id::text,NULL,'PS1') FROM fabriek.start_request_outcome WHERE id=$1`, [committed]);
+    const afterAudit = (await lookup(committed)).json();
+    assert.equal(afterAudit.status, "committed");
+    assert.equal(afterAudit.case_id, null);
+    const results = await Promise.all([post(successfulRequest), post(successfulRequest)]);
+    assert.ok(results.every(response => response.statusCode === 200 && response.json().replayed));
+    const { rows: [counts] } = await beheerDb.query(
+      "SELECT (SELECT count(*) FROM fabriek.stapregistratie WHERE id=$1) AS registrations, (SELECT count(*) FROM fabriek.start_request_outcome WHERE id=$1) AS outcomes",
+      [committed]);
+    assert.deepEqual(counts, { registrations: 1, outcomes: 1 });
+    const racedTarget = randomUUID();
+    await bestaandeBatch("B-2026-0992", racedTarget);
+    const raced = { ...successfulRequest, id: randomUUID(), target_id: racedTarget };
+    const concurrent = await Promise.all([post(raced), post(raced)]);
+    assert.deepEqual(concurrent.map(response => response.statusCode).sort(), [200, 201]);
+    assert.ok(concurrent.every(response => response.json().registration_id === raced.id));
+  } finally {
+    await beheerDb.query("ALTER TABLE fabriek.start_request_outcome DROP CONSTRAINT IF EXISTS h1_test_write_fail");
+    await gated.close();
+  }
 });

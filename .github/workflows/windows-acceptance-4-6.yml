@@ -1,0 +1,82 @@
+name: Windows-kandidaat fasen 4-6
+on:
+  push:
+    branches: [feature/windows-acceptance-4-6]
+    paths: ['.github/workflows/windows-acceptance-4-6.yml', 'tools/maak_laptoppakket.sh', 'tools/controleer_windows_zip.py']
+permissions:
+  contents: read
+jobs:
+  kandidaat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 22
+      - name: Bron en dataset verifiëren
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          echo '755972c951c03b4f038794c33a3da5388cfa9bcfd7e0d1bf119bb68f239587a4  tools/pakket/testdata.sql' | sha256sum -c -
+      - name: Afhankelijkheden en kandidaat bouwen
+        run: |
+          for m in api invoer portaal; do (cd "$m" && npm ci --no-audit --no-fund); done
+          tools/maak_laptoppakket.sh "$RUNNER_TEMP/batch-gui-laptop" windows
+      - name: Pakket en herkomst controleren
+        run: |
+          mkdir -p "$RUNNER_TEMP/kandidaat"
+          cp "$RUNNER_TEMP"/batch-gui-laptop-*-windows.zip "$RUNNER_TEMP/kandidaat/"
+          cd "$RUNNER_TEMP/kandidaat"
+          z=$(echo *.zip)
+          unzip -tq "$z"
+          unzip -Z1 "$z" > lijst.txt
+          for f in START.bat runtime/node.exe postgres/bin/postgres.exe db/testdata.sql db/naar_nu.sql db/schema.sql; do grep -Fx "batch-gui-laptop/$f" lijst.txt; done
+          unzip -p "$z" batch-gui-laptop/db/testdata.sql | sha256sum | grep '^755972c951c03b4f038794c33a3da5388cfa9bcfd7e0d1bf119bb68f239587a4 '
+          rm lijst.txt
+          sha256sum "$z" > SHA256SUMS.txt
+          printf 'Geaccepteerde applicatiebasis: b290b08b142b6f02a253eb7c9082850c3d89df17 (PR #35, #36 en #37, fase 6.1 met bundel D174)\nBron: %s\nSchema: 0286\nTestlijst: docs/PRAKTIJKTESTS.md W46, W61 en W62\nUitsluitend fictief; geen release.\n' "$GITHUB_SHA" > HERKOMST.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MES-Windows-fase6-1-hertest-0286
+          path: ${{ runner.temp }}/kandidaat/
+          if-no-files-found: error
+          retention-days: 14
+  windows-uitpaktest:
+    needs: kandidaat
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: MES-Windows-fase6-1-hertest-0286
+          path: ${{ runner.temp }}/kandidaat
+      - name: Hash en uitpakken op Windows
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = Get-Item "$env:RUNNER_TEMP/kandidaat/*.zip"
+          $hash = (Get-Content "$env:RUNNER_TEMP/kandidaat/SHA256SUMS.txt").Split(' ')[0]
+          if ((Get-FileHash $zip.FullName -Algorithm SHA256).Hash -ne $hash) { throw 'SHA256 wijkt af' }
+          $root = Join-Path ([System.IO.Path]::GetPathRoot($env:RUNNER_TEMP)) 'mes-ci'
+          New-Item -ItemType Directory -Path $root -Force | Out-Null
+          tar.exe -tf $zip.FullName > "$env:RUNNER_TEMP/zip-lijst.txt"
+          if ($LASTEXITCODE -ne 0) { throw 'Windows tar kan ZIP-namen niet lezen' }
+          tar.exe -xf $zip.FullName -C $root
+          if ($LASTEXITCODE -ne 0) { throw 'Windows tar uitpakken mislukt' }
+          $pakket = Join-Path $root 'batch-gui-laptop'
+          foreach ($f in @('START.bat','runtime/node.exe','postgres/bin/postgres.exe','db/testdata.sql','db/naar_nu.sql','server/dist')) {
+            if (!(Test-Path (Join-Path $pakket $f))) { throw "Ontbreekt: $f" }
+          }
+          if (Get-ChildItem $pakket -Recurse -Force -Attributes ReparsePoint) { throw 'Onverwachte koppeling' }
+          Push-Location $pakket
+          try {
+            & .\runtime\node.exe --version
+            if ($LASTEXITCODE -ne 0) { throw 'Node runtime faalt' }
+            & .\postgres\bin\postgres.exe --version
+            if ($LASTEXITCODE -ne 0) { throw 'PostgreSQL runtime faalt' }
+            & .\runtime\node.exe --input-type=commonjs -e "require('./server/node_modules/fastify');require('./server/node_modules/pg');require('./server/node_modules/pino')"
+            if ($LASTEXITCODE -ne 0) { throw 'Runtime imports falen' }
+          } finally { Pop-Location }
+          $tweede = Join-Path $root 'expand'
+          Expand-Archive -LiteralPath $zip.FullName -DestinationPath $tweede
+          if (!(Test-Path (Join-Path $tweede 'batch-gui-laptop/START.bat'))) { throw 'Expand-Archive mislukt' }

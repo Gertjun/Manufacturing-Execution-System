@@ -21,26 +21,31 @@ const zonderVerbinding: HulpDeel = {
     "Werk gewoon door. Rechtsboven staat \"Geen verbinding\" en hoeveel acties wachten. Ze gaan later mee, met het tijdstip van invoer en jouw naam.",
     "Wis de browsergegevens niet en gebruik geen privévenster: dan gaat wat wacht verloren.",
     "Zoeken, correcties en inloggen vragen wel verbinding.",
-    "Staat er \"geweigerd\"? Klik erop en laat het de ploegleider zien.",
+    "Staat er \"geweigerd\"? Klik erop en laat het de ploegleider zien. Is je start geweigerd, druk dan met verbinding in de stap op Opnieuw starten.",
+    "Lotstap klaar, maar het middel was nog niet gekozen? Kies bij Middelen het middel dat je hebt gebruikt en druk op Werk klaar melden. Met verbinding controleert de server het; daarna rond je de stap af. Klopt het niet, dan beslist de ploegleider.",
   ],
 };
+
+const RECIPE_EQUIPMENT_HINT = "Bij \"Recept: …\" vul je ook de gebruikte hoeveelheid in. Bij Middelen: kies het middel en druk op Kiezen (alleen met verbinding). Houdt oude invoer dat tegen, vraag dan de ploegleider.";
 
 const stapDoen: HulpDeel = {
   kop: "Een stap doen",
   punten: [
     "Kies bij Stappen jouw stap: bovenaan wat bezig is (van de vorige ploeg: Afmaken), daaronder wat klaar is om te starten.",
     "Druk bij de batch op Start. Vul de waarden en de partijnummers van de grondstoffen in. Tijdens het typen zie je of een waarde buiten tolerantie (oranje) of buiten grens (rood) valt.",
+    RECIPE_EQUIPMENT_HINT,
     "Druk op Opslaan, en als alles is ingevuld op Stap afronden. Een opgeslagen waarde wijzigt alleen de ploegleider (correctie).",
     "\"Herbewerking\": de batch doet deze stap opnieuw; start hem zoals altijd.",
     "\"Wacht op Kwaliteit\": Kwaliteit meet nog iets; de batch gaat pas verder na de vrijgave.",
+    "Geen Start maar Blokkade melden? Druk erop, zeg kort wat er mis is en waarschuw de ploegleider.",
   ],
 };
 
 const eersteEnLot: HulpDeel = {
   kop: "Stap 1 en het lot",
   punten: [
-    "In stap 1 start je een vrijgegeven of geplande batch. Zelf een batch aanmaken kan niet meer; ook spoedwerk loopt via de ploegleider (werkvrijgave).",
-    "In stap 16 worden 4 batches van hetzelfde product één lot: kies het lotvoorstel van de planner (\"Dit voorstel kiezen\") of vink 4 batches aan, en druk op Lot samenstellen. Afwijken van het voorstel vraagt een reden. Dit kan niet ongedaan worden gemaakt.",
+    "In stap 1 start je een uitgegeven of geplande batch. Zelf een batch aanmaken kan niet meer; ook spoedwerk loopt via de ploegleider (werkuitgifte).",
+    "In de lotstap worden batches van één product één lot; hoeveel staat bij het work request (afwijken vraagt een reden). Zonder recept: 4 batches via het lotvoorstel. Niet ongedaan te maken. \"PS17 (2e)\": het lot doet die stap voor de tweede keer.",
   ],
 };
 
@@ -72,10 +77,12 @@ const HULP: Partial<Record<Rol, Hulp>> = {
           "In beoordeling zetten: Zoeken, batchnummer, In beoordeling zetten, met reden; Kwaliteit beslist.",
           "Meldingen (buiten grens, storing) staan in de balk bovenaan.",
           "Wachtrij: klik rechtsboven op de verbinding voor wat wacht of geweigerd is; Nu versturen probeert opnieuw.",
-          "Portalen: Productieanalyse, het wandscherm en Nainvoeren (papier) voor wat op papier stond.",
+          "Portalen: Productieanalyse, het wandscherm en Nainvoeren (papier). Blokkade door het recept: Blokkade melden, Doorgaan op papier; nainvoeren na receptherstel.",
         ],
       },
-      stapDoen, eersteEnLot, scannenEnMeer,
+      // Blokkade melden staat voor de ploegleider al bij zijn eigen taken; receptmaat en Middelen staan op het
+      // operatorblad (anders past dit blad niet meer op één A4).
+      { kop: stapDoen.kop, punten: stapDoen.punten.filter((p) => p !== RECIPE_EQUIPMENT_HINT).slice(0, -1) }, eersteEnLot, scannenEnMeer,
       // Zonder de laatste twee punten: die staan voor de ploegleider al bij Wachtrij en Corrigeren.
       { kop: zonderVerbinding.kop, punten: zonderVerbinding.punten.slice(0, 2) },
     ],
@@ -126,8 +133,8 @@ const HULP: Partial<Record<Rol, Hulp>> = {
       {
         kop: "Analyses",
         punten: [
-          "Kies boven de grafiek of tabel een product (het gele vak), of alle producten. Die keuze blijft op deze computer staan, ook in het lotpaspoort.",
-          "Regelkaarten (onder 20 metingen voorlopig), Afwijkingen, Trend per veld en Grondstoffen terugzoeken. Elke tabel kan Naar Excel.",
+          "Kies boven de grafiek of tabel een product (het blauwe vak), of alle producten. Die keuze blijft op deze computer staan, ook in het lotpaspoort.",
+          "Productregelkaarten (onder 20 metingen voorlopig; de procesregelkaarten staan in Process Engineering), Afwijkingen en Grondstoffen terugzoeken. Bij een afwijking opent de link Regelkaart de kaart van dat veld. Elke tabel kan Naar Excel.",
         ],
       },
     ],
@@ -163,7 +170,7 @@ const HULP: Partial<Record<Rol, Hulp>> = {
       {
         kop: "Plannen",
         punten: [
-          "Nieuwe batches: via Productieorders en werkvrijgave; daar krijgt een batch zijn nummer. Weekplanning toont per dag per product hoeveel er starten tegen wat de eerste stap aankan.",
+          "Nieuwe batches: via Productieorders en werkuitgifte; daar krijgt een batch zijn nummer. Weekplanning toont per dag per product hoeveel er starten tegen wat de eerste stap aankan.",
           "Batches wijzigen: Eerder, Later of Andere dag, of Laten vervallen met een reden.",
           "Stappen plannen: per dag en stap Toevoegen. Een ⚠ betekent dat de vorige stap niet op tijd is, niet bij de route hoort of de stap te vol zit. Plannen mag dan toch.",
           "Lotvoorstellen: alleen nog de bestaande; de operator kiest een open voorstel in stap 16, of je laat het vervallen. Een lot met work request vormt de operator in de lotstap.",
@@ -222,7 +229,7 @@ const HULP: Partial<Record<Rol, Hulp>> = {
         kop: "Analyses",
         punten: [
           "Je ziet de portalen Kwaliteit en Productieanalyse, maar kunt niets wijzigen.",
-          "Kies boven de tabel het product (het gele vak) en de periode. Elke tabel kan Naar Excel.",
+          "Kies boven de tabel het product (het blauwe vak) en de periode. Elke tabel kan Naar Excel.",
         ],
       },
     ],

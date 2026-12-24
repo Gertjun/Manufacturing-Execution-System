@@ -1,7 +1,7 @@
 import { personalSession, requireTransactionPermission } from "../modules/authorization/access.js";
 import { Type } from "@fastify/type-provider-typebox";
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
-import { apparaatMoment, invoerContext, invoerTransactie } from "../auth.js";
+import { apparaatMoment, invoerContext, invoerTransactie, persoonlijkeTransactie } from "../auth.js";
 import { lees, type Db, type Tx } from "../db.js";
 import { ApiFout, niet } from "../fouten.js";
 import { BatchNummer, LotNummer, RegistratieDetail, RegistratieKort, REGISTRATIE_SQL, StapCode, NulGetal } from "./schemas.js";
@@ -11,12 +11,27 @@ const intussenGewijzigd = () => new ApiFout(409, "Dit is intussen door iemand an
 const Id = Type.Object({ id: Type.String({ format: "uuid" }) });
 
 type Getal = number | null;
-interface ControlRecipeProjectie { code: string; revision: number; baseline: string; current_revision: number;
+interface RecipeMaterial { code: string; element_code: string; material_code: string; material_name: string; material_revision: number;
+  direction: "input" | "output"; scaling: string; quantity: Getal; unit: string; raw_material_id: string | null; raw_material_code: string | null }
+interface ControlRecipeProjectie { occurrence?: { element_code: string; element_name: string; repeat_no?: number | null; repeat_count?: number | null } | null; code: string; revision: number; baseline: string; current_revision: number;
+  occurrence_identity?: { revision_id: string; snapshot_id: string; occurrence_id: string } | null;
   fields: { veld_code: string; parameter_code: string; target_value: Getal; operating_lower: Getal; operating_upper: Getal; process_lower: Getal;
     process_upper: Getal; specification_lower: Getal; specification_upper: Getal; statistical_lower: Getal; statistical_upper: Getal }[];
   instructions?: { code: string; element_code: string; phase: boolean; text: string; confirmation_required: boolean;
     confirmed_at: string | null; confirmed_by_name: string | null }[];
-  equipment?: { requirement_code: string; equipment_code: string; status: string }[]; held?: boolean }
+  equipment?: { requirement_code: string; equipment_code: string; status: string }[]; held?: boolean;
+  equipment_options?: { requirement_code: string; element_code: string; description: string; required_count: number;
+    chosen: { equipment_code: string; equipment_name: string }[];
+    candidates: { equipment_code: string; equipment_name: string; problem: string | null }[] }[] }
+
+/** Geschiedenis van een batch of lot: per registratie de receptfase, het voorkomen en de poging binnen die fase (D175). */
+export async function withRecipePhases<T extends object>(db: Db, registrations: T[]): Promise<T[]> {
+  const ids = registrations.map((r) => (r as { id: string }).id);
+  if (!ids.length) return registrations;
+  const rows = await lees<{ registration_id: string; recipe_phase: object }>(db, "SELECT registration_id, recipe_phase FROM registration_recipe_phases($1::uuid[])", [ids]);
+  const phases = new Map(rows.map((r) => [r.registration_id, r.recipe_phase]));
+  return registrations.map((r) => { const phase = phases.get((r as { id: string }).id); return phase ? { ...r, recipe_phase: phase } : r; });
+}
 
 export async function registratieDetail(db: Db, id: string) {
   const [reg] = await lees(db, `${REGISTRATIE_SQL} WHERE r.id = $1`, [id]);
@@ -41,7 +56,29 @@ export async function registratieDetail(db: Db, id: string) {
       ORDER BY v.volgnummer`,
     [id],
   );
-  const grondstoffen = await lees(
+  // D149: bevat het recept materialen, dan bepaalt de receptfase welke grondstoffen horen (met de receptmaat);
+  // anders de stapkoppeling van Beheer. Oudere invoerschermen negeren het extra veld recept (D18).
+  const [mat] = await lees<{ data: { governed: boolean; materials: RecipeMaterial[] } }>(db,
+    "SELECT control_recipe_registration_materials($1) AS data", [id]);
+  const recept = mat?.data?.governed ? mat.data.materials : null;
+  const grondstoffen = recept ? await lees(
+    db,
+    `WITH m AS (SELECT x FROM jsonb_array_elements($2::jsonb) x WHERE x->>'direction' = 'input' AND x->>'raw_material_id' IS NOT NULL)
+     SELECT g.code, g.naam, g.eenheid, m.x IS NOT NULL AS verplicht,
+            CASE WHEN m.x IS NULL THEN NULL ELSE json_build_object(
+              'materiaal', m.x->>'material_code', 'naam', m.x->>'material_name', 'revisie', (m.x->>'material_revision')::int,
+              'hoeveelheid', (m.x->>'quantity')::float8, 'eenheid', m.x->>'unit') END AS recept,
+            CASE WHEN u.id IS NULL THEN NULL ELSE json_build_object(
+              'id', u.id, 'partij', u.partij, 'hoeveelheid', u.hoeveelheid,
+              'gecorrigeerd', u.vervangt_id IS NOT NULL, 'ingevoerd_op', u.ingevoerd_op) END AS gebruik
+       FROM stapregistratie r
+       JOIN grondstof g ON true
+       LEFT JOIN m ON (m.x->>'raw_material_id')::uuid = g.id
+       LEFT JOIN grondstof_gebruik_actueel u ON u.stapregistratie_id = r.id AND u.grondstof_id = g.id
+      WHERE r.id = $1 AND (m.x IS NOT NULL OR u.id IS NOT NULL)
+      ORDER BY g.code`,
+    [id, JSON.stringify(recept)],
+  ) : await lees(
     db,
     `SELECT g.code, g.naam, g.eenheid, coalesce(x.verplicht AND x.actief, false) AS verplicht,
             CASE WHEN u.id IS NULL THEN NULL ELSE json_build_object(
@@ -67,6 +104,10 @@ export async function registratieDetail(db: Db, id: string) {
   // vastgelegde grenzen. Oudere invoerschermen negeren de extra velden (D18).
   const [cr] = await lees<{ data: ControlRecipeProjectie | null }>(db, "SELECT control_recipe_registration($1) AS data", [id]);
   const projectie = cr?.data ?? null;
+  // #169 pakket 3 (D172): gemelde middelen die op een ploegleider wachten of geen akkoord kregen.
+  const gemeld = projectie?.equipment_options?.length
+    ? ((await lees<{ data: { eis: string; middel: string; status: string; reden: string; gemeld_op: string | null }[] }>(db,
+        "SELECT lot_contract_equipment_reports($1) AS data", [id]))[0]?.data ?? []) : [];
   if (projectie) {
     for (const v of velden as Record<string, unknown>[]) {
       const f = projectie.fields.find(x => x.veld_code === v.code);
@@ -83,11 +124,25 @@ export async function registratieDetail(db: Db, id: string) {
     }
   }
   const control_recipe = projectie ? { code: projectie.code, revisie: projectie.revision, baseline: projectie.baseline, actuele_revisie: projectie.current_revision,
+    // D151: bij een herhaalde lotstap ook het hoeveelste voorkomen; anders zoals voorheen.
+    receptfase: projectie.occurrence ? { element_code: projectie.occurrence.element_code, element_name: projectie.occurrence.element_name,
+      ...((projectie.occurrence.repeat_count ?? 1) > 1 ? { herhaling: { nummer: projectie.occurrence.repeat_no!, aantal: projectie.occurrence.repeat_count! } } : {}) } : null,
+    occurrence_identity: projectie.occurrence_identity ?? null,
     instructies: (projectie.instructions ?? []).map(i => ({ code: i.code, element: i.element_code, receptfase: i.phase, tekst: i.text,
       bevestigen: i.confirmation_required, bevestigd_op: i.confirmed_at, bevestigd_door: i.confirmed_by_name })),
     middelen: (projectie.equipment ?? []).map(e => ({ eis: e.requirement_code, middel: e.equipment_code, status: e.status })),
-    vastgehouden: projectie.held ?? false } : null;
-  return { ...reg, velden, grondstoffen, keuring: keuring ?? null, conflicten, control_recipe };
+    // D151: in een lotstap kiest de operator de middelen; alleen aanwezig als de lotfase middelen vraagt.
+    ...(projectie.equipment_options?.length ? { middelkeuze: projectie.equipment_options.map(q => ({ eis: q.requirement_code,
+      omschrijving: q.description, aantal: q.required_count, gekozen: q.chosen.map(c => c.equipment_code),
+      ...(gemeld.some(g => g.eis === q.requirement_code)
+        ? { gemeld: gemeld.filter(g => g.eis === q.requirement_code).map(({ middel, status, reden, gemeld_op }) => ({ middel, status, reden, gemeld_op })) } : {}),
+      kandidaten: q.candidates.map(c => ({ middel: c.equipment_code, naam: c.equipment_name, reden: c.problem })) })) } : {}),
+    vastgehouden: projectie.held ?? false,
+    // Alleen als het recept materialen bevat; zonder materialen blijft het antwoord zoals voorheen.
+    ...(recept ? { materialen: recept.map(m => ({ code: m.code, materiaal: m.material_code, naam: m.material_name, revisie: m.material_revision,
+      richting: m.direction, hoeveelheid: m.quantity, eenheid: m.unit, grondstof: m.raw_material_code })) } : {}) } : null;
+  const [notice] = await lees<{ changes: object[] | null }>(db, "SELECT lot_start_context_open($1) AS changes", [id]);
+  return { ...reg, velden, grondstoffen, keuring: keuring ?? null, conflicten, control_recipe, ...(notice?.changes ? { start_context_changes: notice.changes } : {}) };
 }
 
 /** Open conflicten met wat er nu staat en wat er als tweede binnenkwam (#85, D75). */
@@ -122,7 +177,37 @@ async function registrationPermission(tx: Tx, userId: string, id: string, permis
   await requireTransactionPermission(tx, userId, permission, { product: target.product_id ?? undefined });
 }
 
-const routes: FastifyPluginAsyncTypebox = async (app) => {
+const routes: FastifyPluginAsyncTypebox<{ startRequestTestRoutes?: boolean }> = async (app, options) => {
+  if (options.startRequestTestRoutes) {
+    const uuid = Type.String({ format: "uuid" });
+    const nullableUuid = Type.Union([uuid, Type.Null()]);
+    const schema = Type.Object({
+      id: uuid, kind: Type.Union([Type.Literal("batch"), Type.Literal("lot")]),
+      target_id: uuid, step_code: StapCode, revision_id: nullableUuid, application_id: nullableUuid,
+      attempt: Type.Integer({ minimum: 1, maximum: 2147483647 }),
+    }, { additionalProperties: false });
+    app.post("/startverzoek", { preHandler: personalSession, schema: { body: schema } }, async (req, reply) => {
+      const { pcId, operatorId } = await invoerContext(app.db, req);
+      const body = req.body;
+      const outcome = await persoonlijkeTransactie(app.db, req, async tx => {
+        const { rows: [row] } = await tx.query(
+          "SELECT start_request_submit($1,$2,$3,$4,$5,$6,$7,$8,$9) AS outcome",
+          [body.id, pcId, operatorId, body.kind, body.target_id, body.step_code, body.revision_id, body.application_id, body.attempt]);
+        return row.outcome;
+      });
+      return reply.status(outcome.status === "committed" ? (outcome.replayed ? 200 : 201) : 409).send(outcome);
+    });
+    app.get("/startverzoeken/:id", { preHandler: personalSession, schema: { params: Id } }, async (req, reply) => {
+      const { pcId, operatorId } = req.user;
+      if (!pcId || !operatorId) return reply.status(404).send({ status: "unverified" });
+      const outcome = await persoonlijkeTransactie(app.db, req, async tx => {
+        const { rows: [row] } = await tx.query("SELECT start_request_lookup($1,$2,$3) AS outcome",
+          [req.params.id, pcId, operatorId]);
+        return row.outcome;
+      });
+      return outcome ?? reply.status(404).send({ status: "unverified" });
+    });
+  }
   // Een stap starten voor een batch (PS1-PS15) of een lot (PS17-PS18).
   // Met een eigen id (UUID van het apparaat) is opnieuw versturen veilig.
   app.post(
@@ -139,16 +224,33 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
           stapcode: StapCode,
           batchnummer: Type.Optional(BatchNummer),
           lotnummer: Type.Optional(LotNummer),
+          control_recipe_revisie_id: Type.Optional(Type.String({ format: "uuid" })),
+          control_recipe_stap_id: Type.Optional(Type.String({ format: "uuid" })),
+          lot_application_id: Type.Optional(Type.String({ format: "uuid", description: "Lotstap uit het werkpakket: de receptfase waarvoor de getoonde gegevens golden (D176)" })),
+          weighing_basis: Type.Optional(Type.Array(Type.String({ format: "uuid" }), { maxItems: 50, description: "De wegingen waarop de getoonde grenzen en hoeveelheden berusten (D177)" })),
+          expected_attempt: Type.Optional(Type.Integer({ minimum: 1, maximum: 2147483647, description: "De hoeveelste keer deze stap volgens het scherm werd gestart (D177)" })),
+          expected_rework_id: Type.Optional(Type.Union([Type.Null(), Type.String({ format: "uuid" })], { description: "De herbewerkingsopdracht die de medewerker zag; null: geen. Alleen samen met expected_attempt (D177)" })),
         }),
         response: { 200: RegistratieDetail, 201: RegistratieDetail },
       },
     },
     async (req, reply) => {
       const { pcId, operatorId } = await invoerContext(app.db, req);
-      const { id, stapcode, batchnummer, lotnummer } = req.body;
+      const { id, stapcode, batchnummer, lotnummer, control_recipe_revisie_id, control_recipe_stap_id, lot_application_id, weighing_basis, expected_attempt, expected_rework_id } = req.body;
+      const expliciet = control_recipe_revisie_id !== undefined || control_recipe_stap_id !== undefined;
+      if (expliciet && (!id || !batchnummer || lotnummer || !control_recipe_revisie_id || !control_recipe_stap_id))
+        throw new ApiFout(400, "Een recepttoepassing vereist batch, registratie-ID, revisie-ID en stap-ID");
       if (!batchnummer === !lotnummer) throw new ApiFout(400, "Geef een batchnummer óf een lotnummer");
+      if (lot_application_id && !lotnummer) throw new ApiFout(400, "Een lottoepassing hoort bij een lotnummer");
+      if (weighing_basis && !lot_application_id) throw new ApiFout(400, "Een wegingsbasis hoort bij een lottoepassing");
+      if ((expected_attempt === undefined) !== (expected_rework_id === undefined)) throw new ApiFout(400, "Geef de verwachte poging en herbewerking samen op");
+      // G-H1-B1-02 (D177): alleen bij een nieuwe start; dezelfde start opnieuw versturen geeft gewoon de bestaande registratie.
+      const checkExpectation = async (tx: Tx, registration: string) => {
+        if (expected_attempt !== undefined) await tx.query("SELECT execution_start_expectation_check($1,$2,$3)", [registration, expected_attempt, expected_rework_id]);
+      };
       let opnieuw = false;
       const nieuwId = await invoerTransactie(app.db, req, async (tx) => {
+        if (id) await tx.query("SELECT legacy_start_request_lock($1)", [id]);
         let batchId: string | null = null;
         let lotId: string | null = null;
         if (batchnummer) {
@@ -173,9 +275,20 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
           if (existing) {
             if (existing.code !== stapcode || existing.batch_id !== batchId || existing.lot_id !== lotId) throw new ApiFout(409,"Dit id hoort bij een andere registratie");
             await registrationPermission(tx, req.user.sub, id, permission);
+            if (batchId) {
+              await tx.query("SELECT execution_occurrence_start($1,$2,$3,$4,$5,$6,$7)",
+                [stapcode,batchId,control_recipe_revisie_id ?? null,control_recipe_stap_id ?? null,pcId,operatorId,id]);
+            }
+            if (lot_application_id) await tx.query("SELECT lot_contract_start_check($1,$2)", [id, lot_application_id]);
             opnieuw = true;
             return id;
           }
+        }
+        if (expliciet) {
+          const { rows } = await tx.query("SELECT execution_occurrence_start($1,$2,$3,$4,$5,$6,$7) AS id",
+            [stapcode,batchId,control_recipe_revisie_id,control_recipe_stap_id,pcId,operatorId,id]);
+          await checkExpectation(tx, rows[0].id);
+          return rows[0].id as string;
         }
         const { rows } = await tx.query("SELECT execution_step_start($1, $2, $3, $4, $5, $6) AS id", [
           stapcode,
@@ -185,6 +298,11 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
           operatorId,
           id ?? null,
         ]);
+        // #182 (D176): de start hoort bij de receptfase die de medewerker zag; anders gaat de hele start terug.
+        if (lot_application_id) await tx.query("SELECT lot_contract_start_check($1,$2)", [rows[0].id, lot_application_id]);
+        await checkExpectation(tx, rows[0].id);
+        // G-H1-B1-01 (D177): de start blijft staan; verschillen met wat de medewerker zag, worden een melding op de registratie.
+        if (weighing_basis?.length) await tx.query("SELECT lot_start_context_compare($1,$2::uuid[])", [rows[0].id, weighing_basis]);
         return rows[0].id as string;
       });
       return reply.status(opnieuw ? 200 : 201).send((await registratieDetail(app.db, nieuwId)) as never);
@@ -224,6 +342,20 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       const [row] = await lees<{ allowed: boolean }>(app.db, "SELECT authorization_read_execution($1,product_id) AS allowed FROM stapregistratie WHERE id=$2", [req.user.sub,req.params.id]);
       if (!row) throw niet("Registratie");
       if (!row.allowed) throw new ApiFout(403,"Geen geldige MES-leesbevoegdheid");
+      return (await registratieDetail(app.db, req.params.id)) as never;
+    },
+  );
+
+  // G-H1-B1-01 (D177): de medewerker heeft zijn waarden gecontroleerd aan de vastgelegde grenzen en hoeveelheden.
+  app.post(
+    "/:id/startgegevens/bevestigen",
+    { preHandler: personalSession, schema: { tags: ["registraties"], params: Id, response: { 200: RegistratieDetail } } },
+    async (req) => {
+      await invoerContext(app.db, req);
+      await invoerTransactie(app.db, req, async (tx) => {
+        await registrationPermission(tx, req.user.sub, req.params.id, "execution.record");
+        await tx.query("SELECT lot_start_context_acknowledge($1)", [req.params.id]);
+      });
       return (await registratieDetail(app.db, req.params.id)) as never;
     },
   );
@@ -332,6 +464,107 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
           [req.body.id, req.params.id, req.body.code, req.body.tekst, apparaatMoment(req), operatorId, pcId]);
       });
       return (await registratieDetail(app.db, req.params.id)) as never;
+    },
+  );
+
+  // D151: middel kiezen voor een lotstap. Het invoerscherm doet dit alleen met verbinding (D165); de server toetst (soort, gebied,
+  // capaciteit, geblokkeerd, bezet). Elk verzoek-id krijgt één vaste uitslag: gekozen, of geweigerd (409 met outcome
+  // "refused"); een later binnenkomend dubbel verzoek verandert die niet (G-163-B2 N01, N02). `uitzonderingen`: de
+  // uitzonderingen van een ploegleider waarop de pc zich beroept (D166); ontbreekt er een, dan wordt de keuze geweigerd.
+  // Nieuwe invoerschermen sturen dit nooit via de wachtrij; een oudere pc kan nog een wachtrijregel hebben. Een weigering
+  // daarvan wordt zoals vroeger een offline zaak (D18, D124; G-163-B3 V02). De inhoud is begrensd en bevat geen geheim.
+  app.post(
+    "/:id/middelen",
+    {
+      preHandler: personalSession,
+      schema: {
+        tags: ["registraties"],
+        params: Id,
+        body: Type.Object({
+          id: Type.String({ format: "uuid" }),
+          eis: Type.String({ minLength: 1, maxLength: 100 }),
+          middel: Type.String({ minLength: 1, maxLength: 100 }),
+          uitzonderingen: Type.Optional(Type.Array(Type.String({ format: "uuid" }), { maxItems: 1000 })),
+        }, { additionalProperties: false }),
+        response: { 200: RegistratieDetail, 409: Type.Object({ fout: Type.String(), outcome: Type.Optional(Type.Literal("refused")),
+          missing_exceptions: Type.Optional(Type.Array(Type.String())) }) },
+      },
+    },
+    async (req, reply) => {
+      const { pcId, operatorId } = await invoerContext(app.db, req);
+      const result = await invoerTransactie(app.db, req, async (tx) => {
+        await registrationPermission(tx, req.user.sub, req.params.id, "execution.record");
+        return (await tx.query("SELECT lot_contract_equipment_decide($1,$2,$3,$4,$5,$6,$7,$8) AS data",
+          [req.body.id, req.params.id, req.body.eis, req.body.middel, req.body.uitzonderingen ?? [], apparaatMoment(req), operatorId, pcId])).rows[0].data as
+          { status: string; reason?: string; missing_exceptions?: string[] };
+      });
+      // De weigering is vastgelegd; daarom geen fout binnen de transactie.
+      if (result.status === "refused")
+        return reply.status(409).send({ fout: result.reason ?? "Geweigerd", outcome: "refused", missing_exceptions: result.missing_exceptions ?? [] } as never);
+      return (await registratieDetail(app.db, req.params.id)) as never;
+    },
+  );
+
+  // #169 pakket 3 (D172): gebruikt middel melden na het werk in een lotstap zonder verbinding. Komt via de offline
+  // wachtrij; het moment is dat van de melding op de pc. De server toetst het middel op dat moment: klopt het, dan staat
+  // het vast als gekozen; anders wordt het een open zaak voor een ploegleider. Beide geven 200 met het detail. Geen keuze
+  // die offline werd gemaakt (D165): alleen wat er is gebruikt. Hetzelfde id geeft dezelfde uitkomst.
+  app.post(
+    "/:id/middelen/gemeld",
+    {
+      preHandler: personalSession,
+      schema: {
+        tags: ["registraties"],
+        params: Id,
+        body: Type.Object({
+          id: Type.String({ format: "uuid" }),
+          eis: Type.String({ minLength: 1, maxLength: 100 }),
+          middel: Type.String({ minLength: 1, maxLength: 100 }),
+        }, { additionalProperties: false }),
+        response: { 200: RegistratieDetail },
+      },
+    },
+    async (req) => {
+      const { pcId, operatorId } = await invoerContext(app.db, req);
+      await invoerTransactie(app.db, req, async (tx) => {
+        await registrationPermission(tx, req.user.sub, req.params.id, "execution.record");
+        await tx.query("SELECT lot_contract_equipment_report_record($1,$2,$3,$4,$5,$6,$7)",
+          [req.body.id, req.params.id, req.body.eis, req.body.middel, apparaatMoment(req), operatorId, pcId]);
+      });
+      return (await registratieDetail(app.db, req.params.id)) as never;
+    },
+  );
+
+  // #163 (D166): uitzondering van de ploegleider als niet-verzonden invoer op deze pc de middelkeuze tegenhoudt. De pc
+  // meldt alleen het aantal regels; reden, persoon en moment komen als open zaak bij "Invoer ter beoordeling".
+  app.post(
+    "/:id/middelen/uitzondering",
+    {
+      preHandler: personalSession,
+      config: { directOnly: true },
+      schema: {
+        tags: ["registraties"],
+        params: Id,
+        body: Type.Object({
+          id: Type.String({ format: "uuid" }),
+          aantal: Type.Integer({ minimum: 1, maximum: 10000 }),
+          reden: Type.String({ minLength: 3, maxLength: 500 }),
+          wachtwoord: Type.String({ minLength: 1, maxLength: 200 }),
+        }, { additionalProperties: false }),
+        response: { 200: Type.Object({ status: Type.Literal("recorded"), id: Type.String() }), 403: Type.Object({ fout: Type.String() }), 429: Type.Object({ fout: Type.String() }) },
+      },
+    },
+    async (req, reply) => {
+      const { pcId, operatorId } = await invoerContext(app.db, req);
+      const r = await invoerTransactie(app.db, req, async (tx) => {
+        await registrationPermission(tx, req.user.sub, req.params.id, "execution.correct");
+        return (await tx.query("SELECT held_input_exception_record($1,$2,$3,$4,$5,$6,$7) AS data",
+          [req.body.id, req.params.id, req.body.aantal, req.body.reden, req.body.wachtwoord, operatorId, pcId])).rows[0].data as { status: string; id: string };
+      });
+      // Een onjuist wachtwoord is geteld en vastgelegd; daarom geen fout binnen de transactie.
+      if (r.status === "denied") return reply.status(403).send({ fout: "Het wachtwoord klopt niet" } as never);
+      if (r.status === "locked") return reply.status(429).send({ fout: "Te veel onjuiste pogingen. Wacht even en probeer het opnieuw" } as never);
+      return r as never;
     },
   );
 

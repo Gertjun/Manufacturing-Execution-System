@@ -20,16 +20,31 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Attrs = 
   return el;
 }
 
+/** Herkenbare, native uitklapbediening; toetsenbord en toegankelijkheidsstatus blijven browsergestuurd. */
+export function disclosure(label: string, ...content: (Kind | Kind[])[]): HTMLDetailsElement {
+  return h("details", { class: "mes-disclosure" },
+    h("summary", {}, h("span", { class: "mes-disclosure-label" }, label),
+      h("span", { class: "mes-disclosure-show", "aria-hidden": "true" }, "Tonen"),
+      h("span", { class: "mes-disclosure-hide", "aria-hidden": "true" }, "Verbergen")),
+    h("div", { class: "mes-disclosure-content" }, ...content));
+}
+
 /** Geeft een klik- of verzendfunctie een promise terug, dan is de knop "bezig" tot die klaar is. */
 function metBezig(el: HTMLElement, soort: string, fn: (e: Event) => unknown): EventListener {
   if (soort !== "click" && soort !== "submit") return fn as EventListener;
   return (e: Event) => {
     const r = fn(e);
     if (!(r instanceof Promise)) return;
+    reportFailure(r);
     const knop = soort === "click" ? el : ((e as SubmitEvent).submitter ?? el.querySelector("button[type=submit], button:not([type])"));
     if (knop instanceof HTMLButtonElement) bezigTijdens(knop, r);
   };
 }
+
+/** G-H1-B1-03 (D177): een actie die mislukt zonder eigen melding, is nooit stil. Alleen als een app dit instelt. */
+let failureHandler: ((e: unknown) => void) | undefined;
+export function setFailureHandler(fn: typeof failureHandler) { failureHandler = fn; }
+function reportFailure(work: Promise<unknown>) { if (failureHandler) work.catch((e) => failureHandler?.(e)); }
 
 /** Zet een knop op "bezig" zolang het werk loopt: niet nogmaals te klikken of te verzenden (geen dubbele invoer),
  *  na 0,4 s een draaiend rondje (gedeeld/knoppen.css), en voor schermlezers aria-busy en aria-disabled.
@@ -53,7 +68,7 @@ export function bezigTijdens<T>(knop: HTMLButtonElement, werk: Promise<T>): Prom
 export function bezigBij(fn: (e: Event) => unknown): EventListener {
   return (e: Event) => {
     const r = fn(e);
-    if (r instanceof Promise && e.currentTarget instanceof HTMLButtonElement) bezigTijdens(e.currentTarget, r);
+    if (r instanceof Promise) { reportFailure(r); if (e.currentTarget instanceof HTMLButtonElement) bezigTijdens(e.currentTarget, r); }
   };
 }
 
@@ -92,8 +107,10 @@ export function toon(...inhoud: (Node | null | undefined | false)[]) {
 }
 
 let toastTimer: number | undefined;
-/** Korte melding onderin. Met `ongedaan` krijgt de melding een knop "Ongedaan maken" en blijft hij 6 s staan
- *  (langer zolang de muis erop staat of de knop focus heeft). Alleen voor acties die je makkelijk terugdraait (D50). */
+/** Hoe lang een melding blijft staan (W12-UX01): bevestiging 5 s, informatie 10 s, fout 15 s. */
+const TOAST_DURATION = { ok: 5000, info: 10000, fout: 15000 } as const;
+/** Korte melding onderin, met een knop Sluiten. Blijft staan zolang de muis erop staat of een knop focus heeft.
+ *  Met `ongedaan` komt er een knop "Ongedaan maken" bij. Alleen voor acties die je makkelijk terugdraait (D50). */
 export function melding(tekst: string, soort: "ok" | "fout" | "info" = "info", ongedaan?: () => unknown) {
   let el = document.getElementById("melding");
   if (!el) {
@@ -101,24 +118,38 @@ export function melding(tekst: string, soort: "ok" | "fout" | "info" = "info", o
     document.body.append(el);
   }
   const m = el;
-  m.className = `melding melding-${soort} zichtbaar${ongedaan ? " met-actie" : ""}`;
+  m.className = `melding melding-${soort} zichtbaar met-actie`;
   m.replaceChildren(h("span", {}, tekst));
-  const verberg = () => m.classList.remove("zichtbaar", "met-actie");
-  const duur = ongedaan ? 6000 : soort === "fout" ? 7000 : 3500;
+  const verberg = () => { clearTimeout(toastTimer); m.classList.remove("zichtbaar", "met-actie"); };
+  const duur = Math.max(TOAST_DURATION[soort], ongedaan ? 6000 : 0);
   const start = () => { clearTimeout(toastTimer); toastTimer = window.setTimeout(verberg, duur); };
-  if (ongedaan) {
-    const knop = h("button", { class: "melding-knop", type: "button", onclick: () => { verberg(); return ongedaan(); } }, "Ongedaan maken");
-    knop.onfocus = m.onmouseenter = () => clearTimeout(toastTimer);
-    knop.onblur = m.onmouseleave = start;
-    m.append(knop);
-  } else {
-    m.onmouseenter = m.onmouseleave = null;
-  }
+  const pause = () => clearTimeout(toastTimer);
+  const knoppen: HTMLElement[] = [];
+  if (ongedaan) knoppen.push(h("button", { class: "melding-knop", type: "button", onclick: () => { verberg(); return ongedaan(); } }, "Ongedaan maken"));
+  knoppen.push(h("button", { class: "toast-close", type: "button", "aria-label": "Melding sluiten", title: "Sluiten", onclick: verberg }, "×"));
+  for (const k of knoppen) { k.onfocus = pause; k.onblur = start; }
+  m.onmouseenter = pause;
+  m.onmouseleave = start;
+  m.append(...knoppen);
   start();
+}
+
+/**
+ * G-H1-B1-04 (D177): een scherm kan bij het openen van een venster vastleggen voor wie het is. Klopt dat bij bevestigen niet
+ * meer, dan geldt het venster als "Terug" en krijgt de medewerker de melding. Zonder instelling (portaal) verandert er niets.
+ */
+let dialogGuard: (() => () => string | null) | undefined;
+export function setDialogGuard(open: typeof dialogGuard) { dialogGuard = open; }
+function confirmed(d: HTMLDialogElement, refusal: (() => string | null) | undefined): boolean {
+  if (d.returnValue !== "ja") return false;
+  const message = refusal?.() ?? null;
+  if (message) melding(message, "fout");
+  return !message;
 }
 
 /** Modaal venster; geeft true bij bevestigen. */
 export function bevestig(titel: string, inhoud: Node | string, knop: string, gevaar = false): Promise<boolean> {
+  const refusal = dialogGuard?.();
   return new Promise((ok) => {
     const d = h(
       "dialog",
@@ -133,7 +164,7 @@ export function bevestig(titel: string, inhoud: Node | string, knop: string, gev
       ),
     );
     d.addEventListener("close", () => {
-      ok(d.returnValue === "ja");
+      ok(confirmed(d, refusal));
       d.remove();
     });
     document.body.append(d);
@@ -161,6 +192,7 @@ export interface VraagVeld {
 }
 
 export function vraag(titel: string, velden: VraagVeld[], knop: string, uitleg?: string) {
+  const refusal = dialogGuard?.();
   return new Promise<Record<string, string> | null>((ok) => {
     const invoer: Record<string, HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement> = {};
     const vorm = h(
@@ -210,7 +242,7 @@ export function vraag(titel: string, velden: VraagVeld[], knop: string, uitleg?:
       ),
     );
     d.addEventListener("close", () => {
-      ok(d.returnValue === "ja" ? Object.fromEntries(Object.entries(invoer).map(([k, el]) => [k, el.value.trim()])) : null);
+      ok(confirmed(d, refusal) ? Object.fromEntries(Object.entries(invoer).map(([k, el]) => [k, el.value.trim()])) : null);
       d.remove();
     });
     document.body.append(d);
@@ -225,6 +257,14 @@ export function tijd(iso: string | null): string {
   return vandaag
     ? d.toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" })
     : d.toLocaleString("nl-NL", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+}
+
+/** Datum en tijd voluit, voor dossiers en historie: "6 dec 2026, 14:05" (W07-UX09). */
+export function formatDateTime(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? iso
+    : d.toLocaleString("nl-NL", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
 export function laden(tekst = "Laden…") {

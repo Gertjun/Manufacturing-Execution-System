@@ -3,6 +3,7 @@ import { stuur } from "../api";
 import { sessie } from "../sessie";
 import { heeftRecht } from "../rechten";
 import { h, laden, melding as toast, tijd, toon, vastHouden } from "../ui";
+import { keepScreen } from "../unsaved";
 
 interface Melding { id: string; ernst: "info" | "let_op" | "kritiek"; tekst: string; batchnummer: string | null; lotnummer: string | null; aangemaakt_op: string; gelezen: boolean }
 interface Antwoord { ongelezen: number; meldingen: Melding[] }
@@ -45,6 +46,7 @@ export async function meldingenScherm() {
   toon(h("h1", {}, "Meldingen"), laden());
   let r: Antwoord;
   try { r = await stuur<Antwoord>("GET", "/meldingen?limiet=50"); } catch {
+    if (!actueel()) return;
     toon(h("h1", {}, "Meldingen"), h("p", { class: "leeg" }, "Meldingen zijn alleen te zien met verbinding."));
     return;
   }
@@ -52,10 +54,10 @@ export async function meldingenScherm() {
   meldingToken = token;
   aantal = r.ongelezen;
   bijwerken?.();
-  const gelezen = async (id: string) => { try { await stuur("POST", `/meldingen/${id}/gelezen`); void meldingenScherm(); } catch (e) { toast((e as Error).message, "fout"); } };
+  const gelezen = async (id: string) => { const stillOpen = keepScreen(); try { await stuur("POST", `/meldingen/${id}/gelezen`); if (stillOpen()) void meldingenScherm(); } catch (e) { toast((e as Error).message, "fout"); } };
   toon(
     h("div", { class: "kop" }, h("h1", {}, "Meldingen"),
-      r.ongelezen ? h("button", { class: "knop", onclick: async () => { await stuur("POST", "/meldingen/alles-gelezen").catch(() => {}); void meldingenScherm(); } }, "Alles gelezen") : null),
+      r.ongelezen ? h("button", { class: "knop", onclick: async () => { const stillOpen = keepScreen(); await stuur("POST", "/meldingen/alles-gelezen").catch(() => {}); if (stillOpen()) void meldingenScherm(); } }, "Alles gelezen") : null),
     r.meldingen.length
       ? h("ul", { class: "lijst" }, r.meldingen.map((m) =>
           h("li", { class: `rij melding-${m.ernst}${m.gelezen ? " gelezen" : ""}` },

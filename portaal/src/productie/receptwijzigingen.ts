@@ -1,6 +1,7 @@
 import { h, toon, vastHouden, melding, vraag, laden } from "../../../gedeeld/ui";
 import { haal, stuur, heeftProductRecht } from "../basis";
 import { tabel } from "../kwaliteit/schermen";
+import { formatExactDecimal as dec } from "../../../gedeeld/notatie";
 
 // #120.6 (D124/C7): gecontroleerde wijzigingen van een gestarte Control Recipe. Eén scherm voor
 // aanvragers (Manufacturing Operations) en goedkeurders (Process Engineering, Kwaliteit). Alles wat
@@ -43,14 +44,14 @@ function waardeTekst(kind: string, w: Waarde, eenheid: string | null, kandidaten
   if (kind === "execution_option") {
     const grenzen = (w.limits ?? w) as unknown as Record<string, Waarde>;
     const delen = Object.entries(grenzen).filter(([, v]) => v && typeof v === "object")
-      .map(([cat, v]) => `${SOORT[cat] ?? cat} ${v.target_value != null ? v.target_value : `${v.lower_value ?? "–"} tot ${v.upper_value ?? "–"}`}${e}`);
+      .map(([cat, v]) => `${SOORT[cat] ?? cat} ${v.target_value != null ? dec(v.target_value) : `${v.lower_value != null ? dec(v.lower_value) : "–"} tot ${v.upper_value != null ? dec(v.upper_value) : "–"}`}${e}`);
     return (w.option_name ? `keuze ${w.option_name}: ` : "") + delen.join(" · ");
   }
   if (kind === "parameter_limit") {
-    if (w.target_value != null) return w.target_value + e;
-    return `${w.lower_value ?? "–"} tot ${w.upper_value ?? "–"}${e}`;
+    if (w.target_value != null) return dec(w.target_value) + e;
+    return `${w.lower_value != null ? dec(w.lower_value) : "–"} tot ${w.upper_value != null ? dec(w.upper_value) : "–"}${e}`;
   }
-  if (kind === "material_quantity") return (w.quantity ?? "") + e;
+  if (kind === "material_quantity") return (w.quantity != null ? dec(w.quantity) : "") + e;
   const k = kandidaten?.find(x => x.id === w.material_version_id);
   return k ? `${k.code} rev. ${k.revision}` : "materiaalversie " + String(w.material_version_id ?? "").slice(0, 8);
 }

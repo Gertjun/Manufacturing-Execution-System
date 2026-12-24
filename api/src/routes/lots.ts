@@ -1,11 +1,15 @@
+import { Genealogy } from "./genealogy.js";
 import { Type } from "@fastify/type-provider-typebox";
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import { invoerContext, invoerTransactie, persoonlijkeTransactie } from "../auth.js";
 import { personalSession, requireTransactionPermission } from "../modules/authorization/access.js";
 import { inTransactie, lees } from "../db.js";
 import { ApiFout, niet } from "../fouten.js";
-import { registratieDetail } from "./registraties.js";
+import { registratieDetail, withRecipePhases } from "./registraties.js";
 import { BatchNummer, LotNummer, PaspoortRegel, RegistratieDetail, RegistratieKort, REGISTRATIE_SQL, StapCode, NulGetal } from "./schemas.js";
+
+import { measurementEvidenceColumns, measurementEvidenceJoin } from "./measurement-evidence.js";
+import { MeasurementEvidence } from "./schemas.js";
 
 const Lot = Type.Object({
   lotnummer: Type.String(),
@@ -164,9 +168,10 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
     async (req) => {
       const [lot] = await lees(app.db, `${LOT_SQL} WHERE l.lotnummer = $1 AND authorization_read_lot($2,l.id) GROUP BY l.id`, [req.params.lotnummer,req.user.sub]);
       if (!lot) throw niet("Lot");
-      const registraties = await lees(app.db, `${REGISTRATIE_SQL} WHERE l.lotnummer = $1 ORDER BY s.volgorde, r.poging`, [
+      // Op volgorde van uitvoering, zoals bij een batch: een herhaalde lotstap staat dan op haar eigen plek (D175).
+      const registraties = await withRecipePhases(app.db, await lees(app.db, `${REGISTRATIE_SQL} WHERE l.lotnummer = $1 ORDER BY r.gestart_op, s.volgorde`, [
         req.params.lotnummer,
-      ]);
+      ]));
       return { ...lot, registraties } as never;
     },
   );
@@ -220,19 +225,21 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       preHandler: personalSession,
       schema: {
         tags: ["lots", "analyse"],
-        description: "Eén meting uit het lotpaspoort: alle versies (de laatste geldt), en het keurresultaat van de batch of de herbewerkingen van het lot.",
+        description: "Eén meting uit het lotpaspoort: alle versies, de effectieve versie en het keurresultaat van de batch of de herbewerkingen van het lot.",
         params: Type.Object({ lotnummer: LotNummer }),
-        querystring: Type.Object({ nummer: Type.String({ description: "Batch- of lotnummer zoals in het lotpaspoort" }), stap: StapCode, poging: Type.Integer({ minimum: 1 }), veld: Type.String() }),
+        querystring: Type.Object({ nummer: Type.String({ description: "Batch- of lotnummer zoals in het lotpaspoort" }), stap: StapCode, poging: Type.Integer({ minimum: 1 }), veld: Type.String(), registration_id: Type.Optional(Type.String({ format: "uuid" })) }),
         response: {
           200: Type.Object({
             batch_of_lot: Type.String(), stap: Type.String(), stapnaam: Type.String(), poging: Type.Integer(), herbewerking_reden: OptT,
             veld: Type.String(), veldnaam: Type.String(), soort: Type.String(), eenheid: OptT, decimalen: Type.Union([Type.Null(), Type.Integer()]),
             operator: Type.String(), pc: Type.String(), gestart_op: Type.String({ format: "date-time" }), afgerond_op: Type.Union([Type.Null(), Type.String({ format: "date-time" })]),
             product: OptT,
+            ...MeasurementEvidence,
             versies: Type.Array(Type.Object({
               setting: OptN, gemeten: Type.Number(), grens_min: OptN, grens_max: OptN, tolerantie: OptN, tolerantie_soort: OptT,
               markering: Type.String(), ingevoerd_op: Type.String({ format: "date-time" }), door: Type.String(), correctie_reden: OptT,
-            }), { description: "Oudste eerst; de laatste geldt" }),
+              is_original: Type.Optional(Type.Boolean()), is_effective: Type.Optional(Type.Boolean()),
+            }), { description: "Op invoermoment gesorteerd; is_effective volgt de vervangingsketen, niet het tijdstip" }),
             besluiten: Type.Array(Type.Object({ besluit: Type.String(), reden: Type.String(), besloten_door: Type.String(), besloten_op: Type.String({ format: "date-time" }) })),
             herbewerkingen: Type.Array(Type.Object({ stap: Type.String(), poging: Type.Integer(), reden: OptT, gestart_op: Type.String({ format: "date-time" }) })),
           }),
@@ -241,14 +248,14 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
     },
     async (req) => {
       const q = req.query;
-      const [r] = await lees<{ id: string; batch_id: string | null; lot_id: string }>(
+      const matches = await lees<{ id: string; batch_id: string | null; lot_id: string }>(
         app.db,
         `SELECT r.id, r.batch_id, l.id AS lot_id, coalesce(b.batchnummer, l.lotnummer) AS batch_of_lot, s.code AS stap, s.naam AS stapnaam,
                 r.poging, r.reden AS herbewerking_reden, v.code AS veld, v.naam AS veldnaam, v.soort, v.eenheid, v.decimalen,
                 -- Wie de oorspronkelijke waarde invoerde; bij een overgenomen stap (#55) is dat niet altijd wie startte.
-                coalesce((SELECT io.naam FROM waarde w0 JOIN operator io ON io.id = w0.ingevoerd_door
-                           WHERE w0.stapregistratie_id = r.id AND w0.veld_id = v.id AND w0.vervangt_waarde_id IS NULL), o.naam) AS operator,
-                p.naam AS pc, r.gestart_op, r.afgerond_op, pr.code AS product
+                coalesce(evidence.original_recorded_by, o.naam) AS operator,
+                p.naam AS pc, r.gestart_op, r.afgerond_op, pr.code AS product,
+                ${measurementEvidenceColumns}
            FROM lot l
            JOIN stapregistratie r ON r.lot_id = l.id OR r.batch_id IN (SELECT id FROM batch WHERE lot_id = l.id)
            LEFT JOIN batch b ON b.id = r.batch_id
@@ -257,18 +264,26 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
            JOIN operator o ON o.id = r.operator_id
            JOIN pc p ON p.id = r.pc_id
            LEFT JOIN product pr ON pr.id = r.product_id
-          WHERE l.lotnummer = $1 AND authorization_read_lot($6,l.id) AND coalesce(b.batchnummer, l.lotnummer) = $2 AND s.code = $3 AND r.poging = $4`,
-        [req.params.lotnummer, q.nummer, q.stap, q.poging, q.veld,req.user.sub],
+           ${measurementEvidenceJoin("r.id", "v.id")}
+          WHERE l.lotnummer = $1 AND authorization_read_lot($6,l.id) AND coalesce(b.batchnummer, l.lotnummer) = $2 AND s.code = $3 AND r.poging = $4
+            AND ($7::uuid IS NULL OR r.id = $7)
+          LIMIT 2`,
+        [req.params.lotnummer, q.nummer, q.stap, q.poging, q.veld, req.user.sub, q.registration_id ?? null],
       );
+      if (matches.length > 1)
+        throw new ApiFout(409, "Deze meting heeft meerdere passende registraties. Geef de registratie-ID op.");
+      const [r] = matches;
       if (!r) throw niet("Meting");
       const versies = await lees(
         app.db,
         `SELECT w.setting, w.gemeten, w.grens_min, w.grens_max, w.tolerantie, w.tolerantie_soort, w.markering, w.ingevoerd_op,
-                coalesce(g.gebruikersnaam, o.naam, '?') AS door, w.correctie_reden
+                coalesce(CASE WHEN w.vervangt_waarde_id IS NULL THEN o.naam ELSE g.gebruikersnaam END, '?') AS door,
+                w.correctie_reden, (w.vervangt_waarde_id IS NULL) AS is_original,
+                EXISTS (SELECT 1 FROM waarde_actueel current_value WHERE current_value.id=w.id) AS is_effective
            FROM waarde w JOIN veld v ON v.id = w.veld_id
            LEFT JOIN operator o ON o.id = w.ingevoerd_door LEFT JOIN gebruiker g ON g.id = w.gecorrigeerd_door
           WHERE w.stapregistratie_id = $1 AND v.code = $2
-          ORDER BY w.ingevoerd_op, w.vervangt_waarde_id NULLS FIRST`,
+          ORDER BY w.ingevoerd_op, w.vervangt_waarde_id NULLS FIRST, w.id`,
         [r.id, q.veld],
       );
       const besluiten = r.batch_id
@@ -286,7 +301,60 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
     },
   );
 
-  // Lotpaspoort: alle actuele waarden van het lot en zijn 4 batches.
+  app.get("/:lotnummer/genealogy", {
+    onRequest: async (_req, reply) => { reply.header("Cache-Control", "no-store"); },
+    preHandler: personalSession,
+    schema: {
+      tags: ["lots", "analyse"],
+      description: "Historische lotgenealogie voor één persoonlijke selectie.",
+      params: Type.Object({ lotnummer: LotNummer }, { additionalProperties: false }),
+      response: { 200: Genealogy },
+    },
+  }, async req => persoonlijkeTransactie(app.db, req, async tx => {
+    const { rows: [result] } = await tx.query("SELECT fabriek.lot_genealogy_read($1) AS data", [req.params.lotnummer]);
+    if (!result?.data) throw niet("Lot");
+    return result.data;
+  }));
+
+  // H3a: immutable formation evidence, not the current recipe or planning state.
+  // The existing SECURITY DEFINER reader verifies the personal proof and all lot member scopes.
+  app.get("/:lotnummer/formation-evidence", {
+    // B1-F05: historical evidence is never cached, also not by an older client.
+    onRequest: async (_req, reply) => { reply.header("Cache-Control", "no-store"); },
+    preHandler: personalSession,
+    schema: {
+      tags: ["lots", "analyse"],
+      description: "Vastgelegde lotvorming en samenstelling; geen huidige recept- of normreconstructie.",
+      params: Type.Object({ lotnummer: LotNummer }),
+      response: { 200: Type.Object({
+        work_request_code: Type.String(),
+        nominal_batch_count: Type.Integer(),
+        actual_batch_count: Type.Integer(),
+        deviation_reason: OptT,
+        approval_required: Type.Boolean(),
+        approved_by: OptT,
+        formed_by: OptT,
+        formed_at: Type.String({ format: "date-time" }),
+        lot_route: Type.Array(Type.String()),
+        composition: Type.Array(Type.Object({
+          batchnummer: Type.String(),
+          job_order_code: Type.Optional(OptT),
+          control_recipe_code: Type.Optional(OptT),
+          revision: Type.Optional(Type.Union([Type.Null(), Type.Integer()])),
+          master_recipe_version_id: Type.Optional(OptT),
+          control_recipe_revision_id: Type.Optional(OptT),
+          recipe_release_id: Type.Optional(OptT),
+        })),
+      }) },
+    },
+  }, async req => persoonlijkeTransactie(app.db, req, async tx => {
+    const { rows: [result] } = await tx.query("SELECT fabriek.lot_control_recipe_read($1) AS data", [req.params.lotnummer]);
+    // Missing evidence and inaccessible evidence have the same externally visible result.
+    if (!result?.data) throw niet("Vormingsbewijs");
+    return result.data;
+  }));
+
+  // Lotpaspoort: alle actuele waarden van het lot en zijn batches.
   app.get(
     "/:lotnummer/paspoort",
     {
@@ -317,8 +385,11 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       if (!lot) throw niet("Lot");
       const regels = await lees<{ markering: string }>(
         app.db,
-        `SELECT * FROM lotpaspoort WHERE lotnummer = $1 AND (NOT $2 OR markering <> 'ok')
-          ORDER BY (markering = 'ok'), volgorde, batch_of_lot, poging, veld`,
+        `SELECT lp.*, ${measurementEvidenceColumns} FROM lotpaspoort lp
+          LEFT JOIN veld v ON v.code=lp.veld
+          ${measurementEvidenceJoin("lp.registration_id", "v.id")}
+          WHERE lp.lotnummer = $1 AND (NOT $2 OR lp.markering <> 'ok')
+          ORDER BY (lp.markering = 'ok'), lp.volgorde, lp.batch_of_lot, lp.poging, lp.veld`,
         [req.params.lotnummer, req.query.alleenAfwijkingen ?? false],
       );
       const [{ n }] = await lees<{ n: number }>(

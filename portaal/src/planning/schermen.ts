@@ -181,13 +181,13 @@ export async function week(van?: string) {
 
   toon(
     kop(`Week van ${new Date(`${maandag}T12:00:00`).toLocaleDateString("nl-NL", { day: "numeric", month: "long", year: "numeric" })}`,
-      `Welke batches op welke dag. Nieuwe batches ontstaan bij de werkvrijgave (Productieorders en werkvrijgave); hier verschuif je bestaande batches of laat je ze vervallen. Een operator start een geplande batch in de eerste stap van de route; daarna liggen dag en product vast.${
+      `Welke batches op welke dag. Nieuwe batches ontstaan bij de werkuitgifte (Productieorders en werkuitgifte); hier verschuif je bestaande batches of laat je ze vervallen. Een operator start een geplande batch in de eerste stap van de route; daarna liggen dag en product vast.${
         w.ruimte.length ? ` Deze week nog ruimte voor ${w.ruimte.map((r) => `${r.aantal} van ${r.product}`).join(", ")}.` : ""}`,
       h("div", { class: "knoppen-klein" },
         h("a", { class: "knop knop-stil", href: `#/planning/week/${plusDagen(maandag, -7)}` }, "Vorige week"),
         h("a", { class: "knop knop-stil", href: "#/planning/week" }, "Deze week"),
         h("a", { class: "knop knop-stil", href: `#/planning/week/${plusDagen(maandag, 7)}` }, "Volgende week"),
-        magWerkplanning() ? h("a", { class: "knop knop-hoofd", href: "#/planning/werkvrijgave" }, "Naar werkvrijgave") : null)),
+        magWerkplanning() ? h("a", { class: "knop knop-hoofd", href: "#/planning/werkvrijgave" }, "Naar werkuitgifte") : null)),
     w.achterstand.length
       ? h("section", { class: "blok let-op-blok" },
           h("h2", {}, `Nog niet gestart (${w.achterstand.length})`),
@@ -638,7 +638,7 @@ async function routeBewerken(code: string) {
             h("button", { class: "knop knop-klein knop-stil", disabled: !eerderKan, "aria-label": `${s.code} eerder`, onclick: () => verplaats(c, -1) }, h("span", { "aria-hidden": "true" }, "↑ "), "Eerder"),
             h("button", { class: "knop knop-klein knop-stil", disabled: !laterKan, "aria-label": `${s.code} later`, onclick: () => verplaats(c, 1) }, h("span", { "aria-hidden": "true" }, "↓ "), "Later"),
             h("button", { class: "knop knop-klein knop-stil", "aria-label": `${s.code} weghalen uit de route`, onclick: () => weg(c) }, "Weghalen"))
-        : s.is_lot_stap ? h("span", { class: "sub" }, "Altijd in de route: hier worden 4 batches één lot") : null);
+        : s.is_lot_stap ? h("span", { class: "sub" }, "Altijd in de route: hier worden batches één lot (aantal volgens het recept)") : null);
   };
 
   const opslaan = async () => {
@@ -659,8 +659,8 @@ async function routeBewerken(code: string) {
     const buiten = alle.filter((s) => !route.includes(s.code));
     toon(
       kop(`Route van ${code}`,
-        `${product!.naam}. Welke stappen dit product doorloopt en in welke volgorde. Eerst de batchstappen, dan ${lotstap?.code ?? "de lotstap"} (4 batches worden één lot), dan de lotstappen. ` +
-        "Lopende batches van dit product volgen een gewijzigde route meteen; wat al gedaan is, blijft staan.",
+        `${product!.naam}. Welke stappen dit product doorloopt en in welke volgorde. Eerst de batchstappen, dan ${lotstap?.code ?? "de lotstap"} (batches worden één lot; hoeveel staat in het recept), dan de lotstappen. ` +
+        "Batches met een Control Recipe volgen de stappen van hun eigen recept; een gewijzigde route verandert die niet. Alleen oudere batches zonder Control Recipe volgen een gewijzigde route meteen; wat al gedaan is, blijft staan.",
         h("a", { class: "knop knop-stil", href: "#/planning/producten" }, "Terug naar producten")),
       h("p", { class: "sub" }, isStandaard() ? "Nu: alle processtappen (de standaardroute), zonder keuringen." : `Nu: ${routeSamenvatting(route, alle)}.`),
       h("section", { class: "blok planning-definitie" }, h("h2", {}, `Batchstappen (${batch.length})`),
@@ -709,28 +709,51 @@ interface Capaciteit {
   producten?: CapProduct[];
 }
 
-export async function capaciteit() {
+export async function capaciteit(productCode = "") {
   const actueel = vastHouden();
   toon(kop("Capaciteit"), laden());
   let c: Capaciteit;
   try { c = await haal<Capaciteit>("/planning/capaciteit"); } catch (e) { return fout(e); }
   if (!actueel()) return;
+  const producten=c.producten??[];
+  const keuze=h("select",{"aria-label":"Product"},h("option",{value:""},"Kies een product"),producten.map(p=>h("option",{value:p.code},p.code+" — "+p.naam)));
+  const zoek=h("input",{type:"search","aria-label":"Zoek product",placeholder:"Zoek op code of naam"});
+  const inhoud=h("div",{});
+  keuze.value=producten.some(p=>p.code===productCode)?productCode:"";
+  function teken(){
+    if(!actueel())return;
+    const gekozen=keuze.value;
+    if(!gekozen){inhoud.replaceChildren(h("p",{class:"blok leeg"},producten.length?"Kies een product om capaciteit en afwijkende dagen te bekijken.":"Geen actieve producten."));return;}
+    const regels=c.per_stap.filter(x=>x.product===gekozen);
+    const stappen=new Set(regels.map(x=>x.stap));
+    const refresh=()=>capaciteit(gekozen);
+    inhoud.replaceChildren(...capaciteitPerStap(regels,regels.filter(x=>x.max_per_dag===null).length,c.uren_per_dag??24,c.dagen_per_maand??365/12,producten.filter(p=>p.code===gekozen),refresh).filter((n):n is Node=>n!==null),
+      afwijkendeDagen(c.afwijkingen.filter(a=>(a.product===null||a.product===gekozen)&&(a.stap===null||stappen.has(a.stap))),gekozen,refresh));
+  }
+  keuze.addEventListener("change",teken);
+  zoek.addEventListener("input",()=>{
+    const vorige=keuze.value,term=zoek.value.trim().toLocaleLowerCase("nl-NL");
+    const passend=producten.filter(p=>(p.code+" "+p.naam).toLocaleLowerCase("nl-NL").includes(term));
+    keuze.replaceChildren(h("option",{value:""},"Kies een product"),...passend.map(p=>h("option",{value:p.code},p.code+" — "+p.naam)));
+    keuze.value=passend.some(p=>p.code===vorige)?vorige:"";
+    teken();
+  });
   toon(
     kop("Capaciteit", `Wat elke stap aankan in kilogram, per product, elke dag van de week, in de volgorde van de route. Vul per uur, per dag of per maand in; de andere twee rekent het systeem uit (${kgGetal(c.uren_per_dag ?? 24)} productie-uren per dag, de diensten samen, en ${kgGetal(c.dagen_per_maand ?? 365 / 12, 1)} dagen per maand). Met het gewicht per batch volgt hoeveel batches of lots dat per dag zijn; de eerste stap bepaalt hoeveel batches per dag kunnen starten. Plannen boven de capaciteit kan, maar je krijgt een waarschuwing.`),
-    ...capaciteitPerStap(c.per_stap, c.nog_invullen, c.uren_per_dag ?? 24, c.dagen_per_maand ?? 365 / 12, c.producten ?? []),
-    afwijkendeDagen(c.afwijkingen),
+    h("label",{class:"filter"},"Zoek product",zoek),h("label",{class:"filter"},"Product",keuze),inhoud,
   );
+  teken();
 }
 
 /** Afwijkende dagen (D69): in een periode kan een product en/of stap minder aan, als percentage; 0 % = geen productie. */
-function afwijkendeDagen(lijst: Afwijking[]) {
+function afwijkendeDagen(lijst: Afwijking[], gekozen: string, refresh: () => void) {
   const toevoegen = async () => {
     let stappen: StapKort[], prod: Product[];
     try { [stappen, prod] = await Promise.all([haal<StapKort[]>("/config/stappen"), haal<Product[]>("/planning/producten")]); } catch (e) { return melding((e as Error).message, "fout"); }
     const r = await vraag("Afwijkende capaciteit", [
       { naam: "van", label: "Van", type: "date", waarde: isoDag() },
       { naam: "tot", label: "Tot en met", type: "date", optioneel: true, hint: "Leeg = alleen de dag hierboven" },
-      { naam: "product", label: "Product", opties: [["*", "Alle producten"] as [string, string], ...prod.map((x): [string, string] => [x.code, `${x.code} – ${x.naam}`])] },
+      { naam: "product", label: "Product", waarde: gekozen, opties: [["*", "Alle producten"] as [string, string], ...prod.map((x): [string, string] => [x.code, `${x.code} – ${x.naam}`])] },
       { naam: "stap", label: "Stap", opties: [["*", "Alle stappen"] as [string, string], ...stappen.map((x): [string, string] => [x.code, `${x.code} ${x.naam}`])] },
       { naam: "procent", label: "Capaciteit (%)", type: "number", waarde: "0", hint: "Deel van de gewone capaciteit. 0 = geen productie, 50 = de helft",
         controle: (v: string) => (/^\d+$/.test(v) && +v <= 100 ? null : "Een heel getal van 0 tot 100") },
@@ -741,7 +764,7 @@ function afwijkendeDagen(lijst: Afwijking[]) {
     if (r.tot && r.tot < r.van) return melding("Tot en met ligt vóór Van", "fout");
     await wijzig(() => stuur("POST", "/planning/capaciteit/afwijkingen", {
       van: r.van, tot: r.tot || undefined, product: r.product === "*" ? null : r.product, stap: r.stap === "*" ? null : r.stap, procent: Number(r.procent), reden: r.reden.trim(),
-    }), "Afwijking opgeslagen", capaciteit);
+    }), "Afwijking opgeslagen", refresh);
   };
   const periode = (a: Afwijking) => (a.van === a.tot ? dagNaam(a.van, false) : `${dagNaam(a.van, false)} t/m ${dagNaam(a.tot, false)}`);
   return h("section", { class: "blok planning-kaart" },
@@ -754,7 +777,7 @@ function afwijkendeDagen(lijst: Afwijking[]) {
           periode(a), a.product ?? "Alle producten", a.stap ?? "Alle stappen",
           h("span", { class: "getal" }, a.procent === 0 ? "Geen productie" : `${a.procent} %`), a.reden,
           magPlannen() ? h("button", { class: "knop knop-klein knop-stil", "aria-label": `Afwijking ${periode(a)} ${a.reden} weghalen`, onclick: () =>
-            wijzig(() => stuur("POST", `/planning/capaciteit/afwijkingen/${a.id}/weghalen`), "Weggehaald", capaciteit) }, "Weghalen") : null]), "compact")
+            wijzig(() => stuur("POST", `/planning/capaciteit/afwijkingen/${a.id}/weghalen`), "Weggehaald", refresh) }, "Weghalen") : null]), "compact")
       : h("p", { class: "leeg" }, "Geen afwijkende dagen."));
 }
 
@@ -768,7 +791,7 @@ const leesKg = (v: string) => { const t = v.trim().replace(/\s/g, ""); const n =
  * Capaciteit per product in kilogram (D55, D71, D80): elke stap van de route vanzelf in de lijst; ontbreekt de
  * capaciteit, dan "nog invullen" (#81). Per uur, dag en maand naast elkaar, plus hoeveel batches of lots per dag dat zijn.
  */
-function capaciteitPerStap(regels: CapRegel[], nogInvullen: number, uren: number, dagenPerMaand: number, producten: CapProduct[]): (Node | null)[] {
+function capaciteitPerStap(regels: CapRegel[], nogInvullen: number, uren: number, dagenPerMaand: number, producten: CapProduct[], refresh: () => void): (Node | null)[] {
   const per = { uur: 1 / uren, dag: 1, maand: dagenPerMaand };
   const kgCheck = (v: string) => (leesKg(v) !== null ? null : "Vul een aantal kilogram in, groter dan 0");
   const opslaan = (x: CapRegel, kg: number | null, eenheid: "uur" | "dag" | "maand" = "dag") =>
@@ -779,7 +802,7 @@ function capaciteitPerStap(regels: CapRegel[], nogInvullen: number, uren: number
       { naam: "per", label: "Per", opties: [["dag", "Per dag"], ["uur", "Per uur"], ["maand", "Per maand"]], waarde: "dag" },
     ], "Opslaan", `De andere twee rekent het systeem uit: ${kgGetal(uren)} productie-uren per dag en ${kgGetal(dagenPerMaand, 1)} dagen per maand. Draaien er producten door elkaar, dan telt elk item voor zijn deel: 6 van A (max 8) en 1 van B (max 3) is 108 %.`);
     if (!r) return;
-    await wijzig(() => opslaan(x, leesKg(r.kg), r.per as "uur" | "dag" | "maand"), "Capaciteit opgeslagen", capaciteit);
+    await wijzig(() => opslaan(x, leesKg(r.kg), r.per as "uur" | "dag" | "maand"), "Capaciteit opgeslagen", refresh);
   };
   /** Alle open stappen van één product in één venster, in kg per dag; wat leeg blijft, blijft op "nog invullen". */
   const vulIn = async (product: string, open: CapRegel[]) => {
@@ -790,15 +813,15 @@ function capaciteitPerStap(regels: CapRegel[], nogInvullen: number, uren: number
     const ingevuld = open.filter((x) => r[x.stap]);
     if (!ingevuld.length) return;
     await wijzig(async () => { for (const x of ingevuld) await opslaan(x, leesKg(r[x.stap])); },
-      `${ingevuld.length === 1 ? "1 stap" : `${ingevuld.length} stappen`} opgeslagen`, capaciteit);
+      `${ingevuld.length === 1 ? "1 stap" : `${ingevuld.length} stappen`} opgeslagen`, refresh);
   };
   const gewichtZetten = async (p: CapProduct) => {
     const r = await vraag(`Gewicht per batch van ${p.code}`, [
       { naam: "kg", label: "Gewicht per batch (kg)", type: "getal", waarde: p.batchgewicht_kg ? kgGetal(p.batchgewicht_kg, 3).replace(/\./g, "") : "", controle: kgCheck },
-    ], "Opslaan", "Een lot weegt 4 batches. Hiermee rekent het systeem de kilogrammen om naar batches en lots per dag. Voor de pilot een vast gewicht per product.");
-    if (r) await wijzig(() => stuur("PATCH", `/planning/producten/${p.id}`, { batchgewicht_kg: leesKg(r.kg) }), "Gewicht opgeslagen", capaciteit);
+    ], "Opslaan", "Hiermee rekent het systeem de kilogrammen om naar batches en lots per dag. Voor deze capaciteitsschatting telt een lot als 4 batches, ook als het recept een andere lotnorm heeft. Voor de pilot een vast gewicht per product.");
+    if (r) await wijzig(() => stuur("PATCH", `/planning/producten/${p.id}`, { batchgewicht_kg: leesKg(r.kg) }), "Gewicht opgeslagen", refresh);
   };
-  const weg = (x: CapRegel) => wijzig(() => opslaan(x, null), "Weggehaald", capaciteit);
+  const weg = (x: CapRegel) => wijzig(() => opslaan(x, null), "Weggehaald", refresh);
   const stuks = (n: number, niveau: string) => `${n} ${niveau === "lot" ? (n === 1 ? "lot" : "lots") : (n === 1 ? "batch" : "batches")}`;
   const codes = [...new Set(regels.map((x) => x.product))];
   // Eén blok per product, zodat "Naar Excel" en "Invullen" in de kopregel van dat product staan (D63).
@@ -818,7 +841,7 @@ function capaciteitPerStap(regels: CapRegel[], nogInvullen: number, uren: number
               h("div", {}, h("h2", { style: "margin:0" }, `${code} – ${rijen[0].productnaam}`),
                 zonderGewicht
                   ? h("p", { class: "label-nog-invullen" }, "Gewicht per batch nog invullen")
-                  : p ? h("p", { class: "sub" }, `Gewicht per batch ${kgTekst(p.batchgewicht_kg!, 3)}, een lot ${kgTekst(p.batchgewicht_kg! * 4, 3)}`) : null,
+                  : p ? h("p", { class: "sub" }, `Gewicht per batch ${kgTekst(p.batchgewicht_kg!, 3)}, een lot van 4 batches ${kgTekst(p.batchgewicht_kg! * 4, 3)} (schatting)`) : null,
                 h("p", { class: open.length ? "label-nog-invullen" : "sub" }, open.length ? `${open.length === 1 ? "1 stap" : `${open.length} stappen`} nog invullen` : "Alle stappen van de route ingevuld")),
               (magPlannen() || magProductBeheren())
                 ? h("div", { class: "knoppen-klein" },
@@ -845,6 +868,6 @@ function capaciteitPerStap(regels: CapRegel[], nogInvullen: number, uren: number
                   : null];
             }), "compact"));
         })
-      : [h("p", { class: "blok leeg" }, "Nog geen actieve producten. Maak ze aan bij Planning → Producten.")]),
+      : [h("p", { class: "blok leeg" }, "Geen processtappen in de route van dit product.")]),
   ];
 }

@@ -82,7 +82,7 @@ a.tegel:hover { border-color: var(--actie); }
 .filters { display: flex; gap: var(--space-4); align-items: flex-end; flex-wrap: wrap; margin-bottom: var(--space-4); }
 .filter { display: grid; gap: var(--space-1); font-size: var(--text-sm); color: var(--inkt-zacht); }
 .filter.breed input { width: 28em; }
-select, textarea, input[type="text"], input[type="password"], input[type="number"], input[type="date"] {
+select, textarea, input[type="text"], input[type="password"], input[type="number"], input[type="date"], .filter input[type="search"] {
   font: inherit; color: var(--inkt); background: var(--vlak); border: 1.5px solid var(--inkt-zacht); border-radius: var(--radius-sm); padding: var(--space-2) var(--space-2); min-height: var(--doel-min);
 }
 
@@ -168,6 +168,9 @@ details.meer > summary { cursor: pointer; font-weight: 700; color: var(--actie);
 .melding.met-actie { pointer-events: auto; display: flex; align-items: center; gap: var(--space-4); }
 .melding-knop { font: inherit; font-weight: 700; color: var(--op-kleur); background: transparent; border: 1.5px solid var(--op-kleur); border-radius: var(--radius-sm); min-height: var(--doel-min); padding: 0 var(--space-3); cursor: pointer; }
 .melding-knop:hover { background: var(--menu-hover); }
+.toast-close { font: inherit; font-size: 1.4em; line-height: 1; color: var(--op-kleur); background: transparent; border: 0; border-radius: var(--radius-sm); min-width: var(--doel-min); min-height: var(--doel-min); margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-3)) calc(-1 * var(--space-2)) 0; cursor: pointer; }
+.toast-close:hover { background: var(--menu-hover); }
+.toast-close:focus-visible, .melding-knop:focus-visible { outline: 2px solid var(--op-kleur); outline-offset: 2px; }
 .melding-fout { background: var(--grens); }
 .melding-ok { background: var(--ok); }
 .afdruk-voet { display: none; }
@@ -412,7 +415,7 @@ body.wand .wand-stap { min-height: 0; overflow: hidden; }
 
 /* Certificaat per lot (A4) */
 .certificaat { background: var(--vlak); color: var(--print-inkt); max-width: 210mm; padding: 16mm 16mm 12mm; margin-top: var(--space-4); border: 1px solid var(--lijn); box-shadow: var(--print-schaduw); position: relative; font-size: 10.5pt; }
-.certificaat.concept::before { content: "CONCEPT"; position: absolute; inset: 40% 0 auto; text-align: center; font-size: 72pt; font-weight: 700; color: var(--print-concept); transform: rotate(-20deg); pointer-events: none; }
+.certificaat.concept .cert-nummer { border: 2px solid currentColor; padding: var(--space-1) var(--space-2); }
 .cert-kop { display: flex; justify-content: space-between; gap: var(--space-4); border-bottom: 2px solid var(--print-inkt); padding-bottom: var(--space-2); margin-bottom: var(--space-3); }
 .cert-bedrijf { font-size: 14pt; font-weight: 700; }
 .cert-titel { text-align: right; }
@@ -475,6 +478,9 @@ label.knop:has(+ .verborgen:focus-visible) { outline: 3px solid var(--focus, var
 /* Stilstand is overal rood (D51, ROADMAP #43). */
 .stil-blok { border-left: var(--mes-linkeraccent) solid var(--status-kritiek); }
 .stil-blok h2 { color: var(--grens); }
+/* Bevinding 113: herkenbaar symbool naast "Nu stil", niet alleen kleur; duur blijft op één regel. */
+.stil-blok .standstill-symbol { margin-right: var(--space-2); }
+.duration-value { white-space: nowrap; }
 
 /* Planning: vorige stap niet op tijd (D52). Oranje tekst met ⚠, nooit alleen kleur. */
 .plan-waarschuwing { color: var(--tol); font-weight: 700; }
@@ -536,9 +542,10 @@ a.merk:hover { text-decoration: underline; }
 
 /* Periode met het gekozen product erachter (D55) */
 .filter-groep { display: flex; align-items: flex-end; gap: var(--space-3); flex-wrap: wrap; }
-/* Productkeuze (#93): geel, zodat je ziet over welk product de cijfers gaan; voller geel als er één gekozen is. */
-.filter-product { background: var(--signaal-vlak); border: 2px solid var(--signaal); border-radius: var(--radius-sm); padding: var(--space-1) var(--space-2) var(--space-2); color: var(--inkt); font-weight: 700; }
-.filter-product.gekozen { background: var(--signaal); }
+/* Productkeuze (#93, D82, aangevuld D143 / W46-02-E): structuurblauw, zodat je ziet over welk product de cijfers gaan
+   zonder de gele betekenis "wacht of knelpunt"; voller blauw als er één product gekozen is. */
+.filter-product { background: var(--mes-structuur-vlak); border: 2px solid var(--mes-structuur); border-radius: var(--radius-sm); padding: var(--space-1) var(--space-2) var(--space-2); color: var(--mes-structuur); font-weight: 700; }
+.filter-product.gekozen { background: var(--mes-structuur); color: var(--vlak); }
 .filter-product select { font-weight: 400; }
 
 /* Lotpaspoort: afwijking openklappen (#56) */
@@ -581,7 +588,7 @@ a.merk:hover { text-decoration: underline; }
 /* #121: ISA-88-status van een batch (tekst draagt de betekenis) */
 .label-uitvoering-ready { color: var(--actie); }
 .label-uitvoering-running { color: var(--actie); background: var(--actie-vlak); }
-.label-uitvoering-held { color: var(--tol); }
+.label-uitvoering-held, .label-uitvoering-rework { color: var(--tol); } /* naam-ok: bestaand voorvoegsel label-uitvoering- met de status */
 .label-uitvoering-complete { color: var(--ok); }
 .label-uitvoering-aborted, .label-uitvoering-cancelled { color: var(--inkt-zacht); border-style: dashed; }
 .batchuitvoering .blok-kop { display: flex; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
@@ -782,6 +789,24 @@ a.merk:hover { text-decoration: underline; }
   .engineering-boom { padding-inline-start: var(--space-4); }
   .engineering-boom > li { margin-block: var(--space-2); }
   .engineering-kaart pre { max-width: 100%; overflow-wrap: anywhere; }
+  /* W07-UX09/10/11: leesbaar dossier, actuele status en review-matrix. */
+  .dossier-status { display: grid; gap: var(--space-1); padding: var(--space-3); border-radius: var(--radius-xs); background: var(--mes-structuur-vlak); border-left: var(--mes-linkeraccent) solid var(--mes-structuur); }
+  .dossier-status.dossier-historical { background: var(--vlak-2); border-left-color: var(--lijn); }
+  .dossier-status strong { font-size: var(--text-lg); color: var(--mes-structuur); }
+  .snapshot-overview > details, .technical-details { margin-block: var(--space-2); }
+  .snapshot-overview summary, .technical-details > summary { cursor: pointer; min-height: var(--doel-min); padding-block: var(--space-2); font-weight: 700; }
+  .snapshot-overview ul { padding-inline-start: var(--space-4); }
+  .snapshot-overview li { margin-block: var(--space-2); }
+  .snapshot-fields { display: grid; grid-template-columns: max-content 1fr; gap: 0 var(--space-3); margin: var(--space-1) 0 0; }
+  .snapshot-fields > div { display: contents; }
+  .snapshot-fields dt { color: var(--inkt-zacht); }
+  .snapshot-fields dd { margin: 0; overflow-wrap: anywhere; }
+  .technical-details li { font-family: var(--font-mono, monospace); font-size: var(--text-sm); overflow-wrap: anywhere; }
+  .release-blocker { margin-block: var(--space-2); }
+  .engineering-kaart :is(.review-matrix,.decision-history) :is(th,td) { overflow-wrap: normal; word-break: normal; }
+  .engineering-kaart .review-matrix td, .engineering-kaart .decision-history td:not(:last-child) { white-space: nowrap; }
+  .engineering-kaart .decision-history td:last-child { min-width: 16em; }
+  @media screen and (max-width: 599px) { .snapshot-fields { grid-template-columns: 1fr; } }
   @media (max-width: 599px) { .engineering-paneel { padding: var(--space-2); } .engineering-boom { padding-inline-start: var(--space-2); } }
 }
 
@@ -824,9 +849,9 @@ a.merk:hover { text-decoration: underline; }
 .deel-storing { stroke: var(--grens); stroke-width: 1; }
 .blokje.deel-wacht, .blokje.reeks-tol { background: var(--mes-grafiek-tol); border: 1px solid var(--tol); }
 .blokje.deel-storing, .blokje.arcering-kritiek { background: repeating-linear-gradient(-45deg, var(--mes-grafiek-grens) 0 3px, var(--op-kleur) 3px 4.5px); border: 1px solid var(--grens); }
-.regelkaart .rk-zone-1, .trend-zone-1 { fill: var(--mes-zone-1); }
-.regelkaart .rk-zone-2, .trend-zone-2 { fill: var(--mes-zone-2); }
-.regelkaart .rk-zone-3, .trend-zone-3 { fill: var(--mes-zone-3); }
+.regelkaart .rk-zone-1 { fill: var(--mes-zone-1); }
+.regelkaart .rk-zone-2 { fill: var(--mes-zone-2); }
+.regelkaart .rk-zone-3 { fill: var(--mes-zone-3); }
 .regelkaart .rk-lijn { stroke: var(--mes-structuur); opacity: 1; }
 .regelkaart .rk-punt { fill: var(--mes-structuur); }
 .regelkaart .rk-signaal { fill: var(--grens); }
@@ -862,4 +887,55 @@ a.merk:hover { text-decoration: underline; }
   .beheer-definitie.formulier-blok :is(input,textarea,select) { min-width: 0; max-width: 100%; min-height: var(--doel-min); border-radius: var(--radius-xs); }
   .serverstatus li { flex-wrap: wrap; }
   .server-tegels .tegel { margin-top: 0; }
+}
+
+/* W46-01-A: productieorders filteren; een verborgen orderkaart blijft echt weg, lots en batches inklapbaar. */
+.order-card[hidden] { display: none; }
+.order-card > .order-lots { margin-top: var(--space-3); }
+
+/* W46-02-H: receptinhoud in genummerde secties met overzicht. */
+@media screen {
+  .content-overview { border: 1px solid var(--lijn); border-left: var(--mes-linkeraccent) solid var(--mes-structuur); border-radius: var(--radius-xs); padding: var(--space-3); margin-block: var(--space-3); }
+  .content-steps { margin: var(--space-2) 0; padding-left: var(--space-5); }
+  .content-steps li { margin-block: var(--space-1); overflow-wrap: anywhere; }
+  .content-goto { background: none; border: 0; padding: var(--space-1) 0; font: inherit; font-weight: 700; color: var(--mes-structuur); text-decoration: underline; cursor: pointer; min-height: var(--doel-min); text-align: left; }
+  .content-goto:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+  .content-warning-short, .content-warnings { color: var(--inkt); }
+  .content-warnings { list-style: none; padding: var(--space-2) var(--space-3); margin: 0 0 var(--space-3); background: var(--signaal-vlak); border-left: var(--mes-linkeraccent) solid var(--status-waarschuwing); border-radius: var(--radius-xs); }
+  .content-section > summary .content-short, .engineering-details summary .content-short { font-weight: 400; color: var(--inkt-zacht); }
+  .content-group { margin-block: var(--space-3); }
+  .content-group > h5 { margin-block: var(--space-3) var(--space-1); color: var(--mes-structuur); }
+}
+
+/* W46-02-H: schaalformule in gewone notatie en proefberekening. */
+@media screen {
+  .formula-editor, .formula-trial { display: grid; gap: var(--space-2); margin-block: var(--space-3); max-width: 48rem; }
+  .formula-field { font-family: var(--font-sans); min-height: var(--doel-min); padding: var(--space-2); border: 1px solid var(--lijn-sterk); border-radius: var(--radius-xs); }
+  .formula-chips { flex-wrap: wrap; justify-content: flex-start; }
+  .formula-editor > button, .formula-trial > button { justify-self: start; }
+  .formula-trial { border-top: 1px solid var(--lijn); padding-top: var(--space-3); }
+  .formula-trial input { max-width: 14rem; min-height: var(--doel-min); }
+}
+
+/* Windows-hertest 6.1, bevinding 12: afgewezen ronde valt op (amber, teken en tekst). */
+@media screen {
+  .engineering-revisiestatus.engineering-afgewezen { color: var(--tol); background: var(--signaal-vlak); font-weight: 700; }
+  .engineering-revisiestatus.engineering-afgewezen::before { content: "⚠ " / ""; }
+}
+
+/* H3/H4: a stored assessment uses a frame, separate from the statistical diamond. */
+.regelkaart .rk-assessment-limit, .regelkaart .rk-assessment-tolerance { fill: none; stroke-width: 2; pointer-events: none; }
+.regelkaart .rk-assessment-limit { stroke: var(--grens); }
+.regelkaart .rk-assessment-tolerance { stroke: var(--tol); stroke-dasharray: 3 2; }
+.rk-leg-assessment-limit, .rk-leg-assessment-tolerance { display: inline-block; width: 12px; height: 12px; margin-right: var(--space-1); vertical-align: middle; border: 2px solid var(--grens); }
+.rk-leg-assessment-tolerance { border-color: var(--tol); border-style: dashed; }
+
+/* Bevinding 109/111: Beheer → Server. Neutrale stand zonder groene herstelclaim; onderhoudslogboek met vaste kop
+   in een eigen scrollvak op brede schermen. Telefoon houdt de kaartjes, afdrukken toont het hele logboek. */
+.maintenance-date { white-space: nowrap; }
+.maintenance-file { overflow-wrap: anywhere; }
+.maintenance-note { display: inline-block; min-width: 16ch; max-width: 48ch; white-space: normal; overflow-wrap: anywhere; }
+@media screen and (min-width: 600px) {
+  .maintenance-log .tabel-kader { max-height: 28rem; overflow: auto; }
+  .maintenance-log .tabel thead th { position: sticky; top: 0; z-index: 1; }
 }

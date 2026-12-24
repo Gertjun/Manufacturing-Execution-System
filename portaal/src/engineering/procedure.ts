@@ -1,16 +1,18 @@
 // 113.4a: versiegebonden ISA-88-procedureboom en expliciete afhankelijkheden.
-import { h, melding } from "../../../gedeeld/ui";
+import { h, melding, disclosure } from "../../../gedeeld/ui";
 import { haal, stuur, magReceptconcept } from "../basis";
 
 type Kind = "procedure"|"unit_procedure"|"operation"|"phase";
 interface Element {id:string;parent_id:string|null;kind:Kind;code:string;name:string;position:number;required:boolean}
 interface Dependency {id:string;predecessor_id:string;successor_id:string}
 interface Procedure {change_no:number;elements:Element[];dependencies:Dependency[]}
+interface StepBindings {change_no:number;step_bindings:{id:string;procedural_element_id:string;element_code:string;processtap_id:string;processtap_code:string;processtap_naam:string}[];route_steps:{id:string;code:string;naam:string}[]}
 const labels:Record<Kind,string>={procedure:"Procedure",unit_procedure:"Unit procedure",operation:"Operation",phase:"Phase"};
 const child:Partial<Record<Kind,Kind>>={procedure:"unit_procedure",unit_procedure:"operation",operation:"phase"};
 
-export function procedurePane(version:{id:string;lifecycle_status:string},current:()=>boolean,refresh:()=>Promise<void>) {
+export function procedurePane(version:{id:string;lifecycle_status:string},current:()=>boolean,refresh:()=>Promise<void>,restore=false,records=new Set<string>()) {
   const base="/recipes/versions/"+encodeURIComponent(version.id)+"/procedure";
+  const bindingsRoot="/recipes/versions/"+encodeURIComponent(version.id)+"/execution-bindings";
   const pane=h("section",{class:"engineering-paneel"},h("h3",{},"Procedure en afhankelijkheden"));
   const area=h("div",{});
   let generation=0;
@@ -21,8 +23,10 @@ export function procedurePane(version:{id:string;lifecycle_status:string},curren
     if(!active())return;
     area.replaceChildren(h("p",{class:"sub"},"Procedure ophalen…"));
     try {
-      const data=await haal<Procedure>(base);
+      const [data,bindings]=await Promise.all([haal<Procedure>(base),haal<StepBindings>(bindingsRoot)]);
       if(!active())return;
+      if(data.change_no!==bindings.change_no)throw Error("Recept is ondertussen gewijzigd. Vernieuw het onderdeel.");
+      area.dataset.loadedPane="procedure";
       const editable=version.lifecycle_status==="draft"&&magReceptconcept();
       const error=h("p",{class:"foutmelding",role:"alert"});
       async function mutate(method:string,path:string,body?:object) {
@@ -57,20 +61,40 @@ export function procedurePane(version:{id:string;lifecycle_status:string},curren
           expected_change_no:data.change_no,parent_id:parent?.id??null,kind,code:c.value.trim(),name:n.value.trim(),position:Number(pos.value),required:required.checked
         }));
       }
+      function stepBinding(e:Element) {
+        if(e.kind!=="phase")return null;
+        const existing=bindings.step_bindings.find(b=>b.procedural_element_id===e.id);
+        if(existing)return h("div",{class:"koppeling"},h("p",{},existing.element_code+" → "+existing.processtap_code+" "+existing.processtap_naam),
+          editable?h("button",{type:"button",class:"knop knop-klein",onclick:async()=>{
+            if(active()&&window.confirm("Koppeling van receptfase "+e.code+" verwijderen?"))await mutate("DELETE",bindingsRoot+"/steps/"+existing.id+"?expected_change_no="+data.change_no);
+          }},"Koppeling verwijderen"):null);
+        const step=h("select",{required:true},h("option",{value:""},"Kies processtap"),bindings.route_steps.map(r=>h("option",{value:r.id},r.code+" — "+r.naam)));
+        return h("div",{},h("p",{class:"sub"},"Nog geen processtap gekoppeld."),
+          editable&&bindings.route_steps.length?form("Receptfase koppelen aan processtap",[h("label",{},"Processtap",step)],()=>mutate("POST",bindingsRoot+"/steps",{expected_change_no:data.change_no,procedural_element_id:e.id,processtap_id:step.value})):null);
+      }
       const sorted=(parent:string|null)=>data.elements.filter(e=>e.parent_id===parent).sort((a,b)=>a.position-b.position);
       function tree(parent:Element|null):HTMLElement {
         const nodes=sorted(parent?.id??null);
-        return h("ul",{class:"engineering-boom"},nodes.map(e=>h("li",{},
-          h("strong",{},labels[e.kind]+" · "+e.code+" — "+e.name),
-          h("p",{class:"sub"},"Positie "+e.position+" · "+(e.required?"Verplicht":"Optioneel")),
-          editable?elementForm(parent,e):null,
-          editable&&child[e.kind]?elementForm(e):null,
-          editable&&!data.elements.some(x=>x.parent_id===e.id)?h("button",{class:"knop knop-klein",type:"button",onclick:async()=>{
-            if(!active()||!window.confirm("Element "+e.code+" verwijderen uit dit concept?"))return;
-            await mutate("DELETE",base+"/elements/"+e.id+"?expected_change_no="+data.change_no);
-          }},"Element verwijderen"):null,
-          sorted(e.id).length?tree(e):null
-        )));
+        return h("ul",{class:"engineering-boom"},nodes.map(e=>{
+          const binding=bindings.step_bindings.find(b=>b.procedural_element_id===e.id);
+          const title=labels[e.kind]+" · "+e.code+" — "+e.name+
+            (e.kind==="phase"?" · "+(binding?binding.processtap_code:"Geen processtap gekoppeld"):"");
+          const branch=disclosure(title,
+            h("p",{class:"sub"},"Positie "+e.position+" · "+(e.required?"Verplicht":"Optioneel")),
+            stepBinding(e),
+            editable?elementForm(parent,e):null,
+            editable&&child[e.kind]?elementForm(e):null,
+            editable&&!data.elements.some(x=>x.parent_id===e.id)?h("button",{class:"knop knop-klein",type:"button",onclick:async()=>{
+              if(!active()||!window.confirm("Element "+e.code+" verwijderen uit dit concept?"))return;
+              await mutate("DELETE",base+"/elements/"+e.id+"?expected_change_no="+data.change_no);
+            }},"Element verwijderen"):null,
+            sorted(e.id).length?tree(e):null);
+          branch.dataset.recordKey="procedure:"+e.id;
+          branch.classList.add("procedure-branch");
+          // Keep the hierarchy navigable without expanding every phase or its repeated edit controls.
+          branch.open=records.has("procedure:"+e.id)||(!records.has("procedure:loaded")&&e.kind!=="phase");
+          return h("li",{},branch);
+        }));
       }
       const name=(id:string)=>data.elements.find(x=>x.id===id)?.code??id;
       const predecessors=data.elements.filter(a=>data.elements.some(b=>b.parent_id===a.parent_id&&b.position>a.position&&!data.dependencies.some(d=>d.predecessor_id===a.id&&d.successor_id===b.id)));
@@ -84,6 +108,8 @@ export function procedurePane(version:{id:string;lifecycle_status:string},curren
       area.replaceChildren(
         h("p",{class:"sub"},"Wijzigingsteller: "+data.change_no+(editable?" · Concept":" · Alleen lezen")),
         h("h4",{},"Procedurehiërarchie"),
+        h("p",{class:"sub"},"Klap een fase open om de koppeling en acties te bekijken. Andere fasen blijven compact."),
+        h("p",{class:"sub"},"Koppel iedere receptfase aan de uitvoerende processtap. De stapdefinitie wordt bij het koppelen vastgelegd; latere wijzigingen veranderen deze revisie niet."),
         data.elements.length?tree(null):h("p",{class:"leeg"},"Nog geen procedure."),
         ...(editable&&!data.elements.length?[elementForm(null)!]:[]),
         h("h4",{},"Afhankelijkheden"),
@@ -98,5 +124,6 @@ export function procedurePane(version:{id:string;lifecycle_status:string},curren
   }
   const open=h("button",{class:"knop",type:"button",onclick:load},"Procedure laden / vernieuwen");
   pane.append(open,area);
+  if(restore)void load();
   return pane;
 }

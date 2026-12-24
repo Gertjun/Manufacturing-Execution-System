@@ -264,18 +264,42 @@ try {
   check("Logboek: pc-koppeling", log.includes("PC-01: PS3") && log.includes("Stap toegevoegd aan de pc"), log.slice(0,1200));
   check("Logboek toont geen wachtwoord-hash", !log.includes("$2a$") && !log.includes("hash"));
 
+  console.log("\nStartblokkades (#157)");
+  // Fictieve melding met uitwijk naar papier, rechtstreeks als eigenaar (alleen voor de weergave).
+  await q(`WITH r AS (INSERT INTO fabriek.start_block_report(batch_id,processtap_id,reason_code,configuration_block,detail,reported_by)
+             SELECT (SELECT id FROM fabriek.batch WHERE product_id IS NOT NULL ORDER BY batchnummer LIMIT 1),
+                    (SELECT id FROM fabriek.processtap WHERE code='PS3'),'application_ambiguous',true,'Fictief',
+                    (SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam='beheerder1') RETURNING id)
+           INSERT INTO fabriek.paper_fallback(report_id,reason,decided_by)
+           SELECT r.id,'Fictief',(SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam='beheerder1') FROM r`);
+  await page.getByRole("link", { name: "Startblokkades" }).click();
+  await page.getByRole("heading", { name: "Startblokkades", exact: true }).waitFor();
+  const blockTable = page.locator("table").first();
+  await blockTable.locator("tbody tr").first().waitFor();
+  const blockText = await blockTable.innerText();
+  check("Startblokkades: melding met reden, stap en uitwijk geteld",
+    blockText.includes("geen eenduidige receptfase") && blockText.includes("PS3") && /\bJa\b/.test(blockText), blockText.slice(0, 600));
+
   console.log("\nServer");
   await q("DELETE FROM fabriek.onderhoud_log");
   await page.getByRole("link", { name: "Server" }).click();
   await page.getByRole("heading", { name: "Server", exact: true }).waitFor();
   await page.locator(".tegels").waitFor();
   check("Server: waarschuwing zonder back-up", await page.getByText("Er is nog nooit een back-up gemaakt.").isVisible());
+  // Bevinding 109: in serverbedrijf zonder hersteltest geen groene status en tegel "Nooit".
+  const restoreTile = () => page.locator(".tegel", { hasText: /hersteltest/ }).innerText();
+  check("Server: zonder hersteltest tegel Nooit en geen In orde", /Nooit/.test(await restoreTile()) && (await page.locator(".serverstatus-ok").count()) === 0, await restoreTile());
   await q(`INSERT INTO fabriek.onderhoud_log (soort, gestart_op, klaar_op, gelukt, bestand, grootte_bytes, melding) VALUES
     ('migratie', now() - interval '2 days', now() - interval '2 days', true, null, null, 'Nieuwe database aangemaakt op schemaversie 2'),
     ('hersteltest', now() - interval '6 days', now() - interval '6 days', true, 'batchgui_2026-11-12_0300_v0.6.0.dump', 1310000, '543 batches, 135 lots, 18093 waarden teruggezet'),
     ('backup', now() - interval '62 minutes', now() - interval '61 minutes', true, 'batchgui_2026-11-18_2000_v0.6.0.dump', 1312000, null),
-    ('backup', now() - interval '2 minutes', now() - interval '1 minutes', true, 'batchgui_2026-11-18_2100_v0.6.0.dump', 1313000, '1 oude back-up(s) opgeruimd')`);
+    ('backup', now() - interval '2 minutes', now() - interval '1 minutes', true, 'batchgui_2026-11-18_2100_v0.6.0.dump', 1313000, '1 oude back-up(s) opgeruimd'),
+    ('backup', now() - interval '26 hours', now() - interval '26 hours', true, 'backup_2026-11-17_073000_v0.64.0_fictieve_extra_lange_mapnaam_voor_tabelproef', 987654321,
+     'Fictieve lange toelichting voor bevinding 111: deze tekst moet volledig leesbaar blijven, mag over meerdere regels lopen en wordt nergens afgekapt in het onderhoudslogboek.')`);
+  const serverResponse = page.waitForResponse(r => new URL(r.url()).pathname === "/beheer/server" && r.ok());
   await page.reload();
+  const serverApi = await (await serverResponse).json();
+  check("Server: API meldt de werkelijke onderhoudsvorm (server)", serverApi.maintenance_regime === "server", String(serverApi.maintenance_regime));
   await page.locator(".serverstatus-ok").waitFor();
   await page.waitForTimeout(300);
   await shot("06-server");
@@ -290,6 +314,52 @@ try {
     Number.isFinite(schemaVersie) && schemaPatroon.test(srv) && srv.includes(appVersie),
     `verwacht ${appVersie}, schema ${schemaVersie}`);
   check("Server: onderhoudstabel met hersteltest", srv.includes("Hersteltest") && srv.includes("543 batches"));
+
+  // Bevinding 111: onderhoudslogboek. Datum op één regel en sorteren op tijdstip, grootte op bytes, lange tekst volledig.
+  const maintenanceLog = page.locator(".maintenance-log");
+  const logLayout = await maintenanceLog.evaluate(el => {
+    const th = el.querySelector("thead th"), kader = el.querySelector(".tabel-kader");
+    const note = Array.from(el.querySelectorAll(".maintenance-note")).find(n => n.textContent.includes("bevinding 111"));
+    const date = el.querySelector(".maintenance-date");
+    return { sticky: getComputedStyle(th).position, overflow: getComputedStyle(kader).overflowY, noteFull: !!note && note.scrollWidth <= note.clientWidth + 1 && note.textContent.endsWith("onderhoudslogboek."),
+      dateOneLine: !!date && date.getClientRects().length === 1, sizeRight: getComputedStyle(el.querySelector("td .getal").closest("td")).textAlign };
+  });
+  check("Onderhoudslogboek: vaste kop in eigen scrollvak, datum op één regel, grootte rechts, lange toelichting volledig",
+    logLayout.sticky === "sticky" && logLayout.overflow === "auto" && logLayout.dateOneLine && logLayout.noteFull && logLayout.sizeRight === "right", JSON.stringify(logLayout));
+  const sortedBy = async (kopNaam, column) => {
+    await maintenanceLog.locator("thead th button.sorteer", { hasText: kopNaam }).click();
+    return maintenanceLog.locator("tbody tr").evaluateAll((rows, c) => rows.map(r => r.cells[c].querySelector("[data-sort]")?.dataset.sort ?? ""), column);
+  };
+  const bySize = (await sortedBy("Grootte", 4)).filter(Boolean).map(Number);
+  check("Onderhoudslogboek: sorteren op Grootte volgt de bytes", bySize.length >= 4 && bySize.every((x, i) => i === 0 || bySize[i - 1] <= x), bySize.join(","));
+  const byDate = (await sortedBy("Wanneer", 0)).map(Number);
+  check("Onderhoudslogboek: sorteren op Wanneer volgt het tijdstip", byDate.length >= 5 && byDate.every((x, i) => i === 0 || byDate[i - 1] <= x), byDate.join(","));
+  await page.setViewportSize({ width: 390, height: 844 });
+  check("Onderhoudslogboek: telefoon houdt kaartjes zonder vaste kop", await maintenanceLog.evaluate(el => getComputedStyle(el.querySelector("thead")).position === "absolute" && getComputedStyle(el.querySelector(".tabel-kader")).overflowY !== "auto"));
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  // Bevinding 109: laptop (geen automatische hersteltest) en een oudere server zonder het nieuwe veld (D18).
+  const withServerVariant = async (change) => {
+    await page.route("**/beheer/server", async route => {
+      const body = await (await route.fetch()).json();
+      change(body);
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+    });
+    const shown = page.waitForResponse(r => new URL(r.url()).pathname === "/beheer/server");
+    await page.reload();
+    await shown;
+    await page.locator(".server-tegels").waitFor();
+    const text = await page.locator("main").innerText();
+    await page.unroute("**/beheer/server");
+    return text;
+  };
+  const laptopText = await withServerVariant(b => { b.maintenance_regime = "laptop"; b.laatsteHersteltest = null; b.waarschuwingen = []; });
+  check("Laptop: hersteltest Niet gepland, geen groene herstelclaim",
+    /Niet gepland/.test(laptopText) && !/In orde/.test(laptopText) && /niet gepland/.test(laptopText) && !/hersteltests lopen volgens schema/.test(laptopText), laptopText.slice(0, 400));
+  const legacyText = await withServerVariant(b => { delete b.maintenance_regime; b.laatsteHersteltest = null; b.waarschuwingen = []; });
+  check("Oudere server zonder onderhoudsvorm: Onbekend, geen aanname", /Onbekend/.test(legacyText) && !/In orde/.test(legacyText), legacyText.slice(0, 400));
+  await page.reload();
+  await page.locator(".serverstatus-ok").waitFor();
 
   console.log("\nDoorwerking op het invoerscherm");
   const invoer = await context.newPage();

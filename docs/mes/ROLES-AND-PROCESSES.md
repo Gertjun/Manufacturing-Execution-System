@@ -107,3 +107,7 @@ flowchart TD
 </details>
 
 Fase 4 (0133–0137): beide nieuwe rollen in het bestaande register, geen automatische grants. De bestaande security-tool accepteert een MES-rolcode en de algemene API/UI-permissieprojectie gebruikt bevoegdheidscodes. Specifieke middelenroutes en schermen volgen in 114.6; geen claim van praktische bediening. Functiescheiding blijft verplicht.
+
+## Configureerbare rollen (D160/K3, technisch concept)
+
+Opdrachtgever verlangt configureerbare rollen binnen fase 6.1. Bestaande architectuur en persoonlijk securitykanaal blijven leidend. Het [herstelcontract §5](../project/RECOVERY-6.1.md) werkt het voorstel voor versiegebonden roldefinities, onafhankelijke beoordeling, persoonlijke grants en afzonderlijke securitybediening uit. Geen wijziging van de bestaande databasebeveiliging of formele technische acceptatie in deze documentatiestap.

@@ -2,7 +2,8 @@
 import { hulpBlad } from "../../../gedeeld/hulp";
 import "../../../gedeeld/hulp.css";
 import { VERSIE } from "../../../gedeeld/versie";
-import { sessie } from "../sessie";
+import { currentPerson, isCurrentPerson, sessie } from "../sessie";
+import { keepScreen } from "../unsaved";
 import { h, melding, toon } from "../ui";
 import { stuur, GeenVerbinding } from "../api";
 import { wachtwoordFormulier } from "../../../gedeeld/wachtwoord";
@@ -26,14 +27,25 @@ export function wachtwoordWijzigen() {
     wachtwoordFormulier({
       metHuidig: true, foutKlasse: "label-buiten_grens",
       opslaan: async (huidig, nieuw) => {
+        const person = currentPerson(), stillOpen = keepScreen();
+        // Is er intussen iemand anders ingelogd, dan blijft die ingelogd (G-H1-B5-09, D181).
+        const forOther = () => {
+          if (isCurrentPerson(person)) return false;
+          melding("Het wijzigen van een wachtwoord hoorde bij wie hiervoor was ingelogd. Jouw wachtwoord is niet gewijzigd.", "info");
+          return true;
+        };
         try {
           const r = await stuur<{ token: string }>("POST", "/auth/wachtwoord", { huidig, nieuw });
+          if (forOther()) return;
           sessie.token = r.token;
         } catch (e) {
-          throw e instanceof GeenVerbinding ? new Error("Geen verbinding met de server. Probeer het later opnieuw.") : e;
+          if (forOther()) return;
+          const error = e instanceof GeenVerbinding ? new Error("Geen verbinding met de server. Probeer het later opnieuw.") : e as Error;
+          if (stillOpen()) throw error;
+          return melding(`Wachtwoord wijzigen: ${error.message}`, "fout");
         }
         melding("Je wachtwoord is opgeslagen", "ok");
-        location.hash = "#/stappen";
+        if (stillOpen()) location.hash = "#/stappen";
       },
     }),
   );

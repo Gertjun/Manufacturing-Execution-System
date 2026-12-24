@@ -1,16 +1,24 @@
 // 113.5c–d: personal review inbox, immutable evidence and confirmed decisions.
-import { h, toon, vastHouden, melding } from "../../../gedeeld/ui";
+import { h, toon, vastHouden, melding, formatDateTime } from "../../../gedeeld/ui";
 import { haal, stuur, sessie, magReceptbeoordeling, heeftRecht, rechten } from "../basis";
+import { type RecipeValidation, reviewDomains, reviewResponsibilities, validationResult, snapshotView, reviewTaskSummary } from "./moc-presentatie";
 
 interface Product {id:string;code:string;name:string;can_review:boolean}
-interface Inbox {master_recipe_id:string;recipe_code:string;recipe_version_id:string;revision:number;lifecycle_status:string;round_id:string;round_no:number;change_no:number;name:string;required_reviews:string[];approved_domains:string[];my_pending_domains:string[]}
+interface Inbox {master_recipe_id:string;recipe_code:string;recipe_version_id:string;revision:number;lifecycle_status:string;round_id:string;round_no:number;change_no:number;name:string;required_reviews:string[];approved_domains:string[];my_pending_domains:string[];rejected_domains?:string[];newer_round_no?:number|null}
 interface ReleaseRecord {id:string;master_recipe_id:string;recipe_version_id:string;round_id:string;effective_from:string;released_at:string;released_by:string;reason:string}
 interface WithdrawalRecord {id:string;release_id:string;withdrawn_at:string;withdrawn_by:string;reason:string}
-interface Validation {recipe_version_id:string;change_no:number;lifecycle_status:string;content_valid:boolean;blockers:{code:string;record_id:string;detail:string}[]}
-interface Dossier {round:{id:string;recipe_version_id:string;round_no:number;change_no:number;baseline_version_id:string|null;baseline_change_no:number|null;matrix_version:number;required_reviews:string[];contributors:string[];created_by:string;created_at:string;snapshot_text:string};lifecycle_status:string;is_current:boolean;decisions:{id:string;domain:string;decision:"approve"|"reject";reason:string;reviewer_id:string;decided_at:string}[];release:ReleaseRecord|null;withdrawal:WithdrawalRecord|null}
-const domains:Record<string,string>={engineering:"Engineering",production:"Productie",quality:"Kwaliteit"};
+
+interface Dossier {round:{id:string;recipe_version_id:string;round_no:number;change_no:number;baseline_version_id:string|null;baseline_change_no:number|null;matrix_version:number;required_reviews:string[];contributors:string[];created_by:string;created_at:string;snapshot_text:string};lifecycle_status:string;is_current:boolean;decisions:{id:string;domain:string;decision:"approve"|"reject";reason:string;reviewer_id:string;decided_at:string}[];release:ReleaseRecord|null;withdrawal:WithdrawalRecord|null;labels?:Record<string,string>}
+
 const statuses:Record<string,string>={draft:"Concept",in_review:"Ter beoordeling",approved:"Goedgekeurd",released:"Vrijgegeven",superseded:"Vervangen",withdrawn:"Ingetrokken"};
-const name=(s:string)=>domains[s]??s;
+const name=(s:string)=>reviewDomains[s]??s;
+// Bevinding 12/14 (Windows-hertest 6.1): de uitkomst van déze ronde, niet de huidige status van de revisie.
+function roundOutcome(row:Inbox):string{
+  const rejected=row.rejected_domains??[];
+  if(rejected.length)return "Afgewezen door "+rejected.map(name).join(", ")+(row.newer_round_no?" · opnieuw ingediend als ronde "+row.newer_round_no:" · revisie terug naar concept");
+  if(row.newer_round_no)return "Vervangen door ronde "+row.newer_round_no;
+  return statuses[row.lifecycle_status]??row.lifecycle_status;
+}
 const field=(label:string,control:Node)=>h("label",{},label,control);
 
 export async function beoordelingen(){
@@ -44,6 +52,9 @@ export async function beoordelingen(){
               const dossier=await haal<Dossier>("/recipes/reviews/"+encodeURIComponent(row.round_id));
               if(!active())return;
               const round=dossier.round;
+              // W07-UX09: personen bij naam en revisies als "CODE revisie N"; onbekend blijft herkenbaar.
+              const who=(id:string)=>dossier.labels?.[id]??"onbekende gebruiker";
+              const version=(id:string)=>dossier.labels?.[id]??"een eerdere revisie";
               if(round.id!==row.round_id||round.recipe_version_id!==row.recipe_version_id||round.change_no!==row.change_no||dossier.lifecycle_status!==row.lifecycle_status)throw Error("Beoordelingsronde gewijzigd. Vernieuw het productoverzicht.");
               const pending=dossier.is_current&&dossier.lifecycle_status==="in_review"?row.my_pending_domains.filter(d=>round.required_reviews.includes(d)&&!dossier.decisions.some(x=>x.domain===d)):[];
               function decisionForm(){
@@ -73,11 +84,11 @@ export async function beoordelingen(){
                   !!rechten()?.products.some(p=>p.product===id&&permissions.includes(p.permission)));
                 const rel=dossier.release, withdrawal=dossier.withdrawal;
                 if(rel) {
-                  section.append(h("p",{},"Vrijgave-ID: "+rel.id),h("p",{},"Vrijgegeven: "+rel.released_at+" · actor "+rel.released_by),
-                    h("p",{},"Ingangsdatum: "+rel.effective_from),h("p",{},rel.reason),
+                  section.append(h("p",{},"Vrijgegeven door "+who(rel.released_by)+" op "+formatDateTime(rel.released_at)+" · ingangsdatum "+formatDateTime(rel.effective_from)),
+                    h("p",{},"Onderbouwing: "+rel.reason),
                     h("p",{class:"sub"},"Formele vrijgave betekent niet automatisch dat deze revisie nu effectief is."));
                 }
-                if(withdrawal) section.append(h("p",{},"Intrekking: "+withdrawal.withdrawn_at+" · actor "+withdrawal.withdrawn_by),h("p",{},withdrawal.reason),h("p",{},"Intrekkings-ID: "+withdrawal.id));
+                if(withdrawal) section.append(h("p",{},"Ingetrokken door "+who(withdrawal.withdrawn_by)+" op "+formatDateTime(withdrawal.withdrawn_at)),h("p",{},"Onderbouwing: "+withdrawal.reason));
                 function action(withdraw:boolean){
                   const reason=h("textarea",{required:true,maxlength:10000,rows:4});
                   const password=h("input",{type:"password",required:true,maxlength:1024,autocomplete:"current-password"});
@@ -119,11 +130,10 @@ export async function beoordelingen(){
                     if(!active()||busy||checking)return;
                     checking=true;button.disabled=true;result.replaceChildren(h("p",{class:"sub"},"Vrijgavevalidatie ophalen…"));
                     try{
-                      const v=await haal<Validation>("/recipes/versions/"+encodeURIComponent(row.recipe_version_id)+"/release-validation");
+                      const v=await haal<RecipeValidation>("/recipes/versions/"+encodeURIComponent(row.recipe_version_id)+"/release-validation");
                       if(!active())return;
                       if(v.recipe_version_id!==row.recipe_version_id||v.change_no!==round.change_no||v.lifecycle_status!=="approved")throw Error("Revisie gewijzigd. Vernieuw het productoverzicht.");
-                      result.replaceChildren(h("p",{},v.content_valid&&!v.blockers.length?"Geen inhoudelijke blokkades volgens de server. Dit is geen vrijgave.":"Inhoudelijke vrijgave geblokkeerd."),
-                        ...v.blockers.map(b=>h("p",{},b.code+" · "+b.detail+" · record "+b.record_id)),
+                      result.replaceChildren(validationResult(v),
                         v.content_valid&&!v.blockers.length&&product&&permitted("recipe.release")?action(false):h("p",{class:"sub"},"Geen formele vrijgaveactie beschikbaar."));
                     }catch(e){if(active())result.replaceChildren(h("p",{class:"foutmelding",role:"alert"},(e as Error).message));}
                     finally{checking=false;button.disabled=false;}
@@ -132,24 +142,45 @@ export async function beoordelingen(){
                 }
                 return section;
               }
+              // W07-UX10/11: eerst de actuele stand, dan de besluitenhistorie, dan de vastgezette inhoud.
+              const decisionText=(d:{decision:string})=>d.decision==="approve"?"Goedgekeurd":"Afgewezen";
+              const matrix=h("table",{class:"tabel compact review-matrix"},
+                h("thead",{},h("tr",{},h("th",{},"Domein"),h("th",{},"Stand"),h("th",{},"Door"),h("th",{},"Moment"))),
+                h("tbody",{},...round.required_reviews.map(domain=>{
+                  const d=[...dossier.decisions].reverse().find(x=>x.domain===domain);
+                  return h("tr",{},h("td",{},name(domain)),h("td",{},d?decisionText(d):"Nog te beoordelen"),
+                    h("td",{},d?who(d.reviewer_id):"—"),h("td",{},d?formatDateTime(d.decided_at):"—"));
+                })));
+              const history=dossier.decisions.length?h("table",{class:"tabel compact decision-history"},
+                h("thead",{},h("tr",{},h("th",{},"Moment"),h("th",{},"Domein"),h("th",{},"Besluit"),h("th",{},"Door"),h("th",{},"Onderbouwing"))),
+                h("tbody",{},...dossier.decisions.map(d=>h("tr",{},h("td",{class:"kort"},formatDateTime(d.decided_at)),h("td",{},name(d.domain)),
+                  h("td",{},decisionText(d)),h("td",{},who(d.reviewer_id)),h("td",{},d.reason)))))
+                :h("p",{class:"leeg"},"Nog geen besluiten.");
+              const technical=h("details",{class:"technical-details"},h("summary",{},"Technische gegevens"),h("ul",{},
+                h("li",{},"Ronde-ID: "+round.id),h("li",{},"Wijzigingsteller: "+round.change_no+" · matrixversie "+round.matrix_version),
+                dossier.release?h("li",{},"Vrijgave-ID: "+dossier.release.id):null,
+                dossier.withdrawal?h("li",{},"Intrekkings-ID: "+dossier.withdrawal.id):null));
               detail.replaceChildren(
-                h("p",{class:"sub"},"Ronde "+round.round_no+" · teller "+round.change_no+" · matrix "+round.matrix_version+" · "+(dossier.is_current?"Actueel":"Historisch / niet actueel")),
-                h("p",{},"Ingediend: "+round.created_at+" · actor "+round.created_by),
-                h("p",{},"Referentie: "+(round.baseline_version_id??"Initiële definitie")+" · teller "+(round.baseline_change_no??"—")),
-                h("p",{},"Vereiste domeinen: "+round.required_reviews.map(name).join(", ")),
-                h("details",{},h("summary",{},"Bijdragers (persoonlijke actor-ID's)"),h("ul",{},...round.contributors.map(x=>h("li",{},x)))),
-                h("details",{},h("summary",{},"Exact vastgezet dossier (server-JSON)"),h("pre",{style:"white-space:pre-wrap;overflow-wrap:anywhere"},round.snapshot_text)),
-                h("h5",{},"Geregistreerde besluiten"),
-                ...dossier.decisions.map(d=>h("div",{},h("p",{},name(d.domain)+" · "+(d.decision==="approve"?"Goedgekeurd":"Afgewezen")+" · "+d.decided_at),
-                  h("p",{},d.reason),h("p",{class:"sub"},"Beoordelaar: "+d.reviewer_id))),
-                ...(dossier.decisions.length?[]:[h("p",{class:"leeg"},"Nog geen besluiten.")]),
-                pending.length?decisionForm():h("p",{class:"sub"},"Geen actuele persoonlijke beoordelingsactie beschikbaar. Goedkeuring is geen formele vrijgave."),releasePane());
+                h("div",{class:"dossier-status"+(dossier.is_current?"":" dossier-historical"),role:"status"},
+                  h("strong",{},(dossier.is_current&&!row.newer_round_no&&!(row.rejected_domains??[]).length?(statuses[dossier.lifecycle_status]??dossier.lifecycle_status)+" · actuele ronde":roundOutcome(row)+" · historische ronde, niet meer actueel")),
+                  h("span",{},"Ronde "+round.round_no+" · ingediend door "+who(round.created_by)+" op "+formatDateTime(round.created_at)),
+                  h("span",{},round.baseline_version_id?"Vergeleken met "+version(round.baseline_version_id)+" (wijzigingsteller "+(round.baseline_change_no??"—")+")":"Initiële receptdefinitie, zonder referentierevisie"),
+                  dossier.release?h("span",{},"Vrijgegeven door "+who(dossier.release.released_by)+" op "+formatDateTime(dossier.release.released_at)):null,
+                  dossier.withdrawal?h("span",{},"Ingetrokken door "+who(dossier.withdrawal.withdrawn_by)+" op "+formatDateTime(dossier.withdrawal.withdrawn_at)):null),
+                h("h5",{},"Beoordelingsmatrix"),h("div",{class:"tabel-kader"},matrix),reviewResponsibilities(round.required_reviews),
+                h("h5",{},"Besluitenhistorie"),dossier.decisions.length?h("div",{class:"tabel-kader"},history):history,
+                h("details",{},h("summary",{},"Bijdragers aan deze revisie ("+round.contributors.length+")"),h("ul",{},...round.contributors.map(x=>h("li",{},who(x))))),
+                h("details",{},h("summary",{},"Vastgezette receptinhoud"),
+                  h("p",{class:"sub"},"Precies wat ter beoordeling is ingediend, niet de huidige stamgegevens."),snapshotView(round.snapshot_text),
+                  h("details",{},h("summary",{},"Exact vastgezet dossier (server-JSON)"),h("pre",{style:"white-space:pre-wrap;overflow-wrap:anywhere"},round.snapshot_text))),
+                pending.length?decisionForm():h("p",{class:"sub"},!dossier.is_current?"Deze ronde is historisch of afgesloten. Er is geen nieuwe beoordeling mogelijk.":dossier.lifecycle_status!=="in_review"?"De revisie wacht niet op een onafhankelijk besluit. Goedkeuring is geen formele vrijgave.":"Geen actuele persoonlijke beoordelingsactie beschikbaar. "+reviewTaskSummary(row)),releasePane(),technical);
             }catch(e){if(active())detail.replaceChildren(h("p",{class:"foutmelding",role:"alert"},(e as Error).message));}
             finally{reading=false;}
           }
           return h("section",{class:"blok mes-kaart-structuur engineering-kaart"},h("h2",{},row.recipe_code+" · revisie "+row.revision+" — "+row.name),
-            h("p",{class:"sub engineering-revisiestatus"},(statuses[row.lifecycle_status]??row.lifecycle_status)+" · ronde "+row.round_no),
+            h("p",{class:"sub engineering-revisiestatus"+((row.rejected_domains??[]).length?" engineering-afgewezen":"")},roundOutcome(row)+" · ronde "+row.round_no),
             h("p",{},"Goedgekeurd: "+(row.approved_domains.map(name).join(", ")||"Geen")+" · Mijn openstaande domeinen: "+(row.my_pending_domains.map(name).join(", ")||"Geen")),
+            h("p",{class:"review-task-summary"},reviewTaskSummary(row)),
             h("button",{type:"button",class:"knop",onclick:open},"Vastgezet dossier laden / vernieuwen"),detail);
         }
         area.replaceChildren(...rows.map(roundPane),...(rows.length?[]:[h("p",{class:"leeg"},"Geen beoordelingsrondes voor dit product.")]));

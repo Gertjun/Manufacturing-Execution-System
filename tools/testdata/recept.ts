@@ -47,6 +47,11 @@ async function vulVersie(k: Kern, stam: Stam, product: string, versie: string, i
     n = r.change_no ?? n + 1;
     return r;
   };
+  const put = async (pad: string, body: object) => {
+    const r = await api(k, "PUT", basis + pad, engineer, { expected_change_no: n, ...body });
+    n = r.change_no ?? n + 1;
+    return r;
+  };
   const element = async (ouder: string | null, soort: string, code: string, naam: string, plek = 1) =>
     (await post("/procedure/elements", { parent_id: ouder, kind: soort, code, name: naam, position: plek, required: true })).id as string;
 
@@ -54,8 +59,13 @@ async function vulVersie(k: Kern, stam: Stam, product: string, versie: string, i
   const up = await element(root, "unit_procedure", "UP", "Batch maken");
   const op = await element(up, "operation", "OP", "Bewerken");
   let eerste = "";
+  let batchMassa: string | null = null;
+  const lotfasen: Record<string, string> = {}; // lotstapcode -> receptfase
+  let lotGewicht: string | null = null; // D151: lotgewicht bij vorming (PS16)
+  const fasen: [string, string][] = []; // processtap -> receptfase
   for (const [i, s] of stappen.entries()) {
     const fase = await element(op, "phase", s.code, s.naam, i + 1);
+    fasen.push([s.id, fase]);
     if (!i) eerste = fase;
     await post("/execution-bindings/steps", { procedural_element_id: fase, processtap_id: s.id });
     for (const f of velden.filter((f) => f.stap === s.id && stam.eenheid.has(f.eenheid))) {
@@ -70,6 +80,86 @@ async function vulVersie(k: Kern, stam: Stam, product: string, versie: string, i
       await post("/content/parameter-limits", { parameter_id: par, data_type: "decimal", category: "process_limit", target_value: null, lower_value: String(lo), upper_value: String(hi), scaling: "fixed" });
       await post("/execution-bindings/parameters", { parameter_id: par, veld_id: f.id });
     }
+    // D148: het batchgewicht na de laatste batchstap is de massa waarop lotgrenzen kunnen schalen (D140).
+    if (i === stappen.length - 1) {
+      const { rows: [gw] } = await q(`SELECT v.id, v.code, v.eenheid, v.grens_min::float8 AS min, v.grens_max::float8 AS max FROM fabriek.veld v
+                                       WHERE v.processtap_id = $1 AND v.soort = 'gewicht' AND v.actief AND v.eenheid = 'kg'`, [s.id]);
+      if (gw && stam.eenheid.has("kg")) {
+        batchMassa = (await post("/content/parameters", {
+          procedural_element_id: fase, code: gw.code.replace(/\W/g, "_"), name: gw.code, data_type: "decimal", unit: "kg",
+          frequency: "per batch", required: true, responsible_activity: "productie", critical: false, measurement_unit_id: stam.eenheid.get("kg"),
+        })).id;
+        await post("/content/parameter-limits", { parameter_id: batchMassa, data_type: "decimal", category: "process_limit", target_value: null, lower_value: String(gw.min), upper_value: String(gw.max), scaling: "fixed" });
+        await post("/execution-bindings/parameters", { parameter_id: batchMassa, veld_id: gw.id });
+      }
+    }
+  }
+  // D148: de lotstappen van de route als lotfasen; het lot wordt gevormd in de eerste (PS16). Temperatuur
+  // blijft vast, het lotgewicht schaalt met het werkelijke aantal batches (D140).
+  const { rows: lotstappen } = await q(`SELECT s.id, s.code, s.naam FROM fabriek.route($1) r JOIN fabriek.processtap s ON s.id = r.processtap_id
+                                         WHERE s.niveau = 'lot' ORDER BY r.plek`, [product]);
+  if (lotstappen.length) {
+    const { rows: lotvelden } = await q(`SELECT v.id, v.code, v.soort, v.processtap_id AS stap, v.eenheid,
+                                               coalesce(vp.grens_min, v.grens_min)::float8 AS min, coalesce(vp.grens_max, v.grens_max)::float8 AS max
+                                          FROM fabriek.veld v LEFT JOIN fabriek.veld_product vp ON vp.veld_id = v.id AND vp.product_id = $1
+                                         WHERE v.actief AND v.soort IN ('procesparameter','gewicht') AND v.processtap_id = ANY($2::uuid[])
+                                           AND v.grens_min IS NOT NULL AND v.grens_max IS NOT NULL
+                                         ORDER BY v.volgnummer`, [product, lotstappen.map((s) => s.id)]);
+    const lotUp = await element(root, "unit_procedure", "UP-LOT", "Lot maken", 2);
+    const lotOp = await element(lotUp, "operation", "OP-LOT", "Lot bewerken");
+    let vorming = "";
+    for (const [i, s] of lotstappen.entries()) {
+      const fase = await element(lotOp, "phase", s.code, s.naam, i + 1);
+      const binding = (await post("/execution-bindings/steps", { procedural_element_id: fase, processtap_id: s.id })).id as string;
+      lotfasen[s.code] = fase;
+      if (!i) vorming = binding;
+      // D148: werkinstructie en kwalificatie in lotfasen (fictief): wegen bij vorming, etiket controleren bij verpakken.
+      if (!i) await post("/requirements/personnel-requirements", { procedural_element_id: fase, code: "WEGER-LOT",
+        qualification_code: "weegtraining", required_count: 1 });
+      if (s.code === "PS18") await post("/requirements/instructions", { procedural_element_id: fase, code: "I-ETIKET", position: 1,
+        instruction_text: "Controleer dat het etiket het juiste lotnummer draagt", confirmation_required: true });
+      // D151: verpakken vraagt een verpakkingslijn; de operator kiest er een bij de start.
+      if (s.code === "PS18") await post("/requirements/linked-equipment-requirements", { procedural_element_id: fase, code: "LIJN",
+        equipment_class_id: stam.verpakker.klasse, description: "Verpakkingslijn", required_count: 1, minimum_capacity: null,
+        capacity_property_definition_id: null });
+      for (const f of lotvelden.filter((f: any) => f.stap === s.id && stam.eenheid.has(f.eenheid))) {
+        const par = (await post("/content/parameters", {
+          procedural_element_id: fase, code: f.code.replace(/\W/g, "_"), name: f.code, data_type: "decimal", unit: f.eenheid,
+          frequency: "per lot", required: true, responsible_activity: "productie", critical: false, measurement_unit_id: stam.eenheid.get(f.eenheid),
+        })).id;
+        const gewicht = f.soort === "gewicht";
+        if (!gewicht) {
+          const doel = INSTELLING[f.eenheid] ?? Math.round((f.min + f.max) / 2);
+          await post("/content/parameter-limits", { parameter_id: par, data_type: "decimal", category: "target", target_value: String(doel), lower_value: null, upper_value: null, scaling: "fixed" });
+          await put("/requirements/lot-scales", { parameter_id: par, category: "target", basis: "fixed" });
+        }
+        await post("/content/parameter-limits", { parameter_id: par, data_type: "decimal", category: "process_limit", target_value: null, lower_value: String(f.min), upper_value: String(f.max), scaling: "fixed" });
+        // Lotgewicht in PS16 en PS18 schaalt op de gemeten batchmassa (som van de deelnemende batches),
+        // in PS17 op het aantal batches: beide grondslagen komen zo in de testgegevens voor.
+        const massa = gewicht && batchMassa && s.code !== "PS17";
+        // D151: in PS18 schaalt het lotgewicht op de weging bij de vorming (PS16), vastgezet bij de start van PS18.
+        const lotweging = massa && s.code === "PS18" && lotGewicht;
+        await put("/requirements/lot-scales", lotweging
+          ? { parameter_id: par, category: "process_limit", basis: "measured_mass", mass_parameter_id: lotGewicht,
+              mass_unit_id: stam.eenheid.get("kg"), reference_mass: "1640", aggregation: "lot_measurement" }
+          : massa
+          ? { parameter_id: par, category: "process_limit", basis: "measured_mass", mass_parameter_id: batchMassa,
+              mass_unit_id: stam.eenheid.get("kg"), reference_mass: "1640", aggregation: "sum_participating_batches" }
+          : { parameter_id: par, category: "process_limit", basis: gewicht ? "batch_count" : "fixed" });
+        if (gewicht && s.code === "PS16") lotGewicht = par;
+        await post("/execution-bindings/parameters", { parameter_id: par, veld_id: f.id });
+      }
+    }
+    // D151: PRD-B controleert het lot na het verpakken nog eens in PS17 (dezelfde stap een tweede keer).
+    const herhaling = lotstappen.find((s) => s.code === "PS17");
+    const { rows: [pc] } = await q("SELECT code FROM fabriek.product WHERE id = $1", [product]);
+    if (herhaling && pc?.code === "PRD-B") {
+      const fase = await element(lotOp, "phase", "PS17-NA", `${herhaling.naam} (nacontrole)`, lotstappen.length + 1);
+      await post("/execution-bindings/steps", { procedural_element_id: fase, processtap_id: herhaling.id });
+    }
+    await put("/requirements/lot-formation", { step_binding_id: vorming });
+    // D151: verpakken (PS18) mag pas na de vorming (PS16); volgt de receptvolgorde.
+    if (lotfasen.PS16 && lotfasen.PS18) await post("/procedure/dependencies", { predecessor_id: lotfasen.PS16, successor_id: lotfasen.PS18 });
   }
   await post("/requirements/instructions", { procedural_element_id: eerste, code: "I-LEEG", position: 1,
     instruction_text: instructie, confirmation_required: true });
@@ -78,10 +168,68 @@ async function vulVersie(k: Kern, stam: Stam, product: string, versie: string, i
     capacity_property_definition_id: stam.menger.capaciteit })).id as string;
   const personeel = (await post("/requirements/personnel-requirements", { procedural_element_id: eerste, code: "WEGER",
     qualification_code: "weegtraining", required_count: 1 })).id as string;
-  await post("/content/formulas", { reference_quantity: "400", reference_unit: "kg", reference_unit_id: stam.eenheid.get("kg") });
+  const formule = (await post("/content/formulas", { reference_quantity: "400", reference_unit: "kg", reference_unit_id: stam.eenheid.get("kg") })).id as string;
+  // D149 (WP5.4): per batchfase de grondstoffen van die stap als receptmateriaal; kilogrammen schalen met de
+  // batchgrootte (120 kg per 400 kg), een hulpstof in liters is een vaste hoeveelheid.
+  const materialVersions = await materialCatalog(k, stam);
+  for (const [s, fase] of fasen) {
+    const { rows: gs } = await q(`SELECT g.code, g.eenheid FROM fabriek.stap_grondstof x JOIN fabriek.grondstof g ON g.id = x.grondstof_id
+                                   WHERE x.processtap_id = $1 AND x.actief AND g.actief ORDER BY g.code`, [s]);
+    for (const g of gs) {
+      const m = materialVersions.get(g.code);
+      if (!m) continue;
+      const kg = g.eenheid === "kg";
+      await post("/content/material-requirements", { formula_id: formule, procedural_element_id: fase, material_version_id: m, code: g.code,
+        direction: "input", quantity: kg ? "120" : "2", unit: g.eenheid, scaling: kg ? "linear" : "fixed", measurement_unit_id: stam.eenheid.get(g.eenheid) });
+    }
+  }
   await post("/requirements/lot-rules", { nominal_batch_count: 4, deviation_approval_required: true });
+  // D151: materialen in lotfasen: hulpstof per aantal batches (3 l bij 4 batches), grondstof B nadoseren naar de gemeten
+  // batchmassa (2 kg bij 1640 kg). De receptschaling is vast; de lotgrondslag bepaalt de hoeveelheid.
+  if (lotfasen.PS16 && batchMassa) {
+    for (const [code, grondstof, hoeveel, eenheid] of [["HS-C-LOT", "HS-C", "3", "l"], ["GS-B-LOT", "GS-B", "2", "kg"]]) {
+      const m = materialVersions.get(grondstof);
+      if (!m || !stam.eenheid.has(eenheid)) continue;
+      const req = (await post("/content/material-requirements", { formula_id: formule, procedural_element_id: lotfasen.PS16, material_version_id: m,
+        code, direction: "input", quantity: hoeveel, unit: eenheid, scaling: "fixed", measurement_unit_id: stam.eenheid.get(eenheid) })).id as string;
+      await put("/requirements/lot-material-scales", eenheid === "kg"
+        ? { material_requirement_id: req, basis: "measured_mass", mass_parameter_id: batchMassa, mass_unit_id: stam.eenheid.get("kg"),
+            reference_mass: "1640", aggregation: "sum_participating_batches" }
+        : { material_requirement_id: req, basis: "batch_count" });
+    }
+  }
 
   return { menger, personeel, stappen: stappen.map((s) => ({ id: s.id, code: s.code })), nu: () => n, zet: (x: number) => { n = x; } };
+}
+
+/** Materiaalcatalogus (D149, eenmalig per dataset) via de persoonlijke API: per grondstof één materiaal met
+ * klasse en cataloguseenheid, expliciet aan die grondstof gekoppeld. Geeft grondstofcode -> materiaalversie. */
+const catalogCache = new WeakMap<Kern, Promise<Map<string, string>>>();
+function materialCatalog(k: Kern, stam: Stam): Promise<Map<string, string>> {
+  let pending = catalogCache.get(k);
+  if (!pending) {
+    pending = (async () => {
+      const engineer = await sessie(k, "mes.engineer");
+      const klasse = {
+        GS: (await api(k, "POST", "/materials/classes", engineer, { code: "RAW", name: "Grondstof" })).id as string,
+        HS: (await api(k, "POST", "/materials/classes", engineer, { code: "ADD", name: "Hulpstof" })).id as string,
+      };
+      const { rows } = await k.eigenaar.query("SELECT id, code, naam, eenheid FROM fabriek.grondstof WHERE actief ORDER BY code");
+      for (const g of rows) {
+        if (!stam.eenheid.has(g.eenheid)) continue;
+        await api(k, "POST", "/materials/definitions/with-unit", engineer, { code: `MAT-${g.code}`, name: g.naam,
+          material_class_id: g.code.startsWith("HS") ? klasse.HS : klasse.GS, measurement_unit_id: stam.eenheid.get(g.eenheid),
+          product_id: null, raw_material_id: g.id });
+      }
+      const lijst = await api(k, "GET", "/materials/", engineer);
+      const def = new Map<string, string>(lijst.definitions.map((d: any) => [d.id, d.raw_material_id]));
+      const code = new Map<string, string>(rows.map((g: any) => [g.id, g.code]));
+      return new Map<string, string>(lijst.versions.filter((v: any) => def.get(v.material_definition_id))
+        .map((v: any) => [code.get(def.get(v.material_definition_id)!)!, v.id]));
+    })();
+    catalogCache.set(k, pending);
+  }
+  return pending;
 }
 
 /** MOC, beoordeling door drie domeinen en vrijgave, ingaand op het nagebootste moment. */

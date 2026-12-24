@@ -1,3 +1,4 @@
+import { mkdirSync } from "node:fs";
 import { stopTestApi } from "../../tests/screen-api-lifecycle.mjs";
 // #113.7b: functionele Process Engineering-regressie; uitsluitend fictieve database.
 import assert from "node:assert/strict";
@@ -82,6 +83,15 @@ try {
   await edit.getByLabel("Naam",{exact:true}).fill("Fictief gewijzigd");
   await edit.getByRole("button",{name:"Opslaan",exact:true}).click();
   await recipe.getByText("Revisie 1 — Fictief gewijzigd · Concept",{exact:true}).waitFor();
+  assert.equal(await recipe.locator("details.engineering-revisie").evaluate(el=>el.open),true,"Revisie blijft open na opslaan");
+  const zoek=page.getByRole("searchbox",{name:"Zoek Master Recipes"});
+  await zoek.fill("geen-match-W46");
+  await recipe.waitFor({state:"hidden"});
+  await zoek.fill("Fictief gewijzigd");
+  await recipe.waitFor({state:"visible"});
+  await zoek.fill("");
+  assert.equal(await recipe.locator("details.engineering-revisie").evaluate(el=>el.open),true);
+
   const {rows:[v]}=await db.query("SELECT v.id,v.change_no,v.lifecycle_status FROM fabriek.master_recipe_version v JOIN fabriek.master_recipe m ON m.id=v.master_recipe_id WHERE m.code='E2E-PE' AND m.product_id=$1",[product.id]);
   assert.equal(v.change_no,1);
   assert.equal(v.lifecycle_status,"draft");
@@ -89,15 +99,49 @@ try {
   const base="/recipes/versions/"+v.id;
   const moc=await request("POST",base+"/moc",engineer,{expected_change_no:1,baseline_version_id:null,reason:"Fictieve invoer",impact_description:"Fictieve impact"},201);
   await request("POST",base+"/moc/impacts",engineer,{expected_change_no:2,request_id:moc.id,area:"header",explanation:"Fictieve impact"},201);
+  await route("recepten","Master Recipes");
+  await page.getByLabel("Product",{exact:true}).selectOption(product.id);
+  await recipe.getByText("Revisie 1 — Fictief gewijzigd · Concept",{exact:true}).click();
+  await recipe.getByRole("button",{name:"MOC laden / vernieuwen"}).click();
+  await recipe.getByRole("button",{name:"Conceptvalidatie laden / vernieuwen"}).click();
+  await recipe.getByText("Inhoudelijke vrijgave geblokkeerd.",{exact:true}).waitFor();
+  await recipe.getByText("Referentieformule ontbreekt",{exact:true}).waitFor();
+  // W46-02-H: vanuit een vrijgaveblokkade direct naar het juiste onderdeel; de receptinhoud wordt zo nodig geladen.
+  // W07-UX09: de blokkade noemt het probleem in gewone woorden; code en record-ID staan alleen ingeklapt.
+  const formulaBlocker=recipe.locator(".release-blocker[data-blocker-code='missing_formula']");
+  await formulaBlocker.getByText("Referentieformule ontbreekt",{exact:true}).waitFor();
+  assert.equal(await recipe.getByText(/^missing_formula · /).first().isVisible(),false,"Technische code staat niet open in beeld");
+  await formulaBlocker.getByRole("button",{name:"Naar het onderdeel",exact:true}).click();
+  const formulaSection=recipe.locator("details.content-section[data-record-key='section:formule']");
+  await formulaSection.waitFor();
+  // #161: wachten tot het onderdeel echt open is (het bestaat al voordat de receptinhoud geladen en geopend is).
+  await recipe.locator("details.content-section[data-record-key='section:formule'][open]").waitFor({timeout:10000});
+  assert.ok(await formulaSection.evaluate(d=>d.open),"Onderdeel Formule en materialen geopend vanuit de blokkade");
+  // G-161-B5 R06: geladen inhoud buiten de summary (de kop "Referentieformule" en de lege-toestand bij een ontbrekende formule).
+  await formulaSection.getByRole("heading",{name:"Referentieformule",exact:true}).waitFor({timeout:10000});
+  assert.ok(await formulaSection.getByText("Nog geen referentieformule.",{exact:true}).isVisible(),"Onderdeel Formule en materialen toont geladen inhoud");
+  await recipe.getByRole("button",{name:"Vergelijking en matrix laden / vernieuwen"}).click();
+  await recipe.getByText(/Beoordeel technische uitvoerbaarheid/).waitFor();
+  await recipe.getByText(/Beoordeel praktische uitvoerbaarheid/).waitFor();
+  await recipe.getByText(/Beoordeel productspecificaties/).waitFor();
+  assert.equal(await recipe.getByRole("button",{name:"Formeel indienen",exact:true}).count(),1,"Conceptpreflight is geen nieuwe indieningspoort");
   const submission={expected_change_no:3,expected_baseline_change_no:null,password:"demo"};
   const first=await request("POST",base+"/reviews",engineer,submission,201);
   const firstPath="/recipes/reviews/"+first.round_id+"/decisions";
   await request("POST",firstPath,qa,{expected_change_no:3,domain:"quality",decision:"reject",reason:"Fictieve afwijzing",password:"demo"},201);
+  await route("recepten","Master Recipes");
+  await page.getByLabel("Product",{exact:true}).selectOption(product.id);
+  await recipe.getByText("Revisie 1 — Fictief gewijzigd · Concept",{exact:true}).click();
+  await recipe.locator(".recipe-review-summary").getByText("Kwaliteit: Fictieve afwijzing",{exact:true}).waitFor();
   const second=await request("POST",base+"/reviews",engineer,submission,201);
   await route("recepten","Master Recipes");
   await page.getByLabel("Product",{exact:true}).selectOption(product.id);
   await recipe.getByText("Revisie 1 — Fictief gewijzigd · Ter beoordeling",{exact:true}).click();
   await recipe.getByText("Deze revisie is niet wijzigbaar.",{exact:true}).waitFor();
+  const latestReview=recipe.locator(".recipe-review-summary");
+  await latestReview.getByText(/Laatste beoordelingsronde 2.*Aan de beurt:/).waitFor();
+  assert.ok((await latestReview.innerText()).includes("Geen persoonlijke beoordelingsactie beschikbaar"),"Indiener ziet geen persoonlijke beoordelingstaak");
+  assert.ok(!(await latestReview.innerText()).includes("Fictieve afwijzing"),"Afwijzing vorige ronde niet als actuele reden hergebruikt");
   assert.equal(await recipe.getByText("Conceptheader wijzigen",{exact:true}).count(),0);
   await login("mes.eng.approver");
   await route("beoordelingen","Receptbeoordelingen");
@@ -106,8 +150,17 @@ try {
   const historical=rounds.filter({has:page.locator("p.sub",{hasText:/· ronde 1$/})});
   const current=rounds.filter({has:page.locator("p.sub",{hasText:/· ronde 2$/})});
   await historical.getByRole("button",{name:"Vastgezet dossier laden / vernieuwen"}).click();
-  await historical.getByText(/Historisch \/ niet actueel/).waitFor();
+  await historical.getByText(/historische ronde, niet meer actueel/).waitFor();
+  // W07-UX09/10/11: status bovenaan met namen, matrix, besluitenhistorie en leesbare vastgezette inhoud.
+  await historical.locator(".dossier-status").getByText(/^Ronde 1 · ingediend door mes\.engineer op \d+ \w+\.? \d{4}/).waitFor();
+  await historical.locator(".decision-history").getByRole("cell",{name:"Fictieve afwijzing",exact:true}).waitFor();
+  assert.equal(await historical.locator(".review-matrix tbody tr").filter({hasText:"Kwaliteit"}).locator("td").nth(1).innerText(),"Afgewezen");
+  await historical.getByText("Vastgezette receptinhoud",{exact:true}).click();
+  await historical.locator(".snapshot-overview").getByText("Kop",{exact:true}).waitFor();
+  const dossierText=await historical.locator(".dossier-status, .review-matrix, .decision-history").allInnerTexts();
+  assert.ok(!dossierText.join(" ").match(/[0-9a-f]{8}-[0-9a-f]{4}-/),"Geen interne ID's in status, matrix of historie: "+dossierText.join(" | "));
   assert.equal(await historical.getByRole("button",{name:"Beoordeling bevestigen"}).count(),0);
+  await current.locator(".review-task-summary").getByText(/Jouw beoordelingsactie: Engineering/).waitFor();
   await current.getByRole("button",{name:"Vastgezet dossier laden / vernieuwen"}).click();
   await current.getByLabel("Beoordelingsdomein").selectOption("engineering");
   await current.getByLabel("Besluit",{exact:true}).selectOption("approve");
@@ -126,7 +179,7 @@ try {
   await current.getByRole("button",{name:"Vastgezet dossier laden / vernieuwen"}).click();
   await current.getByRole("button",{name:"Vrijgavevalidatie laden / vernieuwen"}).click();
   await current.getByText("Inhoudelijke vrijgave geblokkeerd.",{exact:true}).waitFor();
-  await current.getByText(/missing_formula/).waitFor();
+  await current.getByText("Referentieformule ontbreekt",{exact:true}).waitFor();
   assert.equal(await current.getByRole("button",{name:"Formele vrijgave bevestigen"}).count(),0);
   // 140.1: independent, complete fictitious recipe through personal APIs and formal UI decisions.
   const code="E2E-RELEASE";
@@ -176,6 +229,7 @@ try {
   const linkedRecipe=page.locator("section.blok").filter({has:page.getByRole("heading",{name:code,exact:true})});
   await linkedRecipe.getByText(`Revisie 1 — ${releasedName} · Concept`,{exact:true}).click();
   await linkedRecipe.getByRole("button",{name:"Receptinhoud laden / vernieuwen",exact:true}).click();
+  await linkedRecipe.getByRole("button",{name:"Alles openklappen",exact:true}).click(); // W46-02-H: secties zijn standaard ingeklapt
   await linkedRecipe.getByText("Wijzigingsteller: "+changeNo+" · Concept",{exact:true}).waitFor();
   // Select the actual record summary, not an ancestor details container.
   const eqSummary=linkedRecipe.locator("summary").filter({hasText:/^E2E-116-EQ — E2E-116-CLASS$/});
@@ -194,6 +248,9 @@ try {
   ]);
   assert.equal(eqResponse.status(),200,await eqResponse.text());
   changeNo++;
+  await linkedRecipe.getByText("Wijzigingsteller: "+changeNo+" · Concept",{exact:true}).waitFor();
+  assert.equal(await linkedRecipe.locator("details.engineering-revisie").evaluate(el=>el.open),true,"Revisie en geladen inhoud blijven beschikbaar");
+
   const eqRead=await request("GET",releaseBase+"/requirements",engineer,null,200);
   assert.equal(eqRead.change_no,changeNo);
   assert.equal(eqRead.equipment_requirements[0].equipment_class_id,cls.id);
@@ -209,10 +266,20 @@ try {
   await page.getByLabel("Product",{exact:true}).selectOption(product.id);
   await linkedRecipe.getByText(`Revisie 1 — ${releasedName} · Concept`,{exact:true}).click();
   await linkedRecipe.getByRole("button",{name:"Receptinhoud laden / vernieuwen",exact:true}).click();
+  await linkedRecipe.getByRole("button",{name:"Alles openklappen",exact:true}).click(); // W46-02-H: secties zijn standaard ingeklapt
   await linkedRecipe.getByText("Wijzigingsteller: "+changeNo+" · Concept",{exact:true}).waitFor();
-  await linkedRecipe.locator("summary").filter({hasText:/^Receptfase koppelen aan processtap$/}).click();
-  const bindForm=linkedRecipe.locator("details",{has:page.locator("summary",{hasText:/^Receptfase koppelen aan processtap$/})}).locator("form");
-  await bindForm.getByLabel(/^Receptfase/).selectOption(phaseId);
+  await linkedRecipe.getByRole("button",{name:"Procedure laden / vernieuwen",exact:true}).click();
+  const procedureSection=linkedRecipe.locator("section.engineering-paneel").filter({has:page.getByRole("heading",{name:"Procedure en afhankelijkheden",exact:true})});
+  // #161: the inner locator of `has` is relative to each details element, so it must not start at procedureSection.
+  const phaseBranch=procedureSection.locator("details.procedure-branch").filter({has:page.locator("summary").filter({hasText:/^Phase · /})}).last();
+  await phaseBranch.waitFor();
+  assert.equal(await phaseBranch.evaluate(d=>d.open),false,"Faseacties standaard ingeklapt");
+  await phaseBranch.locator(":scope > summary").focus();
+  await page.keyboard.press("Enter");
+  assert.equal(await phaseBranch.evaluate(d=>d.open),true,"Fase opent via toetsenbord");
+  const bindSummary=procedureSection.locator("summary").filter({hasText:/^Receptfase koppelen aan processtap$/});
+  await bindSummary.click();
+  const bindForm=bindSummary.locator("..").locator("form");
   await bindForm.getByLabel(/^Processtap/).selectOption(routeStep.id);
   const [bindResponse]=await Promise.all([
     page.waitForResponse(r=>r.request().method()==="POST"&&new URL(r.url()).pathname===releaseBase+"/execution-bindings/steps"),
@@ -224,7 +291,10 @@ try {
   await page.getByLabel("Product",{exact:true}).selectOption(product.id);
   await linkedRecipe.getByText(`Revisie 1 — ${releasedName} · Concept`,{exact:true}).click();
   await linkedRecipe.getByRole("button",{name:"Receptinhoud laden / vernieuwen",exact:true}).click();
-  await linkedRecipe.getByText("PHASE → "+routeStep.code,{exact:false}).first().waitFor();
+  await linkedRecipe.getByRole("button",{name:"Alles openklappen",exact:true}).click(); // W46-02-H: secties zijn standaard ingeklapt
+  await linkedRecipe.getByRole("button",{name:"Procedure laden / vernieuwen",exact:true}).click();
+  // #161: phases are collapsed by default (f809847); the binding is present inside the closed phase.
+  await procedureSection.getByText("PHASE → "+routeStep.code,{exact:false}).first().waitFor({state:"attached"});
   const bindRead=await request("GET",releaseBase+"/execution-bindings",engineer,null,200);
   assert.equal(bindRead.change_no,changeNo);
   assert.deepEqual(bindRead.step_bindings.map(b=>[b.element_code,b.processtap_code]),[["PHASE",routeStep.code]]);
@@ -239,8 +309,34 @@ try {
   await page.getByLabel("Product",{exact:true}).selectOption(product.id);
   await linkedRecipe.getByText(`Revisie 1 — ${releasedName} · Concept`,{exact:true}).click();
   await linkedRecipe.getByRole("button",{name:"Receptinhoud laden / vernieuwen",exact:true}).click();
+  await linkedRecipe.getByRole("button",{name:"Alles openklappen",exact:true}).click(); // W46-02-H: secties zijn standaard ingeklapt
   await linkedRecipe.getByText("Wijzigingsteller: "+changeNo+" · Concept",{exact:true}).waitFor();
   await linkedRecipe.getByText("E2E-149-I: niet aanpasbaar",{exact:true}).waitFor();
+  if(process.env.MES_SCREENSHOTS==="review"){ // W46-02-H: overzicht en secties ter beoordeling, geen synchronisatiebewijs
+    mkdirSync("/tmp/shots-engineering",{recursive:true});
+    await linkedRecipe.locator(".content-overview").screenshot({path:"/tmp/shots-engineering/content-overview.png"});
+    await linkedRecipe.locator("details.content-section[data-record-key='section:parameters']").screenshot({path:"/tmp/shots-engineering/content-parameters.png"});
+  }
+  // W46-02: zonder categorie geen invoer; grenssoort expliciet zichtbaar.
+  const parSummary=linkedRecipe.locator("summary").filter({hasText:/^E2E-149-DRUK — Druk( · |$)/});
+  await parSummary.click();
+  const parDetails=parSummary.locator("..");
+  const limitSummary=parDetails.locator("summary").filter({hasText:/^Voorwaarde toevoegen$/});
+  await limitSummary.click();
+  const limitForm=limitSummary.locator("..").locator("form");
+  assert.equal(await limitForm.getByLabel("Doelwaarde",{exact:true}).isEnabled(),false);
+  assert.equal(await limitForm.getByLabel("Ondergrens",{exact:true}).isEnabled(),false);
+  assert.equal(await limitForm.getByLabel("Bovengrens",{exact:true}).isEnabled(),false);
+  await limitForm.getByText("Kies eerst een categorie; daarna worden de toepasselijke invoervelden beschikbaar.",{exact:true}).waitFor();
+  await limitForm.locator("select").first().selectOption("process_limit");
+  assert.equal(await limitForm.getByLabel("Procesgrens — ondergrens",{exact:true}).isEnabled(),true);
+  assert.equal(await limitForm.getByLabel("Procesgrens — bovengrens",{exact:true}).isEnabled(),true);
+  assert.equal(await limitForm.getByLabel("Doelwaarde",{exact:true}).isEnabled(),false);
+  await limitForm.getByText("Procesgrenzen: toegestane proceswaarden, niet de statistische regelgrenzen.",{exact:true}).waitFor();
+  await limitForm.locator("select").first().selectOption("specification_limit");
+  await limitForm.getByLabel("Specificatiegrens — ondergrens",{exact:true}).waitFor();
+  await limitSummary.click();
+  await parSummary.click();
   const [adjResponse]=await Promise.all([
     page.waitForResponse(r=>r.request().method()==="PUT"&&new URL(r.url()).pathname===releaseBase+"/execution-options/instructions/"+optIns.id),
     linkedRecipe.getByRole("button",{name:"Aanpasbaar maken",exact:true}).click()
@@ -251,6 +347,7 @@ try {
   await page.getByLabel("Product",{exact:true}).selectOption(product.id);
   await linkedRecipe.getByText(`Revisie 1 — ${releasedName} · Concept`,{exact:true}).click();
   await linkedRecipe.getByRole("button",{name:"Receptinhoud laden / vernieuwen",exact:true}).click();
+  await linkedRecipe.getByRole("button",{name:"Alles openklappen",exact:true}).click(); // W46-02-H: secties zijn standaard ingeklapt
   await linkedRecipe.getByText("E2E-149-I: aanpasbaar na start door de Shift Supervisor",{exact:true}).waitFor();
   const optSummary=linkedRecipe.locator("summary").filter({hasText:/^Nieuwe uitvoeringskeuze$/});
   await optSummary.click();
@@ -268,6 +365,47 @@ try {
   const optRead=await request("GET",releaseBase+"/execution-options",engineer,null,200);
   assert.equal(optRead.change_no,changeNo);
   assert.deepEqual([optRead.adjustable_instruction_ids,optRead.options.map(o=>[o.parameter_code,o.code,o.name,o.target_value])],[[optIns.id],[["E2E-149-DRUK","HOOG","Hoge druk","85.5"]]]);
+  // W46: eigen parameterkoppeling toont alleen velden van de juiste stap en eenheid.
+  // Een aparte conceptrevisie voorkomt invloed op de bestaande vrijgavefixture.
+  const w46LinkRecipeId=(await request("POST","/recipes/",engineer,{product_id:product.id,code:"E2E-W46-LINK",name:"Fictieve veldkoppeling",description:""},201)).id;
+  const w46LinkVersion=(await request("GET","/recipes/?product_id="+product.id,engineer,null,200)).find(r=>r.id===w46LinkRecipeId).versions[0];
+  const w46LinkBase="/recipes/versions/"+w46LinkVersion.id;
+  let w46LinkNo=w46LinkVersion.change_no,linkParent=null;
+  const w46LinkEdit=async(path,body)=>{const result=await request("POST",w46LinkBase+path,engineer,{expected_change_no:w46LinkNo,...body},201);w46LinkNo++;return result;};
+  for(const kind of ["procedure","unit_procedure","operation","phase"]){
+    linkParent=(await w46LinkEdit("/procedure/elements",{parent_id:linkParent,kind,code:"W46-"+kind,name:kind,position:1,required:true})).id;
+  }
+  const w46LinkFields=(await request("GET",w46LinkBase+"/execution-bindings",engineer,null,200)).fields;
+  const w46LinkField=w46LinkFields.find(f=>f.eenheid==="kg"&&w46LinkFields.some(other=>other.processtap_id!==f.processtap_id));
+  assert.ok(w46LinkField,"Fixture vereist een kg-invoerveld en andere processtappen");
+  await w46LinkEdit("/execution-bindings/steps",{procedural_element_id:linkParent,processtap_id:w46LinkField.processtap_id});
+  const w46LinkParam=await w46LinkEdit("/content/parameters",{procedural_element_id:linkParent,code:"W46-KG",name:"Massa",data_type:"decimal",unit:"kg",frequency:"per batch",required:false,responsible_activity:"productie",critical:false,measurement_unit_id:unit.id});
+  await route("recepten","Master Recipes");
+  await page.getByLabel("Product",{exact:true}).selectOption(product.id);
+  const w46LinkCard=page.locator("section.blok").filter({has:page.getByRole("heading",{name:"E2E-W46-LINK",exact:true})});
+  await w46LinkCard.getByText("Revisie 1 — Fictieve veldkoppeling · Concept",{exact:true}).click();
+  await w46LinkCard.getByRole("button",{name:"Receptinhoud laden / vernieuwen",exact:true}).click();
+  await w46LinkCard.getByRole("button",{name:"Alles openklappen",exact:true}).click(); // W46-02-H: secties zijn standaard ingeklapt
+  const w46LinkParSummary=w46LinkCard.locator("summary").filter({hasText:/^W46-KG — Massa( · |$)/});
+  await w46LinkParSummary.click();
+  const w46LinkParDetails=w46LinkParSummary.locator("..");
+  const w46LinkSummary=w46LinkParDetails.locator("summary").filter({hasText:/^Parameter koppelen aan invoerveld$/});
+  await w46LinkSummary.click();
+  const w46LinkForm=w46LinkSummary.locator("..").locator("form");
+  const w46LinkSelect=w46LinkForm.locator("select");
+  assert.deepEqual((await w46LinkSelect.locator("option").evaluateAll(opts=>opts.map(o=>o.value).filter(Boolean))).sort(),
+    w46LinkFields.filter(f=>f.processtap_id===w46LinkField.processtap_id&&(f.eenheid??"").trim()==="kg").map(f=>f.id).sort());
+  await w46LinkSelect.selectOption(w46LinkField.id);
+  const [w46LinkResponse]=await Promise.all([
+    page.waitForResponse(r=>r.request().method()==="POST"&&new URL(r.url()).pathname===w46LinkBase+"/execution-bindings/parameters"),
+    w46LinkForm.getByRole("button",{name:"Opslaan",exact:true}).click()
+  ]);
+  assert.equal(w46LinkResponse.status(),201,await w46LinkResponse.text());
+  await w46LinkParDetails.getByText("W46-KG → "+w46LinkField.code,{exact:false}).waitFor();
+  assert.equal(await w46LinkParDetails.evaluate(el=>el.open),true);
+  const w46LinkRead=await request("GET",w46LinkBase+"/execution-bindings",engineer,null,200);
+  assert.equal(w46LinkRead.change_no,w46LinkNo+1);
+  assert.deepEqual(w46LinkRead.parameter_bindings.map(b=>[b.parameter_id,b.veld_id]),[[w46LinkParam.id,w46LinkField.id]]);
   // #142 (D127): SI-factor vastleggen via het scherm.
   await route("eenheden","Eenhedencatalogus");
   const kgUnit=unit;
@@ -309,6 +447,7 @@ try {
     const scaleRecipe=page.locator("section.blok").filter({has:page.getByRole("heading",{name:scaleCode,exact:true})});
     await scaleRecipe.getByText(`Revisie 1 — ${scaleName} · Concept`,{exact:true}).click();
     await scaleRecipe.getByRole("button",{name:"Receptinhoud laden / vernieuwen",exact:true}).click();
+    await scaleRecipe.getByRole("button",{name:"Alles openklappen",exact:true}).click(); // W46-02-H: secties zijn standaard ingeklapt
     await scaleRecipe.getByText("Wijzigingsteller: "+scaleNo+" · Concept",{exact:true}).waitFor();
     await scaleRecipe.locator("summary").filter({hasText:/^E2E-116-RULE — Equipmentafhankelijk$/}).click();
     const summary=scaleRecipe.locator("summary").filter({hasText:/^E2E-116-IN · Equipmenteigenschap$/});
@@ -376,6 +515,59 @@ try {
   assert.equal(scaleValidation.change_no,scaleNo);
   assert.equal(scaleValidation.content_valid,false);
   assert.ok(scaleValidation.blockers.some(b=>b.code==="complex_scaling_unproven"&&b.record_id===scaleRule.id),JSON.stringify(scaleValidation.blockers));
+  // W46-02-H: formule in gewone notatie met directe controle, opslaan als postfix en proefberekening via de server (0244).
+  ({scaleRecipe}=await openScaleSource());
+  const ruleDetails=scaleRecipe.locator("details").filter({has:page.locator("summary",{hasText:/^E2E-116-RULE — Equipmentafhankelijk$/})}).first();
+  const formulaField=ruleDetails.getByLabel("Formule voor E2E-116-RULE",{exact:true});
+  const formulaFeedback=ruleDetails.locator(".formula-editor p.sub");
+  await formulaField.fill("E2E-116-IN *");
+  await ruleDetails.getByText("Na het laatste rekenteken ontbreekt een invoer.",{exact:true}).waitFor();
+  assert.ok(await ruleDetails.getByRole("button",{name:"Formule opslaan",exact:true}).isDisabled(),"Onvolledige formule niet op te slaan");
+  await formulaField.fill("2 * E2E-116-IN");
+  assert.match(await formulaFeedback.innerText(),/vast getal is een invoer van het soort Constante/);
+  await formulaField.fill("(e2e-116-in");
+  await ruleDetails.getByText("Er is een haakje niet gesloten.",{exact:true}).waitFor();
+  await formulaField.fill("");
+  await ruleDetails.getByRole("button",{name:/^E2E-116-IN \(/}).click();
+  assert.equal(await formulaField.inputValue(),"E2E-116-IN");
+  assert.match(await formulaFeedback.innerText(),/^Wordt opgeslagen als: E2E-116-IN · uitvoer in /);
+  assert.ok(await ruleDetails.getByRole("button",{name:"Proefberekening",exact:true}).isDisabled(),"Proefberekening pas na opslaan");
+  const savedExpression=page.waitForResponse(r=>r.url().endsWith("/rules/"+scaleRule.id+"/expression")&&r.request().method()==="PUT");
+  await ruleDetails.getByRole("button",{name:"Formule opslaan",exact:true}).click();
+  assert.equal((await savedExpression).status(),200);
+  scaleNo++;
+  const storedTokens=(await request("GET",scalingRoot,engineer,null,200)).expressions.find(e=>e.rule_id===scaleRule.id).tokens;
+  assert.deepEqual(storedTokens,[{op:"input",id:legacyInput.id}],"Opgeslagen als dezelfde postfixreeks");
+  await ruleDetails.getByText("Opgeslagen formule: E2E-116-IN",{exact:true}).waitFor();
+  const trialResponse=page.waitForResponse(r=>r.url().endsWith("/rules/"+scaleRule.id+"/trial"));
+  await ruleDetails.getByLabel(/^Geplande hoeveelheid/).fill("1000");
+  await ruleDetails.getByRole("button",{name:"Proefberekening",exact:true}).click();
+  const trialBody=await (await trialResponse).json();
+  assert.equal(trialBody.status,"not_executable",JSON.stringify(trialBody));
+  await ruleDetails.locator(".formula-trial .foutmelding").filter({hasText:/^Niet uit te rekenen: /}).waitFor();
+  if(process.env.MES_SCREENSHOTS==="review"){mkdirSync("/tmp/shots-engineering",{recursive:true});await ruleDetails.screenshot({path:"/tmp/shots-engineering/formula-editor.png"});}
+  // H4-T04/T05: presentatie met fictieve serverprojectie; de echte proef hierboven blijft ongewijzigd.
+  const trialPath=url=>url.pathname.endsWith("/rules/"+scaleRule.id+"/trial");
+  const duplicateInput={code:"BATCH",source_value:"1000.000",unit:"kg",si_value:"1000.000",source_kind:"batch_quantity"};
+  const referenceInput={code:"REF",source_value:"1200.000",unit:"kg",si_value:"1200.000",source_kind:"constant"};
+  await page.route(trialPath,route=>route.fulfill({json:{status:"ok",planned:"1000",reference:"1200",reference_unit:"kg",results:[
+    {target_code:"FICTIEF-A",value:"0.1234567890123456789",output_unit:"kg",inputs:[duplicateInput,referenceInput,duplicateInput,referenceInput]},
+    {target_code:"FICTIEF-B",value:"1.25",output_unit:"kg",inputs:[duplicateInput,referenceInput,duplicateInput,referenceInput]}
+  ]}}));
+  try{
+    await ruleDetails.getByRole("button",{name:"Proefberekening",exact:true}).click();
+    const evidence=ruleDetails.locator(".trial-evidence");
+    await evidence.waitFor();
+    assert.equal(await evidence.locator("tbody tr").count(),2,"Identieke invoerfeiten eenmaal, beide uitvoerdoelen behouden");
+    assert.match(await evidence.innerText(),/0,1234567890123456789/,"Exacte decimaal zonder Number-afronding");
+    assert.equal(await evidence.locator(".trial-output").count(),2);
+    await ruleDetails.getByLabel(/^Geplande hoeveelheid/).fill("800");
+    await evidence.waitFor({state:"detached"});
+    assert.equal(await evidence.count(),0,"Verouderde proefuitkomst verdwijnt na wijziging hoeveelheid");
+  }finally{await page.unroute(trialPath);}
+  assert.equal((await db.query("SELECT count(*)::int AS n FROM fabriek.control_recipe_calculation WHERE rule_id=$1",[scaleRule.id])).rows[0].n,0,"Proefberekening schrijft niets");
+  await request("DELETE",scalingRoot+"/rules/"+scaleRule.id+"/expression?expected_change_no="+scaleNo,engineer,null,200);
+  scaleNo++;
   // Return to the independent review identity for the existing formal workflow.
   await login("mes.eng.approver");
 
@@ -421,7 +613,7 @@ try {
   const oldReleaseRound=releaseRounds.filter({has:page.locator("p.sub",{hasText:/· ronde 1$/})});
   const loadDossier=round=>round.getByRole("button",{name:"Vastgezet dossier laden / vernieuwen"}).click();
   await loadDossier(oldReleaseRound);
-  await oldReleaseRound.getByText(/Historisch \/ niet actueel/).waitFor();
+  await oldReleaseRound.getByText(/historische ronde, niet meer actueel/).waitFor();
   assert.equal(await oldReleaseRound.getByRole("button",{name:"Vrijgavevalidatie laden / vernieuwen"}).count(),0);
   await loadDossier(releaseRound);
   await releaseRound.getByRole("button",{name:"Vrijgavevalidatie laden / vernieuwen"}).click();
@@ -444,6 +636,8 @@ try {
   assert.equal(release.status,"released");
   await releaseRound.getByText("Vrijgegeven · ronde 2",{exact:true}).waitFor();
   await loadDossier(releaseRound);
+  await releaseRound.locator(".dossier-status").getByText(/^Vrijgegeven door mes\.eng\.approver op /).waitFor();
+  await releaseRound.locator("details.technical-details").filter({hasText:"Ronde-ID"}).locator("summary").click();
   await releaseRound.getByText("Vrijgave-ID: "+release.release_id,{exact:true}).waitFor();
   assert.equal(await releaseRound.getByRole("button",{name:"Formele vrijgave bevestigen"}).count(),0);
   const persisted=await request("GET",acceptedDossier,approver,null,200);
@@ -470,6 +664,16 @@ try {
   await publishedRecipe.getByText(`Revisie 1 — ${releasedName} · Formeel vrijgegeven`,{exact:true}).click();
   await publishedRecipe.getByText("Deze revisie is niet wijzigbaar.",{exact:true}).waitFor();
   assert.equal(await publishedRecipe.getByText("Conceptheader wijzigen",{exact:true}).count(),0);
+  // W46-02-I: een vrijgegeven revisie kopiëren als nieuwe conceptrevisie; de kopie toont haar herkomst.
+  await publishedRecipe.getByText("Kopiëren als nieuwe revisie van "+code,{exact:true}).click();
+  const copyForm=publishedRecipe.locator("summary").filter({hasText:"Kopiëren als nieuwe revisie van "+code}).locator("..").locator("form");
+  await copyForm.getByLabel("Naam",{exact:true}).fill("Fictieve kopie");
+  await copyForm.getByRole("button",{name:"Kopie maken",exact:true}).click();
+  await publishedRecipe.getByText("Revisie 2 — Fictieve kopie · Concept",{exact:true}).click();
+  await publishedRecipe.getByText(new RegExp("^Kopie van "+code+" revisie 1 \\(wijzigingsteller \\d+\\)$")).waitFor();
+  const {rows:copied}=await db.query(`SELECT v.lifecycle_status,o.source_version_id FROM fabriek.master_recipe_version v
+    JOIN fabriek.recipe_duplication_origin o ON o.recipe_version_id=v.id WHERE v.master_recipe_id=$1 AND v.revision=2`,[recipeId]);
+  assert.deepEqual(copied,[{lifecycle_status:"draft",source_version_id:version.id}],"Kopie is een concept met herkomst");
 
   await login("mes.quality.approver");
   await route("beoordelingen","Receptbeoordelingen");
@@ -480,6 +684,8 @@ try {
   assert.equal(withdrawn.status,"withdrawn");
   await releaseRound.getByText("Ingetrokken · ronde 2",{exact:true}).waitFor();
   await loadDossier(releaseRound);
+  await releaseRound.locator(".dossier-status").getByText(/^Ingetrokken door mes\.quality\.approver op /).waitFor();
+  await releaseRound.locator("details.technical-details").filter({hasText:"Ronde-ID"}).locator("summary").click();
   await releaseRound.getByText("Intrekkings-ID: "+withdrawn.withdrawal_id,{exact:true}).waitFor();
   assert.equal(await releaseRound.getByRole("button",{name:"Intrekking bevestigen"}).count(),0);
   const finalDossier=await request("GET",acceptedDossier,qa,null,200);

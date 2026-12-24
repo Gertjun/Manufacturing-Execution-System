@@ -22,6 +22,8 @@ export interface Veld {
   per_product?: GrensPerProduct[];
   /** Wie meet: de operator of Kwaliteit (sinds 0.37.0, #64). Ontbreekt in een oudere configuratie: productie. */
   gemeten_door?: "productie" | "kwaliteit";
+  /** W46-12-A: doel van de meting (procesregelkaart of productregelkaart). */
+  measurement_purpose?: "process" | "product";
 }
 
 export interface GrensPerProduct {
@@ -45,11 +47,23 @@ export interface Stap {
   grondstoffen?: { code: string; naam: string; eenheid: string | null; verplicht: boolean }[];
 }
 
+/** Middelenvereiste van een lotstap met keuze (D151). reden: waarom een kandidaat nu niet kan (class, area, capacity, capacity_unknown, blocked, in_use). */
+export interface EquipmentChoice { eis: string; omschrijving: string; aantal: number; gekozen: string[]; wacht?: boolean;
+  kandidaten: { middel: string; naam: string; reden: string | null }[];
+  /** #169 pakket 3 (D172): gebruikt gemeld zonder verbinding. "wacht": nog op deze pc; "review": de server legde het niet
+   *  vanzelf vast en een ploegleider beoordeelt het; "rejected": de ploegleider gaf geen akkoord. */
+  gemeld?: { middel: string; status: "wacht" | "review" | "rejected"; reden?: string; gemeld_op?: string | null }[] }
+
+/** Receptmaat van een grondstof: het materiaal (met revisie) en de voorgeschreven hoeveelheid (D149). */
+export interface RecipeMeasure { materiaal: string; naam: string; revisie: number; hoeveelheid: number | null; eenheid: string }
+
 export interface GrondstofMetGebruik {
   code: string;
   naam: string;
   eenheid: string | null;
   verplicht: boolean;
+  /** Materiaal en hoeveelheid volgens het recept (D149); dan is de hoeveelheid verplicht. */
+  recept?: RecipeMeasure | null;
   gebruik: { id: string; partij: string; hoeveelheid: number | null; gecorrigeerd: boolean; ingevoerd_op: string; wacht?: boolean } | null;
 }
 
@@ -146,16 +160,29 @@ export interface Registratie {
   keuring?: Keuring | null;
   /** Control Recipe-revisie die voor deze registratie geldt (#120.7); ontbreekt bij oudere servers en lokale registraties. */
   control_recipe?: { code: string; revisie: number; baseline: string; actuele_revisie: number;
+    receptfase?: { element_code: string; element_name: string; herhaling?: { nummer: number; aantal: number } } | null;
+    occurrence_identity?: { revision_id: string; snapshot_id: string; occurrence_id: string } | null;
     /** Instructies van deze stap (#121/U1); bevestigingsplichtige moeten vóór het afronden bevestigd zijn. */
     instructies?: Instructie[];
     /** Toegewezen middelen voor deze receptfase met actuele status (#121/U2). */
     middelen?: { eis: string; middel: string; status: string }[];
     /** De ploegleider houdt de batch vast: geen nieuwe stap (#121/U3). */
-    vastgehouden?: boolean } | null;
+    vastgehouden?: boolean;
+    /** Lotstap: per middelenvereiste de gekozen middelen en de kandidaten (D151). */
+    middelkeuze?: EquipmentChoice[];
+    /** Materialen van deze receptfase (D149). */
+    materialen?: { code: string; materiaal: string; naam: string; revisie: number; richting: "input" | "output";
+      hoeveelheid: number | null; eenheid: string; grondstof: string | null }[] } | null;
+  /** Bij de start golden andere grenzen of hoeveelheden dan getoond (D177); aanwezig tot de medewerker dat bevestigt. */
+  start_context_changes?: StartContextChange[];
   /** Open conflicten: een veld of grondstof is twee keer ingevuld (sinds 0.52.0, #85). */
   conflicten?: Conflict[];
   /** Alleen lokaal: er wachten nog acties voor deze registratie. */
   lokaal?: boolean;
+  /** Alleen lokaal (D175): lotstap met lotcontract waarvan de server de start nog niet bevestigde; nog geen invoer. */
+  contextPending?: boolean;
+  /** Geschiedenis van een batch of lot (D175): receptfase, voorkomen en poging binnen die fase. */
+  recipe_phase?: { element_code: string; element_name: string; repeat_no?: number; repeat_count?: number; attempt_no?: number | null };
 }
 
 export interface Instructie {
@@ -167,8 +194,17 @@ export interface Instructie {
 
 export interface Werkvoorraad {
   open: Registratie[];
-  wachtend: { soort: "batch" | "lot"; nummer: string; sinds: string | null; product?: string | null; herbewerking?: string | null }[];
+  wachtend: { soort: "batch" | "lot"; nummer: string; sinds: string | null; product?: string | null; herbewerking?: string | null; recipe_application_required?: boolean;
+    /** Lot met lotcontract (D175): invoer pas na bevestiging van de start. */
+    lot_contract_required?: boolean;
+    /** Wat er te starten was toen de lijst werd opgehaald (D177); gaat mee met de start. */
+    start_expectation?: StartExpectation | null }[];
+  /** Lots waarvan de grenzen bij de start afweken van wat de medewerker zag (D177). */
+  start_notices?: { id: string; lotnummer: string }[];
 }
+export interface StartExpectation { attempt: number; rework_id: string | null }
+/** Eén verschil tussen de getoonde en de bij de start vastgelegde receptgegevens (D177). */
+export interface StartContextChange { kind: "field" | "material"; code: string; unit: string | null; shown: Record<string, number | null>; applied: Record<string, number | null> }
 
 export interface Overzicht {
   stapcode: string;

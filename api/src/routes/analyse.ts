@@ -1,11 +1,14 @@
 import { Type } from "@fastify/type-provider-typebox";
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
-import { requiresGlobalExecutionRead } from "../modules/authorization/access.js";
+import { requiresGlobalExecutionRead, personalSession } from "../modules/authorization/access.js";
+import type { FastifyRequest } from "fastify";
 import { lees } from "../db.js";
-import { niet } from "../fouten.js";
-import { Markering, StapCode, NulGetal, NulGeheel } from "./schemas.js";
+import { ApiFout, niet } from "../fouten.js";
+import { Markering, StapCode, NulGetal, NulGeheel, MeasurementEvidence } from "./schemas.js";
 import { Stilstand, STILSTAND_SQL } from "./stilstand.js";
 import { cpk, regelkaart, REGELS, MIN_PUNTEN } from "../regelkaart.js";
+
+import { measurementEvidenceColumns, measurementEvidenceJoin } from "./measurement-evidence.js";
 
 // Analyses voor de portalen. Elke analyse is een eigen route, zodat een portaal
 // kan kiezen welke het toont.
@@ -30,7 +33,7 @@ const OptGetal = NulGetal();
 
 /** Basis: alle actuele waarden met hun context. */
 const WAARDEN_SQL = `
-  SELECT w.id, coalesce(b.batchnummer, l.lotnummer) AS batch_of_lot,
+  SELECT w.id, r.id AS registration_id, v.id AS field_id, (r.nageleverd_door IS NOT NULL) AS nageleverd, coalesce(b.batchnummer, l.lotnummer) AS batch_of_lot,
          coalesce(l.lotnummer, lb.lotnummer) AS lotnummer,
          s.code AS stap, s.volgorde, r.poging, v.code AS veld, v.naam AS veldnaam, v.eenheid, v.decimalen,
          w.setting, w.gemeten, w.grens_min, w.grens_max, w.tolerantie, w.tolerantie_soort,
@@ -202,6 +205,8 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
               gecorrigeerd: Type.Boolean(),
               ingevoerd_op: Tijd,
               product: Type.Optional(OptTekst),
+              nageleverd: Type.Optional(Type.Boolean()),
+              ...MeasurementEvidence,
             }),
           ),
         },
@@ -211,11 +216,13 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       const q = req.query;
       return lees(
         app.db,
-        `SELECT * FROM (${WAARDEN_SQL}) x
+        `SELECT x.*, ${measurementEvidenceColumns} FROM (SELECT * FROM (${WAARDEN_SQL}) x
           WHERE markering <> 'ok' AND ${PERIODE_SQL("ingevoerd_op", 1, 2)}
             AND ($3::text IS NULL OR stap = $3) AND ($4::text IS NULL OR veld = $4) AND ($5::text IS NULL OR markering = $5)
             AND ${PRODUCT_SQL("product_id", 7)}
-          ORDER BY ingevoerd_op DESC LIMIT $6`,
+          ORDER BY ingevoerd_op DESC, id LIMIT $6) x
+          ${measurementEvidenceJoin("x.registration_id", "x.field_id")}
+          ORDER BY x.ingevoerd_op DESC, x.id`,
         [q.van ?? null, q.tot ?? null, q.stapcode ?? null, q.veld ?? null, q.markering ?? null, q.limiet ?? 500, q.product ?? null],
       ) as never;
     },
@@ -765,22 +772,38 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
        AND ${PERIODE_SQL("w.ingevoerd_op", 2, 3)} AND ${PRODUCT_SQL("r.product_id", 4)}
      ORDER BY v.code, w.ingevoerd_op`;
   type Rij = { veld: string; gemeten: number; setting: number | null; tijd: string; nummer: string; markering: string };
+  // W46-12-A (D147): leesrecht per doel van de meting. Procesregelkaarten (proces sturen) en productregelkaarten
+  // (product beoordelen) hebben elk een eigen recht; zonder product is een recht voor alle producten nodig.
+  type Purpose = "process" | "product";
+  const PurposeSchema = Type.Union([Type.Literal("process"), Type.Literal("product")], { description: "process = procesregelkaart (Process Engineering), product = productregelkaart (Kwaliteit)" });
+  const spcScope = async (req: FastifyRequest, product: string | undefined, requested?: Purpose): Promise<Purpose[]> => {
+    await personalSession(req);
+    const purposes: Purpose[] = requested ? [requested] : ["process", "product"];
+    const rows = await lees<{ purpose: Purpose; allowed: boolean; some_product: boolean }>(req.server.db,
+      `SELECT d AS purpose, spc_read_allowed($1, d, (SELECT id FROM product WHERE code = $2)) AS allowed,
+              EXISTS (SELECT 1 FROM product pr WHERE spc_read_allowed($1, d, pr.id)) AS some_product
+         FROM unnest($3::text[]) d`, [req.user.sub, product ?? null, purposes]);
+    const allowed = rows.filter((r) => r.allowed).map((r) => r.purpose);
+    if (allowed.length) return allowed;
+    if (!product && rows.some((r) => r.some_product)) throw new ApiFout(403, "Je mag alleen regelkaarten van bepaalde producten zien: kies een product");
+    throw new ApiFout(403, requested === "process" ? "Geen leesrecht op procesregelkaarten" : requested === "product" ? "Geen leesrecht op productregelkaarten" : "Geen leesrecht op regelkaarten");
+  };
   const reeks = (rijen: Rij[], soort: string) =>
     rijen.map((r) => ({ ...r, waarde: soort === "procesparameter" && r.setting !== null ? r.gemeten - r.setting : r.gemeten }));
 
   app.get(
     "/regelkaarten",
     {
-      preHandler: requiresGlobalExecutionRead,
       schema: {
         tags: ["analyse"],
         description:
           "Per veld: aantal metingen, signalen volgens de Western Electric-regels en het procesvermogen (Cpk) in de periode. Velden met signalen eerst. " +
           "Heeft een veld eigen grenzen per product (D55), dan staat er alleen een Cpk als er één product gekozen is.",
-        querystring: Type.Object(Filter),
+        querystring: Type.Object({ ...Filter, purpose: Type.Optional(PurposeSchema) }),
         response: {
           200: Type.Array(Type.Object({
             veld: Type.String(), naam: Type.String(), stap: Type.String(), soort: Type.String(), eenheid: OptTekst,
+            purpose: PurposeSchema,
             n: Type.Integer(), voorlopig: Type.Boolean({ description: "Minder dan 20 metingen: nog geen betrouwbare grenzen, geen Cpk" }),
             signalen: Type.Integer(), laatste_signaal: Type.Union([Type.Null(), Tijd]), cpk: OptGetal,
             grenzen_per_product: Type.Optional(Type.Boolean()),
@@ -789,14 +812,16 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       },
     },
     async (req) => {
-      const velden = await lees<{ code: string; naam: string; stap: string; soort: string; eenheid: string | null; grens_min: number | null; grens_max: number | null; grenzen_per_product: boolean }>(
+      const purposes = await spcScope(req, req.query.product, req.query.purpose);
+      const velden = await lees<{ code: string; naam: string; stap: string; soort: string; eenheid: string | null; purpose: Purpose; grens_min: number | null; grens_max: number | null; grenzen_per_product: boolean }>(
         app.db,
-        `SELECT v.code, v.naam, s.code AS stap, v.soort, v.eenheid, g.grens_min::float AS grens_min, g.grens_max::float AS grens_max,
+        `SELECT v.code, v.naam, s.code AS stap, v.soort, v.eenheid, v.measurement_purpose AS purpose, g.grens_min::float AS grens_min, g.grens_max::float AS grens_max,
                 EXISTS (SELECT 1 FROM veld_product vp WHERE vp.veld_id = v.id) AS grenzen_per_product
            FROM veld v JOIN processtap s ON s.id = v.processtap_id
            CROSS JOIN LATERAL grenzen_van(v.id, (SELECT id FROM product WHERE code = $1)) g
-          WHERE v.actief ORDER BY s.volgorde, v.volgnummer`,
-        [req.query.product ?? null],
+          WHERE v.actief AND v.measurement_purpose = ANY($2::text[])
+          ORDER BY s.volgorde, v.volgnummer`,
+        [req.query.product ?? null, purposes],
       );
       const rijen = await lees<Rij>(app.db, REEKS_SQL, [null, req.query.van ?? null, req.query.tot ?? null, req.query.product ?? null]);
       const perVeld = new Map<string, Rij[]>();
@@ -809,7 +834,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
         // en pas vanaf MIN_PUNTEN metingen.
         // Met eigen grenzen per product en alle producten door elkaar is er geen eenduidige specificatie: geen Cpk (D55).
         const c = v.soort === "procesparameter" || k.voorlopig || (v.grenzen_per_product && !req.query.product) ? null : cpk(k.gemiddelde, k.sigma, v.grens_min, v.grens_max);
-        return { veld: v.code, naam: v.naam, stap: v.stap, soort: v.soort, eenheid: v.eenheid, n: k.n, voorlopig: k.voorlopig, signalen: k.signalen.length,
+        return { veld: v.code, naam: v.naam, stap: v.stap, soort: v.soort, eenheid: v.eenheid, purpose: v.purpose, n: k.n, voorlopig: k.voorlopig, signalen: k.signalen.length,
           laatste_signaal: laatste ? new Date(p[laatste.index].tijd).toISOString() : null, cpk: c, grenzen_per_product: v.grenzen_per_product };
       });
       uit.sort((a, b) => (b.signalen > 0 ? 1 : 0) - (a.signalen > 0 ? 1 : 0) || (b.laatste_signaal ?? "").localeCompare(a.laatste_signaal ?? ""));
@@ -820,17 +845,19 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
   app.get(
     "/regelkaart",
     {
-      preHandler: requiresGlobalExecutionRead,
       schema: {
         tags: ["analyse"],
         description: "Regelkaart van één veld: punten, middenlijn, regelgrenzen (3 sigma), bewegend bereik en signalen.",
         querystring: Type.Object({ ...Filter, veld: Type.String({ examples: ["S5.1"] }) }),
         response: {
           200: Type.Object({
-            veld: Type.Object({ code: Type.String(), naam: Type.String(), stap: Type.String(), soort: Type.String(), eenheid: OptTekst, grens_min: OptGetal, grens_max: OptGetal, decimalen: NulGeheel(),
+            veld: Type.Object({ code: Type.String(), naam: Type.String(), stap: Type.String(), soort: Type.String(), eenheid: OptTekst, purpose: PurposeSchema, grens_min: OptGetal, grens_max: OptGetal, decimalen: NulGeheel(),
               grenzen_per_product: Type.Optional(Type.Boolean()) }),
             getekend: Type.Union([Type.Literal("gemeten"), Type.Literal("afwijking_van_setting")]),
-            punten: Type.Array(Type.Object({ tijd: Tijd, nummer: Type.String(), waarde: Type.Number(), signaal: NulGeheel() })),
+            punten: Type.Array(Type.Object({ tijd: Tijd, nummer: Type.String(), waarde: Type.Number(), signaal: NulGeheel(),
+              // Voorstel 8 (W46-12): ook de gemeten waarde en de instelling, zodat het scherm kan wisselen tussen
+              // "verschil met instelling" en "gemeten waarde". Optioneel: oudere schermen negeren ze.
+              gemeten: Type.Optional(Type.Number()), setting: Type.Optional(OptGetal), markering: Type.Optional(Type.String()) })),
             gemiddelde: OptGetal, sigma: OptGetal, bovengrens: OptGetal, ondergrens: OptGetal,
             mr_gemiddeld: OptGetal, mr_bovengrens: OptGetal, cpk: OptGetal,
             voorlopig: Type.Boolean({ description: "Minder dan 20 metingen: nog geen betrouwbare grenzen, geen Cpk" }),
@@ -841,9 +868,10 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       },
     },
     async (req) => {
-      const [v] = await lees<{ code: string; naam: string; stap: string; soort: string; eenheid: string | null; grens_min: number | null; grens_max: number | null; decimalen: number | null; grenzen_per_product: boolean }>(
+      const purposes = await spcScope(req, req.query.product);
+      const [v] = await lees<{ code: string; naam: string; stap: string; soort: string; eenheid: string | null; purpose: Purpose; grens_min: number | null; grens_max: number | null; decimalen: number | null; grenzen_per_product: boolean }>(
         app.db,
-        `SELECT v.code, v.naam, s.code AS stap, v.soort, v.eenheid, g.grens_min::float AS grens_min, g.grens_max::float AS grens_max, v.decimalen,
+        `SELECT v.code, v.naam, s.code AS stap, v.soort, v.eenheid, v.measurement_purpose AS purpose, g.grens_min::float AS grens_min, g.grens_max::float AS grens_max, v.decimalen,
                 EXISTS (SELECT 1 FROM veld_product vp WHERE vp.veld_id = v.id) AS grenzen_per_product
            FROM veld v JOIN processtap s ON s.id = v.processtap_id
            CROSS JOIN LATERAL grenzen_van(v.id, (SELECT id FROM product WHERE code = $2)) g
@@ -851,13 +879,14 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
         [req.query.veld, req.query.product ?? null],
       );
       if (!v) throw niet("Veld");
+      if (!purposes.includes(v.purpose)) throw new ApiFout(403, v.purpose === "process" ? "Geen leesrecht op procesregelkaarten" : "Geen leesrecht op productregelkaarten");
       const p = reeks(await lees<Rij>(app.db, REEKS_SQL, [v.code, req.query.van ?? null, req.query.tot ?? null, req.query.product ?? null]), v.soort);
       const k = regelkaart(p.map((x) => x.waarde));
       const sig = new Map(k.signalen.map((s) => [s.index, s.regel]));
       return {
         veld: v,
         getekend: v.soort === "procesparameter" ? "afwijking_van_setting" : "gemeten",
-        punten: p.map((x, i) => ({ tijd: new Date(x.tijd).toISOString(), nummer: x.nummer, waarde: x.waarde, signaal: sig.get(i) ?? null })),
+        punten: p.map((x, i) => ({ tijd: new Date(x.tijd).toISOString(), nummer: x.nummer, waarde: x.waarde, signaal: sig.get(i) ?? null, gemeten: x.gemeten, setting: x.setting, markering: x.markering })),
         gemiddelde: k.gemiddelde, sigma: k.sigma, bovengrens: k.bovengrens, ondergrens: k.ondergrens,
         mr_gemiddeld: k.mr_gemiddeld, mr_bovengrens: k.mr_bovengrens,
         cpk: v.soort === "procesparameter" || k.voorlopig || (v.grenzen_per_product && !req.query.product) ? null : cpk(k.gemiddelde, k.sigma, v.grens_min, v.grens_max),

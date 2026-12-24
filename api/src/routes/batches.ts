@@ -3,8 +3,11 @@ import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import { invoerContext, invoerTransactie } from "../auth.js";
 import { personalSession, requiresPermission, requireTransactionPermission } from "../modules/authorization/access.js";
 import { lees } from "../db.js";
+import { withRecipePhases } from "./registraties.js";
 import { ApiFout, niet } from "../fouten.js";
 import { Batch, BatchNummer, Besluit, PaspoortRegel, RegistratieKort, REGISTRATIE_SQL } from "./schemas.js";
+
+import { measurementEvidenceColumns, measurementEvidenceJoin } from "./measurement-evidence.js";
 
 const BATCH_SQL = `
   SELECT b.batchnummer, b.status, b.bron, l.lotnummer, b.aangemaakt_op,
@@ -93,7 +96,9 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
         response: {
           200: Type.Intersect([
             Batch,
-            Type.Object({ registraties: Type.Array(RegistratieKort), besluiten: Type.Array(Besluit) }),
+            Type.Object({ registraties: Type.Array(RegistratieKort), besluiten: Type.Array(Besluit),
+              rework: Type.Optional(Type.Union([Type.Null(), Type.Object({ processtap_code: Type.String(), processtap_name: Type.String(), reason: Type.String(), ordered_at: Type.String(), status: Type.String() })],
+                { description: "Lopende herbewerking, tot alles opnieuw is gedaan en gekeurd (#181, D176)" })) }),
           ]),
         },
       },
@@ -101,9 +106,9 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
     async (req) => {
       const [batch] = await lees(app.db, `${BATCH_SQL} WHERE b.batchnummer = $1 AND authorization_read_execution($2,b.product_id)`, [req.params.batchnummer,req.user.sub]);
       if (!batch) throw niet("Batch");
-      const registraties = await lees(app.db, `${REGISTRATIE_SQL} WHERE b.batchnummer = $1 ORDER BY r.gestart_op, s.volgorde`, [
+      const registraties = await withRecipePhases(app.db, await lees(app.db, `${REGISTRATIE_SQL} WHERE b.batchnummer = $1 ORDER BY r.gestart_op, s.volgorde`, [
         req.params.batchnummer,
-      ]);
+      ]));
       const besluiten = await lees(
         app.db,
         `SELECT d.besluit, d.reden, g.gebruikersnaam AS besloten_door, d.besloten_op
@@ -111,7 +116,8 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
           WHERE b.batchnummer = $1 ORDER BY d.besloten_op`,
         [req.params.batchnummer],
       );
-      return { ...batch, registraties, besluiten } as never;
+      const [current] = await lees<{ rework: object | null }>(app.db, "SELECT batch_rework(id) AS rework FROM batch WHERE batchnummer = $1", [req.params.batchnummer]);
+      return { ...batch, registraties, besluiten, rework: current?.rework ?? null } as never;
     },
   );
 
@@ -144,7 +150,8 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
         `SELECT b.batchnummer AS batch_of_lot, s.code AS stap, r.poging, r.reden AS herbewerking_reden,
                 v.code AS veld, v.naam AS veldnaam, v.eenheid, w.setting, w.gemeten, w.grens_min, w.grens_max,
                 w.tolerantie, w.tolerantie_soort, w.markering, (w.vervangt_waarde_id IS NOT NULL) AS gecorrigeerd,
-                o.naam AS operator, p.naam AS pc, r.afgerond_op
+                o.naam AS operator, p.naam AS pc, r.afgerond_op, r.id AS registration_id, v.decimalen,
+                (r.nageleverd_door IS NOT NULL) AS nageleverd, ${measurementEvidenceColumns}
            FROM batch b
            JOIN stapregistratie r ON r.batch_id = b.id
            JOIN processtap s ON s.id = r.processtap_id
@@ -152,6 +159,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
            JOIN veld v ON v.id = w.veld_id
            JOIN operator o ON o.id = r.operator_id
            JOIN pc p ON p.id = r.pc_id
+           ${measurementEvidenceJoin("r.id", "v.id")}
           WHERE b.batchnummer = $1
           ORDER BY (w.markering = 'ok'), s.volgorde, r.poging, v.volgnummer`,
         [req.params.batchnummer],
