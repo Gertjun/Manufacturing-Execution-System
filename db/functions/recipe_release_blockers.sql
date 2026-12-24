@@ -1,7 +1,6 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- Vrijgaveblokkades: een uitvoerbaar materiaal vraagt een receptfase, een gekoppelde grondstof en dezelfde eenheid (D149, D184).
 CREATE OR REPLACE FUNCTION fabriek.recipe_release_blockers(p_version uuid)
  RETURNS TABLE(code text, record_id uuid, detail text)
  LANGUAGE sql
@@ -35,6 +34,8 @@ AS $function$
  SELECT 'unmapped_parameter_unit',p.id,'Numerieke parametereenheid niet expliciet gekoppeld'
  FROM recipe_parameter p WHERE p.recipe_version_id=p_version AND p.data_type IN ('decimal','integer')
  AND p.measurement_unit_id IS NULL
+ -- D185: een meetveld zonder eenheid (bijvoorbeeld pH) heeft niets om te koppelen.
+ AND NOT (p.unit IS NULL AND EXISTS (SELECT 1 FROM recipe_parameter_binding pb WHERE pb.parameter_id=p.id AND pb.veld_eenheid IS NULL))
  UNION ALL
  SELECT 'missing_lot_rule',p_version,'Expliciete lotnorm ontbreekt'
  WHERE NOT EXISTS (SELECT 1 FROM recipe_lot_rule WHERE recipe_version_id=p_version)
@@ -148,6 +149,11 @@ AS $function$
  FROM recipe_material_requirement m JOIN material_definition_version v ON v.id=m.material_version_id
  JOIN material_definition d ON d.id=v.material_definition_id JOIN grondstof g ON g.id=d.raw_material_id
  WHERE m.recipe_version_id=p_version AND m.direction='input' AND btrim(m.unit) IS DISTINCT FROM nullif(btrim(coalesce(g.eenheid,'')),'')
+ UNION ALL
+ -- D185: elk meetveld van een gekoppelde stap heeft een bewust vastgelegde grens, of een vastgelegde reden waarom er geen is.
+ SELECT 'field_limit_missing',b.id,'Meetveld '||f.code||' ('||f.naam||') in receptfase '||e.code||' heeft geen vastgelegde grens; kies een grens of leg vast waarom er geen is'
+ FROM recipe_step_binding b JOIN recipe_procedural_element e ON e.id=b.procedural_element_id JOIN veld f ON f.processtap_id=b.processtap_id AND f.actief
+ WHERE b.recipe_version_id=p_version AND recipe_field_limit_state(p_version,b.procedural_element_id,f.id)='missing'
       UNION ALL
       SELECT * FROM recipe_lot_contract_blockers(p_version)
       WHERE EXISTS (SELECT 1 FROM recipe_lot_formation WHERE recipe_version_id=p_version)

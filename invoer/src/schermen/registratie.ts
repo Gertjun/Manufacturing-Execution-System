@@ -14,6 +14,13 @@ import { formatExactDecimal } from "../../../gedeeld/notatie";
 import { lotComposition } from "./lot-composition";
 import { completionSummary, displayUnit } from "./registration-presentation";
 
+/** D185: is er voor dit meetveld een grens om aan te toetsen? Zonder grens zegt het scherm niet "Binnen grenzen". */
+function hasLimits(v: VeldMetWaarde): boolean {
+  const r = v.recept;
+  return (r ? [r.procesgrens_min, r.procesgrens_max, r.bediening_min, r.bediening_max, r.specificatie_min, r.specificatie_max]
+    : [v.grens_min, v.grens_max, v.tolerantie]).some((x) => x !== null);
+}
+
 /** Receptwaarden (Control Recipe, #120.7): wat moest; apart van wat de operator registreert. */
 function receptTekst(v: VeldMetWaarde): string {
   const r = v.recept!;
@@ -22,11 +29,12 @@ function receptTekst(v: VeldMetWaarde): string {
   const bereik = (naam: string, min: number | null, max: number | null) =>
     min !== null && max !== null ? `${naam} ${getal(min)} tot ${getal(max)}${e}` : max !== null ? `${naam} maximaal ${getal(max)}${e}` : min !== null ? `${naam} minimaal ${getal(min)}${e}` : null;
   return ["Recept:", [r.doelwaarde !== null ? `doel ${getal(r.doelwaarde)}${e}` : null, bereik("procesgrens", r.procesgrens_min, r.procesgrens_max),
-    bereik("tolerantie", r.bediening_min, r.bediening_max), bereik("specificatie", r.specificatie_min, r.specificatie_max)].filter(Boolean).join(", ")].join(" ");
+    bereik("tolerantie", r.bediening_min, r.bediening_max), bereik("specificatie", r.specificatie_min, r.specificatie_max), hasLimits(v) ? null : "geen grens vastgelegd"].filter(Boolean).join(", ")].join(" ");
 }
 
-function grensTekst(v: VeldMetWaarde): string {
+function grensTekst(v: VeldMetWaarde, byRecipe: boolean): string {
   if (v.recept) return receptTekst(v);
+  if (byRecipe && !hasLimits(v)) return "Geen grens in het recept";
   const e = v.eenheid ? ` ${v.eenheid}` : "";
   const delen: string[] = [];
   if (v.grens_min !== null && v.grens_max !== null) delen.push(`Grens ${toonGetal(v.grens_min, v.decimalen)} tot ${toonGetal(v.grens_max, v.decimalen)}${e}`);
@@ -36,7 +44,8 @@ function grensTekst(v: VeldMetWaarde): string {
   return delen.join(", ");
 }
 
-const markeringLabel = (m: Markering) => h("span", { class: `label label-${m}` }, markeringTekst[m]);
+const markeringLabel = (m: Markering, limited = true) => m === "ok" && !limited
+  ? h("span", { class: "label label-afgerond" }, "Geen grens") : h("span", { class: `label label-${m}` }, markeringTekst[m]);
 
 function showRefusedStart(message: string, restart?: string) {
   toon(h("h1", {}, "Start geweigerd"), h("p", { role: "alert" }, message),
@@ -535,7 +544,7 @@ function teken(reg: Registratie) {
       if (r.invoer) {
         klaar++;
         const m = markeringVoorVeld(v, r.invoer.setting, r.invoer.gemeten);
-        i.label.replaceChildren(markeringLabel(m));
+        i.label.replaceChildren(markeringLabel(m, hasLimits(v)));
         i.rij.dataset.markering = m;
       } else {
         if (!r.leeg) half++;
@@ -571,7 +580,7 @@ function teken(reg: Registratie) {
 
   const velden = reg.velden!.map((v) => {
     const rij = h("div", { class: "veld" });
-    const links = h("div", {}, h("div", { class: "veld-code" }, `${v.code} ${v.naam}`), h("div", { class: "veld-grens" }, grensTekst(v) || " "));
+    const links = h("div", {}, h("div", { class: "veld-code" }, `${v.code} ${v.naam}`), h("div", { class: "veld-grens" }, grensTekst(v, !!reg.control_recipe) || " "));
     let midden: HTMLElement;
     const rechts = h("div", { class: "veld-rechts" });
 
@@ -584,7 +593,7 @@ function teken(reg: Registratie) {
         toonGetal(v.waarde.gemeten, v.decimalen),
         v.eenheid ? h("span", { class: "eenheid" }, ` ${v.eenheid}`) : null,
       );
-      rechts.append(markeringLabel(v.waarde.markering));
+      rechts.append(markeringLabel(v.waarde.markering, hasLimits(v)));
       if (v.waarde.wacht) rechts.append(h("span", { class: "label label-wacht" }, "Nog niet verstuurd"));
       if (v.waarde.gecorrigeerd) rechts.append(h("span", { class: "label label-afgerond" }, "Gecorrigeerd"));
       if (magCorrigeren && !v.waarde.wacht && !vanKwaliteit(v)) {
@@ -750,7 +759,7 @@ function teken(reg: Registratie) {
           { class: "samenvatting" },
           regels.map(({ i, v, m }) =>
             h("li", {}, h("span", {}, `${v.code} ${v.naam}`),
-              h("span", { class: "getal" }, i.setting !== null ? `${toonGetal(i.setting, v.decimalen)} / ` : "", `${toonGetal(i.gemeten, v.decimalen)}${v.eenheid ? ` ${v.eenheid}` : ""} `, markeringLabel(m))),
+              h("span", { class: "getal" }, i.setting !== null ? `${toonGetal(i.setting, v.decimalen)} / ` : "", `${toonGetal(i.gemeten, v.decimalen)}${v.eenheid ? ` ${v.eenheid}` : ""} `, markeringLabel(m, hasLimits(v)))),
           ),
           gsKlaar.map((g) => {
             const gg = reg.grondstoffen!.find((x) => x.code === g.code)!;

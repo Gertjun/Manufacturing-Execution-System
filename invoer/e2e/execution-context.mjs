@@ -968,6 +968,20 @@ export async function executionContextTests({ browser, origin, check }) {
     if (process.env.SHOTS) console.log(width, JSON.stringify(fit));
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/167-${width}.png` });
   }
+  // ---------- D185: een grens geldt alleen als hij in het recept of de productspecificatie staat ----------
+  await page.setViewportSize({ width: 1280, height: 860 });
+  const limits = await page.evaluate(async ({ reg, pack }) => {
+    const { metWerkpakket } = await import("/invoer/src/werkpakket.ts");
+    return metWerkpakket(reg, pack).velden.map((v) => [v.code, v.grens_min, v.grens_max, v.tolerantie]);
+  }, { reg: registration({ velden: [{ ...field("T2"), tolerantie: 5 }, { ...field("T3"), specification: { grens_min: 10, grens_max: 20 } }] }), pack: batch(1) });
+  check("D185 zonder verbinding geen stille stapgrens; de productspecificatie blijft gelden", JSON.stringify(limits) === JSON.stringify([["T2", null, null, null], ["T3", 10, 20, null]]));
+  server.registrations.set(REG, registration({ velden: [{ ...field("T2"), grens_min: null, grens_max: null }], control_recipe: { code: "CR-1", revisie: 1, baseline: "start", actuele_revisie: 1 } }));
+  await clearQueue(page);
+  await go(page, "#/reg/" + REG);
+  await page.locator("#g-T2").fill("500");
+  const shownLimit = await page.locator("#scherm").innerText();
+  check("D185 het scherm zegt dat er geen grens is en noemt de waarde niet binnen grenzen",
+    shownLimit.includes("Geen grens in het recept") && !shownLimit.includes("Binnen grenzen") && (await page.locator("#scherm .label", { hasText: /^Geen grens$/ }).count()) === 1);
   assert.deepEqual(errors, [], "geen fouten in de pagina");
   await context.close();
 }

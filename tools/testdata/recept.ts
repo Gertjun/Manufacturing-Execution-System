@@ -55,6 +55,8 @@ async function vulVersie(k: Kern, stam: Stam, product: string, versie: string, i
   const element = async (ouder: string | null, soort: string, code: string, naam: string, plek = 1) =>
     (await post("/procedure/elements", { parent_id: ouder, kind: soort, code, name: naam, position: plek, required: true })).id as string;
 
+  // De referentiehoeveelheid eerst: meeschalende grenzen (D185) rekenen ermee.
+  const formule = (await post("/content/formulas", { reference_quantity: "400", reference_unit: "kg", reference_unit_id: stam.eenheid.get("kg") })).id as string;
   const root = await element(null, "procedure", "P", "Procedure");
   const up = await element(root, "unit_procedure", "UP", "Batch maken");
   const op = await element(up, "operation", "OP", "Bewerken");
@@ -89,7 +91,7 @@ async function vulVersie(k: Kern, stam: Stam, product: string, versie: string, i
           procedural_element_id: fase, code: gw.code.replace(/\W/g, "_"), name: gw.code, data_type: "decimal", unit: "kg",
           frequency: "per batch", required: true, responsible_activity: "productie", critical: false, measurement_unit_id: stam.eenheid.get("kg"),
         })).id;
-        await post("/content/parameter-limits", { parameter_id: batchMassa, data_type: "decimal", category: "process_limit", target_value: null, lower_value: String(gw.min), upper_value: String(gw.max), scaling: "fixed" });
+        await post("/content/parameter-limits", { parameter_id: batchMassa, data_type: "decimal", category: "process_limit", target_value: null, lower_value: String(gw.min), upper_value: String(gw.max), scaling: "linear" });
         await post("/execution-bindings/parameters", { parameter_id: batchMassa, veld_id: gw.id });
       }
     }
@@ -161,6 +163,18 @@ async function vulVersie(k: Kern, stam: Stam, product: string, versie: string, i
     // D151: verpakken (PS18) mag pas na de vorming (PS16); volgt de receptvolgorde.
     if (lotfasen.PS16 && lotfasen.PS18) await post("/procedure/dependencies", { predecessor_id: lotfasen.PS16, successor_id: lotfasen.PS18 });
   }
+  // D185: elk overig meetveld krijgt een bewuste keuze. Gewichten schalen mee met de batchgrootte (referentie 400 kg) of met
+  // het aantal batches van het lot; andere velden nemen de stapgrens over, of hebben met reden geen grens.
+  const binding = await api(k, "GET", basis + "/execution-bindings", engineer);
+  for (const x of binding.field_limits.filter((x: any) => x.state === "missing")) {
+    const f = binding.fields.find((f: any) => f.id === x.veld_id);
+    const lot = binding.step_bindings.find((b: any) => b.procedural_element_id === x.procedural_element_id).execution_level === "lot";
+    const stapgrens = f.step_lower != null || f.step_upper != null, gewicht = f.soort === "gewicht" && f.eenheid === "kg";
+    const par = (await put("/field-limits", { procedural_element_id: x.procedural_element_id, veld_id: x.veld_id, ...(!stapgrens
+      ? { choice: "none", reason: "Fictief: alleen ter informatie gemeten" }
+      : gewicht && !lot ? { choice: "own", lower_value: f.step_lower, upper_value: f.step_upper, scaling: "linear" } : { choice: "step" }) })).id;
+    if (stapgrens && lot) await put("/requirements/lot-scales", { parameter_id: par, category: "process_limit", basis: gewicht ? "batch_count" : "fixed" });
+  }
   await post("/requirements/instructions", { procedural_element_id: eerste, code: "I-LEEG", position: 1,
     instruction_text: instructie, confirmation_required: true });
   const menger = (await post("/requirements/linked-equipment-requirements", { procedural_element_id: eerste, code: "MENGER",
@@ -168,7 +182,6 @@ async function vulVersie(k: Kern, stam: Stam, product: string, versie: string, i
     capacity_property_definition_id: stam.menger.capaciteit })).id as string;
   const personeel = (await post("/requirements/personnel-requirements", { procedural_element_id: eerste, code: "WEGER",
     qualification_code: "weegtraining", required_count: 1 })).id as string;
-  const formule = (await post("/content/formulas", { reference_quantity: "400", reference_unit: "kg", reference_unit_id: stam.eenheid.get("kg") })).id as string;
   // D149 (WP5.4): per batchfase de grondstoffen van die stap als receptmateriaal; kilogrammen schalen met de
   // batchgrootte (120 kg per 400 kg), een hulpstof in liters is een vaste hoeveelheid.
   const materialVersions = await materialCatalog(k, stam);

@@ -131,6 +131,14 @@ after(async () => {
   if (beheerDb) await beheerDb.end();
 });
 
+/** D185: elke eenheid van een meetveld staat in de (fictieve) eenhedencatalogus. */
+async function unitsFor(fields:{eenheid:string|null}[]) {
+  for (const symbol of new Set(fields.map(f=>f.eenheid).filter((x):x is string=>!!x)))
+    await beheerDb.query(`WITH k AS (INSERT INTO fabriek.quantity_kind(dimension_id,code,name,value_semantics)
+        SELECT (SELECT id FROM fabriek.quantity_dimension LIMIT 1),'API-D185-'||$1::text,'Fictief','ratio' WHERE NOT EXISTS (SELECT 1 FROM fabriek.measurement_unit WHERE symbol=$1::text) RETURNING id)
+      INSERT INTO fabriek.measurement_unit(quantity_kind_id,code,symbol,name) SELECT id,'API-D185-'||$1::text,$1::text,'Fictief' FROM k`,[symbol]);
+}
+
 describe("W46-03-A standaard MES-demoautorisaties", () => {
   test("werkelijke demoaccounts zonder tijdelijke grants: middelen en security gescheiden", async () => {
     const matrix = [
@@ -3132,6 +3140,22 @@ describe("#112 formele vrijgave en effectieve geldigheid (D109)", () => {
       const {rows:[routeStep]}=await beheerDb.query("SELECT r.processtap_id AS id FROM fabriek.route($1) r JOIN fabriek.processtap s ON s.id=r.processtap_id WHERE s.niveau='batch' ORDER BY r.plek LIMIT 1",[p.id]);
       await post(base+"/execution-bindings/steps",engineer,{expected_change_no:n++,procedural_element_id:parent,processtap_id:routeStep.id});
       await post(base+"/content/formulas",engineer,{expected_change_no:n++,reference_quantity:"1000.125",reference_unit:unit.symbol,reference_unit_id:unit.id});
+      // D185: elk meetveld van de gekoppelde stap vraagt een bewuste keuze over de grens.
+      const bindings=(await verzoek("GET",base+"/execution-bindings",engineer)).body;
+      const open=bindings.field_limits.filter((x:any)=>x.state==="missing");
+      assert.ok(open.length>0);
+      const blocked=await verzoek("GET",base+"/release-validation",engineer);
+      assert.equal(blocked.body.blockers.filter((x:any)=>x.code==="field_limit_missing").length,open.length);
+      await unitsFor(bindings.fields);
+      for(const x of open) {
+        const body={expected_change_no:n,procedural_element_id:x.procedural_element_id,veld_id:x.veld_id,choice:"none"};
+        assert.equal((await verzoek("PUT",base+"/field-limits",engineer,body)).status,422);
+        assert.equal((await verzoek("PUT",base+"/field-limits",engineer,{...body,choice:"auto"})).status,400);
+        assert.equal((await verzoek("PUT",base+"/field-limits",approver,{...body,reason:"Fictief"})).status,403);
+        const saved=await verzoek("PUT",base+"/field-limits",engineer,{...body,reason:"Fictief: ter informatie"});
+        assert.equal(saved.status,200,JSON.stringify(saved.body));
+        n=saved.body.change_no;
+      }
       await post(base+"/requirements/lot-rules",engineer,{expected_change_no:n++,nominal_batch_count:6,deviation_approval_required:true});
       const moc=await post(base+"/moc",engineer,{expected_change_no:n++,baseline_version_id:baseline,reason:"Fictief besluit",impact_description:"Fictieve impact"});
       await post(base+"/moc/impacts",engineer,{expected_change_no:n++,request_id:moc.id,area:"formula",explanation:"Fictief"});
@@ -4898,6 +4922,16 @@ describe("#148 ketenregressie MBR → productie-uitvoering (A02)", () => {
     await rpost("/content/material-requirements",{formula_id:formula,procedural_element_id:ph2,material_version_id:finishedVersion,code:"KET-OUTPUT",
       direction:"output",quantity:"25",unit:"kg",measurement_unit_id:kg,scaling:"fixed"});
     await rpost("/requirements/lot-rules",{nominal_batch_count:3,deviation_approval_required:true});
+    // D185: elk meetveld een bewuste keuze; het gewicht van de eerste stap schaalt mee met de batchgrootte.
+    const fieldState=(await verzoek("GET",base+"/execution-bindings",engineer)).body;
+    await unitsFor(fieldState.fields);
+    for (const x of fieldState.field_limits.filter((y:any)=>y.state==="missing")) {
+      const scaled=fieldState.fields.find((y:any)=>y.id===x.veld_id).code==="S1.2";
+      const saved=await verzoek("PUT",base+"/field-limits",engineer,{expected_change_no:n,procedural_element_id:x.procedural_element_id,veld_id:x.veld_id,
+        ...(scaled?{choice:"own",lower_value:"950",upper_value:"1050",scaling:"linear"}:{choice:"none",reason:"Fictief: ter informatie"})});
+      assert.equal(saved.status,200,JSON.stringify(saved.body));
+      n=saved.body.change_no;
+    }
     // K02 MOC, beoordeling door drie domeinen en formele vrijgave.
     const moc=await rpost("/moc",{baseline_version_id:null,reason:"Fictief: nieuw product in de keten",impact_description:"Fictief"});
     await rpost("/moc/impacts",{request_id:moc.id,area:"header",explanation:"Fictief"});
@@ -4980,6 +5014,12 @@ describe("#148 ketenregressie MBR → productie-uitvoering (A02)", () => {
     const {rows:meting}=await beheerDb.query(`SELECT w.markering,m.process_lower::text AS lo,m.process_upper::text AS hi FROM fabriek.waarde w
       JOIN fabriek.veld f ON f.id=w.veld_id JOIN fabriek.control_recipe_measurement m ON m.waarde_id=w.id WHERE f.code='KET-DRUK' ORDER BY w.id`);
     assert.deepEqual(meting.map(x=>[x.markering,x.lo,x.hi]),[["buiten_grens","70","90"],["buiten_grens","70","90"]],"F6-148-K07 meting buiten de receptgrens gemarkeerd, receptwaarden vastgelegd");
+    const {rows:scaled}=await beheerDb.query(`SELECT trim_scale(w.grens_min)::text AS lo,trim_scale(w.grens_max)::text AS hi FROM fabriek.waarde w JOIN fabriek.veld f ON f.id=w.veld_id
+      JOIN fabriek.stapregistratie r ON r.id=w.stapregistratie_id JOIN fabriek.batch b ON b.id=r.batch_id WHERE f.code='S1.2' AND b.batchnummer=ANY($1) ORDER BY b.batchnummer`,[nrs]);
+    assert.deepEqual(scaled.map(x=>[x.lo,x.hi]),[["950","1050"],["760","840"]],"D185 gewichtsgrens schaalt van 1000 naar 800 kg");
+    const {rows:unlimited}=await beheerDb.query(`SELECT count(*)::int AS n,count(coalesce(w.grens_min,w.grens_max,w.tolerantie))::int AS limited FROM fabriek.waarde w JOIN fabriek.veld f ON f.id=w.veld_id
+      JOIN fabriek.stapregistratie r ON r.id=w.stapregistratie_id JOIN fabriek.batch b ON b.id=r.batch_id WHERE f.code IN ('S1.1','S2.2') AND b.batchnummer=ANY($1)`,[nrs]);
+    assert.ok(unlimited[0].n>0 && unlimited[0].limited===0,"D185 bewust geen grens: ook de stapgrens geldt niet "+JSON.stringify(unlimited));
     const {rows:jst}=await beheerDb.query("SELECT status FROM fabriek.job_order WHERE id=ANY($1::uuid[]) ORDER BY sequence",[jobs.map(j=>j.id)]);
     assert.deepEqual(jst.map(x=>x.status),["completed","completed","cancelled"],"F6-148-K08 job orders voltooid na de laatste receptfase; derde geannuleerd");
 

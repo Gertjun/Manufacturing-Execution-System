@@ -2386,6 +2386,14 @@ def main(group="full"):
             VALUES (0,1,0,0,0,0,0) RETURNING id""")
         kind=val("INSERT INTO quantity_kind(dimension_id,code,name,value_semantics) VALUES (%s,'MASS-M2','Fictief','ratio') RETURNING id",(dimension_id,))
         kg=val("INSERT INTO measurement_unit(quantity_kind_id,code,symbol,name) VALUES (%s,'KG-M2','kg','Fictief') RETURNING id",(kind,))
+        # D185: de overige meetvelden van deze stappen meten in graden; hun eenheid staat in de catalogus.
+        celsius_dim=one("""SELECT id FROM quantity_dimension
+                   WHERE (length_exp,mass_exp,time_exp,current_exp,temperature_exp,amount_exp,luminous_exp)=(0,0,0,0,1,0,0)""")
+        celsius_dim=celsius_dim[0] if celsius_dim else val("""INSERT INTO quantity_dimension
+            (length_exp,mass_exp,time_exp,current_exp,temperature_exp,amount_exp,luminous_exp) VALUES (0,0,0,0,1,0,0) RETURNING id""")
+        con.execute("""WITH k AS (INSERT INTO quantity_kind(dimension_id,code,name,value_semantics) VALUES (%s,'TEMP-M2','Fictief','absolute') RETURNING id)
+                       INSERT INTO measurement_unit(quantity_kind_id,code,symbol,name) SELECT id,'CEL-M2','°C','Fictief' FROM k
+                        WHERE NOT EXISTS (SELECT 1 FROM measurement_unit WHERE symbol='°C')""",(celsius_dim,))
         field_ids={}
         for code,step in (("SOURCE",batch_step),("TARGET",formation_step)):
             field_ids[code]=val("""INSERT INTO veld(processtap_id,code,naam,soort,eenheid,volgnummer)
@@ -2446,6 +2454,10 @@ def main(group="full"):
                                 (version,counter,parameter,category,basis,source,unit,reference,aggregation))
                 check("D140 geldige contractconfiguratie en vier persoonlijke mutaties",
                       counter==5 and val("SELECT count(*) FROM recipe_lot_contract_blockers(%s)",(version,))==0)
+            # D185: elk meetveld zonder grens krijgt een vastgelegde reden; anders blokkeert de vrijgave.
+            for phase185,field185 in con.execute("""SELECT b.procedural_element_id,f.id FROM recipe_step_binding b JOIN veld f ON f.processtap_id=b.processtap_id AND f.actief
+                    WHERE b.recipe_version_id=%s AND recipe_field_limit_state(%s,b.procedural_element_id,f.id)='missing'""",(version,version)).fetchall():
+                counter=val("SELECT (recipe_set_field_limit(%s,%s,%s,%s,'none',NULL,NULL,NULL,'Fictieve testfixture')->>'change_no')::int",(version,counter,phase185,field185))
             baseline_counter=val("SELECT change_no FROM master_recipe_version WHERE id=%s",(baseline,)) if baseline else None
             con.execute("SET LOCAL ROLE mes_app")
             round_id=val("SELECT recipe_submit_review_confirmed(%s,%s,%s,'demo')->>'round_id'",(version,counter,baseline_counter))
@@ -4843,7 +4855,8 @@ def main(group="full"):
 
     print("\n#120.2 (0172): koppeling receptrevisie ↔ processtappen en invoervelden (D124/C2)")
     for signature in ("recipe_execution_bindings_list(uuid)","recipe_save_step_binding(uuid,integer,uuid,uuid,uuid)","recipe_delete_step_binding(uuid,integer,uuid)",
-                      "recipe_save_parameter_binding(uuid,integer,uuid,uuid,uuid)","recipe_delete_parameter_binding(uuid,integer,uuid)"):
+                      "recipe_save_parameter_binding(uuid,integer,uuid,uuid,uuid)","recipe_delete_parameter_binding(uuid,integer,uuid)",
+                      "recipe_set_field_limit(uuid,integer,uuid,uuid,text,numeric,numeric,text,text)","registration_field_limits(uuid,uuid)","registration_by_recipe(uuid)"):
         check("F6-120-B01 beperkte app-interface "+signature.split("(")[0],val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
     check("F6-120-B01 interne koppelbewaking afgesloten",not val("SELECT has_function_privilege('mes_app','fabriek.recipe_execution_binding_guard()','EXECUTE')"))
     for table in ("recipe_step_binding","recipe_parameter_binding"):
@@ -4914,6 +4927,44 @@ def main(group="full"):
         d1202("F6-120-B05 veld van een andere processtap geweigerd","SELECT recipe_save_parameter_binding(%s,%s,NULL,%s,%s)",(v,n[0],temp,f_out),"hoort niet bij de processtap")
         d1202("F6-120-B05 één veld per receptfase","SELECT recipe_save_parameter_binding(%s,%s,NULL,%s,%s)",(v,n[0],temp2,f_temp),"al gekoppeld binnen deze receptfase","23505")
         d1202("F6-120-B05 één koppeling per parameter","SELECT recipe_save_parameter_binding(%s,%s,NULL,%s,%s)",(v,n[0],temp,f_temp),"al gekoppeld binnen deze receptfase","23505")
+        # D185 (0292): per meetveld een bewuste keuze.
+        state185=lambda f: {x["veld_id"]:x["state"] for x in val("SELECT recipe_execution_bindings_list(%s)",(v,))["field_limits"]}[str(f)]
+        set185="SELECT recipe_set_field_limit(%s,%s,%s,%s,%s,%s,%s,%s,%s)"
+        con.execute("RESET ROLE")
+        con.execute("UPDATE veld SET grens_min=5,grens_max=9 WHERE id=%s",(f_temp,))
+        con.execute("INSERT INTO veld_product(veld_id,product_id,grens_min,grens_max,tolerantie,tolerantie_soort) VALUES (%s,%s,6,8,NULL,'absoluut')",(f_temp,pa))
+        shape185="no_limit_reason" in val("SELECT recipe_review_snapshot(%s)",(v,))["recipe_parameter"][0]
+        con.execute("SET LOCAL ROLE mes_app")
+        con.execute("SAVEPOINT f185")
+        check("D185 stapgrens is alleen een voorstel: veld zonder keuze blokkeert vrijgave",state185(f_temp)=="missing" and state185(f_kg)=="missing" and blok1202("field_limit_missing",sbind["id"]))
+        d1202("D185 geen grens vraagt een reden",set185,(v,n[0],ph,f_temp,"none",None,None,None,"  "),"waarom dit meetveld geen grens","23514")
+        d1202("D185 eigen grens vraagt een getal",set185,(v,n[0],ph,f_temp,"own",None,None,"fixed",None),"ondergrens","23514")
+        d1202("D185 eigen grens vraagt vast of meeschalend",set185,(v,n[0],ph,f_temp,"own",1,2,None,None),"meeschaalt","22023")
+        d1202("D185 onbekende keuze geweigerd",set185,(v,n[0],ph,f_temp,None,1,2,"fixed",None),"Kies stapgrens","22023")
+        d1202("D185 veld van een andere stap geweigerd",set185,(v,n[0],ph,f_out,"none",None,None,None,"Fictief"),"hoort niet bij","23514")
+        d1202("D185 verouderde wijzigingsteller geweigerd",set185,(v,n[0]-1,ph,f_temp,"step",None,None,None,None),"ondertussen gewijzigd","40001")
+        d1202("D185 zonder stapgrens niets over te nemen",set185,(v,n[0],ph,f_kg,"step",None,None,None,None),"geen stapgrens","23514")
+        d1202("D185 andere productscope geweigerd",set185,(vreemd,0,ph,f_temp,"none",None,None,None,"Fictief"),"MES-receptbevoegdheid","42501")
+        keep185=n[0]
+        nxt("SELECT recipe_set_field_limit(%s,%s,%s,%s,'none',NULL,NULL,NULL,'Fictieve reden')",(ph,f_temp))
+        check("D185 bewust geen grens met reden vastgelegd",state185(f_temp)=="stated_none")
+        con.execute("RESET ROLE")
+        check("D185 reden in momentopname; zonder reden houdt die haar oude vorm",not shape185 and
+              [p_.get("no_limit_reason") for p_ in val("SELECT recipe_review_snapshot(%s)",(v,))["recipe_parameter"] if p_["id"]==str(temp)]==["Fictieve reden"])
+        con.execute("SET LOCAL ROLE mes_app")
+        d1202("D185 meeschalen vraagt een referentieformule",set185,(v,n[0],ph,f_kg,"own",380,440,"linear",None),"referentieformule")
+        nxt("SELECT recipe_save_formula(%s,%s,NULL,400,'kg',NULL)",())
+        made185=nxt("SELECT recipe_set_field_limit(%s,%s,%s,%s,'own',380,440,'linear',NULL)",(ph,f_kg))["id"]
+        nxt("SELECT recipe_set_field_limit(%s,%s,%s,%s,'step',NULL,NULL,NULL,NULL)",(ph,f_temp))
+        limits185=val("SELECT recipe_content_list(%s)",(v,))
+        by185={l["parameter_id"]:(l["category"],l["lower_value"],l["upper_value"],l["scaling"]) for l in limits185["parameter_limits"]}
+        check("D185 stapgrens overgenomen als receptgrens (productgrens gaat voor), reden vervalt",by185[str(temp)]==("process_limit",6,8,"fixed")
+              and [p_["no_limit_reason"] for p_ in limits185["parameters"] if p_["id"]==str(temp)]==[None] and state185(f_temp)=="limit",str(by185))
+        check("D185 eigen meeschalende grens maakt parameter en koppeling in één keer",by185[str(made185)]==("process_limit",380,440,"linear") and state185(f_kg)=="limit"
+              and any(b_["veld_id"]==str(f_kg) and b_["parameter_id"]==str(made185) for b_ in val("SELECT recipe_execution_bindings_list(%s)",(v,))["parameter_bindings"]))
+        check("D185 alle keuzes gemaakt: geen blokkade meer",not blok1202("field_limit_missing",sbind["id"]))
+        d1202("D185 geen grens naast een bestaande grens geweigerd",set185,(v,n[0],ph,f_temp,"none",None,None,None,"Fictief"),"al een grens","23514")
+        con.execute("ROLLBACK TO SAVEPOINT f185"); con.execute("RELEASE SAVEPOINT f185"); n[0]=keep185
         d1202("F6-120-B06 receptfase met parameterkoppeling niet los te koppelen","SELECT recipe_delete_step_binding(%s,%s,%s)",(v,n[0],sbind["id"]),"Verwijder eerst")
         d1202("F6-120-B06 geen directe schrijftoegang","DELETE FROM recipe_step_binding WHERE false",(),"permission denied")
         con.execute("SAVEPOINT f1202w")
@@ -4974,6 +5025,7 @@ def main(group="full"):
             con.execute("INSERT INTO recipe_parameter_limit(recipe_version_id,parameter_id,data_type,category,target_value,scaling) VALUES (%s,%s,'decimal','target',80,'fixed')",(ver,temp))
             con.execute("INSERT INTO recipe_parameter_limit(recipe_version_id,parameter_id,data_type,category,lower_value,upper_value,scaling) VALUES (%s,%s,'decimal','process_limit',70,90,'fixed')",(ver,temp))
             con.execute("INSERT INTO recipe_parameter_limit(recipe_version_id,parameter_id,data_type,category,target_value,scaling) VALUES (%s,%s,'decimal','target',50,'linear')",(ver,dos))
+            con.execute("INSERT INTO recipe_parameter_limit(recipe_version_id,parameter_id,data_type,category,lower_value,upper_value,scaling) VALUES (%s,%s,'decimal','process_limit',45,55,'linear')",(ver,dos))
             con.execute("INSERT INTO recipe_material_requirement(recipe_version_id,formula_id,procedural_element_id,material_version_id,code,direction,quantity,unit,scaling,measurement_unit_id) VALUES (%s,%s,%s,%s,'M1','input',333.333333,'kg','linear',%s)",(ver,form,ph,mver,w_kg))
             con.execute("INSERT INTO recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam) SELECT %s,%s,s.id,s.code,s.naam FROM processtap s WHERE s.id=%s",(ver,ph,stap))
             con.execute("""INSERT INTO recipe_parameter_binding(recipe_version_id,parameter_id,veld_id,veld_processtap_id,veld_code,veld_naam,veld_soort,veld_eenheid,veld_decimalen)
@@ -5003,6 +5055,8 @@ def main(group="full"):
         lim={(p["code"],l["category"]):l for p in r1["parameters"] for l in p["limits"]}
         check("F6-120-C02 vaste doelwaarde en procesgrens ongewijzigd",lim[("TEMP","target")]["target_value"]=="80" and (lim[("TEMP","process_limit")]["lower_value"],lim[("TEMP","process_limit")]["upper_value"])==("70","90"))
         check("F6-120-C02 lineaire doelwaarde exact omgerekend, bronwaarde behouden",lim[("DOS","target")]["target_value"]=="75.000000" and lim[("DOS","target")]["source_target"]=="50",str(lim[("DOS","target")]))
+        check("D185 meeschalende grens volgt de batchgrootte (45-55 bij 1000 kg wordt 67,5-82,5 bij 1500 kg)",
+              [float(lim[("DOS","process_limit")][k_]) for k_ in ("lower_value","upper_value")]==[67.5,82.5],str(lim[("DOS","process_limit")]))
         mat=r1["materials"][0]
         check("F6-120-C02 lineaire materiaalhoeveelheid afgerond volgens vastgelegde regel",(mat["source_quantity"],mat["quantity"])==("333.333333","500.000000"),str(mat))
         check("F6-120-C03 receptfase met processtap en parameter met invoerveld in de Control Recipe",
@@ -5644,10 +5698,29 @@ def main(group="full"):
               and one("SELECT revision_id,operating_lower,operating_upper,process_lower FROM control_recipe_measurement WHERE waarde_id=%s",(w_visc2,))
                  ==one("SELECT revision_id,operating_lower,operating_upper,process_lower FROM control_recipe_measurement WHERE waarde_id=%s",(w_visc,)))
         los=one("SELECT v.id,v.soort FROM veld v WHERE v.processtap_id=%s AND v.actief AND v.gemeten_door='productie' AND v.id NOT IN (%s,%s) ORDER BY v.volgnummer LIMIT 1",(stap2,v_druk,v_visc))
-        w_los=val("INSERT INTO waarde (stapregistratie_id,veld_id,setting,gemeten,ingevoerd_door) VALUES (%s,%s,%s,1,%s) RETURNING id",(reg2,los[0],1 if los[1]=="procesparameter" else None,opid))
-        check("F6-120-M05 veld zonder receptkoppeling: bestaande grenzen, geen receptwaarden",
-              one("SELECT grens_min,grens_max FROM waarde WHERE id=%s",(w_los,))==one("SELECT grens_min,grens_max FROM grenzen_van(%s,%s)",(los[0],w_prod))
-              and val("SELECT count(*) FROM control_recipe_measurement WHERE waarde_id=%s",(w_los,))==0)
+        # D185 (0292): de algemene stapgrens geldt niet vanzelf bij werk volgens een recept.
+        con.execute("UPDATE veld SET grens_min=380,grens_max=440,tolerantie=1 WHERE id=%s",(los[0],))
+        los_sql="INSERT INTO waarde (stapregistratie_id,veld_id,setting,gemeten,ingevoerd_door) VALUES (%s,%s,%s,%s,%s) RETURNING id"
+        los_row="SELECT grens_min,grens_max,tolerantie,specificatie_id,markering FROM waarde WHERE id=%s"
+        con.execute("SAVEPOINT f185")
+        w_los=val(los_sql,(reg2,los[0],800 if los[1]=="procesparameter" else None,800,opid))
+        check("D185 veld buiten het recept: geen stille stapgrens (800 bij stapgrens 380-440), geen receptwaarden",
+              one(los_row,(w_los,))==(None,None,None,None,"ok") and val("SELECT count(*) FROM control_recipe_measurement WHERE waarde_id=%s",(w_los,))==0)
+        w_los2=val("INSERT INTO waarde (stapregistratie_id,veld_id,setting,gemeten,vervangt_waarde_id,correctie_reden,gecorrigeerd_door) VALUES (%s,%s,%s,%s,%s,'Fictieve correctie',%s) RETURNING id",
+                   (reg2,los[0],801 if los[1]=="procesparameter" else None,801,w_los,u["sup"]))
+        check("D185 correctie krijgt evenmin alsnog de stapgrens",one(los_row,(w_los2,))==(None,None,None,None,"ok"))
+        con.execute("ROLLBACK TO SAVEPOINT f185")
+        con.execute("SET LOCAL session_replication_role = replica")
+        spec185=val("INSERT INTO specificatie(product_id,processtap_id,versie,status,vastgesteld_op) VALUES (%s,%s,1,'vastgesteld',now()) RETURNING id",(w_prod,stap2))
+        con.execute("INSERT INTO specificatie_regel(specificatie_id,veld_id,grens_min,grens_max) VALUES (%s,%s,700,750)",(spec185,los[0]))
+        con.execute("SET LOCAL session_replication_role = origin")
+        w_los=val(los_sql,(reg2,los[0],800 if los[1]=="procesparameter" else None,800,opid))
+        check("D185 vastgestelde productspecificatie blijft gelden buiten het recept",one(los_row,(w_los,))==(700,750,None,spec185,"buiten_grens"),str(one(los_row,(w_los,))))
+        con.execute("ROLLBACK TO SAVEPOINT f185"); con.execute("RELEASE SAVEPOINT f185")
+        oud185=val("SELECT s.id FROM stapregistratie s WHERE NOT registration_by_recipe(s.id) AND s.product_id IS NOT NULL LIMIT 1")
+        check("D185 registratie zonder recept houdt haar bestaande grenzen",oud185 is not None and all(
+              one("SELECT * FROM registration_field_limits(%s,%s)",(oud185,f_))==one("SELECT * FROM grenzen_van(%s,(SELECT product_id FROM stapregistratie WHERE id=%s))",(f_,oud185))
+              for (f_,) in con.execute("SELECT v.id FROM veld v JOIN stapregistratie s ON s.processtap_id=v.processtap_id WHERE s.id=%s",(oud185,)).fetchall()))
         proj=doe("sup","SELECT control_recipe_registration(%s)",(reg2,))
         check("F6-120-M06 invoerscherm: geldende revisie en receptwaarden per gekoppeld veld",
               (proj["code"],proj["revision"],proj["baseline"],proj["current_revision"])==("CR-"+val("SELECT batchnummer FROM batch WHERE id=%s",(ba,)),4,"change",4)

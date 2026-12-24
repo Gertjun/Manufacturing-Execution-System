@@ -60,6 +60,7 @@ function veldenUit(s: Stap, product?: string | null): VeldMetWaarde[] {
         verplicht: v.verplicht,
         decimalen: v.decimalen,
         gemeten_door: v.gemeten_door ?? "productie",
+        specification: (product && v.specification_per_product?.find((x) => x.product === product)) || null,
         waarde: null,
       };
     });

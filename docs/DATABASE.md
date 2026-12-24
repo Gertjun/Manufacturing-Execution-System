@@ -4,7 +4,7 @@
 > `tools/schema_plaatje.py` (#100, D84). Niet met de hand wijzigen: `tests/test_schema_plaatje.sh` faalt als het niet bij is.
 > Opnieuw maken: `python3 tools/schema_plaatje.py "host=localhost user=postgres"`.
 > **Niet hier:** de regels in de database en waarom → `db/schema.sql` en [`DECISIONS.md`](../DECISIONS.md).
-> **Momentopname schema 0291:** tijdens conceptontwikkeling kan het actuele SQL-schema voorlopen; bij faseacceptatie en release wordt dit overzicht geverifieerd.
+> **Momentopname schema 0292:** tijdens conceptontwikkeling kan het actuele SQL-schema voorlopen; bij faseacceptatie en release wordt dit overzicht geverifieerd.
 
 Schema `fabriek`: 176 tabellen en 453 verbanden.
 
@@ -807,7 +807,7 @@ erDiagram
 | [`recipe_lot_parameter_scale`](#recipe_lot_parameter_scale) | 9 | `master_recipe_version`, `measurement_unit`, `recipe_parameter`, `recipe_parameter_limit` |  |
 | [`recipe_lot_rule`](#recipe_lot_rule) | 5 | `master_recipe_version` | Geen standaard vier batches. |
 | [`recipe_material_requirement`](#recipe_material_requirement) | 11 | `material_definition_version`, `measurement_unit`, `recipe_formula`, `recipe_procedural_element` |  |
-| [`recipe_parameter`](#recipe_parameter) | 12 | `master_recipe_version`, `measurement_unit`, `recipe_procedural_element` |  |
+| [`recipe_parameter`](#recipe_parameter) | 13 | `master_recipe_version`, `measurement_unit`, `recipe_procedural_element` |  |
 | [`recipe_parameter_binding`](#recipe_parameter_binding) | 10 | `master_recipe_version`, `processtap`, `recipe_parameter`, `veld` |  |
 | [`recipe_parameter_limit`](#recipe_parameter_limit) | 9 | `recipe_parameter` | Doelwaarde is een afzonderlijk getal, niet een impliciete onder-/bovengrens. |
 | [`recipe_personnel_requirement`](#recipe_personnel_requirement) | 7 | `master_recipe_version`, `qualification`, `recipe_procedural_element` | Een kwalificatie-eis is geen toekenning van een kwalificatie of permission. |
@@ -2483,6 +2483,7 @@ PK = sleutel, FK = verwijst naar een andere tabel, UK = uniek. Zonder "leeg" is 
 | `responsible_activity` | text |  |  |
 | `critical` | bool |  |  |
 | `measurement_unit_id` | uuid | FK leeg | `measurement_unit` |
+| `no_limit_reason` | text | leeg |  |
 
 ### recipe_parameter_binding
 

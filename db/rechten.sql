@@ -1376,3 +1376,12 @@ BEGIN
      fabriek.lot_start_context_compare(uuid,uuid[]),fabriek.lot_start_context_open(uuid),fabriek.lot_start_context_notices(text),fabriek.lot_start_context_acknowledge(uuid) TO mes_app;
  END IF;
 END $$;
+
+-- 0292 (D185): expliciete grens per meetveld in het recept; de leesfunctie voor grenzen buiten het recept.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=292) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.recipe_set_field_limit(uuid,integer,uuid,uuid,text,numeric,numeric,text,text),
+     fabriek.registration_field_limits(uuid,uuid),fabriek.registration_by_recipe(uuid) TO mes_app;
+ END IF;
+END $$;

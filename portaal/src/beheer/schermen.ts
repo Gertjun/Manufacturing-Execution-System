@@ -208,6 +208,7 @@ export async function stappen(code?: string) {
       h("section", { class: "blok stap-blok beheer-definitie" },
         h("div", { class: "stap-blok-kop" },
           h("div", {}, h("h2", {}, `${s.code} ${s.naam}`),
+            h("p", { class: "sub" }, "De grenzen hier zijn een voorstel. Bij werk volgens een recept geldt alleen wat de engineer in het recept vastlegt."),
             h("p", { class: "sub" }, s.soort === "keuring"
               ? `Keuringsstap, per ${s.niveau === "batch" ? "batch" : "lot"}: alleen Kwaliteit meet. Waar het product aan moet voldoen staat per product in de specificatie (Kwaliteit → Specificaties).`
               : `${s.niveau === "batch" ? "Per batch" : "Per lot"}${s.is_lot_stap ? ", hier worden batches één lot (aantal volgens het recept)" : ""}`)),

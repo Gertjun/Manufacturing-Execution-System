@@ -7,6 +7,13 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- Grenzen bewust vastleggen (H2, #186, D185, migratie 0292):
+  - Een meetwaarde wordt bij werk volgens een recept alleen nog getoetst aan een grens die in het recept staat, of aan de productspecificatie van Kwaliteit. De algemene stapgrens uit Beheer geldt niet meer vanzelf.
+  - In het recept kiest de engineer per meetveld: stapgrens overnemen, eigen grens (vast of meeschalend met de batchgrootte) of bewust geen grens met reden. Zonder keuze kan het recept niet worden vrijgegeven.
+  - Is er geen grens, dan toont het invoerscherm "Geen grens" in plaats van "Binnen grenzen".
+  - Het certificaat toont de grenzen waaraan echt is getoetst.
+  - Een recept met een meeschalende grens kan weer worden gekopieerd.
+
 - Eerste bundel recepten en planning (H2, #160, D184, migratie 0291):
   - Een recept kan niet meer worden vrijgegeven als een ingaand materiaal bij geen receptfase hoort, twee keer in dezelfde receptfase staat of een andere eenheid heeft dan de grondstof. De melding zegt wat er moet gebeuren.
   - De planner kan een leeg lot apart annuleren, zonder de hele order.

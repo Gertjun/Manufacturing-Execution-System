@@ -6,7 +6,7 @@ import { formatExactDecimal as dec, distinctCalculationInputs } from "../../../g
 
 type DataType="decimal"|"integer"|"boolean"|"text";
 type Category="target"|"operating_tolerance"|"process_limit"|"specification_limit"|"statistical_control_limit";
-interface Parameter {id:string;procedural_element_id:string;code:string;name:string;data_type:DataType;unit:string|null;frequency:string;required:boolean;responsible_activity:string;critical:boolean;measurement_unit_id:string|null}
+interface Parameter {no_limit_reason?:string|null;id:string;procedural_element_id:string;code:string;name:string;data_type:DataType;unit:string|null;frequency:string;required:boolean;responsible_activity:string;critical:boolean;measurement_unit_id:string|null}
 interface Limit {id:string;parameter_id:string;data_type:"decimal"|"integer";category:Category;target_value:string|null;lower_value:string|null;upper_value:string|null;scaling:"fixed"|"linear"}
 interface Formula {id:string;reference_quantity:string;reference_unit:string;reference_unit_id:string|null}
 interface MaterialRequirement {id:string;formula_id:string;procedural_element_id:string|null;material_version_id:string;code:string;direction:"input"|"output";quantity:string;unit:string;scaling:"fixed"|"linear";measurement_unit_id:string|null}
@@ -40,7 +40,8 @@ interface References {materials:MaterialReference[];qualifications:{code:string;
 interface Content {change_no:number;parameters:Parameter[];parameter_limits:Limit[];formulas:Formula[];material_requirements:MaterialRequirement[]}
 interface Bindings {change_no:number;step_bindings:{id:string;procedural_element_id:string;element_code:string;processtap_id:string;processtap_code:string;processtap_naam:string;execution_level?:"batch"|"lot"|null}[];
   parameter_bindings:{id:string;parameter_id:string;parameter_code:string;veld_id:string;veld_code:string;veld_naam:string;veld_soort:string;veld_eenheid:string|null;veld_decimalen:number|null;veld_processtap_id:string}[];
-  route_steps:{id:string;code:string;naam:string;plek:number}[];fields:{id:string;processtap_id:string;code:string;naam:string;soort:string;eenheid:string|null;decimalen:number|null}[]}
+  route_steps:{id:string;code:string;naam:string;plek:number}[];fields:{id:string;processtap_id:string;code:string;naam:string;soort:string;eenheid:string|null;decimalen:number|null;measured_by?:string;step_lower?:string|null;step_upper?:string|null}[];
+  field_limits?:{procedural_element_id:string;veld_id:string;state:"limit"|"stated_none"|"specification"|"missing"}[]}
 interface ExecutionOption {id:string;parameter_id:string;parameter_code:string;code:string;name:string;target_value:string|null;tolerance_lower:string|null;tolerance_upper:string|null;process_lower:string|null;process_upper:string|null}
 interface ExecutionOptions {change_no:number;adjustable_instruction_ids:string[];options:ExecutionOption[]}
 interface Procedure {change_no:number;elements:{id:string;code:string;name:string;kind:string}[]}
@@ -160,6 +161,52 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
           if(!isTarget&&lo===null&&hi===null)throw Error("Geef ten minste één grens op.");
           return {parameter_id:p.id,data_type:p.data_type,category:category.value,target_value:isTarget?decimalValue(target):null,lower_value:lo,upper_value:hi,scaling:scaling.value};
         },l?.id);
+      }
+      // D185: per meetveld van een gekoppelde stap een bewuste keuze: stapgrens overnemen, eigen grens, of geen grens met reden.
+      const fieldLimits=bindings.field_limits??[];
+      const missingLimits=()=>fieldLimits.filter(x=>x.state==="missing");
+      const range=(lo:string|null|undefined,hi:string|null|undefined,u:string|null)=>(lo!=null&&hi!=null?dec(lo)+" tot "+dec(hi):hi!=null?"maximaal "+dec(hi):lo!=null?"minimaal "+dec(lo):"geen")+(u&&(lo!=null||hi!=null)?" "+u:"");
+      function fieldLimitForm(phase:string,f:Bindings["fields"][number],lot:boolean) {
+        const hasStep=f.step_lower!=null||f.step_upper!=null;
+        const how=choice([...(hasStep?[{id:"step",label:"Stapgrens overnemen ("+range(f.step_lower,f.step_upper,f.eenheid)+")"}]:[]),{id:"own",label:"Eigen grens vastleggen"},{id:"none",label:"Bewust geen grens"}]);
+        const lower=exact(),upper=exact(),reason=input("",500);
+        const scale=choice([{id:"fixed",label:"Vast, bij elke batchgrootte gelijk"},...(lot?[]:[{id:"linear",label:"Schaalt mee met de batchgrootte"}])],"fixed");
+        const own=h("div",{hidden:true},field("Ondergrens",lower),field("Bovengrens",upper),field("Schaling",scale),
+          h("p",{class:"sub"},lot?"Leg bij onderdeel 7 vast of deze grens met het lot meeschaalt.":"Schaalt de grens mee, geef hem dan op voor de referentiehoeveelheid"+(data.formulas[0]?" ("+dec(data.formulas[0].reference_quantity)+" "+data.formulas[0].reference_unit+")":"")+"."));
+        const none=h("div",{hidden:true},field("Waarom geen grens",reason));
+        const sync=()=>{own.hidden=how.value!=="own";none.hidden=how.value!=="none";lower.disabled=upper.disabled=scale.disabled=own.hidden;reason.disabled=none.hidden;};
+        how.addEventListener("change",sync);sync();
+        return h("details",{class:"engineering-details"},h("summary",{},"Grens kiezen voor "+f.code),h("form",{class:"formulier-blok",onsubmit:async(e:Event)=>{
+          e.preventDefault();
+          if(!active())return;
+          const lo=decimalValue(lower),hi=decimalValue(upper);
+          if(how.value==="own"&&lo===null&&hi===null){error.textContent="Geef een ondergrens, een bovengrens of allebei.";return;}
+          await mutate("PUT",prefix+"/field-limits",{expected_change_no:data.change_no,procedural_element_id:phase,veld_id:f.id,choice:how.value,
+            ...(how.value==="own"?{lower_value:lo,upper_value:hi,scaling:scale.value}:how.value==="none"?{reason:reason.value.trim()}:{})});
+        }},field("Grens",how),own,none,h("button",{class:"knop knop-hoofd",type:"submit"},"Vastleggen")));
+      }
+      const routeOrder=(id:string)=>bindings.route_steps.find(x=>x.id===id)?.plek??Number.MAX_SAFE_INTEGER;
+      const lotBasisText=(l:Limit)=>{
+        const basis=requirements.lot_scales?.find(x=>x.parameter_id===l.parameter_id&&x.category===l.category)?.basis;
+        return basis==="batch_count"?"per aantal batches":basis==="measured_mass"?"per gemeten massa":basis==="fixed"?"vast":"⚠ grondslag nog kiezen bij onderdeel 7";
+      };
+      function fieldLimitOverview() {
+        return h("div",{class:"content-group","data-field-limits":""},h("h5",{},"Meetvelden en grenzen"),
+          h("p",{class:"sub"},"Een grens geldt alleen als hij hier in het recept is vastgelegd. De stapgrens uit Beheer is een voorstel en geldt niet vanzelf."),
+          ...(fieldLimits.length?[]:[h("p",{class:"leeg"},"Nog geen receptfase aan een processtap gekoppeld.")]),
+          ...bindings.step_bindings.filter(b=>fieldLimits.some(x=>x.procedural_element_id===b.procedural_element_id)).sort((a,b)=>routeOrder(a.processtap_id)-routeOrder(b.processtap_id)).map(b=>h("div",{},
+            h("p",{},h("strong",{},b.element_code+" · "+b.processtap_code+" "+b.processtap_naam)),
+            ...fieldLimits.filter(x=>x.procedural_element_id===b.procedural_element_id).map(x=>{
+              const f=bindings.fields.find(y=>y.id===x.veld_id);
+              if(!f)return h("p",{class:"sub"},"Meetveld hoort niet meer bij de route.");
+              const p=data.parameters.find(q=>q.procedural_element_id===b.procedural_element_id&&bindings.parameter_bindings.some(y=>y.parameter_id===q.id&&y.veld_id===f.id));
+              const text=x.state==="limit"?data.parameter_limits.filter(l=>l.parameter_id===p?.id&&["process_limit","operating_tolerance","specification_limit"].includes(l.category))
+                  .map(l=>categories[l.category].toLowerCase()+" "+range(l.lower_value,l.upper_value,p?.unit??null)+", "+(b.execution_level==="lot"?lotBasisText(l):l.scaling==="linear"?"schaalt mee":"vast")).join(" · ")
+                :x.state==="stated_none"?"bewust geen grens: "+(p?.no_limit_reason??"")
+                :x.state==="specification"?"productspecificatie van Kwaliteit geldt":"⚠ nog geen keuze gemaakt";
+              return h("div",{class:"koppeling","data-field":f.code,"data-limit-state":x.state},h("p",{},f.code+" "+f.naam+" — "+text),
+                editable&&(x.state==="missing"||x.state==="stated_none")?fieldLimitForm(b.procedural_element_id,f,b.execution_level==="lot"):null);
+            }))));
       }
       const bindingsRoot=prefix+"/execution-bindings";
       function parameterBinding(p:Parameter) {
@@ -685,9 +732,9 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
         warnings:[...(data.formulas.length?[]:["Referentieformule ontbreekt"]),...(data.formulas.some(f=>!f.reference_unit_id)?["Formule zonder cataloguseenheid"]:[]),
           ...(data.material_requirements.some(m=>!m.measurement_unit_id)?[countLabel(data.material_requirements.filter(m=>!m.measurement_unit_id).length,"materiaal","materialen")+" zonder cataloguseenheid"]:[])]});
       const withoutField=()=>data.parameters.filter(p=>numeric(p.data_type)&&p.required&&!bindings.parameter_bindings.some(b=>b.parameter_id===p.id));
-      const withoutLimit=()=>data.parameters.filter(p=>numeric(p.data_type)&&!data.parameter_limits.some(l=>l.parameter_id===p.id));
+      const withoutLimit=()=>data.parameters.filter(p=>numeric(p.data_type)&&!p.no_limit_reason&&!data.parameter_limits.some(l=>l.parameter_id===p.id));
       const parameterStatus=():Status=>({text:countLabel(data.parameters.length,"parameter","parameters"),
-        warnings:[...(withoutField().length?[countLabel(withoutField().length,"verplichte parameter","verplichte parameters")+" zonder invoerveld: "+withoutField().map(p=>p.code).join(", ")]:[]),
+        warnings:[...(missingLimits().length?[countLabel(missingLimits().length,"meetveld","meetvelden")+" zonder vastgelegde grens"]:[]),...(withoutField().length?[countLabel(withoutField().length,"verplichte parameter","verplichte parameters")+" zonder invoerveld: "+withoutField().map(p=>p.code).join(", ")]:[]),
           ...(withoutLimit().length?[countLabel(withoutLimit().length,"parameter","parameters")+" zonder doelwaarde of grens: "+withoutLimit().map(p=>p.code).join(", ")]:[])]});
       const optionStatus=():Status=>({text:countLabel(options.options.length,"keuze","keuzes")+" · "+countLabel(options.adjustable_instruction_ids.length,"aanpasbare instructie","aanpasbare instructies"),warnings:[]});
       const resourceStatus=():Status=>({text:countLabel(requirements.equipment_requirements.length,"middelvereiste","middelvereisten")+" · "+countLabel(requirements.personnel_requirements.length,"personeelsvereiste","personeelsvereisten"),
@@ -740,6 +787,7 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
         ...(editable&&!usableMaterials.length?[h("p",{class:"sub"},"Geen materiaalrevisies met expliciet gekoppelde cataloguseenheid beschikbaar.")]:[])),
         section("parameters","2. Procesparameters",parameterStatus(),
         h("p",{class:"sub"},"Per receptfase, in de volgorde van de procedure. Achter elke parameter staan doelwaarde, grenzen en het invoerveld; klap open om te wijzigen."),
+        fieldLimitOverview(),
         ...parameterGroups().map(([e,ps])=>h("div",{class:"content-group"},
           h("h5",{},e?e.code+" — "+e.name+" · "+phaseStep(e.id):"Zonder procedure-element"),
           ...ps.map(p=>{

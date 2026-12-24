@@ -1364,3 +1364,15 @@ Eerste bundel van H2. Akkoord Geert om met H2 te beginnen en duidelijke fouten t
 - **Leeg lot annuleren (17).** De planner annuleert een lot zonder open batches apart, met reden. De order en andere lots blijven staan. De server kon dit al.
 - **Tijd wijzigen (27).** De planner verplaatst nog niet uitgegeven werk in tijd. Recept, hoeveelheid, middelen en personeel blijven staan. Uitgegeven werk wijzigt alleen na intrekken (D122). Naar voren halen door de ploegleider (D160/K2) is hiermee nog niet gebouwd.
 - **Blokkades in gewone woorden.** Vijf blokkades van het recept stonden bij de werkuitgifte als "Onbekende blokkade".
+
+## D185 – Een grens geldt alleen als een engineer hem heeft vastgelegd (H2, bevinding 86, #186; 24 december 2026)
+
+- **Besluit (Geert):** grenzen worden expliciet vastgelegd en hangen niet standaard aan een stap. Een grens kan voor een stap gelden, maar dan geeft een engineer dat expliciet op.
+- **Aanleiding.** Een meetveld dat niet in het recept stond, kreeg stil de algemene grens uit Beheer. Die hoort bij 400 kg. Een batch van 800 kg stond daardoor bij 800 kg op "Buiten grens".
+- **Uitvoering.** Bij werk volgens een recept geldt de stapgrens niet meer vanzelf, ook niet zonder verbinding. Alleen grenzen uit het recept tellen, plus een productspecificatie die Kwaliteit heeft vastgesteld: die is ook een bewust besluit. Zonder grens staat er "Geen grens" en niet "Binnen grenzen".
+- **Recept (uitwerking Claude).** Per receptfase en meetveld legt de engineer één keuze vast: stapgrens overnemen (wordt een kopie in het recept), eigen grens (vast of meeschalend met de batchgrootte), of bewust geen grens met reden. Zonder keuze blokkeert de vrijgave (`field_limit_missing`). "Geen grens" kan niet als er een vastgestelde productspecificatie voor dat veld is. In een lotfase schaalt een grens via de lotgrondslag (D140).
+- **Certificaat.** Toont de grenzen van de meting zelf. Verschillen die per batch, dan staat er geen enkele grens; de beoordeling blijft per meting.
+- **Meetveld zonder eenheid** (bijvoorbeeld pH) kan nu in het recept, met een vaste grens of zonder grens.
+- **Kopiëren** van een recept met een meeschalende grens mislukte, omdat de grenzen vóór de referentieformule werden gezet. Hersteld.
+- **Bereik.** Nieuwe metingen en nieuwe vrijgaven. Vastgelegde metingen houden hun grenzen en beoordeling; registraties zonder recept veranderen niet. Migratie 0292, geen nieuwe bevoegdheden. Oudere invoerschermen blijven werken: de server beoordeelt (D18). Bij al vrijgegeven recepten hebben meetvelden buiten het recept vanaf nu geen grens, tot een nieuwe revisie die vastlegt.
+- **Wijzigt** D55 en D124/C2 voor werk volgens een recept. Regelkaarten en hun Cpk gebruiken nog de algemene grens (#187).

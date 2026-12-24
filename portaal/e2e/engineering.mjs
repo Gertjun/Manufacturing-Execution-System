@@ -572,6 +572,19 @@ try {
   await login("mes.eng.approver");
 
   await editRecipe("/requirements/lot-rules",{nominal_batch_count:6,deviation_approval_required:true});
+  // D185: elk meetveld van de gekoppelde stap krijgt een bewuste keuze; zonder keuze blokkeert de vrijgave.
+  const limitState=await request("GET",releaseBase+"/execution-bindings",engineer,null,200);
+  const openLimits=limitState.field_limits.filter(x=>x.state==="missing");
+  const beforeLimits=await request("GET",releaseBase+"/release-validation",engineer,null,200);
+  assert.equal(beforeLimits.blockers.filter(b=>b.code==="field_limit_missing").length,openLimits.length);
+  assert.ok(openLimits.length>0);
+  for(const x of openLimits){
+    const symbol=limitState.fields.find(f=>f.id===x.veld_id).eenheid;
+    if(symbol)await db.query(`WITH k AS (INSERT INTO fabriek.quantity_kind(dimension_id,code,name,value_semantics)
+        SELECT (SELECT id FROM fabriek.quantity_dimension LIMIT 1),'E2E-D185-'||$1::text,'Fictief','ratio' WHERE NOT EXISTS (SELECT 1 FROM fabriek.measurement_unit WHERE symbol=$1::text) RETURNING id)
+      INSERT INTO fabriek.measurement_unit(quantity_kind_id,code,symbol,name) SELECT id,'E2E-D185-'||$1::text,$1::text,'Fictief' FROM k`,[symbol]);
+    await request("PUT",releaseBase+"/field-limits",engineer,{expected_change_no:changeNo++,procedural_element_id:x.procedural_element_id,veld_id:x.veld_id,choice:"none",reason:"Fictief: ter informatie"},200);
+  }
   const releaseMoc=await editRecipe("/moc",{
     baseline_version_id:null,reason:"Fictieve receptwijziging",impact_description:"Fictieve impact"
   });
