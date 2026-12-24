@@ -188,6 +188,47 @@ Nieuw sinds de kandidaat van W61. Toets naast W46-01–14 en W61-01–09, met he
 
 Niet fysiek te testen zonder hulpmiddelen en daarom alleen in de geautomatiseerde tests: een volle schijf of half werkende opslag (#171, #172, #175, #176) een onleesbaar antwoord van een tussenstation (#173), en een afronding waarvan het antwoord onderweg verloren gaat (#180).
 
+### W63 – Testlijst voor het invoerscherm op één Windows-laptop (schema 0290, D175–D183)
+
+Reken op ongeveer een uur. Alleen fictieve gegevens. Elk wachtwoord is `demo`. Alle stappen zijn op 24 december 2026 vooraf nagelopen op het Linux-pakket van dezelfde bron; op Windows is dat nog niet gebeurd. Dat is precies wat deze lijst doet.
+
+**Klaarzetten**
+
+1. Sluit een oudere testversie, als die nog draait. Bewaar de oude map.
+2. Pak de zip `batch-gui-laptop-0.64.0-windows.zip` uit naar een **nieuwe** korte map, bijvoorbeeld `C:\MES63`. Niet in OneDrive.
+3. Dubbelklik op `START.bat`. Er opent een zwart venster en daarna de browser.
+4. Maak twee "pc's" op je laptop. **Pc A** is je gewone browservenster. **Pc B** is een InPrivate-venster (Edge) of incognitovenster (Chrome): Ctrl+Shift+N. Ga in beide naar `http://localhost:3000/invoer/`, kies in A PC-01 en in B PC-02.
+
+**Goed om te weten**
+
+- **Zonder verbinding** maak je zo: sluit het zwarte venster en wacht tot bovenin "Geen verbinding" staat (tot een halve minuut). Weer verbinden: `START.bat`, en wacht op "Verbonden". Er opent dan een extra tabblad; dat mag dicht. Wifi uitzetten heeft op één laptop geen effect.
+- Laat venster B open staan tot je klaar bent met een test. Sluit je het, dan is niet-verstuurde invoer van B weg. Dat hoort bij een privévenster.
+- Doe de tests op volgorde: ze gebruiken elkaars batches. Staat een genoemde batch er niet, kies dan een andere bij dezelfde stap en noteer dat.
+- Noteer per test **Goed**, **Fout** of **Niet gedaan**. Bij Fout: wat je deed, wat je zag en een foto van het scherm.
+
+| Nr | Wat je doet | Goed als |
+|---|---|---|
+| W63-01 Start | Log in het portaal in als `mes.system` en open Beheer → Server. | Versie 0.64.0 en schemaversie 290. |
+| W63-02 Zonder verbinding | Pc A, `mes.operator`: open stap 3, batch B-2026-0541, **Verder invullen**. Verbreek de verbinding. Vul in: temperatuur 80 en 80,5, gewicht 400, druk 5 en 5,02. **Opslaan**, dan **Stap afronden**. Verbind weer. | Zonder verbinding staat er "Nog niet verstuurd" en bovenin hoeveel er wacht. Na verbinden wordt alles vanzelf verstuurd en staat de batch bij stap 4 klaar. |
+| W63-03 Twee pc's, één start | Pc B: log in als `mes.operator.b`. Open op A en B stap 4. Verbreek de verbinding. Klik op A én op B **Start** bij B-2026-0541. Verbind weer. | Eén start is aangenomen. De andere pc zegt "Start geweigerd" en noemt wie er al bezig is. Er is maar één registratie. |
+| W63-04 Zelfde veld door twee mensen | Log op A in als `mes.supervisor`. Open op A en B stap 4, B-2026-0541. Vul op A temperatuur 80 en 79 in en sla op. Typ op A gewicht 410, **niet opslaan**. Vul op B gewicht 400 in en sla op. Klik op A **Corrigeer** bij de temperatuur, vul 80 en 81 en een reden in en sla op. | A meldt dat de temperatuur is gecorrigeerd en dat jouw 410 niet is opgeslagen. Het scherm toont 81 en 400. |
+| W63-05 Van persoon wisselen | Pc A: open stap 1, B-2026-0550, en typ gewicht 402, **niet opslaan**. Open in hetzelfde venster een tweede tabblad met het invoerscherm. Meld je daar af, log in als `mes.operator.c` en kies **Production Execution**. Ga terug naar het eerste tabblad en klik **Opslaan**. | Het eerste tabblad zegt dat iemand anders is ingelogd en slaat niets op. De 402 blijft staan, zodat je haar kunt overschrijven. |
+| W63-06 Starten terwijl de batch vaststaat | Rond op B stap 4 van B-2026-0541 af en open op B stap 5. Verbreek de verbinding, klik op B **Start** en verbind weer. Laat B openstaan. Log op A in het portaal in als `mes.supervisor`: Manufacturing Operations → Batchuitvoering, **Vasthouden** bij B-2026-0541. Vul op B stap 5 in (80, 80 en 400) en rond af. Kijk op B bij stap 6. Klik daarna op A **Vrijgeven**, ga op B naar Stappen en open stap 6 opnieuw. | De stap die al was gestart, mag je afronden. Stap 6 start pas na het vrijgeven. |
+| W63-07 Opnieuw starten | Pc B: open stap 6 en druk op F12. Kies in het paneel **Netwerk** en zet "Geen beperking" op **Offline** (paneel open laten). Houd op A B-2026-0541 weer vast. Klik op B **Start**. Zet het netwerk op B terug op "Geen beperking". Geef de batch op A vrij, ga op B naar Stappen en open stap 6 opnieuw. Klik **Opnieuw starten**. | Eerst "Start geweigerd" met de reden. Na het vrijgeven staat er **Opnieuw starten**; dat geeft één nieuwe start. |
+| W63-08 Ploegleider ruimt op | Portaal als `mes.supervisor`: Manufacturing Operations → Invoer ter beoordeling. Wijs de geweigerde starts van B-2026-0541 af met een reden. Log op A weer in als `mes.operator`. Kijk op A en B bij Verzenden. | De starts staan op beide pc's bij "Afgehandeld op de server", en niet meer als "Ter beoordeling". Bovenin staat geen "ter beoordeling" meer. |
+| W63-09 Herbewerking | Portaal als `mes.quality.approver`: Kwaliteit → Te beoordelen, **OK** bij B-2026-0539. Bekijk de batch als `mes.supervisor` bij Batchuitvoering. Rond daarna op A als `mes.operator` stap 5 van B-2026-0539 af (80, 80,4 en 405). | Er staat "Herbewerking open" met stap en reden, niet "Voltooid". Afronden lukt, en de volgende stap van het recept komt klaar te staan. |
+| W63-10 Lotstap zonder verbinding | Pc A, `mes.operator`: open stap 17. Verbreek de verbinding. Klik **Start** bij L-2026-0133, vul 80, 81 en 1600 in, sla op en rond af. Verbind weer. | De receptgrenzen staan er ook zonder verbinding. Na verbinden is alles één keer verstuurd en staan er geen rode regels. |
+
+**Extra, als het kan**
+
+- **Upgrade:** bewaar je een map van een eerdere testversie, kopieer dan `data` en `instellingen.json` daaruit naar een derde map met de nieuwe versie en start die. Goed als je eerdere batches er nog zijn. Laat maar één versie tegelijk draaien.
+- **Tweede apparaat:** zie "Laten meekijken vanaf een tablet of andere pc" in het README.md van het pakket. Invoeren werkt dan, maar zonder verbinding werken niet: dat kan de browser op een tweede apparaat pas met een beveiligd adres.
+- **Handscanner:** scan een batchnummer in het veld bij Zoeken.
+
+**Bekend, hoeft niet gemeld:** staat een batch in beoordeling bij Kwaliteit, dan weigert de server het afronden met de onduidelijke reden "Batchstatus blokkeert proceshandeling" (ROADMAP #185).
+
+<!-- einde W63 -->
+
 De vergelijkingshulp `vergelijk.ts` vereist een ontwikkelomgeving met broncode en databaseverbinding; het zelfstandige laptoppakket bevat die niet. Vergelijk daarom tijdens de Windows-test via de schermen; eventuele technische vergelijking alleen in een afzonderlijke gecontroleerde fictieve omgeving. Geen database-eigenaarcredentials delen. Fysieke scanner, wandscherm, 4K en fabrieksnetwerk die ontbreken blijven niet uitgevoerd. Geen functionele acceptatie, release of pilotvrijgave zonder expliciet besluit.
 
 ### W46-01 eerste poging (30 november 2026)
