@@ -6654,6 +6654,144 @@ def main(group="full"):
         eigen=doe("op1","SELECT execution_input_case_mine()")
         check("F6-122-C01 uitvoerder ziet alleen eigen zaken met reden, zonder inhoud",
               [(x["batchnummer"],x["reason"],x["status"]) for x in eigen]==[("B-2026-9999","Fictief: geweigerd","open")] and "payload" not in eigen[0],str(eigen))
+        # #160 H1 (0287, D175): waar een zaak over gaat, receptfasen in de geschiedenis en herbewerking in het werkpakket.
+        rec287="SELECT execution_input_case_record(%s,%s,%s,%s,409,'Fictief: geweigerd',%s::jsonb,now()::text,%s,%s,%s)"
+        ba_nr=val("SELECT batchnummer FROM batch WHERE id=%s",(ba,))
+        refused287=str(gid())
+        con.execute(rec287,(pc,u["op1"],ops["op1"],f"/registraties/{reg1}/waarden",Json({"waarden":[]}),"d175-a",None,None))
+        con.execute(rec287,(pc,u["op1"],ops["op1"],"/registraties",Json({"id":refused287}),refused287,ba_nr,st2code))
+        con.execute(rec287,(pc,u["op1"],ops["op1"],f"/registraties/{refused287}/afronden",Json({}),"d175-b",None,None))
+        con.execute(rec287,(pc,u["op1"],ops["op1"],"/lots",Json({"lotnummer":"L-2026-9999"}),"d175-c","B-2026-9999",None))
+        con.execute(rec287,(pc,u["op1"],ops["op1"],"/overdracht",Json({}),"d175-d",None,None))
+        con.execute(rec287,(pc,u["op1"],ops["op1"],"/registraties/geen-id/waarden",Json({}),"d175-e",None,None))
+        con.execute(rec287,(pc,u["op2"],ops["op2"],f"/registraties/{refused287}/waarden",Json({}),"d175-f",None,None))
+        ctx={x["request_key"]:x["context"] for x in doe("op1","SELECT execution_input_case_mine()")}
+        kort=lambda c:(c["kind"],c["number"],c["step_code"],(c["recipe_phase"] or {}).get("element_code"))
+        check("D175 0287 zaak bij een registratie noemt batch, stap en receptfase",kort(ctx["d175-a"])==("batch",ba_nr,st1code,"PH1") and ctx["d175-a"]["step_name"],str(ctx["d175-a"]))
+        check("D175 0287 vervolginvoer na een geweigerde start neemt batch en stap uit de eigen startzaak",kort(ctx["d175-b"])==("batch",ba_nr,st2code,None),str(ctx["d175-b"]))
+        check("D175 0287 lotvorming noemt het lot, niet de eerste batch",kort(ctx["d175-c"])[:2]==("lot","L-2026-9999") and ctx["d175-c"]["step_code"]==val("SELECT code FROM processtap WHERE is_lot_stap ORDER BY volgorde LIMIT 1"),str(ctx["d175-c"]))
+        check("D175 0287 zonder context blijft onbekend onbekend",kort(ctx["d175-d"])==(None,None,None,None) and kort(ctx["d175-e"])==(None,None,None,None))
+        case287=lambda k: val("SELECT id FROM execution_input_case WHERE request_key=%s",(k,))
+        check("D175 0287 de startzaak van een ander telt niet",kort(val("SELECT execution_input_case_context(%s,%s)",(case287("d175-f"),u["op2"])))==(None,None,None,None))
+        check("D175 0287 buiten het leesbereik geen batch of stap uit het pad",kort(val("SELECT execution_input_case_context(%s,gen_random_uuid())",(case287("d175-a"),)))==(None,None,None,None))
+        check("D175 0287 de beoordelaar ziet dezelfde context",[kort(x["context"]) for x in doe("sup","SELECT execution_input_case_list(true)") if x["id"]==str(case287("d175-a"))]==[("batch",ba_nr,st1code,"PH1")])
+        check("D175 0287 contextfunctie niet rechtstreeks voor de applicatie",not val("SELECT has_function_privilege('mes_app','fabriek.execution_input_case_context(uuid,uuid)','EXECUTE')"))
+        phases287={str(r):p for r,p in con.execute("SELECT registration_id,recipe_phase FROM registration_recipe_phases(ARRAY[%s,%s,gen_random_uuid()]::uuid[])",(reg1,reg_c2)).fetchall()}
+        check("D175 0287 receptfase en poging per registratie; onbekend geeft geen regel",set(phases287)=={str(reg1),str(reg_c2)} and (phases287[str(reg1)]["element_code"],phases287[str(reg1)]["attempt_no"])==("PH1",1)
+              and phases287[str(reg_c2)]["element_code"]=="PH2",str(phases287))
+        con.execute("SAVEPOINT d175_rework")
+        con.execute("SET LOCAL session_replication_role = replica")
+        con.execute("INSERT INTO herbewerking(batch_id,processtap_id,reden) VALUES (%s,%s,'Fictief: opnieuw')",(bc,st1))
+        con.execute("SET LOCAL session_replication_role = origin")
+        pakket287={b["batchnummer"]:b.get("rework","ontbreekt") for b in doe("op1","SELECT production_execution_package()")["batches"]}
+        bc_nr=val("SELECT batchnummer FROM batch WHERE id=%s",(bc,))
+        check("D175 0287 werkpakket noemt een open herbewerking met stap en reden",{k:v for k,v in (pakket287.get(bc_nr) or {}).items() if k!="id"}=={"processtap_code":st1code,"reason":"Fictief: opnieuw"},str(pakket287))
+        con.execute("ROLLBACK TO SAVEPOINT d175_rework"); con.execute("RELEASE SAVEPOINT d175_rework")
+        # #181 (0288, D176): herbewerking na voltooiing: niet meer "voltooid", zichtbaar in uitvoering en werkpakket; daarna weer voltooid.
+        zicht288=lambda: ([x["state"] for x in doe("sup","SELECT control_recipe_execution_overview()") if x["batch_id"]==str(ba)],
+                          [x["state"] for x in doe("op1","SELECT production_execution_package()")["batches"] if x["batch_id"]==str(ba)])
+        check("D176 0288 voltooide batch zonder herbewerking blijft voltooid en uit de lijsten",state(ba)["state"]=="complete" and state(ba)["rework"] is None and zicht288()==([],[]))
+        con.execute("SAVEPOINT d176_rework")
+        con.execute("SET LOCAL session_replication_role = replica")
+        con.execute("INSERT INTO herbewerking(batch_id,processtap_id,reden) VALUES (%s,%s,'Fictief: nogmaals')",(ba,st2))
+        con.execute("SET LOCAL session_replication_role = origin")
+        # De fixturebatch werd vastgehouden toen de laatste stap werd afgerond (C09); dat vasthouden staat nog open.
+        check("D176 0288 vasthouden gaat voor herbewerking",state(ba)["state"]=="held" and state(ba)["rework"]["status"]=="open",str(state(ba)["state"]))
+        hold288=val("SELECT id FROM batch_execution_hold WHERE batch_id=%s AND released_at IS NULL",(ba,))
+        check("D176 0288 vasthouden is ook na voltooiing op te heffen",doe("sup",hr,(gid(),hold288,"Fictief: opgelost","fictief-f121"))["status"]=="released")
+        check("D176 0288 open herbewerking na voltooiing: status, stap en reden",state(ba)["state"]=="rework" and (state(ba)["rework"]["status"],state(ba)["rework"]["processtap_code"],state(ba)["rework"]["reason"])==("open",st2code,"Fictief: nogmaals"),str(state(ba)["rework"]))
+        check("D176 0288 open herbewerking staat in de uitvoering en het werkpakket",zicht288()==(["rework"],["rework"]),str(zicht288()))
+        con.execute("ROLLBACK TO SAVEPOINT d176_rework"); con.execute("RELEASE SAVEPOINT d176_rework")
+        con.execute("SAVEPOINT d176_rework")
+        con.execute("SET LOCAL session_replication_role = replica")
+        con.execute("INSERT INTO herbewerking(batch_id,processtap_id,reden,status,ingetrokken_door,ingetrokken_op,ingetrokken_reden) VALUES (%s,%s,'Fictief: ingetrokken','ingetrokken',%s,now(),'Fictief')",(ba,st2,u["sup"]))
+        con.execute("SET LOCAL session_replication_role = origin")
+        check("D176 0288 een ingetrokken herbewerking telt niet",state(ba)["state"]=="complete" and state(ba)["rework"] is None)
+        con.execute("ROLLBACK TO SAVEPOINT d176_rework"); con.execute("RELEASE SAVEPOINT d176_rework")
+        # G-H1-B1-05 en 07 (0289, D177): de overige toestanden van een herbewerking, en vasthouden na voltooiing.
+        def trial289(fn):
+            con.execute("SAVEPOINT d177"); con.execute("SET LOCAL session_replication_role = replica")
+            try: return fn()
+            finally: con.execute("ROLLBACK TO SAVEPOINT d177"); con.execute("RELEASE SAVEPOINT d177")
+        def order289(status="open",reg=None):
+            con.execute("INSERT INTO herbewerking(batch_id,processtap_id,reden,status,stapregistratie_id) VALUES (%s,%s,'Fictief: 0289',%s,%s)",(ba,st2,status,reg))
+        origin289=lambda: con.execute("SET LOCAL session_replication_role = origin")
+        def release289():
+            # Het vasthouden van C09 (van vóór de voltooiing) eerst opheffen.
+            con.execute("UPDATE batch_execution_hold SET release_request_id=%s,release_reason='Fictief: klaar',released_by=held_by,released_at=now() WHERE batch_id=%s AND released_at IS NULL",(gid(),ba))
+        reg289=val("SELECT id FROM stapregistratie WHERE batch_id=%s AND processtap_id=%s ORDER BY poging DESC LIMIT 1",(ba,st2))
+        def rejected289():
+            release289(); order289(); con.execute("UPDATE batch SET status='afgekeurd' WHERE id=%s",(ba,)); origin289()
+            return state(ba)["state"],state(ba)["rework"],zicht288()
+        check("D177 0289 afgekeurde batch met open herbewerking: afgekeurd, geen herbewerking meer",trial289(rejected289)==("aborted",None,([],[])))
+        def quality289(inspection):
+            release289(); order289("gestart",reg289)
+            con.execute("DELETE FROM keuring WHERE stapregistratie_id=%s",(reg289,))
+            if inspection: con.execute("INSERT INTO keuring(stapregistratie_id) VALUES (%s)",(reg289,))
+            origin289(); return state(ba)["state"],(state(ba)["rework"] or {}).get("status")
+        check("D177 0289 opnieuw gedaan en wacht op Kwaliteit: nog herbewerking",trial289(lambda:quality289(True))==("rework","quality"),str(trial289(lambda:quality289(True))))
+        check("D177 0289 opnieuw gedaan zonder open keuring: voltooid",trial289(lambda:quality289(False))==("complete",None),str(trial289(lambda:quality289(False))))
+        def validity289():
+            release289(); order289(); con.execute("UPDATE job_dispatch SET released_at=now()-interval '2 hours',valid_until=now()-interval '1 hour'"); origin289()
+            pak=doe("op1","SELECT production_execution_package()")
+            return [(b["valid_until"]==pak["offline_valid_until"]) for b in pak["batches"] if b["batch_id"]==str(ba)],[b["valid_until"]<pak["offline_valid_until"] for b in pak["batches"] if b["job_status"]!="completed"]
+        g289=trial289(validity289)
+        check("D177 0289 einde werkvrijgave geldt niet voor een herbewerking na voltooiing, wel voor lopend werk",g289[0]==[True] and g289[1] and all(g289[1]),str(g289))
+        def package289():
+            release289(); order289(); origin289()
+            b=next(b for b in doe("op1","SELECT production_execution_package()")["batches"] if b["batch_id"]==str(ba))
+            return b["attempts"].get(st2code),b["rework"]["id"],str(val("SELECT id FROM herbewerking WHERE batch_id=%s AND status='open'",(ba,))),val("SELECT execution_start_expectation(%s,NULL,%s)",(ba,st2code)),val("SELECT count(*) FROM stapregistratie WHERE batch_id=%s AND processtap_id=%s",(ba,st2))
+        p289=trial289(package289)
+        check("D177 0289 pakket noemt aantal starts en herbewerkingsopdracht, gelijk aan de verwachting",p289[0]==p289[4]>0 and p289[1]==p289[2] and p289[3]=={"attempt":p289[4]+1,"rework_id":p289[2]},str(p289))
+        def holding289():
+            uit=[]; release289(); origin289()
+            con.execute("SAVEPOINT h"); als("sup")
+            try: con.execute(hs,(gid(),ba,"Fictief: 0289","fictief-f121")); uit.append("wel")
+            except psycopg.Error as e: uit.append("open herbewerking" in str(e))
+            con.execute("ROLLBACK TO SAVEPOINT h"); con.execute("RESET ROLE")
+            con.execute("SET LOCAL session_replication_role = replica"); order289(); origin289()
+            hid=gid(); uit.append(doe("sup",hs,(hid,ba,"Fictief: 0289","fictief-f121"))["status"]); uit.append((state(ba)["state"],zicht288()))
+            uit.append([b["held"] for b in doe("op1","SELECT production_execution_package()")["batches"] if b["batch_id"]==str(ba)])
+            con.execute("SET LOCAL session_replication_role = replica")
+            con.execute("UPDATE herbewerking SET status='gestart',stapregistratie_id=%s WHERE batch_id=%s AND status='open'",(reg289,ba)); con.execute("DELETE FROM keuring WHERE stapregistratie_id=%s",(reg289,)); origin289()
+            uit.append((state(ba)["state"],zicht288()[0],val("SELECT batch_klaar_voor_lot(%s)",(ba,))))
+            uit.append(doe("sup",hr,(gid(),hid,"Fictief: klaar","fictief-f121"))["status"]); uit.append((state(ba)["state"],zicht288()[0],val("SELECT batch_klaar_voor_lot(%s)",(ba,))))
+            return uit
+        v289=trial289(holding289)
+        check("D177 0289 voltooide batch zonder herbewerking niet vast te houden",v289[0] is True,str(v289[0]))
+        check("D177 0289 open herbewerking na voltooiing wel vast te houden, zichtbaar in uitvoering en werkpakket",v289[1]=="held" and v289[2]==("held",(["held"],["held"])) and v289[3]==[True],str(v289))
+        check("D177 0289 blijft vastgehouden als de herbewerking klaar is: nog niet in een lot",v289[4]==("held",["held"],False),str(v289[4]))
+        check("D177 0289 na vrijgeven voltooid en weer beschikbaar voor een lot",v289[5]=="released" and v289[6]==("complete",[],True),str(v289[5:]))
+        # G-H1-B2-03 (0290, D178): intrekken heft het vasthouden niet op; vasthouden van vóór de voltooiing blijft zoals het was.
+        def holdstate290(): return state(ba)["state"],zicht288()[0],val("SELECT batch_klaar_voor_lot(%s)",(ba,)),val("SELECT count(*) FROM batch_execution_hold WHERE batch_id=%s AND released_at IS NULL",(ba,))
+        def withdraw290():
+            con.execute("SET LOCAL session_replication_role = replica")
+            con.execute("UPDATE herbewerking SET status='ingetrokken',ingetrokken_reden='Fictief: niet nodig',ingetrokken_op=now(),ingetrokken_door=(SELECT id FROM gebruiker LIMIT 1) WHERE batch_id=%s AND status='open'",(ba,)); origin289()
+        def withdrawn290():
+            uit=[]; release289(); order289(); origin289(); hid=gid(); doe("sup",hs,(hid,ba,"Fictief: 0290","fictief-f121")); uit.append(holdstate290())
+            withdraw290(); uit.append(holdstate290())
+            uit.append([b["held"] for b in doe("op1","SELECT production_execution_package()")["batches"] if b["batch_id"]==str(ba)])
+            uit.append([b["may_hold"] for b in doe("sup","SELECT control_recipe_execution_overview()") if b["batch_id"]==str(ba)])
+            uit.append(doe("sup",hr,(gid(),hid,"Fictief: klaar","fictief-f121"))["status"]); uit.append(holdstate290())
+            return uit
+        w290=trial289(withdrawn290)
+        check("D178 0290 ingetrokken herbewerking: blijft vastgehouden, zichtbaar en niet klaar voor een lot",w290[0]==("held",["held"],False,1) and w290[1]==("held",["held"],False,1) and w290[2]==[True] and w290[3]==[True],str(w290))
+        check("D178 0290 daarna vrij te geven; dan voltooid en klaar voor een lot",w290[4]=="released" and w290[5]==("complete",[],True,0),str(w290[4:]))
+        def before290():
+            # C09: vastgehouden vóór de voltooiing. Een herbewerking van vóór dat vasthouden, later ingetrokken, verandert daar niets aan.
+            uit=[holdstate290()]; order289(); con.execute("UPDATE herbewerking SET aangemaakt_op=(SELECT held_at-interval '1 minute' FROM batch_execution_hold WHERE batch_id=%s AND released_at IS NULL) WHERE batch_id=%s AND status='open'",(ba,ba))
+            withdraw290(); uit.append(holdstate290()); return uit
+        b290=trial289(before290)
+        check("D178 0290 vasthouden van vóór de voltooiing: werking ongewijzigd",b290[0]==b290[1] and b290[0][0]=="complete" and b290[0][3]==1,str(b290))
+        check("D177 0289 alleen de smalle functies voor de applicatie",[val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+x,)) for x in
+              ("execution_start_expectation(uuid,uuid,text)","execution_start_expectation_check(uuid,integer,uuid)","lot_start_context_compare(uuid,uuid[])","lot_start_context_open(uuid)","lot_start_context_notices(text)","lot_start_context_acknowledge(uuid)",
+               "lot_contract_context_on(uuid,uuid[])","batch_held_after_completion(uuid)")]==[True]*6+[False]*2 and not val("SELECT has_table_privilege('mes_app','fabriek.lot_start_context_notice','SELECT,INSERT,UPDATE,DELETE')"))
+        d121(None,"D177 0289 melding is niet te wijzigen of te verwijderen","DO $$ BEGIN INSERT INTO fabriek.lot_start_context_notice(registration_id,shown_basis,changes) SELECT id,ARRAY[gen_random_uuid()],'[{}]' FROM fabriek.stapregistratie LIMIT 1; UPDATE fabriek.lot_start_context_notice SET changes='[1]'; END $$",(),"onveranderlijk","55000")
+        check("D176 0288 alleen de smalle functies voor de applicatie",[val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+x,)) for x in
+              ("batch_rework(uuid)","lot_contract_start_check(uuid,uuid)","lot_contract_application_context(uuid)","lot_equipment_problem_before_start(uuid,uuid,jsonb)")]==[True,True,False,False])
+        check("D176 0288 onbekende lottoepassing heeft geen receptgegevens",val("SELECT lot_contract_application_context(gen_random_uuid())") is None)
+        d121(None,"D176 0288 start voor een andere receptfase geweigerd","SELECT lot_contract_start_check(%s,gen_random_uuid())",(reg1,),"andere receptfase","55000")
+        check("D175 0287 zonder open herbewerking is het veld leeg",[b.get("rework","ontbreekt") for b in doe("op1","SELECT production_execution_package()")["batches"] if b["batchnummer"]==bc_nr]==[None])
     finally:
         con.execute("ROLLBACK")
         con.execute("RESET ROLE")

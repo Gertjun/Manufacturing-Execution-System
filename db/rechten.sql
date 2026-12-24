@@ -1351,3 +1351,28 @@ BEGIN
    GRANT EXECUTE ON FUNCTION fabriek.execution_input_case_pc_status(uuid,jsonb) TO mes_app;
  END IF;
 END $$;
+
+-- #160 H1 (D175): receptfase en poging in de geschiedenis van een batch of lot (0287).
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=287) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.registration_recipe_phases(uuid[]) TO mes_app;
+ END IF;
+END $$;
+
+-- #181 en #182 (D176): herbewerking bij een batch en controle van de lottoepassing bij de start (0288).
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=288) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.batch_rework(uuid),fabriek.lot_contract_start_check(uuid,uuid) TO mes_app;
+ END IF;
+END $$;
+
+-- Herstel G-H1-B1 (D177): verwachting bij de start en melding over gewijzigde receptgegevens (0289).
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=289) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.execution_start_expectation(uuid,uuid,text),fabriek.execution_start_expectation_check(uuid,integer,uuid),
+     fabriek.lot_start_context_compare(uuid,uuid[]),fabriek.lot_start_context_open(uuid),fabriek.lot_start_context_notices(text),fabriek.lot_start_context_acknowledge(uuid) TO mes_app;
+ END IF;
+END $$;

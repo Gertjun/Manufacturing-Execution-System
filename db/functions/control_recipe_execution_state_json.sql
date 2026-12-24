@@ -8,7 +8,7 @@ CREATE OR REPLACE FUNCTION fabriek.control_recipe_execution_state_json(p_batch u
  SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
 AS $function$
     SELECT jsonb_build_object('batch_id',b.id,'batchnummer',b.batchnummer,'batch_status',b.status,'job_order_id',j.id,'job_order_code',j.code,
-        'job_status',j.status,'control_recipe_code',c.code,'revision',r.revision,'revision_id',r.id,'state',control_recipe_state(b.id),
+        'job_status',j.status,'control_recipe_code',c.code,'revision',r.revision,'revision_id',r.id,'state',control_recipe_state(b.id),'rework',batch_rework(b.id),
         'hold',(SELECT jsonb_build_object('id',h.id,'reason',h.reason,'held_at',h.held_at,'held_by_name',g.gebruikersnaam)
                   FROM batch_execution_hold h JOIN gebruiker g ON g.id=h.held_by WHERE h.batch_id=b.id AND h.released_at IS NULL),
         'holds',coalesce((SELECT jsonb_agg(jsonb_build_object('id',h.id,'reason',h.reason,'held_at',h.held_at,'held_by_name',g.gebruikersnaam,

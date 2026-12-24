@@ -100,6 +100,8 @@ a { color: var(--actie); }
 @media screen {
   .tegel, .rij, .veld { border-radius: var(--mes-kaart-radius); }
 }
+/* #160/122 (D175): wat klaarstaat maar nu niet kan starten, op een eigen regel. */
+.tile-blocked { display: block; }
 .tegel-werk b { color: var(--inkt); }
 /* Stappen zonder werk zijn rustig, zodat stappen met werk opvallen (richtlijnen §0). */
 .tegel.leeg { background: transparent; border-color: var(--lijn); }
@@ -144,6 +146,9 @@ label.rij input[type="checkbox"] { width: 28px; height: 28px; accent-color: var(
 .veld-code { font-weight: 700; font-size: var(--text-md); }
 .veld-grens { font-size: var(--text-sm); color: var(--inkt-zacht); }
 .veld-invoer { display: flex; gap: var(--space-3); flex-wrap: wrap; }
+/* #167 (D175): een middel heeft een code en een naam; de keuzelijst krijgt de breedte die daarvoor nodig is. */
+.veld-invoer label:has(select), .veld-rechts label:has(select) { flex: 1 1 100%; grid-template-columns: minmax(0, 1fr); max-width: 34em; }
+.veld-invoer label select, .veld-rechts label select { width: 100%; min-width: 0; font-weight: 400; text-overflow: ellipsis; }
 .veld-invoer label { display: grid; gap: var(--space-1); font-size: var(--text-sm); color: var(--inkt-zacht); }
 input[type="text"], input[type="password"], select, textarea {
   font: inherit; font-size: var(--text-lg); min-height: calc(var(--doel-min) + var(--space-2)); padding: var(--space-1) var(--space-3); width: 9em;

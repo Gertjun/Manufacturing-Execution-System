@@ -1,12 +1,13 @@
 import { h, toon, vastHouden, melding, vraag, laden, disclosure } from "../../../gedeeld/ui";
 import { haal, stuur } from "../basis";
+import { caseAction, caseSubject, type InputCaseContext } from "../../../gedeeld/input-case";
 
 // #120.5 (D124/C4): geweigerde handelingen uit de offline wachtrij, met oorspronkelijke inhoud en herkomst.
 // De beoordelaar sluit een zaak als afgewezen of buiten deze route afgehandeld; er wordt nooit iets
 // automatisch verwerkt. Een eigen geweigerde invoer handelt een ander af (database).
 interface Zaak { id: string; source_path: string; payload: unknown; pc: string | null; user: string | null; operator: string | null; batchnummer: string | null;
   stapcode: string | null; registered_at: string | null; received_at: string; http_status: number; reason_code: string; reason: string | null; status: string;
-  resolved_by: string | null; resolved_at: string | null; resolution_note: string | null; submitted_by?: string | null; origin_verified?: boolean | null }
+  context?: InputCaseContext | null; resolved_by: string | null; resolved_at: string | null; resolution_note: string | null; submitted_by?: string | null; origin_verified?: boolean | null }
 
 const tijd = (t: string | null) => t ? new Date(t).toLocaleString("nl-NL", { timeZone: "Europe/Amsterdam" }) : "onbekend";
 const REDEN: Record<string, string> = { legacy_unplanned_batch_closed: "Ongeplande batch (route gesloten)", rejected_input: "Geweigerd door de server",
@@ -54,7 +55,8 @@ export async function offlineInvoer(alleen_open = true): Promise<void> {
         h("p", { class: "sub" }, "Handelingen van pc's die de server niet kon verwerken. Ook een weigering tijdens online werken kan hier staan. Online of offline ontstaan is bij bestaande zaken niet betrouwbaar geregistreerd. De oorspronkelijke invoer blijft bewaard; niets wordt automatisch verwerkt.")),
         h("button", { class: "knop", onclick: () => offlineInvoer(!alleen_open) }, alleen_open ? "Ook afgehandelde tonen" : "Alleen open tonen")),
       zaken.length ? h("div", {}, zaken.map(z => h("section", { class: "blok mes-kaart-uitvoering offline-zaak" },
-        h("h2", {}, `${[z.batchnummer, z.stapcode].filter(Boolean).join(" · ") || "Uitvoeringscontext onbekend"} · ${REDEN[z.reason_code] ?? "Onbekende reden"}`),
+        h("h2", {}, caseSubject(z)),
+        h("p", {}, h("strong", {}, caseAction(z)), ` · ${REDEN[z.reason_code] ?? "Onbekende reden"}`),
         h("p", {}, caseState(z.status)),
         h("p", { class: "sub" }, `${z.user ?? "onbekende gebruiker"} (${z.operator ?? "onbekende naam"}) op ${z.pc ?? "onbekende pc"}`),
         ...(isException(z) ? [h("p", {}, `Vastgelegd: ${tijd(z.received_at)}`), h("p", {}, "Reden van de ploegleider: " + (z.reason ?? "geen uitleg")),

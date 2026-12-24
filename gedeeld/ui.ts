@@ -35,10 +35,16 @@ function metBezig(el: HTMLElement, soort: string, fn: (e: Event) => unknown): Ev
   return (e: Event) => {
     const r = fn(e);
     if (!(r instanceof Promise)) return;
+    reportFailure(r);
     const knop = soort === "click" ? el : ((e as SubmitEvent).submitter ?? el.querySelector("button[type=submit], button:not([type])"));
     if (knop instanceof HTMLButtonElement) bezigTijdens(knop, r);
   };
 }
+
+/** G-H1-B1-03 (D177): een actie die mislukt zonder eigen melding, is nooit stil. Alleen als een app dit instelt. */
+let failureHandler: ((e: unknown) => void) | undefined;
+export function setFailureHandler(fn: typeof failureHandler) { failureHandler = fn; }
+function reportFailure(work: Promise<unknown>) { if (failureHandler) work.catch((e) => failureHandler?.(e)); }
 
 /** Zet een knop op "bezig" zolang het werk loopt: niet nogmaals te klikken of te verzenden (geen dubbele invoer),
  *  na 0,4 s een draaiend rondje (gedeeld/knoppen.css), en voor schermlezers aria-busy en aria-disabled.
@@ -62,7 +68,7 @@ export function bezigTijdens<T>(knop: HTMLButtonElement, werk: Promise<T>): Prom
 export function bezigBij(fn: (e: Event) => unknown): EventListener {
   return (e: Event) => {
     const r = fn(e);
-    if (r instanceof Promise && e.currentTarget instanceof HTMLButtonElement) bezigTijdens(e.currentTarget, r);
+    if (r instanceof Promise) { reportFailure(r); if (e.currentTarget instanceof HTMLButtonElement) bezigTijdens(e.currentTarget, r); }
   };
 }
 
@@ -128,8 +134,22 @@ export function melding(tekst: string, soort: "ok" | "fout" | "info" = "info", o
   start();
 }
 
+/**
+ * G-H1-B1-04 (D177): een scherm kan bij het openen van een venster vastleggen voor wie het is. Klopt dat bij bevestigen niet
+ * meer, dan geldt het venster als "Terug" en krijgt de medewerker de melding. Zonder instelling (portaal) verandert er niets.
+ */
+let dialogGuard: (() => () => string | null) | undefined;
+export function setDialogGuard(open: typeof dialogGuard) { dialogGuard = open; }
+function confirmed(d: HTMLDialogElement, refusal: (() => string | null) | undefined): boolean {
+  if (d.returnValue !== "ja") return false;
+  const message = refusal?.() ?? null;
+  if (message) melding(message, "fout");
+  return !message;
+}
+
 /** Modaal venster; geeft true bij bevestigen. */
 export function bevestig(titel: string, inhoud: Node | string, knop: string, gevaar = false): Promise<boolean> {
+  const refusal = dialogGuard?.();
   return new Promise((ok) => {
     const d = h(
       "dialog",
@@ -144,7 +164,7 @@ export function bevestig(titel: string, inhoud: Node | string, knop: string, gev
       ),
     );
     d.addEventListener("close", () => {
-      ok(d.returnValue === "ja");
+      ok(confirmed(d, refusal));
       d.remove();
     });
     document.body.append(d);
@@ -172,6 +192,7 @@ export interface VraagVeld {
 }
 
 export function vraag(titel: string, velden: VraagVeld[], knop: string, uitleg?: string) {
+  const refusal = dialogGuard?.();
   return new Promise<Record<string, string> | null>((ok) => {
     const invoer: Record<string, HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement> = {};
     const vorm = h(
@@ -221,7 +242,7 @@ export function vraag(titel: string, velden: VraagVeld[], knop: string, uitleg?:
       ),
     );
     d.addEventListener("close", () => {
-      ok(d.returnValue === "ja" ? Object.fromEntries(Object.entries(invoer).map(([k, el]) => [k, el.value.trim()])) : null);
+      ok(confirmed(d, refusal) ? Object.fromEntries(Object.entries(invoer).map(([k, el]) => [k, el.value.trim()])) : null);
       d.remove();
     });
     document.body.append(d);

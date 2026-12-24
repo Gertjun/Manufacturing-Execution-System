@@ -7,6 +7,70 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- Punten uit de vierde controle van dat herstel (G-H1-B7, #160, D183):
+  - Sla je iets op terwijl een correctie nog loopt, dan toont het scherm ook bij een trage server alle opgeslagen waarden. Kan de pc de actuele stand niet ophalen, dan zegt de melding dat.
+  - Een gekozen middel blijft gekozen als je daarna een instructie bevestigt.
+  - Vulde een collega intussen hetzelfde veld in, dan meldt de pc welke waarde van jou niet is opgeslagen.
+  - Pas je een veld aan tijdens het opslaan, dan krijg je ook een melding als de grondstof niet kon worden opgeslagen of als een correctie het scherm ververste.
+  - Achtergebleven invoer bevestigen en Opnieuw starten gaan door als je zelf opnieuw inlogt.
+  - Duidelijkere meldingen als een ander inlogt of als je bent uitgelogd.
+
+- Punten uit de derde controle van dat herstel (G-H1-B6, #160, D182):
+  - Logt een ander in terwijl jouw handeling nog loopt, dan komt die niet op naam van de ander. Wat nog niet was verstuurd, stopt met uitleg.
+  - De stap waar lots worden gemaakt, verschijnt niet meer over een ander scherm heen als zij laat laadt.
+  - Traag inloggen neemt de pc niet meer over van wie intussen is ingelogd.
+  - Een waarde van een geweigerde start houdt het label "Eerder ingevoerd" tot je haar opslaat.
+  - Een waarde die je opslaat terwijl een correctie nog loopt, blijft zichtbaar. Pas je een veld aan tijdens het opslaan, dan meldt de pc dat die aanpassing niet is meegegaan.
+  - Een late foutmelding bij het kiezen van de pc en het venster van "Etiket printen" komen niet meer over een ander scherm heen.
+
+- Punten uit de tweede controle van dat herstel (G-H1-B5, #160, D181):
+  - Een lot vormen of samenstellen, je wachtwoord wijzigen, stilstand melden en doorgaan op papier halen je niet meer weg van een ander scherm. Wat je daar typt, blijft staan.
+  - Bevestig je een instructie of corrigeer je een waarde, dan blijven andere getypte waarden op hetzelfde scherm staan.
+  - Je krijgt ook een melding als je een stap start of een middel kiest en meteen weggaat, zowel gelukt als mislukt.
+  - Wijzig je je wachtwoord en logt er intussen een ander in, dan blijft die ingelogd.
+  - Batch opzoeken toont na een besluit altijd de nieuwe stand. Kan de lijst van een stap niet worden geladen, dan zie je een uitleg met "Opnieuw proberen".
+
+- Punten uit de onafhankelijke controle van H1 (G-H1-B4, #160, D180):
+  - Ga je naar een ander scherm terwijl de server nog bezig is met "Nu versturen", een besluit of een correctie, dan verschijnt het oude scherm er niet meer overheen. Wat je intussen typt, blijft staan.
+  - "Waarden gecontroleerd" komt ook vrij als eerder opgeslagen invoer is verstuurd terwijl er nog iets getypt staat.
+  - Logt een ander in terwijl jouw Opnieuw starten loopt, dan krijgt die een duidelijke uitleg en een bijgewerkte lijst.
+
+- Kleine punten na de laatste beoordeling van H1 (G-H1-B3, #160, D179):
+  - "Waarden gecontroleerd" werkt ook als je na een verbroken verbinding opnieuw inlogt in een ander tabblad. Wat je had getypt, blijft staan.
+  - Verlaat je Verzenden terwijl het nog laadt, dan verschijnt het niet meer over het volgende scherm heen.
+  - Weigert de server Opnieuw starten terwijl je opnieuw inlogt, dan krijg je altijd de melding.
+
+- Herstel na de herbeoordeling van H1 (G-H1-B2, #160, D178, migratie 0290):
+  - Zonder verbinding toont een stap de nieuwste opdracht die de pc kent. Een terechte start wordt daardoor niet meer geweigerd omdat de lijst verouderd was.
+  - Log je opnieuw in terwijl een venster openstaat, dan gaat je besluit, middelstilstand of middelkeuze gewoon door. Stil stoppen gebeurt niet meer.
+  - Een vastgehouden batch blijft vastgehouden als de herbewerking wordt ingetrokken, en is dan nog vrij te geven in Batchuitvoering.
+  - "Waarden gecontroleerd" werkt zodra er weer verbinding is, zonder het scherm opnieuw te openen. De grenzen in die melding zijn afgerond zoals bij het veld.
+
+- Herstel na de beoordeling van H1 (G-H1-B1, #160, D177, migratie 0289):
+  - Is een lotweging gecorrigeerd nadat de pc de gegevens ophaalde, dan toont de lotstap de oude en de nieuwe grenzen. De melding blijft tot je bevestigt dat je de waarden hebt gecontroleerd.
+  - Een start die op oudere gegevens berust, wordt niet de uitvoering van een herbewerking die daarna is besteld.
+  - Log je in een ander tabblad opnieuw in, dan kun je hier gewoon metingen opslaan. Logt iemand anders in, dan wordt opslaan geweigerd met uitleg. Mislukt opslaan geeft altijd een melding.
+  - Een open venster of gewijzigde keuzelijst verdwijnt niet meer als de verbinding terugkomt, en een lijst blijft staan als de server traag reageert.
+  - De ploegleider kan een batch ook vasthouden bij een herbewerking na voltooiing. Batchuitvoering opent sneller.
+
+- Open herbewerking en lots zonder verbinding (#181, #182, D176, migratie 0288):
+  - Een batch met een open herbewerking heet "Herbewerking open", met stap en reden, tot alles opnieuw is gedaan en gekeurd.
+  - Een herbewerking van een batch die al voltooid was, kan weer op het invoerscherm starten; eerder ontbrak daarvoor het werkpakket.
+  - Een lotstap kun je ook zonder verbinding invullen, met de grenzen en instructies van het recept, als die in het werkpakket op de pc staan. Een middel kiezen blijft alleen met verbinding.
+
+- Rest van uitvoering en werken zonder verbinding (H1), met vier losse punten (#160, #165, #166, #167, #168, D175, migratie 0287):
+  - Na verzending toont een open registratie of lijst vanzelf de stand van de server; getypte invoer blijft staan.
+  - Direct na een start verschijnt niet meer af en toe "Registratie niet gevonden" terwijl de start is aangenomen.
+  - Een lotstap met recept vraagt pas invoer als de receptgegevens er zijn: uit het werkpakket (#182, hierboven) of van de server. Heeft de pc ze niet, dan wordt de start bewaard en volgt de invoer zodra er verbinding is.
+  - Vastgehouden en andere niet te starten batches staan apart van "Klaar om te starten"; de tegels tellen ze apart, ook lots die nog niet compleet zijn.
+  - Herladen zonder verbinding toont de stappen en batches uit het werkpakket, met herbewerking en reden.
+  - Een zaak ter beoordeling noemt batch of lot, stap en receptfase in plaats van een technisch pad.
+  - De geschiedenis van een batch of lot toont de receptfase; een herhaalde fase telt niet als nieuwe poging.
+  - Een laat antwoord van de server overschrijft geen meting die intussen is ingevoerd (#165).
+  - Inloggen in een ander tabblad geldt ook voor de andere tabbladen van die pc (#166).
+  - De keuzelijst bij Middelen is breed genoeg (#167).
+  - Reageert de server niet, dan verschijnt een melding en gaat het scherm verder op de laatst bekende stand (#168).
+
 - Veilig bijwerken en bewaren, bundel vóór de pilot (#170, #173, #174, #176, #177, #179, #180, D174, migraties 0285 en 0286):
   - Van geweigerde wachtrijinvoer bewaart de server alleen de velden die hij kent (#170).
   - Een antwoord van de server dat niet te lezen is, telt niet meer als weigering: de invoer blijft wachten en gaat later opnieuw (#173).

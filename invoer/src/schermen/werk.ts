@@ -1,7 +1,8 @@
 // Stappenoverzicht en het werk binnen één stap.
 import { ApiFout, GeenVerbinding, haal, nieuwId, stuur } from "../api";
-import { sessie } from "../sessie";
-import { heeftRecht, heeftProductRecht, rechten } from "../rechten";
+import { assertScreenOwner, isCurrentPerson, isSamePerson, otherPersonMessage, currentPerson, sessie } from "../sessie";
+import { keepScreen, unsavedWork } from "../unsaved";
+import { ensureRights, heeftRecht, heeftProductRecht, rechten } from "../rechten";
 const enigRecht = (...codes: string[]) => heeftRecht(...codes) || !!rechten()?.products.some(p => codes.includes(p.permission));
 import { lokaleRegistraties, maakLot, restartStep, startStap, stappen } from "../registraties";
 import type { Overzicht, Registratie, Stap, Werkvoorraad } from "../types";
@@ -10,7 +11,7 @@ import { acties, isArchived, isRestartableStart, voegToe, type Actie } from "../
 import { vorigeOverdrachtBlok } from "./overdracht";
 import { lotComposition } from "./lot-composition";
 import { zetScanActie } from "../scan";
-import { geldig, leesWerkpakket, vernieuwWerkpakket, toepassingsStart, type ApplicationSelection, type PakketBatch } from "../werkpakket";
+import { currentWork, geldig, isBlockedInPackage, leesWerkpakket, storedPcSteps, storePcSteps, vernieuwWerkpakket, toepassingsStart, type ApplicationSelection, type PakketBatch } from "../werkpakket";
 
 /** Wat er lokaal al gebeurd is maar nog niet in de werkvoorraad van de server staat. */
 async function lokaleAanpassingen() {
@@ -40,7 +41,7 @@ function pasAan(stap: Stap, w: Werkvoorraad, l: Awaited<ReturnType<typeof lokale
   const wachtend = w.wachtend.filter(
     (x) => !l.gestart.has(`${stap.code}|${x.nummer}`) && !(stap.is_lot_stap && l.inLot.has(x.nummer)),
   );
-  return { open, wachtend };
+  return { ...w, open, wachtend };
 }
 
 // ---------- Keuring door Kwaliteit (#64) ----------
@@ -91,18 +92,39 @@ async function kwaliteitScherm() {
   );
 }
 
+/** #160/80 (D175): lots uit een work request die nu gevormd kunnen worden, en die nog niet compleet zijn. */
+async function lotFormationCounts(): Promise<{ formable: number; notReady: number } | null> {
+  if (!enigRecht("execution.lot.create")) return null;
+  const list = await stuur<WrLot[]>("GET", "/lots/work-requests").catch(() => null);
+  return Array.isArray(list) ? { formable: list.filter((wr) => !wr.blockers.length).length, notReady: list.filter((wr) => wr.blockers.length).length } : null;
+}
+
 export async function stappenScherm() {
   // Kwaliteit heeft een eigen startscherm (#88): zonder de aantallen per processtap.
   if (!enigRecht("execution.start","execution.record","execution.complete","execution.lot.create") && enigRecht("inspection.start","inspection.record","inspection.decide")) return kwaliteitScherm();
   const actueel = vastHouden();
   toon(h("h1", {}, "Kies een stap"), laden());
+  const pcSteps = async () => {
+    try {
+      const r = await haal<Stap[]>("/config/stappen?voorDezePc=true");
+      if (r.vers) void storePcSteps(r.data.map((s) => s.code));
+      return r;
+    } catch (e) {
+      // #160/59 (D175): na herladen zonder verbinding de bewaarde stappen van deze persoon op deze pc.
+      const stored = e instanceof GeenVerbinding ? await storedPcSteps() : null;
+      if (!stored) throw e;
+      return { data: stored, vers: false };
+    }
+  };
   let geladen;
   try {
     geladen = await Promise.all([
-      haal<Stap[]>("/config/stappen?voorDezePc=true"),
+      pcSteps(),
       haal<Overzicht[]>("/werkvoorraad").catch(() => ({ data: [] as Overzicht[], vers: false })),
       lokaleAanpassingen(),
       vorigeOverdrachtBlok(),
+      vernieuwWerkpakket().then(async (p) => p ?? await leesWerkpakket()),
+      lotFormationCounts(),
     ]);
   } catch (e) {
     // #150: zonder verbinding en zonder bewaarde stappenlijst geen onafgevangen fout, maar een melding.
@@ -111,14 +133,22 @@ export async function stappenScherm() {
       h("button", { class: "knop", onclick: () => void stappenScherm() }, "Opnieuw proberen"));
     return;
   }
-  const [{ data: alle }, overzicht, l, overdracht] = geladen;
+  const [{ data: alle }, overzicht, l, overdracht, pakket, lots] = geladen;
   if (!actueel()) return;
 
   const tegel = (s: Stap) => {
     const o = overzicht.data.find((x) => x.stapcode === s.code);
     const lokaalOpen = l.lokaal.filter((r) => r.stapcode === s.code && r.status === "open").length;
     const open = (o?.open ?? 0) + lokaalOpen;
-    const wachtend = o?.wachtend ?? 0;
+    // #160/122 en 59 (D175): dezelfde grens als in de stap zelf. Wat klaarstaat maar nu niet kan starten, telt apart; zonder
+    // overzicht van de server komt het aantal uit het werkpakket.
+    const ready = pakket?.batches.filter((b) => b.ready_steps?.includes(s.code) && !l.gestart.has(`${s.code}|${b.batchnummer}`)) ?? [];
+    const readyLots = pakket?.lots?.filter((x) => x.step_code === s.code && !l.gestart.has(`${s.code}|${x.lotnummer}`)).length ?? 0;
+    const waiting = o?.wachtend ?? (s.is_lot_stap ? 0 : ready.length + readyLots);
+    const blocked = s.is_lot_stap ? 0 : Math.min(waiting, ready.filter((b) => isBlockedInPackage(b, s.code, pakket!.version, !overzicht.vers)).length);
+    const formable = s.is_lot_stap ? lots?.formable ?? 0 : 0;
+    const wachtend = waiting - blocked + formable;
+    const notYet = s.is_lot_stap ? lots?.notReady ?? 0 : blocked;
     return h(
       "a",
       { class: open > 0 ? "tegel bezig" : wachtend > 0 ? "tegel" : "tegel leeg", href: `#/stap/${s.code}` },
@@ -131,6 +161,7 @@ export async function stappenScherm() {
         open > 0 && wachtend > 0 ? ", " : null,
         wachtend > 0 ? `${wachtend} klaar` : null,
         open === 0 && wachtend === 0 ? "Niets klaar" : null,
+        notYet > 0 ? h("span", { class: "tile-blocked" }, s.is_lot_stap ? `${notYet} nog niet compleet` : `${notYet} kan nu niet starten`) : null,
       ),
     );
   };
@@ -169,9 +200,11 @@ async function lopendeStilstand(code: string): Promise<Stilstand | null> {
 }
 
 async function stilstandMelden(s: Stap, opnieuw: () => void) {
+  const stillOpen = keepScreen();
   let oorzaken: Oorzaak[];
   try { oorzaken = (await haal<Oorzaak[]>("/stilstand/oorzaken")).data; } catch { return melding("De lijst met oorzaken is niet beschikbaar zonder verbinding", "fout"); }
   const groep: Record<string, string> = { storing: "Storing", wachten: "Wachten", gepland: "Gepland", overig: "Overig" };
+  if (!stillOpen()) return; // nog niets bevestigd: geen venster over een ander scherm (G-H1-B5-02, D181)
   const r = await vraag(`Stilstand in ${s.naam}`, [
     { naam: "oorzaak", label: "Oorzaak", opties: oorzaken.map((o): [string, string] => [o.code, `${groep[o.categorie] ?? o.categorie}: ${o.naam}`]) },
     { naam: "toelichting", label: "Toelichting", optioneel: true, hint: "Bijvoorbeeld welke machine of wat er gebeurt" },
@@ -185,7 +218,7 @@ async function stilstandMelden(s: Stap, opnieuw: () => void) {
     body: { id: nieuwId(), stapcode: s.code, oorzaak: o.code, oorzaaknaam: o.naam, toelichting: r.toelichting || null, begin_op: new Date().toISOString() },
   });
   melding("Stilstand gemeld", "ok");
-  opnieuw();
+  if (stillOpen()) opnieuw();
 }
 
 function stilstandBlok(st: Stilstand, s: Stap, magMelden: boolean, opnieuw: () => void) {
@@ -199,13 +232,14 @@ function stilstandBlok(st: Stilstand, s: Stap, magMelden: boolean, opnieuw: () =
       ? h("button", { class: "knop knop-hoofd", onclick: async () => {
           // D118 (#116.4): geen nieuwe eindnotitie bij processtapstilstand; herstelnotities horen bij de middelstilstand.
           // Bestaande notities blijven historie; de server neemt een notitie van oudere wachtrijen nog aan (D18).
+          const stillOpen = keepScreen();
           const r = await vraag("Stilstand beëindigen", [], "Beëindigen",
             `${s.naam} kan weer verder. Wat er aan een middel is hersteld, leg je vast bij de middelstilstand.`);
           if (!r) return;
           await voegToe({ omschrijving: `Stilstand ${s.code} beëindigd`, methode: "POST", pad: `/stilstand/${st.id}/einde`,
             body: { eind_op: new Date().toISOString() } });
           melding("Stilstand beëindigd", "ok");
-          opnieuw();
+          if (stillOpen()) opnieuw();
         } }, "Stilstand beëindigen")
       : null);
 }
@@ -218,9 +252,19 @@ let pendingMiddel:{token:string|null;body:MiddelMelding}|null=null;
 let middelVerzoekBezig=false;
 export async function middelstilstandBlok(s:Stap, opnieuw:()=>void, actueel:()=>boolean):Promise<Node|null>{
   const token=sessie.token;
-  const geldig=()=>actueel()&&token===sessie.token&&sessie.geldig()&&heeftRecht("downtime.record");
+  const geldig=()=>actueel()&&isSamePerson(token)&&heeftRecht("downtime.record");
   if(!geldig()||s.soort!=="proces")return null;
-  if(pendingMiddel&&pendingMiddel.token!==token)pendingMiddel=null;
+  if(pendingMiddel&&!isSamePerson(pendingMiddel.token))pendingMiddel=null;
+  // G-H1-B2-02 (D178): wat is bevestigd, stopt nooit stil. Dezelfde persoon gaat door op zijn nieuwe aanmelding.
+  const authorized=async()=>{
+    assertScreenOwner();
+    if(!isSamePerson(token))throw new Error(otherPersonMessage());
+    await ensureRights();
+    if(!heeftRecht("downtime.record"))throw new Error("Geen MES-bevoegdheid voor deze handeling");
+    assertScreenOwner();
+    return {authorization:"Bearer "+sessie.token};
+  };
+  const show=(text:string)=>{if(actueel())error.textContent=text;else melding(text,"fout");};
   const pad="/stilstand/middelen";
   const error=h("p",{class:"foutmelding",role:"alert"});
   const section=h("section",{class:"plan"},h("h2",{},"Middelstilstand (online)"),
@@ -230,25 +274,25 @@ export async function middelstilstandBlok(s:Stap, opnieuw:()=>void, actueel:()=>
     h("p",{class:"sub"},"Hier kun je geen middelstilstand melden: er is geen middel aan deze pc gekoppeld. "+
       "Maintenance koppelt het middel aan de pc (Maintenance → Werkstationkoppelingen)."));
   async function send(body:MiddelMelding){
-    if(!geldig()||middelVerzoekBezig)return;
-    if(!navigator.onLine){error.textContent="Geen verbinding; niets in de offlinewachtrij geplaatst.";return;}
+    if(middelVerzoekBezig)return melding("Er loopt al een melding; wacht op het antwoord","info");
+    const headers=await authorized();
+    if(!navigator.onLine){show("Geen verbinding; niets in de offlinewachtrij geplaatst.");return;}
     middelVerzoekBezig=true;
     pendingMiddel={token,body};
     try{
-      await stuur("POST",pad,body,{authorization:"Bearer "+token});
-      if(pendingMiddel?.body.id===body.id&&pendingMiddel.token===token)pendingMiddel=null;
-      if(geldig()){melding("Middelstilstand gemeld","ok");opnieuw();}
+      await stuur("POST",pad,body,headers);
+      if(pendingMiddel?.body.id===body.id)pendingMiddel=null;
+      melding("Middelstilstand gemeld","ok");
+      if(actueel())opnieuw();
     }catch(e){
       // Bij een ontbrekend/ambigu antwoord kan de server al hebben opgeslagen.
       // Hergebruik daarom exact dezelfde UUID en payload.
-      if(e instanceof ApiFout&&e.status>=400&&e.status<500&&pendingMiddel?.body.id===body.id&&pendingMiddel.token===token)pendingMiddel=null;
-      if(geldig()){
-        if(pendingMiddel?.body.id===body.id){melding("Uitkomst onzeker; probeer dezelfde melding opnieuw","fout");opnieuw();}
-        else error.textContent=(e as Error).message;
-      }
+      if(e instanceof ApiFout&&e.status>=400&&e.status<500&&pendingMiddel?.body.id===body.id)pendingMiddel=null;
+      if(pendingMiddel?.body.id===body.id){melding("Uitkomst onzeker; probeer dezelfde melding opnieuw","fout");if(actueel())opnieuw();}
+      else show((e as Error).message);
     }finally{middelVerzoekBezig=false;}
   }
-  if(pendingMiddel?.token===token){
+  if(pendingMiddel){
     const body=pendingMiddel.body;
     section.append(h("p",{class:"sub"},"Een eerder verstuurde middelmelding heeft nog geen bevestigd antwoord (stap "+body.stapcode+")."),
       h("button",{class:"knop knop-hoofd",onclick:()=>send(body)},"Zelfde melding opnieuw proberen"));
@@ -273,26 +317,28 @@ export async function middelstilstandBlok(s:Stap, opnieuw:()=>void, actueel:()=>
     h("div",{},h("div",{class:"rij-hoofd"},m.code+" — "+m.name),
       h("div",{class:"rij-info"},m.open_downtime_id?"Actieve middelstilstand":"Geen actieve middelstilstand geregistreerd")),
     m.open_downtime_id?h("button",{class:"knop",onclick:async()=>{
-      if(!geldig())return;
       const r=await vraag("Middelstilstand beëindigen",[{naam:"notitie",label:"Wat is er gedaan?",type:"tekstvak",optioneel:true,maxLengte:500}],"Beëindigen",m.name+" — dit is geen technische vrijgave.");
-      if(!r||!geldig())return;
-      if(!navigator.onLine){error.textContent="Geen verbinding; niets in de offlinewachtrij geplaatst.";return;}
+      if(!r)return;
+      if(!navigator.onLine){show("Geen verbinding; niets in de offlinewachtrij geplaatst.");return;}
+      const headers=await authorized();
       try{
-        await stuur("POST",pad+"/"+m.open_downtime_id+"/einde",{notitie:r.notitie?.trim()||""},{authorization:"Bearer "+token});
-        if(geldig()){melding("Middelstilstand beëindigd","ok");opnieuw();}
-      }catch(e){if(geldig()){error.textContent=(e as Error).message+" — vernieuw om de actuele stand te controleren.";}}
+        await stuur("POST",pad+"/"+m.open_downtime_id+"/einde",{notitie:r.notitie?.trim()||""},headers);
+        melding("Middelstilstand beëindigd","ok");
+        if(actueel())opnieuw();
+      }catch(e){show((e as Error).message+" — vernieuw om de actuele stand te controleren.");}
     }},"Beëindigen"):h("button",{class:"knop",onclick:async()=>{
-      if(!geldig()||pendingMiddel)return;
-      try{
-        const causes=await stuur<Oorzaak[]>("GET","/stilstand/oorzaken",undefined,{authorization:"Bearer "+token});
-        if(!geldig())return;
-        const r=await vraag("Middelstilstand melden",[
-          {naam:"oorzaak",label:"Oorzaak",opties:causes.map((o):[string,string]=>[o.code,o.naam])},
-          {naam:"toelichting",label:"Toelichting",optioneel:true,maxLengte:500}
-        ],"Melden",m.code+" — "+m.name);
-        if(!r||!geldig()||pendingMiddel)return;
-        await send({id:nieuwId(),stapcode:s.code,equipmentId:m.id,oorzaak:r.oorzaak,toelichting:r.toelichting?.trim()||null});
-      }catch(e){if(geldig())error.textContent=(e as Error).message;}
+      if(pendingMiddel)return melding("Een eerdere melding heeft nog geen bevestigd antwoord; vernieuw de lijst","info");
+      let causes:Oorzaak[];
+      try{causes=await stuur<Oorzaak[]>("GET","/stilstand/oorzaken",undefined,await authorized());}
+      catch(e){return show((e as Error).message);}
+      if(!actueel())return; // nog niets bevestigd: het scherm is intussen verlaten
+      const r=await vraag("Middelstilstand melden",[
+        {naam:"oorzaak",label:"Oorzaak",opties:causes.map((o):[string,string]=>[o.code,o.naam])},
+        {naam:"toelichting",label:"Toelichting",optioneel:true,maxLengte:500}
+      ],"Melden",m.code+" — "+m.name);
+      if(!r)return;
+      if(pendingMiddel)return melding("Een eerdere melding heeft nog geen bevestigd antwoord; vernieuw de lijst","info");
+      await send({id:nieuwId(),stapcode:s.code,equipmentId:m.id,oorzaak:r.oorzaak,toelichting:r.toelichting?.trim()||null});
     }},"Melden"))));
   section.append(list,retry());
   return section;
@@ -359,6 +405,7 @@ type StartBlockResult = { id: string; configuration_block: boolean; paper_fallba
  * doorgaan op papier vastleggen; nainvoeren kan pas als het recept van de batch is hersteld (geen achterdeur).
  */
 async function reportStartBlock(batchNumber: string, stepCode: string, stepName: string, blockText: string | null, refresh: () => void) {
+  const stillOpen = keepScreen(), person = currentPerson();
   const reason = blockText?.startsWith("Geen eenduidige batchtoepassing") ? "application_ambiguous" : "other";
   const answer = await vraag("Blokkade melden",
     [{ naam: "detail", label: "Toelichting", type: "tekstvak", optioneel: reason !== "other", maxLengte: 500,
@@ -380,6 +427,12 @@ async function reportStartBlock(batchNumber: string, stepCode: string, stepName:
       : "Blokkade gemeld. Beheer ziet hoe vaak deze blokkade voorkomt.", "ok");
     return;
   }
+  // Doorgaan op papier hoort bij wie de blokkade meldde (G-H1-B6-02, D182).
+  if (!isCurrentPerson(person)) {
+    melding(`De blokkade van ${stepCode} voor ${batchNumber} is gemeld door wie hiervoor was ingelogd. Doorgaan op papier is niet vastgelegd; meld de blokkade opnieuw als dat nodig is.`, "info");
+    return;
+  }
+  // De blokkade is al gemeld: het vervolg komt ook als het scherm intussen is verlaten.
   const paper = await vraag("Doorgaan op papier",
     [{ naam: "reason", label: "Reden", type: "tekstvak", maxLengte: 500 }], "Vastleggen",
     "De blokkade komt door de receptinstellingen. Werk verder op het lege formulier van deze stap. " +
@@ -388,7 +441,7 @@ async function reportStartBlock(batchNumber: string, stepCode: string, stepName:
   try {
     await stuur("POST", `/start-blocks/${result.id}/paper-fallback`, { reason: paper.reason.trim() });
     melding(`Doorgaan op papier vastgelegd voor ${batchNumber}. Gebruik het lege formulier van ${stepName}.`, "ok");
-    refresh();
+    if (stillOpen()) refresh();
   } catch (e) {
     melding((e as Error).message, "fout");
   }
@@ -413,20 +466,41 @@ export function recepttoepassingContext(pakket: PakketBatch | undefined, code: s
   }
 }
 
+/** G-H1-B1-01 (D177): blijft staan tot iemand bij de registratie bevestigt dat de waarden zijn gecontroleerd. */
+function startNotices(notices: Werkvoorraad["start_notices"]) {
+  return notices?.length ? h("section", { class: "start-notices", role: "status" }, h("h2", {}, `Waarden controleren (${notices.length})`),
+    h("p", { class: "waarschuwing" }, "Bij de start van deze lots golden andere grenzen of hoeveelheden dan op het scherm stonden."),
+    h("ul", { class: "lijst" }, notices.map((n) => h("li", {}, h("a", { class: "rij", href: `#/reg/${n.id}` },
+      h("div", {}, h("div", { class: "rij-hoofd" }, n.lotnummer)), h("span", { class: "knop knop-klein" }, "Controleren")))))) : null;
+}
+
+let latestStepDraw = 0;
+/** Een nieuwere opvraag van de lijst vervangt een oudere. Mislukt de nieuwste, dan nooit blijven laden (G-H1-B5-04, D181). */
 export async function stapScherm(code: string) {
+  const current = vastHouden(), draw = ++latestStepDraw;
+  const isLatest = () => current() && draw === latestStepDraw;
+  try { await drawStep(code, isLatest); }
+  catch (e) {
+    if (!isLatest()) return;
+    toon(h("h1", {}, code), h("p", { class: "leeg", role: "alert" }, `De lijst van deze stap kon niet worden geladen. ${(e as Error).message}`),
+      h("button", { class: "knop", onclick: () => void stapScherm(code) }, "Opnieuw proberen"));
+  }
+}
+async function drawStep(code: string, isLatest: () => boolean) {
   const actueel = vastHouden();
   toon(h("h1", {}, code), laden());
   const s = (await stappen()).find((x) => x.code === code);
   if (!s) {
-    toon(h("h1", {}, "Onbekende stap"), h("a", { href: "#/stappen" }, "Terug naar de stappen"));
+    if (isLatest()) toon(h("h1", {}, "Onbekende stap"), h("a", { href: "#/stappen" }, "Terug naar de stappen"));
     return;
   }
   let w: Werkvoorraad;
-  let vers = true;
+  let vers = true, listRequestedAt = 0;
   try {
     const r = await haal<Werkvoorraad>(`/werkvoorraad/${code}`);
     w = r.data;
     vers = r.vers;
+    listRequestedAt = r.requestedAt;
   } catch {
     w = { open: [], wachtend: [] };
     vers = false;
@@ -435,9 +509,8 @@ export async function stapScherm(code: string) {
   // verbinding staan de batches die volgens het pakket in deze stap klaarstonden weer in de lijst.
   const pakket = (vers ? await vernieuwWerkpakket() : null) ?? await leesWerkpakket();
   const pakketVan = (nummer: string) => pakket?.batches.find((b) => b.batchnummer === nummer);
-  if (!vers && pakket) for (const b of pakket.batches)
-    if (b.ready_steps?.includes(code) && !w.wachtend.some((x) => x.nummer === b.batchnummer) && !w.open.some((r) => r.batchnummer === b.batchnummer))
-      w.wachtend.push({ soort: "batch", nummer: b.batchnummer, sinds: null, product: b.product });
+  // G-H1-B2-01 (D178): per batch of lot de nieuwste van lijst en pakket.
+  if (!vers) w = currentWork(w, listRequestedAt, pakket, s);
   const localState = await lokaleAanpassingen();
   w = pasAan(s, w, localState);
   const [plan, voorstellen, stil, teKeuren, keuzes] = await Promise.all([planVandaag(code), s.is_lot_stap ? openVoorstellen() : Promise.resolve([]), lopendeStilstand(code),
@@ -447,7 +520,7 @@ export async function stapScherm(code: string) {
   const plek = new Map(plan.map((p) => [p.nummer, p.volgorde]));
   w.wachtend.sort((a, b) => (plek.get(a.nummer) ?? 1e6) - (plek.get(b.nummer) ?? 1e6));
   const eersteBatchStap = (await stappen()).filter((x) => x.niveau === "batch")[0]?.code;
-  if (!actueel()) return;
+  if (!isLatest()) return; // een nieuwere opvraag van deze lijst tekent zelf
 
   const isKeuring = s.soort === "keuring";
   const opVloer = heeftRecht("downtime.record") && !isKeuring;
@@ -460,7 +533,7 @@ export async function stapScherm(code: string) {
         : s.is_lot_stap ? "Hier worden batches één lot. Hoeveel staat bij het work request; bij oudere batches zonder recept zijn het er 4." : s.niveau === "batch" ? "Per batch" : "Per lot")),
     h("div", { class: "kop-rechts" },
       vers ? null : h("span", { class: "label label-wacht" }, "Laatst bekende stand"),
-      pakket?.batches.length ? h("span", { class: "label werkpakket-geldig" }, `Offline geldig tot ${tijd(pakket.offline_valid_until)}`) : null,
+      pakket && (pakket.batches.length || pakket.lots?.length) ? h("span", { class: "label werkpakket-geldig" }, `Offline geldig tot ${tijd(pakket.offline_valid_until)}`) : null,
       opVloer && !stil ? h("button", { class: "knop", onclick: () => stilstandMelden(s, opnieuw) }, "Stilstand melden") : null),
   );
 
@@ -478,14 +551,22 @@ export async function stapScherm(code: string) {
   // leidend bij een hold die na het ophalen van de werkvoorraad is opgelegd.
   const knownHold = (x: Werkvoorraad["wachtend"][number]) =>
     x.soort === "batch" && pakketVan(x.nummer)?.held === true;
+  // De uitkomst van een start hoort bij wie startte; een ander krijgt uitleg, niet de uitkomst zelf (D180, D181).
+  const explainToOther = (person: ReturnType<typeof currentPerson>, action: string, nr: string) => {
+    if (isCurrentPerson(person)) return false;
+    melding(`${action} van ${s.code} voor ${nr} hoorde bij wie hiervoor was ingelogd. Kijk in de lijst van deze stap hoe ${s.niveau === "batch" ? "de batch" : "het lot"} er nu voor staat.`, "info");
+    return true;
+  };
   const startWaiting = async (x: Werkvoorraad["wachtend"][number], context: ReturnType<typeof recepttoepassingContext>) => {
+    const person = currentPerson(), stillOpen = keepScreen();
     try {
       if (knownHold(x)) throw new Error("De ploegleider houdt deze batch vast. Een nieuwe stap start pas na vrijgeven.");
       if (context.blocked) throw new Error(context.label ?? "Recepttoepassing ontbreekt.");
-      const reg = await startStap(s.code, x.soort === "batch" ? { batchnummer: x.nummer } : { lotnummer: x.nummer }, context, x.product, x.herbewerking);
-      if (actueel()) location.hash = `#/reg/${reg.id}`;
+      const reg = await startStap(s.code, x.soort === "batch" ? { batchnummer: x.nummer } : { lotnummer: x.nummer }, context, x.product, x.herbewerking, x.lot_contract_required, x.start_expectation);
+      if (stillOpen()) location.hash = `#/reg/${reg.id}`;
+      else if (!explainToOther(person, "Starten", x.nummer)) melding(`${s.code} gestart voor ${x.nummer}`, "ok"); // nooit stil (G-H1-B5-08, D181)
     } catch (error) {
-      if (actueel()) melding((error as Error).message, "fout");
+      if (!explainToOther(person, "Starten", x.nummer)) melding((error as Error).message, "fout");
     }
   };
   // #169 pakket 2 (D171): eigen geweigerde start opnieuw starten, alleen met verbinding.
@@ -495,13 +576,25 @@ export async function stapScherm(code: string) {
   };
   const refusedStartFor = (x: Werkvoorraad["wachtend"][number]) => s.is_lot_stap ? undefined : localState.refused.get(`${s.code}|${x.nummer}`);
   const restartWaiting = async (x: Werkvoorraad["wachtend"][number], start: Actie, context: ReturnType<typeof recepttoepassingContext>) => {
+    const person = currentPerson(), hash = location.hash;
+    // Is het scherm intussen vernieuwd, dan is de lijst van vóór de uitkomst. Staat deze stap nog open, haal haar dan opnieuw op.
+    const refreshStep = () => { if (location.hash === hash && rechten() && !unsavedWork()) opnieuw(); };
+    // G-H1-B4-02 (D180): de uitkomst hoort bij wie opnieuw startte; een ander krijgt uitleg, niet de uitkomst zelf.
+    const forOther = () => {
+      if (!explainToOther(person, "Opnieuw starten", x.nummer)) return false;
+      refreshStep();
+      return true;
+    };
     try {
       if (knownHold(x)) throw new Error("De ploegleider houdt deze batch vast. Een nieuwe stap start pas na vrijgeven.");
       if (context.blocked) throw new Error(context.label ?? "Recepttoepassing ontbreekt.");
-      const reg = await restartStep(start, context, x.product);
+      const reg = await restartStep(start, context, x.product, x.start_expectation);
       if (actueel()) location.hash = `#/reg/${reg.id}`;
+      else if (!forOther()) { melding(`${s.code} opnieuw gestart voor ${x.nummer}`, "ok"); refreshStep(); } // vernieuwd of verlaten (D179)
     } catch (error) {
-      if (actueel()) { melding((error as Error).message, "fout"); opnieuw(); }
+      if (forOther()) return;
+      melding((error as Error).message, "fout");
+      refreshStep();
     }
   };
   const lotRecht = enigRecht("execution.lot.create");
@@ -510,13 +603,13 @@ export async function stapScherm(code: string) {
     ...lotSamenstellen(s, { ...w, wachtend: w.wachtend.filter(x => heeftProductRecht(x.product,"execution.lot.create")) }, voorstellen)];
   else {
     const eerste = eersteBatchStap === s.code;
-    klaar = [
-      h("h2", {}, s.is_lot_stap ? "Batches klaar voor een lot" : "Klaar om te starten"),
-      w.wachtend.length
-        ? h(
+    const expired = (x: Werkvoorraad["wachtend"][number]) => !vers && !!pakketVan(x.nummer) && !geldig(pakketVan(x.nummer)!);
+    // #160/122 (D175): wat nu niet kan starten, staat apart en nooit onder "Klaar om te starten".
+    const cannotStart = (x: Werkvoorraad["wachtend"][number]) => !s.is_lot_stap && (knownHold(x) || waitingContext(x).blocked || expired(x));
+    const rows = (list: Werkvoorraad["wachtend"]) => h(
             "ul",
             { class: "lijst" },
-            w.wachtend.map((x) => {
+            list.map((x) => {
               const context = waitingContext(x);
               const held = knownHold(x);
               const refused = refusedStartFor(x);
@@ -530,7 +623,7 @@ export async function stapScherm(code: string) {
                     // D157 (voorstel 9): wie mag vasthouden en vrijgeven, gaat direct naar deze batch in Batchuitvoering.
                     held && heeftProductRecht(x.product, "execution.hold")
                       ? h("a", { class: "knop knop-klein", href: `../portaal/index.html#/productie/uitvoering/${encodeURIComponent(x.nummer)}` }, "Naar Batchuitvoering") : null,
-                    !vers && pakketVan(x.nummer) && !geldig(pakketVan(x.nummer)!) ? h("span", { class: "label label-wacht" }, "Werkpakket verlopen") : null),
+                    expired(x) ? h("span", { class: "label label-wacht" }, "Werkpakket verlopen") : null),
                   h("div", { class: "rij-info" }, x.herbewerking
                     ? [x.product, `Terug naar deze stap: ${x.herbewerking}`].filter(Boolean).join(" · ")
                     : [x.product, eerste ? "Nog niet gestart" : x.sinds ? `Klaar sinds ${tijd(x.sinds)}` : ""].filter(Boolean).join(" · ")), context.label ? h("div", { class: "rij-info recepttoepassing" }, context.label) : null,
@@ -547,7 +640,7 @@ export async function stapScherm(code: string) {
                 !held && context.blocked && heeftProductRecht(x.product, "execution.start", "execution.record", "execution.correct")
                   ? h("button", { class: "knop", onclick: () => reportStartBlock(x.nummer, s.code, s.naam, context.label, opnieuw) }, "Blokkade melden")
                   : null,
-                !kanStarten(x.product) || s.is_lot_stap || context.blocked || held ? null : refused
+                !kanStarten(x.product) || s.is_lot_stap || cannotStart(x) ? null : refused
                   ? h("div", { class: "rij-keuze" },
                       h("button", { class: "knop knop-hoofd", disabled: !navigator.onLine, onclick: () => restartWaiting(x, refused, context) },
                         refused.restartId ? "Opnieuw proberen" : "Opnieuw starten"),
@@ -562,15 +655,23 @@ export async function stapScherm(code: string) {
                 ),
               );
             }),
-          )
+          );
+    const startable = w.wachtend.filter((x) => !cannotStart(x)), blocked = w.wachtend.filter(cannotStart);
+    klaar = [
+      h("h2", {}, s.is_lot_stap ? "Batches klaar voor een lot" : "Klaar om te starten"),
+      startable.length ? rows(startable)
+        : blocked.length ? h("p", { class: "leeg" }, "Er is nu niets dat kan starten.")
         : h("p", { class: "leeg" }, eerste ? "Er staat vandaag geen uitgegeven werk klaar in deze stap. Werk dat voor een latere dag is gepland, verschijnt op die dag. Moet er vandaag iets gebeuren? Vraag de ploegleider om werkuitgifte (ook voor spoedwerk)." : "Nog niets klaar voor deze stap."),
+      blocked.length ? h("h2", {}, `Kan nu niet starten (${blocked.length})`) : null,
+      blocked.length ? rows(blocked) : null,
     ].filter(Boolean) as Node[];
   }
+  if (!isLatest()) return; // de lotstap haalde nog werk op (G-H1-B6-01, D182)
   // Afgerond, maar wacht nog op de metingen en de vrijgave van Kwaliteit (#64).
   const wachtKwaliteit = teKeuren.length ? [h("h2", {}, `Wacht op Kwaliteit (${teKeuren.length})`), keuringLijst(teKeuren, false)] : [];
   // Middelstilstand mag nooit het laden van de bestaande stapregistraties blokkeren.
   const middelContainer=h("div",{});
-  toon(kop, stil ? stilstandBlok(stil, s, opVloer, opnieuw) : null, middelContainer, planBlok(plan), ...bezig, ...wachtKwaliteit, ...klaar);
+  toon(kop, stil ? stilstandBlok(stil, s, opVloer, opnieuw) : null, middelContainer, startNotices(w.start_notices), planBlok(plan), ...bezig, ...wachtKwaliteit, ...klaar);
   if(opVloer&&s.soort==="proces"){
     void middelstilstandBlok(s,opnieuw,()=>actueel()&&middelContainer.isConnected).then(blok=>{
       if(blok&&actueel()&&middelContainer.isConnected)middelContainer.replaceChildren(blok);
@@ -610,6 +711,7 @@ async function uitvoeringskeuzes(code: string): Promise<KeuzeBatch[]> {
 }
 async function keuzeMaken(b: KeuzeBatch, opnieuw: () => void) {
   if (b.open_change) { melding("Er loopt een wijzigingsaanvraag voor deze batch; kies na de afhandeling", "fout"); return; }
+  const stillOpen = keepScreen();
   const r = await vraag(`Uitvoeringskeuze ${b.batchnummer}`, [
     ...b.parameters.map(p => ({ naam: p.code, label: `${p.name} (${p.code})`, waarde: p.chosen ?? "",
       opties: [["", p.chosen ? "Huidige keuze houden" : "Recept zoals vrijgegeven"] as [string, string],
@@ -619,15 +721,24 @@ async function keuzeMaken(b: KeuzeBatch, opnieuw: () => void) {
   if (!r) return;
   const gekozen = b.parameters.filter(p => r[p.code] && r[p.code] !== p.chosen);
   if (!gekozen.length) { melding("Geen nieuwe keuze gemaakt", "info"); return; }
+  const person = currentPerson();
+  let recorded = 0;
   try {
-    for (const p of gekozen)
+    for (const p of gekozen) {
+      // Elke keuze hoort bij wie haar bevestigde (G-H1-B6-02, D182).
+      if (!isCurrentPerson(person)) {
+        melding(`Uitvoeringskeuze ${b.batchnummer}: ${recorded} van ${gekozen.length} keuzes zijn vastgelegd. Op deze pc is intussen iemand anders ingelogd; de rest is niet vastgelegd.`, "fout");
+        return;
+      }
       await stuur("POST", "/control-recipe-changes/options", { id: nieuwId(), batch_id: b.batch_id, parameter_code: p.code, option_code: r[p.code],
         remark: r.opmerking?.trim() || null });
+      recorded++;
+    }
     melding("Keuze vastgelegd", "ok");
   } catch (e) {
     melding(e instanceof GeenVerbinding ? "Een keuze vastleggen kan alleen met verbinding" : (e as Error).message, "fout");
   }
-  opnieuw();
+  if (stillOpen()) opnieuw();
 }
 
 /** Met verbinding meteen controleren of een nummer al bestaat; zonder verbinding controleert de server later. */
@@ -652,6 +763,7 @@ async function werkRequestLots(): Promise<Node[]> {
   const lijst = await stuur<WrLot[]>("GET", "/lots/work-requests").catch(() => null);
   if (!lijst?.length) return [];
   const vorm = async (wr: WrLot) => {
+    const stillOpen = keepScreen();
     const klaar = wr.batches.filter((b) => b.ready);
     const afwijkend = klaar.length !== wr.nominal_batch_count;
     const r = await vraag(`Lot vormen uit ${wr.code}`, [
@@ -668,7 +780,7 @@ async function werkRequestLots(): Promise<Node[]> {
       return melding(e instanceof GeenVerbinding ? "Geen verbinding; een lot uit een work request vorm je met verbinding." : (e as Error).message, "fout");
     }
     melding(`Lot ${r.lotnummer.trim().toUpperCase()} gevormd`, "ok");
-    location.hash = `#/reg/${registratieId}`;
+    if (stillOpen()) location.hash = `#/reg/${registratieId}`; // niet weg van een ander scherm (G-H1-B5-01, D181)
   };
   return [h("h2", {}, "Lots uit een work request"),
     h("ul", { class: "lijst" }, lijst.map((wr) => h("li", { class: "rij" },
@@ -696,7 +808,9 @@ function lotSamenstellen(s: Stap, w: Werkvoorraad, voorstellen: Voorstel[]): Nod
   knop.addEventListener("click", bezigBij(async () => {
     lotnr.value = lotnr.value.trim().toUpperCase();
     if (!lotnr.reportValidity()) return;
+    const stillOpen = keepScreen();
     if (await bestaatAl(`/lots/${lotnr.value}`)) return melding(`Lot ${lotnr.value} bestaat al`, "fout");
+    if (!stillOpen()) return; // nog niets bevestigd: geen venster over een ander scherm (D181)
     const batches = [...gekozen].sort();
     // Wijkt de keuze af van een lotvoorstel? Dan een reden vragen (de planner ziet die).
     const afwijkend = voorstellen.find((v) => v.batches.some((b) => gekozen.has(b.batchnummer)) &&
@@ -718,9 +832,9 @@ function lotSamenstellen(s: Stap, w: Werkvoorraad, voorstellen: Voorstel[]): Nod
     if (!batches.every(n => w.wachtend.some(x => x.nummer === n && heeftProductRecht(x.product,"execution.lot.create")))) return melding("Geen lotvormingsbevoegdheid voor alle batches", "fout");
     try {
       const reg = await maakLot(lotnr.value, batches, reden, w.wachtend.find((y) => y.nummer === batches[0])?.product);
-      location.hash = `#/reg/${reg.id}`;
+      if (stillOpen()) location.hash = `#/reg/${reg.id}`; else melding(`Lot ${lotnr.value} samengesteld`, "ok");
     } catch (e) {
-      melding(e instanceof ApiFout ? e.message : "Opslaan mislukt", "fout");
+      melding((e as Error).message || "Opslaan mislukt", "fout"); // altijd de reden (G-H1-B7-07, D183)
     }
   }));
 

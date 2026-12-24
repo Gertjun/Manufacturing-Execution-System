@@ -57,19 +57,31 @@ export const opslag = {
       queue.onsuccess = () => readCopy(tx.objectStore("cache"), prefix + id, (copy) => ok({ copy, queue: queue.result }));
     });
   },
-  /** Een kopie bewaren onder de enige sleutel; `next` krijgt de huidige kopie en geeft de te bewaren waarde. */
-  async putRegistrationCopy(prefix: string, id: string, next: (current: unknown) => unknown): Promise<unknown> {
+  /**
+   * Een kopie bewaren onder de enige sleutel; `next` krijgt de huidige kopie en geeft de te bewaren waarde.
+   * #165 (D175): met `keep` leest dezelfde transactie ook de wachtrij. Zegt `keep` dat er nog invoer openstaat, dan blijft een
+   * bestaande kopie ongewijzigd en komt zij terug; tussen die toets en het schrijven kan geen nieuwe invoer komen.
+   */
+  async putRegistrationCopy(prefix: string, id: string, next: (current: unknown) => unknown, keep?: (queue: unknown[]) => boolean): Promise<unknown> {
     const db = await open();
     return new Promise((ok, fout) => {
-      const tx = db.transaction(["cache"], "readwrite");
+      const tx = db.transaction(keep ? ["wachtrij", "cache"] : ["cache"], "readwrite");
       const cache = tx.objectStore("cache");
       let stored: unknown;
       tx.oncomplete = () => ok(stored);
       tx.onabort = () => fout(tx.error ?? new Error("Opslagtransactie afgebroken"));
-      readCopy(cache, prefix + id, (current) => {
+      const write = (pending: boolean) => readCopy(cache, prefix + id, (current) => {
+        if (pending && current !== undefined) { stored = current; return; }
         stored = next(current);
         cache.put(stored, prefix + id);
       });
+      if (!keep) return write(false);
+      const queue = tx.objectStore("wachtrij").getAll();
+      queue.onsuccess = () => {
+        let pending: boolean;
+        try { pending = keep(queue.result); } catch (e) { tx.abort(); return fout(e); }
+        write(pending);
+      };
     });
   },
   /**

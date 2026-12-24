@@ -4668,6 +4668,16 @@ describe("#121 procedure-uitvoering API (instructies, vasthouden, ISA-88-status,
     assert.ok(mijn.body.some((z:any)=>z.batchnummer===nr&&z.reason==="Fictief: geweigerd"&&z.status==="open"&&!("payload" in z)));
     // #161 (keuze A): de eigen verzoeksleutel komt mee, zodat de pc de lokale kopie na afhandeling kan opruimen.
     assert.ok(mijn.body.some((z:any)=>z.batchnummer===nr&&z.request_key===sleutel),JSON.stringify(mijn.body));
+    // #160 H1 (0287, D175): de zaak noemt batch en stap; vervolginvoer die op het vasthouden wordt geweigerd ook.
+    const vervolg=await verzoek("POST",`/registraties/${s1.body.id}/afronden`,await login("operator.b","PC-02"),undefined,{"x-batchgui-moment":new Date().toISOString(),"x-batchgui-verzonden":new Date().toISOString()});
+    assert.equal(vervolg.status>=400&&vervolg.status<500,true,String(vervolg.status));
+    const vanB=(await verzoek("GET","/conflicten/offline-invoer/mijn",await login("operator.b","PC-02"))).body.find((z:any)=>z.source_path===`/registraties/${s1.body.id}/afronden`);
+    assert.deepEqual([vanB?.batchnummer,vanB?.context?.kind,vanB?.context?.number,vanB?.context?.step_code],[null,"batch",nr,steps[0].code],JSON.stringify(vanB));
+    assert.equal(typeof vanB.context.recipe_phase?.element_code,"string");
+    // Geschiedenis: receptfase en poging binnen die fase.
+    const historie=await verzoek("GET",`/batches/${nr}`,opa);
+    assert.equal(historie.status,200);
+    assert.deepEqual(historie.body.registraties.map((r:any)=>[r.stapcode,typeof r.recipe_phase?.element_name,r.recipe_phase?.attempt_no]),[[steps[0].code,"string",1],[steps[1].code,"string",1]]);
     assert.equal((await verzoek("GET","/conflicten/offline-invoer/mijn",sv)).body.some((z:any)=>z.batchnummer===nr),false);
   });
 
@@ -4677,6 +4687,54 @@ describe("#121 procedure-uitvoering API (instructies, vasthouden, ISA-88-status,
        JOIN fabriek.recipe_release r ON r.id=w.norm_recipe_release_id JOIN fabriek.master_recipe m ON m.id=r.master_recipe_id
       WHERE m.code='CR121-MAIN' AND j.status='completed' AND w.status='planned' LIMIT 1`);
     assert.ok(wr,"work request met voltooide batch uit de #121-test");
+    // #181 (0288, D176): een herbewerking na voltooiing. De batch blijft zichtbaar, staat weer in het werkpakket en kan starten.
+    {
+      const sv=await login("mes.cr121.supervisor");
+      const {rows:[b]}=await beheerDb.query(`SELECT b.id,b.batchnummer FROM fabriek.batch b JOIN fabriek.job_order j ON j.batch_id=b.id WHERE j.work_request_id=$1 AND j.status='completed'`,[wr.id]);
+      const uitvoering=async()=>(await verzoek("GET","/control-recipe-changes/execution",sv)).body.find((x:any)=>x.batchnummer===b.batchnummer);
+      const inPackage=async()=>(await verzoek("GET","/werkvoorraad/werkpakket",opa)).body.batches.find((x:any)=>x.batchnummer===b.batchnummer);
+      assert.equal(await uitvoering(),undefined,"voltooide batch staat niet in de uitvoering");
+      assert.equal(await inPackage(),undefined);
+      const {rows:[laatste]}=await beheerDb.query(`SELECT s.id,s.code FROM fabriek.stapregistratie r JOIN fabriek.processtap s ON s.id=r.processtap_id WHERE r.batch_id=$1 ORDER BY r.gestart_op DESC LIMIT 1`,[b.id]);
+      const {rows:[kw]}=await beheerDb.query("SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam='kwaliteit'");
+      const {rows:[{id:rework}]}=await beheerDb.query("INSERT INTO fabriek.herbewerking(batch_id,processtap_id,reden,aangemaakt_door) VALUES ($1,$2,'Fictief: opnieuw drogen',$3) RETURNING id",[b.id,laatste.id,kw?.id??(await beheerDb.query("SELECT id FROM fabriek.gebruiker LIMIT 1")).rows[0].id]);
+      const u=await uitvoering();
+      assert.deepEqual([u?.state,u?.rework?.status,u?.rework?.processtap_code,u?.rework?.reason,u?.job_status],["rework","open",laatste.code,"Fictief: opnieuw drogen","completed"],JSON.stringify(u));
+      const p=await inPackage();
+      assert.deepEqual([p?.rework,p?.ready_steps,p?.state],[{id:rework,processtap_code:laatste.code,reason:"Fictief: opnieuw drogen"},[laatste.code],"rework"]);
+      assert.ok(Date.parse(p.valid_until)>Date.now(),"het einde van de werkvrijgave telt niet voor een herbewerking");
+      assert.equal((await verzoek("GET",`/batches/${b.batchnummer}`,opa)).body.rework.status,"open");
+      const lots=(await verzoek("GET","/lots/work-requests",opa)).body.find((x:any)=>x.work_request_id===wr.id);
+      assert.ok(lots.blockers.length>0,"geen lot zolang de herbewerking openstaat");
+      const st=p.steps.find((x:any)=>x.processtap_code===laatste.code);
+      // G-H1-B1-02 (0289, D177): een start van vóór deze herbewerking wordt niet de uitvoering ervan; de verwachting uit pakket en lijst wel.
+      const startBody={stapcode:laatste.code,batchnummer:b.batchnummer,control_recipe_revisie_id:p.control_recipe.revision_id,control_recipe_stap_id:st.control_recipe_stap_id};
+      const row=(await verzoek("GET",`/werkvoorraad/${laatste.code}`,opa)).body.wachtend.find((x:any)=>x.nummer===b.batchnummer);
+      assert.deepEqual(row.start_expectation,{attempt:p.attempts[laatste.code]+1,rework_id:rework});
+      const early=await verzoek("POST","/registraties",opa,{...startBody,id:randomUUID(),expected_attempt:p.attempts[laatste.code],expected_rework_id:null});
+      assert.equal(early.status,409,JSON.stringify(early.body)); assert.match(early.body.fout,/intussen opnieuw besteld/);
+      assert.equal((await beheerDb.query("SELECT status FROM fabriek.herbewerking WHERE id=$1",[rework])).rows[0].status,"open");
+      for (const half of [{expected_attempt:1},{expected_rework_id:null},{weighing_basis:[randomUUID()]}])
+        assert.equal((await verzoek("POST","/registraties",opa,{...startBody,id:randomUUID(),...half})).status,400,JSON.stringify(half));
+      const goodBody={...startBody,id:randomUUID(),expected_attempt:row.start_expectation.attempt,expected_rework_id:rework};
+      const start=await verzoek("POST","/registraties",opa,goodBody);
+      assert.equal(start.status,201,JSON.stringify(start.body));
+      assert.equal((await verzoek("POST","/registraties",opa,goodBody)).status,200,"dezelfde start opnieuw versturen");
+      if (start.status===201) {
+        assert.equal((await uitvoering()).rework.status,"running");
+        if (waardenVoor(start.body).length) assert.equal((await verzoek("POST",`/registraties/${start.body.id}/waarden`,opa,{waarden:waardenVoor(start.body)})).status,200);
+        const gs=start.body.grondstoffen.filter((g:any)=>g.verplicht&&!g.gebruik);
+        if (gs.length) assert.equal((await verzoek("POST",`/registraties/${start.body.id}/grondstoffen`,opa,{grondstoffen:gs.map((g:any)=>({id:randomUUID(),code:g.code,partij:`LEV-${g.code}-TEST`,hoeveelheid:120}))})).status,200);
+        for (const i of start.body.control_recipe.instructies) assert.equal((await verzoek("POST",`/registraties/${start.body.id}/instructies`,opa,{id:randomUUID(),code:i.code,tekst:i.tekst})).status,200);
+        const af=await verzoek("POST",`/registraties/${start.body.id}/afronden`,opa);
+        assert.equal(af.status,200,JSON.stringify(af.body));
+      } else assert.fail("herbewerking na voltooiing start niet: "+JSON.stringify(start.body));
+      const keuring=await beheerDb.query("SELECT k.id FROM fabriek.keuring k WHERE k.stapregistratie_id=$1 AND k.status='open'",[start.body.id]);
+      if (keuring.rows.length) { assert.equal((await uitvoering()).rework.status,"quality"); await beheerDb.query("UPDATE fabriek.keuring SET status='vrijgegeven',besloten_op=now() WHERE id=$1",[keuring.rows[0].id]); }
+      assert.equal(await uitvoering(),undefined,"na de herbewerking weer voltooid");
+      assert.equal((await verzoek("GET",`/batches/${b.batchnummer}`,opa)).body.rework,null);
+      assert.ok(rework);
+    }
     assert.equal((await verzoek("GET","/lots/work-requests")).status,401);
     const lijst=await verzoek("GET","/lots/work-requests",opa);
     assert.equal(lijst.status,200,JSON.stringify(lijst.body));
@@ -4692,6 +4750,19 @@ describe("#121 procedure-uitvoering API (instructies, vasthouden, ISA-88-status,
     assert.equal((await verzoek("POST",`/lots/work-requests/${wr.id}`,opa,{...body,reden:"Fictief: één batch in dit lot"})).body.status,"replayed");
     const {rows:[x]}=await beheerDb.query("SELECT actual_batch_count,deviation_reason FROM fabriek.lot_control_recipe c JOIN fabriek.lot l ON l.id=c.lot_id WHERE l.lotnummer='L-2026-8201'");
     assert.deepEqual([x.actual_batch_count,x.deviation_reason],[1,"Fictief: één batch in dit lot"]);
+    // #160/128 (D175): een lotstap met lotcontract vraagt de receptgegevens van de server; het oude veld blijft bij een lot
+    // onwaar, want een ouder invoerscherm leest dat als ontbrekend werkpakket (D18).
+    const {rows:contract}=await beheerDb.query("SELECT 1 FROM fabriek.lot l CROSS JOIN LATERAL fabriek.lot_contract_progress(l.id) WHERE l.lotnummer='L-2026-8201'");
+    const {rows:lotstappen}=await beheerDb.query("SELECT code FROM fabriek.processtap WHERE niveau='lot' AND NOT is_lot_stap AND actief ORDER BY volgorde");
+    const wachtend:any[]=[];
+    for (const {code} of lotstappen) wachtend.push(...(await verzoek("GET",`/werkvoorraad/${code}`,opa)).body.wachtend);
+    assert.ok(wachtend.every((w:any)=>w.recipe_application_required===false),"geen batchveld op een lot");
+    for (const w of wachtend) {
+      const {rows}=await beheerDb.query("SELECT count(p.application_id)::int AS n FROM fabriek.lot l LEFT JOIN LATERAL fabriek.lot_contract_progress(l.id) p ON true WHERE l.lotnummer=$1",[w.nummer]);
+      assert.equal(w.lot_contract_required,rows[0].n>0,w.nummer);
+    }
+    const lotdetail=(await verzoek("GET","/lots/L-2026-8201",opa)).body;
+    assert.equal(lotdetail.registraties.length>0&&lotdetail.registraties.every((r:any)=>(typeof r.recipe_phase==="object")===(contract.length>0)),true,JSON.stringify(lotdetail.registraties));
   });
 });
 

@@ -5,7 +5,7 @@ import type { Registratie } from "./types";
 
 export function registratieIdentiteit(): string {
   const i = sessie.inhoud();
-  if (!sessie.geldig() || !i?.sub || !i.operatorId) throw new Error("Persoonlijke sessie vereist");
+  if (!sessie.geldig() || !i?.sub || !i.operatorId) throw new Error(sessie.geldig() ? "Log eerst in met je eigen account." : "Je bent op deze pc niet meer ingelogd. Log opnieuw in met je eigen account.");
   return i.sub + ":" + i.operatorId;
 }
 // Registratie-ID's in de sleutel altijd in kleine letters; één sleutel per registratie en persoon. Andere schrijfwijzen
@@ -104,8 +104,11 @@ export const needsEquipmentRefresh = (copy: Registratie | undefined) => !!(copy 
  * Een serverversie (lokaal=false) wist de ongeldig-markering; een lokale opslag neemt een bestaande markering over
  * (G-161-B5 R01). Elke opslag krijgt een nieuwe versie. `baseRevision`: `copyRevision` van vóór het
  * serververzoek; verplicht, zodat geen antwoordpad hem stil kan vergeten (G-163-B2 N03).
+ * #165 (D175): `keep` toetst in dezelfde transactie de wachtrij. Staat er dan nog invoer open, dan blijft de kopie met die
+ * invoer staan en komt zij terug; het antwoord op die invoer brengt later de serverstand.
  */
-export async function bewaarEigenRegistratie(reg: Registratie, identiteit: string, baseRevision: string | undefined): Promise<Registratie> {
+export async function bewaarEigenRegistratie(reg: Registratie, identiteit: string, baseRevision: string | undefined,
+    keep?: (queue: unknown[]) => boolean): Promise<Registratie> {
   const stored = await opslag.putRegistrationCopy(registrationCachePrefix(identiteit), reg.id.toLowerCase(), (value) => {
     const current = value as CachedCopy | undefined;
     const stale = reg.lokaal && !!current?.staleAfterRejection;
@@ -114,7 +117,7 @@ export async function bewaarEigenRegistratie(reg: Registratie, identiteit: strin
     if (!next.equipmentRefresh) delete next.equipmentRefresh;
     if (stale) next.staleAfterRejection = true; else delete next.staleAfterRejection;
     return next;
-  }) as Registratie;
+  }, keep) as Registratie;
   return stored;
 }
 /** De versie van de bevestigde middelen in de eigen kopie; vóór een serververzoek lezen en bij het bewaren meegeven. */
@@ -177,9 +180,13 @@ export const STALE_COPY_MESSAGE = "Eerdere invoer op deze registratie is centraa
 export async function isLocalCopyStale(id: string, identiteit: string): Promise<boolean> {
   return !!(await leesEigenRegistratie(id, identiteit))?.staleAfterRejection;
 }
+export const CONTEXT_PENDING_MESSAGE = "De receptgegevens van deze lotstap zijn nog niet opgehaald. Invoeren kan zodra de server je start heeft bevestigd.";
 /** G-161-B5 R01: geen nieuwe optimistische invoer op een ongeldige lokale kopie (vroege, gebruiksvriendelijke controle). */
 export async function assertLocalCopyUsable(id: string) {
-  if (await isLocalCopyStale(id, registratieIdentiteit())) throw new Error(STALE_COPY_MESSAGE);
+  const copy = await leesEigenRegistratie(id, registratieIdentiteit());
+  if (copy?.staleAfterRejection) throw new Error(STALE_COPY_MESSAGE);
+  // #160/128 (D175): geen invoer zonder het bevroren lotcontract.
+  if (copy?.contextPending) throw new Error(CONTEXT_PENDING_MESSAGE);
 }
 /** Een nieuwe versie-aanduiding voor een optimistische opslag. */
 export const nextCacheRevision = newRevision;

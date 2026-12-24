@@ -5,7 +5,7 @@ import { invoerContext, invoerTransactie, persoonlijkeTransactie } from "../auth
 import { personalSession, requireTransactionPermission } from "../modules/authorization/access.js";
 import { inTransactie, lees } from "../db.js";
 import { ApiFout, niet } from "../fouten.js";
-import { registratieDetail } from "./registraties.js";
+import { registratieDetail, withRecipePhases } from "./registraties.js";
 import { BatchNummer, LotNummer, PaspoortRegel, RegistratieDetail, RegistratieKort, REGISTRATIE_SQL, StapCode, NulGetal } from "./schemas.js";
 
 import { measurementEvidenceColumns, measurementEvidenceJoin } from "./measurement-evidence.js";
@@ -168,9 +168,10 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
     async (req) => {
       const [lot] = await lees(app.db, `${LOT_SQL} WHERE l.lotnummer = $1 AND authorization_read_lot($2,l.id) GROUP BY l.id`, [req.params.lotnummer,req.user.sub]);
       if (!lot) throw niet("Lot");
-      const registraties = await lees(app.db, `${REGISTRATIE_SQL} WHERE l.lotnummer = $1 ORDER BY s.volgorde, r.poging`, [
+      // Op volgorde van uitvoering, zoals bij een batch: een herhaalde lotstap staat dan op haar eigen plek (D175).
+      const registraties = await withRecipePhases(app.db, await lees(app.db, `${REGISTRATIE_SQL} WHERE l.lotnummer = $1 ORDER BY r.gestart_op, s.volgorde`, [
         req.params.lotnummer,
-      ]);
+      ]));
       return { ...lot, registraties } as never;
     },
   );

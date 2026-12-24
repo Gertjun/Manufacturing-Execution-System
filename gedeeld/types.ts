@@ -173,10 +173,16 @@ export interface Registratie {
     /** Materialen van deze receptfase (D149). */
     materialen?: { code: string; materiaal: string; naam: string; revisie: number; richting: "input" | "output";
       hoeveelheid: number | null; eenheid: string; grondstof: string | null }[] } | null;
+  /** Bij de start golden andere grenzen of hoeveelheden dan getoond (D177); aanwezig tot de medewerker dat bevestigt. */
+  start_context_changes?: StartContextChange[];
   /** Open conflicten: een veld of grondstof is twee keer ingevuld (sinds 0.52.0, #85). */
   conflicten?: Conflict[];
   /** Alleen lokaal: er wachten nog acties voor deze registratie. */
   lokaal?: boolean;
+  /** Alleen lokaal (D175): lotstap met lotcontract waarvan de server de start nog niet bevestigde; nog geen invoer. */
+  contextPending?: boolean;
+  /** Geschiedenis van een batch of lot (D175): receptfase, voorkomen en poging binnen die fase. */
+  recipe_phase?: { element_code: string; element_name: string; repeat_no?: number; repeat_count?: number; attempt_no?: number | null };
 }
 
 export interface Instructie {
@@ -188,8 +194,17 @@ export interface Instructie {
 
 export interface Werkvoorraad {
   open: Registratie[];
-  wachtend: { soort: "batch" | "lot"; nummer: string; sinds: string | null; product?: string | null; herbewerking?: string | null; recipe_application_required?: boolean }[];
+  wachtend: { soort: "batch" | "lot"; nummer: string; sinds: string | null; product?: string | null; herbewerking?: string | null; recipe_application_required?: boolean;
+    /** Lot met lotcontract (D175): invoer pas na bevestiging van de start. */
+    lot_contract_required?: boolean;
+    /** Wat er te starten was toen de lijst werd opgehaald (D177); gaat mee met de start. */
+    start_expectation?: StartExpectation | null }[];
+  /** Lots waarvan de grenzen bij de start afweken van wat de medewerker zag (D177). */
+  start_notices?: { id: string; lotnummer: string }[];
 }
+export interface StartExpectation { attempt: number; rework_id: string | null }
+/** Eén verschil tussen de getoonde en de bij de start vastgelegde receptgegevens (D177). */
+export interface StartContextChange { kind: "field" | "material"; code: string; unit: string | null; shown: Record<string, number | null>; applied: Record<string, number | null> }
 
 export interface Overzicht {
   stapcode: string;

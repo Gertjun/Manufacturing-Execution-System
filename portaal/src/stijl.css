@@ -588,7 +588,7 @@ a.merk:hover { text-decoration: underline; }
 /* #121: ISA-88-status van een batch (tekst draagt de betekenis) */
 .label-uitvoering-ready { color: var(--actie); }
 .label-uitvoering-running { color: var(--actie); background: var(--actie-vlak); }
-.label-uitvoering-held { color: var(--tol); }
+.label-uitvoering-held, .label-uitvoering-rework { color: var(--tol); } /* naam-ok: bestaand voorvoegsel label-uitvoering- met de status */
 .label-uitvoering-complete { color: var(--ok); }
 .label-uitvoering-aborted, .label-uitvoering-cancelled { color: var(--inkt-zacht); border-style: dashed; }
 .batchuitvoering .blok-kop { display: flex; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }

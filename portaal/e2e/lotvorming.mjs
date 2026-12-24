@@ -69,6 +69,17 @@ try {
   check("Geen ontbrekende grondslag of vormingsfase", !/zonder grondslag|Vormingsfase ontbreekt/.test(text));
   if (process.env.MES_SCREENSHOTS === "review") await lot.screenshot({ path: `${SHOTS}/01-receptinhoud-lot.png` });
 
+  // #182 (D176): de receptgegevens vóór de start (werkpakket) zijn precies die van de registratie erna, voor elke lotstap in de testdata.
+  const [same] = await q(`SELECT count(*)::int AS n, count(*) FILTER (WHERE EXISTS (SELECT 1 FROM fabriek.lot_contract_applied_scale s WHERE s.registration_id=t.registration_id))::int AS weighed,
+      count(*) FILTER (WHERE nullif(c.x->'fields','[]') IS DISTINCT FROM (SELECT jsonb_agg(f-'lot_application_id'-'parameter_id' ORDER BY f->>'veld_code') FROM jsonb_array_elements(c.y->'fields') f)
+        OR nullif(c.x->'instructions','[]') IS DISTINCT FROM (SELECT jsonb_agg(i-'confirmed_at'-'confirmed_by_name' ORDER BY o) FROM jsonb_array_elements(c.y->'instructions') WITH ORDINALITY z(i,o))
+        OR c.x->'occurrence' IS DISTINCT FROM c.y->'occurrence' OR c.x->'code' IS DISTINCT FROM c.y->'code'
+        OR jsonb_array_length(c.x->'equipment_options') <> jsonb_array_length(coalesce(c.y->'equipment_options','[]'))
+        OR c.x->'materials' IS DISTINCT FROM c.m->'materials' OR c.x->'materials_governed' IS DISTINCT FROM c.m->'governed')::int AS different
+    FROM fabriek.lot_contract_attempt t CROSS JOIN LATERAL (SELECT fabriek.lot_contract_application_context(t.application_id) AS x,
+      fabriek.control_recipe_registration(t.registration_id) AS y, fabriek.control_recipe_registration_materials(t.registration_id) AS m) c`);
+  check("#182 receptgegevens vóór de start gelijk aan die van elke bestaande lotregistratie, ook op een lotweging", same.n > 100 && same.weighed > 20 && same.different === 0, JSON.stringify(same));
+
   console.log("\nDatabase: instructies en kwalificaties in lotfasen (D148, transactie zonder blijvende wijziging)");
   await db.query("BEGIN");
   try {
@@ -712,6 +723,173 @@ try {
   await row.getByText(/geen akkoord van de ploegleider/).first().waitFor({ timeout: 20000 });
   check("Invoerscherm na Niet akkoord: melding zichtbaar en Kiezen weer mogelijk", await chooseButton.count() === 1 && await finish.isDisabled());
   await shot("13-geen-akkoord");
+
+  console.log("\nLots in het werkpakket (#182, D176)");
+  const [readyLot] = await q("SELECT n.id, n.lotnummer FROM fabriek.lot n JOIN fabriek.lot_contract_snapshot s ON s.lot_id = n.id WHERE n.status = 'gereed' AND NOT EXISTS (SELECT 1 FROM fabriek.stapregistratie r WHERE r.lot_id = n.id AND r.status = 'open') AND NOT EXISTS (SELECT 1 FROM fabriek.herbewerking h WHERE h.lot_id = n.id AND h.status = 'open') ORDER BY n.lotnummer DESC LIMIT 1");
+  await q("INSERT INTO fabriek.herbewerking(lot_id,processtap_id,reden,aangemaakt_door) SELECT $1,(SELECT id FROM fabriek.processtap WHERE code='PS18'),'Fictief: opnieuw verpakken',id FROM fabriek.gebruiker WHERE gebruikersnaam='mes.quality.approver'", [readyLot.id]);
+  const [workstation] = await q("SELECT naam FROM fabriek.pc WHERE actief ORDER BY naam LIMIT 1");
+  const operator = (await (await fetch(`${BASIS}/auth/login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ gebruikersnaam: "mes.operator", wachtwoord: "demo", pc: workstation.naam }) })).json()).token;
+  const asOperator = async (method, path, body) => { const r = await fetch(BASIS + path, { method, headers: { authorization: `Bearer ${operator}`, ...(body ? { "content-type": "application/json" } : {}) }, body: body && JSON.stringify(body) }); return { status: r.status, body: await r.json() }; };
+  const packaged = (await asOperator("GET", "/werkvoorraad/werkpakket")).body.lots?.find((l) => l.lotnummer === readyLot.lotnummer);
+  check("Lot met herbewerking in het pakket: stap, reden en receptgegevens", packaged?.step_code === "PS18" && packaged.rework === "Fictief: opnieuw verpakken" && packaged.context?.code === `LCR-${readyLot.lotnummer}` && packaged.context.fields.length > 0, JSON.stringify(packaged)?.slice(0, 300));
+  const [other] = await q("SELECT id FROM fabriek.lot_contract_application WHERE lot_id = $1 AND id <> $2 LIMIT 1", [readyLot.id, packaged.application_id]);
+  const wrongId = crypto.randomUUID();
+  const wrong = await asOperator("POST", "/registraties", { id: wrongId, stapcode: "PS18", lotnummer: readyLot.lotnummer, lot_application_id: other.id });
+  check("Start voor een andere receptfase geweigerd, niets vastgelegd", wrong.status === 409 && /andere receptfase/.test(wrong.body.fout) && (await q("SELECT 1 FROM fabriek.stapregistratie WHERE id = $1", [wrongId])).length === 0
+    && (await q("SELECT 1 FROM fabriek.herbewerking WHERE lot_id = $1 AND status = 'open'", [readyLot.id])).length === 1, JSON.stringify(wrong));
+  const rightId = crypto.randomUUID(), rightBody = { id: rightId, stapcode: "PS18", lotnummer: readyLot.lotnummer, lot_application_id: packaged.application_id };
+  const right = await asOperator("POST", "/registraties", rightBody);
+  const bounds = (fields, code, lo, hi) => { const f = fields.find((x) => (x.veld_code ?? x.code) === code); return f && [lo(f), hi(f)]; };
+  const weighedField = packaged.context.fields.find((f) => f.process_lower !== null);
+  check("Start met de juiste receptfase: de server geeft dezelfde grenzen als het pakket", right.status === 201 && JSON.stringify(bounds(right.body.velden, weighedField.veld_code, (v) => v.recept.procesgrens_min, (v) => v.recept.procesgrens_max))
+    === JSON.stringify([weighedField.process_lower, weighedField.process_upper]), JSON.stringify(right.body).slice(0, 300));
+  check("Dezelfde start nog eens geeft dezelfde registratie", (await asOperator("POST", "/registraties", rightBody)).status === 200);
+  check("Een gestart lot staat niet meer in het pakket", !(await asOperator("GET", "/werkvoorraad/werkpakket")).body.lots.some((l) => l.lotnummer === readyLot.lotnummer));
+
+  console.log("\nGecorrigeerde weging en verwachte start (G-H1-B1-01 en 02, D177)");
+  const asUser = async (token, method, path, body) => { const r = await fetch(BASIS + path, { method, headers: { authorization: `Bearer ${token}`, ...(body ? { "content-type": "application/json" } : {}) }, body: body && JSON.stringify(body) }); return { status: r.status, body: await r.json() }; };
+  const tokenOf = async (name) => (await (await fetch(`${BASIS}/auth/login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ gebruikersnaam: name, wachtwoord: "demo", pc: workstation.naam }) })).json()).token;
+  const supervisorToken = await tokenOf("mes.supervisor");
+  // Lots die klaar zijn, met grenzen in PS18 op een eerdere lotweging.
+  const weighedLots = await q(`SELECT DISTINCT n.id, n.lotnummer FROM fabriek.lot n JOIN fabriek.lot_contract_attempt a ON true JOIN fabriek.lot_contract_application p ON p.id = a.application_id AND p.lot_id = n.id
+      JOIN fabriek.lot_contract_applied_scale s ON s.registration_id = a.registration_id JOIN fabriek.stapregistratie r ON r.id = a.registration_id JOIN fabriek.processtap ps ON ps.id = r.processtap_id AND ps.code = 'PS18'
+    WHERE n.status = 'gereed' AND n.id <> $1 AND NOT EXISTS (SELECT 1 FROM fabriek.stapregistratie x WHERE x.lot_id = n.id AND x.status = 'open')
+      AND NOT EXISTS (SELECT 1 FROM fabriek.herbewerking h WHERE h.lot_id = n.id AND h.status = 'open')
+      AND (SELECT count(*) FROM fabriek.lot_contract_application c WHERE c.lot_id = n.id AND c.application->>'step_id' = ps.id::text) = 1 ORDER BY n.lotnummer DESC LIMIT 4`, [readyLot.id]);
+  check("Testdata heeft vier lots met grenzen op een lotweging", weighedLots.length === 4, JSON.stringify(weighedLots));
+  const [corrected, unchanged, reordered, legacy] = weighedLots;
+  const order = async (target, step = "PS18") => (await q("INSERT INTO fabriek.herbewerking(lot_id,processtap_id,reden,aangemaakt_door) SELECT $1,(SELECT id FROM fabriek.processtap WHERE code=$2),'Fictief: opnieuw',id FROM fabriek.gebruiker WHERE gebruikersnaam='mes.quality.approver' RETURNING id", [target.id, step]))[0].id;
+  const inPackage = async (target, token = operator) => (await asUser(token, "GET", "/werkvoorraad/werkpakket")).body.lots?.find((l) => l.lotnummer === target.lotnummer);
+  const startBody = (target, l, extra = {}) => ({ id: crypto.randomUUID(), stapcode: "PS18", lotnummer: target.lotnummer, lot_application_id: l.application_id, weighing_basis: l.context.weighing_basis,
+    expected_attempt: l.expectation.attempt, expected_rework_id: l.expectation.rework_id, ...extra });
+  const orderId = await order(corrected), shown = await inPackage(corrected);
+  check("Pakket noemt de weging, de verwachte poging en de herbewerkingsopdracht", shown?.context?.weighing_basis.length > 0 && shown.expectation.attempt === 2 && shown.expectation.rework_id === orderId, JSON.stringify(shown?.expectation));
+  const waitingRow = (await asOperator("GET", "/werkvoorraad/PS18")).body.wachtend.find((w) => w.nummer === corrected.lotnummer);
+  check("Werkvoorraad: lotcontract en dezelfde verwachting", waitingRow?.lot_contract_required === true && JSON.stringify(waitingRow.start_expectation) === JSON.stringify(shown.expectation), JSON.stringify(waitingRow));
+  check("Pakket van iemand zonder startrecht voor dit product bevat geen lots", (await inPackage(corrected, await tokenOf("f172.other"))) === undefined);
+  // De weging wordt 10% lager gecorrigeerd nadat de pc de gegevens ophaalde.
+  const [weighing] = await q("SELECT w.stapregistratie_id AS reg, v.code, w.gemeten::float8 AS value FROM fabriek.waarde w JOIN fabriek.veld v ON v.id = w.veld_id WHERE w.id = $1", [shown.context.weighing_basis[0]]);
+  const lower = Math.round(weighing.value * 9) / 10;
+  const correction = await asUser(supervisorToken, "POST", `/registraties/${weighing.reg}/waarden/${weighing.code}/correctie`, { gemeten: lower, reden: "Fictief: verkeerd afgelezen" });
+  check("Lotweging gecorrigeerd", [200, 201].includes(correction.status), JSON.stringify(correction.body).slice(0, 200));
+  const staleBody = startBody(corrected, shown), staleStart = await asOperator("POST", "/registraties", staleBody);
+  const scaled = shown.context.fields.find((f) => f.veld_code === "S18.2"), change = staleStart.body.start_context_changes?.find((c) => c.kind === "field" && c.code === scaled.veld_code);
+  const near = (a, b) => Math.abs(a - b) <= Math.abs(b) * 1e-6, ratio = lower / weighing.value;
+  check("01 start wordt aangenomen, met de oude en de nieuwe grenzen", staleStart.status === 201 && change?.shown.process_lower === scaled.process_lower && change.shown.process_upper === scaled.process_upper
+    && near(change.applied.process_lower, scaled.process_lower * ratio) && near(change.applied.process_upper, scaled.process_upper * ratio), JSON.stringify(staleStart.body.start_context_changes ?? staleStart.body).slice(0, 400));
+  const oldTarget = (scaled.process_lower + scaled.process_upper) / 2;
+  const judged = await asOperator("POST", `/registraties/${staleBody.id}/waarden`, { waarden: [{ id: crypto.randomUUID(), veldcode: scaled.veld_code, gemeten: Math.round(oldTarget) }] });
+  const judgedField = judged.body.velden?.find((v) => v.code === scaled.veld_code);
+  check("01 de server keurt op de nieuwe grenzen en de melding blijft staan", judgedField?.waarde?.markering === (oldTarget > scaled.process_upper * ratio ? "buiten_grens" : "ok") && near(judgedField.recept.procesgrens_max, scaled.process_upper * ratio) && !!judged.body.start_context_changes, JSON.stringify(judgedField));
+  check("01 dezelfde start nog eens: zelfde registratie, zelfde melding", await (async () => { const again = await asOperator("POST", "/registraties", staleBody); return again.status === 200 && again.body.id === staleBody.id && JSON.stringify(again.body.start_context_changes) === JSON.stringify(staleStart.body.start_context_changes); })());
+  const notices = async () => ((await asOperator("GET", "/werkvoorraad/PS18")).body.start_notices ?? []).map((n) => n.id);
+  const listed = (await notices()).includes(staleBody.id);
+  const reader = await asUser(await tokenOf("mes.quality.approver"), "POST", `/registraties/${staleBody.id}/startgegevens/bevestigen`);
+  const confirm = await asOperator("POST", `/registraties/${staleBody.id}/startgegevens/bevestigen`), twice = await asOperator("POST", `/registraties/${staleBody.id}/startgegevens/bevestigen`);
+  check("01 melding staat bij de stap tot de medewerker bevestigt; niet door wie hier niet mag invoeren", listed && reader.status === 403 && confirm.status === 200 && !confirm.body.start_context_changes && twice.status === 200 && !(await notices()).includes(staleBody.id), JSON.stringify([listed, reader, confirm.status, twice.status]).slice(0, 300));
+  const [log] = await q("SELECT count(*)::int AS n, bool_and(n.acknowledged_by = g.id) AS own FROM fabriek.lot_start_context_notice n JOIN fabriek.gebruiker g ON g.gebruikersnaam = 'mes.operator' WHERE n.registration_id = $1", [staleBody.id]);
+  check("01 vastgelegd wie bevestigde", log.n === 1 && log.own);
+  // Geen verschil, een ouder scherm en een onbekende weging.
+  await order(unchanged); const same2 = await inPackage(unchanged), plain = await asOperator("POST", "/registraties", startBody(unchanged, same2));
+  check("01 zonder wijziging geen melding", plain.status === 201 && !plain.body.start_context_changes, JSON.stringify(plain.body).slice(0, 200));
+  await order(legacy); const legacyPackage = await inPackage(legacy);
+  const strange = await asOperator("POST", "/registraties", startBody(legacy, legacyPackage, { weighing_basis: shown.context.weighing_basis }));
+  check("01 weging van een ander lot geweigerd, niets vastgelegd", strange.status === 409 && (await inPackage(legacy))?.application_id === legacyPackage.application_id, JSON.stringify(strange));
+  const oldClient = await asOperator("POST", "/registraties", { id: crypto.randomUUID(), stapcode: "PS18", lotnummer: legacy.lotnummer });
+  check("Ouder invoerscherm zonder de nieuwe velden kan nog starten (D18)", oldClient.status === 201 && !oldClient.body.start_context_changes, JSON.stringify(oldClient.body).slice(0, 200));
+
+  // 02: een start van vóór de herbewerking wordt nooit de uitvoering daarvan.
+  const first = { attempt: 1, rework_id: null }, reorderId = await order(reordered), fresh = await inPackage(reordered);
+  const early = await asOperator("POST", "/registraties", startBody(reordered, fresh, { expected_attempt: first.attempt, expected_rework_id: first.rework_id }));
+  const stillOpen = async (id) => (await q("SELECT status FROM fabriek.herbewerking WHERE id = $1", [id]))[0].status === "open";
+  check("02 oude start na een later bestelde herbewerking geweigerd; de opdracht blijft open", early.status === 409 && /intussen opnieuw besteld/.test(early.body.fout) && await stillOpen(reorderId), JSON.stringify(early.body));
+  const wrongOrder = await asOperator("POST", "/registraties", startBody(reordered, fresh, { expected_rework_id: orderId }));
+  const wrongAttempt = await asOperator("POST", "/registraties", startBody(reordered, fresh, { expected_attempt: fresh.expectation.attempt + 1 }));
+  check("02 andere opdracht of andere poging geweigerd", wrongOrder.status === 409 && wrongAttempt.status === 409 && await stillOpen(reorderId));
+  const goodBody = startBody(reordered, fresh), good = await asOperator("POST", "/registraties", goodBody);
+  check("02 start van de herbewerking zelf werkt, ook opnieuw verstuurd", good.status === 201 && !(await stillOpen(reorderId)) && (await asOperator("POST", "/registraties", goodBody)).status === 200, JSON.stringify(good.body).slice(0, 200));
+
+  console.log("\nReceptgegevens vóór de start en lots in het pakket (G-H1-B1-05)");
+  const PS18_CONTEXT = "SELECT fabriek.lot_contract_application_context($1) AS c";
+  const trial = async (fn) => { await db.query("BEGIN"); try { await db.query("SET LOCAL session_replication_role = replica"); return await fn(); } finally { await db.query("ROLLBACK"); } };
+  const newerWeighing = await trial(async () => {
+    const [copy] = await q(`INSERT INTO fabriek.stapregistratie(processtap_id,lot_id,poging,pc_id,operator_id,gestart_op,afgerond_op,status,product_id) SELECT processtap_id,lot_id,poging+90,pc_id,operator_id,now(),now(),'afgerond',product_id FROM fabriek.stapregistratie WHERE id = $1 RETURNING id`, [weighing.reg]);
+    await q("INSERT INTO fabriek.lot_contract_attempt SELECT (jsonb_populate_record(a, jsonb_build_object('registration_id',$2::uuid,'attempt_no',a.attempt_no+90))).* FROM fabriek.lot_contract_attempt a WHERE a.registration_id = $1", [weighing.reg, copy.id]);
+    await q("INSERT INTO fabriek.waarde(stapregistratie_id,veld_id,gemeten,markering,ingevoerd_door) SELECT $2,veld_id,$3,'ok',(SELECT id FROM fabriek.operator LIMIT 1) FROM fabriek.waarde WHERE id = $1", [shown.context.weighing_basis[0], copy.id, weighing.value * 2]);
+    return (await q(PS18_CONTEXT, [shown.application_id]))[0].c;
+  });
+  check("De laatste weging geldt", near(newerWeighing.fields.find((f) => f.veld_code === scaled.veld_code).process_lower, scaled.process_lower * 2), JSON.stringify(newerWeighing.fields).slice(0, 200));
+  const noWeighing = await trial(async () => { await q("UPDATE fabriek.stapregistratie SET status='open', afgerond_op=NULL WHERE id = $1", [weighing.reg]); return (await q(PS18_CONTEXT, [shown.application_id]))[0].c; });
+  check("Zonder afgeronde weging geen receptgegevens", noWeighing === null);
+  const [{ application, candidate }] = await q(`SELECT a.id AS application, c->>'equipment_code' AS candidate FROM fabriek.lot_contract_application a JOIN fabriek.lot n ON n.id=a.lot_id 
+    CROSS JOIN LATERAL jsonb_array_elements(fabriek.lot_contract_application_context(a.id)->'equipment_options') o CROSS JOIN LATERAL jsonb_array_elements(o->'candidates') c WHERE coalesce(c->>'problem','in_use')='in_use' LIMIT 1`);
+  const blockedContext = await trial(async () => { await block(candidate, "blocked"); return (await q(PS18_CONTEXT, [application]))[0].c; });
+  check("Geblokkeerd middel is in de gegevens vóór de start herkenbaar", blockedContext.equipment_options.flatMap((o) => o.candidates).find((c) => c.equipment_code === candidate).problem === "blocked");
+  const doubled = await q(`SELECT l.lotnummer FROM fabriek.herbewerking h JOIN fabriek.lot l ON l.id = h.lot_id WHERE h.status = 'open'
+    AND (SELECT count(*) FROM fabriek.lot_contract_application c WHERE c.lot_id = l.id AND c.application->>'step_id' = h.processtap_id::text) > 1`);
+  const packageNow = (await asOperator("GET", "/werkvoorraad/werkpakket")).body.lots.map((l) => l.lotnummer);
+  check("Herbewerking van een stap die twee keer in het recept staat: niet te raden, dus niet in het pakket", doubled.length > 0 && doubled.every((d) => !packageNow.includes(d.lotnummer)), JSON.stringify([doubled, packageNow]));
+  // De geschiedenis van een lot staat op volgorde van uitvoering, ook bij een herhaalde of opnieuw gedane stap.
+  const history = (await asOperator("GET", `/lots/${corrected.lotnummer}`)).body.registraties;
+  const chronological = [...history].sort((a, b) => Date.parse(a.gestart_op) - Date.parse(b.gestart_op));
+  const [mixed] = await q(`SELECT l.lotnummer FROM fabriek.lot l JOIN fabriek.stapregistratie a ON a.lot_id=l.id JOIN fabriek.processtap pa ON pa.id=a.processtap_id JOIN fabriek.stapregistratie b ON b.lot_id=l.id JOIN fabriek.processtap pb ON pb.id=b.processtap_id
+    WHERE a.gestart_op < b.gestart_op AND pa.volgorde > pb.volgorde AND EXISTS (SELECT 1 FROM fabriek.lot_contract_snapshot s WHERE s.lot_id=l.id) LIMIT 1`);
+  const mixedHistory = mixed ? (await asOperator("GET", `/lots/${mixed.lotnummer}`)).body.registraties.map((r) => Date.parse(r.gestart_op)) : [];
+  check("Geschiedenis van het lot op volgorde van uitvoering", history.at(-1).id === staleBody.id && JSON.stringify(history.map((r) => r.id)) === JSON.stringify(chronological.map((r) => r.id))
+    && mixedHistory.length > 1 && mixedHistory.every((x, i) => i === 0 || x >= mixedHistory[i - 1]), JSON.stringify([mixed, mixedHistory]));
+
+  console.log("\nHerbewerking open in Batchuitvoering (#181, D176)");
+  const [reworked] = await q("SELECT b.batchnummer, fabriek.batch_rework(b.id) AS rework FROM fabriek.batch b JOIN fabriek.control_recipe c ON c.batch_id = b.id WHERE fabriek.batch_rework(b.id) IS NOT NULL LIMIT 1");
+  check("Testdata bevat een batch met lopende herbewerking", !!reworked);
+  const reworkPage = await (await browser.newContext({ viewport: { width: 1440, height: 1000 }, locale: "nl-NL", timezoneId: "Europe/Amsterdam" })).newPage();
+  await reworkPage.goto(`${BASIS}/portaal/#/login`);
+  await reworkPage.getByLabel("Gebruikersnaam").fill("mes.supervisor"); await reworkPage.getByLabel("Wachtwoord").fill("demo");
+  await reworkPage.getByRole("button", { name: "Inloggen" }).click();
+  await reworkPage.locator(".startpagina").waitFor();
+  await reworkPage.goto(`${BASIS}/portaal/#/productie/uitvoering`);
+  await reworkPage.getByLabel("Toon batches").selectOption("rework");
+  const reworkCard = reworkPage.locator(`section[data-batch="${reworked.batchnummer}"]`);
+  await reworkCard.waitFor();
+  const reworkText = await reworkCard.innerText();
+  check("Kaart toont Herbewerking open met stap en reden, niet Voltooid", reworkText.includes("Herbewerking open") && !reworkText.includes("Voltooid")
+    && reworkText.includes(`Herbewerking vanaf ${reworked.rework.processtap_code}`) && reworkText.includes(reworked.rework.reason), reworkText.slice(0, 300));
+  // G-H1-B1-07 (D177): ook na een eerder kwaliteitsbesluit kan de ploegleider de herbewerking vasthouden en vrijgeven.
+  const [finished] = await q(`SELECT b.id, b.batchnummer FROM fabriek.batch b JOIN fabriek.job_order j ON j.batch_id=b.id WHERE j.status='completed' AND b.status='in_productie' AND fabriek.batch_rework(b.id) IS NULL
+    AND NOT EXISTS (SELECT 1 FROM fabriek.stapregistratie r WHERE r.batch_id=b.id AND r.status='open') AND NOT EXISTS (SELECT 1 FROM fabriek.batch_execution_hold h WHERE h.batch_id=b.id) ORDER BY b.batchnummer DESC LIMIT 1`);
+  check("Testdata bevat een voltooide batch die nog niet in een lot zit", !!finished);
+  const holdRequest = (id) => asUser(supervisorToken, "POST", "/control-recipe-changes/holds", { id, batch_id: finished.id, reason: "Fictief: navraag", password: "demo" });
+  const withoutRework = await holdRequest(crypto.randomUUID());
+  check("07 voltooide batch zonder herbewerking blijft niet vast te houden", withoutRework.status === 409, JSON.stringify(withoutRework));
+  await q("INSERT INTO fabriek.herbewerking(batch_id,processtap_id,reden,aangemaakt_door) SELECT $1,(SELECT processtap_id FROM fabriek.stapregistratie WHERE batch_id=$1 ORDER BY gestart_op DESC LIMIT 1),'Fictief: nakijken',id FROM fabriek.gebruiker WHERE gebruikersnaam='mes.quality.approver'", [finished.id]);
+  await reworkPage.goto(`${BASIS}/portaal/#/`); await reworkPage.goto(`${BASIS}/portaal/#/productie/uitvoering/${finished.batchnummer}`);
+  const heldCard = reworkPage.locator(`section[data-batch="${finished.batchnummer}"]`);
+  for (const [button, confirm, after] of [["Vasthouden", "Vasthouden", "Vrijgeven"], ["Vrijgeven", "Vrijgeven", "Vasthouden"]]) {
+    await heldCard.getByRole("button", { name: button, exact: true }).click();
+    const box = reworkPage.getByRole("dialog"); await box.locator("textarea").fill("Fictief: navraag"); await box.locator("input[type=password]").fill("demo");
+    await box.getByRole("button", { name: confirm, exact: true }).click();
+    await heldCard.getByRole("button", { name: after, exact: true }).waitFor();
+  }
+  const holdRows = await q("SELECT released_at IS NOT NULL AS released FROM fabriek.batch_execution_hold WHERE batch_id=$1", [finished.id]);
+  check("07 herbewerking na voltooiing vastgehouden en vrijgegeven in Batchuitvoering", holdRows.length === 1 && holdRows[0].released && (await heldCard.innerText()).includes("Herbewerking open"));
+  // G-H1-B2-03 (D178): nog eens vasthouden en dan de herbewerking intrekken. Het vasthouden geldt tot vrijgeven.
+  const confirmHold = async (button, done) => {
+    await heldCard.getByRole("button", { name: button, exact: true }).click();
+    const box = reworkPage.getByRole("dialog"); await box.locator("textarea").fill("Fictief: navraag"); await box.locator("input[type=password]").fill("demo");
+    await box.getByRole("button", { name: button, exact: true }).click();
+    await reworkPage.getByText(`${finished.batchnummer} ${done}`).first().waitFor();
+  };
+  const readyForLot = async () => (await q("SELECT fabriek.batch_klaar_voor_lot($1) AS r", [finished.id]))[0].r;
+  // Eerst het oude scherm echt weg laten zijn: anders klikt de proef op een kaart die nog wordt vervangen.
+  const reopenCard = async () => { await reworkPage.goto(`${BASIS}/portaal/#/`); await reworkPage.locator(".startpagina").waitFor(); await reworkPage.goto(`${BASIS}/portaal/#/productie/uitvoering/${finished.batchnummer}`); };
+  await confirmHold("Vasthouden", "wordt vastgehouden"); await heldCard.getByRole("button", { name: "Vrijgeven", exact: true }).waitFor();
+  const [openRework] = await q("SELECT id FROM fabriek.herbewerking WHERE batch_id=$1 AND status='open'", [finished.id]);
+  const withdrawn = await asUser(await tokenOf("mes.quality.approver"), "POST", `/herbewerkingen/${openRework.id}/intrekken`, { reden: "Fictief: niet nodig", wachtwoord: "demo" });
+  await reopenCard(); await heldCard.waitFor({ timeout: 10000 }).catch(() => {});
+  check("B2-03 herbewerking ingetrokken: batch blijft vastgehouden, zichtbaar en niet klaar voor een lot", withdrawn.status < 300 && (await heldCard.count()) === 1 && (await heldCard.innerText()).includes("Vastgehouden") && !(await readyForLot()), JSON.stringify([withdrawn, await readyForLot()]).slice(0, 300));
+  await confirmHold("Vrijgeven", "vrijgegeven"); await reopenCard(); await reworkPage.waitForTimeout(800);
+  check("B2-03 na vrijgeven in Batchuitvoering is de batch weer klaar voor een lot", await readyForLot() && (await heldCard.getByRole("button", { name: "Vrijgeven", exact: true }).count()) === 0);
+  // De volgende schermtests gebruiken dezelfde gegevens: er staat nu geen opdracht en geen vasthouden meer open.
+  await reworkPage.close();
 } catch (e) {
   console.log("  AFGEBROKEN", e.message);
   await shot("fout").catch(() => {});

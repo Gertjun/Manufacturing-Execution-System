@@ -1,5 +1,5 @@
 import { opslag } from "./opslag";
-import { sessie } from "./sessie";
+import { assertScreenOwner, sessie } from "./sessie";
 
 export class ApiFout extends Error {
   /** `data`: het volledige antwoord van de server bij de fout. */
@@ -23,7 +23,39 @@ export class OnzekereUitkomst extends GeenVerbinding {
   }
 }
 
+/**
+ * #168 (D175): ophalen heeft altijd een tijdslimiet. Hangt de server, dan telt dat als geen verbinding en valt het scherm terug
+ * op de laatst bekende stand. Na een overschrijding is de limiet kort, zodat een scherm met meer vragen niet telkens weer
+ * volledig wacht; het eerste antwoord zet de gewone limiet terug. Opslaan houdt zijn eigen limiet (wachtrij).
+ */
+const READ_TIMEOUT_MS = 10_000, READ_TIMEOUT_AFTER_HANG_MS = 2_000;
+let readTimeouts = { normal: READ_TIMEOUT_MS, afterHang: READ_TIMEOUT_AFTER_HANG_MS };
+let serverHangs = false;
+/** Alleen voor tests. */
+export function setReadTimeouts(normal = READ_TIMEOUT_MS, afterHang = READ_TIMEOUT_AFTER_HANG_MS) { readTimeouts = { normal, afterHang }; serverHangs = false; }
+
 export async function stuur<T>(methode: string, pad: string, body?: unknown, extra?: Record<string, string>, signal?: AbortSignal): Promise<T> {
+  // G-H1-B1-04 (D177): rechtstreeks opslaan hoort bij wie dit scherm opende. Wie zelf een aanmelding meegeeft, toetst die al.
+  if (methode !== "GET" && !extra?.authorization) assertScreenOwner();
+  return methode !== "GET" || signal ? request<T>(methode, pad, body, extra, signal) : readWithin<T>(pad, readTimeouts.normal, extra);
+}
+
+/** Ophalen met een eigen limiet; na een overschrijding geldt voor alle volgende vragen de korte limiet. */
+export async function readWithin<T>(pad: string, limitMs: number, extra?: Record<string, string>): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => { serverHangs = true; controller.abort(); }, serverHangs ? Math.min(limitMs, readTimeouts.afterHang) : limitMs);
+  try {
+    const answer = await request<T>("GET", pad, undefined, extra, controller.signal);
+    serverHangs = false;
+    return answer;
+  } catch (e) {
+    // Ook een weigering is een antwoord.
+    if (!(e instanceof GeenVerbinding)) serverHangs = false;
+    throw e;
+  } finally { clearTimeout(timer); }
+}
+
+async function request<T>(methode: string, pad: string, body?: unknown, extra?: Record<string, string>, signal?: AbortSignal): Promise<T> {
   const headers: Record<string, string> = { ...extra };
   if (body !== undefined) headers["content-type"] = "application/json";
   if (sessie.token && !headers.authorization) headers.authorization = `Bearer ${sessie.token}`;
@@ -55,10 +87,12 @@ export async function stuur<T>(methode: string, pad: string, body?: unknown, ext
  * antwoord nu van de server kwam.
  */
 let cacheToken: string | null = null;
-const persoonlijkeCache = new Map<string, unknown>();
+/** Met het moment van opvragen, om een bewaarde lijst met het werkpakket te kunnen vergelijken (G-H1-B2-01, D178). */
+const persoonlijkeCache = new Map<string, { data: unknown; requestedAt: number }>();
 export function wisPersoonlijkeCache() { persoonlijkeCache.clear(); cacheToken = null; }
 
-export async function haal<T>(pad: string): Promise<{ data: T; vers: boolean }> {
+export async function haal<T>(pad: string): Promise<{ data: T; vers: boolean; requestedAt: number }> {
+  const requestedAt = Date.now();
   const token = sessie.token;
   const identiteit = sessie.inhoud();
   // Alleen de openbare pc-lijst mag zonder persoonlijke sessie worden bewaard.
@@ -69,18 +103,18 @@ export async function haal<T>(pad: string): Promise<{ data: T; vers: boolean }> 
     const data = await stuur<T>("GET", pad);
     if (token !== sessie.token) throw new ApiFout(409,"Sessie gewijzigd");
     if (openbaar) opslag.zet("cache", data, "public:v2:"+pad).catch(() => {});
-    else if (identiteit && sessie.geldig()) persoonlijkeCache.set(pad, structuredClone(data));
-    return { data, vers: true };
+    else if (identiteit && sessie.geldig()) persoonlijkeCache.set(pad, { data: structuredClone(data), requestedAt });
+    return { data, vers: true, requestedAt };
   } catch (e) {
     if (!(e instanceof GeenVerbinding)) {
       persoonlijkeCache.delete(pad);
       throw e;
     }
     if (token !== sessie.token) throw new ApiFout(409,"Sessie gewijzigd");
-    const bewaard = openbaar ? await opslag.haal<T>("cache","public:v2:"+pad)
-      : identiteit && sessie.geldig() && cacheToken === token ? persoonlijkeCache.get(pad) as T | undefined : undefined;
+    const own = !openbaar && identiteit && sessie.geldig() && cacheToken === token ? persoonlijkeCache.get(pad) : undefined;
+    const bewaard = openbaar ? await opslag.haal<T>("cache","public:v2:"+pad) : own?.data as T | undefined;
     if (bewaard === undefined || token !== sessie.token) throw e;
-    return { data: structuredClone(bewaard), vers: false };
+    return { data: structuredClone(bewaard), vers: false, requestedAt: own?.requestedAt ?? 0 };
   }
 }
 

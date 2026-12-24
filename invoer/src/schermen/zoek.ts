@@ -2,12 +2,16 @@
 import { ApiFout, GeenVerbinding, stuur } from "../api";
 import { stappen } from "../registraties";
 import { sessie } from "../sessie";
+import { keepScreen } from "../unsaved";
 import { heeftProductRecht, rechtenOnline } from "../rechten";
 import type { Registratie } from "../types";
+import { caseAction, caseSubject, phaseText, type InputCaseContext } from "../../../gedeeld/input-case";
+import { reworkText, type Rework } from "../../../gedeeld/rework";
 import { bezigBij, disclosure, h, laden, melding, tijd, toon, vastHouden, vraag } from "../ui";
 import { acties, afgeschermdeActies, archivedActions, confirmOwnLeftover, createsRegistration, currentQueueVersion, forwardLeftover, hasCaseLink, hasConfirmedCase, isArchived, leftoverOfOthers, onQueueChanged, ownLeftoverInput, queueStatus, reconcileInputCases, refreshQueueStatus, STALE_TAB_MESSAGE, verwerk, verwijder, type Actie } from "../wachtrij";
 
 interface BatchDetail {
+  rework?: Rework | null;
   product?: string | null;
   batchnummer: string;
   status: string;
@@ -51,6 +55,8 @@ function zoekVorm(waarde = "") {
   );
 }
 
+const attempt = (r: Registratie) => (r.recipe_phase ? r.recipe_phase.attempt_no : r.poging) ?? 1;
+
 function regLijst(regs: Registratie[]) {
   return h(
     "ul",
@@ -65,7 +71,9 @@ function regLijst(regs: Registratie[]) {
           h(
             "div",
             {},
-            h("div", { class: "rij-hoofd" }, `${r.stapnaam}${r.poging && r.poging > 1 ? `, poging ${r.poging}` : ""}`),
+            // #160/127 (D175): met recept telt de poging binnen de receptfase; een herhaalde fase is geen nieuwe poging.
+            h("div", { class: "rij-hoofd" }, `${r.stapnaam}${attempt(r) > 1 ? `, poging ${attempt(r)}` : ""}`),
+            r.recipe_phase ? h("div", { class: "rij-info" }, phaseText(r.recipe_phase)) : null,
             h("div", { class: "rij-info" }, `${r.batchnummer ?? r.lotnummer}, ${r.operator}, ${tijd(r.gestart_op)}`,
               r.afgerond_door && r.afgerond_door !== r.operator ? `, afgerond door ${r.afgerond_door}` : "",
               r.nageleverd_door ? ", van papier" : "",
@@ -138,13 +146,13 @@ function toonBatch(b: BatchDetail) {
   const magBeoordeling = rechtenOnline() && heeftProductRecht(b.product,"execution.hold","inspection.hold");
   const magKeuren = rechtenOnline() && heeftProductRecht(b.product,"inspection.batch.decide");
   const besluit = async (soort: string, titel: string, knop: string) => {
-    const token = sessie.token;
+    const stillOpen = keepScreen();
     const r = await vraag(titel, [{ naam: "reden", label: "Reden" }, ...(soort === "in_beoordeling" ? [] : [{ naam: "wachtwoord", label: "Bevestig met je eigen wachtwoord", type: "password" as const }])], knop);
-    if (!r || token !== sessie.token) return;
+    if (!r) return; // was het intussen iemand anders, dan heeft het venster dat al gemeld (D177)
     try {
       await stuur("POST", `/batches/${b.batchnummer}/besluiten`, { besluit: soort, reden: r.reden, ...(soort === "in_beoordeling" ? {} : { wachtwoord: r.wachtwoord }) });
       melding("Besluit vastgelegd", "ok");
-      void zoekScherm(b.batchnummer);
+      if (stillOpen()) void zoekScherm(b.batchnummer);
     } catch (e) {
       melding(e instanceof GeenVerbinding ? "Een besluit vastleggen kan alleen met verbinding" : (e as Error).message, "fout");
     }
@@ -153,6 +161,7 @@ function toonBatch(b: BatchDetail) {
     h("div", { class: "kop" }, h("div", {}, h("p", { class: "sub" }, "Batch"), h("h1", { class: "getal" }, b.batchnummer),
       b.lotnummer ? h("p", { class: "sub" }, "In lot ", h("a", { href: `#/zoek/${b.lotnummer}` }, b.lotnummer)) : null),
       h("span", { class: `label ${b.status === "afgekeurd" ? "label-buiten_grens" : b.status === "in_beoordeling" ? "label-wacht" : "label-open"}` }, statusTekst[b.status] ?? b.status)),
+    b.rework ? h("p", { class: "waarschuwing", style: "margin-top:16px" }, reworkText(b.rework)) : null,
     zoekVorm(b.batchnummer),
     magBeoordeling && b.status === "in_productie"
       ? h("div", { class: "knoppen" }, h("button", { class: "knop", onclick: () => besluit("in_beoordeling", `${b.batchnummer} in beoordeling zetten`, "In beoordeling zetten") }, "In beoordeling zetten"))
@@ -176,7 +185,8 @@ function toonBatch(b: BatchDetail) {
 }
 
 interface Zaak { id: string; source_path: string; batchnummer: string | null; stapcode: string | null; registered_at: string | null;
-  received_at: string; reason: string | null; status: string; resolved_at: string | null; resolution_note: string | null; request_key?: string | null }
+  received_at: string; reason: string | null; status: string; resolved_at: string | null; resolution_note: string | null; request_key?: string | null;
+  context?: InputCaseContext | null }
 const ZAAK: Record<string, string> = { open: "Wacht op beoordeling", rejected: "Afgewezen", handled: "Afgehandeld" };
 
 let stopQueueListener: (() => void) | undefined;
@@ -184,6 +194,8 @@ let refreshOnFocus = false;
 // G-161-B3 P09: gelijktijdige verversingen samenvoegen tot één lopende plus hoogstens één volgende.
 let rendering: Promise<void> | null = null;
 let pendingRender: boolean | null = null;
+/** Hoort het uitgestelde verversen nog bij het scherm dat openstaat? */
+let pendingWanted: (() => boolean) | undefined;
 // G-161-B4 Q08: alleen opnieuw tekenen voor een wijziging die nieuwer is dan wat al gelezen is.
 let renderedVersion = -1;
 
@@ -200,12 +212,14 @@ function perCollega(rows: Actie[]): [string, Actie[]][] {
 export function wachtrijScherm(reconcile = true): Promise<void> {
   if (rendering) {
     pendingRender = (pendingRender ?? false) || reconcile;
+    pendingWanted = vastHouden();
     return rendering;
   }
   rendering = renderQueueScreen(reconcile).finally(() => {
     rendering = null;
-    const next = pendingRender;
-    pendingRender = null;
+    const next = pendingRender, wanted = pendingWanted;
+    pendingRender = null; pendingWanted = undefined;
+    if (wanted && !wanted()) return; // intussen naar een ander scherm: daar niet overheen tekenen (D179)
     if (next === true || (next === false && currentQueueVersion() !== renderedVersion)) void wachtrijScherm(next);
   });
   return rendering;
@@ -234,7 +248,7 @@ async function renderQueueScreen(reconcile: boolean) {
   const [zaken, lijst, archiveRows, afgeschermd, eigenAchtergebleven, vanCollegas] = await Promise.all([stuur<Zaak[]>("GET", "/conflicten/offline-invoer/mijn").catch(() => null),
     acties(), archivedActions(), afgeschermdeActies(), ownLeftoverInput(), leftoverOfOthers()]);
   if (!actueel() || token !== sessie.token) return;
-  if (version !== currentQueueVersion()) { pendingRender = pendingRender ?? false; return; }
+  if (version !== currentQueueVersion()) { pendingRender = pendingRender ?? false; pendingWanted ??= actueel; return; }
   renderedVersion = version;
   const archiveWasOpen = !!document.querySelector("details.archief[open]");
   const centraal = lijst.filter(hasConfirmedCase);
@@ -263,8 +277,9 @@ async function renderQueueScreen(reconcile: boolean) {
         ? h("button", {
             class: "knop knop-klein",
             onclick: async () => {
+              const stillOpen = keepScreen();
               await verwijder(a.volgnr!, a);
-              void wachtrijScherm();
+              if (stillOpen()) void wachtrijScherm();
             },
           }, "Verwijderen")
         : h("span", { class: "label label-wacht" }, "Wacht"),
@@ -277,7 +292,7 @@ async function renderQueueScreen(reconcile: boolean) {
   const wacht = lijst.filter((a) => a.status === "wacht");
   toon(
     h("div", { class: "kop" }, h("h1", {}, "Verzenden"),
-      h("button", { class: "knop", onclick: async () => { await verwerk(); void wachtrijScherm(); } }, "Nu versturen")),
+      h("button", { class: "knop", onclick: async () => { const stillOpen = keepScreen(); await verwerk(); if (stillOpen()) void wachtrijScherm(); } }, "Nu versturen")),
     h("p", { class: "sub" }, "Invoer wordt eerst op deze pc bewaard en daarna automatisch naar de server gestuurd."),
     // #174 (D174): een verouderd tabblad verstuurt niets meer.
     queueStatus().verouderd ? h("p", { class: "waarschuwing" }, STALE_TAB_MESSAGE) : null,
@@ -294,11 +309,13 @@ async function renderQueueScreen(reconcile: boolean) {
       const current = vastHouden();
       const r = await vraag("Eigen invoer bevestigen", [{ naam: "wachtwoord", label: "Je wachtwoord (bevestiging)", type: "password" }],
         "Bevestigen en versturen", "Je bevestigt dat deze invoer van jou is. De server controleert elke regel daarna gewoon opnieuw.");
-      if (!r || !current()) return;
+      if (!r) return;
       try {
         const n = await confirmOwnLeftover(r.wachtwoord);
-        if (current()) { melding(n === 1 ? "1 regel bevestigd; hij wordt verstuurd." : `${n} regels bevestigd; ze worden verstuurd.`, "ok"); void wachtrijScherm(); }
-      } catch (e) { if (current()) melding((e as Error).message, "fout"); }
+        if (!n) melding("Er is geen regel bevestigd. Kijk in de bijgewerkte lijst wat er nog staat.", "info"); // nooit "0 regels bevestigd" (G-H1-B7-05, D183)
+        else melding(n === 1 ? "1 regel bevestigd; hij wordt verstuurd." : `${n} regels bevestigd; ze worden verstuurd.`, "ok");
+        if (current()) void wachtrijScherm();
+      } catch (e) { melding((e as Error).message, "fout"); }
     }) }, "Bevestigen en versturen")) : null,
     // D167: alleen een ploegleider ziet hier inhoud en naam van een collega, om die invoer naar beoordeling te sturen.
     vanCollegas.length ? h("h2", {}, "Achtergebleven invoer van collega's") : null,
@@ -314,11 +331,13 @@ async function renderQueueScreen(reconcile: boolean) {
           { naam: "reden", label: "Reden", type: "tekstvak", maxLengte: 500 },
           { naam: "wachtwoord", label: "Je wachtwoord (bevestiging)", type: "password" },
         ], "Doorsturen", `De invoer van ${naam} wordt niet verwerkt en komt niet op een andere naam. Een ander dan jij beoordeelt hem bij Invoer ter beoordeling.`);
-        if (!r || !current()) return;
+        if (!r) return;
         try {
           const n = await forwardLeftover(rows, r.reden, r.wachtwoord);
-          if (current()) { melding(n === 1 ? "1 regel naar Invoer ter beoordeling gestuurd." : `${n} regels naar Invoer ter beoordeling gestuurd.`, "ok"); void wachtrijScherm(); }
-        } catch (e) { if (current()) melding((e as Error).message, "fout"); }
+          if (!n) melding("Er is op deze pc geen regel bijgewerkt. Kijk in de lijst en bij Invoer ter beoordeling.", "info");
+          else melding(n === 1 ? "1 regel naar Invoer ter beoordeling gestuurd." : `${n} regels naar Invoer ter beoordeling gestuurd.`, "ok");
+          if (current()) void wachtrijScherm();
+        } catch (e) { melding((e as Error).message, "fout"); }
       }) }, `Invoer van ${naam} doorsturen`)),
     ]),
     afgeschermd - vanCollegas.length > 0 ? h("p", { class: "waarschuwing" }, `${afgeschermd - vanCollegas.length} afgeschermde acties met andere of onbekende herkomst. De inhoud is niet zichtbaar. Laat ze gecontroleerd beoordelen.`) : null,
@@ -339,7 +358,8 @@ async function renderQueueScreen(reconcile: boolean) {
     h("h2", {}, "Mijn zaken ter beoordeling"),
     zaken === null ? h("p", { class: "leeg" }, "Alleen zichtbaar met verbinding.")
       : zaken.length ? h("ul", { class: "lijst zaken" }, zaken.map((z) => h("li", { class: "rij" },
-          h("div", {}, h("div", { class: "rij-hoofd" }, [z.stapcode, z.batchnummer].filter(Boolean).join(" · ") || z.source_path),
+          h("div", {}, h("div", { class: "rij-hoofd" }, caseSubject(z)),
+            h("div", { class: "rij-info" }, caseAction(z)),
             h("div", { class: "rij-info" }, `Gedaan ${tijd(z.registered_at ?? z.received_at)} · ontvangen ${tijd(z.received_at)}`),
             z.reason ? h("div", { class: "rij-info" }, `Reden: ${z.reason}`) : null,
             z.resolution_note ? h("div", { class: "rij-info" }, `Afhandeling: ${z.resolution_note}`) : null),
