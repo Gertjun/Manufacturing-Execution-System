@@ -1,8 +1,8 @@
 // Pc koppelen en persoonlijk inloggen.
 import { GeenVerbinding, haal, stuur } from "../api";
 import { vergeetConfig } from "../registraties";
-import { sessie } from "../sessie";
-import { h, laden, toon, vastHouden } from "../ui";
+import { isSamePerson, sessie } from "../sessie";
+import { h, laden, melding, toon, vastHouden } from "../ui";
 import { inloggenGelukt } from "../wachtrij";
 import { wachtwoordFormulier } from "../../../gedeeld/wachtwoord";
 
@@ -38,6 +38,7 @@ export async function pcScherm() {
       ),
     );
   } catch {
+    if (!actueel()) return; // niet over het volgende scherm heen (G-H1-B6-07, D182)
     toon(h("h1", {}, "Welke pc is dit?"), h("p", {}, "De server is niet bereikbaar. Controleer de netwerkkabel en probeer het opnieuw."),
       h("button", { class: "knop", onclick: () => pcScherm() }, "Opnieuw proberen"));
   }
@@ -54,6 +55,13 @@ export function loginScherm() {
       onsubmit: async (e: Event) => {
         e.preventDefault();
         fout.textContent = "";
+        // Logt er tijdens het wachten iemand anders in op deze pc, dan blijft die ingelogd (G-H1-B6-05, D182).
+        const before = sessie.token;
+        const takenOver = (token: string, note = "") => {
+          if (!sessie.token || sessie.token === before) return false;
+          if (!isSamePerson(token)) melding(`Op deze pc is intussen al iemand anders ingelogd. De latere aanmelding is niet overgenomen.${note}`, "info");
+          return true;
+        };
         try {
           type Antwoord = { token: string; naamKiezen: boolean; operator?: { id: string; naam: string } | null; wachtwoordWijzigen?: boolean };
           let r = await stuur<Antwoord>("POST", "/auth/login", {
@@ -63,7 +71,11 @@ export function loginScherm() {
           });
           // Tijdelijk wachtwoord (#76): eerst een eigen wachtwoord. Het tijdelijke token wordt niet bewaard, zodat de
           // wachtrij er niets mee verstuurt (de server weigert dat token voor al het andere).
-          if (r.wachtwoordWijzigen) r = await eigenWachtwoord(r.token, ww.value);
+          if (takenOver(r.token)) return;
+          if (r.wachtwoordWijzigen) {
+            r = await eigenWachtwoord(r.token, ww.value);
+            if (takenOver(r.token, " Het eigen wachtwoord is wel opgeslagen.")) return;
+          }
           sessie.token = r.token;
           // Eigen account: de naam ligt vast (D53). Gedeeld account: daarna een naam kiezen.
           sessie.operatornaam = r.operator?.naam ?? null;

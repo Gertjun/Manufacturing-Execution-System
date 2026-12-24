@@ -3,7 +3,7 @@
 // dus opnieuw versturen na een haperende verbinding maakt nooit dubbele records.
 import { ApiFout, GeenVerbinding, OnzekereUitkomst, nieuwId, stuur } from "./api";
 import { opslag } from "./opslag";
-import { assertScreenOwner, isSamePerson, onLoginElsewhere, sessie } from "./sessie";
+import { assertScreenOwner, assertStillPerson, isSamePerson, NOT_RECORDED_MESSAGE, onLoginElsewhere, sessie } from "./sessie";
 import type { Registratie } from "./types";
 import { bewaarEigenRegistratie, CONTEXT_PENDING_MESSAGE, copyRevision, nextCacheRevision, registrationCachePrefix, registratieIdentiteit, STALE_COPY_MESSAGE, type CachedCopy } from "./registratieopslag";
 import { ensureRights, rechten, heeftProductRecht } from "./rechten";
@@ -570,14 +570,16 @@ export async function ownLeftoverInput(): Promise<Actie[]> {
 export async function confirmOwnLeftover(wachtwoord: string): Promise<number> {
   assertCurrentTab(); // #174 (D174)
   assertScreenOwner();
-  await ensureRights();
   const token = sessie.token;
+  await ensureRights();
+  assertStillPerson(token);
   const identity = sessie.inhoud();
   if (!token || !sessie.geldig() || !identity?.operatorId || identity.gedeeld) throw new Error("Log eerst in met je eigen account");
   if (!navigator.onLine) throw new Error("Bevestigen kan alleen met verbinding.");
   const { sub, operatorId } = identity as { sub: string; operatorId: string };
   const rows = await ownLeftoverInput();
   if (!rows.length) return 0;
+  assertStillPerson(token);
   await stuur("POST", "/conflicten/offline-invoer/eigen-bevestigen", { wachtwoord });
   if (!stillPerson(sub, operatorId)) throw new Error("Sessie gewijzigd; bevestig opnieuw");
   let released = 0;
@@ -619,8 +621,9 @@ export async function leftoverOfOthers(): Promise<Actie[]> {
 export async function forwardLeftover(rows: Actie[], reden: string, wachtwoord: string): Promise<number> {
   assertCurrentTab(); // #174 (D174)
   assertScreenOwner();
-  await ensureRights();
   const token = sessie.token;
+  await ensureRights();
+  assertStillPerson(token);
   const identity = sessie.inhoud();
   if (!token || !sessie.geldig() || !identity?.operatorId || identity.gedeeld) throw new Error("Log eerst in met je eigen account");
   if (!mayForwardLeftover()) throw new Error("Alleen een ploegleider kan achtergebleven invoer doorsturen");
@@ -632,6 +635,7 @@ export async function forwardLeftover(rows: Actie[], reden: string, wachtwoord: 
     path: a.pad, request_key: await requestKey(a), registered_at: a.aangemaakt, payload: a.body ?? {},
     user_id: a.userId && UUID.test(a.userId) ? a.userId : null, operator_id: a.operatorId && UUID.test(a.operatorId) ? a.operatorId : null,
   })));
+  assertStillPerson(token);
   const answer = await stuur<{ status: string; cases?: { path: string; request_key: string; case_id: string; case_status?: string }[] }>(
     "POST", "/conflicten/offline-invoer/achtergebleven", { reden, wachtwoord, regels: requestRows });
   if (answer?.status !== "recorded" || !Array.isArray(answer.cases)) throw new Error("Onverwacht antwoord van de server; probeer het opnieuw");
@@ -726,7 +730,7 @@ export async function voegActiesToe(nieuweActies: NieuweActie[], context?: Conte
   let toStore: Registratie | undefined;
   const controleer = (queue?: unknown[], currentCopy?: unknown) => {
     assertScreenOwner();
-    if (!isSamePerson(token) || identiteit !== registratieIdentiteit()) throw new Error("Sessie gewijzigd");
+    if (!isSamePerson(token) || identiteit !== registratieIdentiteit()) throw new Error(`Sessie gewijzigd. ${NOT_RECORDED_MESSAGE}`);
     for (const actie of nieuweActies) controleerOfflineActie(actie, context);
     if (queue && context) {
       const refusal = refusedStart(queue as Actie[], context.registratie.id);

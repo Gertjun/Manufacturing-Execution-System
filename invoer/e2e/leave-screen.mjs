@@ -1,4 +1,4 @@
-// G-H1-B5 (D181): weggaan, blijven typen of opnieuw inloggen terwijl een handeling nog loopt. Alleen fictieve gegevens.
+// G-H1-B5 en B6 (D181, D182): weggaan, blijven typen of opnieuw inloggen terwijl een handeling nog loopt. Alleen fictieve gegevens.
 // Handelingen die eerst op de pc worden bewaard, worden vertraagd in de opslag (`holdStorage`), niet op de server.
 import { API, batch, field, hours, mockServer, packageStep, REG, registration, token } from "./execution-context.mjs";
 
@@ -11,9 +11,11 @@ const CAUSES = [{ code: "ST1", naam: "Fictieve storing", categorie: "storing" }]
 export async function leaveScreenTests({ browser, origin, check }) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: "nl-NL", timezoneId: "Europe/Amsterdam" });
   const server = mockServer(), errors = [];
-  let routes = [], asked = [], mark = 500;
+  let routes = [], asked = [], sentBy = [], mark = 500;
   await context.route((url) => url.origin === origin && (API.test(url.pathname) || url.pathname.startsWith("/start-blocks")), async (route) => {
     const request = route.request(), url = new URL(request.url()), key = request.method() + " " + url.pathname; asked.push(key);
+    // Op wiens naam ging dit verzoek naar de server?
+    if (request.method() === "POST") sentBy.push([url.pathname, JSON.parse(Buffer.from((request.headers().authorization ?? ".e30").split(".")[1], "base64").toString()).sub]);
     const own = routes.find((r) => r.match.test(key));
     if (own?.delay) await new Promise((r) => setTimeout(r, own.delay));
     const answer = own ? await own.reply(request) : await server.answer(url, request);
@@ -40,6 +42,9 @@ export async function leaveScreenTests({ browser, origin, check }) {
   const message = (part) => page.waitForFunction((t) => window.__messages.some((m) => m.includes(t)), part, { timeout: 8000 });
   const holdStorage = (ms, failure) => page.evaluate(([wait, text]) => { window.__storage = { wait, text, busy: false }; }, [ms, failure]);
   const storing = () => page.waitForFunction(() => window.__storage.busy, null, { timeout: 6000 });
+  // Eén keer traag lezen van de opslag op de pc, alleen vanuit de genoemde functie.
+  const holdRead = (caller, ms = 1500) => page.evaluate(([name, wait]) => { window.__read = { name, wait, busy: false }; }, [caller, ms]);
+  const reading = () => page.waitForFunction(() => window.__read?.busy, null, { timeout: 6000 });
   const reset = async () => {
     routes = []; server.onPost = null; server.workRequests = []; server.history = null; server.registrations.clear();
     server.registrations.set(OTHER_REG, registration({ id: OTHER_REG, batchnummer: OTHER_NR }));
@@ -48,6 +53,11 @@ export async function leaveScreenTests({ browser, origin, check }) {
     await page.evaluate(async () => {
       const { opslag } = await import("/invoer/src/opslag.ts");
       for (const store of ["wachtrij", "registraties"]) for (const a of await opslag.alle(store)) await opslag.weg(store, a.volgnr ?? a.id);
+      // Ook de bewaarde kopieën van registraties: elke proef begint zonder resten van de vorige.
+      const db = await new Promise((ok) => { const r = indexedDB.open("batch-invoer"); r.onsuccess = () => ok(r.result); });
+      await new Promise((ok) => { const tx = db.transaction("cache", "readwrite"), cache = tx.objectStore("cache"); tx.oncomplete = ok;
+        cache.getAllKeys().onsuccess = (e) => { for (const key of e.target.result) if (/aaaaaaaa-1750-4175-8175-[0-9a-f]{12}$/.test(String(key))) cache.delete(key); }; });
+      db.close();
       if (!window.__messages) {
         window.__messages = [];
         new MutationObserver((changes) => { if (!changes.some((c) => c.target.closest?.("#melding") || [...c.addedNodes].some((n) => n.id === "melding"))) return;
@@ -55,11 +65,16 @@ export async function leaveScreenTests({ browser, origin, check }) {
         for (const name of ["voegActiesToe", "updateQueueEntry"]) { const original = opslag[name];
           opslag[name] = async function (...args) { const s = window.__storage; s.busy = true; if (s.wait) await new Promise((r) => setTimeout(r, s.wait)); if (s.text) throw new Error(s.text); return original.apply(this, args); }; }
       }
+      if (!window.__reads) { window.__reads = true;
+        for (const name of ["alle", "haal", "registrationSnapshot"]) { const original = opslag[name];
+          opslag[name] = async function (...args) { const r = window.__read;
+            if (r?.name && new Error().stack.includes(r.name)) { r.name = null; r.busy = true; await new Promise((ok) => setTimeout(ok, r.wait)); } return original.apply(this, args); }; } }
+      window.__read = null;
       window.__storage = { wait: 0, text: null, busy: false };
     });
     await page.waitForTimeout(350);
   };
-  const open = async (hash) => { await setHash(hash); await page.waitForTimeout(700); asked = []; await page.evaluate(() => { window.__messages.length = 0; }); };
+  const open = async (hash) => { await setHash(hash); await page.waitForTimeout(700); asked = []; sentBy = []; await page.evaluate(() => { window.__messages.length = 0; }); };
   const leave = async () => { await setHash("#/reg/" + OTHER_REG); await screen.locator("h1", { hasText: OTHER_NR }).waitFor({ timeout: 5000 }); await page.locator("#g-T2").fill("42"); };
   const stayed = async () => (await page.evaluate(() => location.hash)) === "#/reg/" + OTHER_REG && (await title()) === OTHER_NR && (await typed()) === "42";
   const test = async (name, fn) => { try { await reset(); check(name, await fn()); } catch (e) { check(`${name}: ${e.message.split("\n")[0]}`, false); } };
@@ -73,6 +88,7 @@ export async function leaveScreenTests({ browser, origin, check }) {
   const downtime = () => [{ id: "77777777-1810-4181-8181-000000000001", stap: "PS2", oorzaaknaam: "Fictieve storing", categorie: "storing", toelichting: null, begin_op: hours(-1) }];
   const equipment = (chosen) => registration({ control_recipe: { ...CR, middelkeuze: [{ eis: "LIJN", omschrijving: "Lijn", aantal: 1, gekozen: chosen, kandidaten: [{ middel: "V-01", naam: "Lijn 1", reden: null }] }] } });
   const correct = async () => { await button("Corrigeer").click(); await dialog.locator("#v-gemeten").fill("55"); await dialog.locator("#v-reden").fill("Fictief"); await confirm("Correctie opslaan"); await sent(/correctie$/); };
+  const approve = async () => { await dialog.locator("#v-wachtwoord").fill("fictief"); await confirm("Besluit bevestigen"); await sent(/besluit$/); };
   const choose = async () => { await page.locator("#m-LIJN").selectOption("V-01"); await button("Kiezen").click(); await sent(/middelen$/); };
   const formRequest = () => { server.workRequests = [{ work_request_id: "w1", code: "WR-11", product: "P1", nominal_batch_count: 1, approval_required: false, batches: [{ batchnummer: "B-2026-1701", job_order_code: "JO", job_status: "completed", ready: true }], blockers: [] }];
     reply(/^POST \/lots\/work-requests/, 2000, () => ({ ok: true })); };
@@ -85,7 +101,9 @@ export async function leaveScreenTests({ browser, origin, check }) {
     ["B5-05 correctie van een meting", "#/reg/" + REG, () => { put(registration({ velden: [filled("T2", 40)] })); reply(/correctie$/, 2000, () => put(registration({ velden: [filled("T2", 55)] }))); }, correct, "T2 gecorrigeerd"],
     ["B5-05 correctie van een grondstof", "#/reg/" + REG, () => { put(material("P-1")); reply(/correctie$/, 2000, () => put(material("P-2"))); }, async () => { await button("Corrigeer").click(); await dialog.locator("#v-partij").fill("P-2"); await dialog.locator("#v-reden").fill("Fictief"); await confirm("Correctie opslaan"); await sent(/correctie$/); }, "G1 gecorrigeerd"],
     ["B5-05 kiezen bij dubbele invoer", "#/reg/" + REG, () => { put(registration({ velden: [filled("T2", 40)], conflicten: [conflict] })); reply(/oplossen$/, 2000, () => put(registration({ velden: [filled("T2", 50)] }))); }, async () => { await button("50 °C nemen").click(); await dialog.locator("#v-reden").fill("Fictief"); await confirm("50 °C nemen"); await sent(/oplossen$/); }, "T2: 50 °C nemen"],
-    ["B5-05 keuringsbesluit", "#/reg/" + REG, () => { put(inspection("open")); reply(/besluit$/, 2000, () => put(inspection("afgekeurd"))); }, async () => { await button("Afkeuren").click(); await dialog.locator("#v-reden").fill("Fictief"); await confirm("Afkeuren"); await dialog.locator("#v-wachtwoord").fill("fictief"); await confirm("Besluit bevestigen"); await sent(/besluit$/); }, NR + " afgekeurd"],
+    ["B5-05 keuringsbesluit", "#/reg/" + REG, () => { put(inspection("open")); reply(/besluit$/, 2000, () => put(inspection("afgekeurd"))); }, async () => { await button("Afkeuren").click(); await dialog.locator("#v-reden").fill("Fictief"); await confirm("Afkeuren"); await approve(); }, NR + " afgekeurd"],
+    ["B6 vrijgeven bij een keuring", "#/reg/" + REG, () => { put(inspection("open")); reply(/besluit$/, 2000, () => put(inspection("vrijgegeven"))); }, async () => { await button("Vrijgeven").click(); await confirm("Vrijgeven"); await approve(); }, NR + " vrijgegeven"],
+    ["B6 herbewerken bij een keuring", "#/reg/" + REG, () => { put(inspection("open")); reply(/besluit$/, 2000, () => put(inspection("herbewerken"))); }, async () => { await button("Herbewerken").click(); await dialog.locator("#v-reden").fill("Fictief"); await confirm("Herbewerken"); await approve(); }, NR + ": herbewerking aangemaakt"],
     ["B5-05 instructie bevestigen", "#/reg/" + REG, () => put(instruction()), async () => { await holdStorage(2000); await button("Gelezen en uitgevoerd").click(); await storing(); }, "Instructie I1 bevestigd"],
     ["B5-05 waarden opslaan", "#/reg/" + REG, () => put(registration()), async () => { await page.locator("#g-T2").fill("61"); await holdStorage(2000); await button("Opslaan").click(); await confirm("Opslaan"); await storing(); }, "Opgeslagen"],
     ["B5-05 stap afronden", "#/reg/" + REG, () => put(registration({ velden: [filled("T2", 40)] })), async () => { await holdStorage(2000); await button("Stap afronden").click(); await confirm("Afronden"); await storing(); }, "Process Step 2 afgerond voor " + NR],
@@ -169,6 +187,81 @@ export async function leaveScreenTests({ browser, origin, check }) {
   await test("B5-07 een ander logt in tijdens een correctie: wat was getypt, blijft staan om op te schrijven", async () => {
     put(registration({ velden: [filled("T3", 40), field("T2")] })); reply(/correctie$/, 2000, () => put(registration({ velden: [filled("T3", 55), field("T2")] })));
     await open("#/reg/" + REG); await page.locator("#g-T2").fill("42"); await correct(); await login("b"); await page.waitForTimeout(3500); return (await typed()) === "42";
+  });
+
+  // ---------- G-H1-B6 (D182) ----------
+  await test("B6-01 een lotstap die laat laadt, komt niet over een ander scherm", async () => {
+    server.work = (code) => ({ open: [], wachtend: code === "PS16" ? [1, 2, 3, 4].map(waitingRow) : [] }); reply(/^GET \/lots\/work-requests/, 2000, () => []);
+    asked = []; await setHash("#/stap/PS16"); await sent(/^GET \/lots\/work-requests/); await leave(); await page.waitForTimeout(2800); return stayed();
+  });
+  await test("B6-02 twee uitvoeringskeuzes en een ander logt in: niets op naam van de ander, wel uitleg", async () => {
+    const parameter = (code) => ({ code, name: "Fictief " + code, unit: null, chosen: null, options: [{ code: "O1", name: "Optie een", limits: [] }] });
+    reply(/^GET \/control-recipe-changes\/options/, 0, () => [{ batch_id: batch(1).batch_id, batchnummer: NR, open_change: false, parameters: [parameter("PAR1"), parameter("PAR2")] }]);
+    reply(/^POST \/control-recipe-changes\/options/, 1500, () => ({ ok: true })); await open("#/stap/PS2"); await button("Uitvoeringskeuze").click();
+    await dialog.locator("#v-PAR1").selectOption("O1"); await dialog.locator("#v-PAR2").selectOption("O1"); await confirm("Keuze vastleggen"); await sent(/^POST \/control-recipe-changes/); await login("b");
+    await message("1 van 2 keuzes zijn vastgelegd"); await page.waitForTimeout(500); return JSON.stringify(sentBy.map(([, who]) => who)) === '["a"]';
+  });
+  await test("B6-02 blokkade gemeld en een ander logt in: geen papiervenster voor de ander, wel uitleg", async () => {
+    server.package = () => ({ version: 2, issued_at: hours(0), offline_valid_until: hours(8), batches: [batch(1, { steps: [packageStep("PS1"), packageStep("PS2", null)] })], lots: [] });
+    reply(/^POST \/start-blocks$/, 1800, () => ({ id: "x1", configuration_block: true, paper_fallback_allowed: true })); await open("#/stap/PS2"); await button("Blokkade melden").click();
+    await dialog.locator("#v-detail").fill("Fictief"); await confirm("Melden"); await sent(/^POST \/start-blocks$/); await login("b"); await message("Doorgaan op papier is niet vastgelegd"); await page.waitForTimeout(500); return (await dialog.count()) === 0;
+  });
+
+  // B6-03: traag lezen van de opslag tussen bevestigen en vastleggen, en een ander logt in. [naam, voorbereiding, functie, handeling, eerst weggaan]
+  const materialEntry = () => registration({ velden: [field("T2")], grondstoffen: [{ code: "G1", naam: "Fictieve grondstof", eenheid: "kg", verplicht: true, gebruik: null }] });
+  const start = (extra) => ({ omschrijving: "PS2 starten", methode: "POST", pad: "/registraties", status: "fout", serverRejected: true, fout: "Fictief geweigerd", userId: "a", operatorId: "persoon-a", ...extra });
+  const addRows = (rows) => page.evaluate(async (list) => { const { opslag } = await import("/invoer/src/opslag.ts");
+    await opslag.voegActiesToe(list.map((r) => ({ aangemaakt: new Date().toISOString(), requestKey: crypto.randomUUID(), ...r })), undefined, () => undefined); }, rows);
+  const NAMES = [
+    ["correctie van een meting", () => put(registration({ velden: [filled("T2", 40)] })), "corrigeer ", async () => { await button("Corrigeer").click(); await dialog.locator("#v-gemeten").fill("55"); await dialog.locator("#v-reden").fill("Fictief"); await confirm("Correctie opslaan"); }],
+    ["correctie van een grondstof", () => put(material("P-1")), "corrigeerGrondstof", async () => { await button("Corrigeer").click(); await dialog.locator("#v-partij").fill("P-2"); await dialog.locator("#v-reden").fill("Fictief"); await confirm("Correctie opslaan"); }],
+    ["keuze bij dubbele invoer", () => put(registration({ velden: [filled("T2", 40)], conflicten: [conflict] })), "losConflictOp", async () => { await button("50 °C nemen").click(); await dialog.locator("#v-reden").fill("Fictief"); await confirm("50 °C nemen"); }],
+    ["keuringsbesluit", () => put(inspection("open")), "beslisKeuring", async () => { await button("Vrijgeven").click(); await confirm("Vrijgeven"); await dialog.locator("#v-wachtwoord").fill("fictief"); await confirm("Besluit bevestigen"); }],
+    ["instructie bevestigen", () => put(instruction()), "bevestigInstructie", async () => { await button("Gelezen en uitgevoerd").click(); }],
+    ["stap afronden", () => put(registration({ velden: [filled("T2", 40)] })), "rondAf", async () => { await button("Stap afronden").click(); await confirm("Afronden"); }],
+    ["waarden opslaan", () => put(registration()), "slaWaardenOp", async () => { await page.locator("#g-T2").fill("61"); await button("Opslaan").click(); await confirm("Opslaan"); }],
+    ["grondstof na de metingen", () => put(materialEntry()), "slaGrondstoffenOp", async () => { await page.locator("#g-T2").fill("61"); await screen.locator(".veld", { hasText: "G1" }).locator("input").first().fill("P-1"); await button("Opslaan").click(); await confirm("Opslaan"); }],
+    ["opnieuw starten", () => addRows([start({ body: { id: REG, stapcode: "PS2", batchnummer: NR }, registratieId: REG })]), "prepareStart", async () => { await button("Opnieuw starten").click(); }],
+  ];
+  for (const [name, prepare, caller, act] of NAMES) await test(`B6-03 ${name}, trage opslag en een ander logt in: niets op naam van de ander`, async () => {
+    await prepare(); server.onPost = () => server.registrations.get(REG) ?? { ok: true }; await open(name === "opnieuw starten" ? "#/stap/PS2" : "#/reg/" + REG); await holdRead(caller); await act(); await reading();
+    await setHash("#/reg/" + OTHER_REG); await screen.locator("h1", { hasText: OTHER_NR }).waitFor({ timeout: 5000 }); await login("b"); await page.waitForTimeout(2600);
+    const queued = await page.evaluate(async () => (await (await import("/invoer/src/opslag.ts")).opslag.alle("wachtrij")).map((a) => a.userId));
+    const told = await page.evaluate(() => window.__messages.some((m) => m.includes("iemand anders ingelogd") || m.includes("hoorde bij wie hiervoor was ingelogd")));
+    return told && !sentBy.some(([, who]) => who === "b") && !queued.includes("b");
+  });
+
+  await test("B6-04 een waarde van een geweigerde start houdt label en uitleg na het bevestigen van een instructie", async () => {
+    const OLD = "aaaaaaaa-1750-4175-8175-0000000000b6"; put(instruction()); server.onPost = () => ({ ok: true });
+    await addRows([start({ body: { id: OLD, stapcode: "PS2", batchnummer: NR }, registratieId: OLD, restartedAs: REG }),
+      start({ omschrijving: "waarden", pad: `/registraties/${OLD}/waarden`, body: { waarden: [{ id: "w1", veldcode: "T2", setting: null, gemeten: 37 }] }, registratieId: OLD })]);
+    await open("#/reg/" + REG); await screen.locator(".label-earlier").waitFor({ timeout: 4000 }); await button("Gelezen en uitgevoerd").click(); await message("Instructie I1 bevestigd"); await page.waitForTimeout(500);
+    return (await typed()) === "37" && (await screen.locator(".field-earlier .label-earlier").count()) === 1 && (await screen.locator(".notice-earlier").count()) === 1;
+  });
+  for (const temporary of [false, true]) await test(`B6-05 trage aanmelding${temporary ? " met een tijdelijk wachtwoord" : ""} en een ander logt in: die blijft ingelogd, met de getypte waarde`, async () => {
+    const answer = () => ({ token: token("a", ++mark), naamKiezen: false, operator: { id: "persoon-a", naam: "Operator A" } });
+    reply(/^POST \/auth\/login/, temporary ? 0 : 2500, () => ({ ...answer(), wachtwoordWijzigen: temporary })); reply(/^POST \/auth\/wachtwoord/, 2500, answer);
+    await page.evaluate(() => localStorage.removeItem("invoer.token")); await open("#/login"); await page.locator("#gebruikersnaam").fill("a"); await page.locator("#wachtwoord").fill("fictief-1"); await button("Inloggen").click();
+    if (temporary) { await page.locator("#ww-nieuw").fill("fictief-22"); await page.locator("#ww-nogmaals").fill("fictief-22"); await page.locator(".wachtwoord-kiezen button").click(); await sent(/^POST \/auth\/wachtwoord/); } else await sent(/^POST \/auth\/login/);
+    const next = await login("b"); await page.waitForTimeout(400); await leave(); await message("De latere aanmelding is niet overgenomen"); await page.waitForTimeout(500);
+    return (await page.evaluate(() => localStorage.getItem("invoer.token"))) === next && await stayed();
+  });
+  await test("B6-06 een waarde die tijdens een correctie is opgeslagen, blijft op het scherm staan", async () => {
+    put(registration({ velden: [filled("T3", 40), field("T2")] })); reply(/correctie$/, 3000, () => { put(registration({ velden: [filled("T3", 55), filled("T2", 42)] })); return registration({ velden: [filled("T3", 55), field("T2")] }); });
+    server.onPost = (path) => path.endsWith("/waarden") ? put(registration({ velden: [filled("T3", 40), filled("T2", 42)] })) : { ok: true };
+    await open("#/reg/" + REG); await correct(); await page.locator("#g-T2").fill("42"); await button("Opslaan").click(); await confirm("Opslaan"); await message("Opgeslagen"); await message("T3 gecorrigeerd"); await page.waitForTimeout(900);
+    const values = await screen.locator(".veld-waarde").allInnerTexts(); return (await typed()) === null && values.some((v) => v.includes("42")) && values.some((v) => v.includes("55"));
+  });
+  await test("B6-07 een veld aanpassen tijdens het opslaan: melding dat de aanpassing niet is meegegaan", async () => {
+    put(registration()); await open("#/reg/" + REG); await page.locator("#g-T2").fill("61"); await holdStorage(1500); await button("Opslaan").click(); await confirm("Opslaan"); await storing(); await page.locator("#g-T2").fill("62");
+    await message("Je aanpassing van T2 tijdens het opslaan is niet meegegaan"); return (await screen.locator(".veld-waarde", { hasText: "61" }).count()) === 1;
+  });
+  await test("B6-07 een late fout bij het kiezen van de pc komt niet over een ander scherm", async () => {
+    reply(/^GET \/config\/pcs/, 2000, () => ({ __status: 500, body: { fout: "Fictief" } })); asked = []; await setHash("#/pc"); await sent(/^GET \/config\/pcs/); await leave(); await page.waitForTimeout(2800); return stayed();
+  });
+  await test("B6-07 etiket printen en dan weg: geen venster over het andere scherm", async () => {
+    put(registration()); reply(/^GET \/planning\/etiketten/, 2000, () => []); await open("#/reg/" + REG); await button("Etiket printen").click(); await sent(/etiketten/); await leave(); await page.waitForTimeout(2600);
+    return (await dialog.count()) === 0 && await stayed();
   });
   check("B5 geen onverwachte fouten op de pagina", errors.length === 0);
   await context.close();

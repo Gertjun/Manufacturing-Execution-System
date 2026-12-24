@@ -7,6 +7,14 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- Punten uit de derde controle van dat herstel (G-H1-B6, #160, D182):
+  - Logt een ander in terwijl jouw handeling nog loopt, dan komt die niet op naam van de ander. Wat nog niet was verstuurd, stopt met een duidelijke uitleg.
+  - De stap waar lots worden gemaakt, verschijnt niet meer over een ander scherm heen als zij laat laadt.
+  - Traag inloggen neemt de pc niet meer over van wie intussen is ingelogd.
+  - Een waarde van een geweigerde start houdt het label "Eerder ingevoerd" tot je haar opslaat.
+  - Een waarde die je opslaat terwijl een correctie nog loopt, blijft zichtbaar. Pas je een veld aan tijdens het opslaan, dan meldt de pc dat die aanpassing niet is meegegaan.
+  - Een late foutmelding bij het kiezen van de pc en het venster van "Etiket printen" komen niet meer over een ander scherm heen.
+
 - Punten uit de tweede controle van dat herstel (G-H1-B5, #160, D181):
   - Een lot vormen of samenstellen, je wachtwoord wijzigen, stilstand melden en doorgaan op papier halen je niet meer weg van een ander scherm. Wat je daar typt, blijft staan.
   - Bevestig je een instructie of corrigeer je een waarde, dan blijven andere getypte waarden op hetzelfde scherm staan.

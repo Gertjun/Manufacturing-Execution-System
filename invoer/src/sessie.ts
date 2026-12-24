@@ -62,6 +62,12 @@ export function assertScreenOwner() { if (screenBelongsToOther()) throw new Erro
 /** Voor vensters: wie er bij het openen achter dit scherm zat. */
 export const screenPerson = () => screenOwner ?? currentPerson();
 export const isCurrentPerson = (person: string | null) => person === currentPerson();
+export const NOT_RECORDED_MESSAGE = "Op deze pc is intussen iemand anders ingelogd. De handeling van wie hiervoor was ingelogd, is niet vastgelegd.";
+/**
+ * G-H1-B6-03 (D182): een handeling hoort bij wie haar bevestigde. Leg de aanmelding vast vóór het eerste wachten en toets hier
+ * direct vóór het versturen; anders gaat zij op naam van wie intussen inlogde. Opnieuw inloggen als dezelfde persoon mag.
+ */
+export function assertStillPerson(token: string | null | undefined) { if (personOf(token) !== currentPerson()) throw new Error(NOT_RECORDED_MESSAGE); }
 
 export const sessie = {
   get pc() {

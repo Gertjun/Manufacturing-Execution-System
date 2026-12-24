@@ -1325,8 +1325,21 @@ G-H1-B5 gaf GO met negen punten op `63d03dc`. Akkoord Geert om ze in één bunde
 - **Vergeten plekken (B5-01, B5-09).** Lot vormen, lot samenstellen en wachtwoord wijzigen gaan na het antwoord alleen verder als hun scherm nog openstaat. Anders komt alleen de melding.
 - **Vóór het eerste wachten (B5-02).** `keepScreen` wordt vastgelegd voordat de pc iets ophaalt, niet pas bij het venster. Is er nog niets bevestigd en is het scherm verlaten, dan komt er geen venster meer (stilstand melden, lot samenstellen, herbewerken). Een blokkade is dan al gemeld: het venster voor doorgaan op papier komt wel.
 - **Getypt is wat afwijkt (B5-03).** Wat het scherm zelf had ingevuld, zoals het nummer bij Zoeken, telt niet als werk van de medewerker.
-- **Lijst van een stap (B5-04).** Alleen de nieuwste opvraag wordt getekend. Mislukt die, dan komt er een uitleg met "Opnieuw proberen" en blijft het scherm niet laden.
+- **Lijst van een stap (B5-04).** Alleen de nieuwste opvraag wordt getekend (voor de lotstap pas sinds D182). Mislukt die, dan komt er een uitleg met "Opnieuw proberen" en blijft het scherm niet laden.
 - **Blijven op hetzelfde scherm (B5-07).** Na een instructie, correctie, keuze bij dubbele invoer, besluit of opslaan houdt een registratie wat verder nog getypt is, en blijft de cursor in het veld. Logt een ander in, dan tekent de uitkomst van de eerste niets meer: de getypte waarden blijven staan om op te schrijven.
 - **Nooit stil (B5-08).** Starten en middel kiezen melden de uitkomst ook als het scherm is verlaten. Een ander die intussen inlogde, krijgt bij een start uitleg in plaats van de uitkomst.
 - **Wachtwoord en een ander die inlogt (gevonden bij het bouwen, bestond al).** Het antwoord op een wachtwoordwijziging zette de eerste persoon weer op de pc, ook als intussen een ander was ingelogd. Die blijft nu ingelogd.
 - **Bewijs (B5-05).** 33 controles in `invoer/e2e/leave-screen.mjs`. Zeventien waren rood op `63d03dc`; de andere bewaken bescherming die er al was. Zeven keer is een deel van de bescherming weggehaald: steeds werd een test rood.
+
+## D182 – Een handeling hoort bij wie haar bevestigde (G-H1-B6; 24 december 2026)
+
+G-H1-B6 gaf GO met acht punten op `a82da45`. Akkoord Geert om ze in één bundel te herstellen. Geen migratie, geen nieuwe bevoegdheden en geen andere inhoud van de verzoeken naar de server.
+
+- **Naam (B6-02, B6-03).** De pc legt vast wie er is ingelogd vóór het eerste wachten, en controleert dat vlak voor het versturen (`assertStillPerson`). Is het intussen een ander, dan stopt de handeling met uitleg. Opnieuw inloggen als dezelfde persoon mag. Dit geldt voor alle invoer en besluiten van een registratie, voor Opnieuw starten en voor het bevestigen of doorsturen van achtergebleven invoer; de beoordeling noemde een deel daarvan.
+- **Meer stappen achter elkaar (B6-02).** Bij meer uitvoeringskeuzes controleert de pc vóór elke keuze; de melding zegt hoeveel er zijn vastgelegd. Doorgaan op papier wordt alleen gevraagd aan wie de blokkade meldde.
+- **Lotstap (B6-01).** Ook na het ophalen van de lots die gevormd kunnen worden, tekent alleen de nieuwste opvraag van een scherm dat nog openstaat.
+- **Inloggen (B6-05).** Wie het eerst is ingelogd, blijft ingelogd. Een antwoord op een eerdere, trage aanmelding neemt de pc niet over.
+- **Eerder ingevoerd (B6-04).** Label en uitleg blijven bij een waarde van een geweigerde start tot zij is opgeslagen.
+- **Later antwoord (B6-06).** Is een registratie tijdens een rechtstreekse handeling opnieuw getekend, dan haalt de pc haar eerst opnieuw op (`keepAnswer`). Een ouder antwoord verbergt geen nieuwere waarde.
+- **Aanpassen tijdens opslaan (B6-07).** Alleen wat is bevestigd, wordt opgeslagen. Een latere aanpassing gaat niet mee en wordt gemeld.
+- **Bewijs.** 21 nieuwe controles in `invoer/e2e/leave-screen.mjs`; achttien waren rood op `a82da45`. De andere drie (Vrijgeven, Herbewerken en Opnieuw starten) bewaken wat al goed ging.

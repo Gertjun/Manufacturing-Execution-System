@@ -405,7 +405,7 @@ type StartBlockResult = { id: string; configuration_block: boolean; paper_fallba
  * doorgaan op papier vastleggen; nainvoeren kan pas als het recept van de batch is hersteld (geen achterdeur).
  */
 async function reportStartBlock(batchNumber: string, stepCode: string, stepName: string, blockText: string | null, refresh: () => void) {
-  const stillOpen = keepScreen();
+  const stillOpen = keepScreen(), person = currentPerson();
   const reason = blockText?.startsWith("Geen eenduidige batchtoepassing") ? "application_ambiguous" : "other";
   const answer = await vraag("Blokkade melden",
     [{ naam: "detail", label: "Toelichting", type: "tekstvak", optioneel: reason !== "other", maxLengte: 500,
@@ -425,6 +425,11 @@ async function reportStartBlock(batchNumber: string, stepCode: string, stepName:
     melding(result.configuration_block
       ? "Blokkade gemeld. Dit komt door de receptinstellingen: waarschuw de ploegleider, die kan doorgaan op papier vastleggen."
       : "Blokkade gemeld. Beheer ziet hoe vaak deze blokkade voorkomt.", "ok");
+    return;
+  }
+  // Doorgaan op papier hoort bij wie de blokkade meldde (G-H1-B6-02, D182).
+  if (!isCurrentPerson(person)) {
+    melding(`De blokkade van ${stepCode} voor ${batchNumber} is gemeld door wie hiervoor was ingelogd. Doorgaan op papier is niet vastgelegd; meld de blokkade opnieuw als dat nodig is.`, "info");
     return;
   }
   // De blokkade is al gemeld: het vervolg komt ook als het scherm intussen is verlaten.
@@ -661,6 +666,7 @@ async function drawStep(code: string, isLatest: () => boolean) {
       blocked.length ? rows(blocked) : null,
     ].filter(Boolean) as Node[];
   }
+  if (!isLatest()) return; // de lotstap haalde nog werk op (G-H1-B6-01, D182)
   // Afgerond, maar wacht nog op de metingen en de vrijgave van Kwaliteit (#64).
   const wachtKwaliteit = teKeuren.length ? [h("h2", {}, `Wacht op Kwaliteit (${teKeuren.length})`), keuringLijst(teKeuren, false)] : [];
   // Middelstilstand mag nooit het laden van de bestaande stapregistraties blokkeren.
@@ -715,10 +721,19 @@ async function keuzeMaken(b: KeuzeBatch, opnieuw: () => void) {
   if (!r) return;
   const gekozen = b.parameters.filter(p => r[p.code] && r[p.code] !== p.chosen);
   if (!gekozen.length) { melding("Geen nieuwe keuze gemaakt", "info"); return; }
+  const person = currentPerson();
+  let recorded = 0;
   try {
-    for (const p of gekozen)
+    for (const p of gekozen) {
+      // Elke keuze hoort bij wie haar bevestigde (G-H1-B6-02, D182).
+      if (!isCurrentPerson(person)) {
+        melding(`Uitvoeringskeuze ${b.batchnummer}: ${recorded} van ${gekozen.length} keuzes zijn vastgelegd. Op deze pc is intussen iemand anders ingelogd; de rest is niet vastgelegd.`, "fout");
+        return;
+      }
       await stuur("POST", "/control-recipe-changes/options", { id: nieuwId(), batch_id: b.batch_id, parameter_code: p.code, option_code: r[p.code],
         remark: r.opmerking?.trim() || null });
+      recorded++;
+    }
     melding("Keuze vastgelegd", "ok");
   } catch (e) {
     melding(e instanceof GeenVerbinding ? "Een keuze vastleggen kan alleen met verbinding" : (e as Error).message, "fout");
