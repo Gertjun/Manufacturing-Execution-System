@@ -36,7 +36,7 @@ a { color: var(--actie); }
   padding: max(var(--space-2), env(safe-area-inset-top)) max(var(--ruimte), env(safe-area-inset-right)) var(--space-2) max(var(--ruimte), env(safe-area-inset-left));
 }
 #balk a { color: var(--op-kleur); }
-.balk-naam { font-weight: 700; margin-right: auto; display: flex; gap: var(--space-2); align-items: baseline; min-width: 0; flex-wrap: wrap; }
+.balk-naam { font-weight: 700; display: flex; gap: var(--space-2); align-items: baseline; min-width: 0; flex-wrap: wrap; }
 .balk-naam .mes-merk { border-right: 1px solid var(--lijn-op-donker); padding-right: var(--space-2); }
 .balk-versie { align-self: center; }
 #balk .balk-nav { flex-wrap: wrap; }
@@ -52,6 +52,9 @@ a { color: var(--actie); }
 .balk-wie { background: transparent; color: var(--op-kleur); border: 1px solid var(--lijn-sterk); border-radius: var(--radius-sm); padding: var(--space-2) var(--space-3); font: inherit; cursor: pointer; }
 .verbinding { display: inline-flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); text-decoration: none; font-weight: 700; }
 .verbinding::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--ok-op-donker); }
+@media screen { .balk-naam + .verbinding { margin-right: auto; } }
+/* 58: op een smallere pc verdwijnt de naam van het onderdeel; de balk blijft één regel. */
+@media screen and (max-width: 1400px) { .balk-naam .alleen-breed { display: none; } }
 .verbinding.uit { background: repeating-linear-gradient(-45deg, var(--signaal) 0 12px, var(--inkt) 12px 24px); color: var(--inkt); }
 .verbinding.uit span { background: var(--signaal); padding: var(--space-1) var(--space-2); border-radius: var(--radius-xs); }
 .verbinding.uit::before { background: var(--grens); box-shadow: 0 0 0 2px var(--signaal); }
@@ -72,7 +75,7 @@ a { color: var(--actie); }
   font: inherit; font-weight: 700; min-height: calc(var(--doel-min) + var(--space-2)); padding: 0 var(--space-5);
   cursor: pointer; white-space: nowrap;
 }
-.knop-klein { min-height: var(--doel-min); padding: 0 var(--space-3); font-size: var(--text-sm); }
+.knop-klein { display: inline-flex; align-items: center; justify-content: center; min-height: var(--doel-min); padding: 0 var(--space-3); font-size: var(--text-sm); }
 .knoppen { display: flex; gap: var(--space-3); justify-content: flex-end; flex-wrap: wrap; margin-top: var(--space-4); }
 
 /* ---------- Keuzerasters (pc, namen) ---------- */
@@ -117,6 +120,7 @@ a { color: var(--actie); }
 .rij a, a.rij { color: inherit; text-decoration: none; }
 a.rij:hover { border-color: var(--actie); }
 .rij-hoofd { font-weight: 700; font-size: var(--text-md); }
+.row-context { font-size: var(--text-sm); font-weight: 700; }
 .rij-info { color: var(--inkt-zacht); font-size: var(--text-sm); }
 label.rij { cursor: pointer; }
 label.rij input[type="checkbox"] { width: 28px; height: 28px; accent-color: var(--actie); }
@@ -128,6 +132,8 @@ label.rij input[type="checkbox"] { width: 28px; height: 28px; accent-color: var(
 .label-buiten_tolerantie { color: var(--tol); }
 .label-buiten_grens { color: var(--grens); background: var(--grens-vlak); }
 .label-wacht { color: var(--inkt); background: var(--signaal); border-color: var(--signaal); }
+/* Bevinding 56: geel alleen als iemand iets moet doen; gewoon wachten of een oudere stand is neutraal. */
+.label-info { color: var(--inkt); background: var(--lijn-zacht); border-color: transparent; }
 .label-open { color: var(--actie); }
 .label-afgerond { color: var(--inkt-zacht); }
 /* #169 pakket 2 (D171): eigen start die de server weigerde; opnieuw starten kan. */
@@ -165,6 +171,8 @@ input[aria-invalid="true"] { border-color: var(--grens); border-width: 3px; }
 .conflict-lijst { display: grid; grid-template-columns: auto 1fr; gap: var(--space-1) var(--space-3); margin: 0; }
 .conflict-lijst dt { color: var(--inkt-zacht); }
 .conflict-lijst dd { margin: 0; }
+.measurement-notes { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.measurement-notes p { margin: 0; flex: 1 1 320px; }
 .conflict-knoppen { display: flex; gap: var(--space-2); flex-wrap: wrap; }
 .veld-fout { flex-basis: 100%; margin: 0; color: var(--grens); font-weight: 700; font-size: var(--text-sm); }
 .veld-fout:empty { display: none; }
@@ -391,7 +399,21 @@ a.balk-wie { text-decoration: none; display: inline-flex; align-items: center; }
 }
 
 /* H6-045: compact source context, separate from status and alarm semantics. */
-.registration-context { display: grid; gap: var(--space-1); padding: var(--space-2) var(--space-3); margin-block: var(--space-2); border-inline-start: var(--mes-linkeraccent) solid var(--mes-uitvoering); background: var(--vlak); overflow-wrap: anywhere; min-width: 0; }
+/* Bevindingen 45, 46 en 93: kop in twee delen; recept, fase en middel naast elkaar; de status is tekst en geen knop. */
+.registration-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-1) var(--space-4); }
+.registration-head > div:first-child { display: contents; }
+.registration-head > div:first-child > :nth-child(n + 3) { grid-column: 1 / -1; margin-block: var(--space-1) 0; max-width: none; }
+.registration-head > div:first-child > :is(h1, p:first-child) { grid-column: 1; margin: 0; }
+.registration-head > .kop-rechts { grid-column: 2; grid-row: 1 / span 2; justify-content: flex-end; }
+.registration-head .kop-rechts > .label { border: 0; padding-inline: 0; background: none; margin-right: var(--space-2); }
+.value-columns { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-5); }
+.value-column { display: grid; min-width: 7em; }
+.value-column small { font-size: var(--text-sm); font-weight: 400; color: var(--inkt-zacht); }
+@media screen and (max-width: 599px) {
+  .registration-head { grid-template-columns: minmax(0, 1fr); }
+  .registration-head > .kop-rechts { grid-column: 1; grid-row: auto; justify-content: flex-start; }
+}
+.registration-context { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-5); padding: var(--space-2) var(--space-3); margin-block: var(--space-2); border-inline-start: var(--mes-linkeraccent) solid var(--mes-uitvoering); background: var(--vlak); overflow-wrap: anywhere; min-width: 0; }
 .registration-context p { margin: 0; }
 /* #169 pakket 1 (D167): inhoud van achtergebleven invoer, alleen voor een ploegleider. */
 pre.code { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-sm); margin: var(--space-2) 0 0; }

@@ -62,8 +62,8 @@ try {
   await page.getByRole("dialog").getByRole("button", { name: "Toevoegen" }).click();
   await page.locator("tr", { hasText: "GS-D" }).waitFor();
   await page.locator("tr", { hasText: "GS-D" }).getByRole("button", { name: "Stappen kiezen" }).click();
-  await page.getByRole("dialog").getByLabel("PS5 Process Step 5").selectOption("verplicht");
-  await page.getByRole("dialog").getByLabel("PS6 Process Step 6").selectOption("mag");
+  await page.getByRole("dialog").getByLabel("PS5 Processtap 5").selectOption("verplicht");
+  await page.getByRole("dialog").getByLabel("PS6 Processtap 6").selectOption("mag");
   await page.getByRole("dialog").getByRole("button", { name: "Opslaan" }).click();
   await page.locator("tr", { hasText: "GS-D" }).getByText("PS5, PS6 (mag)").waitFor();
   check("GS-D in PS5 (verplicht) en PS6 (mag)", true);

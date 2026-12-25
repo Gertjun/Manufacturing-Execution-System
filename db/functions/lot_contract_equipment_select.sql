@@ -2,7 +2,7 @@
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
 -- Middel kiezen voor een open lotstap (persoonlijk, idempotent per verzoek-ID).
-CREATE FUNCTION lot_contract_equipment_select(p_id uuid,p_reg uuid,p_requirement text,p_equipment_code text,
+CREATE OR REPLACE FUNCTION lot_contract_equipment_select(p_id uuid,p_reg uuid,p_requirement text,p_equipment_code text,
     p_device_at timestamptz,p_operator uuid,p_pc uuid)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
 DECLARE actor uuid; r stapregistratie%ROWTYPE; q record; eq uuid; problem text; prev lot_contract_equipment_use%ROWTYPE;
@@ -51,6 +51,7 @@ BEGIN
             WHEN 'capacity' THEN 'Middel '||p_equipment_code||' heeft te weinig capaciteit'
             WHEN 'capacity_unknown' THEN 'De capaciteit van middel '||p_equipment_code||' is niet vastgelegd'
             WHEN 'blocked' THEN 'Middel '||p_equipment_code||' is geblokkeerd'
+            WHEN 'status_unknown' THEN 'De technische status van middel '||p_equipment_code||' is onbekend. Vraag Maintenance om die vast te leggen'
             WHEN 'in_use' THEN 'Middel '||p_equipment_code||' is bezet'
             ELSE 'Middel '||p_equipment_code||' kan niet worden gekozen' END USING ERRCODE='55000';
     END IF;

@@ -58,7 +58,7 @@ try {
   const recipe = page.locator("section.blok").filter({ has: page.getByRole("heading", { name: "MR-PRD-A", exact: true }) });
   await recipe.getByText(/^Revisie \d+ — .* · Formeel vrijgegeven$/).first().click();
   await recipe.getByRole("button", { name: "Receptinhoud laden / vernieuwen", exact: true }).first().click();
-  await recipe.getByRole("button", { name: "Alles openklappen", exact: true }).first().click();
+  await recipe.getByRole("button", { name: /openklappen$/ }).first().click();
   const lot = recipe.locator("details.content-section[data-record-key='section:lot']").first();
   await lot.getByText("Vormingsfase: PS16", { exact: true }).waitFor();
   const text = await lot.innerText();
@@ -128,6 +128,14 @@ try {
         FROM equipment e WHERE code='V-02'`, [ctx.gebruiker]);
     await db.query("SET LOCAL session_replication_role = origin");
     check("Een geblokkeerde lijn kan niet worden gekozen", (await problem("V-02")) === "blocked");
+    // K10 (D196): zonder vastgelegde technische status is de lijn onbekend; kiezen kan niet, achteraf melden gaat naar de ploegleider.
+    await db.query("ROLLBACK TO SAVEPOINT blokkade");
+    await db.query("SET LOCAL session_replication_role = replica");
+    await db.query("DELETE FROM equipment_status_history WHERE equipment_id=(SELECT id FROM equipment WHERE code='V-02')");
+    await db.query("SET LOCAL session_replication_role = origin");
+    check("Een lijn zonder technische status kan niet worden gekozen", (await problem("V-02")) === "status_unknown");
+    check("Achteraf gemeld gebruik van die lijn gaat naar de ploegleider", (await db.query(
+      "SELECT lot_contract_equipment_problem_at($1,'LIJN',(SELECT id FROM equipment WHERE code='V-02'),clock_timestamp()) AS p", [reg])).rows[0].p === "status_unknown");
     await db.query("ROLLBACK TO SAVEPOINT blokkade");
     const options = (await db.query("SELECT lot_contract_equipment_options($1) AS o", [reg])).rows[0].o;
     check("De keuzelijst toont de drie verpakkingslijnen", options.length === 1 && options[0].candidates.length === 3, JSON.stringify(options));

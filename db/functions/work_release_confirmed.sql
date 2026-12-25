@@ -1,7 +1,6 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- fabriek.work_release_confirmed(uuid,uuid[],uuid[],boolean,text,timestamp with time zone,text)
 CREATE OR REPLACE FUNCTION fabriek.work_release_confirmed(p_request uuid, p_jobs uuid[], p_expected uuid[], p_rush boolean, p_reason text, p_valid_until timestamp with time zone, p_password text)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -9,7 +8,7 @@ CREATE OR REPLACE FUNCTION fabriek.work_release_confirmed(p_request uuid, p_jobs
  SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
 AS $function$
 DECLARE actor uuid; auth text; prev work_release_request%ROWTYPE; jid uuid; b text[]; ok uuid[]:='{}';
-    j job_order%ROWTYPE; w work_request%ROWTYPE; o production_order%ROWTYPE; bid uuid; num text; n integer; did uuid; dno integer;
+    j job_order%ROWTYPE; o production_order%ROWTYPE; bid uuid; num text; n integer; did uuid; dno integer;
     items jsonb:='[]';
 BEGIN
     actor:=execution_transaction_actor();
@@ -39,14 +38,14 @@ BEGIN
         RAISE EXCEPTION 'Geldig tot moet in de toekomst liggen' USING ERRCODE='22023';
     END IF;
     -- Vaste lockvolgorde: orders, work requests, job orders (oplopend ID).
-    PERFORM 1 FROM production_order WHERE id IN (SELECT w2.production_order_id FROM job_order j2 JOIN work_request w2 ON w2.id=j2.work_request_id WHERE j2.id=ANY(p_jobs)) ORDER BY id FOR UPDATE;
+    PERFORM 1 FROM production_order WHERE id IN (SELECT j2.production_order_id FROM job_order j2 WHERE j2.id=ANY(p_jobs)
+        UNION SELECT w2.production_order_id FROM job_order j2 JOIN work_request w2 ON w2.id=j2.work_request_id WHERE j2.id=ANY(p_jobs)) ORDER BY id FOR UPDATE;
     PERFORM 1 FROM work_request WHERE id IN (SELECT work_request_id FROM job_order WHERE id=ANY(p_jobs)) ORDER BY id FOR UPDATE;
     -- Ook bij hervrijgave komt de bestaande batch vóór de job order.
     PERFORM 1 FROM batch WHERE id IN (SELECT batch_id FROM job_order WHERE id=ANY(p_jobs)) ORDER BY id FOR UPDATE;
     PERFORM 1 FROM job_order WHERE id=ANY(p_jobs) ORDER BY id FOR UPDATE;
-    IF NOT EXISTS (SELECT 1 FROM unnest(p_jobs) x JOIN job_order j2 ON j2.id=x JOIN work_request w2 ON w2.id=j2.work_request_id
-                     JOIN production_order o2 ON o2.id=w2.production_order_id
-                    WHERE authorization_permits(actor,'dispatch.release',planning_area_code(w2.hierarchy_id),o2.product_id,NULL)) THEN
+    IF NOT EXISTS (SELECT 1 FROM unnest(p_jobs) x JOIN job_order j2 ON j2.id=x JOIN production_order o2 ON o2.id=j2.production_order_id
+                    WHERE authorization_permits(actor,'dispatch.release',planning_area_code(j2.hierarchy_id),o2.product_id,NULL)) THEN
         RAISE EXCEPTION 'Geen actuele werkvrijgavebevoegdheid' USING ERRCODE='42501';
     END IF;
     FOREACH jid IN ARRAY p_jobs LOOP
@@ -67,8 +66,7 @@ BEGIN
             CONTINUE;
         END IF;
         SELECT * INTO j FROM job_order WHERE id=jid;
-        SELECT * INTO w FROM work_request WHERE id=j.work_request_id;
-        SELECT * INTO o FROM production_order WHERE id=w.production_order_id;
+        SELECT * INTO o FROM production_order WHERE id=j.production_order_id;
         IF j.batch_id IS NULL THEN
             num:=work_release_next_batchnumber();
             INSERT INTO batch(batchnummer,bron,status,geplande_dag,product_id,opmerking,gepland_door)

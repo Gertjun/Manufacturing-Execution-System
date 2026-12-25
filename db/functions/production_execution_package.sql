@@ -10,7 +10,10 @@ BEGIN
     SELECT jsonb_object_agg(x.nummer,x.codes) INTO ready FROM (
         SELECT w.nummer,jsonb_agg(ps.code ORDER BY ps.volgorde) AS codes
           FROM processtap ps CROSS JOIN LATERAL werkvoorraad(ps.code) w
-         WHERE ps.actief AND ps.niveau='batch' AND w.soort='batch' GROUP BY w.nummer) x;
+         WHERE ps.actief AND ps.niveau='batch' AND w.soort='batch'
+           -- D186: naar voren gehaald werk start alleen met verbinding.
+           AND NOT EXISTS (SELECT 1 FROM batch ab WHERE ab.batchnummer=w.nummer AND ab.status='gepland' AND ab.geplande_dag>current_date)
+         GROUP BY w.nummer) x;
     -- #182 (D176): lots die nu op een lotstap wachten, met de receptgegevens van precies die toepassing. Alleen binnen het startrecht
     -- voor alle batches van het lot. Is de toepassing bij een herbewerking niet eenduidig, dan ontbreekt het lot (alleen met verbinding).
     SELECT coalesce(jsonb_agg(jsonb_build_object('lot_id',l.id,'lotnummer',l.lotnummer,'product',(SELECT code FROM product WHERE id=lot_product(l.id)),

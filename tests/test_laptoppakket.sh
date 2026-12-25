@@ -17,6 +17,12 @@ start() { node opstarten.mjs --geen-browser "$@" > /tmp/laptoptest.log 2>&1 & fo
 stopApp() { pkill -INT -f "node opstarten.mjs"; for i in $(seq 1 30); do pgrep -f "node opstarten.mjs" >/dev/null || break; sleep 1; done; }
 pgDraait() { postgres/bin/pg_ctl status -D data/pgdata >/dev/null 2>&1; }
 
+# Bevinding 1: een half uitgepakt pakket start niet en zegt wat te doen; er ontstaat nog geen database.
+mv server/dist/index.js /tmp/pakket-index.js
+if node opstarten.mjs --geen-browser > /tmp/laptoptest.log 2>&1; then fout "onvolledig pakket gestart"; fi
+grep -q "niet volledig uitgepakt: 1 bestand ontbreekt (bijvoorbeeld server/dist/index.js)" /tmp/laptoptest.log || fout "geen duidelijke melding bij onvolledig pakket"
+[ ! -e data/pgdata ] || fout "database gemaakt bij onvolledig pakket"
+mv /tmp/pakket-index.js server/dist/index.js
 start
 grep -q "Eerste keer" /tmp/laptoptest.log || fout "eerste start herkent geen nieuwe installatie"
 grep -q '"ingebouwd": true' instellingen.json || fout "instellingen zonder ingebouwde database"

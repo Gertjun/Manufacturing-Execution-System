@@ -2,7 +2,7 @@
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
 -- Is dit middel op dit moment bruikbaar voor deze vereiste? NULL = ja, anders de reden.
-CREATE FUNCTION lot_contract_equipment_problem(p_reg uuid,p_requirement text,p_equipment uuid)
+CREATE OR REPLACE FUNCTION lot_contract_equipment_problem(p_reg uuid,p_requirement text,p_equipment uuid)
 RETURNS text LANGUAGE plpgsql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
 DECLARE q record; area uuid; s jsonb; state text;
 BEGIN
@@ -24,6 +24,7 @@ BEGIN
     END IF;
     SELECT h.status INTO state FROM equipment_status_history h WHERE h.equipment_id=p_equipment ORDER BY h.revision DESC LIMIT 1;
     IF state='blocked' THEN RETURN 'blocked'; END IF;
+    IF state IS NULL THEN RETURN 'status_unknown'; END IF;
     -- Bezet: gekozen in een andere open lotstap of gepland op een lopende job order.
     IF EXISTS (SELECT 1 FROM lot_contract_equipment_use u JOIN stapregistratie r ON r.id=u.registration_id
                WHERE u.equipment_id=p_equipment AND u.registration_id<>p_reg AND r.status='open')

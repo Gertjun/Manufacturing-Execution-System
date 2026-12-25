@@ -229,7 +229,7 @@ try {
   const linkedRecipe=page.locator("section.blok").filter({has:page.getByRole("heading",{name:code,exact:true})});
   await linkedRecipe.getByText(`Revisie 1 — ${releasedName} · Concept`,{exact:true}).click();
   await linkedRecipe.getByRole("button",{name:"Receptinhoud laden / vernieuwen",exact:true}).click();
-  await linkedRecipe.getByRole("button",{name:"Alles openklappen",exact:true}).click(); // W46-02-H: secties zijn standaard ingeklapt
+  await linkedRecipe.getByRole("button",{name:/openklappen$/}).click(); // W46-02-H: secties zijn standaard ingeklapt
   await linkedRecipe.getByText("Wijzigingsteller: "+changeNo+" · Concept",{exact:true}).waitFor();
   // Select the actual record summary, not an ancestor details container.
   const eqSummary=linkedRecipe.locator("summary").filter({hasText:/^E2E-116-EQ — E2E-116-CLASS$/});
@@ -266,7 +266,7 @@ try {
   await page.getByLabel("Product",{exact:true}).selectOption(product.id);
   await linkedRecipe.getByText(`Revisie 1 — ${releasedName} · Concept`,{exact:true}).click();
   await linkedRecipe.getByRole("button",{name:"Receptinhoud laden / vernieuwen",exact:true}).click();
-  await linkedRecipe.getByRole("button",{name:"Alles openklappen",exact:true}).click(); // W46-02-H: secties zijn standaard ingeklapt
+  await linkedRecipe.getByRole("button",{name:/openklappen$/}).click(); // W46-02-H: secties zijn standaard ingeklapt
   await linkedRecipe.getByText("Wijzigingsteller: "+changeNo+" · Concept",{exact:true}).waitFor();
   await linkedRecipe.getByRole("button",{name:"Procedure laden / vernieuwen",exact:true}).click();
   const procedureSection=linkedRecipe.locator("section.engineering-paneel").filter({has:page.getByRole("heading",{name:"Procedure en afhankelijkheden",exact:true})});
@@ -291,7 +291,7 @@ try {
   await page.getByLabel("Product",{exact:true}).selectOption(product.id);
   await linkedRecipe.getByText(`Revisie 1 — ${releasedName} · Concept`,{exact:true}).click();
   await linkedRecipe.getByRole("button",{name:"Receptinhoud laden / vernieuwen",exact:true}).click();
-  await linkedRecipe.getByRole("button",{name:"Alles openklappen",exact:true}).click(); // W46-02-H: secties zijn standaard ingeklapt
+  await linkedRecipe.getByRole("button",{name:/openklappen$/}).click(); // W46-02-H: secties zijn standaard ingeklapt
   await linkedRecipe.getByRole("button",{name:"Procedure laden / vernieuwen",exact:true}).click();
   // #161: phases are collapsed by default (f809847); the binding is present inside the closed phase.
   await procedureSection.getByText("PHASE → "+routeStep.code,{exact:false}).first().waitFor({state:"attached"});
@@ -309,7 +309,7 @@ try {
   await page.getByLabel("Product",{exact:true}).selectOption(product.id);
   await linkedRecipe.getByText(`Revisie 1 — ${releasedName} · Concept`,{exact:true}).click();
   await linkedRecipe.getByRole("button",{name:"Receptinhoud laden / vernieuwen",exact:true}).click();
-  await linkedRecipe.getByRole("button",{name:"Alles openklappen",exact:true}).click(); // W46-02-H: secties zijn standaard ingeklapt
+  await linkedRecipe.getByRole("button",{name:/openklappen$/}).click(); // W46-02-H: secties zijn standaard ingeklapt
   await linkedRecipe.getByText("Wijzigingsteller: "+changeNo+" · Concept",{exact:true}).waitFor();
   await linkedRecipe.getByText("E2E-149-I: niet aanpasbaar",{exact:true}).waitFor();
   if(process.env.MES_SCREENSHOTS==="review"){ // W46-02-H: overzicht en secties ter beoordeling, geen synchronisatiebewijs
@@ -347,7 +347,7 @@ try {
   await page.getByLabel("Product",{exact:true}).selectOption(product.id);
   await linkedRecipe.getByText(`Revisie 1 — ${releasedName} · Concept`,{exact:true}).click();
   await linkedRecipe.getByRole("button",{name:"Receptinhoud laden / vernieuwen",exact:true}).click();
-  await linkedRecipe.getByRole("button",{name:"Alles openklappen",exact:true}).click(); // W46-02-H: secties zijn standaard ingeklapt
+  await linkedRecipe.getByRole("button",{name:/openklappen$/}).click(); // W46-02-H: secties zijn standaard ingeklapt
   await linkedRecipe.getByText("E2E-149-I: aanpasbaar na start door de Shift Supervisor",{exact:true}).waitFor();
   const optSummary=linkedRecipe.locator("summary").filter({hasText:/^Nieuwe uitvoeringskeuze$/});
   await optSummary.click();
@@ -385,7 +385,7 @@ try {
   const w46LinkCard=page.locator("section.blok").filter({has:page.getByRole("heading",{name:"E2E-W46-LINK",exact:true})});
   await w46LinkCard.getByText("Revisie 1 — Fictieve veldkoppeling · Concept",{exact:true}).click();
   await w46LinkCard.getByRole("button",{name:"Receptinhoud laden / vernieuwen",exact:true}).click();
-  await w46LinkCard.getByRole("button",{name:"Alles openklappen",exact:true}).click(); // W46-02-H: secties zijn standaard ingeklapt
+  await w46LinkCard.getByRole("button",{name:/openklappen$/}).click(); // W46-02-H: secties zijn standaard ingeklapt
   const w46LinkParSummary=w46LinkCard.locator("summary").filter({hasText:/^W46-KG — Massa( · |$)/});
   await w46LinkParSummary.click();
   const w46LinkParDetails=w46LinkParSummary.locator("..");
@@ -447,7 +447,7 @@ try {
     const scaleRecipe=page.locator("section.blok").filter({has:page.getByRole("heading",{name:scaleCode,exact:true})});
     await scaleRecipe.getByText(`Revisie 1 — ${scaleName} · Concept`,{exact:true}).click();
     await scaleRecipe.getByRole("button",{name:"Receptinhoud laden / vernieuwen",exact:true}).click();
-    await scaleRecipe.getByRole("button",{name:"Alles openklappen",exact:true}).click(); // W46-02-H: secties zijn standaard ingeklapt
+    await scaleRecipe.getByRole("button",{name:/openklappen$/}).click(); // W46-02-H: secties zijn standaard ingeklapt
     await scaleRecipe.getByText("Wijzigingsteller: "+scaleNo+" · Concept",{exact:true}).waitFor();
     await scaleRecipe.locator("summary").filter({hasText:/^E2E-116-RULE — Equipmentafhankelijk$/}).click();
     const summary=scaleRecipe.locator("summary").filter({hasText:/^E2E-116-IN · Equipmenteigenschap$/});
@@ -572,6 +572,19 @@ try {
   await login("mes.eng.approver");
 
   await editRecipe("/requirements/lot-rules",{nominal_batch_count:6,deviation_approval_required:true});
+  // D185: elk meetveld van de gekoppelde stap krijgt een bewuste keuze; zonder keuze blokkeert de vrijgave.
+  const limitState=await request("GET",releaseBase+"/execution-bindings",engineer,null,200);
+  const openLimits=limitState.field_limits.filter(x=>x.state==="missing");
+  const beforeLimits=await request("GET",releaseBase+"/release-validation",engineer,null,200);
+  assert.equal(beforeLimits.blockers.filter(b=>b.code==="field_limit_missing").length,openLimits.length);
+  assert.ok(openLimits.length>0);
+  for(const x of openLimits){
+    const symbol=limitState.fields.find(f=>f.id===x.veld_id).eenheid;
+    if(symbol)await db.query(`WITH k AS (INSERT INTO fabriek.quantity_kind(dimension_id,code,name,value_semantics)
+        SELECT (SELECT id FROM fabriek.quantity_dimension LIMIT 1),'E2E-D185-'||$1::text,'Fictief','ratio' WHERE NOT EXISTS (SELECT 1 FROM fabriek.measurement_unit WHERE symbol=$1::text) RETURNING id)
+      INSERT INTO fabriek.measurement_unit(quantity_kind_id,code,symbol,name) SELECT id,'E2E-D185-'||$1::text,$1::text,'Fictief' FROM k`,[symbol]);
+    await request("PUT",releaseBase+"/field-limits",engineer,{expected_change_no:changeNo++,procedural_element_id:x.procedural_element_id,veld_id:x.veld_id,choice:"none",reason:"Fictief: ter informatie"},200);
+  }
   const releaseMoc=await editRecipe("/moc",{
     baseline_version_id:null,reason:"Fictieve receptwijziging",impact_description:"Fictieve impact"
   });

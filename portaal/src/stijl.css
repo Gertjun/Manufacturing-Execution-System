@@ -97,6 +97,48 @@ select, textarea, input[type="text"], input[type="password"], input[type="number
   .tabel thead th { background: var(--mes-structuur-vlak); }
   .tabel tbody tr:nth-child(even):not([class]):not(:hover) { background: var(--mes-tabel-rij); }
 }
+/* H4: een kaart mag lange codes afbreken, maar een tabelcel nooit midden in een woord (Te-mp-erat-uur). */
+.tabel :is(th, td) { overflow-wrap: break-word; word-break: normal; }
+.tree-node { display: inline-block; }
+.tree-node[data-depth="1"] { padding-left: var(--space-5); }
+.tree-node[data-depth="2"] { padding-left: calc(var(--space-5) * 2); }
+.tree-node[data-depth="3"] { padding-left: calc(var(--space-5) * 3); }
+.tree-node[data-depth="4"] { padding-left: calc(var(--space-5) * 4); }
+.tree-node:not([data-depth="0"])::before { content: "└ "; color: var(--inkt-zacht); }
+.start-taken { max-width: 960px; margin-bottom: var(--space-5); }
+.taken { list-style: none; margin: 0; padding: 0; }
+.taken a { display: flex; gap: var(--space-2); align-items: center; min-height: var(--doel-min); }
+/* 121: balk en aantallen per product; geel alleen als het te vol is. */
+.capacity-use { display: grid; gap: var(--space-1); max-width: 28rem; }
+.capacity-use > * { margin: 0; }
+.capacity-use.te-vol .bezetbalk span { background: var(--status-waarschuwing); }
+.capacity-products { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 0 var(--space-4); }
+/* 115: een lang formulier staat in twee kolommen; titel en knoppen blijven in beeld. */
+.venster-lang { width: min(820px, 94vw); padding-top: 0; padding-bottom: 0; }
+.venster-lang > h2 { position: sticky; top: 0; z-index: 1; margin: 0; padding: var(--space-4) 0 var(--space-3); background: var(--vlak); }
+.venster-lang > .knoppen { position: sticky; bottom: 0; z-index: 1; margin: 0; padding: var(--space-3) 0 var(--space-4); background: var(--vlak); }
+@media screen and (min-width: 700px) {
+  .venster-lang .vraag { grid-template-columns: 1fr 1fr; align-items: start; }
+  .venster-lang .vraag > :is(p, .wide) { grid-column: 1 / -1; }
+}
+.recipe-filters { align-items: end; }
+/* 69: dezelfde kolombreedtes in elk lot, zodat de tabellen onder elkaar kloppen. */
+@media screen and (min-width: 1100px) {
+  .job-table { table-layout: fixed; } .job-table .knoppen { justify-content: flex-start; }
+  .job-table th:nth-child(1) { width: 4%; } .job-table th:nth-child(2) { width: 11%; } .job-table th:nth-child(3) { width: 11%; } .job-table th:nth-child(4) { width: 11%; }
+  .job-table th:nth-child(5) { width: 9%; } .job-table th:nth-child(6) { width: 15%; } .job-table th:nth-child(7) { width: 17%; } .job-table th:nth-child(8) { width: 22%; }
+}
+.code-cell { white-space: nowrap; }
+.code-cell > .sub { white-space: normal; }
+.release-check { margin: var(--space-3) 0; }
+.job-note { display: block; width: fit-content; white-space: normal; margin-top: var(--space-1); }
+.assigned { display: inline-flex; align-items: center; gap: var(--space-2); margin: 0 var(--space-2) var(--space-1) 0; padding: 0 0 0 var(--space-3); border: 1px solid var(--lijn-sterk); border-radius: var(--radius-xs); font-weight: 700; }
+.assigned > .knop { border: 0; border-left: 1px solid var(--lijn); border-radius: 0; }
+/* 23: de knop naar de controle blijft in beeld zolang er batches zijn gekozen. */
+.release-shortcut:not([hidden]) { position: sticky; bottom: var(--space-3); z-index: 5; box-shadow: var(--schaduw); }
+.batch-choice { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.button-with-reason { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.work-context { margin: 0; font-weight: 700; }
 .tabel tbody tr:hover { background: var(--vlak-2); }
 .tabel td .getal { display: block; text-align: right; }
 .tabel th.rechts, .tabel td.rechts { text-align: right; }
@@ -779,6 +821,8 @@ a.merk:hover { text-decoration: underline; }
   .engineering-kaart :is(h3,h4,h5) { color: var(--mes-structuur); margin-block: var(--space-4) var(--space-2); }
   .engineering-details { border: 1px solid var(--lijn); border-radius: var(--radius-xs); margin-block: var(--space-2); padding: var(--space-2); min-width: 0; }
   .engineering-details > summary { color: var(--mes-structuur); font-weight: 700; cursor: pointer; min-height: var(--doel-min); padding: var(--space-2); overflow-wrap: anywhere; }
+  td .engineering-details { margin-block: 0; padding: 0; border: 0; }
+  td .engineering-details > summary { font-weight: 400; overflow-wrap: break-word; text-decoration: underline; display: flex; align-items: center; }
   .engineering-details[open] > summary { background: var(--mes-structuur-vlak); margin-bottom: var(--space-3); border-radius: var(--radius-xs); }
   .engineering-kaart .formulier-blok { margin-block: var(--space-3); min-width: 0; }
   .engineering-kaart .formulier-blok :is(input:not([type=checkbox]):not([type=radio]),select,textarea) { min-width: 0; max-width: 100%; min-height: var(--doel-min); border-radius: var(--radius-xs); font: inherit; }
@@ -829,7 +873,8 @@ a.merk:hover { text-decoration: underline; }
 /* 139.3f: kwaliteitsgegevens versus specificatiedefinities; D114 accentbreedte. */
 @media screen {
   .kwaliteit-kaart, .kwaliteit-cijfer, .kwaliteit-definitie { border-radius: var(--mes-kaart-radius); min-width: 0; overflow-wrap: anywhere; }
-  .kwaliteit-kaart, .kwaliteit-cijfer { border-top: 3px solid var(--mes-uitvoering); }
+  /* 99: oranje alleen bij werk dat openstaat; een gewoon blok heeft geen accent. */
+  .kwaliteit-kaart.action-needed, .kwaliteit-cijfer.let-op { border-top: 3px solid var(--mes-uitvoering); }
   .kwaliteit-definitie { border-top: 3px solid var(--mes-structuur); }
   .kwaliteit-cijfer .tegel-getal { color: var(--mes-structuur); }
   .kwaliteit-cijfer.let-op .tegel-getal { color: var(--tol); }
@@ -929,6 +974,9 @@ a.merk:hover { text-decoration: underline; }
 .regelkaart .rk-assessment-tolerance { stroke: var(--tol); stroke-dasharray: 3 2; }
 .rk-leg-assessment-limit, .rk-leg-assessment-tolerance { display: inline-block; width: 12px; height: 12px; margin-right: var(--space-1); vertical-align: middle; border: 2px solid var(--grens); }
 .rk-leg-assessment-tolerance { border-color: var(--tol); border-style: dashed; }
+.deviation-state { display: inline-block; min-width: 14rem; }
+.regelkaart .rk-gap { stroke: var(--lijn-sterk); stroke-width: 1.5; stroke-dasharray: 2 4; }
+.rk-leg-gap { display: inline-block; height: 12px; border-left: 2px dotted var(--lijn-sterk); margin-right: var(--space-1); vertical-align: middle; }
 
 /* Bevinding 109/111: Beheer → Server. Neutrale stand zonder groene herstelclaim; onderhoudslogboek met vaste kop
    in een eigen scrollvak op brede schermen. Telefoon houdt de kaartjes, afdrukken toont het hele logboek. */

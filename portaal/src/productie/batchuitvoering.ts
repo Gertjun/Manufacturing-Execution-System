@@ -1,6 +1,7 @@
-import { h, toon, vastHouden, melding, vraag, laden } from "../../../gedeeld/ui";
+import { formatDateTime, h, toon, vastHouden, melding, vraag, laden } from "../../../gedeeld/ui";
 import { haal, stuur } from "../basis";
 import { tabel } from "../kwaliteit/schermen";
+import { workContextText, type WorkContext } from "../../../gedeeld/work-context";
 import { reworkText, type Rework } from "../../../gedeeld/rework";
 
 // #121 (D128): uitvoeringsstatus per batch met Control Recipe (ISA-88: klaar voor start, actief, vastgehouden,
@@ -13,9 +14,9 @@ interface Vasthouden { id: string; reason: string; held_at: string; held_by_name
 interface Fase { element_code: string; element_name: string; required: boolean; processtap_code: string | null; processtap_naam: string | null;
   progress_state?: string | null; status: "open" | "running" | "done" | "not_bound"; blocked_equipment: string[] | null }
 interface Uitvoering { batch_id: string; batchnummer: string; batch_status: string; job_order_code: string; job_status: string;
-  control_recipe_code: string; revision: number; state: string; hold: Vasthouden | null; holds: Vasthouden[]; phases: Fase[]; may_hold: boolean; rework?: Rework | null }
+  control_recipe_code: string; revision: number; state: string; hold: Vasthouden | null; holds: Vasthouden[]; phases: Fase[]; may_hold: boolean; work_context?: WorkContext; rework?: Rework | null }
 
-const tijd = (t: string | null | undefined) => t ? new Date(t).toLocaleString("nl-NL", { timeZone: "Europe/Amsterdam" }) : "";
+const tijd = (t: string | null | undefined) => formatDateTime(t);
 export const TOESTAND: Record<string, string> = { ready: "Klaar voor start", running: "Actief", held: "Vastgehouden", complete: "Voltooid", rework: "Herbewerking open",
   aborted: "Afgebroken", cancelled: "Geannuleerd", not_released: "Niet vrijgegeven" };
 const FASE: Record<Fase["status"], string> = { open: "Nog te doen", running: "Bezig", done: "Afgerond", not_bound: "Niet gekoppeld" };
@@ -70,23 +71,24 @@ export async function batchuitvoering(batchnummer?: string): Promise<void> {
 
     const kaart = (b: Uitvoering) => h("section", { class: "blok mes-kaart-uitvoering batchuitvoering", "data-batch": b.batchnummer },
       h("div", { class: "blok-kop" },
-        h("h2", {}, `${b.batchnummer} · `, h("span", { class: `label label-uitvoering-${b.state}` }, TOESTAND[b.state] ?? b.state)),
+        h("h2", {}, `${b.batchnummer} `, h("span", { class: `label label-uitvoering-${b.state}` }, TOESTAND[b.state] ?? b.state)),
         b.may_hold && (b.state === "running" || b.state === "rework") ? h("button", { class: "knop", onclick: () => vasthouden(b) }, "Vasthouden") : null,
         b.may_hold && b.state === "held" ? h("button", { class: "knop knop-hoofd", onclick: () => vrijgeven(b) }, "Vrijgeven") : null),
-      h("p", { class: "sub" }, `${b.job_order_code} · ${b.control_recipe_code} revisie ${b.revision}`),
+      workContextText(b.work_context, { product: true, lot: true }) ? h("p", { class: "work-context" }, workContextText(b.work_context, { product: true, lot: true })) : null,
+      h("p", { class: "sub" }, `Opdracht ${b.job_order_code} · Control Recipe ${b.control_recipe_code} revisie ${b.revision}`),
       // #181 (D176): een batch met een open herbewerking is niet voltooid, ook niet na een eerder kwaliteitsbesluit.
       b.rework ? h("p", { class: "waarschuwing" }, reworkText(b.rework)) : null,
       b.hold ? h("p", { class: "waarschuwing" }, `Vastgehouden door ${b.hold.held_by_name} op ${tijd(b.hold.held_at)}: ${b.hold.reason}`) : null,
       // Windows-hertest 6.1, bevinding 32: één regel per batch; de fasen pas bij openklappen.
       h("p", {}, phaseSummary(b)),
-      h("details", { class: "batchuitvoering-fasen", open: !!batchnummer }, h("summary", {}, `Receptfasen (${b.phases.filter(f => f.status === "done").length} van ${b.phases.length} afgerond)`),
+      h("details", { class: "engineering-details batchuitvoering-fasen", open: !!batchnummer }, h("summary", {}, `Receptfasen (${b.phases.filter(f => f.status === "done").length} van ${b.phases.length} afgerond)`),
       tabel(["Receptfase", "Processtap", "Verplicht", "Stand", "Middel"], b.phases.map(f => [
         `${f.element_code} ${f.element_name}`,
         f.processtap_code ? `${f.processtap_code} ${f.processtap_naam ?? ""}` : "–",
         f.required ? "Ja" : "Nee",
         (f.progress_state ? PROGRESS[f.progress_state] : undefined) ?? FASE[f.status] ?? f.status,
         f.blocked_equipment?.length ? h("span", { class: "label label-buiten_grens" }, `Geblokkeerd: ${f.blocked_equipment.join(", ")}`) : ""]))),
-      b.holds.some(x => x.released_at) ? h("details", {}, h("summary", {}, "Eerder vastgehouden"),
+      b.holds.some(x => x.released_at) ? h("details", { class: "engineering-details" }, h("summary", {}, "Eerder vastgehouden"),
         h("ul", {}, b.holds.filter(x => x.released_at).map(x => h("li", {},
           `${tijd(x.held_at)} door ${x.held_by_name}: ${x.reason} · vrijgegeven ${tijd(x.released_at)} door ${x.released_by_name ?? ""}: ${x.release_reason ?? ""}`)))) : null);
 

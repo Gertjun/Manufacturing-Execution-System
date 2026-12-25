@@ -64,6 +64,35 @@ function identiteit(): string | null {
 
 // Twee vragen tegelijk: een ouder antwoord dat later binnenkomt, overschrijft het nieuwere pakket niet (D177).
 let requested = 0, storedRequest = 0;
+// #184: wat de server op deze pc zelf heeft bevestigd (gestart of afgerond), tot een nieuwere lijst of een nieuwer werkpakket
+// het overneemt. Zonder dit staat een net gestarte batch zonder verbinding weer bij "Klaar om te starten".
+const CONFIRMED_KEY = "confirmed-work:v1", CONFIRMED_MAX = 50;
+interface ConfirmedWork { at: number; reg: Registratie }
+interface StoredConfirmedWork { owner: string; rows: ConfirmedWork[] }
+async function confirmedWork(): Promise<ConfirmedWork[]> {
+  const owner = identiteit();
+  const stored = owner ? await opslag.haal<StoredConfirmedWork>("cache", CONFIRMED_KEY).catch(() => undefined) : undefined;
+  return stored && stored.owner === owner && Array.isArray(stored.rows) ? stored.rows : [];
+}
+/** Alleen na een antwoord van de server op een start, invoer of afronding van deze persoon. Alleen voor het scherm. */
+export async function rememberConfirmedWork(reg: Registratie): Promise<void> {
+  const owner = identiteit(), at = Date.now();
+  if (!owner || !reg.stapcode || !(reg.batchnummer ?? reg.lotnummer)) return;
+  const rows = [{ at, reg: { ...reg, velden: undefined, grondstoffen: undefined, lokaal: false } }, ...(await confirmedWork()).filter((x) => x.reg.id !== reg.id)].slice(0, CONFIRMED_MAX);
+  if (identiteit() === owner) await opslag.zet("cache", { owner, rows } satisfies StoredConfirmedWork, CONFIRMED_KEY).catch(() => undefined);
+}
+/** De bevestigingen die nieuwer zijn dan de getoonde lijst en het getoonde pakket. */
+export async function confirmedSince(newestRequestedAt: number): Promise<Registratie[]> {
+  return (await confirmedWork()).filter((x) => x.at > newestRequestedAt).map((x) => x.reg);
+}
+export function withConfirmedWork(list: Werkvoorraad, confirmed: Registratie[], step: Stap): Werkvoorraad {
+  const here = confirmed.filter((r) => r.stapcode === step.code);
+  if (!here.length) return list;
+  const known = new Set(here.map((r) => r.id)), numbers = new Set(here.map((r) => r.batchnummer ?? r.lotnummer));
+  return { ...list, open: [...list.open.filter((r) => !known.has(r.id)), ...here.filter((r) => r.status === "open")],
+    wachtend: list.wachtend.filter((x) => !numbers.has(x.nummer)) };
+}
+
 /** Ophalen en bewaren (alleen met verbinding en persoonlijke sessie). Geeft null zonder verbinding. */
 export async function vernieuwWerkpakket(): Promise<Werkpakket | null> {
   const wie = identiteit();
@@ -119,6 +148,7 @@ export async function bewaardeRechten(token: string | null): Promise<BewaardeRec
 
 export async function wisWerkpakket(): Promise<void> {
   await opslag.weg("cache", SLEUTEL).catch(() => {});
+  await opslag.weg("cache", CONFIRMED_KEY).catch(() => {});
   await opslag.weg("cache", PC_STEPS_KEY).catch(() => {});
 }
 
@@ -237,7 +267,13 @@ export function metWerkpakket(reg: Registratie, b: PakketBatch, selection?: Appl
   if (!s) return reg;
   for (const v of reg.velden ?? []) {
     const f = s.fields.find((x) => x.veld_code === v.code);
-    if (!f) continue;
+    if (!f) {
+      // D185: staat het veld niet in het recept, dan geldt de algemene stapgrens niet; een vastgestelde productspecificatie wel.
+      const q = v.specification ?? null;
+      v.grens_min = q?.grens_min ?? null; v.grens_max = q?.grens_max ?? null;
+      v.tolerantie = null; v.tolerantie_soort = "absoluut";
+      continue;
+    }
     v.recept = { parameter: f.parameter_code, doelwaarde: f.target_value, bediening_min: f.operating_lower, bediening_max: f.operating_upper,
       procesgrens_min: f.process_lower, procesgrens_max: f.process_upper, specificatie_min: f.specification_lower, specificatie_max: f.specification_upper,
       regelgrens_min: f.statistical_lower, regelgrens_max: f.statistical_upper };

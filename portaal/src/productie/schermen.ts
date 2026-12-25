@@ -1,7 +1,8 @@
 // Portaal Productie: werkvoorraad per stap, doorlooptijden, productie per week
 // en correcties. Een batch in beoordeling zetten gaat via de batchpagina.
+import { isBatchNumber } from "../../../gedeeld/nummers";
 import { h, laden, toon, vastHouden } from "../../../gedeeld/ui";
-import { toonGetal } from "../../../gedeeld/markering";
+import { limitText, toonGetal } from "../../../gedeeld/markering";
 import { haal, periode, PERIODES, qs } from "../basis";
 import { liggendeStaven, staven } from "../grafiek";
 import { aanvullen, perCel, perKop, perTekst, perWoord, resolutie } from "../resolutie";
@@ -84,7 +85,7 @@ export async function stap(code: string) {
   try { [w, alle] = await Promise.all([haal<typeof w>(`/werkvoorraad/${code}`), haal<StapWerk[]>("/werkvoorraad")]); } catch (e) { return fout(e); }
   if (!actueel()) return;
   const s = alle.find((x) => x.stapcode === code);
-  const link = (nummer: string) => h("a", { class: "sterk", href: nummer.startsWith("L-") ? `#/productie/lot/${nummer}` : `#/productie/batch/${nummer}` }, nummer);
+  const link = (nummer: string) => h("a", { class: "sterk", href: !isBatchNumber(nummer) ? `#/productie/lot/${nummer}` : `#/productie/batch/${nummer}` }, nummer);
   toon(
     h("p", { class: "terug" }, h("a", { href: "#/productie/overzicht" }, "Alle stappen")),
     kop(s?.stapnaam ?? code, s?.niveau === "lot" ? "Per lot" : "Per batch"),
@@ -131,7 +132,7 @@ export async function doorlooptijden() {
             h("p", { class: "sub" }, "Grijs is de wachttijd sinds de vorige stap, blauw de bewerking zelf."),
             liggendeStaven(
               d.stappen.map((s) => ({
-                label: `${s.stap} ${s.stapnaam.replace("Process Step ", "").length < 4 ? "" : s.stapnaam}`.trim(),
+                label: `${s.stap} ${s.stapnaam.replace(/^(Processtap|Process Step) /, "").length < 4 ? "" : s.stapnaam}`.trim(),
                 delen: [
                   { naam: "Wachten", waarde: s.wachten_mediaan ?? 0, klasse: "deel-wachten" },
                   { naam: "Bewerking", waarde: s.bewerking_mediaan, klasse: "deel-bewerking" },
@@ -209,7 +210,7 @@ export async function correcties() {
     c.length
       ? tabel(["Gecorrigeerd", "Batch of lot", "Stap", "Veld", "Was", "Wordt", "Reden", "Door", "Ingevoerd door"], c.map((r) => [
           datum(r.gecorrigeerd_op),
-          h("a", { href: r.batch_of_lot.startsWith("L-") ? `#/productie/lot/${r.batch_of_lot}` : `#/productie/batch/${r.batch_of_lot}`, class: "sterk" }, r.batch_of_lot),
+          h("a", { href: !isBatchNumber(r.batch_of_lot) ? `#/productie/lot/${r.batch_of_lot}` : `#/productie/batch/${r.batch_of_lot}`, class: "sterk" }, r.batch_of_lot),
           `${r.stap}${r.poging > 1 ? ` (${r.poging})` : ""}`, `${r.veld} ${r.veldnaam}`,
           h("span", {}, h("span", { class: "getal-inline" }, waarde(r.oud_setting, r.oud_gemeten, r.eenheid)), " ", label(r.oud_markering)),
           h("span", {}, h("span", { class: "getal-inline" }, waarde(r.nieuw_setting, r.nieuw_gemeten, r.eenheid)), " ", label(r.nieuw_markering)),
@@ -290,7 +291,7 @@ export async function overdracht(dag?: string) {
                   tabel(["Tijd", "Batch of lot", "Veld", "Gemeten", "Grenzen", ""], x.afwijkingen.map((a) => [
                     kort(a.tijd), a.nummer, `${a.stap} · ${a.veld} ${a.veldnaam}`,
                     h("span", { class: "getal" }, `${a.setting !== null ? `${toonGetal(a.setting)} / ` : ""}${toonGetal(a.gemeten)}${a.eenheid ? ` ${a.eenheid}` : ""}`),
-                    a.grens_min !== null || a.grens_max !== null ? `${a.grens_min !== null ? toonGetal(a.grens_min) : "…"} – ${a.grens_max !== null ? toonGetal(a.grens_max) : "…"}` : "",
+                    limitText(a.grens_min, a.grens_max),
                     h("span", { class: `label label-${a.markering}` }, a.markering === "buiten_grens" ? "Buiten grens" : "Buiten tolerantie"),
                   ]), "compact"))
               : null,

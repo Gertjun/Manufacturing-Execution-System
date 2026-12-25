@@ -35,6 +35,11 @@ try {
   const section = page.locator(".formation-evidence");
   await section.waitFor();
   assert.match(await section.innerText(),/Fictief: één batch geannuleerd/);
+  assert.match(await section.innerText(),/PO-\d{4}-\d{4}/); // D188: production order of every batch
+  // D188: a batch without a job order (from before the MES planning) keeps the whole overview readable.
+  await page.route("**"+path,async route=>{ const data=await (await route.fetch()).json();
+    for (const m of data.sections.current_members.data) m.production_order_code=null; await route.fulfill({json:data}); });
+  await page.reload(); await section.waitFor(); await page.unroute("**"+path); await page.reload(); await section.waitFor(); reads=1;
   const [download] = await Promise.all([page.waitForEvent("download"),section.getByText("Naar Excel").click()]);
   assert.equal(reads,2);
   execFileSync("python3",["-c",`

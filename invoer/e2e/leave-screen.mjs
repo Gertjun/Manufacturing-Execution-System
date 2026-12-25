@@ -19,6 +19,7 @@ export async function leaveScreenTests({ browser, origin, check }) {
     const own = routes.find((r) => r.match.test(key));
     if (own?.delay) await new Promise((r) => setTimeout(r, own.delay));
     const answer = own ? await own.reply(request) : await server.answer(url, request);
+    if (answer?.__abort) return route.abort().catch(() => undefined); // geen verbinding
     const [status, body] = answer === null ? [404, { fout: "Niet gevonden" }] : answer?.__status ? [answer.__status, answer.body] : [200, answer];
     await route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) }).catch(() => undefined);
   });
@@ -52,6 +53,7 @@ export async function leaveScreenTests({ browser, origin, check }) {
     await page.evaluate(() => { for (const d of document.querySelectorAll("dialog[open]")) d.close("nee"); }); await login("a"); await setHash("#/hulp");
     await page.evaluate(async () => {
       const { opslag } = await import("/invoer/src/opslag.ts");
+      await opslag.weg("cache", "confirmed-work:v1");
       for (const store of ["wachtrij", "registraties"]) for (const a of await opslag.alle(store)) await opslag.weg(store, a.volgnr ?? a.id);
       // Ook de bewaarde kopieën van registraties: elke proef begint zonder resten van de vorige.
       const db = await new Promise((ok) => { const r = indexedDB.open("batch-invoer"); r.onsuccess = () => ok(r.result); });
@@ -96,8 +98,6 @@ export async function leaveScreenTests({ browser, origin, check }) {
   // [naam, beginscherm, voorbereiding, handeling tot en met het wachten, melding over de uitkomst]
   const ACTIONS = [
     ["B5-01 lot vormen uit een work request", "#/stap/PS16", formRequest, async () => { await button("Lot vormen").click(); await dialog.locator("#v-lotnummer").fill("L-2026-0009"); await confirm("Lot vormen"); await sent(/^POST \/lots\/work-requests/); }, "Lot L-2026-0009 gevormd"],
-    ["B5-01 lot samenstellen", "#/stap/PS16", () => { server.work = (code) => ({ open: [], wachtend: code === "PS16" ? [1, 2, 3, 4].map(waitingRow) : [] }); reply(/^GET \/lots\/L-/, 0, () => null); }, async () => {
-      for (const box of await screen.locator("input[type=checkbox]").all()) await box.check(); await page.locator("#nieuw-lot").fill("L-2026-0008"); await holdStorage(2000); await button("Lot samenstellen").click(); await confirm("Samenstellen"); await storing(); }, "Lot L-2026-0008 samengesteld"],
     ["B5-05 correctie van een meting", "#/reg/" + REG, () => { put(registration({ velden: [filled("T2", 40)] })); reply(/correctie$/, 2000, () => put(registration({ velden: [filled("T2", 55)] }))); }, correct, "T2 gecorrigeerd"],
     ["B5-05 correctie van een grondstof", "#/reg/" + REG, () => { put(material("P-1")); reply(/correctie$/, 2000, () => put(material("P-2"))); }, async () => { await button("Corrigeer").click(); await dialog.locator("#v-partij").fill("P-2"); await dialog.locator("#v-reden").fill("Fictief"); await confirm("Correctie opslaan"); await sent(/correctie$/); }, "G1 gecorrigeerd"],
     ["B5-05 kiezen bij dubbele invoer", "#/reg/" + REG, () => { put(registration({ velden: [filled("T2", 40)], conflicten: [conflict] })); reply(/oplossen$/, 2000, () => put(registration({ velden: [filled("T2", 50)] }))); }, async () => { await button("50 °C nemen").click(); await dialog.locator("#v-reden").fill("Fictief"); await confirm("50 °C nemen"); await sent(/oplossen$/); }, "T2: 50 °C nemen"],
@@ -172,6 +172,43 @@ export async function leaveScreenTests({ browser, origin, check }) {
     await open("#/stap/PS2"); let n = 0; reply(/^GET \/werkvoorraad\/PS2$/, 0, async () => { if (++n > 1) return { open: [], wachtend: [] }; await new Promise((r) => setTimeout(r, 2000)); return { open: [], wachtend: [waitingRow()] }; });
     await page.evaluate(async () => { const { stapScherm } = await import("/invoer/src/schermen/werk.ts"); void stapScherm("PS2"); setTimeout(() => void stapScherm("PS2"), 300); });
     await page.getByText("Nog niets klaar voor deze stap").waitFor({ timeout: 4000 }); await page.waitForTimeout(2800); return (await page.getByText("Nog niets klaar voor deze stap").count()) === 1;
+  });
+
+  // ---------- H4: losse punten #183 t/m #185 ----------
+  await test("#185 batch in beoordeling: uitleg op de registratie, afronden kan niet; na vrijgave weer wel", async () => {
+    put(registration({ subject_status: "in_beoordeling", velden: [filled("T2", 40)] })); await open("#/reg/" + REG);
+    const blocked = (await screen.innerText()).includes("in beoordeling bij Kwaliteit") && await button("Stap afronden").isDisabled();
+    put(registration({ subject_status: "in_productie", velden: [filled("T2", 40)] })); await open("#/hulp"); await open("#/reg/" + REG);
+    return blocked && !(await screen.innerText()).includes("in beoordeling bij Kwaliteit") && await button("Stap afronden").isEnabled();
+  });
+  await test("#185 batch in beoordeling: ook in de lijst van de stap staat waarom", async () => {
+    server.work = (code) => ({ open: code === "PS2" ? [registration({ subject_status: "in_beoordeling" })] : [], wachtend: [] }); await open("#/stap/PS2");
+    return (await screen.locator(".rij", { hasText: NR }).innerText()).includes("Afronden kan pas als Kwaliteit");
+  });
+  await test("#183 lot met een bestelde herbewerking heet niet Gereed", async () => {
+    let rework = { processtap_code: "PS17", processtap_name: "Fictieve lotstap", reason: "fictieve controle", ordered_at: hours(-1), status: "open" };
+    reply(/^GET \/lots\/L-2026-0099$/, 0, () => ({ lotnummer: "L-2026-0099", status: "gereed", batches: [NR], registraties: [], rework })); await open("#/zoek/L-2026-0099");
+    const first = await screen.innerText(), label = await screen.locator(".kop .label").innerText(); rework = null; await open("#/hulp"); await open("#/zoek/L-2026-0099");
+    return label === "Herbewerking open" && first.includes("Herbewerking vanaf PS17") && (await screen.locator(".kop .label").innerText()) === "Gereed";
+  });
+  await test("#184 gestart met verbinding en dan zonder: de batch staat bij Bezig, niet bij Klaar om te starten", async () => {
+    const started = [], id = /^POST \/registraties$/;
+    reply(id, 0, (request) => { const body = JSON.parse(request.postData()); started.push(body.id); const r = registration({ id: body.id, batchnummer: body.batchnummer, stapcode: "PS2", gestart_op: new Date().toISOString() }); server.registrations.set(body.id, r);
+      reply(/^GET \/werkvoorraad/, 0, () => ({ __abort: true })); return r; }); // direct na de start valt de verbinding weg
+    await open("#/stap/PS2"); await button("Start").click(); await sent(id); await page.waitForTimeout(800);
+    await context.setOffline(true);
+    try {
+      await setHash("#/hulp"); await page.waitForTimeout(300); await setHash("#/stap/PS2"); await page.waitForTimeout(900);
+      const text = await screen.innerText(), row = screen.locator(`a.rij[href="#/reg/${started[0]}"]`);
+      return started.length === 1 && (await row.count()) === 1 && (await button("Start").count()) === 0 && !text.includes("Er staat niets open");
+    } finally { await context.setOffline(false); }
+  });
+  await test("#184 een nieuwere lijst van de server neemt het over", async () => {
+    await page.evaluate(async (r) => { const { rememberConfirmedWork } = await import("/invoer/src/werkpakket.ts"); await rememberConfirmedWork(r); }, registration());
+    const before = await page.evaluate(async () => (await (await import("/invoer/src/werkpakket.ts")).confirmedSince(0)).length);
+    const after = await page.evaluate(async () => (await (await import("/invoer/src/werkpakket.ts")).confirmedSince(Date.now() + 1)).length);
+    await login("b"); const other = await page.evaluate(async () => (await (await import("/invoer/src/werkpakket.ts")).confirmedSince(0)).length);
+    return before >= 1 && after === 0 && other === 0;
   });
 
   // ---------- Blijven en doortypen ----------
@@ -332,8 +369,8 @@ export async function leaveScreenTests({ browser, origin, check }) {
     if (who === "a") return sentBy.some(([p, sub]) => path.test(p) && sub === "a") && !await told("ander ingelogd|gewijzigd|0 regels");
     return nothingFrom("b") && await told("iemand anders ingelogd.*niet vastgelegd") && !await told("0 regels");
   });
-  await test("B7-07 lot samenstellen, trage opslag en een ander logt in: uitleg in plaats van Opslaan mislukt", async () => {
-    const [, hash, prepare, act] = ACTIONS.find(([name]) => name === "B5-01 lot samenstellen"); await prepare(); await open(hash); await act(); await login("b"); await page.waitForTimeout(2800);
+  await test("B7-07 waarden opslaan, trage opslag en een ander logt in: uitleg in plaats van Opslaan mislukt", async () => {
+    const [, hash, prepare, act] = ACTIONS.find(([name]) => name === "B5-05 waarden opslaan"); await prepare(); await open(hash); await act(); await login("b"); await page.waitForTimeout(2800);
     return nothingFrom("b") && await told("iemand anders ingelogd.*niet (vastgelegd|opgeslagen)") && !await told("^Opslaan mislukt");
   });
   await test("B7-07 uitloggen tijdens een handeling: de uitleg noemt geen ander, en er gaat niets weg", async () => {

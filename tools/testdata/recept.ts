@@ -52,9 +52,31 @@ async function vulVersie(k: Kern, stam: Stam, product: string, versie: string, i
     n = r.change_no ?? n + 1;
     return r;
   };
+  // Bevindingen 5 en 34 (H5): het referentierecept heeft een berekende hoeveelheid en een uitvoeringskeuze, zodat beide te proberen zijn.
+  const isReference = (await q("SELECT code FROM fabriek.product WHERE id = $1", [product])).rows[0].code === "REF-PRD";
+  /** Grondstof = batchgrootte x aandeel. Bij 400 kg komt er 120 kg uit, net als bij gewoon meeschalen. */
+  const scalingRule = async (requirement: string) => {
+    const rule = (await post("/scaling/rules", { code: "DOSERING", description: "Fictief: hoeveelheid grondstof uit batchgrootte en aandeel", rule_kind: "parameter_dependent",
+      output_unit_id: stam.eenheid.get("kg"), source_reference: "Fictief: receptonderzoek", applicability: "Batches van 200 tot 1000 kg" })).id as string;
+    const input = async (code: string, kind: string, value: string | null, unit: string) => (await post("/scaling/inputs", { rule_id: rule, code, source_kind: kind,
+      parameter_id: null, equipment_property: null, constant_value: value, unit_id: stam.eenheid.get(unit), conversion_version_id: null })).id as string;
+    const batch = await input("BATCH", "batch_quantity", null, "kg"), share = await input("AANDEEL", "constant", "30", "%");
+    await put(`/scaling/rules/${rule}/expression`, { tokens: [{ op: "input", id: batch }, { op: "input", id: share }, { op: "multiply" }] });
+    await post("/scaling/bindings", { rule_id: rule, parameter_limit_id: null, material_requirement_id: requirement });
+  };
+  /** Twee vooraf goedgekeurde temperaturen in de tweede receptfase; kiezen kan tot die stap start. */
+  const executionOptions = async () => {
+    const { rows: [par] } = await q(`SELECT p.id FROM fabriek.recipe_parameter p JOIN fabriek.recipe_procedural_element e ON e.id = p.procedural_element_id
+                                      WHERE p.recipe_version_id = $1 AND e.code = $2 AND p.unit = '°C' ORDER BY p.code LIMIT 1`, [versie, stappen[1].code]);
+    if (!par) throw new Error("Referentierecept zonder temperatuur in de tweede stap");
+    for (const [code, name, t] of [["RUSTIG", "Rustig: 78 °C", 78], ["VLOT", "Vlot: 82 °C", 82]] as const)
+      await post("/execution-options", { parameter_id: par.id, code, name, values: { target_value: String(t), process_lower: String(t - 3), process_upper: String(t + 3) } });
+  };
   const element = async (ouder: string | null, soort: string, code: string, naam: string, plek = 1) =>
     (await post("/procedure/elements", { parent_id: ouder, kind: soort, code, name: naam, position: plek, required: true })).id as string;
 
+  // De referentiehoeveelheid eerst: meeschalende grenzen (D185) rekenen ermee.
+  const formule = (await post("/content/formulas", { reference_quantity: "400", reference_unit: "kg", reference_unit_id: stam.eenheid.get("kg") })).id as string;
   const root = await element(null, "procedure", "P", "Procedure");
   const up = await element(root, "unit_procedure", "UP", "Batch maken");
   const op = await element(up, "operation", "OP", "Bewerken");
@@ -89,7 +111,7 @@ async function vulVersie(k: Kern, stam: Stam, product: string, versie: string, i
           procedural_element_id: fase, code: gw.code.replace(/\W/g, "_"), name: gw.code, data_type: "decimal", unit: "kg",
           frequency: "per batch", required: true, responsible_activity: "productie", critical: false, measurement_unit_id: stam.eenheid.get("kg"),
         })).id;
-        await post("/content/parameter-limits", { parameter_id: batchMassa, data_type: "decimal", category: "process_limit", target_value: null, lower_value: String(gw.min), upper_value: String(gw.max), scaling: "fixed" });
+        await post("/content/parameter-limits", { parameter_id: batchMassa, data_type: "decimal", category: "process_limit", target_value: null, lower_value: String(gw.min), upper_value: String(gw.max), scaling: "linear" });
         await post("/execution-bindings/parameters", { parameter_id: batchMassa, veld_id: gw.id });
       }
     }
@@ -161,6 +183,18 @@ async function vulVersie(k: Kern, stam: Stam, product: string, versie: string, i
     // D151: verpakken (PS18) mag pas na de vorming (PS16); volgt de receptvolgorde.
     if (lotfasen.PS16 && lotfasen.PS18) await post("/procedure/dependencies", { predecessor_id: lotfasen.PS16, successor_id: lotfasen.PS18 });
   }
+  // D185: elk overig meetveld krijgt een bewuste keuze. Gewichten schalen mee met de batchgrootte (referentie 400 kg) of met
+  // het aantal batches van het lot; andere velden nemen de stapgrens over, of hebben met reden geen grens.
+  const binding = await api(k, "GET", basis + "/execution-bindings", engineer);
+  for (const x of binding.field_limits.filter((x: any) => x.state === "missing")) {
+    const f = binding.fields.find((f: any) => f.id === x.veld_id);
+    const lot = binding.step_bindings.find((b: any) => b.procedural_element_id === x.procedural_element_id).execution_level === "lot";
+    const stapgrens = f.step_lower != null || f.step_upper != null, gewicht = f.soort === "gewicht" && f.eenheid === "kg";
+    const par = (await put("/field-limits", { procedural_element_id: x.procedural_element_id, veld_id: x.veld_id, ...(!stapgrens
+      ? { choice: "none", reason: "Fictief: alleen ter informatie gemeten" }
+      : gewicht && !lot ? { choice: "own", lower_value: f.step_lower, upper_value: f.step_upper, scaling: "linear" } : { choice: "step" }) })).id;
+    if (stapgrens && lot) await put("/requirements/lot-scales", { parameter_id: par, category: "process_limit", basis: gewicht ? "batch_count" : "fixed" });
+  }
   await post("/requirements/instructions", { procedural_element_id: eerste, code: "I-LEEG", position: 1,
     instruction_text: instructie, confirmation_required: true });
   const menger = (await post("/requirements/linked-equipment-requirements", { procedural_element_id: eerste, code: "MENGER",
@@ -168,7 +202,6 @@ async function vulVersie(k: Kern, stam: Stam, product: string, versie: string, i
     capacity_property_definition_id: stam.menger.capaciteit })).id as string;
   const personeel = (await post("/requirements/personnel-requirements", { procedural_element_id: eerste, code: "WEGER",
     qualification_code: "weegtraining", required_count: 1 })).id as string;
-  const formule = (await post("/content/formulas", { reference_quantity: "400", reference_unit: "kg", reference_unit_id: stam.eenheid.get("kg") })).id as string;
   // D149 (WP5.4): per batchfase de grondstoffen van die stap als receptmateriaal; kilogrammen schalen met de
   // batchgrootte (120 kg per 400 kg), een hulpstof in liters is een vaste hoeveelheid.
   const materialVersions = await materialCatalog(k, stam);
@@ -179,10 +212,12 @@ async function vulVersie(k: Kern, stam: Stam, product: string, versie: string, i
       const m = materialVersions.get(g.code);
       if (!m) continue;
       const kg = g.eenheid === "kg";
-      await post("/content/material-requirements", { formula_id: formule, procedural_element_id: fase, material_version_id: m, code: g.code,
-        direction: "input", quantity: kg ? "120" : "2", unit: g.eenheid, scaling: kg ? "linear" : "fixed", measurement_unit_id: stam.eenheid.get(g.eenheid) });
+      const requirement = (await post("/content/material-requirements", { formula_id: formule, procedural_element_id: fase, material_version_id: m, code: g.code,
+        direction: "input", quantity: kg ? "120" : "2", unit: g.eenheid, scaling: kg ? "linear" : "fixed", measurement_unit_id: stam.eenheid.get(g.eenheid) })).id as string;
+      if (isReference && fase === eerste && kg) await scalingRule(requirement);
     }
   }
+  if (isReference) await executionOptions();
   await post("/requirements/lot-rules", { nominal_batch_count: 4, deviation_approval_required: true });
   // D151: materialen in lotfasen: hulpstof per aantal batches (3 l bij 4 batches), grondstof B nadoseren naar de gemeten
   // batchmassa (2 kg bij 1640 kg). De receptschaling is vast; de lotgrondslag bepaalt de hoeveelheid.
