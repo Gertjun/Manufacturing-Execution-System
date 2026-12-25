@@ -1,8 +1,7 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- Open lots waar deze batch in kan, over productieorders heen.
-CREATE FUNCTION planning_job_lot_options(p_job uuid) RETURNS jsonb
+CREATE OR REPLACE FUNCTION planning_job_lot_options(p_job uuid) RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
 DECLARE actor uuid; j job_order%ROWTYPE; product uuid;
 BEGIN
@@ -14,7 +13,7 @@ BEGIN
     END IF;
     SELECT product_id INTO product FROM production_order WHERE id=j.production_order_id;
     RETURN jsonb_build_object('current_work_request_id',j.work_request_id,
-        'lots',coalesce((SELECT jsonb_agg(jsonb_build_object('id',w.id,'code',w.code,'production_order_code',o.code,'hierarchy_code',h.code,
+        'lots',coalesce((SELECT jsonb_agg(jsonb_build_object('id',w.id,'code',w.code,'lot_number',(SELECT n.number FROM lot_number n WHERE n.work_request_id=w.id),'production_order_code',o.code,'hierarchy_code',h.code,
                 'nominal_batch_count',w.nominal_batch_count,
                 'batch_count',(SELECT count(*) FROM job_order x WHERE x.work_request_id=w.id AND x.status<>'cancelled')) ORDER BY w.code)
             FROM work_request w JOIN production_order o ON o.id=w.production_order_id JOIN equipment_hierarchy h ON h.id=w.hierarchy_id

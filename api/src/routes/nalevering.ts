@@ -44,7 +44,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
           "In de lot-stap is nummer het nieuwe lotnummer en batches de 4 batchnummers. Kan alleen met verbinding (niet via de wachtrij).",
         body: Type.Object({
           stapcode: StapCode,
-          nummer: Type.String({ pattern: "^[BL]-[0-9]{4}-[0-9]{4}$", description: "Batchnummer, of lotnummer bij een lotstap" }),
+          nummer: Type.String({ pattern: "^(B-[0-9]{4}-[0-9]{4}|(?!B-)[A-Z][A-Z0-9-]{2,29})$", description: "Batchnummer, of lotnummer bij een lotstap" }),
           batches: Type.Optional(Type.Array(BatchNummer, { minItems: 4, maxItems: 4, description: "Alleen in de lot-stap" })),
           pc: Type.String({ format: "uuid" }),
           operator: Type.String({ format: "uuid", description: "Wie het op papier deed" }),

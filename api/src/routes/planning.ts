@@ -257,6 +257,16 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
     },
   );
 
+  // D189: beginletters, aantal cijfers en volgend lotnummer per product.
+  const Numbering = Type.Object({ product_id: Type.String(), prefix: Type.String(), digits: Type.Integer(), next_number: Type.Integer(), change_no: Type.Integer() }, { additionalProperties: true });
+  app.get("/producten/lotnummering", { schema: { tags: ["planning"], response: { 200: Type.Array(Numbering) } } },
+    async () => (await lees<{ data: never }>(app.db, "SELECT product_lot_numbering_list() AS data"))[0].data);
+  app.put("/producten/:id/lotnummering", { preHandler: requiresPermission("engineering.product.manage"), schema: { tags: ["planning"], params: Type.Object({ id: Type.String({ format: "uuid" }) }),
+    body: Type.Object({ expected_change_no: Type.Union([Type.Null(), Type.Integer({ minimum: 0 })]), prefix: Type.String({ minLength: 1, maxLength: 12 }),
+      digits: Type.Integer({ minimum: 3, maximum: 10 }), next_number: Type.Integer({ minimum: 1, maximum: 9999999999 }) }, { additionalProperties: false }), response: { 200: Numbering } } },
+    async (req) => persoonlijkeTransactie(app.db, req, async (tx) => (await tx.query("SELECT product_lot_numbering_set($1,$2,$3,$4,$5) AS data",
+      [req.params.id, req.body.expected_change_no, req.body.prefix, req.body.digits, req.body.next_number])).rows[0].data));
+
   app.patch(
     "/producten/:id",
     {

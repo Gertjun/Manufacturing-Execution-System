@@ -1413,3 +1413,12 @@ BEGIN
      fabriek.planning_job_lot_options(uuid),fabriek.job_order_assign_lot(uuid,uuid,uuid,text),fabriek.unassigned_lot_batches() TO mes_app;
  END IF;
 END $$;
+
+-- 0296 (D189): lotnummers per product. Alleen via de functies; de registers zelf zijn afgesloten.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=296) THEN
+   REVOKE ALL ON TABLE fabriek.product_lot_numbering,fabriek.lot_number FROM mes_app;
+   GRANT EXECUTE ON FUNCTION fabriek.product_lot_numbering_list(),fabriek.product_lot_numbering_set(uuid,integer,text,integer,bigint) TO mes_app;
+ END IF;
+END $$;

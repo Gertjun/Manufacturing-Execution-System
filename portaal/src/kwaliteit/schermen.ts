@@ -1,3 +1,4 @@
+import { isBatchNumber } from "../../../gedeeld/nummers";
 import { genealogyPanel, tables } from "../../../gedeeld/genealogy";
 // Portaal Kwaliteit: overzicht, te beoordelen, lot- en batchpaspoort,
 // afwijkingen, trend per veld, herbewerkingen en afkeur.
@@ -426,7 +427,7 @@ function metingDetail(m: MetingDetail): Node {
   const g = (n: number | null) => (n === null ? "" : toonGetal(n, m.decimalen));
   const eenheid = m.eenheid ? ` ${m.eenheid}` : "";
   const verschil = nu && nu.setting !== null ? nu.gemeten - nu.setting : null;
-  const isBatch = m.batch_of_lot.startsWith("B-");
+  const isBatch = isBatchNumber(m.batch_of_lot);
   return h("div", { class: "meting-vak" },
     h("dl", { class: "feiten" },
       h("div", {}, h("dt", {}, "Meting"), h("dd", {}, `${m.veld} ${m.veldnaam}, ${m.stap} ${m.stapnaam}${m.poging > 1 ? ` (poging ${m.poging})` : ""}`)),
@@ -644,7 +645,7 @@ function afwijkingTabel(rijen: Afwijking[], context: [string, ExportCell][]) {
   return tabel(["Laatste vastlegging", "Batch of lot", "Lot", ...(gekozenProduct.code ? [] : ["Product"]), "Stap", "Veld", "Instelling", "Gemeten", "Grenzen", "Resultaat", "Oorspronkelijk ingevoerd door", "Oorspronkelijk invoermoment", "Correctie door", ""],
           rijen.map((r) => [
             recordedAt(r.effective_recorded_at),
-            h("a", { href: r.batch_of_lot.startsWith("L-") ? `#/kwaliteit/lotpaspoort/${r.batch_of_lot}` : `#/kwaliteit/batch/${r.batch_of_lot}` }, r.batch_of_lot),
+            h("a", { href: !isBatchNumber(r.batch_of_lot) ? `#/kwaliteit/lotpaspoort/${r.batch_of_lot}` : `#/kwaliteit/batch/${r.batch_of_lot}` }, r.batch_of_lot),
             r.lotnummer ? h("a", { href: `#/kwaliteit/lotpaspoort/${r.lotnummer}` }, r.lotnummer) : "",
             ...(gekozenProduct.code ? [] : [r.product ?? ""]),
             `${r.stap}${r.poging > 1 ? ` (${r.poging})` : ""}`, `${r.veld} ${r.veldnaam}`,

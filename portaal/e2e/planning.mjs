@@ -1155,8 +1155,8 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   };
   const vormLot = async (wachtwoord) => {
     const kaart = page.locator("li.rij", { hasText: kcWr.code });
+    await kaart.filter({ hasText: number189 }).waitFor(); // D189: het nummer hoort al bij het lot; de operator typt niets
     await kaart.getByRole("button", { name: "Lot vormen" }).click();
-    await dialoog().getByLabel("Lotnummer").fill("L-2026-8401");
     await dialoog().getByLabel(/^Reden: 2 in plaats van 3 batches/).fill("Fictief: derde batch niet gepland");
     await dialoog().getByLabel("Goedkeuring ploegleider: je eigen wachtwoord").fill(wachtwoord);
     await dialoog().getByRole("button", { name: "Lot vormen" }).click();
@@ -1216,6 +1216,26 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   await moves188.waitFor();
   check("D188 wissels van lot met persoon en reden", (await moves188.locator("tbody tr").count()) === 2 && (await moves188.innerText()).includes("Fictief: lot nog niet bekend")
     && (await moves188.innerText()).includes("ploegleider1") && (await moves188.innerText()).includes("planner1"), await moves188.innerText());
+  // D189: Process Engineering stelt de lotnummers van het product in; open lots krijgen er meteen een.
+  await page.goto(`${BASIS}/portaal/`);
+  await page.evaluate(() => localStorage.clear());
+  await inloggen("mes.engineer");
+  await page.goto(`${BASIS}/portaal/#/planning/producten`);
+  const [{ code: code189 }] = await q("SELECT code FROM fabriek.product WHERE id=$1", [wpProduct]);
+  const row189 = page.locator("tr", { has: page.getByText(code189, { exact: true }) });
+  await row189.getByRole("button", { name: "Lotnummers" }).click();
+  await dialoog().getByLabel("Beginletters").fill("XT9");
+  await dialoog().getByRole("button", { name: "Opslaan" }).click();
+  check("D189 vorm die niet kan, wordt uitgelegd", (await dialoog().getByLabel("Beginletters").evaluate((e) => e.validationMessage)).includes("eindig niet op een cijfer"));
+  await dialoog().getByLabel("Beginletters").fill("XTZ");
+  // Andere open lots van dit product krijgen ook een nummer; kcWr is de oudste niet, dus het begin volgt uit de volgorde.
+  const earlier189 = (await q(`SELECT count(*)::int AS n FROM fabriek.work_request w JOIN fabriek.production_order o ON o.id=w.production_order_id
+      WHERE o.product_id=$1 AND w.status='planned' AND w.created_at<(SELECT created_at FROM fabriek.work_request WHERE id=$2)`, [wpProduct, kcWr.id]))[0].n;
+  await dialoog().getByRole("button", { name: "Opslaan" }).click();
+  await page.locator("#melding", { hasText: "Lotnummers opgeslagen" }).waitFor();
+  const number189 = `XTZ${String(earlier189 + 1).padStart(6, "0")}`;
+  check("D189 het product toont het volgende lotnummer", /XTZ\d{6}/.test(await row189.innerText()), await row189.innerText());
+  await shot("18c-lotnummers-product");
   await naarLotstap("operator.a");
   const wrKaart = page.locator("li.rij", { hasText: kcWr.code });
   await wrKaart.waitFor();
@@ -1227,19 +1247,19 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
     wrTekst.includes("norm 3 batches") && kcNrs.every((n) => wrTekst.includes(n)), wrTekst);
   await vormLot("demo");
   await page.locator("#melding", { hasText: /Wachtwoordbevestiging geweigerd|bevoegd/ }).waitFor();
-  check("F6-148-C1 operator kan de afwijking niet goedkeuren; geen lot", (await q("SELECT count(*)::int AS n FROM fabriek.lot WHERE lotnummer='L-2026-8401'"))[0].n === 0);
+  check("F6-148-C1 operator kan de afwijking niet goedkeuren; geen lot", (await q(`SELECT count(*)::int AS n FROM fabriek.lot WHERE lotnummer='${number189}'`))[0].n === 0);
   await naarLotstap("ploegleider1");
   await vormLot("fout");
   await page.locator("#melding", { hasText: "Wachtwoordbevestiging geweigerd" }).waitFor();
-  check("F6-148-C1 verkeerd wachtwoord: geen lot", (await q("SELECT count(*)::int AS n FROM fabriek.lot WHERE lotnummer='L-2026-8401'"))[0].n === 0);
+  check("F6-148-C1 verkeerd wachtwoord: geen lot", (await q(`SELECT count(*)::int AS n FROM fabriek.lot WHERE lotnummer='${number189}'`))[0].n === 0);
   await vormLot("demo");
-  await page.locator("#melding", { hasText: "Lot L-2026-8401 gevormd" }).waitFor();
+  await page.locator("#melding", { hasText: `Lot ${number189} gevormd` }).waitFor();
   const [kcLot] = await q(`SELECT c.nominal_batch_count,c.actual_batch_count,c.deviation_reason,g.gebruikersnaam AS door,w.status
       FROM fabriek.lot_control_recipe c JOIN fabriek.lot l ON l.id=c.lot_id JOIN fabriek.gebruiker g ON g.id=c.approved_by JOIN fabriek.work_request w ON w.id=c.work_request_id
-      WHERE l.lotnummer='L-2026-8401'`);
+      WHERE l.lotnummer='${number189}'`);
   check("F6-148-C1 lot gevormd met reden en goedkeuring van de ploegleider, work request gevormd",
     kcLot && kcLot.nominal_batch_count === 3 && kcLot.actual_batch_count === 2 && kcLot.deviation_reason === "Fictief: derde batch niet gepland" && kcLot.door === "ploegleider1" && kcLot.status === "lot_formed", JSON.stringify(kcLot));
-  await page.locator(".control-recipe, h1, h2", { hasText: "L-2026-8401" }).first().waitFor();
+  await page.locator(".control-recipe, h1, h2", { hasText: number189 }).first().waitFor();
   check("F6-148-C1 de registratie van de lotstap is geopend", page.url().includes("#/reg/"));
   await shot("19-lot-uit-work-request");
 } catch (e) {

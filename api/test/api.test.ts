@@ -4797,6 +4797,37 @@ describe("#121 procedure-uitvoering API (instructies, vasthouden, ISA-88-status,
       assert.deepEqual([detail.job.work_request_id,detail.job.change_no,detail.lot_history[0].reason],[wr.id,own.change_no,"Fictief: lot nog niet bekend"]);
       await plan("POST",`/jobs/${loose.id}/cancel`,planner,{expected_change_no:0,reason:"Fictief"},200);
     }
+    { // D189 (0296): lotnummers per product, los van de productcode; het nummer hoort bij het lot vanaf het plannen.
+      const engineer=await login("mes.engineer"), planner=await login("mes.cr121.planner");
+      const code="F189"+Date.now()%1e6, made=await verzoek("POST","/planning/producten",engineer,{code,naam:"Fictief poeder"});
+      assert.equal(made.status,201,JSON.stringify(made.body));
+      const path=`/planning/producten/${made.body.id}/lotnummering`, rule={expected_change_no:null,prefix:"XTZ",digits:6,next_number:1};
+      assert.equal((await verzoek("PUT",path,planner,rule)).status,403);
+      assert.equal((await verzoek("PUT",path,engineer,{...rule,prefix:"B-"})).status,422);
+      const both=await Promise.all([rule,{...rule,prefix:"XTY"}].map(x=>verzoek("PUT",path,engineer,x)));
+      assert.deepEqual(both.map(x=>x.status).sort(),[200,409],JSON.stringify(both.map(x=>x.body)));
+      const shown=(await verzoek("GET","/planning/producten/lotnummering",engineer)).body.find((x:any)=>x.product_id===made.body.id);
+      assert.match(shown.example,/^XT[ZY]000001$/); assert.equal(shown.change_no,0);
+      assert.equal((await verzoek("GET","/lots/XTZ000001",engineer)).status,404,"een lotnummer in een nieuwe vorm is geen ongeldig verzoek");
+      assert.equal((await verzoek("GET","/lots/B-2026-0001",engineer)).status,400);
+      // Tegelijk aangemaakte lots krijgen elk een eigen, opeenvolgend nummer.
+      const {rows:[ctx]}=await beheerDb.query("SELECT w.production_order_id,w.hierarchy_id,w.norm_recipe_release_id,w.nominal_batch_count,o.product_id FROM fabriek.work_request w JOIN fabriek.production_order o ON o.id=w.production_order_id WHERE w.id=$1",[wr.id]);
+      await beheerDb.query("BEGIN");
+      try {
+        await beheerDb.query("SET LOCAL session_replication_role = replica");
+        await beheerDb.query("INSERT INTO fabriek.product_lot_numbering(product_id,prefix,digits,next_number) VALUES ($1,'RACE-',5,1)",[ctx.product_id]);
+        await beheerDb.query("COMMIT");
+      } catch (e) { await beheerDb.query("ROLLBACK"); throw e; }
+      const {product_id,...request}=ctx;
+      const lots=await Promise.all([1,2,3].map(()=>verzoek("POST","/work-planning/requests",planner,{...request,description:""})));
+      assert.deepEqual(lots.map(x=>x.status),[201,201,201],JSON.stringify(lots.map(x=>x.body)));
+      const {rows:issued}=await beheerDb.query("SELECT number FROM fabriek.lot_number WHERE number LIKE 'RACE-%' ORDER BY number");
+      assert.deepEqual(issued.map((x:any)=>x.number),["RACE-00001","RACE-00002","RACE-00003"]);
+      for (const x of lots) assert.equal((await verzoek("POST",`/work-planning/requests/${x.body.id}/cancel`,planner,{expected_change_no:0,reason:"Fictief"})).status,200);
+      await beheerDb.query("SET session_replication_role = replica");
+      await beheerDb.query("DELETE FROM fabriek.product_lot_numbering WHERE product_id=$1",[product_id]);
+      await beheerDb.query("SET session_replication_role = origin");
+    }
     const lijst=await verzoek("GET","/lots/work-requests",opa);
     assert.equal(lijst.status,200,JSON.stringify(lijst.body));
     const k=lijst.body.find((x:any)=>x.work_request_id===wr.id);

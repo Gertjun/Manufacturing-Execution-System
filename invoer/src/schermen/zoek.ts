@@ -1,4 +1,5 @@
 // Een batch of lot opzoeken: geschiedenis, herbewerking en besluiten.
+import { isBatchNumber, isLotNumber } from "../../../gedeeld/nummers";
 import { ApiFout, GeenVerbinding, stuur } from "../api";
 import { stappen } from "../registraties";
 import { sessie } from "../sessie";
@@ -39,7 +40,7 @@ const statusTekst: Record<string, string> = {
 };
 
 function zoekVorm(waarde = "") {
-  const veld = h("input", { id: "zoek", type: "text", class: "breed", placeholder: "B-2026-0001 of L-2026-0001", value: waarde, autocomplete: "off" }) as HTMLInputElement;
+  const veld = h("input", { id: "zoek", type: "text", class: "breed", placeholder: "Batchnummer of lotnummer", value: waarde, autocomplete: "off" }) as HTMLInputElement;
   return h(
     "form",
     {
@@ -95,7 +96,7 @@ export async function zoekScherm(nummer?: string) {
   }
   const actueel = vastHouden();
   toon(h("h1", {}, nummer), laden());
-  const isLot = nummer.startsWith("L-");
+  const isLot = !isBatchNumber(nummer) && isLotNumber(nummer);
   try {
     if (isLot) {
       const lot = await stuur<LotDetail>("GET", `/lots/${nummer}`);

@@ -550,12 +550,14 @@ function routeSamenvatting(route: string[] | null | undefined, alle: StapKort[])
     keuringen.length ? `met ${keuringen.length === 1 ? "keuring" : "keuringen"} ${lijst(keuringen)}` : null].filter(Boolean).join(", ");
 }
 
+interface LotNumbering { product_id: string; prefix: string; digits: number; next_number: number; change_no: number; example: string }
 export async function producten(code?: string) {
   if (code) return routeBewerken(code);
   const actueel = vastHouden();
   toon(kop("Producten"), laden());
-  let p: Product[], alle: StapKort[];
-  try { [p, alle] = await Promise.all([haal<Product[]>("/planning/producten?ookInactief=true"), haal<StapKort[]>("/config/stappen")]); } catch (e) { return fout(e); }
+  let p: Product[], alle: StapKort[], numbering: LotNumbering[];
+  try { [p, alle, numbering] = await Promise.all([haal<Product[]>("/planning/producten?ookInactief=true"), haal<StapKort[]>("/config/stappen"),
+    haal<LotNumbering[]>("/planning/producten/lotnummering")]); } catch (e) { return fout(e); }
   if (!actueel()) return;
   const toevoegen = async () => {
     const r = await vraag("Product toevoegen", [
@@ -570,19 +572,36 @@ export async function producten(code?: string) {
     if (!r) return;
     await wijzig(() => stuur("PATCH", `/planning/producten/${x.id}`, { naam: r.naam }), "Naam opgeslagen", producten);
   };
+  // D189: de vorm van de lotnummers is een instelling per product en staat los van de productcode.
+  const setNumbering = async (x: Product) => {
+    const now = numbering.find((n) => n.product_id === x.id);
+    const whole = (min: number, max: number) => (v: string) => (/^\d+$/.test(v.trim()) && Number(v) >= min && Number(v) <= max ? null : `Vul een heel getal in van ${min} tot ${max}`);
+    const r = await vraag(`Lotnummers van ${x.code}`, [
+      { naam: "prefix", label: "Beginletters", waarde: now?.prefix, hint: "Bijvoorbeeld XTZ. Eindig niet op een cijfer.",
+        controle: (v) => (/^[A-Z]([A-Z0-9-]{0,10}[A-Z-])?$/.test(v.trim().toUpperCase()) ? null : "Hoogstens 12 letters, cijfers of streepjes; begin met een letter en eindig niet op een cijfer") },
+      { naam: "digits", label: "Aantal cijfers", waarde: String(now?.digits ?? 6), controle: whole(3, 10) },
+      { naam: "next", label: "Volgend nummer", waarde: String(now?.next_number ?? 1), controle: whole(1, 9999999999) },
+    ], "Opslaan", now ? `Het volgende lot krijgt nu ${now.example}. Een wijziging geldt alleen voor nieuwe lots; uitgegeven nummers blijven.`
+      : "Elk nieuw lot krijgt dan bij het aanmaken een nummer. Open lots zonder nummer krijgen er meteen een.");
+    if (!r) return;
+    await wijzig(() => stuur("PUT", `/planning/producten/${x.id}/lotnummering`, { expected_change_no: now?.change_no ?? null, prefix: r.prefix.trim().toUpperCase(),
+      digits: Number(r.digits), next_number: Number(r.next) }), "Lotnummers opgeslagen", producten);
+  };
   const zetActief = (x: Product, actief: boolean) =>
     wijzig(() => stuur("PATCH", `/planning/producten/${x.id}`, { actief }), actief ? `${x.code} weer actief` : `${x.code} uitgezet`, producten);
   toon(
     kop("Producten", "Het product of recept dat je bij een batch plant, en de route: welke stappen het doorloopt en in welke volgorde. Een uitgezet product kun je niet meer kiezen; eerdere batches houden het.",
       magProductBeheren() ? h("button", { class: "knop knop-hoofd", onclick: toevoegen }, "Product toevoegen") : null),
     p.length
-      ? tabel(["Code", "Naam", "Route", ""], p.map((x) => [
+      ? tabel(["Code", "Naam", "Route", "Volgend lotnummer", ""], p.map((x) => [
           h("strong", { class: x.actief ? "" : "inactief" }, x.code),
           h("span", { class: x.actief ? "" : "inactief" }, x.naam, x.actief ? "" : " (uit)"),
           h("span", { class: "product-route", title: x.route ? x.route.join(" → ") : undefined }, routeSamenvatting(x.route, alle)),
+          numbering.find((n) => n.product_id === x.id)?.example ?? h("span", { class: "sub" }, "Niet ingesteld"),
           h("div", { class: "knoppen-klein" },
             x.actief ? h("a", { class: "knop knop-klein", href: `#/planning/producten/${encodeURIComponent(x.code)}` }, magProductBeheren() ? "Route wijzigen" : "Route bekijken") : null,
             magProductBeheren() && x.actief ? h("button", { class: "knop knop-klein", onclick: () => hernoem(x) }, "Naam wijzigen") : null,
+            magProductBeheren() && x.actief ? h("button", { class: "knop knop-klein", onclick: () => setNumbering(x) }, "Lotnummers") : null,
             magProductBeheren() ? h("button", { class: "knop knop-klein knop-stil", onclick: () => zetActief(x, !x.actief) }, x.actief ? "Uitzetten" : "Weer aanzetten") : null)]), "compact")
       : h("p", { class: "leeg" }, "Nog geen producten. Voeg er een toe."),
   );

@@ -13,10 +13,10 @@ type Job = { id: string; code: string; recipe_release_id: string; recipe_code: s
   batchnummer: string | null; dispatch: Dispatch | null;
   /** D186 (K2): later gepland en nog niet gestart; en het laatste besluit om het naar voren te halen. */
   /** D188: de batch hoort bij een order; het lot mag leeg zijn en wisselen tot het gevormd is. */
-  batch_status: string | null; work_request_id: string | null; work_request_code: string | null; work_request_status: string | null;
+  batch_status: string | null; work_request_id: string | null; work_request_code: string | null; lot_number?: string | null; work_request_status: string | null;
   production_order_id: string; production_order_code: string; hierarchy_code: string;
   can_advance?: boolean; advance?: { advanced_at: string; advanced_by_name: string; reason: string; valid_until: string; shift_name: string } | null };
-type Request = { id: string; code: string; hierarchy_id: string; hierarchy_code: string; norm_recipe_release_id: string; nominal_batch_count: number;
+type Request = { id: string; code: string; lot_number?: string | null; hierarchy_id: string; hierarchy_code: string; norm_recipe_release_id: string; nominal_batch_count: number;
   deviation_reason: string | null; description: string; status: string; change_no: number; jobs: Job[] };
 type Order = { id: string; code: string; product_id: string; product_code: string; requested_quantity: string; measurement_unit_id: string; unit: string;
   due_at: string; priority: number; external_reference: string | null; description: string; status: string; change_no: number; can_manage: boolean; requests: Request[];
@@ -67,7 +67,9 @@ const waarde = (f: Field) => f.input.value.trim();
 
 /** D188: klaar gemaakt, maar nog in geen lot ingedeeld. */
 const waitsForLot = (j: Job) => !j.work_request_id && j.status === "completed" && j.batch_status === "in_productie";
-type LotOptions = { current_work_request_id: string | null; lots: { id: string; code: string; production_order_code: string; hierarchy_code: string; nominal_batch_count: number; batch_count: number }[] };
+/** D189: het lotnummer als dat er al is, anders alleen de opdracht. */
+const lotName = (code: string | null | undefined, number?: string | null) => number ? `${number} (${code})` : code ?? "";
+type LotOptions = { current_work_request_id: string | null; lots: { id: string; code: string; lot_number?: string | null; production_order_code: string; hierarchy_code: string; nominal_batch_count: number; batch_count: number }[] };
 
 const advancedNow = (j: Job) => j.status === "dispatched" && !!j.advance && new Date(j.advance.valid_until) > new Date();
 
@@ -152,10 +154,10 @@ export async function werkvrijgave() {
       if (!options.lots.length && !current) return melding("Er is geen open lot voor dit product. De planner voegt een lot toe bij de productieorder.", "info");
       const naam = j.batchnummer ?? j.code;
       const r = await vraag(`${current ? "Ander lot" : "Lot kiezen"} — ${naam}`, [
-        { naam: "lot", label: "Lot", opties: [...options.lots.map(l => [l.id, `${l.code} (order ${l.production_order_code}, ${l.hierarchy_code}): ${l.batch_count} van ${l.nominal_batch_count} batches`] as [string, string]),
+        { naam: "lot", label: "Lot", opties: [...options.lots.map(l => [l.id, `${lotName(l.code, l.lot_number)} · order ${l.production_order_code}, ${l.hierarchy_code}: ${l.batch_count} van ${l.nominal_batch_count} batches`] as [string, string]),
           ...(current ? [["none", "Geen lot: later indelen"] as [string, string]] : [])] },
         { naam: "reden", label: current ? "Reden" : "Reden (niet verplicht)", type: "tekstvak", maxLengte: 500, optioneel: !current }], "Opslaan",
-        current ? `Nu in lot ${j.work_request_code}. Wisselen kan tot het lot is gevormd.` : "Wisselen kan tot het lot is gevormd.");
+        current ? `Nu in lot ${lotName(j.work_request_code, j.lot_number)}. Wisselen kan tot het lot is gevormd.` : "Wisselen kan tot het lot is gevormd.");
       if (!r || !actueel()) return;
       const target = r.lot === "none" ? null : r.lot;
       await handeling(() => stuur("POST", `/work-planning/jobs/${j.id}/lot`, { expected_work_request_id: current, work_request_id: target, reason: r.reden?.trim() || null }),
@@ -216,7 +218,7 @@ export async function werkvrijgave() {
           advancedNow(j) ? h("span", { class: "sub" }, ` Naar voren gehaald door ${j.advance!.advanced_by_name}, tot ${datum(j.advance!.valid_until)}: ${j.advance!.reason}`) : ""), h("td", {}, acties));
     };
 
-    const jobTabel = (o: Order, jobs: Job[]) => h("div", { class: "tabel-kader" }, h("table", { class: "tabel compact" },
+    const jobTable = (o: Order, jobs: Job[]) => h("div", { class: "tabel-kader" }, h("table", { class: "tabel compact" },
       h("thead", {}, h("tr", {}, ["Kies", "Opdracht", "Batchnummer", "Recept", "Hoeveelheid", "Gepland", "Status", "Actie"].map(x => h("th", { scope: "col" }, x)))),
       h("tbody", {}, jobs.map(j => jobRij(o, j)))));
 
@@ -258,9 +260,10 @@ export async function werkvrijgave() {
         await handeling(() => stuur("POST", `/work-planning/requests/${w.id}/cancel`, { expected_change_no: w.change_no, reason: r.reden }), `Lot ${w.code} geannuleerd`);
       } }, "Lot annuleren"));
       return h("section", { class: "blok mes-kaart-uitvoering" },
-        h("h3", {}, `Lot ${w.code} · ${w.hierarchy_code}`, w.status === "cancelled" ? h("span", { class: "label" }, STATUS.cancelled) : ""),
+        h("h3", {}, `Lot ${lotName(w.code, w.lot_number)} · ${w.hierarchy_code}`, w.status === "cancelled" ? h("span", { class: "label" }, STATUS.cancelled) : ""),
+        !w.lot_number && w.status === "planned" ? h("p", { class: "sub" }, "Nog geen lotnummer: stel de lotnummers van dit product in bij Producten, anders typt de operator een nummer.") : null,
         h("p", { class: "sub" }, `Lotnorm ${w.nominal_batch_count} batches · gepland ${open}` + (open !== w.nominal_batch_count ? " · afwijking" + (w.deviation_reason ? ": " + w.deviation_reason : " zonder reden") : "")),
-        w.jobs.length ? jobTabel(o, w.jobs) : h("p", { class: "leeg" }, "Nog geen batches."),
+        w.jobs.length ? jobTable(o, w.jobs) : h("p", { class: "leeg" }, "Nog geen batches."),
         formBatch, cancelLot,
         o.can_manage && w.status === "planned" && open !== w.nominal_batch_count && (() => {
           const afw = tekst("Reden afwijking aantal batches");
@@ -289,9 +292,9 @@ export async function werkvrijgave() {
       const looseBlok = (loose.length > 0 || looseForm) && h("section", { class: "blok mes-kaart-uitvoering order-loose" },
         h("h3", {}, "Batches zonder lot"),
         h("p", { class: "sub" }, waiting ? `${waiting} ${waiting === 1 ? "batch is" : "batches zijn"} klaar en ${waiting === 1 ? "wacht" : "wachten"} op een lot.` : "Een lot kies je nu of later, tot het lot is gevormd."),
-        loose.length ? jobTabel(o, loose) : null, looseForm);
+        loose.length ? jobTable(o, loose) : null, looseForm);
       const elsewhereBlok = elsewhere.length > 0 && h("section", { class: "blok mes-kaart-uitvoering" }, h("h3", {}, "In een lot van een andere order"),
-        h("ul", {}, elsewhere.map(j => h("li", {}, `${j.batchnummer ?? j.code} in lot ${j.work_request_code} · ${STATUS[j.status] ?? j.status}`))));
+        h("ul", {}, elsewhere.map(j => h("li", {}, `${j.batchnummer ?? j.code} in lot ${lotName(j.work_request_code, j.lot_number)} · ${STATUS[j.status] ?? j.status}`))));
       const lots = o.requests.filter(w => w.status !== "cancelled").length;
       const count = (jobs: Job[]) => jobs.filter(j => j.status !== "cancelled").length;
       const batches = o.requests.reduce((n, w) => n + count(w.jobs), 0) + count(loose);
@@ -310,9 +313,9 @@ export async function werkvrijgave() {
           } }, "Annuleren")),
         lotsPanel);
       // Zoektekst: ordernummer, externe referentie, lot, batch en batchnummer.
-      const searchText = [o.code, o.external_reference, ...o.requests.flatMap(w => [w.code, ...w.jobs.flatMap(j => [j.code, j.batchnummer])]), ...o.jobs.flatMap(j => [j.code, j.batchnummer, j.work_request_code])]
+      const searchText = [o.code, o.external_reference, ...o.requests.flatMap(w => [w.code, w.lot_number, ...w.jobs.flatMap(j => [j.code, j.batchnummer])]), ...o.jobs.flatMap(j => [j.code, j.batchnummer, j.work_request_code])]
         .filter(Boolean).join(" ").toLocaleLowerCase("nl-NL");
-      const nestedText = [...o.requests.map(w => w.code), ...o.requests.flatMap(w => w.jobs.flatMap(j => [j.code, j.batchnummer])), ...o.jobs.flatMap(j => [j.code, j.batchnummer])]
+      const nestedText = [...o.requests.flatMap(w => [w.code, w.lot_number]), ...o.requests.flatMap(w => w.jobs.flatMap(j => [j.code, j.batchnummer])), ...o.jobs.flatMap(j => [j.code, j.batchnummer])]
         .filter(Boolean).join(" ").toLocaleLowerCase("nl-NL");
       const hasSelection = o.requests.some(w => w.jobs.some(j => geselecteerd.has(j.id))) || loose.some(j => geselecteerd.has(j.id));
       return { o, card, lotsPanel: lotsPanel as HTMLDetailsElement, searchText, nestedText, hasSelection, waiting };
@@ -447,7 +450,7 @@ export async function batchBezetting(id?: string) {
       h("thead", {}, h("tr", {}, koppen.map(k => h("th", { scope: "col" }, k)))), h("tbody", {}, rijen))) : h("p", { class: "leeg" }, leeg);
     toon(h("div", { class: "kop" }, h("div", {}, h("h1", {}, `Bezetting ${j.code}`),
         h("p", { class: "sub" }, `${j.batchnummer ?? "Nog geen batchnummer"} · ${STATUS[j.status] ?? j.status} · ${j.recipe_code} r${j.recipe_revision} · ${datum(j.planned_start)} – ${datum(j.planned_end)}`),
-        h("p", { class: "sub" }, `Order ${j.production_order_code} · ${j.work_request_code ? "lot " + j.work_request_code : "nog geen lot"}`)),
+        h("p", { class: "sub" }, `Order ${j.production_order_code} · ${j.work_request_code ? "lot " + lotName(j.work_request_code, j.lot_number) : "nog geen lot"}`)),
         h("a", { class: "knop", href: "#/planning/werkvrijgave" }, "Terug")),
       !open && h("p", { class: "sub" }, "Uitgegeven of gestart werk is bevroren; wijzigen kan alleen via een toegestane route. Intrekking is uitsluitend vóór de start mogelijk."),
       h("section", { class: "blok mes-kaart-uitvoering" }, h("h2", {}, "Waarschuwingen"),

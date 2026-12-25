@@ -4,7 +4,7 @@
 CREATE OR REPLACE FUNCTION work_request_lot_preview(p_wr uuid) RETURNS jsonb
 LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
     WITH evidence AS MATERIALIZED (SELECT * FROM work_request_lot_batch_evidence(p_wr))
-    SELECT jsonb_build_object('work_request_id',w.id,'code',w.code,'product',p.code,
+    SELECT jsonb_build_object('work_request_id',w.id,'code',w.code,'lot_number',(SELECT n.number FROM lot_number n WHERE n.work_request_id=w.id),'product',p.code,
         'nominal_batch_count',w.nominal_batch_count,'status',w.status,
         'approval_required',coalesce(lr.deviation_approval_required,false),
         'batches',coalesce((SELECT jsonb_agg(jsonb_build_object('batchnummer',e.batch_number,'job_order_code',e.job_code,

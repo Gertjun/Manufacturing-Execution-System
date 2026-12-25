@@ -1,9 +1,6 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- D151: een lotgrondslag van een materiaal betekent ook een lotcontract.
--- Lot vormen: geactiveerd werk via het bevroren lotcontract (D148).
--- fabriek.work_request_form_lot(uuid,uuid,text,text,text,uuid,uuid,uuid)
 CREATE OR REPLACE FUNCTION fabriek.work_request_form_lot(p_lot uuid, p_wr uuid, p_lotnummer text, p_reason text, p_password text, p_pc uuid, p_operator uuid, p_registratie uuid)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -17,6 +14,8 @@ BEGIN
     IF current_setting('transaction_isolation') <> 'read committed' THEN
         RAISE EXCEPTION 'Lotvorming vereist READ COMMITTED' USING ERRCODE='25001';
     END IF;
+    -- D189: het nummer hoort al bij dit lot; een getypt nummer mag er niet van afwijken.
+    p_lotnummer:=lot_number_for(p_wr,p_lotnummer);
     IF p_lot IS NULL OR p_wr IS NULL OR p_lotnummer IS NULL OR p_registratie IS NULL THEN
         RAISE EXCEPTION 'Verzoek-ID, work request, lotnummer en registratie vereist' USING ERRCODE='22023';
     END IF;

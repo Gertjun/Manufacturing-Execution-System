@@ -9075,6 +9075,53 @@ def main(group="full"):
                          WHERE a.job_order_id=j.id ORDER BY a.assignment_no DESC LIMIT 1),j.work_request_id)""")==0)
         finally:
             con.execute("ROLLBACK TO SAVEPOINT lot188"); con.execute("RELEASE SAVEPOINT lot188")
+        # D189 (0296): lotnummers per product; de vorm is een instelling en het nummer hoort bij het lot vanaf het plannen.
+        con.execute("SAVEPOINT number189")
+        try:
+            set189="SELECT product_lot_numbering_set(%s,%s,%s,%s,%s)"
+            for table in ("lot_number","product_lot_numbering"):
+                check("D189 geen directe toegang "+table,not any(val("SELECT has_table_privilege('mes_app',%s,%s)",("fabriek."+table,p)) for p in ("SELECT","INSERT","UPDATE","DELETE")))
+            check("D189 uitgifte is afgesloten voor de app",not val("SELECT has_function_privilege('mes_app','fabriek.lot_number_issue(uuid)','EXECUTE')"))
+            eng189=val("INSERT INTO gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES ('f104.eng','pending',wachtwoord_hash('fictief-f104')) RETURNING id")
+            con.execute("INSERT INTO authorization_grant(user_id,role_code) VALUES (%s,'process_engineer')",(eng189,))
+            u["eng"]=eng189; proof["eng"]=val("SELECT session_proof FROM execution_session_login('f104.eng','fictief-f104',NULL)")
+            number_of=lambda request: val("SELECT number FROM lot_number WHERE work_request_id=%s",(request,))
+            check("D189 zonder instelling heeft het lot nog geen nummer",number_of(wr) is None)
+            d104("planner","D189 de planner stelt de nummers niet in",set189,(w_prod,None,"XTZ",6,1),"bevoegdheid","42501")
+            for prefix,digits,start,text in (("XT9",6,1,"eindig niet op een cijfer"),("9XT",6,1,"begin met een letter"),("L-",6,1,"al in gebruik"),("B-X",6,1,"al in gebruik"),("XTZ",2,1,"3 tot 10"),("XTZ",3,1000,"past"),("XTZ",6,0,"past")):
+                d104("eng",f"D189 ongeldige vorm geweigerd {prefix}/{digits}/{start}",set189,(w_prod,None,prefix,digits,start),text,"22023")
+            open189=val("SELECT count(*) FROM work_request w JOIN production_order o ON o.id=w.production_order_id WHERE o.product_id=%s AND w.status='planned'",(w_prod,))
+            saved=doe("eng",set189,(w_prod,None,"xtz",6,1))
+            check("D189 open lots krijgen bij de eerste keer meteen een nummer",saved["assigned"]==open189 and number_of(wr).startswith("XTZ00000"),str(saved))
+            d104("eng","D189 verouderd scherm",set189,(w_prod,None,"XTZ",6,50),"intussen gewijzigd","40001")
+            d104("eng","D189 geen nummers opnieuw uitgeven",set189,(w_prod,0,"XTZ",6,1),"al lotnummers uitgegeven","22023")
+            newlot=lambda: doe("planner","SELECT planning_request_create(%s,%s,%s,3,'')",(o,w_hal,rel))["id"]
+            first,second=newlot(),newlot()
+            check("D189 elk nieuw lot het volgende nummer",int(number_of(second)[3:])==int(number_of(first)[3:])+1==open189+2)
+            doe("planner","SELECT planning_request_cancel(%s,0,'Fictief')",(second,))
+            check("D189 nummer van een geannuleerd lot komt niet terug",int(number_of(newlot())[3:])==open189+3)
+            other189=val("INSERT INTO product(code,naam) VALUES ('300010201','Fictief poeder') RETURNING id")
+            d104("eng","D189 beginletters zijn van één product",set189,(other189,None,"XTZ",6,1),"ander product","23505")
+            check("D189 productcode staat los van het lotnummer",doe("eng",set189,(other189,None,"QRS-",4,17))["prefix"]=="QRS-"
+                  and [x["example"] for x in doe("eng","SELECT product_lot_numbering_list()") if x["product_id"]==str(other189)]==["QRS-0017"])
+            doe("eng",set189,(w_prod,0,"NEW-",4,9999))
+            last=newlot()
+            check("D189 wijziging geldt voor nieuwe lots; bestaande nummers blijven",number_of(last)=="NEW-9999" and number_of(first).startswith("XTZ"))
+            d104("planner","D189 op is op","SELECT planning_request_create(%s,%s,%s,3,'')",(o,w_hal,rel),"zijn op","55000")
+            d104(None,"D189 uitgegeven nummer wijzigt niet","UPDATE lot_number SET number='XTZ999999' WHERE work_request_id=%s",(wr,),"onveranderlijk","55000")
+            d104(None,"D189 uitgegeven nummer niet voor een ander lot","INSERT INTO lot(lotnummer) VALUES (%s)",(number_of(first),),"ander lot","23505")
+            d104(None,"D189 zelfbedacht nummer geweigerd","INSERT INTO lot(lotnummer) VALUES ('XTZ777777')",(),"niet uitgegeven","23514")
+            d104(None,"D189 lotnummer lijkt nooit op een batchnummer","INSERT INTO lot(lotnummer) VALUES ('B-2026-0001')",(),"","23514")
+            d104("sup","D189 ander getypt nummer dan uitgegeven",fl,(gid(),wr,"L-2026-8189","Fictief: één batch vervallen","fictief-f104",pc,ops["sup"],gid()),"heeft al lotnummer","22023")
+            lid189,reg189=gid(),gid()
+            formed=doe("sup",fl,(lid189,wr,None,"Fictief: één batch vervallen","fictief-f104",pc,ops["sup"],reg189))
+            check("D189 lot krijgt het uitgegeven nummer zonder typen",formed["status"]=="formed" and val("SELECT lotnummer FROM lot WHERE id=%s",(lid189,))==number_of(wr),str(formed))
+            check("D189 herhaald verzoek geeft hetzelfde lot",doe("sup",fl,(lid189,wr,None,"Fictief: één batch vervallen","fictief-f104",pc,ops["sup"],reg189))["status"]=="replayed")
+            d104(None,"D189 gevormd lot houdt zijn nummer","UPDATE lot SET lotnummer='L-2026-8189' WHERE id=%s",(lid189,),"wijzigt niet","55000")
+            check("D189 lotgegevens leesbaar op het nieuwe nummer",(doe("sup","SELECT lot_control_recipe_read(%s)",(number_of(wr),)) or {}).get("actual_batch_count")==2)
+        finally:
+            con.execute("ROLLBACK TO SAVEPOINT number189"); con.execute("RELEASE SAVEPOINT number189")
+            u.pop("eng",None); proof.pop("eng",None)
         d104("op1","F6-104-B03 afwijkend aantal zonder reden geweigerd",fl,(gid(),wr,"L-2026-8101",None,None,pc,ops["op1"],gid()),"2 batches in plaats van 3","22023")
         d104("op1","F6-104-B04 recept eist goedkeuring: operator vormt het afwijkende lot niet",fl,(gid(),wr,"L-2026-8101","Fictief: één batch vervallen",None,pc,ops["op1"],gid()),"ploegleider","42501")
         check("F6-104-B04 verkeerd wachtwoord: geen lot",doe("sup",fl,(gid(),wr,"L-2026-8101","Fictief: één batch vervallen","fout",pc,ops["sup"],gid()))=={"status":"denied"}

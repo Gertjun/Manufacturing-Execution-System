@@ -1,5 +1,6 @@
 // Nainvoeren na papier (#75, D60): lag de invoer stil, dan registreerde de ploeg op papier. De ploegleider of
 // beheerder voert de stap hier later in met de tijden van het papier. Ook: lege formulieren per stap om af te drukken.
+import { isBatchNumber, isLotNumber } from "../../gedeeld/nummers";
 import { VERSIE } from "../../gedeeld/versie";
 import { bezigTijdens, h, melding, toon, vastHouden } from "../../gedeeld/ui";
 import { haal, stuur } from "./basis";
@@ -23,7 +24,6 @@ const getal = (tekst: string) => {
 };
 const lokaal = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 
-const NUMMER = /^[BL]-[0-9]{4}-[0-9]{4}$/;
 
 export async function nalevering() {
   const actueel = vastHouden();
@@ -100,9 +100,9 @@ export async function nalevering() {
     const s = stappen.find((x) => x.code === stapSel.value);
     if (!s || !invoer) return melding("Kies een stap", "fout");
     const nummer = invoer.nummer.value.trim().toUpperCase();
-    if (!NUMMER.test(nummer)) return melding(`Vul een geldig ${s.niveau === "batch" ? "batchnummer" : "lotnummer"} in`, "fout");
+    if (!(s.niveau === "batch" ? isBatchNumber(nummer) : isLotNumber(nummer))) return melding(`Vul een geldig ${s.niveau === "batch" ? "batchnummer" : "lotnummer"} in`, "fout");
     const batches = invoer.batches.map((b) => b.value.trim().toUpperCase());
-    if (s.is_lot_stap && batches.some((b) => !/^B-[0-9]{4}-[0-9]{4}$/.test(b))) return melding("Vul de 4 batchnummers van het lot in", "fout");
+    if (s.is_lot_stap && batches.some((b) => !isBatchNumber(b))) return melding("Vul de 4 batchnummers van het lot in", "fout");
     if (!wie.value) return melding("Kies wie het deed", "fout");
     if (!pc.value) return melding("Kies de pc", "fout");
     if (!begin.value || !eind.value) return melding("Vul het begin en het einde in", "fout");

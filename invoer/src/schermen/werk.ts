@@ -775,7 +775,7 @@ async function bestaatAl(pad: string): Promise<boolean> {
 // D98/D124 (C4): ongeplande batches aanmaken is gesloten; het aanmaakformulier is verwijderd.
 
 // #104/#105 (D130): lot uit een work request (batches met Control Recipe). Alleen met verbinding.
-interface WrLot { work_request_id: string; code: string; product: string | null; nominal_batch_count: number; approval_required: boolean;
+interface WrLot { work_request_id: string; code: string; lot_number?: string | null; product: string | null; nominal_batch_count: number; approval_required: boolean;
   batches: { batchnummer: string | null; job_order_code: string; job_status: string; ready: boolean }[]; blockers: string[] }
 const WR_BLOKKADE: Record<string, string> = { job_orders_open: "Er lopen nog job orders; die moeten eerst voltooid of geannuleerd zijn.",
   no_completed_batch: "Nog geen voltooide batch.", batch_not_ready: "Een voltooide batch is nog niet klaar voor een lot.", not_open: "Al gevormd of geannuleerd.",
@@ -793,25 +793,26 @@ async function werkRequestLots(): Promise<Node[]> {
     const stillOpen = keepScreen();
     const klaar = wr.batches.filter((b) => b.ready);
     const afwijkend = klaar.length !== wr.nominal_batch_count;
-    const r = await vraag(`Lot vormen uit ${wr.code}`, [
-      { naam: "lotnummer", label: "Lotnummer", controle: (v) => (/^L-[0-9]{4}-[0-9]{4}$/.test(v.trim().toUpperCase()) ? null : "Formaat: L-jaar-volgnummer, bv. L-2026-0001") },
+    const r = await vraag(wr.lot_number ? `Lot ${wr.lot_number} vormen` : `Lot vormen uit ${wr.code}`, [
+      // D189: meestal hoort het nummer al bij het lot; alleen zonder instelling typt de operator het.
+      ...(wr.lot_number ? [] : [{ naam: "lotnummer", label: "Lotnummer", controle: (v: string) => (/^L-[0-9]{4}-[0-9]{4}$/.test(v.trim().toUpperCase()) ? null : "Formaat: L-jaar-volgnummer, bv. L-2026-0001") }]),
       ...(afwijkend ? [{ naam: "reden", label: `Reden: ${klaar.length} in plaats van ${wr.nominal_batch_count} batches`, controle: (v: string) => (v.trim().length < 3 ? "Geef een korte reden" : null) }] : []),
       ...(afwijkend && wr.approval_required ? [{ naam: "wachtwoord", label: "Goedkeuring ploegleider: je eigen wachtwoord", type: "password" as const }] : []),
     ], "Lot vormen", `Batches: ${klaar.map((b) => b.batchnummer).join(", ")}.${afwijkend && wr.approval_required ? " Het recept eist goedkeuring van een afwijkend aantal door de ploegleider." : ""}`);
     if (!r) return;
-    const registratieId = nieuwId();
+    const registratieId = nieuwId(), number = wr.lot_number ?? r.lotnummer.trim().toUpperCase();
     try {
-      await stuur("POST", `/lots/work-requests/${wr.work_request_id}`, { id: nieuwId(), registratieId, lotnummer: r.lotnummer.trim().toUpperCase(),
+      await stuur("POST", `/lots/work-requests/${wr.work_request_id}`, { id: nieuwId(), registratieId, lotnummer: number,
         reden: afwijkend ? r.reden.trim() : null, wachtwoord: r.wachtwoord ?? null });
     } catch (e) {
       return melding(e instanceof GeenVerbinding ? "Geen verbinding; een lot uit een work request vorm je met verbinding." : (e as Error).message, "fout");
     }
-    melding(`Lot ${r.lotnummer.trim().toUpperCase()} gevormd`, "ok");
+    melding(`Lot ${number} gevormd`, "ok");
     if (stillOpen()) location.hash = `#/reg/${registratieId}`; // niet weg van een ander scherm (G-H1-B5-01, D181)
   };
   return [h("h2", {}, "Lots uit een work request"),
     h("ul", { class: "lijst" }, lijst.map((wr) => h("li", { class: "rij" },
-      h("div", {}, h("div", { class: "rij-hoofd" }, wr.code),
+      h("div", {}, h("div", { class: "rij-hoofd" }, wr.lot_number ? `${wr.lot_number} (${wr.code})` : wr.code),
         h("div", { class: "rij-info" }, [wr.product, `norm ${wr.nominal_batch_count} batches`,
           `klaar: ${wr.batches.filter((b) => b.ready).map((b) => b.batchnummer).join(", ") || "geen"}`].filter(Boolean).join(" · ")),
         wr.blockers.length ? h("div", { class: "rij-info" }, wr.blockers.map((b) => WR_BLOKKADE[b] ?? b).join(" ")) : null),
