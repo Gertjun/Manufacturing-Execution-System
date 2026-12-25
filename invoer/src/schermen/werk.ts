@@ -2,7 +2,7 @@
 import { ApiFout, GeenVerbinding, haal, nieuwId, stuur } from "../api";
 import { assertScreenOwner, isCurrentPerson, isSamePerson, otherPersonMessage, currentPerson, sessie } from "../sessie";
 import { keepScreen, unsavedWork } from "../unsaved";
-import { ensureRights, heeftRecht, heeftProductRecht, rechten } from "../rechten";
+import { ensureRights, heeftRecht, heeftProductRecht, rechten, rechtenOnline } from "../rechten";
 const enigRecht = (...codes: string[]) => heeftRecht(...codes) || !!rechten()?.products.some(p => codes.includes(p.permission));
 import { lokaleRegistraties, maakLot, restartStep, startStap, stappen } from "../registraties";
 import type { Overzicht, Registratie, Stap, Werkvoorraad } from "../types";
@@ -793,12 +793,15 @@ async function werkRequestLots(): Promise<Node[]> {
     const stillOpen = keepScreen();
     const klaar = wr.batches.filter((b) => b.ready);
     const afwijkend = klaar.length !== wr.nominal_batch_count;
+    // Bevinding 88: vooraf zeggen wie het moet doen, in plaats van een weigering na het invullen. De server toetst het ook.
+    if (afwijkend && wr.approval_required && rechtenOnline() && !heeftProductRecht(wr.product, "execution.correct"))
+      return melding(`Dit lot heeft ${klaar.length} in plaats van ${wr.nominal_batch_count} batches. Het recept vraagt dan akkoord van de ploegleider. Vraag de ploegleider om op deze pc in te loggen en het lot te vormen.`, "info");
     const r = await vraag(wr.lot_number ? `Lot ${wr.lot_number} vormen` : `Lot vormen uit ${wr.code}`, [
       // D189: meestal hoort het nummer al bij het lot; alleen zonder instelling typt de operator het.
       ...(wr.lot_number ? [] : [{ naam: "lotnummer", label: "Lotnummer", controle: (v: string) => (/^L-[0-9]{4}-[0-9]{4}$/.test(v.trim().toUpperCase()) ? null : "Formaat: L-jaar-volgnummer, bv. L-2026-0001") }]),
       ...(afwijkend ? [{ naam: "reden", label: `Reden: ${klaar.length} in plaats van ${wr.nominal_batch_count} batches`, controle: (v: string) => (v.trim().length < 3 ? "Geef een korte reden" : null) }] : []),
-      ...(afwijkend && wr.approval_required ? [{ naam: "wachtwoord", label: "Goedkeuring ploegleider: je eigen wachtwoord", type: "password" as const }] : []),
-    ], "Lot vormen", `Batches: ${klaar.map((b) => b.batchnummer).join(", ")}.${afwijkend && wr.approval_required ? " Het recept eist goedkeuring van een afwijkend aantal door de ploegleider." : ""}`);
+      ...(afwijkend && wr.approval_required ? [{ naam: "wachtwoord", label: "Goedkeuren: je eigen wachtwoord", type: "password" as const }] : []),
+    ], "Lot vormen", `Batches: ${klaar.map((b) => b.batchnummer).join(", ")}.${afwijkend && wr.approval_required ? " Het recept vraagt akkoord van de ploegleider voor dit aantal. Je keurt het goed op je eigen naam." : ""}`);
     if (!r) return;
     const registratieId = nieuwId(), number = wr.lot_number ?? r.lotnummer.trim().toUpperCase();
     try {

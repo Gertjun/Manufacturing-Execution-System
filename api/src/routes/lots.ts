@@ -58,7 +58,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       (await tx.query<{ data: { status: string } }>("SELECT fabriek.work_request_form_lot($1,$2,$3,$4,$5,$6,$7,$8) AS data",
         [req.body.id, req.params.id, req.body.lotnummer ?? null, req.body.reden, req.body.wachtwoord, pcId, operatorId, req.body.registratieId])).rows[0].data);
     if (r.status === "locked") throw new ApiFout(429, "Wachtwoordbevestiging tijdelijk geblokkeerd");
-    if (r.status === "denied") throw new ApiFout(403, "Wachtwoordbevestiging geweigerd");
+    if (r.status === "denied") throw new ApiFout(403, "Wachtwoordbevestiging geweigerd: controleer je wachtwoord");
     return { status: r.status, registratie: await registratieDetail(app.db, req.body.registratieId) } as never;
   });
 

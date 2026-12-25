@@ -263,7 +263,7 @@ const DecideResult = Type.Object({ status: Type.Literal("decided"), decision_id:
 // failed password attempt would be rolled back with the HTTP error.
 function confirmedReviewResult(result: { status: string }) {
   if (result.status === "locked") throw new ApiFout(429,"Wachtwoordbevestiging tijdelijk geblokkeerd");
-  if (result.status === "denied") throw new ApiFout(403,"Wachtwoordbevestiging geweigerd");
+  if (result.status === "denied") throw new ApiFout(403,"Wachtwoordbevestiging geweigerd: controleer je wachtwoord");
 }
 
 

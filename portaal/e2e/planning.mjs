@@ -1158,7 +1158,7 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
     await kaart.filter({ hasText: number189 }).waitFor(); // D189: het nummer hoort al bij het lot; de operator typt niets
     await kaart.getByRole("button", { name: "Lot vormen" }).click();
     await dialoog().getByLabel(/^Reden: 2 in plaats van 3 batches/).fill("Fictief: derde batch niet gepland");
-    await dialoog().getByLabel("Goedkeuring ploegleider: je eigen wachtwoord").fill(wachtwoord);
+    await dialoog().getByLabel("Goedkeuren: je eigen wachtwoord").fill(wachtwoord);
     await dialoog().getByRole("button", { name: "Lot vormen" }).click();
   };
   // D188: de ploegleider haalt een voltooide batch uit het lot, de operator ziet hem wachten, de planner deelt hem weer in.
@@ -1245,8 +1245,9 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   });
   check("F6-148-C1 lotstap toont het work request met norm en de klaarstaande batches",
     wrTekst.includes("norm 3 batches") && kcNrs.every((n) => wrTekst.includes(n)), wrTekst);
-  await vormLot("demo");
-  await page.locator("#melding", { hasText: /Wachtwoordbevestiging geweigerd|bevoegd/ }).waitFor();
+  await page.locator("li.rij", { hasText: kcWr.code }).getByRole("button", { name: "Lot vormen" }).click();
+  await page.locator("#melding", { hasText: "Vraag de ploegleider om op deze pc in te loggen" }).waitFor(); // bevinding 88
+  check("H2-88 operator hoort vooraf wie het lot moet vormen, zonder invulvenster", (await dialoog().count()) === 0);
   check("F6-148-C1 operator kan de afwijking niet goedkeuren; geen lot", (await q(`SELECT count(*)::int AS n FROM fabriek.lot WHERE lotnummer='${number189}'`))[0].n === 0);
   await naarLotstap("ploegleider1");
   await vormLot("fout");

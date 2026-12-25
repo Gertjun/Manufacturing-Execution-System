@@ -214,7 +214,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
         return "decided";
       });
       if (status === "locked") throw new ApiFout(429,"Te veel wachtwoordpogingen");
-      if (status !== "decided") throw new ApiFout(403,"Persoonlijke bevestiging geweigerd");
+      if (status !== "decided") throw new ApiFout(403,"Persoonlijke bevestiging geweigerd: controleer je wachtwoord");
       const [batch] = await lees(app.db, `${BATCH_SQL} WHERE b.batchnummer = $1 AND authorization_read_execution($2,b.product_id)`, [req.params.batchnummer,req.user.sub]);
       return reply.status(201).send(batch as never);
     },

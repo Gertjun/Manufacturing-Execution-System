@@ -11,6 +11,7 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
   - Een batch plannen, uitgeven en maken kan nu zonder dat het lot bekend is.
   - De planner of de ploegleider deelt batches in een lot in, wisselt ze of haalt ze eruit, tot het lot is gevormd. Ook batches uit verschillende productieorders kunnen samen, als het product hetzelfde is. Elke wissel staat met persoon en reden bij de batch.
   - Voltooide batches zonder lot staan bij de order en in de lotstap.
+  - Vraagt het recept akkoord van de ploegleider, dan zegt het invoerscherm dat vooraf en wat je moet doen. Een fout wachtwoord wordt nu zo genoemd.
   - Per product stel je de vorm van de lotnummers in. Een nieuw lot krijgt dan meteen zijn nummer; de operator typt niets meer. Zonder instelling blijft het zoals het was.
 
 - Stilstand en middelen (H2, #160, D187, migratie 0294):
