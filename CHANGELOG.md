@@ -7,6 +7,11 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- Regelkaarten beter leesbaar (H3, #160, bevinding 103):
+  - De grenslijnen heten "regelgrens hoog" en "regelgrens laag". Onder de kaart staat dat de punten op volgorde staan en dat rood daar niet afgekeurd betekent.
+  - Is er 7 dagen of langer niet gemeten, dan staat er een streep. Eén meting is nu ook te zien.
+  - Kies je een product, dan staan alleen de velden in de lijst waarvoor is gemeten.
+
 - Lot goedkeuren met twee personen, en de oude lotvorming weg (H2, #160, #189, D190 en D191, migraties 0297 en 0298):
   - Heeft een lot een ander aantal batches en vraagt het recept akkoord, dan vormt de operator het lot en keurt de ploegleider het in hetzelfde venster goed met eigen naam en wachtwoord. Beide staan bij het lot.
   - Het scherm Lotvoorstellen en het samenstellen van een lot uit 4 losse batches zijn weg, ook van papier. Bestaande lots, batches en historie blijven. Weekplanning blijft.

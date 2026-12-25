@@ -261,13 +261,14 @@ export function staven(punten: { week: string; waarde: number; tip: string[] }[]
 // ---------------------------------------------------------------------------
 // Regelkaart: punten in volgorde, middenlijn, regelgrenzen (3 sigma) en zones van 1 en 2 sigma.
 // Een signaal is een rood ruitje met het nummer van de regel; normaal is een blauw rondje.
+const GAP_DAYS = 7;
 export interface RkPunt { tijd: string; nummer: string; waarde: number; signaal: number | null; gemeten?: number; setting?: number | null; markering?: string }
 export function regelkaartGrafiek(
   punten: RkPunt[], k: { gemiddelde: number | null; sigma: number | null; bovengrens: number | null; ondergrens: number | null },
   eenheid: string, spec?: { min: number | null; max: number | null }, titel = "Regelkaart",
   opties: { middenLabel?: string; storedAssessment?: boolean; measuredOnly?: boolean } = {},
 ): HTMLElement {
-  const B = 900, H = 340, m = { l: 64, r: 120, t: 12, b: 34 };
+  const B = 900, H = 340, m = { l: 64, r: 150, t: 12, b: 34 };
   const waarden = punten.map((p) => p.waarde);
   const extra = [k.bovengrens, k.ondergrens, spec?.min ?? null, spec?.max ?? null].filter((x): x is number => x !== null && Number.isFinite(x));
   // Specificatiegrenzen alleen meenemen als ze in de buurt liggen; anders wordt de kaart plat.
@@ -295,13 +296,24 @@ export function regelkaartGrafiek(
     svg.append(s("line", { x1: m.l, x2: B - m.r, y1: Y(v), y2: Y(v), class: kl }));
     svg.append(s("text", { x: B - m.r + 6, y: Y(v) + 4, class: "as-tekst rk-label" }, `${label} ${getal(v)}`));
   };
-  lijn(k.bovengrens, "rk-grens", "BRG");
-  lijn(k.ondergrens, "rk-grens", "ORG");
+  lijn(k.bovengrens, "rk-grens", "regelgrens hoog");
+  lijn(k.ondergrens, "rk-grens", "regelgrens laag");
   lijn(k.gemiddelde, "rk-midden", opties.middenLabel ?? "gem.");
   if (spec) { lijn(spec.max, "rk-spec", "spec. max"); lijn(spec.min, "rk-spec", "spec. min"); }
   // datums onder de as: ongeveer 6
   const stapD = Math.max(1, Math.ceil(punten.length / 6));
   for (let i = 0; i < punten.length; i += stapD) svg.append(s("text", { x: X(i), y: H - 10, "text-anchor": "middle", class: "as-tekst" }, datumKort(new Date(punten[i].tijd))));
+  // De punten staan op volgorde, niet op schaal van tijd (103): een lange onderbreking krijgt daarom een eigen streep.
+  const gaps = punten.flatMap((p, i) => {
+    const days = i ? Math.floor((Date.parse(p.tijd) - Date.parse(punten[i - 1].tijd)) / 86_400_000) : 0;
+    return days >= GAP_DAYS ? [{ i, days }] : [];
+  });
+  for (const { i, days } of gaps) {
+    const x = (X(i - 1) + X(i)) / 2;
+    const mark = s("line", { x1: x, x2: x, y1: m.t, y2: H - m.b, class: "rk-gap" });
+    mark.append(s("title", {}, `${days} dagen zonder meting`));
+    svg.append(mark);
+  }
   if (punten.length > 1) svg.append(s("path", { d: punten.map((p, i) => `${i ? "L" : "M"}${X(i).toFixed(1)},${Y(p.waarde).toFixed(1)}`).join(""), class: "rk-lijn" }));
   const tip = tooltip();
   punten.forEach((p, i) => {
@@ -332,6 +344,9 @@ export function regelkaartGrafiek(
       !opties.measuredOnly ? h("span", {}, h("span", { class: "rk-leg-grens", "aria-hidden": "true" }), "Regelgrens (3 sigma)") : null,
       opties.storedAssessment ? h("span", {}, h("span", { class: "rk-leg-assessment-limit", "aria-hidden": "true" }), "Vastgelegd: buiten grens") : null,
       opties.storedAssessment ? h("span", {}, h("span", { class: "rk-leg-assessment-tolerance", "aria-hidden": "true" }), "Vastgelegd: buiten tolerantie") : null,
-      spec ? h("span", {}, h("span", { class: "rk-leg-spec", "aria-hidden": "true" }), "Specificatie") : null));
+      gaps.length ? h("span", {}, h("span", { class: "rk-leg-gap", "aria-hidden": "true" }), `${GAP_DAYS} dagen of langer geen meting`) : null,
+      spec ? h("span", {}, h("span", { class: "rk-leg-spec", "aria-hidden": "true" }), "Specificatie") : null),
+    h("p", { class: "sub" }, "De punten staan op volgorde van meten; de afstand ertussen zegt niets over de tijd."
+      + (k.sigma ? " De achtergrondkleur toont de afstand tot het gemiddelde: rood betekent hier niet afgekeurd." : "")));
   return houder;
 }

@@ -828,6 +828,9 @@ export async function regelkaarten(veld?: string, portal: SpcPortal = "kwaliteit
   if (!actueel()) return;
   const met = o.filter((x) => x.signalen > 0);
   const reload = () => regelkaarten(undefined, portal);
+  // 103: bij een gekozen product alleen de velden waarvoor in deze periode is gemeten; de rest hoort vaak niet bij zijn route.
+  const shown = gekozenProduct.code ? o.filter((x) => x.n > 0) : o;
+  const hidden = o.length - shown.length;
   toon(
     kop(title, purpose === "process"
       ? "Procesmetingen sturen het proces. Een regelkaart laat zien of het proces verandert, ook als de waarden nog binnen de grenzen vallen. Een signaal is een reden om te kijken, nog vóórdat er een afwijking is."
@@ -837,15 +840,17 @@ export async function regelkaarten(veld?: string, portal: SpcPortal = "kwaliteit
     h("div", { class: "tegels" },
       h("div", { class: `tegel kwaliteit-cijfer${met.length ? " let-op" : ""}` }, h("span", { class: "tegel-getal" }, met.length), h("span", { class: "tegel-tekst" }, met.length === 1 ? "veld met signalen" : "velden met signalen")),
       h("div", { class: "tegel kwaliteit-cijfer" }, h("span", { class: "tegel-getal" }, o.filter((x) => x.cpk !== null && x.cpk < 1).length), h("span", { class: "tegel-tekst" }, "velden met Cpk onder 1 (te krap)"))),
-    o.length
-      ? tabel(["Veld", "Stap", "Metingen", "Signalen", "Laatste signaal", "Procesvermogen (Cpk)"], o.map((x) => [
+    shown.length
+      ? tabel(["Veld", "Stap", "Metingen", "Signalen", "Laatste signaal", "Procesvermogen (Cpk)"], shown.map((x) => [
           h("a", { class: "sterk", href: `#/${portal}/regelkaarten/${x.veld}` }, `${x.veld} ${x.naam}`), x.stap,
           h("span", { class: "getal" }, x.n), h("span", { class: x.signalen ? "getal let-op" : "getal" }, x.signalen),
           x.laatste_signaal ? kort(x.laatste_signaal) : "",
-          x.voorlopig && x.n >= 2 && x.soort !== "procesparameter" ? h("span", { class: "sub" }, "nog te weinig metingen")
-            : x.grenzen_per_product && !gekozenProduct.code && x.soort !== "procesparameter" ? h("span", { class: "sub" }, "grenzen per product: kies een product")
+          x.soort === "procesparameter" ? h("span", { class: "sub" }, "niet van toepassing")
+            : x.voorlopig && x.n >= 2 ? h("span", { class: "sub" }, "nog te weinig metingen")
+            : x.grenzen_per_product && !gekozenProduct.code ? h("span", { class: "sub" }, "grenzen per product: kies een product")
             : cpkLabel(x.cpk)]), "compact")
-      : h("p", { class: "leeg" }, purpose === "process" ? "Er zijn geen actieve velden voor procesmetingen." : "Er zijn geen actieve velden voor productmetingen."),
+      : h("p", { class: "leeg" }, hidden ? "Voor dit product is in deze periode niets gemeten. Kies een langere periode." : purpose === "process" ? "Er zijn geen actieve velden voor procesmetingen." : "Er zijn geen actieve velden voor productmetingen."),
+    hidden && shown.length ? h("p", { class: "sub" }, `${hidden} ${hidden === 1 ? "veld" : "velden"} zonder meting voor dit product in deze periode ${hidden === 1 ? "staat" : "staan"} niet in de lijst.`) : null,
     h("p", { class: "sub" }, "Cpk: hoe ver het gemiddelde van de dichtstbijzijnde specificatiegrens ligt, gedeeld door 3 keer de spreiding. Vanaf 1,33 is er ruim marge. Bij een procesparameter staat geen Cpk: daar tekent de kaart het verschil met de setting. Onder 20 metingen is een regelkaart voorlopig en staat er geen Cpk. Of een veld een proces- of productmeting is, stel je in bij Beheer, Stappen en velden."),
     regelkaartUitleg(),
   );
@@ -910,7 +915,7 @@ async function regelkaartDetail(code: string, portal: SpcPortal) {
   toon(
     h("p", { class: "terug" }, h("a", { href: `#/${portal}/regelkaarten` }, v.purpose === "process" ? "Alle procesregelkaarten" : v.purpose === "product" ? "Alle productregelkaarten" : "Alle regelkaarten")),
     kop(`Regelkaart ${v.code} ${v.naam}`,
-      isDifference ? `${v.stap}. Getekend: gemeten min instelling (de instelling kan per batch anders zijn).` : `${v.stap}. Getekend: de gemeten waarde${processChart ? "." : ", met de veldspecificatie indien beschikbaar."}`,
+      isDifference ? `${v.stap}. Getekend: gemeten min instelling (de instelling kan per batch anders zijn).` : `${v.stap}. Getekend: de gemeten waarde${processChart ? "." : v.grenzen_per_product && !gekozenProduct.code ? ". Zonder specificatie: die verschilt per product." : v.grens_min === null && v.grens_max === null ? ". Er is geen specificatie." : ", met de specificatie erbij."}`,
       viewSelect ? h("div", { class: "filter-groep" }, viewSelect, periodeKeuze(() => regelkaartDetail(code, portal))) : periodeKeuze(() => regelkaartDetail(code, portal))),
     processChart ? h("section", { class: "blok kwaliteit-kaart stored-assessments" },
       h("h2", {}, "Vastgelegde meetbeoordelingen"),
@@ -921,7 +926,11 @@ async function regelkaartDetail(code: string, portal: SpcPortal) {
         label(p.markering === "buiten_grens" ? "buiten_grens" : "buiten_tolerantie"), p.signaal ? `Regel ${p.signaal}` : "Geen"]), "compact") : h("p", { class: "sub" }, "Geen vastgelegde afwijking in deze meetreeks."),
       storedDeviations.length > 50 ? h("p", { class: "sub" }, "De 50 recentste afwijkingen zijn getoond. Verkort de periode voor de overige metingen.") : null) : null,
     r.punten.length < 2
-      ? h("p", { class: "leeg" }, "Te weinig metingen in deze periode voor een regelkaart.")
+      ? r.punten.length === 1
+        ? h("section", { class: "blok kwaliteit-kaart" }, h("h2", {}, "Metingen"),
+            h("p", { class: "sub" }, "Er is één meting in deze periode. Regelgrenzen en signalen kunnen pas vanaf twee metingen."),
+            regelkaartGrafiek(r.punten, { gemiddelde: null, sigma: null, bovengrens: null, ondergrens: null }, e, undefined, `Meting ${v.code}`, { storedAssessment: processChart, measuredOnly: true }))
+        : h("p", { class: "leeg" }, "Geen metingen in deze periode voor een regelkaart.")
       : h("div", {},
           h("div", { class: "tegels" },
             h("div", { class: "tegel kwaliteit-cijfer" }, h("span", { class: "tegel-getal" }, r.punten.length), h("span", { class: "tegel-tekst" }, "metingen")),

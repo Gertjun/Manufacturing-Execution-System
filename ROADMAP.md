@@ -210,6 +210,7 @@ Schema 0226 vergelijkt de bevroren Control Recipes voor een expliciete D141-kand
 
 - #188 **Server weigert een te vroege start nog niet (gevonden bij D186, bestond al)** — Werk van een latere dag staat niet op de schermen, maar een rechtstreeks verzoek aan de server wordt aangenomen. Voorstel: de server laat een batch van een latere dag alleen starten als de ploegleider hem naar voren heeft gehaald. Eerst nagaan wat dat betekent voor invoer die zonder verbinding is gedaan en voor het maken van de testdata.
 - #190 **Schermtest B4-04 is soms wisselvallig** — "Waarden bevestigen en dan naar een stap" faalde twee keer en slaagde in alle herhalingen; de oorzaak is nog niet gevonden. De test meldt nu wat er op het scherm stond. Nalopen zodra dat bekend is: een kort leeg scherm bij het verversen, of toch een oud scherm dat eroverheen komt.
+- #191 **Een kwaliteitswaarde kan na de vrijgave nog wisselen (gevonden bij H3, bestond al)** — Voert iemand vóór de vrijgave een tweede waarde in, dan houdt dat de vrijgave niet tegen. Daarna kan dezelfde persoon die tweede waarde alsnog kiezen, terwijl de keuring vrijgegeven blijft. Aangetoond via de server met fictieve gegevens. Voorstel: geen vrijgave zolang een dubbele invoer openstaat, na het besluit geen andere waarde meer kiezen, en een andere waarde alleen laten kiezen door iemand die geen van beide waarden invoerde. Hoort bij K12 (78, 92, 95); te beoordelen door Geert.
 
 ### Aanvullend herstelprogramma H1–H6 onder #160 (11 december 2026)
 
@@ -221,7 +222,7 @@ Schema 0226 vergelijkt de bevroren Control Recipes voor een expliciete D141-kand
 | --- | --- | --- |
 | H1 (22) | 29, 48, 49, 52, 53, 64, 65, 73, 74, 130 (D164–D174, schema 0286) en 47, 54, 59, 70, 77, 80, 84, 122, 127, 128 (D175, schema 0287) en 107 (D176, schema 0288) | 57 (alleen nog Windows-proef met één gekoppeld middel). Directe lots (K7) volgen apart; NO-GO tot de ontwerppunten dicht zijn. |
 | H2 (16) | 7, 12, 16 volgens de matrix; 17, 27 en 62 (D184, schema 0291); 86 (D185, schema 0292); 13, 40 en naar voren halen (K2) (D186, schema 0293); 8, 11 en 18 en stapcapaciteit als indicatie (K9) (D187, schema 0294); batches later indelen in een lot (D188, schema 0295); 81 en 83 (D189, schema 0296); 88 (#189, D190, schema 0297); 79 (D191, schema 0298) | Alles gebouwd. Wacht op beoordeling en de Windows-hertest; vervolgpunten #187, #188 en #190. |
-| H3 (15) | H3a genealogie (82, 98, 101) technisch GO, schema 0274 | Correcties en herbeoordeling (78, 92, 95), meetactor (97), regelkaarten en export. Niet opnieuw nagelopen. |
+| H3 (15) | H3a genealogie (82, 98, 101) technisch GO, schema 0274 | Nagelopen en lokaal geslaagd: 39, 43, 97, 102, 105. 103 gebouwd. Wacht op besluit: 78, 92, 95 en #191 (K12), en 41, 104 met #187 (grenzen op de regelkaart). |
 | H4 (64) | 5 volgens de matrix, 9 gedeeltelijk | De meeste schermpunten. Niet opnieuw nagelopen. |
 | H5 (15) | Rollenbeheer (K3) begrensd GO, nog niet actief | Pakket en back-up (109), dataset, handleidingen, activeren van K3. Niet opnieuw nagelopen. |
 | H6 | – | Volledig, na H1–H5 |

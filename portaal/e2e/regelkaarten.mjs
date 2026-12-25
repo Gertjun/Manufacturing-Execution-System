@@ -110,11 +110,53 @@ try {
   await page.waitForFunction((el) => !el.isConnected, oud);
   await page.selectOption("#periode", "30");
   if (process.env.MES_SCREENSHOTS === "review") await page.screenshot({ path: `${SHOTS}/03-vocht.png`, fullPage: true });
+  // 103: gewone woorden bij de grenslijnen en uitleg bij volgorde en achtergrondkleur.
+  const chartText = await page.locator(".grafiek").first().innerText();
+  const chartLabels = await page.locator("svg.regelkaart .rk-label").allTextContents();
+  check("103 grenslijnen in gewone woorden, geen BRG/ORG", chartLabels.some((t) => t.startsWith("regelgrens hoog")) && chartLabels.some((t) => t.startsWith("regelgrens laag"))
+    && !chartLabels.some((t) => /BRG|ORG/.test(t)), chartLabels.join("|"));
+  check("103 grenslijnlabels passen in de tekening", await page.locator("svg.regelkaart").evaluate((svg) => [...svg.querySelectorAll(".rk-label")].every((t) => { const b = t.getBBox(); return b.x + b.width <= 900; })));
+  check("103 uitleg: volgorde van meten, en rood is hier niet afgekeurd", chartText.includes("volgorde van meten") && chartText.includes("niet afgekeurd"));
+  check("103 alle producten: de kop zegt dat de specificatie per product verschilt", (await page.locator("main").innerText()).includes("Zonder specificatie: die verschilt per product"));
   await page.getByLabel("Periode").selectOption("7");
   await page.getByText(/^Voorlopig: nog maar \d+ metingen/).waitFor();
   check("Weinig metingen (7 dagen): kaart is voorlopig en zonder Cpk", (await page.locator(".tegel", { hasText: "Cpk" }).count()) === 0);
   if (process.env.MES_SCREENSHOTS === "review") await page.screenshot({ path: `${SHOTS}/04-voorlopig.png`, fullPage: true });
   await page.getByLabel("Periode").selectOption("30");
+
+  // 103: één meting, en een lange onderbreking tussen twee metingen (fictieve gegevens, los van de database).
+  const productPath = (url) => url.pathname === "/analyse/regelkaart" && url.searchParams.get("veld") === "S18.3";
+  let points = [];
+  await page.route(productPath, (route) => route.fulfill({ json: {
+    veld: { code: "S18.3", naam: "Fictief vocht", stap: "PS18", soort: "overig", eenheid: "%", purpose: "product", grens_min: null, grens_max: 4, decimalen: 2, grenzen_per_product: false },
+    getekend: "gemeten", punten: points, gemiddelde: points.length > 1 ? 3 : null, sigma: points.length > 1 ? 0.2 : null, bovengrens: points.length > 1 ? 3.6 : null,
+    ondergrens: points.length > 1 ? 2.4 : null, mr_gemiddeld: null, mr_bovengrens: null, cpk: null, voorlopig: true, min_metingen: 20, regels: {} } }));
+  const point = (day, value) => ({ tijd: `2026-01-${day}T10:00:00Z`, nummer: "FICTIEF-" + day, waarde: value, gemeten: value, setting: null, markering: "ok", signaal: null });
+  try {
+    points = [point("02", 3.1)];
+    await page.goto(`${BASIS}/portaal/#/kwaliteit/regelkaarten`); await page.locator("tbody tr").first().waitFor();
+    await page.goto(`${BASIS}/portaal/#/kwaliteit/regelkaarten/S18.3`);
+    await page.locator("svg[aria-label='Meting S18.3']").waitFor();
+    check("103 één meting: het punt staat er, zonder regelgrenzen", (await page.locator("svg.regelkaart .rk-punt").count()) === 1 && (await page.locator("svg.regelkaart .rk-grens").count()) === 0);
+    points = [point("02", 3.1), point("03", 2.9), point("20", 3.0)];
+    await page.goto(`${BASIS}/portaal/#/kwaliteit/regelkaarten`); await page.locator("tbody tr").first().waitFor();
+    await page.goto(`${BASIS}/portaal/#/kwaliteit/regelkaarten/S18.3`);
+    await page.locator("svg[aria-label='Regelkaart S18.3']").waitFor();
+    check("103 een lange onderbreking krijgt één streep, met het aantal dagen", (await page.locator("svg.regelkaart .rk-gap title").allTextContents()).join() === "17 dagen zonder meting");
+  } finally { await page.unroute(productPath); }
+
+  // 103: bij een gekozen product alleen velden met metingen, met melding hoeveel er ontbreken. 43: het product blijft gekozen.
+  await page.goto(`${BASIS}/portaal/#/kwaliteit/regelkaarten`); await page.locator("tbody tr").first().waitFor();
+  const before = await page.$(".filter-product");
+  await page.selectOption("#product-keuze", "PRD-A");
+  await page.waitForFunction((el) => !el.isConnected, before);
+  await page.locator("tbody tr").first().waitFor();
+  const rows = await page.locator("tbody tr").evaluateAll((trs) => trs.map((tr) => Number(tr.children[2].textContent)));
+  check("103 gekozen product: geen velden zonder metingen", rows.length > 0 && rows.length < nProduct && rows.every((n) => n > 0), rows.join());
+  check("103 gekozen product: het aantal weggelaten velden klopt", (await page.locator("main").innerText()).includes(`${nProduct - rows.length} ${nProduct - rows.length === 1 ? "veld" : "velden"} zonder meting voor dit product`));
+  await page.locator("tbody tr a").first().click();
+  await page.getByRole("heading", { name: /^Regelkaart / }).waitFor();
+  check("43 het gekozen product blijft gekozen op de regelkaart", (await page.locator("#product-keuze").inputValue()) === "PRD-A");
 
   console.log("\nWie ziet welke regelkaarten (W46-12-A)");
   // Elke gebruiker in een eigen browsercontext: geen gedeelde sessie.
