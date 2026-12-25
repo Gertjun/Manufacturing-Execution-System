@@ -119,8 +119,11 @@ BEGIN
     RETURN NEW;
 END $$;
 CREATE TRIGGER notification_product BEFORE INSERT ON melding FOR EACH ROW EXECUTE FUNCTION notification_product();
+-- Eenmalig: alleen het nieuwe veld van bestaande meldingen vullen; tekst en ontvangers blijven gelijk.
+ALTER TABLE melding DISABLE TRIGGER melding_vast;
 UPDATE melding m SET product_id=b.product_id FROM batch b WHERE b.batchnummer=m.batchnummer AND m.product_id IS NULL;
 UPDATE melding m SET product_id=lot_product(l.id) FROM lot l WHERE l.lotnummer=m.lotnummer AND m.product_id IS NULL;
+ALTER TABLE melding ENABLE TRIGGER melding_vast;
 
 -- Ontvangerscategorie -> de taak die erbij hoort, binnen het product. Alleen lezen (analyse) is geen taak.
 CREATE FUNCTION notification_permits(p_user uuid,p_roles text[],p_product uuid) RETURNS boolean
