@@ -444,11 +444,25 @@ try {
         JSON.stringify(await portalIds("#menu .menu-portaal[data-portaal]"))===JSON.stringify(verwacht),JSON.stringify(await portalIds(".starttegel[data-portaal]")));
     }
     if (naam === "mes.maintenance") {
-      for (const [pad,label] of [["middelen","Middelenbeheer"],["capaciteiten","Eigenschappen en capaciteit"],["status","Technische middelenstatus"],["werkstations","Werkstationkoppelingen"]]) {
+      for (const [pad,label] of [["middelkaart","Middelkaart"],["middelen","Middelenbeheer"],["capaciteiten","Eigenschappen en capaciteit"],["status","Technische middelenstatus"],["werkstations","Werkstationkoppelingen"]]) {
         await page.goto(BASIS+"/portaal/#/maintenance/"+pad);
         await page.getByRole("link",{name:label,exact:true}).waitFor();
         check(naam+" directe route "+pad,new URL(page.url()).hash==="#/maintenance/"+pad);
       }
+      // D187: middelkaart met historie en periode.
+      await page.goto(BASIS+"/portaal/#/maintenance/middelkaart");
+      const equipmentChoice=page.locator("#equipment-choice");
+      await equipmentChoice.waitFor();
+      const [cardTarget]=await q(`SELECT e.id,e.code,count(d.id)::int AS stops FROM fabriek.equipment e LEFT JOIN fabriek.stilstand d ON d.equipment_id=e.id GROUP BY e.id ORDER BY 3 DESC,2 LIMIT 1`);
+      await equipmentChoice.selectOption(cardTarget.id);
+      await page.getByRole("heading",{name:new RegExp("^"+cardTarget.code+" — ")}).waitFor();
+      const cardText=await page.locator("#scherm, main").first().innerText();
+      check("D187 middelkaart toont status, eigenschappen, stilstand en historie",["Technische status","Eigenschappen en capaciteit","Stilstand","Statushistorie","Machines en pc's"].every(x=>cardText.includes(x))&&!cardText.includes("Geen inzage"),cardText.slice(0,300));
+      await page.getByLabel("Historie tot en met").fill("2020-01-01");
+      await page.getByText("Geen stilstand geregistreerd in deze periode.").waitFor();
+      check("D187 periode zonder historie blijft leeg, de gegevens van het middel blijven staan",await page.getByRole("heading",{name:new RegExp("^"+cardTarget.code+" — ")}).isVisible());
+      await page.getByLabel("Historie tot en met").fill("");
+      if(process.env.MES_SCREENSHOTS==="review")await page.screenshot({path:"/tmp/middelkaart.png",fullPage:true});
     }
     if (["mes.quality","mes.security.a","mes.security.b","mes.maintenance"].includes(naam)) {
       await page.goto(BASIS+"/portaal/#/beheer/accounts");

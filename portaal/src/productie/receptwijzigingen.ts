@@ -1,4 +1,4 @@
-import { h, toon, vastHouden, melding, vraag, laden } from "../../../gedeeld/ui";
+import { formatDateTime, h, toon, vastHouden, melding, vraag, laden } from "../../../gedeeld/ui";
 import { haal, stuur, heeftProductRecht } from "../basis";
 import { tabel } from "../kwaliteit/schermen";
 import { formatExactDecimal as dec } from "../../../gedeeld/notatie";
@@ -26,7 +26,7 @@ interface Onderdeel { item_kind: string; item_code: string; limit_category: stri
 interface Context { batch_id: string; control_recipe_code: string; revision: number; baseline: string; in_execution: boolean;
   open_change_id: string | null; items: Onderdeel[] }
 
-const tijd = (t: string | null) => t ? new Date(t).toLocaleString("nl-NL", { timeZone: "Europe/Amsterdam" }) : "";
+const tijd = (t: string | null) => formatDateTime(t);
 const SOORT: Record<string, string> = { target: "Doelwaarde", operating_tolerance: "Bedieningstolerantie", process_limit: "Procesgrens",
   specification_limit: "Specificatiegrens", statistical_control_limit: "Statistische regelgrens" };
 const ROL: Record<Rol, string> = { engineering: "Process Engineering", quality: "Quality" };
@@ -172,9 +172,9 @@ export async function receptwijzigingen(alleen_open = true, batch_id?: string): 
         h("p", { class: "sub" }, "Gecontroleerde wijziging van een gestarte batch. Vrijgave- en startbaseline blijven; de Master Recipe verandert niet.")),
         h("button", { class: "knop", onclick: () => receptwijzigingen(!alleen_open, batch_id) }, alleen_open ? "Ook gesloten tonen" : "Alleen open tonen")),
       aanvrager ? h("section", { class: "blok" }, h("h2", {}, "Gestarte batches"),
-        batches.length ? h("ul", { class: "lijst" }, batches.map(b => h("li", {},
-          h("button", { class: "knop" + (b.batch_id === batch_id ? " knop-hoofd" : ""), onclick: () => receptwijzigingen(alleen_open, b.batch_id) },
-            `${b.batchnummer} · ${b.product_code} · revisie ${b.current_revision}${b.open_change_id ? " · aanvraag loopt" : ""}`))))
+        batches.length ? h("div", { class: "batch-choice" }, batches.map(b =>
+          h("button", { class: "knop" + (b.batch_id === batch_id ? " knop-hoofd" : ""), "aria-pressed": b.batch_id === batch_id, onclick: () => receptwijzigingen(alleen_open, b.batch_id) },
+            `${b.batchnummer} · ${b.product_code} · revisie ${b.current_revision}${b.open_change_id ? " · aanvraag loopt" : ""}`)))
           : h("p", { class: "leeg" }, "Geen gestarte batches met Control Recipe binnen je bevoegdheid.")) : null,
       ctx ? contextBlok(ctx) : null,
       h("h2", {}, alleen_open ? "Open aanvragen" : "Alle aanvragen"),

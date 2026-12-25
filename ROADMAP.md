@@ -2,7 +2,7 @@
 
 Enige centrale takenlijst; besluiten in DECISIONS.md, gerealiseerd in CHANGELOG.md, actuele werking in README.md. D89: 69 ontwerpbesluiten, nieuwe start vanaf main; PR #1 niet mergen.
 
-Bijgewerkt: 23 december 2026 · huidige versie 0.64.0 (officieel uitgebracht)
+Bijgewerkt: 25 december 2026 · huidige versie 0.64.0 (officieel uitgebracht)
 
 D110: ISA-88/95 leidend voor alle nieuwe fasen; legacywensen zonder aangetoonde noodzaak of architectuurfit eerst naar het wishlist-/beoordelingsregister onderaan deze roadmap. Noodzakelijke fabrieks-, veiligheids-, kwaliteits-, wettelijke, integriteits- en migratievereisten blijven binnen passende scope. Geen automatische scope-uitbreiding.
 
@@ -201,21 +201,24 @@ Schema 0226 vergelijkt de bevroren Control Recipes voor een expliciete D141-kand
 - #179 **Vervolgpunten G-178-B2 (geen blokkade; Geert accepteerde #178 op 21 december 2026 met deze punten voor later onderhoud; gebouwd met de bundel van D174, G-170-B1 gaf NO-GO met V01–V06, hersteld; G-170-B2 gaf GO met punten, hersteld; technisch geaccepteerd op `b438320` (22 december 2026, D174))** — (T02) Schermtest S05 accepteert bij Akkoord elke foutstatus vanaf 400 zolang de zaak open en het gebruik leeg blijft; controleer de specifieke blokkademelding of foutcode, en vooraf dat de gekozen lijn buiten de tijdtoets geen harde weigering geeft (geen algemeen bezettingsfilter: dat kan alle drie lijnen uitsluiten). (T03) D173 verduidelijken: alleen de bruikbaarheid van het gemelde moment ligt vast bij ontvangst; latere historie kan de uitkomst nog veranderen; "de andere redenen" zijn de redenen die de tijdtoets doorstonden. (T04) In de databasetest D173 T01 de controle "niets vastgelegd" laten afhangen van de verwachte fout, en de brontekstcontrole de hele aanroep laten zoeken (met functienaam, witruimte genormaliseerd). (T05) In taakrapporten bij aantallen uit de testdata de telling noemen (totaal of selectie).
 - #180 **Afronden nog eens zonder valse weigering (G-170-B1 V05; gebouwd met de bundel van D174, migratie 0286; G-170-B2 gaf GO met punten, hersteld; technisch geaccepteerd op `b438320` (22 december 2026, D174))** — een afronding die de server aannam, maar waarvan het antwoord niet aankwam, gaf bij opnieuw versturen "al afgerond" en een valse zaak. Nu doet dezelfde afronding (zelfde operator, zelfde pc) de tweede keer niets; een ander of een andere pc blijft geweigerd. API-test in `api/test/api.test.ts`.
 
-- #181 **Status bij een open herbewerking (matrix 107; gebouwd in D176, migratie 0288; G-H1-B1 GO met punten, G-H1-B2 NO-GO; G-H1-B3 t/m G-H1-B7 GO met punten; hersteld in D177 t/m D183)** — "Herbewerking open" met stap en reden tot alles opnieuw is gedaan en gekeurd. Een herbewerking na voltooiing van de job order kan ook weer starten op het invoerscherm.
-- #182 **Lots in het werkpakket (vervolg D175/128; gebouwd in D176, migratie 0288; G-H1-B1 GO met punten, G-H1-B2 NO-GO; G-H1-B3 t/m G-H1-B7 GO met punten; hersteld in D177 t/m D183)** — Een lotstap met recept kan ook zonder verbinding worden ingevuld, met de receptgegevens uit het werkpakket. Middel kiezen blijft alleen met verbinding (D165).
-- #183 **Lot met bestelde herbewerking heet nog "Gereed" (G-H1-B1, los punt)** — Op het invoerscherm staat een lot met een open herbewerking bij Zoeken nog als "Gereed" (voorbeeld L-2026-0133 in de testdata). Voorstel: dezelfde aanduiding "Herbewerking open" als bij een batch (D176).
-- #184 **Net gestarte batch staat zonder verbinding weer als klaar (G-H1-B3, los punt, bestond al)** — Start iemand een stap met verbinding en valt de verbinding daarna meteen weg, dan toont de stap die batch opnieuw onder "Klaar om te starten" en niet onder "Bezig". Eerst nagaan wat de server met een tweede start doet. Voorstel: een start die de server heeft aangenomen, telt op deze pc als bezig tot er een nieuwere lijst of een nieuwer werkpakket is.
+- #181 **Status bij een open herbewerking (matrix 107; gebouwd in D176, migratie 0288; G-H1-B1 GO met punten, G-H1-B2 NO-GO; G-H1-B3 t/m G-H1-B7 GO met punten; hersteld in D177 t/m D183; geaccepteerd door Geert op 24 december 2026, PR #39, Windows-proef W63 bij de eindtest van fase 6.1)** — "Herbewerking open" met stap en reden tot alles opnieuw is gedaan en gekeurd. Een herbewerking na voltooiing van de job order kan ook weer starten op het invoerscherm.
+- #182 **Lots in het werkpakket (vervolg D175/128; gebouwd in D176, migratie 0288; G-H1-B1 GO met punten, G-H1-B2 NO-GO; G-H1-B3 t/m G-H1-B7 GO met punten; hersteld in D177 t/m D183; geaccepteerd door Geert op 24 december 2026, PR #39, Windows-proef W63 bij de eindtest van fase 6.1)** — Een lotstap met recept kan ook zonder verbinding worden ingevuld, met de receptgegevens uit het werkpakket. Middel kiezen blijft alleen met verbinding (D165).
+
+- #188 **Server weigert een te vroege start nog niet (gevonden bij D186, bestond al)** — Werk van een latere dag staat niet op de schermen, maar een rechtstreeks verzoek aan de server wordt aangenomen. Voorstel: de server laat een batch van een latere dag alleen starten als de ploegleider hem naar voren heeft gehaald. Eerst nagaan wat dat betekent voor invoer die zonder verbinding is gedaan en voor het maken van de testdata.
+- #190 **Schermtest B4-04 is soms wisselvallig** — "Waarden bevestigen en dan naar een stap" faalde twee keer en slaagde in alle herhalingen; de oorzaak is nog niet gevonden. De test meldt nu wat er op het scherm stond. Nalopen zodra dat bekend is: een kort leeg scherm bij het verversen, of toch een oud scherm dat eroverheen komt.
 
 ### Aanvullend herstelprogramma H1–H6 onder #160 (11 december 2026)
+
+**Volgorde (akkoord Geert, 24 december 2026):** eerst fase 6.1 helemaal afmaken (H2, H3, H4, H5, directe lots, H6) en pas daarna de Windows-test. De testlijst W63 en de pakketbouw op PR #40 gaan mee in die eindtest; tussentijds testen hoeft niet. #183 t/m #185 gaan mee in H4.
 
 **Stand 22 december 2026 (nagelopen in de code en tests; de matrix zelf blijft de bronstand van schema 0259).** "Gebouwd" is geen acceptatie: elke bevinding komt nog terug in de Windows-hertest (H6).
 
 | Cluster | Gebouwd, met test | Nog open |
 | --- | --- | --- |
 | H1 (22) | 29, 48, 49, 52, 53, 64, 65, 73, 74, 130 (D164–D174, schema 0286) en 47, 54, 59, 70, 77, 80, 84, 122, 127, 128 (D175, schema 0287) en 107 (D176, schema 0288) | 57 (alleen nog Windows-proef met één gekoppeld middel). Directe lots (K7) volgen apart; NO-GO tot de ontwerppunten dicht zijn. |
-| H2 (16) | 7, 12, 16 volgens de matrix | 13, waarvan 62 en 86 het zwaarst wegen (receptmateriaal en geschaalde grenzen); 10 vragen eerst een uitgewerkte keuze binnen D160. Niet opnieuw nagelopen. |
-| H3 (15) | H3a genealogie (82, 98, 101) technisch GO, schema 0274 | Correcties en herbeoordeling (78, 92, 95), meetactor (97), regelkaarten en export. Niet opnieuw nagelopen. |
-| H4 (64) | 5 volgens de matrix, 9 gedeeltelijk | De meeste schermpunten. Niet opnieuw nagelopen. |
+| H2 (16) | 7, 12, 16 volgens de matrix; 17, 27 en 62 (D184, schema 0291); 86 (D185, schema 0292); 13, 40 en naar voren halen (K2) (D186, schema 0293); 8, 11 en 18 en stapcapaciteit als indicatie (K9) (D187, schema 0294); batches later indelen in een lot (D188, schema 0295); 81 en 83 (D189, schema 0296); 88 (#189, D190, schema 0297); 79 (D191, schema 0298) | Alles gebouwd. Wacht op beoordeling en de Windows-hertest; vervolgpunten #188 en #190. |
+| H3 (15) | H3a genealogie (82, 98, 101) technisch GO, schema 0274 | Alles gebouwd: 39, 43, 97, 102 en 105 nagelopen; 103; 78, 92, 95 en #191 (D192, D193, schema 0299); 41, 104 en #187 (D194). Wacht op beoordeling en de Windows-hertest. |
+| H4 (64) | #183, #184 en #185; de schermpunten (D195, schema 0300) | Alles gebouwd; Engels (42) komt na de pilot. Wacht op beoordeling en de Windows-hertest. |
 | H5 (15) | Rollenbeheer (K3) begrensd GO, nog niet actief | Pakket en back-up (109), dataset, handleidingen, activeren van K3. Niet opnieuw nagelopen. |
 | H6 | – | Volledig, na H1–H5 |
 
@@ -338,7 +341,7 @@ Schema 0207 bevat de intern gevalideerde voltooiings- en herwerkcorrectie van [i
 
 ## Werkafspraken
 
-- Nieuwe taken met het volgende vrije nummer (nu #185); gebouwde nummers in CHANGELOG onder Unreleased, geen nieuwe versie zonder releaseverzoek.
+- Nieuwe taken met het volgende vrije nummer (nu #192); gebouwde nummers in CHANGELOG onder Unreleased, geen nieuwe versie zonder releaseverzoek.
 - Faseacceptatie volgens docs/mes/ACCEPTANCE-CRITERIA.md en D88; eigenaar merget. Geen automatische release.
 
 Fase 1 (0058): personeelsrechten en koppeling afgeschermd; gecontroleerde identiteitsoverdracht, kwalificaties, UI en testbewijs nog open.

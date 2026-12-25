@@ -6,7 +6,7 @@ DOC6 · concept op schema 0186 · nog niet praktijkgevalideerd (zie [README](REA
 
 Je zet de vraag om in uitvoerbaar werk in **Planning → Productieorders en werkvrijgave**: productieorder, lot (work request) met de lotnorm van een vrijgegeven recept, batches (job orders) met hoeveelheid, tijd, middelen en personeel. De ploegleider geeft de batches vrij; dan krijgen ze hun batchnummer en Control Recipe. Daarnaast plan je per dag en stap (Stappen plannen) en houd je de capaciteit bij.
 
-Sinds D130/L4 (#147) ontstaan nieuwe batches **alleen** bij de werkvrijgave. De Weekplanning (vroeger Batches plannen) en Lotvoorstellen tonen nog de bestaande plannerbatches en voorstellen; nieuwe maken kan daar niet meer.
+Sinds D130/L4 (#147) ontstaan nieuwe batches **alleen** bij de werkvrijgave. De Weekplanning (vroeger Batches plannen) toont per dag de batches; nieuwe maken kan daar niet meer. Lotvoorstellen bestaan niet meer (D191): welke batches bij elkaar horen, kies je bij Productieorders en werkuitgifte.
 
 ## Rol en bevoegdheden
 
@@ -25,18 +25,18 @@ Een vrijgegeven receptrevisie voor het product (zie [Process Engineer](process-e
 | Stap | Wat je doet | Klaar als |
 |---|---|---|
 | 1 | **Nieuwe productieorder**: product, gevraagde hoeveelheid (exact, als tekst), eenheid, gereed op, prioriteit. Daarna **Vrijgeven voor planning**. | De order staat als "Vrij voor planning". |
-| 2 | **Lot toevoegen**: gebied en lotnorm (receptrevisie met het normale aantal batches). | Het lot (WR-…) toont "Lotnorm … batches · gepland 0". |
-| 3 | **Batch toevoegen** per batch: receptrevisie, hoeveelheid, begin en eind. Het recept moet op het geplande begin de effectieve vrijgave zijn. | De batch (JO-…) staat met "Nog geen nummer · Gepland". |
-| 4 | **Bezetting** per batch: per middelenvereiste een middel kiezen en Toevoegen; per personeelsvereiste een gekwalificeerde persoon (of zonder naam). Controleer **Waarschuwingen** (ontbrekend middel of personeel, capaciteit onbekend of onvoldoende, overlap, kwalificatie) en **Berekeningen** (proefberekening van complexe schaalregels; zonder of met meer dan één middel lukt die niet en noemt de reden). | Geen waarschuwingen; de proefberekening toont een uitkomst binnen de procesgrens. |
+| 2 | Weet je al welke batches samen een lot worden? **Lot toevoegen**: gebied en lotnorm (receptrevisie met het normale aantal batches). | Het lot (WR-…) toont "Lotnorm … batches · gepland 0". Zijn de lotnummers van het product ingesteld (Planning → Producten), dan staat het lotnummer er meteen bij. |
+| 3 | **Batch toevoegen** bij het lot, of **Batch toevoegen zonder lot** als het lot nog niet bekend is (kies dan zelf het gebied). Per batch: receptrevisie, hoeveelheid, begin en eind. Het recept moet op het geplande begin de effectieve vrijgave zijn. | De batch (JO-…) staat met "Nog geen nummer · Gepland". |
+| 4 | **Bezetting** per batch: per middelenvereiste een middel kiezen en Toevoegen; per personeelsvereiste een gekwalificeerde persoon (of zonder naam). Achter een middel of persoon staat wanneer die al ander werk heeft; kiezen mag nog. In het orderoverzicht zie je per batch of de bezetting rond is. Controleer **Waarschuwingen** (ontbrekend middel of personeel, capaciteit onbekend of onvoldoende, overlap, kwalificatie) en **Berekeningen** (proefberekening van complexe schaalregels; zonder of met meer dan één middel lukt die niet en noemt de reden). | Geen waarschuwingen; de proefberekening toont een uitkomst binnen de procesgrens. |
 | 5 | Vink de batches aan en kies **Gekozen batches controleren** (D155). Je ziet per batch waarom hij niet vrijgegeven kan worden, of "Klaar voor vrijgave door de ploegleider". Vrijgeven zelf doet de ploegleider ("Bevestig vrijgave van …" met wachtwoord). | Na de vrijgave staat het batchnummer erbij en status "Vrijgegeven". |
 | 6 | Na de vrijgave: Bezetting toont de **Control Recipe** (revisie 1, vrijgavebaseline) en de vastgelegde herleiding van berekeningen. Wijzigen kan alleen na intrekking door de Manufacturing Manager; het batchnummer blijft bij intrekken en opnieuw vrijgeven. | — |
-| 7 | Annuleren: een geplande batch annuleer je met reden; een lot vormt pas een lot als geen batch meer gepland, vrijgegeven of in uitvoering is. | De batch staat als geannuleerd. |
-| 8 | **Stappen plannen** per dag en stap: Toevoegen, volgorde, opmerking. Een ⚠ betekent dat de vorige stap niet op tijd is, niet bij de route hoort of de stap te vol is; plannen mag dan toch. In de lotstap plan je alleen een bestaand open lotvoorstel. | De operator ziet de planning bovenaan in het invoerscherm. |
+| 7 | Wijzigen en annuleren: een batch die nog niet is uitgegeven, verplaats je met **Tijd wijzigen**; controleer hem daarna opnieuw. Een geplande batch annuleer je met reden; een lot zonder open batches met **Lot annuleren**. Met **Lot kiezen** of **Ander lot** deel je een batch in of om, ook als hij al loopt of klaar is en ook bij een lot van een andere order met hetzelfde product. Wisselen vraagt een reden en kan tot het lot is gevormd; de ploegleider mag dit ook. Een lot vormt pas een lot als geen batch meer gepland, vrijgegeven of in uitvoering is. | De batch staat als geannuleerd. |
+| 8 | **Stappen plannen** per dag en stap: Toevoegen, volgorde, opmerking. Een ⚠ betekent dat de vorige stap niet op tijd is, niet bij de route hoort of de stap te vol is; plannen mag dan toch. In de lotstap plan je niets apart. | De operator ziet de planning bovenaan in het invoerscherm. |
 | 9 | **Capaciteit**: per product en stap wat een stap aankan (kg per uur, dag of maand) en afwijkende dagen. | Geen "nog invullen" meer voor de stappen die je plant. |
 
 ## Uitgewerkt voorbeeld (fictief)
 
-Order 3000 kg PRD-A, lot WR-… in KET-HAL met lotnorm 3 (goedkeuring bij afwijking), drie batches van 1000 kg. Batch 1 en 2 krijgen mixer KET-MIX-1 en KET-MIX-2 en operator A; de controle toont dat batch 3 zonder middelen niet vrij te geven is. De ploegleider geeft batch 1 en 2 vrij (B-2026-0001 en -0002); jij annuleert batch 3 met reden "grondstof op". Na de uitvoering vormt de ploegleider in de lotstap het lot uit 2 batches met reden en zijn wachtwoord.
+Order 3000 kg PRD-A, lot WR-… in KET-HAL met lotnorm 3 (goedkeuring bij afwijking), drie batches van 1000 kg. Batch 1 en 2 krijgen mixer KET-MIX-1 en KET-MIX-2 en operator A; de controle toont dat batch 3 zonder middelen niet vrij te geven is. De ploegleider geeft batch 1 en 2 vrij (B-2026-0001 en -0002); jij annuleert batch 3 met reden "grondstof op". Na de uitvoering vormt de operator in de lotstap het lot uit 2 batches met reden; de ploegleider keurt dat in hetzelfde venster goed met eigen naam en wachtwoord.
 
 ## Controle (validatiecriteria)
 
@@ -50,6 +50,8 @@ Order 3000 kg PRD-A, lot WR-… in KET-HAL met lotnorm 3 (goedkeuring bij afwijk
 | Receptrevisie is op het geplande begin niet de effectieve vrijgave | Begin vóór de vrijgave of na intrekking | Begin later zetten of een geldige revisie kiezen |
 | lotregel / aantal past niet | Lotnorm wijkt af van het recept | De lotnorm van de receptrevisie overnemen |
 | Middel hoort niet bij de vereiste middelklasse / ligt buiten het gebied | Verkeerd middel | Een kandidaat uit de lijst kiezen |
+| De samenstelling van een gevormd lot ligt vast | Het lot is al gevormd | Wisselen kan niet meer; overleg met Kwaliteit |
+| De batch is intussen anders ingedeeld | Een collega was je voor | Vernieuw het scherm en kijk opnieuw |
 | Batches plannen maakt geen nieuwe batches meer (D130) | Oud scherm of oude koppeling | Werk via Productieorders en werkvrijgave |
 | Middelen van vrijgegeven werk wijzigen alleen na intrekking | Batch is al vrijgegeven | Laat de Manufacturing Manager intrekken |
 

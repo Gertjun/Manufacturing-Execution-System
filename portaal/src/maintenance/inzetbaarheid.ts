@@ -1,4 +1,4 @@
-import { h, toon, vastHouden, melding } from "../../../gedeeld/ui";
+import { formatDateTime, h, toon, vastHouden, melding } from "../../../gedeeld/ui";
 import { haal, stuur, sessie, magMiddelenbeheer, magMiddelenstatus, magWerkstationbeheer, magMiddelstilstand } from "../basis";
 
 type Item={id:string;code:string;name:string};
@@ -25,7 +25,7 @@ function select(label:string,items:{id:string;label:string}[]):Field {
 }
 const opts=(xs:Item[])=>xs.map(x=>({id:x.id,label:x.code+" — "+x.name}));
 const label=(xs:Item[],id:string)=>xs.find(x=>x.id===id)?.code??"Onbekend";
-const date=(v:string|null)=>v?new Date(v).toLocaleString("nl-NL"):"—";
+const date=(v:string|null)=>formatDateTime(v)||"—";
 function table(headers:string[],rows:Cell[][]){
   return rows.length?h("div",{class:"tabel-kader"},h("table",{class:"tabel compact"},
     h("thead",{},h("tr",{},headers.map(x=>h("th",{scope:"col"},x)))),
@@ -70,7 +70,8 @@ export async function capaciteiten(){
         ...refs.units.filter(x=>x.quantity_kind_id===val(kind)).map(x=>h("option",{value:x.id},x.code+" — "+x.symbol))));
       createProperty=edit("Eigenschap definiëren",[code,name,kind,unit],"/resources/properties",()=>({code:val(code),name:val(name),quantity_kind_id:val(kind),measurement_unit_id:val(unit)}));
     }
-    const rows=c.capabilities.map(x=>{
+    const code=(id:string)=>label(c.equipment,id);
+    const rows=[...c.capabilities].sort((a,b)=>code(a.equipment_id).localeCompare(code(b.equipment_id),"nl",{numeric:true})).map(x=>{
       const p=c.properties.find(p=>p.id===x.property_definition_id);
       const value=decimal("Exacte waarde",x.value??""),reason=text("Reden");
       const actions=h("div",{},
@@ -78,7 +79,7 @@ export async function capaciteiten(){
         !x.capacity&&x.revision!==null?edit("Als technische capaciteit aanwijzen",[],"/resources/capabilities/"+x.id+"/capacity",()=>({expected_revision:x.revision})):null);
       return [label(c.equipment,x.equipment_id),p?.name??"Onbekend",x.value??"Onbekend",p?.unit??"—",x.revision??"—",x.capacity?"Ja":"Nee",actions];
     });
-    toon(h("div",{class:"kop"},h("div",{},h("h1",{},"Eigenschappen en capaciteit"),h("p",{class:"sub"},"Exacte waarden · geen planning of technische vrijgave")),h("button",{class:"knop",onclick:capaciteiten},"Vernieuwen")),
+    toon(h("div",{class:"kop"},h("div",{},h("h1",{},"Eigenschappen en capaciteit"),h("p",{class:"sub"},"Wat elk middel aankan. Een nieuwe waarde is een nieuwe revisie met een reden; dit is geen technische vrijgave.")),h("button",{class:"knop",onclick:capaciteiten},"Vernieuwen")),
       block("Eigenschapsdefinities",table(["Code","Naam","Eenheid"],c.properties.map(p=>[p.code,p.name,p.unit])),createProperty),
       block("Middeleneigenschappen",table(["Middel","Eigenschap","Waarde","Eenheid","Revisie","Capaciteit","Actie"],rows),
         c.equipment.length>0&&c.properties.length>0&&edit("Eigenschap aan middel toevoegen",[eq,prop,amount,why],"/resources/capabilities",()=>({equipment_id:val(eq),property_definition_id:val(prop),value:val(amount),reason:val(why)}))));

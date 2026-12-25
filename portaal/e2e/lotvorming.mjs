@@ -58,7 +58,7 @@ try {
   const recipe = page.locator("section.blok").filter({ has: page.getByRole("heading", { name: "MR-PRD-A", exact: true }) });
   await recipe.getByText(/^Revisie \d+ — .* · Formeel vrijgegeven$/).first().click();
   await recipe.getByRole("button", { name: "Receptinhoud laden / vernieuwen", exact: true }).first().click();
-  await recipe.getByRole("button", { name: "Alles openklappen", exact: true }).first().click();
+  await recipe.getByRole("button", { name: /openklappen$/ }).first().click();
   const lot = recipe.locator("details.content-section[data-record-key='section:lot']").first();
   await lot.getByText("Vormingsfase: PS16", { exact: true }).waitFor();
   const text = await lot.innerText();

@@ -91,3 +91,14 @@
   .case-state-rejected { color: var(--grens); background: var(--grens-vlak); border-color: var(--grens); }
   .case-state-handled { color: var(--inkt-zacht); background: var(--vlak-2); }
 }
+
+/* Uitleg van begrippen (bevinding 120): een knop naast de titel, geen tekst die alleen bij zweven verschijnt. */
+h1:has(+ .explain-button) { display: inline-block; margin-right: var(--space-3); }
+.explain-button { vertical-align: middle; }
+h1 + .explain-button { margin-bottom: var(--space-2); }
+.explain-panel { margin: 0 0 var(--space-4); padding: var(--space-3) var(--space-4); border: 1px solid var(--lijn); border-inline-start: var(--mes-linkeraccent) solid var(--mes-structuur); border-radius: var(--radius-xs); background: var(--vlak); }
+.explain-panel dl { display: grid; grid-template-columns: max-content minmax(0, 72ch); gap: var(--space-2) var(--space-4); margin: 0; }
+.explain-panel dt { font-weight: 700; }
+.explain-panel dd { margin: 0; }
+@media screen and (max-width: 599px) { .explain-panel dl { grid-template-columns: 1fr; gap: var(--space-1); } .explain-panel dd { margin-bottom: var(--space-2); } }
+@media print { .explain-button, .explain-panel { display: none; } }

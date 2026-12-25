@@ -55,3 +55,9 @@ export function toonGetal(n: number | null, decimalen?: number | null): string {
   if (decimalen !== null && decimalen !== undefined) return n.toLocaleString("nl-NL", { minimumFractionDigits: decimalen, maximumFractionDigits: decimalen });
   return n.toLocaleString("nl-NL", { maximumFractionDigits: 3 });
 }
+
+/** Bevinding 99: een grens schrijven alle schermen hetzelfde: "150 tot 350", "maximaal 4" of "minimaal 5". Het certificaat houdt de gebruikelijke tekens. */
+export function limitText(min: number | null, max: number | null, unit: string | null = null): string {
+  const u = unit ? ` ${unit}` : "";
+  return min !== null && max !== null ? `${toonGetal(min)} tot ${toonGetal(max)}${u}` : max !== null ? `maximaal ${toonGetal(max)}${u}` : min !== null ? `minimaal ${toonGetal(min)}${u}` : "";
+}

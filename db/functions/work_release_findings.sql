@@ -1,19 +1,17 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- Blokkades van één job order, zonder bevoegdheidscontrole. Alleen intern; de aanroepers controleren
--- vooraf het recht en de scope (0170: buiten de eigen bevoegdheid geen planningsinformatie).
-CREATE FUNCTION work_release_findings(p_job uuid) RETURNS text[]
+CREATE OR REPLACE FUNCTION work_release_findings(p_job uuid) RETURNS text[]
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
 DECLARE j job_order%ROWTYPE; w work_request%ROWTYPE; o production_order%ROWTYPE; ctx record; b text[]:='{}'; at timestamptz;
 BEGIN
     SELECT * INTO j FROM job_order WHERE id=p_job;
     IF NOT FOUND THEN RETURN ARRAY['unknown_job']; END IF;
     SELECT * INTO w FROM work_request WHERE id=j.work_request_id;
-    SELECT * INTO o FROM production_order WHERE id=w.production_order_id;
+    SELECT * INTO o FROM production_order WHERE id=j.production_order_id;
     IF j.status<>'planned' THEN b:=array_append(b,'not_planned'); END IF;
     IF o.status<>'released' THEN b:=array_append(b,'order_not_released'); END IF;
-    IF w.status<>'planned' THEN b:=array_append(b,'request_not_planned'); END IF;
+    IF j.work_request_id IS NOT NULL AND w.status<>'planned' THEN b:=array_append(b,'request_not_planned'); END IF;
     ctx:=planning_release_context(j.recipe_release_id);
     IF EXISTS (SELECT 1 FROM recipe_release_withdrawal x WHERE x.release_id=j.recipe_release_id) THEN
         b:=array_append(b,'release_withdrawn');

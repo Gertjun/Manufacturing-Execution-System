@@ -45,9 +45,11 @@ function exactDecimal(...fields: string[]) {
 /** Herauthenticatie: denied/locked zijn retourwaarden; de transactie is gecommit (inlogpogingen blijven bewaard). */
 function confirmed<T extends { status: string }>(result: T): T {
   if (result.status === "locked") throw new ApiFout(429, "Wachtwoordbevestiging tijdelijk geblokkeerd");
-  if (result.status === "denied") throw new ApiFout(403, "Wachtwoordbevestiging geweigerd");
+  if (result.status === "denied") throw new ApiFout(403, "Wachtwoordbevestiging geweigerd: controleer je wachtwoord");
   return result;
 }
+
+type PlannedJob = { id: string; status: string };
 
 const routes: FastifyPluginAsyncTypebox = async app => {
   const fn = <T>(req: FastifyRequest, sql: string, args: unknown[], column = "data") =>
@@ -56,7 +58,13 @@ const routes: FastifyPluginAsyncTypebox = async app => {
   // ---- Lezen ----
   app.get("/overview", { preHandler: personalSession, schema: { tags,
     querystring: Type.Object({ include_closed: Type.Optional(Type.Boolean()) }, strict), response: { 200: Data } } },
-    async req => fn(req, "SELECT planning_overview($1) AS data", [req.query.include_closed ?? false]));
+    // Bevinding 22 (H4): per geplande batch of de bezetting rond is; ontbreekt bij een oudere server.
+    async req => persoonlijkeTransactie(app.db, req, async tx => {
+      const data = (await tx.query("SELECT planning_overview($1) AS data", [req.query.include_closed ?? false])).rows[0].data as { orders?: { requests?: { jobs?: PlannedJob[] }[]; jobs?: PlannedJob[] }[] };
+      const jobs = (data.orders ?? []).flatMap(o => [...(o.requests ?? []).flatMap(w => w.jobs ?? []), ...(o.jobs ?? [])]).filter(j => j.status === "planned");
+      const staffing = jobs.length ? (await tx.query("SELECT planning_staffing($1::uuid[]) AS data", [[...new Set(jobs.map(j => j.id))]])).rows[0].data : {};
+      return { ...data, staffing };
+    }));
   app.get("/products", { preHandler: personalSession, schema: { tags, response: { 200: Type.Array(Data) } } },
     async req => fn(req, "SELECT planning_products() AS data", []));
   app.get("/schedules", { preHandler: personalSession, schema: { tags, response: { 200: Type.Array(Data) } } },
@@ -64,7 +72,10 @@ const routes: FastifyPluginAsyncTypebox = async app => {
   app.get("/references/:id", { preHandler: personalSession, schema: { tags, params: Params, response: { 200: Data } } },
     async req => fn(req, "SELECT planning_references($1) AS data", [req.params.id]));
   app.get("/jobs/:id", { preHandler: personalSession, schema: { tags, params: Params, response: { 200: Data } } },
-    async req => fn(req, "SELECT planning_job_detail($1) AS data", [req.params.id]));
+    // Bevinding 20 (H4): middelen en personen die in deze tijd al ander werk hebben.
+    async req => persoonlijkeTransactie(app.db, req, async tx => ({
+      ...(await tx.query("SELECT planning_job_detail($1) AS data", [req.params.id])).rows[0].data,
+      occupancy: (await tx.query("SELECT planning_occupancy($1) AS data", [req.params.id])).rows[0].data })));
   // #120.3 (D124/C1): Control Recipe met alle baselines; dezelfde scope als het batchdetail.
   app.get("/jobs/:id/control-recipe/calculations", { preHandler: personalSession, schema: { tags, params: Params, response: { 200: Data },
     description: "Herleiding van berekende waarden per revisie (#142) en, vóór de vrijgave, een proefberekening met uitkomst of reden." } },
@@ -137,9 +148,13 @@ const routes: FastifyPluginAsyncTypebox = async app => {
   const JobFields = { recipe_release_id: Id, planned_quantity: Decimal, measurement_unit_id: Id,
     planned_start: Time, planned_end: Time, sequence: Type.Integer({ minimum: 1, maximum: 10000 }) };
   app.post("/jobs", { preValidation: exactDecimal("planned_quantity"), preHandler: personalSession,
-    schema: { tags, body: Type.Object({ work_request_id: Id, ...JobFields }, strict), response: { 201: Created } } },
+    schema: { tags, description: "Batch plannen (D188). Met production_order_id hoeft er nog geen lot te zijn; zonder volgt de batch de order en het gebied van het lot.",
+      body: Type.Object({ work_request_id: Type.Optional(NullId), production_order_id: Type.Optional(Id), hierarchy_id: Type.Optional(NullId), ...JobFields }, strict), response: { 201: Created } } },
     async (req, reply) => {
       const b = req.body;
+      if (b.production_order_id) return reply.code(201).send(await fn(req, "SELECT planning_order_job_create($1,$2,$3,$4,$5::numeric,$6,$7,$8,$9) AS data",
+        [b.production_order_id, b.hierarchy_id ?? null, b.work_request_id ?? null, b.recipe_release_id, b.planned_quantity, b.measurement_unit_id, b.planned_start, b.planned_end, b.sequence]) as never);
+      if (!b.work_request_id) throw new ApiFout(400, "Geef de productieorder of het lot van deze batch");
       return reply.code(201).send(await fn(req, "SELECT planning_job_create($1,$2,$3::numeric,$4,$5,$6,$7) AS data",
         [b.work_request_id, b.recipe_release_id, b.planned_quantity, b.measurement_unit_id, b.planned_start, b.planned_end, b.sequence]) as never);
     });
@@ -152,6 +167,13 @@ const routes: FastifyPluginAsyncTypebox = async app => {
     });
   app.post("/jobs/:id/cancel", { preHandler: personalSession, schema: { tags, params: Params, body: ExpectedReason, response: { 200: Changed } } },
     async req => ({ change_no: await fn<number>(req, "SELECT planning_job_cancel($1,$2,$3) AS data", [req.params.id, req.body.expected_change_no, req.body.reason]) }));
+  // D188: indelen in een lot door de planner of de ploegleider; de database toetst recht, product, recept en vorming.
+  app.get("/jobs/:id/lots", { preHandler: personalSession, schema: { tags, params: Params, response: { 200: Data } } },
+    async req => fn(req, "SELECT planning_job_lot_options($1) AS data", [req.params.id]));
+  app.post("/jobs/:id/lot", { preHandler: personalSession, schema: { tags, params: Params,
+      body: Type.Object({ expected_work_request_id: NullId, work_request_id: NullId, reason: NullReason }, strict), response: { 200: Data } } },
+    async req => fn(req, "SELECT job_order_assign_lot($1,$2,$3,$4) AS data",
+      [req.params.id, req.body.expected_work_request_id, req.body.work_request_id, req.body.reason]));
   app.post("/jobs/:id/equipment", { preHandler: personalSession, schema: { tags, params: Params,
       body: Type.Object({ expected_change_no: Change, requirement_id: Id, equipment_id: Id }, strict), response: { 201: Data } } },
     async (req, reply) => reply.code(201).send(await fn(req, "SELECT planning_job_assign_equipment($1,$2,$3,$4) AS data",
@@ -180,6 +202,11 @@ const routes: FastifyPluginAsyncTypebox = async app => {
   app.post("/jobs/:id/revoke", { preHandler: personalSession, schema: { tags, params: Params, body: Confirmed, response: { 200: Data } } },
     async req => confirmed(await fn<{ status: string }>(req, "SELECT work_release_revoke_confirmed($1,$2,$3,$4) AS data",
       [req.params.id, req.body.expected_change_no, req.body.reason, req.body.password])));
+  // D160/K2 (D186): uitgegeven werk van een latere dag naar voren halen binnen de lopende dienst; het plan blijft staan.
+  app.post("/jobs/:id/advance", { preHandler: personalSession, schema: { tags, params: Params,
+      body: Type.Object({ request_id: Id, expected_change_no: Change, reason: Reason, password: Password }, strict), response: { 200: Data } } },
+    async req => confirmed(await fn<{ status: string }>(req, "SELECT work_advance_confirmed($1,$2,$3,$4,$5) AS data",
+      [req.body.request_id, req.params.id, req.body.expected_change_no, req.body.reason, req.body.password])));
   app.post("/jobs/:id/cancel-released", { preHandler: personalSession, schema: { tags, params: Params, body: Confirmed, response: { 200: Data } } },
     async req => confirmed(await fn<{ status: string }>(req, "SELECT work_release_cancel_confirmed($1,$2,$3,$4) AS data",
       [req.params.id, req.body.expected_change_no, req.body.reason, req.body.password])));

@@ -86,6 +86,13 @@ const routes: FastifyPluginAsyncTypebox = async app => {
     async req => persoonlijkeTransactie(app.db, req, async tx => (await tx.query("SELECT resource_capability_list() AS data")).rows[0].data));
   app.get("/statuses", { preHandler: personalSession, schema: { tags, response: { 200: Type.Array(StatusRow) } } },
     async req => persoonlijkeTransactie(app.db, req, async tx => (await tx.query("SELECT resource_status_list() AS data")).rows[0].data));
+  // D187 (D160/K5): middelkaart; een onderdeel zonder inzagerecht is null.
+  app.get("/cards", { preHandler: personalSession, schema: { tags, response: { 200: Type.Array(Type.Object({ id: Id, code: Type.String(), name: Type.String(), location: NullText })) } } },
+    async req => persoonlijkeTransactie(app.db, req, async tx => (await tx.query("SELECT resource_card_list() AS data")).rows[0].data));
+  app.get("/equipment/:id/card", { preHandler: personalSession, schema: { tags, params: Params,
+      querystring: Type.Object({ from: Type.Optional(Time), until: Type.Optional(Time) }, strict), response: { 200: Type.Object({}, { additionalProperties: true }) } } },
+    async req => persoonlijkeTransactie(app.db, req, async tx =>
+      (await tx.query("SELECT resource_card_read($1,$2,$3) AS data", [req.params.id, req.query.from ?? null, req.query.until ?? null])).rows[0].data));
   app.get("/equipment/:id/status-history", { preHandler: personalSession, schema: { tags, params: Params, response: { 200: Type.Array(Type.Object(StatusEvidence)) } } },
     async req => persoonlijkeTransactie(app.db, req, async tx => (await tx.query("SELECT resource_status_history($1) AS data",[req.params.id])).rows[0].data));
   app.get("/workstations", { preHandler: personalSession, schema: { tags, response: { 200: Workstations } } },

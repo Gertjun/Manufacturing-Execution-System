@@ -1,23 +1,23 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- Job order: alleen vereisten van batchfasen tonen (D148).
--- Detail van één batch: vereisten, bezetting, kandidaten, waarschuwingen, vrijgavehistorie
--- en responses (projectie op batch en statushistorie).
 CREATE OR REPLACE FUNCTION planning_job_detail(p_job uuid) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
-DECLARE actor uuid; j job_order%ROWTYPE; w work_request%ROWTYPE; product uuid; ctx record;
+DECLARE actor uuid; j job_order%ROWTYPE; product uuid; ctx record;
 BEGIN
     actor:=execution_transaction_actor();
     SELECT * INTO j FROM job_order WHERE id=p_job;
     IF NOT FOUND THEN RAISE EXCEPTION 'Onbekende job order' USING ERRCODE='23503'; END IF;
-    SELECT * INTO w FROM work_request WHERE id=j.work_request_id;
-    SELECT product_id INTO product FROM production_order WHERE id=w.production_order_id;
-    IF NOT planning_can_read(actor,w.hierarchy_id,product) THEN
+    SELECT product_id INTO product FROM production_order WHERE id=j.production_order_id;
+    IF NOT planning_can_read(actor,j.hierarchy_id,product) THEN
         RAISE EXCEPTION 'Geen actuele planningsinzage voor deze batch' USING ERRCODE='42501';
     END IF;
     ctx:=planning_release_context(j.recipe_release_id);
     RETURN jsonb_build_object('job',planning_job_json(p_job),
+        'lot_history',coalesce((SELECT jsonb_agg(jsonb_build_object('from_code',f.code,'to_code',t.code,'reason',a.reason,'assigned_at',a.assigned_at,
+                'assigned_by_name',g.gebruikersnaam) ORDER BY a.assignment_no)
+            FROM job_order_lot_assignment a JOIN gebruiker g ON g.id=a.assigned_by LEFT JOIN work_request f ON f.id=a.from_work_request_id
+            LEFT JOIN work_request t ON t.id=a.to_work_request_id WHERE a.job_order_id=j.id),'[]'),
         'warnings',to_jsonb(planning_resource_findings(p_job,false)),
         'equipment_requirements',coalesce((SELECT jsonb_agg(jsonb_build_object('id',q.id,'code',q.code,'description',q.description,
                 'equipment_class_id',q.equipment_class_id,'required_count',q.required_count,'minimum_capacity',q.minimum_capacity::text,
@@ -26,7 +26,7 @@ BEGIN
                    WHERE p.job_order_id=j.id AND p.recipe_equipment_requirement_id=q.id AND p.removed_at IS NULL),'[]'),
                 'candidates',coalesce((SELECT jsonb_agg(jsonb_build_object('id',e.id,'code',e.code,'name',e.name) ORDER BY e.code)
                     FROM equipment e JOIN equipment_class_assignment a ON a.equipment_id=e.id AND a.equipment_class_id=q.equipment_class_id
-                   WHERE planning_equipment_in_area(e.id,w.hierarchy_id)),'[]')) ORDER BY q.code)
+                   WHERE planning_equipment_in_area(e.id,j.hierarchy_id)),'[]')) ORDER BY q.code)
             FROM recipe_equipment_requirement q WHERE q.recipe_version_id=ctx.recipe_version_id
              AND NOT recipe_element_lot_only(q.procedural_element_id)),'[]'),
         'personnel_requirements',coalesce((SELECT jsonb_agg(jsonb_build_object('id',q.id,'code',q.code,'qualification_code',q.qualification_code,
