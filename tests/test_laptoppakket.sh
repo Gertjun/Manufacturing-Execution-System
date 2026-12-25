@@ -153,12 +153,13 @@ const extra=["resource_catalog_manager","resource_status_manager","resource_scop
    const {rows:[r]}=await c.query(`
      SELECT NOT EXISTS (SELECT 1 FROM fabriek.stapregistratie
                          WHERE control_recipe_step_id IS NOT NULL OR procedural_element_id IS NOT NULL)
-        AND NOT EXISTS (SELECT 1 FROM fabriek.control_recipe_step WHERE execution_level IS NOT NULL) AS zonder_backfill
+        AND NOT EXISTS (SELECT 1 FROM fabriek.control_recipe_step WHERE execution_level IS NOT NULL)
+        AND NOT EXISTS (SELECT 1 FROM fabriek.lot WHERE direct_product_id IS NOT NULL) AS zonder_backfill
    `);
    assert.equal(r.zonder_backfill,true,"0186-feiten krijgen geen afgeleide identiteit of niveau");
   }
   for(const [t,nieuweKolommen] of Object.entries({
-   batch:[],lot:[],master_recipe:[],master_recipe_version:[],gebruiker:[],operator:[],...historischeFeiten
+   batch:[],lot:["direct_product_id"],master_recipe:[],master_recipe_version:[],gebruiker:[],operator:[],...historischeFeiten
   })){
    const {rows:[r]}=await c.query(
      "SELECT count(*)::int AS n,md5(string_agg(feit::text,',' ORDER BY feit::text)) AS hash "+

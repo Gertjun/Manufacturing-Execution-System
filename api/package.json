@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "tsx --test --test-concurrency=1 test/*.test.ts",
     "openapi": "tsx src/openapi.ts",
-    "test:authorization": "tsx --test --test-concurrency=1 test/authorization.test.ts"
+    "test:authorization": "tsx --test test/authorization.test.ts"
   },
   "license": "UNLICENSED",
   "dependencies": {
