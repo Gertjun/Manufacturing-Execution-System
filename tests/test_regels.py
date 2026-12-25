@@ -9067,6 +9067,9 @@ def main(group="full"):
             formed=doe("sup",fl,(lid188,lot188,"L-2026-8188","Fictief: één batch","fictief-f104",pc,ops["sup"],gid()))
             check("D188 lot gevormd uit een batch van een andere order",formed["status"]=="formed" and formed["batch_count"]==1
                   and val("SELECT lot_id FROM batch WHERE id=%s",(ba,))==lid188,str(formed))
+            members=doe("sup","SELECT lot_genealogy_read('L-2026-8188')")["sections"]["current_members"]["data"]
+            check("D188 lotsamenstelling noemt per batch de productieorder",
+                  [m["production_order_code"] for m in members]==[val("SELECT code FROM production_order WHERE id=%s",(o,))],str(members))
             d104("sup","D188 na het vormen ligt de samenstelling vast",assign188,(jg[0],lot188,None,"Fictief"),"ligt vast","55000")
             d104("sup","D188 geen batch erbij na het vormen",assign188,(jg[1],wr,lot188,"Fictief"),"ligt vast","55000")
             con.execute("SET CONSTRAINTS ALL IMMEDIATE"); con.execute("SET CONSTRAINTS ALL DEFERRED")

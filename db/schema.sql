@@ -42899,8 +42899,8 @@ BEGIN
    IF contract IS NULL THEN route_state:='inconsistent'; END IF;
   END IF;
  END IF;
- SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('batch_id',id,'batch_number',batchnummer,
-    'production_order_code',(SELECT po.code FROM job_order jo JOIN production_order po ON po.id=jo.production_order_id WHERE jo.batch_id=batch.id))) ORDER BY batchnummer,id)
+ SELECT jsonb_agg(jsonb_build_object('batch_id',id,'batch_number',batchnummer,
+    'production_order_code',(SELECT po.code FROM job_order jo JOIN production_order po ON po.id=jo.production_order_id WHERE jo.batch_id=batch.id)) ORDER BY batchnummer,id)
   INTO current_rows FROM batch WHERE id=ANY(current_ids);
  IF route_state='recorded' THEN
   SELECT jsonb_build_object('lot_id',target,'work_request_id',w.id,'work_request_code',w.code,

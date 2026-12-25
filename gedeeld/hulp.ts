@@ -45,7 +45,7 @@ const eersteEnLot: HulpDeel = {
   kop: "Stap 1 en het lot",
   punten: [
     "In stap 1 start je een uitgegeven of geplande batch. Zelf een batch aanmaken kan niet meer; ook spoedwerk loopt via de ploegleider (werkuitgifte).",
-    "In de lotstap worden batches van één product één lot; welke en hoeveel staat bij het lot (afwijken vraagt een reden). Klaar maar nog geen lot? Dan deelt de planner of ploegleider in. Zonder recept: 4 batches via het lotvoorstel. Niet ongedaan te maken. \"PS17 (2e)\": het lot doet die stap voor de tweede keer.",
+    "In de lotstap worden batches van één product één lot; welke en hoeveel staat bij het lot (afwijken vraagt een reden). Nog geen lot? De planner of ploegleider deelt in. Zonder recept: 4 batches via het lotvoorstel. Niet ongedaan te maken. \"PS17 (2e)\": het lot doet die stap voor de tweede keer.",
   ],
 };
 
@@ -74,11 +74,10 @@ const HULP: Partial<Record<Rol, Hulp>> = {
         kop: "Wat alleen de ploegleider doet",
         punten: [
           "Corrigeren: open de stap, druk bij de waarde of het partijnummer op Corrigeer, geef de nieuwe waarde en een reden (alleen met verbinding).",
-          "Batches in een lot indelen: Planning, Productieorders, Lot kiezen of Ander lot (wisselen met reden).",
           "In beoordeling zetten: Zoeken, batchnummer, In beoordeling zetten, met reden; Kwaliteit beslist.",
           "Meldingen (buiten grens, storing) staan in de balk bovenaan.",
           "Wachtrij: klik rechtsboven op de verbinding voor wat wacht of geweigerd is; Nu versturen probeert opnieuw.",
-          "Portalen: Productieanalyse, het wandscherm en Nainvoeren (papier). Blokkade door het recept: Blokkade melden, Doorgaan op papier; nainvoeren na receptherstel.",
+          "Portalen: Planning (batches in een lot indelen), Productieanalyse, wandscherm en Nainvoeren. Blokkade door het recept: Blokkade melden, Doorgaan op papier; nainvoeren na receptherstel.",
         ],
       },
       // Blokkade melden staat voor de ploegleider al bij zijn eigen taken; receptmaat en Middelen staan op het
