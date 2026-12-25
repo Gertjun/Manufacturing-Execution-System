@@ -33,6 +33,13 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
   }, async (req) => persoonlijkeTransactie(app.db, req, async (tx) =>
     (await tx.query("SELECT fabriek.work_request_lot_candidates() AS data")).rows[0].data));
 
+  // D188: voltooide batches zonder lot; de planner of de ploegleider deelt ze in.
+  app.get("/unassigned-batches", {
+    preHandler: personalSession,
+    schema: { tags: ["lots"], response: { 200: Type.Array(Type.Object({ batchnummer: Type.String(), product: Type.String(), production_order_code: Type.String() })) } },
+  }, async (req) => persoonlijkeTransactie(app.db, req, async (tx) =>
+    (await tx.query("SELECT fabriek.unassigned_lot_batches() AS data")).rows[0].data));
+
   app.post("/work-requests/:id", {
     preHandler: personalSession,
     schema: { tags: ["lots"], params: Type.Object({ id: Type.String({ format: "uuid" }) }),

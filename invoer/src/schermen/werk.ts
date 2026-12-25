@@ -778,10 +778,17 @@ async function bestaatAl(pad: string): Promise<boolean> {
 interface WrLot { work_request_id: string; code: string; product: string | null; nominal_batch_count: number; approval_required: boolean;
   batches: { batchnummer: string | null; job_order_code: string; job_status: string; ready: boolean }[]; blockers: string[] }
 const WR_BLOKKADE: Record<string, string> = { job_orders_open: "Er lopen nog job orders; die moeten eerst voltooid of geannuleerd zijn.",
-  no_completed_batch: "Nog geen voltooide batch.", batch_not_ready: "Een voltooide batch is nog niet klaar voor een lot.", not_open: "Al gevormd of geannuleerd." };
+  no_completed_batch: "Nog geen voltooide batch.", batch_not_ready: "Een voltooide batch is nog niet klaar voor een lot.", not_open: "Al gevormd of geannuleerd.",
+  rejected_batch: "Er zit een afgekeurde batch in dit lot; de planner of de ploegleider haalt die er eerst uit." };
 async function werkRequestLots(): Promise<Node[]> {
   const lijst = await stuur<WrLot[]>("GET", "/lots/work-requests").catch(() => null);
-  if (!lijst?.length) return [];
+  // D188: klaar, maar nog in geen lot. Een oudere server kent dit niet; dan staat er niets.
+  const loose = await stuur<{ batchnummer: string; product: string; production_order_code: string }[]>("GET", "/lots/unassigned-batches").catch(() => []);
+  const looseBlok = loose.length ? [h("h2", {}, "Klaar, nog geen lot gekozen"),
+    h("p", { class: "sub" }, "De planner of de ploegleider kiest in welk lot deze batches gaan."),
+    h("ul", { class: "lijst" }, loose.map((b) => h("li", { class: "rij" }, h("div", {}, h("div", { class: "rij-hoofd" }, b.batchnummer),
+      h("div", { class: "rij-info" }, `${b.product} · order ${b.production_order_code}`)))))] : [];
+  if (!lijst?.length) return looseBlok;
   const vorm = async (wr: WrLot) => {
     const stillOpen = keepScreen();
     const klaar = wr.batches.filter((b) => b.ready);
@@ -808,7 +815,7 @@ async function werkRequestLots(): Promise<Node[]> {
         h("div", { class: "rij-info" }, [wr.product, `norm ${wr.nominal_batch_count} batches`,
           `klaar: ${wr.batches.filter((b) => b.ready).map((b) => b.batchnummer).join(", ") || "geen"}`].filter(Boolean).join(" · ")),
         wr.blockers.length ? h("div", { class: "rij-info" }, wr.blockers.map((b) => WR_BLOKKADE[b] ?? b).join(" ")) : null),
-      wr.blockers.length ? null : h("button", { class: "knop knop-hoofd", onclick: bezigBij(() => vorm(wr)) }, "Lot vormen"))))];
+      wr.blockers.length ? null : h("button", { class: "knop knop-hoofd", onclick: bezigBij(() => vorm(wr)) }, "Lot vormen")))), ...looseBlok];
 }
 
 function lotSamenstellen(s: Stap, w: Werkvoorraad, voorstellen: Voorstel[]): Node[] {

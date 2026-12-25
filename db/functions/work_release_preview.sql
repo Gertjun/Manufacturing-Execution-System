@@ -1,8 +1,6 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- Controle vooraf: met vrijgaverecht of met alleen het controlerecht (D155). Per batch zegt
--- may_release of deze persoon hem ook zelf kan vrijgeven; oudere schermen negeren dat veld (D18).
 CREATE OR REPLACE FUNCTION work_release_preview(p_jobs uuid[]) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
 DECLARE actor uuid; result jsonb:='[]'; jid uuid; b text[]; area text; product uuid; may_release boolean;
@@ -11,15 +9,14 @@ BEGIN
     IF p_jobs IS NULL OR cardinality(p_jobs) NOT BETWEEN 1 AND 100 OR cardinality(p_jobs)<>(SELECT count(DISTINCT x) FROM unnest(p_jobs) x) THEN
         RAISE EXCEPTION 'Kies 1 tot 100 verschillende job orders' USING ERRCODE='22023';
     END IF;
-    IF NOT EXISTS (SELECT 1 FROM unnest(p_jobs) x JOIN job_order j ON j.id=x JOIN work_request w ON w.id=j.work_request_id
-                     JOIN production_order o ON o.id=w.production_order_id
-                    WHERE authorization_permits(actor,'dispatch.release',planning_area_code(w.hierarchy_id),o.product_id,NULL)
-                       OR authorization_permits(actor,'dispatch.preview',planning_area_code(w.hierarchy_id),o.product_id,NULL)) THEN
+    IF NOT EXISTS (SELECT 1 FROM unnest(p_jobs) x JOIN job_order j ON j.id=x JOIN production_order o ON o.id=j.production_order_id
+                    WHERE authorization_permits(actor,'dispatch.release',planning_area_code(j.hierarchy_id),o.product_id,NULL)
+                       OR authorization_permits(actor,'dispatch.preview',planning_area_code(j.hierarchy_id),o.product_id,NULL)) THEN
         RAISE EXCEPTION 'Geen bevoegdheid om de werkvrijgave te controleren; vrijgeven doet de ploegleider' USING ERRCODE='42501';
     END IF;
     FOREACH jid IN ARRAY p_jobs LOOP
-        SELECT planning_area_code(w.hierarchy_id),o.product_id INTO area,product
-          FROM job_order j JOIN work_request w ON w.id=j.work_request_id JOIN production_order o ON o.id=w.production_order_id
+        SELECT planning_area_code(j.hierarchy_id),o.product_id INTO area,product
+          FROM job_order j JOIN production_order o ON o.id=j.production_order_id
          WHERE j.id=jid;
         IF NOT FOUND THEN
             b:=ARRAY['unknown_job']; may_release:=false;

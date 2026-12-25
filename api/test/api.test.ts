@@ -4765,6 +4765,38 @@ describe("#121 procedure-uitvoering API (instructies, vasthouden, ISA-88-status,
       assert.ok(rework);
     }
     assert.equal((await verzoek("GET","/lots/work-requests")).status,401);
+    { // D188 (0295): een batch wisselt van lot of wacht zonder lot; order en uitvoering blijven gelijk.
+      const {rows:[own]}=await beheerDb.query(`SELECT j.id,j.recipe_release_id,j.measurement_unit_id,j.hierarchy_id,j.change_no,o.product_id,o.code AS order_code,b.batchnummer
+        FROM fabriek.job_order j JOIN fabriek.production_order o ON o.id=j.production_order_id JOIN fabriek.batch b ON b.id=j.batch_id WHERE j.work_request_id=$1 AND j.status='completed'`,[wr.id]);
+      const planner=await login("mes.cr121.planner"), leader=await login("mes.cr121.supervisor");
+      const plan=async(method:string,path:string,token:string,body:object|undefined,status:number)=>{
+        const r=await verzoek(method,"/work-planning"+path,token,body);assert.equal(r.status,status,path+" "+JSON.stringify(r.body));return r.body;
+      };
+      const order=await plan("POST","/orders",planner,{product_id:own.product_id,requested_quantity:"1000",measurement_unit_id:own.measurement_unit_id,due_at:"2027-07-30T04:00:00Z",priority:5,external_reference:null,description:""},201);
+      await plan("POST",`/orders/${order.id}/release`,planner,{expected_change_no:0},200);
+      const jobBody={recipe_release_id:own.recipe_release_id,planned_quantity:"1000",measurement_unit_id:own.measurement_unit_id,
+        planned_start:new Date(Date.now()+48*3600e3).toISOString(),planned_end:new Date(Date.now()+56*3600e3).toISOString(),sequence:1};
+      await plan("POST","/jobs",planner,jobBody,400);
+      const loose=await plan("POST","/jobs",planner,{...jobBody,production_order_id:order.id,hierarchy_id:own.hierarchy_id},201);
+      const seen=(await plan("GET","/overview",planner,undefined,200)).orders.find((x:any)=>x.id===order.id);
+      assert.deepEqual(seen.jobs.map((x:any)=>[x.id,x.work_request_id]),[[loose.id,null]]);
+      const other=await plan("POST","/requests",planner,{production_order_id:order.id,hierarchy_id:own.hierarchy_id,norm_recipe_release_id:own.recipe_release_id,nominal_batch_count:4,description:""},201);
+      const options=await plan("GET",`/jobs/${own.id}/lots`,leader,undefined,200);
+      assert.ok(options.lots.some((x:any)=>x.id===other.id&&x.production_order_code===order.code));
+      await plan("POST",`/jobs/${own.id}/lot`,opa,{expected_work_request_id:wr.id,work_request_id:null,reason:"Fictief"},403);
+      const noReason=await verzoek("POST",`/work-planning/jobs/${own.id}/lot`,leader,{expected_work_request_id:wr.id,work_request_id:null,reason:null});
+      assert.ok(noReason.status>=400&&noReason.status<500); assert.match(noReason.body.fout,/reden/);
+      await plan("POST",`/jobs/${own.id}/lot`,leader,{expected_work_request_id:wr.id,work_request_id:null,reason:"Fictief: lot nog niet bekend"},200);
+      const free=(await verzoek("GET","/lots/unassigned-batches",opa)).body;
+      assert.deepEqual(free.filter((x:any)=>x.batchnummer===own.batchnummer).map((x:any)=>x.production_order_code),[own.order_code]);
+      // Twee mensen tegelijk: één indeling telt, de ander krijgt te horen dat het intussen veranderd is.
+      const both=await Promise.all([wr.id,other.id].map((target,i)=>verzoek("POST",`/work-planning/jobs/${own.id}/lot`,i?planner:leader,{expected_work_request_id:null,work_request_id:target,reason:null})));
+      assert.deepEqual(both.map(x=>x.status).sort(),[200,409],JSON.stringify(both.map(x=>x.body)));
+      if (both[1].status===200) await plan("POST",`/jobs/${own.id}/lot`,leader,{expected_work_request_id:other.id,work_request_id:wr.id,reason:"Fictief: terug"},200);
+      const detail=await plan("GET",`/jobs/${own.id}`,planner,undefined,200);
+      assert.deepEqual([detail.job.work_request_id,detail.job.change_no,detail.lot_history[0].reason],[wr.id,own.change_no,"Fictief: lot nog niet bekend"]);
+      await plan("POST",`/jobs/${loose.id}/cancel`,planner,{expected_change_no:0,reason:"Fictief"},200);
+    }
     const lijst=await verzoek("GET","/lots/work-requests",opa);
     assert.equal(lijst.status,200,JSON.stringify(lijst.body));
     const k=lijst.body.find((x:any)=>x.work_request_id===wr.id);

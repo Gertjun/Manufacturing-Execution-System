@@ -1,20 +1,20 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
-CREATE FUNCTION work_advance_confirmed(p_request uuid,p_job uuid,p_expected integer,p_reason text,p_password text) RETURNS jsonb
+CREATE OR REPLACE FUNCTION work_advance_confirmed(p_request uuid,p_job uuid,p_expected integer,p_reason text,p_password text) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
-DECLARE actor uuid; auth text; j job_order%ROWTYPE; w work_request%ROWTYPE; product uuid; prev job_order_advance%ROWTYPE; shift record; f text[]; nr text; result job_order_advance%ROWTYPE;
+DECLARE actor uuid; auth text; j job_order%ROWTYPE; product uuid; prev job_order_advance%ROWTYPE; shift record; f text[]; nr text; result job_order_advance%ROWTYPE;
 BEGIN
     actor:=execution_transaction_actor();
     IF p_request IS NULL THEN RAISE EXCEPTION 'Verzoek-ID vereist' USING ERRCODE='22023'; END IF;
     -- Zelfde slotvolgorde als de werkuitgifte: order, work request, batch, job order.
-    SELECT w2.* INTO w FROM work_request w2 JOIN job_order j2 ON j2.work_request_id=w2.id WHERE j2.id=p_job;
+    SELECT * INTO j FROM job_order WHERE id=p_job;
     IF NOT FOUND THEN RAISE EXCEPTION 'Onbekende job order' USING ERRCODE='23503'; END IF;
-    SELECT product_id INTO product FROM production_order WHERE id=w.production_order_id FOR UPDATE;
-    PERFORM 1 FROM work_request WHERE id=w.id FOR UPDATE;
+    SELECT product_id INTO product FROM production_order WHERE id=j.production_order_id FOR UPDATE;
+    PERFORM 1 FROM work_request WHERE id=j.work_request_id FOR UPDATE;
     PERFORM 1 FROM batch WHERE id=(SELECT batch_id FROM job_order WHERE id=p_job) FOR UPDATE;
     SELECT * INTO j FROM job_order WHERE id=p_job FOR UPDATE;
-    IF authorization_permits(actor,'dispatch.release',planning_area_code(w.hierarchy_id),product,NULL) IS NOT TRUE THEN
+    IF authorization_permits(actor,'dispatch.release',planning_area_code(j.hierarchy_id),product,NULL) IS NOT TRUE THEN
         RAISE EXCEPTION 'Werk naar voren halen doet de ploegleider' USING ERRCODE='42501';
     END IF;
     SELECT * INTO prev FROM job_order_advance WHERE id=p_request;

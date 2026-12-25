@@ -137,9 +137,13 @@ const routes: FastifyPluginAsyncTypebox = async app => {
   const JobFields = { recipe_release_id: Id, planned_quantity: Decimal, measurement_unit_id: Id,
     planned_start: Time, planned_end: Time, sequence: Type.Integer({ minimum: 1, maximum: 10000 }) };
   app.post("/jobs", { preValidation: exactDecimal("planned_quantity"), preHandler: personalSession,
-    schema: { tags, body: Type.Object({ work_request_id: Id, ...JobFields }, strict), response: { 201: Created } } },
+    schema: { tags, description: "Batch plannen (D188). Met production_order_id hoeft er nog geen lot te zijn; zonder volgt de batch de order en het gebied van het lot.",
+      body: Type.Object({ work_request_id: Type.Optional(NullId), production_order_id: Type.Optional(Id), hierarchy_id: Type.Optional(NullId), ...JobFields }, strict), response: { 201: Created } } },
     async (req, reply) => {
       const b = req.body;
+      if (b.production_order_id) return reply.code(201).send(await fn(req, "SELECT planning_order_job_create($1,$2,$3,$4,$5::numeric,$6,$7,$8,$9) AS data",
+        [b.production_order_id, b.hierarchy_id ?? null, b.work_request_id ?? null, b.recipe_release_id, b.planned_quantity, b.measurement_unit_id, b.planned_start, b.planned_end, b.sequence]) as never);
+      if (!b.work_request_id) throw new ApiFout(400, "Geef de productieorder of het lot van deze batch");
       return reply.code(201).send(await fn(req, "SELECT planning_job_create($1,$2,$3::numeric,$4,$5,$6,$7) AS data",
         [b.work_request_id, b.recipe_release_id, b.planned_quantity, b.measurement_unit_id, b.planned_start, b.planned_end, b.sequence]) as never);
     });
@@ -152,6 +156,13 @@ const routes: FastifyPluginAsyncTypebox = async app => {
     });
   app.post("/jobs/:id/cancel", { preHandler: personalSession, schema: { tags, params: Params, body: ExpectedReason, response: { 200: Changed } } },
     async req => ({ change_no: await fn<number>(req, "SELECT planning_job_cancel($1,$2,$3) AS data", [req.params.id, req.body.expected_change_no, req.body.reason]) }));
+  // D188: indelen in een lot door de planner of de ploegleider; de database toetst recht, product, recept en vorming.
+  app.get("/jobs/:id/lots", { preHandler: personalSession, schema: { tags, params: Params, response: { 200: Data } } },
+    async req => fn(req, "SELECT planning_job_lot_options($1) AS data", [req.params.id]));
+  app.post("/jobs/:id/lot", { preHandler: personalSession, schema: { tags, params: Params,
+      body: Type.Object({ expected_work_request_id: NullId, work_request_id: NullId, reason: NullReason }, strict), response: { 200: Data } } },
+    async req => fn(req, "SELECT job_order_assign_lot($1,$2,$3,$4) AS data",
+      [req.params.id, req.body.expected_work_request_id, req.body.work_request_id, req.body.reason]));
   app.post("/jobs/:id/equipment", { preHandler: personalSession, schema: { tags, params: Params,
       body: Type.Object({ expected_change_no: Change, requirement_id: Id, equipment_id: Id }, strict), response: { 201: Data } } },
     async (req, reply) => reply.code(201).send(await fn(req, "SELECT planning_job_assign_equipment($1,$2,$3,$4) AS data",

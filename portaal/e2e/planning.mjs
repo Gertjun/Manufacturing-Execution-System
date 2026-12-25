@@ -1161,6 +1161,61 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
     await dialoog().getByLabel("Goedkeuring ploegleider: je eigen wachtwoord").fill(wachtwoord);
     await dialoog().getByRole("button", { name: "Lot vormen" }).click();
   };
+  // D188: de ploegleider haalt een voltooide batch uit het lot, de operator ziet hem wachten, de planner deelt hem weer in.
+  const toOrder = async (naam) => {
+    await page.goto(`${BASIS}/portaal/`);
+    await page.evaluate(() => localStorage.clear());
+    await inloggen(naam);
+    await page.goto(`${BASIS}/portaal/#/planning/werkvrijgave`);
+    const card = page.locator(".order-card", { hasText: kcOrder.code });
+    await card.waitFor();
+    if (!(await card.locator(".order-lots").evaluate((e) => e.open))) await card.locator(".order-lots > summary").click();
+    return card;
+  };
+  let card188 = await toOrder("ploegleider1");
+  check("D188 de ploegleider deelt in, maar plant geen batch", (await card188.getByRole("button", { name: "Ander lot" }).count()) === 2
+    && (await card188.locator("details", { hasText: "Batch toevoegen" }).count()) === (await card188.locator("details.order-lots", { hasText: "Batch toevoegen" }).count()));
+  await card188.locator("tr", { hasText: kcNrs[1] }).getByRole("button", { name: "Ander lot" }).click();
+  await dialoog().locator("select").selectOption("none");
+  await dialoog().getByLabel("Reden").fill("Fictief: lot nog niet bekend");
+  await dialoog().getByRole("button", { name: "Opslaan" }).click();
+  await page.locator("#melding", { hasText: `${kcNrs[1]} uit het lot gehaald` }).waitFor();
+  const loose188 = page.locator(".order-card", { hasText: kcOrder.code }).locator(".order-loose");
+  await loose188.locator("tr", { hasText: kcNrs[1] }).waitFor();
+  check("D188 de batch staat bij zijn order, klaar en zonder lot", (await loose188.innerText()).includes("1 batch is klaar en wacht op een lot"), await loose188.innerText());
+  await shot("18b-batch-zonder-lot");
+  await inFormaten("Order met een batch zonder lot", page.url(), async (p) => {
+    const c = p.locator(".order-card", { hasText: kcOrder.code }); await c.waitFor();
+    if (!(await c.locator(".order-lots").evaluate((e) => e.open))) await c.locator(".order-lots > summary").click();
+    await c.locator(".order-loose tr", { hasText: kcNrs[1] }).waitFor();
+  });
+  await naarLotstap("operator.a");
+  const waiting188 = page.locator("li.rij", { hasText: kcNrs[1] });
+  await waiting188.waitFor();
+  check("D188 de operator ziet de wachtende batch, zonder zelf te kiezen", (await waiting188.innerText()).includes(kcOrder.code) && (await waiting188.getByRole("button").count()) === 0
+    && (await page.getByText("De planner of de ploegleider kiest in welk lot deze batches gaan.").count()) === 1);
+  card188 = await toOrder("planner1");
+  const add188 = card188.locator("details:not(.order-lots)", { hasText: "Batch toevoegen zonder lot" });
+  await add188.locator("summary").click();
+  await add188.getByLabel("Receptrevisie").locator("option").nth(1).waitFor({ state: "attached" });
+  await add188.getByLabel("Gebied").selectOption(wpHal);
+  await add188.getByLabel("Receptrevisie").selectOption(kcRel);
+  await add188.getByLabel("Hoeveelheid").fill("1000");
+  await add188.getByLabel("Begin (lokale tijd)").fill("2027-01-04T06:00");
+  await add188.getByLabel("Eind (lokale tijd)").fill("2027-01-04T14:00");
+  await add188.getByRole("button", { name: "Opslaan" }).click();
+  await page.locator("#melding", { hasText: "Batch gepland" }).waitFor();
+  const [new188] = await q("SELECT code,work_request_id,production_order_id FROM fabriek.job_order WHERE production_order_id=$1 ORDER BY created_at DESC LIMIT 1", [kcOrder.id]);
+  check("D188 de planner plant een batch zonder lot", new188.work_request_id === null && ![kcJobs[0].code, kcJobs[1].code].includes(new188.code), JSON.stringify(new188));
+  await page.locator(".order-loose tr", { hasText: kcNrs[1] }).getByRole("button", { name: "Lot kiezen" }).click();
+  await dialoog().locator("select").selectOption(kcWr.id);
+  await dialoog().getByRole("button", { name: "Opslaan" }).click();
+  await page.locator("#melding", { hasText: `${kcNrs[1]} ingedeeld in lot ${kcWr.code}` }).waitFor();
+  await page.goto(`${BASIS}/portaal/#/planning/batch/${kcJobs[1].id}`);
+  const moves188 = page.locator("section", { has: page.getByRole("heading", { name: "Wissels van lot" }) });
+  await moves188.waitFor();
+  check("D188 wissels van lot met persoon en reden", (await moves188.locator("tbody tr").count()) === 2 && (await moves188.innerText()).includes("Fictief: lot nog niet bekend")
+    && (await moves188.innerText()).includes("ploegleider1") && (await moves188.innerText()).includes("planner1"), await moves188.innerText());
   await naarLotstap("operator.a");
   const wrKaart = page.locator("li.rij", { hasText: kcWr.code });
   await wrKaart.waitFor();

@@ -8966,6 +8966,115 @@ def main(group="full"):
         finally:
             con.execute("ROLLBACK TO SAVEPOINT lot_source_evidence")
             con.execute("RELEASE SAVEPOINT lot_source_evidence")
+        # D188 (0295): een batch hoort bij een order; het lot mag later komen en wisselen tot het gevormd is.
+        con.execute("SAVEPOINT lot188")
+        try:
+            assign188="SELECT job_order_assign_lot(%s,%s,%s,%s)"
+            create188="SELECT planning_order_job_create(%s,%s,%s,%s,1000,%s,now()-interval '1 hour',now()+interval '7 hours',%s)"
+            for table,signature in (("job_order_lot_assignment",None),(None,"job_order_lot_permits(uuid,uuid,uuid)"),(None,"job_order_lot_match(uuid,uuid,uuid,uuid)")):
+                check("D188 afgeschermd "+(table or signature.split("(")[0]),
+                      not any(val("SELECT has_table_privilege('mes_app',%s,%s)",("fabriek."+table,p)) for p in ("SELECT","INSERT","UPDATE","DELETE")) if table
+                      else not val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
+            als("planner")
+            order188=val("SELECT planning_order_create(%s,2000,%s,'2027-12-30 06:00+01',5,NULL,'')",(w_prod,w_kg))["id"]
+            con.execute("SELECT planning_order_release(%s,0)",(order188,))
+            loose=val(create188,(order188,w_hal,None,rel,w_kg,1))["id"]
+            con.execute("RESET ROLE")
+            check("D188 batch plannen zonder lot",
+                  con.execute("SELECT production_order_id::text,hierarchy_id::text,work_request_id FROM job_order WHERE id=%s",(loose,)).fetchone()==(str(order188),str(w_hal),None))
+            d104("planner","D188 zonder lot is een gebied nodig",create188,(order188,None,None,rel,w_kg,2),"gebied","22023")
+            d104("sup","D188 de ploegleider plant geen batch",create188,(order188,w_hal,None,rel,w_kg,2),"bevoegdheid","42501")
+            als("planner")
+            view=[x for x in val("SELECT planning_overview(false)")["orders"] if x["id"]==str(order188)][0]
+            con.execute("RESET ROLE")
+            check("D188 overzicht toont de batch zonder lot bij zijn order",[x["id"] for x in view["jobs"]]==[str(loose)] and view["requests"]==[])
+            doe("supervisor","SELECT work_release_confirmed(gen_random_uuid(),%s::uuid[],%s::uuid[],false,NULL,NULL,'fictief-f119')",([loose],[loose]))
+            check("D188 batch zonder lot is gewoon uit te geven",
+                  one("SELECT j.status,b.batchnummer IS NOT NULL FROM job_order j JOIN batch b ON b.id=j.batch_id WHERE j.id=%s",(loose,))==("dispatched",True))
+            lot188=doe("planner","SELECT planning_request_create(%s,%s,%s,3,'')",(order188,w_hal,rel))["id"]
+            d104("op1","D188 de operator deelt niet in",assign188,(jg[0],wr,lot188,"Fictief"),"planner of de ploegleider","42501")
+            d104("op1","D188 de operator ziet de keuzelijst niet","SELECT planning_job_lot_options(%s)",(jg[0],),"planner of de ploegleider","42501")
+            d104("sup","D188 wisselen vraagt een reden",assign188,(jg[0],wr,lot188," "),"reden","23514")
+            d104("sup","D188 verouderd scherm: lot is intussen anders",assign188,(jg[0],None,lot188,"Fictief"),"intussen anders","40001")
+            options=doe("sup","SELECT planning_job_lot_options(%s)",(jg[0],))
+            check("D188 keuzelijst toont open lots van andere orders, zonder het eigen lot",
+                  str(lot188) in [x["id"] for x in options["lots"]] and str(wr) not in [x["id"] for x in options["lots"]] and options["current_work_request_id"]==str(wr))
+            before=con.execute("SELECT change_no,status,planned_start,batch_id FROM job_order WHERE id=%s",(jg[0],)).fetchone()
+            doe("sup",assign188,(jg[0],wr,lot188,"Fictief: vervangt een andere batch"))
+            check("D188 voltooide batch naar een lot van een andere order; uitvoering en teller blijven gelijk",
+                  con.execute("SELECT change_no,status,planned_start,batch_id FROM job_order WHERE id=%s",(jg[0],)).fetchone()==before
+                  and str(val("SELECT work_request_id FROM job_order WHERE id=%s",(jg[0],)))==str(lot188))
+            check("D188 historie: van, naar, wie en waarom",
+                  con.execute("SELECT assignment_no,from_work_request_id::text,to_work_request_id::text,assigned_by,reason FROM job_order_lot_assignment WHERE job_order_id=%s",(jg[0],)).fetchall()
+                  ==[(1,str(wr),str(lot188),u["sup"],"Fictief: vervangt een andere batch")])
+            d104(None,"D188 historie is niet te wijzigen","UPDATE job_order_lot_assignment SET reason='x' WHERE job_order_id=%s",(jg[0],),"onveranderlijk","55000")
+            d104(None,"D188 niet buiten het indelen om van lot wisselen","UPDATE job_order SET work_request_id=NULL WHERE id=%s",(jg[0],),"alleen van lot via het indelen","55000")
+            d104(None,"D188 order van een batch ligt vast","UPDATE job_order SET production_order_id=%s,change_no=change_no+1 WHERE id=%s",(order188,jg[0]),"onveranderlijk","55000")
+            d104(None,"D188 indelen wijzigt niets anders","WITH s AS (SELECT set_config('fabriek.job_lot_assignment','on',true)) UPDATE job_order SET work_request_id=NULL,planned_quantity=1 FROM s WHERE id=%s",(jg[0],),"alleen het lot","55000")
+            con.execute("SAVEPOINT history188")
+            try:
+                con.execute("SELECT set_config('fabriek.job_lot_assignment','on',true)")
+                con.execute("UPDATE job_order SET work_request_id=NULL WHERE id=%s",(jg[0],))
+                faalt("D188 wissel zonder historie wordt geweigerd","SET CONSTRAINTS job_order_lot_assignment_required IMMEDIATE",bevat="zonder historie",sqlstate="23514")
+            finally:
+                con.execute("ROLLBACK TO SAVEPOINT history188"); con.execute("RELEASE SAVEPOINT history188")
+            d104("planner","D188 lot met batches van een andere order: order niet annuleren",
+                 "SELECT planning_order_cancel(%s,1,'Fictief')",(order188,),"open job orders","55000")
+            doe("planner",assign188,(loose,None,lot188,None))
+            check("D188 eerste indeling vraagt geen reden; dubbele volgorde krijgt het volgende nummer",
+                  [r[0] for r in con.execute("SELECT sequence FROM job_order WHERE work_request_id=%s ORDER BY sequence",(lot188,)).fetchall()]==[1,2])
+            doe("sup",assign188,(loose,lot188,None,"Fictief: toch later"))
+            doe("sup",assign188,(jg[0],lot188,None,"Fictief: weer los"))
+            free=doe("op1","SELECT unassigned_lot_batches()")
+            check("D188 lotstap toont voltooide batches zonder lot, niet de nog niet gemaakte",[x["batchnummer"] for x in free]==[val("SELECT batchnummer FROM batch WHERE id=%s",(ba,))])
+            # Een recept dat met een batch in het lot is uitgesloten.
+            con.execute("SAVEPOINT rule188")
+            try:
+                doe("sup",assign188,(jg[0],None,lot188,None))
+                con.execute("SET LOCAL session_replication_role = replica")
+                ver188=val("INSERT INTO master_recipe_version(master_recipe_id,revision,name,created_by,lifecycle_status) VALUES (%s,99,'Fictief',%s,'released') RETURNING id",(rec,owner))
+                con.execute("INSERT INTO recipe_compatibility_rule SELECT (jsonb_populate_record(NULL::recipe_compatibility_rule,jsonb_build_object('id',gen_random_uuid(),'recipe_version_id',%s::text,'other_recipe_version_id',%s::text,'reason','Fictief'))).*",(str(ver188),str(ver)))
+                rel188=val("INSERT INTO recipe_release(master_recipe_id,recipe_version_id,round_id,effective_from,released_at,released_by,reason) VALUES (%s,%s,gen_random_uuid(),'2020-01-01 00:00+01','2020-01-01 00:00+01',%s,'Fictief') RETURNING id",(rec,ver188,owner))
+                con.execute("UPDATE job_order SET recipe_release_id=%s WHERE id=%s",(rel188,loose))
+                con.execute("SET LOCAL session_replication_role = origin")
+                d104("sup","D188 uitgesloten recepten komen niet in één lot",assign188,(loose,None,lot188,None),"incompatibel","23514")
+            finally:
+                con.execute("ROLLBACK TO SAVEPOINT rule188"); con.execute("RELEASE SAVEPOINT rule188")
+            con.execute("SAVEPOINT product188")
+            try:
+                con.execute("SET LOCAL session_replication_role = replica")
+                other188=val("INSERT INTO product(code,naam) VALUES ('F188','Fictief ander product') RETURNING id")
+                con.execute("UPDATE production_order SET product_id=%s WHERE id=%s",(other188,order188))
+                con.execute("SET LOCAL session_replication_role = origin")
+                d104("sup","D188 ander product komt niet in dit lot",assign188,(jg[0],None,lot188,None),"hetzelfde product","23514")
+            finally:
+                con.execute("ROLLBACK TO SAVEPOINT product188"); con.execute("RELEASE SAVEPOINT product188")
+            con.execute("SAVEPOINT rejected188")
+            try:
+                con.execute("SET LOCAL session_replication_role = replica")
+                con.execute("UPDATE batch SET status='afgekeurd' WHERE id IN (%s,%s)",(ba,bb))
+                con.execute("INSERT INTO work_request_lot_activation(work_request_id,original_release_id,selected_release_id,activated_by) VALUES (%s,%s,%s,%s)",(wr,rel,rel,owner))
+                con.execute("SET LOCAL session_replication_role = origin")
+                d104("sup","D188 afgekeurde batch komt niet in een lot",assign188,(jg[0],None,lot188,None),"afgekeurd","55000")
+                check("D188 afgekeurde batch in een lot met lotcontract houdt het vormen tegen",
+                      "rejected_batch" in val("SELECT work_request_lot_preview(%s)",(wr,))["blockers"])
+                doe("sup",assign188,(jg[1],wr,None,"Fictief: afgekeurd"))
+                check("D188 afgekeurde batch kan er wel uit","rejected_batch" not in val("SELECT work_request_lot_preview(%s)",(wr,))["blockers"])
+            finally:
+                con.execute("ROLLBACK TO SAVEPOINT rejected188"); con.execute("RELEASE SAVEPOINT rejected188")
+            doe("sup",assign188,(jg[0],None,lot188,None))
+            lid188=gid()
+            formed=doe("sup",fl,(lid188,lot188,"L-2026-8188","Fictief: één batch","fictief-f104",pc,ops["sup"],gid()))
+            check("D188 lot gevormd uit een batch van een andere order",formed["status"]=="formed" and formed["batch_count"]==1
+                  and val("SELECT lot_id FROM batch WHERE id=%s",(ba,))==lid188,str(formed))
+            d104("sup","D188 na het vormen ligt de samenstelling vast",assign188,(jg[0],lot188,None,"Fictief"),"ligt vast","55000")
+            d104("sup","D188 geen batch erbij na het vormen",assign188,(jg[1],wr,lot188,"Fictief"),"ligt vast","55000")
+            con.execute("SET CONSTRAINTS ALL IMMEDIATE"); con.execute("SET CONSTRAINTS ALL DEFERRED")
+            check("D188 historie sluit aan op de indeling van elke batch",
+                  val("""SELECT count(*) FROM job_order j WHERE j.work_request_id IS DISTINCT FROM coalesce((SELECT a.to_work_request_id FROM job_order_lot_assignment a
+                         WHERE a.job_order_id=j.id ORDER BY a.assignment_no DESC LIMIT 1),j.work_request_id)""")==0)
+        finally:
+            con.execute("ROLLBACK TO SAVEPOINT lot188"); con.execute("RELEASE SAVEPOINT lot188")
         d104("op1","F6-104-B03 afwijkend aantal zonder reden geweigerd",fl,(gid(),wr,"L-2026-8101",None,None,pc,ops["op1"],gid()),"2 batches in plaats van 3","22023")
         d104("op1","F6-104-B04 recept eist goedkeuring: operator vormt het afwijkende lot niet",fl,(gid(),wr,"L-2026-8101","Fictief: één batch vervallen",None,pc,ops["op1"],gid()),"ploegleider","42501")
         check("F6-104-B04 verkeerd wachtwoord: geen lot",doe("sup",fl,(gid(),wr,"L-2026-8101","Fictief: één batch vervallen","fout",pc,ops["sup"],gid()))=={"status":"denied"}

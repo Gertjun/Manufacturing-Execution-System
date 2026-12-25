@@ -1403,3 +1403,13 @@ BEGIN
    GRANT EXECUTE ON FUNCTION fabriek.resource_card_list(),fabriek.resource_card_read(uuid,timestamptz,timestamptz) TO mes_app;
  END IF;
 END $$;
+
+-- 0295 (D188): batches zonder lot plannen en later indelen. Geen directe toegang tot de historie.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=295) THEN
+   REVOKE ALL ON TABLE fabriek.job_order_lot_assignment FROM mes_app;
+   GRANT EXECUTE ON FUNCTION fabriek.planning_order_job_create(uuid,uuid,uuid,uuid,numeric,uuid,timestamptz,timestamptz,integer),
+     fabriek.planning_job_lot_options(uuid),fabriek.job_order_assign_lot(uuid,uuid,uuid,text),fabriek.unassigned_lot_batches() TO mes_app;
+ END IF;
+END $$;

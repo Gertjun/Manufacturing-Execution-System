@@ -12,11 +12,15 @@ type Job = { id: string; code: string; recipe_release_id: string; recipe_code: s
   measurement_unit_id: string; unit: string; planned_start: string; planned_end: string; sequence: number; status: string; change_no: number;
   batchnummer: string | null; dispatch: Dispatch | null;
   /** D186 (K2): later gepland en nog niet gestart; en het laatste besluit om het naar voren te halen. */
+  /** D188: de batch hoort bij een order; het lot mag leeg zijn en wisselen tot het gevormd is. */
+  batch_status: string | null; work_request_id: string | null; work_request_code: string | null; work_request_status: string | null;
+  production_order_id: string; production_order_code: string; hierarchy_code: string;
   can_advance?: boolean; advance?: { advanced_at: string; advanced_by_name: string; reason: string; valid_until: string; shift_name: string } | null };
 type Request = { id: string; code: string; hierarchy_id: string; hierarchy_code: string; norm_recipe_release_id: string; nominal_batch_count: number;
   deviation_reason: string | null; description: string; status: string; change_no: number; jobs: Job[] };
 type Order = { id: string; code: string; product_id: string; product_code: string; requested_quantity: string; measurement_unit_id: string; unit: string;
-  due_at: string; priority: number; external_reference: string | null; description: string; status: string; change_no: number; can_manage: boolean; requests: Request[] };
+  due_at: string; priority: number; external_reference: string | null; description: string; status: string; change_no: number; can_manage: boolean; requests: Request[];
+  /** Batches zonder lot, of in een lot van een andere order. */ jobs: Job[] };
 type Product = { id: string; code: string; name: string; can_manage: boolean };
 type Release = { id: string; recipe_code: string; revision: number; effective_from: string; withdrawn: boolean; nominal_batch_count: number | null;
   measured_duration?: { batches: number; median_minutes: number } | null;
@@ -60,6 +64,10 @@ const moment = (label: string) => veld(label, h("input", { type: "datetime-local
 const keuze = (label: string, items: { id: string; label: string }[]) =>
   veld(label, h("select", { required: true }, h("option", { value: "" }, "Maak een keuze"), items.map(x => h("option", { value: x.id }, x.label))));
 const waarde = (f: Field) => f.input.value.trim();
+
+/** D188: klaar gemaakt, maar nog in geen lot ingedeeld. */
+const waitsForLot = (j: Job) => !j.work_request_id && j.status === "completed" && j.batch_status === "in_productie";
+type LotOptions = { current_work_request_id: string | null; lots: { id: string; code: string; production_order_code: string; hierarchy_code: string; nominal_batch_count: number; batch_count: number }[] };
 
 const advancedNow = (j: Job) => j.status === "dispatched" && !!j.advance && new Date(j.advance.valid_until) > new Date();
 
@@ -136,12 +144,33 @@ export async function werkvrijgave() {
       selectionRevision++;
       controle.replaceChildren(h("p", { class: "sub" }, "Selectie gewijzigd. Controleer de gekozen batches opnieuw."));
     };
-    const jobRij = (o: Order, w: Request, j: Job) => {
+    // D188: planner of ploegleider deelt in, ook als de batch al loopt of klaar is. De server toetst product, recept en of het lot nog open is.
+    const assignLot = async (j: Job) => {
+      const options = await haal<LotOptions>(`/work-planning/jobs/${j.id}/lots`).catch(e => { fout(e); return null; });
+      if (!options || !actueel()) return;
+      const current = options.current_work_request_id;
+      if (!options.lots.length && !current) return melding("Er is geen open lot voor dit product. De planner voegt een lot toe bij de productieorder.", "info");
+      const naam = j.batchnummer ?? j.code;
+      const r = await vraag(`${current ? "Ander lot" : "Lot kiezen"} — ${naam}`, [
+        { naam: "lot", label: "Lot", opties: [...options.lots.map(l => [l.id, `${l.code} (order ${l.production_order_code}, ${l.hierarchy_code}): ${l.batch_count} van ${l.nominal_batch_count} batches`] as [string, string]),
+          ...(current ? [["none", "Geen lot: later indelen"] as [string, string]] : [])] },
+        { naam: "reden", label: current ? "Reden" : "Reden (niet verplicht)", type: "tekstvak", maxLengte: 500, optioneel: !current }], "Opslaan",
+        current ? `Nu in lot ${j.work_request_code}. Wisselen kan tot het lot is gevormd.` : "Wisselen kan tot het lot is gevormd.");
+      if (!r || !actueel()) return;
+      const target = r.lot === "none" ? null : r.lot;
+      await handeling(() => stuur("POST", `/work-planning/jobs/${j.id}/lot`, { expected_work_request_id: current, work_request_id: target, reason: r.reden?.trim() || null }),
+        target ? `${naam} ingedeeld in lot ${options.lots.find(l => l.id === target)?.code}` : `${naam} uit het lot gehaald`);
+    };
+    const canAssign = (o: Order, j: Job) => (o.can_manage || heeftProductRecht("planning.lot.assign")) && j.status !== "cancelled"
+      && (j.work_request_id ? j.work_request_status === "planned" : !["afgekeurd", "vervallen", "in_lot"].includes(j.batch_status ?? ""));
+
+    const jobRij = (o: Order, j: Job) => {
       const kies = h("input", { type: "checkbox", "aria-label": "Selecteer " + j.code, checked: geselecteerd.has(j.id),
         onchange: (e: Event) => { (e.target as HTMLInputElement).checked ? geselecteerd.add(j.id) : geselecteerd.delete(j.id); changeSelection(); } });
       if (j.status === "planned") vrijgeefbaar.add(j.id);
       const acties = h("div", { class: "knoppen" },
         h("a", { class: "knop", href: "#/planning/batch/" + j.id }, "Bezetting"),
+        canAssign(o, j) && h("button", { class: "knop", onclick: () => assignLot(j) }, j.work_request_id ? "Ander lot" : "Lot kiezen"),
         // Bevinding 27 (D184): alleen nog niet uitgegeven werk; bezetting en recept blijven. Overlap toetst de server bij de controle.
         j.status === "planned" && o.can_manage && h("button", { class: "knop", onclick: async () => {
           const from = localInput(j.planned_start), until = localInput(j.planned_end);
@@ -180,14 +209,20 @@ export async function werkvrijgave() {
           const r = await reden("Uitgegeven werk annuleren — " + j.batchnummer, "Annuleren", true); if (!r) return;
           await handeling(() => stuur("POST", `/work-planning/jobs/${j.id}/cancel-released`, { expected_change_no: j.change_no, reason: r.reden, password: r.wachtwoord }), "Werk geannuleerd; batch vervallen");
         } }, "Annuleren uitgegeven werk"));
-      return h("tr", {}, h("td", {}, j.status === "planned" ? kies : ""), h("td", {}, j.code), h("td", {}, j.batchnummer ?? "Nog geen nummer"),
+      return h("tr", {}, h("td", {}, j.status === "planned" ? kies : ""), h("td", {}, j.code, j.production_order_id !== o.id ? h("span", { class: "sub" }, ` van order ${j.production_order_code}`) : ""), h("td", {}, j.batchnummer ?? "Nog geen nummer"),
         h("td", {}, j.recipe_code + " r" + j.recipe_revision), h("td", {}, dec(j.planned_quantity) + " " + j.unit),
         h("td", {}, datum(j.planned_start) + " – " + datum(j.planned_end)), h("td", {}, h("span", { class: "label" }, STATUS[j.status] ?? j.status),
           j.dispatch ? h("span", { class: "sub" }, " " + (j.dispatch.rush ? "Spoed · " : "") + j.dispatch.released_by_name + " " + datum(j.dispatch.released_at)) : "",
           advancedNow(j) ? h("span", { class: "sub" }, ` Naar voren gehaald door ${j.advance!.advanced_by_name}, tot ${datum(j.advance!.valid_until)}: ${j.advance!.reason}`) : ""), h("td", {}, acties));
     };
 
-    const lotBlok = (o: Order, w: Request, refs: () => Promise<References>) => {
+    const jobTabel = (o: Order, jobs: Job[]) => h("div", { class: "tabel-kader" }, h("table", { class: "tabel compact" },
+      h("thead", {}, h("tr", {}, ["Kies", "Opdracht", "Batchnummer", "Recept", "Hoeveelheid", "Gepland", "Status", "Actie"].map(x => h("th", { scope: "col" }, x)))),
+      h("tbody", {}, jobs.map(j => jobRij(o, j)))));
+
+    /** Batch plannen: in een lot, of zonder lot met een eigen gebied (D188). */
+    const batchFormulier = (o: Order, w: Request | null, jobs: Job[], refs: () => Promise<References>) => {
+      const gebied = keuze("Gebied", []);
       const recept = keuze("Receptrevisie", []), qty = decimaal("Hoeveelheid"), start = moment("Begin (lokale tijd)"), eind = moment("Eind (lokale tijd)");
       // Bevinding 18 (D187): alleen wat echt is gemeten; het vult niets in.
       const measured = h("p", { class: "sub", role: "status" });
@@ -199,17 +234,23 @@ export async function werkvrijgave() {
         measured.textContent = !chosen ? "" : d ? `Gemeten duur met dit recept: meestal ${m < 60 ? `${m} minuten` : `${Math.floor(m / 60)} uur en ${m % 60} minuten`} (${d.batches} ${d.batches === 1 ? "batch" : "batches"}, van eerste start tot laatste afronding).`
           : "Nog geen gemeten duur met dit recept.";
       });
-      const volg = veld("Volgorde in het lot", h("input", { type: "number", min: 1, step: 1, required: true, value: String(w.jobs.filter(j => j.status !== "cancelled").length + 1) }));
+      const volg = veld(w ? "Volgorde in het lot" : "Volgorde", h("input", { type: "number", min: 1, step: 1, required: true, value: String(jobs.filter(j => j.status !== "cancelled").length + 1) }));
       const vulRecepten = async () => {
         const r = await refs();
+        if (!w) gebied.input.replaceChildren(h("option", { value: "" }, "Maak een keuze"), ...r.areas.map(a => h("option", { value: a.id }, a.code + " — " + a.name)));
         recept.input.replaceChildren(h("option", { value: "" }, "Maak een keuze"),
           ...r.releases.filter(x => !x.withdrawn && x.measurement_unit_id === o.measurement_unit_id).map(x => h("option", { value: x.id }, `${x.recipe_code} revisie ${x.revision} (vanaf ${datum(x.effective_from)})`)));
       };
-      const formBatch = o.can_manage && w.status === "planned" && formulier("Batch toevoegen", [recept, qty, start, eind, volg], () => stuur("POST", "/work-planning/jobs", {
-        work_request_id: w.id, recipe_release_id: waarde(recept), planned_quantity: waarde(qty), measurement_unit_id: o.measurement_unit_id,
+      const formBatch = formulier(w ? "Batch toevoegen" : "Batch toevoegen zonder lot", [...(w ? [] : [gebied]), recept, qty, start, eind, volg], () => stuur("POST", "/work-planning/jobs", {
+        ...(w ? { work_request_id: w.id } : { production_order_id: o.id, hierarchy_id: waarde(gebied), work_request_id: null }), recipe_release_id: waarde(recept), planned_quantity: waarde(qty), measurement_unit_id: o.measurement_unit_id,
         planned_start: iso(waarde(start)), planned_end: iso(waarde(eind)), sequence: Number(waarde(volg)) }), "Batch gepland");
-      if (formBatch) formBatch.querySelector("form")!.insertBefore(measured, formBatch.querySelector("form .foutmelding"));
-      if (formBatch) formBatch.addEventListener("toggle", () => { if ((formBatch as HTMLDetailsElement).open) void vulRecepten(); });
+      formBatch.querySelector("form")!.insertBefore(measured, formBatch.querySelector("form .foutmelding"));
+      formBatch.addEventListener("toggle", () => { if ((formBatch as HTMLDetailsElement).open) void vulRecepten(); });
+      return formBatch;
+    };
+
+    const lotBlok = (o: Order, w: Request, refs: () => Promise<References>) => {
+      const formBatch = o.can_manage && o.status === "released" && w.status === "planned" && batchFormulier(o, w, w.jobs, refs);
       const open = w.jobs.filter(j => j.status !== "cancelled").length;
       // Bevinding 17 (D184): een lot zonder open batches apart annuleren, zonder de hele order.
       const cancelLot = o.can_manage && w.status === "planned" && open === 0 && h("div", { class: "knoppen" }, h("button", { class: "knop", onclick: async () => {
@@ -219,9 +260,7 @@ export async function werkvrijgave() {
       return h("section", { class: "blok mes-kaart-uitvoering" },
         h("h3", {}, `Lot ${w.code} · ${w.hierarchy_code}`, w.status === "cancelled" ? h("span", { class: "label" }, STATUS.cancelled) : ""),
         h("p", { class: "sub" }, `Lotnorm ${w.nominal_batch_count} batches · gepland ${open}` + (open !== w.nominal_batch_count ? " · afwijking" + (w.deviation_reason ? ": " + w.deviation_reason : " zonder reden") : "")),
-        w.jobs.length ? h("div", { class: "tabel-kader" }, h("table", { class: "tabel compact" },
-          h("thead", {}, h("tr", {}, ["Kies", "Opdracht", "Batchnummer", "Recept", "Hoeveelheid", "Gepland", "Status", "Actie"].map(x => h("th", { scope: "col" }, x)))),
-          h("tbody", {}, w.jobs.map(j => jobRij(o, w, j))))) : h("p", { class: "leeg" }, "Nog geen batches."),
+        w.jobs.length ? jobTabel(o, w.jobs) : h("p", { class: "leeg" }, "Nog geen batches."),
         formBatch, cancelLot,
         o.can_manage && w.status === "planned" && open !== w.nominal_batch_count && (() => {
           const afw = tekst("Reden afwijking aantal batches");
@@ -244,12 +283,22 @@ export async function werkvrijgave() {
         norm.input.replaceChildren(h("option", { value: "" }, "Maak een keuze"), ...r.releases.filter(x => !x.withdrawn && x.nominal_batch_count)
           .map(x => h("option", { value: x.id }, `${x.recipe_code} revisie ${x.revision}: ${x.nominal_batch_count} batches`)));
       });
+      const loose = o.jobs.filter(j => !j.work_request_id), elsewhere = o.jobs.filter(j => j.work_request_id);
+      const waiting = loose.filter(waitsForLot).length;
+      const looseForm = o.can_manage && o.status === "released" && batchFormulier(o, null, loose, refs);
+      const looseBlok = (loose.length > 0 || looseForm) && h("section", { class: "blok mes-kaart-uitvoering order-loose" },
+        h("h3", {}, "Batches zonder lot"),
+        h("p", { class: "sub" }, waiting ? `${waiting} ${waiting === 1 ? "batch is" : "batches zijn"} klaar en ${waiting === 1 ? "wacht" : "wachten"} op een lot.` : "Een lot kies je nu of later, tot het lot is gevormd."),
+        loose.length ? jobTabel(o, loose) : null, looseForm);
+      const elsewhereBlok = elsewhere.length > 0 && h("section", { class: "blok mes-kaart-uitvoering" }, h("h3", {}, "In een lot van een andere order"),
+        h("ul", {}, elsewhere.map(j => h("li", {}, `${j.batchnummer ?? j.code} in lot ${j.work_request_code} · ${STATUS[j.status] ?? j.status}`))));
       const lots = o.requests.filter(w => w.status !== "cancelled").length;
-      const batches = o.requests.reduce((n, w) => n + w.jobs.filter(j => j.status !== "cancelled").length, 0);
+      const count = (jobs: Job[]) => jobs.filter(j => j.status !== "cancelled").length;
+      const batches = o.requests.reduce((n, w) => n + count(w.jobs), 0) + count(loose);
       const lotsPanel = h("details", { class: "engineering-details order-lots", open: openOrders.has(o.id),
           ontoggle: (e: Event) => { (e.target as HTMLDetailsElement).open ? openOrders.add(o.id) : openOrders.delete(o.id); } },
-        h("summary", {}, lots ? `Lots en batches (${lots} ${lots === 1 ? "lot" : "lots"}, ${batches} ${batches === 1 ? "batch" : "batches"})` : "Lots en batches (nog geen lot)"),
-        o.requests.map(w => lotBlok(o, w, refs)), lotForm);
+        h("summary", {}, lots || batches ? `Lots en batches (${lots} ${lots === 1 ? "lot" : "lots"}, ${batches} ${batches === 1 ? "batch" : "batches"})` : "Lots en batches (nog geen lot)"),
+        o.requests.map(w => lotBlok(o, w, refs)), lotForm, looseBlok, elsewhereBlok);
       const card = h("section", { class: "blok mes-kaart-structuur engineering-kaart order-card" },
         h("div", { class: "kop" }, h("h2", {}, `${o.code} · ${o.product_code}`), h("span", { class: "label" }, STATUS[o.status] ?? o.status)),
         h("p", { class: "sub" }, `${o.requested_quantity} ${o.unit} · gereed ${datum(o.due_at)} · prioriteit ${o.priority}` + (o.external_reference ? " · " + o.external_reference : "")),
@@ -261,12 +310,12 @@ export async function werkvrijgave() {
           } }, "Annuleren")),
         lotsPanel);
       // Zoektekst: ordernummer, externe referentie, lot, batch en batchnummer.
-      const searchText = [o.code, o.external_reference, ...o.requests.flatMap(w => [w.code, ...w.jobs.flatMap(j => [j.code, j.batchnummer])])]
+      const searchText = [o.code, o.external_reference, ...o.requests.flatMap(w => [w.code, ...w.jobs.flatMap(j => [j.code, j.batchnummer])]), ...o.jobs.flatMap(j => [j.code, j.batchnummer, j.work_request_code])]
         .filter(Boolean).join(" ").toLocaleLowerCase("nl-NL");
-      const nestedText = [...o.requests.map(w => w.code), ...o.requests.flatMap(w => w.jobs.flatMap(j => [j.code, j.batchnummer]))]
+      const nestedText = [...o.requests.map(w => w.code), ...o.requests.flatMap(w => w.jobs.flatMap(j => [j.code, j.batchnummer])), ...o.jobs.flatMap(j => [j.code, j.batchnummer])]
         .filter(Boolean).join(" ").toLocaleLowerCase("nl-NL");
-      const hasSelection = o.requests.some(w => w.jobs.some(j => geselecteerd.has(j.id)));
-      return { o, card, lotsPanel: lotsPanel as HTMLDetailsElement, searchText, nestedText, hasSelection };
+      const hasSelection = o.requests.some(w => w.jobs.some(j => geselecteerd.has(j.id))) || loose.some(j => geselecteerd.has(j.id));
+      return { o, card, lotsPanel: lotsPanel as HTMLDetailsElement, searchText, nestedText, hasSelection, waiting };
     };
 
     // Werkvrijgave: eerst controle (geen wachtwoord), dan bevestigen met één wachtwoord.
@@ -325,7 +374,7 @@ export async function werkvrijgave() {
       let visible = 0;
       for (const k of cards) {
         const status = orderFilter.status === "closed" ? ["closed", "cancelled"].includes(k.o.status)
-          : orderFilter.status === "open" ? ["draft", "released"].includes(k.o.status) : k.o.status === orderFilter.status;
+          : orderFilter.status === "open" ? ["draft", "released"].includes(k.o.status) || k.waiting > 0 : k.o.status === orderFilter.status;
         const show = status && (!product || k.o.product_code === product) && (!search || k.searchText.includes(search));
         k.card.hidden = !show;
         if (show) visible++;
@@ -363,7 +412,7 @@ export async function werkvrijgave() {
 
 type Requirement = { id: string; code: string; description?: string; qualification_description?: string; required_count: number;
   planned: { id: string; equipment_code?: string; user_name?: string | null }[]; candidates: { id: string; code?: string; name: string }[] };
-type Detail = { job: Job; warnings: string[]; equipment_requirements: Requirement[]; personnel_requirements: Requirement[];
+type Detail = { job: Job; lot_history?: { from_code: string | null; to_code: string | null; reason: string | null; assigned_at: string; assigned_by_name: string }[]; warnings: string[]; equipment_requirements: Requirement[]; personnel_requirements: Requirement[];
   history: { change_no: number; from_status: string | null; to_status: string; changed_at: string; changed_by_name: string; reason: string | null }[];
   dispatches: { dispatch_no: number; released_at: string; released_by_name: string; rush: boolean; revoked_at: string | null; revoked_by_name: string | null; revoke_reason: string | null }[] };
 
@@ -397,7 +446,8 @@ export async function batchBezetting(id?: string) {
     const tabel = (koppen: string[], rijen: Node[], leeg = "Geen vereisten in dit recept.") => rijen.length ? h("div", { class: "tabel-kader" }, h("table", { class: "tabel compact" },
       h("thead", {}, h("tr", {}, koppen.map(k => h("th", { scope: "col" }, k)))), h("tbody", {}, rijen))) : h("p", { class: "leeg" }, leeg);
     toon(h("div", { class: "kop" }, h("div", {}, h("h1", {}, `Bezetting ${j.code}`),
-        h("p", { class: "sub" }, `${j.batchnummer ?? "Nog geen batchnummer"} · ${STATUS[j.status] ?? j.status} · ${j.recipe_code} r${j.recipe_revision} · ${datum(j.planned_start)} – ${datum(j.planned_end)}`)),
+        h("p", { class: "sub" }, `${j.batchnummer ?? "Nog geen batchnummer"} · ${STATUS[j.status] ?? j.status} · ${j.recipe_code} r${j.recipe_revision} · ${datum(j.planned_start)} – ${datum(j.planned_end)}`),
+        h("p", { class: "sub" }, `Order ${j.production_order_code} · ${j.work_request_code ? "lot " + j.work_request_code : "nog geen lot"}`)),
         h("a", { class: "knop", href: "#/planning/werkvrijgave" }, "Terug")),
       !open && h("p", { class: "sub" }, "Uitgegeven of gestart werk is bevroren; wijzigen kan alleen via een toegestane route. Intrekking is uitsluitend vóór de start mogelijk."),
       h("section", { class: "blok mes-kaart-uitvoering" }, h("h2", {}, "Waarschuwingen"),
@@ -407,6 +457,9 @@ export async function batchBezetting(id?: string) {
       h("section", { class: "blok mes-kaart-structuur" }, h("h2", {}, "Personeel"), tabel(["Vereiste", "Kwalificatie", "Gepland", "Personen", "Toevoegen"], d.personnel_requirements.map(r => vereiste(r, "personnel")))),
       controlRecipeBlok(cr, tabel),
       berekeningBlok(calc, tabel),
+      d.lot_history?.length ? h("section", { class: "blok mes-kaart-uitvoering" }, h("h2", {}, "Wissels van lot"),
+        tabel(["Moment", "Van lot", "Naar lot", "Door", "Reden"], d.lot_history.map(x => h("tr", {}, h("td", {}, datum(x.assigned_at)), h("td", {}, x.from_code ?? "Geen lot"),
+          h("td", {}, x.to_code ?? "Geen lot"), h("td", {}, x.assigned_by_name), h("td", {}, x.reason ?? "—"))))) : null,
       h("section", { class: "blok mes-kaart-uitvoering" }, h("h2", {}, "Historie"),
         tabel(["Moment", "Van", "Naar", "Door", "Reden"], d.history.map(x => h("tr", {}, h("td", {}, datum(x.changed_at)), h("td", {}, x.from_status ? STATUS[x.from_status] ?? x.from_status : "—"),
           h("td", {}, STATUS[x.to_status] ?? x.to_status), h("td", {}, x.changed_by_name), h("td", {}, x.reason ?? "—")))),

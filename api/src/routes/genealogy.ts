@@ -64,7 +64,8 @@ const contract = object({
 export const Genealogy = object({
   schema_version: T.Literal(1), lot: object({ id, number: text }), read_at: time,
   sections: object({
-    current_members: section(T.Array(object({ batch_id: id, batch_number: text }))),
+    // D188: a lot may hold batches of several production orders.
+    current_members: section(T.Array(object({ batch_id: id, batch_number: text, production_order_code: T.Optional(text) }))),
     formation: section(formation), original_norm_release: section(release), contract: section(contract),
     legacy_membership_reconciliation: section(object({ result: choices("complete", "proven_exclusions") })),
     frozen_members: section(T.Array(object({
