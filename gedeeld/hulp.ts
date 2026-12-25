@@ -45,7 +45,7 @@ const eersteEnLot: HulpDeel = {
   kop: "Stap 1 en het lot",
   punten: [
     "In stap 1 start je een uitgegeven of geplande batch. Zelf een batch aanmaken kan niet meer; ook spoedwerk loopt via de ploegleider (werkuitgifte).",
-    "In de lotstap worden batches van één product één lot; hoeveel staat bij het work request (afwijken vraagt een reden). Zonder recept: 4 batches via het lotvoorstel. Niet ongedaan te maken. \"PS17 (2e)\": het lot doet die stap voor de tweede keer.",
+    "In de lotstap worden batches van één product één lot; welke en hoeveel staat bij het lot (afwijken vraagt een reden). Klaar maar nog geen lot? Dan deelt de planner of ploegleider in. Zonder recept: 4 batches via het lotvoorstel. Niet ongedaan te maken. \"PS17 (2e)\": het lot doet die stap voor de tweede keer.",
   ],
 };
 
@@ -74,6 +74,7 @@ const HULP: Partial<Record<Rol, Hulp>> = {
         kop: "Wat alleen de ploegleider doet",
         punten: [
           "Corrigeren: open de stap, druk bij de waarde of het partijnummer op Corrigeer, geef de nieuwe waarde en een reden (alleen met verbinding).",
+          "Batches in een lot indelen: Planning, Productieorders, Lot kiezen of Ander lot (wisselen met reden).",
           "In beoordeling zetten: Zoeken, batchnummer, In beoordeling zetten, met reden; Kwaliteit beslist.",
           "Meldingen (buiten grens, storing) staan in de balk bovenaan.",
           "Wachtrij: klik rechtsboven op de verbinding voor wat wacht of geweigerd is; Nu versturen probeert opnieuw.",
@@ -173,13 +174,13 @@ const HULP: Partial<Record<Rol, Hulp>> = {
           "Nieuwe batches: via Productieorders en werkuitgifte; daar krijgt een batch zijn nummer. Weekplanning toont per dag per product hoeveel er starten tegen wat de eerste stap aankan.",
           "Batches wijzigen: Eerder, Later of Andere dag, of Laten vervallen met een reden.",
           "Stappen plannen: per dag en stap Toevoegen. Een ⚠ betekent dat de vorige stap niet op tijd is, niet bij de route hoort of de stap te vol zit. Plannen mag dan toch.",
-          "Lotvoorstellen: alleen nog de bestaande; de operator kiest een open voorstel in stap 16, of je laat het vervallen. Een lot met work request vormt de operator in de lotstap.",
+          "Lots: bij Productieorders en werkuitgifte plan je een batch in een lot of zonder lot. Met Lot kiezen of Ander lot deel je later in, tot de operator het lot vormt. Lotvoorstellen toont alleen nog de oude voorstellen.",
         ],
       },
       {
         kop: "Instellen",
         punten: [
-          "Producten: per product de route, welke stappen en in welke volgorde. Route opslaan.",
+          "Producten: per product de route (welke stappen, welke volgorde) en de vorm van de lotnummers.",
           "Capaciteit: per product elke stap van de route, in kg per uur, dag of maand (vul er één in; leeg = nog invullen), en het gewicht per batch. Daaruit volgt hoeveel batches of lots per dag passen; de eerste stap bepaalt hoeveel batches van een product per dag starten. Afwijkende dagen voor een product en/of stap, als percentage (0 % = geen productie). Het systeem waarschuwt bij te vol, maar blokkeert niet.",
           "Etiketten: per dag printen, voor de etiketprinter (100 × 50 mm) of een A4-vel (3 × 7).",
         ],

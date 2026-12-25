@@ -9085,7 +9085,7 @@ def main(group="full"):
             eng189=val("INSERT INTO gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES ('f104.eng','pending',wachtwoord_hash('fictief-f104')) RETURNING id")
             con.execute("INSERT INTO authorization_grant(user_id,role_code) VALUES (%s,'process_engineer')",(eng189,))
             u["eng"]=eng189; proof["eng"]=val("SELECT session_proof FROM execution_session_login('f104.eng','fictief-f104',NULL)")
-            number_of=lambda request: val("SELECT number FROM lot_number WHERE work_request_id=%s",(request,))
+            number_of=lambda request: val("SELECT (SELECT number FROM lot_number WHERE work_request_id=%s)",(request,))
             check("D189 zonder instelling heeft het lot nog geen nummer",number_of(wr) is None)
             d104("planner","D189 de planner stelt de nummers niet in",set189,(w_prod,None,"XTZ",6,1),"bevoegdheid","42501")
             for prefix,digits,start,text in (("XT9",6,1,"eindig niet op een cijfer"),("9XT",6,1,"begin met een letter"),("L-",6,1,"al in gebruik"),("B-X",6,1,"al in gebruik"),("XTZ",2,1,"3 tot 10"),("XTZ",3,1000,"past"),("XTZ",6,0,"past")):

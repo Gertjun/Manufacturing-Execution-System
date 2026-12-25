@@ -1402,3 +1402,26 @@ Uitwerking van D160/K4 en K5. Migratie 0294 (alleen lezen), geen nieuwe bevoegdh
 - **Gemeten duur bij het plannen (18).** Kiest de planner een recept, dan staat er hoe lang eerdere batches met dat recept meestal duurden, en over hoeveel batches dat gaat. Is er niets gemeten, dan staat dat er. Het vult niets in.
 - **Capaciteit per stap (K9)** heet nu op het scherm indicatief; recept en middelen bepalen of werk uitgegeven kan worden. De controle bij de uitgifte keek al alleen daarnaar.
 - **Grens.** Geen werkorders, onderhoudsplanning of storingsanalyse.
+
+## D188 – Een batch hoort bij een productieorder; het lot mag later komen en wisselen (25 december 2026)
+
+- **Besluit (Geert):** vaak wordt pas later duidelijk welke batches samen een lot worden, als de productieorder al lang bestaat. Ook moet een batch soms naar een ander lot. Batches uit verschillende productieorders mogen samen in één lot. De planner en de ploegleider delen in, de operator niet. Dit is voor alle producten hetzelfde.
+- **Herziet** D121/B1 (batch altijd onder een lot) en vult D130/L2 aan. Ongewijzigd: de operator vormt het lot in de lotstap uit alle voltooide batches die ervoor zijn ingedeeld; afwijken van de norm met reden en, als het recept dat eist, goedkeuring.
+- **Uitwerking.** De batch heeft een eigen order en gebied (`job_order.production_order_id`, `hierarchy_id`), vast vanaf het plannen. Het lot (`work_request_id`) mag leeg zijn. Plannen, uitgeven en maken kunnen zonder lot.
+- **Indelen** kan tot het lot gevormd is, ook als de batch al loopt of klaar is. Zit de batch al in een lot, dan is een reden verplicht. Wie, wanneer, van, naar en waarom staan onveranderlijk vast (`job_order_lot_assignment`). Plan, uitgifte, recept en teller van de batch veranderen niet.
+- **Bewaking in de database:** zelfde product, geen uitgesloten recepten samen, niet in of uit een gevormd lot, geen afgekeurde of geannuleerde batch in een lot. Een afgekeurde batch kan er wel uit; in een lot met lotfasen moet dat vóór het vormen.
+- **Recht:** nieuw recht `planning.lot.assign` voor planner en ploegleider, in het gebied van de batch én van het lot. Een lot aanmaken blijft bij de planner.
+- **Lot en order.** Het lot blijft aangemaakt onder één order. Per batch is te zien van welke order hij komt, ook bij de lotsamenstelling. Een order met een open lot vol batches van een andere order kan niet dicht.
+- **Zichtbaar.** Voltooide batches zonder lot staan bij hun order en in de lotstap.
+- **Terugdraaien:** het lot weer verplicht maken vóór de uitgifte is een kleine regelwijziging. Lots met batches uit meerdere orders blijven dan bestaan.
+- Migratie 0295. Bestaande batches krijgen de order en het gebied van hun lot. Oudere schermen kunnen batches blijven plannen met alleen een lot.
+
+## D189 – Lotnummers per product, los van de productcode (H2, bevindingen 81 en 83, D160/K8; 25 december 2026)
+
+- **Besluit (Geert):** productcode en lotnummer staan los van elkaar. De productcode zit niet in het lotnummer. De vorm van beide ligt nog niet vast.
+- **Uitwerking.** De vorm is daarom een instelling per product (Planning → Producten → Lotnummers): beginletters, aantal cijfers en volgend nummer. Wijzigen geldt voor nieuwe lots. Fictief voorbeeld: product 300010201 met lots XTZ000001, XTZ000002.
+- **Toekenning.** Het lot krijgt zijn nummer bij het aanmaken in de planning, doorlopend per product. Een nummer komt nooit terug, ook niet van een geannuleerd lot. Tegelijk aangemaakte lots krijgen elk een eigen nummer.
+- **Zonder instelling** blijft het zoals het was: de operator typt `L-jaar-volgnummer`. Bestaande nummers blijven geldig. Bij de eerste instelling krijgen open lots van dat product meteen een nummer.
+- **Grenzen aan de vorm:** begint met een letter, eindigt vóór de cijfers niet op een cijfer, 3 tot 10 cijfers, beginletters zijn van één product. `B-` en `L-` zijn bezet door batchnummers en oude lotnummers. Is een andere vorm nodig, dan is dat een kleine aanpassing.
+- **Recht:** wie producten beheert (Process Engineering). Batchnummers veranderen niet. Geen koppeling met Exact.
+- Migratie 0296. Oudere schermen die zelf een ander nummer typen bij een lot dat al een nummer heeft, krijgen de vraag het scherm opnieuw te laden.

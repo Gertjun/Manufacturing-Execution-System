@@ -25,12 +25,12 @@ Een vrijgegeven receptrevisie voor het product (zie [Process Engineer](process-e
 | Stap | Wat je doet | Klaar als |
 |---|---|---|
 | 1 | **Nieuwe productieorder**: product, gevraagde hoeveelheid (exact, als tekst), eenheid, gereed op, prioriteit. Daarna **Vrijgeven voor planning**. | De order staat als "Vrij voor planning". |
-| 2 | **Lot toevoegen**: gebied en lotnorm (receptrevisie met het normale aantal batches). | Het lot (WR-…) toont "Lotnorm … batches · gepland 0". |
-| 3 | **Batch toevoegen** per batch: receptrevisie, hoeveelheid, begin en eind. Het recept moet op het geplande begin de effectieve vrijgave zijn. | De batch (JO-…) staat met "Nog geen nummer · Gepland". |
+| 2 | Weet je al welke batches samen een lot worden? **Lot toevoegen**: gebied en lotnorm (receptrevisie met het normale aantal batches). | Het lot (WR-…) toont "Lotnorm … batches · gepland 0". Zijn de lotnummers van het product ingesteld (Planning → Producten), dan staat het lotnummer er meteen bij. |
+| 3 | **Batch toevoegen** bij het lot, of **Batch toevoegen zonder lot** als het lot nog niet bekend is (kies dan zelf het gebied). Per batch: receptrevisie, hoeveelheid, begin en eind. Het recept moet op het geplande begin de effectieve vrijgave zijn. | De batch (JO-…) staat met "Nog geen nummer · Gepland". |
 | 4 | **Bezetting** per batch: per middelenvereiste een middel kiezen en Toevoegen; per personeelsvereiste een gekwalificeerde persoon (of zonder naam). Controleer **Waarschuwingen** (ontbrekend middel of personeel, capaciteit onbekend of onvoldoende, overlap, kwalificatie) en **Berekeningen** (proefberekening van complexe schaalregels; zonder of met meer dan één middel lukt die niet en noemt de reden). | Geen waarschuwingen; de proefberekening toont een uitkomst binnen de procesgrens. |
 | 5 | Vink de batches aan en kies **Gekozen batches controleren** (D155). Je ziet per batch waarom hij niet vrijgegeven kan worden, of "Klaar voor vrijgave door de ploegleider". Vrijgeven zelf doet de ploegleider ("Bevestig vrijgave van …" met wachtwoord). | Na de vrijgave staat het batchnummer erbij en status "Vrijgegeven". |
 | 6 | Na de vrijgave: Bezetting toont de **Control Recipe** (revisie 1, vrijgavebaseline) en de vastgelegde herleiding van berekeningen. Wijzigen kan alleen na intrekking door de Manufacturing Manager; het batchnummer blijft bij intrekken en opnieuw vrijgeven. | — |
-| 7 | Wijzigen en annuleren: een batch die nog niet is uitgegeven, verplaats je met **Tijd wijzigen**; controleer hem daarna opnieuw. Een geplande batch annuleer je met reden; een lot zonder open batches met **Lot annuleren**. Een lot vormt pas een lot als geen batch meer gepland, vrijgegeven of in uitvoering is. | De batch staat als geannuleerd. |
+| 7 | Wijzigen en annuleren: een batch die nog niet is uitgegeven, verplaats je met **Tijd wijzigen**; controleer hem daarna opnieuw. Een geplande batch annuleer je met reden; een lot zonder open batches met **Lot annuleren**. Met **Lot kiezen** of **Ander lot** deel je een batch in of om, ook als hij al loopt of klaar is en ook bij een lot van een andere order met hetzelfde product. Wisselen vraagt een reden en kan tot het lot is gevormd; de ploegleider mag dit ook. Een lot vormt pas een lot als geen batch meer gepland, vrijgegeven of in uitvoering is. | De batch staat als geannuleerd. |
 | 8 | **Stappen plannen** per dag en stap: Toevoegen, volgorde, opmerking. Een ⚠ betekent dat de vorige stap niet op tijd is, niet bij de route hoort of de stap te vol is; plannen mag dan toch. In de lotstap plan je alleen een bestaand open lotvoorstel. | De operator ziet de planning bovenaan in het invoerscherm. |
 | 9 | **Capaciteit**: per product en stap wat een stap aankan (kg per uur, dag of maand) en afwijkende dagen. | Geen "nog invullen" meer voor de stappen die je plant. |
 
@@ -50,6 +50,8 @@ Order 3000 kg PRD-A, lot WR-… in KET-HAL met lotnorm 3 (goedkeuring bij afwijk
 | Receptrevisie is op het geplande begin niet de effectieve vrijgave | Begin vóór de vrijgave of na intrekking | Begin later zetten of een geldige revisie kiezen |
 | lotregel / aantal past niet | Lotnorm wijkt af van het recept | De lotnorm van de receptrevisie overnemen |
 | Middel hoort niet bij de vereiste middelklasse / ligt buiten het gebied | Verkeerd middel | Een kandidaat uit de lijst kiezen |
+| De samenstelling van een gevormd lot ligt vast | Het lot is al gevormd | Wisselen kan niet meer; overleg met Kwaliteit |
+| De batch is intussen anders ingedeeld | Een collega was je voor | Vernieuw het scherm en kijk opnieuw |
 | Batches plannen maakt geen nieuwe batches meer (D130) | Oud scherm of oude koppeling | Werk via Productieorders en werkvrijgave |
 | Middelen van vrijgegeven werk wijzigen alleen na intrekking | Batch is al vrijgegeven | Laat de Manufacturing Manager intrekken |
 
