@@ -54,7 +54,7 @@ const scannenEnMeer: HulpDeel = {
   punten: [
     "Handscanner: scan in een stap, buiten een invoerveld. Een batch die bezig is, opent; die klaarstaat, start; in stap 16 wordt hij aangevinkt.",
     "Etiket: open de batch en druk op Etiket printen.",
-    "Stilstand: druk in de stap op Stilstand melden, kies de hele stap of een middel, en de oorzaak. Een middel melden kan alleen met verbinding. Loopt het weer, druk dan op Stilstand beëindigen. Wat er aan een middel is hersteld, schrijf je op bij de middelstilstand.",
+    "Stilstand: druk in de stap op Stilstand melden en kies de stap of een middel (alleen met verbinding) en de oorzaak. Loopt het weer: Beëindigen. Schrijf bij een middel op wat er is hersteld.",
     "Begin van de dienst: lees de overdracht van de vorige ploeg bovenaan Stappen en druk op Gelezen. Eind van de dienst: Overdracht, vul bijzonderheden en aandachtspunten in, Overdracht opslaan. Daarna Afmelden.",
   ],
 };

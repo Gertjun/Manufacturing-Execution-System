@@ -400,10 +400,16 @@ try {
   const resourceSection = page.locator("section").filter({has:page.getByRole("heading",{name:"Middelen met stilstand",exact:true})});
   const resourceRow = resourceSection.locator(".rij").filter({hasText:"F115-FLOW-E"});
   // D187 (D160/K4): one entry for step and equipment downtime.
-  await page.waitForTimeout(400);
+  // A slow answer: the button waits for the equipment of this workstation instead of silently leaving it out.
+  await page.route("**/stilstand/middelen/keuzes**",async route=>{await new Promise(r=>setTimeout(r,1500));await route.continue();});
+  await page.getByRole("link",{name:"Stappen",exact:true}).click();
+  await page.getByRole("heading",{name:"Kies een stap",exact:true}).waitFor();
+  await page.goto(`${BASIS}/invoer/#/stap/PS4`);
   await page.getByRole("button",{name:"Stilstand melden",exact:true}).click();
   const targetChoice=page.getByRole("dialog").getByLabel(/Wat staat stil/);
+  await targetChoice.waitFor();
   check("D187 één ingang: de hele stap of een middel",(await targetChoice.locator("option").allInnerTexts()).join("|").includes("Middel F115-FLOW-E — Fictief testmiddel")&&(await targetChoice.inputValue())==="step");
+  await page.unroute("**/stilstand/middelen/keuzes**");
   await targetChoice.selectOption(resourceEquipment.id);
   await page.getByRole("dialog").getByLabel("Oorzaak").selectOption("STOR-MACH");
   await page.getByRole("dialog").getByLabel(/Toelichting/).fill("Fictieve middelstoring");

@@ -206,9 +206,13 @@ async function lopendeStilstand(code: string): Promise<Stilstand | null> {
 export async function stilstandMelden(s: Stap, stepDown: boolean, opnieuw: () => void) {
   const stillOpen = keepScreen();
   if (pendingMiddel) return melding("Een eerdere middelmelding heeft nog geen bevestigd antwoord; probeer die eerst opnieuw", "info");
+  // Zijn de middelen van deze pc nog onderweg, dan even wachten: anders ontbreekt de keuze voor een middel zonder uitleg.
+  if (navigator.onLine && equipmentLoad?.step === s.code) await Promise.race([equipmentLoad.done, new Promise((r) => setTimeout(r, 4000))]);
+  if (!stillOpen()) return;
   const targets = navigator.onLine ? equipmentTargets(s.code) : [];
   if (stepDown && !targets.length) return melding("Voor deze stap is al een stilstand gemeld", "info");
   const about = !navigator.onLine ? " Een middel melden kan alleen met verbinding."
+    : equipment?.step === s.code && equipment.state === "unknown" ? " De middelen van deze pc zijn nu niet op te halen; een middel melden kan zo niet."
     : equipment?.step === s.code && equipment.state === "none" ? " Voor deze pc is geen middel gekoppeld; dat doet Maintenance (Werkstationkoppelingen)." : "";
   let oorzaken: Oorzaak[];
   try { oorzaken = (await haal<Oorzaak[]>("/stilstand/oorzaken")).data; } catch { return melding("De lijst met oorzaken is niet beschikbaar zonder verbinding", "fout"); }
@@ -269,6 +273,7 @@ let middelVerzoekBezig=false;
 // D187: de middelen die op deze pc nu te melden zijn, voor de ene knop Stilstand melden. Alleen in geheugen, per persoon en stap.
 interface EquipmentTarget { id: string; label: string; report: (cause: string, note: string | null) => Promise<void> }
 let equipment: { step: string; token: string | null; state: "none" | "ready" | "unknown"; targets: EquipmentTarget[] } | null = null;
+let equipmentLoad: { step: string; done: Promise<unknown> } | null = null;
 const equipmentTargets = (step: string): EquipmentTarget[] => equipment?.step === step && isSamePerson(equipment.token) ? equipment.targets : [];
 export async function middelstilstandBlok(s:Stap, opnieuw:()=>void, actueel:()=>boolean):Promise<Node|null>{
   const token=sessie.token;
@@ -685,7 +690,9 @@ async function drawStep(code: string, isLatest: () => boolean) {
   const middelContainer=h("div",{});
   toon(kop, stil ? stilstandBlok(stil, s, opVloer, opnieuw) : null, middelContainer, startNotices(w.start_notices), planBlok(plan), ...bezig, ...wachtKwaliteit, ...klaar);
   if(opVloer&&s.soort==="proces"){
-    void middelstilstandBlok(s,opnieuw,()=>actueel()&&middelContainer.isConnected).then(blok=>{
+    const load=middelstilstandBlok(s,opnieuw,()=>actueel()&&middelContainer.isConnected);
+    equipmentLoad={step:s.code,done:load.catch(()=>null)};
+    void load.then(blok=>{
       if(stil&&reportButton&&actueel())reportButton.hidden=!equipmentTargets(s.code).length;
       if(blok&&actueel()&&middelContainer.isConnected)middelContainer.replaceChildren(blok);
     }).catch(()=>{if(actueel()&&middelContainer.isConnected)middelContainer.replaceChildren(h("p",{class:"sub"},"Middelstilstand niet beschikbaar."));});
