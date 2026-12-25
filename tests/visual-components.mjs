@@ -55,8 +55,9 @@ try {
           assert.match(await style(".staptegel.knelpunt","boxShadow"), /rgb\(242, 194, 0\) 6px 0px 0px 0px inset/);
           await eq(".staptegel.leeg-stap", "backgroundColor", "rgba(0, 0, 0, 0)");
           console.log("OK 139.3e: operationele kaarten en knelpunten", width);
-          await page.locator("#scherm").evaluate(el => { el.innerHTML = '<section class="blok kwaliteit-kaart kwaliteit-open">Wacht op meting</section><section class="blok kwaliteit-definitie">Specificatie</section><div class="tegel kwaliteit-cijfer let-op"><span class="tegel-getal">2</span></div><div class="regelkaart"><svg xmlns="http://www.w3.org/2000/svg"><line class="rk-spec"/><line class="rk-grens"/></svg></div>'; });
+          await page.locator("#scherm").evaluate(el => { el.innerHTML = '<section class="blok kwaliteit-kaart kwaliteit-open action-needed">Wacht op meting</section><section class="blok kwaliteit-kaart quality-calm">Metingen</section><section class="blok kwaliteit-definitie">Specificatie</section><div class="tegel kwaliteit-cijfer let-op"><span class="tegel-getal">2</span></div><div class="regelkaart"><svg xmlns="http://www.w3.org/2000/svg"><line class="rk-spec"/><line class="rk-grens"/></svg></div>'; });
           await eq(".kwaliteit-open", "borderTopColor", "rgb(242, 140, 40)");
+          await eq(".quality-calm", "borderTopWidth", "1px"); // bevinding 99: oranje alleen bij open werk
           await eq(".kwaliteit-open", "borderLeftWidth", "6px");
           await eq(".kwaliteit-open", "borderLeftColor", "rgb(31, 95, 191)");
           await eq(".kwaliteit-definitie", "borderTopColor", "rgb(11, 46, 89)");
