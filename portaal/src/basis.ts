@@ -183,7 +183,6 @@ export const PORTALEN: Portaal[] = [
     { pad: "dag", naam: "Stappen plannen", toegestaan: planningLees },
     { pad: "overzicht", naam: "Dagoverzicht", toegestaan: planningLees },
     { pad: "route", naam: "Batchroute", toegestaan: planningLees },
-    { pad: "lots", naam: "Lotvoorstellen", toegestaan: planningLees, teller: async () => (await haal<unknown[]>("/planning/lotvoorstellen")).length },
     { pad: "producten", naam: "Producten", toegestaan: planningLees },
     { pad: "capaciteit", naam: "Capaciteit", toegestaan: planningLees, teller: async () => (await haal<{ nog_invullen: number }>("/planning/capaciteit")).nog_invullen },
     { pad: "werkvrijgave", naam: "Productieorders en werkuitgifte", toegestaan: magWerkplanning },

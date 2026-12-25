@@ -51,6 +51,13 @@ async function planFixture(aantal: number, dag: string, productId: string | null
     [aantal, dag, productId, opmerking]);
   return rows.map((r) => r.nr as string);
 }
+/** D191: lots zonder recept ontstaan niet meer via de app. Historische lots bouwen de tests als eigenaar na. */
+async function legacyLot(lotnummer: string, batchnummers: string[], reason: string | null = null, ids: { lot?: string; registration?: string } = {}, account = "operator.a") {
+  const { rows: [r] } = await beheerDb.query(`SELECT fabriek.maak_lot($1, (SELECT array_agg(id) FROM fabriek.batch WHERE batchnummer = ANY($2::text[])),
+    (SELECT id FROM fabriek.pc WHERE naam = 'PC-01'), (SELECT o.id FROM fabriek.operator o JOIN fabriek.gebruiker g ON g.id = o.gebruiker_id WHERE g.gebruikersnaam = $6), $4, $5, $3) AS id`,
+    [lotnummer, batchnummers, reason, ids.lot ?? null, ids.registration ?? null, account]);
+  return r.id as string;
+}
 async function voorstelFixture(batchnummers: string[], opmerking: string | null = null): Promise<number> {
   const { rows: [v] } = await beheerDb.query(
     `SELECT fabriek.bewaar_lot_voorstel(NULL,
@@ -504,12 +511,7 @@ describe("productie van batch tot lot", () => {
     const b1 = await verzoek("POST", "/batches/B-2026-0104/besluiten", pl, { besluit: "in_beoordeling", reden: "kleur wijkt af" });
     assert.equal(b1.status, 201);
     assert.equal(b1.body.status, "in_beoordeling");
-    const fout = await verzoek("POST", "/lots", op, {
-      lotnummer: "L-2026-0001",
-      batchnummers: ["B-2026-0100", "B-2026-0101", "B-2026-0102", "B-2026-0104"],
-    });
-    assert.equal(fout.status, 422);
-    assert.match(fout.body.fout, /B-2026-0104 heeft status in_beoordeling/);
+    await assert.rejects(legacyLot("L-2026-0001", ["B-2026-0100", "B-2026-0101", "B-2026-0102", "B-2026-0104"]), /B-2026-0104 heeft status in_beoordeling/);
     assert.equal((await verzoek("POST", "/batches/B-2026-0104/besluiten", op, { besluit: "afgekeurd", reden: "x" })).status, 403);
     const plNok = await verzoek("POST", "/batches/B-2026-0104/besluiten", pl, { besluit: "afgekeurd", reden: "x" });
     assert.equal(plNok.status, 403);
@@ -521,14 +523,19 @@ describe("productie van batch tot lot", () => {
     assert.equal(detail.body.besluiten.length, 2);
     assert.equal(detail.body.registraties.length, 15);
 
-    const lot = await verzoek("POST", "/lots", op, {
-      lotnummer: "L-2026-0001",
-      batchnummers: ["B-2026-0100", "B-2026-0101", "B-2026-0102", "B-2026-0103"],
-    });
-    assert.equal(lot.status, 201, JSON.stringify(lot.body));
-    assert.deepEqual(lot.body.lot.batches, ["B-2026-0100", "B-2026-0101", "B-2026-0102", "B-2026-0103"]);
-    assert.equal(lot.body.registratie.stapcode, "PS16");
-    assert.equal(lot.body.registratie.status, "open");
+    // D191 (0298): een ouder invoerscherm stelt geen lot van 4 losse batches meer samen; het krijgt uitleg.
+    const members = ["B-2026-0100", "B-2026-0101", "B-2026-0102", "B-2026-0103"], lotId = randomUUID();
+    const body = { id: lotId, registratieId: randomUUID(), lotnummer: "L-2026-0001", batchnummers: members };
+    const refused = await verzoek("POST", "/lots", op, body);
+    assert.equal(refused.status, 409, JSON.stringify(refused.body));
+    assert.match(refused.body.fout, /de planner of de ploegleider deelt batches in een lot in/);
+    assert.equal((await beheerDb.query("SELECT 1 FROM fabriek.lot WHERE lotnummer = 'L-2026-0001'")).rows.length, 0);
+    await legacyLot("L-2026-0001", members, null, { lot: lotId, registration: body.registratieId }, "operator.c");
+    // Was het lot al vastgelegd toen de verbinding wegviel, dan krijgt dezelfde operator zijn lot gewoon terug (D18).
+    const replay = await verzoek("POST", "/lots", op, body);
+    assert.equal(replay.status, 200, JSON.stringify(replay.body));
+    assert.deepEqual(replay.body.lot.batches, members);
+    assert.deepEqual([replay.body.registratie.stapcode, replay.body.registratie.status], ["PS16", "open"]);
   });
 
   test("lot met minder dan 4 batches wordt al door de API geweigerd", async () => {
@@ -1210,9 +1217,10 @@ describe("Portaal Planning", () => {
     const stappen = await verzoek("GET", `/planning/stappen?dag=${planningDay}`, planner);
     assert.equal(stappen.body.length, 21);  // 18 processtappen en 3 keuringsstappen (#80)
     assert.deepEqual(stappen.body[0].items.map((i: any) => i.nummer), [gepland[3]]);
-    // In de lot-stap plan je een lotvoorstel, geen batch.
+    // D191: in de lotstap plan je niets apart.
     const fout = await verzoek("PUT", "/planning/stappen", planner, { dag: planningDay, stap: "PS16", items: [{ nummer: gepland[0] }] });
-    assert.equal(fout.status, 400);
+    assert.equal(fout.status, 409); assert.match(fout.body.fout, /Productieorders en werkuitgifte/);
+    assert.deepEqual((await verzoek("GET", "/planning/kandidaten?stap=PS16", planner)).body, []);
     const kand = await verzoek("GET", "/planning/kandidaten?stap=PS2", planner);
     assert.equal(kand.body[0].nummer, gepland[0]);
     assert.equal(kand.body[0].klaar, true);
@@ -1238,36 +1246,24 @@ describe("Portaal Planning", () => {
 
   test("lotvoorstel: gebruikt bij gelijke samenstelling, afwijken alleen met reden", async () => {
     const [a, b, c, d, e, f, g, h] = gepland;
-    // D130/L4: via de app geen nieuw voorstel meer (planner 409, operator 403); bestaande voorstellen als eigenaarfixture.
-    const nieuw = await verzoek("POST", "/planning/lotvoorstellen", planner, { batchnummers: [a, b, c, d] });
-    assert.equal(nieuw.status, 409, JSON.stringify(nieuw.body));
-    assert.match(nieuw.body.fout, /Lotvoorstellen maken of wijzigen kan niet meer/);
-    assert.equal((await verzoek("POST", "/planning/lotvoorstellen", op, { batchnummers: [e, f, g, h] })).status, 403);
+    // D191: lotvoorstellen zijn alleen nog historie; maken, wijzigen en laten vervallen bestaan niet meer.
+    for (const [method, path] of [["POST", ""], ["PUT", "/1"], ["POST", "/1/vervallen"]])
+      assert.equal((await verzoek(method, "/planning/lotvoorstellen" + path, planner, { batchnummers: [a, b, c, d] })).status, 404, method + path);
     const p1 = { body: { nummer: await voorstelFixture([a, b, c, d]) } };
     // Een batch zit in hoogstens één open voorstel: die regel blijft in de database.
     await assert.rejects(voorstelFixture([d, e, f, g]), /al in een ander open voorstel/);
     const p2 = { body: { nummer: await voorstelFixture([e, f, g, h]) } };
-    const wijzig = await verzoek("PUT", `/planning/lotvoorstellen/${p2.body.nummer}`, planner, { batchnummers: [h, g, f, e] });
-    assert.equal(wijzig.status, 409, "een open voorstel wijzigen kan niet meer");
 
     await doorloop(op, a, "batch", 2, 15);
     for (const nr of [b, c, d, e, f, g, h]) await doorloop(op, nr, "batch", 1, 15);
     const lijst = await verzoek("GET", "/planning/lotvoorstellen", op);
     assert.ok(lijst.body.find((v: any) => v.nummer === p1.body.nummer).batches.every((x: any) => x.klaar_voor_lot));
 
-    const zonderReden = await verzoek("POST", "/lots", op, { lotnummer: "L-2026-0101", batchnummers: [a, b, c, e] });
-    assert.equal(zonderReden.status, 422);
-    assert.match(zonderReden.body.fout, /wijkt af van lotvoorstel/);
-    const metReden = await verzoek("POST", "/lots", op, {
-      lotnummer: "L-2026-0101",
-      batchnummers: [a, b, c, e],
-      afwijkingReden: "batch d nog in de droger",
-    });
-    assert.equal(metReden.status, 201, JSON.stringify(metReden.body));
+    await assert.rejects(legacyLot("L-2026-0101", [a, b, c, e]), /wijkt af van lotvoorstel/);
+    await legacyLot("L-2026-0101", [a, b, c, e], "batch d nog in de droger");
 
     // e zat in voorstel 2, dat nu ook is afgeweken; d, f, g en h gaan samen.
-    const gelijk = await verzoek("POST", "/lots", op, { lotnummer: "L-2026-0102", batchnummers: [d, f, g, h] });
-    assert.equal(gelijk.status, 201, JSON.stringify(gelijk.body));
+    await legacyLot("L-2026-0102", [d, f, g, h], "rest");
     const alle = await verzoek("GET", "/planning/lotvoorstellen?alle=true", planner);
     const v1 = alle.body.find((v: any) => v.nummer === p1.body.nummer);
     const v2 = alle.body.find((v: any) => v.nummer === p2.body.nummer);
@@ -1280,23 +1276,10 @@ describe("Portaal Planning", () => {
   test("lotvoorstel exact gevolgd wordt 'gebruikt'", async () => {
     const nrs = await planFixture(4, planningDay);
     const p = { body: { nummer: await voorstelFixture(nrs) } };
-    const todayDays = await todayFixtureDays();
-    for (const day of todayDays) {
-      const plan = await verzoek("PUT", "/planning/stappen", planner,
-        { dag: day, stap: "PS16", items: [{ nummer: String(p.body.nummer) }] });
-      assert.equal(plan.status, 200);
-      assert.equal(plan.body[0].status, "gepland");
-    }
     for (const nr of nrs) await doorloop(op, nr, "batch", 1, 15);
-    const kand = await verzoek("GET", "/planning/kandidaten?stap=PS16", planner);
-    assert.equal(kand.body.find((k: any) => k.nummer === String(p.body.nummer)).klaar, true);
-    const lot = await verzoek("POST", "/lots", op, { lotnummer: "L-2026-0103", batchnummers: [...nrs].reverse() });
-    assert.equal(lot.status, 201, JSON.stringify(lot.body));
+    await legacyLot("L-2026-0103", [...nrs].reverse());
     const alle = await verzoek("GET", "/planning/lotvoorstellen?alle=true", planner);
     assert.equal(alle.body.find((v: any) => v.nummer === p.body.nummer).status, "gebruikt");
-    const v = await verzoek("GET", "/planning/vandaag?stap=PS16", op);
-    assert.equal(v.status, 200);
-    assert.equal(v.body.find((item: any) => item.nummer === String(p.body.nummer))?.status, "gedaan");
   });
 
   test("route per product (D55): PRD-C slaat PS6 over; alleen Process Engineers wijzigen een route", async () => {
@@ -1394,17 +1377,6 @@ describe("Portaal Planning", () => {
     const b = week.body.dagen[0].batches.find((x: any) => x.batchnummer === "B-2026-0900");
     assert.equal(b.gepland, false);
     assert.equal(b.status, "in_productie");
-  });
-});
-
-describe("Portaal Planning: lotkandidaten", () => {
-  test("klaar voor een lot komt eerst; voorstel wordt getoond", async () => {
-    const planner = await login("planner1");
-    const r = await verzoek("GET", "/planning/lotkandidaten", planner);
-    assert.equal(r.status, 200, JSON.stringify(r.body));
-    assert.ok(r.body.length > 0);
-    const eerste = r.body.findIndex((b: any) => !b.klaar_voor_lot);
-    assert.ok(eerste === -1 || r.body.slice(eerste).every((b: any) => !b.klaar_voor_lot));
   });
 });
 
@@ -4700,7 +4672,10 @@ describe("#121 procedure-uitvoering API (instructies, vasthouden, ISA-88-status,
     // #160 H1 (0287, D175): de zaak noemt batch en stap; vervolginvoer die op het vasthouden wordt geweigerd ook.
     const vervolg=await verzoek("POST",`/registraties/${s1.body.id}/afronden`,await login("operator.b","PC-02"),undefined,{"x-batchgui-moment":new Date().toISOString(),"x-batchgui-verzonden":new Date().toISOString()});
     assert.equal(vervolg.status>=400&&vervolg.status<500,true,String(vervolg.status));
-    const vanB=(await verzoek("GET","/conflicten/offline-invoer/mijn",await login("operator.b","PC-02"))).body.find((z:any)=>z.source_path===`/registraties/${s1.body.id}/afronden`);
+    // De server legt de zaak vast ná het antwoord (onResponse); even wachten hoort hier dus bij.
+    const opB=await login("operator.b","PC-02"); let vanB:any;
+    for (let i=0;!vanB&&i<40;i++) { if (i) await new Promise(r=>setTimeout(r,100));
+      vanB=(await verzoek("GET","/conflicten/offline-invoer/mijn",opB)).body.find((z:any)=>z.source_path===`/registraties/${s1.body.id}/afronden`); }
     assert.deepEqual([vanB?.batchnummer,vanB?.context?.kind,vanB?.context?.number,vanB?.context?.step_code],[null,"batch",nr,steps[0].code],JSON.stringify(vanB));
     assert.equal(typeof vanB.context.recipe_phase?.element_code,"string");
     // Geschiedenis: receptfase en poging binnen die fase.

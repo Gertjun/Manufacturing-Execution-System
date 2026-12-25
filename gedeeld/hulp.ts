@@ -45,7 +45,7 @@ const eersteEnLot: HulpDeel = {
   kop: "Stap 1 en het lot",
   punten: [
     "In stap 1 start je een uitgegeven of geplande batch. Zelf een batch aanmaken kan niet meer; ook spoedwerk loopt via de ploegleider (werkuitgifte).",
-    "In de lotstap worden batches van één product één lot; welke en hoeveel staat bij het lot (afwijken vraagt een reden). Nog geen lot? De planner of ploegleider deelt in. Zonder recept: 4 batches via het lotvoorstel. Niet ongedaan te maken. \"PS17 (2e)\": het lot doet die stap voor de tweede keer.",
+    "In de lotstap worden batches van één product één lot; welke en hoeveel staat bij het lot (afwijken vraagt een reden). Nog geen lot? De planner of ploegleider deelt in. Niet ongedaan te maken. \"PS17 (2e)\": het lot doet die stap voor de tweede keer.",
   ],
 };
 
@@ -173,7 +173,7 @@ const HULP: Partial<Record<Rol, Hulp>> = {
           "Nieuwe batches: via Productieorders en werkuitgifte; daar krijgt een batch zijn nummer. Weekplanning toont per dag per product hoeveel er starten tegen wat de eerste stap aankan.",
           "Batches wijzigen: Eerder, Later of Andere dag, of Laten vervallen met een reden.",
           "Stappen plannen: per dag en stap Toevoegen. Een ⚠ betekent dat de vorige stap niet op tijd is, niet bij de route hoort of de stap te vol zit. Plannen mag dan toch.",
-          "Lots: bij Productieorders en werkuitgifte plan je een batch in een lot of zonder lot. Met Lot kiezen of Ander lot deel je later in, tot de operator het lot vormt. Lotvoorstellen toont alleen nog de oude voorstellen.",
+          "Lots: bij Productieorders en werkuitgifte plan je een batch in een lot of zonder lot. Met Lot kiezen of Ander lot deel je later in, tot de operator het lot vormt.",
         ],
       },
       {
@@ -214,7 +214,7 @@ const HULP: Partial<Record<Rol, Hulp>> = {
           "Pc's: per pc welke stappen er te zien zijn. Grondstoffen, Diensten en ploegen (met het rooster van ploegen A–E per divisie), Oorzaken van stilstand en Bedrijfsgegevens (voor het certificaat).",
           "Logboek: elke wijziging, wie, wanneer, oud en nieuw. Server: versie, laatste back-up en hersteltest, waarschuwingen.",
           "Opmerkingen: wat gebruikers via \"Iets melden\" doorgeven. Handel ze af met een notitie, bijvoorbeeld het roadmapnummer.",
-          "Nainvoeren (papier), op de startpagina: stappen die op papier zijn bijgehouden later invoeren, tot 7 dagen terug. Daar ook de lege formulieren per stap voor de terugvalmap.",
+          "Nainvoeren (papier), op de startpagina: stappen die op papier zijn bijgehouden later invoeren, tot 7 dagen terug (een lot vormen kan niet van papier). Daar ook de lege formulieren per stap voor de terugvalmap.",
           "Wachtwoord van de beheerder vergeten: op de laptop BEHEERDER HERSTELLEN.bat, op de server tools\\beheerder.mjs.",
         ],
       },

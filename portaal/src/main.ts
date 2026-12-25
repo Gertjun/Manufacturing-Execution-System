@@ -330,7 +330,6 @@ async function route() {
       case "dag": return planning.dag(a1, a2);
       case "overzicht": return planning.overzicht(a1);
       case "route": return planning.route(a1);
-      case "lots": return planning.lots();
       case "producten": return planning.producten(a1);
       case "capaciteit": return planning.capaciteit();
       case "werkvrijgave": return werkvrijgave();

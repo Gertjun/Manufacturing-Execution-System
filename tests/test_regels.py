@@ -536,7 +536,7 @@ def main(group="full"):
     for code in route_c[8:13]:
         doe(c[0], code)
     check("Klaar voor een lot na de batchstappen van de eigen route", val("SELECT batch_klaar_voor_lot(%s)", (c[0],)))
-    check("Werkvoorraad PS16 bevat de batch", "B-2026-0701" in voorraad("PS16"))
+    check("D191 een batch zonder recept wacht niet meer in de lotstap", voorraad("PS16") == set())
     v = one("SELECT stand, vorige FROM planning_vorige_stap(%s, %s, NULL, current_date)", (sid["PS6"], c[1]))
     check("Planning: PS6 voor een PRD-C-batch = niet in de route", v[0] == "niet_in_route" and v[1] == "PRD-C", v)
     v = one("SELECT stand, vorige FROM planning_vorige_stap(%s, %s, NULL, current_date)", (sid["PS10"], c[1]))
@@ -9125,6 +9125,39 @@ def main(group="full"):
         finally:
             con.execute("ROLLBACK TO SAVEPOINT number189"); con.execute("RELEASE SAVEPOINT number189")
             u.pop("eng",None); proof.pop("eng",None)
+        # D190 (0297): twee personen. De operator vormt, de ploegleider keurt goed met eigen naam en wachtwoord.
+        con.execute("SAVEPOINT approve190")
+        try:
+            two190="SELECT work_request_form_lot_approved(%s,%s,%s,%s,%s,%s,%s,%s,%s)"
+            for signature in ("lot_approver_authenticate(text,text,text,uuid)","work_request_form_lot_as(uuid,uuid,text,text,text,uuid,uuid,uuid,uuid)",
+                              "work_request_form_lot_contract(uuid,uuid,text,text,text,uuid,uuid,uuid,timestamptz,uuid)"):
+                check("D190 interne functie afgesloten "+signature.split("(")[0],not val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
+            failed=lambda name: val("SELECT count(*) FROM inlogpoging WHERE gebruikersnaam=%s AND uitkomst='mislukt'",(name,))
+            before=failed("f104.sup")
+            why="Fictief: één batch vervallen"
+            attempt=lambda who,name,password: doe(who,two190,(gid(),wr,"L-2026-8190",why,name,password,pc,ops[who],gid()))["status"]
+            check("D190 fout wachtwoord van de goedkeurder: geen lot, wel geteld",attempt("op1","f104.sup","fout")=="denied" and failed("f104.sup")==before+1)
+            check("D190 onbekende naam geeft dezelfde uitkomst",attempt("op1","f104.niemand","fictief-f104")=="denied")
+            check("D190 een operator keurt zichzelf niet goed",attempt("op1","f104.op1","fictief-f104")=="not_permitted")
+            check("D190 Kwaliteit keurt dit niet goed",attempt("op1","f104.qa","fictief-f104")=="not_permitted")
+            d104("op1","D190 naam en wachtwoord zijn verplicht",two190,(gid(),wr,"L-2026-8190",why," ","x",pc,ops["op1"],gid()),"Naam en wachtwoord","22023")
+            d104("qa","D190 wie geen lot mag vormen, kan het ook niet met goedkeuring",two190,(gid(),wr,"L-2026-8190",why,"f104.sup","fictief-f104",pc,ops["qa"],gid()),"bevoegdheid","42501")
+            d104("op1","D190 reden blijft verplicht",two190,(gid(),wr,"L-2026-8190",None,"f104.sup","fictief-f104",pc,ops["op1"],gid()),"geef een reden","22023")
+            check("D190 na alle weigeringen is er geen lot",val("SELECT status FROM work_request WHERE id=%s",(wr,))=="planned")
+            lid190,reg190=gid(),gid()
+            formed=doe("op1",two190,(lid190,wr,"L-2026-8190",why,"F104.SUP","fictief-f104",pc,ops["op1"],reg190))
+            check("D190 operator vormt, ploegleider keurt goed: beide personen vastgelegd",formed["status"]=="formed"
+                  and one("SELECT formed_by,approved_by FROM lot_control_recipe WHERE lot_id=%s",(lid190,))==(u["op1"],u["sup"]),str(formed))
+            check("D190 herhaald verzoek geeft hetzelfde lot",doe("op1",two190,(lid190,wr,"L-2026-8190",why,"f104.sup","fictief-f104",pc,ops["op1"],reg190))["status"]=="replayed")
+            section=doe("sup","SELECT lot_genealogy_read('L-2026-8190')")["sections"]["formation"]
+            check("D190 lotgenealogie noemt vormer en goedkeurder",section["status"]=="recorded" and section["data"]["formed_by"]["identifier"]=="f104.op1"
+                  and section["data"]["approved_by"]["identifier"]=="f104.sup",str(section))
+            con.execute("SET LOCAL session_replication_role = replica")
+            con.execute("UPDATE lot_control_recipe SET approved_by=NULL WHERE lot_id=%s",(lid190,))
+            con.execute("SET LOCAL session_replication_role = origin")
+            check("D190 ontbrekende goedkeurder blijft een tegenspraak",doe("sup","SELECT lot_genealogy_read('L-2026-8190')")["sections"]["formation"]["status"]=="inconsistent")
+        finally:
+            con.execute("ROLLBACK TO SAVEPOINT approve190"); con.execute("RELEASE SAVEPOINT approve190")
         d104("op1","F6-104-B03 afwijkend aantal zonder reden geweigerd",fl,(gid(),wr,"L-2026-8101",None,None,pc,ops["op1"],gid()),"2 batches in plaats van 3","22023")
         d104("op1","F6-104-B04 recept eist goedkeuring: operator vormt het afwijkende lot niet",fl,(gid(),wr,"L-2026-8101","Fictief: één batch vervallen",None,pc,ops["op1"],gid()),"ploegleider","42501")
         check("F6-104-B04 verkeerd wachtwoord: geen lot",doe("sup",fl,(gid(),wr,"L-2026-8101","Fictief: één batch vervallen","fout",pc,ops["sup"],gid()))=={"status":"denied"}
@@ -9210,6 +9243,7 @@ def main(group="full"):
         con.execute("ROLLBACK")
         con.execute("RESET ROLE")
 
+    check("D191 geen losse batches meer in de lotstap",val("SELECT count(*) FROM werkvoorraad((SELECT code FROM processtap WHERE is_lot_stap))")==0)
     print("\n#147 (0186): Batches plannen en lotvoorstellen maken geen nieuw werk meer (D130/L4)")
     check("F6-147-00 weigerfunctie niet uitvoerbaar voor de app",not val("SELECT has_function_privilege('mes_app','fabriek.legacy_planning_retired_guard(text)','EXECUTE')"))
     con.execute("BEGIN")
@@ -9237,10 +9271,6 @@ def main(group="full"):
         try:
             f147("F6-147-B01 planner plant geen nieuwe batches meer (alleen werkvrijgave)",
                   "SELECT execution_plan_legacy_batches(1,current_date+3,%s,NULL)",(prd_a,),bevat="alleen bij de werkvrijgave",sqlstate="55000")
-            f147("F6-147-B02 planner maakt geen nieuw lotvoorstel meer",
-                  "SELECT planning_save_legacy_proposal(NULL,%s,NULL)",([ids[1],ids[2],ids[3],ids[4]],),bevat="Lotvoorstellen maken of wijzigen kan niet meer",sqlstate="55000")
-            f147("F6-147-B03 planner wijzigt een open lotvoorstel niet meer",
-                  "SELECT planning_save_legacy_proposal(%s,%s,'anders')",(vid,[ids[1],ids[2],ids[3],ids[4]]),bevat="Lotvoorstellen maken of wijzigen kan niet meer",sqlstate="55000")
             f147("F6-147-B05 basisfunctie blijft eigenaar-only","SELECT plan_batches(1,current_date,NULL,NULL,NULL)",bevat="permission denied")
             check("F6-147-B04 niets aangemaakt of gewijzigd",aantal()==voor
                   and val("SELECT array_agg(batch_id ORDER BY batch_id) FROM lot_voorstel_batch WHERE voorstel_id=%s",(vid,))==sorted(ids[:4]))
@@ -9248,8 +9278,10 @@ def main(group="full"):
             check("F6-147-C01 bestaande plannerbatch kan nog vervallen",val("SELECT status FROM batch WHERE id=%s",(ids[4],))=="vervallen")
             con.execute("UPDATE batch SET geplande_dag=current_date+4 WHERE id=%s",(ids[3],))
             check("F6-147-C02 bestaande plannerbatch kan nog naar een andere dag",val("SELECT geplande_dag=current_date+4 FROM batch WHERE id=%s",(ids[3],)))
-            check("F6-147-C03 open lotvoorstel kan nog vervallen",val("SELECT planning_cancel_legacy_proposal(%s)",(vnr,))==vid
-                  and val("SELECT status FROM lot_voorstel WHERE id=%s",(vid,))=="vervallen")
+            f147("D191 4 losse batches samenstellen kan niet meer","SELECT execution_create_lot('L-2026-9191',%s,NULL,NULL,NULL,NULL,NULL)",(ids[:4],),
+                 bevat="deelt batches in een lot in",sqlstate="55000")
+            f147("D191 ook niet van papier","""SELECT execution_paper_entry('PS16','L-2026-9191',ARRAY['B-2026-0001'],(SELECT id FROM pc WHERE actief LIMIT 1),
+                 (SELECT id FROM operator LIMIT 1),now()-interval '2 hours',now()-interval '1 hour','Fictief','[]','[]')""",(),bevat="deelt batches in een lot in",sqlstate="55000")
         finally:
             con.execute("RESET fabriek.execution_proof")
             con.execute("RESET ROLE")

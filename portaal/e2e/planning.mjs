@@ -282,22 +282,9 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   await page.locator("tr", { hasText: nummers[1] }).getByRole("button", { name: "Weghalen" }).click();
   await page.locator("#melding", { hasText: "uit de planning gehaald" }).waitFor();
 
-  console.log("\nLotvoorstellen (bestaande voorstellen, D130/L4)");
-  const voorstelIds = (await q("SELECT id FROM fabriek.batch WHERE batchnummer = ANY($1) ORDER BY batchnummer", [nummers.slice(0, 4)])).map((r) => r.id);
-  await q("SELECT fabriek.bewaar_lot_voorstel(NULL, $1::uuid[], 'Fictief', (SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam = 'planner1'))", [voorstelIds]);
-  await page.getByRole("link", { name: "Lotvoorstellen" }).click();
-  await page.getByRole("heading", { name: "Lotvoorstel 1" }).waitFor();
-  check("Bestaand voorstel 1 met 4 batches zichtbaar", (await page.locator(".voorstel-batches li").count()) === 4);
-  check("Geen knoppen meer voor een nieuw voorstel of andere batches; laten vervallen blijft",
-    (await page.getByRole("button", { name: "Nieuw lotvoorstel" }).count()) === 0 && (await page.getByRole("button", { name: "Batches wijzigen" }).count()) === 0
-      && (await page.getByRole("button", { name: "Laten vervallen" }).count()) === 1);
-  const vg = await write("POST", "/planning/lotvoorstellen", await tokenVan(), { batchnummers: nummers.slice(1, 5) });
-  check("Planner kan via de API geen lotvoorstel meer maken (409)", vg.status === 409 && /Lotvoorstellen maken of wijzigen kan niet meer/.test((await vg.json()).fout));
-  const vw = await write("PUT", "/planning/lotvoorstellen/1", await tokenVan(), { batchnummers: [...nummers.slice(0, 4)].reverse() });
-  check("Planner kan een open lotvoorstel niet meer wijzigen (409)", vw.status === 409);
-  check("Voorstel ongewijzigd", (await q("SELECT count(*)::int AS n FROM fabriek.lot_voorstel_batch WHERE batch_id = ANY($1::uuid[])", [voorstelIds]))[0].n === 4
-    && (await q("SELECT count(*)::int AS n FROM fabriek.lot_voorstel"))[0].n === 1);
-  await shot("03-lotvoorstellen");
+  console.log("\nOude lotvorming weg (D191)");
+  check("D191 geen scherm Lotvoorstellen meer; Weekplanning blijft", (await page.getByRole("link", { name: "Lotvoorstellen" }).count()) === 0 && (await page.getByRole("link", { name: "Weekplanning" }).count()) === 1);
+  check("D191 lotvoorstel maken bestaat niet meer", (await write("POST", "/planning/lotvoorstellen", await tokenVan(), { batchnummers: nummers.slice(0, 4) })).status === 404);
 
   console.log("\nProducten: planner leest, engineer beheert");
   await page.getByRole("link", { name: "Producten" }).click();
@@ -1245,21 +1232,34 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   });
   check("F6-148-C1 lotstap toont het work request met norm en de klaarstaande batches",
     wrTekst.includes("norm 3 batches") && kcNrs.every((n) => wrTekst.includes(n)), wrTekst);
-  await page.locator("li.rij", { hasText: kcWr.code }).getByRole("button", { name: "Lot vormen" }).click();
-  await page.locator("#melding", { hasText: "Vraag de ploegleider om op deze pc in te loggen" }).waitFor(); // bevinding 88
-  check("H2-88 operator hoort vooraf wie het lot moet vormen, zonder invulvenster", (await dialoog().count()) === 0);
-  check("F6-148-C1 operator kan de afwijking niet goedkeuren; geen lot", (await q(`SELECT count(*)::int AS n FROM fabriek.lot WHERE lotnummer='${number189}'`))[0].n === 0);
+  // D190: de operator vormt, de ploegleider keurt goed in hetzelfde venster.
+  const twoPersons = async (naam, wachtwoord) => {
+    await page.locator("li.rij", { hasText: kcWr.code }).getByRole("button", { name: "Lot vormen" }).click();
+    await dialoog().getByLabel(/^Reden: 2 in plaats van 3 batches/).fill("Fictief: derde batch niet gepland");
+    await dialoog().getByLabel("Gebruikersnaam van de ploegleider").fill(naam);
+    await dialoog().getByLabel("Wachtwoord van de ploegleider").fill(wachtwoord);
+    await dialoog().getByRole("button", { name: "Lot vormen" }).click();
+  };
+  const noLot = async () => (await q(`SELECT count(*)::int AS n FROM fabriek.lot WHERE lotnummer='${number189}'`))[0].n === 0;
+  await twoPersons("ploegleider1", "fout");
+  await page.locator("#melding", { hasText: "controleer de naam en het wachtwoord van de ploegleider" }).waitFor();
+  check("D190 fout wachtwoord van de ploegleider: geen lot", await noLot());
+  await twoPersons("operator.a", "demo");
+  await page.locator("#melding", { hasText: "operator.a mag dit niet goedkeuren" }).waitFor();
+  check("D190 een operator keurt niet goed: geen lot", await noLot());
+  // Wie zelf mag goedkeuren, houdt het korte venster met alleen het eigen wachtwoord.
   await naarLotstap("ploegleider1");
   await vormLot("fout");
   await page.locator("#melding", { hasText: "Wachtwoordbevestiging geweigerd" }).waitFor();
   check("F6-148-C1 verkeerd wachtwoord: geen lot", (await q(`SELECT count(*)::int AS n FROM fabriek.lot WHERE lotnummer='${number189}'`))[0].n === 0);
-  await vormLot("demo");
+  await naarLotstap("operator.a");
+  await twoPersons("ploegleider1", "demo");
   await page.locator("#melding", { hasText: `Lot ${number189} gevormd` }).waitFor();
-  const [kcLot] = await q(`SELECT c.nominal_batch_count,c.actual_batch_count,c.deviation_reason,g.gebruikersnaam AS door,w.status
+  const [kcLot] = await q(`SELECT c.nominal_batch_count,c.actual_batch_count,c.deviation_reason,g.gebruikersnaam AS door,(SELECT gebruikersnaam FROM fabriek.gebruiker WHERE id=c.formed_by) AS gevormd,w.status
       FROM fabriek.lot_control_recipe c JOIN fabriek.lot l ON l.id=c.lot_id JOIN fabriek.gebruiker g ON g.id=c.approved_by JOIN fabriek.work_request w ON w.id=c.work_request_id
       WHERE l.lotnummer='${number189}'`);
   check("F6-148-C1 lot gevormd met reden en goedkeuring van de ploegleider, work request gevormd",
-    kcLot && kcLot.nominal_batch_count === 3 && kcLot.actual_batch_count === 2 && kcLot.deviation_reason === "Fictief: derde batch niet gepland" && kcLot.door === "ploegleider1" && kcLot.status === "lot_formed", JSON.stringify(kcLot));
+    kcLot && kcLot.nominal_batch_count === 3 && kcLot.actual_batch_count === 2 && kcLot.deviation_reason === "Fictief: derde batch niet gepland" && kcLot.door === "ploegleider1" && kcLot.gevormd === "operator.a" && kcLot.status === "lot_formed", JSON.stringify(kcLot));
   await page.locator(".control-recipe, h1, h2", { hasText: number189 }).first().waitFor();
   check("F6-148-C1 de registratie van de lotstap is geopend", page.url().includes("#/reg/"));
   await shot("19-lot-uit-work-request");

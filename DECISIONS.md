@@ -1425,3 +1425,20 @@ Uitwerking van D160/K4 en K5. Migratie 0294 (alleen lezen), geen nieuwe bevoegdh
 - **Grenzen aan de vorm:** begint met een letter, eindigt vóór de cijfers niet op een cijfer, 3 tot 10 cijfers, beginletters zijn van één product. `B-` en `L-` zijn bezet door batchnummers en oude lotnummers. Is een andere vorm nodig, dan is dat een kleine aanpassing.
 - **Recht:** wie producten beheert (Process Engineering). Batchnummers veranderen niet. Geen koppeling met Exact.
 - Migratie 0296. Oudere schermen die zelf een ander nummer typen bij een lot dat al een nummer heeft, krijgen de vraag het scherm opnieuw te laden.
+
+## D190 – Afwijkend lot goedkeuren met twee personen (#189, bevinding 88; 25 december 2026)
+
+- **Besluit (Geert, volgens advies):** vraagt het recept akkoord bij een ander aantal batches, dan vormt de operator het lot en keurt de ploegleider in hetzelfde venster goed met eigen naam en wachtwoord. Het systeem legt beide personen vast.
+- **Uitwerking.** De ploegleider hoeft niet in te loggen. De server controleert naam, wachtwoord en het recht om goed te keuren (`execution.correct`) voor dit product en gebied. Een fout wachtwoord telt als inlogpoging; na vijf keer wacht de ploegleider even, net als bij inloggen.
+- **Wie zelf mag goedkeuren** en het lot vormt, bevestigt zoals voorheen met alleen het eigen wachtwoord. Oudere schermen blijven zo werken.
+- **Herziet** D130/L2 op één punt: de goedkeurder hoeft niet meer dezelfde persoon te zijn als de vormer. De lotgenealogie toont beide; ontbreekt de goedkeurder, dan staat dat er als tegenspraak.
+- Migratie 0297, geen nieuwe rollen of rechten. Alleen met verbinding.
+
+## D191 – De oude lotvorming en lotvoorstellen zijn weg (bevinding 79; 25 december 2026)
+
+- **Besluit (Geert, volgens advies):** rondt D130/L4, D150-B en D158 punt 3 af. Weg: het scherm Lotvoorstellen en het samenstellen van een lot uit 4 batches zonder recept. **Weekplanning blijft**, tot er een beter weekoverzicht is; dat wijzigt D158 op dat punt.
+- **Blijft bewaard:** alle lots, batches, voorstellen en hun historie. Open voorstellen zijn bij de overgang op vervallen gezet.
+- **Ook weg, omdat het dezelfde oude manier was:** een lot vormen bij Nainvoeren van papier en het papieren formulier daarvoor, en een lotvoorstel inplannen in de lotstap. Andere stappen van papier nainvoeren blijft.
+- **Oudere schermen (D18).** Een oud lotverzoek uit een wachtrij wordt geweigerd met uitleg en gaat naar de ploegleider. Was het lot al vastgelegd, dan krijgt dezelfde operator het gewoon terug.
+- **Batches zonder recept** kunnen geen lot meer worden. In de testdata zijn die er niet; nieuwe ontstaan niet (D98, D130).
+- De databasefuncties `maak_lot` en `bewaar_lot_voorstel` blijven alleen voor de eigenaar van het schema, om historie in tests na te bouwen. Migratie 0298.

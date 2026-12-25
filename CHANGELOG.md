@@ -7,11 +7,15 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- Lot goedkeuren met twee personen, en de oude lotvorming weg (H2, #160, #189, D190 en D191, migraties 0297 en 0298):
+  - Heeft een lot een ander aantal batches en vraagt het recept akkoord, dan vormt de operator het lot en keurt de ploegleider het in hetzelfde venster goed met eigen naam en wachtwoord. Beide staan bij het lot.
+  - Het scherm Lotvoorstellen en het samenstellen van een lot uit 4 losse batches zijn weg, ook van papier. Bestaande lots, batches en historie blijven. Weekplanning blijft.
+
 - Batches later in een lot indelen en lotnummers per product (H2, #160, D188 en D189, migraties 0295 en 0296):
   - Een batch plannen, uitgeven en maken kan nu zonder dat het lot bekend is.
   - De planner of de ploegleider deelt batches in een lot in, wisselt ze of haalt ze eruit, tot het lot is gevormd. Ook batches uit verschillende productieorders kunnen samen, als het product hetzelfde is. Elke wissel staat met persoon en reden bij de batch.
   - Voltooide batches zonder lot staan bij de order en in de lotstap.
-  - Vraagt het recept akkoord van de ploegleider, dan zegt het invoerscherm dat vooraf en wat je moet doen. Een fout wachtwoord wordt nu zo genoemd.
+  - Een fout wachtwoord bij een bevestiging wordt nu zo genoemd.
   - Per product stel je de vorm van de lotnummers in. Een nieuw lot krijgt dan meteen zijn nummer; de operator typt niets meer. Zonder instelling blijft het zoals het was.
 
 - Stilstand en middelen (H2, #160, D187, migratie 0294):

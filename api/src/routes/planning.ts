@@ -706,17 +706,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       if (!stap) throw niet("Stap");
       const dag = req.query.dag ?? null;
       if (stap.is_lot_stap) {
-        return lees(
-          app.db,
-          `SELECT 'voorstel' AS soort, v.nummer::text AS nummer,
-                  NOT EXISTS (SELECT 1 FROM lot_voorstel_batch x JOIN batch b ON b.id = x.batch_id
-                               WHERE x.voorstel_id = v.id AND b.batchnummer NOT IN (SELECT nummer FROM werkvoorraad($1))) AS klaar,
-                  (SELECT string_agg(b.batchnummer, ', ' ORDER BY b.batchnummer) FROM lot_voorstel_batch x JOIN batch b ON b.id = x.batch_id
-                    WHERE x.voorstel_id = v.id) AS toelichting,
-                  ${vorigeSql("$2::uuid", "NULL::uuid", "NULL::uuid", "v.id", "coalesce($3::date, current_date)")} AS vorige
-             FROM lot_voorstel v WHERE v.status = 'open' ORDER BY v.nummer`,
-          [req.query.stap, stap.id, dag],
-        ) as never;
+        return []; // D191: batches deel je in bij Productieorders en werkuitgifte
       }
       if (stap.niveau === "lot") {
         return lees(
@@ -775,10 +765,9 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
           volgorde++;
           let kolom: string;
           let sql: string;
-          if (stap.is_lot_stap) { kolom = "voorstel_id"; sql = "SELECT id FROM lot_voorstel WHERE nummer = $1::int"; }
+          if (stap.is_lot_stap) throw new ApiFout(409, "In de lotstap plan je niets meer apart: deel batches in een lot in bij Productieorders en werkuitgifte");
           else if (stap.niveau === "lot") { kolom = "lot_id"; sql = "SELECT id FROM lot WHERE lotnummer = $1"; }
           else { kolom = "batch_id"; sql = "SELECT id FROM batch WHERE batchnummer = $1"; }
-          if (stap.is_lot_stap && !/^\d+$/.test(item.nummer)) throw new ApiFout(400, `Voor deze stap plan je een lotvoorstel (nummer), niet ${item.nummer}`);
           const { rows: gevonden } = await tx.query(sql, [item.nummer]);
           if (!gevonden[0]) throw new ApiFout(404, `Onbekend: ${item.nummer}`);
           await tx.query(
@@ -976,7 +965,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
     },
   );
 
-  // ---------- Lotvoorstellen ----------
+  // ---------- Lotvoorstellen (D191: alleen nog lezen; oudere schermen vragen hierom) ----------
   app.get(
     "/lotvoorstellen",
     {
@@ -994,89 +983,6 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
           ? `${VOORSTEL_SQL} ORDER BY (v.status = 'open') DESC, v.nummer DESC LIMIT 50`
           : `${VOORSTEL_SQL} WHERE v.status = 'open' ORDER BY v.nummer`,
       ) as never,
-  );
-
-  app.get(
-    "/lotkandidaten",
-    {
-      preHandler: requiresGlobalExecutionRead,
-      schema: {
-        tags: ["planning"],
-        description: "Batches die je in een lotvoorstel kunt zetten: nog geen lot, niet afgekeurd of vervallen. 'voorstel' = staat al in dit open voorstel.",
-        response: {
-          200: Type.Array(Type.Object({
-            batchnummer: Type.String(), status: Type.String(), product: OptTekst, dag: Type.Union([Type.Null(), Dag]),
-            laatste_stap: OptTekst, klaar_voor_lot: Type.Boolean(), voorstel: NulGeheel(),
-          })),
-        },
-      },
-    },
-    async () =>
-      lees(
-        app.db,
-        `SELECT x.batchnummer, x.status, x.product, x.dag, x.laatste_stap, x.voorstel,
-                x.status = 'in_productie' AND batch_klaar_voor_lot((SELECT id FROM batch WHERE batchnummer = x.batchnummer)) AS klaar_voor_lot
-           FROM (${BATCH_PLAN_SQL} WHERE b.status IN ('gepland', 'in_productie', 'in_beoordeling')) x
-          ORDER BY 7 DESC, x.dag, x.volgorde NULLS LAST, x.batchnummer`,
-      ) as never,
-  );
-
-  const VoorstelInvoer = Type.Object({
-    batchnummers: Type.Array(BatchNummer, { minItems: 4, maxItems: 4 }),
-    opmerking: Type.Optional(Type.Union([Type.Null(), Type.String({ maxLength: 300 })])),
-  });
-
-  app.post(
-    "/lotvoorstellen",
-    {
-      preHandler: requiresPermission("planning.manage"),
-      schema: { tags: ["planning"], description: "Gesloten (D130/L4, #147): geeft 409; een lot ontstaat uit een work request in de lotstap.", body: VoorstelInvoer, response: { 201: Voorstel } },
-    },
-    async (req, reply) => {
-      const id = await persoonlijkeTransactie(app.db, req, async (tx) => {
-        const ids = await batchIds(tx, req.body.batchnummers);
-        const { rows } = await tx.query("SELECT planning_save_legacy_proposal(NULL, $1, $2) AS id", [ids, req.body.opmerking ?? null]);
-        return rows[0].id as string;
-      });
-      const [v] = await lees(app.db, `${VOORSTEL_SQL} WHERE v.id = $1`, [id]);
-      return reply.status(201).send(v as never);
-    },
-  );
-
-  app.put(
-    "/lotvoorstellen/:nummer",
-    {
-      preHandler: requiresPermission("planning.manage"),
-      schema: { tags: ["planning"], description: "Gesloten (D130/L4, #147): een open voorstel wijzigen geeft 409; gebruiken of laten vervallen kan nog.", params: Type.Object({ nummer: Type.Integer() }), body: VoorstelInvoer, response: { 200: Voorstel } },
-    },
-    async (req) => {
-      await persoonlijkeTransactie(app.db, req, async (tx) => {
-        const { rows } = await tx.query("SELECT id FROM lot_voorstel WHERE nummer = $1", [req.params.nummer]);
-        if (!rows[0]) throw niet("Lotvoorstel");
-        const ids = await batchIds(tx, req.body.batchnummers);
-        await tx.query("SELECT planning_save_legacy_proposal($1, $2, $3)", [rows[0].id, ids, req.body.opmerking ?? null]);
-      });
-      const [v] = await lees(app.db, `${VOORSTEL_SQL} WHERE v.nummer = $1`, [req.params.nummer]);
-      return v as never;
-    },
-  );
-
-  app.post(
-    "/lotvoorstellen/:nummer/vervallen",
-    {
-      preHandler: requiresPermission("planning.manage"),
-      schema: { tags: ["planning"], params: Type.Object({ nummer: Type.Integer() }), response: { 204: Type.Null() } },
-    },
-    async (req, reply) => {
-      await persoonlijkeTransactie(app.db, req, async (tx) => {
-        const { rows } = await tx.query(
-          "SELECT planning_cancel_legacy_proposal($1) AS id",
-          [req.params.nummer],
-        );
-        if (!rows[0]?.id) throw new ApiFout(422, "Alleen een open voorstel kan vervallen");
-      });
-      return reply.status(204).send(null);
-    },
   );
 };
 

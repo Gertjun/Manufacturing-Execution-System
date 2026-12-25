@@ -1,5 +1,5 @@
 // Portaal Planning: bestaande batches per dag (nieuwe batches ontstaan bij de werkvrijgave, D130/L4),
-// per stap vastleggen wat er die dag gebeurt, bestaande lotvoorstellen (4 batches) en producten.
+// per stap vastleggen wat er die dag gebeurt, en producten.
 // Operators zien de planning in het invoerscherm; daar mogen ze afwijken.
 import { bevestig, h, laden, melding, toon, vastHouden, vraag } from "../../../gedeeld/ui";
 import { haal, heeftRecht, magWerkplanning, stuur } from "../basis";
@@ -42,7 +42,7 @@ interface Product { id: string; code: string; naam: string; actief: boolean; rou
 interface BatchPlan {
   batchnummer: string; status: string; gepland: boolean; dag: string | null; volgorde: number | null;
   product_id: string | null; product: string | null; opmerking: string | null; vervallen_reden: string | null;
-  laatste_stap: string | null; lotnummer: string | null; voorstel: number | null;
+  laatste_stap: string | null; lotnummer: string | null;
 }
 
 const STATUS: Record<string, string> = {
@@ -123,8 +123,7 @@ export async function week(van?: string) {
     return h("li", { class: `planrij${b.gepland ? "" : " ongepland"}${b.status === "vervallen" ? " vervallen" : ""}` },
       h("div", { class: "planrij-hoofd" },
         h("a", { class: "sterk", href: `#/productie/batch/${b.batchnummer}` }, b.batchnummer),
-        b.gepland ? null : h("span", { class: "etiket" }, "Niet gepland"),
-        b.voorstel ? h("a", { class: "etiket", href: "#/planning/lots" }, `Voorstel ${b.voorstel}`) : null),
+        b.gepland ? null : h("span", { class: "etiket" }, "Niet gepland")),
       h("div", { class: "planrij-info" }, [b.product, stand(b)].filter(Boolean).join(". ")),
       b.opmerking ? h("div", { class: "planrij-info" }, b.opmerking) : null,
       magPlannen() && b.gepland && ["gepland", "in_productie", "in_beoordeling"].includes(b.status)
@@ -205,7 +204,7 @@ export async function week(van?: string) {
 }
 
 // ---------- Dag per stap ----------
-interface PlanItem { id: string; soort: "batch" | "lot" | "voorstel"; nummer: string; volgorde: number; opmerking: string | null; status: "gepland" | "bezig" | "gedaan"; batches: string[]; vorige?: Vorige | null }
+interface PlanItem { id: string; soort: "batch" | "lot"; nummer: string; volgorde: number; opmerking: string | null; status: "gepland" | "bezig" | "gedaan"; batches: string[]; vorige?: Vorige | null }
 interface StapCapaciteit { procent: number; dicht?: boolean; regels: { product: string | null; aantal: number; van_week: number; max: number | null; reden?: string | null }[] }
 interface StapPlan { code: string; naam: string; niveau: string; is_lot_stap: boolean; items: PlanItem[]; capaciteit?: StapCapaciteit | null }
 
@@ -248,7 +247,7 @@ const nietOpTijd = (v: Vorige | null | undefined) => !!v && NIET_OP_TIJD.has(v.s
 const waarschuwing = (tekst: string) => h("span", { class: "plan-waarschuwing" }, h("span", { "aria-hidden": "true" }, "⚠ "), tekst);
 
 const STAND: Record<PlanItem["status"], string> = { gepland: "Gepland", bezig: "Bezig", gedaan: "Gedaan" };
-const itemNaam = (i: { soort: string; nummer: string }) => (i.soort === "voorstel" ? `Lotvoorstel ${i.nummer}` : i.nummer);
+const itemNaam = (i: { soort: string; nummer: string }) => i.nummer;
 
 export async function dag(datum?: string, stapcode?: string) {
   const actueel = vastHouden();
@@ -270,7 +269,7 @@ export async function dag(datum?: string, stapcode?: string) {
     try { k = await haal<Kandidaat[]>(`/planning/kandidaten?stap=${s.code}&dag=${d}`); } catch (e) { return melding((e as Error).message, "fout"); }
     const al = new Set(s.items.map((i) => i.nummer));
     k = k.filter((x) => !al.has(x.nummer));
-    if (!k.length) return melding(s.is_lot_stap ? "Er zijn geen open lotvoorstellen om te plannen. Nieuwe lotvoorstellen komen er niet meer bij: een lot met work request vorm je in de lotstap." : "Er is niets meer om in deze stap te plannen.", "info");
+    if (!k.length) return melding("Er is niets meer om in deze stap te plannen.", "info");
     // Drie groepen: klaar, komt op tijd klaar, en vorige stap niet op tijd (D52).
     const groep = (x: Kandidaat) =>
       nietOpTijd(x.vorige) ? 2 : x.klaar || !x.vorige || x.vorige.stand === "klaar" || x.vorige.stand === "eerste" ? 0 : 1;
@@ -330,11 +329,11 @@ export async function dag(datum?: string, stapcode?: string) {
       h("section", { class: "blok planning-kaart", style: "margin-top:0" },
         h("div", { class: "kop" },
           h("div", {}, h("h2", { style: "margin:0" }, `${s.code} ${s.naam}`),
-            h("p", { class: "sub" }, s.is_lot_stap ? "Hier worden batches één lot. Je plant een bestaand lotvoorstel; een lot met work request vorm je in de lotstap." : s.niveau === "lot" ? "Per lot" : "Per batch"),
+            h("p", { class: "sub" }, s.is_lot_stap ? "Hier worden batches één lot. Welke batches bij elkaar horen, kies je bij Productieorders en werkuitgifte." : s.niveau === "lot" ? "Per lot" : "Per batch"),
             capaciteitRegel(s.capaciteit, s.niveau === "lot" ? "lot" : "batch")),
-          kanWijzigen ? h("button", { class: "knop knop-hoofd", onclick: toevoegen }, s.is_lot_stap ? "Lotvoorstel toevoegen" : "Toevoegen") : null),
+          kanWijzigen && !s.is_lot_stap ? h("button", { class: "knop knop-hoofd", onclick: toevoegen }, "Toevoegen") : null),
         s.items.length
-          ? tabel(["", s.is_lot_stap ? "Lotvoorstel" : s.niveau === "lot" ? "Lot" : "Batch", "Stand", "Opmerking", ""], s.items.map((i, n) => [
+          ? tabel(["", s.niveau === "lot" ? "Lot" : "Batch", "Stand", "Opmerking", ""], s.items.map((i, n) => [
               h("span", { class: "getal sub" }, n + 1),
               h("span", {}, h("strong", {}, itemNaam(i)), i.batches.length ? h("div", { class: "sub" }, i.batches.join(", ")) : null),
               h("span", {}, h("span", { class: `stand stand-${i.status}` }, STAND[i.status]),
@@ -396,7 +395,7 @@ export async function overzicht(datum?: string) {
 interface RouteCel { stap: string; stand: "klaar" | "bezig" | "gepland" | "niet_in_route" | null; dag: string | null; waarschuwing: string | null }
 interface Route {
   stappen: { code: string; naam: string; is_lot_stap: boolean }[];
-  batches: { batchnummer: string; status: string; product: string | null; startdag: string | null; voorstel: number | null; cellen: RouteCel[] }[];
+  batches: { batchnummer: string; status: string; product: string | null; startdag: string | null; cellen: RouteCel[] }[];
 }
 
 export async function route(filter?: string) {
@@ -419,7 +418,6 @@ export async function route(filter?: string) {
         h("span", { class: "verborgen" }, c.waarschuwing ? ` gepland, let op: ${c.waarschuwing}` : " gepland")));
   };
   const batchStappen = r.stappen.filter((s) => !s.is_lot_stap);
-  const lotStap = r.stappen.find((s) => s.is_lot_stap);
   toon(
     kop("Batchroute", "Per batch die nog niet in een lot zit: welke stap klaar is, welke bezig is en wanneer de rest gepland staat. Klik op een geplande dag om die stap te wijzigen."),
     h("div", { class: "filters" },
@@ -434,13 +432,11 @@ export async function route(filter?: string) {
           h("table", { class: "tabel route-tabel" },
             h("thead", {}, h("tr", {},
               h("th", { scope: "col" }, "Batch"),
-              batchStappen.map((s) => h("th", { scope: "col", title: s.naam }, s.code)),
-              lotStap ? h("th", { scope: "col", title: lotStap.naam }, `${lotStap.code} lot`) : null)),
+              batchStappen.map((s) => h("th", { scope: "col", title: s.naam }, s.code)))),
             h("tbody", {}, batches.map((b) =>
               h("tr", {},
                 h("th", { scope: "row" }, h("strong", {}, b.batchnummer), h("div", { class: "sub" }, [b.product, b.status === "gepland" && b.startdag ? `start ${korteDag(b.startdag)}` : null].filter(Boolean).join(" · "))),
-                batchStappen.map((s) => cel(b.cellen.find((c) => c.stap === s.code) ?? { stap: s.code, stand: null, dag: null, waarschuwing: null })),
-                lotStap ? h("td", { class: b.voorstel ? "route-gepland" : "route-leeg" }, b.voorstel ? `Voorstel ${b.voorstel}` : "–") : null)))))
+                batchStappen.map((s) => cel(b.cellen.find((c) => c.stap === s.code) ?? { stap: s.code, stand: null, dag: null, waarschuwing: null })))))))
       : h("p", { class: "leeg" }, alleenLetOp ? "Geen batches met een waarschuwing." : "Er zijn geen batches die nog niet in een lot zitten."),
   );
 }
@@ -478,57 +474,6 @@ function kiesUit(titel: string, uitleg: string, opties: { waarde: string; tekst:
     document.body.append(d);
     (d as HTMLDialogElement).showModal();
   });
-}
-
-// ---------- Lotvoorstellen ----------
-interface Voorstel {
-  nummer: number; status: string; opmerking: string | null; aangemaakt_op: string; door: string; lotnummer: string | null; afwijking_reden: string | null;
-  batches: { batchnummer: string; status: string; klaar_voor_lot: boolean; laatste_stap: string | null }[];
-}
-
-const VOORSTEL_STATUS: Record<string, string> = { open: "Open", gebruikt: "Gevolgd", afgeweken: "Afgeweken", vervallen: "Vervallen" };
-
-export async function lots() {
-  const actueel = vastHouden();
-  toon(kop("Lotvoorstellen"), laden());
-  let alle: Voorstel[];
-  try { alle = await haal<Voorstel[]>("/planning/lotvoorstellen?alle=true"); } catch (e) { return fout(e); }
-  if (!actueel()) return;
-  const open = alle.filter((v) => v.status === "open");
-  const klaar = alle.filter((v) => v.status !== "open");
-
-  const laatVervallen = async (v: Voorstel) => {
-    if (!(await bevestig(`Lotvoorstel ${v.nummer} laten vervallen?`, "De batches komen vrij om zonder voorstel een lot te vormen. Het voorstel blijft zichtbaar in de geschiedenis.", "Laten vervallen", true))) return;
-    await wijzig(() => stuur("POST", `/planning/lotvoorstellen/${v.nummer}/vervallen`), `Lotvoorstel ${v.nummer} vervallen`, lots);
-  };
-
-  const kaart = (v: Voorstel) => {
-    const nKlaar = v.batches.filter((b) => b.klaar_voor_lot).length;
-    return h("section", { class: "blok voorstel planning-kaart planning-open" },
-      h("div", { class: "kop" },
-        h("div", {}, h("h2", { style: "margin:0" }, `Lotvoorstel ${v.nummer}`),
-          h("p", { class: "sub" }, nKlaar === 4 ? "Alle 4 batches zijn klaar. De operator kan het lot samenstellen." : `${nKlaar} van 4 batches klaar voor een lot.`)),
-        magPlannen() ? h("div", { class: "knoppen-klein" },
-          h("button", { class: "knop knop-klein knop-stil", onclick: () => laatVervallen(v) }, "Laten vervallen")) : null),
-      h("ul", { class: "voorstel-batches" }, v.batches.map((b) =>
-        h("li", { class: b.klaar_voor_lot ? "klaar" : "" },
-          h("span", { class: "vink", "aria-hidden": "true" }, b.klaar_voor_lot ? "✓" : ""),
-          h("a", { class: "sterk", href: `#/productie/batch/${b.batchnummer}` }, b.batchnummer),
-          h("span", { class: "sub" }, b.klaar_voor_lot ? "klaar" : b.status === "gepland" ? "nog niet gestart" : b.status === "in_beoordeling" ? "in beoordeling" : b.laatste_stap ? `laatst ${b.laatste_stap}` : b.status)))),
-      v.opmerking ? h("p", { class: "sub" }, v.opmerking) : null);
-  };
-
-  toon(
-    kop("Lotvoorstellen", "Bestaande voorstellen van 4 batches. De operator kiest een open voorstel bij het samenstellen; afwijken mag, met een reden. Nieuwe voorstellen komen er niet meer bij: een lot met work request vorm je in de lotstap (D130)."),
-    open.length ? h("div", { class: "voorstellen" }, open.map(kaart)) : h("p", { class: "leeg" }, "Er zijn geen open lotvoorstellen."),
-    klaar.length
-      ? h("section", { class: "blok planning-kaart" }, h("h2", {}, "Afgerond"),
-          tabel(["Voorstel", "Uitkomst", "Lot", "Batches", "Reden van afwijken"], klaar.map((v) => [
-            String(v.nummer), VOORSTEL_STATUS[v.status] ?? v.status,
-            v.lotnummer ? h("a", { class: "sterk", href: `#/kwaliteit/lotpaspoort/${v.lotnummer}` }, v.lotnummer) : "",
-            v.batches.map((b) => b.batchnummer).join(", "), v.afwijking_reden ?? ""]), "compact"))
-      : null,
-  );
 }
 
 // ---------- Producten en hun route (D55) ----------

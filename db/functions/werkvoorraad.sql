@@ -15,13 +15,8 @@ BEGIN
 
     -- De vorige stap hangt af van de route van het product (D55).
     IF v_stap.is_lot_stap THEN
-        -- Batches die alle batchstappen van hun route afrondden en in productie zijn.
-        RETURN QUERY
-        SELECT 'batch', b.batchnummer,
-               (SELECT max(r.afgerond_op) FROM stapregistratie r WHERE r.batch_id = b.id)
-          FROM batch b
-         WHERE b.status = 'in_productie' AND batch_klaar_voor_lot(b.id) AND NOT batch_has_control_recipe(b.id)
-         ORDER BY 3;
+        -- D191: in de lotstap wacht geen losse batch meer; lots uit de planning komen uit work_request_lot_candidates.
+        RETURN;
     ELSIF v_stap.niveau = 'batch' THEN
         -- Volgende stap volgens de route (met herbewerkingen meegerekend, sinds 0021), plus de batches
         -- met een herbewerking naar deze stap die nog niet gestart is.

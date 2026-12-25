@@ -196,18 +196,15 @@ try {
 
   console.log("\nLot samenstellen in PS16");
   await page.goto(`${BASIS}/invoer/#/stap/PS16`);
-  await page.getByRole("heading", { name: "Batches klaar voor een lot" }).waitFor();
-  check("Lotvoorstel zichtbaar, nog niet te kiezen (B-2026-0005 niet klaar)",
-    (await page.locator(".plan .rij", { hasText: "Lotvoorstel 1" }).locator(".label-wacht", { hasText: "Nog niet klaar" }).count()) === 1);
-  for (const n of ["B-2026-0001", "B-2026-0002", "B-2026-0003", "B-2026-0004"]) await page.locator("label.rij", { hasText: n }).click();
-  await page.getByLabel("Lotnummer").fill("L-2026-0001");
-  await shot("07-lot-samenstellen");
-  await page.getByRole("button", { name: "Lot samenstellen" }).click();
-  await page.getByRole("dialog").getByRole("heading", { name: "Afwijken van lotvoorstel 1?" }).waitFor();
-  check("Afwijken van het voorstel vraagt een reden", true);
-  await page.getByRole("dialog").getByLabel("Reden").fill("B-2026-0005 nog niet klaar");
-  await page.getByRole("dialog").getByRole("button", { name: "Verder" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Samenstellen" }).click();
+  // D191: geen lot van losse batches meer; een lot komt uit de planning.
+  await page.getByText("Er is nu geen lot om te vormen.").waitFor();
+  check("D191 lotstap zonder losse batches of lotvoorstellen", (await page.getByRole("button", { name: "Lot samenstellen" }).count()) === 0 && (await page.getByText("Lotvoorstel").count()) === 0);
+  await shot("07-lotstap-leeg");
+  // Een lot zonder recept bestaat alleen nog als historie: de eigenaar bouwt het na.
+  const legacyRegistration = crypto.randomUUID();
+  await q(`SELECT fabriek.maak_lot('L-2026-0001', ARRAY(SELECT id FROM fabriek.batch WHERE batchnummer IN ('B-2026-0001','B-2026-0002','B-2026-0003','B-2026-0004')),
+      (SELECT id FROM fabriek.pc ORDER BY naam LIMIT 1), (SELECT id FROM fabriek.operator WHERE actief ORDER BY naam LIMIT 1), NULL, $1, 'B-2026-0005 nog niet klaar')`, [legacyRegistration]);
+  await page.goto(`${BASIS}/invoer/#/reg/${legacyRegistration}`);
   await page.getByRole("heading", { name: "L-2026-0001" }).waitFor();
   await page.waitForTimeout(1200);
   const [lot] = await q("SELECT count(*) AS n FROM fabriek.batch b JOIN fabriek.lot l ON l.id = b.lot_id WHERE l.lotnummer = 'L-2026-0001'");

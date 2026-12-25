@@ -6,7 +6,7 @@ DOC6 · concept op schema 0186 · nog niet praktijkgevalideerd (zie [README](REA
 
 Je zet de vraag om in uitvoerbaar werk in **Planning → Productieorders en werkvrijgave**: productieorder, lot (work request) met de lotnorm van een vrijgegeven recept, batches (job orders) met hoeveelheid, tijd, middelen en personeel. De ploegleider geeft de batches vrij; dan krijgen ze hun batchnummer en Control Recipe. Daarnaast plan je per dag en stap (Stappen plannen) en houd je de capaciteit bij.
 
-Sinds D130/L4 (#147) ontstaan nieuwe batches **alleen** bij de werkvrijgave. De Weekplanning (vroeger Batches plannen) en Lotvoorstellen tonen nog de bestaande plannerbatches en voorstellen; nieuwe maken kan daar niet meer.
+Sinds D130/L4 (#147) ontstaan nieuwe batches **alleen** bij de werkvrijgave. De Weekplanning (vroeger Batches plannen) toont per dag de batches; nieuwe maken kan daar niet meer. Lotvoorstellen bestaan niet meer (D191): welke batches bij elkaar horen, kies je bij Productieorders en werkuitgifte.
 
 ## Rol en bevoegdheden
 
@@ -31,12 +31,12 @@ Een vrijgegeven receptrevisie voor het product (zie [Process Engineer](process-e
 | 5 | Vink de batches aan en kies **Gekozen batches controleren** (D155). Je ziet per batch waarom hij niet vrijgegeven kan worden, of "Klaar voor vrijgave door de ploegleider". Vrijgeven zelf doet de ploegleider ("Bevestig vrijgave van …" met wachtwoord). | Na de vrijgave staat het batchnummer erbij en status "Vrijgegeven". |
 | 6 | Na de vrijgave: Bezetting toont de **Control Recipe** (revisie 1, vrijgavebaseline) en de vastgelegde herleiding van berekeningen. Wijzigen kan alleen na intrekking door de Manufacturing Manager; het batchnummer blijft bij intrekken en opnieuw vrijgeven. | — |
 | 7 | Wijzigen en annuleren: een batch die nog niet is uitgegeven, verplaats je met **Tijd wijzigen**; controleer hem daarna opnieuw. Een geplande batch annuleer je met reden; een lot zonder open batches met **Lot annuleren**. Met **Lot kiezen** of **Ander lot** deel je een batch in of om, ook als hij al loopt of klaar is en ook bij een lot van een andere order met hetzelfde product. Wisselen vraagt een reden en kan tot het lot is gevormd; de ploegleider mag dit ook. Een lot vormt pas een lot als geen batch meer gepland, vrijgegeven of in uitvoering is. | De batch staat als geannuleerd. |
-| 8 | **Stappen plannen** per dag en stap: Toevoegen, volgorde, opmerking. Een ⚠ betekent dat de vorige stap niet op tijd is, niet bij de route hoort of de stap te vol is; plannen mag dan toch. In de lotstap plan je alleen een bestaand open lotvoorstel. | De operator ziet de planning bovenaan in het invoerscherm. |
+| 8 | **Stappen plannen** per dag en stap: Toevoegen, volgorde, opmerking. Een ⚠ betekent dat de vorige stap niet op tijd is, niet bij de route hoort of de stap te vol is; plannen mag dan toch. In de lotstap plan je niets apart. | De operator ziet de planning bovenaan in het invoerscherm. |
 | 9 | **Capaciteit**: per product en stap wat een stap aankan (kg per uur, dag of maand) en afwijkende dagen. | Geen "nog invullen" meer voor de stappen die je plant. |
 
 ## Uitgewerkt voorbeeld (fictief)
 
-Order 3000 kg PRD-A, lot WR-… in KET-HAL met lotnorm 3 (goedkeuring bij afwijking), drie batches van 1000 kg. Batch 1 en 2 krijgen mixer KET-MIX-1 en KET-MIX-2 en operator A; de controle toont dat batch 3 zonder middelen niet vrij te geven is. De ploegleider geeft batch 1 en 2 vrij (B-2026-0001 en -0002); jij annuleert batch 3 met reden "grondstof op". Na de uitvoering vormt de ploegleider in de lotstap het lot uit 2 batches met reden en zijn wachtwoord.
+Order 3000 kg PRD-A, lot WR-… in KET-HAL met lotnorm 3 (goedkeuring bij afwijking), drie batches van 1000 kg. Batch 1 en 2 krijgen mixer KET-MIX-1 en KET-MIX-2 en operator A; de controle toont dat batch 3 zonder middelen niet vrij te geven is. De ploegleider geeft batch 1 en 2 vrij (B-2026-0001 en -0002); jij annuleert batch 3 met reden "grondstof op". Na de uitvoering vormt de operator in de lotstap het lot uit 2 batches met reden; de ploegleider keurt dat in hetzelfde venster goed met eigen naam en wachtwoord.
 
 ## Controle (validatiecriteria)
 

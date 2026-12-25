@@ -596,12 +596,14 @@ BEGIN
          END LOOP;
        END LOOP;
        EXECUTE format('REVOKE EXECUTE ON FUNCTION fabriek.bewaar_lot_voorstel(uuid,uuid[],text,uuid), fabriek.operations_write_guard(), fabriek.configuration_write_guard() FROM %s',grantee);
-       IF login<>'mes_app' THEN
+       IF login<>'mes_app' AND to_regprocedure('fabriek.planning_cancel_legacy_proposal(int)') IS NOT NULL THEN  -- weg sinds 0298 (D191)
          EXECUTE format('REVOKE EXECUTE ON FUNCTION fabriek.planning_save_legacy_proposal(uuid,uuid[],text), fabriek.planning_cancel_legacy_proposal(int) FROM %s',grantee);
        END IF;
      END IF;
    END LOOP;
-   GRANT EXECUTE ON FUNCTION fabriek.planning_save_legacy_proposal(uuid,uuid[],text), fabriek.planning_cancel_legacy_proposal(int) TO mes_app;
+   IF to_regprocedure('fabriek.planning_cancel_legacy_proposal(int)') IS NOT NULL THEN
+     GRANT EXECUTE ON FUNCTION fabriek.planning_save_legacy_proposal(uuid,uuid[],text), fabriek.planning_cancel_legacy_proposal(int) TO mes_app;
+   END IF;
  END IF;
 END $$;
 
@@ -1420,5 +1422,13 @@ BEGIN
  IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=296) THEN
    REVOKE ALL ON TABLE fabriek.product_lot_numbering,fabriek.lot_number FROM mes_app;
    GRANT EXECUTE ON FUNCTION fabriek.product_lot_numbering_list(),fabriek.product_lot_numbering_set(uuid,integer,text,integer,bigint) TO mes_app;
+ END IF;
+END $$;
+
+-- 0297 (D190): lot vormen met goedkeuring door een tweede persoon.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=297) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.work_request_form_lot_approved(uuid,uuid,text,text,text,text,uuid,uuid,uuid) TO mes_app;
  END IF;
 END $$;

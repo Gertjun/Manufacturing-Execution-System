@@ -93,6 +93,7 @@ Statushistorie append-only; dispatch en intrekking onveranderlijk; gepubliceerde
 
 ## 9. Aansluiting op bestaande planning en PoC
 
+- D191 (schema 0298): lotvoorstellen en de lotvorming zonder recept zijn weg; historie blijft. Weekplanning, Stappen plannen en capaciteit blijven.
 - D120: legacy `planning.ts`, `stapplanning`, plannerbatches en lotvoorstellen blijven werken in fase 5 (D99, geen voortijdige verwijdering). Geen nieuwe functies erop en geen tweede vrijgavelogica. Detailplanning en werkvrijgave blijven gescheiden activiteiten.
 - Omzeilingsguard (D120): legacy batch-, planning- en lotfuncties weigeren mutaties op batches met `job_order_id` en op job orders buiten de vrijgavefuncties om (aanmaken, starten, verplaatsen, vervallen, lotvorming). Afgedwongen in de database, getest als F5-119-N (legacyomzeiling). Bestaande batches zonder `job_order_id` blijven ongewijzigd werken.
 - Integratie en harmonisatie van de dagplanning met het nieuwe model: vervolgwerkpakket #147.
