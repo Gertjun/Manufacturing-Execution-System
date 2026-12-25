@@ -7,6 +7,13 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- Lots zonder batches (K7, #160, D199, migratie 0302):
+  - Een engineer kiest per receptversie: met batches, of rechtstreeks een lot. Grenzen en materialen kunnen meeschalen met de geplande lothoeveelheid.
+  - De planner voegt zo'n lot toe met hoeveelheid en tijd; het lotnummer staat meteen vast. De ploegleider geeft het uit zoals een batch.
+  - Het lot loopt op het invoerscherm door dezelfde stappen als batches van andere producten. De ploegleider kan het vasthouden of naar voren halen.
+  - Het lotpaspoort toont recept, uitgifte en stappen in plaats van een samenstelling.
+  - De testdata heeft product REF-DIR met drie zulke lots (order SCN-DIRECT).
+
 - Pakket, testdata en handleidingen (H5, #160, D196 en D197, migratie 0301):
   - Een middel waarvan Maintenance nog nooit de technische status heeft vastgelegd, krijgt geen nieuw werk. Werk dat al is uitgegeven, loopt door. Het scherm Technische middelenstatus zet deze middelen bovenaan en heeft de knop Status wijzigen naast de status.
   - Het laptoppakket heeft kortere bestandsnamen, zodat uitpakken met Verkenner beter lukt. Is het pakket niet volledig uitgepakt, dan zegt START.bat dat.

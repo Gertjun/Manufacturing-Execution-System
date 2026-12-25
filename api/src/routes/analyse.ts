@@ -477,7 +477,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
                        bw.wacht AS wacht_uren, extract(epoch FROM g.klaar - bw.begin) / 3600 AS totaal_uren
                   FROM lot
                   JOIN LATERAL (SELECT max(r.afgerond_op) AS klaar FROM stapregistratie r
-                                 WHERE r.lot_id = lot.id AND r.processtap_id = route_laatste(lot_product(lot.id), 'lot')
+                                 WHERE r.lot_id = lot.id AND (r.processtap_id = route_laatste(lot_product(lot.id), 'lot') OR lot.direct_product_id IS NOT NULL)
                                    AND r.status = 'afgerond') g ON g.klaar IS NOT NULL
                   LEFT JOIN LATERAL (
                     SELECT avg(greatest(0, extract(epoch FROM lot.aangemaakt_op - x.klaar) / 3600)) AS wacht, min(x.begin) AS begin
@@ -526,7 +526,8 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       lees(
         app.db,
         `WITH grens AS (SELECT * FROM route_grenzen),  -- laatste stap per product (D55)
-              lotgrens AS (SELECT l.id AS lot_id, gr.laatste_lotstap FROM lot l JOIN grens gr ON gr.product_id IS NOT DISTINCT FROM lot_product(l.id)),
+              lotgrens AS (SELECT l.id AS lot_id, CASE WHEN l.direct_product_id IS NULL THEN gr.laatste_lotstap
+                ELSE (SELECT x.processtap_id FROM lot_execution_route(l.id) x ORDER BY x.plek DESC LIMIT 1) END AS laatste_lotstap FROM lot l JOIN grens gr ON gr.product_id IS NOT DISTINCT FROM lot_product(l.id)),
               g AS (
                 SELECT 'gestart' AS soort, gestart_op AS t FROM batch WHERE gestart_op IS NOT NULL AND ${PRODUCT_SQL("product_id", 3)}
                 UNION ALL

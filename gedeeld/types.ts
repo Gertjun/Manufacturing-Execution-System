@@ -51,7 +51,7 @@ export interface Stap {
 
 /** Middelenvereiste van een lotstap met keuze (D151). reden: waarom een kandidaat nu niet kan (class, area, capacity, capacity_unknown, blocked, status_unknown, in_use). */
 export interface EquipmentChoice { eis: string; omschrijving: string; aantal: number; gekozen: string[]; wacht?: boolean;
-  kandidaten: { middel: string; naam: string; reden: string | null }[];
+  kandidaten: { middel: string; naam: string; reden: string | null; gepland?: boolean }[];
   /** #169 pakket 3 (D172): gebruikt gemeld zonder verbinding. "wacht": nog op deze pc; "review": de server legde het niet
    *  vanzelf vast en een ploegleider beoordeelt het; "rejected": de ploegleider gaf geen akkoord. */
   gemeld?: { middel: string; status: "wacht" | "review" | "rejected"; reden?: string; gemeld_op?: string | null }[] }

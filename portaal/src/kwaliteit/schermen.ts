@@ -1,3 +1,4 @@
+import { lotDispatches, lotHoldButton, lotHoldText, lotSource, lotSteps, type DirectLot } from "../productie/direct-lot";
 import { phaseDiffers } from "../../../gedeeld/input-case";
 import { workContextText, type WorkContext } from "../../../gedeeld/work-context";
 import { isBatchNumber } from "../../../gedeeld/nummers";
@@ -468,8 +469,8 @@ function metingDetail(m: MetingDetail): Node {
             : h("p", { class: "sub" }, "Het lot is niet herbewerkt.")));
 }
 
-interface Lot { lotnummer: string; status: string; aangemaakt_op: string; batches: string[]; product?: string | null; afwijkingen?: number; herbewerkingen?: number }
-const lotStatus: Record<string, string> = { in_productie: "In productie", gereed: "Gereed", geblokkeerd: "Geblokkeerd" };
+interface Lot { lotnummer: string; status: string; aangemaakt_op: string; batches: string[]; direct_lot?: boolean; product?: string | null; afwijkingen?: number; herbewerkingen?: number }
+const lotStatus: Record<string, string> = { in_productie: "In productie", gereed: "Gereed", geblokkeerd: "Geblokkeerd", vervallen: "Vervallen" };
 
 export async function lotpaspoort(nummer?: string) {
   if (nummer) return toonLotpaspoort(nummer);
@@ -486,7 +487,7 @@ export async function lotpaspoort(nummer?: string) {
       lijst.replaceChildren(lots.length
         ? tabel(["Lot", "Product", "Status", "Gemaakt", "Batches", "Afwijkingen", "Herbewerkingen"], lots.map((l) => [
             h("a", { href: `#/kwaliteit/lotpaspoort/${l.lotnummer}`, class: "sterk" }, l.lotnummer), l.product ?? "", lotStatus[l.status] ?? l.status, datum(l.aangemaakt_op),
-            l.batches.join(", "), h("span", { class: l.afwijkingen ? "getal let-op" : "getal" }, l.afwijkingen ?? 0), h("span", { class: "getal" }, l.herbewerkingen ?? 0),
+            l.direct_lot ? "Zonder batches" : l.batches.join(", "), h("span", { class: l.afwijkingen ? "getal let-op" : "getal" }, l.afwijkingen ?? 0), h("span", { class: "getal" }, l.herbewerkingen ?? 0),
           ]))
         : h("p", { class: "leeg" }, "Geen lots gevonden."));
     } catch (e) { if (actueel() && mijn === laatste) lijst.replaceChildren(h("p", { class: "leeg" }, (e as Error).message)); }
@@ -536,6 +537,12 @@ async function toonLotpaspoort(nummer: string) {
       haal<Herbewerking[]>(`/herbewerkingen${qs({ nummer })}`)]);
   } catch (e) { return fout(e, `Lot ${nummer}`); }
   if (!actueel()) return;
+  // D199: een lot zonder batches heeft geen samenstelling, wel een uitgifte en een vastgezet recept.
+  let direct: DirectLot | null = null;
+  if (lot.direct_lot) {
+    try { direct = await haal<DirectLot | null>(`/lots/${encodeURIComponent(nummer)}/direct`); } catch (e) { return fout(e, `Lot ${nummer}`); }
+    if (!actueel()) return;
+  }
   const afw = pas.regels.filter((r) => r.markering !== "ok");
   const opnieuw = () => toonLotpaspoort(nummer);
   const openHerb = herb.some((x) => x.stand === "te_plannen" || x.stand === "gepland");
@@ -549,7 +556,7 @@ async function toonLotpaspoort(nummer: string) {
         magHerbewerkingProduct(lot.product ?? null) && ["in_productie", "gereed"].includes(lot.status) && !openHerb ? herbewerkingKnop(lot.lotnummer, opnieuw) : null,
         h("button", { class: "knop", onclick: () => window.print() }, "Afdrukken"))),
     h("dl", { class: "feiten" },
-      h("div", {}, h("dt", {}, "Batches"), h("dd", {}, lot.batches.flatMap((b, i) => [i ? ", " : "", h("a", { href: `#/kwaliteit/batch/${b}` }, b)]))),
+      h("div", {}, h("dt", {}, "Batches"), h("dd", {}, lot.direct_lot ? "Zonder batches gemaakt" : lot.batches.flatMap((b, i) => [i ? ", " : "", h("a", { href: `#/kwaliteit/batch/${b}` }, b)]))),
       h("div", {}, h("dt", {}, "Afwijkingen"), h("dd", {}, pas.aantal_afwijkingen === 0 ? "Geen" : String(pas.aantal_afwijkingen))),
       h("div", {}, h("dt", {}, "Herbewerkingen"), h("dd", {}, herb.length ? herb.map((r) => `${r.stap}: ${r.reden} (${STAND[r.stand].toLowerCase()})`).join("; ") : "Geen")),
       h("div", {}, h("dt", {}, "Metingen"), h("dd", {}, String(pas.regels.length))),
@@ -557,9 +564,12 @@ async function toonLotpaspoort(nummer: string) {
     h("p", { class: "sub" }, "De invoermomenten komen uit de meetregistraties, niet uit de afronding of keuring. Bij papieren nainvoer is de vastgelegde tijd niet noodzakelijk de fysieke meettijd."),
     h("section", { class: "blok kwaliteit-kaart" }, h("h2", {}, "Afwijkingen"),
       afw.length ? [h("p", { class: "sub" }, "Klik op een resultaat voor de meting, correcties en het keurresultaat."), regelsTabel(afw, true, lot.lotnummer, "Afwijkingen")]
-        : h("p", { class: "leeg goed" }, "Geen afwijkingen in dit lot en zijn batches.")),
+        : h("p", { class: "leeg goed" }, lot.direct_lot ? "Geen afwijkingen in dit lot." : "Geen afwijkingen in dit lot en zijn batches.")),
     // #161: afwijkingen blijven bovenaan het lotpaspoort; de genealogie (H3a) volgt direct daaronder.
-    formationSection(nummer, actueel),
+    !lot.direct_lot ? formationSection(nummer, actueel) : direct ? h("section", { class: "blok kwaliteit-kaart", id: "direct-lot" },
+      h("div", { class: "blok-kop" }, h("h2", {}, "Recept en uitvoering"), lotHoldButton(direct, opnieuw, actueel)),
+      h("p", {}, lotSource(direct)), direct.external_reference ? h("p", { class: "sub" }, `Externe referentie ${direct.external_reference}`) : null,
+      lotHoldText(direct), lotSteps(direct, tabel as never), h("h3", {}, "Werkuitgifte"), lotDispatches(direct, tabel as never)) : null,
     herb.length ? h("section", { class: "blok kwaliteit-kaart geen-print" }, h("h2", {}, "Herbewerkingen"), herbewerkingTabel(herb, opnieuw, false)) : null,
     pas.grondstoffen?.length
       ? h("section", { class: "blok kwaliteit-kaart" }, h("h2", {}, "Grondstoffen"),

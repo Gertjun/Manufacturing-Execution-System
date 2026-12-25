@@ -1,6 +1,6 @@
 # Handleiding Production Planner
 
-DOC6 · concept, bijgewerkt op schema 0301 · nog niet praktijkgevalideerd (zie [README](README.md)). Lees eerst [Begrippen](gedeeld/begrippen.md) en [Werken in het MES](gedeeld/werken-in-het-mes.md).
+DOC6 · concept, bijgewerkt op schema 0302 · nog niet praktijkgevalideerd (zie [README](README.md)). Lees eerst [Begrippen](gedeeld/begrippen.md) en [Werken in het MES](gedeeld/werken-in-het-mes.md).
 
 ## Doel en toepassingsgebied
 
@@ -27,6 +27,7 @@ Een vrijgegeven receptrevisie voor het product (zie [Process Engineer](process-e
 | 1 | **Nieuwe productieorder**: product, gevraagde hoeveelheid (exact, als tekst), eenheid, gereed op, prioriteit. Daarna **Vrijgeven voor planning**. | De order staat als "Vrij voor planning". |
 | 2 | Weet je al welke batches samen een lot worden? **Lot toevoegen**: gebied en lotnorm (receptrevisie met het normale aantal batches). | Het lot (WR-…) toont "Lotnorm … batches · gepland 0". Zijn de lotnummers van het product ingesteld (Planning → Producten), dan staat het lotnummer er meteen bij. |
 | 3 | **Batch toevoegen** bij het lot, of **Batch toevoegen zonder lot** als het lot nog niet bekend is (kies dan zelf het gebied). Per batch: receptrevisie, hoeveelheid, begin en eind. Het recept moet op het geplande begin de effectieve vrijgave zijn. | De batch (JO-…) staat met "Nog geen nummer · Gepland". |
+| 3a | Heeft het product een recept zonder batches (D199)? Kies **Lot zonder batches toevoegen**: gebied, receptrevisie, hoeveelheid van het lot, begin en eind. Bezetting, controle en uitgifte gaan daarna net als bij een batch. Na de eerste uitgifte staan recept en hoeveelheid vast; de tijd kan nog wijzigen na intrekken. | Het lot staat er meteen met zijn lotnummer. |
 | 4 | **Bezetting** per batch: per middelenvereiste een middel kiezen en Toevoegen; per personeelsvereiste een gekwalificeerde persoon (of zonder naam). Achter een middel of persoon staat wanneer die al ander werk heeft; kiezen mag nog. In het orderoverzicht zie je per batch of de bezetting rond is. Controleer **Waarschuwingen** (ontbrekend middel of personeel, technische status of capaciteit onbekend, te weinig capaciteit, overlap, kwalificatie) en **Berekeningen** (proefberekening van complexe schaalregels; zonder of met meer dan één middel lukt die niet en noemt de reden). | Geen waarschuwingen; de proefberekening toont een uitkomst binnen de procesgrens. |
 | 5 | Vink de batches aan en kies **Gekozen batches controleren** (D155). Je ziet per batch waarom hij niet uitgegeven kan worden, of "Klaar voor uitgifte door de ploegleider". Uitgeven zelf doet de ploegleider ("Bevestig uitgifte van …" met wachtwoord). Is de geplande tijd al voorbij, dan staat er een waarschuwing. | Na de uitgifte staat het batchnummer erbij en status "Uitgegeven". |
 | 6 | Na de uitgifte: Bezetting toont de **Control Recipe** (revisie 1, vrijgavebaseline) en de vastgelegde herleiding van berekeningen. Wijzigen kan alleen na intrekking door de Manufacturing Manager; het batchnummer blijft bij intrekken en opnieuw uitgeven. | — |
@@ -50,6 +51,7 @@ Order 3000 kg PRD-A, lot WR-… in KET-HAL met lotnorm 3 (goedkeuring bij afwijk
 | Receptrevisie is op het geplande begin niet de effectieve vrijgave | Begin vóór de vrijgave of na intrekking | Begin later zetten of een geldige revisie kiezen |
 | lotregel / aantal past niet | Lotnorm wijkt af van het recept | De lotnorm van de receptrevisie overnemen |
 | Middel hoort niet bij de vereiste middelklasse / ligt buiten het gebied | Verkeerd middel | Een kandidaat uit de lijst kiezen |
+| Dit product heeft geen lotnummering | Lot zonder batches, maar de nummering ontbreekt | Stel de lotnummers in bij Planning → Producten |
 | De samenstelling van een gevormd lot ligt vast | Het lot is al gevormd | Wisselen kan niet meer; overleg met Kwaliteit |
 | De batch is intussen anders ingedeeld | Een collega was je voor | Vernieuw het scherm en kijk opnieuw |
 | Batches plannen maakt geen nieuwe batches meer (D130) | Oud scherm of oude koppeling | Werk via Productieorders en werkuitgifte |

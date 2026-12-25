@@ -486,7 +486,7 @@ function teken(reg: Registratie) {
     const vrij = k.kandidaten.filter((c) => !c.reden);
     const keuze = h("select", { id: `m-${k.eis}` },
       h("option", { value: "" }, vrij.length ? "Maak een keuze" : "Geen middel beschikbaar"),
-      k.kandidaten.map((c) => h("option", { value: c.middel, disabled: !!c.reden }, `${c.middel} ${c.naam}${c.reden ? ` (${REASON_TEXT[c.reden] ?? "niet beschikbaar"})` : ""}`))) as HTMLSelectElement;
+      k.kandidaten.map((c) => h("option", { value: c.middel, disabled: !!c.reden }, `${c.middel} ${c.naam}${c.gepland ? " · gepland" : ""}${c.reden ? ` (${REASON_TEXT[c.reden] ?? "niet beschikbaar"})` : ""}`))) as HTMLSelectElement;
     // D172: een gemeld middel dat nog wacht of wordt beoordeeld, houdt zijn plaats vast; pas na "geen akkoord" weer kiezen.
     const kan = k.gekozen.length + pendingReports(k).length < k.aantal && opVloer && reg.status === "open";
     const canReport = kan;
@@ -932,7 +932,7 @@ function teken(reg: Registratie) {
   const afkeuren = h("button", { class: "knop knop-gevaar", onclick: bezigBij(async () => {
     const drawAnswer = keepAnswer();
     const r = await vraag(`${nummer} afkeuren`, [{ naam: "reden", label: "Reden van afkeur" }], "Afkeuren",
-      reg.niveau === "batch" ? "Dit is het keurresultaat NOK: de batch wordt afgevoerd." : "Het lot wordt geblokkeerd.");
+      reg.batchnummer ? "Dit is het keurresultaat NOK: de batch wordt afgevoerd." : "Het lot wordt geblokkeerd.");
     if (r) await besluit("afgekeurd", r.reden, drawAnswer);
   }) }, "Afkeuren");
   const KEURING: Record<string, string> = { open: "Wacht op Kwaliteit", vrijgegeven: "Vrijgegeven", herbewerken: "Herbewerken", afgekeurd: "Afgekeurd" };
@@ -967,7 +967,7 @@ function teken(reg: Registratie) {
         h(
           "p",
           { class: "sub" },
-          `${reg.niveau === "batch" ? "Batch" : "Lot"}${reg.product ? ` ${reg.product}` : ""}, gestart ${tijd(reg.gestart_op)} door ${reg.operator} op ${reg.pc}`,
+          `${reg.batchnummer ? "Batch" : "Lot"}${reg.product ? ` ${reg.product}` : ""}, gestart ${tijd(reg.gestart_op)} door ${reg.operator} op ${reg.pc}`,
           reg.poging && reg.poging > 1 ? `, poging ${reg.poging}` : "",
           // Afgerond door een ander of op een andere pc (ploegwissel, #55).
           reg.afgerond_door && (reg.afgerond_door !== reg.operator || reg.afgerond_pc !== reg.pc)
@@ -978,7 +978,7 @@ function teken(reg: Registratie) {
           : null,
         reg.herbewerking_start ? h("p", { class: "waarschuwing" }, `Herbewerking: ${reg.reden}`) : null,
         completionBlock ? h("p", { class: "waarschuwing" }, completionBlock) : null,
-        reg.control_recipe?.vastgehouden ? h("p", { class: "waarschuwing" }, "De ploegleider houdt deze batch vast. Deze stap kun je afronden; een volgende stap start pas na vrijgeven.") : null,
+        reg.control_recipe?.vastgehouden ? h("p", { class: "waarschuwing" }, `De ploegleider houdt ${reg.batchnummer ? "deze batch" : "dit lot"} vast. Deze stap kun je afronden; een volgende stap start pas na vrijgeven.`) : null,
         reg.nageleverd_door ? h("p", { class: "sub" }, `Nageleverd van papier door ${reg.nageleverd_door}: ${reg.nageleverd_reden ?? ""}`) : null,
         reg.status === "afgebroken" ? h("p", { class: "waarschuwing" }, reg.reden ?? "Afgebroken") : null,
         reg.conflicten?.length
@@ -987,9 +987,9 @@ function teken(reg: Registratie) {
         reg.keuring && reg.keuring.status !== "open" && reg.keuring.reden ? h("p", { class: "sub" }, `Kwaliteit: ${reg.keuring.reden}`) : null,
       ),
       h("div", { class: "kop-rechts" }, statusLabel, keuringLabel,
-        h("button", { class: "knop knop-klein", onclick: () => etiketPrinten(reg.batchnummer ?? reg.lotnummer!, reg.niveau === "batch" ? "batch" : "lot") }, "Etiket printen")),
+        h("button", { class: "knop knop-klein", onclick: () => etiketPrinten(reg.batchnummer ?? reg.lotnummer!, reg.batchnummer ? "batch" : "lot") }, "Etiket printen")),
     ),
-    !reg.batchnummer && reg.lotnummer ? lotComposition(reg.lotnummer) : null,
+    !reg.batchnummer && reg.lotnummer && !reg.work_context ? lotComposition(reg.lotnummer) : null,
     startContextNotice(reg, opVloer),
     middelkeuze.length ? h("h2", { class: "tussenkop-invoer" }, "Middelen") : null,
     middelkeuze.length ? equipmentNotice : null,

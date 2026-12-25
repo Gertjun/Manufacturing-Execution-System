@@ -35,7 +35,7 @@ BEGIN
                 SELECT 1 FROM operator o WHERE o.id=NEW.ingevoerd_door AND o.actief
                   AND authorization_permits(o.gebruiker_id,'inspection.record',NULL,v_reg.product_id,NULL)
                   AND (v_reg.lot_id IS NULL OR NOT EXISTS (
-                      SELECT 1 FROM batch b WHERE b.lot_id=v_reg.lot_id
+                      SELECT 1 FROM lot_scope_products(v_reg.lot_id) b WHERE true
                         AND NOT authorization_permits(o.gebruiker_id,'inspection.record',NULL,b.product_id,NULL)))
             ) THEN
                 RAISE EXCEPTION 'Veld % meet Kwaliteit; actuele MES-meetbevoegdheid vereist', v_veld.code USING ERRCODE='42501';
@@ -79,7 +79,7 @@ BEGIN
         END IF;
         IF NOT authorization_permits(NEW.gecorrigeerd_door,v_permission,NULL,v_reg.product_id,NULL)
            OR (v_reg.lot_id IS NOT NULL AND EXISTS (
-               SELECT 1 FROM batch b WHERE b.lot_id=v_reg.lot_id
+               SELECT 1 FROM lot_scope_products(v_reg.lot_id) b WHERE true
                  AND NOT authorization_permits(NEW.gecorrigeerd_door,v_permission,NULL,b.product_id,NULL))) THEN
             RAISE EXCEPTION 'Geen actuele MES-correctiebevoegdheid' USING ERRCODE='42501';
         END IF;

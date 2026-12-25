@@ -415,7 +415,7 @@ function regRij(r: Registratie) {
         // Zelfde actie en maat, ook bij overname (#55). De persoonlijke registratie blijft ongewijzigd.
         : h("span", { class: "knop knop-klein" }, "Verder invullen"),
     ),
-    !r.batchnummer && r.lotnummer ? lotComposition(r.lotnummer) : null,
+    !r.batchnummer && r.lotnummer && !r.work_context ? lotComposition(r.lotnummer) : null,
   );
 }
 
@@ -656,7 +656,7 @@ async function drawStep(code: string, isLatest: () => boolean) {
                     : [x.product, eerste ? "Nog niet gestart" : x.sinds ? `Beschikbaar sinds ${tijd(x.sinds)}` : ""].filter(Boolean).join(" · ")), context.label ? h("div", { class: "rij-info recepttoepassing" }, context.label) : null,
                   held ? h("p", { class: "sub" }, "De ploegleider houdt deze batch vast. Starten kan pas na vrijgeven.") : null,
                   refused ? h("p", { class: "sub" }, refusedText(refused)) : null,
-                  x.soort === "lot" ? lotComposition(x.nummer) : null),
+                  x.soort === "lot" && !x.work_context ? lotComposition(x.nummer) : null),
                 (() => {
                   const k = keuzes.find(b => b.batchnummer === x.nummer);
                   if (!k || !kanStarten(x.product)) return null;

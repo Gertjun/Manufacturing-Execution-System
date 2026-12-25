@@ -144,6 +144,17 @@ const routes: FastifyPluginAsyncTypebox = async app => {
   app.post("/requests/:id/cancel", { preHandler: personalSession, schema: { tags, params: Params, body: ExpectedReason, response: { 200: Changed } } },
     async req => ({ change_no: await fn<number>(req, "SELECT planning_request_cancel($1,$2,$3) AS data", [req.params.id, req.body.expected_change_no, req.body.reason]) }));
 
+  // ---- Rechtstreeks lot (D199): werkopdracht met lotnummer en de ene opdracht in één keer ----
+  app.post("/direct-lots", { preValidation: exactDecimal("planned_quantity"), preHandler: personalSession,
+    schema: { tags, description: "Lot plannen met een recept dat rechtstreeks een lot maakt, zonder batches (D199).",
+      body: Type.Object({ production_order_id: Id, hierarchy_id: Id, recipe_release_id: Id, planned_quantity: Decimal, measurement_unit_id: Id,
+        planned_start: Time, planned_end: Time, description: Text }, strict), response: { 201: Created } } },
+    async (req, reply) => {
+      const b = req.body;
+      return reply.code(201).send(await fn(req, "SELECT planning_direct_lot_create($1,$2,$3,$4::numeric,$5,$6,$7,$8) AS data",
+        [b.production_order_id, b.hierarchy_id, b.recipe_release_id, b.planned_quantity, b.measurement_unit_id, b.planned_start, b.planned_end, b.description]) as never);
+    });
+
   // ---- Job orders (batch) ----
   const JobFields = { recipe_release_id: Id, planned_quantity: Decimal, measurement_unit_id: Id,
     planned_start: Time, planned_end: Time, sequence: Type.Integer({ minimum: 1, maximum: 10000 }) };

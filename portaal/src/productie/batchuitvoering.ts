@@ -2,6 +2,7 @@ import { formatDateTime, h, toon, vastHouden, melding, vraag, laden } from "../.
 import { haal, stuur } from "../basis";
 import { tabel } from "../kwaliteit/schermen";
 import { workContextText, type WorkContext } from "../../../gedeeld/work-context";
+import { lotCard, type DirectLot } from "./direct-lot";
 import { reworkText, type Rework } from "../../../gedeeld/rework";
 
 // #121 (D128): uitvoeringsstatus per batch met Control Recipe (ISA-88: klaar voor start, actief, vastgehouden,
@@ -38,7 +39,8 @@ export async function batchuitvoering(batchnummer?: string): Promise<void> {
   const kop = h("div", { class: "kop" }, h("h1", {}, "Batchuitvoering"));
   toon(kop, laden());
   try {
-    const lijst = await haal<Uitvoering[]>("/control-recipe-changes/execution");
+    const [lijst, lots] = await Promise.all([haal<Uitvoering[]>("/control-recipe-changes/execution"),
+      batchnummer ? Promise.resolve([] as DirectLot[]) : haal<DirectLot[]>("/control-recipe-changes/lot-execution").catch(() => [] as DirectLot[])]);
     if (!actueel()) return;
     const opnieuw = () => actueel() ? batchuitvoering(batchnummer) : undefined;
     const fout = (e: unknown) => { if (actueel()) melding((e as Error).message, "fout"); };
@@ -104,7 +106,9 @@ export async function batchuitvoering(batchnummer?: string): Promise<void> {
         h("p", { class: "sub" }, "Vrijgegeven en lopende batches met Control Recipe. Na de laatste verplichte receptfase is de batch voltooid; bij een herbewerking pas als alles opnieuw is gedaan en gekeurd."))),
       batchnummer ? h("p", { class: "sub" }, `Alleen batch ${batchnummer}. `, h("a", { href: "#/productie/uitvoering" }, "Alle batches tonen")) : null,
       lijst.length && !batchnummer ? h("div", { class: "filters" }, h("label", {}, "Toon ", stateFilter)) : null,
-      lijst.length ? cards : h("p", { class: "leeg" }, "Geen vrijgegeven of lopende batches met Control Recipe binnen je bevoegdheid."));
+      lijst.length ? cards : h("p", { class: "leeg" }, "Geen vrijgegeven of lopende batches met Control Recipe binnen je bevoegdheid."),
+      // D199: lots die zonder batches worden gemaakt, met dezelfde handeling voor de ploegleider.
+      lots.length ? h("div", { class: "direct-lots" }, h("h2", {}, "Lots zonder batches"), lots.map(l => lotCard(l, tabel as never, () => opnieuw(), actueel))) : null);
     if (lijst.length) render();
   } catch (e) {
     if (actueel()) toon(kop, h("p", { class: "foutmelding", role: "alert" }, (e as Error).message));

@@ -1,8 +1,12 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
-CREATE OR REPLACE FUNCTION work_advance_confirmed(p_request uuid,p_job uuid,p_expected integer,p_reason text,p_password text) RETURNS jsonb
-LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+CREATE OR REPLACE FUNCTION fabriek.work_advance_confirmed(p_request uuid, p_job uuid, p_expected integer, p_reason text, p_password text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
 DECLARE actor uuid; auth text; j job_order%ROWTYPE; product uuid; prev job_order_advance%ROWTYPE; shift record; f text[]; nr text; result job_order_advance%ROWTYPE;
 BEGIN
     actor:=execution_transaction_actor();
@@ -13,6 +17,7 @@ BEGIN
     SELECT product_id INTO product FROM production_order WHERE id=j.production_order_id FOR UPDATE;
     PERFORM 1 FROM work_request WHERE id=j.work_request_id FOR UPDATE;
     PERFORM 1 FROM batch WHERE id=(SELECT batch_id FROM job_order WHERE id=p_job) FOR UPDATE;
+    PERFORM 1 FROM lot WHERE id=(SELECT lot_id FROM job_order WHERE id=p_job) FOR UPDATE;
     SELECT * INTO j FROM job_order WHERE id=p_job FOR UPDATE;
     IF authorization_permits(actor,'dispatch.release',planning_area_code(j.hierarchy_id),product,NULL) IS NOT TRUE THEN
         RAISE EXCEPTION 'Werk naar voren halen doet de ploegleider' USING ERRCODE='42501';
@@ -33,8 +38,9 @@ BEGIN
     INSERT INTO job_order_advance(id,job_order_id,dispatch_id,planned_start,shift_name,advanced_by,valid_until,reason)
     VALUES (p_request,p_job,(job_order_active_dispatch(p_job)).id,j.planned_start,shift.naam,actor,shift.eind_op,btrim(p_reason)) RETURNING * INTO result;
     SELECT batchnummer INTO nr FROM batch WHERE id=j.batch_id;
-    INSERT INTO melding(soort,ernst,tekst,batchnummer,product_id,voor_rollen,bron_id)
+    IF j.lot_id IS NOT NULL THEN SELECT lotnummer INTO nr FROM lot WHERE id=j.lot_id; END IF;
+    INSERT INTO melding(soort,ernst,tekst,batchnummer,lotnummer,product_id,voor_rollen,bron_id)
     VALUES ('vervroegd','info',format('%s naar voren gehaald door %s (gepland %s): %s',nr,(SELECT gebruikersnaam FROM gebruiker WHERE id=actor),
-            to_char(j.planned_start AT TIME ZONE fabriekstijdzone(),'DD-MM HH24:MI'),btrim(p_reason)),nr,product,ARRAY['planner','productiemanager'],result.id);
-    RETURN jsonb_build_object('status','advanced','valid_until',result.valid_until,'shift_name',result.shift_name,'batchnummer',nr);
-END $$;
+            to_char(j.planned_start AT TIME ZONE fabriekstijdzone(),'DD-MM HH24:MI'),btrim(p_reason)),CASE WHEN j.lot_id IS NULL THEN nr END,CASE WHEN j.lot_id IS NOT NULL THEN nr END,product,ARRAY['planner','productiemanager'],result.id);
+    RETURN jsonb_build_object('status','advanced','valid_until',result.valid_until,'shift_name',result.shift_name,'batchnummer',CASE WHEN j.lot_id IS NULL THEN nr END,'lotnummer',CASE WHEN j.lot_id IS NOT NULL THEN nr END);
+END $function$;

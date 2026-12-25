@@ -1,9 +1,6 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- Zonder vastgelegde reden houdt de momentopname haar oude vorm; lopende beoordelingen blijven geldig.
--- D151: de MOC-momentopname bevat de lotgrondslagen van materialen.
--- fabriek.recipe_review_snapshot(uuid)
 CREATE OR REPLACE FUNCTION fabriek.recipe_review_snapshot(p_version uuid)
  RETURNS jsonb
  LANGUAGE sql
@@ -38,7 +35,8 @@ AS $function$
    THEN jsonb_build_object(
  'recipe_instruction_adjustment',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_instruction_adjustment x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
  'recipe_execution_option',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_execution_option x WHERE x.recipe_version_id=v.id),'[]'::jsonb))
-   ELSE '{}'::jsonb END) || coalesce((SELECT jsonb_build_object('recipe_lot_formation',to_jsonb(f))
+   ELSE '{}'::jsonb END) || coalesce((SELECT jsonb_build_object('recipe_direct_lot',to_jsonb(d)) FROM recipe_direct_lot d WHERE d.recipe_version_id=v.id),'{}'::jsonb)
+              || coalesce((SELECT jsonb_build_object('recipe_lot_formation',to_jsonb(f))
                  FROM recipe_lot_formation f WHERE f.recipe_version_id=v.id),'{}'::jsonb)
               || COALESCE((SELECT jsonb_build_object('recipe_lot_parameter_scale',jsonb_agg(to_jsonb(s) ORDER BY s.id))
                  FROM recipe_lot_parameter_scale s WHERE s.recipe_version_id=v.id HAVING count(*)>0),'{}'::jsonb)

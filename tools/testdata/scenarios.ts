@@ -1,5 +1,6 @@
 // Afzonderlijke fictieve uitzonderingsorders (#151-B); uitsluitend echte MES-API's.
-import { api, sessie, nieuwId, uren, dagen, v } from "./kern.js";
+import { api, sessie, nieuwId, uren, dagen, minuten, op, v } from "./kern.js";
+import { issueDirectLot, planDirectLot, runDirectStep, type DirectRecipe } from "./direct.js";
 import { planWeek, geefVrij, type Context } from "./productie.js";
 
 export async function planUitzonderingen(c: Context) {
@@ -89,6 +90,39 @@ export async function referenceChoices(c: Context) {
   const { rows: [r] } = await c.k.eigenaar.query(`SELECT count(DISTINCT k.id)::int AS calculated FROM fabriek.control_recipe_calculation k
     JOIN fabriek.control_recipe_revision v ON v.id=k.revision_id JOIN fabriek.control_recipe cr ON cr.id=v.control_recipe_id WHERE cr.job_order_id=ANY($1::uuid[])`, [jobs.slice(0, 2).map(j => j.id)]);
   if (r.calculated !== 2) throw new Error("Berekende hoeveelheid ontbreekt in de Control Recipes van SCN-KEUZE");
+}
+
+
+// SCN-DIRECT (D199): drie lots van REF-DIR zonder batches: één gereed, één bezig en één uitgegeven voor vandaag.
+// De start hoort bij de echte klok (een lot start niet vóór zijn geplande dag); bij het terugzetten gaan alle tijden mee.
+export async function directLots(c: Context, recipe: DirectRecipe) {
+  const { k, stam } = c, stop = c.stop;
+  const plan = (at: Date, mixer: number, person: string) => op(at, () => planDirectLot(k, stam, recipe, at, stam.referentie.direct[mixer], person, "SCN-DIRECT", undefined,
+    { start: new Date().toISOString(), end: v(uren(at, 8)) }));
+  const values = (dryness: number): Record<string, [number | null, number]> => ({ "S1.1": [80, 80.4], "S1.2": [null, 1496], "S3.1": [80, 79.8], "S3.2": [null, 1503], "S3.3": [5, 5.1],
+    "S17.1": [95, 94.6], "S17.2": [null, 1498], "S18.1": [80, 80.2], "S18.2": [null, 1501], "S18.3": [null, dryness] });
+  const pcs: Record<string, string> = { PS1: "PC-01", PS3: "PC-03", PS17: "PC-17", PS18: "PC-18" };
+  const step = (at: Date, number: string, code: string, equipment?: string, by = "mes.operator") => op(at, () => runDirectStep(k, number, code, pcs[code], values(3), equipment, by));
+
+  const done = await plan(dagen(stop, -2), 0, "mes.operator");
+  await op(minuten(dagen(stop, -2), 5), () => issueDirectLot(k, done.job));
+  await step(minuten(dagen(stop, -2), 20), done.number, "PS1", "REF-MIX-5");
+  await step(minuten(dagen(stop, -2), 90), done.number, "PS3");
+  await step(minuten(dagen(stop, -2), 150), done.number, "PS17");
+  const last = await step(minuten(dagen(stop, -2), 210), done.number, "PS18");
+  await op(minuten(dagen(stop, -2), 260), async () => {
+    await api(k, "POST", `/registraties/${last.id}/waarden`, await sessie(k, "mes.quality", "PC-20"), { waarden: [{ id: nieuwId(), veldcode: "S18.3", setting: null, gemeten: 3 }] });
+    const { rows: [inspection] } = await k.eigenaar.query("SELECT id FROM fabriek.keuring WHERE stapregistratie_id=$1", [last.id]);
+    await api(k, "POST", `/keuringen/${inspection.id}/besluit`, await sessie(k, "mes.quality.approver"), { besluit: "vrijgegeven", wachtwoord: "demo" });
+  });
+  const running = await plan(minuten(stop, -120), 1, "mes.operator");
+  await op(minuten(stop, -115), () => issueDirectLot(k, running.job));
+  await step(minuten(stop, -100), running.number, "PS1", "REF-MIX-6");
+  const ready = await plan(minuten(stop, -20), 2, "mes.operator");
+  await op(minuten(stop, -10), () => issueDirectLot(k, ready.job));
+  const { rows } = await k.eigenaar.query("SELECT l.status, j.status AS job FROM fabriek.lot l JOIN fabriek.job_order j ON j.lot_id=l.id WHERE l.direct_product_id=$1 ORDER BY l.lotnummer", [recipe.product]);
+  if (JSON.stringify(rows.map(r => [r.status, r.job])) !== JSON.stringify([["gereed", "completed"], ["in_productie", "in_execution"], ["in_productie", "dispatched"]]))
+    throw new Error("SCN-DIRECT onvolledig: " + JSON.stringify(rows));
 }
 
 

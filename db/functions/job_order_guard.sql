@@ -1,8 +1,12 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
-CREATE OR REPLACE FUNCTION job_order_guard() RETURNS trigger
-LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+CREATE OR REPLACE FUNCTION fabriek.job_order_guard()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
 DECLARE wr work_request%ROWTYPE; source work_request%ROWTYPE; o production_order%ROWTYPE; ctx record; effective uuid;
 BEGIN
     IF TG_OP = 'DELETE' THEN
@@ -40,6 +44,9 @@ BEGIN
             PERFORM 1 FROM work_request WHERE id IN (OLD.work_request_id, NEW.work_request_id) ORDER BY id FOR UPDATE;
             SELECT * INTO source FROM work_request WHERE id = OLD.work_request_id;
             SELECT * INTO wr FROM work_request WHERE id = NEW.work_request_id;
+            IF 'direct_lot' IN (source.production_mode, wr.production_mode) THEN
+                RAISE EXCEPTION 'Een rechtstreeks lot heeft geen batches; indelen kan niet' USING ERRCODE='55000';
+            END IF;
             IF source.status <> 'planned' OR wr.status <> 'planned' THEN
                 RAISE EXCEPTION 'De samenstelling van een gevormd of geannuleerd lot ligt vast' USING ERRCODE='55000';
             END IF;
@@ -73,6 +80,11 @@ BEGIN
            AND (OLD.status <> 'planned' OR NEW.status <> 'planned') THEN
             RAISE EXCEPTION 'Vrijgegeven werk wijzigt alleen na intrekking van de vrijgave' USING ERRCODE='55000';
         END IF;
+        -- D199: het lotcontract ligt vast vanaf de eerste uitgifte; een andere hoeveelheid is een nieuwe planning.
+        IF OLD.lot_id IS NOT NULL AND (NEW.recipe_release_id, NEW.planned_quantity, NEW.measurement_unit_id)
+           IS DISTINCT FROM (OLD.recipe_release_id, OLD.planned_quantity, OLD.measurement_unit_id) THEN
+            RAISE EXCEPTION 'Recept en hoeveelheid van een uitgegeven lot liggen vast; annuleer het en plan een nieuw lot' USING ERRCODE='55000';
+        END IF;
         IF NEW.status <> 'planned' OR (NEW.recipe_release_id, NEW.planned_quantity, NEW.measurement_unit_id, NEW.planned_start)
            IS NOT DISTINCT FROM (OLD.recipe_release_id, OLD.planned_quantity, OLD.measurement_unit_id, OLD.planned_start) THEN
             RETURN NEW;
@@ -82,7 +94,7 @@ BEGIN
     IF NEW.work_request_id IS NOT NULL THEN
         SELECT * INTO wr FROM work_request WHERE id = NEW.work_request_id FOR UPDATE;
         IF NOT FOUND THEN RAISE EXCEPTION 'Onbekend work request' USING ERRCODE='23503'; END IF;
-        IF wr.status <> 'planned' THEN
+        IF wr.status <> 'planned' AND NOT (wr.status = 'lot_issued' AND TG_OP = 'UPDATE') THEN
             RAISE EXCEPTION 'Work request is niet meer in planning' USING ERRCODE='55000';
         END IF;
     END IF;
@@ -96,6 +108,18 @@ BEGIN
     IF ctx.product_id <> o.product_id THEN
         RAISE EXCEPTION 'Recept hoort bij een ander product dan de order' USING ERRCODE='23514';
     END IF;
+    IF recipe_is_direct_lot(ctx.recipe_version_id) IS DISTINCT FROM (coalesce(wr.production_mode,'batches') = 'direct_lot') THEN
+        RAISE EXCEPTION '%', CASE WHEN wr.production_mode = 'direct_lot' THEN 'Kies voor dit lot een recept dat rechtstreeks een lot maakt'
+            ELSE 'Dit recept maakt rechtstreeks een lot; plan een lot in plaats van batches' END USING ERRCODE='23514';
+    END IF;
+    IF wr.production_mode = 'direct_lot' THEN
+        IF NEW.recipe_release_id <> wr.norm_recipe_release_id THEN
+            RAISE EXCEPTION 'Het recept van een gepland lot ligt vast; annuleer het lot en plan een nieuw lot' USING ERRCODE='23514';
+        END IF;
+        IF NEW.production_order_id <> wr.production_order_id OR EXISTS (SELECT 1 FROM job_order x WHERE x.work_request_id = wr.id AND x.id <> NEW.id) THEN
+            RAISE EXCEPTION 'Een rechtstreeks lot heeft precies één opdracht' USING ERRCODE='23514';
+        END IF;
+    END IF;
     effective := recipe_effective_release(ctx.master_recipe_id, NEW.planned_start, clock_timestamp());
     IF effective IS DISTINCT FROM ctx.recipe_version_id THEN
         RAISE EXCEPTION 'Receptrevisie is op het geplande begin niet de effectieve vrijgave' USING ERRCODE='23514';
@@ -107,4 +131,4 @@ BEGIN
         PERFORM job_order_lot_match(NEW.id, NEW.work_request_id, NEW.production_order_id, ctx.recipe_version_id);
     END IF;
     RETURN NEW;
-END $$;
+END $function$;

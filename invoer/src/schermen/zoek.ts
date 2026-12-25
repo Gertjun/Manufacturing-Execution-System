@@ -124,7 +124,7 @@ function toonLot(lot: LotDetail, lotStappen: Awaited<ReturnType<typeof stappen>>
 
   toon(
     h("div", { class: "kop" }, h("div", {}, h("p", { class: "sub" }, "Lot"), h("h1", { class: "getal" }, lot.lotnummer),
-      h("p", { class: "sub" }, `Batches: ${lot.batches.join(", ")}`)), h("span", { class: `label ${lot.rework ? "label-wacht" : "label-open"}` }, lot.rework ? "Herbewerking open" : statusTekst[lot.status] ?? lot.status)),
+      h("p", { class: "sub" }, lot.batches.length ? `Batches: ${lot.batches.join(", ")}` : "Zonder batches gemaakt")), h("span", { class: `label ${lot.rework ? "label-wacht" : "label-open"}` }, lot.rework ? "Herbewerking open" : statusTekst[lot.status] ?? lot.status)),
     lot.rework ? h("p", { class: "waarschuwing", style: "margin-top:16px" }, reworkText(lot.rework)) : null,
     zoekVorm(lot.lotnummer),
     // Herbewerking: Kwaliteit of de productiemanager maakt hem aan in het portaal; daarna staat het lot klaar in die stap (#61, D57).
@@ -133,8 +133,8 @@ function toonLot(lot: LotDetail, lotStappen: Awaited<ReturnType<typeof stappen>>
       : null,
     h("h2", {}, "Geschiedenis van het lot"),
     lot.registraties.length ? regLijst(lot.registraties) : h("p", { class: "leeg" }, "Nog geen registraties."),
-    h("h2", {}, "Batches in dit lot"),
-    h("ul", { class: "lijst" }, lot.batches.map((b) => h("li", {}, h("a", { class: "rij", href: `#/zoek/${b}` }, h("span", { class: "rij-hoofd" }, b), h("span", { class: "knop knop-klein" }, "Bekijken"))))),
+    lot.batches.length ? h("h2", {}, "Batches in dit lot") : null,
+    lot.batches.length ? h("ul", { class: "lijst" }, lot.batches.map((b) => h("li", {}, h("a", { class: "rij", href: `#/zoek/${b}` }, h("span", { class: "rij-hoofd" }, b), h("span", { class: "knop knop-klein" }, "Bekijken"))))) : null,
   );
 }
 

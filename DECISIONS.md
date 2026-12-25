@@ -1491,3 +1491,22 @@ Uitwerking van D160/K4 en K5. Migratie 0294 (alleen lezen), geen nieuwe bevoegdh
 - **Fictieve stapnamen** heten "Processtap 1" tot en met "Processtap 18" (wijzigt de voorbeeldnaam uit D1). Bestaande databases houden hun eigen namen.
 - **Testdata:** REF-RECEPT heeft een berekende hoeveelheid (regel DOSERING) en een uitvoeringskeuze (Rustig of Vlot). Order SCN-KEUZE heeft twee uitgegeven batches om die te proberen (D158).
 - **Handleidingen:** stilstand melden en beëindigen gebeurt op de vloer; Maintenance leest mee. De vier handleidingen blijven concept tot de Windows-test.
+
+## D198 – Zelf rollen samenstellen blijft uit tot de echte server wordt ingericht (K3, #192; 25 december 2026)
+
+- **Besluit (Geert, volgens advies):** het beheer van eigen rollen is als proef gebouwd (0261, `tools/security-gui`) en blijft uit. De vaste rollen werken gewoon.
+- **Wanneer dan wel:** bij het inrichten van de echte server, samen met het beheerprogramma, de beveiligde verbinding, de herstelproef en de beveiligingsreview (SEC-R01 t/m R11).
+- **Gevolg:** het is geen onderdeel meer van fase 6.1 en houdt de Windows-test niet tegen. De keuze uit D160/K3 om het ooit te willen, blijft staan.
+
+## D199 – Een recept kan rechtstreeks een lot maken, zonder batches (uitwerking van D161/K7; 25 december 2026)
+
+- **De engineer kiest per receptversie** (onderdeel 7 van de receptinhoud): met batches, of rechtstreeks een lot. Het product en de processtap leggen dat niet vast. Bij een rechtstreeks lot loopt elke gekoppelde stap per lot, ook een stap die bij andere producten per batch loopt.
+- **Grenzen en hoeveelheden:** per grens en per materiaal kiest de engineer vast, met de geplande lothoeveelheid mee, of naar een eerdere weging van hetzelfde lot. Een grondslag op batches, een schaalregel of een uitvoeringskeuze houdt de vrijgave tegen; er wordt nooit iets stil ingevuld.
+- **Planning:** één opdracht per lot, met het lotnummer uit de nummering van het product. Zonder ingestelde nummering kan het niet worden uitgegeven. Geen hulpbatch, geen batchnummer, geen lotnorm.
+- **Uitgifte:** bij de eerste uitgifte ontstaat het lot en worden recept, hoeveelheden en grenzen vastgezet. Intrekken kan tot de start; opnieuw uitgeven geeft hetzelfde lot. Recept en hoeveelheid veranderen dan niet meer, de tijd wel. Annuleren vóór de start laat lot en nummer vervallen.
+- **Uitvoering:** het lot start niet vóór de geplande dag, tenzij de ploegleider het naar voren haalt (D186). Hij kan een lopend lot vasthouden en vrijgeven, met reden en wachtwoord. Is het laatste werk gedaan en gekeurd, dan is de opdracht klaar. Keurt Kwaliteit af, dan is het lot geblokkeerd en sluit de opdracht.
+- **Alleen met verbinding.** Zulke lots zitten niet in het werkpakket en papier nainvoeren kan nog niet (#193).
+- **Wijzigt het ontwerp uit [RECOVERY-6.1-K7-BOUNDARY.md](docs/project/RECOVERY-6.1-K7-BOUNDARY.md) op één punt:** dat ontwerp wilde aparte tabellen voor lots, registraties, metingen en keuringen. Gekozen is om de bestaande te gebruiken; een rechtstreeks lot is herkenbaar aan zijn eigen product (`lot.direct_product_id`).
+  - **Waarom:** alle bewaking op metingen, keuringen, herbewerking en vastgezette recepten geldt dan meteen ook hier. Met aparte tabellen moest elke regel dubbel worden gemaakt en bijgehouden.
+  - **Prijs:** functies die "een lot heeft batches" aannamen, moesten worden aangepast. Rechten volgen daarom overal het product van het lot (`lot_scope_products`). Een los leeg lot kan niet ontstaan: de database eist uitgifte en vastgezet recept.
+- Migratie 0302. Geen nieuwe rollen of rechten. Bestaande recepten, batches en lots veranderen niet.

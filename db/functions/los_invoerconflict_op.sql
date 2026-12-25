@@ -1,8 +1,11 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
-CREATE OR REPLACE FUNCTION los_invoerconflict_op(p_conflict uuid, p_keuze text, p_door uuid, p_reden text DEFAULT NULL)
-RETURNS void LANGUAGE plpgsql SET search_path=pg_catalog,fabriek,public,pg_temp AS $$
+CREATE OR REPLACE FUNCTION fabriek.los_invoerconflict_op(p_conflict uuid, p_keuze text, p_door uuid, p_reden text DEFAULT NULL::text)
+ RETURNS void
+ LANGUAGE plpgsql
+ SET search_path TO 'pg_catalog', 'fabriek', 'public', 'pg_temp'
+AS $function$
 DECLARE
     v_c     invoerconflict%ROWTYPE;
     v_reg stapregistratie%ROWTYPE;
@@ -29,7 +32,7 @@ BEGIN
     v_permission:=CASE WHEN v_kw THEN 'inspection.decide' ELSE 'execution.correct' END;
     IF NOT authorization_permits(p_door,v_permission,NULL,v_reg.product_id,NULL)
            OR (v_reg.lot_id IS NOT NULL AND EXISTS (
-               SELECT 1 FROM batch b WHERE b.lot_id=v_reg.lot_id
+               SELECT 1 FROM lot_scope_products(v_reg.lot_id) b WHERE true
                  AND NOT authorization_permits(p_door,v_permission,NULL,b.product_id,NULL))) THEN
         RAISE EXCEPTION 'Geen actuele MES-conflictbeslisbevoegdheid' USING ERRCODE='42501';
     END IF;
@@ -64,4 +67,4 @@ BEGIN
     UPDATE invoerconflict SET status = p_keuze, opgelost_door = p_door, opgelost_op = now(),
                               reden = left(nullif(btrim(p_reden), ''), 500)
      WHERE id = p_conflict;
-END $$;
+END $function$;

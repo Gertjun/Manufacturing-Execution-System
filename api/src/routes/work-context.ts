@@ -8,7 +8,7 @@ export const WorkContext = Type.Object({
   order: Type.Union([Type.String(), Type.Null()]), lot: Type.Union([Type.String(), Type.Null()]),
 }, { description: "Product, recept met revisie, productieorder en lot van de batch, om te tonen (H4)" });
 
-/** Vult work_context bij rijen die de persoon al mag zien. Rijen zonder batchnummer blijven zoals ze zijn. */
+/** Vult work_context bij rijen die de persoon al mag zien, op batchnummer of op het nummer van een rechtstreeks lot (D199). Andere rijen blijven zoals ze zijn. */
 export async function withWorkContext<T extends object>(db: Db, rows: T[], numberOf: (row: T) => string | null | undefined): Promise<T[]> {
   const numbers = [...new Set(rows.map(numberOf).filter((n): n is string => !!n))];
   if (!numbers.length) return rows;

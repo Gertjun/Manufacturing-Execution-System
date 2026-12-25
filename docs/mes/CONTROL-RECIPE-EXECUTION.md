@@ -353,4 +353,6 @@ Test-ID's: F6-148-K01–K12 (API) en F6-148-C1/C2 (Chrome). Bestaande regressies
 
 ## D161 – recepttoepassing bepaalt uitvoeringsniveau (K7)
 
+**Gebouwd voor lots zonder batches (D199, migratie 0302).** De receptversie legt vast dat ze rechtstreeks een lot maakt (`recipe_direct_lot`); het lot gebruikt hetzelfde vastgezette lotcontract als een gevormd lot, zonder batchleden. Per receptfase kiezen tussen batch en lot in een recept met batches staat nog open (ROADMAP #193).
+
 De eerdere globale stap-/lotvormingsaannames gelden niet voor toekomstige directe lots zonder batches. De vrijgegeven recepttoepassing bepaalt batch/lot; dezelfde fysieke processtap mag verschillende producten op beide niveaus uitvoeren. Direct lot heeft één bevroren uitvoeringscontract bij geldige werkuitgifte en geen batchleden; batchafhankelijke grondslag is niet toegestaan. Bestaande batch→lotcontracten, exacte toepassingsidentiteit, D151, 0188/0201 en D129 blijven. Zie [herstelcontract §7](../project/RECOVERY-6.1.md#7-k7--receptgebonden-uitvoeringsniveau-en-directe-lots-d161). Nog geen schema- of API-activering; historische contracten niet wijzigen.

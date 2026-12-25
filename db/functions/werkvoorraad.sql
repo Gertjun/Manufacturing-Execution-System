@@ -44,6 +44,19 @@ BEGIN
               FROM herbewerking h JOIN batch b ON b.id = h.batch_id
              WHERE h.status = 'open' AND h.processtap_id = v_stap.id AND b.status = 'in_productie'
                AND NOT EXISTS (SELECT 1 FROM stapregistratie r WHERE r.batch_id = b.id AND r.status = 'open')
+            UNION ALL
+            -- D199: rechtstreekse lots op deze stap.
+            SELECT 'lot', l.lotnummer, coalesce((SELECT max(p.completed_at) FROM lot_contract_progress(l.id) p WHERE p.position<n.position), l.aangemaakt_op)
+              FROM lot l
+              CROSS JOIN LATERAL (SELECT p.* FROM lot_contract_progress(l.id) p WHERE p.state<>'done' ORDER BY p.position LIMIT 1) n
+             WHERE l.direct_product_id IS NOT NULL AND l.status = 'in_productie' AND n.state = 'todo' AND n.step_id = v_stap.id AND direct_lot_startable(l.id)
+               AND NOT EXISTS (SELECT 1 FROM herbewerking h WHERE h.lot_id = l.id AND h.status = 'open')
+               AND NOT EXISTS (SELECT 1 FROM keuring k JOIN stapregistratie x ON x.id = k.stapregistratie_id WHERE k.status = 'open' AND x.lot_id = l.id)
+            UNION ALL
+            SELECT 'lot', l.lotnummer, h.aangemaakt_op
+              FROM herbewerking h JOIN lot l ON l.id = h.lot_id
+             WHERE l.direct_product_id IS NOT NULL AND h.status = 'open' AND h.processtap_id = v_stap.id AND l.status IN ('in_productie', 'gereed')
+               AND NOT EXISTS (SELECT 1 FROM stapregistratie r WHERE r.lot_id = l.id AND r.status = 'open')
         ) x
          ORDER BY 3;
     ELSE
@@ -69,7 +82,7 @@ BEGIN
             SELECT 'lot', l.lotnummer, coalesce((SELECT max(p.completed_at) FROM lot_contract_progress(l.id) p WHERE p.position<n.position), l.aangemaakt_op)
               FROM lot l
               CROSS JOIN LATERAL (SELECT p.* FROM lot_contract_progress(l.id) p WHERE p.state<>'done' ORDER BY p.position LIMIT 1) n
-             WHERE l.status = 'in_productie' AND n.state = 'todo' AND n.step_id = v_stap.id
+             WHERE l.status = 'in_productie' AND n.state = 'todo' AND n.step_id = v_stap.id AND direct_lot_startable(l.id)
                AND NOT EXISTS (SELECT 1 FROM herbewerking h WHERE h.lot_id = l.id AND h.status = 'open')
                AND NOT EXISTS (SELECT 1 FROM keuring k JOIN stapregistratie x ON x.id = k.stapregistratie_id
                                 WHERE k.status = 'open' AND x.lot_id = l.id)

@@ -1,10 +1,12 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- Instructie bevestigen: ook voor een lotstap volgens het bevroren lotcontract (D148).
-CREATE OR REPLACE FUNCTION control_recipe_instruction_confirm(p_id uuid,p_reg uuid,p_code text,p_shown_text text,p_device_at timestamptz,
-    p_operator uuid,p_pc uuid) RETURNS jsonb
-LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+CREATE OR REPLACE FUNCTION fabriek.control_recipe_instruction_confirm(p_id uuid, p_reg uuid, p_code text, p_shown_text text, p_device_at timestamp with time zone, p_operator uuid, p_pc uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
 DECLARE actor uuid; prev control_recipe_instruction_confirmation%ROWTYPE; r stapregistratie%ROWTYPE; j uuid; rev uuid; i record;
 BEGIN
     actor:=execution_transaction_actor();
@@ -29,7 +31,7 @@ BEGIN
     IF NOT FOUND THEN RAISE EXCEPTION 'Registratie bestaat niet' USING ERRCODE='23503'; END IF;
     -- D148: een lotstap volgens het bevroren lotcontract.
     IF EXISTS (SELECT 1 FROM lot_contract_attempt WHERE registration_id=p_reg) THEN
-        IF EXISTS (SELECT 1 FROM batch b WHERE b.lot_id=r.lot_id
+        IF EXISTS (SELECT 1 FROM lot_scope_products(r.lot_id) b WHERE true
                    AND authorization_permits(actor,'execution.record',NULL,b.product_id,NULL) IS NOT TRUE) THEN
             RAISE EXCEPTION 'Geen actuele bevoegdheid om dit lot uit te voeren' USING ERRCODE='42501';
         END IF;
@@ -82,4 +84,4 @@ BEGIN
     VALUES (p_id,p_reg,rev,p_code,i.element_code,p_shown_text,actor,p_operator,p_pc,
         CASE WHEN p_device_at IS NULL OR NOT isfinite(p_device_at) THEN NULL ELSE p_device_at END);
     RETURN jsonb_build_object('status','confirmed','id',p_id);
-END $$;
+END $function$;

@@ -124,9 +124,9 @@ select, textarea, input[type="text"], input[type="password"], input[type="number
 .recipe-filters { align-items: end; }
 /* 69: dezelfde kolombreedtes in elk lot, zodat de tabellen onder elkaar kloppen. */
 @media screen and (min-width: 1100px) {
-  .job-table { table-layout: fixed; } .job-table .knoppen { justify-content: flex-start; }
-  .job-table th:nth-child(1) { width: 4%; } .job-table th:nth-child(2) { width: 11%; } .job-table th:nth-child(3) { width: 11%; } .job-table th:nth-child(4) { width: 11%; }
-  .job-table th:nth-child(5) { width: 9%; } .job-table th:nth-child(6) { width: 15%; } .job-table th:nth-child(7) { width: 17%; } .job-table th:nth-child(8) { width: 22%; }
+  .job-table { table-layout: fixed; } .job-table .knoppen { justify-content: flex-start; flex-wrap: wrap; margin-top: 0; }
+  .job-table th:nth-child(1) { width: 4%; } .job-table th:nth-child(2) { width: 15%; } .job-table th:nth-child(3) { width: 14%; } .job-table th:nth-child(4) { width: 11%; }
+  .job-table th:nth-child(5) { width: 11%; } .job-table th:nth-child(6) { width: 13%; } .job-table th:nth-child(7) { width: 13%; } .job-table th:nth-child(8) { width: 19%; }
 }
 .code-cell { white-space: nowrap; }
 .code-cell > .sub { white-space: normal; }
@@ -719,6 +719,7 @@ a.merk:hover { text-decoration: underline; }
   .tegel-getal { font-size: var(--text-xl); }
   .filters { gap: var(--space-3); }
   .filters select, .filter select { max-width: 100%; }
+  .kiezer select { min-width: 0; }
   .filter.breed input { width: 100%; }
 
   /* Tabellen als kaartjes: elke regel een kaart, elke cel "kop: waarde". */
@@ -775,7 +776,7 @@ a.merk:hover { text-decoration: underline; }
 
 /* Specificaties (#80, D73): het concept valt op naast de geldige versie. */
 .spec-concept { font-weight: 700; color: var(--actie); }
-.kiezer { display: inline-flex; align-items: center; gap: var(--space-2); font-weight: 700; }
+.kiezer { display: inline-flex; max-width: 100%; align-items: center; gap: var(--space-2); font-weight: 700; }
 
 /* Rooster in Beheer → Diensten en ploegen (#86): de dagen van de cyclus naast elkaar. */
 .rooster-patroon { list-style: none; display: flex; flex-wrap: wrap; gap: var(--space-2); padding: 0; margin: var(--space-3) 0 0; }

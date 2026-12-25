@@ -135,7 +135,7 @@ try {
   await page.waitForTimeout(500);
   await shot("04-per-week");
   const lots = Number((await page.locator(".tegel").nth(2).locator(".tegel-getal").innerText()).trim());
-  const [{ gereed }] = await q("SELECT count(*)::int AS gereed FROM fabriek.lot WHERE aangemaakt_op >= now() - interval '91 days'");
+  const [{ gereed }] = await q("SELECT count(*)::int AS gereed FROM fabriek.lot WHERE aangemaakt_op >= now() - interval '91 days' AND NOT (direct_product_id IS NOT NULL AND status = 'in_productie')");
   check("Lots gereed (90 dagen) ongeveer gelijk aan aantal lots", Math.abs(lots - gereed) <= 2, `${lots} vs ${gereed}`);
   // #60: batches gestart per week, dezelfde soort grafiek; de staven tellen op tot de tegel.
   const gestartSec = page.locator("section", { has: page.getByRole("heading", { name: "Batches gestart per week" }) });

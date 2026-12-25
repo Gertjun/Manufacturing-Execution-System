@@ -1451,3 +1451,15 @@ BEGIN
    GRANT EXECUTE ON FUNCTION fabriek.batch_work_context(text[]),fabriek.planning_staffing(uuid[]),fabriek.planning_occupancy(uuid) TO mes_app;
  END IF;
 END $$;
+
+-- 0302 (D199): rechtstreekse lots. De app kiest, plant en leest alleen via de functies; ontstaan, start en einde horen bij de database.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=302) THEN
+   REVOKE ALL ON TABLE fabriek.recipe_direct_lot,fabriek.lot_execution_hold FROM mes_app;
+   GRANT EXECUTE ON FUNCTION fabriek.recipe_set_direct_lot(uuid,integer,boolean),
+     fabriek.planning_direct_lot_create(uuid,uuid,uuid,numeric,uuid,timestamptz,timestamptz,text),
+     fabriek.direct_lot_startable(uuid),fabriek.lot_scope_products(uuid),fabriek.direct_lot_read(text),fabriek.direct_lot_overview(),
+     fabriek.direct_lot_hold_set(uuid,text,text,text),fabriek.direct_lot_hold_release(uuid,uuid,text,text) TO mes_app;
+ END IF;
+END $$;

@@ -88,6 +88,17 @@ const routes: FastifyPluginAsyncTypebox = async app => {
     body: Type.Object({ id: Id, batch_id: Id, reason: Reason, password: Password }, strict), response: { 200: Status } } },
     async req => confirmed(await fn<{ status: string }>(req, "SELECT batch_hold_set($1,$2,$3,$4) AS data",
       [req.body.id, req.body.batch_id, req.body.reason, req.body.password])));
+  // D199: hetzelfde voor een rechtstreeks lot.
+  app.get("/lot-execution", { preHandler: personalSession, schema: { tags, description: "Uitgegeven en lopende lots zonder batches: stand, stappen en vasthouden (D199).",
+    response: { 200: Type.Array(Data) } } }, async req => fn(req, "SELECT direct_lot_overview() AS data", []));
+  app.post("/lot-holds", { preHandler: personalSession, schema: { tags,
+      body: Type.Object({ id: Id, lot_number: Type.String({ minLength: 3, maxLength: 30 }), reason: Reason, password: Password }, strict), response: { 200: Data } } },
+    async req => confirmed(await fn<{ status: string }>(req, "SELECT direct_lot_hold_set($1,$2,$3,$4) AS data",
+      [req.body.id, req.body.lot_number, req.body.reason, req.body.password])));
+  app.post("/lot-holds/:id/release", { preHandler: personalSession, schema: { tags, params: Params,
+      body: Type.Object({ id: Id, reason: Reason, password: Password }, strict), response: { 200: Data } } },
+    async req => confirmed(await fn<{ status: string }>(req, "SELECT direct_lot_hold_release($1,$2,$3,$4) AS data",
+      [req.body.id, req.params.id, req.body.reason, req.body.password])));
   app.post("/holds/:id/release", { preHandler: personalSession, schema: { tags, params: Params,
     description: "Vasthouden opheffen met reden en wachtwoord. request_id maakt herhaling veilig.",
     body: Type.Object({ request_id: Id, reason: Reason, password: Password }, strict), response: { 200: Status } } },

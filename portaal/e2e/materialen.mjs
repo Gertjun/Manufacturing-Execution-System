@@ -64,6 +64,7 @@ try {
   console.log("\nTestdata: materialen in lotfasen (D151)");
   const lotQuantities = await q(`SELECT q->>'code' AS code, (q->>'quantity')::float8 AS qty, (q->>'actual')::float8 AS actual,
       (q->>'reference')::float8 AS reference FROM fabriek.lot_contract_snapshot s
+      JOIN fabriek.lot n ON n.id = s.lot_id AND n.direct_product_id IS NULL -- lots zonder batches: direct-lot.mjs
       CROSS JOIN LATERAL jsonb_array_elements(s.evidence->'candidate'->'material_quantities') q`);
   check("Elk lot heeft bevroren hoeveelheden voor de lotmaterialen", lotQuantities.length > 0
     && lotQuantities.every((x) => Math.abs(x.qty - (x.code === "HS-C-LOT" ? 3 : 2) * x.actual / x.reference) < 1e-6), JSON.stringify(lotQuantities.slice(0, 3)));

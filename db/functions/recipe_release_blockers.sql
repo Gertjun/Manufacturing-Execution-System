@@ -38,7 +38,7 @@ AS $function$
  AND NOT (p.unit IS NULL AND EXISTS (SELECT 1 FROM recipe_parameter_binding pb WHERE pb.parameter_id=p.id AND pb.veld_eenheid IS NULL))
  UNION ALL
  SELECT 'missing_lot_rule',p_version,'Expliciete lotnorm ontbreekt'
- WHERE NOT EXISTS (SELECT 1 FROM recipe_lot_rule WHERE recipe_version_id=p_version)
+ WHERE NOT EXISTS (SELECT 1 FROM recipe_lot_rule WHERE recipe_version_id=p_version) AND NOT recipe_is_direct_lot(p_version)
  UNION ALL
  SELECT 'unverified_linear_parameter',l.id,'Lineaire schaling vereist bewezen ratio-eenheid en gehele-waardebeleid'
  FROM recipe_parameter_limit l JOIN recipe_parameter p ON p.id=l.parameter_id
@@ -96,14 +96,14 @@ AS $function$
  UNION ALL
  SELECT 'binding_step_changed',b.id,'Processtap '||b.processtap_code||' is gewijzigd sinds het koppelen; koppel opnieuw'
  FROM recipe_step_binding b JOIN processtap s ON s.id=b.processtap_id
- WHERE b.recipe_version_id=p_version AND ((s.code,s.naam) IS DISTINCT FROM (b.processtap_code,b.processtap_naam) OR (b.execution_level IS NOT NULL AND b.execution_level IS DISTINCT FROM s.niveau))
+ WHERE b.recipe_version_id=p_version AND ((s.code,s.naam) IS DISTINCT FROM (b.processtap_code,b.processtap_naam) OR (b.execution_level IS NOT NULL AND b.execution_level IS DISTINCT FROM CASE WHEN recipe_is_direct_lot(p_version) THEN 'lot' ELSE s.niveau END))
  UNION ALL
  -- #157: wat een batchstart blokkeert, moet al bij de receptvrijgave blokkeren.
  SELECT 'binding_level_unknown',b.id,'Receptfase gekoppeld aan processtap '||b.processtap_code||' zonder vastgelegd uitvoeringsniveau (batch of lot); koppel opnieuw'
  FROM recipe_step_binding b WHERE b.recipe_version_id=p_version AND b.execution_level IS NULL
  UNION ALL
  SELECT 'no_batch_phase',p_version,'Geen enkele receptfase is per batch aan een processtap gekoppeld; batches van dit recept kunnen dan niet starten'
- WHERE EXISTS (SELECT 1 FROM master_recipe_version WHERE id=p_version)
+ WHERE EXISTS (SELECT 1 FROM master_recipe_version WHERE id=p_version) AND NOT recipe_is_direct_lot(p_version)
    AND NOT EXISTS (SELECT 1 FROM recipe_step_binding b WHERE b.recipe_version_id=p_version AND b.execution_level='batch')
  UNION ALL
  SELECT 'binding_field_changed',b.id,'Invoerveld '||b.veld_code||' is gewijzigd of niet actief sinds het koppelen; koppel opnieuw'
@@ -158,6 +158,7 @@ AS $function$
       SELECT * FROM recipe_lot_contract_blockers(p_version)
       WHERE EXISTS (SELECT 1 FROM recipe_lot_formation WHERE recipe_version_id=p_version)
          OR EXISTS (SELECT 1 FROM recipe_lot_parameter_scale WHERE recipe_version_id=p_version)
+         OR recipe_is_direct_lot(p_version)
          -- D148: een recept met lotfasen legt altijd de vormingsfase en de lotgrondslagen vast.
          OR EXISTS (SELECT 1 FROM recipe_step_binding WHERE recipe_version_id=p_version AND execution_level='lot')
 $function$;

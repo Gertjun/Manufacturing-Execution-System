@@ -1,8 +1,12 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
-CREATE OR REPLACE FUNCTION planning_overview(p_include_closed boolean) RETURNS jsonb
-LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+CREATE OR REPLACE FUNCTION fabriek.planning_overview(p_include_closed boolean)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
 DECLARE actor uuid; result jsonb;
 BEGIN
     actor:=execution_transaction_actor();
@@ -18,7 +22,7 @@ BEGIN
                WHERE j.production_order_id=o.id AND w.production_order_id IS DISTINCT FROM o.id
                  AND planning_can_read(actor,j.hierarchy_id,o.product_id)),'[]'),
             'requests',coalesce((SELECT jsonb_agg(jsonb_build_object('id',w.id,'code',w.code,'lot_number',(SELECT n.number FROM lot_number n WHERE n.work_request_id=w.id),'hierarchy_id',w.hierarchy_id,
-                    'hierarchy_code',h.code,'norm_recipe_release_id',w.norm_recipe_release_id,'nominal_batch_count',w.nominal_batch_count,
+                    'hierarchy_code',h.code,'norm_recipe_release_id',w.norm_recipe_release_id,'nominal_batch_count',w.nominal_batch_count,'production_mode',w.production_mode,
                     'deviation_reason',w.deviation_reason,'description',w.description,'status',w.status,'change_no',w.change_no,
                     'jobs',coalesce((SELECT jsonb_agg(planning_job_json(j.id) ORDER BY j.sequence,j.code) FROM job_order j WHERE j.work_request_id=w.id),'[]'))
                     ORDER BY w.code)
@@ -32,4 +36,4 @@ BEGIN
                 OR EXISTS (SELECT 1 FROM job_order j WHERE j.production_order_id=o.id AND planning_can_read(actor,j.hierarchy_id,o.product_id)))
     ) x;
     RETURN jsonb_build_object('orders',result);
-END $$;
+END $function$;

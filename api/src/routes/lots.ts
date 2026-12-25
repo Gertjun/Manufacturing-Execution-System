@@ -16,10 +16,11 @@ const Lot = Type.Object({
   status: Type.String(),
   aangemaakt_op: Type.String({ format: "date-time" }),
   batches: Type.Array(Type.String()),
+  direct_lot: Type.Optional(Type.Boolean({ description: "Rechtstreeks gemaakt, zonder batches (D199)" })),
 });
 
 const LOT_SQL = `
-  SELECT l.lotnummer, l.status, l.aangemaakt_op,
+  SELECT l.lotnummer, l.status, l.aangemaakt_op, l.direct_product_id IS NOT NULL AS direct_lot,
          coalesce(array_agg(b.batchnummer ORDER BY b.batchnummer) FILTER (WHERE b.id IS NOT NULL), '{}') AS batches
     FROM lot l LEFT JOIN batch b ON b.lot_id = l.id`;
 
@@ -152,16 +153,16 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       const zoek = req.query.zoek ? `%${req.query.zoek.toUpperCase()}%` : null;
       return lees(
         app.db,
-        `SELECT l.lotnummer, l.status, l.aangemaakt_op,
+        `SELECT l.lotnummer, l.status, l.aangemaakt_op, l.direct_product_id IS NOT NULL AS direct_lot,
                 (SELECT coalesce(array_agg(b.batchnummer ORDER BY b.batchnummer), '{}') FROM batch b WHERE b.lot_id = l.id) AS batches,
                 (SELECT count(*) FROM lotpaspoort p WHERE p.lotnummer = l.lotnummer AND p.markering <> 'ok') AS afwijkingen,
                 (SELECT count(*) FROM stapregistratie r WHERE r.lot_id = l.id AND r.herbewerking_start) AS herbewerkingen,
-                (SELECT min(pr.code) FROM batch b JOIN product pr ON pr.id = b.product_id WHERE b.lot_id = l.id) AS product
+                (SELECT min(pr.code) FROM lot_scope_products(l.id) b JOIN product pr ON pr.id = b.product_id) AS product
            FROM lot l
           WHERE ($1::text IS NULL OR l.lotnummer LIKE $1
              OR EXISTS (SELECT 1 FROM batch b WHERE b.lot_id = l.id AND b.batchnummer LIKE $1))
-            AND ($3::text IS NULL OR EXISTS (SELECT 1 FROM batch b JOIN product pr ON pr.id = b.product_id
-                                              WHERE b.lot_id = l.id AND pr.code = $3))
+            AND ($3::text IS NULL OR EXISTS (SELECT 1 FROM lot_scope_products(l.id) b JOIN product pr ON pr.id = b.product_id
+                                              WHERE pr.code = $3))
             AND authorization_read_lot($4,l.id)
           ORDER BY l.aangemaakt_op DESC LIMIT $2`,
         [zoek, req.query.limiet ?? 50, req.query.product || null,req.user.sub],
@@ -225,7 +226,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
         // De app-rol heeft bewust geen UPDATE-recht op lot.
         const { rows } = await tx.query("SELECT id FROM lot WHERE lotnummer = $1", [req.params.lotnummer]);
         if (!rows[0]) throw niet("Lot");
-        const { rows: members } = await tx.query<{product_id:string|null}>("SELECT product_id FROM batch WHERE lot_id=$1", [rows[0].id]);
+        const { rows: members } = await tx.query<{product_id:string|null}>("SELECT product_id FROM lot_scope_products($1)", [rows[0].id]);
         for (const member of members.length ? members : [{product_id:null}]) await requireTransactionPermission(tx,req.user.sub,"execution.rework",{product:member.product_id ?? undefined});
         const r = await tx.query("SELECT execution_step_rework($1, $2, $3, $4, $5, $6) AS id", [
           rows[0].id,
@@ -341,6 +342,11 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
     if (!result?.data) throw niet("Lot");
     return result.data;
   }));
+
+  // D199: uitgifte, recept en voortgang van een rechtstreeks lot; null bij een lot uit batches.
+  app.get("/:lotnummer/direct", { preHandler: personalSession, schema: { tags: ["lots"], params: Type.Object({ lotnummer: LotNummer }),
+      response: { 200: Type.Union([Type.Object({}, { additionalProperties: true }), Type.Null()]) } } },
+    async req => persoonlijkeTransactie(app.db, req, async tx => (await tx.query("SELECT direct_lot_read($1) AS data", [req.params.lotnummer])).rows[0].data));
 
   // H3a: immutable formation evidence, not the current recipe or planning state.
   // The existing SECURITY DEFINER reader verifies the personal proof and all lot member scopes.

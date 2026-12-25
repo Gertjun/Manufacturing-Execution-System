@@ -9,7 +9,7 @@ export interface Stam {
   hal: string; // gebied (hiërarchie)
   menger: { klasse: string; capaciteit: string; middelen: string[] };
   verpakker: { klasse: string }; // D151: verpakkingslijnen voor de lotstap verpakken
-  referentie: { middelen: string[]; choice: string[] }; // REF-MIX-1 en -2 voor het referentielot, REF-MIX-3 en -4 voor SCN-KEUZE
+  referentie: { middelen: string[]; choice: string[]; direct: string[] }; // REF-MIX-1 en -2 voor het referentielot, REF-MIX-3 en -4 voor SCN-KEUZE, REF-MIX-5 t/m -7 voor SCN-DIRECT
 }
 
 export const OPERATORS = ["mes.operator", ...["b", "c", "d", "e", "f", "g"].map((l) => `mes.operator.${l}`)];
@@ -73,13 +73,13 @@ export async function maakStam(k: Kern, beginSim: Date): Promise<Stam> {
     await q("INSERT INTO fabriek.equipment_class_assignment (equipment_id, equipment_class_id) VALUES ($1, $2)", [e, verpakker]);
   }
 
-  // Referentieset (TESTDATA.md §4): product REF-PRD met een korte route en de mengers REF-MIX-1 en REF-MIX-2; REF-MIX-3 en -4 zijn voor SCN-KEUZE.
+  // Referentieset (TESTDATA.md §4): product REF-PRD met een korte route en de mengers REF-MIX-1 en REF-MIX-2; REF-MIX-3 en -4 zijn voor SCN-KEUZE, REF-MIX-5 t/m -7 voor SCN-DIRECT (D199).
   const ref = await id("INSERT INTO fabriek.product (code, naam) VALUES ('REF-PRD', 'Referentieproduct') RETURNING id");
   await q(`INSERT INTO fabriek.product_stap (product_id, processtap_id, plek)
            SELECT $1, s.id, r.plek FROM unnest($2::text[]) WITH ORDINALITY AS r(code, plek) JOIN fabriek.processtap s ON s.code = r.code`,
     [ref, ["PS1", "PS3", "PS9", "PS16", "PS18"]]);
   const refMiddelen: string[] = [];
-  for (const i of [1, 2, 3, 4]) {
+  for (const i of [1, 2, 3, 4, 5, 6, 7]) {
     const e = await id("INSERT INTO fabriek.equipment (code, name, hierarchy_id) VALUES ($1, $2, $3) RETURNING id", [`REF-MIX-${i}`, `Referentiemenger ${i}`, hal]);
     await q("INSERT INTO fabriek.equipment_class_assignment (equipment_id, equipment_class_id) VALUES ($1, $2)", [e, klasse]);
     const cap = await id("INSERT INTO fabriek.equipment_capability (equipment_id, property_definition_id) VALUES ($1, $2) RETURNING id", [e, capaciteit]);
@@ -105,5 +105,5 @@ export async function maakStam(k: Kern, beginSim: Date): Promise<Stam> {
   await q("INSERT INTO fabriek.qualification (code, description) VALUES ('scn-herhaling', 'Fictief: periodieke herhalingstraining') ON CONFLICT DO NOTHING");
   await q("INSERT INTO fabriek.personnel_qualification (user_id, qualification_code, valid_from, valid_until) VALUES ($1, 'scn-herhaling', $2, $3)",
     [gebruiker.get("mes.operator.g"), new Date(beginSim.getTime() - 30 * 86400e3), new Date(beginSim.getTime() + 97 * 86400e3)]);
-  return { gebruiker, operators: OPERATORS, eenheid, hal, menger: { klasse, capaciteit, middelen }, verpakker: { klasse: verpakker }, referentie: { middelen: refMiddelen.slice(0, 2), choice: refMiddelen.slice(2) } };
+  return { gebruiker, operators: OPERATORS, eenheid, hal, menger: { klasse, capaciteit, middelen }, verpakker: { klasse: verpakker }, referentie: { middelen: refMiddelen.slice(0, 2), choice: refMiddelen.slice(2, 4), direct: refMiddelen.slice(4) } };
 }

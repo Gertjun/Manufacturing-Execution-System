@@ -1,6 +1,6 @@
 # Handleiding Process Engineer
 
-DOC6 · concept, bijgewerkt op schema 0301 · nog niet praktijkgevalideerd (zie [README](README.md)). Lees eerst [Begrippen](gedeeld/begrippen.md) en [Werken in het MES](gedeeld/werken-in-het-mes.md).
+DOC6 · concept, bijgewerkt op schema 0302 · nog niet praktijkgevalideerd (zie [README](README.md)). Lees eerst [Begrippen](gedeeld/begrippen.md) en [Werken in het MES](gedeeld/werken-in-het-mes.md).
 
 ## Doel en toepassingsgebied
 
@@ -44,6 +44,7 @@ Je legt vast hoe een product gemaakt wordt: de route, de velden die op de vloer 
 | 13 | Lotnorm | **Lotnorm vastleggen**: aantal batches per lot (1–50) en of een afwijkend aantal goedkeuring van de ploegleider vraagt. De reden bij afwijken is altijd verplicht. | De lotnorm staat erin. |
 | 13a | Lotvorming (D148) | Heeft het recept lotfasen (bijvoorbeeld PS16–PS18 in een deelprocedure "Lot maken")? Kies in onderdeel 7 de **vormingsfase** (de eerste lotfase) en per lotgrens de **grondslag**: vast, per aantal batches of per gemeten batchmassa. | Geen melding "Vormingsfase ontbreekt" of "zonder grondslag"; anders kan het recept niet worden vrijgegeven. |
 | 13b | Lotstappen (D151) | Middelen in een lotfase: koppel de middelklasse; de operator kiest het middel bij de start. Materialen in een lotfase: receptschaling vast en in onderdeel 7 per materiaal de grondslag (vast, per aantal, per gemeten massa). Een grens kan ook meeschalen met een weging in een eerdere lotfase (kies die parameter als massa). Dezelfde lotstap mag twee keer voorkomen, met een eigen fasecode. | Geen melding "zonder grondslag"; geen vrijgaveblokkade over lotmaterialen of afhankelijkheden. |
+| 13c | Zonder batches (D199) | Maakt dit product geen batches? Kies in onderdeel 7 **Zonder batches: rechtstreeks een lot** en bevestig. Lotnorm en vormingsfase zijn dan niet nodig; elke gekoppelde stap loopt per lot. Kies per grens en per materiaal opnieuw de **grondslag voor dit lot**: vast, met de lothoeveelheid mee, of naar een weging in een eerdere stap. Schaalregels en uitvoeringskeuzes kunnen hier nog niet. | Onderdeel 7 zegt "rechtstreeks een lot" en geeft geen melding "zonder grondslag". |
 | 14 | MOC-dossier | **MOC-dossier aanmaken** (reden, impact, eventueel de vorige revisie als basis) en per gewijzigd onderdeel **Impact toevoegen**. | Er is een MOC-dossier met minstens één impact. |
 | 15 | Controle vóór indienen | Bekijk de vrijgavecontrole: staat er "Inhoudelijke vrijgave geblokkeerd", los dan elke genoemde reden op (bijvoorbeeld ontbrekende koppeling, geen enkele receptfase per batch gekoppeld, eenheid niet gekoppeld, onvolledige schaalregel, ontbrekende formule). Bekijk de vergelijking met de vorige revisie. | Geen blokkades meer. |
 | 16 | Formeel indienen ter beoordeling | Vink "Ik heb de vergelijking en beoordelingsvereisten gecontroleerd" aan en bevestig met je wachtwoord. De revisie gaat naar **ter beoordeling**; de inhoud is nu bevroren. | De beoordelingsronde staat bij Receptbeoordelingen. |

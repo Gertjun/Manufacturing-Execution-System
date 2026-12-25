@@ -176,4 +176,6 @@ Implementatie en geregistreerde audit komen overeen; geen correctie in de databa
 
 ## D161 – uitbreiding van de planbare doelsoort (K7)
 
+**Gebouwd voor lots zonder batches (D199, migratie 0302).** Eén werkverzoek (`production_mode = direct_lot`) met precies één opdracht, die na de eerste uitgifte naar het lot wijst (`job_order.lot_id`, `job_dispatch.lot_id`, status `lot_issued`). Heruitgifte houdt hetzelfde lot. Proeven: `api/test/direct-lot.test.ts` en `portaal/e2e/direct-lot.mjs`.
+
 De eerdere uitsluitend batchgebonden job order in §2/B1 is voor toekomstige directe lotproductie herzien: één work request per lot, voor direct lot één lot-job order zonder batch. Bestaande batch-job orders en batch→lotvorming blijven. D161 en [herstelcontract §7](../project/RECOVERY-6.1.md#7-k7--receptgebonden-uitvoeringsniveau-en-directe-lots-d161) zijn leidend voor de ontwerpuitwerking; schema-/API-contract nog niet vastgesteld. D160/K8 reserveert lotnummer per product bij work request, ook direct; D121 persoonlijke uitgifte en functiescheiding ongewijzigd. Geen tweede planning-/uitgifteroute of fictieve batch. Eerdere beschrijvingen blijven historische implementatiebasis.

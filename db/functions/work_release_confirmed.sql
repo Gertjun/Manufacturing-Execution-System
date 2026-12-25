@@ -9,7 +9,7 @@ CREATE OR REPLACE FUNCTION fabriek.work_release_confirmed(p_request uuid, p_jobs
 AS $function$
 DECLARE actor uuid; auth text; prev work_release_request%ROWTYPE; jid uuid; b text[]; ok uuid[]:='{}';
     j job_order%ROWTYPE; o production_order%ROWTYPE; bid uuid; num text; n integer; did uuid; dno integer;
-    items jsonb:='[]';
+    items jsonb:='[]'; lid uuid; lnum text;
 BEGIN
     actor:=execution_transaction_actor();
     IF p_request IS NULL OR p_rush IS NULL THEN RAISE EXCEPTION 'Verzoek-ID en spoedkeuze vereist' USING ERRCODE='22023'; END IF;
@@ -26,7 +26,8 @@ BEGIN
         auth:=work_release_authenticate(actor,p_password);
         IF auth<>'ok' THEN RETURN jsonb_build_object('status',auth); END IF;
         SELECT jsonb_agg(jsonb_build_object('job_order_id',i.job_order_id,'outcome',i.outcome,'blockers',to_jsonb(i.blockers),
-                 'batchnummer',(SELECT batchnummer FROM batch x JOIN job_dispatch d ON d.batch_id=x.id WHERE d.id=i.dispatch_id))
+                 'batchnummer',(SELECT batchnummer FROM batch x JOIN job_dispatch d ON d.batch_id=x.id WHERE d.id=i.dispatch_id),
+                 'lotnummer',(SELECT lotnummer FROM lot x JOIN job_dispatch d ON d.lot_id=x.id WHERE d.id=i.dispatch_id))
                  ORDER BY i.job_order_id) INTO items
           FROM work_release_request_item i WHERE i.request_id=p_request;
         RETURN jsonb_build_object('status','replayed','items',items);
@@ -43,6 +44,7 @@ BEGIN
     PERFORM 1 FROM work_request WHERE id IN (SELECT work_request_id FROM job_order WHERE id=ANY(p_jobs)) ORDER BY id FOR UPDATE;
     -- Ook bij hervrijgave komt de bestaande batch vóór de job order.
     PERFORM 1 FROM batch WHERE id IN (SELECT batch_id FROM job_order WHERE id=ANY(p_jobs)) ORDER BY id FOR UPDATE;
+    PERFORM 1 FROM lot WHERE id IN (SELECT lot_id FROM job_order WHERE id=ANY(p_jobs)) ORDER BY id FOR UPDATE;
     PERFORM 1 FROM job_order WHERE id=ANY(p_jobs) ORDER BY id FOR UPDATE;
     IF NOT EXISTS (SELECT 1 FROM unnest(p_jobs) x JOIN job_order j2 ON j2.id=x JOIN production_order o2 ON o2.id=j2.production_order_id
                     WHERE authorization_permits(actor,'dispatch.release',planning_area_code(j2.hierarchy_id),o2.product_id,NULL)) THEN
@@ -67,7 +69,12 @@ BEGIN
         END IF;
         SELECT * INTO j FROM job_order WHERE id=jid;
         SELECT * INTO o FROM production_order WHERE id=j.production_order_id;
-        IF j.batch_id IS NULL THEN
+        bid:=NULL; num:=NULL; lid:=NULL; lnum:=NULL;
+        IF EXISTS (SELECT 1 FROM work_request WHERE id=j.work_request_id AND production_mode='direct_lot') THEN
+            -- D199: bij de eerste uitgifte ontstaat het lot, bij een volgende blijft het hetzelfde lot met hetzelfde contract.
+            lid:=coalesce(j.lot_id,direct_lot_create(jid,actor));
+            SELECT lotnummer INTO lnum FROM lot WHERE id=lid;
+        ELSIF j.batch_id IS NULL THEN
             num:=work_release_next_batchnumber();
             INSERT INTO batch(batchnummer,bron,status,geplande_dag,product_id,opmerking,gepland_door)
             VALUES (num,'planner','gepland',(j.planned_start AT TIME ZONE fabriekstijdzone())::date,o.product_id,'Werkvrijgave '||j.code,actor)
@@ -78,18 +85,19 @@ BEGIN
             UPDATE batch SET geplande_dag=(j.planned_start AT TIME ZONE fabriekstijdzone())::date
              WHERE id=bid AND geplande_dag IS DISTINCT FROM (j.planned_start AT TIME ZONE fabriekstijdzone())::date;
         END IF;
-        UPDATE job_order SET status='dispatched',batch_id=bid,change_no=j.change_no+1 WHERE id=jid RETURNING change_no INTO n;
+        UPDATE job_order SET status='dispatched',batch_id=bid,lot_id=lid,change_no=j.change_no+1 WHERE id=jid RETURNING change_no INTO n;
         INSERT INTO job_order_status_history(job_order_id,change_no,from_status,to_status,changed_by,reason)
         VALUES (jid,n,'planned','dispatched',actor,nullif(btrim(p_reason),''));
         SELECT coalesce(max(dispatch_no),0)+1 INTO dno FROM job_dispatch WHERE job_order_id=jid;
-        INSERT INTO job_dispatch(job_order_id,dispatch_no,request_id,batch_id,released_by,valid_until,rush,reason,job_change_no,
+        INSERT INTO job_dispatch(job_order_id,dispatch_no,request_id,batch_id,lot_id,released_by,valid_until,rush,reason,job_change_no,
             recipe_release_id,planned_quantity,measurement_unit_id,planned_start,planned_end)
-        VALUES (jid,dno,p_request,bid,actor,p_valid_until,p_rush,nullif(btrim(p_reason),''),n,
+        VALUES (jid,dno,p_request,bid,lid,actor,p_valid_until,p_rush,nullif(btrim(p_reason),''),n,
             j.recipe_release_id,j.planned_quantity,j.measurement_unit_id,j.planned_start,j.planned_end) RETURNING id INTO did;
         -- 0175: vrijgavebaseline van de Control Recipe in dezelfde transactie (D124/C1).
-        PERFORM control_recipe_derive(jid,did,actor);
+        IF lid IS NULL THEN PERFORM control_recipe_derive(jid,did,actor);
+        ELSIF j.lot_id IS NULL THEN PERFORM direct_lot_contract_capture(jid,actor); END IF;
         INSERT INTO work_release_request_item(request_id,job_order_id,outcome,dispatch_id) VALUES (p_request,jid,'released',did);
-        items:=items||jsonb_build_object('job_order_id',jid,'outcome','released','blockers','[]'::jsonb,'batchnummer',num);
+        items:=items||jsonb_build_object('job_order_id',jid,'outcome','released','blockers','[]'::jsonb,'batchnummer',num,'lotnummer',lnum);
     END LOOP;
     RETURN jsonb_build_object('status','completed','items',items);
 END $function$;

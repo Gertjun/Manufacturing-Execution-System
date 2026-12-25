@@ -240,7 +240,7 @@ async function vulVersie(k: Kern, stam: Stam, product: string, versie: string, i
 /** Materiaalcatalogus (D149, eenmalig per dataset) via de persoonlijke API: per grondstof één materiaal met
  * klasse en cataloguseenheid, expliciet aan die grondstof gekoppeld. Geeft grondstofcode -> materiaalversie. */
 const catalogCache = new WeakMap<Kern, Promise<Map<string, string>>>();
-function materialCatalog(k: Kern, stam: Stam): Promise<Map<string, string>> {
+export function materialCatalog(k: Kern, stam: Stam): Promise<Map<string, string>> {
   let pending = catalogCache.get(k);
   if (!pending) {
     pending = (async () => {
@@ -269,7 +269,7 @@ function materialCatalog(k: Kern, stam: Stam): Promise<Map<string, string>> {
 
 /** MOC, beoordeling door drie domeinen en vrijgave, ingaand op het nagebootste moment. */
 export async function vrijgeven(k: Kern, versie: string, basis: string, nu: () => number, zet: (n: number) => void,
-  vorige: string | null, reden: string, afkeur?: string, ingang?: Date): Promise<string> {
+  vorige: string | null, reden: string, afkeur?: string, ingang?: Date | string): Promise<string> {
   const engineer = await sessie(k, "mes.engineer");
   const moc = await api(k, "POST", basis + "/moc", engineer, { expected_change_no: nu(), baseline_version_id: vorige, reason: reden, impact_description: "Fictief" });
   zet(moc.change_no ?? nu() + 1);
@@ -285,7 +285,7 @@ export async function vrijgeven(k: Kern, versie: string, basis: string, nu: () =
   }
   if (afkeur) return "";
   const r = await api(k, "POST", basis + "/releases", await sessie(k, "mes.eng.approver"),
-    { round_id: ronde, expected_change_no: nu(), effective_from: v(ingang ?? minuten(moment(), 5)), reason: reden, password: "demo" });
+    { round_id: ronde, expected_change_no: nu(), effective_from: typeof ingang === "string" ? ingang : v(ingang ?? minuten(moment(), 5)), reason: reden, password: "demo" });
   return r.release_id as string;
 }
 

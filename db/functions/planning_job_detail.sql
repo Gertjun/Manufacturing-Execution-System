@@ -1,8 +1,12 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
-CREATE OR REPLACE FUNCTION planning_job_detail(p_job uuid) RETURNS jsonb
-LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+CREATE OR REPLACE FUNCTION fabriek.planning_job_detail(p_job uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
 DECLARE actor uuid; j job_order%ROWTYPE; product uuid; ctx record;
 BEGIN
     actor:=execution_transaction_actor();
@@ -47,7 +51,9 @@ BEGIN
             FROM job_dispatch d JOIN gebruiker g ON g.id=d.released_by
             LEFT JOIN job_dispatch_revocation x ON x.dispatch_id=d.id LEFT JOIN gebruiker gx ON gx.id=x.revoked_by
            WHERE d.job_order_id=j.id),'[]'),
-        'responses',CASE WHEN j.batch_id IS NULL THEN '[]'::jsonb ELSE (SELECT jsonb_build_array(jsonb_build_object(
+        'responses',CASE WHEN j.lot_id IS NOT NULL THEN (SELECT jsonb_build_array(jsonb_build_object('batch_id',NULL,'batchnummer',NULL,'batch_status',NULL,
+                'lotnummer',l.lotnummer,'lot_status',l.status,'started_at',(SELECT min(r.gestart_op) FROM stapregistratie r WHERE r.lot_id=l.id),'lot_id',l.id)) FROM lot l WHERE l.id=j.lot_id)
+            WHEN j.batch_id IS NULL THEN '[]'::jsonb ELSE (SELECT jsonb_build_array(jsonb_build_object(
                 'batch_id',b.id,'batchnummer',b.batchnummer,'batch_status',b.status,'started_at',b.gestart_op,'lot_id',b.lot_id))
             FROM batch b WHERE b.id=j.batch_id) END);
-END $$;
+END $function$;

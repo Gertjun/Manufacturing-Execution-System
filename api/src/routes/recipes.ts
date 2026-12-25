@@ -138,7 +138,7 @@ const CompatibilityRuleBody = Type.Object({ expected_change_no: Expected, ...Com
 const CompatibilityRuleRecord = Type.Object({ id: Id, recipe_version_id: Id, ...CompatibilityRuleFields });
 // D148: vormingsfase en lotgrondslag per receptgrens (D140).
 const LotFormationRecord = Type.Object({ id: Id, recipe_version_id: Id, step_binding_id: Id });
-const LotScaleBasis = Type.Union([Type.Literal("fixed"), Type.Literal("batch_count"), Type.Literal("measured_mass")]);
+const LotScaleBasis = Type.Union([Type.Literal("fixed"), Type.Literal("batch_count"), Type.Literal("measured_mass"), Type.Literal("lot_quantity")]);
 const LotScaleRecord = Type.Object({ id: Id, recipe_version_id: Id, parameter_id: Id, category: Type.String(), basis: LotScaleBasis,
   mass_parameter_id: Type.Union([Id, Type.Null()]), mass_unit_id: Type.Union([Id, Type.Null()]),
   reference_mass: Type.Union([Type.String(), Type.Null()]), aggregation: Type.Union([Type.String(), Type.Null()]) });
@@ -166,6 +166,7 @@ const Requirements = Type.Object({
   instructions: Type.Array(InstructionRecord),
   specification_links: Type.Array(SpecificationLinkRecord),
   lot_rules: Type.Array(LotRuleRecord),
+  direct_lot: Type.Optional(Type.Boolean({ description: "Dit recept maakt rechtstreeks een lot, zonder batches (D199)" })),
   lot_formation: Type.Optional(Type.Union([LotFormationRecord, Type.Null()])),
   lot_scales: Type.Optional(Type.Array(LotScaleRecord)),
   lot_material_scales: Type.Optional(Type.Array(LotMaterialScaleRecord)),
@@ -802,6 +803,14 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
   }, async req => persoonlijkeTransactie(app.db,req,async tx =>
     (await tx.query("SELECT recipe_delete_lot_rule($1,$2,$3) AS change_no",
       [req.params.id,req.query.expected_change_no,req.params.recordId])).rows[0]));
+
+  app.put("/versions/:id/requirements/production-mode", {
+    preHandler: personalSession,
+    schema: { tags: ["recepten"], params: Type.Object({ id: Id }),
+      body: Type.Object({ expected_change_no: Expected, direct_lot: Type.Boolean() }, { additionalProperties: false }), response: { 200: Change },
+      description: "Met batches, of rechtstreeks een lot zonder batches (D199). Wisselen past de koppelingen aan en wist grondslagen die niet meer passen." },
+  }, async req => persoonlijkeTransactie(app.db,req,async tx =>
+    (await tx.query("SELECT recipe_set_direct_lot($1,$2,$3) AS data",[req.params.id,req.body.expected_change_no,req.body.direct_lot])).rows[0].data));
 
   app.put("/versions/:id/requirements/lot-formation", {
     preHandler: personalSession,

@@ -158,7 +158,7 @@ export const RegistratieDetail = Type.Intersect([
       vastgehouden: Type.Optional(Type.Boolean({ description: "De ploegleider houdt de batch vast; geen nieuwe stap (#121/U3)" })),
       middelkeuze: Type.Optional(Type.Array(Type.Object({
         eis: Type.String(), omschrijving: Type.String(), aantal: Type.Integer(), gekozen: Type.Array(Type.String()),
-        kandidaten: Type.Array(Type.Object({ middel: Type.String(), naam: Type.String(), reden: Type.Union([Type.String(), Type.Null()]) })),
+        kandidaten: Type.Array(Type.Object({ middel: Type.String(), naam: Type.String(), reden: Type.Union([Type.String(), Type.Null()]), gepland: Type.Optional(Type.Boolean()) })),
         gemeld: Type.Optional(Type.Array(Type.Object({ middel: Type.String(), status: Type.Union([Type.Literal("review"), Type.Literal("rejected")]),
           reden: Type.String(), gemeld_op: Type.Union([Type.String(), Type.Null()]) }),
           { description: "Gebruikt gemeld zonder verbinding, maar niet vanzelf bevestigd: wacht op een ploegleider of kreeg geen akkoord (D172)" })),

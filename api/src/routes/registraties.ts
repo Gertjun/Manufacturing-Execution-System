@@ -23,7 +23,7 @@ interface ControlRecipeProjectie { occurrence?: { element_code: string; element_
   equipment?: { requirement_code: string; equipment_code: string; status: string }[]; held?: boolean;
   equipment_options?: { requirement_code: string; element_code: string; description: string; required_count: number;
     chosen: { equipment_code: string; equipment_name: string }[];
-    candidates: { equipment_code: string; equipment_name: string; problem: string | null }[] }[] }
+    candidates: { equipment_code: string; equipment_name: string; problem: string | null; planned?: boolean }[] }[] }
 
 /** Geschiedenis van een batch of lot: per registratie de receptfase, het voorkomen en de poging binnen die fase (D175). */
 export async function withRecipePhases<T extends object>(db: Db, registrations: T[]): Promise<T[]> {
@@ -137,7 +137,7 @@ export async function registratieDetail(db: Db, id: string) {
       omschrijving: q.description, aantal: q.required_count, gekozen: q.chosen.map(c => c.equipment_code),
       ...(gemeld.some(g => g.eis === q.requirement_code)
         ? { gemeld: gemeld.filter(g => g.eis === q.requirement_code).map(({ middel, status, reden, gemeld_op }) => ({ middel, status, reden, gemeld_op })) } : {}),
-      kandidaten: q.candidates.map(c => ({ middel: c.equipment_code, naam: c.equipment_name, reden: c.problem })) })) } : {}),
+      kandidaten: q.candidates.map(c => ({ middel: c.equipment_code, naam: c.equipment_name, reden: c.problem, ...(c.planned ? { gepland: true } : {}) })) })) } : {}),
     vastgehouden: projectie.held ?? false,
     // Alleen als het recept materialen bevat; zonder materialen blijft het antwoord zoals voorheen.
     ...(recept ? { materialen: recept.map(m => ({ code: m.code, materiaal: m.material_code, naam: m.material_name, revisie: m.material_revision,
@@ -151,7 +151,7 @@ export async function registratieDetail(db: Db, id: string) {
     if (m?.correction) v.correction = m.correction;
   }
   const [notice] = await lees<{ changes: object[] | null }>(db, "SELECT lot_start_context_open($1) AS changes", [id]);
-  const [context] = await withWorkContext(db, [reg as { batchnummer?: string | null }], (r) => r.batchnummer);
+  const [context] = await withWorkContext(db, [reg as { batchnummer?: string | null; lotnummer?: string | null }], (r) => r.batchnummer ?? r.lotnummer);
   return { ...context, velden, grondstoffen, keuring: keuring ?? null, conflicten, control_recipe, ...(notice?.changes ? { start_context_changes: notice.changes } : {}) };
 }
 
@@ -287,7 +287,7 @@ const routes: FastifyPluginAsyncTypebox<{ startRequestTestRoutes?: boolean }> = 
         if (!st) throw niet("Processtap");
         const { rows: [target] } = await tx.query<{ product_id: string | null }>(
           batchId ? "SELECT product_id FROM batch WHERE id=$1" :
-            "SELECT CASE WHEN count(*)=count(product_id) AND count(DISTINCT product_id)=1 THEN (array_agg(product_id))[1] ELSE NULL END AS product_id FROM batch WHERE lot_id=$1",
+            "SELECT CASE WHEN count(*)=count(product_id) AND count(DISTINCT product_id)=1 THEN (array_agg(product_id))[1] ELSE NULL END AS product_id FROM lot_scope_products($1)",
           [batchId ?? lotId]);
         const permission = st.soort === "keuring" ? "inspection.start" : "execution.start";
         await requireTransactionPermission(tx, req.user.sub, permission, { product: target?.product_id ?? undefined });

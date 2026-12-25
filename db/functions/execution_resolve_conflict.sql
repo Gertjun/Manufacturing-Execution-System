@@ -1,10 +1,12 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- Een gecontroleerd besluit is geen vrijgave. Bewaar de oorspronkelijke
--- conflictgegevens en pas nooit een inmiddels vervangen waarde stilzwijgend aan.
-CREATE FUNCTION execution_resolve_conflict(p_conflict uuid,p_choice text,p_reason text)
-RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+CREATE OR REPLACE FUNCTION fabriek.execution_resolve_conflict(p_conflict uuid, p_choice text, p_reason text)
+ RETURNS void
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
 DECLARE v_actor uuid; v_c invoerconflict%ROWTYPE; v_reg stapregistratie%ROWTYPE; v_permission text;
 BEGIN
  v_actor:=execution_transaction_actor();
@@ -17,7 +19,7 @@ BEGIN
  v_permission:=CASE WHEN EXISTS (SELECT 1 FROM veld WHERE id=v_c.veld_id AND gemeten_door='kwaliteit')
                     THEN 'inspection.decide' ELSE 'execution.correct' END;
  IF NOT authorization_permits(v_actor,v_permission,NULL,v_reg.product_id,NULL)
- OR (v_reg.lot_id IS NOT NULL AND EXISTS (SELECT 1 FROM batch b WHERE b.lot_id=v_reg.lot_id
+ OR (v_reg.lot_id IS NOT NULL AND EXISTS (SELECT 1 FROM lot_scope_products(v_reg.lot_id) b WHERE true
       AND NOT authorization_permits(v_actor,v_permission,NULL,b.product_id,NULL))) THEN
     RAISE EXCEPTION 'Geen actuele conflictbeslisbevoegdheid' USING ERRCODE='42501';
  END IF;
@@ -37,4 +39,4 @@ BEGIN
    END IF;
  END IF;
  PERFORM los_invoerconflict_op(p_conflict,p_choice,v_actor,btrim(p_reason));
-END $$;
+END $function$;

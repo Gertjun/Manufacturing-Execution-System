@@ -108,8 +108,8 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       );
       const start_notices = await lees(app.db, "SELECT id, lotnummer FROM lot_start_context_notices($1)", [req.params.stapcode]);
       const [openRows, waitingRows] = await Promise.all([
-        withWorkContext(app.db, open as { batchnummer?: string | null }[], (r) => r.batchnummer),
-        withWorkContext(app.db, wachtend as { soort: string; nummer: string }[], (w) => w.soort === "batch" ? w.nummer : null)]);
+        withWorkContext(app.db, open as { batchnummer?: string | null; lotnummer?: string | null }[], (r) => r.batchnummer ?? r.lotnummer),
+        withWorkContext(app.db, wachtend as { soort: string; nummer: string }[], (w) => w.nummer)]);
       return { open: openRows, wachtend: waitingRows, ...(start_notices.length ? { start_notices } : {}) } as never;
     },
   );

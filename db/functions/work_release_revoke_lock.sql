@@ -16,6 +16,7 @@ BEGIN
     PERFORM 1 FROM work_request WHERE id=j.work_request_id FOR UPDATE;
     -- Work request en productieorder beschermen de batchkoppeling bij werkvrijgave.
     PERFORM 1 FROM batch WHERE id=(SELECT batch_id FROM job_order WHERE id=p_job) FOR UPDATE;
+    PERFORM 1 FROM lot WHERE id=(SELECT lot_id FROM job_order WHERE id=p_job) FOR UPDATE;
     SELECT * INTO j FROM job_order WHERE id=p_job FOR UPDATE;
     IF authorization_permits(actor,'dispatch.revoke',planning_area_code(j.hierarchy_id),o.product_id,NULL) IS NOT TRUE THEN
         RAISE EXCEPTION 'Geen actuele intrekkingsbevoegdheid' USING ERRCODE='42501';

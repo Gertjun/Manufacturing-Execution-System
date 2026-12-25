@@ -1,11 +1,12 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- Kopiëren zet de referentieformule vóór de grenzen: een meeschalende grens heeft haar nodig.
-CREATE OR REPLACE FUNCTION recipe_duplicate(p_source uuid,p_expected integer,p_new_code text,
-    p_expected_latest integer,p_name text,p_description text)
-RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
-SET search_path=pg_catalog,fabriek,pg_temp AS $$
+CREATE OR REPLACE FUNCTION fabriek.recipe_duplicate(p_source uuid, p_expected integer, p_new_code text, p_expected_latest integer, p_name text, p_description text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
 DECLARE
     source_row master_recipe_version%ROWTYPE;
     product uuid; actor uuid; recipe_id uuid; target uuid;
@@ -15,7 +16,7 @@ DECLARE
       'recipe_procedural_element','recipe_dependency','recipe_formula','recipe_parameter','recipe_parameter_limit',
       'recipe_material_requirement','recipe_equipment_requirement',
       'recipe_personnel_requirement','recipe_instruction','recipe_specification_link',
-      'recipe_lot_rule','recipe_compatibility_rule','recipe_scaling_rule','recipe_scaling_input',
+      'recipe_lot_rule','recipe_direct_lot','recipe_compatibility_rule','recipe_scaling_rule','recipe_scaling_input',
       'recipe_scaling_binding','recipe_scaling_expression','recipe_step_binding',
       'recipe_parameter_binding','recipe_execution_option','recipe_instruction_adjustment',
       'recipe_lot_formation','recipe_lot_parameter_scale','recipe_lot_material_scale'];
@@ -89,6 +90,6 @@ BEGIN
     INSERT INTO recipe_duplication_origin(recipe_version_id,source_version_id,source_change_no,copied_by)
       VALUES(target,p_source,p_expected,actor);
     RETURN jsonb_build_object('recipe_id',recipe_id,'id',target,'change_no',1);
-END $$;
+END $function$;
 
 REVOKE ALL ON FUNCTION recipe_duplicate(uuid,integer,text,integer,text,text) FROM PUBLIC;
