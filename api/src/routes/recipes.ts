@@ -47,7 +47,8 @@ const Scaling = Type.Union([Type.Literal("fixed"),Type.Literal("linear")]);
 const Direction = Type.Union([Type.Literal("input"),Type.Literal("output")]);
 const ParameterFields = { procedural_element_id: Id, code: Code, name: Naam, data_type: DataType, unit: NullableUnit, frequency: Nonblank, required: Type.Boolean(), responsible_activity: Nonblank, critical: Type.Boolean(), measurement_unit_id: OptId };
 const ParameterBody = Type.Object({ expected_change_no: Expected, ...ParameterFields }, { additionalProperties: false });
-const ParameterRecord = Type.Object({ id: Id, recipe_version_id: Id, ...ParameterFields });
+const ParameterRecord = Type.Object({ id: Id, recipe_version_id: Id, ...ParameterFields,
+  no_limit_reason: Type.Optional(Type.Union([Type.String(), Type.Null()], { description: "Waarom deze meting bewust geen grens heeft (D185)" })) });
 const ParameterLimitFields = { parameter_id: Id, data_type: NumericType, category: Category, target_value: NullableDecimal, lower_value: NullableDecimal, upper_value: NullableDecimal, scaling: Scaling };
 const ParameterLimitBody = Type.Object({ expected_change_no: Expected, ...ParameterLimitFields }, { additionalProperties: false });
 const ParameterLimitRecord = Type.Object({ id: Id, recipe_version_id: Id, ...ParameterLimitFields });
@@ -102,8 +103,16 @@ const ExecutionBindings = Type.Object({
   parameter_bindings: Type.Array(Type.Object({ id: Id, parameter_id: Id, parameter_code: Type.String(), veld_id: Id, veld_code: Type.String(), veld_naam: Type.String(),
     veld_soort: Type.String(), veld_eenheid: OptText, veld_decimalen: OptSmall, veld_processtap_id: Id })),
   route_steps: Type.Array(Type.Object({ id: Id, code: Type.String(), naam: Type.String(), plek: Type.Integer() })),
-  fields: Type.Array(Type.Object({ id: Id, processtap_id: Id, code: Type.String(), naam: Type.String(), soort: Type.String(), eenheid: OptText, decimalen: OptSmall })),
+  fields: Type.Array(Type.Object({ id: Id, processtap_id: Id, code: Type.String(), naam: Type.String(), soort: Type.String(), eenheid: OptText, decimalen: OptSmall,
+    measured_by: Type.Optional(Type.String()), step_lower: Type.Optional(OptText), step_upper: Type.Optional(OptText) })),
+  field_limits: Type.Optional(Type.Array(Type.Object({ procedural_element_id: Id, veld_id: Id,
+    state: Type.Union([Type.Literal("limit"), Type.Literal("stated_none"), Type.Literal("specification"), Type.Literal("missing")]) }),
+    { description: "Per receptfase en meetveld of er een vastgelegde grens is (D185)" })),
 });
+const FieldLimitBody = Type.Object({ expected_change_no: Expected, procedural_element_id: Id, veld_id: Id,
+  choice: Type.Union([Type.Literal("step"), Type.Literal("own"), Type.Literal("none")], { description: "step = stapgrens overnemen, own = eigen grens, none = bewust geen grens" }),
+  lower_value: Type.Optional(NullableDecimal), upper_value: Type.Optional(NullableDecimal), scaling: Type.Optional(Scaling),
+  reason: Type.Optional(Type.String({ maxLength: 500 })) }, { additionalProperties: false });
 // #149 (D125, C7 klasse 1 en 2): vooraf goedgekeurde uitvoeringskeuzes en aanpasbare instructies; vorm en grenzen toetst de database.
 const OptDecimal = Type.Union([Decimal, Type.Null()]);
 const OptionValues = Type.Object({ target_value: Type.Optional(OptDecimal), tolerance_lower: Type.Optional(OptDecimal), tolerance_upper: Type.Optional(OptDecimal),
@@ -254,7 +263,7 @@ const DecideResult = Type.Object({ status: Type.Literal("decided"), decision_id:
 // failed password attempt would be rolled back with the HTTP error.
 function confirmedReviewResult(result: { status: string }) {
   if (result.status === "locked") throw new ApiFout(429,"Wachtwoordbevestiging tijdelijk geblokkeerd");
-  if (result.status === "denied") throw new ApiFout(403,"Wachtwoordbevestiging geweigerd");
+  if (result.status === "denied") throw new ApiFout(403,"Wachtwoordbevestiging geweigerd: controleer je wachtwoord");
 }
 
 
@@ -693,6 +702,17 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       querystring: Type.Object({ expected_change_no: Expected }, { additionalProperties: false }), response: { 200: Change } },
   }, async req => persoonlijkeTransactie(app.db,req,async tx =>
     (await tx.query("SELECT recipe_delete_parameter_binding($1,$2,$3) AS change_no",[req.params.id,req.query.expected_change_no,req.params.recordId])).rows[0]));
+
+  app.put("/versions/:id/field-limits", {
+    preHandler: personalSession,
+    schema: { tags: ["recepten"], params: Type.Object({ id: Id }), body: FieldLimitBody, response: { 200: ChangedId },
+      description: "Legt bij een meetveld in een receptfase bewust een grens vast, of waarom er geen grens is (D185)." },
+  }, async req => {
+    const b=req.body;
+    return persoonlijkeTransactie(app.db,req,async tx =>
+      (await tx.query("SELECT recipe_set_field_limit($1,$2,$3,$4,$5,$6::numeric,$7::numeric,$8,$9) AS data",[req.params.id,b.expected_change_no,b.procedural_element_id,b.veld_id,
+        b.choice,b.lower_value??null,b.upper_value??null,b.scaling??null,b.reason??null])).rows[0].data);
+  });
 
   app.get("/versions/:id/execution-options", {
     preHandler: personalSession,

@@ -1,6 +1,7 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
+-- Zonder vastgelegde reden houdt de momentopname haar oude vorm; lopende beoordelingen blijven geldig.
 -- D151: de MOC-momentopname bevat de lotgrondslagen van materialen.
 -- fabriek.recipe_review_snapshot(uuid)
 CREATE OR REPLACE FUNCTION fabriek.recipe_review_snapshot(p_version uuid)
@@ -12,7 +13,7 @@ AS $function$
  SELECT jsonb_build_object('header',to_jsonb(v)-'lifecycle_status',
  'recipe_procedural_element',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_procedural_element x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
  'recipe_dependency',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_dependency x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
- 'recipe_parameter',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_parameter x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
+ 'recipe_parameter',COALESCE((SELECT jsonb_agg((CASE WHEN x.no_limit_reason IS NULL THEN to_jsonb(x)-'no_limit_reason' ELSE to_jsonb(x) END) ORDER BY x.id) FROM recipe_parameter x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
  'recipe_parameter_limit',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_parameter_limit x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
  'recipe_formula',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_formula x WHERE x.recipe_version_id=v.id),'[]'::jsonb),
  'recipe_material_requirement',COALESCE((SELECT jsonb_agg(to_jsonb(x) ORDER BY x.id) FROM recipe_material_requirement x WHERE x.recipe_version_id=v.id),'[]'::jsonb),

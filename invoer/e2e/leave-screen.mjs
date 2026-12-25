@@ -96,8 +96,6 @@ export async function leaveScreenTests({ browser, origin, check }) {
   // [naam, beginscherm, voorbereiding, handeling tot en met het wachten, melding over de uitkomst]
   const ACTIONS = [
     ["B5-01 lot vormen uit een work request", "#/stap/PS16", formRequest, async () => { await button("Lot vormen").click(); await dialog.locator("#v-lotnummer").fill("L-2026-0009"); await confirm("Lot vormen"); await sent(/^POST \/lots\/work-requests/); }, "Lot L-2026-0009 gevormd"],
-    ["B5-01 lot samenstellen", "#/stap/PS16", () => { server.work = (code) => ({ open: [], wachtend: code === "PS16" ? [1, 2, 3, 4].map(waitingRow) : [] }); reply(/^GET \/lots\/L-/, 0, () => null); }, async () => {
-      for (const box of await screen.locator("input[type=checkbox]").all()) await box.check(); await page.locator("#nieuw-lot").fill("L-2026-0008"); await holdStorage(2000); await button("Lot samenstellen").click(); await confirm("Samenstellen"); await storing(); }, "Lot L-2026-0008 samengesteld"],
     ["B5-05 correctie van een meting", "#/reg/" + REG, () => { put(registration({ velden: [filled("T2", 40)] })); reply(/correctie$/, 2000, () => put(registration({ velden: [filled("T2", 55)] }))); }, correct, "T2 gecorrigeerd"],
     ["B5-05 correctie van een grondstof", "#/reg/" + REG, () => { put(material("P-1")); reply(/correctie$/, 2000, () => put(material("P-2"))); }, async () => { await button("Corrigeer").click(); await dialog.locator("#v-partij").fill("P-2"); await dialog.locator("#v-reden").fill("Fictief"); await confirm("Correctie opslaan"); await sent(/correctie$/); }, "G1 gecorrigeerd"],
     ["B5-05 kiezen bij dubbele invoer", "#/reg/" + REG, () => { put(registration({ velden: [filled("T2", 40)], conflicten: [conflict] })); reply(/oplossen$/, 2000, () => put(registration({ velden: [filled("T2", 50)] }))); }, async () => { await button("50 °C nemen").click(); await dialog.locator("#v-reden").fill("Fictief"); await confirm("50 °C nemen"); await sent(/oplossen$/); }, "T2: 50 °C nemen"],
@@ -332,8 +330,8 @@ export async function leaveScreenTests({ browser, origin, check }) {
     if (who === "a") return sentBy.some(([p, sub]) => path.test(p) && sub === "a") && !await told("ander ingelogd|gewijzigd|0 regels");
     return nothingFrom("b") && await told("iemand anders ingelogd.*niet vastgelegd") && !await told("0 regels");
   });
-  await test("B7-07 lot samenstellen, trage opslag en een ander logt in: uitleg in plaats van Opslaan mislukt", async () => {
-    const [, hash, prepare, act] = ACTIONS.find(([name]) => name === "B5-01 lot samenstellen"); await prepare(); await open(hash); await act(); await login("b"); await page.waitForTimeout(2800);
+  await test("B7-07 waarden opslaan, trage opslag en een ander logt in: uitleg in plaats van Opslaan mislukt", async () => {
+    const [, hash, prepare, act] = ACTIONS.find(([name]) => name === "B5-05 waarden opslaan"); await prepare(); await open(hash); await act(); await login("b"); await page.waitForTimeout(2800);
     return nothingFrom("b") && await told("iemand anders ingelogd.*niet (vastgelegd|opgeslagen)") && !await told("^Opslaan mislukt");
   });
   await test("B7-07 uitloggen tijdens een handeling: de uitleg noemt geen ander, en er gaat niets weg", async () => {

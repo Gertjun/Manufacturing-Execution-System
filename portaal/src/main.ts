@@ -15,6 +15,7 @@ import { receptwijzigingen } from "./productie/receptwijzigingen";
 import { batchuitvoering } from "./productie/batchuitvoering";
 import * as engineering from "./engineering/schermen";
 import { middelen } from "./maintenance/middelen";
+import { equipmentCard } from "./maintenance/middelkaart";
 import { capaciteiten, middelenstatus, werkstationkoppelingen, middelstilstand } from "./maintenance/inzetbaarheid";
 import { scopemapping } from "./beheer/scopemapping";
 import { stopWandscherm } from "./wandscherm";
@@ -287,6 +288,7 @@ async function route() {
     await tekenMenu(p.id, deel);
     if (!actueel()) return;
     switch (deel) {
+      case "middelkaart": return equipmentCard(a);
       case "middelen": return middelen();
       case "capaciteiten": return capaciteiten();
       case "status": return middelenstatus();
@@ -328,7 +330,6 @@ async function route() {
       case "dag": return planning.dag(a1, a2);
       case "overzicht": return planning.overzicht(a1);
       case "route": return planning.route(a1);
-      case "lots": return planning.lots();
       case "producten": return planning.producten(a1);
       case "capaciteit": return planning.capaciteit();
       case "werkvrijgave": return werkvrijgave();

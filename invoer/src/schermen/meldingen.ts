@@ -1,14 +1,14 @@
 // Meldingen voor de ploegleider op de vloer (zelfde meldingen als in het portaal).
 import { stuur } from "../api";
 import { sessie } from "../sessie";
-import { heeftRecht } from "../rechten";
+import { heeftRecht, rechten } from "../rechten";
 import { h, laden, melding as toast, tijd, toon, vastHouden } from "../ui";
 import { keepScreen } from "../unsaved";
 
 interface Melding { id: string; ernst: "info" | "let_op" | "kritiek"; tekst: string; batchnummer: string | null; lotnummer: string | null; aangemaakt_op: string; gelezen: boolean }
 interface Antwoord { ongelezen: number; meldingen: Melding[] }
 
-export const heeftMeldingen = () => heeftRecht("analysis.execution.read","execution.correct","inspection.decide","planning.manage","operations.rework.order");
+export const heeftMeldingen = () => ["execution.correct","inspection.decide","planning.manage","operations.rework.order"].some((c) => heeftRecht(c) || !!rechten()?.products.some((p) => p.permission === c));
 let aantal = 0;
 let meldingToken: string | null = null;
 let gezien: Set<string> | null = null;

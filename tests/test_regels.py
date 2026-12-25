@@ -536,7 +536,7 @@ def main(group="full"):
     for code in route_c[8:13]:
         doe(c[0], code)
     check("Klaar voor een lot na de batchstappen van de eigen route", val("SELECT batch_klaar_voor_lot(%s)", (c[0],)))
-    check("Werkvoorraad PS16 bevat de batch", "B-2026-0701" in voorraad("PS16"))
+    check("D191 een batch zonder recept wacht niet meer in de lotstap", voorraad("PS16") == set())
     v = one("SELECT stand, vorige FROM planning_vorige_stap(%s, %s, NULL, current_date)", (sid["PS6"], c[1]))
     check("Planning: PS6 voor een PRD-C-batch = niet in de route", v[0] == "niet_in_route" and v[1] == "PRD-C", v)
     v = one("SELECT stand, vorige FROM planning_vorige_stap(%s, %s, NULL, current_date)", (sid["PS10"], c[1]))
@@ -2386,6 +2386,14 @@ def main(group="full"):
             VALUES (0,1,0,0,0,0,0) RETURNING id""")
         kind=val("INSERT INTO quantity_kind(dimension_id,code,name,value_semantics) VALUES (%s,'MASS-M2','Fictief','ratio') RETURNING id",(dimension_id,))
         kg=val("INSERT INTO measurement_unit(quantity_kind_id,code,symbol,name) VALUES (%s,'KG-M2','kg','Fictief') RETURNING id",(kind,))
+        # D185: de overige meetvelden van deze stappen meten in graden; hun eenheid staat in de catalogus.
+        celsius_dim=one("""SELECT id FROM quantity_dimension
+                   WHERE (length_exp,mass_exp,time_exp,current_exp,temperature_exp,amount_exp,luminous_exp)=(0,0,0,0,1,0,0)""")
+        celsius_dim=celsius_dim[0] if celsius_dim else val("""INSERT INTO quantity_dimension
+            (length_exp,mass_exp,time_exp,current_exp,temperature_exp,amount_exp,luminous_exp) VALUES (0,0,0,0,1,0,0) RETURNING id""")
+        con.execute("""WITH k AS (INSERT INTO quantity_kind(dimension_id,code,name,value_semantics) VALUES (%s,'TEMP-M2','Fictief','absolute') RETURNING id)
+                       INSERT INTO measurement_unit(quantity_kind_id,code,symbol,name) SELECT id,'CEL-M2','°C','Fictief' FROM k
+                        WHERE NOT EXISTS (SELECT 1 FROM measurement_unit WHERE symbol='°C')""",(celsius_dim,))
         field_ids={}
         for code,step in (("SOURCE",batch_step),("TARGET",formation_step)):
             field_ids[code]=val("""INSERT INTO veld(processtap_id,code,naam,soort,eenheid,volgnummer)
@@ -2446,6 +2454,10 @@ def main(group="full"):
                                 (version,counter,parameter,category,basis,source,unit,reference,aggregation))
                 check("D140 geldige contractconfiguratie en vier persoonlijke mutaties",
                       counter==5 and val("SELECT count(*) FROM recipe_lot_contract_blockers(%s)",(version,))==0)
+            # D185: elk meetveld zonder grens krijgt een vastgelegde reden; anders blokkeert de vrijgave.
+            for phase185,field185 in con.execute("""SELECT b.procedural_element_id,f.id FROM recipe_step_binding b JOIN veld f ON f.processtap_id=b.processtap_id AND f.actief
+                    WHERE b.recipe_version_id=%s AND recipe_field_limit_state(%s,b.procedural_element_id,f.id)='missing'""",(version,version)).fetchall():
+                counter=val("SELECT (recipe_set_field_limit(%s,%s,%s,%s,'none',NULL,NULL,NULL,'Fictieve testfixture')->>'change_no')::int",(version,counter,phase185,field185))
             baseline_counter=val("SELECT change_no FROM master_recipe_version WHERE id=%s",(baseline,)) if baseline else None
             con.execute("SET LOCAL ROLE mes_app")
             round_id=val("SELECT recipe_submit_review_confirmed(%s,%s,%s,'demo')->>'round_id'",(version,counter,baseline_counter))
@@ -3879,6 +3891,43 @@ def main(group="full"):
         check("F4-116-C03 geen directe app-mutatie "+table,
               not any(one("SELECT has_table_privilege('mes_app',%s,'INSERT'),has_table_privilege('mes_app',%s,'UPDATE'),has_table_privilege('mes_app',%s,'DELETE')",("fabriek."+table,)*3)))
 
+    print("\nH2 (0294, D187): middelkaart")
+    con.execute("BEGIN")
+    try:
+        h187=val("INSERT INTO equipment_hierarchy(code,name,level) VALUES ('D187-ENT','Fictief','enterprise') RETURNING id")
+        e187=val("INSERT INTO equipment(code,name,hierarchy_id) VALUES ('D187-E','Fictief middel',%s) RETURNING id",(h187,))
+        for n_ in ("maint","reader","none"): con.execute("INSERT INTO gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES (%s,'pending',wachtwoord_hash('fictief'))",("d187."+n_,))
+        g187=lambda n_: val("SELECT id FROM gebruiker WHERE gebruikersnaam=%s",("d187."+n_,))
+        for n_,r_ in (("maint","resource_catalog_manager"),("maint","resource_status_manager"),("maint","maintenance_technician"),("reader","resource_status_reader")):
+            con.execute("INSERT INTO authorization_grant(user_id,role_code) VALUES (%s,%s)",(g187(n_),r_))
+        step187,cause187=val("SELECT id FROM processtap WHERE code='PS1'"),val("SELECT id FROM stilstand_oorzaak LIMIT 1")
+        con.execute("SET LOCAL session_replication_role = replica")
+        for n_,st_,days_ in ((1,"available",20),(2,"blocked",3)):
+            con.execute("INSERT INTO equipment_status_history(equipment_id,revision,status,reason,created_at,created_by) VALUES (%s,%s,%s,'Fictief',now()-%s*interval '1 day',%s)",(e187,n_,st_,days_,g187("maint")))
+        for b_,e_ in ((10,9),(2,None)):
+            con.execute("INSERT INTO stilstand(processtap_id,oorzaak_id,begin_op,eind_op,gemeld_door,equipment_id) VALUES (%s,%s,now()-%s*interval '1 day',now()-%s*interval '1 day',%s,%s)",(step187,cause187,b_,e_,g187("maint"),e187))
+        con.execute("SET LOCAL session_replication_role = origin")
+        def card187(who,days=None,until=None):
+            con.execute("SET LOCAL ROLE mes_app")
+            con.execute("SELECT set_config('fabriek.execution_proof',%s,true)",(val("SELECT session_proof FROM execution_session_login(%s,'fictief',NULL)",("d187."+who,)),))
+            try: return val("SELECT resource_card_read(%s,now()-%s::int*interval '1 day',now()-%s::int*interval '1 day')",(e187,days,until))
+            finally:
+                if con.info.transaction_status!=psycopg.pq.TransactionStatus.INERROR: con.execute("RESET ROLE")
+        full=card187("maint")
+        check("D187 kaart met status, historie en stilstand",full["status"]["status"]=="blocked" and [x_["status"] for x_ in full["status_history"]]==["blocked","available"]
+              and [x_["minutes"] for x_ in full["downtime"]]==[None,1440] and full["location"]==["Fictief"],str(full)[:300])
+        check("D187 periode: een lopende of rakende stilstand telt mee, oudere historie niet",[len(card187("maint",5)[k_]) for k_ in ("status_history","downtime")]==[1,1]
+              and [len(card187("maint",12,5)[k_]) for k_ in ("status_history","downtime")]==[0,1])
+        part=card187("reader")
+        check("D187 zonder recht geen inzage in dat onderdeel (niet leeg maar afwezig)",part["status"]["status"]=="blocked" and all(part[k_] is None for k_ in ("classes","properties","assets","workstations","downtime")),str(part)[:300])
+        for label_,who_,args_ in (("D187 zonder middelenrecht geen kaart","none",()),("D187 omgekeerde periode geweigerd","maint",(1,5))):
+            con.execute("SAVEPOINT d187")
+            try: card187(who_,*args_); check(label_,False)
+            except psycopg.Error as e_: check(label_,e_.sqlstate==("42501" if who_=="none" else "22023"),str(e_))
+            con.execute("ROLLBACK TO SAVEPOINT d187"); con.execute("RELEASE SAVEPOINT d187")
+    finally:
+        con.execute("ROLLBACK"); con.execute("RESET ROLE")
+
     if group == "db-resources":
         con.close()
         return report_results()
@@ -4843,7 +4892,8 @@ def main(group="full"):
 
     print("\n#120.2 (0172): koppeling receptrevisie ↔ processtappen en invoervelden (D124/C2)")
     for signature in ("recipe_execution_bindings_list(uuid)","recipe_save_step_binding(uuid,integer,uuid,uuid,uuid)","recipe_delete_step_binding(uuid,integer,uuid)",
-                      "recipe_save_parameter_binding(uuid,integer,uuid,uuid,uuid)","recipe_delete_parameter_binding(uuid,integer,uuid)"):
+                      "recipe_save_parameter_binding(uuid,integer,uuid,uuid,uuid)","recipe_delete_parameter_binding(uuid,integer,uuid)",
+                      "recipe_set_field_limit(uuid,integer,uuid,uuid,text,numeric,numeric,text,text)","registration_field_limits(uuid,uuid)","registration_by_recipe(uuid)"):
         check("F6-120-B01 beperkte app-interface "+signature.split("(")[0],val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
     check("F6-120-B01 interne koppelbewaking afgesloten",not val("SELECT has_function_privilege('mes_app','fabriek.recipe_execution_binding_guard()','EXECUTE')"))
     for table in ("recipe_step_binding","recipe_parameter_binding"):
@@ -4914,6 +4964,44 @@ def main(group="full"):
         d1202("F6-120-B05 veld van een andere processtap geweigerd","SELECT recipe_save_parameter_binding(%s,%s,NULL,%s,%s)",(v,n[0],temp,f_out),"hoort niet bij de processtap")
         d1202("F6-120-B05 één veld per receptfase","SELECT recipe_save_parameter_binding(%s,%s,NULL,%s,%s)",(v,n[0],temp2,f_temp),"al gekoppeld binnen deze receptfase","23505")
         d1202("F6-120-B05 één koppeling per parameter","SELECT recipe_save_parameter_binding(%s,%s,NULL,%s,%s)",(v,n[0],temp,f_temp),"al gekoppeld binnen deze receptfase","23505")
+        # D185 (0292): per meetveld een bewuste keuze.
+        state185=lambda f: {x["veld_id"]:x["state"] for x in val("SELECT recipe_execution_bindings_list(%s)",(v,))["field_limits"]}[str(f)]
+        set185="SELECT recipe_set_field_limit(%s,%s,%s,%s,%s,%s,%s,%s,%s)"
+        con.execute("RESET ROLE")
+        con.execute("UPDATE veld SET grens_min=5,grens_max=9 WHERE id=%s",(f_temp,))
+        con.execute("INSERT INTO veld_product(veld_id,product_id,grens_min,grens_max,tolerantie,tolerantie_soort) VALUES (%s,%s,6,8,NULL,'absoluut')",(f_temp,pa))
+        shape185="no_limit_reason" in val("SELECT recipe_review_snapshot(%s)",(v,))["recipe_parameter"][0]
+        con.execute("SET LOCAL ROLE mes_app")
+        con.execute("SAVEPOINT f185")
+        check("D185 stapgrens is alleen een voorstel: veld zonder keuze blokkeert vrijgave",state185(f_temp)=="missing" and state185(f_kg)=="missing" and blok1202("field_limit_missing",sbind["id"]))
+        d1202("D185 geen grens vraagt een reden",set185,(v,n[0],ph,f_temp,"none",None,None,None,"  "),"waarom dit meetveld geen grens","23514")
+        d1202("D185 eigen grens vraagt een getal",set185,(v,n[0],ph,f_temp,"own",None,None,"fixed",None),"ondergrens","23514")
+        d1202("D185 eigen grens vraagt vast of meeschalend",set185,(v,n[0],ph,f_temp,"own",1,2,None,None),"meeschaalt","22023")
+        d1202("D185 onbekende keuze geweigerd",set185,(v,n[0],ph,f_temp,None,1,2,"fixed",None),"Kies stapgrens","22023")
+        d1202("D185 veld van een andere stap geweigerd",set185,(v,n[0],ph,f_out,"none",None,None,None,"Fictief"),"hoort niet bij","23514")
+        d1202("D185 verouderde wijzigingsteller geweigerd",set185,(v,n[0]-1,ph,f_temp,"step",None,None,None,None),"ondertussen gewijzigd","40001")
+        d1202("D185 zonder stapgrens niets over te nemen",set185,(v,n[0],ph,f_kg,"step",None,None,None,None),"geen stapgrens","23514")
+        d1202("D185 andere productscope geweigerd",set185,(vreemd,0,ph,f_temp,"none",None,None,None,"Fictief"),"MES-receptbevoegdheid","42501")
+        keep185=n[0]
+        nxt("SELECT recipe_set_field_limit(%s,%s,%s,%s,'none',NULL,NULL,NULL,'Fictieve reden')",(ph,f_temp))
+        check("D185 bewust geen grens met reden vastgelegd",state185(f_temp)=="stated_none")
+        con.execute("RESET ROLE")
+        check("D185 reden in momentopname; zonder reden houdt die haar oude vorm",not shape185 and
+              [p_.get("no_limit_reason") for p_ in val("SELECT recipe_review_snapshot(%s)",(v,))["recipe_parameter"] if p_["id"]==str(temp)]==["Fictieve reden"])
+        con.execute("SET LOCAL ROLE mes_app")
+        d1202("D185 meeschalen vraagt een referentieformule",set185,(v,n[0],ph,f_kg,"own",380,440,"linear",None),"referentieformule")
+        nxt("SELECT recipe_save_formula(%s,%s,NULL,400,'kg',NULL)",())
+        made185=nxt("SELECT recipe_set_field_limit(%s,%s,%s,%s,'own',380,440,'linear',NULL)",(ph,f_kg))["id"]
+        nxt("SELECT recipe_set_field_limit(%s,%s,%s,%s,'step',NULL,NULL,NULL,NULL)",(ph,f_temp))
+        limits185=val("SELECT recipe_content_list(%s)",(v,))
+        by185={l["parameter_id"]:(l["category"],l["lower_value"],l["upper_value"],l["scaling"]) for l in limits185["parameter_limits"]}
+        check("D185 stapgrens overgenomen als receptgrens (productgrens gaat voor), reden vervalt",by185[str(temp)]==("process_limit",6,8,"fixed")
+              and [p_["no_limit_reason"] for p_ in limits185["parameters"] if p_["id"]==str(temp)]==[None] and state185(f_temp)=="limit",str(by185))
+        check("D185 eigen meeschalende grens maakt parameter en koppeling in één keer",by185[str(made185)]==("process_limit",380,440,"linear") and state185(f_kg)=="limit"
+              and any(b_["veld_id"]==str(f_kg) and b_["parameter_id"]==str(made185) for b_ in val("SELECT recipe_execution_bindings_list(%s)",(v,))["parameter_bindings"]))
+        check("D185 alle keuzes gemaakt: geen blokkade meer",not blok1202("field_limit_missing",sbind["id"]))
+        d1202("D185 geen grens naast een bestaande grens geweigerd",set185,(v,n[0],ph,f_temp,"none",None,None,None,"Fictief"),"al een grens","23514")
+        con.execute("ROLLBACK TO SAVEPOINT f185"); con.execute("RELEASE SAVEPOINT f185"); n[0]=keep185
         d1202("F6-120-B06 receptfase met parameterkoppeling niet los te koppelen","SELECT recipe_delete_step_binding(%s,%s,%s)",(v,n[0],sbind["id"]),"Verwijder eerst")
         d1202("F6-120-B06 geen directe schrijftoegang","DELETE FROM recipe_step_binding WHERE false",(),"permission denied")
         con.execute("SAVEPOINT f1202w")
@@ -4974,6 +5062,7 @@ def main(group="full"):
             con.execute("INSERT INTO recipe_parameter_limit(recipe_version_id,parameter_id,data_type,category,target_value,scaling) VALUES (%s,%s,'decimal','target',80,'fixed')",(ver,temp))
             con.execute("INSERT INTO recipe_parameter_limit(recipe_version_id,parameter_id,data_type,category,lower_value,upper_value,scaling) VALUES (%s,%s,'decimal','process_limit',70,90,'fixed')",(ver,temp))
             con.execute("INSERT INTO recipe_parameter_limit(recipe_version_id,parameter_id,data_type,category,target_value,scaling) VALUES (%s,%s,'decimal','target',50,'linear')",(ver,dos))
+            con.execute("INSERT INTO recipe_parameter_limit(recipe_version_id,parameter_id,data_type,category,lower_value,upper_value,scaling) VALUES (%s,%s,'decimal','process_limit',45,55,'linear')",(ver,dos))
             con.execute("INSERT INTO recipe_material_requirement(recipe_version_id,formula_id,procedural_element_id,material_version_id,code,direction,quantity,unit,scaling,measurement_unit_id) VALUES (%s,%s,%s,%s,'M1','input',333.333333,'kg','linear',%s)",(ver,form,ph,mver,w_kg))
             con.execute("INSERT INTO recipe_step_binding(recipe_version_id,procedural_element_id,processtap_id,processtap_code,processtap_naam) SELECT %s,%s,s.id,s.code,s.naam FROM processtap s WHERE s.id=%s",(ver,ph,stap))
             con.execute("""INSERT INTO recipe_parameter_binding(recipe_version_id,parameter_id,veld_id,veld_processtap_id,veld_code,veld_naam,veld_soort,veld_eenheid,veld_decimalen)
@@ -5003,6 +5092,8 @@ def main(group="full"):
         lim={(p["code"],l["category"]):l for p in r1["parameters"] for l in p["limits"]}
         check("F6-120-C02 vaste doelwaarde en procesgrens ongewijzigd",lim[("TEMP","target")]["target_value"]=="80" and (lim[("TEMP","process_limit")]["lower_value"],lim[("TEMP","process_limit")]["upper_value"])==("70","90"))
         check("F6-120-C02 lineaire doelwaarde exact omgerekend, bronwaarde behouden",lim[("DOS","target")]["target_value"]=="75.000000" and lim[("DOS","target")]["source_target"]=="50",str(lim[("DOS","target")]))
+        check("D185 meeschalende grens volgt de batchgrootte (45-55 bij 1000 kg wordt 67,5-82,5 bij 1500 kg)",
+              [float(lim[("DOS","process_limit")][k_]) for k_ in ("lower_value","upper_value")]==[67.5,82.5],str(lim[("DOS","process_limit")]))
         mat=r1["materials"][0]
         check("F6-120-C02 lineaire materiaalhoeveelheid afgerond volgens vastgelegde regel",(mat["source_quantity"],mat["quantity"])==("333.333333","500.000000"),str(mat))
         check("F6-120-C03 receptfase met processtap en parameter met invoerveld in de Control Recipe",
@@ -5034,6 +5125,72 @@ def main(group="full"):
         cr3=val("SELECT control_recipe_read(%s)",(jc[0],))
         check("F6-120-C09 latere wijziging van receptbron verandert bestaande Control Recipe niet",cr3["revisions"]==cr2["revisions"])
         con.execute("RESET ROLE")
+        # D186/K2 (0293): uitgegeven werk van een latere dag naar voren halen binnen de lopende dienst.
+        con.execute("SAVEPOINT d186")
+        adv="SELECT work_advance_confirmed(%s,%s,%s,%s,%s)"
+        b186,n186=one("SELECT b.batchnummer,j.change_no FROM job_order j JOIN batch b ON b.id=j.batch_id WHERE j.id=%s",(jc[0],))
+        queue=lambda: val("SELECT count(*) FROM werkvoorraad(%s) WHERE nummer=%s",(stapcode,b186))
+        new=lambda: str(val("SELECT gen_random_uuid()"))
+        def d186(who,label,args,contains,state):
+            con.execute("SET LOCAL ROLE mes_app"); bind1174(who); con.execute("SAVEPOINT d186x")
+            try: faalt(label,adv,args,contains,state)
+            finally: con.execute("ROLLBACK TO SAVEPOINT d186x"); con.execute("RELEASE SAVEPOINT d186x"); con.execute("RESET ROLE")
+        def go186(args,who="supervisor"):
+            con.execute("SET LOCAL ROLE mes_app"); bind1174(who)
+            try: return val(adv,args)
+            finally: con.execute("RESET ROLE")
+        check("D186 werk van een latere dag staat niet in de werkvoorraad",queue()==0)
+        d186("planner","D186 de planner haalt geen werk naar voren",(new(),jc[0],n186,"Fictief","fictief-f119"),"ploegleider","42501")
+        d186("supervisor","D186 naar voren halen vraagt een reden",(new(),jc[0],n186," ","fictief-f119"),"reden","23514")
+        d186("supervisor","D186 verouderde stand geweigerd",(new(),jc[0],n186-1,"Fictief","fictief-f119"),"ondertussen gewijzigd","40001")
+        check("D186 verkeerd wachtwoord: geen besluit",go186((new(),jc[0],n186,"Fictief","fout"))=={"status":"denied"} and val("SELECT count(*) FROM job_order_advance")==0)
+        check("D186 nog niet uitgegeven werk blijft bij de planner",go186((new(),jc[1],val("SELECT change_no FROM job_order WHERE id=%s",(jc[1],)),"Fictief","fictief-f119"))=={"status":"blocked","blockers":["not_dispatched"]})
+        con.execute("SAVEPOINT d186b"); con.execute("UPDATE ploeg SET actief=false")
+        d186("supervisor","D186 zonder lopende dienst geweigerd",(new(),jc[0],n186,"Fictief","fictief-f119"),"geen dienst","55000")
+        con.execute("ROLLBACK TO SAVEPOINT d186b")
+        con.execute("UPDATE veld SET eenheid='K' WHERE id=%s",(veld_t,))
+        check("D186 actuele hercontrole: gewijzigd invoerveld blokkeert",go186((new(),jc[0],n186,"Fictief","fictief-f119"))["blockers"]==["binding_field_changed"])
+        con.execute("ROLLBACK TO SAVEPOINT d186b")
+        plan186="SELECT j.planned_start,j.planned_end,j.status,j.change_no,b.geplande_dag,(SELECT count(*) FROM job_dispatch d WHERE d.job_order_id=j.id),(SELECT count(*) FROM control_recipe_revision r JOIN control_recipe c ON c.id=r.control_recipe_id WHERE c.job_order_id=j.id) FROM job_order j JOIN batch b ON b.id=j.batch_id WHERE j.id=%s"
+        before186=one(plan186,(jc[0],)); request186=new()
+        r186=go186((request186,jc[0],n186,"Fictief: lijn staat leeg","fictief-f119"))
+        check("D186 naar voren gehaald tot het eind van de lopende dienst",r186["status"]=="advanced"
+              and val("SELECT a.valid_until=(SELECT eind_op FROM ploeg_van(now())) FROM job_order_advance a WHERE a.id=%s",(request186,)),str(r186))
+        check("D186 plan, uitgifte en Control Recipe ongewijzigd",one(plan186,(jc[0],))==before186)
+        check("D186 daarna staat het werk klaar in de eerste stap",queue()==1)
+        con.execute("SAVEPOINT d186p")
+        con.execute("INSERT INTO authorization_grant(user_id,role_code) VALUES (%s,'operator')",(u1174["supervisor"],))
+        con.execute("SET LOCAL ROLE mes_app"); bind1174("supervisor")
+        pack186=[x_["ready_steps"] for x_ in val("SELECT production_execution_package()")["batches"] if x_["batchnummer"]==b186]
+        con.execute("RESET ROLE")
+        check("D186 zonder verbinding niet te starten: niet als startklaar in het werkpakket",pack186==[[]],str(pack186))
+        con.execute("ROLLBACK TO SAVEPOINT d186p")
+        check("D186 herhaald verzoek: geen tweede besluit",go186((request186,jc[0],n186,"Fictief","fictief-f119"))["status"]=="replayed" and val("SELECT count(*) FROM job_order_advance")==1)
+        d186("supervisor","D186 verzoek-ID niet voor ander werk",(request186,jc[1],0,"Fictief","fictief-f119"),"ander besluit","23505")
+        check("D186 planner en productieleiding krijgen een melding met product",one("SELECT voor_rollen,product_id,batchnummer FROM melding WHERE bron_id=%s",(request186,))==(["planner","productiemanager"],w_prod,b186))
+        check("D186 besluit persoonlijk vastgelegd",val("SELECT count(*) FROM config_log WHERE tabel='job_order_advance' AND record_id=%s AND actor_origin='personal' AND actor_user_id=%s",(request186,u1174["supervisor"]))==1)
+        con.execute("SAVEPOINT d186c")
+        faalt("D186 besluit is niet te wijzigen","UPDATE job_order_advance SET reason='x' WHERE id=%s",(request186,),"onveranderlijk","55000")
+        con.execute("ROLLBACK TO SAVEPOINT d186c")
+        con.execute("SET LOCAL session_replication_role = replica")
+        con.execute("UPDATE job_order_advance SET advanced_at=now()-interval '9 hours',valid_until=now()-interval '1 second' WHERE id=%s",(request186,))
+        con.execute("SET LOCAL session_replication_role = origin")
+        check("D186 na het eind van de dienst staat het werk weer op zijn eigen dag",queue()==0)
+        con.execute("ROLLBACK TO SAVEPOINT d186c")
+        con.execute("SET LOCAL ROLE mes_app"); bind1174("supervisor")
+        val("SELECT work_release_revoke_confirmed(%s,%s,'Fictief','fictief-f119')",(jc[0],n186)); con.execute("RESET ROLE")
+        check("D186 uitgifte ingetrokken: het besluit vervalt",queue()==0)
+        con.execute("ROLLBACK TO SAVEPOINT d186")
+        check("D186 app heeft geen directe toegang tot de besluiten",not any(val("SELECT has_table_privilege('mes_app','fabriek.job_order_advance',%s)",(x_,)) for x_ in ("SELECT","INSERT","UPDATE","DELETE"))
+              and not val("SELECT has_function_privilege('mes_app','fabriek.work_advance_findings(uuid)','EXECUTE')"))
+        # D186/K6: een recht op één product geeft alleen meldingen van dat product.
+        scoped186=val("INSERT INTO gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES ('d186.kwaliteit','pending',wachtwoord_hash('fictief')) RETURNING id")
+        other186=val("SELECT id FROM product WHERE id<>%s LIMIT 1",(w_prod,))
+        con.execute("INSERT INTO authorization_grant(user_id,role_code,product_id) VALUES (%s,'quality_approver',%s)",(scoped186,w_prod))
+        permits186=lambda roles,product: val("SELECT notification_permits(%s,%s,%s)",(scoped186,roles,product))
+        check("D186 melding op recht én product",permits186(["kwaliteit"],w_prod) and not permits186(["kwaliteit"],other186) and not permits186(["kwaliteit"],None) and not permits186(["planner"],w_prod)
+              and val("SELECT notification_reader(%s)",(scoped186,)))
+        con.execute("ROLLBACK TO SAVEPOINT d186"); con.execute("RELEASE SAVEPOINT d186")
         # Blokkades: niet-ondersteunde rekenregel, ontbrekende referentie en gewijzigde veldkoppeling.
         con.execute("SET LOCAL session_replication_role = replica")
         con.execute("INSERT INTO recipe_scaling_rule(recipe_version_id,code,description,rule_kind,output_unit_id,source_reference,applicability) VALUES (%s,'F1203-RULE','Fictief','parameter_dependent',%s,'Fictief','Fictief')",(ver3,w_kg))
@@ -5644,10 +5801,29 @@ def main(group="full"):
               and one("SELECT revision_id,operating_lower,operating_upper,process_lower FROM control_recipe_measurement WHERE waarde_id=%s",(w_visc2,))
                  ==one("SELECT revision_id,operating_lower,operating_upper,process_lower FROM control_recipe_measurement WHERE waarde_id=%s",(w_visc,)))
         los=one("SELECT v.id,v.soort FROM veld v WHERE v.processtap_id=%s AND v.actief AND v.gemeten_door='productie' AND v.id NOT IN (%s,%s) ORDER BY v.volgnummer LIMIT 1",(stap2,v_druk,v_visc))
-        w_los=val("INSERT INTO waarde (stapregistratie_id,veld_id,setting,gemeten,ingevoerd_door) VALUES (%s,%s,%s,1,%s) RETURNING id",(reg2,los[0],1 if los[1]=="procesparameter" else None,opid))
-        check("F6-120-M05 veld zonder receptkoppeling: bestaande grenzen, geen receptwaarden",
-              one("SELECT grens_min,grens_max FROM waarde WHERE id=%s",(w_los,))==one("SELECT grens_min,grens_max FROM grenzen_van(%s,%s)",(los[0],w_prod))
-              and val("SELECT count(*) FROM control_recipe_measurement WHERE waarde_id=%s",(w_los,))==0)
+        # D185 (0292): de algemene stapgrens geldt niet vanzelf bij werk volgens een recept.
+        con.execute("UPDATE veld SET grens_min=380,grens_max=440,tolerantie=1 WHERE id=%s",(los[0],))
+        los_sql="INSERT INTO waarde (stapregistratie_id,veld_id,setting,gemeten,ingevoerd_door) VALUES (%s,%s,%s,%s,%s) RETURNING id"
+        los_row="SELECT grens_min,grens_max,tolerantie,specificatie_id,markering FROM waarde WHERE id=%s"
+        con.execute("SAVEPOINT f185")
+        w_los=val(los_sql,(reg2,los[0],800 if los[1]=="procesparameter" else None,800,opid))
+        check("D185 veld buiten het recept: geen stille stapgrens (800 bij stapgrens 380-440), geen receptwaarden",
+              one(los_row,(w_los,))==(None,None,None,None,"ok") and val("SELECT count(*) FROM control_recipe_measurement WHERE waarde_id=%s",(w_los,))==0)
+        w_los2=val("INSERT INTO waarde (stapregistratie_id,veld_id,setting,gemeten,vervangt_waarde_id,correctie_reden,gecorrigeerd_door) VALUES (%s,%s,%s,%s,%s,'Fictieve correctie',%s) RETURNING id",
+                   (reg2,los[0],801 if los[1]=="procesparameter" else None,801,w_los,u["sup"]))
+        check("D185 correctie krijgt evenmin alsnog de stapgrens",one(los_row,(w_los2,))==(None,None,None,None,"ok"))
+        con.execute("ROLLBACK TO SAVEPOINT f185")
+        con.execute("SET LOCAL session_replication_role = replica")
+        spec185=val("INSERT INTO specificatie(product_id,processtap_id,versie,status,vastgesteld_op) VALUES (%s,%s,1,'vastgesteld',now()) RETURNING id",(w_prod,stap2))
+        con.execute("INSERT INTO specificatie_regel(specificatie_id,veld_id,grens_min,grens_max) VALUES (%s,%s,700,750)",(spec185,los[0]))
+        con.execute("SET LOCAL session_replication_role = origin")
+        w_los=val(los_sql,(reg2,los[0],800 if los[1]=="procesparameter" else None,800,opid))
+        check("D185 vastgestelde productspecificatie blijft gelden buiten het recept",one(los_row,(w_los,))==(700,750,None,spec185,"buiten_grens"),str(one(los_row,(w_los,))))
+        con.execute("ROLLBACK TO SAVEPOINT f185"); con.execute("RELEASE SAVEPOINT f185")
+        oud185=val("SELECT s.id FROM stapregistratie s WHERE NOT registration_by_recipe(s.id) AND s.product_id IS NOT NULL LIMIT 1")
+        check("D185 registratie zonder recept houdt haar bestaande grenzen",oud185 is not None and all(
+              one("SELECT * FROM registration_field_limits(%s,%s)",(oud185,f_))==one("SELECT * FROM grenzen_van(%s,(SELECT product_id FROM stapregistratie WHERE id=%s))",(f_,oud185))
+              for (f_,) in con.execute("SELECT v.id FROM veld v JOIN stapregistratie s ON s.processtap_id=v.processtap_id WHERE s.id=%s",(oud185,)).fetchall()))
         proj=doe("sup","SELECT control_recipe_registration(%s)",(reg2,))
         check("F6-120-M06 invoerscherm: geldende revisie en receptwaarden per gekoppeld veld",
               (proj["code"],proj["revision"],proj["baseline"],proj["current_revision"])==("CR-"+val("SELECT batchnummer FROM batch WHERE id=%s",(ba,)),4,"change",4)
@@ -8790,6 +8966,198 @@ def main(group="full"):
         finally:
             con.execute("ROLLBACK TO SAVEPOINT lot_source_evidence")
             con.execute("RELEASE SAVEPOINT lot_source_evidence")
+        # D188 (0295): een batch hoort bij een order; het lot mag later komen en wisselen tot het gevormd is.
+        con.execute("SAVEPOINT lot188")
+        try:
+            assign188="SELECT job_order_assign_lot(%s,%s,%s,%s)"
+            create188="SELECT planning_order_job_create(%s,%s,%s,%s,1000,%s,now()-interval '1 hour',now()+interval '7 hours',%s)"
+            for table,signature in (("job_order_lot_assignment",None),(None,"job_order_lot_permits(uuid,uuid,uuid)"),(None,"job_order_lot_match(uuid,uuid,uuid,uuid)")):
+                check("D188 afgeschermd "+(table or signature.split("(")[0]),
+                      not any(val("SELECT has_table_privilege('mes_app',%s,%s)",("fabriek."+table,p)) for p in ("SELECT","INSERT","UPDATE","DELETE")) if table
+                      else not val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
+            als("planner")
+            order188=val("SELECT planning_order_create(%s,2000,%s,'2027-12-30 06:00+01',5,NULL,'')",(w_prod,w_kg))["id"]
+            con.execute("SELECT planning_order_release(%s,0)",(order188,))
+            loose=val(create188,(order188,w_hal,None,rel,w_kg,1))["id"]
+            con.execute("RESET ROLE")
+            check("D188 batch plannen zonder lot",
+                  con.execute("SELECT production_order_id::text,hierarchy_id::text,work_request_id FROM job_order WHERE id=%s",(loose,)).fetchone()==(str(order188),str(w_hal),None))
+            d104("planner","D188 zonder lot is een gebied nodig",create188,(order188,None,None,rel,w_kg,2),"gebied","22023")
+            d104("sup","D188 de ploegleider plant geen batch",create188,(order188,w_hal,None,rel,w_kg,2),"bevoegdheid","42501")
+            als("planner")
+            view=[x for x in val("SELECT planning_overview(false)")["orders"] if x["id"]==str(order188)][0]
+            con.execute("RESET ROLE")
+            check("D188 overzicht toont de batch zonder lot bij zijn order",[x["id"] for x in view["jobs"]]==[str(loose)] and view["requests"]==[])
+            doe("supervisor","SELECT work_release_confirmed(gen_random_uuid(),%s::uuid[],%s::uuid[],false,NULL,NULL,'fictief-f119')",([loose],[loose]))
+            check("D188 batch zonder lot is gewoon uit te geven",
+                  one("SELECT j.status,b.batchnummer IS NOT NULL FROM job_order j JOIN batch b ON b.id=j.batch_id WHERE j.id=%s",(loose,))==("dispatched",True))
+            lot188=doe("planner","SELECT planning_request_create(%s,%s,%s,3,'')",(order188,w_hal,rel))["id"]
+            d104("op1","D188 de operator deelt niet in",assign188,(jg[0],wr,lot188,"Fictief"),"planner of de ploegleider","42501")
+            d104("op1","D188 de operator ziet de keuzelijst niet","SELECT planning_job_lot_options(%s)",(jg[0],),"planner of de ploegleider","42501")
+            d104("sup","D188 wisselen vraagt een reden",assign188,(jg[0],wr,lot188," "),"reden","23514")
+            d104("sup","D188 verouderd scherm: lot is intussen anders",assign188,(jg[0],None,lot188,"Fictief"),"intussen anders","40001")
+            options=doe("sup","SELECT planning_job_lot_options(%s)",(jg[0],))
+            check("D188 keuzelijst toont open lots van andere orders, zonder het eigen lot",
+                  str(lot188) in [x["id"] for x in options["lots"]] and str(wr) not in [x["id"] for x in options["lots"]] and options["current_work_request_id"]==str(wr))
+            before=con.execute("SELECT change_no,status,planned_start,batch_id FROM job_order WHERE id=%s",(jg[0],)).fetchone()
+            doe("sup",assign188,(jg[0],wr,lot188,"Fictief: vervangt een andere batch"))
+            check("D188 voltooide batch naar een lot van een andere order; uitvoering en teller blijven gelijk",
+                  con.execute("SELECT change_no,status,planned_start,batch_id FROM job_order WHERE id=%s",(jg[0],)).fetchone()==before
+                  and str(val("SELECT work_request_id FROM job_order WHERE id=%s",(jg[0],)))==str(lot188))
+            check("D188 historie: van, naar, wie en waarom",
+                  con.execute("SELECT assignment_no,from_work_request_id::text,to_work_request_id::text,assigned_by,reason FROM job_order_lot_assignment WHERE job_order_id=%s",(jg[0],)).fetchall()
+                  ==[(1,str(wr),str(lot188),u["sup"],"Fictief: vervangt een andere batch")])
+            d104(None,"D188 historie is niet te wijzigen","UPDATE job_order_lot_assignment SET reason='x' WHERE job_order_id=%s",(jg[0],),"onveranderlijk","55000")
+            d104(None,"D188 niet buiten het indelen om van lot wisselen","UPDATE job_order SET work_request_id=NULL WHERE id=%s",(jg[0],),"alleen van lot via het indelen","55000")
+            d104(None,"D188 order van een batch ligt vast","UPDATE job_order SET production_order_id=%s,change_no=change_no+1 WHERE id=%s",(order188,jg[0]),"onveranderlijk","55000")
+            d104(None,"D188 indelen wijzigt niets anders","WITH s AS (SELECT set_config('fabriek.job_lot_assignment','on',true)) UPDATE job_order SET work_request_id=NULL,planned_quantity=1 FROM s WHERE id=%s",(jg[0],),"alleen het lot","55000")
+            con.execute("SAVEPOINT history188")
+            try:
+                con.execute("SELECT set_config('fabriek.job_lot_assignment','on',true)")
+                con.execute("UPDATE job_order SET work_request_id=NULL WHERE id=%s",(jg[0],))
+                faalt("D188 wissel zonder historie wordt geweigerd","SET CONSTRAINTS job_order_lot_assignment_required IMMEDIATE",bevat="zonder historie",sqlstate="23514")
+            finally:
+                con.execute("ROLLBACK TO SAVEPOINT history188"); con.execute("RELEASE SAVEPOINT history188")
+            d104("planner","D188 lot met batches van een andere order: order niet annuleren",
+                 "SELECT planning_order_cancel(%s,1,'Fictief')",(order188,),"open job orders","55000")
+            doe("planner",assign188,(loose,None,lot188,None))
+            check("D188 eerste indeling vraagt geen reden; dubbele volgorde krijgt het volgende nummer",
+                  [r[0] for r in con.execute("SELECT sequence FROM job_order WHERE work_request_id=%s ORDER BY sequence",(lot188,)).fetchall()]==[1,2])
+            doe("sup",assign188,(loose,lot188,None,"Fictief: toch later"))
+            doe("sup",assign188,(jg[0],lot188,None,"Fictief: weer los"))
+            free=doe("op1","SELECT unassigned_lot_batches()")
+            check("D188 lotstap toont voltooide batches zonder lot, niet de nog niet gemaakte",[x["batchnummer"] for x in free]==[val("SELECT batchnummer FROM batch WHERE id=%s",(ba,))])
+            # Een recept dat met een batch in het lot is uitgesloten.
+            con.execute("SAVEPOINT rule188")
+            try:
+                doe("sup",assign188,(jg[0],None,lot188,None))
+                con.execute("SET LOCAL session_replication_role = replica")
+                ver188=val("INSERT INTO master_recipe_version(master_recipe_id,revision,name,created_by,lifecycle_status) VALUES (%s,99,'Fictief',%s,'released') RETURNING id",(rec,owner))
+                con.execute("INSERT INTO recipe_compatibility_rule SELECT (jsonb_populate_record(NULL::recipe_compatibility_rule,jsonb_build_object('id',gen_random_uuid(),'recipe_version_id',%s::text,'other_recipe_version_id',%s::text,'reason','Fictief'))).*",(str(ver188),str(ver)))
+                rel188=val("INSERT INTO recipe_release(master_recipe_id,recipe_version_id,round_id,effective_from,released_at,released_by,reason) VALUES (%s,%s,gen_random_uuid(),'2020-01-01 00:00+01','2020-01-01 00:00+01',%s,'Fictief') RETURNING id",(rec,ver188,owner))
+                con.execute("UPDATE job_order SET recipe_release_id=%s WHERE id=%s",(rel188,loose))
+                con.execute("SET LOCAL session_replication_role = origin")
+                d104("sup","D188 uitgesloten recepten komen niet in één lot",assign188,(loose,None,lot188,None),"incompatibel","23514")
+            finally:
+                con.execute("ROLLBACK TO SAVEPOINT rule188"); con.execute("RELEASE SAVEPOINT rule188")
+            con.execute("SAVEPOINT product188")
+            try:
+                con.execute("SET LOCAL session_replication_role = replica")
+                other188=val("INSERT INTO product(code,naam) VALUES ('F188','Fictief ander product') RETURNING id")
+                con.execute("UPDATE production_order SET product_id=%s WHERE id=%s",(other188,order188))
+                con.execute("SET LOCAL session_replication_role = origin")
+                d104("sup","D188 ander product komt niet in dit lot",assign188,(jg[0],None,lot188,None),"hetzelfde product","23514")
+            finally:
+                con.execute("ROLLBACK TO SAVEPOINT product188"); con.execute("RELEASE SAVEPOINT product188")
+            con.execute("SAVEPOINT rejected188")
+            try:
+                con.execute("SET LOCAL session_replication_role = replica")
+                con.execute("UPDATE batch SET status='afgekeurd' WHERE id IN (%s,%s)",(ba,bb))
+                con.execute("INSERT INTO work_request_lot_activation(work_request_id,original_release_id,selected_release_id,activated_by) VALUES (%s,%s,%s,%s)",(wr,rel,rel,owner))
+                con.execute("SET LOCAL session_replication_role = origin")
+                d104("sup","D188 afgekeurde batch komt niet in een lot",assign188,(jg[0],None,lot188,None),"afgekeurd","55000")
+                check("D188 afgekeurde batch in een lot met lotcontract houdt het vormen tegen",
+                      "rejected_batch" in val("SELECT work_request_lot_preview(%s)",(wr,))["blockers"])
+                doe("sup",assign188,(jg[1],wr,None,"Fictief: afgekeurd"))
+                check("D188 afgekeurde batch kan er wel uit","rejected_batch" not in val("SELECT work_request_lot_preview(%s)",(wr,))["blockers"])
+            finally:
+                con.execute("ROLLBACK TO SAVEPOINT rejected188"); con.execute("RELEASE SAVEPOINT rejected188")
+            doe("sup",assign188,(jg[0],None,lot188,None))
+            lid188=gid()
+            formed=doe("sup",fl,(lid188,lot188,"L-2026-8188","Fictief: één batch","fictief-f104",pc,ops["sup"],gid()))
+            check("D188 lot gevormd uit een batch van een andere order",formed["status"]=="formed" and formed["batch_count"]==1
+                  and val("SELECT lot_id FROM batch WHERE id=%s",(ba,))==lid188,str(formed))
+            members=doe("sup","SELECT lot_genealogy_read('L-2026-8188')")["sections"]["current_members"]["data"]
+            check("D188 lotsamenstelling noemt per batch de productieorder",
+                  [m["production_order_code"] for m in members]==[val("SELECT code FROM production_order WHERE id=%s",(o,))],str(members))
+            d104("sup","D188 na het vormen ligt de samenstelling vast",assign188,(jg[0],lot188,None,"Fictief"),"ligt vast","55000")
+            d104("sup","D188 geen batch erbij na het vormen",assign188,(jg[1],wr,lot188,"Fictief"),"ligt vast","55000")
+            con.execute("SET CONSTRAINTS ALL IMMEDIATE"); con.execute("SET CONSTRAINTS ALL DEFERRED")
+            check("D188 historie sluit aan op de indeling van elke batch",
+                  val("""SELECT count(*) FROM job_order j WHERE j.work_request_id IS DISTINCT FROM coalesce((SELECT a.to_work_request_id FROM job_order_lot_assignment a
+                         WHERE a.job_order_id=j.id ORDER BY a.assignment_no DESC LIMIT 1),j.work_request_id)""")==0)
+        finally:
+            con.execute("ROLLBACK TO SAVEPOINT lot188"); con.execute("RELEASE SAVEPOINT lot188")
+        # D189 (0296): lotnummers per product; de vorm is een instelling en het nummer hoort bij het lot vanaf het plannen.
+        con.execute("SAVEPOINT number189")
+        try:
+            set189="SELECT product_lot_numbering_set(%s,%s,%s,%s,%s)"
+            for table in ("lot_number","product_lot_numbering"):
+                check("D189 geen directe toegang "+table,not any(val("SELECT has_table_privilege('mes_app',%s,%s)",("fabriek."+table,p)) for p in ("SELECT","INSERT","UPDATE","DELETE")))
+            check("D189 uitgifte is afgesloten voor de app",not val("SELECT has_function_privilege('mes_app','fabriek.lot_number_issue(uuid)','EXECUTE')"))
+            eng189=val("INSERT INTO gebruiker(gebruikersnaam,rol,wachtwoord_hash) VALUES ('f104.eng','pending',wachtwoord_hash('fictief-f104')) RETURNING id")
+            con.execute("INSERT INTO authorization_grant(user_id,role_code) VALUES (%s,'process_engineer')",(eng189,))
+            u["eng"]=eng189; proof["eng"]=val("SELECT session_proof FROM execution_session_login('f104.eng','fictief-f104',NULL)")
+            number_of=lambda request: val("SELECT (SELECT number FROM lot_number WHERE work_request_id=%s)",(request,))
+            check("D189 zonder instelling heeft het lot nog geen nummer",number_of(wr) is None)
+            d104("planner","D189 de planner stelt de nummers niet in",set189,(w_prod,None,"XTZ",6,1),"bevoegdheid","42501")
+            for prefix,digits,start,text in (("XT9",6,1,"eindig niet op een cijfer"),("9XT",6,1,"begin met een letter"),("L-",6,1,"al in gebruik"),("B-X",6,1,"al in gebruik"),("XTZ",2,1,"3 tot 10"),("XTZ",3,1000,"past"),("XTZ",6,0,"past")):
+                d104("eng",f"D189 ongeldige vorm geweigerd {prefix}/{digits}/{start}",set189,(w_prod,None,prefix,digits,start),text,"22023")
+            open189=val("SELECT count(*) FROM work_request w JOIN production_order o ON o.id=w.production_order_id WHERE o.product_id=%s AND w.status='planned'",(w_prod,))
+            saved=doe("eng",set189,(w_prod,None,"xtz",6,1))
+            check("D189 open lots krijgen bij de eerste keer meteen een nummer",saved["assigned"]==open189 and number_of(wr).startswith("XTZ00000"),str(saved))
+            d104("eng","D189 verouderd scherm",set189,(w_prod,None,"XTZ",6,50),"intussen gewijzigd","40001")
+            d104("eng","D189 geen nummers opnieuw uitgeven",set189,(w_prod,0,"XTZ",6,1),"al lotnummers uitgegeven","22023")
+            newlot=lambda: doe("planner","SELECT planning_request_create(%s,%s,%s,3,'')",(o,w_hal,rel))["id"]
+            first,second=newlot(),newlot()
+            check("D189 elk nieuw lot het volgende nummer",int(number_of(second)[3:])==int(number_of(first)[3:])+1==open189+2)
+            doe("planner","SELECT planning_request_cancel(%s,0,'Fictief')",(second,))
+            check("D189 nummer van een geannuleerd lot komt niet terug",int(number_of(newlot())[3:])==open189+3)
+            other189=val("INSERT INTO product(code,naam) VALUES ('300010201','Fictief poeder') RETURNING id")
+            d104("eng","D189 beginletters zijn van één product",set189,(other189,None,"XTZ",6,1),"ander product","23505")
+            check("D189 productcode staat los van het lotnummer",doe("eng",set189,(other189,None,"QRS-",4,17))["prefix"]=="QRS-"
+                  and [x["example"] for x in doe("eng","SELECT product_lot_numbering_list()") if x["product_id"]==str(other189)]==["QRS-0017"])
+            doe("eng",set189,(w_prod,0,"NEW-",4,9999))
+            last=newlot()
+            check("D189 wijziging geldt voor nieuwe lots; bestaande nummers blijven",number_of(last)=="NEW-9999" and number_of(first).startswith("XTZ"))
+            d104("planner","D189 op is op","SELECT planning_request_create(%s,%s,%s,3,'')",(o,w_hal,rel),"zijn op","55000")
+            d104(None,"D189 uitgegeven nummer wijzigt niet","UPDATE lot_number SET number='XTZ999999' WHERE work_request_id=%s",(wr,),"onveranderlijk","55000")
+            d104(None,"D189 uitgegeven nummer niet voor een ander lot","INSERT INTO lot(lotnummer) VALUES (%s)",(number_of(first),),"ander lot","23505")
+            d104(None,"D189 zelfbedacht nummer geweigerd","INSERT INTO lot(lotnummer) VALUES ('XTZ777777')",(),"niet uitgegeven","23514")
+            d104(None,"D189 lotnummer lijkt nooit op een batchnummer","INSERT INTO lot(lotnummer) VALUES ('B-2026-0001')",(),"","23514")
+            d104("sup","D189 ander getypt nummer dan uitgegeven",fl,(gid(),wr,"L-2026-8189","Fictief: één batch vervallen","fictief-f104",pc,ops["sup"],gid()),"heeft al lotnummer","22023")
+            lid189,reg189=gid(),gid()
+            formed=doe("sup",fl,(lid189,wr,None,"Fictief: één batch vervallen","fictief-f104",pc,ops["sup"],reg189))
+            check("D189 lot krijgt het uitgegeven nummer zonder typen",formed["status"]=="formed" and val("SELECT lotnummer FROM lot WHERE id=%s",(lid189,))==number_of(wr),str(formed))
+            check("D189 herhaald verzoek geeft hetzelfde lot",doe("sup",fl,(lid189,wr,None,"Fictief: één batch vervallen","fictief-f104",pc,ops["sup"],reg189))["status"]=="replayed")
+            d104(None,"D189 gevormd lot houdt zijn nummer","UPDATE lot SET lotnummer='L-2026-8189' WHERE id=%s",(lid189,),"wijzigt niet","55000")
+            check("D189 lotgegevens leesbaar op het nieuwe nummer",(doe("sup","SELECT lot_control_recipe_read(%s)",(number_of(wr),)) or {}).get("actual_batch_count")==2)
+        finally:
+            con.execute("ROLLBACK TO SAVEPOINT number189"); con.execute("RELEASE SAVEPOINT number189")
+            u.pop("eng",None); proof.pop("eng",None)
+        # D190 (0297): twee personen. De operator vormt, de ploegleider keurt goed met eigen naam en wachtwoord.
+        con.execute("SAVEPOINT approve190")
+        try:
+            two190="SELECT work_request_form_lot_approved(%s,%s,%s,%s,%s,%s,%s,%s,%s)"
+            for signature in ("lot_approver_authenticate(text,text,text,uuid)","work_request_form_lot_as(uuid,uuid,text,text,text,uuid,uuid,uuid,uuid)",
+                              "work_request_form_lot_contract(uuid,uuid,text,text,text,uuid,uuid,uuid,timestamptz,uuid)"):
+                check("D190 interne functie afgesloten "+signature.split("(")[0],not val("SELECT has_function_privilege('mes_app',%s,'EXECUTE')",("fabriek."+signature,)))
+            failed=lambda name: val("SELECT count(*) FROM inlogpoging WHERE gebruikersnaam=%s AND uitkomst='mislukt'",(name,))
+            before=failed("f104.sup")
+            why="Fictief: één batch vervallen"
+            attempt=lambda who,name,password: doe(who,two190,(gid(),wr,"L-2026-8190",why,name,password,pc,ops[who],gid()))["status"]
+            check("D190 fout wachtwoord van de goedkeurder: geen lot, wel geteld",attempt("op1","f104.sup","fout")=="denied" and failed("f104.sup")==before+1)
+            check("D190 onbekende naam geeft dezelfde uitkomst",attempt("op1","f104.niemand","fictief-f104")=="denied")
+            check("D190 een operator keurt zichzelf niet goed",attempt("op1","f104.op1","fictief-f104")=="not_permitted")
+            check("D190 Kwaliteit keurt dit niet goed",attempt("op1","f104.qa","fictief-f104")=="not_permitted")
+            d104("op1","D190 naam en wachtwoord zijn verplicht",two190,(gid(),wr,"L-2026-8190",why," ","x",pc,ops["op1"],gid()),"Naam en wachtwoord","22023")
+            d104("qa","D190 wie geen lot mag vormen, kan het ook niet met goedkeuring",two190,(gid(),wr,"L-2026-8190",why,"f104.sup","fictief-f104",pc,ops["qa"],gid()),"bevoegdheid","42501")
+            d104("op1","D190 reden blijft verplicht",two190,(gid(),wr,"L-2026-8190",None,"f104.sup","fictief-f104",pc,ops["op1"],gid()),"geef een reden","22023")
+            check("D190 na alle weigeringen is er geen lot",val("SELECT status FROM work_request WHERE id=%s",(wr,))=="planned")
+            lid190,reg190=gid(),gid()
+            formed=doe("op1",two190,(lid190,wr,"L-2026-8190",why,"F104.SUP","fictief-f104",pc,ops["op1"],reg190))
+            check("D190 operator vormt, ploegleider keurt goed: beide personen vastgelegd",formed["status"]=="formed"
+                  and one("SELECT formed_by,approved_by FROM lot_control_recipe WHERE lot_id=%s",(lid190,))==(u["op1"],u["sup"]),str(formed))
+            check("D190 herhaald verzoek geeft hetzelfde lot",doe("op1",two190,(lid190,wr,"L-2026-8190",why,"f104.sup","fictief-f104",pc,ops["op1"],reg190))["status"]=="replayed")
+            section=doe("sup","SELECT lot_genealogy_read('L-2026-8190')")["sections"]["formation"]
+            check("D190 lotgenealogie noemt vormer en goedkeurder",section["status"]=="recorded" and section["data"]["formed_by"]["identifier"]=="f104.op1"
+                  and section["data"]["approved_by"]["identifier"]=="f104.sup",str(section))
+            con.execute("SET LOCAL session_replication_role = replica")
+            con.execute("UPDATE lot_control_recipe SET approved_by=NULL WHERE lot_id=%s",(lid190,))
+            con.execute("SET LOCAL session_replication_role = origin")
+            check("D190 ontbrekende goedkeurder blijft een tegenspraak",doe("sup","SELECT lot_genealogy_read('L-2026-8190')")["sections"]["formation"]["status"]=="inconsistent")
+        finally:
+            con.execute("ROLLBACK TO SAVEPOINT approve190"); con.execute("RELEASE SAVEPOINT approve190")
         d104("op1","F6-104-B03 afwijkend aantal zonder reden geweigerd",fl,(gid(),wr,"L-2026-8101",None,None,pc,ops["op1"],gid()),"2 batches in plaats van 3","22023")
         d104("op1","F6-104-B04 recept eist goedkeuring: operator vormt het afwijkende lot niet",fl,(gid(),wr,"L-2026-8101","Fictief: één batch vervallen",None,pc,ops["op1"],gid()),"ploegleider","42501")
         check("F6-104-B04 verkeerd wachtwoord: geen lot",doe("sup",fl,(gid(),wr,"L-2026-8101","Fictief: één batch vervallen","fout",pc,ops["sup"],gid()))=={"status":"denied"}
@@ -8875,6 +9243,7 @@ def main(group="full"):
         con.execute("ROLLBACK")
         con.execute("RESET ROLE")
 
+    check("D191 geen losse batches meer in de lotstap",val("SELECT count(*) FROM werkvoorraad((SELECT code FROM processtap WHERE is_lot_stap))")==0)
     print("\n#147 (0186): Batches plannen en lotvoorstellen maken geen nieuw werk meer (D130/L4)")
     check("F6-147-00 weigerfunctie niet uitvoerbaar voor de app",not val("SELECT has_function_privilege('mes_app','fabriek.legacy_planning_retired_guard(text)','EXECUTE')"))
     con.execute("BEGIN")
@@ -8902,10 +9271,6 @@ def main(group="full"):
         try:
             f147("F6-147-B01 planner plant geen nieuwe batches meer (alleen werkvrijgave)",
                   "SELECT execution_plan_legacy_batches(1,current_date+3,%s,NULL)",(prd_a,),bevat="alleen bij de werkvrijgave",sqlstate="55000")
-            f147("F6-147-B02 planner maakt geen nieuw lotvoorstel meer",
-                  "SELECT planning_save_legacy_proposal(NULL,%s,NULL)",([ids[1],ids[2],ids[3],ids[4]],),bevat="Lotvoorstellen maken of wijzigen kan niet meer",sqlstate="55000")
-            f147("F6-147-B03 planner wijzigt een open lotvoorstel niet meer",
-                  "SELECT planning_save_legacy_proposal(%s,%s,'anders')",(vid,[ids[1],ids[2],ids[3],ids[4]]),bevat="Lotvoorstellen maken of wijzigen kan niet meer",sqlstate="55000")
             f147("F6-147-B05 basisfunctie blijft eigenaar-only","SELECT plan_batches(1,current_date,NULL,NULL,NULL)",bevat="permission denied")
             check("F6-147-B04 niets aangemaakt of gewijzigd",aantal()==voor
                   and val("SELECT array_agg(batch_id ORDER BY batch_id) FROM lot_voorstel_batch WHERE voorstel_id=%s",(vid,))==sorted(ids[:4]))
@@ -8913,8 +9278,10 @@ def main(group="full"):
             check("F6-147-C01 bestaande plannerbatch kan nog vervallen",val("SELECT status FROM batch WHERE id=%s",(ids[4],))=="vervallen")
             con.execute("UPDATE batch SET geplande_dag=current_date+4 WHERE id=%s",(ids[3],))
             check("F6-147-C02 bestaande plannerbatch kan nog naar een andere dag",val("SELECT geplande_dag=current_date+4 FROM batch WHERE id=%s",(ids[3],)))
-            check("F6-147-C03 open lotvoorstel kan nog vervallen",val("SELECT planning_cancel_legacy_proposal(%s)",(vnr,))==vid
-                  and val("SELECT status FROM lot_voorstel WHERE id=%s",(vid,))=="vervallen")
+            f147("D191 4 losse batches samenstellen kan niet meer","SELECT execution_create_lot('L-2026-9191',%s,NULL,NULL,NULL,NULL,NULL)",(ids[:4],),
+                 bevat="deelt batches in een lot in",sqlstate="55000")
+            f147("D191 ook niet van papier","""SELECT execution_paper_entry('PS16','L-2026-9191',ARRAY['B-2026-0001'],(SELECT id FROM pc WHERE actief LIMIT 1),
+                 (SELECT id FROM operator LIMIT 1),now()-interval '2 hours',now()-interval '1 hour','Fictief','[]','[]')""",(),bevat="deelt batches in een lot in",sqlstate="55000")
         finally:
             con.execute("RESET fabriek.execution_proof")
             con.execute("RESET ROLE")

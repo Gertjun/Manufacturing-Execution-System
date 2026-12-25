@@ -684,14 +684,17 @@ export async function executionContextTests({ browser, origin, check }) {
       await toast("Besluit vastgelegd").waitFor({ timeout: 6000 });
       check("B2-02 batchbesluit gaat door na opnieuw inloggen", server.requests.slice(asked).filter((r) => r === "POST /batches/B-2026-1751/besluiten").length === 1);
     });
-    const openDowntime = async (mark, button) => { await login("a", mark); await resetTo("#/stap/PS2"); await page.locator("section", { hasText: "Middelstilstand (online)" }).getByRole("button", { name: button }).last().click(); await dialog.waitFor(); sent = server.posts.length; };
+    const reportEquipment = async () => { await page.getByRole("button", { name: "Stilstand melden" }).click(); await dialog.waitFor({ timeout: 4000 }); await dialog.getByLabel(/Wat staat stil/).selectOption(EQUIPMENT.id); };
+    const openDowntime = async (mark, button) => { await login("a", mark); await resetTo("#/stap/PS2"); await page.waitForTimeout(400);
+      if (button === "Beëindigen") await page.locator("section", { hasText: "Middelen met stilstand" }).getByRole("button", { name: button }).last().click(); else await reportEquipment();
+      await dialog.waitFor(); sent = server.posts.length; };
     await step2("B2-02 middelstilstand", async () => {
       server.onPost = () => ({ id: EQUIPMENT.id }); choices = [EQUIPMENT];
-      await openDowntime(26, "Melden"); await login("a", 27); await dialog.getByRole("button", { name: "Melden" }).click();
+      await openDowntime(26, "Melden"); await login("a", 27); await dialog.getByRole("button", { name: "Stilstand melden" }).click();
       await toast("Middelstilstand gemeld").waitFor({ timeout: 6000 });
       check("B2-02 middelstilstand melden gaat door na opnieuw inloggen", posted(sent, "/stilstand/middelen").length === 1 && posted(sent, "/stilstand/middelen")[0].authorization === "Bearer " + token("a", 27));
-      await page.locator("section", { hasText: "Middelstilstand (online)" }).getByRole("button", { name: "Melden" }).last().click(); await dialog.waitFor({ timeout: 4000 });
-      check("B2-02 de knop Melden werkt daarna nog", true);
+      await page.waitForTimeout(400); await reportEquipment();
+      check("B2-02 de knop Stilstand melden werkt daarna nog", true);
       await dialog.getByRole("button", { name: "Terug" }).click();
     });
     await step2("B2-02 middelstilstand einde", async () => {
@@ -702,7 +705,7 @@ export async function executionContextTests({ browser, origin, check }) {
       choices = [EQUIPMENT];
     });
     await step2("B2-02 middelstilstand ander", async () => {
-      await openDowntime(30, "Melden"); await login("b", 31); await dialog.getByRole("button", { name: "Melden" }).click(); await page.waitForTimeout(800);
+      await openDowntime(30, "Melden"); await login("b", 31); await dialog.getByRole("button", { name: "Stilstand melden" }).click(); await page.waitForTimeout(800);
       check("B2-02 middelstilstand van een ander: geweigerd met uitleg", server.posts.length === sent && (await toast(OTHER).isVisible()));
     });
     await step2("B2-02 rechten onderweg", async () => {
@@ -905,7 +908,8 @@ export async function executionContextTests({ browser, origin, check }) {
       server.onPost = (path) => { const r = server.registrations.get(REG); if (path.endsWith("/bevestigen")) delete r.start_context_changes; return r; };
       server.registrations.set(REG, structuredClone(changed)); await resetTo("#/reg/" + REG); await limitNotice.waitFor(); sent = server.posts.length; server.startDelay = 1500; await checked.click(); await setHash("#/stap/PS2"); await row("B-2026-1751").waitFor();
       await settled(sent, `/registraties/${REG}/startgegevens/bevestigen`);
-      check("B4-04 waarden bevestigen en dan naar een stap: de registratie verschijnt daar niet overheen", (await row("B-2026-1751").count()) === 1 && (await title()) === "Process Step 2");
+      const shown = { rows: await row("B-2026-1751").count(), title: await title(), hash: await page.evaluate(() => location.hash) };
+      check("B4-04 waarden bevestigen en dan naar een stap: de registratie verschijnt daar niet overheen " + (shown.rows === 1 && shown.title === "Process Step 2" ? "" : JSON.stringify(shown)), shown.rows === 1 && shown.title === "Process Step 2");
     });
     await step2("B4-04 batchbesluit verlaten", async () => {
       server.history = { batchnummer: "B-2026-1751", status: "in_productie", lotnummer: null, product: "P1", registraties: [], besluiten: [], rework: null }; server.registrations.set(REG, registration());
@@ -968,6 +972,20 @@ export async function executionContextTests({ browser, origin, check }) {
     if (process.env.SHOTS) console.log(width, JSON.stringify(fit));
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/167-${width}.png` });
   }
+  // ---------- D185: een grens geldt alleen als hij in het recept of de productspecificatie staat ----------
+  await page.setViewportSize({ width: 1280, height: 860 });
+  const limits = await page.evaluate(async ({ reg, pack }) => {
+    const { metWerkpakket } = await import("/invoer/src/werkpakket.ts");
+    return metWerkpakket(reg, pack).velden.map((v) => [v.code, v.grens_min, v.grens_max, v.tolerantie]);
+  }, { reg: registration({ velden: [{ ...field("T2"), tolerantie: 5 }, { ...field("T3"), specification: { grens_min: 10, grens_max: 20 } }] }), pack: batch(1) });
+  check("D185 zonder verbinding geen stille stapgrens; de productspecificatie blijft gelden", JSON.stringify(limits) === JSON.stringify([["T2", null, null, null], ["T3", 10, 20, null]]));
+  server.registrations.set(REG, registration({ velden: [{ ...field("T2"), grens_min: null, grens_max: null }], control_recipe: { code: "CR-1", revisie: 1, baseline: "start", actuele_revisie: 1 } }));
+  await clearQueue(page);
+  await go(page, "#/reg/" + REG);
+  await page.locator("#g-T2").fill("500");
+  const shownLimit = await page.locator("#scherm").innerText();
+  check("D185 het scherm zegt dat er geen grens is en noemt de waarde niet binnen grenzen",
+    shownLimit.includes("Geen grens in het recept") && !shownLimit.includes("Binnen grenzen") && (await page.locator("#scherm .label", { hasText: /^Geen grens$/ }).count()) === 1);
   assert.deepEqual(errors, [], "geen fouten in de pagina");
   await context.close();
 }

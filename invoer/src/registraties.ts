@@ -60,6 +60,7 @@ function veldenUit(s: Stap, product?: string | null): VeldMetWaarde[] {
         verplicht: v.verplicht,
         decimalen: v.decimalen,
         gemeten_door: v.gemeten_door ?? "productie",
+        specification: (product && v.specification_per_product?.find((x) => x.product === product)) || null,
         waarde: null,
       };
     });
@@ -212,22 +213,6 @@ export async function restartStep(start: Actie, application: { selection: Applic
   await finishRestart(reserved, id, "started");
   if (!sameSession(token, identiteit)) throw new Error("Sessie gewijzigd");
   return bewaarEigenRegistratie({ ...detail, lokaal: false }, identiteit, await copyRevision(id, identiteit));
-}
-
-/** Lot-stap: 4 batches samenvoegen. Opent de registratie van de lot-stap. */
-export async function maakLot(lotnummer: string, batchnummers: string[], afwijkingReden?: string, product?: string | null) {
-  const token = sessie.token;
-  const lotStap = (await stappen()).find((s) => s.is_lot_stap)!;
-  const registratieId = nieuwId();
-  const reg = lokaal(lotStap, registratieId, { lotnummer }, { poging: 1 }, product);
-  await voegToe({
-    omschrijving: `Lot ${lotnummer} samenstellen (${batchnummers.join(", ")})`,
-    methode: "POST",
-    pad: "/lots",
-    body: { id: nieuwId(), registratieId, lotnummer, batchnummers, ...(afwijkingReden ? { afwijkingReden } : {}) },
-    registratieId,
-  }, { registratie: reg }, token);
-  return reg;
 }
 
 export interface Invoer {

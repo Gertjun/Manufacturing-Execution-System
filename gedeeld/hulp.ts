@@ -45,7 +45,7 @@ const eersteEnLot: HulpDeel = {
   kop: "Stap 1 en het lot",
   punten: [
     "In stap 1 start je een uitgegeven of geplande batch. Zelf een batch aanmaken kan niet meer; ook spoedwerk loopt via de ploegleider (werkuitgifte).",
-    "In de lotstap worden batches van één product één lot; hoeveel staat bij het work request (afwijken vraagt een reden). Zonder recept: 4 batches via het lotvoorstel. Niet ongedaan te maken. \"PS17 (2e)\": het lot doet die stap voor de tweede keer.",
+    "In de lotstap worden batches van één product één lot; welke en hoeveel staat bij het lot (afwijken vraagt een reden). Nog geen lot? De planner of ploegleider deelt in. Niet ongedaan te maken. \"PS17 (2e)\": het lot doet die stap voor de tweede keer.",
   ],
 };
 
@@ -54,7 +54,7 @@ const scannenEnMeer: HulpDeel = {
   punten: [
     "Handscanner: scan in een stap, buiten een invoerveld. Een batch die bezig is, opent; die klaarstaat, start; in stap 16 wordt hij aangevinkt.",
     "Etiket: open de batch en druk op Etiket printen.",
-    "Stilstand: druk in de stap op Stilstand melden en kies de oorzaak. Loopt het weer, druk dan op Stilstand beëindigen. Wat er aan een middel is hersteld, schrijf je op bij de middelstilstand.",
+    "Stilstand: druk in de stap op Stilstand melden en kies de stap of een middel (alleen met verbinding) en de oorzaak. Loopt het weer: Beëindigen. Schrijf bij een middel op wat er is hersteld.",
     "Begin van de dienst: lees de overdracht van de vorige ploeg bovenaan Stappen en druk op Gelezen. Eind van de dienst: Overdracht, vul bijzonderheden en aandachtspunten in, Overdracht opslaan. Daarna Afmelden.",
   ],
 };
@@ -77,7 +77,7 @@ const HULP: Partial<Record<Rol, Hulp>> = {
           "In beoordeling zetten: Zoeken, batchnummer, In beoordeling zetten, met reden; Kwaliteit beslist.",
           "Meldingen (buiten grens, storing) staan in de balk bovenaan.",
           "Wachtrij: klik rechtsboven op de verbinding voor wat wacht of geweigerd is; Nu versturen probeert opnieuw.",
-          "Portalen: Productieanalyse, het wandscherm en Nainvoeren (papier). Blokkade door het recept: Blokkade melden, Doorgaan op papier; nainvoeren na receptherstel.",
+          "Portalen: Planning (batches in een lot indelen), Productieanalyse, wandscherm en Nainvoeren. Blokkade door het recept: Blokkade melden, Doorgaan op papier; nainvoeren na receptherstel.",
         ],
       },
       // Blokkade melden staat voor de ploegleider al bij zijn eigen taken; receptmaat en Middelen staan op het
@@ -173,13 +173,13 @@ const HULP: Partial<Record<Rol, Hulp>> = {
           "Nieuwe batches: via Productieorders en werkuitgifte; daar krijgt een batch zijn nummer. Weekplanning toont per dag per product hoeveel er starten tegen wat de eerste stap aankan.",
           "Batches wijzigen: Eerder, Later of Andere dag, of Laten vervallen met een reden.",
           "Stappen plannen: per dag en stap Toevoegen. Een ⚠ betekent dat de vorige stap niet op tijd is, niet bij de route hoort of de stap te vol zit. Plannen mag dan toch.",
-          "Lotvoorstellen: alleen nog de bestaande; de operator kiest een open voorstel in stap 16, of je laat het vervallen. Een lot met work request vormt de operator in de lotstap.",
+          "Lots: bij Productieorders en werkuitgifte plan je een batch in een lot of zonder lot. Met Lot kiezen of Ander lot deel je later in, tot de operator het lot vormt.",
         ],
       },
       {
         kop: "Instellen",
         punten: [
-          "Producten: per product de route, welke stappen en in welke volgorde. Route opslaan.",
+          "Producten: per product de route (welke stappen, welke volgorde) en de vorm van de lotnummers.",
           "Capaciteit: per product elke stap van de route, in kg per uur, dag of maand (vul er één in; leeg = nog invullen), en het gewicht per batch. Daaruit volgt hoeveel batches of lots per dag passen; de eerste stap bepaalt hoeveel batches van een product per dag starten. Afwijkende dagen voor een product en/of stap, als percentage (0 % = geen productie). Het systeem waarschuwt bij te vol, maar blokkeert niet.",
           "Etiketten: per dag printen, voor de etiketprinter (100 × 50 mm) of een A4-vel (3 × 7).",
         ],
@@ -214,7 +214,7 @@ const HULP: Partial<Record<Rol, Hulp>> = {
           "Pc's: per pc welke stappen er te zien zijn. Grondstoffen, Diensten en ploegen (met het rooster van ploegen A–E per divisie), Oorzaken van stilstand en Bedrijfsgegevens (voor het certificaat).",
           "Logboek: elke wijziging, wie, wanneer, oud en nieuw. Server: versie, laatste back-up en hersteltest, waarschuwingen.",
           "Opmerkingen: wat gebruikers via \"Iets melden\" doorgeven. Handel ze af met een notitie, bijvoorbeeld het roadmapnummer.",
-          "Nainvoeren (papier), op de startpagina: stappen die op papier zijn bijgehouden later invoeren, tot 7 dagen terug. Daar ook de lege formulieren per stap voor de terugvalmap.",
+          "Nainvoeren (papier), op de startpagina: stappen die op papier zijn bijgehouden later invoeren, tot 7 dagen terug (een lot vormen kan niet van papier). Daar ook de lege formulieren per stap voor de terugvalmap.",
           "Wachtwoord van de beheerder vergeten: op de laptop BEHEERDER HERSTELLEN.bat, op de server tools\\beheerder.mjs.",
         ],
       },

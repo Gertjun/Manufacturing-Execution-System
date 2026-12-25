@@ -50,7 +50,7 @@ export async function registratieDetail(db: Db, id: string) {
               'gecorrigeerd', w.vervangt_waarde_id IS NOT NULL, 'ingevoerd_op', w.ingevoerd_op) END AS waarde
        FROM stapregistratie r
        JOIN veld v ON v.processtap_id = r.processtap_id
-       CROSS JOIN LATERAL grenzen_van(v.id, r.product_id) g
+       CROSS JOIN LATERAL registration_field_limits(r.id, v.id) g -- D185: nooit stil de algemene stapgrens bij een recept
        LEFT JOIN waarde_actueel w ON w.stapregistratie_id = r.id AND w.veld_id = v.id
       WHERE r.id = $1 AND (v.actief OR w.id IS NOT NULL)
       ORDER BY v.volgnummer`,

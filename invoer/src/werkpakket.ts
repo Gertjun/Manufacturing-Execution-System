@@ -237,7 +237,13 @@ export function metWerkpakket(reg: Registratie, b: PakketBatch, selection?: Appl
   if (!s) return reg;
   for (const v of reg.velden ?? []) {
     const f = s.fields.find((x) => x.veld_code === v.code);
-    if (!f) continue;
+    if (!f) {
+      // D185: staat het veld niet in het recept, dan geldt de algemene stapgrens niet; een vastgestelde productspecificatie wel.
+      const q = v.specification ?? null;
+      v.grens_min = q?.grens_min ?? null; v.grens_max = q?.grens_max ?? null;
+      v.tolerantie = null; v.tolerantie_soort = "absoluut";
+      continue;
+    }
     v.recept = { parameter: f.parameter_code, doelwaarde: f.target_value, bediening_min: f.operating_lower, bediening_max: f.operating_upper,
       procesgrens_min: f.process_lower, procesgrens_max: f.process_upper, specificatie_min: f.specification_lower, specificatie_max: f.specification_upper,
       regelgrens_min: f.statistical_lower, regelgrens_max: f.statistical_upper };

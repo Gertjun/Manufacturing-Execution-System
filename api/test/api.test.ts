@@ -51,6 +51,13 @@ async function planFixture(aantal: number, dag: string, productId: string | null
     [aantal, dag, productId, opmerking]);
   return rows.map((r) => r.nr as string);
 }
+/** D191: lots zonder recept ontstaan niet meer via de app. Historische lots bouwen de tests als eigenaar na. */
+async function legacyLot(lotnummer: string, batchnummers: string[], reason: string | null = null, ids: { lot?: string; registration?: string } = {}, account = "operator.a") {
+  const { rows: [r] } = await beheerDb.query(`SELECT fabriek.maak_lot($1, (SELECT array_agg(id) FROM fabriek.batch WHERE batchnummer = ANY($2::text[])),
+    (SELECT id FROM fabriek.pc WHERE naam = 'PC-01'), (SELECT o.id FROM fabriek.operator o JOIN fabriek.gebruiker g ON g.id = o.gebruiker_id WHERE g.gebruikersnaam = $6), $4, $5, $3) AS id`,
+    [lotnummer, batchnummers, reason, ids.lot ?? null, ids.registration ?? null, account]);
+  return r.id as string;
+}
 async function voorstelFixture(batchnummers: string[], opmerking: string | null = null): Promise<number> {
   const { rows: [v] } = await beheerDb.query(
     `SELECT fabriek.bewaar_lot_voorstel(NULL,
@@ -130,6 +137,14 @@ after(async () => {
   if (db) await db.end();
   if (beheerDb) await beheerDb.end();
 });
+
+/** D185: elke eenheid van een meetveld staat in de (fictieve) eenhedencatalogus. */
+async function unitsFor(fields:{eenheid:string|null}[]) {
+  for (const symbol of new Set(fields.map(f=>f.eenheid).filter((x):x is string=>!!x)))
+    await beheerDb.query(`WITH k AS (INSERT INTO fabriek.quantity_kind(dimension_id,code,name,value_semantics)
+        SELECT (SELECT id FROM fabriek.quantity_dimension LIMIT 1),'API-D185-'||$1::text,'Fictief','ratio' WHERE NOT EXISTS (SELECT 1 FROM fabriek.measurement_unit WHERE symbol=$1::text) RETURNING id)
+      INSERT INTO fabriek.measurement_unit(quantity_kind_id,code,symbol,name) SELECT id,'API-D185-'||$1::text,$1::text,'Fictief' FROM k`,[symbol]);
+}
 
 describe("W46-03-A standaard MES-demoautorisaties", () => {
   test("werkelijke demoaccounts zonder tijdelijke grants: middelen en security gescheiden", async () => {
@@ -496,12 +511,7 @@ describe("productie van batch tot lot", () => {
     const b1 = await verzoek("POST", "/batches/B-2026-0104/besluiten", pl, { besluit: "in_beoordeling", reden: "kleur wijkt af" });
     assert.equal(b1.status, 201);
     assert.equal(b1.body.status, "in_beoordeling");
-    const fout = await verzoek("POST", "/lots", op, {
-      lotnummer: "L-2026-0001",
-      batchnummers: ["B-2026-0100", "B-2026-0101", "B-2026-0102", "B-2026-0104"],
-    });
-    assert.equal(fout.status, 422);
-    assert.match(fout.body.fout, /B-2026-0104 heeft status in_beoordeling/);
+    await assert.rejects(legacyLot("L-2026-0001", ["B-2026-0100", "B-2026-0101", "B-2026-0102", "B-2026-0104"]), /B-2026-0104 heeft status in_beoordeling/);
     assert.equal((await verzoek("POST", "/batches/B-2026-0104/besluiten", op, { besluit: "afgekeurd", reden: "x" })).status, 403);
     const plNok = await verzoek("POST", "/batches/B-2026-0104/besluiten", pl, { besluit: "afgekeurd", reden: "x" });
     assert.equal(plNok.status, 403);
@@ -513,14 +523,19 @@ describe("productie van batch tot lot", () => {
     assert.equal(detail.body.besluiten.length, 2);
     assert.equal(detail.body.registraties.length, 15);
 
-    const lot = await verzoek("POST", "/lots", op, {
-      lotnummer: "L-2026-0001",
-      batchnummers: ["B-2026-0100", "B-2026-0101", "B-2026-0102", "B-2026-0103"],
-    });
-    assert.equal(lot.status, 201, JSON.stringify(lot.body));
-    assert.deepEqual(lot.body.lot.batches, ["B-2026-0100", "B-2026-0101", "B-2026-0102", "B-2026-0103"]);
-    assert.equal(lot.body.registratie.stapcode, "PS16");
-    assert.equal(lot.body.registratie.status, "open");
+    // D191 (0298): een ouder invoerscherm stelt geen lot van 4 losse batches meer samen; het krijgt uitleg.
+    const members = ["B-2026-0100", "B-2026-0101", "B-2026-0102", "B-2026-0103"], lotId = randomUUID();
+    const body = { id: lotId, registratieId: randomUUID(), lotnummer: "L-2026-0001", batchnummers: members };
+    const refused = await verzoek("POST", "/lots", op, body);
+    assert.equal(refused.status, 409, JSON.stringify(refused.body));
+    assert.match(refused.body.fout, /de planner of de ploegleider deelt batches in een lot in/);
+    assert.equal((await beheerDb.query("SELECT 1 FROM fabriek.lot WHERE lotnummer = 'L-2026-0001'")).rows.length, 0);
+    await legacyLot("L-2026-0001", members, null, { lot: lotId, registration: body.registratieId }, "operator.c");
+    // Was het lot al vastgelegd toen de verbinding wegviel, dan krijgt dezelfde operator zijn lot gewoon terug (D18).
+    const replay = await verzoek("POST", "/lots", op, body);
+    assert.equal(replay.status, 200, JSON.stringify(replay.body));
+    assert.deepEqual(replay.body.lot.batches, members);
+    assert.deepEqual([replay.body.registratie.stapcode, replay.body.registratie.status], ["PS16", "open"]);
   });
 
   test("lot met minder dan 4 batches wordt al door de API geweigerd", async () => {
@@ -1202,9 +1217,10 @@ describe("Portaal Planning", () => {
     const stappen = await verzoek("GET", `/planning/stappen?dag=${planningDay}`, planner);
     assert.equal(stappen.body.length, 21);  // 18 processtappen en 3 keuringsstappen (#80)
     assert.deepEqual(stappen.body[0].items.map((i: any) => i.nummer), [gepland[3]]);
-    // In de lot-stap plan je een lotvoorstel, geen batch.
+    // D191: in de lotstap plan je niets apart.
     const fout = await verzoek("PUT", "/planning/stappen", planner, { dag: planningDay, stap: "PS16", items: [{ nummer: gepland[0] }] });
-    assert.equal(fout.status, 400);
+    assert.equal(fout.status, 409); assert.match(fout.body.fout, /Productieorders en werkuitgifte/);
+    assert.deepEqual((await verzoek("GET", "/planning/kandidaten?stap=PS16", planner)).body, []);
     const kand = await verzoek("GET", "/planning/kandidaten?stap=PS2", planner);
     assert.equal(kand.body[0].nummer, gepland[0]);
     assert.equal(kand.body[0].klaar, true);
@@ -1230,36 +1246,24 @@ describe("Portaal Planning", () => {
 
   test("lotvoorstel: gebruikt bij gelijke samenstelling, afwijken alleen met reden", async () => {
     const [a, b, c, d, e, f, g, h] = gepland;
-    // D130/L4: via de app geen nieuw voorstel meer (planner 409, operator 403); bestaande voorstellen als eigenaarfixture.
-    const nieuw = await verzoek("POST", "/planning/lotvoorstellen", planner, { batchnummers: [a, b, c, d] });
-    assert.equal(nieuw.status, 409, JSON.stringify(nieuw.body));
-    assert.match(nieuw.body.fout, /Lotvoorstellen maken of wijzigen kan niet meer/);
-    assert.equal((await verzoek("POST", "/planning/lotvoorstellen", op, { batchnummers: [e, f, g, h] })).status, 403);
+    // D191: lotvoorstellen zijn alleen nog historie; maken, wijzigen en laten vervallen bestaan niet meer.
+    for (const [method, path] of [["POST", ""], ["PUT", "/1"], ["POST", "/1/vervallen"]])
+      assert.equal((await verzoek(method, "/planning/lotvoorstellen" + path, planner, { batchnummers: [a, b, c, d] })).status, 404, method + path);
     const p1 = { body: { nummer: await voorstelFixture([a, b, c, d]) } };
     // Een batch zit in hoogstens één open voorstel: die regel blijft in de database.
     await assert.rejects(voorstelFixture([d, e, f, g]), /al in een ander open voorstel/);
     const p2 = { body: { nummer: await voorstelFixture([e, f, g, h]) } };
-    const wijzig = await verzoek("PUT", `/planning/lotvoorstellen/${p2.body.nummer}`, planner, { batchnummers: [h, g, f, e] });
-    assert.equal(wijzig.status, 409, "een open voorstel wijzigen kan niet meer");
 
     await doorloop(op, a, "batch", 2, 15);
     for (const nr of [b, c, d, e, f, g, h]) await doorloop(op, nr, "batch", 1, 15);
     const lijst = await verzoek("GET", "/planning/lotvoorstellen", op);
     assert.ok(lijst.body.find((v: any) => v.nummer === p1.body.nummer).batches.every((x: any) => x.klaar_voor_lot));
 
-    const zonderReden = await verzoek("POST", "/lots", op, { lotnummer: "L-2026-0101", batchnummers: [a, b, c, e] });
-    assert.equal(zonderReden.status, 422);
-    assert.match(zonderReden.body.fout, /wijkt af van lotvoorstel/);
-    const metReden = await verzoek("POST", "/lots", op, {
-      lotnummer: "L-2026-0101",
-      batchnummers: [a, b, c, e],
-      afwijkingReden: "batch d nog in de droger",
-    });
-    assert.equal(metReden.status, 201, JSON.stringify(metReden.body));
+    await assert.rejects(legacyLot("L-2026-0101", [a, b, c, e]), /wijkt af van lotvoorstel/);
+    await legacyLot("L-2026-0101", [a, b, c, e], "batch d nog in de droger");
 
     // e zat in voorstel 2, dat nu ook is afgeweken; d, f, g en h gaan samen.
-    const gelijk = await verzoek("POST", "/lots", op, { lotnummer: "L-2026-0102", batchnummers: [d, f, g, h] });
-    assert.equal(gelijk.status, 201, JSON.stringify(gelijk.body));
+    await legacyLot("L-2026-0102", [d, f, g, h], "rest");
     const alle = await verzoek("GET", "/planning/lotvoorstellen?alle=true", planner);
     const v1 = alle.body.find((v: any) => v.nummer === p1.body.nummer);
     const v2 = alle.body.find((v: any) => v.nummer === p2.body.nummer);
@@ -1272,23 +1276,10 @@ describe("Portaal Planning", () => {
   test("lotvoorstel exact gevolgd wordt 'gebruikt'", async () => {
     const nrs = await planFixture(4, planningDay);
     const p = { body: { nummer: await voorstelFixture(nrs) } };
-    const todayDays = await todayFixtureDays();
-    for (const day of todayDays) {
-      const plan = await verzoek("PUT", "/planning/stappen", planner,
-        { dag: day, stap: "PS16", items: [{ nummer: String(p.body.nummer) }] });
-      assert.equal(plan.status, 200);
-      assert.equal(plan.body[0].status, "gepland");
-    }
     for (const nr of nrs) await doorloop(op, nr, "batch", 1, 15);
-    const kand = await verzoek("GET", "/planning/kandidaten?stap=PS16", planner);
-    assert.equal(kand.body.find((k: any) => k.nummer === String(p.body.nummer)).klaar, true);
-    const lot = await verzoek("POST", "/lots", op, { lotnummer: "L-2026-0103", batchnummers: [...nrs].reverse() });
-    assert.equal(lot.status, 201, JSON.stringify(lot.body));
+    await legacyLot("L-2026-0103", [...nrs].reverse());
     const alle = await verzoek("GET", "/planning/lotvoorstellen?alle=true", planner);
     assert.equal(alle.body.find((v: any) => v.nummer === p.body.nummer).status, "gebruikt");
-    const v = await verzoek("GET", "/planning/vandaag?stap=PS16", op);
-    assert.equal(v.status, 200);
-    assert.equal(v.body.find((item: any) => item.nummer === String(p.body.nummer))?.status, "gedaan");
   });
 
   test("route per product (D55): PRD-C slaat PS6 over; alleen Process Engineers wijzigen een route", async () => {
@@ -1386,17 +1377,6 @@ describe("Portaal Planning", () => {
     const b = week.body.dagen[0].batches.find((x: any) => x.batchnummer === "B-2026-0900");
     assert.equal(b.gepland, false);
     assert.equal(b.status, "in_productie");
-  });
-});
-
-describe("Portaal Planning: lotkandidaten", () => {
-  test("klaar voor een lot komt eerst; voorstel wordt getoond", async () => {
-    const planner = await login("planner1");
-    const r = await verzoek("GET", "/planning/lotkandidaten", planner);
-    assert.equal(r.status, 200, JSON.stringify(r.body));
-    assert.ok(r.body.length > 0);
-    const eerste = r.body.findIndex((b: any) => !b.klaar_voor_lot);
-    assert.ok(eerste === -1 || r.body.slice(eerste).every((b: any) => !b.klaar_voor_lot));
   });
 });
 
@@ -3080,6 +3060,11 @@ describe("#112 MOC- en beoordelings-API", () => {
     const reject=await verzoek("POST","/recipes/reviews/"+round+"/decisions",qa,{...body,domain:"quality",decision:"reject"});
     assert.equal(reject.status,201,JSON.stringify(reject.body));
     assert.equal(reject.body.lifecycle_status,"draft");
+    // D186 (bevinding 13): de engineer hoort dat zijn recept is afgewezen; de beoordelaar heeft daar geen taak in.
+    const rejected=(await verzoek("GET","/meldingen",engineer)).body.meldingen.filter((x:any)=>x.soort==="recept_afgewezen");
+    assert.equal(rejected.length,1); assert.match(rejected[0].tekst,/afgewezen door mes\.quality\.approver/);
+    assert.equal((await verzoek("GET","/meldingen",approver)).status,403);
+    assert.ok(!(await verzoek("GET","/meldingen",qa)).body.meldingen.some((x:any)=>x.soort==="recept_afgewezen"));
     const second=await verzoek("POST",base+"/reviews",engineer,{expected_change_no:2,expected_baseline_change_no:null,password:"demo"});
     assert.equal(second.status,201,JSON.stringify(second.body));
     const secondRound=second.body.round_id;
@@ -3132,6 +3117,22 @@ describe("#112 formele vrijgave en effectieve geldigheid (D109)", () => {
       const {rows:[routeStep]}=await beheerDb.query("SELECT r.processtap_id AS id FROM fabriek.route($1) r JOIN fabriek.processtap s ON s.id=r.processtap_id WHERE s.niveau='batch' ORDER BY r.plek LIMIT 1",[p.id]);
       await post(base+"/execution-bindings/steps",engineer,{expected_change_no:n++,procedural_element_id:parent,processtap_id:routeStep.id});
       await post(base+"/content/formulas",engineer,{expected_change_no:n++,reference_quantity:"1000.125",reference_unit:unit.symbol,reference_unit_id:unit.id});
+      // D185: elk meetveld van de gekoppelde stap vraagt een bewuste keuze over de grens.
+      const bindings=(await verzoek("GET",base+"/execution-bindings",engineer)).body;
+      const open=bindings.field_limits.filter((x:any)=>x.state==="missing");
+      assert.ok(open.length>0);
+      const blocked=await verzoek("GET",base+"/release-validation",engineer);
+      assert.equal(blocked.body.blockers.filter((x:any)=>x.code==="field_limit_missing").length,open.length);
+      await unitsFor(bindings.fields);
+      for(const x of open) {
+        const body={expected_change_no:n,procedural_element_id:x.procedural_element_id,veld_id:x.veld_id,choice:"none"};
+        assert.equal((await verzoek("PUT",base+"/field-limits",engineer,body)).status,422);
+        assert.equal((await verzoek("PUT",base+"/field-limits",engineer,{...body,choice:"auto"})).status,400);
+        assert.equal((await verzoek("PUT",base+"/field-limits",approver,{...body,reason:"Fictief"})).status,403);
+        const saved=await verzoek("PUT",base+"/field-limits",engineer,{...body,reason:"Fictief: ter informatie"});
+        assert.equal(saved.status,200,JSON.stringify(saved.body));
+        n=saved.body.change_no;
+      }
       await post(base+"/requirements/lot-rules",engineer,{expected_change_no:n++,nominal_batch_count:6,deviation_approval_required:true});
       const moc=await post(base+"/moc",engineer,{expected_change_no:n++,baseline_version_id:baseline,reason:"Fictief besluit",impact_description:"Fictieve impact"});
       await post(base+"/moc/impacts",engineer,{expected_change_no:n++,request_id:moc.id,area:"formula",explanation:"Fictief"});
@@ -4671,7 +4672,10 @@ describe("#121 procedure-uitvoering API (instructies, vasthouden, ISA-88-status,
     // #160 H1 (0287, D175): de zaak noemt batch en stap; vervolginvoer die op het vasthouden wordt geweigerd ook.
     const vervolg=await verzoek("POST",`/registraties/${s1.body.id}/afronden`,await login("operator.b","PC-02"),undefined,{"x-batchgui-moment":new Date().toISOString(),"x-batchgui-verzonden":new Date().toISOString()});
     assert.equal(vervolg.status>=400&&vervolg.status<500,true,String(vervolg.status));
-    const vanB=(await verzoek("GET","/conflicten/offline-invoer/mijn",await login("operator.b","PC-02"))).body.find((z:any)=>z.source_path===`/registraties/${s1.body.id}/afronden`);
+    // De server legt de zaak vast ná het antwoord (onResponse); even wachten hoort hier dus bij.
+    const opB=await login("operator.b","PC-02"); let vanB:any;
+    for (let i=0;!vanB&&i<40;i++) { if (i) await new Promise(r=>setTimeout(r,100));
+      vanB=(await verzoek("GET","/conflicten/offline-invoer/mijn",opB)).body.find((z:any)=>z.source_path===`/registraties/${s1.body.id}/afronden`); }
     assert.deepEqual([vanB?.batchnummer,vanB?.context?.kind,vanB?.context?.number,vanB?.context?.step_code],[null,"batch",nr,steps[0].code],JSON.stringify(vanB));
     assert.equal(typeof vanB.context.recipe_phase?.element_code,"string");
     // Geschiedenis: receptfase en poging binnen die fase.
@@ -4736,6 +4740,69 @@ describe("#121 procedure-uitvoering API (instructies, vasthouden, ISA-88-status,
       assert.ok(rework);
     }
     assert.equal((await verzoek("GET","/lots/work-requests")).status,401);
+    { // D188 (0295): een batch wisselt van lot of wacht zonder lot; order en uitvoering blijven gelijk.
+      const {rows:[own]}=await beheerDb.query(`SELECT j.id,j.recipe_release_id,j.measurement_unit_id,j.hierarchy_id,j.change_no,o.product_id,o.code AS order_code,b.batchnummer
+        FROM fabriek.job_order j JOIN fabriek.production_order o ON o.id=j.production_order_id JOIN fabriek.batch b ON b.id=j.batch_id WHERE j.work_request_id=$1 AND j.status='completed'`,[wr.id]);
+      const planner=await login("mes.cr121.planner"), leader=await login("mes.cr121.supervisor");
+      const plan=async(method:string,path:string,token:string,body:object|undefined,status:number)=>{
+        const r=await verzoek(method,"/work-planning"+path,token,body);assert.equal(r.status,status,path+" "+JSON.stringify(r.body));return r.body;
+      };
+      const order=await plan("POST","/orders",planner,{product_id:own.product_id,requested_quantity:"1000",measurement_unit_id:own.measurement_unit_id,due_at:"2027-07-30T04:00:00Z",priority:5,external_reference:null,description:""},201);
+      await plan("POST",`/orders/${order.id}/release`,planner,{expected_change_no:0},200);
+      const jobBody={recipe_release_id:own.recipe_release_id,planned_quantity:"1000",measurement_unit_id:own.measurement_unit_id,
+        planned_start:new Date(Date.now()+48*3600e3).toISOString(),planned_end:new Date(Date.now()+56*3600e3).toISOString(),sequence:1};
+      await plan("POST","/jobs",planner,jobBody,400);
+      const loose=await plan("POST","/jobs",planner,{...jobBody,production_order_id:order.id,hierarchy_id:own.hierarchy_id},201);
+      const seen=(await plan("GET","/overview",planner,undefined,200)).orders.find((x:any)=>x.id===order.id);
+      assert.deepEqual(seen.jobs.map((x:any)=>[x.id,x.work_request_id]),[[loose.id,null]]);
+      const other=await plan("POST","/requests",planner,{production_order_id:order.id,hierarchy_id:own.hierarchy_id,norm_recipe_release_id:own.recipe_release_id,nominal_batch_count:4,description:""},201);
+      const options=await plan("GET",`/jobs/${own.id}/lots`,leader,undefined,200);
+      assert.ok(options.lots.some((x:any)=>x.id===other.id&&x.production_order_code===order.code));
+      await plan("POST",`/jobs/${own.id}/lot`,opa,{expected_work_request_id:wr.id,work_request_id:null,reason:"Fictief"},403);
+      const noReason=await verzoek("POST",`/work-planning/jobs/${own.id}/lot`,leader,{expected_work_request_id:wr.id,work_request_id:null,reason:null});
+      assert.ok(noReason.status>=400&&noReason.status<500); assert.match(noReason.body.fout,/reden/);
+      await plan("POST",`/jobs/${own.id}/lot`,leader,{expected_work_request_id:wr.id,work_request_id:null,reason:"Fictief: lot nog niet bekend"},200);
+      const free=(await verzoek("GET","/lots/unassigned-batches",opa)).body;
+      assert.deepEqual(free.filter((x:any)=>x.batchnummer===own.batchnummer).map((x:any)=>x.production_order_code),[own.order_code]);
+      // Twee mensen tegelijk: één indeling telt, de ander krijgt te horen dat het intussen veranderd is.
+      const both=await Promise.all([wr.id,other.id].map((target,i)=>verzoek("POST",`/work-planning/jobs/${own.id}/lot`,i?planner:leader,{expected_work_request_id:null,work_request_id:target,reason:null})));
+      assert.deepEqual(both.map(x=>x.status).sort(),[200,409],JSON.stringify(both.map(x=>x.body)));
+      if (both[1].status===200) await plan("POST",`/jobs/${own.id}/lot`,leader,{expected_work_request_id:other.id,work_request_id:wr.id,reason:"Fictief: terug"},200);
+      const detail=await plan("GET",`/jobs/${own.id}`,planner,undefined,200);
+      assert.deepEqual([detail.job.work_request_id,detail.job.change_no,detail.lot_history[0].reason],[wr.id,own.change_no,"Fictief: lot nog niet bekend"]);
+      await plan("POST",`/jobs/${loose.id}/cancel`,planner,{expected_change_no:0,reason:"Fictief"},200);
+    }
+    { // D189 (0296): lotnummers per product, los van de productcode; het nummer hoort bij het lot vanaf het plannen.
+      const engineer=await login("mes.engineer"), planner=await login("mes.cr121.planner");
+      const code="F189"+Date.now()%1e6, made=await verzoek("POST","/planning/producten",engineer,{code,naam:"Fictief poeder"});
+      assert.equal(made.status,201,JSON.stringify(made.body));
+      const path=`/planning/producten/${made.body.id}/lotnummering`, rule={expected_change_no:null,prefix:"XTZ",digits:6,next_number:1};
+      assert.equal((await verzoek("PUT",path,planner,rule)).status,403);
+      assert.equal((await verzoek("PUT",path,engineer,{...rule,prefix:"B-"})).status,422);
+      const both=await Promise.all([rule,{...rule,prefix:"XTY"}].map(x=>verzoek("PUT",path,engineer,x)));
+      assert.deepEqual(both.map(x=>x.status).sort(),[200,409],JSON.stringify(both.map(x=>x.body)));
+      const shown=(await verzoek("GET","/planning/producten/lotnummering",engineer)).body.find((x:any)=>x.product_id===made.body.id);
+      assert.match(shown.example,/^XT[ZY]000001$/); assert.equal(shown.change_no,0);
+      assert.equal((await verzoek("GET","/lots/XTZ000001",engineer)).status,404,"een lotnummer in een nieuwe vorm is geen ongeldig verzoek");
+      assert.equal((await verzoek("GET","/lots/B-2026-0001",engineer)).status,400);
+      // Tegelijk aangemaakte lots krijgen elk een eigen, opeenvolgend nummer.
+      const {rows:[ctx]}=await beheerDb.query("SELECT w.production_order_id,w.hierarchy_id,w.norm_recipe_release_id,w.nominal_batch_count,o.product_id FROM fabriek.work_request w JOIN fabriek.production_order o ON o.id=w.production_order_id WHERE w.id=$1",[wr.id]);
+      await beheerDb.query("BEGIN");
+      try {
+        await beheerDb.query("SET LOCAL session_replication_role = replica");
+        await beheerDb.query("INSERT INTO fabriek.product_lot_numbering(product_id,prefix,digits,next_number) VALUES ($1,'RACE-',5,1)",[ctx.product_id]);
+        await beheerDb.query("COMMIT");
+      } catch (e) { await beheerDb.query("ROLLBACK"); throw e; }
+      const {product_id,...request}=ctx;
+      const lots=await Promise.all([1,2,3].map(()=>verzoek("POST","/work-planning/requests",planner,{...request,description:""})));
+      assert.deepEqual(lots.map(x=>x.status),[201,201,201],JSON.stringify(lots.map(x=>x.body)));
+      const {rows:issued}=await beheerDb.query("SELECT number FROM fabriek.lot_number WHERE number LIKE 'RACE-%' ORDER BY number");
+      assert.deepEqual(issued.map((x:any)=>x.number),["RACE-00001","RACE-00002","RACE-00003"]);
+      for (const x of lots) assert.equal((await verzoek("POST",`/work-planning/requests/${x.body.id}/cancel`,planner,{expected_change_no:0,reason:"Fictief"})).status,200);
+      await beheerDb.query("SET session_replication_role = replica");
+      await beheerDb.query("DELETE FROM fabriek.product_lot_numbering WHERE product_id=$1",[product_id]);
+      await beheerDb.query("SET session_replication_role = origin");
+    }
     const lijst=await verzoek("GET","/lots/work-requests",opa);
     assert.equal(lijst.status,200,JSON.stringify(lijst.body));
     const k=lijst.body.find((x:any)=>x.work_request_id===wr.id);
@@ -4898,6 +4965,16 @@ describe("#148 ketenregressie MBR → productie-uitvoering (A02)", () => {
     await rpost("/content/material-requirements",{formula_id:formula,procedural_element_id:ph2,material_version_id:finishedVersion,code:"KET-OUTPUT",
       direction:"output",quantity:"25",unit:"kg",measurement_unit_id:kg,scaling:"fixed"});
     await rpost("/requirements/lot-rules",{nominal_batch_count:3,deviation_approval_required:true});
+    // D185: elk meetveld een bewuste keuze; het gewicht van de eerste stap schaalt mee met de batchgrootte.
+    const fieldState=(await verzoek("GET",base+"/execution-bindings",engineer)).body;
+    await unitsFor(fieldState.fields);
+    for (const x of fieldState.field_limits.filter((y:any)=>y.state==="missing")) {
+      const scaled=fieldState.fields.find((y:any)=>y.id===x.veld_id).code==="S1.2";
+      const saved=await verzoek("PUT",base+"/field-limits",engineer,{expected_change_no:n,procedural_element_id:x.procedural_element_id,veld_id:x.veld_id,
+        ...(scaled?{choice:"own",lower_value:"950",upper_value:"1050",scaling:"linear"}:{choice:"none",reason:"Fictief: ter informatie"})});
+      assert.equal(saved.status,200,JSON.stringify(saved.body));
+      n=saved.body.change_no;
+    }
     // K02 MOC, beoordeling door drie domeinen en formele vrijgave.
     const moc=await rpost("/moc",{baseline_version_id:null,reason:"Fictief: nieuw product in de keten",impact_description:"Fictief"});
     await rpost("/moc/impacts",{request_id:moc.id,area:"header",explanation:"Fictief"});
@@ -4980,6 +5057,12 @@ describe("#148 ketenregressie MBR → productie-uitvoering (A02)", () => {
     const {rows:meting}=await beheerDb.query(`SELECT w.markering,m.process_lower::text AS lo,m.process_upper::text AS hi FROM fabriek.waarde w
       JOIN fabriek.veld f ON f.id=w.veld_id JOIN fabriek.control_recipe_measurement m ON m.waarde_id=w.id WHERE f.code='KET-DRUK' ORDER BY w.id`);
     assert.deepEqual(meting.map(x=>[x.markering,x.lo,x.hi]),[["buiten_grens","70","90"],["buiten_grens","70","90"]],"F6-148-K07 meting buiten de receptgrens gemarkeerd, receptwaarden vastgelegd");
+    const {rows:scaled}=await beheerDb.query(`SELECT trim_scale(w.grens_min)::text AS lo,trim_scale(w.grens_max)::text AS hi FROM fabriek.waarde w JOIN fabriek.veld f ON f.id=w.veld_id
+      JOIN fabriek.stapregistratie r ON r.id=w.stapregistratie_id JOIN fabriek.batch b ON b.id=r.batch_id WHERE f.code='S1.2' AND b.batchnummer=ANY($1) ORDER BY b.batchnummer`,[nrs]);
+    assert.deepEqual(scaled.map(x=>[x.lo,x.hi]),[["950","1050"],["760","840"]],"D185 gewichtsgrens schaalt van 1000 naar 800 kg");
+    const {rows:unlimited}=await beheerDb.query(`SELECT count(*)::int AS n,count(coalesce(w.grens_min,w.grens_max,w.tolerantie))::int AS limited FROM fabriek.waarde w JOIN fabriek.veld f ON f.id=w.veld_id
+      JOIN fabriek.stapregistratie r ON r.id=w.stapregistratie_id JOIN fabriek.batch b ON b.id=r.batch_id WHERE f.code IN ('S1.1','S2.2') AND b.batchnummer=ANY($1)`,[nrs]);
+    assert.ok(unlimited[0].n>0 && unlimited[0].limited===0,"D185 bewust geen grens: ook de stapgrens geldt niet "+JSON.stringify(unlimited));
     const {rows:jst}=await beheerDb.query("SELECT status FROM fabriek.job_order WHERE id=ANY($1::uuid[]) ORDER BY sequence",[jobs.map(j=>j.id)]);
     assert.deepEqual(jst.map(x=>x.status),["completed","completed","cancelled"],"F6-148-K08 job orders voltooid na de laatste receptfase; derde geannuleerd");
 

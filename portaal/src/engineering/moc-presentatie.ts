@@ -47,8 +47,8 @@ export function reviewResponsibilities(domains:string[]){
 }
 // W46-02-H: welke vrijgaveblokkade bij welk onderdeel van de receptinhoud hoort (secties in inhoud.ts).
 const BLOCKER_SECTION:Record<string,string>={
-  missing_formula:"formule",unmapped_formula_unit:"formule",unmapped_material_unit:"formule",unverified_linear_material:"formule",unverified_reference_scaling:"formule",material_not_registrable:"formule",
-  unbound_required_parameter:"parameters",unmapped_parameter_unit:"parameters",unverified_linear_parameter:"parameters",binding_field_changed:"parameters",binding_parameter_inconsistent:"parameters",
+  missing_formula:"formule",unmapped_formula_unit:"formule",unmapped_material_unit:"formule",unverified_linear_material:"formule",unverified_reference_scaling:"formule",material_not_registrable:"formule",material_without_phase:"formule",material_repeated_in_phase:"formule",material_unit_mismatch:"formule",
+  unbound_required_parameter:"parameters",field_limit_missing:"parameters",unmapped_parameter_unit:"parameters",unverified_linear_parameter:"parameters",binding_field_changed:"parameters",binding_parameter_inconsistent:"parameters",
   execution_option_invalid:"keuzes",equipment_class_unverified:"middelen",equipment_capacity_unverified:"middelen",qualification_changed:"middelen",
   missing_lot_rule:"lot",lot_formation_invalid:"lot",lot_parameter_scale_invalid:"lot",lot_parameter_scale_missing:"lot",lot_parameter_scale_unsupported:"lot",lot_material_scaling_unsupported:"lot",lot_material_scale_missing:"lot",lot_material_scale_invalid:"lot",complex_scaling_unproven:"schaling",
 };
@@ -108,7 +108,7 @@ const SNAPSHOT_SECTIONS:Record<string,string>={header:"Kop",recipe_change_reques
   recipe_parameter_binding:"Veldkoppelingen",recipe_execution_option:"Uitvoeringskeuzes",recipe_lot_formation:"Lotvorming",
   recipe_lot_parameter_scale:"Lotgrenzen",recipe_lot_material_scale:"Lotmaterialen"};
 const SNAPSHOT_FIELDS:Record<string,string>={name:"Naam",description:"Beschrijving",revision:"Revisie",kind:"Soort",position:"Volgorde",
-  unit:"Eenheid",data_type:"Gegevenstype",frequency:"Frequentie",required:"Verplicht",critical:"Kritisch",responsible_activity:"Wie meet",
+  unit:"Eenheid",data_type:"Gegevenstype",frequency:"Frequentie",required:"Verplicht",critical:"Kritisch",responsible_activity:"Wie meet",no_limit_reason:"Waarom geen grens",
   category:"Soort grens",target_value:"Doelwaarde",lower_value:"Ondergrens",upper_value:"Bovengrens",scaling:"Schaling",
   reference_quantity:"Referentiehoeveelheid",reference_unit:"Referentie-eenheid",direction:"Richting",quantity:"Hoeveelheid",
   equipment_class_code:"Middelklasse",required_count:"Aantal",minimum_capacity:"Minimale capaciteit",qualification_code:"Kwalificatie",

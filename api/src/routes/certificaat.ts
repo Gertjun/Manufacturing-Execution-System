@@ -77,14 +77,16 @@ async function maakInhoud(db: Db, lotnummer: string) {
     // Alleen kenmerken van stappen in de route van het product, met de grenzen van dat product (D55).
     // Een meting die aan een specificatie is getoetst (#80), houdt de grenzen van die versie.
     `SELECT v.code AS veld, v.naam, s.code AS stap, s.niveau, v.eenheid, v.decimalen,
-            CASE WHEN m.specificatie_id IS NOT NULL THEN m.grens_min ELSE g.grens_min END::float AS spec_min,
-            CASE WHEN m.specificatie_id IS NOT NULL THEN m.grens_max ELSE g.grens_max END::float AS spec_max,
+            -- D185: is er volgens een recept gemeten, dan de grenzen van die meting; nooit stil de algemene stapgrens.
+            CASE WHEN m.specificatie_id IS NOT NULL OR m.by_recipe THEN m.grens_min ELSE g.grens_min END::float AS spec_min,
+            CASE WHEN m.specificatie_id IS NOT NULL OR m.by_recipe THEN m.grens_max ELSE g.grens_max END::float AS spec_max,
             m.nummer, m.gemeten::float AS waarde, m.markering
        FROM veld v JOIN processtap s ON s.id = v.processtap_id
        CROSS JOIN LATERAL grenzen_van(v.id, lot_product($1)) g
        LEFT JOIN LATERAL (
          SELECT DISTINCT ON (coalesce(r.batch_id, r.lot_id)) coalesce(b.batchnummer, l.lotnummer) AS nummer, w.gemeten, w.markering,
-                w.specificatie_id, w.grens_min, w.grens_max
+                w.specificatie_id, w.grens_min, w.grens_max,
+                registration_by_recipe(r.id) AS by_recipe
            FROM stapregistratie r
            JOIN waarde_actueel w ON w.stapregistratie_id = r.id AND w.veld_id = v.id
            LEFT JOIN batch b ON b.id = r.batch_id
@@ -104,6 +106,9 @@ async function maakInhoud(db: Db, lotnummer: string) {
       k = { veld: r.veld, naam: r.naam, stap: r.stap, niveau: r.niveau, eenheid: r.eenheid, decimalen: r.decimalen, spec_min: r.spec_min, spec_max: r.spec_max, resultaten: [], markeringen: [] } as never;
       kenmerken.push(k as never);
     }
+    // Verschillen de grenzen per batch (andere batchgrootte), dan is er niet één grens om te tonen; de beoordeling per meting blijft.
+    const shown = k as unknown as { spec_min: number | null; spec_max: number | null };
+    if (shown.spec_min !== r.spec_min || shown.spec_max !== r.spec_max) { shown.spec_min = null; shown.spec_max = null; }
     if (r.nummer !== null && r.waarde !== null) {
       k!.resultaten.push({ nummer: r.nummer, waarde: r.waarde });
       k!.markeringen.push(r.markering ?? "ok");

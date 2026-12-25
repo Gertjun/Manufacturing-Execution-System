@@ -149,7 +149,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
             return (await tx.query<ReworkResult>("SELECT * FROM rework_order_confirmed($1,$2,$3,$4,$5,$6,$7)",[req.user.sub,req.user.sessionVersion,req.body.nummer,req.body.stapcode,req.body.reden,req.body.id ?? null,req.body.wachtwoord])).rows[0];
           });
       if (result?.status === "locked") throw new ApiFout(429,"Te veel wachtwoordpogingen");
-      if (result?.status !== "created" || !result.order_id) throw new ApiFout(403,"Persoonlijke bevestiging geweigerd");
+      if (result?.status !== "created" || !result.order_id) throw new ApiFout(403,"Persoonlijke bevestiging geweigerd: controleer je wachtwoord");
       const [h] = await lees(app.db, `${SELECT_SQL} WHERE h.id = $1`, [result.order_id]);
       return reply.status(201).send(h as never);
     },
@@ -175,7 +175,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
         return (await tx.query<{status:string}>("SELECT rework_cancel_confirmed($1,$2,$3,$4,$5) AS status",[req.user.sub,req.user.sessionVersion,req.params.id,req.body.reden,req.body.wachtwoord])).rows[0]?.status;
       });
       if (status === "locked") throw new ApiFout(429,"Te veel wachtwoordpogingen");
-      if (status !== "cancelled") throw new ApiFout(403,"Persoonlijke bevestiging geweigerd");
+      if (status !== "cancelled") throw new ApiFout(403,"Persoonlijke bevestiging geweigerd: controleer je wachtwoord");
       const [h] = await lees(app.db, `${SELECT_SQL} WHERE h.id = $1`, [req.params.id]);
       if (!h) throw niet("Herbewerking");
       return h as never;
