@@ -908,7 +908,8 @@ export async function executionContextTests({ browser, origin, check }) {
       server.onPost = (path) => { const r = server.registrations.get(REG); if (path.endsWith("/bevestigen")) delete r.start_context_changes; return r; };
       server.registrations.set(REG, structuredClone(changed)); await resetTo("#/reg/" + REG); await limitNotice.waitFor(); sent = server.posts.length; server.startDelay = 1500; await checked.click(); await setHash("#/stap/PS2"); await row("B-2026-1751").waitFor();
       await settled(sent, `/registraties/${REG}/startgegevens/bevestigen`);
-      check("B4-04 waarden bevestigen en dan naar een stap: de registratie verschijnt daar niet overheen", (await row("B-2026-1751").count()) === 1 && (await title()) === "Process Step 2");
+      const shown = { rows: await row("B-2026-1751").count(), title: await title(), hash: await page.evaluate(() => location.hash) };
+      check("B4-04 waarden bevestigen en dan naar een stap: de registratie verschijnt daar niet overheen " + (shown.rows === 1 && shown.title === "Process Step 2" ? "" : JSON.stringify(shown)), shown.rows === 1 && shown.title === "Process Step 2");
     });
     await step2("B4-04 batchbesluit verlaten", async () => {
       server.history = { batchnummer: "B-2026-1751", status: "in_productie", lotnummer: null, product: "P1", registraties: [], besluiten: [], rework: null }; server.registrations.set(REG, registration());
