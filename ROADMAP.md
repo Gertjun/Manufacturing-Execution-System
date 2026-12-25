@@ -218,7 +218,7 @@ Schema 0226 vergelijkt de bevroren Control Recipes voor een expliciete D141-kand
 | H1 (22) | 29, 48, 49, 52, 53, 64, 65, 73, 74, 130 (D164–D174, schema 0286) en 47, 54, 59, 70, 77, 80, 84, 122, 127, 128 (D175, schema 0287) en 107 (D176, schema 0288) | 57 (alleen nog Windows-proef met één gekoppeld middel). Directe lots (K7) volgen apart; NO-GO tot de ontwerppunten dicht zijn. |
 | H2 (16) | 7, 12, 16 volgens de matrix; 17, 27 en 62 (D184, schema 0291); 86 (D185, schema 0292); 13, 40 en naar voren halen (K2) (D186, schema 0293); 8, 11 en 18 en stapcapaciteit als indicatie (K9) (D187, schema 0294); batches later indelen in een lot (D188, schema 0295); 81 en 83 (D189, schema 0296); 88 (#189, D190, schema 0297); 79 (D191, schema 0298) | Alles gebouwd. Wacht op beoordeling en de Windows-hertest; vervolgpunten #188 en #190. |
 | H3 (15) | H3a genealogie (82, 98, 101) technisch GO, schema 0274 | Alles gebouwd: 39, 43, 97, 102 en 105 nagelopen; 103; 78, 92, 95 en #191 (D192, D193, schema 0299); 41, 104 en #187 (D194). Wacht op beoordeling en de Windows-hertest. |
-| H4 (64) | 5 volgens de matrix, 9 gedeeltelijk; #183, #184 en #185 | De meeste schermpunten. Niet opnieuw nagelopen. |
+| H4 (64) | #183, #184 en #185; de schermpunten (D195, schema 0300) | Alles gebouwd; Engels (42) komt na de pilot. Wacht op beoordeling en de Windows-hertest. |
 | H5 (15) | Rollenbeheer (K3) begrensd GO, nog niet actief | Pakket en back-up (109), dataset, handleidingen, activeren van K3. Niet opnieuw nagelopen. |
 | H6 | – | Volledig, na H1–H5 |
 

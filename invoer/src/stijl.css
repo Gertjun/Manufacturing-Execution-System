@@ -120,7 +120,7 @@ a { color: var(--actie); }
 .rij a, a.rij { color: inherit; text-decoration: none; }
 a.rij:hover { border-color: var(--actie); }
 .rij-hoofd { font-weight: 700; font-size: var(--text-md); }
-.rij-context { font-size: var(--text-sm); font-weight: 700; }
+.row-context { font-size: var(--text-sm); font-weight: 700; }
 .rij-info { color: var(--inkt-zacht); font-size: var(--text-sm); }
 label.rij { cursor: pointer; }
 label.rij input[type="checkbox"] { width: 28px; height: 28px; accent-color: var(--actie); }

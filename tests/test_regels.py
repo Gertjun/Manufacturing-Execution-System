@@ -4801,6 +4801,9 @@ def main(group="full"):
         j3=val(jc,(wr,rel,kg,"2027-06-03 06:00+02","2027-06-03 14:00+02",3))["id"]
         warn=lambda j: val("SELECT planning_job_warnings(%s)",(j,))["warnings"]
         check("F5-118-A07 lege bezetting geeft waarschuwing, geen weigering",warn(j1)==["equipment_missing","personnel_missing"],str(warn(j1)))
+        staffing=lambda *js: val("SELECT planning_staffing(%s::uuid[])",(list(js),))
+        busy=lambda j: {x["id"] for x in val("SELECT planning_occupancy(%s)",(j,))}
+        check("H4-22 lege bezetting: middelen en personeel ontbreken",staffing(j1)=={j1:{"equipment_missing":True,"personnel_missing":True}},str(staffing(j1)))
         ae="SELECT planning_job_assign_equipment(%s,%s,%s,%s)"
         d1182("F5-118-N11 middel van andere klasse geweigerd",ae,(j1,0,eqreq,eq["E4"]),bevat="middelklasse")
         d1182("F5-118-N11 middel buiten gebied van het lot geweigerd",ae,(j1,0,eqreq,eq["E3"]),bevat="buiten het gebied")
@@ -4815,6 +4818,9 @@ def main(group="full"):
         d1182("F5-118-N13 persoon zonder geldige kwalificatie",ap,(j1,3,pereq,act["op2"]),bevat="kwalificatie")
         val(ap,(j1,3,pereq,act["op1"]))
         check("F5-118-A07 volledige bezetting zonder waarschuwingen",warn(j1)==[],str(warn(j1)))
+        check("H4-22 volledige bezetting is rond",staffing(j1)=={j1:{"equipment_missing":False,"personnel_missing":False}},str(staffing(j1)))
+        check("H4-20 middel en persoon van overlappend werk zijn bezet",busy(j2)=={str(eq["E1"]),str(act["op1"])},str(busy(j2)))
+        check("H4-20 eigen bezetting en werk op een andere dag tellen niet mee",busy(j1)==set() and busy(j3)==set())
         val(ae,(j2,0,eqreq,eq["E1"]))
         val(ap,(j2,1,pereq,None))
         check("F5-118-A07 overlap met ander gepland werk: waarschuwing",warn(j2)==["equipment_overlap"],str(warn(j2)))
@@ -4824,6 +4830,7 @@ def main(group="full"):
               [i["blockers"] for i in pv["items"]]==[[],[],["equipment_missing","personnel_missing"]],str(pv))
         out=val("SELECT work_release_confirmed(gen_random_uuid(),%s::uuid[],%s::uuid[],false,NULL,NULL,'fictief-f1182')",([j1],[j1]))
         check("F5-118-A09 batch met volledige bezetting vrijgegeven",out["items"][0]["outcome"]=="released")
+        check("H4-22 uitgegeven werk heeft geen bezettingsstand meer",set(staffing(j1,j2))=={j2})
         pv=val("SELECT work_release_preview(%s::uuid[])",([j2],))
         check("F5-118-A09 dubbel geboekt middel met vrijgegeven werk blokkeert",pv["items"][0]["blockers"]==["equipment_conflict"],str(pv))
         bind("planner")
@@ -4873,6 +4880,8 @@ def main(group="full"):
         check("F5-117-A08 exacte hoeveelheid als tekst in overzicht",all(j["planned_quantity"]=="1000" for j in mine))
         bind1174("sysadmin")
         check("F5-117-N07 technisch beheer ziet geen planning",val("SELECT planning_overview(true)")=={"orders":[]})
+        con.execute("SAVEPOINT r"); faalt("H4-20 geen bezetting zonder inzage","SELECT planning_occupancy(%s)",(cj[0],),sqlstate="42501"); con.execute("ROLLBACK TO SAVEPOINT r")
+        check("H4-22 geen bezettingsstand zonder inzage",val("SELECT planning_staffing((SELECT array_agg(x::uuid) FROM unnest(%s::text[]) x))",(cj,))=={})
         con.execute("SAVEPOINT r"); faalt("F5-117-N07 geen batchdetail zonder inzage","SELECT planning_job_detail(%s)",(cj[0],),sqlstate="42501"); con.execute("ROLLBACK TO SAVEPOINT r")
         bind1174("planner")
         jd=val("SELECT planning_job_detail(%s)",(cj[0],))

@@ -2,7 +2,7 @@
 // en correcties. Een batch in beoordeling zetten gaat via de batchpagina.
 import { isBatchNumber } from "../../../gedeeld/nummers";
 import { h, laden, toon, vastHouden } from "../../../gedeeld/ui";
-import { toonGetal } from "../../../gedeeld/markering";
+import { limitText, toonGetal } from "../../../gedeeld/markering";
 import { haal, periode, PERIODES, qs } from "../basis";
 import { liggendeStaven, staven } from "../grafiek";
 import { aanvullen, perCel, perKop, perTekst, perWoord, resolutie } from "../resolutie";
@@ -291,7 +291,7 @@ export async function overdracht(dag?: string) {
                   tabel(["Tijd", "Batch of lot", "Veld", "Gemeten", "Grenzen", ""], x.afwijkingen.map((a) => [
                     kort(a.tijd), a.nummer, `${a.stap} · ${a.veld} ${a.veldnaam}`,
                     h("span", { class: "getal" }, `${a.setting !== null ? `${toonGetal(a.setting)} / ` : ""}${toonGetal(a.gemeten)}${a.eenheid ? ` ${a.eenheid}` : ""}`),
-                    a.grens_min !== null || a.grens_max !== null ? `${a.grens_min !== null ? toonGetal(a.grens_min) : "…"} – ${a.grens_max !== null ? toonGetal(a.grens_max) : "…"}` : "",
+                    limitText(a.grens_min, a.grens_max),
                     h("span", { class: `label label-${a.markering}` }, a.markering === "buiten_grens" ? "Buiten grens" : "Buiten tolerantie"),
                   ]), "compact"))
               : null,

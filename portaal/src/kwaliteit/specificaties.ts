@@ -1,7 +1,7 @@
 // Portaal Kwaliteit → Specificaties (#80, D73): per product en keuringsstap (tussenkeuring TK, eindkeuring EK)
 // D101: bestaande versies alleen raadplegen; schrijfworkflow volgt in fase 2.
 import { h, laden, toon, vastHouden } from "../../../gedeeld/ui";
-import { toonGetal } from "../../../gedeeld/markering";
+import { limitText, toonGetal } from "../../../gedeeld/markering";
 import { gekozenProduct, haal, producten } from "../basis";
 import { fout, kop, kort, tabel } from "./schermen";
 
@@ -17,13 +17,8 @@ interface SpecStap {
 }
 interface Specificaties { product: string; productnaam: string; stappen: SpecStap[] }
 
-/** "≤ 4", "150 – 350", "≥ 5" of "–". */
 function grens(r: Regel | undefined, eenheid: string | null): string {
-  if (!r) return "–";
-  const e = eenheid ? ` ${eenheid}` : "";
-  if (r.grens_min !== null && r.grens_max !== null) return `${toonGetal(r.grens_min)} – ${toonGetal(r.grens_max)}${e}`;
-  if (r.grens_max !== null) return `≤ ${toonGetal(r.grens_max)}${e}`;
-  return `≥ ${toonGetal(r.grens_min)}${e}`;
+  return (r && limitText(r.grens_min, r.grens_max, eenheid)) || "–";
 }
 
 export async function specificaties(productArg?: string) {

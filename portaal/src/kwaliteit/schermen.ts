@@ -7,7 +7,7 @@ import { genealogyPanel, tables } from "../../../gedeeld/genealogy";
 import { regelkaartGrafiek, type RkPunt } from "../grafiek";
 import { tabelNaarExcel, xlsxBladen, downloadXlsx, vandaag, type ExportCell, type TypedSheet } from "../excel";
 import { formatDateTime, h, laden, melding, tijd, toon, vastHouden, vraag } from "../../../gedeeld/ui";
-import { markeringTekst, toonGetal } from "../../../gedeeld/markering";
+import { limitText, markeringTekst, toonGetal } from "../../../gedeeld/markering";
 import type { Markering, Stap } from "../../../gedeeld/types";
 import { ApiFout, gekozenProduct, haal, periode, PERIODES, producten, qs, sessie, stuur, heeftRecht, rechten, magProcesregelkaarten, magProductregelkaarten } from "../basis";
 import { afwijkingenPerWeek, type Week } from "../grafiek";
@@ -142,10 +142,7 @@ export function afgekapt(aantal: number, max: number, wat = "regels", hoe = "Kie
 }
 
 export function grenzen(r: { grens_min: number | null; grens_max: number | null; tolerantie: number | null; tolerantie_soort: string | null; eenheid?: string | null }) {
-  const d: string[] = [];
-  if (r.grens_min !== null && r.grens_max !== null) d.push(`${toonGetal(r.grens_min)} tot ${toonGetal(r.grens_max)}`);
-  else if (r.grens_max !== null) d.push(`max ${toonGetal(r.grens_max)}`);
-  else if (r.grens_min !== null) d.push(`min ${toonGetal(r.grens_min)}`);
+  const limit = limitText(r.grens_min, r.grens_max), d: string[] = limit ? [limit] : [];
   if (r.tolerantie !== null) d.push(`±${toonGetal(r.tolerantie)}${r.tolerantie_soort === "procent" ? " %" : ""}`);
   return d.join(", ");
 }
@@ -214,7 +211,7 @@ function herbewerkingKnop(nummer: string, daarna: () => void, inBeoordeling = fa
     } catch (e) { melding((e as Error).message, "fout"); }
   } }, inBeoordeling ? "Herbewerken" : "Herbewerking") as HTMLButtonElement;
   // 106: zonder afgeronde stap kan er niets terug; dan staat de knop uit, met de reden ernaast.
-  const wrap = h("span", { class: "knop-met-reden" }, button);
+  const wrap = h("span", { class: "button-with-reason" }, button);
   void haal<unknown[]>(`/herbewerkingen/stappen${qs({ nummer })}`).then((steps) => {
     if (steps.length) return;
     button.disabled = true;
@@ -319,7 +316,7 @@ export async function beoordelen() {
   try { [rijen, keuringen] = await Promise.all([haal<TeBeoordelen[]>("/analyse/te-beoordelen"), haal<KeuringRij[]>("/keuringen")]); } catch (e) { return fout(e); }
   if (!actueel()) return;
   // #64: stappen die op de metingen en de vrijgave van Kwaliteit wachten. Meten en beslissen gebeurt in het invoerscherm (lab-pc).
-  const wachtOpKwaliteit = h("section", { class: `blok kwaliteit-kaart${keuringen.length ? " kwaliteit-open kwaliteit-actie" : ""}` }, h("h2", {}, `Wacht op Kwaliteit (${keuringen.length})`),
+  const wachtOpKwaliteit = h("section", { class: `blok kwaliteit-kaart${keuringen.length ? " kwaliteit-open action-needed" : ""}` }, h("h2", {}, `Wacht op Kwaliteit (${keuringen.length})`),
     keuringen.length
       ? [h("p", { class: "sub" }, "Deze batches en lots zijn afgerond maar gaan pas verder na de vrijgave. Meten en vrijgeven doe je in het invoerscherm, op de lab-pc."),
          tabel(["Batch of lot", "Product", "Stap", "Afgerond", "Volgende taak", "Nog te meten", "Afwijkend"], keuringen.map((k) => [
@@ -334,7 +331,7 @@ export async function beoordelen() {
       ? "Batches die in beoordeling staan. OK geeft de batch vrij voor de volgende stap, NOK keurt hem af, Herbewerken stuurt hem terug naar een eerdere stap."
       : "Metingen die op Kwaliteit wachten, en batches in beoordeling. Het keurresultaat voert de kwaliteitsbeoordelaar in."),
     measuringFirst ? wachtOpKwaliteit : null,
-    h("section", { class: `blok kwaliteit-kaart${rijen.length ? " kwaliteit-actie" : ""}` }, h("h2", {}, `Batches in beoordeling (${rijen.length})`), rijen.length
+    h("section", { class: `blok kwaliteit-kaart${rijen.length ? " action-needed" : ""}` }, h("h2", {}, `Batches in beoordeling (${rijen.length})`), rijen.length
       ? tabel(["Batch", "In beoordeling sinds", "Reden", "Door", "Laatst afgerond", "Afwijkingen", magKeuren() || magKeurHerbewerking() ? "Keurresultaat" : ""],
           rijen.map((r) => [
             h("a", { href: `#/kwaliteit/batch/${r.batchnummer}`, class: "sterk" }, r.batchnummer), datum(r.sinds), r.reden, r.door,
@@ -725,7 +722,7 @@ export async function herbewerkingen() {
     h("div", { class: "tegels" },
       ...([["te_plannen", "nog te plannen"], ["gepland", "gepland"], ["bezig", "bezig"]] as [Herbewerking["stand"], string][])
         .map(([st, t]) => h("div", { class: `tegel kwaliteit-cijfer${st === "te_plannen" && telStand(st) ? " let-op" : ""}` }, h("span", { class: "tegel-getal" }, telStand(st)), h("span", { class: "tegel-tekst" }, `herbewerkingen ${t}`)))),
-    h("section", { class: `blok kwaliteit-kaart${lopend.length ? " kwaliteit-actie" : ""}` }, h("h2", {}, `Lopende herbewerkingen (${lopend.length})`),
+    h("section", { class: `blok kwaliteit-kaart${lopend.length ? " action-needed" : ""}` }, h("h2", {}, `Lopende herbewerkingen (${lopend.length})`),
       lopend.length ? herbewerkingTabel(lopend, herbewerkingen) : h("p", { class: "leeg goed" }, "Er loopt geen herbewerking.")),
     h("section", { class: "blok kwaliteit-kaart" }, h("h2", {}, `Afgeronde en ingetrokken herbewerkingen (${afgerond.length})`),
       afgerond.length ? [h("p", { class: "sub" }, `Redenen: ${perReden(afgerond)}`), herbewerkingTabel(afgerond, herbewerkingen)]

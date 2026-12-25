@@ -294,7 +294,7 @@ try {
   await knopMeting.click();
   check("Nog een klik: weer dicht", (await page.locator("tr.meting-detail").count()) === 0);
   const [n] = await q("SELECT count(*)::int AS n FROM fabriek.lotpaspoort WHERE lotnummer = $1", [herb.lotnummer]);
-  await page.getByText(/metingen binnen grenzen tonen/).click();
+  await page.getByText(/metingen? binnen de grenzen tonen/).click();
   const getoond = await page.locator(".blok", { hasNot: page.getByRole("heading", { name: /^(Grondstoffen|Herbewerkingen)$/ }) }).locator(".tabel tbody tr").count();
   check("Alle metingen van lot en batches staan erin", getoond === n.n, `${getoond} vs ${n.n}`);
   await page.emulateMedia({ media: "print" });

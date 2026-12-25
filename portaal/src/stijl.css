@@ -109,10 +109,10 @@ select, textarea, input[type="text"], input[type="password"], input[type="number
 .taken { list-style: none; margin: 0; padding: 0; }
 .taken a { display: flex; gap: var(--space-2); align-items: center; min-height: var(--doel-min); }
 /* 121: balk en aantallen per product; geel alleen als het te vol is. */
-.capaciteit-stap { display: grid; gap: var(--space-1); max-width: 28rem; }
-.capaciteit-stap > * { margin: 0; }
-.capaciteit-stap.te-vol .bezetbalk span { background: var(--status-waarschuwing); }
-.capaciteit-producten { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 0 var(--space-4); }
+.capacity-use { display: grid; gap: var(--space-1); max-width: 28rem; }
+.capacity-use > * { margin: 0; }
+.capacity-use.te-vol .bezetbalk span { background: var(--status-waarschuwing); }
+.capacity-products { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 0 var(--space-4); }
 /* 115: een lang formulier staat in twee kolommen; titel en knoppen blijven in beeld. */
 .venster-lang { width: min(820px, 94vw); padding-top: 0; padding-bottom: 0; }
 .venster-lang > h2 { position: sticky; top: 0; z-index: 1; margin: 0; padding: var(--space-4) 0 var(--space-3); background: var(--vlak); }
@@ -122,16 +122,22 @@ select, textarea, input[type="text"], input[type="password"], input[type="number
   .venster-lang .vraag > :is(p, .wide) { grid-column: 1 / -1; }
 }
 .recipe-filters { align-items: end; }
+/* 69: dezelfde kolombreedtes in elk lot, zodat de tabellen onder elkaar kloppen. */
+@media screen and (min-width: 1100px) {
+  .job-table { table-layout: fixed; } .job-table .knoppen { justify-content: flex-start; }
+  .job-table th:nth-child(1) { width: 4%; } .job-table th:nth-child(2) { width: 11%; } .job-table th:nth-child(3) { width: 11%; } .job-table th:nth-child(4) { width: 11%; }
+  .job-table th:nth-child(5) { width: 9%; } .job-table th:nth-child(6) { width: 15%; } .job-table th:nth-child(7) { width: 17%; } .job-table th:nth-child(8) { width: 22%; }
+}
 .code-cell { white-space: nowrap; }
 .code-cell > .sub { white-space: normal; }
 .release-check { margin: var(--space-3) 0; }
-.job-note { display: block; width: fit-content; margin-top: var(--space-1); }
+.job-note { display: block; width: fit-content; white-space: normal; margin-top: var(--space-1); }
 .assigned { display: inline-flex; align-items: center; gap: var(--space-2); margin: 0 var(--space-2) var(--space-1) 0; padding: 0 0 0 var(--space-3); border: 1px solid var(--lijn-sterk); border-radius: var(--radius-xs); font-weight: 700; }
 .assigned > .knop { border: 0; border-left: 1px solid var(--lijn); border-radius: 0; }
 /* 23: de knop naar de controle blijft in beeld zolang er batches zijn gekozen. */
 .release-shortcut:not([hidden]) { position: sticky; bottom: var(--space-3); z-index: 5; box-shadow: var(--schaduw); }
 .batch-choice { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.knop-met-reden { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.button-with-reason { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .work-context { margin: 0; font-weight: 700; }
 .tabel tbody tr:hover { background: var(--vlak-2); }
 .tabel td .getal { display: block; text-align: right; }
@@ -868,7 +874,7 @@ a.merk:hover { text-decoration: underline; }
 @media screen {
   .kwaliteit-kaart, .kwaliteit-cijfer, .kwaliteit-definitie { border-radius: var(--mes-kaart-radius); min-width: 0; overflow-wrap: anywhere; }
   /* 99: oranje alleen bij werk dat openstaat; een gewoon blok heeft geen accent. */
-  .kwaliteit-kaart.kwaliteit-actie, .kwaliteit-cijfer.let-op { border-top: 3px solid var(--mes-uitvoering); }
+  .kwaliteit-kaart.action-needed, .kwaliteit-cijfer.let-op { border-top: 3px solid var(--mes-uitvoering); }
   .kwaliteit-definitie { border-top: 3px solid var(--mes-structuur); }
   .kwaliteit-cijfer .tegel-getal { color: var(--mes-structuur); }
   .kwaliteit-cijfer.let-op .tegel-getal { color: var(--tol); }

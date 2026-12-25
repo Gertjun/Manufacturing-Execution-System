@@ -1465,3 +1465,13 @@ Uitwerking van D160/K4 en K5. Migratie 0294 (alleen lezen), geen nieuwe bevoegdh
 - **Besluit (Geert, volgens advies):** de grenslijn komt uit de metingen zelf, niet uit de stap- of productinstelling van nu. Bij "Verschil met instelling" gaat de instelling van die meting eraf.
 - **Verschillen de grenzen** binnen de gekozen metingen, dan toont de kaart ze per meting en staat er geen Cpk. Zijn ze gelijk, dan is het één lijn en rekent de Cpk ermee. Is er niets vastgelegd, dan staat er geen grens.
 - Dit wijzigt D55 op één punt: "alle producten" geeft wel een Cpk als alle metingen dezelfde vastgelegde grens hebben.
+
+## D195 – Vaste afspraken voor de schermen na H4 (bevindingen 20–25, 45, 46, 55, 56, 60, 63, 85, 99, 114, 120, 121, 124, 129; 25 december 2026)
+
+- **Bezet is zichtbaar, niet verboden.** Bij Bezetting staat achter een middel of persoon wanneer die al ander werk heeft. Kiezen mag nog; de bestaande controle bij de werkuitgifte blijft beslissen. Een batch waarvan de geplande tijd voorbij is, geeft een waarschuwing en geen blokkade.
+- **Geel betekent: iemand moet iets doen.** Gewoon wachten, nog niet verstuurd en een oudere stand zijn neutraal grijs. Een status naast knoppen is tekst zonder kader.
+- **Woorden:** werk dat je kunt starten heet "beschikbaar". Een grens staat overal als "150 tot 350", "maximaal 4" of "minimaal 5"; het certificaat houdt ≤ en ≥.
+- **Voorschrift één keer.** Staat het recept al volledig bij de grondstof waar je invult, dan komt er geen tweede blok. Is er iets niet eenduidig, dan blijft het aparte blok met de melding staan (D149 blijft: elk voorgeschreven materiaal is te zien).
+- **Uitleg van begrippen** staat in één lijst (`gedeeld/explain.ts`) en verschijnt met de knop Uitleg naast de titel, ook zonder verbinding. Waarschuwingen en redenen van een blokkade blijven gewoon op het scherm. De uitgebreide hulp per rol blijft fase 10 (D99).
+- De teller bij Capaciteit telt alleen voor wie de capaciteit mag invullen.
+- Migratie 0300 voegt alleen leesfuncties toe.

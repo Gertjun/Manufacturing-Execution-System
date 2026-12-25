@@ -318,7 +318,7 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   console.log("\nRoute per product (D55)");
   const routeTekst = async (code) => (await page.locator("tr", { hasText: code }).locator(".product-route").innerText()).trim();
   check("Producten: route als samenvatting",
-    (await routeTekst("PRD-A")) === "Alle stappen" && (await routeTekst("PRD-C")) === "@@",
+    (await routeTekst("PRD-A")) === "Alle stappen" && (await routeTekst("PRD-C")) === "18 stappen: PS1 t/m PS3 → TK1 → PS4 → PS5 → PS7 t/m PS9 → TK2 → PS11 → PS10 → PS12 → PS13 → PS15 → PS16 → PS18 → EK",
     `${await routeTekst("PRD-A")} | ${await routeTekst("PRD-C")}`);
   await page.locator("tr", { hasText: "PRD-D" }).getByRole("link", { name: "Route wijzigen" }).click();
   await page.getByRole("heading", { name: "Route van PRD-D" }).waitFor();
@@ -399,7 +399,7 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   await page.locator("#melding", { hasText: "Productieorder aangemaakt" }).waitFor();
   const kaart = page.locator(".engineering-kaart", { hasText: "PRD-A" }).filter({ has: page.locator("h2", { hasText: /^PO-\d{4}-\d{4}/ }) }).first();
   await kaart.waitFor();
-  check("Order met exacte hoeveelheid als tekst", (await kaart.locator(".sub").first().innerText()).startsWith("2000.5 kg"));
+  check("Order met exacte hoeveelheid in Nederlandse notatie", (await kaart.locator(".sub").first().innerText()).startsWith("2.000,5 kg"));
   await kaart.getByRole("button", { name: "Vrijgeven voor planning" }).click();
   await page.locator("#melding", { hasText: "Order vrij voor planning" }).waitFor();
   const kaart2 = page.locator(".engineering-kaart").filter({ has: page.locator(".label", { hasText: "Vrij voor planning" }) }).first();
@@ -450,12 +450,12 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   await page.locator("dialog[open] #v-begin").fill("2027-05-04T07:00"); await page.locator("dialog[open] #v-eind").fill("2027-05-04T15:00");
   await page.locator("dialog[open]").getByRole("button", { name: "Opslaan" }).click();
   await page.locator("#melding", { hasText: "Tijd gewijzigd" }).waitFor();
-  const movedRow = page.locator("tr", { hasText: jobBefore }); await movedRow.filter({ hasText: "04-05-2027" }).waitFor();
-  check("D184 dezelfde opdracht staat op de nieuwe tijd, met hetzelfde recept en dezelfde hoeveelheid", /04-05-2027.{0,3}07:00.*04-05-2027.{0,3}15:00/s.test(await movedRow.innerText()) && /WV-RECEPT r1/.test(await movedRow.innerText()) && (await movedRow.innerText()).includes("1.000 kg"), await movedRow.innerText());
+  const movedRow = page.locator("tr", { hasText: jobBefore }); await movedRow.filter({ hasText: "4 mei 2027" }).waitFor();
+  check("D184 dezelfde opdracht staat op de nieuwe tijd, met hetzelfde recept en dezelfde hoeveelheid", /4 mei 2027, 07:00 – 15:00/.test(await movedRow.innerText()) && /WV-RECEPT r1/.test(await movedRow.innerText()) && (await movedRow.innerText()).includes("1.000 kg"), await movedRow.innerText());
   await rij.getByRole("button", { name: "Tijd wijzigen" }).click();
   await page.locator("dialog[open] #v-begin").fill("2027-05-03T06:00"); await page.locator("dialog[open] #v-eind").fill("2027-05-03T14:00");
   await page.locator("dialog[open]").getByRole("button", { name: "Opslaan" }).click();
-  await movedRow.filter({ hasText: "03-05-2027" }).waitFor();
+  await movedRow.filter({ hasText: "3 mei 2027" }).waitFor();
   check("Geplande batch zichtbaar zonder batchnummer", (await rij.innerText()).includes("Nog geen nummer") && (await rij.innerText()).includes("Gepland"));
   await rij.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Gekozen batches controleren" }).click();
@@ -1092,7 +1092,7 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   await page.getByLabel("Kies voor PERS").selectOption({ label: "KC-E1 — Fictieve pers" });
   await page.locator("section", { has: page.getByRole("heading", { name: "Middelen" }) }).getByRole("button", { name: "Toevoegen" }).click();
   await page.locator("#melding", { hasText: "Opgeslagen" }).waitFor();
-  await page.locator("section", { has: page.getByRole("heading", { name: "Middelen" }) }).locator(".label", { hasText: "KC-E1" }).waitFor();
+  await page.locator("section", { has: page.getByRole("heading", { name: "Middelen" }) }).locator(".assigned", { hasText: "KC-E1" }).waitFor();
   const proef = (await page.locator("section", { has: page.getByRole("heading", { name: "Berekeningen" }) }).innerText()).replace(/\s+/g, " ");
   check("F6-148-C2 met één middel: proefuitkomst 1600 kg × 0,5 met herleiding van de invoer",
     proef.includes("R-DOSIS") && proef.includes("Doelwaarde DOSIS") && proef.includes("CAP: Middel (KC-E1 r1) 1.600 kg") && proef.includes(" 800 kg"), proef);

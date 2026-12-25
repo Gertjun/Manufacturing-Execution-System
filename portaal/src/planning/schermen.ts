@@ -213,12 +213,12 @@ function capaciteitRegel(c: StapCapaciteit | null | undefined, eenheid: string):
   if (!c) return null;
   const teVol = c.procent > 100 || !!c.dicht;
   const week = c.regels.reduce((n, r) => n + r.van_week, 0);
-  return h("div", { class: teVol ? "capaciteit-stap te-vol" : "capaciteit-stap" },
+  return h("div", { class: teVol ? "capaciteit-stap capacity-use te-vol" : "capaciteit-stap capacity-use" },
     c.regels.length
       ? [c.regels.every((r) => r.max === null) ? h("p", {}, "Capaciteit nog niet ingevuld") : h("div", {}, h("p", { class: teVol ? "te-vol-tekst" : "" }, teVol ? h("span", { "aria-hidden": "true" }, "⚠ ") : null,
             `${c.procent} % van de capaciteit${teVol ? (c.dicht ? ": gepland op een dag dat de stap dicht is" : ": te vol") : ""}`),
           h("div", { class: "bezetbalk", "aria-hidden": "true" }, h("span", { style: `width:${Math.min(100, Math.max(0, c.procent))}%` }))),
-          h("ul", { class: "capaciteit-producten sub" }, c.regels.map((r) => h("li", {}, `${r.product ?? "Zonder product"}: ${r.aantal}${
+          h("ul", { class: "capacity-products sub" }, c.regels.map((r) => h("li", {}, `${r.product ?? "Zonder product"}: ${r.aantal}${
             r.max === 0 ? ", deze dag dicht" : r.max ? ` van maximaal ${r.max}` : ", capaciteit nog invullen"}${r.reden ? ` (${r.reden})` : ""}`)))]
       : h("p", { class: "sub" }, `Nog niets gepland; de capaciteit is ingesteld per ${eenheid}.`),
     week ? h("p", { class: "sub" }, `Hiervan ${week === 1 ? "start 1 batch" : `starten ${week} batches`} deze dag volgens de Weekplanning.`) : null);

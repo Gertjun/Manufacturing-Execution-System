@@ -77,13 +77,17 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
       const unitOptions=catalog.units.map(u=>({id:u.id,label:u.code+" — "+u.symbol+" ("+u.name+")"}));
       const elementOptions=procedure.elements.map(e=>({id:e.id,label:e.code+" — "+e.name+" ("+e.kind+")"}));
       const unit=(id:string)=>catalog.units.find(u=>u.id===id);
+      // Bevinding 131: de melding komt bij het formulier waar je opsloeg, niet onderaan de pagina.
+      function refusalNear() {
+        const source=document.activeElement?.closest<HTMLElement>("form,details");
+        return (e:unknown)=>{error.textContent=(e as Error).message;if(source&&area.contains(source))source.append(error);error.scrollIntoView({block:"nearest"});};
+      }
       async function mutate(method:string,path:string,body?:object) {
         if(!active()||busy||!editable)return;
         busy=true;error.textContent="";
-        // Bevinding 131: de melding komt bij het formulier waar je opsloeg, niet onderaan de pagina.
-        const source=document.activeElement?.closest<HTMLElement>("form,details");
+        const showRefusal=refusalNear();
         try{await stuur(method,path,body);}
-        catch(e){if(active()){error.textContent=(e as Error).message;if(source&&area.contains(source))source.append(error);error.scrollIntoView({block:"nearest"});}return;}
+        catch(e){if(active())showRefusal(e);return;}
         finally{busy=false;}
         if(!active())return;
         melding("Receptinhoud opgeslagen","ok");
@@ -94,7 +98,7 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
           e.preventDefault();
           if(!active())return;
           try{await mutate(id?"PATCH":"POST",root+"/"+path+(id?"/"+id:""),{expected_change_no:data.change_no,...body()});}
-          catch(e){if(active())error.textContent=(e as Error).message;}
+          catch(e){if(active())refusalNear()(e);}
         }},fields,h("button",{class:"knop knop-hoofd",type:"submit"},"Opslaan")));
       }
       function remove(path:string,id:string,label:string,root=base) {
@@ -397,8 +401,9 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
       async function put(path:string,body:object) {
         if(!active()||busy||!editable)return;
         busy=true;error.textContent="";
+        const showRefusal=refusalNear();
         try{await stuur("PUT",requirementsRoot+"/"+path,{expected_change_no:data.change_no,...body});}
-        catch(e){if(active())error.textContent=(e as Error).message;return;}
+        catch(e){if(active())showRefusal(e);return;}
         finally{busy=false;}
         if(!active())return;
         melding("Receptinhoud opgeslagen","ok");

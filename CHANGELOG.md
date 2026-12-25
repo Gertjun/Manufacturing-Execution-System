@@ -7,6 +7,17 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- Schermen rustiger en duidelijker (H4, #160, D195, migratie 0300):
+  - Startpagina: "Te doen" toont wat er voor jou ligt, met een link.
+  - Planning: per batch zie je of de bezetting rond is en of de geplande tijd al voorbij is. In de keuzelijst staat welke middelen en personen in die tijd bezet zijn. De route van een product staat in de echte volgorde, de capaciteit als balk met aantallen.
+  - Invoerscherm: de kop toont recept, fase en middel naast elkaar en wie heeft afgerond. Instelling en gemeten staan in kolommen. Het voorschrift van een grondstof staat er één keer. Bij elke batch staan product, recept en order.
+  - Afmelden met invoer die nog niet is verstuurd, noemt die invoer en stelt voor om ingelogd te blijven.
+  - Kwaliteit: de batchpagina toont recept, order en keuringen, en legt uit waarom herbewerken soms niet kan. Wie meet, ziet het meetwerk bovenaan.
+  - Middelen staan als boom met Nederlandse namen. Materialen zijn te doorzoeken. Lange invulvensters staan in twee kolommen, met de knoppen altijd in beeld.
+  - Knop Uitleg naast de titel legt begrippen uit, zoals functioneel middel, Control Recipe en werkuitgifte. Werkt ook zonder verbinding.
+  - Eén schrijfwijze voor datum, getallen en grenzen. Geel betekent nu alleen nog dat iemand iets moet doen.
+  - Een foutmelding bij een recept staat bij het formulier waar je opslaat, in gewone taal.
+
 - Kwaliteit: tikfouten, toelichtingen en grenzen op de regelkaart (H3, #160, #187, #191, D192 t/m D194, migratie 0299):
   - Een tikfout in een meting van Kwaliteit meld je bij de meting. Iemand anders van Kwaliteit keurt de juiste waarde goed met zijn wachtwoord. De oude waarde blijft bewaard.
   - Vrijgeven kan niet zolang er een gemelde tikfout of dubbele invoer openstaat. Na het besluit verandert de waarde niet meer.

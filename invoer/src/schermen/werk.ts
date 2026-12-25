@@ -400,7 +400,7 @@ function regRij(r: Registratie) {
         "div",
         {},
         h("div", { class: "rij-hoofd" }, r.batchnummer ?? r.lotnummer),
-        workContextText(r.work_context, { product: true }) ? h("div", { class: "rij-context" }, workContextText(r.work_context, { product: true })) : null,
+        workContextText(r.work_context, { product: true }) ? h("div", { class: "row-context" }, workContextText(r.work_context, { product: true })) : null,
         h(
           "div",
           { class: "rij-info" },
@@ -650,7 +650,7 @@ async function drawStep(code: string, isLatest: () => boolean) {
                     held && heeftProductRecht(x.product, "execution.hold")
                       ? h("a", { class: "knop knop-klein", href: `../portaal/index.html#/productie/uitvoering/${encodeURIComponent(x.nummer)}` }, "Naar Batchuitvoering") : null,
                     expired(x) ? h("span", { class: "label label-wacht" }, "Werkpakket verlopen") : null),
-                  workContextText(x.work_context) ? h("div", { class: "rij-context" }, workContextText(x.work_context)) : null,
+                  workContextText(x.work_context) ? h("div", { class: "row-context" }, workContextText(x.work_context)) : null,
                   h("div", { class: "rij-info" }, x.herbewerking
                     ? [x.product, `Terug naar deze stap: ${x.herbewerking}`].filter(Boolean).join(" · ")
                     : [x.product, eerste ? "Nog niet gestart" : x.sinds ? `Beschikbaar sinds ${tijd(x.sinds)}` : ""].filter(Boolean).join(" · ")), context.label ? h("div", { class: "rij-info recepttoepassing" }, context.label) : null,

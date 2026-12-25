@@ -31,7 +31,7 @@ const RECIPE_EQUIPMENT_HINT = "Bij \"Recept: …\" vul je ook de gebruikte hoeve
 const stapDoen: HulpDeel = {
   kop: "Een stap doen",
   punten: [
-    "Kies bij Stappen jouw stap: bovenaan wat bezig is (van de vorige ploeg: Afmaken), daaronder wat klaar is om te starten.",
+    "Kies bij Stappen jouw stap: bovenaan wat bezig is (ook van de vorige ploeg: Verder invullen), daaronder wat klaar is om te starten.",
     "Druk bij de batch op Start. Vul de waarden en de partijnummers van de grondstoffen in. Tijdens het typen zie je of een waarde buiten tolerantie (oranje) of buiten grens (rood) valt.",
     RECIPE_EQUIPMENT_HINT,
     "Druk op Opslaan, en als alles is ingevuld op Stap afronden. Een opgeslagen waarde wijzigt alleen de ploegleider (correctie).",

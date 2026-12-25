@@ -228,7 +228,7 @@ export function vraag(titel: string, velden: VraagVeld[], knop: string, uitleg?:
       h(
         "div",
         { class: "knoppen" },
-        h("button", { class: "knop knop-stil", onclick: () => d.close("nee") }, velden.length > 5 ? "Niet opslaan" : "Terug"),
+        h("button", { class: "knop knop-stil", onclick: () => d.close("nee") }, velden.length > 5 ? "Annuleren" : "Terug"),
         h(
           "button",
           {

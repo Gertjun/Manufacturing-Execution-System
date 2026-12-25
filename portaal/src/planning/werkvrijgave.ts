@@ -229,7 +229,7 @@ export async function werkvrijgave() {
           advancedNow(j) ? h("span", { class: "sub" }, ` Naar voren gehaald door ${j.advance!.advanced_by_name}, tot ${datum(j.advance!.valid_until)}: ${j.advance!.reason}`) : ""), h("td", {}, acties));
     };
 
-    const jobTable = (o: Order, jobs: Job[]) => h("div", { class: "tabel-kader" }, h("table", { class: "tabel compact" },
+    const jobTable = (o: Order, jobs: Job[]) => h("div", { class: "tabel-kader" }, h("table", { class: "tabel compact job-table" },
       h("thead", {}, h("tr", {}, ["Kies", "Opdracht", "Batchnummer", "Recept", "Hoeveelheid", "Gepland", "Status", "Actie"].map(x => h("th", { scope: "col" }, x)))),
       h("tbody", {}, jobs.map(j => jobRij(o, j)))));
 

@@ -3587,6 +3587,10 @@ describe("#117.4/#118/#119 werkplanning en werkvrijgave API", () => {
     assert.deepEqual(jobs().map((j:any)=>[j.code,j.status,j.batchnummer]),[[j1.code,"planned",null],[j2.code,"planned",null],[j3.code,"planned",null]]);
     assert.equal(jobs()[0].planned_quantity,"1000");
     assert.deepEqual((await call("GET",`/jobs/${j1.id}/warnings`,pl)).warnings,[]);
+    // 6.1-H4 (0300): bezettingsstand per geplande batch en wat er in dezelfde tijd al bezet is.
+    assert.deepEqual(ov.staffing[j1.id],{equipment_missing:false,personnel_missing:false});
+    assert.deepEqual((await call("GET",`/jobs/${j1.id}`,pl)).occupancy,[]);
+    assert.deepEqual((await call("GET","/overview",op)).staffing,{});
     // D155: de planner controleert, maar geeft niet vrij.
     assert.deepEqual((await call("POST","/release-preview",pl,{job_order_ids:[j1.id]})).items.map((i:any)=>[i.releasable,i.may_release]),[[true,false]]);
     const pv=await call("POST","/release-preview",sv,{job_order_ids:[j1.id,j2.id]});
@@ -3611,6 +3615,7 @@ describe("#117.4/#118/#119 werkplanning en werkvrijgave API", () => {
     await call("GET",`/jobs/${again.items[0].job_order_id}/control-recipe`,op,undefined,403);
     ov=await call("GET","/overview",pl);
     assert.deepEqual(jobs().map((j:any)=>j.status),["dispatched","dispatched","planned"]);
+    assert.deepEqual([ov.staffing[j1.id],!!ov.staffing[j3.id]],[undefined,true]); // alleen nog niet uitgegeven werk
     assert.equal(jobs()[0].dispatch.released_by_name,prefix+"supervisor");
     const {work_request_id:_w,...upd}=job(1);
     await call("PATCH",`/jobs/${j1.id}`,pl,{...upd,expected_change_no:1,status:"planned"},400);
