@@ -98,7 +98,7 @@ try {
   await page.locator("svg.regelkaart").waitFor();
   // S18.3 heeft eigen grenzen voor PRD-B (D55): met alle producten geen eenduidige specificatie, dus geen Cpk.
   check("Vochtgehalte, alle producten: geen Cpk, wel uitleg", (await page.locator(".tegel", { hasText: "Cpk" }).count()) === 0
-    && (await page.locator("main p", { hasText: "eigen grenzen per product" }).count()) === 1);
+    && (await page.locator("main p", { hasText: "vastgelegde grenzen verschillen binnen deze metingen; kies bovenin een product" }).count()) === 1);
   let oud = await page.$(".filter-product");
   await page.selectOption("#product-keuze", "PRD-A");
   await page.waitForFunction((el) => !el.isConnected, oud);
@@ -117,7 +117,7 @@ try {
     && !chartLabels.some((t) => /BRG|ORG/.test(t)), chartLabels.join("|"));
   check("103 grenslijnlabels passen in de tekening", await page.locator("svg.regelkaart").evaluate((svg) => [...svg.querySelectorAll(".rk-label")].every((t) => { const b = t.getBBox(); return b.x + b.width <= 900; })));
   check("103 uitleg: volgorde van meten, en rood is hier niet afgekeurd", chartText.includes("volgorde van meten") && chartText.includes("niet afgekeurd"));
-  check("103 alle producten: de kop zegt dat de specificatie per product verschilt", (await page.locator("main").innerText()).includes("Zonder specificatie: die verschilt per product"));
+  check("D194 alle producten: de kop zegt dat de grenzen verschillen", (await page.locator("main").innerText()).includes("De grenzen verschillen per meting"));
   await page.getByLabel("Periode").selectOption("7");
   await page.getByText(/^Voorlopig: nog maar \d+ metingen/).waitFor();
   check("Weinig metingen (7 dagen): kaart is voorlopig en zonder Cpk", (await page.locator(".tegel", { hasText: "Cpk" }).count()) === 0);
@@ -203,10 +203,10 @@ try {
   await eng.route(spcPath,route=>route.fulfill({json:{
     veld:{code:"S9.1",naam:"Fictieve temperatuur",stap:"PS9",soort:"procesparameter",eenheid:"°C",purpose:"process",grens_min:380,grens_max:440,decimalen:1,grenzen_per_product:false},
     getekend:"afwijking_van_setting",punten:[
-      {tijd:"2026-01-01T10:00:00Z",nummer:"FICTIEF-A",waarde:0,gemeten:80,setting:80,markering:"ok",signaal:null},
-      {tijd:"2026-01-01T11:00:00Z",nummer:"FICTIEF-B",waarde:10,gemeten:90,setting:80,markering:"buiten_grens",signaal:null},
-      {tijd:"2026-01-01T12:00:00Z",nummer:"FICTIEF-C",waarde:2,gemeten:82,setting:80,markering:"buiten_tolerantie",signaal:1}
-    ],gemiddelde:4,sigma:5,bovengrens:19,ondergrens:-11,mr_gemiddeld:9,mr_bovengrens:29.4,cpk:null,voorlopig:true,min_metingen:20,regels:{"1":"Fictief statistisch signaal"}
+      {tijd:"2026-01-01T10:00:00Z",nummer:"FICTIEF-A",waarde:0,gemeten:80,setting:80,markering:"ok",signaal:null,limit_min:75,limit_max:85},
+      {tijd:"2026-01-01T11:00:00Z",nummer:"FICTIEF-B",waarde:10,gemeten:90,setting:80,markering:"buiten_grens",signaal:null,limit_min:75,limit_max:85},
+      {tijd:"2026-01-01T12:00:00Z",nummer:"FICTIEF-C",waarde:2,gemeten:82,setting:80,markering:"buiten_tolerantie",signaal:1,limit_min:78,limit_max:88}
+    ],limits:"different",gemiddelde:4,sigma:5,bovengrens:19,ondergrens:-11,mr_gemiddeld:9,mr_bovengrens:29.4,cpk:null,voorlopig:true,min_metingen:20,regels:{"1":"Fictief statistisch signaal"}
   }}));
   try {
     await eng.goto(BASIS+"/portaal/#/engineering/regelkaarten/S9.1");
@@ -214,10 +214,15 @@ try {
     check("H6-104: grensafwijking zichtbaar zonder statistisch signaal", (await eng.locator(".stored-assessments tbody tr").filter({hasText:"FICTIEF-B"}).innerText()).includes("Geen"));
     check("H6-104: afwijkingskader en statistische ruit onafhankelijk", await eng.locator("svg .rk-assessment-limit").count()===1
       && await eng.locator("svg .rk-assessment-tolerance").count()===1 && await eng.locator("svg .rk-signaal").count()===1);
+    // D194: de grens die bij de meting is vastgelegd, in "verschil" min de instelling; nooit de veldgrens van nu (380 tot 440).
+    const steps = () => eng.locator("svg.regelkaart .rk-spec").evaluateAll((els) => els.map((e) => [Math.round(e.x1.baseVal.value), Math.round(e.y1.baseVal.value), Math.round(e.x2.baseVal.value)]));
+    const difference = await steps();
+    check("D194 vastgelegde grens per meting als trap: 2 stukken boven en 2 onder", difference.length === 4 && new Set(difference.map((x) => x[1])).size === 4, JSON.stringify(difference));
+    check("D194 uitleg dat de grenzen verschillen en er geen Cpk is", (await eng.locator("main").innerText()).includes("vastgelegde grenzen verschillen binnen deze metingen"));
     await eng.getByLabel("Weergave").selectOption("gemeten");
     await eng.locator("svg[aria-label='Gemeten waarde S9.1']").waitFor();
-    check("H6-041: gemeten weergave behoudt beoordeling, geen statistische ruit of actuele veldgrens", await eng.locator("svg .rk-assessment-limit").count()===1
-      && await eng.locator("svg .rk-assessment-tolerance").count()===1 && await eng.locator("svg .rk-signaal, svg .rk-spec").count()===0);
+    check("H6-041: gemeten weergave behoudt beoordeling, geen statistische ruit; wel de vastgelegde grens", await eng.locator("svg .rk-assessment-limit").count()===1
+      && await eng.locator("svg .rk-assessment-tolerance").count()===1 && await eng.locator("svg .rk-signaal").count()===0 && (await steps()).length===4 && !(await eng.locator("svg.regelkaart").innerHTML()).includes("440"));
   } finally { await eng.unroute(spcPath); }
   await eng.context().close();
   const mt = await asUser("mes.maintenance");

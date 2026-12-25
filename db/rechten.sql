@@ -1432,3 +1432,14 @@ BEGIN
    GRANT EXECUTE ON FUNCTION fabriek.work_request_form_lot_approved(uuid,uuid,text,text,text,text,uuid,uuid,uuid) TO mes_app;
  END IF;
 END $$;
+
+-- 0299 (D192, D193): tikfout in een meting van Kwaliteit en toelichting bij een afwijking. Alleen via de functies.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=299) THEN
+   REVOKE ALL ON TABLE fabriek.measurement_correction_request,fabriek.measurement_correction_decision,fabriek.measurement_note FROM mes_app;
+   GRANT EXECUTE ON FUNCTION fabriek.measurement_note_add(uuid,uuid,text),fabriek.measurement_correction_report(uuid,uuid,numeric,numeric,text,uuid),
+     fabriek.measurement_correction_decide(uuid,text,text,text),fabriek.measurement_correction_withdraw(uuid),
+     fabriek.measurement_correction_belongs(uuid,uuid),fabriek.measurement_review(uuid[]) TO mes_app;
+ END IF;
+END $$;

@@ -176,7 +176,9 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       schema: {
         tags: ["lots"],
         params: Type.Object({ lotnummer: LotNummer }),
-        response: { 200: Type.Intersect([Lot, Type.Object({ registraties: Type.Array(RegistratieKort) })]) },
+        response: { 200: Type.Intersect([Lot, Type.Object({ registraties: Type.Array(RegistratieKort),
+          rework: Type.Optional(Type.Union([Type.Null(), Type.Object({ processtap_code: Type.String(), processtap_name: Type.String(), reason: Type.String(), ordered_at: Type.String(), status: Type.String() })],
+            { description: "Lopende herbewerking van het lot (#183)" })) })]) },
       },
     },
     async (req) => {
@@ -186,7 +188,17 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       const registraties = await withRecipePhases(app.db, await lees(app.db, `${REGISTRATIE_SQL} WHERE l.lotnummer = $1 ORDER BY r.gestart_op, s.volgorde`, [
         req.params.lotnummer,
       ]));
-      return { ...lot, registraties } as never;
+      // #183: een bestelde herbewerking telt ook als het lot zelf nog op gereed staat; een gestarte tot het lot weer gereed is.
+      const [rework] = await lees(app.db, `
+        SELECT s.code AS processtap_code, s.naam AS processtap_name, h.reden AS reason, h.aangemaakt_op AS ordered_at,
+               CASE WHEN h.status = 'open' THEN 'open'
+                    WHEN NOT EXISTS (SELECT 1 FROM stapregistratie r WHERE r.lot_id = l.id AND r.status = 'open')
+                     AND EXISTS (SELECT 1 FROM keuring k JOIN stapregistratie r ON r.id = k.stapregistratie_id WHERE r.lot_id = l.id AND k.status = 'open') THEN 'quality'
+                    ELSE 'running' END AS status
+          FROM lot l JOIN herbewerking h ON h.lot_id = l.id JOIN processtap s ON s.id = h.processtap_id
+         WHERE l.lotnummer = $1 AND l.status <> 'geblokkeerd' AND (h.status = 'open' OR (h.status = 'gestart' AND l.status = 'in_productie'))
+         ORDER BY (h.status = 'open') DESC, h.aangemaakt_op DESC, h.id LIMIT 1`, [req.params.lotnummer]);
+      return { ...lot, registraties, rework: rework ? { ...rework, ordered_at: new Date((rework as { ordered_at: string }).ordered_at).toISOString() } : null } as never;
     },
   );
 

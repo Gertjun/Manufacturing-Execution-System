@@ -10,8 +10,9 @@ import { bevestig, bezigBij, h, laden, melding, tijd, toon, vastHouden, vraag } 
 import { acties, isArchived, isRestartableStart, voegToe, type Actie } from "../wachtrij";
 import { vorigeOverdrachtBlok } from "./overdracht";
 import { lotComposition } from "./lot-composition";
+import { completionBlockText } from "./registration-presentation";
 import { zetScanActie } from "../scan";
-import { currentWork, geldig, isBlockedInPackage, leesWerkpakket, storedPcSteps, storePcSteps, vernieuwWerkpakket, toepassingsStart, type ApplicationSelection, type PakketBatch } from "../werkpakket";
+import { confirmedSince, withConfirmedWork, currentWork, geldig, isBlockedInPackage, leesWerkpakket, storedPcSteps, storePcSteps, vernieuwWerkpakket, toepassingsStart, type ApplicationSelection, type PakketBatch } from "../werkpakket";
 
 /** Wat er lokaal al gebeurd is maar nog niet in de werkvoorraad van de server staat. */
 async function lokaleAanpassingen() {
@@ -134,17 +135,22 @@ export async function stappenScherm() {
     return;
   }
   const [{ data: alle }, overzicht, l, overdracht, pakket, lots] = geladen;
+  // #184: de aantallen zonder verbinding, met wat de server daarna op deze pc nog bevestigde.
+  const countedAt = Math.max((overzicht as { requestedAt?: number }).requestedAt ?? 0, pakket?.requestedAt ?? 0);
+  const confirmed = overzicht.vers ? [] : await confirmedSince(countedAt);
   if (!actueel()) return;
 
   const tegel = (s: Stap) => {
+    const here = confirmed.filter((r) => r.stapcode === s.code), startedSince = here.filter((r) => Date.parse(r.gestart_op) > countedAt);
+    const finishedSince = here.filter((r) => r.status !== "open" && !startedSince.includes(r)).length;
     const o = overzicht.data.find((x) => x.stapcode === s.code);
     const lokaalOpen = l.lokaal.filter((r) => r.stapcode === s.code && r.status === "open").length;
-    const open = (o?.open ?? 0) + lokaalOpen;
+    const open = Math.max(0, (o?.open ?? 0) - finishedSince) + startedSince.filter((r) => r.status === "open" && !l.lokaal.some((x) => x.id === r.id)).length + lokaalOpen;
     // #160/122 en 59 (D175): dezelfde grens als in de stap zelf. Wat klaarstaat maar nu niet kan starten, telt apart; zonder
     // overzicht van de server komt het aantal uit het werkpakket.
     const ready = pakket?.batches.filter((b) => b.ready_steps?.includes(s.code) && !l.gestart.has(`${s.code}|${b.batchnummer}`)) ?? [];
     const readyLots = pakket?.lots?.filter((x) => x.step_code === s.code && !l.gestart.has(`${s.code}|${x.lotnummer}`)).length ?? 0;
-    const waiting = o?.wachtend ?? (s.is_lot_stap ? 0 : ready.length + readyLots);
+    const waiting = Math.max(0, (o?.wachtend ?? (s.is_lot_stap ? 0 : ready.length + readyLots)) - startedSince.length);
     const blocked = s.is_lot_stap ? 0 : Math.min(waiting, ready.filter((b) => isBlockedInPackage(b, s.code, pakket!.version, !overzicht.vers)).length);
     const formable = s.is_lot_stap ? lots?.formable ?? 0 : 0;
     const wachtend = waiting - blocked + formable;
@@ -399,6 +405,7 @@ function regRij(r: Registratie) {
           r.poging && r.poging > 1 ? `, poging ${r.poging}` : "",
           r.herbewerking_start ? `, herbewerking: ${r.reden}` : "",
         ),
+        completionBlockText(r.subject_status) ? h("p", { class: "sub" }, completionBlockText(r.subject_status)) : null,
         !r.lokaal && sessie.operatornaam && r.operator !== sessie.operatornaam ? h("p", { class: "sub" }, "Overname van een andere medewerker") : null,
       ),
       r.lokaal ? h("span", { class: "label label-wacht" }, "Nog niet verstuurd")
@@ -521,7 +528,8 @@ async function drawStep(code: string, isLatest: () => boolean) {
   const pakket = (vers ? await vernieuwWerkpakket() : null) ?? await leesWerkpakket();
   const pakketVan = (nummer: string) => pakket?.batches.find((b) => b.batchnummer === nummer);
   // G-H1-B2-01 (D178): per batch of lot de nieuwste van lijst en pakket.
-  if (!vers) w = currentWork(w, listRequestedAt, pakket, s);
+  // #184: wat de server daarna op deze pc nog bevestigde, gaat voor.
+  if (!vers) w = withConfirmedWork(currentWork(w, listRequestedAt, pakket, s), await confirmedSince(Math.max(listRequestedAt, pakket?.requestedAt ?? 0)), s);
   const localState = await lokaleAanpassingen();
   w = pasAan(s, w, localState);
   const [plan, stil, teKeuren, keuzes] = await Promise.all([planVandaag(code), lopendeStilstand(code),

@@ -21,6 +21,7 @@ interface BatchDetail {
   besluiten: { besluit: string; reden: string; besloten_door: string; besloten_op: string }[];
 }
 interface LotDetail {
+  rework?: Rework | null;
   product?: string | null;
   lotnummer: string;
   status: string;
@@ -123,7 +124,8 @@ function toonLot(lot: LotDetail, lotStappen: Awaited<ReturnType<typeof stappen>>
 
   toon(
     h("div", { class: "kop" }, h("div", {}, h("p", { class: "sub" }, "Lot"), h("h1", { class: "getal" }, lot.lotnummer),
-      h("p", { class: "sub" }, `Batches: ${lot.batches.join(", ")}`)), h("span", { class: "label label-open" }, statusTekst[lot.status] ?? lot.status)),
+      h("p", { class: "sub" }, `Batches: ${lot.batches.join(", ")}`)), h("span", { class: `label ${lot.rework ? "label-wacht" : "label-open"}` }, lot.rework ? "Herbewerking open" : statusTekst[lot.status] ?? lot.status)),
+    lot.rework ? h("p", { class: "waarschuwing", style: "margin-top:16px" }, reworkText(lot.rework)) : null,
     zoekVorm(lot.lotnummer),
     // Herbewerking: Kwaliteit of de productiemanager maakt hem aan in het portaal; daarna staat het lot klaar in die stap (#61, D57).
     kanInvoeren && terugNaar.length && !open

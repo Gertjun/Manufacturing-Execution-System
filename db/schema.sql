@@ -6429,7 +6429,7 @@ END $$;
 
 REVOKE EXECUTE ON FUNCTION verwerk_batch_besluit(),beslis_keuring(uuid,text,text,uuid,text),maak_herbewerking(text,text,text,uuid,uuid),trek_herbewerking_in(uuid,text,uuid) FROM PUBLIC;
 
-INSERT INTO schema_versie (nummer, naam) VALUES (1, 'basis'), (2, 'onderhoud'), (3, 'planning'), (4, 'wandscherm'), (5, 'grondstoffen'), (6, 'ploegoverdracht'), (7, 'meldingen'), (8, 'stilstand'), (9, 'capaciteit'), (10, 'certificaat'), (11, 'apparaattijd'), (12, 'tijdzone'), (13, 'inloggen'), (14, 'opruimen'), (15, 'decimalen'), (16, 'planningvolgorde'), (17, 'eigen_inlog'), (18, 'route_per_product'), (19, 'grenzen_per_product'), (20, 'capaciteit_per_stap'), (21, 'herbewerking'), (22, 'keuring'), (23, 'afgerond_door'), (24, 'nalevering'), (25, 'tijdelijk_wachtwoord'), (26, 'iets_melden'), (27, 'stilstand_notitie'), (28, 'pilotoverzicht'), (29, 'capaciteit_afwijking'), (30, 'capaciteit_route'), (31, 'keuringsstap'), (32, 'invoerconflict'), (33, 'ploegrooster'), (34, 'medewerker_ploeg'), (35, 'capaciteit_kg'), (36, 'authorization'), (37, 'personal_execution'), (38, 'authorization_approval'), (39, 'authorization_identity'), (40, 'credential_visibility'), (41, 'authorization_revocation'), (42, 'operator_identity_projection'), (43, 'mes_role_catalog'), (44, 'management_permissions'), (45, 'execution_permissions'), (46, 'execution_read_permissions'), (47, 'planning_permissions'), (48, 'operations_permissions'), (49, 'batch_lot_permissions'), (50, 'authentication_hardening'), (51, 'administrative_separation'), (52, 'legacy_role_guard'), (53, 'identity_reset_guard'), (54, 'controlled_bootstrap'), (55, 'controlled_recovery'), (56, 'session_version'), (57, 'recovery_readiness'), (58, 'personnel_separation'), (59, 'security_channel'), (60, 'security_identity_binding'), (61, 'security_binding_lifecycle'), (62, 'quality_confirmation'), (63, 'rework_order_required'), (64, 'rework_order_authorization'), (65, 'rework_execution_permission'), (66, 'execution_session_proof'), (67, 'execution_session_api'), (68, 'execution_transaction_identity'), (69, 'execution_measurement_identity'), (70, 'execution_conflict_identity'), (71, 'execution_paper_entry'), (72, 'execution_object_status'), (73, 'execution_legacy_batch_creation'), (74, 'execution_step_lifecycle'), (75, 'function_search_path_hardening'), (76, 'function_execute_allowlist'), (77, 'table_write_allowlist'), (78, 'table_read_allowlist'), (79, 'config_audit_write_guard'), (80, 'config_audit_actor'), (81, 'config_audit_identity'), (82, 'notification_authorization'), (83, 'configuration_authorization'), (84, 'operations_authorization'), (85, 'personnel_link'), (86, 'qualification_lifecycle'), (87, 'legacy_admin_retirement'), (88, 'inspection_permission_guards'), (89, 'correction_permission_guards'), (90, 'paper_entry_permissions'), (91, 'quality_rework_permissions'), (92, 'rework_search_path'), (93, 'security_channel_privileges'), (94, 'existing_identity_bootstrap'), (95, 'mes_demo_accounts'), (96, 'material_master'), (97, 'material_management'), (98, 'master_recipe'), (99, 'recipe_draft_edit'), (100, 'recipe_procedure'), (101, 'recipe_procedure_manage'), (102, 'recipe_parameters'), (103, 'recipe_formula'), (104, 'unit_catalog'), (105, 'recipe_scaling_rules'), (106, 'recipe_requirements'), (107, 'recipe_lot_rules'), (108, 'recipe_content_manage'), (109, 'recipe_requirements_manage'), (110, 'unit_catalog_manage'), (111, 'recipe_scaling_manage'), (112, 'recipe_scaling_expression'), (113, 'recipe_scaling_physical_validation'), (114, 'material_unit_mapping'), (115, 'recipe_lifecycle'), (116, 'recipe_change_request'), (117, 'recipe_comparison'), (118, 'recipe_review_matrix'), (119, 'recipe_review_round'), (120, 'recipe_review_workflow'), (121, 'recipe_release_validation'), (122, 'recipe_release_evidence'), (123, 'recipe_release_workflow'), (124, 'recipe_review_read'), (125, 'recipe_release_read'), (126, 'recipe_products'), (127, 'recipe_reference_catalog'), (128, 'recipe_review_history'), (129, 'personal_transaction_lock'), (130, 'equipment_hierarchy'), (131, 'equipment_catalog'), (132, 'physical_assets'), (133, 'resource_catalog_authorization'), (134, 'resource_catalog_objects'), (135, 'resource_catalog_assignments'), (136, 'resource_catalog_scopes'), (137, 'resource_scope_management'), (138, 'resource_catalog_read'), (139, 'equipment_capability'), (140, 'equipment_capability_manage'), (141, 'equipment_capacity'), (142, 'equipment_capacity_manage'), (143, 'equipment_suitability'), (144, 'equipment_status_history'), (145, 'equipment_status_manage'), (146, 'equipment_workstation'), (147, 'equipment_workstation_manage'), (148, 'downtime_equipment_context'), (149, 'resource_downtime'), (150, 'execution_session_workstation'), (151, 'resource_read_projections'), (152, 'resource_workstation_downtime_projections'), (153, 'resource_property_references'), (154, 'resource_downtime_replay_guard'), (155, 'resource_status_read'), (156, 'recipe_equipment_class_reference'), (157, 'recipe_equipment_property_reference'), (158, 'recipe_equipment_release_validation'), (159, 'recipe_equipment_linked_mutations'), (160, 'recipe_equipment_reference_catalog'), (161, 'recipe_equipment_unit_guard'), (162, 'planning_orders_schedules'), (163, 'planning_order_schedule_manage'), (164, 'planning_work_requests_job_orders'), (165, 'work_release'), (166, 'job_order_resources'), (167, 'planning_read'), (168, 'planning_access'), (169, 'work_release_worklist'), (170, 'work_release_scope_audit'), (171, 'work_release_batchnumber_independent'), (172, 'recipe_execution_binding'), (173, 'recipe_execution_binding_route'), (174, 'recipe_execution_binding_release'), (175, 'control_recipe'), (176, 'control_recipe_start'), (177, 'execution_input_case'), (178, 'legacy_batch_route_closed'), (179, 'control_recipe_change'), (180, 'control_recipe_measurement'), (181, 'control_recipe_execution_options'), (182, 'control_recipe_calculation'), (183, 'control_recipe_procedure_execution'), (184, 'production_execution_offline'), (185, 'control_recipe_route_lot'), (186, 'legacy_planning_retired'), (187, 'recipe_duplication'), (188, 'recipe_occurrence_guard'), (189, 'execution_occurrence_identity'), (190, 'execution_step_snapshot'), (191, 'execution_occurrence_parameters'), (192, 'recipe_field_occurrence_binding'), (193, 'execution_occurrence_scope'), (194, 'execution_occurrence_route_attempts'), (195, 'execution_occurrence_level'), (196, 'execution_occurrence_start_selection'), (197, 'execution_occurrence_start'), (198, 'execution_occurrence_interface'), (199, 'execution_occurrence_request'), (200, 'offline_occurrence_package'), (201, 'offline_occurrence_labels'), (202, 'registration_occurrence_label'), (203, 'batch_occurrence_attempt_identity'), (204, 'batch_attempt_replay_locking'), (205, 'personal_account_fk_lock'), (206, 'occurrence_completion'), (207, 'occurrence_rework_progress'), (208, 'registration_occurrence_identity'), (209, 'paper_and_passport_identity'), (210, 'occurrence_rework_order_identity'), (211, 'historical_execution_phase_projection'), (212, 'frozen_lot_execution_route'), (213, 'lot_formation_evidence'), (214, 'lot_procedure_structure'), (215, 'lot_transition_evidence'), (216, 'lot_transition_candidate_status'), (217, 'lot_procedure_requirements'), (218, 'lot_procedure_parameters'), (219, 'lot_procedure_materials'), (220, 'lot_procedure_comparison'), (221, 'lot_participant_compatibility'), (222, 'recipe_lot_contract'), (223, 'lot_transition_batch_projection'), (224, 'lot_formation_scaling'), (225, 'lot_contract_locked_check'), (226, 'lot_transition_control_recipe_content'), (227, 'lot_contract_candidate'), (228, 'lot_contract_snapshot'), (229, 'lot_contract_application'), (230, 'lot_contract_attempt'), (231, 'atomic_lot_contract_formation'), (232, 'lot_contract_legacy_boundary'), (233, 'work_request_lot_activation'), (234, 'lot_contract_execution_conditions'), (235, 'lot_contract_formation_interface'), (236, 'lot_contract_final_execution_guard'), (237, 'lot_contract_parameter_identities'), (238, 'lot_contract_registration_parameters'), (239, 'lot_contract_count_limits'), (240, 'lot_batch_mass_evidence'), (241, 'function_source_consolidation'), (242, 'start_blockers_shift_left'), (243, 'start_block_reports'), (244, 'scaling_trial'), (245, 'spc_measurement_purpose'), (246, 'lot_contract_execution'), (247, 'lot_mass_limits'), (248, 'lot_instructions_personnel'), (249, 'recipe_material_execution'), (250, 'remove_lot_transition'), (251, 'lot_equipment_dependencies'), (252, 'lot_material_scales'), (253, 'lot_measurement_scaling'), (254, 'repeated_lot_phases'), (255, 'recipe_duplicate_lot_settings'), (256, 'readable_release_blockers'), (257, 'review_inbox_round_outcome'), (258, 'procedure_order_projection'), (259, 'planner_release_check_equipment_downtime'), (260, 'start_request_outcome'), (261, 'custom_role_channel'), (262, 'start_request_hold_lock'), (263, 'lot_genealogy'), (264, 'genealogy_candidate_closure'), (265, 'genealogy_closure_completion'), (266, 'genealogy_closure_sources'), (267, 'genealogy_source_regime'), (268, 'genealogy_writer_sources'), (269, 'genealogy_exact_writer_context'), (270, 'genealogy_frozen_rule_attempt_bounds'), (271, 'genealogy_attempt_receipt_bounds'), (272, 'rework_order_check_moments'), (273, 'genealogy_done_at_check_moments'), (274, 'genealogy_source_receipt_order'), (275, 'execution_input_case_mine_request_key'), (276, 'execution_input_case_lookup'), (277, 'execution_input_case_lookup_moment'), (278, 'execution_input_case_lookup_payload'), (279, 'held_input_exception'), (280, 'equipment_request_outcome'), (281, 'leftover_input'), (282, 'equipment_use_report'), (283, 'equipment_report_received_time'), (284, 'equipment_report_time_unusable'), (285, 'input_case_pc_status'), (286, 'step_complete_replay'), (287, 'execution_context_projection'), (288, 'rework_state_lot_package'), (289, 'execution_recheck_corrections'), (290, 'hold_until_release'), (291, 'recipe_material_release_checks'), (292, 'explicit_recipe_limits'), (293, 'advance_work_and_scoped_notifications'), (294, 'equipment_card'), (295, 'batches_before_lot'), (296, 'lot_numbers_per_product'), (297, 'lot_two_person_approval'), (298, 'retire_legacy_lot_formation');
+INSERT INTO schema_versie (nummer, naam) VALUES (1, 'basis'), (2, 'onderhoud'), (3, 'planning'), (4, 'wandscherm'), (5, 'grondstoffen'), (6, 'ploegoverdracht'), (7, 'meldingen'), (8, 'stilstand'), (9, 'capaciteit'), (10, 'certificaat'), (11, 'apparaattijd'), (12, 'tijdzone'), (13, 'inloggen'), (14, 'opruimen'), (15, 'decimalen'), (16, 'planningvolgorde'), (17, 'eigen_inlog'), (18, 'route_per_product'), (19, 'grenzen_per_product'), (20, 'capaciteit_per_stap'), (21, 'herbewerking'), (22, 'keuring'), (23, 'afgerond_door'), (24, 'nalevering'), (25, 'tijdelijk_wachtwoord'), (26, 'iets_melden'), (27, 'stilstand_notitie'), (28, 'pilotoverzicht'), (29, 'capaciteit_afwijking'), (30, 'capaciteit_route'), (31, 'keuringsstap'), (32, 'invoerconflict'), (33, 'ploegrooster'), (34, 'medewerker_ploeg'), (35, 'capaciteit_kg'), (36, 'authorization'), (37, 'personal_execution'), (38, 'authorization_approval'), (39, 'authorization_identity'), (40, 'credential_visibility'), (41, 'authorization_revocation'), (42, 'operator_identity_projection'), (43, 'mes_role_catalog'), (44, 'management_permissions'), (45, 'execution_permissions'), (46, 'execution_read_permissions'), (47, 'planning_permissions'), (48, 'operations_permissions'), (49, 'batch_lot_permissions'), (50, 'authentication_hardening'), (51, 'administrative_separation'), (52, 'legacy_role_guard'), (53, 'identity_reset_guard'), (54, 'controlled_bootstrap'), (55, 'controlled_recovery'), (56, 'session_version'), (57, 'recovery_readiness'), (58, 'personnel_separation'), (59, 'security_channel'), (60, 'security_identity_binding'), (61, 'security_binding_lifecycle'), (62, 'quality_confirmation'), (63, 'rework_order_required'), (64, 'rework_order_authorization'), (65, 'rework_execution_permission'), (66, 'execution_session_proof'), (67, 'execution_session_api'), (68, 'execution_transaction_identity'), (69, 'execution_measurement_identity'), (70, 'execution_conflict_identity'), (71, 'execution_paper_entry'), (72, 'execution_object_status'), (73, 'execution_legacy_batch_creation'), (74, 'execution_step_lifecycle'), (75, 'function_search_path_hardening'), (76, 'function_execute_allowlist'), (77, 'table_write_allowlist'), (78, 'table_read_allowlist'), (79, 'config_audit_write_guard'), (80, 'config_audit_actor'), (81, 'config_audit_identity'), (82, 'notification_authorization'), (83, 'configuration_authorization'), (84, 'operations_authorization'), (85, 'personnel_link'), (86, 'qualification_lifecycle'), (87, 'legacy_admin_retirement'), (88, 'inspection_permission_guards'), (89, 'correction_permission_guards'), (90, 'paper_entry_permissions'), (91, 'quality_rework_permissions'), (92, 'rework_search_path'), (93, 'security_channel_privileges'), (94, 'existing_identity_bootstrap'), (95, 'mes_demo_accounts'), (96, 'material_master'), (97, 'material_management'), (98, 'master_recipe'), (99, 'recipe_draft_edit'), (100, 'recipe_procedure'), (101, 'recipe_procedure_manage'), (102, 'recipe_parameters'), (103, 'recipe_formula'), (104, 'unit_catalog'), (105, 'recipe_scaling_rules'), (106, 'recipe_requirements'), (107, 'recipe_lot_rules'), (108, 'recipe_content_manage'), (109, 'recipe_requirements_manage'), (110, 'unit_catalog_manage'), (111, 'recipe_scaling_manage'), (112, 'recipe_scaling_expression'), (113, 'recipe_scaling_physical_validation'), (114, 'material_unit_mapping'), (115, 'recipe_lifecycle'), (116, 'recipe_change_request'), (117, 'recipe_comparison'), (118, 'recipe_review_matrix'), (119, 'recipe_review_round'), (120, 'recipe_review_workflow'), (121, 'recipe_release_validation'), (122, 'recipe_release_evidence'), (123, 'recipe_release_workflow'), (124, 'recipe_review_read'), (125, 'recipe_release_read'), (126, 'recipe_products'), (127, 'recipe_reference_catalog'), (128, 'recipe_review_history'), (129, 'personal_transaction_lock'), (130, 'equipment_hierarchy'), (131, 'equipment_catalog'), (132, 'physical_assets'), (133, 'resource_catalog_authorization'), (134, 'resource_catalog_objects'), (135, 'resource_catalog_assignments'), (136, 'resource_catalog_scopes'), (137, 'resource_scope_management'), (138, 'resource_catalog_read'), (139, 'equipment_capability'), (140, 'equipment_capability_manage'), (141, 'equipment_capacity'), (142, 'equipment_capacity_manage'), (143, 'equipment_suitability'), (144, 'equipment_status_history'), (145, 'equipment_status_manage'), (146, 'equipment_workstation'), (147, 'equipment_workstation_manage'), (148, 'downtime_equipment_context'), (149, 'resource_downtime'), (150, 'execution_session_workstation'), (151, 'resource_read_projections'), (152, 'resource_workstation_downtime_projections'), (153, 'resource_property_references'), (154, 'resource_downtime_replay_guard'), (155, 'resource_status_read'), (156, 'recipe_equipment_class_reference'), (157, 'recipe_equipment_property_reference'), (158, 'recipe_equipment_release_validation'), (159, 'recipe_equipment_linked_mutations'), (160, 'recipe_equipment_reference_catalog'), (161, 'recipe_equipment_unit_guard'), (162, 'planning_orders_schedules'), (163, 'planning_order_schedule_manage'), (164, 'planning_work_requests_job_orders'), (165, 'work_release'), (166, 'job_order_resources'), (167, 'planning_read'), (168, 'planning_access'), (169, 'work_release_worklist'), (170, 'work_release_scope_audit'), (171, 'work_release_batchnumber_independent'), (172, 'recipe_execution_binding'), (173, 'recipe_execution_binding_route'), (174, 'recipe_execution_binding_release'), (175, 'control_recipe'), (176, 'control_recipe_start'), (177, 'execution_input_case'), (178, 'legacy_batch_route_closed'), (179, 'control_recipe_change'), (180, 'control_recipe_measurement'), (181, 'control_recipe_execution_options'), (182, 'control_recipe_calculation'), (183, 'control_recipe_procedure_execution'), (184, 'production_execution_offline'), (185, 'control_recipe_route_lot'), (186, 'legacy_planning_retired'), (187, 'recipe_duplication'), (188, 'recipe_occurrence_guard'), (189, 'execution_occurrence_identity'), (190, 'execution_step_snapshot'), (191, 'execution_occurrence_parameters'), (192, 'recipe_field_occurrence_binding'), (193, 'execution_occurrence_scope'), (194, 'execution_occurrence_route_attempts'), (195, 'execution_occurrence_level'), (196, 'execution_occurrence_start_selection'), (197, 'execution_occurrence_start'), (198, 'execution_occurrence_interface'), (199, 'execution_occurrence_request'), (200, 'offline_occurrence_package'), (201, 'offline_occurrence_labels'), (202, 'registration_occurrence_label'), (203, 'batch_occurrence_attempt_identity'), (204, 'batch_attempt_replay_locking'), (205, 'personal_account_fk_lock'), (206, 'occurrence_completion'), (207, 'occurrence_rework_progress'), (208, 'registration_occurrence_identity'), (209, 'paper_and_passport_identity'), (210, 'occurrence_rework_order_identity'), (211, 'historical_execution_phase_projection'), (212, 'frozen_lot_execution_route'), (213, 'lot_formation_evidence'), (214, 'lot_procedure_structure'), (215, 'lot_transition_evidence'), (216, 'lot_transition_candidate_status'), (217, 'lot_procedure_requirements'), (218, 'lot_procedure_parameters'), (219, 'lot_procedure_materials'), (220, 'lot_procedure_comparison'), (221, 'lot_participant_compatibility'), (222, 'recipe_lot_contract'), (223, 'lot_transition_batch_projection'), (224, 'lot_formation_scaling'), (225, 'lot_contract_locked_check'), (226, 'lot_transition_control_recipe_content'), (227, 'lot_contract_candidate'), (228, 'lot_contract_snapshot'), (229, 'lot_contract_application'), (230, 'lot_contract_attempt'), (231, 'atomic_lot_contract_formation'), (232, 'lot_contract_legacy_boundary'), (233, 'work_request_lot_activation'), (234, 'lot_contract_execution_conditions'), (235, 'lot_contract_formation_interface'), (236, 'lot_contract_final_execution_guard'), (237, 'lot_contract_parameter_identities'), (238, 'lot_contract_registration_parameters'), (239, 'lot_contract_count_limits'), (240, 'lot_batch_mass_evidence'), (241, 'function_source_consolidation'), (242, 'start_blockers_shift_left'), (243, 'start_block_reports'), (244, 'scaling_trial'), (245, 'spc_measurement_purpose'), (246, 'lot_contract_execution'), (247, 'lot_mass_limits'), (248, 'lot_instructions_personnel'), (249, 'recipe_material_execution'), (250, 'remove_lot_transition'), (251, 'lot_equipment_dependencies'), (252, 'lot_material_scales'), (253, 'lot_measurement_scaling'), (254, 'repeated_lot_phases'), (255, 'recipe_duplicate_lot_settings'), (256, 'readable_release_blockers'), (257, 'review_inbox_round_outcome'), (258, 'procedure_order_projection'), (259, 'planner_release_check_equipment_downtime'), (260, 'start_request_outcome'), (261, 'custom_role_channel'), (262, 'start_request_hold_lock'), (263, 'lot_genealogy'), (264, 'genealogy_candidate_closure'), (265, 'genealogy_closure_completion'), (266, 'genealogy_closure_sources'), (267, 'genealogy_source_regime'), (268, 'genealogy_writer_sources'), (269, 'genealogy_exact_writer_context'), (270, 'genealogy_frozen_rule_attempt_bounds'), (271, 'genealogy_attempt_receipt_bounds'), (272, 'rework_order_check_moments'), (273, 'genealogy_done_at_check_moments'), (274, 'genealogy_source_receipt_order'), (275, 'execution_input_case_mine_request_key'), (276, 'execution_input_case_lookup'), (277, 'execution_input_case_lookup_moment'), (278, 'execution_input_case_lookup_payload'), (279, 'held_input_exception'), (280, 'equipment_request_outcome'), (281, 'leftover_input'), (282, 'equipment_use_report'), (283, 'equipment_report_received_time'), (284, 'equipment_report_time_unusable'), (285, 'input_case_pc_status'), (286, 'step_complete_replay'), (287, 'execution_context_projection'), (288, 'rework_state_lot_package'), (289, 'execution_recheck_corrections'), (290, 'hold_until_release'), (291, 'recipe_material_release_checks'), (292, 'explicit_recipe_limits'), (293, 'advance_work_and_scoped_notifications'), (294, 'equipment_card'), (295, 'batches_before_lot'), (296, 'lot_numbers_per_product'), (297, 'lot_two_person_approval'), (298, 'retire_legacy_lot_formation'), (299, 'quality_measurement_correction');
 
 -- ---------------------------------------------------------------------
 -- Elke functie werkt in schema fabriek, ongeacht de instelling van wie hem aanroept.
@@ -44188,5 +44188,353 @@ BEGIN
 END $function$;
 
 REVOKE ALL ON FUNCTION legacy_lot_formation_retired() FROM PUBLIC;
+
+-- D192/D193 (K12, bevindingen 78, 92, 95 en #191): een tikfout in een meting van Kwaliteit herstellen met twee personen, geen
+-- vrijgave zolang er iets openstaat, na het besluit geen andere waarde meer, en een vrijwillige toelichting bij een afwijking.
+SET search_path=fabriek,public;
+
+CREATE TABLE measurement_correction_request (
+    id uuid PRIMARY KEY,
+    value_id uuid NOT NULL REFERENCES waarde(id),
+    registration_id uuid NOT NULL REFERENCES stapregistratie(id),
+    field_id uuid NOT NULL REFERENCES veld(id),
+    setting numeric,
+    measured numeric NOT NULL,
+    reason text NOT NULL CHECK (length(btrim(reason)) BETWEEN 3 AND 500),
+    requested_by uuid NOT NULL REFERENCES gebruiker(id),
+    requested_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    pc_id uuid REFERENCES pc(id)
+);
+CREATE INDEX measurement_correction_request_registration ON measurement_correction_request(registration_id,field_id);
+CREATE INDEX measurement_correction_request_value ON measurement_correction_request(value_id);
+
+CREATE TABLE measurement_correction_decision (
+    request_id uuid PRIMARY KEY REFERENCES measurement_correction_request(id),
+    decision text NOT NULL CHECK (decision IN ('accepted','rejected','withdrawn')),
+    reason text CHECK (length(reason)<=500),
+    decided_by uuid NOT NULL REFERENCES gebruiker(id),
+    decided_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    replacement_value_id uuid UNIQUE REFERENCES waarde(id),
+    CHECK ((decision='accepted')=(replacement_value_id IS NOT NULL)),
+    CHECK (decision<>'rejected' OR length(btrim(coalesce(reason,'')))>=3)
+);
+
+CREATE TABLE measurement_note (
+    id uuid PRIMARY KEY,
+    value_id uuid NOT NULL REFERENCES waarde(id),
+    note text NOT NULL CHECK (length(btrim(note)) BETWEEN 3 AND 500),
+    written_by uuid NOT NULL REFERENCES gebruiker(id),
+    written_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+CREATE INDEX measurement_note_value ON measurement_note(value_id,written_at);
+
+CREATE FUNCTION measurement_evidence_immutable() RETURNS trigger
+LANGUAGE plpgsql SET search_path=pg_catalog,fabriek,pg_temp AS $$
+BEGIN
+    RAISE EXCEPTION 'Meldingen, besluiten en toelichtingen bij metingen blijven bewaard' USING ERRCODE='55000';
+END $$;
+CREATE TRIGGER measurement_correction_request_immutable BEFORE UPDATE OR DELETE ON measurement_correction_request FOR EACH ROW EXECUTE FUNCTION measurement_evidence_immutable();
+CREATE TRIGGER measurement_correction_decision_immutable BEFORE UPDATE OR DELETE ON measurement_correction_decision FOR EACH ROW EXECUTE FUNCTION measurement_evidence_immutable();
+CREATE TRIGGER measurement_note_immutable BEFORE UPDATE OR DELETE ON measurement_note FOR EACH ROW EXECUTE FUNCTION measurement_evidence_immutable();
+CREATE TRIGGER measurement_correction_request_truncate BEFORE TRUNCATE ON measurement_correction_request FOR EACH STATEMENT EXECUTE FUNCTION measurement_evidence_immutable();
+CREATE TRIGGER measurement_correction_decision_truncate BEFORE TRUNCATE ON measurement_correction_decision FOR EACH STATEMENT EXECUTE FUNCTION measurement_evidence_immutable();
+CREATE TRIGGER measurement_note_truncate BEFORE TRUNCATE ON measurement_note FOR EACH STATEMENT EXECUTE FUNCTION measurement_evidence_immutable();
+
+-- Bevoegd voor het product van de registratie en, bij een lot, voor alle batches daarin.
+CREATE FUNCTION measurement_permits(p_actor uuid,p_permission text,p_registration uuid) RETURNS boolean
+LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    SELECT coalesce((SELECT authorization_permits(p_actor,p_permission,NULL,r.product_id,NULL)
+               AND (r.lot_id IS NULL OR NOT EXISTS (SELECT 1 FROM batch b WHERE b.lot_id=r.lot_id
+                    AND authorization_permits(p_actor,p_permission,NULL,b.product_id,NULL) IS NOT TRUE))
+          FROM stapregistratie r WHERE r.id=p_registration),false)
+$$;
+
+-- Een kwaliteitswaarde mag alleen veranderen zolang er niet over is beslist. Vergrendelt de keuring en de registratie
+-- in dezelfde volgorde als een keuringsbesluit, zodat besluit en wijziging elkaar niet kunnen passeren.
+CREATE FUNCTION measurement_quality_open(p_registration uuid) RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE inspection text; registration text;
+BEGIN
+    SELECT k.status,r.status INTO inspection,registration FROM keuring k JOIN stapregistratie r ON r.id=k.stapregistratie_id
+     WHERE r.id=p_registration FOR UPDATE OF k,r;
+    IF FOUND THEN RETURN inspection='open'; END IF;
+    SELECT status INTO registration FROM stapregistratie WHERE id=p_registration FOR UPDATE;
+    RETURN coalesce(registration='open',false);
+END $$;
+
+-- Geldt voor elke weg naar een andere kwaliteitswaarde: melding van een tikfout en dubbele invoer.
+CREATE FUNCTION measurement_quality_replacement_guard() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+BEGIN
+    IF NEW.vervangt_waarde_id IS NOT NULL AND EXISTS (SELECT 1 FROM veld WHERE id=NEW.veld_id AND gemeten_door='kwaliteit')
+       AND NOT measurement_quality_open(NEW.stapregistratie_id) THEN
+        RAISE EXCEPTION 'Over deze stap is al beslist; een waarde van Kwaliteit verandert daarna niet meer' USING ERRCODE='55000';
+    END IF;
+    RETURN NEW;
+END $$;
+CREATE TRIGGER measurement_quality_replacement BEFORE INSERT ON waarde FOR EACH ROW EXECUTE FUNCTION measurement_quality_replacement_guard();
+
+CREATE FUNCTION measurement_conflict_open_guard() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM veld WHERE id=NEW.veld_id AND gemeten_door='kwaliteit') AND NOT measurement_quality_open(NEW.stapregistratie_id) THEN
+        RAISE EXCEPTION 'Over deze stap is al beslist; een tweede waarde van Kwaliteit kan niet meer' USING ERRCODE='55000';
+    END IF;
+    RETURN NEW;
+END $$;
+CREATE TRIGGER measurement_conflict_open BEFORE INSERT ON invoerconflict FOR EACH ROW EXECUTE FUNCTION measurement_conflict_open_guard();
+
+-- Geen vrijgave zolang een dubbele invoer of een gemelde tikfout openstaat. Afkeuren en herbewerken blijven mogelijk.
+CREATE FUNCTION inspection_release_guard() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+BEGIN
+    IF NEW.status='vrijgegeven' AND OLD.status IS DISTINCT FROM NEW.status THEN
+        IF EXISTS (SELECT 1 FROM invoerconflict c WHERE c.stapregistratie_id=NEW.stapregistratie_id AND c.status='open') THEN
+            RAISE EXCEPTION 'Er staat nog een dubbele invoer open; kies eerst welke waarde blijft' USING ERRCODE='55000';
+        END IF;
+        IF EXISTS (SELECT 1 FROM measurement_correction_request q WHERE q.registration_id=NEW.stapregistratie_id
+                    AND NOT EXISTS (SELECT 1 FROM measurement_correction_decision d WHERE d.request_id=q.id)) THEN
+            RAISE EXCEPTION 'Er staat nog een gemelde tikfout open; beoordeel die eerst' USING ERRCODE='55000';
+        END IF;
+    END IF;
+    RETURN NEW;
+END $$;
+CREATE TRIGGER inspection_release_guard BEFORE UPDATE ON keuring FOR EACH ROW EXECUTE FUNCTION inspection_release_guard();
+
+CREATE FUNCTION measurement_note_add(p_id uuid,p_value uuid,p_note text) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE actor uuid:=execution_transaction_actor(); measurement waarde%ROWTYPE; existing measurement_note%ROWTYPE; quality boolean;
+BEGIN
+    IF p_id IS NULL OR length(btrim(coalesce(p_note,''))) NOT BETWEEN 3 AND 500 THEN
+        RAISE EXCEPTION 'Geef een toelichting van 3 tot 500 tekens' USING ERRCODE='22023';
+    END IF;
+    PERFORM pg_advisory_xact_lock(hashtextextended('measurement_note:'||p_id,0));
+    SELECT * INTO existing FROM measurement_note WHERE id=p_id;
+    IF FOUND THEN
+        IF (existing.value_id,existing.written_by,existing.note) IS NOT DISTINCT FROM (p_value,actor,btrim(p_note)) THEN RETURN; END IF;
+        RAISE EXCEPTION 'Dit nummer hoort bij een andere toelichting' USING ERRCODE='23505';
+    END IF;
+    SELECT * INTO measurement FROM waarde WHERE id=p_value;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Onbekende meting' USING ERRCODE='23503'; END IF;
+    SELECT gemeten_door='kwaliteit' INTO quality FROM veld WHERE id=measurement.veld_id;
+    IF NOT (measurement_permits(actor,CASE WHEN quality THEN 'inspection.record' ELSE 'execution.record' END,measurement.stapregistratie_id)
+         OR measurement_permits(actor,CASE WHEN quality THEN 'inspection.decide' ELSE 'execution.correct' END,measurement.stapregistratie_id)) THEN
+        RAISE EXCEPTION 'Geen bevoegdheid om deze afwijking toe te lichten' USING ERRCODE='42501';
+    END IF;
+    IF measurement.markering='ok' THEN RAISE EXCEPTION 'Deze meting valt binnen de grenzen; een toelichting is niet nodig' USING ERRCODE='22023'; END IF;
+    IF NOT EXISTS (SELECT 1 FROM waarde_actueel WHERE id=p_value) THEN
+        RAISE EXCEPTION 'Deze waarde is intussen gewijzigd; open de registratie opnieuw' USING ERRCODE='55000';
+    END IF;
+    INSERT INTO measurement_note(id,value_id,note,written_by) VALUES(p_id,p_value,btrim(p_note),actor);
+END $$;
+
+CREATE FUNCTION measurement_correction_report(p_id uuid,p_value uuid,p_setting numeric,p_measured numeric,p_reason text,p_pc uuid) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE actor uuid:=execution_transaction_actor(); measurement waarde%ROWTYPE; existing measurement_correction_request%ROWTYPE;
+    field veld%ROWTYPE; r stapregistratie%ROWTYPE; subject_batch text; subject_lot text;
+BEGIN
+    IF p_id IS NULL OR p_measured IS NULL OR length(btrim(coalesce(p_reason,''))) NOT BETWEEN 3 AND 500 THEN
+        RAISE EXCEPTION 'Geef de juiste waarde en een reden van 3 tot 500 tekens' USING ERRCODE='22023';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pc WHERE id=p_pc AND actief) THEN RAISE EXCEPTION 'Actief werkstation vereist' USING ERRCODE='42501'; END IF;
+    SELECT * INTO measurement FROM waarde WHERE id=p_value;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Onbekende meting' USING ERRCODE='23503'; END IF;
+    SELECT * INTO field FROM veld WHERE id=measurement.veld_id;
+    IF field.gemeten_door<>'kwaliteit' THEN
+        RAISE EXCEPTION 'Deze waarde is niet door Kwaliteit gemeten; een ploegleider kan haar corrigeren' USING ERRCODE='22023';
+    END IF;
+    IF NOT (measurement_permits(actor,'inspection.record',measurement.stapregistratie_id)
+         OR measurement_permits(actor,'inspection.decide',measurement.stapregistratie_id)) THEN
+        RAISE EXCEPTION 'Geen bevoegdheid om een tikfout in deze meting te melden' USING ERRCODE='42501';
+    END IF;
+    IF NOT measurement_quality_open(measurement.stapregistratie_id) THEN
+        SELECT * INTO existing FROM measurement_correction_request WHERE id=p_id;
+        IF NOT FOUND THEN RAISE EXCEPTION 'Over deze stap is al beslist; de waarde verandert niet meer. Geef een toelichting of laat herbewerken' USING ERRCODE='55000'; END IF;
+    ELSE SELECT * INTO existing FROM measurement_correction_request WHERE id=p_id;
+    END IF;
+    IF existing.id IS NOT NULL THEN
+        IF (existing.value_id,existing.setting,existing.measured,existing.reason,existing.requested_by) IS NOT DISTINCT FROM (p_value,p_setting,p_measured,btrim(p_reason),actor) THEN RETURN; END IF;
+        RAISE EXCEPTION 'Dit nummer hoort bij een andere melding' USING ERRCODE='23505';
+    END IF;
+    IF (field.soort='procesparameter')<>(p_setting IS NOT NULL) THEN RAISE EXCEPTION 'De instelling hoort alleen bij een procesparameter' USING ERRCODE='22023'; END IF;
+    IF NOT EXISTS (SELECT 1 FROM waarde_actueel WHERE id=p_value) THEN
+        RAISE EXCEPTION 'Deze waarde is intussen gewijzigd; open de registratie opnieuw' USING ERRCODE='55000';
+    END IF;
+    IF measurement.gemeten=p_measured AND measurement.setting IS NOT DISTINCT FROM p_setting THEN
+        RAISE EXCEPTION 'De juiste waarde is gelijk aan wat er staat' USING ERRCODE='22023';
+    END IF;
+    IF EXISTS (SELECT 1 FROM invoerconflict c WHERE c.stapregistratie_id=measurement.stapregistratie_id AND c.veld_id=measurement.veld_id AND c.status='open') THEN
+        RAISE EXCEPTION 'Dit veld is twee keer ingevuld; kies eerst welke waarde blijft' USING ERRCODE='55000';
+    END IF;
+    IF EXISTS (SELECT 1 FROM measurement_correction_request q WHERE q.registration_id=measurement.stapregistratie_id AND q.field_id=measurement.veld_id
+                AND NOT EXISTS (SELECT 1 FROM measurement_correction_decision d WHERE d.request_id=q.id)) THEN
+        RAISE EXCEPTION 'Voor dit veld staat al een melding open' USING ERRCODE='55000';
+    END IF;
+    INSERT INTO measurement_correction_request(id,value_id,registration_id,field_id,setting,measured,reason,requested_by,pc_id)
+    VALUES(p_id,p_value,measurement.stapregistratie_id,measurement.veld_id,p_setting,p_measured,btrim(p_reason),actor,p_pc);
+    SELECT * INTO r FROM stapregistratie WHERE id=measurement.stapregistratie_id;
+    SELECT batchnummer INTO subject_batch FROM batch WHERE id=r.batch_id;
+    SELECT lotnummer INTO subject_lot FROM lot WHERE id=r.lot_id;
+    INSERT INTO melding(soort,ernst,tekst,batchnummer,lotnummer,product_id,voor_rollen,bron_id)
+    VALUES('conflict','let_op',format('%s %s, veld %s: tikfout gemeld door %s (staat: %s, gemeld: %s). Iemand anders van Kwaliteit beoordeelt dit in het invoerscherm.',
+             (SELECT code FROM processtap WHERE id=r.processtap_id),coalesce(subject_batch,subject_lot),field.code,
+             (SELECT gebruikersnaam FROM gebruiker WHERE id=actor),measurement.gemeten,p_measured),
+           subject_batch,subject_lot,r.product_id,ARRAY['kwaliteit'],p_id);
+END $$;
+
+-- Beoordelen door iemand anders, met eigen wachtwoord. Een onjuist wachtwoord telt mee en komt als uitkomst terug.
+CREATE FUNCTION measurement_correction_decide(p_request uuid,p_decision text,p_reason text,p_password text) RETURNS text
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,public,pg_temp AS $$
+DECLARE actor uuid:=execution_transaction_actor(); q measurement_correction_request%ROWTYPE; d measurement_correction_decision%ROWTYPE;
+    login record; account text; still_open boolean; replacement uuid;
+BEGIN
+    IF p_decision IS NULL OR p_decision NOT IN ('accepted','rejected') THEN RAISE EXCEPTION 'Kies goedkeuren of afwijzen' USING ERRCODE='22023'; END IF;
+    IF length(coalesce(p_reason,''))>500 OR (p_decision='rejected' AND length(btrim(coalesce(p_reason,'')))<3) THEN
+        RAISE EXCEPTION 'Geef een reden van 3 tot 500 tekens' USING ERRCODE='22023';
+    END IF;
+    SELECT * INTO q FROM measurement_correction_request WHERE id=p_request;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Onbekende melding' USING ERRCODE='23503'; END IF;
+    IF NOT measurement_permits(actor,'inspection.decide',q.registration_id) THEN
+        RAISE EXCEPTION 'Alleen iemand met beslisrecht van Kwaliteit beoordeelt een tikfout' USING ERRCODE='42501';
+    END IF;
+    IF q.requested_by=actor THEN RAISE EXCEPTION 'Je kunt je eigen melding niet beoordelen; dat doet iemand anders van Kwaliteit' USING ERRCODE='42501'; END IF;
+    SELECT gebruikersnaam INTO account FROM gebruiker WHERE id=actor;
+    SELECT * INTO login FROM inloggen(account,p_password,NULL);
+    IF login.wacht_seconden IS NOT NULL THEN RETURN 'locked'; END IF;
+    IF login.id IS DISTINCT FROM actor THEN RETURN 'denied'; END IF;
+    still_open:=measurement_quality_open(q.registration_id);
+    SELECT * INTO d FROM measurement_correction_decision WHERE request_id=p_request;
+    IF FOUND THEN
+        IF d.decision=p_decision AND d.decided_by=actor THEN RETURN 'decided'; END IF;
+        RAISE EXCEPTION 'Deze melding is al afgehandeld' USING ERRCODE='55000';
+    END IF;
+    IF p_decision='accepted' THEN
+        IF NOT still_open THEN RAISE EXCEPTION 'Over deze stap is al beslist; de waarde verandert niet meer' USING ERRCODE='55000'; END IF;
+        IF NOT EXISTS (SELECT 1 FROM waarde_actueel WHERE id=q.value_id) THEN
+            RAISE EXCEPTION 'De waarde is intussen gewijzigd; wijs deze melding af' USING ERRCODE='55000';
+        END IF;
+        PERFORM set_config('fabriek.conflict','aan',true);
+        INSERT INTO waarde(stapregistratie_id,veld_id,setting,gemeten,vervangt_waarde_id,correctie_reden,gecorrigeerd_door)
+        VALUES(q.registration_id,q.field_id,q.setting,q.measured,q.value_id,
+               'Tikfout gemeld door '||(SELECT gebruikersnaam FROM gebruiker WHERE id=q.requested_by)||': '||q.reason,actor) RETURNING id INTO replacement;
+        PERFORM set_config('fabriek.conflict','uit',true);
+    END IF;
+    INSERT INTO measurement_correction_decision(request_id,decision,reason,decided_by,replacement_value_id)
+    VALUES(p_request,p_decision,nullif(btrim(coalesce(p_reason,'')),''),actor,replacement);
+    RETURN 'decided';
+END $$;
+
+CREATE FUNCTION measurement_correction_withdraw(p_request uuid) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE actor uuid:=execution_transaction_actor(); q measurement_correction_request%ROWTYPE; d measurement_correction_decision%ROWTYPE;
+BEGIN
+    SELECT * INTO q FROM measurement_correction_request WHERE id=p_request;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Onbekende melding' USING ERRCODE='23503'; END IF;
+    IF q.requested_by<>actor THEN RAISE EXCEPTION 'Alleen wie de tikfout meldde, trekt de melding in' USING ERRCODE='42501'; END IF;
+    PERFORM measurement_quality_open(q.registration_id);
+    SELECT * INTO d FROM measurement_correction_decision WHERE request_id=p_request;
+    IF FOUND THEN
+        IF d.decision='withdrawn' THEN RETURN; END IF;
+        RAISE EXCEPTION 'Deze melding is al afgehandeld' USING ERRCODE='55000';
+    END IF;
+    INSERT INTO measurement_correction_decision(request_id,decision,decided_by) VALUES(p_request,'withdrawn',actor);
+END $$;
+
+-- Of een melding bij deze registratie hoort (ook als zij al is afgehandeld).
+CREATE FUNCTION measurement_correction_belongs(p_request uuid,p_registration uuid) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    SELECT EXISTS (SELECT 1 FROM measurement_correction_request WHERE id=p_request AND registration_id=p_registration)
+$$;
+
+-- Alleen lezen: per veld van de gevraagde registraties het recept, de toelichtingen en een openstaande melding.
+CREATE FUNCTION measurement_review(p_registrations uuid[]) RETURNS TABLE(registration_id uuid,field_id uuid,recipe_code text,recipe_revision integer,notes jsonb,correction jsonb)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    SELECT w.stapregistratie_id,w.veld_id,recipe.code,recipe.revision,
+        coalesce((SELECT jsonb_agg(jsonb_build_object('id',n.id,'note',n.note,'written_by',g.gebruikersnaam,'written_at',n.written_at,'current',n.value_id=w.id) ORDER BY n.written_at,n.id)
+           FROM measurement_note n JOIN waarde v ON v.id=n.value_id JOIN gebruiker g ON g.id=n.written_by
+          WHERE v.stapregistratie_id=w.stapregistratie_id AND v.veld_id=w.veld_id),'[]'::jsonb),
+        (SELECT jsonb_build_object('id',q.id,'setting',q.setting,'measured',q.measured,'reason',q.reason,'requested_by',g.gebruikersnaam,'requested_at',q.requested_at)
+           FROM measurement_correction_request q JOIN gebruiker g ON g.id=q.requested_by
+          WHERE q.registration_id=w.stapregistratie_id AND q.field_id=w.veld_id
+            AND NOT EXISTS (SELECT 1 FROM measurement_correction_decision d WHERE d.request_id=q.id) LIMIT 1)
+      FROM waarde_actueel w LEFT JOIN LATERAL (
+        SELECT m.code,v.revision FROM control_recipe_execution_link x JOIN control_recipe_revision c ON c.id=x.revision_id
+          JOIN master_recipe_version v ON v.id=c.recipe_version_id JOIN master_recipe m ON m.id=v.master_recipe_id WHERE x.stapregistratie_id=w.stapregistratie_id
+        UNION ALL
+        SELECT m.code,v.revision FROM stapregistratie r JOIN lot_contract_snapshot s ON s.lot_id=r.lot_id
+          JOIN master_recipe_version v ON v.id=s.recipe_version_id JOIN master_recipe m ON m.id=v.master_recipe_id WHERE r.id=w.stapregistratie_id
+        LIMIT 1) recipe ON true
+     WHERE w.stapregistratie_id=ANY(p_registrations)
+$$;
+
+CREATE OR REPLACE FUNCTION los_invoerconflict_op(p_conflict uuid, p_keuze text, p_door uuid, p_reden text DEFAULT NULL)
+RETURNS void LANGUAGE plpgsql SET search_path=pg_catalog,fabriek,public,pg_temp AS $$
+DECLARE
+    v_c     invoerconflict%ROWTYPE;
+    v_reg stapregistratie%ROWTYPE;
+    v_permission text;
+    v_kw    boolean := false;
+    v_naam  text;
+    v_door  text;
+    v_reden text;
+BEGIN
+    IF p_keuze NOT IN ('bestaand', 'nieuw') THEN
+        RAISE EXCEPTION 'Kies bestaand of nieuw';
+    END IF;
+    SELECT * INTO v_c FROM invoerconflict WHERE id = p_conflict FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Dit conflict bestaat niet'; END IF;
+    IF v_c.status = p_keuze THEN RETURN; END IF;   -- opnieuw verstuurd
+    IF v_c.status <> 'open' THEN
+        SELECT gebruikersnaam INTO v_door FROM gebruiker WHERE id = v_c.opgelost_door;
+        RAISE EXCEPTION 'Dit conflict is al opgelost door %', v_door;
+    END IF;
+    IF v_c.veld_id IS NOT NULL THEN
+        v_kw := (SELECT gemeten_door = 'kwaliteit' FROM veld WHERE id = v_c.veld_id);
+    END IF;
+    SELECT * INTO STRICT v_reg FROM stapregistratie WHERE id=v_c.stapregistratie_id;
+    v_permission:=CASE WHEN v_kw THEN 'inspection.decide' ELSE 'execution.correct' END;
+    IF NOT authorization_permits(p_door,v_permission,NULL,v_reg.product_id,NULL)
+           OR (v_reg.lot_id IS NOT NULL AND EXISTS (
+               SELECT 1 FROM batch b WHERE b.lot_id=v_reg.lot_id
+                 AND NOT authorization_permits(p_door,v_permission,NULL,b.product_id,NULL))) THEN
+        RAISE EXCEPTION 'Geen actuele MES-conflictbeslisbevoegdheid' USING ERRCODE='42501';
+    END IF;
+    -- D192: een andere waarde van Kwaliteit kiest nooit degene die haar zelf invoerde.
+    IF p_keuze = 'nieuw' AND v_kw AND EXISTS (SELECT 1 FROM operator WHERE id = v_c.ingevoerd_door AND gebruiker_id = p_door) THEN
+        RAISE EXCEPTION 'Je kunt je eigen tweede waarde niet kiezen; dat doet iemand anders van Kwaliteit' USING ERRCODE='42501';
+    END IF;
+    -- D192: een andere waarde van Kwaliteit kiest nooit degene die haar zelf invoerde.
+    IF p_keuze = 'nieuw' AND v_kw AND EXISTS (SELECT 1 FROM operator WHERE id = v_c.ingevoerd_door AND gebruiker_id = p_door) THEN
+        RAISE EXCEPTION 'Je kunt je eigen tweede waarde niet kiezen; dat doet iemand anders van Kwaliteit' USING ERRCODE='42501';
+    END IF;
+    -- D192: een andere waarde van Kwaliteit kiest nooit degene die haar zelf invoerde.
+    IF p_keuze = 'nieuw' AND v_kw AND EXISTS (SELECT 1 FROM operator WHERE id = v_c.ingevoerd_door AND gebruiker_id = p_door) THEN
+        RAISE EXCEPTION 'Je kunt je eigen tweede waarde niet kiezen; dat doet iemand anders van Kwaliteit' USING ERRCODE='42501';
+    END IF;
+    IF p_keuze = 'nieuw' THEN
+        SELECT naam INTO v_naam FROM operator WHERE id = v_c.ingevoerd_door;
+        v_reden := 'Twee keer ingevuld, gekozen voor de invoer van ' || v_naam
+                   || coalesce(': ' || nullif(btrim(p_reden), ''), '');
+        IF v_c.veld_id IS NOT NULL THEN
+            PERFORM set_config('fabriek.conflict', 'aan', true);
+            INSERT INTO waarde (stapregistratie_id, veld_id, setting, gemeten, vervangt_waarde_id, correctie_reden, gecorrigeerd_door)
+            SELECT v_c.stapregistratie_id, v_c.veld_id, v_c.setting, v_c.gemeten, w.id, v_reden, p_door
+              FROM waarde_actueel w WHERE w.stapregistratie_id = v_c.stapregistratie_id AND w.veld_id = v_c.veld_id;
+            PERFORM set_config('fabriek.conflict', 'uit', true);
+        ELSE
+            INSERT INTO grondstof_gebruik (stapregistratie_id, grondstof_id, partij, hoeveelheid, vervangt_id, correctie_reden, gecorrigeerd_door)
+            SELECT v_c.stapregistratie_id, v_c.grondstof_id, v_c.partij, v_c.hoeveelheid, u.id, v_reden, p_door
+              FROM grondstof_gebruik_actueel u WHERE u.stapregistratie_id = v_c.stapregistratie_id AND u.grondstof_id = v_c.grondstof_id;
+        END IF;
+    END IF;
+    UPDATE invoerconflict SET status = p_keuze, opgelost_door = p_door, opgelost_op = now(),
+                              reden = left(nullif(btrim(p_reden), ''), 500)
+     WHERE id = p_conflict;
+END $$;
+
+REVOKE ALL ON FUNCTION measurement_evidence_immutable(),measurement_permits(uuid,text,uuid),measurement_quality_open(uuid),
+    measurement_quality_replacement_guard(),measurement_conflict_open_guard(),inspection_release_guard(),
+    measurement_note_add(uuid,uuid,text),measurement_correction_report(uuid,uuid,numeric,numeric,text,uuid),
+    measurement_correction_decide(uuid,text,text,text),measurement_correction_withdraw(uuid),measurement_correction_belongs(uuid,uuid),measurement_review(uuid[]) FROM PUBLIC;
 
 COMMIT;

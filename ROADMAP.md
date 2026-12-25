@@ -203,14 +203,9 @@ Schema 0226 vergelijkt de bevroren Control Recipes voor een expliciete D141-kand
 
 - #181 **Status bij een open herbewerking (matrix 107; gebouwd in D176, migratie 0288; G-H1-B1 GO met punten, G-H1-B2 NO-GO; G-H1-B3 t/m G-H1-B7 GO met punten; hersteld in D177 t/m D183; geaccepteerd door Geert op 24 december 2026, PR #39, Windows-proef W63 bij de eindtest van fase 6.1)** — "Herbewerking open" met stap en reden tot alles opnieuw is gedaan en gekeurd. Een herbewerking na voltooiing van de job order kan ook weer starten op het invoerscherm.
 - #182 **Lots in het werkpakket (vervolg D175/128; gebouwd in D176, migratie 0288; G-H1-B1 GO met punten, G-H1-B2 NO-GO; G-H1-B3 t/m G-H1-B7 GO met punten; hersteld in D177 t/m D183; geaccepteerd door Geert op 24 december 2026, PR #39, Windows-proef W63 bij de eindtest van fase 6.1)** — Een lotstap met recept kan ook zonder verbinding worden ingevuld, met de receptgegevens uit het werkpakket. Middel kiezen blijft alleen met verbinding (D165).
-- #183 **Lot met bestelde herbewerking heet nog "Gereed" (G-H1-B1, los punt)** — Op het invoerscherm staat een lot met een open herbewerking bij Zoeken nog als "Gereed" (voorbeeld L-2026-0133 in de testdata). Voorstel: dezelfde aanduiding "Herbewerking open" als bij een batch (D176).
-- #184 **Net gestarte batch staat zonder verbinding weer als klaar (G-H1-B3, los punt, bestond al)** — Start iemand een stap met verbinding en valt de verbinding daarna meteen weg, dan toont de stap die batch opnieuw onder "Klaar om te starten" en niet onder "Bezig". Eerst nagaan wat de server met een tweede start doet. Voorstel: een start die de server heeft aangenomen, telt op deze pc als bezig tot er een nieuwere lijst of een nieuwer werkpakket is.
-- #185 **Afronden bij een batch in beoordeling: vooraf duidelijk maken (gevonden bij het nalopen van W63, bestond al)** — Staat een batch in beoordeling bij Kwaliteit terwijl een stap nog loopt, dan kun je op het invoerscherm invullen en op **Stap afronden** klikken. Daarna weigert de server met "Batchstatus blokkeert proceshandeling" en komt er een zaak bij de ploegleider (voorbeeld B-2026-0539 in de testdata). De regel zelf klopt. Voorstel: op de registratie en in de lijst tonen dat de batch in beoordeling is, afronden dan niet aanbieden, en een reden in gewone woorden. Nog te beoordelen door Geert.
-- #187 **Regelkaarten rekenen nog met de algemene stapgrens (gevonden bij D185)** — De grenslijnen en de Cpk in de regelkaarten komen uit de stapinstelling of de productspecificatie, niet uit het recept. Bij batches van verschillende grootte klopt dat niet. Voorstel: de grens gebruiken die bij de metingen is vastgelegd, en geen Cpk tonen als die grenzen binnen de gekozen periode verschillen. Hoort bij H3 (regelkaarten); nog te beoordelen door Geert.
 
 - #188 **Server weigert een te vroege start nog niet (gevonden bij D186, bestond al)** — Werk van een latere dag staat niet op de schermen, maar een rechtstreeks verzoek aan de server wordt aangenomen. Voorstel: de server laat een batch van een latere dag alleen starten als de ploegleider hem naar voren heeft gehaald. Eerst nagaan wat dat betekent voor invoer die zonder verbinding is gedaan en voor het maken van de testdata.
 - #190 **Schermtest B4-04 is soms wisselvallig** — "Waarden bevestigen en dan naar een stap" faalde twee keer en slaagde in alle herhalingen; de oorzaak is nog niet gevonden. De test meldt nu wat er op het scherm stond. Nalopen zodra dat bekend is: een kort leeg scherm bij het verversen, of toch een oud scherm dat eroverheen komt.
-- #191 **Een kwaliteitswaarde kan na de vrijgave nog wisselen (gevonden bij H3, bestond al)** — Voert iemand vóór de vrijgave een tweede waarde in, dan houdt dat de vrijgave niet tegen. Daarna kan dezelfde persoon die tweede waarde alsnog kiezen, terwijl de keuring vrijgegeven blijft. Aangetoond via de server met fictieve gegevens. Voorstel: geen vrijgave zolang een dubbele invoer openstaat, na het besluit geen andere waarde meer kiezen, en een andere waarde alleen laten kiezen door iemand die geen van beide waarden invoerde. Hoort bij K12 (78, 92, 95); te beoordelen door Geert.
 
 ### Aanvullend herstelprogramma H1–H6 onder #160 (11 december 2026)
 
@@ -221,9 +216,9 @@ Schema 0226 vergelijkt de bevroren Control Recipes voor een expliciete D141-kand
 | Cluster | Gebouwd, met test | Nog open |
 | --- | --- | --- |
 | H1 (22) | 29, 48, 49, 52, 53, 64, 65, 73, 74, 130 (D164–D174, schema 0286) en 47, 54, 59, 70, 77, 80, 84, 122, 127, 128 (D175, schema 0287) en 107 (D176, schema 0288) | 57 (alleen nog Windows-proef met één gekoppeld middel). Directe lots (K7) volgen apart; NO-GO tot de ontwerppunten dicht zijn. |
-| H2 (16) | 7, 12, 16 volgens de matrix; 17, 27 en 62 (D184, schema 0291); 86 (D185, schema 0292); 13, 40 en naar voren halen (K2) (D186, schema 0293); 8, 11 en 18 en stapcapaciteit als indicatie (K9) (D187, schema 0294); batches later indelen in een lot (D188, schema 0295); 81 en 83 (D189, schema 0296); 88 (#189, D190, schema 0297); 79 (D191, schema 0298) | Alles gebouwd. Wacht op beoordeling en de Windows-hertest; vervolgpunten #187, #188 en #190. |
-| H3 (15) | H3a genealogie (82, 98, 101) technisch GO, schema 0274 | Nagelopen en lokaal geslaagd: 39, 43, 97, 102, 105. 103 gebouwd. Wacht op besluit: 78, 92, 95 en #191 (K12), en 41, 104 met #187 (grenzen op de regelkaart). |
-| H4 (64) | 5 volgens de matrix, 9 gedeeltelijk | De meeste schermpunten. Niet opnieuw nagelopen. |
+| H2 (16) | 7, 12, 16 volgens de matrix; 17, 27 en 62 (D184, schema 0291); 86 (D185, schema 0292); 13, 40 en naar voren halen (K2) (D186, schema 0293); 8, 11 en 18 en stapcapaciteit als indicatie (K9) (D187, schema 0294); batches later indelen in een lot (D188, schema 0295); 81 en 83 (D189, schema 0296); 88 (#189, D190, schema 0297); 79 (D191, schema 0298) | Alles gebouwd. Wacht op beoordeling en de Windows-hertest; vervolgpunten #188 en #190. |
+| H3 (15) | H3a genealogie (82, 98, 101) technisch GO, schema 0274 | Alles gebouwd: 39, 43, 97, 102 en 105 nagelopen; 103; 78, 92, 95 en #191 (D192, D193, schema 0299); 41, 104 en #187 (D194). Wacht op beoordeling en de Windows-hertest. |
+| H4 (64) | 5 volgens de matrix, 9 gedeeltelijk; #183, #184 en #185 | De meeste schermpunten. Niet opnieuw nagelopen. |
 | H5 (15) | Rollenbeheer (K3) begrensd GO, nog niet actief | Pakket en back-up (109), dataset, handleidingen, activeren van K3. Niet opnieuw nagelopen. |
 | H6 | – | Volledig, na H1–H5 |
 
@@ -346,7 +341,7 @@ Schema 0207 bevat de intern gevalideerde voltooiings- en herwerkcorrectie van [i
 
 ## Werkafspraken
 
-- Nieuwe taken met het volgende vrije nummer (nu #191); gebouwde nummers in CHANGELOG onder Unreleased, geen nieuwe versie zonder releaseverzoek.
+- Nieuwe taken met het volgende vrije nummer (nu #192); gebouwde nummers in CHANGELOG onder Unreleased, geen nieuwe versie zonder releaseverzoek.
 - Faseacceptatie volgens docs/mes/ACCEPTANCE-CRITERIA.md en D88; eigenaar merget. Geen automatische release.
 
 Fase 1 (0058): personeelsrechten en koppeling afgeschermd; gecontroleerde identiteitsoverdracht, kwalificaties, UI en testbewijs nog open.

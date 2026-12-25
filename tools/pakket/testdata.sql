@@ -1,10 +1,10 @@
 -- Fictieve MES-testdata (#151), gemaakt met tools/testdata/maak.sh (90 dagen). Nooit echte gegevens.
--- Schemaversie: 298
+-- Schemaversie: 299
 --
 -- PostgreSQL database dump
 --
 
-\restrict fVE56JfqgR9SxsofZlBucnJJKhw85iebyGAufnEfkePO1SdEhbZsQKP2W8hV2Rl
+\restrict i2AJDt84ZwsztyeCuvJjXyCRodtc5mp8x1u9vZaTMUrxCxeIaoYHm64KL4jo8a7
 
 -- Dumped from database version 16.16 (Ubuntu 16.16-0ubuntu0.24.04.1)
 -- Dumped by pg_dump version 16.16 (Ubuntu 16.16-0ubuntu0.24.04.1)
@@ -207676,6 +207676,24 @@ INSERT INTO fabriek.lot_contract_qualification_check VALUES
 
 
 --
+-- Data for Name: measurement_correction_request; Type: TABLE DATA; Schema: fabriek; Owner: postgres
+--
+
+
+
+--
+-- Data for Name: measurement_correction_decision; Type: TABLE DATA; Schema: fabriek; Owner: postgres
+--
+
+
+
+--
+-- Data for Name: measurement_note; Type: TABLE DATA; Schema: fabriek; Owner: postgres
+--
+
+
+
+--
 -- Data for Name: measurement_unit_coherent_factor; Type: TABLE DATA; Schema: fabriek; Owner: postgres
 --
 
@@ -210801,5 +210819,5 @@ SELECT pg_catalog.setval('fabriek.lot_voorstel_nummer_seq', 1, false);
 -- PostgreSQL database dump complete
 --
 
-\unrestrict fVE56JfqgR9SxsofZlBucnJJKhw85iebyGAufnEfkePO1SdEhbZsQKP2W8hV2Rl
+\unrestrict i2AJDt84ZwsztyeCuvJjXyCRodtc5mp8x1u9vZaTMUrxCxeIaoYHm64KL4jo8a7
 

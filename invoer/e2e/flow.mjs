@@ -616,8 +616,27 @@ try {
   await qualitySaveDialog.getByRole("button", { name: "Opslaan" }).click();
   await page.getByRole("button", { name: "Vrijgeven" }).and(page.locator(":not([disabled])")).waitFor();
   const qualityField = page.locator(".veld", { hasText: "S2.2" });
-  check("H6-092: opgeslagen kwaliteitsmeting heeft geen directe correctieknop", (await qualityField.getByText("Kwaliteitsmeting: geen directe correctie.", { exact: true }).count()) === 1 && (await qualityField.getByRole("button", { name: "Corrigeer", exact: true }).count()) === 0);
+  check("H6-092: opgeslagen kwaliteitsmeting heeft geen directe correctieknop", (await qualityField.getByRole("button", { name: "Corrigeer", exact: true }).count()) === 0);
   await shot("14d-meting-kwaliteit");
+  // D192: tikfout melden; de waarde verandert pas als iemand anders van Kwaliteit de melding goedkeurt.
+  await qualityField.getByRole("button", { name: "Tikfout melden" }).click();
+  const typing = page.getByRole("dialog");
+  await typing.getByLabel(/^Juiste waarde/).fill("415"); await typing.getByLabel("Wat ging er mis?").fill("Cijfers verwisseld");
+  await typing.getByRole("button", { name: "Melden", exact: true }).click();
+  await qualityField.getByText("Tikfout gemeld").waitFor();
+  const reported = await qualityField.innerText();
+  check("D192 gemeld: de oude waarde geldt nog, de juiste staat erbij, en je beoordeelt je eigen melding niet", reported.includes("412") && reported.includes("415") && reported.includes("Cijfers verwisseld")
+    && reported.includes("Iemand anders van Kwaliteit beoordeelt je melding") && (await qualityField.getByRole("button", { name: "Goedkeuren" }).count()) === 0, reported);
+  check("D192 vrijgeven kan niet met een open melding, met uitleg", await page.getByRole("button", { name: "Vrijgeven", exact: true }).isDisabled() && (await page.locator(".balk-onder .hint").innerText()).includes("gemelde tikfout"));
+  await shot("14d-tikfout-gemeld");
+  const second = (await api("POST", "/auth/login", null, { gebruikersnaam: "mes.quality.approver", wachtwoord: "demo", pc: "PC-02" })).body.token;
+  const pending192 = (await api("GET", `/registraties/${regPs2.body.id}`, second)).body.velden.find((v) => v.code === "S2.2").correction;
+  const approved = await api("POST", `/registraties/${regPs2.body.id}/tikfouten/${pending192.id}/besluit`, second, { besluit: "goedkeuren", wachtwoord: "demo" });
+  check("D192 een tweede persoon keurt goed", approved.status === 200, JSON.stringify(approved.body));
+  await page.reload();
+  await qualityField.getByText("Gecorrigeerd", { exact: true }).waitFor();
+  check("D192 de juiste waarde geldt nu, en vrijgeven kan weer", (await qualityField.locator(".veld-waarde").innerText()).includes("415") && (await qualityField.getByText("Tikfout gemeld").count()) === 0
+    && await page.getByRole("button", { name: "Vrijgeven", exact: true }).isEnabled());
   await page.getByRole("button", { name: "Vrijgeven" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Vrijgeven" }).click();
   await page.getByRole("dialog").getByLabel("Je eigen wachtwoord").fill("demo");

@@ -33,6 +33,18 @@ BEGIN
                  AND NOT authorization_permits(p_door,v_permission,NULL,b.product_id,NULL))) THEN
         RAISE EXCEPTION 'Geen actuele MES-conflictbeslisbevoegdheid' USING ERRCODE='42501';
     END IF;
+    -- D192: een andere waarde van Kwaliteit kiest nooit degene die haar zelf invoerde.
+    IF p_keuze = 'nieuw' AND v_kw AND EXISTS (SELECT 1 FROM operator WHERE id = v_c.ingevoerd_door AND gebruiker_id = p_door) THEN
+        RAISE EXCEPTION 'Je kunt je eigen tweede waarde niet kiezen; dat doet iemand anders van Kwaliteit' USING ERRCODE='42501';
+    END IF;
+    -- D192: een andere waarde van Kwaliteit kiest nooit degene die haar zelf invoerde.
+    IF p_keuze = 'nieuw' AND v_kw AND EXISTS (SELECT 1 FROM operator WHERE id = v_c.ingevoerd_door AND gebruiker_id = p_door) THEN
+        RAISE EXCEPTION 'Je kunt je eigen tweede waarde niet kiezen; dat doet iemand anders van Kwaliteit' USING ERRCODE='42501';
+    END IF;
+    -- D192: een andere waarde van Kwaliteit kiest nooit degene die haar zelf invoerde.
+    IF p_keuze = 'nieuw' AND v_kw AND EXISTS (SELECT 1 FROM operator WHERE id = v_c.ingevoerd_door AND gebruiker_id = p_door) THEN
+        RAISE EXCEPTION 'Je kunt je eigen tweede waarde niet kiezen; dat doet iemand anders van Kwaliteit' USING ERRCODE='42501';
+    END IF;
     IF p_keuze = 'nieuw' THEN
         SELECT naam INTO v_naam FROM operator WHERE id = v_c.ingevoerd_door;
         v_reden := 'Twee keer ingevuld, gekozen voor de invoer van ' || v_naam

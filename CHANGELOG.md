@@ -7,6 +7,17 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- Kwaliteit: tikfouten, toelichtingen en grenzen op de regelkaart (H3, #160, #187, #191, D192 t/m D194, migratie 0299):
+  - Een tikfout in een meting van Kwaliteit meld je bij de meting. Iemand anders van Kwaliteit keurt de juiste waarde goed met zijn wachtwoord. De oude waarde blijft bewaard.
+  - Vrijgeven kan niet zolang er een gemelde tikfout of dubbele invoer openstaat. Na het besluit verandert de waarde niet meer.
+  - Bij een waarde buiten de grens kun je een toelichting geven. De lijst Afwijkingen toont die, met het recept en de stand van de beoordeling.
+  - De regelkaart toont de grens die bij elke meting is vastgelegd. Verschillen die grenzen, dan staat er geen Cpk.
+
+- Invoerscherm (H4, #183, #184, #185):
+  - Een lot met een bestelde herbewerking heet bij Zoeken "Herbewerking open" in plaats van "Gereed".
+  - Start je een stap en valt de verbinding daarna weg, dan blijft de batch bij Bezig staan.
+  - Is een batch in beoordeling of afgekeurd, dan zegt het scherm vooraf dat je de stap niet kunt afronden.
+
 - Regelkaarten beter leesbaar (H3, #160, bevinding 103):
   - De grenslijnen heten "regelgrens hoog" en "regelgrens laag". Onder de kaart staat dat de punten op volgorde staan en dat rood daar niet afgekeurd betekent.
   - Is er 7 dagen of langer niet gemeten, dan staat er een streep. Eén meting is nu ook te zien.

@@ -84,7 +84,8 @@ export async function executionContextTests({ browser, origin, check }) {
   const go = async (p, hash) => { await p.evaluate((h) => { location.hash = "#/hulp"; setTimeout(() => { location.hash = h; }, 30); }, hash); };
   const tile = (p, name) => p.locator(".tegel", { has: p.locator(".tegel-naam", { hasText: new RegExp("^" + name + "$") }) }).locator(".tegel-werk");
   const text = (l) => l.innerText().then((t) => t.replace(/\s+/g, " ").trim());
-  const clearQueue = (p) => p.evaluate(async () => { const { opslag } = await import("/invoer/src/opslag.ts"); for (const a of await opslag.alle("wachtrij")) await opslag.weg("wachtrij", a.volgnr); });
+  const clearQueue = (p) => p.evaluate(async () => { const { opslag } = await import("/invoer/src/opslag.ts"); for (const a of await opslag.alle("wachtrij")) await opslag.weg("wachtrij", a.volgnr);
+    await opslag.weg("cache", "confirmed-work:v1"); }); // #184: elke proef begint zonder eerdere bevestigingen
 
   // ---------- 122: wat niet kan starten, staat apart; de tegel telt hetzelfde ----------
   const waiting = [1, 2, 3].map((n) => ({ soort: "batch", nummer: "B-2026-175" + n, sinds: hours(-1), product: "P1", recipe_application_required: true }));

@@ -8,7 +8,7 @@ import { acties, blockedRegistration, eigenActie, finishRestart, isRestartableSt
 
 import { ensureRights, heeftProductRecht } from "./rechten";
 import { assertLocalCopyUsable, bewaarEigenRegistratie, claimEquipmentRequest, clearEquipmentRequest, copyRevision, isLocalCopyStale, leesEigenRegistratie, readEquipmentRequest, registratieIdentiteit, applyServerEquipment, needsEquipmentRefresh, refreshEquipment, registrationSnapshot, STALE_COPY_MESSAGE, storeEquipmentChoice, type EquipmentRequest } from "./registratieopslag";
-import { bewaardeStappen, geldig, sameExpectation, usableLot, withLotContext, metWerkpakket, leesWerkpakket, toepassingsStart, type ApplicationSelection } from "./werkpakket";
+import { rememberConfirmedWork, bewaardeStappen, geldig, sameExpectation, usableLot, withLotContext, metWerkpakket, leesWerkpakket, toepassingsStart, type ApplicationSelection } from "./werkpakket";
 let stappenCache: Stap[] | null = null;
 let stappenToken: string | null = null;
 
@@ -212,6 +212,7 @@ export async function restartStep(start: Actie, application: { selection: Applic
   // G-169-B4 P02: wat de server deed, staat vast; dat leggen we altijd vast, ook als de sessie intussen wisselde.
   await finishRestart(reserved, id, "started");
   if (!sameSession(token, identiteit)) throw new Error("Sessie gewijzigd");
+  await rememberConfirmedWork(detail); // #184
   return bewaarEigenRegistratie({ ...detail, lokaal: false }, identiteit, await copyRevision(id, identiteit));
 }
 
@@ -693,6 +694,22 @@ export async function losConflictOp(reg: Registratie, id: string, keuze: "bestaa
   const antwoord = await stuur<Registratie>("POST", `/conflicten/${id}/oplossen`, { keuze, reden });
   return settled(await bewaarEigenRegistratie({ ...antwoord, lokaal: false }, identiteit, baseRevision, ownPendingFor(reg.id)), identiteit, true);
 }
+
+/** D192/D193: toelichting of tikfout; rechtstreeks naar de server en alleen met verbinding. */
+async function measurementAction(reg: Registratie, path: string, body: Record<string, unknown>) {
+  const token = sessie.token, identiteit = registratieIdentiteit();
+  const baseRevision = await copyRevision(reg.id, identiteit);
+  assertStillPerson(token);
+  const antwoord = await stuur<Registratie>("POST", `/registraties/${reg.id}/${path}`, body);
+  return settled(await bewaarEigenRegistratie({ ...antwoord, lokaal: false }, identiteit, baseRevision, ownPendingFor(reg.id)), identiteit, true);
+}
+export const addMeasurementNote = (reg: Registratie, code: string, valueId: string, text: string) =>
+  measurementAction(reg, `waarden/${encodeURIComponent(code)}/toelichting`, { id: nieuwId(), waarde_id: valueId, tekst: text });
+export const reportTypingError = (reg: Registratie, code: string, valueId: string, measured: number, setting: number | undefined, reason: string) =>
+  measurementAction(reg, `waarden/${encodeURIComponent(code)}/tikfout`, { id: nieuwId(), waarde_id: valueId, gemeten: measured, ...(setting === undefined ? {} : { setting }), reden: reason });
+export const decideTypingError = (reg: Registratie, id: string, accept: boolean, reason: string | undefined, password: string) =>
+  measurementAction(reg, `tikfouten/${id}/besluit`, { besluit: accept ? "goedkeuren" : "afwijzen", ...(reason ? { reden: reason } : {}), wachtwoord: password });
+export const withdrawTypingError = (reg: Registratie, id: string) => measurementAction(reg, `tikfouten/${id}/intrekken`, {});
 
 /**
  * Haal een registratie: van de server als dat kan en er lokaal niets meer

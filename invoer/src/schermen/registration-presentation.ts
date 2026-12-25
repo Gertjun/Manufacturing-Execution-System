@@ -15,3 +15,11 @@ export function completionSummary(reg: Registratie, waitsForQuality: boolean) {
     : `Na afronding bepaalt de server of vervolgwerk voor ${subject} is toegestaan.`;
   return { title: `${reg.stapnaam} afronden voor ${subject}?`, deviations, outcome };
 }
+
+/** #185: waarom afronden nu niet kan, volgens de status van de batch of het lot; null als niets tegenhoudt. */
+export function completionBlockText(subjectStatus: string | null | undefined): string | null {
+  if (subjectStatus === "in_beoordeling") return "Deze batch is in beoordeling bij Kwaliteit. Afronden kan pas als Kwaliteit de batch heeft vrijgegeven.";
+  if (subjectStatus === "afgekeurd") return "Deze batch is afgekeurd. De stap kan niet meer worden afgerond.";
+  if (subjectStatus === "geblokkeerd") return "Dit lot is geblokkeerd door Kwaliteit. Afronden kan niet.";
+  return null;
+}

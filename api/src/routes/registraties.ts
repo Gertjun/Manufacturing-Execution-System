@@ -141,8 +141,27 @@ export async function registratieDetail(db: Db, id: string) {
     // Alleen als het recept materialen bevat; zonder materialen blijft het antwoord zoals voorheen.
     ...(recept ? { materialen: recept.map(m => ({ code: m.code, materiaal: m.material_code, naam: m.material_name, revisie: m.material_revision,
       richting: m.direction, hoeveelheid: m.quantity, eenheid: m.unit, grondstof: m.raw_material_code })) } : {}) } : null;
+  // D192/D193: toelichtingen bij afwijkingen en een gemelde tikfout die nog op een beoordeling wacht.
+  const review = await lees<{ code: string; notes: object[]; correction: object | null }>(db,
+    "SELECT v.code, m.notes, m.correction FROM measurement_review(ARRAY[$1]::uuid[]) m JOIN veld v ON v.id = m.field_id", [id]);
+  for (const v of velden as Record<string, unknown>[]) {
+    const m = review.find((x) => x.code === v.code);
+    if (m?.notes.length) v.notes = m.notes;
+    if (m?.correction) v.correction = m.correction;
+  }
   const [notice] = await lees<{ changes: object[] | null }>(db, "SELECT lot_start_context_open($1) AS changes", [id]);
   return { ...reg, velden, grondstoffen, keuring: keuring ?? null, conflicten, control_recipe, ...(notice?.changes ? { start_context_changes: notice.changes } : {}) };
+}
+
+/** De waarde in het verzoek hoort bij de registratie en het veld in het adres. */
+async function valueOfField(tx: Tx, registration: string, field: string, value: string) {
+  const { rows } = await tx.query("SELECT 1 FROM waarde w JOIN veld v ON v.id = w.veld_id WHERE w.id = $1 AND w.stapregistratie_id = $2 AND v.code = $3", [value, registration, field]);
+  if (!rows[0]) throw niet("Meting");
+}
+/** De melding hoort bij de registratie in het adres. */
+async function correctionOfRegistration(tx: Tx, registration: string, correction: string) {
+  const { rows } = await tx.query("SELECT 1 FROM measurement_correction_belongs($1,$2) b WHERE b", [correction, registration]);
+  if (!rows[0]) throw niet("Melding");
 }
 
 /** Open conflicten met wat er nu staat en wat er als tweede binnenkwam (#85, D75). */
@@ -565,6 +584,73 @@ const routes: FastifyPluginAsyncTypebox<{ startRequestTestRoutes?: boolean }> = 
       if (r.status === "denied") return reply.status(403).send({ fout: "Het wachtwoord klopt niet" } as never);
       if (r.status === "locked") return reply.status(429).send({ fout: "Te veel onjuiste pogingen. Wacht even en probeer het opnieuw" } as never);
       return r as never;
+    },
+  );
+
+  // D193: vrijwillige toelichting bij een waarde buiten de grens. Verandert niets aan de meting of de beoordeling.
+  app.post(
+    "/:id/waarden/:veldcode/toelichting",
+    { preHandler: personalSession, config: { directOnly: true }, schema: { tags: ["registraties"], description: "Toelichting bij een afwijkende waarde (D193)",
+      params: Type.Object({ id: Type.String({ format: "uuid" }), veldcode: Type.String() }),
+      body: Type.Object({ id: Type.String({ format: "uuid" }), waarde_id: Type.String({ format: "uuid" }), tekst: Type.String({ minLength: 3, maxLength: 500 }) }, { additionalProperties: false }),
+      response: { 200: RegistratieDetail } } },
+    async (req) => {
+      await persoonlijkeTransactie(app.db, req, async (tx) => {
+        await valueOfField(tx, req.params.id, req.params.veldcode, req.body.waarde_id);
+        await tx.query("SELECT measurement_note_add($1,$2,$3)", [req.body.id, req.body.waarde_id, req.body.tekst]);
+      });
+      return (await registratieDetail(app.db, req.params.id)) as never;
+    },
+  );
+
+  // D192: een tikfout in een meting van Kwaliteit melden. De waarde verandert pas als iemand anders de melding goedkeurt.
+  app.post(
+    "/:id/waarden/:veldcode/tikfout",
+    { preHandler: personalSession, config: { directOnly: true }, schema: { tags: ["registraties"], description: "Tikfout in een kwaliteitsmeting melden (D192)",
+      params: Type.Object({ id: Type.String({ format: "uuid" }), veldcode: Type.String() }),
+      body: Type.Object({ id: Type.String({ format: "uuid" }), waarde_id: Type.String({ format: "uuid" }), setting: Type.Optional(NulGetal()), gemeten: Type.Number(),
+        reden: Type.String({ minLength: 3, maxLength: 500 }) }, { additionalProperties: false }),
+      response: { 200: RegistratieDetail } } },
+    async (req) => {
+      const { pcId } = await invoerContext(app.db, req);
+      await persoonlijkeTransactie(app.db, req, async (tx) => {
+        await valueOfField(tx, req.params.id, req.params.veldcode, req.body.waarde_id);
+        await tx.query("SELECT measurement_correction_report($1,$2,$3,$4,$5,$6)",
+          [req.body.id, req.body.waarde_id, req.body.setting ?? null, req.body.gemeten, req.body.reden, pcId]);
+      });
+      return (await registratieDetail(app.db, req.params.id)) as never;
+    },
+  );
+
+  app.post(
+    "/:id/tikfouten/:melding/besluit",
+    { preHandler: personalSession, config: { directOnly: true }, schema: { tags: ["registraties"], description: "Gemelde tikfout goedkeuren of afwijzen, door iemand anders en met wachtwoord (D192)",
+      params: Type.Object({ id: Type.String({ format: "uuid" }), melding: Type.String({ format: "uuid" }) }),
+      body: Type.Object({ besluit: Type.Union([Type.Literal("goedkeuren"), Type.Literal("afwijzen")]), reden: Type.Optional(Type.String({ maxLength: 500 })),
+        wachtwoord: Type.String({ minLength: 1, maxLength: 200 }) }, { additionalProperties: false }),
+      response: { 200: RegistratieDetail, 403: Type.Object({ fout: Type.String() }), 429: Type.Object({ fout: Type.String() }) } } },
+    async (req, reply) => {
+      const outcome = await persoonlijkeTransactie(app.db, req, async (tx) => {
+        await correctionOfRegistration(tx, req.params.id, req.params.melding);
+        return (await tx.query("SELECT measurement_correction_decide($1,$2,$3,$4) AS outcome",
+          [req.params.melding, req.body.besluit === "goedkeuren" ? "accepted" : "rejected", req.body.reden ?? null, req.body.wachtwoord])).rows[0].outcome as string;
+      });
+      if (outcome === "denied") return reply.status(403).send({ fout: "De melding is niet beoordeeld: controleer je wachtwoord" } as never);
+      if (outcome === "locked") return reply.status(429).send({ fout: "Te veel onjuiste pogingen. Wacht even en probeer het opnieuw" } as never);
+      return (await registratieDetail(app.db, req.params.id)) as never;
+    },
+  );
+
+  app.post(
+    "/:id/tikfouten/:melding/intrekken",
+    { preHandler: personalSession, config: { directOnly: true }, schema: { tags: ["registraties"], description: "Eigen melding van een tikfout intrekken (D192)",
+      params: Type.Object({ id: Type.String({ format: "uuid" }), melding: Type.String({ format: "uuid" }) }), response: { 200: RegistratieDetail } } },
+    async (req) => {
+      await persoonlijkeTransactie(app.db, req, async (tx) => {
+        await correctionOfRegistration(tx, req.params.id, req.params.melding);
+        await tx.query("SELECT measurement_correction_withdraw($1)", [req.params.melding]);
+      });
+      return (await registratieDetail(app.db, req.params.id)) as never;
     },
   );
 

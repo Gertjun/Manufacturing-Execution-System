@@ -1442,3 +1442,26 @@ Uitwerking van D160/K4 en K5. Migratie 0294 (alleen lezen), geen nieuwe bevoegdh
 - **Oudere schermen (D18).** Een oud lotverzoek uit een wachtrij wordt geweigerd met uitleg en gaat naar de ploegleider. Was het lot al vastgelegd, dan krijgt dezelfde operator het gewoon terug.
 - **Batches zonder recept** kunnen geen lot meer worden. In de testdata zijn die er niet; nieuwe ontstaan niet (D98, D130).
 - De databasefuncties `maak_lot` en `bewaar_lot_voorstel` blijven alleen voor de eigenaar van het schema, om historie in tests na te bouwen. Migratie 0298.
+
+## D192 – Een tikfout in een meting van Kwaliteit herstel je met twee personen (bevinding 92, #191; 25 december 2026)
+
+- **Besluit (Geert, volgens advies; uitwerking van D160/K12):** de meter meldt een tikfout met de juiste waarde en een reden. Iemand anders met beslisrecht van Kwaliteit keurt goed of wijst af, met zijn wachtwoord. Pas dan verandert de waarde; de oude waarde, de meter en de reden blijven bewaard. De melder kan zijn melding intrekken.
+- **Geen vrijgave zolang er iets openstaat:** een gemelde tikfout of een dubbele invoer houdt de vrijgave tegen. Afkeuren en herbewerken kan wel.
+- **Na het keuringsbesluit verandert de waarde niet meer**, ook niet via een dubbele invoer. Dan blijft een toelichting of herbewerken over. Een melding die nog openstond, kan alleen worden afgewezen of ingetrokken.
+- **Dubbele invoer:** wie de tweede waarde invoerde, kan haar niet zelf kiezen. Een ander (ook de eerste meter, als die beslisrecht heeft) wel; zo zijn er altijd twee personen bij een andere waarde.
+- **Waarom:** aangetoond was dat één persoon twee waarden kon invoeren, vrijgeven en daarna de andere waarde kon kiezen, terwijl de vrijgave bleef staan (#191).
+- **Gevolg:** er moeten twee mensen van Kwaliteit zijn om een tikfout te herstellen. Alleen met verbinding.
+- Corrigeren van metingen van Productie blijft zoals het was (ploegleider). Migratie 0299; geen nieuwe rollen of rechten.
+
+## D193 – Een toelichting bij een afwijking mag, maar hoeft niet (bevindingen 78 en 95; 25 december 2026)
+
+- **Besluit (Geert, volgens advies):** wie mag invoeren of corrigeren, kan bij een opgeslagen waarde buiten de grens een toelichting geven, ook later en ook na het besluit. Het is nooit verplicht, zodat een afwijking altijd wordt opgeslagen.
+- Een toelichting verandert niets aan de meting, de grens of de beoordeling en is geen vrijgave. Hij blijft bij de waarde staan waarvoor hij is geschreven; is die waarde later gecorrigeerd, dan staat dat erbij.
+- Productie licht geen meting van Kwaliteit toe, en andersom.
+- De lijst Afwijkingen toont het recept met revisie, de stand van de beoordeling en de toelichting, ook in Excel. Migratie 0299.
+
+## D194 – De regelkaart gebruikt de grens die bij de meting is vastgelegd (bevindingen 41 en 104, #187; 25 december 2026)
+
+- **Besluit (Geert, volgens advies):** de grenslijn komt uit de metingen zelf, niet uit de stap- of productinstelling van nu. Bij "Verschil met instelling" gaat de instelling van die meting eraf.
+- **Verschillen de grenzen** binnen de gekozen metingen, dan toont de kaart ze per meting en staat er geen Cpk. Zijn ze gelijk, dan is het één lijn en rekent de Cpk ermee. Is er niets vastgelegd, dan staat er geen grens.
+- Dit wijzigt D55 op één punt: "alle producten" geeft wel een Cpk als alle metingen dezelfde vastgelegde grens hebben.

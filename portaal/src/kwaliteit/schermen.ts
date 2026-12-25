@@ -357,17 +357,17 @@ function recordedDate(value?: string | null): Date | null {
   return Number.isFinite(parsed.getTime()) ? parsed : null;
 }
 function measurementExport(regels: (Regel & { lotnummer?: string | null; product?: string | null })[],
-  title: string, context: [string, ExportCell][], lotnummer?: string): TypedTableExport {
+  title: string, context: [string, ExportCell][], lotnummer?: string, extra?: { headers: string[]; cells: (index: number) => ExportCell[] }): TypedTableExport {
   return {
     title, context: [...context, ["Betekenis meettijd", "Vastgelegd invoermoment, niet noodzakelijk fysieke meettijd"]],
     headers: ["Batch of lot", "Lot", "Product", "Stap", "Poging", "Registratie-ID", "Veld", "Veldnaam",
       "Instelling", "Gemeten", "Eenheid", "Ondergrens", "Bovengrens", "Tolerantie", "Tolerantiesoort", "Resultaat",
-      "Oorspronkelijk ingevoerd door", "Oorspronkelijk invoermoment (UTC)", "Gecorrigeerd", "Correctie door", "Correctiemoment (UTC)", "Papier"],
-    rows: regels.map(r => [r.batch_of_lot, r.lotnummer ?? lotnummer ?? null, r.product ?? null, r.stap, r.poging, r.registration_id ?? null,
+      "Oorspronkelijk ingevoerd door", "Oorspronkelijk invoermoment (UTC)", "Gecorrigeerd", "Correctie door", "Correctiemoment (UTC)", "Papier", ...(extra?.headers ?? [])],
+    rows: regels.map((r, index) => [r.batch_of_lot, r.lotnummer ?? lotnummer ?? null, r.product ?? null, r.stap, r.poging, r.registration_id ?? null,
       r.veld, r.veldnaam, r.setting, r.gemeten, r.eenheid, r.grens_min, r.grens_max, r.tolerantie, r.tolerantie_soort, markeringTekst[r.markering],
       recordedBy(r.original_recorded_by), recordedDate(r.original_recorded_at), r.gecorrigeerd ? "Ja" : "Nee",
       r.gecorrigeerd ? recordedBy(r.effective_recorded_by) : null, r.gecorrigeerd ? recordedDate(r.effective_recorded_at) : null,
-      r.nageleverd === undefined ? "Onbekend" : r.nageleverd ? "Ja" : "Nee"])
+      r.nageleverd === undefined ? "Onbekend" : r.nageleverd ? "Ja" : "Nee", ...(extra?.cells(index) ?? [])])
   };
 }
 
@@ -609,7 +609,20 @@ export async function batch(nummer: string) {
 }
 
 // ---------- Afwijkingen ----------
-interface Afwijking extends Regel { lotnummer: string | null; ingevoerd_op: string; product?: string | null }
+interface Afwijking extends Regel { lotnummer: string | null; ingevoerd_op: string; product?: string | null; registration_id?: string;
+  recipe?: { code: string; revision: number } | null; notes?: { id: string; note: string; written_by: string; written_at: string; current: boolean }[]; correction_open?: boolean;
+  inspection?: { status: string; decided_by: string | null; decided_at: string | null } | null; subject_status?: string | null }
+/** D193 (95): hoe ver de beoordeling van de meting is. */
+function deviationState(r: Afwijking): string {
+  if (r.correction_open) return "Tikfout gemeld, wacht op beoordeling";
+  if (r.subject_status === "in_beoordeling") return "Batch in beoordeling";
+  if (r.inspection) {
+    const by = r.inspection.decided_by ? ` door ${r.inspection.decided_by}` : "";
+    return ({ open: "Wacht op besluit", vrijgegeven: `Stap vrijgegeven${by}`, afgekeurd: `Afgekeurd${by}`, herbewerken: `Herbewerken${by}` } as Record<string, string>)[r.inspection.status] ?? r.inspection.status;
+  }
+  return r.subject_status === "afgekeurd" ? "Batch afgekeurd" : r.subject_status === "geblokkeerd" ? "Lot geblokkeerd" : "Geen keuring in deze stap";
+}
+const deviationNotes = (r: Afwijking) => (r.notes ?? []).map((n) => `${n.note} (${n.written_by}, ${kort(n.written_at)}${n.current ? "" : "; bij de vorige waarde"})`).join("; ");
 let filterStap = "", filterSoort = "";
 
 export async function afwijkingen() {
@@ -642,18 +655,19 @@ export async function afwijkingen() {
 
 /** Tabel met afwijkende metingen (scherm Afwijkingen en de weeklijst in het overzicht). */
 function afwijkingTabel(rijen: Afwijking[], context: [string, ExportCell][]) {
-  return tabel(["Laatste vastlegging", "Batch of lot", "Lot", ...(gekozenProduct.code ? [] : ["Product"]), "Stap", "Veld", "Instelling", "Gemeten", "Grenzen", "Resultaat", "Oorspronkelijk ingevoerd door", "Oorspronkelijk invoermoment", "Correctie door", ""],
+  return tabel(["Laatste vastlegging", "Batch of lot", "Lot", gekozenProduct.code ? "Recept" : "Product en recept", "Stap", "Veld", "Instelling", "Gemeten", "Grenzen", "Resultaat", "Stand en toelichting", "Oorspronkelijk ingevoerd door", "Oorspronkelijk invoermoment", "Correctie door", ""],
           rijen.map((r) => [
             recordedAt(r.effective_recorded_at),
             h("a", { href: !isBatchNumber(r.batch_of_lot) ? `#/kwaliteit/lotpaspoort/${r.batch_of_lot}` : `#/kwaliteit/batch/${r.batch_of_lot}` }, r.batch_of_lot),
             r.lotnummer ? h("a", { href: `#/kwaliteit/lotpaspoort/${r.lotnummer}` }, r.lotnummer) : "",
-            ...(gekozenProduct.code ? [] : [r.product ?? ""]),
+            h("span", {}, gekozenProduct.code ? null : r.product ?? "", r.recipe ? h("span", { class: "sub" }, ` ${r.recipe.code} · revisie ${r.recipe.revision}`) : null),
             `${r.stap}${r.poging > 1 ? ` (${r.poging})` : ""}`, `${r.veld} ${r.veldnaam}`,
             h("span", { class: "getal" }, r.setting !== null ? toonGetal(r.setting, r.decimalen) : ""),
             h("span", { class: "getal" }, `${toonGetal(r.gemeten, r.decimalen)}${r.eenheid ? ` ${r.eenheid}` : ""}`),
-            grenzen(r), label(r.markering), recordedBy(r.original_recorded_by) + (r.nageleverd ? " (papier)" : ""), recordedAt(r.original_recorded_at),
+            grenzen(r), label(r.markering), h("span", { class: "deviation-state" }, deviationState(r), deviationNotes(r) ? h("span", { class: "sub" }, `. Toelichting: ${deviationNotes(r)}`) : null), recordedBy(r.original_recorded_by) + (r.nageleverd ? " (papier)" : ""), recordedAt(r.original_recorded_at),
             r.gecorrigeerd ? recordedBy(r.effective_recorded_by) : "", controlChartLink(r.veld, "Regelkaart"),
-          ]), "compact", measurementExport(rijen, "Afwijkingen - " + String(context.find(([key]) => key === "Product")?.[1] ?? "Alle producten"), context));
+          ]), "compact", measurementExport(rijen, "Afwijkingen - " + String(context.find(([key]) => key === "Product")?.[1] ?? "Alle producten"), context, undefined,
+            { headers: ["Recept", "Receptrevisie", "Stand", "Toelichting"], cells: (i) => [rijen[i].recipe?.code ?? null, rijen[i].recipe?.revision ?? null, deviationState(rijen[i]), deviationNotes(rijen[i]) || null] }));
 }
 
 /** Voorstel 8 (W46-12, D154): de regelkaart vervangt "Trend per veld". De link opent in Kwaliteit;
@@ -765,12 +779,12 @@ export async function grondstoffen(partij?: string) {
 // ---------- Regelkaarten ----------
 type SpcPurpose = "process" | "product";
 type SpcPortal = "kwaliteit" | "engineering";
-interface RkOverzicht { veld: string; naam: string; stap: string; soort: string; eenheid: string | null; purpose?: SpcPurpose; n: number; voorlopig: boolean; signalen: number; laatste_signaal: string | null; cpk: number | null; grenzen_per_product?: boolean }
+interface RkOverzicht { veld: string; naam: string; stap: string; soort: string; eenheid: string | null; purpose?: SpcPurpose; n: number; voorlopig: boolean; signalen: number; laatste_signaal: string | null; cpk: number | null; limits?: string; grenzen_per_product?: boolean }
 interface RkDetail {
   veld: { code: string; naam: string; stap: string; soort: string; eenheid: string | null; purpose?: SpcPurpose; grens_min: number | null; grens_max: number | null; decimalen: number | null; grenzen_per_product?: boolean };
   getekend: "gemeten" | "afwijking_van_setting";
   punten: RkPunt[]; gemiddelde: number | null; sigma: number | null; bovengrens: number | null; ondergrens: number | null;
-  mr_gemiddeld: number | null; mr_bovengrens: number | null; cpk: number | null; voorlopig: boolean; min_metingen: number; regels: Record<string, string>;
+  mr_gemiddeld: number | null; mr_bovengrens: number | null; cpk: number | null; limits?: "none" | "same" | "different"; voorlopig: boolean; min_metingen: number; regels: Record<string, string>;
 }
 function cpkLabel(c: number | null) {
   if (c === null) return h("span", { class: "sub" }, "–");
@@ -847,11 +861,11 @@ export async function regelkaarten(veld?: string, portal: SpcPortal = "kwaliteit
           x.laatste_signaal ? kort(x.laatste_signaal) : "",
           x.soort === "procesparameter" ? h("span", { class: "sub" }, "niet van toepassing")
             : x.voorlopig && x.n >= 2 ? h("span", { class: "sub" }, "nog te weinig metingen")
-            : x.grenzen_per_product && !gekozenProduct.code ? h("span", { class: "sub" }, "grenzen per product: kies een product")
+            : x.limits === "different" ? h("span", { class: "sub" }, x.grenzen_per_product && !gekozenProduct.code ? "grenzen per product: kies een product" : "grenzen verschillen")
             : cpkLabel(x.cpk)]), "compact")
       : h("p", { class: "leeg" }, hidden ? "Voor dit product is in deze periode niets gemeten. Kies een langere periode." : purpose === "process" ? "Er zijn geen actieve velden voor procesmetingen." : "Er zijn geen actieve velden voor productmetingen."),
     hidden && shown.length ? h("p", { class: "sub" }, `${hidden} ${hidden === 1 ? "veld" : "velden"} zonder meting voor dit product in deze periode ${hidden === 1 ? "staat" : "staan"} niet in de lijst.`) : null,
-    h("p", { class: "sub" }, "Cpk: hoe ver het gemiddelde van de dichtstbijzijnde specificatiegrens ligt, gedeeld door 3 keer de spreiding. Vanaf 1,33 is er ruim marge. Bij een procesparameter staat geen Cpk: daar tekent de kaart het verschil met de setting. Onder 20 metingen is een regelkaart voorlopig en staat er geen Cpk. Of een veld een proces- of productmeting is, stel je in bij Beheer, Stappen en velden."),
+    h("p", { class: "sub" }, "Cpk: hoe ver het gemiddelde van de dichtstbijzijnde vastgelegde grens ligt, gedeeld door 3 keer de spreiding. Vanaf 1,33 is er ruim marge. Bij een procesparameter staat geen Cpk: daar tekent de kaart het verschil met de setting. Onder 20 metingen is een regelkaart voorlopig en staat er geen Cpk. Of een veld een proces- of productmeting is, stel je in bij Beheer, Stappen en velden."),
     regelkaartUitleg(),
   );
 }
@@ -893,33 +907,38 @@ async function regelkaartDetail(code: string, portal: SpcPortal) {
           h("option", { value: "verschil", selected: !measuredView }, "Verschil met instelling"),
           h("option", { value: "gemeten", selected: measuredView }, "Gemeten waarde")))
     : null;
+  // D194: de grenzen komen uit de metingen zelf, niet uit de instelling van nu. In "verschil" gaat de instelling eraf.
+  const recorded = (difference: boolean) => r.punten.map((p) => {
+    const shift = (x: number | null | undefined) => x === null || x === undefined ? null : difference && typeof p.setting === "number" ? x - p.setting : x;
+    return { min: shift(p.limit_min), max: shift(p.limit_max) };
+  });
+  const limitText = r.limits === "same" ? "De grens op de kaart is de grens die bij deze metingen is vastgelegd."
+    : r.limits === "different" ? `De vastgelegde grenzen verschillen binnen deze metingen${v.grenzen_per_product && !gekozenProduct.code ? "; kies bovenin een product" : ", bijvoorbeeld door een ander recept of een andere batchgrootte"}. Daarom staat er geen Cpk.`
+    : "Bij deze metingen is geen grens vastgelegd.";
   const grafiek = () => {
     if (measuredView) {
       const punten = r.punten.map((p) => ({ ...p, waarde: p.gemeten!, signaal: null }));
       const gem = punten.reduce((a, p) => a + p.waarde, 0) / punten.length;
-      const spec = processChart || (v.grenzen_per_product && !gekozenProduct.code) ? undefined : { min: v.grens_min, max: v.grens_max };
       return [
-        regelkaartGrafiek(punten, { gemiddelde: gem, sigma: null, bovengrens: null, ondergrens: null }, e, spec, `Gemeten waarde ${v.code}`, { middenLabel: "gem. gemeten", storedAssessment: processChart, measuredOnly: true }),
-        h("p", { class: "sub" }, "Hier staat de gemeten waarde zelf. "+(processChart ? "De kaders tonen de vastgelegde beoordeling per meting; actuele veldgrenzen worden niet als historische receptgrenzen getekend. " : "")+"Regelgrenzen en signalen gelden alleen voor het verschil met de instelling: de instelling kan per batch anders zijn. Kies \"Verschil met instelling\" voor de regelkaart."),
+        regelkaartGrafiek(punten, { gemiddelde: gem, sigma: null, bovengrens: null, ondergrens: null }, e, recorded(false), `Gemeten waarde ${v.code}`, { middenLabel: "gem. gemeten", storedAssessment: processChart, measuredOnly: true }),
+        h("p", { class: "sub" }, "Hier staat de gemeten waarde zelf. " + limitText + " Regelgrenzen en signalen gelden alleen voor het verschil met de instelling: de instelling kan per batch anders zijn. Kies \"Verschil met instelling\" voor de regelkaart."),
       ];
     }
     return [
-      regelkaartGrafiek(r.punten, r, e, !processChart && r.getekend === "gemeten" && !(v.grenzen_per_product && !gekozenProduct.code) ? { min: v.grens_min, max: v.grens_max } : undefined,
+      regelkaartGrafiek(r.punten, r, e, recorded(isDifference),
         `Regelkaart ${v.code}`, { middenLabel: isDifference ? "gem. verschil" : undefined, storedAssessment: processChart }),
       isDifference ? h("p", { class: "sub" }, "Elk punt is gemeten min instelling. 0 betekent: precies op de instelling. Een signaal zegt dat het proces verandert; dat is iets anders dan een meting buiten de grenzen (die staat bij Afwijkingen).") : null,
-      !processChart && v.grenzen_per_product && !gekozenProduct.code && r.getekend === "gemeten"
-        ? h("p", { class: "sub" }, "Dit veld heeft eigen grenzen per product: kies bovenin een product voor de specificatie en de Cpk.")
-        : null,
+      h("p", { class: "sub" }, limitText),
     ];
   };
   toon(
     h("p", { class: "terug" }, h("a", { href: `#/${portal}/regelkaarten` }, v.purpose === "process" ? "Alle procesregelkaarten" : v.purpose === "product" ? "Alle productregelkaarten" : "Alle regelkaarten")),
     kop(`Regelkaart ${v.code} ${v.naam}`,
-      isDifference ? `${v.stap}. Getekend: gemeten min instelling (de instelling kan per batch anders zijn).` : `${v.stap}. Getekend: de gemeten waarde${processChart ? "." : v.grenzen_per_product && !gekozenProduct.code ? ". Zonder specificatie: die verschilt per product." : v.grens_min === null && v.grens_max === null ? ". Er is geen specificatie." : ", met de specificatie erbij."}`,
+      isDifference ? `${v.stap}. Getekend: gemeten min instelling (de instelling kan per batch anders zijn).` : `${v.stap}. Getekend: de gemeten waarde${r.limits === "same" ? ", met de vastgelegde grens erbij." : r.limits === "different" ? ". De grenzen verschillen per meting." : ". Er is geen grens vastgelegd."}`,
       viewSelect ? h("div", { class: "filter-groep" }, viewSelect, periodeKeuze(() => regelkaartDetail(code, portal))) : periodeKeuze(() => regelkaartDetail(code, portal))),
     processChart ? h("section", { class: "blok kwaliteit-kaart stored-assessments" },
       h("h2", {}, "Vastgelegde meetbeoordelingen"),
-      h("p", { class: "sub" }, "De serverbeoordeling van elke meting blijft leidend, ook zonder statistisch signaal. De exacte destijds toegepaste receptgrenzen worden nog niet geleverd door deze regelkaart; raadpleeg het betreffende meetdossier. Er wordt niet opnieuw beoordeeld tegen de huidige stamgegevens."),
+      h("p", { class: "sub" }, "De beoordeling die bij elke meting is vastgelegd blijft leidend, ook zonder statistisch signaal. Er wordt niet opnieuw beoordeeld met de instellingen van nu."),
       h("p", {}, `${storedDeviations.length} afwijkende ${storedDeviations.length === 1 ? "meting" : "metingen"} · ${unknownAssessments} zonder bekende beoordeling`),
       storedDeviations.length ? tabel(["Wanneer", "Batch of lot", "Gemeten", "Vastgelegde beoordeling", "Statistisch signaal"], storedDeviations.slice(-50).reverse().map(p => [
         kort(p.tijd), p.nummer, typeof p.gemeten === "number" ? `${toonGetal(p.gemeten, v.decimalen)}${e}` : "—",

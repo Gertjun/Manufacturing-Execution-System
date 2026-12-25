@@ -215,7 +215,7 @@ PHYSICAL_DOMAINS = {
     "execution": """
         batch batch_besluit control_recipe_execution_step equipment_status_history
         execution_occurrence_request execution_session geweigerde_invoer grondstof_gebruik
-        herbewerking invoerconflict overdracht rework_order_application rework_order_check start_request_outcome
+        herbewerking measurement_correction_request measurement_correction_decision measurement_note invoerconflict overdracht rework_order_application rework_order_check start_request_outcome
         stapregistratie stilstand stilstand_oorzaak terugmelding
     """.split(),
     "planning": """

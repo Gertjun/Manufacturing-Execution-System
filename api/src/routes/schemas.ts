@@ -42,10 +42,15 @@ export const RegistratieKort = Type.Object({
   afgerond_pc: Type.Optional(Type.Union([Type.Null(), Type.String()], { description: "Pc waarop de stap werd afgerond (#55)" })),
   nageleverd_door: Type.Optional(Type.Union([Type.Null(), Type.String()], { description: "Gebruiker die de stap van papier nainvoerde (#75); leeg als hij gewoon is ingevoerd" })),
   nageleverd_reden: Type.Optional(Type.Union([Type.Null(), Type.String()])),
+  subject_status: Type.Optional(Type.Union([Type.Null(), Type.String()], { description: "Status van de batch of het lot nu; in beoordeling, afgekeurd of geblokkeerd houdt afronden tegen (#185)" })),
   recipe_phase: Type.Optional(Type.Object({ element_code: Type.String(), element_name: Type.String(),
     repeat_no: Type.Optional(Type.Integer()), repeat_count: Type.Optional(Type.Integer()), attempt_no: Type.Optional(Type.Union([Type.Null(), Type.Integer()])),
   }, { description: "Receptfase in de geschiedenis van een batch of lot: het hoeveelste voorkomen, en de poging binnen die fase (D175)" })),
 });
+
+export const MeasurementNote = Type.Object({ id: Type.String({ format: "uuid" }), note: Type.String(), written_by: Type.String(), written_at: Type.String(), current: Type.Boolean() });
+export const MeasurementCorrection = Type.Object({ id: Type.String({ format: "uuid" }), setting: OptGetal, measured: Type.Number(), reason: Type.String(),
+  requested_by: Type.String(), requested_at: Type.String() }, { description: "Gemelde tikfout die nog op een beoordeling wacht (D192)" });
 
 export const VeldMetWaarde = Type.Object({
   code: Type.String(),
@@ -74,6 +79,8 @@ export const VeldMetWaarde = Type.Object({
     }),
     Type.Null(),
   ]),
+  notes: Type.Optional(Type.Array(MeasurementNote, { description: "Toelichtingen bij dit veld (D193); current = hoort bij de waarde die nu geldt" })),
+  correction: Type.Optional(MeasurementCorrection),
 });
 
 export const GrondstofMetGebruik = Type.Object({
@@ -218,7 +225,7 @@ export const REGISTRATIE_SQL = `
   SELECT r.id, s.code AS stapcode, s.naam AS stapnaam, s.niveau, b.batchnummer, l.lotnummer,
          r.poging, r.herbewerking_start, r.reden, r.status, o.naam AS operator, p.naam AS pc,
          r.gestart_op, r.afgerond_op, pr.code AS product, ao.naam AS afgerond_door, ap.naam AS afgerond_pc,
-         ng.gebruikersnaam AS nageleverd_door, r.nageleverd_reden
+         ng.gebruikersnaam AS nageleverd_door, r.nageleverd_reden, coalesce(b.status, l.status) AS subject_status
     FROM stapregistratie r
     LEFT JOIN gebruiker ng ON ng.id = r.nageleverd_door
     LEFT JOIN operator ao ON ao.id = r.afgerond_door

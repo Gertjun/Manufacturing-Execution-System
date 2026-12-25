@@ -672,6 +672,83 @@ describe("productie van batch tot lot", () => {
     await verzoek("PATCH", "/beheer/velden/S2.2", bh, { gemeten_door: "productie" });
   });
 
+  test("D192 en D193: tikfout van Kwaliteit met twee personen, en een toelichting bij een afwijking", async () => {
+    const bh = await login("mes.engineer"), kw = await login("mes.quality", "PC-01"), ander = await login("mes.quality.approver", "PC-01");
+    assert.equal((await verzoek("PATCH", "/beheer/velden/S2.2", bh, { gemeten_door: "kwaliteit" })).status, 200);
+    await bestaandeBatch("B-2026-0192");
+    await doorloop(op, "B-2026-0192", "batch", 1, 1);
+    const start = await verzoek("POST", "/registraties", op, { stapcode: "PS2", batchnummer: "B-2026-0192" });
+    const reg = `/registraties/${start.body.id}`, veld = (r: any, code = "S2.2") => r.body.velden.find((v: any) => v.code === code);
+    const afw = await verzoek("POST", `${reg}/waarden`, op, { waarden: [{ veldcode: "S2.1", setting: 80, gemeten: 99 }] });
+    assert.notEqual(veld(afw, "S2.1").waarde.markering, "ok");
+    const uitleg = { id: randomUUID(), waarde_id: veld(afw, "S2.1").waarde.id, tekst: "Fictief: koeling viel uit" };
+    assert.equal((await verzoek("POST", `${reg}/waarden/S2.1/toelichting`, kw, uitleg)).status, 403, "Kwaliteit licht een meting van Productie niet toe");
+    const toegelicht = await verzoek("POST", `${reg}/waarden/S2.1/toelichting`, op, uitleg);
+    assert.equal(toegelicht.status, 200, JSON.stringify(toegelicht.body));
+    assert.equal((await verzoek("POST", `${reg}/waarden/S2.1/toelichting`, op, uitleg)).status, 200, "opnieuw versturen");
+    assert.deepEqual(veld(toegelicht, "S2.1").notes.map((n: any) => [n.note, n.current]), [["Fictief: koeling viel uit", true]]);
+    assert.equal(veld(toegelicht, "S2.1").waarde.gemeten, 99);
+    assert.equal((await verzoek("POST", `${reg}/afronden`, op)).status, 200);
+    const meet = await verzoek("POST", `${reg}/waarden`, kw, { waarden: [{ veldcode: "S2.2", gemeten: 412 }] });
+    const melding = { id: randomUUID(), waarde_id: veld(meet).waarde.id, gemeten: 421, reden: "Fictief: cijfers verwisseld" };
+    assert.equal((await verzoek("POST", `${reg}/waarden/S2.2/tikfout`, op, melding)).status, 403);
+    assert.equal((await verzoek("POST", `${reg}/waarden/S2.1/tikfout`, kw, melding)).status, 404, "waarde hoort bij een ander veld");
+    const gemeld = await verzoek("POST", `${reg}/waarden/S2.2/tikfout`, kw, melding);
+    assert.equal(gemeld.status, 200, JSON.stringify(gemeld.body));
+    assert.equal(veld(gemeld).waarde.gemeten, 412); assert.equal(veld(gemeld).correction.measured, 421); assert.equal(veld(gemeld).correction.requested_by, "mes.quality");
+    const k = (await verzoek("GET", "/keuringen?stap=PS2", op)).body.find((x: any) => x.nummer === "B-2026-0192");
+    const vroeg = await verzoek("POST", `/keuringen/${k.id}/besluit`, ander, { besluit: "vrijgegeven", wachtwoord: "demo" });
+    assert.equal(vroeg.status, 409, JSON.stringify(vroeg.body)); assert.match(vroeg.body.fout, /tikfout open/);
+    const besluit = `${reg}/tikfouten/${melding.id}/besluit`;
+    assert.equal((await verzoek("POST", besluit, kw, { besluit: "goedkeuren", wachtwoord: "demo" })).status, 403, "melder heeft geen beslisrecht");
+    assert.equal((await verzoek("POST", `/registraties/${afw.body.id.replace(/^.{8}/, "00000000")}/tikfouten/${melding.id}/besluit`, ander, { besluit: "goedkeuren", wachtwoord: "demo" })).status, 404);
+    assert.match((await verzoek("POST", besluit, ander, { besluit: "goedkeuren", wachtwoord: "fout" })).body.fout, /controleer je wachtwoord/);
+    const goed = await verzoek("POST", besluit, ander, { besluit: "goedkeuren", wachtwoord: "demo" });
+    assert.equal(goed.status, 200, JSON.stringify(goed.body)); assert.equal(veld(goed).waarde.gemeten, 421); assert.equal(veld(goed).waarde.gecorrigeerd, true); assert.equal(veld(goed).correction, undefined);
+    assert.equal((await verzoek("POST", `/keuringen/${k.id}/besluit`, ander, { besluit: "vrijgegeven", wachtwoord: "demo" })).status, 200);
+    const laat = await verzoek("POST", `${reg}/waarden/S2.2/tikfout`, kw, { ...melding, id: randomUUID(), waarde_id: veld(goed).waarde.id, gemeten: 430 });
+    assert.equal(laat.status, 409); assert.match(laat.body.fout, /al beslist/);
+    const rij = (await verzoek("GET", "/analyse/afwijkingen?stapcode=PS2", kw)).body.find((x: any) => x.registration_id === start.body.id && x.veld === "S2.1");
+    assert.equal(rij.notes[0].note, "Fictief: koeling viel uit"); assert.equal(rij.inspection.status, "vrijgegeven"); assert.equal(rij.inspection.decided_by, "mes.quality.approver"); assert.equal(rij.correction_open, false);
+    const pas = (await verzoek("GET", "/batches/B-2026-0192/paspoort", kw)).body.regels.find((x: any) => x.registration_id === start.body.id && x.veld === "S2.2");
+    assert.equal(pas.original_recorded_by === pas.effective_recorded_by, false); assert.equal(pas.gecorrigeerd, true);
+    await verzoek("PATCH", "/beheer/velden/S2.2", bh, { gemeten_door: "productie" });
+  });
+
+  test("#191: een dubbele invoer houdt de vrijgave tegen, en je kiest je eigen tweede waarde niet", async () => {
+    const bh = await login("mes.engineer"), ander = await login("mes.quality.approver", "PC-01");
+    await verzoek("PATCH", "/beheer/velden/S2.2", bh, { gemeten_door: "kwaliteit" });
+    await bestaandeBatch("B-2026-0191"); await doorloop(op, "B-2026-0191", "batch", 1, 1);
+    const start = await verzoek("POST", "/registraties", op, { stapcode: "PS2", batchnummer: "B-2026-0191" }), reg = `/registraties/${start.body.id}`;
+    await verzoek("POST", `${reg}/waarden`, op, { waarden: [{ veldcode: "S2.1", setting: 80, gemeten: 81 }] }); await verzoek("POST", `${reg}/afronden`, op);
+    await verzoek("POST", `${reg}/waarden`, ander, { waarden: [{ veldcode: "S2.2", gemeten: 412 }] });
+    const dubbel = await verzoek("POST", `${reg}/waarden`, ander, { waarden: [{ veldcode: "S2.2", gemeten: 299 }] });
+    const c = dubbel.body.conflicten[0], k = (await verzoek("GET", "/keuringen?stap=PS2", op)).body.find((x: any) => x.nummer === "B-2026-0191");
+    const vrij = await verzoek("POST", `/keuringen/${k.id}/besluit`, ander, { besluit: "vrijgegeven", wachtwoord: "demo" });
+    assert.equal(vrij.status, 409); assert.match(vrij.body.fout, /dubbele invoer open/);
+    assert.equal((await verzoek("POST", `/conflicten/${c.id}/oplossen`, ander, { keuze: "nieuw", reden: "fictief" })).status, 403);
+    assert.equal((await verzoek("POST", `/conflicten/${c.id}/oplossen`, ander, { keuze: "bestaand", reden: "fictief" })).status, 200);
+    assert.equal((await verzoek("POST", `/keuringen/${k.id}/besluit`, ander, { besluit: "vrijgegeven", wachtwoord: "demo" })).status, 200);
+    await verzoek("PATCH", "/beheer/velden/S2.2", bh, { gemeten_door: "productie" });
+  });
+
+  test("#183 en #185: herbewerking bij het lot, en de status van de batch bij een open stap", async () => {
+    await bestaandeBatch("B-2026-0185");
+    const start = await verzoek("POST", "/registraties", op, { stapcode: "PS1", batchnummer: "B-2026-0185" });
+    assert.equal(start.status, 201, JSON.stringify(start.body)); assert.equal(start.body.subject_status, "in_productie");
+    const { rows: [who] } = await beheerDb.query("SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam='mes.supervisor'");
+    await beheerDb.query("INSERT INTO fabriek.batch_besluit(batch_id,besluit,reden,besloten_door) SELECT id,'in_beoordeling','fictief',$1 FROM fabriek.batch WHERE batchnummer='B-2026-0185'", [who.id]);
+    assert.equal((await verzoek("GET", `/registraties/${start.body.id}`, op)).body.subject_status, "in_beoordeling");
+    assert.equal((await verzoek("GET", "/werkvoorraad/PS1", op)).body.open.find((r: any) => r.id === start.body.id).subject_status, "in_beoordeling");
+
+    const { rows: [lot] } = await beheerDb.query("INSERT INTO fabriek.lot(lotnummer,status) VALUES ('L-2026-0183','gereed') RETURNING id");
+    await beheerDb.query("UPDATE fabriek.lot SET status='gereed' WHERE id=$1", [lot.id]);
+    await beheerDb.query("INSERT INTO fabriek.herbewerking(lot_id,processtap_id,reden) SELECT $1,id,'fictieve controle' FROM fabriek.processtap WHERE code='PS17'", [lot.id]);
+    const open = await verzoek("GET", "/lots/L-2026-0183", op);
+    assert.equal(open.status, 200, JSON.stringify(open.body)); assert.equal(open.body.status, "gereed");
+    assert.equal(open.body.rework.processtap_code, "PS17"); assert.equal(open.body.rework.status, "open");
+  });
+
   test("herbewerking met opdracht: Kwaliteit of productiemanager maakt hem, de operator start hem in de stap (#61)", async () => {
     await bestaandeBatch("B-2026-0110");
     await doorloop(op, "B-2026-0110", "batch", 1, 3);

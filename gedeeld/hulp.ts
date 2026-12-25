@@ -107,7 +107,7 @@ const HULP: Partial<Record<Rol, Hulp>> = {
           "Vrijgeven: kan pas als alle verplichte metingen er zijn; daarna gaat de batch of het lot verder.",
           "Herbewerken: kies naar welke stap hij terug moet, met een reden. Afkeuren: met een reden; een batch krijgt NOK, een lot wordt geblokkeerd.",
           "Keuringen (TK, EK) kun je ook via de tegels onderaan starten; meet en beslis daarna zoals hierboven.",
-          "Dit werkt ook zonder verbinding: het gaat later mee.",
+          "Tikfout melden kan tot het besluit; iemand anders keurt de juiste waarde goed. Alleen meten kan zonder verbinding.",
         ],
       },
       {
