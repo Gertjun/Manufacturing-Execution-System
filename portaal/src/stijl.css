@@ -822,7 +822,7 @@ a.merk:hover { text-decoration: underline; }
   .engineering-details { border: 1px solid var(--lijn); border-radius: var(--radius-xs); margin-block: var(--space-2); padding: var(--space-2); min-width: 0; }
   .engineering-details > summary { color: var(--mes-structuur); font-weight: 700; cursor: pointer; min-height: var(--doel-min); padding: var(--space-2); overflow-wrap: anywhere; }
   td .engineering-details { margin-block: 0; padding: 0; border: 0; }
-  td .engineering-details > summary { font-weight: 400; text-decoration: underline; display: flex; align-items: center; }
+  td .engineering-details > summary { font-weight: 400; overflow-wrap: break-word; text-decoration: underline; display: flex; align-items: center; }
   .engineering-details[open] > summary { background: var(--mes-structuur-vlak); margin-bottom: var(--space-3); border-radius: var(--radius-xs); }
   .engineering-kaart .formulier-blok { margin-block: var(--space-3); min-width: 0; }
   .engineering-kaart .formulier-blok :is(input:not([type=checkbox]):not([type=radio]),select,textarea) { min-width: 0; max-width: 100%; min-height: var(--doel-min); border-radius: var(--radius-xs); font: inherit; }

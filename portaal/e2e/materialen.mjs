@@ -53,9 +53,10 @@ try {
   console.log("\nTestdata: materialen in het recept en in de Control Recipes (D149)");
   const [cat] = await q(`SELECT count(*)::int AS n FROM fabriek.material_definition WHERE raw_material_id IS NOT NULL`);
   check("Elke actieve grondstof heeft een materiaal met expliciete koppeling", cat.n === 3, JSON.stringify(cat));
-  const schaal = await q(`SELECT code, scaling, quantity::float8 AS q FROM fabriek.control_recipe_material WHERE code NOT LIKE '%-LOT' GROUP BY 1,2,3 ORDER BY 1`);
+  const schaal = await q(`SELECT code, scaling, quantity::float8 AS q FROM fabriek.control_recipe_material WHERE code NOT LIKE '%-LOT' GROUP BY 1,2,3 ORDER BY 1,2`);
+  // GS-A staat er twee keer: gewoon meeschalend, en in REF-RECEPT met de berekende hoeveelheid DOSERING (D197).
   check("Kilogrammen schalen met de batch, de hulpstof is vast", JSON.stringify(schaal.map((x) => [x.code, x.scaling, x.q]))
-    === JSON.stringify([["GS-A", "linear", 120], ["GS-B", "linear", 120], ["HS-C", "fixed", 2]]), JSON.stringify(schaal));
+    === JSON.stringify([["GS-A", "linear", 120], ["GS-A", "rule", 120], ["GS-B", "linear", 120], ["HS-C", "fixed", 2]]), JSON.stringify(schaal));
   const [zonder] = await q(`SELECT count(*)::int AS n FROM fabriek.grondstof_gebruik u JOIN fabriek.control_recipe_execution_link l ON l.stapregistratie_id = u.stapregistratie_id
       WHERE u.hoeveelheid IS NULL`);
   check("Bij receptmaterialen is elke hoeveelheid ingevuld", zonder.n === 0, JSON.stringify(zonder));

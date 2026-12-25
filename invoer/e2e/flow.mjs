@@ -72,7 +72,7 @@ try {
   check("PS7 staat als bezig", (await page.locator(".tegel.bezig").count()) === 1);
   // Een tegel met werk dat loopt moet klikbaar blijven (de klasse "bezig" van knoppen blokkeert klikken).
   await page.locator(".tegel.bezig").click();
-  await page.getByRole("heading", { name: "Process Step 7" }).waitFor({ timeout: 5000 });
+  await page.getByRole("heading", { name: "Processtap 7" }).waitFor({ timeout: 5000 });
   check("Tegel van een stap die bezig is opent de stap", true);
 
   console.log("\nEen gestarte stap overnemen (#55)");
@@ -88,7 +88,7 @@ try {
   await page.getByRole("heading", { name: "Kies een stap" }).waitFor();
 
   console.log("\nPlanning in PS1");
-  await page.locator(".tegel", { hasText: "Process Step 1" }).first().click();
+  await page.locator(".tegel", { hasText: "Processtap 1" }).first().click();
   await page.getByRole("heading", { name: "Gepland voor vandaag" }).waitFor();
   const plan = await page.locator(".plan .planlijst li").allInnerTexts();
   check("Planning van vandaag in volgorde, met opmerking", plan.length === 2 && plan[0].includes("B-2026-0008") && plan[0].includes("Spoed"), plan.join(" | "));
@@ -144,7 +144,7 @@ try {
     (await rij.locator(".label-herbewerking").count()) === 1 && (await rij.innerText()).includes("test: opnieuw"));
   await shot("04c-herbewerking-klaar");
   await page.goto(`${BASIS}/invoer/#/stap/PS16`);
-  await page.getByRole("heading", { name: "Process Step 16" }).waitFor();
+  await page.getByRole("heading", { name: "Processtap 16" }).waitFor();
   check("... en zolang hij niet gedaan is, niet klaar voor een lot", !(await page.locator("main").innerText()).includes("B-2026-0004"));
   const intrek = await fetch(`${BASIS}/herbewerkingen/${hb.id}/intrekken`, { method: "POST", headers: pm, body: JSON.stringify({ reden: "test klaar", wachtwoord: "demo" }) });
   check("Herbewerking ingetrokken", intrek.status === 200);
@@ -183,7 +183,7 @@ try {
   check("H6-087: afrondvraag noemt exacte batch", await completeDialog.getByRole("heading", { name: /afronden voor batch B-2026-0100/ }).isVisible());
   check("H6-087: opgeslagen afwijking in afrondvraag", await completeDialog.getByText("1 opgeslagen afwijkende waarde:").isVisible() && await completeDialog.getByText("Buiten tolerantie", { exact: true }).isVisible());
   await completeDialog.getByRole("button", { name: "Afronden" }).click();
-  await page.getByRole("heading", { name: "Process Step 1" }).waitFor();
+  await page.getByRole("heading", { name: "Processtap 1" }).waitFor();
   await page.waitForTimeout(1200);
   const [ps1] = await q(`SELECT r.status, (SELECT count(*) FROM fabriek.waarde w WHERE w.stapregistratie_id = r.id) AS n,
       (SELECT markering FROM fabriek.waarde w JOIN fabriek.veld v ON v.id = w.veld_id WHERE w.stapregistratie_id = r.id AND v.code = 'S1.1') AS m
@@ -509,7 +509,7 @@ try {
   await page.getByRole("button", { name: "Zoeken" }).click();
   await page.getByRole("heading", { name: "Geschiedenis van de batch" }).waitFor();
   await shot("11-batch-zoeken");
-  await page.locator("a.rij", { hasText: "Process Step 1" }).click();
+  await page.locator("a.rij", { hasText: "Processtap 1" }).click();
   await page.locator(".veld", { hasText: "S1.1" }).getByRole("button", { name: "Corrigeer" }).click();
   await page.getByLabel(/Instelling/).fill("80");
   await page.getByLabel(/Gemeten/).fill("82");
@@ -568,7 +568,7 @@ try {
     (await page.getByRole("heading", { name: "Verwacht", exact: true }).count()) === 0 && (await page.getByRole("heading", { name: "Per batch" }).count()) === 0);
   await shot("13b-kwaliteit-start");
   await page.goto(`${BASIS}/invoer/#/stap/PS1`);
-  await page.getByRole("heading", { name: "Process Step 1" }).waitFor();
+  await page.getByRole("heading", { name: "Processtap 1" }).waitFor();
   check("Kwaliteit kan geen batch aanmaken", (await page.getByLabel("Nieuwe batch").count()) === 0);
   await page.goto(`${BASIS}/invoer/#/zoek/B-2026-0005`);
   await page.getByRole("button", { name: "Keurresultaat NOK" }).click();
@@ -581,7 +581,7 @@ try {
   check("Keurresultaat NOK: batch afgekeurd", st2.status === "afgekeurd");
   const [ps7] = await q("SELECT r.status, r.reden FROM fabriek.stapregistratie r JOIN fabriek.processtap s ON s.id = r.processtap_id JOIN fabriek.batch b ON b.id = r.batch_id WHERE b.batchnummer = 'B-2026-0005' AND s.code = 'PS7'");
   check("Open PS7 is afgebroken met de reden", ps7.status === "afgebroken" && ps7.reden === "Batch afgekeurd: kleur buiten specificatie", JSON.stringify(ps7));
-  check("Geschiedenis toont 'Afgebroken'", (await page.locator(".rij", { hasText: "Process Step 7" }).getByText("Afgebroken").count()) === 1);
+  check("Geschiedenis toont 'Afgebroken'", (await page.locator(".rij", { hasText: "Processtap 7" }).getByText("Afgebroken").count()) === 1);
 
   console.log("\nKwaliteit meet en geeft vrij op de lab-pc (#64)");
   const api = async (methode, pad, token, body) => {

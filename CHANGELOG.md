@@ -7,6 +7,12 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- Pakket, testdata en handleidingen (H5, #160, D196 en D197, migratie 0301):
+  - Een middel waarvan Maintenance nog nooit de technische status heeft vastgelegd, krijgt geen nieuw werk. Werk dat al is uitgegeven, loopt door. Het scherm Technische middelenstatus zet deze middelen bovenaan en heeft de knop Status wijzigen naast de status.
+  - Het laptoppakket heeft kortere bestandsnamen, zodat uitpakken met Verkenner beter lukt. Is het pakket niet volledig uitgepakt, dan zegt START.bat dat.
+  - De testdata heeft een recept met een berekende hoeveelheid en een uitvoeringskeuze, een status voor elk middel en Nederlandse stapnamen.
+  - De vier handleidingen en de uitleg bij het pakket kloppen weer met de schermen.
+
 - Schermen rustiger en duidelijker (H4, #160, D195, migratie 0300):
   - Startpagina: "Te doen" toont wat er voor jou ligt, met een link.
   - Planning: per batch zie je of de bezetting rond is en of de geplande tijd al voorbij is. In de keuzelijst staat welke middelen en personen in die tijd bezet zijn. De route van een product staat in de echte volgorde, de capaciteit als balk met aantallen.

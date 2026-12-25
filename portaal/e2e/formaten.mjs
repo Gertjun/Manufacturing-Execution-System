@@ -127,13 +127,13 @@ try {
     // Hashwijziging alleen bewijst geen nieuwe render: wacht op de inhoud van de bedoelde route.
     const invoerKoppen = {
       "#/stappen": /^Kies een stap$/,
-      "#/stap/PS3": /^Process Step 3$/,
+      "#/stap/PS3": /^Processtap 3$/,
       "#/zoek": /^Zoeken$/,
       "#/zoek/B-2026-0235": /^B-2026-0235$/,
       "#/overdracht": /^Overdracht(?: .+)?$/,
       "#/wachtrij": /^Verzenden$/,
       "#/hulp": /^Hulp voor operators$/,
-      "#/stap/PS16": /^Process Step 16$/,
+      "#/stap/PS16": /^Processtap 16$/,
     };
     for (const r of INVOER) {
       await page.goto(`${BASIS}/invoer/${r}`);

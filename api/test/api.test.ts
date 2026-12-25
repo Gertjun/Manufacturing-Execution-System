@@ -875,7 +875,7 @@ describe("analyses voor Productie", () => {
     const t = await login("ploegleider1");
     const wv = await verzoek("GET", "/werkvoorraad", t);
     assert.equal(wv.status, 200, JSON.stringify(wv.body));
-    assert.equal(wv.body[0].stapnaam, "Process Step 1");
+    assert.equal(wv.body[0].stapnaam, "Processtap 1");
     const dl = await verzoek("GET", "/analyse/doorlooptijden", t);
     assert.equal(dl.status, 200, JSON.stringify(dl.body));
     const ps2 = dl.body.stappen.find((s: any) => s.stap === "PS2");
@@ -4996,6 +4996,7 @@ describe("#148 ketenregressie MBR → productie-uitvoering (A02)", () => {
     for (const code of ["KET-MIX-1","KET-MIX-2"]) {
       const e=await id("INSERT INTO fabriek.equipment(code,name,hierarchy_id) VALUES ($1,$1,$2) RETURNING id",[code,hal]);
       await beheerDb.query("INSERT INTO fabriek.equipment_class_assignment(equipment_id,equipment_class_id) VALUES ($1,$2)",[e,cls]);
+      await beheerDb.query("INSERT INTO fabriek.equipment_status_history(equipment_id,revision,status,reason,created_by) VALUES ($1,1,'available','Fictief: gecontroleerd',$2)",[e,opaId]);
       const cap=await id("INSERT INTO fabriek.equipment_capability(equipment_id,property_definition_id) VALUES ($1,$2) RETURNING id",[e,prop]);
       await beheerDb.query("INSERT INTO fabriek.equipment_capability_revision(capability_id,revision,value,created_by,reason) VALUES ($1,1,2000,$2,'Fictief')",[cap,opaId]);
       await beheerDb.query("INSERT INTO fabriek.equipment_capacity(capability_id) VALUES ($1)",[cap]);

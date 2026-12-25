@@ -168,7 +168,7 @@ Nieuw sinds de vorige kandidaat; toets naast W46-01–14 met hetzelfde registrat
 | W61-06 | Ploegleider/operator: lot van PRD-B door PS17 en daarna PS17-NA; let op "(2e)" (D151). | Tweede keer heet "PS17 (2e)" en volgt automatisch; volgorde volgens recept; geen dubbele registratie op dezelfde toepassing. |
 | W61-07 | Process Engineer: Lotmaterialen bij een lotrecept (bijvoorbeeld HS-C-LOT, GS-B-LOT) bekijken en wijzigen in een concept (D151). | Grondslag vast, per aantal batches of naar gemeten massa; ontbrekende of ongeldige instelling blokkeert vrijgave. |
 | W61-08 | Elke rol: lok een bevestiging, een informatiemelding en een fout uit (bijvoorbeeld fout wachtwoord bij een besluit) (D153). | Sluitknop werkt met muis en toetsenbord; melding blijft staan zolang de muis erop staat; daarna verdwijnt hij na ongeveer 5 / 10 / 15 s. |
-| W61-09 | Operator en ploegleider: hulp (vraagteken) openen en afdrukken. | Operator ziet receptmaat, Middelen en "(2e)"; ploegleider "(2e)"; elk blad op één A4. |
+| W61-09 | Operator en ploegleider: **Hulp** openen (invoerscherm: Hulp in de bovenbalk; portaal: Hulp linksonder) en afdrukken. | Operator ziet receptmaat, Middelen en "(2e)"; ploegleider "(2e)"; elk blad op één A4. |
 
 ### Aanvulling hertest fase 6.1, ronde 2 (D164–D174, 22 december 2026)
 

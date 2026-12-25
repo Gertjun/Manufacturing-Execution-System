@@ -434,7 +434,7 @@ function teken(reg: Registratie) {
   const middelkeuze = reg.control_recipe?.middelkeuze ?? [];
   const nogKiezen = middelkeuze.filter((k) => k.gekozen.length < k.aantal).length;
   const REASON_TEXT: Record<string, string> = { class: "andere soort", area: "ander gebied", capacity: "te weinig capaciteit",
-    capacity_unknown: "capaciteit onbekend", blocked: "geblokkeerd", in_use: "bezet" };
+    capacity_unknown: "capaciteit onbekend", blocked: "geblokkeerd", status_unknown: "technische status onbekend", in_use: "bezet" };
   // #163 (D165): kiezen kan alleen met verbinding; zonder verbinding staat de reden erbij en is de knop uit.
   const equipmentButtons: HTMLButtonElement[] = [];
   // #169 pakket 3 (D172): zonder verbinding meldt de operator na het werk welk middel hij gebruikte; geen keuze vooraf.

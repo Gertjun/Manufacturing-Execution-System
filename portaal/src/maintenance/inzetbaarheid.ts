@@ -102,7 +102,8 @@ export async function middelenstatus(){
     }
     if(!current())return;
     const activeStops=new Set((stops??[]).map(x=>x.equipment_id));
-    const statusRows=rows.map(x=>{
+    const unknown=rows.filter(x=>x.status==="unknown").length;
+    const statusRows=[...rows].sort((a,b)=>Number(b.status==="unknown")-Number(a.status==="unknown")).map(x=>{
       const next=x.status==="blocked"?"available":x.status==="available"?"blocked":null;
       const choice=select("Nieuwe technische status",next?[{id:next,label:statusLabel(next)}]:[{id:"blocked",label:"Geblokkeerd"},{id:"available",label:"Beschikbaar"}]);
       const reason=text("Reden");
@@ -116,15 +117,18 @@ export async function middelenstatus(){
         }catch(e){if(current())target.replaceChildren(h("p",{class:"foutmelding",role:"alert"},(e as Error).message));}
         finally{history.disabled=false;}
       }},"Historie ophalen");
-      return [x.code,x.name,statusLabel(x.status),stops===null?"Niet beschikbaar":activeStops.has(x.id)?"Actieve melding":"Geen actieve melding",x.revision,x.reason,date(x.created_at),x.created_by_name,
+      return [x.code,x.name,statusLabel(x.status),
         x.can_manage===true?form("Status wijzigen",[choice,reason],"/resources/equipment/"+x.id+"/status",()=>({expected_revision:x.revision,status:val(choice),reason:val(reason)}),current,()=>x.can_manage===true&&magMiddelenstatus(),middelenstatus):"Alleen lezen",
+        stops===null?"Niet beschikbaar":activeStops.has(x.id)?"Actieve melding":"Geen actieve melding",x.reason,date(x.created_at),x.created_by_name,x.revision,
         h("details",{class:"engineering-details"},h("summary",{},"Historie"),history,target)];
     });
-    toon(h("div",{class:"kop"},h("div",{},h("h1",{},"Technische middelenstatus"),h("p",{class:"sub"},"Onbekend is niet beschikbaar. Geen vervanging van veiligheidsprocedures of operationele stilstand.")),h("button",{class:"knop",onclick:middelenstatus},"Vernieuwen")),
+    toon(h("div",{class:"kop"},h("div",{},h("h1",{},"Technische middelenstatus"),h("p",{class:"sub"},"Of een middel technisch gebruikt mag worden. Dit staat los van stilstand en vervangt geen veiligheidsprocedure.")),h("button",{class:"knop",onclick:middelenstatus},"Vernieuwen")),
+      // Bevinding 6 (D196): onbekend telt niet als beschikbaar; zeg wat er dan moet gebeuren.
+      unknown?h("p",{class:"blok let-op-blok",role:"status"},"⚠ ",(unknown===1?"1 middel heeft":unknown+" middelen hebben")+" nog geen technische status. Daarmee kan geen nieuw werk worden uitgegeven. Controleer elk middel en leg de status vast; werk dat al is uitgegeven, loopt door."):false,
       block("Statusoverzicht",h("p",{class:"sub"},["available","blocked","unknown"].map(s=>statusLabel(s as Status)+": "+rows.filter(x=>x.status===s).length).join(" · ")),
         stopsError?h("p",{class:"sub",role:"status"},"Operationele stilstand kon niet worden opgehaald. Vernieuw voor een nieuwe poging."):false,
         h("p",{class:"sub"},"Geen actieve melding is geen bewijs van productieactiviteit of fysieke veiligheid."),
-        table(["Code","Middel","Technische status","Operationele stilstand","Revisie","Reden","Tijd","Medewerker","Actie","Historie"],statusRows)));
+        table(["Code","Middel","Technische status","Actie","Operationele stilstand","Reden","Tijd","Medewerker","Revisie","Historie"],statusRows)));
   }catch(e){if(current())toon(h("p",{class:"foutmelding",role:"alert"},(e as Error).message),h("button",{class:"knop",onclick:middelenstatus},"Opnieuw proberen"));}
 }
 

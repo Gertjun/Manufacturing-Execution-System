@@ -38,7 +38,7 @@ export const BEVINDING: Record<string, string> = {
   order_not_released: "Order is niet vrij voor planning", request_not_planned: "Lot is niet meer in planning",
   release_withdrawn: "Recept is ingetrokken", recipe_not_effective: "Recept geldt niet op het geplande begin",
   unit_mismatch: "Eenheid wijkt af van het recept", equipment_missing: "Niet alle middelen gepland",
-  personnel_missing: "Niet alle personeel gepland", equipment_blocked: "Middel technisch geblokkeerd",
+  personnel_missing: "Niet alle personeel gepland", equipment_blocked: "Middel technisch geblokkeerd", equipment_status_unknown: "Technische status van een middel onbekend; Maintenance legt die eerst vast",
   capacity_insufficient: "Capaciteit middel te klein", capacity_unknown: "Capaciteit middel onbekend",
   equipment_overlap: "Middel ook gepland voor ander werk", equipment_conflict: "Middel al in gebruik door vrijgegeven werk",
   qualification_missing: "Persoon mist geldige kwalificatie", unknown_job: "Onbekende batch",

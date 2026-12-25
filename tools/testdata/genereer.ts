@@ -4,7 +4,7 @@ import { startKern, stopKern, op, api, sessie, nieuwId, zetTijdenTerug, zetVirtu
 import { maakStam, PLOEGLEIDERS } from "./stam.js";
 import { maakRecept, reviseer, type Recept } from "./recept.js";
 import { planOverig } from "./overig.js";
-import { planUitzonderingen, uitvoeringUitzonderingen, offlineUitzonderingen, pilotGegevens } from "./scenarios.js";
+import { planUitzonderingen, uitvoeringUitzonderingen, referenceChoices, offlineUitzonderingen, pilotGegevens } from "./scenarios.js";
 import { Agenda, eindBeoordeling, maakLotindeling, planWeek, geefVrij, startBatch, vormLot, type Context, type Job, type Lot } from "./productie.js";
 
 const [eigenaarUrl, appUrl, dagenArg, zaadArg] = process.argv.slice(2);
@@ -103,6 +103,7 @@ try {
   if (periode >= 90) {
     await op(c.stop, () => planUitzonderingen(c));
     await op(c.stop, () => uitvoeringUitzonderingen(c));
+    await op(c.stop, () => referenceChoices(c));
     await op(c.stop, () => offlineUitzonderingen(c));
     await op(c.stop, () => pilotGegevens(c));
   }

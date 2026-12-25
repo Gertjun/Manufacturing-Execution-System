@@ -4761,6 +4761,7 @@ def main(group="full"):
         for code,h,c in (("E1",cell,cls),("E2",cell,cls),("E3",hal_b,cls),("E4",cell,other_cls),("E5",cell,cls)):
             eq[code]=val("INSERT INTO equipment(code,name,hierarchy_id) VALUES (%s,'Fictief',%s) RETURNING id",("F1182-"+code,h))
             con.execute("INSERT INTO equipment_class_assignment(equipment_id,equipment_class_id) VALUES (%s,%s)",(eq[code],c))
+            if code!="E2": con.execute("INSERT INTO equipment_status_history(equipment_id,revision,status,reason,created_by) VALUES (%s,1,'available','Fictief: gecontroleerd',%s)",(eq[code],act["planner"]))  # E2 blijft onbekend (K10)
         cap=val("INSERT INTO equipment_property_definition(code,name,quantity_kind_id,measurement_unit_id) VALUES ('F1182-CAP','Capaciteit',%s,%s) RETURNING id",(kind,kg))
         con.execute("SET LOCAL session_replication_role = replica")
         for code,value in (("E1","2000"),("E2","500"),("E3","2000")):
@@ -4809,7 +4810,9 @@ def main(group="full"):
         d1182("F5-118-N11 middel buiten gebied van het lot geweigerd",ae,(j1,0,eqreq,eq["E3"]),bevat="buiten het gebied")
         d1182("F5-118-N06 verouderde teller",ae,(j1,5,eqreq,eq["E1"]),"40001")
         p2=val(ae,(j1,0,eqreq,eq["E2"]))
-        check("F5-118-A07 te kleine capaciteit: waarschuwing",warn(j1)==["personnel_missing","capacity_insufficient"],str(warn(j1)))
+        check("F5-118-A07 te kleine capaciteit: waarschuwing",warn(j1)==["personnel_missing","equipment_status_unknown","capacity_insufficient"],str(warn(j1)))
+        check("K10 middel zonder technische status blokkeert ook de werkuitgifte",
+              "equipment_status_unknown" in val("SELECT work_release_preview(%s::uuid[])",([j1],))["items"][0]["blockers"])
         d1182("F5-118-N12 meer middelen dan vereist",ae,(j1,1,eqreq,eq["E1"]),bevat="al gepland")
         check("F5-118-A08 middel ontkoppelen bewaart historie",val("SELECT planning_job_unassign_equipment(%s,1)",(p2["id"],))==2
               and owner("SELECT removed_by FROM job_order_equipment_plan WHERE id=%s",(p2["id"],))[0]==act["planner"])
@@ -4842,7 +4845,7 @@ def main(group="full"):
         check("F5-118-A07 onbekende capaciteit blijft onbekend",warn(j3)==["capacity_unknown"],str(warn(j3)))
         con.execute("RESET ROLE")
         con.execute("SET LOCAL session_replication_role = replica")
-        con.execute("INSERT INTO equipment_status_history(equipment_id,revision,status,reason,created_by) VALUES (%s,1,'blocked','Fictieve storing',%s)",(eq["E5"],act["planner"]))
+        con.execute("INSERT INTO equipment_status_history(equipment_id,revision,status,reason,created_by) VALUES (%s,2,'blocked','Fictieve storing',%s)",(eq["E5"],act["planner"]))
         con.execute("UPDATE personnel_qualification SET revoked_at=now() WHERE id=%s",(q_op1,))
         con.execute("SET LOCAL session_replication_role = origin")
         con.execute("SET LOCAL ROLE mes_app"); bind("supervisor")
@@ -6042,6 +6045,7 @@ def main(group="full"):
         for code,cap in (("E1","1600"),("E2","2000")):
             eqs[code]=val("INSERT INTO equipment(code,name,hierarchy_id) VALUES (%s,'Fictief',%s) RETURNING id",("F142-"+code,w_hal))
             con.execute("INSERT INTO equipment_class_assignment(equipment_id,equipment_class_id) VALUES (%s,%s)",(eqs[code],cls))
+            con.execute("INSERT INTO equipment_status_history(equipment_id,revision,status,reason,created_by) VALUES (%s,1,'available','Fictief: gecontroleerd',%s)",(eqs[code],owner))
             c=val("INSERT INTO equipment_capability(equipment_id,property_definition_id) VALUES (%s,%s) RETURNING id",(eqs[code],capdef))
             con.execute("INSERT INTO equipment_capability_revision(capability_id,revision,value,created_by,reason) VALUES (%s,1,%s,%s,'Fictief')",(c,cap,owner))
         eqreq=val("""INSERT INTO recipe_equipment_requirement(recipe_version_id,procedural_element_id,code,equipment_class_code,description,required_count,equipment_class_id)
@@ -6707,7 +6711,9 @@ def main(group="full"):
         con.execute("INSERT INTO recipe_parameter_limit(recipe_version_id,parameter_id,data_type,category,lower_value,upper_value,scaling) VALUES (%s,%s,'decimal','process_limit',60,70,'fixed')",(ver,p121))
         cls=val("INSERT INTO equipment_class(code,name) VALUES ('F121-PERS','Fictief') RETURNING id")
         eqs=[val("INSERT INTO equipment(code,name,hierarchy_id) VALUES (%s,'Fictieve pers',%s) RETURNING id",("F121-PERS"+str(i+1),w_hal)) for i in range(3)]
-        for e_ in eqs: con.execute("INSERT INTO equipment_class_assignment VALUES (%s,%s)",(e_,cls))
+        for e_ in eqs:
+            con.execute("INSERT INTO equipment_class_assignment VALUES (%s,%s)",(e_,cls))
+            con.execute("INSERT INTO equipment_status_history(equipment_id,revision,status,reason,created_by) VALUES (%s,1,'available','Fictief: gecontroleerd',%s)",(e_,owner))
         eq=eqs[0]
         ereq=val("INSERT INTO recipe_equipment_requirement(recipe_version_id,procedural_element_id,code,equipment_class_code,description,required_count) VALUES (%s,%s,'E-PERS','F121-PERS','Fictieve pers',1) RETURNING id",(ver,el["PH2"]))
         con.execute("UPDATE recipe_equipment_requirement SET equipment_class_id=%s WHERE id=%s",(cls,ereq))

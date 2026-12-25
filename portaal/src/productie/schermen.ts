@@ -132,7 +132,7 @@ export async function doorlooptijden() {
             h("p", { class: "sub" }, "Grijs is de wachttijd sinds de vorige stap, blauw de bewerking zelf."),
             liggendeStaven(
               d.stappen.map((s) => ({
-                label: `${s.stap} ${s.stapnaam.replace("Process Step ", "").length < 4 ? "" : s.stapnaam}`.trim(),
+                label: `${s.stap} ${s.stapnaam.replace(/^(Processtap|Process Step) /, "").length < 4 ? "" : s.stapnaam}`.trim(),
                 delen: [
                   { naam: "Wachten", waarde: s.wachten_mediaan ?? 0, klasse: "deel-wachten" },
                   { naam: "Bewerking", waarde: s.bewerking_mediaan, klasse: "deel-bewerking" },

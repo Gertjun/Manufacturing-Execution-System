@@ -1475,3 +1475,19 @@ Uitwerking van D160/K4 en K5. Migratie 0294 (alleen lezen), geen nieuwe bevoegdh
 - **Uitleg van begrippen** staat in één lijst (`gedeeld/explain.ts`) en verschijnt met de knop Uitleg naast de titel, ook zonder verbinding. Waarschuwingen en redenen van een blokkade blijven gewoon op het scherm. De uitgebreide hulp per rol blijft fase 10 (D99).
 - De teller bij Capaciteit telt alleen voor wie de capaciteit mag invullen.
 - Migratie 0300 voegt alleen leesfuncties toe.
+
+## D196 – Middel zonder technische status krijgt geen nieuw werk (bevinding 6, uitwerking van K10; 25 december 2026)
+
+- **Besluit K10 (Geert, 11 december 2026), nu uitgewerkt.** Is voor een middel nog nooit een technische status vastgelegd, dan is die onbekend. Onbekend telt niet als beschikbaar.
+- **Werkuitgifte** van een batch met zo'n middel wacht. De planner ziet dat al bij Bezetting en bij de controle.
+- **Lotstap:** de operator kan zo'n middel niet kiezen. Is het zonder verbinding toch gebruikt en gemeld, dan beoordeelt de ploegleider dat; hij mag het goedkeuren.
+- **De productie valt niet stil door een upgrade:** werk dat al is uitgegeven, start en loopt gewoon door.
+- Het systeem zet nooit zelf een status. Maintenance controleert het middel en legt de status vast, met een reden. De verse fictieve testdata heeft voor elk middel een status.
+- Migratie 0301.
+
+## D197 – Pakket, testdata en handleidingen na H5 (bevindingen 1, 5, 9, 34, 68, 116, 123 en 132; 25 december 2026)
+
+- **Uitpakken:** het pakket bevat alleen nog wat de server nodig heeft. Geen pad in de zip is langer dan 130 tekens. Is het pakket niet volledig uitgepakt, dan start het niet en zegt het wat te doen.
+- **Fictieve stapnamen** heten "Processtap 1" tot en met "Processtap 18" (wijzigt de voorbeeldnaam uit D1). Bestaande databases houden hun eigen namen.
+- **Testdata:** REF-RECEPT heeft een berekende hoeveelheid (regel DOSERING) en een uitvoeringskeuze (Rustig of Vlot). Order SCN-KEUZE heeft twee uitgegeven batches om die te proberen (D158).
+- **Handleidingen:** stilstand melden en beëindigen gebeurt op de vloer; Maintenance leest mee. De vier handleidingen blijven concept tot de Windows-test.

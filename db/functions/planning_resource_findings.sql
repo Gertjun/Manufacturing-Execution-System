@@ -1,12 +1,10 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- Planning: alleen vereisten van batchfasen (D148).
--- ---------------------------------------------------------------------
--- Middelen- en personeelstoets per job order. p_dispatch=false geeft planningswaarschuwingen
--- (inclusief overlap met nog niet vrijgegeven werk); true geeft vrijgaveblokkades.
--- Onbekende capaciteit blijft onbekend en is nooit 'voldoende'.
--- ---------------------------------------------------------------------
+-- H5 (bevinding 6, K10, D196): een middel zonder vastgelegde technische status is onbekend en telt niet als beschikbaar.
+-- Nieuwe werkuitgifte en een nieuwe middelkeuze in een lotstap wachten tot Maintenance een status vastlegt. Werk dat al is
+-- uitgegeven, loopt gewoon door. Achteraf gemeld gebruik zonder verbinding gaat naar de ploegleider, die het mag goedkeuren.
+
 CREATE OR REPLACE FUNCTION planning_resource_findings(p_job uuid,p_dispatch boolean) RETURNS text[]
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
 DECLARE j job_order%ROWTYPE; ctx record; f text[]:='{}'; r record; s jsonb; at timestamptz;
@@ -33,6 +31,9 @@ BEGIN
         IF (SELECT status FROM equipment_status_history WHERE equipment_id=r.equipment_id ORDER BY revision DESC LIMIT 1)='blocked'
            AND NOT 'equipment_blocked'=ANY(f) THEN
             f:=array_append(f,'equipment_blocked');
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM equipment_status_history WHERE equipment_id=r.equipment_id) AND NOT 'equipment_status_unknown'=ANY(f) THEN
+            f:=array_append(f,'equipment_status_unknown');
         END IF;
         IF r.minimum_capacity IS NOT NULL THEN
             IF r.capacity_property_definition_id IS NULL THEN

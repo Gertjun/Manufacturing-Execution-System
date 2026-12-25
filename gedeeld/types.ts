@@ -49,7 +49,7 @@ export interface Stap {
   grondstoffen?: { code: string; naam: string; eenheid: string | null; verplicht: boolean }[];
 }
 
-/** Middelenvereiste van een lotstap met keuze (D151). reden: waarom een kandidaat nu niet kan (class, area, capacity, capacity_unknown, blocked, in_use). */
+/** Middelenvereiste van een lotstap met keuze (D151). reden: waarom een kandidaat nu niet kan (class, area, capacity, capacity_unknown, blocked, status_unknown, in_use). */
 export interface EquipmentChoice { eis: string; omschrijving: string; aantal: number; gekozen: string[]; wacht?: boolean;
   kandidaten: { middel: string; naam: string; reden: string | null }[];
   /** #169 pakket 3 (D172): gebruikt gemeld zonder verbinding. "wacht": nog op deze pc; "review": de server legde het niet

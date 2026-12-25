@@ -655,8 +655,8 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   await page.getByLabel("Wachtwoord").fill("demo");
   await page.getByRole("button", { name: "Inloggen" }).click();
   await page.getByRole("heading", { name: "Kies een stap" }).waitFor();
-  await page.locator(".tegel", { hasText: "Process Step 1" }).first().click();
-  await page.getByRole("heading", { name: "Process Step 1" }).waitFor();
+  await page.locator(".tegel", { hasText: "Processtap 1" }).first().click();
+  await page.getByRole("heading", { name: "Processtap 1" }).waitFor();
   const klaarRij = page.locator(".rij", { hasText: vandaag.batchnummer });
   await klaarRij.waitFor();
 
@@ -1024,6 +1024,7 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   for (const [code, cap] of [["KC-E1", 1600], ["KC-E2", 1200]]) {
     const [{ id: e }] = await q("INSERT INTO fabriek.equipment(code,name,hierarchy_id) VALUES ($1,'Fictieve pers',$2) RETURNING id", [code, wpHal]);
     await q("INSERT INTO fabriek.equipment_class_assignment(equipment_id,equipment_class_id) VALUES ($1,$2)", [e, kcCls]);
+    await q("INSERT INTO fabriek.equipment_status_history(equipment_id,revision,status,reason,created_by) VALUES ($1,1,'available','Fictief: gecontroleerd',$2)", [e, wpPlanner]);
     const [{ id: c }] = await q("INSERT INTO fabriek.equipment_capability(equipment_id,property_definition_id) VALUES ($1,$2) RETURNING id", [e, kcCap]);
     await q("INSERT INTO fabriek.equipment_capability_revision(capability_id,revision,value,created_by,reason) VALUES ($1,1,$2,$3,'Fictief')", [c, cap, wpPlanner]);
   }

@@ -82,6 +82,16 @@ export async function uitvoeringUitzonderingen(c: Context) {
 }
 
 
+// Bevindingen 5 en 34 (H5): uitgegeven maar nog niet gestarte referentiebatches, met een berekende hoeveelheid en een uitvoeringskeuze.
+export async function referenceChoices(c: Context) {
+  const jobs = await planWeek(c, [{ product: "REF-PRD", slots: [2, 3, 20, 21].map(u => uren(c.stop, u)), eerste: 0, middelen: c.stam.referentie.choice }], "SCN-KEUZE");
+  await geefVrij(c, jobs.slice(0, 2), "mes.supervisor");
+  const { rows: [r] } = await c.k.eigenaar.query(`SELECT count(DISTINCT k.id)::int AS calculated FROM fabriek.control_recipe_calculation k
+    JOIN fabriek.control_recipe_revision v ON v.id=k.revision_id JOIN fabriek.control_recipe cr ON cr.id=v.control_recipe_id WHERE cr.job_order_id=ANY($1::uuid[])`, [jobs.slice(0, 2).map(j => j.id)]);
+  if (r.calculated !== 2) throw new Error("Berekende hoeveelheid ontbreekt in de Control Recipes van SCN-KEUZE");
+}
+
+
 // #151-D: geweigerde offline start via de gewone synchronisatieroute; dezelfde id bij herhaling.
 export async function offlineUitzonderingen(c: Context) {
   const { rows: [b] } = await c.k.eigenaar.query(`

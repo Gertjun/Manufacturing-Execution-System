@@ -125,6 +125,24 @@ try {
   await open("#/maintenance/middelen", "Middelenbeheer");
   check("119 locaties als boom, met Nederlandse niveaus", await page.locator('.tree-node[data-depth="2"]').count() > 0 && /Gebied/.test(await page.locator("main").innerText()));
 
+  // H5: onbekende status (6, D196), berekende hoeveelheid (5), uitvoeringskeuze (34) en uitleg voor autorisatiebeheer (36).
+  await open("#/maintenance/status", "Technische middelenstatus");
+  check("6 geen waarschuwing als elk middel een status heeft", !(await page.locator("main").innerText()).includes("nog geen technische status"));
+  await db.query("INSERT INTO equipment(code,name,hierarchy_id) SELECT 'E2E-NIEUW','Fictief nieuw middel',hierarchy_id FROM equipment WHERE code='REF-MIX-1'");
+  await page.getByRole("button", { name: "Vernieuwen", exact: true }).click();
+  await page.getByText("1 middel heeft nog geen technische status", { exact: false }).waitFor();
+  await shot("status-onbekend");
+  check("6 het onbekende middel staat bovenaan", (await page.locator("main table tbody tr").first().innerText()).startsWith("E2E-NIEUW"));
+  const [choice] = (await db.query(`SELECT j.id, (SELECT count(*)::int FROM recipe_execution_option x JOIN recipe_release r ON r.recipe_version_id=x.recipe_version_id WHERE r.id=j.recipe_release_id) AS options
+    FROM job_order j JOIN production_order o ON o.id=j.production_order_id WHERE o.external_reference='SCN-KEUZE' AND j.status='dispatched' ORDER BY j.code LIMIT 1`)).rows;
+  check("34 uitgegeven batch met een recept met twee uitvoeringskeuzes", choice?.options === 2, JSON.stringify(choice));
+  await signIn("mes.planner");
+  await page.goto(`${BASIS}/portaal/#/planning/batch/${choice.id}`); await page.getByRole("heading", { name: "Berekeningen" }).waitFor();
+  const calculation = await text(page.locator("section", { has: page.getByRole("heading", { name: "Berekeningen" }) }).last());
+  check("5 berekende hoeveelheid met herleiding", calculation.includes("DOSERING") && calculation.includes("120 kg"), calculation.slice(0, 400));
+  await signIn("mes.security.b");
+  check("36 autorisatiebeheer krijgt uitleg over het aparte beheerkanaal", await page.getByText("beveiligde beheerkanaal", { exact: false }).isVisible());
+
   console.log("\nKwaliteit en invoerscherm");
   const [batch] = (await db.query(`SELECT b.batchnummer FROM batch b JOIN keuring k ON k.stapregistratie_id IN (SELECT id FROM stapregistratie WHERE batch_id=b.id) JOIN job_order j ON j.batch_id=b.id ORDER BY b.batchnummer DESC LIMIT 1`)).rows;
   await signIn("mes.quality.approver");

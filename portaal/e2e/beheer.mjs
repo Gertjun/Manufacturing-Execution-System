@@ -71,7 +71,7 @@ try {
   check("Process Engineer komt in het configuratieportaal", page.url().includes("#/beheer"));
 
   await page.locator(".stappenlijst a", { hasText: "PS3" }).click();
-  await page.getByRole("heading", { name: "PS3 Process Step 3" }).waitFor();
+  await page.getByRole("heading", { name: "PS3 Processtap 3" }).waitFor();
   await page.getByRole("button", { name: "Naam wijzigen" }).click();
   await dialoog().getByLabel("Naam").fill("Mengen");
   await dialoog().getByRole("button", { name: "Opslaan" }).click();
@@ -259,7 +259,7 @@ try {
   await logTabel.locator("tbody tr").first().waitFor();
   const log = await logTabel.innerText();
   await shot("04-logboek");
-  check("Logboek: naamwijziging stap", log.includes("naam: Process Step 3 naar Mengen"), log.slice(0,1200));
+  check("Logboek: naamwijziging stap", log.includes("naam: Processtap 3 naar Mengen"), log.slice(0,1200));
   check("Logboek: tolerantie 5 naar 8", log.includes("tolerantie: 5 naar 8"), log.slice(0,1200));
   check("Logboek: pc-koppeling", log.includes("PC-01: PS3") && log.includes("Stap toegevoegd aan de pc"), log.slice(0,1200));
   check("Logboek toont geen wachtwoord-hash", !log.includes("$2a$") && !log.includes("hash"));

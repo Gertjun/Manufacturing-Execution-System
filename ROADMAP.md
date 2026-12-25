@@ -206,6 +206,7 @@ Schema 0226 vergelijkt de bevroren Control Recipes voor een expliciete D141-kand
 
 - #188 **Server weigert een te vroege start nog niet (gevonden bij D186, bestond al)** — Werk van een latere dag staat niet op de schermen, maar een rechtstreeks verzoek aan de server wordt aangenomen. Voorstel: de server laat een batch van een latere dag alleen starten als de ploegleider hem naar voren heeft gehaald. Eerst nagaan wat dat betekent voor invoer die zonder verbinding is gedaan en voor het maken van de testdata.
 - #190 **Schermtest B4-04 is soms wisselvallig** — "Waarden bevestigen en dan naar een stap" faalde twee keer en slaagde in alle herhalingen; de oorzaak is nog niet gevonden. De test meldt nu wat er op het scherm stond. Nalopen zodra dat bekend is: een kort leeg scherm bij het verversen, of toch een oud scherm dat eroverheen komt.
+- #192 **Rollenbeheer (K3) aanzetten of uit laten** — het zelf samenstellen van rollen is als proef gebouwd (0261, `tools/security-gui`) en staat uit. Aanzetten vraagt een eigen programma op de beheer-pc, een beveiligde verbinding met de echte server, een herstelproef en een beveiligingsreview (SEC-R01 t/m R11). Advies: uit laten tot de echte server wordt ingericht; de vaste rollen werken gewoon. Besluit door Geert.
 
 ### Aanvullend herstelprogramma H1–H6 onder #160 (11 december 2026)
 
@@ -219,7 +220,7 @@ Schema 0226 vergelijkt de bevroren Control Recipes voor een expliciete D141-kand
 | H2 (16) | 7, 12, 16 volgens de matrix; 17, 27 en 62 (D184, schema 0291); 86 (D185, schema 0292); 13, 40 en naar voren halen (K2) (D186, schema 0293); 8, 11 en 18 en stapcapaciteit als indicatie (K9) (D187, schema 0294); batches later indelen in een lot (D188, schema 0295); 81 en 83 (D189, schema 0296); 88 (#189, D190, schema 0297); 79 (D191, schema 0298) | Alles gebouwd. Wacht op beoordeling en de Windows-hertest; vervolgpunten #188 en #190. |
 | H3 (15) | H3a genealogie (82, 98, 101) technisch GO, schema 0274 | Alles gebouwd: 39, 43, 97, 102 en 105 nagelopen; 103; 78, 92, 95 en #191 (D192, D193, schema 0299); 41, 104 en #187 (D194). Wacht op beoordeling en de Windows-hertest. |
 | H4 (64) | #183, #184 en #185; de schermpunten (D195, schema 0300) | Alles gebouwd; Engels (42) komt na de pilot. Wacht op beoordeling en de Windows-hertest. |
-| H5 (15) | Rollenbeheer (K3) begrensd GO, nog niet actief | Pakket en back-up (109), dataset, handleidingen, activeren van K3. Niet opnieuw nagelopen. |
+| H5 (15) | Pakket en back-up (1, 30, 38, 108–110, 123), dataset (5, 6, 34, 68), handleidingen (9, 36, 116, 132) (D196, D197, schema 0301) | Gebouwd. Rollenbeheer (K3) is als proef gebouwd en staat uit; aanzetten vraagt een besluit van Geert (#192). Wacht op beoordeling en de Windows-hertest. |
 | H6 | – | Volledig, na H1–H5 |
 
 
@@ -341,7 +342,7 @@ Schema 0207 bevat de intern gevalideerde voltooiings- en herwerkcorrectie van [i
 
 ## Werkafspraken
 
-- Nieuwe taken met het volgende vrije nummer (nu #192); gebouwde nummers in CHANGELOG onder Unreleased, geen nieuwe versie zonder releaseverzoek.
+- Nieuwe taken met het volgende vrije nummer (nu #193); gebouwde nummers in CHANGELOG onder Unreleased, geen nieuwe versie zonder releaseverzoek.
 - Faseacceptatie volgens docs/mes/ACCEPTANCE-CRITERIA.md en D88; eigenaar merget. Geen automatische release.
 
 Fase 1 (0058): personeelsrechten en koppeling afgeschermd; gecontroleerde identiteitsoverdracht, kwalificaties, UI en testbewijs nog open.
