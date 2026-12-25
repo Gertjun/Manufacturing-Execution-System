@@ -97,6 +97,8 @@ Let op: deze skills willen vaak connectors (ERP, CMMS, Microsoft 365) of bedrijf
 - Kwaliteitswaarden (D192): een test die een kwaliteitsmeting wijzigt of een tweede waarde vastlegt, doet dat vóór het keuringsbesluit; daarna weigert de database elke weg, ook als eigenaar. Een open dubbele invoer of gemelde tikfout houdt "vrijgegeven" tegen, ook bij een rechtstreekse `UPDATE keuring`.
 - Bevestigd werk (#184): `confirmed-work:v1` in de opslag van de pc bewaart wat de server na een eigen start of afronding antwoordde. Een schermproef die een nieuwe start nabootst, wist die sleutel samen met de wachtrij.
 - Lotnummers (D189): herken een lot nooit aan `L-`. Gebruik `isBatchNumber`/`isLotNumber` uit `gedeeld/nummers.ts`; de vorm is per product instelbaar. Een lot met uitgegeven nummer krijgt dat nummer, een getypt nummer mag alleen zonder instelling.
+- Nieuwe migratie: begin met `SET search_path=fabriek,public;`. De pakketten zetten dat zelf, maar `tests/test_migraties.sh` niet; draai die proef lokaal na elke migratie.
+- Schermproeven draaien op de gebouwde schermen (`dist`): eerst `npm run build` in invoer en portaal, anders test je de vorige versie.
 - Middelstatus (D196): een middel zonder technische status blokkeert de werkuitgifte en de middelkeuze in een lotstap. Een fixture die een middel aanmaakt, legt ook een status vast (`equipment_technical_status`), tenzij de proef juist over onbekend gaat.
 - Start met verwachting (D177): `expected_attempt` telt alle registraties van die stap voor de batch of het lot, niet de kolom `poging` (die telt soms per receptfase).
 ## MES-architectuur (D89)

@@ -1,10 +1,6 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- H5 (bevinding 6, K10, D196): een middel zonder vastgelegde technische status is onbekend en telt niet als beschikbaar.
--- Nieuwe werkuitgifte en een nieuwe middelkeuze in een lotstap wachten tot Maintenance een status vastlegt. Werk dat al is
--- uitgegeven, loopt gewoon door. Achteraf gemeld gebruik zonder verbinding gaat naar de ploegleider, die het mag goedkeuren.
-
 CREATE OR REPLACE FUNCTION planning_resource_findings(p_job uuid,p_dispatch boolean) RETURNS text[]
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
 DECLARE j job_order%ROWTYPE; ctx record; f text[]:='{}'; r record; s jsonb; at timestamptz;
