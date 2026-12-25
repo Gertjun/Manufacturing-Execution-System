@@ -1,9 +1,7 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- NULL p_new_code: nieuwe revisie van dezelfde identiteit (verwachte laatste
--- revisie verplicht). Anders een nieuwe identiteit binnen hetzelfde product.
--- Alle inhoudsinserts passeren de bestaande guards en persoonlijke audittriggers.
+-- Kopiëren zet de referentieformule vóór de grenzen: een meeschalende grens heeft haar nodig.
 CREATE OR REPLACE FUNCTION recipe_duplicate(p_source uuid,p_expected integer,p_new_code text,
     p_expected_latest integer,p_name text,p_description text)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
@@ -14,8 +12,8 @@ DECLARE
     tbl text; ref_key text; item jsonb; mapped jsonb; token_list jsonb;
     ids jsonb := '{}'::jsonb;
     tables CONSTANT text[] := ARRAY[
-      'recipe_procedural_element','recipe_dependency','recipe_parameter','recipe_parameter_limit',
-      'recipe_formula','recipe_material_requirement','recipe_equipment_requirement',
+      'recipe_procedural_element','recipe_dependency','recipe_formula','recipe_parameter','recipe_parameter_limit',
+      'recipe_material_requirement','recipe_equipment_requirement',
       'recipe_personnel_requirement','recipe_instruction','recipe_specification_link',
       'recipe_lot_rule','recipe_compatibility_rule','recipe_scaling_rule','recipe_scaling_input',
       'recipe_scaling_binding','recipe_scaling_expression','recipe_step_binding',

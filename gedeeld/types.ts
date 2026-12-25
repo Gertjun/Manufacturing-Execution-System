@@ -20,6 +20,8 @@ export interface Veld {
   decimalen?: number | null;
   /** Eigen grenzen per product; vervangen dan alle vier de grenswaarden (sinds 0.29.0, D55). */
   per_product?: GrensPerProduct[];
+  /** D185: grenzen uit de vastgestelde productspecificatie, per product. */
+  specification_per_product?: { product: string; grens_min: number | null; grens_max: number | null }[];
   /** Wie meet: de operator of Kwaliteit (sinds 0.37.0, #64). Ontbreekt in een oudere configuratie: productie. */
   gemeten_door?: "productie" | "kwaliteit";
   /** W46-12-A: doel van de meting (procesregelkaart of productregelkaart). */
@@ -93,7 +95,13 @@ export interface VeldMetWaarde {
   gemeten_door?: "productie" | "kwaliteit";
   /** Receptwaarden uit de Control Recipe (#120.7); alleen bij een gekoppeld veld van een batch met Control Recipe. */
   recept?: Recept;
+  /** D185: vastgestelde productspecificatie van Kwaliteit; geldt ook als het veld niet in het recept staat. */
+  specification?: { grens_min: number | null; grens_max: number | null } | null;
   waarde: Waarde | null;
+  /** D193: toelichtingen; current = hoort bij de waarde die nu geldt. */
+  notes?: { id: string; note: string; written_by: string; written_at: string; current: boolean }[];
+  /** D192: gemelde tikfout die nog op een beoordeling wacht. */
+  correction?: { id: string; setting: number | null; measured: number; reason: string; requested_by: string; requested_at: string };
 }
 
 /** Doelwaarde en grenzen per soort uit de Control Recipe-revisie van de registratie (#120.7, D124/C2). */
@@ -183,6 +191,8 @@ export interface Registratie {
   contextPending?: boolean;
   /** Geschiedenis van een batch of lot (D175): receptfase, voorkomen en poging binnen die fase. */
   recipe_phase?: { element_code: string; element_name: string; repeat_no?: number; repeat_count?: number; attempt_no?: number | null };
+  /** Status van de batch of het lot nu (#185); ontbreekt bij een oudere kopie. */
+  subject_status?: string | null;
 }
 
 export interface Instructie {

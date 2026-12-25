@@ -182,7 +182,7 @@ try {
   await page.route(formationPath,route=>hasFormation?route.fulfill({json:{
     schema_version:1,lot:{id:sourceId,number:lotNumber},read_at:"2026-01-02T03:04:06Z",
     sections:{
-      current_members:recorded([{batch_id:sourceId,batch_number:batchNumber}]),
+      current_members:recorded([{batch_id:sourceId,batch_number:batchNumber,production_order_code:"PO-FICTIEF"}]),
       formation:recorded({
         lot_id:sourceId,work_request_id:sourceId,work_request_code:"WR-FICTIEF",production_order_id:sourceId,
         production_order_code:"PO-FICTIEF",nominal_batch_count:2,actual_batch_count:1,

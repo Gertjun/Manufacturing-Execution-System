@@ -302,7 +302,17 @@ try {
   await page.emulateMedia({ media: "screen" });
 
   console.log("\nAfwijkingen en herbewerkingen");
+  // D193 (95): fictieve toelichting bij de nieuwste afwijking; de lijst toont recept, stand en toelichting.
+  const [noted] = await q(`SELECT w.id, w.stapregistratie_id FROM fabriek.waarde_actueel w JOIN fabriek.control_recipe_execution_link x ON x.stapregistratie_id = w.stapregistratie_id
+    WHERE w.markering <> 'ok' AND w.ingevoerd_op > now() - interval '25 days' ORDER BY w.ingevoerd_op DESC, w.id LIMIT 1`);
+  await q("INSERT INTO fabriek.measurement_note(id,value_id,note,written_by) SELECT gen_random_uuid(),$1,'Fictief: koeling viel even uit',id FROM fabriek.gebruiker WHERE gebruikersnaam='mes.operator'", [noted.id]);
   await page.getByRole("link", { name: "Afwijkingen" }).click();
+  const notedRow = page.locator("tbody tr", { hasText: "Fictief: koeling viel even uit" });
+  await notedRow.waitFor();
+  const notedText = await notedRow.innerText();
+  check("D193 Afwijkingen: recept met revisie, stand en toelichting met naam in de regel", /revisie \d+/.test(notedText) && notedText.includes("mes.operator")
+    && /Wacht op besluit|Stap vrijgegeven|Afgekeurd|Herbewerken|Batch in beoordeling|Geen keuring in deze stap|Batch afgekeurd/.test(notedText), notedText);
+  if (process.env.MES_SCREENSHOTS === "review") await page.screenshot({ path: `${SHOTS}/d193-afwijkingen.png` });
   await page.locator(".tabel tbody tr").first().waitFor();
   await page.selectOption("#f-soort", "buiten_grens");
   await page.waitForTimeout(500);

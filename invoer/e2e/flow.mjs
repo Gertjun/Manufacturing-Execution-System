@@ -196,18 +196,15 @@ try {
 
   console.log("\nLot samenstellen in PS16");
   await page.goto(`${BASIS}/invoer/#/stap/PS16`);
-  await page.getByRole("heading", { name: "Batches klaar voor een lot" }).waitFor();
-  check("Lotvoorstel zichtbaar, nog niet te kiezen (B-2026-0005 niet klaar)",
-    (await page.locator(".plan .rij", { hasText: "Lotvoorstel 1" }).locator(".label-wacht", { hasText: "Nog niet klaar" }).count()) === 1);
-  for (const n of ["B-2026-0001", "B-2026-0002", "B-2026-0003", "B-2026-0004"]) await page.locator("label.rij", { hasText: n }).click();
-  await page.getByLabel("Lotnummer").fill("L-2026-0001");
-  await shot("07-lot-samenstellen");
-  await page.getByRole("button", { name: "Lot samenstellen" }).click();
-  await page.getByRole("dialog").getByRole("heading", { name: "Afwijken van lotvoorstel 1?" }).waitFor();
-  check("Afwijken van het voorstel vraagt een reden", true);
-  await page.getByRole("dialog").getByLabel("Reden").fill("B-2026-0005 nog niet klaar");
-  await page.getByRole("dialog").getByRole("button", { name: "Verder" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Samenstellen" }).click();
+  // D191: geen lot van losse batches meer; een lot komt uit de planning.
+  await page.getByText("Er is nu geen lot om te vormen.").waitFor();
+  check("D191 lotstap zonder losse batches of lotvoorstellen", (await page.getByRole("button", { name: "Lot samenstellen" }).count()) === 0 && (await page.getByText("Lotvoorstel").count()) === 0);
+  await shot("07-lotstap-leeg");
+  // Een lot zonder recept bestaat alleen nog als historie: de eigenaar bouwt het na.
+  const legacyRegistration = crypto.randomUUID();
+  await q(`SELECT fabriek.maak_lot('L-2026-0001', ARRAY(SELECT id FROM fabriek.batch WHERE batchnummer IN ('B-2026-0001','B-2026-0002','B-2026-0003','B-2026-0004')),
+      (SELECT id FROM fabriek.pc ORDER BY naam LIMIT 1), (SELECT id FROM fabriek.operator WHERE actief ORDER BY naam LIMIT 1), NULL, $1, 'B-2026-0005 nog niet klaar')`, [legacyRegistration]);
+  await page.goto(`${BASIS}/invoer/#/reg/${legacyRegistration}`);
   await page.getByRole("heading", { name: "L-2026-0001" }).waitFor();
   await page.waitForTimeout(1200);
   const [lot] = await q("SELECT count(*) AS n FROM fabriek.batch b JOIN fabriek.lot l ON l.id = b.lot_id WHERE l.lotnummer = 'L-2026-0001'");
@@ -397,15 +394,24 @@ try {
   const choicesBody=await choicesResponse.json();
   if(choicesResponse.status()!==200||!Array.isArray(choicesBody)||!choicesBody.some(x=>x.id===resourceEquipment.id))
     throw new Error("F4-115-G actuele middelkeuze: "+choicesResponse.status()+" "+JSON.stringify(choicesBody));
-  const resourceSection = page.locator("section").filter({has:page.getByRole("heading",{name:"Middelstilstand (online)",exact:true})});
+  const resourceSection = page.locator("section").filter({has:page.getByRole("heading",{name:"Middelen met stilstand",exact:true})});
   const resourceRow = resourceSection.locator(".rij").filter({hasText:"F115-FLOW-E"});
-  await resourceRow.getByRole("button",{name:"Melden",exact:true}).waitFor();
-  check("F4-115-G stap- en middelbediening afzonderlijk",await page.getByRole("button",{name:"Stilstand melden",exact:true}).isVisible());
-  await resourceRow.getByRole("button",{name:"Melden",exact:true}).click();
+  // D187 (D160/K4): one entry for step and equipment downtime.
+  // A slow answer: the button waits for the equipment of this workstation instead of silently leaving it out.
+  await page.route("**/stilstand/middelen/keuzes**",async route=>{await new Promise(r=>setTimeout(r,1500));await route.continue();});
+  await page.getByRole("link",{name:"Stappen",exact:true}).click();
+  await page.getByRole("heading",{name:"Kies een stap",exact:true}).waitFor();
+  await page.goto(`${BASIS}/invoer/#/stap/PS4`);
+  await page.getByRole("button",{name:"Stilstand melden",exact:true}).click();
+  const targetChoice=page.getByRole("dialog").getByLabel(/Wat staat stil/);
+  await targetChoice.waitFor();
+  check("D187 één ingang: de hele stap of een middel",(await targetChoice.locator("option").allInnerTexts()).join("|").includes("Middel F115-FLOW-E — Fictief testmiddel")&&(await targetChoice.inputValue())==="step");
+  await page.unroute("**/stilstand/middelen/keuzes**");
+  await targetChoice.selectOption(resourceEquipment.id);
   await page.getByRole("dialog").getByLabel("Oorzaak").selectOption("STOR-MACH");
   await page.getByRole("dialog").getByLabel(/Toelichting/).fill("Fictieve middelstoring");
   const resourceOpen = page.waitForResponse(r=>r.url().endsWith("/stilstand/middelen")&&r.request().method()==="POST");
-  await page.getByRole("dialog").getByRole("button",{name:"Melden",exact:true}).click();
+  await page.getByRole("dialog").getByRole("button",{name:"Stilstand melden",exact:true}).click();
   const resourceResponse = await resourceOpen;
   check("F4-115-G echte API-opening",resourceResponse.status()===200);
   const resourceRecord = await resourceResponse.json();
@@ -418,7 +424,7 @@ try {
   const resourceClose = page.waitForResponse(r=>r.url().endsWith("/stilstand/middelen/"+resourceRecord.id+"/einde")&&r.request().method()==="POST");
   await page.getByRole("dialog").getByRole("button",{name:"Beëindigen",exact:true}).click();
   check("F4-115-G echte API-afsluiting",(await resourceClose).status()===200);
-  await resourceRow.getByRole("button",{name:"Melden",exact:true}).waitFor();
+  await resourceSection.waitFor({state:"detached"});
   const [resourceClosed] = await q("SELECT eind_op,eind_notitie FROM stilstand WHERE id=$1",[resourceRecord.id]);
   check("F4-115-G afgesloten registratie met notitie",resourceClosed?.eind_op!=null&&resourceClosed.eind_notitie==="Fictief hersteld");
   const [resourceStatus] = await q("SELECT count(*)::int AS n FROM equipment_status_history WHERE equipment_id=$1",[resourceEquipment.id]);
@@ -610,8 +616,27 @@ try {
   await qualitySaveDialog.getByRole("button", { name: "Opslaan" }).click();
   await page.getByRole("button", { name: "Vrijgeven" }).and(page.locator(":not([disabled])")).waitFor();
   const qualityField = page.locator(".veld", { hasText: "S2.2" });
-  check("H6-092: opgeslagen kwaliteitsmeting heeft geen directe correctieknop", (await qualityField.getByText("Kwaliteitsmeting: geen directe correctie.", { exact: true }).count()) === 1 && (await qualityField.getByRole("button", { name: "Corrigeer", exact: true }).count()) === 0);
+  check("H6-092: opgeslagen kwaliteitsmeting heeft geen directe correctieknop", (await qualityField.getByRole("button", { name: "Corrigeer", exact: true }).count()) === 0);
   await shot("14d-meting-kwaliteit");
+  // D192: tikfout melden; de waarde verandert pas als iemand anders van Kwaliteit de melding goedkeurt.
+  await qualityField.getByRole("button", { name: "Tikfout melden" }).click();
+  const typing = page.getByRole("dialog");
+  await typing.getByLabel(/^Juiste waarde/).fill("415"); await typing.getByLabel("Wat ging er mis?").fill("Cijfers verwisseld");
+  await typing.getByRole("button", { name: "Melden", exact: true }).click();
+  await qualityField.getByText("Tikfout gemeld").waitFor();
+  const reported = await qualityField.innerText();
+  check("D192 gemeld: de oude waarde geldt nog, de juiste staat erbij, en je beoordeelt je eigen melding niet", reported.includes("412") && reported.includes("415") && reported.includes("Cijfers verwisseld")
+    && reported.includes("Iemand anders van Kwaliteit beoordeelt je melding") && (await qualityField.getByRole("button", { name: "Goedkeuren" }).count()) === 0, reported);
+  check("D192 vrijgeven kan niet met een open melding, met uitleg", await page.getByRole("button", { name: "Vrijgeven", exact: true }).isDisabled() && (await page.locator(".balk-onder .hint").innerText()).includes("gemelde tikfout"));
+  await shot("14d-tikfout-gemeld");
+  const second = (await api("POST", "/auth/login", null, { gebruikersnaam: "mes.quality.approver", wachtwoord: "demo", pc: "PC-02" })).body.token;
+  const pending192 = (await api("GET", `/registraties/${regPs2.body.id}`, second)).body.velden.find((v) => v.code === "S2.2").correction;
+  const approved = await api("POST", `/registraties/${regPs2.body.id}/tikfouten/${pending192.id}/besluit`, second, { besluit: "goedkeuren", wachtwoord: "demo" });
+  check("D192 een tweede persoon keurt goed", approved.status === 200, JSON.stringify(approved.body));
+  await page.reload();
+  await qualityField.getByText("Gecorrigeerd", { exact: true }).waitFor();
+  check("D192 de juiste waarde geldt nu, en vrijgeven kan weer", (await qualityField.locator(".veld-waarde").innerText()).includes("415") && (await qualityField.getByText("Tikfout gemeld").count()) === 0
+    && await page.getByRole("button", { name: "Vrijgeven", exact: true }).isEnabled());
   await page.getByRole("button", { name: "Vrijgeven" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Vrijgeven" }).click();
   await page.getByRole("dialog").getByLabel("Je eigen wachtwoord").fill("demo");

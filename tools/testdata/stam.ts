@@ -44,6 +44,7 @@ export async function maakStam(k: Kern, beginSim: Date): Promise<Stam> {
   await maakEenheid("FRACTIE", "Massafractie", [0, 0, 0, 0, 0, 0, 0], "ratio", "PROC", "%", "Procent", [1, 100]);
   await maakEenheid("DICHTHEID", "Dichtheid", [-3, 1, 0, 0, 0, 0, 0], "ratio", "GL", "g/l", "Gram per liter", [1, 1]);
   await maakEenheid("LENGTE", "Lengte", [1, 0, 0, 0, 0, 0, 0], "ratio", "UM", "µm", "Micrometer", [1, 1000000]);
+  await maakEenheid("VISCOSITEIT", "Viscositeit", [-1, 1, -1, 0, 0, 0, 0], "ratio", "MPAS", "mPa·s", "Millipascalseconde", [1, 1000]);
   await maakEenheid("VOLUME", "Volume", [3, 0, 0, 0, 0, 0, 0], "ratio", "L", "l", "Liter", [1, 1000]);
 
   // Gebied en middelen: één site met een productiehal; acht mengers met capaciteit in kg.

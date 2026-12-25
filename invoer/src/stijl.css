@@ -165,6 +165,8 @@ input[aria-invalid="true"] { border-color: var(--grens); border-width: 3px; }
 .conflict-lijst { display: grid; grid-template-columns: auto 1fr; gap: var(--space-1) var(--space-3); margin: 0; }
 .conflict-lijst dt { color: var(--inkt-zacht); }
 .conflict-lijst dd { margin: 0; }
+.measurement-notes { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.measurement-notes p { margin: 0; flex: 1 1 320px; }
 .conflict-knoppen { display: flex; gap: var(--space-2); flex-wrap: wrap; }
 .veld-fout { flex-basis: 100%; margin: 0; color: var(--grens); font-weight: 700; font-size: var(--text-sm); }
 .veld-fout:empty { display: none; }

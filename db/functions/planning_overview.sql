@@ -1,9 +1,7 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- Overzicht: open orders (en desgewenst afgesloten), met work requests en job orders binnen scope.
--- Geplande job orders zijn zichtbaar zonder batchnummer.
-CREATE FUNCTION planning_overview(p_include_closed boolean) RETURNS jsonb
+CREATE OR REPLACE FUNCTION planning_overview(p_include_closed boolean) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
 DECLARE actor uuid; result jsonb;
 BEGIN
@@ -14,7 +12,12 @@ BEGIN
             'due_at',o.due_at,'priority',o.priority,'external_reference',o.external_reference,'description',o.description,
             'status',o.status,'change_no',o.change_no,
             'can_manage',coalesce(authorization_permits(actor,'planning.order.manage',NULL,o.product_id,NULL),false),
-            'requests',coalesce((SELECT jsonb_agg(jsonb_build_object('id',w.id,'code',w.code,'hierarchy_id',w.hierarchy_id,
+            -- D188: batches van deze order die (nog) geen lot hebben of in een lot van een andere order zitten.
+            'jobs',coalesce((SELECT jsonb_agg(planning_job_json(j.id) ORDER BY j.sequence,j.code)
+                FROM job_order j LEFT JOIN work_request w ON w.id=j.work_request_id
+               WHERE j.production_order_id=o.id AND w.production_order_id IS DISTINCT FROM o.id
+                 AND planning_can_read(actor,j.hierarchy_id,o.product_id)),'[]'),
+            'requests',coalesce((SELECT jsonb_agg(jsonb_build_object('id',w.id,'code',w.code,'lot_number',(SELECT n.number FROM lot_number n WHERE n.work_request_id=w.id),'hierarchy_id',w.hierarchy_id,
                     'hierarchy_code',h.code,'norm_recipe_release_id',w.norm_recipe_release_id,'nominal_batch_count',w.nominal_batch_count,
                     'deviation_reason',w.deviation_reason,'description',w.description,'status',w.status,'change_no',w.change_no,
                     'jobs',coalesce((SELECT jsonb_agg(planning_job_json(j.id) ORDER BY j.sequence,j.code) FROM job_order j WHERE j.work_request_id=w.id),'[]'))
@@ -22,9 +25,11 @@ BEGIN
                 FROM work_request w JOIN equipment_hierarchy h ON h.id=w.hierarchy_id
                WHERE w.production_order_id=o.id AND planning_can_read(actor,w.hierarchy_id,o.product_id)),'[]')) AS data
           FROM production_order o JOIN product p ON p.id=o.product_id JOIN measurement_unit u ON u.id=o.measurement_unit_id
-         WHERE (p_include_closed OR o.status IN ('draft','released'))
+         WHERE (p_include_closed OR o.status IN ('draft','released') OR EXISTS (SELECT 1 FROM job_order j JOIN batch b ON b.id=j.batch_id
+                 WHERE j.production_order_id=o.id AND j.work_request_id IS NULL AND j.status='completed' AND b.lot_id IS NULL AND b.status<>'afgekeurd'))
            AND (planning_can_read(actor,NULL,o.product_id) OR EXISTS (SELECT 1 FROM work_request w
-                 WHERE w.production_order_id=o.id AND planning_can_read(actor,w.hierarchy_id,o.product_id)))
+                 WHERE w.production_order_id=o.id AND planning_can_read(actor,w.hierarchy_id,o.product_id))
+                OR EXISTS (SELECT 1 FROM job_order j WHERE j.production_order_id=o.id AND planning_can_read(actor,j.hierarchy_id,o.product_id)))
     ) x;
     RETURN jsonb_build_object('orders',result);
 END $$;

@@ -102,7 +102,7 @@ const LEES = ["execution.read","inspection.read","engineering.execution.read","a
 const UITVOER = ["execution.start","execution.record","execution.complete","execution.correct","inspection.start","inspection.record","inspection.decide"];
 export const magInvoer = () => !!rechten()?.personal && !!rechten()?.linkedPerson &&
   heeftRecht(...LEES) && heeftProductRecht(...UITVOER);
-export const magMeldingen = () => !!rechten()?.personal && heeftRecht("analysis.execution.read","execution.correct","inspection.decide","planning.manage","operations.rework.order");
+export const magMeldingen = () => !!rechten()?.personal && heeftProductRecht("execution.correct","inspection.decide","planning.manage","operations.rework.order","recipe.draft.manage");
 export const magNalevering = () => !!rechten()?.personal && heeftRecht("execution.correct");
 export const magEtiketten = () => !!rechten()?.personal && heeftRecht(...LEES);
 export const magDisplay = () => rechten()?.personal === false && heeftRecht("display.downtime.read");
@@ -140,6 +140,7 @@ export const PORTALEN: Portaal[] = [
     { pad: "middelen", naam: "Middelenbeheer", toegestaan: magMiddelenbeheer },
     { pad: "capaciteiten", naam: "Eigenschappen en capaciteit", toegestaan: magMiddelenbeheer },
     { pad: "status", naam: "Technische middelenstatus", toegestaan: magMiddelenstatus },
+    { pad: "middelkaart", naam: "Middelkaart", toegestaan: () => magMiddelenbeheer() || magMiddelenstatus() },
     { pad: "werkstations", naam: "Werkstationkoppelingen", toegestaan: magWerkstationbeheer },
     { pad: "middelstilstand", naam: "Actuele middelstilstand", toegestaan: magMiddelstilstand },
   ]},
@@ -182,7 +183,6 @@ export const PORTALEN: Portaal[] = [
     { pad: "dag", naam: "Stappen plannen", toegestaan: planningLees },
     { pad: "overzicht", naam: "Dagoverzicht", toegestaan: planningLees },
     { pad: "route", naam: "Batchroute", toegestaan: planningLees },
-    { pad: "lots", naam: "Lotvoorstellen", toegestaan: planningLees, teller: async () => (await haal<unknown[]>("/planning/lotvoorstellen")).length },
     { pad: "producten", naam: "Producten", toegestaan: planningLees },
     { pad: "capaciteit", naam: "Capaciteit", toegestaan: planningLees, teller: async () => (await haal<{ nog_invullen: number }>("/planning/capaciteit")).nog_invullen },
     { pad: "werkvrijgave", naam: "Productieorders en werkuitgifte", toegestaan: magWerkplanning },

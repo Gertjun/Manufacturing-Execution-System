@@ -127,6 +127,34 @@ try {
     check("Een materiaal zonder grondstof in een uitvoerbare fase blokkeert de vrijgave", nu.includes("material_not_registrable"), nu.join(","));
     check("Een schalend materiaal in een lotfase blokkeert de vrijgave", nu.includes("lot_material_scaling_unsupported"), nu.join(","));
     check("Een lotmateriaal zonder lotgrondslag blokkeert de vrijgave", nu.includes("lot_material_scale_missing"), nu.join(","));
+
+    // D184 (H2, bevinding 62): een materiaal dat de operator niet ziet of niet eenduidig kan vastleggen, houdt de vrijgave tegen.
+    const materialCase = async (change, args = []) => {
+      await db.query("SAVEPOINT material_case");
+      await db.query("SET LOCAL session_replication_role = replica");
+      await db.query("DELETE FROM recipe_material_requirement WHERE recipe_version_id = $1 AND code LIKE 'E2E-%'", [ver.id]);
+      await db.query(change, args);
+      const rows = (await db.query("SELECT code, detail FROM recipe_release_blockers($1) WHERE code LIKE 'material%' ORDER BY code", [ver.id])).rows;
+      await db.query("ROLLBACK TO SAVEPOINT material_case");
+      return rows.map((row) => `${row.code}: ${row.detail}`).join(" | ");
+    };
+    const addMaterial = `INSERT INTO recipe_material_requirement(recipe_version_id,formula_id,procedural_element_id,material_version_id,code,direction,quantity,unit,scaling,measurement_unit_id)
+      SELECT $1,$2,$3::uuid,v.id,'E2E-EXTRA',$5,40,'kg','linear',$4 FROM material_definition_version v JOIN material_definition d ON d.id=v.material_definition_id WHERE d.code='MAT-GS-A'`;
+    const [parent] = (await db.query("SELECT parent_id AS id FROM recipe_procedural_element WHERE id = $1", [ver.fase])).rows;
+    const clean = await materialCase("SELECT 1");
+    check("D184 het recept uit de testdata heeft geen van deze blokkades", clean === "", clean);
+    const loose = await materialCase(addMaterial, [ver.id, ver.formule, null, ver.kg, "input"]);
+    check("D184 een ingaand materiaal zonder receptfase blokkeert de vrijgave", loose.startsWith("material_without_phase: Materiaal E2E-EXTRA hoort bij geen receptfase"), loose);
+    const above = await materialCase(addMaterial, [ver.id, ver.formule, parent.id, ver.kg, "input"]);
+    check("D184 een ingaand materiaal op een bewerking boven de receptfase blokkeert de vrijgave", above.startsWith("material_without_phase:"), above);
+    const product = await materialCase(addMaterial, [ver.id, ver.formule, null, ver.kg, "output"]);
+    check("D184 een uitgaand product zonder receptfase blijft toegestaan", product === "", product);
+    const twice = await materialCase(addMaterial, [ver.id, ver.formule, ver.fase, ver.kg, "input"]);
+    check("D184 hetzelfde materiaal twee keer in één receptfase blokkeert de vrijgave één keer", /^material_repeated_in_phase: Materiaal \S+ staat meer dan eens in receptfase PS1;[^|]*$/.test(twice), twice);
+    const elsewhere = await materialCase(addMaterial, [ver.id, ver.formule, (await db.query("SELECT id FROM recipe_procedural_element WHERE recipe_version_id=$1 AND code='PS2'", [ver.id])).rows[0].id, ver.kg, "input"]);
+    check("D184 hetzelfde materiaal in een andere receptfase mag", elsewhere === "", elsewhere);
+    const unit = await materialCase("UPDATE grondstof SET eenheid = 'g' WHERE code = 'GS-A'");
+    check("D184 een recept in kg met een grondstof in g blokkeert de vrijgave", unit.includes("material_unit_mismatch: Materiaal GS-A staat in kg, maar grondstof GS-A wordt vastgelegd in g"), unit);
   } finally {
     await db.query("ROLLBACK");
   }
@@ -162,6 +190,104 @@ try {
   check("De grondstofregel toont de receptmaat", text.includes("Recept: 120 kg (materiaal MAT-GS-A, revisie 1)"), text);
   check("De gebruikte hoeveelheid staat erbij", /LEV-GS-A-.*, 1\d\d([.,]\d)? kg/.test(text), text);
   await shot("01-grondstof-recept");
+  await page.getByRole("button", { name: "Afmelden", exact: true }).first().click();
+
+  // D185 (H2, bevinding 86): een grens geldt alleen als een engineer hem bewust in het recept heeft vastgelegd.
+  console.log("\nD185: grenzen per meetveld in het recept");
+  const call = async (method, path, token, body) => {
+    const r = await fetch(BASIS + path, { method, headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...(body ? { "content-type": "application/json" } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {}) });
+    const data = await r.json().catch(() => null);
+    if (!r.ok) throw new Error(`${method} ${path}: ${r.status} ${JSON.stringify(data)}`);
+    return data;
+  };
+  const session = async (name, pcName) => (await call("POST", "/auth/login", null, { gebruikersnaam: name, wachtwoord: "demo", ...(pcName ? { pc: pcName } : {}) })).token;
+  const [source] = await q(`SELECT v.id, v.change_no, r.product_id FROM fabriek.master_recipe_version v JOIN fabriek.master_recipe r ON r.id = v.master_recipe_id
+     WHERE r.code = 'MR-PRD-A' ORDER BY v.revision DESC LIMIT 1`);
+  const engineer = await session("mes.engineer");
+  const draft = (await call("POST", `/recipes/versions/${source.id}/copy`, engineer, { expected_change_no: source.change_no, new_code: "E2E-GRENZEN", name: "Grenzen", description: "Fictief" })).id;
+  const base = `/recipes/versions/${draft}`;
+  const bindings = () => call("GET", `${base}/execution-bindings`, engineer);
+  const blockers = async () => (await call("GET", `${base}/release-validation`, engineer)).blockers.filter((b) => b.code === "field_limit_missing").map((b) => b.detail);
+  const state = await bindings();
+  const field = state.fields.find((f) => f.code === "S1.2");
+  check("Een kopie neemt alle vastgelegde grenzen mee, ook meeschalende", state.field_limits.length > 10 && state.field_limits.every((x) => x.state !== "missing")
+    && (await call("GET", `${base}/content`, engineer)).parameter_limits.some((l) => l.scaling === "linear") && (await blockers()).length === 0, JSON.stringify(state.field_limits.map((x) => x.state)));
+  const bound = state.parameter_bindings.find((b) => b.veld_id === field.id);
+  const content = await call("GET", `${base}/content`, engineer);
+  const limit = content.parameter_limits.find((l) => l.parameter_id === bound.parameter_id);
+  await call("DELETE", `${base}/content/parameter-limits/${limit.id}?expected_change_no=${content.change_no}`, engineer);
+  const missing = await blockers();
+  check("Zonder keuze blokkeert de vrijgave, met de naam van het meetveld", missing.length === 1 && missing[0].includes("S1.2"), missing.join("|"));
+
+  await login("mes.engineer");
+  await page.locator(".startpagina").waitFor();
+  await page.goto(`${BASIS}/portaal/#/engineering/recepten`);
+  await page.getByLabel("Product", { exact: true }).selectOption(source.product_id);
+  const card = page.locator("section.blok").filter({ has: page.getByRole("heading", { name: "E2E-GRENZEN", exact: true }) });
+  await card.getByText(/^Revisie 1 — Grenzen/).click();
+  await card.getByRole("button", { name: "Receptinhoud laden / vernieuwen", exact: true }).click();
+  await card.locator("details[data-record-key='section:parameters'] > summary").click();
+  const line = card.locator("[data-field='S1.2']");
+  await line.waitFor();
+  const pane = await card.locator("details[data-record-key='section:parameters']").innerText();
+  check("Het recept wijst het meetveld zonder grens aan", pane.includes("1 meetveld zonder vastgelegde grens") && (await line.innerText()).includes("nog geen keuze gemaakt"), pane.slice(0, 300));
+  await shot("02-grens-ontbreekt");
+  await line.getByText("Grens kiezen voor S1.2").click();
+  const how = line.getByLabel(/^Grens/).first();
+  const options = await how.evaluate((x) => [...x.options].map((o) => o.textContent));
+  check("De stapgrens is een voorstel naast eigen grens en geen grens", options.includes("Stapgrens overnemen (380 tot 440 kg)") && options.includes("Eigen grens vastleggen") && options.includes("Bewust geen grens"), options.join("|"));
+  await how.selectOption("none");
+  await line.getByLabel("Waarom geen grens").fill("Fictief: alleen ter informatie");
+  await line.getByRole("button", { name: "Vastleggen" }).click();
+  await card.locator("[data-field='S1.2'][data-limit-state='stated_none']").waitFor();
+  check("Bewust geen grens staat er met de reden", (await line.innerText()).includes("bewust geen grens: Fictief: alleen ter informatie"), await line.innerText());
+  const again = (await call("POST", `/recipes/versions/${draft}/copy`, engineer, { expected_change_no: (await bindings()).change_no, new_code: "E2E-GRENZEN-2", name: "Kopie", description: "Fictief" })).id;
+  const copied = (await call("GET", `/recipes/versions/${again}/content`, engineer)).parameters.map((p) => p.no_limit_reason).filter(Boolean);
+  check("Een kopie neemt ook 'geen grens' met de reden mee", copied.length === 1 && copied[0] === "Fictief: alleen ter informatie", JSON.stringify(copied));
+  await line.getByText("Grens kiezen voor S1.2").click();
+  await how.selectOption("own");
+  await line.getByLabel("Ondergrens").fill("380");
+  await line.getByLabel("Bovengrens").fill("440");
+  await line.getByLabel(/^Schaling/).selectOption("linear");
+  await line.getByRole("button", { name: "Vastleggen" }).click();
+  await card.locator("[data-field='S1.2'][data-limit-state='limit']").waitFor();
+  check("Een eigen meeschalende grens staat er en vervangt de reden", (await line.innerText()).includes("procesgrens 380 tot 440 kg, schaalt mee") && (await blockers()).length === 0, await line.innerText());
+  await shot("03-grens-vastgelegd");
+  await page.getByRole("button", { name: "Afmelden", exact: true }).first().click();
+
+  console.log("\nD185: een batch van 800 kg krijgt de grenzen van 800 kg");
+  const planner = await session("mes.planner"), supervisor = await session("mes.supervisor");
+  const [r] = await q(`SELECT l.id AS release, l.recipe_version_id AS version, rec.product_id FROM fabriek.recipe_release l JOIN fabriek.master_recipe rec ON rec.id = l.master_recipe_id
+     JOIN fabriek.master_recipe_version v ON v.id = l.recipe_version_id AND v.lifecycle_status = 'released' WHERE rec.code = 'MR-PRD-A' ORDER BY l.effective_from DESC LIMIT 1`);
+  // D187 (bevinding 18): de gemeten duur bij het plannen komt uit voltooide batches zonder herbewerking.
+  const refs = await call("GET", `/work-planning/references/${r.product_id}`, planner);
+  const minutes = (await q(`SELECT extract(epoch FROM max(s.afgerond_op)-min(s.gestart_op))::float8/60 AS m FROM fabriek.job_order j JOIN fabriek.stapregistratie s ON s.batch_id=j.batch_id
+     WHERE j.recipe_release_id=$1 AND j.status='completed' AND NOT EXISTS (SELECT 1 FROM fabriek.herbewerking h WHERE h.batch_id=j.batch_id) GROUP BY j.id ORDER BY 1`, [r.release])).map((x) => x.m);
+  const middle = minutes.length % 2 ? minutes[(minutes.length - 1) / 2] : (minutes[minutes.length / 2 - 1] + minutes[minutes.length / 2]) / 2;
+  const known = refs.releases.find((x) => x.id === r.release).measured_duration;
+  check("D187 gemeten duur gelijk aan de voltooide batches", minutes.length > 0 && known?.batches === minutes.length && Math.abs(known.median_minutes - middle) <= 1, `${JSON.stringify(known)} ${minutes.length} ${middle}`);
+  const one = async (sql, args = []) => (await q(sql, args))[0].id;
+  const kg = await one("SELECT id FROM fabriek.measurement_unit WHERE code = 'KG'");
+  const day = (h) => new Date(Date.now() + h * 3600e3).toISOString();
+  const plan = (path, body, token = planner) => call("POST", `/work-planning${path}`, token, body);
+  const order = await plan("/orders", { product_id: r.product_id, requested_quantity: "800", measurement_unit_id: kg, due_at: day(72), priority: 5, external_reference: "E2E-800", description: "Fictieve batch van 800 kg" });
+  await plan(`/orders/${order.id}/release`, { expected_change_no: 0 });
+  const wr = await plan("/requests", { production_order_id: order.id, hierarchy_id: await one("SELECT id FROM fabriek.equipment_hierarchy WHERE code = 'HAL-1'"), norm_recipe_release_id: r.release, nominal_batch_count: 4, description: "Fictief" });
+  const job = await plan("/jobs", { work_request_id: wr.id, recipe_release_id: r.release, planned_quantity: "800", measurement_unit_id: kg, planned_start: day(400), planned_end: day(406), sequence: 1 });
+  const eq = await plan(`/jobs/${job.id}/equipment`, { expected_change_no: job.change_no, requirement_id: await one("SELECT id FROM fabriek.recipe_equipment_requirement WHERE recipe_version_id = $1 AND code = 'MENGER'", [r.version]),
+    equipment_id: await one("SELECT id FROM fabriek.equipment WHERE code = 'M-08'") });
+  await plan(`/jobs/${job.id}/personnel`, { expected_change_no: eq.change_no, requirement_id: await one("SELECT id FROM fabriek.recipe_personnel_requirement WHERE recipe_version_id = $1 AND code = 'WEGER'", [r.version]),
+    user_id: await one("SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam = 'mes.operator'") });
+  const out = await plan("/releases", { request_id: crypto.randomUUID(), job_order_ids: [job.id], expected_released_ids: [job.id], rush: false, reason: null, valid_until: null, password: "demo" }, supervisor);
+  const batch = out.items[0].batchnummer;
+  const operator = await session("mes.operator", "PC-01");
+  const started = await call("POST", "/registraties", operator, { stapcode: "PS1", batchnummer: batch });
+  const weight = (await call("GET", `/registraties/${started.id}`, operator)).velden.find((f) => f.code === "S1.2");
+  check("De operator krijgt 760 tot 880 kg, niet de stapgrens 380 tot 440", weight.grens_min === 760 && weight.grens_max === 880 && weight.recept?.procesgrens_min === 760, JSON.stringify(weight));
+  await call("POST", `/registraties/${started.id}/waarden`, operator, { waarden: [{ id: crypto.randomUUID(), veldcode: "S1.2", setting: null, gemeten: 800 }] });
+  const [measured] = await q(`SELECT w.markering, w.grens_min::float8 AS min, w.grens_max::float8 AS max FROM fabriek.waarde w JOIN fabriek.veld v ON v.id = w.veld_id WHERE w.stapregistratie_id = $1 AND v.code = 'S1.2'`, [started.id]);
+  check("800 kg is binnen de grenzen", measured?.markering === "ok" && measured.min === 760 && measured.max === 880, JSON.stringify(measured));
 } catch (e) {
   console.log("  AFGEBROKEN", e.message);
   await shot("fout").catch(() => {});

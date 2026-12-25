@@ -34,6 +34,7 @@ Codes en namen van gebieden en middelen, welke klasse een middel heeft (bijvoorb
 | 4 | Eigenschappen en capaciteit | **Eigenschap definiëren** (code, naam, grootheid, eenheid), **Eigenschap aan middel toevoegen** met de exacte waarde en reden, en **Als technische capaciteit aanwijzen**. Een nieuwe waarde is een nieuwe revisie. | De capaciteit staat met eenheid en revisie bij het middel. |
 | 5 | Technische middelenstatus | **Nieuwe technische status** met reden: geblokkeerd of beschikbaar. | De status staat in de historie. |
 | 6 | Actuele middelstilstand | Stilstand melden (begintijd, oorzaak) en afsluiten met afsluitreden. | De stilstand staat als afgesloten. |
+| 6a | Middelkaart | Kies een middel: status, eigenschappen, stilstand en historie bij elkaar, met een periode. Alleen lezen (D187). | Je ziet wat er met het middel is gebeurd. |
 | 7 | Werkstationkoppelingen | Welke pc bij welk middel hoort (voor stilstand vanaf de vloer). | De koppeling staat met begintijd. |
 
 ## Gevolgen voor de uitvoering en planning

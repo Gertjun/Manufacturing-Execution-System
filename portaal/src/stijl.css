@@ -929,6 +929,9 @@ a.merk:hover { text-decoration: underline; }
 .regelkaart .rk-assessment-tolerance { stroke: var(--tol); stroke-dasharray: 3 2; }
 .rk-leg-assessment-limit, .rk-leg-assessment-tolerance { display: inline-block; width: 12px; height: 12px; margin-right: var(--space-1); vertical-align: middle; border: 2px solid var(--grens); }
 .rk-leg-assessment-tolerance { border-color: var(--tol); border-style: dashed; }
+.deviation-state { display: inline-block; min-width: 14rem; }
+.regelkaart .rk-gap { stroke: var(--lijn-sterk); stroke-width: 1.5; stroke-dasharray: 2 4; }
+.rk-leg-gap { display: inline-block; height: 12px; border-left: 2px dotted var(--lijn-sterk); margin-right: var(--space-1); vertical-align: middle; }
 
 /* Bevinding 109/111: Beheer → Server. Neutrale stand zonder groene herstelclaim; onderhoudslogboek met vaste kop
    in een eigen scrollvak op brede schermen. Telefoon houdt de kaartjes, afdrukken toont het hele logboek. */

@@ -1,4 +1,5 @@
 // Een batch of lot opzoeken: geschiedenis, herbewerking en besluiten.
+import { isBatchNumber, isLotNumber } from "../../../gedeeld/nummers";
 import { ApiFout, GeenVerbinding, stuur } from "../api";
 import { stappen } from "../registraties";
 import { sessie } from "../sessie";
@@ -20,6 +21,7 @@ interface BatchDetail {
   besluiten: { besluit: string; reden: string; besloten_door: string; besloten_op: string }[];
 }
 interface LotDetail {
+  rework?: Rework | null;
   product?: string | null;
   lotnummer: string;
   status: string;
@@ -39,7 +41,7 @@ const statusTekst: Record<string, string> = {
 };
 
 function zoekVorm(waarde = "") {
-  const veld = h("input", { id: "zoek", type: "text", class: "breed", placeholder: "B-2026-0001 of L-2026-0001", value: waarde, autocomplete: "off" }) as HTMLInputElement;
+  const veld = h("input", { id: "zoek", type: "text", class: "breed", placeholder: "Batchnummer of lotnummer", value: waarde, autocomplete: "off" }) as HTMLInputElement;
   return h(
     "form",
     {
@@ -95,7 +97,7 @@ export async function zoekScherm(nummer?: string) {
   }
   const actueel = vastHouden();
   toon(h("h1", {}, nummer), laden());
-  const isLot = nummer.startsWith("L-");
+  const isLot = !isBatchNumber(nummer) && isLotNumber(nummer);
   try {
     if (isLot) {
       const lot = await stuur<LotDetail>("GET", `/lots/${nummer}`);
@@ -122,7 +124,8 @@ function toonLot(lot: LotDetail, lotStappen: Awaited<ReturnType<typeof stappen>>
 
   toon(
     h("div", { class: "kop" }, h("div", {}, h("p", { class: "sub" }, "Lot"), h("h1", { class: "getal" }, lot.lotnummer),
-      h("p", { class: "sub" }, `Batches: ${lot.batches.join(", ")}`)), h("span", { class: "label label-open" }, statusTekst[lot.status] ?? lot.status)),
+      h("p", { class: "sub" }, `Batches: ${lot.batches.join(", ")}`)), h("span", { class: `label ${lot.rework ? "label-wacht" : "label-open"}` }, lot.rework ? "Herbewerking open" : statusTekst[lot.status] ?? lot.status)),
+    lot.rework ? h("p", { class: "waarschuwing", style: "margin-top:16px" }, reworkText(lot.rework)) : null,
     zoekVorm(lot.lotnummer),
     // Herbewerking: Kwaliteit of de productiemanager maakt hem aan in het portaal; daarna staat het lot klaar in die stap (#61, D57).
     kanInvoeren && terugNaar.length && !open
