@@ -208,17 +208,20 @@ interface PlanItem { id: string; soort: "batch" | "lot"; nummer: string; volgord
 interface StapCapaciteit { procent: number; dicht?: boolean; regels: { product: string | null; aantal: number; van_week: number; max: number | null; reden?: string | null }[] }
 interface StapPlan { code: string; naam: string; niveau: string; is_lot_stap: boolean; items: PlanItem[]; capaciteit?: StapCapaciteit | null }
 
-/** "75 % van de capaciteit: 2 van PRD-A (max 4), 1 van PRD-B (max 1)". Met ⚠ boven de 100 % (D55). */
+/** Bevinding 121: balk met percentage en per product aantal en maximum. Boven de 100 % met ⚠ (D55). */
 function capaciteitRegel(c: StapCapaciteit | null | undefined, eenheid: string): Node | null {
   if (!c) return null;
   const teVol = c.procent > 100 || !!c.dicht;
-  const delen = c.regels.map((r) => `${r.aantal} ${r.product ? `van ${r.product}` : "zonder product"}${
-    r.max === 0 ? " (deze dag dicht" : r.max ? ` (max ${r.max}` : " (capaciteit nog invullen"}${r.reden ? `: ${r.reden}` : ""})`);
   const week = c.regels.reduce((n, r) => n + r.van_week, 0);
-  return h("p", { class: teVol ? "capaciteit-stap te-vol-tekst" : "capaciteit-stap sub" },
-    teVol ? h("span", { "aria-hidden": "true" }, "⚠ ") : null,
-    c.regels.length ? `${c.procent} % van de capaciteit${teVol ? (c.dicht ? ": gepland op een dag dat de stap dicht is" : ": te vol") : ""}. ${delen.join(", ")}.` : `Nog niets gepland; de capaciteit is ingesteld per ${eenheid}.`,
-    week ? ` Waarvan ${week} ${week === 1 ? "batch start" : "batches starten"} deze dag volgens de Weekplanning.` : "");
+  return h("div", { class: teVol ? "capaciteit-stap te-vol" : "capaciteit-stap" },
+    c.regels.length
+      ? [c.regels.every((r) => r.max === null) ? h("p", {}, "Capaciteit nog niet ingevuld") : h("div", {}, h("p", { class: teVol ? "te-vol-tekst" : "" }, teVol ? h("span", { "aria-hidden": "true" }, "⚠ ") : null,
+            `${c.procent} % van de capaciteit${teVol ? (c.dicht ? ": gepland op een dag dat de stap dicht is" : ": te vol") : ""}`),
+          h("div", { class: "bezetbalk", "aria-hidden": "true" }, h("span", { style: `width:${Math.min(100, Math.max(0, c.procent))}%` }))),
+          h("ul", { class: "capaciteit-producten sub" }, c.regels.map((r) => h("li", {}, `${r.product ?? "Zonder product"}: ${r.aantal}${
+            r.max === 0 ? ", deze dag dicht" : r.max ? ` van maximaal ${r.max}` : ", capaciteit nog invullen"}${r.reden ? ` (${r.reden})` : ""}`)))]
+      : h("p", { class: "sub" }, `Nog niets gepland; de capaciteit is ingesteld per ${eenheid}.`),
+    week ? h("p", { class: "sub" }, `Hiervan ${week === 1 ? "start 1 batch" : `starten ${week} batches`} deze dag volgens de Weekplanning.`) : null);
 }
 interface Kandidaat { soort: string; nummer: string; klaar: boolean; toelichting: string | null; vorige?: Vorige | null }
 
@@ -483,16 +486,14 @@ interface StapKort { code: string; naam: string; volgorde: number; niveau: "batc
  *  "15 stappen, zonder PS6 en PS14, met keuringen TK1 en EK". Keuringsstappen (#80) staan apart. */
 function routeSamenvatting(route: string[] | null | undefined, alle: StapKort[]): string {
   if (!route) return "Alle stappen";
-  const keuring = new Set(alle.filter((s) => s.soort === "keuring").map((s) => s.code));
-  const proces = route.filter((c) => !keuring.has(c));
-  const keuringen = route.filter((c) => keuring.has(c));
-  const alleProces = alle.filter((s) => !keuring.has(s.code));
-  const zonder = alleProces.filter((s) => !proces.includes(s.code)).map((s) => s.code);
-  const natuurlijk = alleProces.filter((s) => proces.includes(s.code)).map((s) => s.code);
-  const anders = natuurlijk.some((c, i) => c !== proces[i]);
-  const lijst = (x: string[]) => (x.length > 1 ? `${x.slice(0, -1).join(", ")} en ${x[x.length - 1]}` : x[0]);
-  return [`${proces.length} stappen`, zonder.length ? `zonder ${lijst(zonder)}` : null, anders ? "eigen volgorde" : null,
-    keuringen.length ? `met ${keuringen.length === 1 ? "keuring" : "keuringen"} ${lijst(keuringen)}` : null].filter(Boolean).join(", ");
+  // Bevinding 114: de stappen die het product wél doorloopt, in de echte volgorde. Wat in de gewone volgorde op elkaar volgt, staat als "t/m".
+  const natural = alle.filter((s) => s.soort !== "keuring").map((s) => s.code);
+  const runs: string[][] = [];
+  for (const code of route) {
+    const last = runs[runs.length - 1], at = natural.indexOf(code);
+    if (last && at > 0 && natural[at - 1] === last[last.length - 1]) last.push(code); else runs.push([code]);
+  }
+  return `${route.length} stappen: ` + runs.map((r) => r.length > 2 ? `${r[0]} t/m ${r[r.length - 1]}` : r.join(" → ")).join(" → ");
 }
 
 interface LotNumbering { product_id: string; prefix: string; digits: number; next_number: number; change_no: number; example: string }
@@ -535,7 +536,7 @@ export async function producten(code?: string) {
   const zetActief = (x: Product, actief: boolean) =>
     wijzig(() => stuur("PATCH", `/planning/producten/${x.id}`, { actief }), actief ? `${x.code} weer actief` : `${x.code} uitgezet`, producten);
   toon(
-    kop("Producten", "Het product of recept dat je bij een batch plant, en de route: welke stappen het doorloopt en in welke volgorde. Een uitgezet product kun je niet meer kiezen; eerdere batches houden het.",
+    kop("Producten", "De producten die je kunt plannen, met de stappen die ze doorlopen in de echte volgorde. Hoe een product precies wordt gemaakt, staat in het recept. Een uitgezet product kun je niet meer kiezen; eerdere batches houden het.",
       magProductBeheren() ? h("button", { class: "knop knop-hoofd", onclick: toevoegen }, "Product toevoegen") : null),
     p.length
       ? tabel(["Code", "Naam", "Route", "Volgend lotnummer", ""], p.map((x) => [

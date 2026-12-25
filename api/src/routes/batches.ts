@@ -1,3 +1,4 @@
+import { WorkContext, withWorkContext } from "./work-context.js";
 import { Type } from "@fastify/type-provider-typebox";
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import { invoerContext, invoerTransactie } from "../auth.js";
@@ -135,6 +136,10 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
             status: Type.String(),
             lotnummer: Type.Union([Type.Null(), Type.String()]),
             aantal_afwijkingen: Type.Integer(),
+            work_context: Type.Optional(WorkContext),
+            inspections: Type.Optional(Type.Array(Type.Object({ registration_id: Type.String(), step: Type.String(), step_name: Type.String(), attempt: Type.Integer(), status: Type.String(),
+              decided_by: Type.Union([Type.String(), Type.Null()]), decided_at: Type.Union([Type.String({ format: "date-time" }), Type.Null()]), reason: Type.Union([Type.String(), Type.Null()]) }),
+              { description: "Keuringen van deze batch, oudste eerst (96)" })),
             besluiten: Type.Array(Besluit),
             regels: Type.Array(PaspoortRegel),
           }),
@@ -171,7 +176,13 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
           WHERE b.batchnummer = $1 ORDER BY d.besloten_op`,
         [req.params.batchnummer],
       );
+      const inspections = await lees(app.db, `
+        SELECT r.id AS registration_id, s.code AS step, s.naam AS step_name, r.poging AS attempt, k.status, g.gebruikersnaam AS decided_by, k.besloten_op AS decided_at, k.reden AS reason
+          FROM keuring k JOIN stapregistratie r ON r.id = k.stapregistratie_id JOIN batch b ON b.id = r.batch_id JOIN processtap s ON s.id = r.processtap_id
+          LEFT JOIN gebruiker g ON g.id = k.besloten_door WHERE b.batchnummer = $1 ORDER BY r.gestart_op, r.id`, [req.params.batchnummer]);
+      const [context] = await withWorkContext(app.db, [{ batchnummer: batch.batchnummer } as { batchnummer: string; work_context?: object }], (b) => b.batchnummer);
       return {
+        inspections, ...(context.work_context ? { work_context: context.work_context } : {}),
         batchnummer: batch.batchnummer, status: batch.status, lotnummer: batch.lotnummer,
         aantal_afwijkingen: regels.filter((r) => r.markering !== "ok").length, besluiten, regels,
       } as never;

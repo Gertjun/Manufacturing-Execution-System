@@ -99,8 +99,8 @@ export async function executionContextTests({ browser, origin, check }) {
   server.workRequests = [wr("11", []), wr("12", ["job_orders_open"])];
   await page.goto(app + "#/stappen"); await page.reload();
   await tile(page, "Process Step 2").waitFor();
-  check("122 tegel telt alleen wat kan starten en noemt de rest apart", (await text(tile(page, "Process Step 2"))) === "1 klaar 2 kan nu niet starten");
-  check("80 tegel PS16: te vormen lot telt, incompleet apart", (await text(tile(page, "Process Step 16"))) === "1 klaar 1 nog niet compleet");
+  check("122 tegel telt alleen wat kan starten en noemt de rest apart", (await text(tile(page, "Process Step 2"))) === "1 beschikbaar 2 kan nu niet starten");
+  check("80 tegel PS16: te vormen lot telt, incompleet apart", (await text(tile(page, "Process Step 16"))) === "1 beschikbaar 1 nog niet compleet");
   await page.locator(".tegel", { hasText: "Process Step 2" }).click();
   await page.getByRole("heading", { name: "Kan nu niet starten (2)" }).waitFor();
   const lists = await page.evaluate(() => { const out = {}; for (const h of document.querySelectorAll("#scherm h2")) { const ul = h.nextElementSibling; out[h.textContent] = ul?.tagName === "UL"
@@ -116,7 +116,7 @@ export async function executionContextTests({ browser, origin, check }) {
   server.mode = "offline";
   await page.reload();
   await tile(page, "Process Step 2").waitFor({ timeout: 15000 });
-  check("59 stappenoverzicht na herladen zonder verbinding uit het werkpakket", (await text(tile(page, "Process Step 2"))) === "2 klaar" && (await page.getByText("Laatst bekende stand").count()) === 1);
+  check("59 stappenoverzicht na herladen zonder verbinding uit het werkpakket", (await text(tile(page, "Process Step 2"))) === "2 beschikbaar" && (await page.getByText("Laatst bekende stand").count()) === 1);
   await page.locator(".tegel", { hasText: "Process Step 2" }).click();
   const rework = page.locator(".rij", { hasText: "B-2026-1754" });
   await rework.waitFor();
@@ -270,7 +270,7 @@ export async function executionContextTests({ browser, origin, check }) {
   await refreshPackage(lots[0].valid_until);
   server.mode = "offline"; await page.reload();
   await tile(page, "Process Step 18").waitFor({ timeout: 15000 });
-  check("#182 tegel telt het lot uit het werkpakket", (await text(tile(page, "Process Step 18"))) === "1 klaar");
+  check("#182 tegel telt het lot uit het werkpakket", (await text(tile(page, "Process Step 18"))) === "1 beschikbaar");
   await go(page, "#/stap/PS18");
   await page.locator(".rij", { hasText: "L-2026-1820" }).getByRole("button", { name: "Start" }).click();
   await page.locator("#g-T18").waitFor();

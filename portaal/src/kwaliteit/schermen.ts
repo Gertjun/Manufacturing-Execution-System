@@ -1,10 +1,12 @@
+import { phaseDiffers } from "../../../gedeeld/input-case";
+import { workContextText, type WorkContext } from "../../../gedeeld/work-context";
 import { isBatchNumber } from "../../../gedeeld/nummers";
 import { genealogyPanel, tables } from "../../../gedeeld/genealogy";
 // Portaal Kwaliteit: overzicht, te beoordelen, lot- en batchpaspoort,
 // afwijkingen, trend per veld, herbewerkingen en afkeur.
 import { regelkaartGrafiek, type RkPunt } from "../grafiek";
 import { tabelNaarExcel, xlsxBladen, downloadXlsx, vandaag, type ExportCell, type TypedSheet } from "../excel";
-import { h, laden, melding, tijd, toon, vastHouden, vraag } from "../../../gedeeld/ui";
+import { formatDateTime, h, laden, melding, tijd, toon, vastHouden, vraag } from "../../../gedeeld/ui";
 import { markeringTekst, toonGetal } from "../../../gedeeld/markering";
 import type { Markering, Stap } from "../../../gedeeld/types";
 import { ApiFout, gekozenProduct, haal, periode, PERIODES, producten, qs, sessie, stuur, heeftRecht, rechten, magProcesregelkaarten, magProductregelkaarten } from "../basis";
@@ -194,7 +196,7 @@ function standLabel(h_: Herbewerking) {
 
 /** Knop "Herbewerking": terug naar een stap die al doorlopen is, met reden. Een batch in beoordeling: het keurresultaat herbewerken. */
 function herbewerkingKnop(nummer: string, daarna: () => void, inBeoordeling = false) {
-  return h("button", { class: "knop", type: "button", onclick: async () => {
+  const button = h("button", { class: "knop", type: "button", onclick: async () => {
     let stappen: { code: string; naam: string; application?: { revision_id: string; snapshot_id: string; registration_id: string } }[];
     try { stappen = await haal(`/herbewerkingen/stappen${qs({ nummer })}`); } catch (e) { return melding((e as Error).message, "fout"); }
     if (!stappen.length) return melding(`${nummer} heeft nog geen afgeronde stap om naar terug te gaan.`, "info");
@@ -210,7 +212,15 @@ function herbewerkingKnop(nummer: string, daarna: () => void, inBeoordeling = fa
       melding(`Herbewerking ${nummer} naar ${r.stap} aangemaakt`, "ok");
       daarna();
     } catch (e) { melding((e as Error).message, "fout"); }
-  } }, inBeoordeling ? "Herbewerken" : "Herbewerking");
+  } }, inBeoordeling ? "Herbewerken" : "Herbewerking") as HTMLButtonElement;
+  // 106: zonder afgeronde stap kan er niets terug; dan staat de knop uit, met de reden ernaast.
+  const wrap = h("span", { class: "knop-met-reden" }, button);
+  void haal<unknown[]>(`/herbewerkingen/stappen${qs({ nummer })}`).then((steps) => {
+    if (steps.length) return;
+    button.disabled = true;
+    wrap.append(h("span", { class: "sub" }, "Nog geen afgeronde stap om naar terug te gaan"));
+  }).catch(() => undefined);
+  return wrap;
 }
 
 /** Tabel met herbewerkingen en hun stand; open opdrachten kunnen worden ingetrokken. */
@@ -309,19 +319,22 @@ export async function beoordelen() {
   try { [rijen, keuringen] = await Promise.all([haal<TeBeoordelen[]>("/analyse/te-beoordelen"), haal<KeuringRij[]>("/keuringen")]); } catch (e) { return fout(e); }
   if (!actueel()) return;
   // #64: stappen die op de metingen en de vrijgave van Kwaliteit wachten. Meten en beslissen gebeurt in het invoerscherm (lab-pc).
-  const wachtOpKwaliteit = h("section", { class: `blok kwaliteit-kaart${keuringen.length ? " kwaliteit-open" : ""}` }, h("h2", {}, `Wacht op Kwaliteit (${keuringen.length})`),
+  const wachtOpKwaliteit = h("section", { class: `blok kwaliteit-kaart${keuringen.length ? " kwaliteit-open kwaliteit-actie" : ""}` }, h("h2", {}, `Wacht op Kwaliteit (${keuringen.length})`),
     keuringen.length
       ? [h("p", { class: "sub" }, "Deze batches en lots zijn afgerond maar gaan pas verder na de vrijgave. Meten en vrijgeven doe je in het invoerscherm, op de lab-pc."),
          tabel(["Batch of lot", "Product", "Stap", "Afgerond", "Volgende taak", "Nog te meten", "Afwijkend"], keuringen.map((k) => [
            h("a", { href: k.soort === "lot" ? `#/kwaliteit/lotpaspoort/${k.nummer}` : `#/kwaliteit/batch/${k.nummer}`, class: "sterk" }, k.nummer),
            k.product ?? "", h("div", {}, `${k.stap} ${k.stapnaam}`,
-             k.recipe_phase ? h("div", { class: "sub" }, `Receptfase ${k.recipe_phase.element_code} — ${k.recipe_phase.element_name}`) : null), datum(k.sinds), k.te_meten > 0 ? "Meten" : "Besluit nemen", h("span", { class: "getal" }, k.te_meten), h("span", { class: "getal" }, k.afwijkingen)]), "compact")]
+             k.recipe_phase && phaseDiffers(k.recipe_phase, k.stap, k.stapnaam) ? h("div", { class: "sub" }, `Receptfase ${k.recipe_phase.element_code} — ${k.recipe_phase.element_name}`) : null), datum(k.sinds), k.te_meten > 0 ? "Meten" : "Besluit nemen", h("span", { class: "getal" }, k.te_meten), h("span", { class: "getal" }, k.afwijkingen)]), "compact")]
       : h("p", { class: "leeg goed" }, "Er wachten geen metingen of besluiten op Kwaliteit."));
+  // 90: wie alleen meet, ziet het meetwerk bovenaan.
+  const measuringFirst = !magKeuren() && heeftRecht("inspection.record");
   toon(
     kop("Te beoordelen", magKeuren()
       ? "Batches die in beoordeling staan. OK geeft de batch vrij voor de volgende stap, NOK keurt hem af, Herbewerken stuurt hem terug naar een eerdere stap."
-      : "Batches die in beoordeling staan. Alleen een bevoegde kwaliteitsbeoordelaar voert het keurresultaat in."),
-    h("section", { class: "blok kwaliteit-kaart" }, h("h2", {}, `Batches in beoordeling (${rijen.length})`), rijen.length
+      : "Metingen die op Kwaliteit wachten, en batches in beoordeling. Het keurresultaat voert de kwaliteitsbeoordelaar in."),
+    measuringFirst ? wachtOpKwaliteit : null,
+    h("section", { class: `blok kwaliteit-kaart${rijen.length ? " kwaliteit-actie" : ""}` }, h("h2", {}, `Batches in beoordeling (${rijen.length})`), rijen.length
       ? tabel(["Batch", "In beoordeling sinds", "Reden", "Door", "Laatst afgerond", "Afwijkingen", magKeuren() || magKeurHerbewerking() ? "Keurresultaat" : ""],
           rijen.map((r) => [
             h("a", { href: `#/kwaliteit/batch/${r.batchnummer}`, class: "sterk" }, r.batchnummer), datum(r.sinds), r.reden, r.door,
@@ -329,7 +342,7 @@ export async function beoordelen() {
             magKeuren() || magKeurHerbewerking() ? h("div", { class: "knoppen-klein" }, magKeuren() ? keurKnoppen(r.batchnummer, beoordelen) : null, magKeurHerbewerking() ? herbewerkingKnop(r.batchnummer, beoordelen, true) : null) : "",
           ]))
       : h("p", { class: "leeg" }, "Er staan geen batches in beoordeling.")),
-    wachtOpKwaliteit,
+    measuringFirst ? null : wachtOpKwaliteit,
   );
 }
 
@@ -556,20 +569,22 @@ async function toonLotpaspoort(nummer: string) {
           tabel(["Stap", "Batch of lot", "Grondstof", "Partij", "Hoeveelheid"], pas.grondstoffen.map((g) => [
             g.stap, g.batch_of_lot, `${g.grondstof} ${g.grondstofnaam}`,
             h("span", {}, h("a", { href: `#/kwaliteit/grondstoffen/${encodeURIComponent(g.partij)}`, class: "sterk" }, g.partij), g.gecorrigeerd ? " (gecorrigeerd)" : ""),
-            g.hoeveelheid !== null ? `${toonGetal(g.hoeveelheid)}${g.eenheid ? ` ${g.eenheid}` : ""}` : ""]), "compact"))
+            g.hoeveelheid !== null ? `${toonGetal(g.hoeveelheid)}${g.eenheid ? ` ${g.eenheid}` : ""}` : h("span", { class: "sub" }, "Niet vastgelegd")]), "compact"))
       : null,
     h("section", { class: "blok kwaliteit-kaart" }, h("h2", {}, "Metingen binnen grenzen"),
-      h("details", { class: "meer" }, h("summary", {}, `Alle ${pas.regels.length - afw.length} metingen binnen grenzen tonen`),
+      h("details", { class: "meer" }, h("summary", {}, pas.regels.length - afw.length === 1 ? "Eén meting binnen de grenzen tonen" : `Alle ${pas.regels.length - afw.length} metingen binnen de grenzen tonen`),
         regelsTabel(pas.regels.filter((r) => r.markering === "ok").sort((a, b) => a.stap.localeCompare(b.stap, "nl", { numeric: true }) || a.batch_of_lot.localeCompare(b.batch_of_lot)), true, lot.lotnummer, "Metingen binnen grenzen"))),
-    h("p", { class: "afdruk-voet" }, `Afgedrukt ${new Date().toLocaleString("nl-NL")} door ${sessie.naam}. Fictieve gegevens.`),
+    h("p", { class: "afdruk-voet" }, `Afgedrukt ${formatDateTime(new Date().toISOString())} door ${sessie.naam}. Fictieve gegevens.`),
   );
 }
 
 interface BatchPaspoort {
+  work_context?: WorkContext; inspections?: { registration_id: string; step: string; step_name: string; attempt: number; status: string; decided_by: string | null; decided_at: string | null; reason: string | null }[];
   batchnummer: string; status: string; lotnummer: string | null; aantal_afwijkingen: number;
   besluiten: { besluit: string; reden: string; besloten_door: string; besloten_op: string }[]; regels: Regel[];
 }
 const batchStatus: Record<string, string> = { gepland: "Gepland", in_productie: "In productie", in_beoordeling: "In beoordeling", in_lot: "In een lot", afgekeurd: "Afgekeurd" };
+const inspectionText: Record<string, string> = { open: "Wacht op Kwaliteit", vrijgegeven: "Vrijgegeven", afgekeurd: "Afgekeurd", herbewerken: "Herbewerken" };
 const besluitTekst: Record<string, string> = { in_beoordeling: "In beoordeling gezet", vrijgegeven: "Keurresultaat OK, vrijgegeven", afgekeurd: "Keurresultaat NOK, afgekeurd", herbewerken: "Keurresultaat herbewerken" };
 
 export async function batch(nummer: string) {
@@ -584,7 +599,8 @@ export async function batch(nummer: string) {
   const openHerb = herb.some((x) => x.stand === "te_plannen" || x.stand === "gepland");
   toon(
     kop(`Batch ${b.batchnummer}`,
-      h("span", {}, batchStatus[b.status] ?? b.status, b.lotnummer ? [", in lot ", h("a", { href: `#/kwaliteit/lotpaspoort/${b.lotnummer}` }, b.lotnummer)] : null),
+      h("span", {}, b.lotnummer ? ["In lot ", h("a", { href: `#/kwaliteit/lotpaspoort/${b.lotnummer}` }, b.lotnummer)] : batchStatus[b.status] ?? b.status,
+        workContextText(b.work_context, { product: true }) ? ` · ${workContextText(b.work_context, { product: true })}` : null),
       h("div", { class: "knoppen-klein" },
       b.status === "in_beoordeling" && magKeuren() ? keurKnoppen(b.batchnummer, opnieuw) : null,
       b.status === "in_beoordeling" && magKeurHerbewerking() ? herbewerkingKnop(b.batchnummer, opnieuw, true) : null,
@@ -598,6 +614,12 @@ export async function batch(nummer: string) {
           } }, "In beoordeling zetten")
         : null)),
     herb.length ? h("section", { class: "blok kwaliteit-kaart" }, h("h2", {}, "Herbewerkingen"), herbewerkingTabel(herb, opnieuw, false)) : null,
+    b.status === "in_lot" && b.lotnummer && magHerbewerken() ? h("p", { class: "sub" }, "Deze batch zit in een lot. Herbewerken gaat vanaf nu via het ", h("a", { href: `#/kwaliteit/lotpaspoort/${b.lotnummer}` }, "lotpaspoort"), ".") : null,
+    b.inspections?.length
+      ? h("section", { class: "blok kwaliteit-kaart" }, h("h2", {}, "Keuringen"),
+          tabel(["Stap", "Uitkomst", "Door", "Wanneer", "Reden"], b.inspections.map((k) => [`${k.step} ${k.step_name}${k.attempt > 1 ? ` (poging ${k.attempt})` : ""}`,
+            inspectionText[k.status] ?? k.status, k.decided_by ?? "", datum(k.decided_at), k.reason ?? ""]), "compact"))
+      : null,
     b.besluiten.length
       ? h("section", { class: "blok kwaliteit-kaart" }, h("h2", {}, "Besluiten"),
           h("ol", { class: "tijdlijn" }, b.besluiten.map((d) => h("li", {}, h("strong", {}, besluitTekst[d.besluit] ?? d.besluit), h("span", {}, `${d.reden}, ${d.besloten_door}, ${datum(d.besloten_op)}`)))))
@@ -703,7 +725,7 @@ export async function herbewerkingen() {
     h("div", { class: "tegels" },
       ...([["te_plannen", "nog te plannen"], ["gepland", "gepland"], ["bezig", "bezig"]] as [Herbewerking["stand"], string][])
         .map(([st, t]) => h("div", { class: `tegel kwaliteit-cijfer${st === "te_plannen" && telStand(st) ? " let-op" : ""}` }, h("span", { class: "tegel-getal" }, telStand(st)), h("span", { class: "tegel-tekst" }, `herbewerkingen ${t}`)))),
-    h("section", { class: "blok kwaliteit-kaart" }, h("h2", {}, `Lopende herbewerkingen (${lopend.length})`),
+    h("section", { class: `blok kwaliteit-kaart${lopend.length ? " kwaliteit-actie" : ""}` }, h("h2", {}, `Lopende herbewerkingen (${lopend.length})`),
       lopend.length ? herbewerkingTabel(lopend, herbewerkingen) : h("p", { class: "leeg goed" }, "Er loopt geen herbewerking.")),
     h("section", { class: "blok kwaliteit-kaart" }, h("h2", {}, `Afgeronde en ingetrokken herbewerkingen (${afgerond.length})`),
       afgerond.length ? [h("p", { class: "sub" }, `Redenen: ${perReden(afgerond)}`), herbewerkingTabel(afgerond, herbewerkingen)]

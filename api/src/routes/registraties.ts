@@ -1,3 +1,4 @@
+import { withWorkContext } from "./work-context.js";
 import { personalSession, requireTransactionPermission } from "../modules/authorization/access.js";
 import { Type } from "@fastify/type-provider-typebox";
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
@@ -150,7 +151,8 @@ export async function registratieDetail(db: Db, id: string) {
     if (m?.correction) v.correction = m.correction;
   }
   const [notice] = await lees<{ changes: object[] | null }>(db, "SELECT lot_start_context_open($1) AS changes", [id]);
-  return { ...reg, velden, grondstoffen, keuring: keuring ?? null, conflicten, control_recipe, ...(notice?.changes ? { start_context_changes: notice.changes } : {}) };
+  const [context] = await withWorkContext(db, [reg as { batchnummer?: string | null }], (r) => r.batchnummer);
+  return { ...context, velden, grondstoffen, keuring: keuring ?? null, conflicten, control_recipe, ...(notice?.changes ? { start_context_changes: notice.changes } : {}) };
 }
 
 /** De waarde in het verzoek hoort bij de registratie en het veld in het adres. */

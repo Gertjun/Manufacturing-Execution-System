@@ -49,6 +49,8 @@ function confirmed<T extends { status: string }>(result: T): T {
   return result;
 }
 
+type PlannedJob = { id: string; status: string };
+
 const routes: FastifyPluginAsyncTypebox = async app => {
   const fn = <T>(req: FastifyRequest, sql: string, args: unknown[], column = "data") =>
     persoonlijkeTransactie(app.db, req, async tx => (await tx.query(sql, args)).rows[0][column] as T);
@@ -56,7 +58,13 @@ const routes: FastifyPluginAsyncTypebox = async app => {
   // ---- Lezen ----
   app.get("/overview", { preHandler: personalSession, schema: { tags,
     querystring: Type.Object({ include_closed: Type.Optional(Type.Boolean()) }, strict), response: { 200: Data } } },
-    async req => fn(req, "SELECT planning_overview($1) AS data", [req.query.include_closed ?? false]));
+    // Bevinding 22 (H4): per geplande batch of de bezetting rond is; ontbreekt bij een oudere server.
+    async req => persoonlijkeTransactie(app.db, req, async tx => {
+      const data = (await tx.query("SELECT planning_overview($1) AS data", [req.query.include_closed ?? false])).rows[0].data as { orders?: { requests?: { jobs?: PlannedJob[] }[]; jobs?: PlannedJob[] }[] };
+      const jobs = (data.orders ?? []).flatMap(o => [...(o.requests ?? []).flatMap(w => w.jobs ?? []), ...(o.jobs ?? [])]).filter(j => j.status === "planned");
+      const staffing = jobs.length ? (await tx.query("SELECT planning_staffing($1::uuid[]) AS data", [[...new Set(jobs.map(j => j.id))]])).rows[0].data : {};
+      return { ...data, staffing };
+    }));
   app.get("/products", { preHandler: personalSession, schema: { tags, response: { 200: Type.Array(Data) } } },
     async req => fn(req, "SELECT planning_products() AS data", []));
   app.get("/schedules", { preHandler: personalSession, schema: { tags, response: { 200: Type.Array(Data) } } },
@@ -64,7 +72,10 @@ const routes: FastifyPluginAsyncTypebox = async app => {
   app.get("/references/:id", { preHandler: personalSession, schema: { tags, params: Params, response: { 200: Data } } },
     async req => fn(req, "SELECT planning_references($1) AS data", [req.params.id]));
   app.get("/jobs/:id", { preHandler: personalSession, schema: { tags, params: Params, response: { 200: Data } } },
-    async req => fn(req, "SELECT planning_job_detail($1) AS data", [req.params.id]));
+    // Bevinding 20 (H4): middelen en personen die in deze tijd al ander werk hebben.
+    async req => persoonlijkeTransactie(app.db, req, async tx => ({
+      ...(await tx.query("SELECT planning_job_detail($1) AS data", [req.params.id])).rows[0].data,
+      occupancy: (await tx.query("SELECT planning_occupancy($1) AS data", [req.params.id])).rows[0].data })));
   // #120.3 (D124/C1): Control Recipe met alle baselines; dezelfde scope als het batchdetail.
   app.get("/jobs/:id/control-recipe/calculations", { preHandler: personalSession, schema: { tags, params: Params, response: { 200: Data },
     description: "Herleiding van berekende waarden per revisie (#142) en, vóór de vrijgave, een proefberekening met uitkomst of reden." } },

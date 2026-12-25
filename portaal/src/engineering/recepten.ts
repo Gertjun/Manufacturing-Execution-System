@@ -35,7 +35,7 @@ export async function recepten() {
         card.hidden=!!term&&!card.dataset.recipeSearch!.includes(term);
         if(!card.hidden)count++;
       }
-      searchInfo.textContent=picker.value?count+" van "+cards.length+" recepten zichtbaar":"";
+      searchInfo.textContent=picker.value?count+" van "+cards.length+(cards.length===1?" recept zichtbaar":" recepten zichtbaar"):"";
     }
     search.addEventListener("input",filterRecipes);
     const active=(id:string,g:number)=>current()&&picker.value===id&&generation===g;
@@ -116,7 +116,7 @@ export async function recepten() {
             const latest=versions[0];
             return h("section",{class:"blok mes-kaart-structuur engineering-kaart","data-recipe-search":[r.code,...versions.flatMap(v=>[v.name,"revisie "+v.revision,status[v.lifecycle_status]??v.lifecycle_status])].join(" ").toLocaleLowerCase("nl-NL")},h("h2",{},r.code),
               latest?editForm("Nieuwe lege conceptrevisie","/recipes/"+r.id+"/versions","POST",(name,description)=>({expected_revision:latest.revision,name,description}),latest):null,
-              latest?h("p",{class:"sub"},"Een nieuwe lege revisie begint zonder receptinhoud. Verder bouwen op een bestaande revisie? Kies bij die revisie Kopiëren."):null,
+              latest?h("p",{class:"sub"},"Een lege revisie begint zonder inhoud. Verder bouwen op een bestaande revisie? Kies bij die revisie Kopiëren: je krijgt dan een concept met dezelfde inhoud. De bron verandert niet en goedkeuringen gaan niet mee."):null,
               ...versions.map(v=>h("details",{class:"engineering-details engineering-revisie","data-revision-id":v.id,open:remembered.get(v.id)?.open??false,ontoggle:(e:Event)=>{if((e.currentTarget as HTMLDetailsElement).open)reviewLoaders.get(v.id)?.();}},h("summary",{},"Revisie "+v.revision+" — "+v.name+" · "+(status[v.lifecycle_status]??v.lifecycle_status)),
                 reviewSummary(v),
                 h("p",{},v.description||"Geen beschrijving"),
@@ -140,8 +140,8 @@ export async function recepten() {
       }catch(e){if(active(id,g))content.replaceChildren(h("p",{class:"foutmelding",role:"alert"},(e as Error).message));}
     }
     picker.addEventListener("change",()=>void load());
-    toon(h("div",{class:"kop"},h("div",{},h("h1",{},"Master Recipes"),h("p",{class:"sub"},"Productgebonden receptidentiteiten en afzonderlijke revisies.")),
+    toon(h("div",{class:"kop"},h("div",{},h("h1",{},"Master Recipes"),h("p",{class:"sub"},"De recepten per product, met al hun revisies. Kies eerst een product.")),
       h("button",{class:"knop",type:"button",onclick:load},"Vernieuwen")),
-      products.length?h("label",{class:"filter"},"Product",picker):h("p",{class:"leeg"},"Geen producten met actuele receptbeheerbevoegdheid."),h("label",{class:"filter"},"Zoek Master Recipes",search),searchInfo,content);
+      products.length?h("div",{class:"filters recipe-filters"},h("label",{class:"filter"},"Product",picker),h("label",{class:"filter breed"},"Zoek Master Recipes",search)):h("p",{class:"leeg"},"Er zijn geen producten waarvan jij de recepten mag beheren."),searchInfo,content);
   }catch(e){if(current())toon(h("p",{class:"foutmelding",role:"alert"},(e as Error).message),h("button",{class:"knop",onclick:recepten},"Opnieuw proberen"));}
 }

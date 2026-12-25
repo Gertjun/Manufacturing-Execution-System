@@ -1,4 +1,4 @@
-import { h, toon, vastHouden, melding, vraag, laden } from "../../../gedeeld/ui";
+import { formatDateTime, formatPeriod, h, toon, vastHouden, melding, vraag, laden } from "../../../gedeeld/ui";
 import { haal, stuur, sessie, magWerkplanning, gekozenProduct, heeftProductRecht } from "../basis";
 import { productKeuze } from "../kwaliteit/schermen";
 import { formatExactDecimal as dec, distinctCalculationInputs } from "../../../gedeeld/notatie";
@@ -53,7 +53,7 @@ export const BEVINDING: Record<string, string> = {
   control_recipe_binding_invalid: "Koppeling van het recept met een processtap of invoerveld klopt niet meer; vraag Process Engineering",
 };
 const bevinding = (code: string) => BEVINDING[code] ?? "Onbekende blokkade";
-const datum = (v: string | null) => v ? new Date(v).toLocaleString("nl-NL", { dateStyle: "short", timeStyle: "short" }) : "—";
+const datum = (v: string | null) => formatDateTime(v) || "—";
 const iso = (local: string) => new Date(local).toISOString();
 /** Een tijdstip van de server als waarde voor een invoerveld met lokale datum en tijd. */
 const localInput = (value: string) => { const d = new Date(value); return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16); };
@@ -73,6 +73,8 @@ type LotOptions = { current_work_request_id: string | null; lots: { id: string; 
 
 const advancedNow = (j: Job) => j.status === "dispatched" && !!j.advance && new Date(j.advance.valid_until) > new Date();
 
+const overdue = (j: Job) => j.status === "planned" && Date.parse(j.planned_end) < Date.now();
+
 let generatie = 0;
 const geselecteerd = new Set<string>();
 let selectionToken: string | null | undefined;
@@ -89,7 +91,7 @@ export async function werkvrijgave() {
   if (!magWerkplanning()) return toon(h("p", { class: "leeg", role: "alert" }, "Geen actuele planningsbevoegdheid."));
   toon(h("div", { class: "kop" }, h("h1", {}, "Productieorders en werkuitgifte")), laden("Planning ophalen…"));
   try {
-    const [ov, producten] = await Promise.all([haal<{ orders: Order[] }>("/work-planning/overview" + (orderFilter.status === "closed" ? "?include_closed=true" : "")),
+    const [ov, producten] = await Promise.all([haal<{ orders: Order[]; staffing?: Record<string, { equipment_missing: boolean; personnel_missing: boolean }> }>("/work-planning/overview" + (orderFilter.status === "closed" ? "?include_closed=true" : "")),
       haal<Product[]>("/work-planning/products")]);
     if (!actueel()) return;
     const herlaad = async (tekstOk: string) => { melding(tekstOk, "ok"); if (actueel()) await werkvrijgave(); };
@@ -166,6 +168,14 @@ export async function werkvrijgave() {
     const canAssign = (o: Order, j: Job) => (o.can_manage || heeftProductRecht("planning.lot.assign")) && j.status !== "cancelled"
       && (j.work_request_id ? j.work_request_status === "planned" : !["afgekeurd", "vervallen", "in_lot"].includes(j.batch_status ?? ""));
 
+    // Bevinding 22: is de bezetting rond? Bevinding 85: een tijd die al voorbij is, valt op vóór de uitgifte.
+    const staffingNote = (j: Job) => {
+      const x = j.status === "planned" ? ov.staffing?.[j.id] : undefined;
+      if (!x) return null;
+      const missing = [x.equipment_missing ? "middelen" : null, x.personnel_missing ? "personeel" : null].filter(Boolean).join(" en ");
+      return h("span", { class: "sub job-note" }, missing ? `Nog kiezen: ${missing}` : "Bezetting rond");
+    };
+    const overdueNote = (j: Job) => overdue(j) ? h("span", { class: "label label-buiten_tolerantie job-note" }, "Geplande tijd is voorbij") : null;
     const jobRij = (o: Order, j: Job) => {
       const kies = h("input", { type: "checkbox", "aria-label": "Selecteer " + j.code, checked: geselecteerd.has(j.id),
         onchange: (e: Event) => { (e.target as HTMLInputElement).checked ? geselecteerd.add(j.id) : geselecteerd.delete(j.id); changeSelection(); } });
@@ -211,9 +221,10 @@ export async function werkvrijgave() {
           const r = await reden("Uitgegeven werk annuleren — " + j.batchnummer, "Annuleren", true); if (!r) return;
           await handeling(() => stuur("POST", `/work-planning/jobs/${j.id}/cancel-released`, { expected_change_no: j.change_no, reason: r.reden, password: r.wachtwoord }), "Werk geannuleerd; batch vervallen");
         } }, "Annuleren uitgegeven werk"));
-      return h("tr", {}, h("td", {}, j.status === "planned" ? kies : ""), h("td", {}, j.code, j.production_order_id !== o.id ? h("span", { class: "sub" }, ` van order ${j.production_order_code}`) : ""), h("td", {}, j.batchnummer ?? "Nog geen nummer"),
+      return h("tr", {}, h("td", {}, j.status === "planned" ? kies : ""), h("td", { class: "code-cell" }, j.code, j.production_order_id !== o.id ? h("span", { class: "sub" }, ` van order ${j.production_order_code}`) : ""), h("td", {}, j.batchnummer ?? "Nog geen nummer"),
         h("td", {}, j.recipe_code + " r" + j.recipe_revision), h("td", {}, dec(j.planned_quantity) + " " + j.unit),
-        h("td", {}, datum(j.planned_start) + " – " + datum(j.planned_end)), h("td", {}, h("span", { class: "label" }, STATUS[j.status] ?? j.status),
+        h("td", {}, formatPeriod(j.planned_start, j.planned_end)), h("td", {}, h("span", { class: "label" }, STATUS[j.status] ?? j.status),
+          staffingNote(j), overdueNote(j),
           j.dispatch ? h("span", { class: "sub" }, " " + (j.dispatch.rush ? "Spoed · " : "") + j.dispatch.released_by_name + " " + datum(j.dispatch.released_at)) : "",
           advancedNow(j) ? h("span", { class: "sub" }, ` Naar voren gehaald door ${j.advance!.advanced_by_name}, tot ${datum(j.advance!.valid_until)}: ${j.advance!.reason}`) : ""), h("td", {}, acties));
     };
@@ -304,7 +315,7 @@ export async function werkvrijgave() {
         o.requests.map(w => lotBlok(o, w, refs)), lotForm, looseBlok, elsewhereBlok);
       const card = h("section", { class: "blok mes-kaart-structuur engineering-kaart order-card" },
         h("div", { class: "kop" }, h("h2", {}, `${o.code} · ${o.product_code}`), h("span", { class: "label" }, STATUS[o.status] ?? o.status)),
-        h("p", { class: "sub" }, `${o.requested_quantity} ${o.unit} · gereed ${datum(o.due_at)} · prioriteit ${o.priority}` + (o.external_reference ? " · " + o.external_reference : "")),
+        h("p", { class: "sub" }, `${dec(o.requested_quantity)} ${o.unit} · gereed ${datum(o.due_at)} · prioriteit ${o.priority}` + (o.external_reference ? " · " + o.external_reference : "")),
         o.can_manage && h("div", { class: "knoppen" },
           o.status === "draft" && h("button", { class: "knop knop-hoofd", onclick: () => { openOrders.add(o.id); return handeling(() => stuur("POST", `/work-planning/orders/${o.id}/release`, { expected_change_no: o.change_no }), "Order vrij voor planning"); } }, "Vrijgeven voor planning"),
           ["draft", "released"].includes(o.status) && h("button", { class: "knop", onclick: async () => {
@@ -329,26 +340,30 @@ export async function werkvrijgave() {
         const ids = [...geselecteerd].filter(id => vrijgeefbaar.has(id));
         const revisie = selectionRevision;
         const checkIsCurrent = () => actueel() && revisie === selectionRevision;
+        if (!ids.length) { controle.replaceChildren(); melding("Kies eerst een of meer geplande batches", "info"); return; }
         controle.replaceChildren(h("p", { class: "sub" }, "Selectie controleren…"));
-        if (!ids.length) { melding("Kies eerst een of meer geplande batches", "info"); return; }
         try {
           const pv = await stuur<Preview>("POST", "/work-planning/release-preview", { job_order_ids: ids });
           if (!checkIsCurrent()) return;
           const ok = pv.items.filter(i => i.releasable && i.may_release !== false).map(i => i.job_order_id);
           // D155: de planner en de productieleiding controleren; vrijgeven doet de ploegleider.
+          const all = new Map(ov.orders.flatMap(o => [...o.requests.flatMap(w => w.jobs), ...o.jobs]).map(j => [j.id, j]));
+          const late = new Set(ids.filter(id => { const j = all.get(id); return !!j && overdue(j); }));
+          const jobName = (id: string, code: string) => { const nr = all.get(id)?.batchnummer; return nr ? `${nr} (${code})` : code; };
           const ready = pv.items.filter(i => i.releasable && i.may_release === false).length;
-          controle.replaceChildren(h("div", { class: "tabel-kader" }, h("table", { class: "tabel compact" },
+          controle.replaceChildren(h("div", { class: "tabel-kader release-check" }, h("table", { class: "tabel compact" },
             h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Opdracht"), h("th", { scope: "col" }, "Uitkomst"))),
-            h("tbody", {}, pv.items.map(i => h("tr", {}, h("td", {}, i.code), h("td", {}, !i.releasable
+            h("tbody", {}, pv.items.map(i => h("tr", {}, h("td", {}, jobName(i.job_order_id, i.code)), h("td", {}, late.has(i.job_order_id) ? h("span", { class: "label label-buiten_tolerantie job-note" }, "Geplande tijd is al voorbij") : null, !i.releasable
               ? h("span", { class: "label label-buiten_grens" }, "Niet uitgiftegereed: " + i.blockers.map(bevinding).join("; "))
               : i.may_release === false ? h("span", { class: "label label-ok" }, "Klaar voor uitgifte door de ploegleider")
               : h("span", { class: "label label-ok" }, "Klaar voor uitgifte – bevestiging nodig")))))) ),
             ready && !ok.length ? h("p", { class: "sub" }, "Je kunt deze batches controleren, maar niet zelf uitgeven. De ploegleider geeft het werk uit.")
             : ok.length ? h("button", { class: "knop knop-hoofd", onclick: async () => {
-              const r = await vraag(`${ok.length} batch(es) uitgeven`, [
+              const r = await vraag(ok.length === 1 ? "Eén batch uitgeven" : `${ok.length} batches uitgeven`, [
                 { naam: "spoed", label: "Spoeduitgifte", opties: [["nee", "Nee"], ["ja", "Ja — reden verplicht"]] },
                 { naam: "reden", label: "Reden (verplicht bij spoed)", type: "tekstvak", maxLengte: 500, optioneel: true },
-                { naam: "wachtwoord", label: "Je wachtwoord (bevestiging)", type: "password" }], "Werk uitgeven");
+                { naam: "wachtwoord", label: "Je wachtwoord (bevestiging)", type: "password" }], "Werk uitgeven",
+                ok.some(id => late.has(id)) ? "Let op: van een of meer batches is de geplande tijd al voorbij. Uitgeven kan; pas zo nodig eerst de tijd aan." : undefined);
               if (!r || !checkIsCurrent()) return;
               try {
                 const res = await stuur<{ status: string; items: { outcome: string; batchnummer?: string }[] }>("POST", "/work-planning/releases", {
@@ -357,7 +372,7 @@ export async function werkvrijgave() {
                 ids.forEach(id => geselecteerd.delete(id));
                 await herlaad("Uitgegeven: " + res.items.filter(i => i.outcome === "released").map(i => i.batchnummer).join(", "));
               } catch (e) { fout(e); }
-            } }, `Bevestig uitgifte van ${ok.length} batch(es)`) : h("p", { class: "leeg" }, "Geen van de gekozen batches kan nu worden uitgegeven."));
+            } }, `Bevestig uitgifte van ${ok.length} ${ok.length === 1 ? "batch" : "batches"}`) : h("p", { class: "leeg" }, "Geen van de gekozen batches kan nu worden uitgegeven."));
         } catch (e) { if (checkIsCurrent()) { controle.replaceChildren(); fout(e); } }
       } }, "Gekozen batches controleren"), controle);
 
@@ -368,7 +383,7 @@ export async function werkvrijgave() {
     const list = h("div", { class: "werkorders" }, cards.map(k => k.card));
     const counter = h("p", { class: "sub", "aria-live": "polite" });
     const emptyNote = h("p", { class: "leeg", hidden: true });
-    const naarControle = h("button", { class: "knop", hidden: true, onclick: () => {
+    const naarControle = h("button", { class: "knop knop-hoofd release-shortcut", hidden: true, onclick: () => {
       const knop = vrijgaveBlok.querySelector("button");
       knop?.focus(); knop?.scrollIntoView({ block: "nearest" });
     } }, "Naar controle gekozen batches");
@@ -403,7 +418,7 @@ export async function werkvrijgave() {
     applyFilters();
 
     toon(h("div", { class: "kop" }, h("div", {}, h("h1", {}, "Productieorders en werkuitgifte"),
-        h("p", { class: "sub" }, "Orders, lots en batches volgens ISA-95; de bestaande dagplanning blijft daarnaast beschikbaar.")),
+        h("p", { class: "sub" }, "Plan per order de lots en batches, kies middelen en personeel, en geef het werk uit.")),
         h("button", { class: "knop", onclick: werkvrijgave }, "Vernieuwen")),
       nieuweOrder, vrijgaveBlok,
       h("section", { class: "blok mes-kaart-structuur" }, h("h2", {}, "Productieorders"), filters, counter,
@@ -415,7 +430,7 @@ export async function werkvrijgave() {
 
 type Requirement = { id: string; code: string; description?: string; qualification_description?: string; required_count: number;
   planned: { id: string; equipment_code?: string; user_name?: string | null }[]; candidates: { id: string; code?: string; name: string }[] };
-type Detail = { job: Job; lot_history?: { from_code: string | null; to_code: string | null; reason: string | null; assigned_at: string; assigned_by_name: string }[]; warnings: string[]; equipment_requirements: Requirement[]; personnel_requirements: Requirement[];
+type Detail = { job: Job; occupancy?: { id: string; planned_start: string; planned_end: string }[]; lot_history?: { from_code: string | null; to_code: string | null; reason: string | null; assigned_at: string; assigned_by_name: string }[]; warnings: string[]; equipment_requirements: Requirement[]; personnel_requirements: Requirement[];
   history: { change_no: number; from_status: string | null; to_status: string; changed_at: string; changed_by_name: string; reason: string | null }[];
   dispatches: { dispatch_no: number; released_at: string; released_by_name: string; rush: boolean; revoked_at: string | null; revoked_by_name: string | null; revoke_reason: string | null }[] };
 
@@ -433,12 +448,14 @@ export async function batchBezetting(id?: string) {
     const doe = async (fn: () => Promise<unknown>, t: string) => { try { await fn(); await opnieuw(t); } catch (e) { if (actueel()) melding((e as Error).message, "fout"); } };
     const vereiste = (r: Requirement, soort: "equipment" | "personnel") => {
       // Windows-hertest 6.1, bevinding 19: geen voorgekozen "Zonder naam"; personeel zonder naam is een bewuste keuze.
+      // Bevinding 20: wie of wat in deze tijd al ander werk heeft, staat er als bezet bij; kiezen mag nog, met een waarschuwing.
+      const busy = (id: string) => { const x = d.occupancy?.find(o => o.id === id); return x ? ` (bezet ${formatPeriod(x.planned_start, x.planned_end)})` : ""; };
       const sel = h("select", { "aria-label": "Kies voor " + r.code }, h("option", { value: "" }, "Maak een keuze"),
         soort === "personnel" ? h("option", { value: UNNAMED }, "Zonder naam (later invullen)") : null,
-        r.candidates.map(c => h("option", { value: c.id }, c.code ? c.code + " — " + c.name : c.name)));
+        r.candidates.map(c => h("option", { value: c.id }, (c.code ? c.code + " — " + c.name : c.name) + busy(c.id))));
       return h("tr", {}, h("td", {}, r.code), h("td", {}, r.description ?? r.qualification_description ?? ""), h("td", {}, `${r.planned.length} van ${r.required_count}`),
-        h("td", {}, r.planned.map(p => h("span", { class: "label" }, p.equipment_code ?? p.user_name ?? "Zonder naam",
-          open && h("button", { class: "knop", "aria-label": "Verwijderen", onclick: () => doe(() => stuur("POST", `/work-planning/${soort}-plans/${p.id}/remove`, { expected_change_no: j.change_no }), "Verwijderd") }, "×")))),
+        h("td", {}, r.planned.map(p => h("span", { class: "assigned" }, p.equipment_code ?? p.user_name ?? "Zonder naam",
+          open && h("button", { class: "knop knop-klein", "aria-label": "Verwijderen", title: "Verwijderen", onclick: () => doe(() => stuur("POST", `/work-planning/${soort}-plans/${p.id}/remove`, { expected_change_no: j.change_no }), "Verwijderd") }, "×")))),
         h("td", {}, open && r.planned.length < r.required_count && h("span", {}, sel, h("button", { class: "knop", onclick: () => {
           if (!sel.value) return melding(soort === "equipment" ? "Kies een middel" : "Kies een persoon of \"Zonder naam\"", "info");
           return doe(() => stuur("POST", `/work-planning/jobs/${j.id}/${soort}`, soort === "equipment"
@@ -449,7 +466,7 @@ export async function batchBezetting(id?: string) {
     const tabel = (koppen: string[], rijen: Node[], leeg = "Geen vereisten in dit recept.") => rijen.length ? h("div", { class: "tabel-kader" }, h("table", { class: "tabel compact" },
       h("thead", {}, h("tr", {}, koppen.map(k => h("th", { scope: "col" }, k)))), h("tbody", {}, rijen))) : h("p", { class: "leeg" }, leeg);
     toon(h("div", { class: "kop" }, h("div", {}, h("h1", {}, `Bezetting ${j.code}`),
-        h("p", { class: "sub" }, `${j.batchnummer ?? "Nog geen batchnummer"} · ${STATUS[j.status] ?? j.status} · ${j.recipe_code} r${j.recipe_revision} · ${datum(j.planned_start)} – ${datum(j.planned_end)}`),
+        h("p", { class: "sub" }, `${j.batchnummer ?? "Nog geen batchnummer"} · ${STATUS[j.status] ?? j.status} · ${j.recipe_code} r${j.recipe_revision} · ${formatPeriod(j.planned_start, j.planned_end)}`),
         h("p", { class: "sub" }, `Order ${j.production_order_code} · ${j.work_request_code ? "lot " + lotName(j.work_request_code, j.lot_number) : "nog geen lot"}`)),
         h("a", { class: "knop", href: "#/planning/werkvrijgave" }, "Terug")),
       !open && h("p", { class: "sub" }, "Uitgegeven of gestart werk is bevroren; wijzigen kan alleen via een toegestane route. Intrekking is uitsluitend vóór de start mogelijk."),
@@ -488,7 +505,7 @@ function controlRecipeBlok(cr: ControlRecipe, tabel: (koppen: string[], rijen: N
   const waarde = (l: CrLimit) => l.category === "target" ? dec(l.target_value) : `${dec(l.lower_value)} tot ${dec(l.upper_value)}`;
   const bron = (l: CrLimit) => l.category === "target" ? dec(l.source_target) : `${dec(l.source_lower)} tot ${dec(l.source_upper)}`;
   return h("section", { class: "blok mes-kaart-structuur" }, h("h2", {}, "Control Recipe " + cr.control_recipe.code),
-    cr.revisions.map(r => h("details", { open: r === cr.revisions[cr.revisions.length - 1] },
+    cr.revisions.map(r => h("details", { class: "engineering-details", open: r === cr.revisions[cr.revisions.length - 1] },
       h("summary", {}, `Revisie ${r.revision} · ${BASELINE[r.baseline] ?? r.baseline} · ${dec(r.planned_quantity)} ${r.unit} (referentie ${dec(r.reference_quantity)} ${r.unit}) · ${r.created_by_name} ${datum(r.created_at)}`),
       tabel(["Receptfase", "Processtap", "Per", "Verplicht"], r.steps.map(s => h("tr", {}, h("td", {}, `${s.element_code} — ${s.element_name}`), h("td", {}, s.processtap_code ? `${s.processtap_code} ${s.processtap_naam}` : "Niet gekoppeld"),
         h("td", {}, s.execution_level === "lot" ? h("span", { class: "label" }, "Lot") : s.execution_level === "batch" ? "Batch" : "—"), h("td", {}, s.required ? "Ja" : "Nee"))), "Geen receptfasen."),

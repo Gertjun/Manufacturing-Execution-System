@@ -177,7 +177,7 @@ try {
   check("Bevestiging waarschuwt voor afwijking", await page.getByText("1 waarde wijkt af").isVisible());
   await shot("06-bevestigen");
   await page.getByRole("dialog").getByRole("button", { name: "Opslaan" }).click();
-  await page.waitForFunction(() => document.querySelectorAll(".label-wacht").length === 0, null, { timeout: 8000 }).catch(() => {});
+  await page.waitForFunction(() => document.querySelectorAll(".label-wacht, .label-info").length === 0, null, { timeout: 8000 }).catch(() => {});
   await page.getByRole("button", { name: "Stap afronden" }).click();
   const completeDialog = page.getByRole("dialog");
   check("H6-087: afrondvraag noemt exacte batch", await completeDialog.getByRole("heading", { name: /afronden voor batch B-2026-0100/ }).isVisible());
@@ -462,7 +462,7 @@ try {
   await page.locator(".rij", { hasText: "B-2026-0100" }).getByRole("button", { name: "Start" }).click();
   await page.getByRole("heading", { name: "B-2026-0100" }).waitFor();
   await page.getByRole("button", { name: "Afmelden" }).click();
-  await page.getByRole("dialog").getByText("1 actie klaar om te versturen").waitFor();
+  await page.getByRole("dialog").getByText("Eén regel van deze pc is nog niet verstuurd").waitFor();
   check("Afmelden met een wachtende actie vraagt eerst om bevestiging", true);
   await shot("10b-afmelden-met-wachtrij");
   await page.getByRole("dialog").getByRole("button", { name: "Afmelden" }).click();

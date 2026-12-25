@@ -191,6 +191,8 @@ export interface Registratie {
   contextPending?: boolean;
   /** Geschiedenis van een batch of lot (D175): receptfase, voorkomen en poging binnen die fase. */
   recipe_phase?: { element_code: string; element_name: string; repeat_no?: number; repeat_count?: number; attempt_no?: number | null };
+  /** Product, recept met revisie en order (H4); ontbreekt bij een oudere kopie. */
+  work_context?: import("./work-context").WorkContext;
   /** Status van de batch of het lot nu (#185); ontbreekt bij een oudere kopie. */
   subject_status?: string | null;
 }
@@ -204,7 +206,7 @@ export interface Instructie {
 
 export interface Werkvoorraad {
   open: Registratie[];
-  wachtend: { soort: "batch" | "lot"; nummer: string; sinds: string | null; product?: string | null; herbewerking?: string | null; recipe_application_required?: boolean;
+  wachtend: { soort: "batch" | "lot"; work_context?: import("./work-context").WorkContext; nummer: string; sinds: string | null; product?: string | null; herbewerking?: string | null; recipe_application_required?: boolean;
     /** Lot met lotcontract (D175): invoer pas na bevestiging van de start. */
     lot_contract_required?: boolean;
     /** Wat er te starten was toen de lijst werd opgehaald (D177); gaat mee met de start. */

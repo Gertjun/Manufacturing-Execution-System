@@ -1,3 +1,4 @@
+import { WorkContext } from "./work-context.js";
 import { Type } from "@fastify/type-provider-typebox";
 
 const Tijd = Type.String({ format: "date-time" });
@@ -23,6 +24,7 @@ export const LotNummer = Type.String({ pattern: "^(?!B-)[A-Z][A-Z0-9-]{2,29}$", 
 export const StapCode = Type.String({ pattern: "^(PS[0-9]+|TK[0-9]+|EK[0-9]*)$", examples: ["PS3", "TK1", "EK"] });
 
 export const RegistratieKort = Type.Object({
+  work_context: Type.Optional(WorkContext),
   id: Type.String({ format: "uuid" }),
   stapcode: Type.String(),
   stapnaam: Type.String(),

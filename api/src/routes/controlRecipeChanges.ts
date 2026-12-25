@@ -1,3 +1,4 @@
+import { withWorkContext } from "./work-context.js";
 import { Type, type FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import type { FastifyRequest } from "fastify";
 import { persoonlijkeTransactie } from "../auth.js";
@@ -78,7 +79,7 @@ const routes: FastifyPluginAsyncTypebox = async app => {
   app.get("/execution", { preHandler: personalSession, schema: { tags,
     description: "Vrijgegeven en lopende batches met Control Recipe: status (klaar, actief, vastgehouden, voltooid, afgebroken), fasen en vasthouden.",
     response: { 200: Type.Array(Data) } } },
-    async req => fn(req, "SELECT control_recipe_execution_overview() AS data", []));
+    async req => withWorkContext(app.db, await fn<{ batchnummer: string }[]>(req, "SELECT control_recipe_execution_overview() AS data", []), (b) => b.batchnummer));
   app.get("/execution/jobs/:id", { preHandler: personalSession, schema: { tags, params: Params,
     description: "Uitvoeringsstatus van één job order met Control Recipe (leeg zonder Control Recipe).", response: { 200: Type.Union([Data, Type.Null()]) } } },
     async req => fn(req, "SELECT control_recipe_execution_state($1) AS data", [req.params.id]));

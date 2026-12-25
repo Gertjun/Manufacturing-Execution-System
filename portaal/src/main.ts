@@ -4,7 +4,7 @@ import "./stijl.css";
 import { h, melding, nieuweRoute, toon } from "../../gedeeld/ui";
 import { wachtwoordFormulier } from "../../gedeeld/wachtwoord";
 import { formatDurationMinutes } from "../../gedeeld/notatie";
-import { ApiFout, haal, portalenVoor, PORTALEN, zichtbareOnderdelen,  sessie, stuur, tegelsVoor, vernieuwRechten, rechten, magDisplay, magEtiketten, magNalevering, bestemmingenVoor, markeerPortalkeuze, heeftRecht } from "./basis";
+import { openTasks, ApiFout, haal, portalenVoor, PORTALEN, zichtbareOnderdelen,  sessie, stuur, tegelsVoor, vernieuwRechten, rechten, magDisplay, magEtiketten, magNalevering, bestemmingenVoor, markeerPortalkeuze, heeftRecht } from "./basis";
 import * as kwaliteit from "./kwaliteit/schermen";
 import * as productie from "./productie/schermen";
 import * as beheer from "./beheer/schermen";
@@ -30,6 +30,34 @@ import { formulieren, nalevering } from "./nalevering";
 import { HULP_ROLLEN, hulpBlad, hulpVoor } from "../../gedeeld/hulp";
 import "../../gedeeld/hulp.css";
 import type { Rol } from "../../gedeeld/types";
+
+import { explainPage } from "../../gedeeld/explain";
+
+/** Bevinding 120: welke begrippen op welke pagina uitleg krijgen. Alleen woorden die daar niet vanzelf spreken. */
+const EXPLAIN: Record<string, Parameters<typeof explainPage>[1]> = {
+  "maintenance/middelen": ["Functioneel middel", "Fysieke asset", "Middelklasse"],
+  "maintenance/capaciteiten": ["Capaciteit", "Middelklasse"],
+  "maintenance/status": ["Technische status", "Stilstand"],
+  "maintenance/middelkaart": ["Functioneel middel", "Technische status", "Stilstand"],
+  "maintenance/middelstilstand": ["Stilstand", "Technische status"],
+  "engineering/recepten": ["Master Recipe", "Control Recipe", "Revisie", "Procesgrens", "Bedieningstolerantie", "Specificatiegrens", "Lotnorm", "Middelklasse"],
+  "engineering/beoordelingen": ["Master Recipe", "Revisie"],
+  "engineering/receptwijzigingen": ["Control Recipe", "Revisie"],
+  "engineering/regelkaarten": ["Regelgrens", "Procesgrens"],
+  "kwaliteit/beoordelen": ["Vrijgave door Kwaliteit", "Herbewerken", "Afwijking"],
+  "kwaliteit/regelkaarten": ["Regelgrens", "Specificatiegrens"],
+  "kwaliteit/afwijkingen": ["Afwijking", "Procesgrens", "Bedieningstolerantie"],
+  "kwaliteit/herbewerkingen": ["Herbewerken"],
+  "kwaliteit/receptwijzigingen": ["Control Recipe", "Revisie"],
+  "productie/receptwijzigingen": ["Control Recipe", "Revisie"],
+  "productie/uitvoering": ["Control Recipe", "Vasthouden", "Bezetting"],
+  "productie/offline-invoer": ["Invoer ter beoordeling", "Geweigerd"],
+  "productie/middelstilstand": ["Stilstand", "Technische status"],
+  "planning/producten": ["Control Recipe", "Lot"],
+  "planning/capaciteit": ["Capaciteit"],
+  "planning/werkvrijgave": ["Productieorder", "Lot", "Lotnorm", "Bezetting", "Werkuitgifte", "Control Recipe"],
+  "planning/batch": ["Bezetting", "Middelklasse", "Control Recipe", "Werkuitgifte"],
+};
 
 // ---------- Menu ----------
 async function tekenMenu(actiefPortaal: string, actiefOnderdeel: string) {
@@ -157,8 +185,15 @@ function startScherm() {
     markeerPortalkeuze("invoer");
     return void location.assign(tegels[0].href);
   }
+  const todo = h("section", { class: "blok start-taken", hidden: true });
+  void openTasks().then((tasks) => {
+    if (!tasks.length || !todo.isConnected) return;
+    todo.replaceChildren(h("h2", {}, "Te doen"), h("ul", { class: "taken" }, tasks.map((t) => h("li", {}, h("a", { href: t.href }, h("strong", { class: "getal" }, t.count), " ", t.text)))));
+    todo.hidden = false;
+  });
   toon(
     h("div", { class: "kop" }, h("div", {}, h("h1", {}, `Welkom, ${sessie.naam}`), h("p", { class: "sub" }, "Kies waar je wilt werken."))),
+    todo,
     tegels.length
       ? h("ul", { class: "startpagina" }, tegels.map((t) =>
           h("li", {}, h("a", {
@@ -218,6 +253,7 @@ async function route() {
     await tekenMenu("", "");
     return loginScherm();
   }
+  explainPage(`${portaal}/${onderdeel ?? ""}`, EXPLAIN[`${portaal}/${onderdeel ?? ""}`]);
   stopWandscherm();
   stopMeldingen();
   const routeHash = location.hash;

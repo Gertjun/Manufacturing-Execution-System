@@ -10,6 +10,8 @@ import { bevestig, bezigBij, h, laden, melding, tijd, toon, vastHouden, vraag } 
 import { acties, isArchived, isRestartableStart, voegToe, type Actie } from "../wachtrij";
 import { vorigeOverdrachtBlok } from "./overdracht";
 import { lotComposition } from "./lot-composition";
+import { phaseDiffers } from "../../../gedeeld/input-case";
+import { workContextText } from "../../../gedeeld/work-context";
 import { completionBlockText } from "./registration-presentation";
 import { zetScanActie } from "../scan";
 import { confirmedSince, withConfirmedWork, currentWork, geldig, isBlockedInPackage, leesWerkpakket, storedPcSteps, storePcSteps, vernieuwWerkpakket, toepassingsStart, type ApplicationSelection, type PakketBatch } from "../werkpakket";
@@ -59,7 +61,7 @@ function keuringLijst(lijst: KeuringRij[], metStap: boolean) {
       h("div", {},
         h("div", { class: "rij-hoofd" }, k.nummer, h("span", { class: "label label-keuring-open" }, k.te_meten > 0 ? "Meten" : "Besluit nemen")),
         h("div", { class: "rij-info" }, [metStap ? `${k.stap} ${k.stapnaam}` : null,
-          k.recipe_phase ? `Receptfase ${k.recipe_phase.element_code} — ${k.recipe_phase.element_name}` : null, k.product, `afgerond ${tijd(k.sinds)}`,
+          k.recipe_phase && phaseDiffers(k.recipe_phase, k.stap, k.stapnaam) ? `Receptfase ${k.recipe_phase.element_code} — ${k.recipe_phase.element_name}` : null, k.product, `afgerond ${tijd(k.sinds)}`,
           k.te_meten ? `${k.te_meten} ${k.te_meten === 1 ? "meting" : "metingen"} te doen` : "alles gemeten",
           k.afwijkingen ? `${k.afwijkingen} afwijkend` : null].filter(Boolean).join(" · "))),
       h("span", { class: "knop knop-klein" }, k.te_meten > 0 && heeftProductRecht(k.product,"inspection.record") ? "Meten" : k.te_meten === 0 && heeftProductRecht(k.product,"inspection.decide") ? "Beoordelen" : "Bekijken")))));
@@ -80,12 +82,12 @@ async function kwaliteitScherm() {
     const open = o?.open ?? 0, wachtend = o?.wachtend ?? 0;
     return h("a", { class: open > 0 ? "tegel bezig" : wachtend > 0 ? "tegel" : "tegel leeg", href: `#/stap/${s.code}` },
       h("span", { class: "tegel-nr" }, s.code), h("span", { class: "tegel-naam" }, s.naam),
-      h("span", { class: "tegel-werk" }, wachtend > 0 ? `${wachtend} klaar` : "Niets klaar"));
+      h("span", { class: "tegel-werk" }, wachtend > 0 ? `${wachtend} beschikbaar` : "Geen werk beschikbaar"));
   });
   toon(
     h("div", { class: "kop" }, h("div", {}, h("h1", {}, "Keuringen"),
       h("p", { class: "sub" }, "Openstaande metingen en besluiten. Kies een keuringsstap voor batches of lots die klaarstaan.")),
-      overzicht.vers ? null : h("span", { class: "label label-wacht" }, "Laatst bekende stand")),
+      overzicht.vers ? null : h("span", { class: "label label-info" }, "Laatst bekende stand")),
     h("section", { class: "keuring-blok" }, h("h2", {}, `Nu te doen (${teKeuren.length})`),
       teKeuren.length ? keuringLijst(teKeuren, true) : h("p", { class: "leeg" }, "Geen openstaande metingen of besluiten.")),
     keuringTegels.length ? h("h2", {}, "Keuringsstappen") : null,
@@ -165,8 +167,8 @@ export async function stappenScherm() {
         { class: "tegel-werk" },
         open > 0 ? h("b", {}, `${open} bezig`) : null,
         open > 0 && wachtend > 0 ? ", " : null,
-        wachtend > 0 ? `${wachtend} klaar` : null,
-        open === 0 && wachtend === 0 ? "Niets klaar" : null,
+        wachtend > 0 ? `${wachtend} beschikbaar` : null,
+        open === 0 && wachtend === 0 ? "Geen werk beschikbaar" : null,
         notYet > 0 ? h("span", { class: "tile-blocked" }, s.is_lot_stap ? `${notYet} nog niet compleet` : `${notYet} kan nu niet starten`) : null,
       ),
     );
@@ -177,7 +179,7 @@ export async function stappenScherm() {
   const batch = proces.filter((s) => s.niveau === "batch");
   const lot = proces.filter((s) => s.niveau === "lot");
   toon(
-    h("div", { class: "kop" }, h("h1", {}, "Kies een stap"), overzicht.vers ? null : h("span", { class: "label label-wacht" }, "Laatst bekende stand")),
+    h("div", { class: "kop" }, h("h1", {}, "Kies een stap"), overzicht.vers ? null : h("span", { class: "label label-info" }, "Laatst bekende stand")),
     overdracht,
     batch.length ? h("h2", {}, "Per batch") : null,
     batch.length ? h("div", { class: "route" }, batch.map(tegel)) : null,
@@ -253,7 +255,7 @@ function stilstandBlok(st: Stilstand, s: Stap, magMelden: boolean, opnieuw: () =
     h("div", {},
       h("h2", {}, `⛔ Stilstand: ${st.oorzaaknaam}`),
       h("p", {}, `Sinds ${tijd(st.begin_op)} (${minuten < 60 ? `${minuten} min` : `${Math.floor(minuten / 60)} u ${minuten % 60} min`})`, st.toelichting ? `. ${st.toelichting}` : ""),
-      st.wacht ? h("span", { class: "label label-wacht" }, "Nog niet verstuurd") : null),
+      st.wacht ? h("span", { class: "label label-info" }, "Nog niet verstuurd") : null),
     magMelden
       ? h("button", { class: "knop knop-hoofd", onclick: async () => {
           // D118 (#116.4): geen nieuwe eindnotitie bij processtapstilstand; herstelnotities horen bij de middelstilstand.
@@ -398,6 +400,7 @@ function regRij(r: Registratie) {
         "div",
         {},
         h("div", { class: "rij-hoofd" }, r.batchnummer ?? r.lotnummer),
+        workContextText(r.work_context, { product: true }) ? h("div", { class: "rij-context" }, workContextText(r.work_context, { product: true })) : null,
         h(
           "div",
           { class: "rij-info" },
@@ -408,7 +411,7 @@ function regRij(r: Registratie) {
         completionBlockText(r.subject_status) ? h("p", { class: "sub" }, completionBlockText(r.subject_status)) : null,
         !r.lokaal && sessie.operatornaam && r.operator !== sessie.operatornaam ? h("p", { class: "sub" }, "Overname van een andere medewerker") : null,
       ),
-      r.lokaal ? h("span", { class: "label label-wacht" }, "Nog niet verstuurd")
+      r.lokaal ? h("span", { class: "label label-info" }, "Nog niet verstuurd")
         // Zelfde actie en maat, ook bij overname (#55). De persoonlijke registratie blijft ongewijzigd.
         : h("span", { class: "knop knop-klein" }, "Verder invullen"),
     ),
@@ -553,7 +556,7 @@ async function drawStep(code: string, isLatest: () => boolean) {
       isKeuring ? `Keuring door Kwaliteit, per ${s.niveau === "batch" ? "batch" : "lot"}. Start de keuring, meet en geef vrij, laat herbewerken of keur af.`
         : s.is_lot_stap ? "Hier worden batches één lot. De planner of de ploegleider bepaalt welke batches in een lot gaan." : s.niveau === "batch" ? "Per batch" : "Per lot")),
     h("div", { class: "kop-rechts" },
-      vers ? null : h("span", { class: "label label-wacht" }, "Laatst bekende stand"),
+      vers ? null : h("span", { class: "label label-info" }, "Laatst bekende stand"),
       pakket && (pakket.batches.length || pakket.lots?.length) ? h("span", { class: "label werkpakket-geldig" }, `Offline geldig tot ${tijd(pakket.offline_valid_until)}`) : null,
       reportButton),
   );
@@ -647,9 +650,10 @@ async function drawStep(code: string, isLatest: () => boolean) {
                     held && heeftProductRecht(x.product, "execution.hold")
                       ? h("a", { class: "knop knop-klein", href: `../portaal/index.html#/productie/uitvoering/${encodeURIComponent(x.nummer)}` }, "Naar Batchuitvoering") : null,
                     expired(x) ? h("span", { class: "label label-wacht" }, "Werkpakket verlopen") : null),
+                  workContextText(x.work_context) ? h("div", { class: "rij-context" }, workContextText(x.work_context)) : null,
                   h("div", { class: "rij-info" }, x.herbewerking
                     ? [x.product, `Terug naar deze stap: ${x.herbewerking}`].filter(Boolean).join(" · ")
-                    : [x.product, eerste ? "Nog niet gestart" : x.sinds ? `Klaar sinds ${tijd(x.sinds)}` : ""].filter(Boolean).join(" · ")), context.label ? h("div", { class: "rij-info recepttoepassing" }, context.label) : null,
+                    : [x.product, eerste ? "Nog niet gestart" : x.sinds ? `Beschikbaar sinds ${tijd(x.sinds)}` : ""].filter(Boolean).join(" · ")), context.label ? h("div", { class: "rij-info recepttoepassing" }, context.label) : null,
                   held ? h("p", { class: "sub" }, "De ploegleider houdt deze batch vast. Starten kan pas na vrijgeven.") : null,
                   refused ? h("p", { class: "sub" }, refusedText(refused)) : null,
                   x.soort === "lot" ? lotComposition(x.nummer) : null),

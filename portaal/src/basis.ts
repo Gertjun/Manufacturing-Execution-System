@@ -184,7 +184,7 @@ export const PORTALEN: Portaal[] = [
     { pad: "overzicht", naam: "Dagoverzicht", toegestaan: planningLees },
     { pad: "route", naam: "Batchroute", toegestaan: planningLees },
     { pad: "producten", naam: "Producten", toegestaan: planningLees },
-    { pad: "capaciteit", naam: "Capaciteit", toegestaan: planningLees, teller: async () => (await haal<{ nog_invullen: number }>("/planning/capaciteit")).nog_invullen },
+    { pad: "capaciteit", naam: "Capaciteit", toegestaan: planningLees, teller: async () => heeftRecht("planning.manage") ? (await haal<{ nog_invullen: number }>("/planning/capaciteit")).nog_invullen : 0 },
     { pad: "werkvrijgave", naam: "Productieorders en werkuitgifte", toegestaan: magWerkplanning },
   ]},
   { id: "beheer", naam: "Beheer", klaar: true, onderdelen: [
@@ -201,14 +201,37 @@ export const PORTALEN: Portaal[] = [
     { pad: "server", naam: "Server", toegestaan: () => heeftRecht("system.read") },
   ]},
 ];
+// 66: waar elk portaal voor is, in gewone woorden.
+const PORTAL_PURPOSE: Record<string, string> = {
+  maintenance: "Middelen, hun status en capaciteit, en stilstand.",
+  engineering: "Recepten, materialen en eenheden beheren en laten beoordelen.",
+  kwaliteit: "Keuren, afwijkingen bekijken en alles over een lot terugvinden.",
+  productie: "Zien wat er loopt, batches vasthouden en geweigerde invoer beoordelen.",
+  planning: "Productieorders, lots en batches plannen en werk uitgeven.",
+  beheer: "Accounts, pc's, stappen en instellingen.",
+};
+/** 66: wat er nu op deze persoon wacht. Elke bron telt alleen wat hij mag zien; lukt een bron niet, dan ontbreekt die regel. */
+export async function openTasks(): Promise<{ text: string; count: number; href: string }[]> {
+  const personal = !!rechten()?.personal, tasks: Promise<{ text: string; count: number; href: string } | null>[] = [];
+  const add = (allowed: boolean, count: () => Promise<number>, one: string, more: string, href: string) => {
+    if (personal && allowed) tasks.push(count().then((n) => n > 0 ? { count: n, text: n === 1 ? one : more, href } : null).catch(() => null));
+  };
+  const inspections = () => haal<{ te_meten: number }[]>("/keuringen");
+  add(heeftRecht("inspection.batch.decide"), async () => (await haal<unknown[]>("/analyse/te-beoordelen")).length, "batch wacht op een keurresultaat", "batches wachten op een keurresultaat", "#/kwaliteit/beoordelen");
+  add(heeftRecht("inspection.record"), async () => (await inspections()).filter((k) => k.te_meten > 0).length, "stap wacht op een meting van Kwaliteit", "stappen wachten op een meting van Kwaliteit", "#/kwaliteit/beoordelen");
+  add(heeftRecht("inspection.decide"), async () => (await inspections()).filter((k) => k.te_meten === 0).length, "stap wacht op een keuringsbesluit", "stappen wachten op een keuringsbesluit", "#/kwaliteit/beoordelen");
+  add(heeftRecht("execution.correct"), async () => (await haal<unknown[]>("/conflicten/offline-invoer?open=true")).length, "geweigerde invoer te beoordelen", "keer geweigerde invoer te beoordelen", "#/productie/offline-invoer");
+  add(heeftRecht("downtime.read", "maintenance.downtime.read"), async () => (await haal<unknown[]>("/stilstand")).length, "stap staat stil", "stappen staan stil", "#/productie/stilstand");
+  return (await Promise.all(tasks)).filter((t): t is { text: string; count: number; href: string } => !!t);
+}
 // Eén register voor startpagina en navigatie. Interne routes blijven afzonderlijk bewaakt.
 const BESTEMMINGEN: Bestemming[] = [
   { id: "invoer", naam: "Production Execution", klaar: true, onderdelen: [],
-    uitleg: "Persoonlijke productie-invoer en keuringen.", href: "../invoer/index.html#/overstap", toegestaan: magInvoer },
+    uitleg: "Stappen starten, meten en afronden, en keuringen.", href: "../invoer/index.html#/overstap", toegestaan: magInvoer },
   ...PORTALEN.map(p => ({ ...p, href: "#/"+p.id,
-    uitleg: "Beschikbare functies volgens je actuele MES-bevoegdheden.", toegestaan: () => zichtbareOnderdelen(p).length > 0 })),
+    uitleg: PORTAL_PURPOSE[p.id] ?? "", toegestaan: () => zichtbareOnderdelen(p).length > 0 })),
   { id: "nainvoeren", naam: "Nainvoeren (papier)", klaar: true, onderdelen: [],
-    uitleg: "Gecontroleerde papieren nalevering.", href: "#/nainvoeren", toegestaan: magNalevering },
+    uitleg: "Stappen die op papier zijn bijgehouden alsnog invoeren.", href: "#/nainvoeren", toegestaan: magNalevering },
   { id: "wandscherm", naam: "Stilstanddisplay", klaar: true, onderdelen: [],
     uitleg: "Beperkt uitleesscherm voor actieve stilstand.", href: "#/wandscherm", toegestaan: magDisplay },
 ];

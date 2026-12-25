@@ -1,0 +1,53 @@
+// Bevinding 120 (D195): korte uitleg van begrippen, op de schermen waar je ze tegenkomt. Eén lijst voor de portalen en
+// het invoerscherm; zit in het pakket, dus werkt ook zonder verbinding. Geen vervanging voor waarschuwingen of instructies.
+import { h, setAfterShow } from "./ui";
+
+/** Eén omschrijving per begrip: wat het is en waarvoor je het gebruikt. */
+export const TERMS = {
+  "Functioneel middel": "Een vaste plek in de productie, bijvoorbeeld Menger 3. Recepten en planning gebruiken het middel; het blijft bestaan als het apparaat wordt vervangen.",
+  "Fysieke asset": "Het echte apparaat met een eigen nummer dat nu op die plek staat. Vervang je het apparaat, dan sluit je de oude koppeling af en maak je een nieuwe. Zo weet je later welk apparaat er toen stond.",
+  "Middelklasse": "Een soort middel, bijvoorbeeld Menger. Een recept vraagt om een klasse; de planner of operator kiest het middel zelf.",
+  "Technische status": "Of een middel volgens de technische dienst gebruikt mag worden. Onbekend telt als niet beschikbaar. Het is iets anders dan stilstand.",
+  "Stilstand": "Een middel of stap die op dit moment niet draait, met de oorzaak en het begin.",
+  "Capaciteit": "Hoeveel een middel of stap aankan. Bij het plannen is het een hulpmiddel; het houdt werk niet tegen.",
+  "Master Recipe": "Het recept voor een product: stappen, grondstoffen, instellingen en grenzen. Na de vrijgave verandert het niet meer; een wijziging is een nieuwe revisie.",
+  "Control Recipe": "Het recept van één batch, gemaakt bij de werkuitgifte. Een later gewijzigd Master Recipe verandert deze batch niet.",
+  "Revisie": "Een genummerde uitgave van een recept. Oude revisies blijven bewaard.",
+  "Procesgrens": "De waarde moet hierbinnen blijven. Erbuiten is een afwijking die beoordeeld wordt.",
+  "Bedieningstolerantie": "De speling rond de ingestelde waarde. Erbuiten is een waarschuwing.",
+  "Specificatiegrens": "De eis aan het product zelf. Kwaliteit gebruikt die bij de beoordeling.",
+  "Regelgrens": "Een grens die uit eerdere metingen is berekend. Hij laat zien of het proces zich anders gedraagt dan gewoon; het is geen producteis.",
+  "Lotnorm": "Hoeveel batches volgens het recept samen één lot worden. Afwijken kan, met een reden.",
+  "Productieorder": "De opdracht om een hoeveelheid van een product te maken. Daaronder vallen de batches en lots.",
+  "Lot": "De batches die samen verder gaan. Indelen kan tot het lot is gevormd.",
+  "Werkuitgifte": "Het moment waarop de ploegleider een geplande batch uitgeeft. Dan ontstaat het batchnummer. Uitgeven is nog niet starten en ook geen vrijgave door Kwaliteit.",
+  "Bezetting": "Welke middelen en personen voor een batch zijn gekozen.",
+  "Vrijgave door Kwaliteit": "Het besluit dat een batch of lot verder mag. Meten en besluiten zijn twee aparte handelingen.",
+  "Herbewerken": "Een batch of lot doet een stap en alles daarna opnieuw. De eerste registraties blijven bewaard.",
+  "Afwijking": "Een meting buiten de grens of de tolerantie die toen gold.",
+  "Vasthouden": "De ploegleider zet een batch stil. Een stap die loopt mag je afronden; een nieuwe stap start pas na opheffen.",
+  "Nog niet verstuurd": "De invoer staat veilig op deze pc en gaat vanzelf naar de server zodra er verbinding is.",
+  "Geweigerd": "De server heeft de invoer niet verwerkt; de reden staat erbij. Niet wissen: opnieuw starten of laten beoordelen.",
+  "Invoer ter beoordeling": "Invoer die niet zomaar verwerkt kon worden. Een bevoegde collega bekijkt haar; tot die tijd telt ze niet mee.",
+} as const;
+type Term = keyof typeof TERMS;
+
+let current: Term[] = [], open = false, page = "";
+
+/** Zet de uitleg voor deze pagina klaar; `toon` plaatst de knop daarna naast de titel. Zonder begrippen komt er geen knop. */
+export function explainPage(id: string, terms: Term[] = []) {
+  if (id !== page) open = false;
+  page = id; current = terms;
+}
+
+setAfterShow((screen) => {
+  const title = screen.querySelector("h1");
+  if (!current.length || !title) return;
+  const panel = h("section", { id: "explain-panel", class: "explain-panel", hidden: !open, "aria-label": "Uitleg bij deze pagina" },
+    h("dl", {}, current.flatMap((t) => [h("dt", {}, t), h("dd", {}, TERMS[t])])));
+  const button = h("button", { type: "button", class: "knop knop-klein knop-stil explain-button", "aria-expanded": String(open), "aria-controls": "explain-panel",
+    onclick: () => { open = !open; panel.hidden = !open; button.setAttribute("aria-expanded", String(open)); } }, "Uitleg");
+  const side = title.closest(".registration-head")?.querySelector(".kop-rechts");
+  if (side) side.append(button); else title.after(button);
+  (title.closest(".kop") ?? button).after(panel);
+});

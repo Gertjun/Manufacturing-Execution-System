@@ -350,7 +350,7 @@ function drawContextPending(reg: Registratie) {
     h("div", { class: "kop" }, h("div", {}, h("p", { class: "sub" }, h("a", { href: `#/stap/${reg.stapcode}` }, reg.stapnaam)),
       h("h1", { class: "getal" }, reg.lotnummer ?? reg.batchnummer),
       h("p", { class: "sub" }, `Lot${reg.product ? ` ${reg.product}` : ""}, gestart ${tijd(reg.gestart_op)} door ${reg.operator} op ${reg.pc}`)),
-      h("div", { class: "kop-rechts" }, h("span", { class: "label label-wacht" }, "Nog niet verstuurd"))),
+      h("div", { class: "kop-rechts" }, h("span", { class: "label label-info" }, "Nog niet verstuurd"))),
     h("p", { class: "waarschuwing", role: "status" }, "Je start is bewaard op deze pc. De receptgegevens van deze lotstap komen van de server; zodra de start is bevestigd, " +
       "verschijnen ze hier vanzelf en kun je invoeren."),
     h("p", {}, "Geen verbinding en kan het werk niet wachten? Schrijf de waarden op het lege formulier van deze stap en voer ze in zodra er weer verbinding is."));
@@ -648,13 +648,15 @@ function teken(reg: Registratie) {
       rij.dataset.markering = v.waarde.markering;
       midden = h(
         "div",
-        { class: "veld-waarde getal" },
-        v.waarde.setting !== null ? h("span", { class: "eenheid" }, `instelling ${toonGetal(v.waarde.setting, v.decimalen)}, gemeten `) : null,
-        toonGetal(v.waarde.gemeten, v.decimalen),
-        v.eenheid ? h("span", { class: "eenheid" }, ` ${v.eenheid}`) : null,
+        { class: "veld-waarde value-columns getal" },
+        // Bevinding 55: instelling en gemeten in vaste kolommen, met even grote getallen.
+        v.soort === "procesparameter" ? h("span", { class: "value-column" }, h("small", {}, "Instelling"),
+          h("span", {}, v.waarde.setting !== null ? toonGetal(v.waarde.setting, v.decimalen) : "—", v.waarde.setting !== null && v.eenheid ? h("span", { class: "eenheid" }, ` ${v.eenheid}`) : null)) : null,
+        h("span", { class: "value-column" }, h("small", {}, v.soort === "gewicht" ? "Gewicht" : "Gemeten"),
+          h("span", {}, toonGetal(v.waarde.gemeten, v.decimalen), v.eenheid ? h("span", { class: "eenheid" }, ` ${v.eenheid}`) : null)),
       );
       rechts.append(markeringLabel(v.waarde.markering, hasLimits(v)));
-      if (v.waarde.wacht) rechts.append(h("span", { class: "label label-wacht" }, "Nog niet verstuurd"));
+      if (v.waarde.wacht) rechts.append(h("span", { class: "label label-info" }, "Nog niet verstuurd"));
       if (v.waarde.gecorrigeerd) rechts.append(h("span", { class: "label label-afgerond" }, "Gecorrigeerd"));
       if (magCorrigeren && !v.waarde.wacht && !vanKwaliteit(v)) {
         rechts.append(
@@ -735,8 +737,15 @@ function teken(reg: Registratie) {
   // D149: toon álle bevroren receptmaterialen, ook zonder grondstofveld en uitgaande materialen.
   // Geen nieuwe registratie-identiteit, koppeling of hoeveelheid afleiden uit deze weergave.
   const recipeMaterials = reg.control_recipe?.materialen ?? [];
-  const materialOverview = recipeMaterials.length ? h("section", { class: "formulier" },
-    ...recipeMaterials.map(m => {
+  // Bevinding 46: staat het voorschrift al volledig bij de grondstof zelf, dan niet nog een keer in een eigen blok.
+  const shownWithInput = (m: (typeof recipeMaterials)[number]) => {
+    const rows = m.richting === "input" && m.grondstof ? (reg.grondstoffen ?? []).filter(g => g.code === m.grondstof) : [];
+    return rows.length === 1 && !!rows[0].recept && rows[0].recept.hoeveelheid !== null && rows[0].eenheid === m.eenheid
+      && recipeMaterials.filter(x => x.richting === "input" && x.grondstof === m.grondstof).length === 1;
+  };
+  const separateMaterials = recipeMaterials.filter(m => !shownWithInput(m));
+  const materialOverview = separateMaterials.length ? h("section", { class: "formulier" },
+    ...separateMaterials.map(m => {
       const linked = m.grondstof ? (reg.grondstoffen ?? []).filter(g => g.code === m.grondstof) : [];
       const matching = m.grondstof ? recipeMaterials.filter(x => x.richting === "input" && x.grondstof === m.grondstof) : [];
       const problem = m.richting === "input" && (!m.grondstof || linked.length !== 1 || matching.length !== 1)
@@ -766,7 +775,7 @@ function teken(reg: Registratie) {
     if (g.gebruik) {
       midden = h("div", { class: "veld-waarde" }, g.gebruik.partij,
         g.gebruik.hoeveelheid !== null ? h("span", { class: "eenheid" }, `, ${toonGetal(g.gebruik.hoeveelheid)}${unit ? ` ${unit}` : ""}`) : null);
-      if (g.gebruik.wacht) rechts.append(h("span", { class: "label label-wacht" }, "Nog niet verstuurd"));
+      if (g.gebruik.wacht) rechts.append(h("span", { class: "label label-info" }, "Nog niet verstuurd"));
       if (g.gebruik.gecorrigeerd) rechts.append(h("span", { class: "label label-afgerond" }, "Gecorrigeerd"));
       if (magCorrigeren && !g.gebruik.wacht) {
         rechts.append(h("button", {
@@ -933,15 +942,15 @@ function teken(reg: Registratie) {
     : null;
 
   const statusLabel = reg.lokaal
-    ? h("span", { class: "label label-wacht" }, "Nog niet verstuurd")
+    ? h("span", { class: "label label-info" }, "Nog niet verstuurd")
     : reg.status === "afgebroken"
       ? h("span", { class: "label label-buiten_grens" }, `Afgebroken ${tijd(reg.afgerond_op)}`)
-      : h("span", { class: `label label-${reg.status}` }, reg.status === "open" ? "Open" : `Afgerond ${tijd(reg.afgerond_op)}`);
+      : h("span", { class: `label label-${reg.status}` }, reg.status === "open" ? "Open" : `Afgerond ${tijd(reg.afgerond_op)}${reg.afgerond_door ? ` door ${reg.afgerond_door}` : ""}`);
 
   toon(
     h(
       "div",
-      { class: "kop" },
+      { class: "kop registration-head" },
       h(
         "div",
         {},

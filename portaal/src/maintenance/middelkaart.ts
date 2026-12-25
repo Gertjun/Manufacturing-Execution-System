@@ -1,5 +1,5 @@
 // Middelkaart (D187, D160/K5): alles over één middel op één plek. Alleen lezen; geen werkorders of onderhoudsplanning.
-import { h, toon, vastHouden } from "../../../gedeeld/ui";
+import { formatDateTime, h, toon, vastHouden } from "../../../gedeeld/ui";
 import { formatExactDecimal as dec } from "../../../gedeeld/notatie";
 import { haal, sessie } from "../basis";
 import { kop, tabel } from "../kwaliteit/schermen";
@@ -17,7 +17,7 @@ interface Card {
 }
 const STATUS: Record<string, string> = { unknown: "Onbekend", blocked: "Geblokkeerd", available: "Beschikbaar" };
 const LIMIT = 500;
-const when = (v: string | null | undefined) => v ? new Date(v).toLocaleString("nl-NL", { dateStyle: "short", timeStyle: "short" }) : "—";
+const when = (v: string | null | undefined) => formatDateTime(v) || "—";
 const duration = (m: number | null) => m === null ? "loopt nog" : m < 60 ? `${m} min` : `${Math.floor(m / 60)} u ${m % 60} min`;
 /** Begin van een gekozen dag in lokale tijd; `next` geeft het begin van de dag erna. */
 const dayStart = (v: string, next = false) => { const [y, m, d] = v.split("-").map(Number); return new Date(y, m - 1, d + (next ? 1 : 0)).toISOString(); };

@@ -318,7 +318,7 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   console.log("\nRoute per product (D55)");
   const routeTekst = async (code) => (await page.locator("tr", { hasText: code }).locator(".product-route").innerText()).trim();
   check("Producten: route als samenvatting",
-    (await routeTekst("PRD-A")) === "Alle stappen" && (await routeTekst("PRD-C")) === "15 stappen, zonder PS6, PS14 en PS17, eigen volgorde, met keuringen TK1, TK2 en EK",
+    (await routeTekst("PRD-A")) === "Alle stappen" && (await routeTekst("PRD-C")) === "@@",
     `${await routeTekst("PRD-A")} | ${await routeTekst("PRD-C")}`);
   await page.locator("tr", { hasText: "PRD-D" }).getByRole("link", { name: "Route wijzigen" }).click();
   await page.getByRole("heading", { name: "Route van PRD-D" }).waitFor();

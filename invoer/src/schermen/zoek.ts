@@ -271,7 +271,7 @@ async function renderQueueScreen(reconcile: boolean) {
           : a.caseStatus === "missing" ? h("div", { class: "rij-info" }, "Eerder centraal bevestigd, nu niet meer. Laat dit beoordelen.")
           : a.serverRejected ? h("div", { class: "rij-info" }, "Centrale bevestiging ontbreekt nog; blijft op deze pc staan.") : null),
       bevestigd
-        ? h("span", { class: "label label-wacht" }, "Ter beoordeling")
+        ? h("span", { class: "label label-info" }, "Ter beoordeling")
         : archived
         ? h("span", { class: "label" }, a.caseStatus === "rejected" ? "Afgewezen" : "Afgehandeld")
         : voorBeoordeling
@@ -285,7 +285,7 @@ async function renderQueueScreen(reconcile: boolean) {
               if (stillOpen()) void wachtrijScherm();
             },
           }, "Verwijderen")
-        : h("span", { class: "label label-wacht" }, "Wacht"),
+        : h("span", { class: "label label-info" }, "Wacht"),
     );
   };
   // #169 pakket 1 (D167): eigen invoer van een eerdere keer staat in een eigen blok, met bevestigen.
@@ -366,7 +366,7 @@ async function renderQueueScreen(reconcile: boolean) {
             h("div", { class: "rij-info" }, `Gedaan ${tijd(z.registered_at ?? z.received_at)} · ontvangen ${tijd(z.received_at)}`),
             z.reason ? h("div", { class: "rij-info" }, `Reden: ${z.reason}`) : null,
             z.resolution_note ? h("div", { class: "rij-info" }, `Afhandeling: ${z.resolution_note}`) : null),
-          h("span", { class: "label label-wacht" }, ZAAK[z.status] ?? z.status))))
+          h("span", { class: `label ${z.status === "open" ? "label-info" : "label-afgerond"}` }, ZAAK[z.status] ?? z.status))))
       : h("p", { class: "leeg" }, "Geen geweigerde acties."),
   );
 }

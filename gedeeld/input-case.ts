@@ -34,3 +34,7 @@ export function caseSubject(c: InputCase): string {
     step ? `${step}${x?.step_name ? ` ${x.step_name}` : ""}` : null, x?.recipe_phase ? phaseText(x.recipe_phase) : null].filter(Boolean);
   return parts.length ? parts.join(" · ") : "Batch, lot en stap onbekend";
 }
+
+/** 68/90: de receptfase alleen noemen als hij iets anders zegt dan de stap zelf. */
+export const phaseDiffers = (phase: { element_code: string; element_name: string }, step: string, stepName: string): boolean =>
+  phase.element_code !== step || phase.element_name !== stepName;

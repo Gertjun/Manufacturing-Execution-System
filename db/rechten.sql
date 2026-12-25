@@ -1443,3 +1443,11 @@ BEGIN
      fabriek.measurement_correction_belongs(uuid,uuid),fabriek.measurement_review(uuid[]) TO mes_app;
  END IF;
 END $$;
+
+-- 0300 (H4): product, recept en productieorder bij een batch, alleen lezen.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=300) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.batch_work_context(text[]),fabriek.planning_staffing(uuid[]),fabriek.planning_occupancy(uuid) TO mes_app;
+ END IF;
+END $$;

@@ -80,8 +80,10 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
       async function mutate(method:string,path:string,body?:object) {
         if(!active()||busy||!editable)return;
         busy=true;error.textContent="";
+        // Bevinding 131: de melding komt bij het formulier waar je opsloeg, niet onderaan de pagina.
+        const source=document.activeElement?.closest<HTMLElement>("form,details");
         try{await stuur(method,path,body);}
-        catch(e){if(active())error.textContent=(e as Error).message;return;}
+        catch(e){if(active()){error.textContent=(e as Error).message;if(source&&area.contains(source))source.append(error);error.scrollIntoView({block:"nearest"});}return;}
         finally{busy=false;}
         if(!active())return;
         melding("Receptinhoud opgeslagen","ok");
@@ -668,7 +670,7 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
         return (e?e.code+" · ":"")+(p?p.code+" — "+p.name:l.parameter_id)+" · "+categories[l.category]+" ("+(p?.unit??"geen eenheid")+")";
       }
       function bindingMaterialLabel(m:MaterialRequirement) {
-        return m.code+" · "+(m.direction==="input"?"Input":"Output")+" · "+dec(m.quantity)+" "+m.unit;
+        return m.code+" · "+(m.direction==="input"?"Gaat erin":"Komt eruit")+" · "+dec(m.quantity)+" "+m.unit;
       }
       function bindingTargets(rule:ScalingRule,b?:ScalingBinding) {
         const other=scaling.bindings.filter(x=>x.id!==b?.id);
@@ -761,7 +763,7 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
             h("button",{type:"button",class:"content-goto",onclick:()=>{const d=area.querySelector<HTMLDetailsElement>("[data-record-key='section:"+key+"']");if(d){d.open=true;d.scrollIntoView({block:"start"});d.querySelector("summary")?.focus();}}},title.replace(/^\d+\. /,"")),
             " · "+st.text,st.warnings.length?h("span",{class:"content-warning-short"}," · ⚠ "+st.warnings.join("; ")):null))),
           h("div",{class:"knoppen"},
-            h("button",{type:"button",class:"knop knop-klein",onclick:()=>area.querySelectorAll<HTMLDetailsElement>("details.content-section").forEach(d=>d.open=true)},"Alles openklappen"),
+            h("button",{type:"button",class:"knop knop-klein",onclick:()=>area.querySelectorAll<HTMLDetailsElement>(editable?"details.content-section":"details").forEach(d=>d.open=true)},editable?"Onderdelen openklappen":"Alles openklappen"),
             h("button",{type:"button",class:"knop knop-klein",onclick:()=>area.querySelectorAll<HTMLDetailsElement>("details.content-section").forEach(d=>d.open=false)},"Alles inklappen"))),
         section("formule","1. Formule en materialen",formulaStatus(),
         h("h5",{},"Referentieformule"),
@@ -774,7 +776,7 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
         ...data.material_requirements.map(m=>{
           const reference=references.materials.find(r=>r.id===m.material_version_id);
           const element=procedure.elements.find(e=>e.id===m.procedural_element_id);
-          return h("details",{},h("summary",{},m.code+" · "+(m.direction==="input"?"Input":"Output")+" · "+dec(m.quantity)+" "+m.unit),
+          return h("details",{},h("summary",{},m.code+" · "+(m.direction==="input"?"Gaat erin":"Komt eruit")+" · "+dec(m.quantity)+" "+m.unit),
             h("p",{},reference?materialLabel(reference):m.material_version_id),
             h("p",{class:"sub"},"Procedure-element: "+(element?element.code+" — "+element.name:m.procedural_element_id??"Gehele formule")+" · "+(m.scaling==="linear"?"Lineair":"Vast")),
             !m.measurement_unit_id?h("p",{class:"foutmelding"},"Nog geen expliciete cataloguseenheid gekoppeld; vrijgave geblokkeerd."):null,
@@ -786,7 +788,7 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
         ...(editable&&!data.formulas.length?[h("p",{class:"sub"},"Maak eerst de referentieformule aan.")]:[]),
         ...(editable&&!usableMaterials.length?[h("p",{class:"sub"},"Geen materiaalrevisies met expliciet gekoppelde cataloguseenheid beschikbaar.")]:[])),
         section("parameters","2. Procesparameters",parameterStatus(),
-        h("p",{class:"sub"},"Per receptfase, in de volgorde van de procedure. Achter elke parameter staan doelwaarde, grenzen en het invoerveld; klap open om te wijzigen."),
+        h("p",{class:"sub"},"Per receptfase, in de volgorde van de procedure. Achter elke parameter staan doelwaarde, grenzen en het invoerveld; klap open "+(editable?"om te wijzigen.":"voor alle gegevens. Deze revisie kun je niet meer wijzigen.")),
         fieldLimitOverview(),
         ...parameterGroups().map(([e,ps])=>h("div",{class:"content-group"},
           h("h5",{},e?e.code+" — "+e.name+" · "+phaseStep(e.id):"Zonder procedure-element"),
@@ -798,7 +800,7 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
             editable?parameterForm(p):null,editable?remove("parameters",p.id,"Parameter "+p.code):null,
             h("h5",{},"Koppeling met invoerveld"),parameterBinding(p),
             h("h5",{},"Onafhankelijke voorwaarden"),
-            ...limits.map(l=>h("div",{},h("p",{},categories[l.category]+": "+(l.category==="target"?"Doelwaarde "+l.target_value:"Ondergrens "+(l.lower_value??"—")+" · Bovengrens "+(l.upper_value??"—"))+" · "+(p.unit??"geen eenheid")+" · "+l.scaling),
+            ...limits.map(l=>h("div",{},h("p",{},categories[l.category]+": "+(l.category==="target"?"Doelwaarde "+dec(l.target_value):"Ondergrens "+(l.lower_value===null?"—":dec(l.lower_value))+" · Bovengrens "+(l.upper_value===null?"—":dec(l.upper_value)))+" · "+(p.unit??"geen eenheid")+" · "+(l.scaling==="linear"?"Lineair":l.scaling==="fixed"?"Vast":"Berekend (regel)")),
               editable?limitForm(p,l):null,editable?remove("parameter-limits",l.id,categories[l.category]):null)),
             editable&&numeric(p.data_type)&&limits.length<5?limitForm(p):null);
           }))),
@@ -827,7 +829,7 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
             h("p",{},r.description),
             h("p",{class:"sub"},r.equipment_class_id?"Catalogusgebonden middelklasse":"Historische, ongekoppelde middelklasse; expliciete koppeling vereist."),
             h("p",{class:"sub"},"Procedure-element: "+(element?element.code+" — "+element.name:r.procedural_element_id)+" · Aantal: "+r.required_count),
-            h("p",{},"Minimumcapaciteit: "+(r.minimum_capacity===null?"Niet opgegeven":r.minimum_capacity+" "+(u?.symbol??r.capacity_unit_id??"onbekende eenheid"))),
+            h("p",{},"Minimumcapaciteit: "+(r.minimum_capacity===null?"Niet opgegeven":dec(r.minimum_capacity)+" "+(u?.symbol??r.capacity_unit_id??"onbekende eenheid"))),
             r.minimum_capacity!==null?h("p",{class:"sub"},r.capacity_property_definition_id?"Capaciteitseigenschap: "+(propertyReferences.find(p=>p.id===r.capacity_property_definition_id)?.code??r.capacity_property_definition_id):"Capaciteitseigenschap nog niet gekoppeld."):null,
             editable&&elementOptions.length?equipmentForm(r):null,
             editable?remove("equipment-requirements",r.id,"Equipmentvereiste "+r.code,requirementsRoot):null);
