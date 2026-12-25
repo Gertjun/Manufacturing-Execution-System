@@ -137,10 +137,10 @@ export const magProductregelkaarten = () => !!rechten()?.personal && heeftProduc
 export const magMiddelstilstand = () => !!rechten()?.personal && heeftRecht("downtime.read","maintenance.downtime.read");
 export const PORTALEN: Portaal[] = [
   { id: "maintenance", naam: "Maintenance", klaar: true, onderdelen: [
-    { pad: "middelkaart", naam: "Middelkaart", toegestaan: () => magMiddelenbeheer() || magMiddelenstatus() },
     { pad: "middelen", naam: "Middelenbeheer", toegestaan: magMiddelenbeheer },
     { pad: "capaciteiten", naam: "Eigenschappen en capaciteit", toegestaan: magMiddelenbeheer },
     { pad: "status", naam: "Technische middelenstatus", toegestaan: magMiddelenstatus },
+    { pad: "middelkaart", naam: "Middelkaart", toegestaan: () => magMiddelenbeheer() || magMiddelenstatus() },
     { pad: "werkstations", naam: "Werkstationkoppelingen", toegestaan: magWerkstationbeheer },
     { pad: "middelstilstand", naam: "Actuele middelstilstand", toegestaan: magMiddelstilstand },
   ]},
