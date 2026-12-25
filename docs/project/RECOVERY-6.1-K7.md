@@ -1,5 +1,7 @@
 # K7 · getypeerde productie en uitgifte
 
+> **Stand 25 december 2026:** lots zonder batches zijn gebouwd volgens [D199](../../DECISIONS.md). Dat besluit gaat voor: er zijn geen aparte tabellen voor lots, registraties en keuringen gekomen. De rest van dit ontwerp blijft als achtergrond staan.
+
 Detailcontract voor K7-F01–F04 op bron `7734628`, ter herreview. D161 onderscheidt batch, batch→lot en direct lot. Voor de eerste twee lopen bestaande uitgifte, batchregistratie en lotgroepering door. Recepttoepassing bepaalt niveau, ook wanneer dezelfde fysieke stap beide soorten werk toont.
 
 

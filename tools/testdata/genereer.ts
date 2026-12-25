@@ -3,8 +3,9 @@
 import { startKern, stopKern, op, api, sessie, nieuwId, zetTijdenTerug, zetVirtueleReeks, dagen, uren, minuten, maakToeval } from "./kern.js";
 import { maakStam, PLOEGLEIDERS } from "./stam.js";
 import { maakRecept, reviseer, type Recept } from "./recept.js";
+import { directProduct, directRecipe } from "./direct.js";
 import { planOverig } from "./overig.js";
-import { planUitzonderingen, uitvoeringUitzonderingen, offlineUitzonderingen, pilotGegevens } from "./scenarios.js";
+import { planUitzonderingen, uitvoeringUitzonderingen, referenceChoices, offlineUitzonderingen, pilotGegevens, directLots } from "./scenarios.js";
 import { Agenda, eindBeoordeling, maakLotindeling, planWeek, geefVrij, startBatch, vormLot, type Context, type Job, type Lot } from "./productie.js";
 
 const [eigenaarUrl, appUrl, dagenArg, zaadArg] = process.argv.slice(2);
@@ -28,6 +29,13 @@ try {
   for (const [i, code] of ["PRD-A", "PRD-B", "PRD-C"].entries())
     recepten.set(code, await op(dagen(begin, -14 + i), () => maakRecept(k, stam, code)));
   recepten.set("REF-PRD", await op(dagen(begin, -10), () => maakRecept(k, stam, "REF-PRD", "REF-RECEPT")));
+
+  // D199: product dat zonder batches rechtstreeks een lot wordt. De ingang volgt de echte klok, net als de start van zulke lots.
+  const direct = await op(dagen(begin, -9), async () => {
+    const recipe = await directRecipe(k, stam, await directProduct(k), new Date(Date.now() + 1500).toISOString());
+    await new Promise((r) => setTimeout(r, 1600));
+    return recipe;
+  });
 
   const c: Context = {
     k, stam, rnd: maakToeval(Number(zaadArg ?? 42)), agenda: new Agenda(), recepten, begin, eind,
@@ -103,6 +111,8 @@ try {
   if (periode >= 90) {
     await op(c.stop, () => planUitzonderingen(c));
     await op(c.stop, () => uitvoeringUitzonderingen(c));
+    await op(c.stop, () => referenceChoices(c));
+    await directLots(c, direct);
     await op(c.stop, () => offlineUitzonderingen(c));
     await op(c.stop, () => pilotGegevens(c));
   }
@@ -110,6 +120,8 @@ try {
   if (periode >= 90) {
     const { rows: [controle] } = await k.eigenaar.query(`
       SELECT
+        (SELECT count(*) FROM fabriek.lot l JOIN fabriek.job_order j ON j.lot_id=l.id WHERE l.direct_product_id IS NOT NULL AND j.planned_end>j.planned_start
+           AND NOT EXISTS (SELECT 1 FROM fabriek.stapregistratie r WHERE r.lot_id=l.id AND r.gestart_op<j.planned_start)) = 3 AS lots_zonder_batches,
         EXISTS (SELECT 1 FROM fabriek.personnel_qualification WHERE qualification_code='scn-herhaling' AND valid_until > valid_from AND valid_until IS NOT NULL) AS eindige_kwalificatie,
         EXISTS (SELECT 1 FROM fabriek.geweigerde_invoer WHERE status=409 AND pad='/registraties') AS pilot_weigering,
         EXISTS (SELECT 1 FROM fabriek.execution_input_case WHERE status='open') AS offline_open,

@@ -1,8 +1,6 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- D151: lot met lotcontract volgt zijn toepassingen (ook een herhaalde stap).
--- fabriek.controleer_stapregistratie()
 CREATE OR REPLACE FUNCTION fabriek.controleer_stapregistratie()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -31,7 +29,8 @@ BEGIN
     END IF;
 
     -- Niveau moet kloppen.
-    IF v_stap.niveau = 'batch' AND NEW.batch_id IS NULL THEN
+    -- D161/D199: bij een rechtstreeks lot bepaalt het recept dat elke stap per lot loopt.
+    IF v_stap.niveau = 'batch' AND NEW.batch_id IS NULL AND NOT EXISTS (SELECT 1 FROM lot WHERE id = NEW.lot_id AND direct_product_id IS NOT NULL) THEN
         RAISE EXCEPTION 'Stap % wordt per batch geregistreerd', v_stap.code;
     END IF;
     IF v_stap.niveau = 'lot' AND NEW.lot_id IS NULL THEN
@@ -50,7 +49,7 @@ BEGIN
         SELECT 1 FROM operator o WHERE o.id=NEW.operator_id AND o.actief
           AND authorization_permits(o.gebruiker_id,'inspection.start',NULL,v_product,NULL)
           AND (NEW.lot_id IS NULL OR NOT EXISTS (
-              SELECT 1 FROM batch b WHERE b.lot_id=NEW.lot_id
+              SELECT 1 FROM lot_scope_products(NEW.lot_id) b WHERE true
                 AND NOT authorization_permits(o.gebruiker_id,'inspection.start',NULL,b.product_id,NULL)))
     ) THEN
         RAISE EXCEPTION 'Stap % is een keuring; actuele MES-keuringsbevoegdheid vereist', v_stap.code USING ERRCODE='42501';

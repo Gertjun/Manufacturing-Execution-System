@@ -99,9 +99,14 @@ export function vastHouden(): () => boolean {
   return () => mijn === routeTeller;
 }
 
+let afterShow: ((screen: HTMLElement) => void) | undefined;
+/** Wordt aangeroepen nadat een scherm is getekend (uitleg van begrippen, bevinding 120). */
+export function setAfterShow(fn: (screen: HTMLElement) => void) { afterShow = fn; }
+
 export function toon(...inhoud: (Node | null | undefined | false)[]) {
   const scherm = document.getElementById("scherm")!;
   scherm.replaceChildren(...(inhoud.filter(Boolean) as Node[]));
+  afterShow?.(scherm);
   scherm.focus({ preventScroll: true });
   window.scrollTo(0, 0);
 }
@@ -148,7 +153,8 @@ function confirmed(d: HTMLDialogElement, refusal: (() => string | null) | undefi
 }
 
 /** Modaal venster; geeft true bij bevestigen. */
-export function bevestig(titel: string, inhoud: Node | string, knop: string, gevaar = false): Promise<boolean> {
+/** `safe` geeft de veilige keuze een eigen naam en de nadruk (bevinding 63). */
+export function bevestig(titel: string, inhoud: Node | string, knop: string, gevaar = false, safe?: string): Promise<boolean> {
   const refusal = dialogGuard?.();
   return new Promise((ok) => {
     const d = h(
@@ -159,8 +165,8 @@ export function bevestig(titel: string, inhoud: Node | string, knop: string, gev
       h(
         "div",
         { class: "knoppen" },
-        h("button", { class: "knop knop-stil", onclick: () => d.close("nee") }, "Terug"),
-        h("button", { class: gevaar ? "knop knop-gevaar" : "knop knop-hoofd", onclick: () => d.close("ja") }, knop),
+        h("button", { class: safe ? "knop knop-hoofd" : "knop knop-stil", onclick: () => d.close("nee") }, safe ?? "Terug"),
+        h("button", { class: safe ? "knop" : gevaar ? "knop knop-gevaar" : "knop knop-hoofd", onclick: () => d.close("ja") }, knop),
       ),
     );
     d.addEventListener("close", () => {
@@ -209,20 +215,20 @@ export function vraag(titel: string, velden: VraagVeld[], knop: string, uitleg?:
         if (v.maxLengte && el instanceof HTMLInputElement) el.maxLength = v.maxLengte;
         if (v.waarde !== undefined && !v.opties) (el as HTMLInputElement).value = v.waarde;
         invoer[v.naam] = el;
-        return h("label", { for: `v-${v.naam}` }, h("span", {}, v.label, v.optioneel ? h("span", { class: "noot" }, " (mag leeg)") : null), el,
+        return h("label", { for: `v-${v.naam}`, class: v.type === "tekstvak" ? "wide" : undefined }, h("span", {}, v.label, v.optioneel ? h("span", { class: "noot" }, " (mag leeg)") : null), el,
           v.hint ? h("small", { class: "noot" }, v.hint) : null);
       }),
     );
     if (uitleg) vorm.prepend(h("p", { class: "sub" }, uitleg));
     const d = h(
       "dialog",
-      { class: "venster" },
+      { class: velden.length > 5 ? "venster venster-lang" : "venster" }, // bevinding 115
       h("h2", {}, titel),
       vorm,
       h(
         "div",
         { class: "knoppen" },
-        h("button", { class: "knop knop-stil", onclick: () => d.close("nee") }, "Terug"),
+        h("button", { class: "knop knop-stil", onclick: () => d.close("nee") }, velden.length > 5 ? "Annuleren" : "Terug"),
         h(
           "button",
           {
@@ -265,6 +271,17 @@ export function formatDateTime(iso: string | null | undefined): string {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? iso
     : d.toLocaleString("nl-NL", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+/** Begin en eind; op dezelfde dag staat de datum er één keer (bevinding 72). */
+export function formatPeriod(start: string | null | undefined, end: string | null | undefined): string {
+  if (!start || !end) return [formatDateTime(start), formatDateTime(end)].filter(Boolean).join(" – ");
+  const a = new Date(start), b = new Date(end);
+  if (a.toDateString() !== b.toDateString()) {
+    const from = a.getFullYear() === b.getFullYear() ? a.toLocaleString("nl-NL", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : formatDateTime(start);
+    return `${from} – ${formatDateTime(end)}`;
+  }
+  return `${formatDateTime(start)} – ${b.toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" })}`;
 }
 
 export function laden(tekst = "Laden…") {

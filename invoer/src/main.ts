@@ -16,6 +16,7 @@ import { heeftMeldingen, meldingenScherm, ongelezen, startMeldingen } from "./sc
 import { startScanner, wisScanActie } from "./scan";
 import { hulpScherm, wachtwoordWijzigen } from "./schermen/hulp";
 import { volgNummers } from "../../gedeeld/nummers";
+import { explainPage } from "../../gedeeld/explain";
 import { mesMerk, mesVersie, mesGebruiker } from "../../gedeeld/mes-identiteit";
 
 // ---------- Statusbalk ----------
@@ -68,6 +69,8 @@ function tekenBalk() {
   // alleen pc, naam en verbinding; de navigatie staat onderaan binnen duimbereik, de rest onder "Meer".
   const delen: (Node | null)[] = [
     h("div", { class: "balk-naam" }, mesMerk(), h("span", { class: sessie.pc ? "alleen-breed" : undefined }, "Production Execution"), sessie.pc ? h("span", { class: "balk-pc" }, sessie.pc) : null),
+    // 58: de verbindingsstatus staat altijd op dezelfde plek, direct na de pc.
+    verbinding,
     ingelogd
       ? h("nav", { class: "balk-nav alleen-breed", "aria-label": "Hoofdmenu" },
           h("a", { href: "#/stappen", "aria-current": actief("stappen") }, "Stappen"),
@@ -84,8 +87,6 @@ function tekenBalk() {
     ingelogd
       ? h("button", { class: "balk-wie alleen-breed", onclick: () => void afmelden() }, "Afmelden")
       : null,
-    verbinding,
-    h("span", { class: "balk-versie alleen-breed" }, mesVersie()),
   ];
   balk.replaceChildren(...(delen.filter(Boolean) as Node[]));
   tekenOnderbalk(ingelogd ? [
@@ -165,11 +166,13 @@ function tekenOnderbalk(links: (Node | null)[] | null, meer: (Node | null)[]) {
 
 /** Afmelden; waarschuw als er nog acties wachten (die gaan later mee met de naam van wie ze invoerde). */
 async function afmelden() {
-  const n = (await acties()).filter((a) => a.status === "wacht").length;
+  const waiting = (await acties()).filter((a) => a.status === "wacht"), n = waiting.length;
   if (n > 0 && !(await bevestig(
     "Toch afmelden?",
-    `Er ${n === 1 ? "staat nog 1 actie" : `staan nog ${n} acties`} klaar om te versturen. Ze blijven op deze pc bewaard. Alleen je eigen sessie mag ze versturen; andere of oude registraties vragen gecontroleerde beoordeling. Verwijder de gegevens van de browser niet.`,
-    "Afmelden",
+    h("div", {}, h("p", {}, `${n === 1 ? "Eén regel van deze pc is" : `${n} regels van deze pc zijn`} nog niet verstuurd:`),
+      h("ul", {}, waiting.slice(0, 5).map((a) => h("li", {}, a.omschrijving)), n > 5 ? h("li", {}, `en nog ${n - 5}`) : null),
+      h("p", {}, "Wacht liever tot alles is verstuurd; dat gaat vanzelf zodra er verbinding is. Meld je nu toch af, dan blijft de invoer op deze pc staan. Log later op deze pc weer in om haar te versturen.")),
+    "Toch afmelden", false, "Ingelogd blijven",
   ))) return;
   await wisWerkpakket();
   sessie.afmelden();
@@ -217,6 +220,9 @@ async function route(rightsFresh = false) {
   nieuweRoute();
   wisScanActie();
   const [, scherm, arg] = location.hash.split("/");
+  explainPage(scherm ?? "", scherm === "wachtrij" ? ["Nog niet verstuurd", "Geweigerd", "Invoer ter beoordeling"]
+    : scherm === "stap" ? ["Werkuitgifte", "Vasthouden", "Herbewerken", "Geweigerd"]
+    : scherm === "reg" ? ["Control Recipe", "Procesgrens", "Bedieningstolerantie", "Nog niet verstuurd"] : []);
   // Expliciete overstap: nooit op een oude invoersessie terugvallen, ook zonder geldige marker.
   if (scherm === "overstap") {
     sessie.wisInvoersessie();

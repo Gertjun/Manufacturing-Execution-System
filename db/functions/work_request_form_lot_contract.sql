@@ -1,10 +1,9 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- Atomaire vorming met bevroren lotgrenzen (D148).
-CREATE FUNCTION work_request_form_lot_contract(
+CREATE OR REPLACE FUNCTION work_request_form_lot_contract(
     p_lot uuid,p_request uuid,p_lot_number text,p_reason text,p_password text,
-    p_pc uuid,p_operator uuid,p_registration uuid,p_cutoff timestamptz)
+    p_pc uuid,p_operator uuid,p_registration uuid,p_cutoff timestamptz,p_approver uuid DEFAULT NULL)
 RETURNS jsonb LANGUAGE plpgsql SET search_path=pg_catalog,fabriek,pg_temp AS $$
 DECLARE
     actor uuid;
@@ -144,12 +143,15 @@ BEGIN
             RAISE EXCEPTION 'Afwijkend batchaantal vereist een reden' USING ERRCODE='22023';
         END IF;
         IF approval_required THEN
-            IF authorization_permits(actor,'execution.correct',area,order_product,NULL) IS NOT TRUE THEN
-                RAISE EXCEPTION 'Geen actuele bevoegdheid voor afwijkend batchaantal' USING ERRCODE='42501';
+            IF p_approver IS NOT NULL THEN approver:=p_approver;
+            ELSE
+                IF authorization_permits(actor,'execution.correct',area,order_product,NULL) IS NOT TRUE THEN
+                    RAISE EXCEPTION 'Geen actuele bevoegdheid voor afwijkend batchaantal' USING ERRCODE='42501';
+                END IF;
+                auth:=work_release_authenticate(actor,p_password);
+                IF auth<>'ok' THEN RETURN jsonb_build_object('status',auth); END IF;
+                approver:=actor;
             END IF;
-            auth:=work_release_authenticate(actor,p_password);
-            IF auth<>'ok' THEN RETURN jsonb_build_object('status',auth); END IF;
-            approver:=actor;
         END IF;
     END IF;
 

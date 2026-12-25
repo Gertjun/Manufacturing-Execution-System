@@ -7,7 +7,7 @@ SELECT set_config('fabriek.gebruiker', 'seed', true);
 
 -- Processtappen: PS1-PS15 per batch, PS16 lot-stap, PS17-PS18 per lot.
 INSERT INTO processtap (code, naam, volgorde, niveau, is_lot_stap)
-SELECT 'PS' || n, 'Process Step ' || n, n,
+SELECT 'PS' || n, 'Processtap ' || n, n,
        CASE WHEN n >= 16 THEN 'lot' ELSE 'batch' END,
        n = 16
 FROM generate_series(1, 18) n;

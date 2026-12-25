@@ -7,6 +7,80 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- Lots zonder batches (K7, #160, D199, migratie 0302):
+  - Een engineer kiest per receptversie: met batches, of rechtstreeks een lot. Grenzen en materialen kunnen meeschalen met de geplande lothoeveelheid.
+  - De planner voegt zo'n lot toe met hoeveelheid en tijd; het lotnummer staat meteen vast. De ploegleider geeft het uit zoals een batch.
+  - Het lot loopt op het invoerscherm door dezelfde stappen als batches van andere producten. De ploegleider kan het vasthouden of naar voren halen.
+  - Het lotpaspoort toont recept, uitgifte en stappen in plaats van een samenstelling.
+  - De testdata heeft product REF-DIR met drie zulke lots (order SCN-DIRECT).
+
+- Pakket, testdata en handleidingen (H5, #160, D196 en D197, migratie 0301):
+  - Een middel waarvan Maintenance nog nooit de technische status heeft vastgelegd, krijgt geen nieuw werk. Werk dat al is uitgegeven, loopt door. Het scherm Technische middelenstatus zet deze middelen bovenaan en heeft de knop Status wijzigen naast de status.
+  - Het laptoppakket heeft kortere bestandsnamen, zodat uitpakken met Verkenner beter lukt. Is het pakket niet volledig uitgepakt, dan zegt START.bat dat.
+  - De testdata heeft een recept met een berekende hoeveelheid en een uitvoeringskeuze, een status voor elk middel en Nederlandse stapnamen.
+  - De vier handleidingen en de uitleg bij het pakket kloppen weer met de schermen.
+
+- Schermen rustiger en duidelijker (H4, #160, D195, migratie 0300):
+  - Startpagina: "Te doen" toont wat er voor jou ligt, met een link.
+  - Planning: per batch zie je of de bezetting rond is en of de geplande tijd al voorbij is. In de keuzelijst staat welke middelen en personen in die tijd bezet zijn. De route van een product staat in de echte volgorde, de capaciteit als balk met aantallen.
+  - Invoerscherm: de kop toont recept, fase en middel naast elkaar en wie heeft afgerond. Instelling en gemeten staan in kolommen. Het voorschrift van een grondstof staat er één keer. Bij elke batch staan product, recept en order.
+  - Afmelden met invoer die nog niet is verstuurd, noemt die invoer en stelt voor om ingelogd te blijven.
+  - Kwaliteit: de batchpagina toont recept, order en keuringen, en legt uit waarom herbewerken soms niet kan. Wie meet, ziet het meetwerk bovenaan.
+  - Middelen staan als boom met Nederlandse namen. Materialen zijn te doorzoeken. Lange invulvensters staan in twee kolommen, met de knoppen altijd in beeld.
+  - Knop Uitleg naast de titel legt begrippen uit, zoals functioneel middel, Control Recipe en werkuitgifte. Werkt ook zonder verbinding.
+  - Eén schrijfwijze voor datum, getallen en grenzen. Geel betekent nu alleen nog dat iemand iets moet doen.
+  - Een foutmelding bij een recept staat bij het formulier waar je opslaat, in gewone taal.
+
+- Kwaliteit: tikfouten, toelichtingen en grenzen op de regelkaart (H3, #160, #187, #191, D192 t/m D194, migratie 0299):
+  - Een tikfout in een meting van Kwaliteit meld je bij de meting. Iemand anders van Kwaliteit keurt de juiste waarde goed met zijn wachtwoord. De oude waarde blijft bewaard.
+  - Vrijgeven kan niet zolang er een gemelde tikfout of dubbele invoer openstaat. Na het besluit verandert de waarde niet meer.
+  - Bij een waarde buiten de grens kun je een toelichting geven. De lijst Afwijkingen toont die, met het recept en de stand van de beoordeling.
+  - De regelkaart toont de grens die bij elke meting is vastgelegd. Verschillen die grenzen, dan staat er geen Cpk.
+
+- Invoerscherm (H4, #183, #184, #185):
+  - Een lot met een bestelde herbewerking heet bij Zoeken "Herbewerking open" in plaats van "Gereed".
+  - Start je een stap en valt de verbinding daarna weg, dan blijft de batch bij Bezig staan.
+  - Is een batch in beoordeling of afgekeurd, dan zegt het scherm vooraf dat je de stap niet kunt afronden.
+
+- Regelkaarten beter leesbaar (H3, #160, bevinding 103):
+  - De grenslijnen heten "regelgrens hoog" en "regelgrens laag". Onder de kaart staat dat de punten op volgorde staan en dat rood daar niet afgekeurd betekent.
+  - Is er 7 dagen of langer niet gemeten, dan staat er een streep. Eén meting is nu ook te zien.
+  - Kies je een product, dan staan alleen de velden in de lijst waarvoor is gemeten.
+
+- Lot goedkeuren met twee personen, en de oude lotvorming weg (H2, #160, #189, D190 en D191, migraties 0297 en 0298):
+  - Heeft een lot een ander aantal batches en vraagt het recept akkoord, dan vormt de operator het lot en keurt de ploegleider het in hetzelfde venster goed met eigen naam en wachtwoord. Beide staan bij het lot.
+  - Het scherm Lotvoorstellen en het samenstellen van een lot uit 4 losse batches zijn weg, ook van papier. Bestaande lots, batches en historie blijven. Weekplanning blijft.
+
+- Batches later in een lot indelen en lotnummers per product (H2, #160, D188 en D189, migraties 0295 en 0296):
+  - Een batch plannen, uitgeven en maken kan nu zonder dat het lot bekend is.
+  - De planner of de ploegleider deelt batches in een lot in, wisselt ze of haalt ze eruit, tot het lot is gevormd. Ook batches uit verschillende productieorders kunnen samen, als het product hetzelfde is. Elke wissel staat met persoon en reden bij de batch.
+  - Voltooide batches zonder lot staan bij de order en in de lotstap.
+  - Een fout wachtwoord bij een bevestiging wordt nu zo genoemd.
+  - Per product stel je de vorm van de lotnummers in. Een nieuw lot krijgt dan meteen zijn nummer; de operator typt niets meer. Zonder instelling blijft het zoals het was.
+
+- Stilstand en middelen (H2, #160, D187, migratie 0294):
+  - Eén knop Stilstand melden op het invoerscherm: kies de hele stap of een middel.
+  - Bij een nieuwe batch ziet de planner hoe lang eerdere batches met dat recept duurden.
+  - Nieuw scherm Middelkaart in Maintenance: gegevens, status, stilstand en historie van één middel, met een periode.
+
+- Werk naar voren halen en meldingen per taak (H2, #160, D186, migratie 0293):
+  - De ploegleider kan uitgegeven werk van een latere dag naar voren halen, met reden en wachtwoord. De batch kan dan direct starten, tot het eind van de dienst. De planning verandert niet; planner en productieleiding krijgen een melding.
+  - Een engineer krijgt een melding als zijn recept is afgewezen.
+  - Meldingen volgen je taak én je product. Wie alleen meeleest, krijgt geen meldingen meer.
+
+- Grenzen bewust vastleggen (H2, #186, D185, migratie 0292):
+  - Een meetwaarde wordt bij werk volgens een recept alleen nog getoetst aan een grens die in het recept staat, of aan de productspecificatie van Kwaliteit. De algemene stapgrens uit Beheer geldt niet meer vanzelf.
+  - In het recept kiest de engineer per meetveld: stapgrens overnemen, eigen grens (vast of meeschalend met de batchgrootte) of bewust geen grens met reden. Zonder keuze kan het recept niet worden vrijgegeven.
+  - Is er geen grens, dan toont het invoerscherm "Geen grens" in plaats van "Binnen grenzen".
+  - Het certificaat toont de grenzen waaraan echt is getoetst.
+  - Een recept met een meeschalende grens kan weer worden gekopieerd.
+
+- Eerste bundel recepten en planning (H2, #160, D184, migratie 0291):
+  - Een recept kan niet meer worden vrijgegeven als een ingaand materiaal bij geen receptfase hoort, twee keer in dezelfde receptfase staat of een andere eenheid heeft dan de grondstof. De melding zegt wat er moet gebeuren.
+  - De planner kan een leeg lot apart annuleren, zonder de hele order.
+  - De planner kan een nog niet uitgegeven batch in tijd verplaatsen.
+  - Vijf blokkades bij de werkuitgifte stonden als "Onbekende blokkade" op het scherm; ze staan er nu in gewone woorden.
+
 - Punten uit de vierde controle van dat herstel (G-H1-B7, #160, D183):
   - Sla je iets op terwijl een correctie nog loopt, dan toont het scherm ook bij een trage server alle opgeslagen waarden. Kan de pc de actuele stand niet ophalen, dan zegt de melding dat.
   - Een gekozen middel blijft gekozen als je daarna een instructie bevestigt.

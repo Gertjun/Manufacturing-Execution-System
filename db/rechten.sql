@@ -596,12 +596,14 @@ BEGIN
          END LOOP;
        END LOOP;
        EXECUTE format('REVOKE EXECUTE ON FUNCTION fabriek.bewaar_lot_voorstel(uuid,uuid[],text,uuid), fabriek.operations_write_guard(), fabriek.configuration_write_guard() FROM %s',grantee);
-       IF login<>'mes_app' THEN
+       IF login<>'mes_app' AND to_regprocedure('fabriek.planning_cancel_legacy_proposal(int)') IS NOT NULL THEN  -- weg sinds 0298 (D191)
          EXECUTE format('REVOKE EXECUTE ON FUNCTION fabriek.planning_save_legacy_proposal(uuid,uuid[],text), fabriek.planning_cancel_legacy_proposal(int) FROM %s',grantee);
        END IF;
      END IF;
    END LOOP;
-   GRANT EXECUTE ON FUNCTION fabriek.planning_save_legacy_proposal(uuid,uuid[],text), fabriek.planning_cancel_legacy_proposal(int) TO mes_app;
+   IF to_regprocedure('fabriek.planning_cancel_legacy_proposal(int)') IS NOT NULL THEN
+     GRANT EXECUTE ON FUNCTION fabriek.planning_save_legacy_proposal(uuid,uuid[],text), fabriek.planning_cancel_legacy_proposal(int) TO mes_app;
+   END IF;
  END IF;
 END $$;
 
@@ -1374,5 +1376,90 @@ BEGIN
  IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=289) THEN
    GRANT EXECUTE ON FUNCTION fabriek.execution_start_expectation(uuid,uuid,text),fabriek.execution_start_expectation_check(uuid,integer,uuid),
      fabriek.lot_start_context_compare(uuid,uuid[]),fabriek.lot_start_context_open(uuid),fabriek.lot_start_context_notices(text),fabriek.lot_start_context_acknowledge(uuid) TO mes_app;
+ END IF;
+END $$;
+
+-- 0292 (D185): expliciete grens per meetveld in het recept; de leesfunctie voor grenzen buiten het recept.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=292) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.recipe_set_field_limit(uuid,integer,uuid,uuid,text,numeric,numeric,text,text),
+     fabriek.registration_field_limits(uuid,uuid),fabriek.registration_by_recipe(uuid) TO mes_app;
+ END IF;
+END $$;
+
+-- 0293 (D186): werk naar voren halen en meldingen op recht en product. Geen directe toegang tot de besluiten.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=293) THEN
+   REVOKE ALL ON TABLE fabriek.job_order_advance FROM mes_app;
+   GRANT EXECUTE ON FUNCTION fabriek.batch_advanced(uuid),fabriek.work_advance_confirmed(uuid,uuid,integer,text,text),
+     fabriek.notification_permits(uuid,text[],uuid),fabriek.notification_reader(uuid) TO mes_app;
+ END IF;
+END $$;
+
+-- 0294 (D187): middelkaart, alleen lezen.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=294) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.resource_card_list(),fabriek.resource_card_read(uuid,timestamptz,timestamptz) TO mes_app;
+ END IF;
+END $$;
+
+-- 0295 (D188): batches zonder lot plannen en later indelen. Geen directe toegang tot de historie.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=295) THEN
+   REVOKE ALL ON TABLE fabriek.job_order_lot_assignment FROM mes_app;
+   GRANT EXECUTE ON FUNCTION fabriek.planning_order_job_create(uuid,uuid,uuid,uuid,numeric,uuid,timestamptz,timestamptz,integer),
+     fabriek.planning_job_lot_options(uuid),fabriek.job_order_assign_lot(uuid,uuid,uuid,text),fabriek.unassigned_lot_batches() TO mes_app;
+ END IF;
+END $$;
+
+-- 0296 (D189): lotnummers per product. Alleen via de functies; de registers zelf zijn afgesloten.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=296) THEN
+   REVOKE ALL ON TABLE fabriek.product_lot_numbering,fabriek.lot_number FROM mes_app;
+   GRANT EXECUTE ON FUNCTION fabriek.product_lot_numbering_list(),fabriek.product_lot_numbering_set(uuid,integer,text,integer,bigint) TO mes_app;
+ END IF;
+END $$;
+
+-- 0297 (D190): lot vormen met goedkeuring door een tweede persoon.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=297) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.work_request_form_lot_approved(uuid,uuid,text,text,text,text,uuid,uuid,uuid) TO mes_app;
+ END IF;
+END $$;
+
+-- 0299 (D192, D193): tikfout in een meting van Kwaliteit en toelichting bij een afwijking. Alleen via de functies.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=299) THEN
+   REVOKE ALL ON TABLE fabriek.measurement_correction_request,fabriek.measurement_correction_decision,fabriek.measurement_note FROM mes_app;
+   GRANT EXECUTE ON FUNCTION fabriek.measurement_note_add(uuid,uuid,text),fabriek.measurement_correction_report(uuid,uuid,numeric,numeric,text,uuid),
+     fabriek.measurement_correction_decide(uuid,text,text,text),fabriek.measurement_correction_withdraw(uuid),
+     fabriek.measurement_correction_belongs(uuid,uuid),fabriek.measurement_review(uuid[]) TO mes_app;
+ END IF;
+END $$;
+
+-- 0300 (H4): product, recept en productieorder bij een batch, alleen lezen.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=300) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.batch_work_context(text[]),fabriek.planning_staffing(uuid[]),fabriek.planning_occupancy(uuid) TO mes_app;
+ END IF;
+END $$;
+
+-- 0302 (D199): rechtstreekse lots. De app kiest, plant en leest alleen via de functies; ontstaan, start en einde horen bij de database.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=302) THEN
+   REVOKE ALL ON TABLE fabriek.recipe_direct_lot,fabriek.lot_execution_hold FROM mes_app;
+   GRANT EXECUTE ON FUNCTION fabriek.recipe_set_direct_lot(uuid,integer,boolean),
+     fabriek.planning_direct_lot_create(uuid,uuid,uuid,numeric,uuid,timestamptz,timestamptz,text),
+     fabriek.direct_lot_startable(uuid),fabriek.lot_scope_products(uuid),fabriek.direct_lot_read(text),fabriek.direct_lot_overview(),
+     fabriek.direct_lot_hold_set(uuid,text,text,text),fabriek.direct_lot_hold_release(uuid,uuid,text,text) TO mes_app;
  END IF;
 END $$;

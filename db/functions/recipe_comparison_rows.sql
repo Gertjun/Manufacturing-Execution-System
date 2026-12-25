@@ -1,8 +1,6 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- D151: vergelijking toont de lotgrondslagen van materialen.
--- fabriek.recipe_comparison_rows(uuid)
 CREATE OR REPLACE FUNCTION fabriek.recipe_comparison_rows(p_version uuid)
  RETURNS TABLE(area text, entity text, item_key text, content jsonb)
  LANGUAGE sql
@@ -51,6 +49,8 @@ AS $function$
  SELECT 'instructions'::text,'recipe_instruction_adjustment'::text,((SELECT code FROM recipe_instruction WHERE id=x.instruction_id))::text,jsonb_build_object('instruction_code',(SELECT code FROM recipe_instruction WHERE id=x.instruction_id),'adjustable_after_start_by','shift_supervisor') FROM recipe_instruction_adjustment x WHERE x.recipe_version_id=p_version
  UNION ALL
  SELECT 'parameters'::text,'recipe_execution_option'::text,(jsonb_build_array((SELECT code FROM recipe_parameter WHERE id=x.parameter_id),x.code)::text)::text,(to_jsonb(x)-ARRAY['id','recipe_version_id','parameter_id']) || jsonb_build_object('parameter_code',(SELECT code FROM recipe_parameter WHERE id=x.parameter_id)) FROM recipe_execution_option x WHERE x.recipe_version_id=p_version
+      UNION ALL
+      SELECT 'lot','recipe_direct_lot','production',jsonb_build_object('production_mode','direct_lot') FROM recipe_direct_lot d WHERE d.recipe_version_id=p_version
       UNION ALL
       SELECT 'lot','recipe_lot_formation','formation',jsonb_build_object('element_code',e.code)
       FROM recipe_lot_formation f JOIN recipe_step_binding b ON b.id=f.step_binding_id
