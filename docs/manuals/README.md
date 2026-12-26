@@ -35,3 +35,4 @@ Tijdens de ontwikkeling alleen functioneel noodzakelijke aanpassingen (D116). Ve
 | 29 november 2026 | Eerste concept DOC6 (schema 0186) |
 | 25 december 2026 | Bevindingen 9 en 116 verwerkt; knopnamen vergeleken met de broncode van de schermen (schema 0301) |
 | 25 december 2026 | Lots zonder batches toegevoegd bij Process Engineer en Production Planner (D199, schema 0302) |
+| 26 december 2026 | Per receptfase batch of lot toegevoegd bij Process Engineer (D200, schema 0303) |

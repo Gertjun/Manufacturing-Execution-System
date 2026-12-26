@@ -11,7 +11,7 @@ DECLARE
     v_reg   uuid;
 BEGIN
     SELECT * INTO v_stap FROM processtap WHERE code = p_stapcode AND actief;
-    IF NOT FOUND OR (v_stap.niveau <> 'lot' AND NOT EXISTS (SELECT 1 FROM lot WHERE id = p_lot AND direct_product_id IS NOT NULL)) THEN
+    IF NOT FOUND OR NOT EXISTS (SELECT 1 FROM lot_execution_route(p_lot) r WHERE r.processtap_id = v_stap.id) THEN
         RAISE EXCEPTION 'Herbewerking kan alleen naar een actieve lot-stap';
     END IF;
     INSERT INTO stapregistratie (id, processtap_id, lot_id, poging, herbewerking_start, reden, pc_id, operator_id)

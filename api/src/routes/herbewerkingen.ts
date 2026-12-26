@@ -77,7 +77,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       preHandler: personalSession,
       schema: {
         tags: ["herbewerkingen"],
-        description: "Naar welke stappen een batch of lot terug kan: stappen van hetzelfde niveau in de route die al doorlopen zijn.",
+        description: "Naar welke stappen een batch of lot terug kan: stappen die de batch of het lot volgens zijn recept zelf uitvoert en al heeft doorlopen (D200).",
         querystring: Type.Object({ nummer: Type.String() }),
         response: { 200: Type.Array(Type.Object({ code: Type.String(), naam: Type.String(), application: Type.Optional(ReworkApplication) })) },
       },
@@ -85,16 +85,15 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
     async (req) => {
       const rijen = await lees<{ code: string; naam: string }>(
         app.db,
-        `WITH x AS (SELECT b.id AS batch_id, NULL::uuid AS lot_id, b.product_id, 'batch' AS niveau FROM batch b WHERE b.batchnummer = $1
+        `WITH x AS (SELECT b.id AS batch_id, NULL::uuid AS lot_id, b.product_id FROM batch b WHERE b.batchnummer = $1
                     UNION ALL
-                    SELECT NULL, l.id, lot_product(l.id), 'lot' FROM lot l WHERE l.lotnummer = $1)
+                    SELECT NULL, l.id, lot_product(l.id) FROM lot l WHERE l.lotnummer = $1)
          SELECT s.code, s.naam
            FROM x CROSS JOIN LATERAL (
-             SELECT b.processtap_id,b.plek FROM batch_route(x.batch_id) b WHERE x.batch_id IS NOT NULL
+             SELECT b.processtap_id,b.plek FROM batch_execution_route(x.batch_id) b WHERE x.batch_id IS NOT NULL
              UNION ALL
              SELECT l.processtap_id,l.plek FROM lot_execution_route(x.lot_id) l WHERE x.lot_id IS NOT NULL
            ) r JOIN processtap s ON s.id = r.processtap_id
-             AND (s.niveau = x.niveau OR EXISTS (SELECT 1 FROM lot d WHERE d.id = x.lot_id AND d.direct_product_id IS NOT NULL)) -- D199: elke stap loopt daar per lot
           WHERE (authorization_permits($2,'inspection.rework.order',NULL,x.product_id,NULL) OR authorization_permits($2,'operations.rework.order',NULL,x.product_id,NULL)) AND EXISTS (SELECT 1 FROM stapregistratie g WHERE g.processtap_id = s.id AND g.status = 'afgerond'
                           AND (g.batch_id = x.batch_id OR g.lot_id = x.lot_id))
           ORDER BY r.plek`,

@@ -1,10 +1,11 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
-CREATE OR REPLACE FUNCTION work_request_form_lot_contract(
-    p_lot uuid,p_request uuid,p_lot_number text,p_reason text,p_password text,
-    p_pc uuid,p_operator uuid,p_registration uuid,p_cutoff timestamptz,p_approver uuid DEFAULT NULL)
-RETURNS jsonb LANGUAGE plpgsql SET search_path=pg_catalog,fabriek,pg_temp AS $$
+CREATE OR REPLACE FUNCTION fabriek.work_request_form_lot_contract(p_lot uuid, p_request uuid, p_lot_number text, p_reason text, p_password text, p_pc uuid, p_operator uuid, p_registration uuid, p_cutoff timestamp with time zone, p_approver uuid DEFAULT NULL::uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
 DECLARE
     actor uuid;
     request work_request%ROWTYPE;
@@ -106,7 +107,7 @@ BEGIN
        OR EXISTS (
            SELECT 1 FROM jsonb_array_elements(contract->'lot_applications') x
            WHERE NOT EXISTS (SELECT 1 FROM processtap s WHERE s.id=(x->>'step_id')::uuid
-                             AND s.code=x->>'step_code' AND s.actief AND s.niveau='lot')
+                             AND s.code=x->>'step_code' AND s.actief)
        ) THEN
         RAISE EXCEPTION 'Vormingstoepassing past niet bij het huidige uitvoeringscontract' USING ERRCODE='55000';
     END IF;
@@ -179,4 +180,4 @@ BEGIN
     PERFORM lot_contract_application_capture(p_lot);
     PERFORM lot_contract_formation_attempt_capture(p_lot);
     RETURN jsonb_build_object('status','formed','lot_id',p_lot,'batch_count',batch_count,'deviation',batch_count<>nominal_count);
-END $$;
+END $function$;

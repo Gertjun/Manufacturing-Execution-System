@@ -7,6 +7,12 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- Stap per batch of per lot (K7, #160, #193, D200, migratie 0303):
+  - Een engineer kiest per receptfase of de stap per batch of per lot loopt. Dezelfde stap kan dus voor het ene product batches krijgen en voor het andere lots.
+  - Werklijst, werken zonder verbinding, planning, herbewerking en papier nainvoeren volgen die keuze.
+  - De testdata heeft product REF-NIV om dit te proberen (order SCN-NIVEAU).
+  - Testdata hersteld: de plandag van batches stond in 2028. Hij volgt nu de job order.
+
 - Lots zonder batches (K7, #160, D199, migratie 0302):
   - Een engineer kiest per receptversie: met batches, of rechtstreeks een lot. Grenzen en materialen kunnen meeschalen met de geplande lothoeveelheid.
   - De planner voegt zo'n lot toe met hoeveelheid en tijd; het lotnummer staat meteen vast. De ploegleider geeft het uit zoals een batch.

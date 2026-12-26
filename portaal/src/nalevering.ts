@@ -76,7 +76,7 @@ export async function nalevering() {
     const eenheid = (v: Veld) => (v.eenheid ? ` (${v.eenheid})` : "");
     stapDeel.append(...([
       h("div", { class: "nalevering-rij" },
-        h("label", { for: "na-nummer" }, s.niveau === "batch" ? "Batchnummer" : "Lotnummer", nummer)),
+        h("label", { for: "na-nummer" }, "Batch- of lotnummer", nummer)),
       velden.length ? h("h2", {}, "Waarden") : null,
       ...velden.map((x) => h("div", { class: "nalevering-rij" },
         h("div", { class: "nalevering-veld" }, h("strong", {}, `${x.veld.code} ${x.veld.naam}`), x.veld.verplicht ? null : h("span", { class: "sub" }, " (niet verplicht)")),
@@ -96,7 +96,7 @@ export async function nalevering() {
     const s = stappen.find((x) => x.code === stapSel.value);
     if (!s || !invoer) return melding("Kies een stap", "fout");
     const nummer = invoer.nummer.value.trim().toUpperCase();
-    if (!(s.niveau === "batch" ? isBatchNumber(nummer) : isLotNumber(nummer))) return melding(`Vul een geldig ${s.niveau === "batch" ? "batchnummer" : "lotnummer"} in`, "fout");
+    if (!isBatchNumber(nummer) && !isLotNumber(nummer)) return melding("Vul een geldig batch- of lotnummer in", "fout"); // D200: het recept bepaalt welke van de twee past
     if (!wie.value) return melding("Kies wie het deed", "fout");
     if (!pc.value) return melding("Kies de pc", "fout");
     if (!begin.value || !eind.value) return melding("Vul het begin en het einde in", "fout");

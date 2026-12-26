@@ -155,5 +155,5 @@ Voorstelnummering uit het [oorspronkelijke tussenverslag](https://github.com/Ger
 | 8 | Regelkaarten | D154, H3c | H3-T06/T07, context en exportbewijs open |
 | 9 | Doorklik bij hold | D157, H1a/H4 | H1-T01 en echte scopeproef |
 | 10 | Nederlands en Engels | D160 en bevinding 42 | Engels na pilot, NL-notatie H4-T05 |
-| 11 | Batch/lot per product en productkeuze | D161/K7 | 25 dec (lokaal, schema 0302): lots zonder batches gebouwd (D199), `direct-lot.test.ts` en `direct-lot.mjs`; stap per batch of lot in een recept met batches open (#193) |
+| 11 | Batch/lot per product en productkeuze | D161/K7 | 25 dec (lokaal, schema 0302): lots zonder batches gebouwd (D199), `direct-lot.test.ts` en `direct-lot.mjs`; per receptfase batch of lot gebouwd (D200, schema 0303), `step-level.test.ts` en `step-level.mjs` |
 | 12 | Lotnummer bij aanvraag | D160/K8 | H2-T04, samenloop K7-T04 en upgrade |

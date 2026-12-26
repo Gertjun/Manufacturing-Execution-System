@@ -28,7 +28,12 @@ BEGIN
  IF EXISTS (SELECT 1 FROM lot WHERE lotnummer=p_nummer AND direct_product_id IS NOT NULL) THEN
    RAISE EXCEPTION 'Nainvoeren van papier kan nog niet voor een lot zonder batches' USING ERRCODE='55000';
  END IF;
- IF v_stap.niveau='batch' THEN
+ -- D200: het nummer zegt of het een batch of een lot is; het recept bepaalt of de stap daarbij hoort.
+ IF EXISTS (SELECT 1 FROM batch b WHERE b.batchnummer=p_nummer AND batch_in_route(b.id,v_stap.id)
+            AND NOT EXISTS (SELECT 1 FROM batch_execution_route(b.id) r WHERE r.processtap_id=v_stap.id)) THEN
+   RAISE EXCEPTION 'Stap % loopt volgens het recept van deze batch per lot',v_stap.code USING ERRCODE='55000';
+ END IF;
+ IF (EXISTS (SELECT 1 FROM batch WHERE batchnummer=p_nummer) OR v_stap.niveau='batch' AND NOT EXISTS (SELECT 1 FROM lot WHERE lotnummer=p_nummer)) THEN
    SELECT * INTO v_batch FROM batch WHERE batchnummer=p_nummer FOR UPDATE;
    IF NOT FOUND THEN RAISE EXCEPTION 'Onbekende batch'; END IF;
    v_products:=ARRAY[v_batch.product_id];

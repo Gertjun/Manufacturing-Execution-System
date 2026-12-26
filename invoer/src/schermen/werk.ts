@@ -102,6 +102,12 @@ async function lotFormationCounts(): Promise<{ formable: number; notReady: numbe
   return Array.isArray(list) ? { formable: list.filter((wr) => !wr.blockers.length).length, notReady: list.filter((wr) => wr.blockers.length).length } : null;
 }
 
+/** D200: het recept bepaalt of een stap per batch of per lot loopt; staat er ander werk dan gewoon, dan zegt de kop dat. */
+const levelText = (usual: string, w: Werkvoorraad) => {
+  const lots = w.wachtend.some((x) => x.soort === "lot") || w.open.some((r) => !r.batchnummer), batches = w.wachtend.some((x) => x.soort === "batch") || w.open.some((r) => !!r.batchnummer);
+  return lots && batches ? "Per batch of per lot, volgens het recept" : lots ? "Per lot" : batches ? "Per batch" : usual === "batch" ? "Per batch" : "Per lot";
+};
+
 export async function stappenScherm() {
   // Kwaliteit heeft een eigen startscherm (#88): zonder de aantallen per processtap.
   if (!enigRecht("execution.start","execution.record","execution.complete","execution.lot.create") && enigRecht("inspection.start","inspection.record","inspection.decide")) return kwaliteitScherm();
@@ -554,7 +560,7 @@ async function drawStep(code: string, isLatest: () => boolean) {
     { class: "kop" },
     h("div", {}, h("h1", {}, s.naam), h("p", { class: "sub" },
       isKeuring ? `Keuring door Kwaliteit, per ${s.niveau === "batch" ? "batch" : "lot"}. Start de keuring, meet en geef vrij, laat herbewerken of keur af.`
-        : s.is_lot_stap ? "Hier worden batches één lot. De planner of de ploegleider bepaalt welke batches in een lot gaan." : s.niveau === "batch" ? "Per batch" : "Per lot")),
+        : s.is_lot_stap ? "Hier worden batches één lot. De planner of de ploegleider bepaalt welke batches in een lot gaan." : levelText(s.niveau, w))),
     h("div", { class: "kop-rechts" },
       vers ? null : h("span", { class: "label label-info" }, "Laatst bekende stand"),
       pakket && (pakket.batches.length || pakket.lots?.length) ? h("span", { class: "label werkpakket-geldig" }, `Offline geldig tot ${tijd(pakket.offline_valid_until)}`) : null,
@@ -578,7 +584,7 @@ async function drawStep(code: string, isLatest: () => boolean) {
   // De uitkomst van een start hoort bij wie startte; een ander krijgt uitleg, niet de uitkomst zelf (D180, D181).
   const explainToOther = (person: ReturnType<typeof currentPerson>, action: string, nr: string) => {
     if (isCurrentPerson(person)) return false;
-    melding(`${action} van ${s.code} voor ${nr} hoorde bij wie hiervoor was ingelogd. Kijk in de lijst van deze stap hoe ${s.niveau === "batch" ? "de batch" : "het lot"} er nu voor staat.`, "info");
+    melding(`${action} van ${s.code} voor ${nr} hoorde bij wie hiervoor was ingelogd. Kijk in de lijst van deze stap hoe het werk er nu voor staat.`, "info");
     return true;
   };
   const startWaiting = async (x: Werkvoorraad["wachtend"][number], context: ReturnType<typeof recepttoepassingContext>) => {

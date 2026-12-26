@@ -592,6 +592,9 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
     },
   );
 
+  /** Stappen die per batch lopen: volgens Beheer, of volgens het recept van een batch die nu in dit overzicht staat (D200). */
+  const PER_BATCH = `(s.niveau = 'batch' OR EXISTS (SELECT 1 FROM batch pb CROSS JOIN LATERAL batch_execution_route(pb.id) pr
+    WHERE pr.processtap_id = s.id AND pb.status IN ('gepland', 'in_productie', 'in_beoordeling') AND pb.lot_id IS NULL))`;
   app.get(
     "/route",
     {
@@ -620,7 +623,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
     },
     async () => {
       const stappen = await lees<{ code: string }>(app.db,
-        "SELECT code, naam, is_lot_stap FROM processtap WHERE actief AND (niveau = 'batch' OR is_lot_stap) ORDER BY volgorde");
+        `SELECT code, naam, is_lot_stap FROM processtap s WHERE actief AND (is_lot_stap OR ${PER_BATCH}) ORDER BY volgorde`);
       const rijen = await lees<{ batchnummer: string; stap: string; stand: string | null; dag: string | null; waarschuwing: string | null }>(
         app.db,
         `WITH bb AS (
@@ -630,10 +633,10 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
              FROM batch b LEFT JOIN product p ON p.id = b.product_id
             WHERE b.status IN ('gepland', 'in_productie', 'in_beoordeling') AND b.lot_id IS NULL
          ), st AS (
-           SELECT id, code, volgorde FROM processtap WHERE actief AND niveau = 'batch'
+           SELECT id, code, volgorde FROM processtap s WHERE actief AND NOT is_lot_stap AND ${PER_BATCH}
          ), cel AS (
            SELECT bb.*, st.id AS stap_id, st.code AS stap, st.volgorde AS stapvolgorde,
-                  in_route(bb.product_id, st.id) AS in_route,
+                  EXISTS (SELECT 1 FROM batch_execution_route(bb.id) r WHERE r.processtap_id = st.id) AS in_route,
                   (SELECT r.status FROM stapregistratie r
                     WHERE r.batch_id = bb.id AND r.processtap_id = st.id AND r.status <> 'afgebroken'
                     ORDER BY r.poging DESC LIMIT 1) AS reg,
@@ -641,7 +644,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
                     WHERE r.batch_id = bb.id AND r.processtap_id = st.id AND r.status = 'afgerond'
                     ORDER BY r.poging DESC LIMIT 1) AS klaar_op,
                   (SELECT min(d) FROM (SELECT sp.dag AS d FROM stapplanning sp WHERE sp.batch_id = bb.id AND sp.processtap_id = st.id
-                                        UNION ALL SELECT bb.geplande_dag WHERE st.id = route_eerste(bb.product_id, 'batch')) z) AS plandag
+                                        UNION ALL SELECT bb.geplande_dag WHERE st.id = batch_route_eerste(bb.id)) z) AS plandag
              FROM bb CROSS JOIN st
          )
          SELECT batchnummer, status, product, voorstel, to_char(coalesce(geplande_dag, aangemaakt_op::date), 'YYYY-MM-DD') AS startdag,
@@ -708,30 +711,26 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       if (stap.is_lot_stap) {
         return []; // D191: batches deel je in bij Productieorders en werkuitgifte
       }
-      if (stap.niveau === "lot") {
-        return lees(
-          app.db,
-          `SELECT 'lot' AS soort, l.lotnummer AS nummer, l.lotnummer IN (SELECT nummer FROM werkvoorraad($1)) AS klaar, NULL AS toelichting,
-                  ${vorigeSql("$2::uuid", "NULL::uuid", "l.id", "NULL::uuid", "coalesce($3::date, current_date)")} AS vorige
-             FROM lot l
-            WHERE in_route(lot_product(l.id), $2)
-              AND (l.status = 'in_productie'
-                   OR EXISTS (SELECT 1 FROM herbewerking h WHERE h.lot_id = l.id AND h.status = 'open' AND h.processtap_id = $2))
-            ORDER BY 3 DESC, l.lotnummer`,
-          [req.query.stap, stap.id, dag],
-        ) as never;
-      }
+      // D200: het recept bepaalt of deze stap per batch of per lot loopt; de lijst kan dus beide bevatten. Zonder recept geldt de instelling van de stap.
       return lees(
         app.db,
-        `SELECT 'batch' AS soort, b.batchnummer AS nummer, b.batchnummer IN (SELECT nummer FROM werkvoorraad($1)) AS klaar,
-                concat_ws(' · ', p.code, CASE WHEN b.status = 'gepland' THEN 'gepland voor ' || to_char(b.geplande_dag, 'DD-MM') END) AS toelichting,
-                ${vorigeSql("$2::uuid", "b.id", "NULL::uuid", "NULL::uuid", "coalesce($3::date, current_date)")} AS vorige
+        `SELECT * FROM (
+         SELECT 'lot' AS soort, l.lotnummer AS nummer, l.lotnummer IN (SELECT nummer FROM werkvoorraad($1)) AS klaar, NULL AS toelichting,
+                ${vorigeSql("$2::uuid", "NULL::uuid", "l.id", "NULL::uuid", "coalesce($3::date, current_date)")} AS vorige, NULL::date AS dag, NULL::int AS volgorde
+           FROM lot l
+          WHERE EXISTS (SELECT 1 FROM lot_execution_route(l.id) r WHERE r.processtap_id = $2)
+            AND (l.status = 'in_productie'
+                 OR EXISTS (SELECT 1 FROM herbewerking h WHERE h.lot_id = l.id AND h.status = 'open' AND h.processtap_id = $2))
+         UNION ALL
+         SELECT 'batch', b.batchnummer, b.batchnummer IN (SELECT nummer FROM werkvoorraad($1)),
+                concat_ws(' · ', p.code, CASE WHEN b.status = 'gepland' THEN 'gepland voor ' || to_char(b.geplande_dag, 'DD-MM') END),
+                ${vorigeSql("$2::uuid", "b.id", "NULL::uuid", "NULL::uuid", "coalesce($3::date, current_date)")}, coalesce(b.geplande_dag, b.aangemaakt_op::date), b.volgorde
            FROM batch b LEFT JOIN product p ON p.id = b.product_id
           WHERE b.status IN ('gepland', 'in_productie', 'in_beoordeling')
-            AND in_route(b.product_id, $2)
+            AND EXISTS (SELECT 1 FROM batch_execution_route(b.id) r WHERE r.processtap_id = $2)
             AND (NOT batch_stap_gedaan(b.id, $2)   -- ook een batch die na een herbewerking deze stap opnieuw doet (#61)
-                 OR EXISTS (SELECT 1 FROM herbewerking h WHERE h.batch_id = b.id AND h.status = 'open' AND h.processtap_id = $2))
-          ORDER BY 3 DESC, coalesce(b.geplande_dag, b.aangemaakt_op::date), b.volgorde NULLS LAST, b.batchnummer`,
+                 OR EXISTS (SELECT 1 FROM herbewerking h WHERE h.batch_id = b.id AND h.status = 'open' AND h.processtap_id = $2))) x
+          ORDER BY klaar DESC, soort, dag, volgorde NULLS LAST, nummer`,
         [req.query.stap, stap.id, dag],
       ) as never;
     },
@@ -766,8 +765,8 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
           let kolom: string;
           let sql: string;
           if (stap.is_lot_stap) throw new ApiFout(409, "In de lotstap plan je niets meer apart: deel batches in een lot in bij Productieorders en werkuitgifte");
-          else if (stap.niveau === "lot") { kolom = "lot_id"; sql = "SELECT id FROM lot WHERE lotnummer = $1"; }
-          else { kolom = "batch_id"; sql = "SELECT id FROM batch WHERE batchnummer = $1"; }
+          else if ((await tx.query("SELECT 1 FROM batch WHERE batchnummer = $1", [item.nummer])).rowCount) { kolom = "batch_id"; sql = "SELECT id FROM batch WHERE batchnummer = $1"; }
+          else { kolom = "lot_id"; sql = "SELECT id FROM lot WHERE lotnummer = $1"; }
           const { rows: gevonden } = await tx.query(sql, [item.nummer]);
           if (!gevonden[0]) throw new ApiFout(404, `Onbekend: ${item.nummer}`);
           await tx.query(

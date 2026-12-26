@@ -102,7 +102,9 @@ const ExecutionBindings = Type.Object({
     execution_level: Type.Optional(Type.Union([Type.Literal("batch"), Type.Literal("lot"), Type.Null()], { description: "Uitvoering per batch of per lot (D148)" })) })),
   parameter_bindings: Type.Array(Type.Object({ id: Id, parameter_id: Id, parameter_code: Type.String(), veld_id: Id, veld_code: Type.String(), veld_naam: Type.String(),
     veld_soort: Type.String(), veld_eenheid: OptText, veld_decimalen: OptSmall, veld_processtap_id: Id })),
-  route_steps: Type.Array(Type.Object({ id: Id, code: Type.String(), naam: Type.String(), plek: Type.Integer() })),
+  direct_lot: Type.Optional(Type.Boolean()),
+  route_steps: Type.Array(Type.Object({ id: Id, code: Type.String(), naam: Type.String(), plek: Type.Integer(),
+    default_level: Type.Optional(Type.String({ description: "Voorstel uit Beheer: batch of lot; de receptfase bepaalt het (D200)" })), forms_lot: Type.Optional(Type.Boolean()) })),
   fields: Type.Array(Type.Object({ id: Id, processtap_id: Id, code: Type.String(), naam: Type.String(), soort: Type.String(), eenheid: OptText, decimalen: OptSmall,
     measured_by: Type.Optional(Type.String()), step_lower: Type.Optional(OptText), step_upper: Type.Optional(OptText) })),
   field_limits: Type.Optional(Type.Array(Type.Object({ procedural_element_id: Id, veld_id: Id,
@@ -679,6 +681,15 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       (await tx.query("SELECT recipe_save_step_binding($1,$2,NULL,$3,$4) AS data",[req.params.id,b.expected_change_no,b.procedural_element_id,b.processtap_id])).rows[0].data);
     return reply.code(201).send(result);
   });
+
+  // D200: het recept bepaalt per receptfase of de stap per batch of per lot loopt.
+  app.put("/versions/:id/execution-bindings/steps/:recordId/level", {
+    preHandler: personalSession,
+    schema: { tags: ["recepten"], params: Type.Object({ id: Id, recordId: Id }),
+      body: Type.Object({ expected_change_no: Expected, execution_level: Type.Union([Type.Literal("batch"), Type.Literal("lot")]) }, { additionalProperties: false }),
+      response: { 200: ChangedId }, description: "Per batch of per lot uitvoeren. Grondslagen die bij het andere niveau horen vervallen." },
+  }, async req => persoonlijkeTransactie(app.db,req,async tx =>
+    (await tx.query("SELECT recipe_set_step_level($1,$2,$3,$4) AS data",[req.params.id,req.body.expected_change_no,req.params.recordId,req.body.execution_level])).rows[0].data));
 
   app.delete("/versions/:id/execution-bindings/steps/:recordId", {
     preHandler: personalSession,

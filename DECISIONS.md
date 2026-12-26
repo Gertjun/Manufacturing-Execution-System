@@ -1510,3 +1510,13 @@ Uitwerking van D160/K4 en K5. Migratie 0294 (alleen lezen), geen nieuwe bevoegdh
   - **Waarom:** alle bewaking op metingen, keuringen, herbewerking en vastgezette recepten geldt dan meteen ook hier. Met aparte tabellen moest elke regel dubbel worden gemaakt en bijgehouden.
   - **Prijs:** functies die "een lot heeft batches" aannamen, moesten worden aangepast. Rechten volgen daarom overal het product van het lot (`lot_scope_products`). Een los leeg lot kan niet ontstaan: de database eist uitgifte en vastgezet recept.
 - Migratie 0302. Geen nieuwe rollen of rechten. Bestaande recepten, batches en lots veranderen niet.
+
+## D200 – Het recept bepaalt per stap of die per batch of per lot loopt (uitwerking van D161/K7-A; 26 december 2026)
+
+- **Besluit (Geert, 11 december 2026, D161), nu gebouwd.** De engineer kiest dit per receptfase, in Procedure en afhankelijkheden. De instelling van de stap in Beheer is alleen nog het voorstel bij het koppelen. De operator kiest niets.
+- **Volgorde:** stappen per batch staan vóór de stap waarin het lot ontstaat, stappen per lot erna. Klopt dat niet, dan kan het recept niet worden vrijgegeven. De stap die batches samenvoegt, loopt altijd per lot.
+- **Wisselen:** gaat een fase van lot naar batch, dan vervallen haar lotgrondslagen. Andersom kiest de engineer ze zelf (D185 blijft: niets wordt stil ingevuld).
+- **Eén werkplek, beide soorten werk:** een stap kan voor het ene product batches tonen en voor het andere lots. Werklijst, werkpakket, planning per stap, herbewerking, papier nainvoeren en aantallen per week volgen het recept.
+- **Blijft zoals het was:** bestaande recepten, batches en lots, en batches zonder recept. De productroute in Planning houdt haar eigen volgorde.
+- **Beperking:** de capaciteit van een stap rekent nog met het gewicht dat bij de instelling in Beheer hoort (een lot telt als vier batches). Het is een indicatie (K9), dus dit houdt niets tegen (#193).
+- Migratie 0303. Geen nieuwe rollen of rechten.

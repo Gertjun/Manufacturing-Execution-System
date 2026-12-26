@@ -332,11 +332,11 @@ export async function dag(datum?: string, stapcode?: string) {
       h("section", { class: "blok planning-kaart", style: "margin-top:0" },
         h("div", { class: "kop" },
           h("div", {}, h("h2", { style: "margin:0" }, `${s.code} ${s.naam}`),
-            h("p", { class: "sub" }, s.is_lot_stap ? "Hier worden batches één lot. Welke batches bij elkaar horen, kies je bij Productieorders en werkuitgifte." : s.niveau === "lot" ? "Per lot" : "Per batch"),
+            h("p", { class: "sub" }, s.is_lot_stap ? "Hier worden batches één lot. Welke batches bij elkaar horen, kies je bij Productieorders en werkuitgifte." : `Meestal per ${s.niveau === "lot" ? "lot" : "batch"}; het recept bepaalt het`),
             capaciteitRegel(s.capaciteit, s.niveau === "lot" ? "lot" : "batch")),
           kanWijzigen && !s.is_lot_stap ? h("button", { class: "knop knop-hoofd", onclick: toevoegen }, "Toevoegen") : null),
         s.items.length
-          ? tabel(["", s.niveau === "lot" ? "Lot" : "Batch", "Stand", "Opmerking", ""], s.items.map((i, n) => [
+          ? tabel(["", s.items.every((i) => i.soort === "lot") ? "Lot" : s.items.every((i) => i.soort === "batch") ? "Batch" : "Batch of lot", "Stand", "Opmerking", ""], s.items.map((i, n) => [
               h("span", { class: "getal sub" }, n + 1),
               h("span", {}, h("strong", {}, itemNaam(i)), i.batches.length ? h("div", { class: "sub" }, i.batches.join(", ")) : null),
               h("span", {}, h("span", { class: `stand stand-${i.status}` }, STAND[i.status]),

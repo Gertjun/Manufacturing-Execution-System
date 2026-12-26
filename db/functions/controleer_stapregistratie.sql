@@ -30,10 +30,12 @@ BEGIN
 
     -- Niveau moet kloppen.
     -- D161/D199: bij een rechtstreeks lot bepaalt het recept dat elke stap per lot loopt.
-    IF v_stap.niveau = 'batch' AND NEW.batch_id IS NULL AND NOT EXISTS (SELECT 1 FROM lot WHERE id = NEW.lot_id AND direct_product_id IS NOT NULL) THEN
+    -- D200: in een recept met batches bepaalt de receptfase het niveau.
+    IF v_stap.niveau = 'batch' AND NEW.batch_id IS NULL AND NOT EXISTS (SELECT 1 FROM lot_execution_route(NEW.lot_id) r WHERE r.processtap_id = v_stap.id) THEN
         RAISE EXCEPTION 'Stap % wordt per batch geregistreerd', v_stap.code;
     END IF;
-    IF v_stap.niveau = 'lot' AND NEW.lot_id IS NULL THEN
+    IF NEW.lot_id IS NULL AND NEW.batch_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM batch_execution_route(NEW.batch_id) r WHERE r.processtap_id = v_stap.id)
+       AND (v_stap.niveau = 'lot' OR batch_in_route(NEW.batch_id, v_stap.id)) THEN
         RAISE EXCEPTION 'Stap % wordt per lot geregistreerd', v_stap.code;
     END IF;
 
@@ -207,7 +209,7 @@ BEGIN
           JOIN control_recipe_occurrence_route(v_revision) x ON x.control_recipe_step_id=NEW.control_recipe_step_id
           JOIN control_recipe_step s ON s.id=p.control_recipe_step_id
           JOIN processtap d ON d.id=p.processtap_id
-         WHERE p.required AND p.plek<x.plek AND (s.execution_level='batch' OR d.niveau='batch')
+         WHERE p.required AND p.plek<x.plek AND coalesce(s.execution_level,d.niveau)='batch'
          ORDER BY p.plek DESC LIMIT 1;
         IF v_previous_snapshot IS NOT NULL AND NOT EXISTS (
             SELECT 1 FROM control_recipe_step s WHERE s.id=v_previous_snapshot AND s.execution_level='batch'

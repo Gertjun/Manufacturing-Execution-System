@@ -2,7 +2,7 @@
 
 Enige centrale takenlijst; besluiten in DECISIONS.md, gerealiseerd in CHANGELOG.md, actuele werking in README.md. D89: 69 ontwerpbesluiten, nieuwe start vanaf main; PR #1 niet mergen.
 
-Bijgewerkt: 25 december 2026 · huidige versie 0.64.0 (officieel uitgebracht)
+Bijgewerkt: 26 december 2026 · huidige versie 0.64.0 (officieel uitgebracht)
 
 D110: ISA-88/95 leidend voor alle nieuwe fasen; legacywensen zonder aangetoonde noodzaak of architectuurfit eerst naar het wishlist-/beoordelingsregister onderaan deze roadmap. Noodzakelijke fabrieks-, veiligheids-, kwaliteits-, wettelijke, integriteits- en migratievereisten blijven binnen passende scope. Geen automatische scope-uitbreiding.
 
@@ -206,7 +206,7 @@ Schema 0226 vergelijkt de bevroren Control Recipes voor een expliciete D141-kand
 
 - #188 **Server weigert een te vroege start nog niet (gevonden bij D186, bestond al)** — Werk van een latere dag staat niet op de schermen, maar een rechtstreeks verzoek aan de server wordt aangenomen. Voorstel: de server laat een batch van een latere dag alleen starten als de ploegleider hem naar voren heeft gehaald. Eerst nagaan wat dat betekent voor invoer die zonder verbinding is gedaan en voor het maken van de testdata.
 - #190 **Schermtest B4-04 is soms wisselvallig** — "Waarden bevestigen en dan naar een stap" faalde twee keer en slaagde in alle herhalingen; de oorzaak is nog niet gevonden. De test meldt nu wat er op het scherm stond. Nalopen zodra dat bekend is: een kort leeg scherm bij het verversen, of toch een oud scherm dat eroverheen komt.
-- #193 **Rechtstreekse lots en stapniveau: vervolg op D199** — Nog niet gebouwd: (a) in een recept mét batches per receptfase kiezen of een stap per batch of per lot loopt (K7-A uit D161; bij rechtstreekse lots werkt het al), nodig vóór de Windows-test; (b) rechtstreekse lots in het werkpakket, zodat ze zonder verbinding kunnen starten; (c) papier nainvoeren voor zulke lots; (d) een vastgehouden lot ook als "Vastgehouden" in de werklijst tonen, nu staat het er niet.
+- #193 **Rechtstreekse lots en stapniveau: vervolg op D199 en D200** — Nog niet gebouwd: (a) rechtstreekse lots in het werkpakket, zodat ze ook na opnieuw laden zonder verbinding kunnen starten; (b) papier nainvoeren voor zulke lots; (c) een vastgehouden lot ook als "Vastgehouden" in de werklijst tonen, nu staat het er niet; (d) capaciteit per stap laten rekenen met het niveau uit het recept. Advies: na de Windows-test; geen van de vier houdt het werk tegen.
 
 ### Aanvullend herstelprogramma H1–H6 onder #160 (11 december 2026)
 
@@ -221,7 +221,7 @@ Schema 0226 vergelijkt de bevroren Control Recipes voor een expliciete D141-kand
 | H3 (15) | H3a genealogie (82, 98, 101) technisch GO, schema 0274 | Alles gebouwd: 39, 43, 97, 102 en 105 nagelopen; 103; 78, 92, 95 en #191 (D192, D193, schema 0299); 41, 104 en #187 (D194). Wacht op beoordeling en de Windows-hertest. |
 | H4 (64) | #183, #184 en #185; de schermpunten (D195, schema 0300) | Alles gebouwd; Engels (42) komt na de pilot. Wacht op beoordeling en de Windows-hertest. |
 | H5 (15) | Pakket en back-up (1, 30, 38, 108–110, 123), dataset (5, 6, 34, 68), handleidingen (9, 36, 116, 132) (D196, D197, schema 0301) | Gebouwd. Rollenbeheer (K3) is als proef gebouwd en staat uit; blijft uit tot de echte server wordt ingericht (#192, D198). Wacht op beoordeling en de Windows-hertest. |
-| K7 | Lots zonder batches, van recept tot lotpaspoort (D199, schema 0302) | Stap per batch of per lot kiezen in een recept met batches (#193a). Wacht op beoordeling en de Windows-hertest. |
+| K7 | Lots zonder batches, van recept tot lotpaspoort (D199, schema 0302); per receptfase batch of lot (D200, schema 0303) | Alles gebouwd. Wacht op beoordeling en de Windows-hertest; vervolgpunten in #193. |
 | H6 | – | Volledig, na H1–H5 en K7 |
 
 

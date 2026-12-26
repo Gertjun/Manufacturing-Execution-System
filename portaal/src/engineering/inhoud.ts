@@ -919,7 +919,7 @@ export function contentPane(version:{id:string;lifecycle_status:string},productI
           h("h5",{},"Lotmaterialen"),
           h("p",{class:"sub"},direct?"Per materiaal: vast, met de geplande lothoeveelheid mee (de hoeveelheid geldt voor de referentiehoeveelheid) of per gemeten massa uit een eerdere stap.":"Per materiaal in een lotfase: vast, per aantal batches (de hoeveelheid geldt voor de lotnorm) of per gemeten massa van de batches (de hoeveelheid geldt voor de referentiemassa)."),
           ...(lotMaterials.length?lotMaterials.map(m=>editable?materialScaleForm(m):h("p",{},m.code+": "+(materialScaleOf(m)?basisLabel[materialScaleOf(m)!.basis]:"geen grondslag"))):[h("p",{class:"leeg"},"Geen materialen in de lotfasen.")])
-        ]:[h("p",{class:"leeg"},direct?"Nog geen processtappen gekoppeld. Koppel ze in de procedure; elke stap loopt hier per lot.":"Dit recept heeft geen lotfasen. Koppel lotstappen in de procedure om het lot volgens dit recept te vormen.")]),
+        ]:[h("p",{class:"leeg"},direct?"Nog geen processtappen gekoppeld. Koppel ze in de procedure; elke stap loopt hier per lot.":"Dit recept heeft geen lotfasen. Laat in de procedure een stap per lot lopen om het lot volgens dit recept te vormen.")]),
         ...(direct&&!requirements.compatibility_rules.length?[]:[
         h("h5",{},"Expliciete receptincompatibiliteit"),
         h("p",{class:"sub"},"Een verbod geldt bij latere lotvorming in beide richtingen. Geen verbod betekent niet dat een lot automatisch wordt vrijgegeven. Verschillende lotnormen vereisen later een expliciete keuze."),

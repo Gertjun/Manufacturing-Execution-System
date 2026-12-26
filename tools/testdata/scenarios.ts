@@ -1,6 +1,7 @@
 // Afzonderlijke fictieve uitzonderingsorders (#151-B); uitsluitend echte MES-API's.
 import { api, sessie, nieuwId, uren, dagen, minuten, op, v } from "./kern.js";
 import { issueDirectLot, planDirectLot, runDirectStep, type DirectRecipe } from "./direct.js";
+import { formLevelLot, planLevelLot, runLevelStep, type LevelRecipe } from "./levels.js";
 import { planWeek, geefVrij, type Context } from "./productie.js";
 
 export async function planUitzonderingen(c: Context) {
@@ -123,6 +124,24 @@ export async function directLots(c: Context, recipe: DirectRecipe) {
   const { rows } = await k.eigenaar.query("SELECT l.status, j.status AS job FROM fabriek.lot l JOIN fabriek.job_order j ON j.lot_id=l.id WHERE l.direct_product_id=$1 ORDER BY l.lotnummer", [recipe.product]);
   if (JSON.stringify(rows.map(r => [r.status, r.job])) !== JSON.stringify([["gereed", "completed"], ["in_productie", "in_execution"], ["in_productie", "dispatched"]]))
     throw new Error("SCN-DIRECT onvolledig: " + JSON.stringify(rows));
+}
+
+
+// SCN-NIVEAU (D200): product REF-NIV met PS17 per batch en PS9 per lot. Eén lot wacht op PS18, twee batches lopen nog.
+export async function stepLevels(c: Context, recipe: LevelRecipe) {
+  const { k, stam } = c, at = (hours: number) => uren(c.stop, hours);
+  const first = await op(at(-30), () => planLevelLot(k, stam, recipe, at(-29), "SCN-NIVEAU"));
+  for (const [i, b] of first.batches.entries()) {
+    await op(at(-29 + i), () => runLevelStep(k, "PS1", { batchnummer: b }));
+    await op(at(-26 + i), () => runLevelStep(k, "PS17", { batchnummer: b }));
+  }
+  const lot = await op(at(-23), () => formLevelLot(k, first.request));
+  await op(at(-21), () => runLevelStep(k, "PS9", { lotnummer: lot }));
+  const second = await op(at(-4), () => planLevelLot(k, stam, recipe, at(-3), "SCN-NIVEAU"));
+  await op(at(-3), () => runLevelStep(k, "PS1", { batchnummer: second.batches[0] }));
+  const { rows: [state] } = await k.eigenaar.query(`SELECT (SELECT string_agg(soort || nummer, ',') FROM fabriek.werkvoorraad('PS17') WHERE nummer = $1) AS batch,
+    (SELECT string_agg(soort || nummer, ',') FROM fabriek.werkvoorraad('PS18') WHERE nummer = $2) AS lot`, [second.batches[0], lot]);
+  if (state.batch !== "batch" + second.batches[0] || state.lot !== "lot" + lot) throw new Error("SCN-NIVEAU onvolledig: " + JSON.stringify(state));
 }
 
 

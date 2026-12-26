@@ -459,7 +459,7 @@ def main(group="full"):
     check("PS1 afgerond: klaar", vorige("PS2", gisteren_d, batch=los)[0] == "klaar")
     lot_id = val("SELECT id FROM lot LIMIT 1")
     if lot_id:
-        check("Eerste stap na het lot: vorige stap (lot samenstellen) is klaar", vorige("PS17", vandaag, batch=None, lot=lot_id)[0] == "klaar")
+        check("Eerste stap na het lot: vorige stap (lot samenstellen) is klaar", vorige("PS17", vandaag, batch=None, lot=lot_id)[0] == "klaar", str(vorige("PS17", vandaag, batch=None, lot=lot_id)))
     con.execute("DELETE FROM stapplanning WHERE batch_id = %s", (pb,))
 
     print("\nEigen inlog per persoon (D53)")

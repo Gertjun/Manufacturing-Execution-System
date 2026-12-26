@@ -1,7 +1,7 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
-CREATE OR REPLACE FUNCTION work_request_form_lot_as(p_lot uuid, p_wr uuid, p_lotnummer text, p_reason text, p_password text, p_pc uuid, p_operator uuid, p_registratie uuid, p_approver uuid)
+CREATE OR REPLACE FUNCTION fabriek.work_request_form_lot_as(p_lot uuid, p_wr uuid, p_lotnummer text, p_reason text, p_password text, p_pc uuid, p_operator uuid, p_registratie uuid, p_approver uuid)
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -99,7 +99,9 @@ BEGIN
         composition,lot_route,formed_by)
     VALUES (p_lot,w.id,w.nominal_batch_count,n,reason,approval,approver,
         batch_composition,
-        coalesce((SELECT jsonb_agg(s.code ORDER BY r.plek) FROM route(o.product_id) r JOIN processtap s ON s.id=r.processtap_id WHERE s.niveau='lot'),'[]'::jsonb),
+        coalesce((SELECT jsonb_agg(s.code ORDER BY r.plek) FROM route(o.product_id) r JOIN processtap s ON s.id=r.processtap_id WHERE s.niveau='lot'
+            -- D200: een stap die het recept per batch uitvoert, komt niet nog eens voor het lot.
+            AND NOT EXISTS (SELECT 1 FROM unnest(ids) b(id) CROSS JOIN LATERAL batch_execution_route(b.id) x WHERE x.processtap_id=s.id)),'[]'::jsonb),
         actor);
     PERFORM set_config('fabriek.work_request_lot','on',true);
     UPDATE work_request SET status='lot_formed',lot_id=p_lot,change_no=change_no+1 WHERE id=w.id RETURNING change_no INTO wn;

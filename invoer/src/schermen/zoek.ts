@@ -101,7 +101,7 @@ export async function zoekScherm(nummer?: string) {
   try {
     if (isLot) {
       const lot = await stuur<LotDetail>("GET", `/lots/${nummer}`);
-      const lotStappen = (await stappen()).filter((s) => s.niveau === "lot");
+      const lotStappen = await stappen(); // welke stappen per lot lopen, staat in de registraties van het lot (D200)
       if (actueel()) toonLot(lot, lotStappen);
     } else {
       const batch = await stuur<BatchDetail>("GET", `/batches/${nummer}`);

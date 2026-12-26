@@ -211,7 +211,7 @@ export function currentWork(list: Werkvoorraad, listRequestedAt: number, p: Werk
   // De samenvoegstap staat per batch in de lijst, maar niet in het pakket: die lijst blijft zoals zij is.
   if (!step.is_lot_stap) {
     for (const b of p.batches) {
-      if (!b.ready_steps?.includes(step.code)) { if (step.niveau === "batch") elsewhere.add(b.batchnummer); continue; }
+      if (!b.ready_steps?.includes(step.code)) { elsewhere.add(b.batchnummer); continue; }
       // #160/70 (D175): een herbewerking blijft ook zonder verbinding als herbewerking herkenbaar.
       fromPackage.set(b.batchnummer, { soort: "batch", nummer: b.batchnummer, sinds: null, product: b.product,
         ...(b.rework?.processtap_code === step.code ? { herbewerking: b.rework.reason } : {}), start_expectation: packageExpectation(b, step.code) });

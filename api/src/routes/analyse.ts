@@ -461,14 +461,16 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       const per_week = await lees(
         app.db,
         `WITH grens AS (SELECT * FROM route_grenzen),  -- eerste en laatste stap per product (D55)
+              eigen AS (SELECT * FROM batch_own_route_bounds()),  -- batches met een recept dat van Beheer afwijkt (D200)
               b AS (
                 SELECT ${perBegin(req.query.per, "e.afgerond_op")} AS week,
                        extract(epoch FROM e.afgerond_op - s.gestart_op) / 3600 AS uren
                   FROM stapregistratie e
                   JOIN batch bt ON bt.id = e.batch_id
-                  JOIN grens g ON g.product_id IS NOT DISTINCT FROM bt.product_id AND e.processtap_id = g.laatste_batchstap
-                  JOIN stapregistratie s ON s.batch_id = e.batch_id AND s.processtap_id = g.eerste_batchstap
-                 WHERE e.status = 'afgerond'
+                  JOIN grens g ON g.product_id IS NOT DISTINCT FROM bt.product_id
+                  LEFT JOIN eigen ei ON ei.batch_id = bt.id
+                  JOIN stapregistratie s ON s.batch_id = e.batch_id AND s.processtap_id = coalesce(ei.first_step, g.eerste_batchstap)
+                 WHERE e.status = 'afgerond' AND e.processtap_id = coalesce(ei.last_step, g.laatste_batchstap)
                    AND ${PERIODE_SQL("e.afgerond_op", 1, 2)} AND ${PRODUCT_SQL("bt.product_id", 3)}),
               l AS (
                 SELECT ${perBegin(req.query.per, "g.klaar")} AS week, extract(epoch FROM g.klaar - lot.aangemaakt_op) / 3600 AS uren,
@@ -477,8 +479,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
                        bw.wacht AS wacht_uren, extract(epoch FROM g.klaar - bw.begin) / 3600 AS totaal_uren
                   FROM lot
                   JOIN LATERAL (SELECT max(r.afgerond_op) AS klaar FROM stapregistratie r
-                                 WHERE r.lot_id = lot.id AND (r.processtap_id = route_laatste(lot_product(lot.id), 'lot') OR lot.direct_product_id IS NOT NULL)
-                                   AND r.status = 'afgerond') g ON g.klaar IS NOT NULL
+                                 WHERE r.lot_id = lot.id AND r.status = 'afgerond') g ON g.klaar IS NOT NULL
                   LEFT JOIN LATERAL (
                     SELECT avg(greatest(0, extract(epoch FROM lot.aangemaakt_op - x.klaar) / 3600)) AS wacht, min(x.begin) AS begin
                       FROM (SELECT max(r.afgerond_op) AS klaar, min(r.gestart_op) AS begin
@@ -526,15 +527,17 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       lees(
         app.db,
         `WITH grens AS (SELECT * FROM route_grenzen),  -- laatste stap per product (D55)
-              lotgrens AS (SELECT l.id AS lot_id, CASE WHEN l.direct_product_id IS NULL THEN gr.laatste_lotstap
+              lotgrens AS (SELECT l.id AS lot_id, CASE WHEN l.direct_product_id IS NULL AND EXISTS (SELECT 1 FROM lot_execution_route(l.id) x WHERE x.processtap_id = gr.laatste_lotstap) THEN gr.laatste_lotstap
                 ELSE (SELECT x.processtap_id FROM lot_execution_route(l.id) x ORDER BY x.plek DESC LIMIT 1) END AS laatste_lotstap FROM lot l JOIN grens gr ON gr.product_id IS NOT DISTINCT FROM lot_product(l.id)),
+              eigen AS (SELECT * FROM batch_own_route_bounds()),  -- batches met een recept dat van Beheer afwijkt (D200)
               g AS (
                 SELECT 'gestart' AS soort, gestart_op AS t FROM batch WHERE gestart_op IS NOT NULL AND ${PRODUCT_SQL("product_id", 3)}
                 UNION ALL
                 SELECT 'klaar', r.afgerond_op FROM stapregistratie r
                   JOIN batch bt ON bt.id = r.batch_id
-                  JOIN grens gr ON gr.product_id IS NOT DISTINCT FROM bt.product_id AND r.processtap_id = gr.laatste_batchstap
-                 WHERE r.status = 'afgerond' AND ${PRODUCT_SQL("bt.product_id", 3)}
+                  JOIN grens gr ON gr.product_id IS NOT DISTINCT FROM bt.product_id
+                  LEFT JOIN eigen ei ON ei.batch_id = bt.id
+                 WHERE r.status = 'afgerond' AND r.processtap_id = coalesce(ei.last_step, gr.laatste_batchstap) AND ${PRODUCT_SQL("bt.product_id", 3)}
                 UNION ALL
                 SELECT 'lot', r.afgerond_op FROM stapregistratie r
                   JOIN lotgrens lg ON lg.lot_id = r.lot_id AND r.processtap_id = lg.laatste_lotstap

@@ -1,7 +1,6 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- fabriek.control_recipe_start_findings(uuid)
 CREATE OR REPLACE FUNCTION fabriek.control_recipe_start_findings(p_job uuid)
  RETURNS text[]
  LANGUAGE plpgsql
@@ -14,7 +13,7 @@ BEGIN
      WHERE c.job_order_id=p_job AND r.job_dispatch_id=(SELECT (job_order_active_dispatch(p_job)).id);
     IF rev IS NULL THEN RETURN ARRAY['control_recipe_missing']; END IF;
     IF EXISTS (SELECT 1 FROM control_recipe_step x JOIN processtap s ON s.id=x.processtap_id
-               WHERE x.revision_id=rev AND x.execution_level IS NOT NULL AND x.execution_level IS DISTINCT FROM s.niveau) THEN
+               WHERE x.revision_id=rev AND s.is_lot_stap AND x.execution_level IS DISTINCT FROM 'lot') THEN
         f:=array_append(f,'binding_step_changed');
     END IF;
     IF EXISTS (SELECT 1 FROM control_recipe_parameter cp

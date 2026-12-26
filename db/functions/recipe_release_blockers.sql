@@ -96,7 +96,15 @@ AS $function$
  UNION ALL
  SELECT 'binding_step_changed',b.id,'Processtap '||b.processtap_code||' is gewijzigd sinds het koppelen; koppel opnieuw'
  FROM recipe_step_binding b JOIN processtap s ON s.id=b.processtap_id
- WHERE b.recipe_version_id=p_version AND ((s.code,s.naam) IS DISTINCT FROM (b.processtap_code,b.processtap_naam) OR (b.execution_level IS NOT NULL AND b.execution_level IS DISTINCT FROM CASE WHEN recipe_is_direct_lot(p_version) THEN 'lot' ELSE s.niveau END))
+ WHERE b.recipe_version_id=p_version AND ((s.code,s.naam) IS DISTINCT FROM (b.processtap_code,b.processtap_naam) OR (b.execution_level='batch' AND (s.is_lot_stap OR recipe_is_direct_lot(p_version))))
+ UNION ALL
+ -- D200: na de stap die het lot vormt, zijn er geen losse batches meer; ervóór is er nog geen lot.
+ SELECT 'batch_phase_after_lot',b.id,'Receptfase '||e.code||' loopt per batch, maar staat na een fase per lot; zet hem ervoor of laat hem per lot lopen'
+ FROM recipe_step_binding b JOIN recipe_procedural_element e ON e.id=b.procedural_element_id
+ JOIN recipe_phase_order(p_version) o ON o.phase_id=e.id
+ WHERE b.recipe_version_id=p_version AND b.execution_level='batch' AND EXISTS (
+   SELECT 1 FROM recipe_step_binding l JOIN recipe_phase_order(p_version) lo ON lo.phase_id=l.procedural_element_id
+    WHERE l.recipe_version_id=p_version AND l.execution_level='lot' AND lo.phase_no<o.phase_no)
  UNION ALL
  -- #157: wat een batchstart blokkeert, moet al bij de receptvrijgave blokkeren.
  SELECT 'binding_level_unknown',b.id,'Receptfase gekoppeld aan processtap '||b.processtap_code||' zonder vastgelegd uitvoeringsniveau (batch of lot); koppel opnieuw'

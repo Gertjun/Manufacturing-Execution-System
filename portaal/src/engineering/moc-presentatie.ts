@@ -54,7 +54,7 @@ const BLOCKER_SECTION:Record<string,string>={
   missing_lot_rule:"lot",lot_formation_invalid:"lot",lot_parameter_scale_invalid:"lot",lot_parameter_scale_missing:"lot",lot_parameter_scale_unsupported:"lot",lot_material_scaling_unsupported:"lot",lot_material_scale_missing:"lot",lot_material_scale_invalid:"lot",complex_scaling_unproven:"schaling",
 };
 const PROCEDURE_BLOCKERS=new Set(["missing_root","lot_dependency_order","empty_procedure_branch","unbound_required_phase","binding_step_changed","binding_step_not_in_route",
-  "binding_step_repeated_unsupported","binding_level_unknown","no_batch_phase","direct_lot_forming_step","direct_lot_no_required_phase"]);
+  "binding_step_repeated_unsupported","binding_level_unknown","no_batch_phase","batch_phase_after_lot","direct_lot_forming_step","direct_lot_no_required_phase"]);
 
 const LOAD_CONTENT="Receptinhoud laden / vernieuwen";
 /** De kleinste omgeving rond de knop met de receptinhoud van dezelfde revisie (een kaart kan meer revisies tonen). */

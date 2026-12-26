@@ -4,8 +4,9 @@ import { startKern, stopKern, op, api, sessie, nieuwId, zetTijdenTerug, zetVirtu
 import { maakStam, PLOEGLEIDERS } from "./stam.js";
 import { maakRecept, reviseer, type Recept } from "./recept.js";
 import { directProduct, directRecipe } from "./direct.js";
+import { levelProduct, levelRecipe } from "./levels.js";
 import { planOverig } from "./overig.js";
-import { planUitzonderingen, uitvoeringUitzonderingen, referenceChoices, offlineUitzonderingen, pilotGegevens, directLots } from "./scenarios.js";
+import { planUitzonderingen, uitvoeringUitzonderingen, referenceChoices, offlineUitzonderingen, pilotGegevens, directLots, stepLevels } from "./scenarios.js";
 import { Agenda, eindBeoordeling, maakLotindeling, planWeek, geefVrij, startBatch, vormLot, type Context, type Job, type Lot } from "./productie.js";
 
 const [eigenaarUrl, appUrl, dagenArg, zaadArg] = process.argv.slice(2);
@@ -36,6 +37,9 @@ try {
     await new Promise((r) => setTimeout(r, 1600));
     return recipe;
   });
+
+  // D200: product waarvan het recept per stap afwijkt van Beheer.
+  const levels = await op(dagen(begin, -8), async () => levelRecipe(k, stam, await levelProduct(k)));
 
   const c: Context = {
     k, stam, rnd: maakToeval(Number(zaadArg ?? 42)), agenda: new Agenda(), recepten, begin, eind,
@@ -113,6 +117,7 @@ try {
     await op(c.stop, () => uitvoeringUitzonderingen(c));
     await op(c.stop, () => referenceChoices(c));
     await directLots(c, direct);
+    await stepLevels(c, levels);
     await op(c.stop, () => offlineUitzonderingen(c));
     await op(c.stop, () => pilotGegevens(c));
   }

@@ -32,7 +32,7 @@ BEGIN
         IF v_batch.status NOT IN ('in_productie', 'in_beoordeling') THEN
             RAISE EXCEPTION 'Batch % heeft status %; geen herbewerking mogelijk', p_nummer, v_batch.status;
         END IF;
-        IF v_stap.niveau <> 'batch' OR NOT batch_in_route(v_batch.id, v_stap.id) THEN
+        IF NOT EXISTS (SELECT 1 FROM batch_execution_route(v_batch.id) r WHERE r.processtap_id = v_stap.id) THEN
             RAISE EXCEPTION 'Stap % is geen batchstap in de route van deze batch', p_stapcode;
         END IF;
         IF NOT EXISTS (SELECT 1 FROM stapregistratie WHERE batch_id = v_batch.id AND processtap_id = v_stap.id AND status = 'afgerond') THEN
@@ -57,7 +57,7 @@ BEGIN
     IF v_lot.status NOT IN ('in_productie', 'gereed') THEN
         RAISE EXCEPTION 'Lot % heeft status %; geen herbewerking mogelijk', p_nummer, v_lot.status;
     END IF;
-    IF (v_stap.niveau <> 'lot' AND v_lot.direct_product_id IS NULL) OR NOT EXISTS (SELECT 1 FROM lot_execution_route(v_lot.id) r WHERE r.processtap_id=v_stap.id) THEN
+    IF NOT EXISTS (SELECT 1 FROM lot_execution_route(v_lot.id) r WHERE r.processtap_id=v_stap.id) THEN
         RAISE EXCEPTION 'Stap % is geen lotstap in de route van dit lot', p_stapcode;
     END IF;
     IF NOT EXISTS (SELECT 1 FROM stapregistratie WHERE lot_id = v_lot.id AND processtap_id = v_stap.id AND status = 'afgerond') THEN

@@ -88,7 +88,7 @@ export async function stap(code: string) {
   const link = (nummer: string) => h("a", { class: "sterk", href: !isBatchNumber(nummer) ? `#/productie/lot/${nummer}` : `#/productie/batch/${nummer}` }, nummer);
   toon(
     h("p", { class: "terug" }, h("a", { href: "#/productie/overzicht" }, "Alle stappen")),
-    kop(s?.stapnaam ?? code, s?.niveau === "lot" ? "Per lot" : "Per batch"),
+    kop(s?.stapnaam ?? code, `Meestal per ${s?.niveau === "lot" ? "lot" : "batch"}; het recept bepaalt het`),
     h("section", { class: "blok operations-kaart" }, h("h2", {}, `Bezig (${w.open.length})`),
       w.open.length
         ? tabel(["Batch of lot", "Gestart", "Loopt al", "Operator", "Pc", "Opmerking"], w.open.map((r) => [

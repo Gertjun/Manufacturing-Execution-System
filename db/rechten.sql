@@ -1463,3 +1463,11 @@ BEGIN
      fabriek.direct_lot_hold_set(uuid,text,text,text),fabriek.direct_lot_hold_release(uuid,uuid,text,text) TO mes_app;
  END IF;
 END $$;
+
+-- 0303 (D200): per receptfase batch of lot; de route van een batch lezen.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=303) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.recipe_set_step_level(uuid,integer,uuid,text),fabriek.batch_execution_route(uuid),fabriek.batch_own_route_bounds() TO mes_app;
+ END IF;
+END $$;
