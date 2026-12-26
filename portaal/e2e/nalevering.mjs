@@ -109,17 +109,16 @@ try {
   await page.getByRole("link", { name: "Lege formulieren afdrukken" }).click();
   await page.getByRole("heading", { name: "Lege formulieren" }).waitFor();
   const aantal = await page.locator(".papier").count();
-  check("Alle stappen: één formulier per stap", aantal === 18, String(aantal));
+  check("Alle stappen: één formulier per stap", aantal === 17, String(aantal));
   await page.emulateMedia({ media: "print" });
   let pdf = await page.pdf({ format: "A4", preferCSSPageSize: true });
   writeFileSync(`${SHOTS}/formulieren-alle.pdf`, pdf);
-  check("Afgedrukt: één A4 per stap", paginas(pdf) === 18, `${paginas(pdf)} pagina's`);
+  check("Afgedrukt: één A4 per stap", paginas(pdf) === 17, `${paginas(pdf)} pagina's`);
   await page.emulateMedia({ media: "screen" });
-  await page.selectOption("#form-stap", "PS16");
+  check("D191 geen papieren formulier voor het vormen van een lot", (await page.locator("#form-stap option[value=PS16]").count()) === 0);
+  await page.selectOption("#form-stap", "PS17");
   await page.waitForFunction(() => document.querySelectorAll(".papier").length === 1);
-  check("Formulier van de lot-stap vraagt lotnummer en 4 batches",
-    (await page.locator(".papier").innerText()).includes("Nieuw lotnummer") && (await page.locator(".papier-vier .invul").count()) === 4);
-  if (process.env.MES_SCREENSHOTS === "review") await page.screenshot({ path: `${SHOTS}/formulier-ps16.png`, fullPage: true });
+  if (process.env.MES_SCREENSHOTS === "review") await page.screenshot({ path: `${SHOTS}/formulier-ps17.png`, fullPage: true });
   await page.emulateMedia({ media: "print" });
   pdf = await page.pdf({ format: "A4", preferCSSPageSize: true });
   writeFileSync(`${SHOTS}/formulier-ps16.pdf`, pdf);

@@ -72,6 +72,7 @@ Nieuwe permissions (domein operations), geen automatische grants, geen uitbreidi
 | `planning.schedule.manage` / `planning.schedule.publish` | production_planner | area (via bestaande `resource_area_scope`) |
 | `dispatch.release` | shift_supervisor; `work_release_delegate` (afzonderlijk toe te kennen aan planner of manager, D121) | area + product |
 | `dispatch.preview` | production_planner, manufacturing_manager (controle vooraf zonder vrijgeven, D155, 0259) | area + product |
+| `planning.lot.assign` | production_planner, shift_supervisor (batches indelen in een lot, D188, 0295) | area + product, van de batch én van het lot |
 | `dispatch.revoke` | shift_supervisor, manufacturing_manager | area + product |
 | `planning.read` | planner, supervisor, manager (operatorprojectie volgt #119) | area/product |
 
@@ -92,6 +93,7 @@ Statushistorie append-only; dispatch en intrekking onveranderlijk; gepubliceerde
 
 ## 9. Aansluiting op bestaande planning en PoC
 
+- D191 (schema 0298): lotvoorstellen en de lotvorming zonder recept zijn weg; historie blijft. Weekplanning, Stappen plannen en capaciteit blijven.
 - D120: legacy `planning.ts`, `stapplanning`, plannerbatches en lotvoorstellen blijven werken in fase 5 (D99, geen voortijdige verwijdering). Geen nieuwe functies erop en geen tweede vrijgavelogica. Detailplanning en werkvrijgave blijven gescheiden activiteiten.
 - Omzeilingsguard (D120): legacy batch-, planning- en lotfuncties weigeren mutaties op batches met `job_order_id` en op job orders buiten de vrijgavefuncties om (aanmaken, starten, verplaatsen, vervallen, lotvorming). Afgedwongen in de database, getest als F5-119-N (legacyomzeiling). Bestaande batches zonder `job_order_id` blijven ongewijzigd werken.
 - Integratie en harmonisatie van de dagplanning met het nieuwe model: vervolgwerkpakket #147.
@@ -173,5 +175,7 @@ Dit is de toenmalige tussenstand vóór fase 6, niet de actuele scope. Offline: 
 Implementatie en geregistreerde audit komen overeen; geen correctie in de database of de schermen nodig. A01 opgenomen in de bestaande Chrome-regressie (F5-119-I). Twee nieuwe risico's voor fase 6: officiële nummeruitgifte telt door vanaf het hoogste bestaande nummer, zodat een vrij ingevoerd hoog nummer uit de tijdelijke operatorroute de vrijgave voor de rest van het jaar blokkeert (R-F5-01); de start toetst nog geen kwalificatie of toewijzing van de operator (R-F5-02). Beide verplicht in #120; ketenregressie MBR → uitvoering in #148. Details en bewijs in ACCEPTANCE-CRITERIA. De granulariteit (work request per lot, job order per batch), rolverdeling, wachtwoordbevestiging en het moment van nummeruitgifte zijn projectbesluiten (D121/D122), geen letterlijke ISA-verplichtingen.
 
 ## D161 – uitbreiding van de planbare doelsoort (K7)
+
+**Gebouwd voor lots zonder batches (D199, migratie 0302).** Eén werkverzoek (`production_mode = direct_lot`) met precies één opdracht, die na de eerste uitgifte naar het lot wijst (`job_order.lot_id`, `job_dispatch.lot_id`, status `lot_issued`). Heruitgifte houdt hetzelfde lot. Proeven: `api/test/direct-lot.test.ts` en `portaal/e2e/direct-lot.mjs`.
 
 De eerdere uitsluitend batchgebonden job order in §2/B1 is voor toekomstige directe lotproductie herzien: één work request per lot, voor direct lot één lot-job order zonder batch. Bestaande batch-job orders en batch→lotvorming blijven. D161 en [herstelcontract §7](../project/RECOVERY-6.1.md#7-k7--receptgebonden-uitvoeringsniveau-en-directe-lots-d161) zijn leidend voor de ontwerpuitwerking; schema-/API-contract nog niet vastgesteld. D160/K8 reserveert lotnummer per product bij work request, ook direct; D121 persoonlijke uitgifte en functiescheiding ongewijzigd. Geen tweede planning-/uitgifteroute of fictieve batch. Eerdere beschrijvingen blijven historische implementatiebasis.

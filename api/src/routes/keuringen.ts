@@ -83,7 +83,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
           return result?.status;
         });
         if (status === "locked") throw new ApiFout(429,"Te veel wachtwoordpogingen");
-        if (status !== "decided") throw new ApiFout(403,"Persoonlijke bevestiging geweigerd");
+        if (status !== "decided") throw new ApiFout(403,"Persoonlijke bevestiging geweigerd: controleer je wachtwoord");
       } catch (e) {
         // Twee mensen van Kwaliteit op dezelfde keuring (#85): het eerste besluit telt; zeg wie dat nam.
         if (!String((e as Error).message).includes("al beslist")) throw e;

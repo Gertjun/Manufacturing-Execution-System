@@ -1,10 +1,12 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- Vrijgaveblokkade voor een nog niet ondersteunde massagrondslag (D148) of lotmateriaalschaling (D149).
-CREATE OR REPLACE FUNCTION recipe_lot_contract_blockers(p_version uuid)
-RETURNS TABLE(code text,record_id uuid,detail text)
-LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+CREATE OR REPLACE FUNCTION fabriek.recipe_lot_contract_blockers(p_version uuid)
+ RETURNS TABLE(code text, record_id uuid, detail text)
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
     WITH RECURSIVE tree AS (
         SELECT id,required,ARRAY[position] AS positions FROM recipe_procedural_element
         WHERE recipe_version_id=p_version AND parent_id IS NULL
@@ -24,7 +26,40 @@ LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
         SELECT * FROM recipe_lot_parameter_scale WHERE recipe_version_id=p_version
     )
     SELECT 'lot_formation_invalid',p_version,'Wijs de eerste verplichte lottoepassing aan voor lotvorming'
-    WHERE NOT EXISTS (SELECT 1 FROM formation f JOIN first_lot l ON l.binding_id=f.step_binding_id WHERE l.required)
+    WHERE NOT recipe_is_direct_lot(p_version)
+      AND NOT EXISTS (SELECT 1 FROM formation f JOIN first_lot l ON l.binding_id=f.step_binding_id WHERE l.required)
+    UNION ALL
+    -- D199: een rechtstreeks lot heeft geen batches, geen lotnorm en geen stap die batches samenvoegt.
+    SELECT 'direct_lot_formation',p_version,'Een recept dat rechtstreeks een lot maakt, heeft geen aantal batches en geen fase die batches samenvoegt'
+    WHERE recipe_is_direct_lot(p_version) AND (EXISTS (SELECT 1 FROM formation) OR EXISTS (SELECT 1 FROM recipe_lot_rule WHERE recipe_version_id=p_version))
+    UNION ALL
+    SELECT 'direct_lot_forming_step',ph.binding_id,'Processtap '||s.code||' voegt batches samen en past niet in een recept dat rechtstreeks een lot maakt'
+    FROM phases ph JOIN processtap s ON s.id=ph.processtap_id WHERE recipe_is_direct_lot(p_version) AND s.is_lot_stap
+    UNION ALL
+    SELECT 'direct_lot_no_required_phase',p_version,'Koppel de eerste receptfase als verplichte fase aan een processtap'
+    WHERE recipe_is_direct_lot(p_version) AND NOT EXISTS (SELECT 1 FROM first_lot WHERE required)
+    UNION ALL
+    SELECT 'direct_lot_batch_basis',x.id,'Een grondslag op batches kan niet bij een recept dat rechtstreeks een lot maakt'
+    FROM (SELECT id,basis,aggregation FROM scales UNION ALL SELECT id,basis,aggregation FROM recipe_lot_material_scale WHERE recipe_version_id=p_version) x
+    WHERE recipe_is_direct_lot(p_version) AND (x.basis='batch_count' OR x.aggregation='sum_participating_batches')
+    UNION ALL
+    SELECT 'direct_lot_quantity_basis',x.id,'De lothoeveelheid als grondslag kan alleen bij een recept dat rechtstreeks een lot maakt'
+    FROM (SELECT id,basis FROM scales UNION ALL SELECT id,basis FROM recipe_lot_material_scale WHERE recipe_version_id=p_version) x
+    WHERE NOT recipe_is_direct_lot(p_version) AND x.basis='lot_quantity'
+    UNION ALL
+    SELECT 'direct_lot_quantity_unit',f.id,'Meeschalen met de lothoeveelheid vereist een referentieformule met een eenheid waarmee je kunt rekenen'
+    FROM recipe_formula f LEFT JOIN measurement_unit u ON u.id=f.reference_unit_id LEFT JOIN quantity_kind k ON k.id=u.quantity_kind_id
+    WHERE f.recipe_version_id=p_version AND recipe_is_direct_lot(p_version) AND k.value_semantics IS DISTINCT FROM 'ratio'
+      AND (EXISTS (SELECT 1 FROM scales WHERE basis='lot_quantity') OR EXISTS (SELECT 1 FROM recipe_lot_material_scale WHERE recipe_version_id=p_version AND basis='lot_quantity'))
+    UNION ALL
+    SELECT 'direct_lot_quantity_value',s.id,'Parameter '||p.code||' kan niet meeschalen met de lothoeveelheid; kies vast'
+    FROM scales s JOIN recipe_parameter p ON p.id=s.parameter_id LEFT JOIN measurement_unit u ON u.id=p.measurement_unit_id LEFT JOIN quantity_kind k ON k.id=u.quantity_kind_id
+    WHERE s.basis='lot_quantity' AND (k.value_semantics IS DISTINCT FROM 'ratio' OR p.data_type='integer')
+    UNION ALL
+    SELECT 'direct_lot_unsupported',x.id,x.what||' werkt nog niet bij een recept dat rechtstreeks een lot maakt'
+    FROM (SELECT r.id,'Schaalregel '||r.code AS what FROM recipe_scaling_rule r WHERE r.recipe_version_id=p_version
+          UNION ALL SELECT o.id,'Uitvoeringskeuze '||o.code FROM recipe_execution_option o WHERE o.recipe_version_id=p_version) x
+    WHERE recipe_is_direct_lot(p_version)
     UNION ALL
     SELECT 'lot_parameter_scale_missing',l.id,'Een lotgrens vereist een expliciete schaalgrondslag'
     FROM recipe_parameter_limit l JOIN recipe_parameter p ON p.id=l.parameter_id
@@ -95,6 +130,6 @@ LANGUAGE sql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
             OR source_phase.execution_level IS DISTINCT FROM
                 CASE s.aggregation WHEN 'sum_participating_batches' THEN 'batch' ELSE 'lot' END
        ))
-$$;
+$function$;
 
 REVOKE ALL ON FUNCTION recipe_lot_contract_blockers(uuid) FROM PUBLIC;

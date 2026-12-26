@@ -1,13 +1,14 @@
 // Portaal Productie: werkvoorraad per stap, doorlooptijden, productie per week
 // en correcties. Een batch in beoordeling zetten gaat via de batchpagina.
+import { isBatchNumber } from "../../../gedeeld/nummers";
 import { h, laden, toon, vastHouden } from "../../../gedeeld/ui";
-import { toonGetal } from "../../../gedeeld/markering";
+import { limitText, toonGetal } from "../../../gedeeld/markering";
 import { haal, periode, PERIODES, qs } from "../basis";
 import { liggendeStaven, staven } from "../grafiek";
 import { aanvullen, perCel, perKop, perTekst, perWoord, resolutie } from "../resolutie";
 import { datum, fout, kop, kort, label, periodeKeuze, tabel } from "../kwaliteit/schermen";
 import type { Markering } from "../../../gedeeld/types";
-import { formatDurationMinutes } from "../../../gedeeld/notatie";
+import { formatDurationMinutes, wordFor, readableUnit } from "../../../gedeeld/notatie";
 
 /** Minuten leesbaar via de centrale notatie (bevinding 37/113): "35 min", "2 u 10 min", "10 d 2 u 7 min". */
 export function minuten(n: number | null): string {
@@ -22,11 +23,8 @@ function durationCell(n: number | null, text = minuten(n), strong = false): HTML
 const keepDurationUnits = (text: string) => text.replace(/(\d) (d|u|min)\b/g, "$1\u00a0$2");
 /** Tijdas in vaste, voor tijd logische stappen: tot een dag in uren, daarboven in hele dagen (geen afgekapte duur). */
 const DURATION_AXIS_STEPS = [15, 30, 60, 120, 240, 480, 960, 1440, 2880, 7200, 14400, 28800, 43200];
-/** Uren leesbaar: onder 48 uur in uren, daarboven in dagen. */
-function uren(n: number | null): string {
-  if (n === null) return "–";
-  return n < 48 ? `${toonGetal(Math.round(n * 10) / 10)} u` : `${toonGetal(Math.round((n / 24) * 10) / 10)} dagen`;
-}
+/** Een duur in uren, in dezelfde notatie als alle andere duren (37): "15 u 12 min". */
+const hours = (n: number | null | undefined) => (n === null || n === undefined ? null : n * 60);
 /** Hoe lang geleden: "45 min", "3 u", "2 dagen". */
 function leeftijd(iso: string | null): string {
   if (!iso) return "";
@@ -84,10 +82,10 @@ export async function stap(code: string) {
   try { [w, alle] = await Promise.all([haal<typeof w>(`/werkvoorraad/${code}`), haal<StapWerk[]>("/werkvoorraad")]); } catch (e) { return fout(e); }
   if (!actueel()) return;
   const s = alle.find((x) => x.stapcode === code);
-  const link = (nummer: string) => h("a", { class: "sterk", href: nummer.startsWith("L-") ? `#/productie/lot/${nummer}` : `#/productie/batch/${nummer}` }, nummer);
+  const link = (nummer: string) => h("a", { class: "sterk", href: !isBatchNumber(nummer) ? `#/productie/lot/${nummer}` : `#/productie/batch/${nummer}` }, nummer);
   toon(
     h("p", { class: "terug" }, h("a", { href: "#/productie/overzicht" }, "Alle stappen")),
-    kop(s?.stapnaam ?? code, s?.niveau === "lot" ? "Per lot" : "Per batch"),
+    kop(s?.stapnaam ?? code, `Meestal per ${s?.niveau === "lot" ? "lot" : "batch"}; het recept bepaalt het`),
     h("section", { class: "blok operations-kaart" }, h("h2", {}, `Bezig (${w.open.length})`),
       w.open.length
         ? tabel(["Batch of lot", "Gestart", "Loopt al", "Operator", "Pc", "Opmerking"], w.open.map((r) => [
@@ -124,14 +122,14 @@ export async function doorlooptijden() {
       ? h("p", { class: "leeg" }, "Geen afgeronde stappen in deze periode.")
       : h("div", {}, ...[
           h("div", { class: "tegels" },
-            laatste ? h("div", { class: "tegel operations-cijfer" }, h("span", { class: "tegel-getal" }, uren(laatste.batch_uren_mediaan)), h("span", { class: "tegel-tekst" }, `doorlooptijd batch, eerste tot laatste batchstap (laatste ${per})`)) : null,
+            laatste ? h("div", { class: "tegel operations-cijfer" }, h("span", { class: "tegel-getal" }, keepDurationUnits(minuten(hours(laatste.batch_uren_mediaan)))), h("span", { class: "tegel-tekst" }, `doorlooptijd batch, eerste tot laatste batchstap (laatste ${per})`)) : null,
             langste ? h("div", { class: "tegel operations-cijfer" }, h("span", { class: "tegel-getal" }, langste.stap), h("span", { class: "tegel-tekst" }, `langste stap: ${minuten((langste.wachten_mediaan ?? 0) + langste.bewerking_mediaan)} inclusief wachten`)) : null,
             meestWachten?.wachten_mediaan ? h("div", { class: "tegel operations-cijfer" }, h("span", { class: "tegel-getal" }, meestWachten.stap), h("span", { class: "tegel-tekst" }, `langste wachttijd ervoor: ${minuten(meestWachten.wachten_mediaan)}`)) : null),
           h("section", { class: "blok operations-kaart" }, h("h2", {}, "Tijd per stap"),
             h("p", { class: "sub" }, "Grijs is de wachttijd sinds de vorige stap, blauw de bewerking zelf."),
             liggendeStaven(
               d.stappen.map((s) => ({
-                label: `${s.stap} ${s.stapnaam.replace("Process Step ", "").length < 4 ? "" : s.stapnaam}`.trim(),
+                label: `${s.stap} ${s.stapnaam.replace(/^(Processtap|Process Step) /, "").length < 4 ? "" : s.stapnaam}`.trim(),
                 delen: [
                   { naam: "Wachten", waarde: s.wachten_mediaan ?? 0, klasse: "deel-wachten" },
                   { naam: "Bewerking", waarde: s.bewerking_mediaan, klasse: "deel-bewerking" },
@@ -150,10 +148,10 @@ export async function doorlooptijden() {
             h("p", { class: "sub" }, "Totaal per lot is de hele weg van de eerste batch tot het lot gereed is. Dat is niet de som van de andere kolommen: het zijn medianen, en de batches wachten nog op elkaar voordat het lot wordt samengesteld (#99)."),
             tabel([perKop(per), "Batches klaar", "Batch: eerste tot laatste batchstap", "Wachten op het lot", "Lots gereed", "Lot: samenstellen tot gereed", "Totaal per lot"],
               [...d.per_week].reverse().map((w) => [perCel(w.week, per),
-                h("span", { class: "getal" }, w.batches), h("span", { class: "getal" }, uren(w.batch_uren_mediaan)),
-                h("span", { class: "getal" }, uren(w.wacht_op_lot_uren_mediaan ?? null)),
-                h("span", { class: "getal" }, w.lots), h("span", { class: "getal" }, uren(w.lot_uren_mediaan)),
-                h("strong", { class: "getal" }, uren(w.totaal_uren_mediaan ?? null))]), "compact")),
+                h("span", { class: "getal" }, w.batches), durationCell(hours(w.batch_uren_mediaan)),
+                durationCell(hours(w.wacht_op_lot_uren_mediaan)),
+                h("span", { class: "getal" }, w.lots), durationCell(hours(w.lot_uren_mediaan)),
+                durationCell(hours(w.totaal_uren_mediaan), undefined, true)]), "compact")),
         ]),
   );
 }
@@ -177,10 +175,10 @@ export async function perWeek() {
       ...([["batches_gestart", "batches gestart"], ["batches_klaar", "batches klaar voor een lot"], ["lots_gereed", "lots gereed"], ["afgekeurd", "batches afgekeurd"]] as [keyof Week, string][])
         .map(([k, t]) => h("div", { class: "tegel operations-cijfer" }, h("span", { class: "tegel-getal" }, som(k)), h("span", { class: "tegel-tekst" }, t)))),
     h("section", { class: "blok operations-kaart" }, h("h2", {}, `Lots gereed ${perWoord(per)}`),
-      w.length ? staven(w.map((x) => ({ week: x.week, waarde: x.lots_gereed, tip: [weekTekst(x.week), `${x.lots_gereed} lots gereed`, `${x.batches_gestart} batches gestart`] })), `Lots gereed ${perWoord(per)}`, per)
+      w.length ? staven(w.map((x) => ({ week: x.week, waarde: x.lots_gereed, tip: [weekTekst(x.week), `${x.lots_gereed} ${wordFor(x.lots_gereed, "lot", "lots")} gereed`, `${x.batches_gestart} ${wordFor(x.batches_gestart, "batch", "batches")} gestart`] })), `Lots gereed ${perWoord(per)}`, per)
         : h("p", { class: "leeg" }, "Geen productie in deze periode.")),
     h("section", { class: "blok operations-kaart" }, h("h2", {}, `Batches gestart ${perWoord(per)}`),
-      w.length ? staven(w.map((x) => ({ week: x.week, waarde: x.batches_gestart, tip: [weekTekst(x.week), `${x.batches_gestart} batches gestart`, `${x.batches_klaar} batches klaar voor een lot`] })), `Batches gestart ${perWoord(per)}`, per)
+      w.length ? staven(w.map((x) => ({ week: x.week, waarde: x.batches_gestart, tip: [weekTekst(x.week), `${x.batches_gestart} ${wordFor(x.batches_gestart, "batch", "batches")} gestart`, `${x.batches_klaar} ${wordFor(x.batches_klaar, "batch", "batches")} klaar voor een lot`] })), `Batches gestart ${perWoord(per)}`, per)
         : h("p", { class: "leeg" }, "Geen productie in deze periode.")),
     h("section", { class: "blok operations-kaart" }, h("h2", {}, `${perWoord(per).replace("p", "P")} in cijfers`),
       tabel([perKop(per), "Batches gestart", "Batches klaar", "Lots gereed", "Afgekeurd"], [...w].reverse().map((x) => [
@@ -209,10 +207,10 @@ export async function correcties() {
     c.length
       ? tabel(["Gecorrigeerd", "Batch of lot", "Stap", "Veld", "Was", "Wordt", "Reden", "Door", "Ingevoerd door"], c.map((r) => [
           datum(r.gecorrigeerd_op),
-          h("a", { href: r.batch_of_lot.startsWith("L-") ? `#/productie/lot/${r.batch_of_lot}` : `#/productie/batch/${r.batch_of_lot}`, class: "sterk" }, r.batch_of_lot),
+          h("a", { href: !isBatchNumber(r.batch_of_lot) ? `#/productie/lot/${r.batch_of_lot}` : `#/productie/batch/${r.batch_of_lot}`, class: "sterk" }, r.batch_of_lot),
           `${r.stap}${r.poging > 1 ? ` (${r.poging})` : ""}`, `${r.veld} ${r.veldnaam}`,
-          h("span", {}, h("span", { class: "getal-inline" }, waarde(r.oud_setting, r.oud_gemeten, r.eenheid)), " ", label(r.oud_markering)),
-          h("span", {}, h("span", { class: "getal-inline" }, waarde(r.nieuw_setting, r.nieuw_gemeten, r.eenheid)), " ", label(r.nieuw_markering)),
+          h("span", {}, h("span", { class: "getal-inline" }, waarde(r.oud_setting, r.oud_gemeten, readableUnit(r.eenheid))), " ", label(r.oud_markering)),
+          h("span", {}, h("span", { class: "getal-inline" }, waarde(r.nieuw_setting, r.nieuw_gemeten, readableUnit(r.eenheid))), " ", label(r.nieuw_markering)),
           r.reden, r.door, r.ingevoerd_door ?? ""]), "compact")
       : h("p", { class: "leeg" }, "Geen correcties in deze periode."),
   );
@@ -275,8 +273,8 @@ export async function overdracht(dag?: string) {
           h("section", { class: `blok ploeg operations-kaart${x.loopt_nog ? " ploeg-nu" : ""}` },
             h("div", { class: "kop" }, h("div", {}, h("h2", { style: "margin:0" }, x.ploegnaam), h("p", { class: "sub" }, `${uur(x.begin_op)}–${uur(x.eind_op)}${x.ploegen?.length ? `, ${ploegTekst(x.ploegen)}` : ""}${x.loopt_nog ? ", loopt nog" : ""}`))),
             h("div", { class: "ploeg-cijfers" },
-              cijfer(x.cijfers.stappen_afgerond, "stappen afgerond"), cijfer(x.cijfers.batches_gestart, "batches gestart"),
-              cijfer(x.cijfers.lots_gemaakt, "lots samengesteld"), cijfer(x.cijfers.afwijkingen, "afwijkingen", x.cijfers.afwijkingen ? "let-op" : "")),
+              cijfer(x.cijfers.stappen_afgerond, wordFor(x.cijfers.stappen_afgerond, "stap afgerond", "stappen afgerond")), cijfer(x.cijfers.batches_gestart, wordFor(x.cijfers.batches_gestart, "batch gestart", "batches gestart")),
+              cijfer(x.cijfers.lots_gemaakt, wordFor(x.cijfers.lots_gemaakt, "lot samengesteld", "lots samengesteld")), cijfer(x.cijfers.afwijkingen, wordFor(x.cijfers.afwijkingen, "afwijking", "afwijkingen"), x.cijfers.afwijkingen ? "let-op" : "")),
             x.notities.length
               ? h("ul", { class: "notities" }, x.notities.map((n) => h("li", {},
                   n.aandachtspunten ? h("p", {}, h("strong", {}, "Aandachtspunten: "), n.aandachtspunten) : null,
@@ -286,11 +284,11 @@ export async function overdracht(dag?: string) {
             // #98: welke afwijkingen, niet alleen hoeveel.
             x.afwijkingen?.length
               ? h("details", { class: "meer", open: x.afwijkingen.length <= 5 },
-                  h("summary", {}, `${x.cijfers.afwijkingen} ${x.cijfers.afwijkingen === 1 ? "afwijking" : "afwijkingen"}${x.cijfers.afwijkingen > x.afwijkingen.length ? ` (de nieuwste ${x.afwijkingen.length})` : ""}`),
+                  h("summary", {}, `${x.cijfers.afwijkingen} ${wordFor(x.cijfers.afwijkingen, "afwijking", "afwijkingen")}${x.cijfers.afwijkingen > x.afwijkingen.length ? ` (de nieuwste ${x.afwijkingen.length})` : ""}`),
                   tabel(["Tijd", "Batch of lot", "Veld", "Gemeten", "Grenzen", ""], x.afwijkingen.map((a) => [
                     kort(a.tijd), a.nummer, `${a.stap} · ${a.veld} ${a.veldnaam}`,
-                    h("span", { class: "getal" }, `${a.setting !== null ? `${toonGetal(a.setting)} / ` : ""}${toonGetal(a.gemeten)}${a.eenheid ? ` ${a.eenheid}` : ""}`),
-                    a.grens_min !== null || a.grens_max !== null ? `${a.grens_min !== null ? toonGetal(a.grens_min) : "…"} – ${a.grens_max !== null ? toonGetal(a.grens_max) : "…"}` : "",
+                    h("span", { class: "getal" }, `${a.setting !== null ? `${toonGetal(a.setting)} / ` : ""}${toonGetal(a.gemeten)}${a.eenheid ? ` ${readableUnit(a.eenheid)}` : ""}`),
+                    limitText(a.grens_min, a.grens_max),
                     h("span", { class: `label label-${a.markering}` }, a.markering === "buiten_grens" ? "Buiten grens" : "Buiten tolerantie"),
                   ]), "compact"))
               : null,

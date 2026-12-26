@@ -1,5 +1,6 @@
 // Wandscherm: een tv in de hal die de hele dag laat zien wat er te doen staat.
 // Alleen kijken, ververst zichzelf. Kleur betekent altijd ook iets in tekst of teken.
+import { wordFor } from "../../gedeeld/notatie";
 import { h } from "../../gedeeld/ui";
 import { haal, sessie } from "./basis";
 
@@ -283,7 +284,7 @@ async function kwaliteitScherm() {
         h("div", { class: "wand-cijfers" },
           cijfer(k.wacht, "wacht op Kwaliteit", k.wacht ? "let-op" : ""),
           cijfer(`${k.vrijgegeven_vandaag} / ${k.herbewerken_vandaag} / ${k.afgekeurd_vandaag}`, "vrijgegeven / herbewerken / afgekeurd"),
-          cijfer(k.binnen_grenzen_procent === null ? "–" : `${k.binnen_grenzen_procent} %`, `van ${k.metingen_vandaag} metingen binnen grenzen`)),
+          cijfer(k.binnen_grenzen_procent === null ? "–" : `${k.binnen_grenzen_procent} %`, `van ${k.metingen_vandaag} ${wordFor(k.metingen_vandaag, "meting", "metingen")} binnen grenzen`)),
         h("div", { class: "wand-klok" }, h("span", { class: "wand-getal" }, klok()),
           fout
             ? h("span", { class: "wand-storing", role: "status" }, `⚠ Geen verbinding sinds ${laatsteGelukt ? klok(laatsteGelukt) : "–"}`)

@@ -4,8 +4,10 @@ import { stopTestApi } from "../../tests/screen-api-lifecycle.mjs";
 // en dat het invoerscherm op een staande telefoon de navigatie onderaan heeft.
 // Gebruik: node e2e/formaten.mjs   (start zelf de API op poort 3472; vraagt de vaste testdata uit tools/pakket/testdata.sql)
 import { spawn } from "node:child_process";
+import pg from "pg";
 import { chromium } from "playwright-core";
 import { FORMATEN, BASISFORMATEN } from "../../tests/screen-formats.mjs";
+import { screenRoutes } from "../../tests/screen-routes.mjs";
 
 const formaatModus = process.env.MES_SCREEN_FORMATS ?? "uitgebreid";
 if (!["basis","uitgebreid"].includes(formaatModus)) throw new Error("Onbekende formaatmodus: "+formaatModus);
@@ -24,25 +26,11 @@ const check = (naam, ok, extra = "") => {
   if (!ok) fouten++;
 };
 
-const ROUTES = {
-  kwaliteit1: ["#/", "#/kwaliteit/overzicht", "#/kwaliteit/beoordelen", "#/kwaliteit/lotpaspoort", "#/kwaliteit/lotpaspoort/L-2026-0131",
-    "#/kwaliteit/certificaat/L-2026-0131", "#/kwaliteit/batch/B-2026-0235", "#/kwaliteit/grondstoffen", "#/kwaliteit/regelkaarten",
-    "#/kwaliteit/regelkaarten/S18.3", "#/kwaliteit/afwijkingen", "#/kwaliteit/herbewerkingen", "#/kwaliteit/specificaties/PRD-C"],
-  ploegleider1: ["#/", "#/productie/overzicht", "#/productie/stap/PS3", "#/productie/doorlooptijden", "#/productie/week", "#/productie/correcties", "#/productie/offline-invoer", "#/productie/receptwijzigingen", "#/productie/uitvoering",
-    "#/productie/overdracht", "#/productie/stilstand", "#/nainvoeren", "#/nainvoeren/formulier/PS3", "#/hulp", "#/wachtwoord"],
-  planner1: ["#/planning/week", "#/planning/dag", "#/planning/overzicht", "#/planning/route", "#/planning/lots", "#/planning/producten", "#/planning/capaciteit", "#/planning/werkvrijgave"],
-  beheerder1: ["#/beheer/accounts", "#/beheer/pcs", "#/beheer/logboek", "#/beheer/startblokkades", "#/beheer/server"],
-  "mes.engineer": ["#/engineering/overzicht", "#/engineering/materialen", "#/engineering/eenheden", "#/engineering/recepten", "#/engineering/beoordelingen", "#/engineering/regelkaarten", "#/engineering/regelkaarten/S3.2", "#/beheer/stappen", "#/beheer/grondstoffen"],
-  productiemanager1: ["#/beheer/operators", "#/beheer/ploegen", "#/beheer/oorzaken", "#/kwaliteit/herbewerkingen"],
-  // Phase 4 (#114-#116): Maintenance screens and security scope mapping against the real backend.
-  "mes.maintenance": ["#/maintenance/middelen", "#/maintenance/capaciteiten", "#/maintenance/status", "#/maintenance/werkstations", "#/maintenance/middelstilstand"],
-  "mes.security.a": ["#/beheer/scopemapping"],
-  // #120.6: wijzigingen Control Recipe voor goedkeurders (aanvrager: ploegleider1 hierboven).
-  "mes.eng.approver": ["#/engineering/receptwijzigingen"],
-  "mes.quality.approver": ["#/kwaliteit/receptwijzigingen"],
-  scherm1: ["#/wandscherm"],
-};
-const INVOER = ["#/stappen", "#/stap/PS3", "#/zoek", "#/zoek/B-2026-0235", "#/overdracht", "#/wachtrij", "#/hulp", "#/stap/PS16"];
+const db = new pg.Client({ connectionString: DB });
+await db.connect();
+const { portal: ROUTES, input: invoerKoppen } = await screenRoutes(async (sql) => (await db.query(sql)).rows);
+await db.end();
+const INVOER = Object.keys(invoerKoppen);
 
 const api = spawn(process.execPath, ["--import", "tsx", "src/index.ts"], {
   cwd: new URL("../../api/", import.meta.url).pathname,
@@ -125,16 +113,6 @@ try {
     await page.waitForURL(/#\/stappen/);
     await page.locator("#scherm .tegel").first().waitFor();
     // Hashwijziging alleen bewijst geen nieuwe render: wacht op de inhoud van de bedoelde route.
-    const invoerKoppen = {
-      "#/stappen": /^Kies een stap$/,
-      "#/stap/PS3": /^Process Step 3$/,
-      "#/zoek": /^Zoeken$/,
-      "#/zoek/B-2026-0235": /^B-2026-0235$/,
-      "#/overdracht": /^Overdracht(?: .+)?$/,
-      "#/wachtrij": /^Verzenden$/,
-      "#/hulp": /^Hulp voor operators$/,
-      "#/stap/PS16": /^Process Step 16$/,
-    };
     for (const r of INVOER) {
       await page.goto(`${BASIS}/invoer/${r}`);
       try {

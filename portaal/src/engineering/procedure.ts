@@ -6,7 +6,7 @@ type Kind = "procedure"|"unit_procedure"|"operation"|"phase";
 interface Element {id:string;parent_id:string|null;kind:Kind;code:string;name:string;position:number;required:boolean}
 interface Dependency {id:string;predecessor_id:string;successor_id:string}
 interface Procedure {change_no:number;elements:Element[];dependencies:Dependency[]}
-interface StepBindings {change_no:number;step_bindings:{id:string;procedural_element_id:string;element_code:string;processtap_id:string;processtap_code:string;processtap_naam:string}[];route_steps:{id:string;code:string;naam:string}[]}
+interface StepBindings {change_no:number;step_bindings:{id:string;procedural_element_id:string;element_code:string;processtap_id:string;processtap_code:string;processtap_naam:string;execution_level?:"batch"|"lot"|null}[];direct_lot?:boolean;route_steps:{id:string;code:string;default_level?:string;forms_lot?:boolean;naam:string}[]}
 const labels:Record<Kind,string>={procedure:"Procedure",unit_procedure:"Unit procedure",operation:"Operation",phase:"Phase"};
 const child:Partial<Record<Kind,Kind>>={procedure:"unit_procedure",unit_procedure:"operation",operation:"phase"};
 
@@ -61,10 +61,25 @@ export function procedurePane(version:{id:string;lifecycle_status:string},curren
           expected_change_no:data.change_no,parent_id:parent?.id??null,kind,code:c.value.trim(),name:n.value.trim(),position:Number(pos.value),required:required.checked
         }));
       }
+      // D200: per receptfase kiest de engineer of de stap per batch of per lot loopt; Beheer geeft alleen het voorstel bij het koppelen.
+      function stepLevel(b:StepBindings["step_bindings"][number]) {
+        const step=bindings.route_steps.find(s=>s.id===b.processtap_id),level=b.execution_level;
+        if(!level)return null;
+        const fixed=bindings.direct_lot?"Dit recept maakt rechtstreeks een lot: elke stap loopt per lot.":step?.forms_lot?"In deze stap worden batches één lot. Hij loopt altijd per lot.":null;
+        const next=level==="lot"?"batch":"lot";
+        const change=async()=>{
+          const text=next==="batch"?"Processtap "+b.processtap_code+" per batch laten lopen? De lotgrondslagen van deze receptfase vervallen."
+            :"Processtap "+b.processtap_code+" per lot laten lopen? Kies daarna bij onderdeel 7 per grens en materiaal een lotgrondslag.";
+          if(active()&&window.confirm(text))await mutate("PUT",bindingsRoot+"/steps/"+b.id+"/level",{expected_change_no:data.change_no,execution_level:next});
+        };
+        return h("div",{class:"step-level","data-level":level},
+          h("p",{},"Loopt per "+level+(!fixed&&step?.default_level&&step.default_level!==level?" (voorstel uit Beheer: per "+step.default_level+")":"")),
+          fixed?h("p",{class:"sub"},fixed):editable?h("button",{type:"button",class:"knop knop-klein",onclick:()=>void change()},"Per "+next+" laten lopen"):null);
+      }
       function stepBinding(e:Element) {
         if(e.kind!=="phase")return null;
         const existing=bindings.step_bindings.find(b=>b.procedural_element_id===e.id);
-        if(existing)return h("div",{class:"koppeling"},h("p",{},existing.element_code+" → "+existing.processtap_code+" "+existing.processtap_naam),
+        if(existing)return h("div",{class:"koppeling"},h("p",{},existing.element_code+" → "+existing.processtap_code+" "+existing.processtap_naam),stepLevel(existing),
           editable?h("button",{type:"button",class:"knop knop-klein",onclick:async()=>{
             if(active()&&window.confirm("Koppeling van receptfase "+e.code+" verwijderen?"))await mutate("DELETE",bindingsRoot+"/steps/"+existing.id+"?expected_change_no="+data.change_no);
           }},"Koppeling verwijderen"):null);
@@ -78,7 +93,7 @@ export function procedurePane(version:{id:string;lifecycle_status:string},curren
         return h("ul",{class:"engineering-boom"},nodes.map(e=>{
           const binding=bindings.step_bindings.find(b=>b.procedural_element_id===e.id);
           const title=labels[e.kind]+" · "+e.code+" — "+e.name+
-            (e.kind==="phase"?" · "+(binding?binding.processtap_code:"Geen processtap gekoppeld"):"");
+            (e.kind==="phase"?" · "+(binding?binding.processtap_code+(binding.execution_level?" per "+binding.execution_level:""):"Geen processtap gekoppeld"):"");
           const branch=disclosure(title,
             h("p",{class:"sub"},"Positie "+e.position+" · "+(e.required?"Verplicht":"Optioneel")),
             stepBinding(e),
@@ -109,7 +124,7 @@ export function procedurePane(version:{id:string;lifecycle_status:string},curren
         h("p",{class:"sub"},"Wijzigingsteller: "+data.change_no+(editable?" · Concept":" · Alleen lezen")),
         h("h4",{},"Procedurehiërarchie"),
         h("p",{class:"sub"},"Klap een fase open om de koppeling en acties te bekijken. Andere fasen blijven compact."),
-        h("p",{class:"sub"},"Koppel iedere receptfase aan de uitvoerende processtap. De stapdefinitie wordt bij het koppelen vastgelegd; latere wijzigingen veranderen deze revisie niet."),
+        h("p",{class:"sub"},"Koppel iedere receptfase aan de uitvoerende processtap. De stapdefinitie wordt bij het koppelen vastgelegd; latere wijzigingen veranderen deze revisie niet. Per receptfase kies je of de stap per batch of per lot loopt; stappen per batch staan vóór de stap waarin het lot ontstaat."),
         data.elements.length?tree(null):h("p",{class:"leeg"},"Nog geen procedure."),
         ...(editable&&!data.elements.length?[elementForm(null)!]:[]),
         h("h4",{},"Afhankelijkheden"),

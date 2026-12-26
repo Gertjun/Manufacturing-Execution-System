@@ -77,7 +77,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       preHandler: personalSession,
       schema: {
         tags: ["herbewerkingen"],
-        description: "Naar welke stappen een batch of lot terug kan: stappen van hetzelfde niveau in de route die al doorlopen zijn.",
+        description: "Naar welke stappen een batch of lot terug kan: stappen die de batch of het lot volgens zijn recept zelf uitvoert en al heeft doorlopen (D200).",
         querystring: Type.Object({ nummer: Type.String() }),
         response: { 200: Type.Array(Type.Object({ code: Type.String(), naam: Type.String(), application: Type.Optional(ReworkApplication) })) },
       },
@@ -85,15 +85,15 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
     async (req) => {
       const rijen = await lees<{ code: string; naam: string }>(
         app.db,
-        `WITH x AS (SELECT b.id AS batch_id, NULL::uuid AS lot_id, b.product_id, 'batch' AS niveau FROM batch b WHERE b.batchnummer = $1
+        `WITH x AS (SELECT b.id AS batch_id, NULL::uuid AS lot_id, b.product_id FROM batch b WHERE b.batchnummer = $1
                     UNION ALL
-                    SELECT NULL, l.id, lot_product(l.id), 'lot' FROM lot l WHERE l.lotnummer = $1)
+                    SELECT NULL, l.id, lot_product(l.id) FROM lot l WHERE l.lotnummer = $1)
          SELECT s.code, s.naam
            FROM x CROSS JOIN LATERAL (
-             SELECT b.processtap_id,b.plek FROM batch_route(x.batch_id) b WHERE x.batch_id IS NOT NULL
+             SELECT b.processtap_id,b.plek FROM batch_execution_route(x.batch_id) b WHERE x.batch_id IS NOT NULL
              UNION ALL
              SELECT l.processtap_id,l.plek FROM lot_execution_route(x.lot_id) l WHERE x.lot_id IS NOT NULL
-           ) r JOIN processtap s ON s.id = r.processtap_id AND s.niveau = x.niveau
+           ) r JOIN processtap s ON s.id = r.processtap_id
           WHERE (authorization_permits($2,'inspection.rework.order',NULL,x.product_id,NULL) OR authorization_permits($2,'operations.rework.order',NULL,x.product_id,NULL)) AND EXISTS (SELECT 1 FROM stapregistratie g WHERE g.processtap_id = s.id AND g.status = 'afgerond'
                           AND (g.batch_id = x.batch_id OR g.lot_id = x.lot_id))
           ORDER BY r.plek`,
@@ -149,7 +149,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
             return (await tx.query<ReworkResult>("SELECT * FROM rework_order_confirmed($1,$2,$3,$4,$5,$6,$7)",[req.user.sub,req.user.sessionVersion,req.body.nummer,req.body.stapcode,req.body.reden,req.body.id ?? null,req.body.wachtwoord])).rows[0];
           });
       if (result?.status === "locked") throw new ApiFout(429,"Te veel wachtwoordpogingen");
-      if (result?.status !== "created" || !result.order_id) throw new ApiFout(403,"Persoonlijke bevestiging geweigerd");
+      if (result?.status !== "created" || !result.order_id) throw new ApiFout(403,"Persoonlijke bevestiging geweigerd: controleer je wachtwoord");
       const [h] = await lees(app.db, `${SELECT_SQL} WHERE h.id = $1`, [result.order_id]);
       return reply.status(201).send(h as never);
     },
@@ -175,7 +175,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
         return (await tx.query<{status:string}>("SELECT rework_cancel_confirmed($1,$2,$3,$4,$5) AS status",[req.user.sub,req.user.sessionVersion,req.params.id,req.body.reden,req.body.wachtwoord])).rows[0]?.status;
       });
       if (status === "locked") throw new ApiFout(429,"Te veel wachtwoordpogingen");
-      if (status !== "cancelled") throw new ApiFout(403,"Persoonlijke bevestiging geweigerd");
+      if (status !== "cancelled") throw new ApiFout(403,"Persoonlijke bevestiging geweigerd: controleer je wachtwoord");
       const [h] = await lees(app.db, `${SELECT_SQL} WHERE h.id = $1`, [req.params.id]);
       if (!h) throw niet("Herbewerking");
       return h as never;

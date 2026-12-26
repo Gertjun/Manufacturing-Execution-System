@@ -57,7 +57,7 @@ try {
   check("PRD-C: drie keuringsstappen in de volgorde van de route",
     (await page.locator(".spec-stap h2").allInnerTexts()).join(",") === "TK1 Tussenkeuring 1,TK2 Tussenkeuring 2,EK Eindkeuring");
   const tk1 = page.locator(".spec-stap", { has: page.getByRole("heading", { name: "TK1 Tussenkeuring 1" }) });
-  check("Geldige versie 1 met de grenzen", (await tk1.innerText()).includes("versie 1") && (await tk1.locator("tr", { hasText: "TK1.1" }).innerText()).includes("≤ 4"));
+  check("Geldige versie 1 met de grenzen", (await tk1.innerText()).includes("versie 1") && (await tk1.locator("tr", { hasText: "TK1.1" }).innerText()).includes("maximaal 4"));
   await page.getByText("Alleen-lezen: bestaande specificaties en versies blijven raadpleegbaar.",{exact:false}).waitFor();
   check("Geen nieuwe versie of vaststelling via scherm", await page.getByRole("button",{name:/Nieuwe versie|vaststellen/i}).count() === 0);
   const token = await page.evaluate(() => localStorage.getItem("portaal.token"));

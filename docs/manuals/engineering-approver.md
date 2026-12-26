@@ -1,6 +1,6 @@
 # Handleiding Engineering Approver
 
-DOC6 · concept op schema 0186 · nog niet praktijkgevalideerd (zie [README](README.md)). Lees eerst [Begrippen](gedeeld/begrippen.md) en [Werken in het MES](gedeeld/werken-in-het-mes.md).
+DOC6 · concept, bijgewerkt op schema 0301 · nog niet praktijkgevalideerd (zie [README](README.md)). Lees eerst [Begrippen](gedeeld/begrippen.md) en [Werken in het MES](gedeeld/werken-in-het-mes.md).
 
 ## Doel en toepassingsgebied
 
@@ -56,3 +56,4 @@ Twijfel over veiligheid of kwaliteit: afkeuren met reden, niet "voorwaardelijk g
 | Datum | Wijziging | Gevalideerde MES-versie |
 |---|---|---|
 | 29 november 2026 | Eerste concept (DOC6) | nog niet gevalideerd |
+| 25 december 2026 | Knopnamen vergeleken met de broncode van de schermen; geen inhoudelijke wijziging | nog niet gevalideerd |

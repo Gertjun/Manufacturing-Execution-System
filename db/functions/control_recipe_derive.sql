@@ -1,7 +1,6 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- fabriek.control_recipe_derive(uuid,uuid,uuid)
 CREATE OR REPLACE FUNCTION fabriek.control_recipe_derive(p_job uuid, p_dispatch uuid, p_actor uuid)
  RETURNS uuid
  LANGUAGE plpgsql
@@ -12,7 +11,7 @@ DECLARE j job_order%ROWTYPE; d job_dispatch%ROWTYPE; ver uuid; f recipe_formula%
 BEGIN
     SELECT * INTO j FROM job_order WHERE id=p_job;
     SELECT * INTO d FROM job_dispatch WHERE id=p_dispatch AND job_order_id=p_job;
-    IF NOT FOUND THEN RAISE EXCEPTION 'Onbekende werkvrijgave voor deze job order' USING ERRCODE='23503'; END IF;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Onbekende werkuitgifte voor deze job order' USING ERRCODE='23503'; END IF;
     b:=control_recipe_blockers(p_job);
     IF cardinality(b)>0 THEN
         RAISE EXCEPTION 'Control Recipe kan niet worden afgeleid: %', array_to_string(b,', ') USING ERRCODE='23514';

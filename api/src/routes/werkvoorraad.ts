@@ -1,3 +1,4 @@
+import { WorkContext, withWorkContext } from "./work-context.js";
 import { Type } from "@fastify/type-provider-typebox";
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import { personalSession, requiresGlobalExecutionRead } from "../modules/authorization/access.js";
@@ -13,7 +14,8 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
     schema: { tags: ["werkvoorraad"], description: "Offline werkpakket (D129 V1/V2). De pc bewaart het tot afmelden; de server blijft leidend bij synchronisatie.",
       response: { 200: Type.Object({ version: Type.Integer(), issued_at: Type.String(), offline_valid_until: Type.String(),
         batches: Type.Array(Type.Object({}, { additionalProperties: true })),
-        lots: Type.Optional(Type.Array(Type.Object({}, { additionalProperties: true }), { description: "Lots die op een lotstap wachten, met de receptgegevens van die stap (D176)" })) }) } },
+        lots: Type.Optional(Type.Array(Type.Object({}, { additionalProperties: true }), { description: "Lots die op een lotstap wachten, met de receptgegevens van die stap (D176); sinds 0304 ook lots zonder batches" })),
+        held_lots: Type.Optional(Type.Array(Type.Object({}, { additionalProperties: true }), { description: "Lots zonder batches die de ploegleider vasthoudt, met de stap waar ze wachten (sinds 0304)" })) }) } },
   }, async (req) => persoonlijkeTransactie(app.db, req, async (tx) =>
     (await tx.query("SELECT fabriek.production_execution_package() AS data")).rows[0].data));
 
@@ -76,6 +78,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
                 recipe_application_required: Type.Optional(Type.Boolean()),
                 lot_contract_required: Type.Optional(Type.Boolean({ description: "Lot met bevroren lotcontract: de pc toont de invoer pas na bevestiging van de start (D175)" })),
                 product: Type.Optional(Type.Union([Type.Null(), Type.String()], { description: "Productcode (D55)" })),
+                work_context: Type.Optional(WorkContext),
                 herbewerking: Type.Optional(Type.Union([Type.Null(), Type.String()], { description: "Reden, als dit een herbewerking is die hier start (#61)" })),
               }),
             ),
@@ -105,7 +108,10 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
         [req.params.stapcode],
       );
       const start_notices = await lees(app.db, "SELECT id, lotnummer FROM lot_start_context_notices($1)", [req.params.stapcode]);
-      return { open, wachtend, ...(start_notices.length ? { start_notices } : {}) } as never;
+      const [openRows, waitingRows] = await Promise.all([
+        withWorkContext(app.db, open as { batchnummer?: string | null; lotnummer?: string | null }[], (r) => r.batchnummer ?? r.lotnummer),
+        withWorkContext(app.db, wachtend as { soort: string; nummer: string }[], (w) => w.nummer)]);
+      return { open: openRows, wachtend: waitingRows, ...(start_notices.length ? { start_notices } : {}) } as never;
     },
   );
 };

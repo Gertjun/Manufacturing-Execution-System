@@ -8,7 +8,7 @@ import { acties, blockedRegistration, eigenActie, finishRestart, isRestartableSt
 
 import { ensureRights, heeftProductRecht } from "./rechten";
 import { assertLocalCopyUsable, bewaarEigenRegistratie, claimEquipmentRequest, clearEquipmentRequest, copyRevision, isLocalCopyStale, leesEigenRegistratie, readEquipmentRequest, registratieIdentiteit, applyServerEquipment, needsEquipmentRefresh, refreshEquipment, registrationSnapshot, STALE_COPY_MESSAGE, storeEquipmentChoice, type EquipmentRequest } from "./registratieopslag";
-import { bewaardeStappen, geldig, sameExpectation, usableLot, withLotContext, metWerkpakket, leesWerkpakket, toepassingsStart, type ApplicationSelection } from "./werkpakket";
+import { rememberConfirmedWork, bewaardeStappen, geldig, sameExpectation, usableLot, withLotContext, metWerkpakket, leesWerkpakket, toepassingsStart, type ApplicationSelection } from "./werkpakket";
 let stappenCache: Stap[] | null = null;
 let stappenToken: string | null = null;
 
@@ -60,6 +60,7 @@ function veldenUit(s: Stap, product?: string | null): VeldMetWaarde[] {
         verplicht: v.verplicht,
         decimalen: v.decimalen,
         gemeten_door: v.gemeten_door ?? "productie",
+        specification: (product && v.specification_per_product?.find((x) => x.product === product)) || null,
         waarde: null,
       };
     });
@@ -211,23 +212,8 @@ export async function restartStep(start: Actie, application: { selection: Applic
   // G-169-B4 P02: wat de server deed, staat vast; dat leggen we altijd vast, ook als de sessie intussen wisselde.
   await finishRestart(reserved, id, "started");
   if (!sameSession(token, identiteit)) throw new Error("Sessie gewijzigd");
+  await rememberConfirmedWork(detail); // #184
   return bewaarEigenRegistratie({ ...detail, lokaal: false }, identiteit, await copyRevision(id, identiteit));
-}
-
-/** Lot-stap: 4 batches samenvoegen. Opent de registratie van de lot-stap. */
-export async function maakLot(lotnummer: string, batchnummers: string[], afwijkingReden?: string, product?: string | null) {
-  const token = sessie.token;
-  const lotStap = (await stappen()).find((s) => s.is_lot_stap)!;
-  const registratieId = nieuwId();
-  const reg = lokaal(lotStap, registratieId, { lotnummer }, { poging: 1 }, product);
-  await voegToe({
-    omschrijving: `Lot ${lotnummer} samenstellen (${batchnummers.join(", ")})`,
-    methode: "POST",
-    pad: "/lots",
-    body: { id: nieuwId(), registratieId, lotnummer, batchnummers, ...(afwijkingReden ? { afwijkingReden } : {}) },
-    registratieId,
-  }, { registratie: reg }, token);
-  return reg;
 }
 
 export interface Invoer {
@@ -400,7 +386,7 @@ export async function corrigeerGrondstof(reg: Registratie, code: string, partij:
 }
 
 /** Kritisch besluit: uitsluitend rechtstreeks, persoonlijk bevestigd, geen optimistische status. */
-export async function beslisKeuring(reg: Registratie, besluit: "vrijgegeven" | "herbewerken" | "afgekeurd", reden: string | null, wachtwoord: string, stapcode?: string) {
+export async function beslisKeuring(reg: Registratie, besluit: "vrijgegeven" | "afgekeurd", reden: string | null, wachtwoord: string) {
   const token = sessie.token;
   // #177 (D174): invoer die bij de ploegleider ter beoordeling ligt, houdt het besluit tegen; zeg dat dan ook.
   if (reg.keuring && !reg.lokaal && await heeftWachtende(reg.id) && await waitingOnlyForReview(reg.id)) throw new Error(REVIEW_PENDING_MESSAGE);
@@ -411,7 +397,7 @@ export async function beslisKeuring(reg: Registratie, besluit: "vrijgegeven" | "
   const identiteit = registratieIdentiteit();
   const baseRevision = await copyRevision(reg.id, identiteit);
   assertStillPerson(token);
-  const antwoord = await stuur<Registratie>("POST", `/keuringen/${reg.keuring.id}/besluit`, { besluit, reden, wachtwoord, ...(stapcode ? { stapcode } : {}) });
+  const antwoord = await stuur<Registratie>("POST", `/keuringen/${reg.keuring.id}/besluit`, { besluit, reden, wachtwoord });
   return settled(await bewaarEigenRegistratie({ ...antwoord, lokaal: false }, identiteit, baseRevision, ownPendingFor(reg.id)), identiteit, true);
 }
 
@@ -708,6 +694,22 @@ export async function losConflictOp(reg: Registratie, id: string, keuze: "bestaa
   const antwoord = await stuur<Registratie>("POST", `/conflicten/${id}/oplossen`, { keuze, reden });
   return settled(await bewaarEigenRegistratie({ ...antwoord, lokaal: false }, identiteit, baseRevision, ownPendingFor(reg.id)), identiteit, true);
 }
+
+/** D192/D193: toelichting of tikfout; rechtstreeks naar de server en alleen met verbinding. */
+async function measurementAction(reg: Registratie, path: string, body: Record<string, unknown>) {
+  const token = sessie.token, identiteit = registratieIdentiteit();
+  const baseRevision = await copyRevision(reg.id, identiteit);
+  assertStillPerson(token);
+  const antwoord = await stuur<Registratie>("POST", `/registraties/${reg.id}/${path}`, body);
+  return settled(await bewaarEigenRegistratie({ ...antwoord, lokaal: false }, identiteit, baseRevision, ownPendingFor(reg.id)), identiteit, true);
+}
+export const addMeasurementNote = (reg: Registratie, code: string, valueId: string, text: string) =>
+  measurementAction(reg, `waarden/${encodeURIComponent(code)}/toelichting`, { id: nieuwId(), waarde_id: valueId, tekst: text });
+export const reportTypingError = (reg: Registratie, code: string, valueId: string, measured: number, setting: number | undefined, reason: string) =>
+  measurementAction(reg, `waarden/${encodeURIComponent(code)}/tikfout`, { id: nieuwId(), waarde_id: valueId, gemeten: measured, ...(setting === undefined ? {} : { setting }), reden: reason });
+export const decideTypingError = (reg: Registratie, id: string, accept: boolean, reason: string | undefined, password: string) =>
+  measurementAction(reg, `tikfouten/${id}/besluit`, { besluit: accept ? "goedkeuren" : "afwijzen", ...(reason ? { reden: reason } : {}), wachtwoord: password });
+export const withdrawTypingError = (reg: Registratie, id: string) => measurementAction(reg, `tikfouten/${id}/intrekken`, {});
 
 /**
  * Haal een registratie: van de server als dat kan en er lokaal niets meer

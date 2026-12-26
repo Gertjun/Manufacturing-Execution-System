@@ -233,7 +233,7 @@ try {
   await page.getByRole("heading", { name: /Lopende herbewerkingen/ }).waitFor();
   const [hs] = await q(`SELECT count(*) FILTER (WHERE stand = 'te_plannen')::int AS t, count(*) FILTER (WHERE stand = 'gepland')::int AS g FROM fabriek.herbewerking_stand`);
   const tegelGetal = async (t) => Number(await page.locator(".tegel", { hasText: t }).locator(".tegel-getal").innerText());
-  check("Tegels: nog te plannen en gepland zoals in de database", (await tegelGetal("nog te plannen")) === hs.t && (await tegelGetal("herbewerkingen gepland")) === hs.g && hs.t >= 1 && hs.g >= 1, JSON.stringify(hs));
+  check("Tegels: nog te plannen en gepland zoals in de database", (await tegelGetal("nog te plannen")) === hs.t && (await tegelGetal(/herbewerking(en)? gepland/)) === hs.g && hs.t >= 1 && hs.g >= 1, JSON.stringify(hs));
   check("Lopende herbewerking met stand en wie hem aanmaakte",
     (await page.locator("section", { hasText: "Lopende herbewerkingen" }).innerText()).includes("mes.manager")
     && (await page.locator(".label-stand-te_plannen").count()) >= 1);
@@ -294,7 +294,7 @@ try {
   await knopMeting.click();
   check("Nog een klik: weer dicht", (await page.locator("tr.meting-detail").count()) === 0);
   const [n] = await q("SELECT count(*)::int AS n FROM fabriek.lotpaspoort WHERE lotnummer = $1", [herb.lotnummer]);
-  await page.getByText(/metingen binnen grenzen tonen/).click();
+  await page.getByText(/metingen? binnen de grenzen tonen/).click();
   const getoond = await page.locator(".blok", { hasNot: page.getByRole("heading", { name: /^(Grondstoffen|Herbewerkingen)$/ }) }).locator(".tabel tbody tr").count();
   check("Alle metingen van lot en batches staan erin", getoond === n.n, `${getoond} vs ${n.n}`);
   await page.emulateMedia({ media: "print" });
@@ -302,7 +302,17 @@ try {
   await page.emulateMedia({ media: "screen" });
 
   console.log("\nAfwijkingen en herbewerkingen");
+  // D193 (95): fictieve toelichting bij de nieuwste afwijking; de lijst toont recept, stand en toelichting.
+  const [noted] = await q(`SELECT w.id, w.stapregistratie_id FROM fabriek.waarde_actueel w JOIN fabriek.control_recipe_execution_link x ON x.stapregistratie_id = w.stapregistratie_id
+    WHERE w.markering <> 'ok' AND w.ingevoerd_op > now() - interval '25 days' ORDER BY w.ingevoerd_op DESC, w.id LIMIT 1`);
+  await q("INSERT INTO fabriek.measurement_note(id,value_id,note,written_by) SELECT gen_random_uuid(),$1,'Fictief: koeling viel even uit',id FROM fabriek.gebruiker WHERE gebruikersnaam='mes.operator'", [noted.id]);
   await page.getByRole("link", { name: "Afwijkingen" }).click();
+  const notedRow = page.locator("tbody tr", { hasText: "Fictief: koeling viel even uit" });
+  await notedRow.waitFor();
+  const notedText = await notedRow.innerText();
+  check("D193 Afwijkingen: recept met revisie, stand en toelichting met naam in de regel", /revisie \d+/.test(notedText) && notedText.includes("mes.operator")
+    && /Wacht op besluit|Stap vrijgegeven|Afgekeurd|Herbewerken|Batch in beoordeling|Geen keuring in deze stap|Batch afgekeurd/.test(notedText), notedText);
+  if (process.env.MES_SCREENSHOTS === "review") await page.screenshot({ path: `${SHOTS}/d193-afwijkingen.png` });
   await page.locator(".tabel tbody tr").first().waitFor();
   await page.selectOption("#f-soort", "buiten_grens");
   await page.waitForTimeout(500);
