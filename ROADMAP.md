@@ -222,7 +222,7 @@ Schema 0226 vergelijkt de bevroren Control Recipes voor een expliciete D141-kand
 | H4 (64) | #183, #184 en #185; de schermpunten (D195, schema 0300) | Alles gebouwd; Engels (42) komt na de pilot. Wacht op beoordeling en de Windows-hertest. |
 | H5 (15) | Pakket en back-up (1, 30, 38, 108–110, 123), dataset (5, 6, 34, 68), handleidingen (9, 36, 116, 132) (D196, D197, schema 0301) | Gebouwd. Rollenbeheer (K3) is als proef gebouwd en staat uit; blijft uit tot de echte server wordt ingericht (#192, D198). Wacht op beoordeling en de Windows-hertest. |
 | K7 | Lots zonder batches, van recept tot lotpaspoort (D199, schema 0302); per receptfase batch of lot (D200, schema 0303) | Alles gebouwd. Wacht op beoordeling en de Windows-hertest; vervolgpunten in #193. |
-| H6 | – | Volledig, na H1–H5 en K7 |
+| H6 | Technische eindcontrole op schema 0303, zie [H6](docs/project/RECOVERY-6.1-H6.md) | Windows-test met een nieuw pakket en akkoord van Geert. |
 
 
 [Herstelregister](https://github.com/Gertjun/Manufacturing-Execution-System/pull/35#issuecomment-7620704944) met primaire toewijzing: 10 gebouwd maar niet gevalideerd, 16 gedeeltelijk aangepakt, 89 open/onbewezen, 15 ontwerp/afbakening, 2 eerdere uitzonderingen. Voorlopig, geen gesloten bevindingen op grond van deze indeling. [Beslisvoorbereiding](https://github.com/Gertjun/Manufacturing-Execution-System/pull/35#issuecomment-7620732177). Alle nieuwe ontwerpkeuzes eerst eigenaarakkoord.
@@ -273,6 +273,7 @@ Schema 0207 bevat de intern gevalideerde voltooiings- en herwerkcorrectie van [i
 ## Fase 8 — Kwaliteit, vrijgave en herbewerking
 
 - #194 **Knop Herbewerken bij een keuring doet niets (gevonden bij D199, bestond al)** — op het invoerscherm staat naast Vrijgeven en Afkeuren de knop Herbewerken, maar de server weigert dat besluit: herbewerken is een aparte opdracht in het portaal. Voorstel: de knop weghalen of er de aparte opdracht van maken; hoort bij de keuze hoe een open keuring en herbewerking samengaan.
+- #195 **Vervolginvoer op een geweigerde start blijft rood staan (gevonden bij H6)** — weigert de server een start die zonder verbinding is gedaan, dan bewaart de pc de metingen die erop volgden. Is de zaak afgehandeld en de stap opnieuw gestart, dan blijft bovenin toch "1 geweigerd" staan en kan niemand die regel afhandelen. Voorstel: die metingen gaan samen met de geweigerde start naar "Afgehandeld op de server" zodra de ploegleider de zaak afsluit. Ze blijven leesbaar op de pc en worden nooit verstuurd. Dit wijzigt D164 en D171, dus eerst akkoord van Geert.
 - #124 **Onafhankelijke productie- en kwaliteitsstatus, holds en afwijkingen** — Zie ontwerpdocumenten en acceptatiecriteria.
 - #125 **Herbewerking als job order, Review by Exception, vrijgave en intrekking, CoA** — Zie ontwerpdocumenten en acceptatiecriteria.
 - #30 **Afkeur met omvang, herhaling en maatregel** (middel) — Bij afkeur de geschonden grens tonen, verdachte batches (zelfde grondstofpartij, dag of lot) en eerdere afwijkingen van hetzelfde veld. Daarna een eenvoudige maatregel: wat, wie, wanneer klaar, na 30 dagen controleren of het hielp.
@@ -345,7 +346,7 @@ Schema 0207 bevat de intern gevalideerde voltooiings- en herwerkcorrectie van [i
 
 ## Werkafspraken
 
-- Nieuwe taken met het volgende vrije nummer (nu #195); gebouwde nummers in CHANGELOG onder Unreleased, geen nieuwe versie zonder releaseverzoek.
+- Nieuwe taken met het volgende vrije nummer (nu #196); gebouwde nummers in CHANGELOG onder Unreleased, geen nieuwe versie zonder releaseverzoek.
 - Faseacceptatie volgens docs/mes/ACCEPTANCE-CRITERIA.md en D88; eigenaar merget. Geen automatische release.
 
 Fase 1 (0058): personeelsrechten en koppeling afgeschermd; gecontroleerde identiteitsoverdracht, kwalificaties, UI en testbewijs nog open.

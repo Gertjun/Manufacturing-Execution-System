@@ -7,6 +7,8 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- Eindcontrole fase 6.1 (H6, #160): doorlopende proef voor een geweigerde start met de echte server, proeven voor de lotgeschiedenis in de vaste reeks, en de knop Uitleg naast de titel op Verzenden.
+
 - Stap per batch of per lot (K7, #160, #193, D200, migratie 0303):
   - Een engineer kiest per receptfase of de stap per batch of per lot loopt. Dezelfde stap kan dus voor het ene product batches krijgen en voor het andere lots.
   - Werklijst, werken zonder verbinding, planning, herbewerking en papier nainvoeren volgen die keuze.

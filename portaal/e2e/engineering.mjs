@@ -692,6 +692,8 @@ try {
   await route("beoordelingen","Receptbeoordelingen");
   await page.getByLabel("Product",{exact:true}).selectOption(product.id);
   await loadDossier(releaseRound);
+  // Bevinding 12 (0257): wie ronde 1 afwees, ziet dat daar nog steeds, ook nu ronde 2 is vrijgegeven.
+  await oldReleaseRound.getByText(/Afgewezen door [^·]+ · opnieuw ingediend als ronde 2/).waitFor();
   const withdrawalReason="Fictieve formele intrekking in de interface";
   const withdrawn=await confirmDecision("Intrekking bevestigen","/recipes/releases/"+release.release_id+"/withdrawals",withdrawalReason);
   assert.equal(withdrawn.status,"withdrawn");
