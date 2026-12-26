@@ -206,7 +206,7 @@ Schema 0226 vergelijkt de bevroren Control Recipes voor een expliciete D141-kand
 
 ### Aanvullend herstelprogramma H1–H6 onder #160 (11 december 2026)
 
-**Volgorde (akkoord Geert, 24 december 2026):** eerst fase 6.1 helemaal afmaken (H2, H3, H4, H5, directe lots, H6) en pas daarna de Windows-test. De testlijst W64 (vervangt W63 van PR #40) en het pakket op schema 0304 horen bij die eindtest; tussentijds testen hoeft niet. #183 t/m #185 gaan mee in H4.
+**Volgorde (akkoord Geert, 24 december 2026):** eerst fase 6.1 helemaal afmaken (H2, H3, H4, H5, directe lots, H6) en pas daarna de Windows-test. De testlijst W64 (vervangt W63 van PR #40) en testlijst W65 en het pakket op schema 0305 horen bij die eindtest; tussentijds testen hoeft niet. #183 t/m #185 gaan mee in H4.
 
 **Stand 22 december 2026 (nagelopen in de code en tests; de matrix zelf blijft de bronstand van schema 0259).** "Gebouwd" is geen acceptatie: elke bevinding komt nog terug in de Windows-hertest (H6).
 

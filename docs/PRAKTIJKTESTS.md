@@ -188,7 +188,7 @@ Nieuw sinds de kandidaat van W61. Toets naast W46-01–14 en W61-01–09, met he
 
 Niet fysiek te testen zonder hulpmiddelen en daarom alleen in de geautomatiseerde tests: een volle schijf of half werkende opslag (#171, #172, #175, #176) een onleesbaar antwoord van een tussenstation (#173), en een afronding waarvan het antwoord onderweg verloren gaat (#180).
 
-### W64 – Testlijst voor één Windows-laptop (schema 0304, hele fase 6.1)
+### W64 – Testlijst voor één Windows-laptop (schema 0305, hele fase 6.1)
 
 Vervangt W63, die niet is uitgevoerd. Reken op anderhalf uur; je mag tussen de tests stoppen. Alleen fictieve gegevens. Elk wachtwoord is `demo`. W64-01 tot en met W64-14 zijn op 26 december 2026 vooraf doorlopen met Chrome op het Linux-pakket van dezelfde bron. Op Windows is dat nog niet gebeurd; dat doet deze lijst.
 
@@ -211,7 +211,7 @@ Vervangt W63, die niet is uitgevoerd. Reken op anderhalf uur; je mag tussen de t
 
 | Nr | Wat je doet | Goed als |
 |---|---|---|
-| W64-01 Start | Log in het portaal in als `mes.system` en open Beheer → Server. | Versie 0.64.0 en schemaversie 304. |
+| W64-01 Start | Log in het portaal in als `mes.system` en open Beheer → Server. | Versie 0.64.0 en schemaversie 305. |
 | W64-02 Zonder verbinding | Pc A, `mes.operator`: open stap 3, batch B-2026-0541, **Verder invullen**. Verbreek de verbinding. Vul in: temperatuur 80 en 80,5, gewicht 400, druk 5 en 5,02. **Opslaan**, dan **Stap afronden**. Verbind weer. | Zonder verbinding staat er bovenin hoeveel er wacht. Na verbinden wordt alles vanzelf verstuurd en staat de batch bij stap 4 klaar. |
 | W64-03 Twee pc's, één start | Pc B: log in als `mes.operator.b`. Open op A en B stap 4. Verbreek de verbinding. Klik op A én op B **Start** bij B-2026-0541. Verbind weer. | Eén start is aangenomen. De andere pc zegt "Start geweigerd" en noemt wie er al bezig is. |
 | W64-04 Zelfde veld door twee mensen | Log op A in als `mes.supervisor`. Open op A en B stap 4, B-2026-0541. Vul op A temperatuur 80 en 79 in en sla op. Typ op A gewicht 410, **niet opslaan**. Vul op B gewicht 400 in en sla op. Klik op A **Corrigeer** bij de temperatuur, vul 80 en 81 en een reden in en sla op. | A meldt dat jouw 410 niet is opgeslagen. Het scherm toont 81 en 400. |
@@ -257,6 +257,73 @@ Deze verbeteringen zijn alleen op schermbeeld nagekeken en hebben geen eigen vas
 **Bekend, hoeft niet gemeld:** werk dat naar voren is gehaald, start alleen met verbinding. Blokkade melden en Doorgaan op papier zijn er voor batches, niet voor lots.
 
 <!-- einde W64 -->
+
+### W65 – Tweede testlijst: de overige bevindingen (schema 0305)
+
+Vult W64 aan met de bevindingen die daar niet in zitten. Reken op anderhalf uur; je mag stoppen wanneer je wilt en de delen los doen. Doe W65 **na** W64. Sluit eerst het zwarte venster en dubbelklik op `TESTDATA OPNIEUW.bat`: dan begin je met verse fictieve gegevens en kloppen de nummers hieronder. Elk wachtwoord is `demo`. Het nummer tussen haakjes is je eigen bevinding. Noteer Goed, Fout of Niet gedaan.
+
+De schermen en knoppen zijn op 26 december 2026 vooraf nagelopen met Chrome op Linux. Niet vooraf doorlopen: het openen in Excel, de afdruk, de back-up en alles met een los apparaat.
+
+**Deel 1: recepten** (`mes.engineer`)
+
+| Nr | Wat je doet | Goed als |
+|---|---|---|
+| W65-01 Overzicht | Process Engineering → Master Recipes, product REF-PRD, revisie 1, **Receptinhoud laden / vernieuwen**. | Acht genummerde onderdelen met een korte samenvatting; elk klapt apart open (3, 117). Bij onderdeel 8 staat de rekenregel DOSERING met formule en eenheid (4, 5). |
+| W65-02 Afgewezen recept | Zelfde scherm, product PRD-B, revisie 2 (concept). Daarna Receptbeoordelingen, product PRD-B. | Bij de revisie staat dat Kwaliteit ronde 1 afwees, met de reden (12, 14). Bij de beoordeling staat wie nu aan de beurt is (15). |
+| W65-03 Getal met komma | PRD-B, revisie 2, Receptinhoud laden. Onderdeel 1, GS-A, **Materiaalvereiste wijzigen**: maak van 120 eerst `honderd` en sla op, dan `120,5` en sla op. Zet het terug op 120. | Bij `honderd` staat de melding bij het veld, in gewoon Nederlands (131). 120,5 wordt aangenomen en zo getoond (125). Liter staat als L (76). |
+| W65-04 Meldingen | Open Meldingen als `mes.engineer` en als `mes.supervisor`. | Ieder ziet meldingen voor zijn eigen werk en producten (13, 40). |
+
+**Deel 2: planning**
+
+| Nr | Wat je doet | Goed als |
+|---|---|---|
+| W65-05 Planner controleert | `mes.planner`: Planning → Productieorders en werkuitgifte. Zoek JO-2026-0517, vink hem aan, **Gekozen batches controleren**. | Er staat dat de ploegleider het werk uitgeeft; de planner krijgt geen knop om uit te geven (16, 23, 25). |
+| W65-06 Tijd en bezetting | Zelfde opdracht: **Tijd wijzigen**, een uur later, opslaan. Dan **Bezetting**; haal het middel weg met × en kies een ander. | Na de tijd blijven middel en personeel staan (27). Bij een middel dat al ander werk heeft, staat dat in de keuzelijst (20). In het overzicht zie je of de bezetting rond is (19, 22). |
+| W65-07 Leeg lot | Zoek PO-2026-0041, **Lot toevoegen**, kies gebied en lotnorm, opslaan. Dan **Lot annuleren** met een reden. | Alleen dat lot vervalt; de rest van de order blijft staan (17). |
+| W65-08 Lotnummers | `mes.engineer`: Planning → Producten, PRD-A, **Lotnummers**. Kies beginletters `TST`, 4 cijfers, volgend nummer 1. | Open lots van PRD-A krijgen meteen een nummer, elk een ander (81, 83). De route staat in de echte volgorde (114). |
+| W65-09 Weekplanning en capaciteit | `mes.planner`: Weekplanning, en Capaciteit met product PRD-A. | Je begrijpt hoeveel er past en waarom een dag te vol is (121). Er is geen oude knop meer om lots voor te stellen (79). |
+
+**Deel 3: invoerscherm** (`mes.operator`, PC-01)
+
+| Nr | Wat je doet | Goed als |
+|---|---|---|
+| W65-10 Stappen | Bekijk Kies een stap en open stap 1. | Tegels zeggen "bezig" en "beschikbaar" (129). Bij stap 16 staat apart wat nog niet compleet is (80). Bij werk van een collega staat "Overname van een andere medewerker" (126). |
+| W65-11 Registratie | Start B-2026-0551 in stap 1. | Bovenaan staan recept, revisie, fase en middel (45, 47). De grondstof heeft de hoeveelheid uit het recept (62). De stap is rustig en past goed op het scherm (46, 55). |
+| W65-12 Afmelden met wachtende invoer | Sluit het zwarte venster. Vul bij B-2026-0541, stap 3, gewicht 400 in en sla op. Klik **Afmelden**. | Het venster noemt wat er nog wacht en wat het veiligst is (63). Kies Ingelogd blijven en start het pakket weer. |
+| W65-13 Stilstand | Stap 2: **Stilstand melden**, Schoonmaken. Beëindig hem weer. | Je ziet de lopende stilstand met tijd (8). Er staat ook of er een middel aan deze pc hangt (7). |
+| W65-14 Pc met één middel | `mes.maintenance`: Maintenance → Werkstationkoppelingen, koppel M-01 aan PC-01. Meld daarna als operator in stap 1 stilstand voor dat middel, ook een keer zonder verbinding. | Met verbinding kun je het middel kiezen. Zonder verbinding zegt het scherm dat dit niet kan (57). |
+| W65-15 Hulp | Open **Hulp** en **Uitleg**, ook zonder verbinding. | Je vindt ze zonder zoeken en ze passen bij je werk (120, 132). |
+| W65-16 Toetsenbord | Doe een stap zonder muis: Tab, pijltjes, Enter, Escape. | Je ziet steeds waar je bent en komt overal bij (115). |
+
+**Deel 4: kwaliteit**
+
+| Nr | Wat je doet | Goed als |
+|---|---|---|
+| W65-17 Meten | `mes.quality` in het invoerscherm: L-2026-0134, **Meten**, vochtgehalte 3,2, opslaan. | Meten en besluiten zijn duidelijk gescheiden; er staat wie nu aan de beurt is (89, 91, 93). |
+| W65-18 Besluiten | `mes.quality.approver`: zelfde lot, **Vrijgeven**. Typ eerst een fout wachtwoord, daarna het goede. | De melding over het wachtwoord is duidelijk; daarna staat er wie wanneer vrijgaf (88, 94). |
+| W65-19 Afwijking naar regelkaart | `mes.quality`: Kwaliteit → Afwijkingen, bij B-2026-0534 **Regelkaart**. Wissel bij Weergave. Loop met Tab en de pijltjes langs de punten. | Je komt bij het juiste veld (43, 95). Verschil en gemeten waarde zijn duidelijk (41, 103, 104). Trend per veld bestaat niet meer (35, 39). |
+| W65-20 Batch | Kwaliteit → batch B-2026-0539. | Keuring, besluit, herbewerking en metingen staan apart en zijn te volgen (92, 96). |
+| W65-21 Lotpaspoort en Excel | Lotpaspoort L-2026-0131: bekijk Lotgenealogie, open het certificaat en klik **Naar Excel** bij de afwijkingen. Filter een tabel een paar keer. | Samenstelling, recept, keuringen en wie wat wanneer mat kloppen met elkaar (82, 97, 98, 101). Het certificaat heet concept (102). In Excel zijn getallen echte getallen (105). Er blijft één stel knoppen (100). Grenzen zijn overal gelijk geschreven (99). |
+
+**Deel 5: productieleiding, onderhoud en beheer**
+
+| Nr | Wat je doet | Goed als |
+|---|---|---|
+| W65-22 Batchuitvoering | `mes.supervisor`: Manufacturing Operations → Batchuitvoering, B-2026-0541, klap de receptfasen open. Bekijk Doorlooptijden en Stilstand. | De fasen staan in volgorde (32, 127). Duur staat overal als dagen, uren en minuten (37, 113). |
+| W65-23 Uitgifte intrekken | `mes.manager`: Productieorders en werkuitgifte, zoek PO-2026-0041, bij B-2026-0545 **Intrekken** met reden. | De reden, wie en wanneer staan in de historie bij Bezetting (71). De tabel leest rustig (72). |
+| W65-24 Startpagina | Log in als `mes.supervisor`, `mes.quality` en `mes.security.b`. | Bij Te doen staat wat voor die rol telt (66). `mes.security.b` leest waarom er geen portaal is (36). |
+| W65-25 Middel met onbekende status | `mes.maintenance`: Technische middelenstatus, zet M-05 op geblokkeerd. Controleer als `mes.supervisor` JO-2026-0553. Zet M-05 terug. | De controle houdt de uitgifte tegen en zegt waarom (6). Op de middelkaart staat de historie (11). |
+| W65-26 Back-up | `mes.system`: Beheer → Server. Kijk vóór en na een back-up volgens het README.md van het pakket. | Vooraf staat er "nog nooit"; daarna naam, tijd en grootte (108, 109). De tabel is leesbaar (111). Een hersteltest staat nooit op groen zonder bewijs. |
+| W65-27 Handleiding | Volg voor één rol de handleiding uit `docs/manuals`. | Elke stap klopt met wat je ziet (9, 116). |
+
+**Niet op het scherm te testen, of al gedaan**
+
+- Al in W64: 10, 21, 28, 29, 44, 48, 49, 51, 52, 53, 54, 56, 58, 59, 60, 64, 65, 67, 69, 70, 73, 74, 75, 77, 84, 85, 90, 106, 107, 112, 118, 122, 128, 130.
+- Installeren, bijwerken en terugzetten (1, 2, 30, 38, 110, 123): bij W64-23 en met het README.md van het pakket.
+- Alleen met de automatische proeven: 18, 24, 26, 31, 33, 34, 50, 61, 68, 78, 86, 87, 119, 124. Zie je er onderweg iets van dat niet klopt, meld het dan.
+- Engels (42): na de pilot.
+
+<!-- einde W65 -->
 
 De vergelijkingshulp `vergelijk.ts` vereist een ontwikkelomgeving met broncode en databaseverbinding; het zelfstandige laptoppakket bevat die niet. Vergelijk daarom tijdens de Windows-test via de schermen; eventuele technische vergelijking alleen in een afzonderlijke gecontroleerde fictieve omgeving. Geen database-eigenaarcredentials delen. Fysieke scanner, wandscherm, 4K en fabrieksnetwerk die ontbreken blijven niet uitgevoerd. Geen functionele acceptatie, release of pilotvrijgave zonder expliciet besluit.
 
