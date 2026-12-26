@@ -210,7 +210,9 @@ export interface Werkvoorraad {
     /** Lot met lotcontract (D175): invoer pas na bevestiging van de start. */
     lot_contract_required?: boolean;
     /** Wat er te starten was toen de lijst werd opgehaald (D177); gaat mee met de start. */
-    start_expectation?: StartExpectation | null }[];
+    start_expectation?: StartExpectation | null;
+    /** D201, alleen op de pc: de ploegleider houdt dit lot vast. */
+    held?: boolean }[];
   /** Lots waarvan de grenzen bij de start afweken van wat de medewerker zag (D177). */
   start_notices?: { id: string; lotnummer: string }[];
 }

@@ -141,6 +141,20 @@ export async function zetTijdenTerug(k: Kern, extra: (c: { query: Db["query"] })
   }
 }
 
+/**
+ * #188 (D201): een batch start niet vóór zijn plandag, en die ligt hier in de virtuele reeks ver vooruit. Uitgegeven werk krijgt daarom
+ * vandaag als plandag; bij het terugzetten volgt de plandag weer het geplande begin van de job order.
+ */
+async function makeDue(k: Kern) {
+  const c = await k.eigenaar.connect();
+  try {
+    await c.query("BEGIN");
+    await c.query("SET LOCAL session_replication_role = replica");
+    await c.query("UPDATE fabriek.batch SET geplande_dag = current_date WHERE status = 'gepland' AND geplande_dag > current_date");
+    await c.query("COMMIT");
+  } catch (e) { await c.query("ROLLBACK"); throw e; } finally { c.release(); }
+}
+
 // ---------- de API aanroepen ----------
 export class ApiFout extends Error {
   constructor(public status: number, public body: any, wat: string) { super(`${wat}: ${status} ${JSON.stringify(body)}`); }
@@ -153,6 +167,7 @@ export async function api(k: Kern, methode: string, pad: string, token?: string,
   });
   const inhoud = r.body ? (() => { try { return JSON.parse(r.body); } catch { return r.body; } })() : null;
   if (!verwacht.includes(r.statusCode)) throw new ApiFout(r.statusCode, inhoud, `${methode} ${pad}`);
+  if (verschilVirtueel && methode === "POST" && pad === "/work-planning/releases") await makeDue(k);
   return inhoud;
 }
 

@@ -41,9 +41,10 @@ test("K7-A: de engineer kiest per receptfase batch of lot, met bewaking van volg
   await set("PS17", "lot");
   assert.ok((await blockers()).some(c => /^lot_/.test(c)));
   await refused("PUT", `${d.base}/execution-bindings/steps/${d.binding.PS17}/level`, await sessie(k, "mes.operator"), { expected_change_no: d.change(), execution_level: "batch" }, [403]);
-  recipe = await levelRecipe(k, stam, product, new Date(Date.now() + 1500));
+  const from = Date.now() + 8000; // ruim: indienen, beoordelen en vrijgeven gaan vooraf aan de ingangsdatum
+  recipe = await levelRecipe(k, stam, product, new Date(from));
   await assert.rejects(k.eigenaar.query("UPDATE fabriek.recipe_step_binding SET execution_level='lot' WHERE recipe_version_id=$1", [recipe.version]), /vrijgegeven|bevroren|concept|onveranderlijk/i);
-  await new Promise(r => setTimeout(r, 1700));
+  await new Promise(r => setTimeout(r, Math.max(0, from + 200 - Date.now())));
 });
 
 test("K7-A: een lotstap uit Beheer loopt hier per batch, met werklijst en werkpakket", async () => {
@@ -124,4 +125,43 @@ test("K7-A: planning, lotgenealogie en paspoort volgen het recept", async () => 
   assert.equal(genealogy.lot.number, lot);
   const passport = await api(k, "GET", `/lots/${lot}/paspoort`, manager);
   assert.ok(passport.regels.some((r: any) => r.stap === "PS17" && r.batch_of_lot === work.batches[0]) && passport.regels.some((r: any) => r.stap === "PS9" && r.batch_of_lot === lot));
+});
+
+test("D201: de server start geen batch van een latere dag, tenzij de ploegleider hem naar voren haalde", async () => {
+  const later = await planLevelLot(k, stam, recipe, new Date(Date.now() + 30 * 3600e3)), supervisor = await sessie(k, "mes.supervisor"), operator = await sessie(k, "mes.operator", "PC-01");
+  const pack = async () => (await api(k, "GET", "/werkvoorraad/werkpakket", operator)).batches.find((x: any) => x.batchnummer === later.batches[0]);
+  const recipePack = await pack(), start = () => ({ id: nieuwId(), stapcode: "PS1", batchnummer: later.batches[0], control_recipe_revisie_id: recipePack.control_recipe.revision_id,
+    control_recipe_stap_id: recipePack.steps.find((x: any) => x.processtap_code === "PS1").control_recipe_stap_id });
+  assert.deepEqual(recipePack.ready_steps, []);
+  assert.match((await refused("POST", "/registraties", operator, start(), [409, 422])).fout, /staat pas op .* gepland.*ploegleider/);
+  assert.equal((await one("SELECT status FROM fabriek.batch WHERE batchnummer=$1", [later.batches[0]])).status, "gepland");
+  const job = (await api(k, "GET", `/work-planning/jobs/${later.jobs[0]}`, supervisor)).job;
+  await api(k, "POST", `/work-planning/jobs/${later.jobs[0]}/advance`, supervisor, { request_id: nieuwId(), expected_change_no: job.change_no, reason: "Fictief: gat in het plan", password: "demo" });
+  // De ene batch is naar voren gehaald, de andere niet.
+  await assert.rejects(k.eigenaar.query("SELECT 1 FROM fabriek.start_stap('PS1',(SELECT id FROM fabriek.batch WHERE batchnummer=$1),NULL,(SELECT id FROM fabriek.pc LIMIT 1),(SELECT id FROM fabriek.operator LIMIT 1))", [later.batches[1]]), /gepland/);
+  await api(k, "POST", "/registraties", operator, start());
+});
+
+test("D201: capaciteit volgt niveau en lotnorm uit het recept; niemand gekwalificeerd voor een lotfase houdt de uitgifte tegen", async () => {
+  const level = async (step: string) => (await one("SELECT fabriek.product_step_level(p.id,s.id) AS level FROM fabriek.product p,fabriek.processtap s WHERE p.code='REF-NIV' AND s.code=$1", [step])).level;
+  assert.deepEqual([await level("PS17"), await level("PS9"), await level("PS2")], ["batch", "lot", "batch"], "PS2 staat niet in het recept: instelling in Beheer");
+  await k.eigenaar.query("UPDATE fabriek.product SET batchgewicht_kg=400 WHERE code='REF-NIV'").catch(() => undefined);
+  const weight = async (step: string) => (await one("SELECT fabriek.gewicht_per_item(p.id,s.id)::float8 AS w, p.batchgewicht_kg::float8 AS b, fabriek.product_lot_batches(p.id) AS n FROM fabriek.product p,fabriek.processtap s WHERE p.code='REF-NIV' AND s.code=$1", [step]));
+  const lotStep = await weight("PS9"), batchStep = await weight("PS17");
+  assert.equal(lotStep.n, 2, "lotnorm van twee batches");
+  assert.deepEqual([lotStep.w, batchStep.w], [lotStep.b && lotStep.b * 2, batchStep.b]);
+  // #157: een lotfase krijgt haar mensen pas op de vloer; heeft niemand de kwalificatie, dan houdt dat nu al de werkuitgifte tegen.
+  const findings = async () => (await one("SELECT fabriek.planning_resource_findings($1,true) AS f", [work.jobs[0]])).f as string[];
+  const phase = async (step: string) => (await one("SELECT procedural_element_id AS id FROM fabriek.recipe_step_binding WHERE recipe_version_id=$1 AND processtap_code=$2", [recipe.version, step])).id;
+  const c = await k.eigenaar.connect();
+  try {
+    await c.query("BEGIN"); await c.query("SET LOCAL session_replication_role=replica");
+    await c.query("INSERT INTO fabriek.qualification(code,description) VALUES ('fictief_lab','Fictieve labtraining')");
+    await c.query(`INSERT INTO fabriek.recipe_personnel_requirement(recipe_version_id,procedural_element_id,code,qualification_code,qualification_description,required_count)
+      VALUES ($1,$2,'LAB','fictief_lab','Fictieve labtraining',1)`, [recipe.version, await phase("PS9")]);
+    await c.query("COMMIT");
+  } finally { c.release(); }
+  assert.ok((await findings()).includes("lot_qualification_unavailable"));
+  await k.eigenaar.query("INSERT INTO fabriek.personnel_qualification(user_id,qualification_code,valid_from) SELECT id,'fictief_lab',now()-interval '1 day' FROM fabriek.gebruiker WHERE gebruikersnaam='mes.operator'");
+  assert.ok(!(await findings()).includes("lot_qualification_unavailable"));
 });

@@ -131,6 +131,16 @@ try {
   check("52 opnieuw gestart in dezelfde browser, zonder gegevens te wissen", started.length === 1 && started[0].id !== cases[0].registration, JSON.stringify(started));
   check("52 de invoervelden zijn er weer", (await page.locator("#scherm input").count()) > 0);
   await shot("05-gestart");
+  // #195 (D201): de meting op de geweigerde start is mee gearchiveerd: leesbaar, nooit verstuurd, geen rood meer.
+  await page.goto(`${BASIS}/invoer/#/wachtrij`);
+  await page.getByRole("heading", { name: "Verzenden" }).waitFor();
+  const archive = page.locator("details.archief");
+  await archive.locator("summary").click();
+  const kept = await text(archive), bar = await text(page.locator("header"));
+  check("195 de meting staat bij Afgehandeld op de server, met de waarde", /Afgehandeld op de server \(2\)/.test(kept) && /Ingevoerd: S17\.2: 400/.test(kept) && /Niet verstuurd/.test(kept), kept);
+  check("195 bovenin staat niets meer als geweigerd", !/geweigerd/i.test(bar) && !/Beoordeling nodig/.test(await text(page.locator("main"))), bar);
+  check("195 de oude meting is nooit verstuurd", (await q("SELECT 1 FROM waarde w JOIN stapregistratie r ON r.id=w.stapregistratie_id JOIN processtap s ON s.id=r.processtap_id WHERE r.batch_id=$1 AND s.code='PS17'", [batch.id])).length === 0);
+  await shot("06-afgehandeld");
 } catch (e) {
   console.log("  FOUT Onverwacht:", e.message.split("\n").slice(0, 6).join(" | ")); failures++;
   await shot("fout").catch(() => {});

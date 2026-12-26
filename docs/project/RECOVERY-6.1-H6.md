@@ -29,6 +29,10 @@ De controles zijn door Claude zelf gedaan. Er is geen onafhankelijke beoordeling
 
 Los uit te voeren, omdat ze een eigen database nodig hebben: `tests/h3a/guard0250.sh`, `upgrade0021.sh` en `historical.sh` (PostgreSQL 16, niet als root), en `portaal/e2e/genealogy.mjs` direct na alleen `api.test.ts`.
 
+## Laatste bouwpunten (D201, schema 0304)
+
+Op verzoek van Geert zijn vóór de Windows-test ook deze punten gebouwd: #157, #188, #190, #193, #194 en #195. Proeven: `api/test/direct-lot.test.ts`, `api/test/step-level.test.ts`, `portaal/e2e/direct-lot.mjs`, `portaal/e2e/hold-race.mjs` en `invoer/e2e/execution-context.mjs`. Daarna is de volledige reeks herhaald; zie het taakrapport op de PR.
+
 ## K7: batches en lots
 
 | ID | Bewijs | Grens |
@@ -39,14 +43,13 @@ Los uit te voeren, omdat ze een eigen database nodig hebben: `tests/h3a/guard025
 | K7-T05 | `direct-lot.test.ts` en `direct-lot.mjs` (vast, met de lothoeveelheid mee, na een weging) | – |
 | K7-T06 | `direct-lot.test.ts` (rechten volgen het product) | – |
 | K7-T07 | `direct-lot.test.ts` (keuring, afkeur, herbewerking, paspoort, certificaat) | – |
-| K7-T08 | `step-level.mjs` en `hold-race.mjs` (batches zonder verbinding) | Lots zonder batches staan nog niet in het werkpakket (#193) |
+| K7-T08 | `step-level.mjs` en `hold-race.mjs` (batches), `direct-lot.mjs` (lots zonder batches, ook na opnieuw laden zonder verbinding) | Naar voren gehaald werk alleen met verbinding (D186) |
 | K7-T09 | Upgradeproeven en testdata met drie werkwijzen: batches naar lot, rechtstreeks lot, en stapniveau per recept | – |
 | K7-T10 | Zelfcontrole | Geen onafhankelijke beoordeling; Windows nog te doen |
 
 ## Open, en waarom dat mag
 
-- **#195:** invoer die op een geweigerde start volgde, blijft als "geweigerd" in de bovenbalk staan. Er gaat niets verloren. Keuze aan Geert.
-- **#193:** vervolg op lots zonder batches. **#188, #190:** kleine punten bij recepten. **#194:** knop Herbewerken bij een keuring.
+- **#158 en #162:** wensen die eerst samen worden beoordeeld; ze houden de Windows-test niet tegen.
 - **Rollen zelf samenstellen (K3):** blijft uit tot de echte server wordt ingericht (D198).
 - **Engels (42):** na de pilot.
 - **Alleen op de laptop te bewijzen:** installeren en bijwerken op Windows, afdrukken, scanner, een pc met één gekoppeld middel (57), 4K-scherm en fabrieksnetwerk.

@@ -2,6 +2,7 @@ import { stopTestApi } from "../../tests/screen-api-lifecycle.mjs";
 // D161/D199 (K7): rechtstreekse lots zonder batches, van recept tot vasthouden, in Chrome.
 // Gebruik: node e2e/direct-lot.mjs   (start zelf de API op poort 3480; vraagt de vaste fictieve testdata, order SCN-DIRECT)
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import pg from "pg";
 import { chromium } from "playwright-core";
@@ -163,7 +164,39 @@ try {
   t = await text(row);
   check("De werklijst toont recept en order, zonder lotsamenstelling", /Recept REF-DIR-RECEPT revisie 1 · Order PO-/.test(t) && !/Lotsamenstelling/.test(t), t);
   await shot("06-werklijst");
+
+  // D201: de ploegleider houdt een lopend lot vast tussen twee stappen; het staat dan apart, met reden en zonder startknop.
+  const holdId = randomUUID(), waiting = page.locator("li.rij", { hasText: lots.in_execution });
+  await call("mes.supervisor", "POST", "/control-recipe-changes/lot-holds", { id: holdId, lot_number: lots.in_execution, reason: "Fictief: menger nakijken", password: "demo" });
+  await page.goto(`${BASIS}/invoer/#/stap/PS3`);
+  await page.getByRole("heading", { name: /^Kan nu niet starten/ }).waitFor();
+  t = await text(waiting);
+  check("Een vastgehouden lot staat in de werklijst als Vastgehouden, zonder startknop", /Vastgehouden/.test(t) && /houdt dit lot vast/.test(t) && await waiting.getByRole("button", { name: "Start", exact: true }).count() === 0, t);
+  await shot("06b-vastgehouden");
+  await call("mes.supervisor", "POST", `/control-recipe-changes/lot-holds/${holdId}/release`, { id: randomUUID(), reason: "Fictief: in orde", password: "demo" });
+  await page.reload();
+  await waiting.getByRole("button", { name: "Start", exact: true }).waitFor();
+  check("Na vrijgeven door de ploegleider kan het lot weer starten", true);
+  await page.goto(`${BASIS}/invoer/#/stap/PS1`);
+  await row.getByRole("button", { name: "Start", exact: true }).waitFor();
+  await page.waitForTimeout(1500);
+
+  // D201: zonder verbinding opnieuw geladen; lijst en receptgegevens komen uit het werkpakket.
+  await context.setOffline(true);
+  await page.reload();
+  await row.getByRole("button", { name: "Start", exact: true }).waitFor();
+  t = await text(row);
+  check("Zonder verbinding na opnieuw laden: het lot staat klaar, met recept en order", /Recept REF-DIR-RECEPT revisie 1/.test(t) && !/Lotsamenstelling/.test(t), t);
   await row.getByRole("button", { name: "Start", exact: true }).click();
+  await page.getByText("Metingen en procesparameters").waitFor();
+  t = await text(page.locator("main"));
+  check("Zonder verbinding gestart, met de grens voor 1200 kg", /1[.]?140/.test(t) && /1[.]?260/.test(t) && t.includes(`Lot-Control Recipe van lot ${job.number}`), t.slice(0, 500));
+  await shot("06c-zonder-verbinding");
+  await context.setOffline(false);
+  let received = [];
+  for (let i = 0; i < 60 && !received.length; i++) { await page.waitForTimeout(500); received = await q("SELECT r.id FROM stapregistratie r JOIN lot l ON l.id=r.lot_id WHERE l.lotnummer=$1", [job.number]); }
+  check("De server neemt de start aan na het herstel van de verbinding", received.length === 1);
+  await page.reload();
   await page.getByRole("heading", { name: "Middelen", exact: true }).waitFor();
   const screen = await text(page.locator("main"));
   check("Het invoerscherm noemt het lot en het lotrecept", screen.includes(`Lot-Control Recipe van lot ${job.number}`) && screen.includes("Lot REF-DIR"), screen.slice(0, 400));

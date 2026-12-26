@@ -7,6 +7,15 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- Laatste bouwpunten van fase 6.1 (D201, migratie 0304):
+  - Metingen op een geweigerde start gaan na afhandeling mee naar "Afgehandeld op de server"; bovenin blijft niets meer rood staan (#195).
+  - De server start werk van een latere dag alleen als de ploegleider het naar voren haalde (#188).
+  - Lots zonder batches: ook zonder verbinding te starten na opnieuw laden, van papier na te voeren, en zichtbaar als Vastgehouden (#193).
+  - Capaciteit per stap rekent met batch of lot en de lotnorm uit het recept (#193).
+  - Knop Herbewerken bij een keuring weggehaald; dat gaat via het portaal Kwaliteit (#194).
+  - Werkuitgifte meldt het als niemand gekwalificeerd is voor een lotfase (#157).
+  - De lijst van een stap blijft staan tijdens het verversen (#190).
+
 - Eindcontrole fase 6.1 (H6, #160): doorlopende proef voor een geweigerde start met de echte server, proeven voor de lotgeschiedenis in de vaste reeks, en de knop Uitleg naast de titel op Verzenden.
 
 - Stap per batch of per lot (K7, #160, #193, D200, migratie 0303):

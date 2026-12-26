@@ -44,8 +44,8 @@ test("K7: het recept kiest rechtstreeks een lot en blokkeert alles wat batches n
   assert.ok(scales.every(x => x.basis !== "lot_quantity"));
   await d.call("PUT", "/requirements/production-mode", { direct_lot: true });
   assert.ok((await blockers()).includes("lot_parameter_scale_missing"), "grondslagen worden niet stil ingevuld");
-  recipe = await directRecipe(k, stam, product, new Date(Date.now() + 1500));
-  await new Promise(r => setTimeout(r, 1700));
+  recipe = await directRecipe(k, stam, product, new Date(Date.now() + 8000));
+  await new Promise(r => setTimeout(r, 8300));
 });
 
 test("K7: plannen geeft één lot met nummer, zonder batches en zonder tweede opdracht", async () => {
@@ -107,11 +107,16 @@ test("K7: uitvoeren per lot op gewone batchstappen, met recept, middel, grondsto
   assert.deepEqual(reg.control_recipe.middelkeuze[0].kandidaten.find((x: any) => x.middel === "M-05").reden ?? null, null, "het eigen geplande middel is niet bezet");
   await fillDirectStep(k, reg, operator, VALUES, "M-05");
   await api(k, "POST", `/registraties/${reg.id}/afronden`, operator);
+  // D201: het lot staat met zijn receptgegevens in het werkpakket, voor starten zonder verbinding.
+  const pack = await api(k, "GET", "/werkvoorraad/werkpakket", operator), packed = pack.lots.find((x: any) => x.lotnummer === first.number);
+  assert.deepEqual([packed.step_code, packed.work_context.product, packed.context.code.startsWith("LCR-"), packed.expectation.attempt, pack.held_lots], ["PS3", "REF-DIR", true, 1, []]);
   // Vasthouden houdt de volgende stap tegen, ook in de werklijst.
   await refused("POST", "/control-recipe-changes/lot-holds", operator, { id: nieuwId(), lot_number: first.number, reason: "Fictief: proef", password: "demo" }, [403]);
   const hold = await api(k, "POST", "/control-recipe-changes/lot-holds", supervisor, { id: nieuwId(), lot_number: first.number, reason: "Fictief: controle", password: "demo" });
   assert.match((await refused("POST", "/registraties", operator, { id: nieuwId(), stapcode: "PS3", lotnummer: first.number }, [409])).fout, /vastgehouden/);
   assert.equal((await api(k, "GET", "/werkvoorraad/PS3", supervisor)).wachtend.length, 0);
+  const heldPack = await api(k, "GET", "/werkvoorraad/werkpakket", operator);
+  assert.deepEqual([heldPack.lots.length, heldPack.held_lots.map((x: any) => [x.lotnummer, x.step_code, x.product])], [0, [[first.number, "PS3", "REF-DIR"]]], "vastgehouden: apart en niet startbaar");
   await api(k, "POST", `/control-recipe-changes/lot-holds/${hold.id}/release`, supervisor, { id: nieuwId(), reason: "Fictief: in orde", password: "demo" });
   const value = await one("SELECT w.grens_min::float8 AS lo,w.grens_max::float8 AS hi FROM fabriek.waarde w JOIN fabriek.veld v ON v.id=w.veld_id WHERE w.stapregistratie_id=$1 AND v.code='S1.2'", [reg.id]);
   assert.deepEqual([value.lo, value.hi], [1425, 1575]);
@@ -161,6 +166,7 @@ test("K7: annuleren vóór de start laat lot en nummer vervallen; een later gepl
   const advanced = await api(k, "POST", `/work-planning/jobs/${lot.job}/advance`, supervisor, { request_id: nieuwId(), expected_change_no: job.change_no, reason: "Fictief: gat in het plan", password: "demo" });
   assert.deepEqual([advanced.status, advanced.lotnummer], ["advanced", lot.number]);
   assert.ok((await api(k, "GET", "/werkvoorraad/PS1", supervisor)).wachtend.some((x: any) => x.nummer === lot.number));
+  assert.ok(!(await api(k, "GET", "/werkvoorraad/werkpakket", operator)).lots.some((x: any) => x.lotnummer === lot.number), "naar voren gehaald werk start alleen met verbinding");
   job = (await api(k, "GET", `/work-planning/jobs/${lot.job}`, supervisor)).job;
   const cancelled = await api(k, "POST", `/work-planning/jobs/${lot.job}/cancel-released`, supervisor, { expected_change_no: job.change_no, reason: "Fictief: klant ziet af", password: "demo" });
   assert.equal(cancelled.lotnummer, lot.number);
@@ -217,4 +223,28 @@ test("K7: twee uitgiften tegelijk maken één lot", async () => {
   const results = await Promise.allSettled([issueDirectLot(k, lot.job), issueDirectLot(k, lot.job, "mes.supervisor.b")]);
   assert.equal(results.filter(r => r.status === "fulfilled").length, 1, JSON.stringify(results));
   assert.equal((await one("SELECT count(*)::int AS n FROM fabriek.lot WHERE lotnummer=$1", [lot.number])).n, 1);
+});
+
+test("D201: papier nainvoeren voor een lot zonder batches, en capaciteit per lot", async () => {
+  const supervisor = await sessie(k, "mes.supervisor"), planner = await sessie(k, "mes.planner");
+  const lot = await planDirectLot(k, stam, recipe, new Date(Date.now() + 2000), null);
+  const change = (await api(k, "GET", `/work-planning/jobs/${lot.job}`, supervisor)).job.change_no;
+  await api(k, "POST", `/work-planning/jobs/${lot.job}/equipment`, planner, { expected_change_no: change, requirement_id: recipe.mixer, equipment_id: await mixer("M-06") });
+  await issueDirectLot(k, lot.job);
+  const began = Date.now() + 100;
+  await new Promise(r => setTimeout(r, 2500));
+  const pc = (await one("SELECT id FROM fabriek.pc WHERE naam='PC-01'")).id, person = (await one("SELECT o.id FROM fabriek.operator o JOIN fabriek.gebruiker g ON g.id=o.gebruiker_id WHERE g.gebruikersnaam='mes.operator'")).id;
+  const paper = (step: string, begin: number, end: number, values: object[], materials: object[] = []) => ({ stapcode: step, nummer: lot.number, pc, operator: person, begin: new Date(begin).toISOString(),
+    eind: new Date(end).toISOString(), reden: "Fictief: server uit", waarden: values, grondstoffen: materials });
+  const value = (code: string) => ({ veldcode: code, setting: VALUES[code][0], gemeten: VALUES[code][1] });
+  await refused("POST", "/nalevering", await sessie(k, "mes.operator", "PC-01"), paper("PS3", began, began + 1000, []), [403]);
+  const context = (await api(k, "GET", "/werkvoorraad/werkpakket", await sessie(k, "mes.operator", "PC-01"))).lots.find((x: any) => x.lotnummer === lot.number).context;
+  const values = [value("S1.1"), value("S1.2")], materials = context.materials.filter((m: any) => m.direction === "input").map((m: any) => ({ code: m.raw_material_code, partij: "P-1", hoeveelheid: m.quantity }));
+  assert.match((await refused("POST", "/nalevering", supervisor, paper("PS1", began - 3600e3, began - 1800e3, values, materials), [409, 422, 400])).fout, /vóór het moment waarop dit lot is uitgegeven/);
+  const done = await refused("POST", "/nalevering", supervisor, paper("PS1", began, began + 1000, values, materials), [201]);
+  assert.deepEqual([done.status, done.lotnummer, done.nageleverd_door], ["afgerond", lot.number, "mes.supervisor"]);
+  assert.equal((await one("SELECT status FROM fabriek.job_order WHERE id=$1", [lot.job])).status, "in_execution");
+  assert.ok((await api(k, "GET", "/werkvoorraad/PS3", supervisor)).wachtend.some((x: any) => x.nummer === lot.number), "de volgende stap staat klaar");
+  const factor = await one("SELECT fabriek.product_step_level(p.id,s.id) AS level,fabriek.product_lot_batches(p.id) AS batches FROM fabriek.product p,fabriek.processtap s WHERE p.code='REF-DIR' AND s.code='PS1'");
+  assert.deepEqual([factor.level, factor.batches], ["lot", 1]);
 });

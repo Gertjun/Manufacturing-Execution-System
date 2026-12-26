@@ -66,6 +66,13 @@ BEGIN
         RAISE EXCEPTION 'Het begin ligt vóór het einde van de vorige stap (%)', to_char(v_vorige, 'DD-MM-YYYY HH24:MI');
     END IF;
 
+    -- D201: vóór de werkuitgifte (lot zonder batches) of de vorming bestond het lot nog niet; zeg dat in gewone taal.
+    IF v_lot IS NOT NULL AND EXISTS (SELECT 1 FROM lot_contract_snapshot c WHERE c.lot_id = v_lot AND p_begin < c.measurement_cutoff) THEN
+        RAISE EXCEPTION 'Het begin ligt vóór het moment waarop dit lot is % (%)',
+            CASE WHEN EXISTS (SELECT 1 FROM lot WHERE id = v_lot AND direct_product_id IS NOT NULL) THEN 'uitgegeven' ELSE 'gevormd' END,
+            (SELECT to_char(c.measurement_cutoff, 'DD-MM-YYYY HH24:MI') FROM lot_contract_snapshot c WHERE c.lot_id = v_lot);
+    END IF;
+
     -- Ook het eigenaarspad controleert de inhoudelijke MES-bevoegdheden.
     -- De oorspronkelijke operator is een historische verklaring, niet de actor.
     IF v_stap.is_lot_stap THEN
@@ -73,10 +80,10 @@ BEGIN
     ELSIF v_batch IS NOT NULL THEN
         SELECT ARRAY[product_id] INTO v_products FROM batch WHERE id=v_batch;
     ELSE
-        SELECT array_agg(product_id) INTO v_products FROM batch WHERE lot_id=v_lot;
+        SELECT array_agg(s.product_id) INTO v_products FROM lot_scope_products(v_lot) s;
     END IF;
     IF coalesce(cardinality(v_products),0)=0 THEN
-        RAISE EXCEPTION 'Geen batches voor papieren nalevering';
+        RAISE EXCEPTION 'Geen product voor papieren nalevering';
     END IF;
     FOREACH v_product IN ARRAY v_products LOOP
         IF NOT authorization_permits(p_gebruiker,'execution.correct',NULL,v_product,NULL)

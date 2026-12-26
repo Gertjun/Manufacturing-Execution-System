@@ -25,9 +25,6 @@ BEGIN
  END IF;
  -- D191: van papier kwam alleen de oude lotvorming binnen; een lot vorm je nu altijd in de lotstap.
  IF v_stap.is_lot_stap THEN PERFORM legacy_lot_formation_retired(); END IF;
- IF EXISTS (SELECT 1 FROM lot WHERE lotnummer=p_nummer AND direct_product_id IS NOT NULL) THEN
-   RAISE EXCEPTION 'Nainvoeren van papier kan nog niet voor een lot zonder batches' USING ERRCODE='55000';
- END IF;
  -- D200: het nummer zegt of het een batch of een lot is; het recept bepaalt of de stap daarbij hoort.
  IF EXISTS (SELECT 1 FROM batch b WHERE b.batchnummer=p_nummer AND batch_in_route(b.id,v_stap.id)
             AND NOT EXISTS (SELECT 1 FROM batch_execution_route(b.id) r WHERE r.processtap_id=v_stap.id)) THEN
@@ -41,8 +38,8 @@ BEGIN
    SELECT id INTO v_lot FROM lot WHERE lotnummer=p_nummer FOR UPDATE;
    IF NOT FOUND THEN RAISE EXCEPTION 'Onbekend lot'; END IF;
    PERFORM 1 FROM batch WHERE lot_id=v_lot ORDER BY id FOR SHARE;
-   SELECT array_agg(product_id) INTO v_products FROM batch WHERE lot_id=v_lot;
-   IF coalesce(cardinality(v_products),0)=0 THEN RAISE EXCEPTION 'Lot zonder batchleden'; END IF;
+   SELECT array_agg(s.product_id) INTO v_products FROM lot_scope_products(v_lot) s;
+   IF coalesce(cardinality(v_products),0)=0 THEN RAISE EXCEPTION 'Lot zonder bekend product'; END IF;
  END IF;
  FOREACH v_product IN ARRAY v_products LOOP
    IF NOT authorization_permits(v_actor,'execution.correct',NULL,v_product,NULL)

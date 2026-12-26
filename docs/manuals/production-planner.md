@@ -1,6 +1,6 @@
 # Handleiding Production Planner
 
-DOC6 · concept, bijgewerkt op schema 0302 · nog niet praktijkgevalideerd (zie [README](README.md)). Lees eerst [Begrippen](gedeeld/begrippen.md) en [Werken in het MES](gedeeld/werken-in-het-mes.md).
+DOC6 · concept, bijgewerkt op schema 0304 · nog niet praktijkgevalideerd (zie [README](README.md)). Lees eerst [Begrippen](gedeeld/begrippen.md) en [Werken in het MES](gedeeld/werken-in-het-mes.md).
 
 ## Doel en toepassingsgebied
 
@@ -33,7 +33,7 @@ Een vrijgegeven receptrevisie voor het product (zie [Process Engineer](process-e
 | 6 | Na de uitgifte: Bezetting toont de **Control Recipe** (revisie 1, vrijgavebaseline) en de vastgelegde herleiding van berekeningen. Wijzigen kan alleen na intrekking door de Manufacturing Manager; het batchnummer blijft bij intrekken en opnieuw uitgeven. | — |
 | 7 | Wijzigen en annuleren: een batch die nog niet is uitgegeven, verplaats je met **Tijd wijzigen**; controleer hem daarna opnieuw. Een geplande batch annuleer je met reden; een lot zonder open batches met **Lot annuleren**. Met **Lot kiezen** of **Ander lot** deel je een batch in of om, ook als hij al loopt of klaar is en ook bij een lot van een andere order met hetzelfde product. Wisselen vraagt een reden en kan tot het lot is gevormd; de ploegleider mag dit ook. Een lot vormt pas een lot als geen batch meer gepland, uitgegeven of in uitvoering is. | De batch staat als geannuleerd. |
 | 8 | **Stappen plannen** per dag en stap: Toevoegen, volgorde, opmerking. Een ⚠ betekent dat de vorige stap niet op tijd is, niet bij de route hoort of de stap te vol is; plannen mag dan toch. In de lotstap plan je niets apart. | De operator ziet de planning bovenaan in het invoerscherm. |
-| 9 | **Capaciteit**: per product en stap wat een stap aankan (kg per uur, dag of maand) en afwijkende dagen. | Geen "nog invullen" meer voor de stappen die je plant. |
+| 9 | **Capaciteit**: per product en stap wat een stap aankan (kg per uur, dag of maand) en afwijkende dagen. Of een stap per batch of per lot telt en hoeveel batches in een lot gaan, komt uit het vrijgegeven recept. | Geen "nog invullen" meer voor de stappen die je plant. |
 
 ## Uitgewerkt voorbeeld (fictief)
 
@@ -51,6 +51,7 @@ Order 3000 kg PRD-A, lot WR-… in KET-HAL met lotnorm 3 (goedkeuring bij afwijk
 | Receptrevisie is op het geplande begin niet de effectieve vrijgave | Begin vóór de vrijgave of na intrekking | Begin later zetten of een geldige revisie kiezen |
 | lotregel / aantal past niet | Lotnorm wijkt af van het recept | De lotnorm van de receptrevisie overnemen |
 | Middel hoort niet bij de vereiste middelklasse / ligt buiten het gebied | Verkeerd middel | Een kandidaat uit de lijst kiezen |
+| Niemand heeft een geldige kwalificatie voor een lotfase van dit recept | De lotfase vraagt een training die nu niemand heeft | Laat Kwaliteit of de beheerder de kwalificatie regelen, of laat Process Engineering het recept nakijken |
 | Dit product heeft geen lotnummering | Lot zonder batches, maar de nummering ontbreekt | Stel de lotnummers in bij Planning → Producten |
 | De samenstelling van een gevormd lot ligt vast | Het lot is al gevormd | Wisselen kan niet meer; overleg met Kwaliteit |
 | De batch is intussen anders ingedeeld | Een collega was je voor | Vernieuw het scherm en kijk opnieuw |

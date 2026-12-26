@@ -912,6 +912,14 @@ export async function executionContextTests({ browser, origin, check }) {
       const shown = { rows: await row("B-2026-1751").count(), title: await title(), hash: await page.evaluate(() => location.hash) };
       check("B4-04 waarden bevestigen en dan naar een stap: de registratie verschijnt daar niet overheen " + (shown.rows === 1 && shown.title === "Process Step 2" ? "" : JSON.stringify(shown)), shown.rows === 1 && shown.title === "Process Step 2");
     });
+    // #190 (D201): bij verversen blijft de lijst staan tot de nieuwe er is; vroeger was het scherm dan even leeg.
+    await step2("190 verversen van een stap", async () => {
+      server.startDelay = 0; await resetTo("#/stap/PS2"); await row("B-2026-1751").waitFor(); const inner = server.answer;
+      server.answer = async (url, request) => { if (url.pathname === "/werkvoorraad/PS2") await new Promise((r) => setTimeout(r, 1500)); return inner(url, request); };
+      await page.evaluate(async () => { const { stapScherm } = await import("/invoer/src/schermen/werk.ts"); void stapScherm("PS2"); }); await page.waitForTimeout(500);
+      const during = { rows: await row("B-2026-1751").count(), title: await title() }; await page.waitForTimeout(2000); server.answer = inner;
+      check("190 de lijst van de stap blijft staan tijdens het verversen", during.rows === 1 && during.title === "Process Step 2" && (await row("B-2026-1751").count()) === 1);
+    });
     await step2("B4-04 batchbesluit verlaten", async () => {
       server.history = { batchnummer: "B-2026-1751", status: "in_productie", lotnummer: null, product: "P1", registraties: [], besluiten: [], rework: null }; server.registrations.set(REG, registration());
       const inner = server.answer, decision = "POST /batches/B-2026-1751/besluiten"; let answered = 0;

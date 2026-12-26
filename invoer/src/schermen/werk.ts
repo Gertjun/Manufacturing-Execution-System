@@ -14,7 +14,7 @@ import { phaseDiffers } from "../../../gedeeld/input-case";
 import { workContextText } from "../../../gedeeld/work-context";
 import { completionBlockText } from "./registration-presentation";
 import { zetScanActie } from "../scan";
-import { confirmedSince, withConfirmedWork, currentWork, geldig, isBlockedInPackage, leesWerkpakket, storedPcSteps, storePcSteps, vernieuwWerkpakket, toepassingsStart, type ApplicationSelection, type PakketBatch } from "../werkpakket";
+import { confirmedSince, withConfirmedWork, currentWork, withHeldLots, geldig, isBlockedInPackage, leesWerkpakket, storedPcSteps, storePcSteps, vernieuwWerkpakket, toepassingsStart, type ApplicationSelection, type PakketBatch } from "../werkpakket";
 
 /** Wat er lokaal al gebeurd is maar nog niet in de werkvoorraad van de server staat. */
 async function lokaleAanpassingen() {
@@ -162,7 +162,8 @@ export async function stappenScherm() {
     const blocked = s.is_lot_stap ? 0 : Math.min(waiting, ready.filter((b) => isBlockedInPackage(b, s.code, pakket!.version, !overzicht.vers)).length);
     const formable = s.is_lot_stap ? lots?.formable ?? 0 : 0;
     const wachtend = waiting - blocked + formable;
-    const notYet = s.is_lot_stap ? lots?.notReady ?? 0 : blocked;
+    const heldLots = pakket?.held_lots?.filter((x) => x.step_code === s.code).length ?? 0; // D201
+    const notYet = s.is_lot_stap ? lots?.notReady ?? 0 : blocked + heldLots;
     return h(
       "a",
       { class: open > 0 ? "tegel bezig" : wachtend > 0 ? "tegel" : "tegel leeg", href: `#/stap/${s.code}` },
@@ -502,6 +503,7 @@ function startNotices(notices: Werkvoorraad["start_notices"]) {
 }
 
 let latestStepDraw = 0;
+let drawnList: { element: Element; code: string; person: ReturnType<typeof currentPerson> } | null = null;
 /** Een nieuwere opvraag van de lijst vervangt een oudere. Mislukt de nieuwste, dan nooit blijven laden (G-H1-B5-04, D181). */
 export async function stapScherm(code: string) {
   const current = vastHouden(), draw = ++latestStepDraw;
@@ -515,7 +517,9 @@ export async function stapScherm(code: string) {
 }
 async function drawStep(code: string, isLatest: () => boolean) {
   const actueel = vastHouden();
-  toon(h("h1", {}, code), laden());
+  // #190 (D201): bij verversen blijft de lijst van deze persoon staan tot de nieuwe er is, geen leeg scherm tussendoor.
+  const shown = document.querySelector("#scherm [data-step-list]");
+  if (!(shown && drawnList?.element === shown && drawnList.code === code && isCurrentPerson(drawnList.person))) toon(h("h1", {}, code), laden());
   const s = (await stappen()).find((x) => x.code === code);
   if (!s) {
     if (isLatest()) toon(h("h1", {}, "Onbekende stap"), h("a", { href: "#/stappen" }, "Terug naar de stappen"));
@@ -539,6 +543,7 @@ async function drawStep(code: string, isLatest: () => boolean) {
   // G-H1-B2-01 (D178): per batch of lot de nieuwste van lijst en pakket.
   // #184: wat de server daarna op deze pc nog bevestigde, gaat voor.
   if (!vers) w = withConfirmedWork(currentWork(w, listRequestedAt, pakket, s), await confirmedSince(Math.max(listRequestedAt, pakket?.requestedAt ?? 0)), s);
+  if (!s.is_lot_stap) w = withHeldLots(w, listRequestedAt, pakket, s);
   const localState = await lokaleAanpassingen();
   w = pasAan(s, w, localState);
   const [plan, stil, teKeuren, keuzes] = await Promise.all([planVandaag(code), lopendeStilstand(code),
@@ -557,9 +562,9 @@ async function drawStep(code: string, isLatest: () => boolean) {
   const reportButton = opVloer ? h("button", { class: "knop", hidden: !!stil, onclick: () => stilstandMelden(s, !!stil, opnieuw) }, "Stilstand melden") : null;
   const kop = h(
     "div",
-    { class: "kop" },
+    { class: "kop", "data-step-list": code },
     h("div", {}, h("h1", {}, s.naam), h("p", { class: "sub" },
-      isKeuring ? `Keuring door Kwaliteit, per ${s.niveau === "batch" ? "batch" : "lot"}. Start de keuring, meet en geef vrij, laat herbewerken of keur af.`
+      isKeuring ? `Keuring door Kwaliteit, per ${s.niveau === "batch" ? "batch" : "lot"}. Start de keuring, meet en geef vrij of keur af. Herbewerken gaat via het portaal Kwaliteit.`
         : s.is_lot_stap ? "Hier worden batches één lot. De planner of de ploegleider bepaalt welke batches in een lot gaan." : levelText(s.niveau, w))),
     h("div", { class: "kop-rechts" },
       vers ? null : h("span", { class: "label label-info" }, "Laatst bekende stand"),
@@ -580,7 +585,8 @@ async function drawStep(code: string, isLatest: () => boolean) {
   // H1a: een bekende hold verhindert zowel klikken als scannen. De server blijft
   // leidend bij een hold die na het ophalen van de werkvoorraad is opgelegd.
   const knownHold = (x: Werkvoorraad["wachtend"][number]) =>
-    x.soort === "batch" && pakketVan(x.nummer)?.held === true;
+    x.held === true || x.soort === "batch" && pakketVan(x.nummer)?.held === true;
+  const heldMessage = (x: Werkvoorraad["wachtend"][number], next: string) => `De ploegleider houdt ${x.soort === "batch" ? "deze batch" : "dit lot"} vast. ${next} kan pas na vrijgeven.`;
   // De uitkomst van een start hoort bij wie startte; een ander krijgt uitleg, niet de uitkomst zelf (D180, D181).
   const explainToOther = (person: ReturnType<typeof currentPerson>, action: string, nr: string) => {
     if (isCurrentPerson(person)) return false;
@@ -590,7 +596,7 @@ async function drawStep(code: string, isLatest: () => boolean) {
   const startWaiting = async (x: Werkvoorraad["wachtend"][number], context: ReturnType<typeof recepttoepassingContext>) => {
     const person = currentPerson(), stillOpen = keepScreen();
     try {
-      if (knownHold(x)) throw new Error("De ploegleider houdt deze batch vast. Een nieuwe stap start pas na vrijgeven.");
+      if (knownHold(x)) throw new Error(heldMessage(x, "Een nieuwe stap starten"));
       if (context.blocked) throw new Error(context.label ?? "Recepttoepassing ontbreekt.");
       const reg = await startStap(s.code, x.soort === "batch" ? { batchnummer: x.nummer } : { lotnummer: x.nummer }, context, x.product, x.herbewerking, x.lot_contract_required, x.start_expectation);
       if (stillOpen()) location.hash = `#/reg/${reg.id}`;
@@ -616,7 +622,7 @@ async function drawStep(code: string, isLatest: () => boolean) {
       return true;
     };
     try {
-      if (knownHold(x)) throw new Error("De ploegleider houdt deze batch vast. Een nieuwe stap start pas na vrijgeven.");
+      if (knownHold(x)) throw new Error(heldMessage(x, "Een nieuwe stap starten"));
       if (context.blocked) throw new Error(context.label ?? "Recepttoepassing ontbreekt.");
       const reg = await restartStep(start, context, x.product, x.start_expectation);
       if (actueel()) location.hash = `#/reg/${reg.id}`;
@@ -660,7 +666,7 @@ async function drawStep(code: string, isLatest: () => boolean) {
                   h("div", { class: "rij-info" }, x.herbewerking
                     ? [x.product, `Terug naar deze stap: ${x.herbewerking}`].filter(Boolean).join(" · ")
                     : [x.product, eerste ? "Nog niet gestart" : x.sinds ? `Beschikbaar sinds ${tijd(x.sinds)}` : ""].filter(Boolean).join(" · ")), context.label ? h("div", { class: "rij-info recepttoepassing" }, context.label) : null,
-                  held ? h("p", { class: "sub" }, "De ploegleider houdt deze batch vast. Starten kan pas na vrijgeven.") : null,
+                  held ? h("p", { class: "sub" }, heldMessage(x, "Starten")) : null,
                   refused ? h("p", { class: "sub" }, refusedText(refused)) : null,
                   x.soort === "lot" && !x.work_context ? lotComposition(x.nummer) : null),
                 (() => {
@@ -705,6 +711,7 @@ async function drawStep(code: string, isLatest: () => boolean) {
   // Middelstilstand mag nooit het laden van de bestaande stapregistraties blokkeren.
   const middelContainer=h("div",{});
   toon(kop, stil ? stilstandBlok(stil, s, opVloer, opnieuw) : null, middelContainer, startNotices(w.start_notices), planBlok(plan), ...bezig, ...wachtKwaliteit, ...klaar);
+  drawnList = { element: kop, code, person: currentPerson() };
   if(opVloer&&s.soort==="proces"){
     const load=middelstilstandBlok(s,opnieuw,()=>actueel()&&middelContainer.isConnected);
     equipmentLoad={step:s.code,done:load.catch(()=>null)};

@@ -900,13 +900,13 @@ function teken(reg: Registratie) {
 
   // Kritische besluiten alleen rechtstreeks en persoonlijk bevestigd.
   const nummer = reg.batchnummer ?? reg.lotnummer;
-  const besluit = async (b: "vrijgegeven" | "herbewerken" | "afgekeurd", reden: string | null, drawAnswer: ReturnType<typeof keepAnswer>, stap?: string) => {
+  const besluit = async (b: "vrijgegeven" | "afgekeurd", reden: string | null, drawAnswer: ReturnType<typeof keepAnswer>) => {
     if (!magBeslissen) return melding("Actuele online beslisbevoegdheid vereist", "fout");
     const r = await vraag("Persoonlijke bevestiging", [{ naam: "wachtwoord", label: "Je eigen wachtwoord", type: "password" }], "Besluit bevestigen");
     if (!r) return; // was het intussen iemand anders, dan heeft het venster dat al gemeld (D177)
-    try { reg = await beslisKeuring(reg, b, reden, r.wachtwoord, stap); }
+    try { reg = await beslisKeuring(reg, b, reden, r.wachtwoord); }
     catch (e) { melding(e instanceof GeenVerbinding ? "Geen bevestiging ontvangen. Controleer de serverstatus voordat je opnieuw beslist." : (e as Error).message, "fout"); return; }
-    const outcome = b === "vrijgegeven" ? `${nummer} vrijgegeven` : b === "herbewerken" ? `${nummer}: herbewerking aangemaakt` : `${nummer} afgekeurd`;
+    const outcome = b === "vrijgegeven" ? `${nummer} vrijgegeven` : `${nummer} afgekeurd`;
     melding(outcome, b === "afgekeurd" ? "info" : "ok");
     await drawAnswer(reg, outcome);
   };
@@ -917,18 +917,6 @@ function teken(reg: Registratie) {
       `${afw ? `Let op: ${afw} ${afw === 1 ? "meting wijkt" : "metingen wijken"} af. ` : ""}Daarna kan de batch of het lot door naar de volgende stap.`, "Vrijgeven");
     if (ok) await besluit("vrijgegeven", null, drawAnswer);
   }));
-  const herbewerken = h("button", { class: "knop", onclick: bezigBij(async () => {
-    const stillOpen = keepScreen(), drawAnswer = keepAnswer();
-    const alle = (await stappen()).filter((s) => s.niveau === reg.niveau && !s.is_lot_stap);
-    if (!stillOpen()) return; // nog niets bevestigd (D181)
-    const tot = alle.findIndex((s) => s.code === reg.stapcode);
-    const keuze = (tot >= 0 ? alle.slice(0, tot + 1) : alle).reverse();
-    const r = await vraag(`${nummer} herbewerken`, [
-      { naam: "stap", label: "Terug naar stap", opties: keuze.map((s): [string, string] => [s.code, `${s.code} ${s.naam}`]), waarde: reg.stapcode },
-      { naam: "reden", label: "Reden" },
-    ], "Herbewerken", "De batch of het lot gaat terug naar de gekozen stap en doet daarna alle volgende stappen opnieuw.");
-    if (r) await besluit("herbewerken", r.reden, drawAnswer, r.stap);
-  }) }, "Herbewerken");
   const afkeuren = h("button", { class: "knop knop-gevaar", onclick: bezigBij(async () => {
     const drawAnswer = keepAnswer();
     const r = await vraag(`${nummer} afkeuren`, [{ naam: "reden", label: "Reden van afkeur" }], "Afkeuren",
@@ -1004,7 +992,7 @@ function teken(reg: Registratie) {
     grondstoffen.length ? h("h2", { class: "tussenkop-invoer" }, "Grondstoffen (werkelijk gebruikt)") : null,
     grondstoffen.length ? h("div", { class: "formulier" }, grondstoffen) : null,
     (magInvoeren || (isKwaliteit && (reg.status === "open" || keuringOpen) && metKwaliteit) || (magAfronden && reg.status === "open") || (magBeslissen && keuringOpen))
-      ? h("div", { class: "balk-onder" }, h("div", {}, hint, magInvoeren || isKwaliteit ? opslaan : null, magAfronden && reg.status === "open" ? afronden : null, magBeslissen && keuringOpen ? [vrijgeven, herbewerken, afkeuren] : null)) : null,
+      ? h("div", { class: "balk-onder" }, h("div", {}, hint, magInvoeren || isKwaliteit ? opslaan : null, magAfronden && reg.status === "open" ? afronden : null, magBeslissen && keuringOpen ? [vrijgeven, afkeuren] : null)) : null,
   );
   werkBij();
   if (equipmentButtons.length) {

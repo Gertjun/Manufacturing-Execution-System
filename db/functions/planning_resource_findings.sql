@@ -1,8 +1,12 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
-CREATE OR REPLACE FUNCTION planning_resource_findings(p_job uuid,p_dispatch boolean) RETURNS text[]
-LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+CREATE OR REPLACE FUNCTION fabriek.planning_resource_findings(p_job uuid, p_dispatch boolean)
+ RETURNS text[]
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
 DECLARE j job_order%ROWTYPE; ctx record; f text[]:='{}'; r record; s jsonb; at timestamptz;
 BEGIN
     SELECT * INTO j FROM job_order WHERE id=p_job;
@@ -55,10 +59,17 @@ BEGIN
             f:=array_append(f,'equipment_overlap');
         END IF;
     END LOOP;
+    -- #157 (D201): een lotfase krijgt haar mensen pas op de vloer. Heeft niemand de kwalificatie, dan loopt het lot daar zeker vast.
+    IF p_dispatch AND EXISTS (SELECT 1 FROM recipe_personnel_requirement q WHERE q.recipe_version_id=ctx.recipe_version_id
+                AND recipe_element_lot_only(q.procedural_element_id)
+                AND NOT EXISTS (SELECT 1 FROM personnel_qualification x JOIN gebruiker g ON g.id=x.user_id AND g.actief
+                                 WHERE x.qualification_code=q.qualification_code AND planning_qualified(x.user_id,q.qualification_code,at))) THEN
+        f:=array_append(f,'lot_qualification_unavailable');
+    END IF;
     IF EXISTS (SELECT 1 FROM job_order_personnel_plan p JOIN recipe_personnel_requirement q ON q.id=p.recipe_personnel_requirement_id
                 WHERE p.job_order_id=j.id AND p.removed_at IS NULL AND p.user_id IS NOT NULL
                   AND NOT planning_qualified(p.user_id,q.qualification_code,at)) THEN
         f:=array_append(f,'qualification_missing');
     END IF;
     RETURN f;
-END $$;
+END $function$;

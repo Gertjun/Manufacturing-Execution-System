@@ -8,8 +8,9 @@ import { heeftProductRecht, rechtenOnline } from "../rechten";
 import type { Registratie } from "../types";
 import { caseAction, caseSubject, phaseText, type InputCaseContext } from "../../../gedeeld/input-case";
 import { reworkText, type Rework } from "../../../gedeeld/rework";
+import { toonGetal } from "../../../gedeeld/markering";
 import { bezigBij, disclosure, h, laden, melding, tijd, toon, vastHouden, vraag } from "../ui";
-import { acties, afgeschermdeActies, archivedActions, confirmOwnLeftover, createsRegistration, currentQueueVersion, forwardLeftover, hasCaseLink, hasConfirmedCase, isArchived, leftoverOfOthers, onQueueChanged, ownLeftoverInput, queueStatus, reconcileInputCases, refreshQueueStatus, STALE_TAB_MESSAGE, verwerk, verwijder, type Actie } from "../wachtrij";
+import { acties, afgeschermdeActies, archivedActions, archivedWithStart, confirmOwnLeftover, createsRegistration, currentQueueVersion, forwardLeftover, hasCaseLink, hasConfirmedCase, isArchived, leftoverOfOthers, onQueueChanged, ownLeftoverInput, queueStatus, reconcileInputCases, refreshQueueStatus, STALE_TAB_MESSAGE, verwerk, verwijder, type Actie } from "../wachtrij";
 
 interface BatchDetail {
   rework?: Rework | null;
@@ -27,6 +28,14 @@ interface LotDetail {
   status: string;
   batches: string[];
   registraties: Registratie[];
+}
+
+/** De ingevoerde metingen van een bewaarde regel, om na te lezen (#195). */
+function enteredValues(a: Actie): string {
+  const values = (a.body as { waarden?: { veldcode?: unknown; gemeten?: unknown }[] } | undefined)?.waarden;
+  const text = Array.isArray(values) ? values.filter((w) => typeof w?.veldcode === "string" && typeof w.gemeten === "number")
+    .map((w) => `${w.veldcode}: ${toonGetal(w.gemeten as number)}`).join(", ") : "";
+  return text ? ` Ingevoerd: ${text}.` : "";
 }
 
 const statusTekst: Record<string, string> = {
@@ -265,15 +274,16 @@ async function renderQueueScreen(reconcile: boolean) {
       "li",
       { class: `rij wachtrij-${voorBeoordeling ? "beoordeling" : a.status}` },
       h("div", {}, h("div", { class: "rij-hoofd" }, a.omschrijving), h("div", { class: "rij-info" }, tijd(a.aangemaakt), a.operatornaam ? ` · ${a.operatornaam}` : ""),
-        a.fout ? h("div", { class: "label-buiten_grens", style: "font-weight:700" }, a.fout) : null,
+        a.fout && !archivedWithStart(a) ? h("div", { class: "label-buiten_grens", style: "font-weight:700" }, a.fout) : null,
         bevestigd ? h("div", { class: "rij-info" }, "Centraal bewaard voor beoordeling; gaat na afhandeling naar Afgehandeld.")
+          : archivedWithStart(a) ? h("div", { class: "rij-info" }, `Hoorde bij een geweigerde start die is afgehandeld. Bewaard op deze pc; is nooit verstuurd.${enteredValues(a)}`)
           : archived ? h("div", { class: "rij-info" }, "Centraal beoordeeld. Bewaard op deze pc; wordt niet opnieuw verstuurd.")
           : a.caseStatus === "missing" ? h("div", { class: "rij-info" }, "Eerder centraal bevestigd, nu niet meer. Laat dit beoordelen.")
           : a.serverRejected ? h("div", { class: "rij-info" }, "Centrale bevestiging ontbreekt nog; blijft op deze pc staan.") : null),
       bevestigd
         ? h("span", { class: "label label-info" }, "Ter beoordeling")
         : archived
-        ? h("span", { class: "label" }, a.caseStatus === "rejected" ? "Afgewezen" : "Afgehandeld")
+        ? h("span", { class: "label" }, archivedWithStart(a) ? "Niet verstuurd" : a.caseStatus === "rejected" ? "Afgewezen" : "Afgehandeld")
         : voorBeoordeling
         ? h("span", { class: "label label-wacht" }, "Beoordeling nodig")
         : a.status === "fout"
@@ -356,7 +366,7 @@ async function renderQueueScreen(reconcile: boolean) {
     h("h2", {}, "Wacht op verzending"),
     wacht.length ? h("ul", { class: "lijst" }, wacht.map(rij)) : h("p", { class: "leeg" }, centraal.length || beoordeling.length || fouten.length || afgeschermd ? "Geen eigen acties klaar voor verzending." : "Alles is verstuurd."),
     archiveRows.length ? h("details", { class: "archief", ...(archiveWasOpen ? { open: "" } : {}) }, h("summary", {}, `Afgehandeld op de server (${archiveRows.length})`),
-      h("p", {}, "Centraal afgewezen of afgehandeld. Deze regels blijven op deze pc bewaard en worden niet opnieuw verstuurd."),
+      h("p", {}, "Centraal afgewezen of afgehandeld, met de invoer die op zo'n geweigerde start volgde. Deze regels blijven op deze pc bewaard en worden niet opnieuw verstuurd."),
       h("ul", { class: "lijst archief-lijst" }, archiveRows.map(rij))) : null,
     h("h2", {}, "Mijn zaken ter beoordeling"),
     zaken === null ? h("p", { class: "leeg" }, "Alleen zichtbaar met verbinding.")

@@ -1471,3 +1471,11 @@ BEGIN
    GRANT EXECUTE ON FUNCTION fabriek.recipe_set_step_level(uuid,integer,uuid,text),fabriek.batch_execution_route(uuid),fabriek.batch_own_route_bounds() TO mes_app;
  END IF;
 END $$;
+
+-- 0304 (D201): capaciteitsschatting volgens het geldende recept, alleen lezen.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=304) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.product_recipe_version(uuid),fabriek.product_step_level(uuid,uuid),fabriek.product_lot_batches(uuid) TO mes_app;
+ END IF;
+END $$;

@@ -664,7 +664,7 @@ interface CapRegel {
   /** Sinds 0.57.0 (#90, D80): capaciteit in kg per dag, een oude regel in stuks, en het gewicht van één batch of lot. */
   kg_per_dag?: number | null; stuks_per_dag?: number | null; gewicht?: number | null;
 }
-interface CapProduct { id: string; code: string; naam: string; batchgewicht_kg: number | null }
+interface CapProduct { id: string; code: string; naam: string; batchgewicht_kg: number | null; lot_batches?: number }
 interface Capaciteit {
   per_stap: CapRegel[];
   nog_invullen: number;
@@ -783,7 +783,7 @@ function capaciteitPerStap(regels: CapRegel[], nogInvullen: number, uren: number
   const gewichtZetten = async (p: CapProduct) => {
     const r = await vraag(`Gewicht per batch van ${p.code}`, [
       { naam: "kg", label: "Gewicht per batch (kg)", type: "getal", waarde: p.batchgewicht_kg ? kgGetal(p.batchgewicht_kg, 3).replace(/\./g, "") : "", controle: kgCheck },
-    ], "Opslaan", "Hiermee rekent het systeem de kilogrammen om naar batches en lots per dag. Voor deze capaciteitsschatting telt een lot als 4 batches, ook als het recept een andere lotnorm heeft. Voor de pilot een vast gewicht per product.");
+    ], "Opslaan", "Hiermee rekent het systeem de kilogrammen om naar batches en lots per dag. Het aantal batches per lot komt uit het recept; zonder recept telt een lot als 4 batches. Maakt het recept een lot zonder batches, vul dan het gewicht per lot in. Voor de pilot een vast gewicht per product.");
     if (r) await wijzig(() => stuur("PATCH", `/planning/producten/${p.id}`, { batchgewicht_kg: leesKg(r.kg) }), "Gewicht opgeslagen", refresh);
   };
   const weg = (x: CapRegel) => wijzig(() => opslaan(x, null), "Weggehaald", refresh);
@@ -806,7 +806,8 @@ function capaciteitPerStap(regels: CapRegel[], nogInvullen: number, uren: number
               h("div", {}, h("h2", { style: "margin:0" }, `${code} – ${rijen[0].productnaam}`),
                 zonderGewicht
                   ? h("p", { class: "label-nog-invullen" }, "Gewicht per batch nog invullen")
-                  : p ? h("p", { class: "sub" }, `Gewicht per batch ${kgTekst(p.batchgewicht_kg!, 3)}, een lot van 4 batches ${kgTekst(p.batchgewicht_kg! * 4, 3)} (schatting)`) : null,
+                  : p ? h("p", { class: "sub" }, p.lot_batches === 1 ? `Gewicht per batch of lot ${kgTekst(p.batchgewicht_kg!, 3)} (schatting)`
+                    : `Gewicht per batch ${kgTekst(p.batchgewicht_kg!, 3)}, een lot van ${p.lot_batches ?? 4} batches ${kgTekst(p.batchgewicht_kg! * (p.lot_batches ?? 4), 3)} (schatting)`) : null,
                 h("p", { class: open.length ? "label-nog-invullen" : "sub" }, open.length ? `${open.length === 1 ? "1 stap" : `${open.length} stappen`} nog invullen` : "Alle stappen van de route ingevuld")),
               (magPlannen() || magProductBeheren())
                 ? h("div", { class: "knoppen-klein" },

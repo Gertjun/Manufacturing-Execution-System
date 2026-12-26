@@ -1520,3 +1520,17 @@ Uitwerking van D160/K4 en K5. Migratie 0294 (alleen lezen), geen nieuwe bevoegdh
 - **Blijft zoals het was:** bestaande recepten, batches en lots, en batches zonder recept. De productroute in Planning houdt haar eigen volgorde.
 - **Beperking:** de capaciteit van een stap rekent nog met het gewicht dat bij de instelling in Beheer hoort (een lot telt als vier batches). Het is een indicatie (K9), dus dit houdt niets tegen (#193).
 - Migratie 0303. Geen nieuwe rollen of rechten.
+
+## D201 – Laatste bouwpunten van fase 6.1 (#157, #188, #190, #193, #194, #195; 26 december 2026)
+
+Akkoord van Geert op 26 december 2026: eerst deze punten afmaken, daarna pas het Windows-pakket.
+
+- **Invoer op een geweigerde start (#195, wijzigt D164 en D171).** Sluit de ploegleider de zaak van een geweigerde start, dan gaan de metingen die de pc daarop vasthield mee naar "Afgehandeld op de server". Ze blijven op de pc leesbaar, met de ingevoerde waarden, en worden nooit verstuurd. Alleen invoer die de pc zelf tegenhield; invoer met een eigen zaak houdt haar eigen afhandeling.
+- **Werk van een latere dag (#188).** De server start een geplande batch pas op zijn plandag, tenzij de ploegleider hem naar voren haalde (D186). Dit geldt ook voor papier nainvoeren. Voor een start zonder verbinding telt het moment van de handeling.
+- **Lots zonder batches (#193, wijzigt D199).** Ze staan in het werkpakket en kunnen dus ook na opnieuw laden zonder verbinding starten, behalve als ze naar voren zijn gehaald. Papier nainvoeren kan, vanaf het moment van uitgifte. Een vastgehouden lot staat in de werklijst als Vastgehouden. Het werkpakket geeft die apart door (`held_lots`), zodat een ouder scherm ze niet als startbaar leest (D18).
+- **Capaciteit per stap (#193, wijzigt D200)** volgt het niveau en de lotnorm uit het nu geldende recept. Zonder recept blijft een lot vier batches. Het blijft een indicatie (K9).
+- **Knop Herbewerken bij een keuring (#194)** is van het invoerscherm weg; de server weigerde hem altijd. Een herbewerking maak je in het portaal Kwaliteit. Hoe een open keuring en een herbewerking het best samengaan, hoort bij fase 8 (#125).
+- **Startblokkades (#157).** Alle startcontroles zijn nagelopen; zie [de lijst](docs/mes/CONTROL-RECIPE-EXECUTION.md#startcontroles-en-waar-ze-eerder-worden-gemeld). Eén ontbrak: heeft niemand een geldige kwalificatie voor een lotfase, dan houdt dat nu de werkuitgifte tegen.
+- **Verversen van een stap (#190).** De lijst blijft staan tot de nieuwe er is. Voorheen was het scherm dan even leeg; dat verklaart de wisselvallige proef B4-04.
+
+Migratie 0304. Geen nieuwe rollen of rechten.

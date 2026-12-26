@@ -3638,6 +3638,11 @@ describe("#117.4/#118/#119 werkplanning en werkvrijgave API", () => {
     assert.equal(geweigerd.status,409,JSON.stringify(geweigerd.body)); assert.match(geweigerd.body.fout,/niet \(meer\) vrijgegeven/);
     const opnieuw=await call("POST","/releases",sv,{request_id:randomUUID(),job_order_ids:[j1.id],expected_released_ids:[j1.id],rush:false,reason:null,valid_until:null,password:"demo"});
     assert.equal(opnieuw.items[0].batchnummer,nrs[0]);
+    // #188 (D201): werk van een latere dag start pas als de ploegleider het naar voren haalt.
+    const teVroeg=await verzoek("POST","/registraties",opa,{stapcode:eerste,batchnummer:nrs[0]});
+    assert.equal(teVroeg.status,409); assert.match(teVroeg.body.fout,/staat pas op 01-05-2027 gepland/);
+    const nu=(await call("GET",`/jobs/${j1.id}`,sv)).job;
+    await call("POST",`/jobs/${j1.id}/advance`,sv,{request_id:randomUUID(),expected_change_no:nu.change_no,reason:"Fictief: gat in het plan",password:"demo"});
     const gestart=await verzoek("POST","/registraties",opa,{stapcode:eerste,batchnummer:nrs[0]});
     assert.equal(gestart.status,201,JSON.stringify(gestart.body));
     assert.equal((await call("GET",`/jobs/${j1.id}`,pl)).job.status,"in_execution");

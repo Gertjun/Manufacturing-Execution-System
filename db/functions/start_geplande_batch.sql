@@ -7,7 +7,7 @@ CREATE OR REPLACE FUNCTION fabriek.start_geplande_batch()
  SECURITY DEFINER
  SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
 AS $function$
-DECLARE v_batch batch%ROWTYPE; v_revision uuid; v_step control_recipe_step%ROWTYPE; v_eerste uuid; v_eerste_snapshot uuid;
+DECLARE v_batch batch%ROWTYPE; v_revision uuid; v_step control_recipe_step%ROWTYPE; v_eerste uuid; v_eerste_snapshot uuid; v_too_early boolean;
 BEGIN
     IF NEW.batch_id IS NULL THEN PERFORM direct_lot_start(NEW.lot_id); RETURN NEW; END IF;
     -- Een wachtend rijslot vernieuwt een vaste transactiesnapshot niet.
@@ -55,6 +55,9 @@ BEGIN
     END IF;
 
     IF v_batch.status='gepland' THEN
+        -- #188 (D201): werk van een latere dag alleen als de ploegleider het naar voren haalde.
+        v_too_early:=coalesce(v_batch.geplande_dag>(clock_timestamp() AT TIME ZONE fabriekstijdzone())::date,false) AND NOT batch_advanced(NEW.batch_id)
+           AND NOT EXISTS (SELECT 1 FROM job_order j WHERE j.batch_id=NEW.batch_id AND job_order_advanced_at(j.id,execution_offline_moment()));
         IF NEW.control_recipe_step_id IS NOT NULL AND control_recipe_repeats_step(v_revision) THEN
             SELECT x.control_recipe_step_id,x.processtap_id INTO v_eerste_snapshot,v_eerste
               FROM control_recipe_occurrence_route(v_revision) x
@@ -69,6 +72,11 @@ BEGIN
                 (SELECT code FROM processtap WHERE id=v_eerste);
         END IF;
         UPDATE batch SET status='in_productie' WHERE id=NEW.batch_id;
+        -- Pas na de statuswijziging: ontbreekt de werkuitgifte, dan is dat de reden die iemand moet lezen.
+        IF v_too_early THEN
+            RAISE EXCEPTION 'Batch % staat pas op % gepland en kan nog niet starten; de ploegleider kan dit werk naar voren halen',
+                v_batch.batchnummer,to_char(v_batch.geplande_dag,'DD-MM-YYYY') USING ERRCODE='55000';
+        END IF;
         IF NEW.control_recipe_step_id IS NOT NULL THEN
             SELECT s.id INTO NEW.control_recipe_step_id
               FROM control_recipe_step s

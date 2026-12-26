@@ -5,6 +5,7 @@
 import { GeenVerbinding, stuur } from "./api";
 import { opslag } from "./opslag";
 import { sessie } from "./sessie";
+import type { WorkContext } from "../../gedeeld/work-context";
 import type { Registratie, Stap, StartExpectation, Werkvoorraad } from "./types";
 
 export interface PakketVeld {
@@ -40,12 +41,16 @@ export interface PakketBatch {
 /** #182 (D176): een lot dat op een lotstap wacht, met de receptgegevens van die stap. context null: alleen met verbinding. */
 export interface PackageLot {
   lot_id: string; lotnummer: string; product: string | null; step_code: string; application_id: string; valid_until: string; rework: string | null; expectation?: StartExpectation | null;
+  /** D201: alleen bij een lot zonder batches; een lot met batches toont zijn samenstelling. */
+  work_context?: WorkContext | null;
   context: { code: string; revision: number; weighing_basis?: string[]; occurrence: { element_code: string; element_name: string; repeat_no?: number | null; repeat_count?: number | null };
     fields: PakketVeld[]; instructions: PakketStap["instructions"]; materials: PackageMaterial[]; materials_governed: boolean;
     equipment_options: { requirement_code: string; description: string; required_count: number;
       candidates: { equipment_code: string; equipment_name: string; problem: string | null }[] }[] } | null;
 }
-export interface Werkpakket { version: number; issued_at: string; offline_valid_until: string; batches: PakketBatch[]; lots?: PackageLot[];
+/** D201: een lot dat de ploegleider vasthoudt; apart, zodat een ouder scherm het niet als startbaar leest. */
+export interface HeldLot { lot_id: string; lotnummer: string; product: string | null; step_code: string; rework: string | null; work_context?: WorkContext | null }
+export interface Werkpakket { version: number; issued_at: string; offline_valid_until: string; batches: PakketBatch[]; lots?: PackageLot[]; held_lots?: HeldLot[];
   /** Alleen op de pc (D178): wanneer dit pakket is opgevraagd; ontbreekt bij een pakket dat een oudere versie bewaarde. */
   requestedAt?: number }
 
@@ -220,9 +225,10 @@ export function currentWork(list: Werkvoorraad, listRequestedAt: number, p: Werk
     for (const l of p.lots ?? []) {
       if (l.step_code !== step.code) { elsewhere.add(l.lotnummer); continue; }
       fromPackage.set(l.lotnummer, { soort: "lot", nummer: l.lotnummer, sinds: null, product: l.product, lot_contract_required: true,
-        ...(l.rework ? { herbewerking: l.rework } : {}), start_expectation: l.expectation });
+        ...(l.work_context ? { work_context: l.work_context } : {}), ...(l.rework ? { herbewerking: l.rework } : {}), start_expectation: l.expectation });
     }
   }
+  for (const l of p.held_lots ?? []) elsewhere.add(l.lotnummer); // D201: toont heldLots apart
   const known = new Set(list.wachtend.map((x) => x.nummer));
   const wachtend = list.wachtend.filter((x) => !elsewhere.has(x.nummer)).map((x): Row => {
     const newer = fromPackage.get(x.nummer);
@@ -233,6 +239,15 @@ export function currentWork(list: Werkvoorraad, listRequestedAt: number, p: Werk
   for (const [number, row] of fromPackage) if (!known.has(number)) wachtend.push(row);
   // Staat iets volgens het nieuwere pakket klaar, dan is de registratie die de oude lijst nog als bezig noemt intussen klaar.
   return { ...list, open: list.open.filter((r) => !fromPackage.has(r.batchnummer ?? r.lotnummer ?? "")), wachtend };
+}
+
+/** D201: lots die de ploegleider vasthoudt, voor deze stap. Alleen als het pakket minstens zo nieuw is als de lijst; wat al in de lijst staat, blijft zoals het is. */
+export function withHeldLots(list: Werkvoorraad, listRequestedAt: number, p: Werkpakket | null, step: Stap): Werkvoorraad {
+  if (!p?.held_lots?.length || (p.requestedAt ?? 0) < listRequestedAt) return list;
+  const known = new Set([...list.wachtend.map((x) => x.nummer), ...list.open.map((r) => r.batchnummer ?? r.lotnummer)]);
+  const held = p.held_lots.filter((l) => l.step_code === step.code && !known.has(l.lotnummer)).map((l) => ({ soort: "lot" as const, nummer: l.lotnummer, sinds: null,
+    product: l.product, held: true, ...(l.work_context ? { work_context: l.work_context } : {}), ...(l.rework ? { herbewerking: l.rework } : {}) }));
+  return held.length ? { ...list, wachtend: [...list.wachtend, ...held] } : list;
 }
 
 /** #182 (D176): het lot uit het pakket voor deze stap, als de receptgegevens er zijn en nog gelden. */
@@ -248,6 +263,7 @@ export function withLotContext(reg: Registratie, lot: PackageLot): Registratie {
     valid_until: lot.valid_until, ready_steps: [], control_recipe: { code: c.code, revision: c.revision }, materials_governed: c.materials_governed,
     steps: [{ processtap_code: reg.stapcode, control_recipe_stap_id: lot.application_id, element_code: c.occurrence.element_code, element_name: c.occurrence.element_name,
       fields: c.fields, instructions: c.instructions, equipment: [], materials: c.materials }] });
+  if (lot.work_context) filled.work_context = lot.work_context;
   const recipe = filled.control_recipe!;
   if ((c.occurrence.repeat_count ?? 1) > 1) recipe.receptfase = { ...recipe.receptfase!, herhaling: { nummer: c.occurrence.repeat_no!, aantal: c.occurrence.repeat_count! } };
   if (c.equipment_options.length) recipe.middelkeuze = c.equipment_options.map((q) => ({ eis: q.requirement_code, omschrijving: q.description, aantal: q.required_count, gekozen: [],

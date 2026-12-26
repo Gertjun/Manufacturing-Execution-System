@@ -803,21 +803,22 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
             afwijkingen: Type.Array(Afwijking),
             uren_per_dag: Type.Optional(Type.Number({ description: "Productie-uren per dag: de actieve diensten samen" })),
             dagen_per_maand: Type.Optional(Type.Number({ description: "Gemiddeld aantal dagen per maand (365/12); de fabriek werkt elke dag (D69)" })),
-            producten: Type.Optional(Type.Array(Type.Object({ id: Type.String(), code: Type.String(), naam: Type.String(), batchgewicht_kg: NulGetal() }))),
+            producten: Type.Optional(Type.Array(Type.Object({ id: Type.String(), code: Type.String(), naam: Type.String(), batchgewicht_kg: NulGetal(),
+              lot_batches: Type.Optional(Type.Integer({ description: "Batches per lot volgens het geldende recept; 1 bij een lot zonder batches (sinds 0304)" })) }))),
           }),
         },
       },
     },
     async () => {
       const per_stap = await lees<{ max_per_dag: number | null }>(app.db,
-        `SELECT p.code AS product, p.naam AS productnaam, s.code AS stap, s.naam AS stapnaam, s.niveau, c.max_per_dag,
+        `SELECT p.code AS product, p.naam AS productnaam, s.code AS stap, s.naam AS stapnaam, product_step_level(p.id, s.id) AS niveau, c.max_per_dag,
                 c.kg_per_dag::float AS kg_per_dag, CASE WHEN c.kg_per_dag IS NULL THEN c.stuks_per_dag END AS stuks_per_dag,
                 gewicht_per_item(p.id, s.id)::float AS gewicht
            FROM capaciteit_route c JOIN processtap s ON s.id = c.processtap_id JOIN product p ON p.id = c.product_id
           ORDER BY p.code, c.plek`);
       const afwijkingen = await lees(app.db, `${AFWIJKING_SQL} AND a.tot >= current_date - 30 ORDER BY a.van, a.tot, s.volgorde NULLS FIRST, p.code NULLS FIRST`);
       const [u] = await lees<{ uren: number }>(app.db, "SELECT productie_uren_per_dag()::float AS uren");
-      const producten = await lees(app.db, "SELECT id::text, code, naam, batchgewicht_kg::float AS batchgewicht_kg FROM product WHERE actief ORDER BY code");
+      const producten = await lees(app.db, "SELECT id::text, code, naam, batchgewicht_kg::float AS batchgewicht_kg, product_lot_batches(id) AS lot_batches FROM product WHERE actief ORDER BY code");
       return { per_stap, nog_invullen: per_stap.filter((r) => r.max_per_dag === null).length, afwijkingen,
         uren_per_dag: u.uren, dagen_per_maand: DAGEN_PER_MAAND, producten } as never;
     },
