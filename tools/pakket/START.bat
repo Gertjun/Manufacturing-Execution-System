@@ -8,7 +8,8 @@ if not "%NODE%"=="node" goto start
 where node >nul 2>nul
 if not errorlevel 1 goto start
 echo.
-echo Node.js ontbreekt. Pak het pakket opnieuw uit, of installeer Node.js 26 LTS van https://nodejs.org.
+echo Het pakket is niet volledig uitgepakt: het programma Node.js ontbreekt.
+echo Pak de zip opnieuw uit naar een lege, korte map, bijvoorbeeld C:\MES, en start daar START.bat.
 echo.
 pause
 exit /b 1

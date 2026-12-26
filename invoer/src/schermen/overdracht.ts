@@ -1,5 +1,6 @@
 // Ploegoverdracht: wat de vorige ploeg heeft achtergelaten, en zelf een overdracht schrijven.
 // Schrijven werkt ook zonder verbinding (wachtrij); de server bepaalt de ploeg aan de hand van het tijdstip.
+import { readableUnit } from "../../../gedeeld/notatie";
 import { haal, nieuwId } from "../api";
 import { sessie } from "../sessie";
 import { heeftRecht } from "../rechten";
@@ -43,7 +44,7 @@ function notitieBlok(n: Notitie) {
     n.aandachtspunten ? h("p", { class: "notitie-aandacht" }, h("strong", {}, "Let op: "), n.aandachtspunten) : null,
     n.bijzonderheden ? h("p", {}, n.bijzonderheden) : null,
     h("p", { class: "rij-info" }, `${n.door}${n.pc ? ` op ${n.pc}` : ""}, ${tijd(n.geschreven_op)}`,
-      n.wacht ? h("span", { class: "label label-wacht" }, "Nog niet verstuurd") : null));
+      n.wacht ? h("span", { class: "label label-info" }, "Nog niet verstuurd") : null));
 }
 
 /** Blok bovenaan het stappenoverzicht: de overdracht van de vorige ploeg. Leeg als die er niet is. */
@@ -110,7 +111,7 @@ export async function overdrachtScherm() {
     h("div", { class: "kop" },
       h("div", {}, h("h1", {}, s ? `Overdracht ${s.ploegnaam.toLowerCase()}` : "Overdracht"),
         s ? h("p", { class: "sub" }, `${new Date(`${s.dag}T12:00:00`).toLocaleDateString("nl-NL", { weekday: "long", day: "numeric", month: "long" })}, ${uur(s.begin_op)}–${uur(s.eind_op)}${s.ploegen?.length ? `, ${ploegTekst(s.ploegen)}` : ""}`) : null),
-      vers ? null : h("span", { class: "label label-wacht" }, "Laatst bekende stand")),
+      vers ? null : h("span", { class: "label label-info" }, "Laatst bekende stand")),
     s
       ? h("section", { class: "overdracht-cijfers" },
           h("h2", {}, "Deze ploeg tot nu toe"),
@@ -119,7 +120,7 @@ export async function overdrachtScherm() {
           s.afwijkingen?.length
             ? h("div", {}, h("h3", {}, `Afwijkingen (${s.afwijkingen.length})`),
                 h("ul", { class: "lijst-klein" }, s.afwijkingen.map((a) => h("li", {},
-                  `${a.nummer}, ${a.stap} ${a.veld} ${a.veldnaam}: ${a.gemeten.toLocaleString("nl-NL")}${a.eenheid ? ` ${a.eenheid}` : ""}, `,
+                  `${a.nummer}, ${a.stap} ${a.veld} ${a.veldnaam}: ${a.gemeten.toLocaleString("nl-NL")}${a.eenheid ? ` ${readableUnit(a.eenheid)}` : ""}, `,
                   h("strong", {}, a.markering === "buiten_grens" ? "buiten grens" : "buiten tolerantie"), `, ${tijd(a.tijd)}`))))
             : null,
           s.nog_open.length

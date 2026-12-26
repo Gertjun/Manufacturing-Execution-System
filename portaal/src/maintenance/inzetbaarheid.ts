@@ -1,4 +1,5 @@
-import { h, toon, vastHouden, melding } from "../../../gedeeld/ui";
+import { readableUnit, formatExactDecimal } from "../../../gedeeld/notatie";
+import { formatDateTime, h, toon, vastHouden, melding, decimalField } from "../../../gedeeld/ui";
 import { haal, stuur, sessie, magMiddelenbeheer, magMiddelenstatus, magWerkstationbeheer, magMiddelstilstand } from "../basis";
 
 type Item={id:string;code:string;name:string};
@@ -16,8 +17,7 @@ const text=(label:string,value="",max=2000):Field=>({label,input:h("input",{type
 // Waarden blijven tekst, ook op mobiele toetsenborden.
 function decimal(label:string,value=""):Field {
   const field=text(label,value,256);
-  field.input.setAttribute("inputmode","decimal");
-  field.input.setAttribute("pattern","[+\\-]?[0-9]+(?:[.][0-9]+)?");
+  decimalField(field.input as HTMLInputElement);
   return field;
 }
 function select(label:string,items:{id:string;label:string}[]):Field {
@@ -25,7 +25,7 @@ function select(label:string,items:{id:string;label:string}[]):Field {
 }
 const opts=(xs:Item[])=>xs.map(x=>({id:x.id,label:x.code+" — "+x.name}));
 const label=(xs:Item[],id:string)=>xs.find(x=>x.id===id)?.code??"Onbekend";
-const date=(v:string|null)=>v?new Date(v).toLocaleString("nl-NL"):"—";
+const date=(v:string|null)=>formatDateTime(v)||"—";
 function table(headers:string[],rows:Cell[][]){
   return rows.length?h("div",{class:"tabel-kader"},h("table",{class:"tabel compact"},
     h("thead",{},h("tr",{},headers.map(x=>h("th",{scope:"col"},x)))),
@@ -67,19 +67,20 @@ export async function capaciteiten(){
     if(refs){
       const code=text("Code","",100),name=text("Naam","",250),kind=select("Grootheid",opts(refs.quantity_kinds)),unit=select("Eenheid",[]);
       kind.input.addEventListener("change",()=>unit.input.replaceChildren(h("option",{value:""},"Maak een keuze"),
-        ...refs.units.filter(x=>x.quantity_kind_id===val(kind)).map(x=>h("option",{value:x.id},x.code+" — "+x.symbol))));
+        ...refs.units.filter(x=>x.quantity_kind_id===val(kind)).map(x=>h("option",{value:x.id},x.code+" — "+readableUnit(x.symbol)))));
       createProperty=edit("Eigenschap definiëren",[code,name,kind,unit],"/resources/properties",()=>({code:val(code),name:val(name),quantity_kind_id:val(kind),measurement_unit_id:val(unit)}));
     }
-    const rows=c.capabilities.map(x=>{
+    const code=(id:string)=>label(c.equipment,id);
+    const rows=[...c.capabilities].sort((a,b)=>code(a.equipment_id).localeCompare(code(b.equipment_id),"nl",{numeric:true})).map(x=>{
       const p=c.properties.find(p=>p.id===x.property_definition_id);
       const value=decimal("Exacte waarde",x.value??""),reason=text("Reden");
       const actions=h("div",{},
         x.revision!==null?edit("Revisie toevoegen",[value,reason],"/resources/capabilities/"+x.id+"/revisions",()=>({expected_revision:x.revision,value:val(value),reason:val(reason)})):null,
         !x.capacity&&x.revision!==null?edit("Als technische capaciteit aanwijzen",[],"/resources/capabilities/"+x.id+"/capacity",()=>({expected_revision:x.revision})):null);
-      return [label(c.equipment,x.equipment_id),p?.name??"Onbekend",x.value??"Onbekend",p?.unit??"—",x.revision??"—",x.capacity?"Ja":"Nee",actions];
+      return [label(c.equipment,x.equipment_id),p?.name??"Onbekend",x.value==null?"Onbekend":formatExactDecimal(x.value),readableUnit(p?.unit)||"—",x.revision??"—",x.capacity?"Ja":"Nee",actions];
     });
-    toon(h("div",{class:"kop"},h("div",{},h("h1",{},"Eigenschappen en capaciteit"),h("p",{class:"sub"},"Exacte waarden · geen planning of technische vrijgave")),h("button",{class:"knop",onclick:capaciteiten},"Vernieuwen")),
-      block("Eigenschapsdefinities",table(["Code","Naam","Eenheid"],c.properties.map(p=>[p.code,p.name,p.unit])),createProperty),
+    toon(h("div",{class:"kop"},h("div",{},h("h1",{},"Eigenschappen en capaciteit"),h("p",{class:"sub"},"Wat elk middel aankan. Een nieuwe waarde is een nieuwe revisie met een reden; dit is geen technische vrijgave.")),h("button",{class:"knop",onclick:capaciteiten},"Vernieuwen")),
+      block("Eigenschapsdefinities",table(["Code","Naam","Eenheid"],c.properties.map(p=>[p.code,p.name,readableUnit(p.unit)])),createProperty),
       block("Middeleneigenschappen",table(["Middel","Eigenschap","Waarde","Eenheid","Revisie","Capaciteit","Actie"],rows),
         c.equipment.length>0&&c.properties.length>0&&edit("Eigenschap aan middel toevoegen",[eq,prop,amount,why],"/resources/capabilities",()=>({equipment_id:val(eq),property_definition_id:val(prop),value:val(amount),reason:val(why)}))));
   }catch(e){if(current())toon(h("p",{class:"foutmelding",role:"alert"},(e as Error).message),h("button",{class:"knop",onclick:capaciteiten},"Opnieuw proberen"));}
@@ -101,7 +102,8 @@ export async function middelenstatus(){
     }
     if(!current())return;
     const activeStops=new Set((stops??[]).map(x=>x.equipment_id));
-    const statusRows=rows.map(x=>{
+    const unknown=rows.filter(x=>x.status==="unknown").length;
+    const statusRows=[...rows].sort((a,b)=>Number(b.status==="unknown")-Number(a.status==="unknown")).map(x=>{
       const next=x.status==="blocked"?"available":x.status==="available"?"blocked":null;
       const choice=select("Nieuwe technische status",next?[{id:next,label:statusLabel(next)}]:[{id:"blocked",label:"Geblokkeerd"},{id:"available",label:"Beschikbaar"}]);
       const reason=text("Reden");
@@ -115,15 +117,18 @@ export async function middelenstatus(){
         }catch(e){if(current())target.replaceChildren(h("p",{class:"foutmelding",role:"alert"},(e as Error).message));}
         finally{history.disabled=false;}
       }},"Historie ophalen");
-      return [x.code,x.name,statusLabel(x.status),stops===null?"Niet beschikbaar":activeStops.has(x.id)?"Actieve melding":"Geen actieve melding",x.revision,x.reason,date(x.created_at),x.created_by_name,
+      return [x.code,x.name,statusLabel(x.status),
         x.can_manage===true?form("Status wijzigen",[choice,reason],"/resources/equipment/"+x.id+"/status",()=>({expected_revision:x.revision,status:val(choice),reason:val(reason)}),current,()=>x.can_manage===true&&magMiddelenstatus(),middelenstatus):"Alleen lezen",
+        stops===null?"Niet beschikbaar":activeStops.has(x.id)?"Actieve melding":"Geen actieve melding",x.reason,date(x.created_at),x.created_by_name,x.revision,
         h("details",{class:"engineering-details"},h("summary",{},"Historie"),history,target)];
     });
-    toon(h("div",{class:"kop"},h("div",{},h("h1",{},"Technische middelenstatus"),h("p",{class:"sub"},"Onbekend is niet beschikbaar. Geen vervanging van veiligheidsprocedures of operationele stilstand.")),h("button",{class:"knop",onclick:middelenstatus},"Vernieuwen")),
+    toon(h("div",{class:"kop"},h("div",{},h("h1",{},"Technische middelenstatus"),h("p",{class:"sub"},"Of een middel technisch gebruikt mag worden. Dit staat los van stilstand en vervangt geen veiligheidsprocedure.")),h("button",{class:"knop",onclick:middelenstatus},"Vernieuwen")),
+      // Bevinding 6 (D196): onbekend telt niet als beschikbaar; zeg wat er dan moet gebeuren.
+      unknown?h("p",{class:"blok let-op-blok",role:"status"},"⚠ ",(unknown===1?"1 middel heeft":unknown+" middelen hebben")+" nog geen technische status. Daarmee kan geen nieuw werk worden uitgegeven. Controleer elk middel en leg de status vast; werk dat al is uitgegeven, loopt door."):false,
       block("Statusoverzicht",h("p",{class:"sub"},["available","blocked","unknown"].map(s=>statusLabel(s as Status)+": "+rows.filter(x=>x.status===s).length).join(" · ")),
         stopsError?h("p",{class:"sub",role:"status"},"Operationele stilstand kon niet worden opgehaald. Vernieuw voor een nieuwe poging."):false,
         h("p",{class:"sub"},"Geen actieve melding is geen bewijs van productieactiviteit of fysieke veiligheid."),
-        table(["Code","Middel","Technische status","Operationele stilstand","Revisie","Reden","Tijd","Medewerker","Actie","Historie"],statusRows)));
+        table(["Code","Middel","Technische status","Actie","Operationele stilstand","Reden","Tijd","Medewerker","Revisie","Historie"],statusRows)));
   }catch(e){if(current())toon(h("p",{class:"foutmelding",role:"alert"},(e as Error).message),h("button",{class:"knop",onclick:middelenstatus},"Opnieuw proberen"));}
 }
 

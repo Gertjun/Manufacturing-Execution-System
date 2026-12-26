@@ -42,14 +42,14 @@ def run_db_authorization(con, one, val, faalt, check, ROOT, rechten_sql):
             check(f"D101 {tabel}: geen directe update",not val("SELECT has_any_column_privilege(current_user,%s,'UPDATE')",("fabriek."+tabel,)))
             check(f"D101 {tabel}: geen directe delete",not val("SELECT has_table_privilege(current_user,%s,'DELETE')",("fabriek."+tabel,)))
         faalt("Oude lotvoorstelfunctie eigenaar-only","SELECT bewaar_lot_voorstel(NULL,NULL,NULL,NULL)",bevat="permission denied")
-        faalt("Lotvoorstel opslaan zonder bewijs geweigerd","SELECT planning_save_legacy_proposal(NULL,NULL,NULL)",bevat="Geldig persoonlijk")
-        faalt("Lotvoorstel annuleren zonder bewijs geweigerd","SELECT planning_cancel_legacy_proposal(1)",bevat="Geldig persoonlijk")
+        check("D191 lotvoorstel opslaan bestaat niet meer",val("SELECT to_regprocedure('fabriek.planning_save_legacy_proposal(uuid,uuid[],text)')") is None)
+        check("D191 lotvoorstel annuleren bestaat niet meer",val("SELECT to_regprocedure('fabriek.planning_cancel_legacy_proposal(int)')") is None)
         proof = val("SELECT session_proof FROM execution_session_login('mes.operator','demo',NULL)")
         check("Persoonlijk operationeel bewijs beschikbaar",bool(proof))
         con.execute("SELECT set_config('fabriek.execution_proof',%s,false)",(proof,))
         try:
             faalt("Operator kan geen planning schrijven","INSERT INTO stapplanning DEFAULT VALUES",bevat="MES-operationele bevoegdheid")
-            faalt("Operator kan geen lotvoorstel opslaan","SELECT planning_save_legacy_proposal(NULL,NULL,NULL)",bevat="MES-planningsbevoegdheid")
+            faalt("D191 oude lotvorming geweigerd","SELECT execution_create_lot('L-2026-9999',NULL,NULL,NULL,NULL,NULL,NULL)",bevat="deelt batches in een lot in")
             faalt("Stilstand kan niet op andermans naam","INSERT INTO stilstand(gemeld_door) VALUES ((SELECT id FROM gebruiker WHERE gebruikersnaam='mes.system'))",bevat="Ongeldige persoonlijke")
             faalt("Overdracht kan niet op andermans naam","INSERT INTO overdracht(gebruiker_id) VALUES ((SELECT id FROM gebruiker WHERE gebruikersnaam='mes.system'))",bevat="Ongeldige persoonlijke")
         finally:

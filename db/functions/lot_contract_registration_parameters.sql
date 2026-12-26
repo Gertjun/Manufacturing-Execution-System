@@ -1,8 +1,12 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
-CREATE FUNCTION lot_contract_registration_parameters(p_registration uuid)
-RETURNS jsonb LANGUAGE plpgsql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
+CREATE OR REPLACE FUNCTION fabriek.lot_contract_registration_parameters(p_registration uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
 DECLARE contract jsonb; target lot_contract_application%ROWTYPE; attempt lot_contract_attempt%ROWTYPE;
     snapshot lot_contract_snapshot%ROWTYPE; parameters jsonb;
 BEGIN
@@ -14,8 +18,8 @@ BEGIN
         SELECT 1 FROM stapregistratie r WHERE r.id=p_registration AND r.lot_id=target.lot_id
           AND r.batch_id IS NULL AND r.processtap_id::text=target.application->>'step_id'
           AND r.poging=attempt.attempt_no AND r.gestart_op>=snapshot.measurement_cutoff
-    ) OR (p_registration=snapshot.formation_registration_id) IS DISTINCT FROM
-          (target.recipe_binding_id=snapshot.formation_binding_id AND attempt.attempt_no=1) THEN
+    ) OR coalesce(p_registration=snapshot.formation_registration_id,false) IS DISTINCT FROM
+          coalesce(target.recipe_binding_id=snapshot.formation_binding_id AND attempt.attempt_no=1,false) THEN
         RETURN NULL;
     END IF;
     contract:=snapshot.evidence->'candidate';
@@ -30,7 +34,7 @@ BEGIN
     RETURN jsonb_build_object('lot_id',target.lot_id,'application_id',target.id,
         'registration_id',p_registration,'attempt_no',attempt.attempt_no,
         'selected_release_id',snapshot.selected_release_id,'parameters',parameters);
-END $$;
+END $function$;
 
 COMMENT ON FUNCTION lot_contract_registration_parameters(uuid) IS
 'Internal frozen source parameters for an exact lot registration and attempt. NULL means unproven; empty parameters are explicit. No global field fallback or runtime authorization.';

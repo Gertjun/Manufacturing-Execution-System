@@ -47,13 +47,14 @@ export function reviewResponsibilities(domains:string[]){
 }
 // W46-02-H: welke vrijgaveblokkade bij welk onderdeel van de receptinhoud hoort (secties in inhoud.ts).
 const BLOCKER_SECTION:Record<string,string>={
-  missing_formula:"formule",unmapped_formula_unit:"formule",unmapped_material_unit:"formule",unverified_linear_material:"formule",unverified_reference_scaling:"formule",material_not_registrable:"formule",
-  unbound_required_parameter:"parameters",unmapped_parameter_unit:"parameters",unverified_linear_parameter:"parameters",binding_field_changed:"parameters",binding_parameter_inconsistent:"parameters",
+  missing_formula:"formule",unmapped_formula_unit:"formule",unmapped_material_unit:"formule",unverified_linear_material:"formule",unverified_reference_scaling:"formule",material_not_registrable:"formule",material_without_phase:"formule",material_repeated_in_phase:"formule",material_unit_mismatch:"formule",
+  unbound_required_parameter:"parameters",field_limit_missing:"parameters",unmapped_parameter_unit:"parameters",unverified_linear_parameter:"parameters",binding_field_changed:"parameters",binding_parameter_inconsistent:"parameters",
   execution_option_invalid:"keuzes",equipment_class_unverified:"middelen",equipment_capacity_unverified:"middelen",qualification_changed:"middelen",
+  direct_lot_formation:"lot",direct_lot_batch_basis:"lot",direct_lot_quantity_basis:"lot",direct_lot_quantity_unit:"formule",direct_lot_quantity_value:"lot",
   missing_lot_rule:"lot",lot_formation_invalid:"lot",lot_parameter_scale_invalid:"lot",lot_parameter_scale_missing:"lot",lot_parameter_scale_unsupported:"lot",lot_material_scaling_unsupported:"lot",lot_material_scale_missing:"lot",lot_material_scale_invalid:"lot",complex_scaling_unproven:"schaling",
 };
 const PROCEDURE_BLOCKERS=new Set(["missing_root","lot_dependency_order","empty_procedure_branch","unbound_required_phase","binding_step_changed","binding_step_not_in_route",
-  "binding_step_repeated_unsupported","binding_level_unknown","no_batch_phase"]);
+  "binding_step_repeated_unsupported","binding_level_unknown","no_batch_phase","batch_phase_after_lot","direct_lot_forming_step","direct_lot_no_required_phase"]);
 
 const LOAD_CONTENT="Receptinhoud laden / vernieuwen";
 /** De kleinste omgeving rond de knop met de receptinhoud van dezelfde revisie (een kaart kan meer revisies tonen). */
@@ -106,9 +107,9 @@ const SNAPSHOT_SECTIONS:Record<string,string>={header:"Kop",recipe_change_reques
   recipe_compatibility_rule:"Compatibiliteit",recipe_scaling_rule:"Schaalregels",recipe_scaling_input:"Schaalinvoer",
   recipe_scaling_binding:"Schaaluitvoer",recipe_scaling_expression:"Schaalformules",recipe_step_binding:"Stapkoppelingen",
   recipe_parameter_binding:"Veldkoppelingen",recipe_execution_option:"Uitvoeringskeuzes",recipe_lot_formation:"Lotvorming",
-  recipe_lot_parameter_scale:"Lotgrenzen",recipe_lot_material_scale:"Lotmaterialen"};
-const SNAPSHOT_FIELDS:Record<string,string>={name:"Naam",description:"Beschrijving",revision:"Revisie",kind:"Soort",position:"Volgorde",
-  unit:"Eenheid",data_type:"Gegevenstype",frequency:"Frequentie",required:"Verplicht",critical:"Kritisch",responsible_activity:"Wie meet",
+  recipe_direct_lot:"Rechtstreeks een lot, zonder batches",recipe_lot_parameter_scale:"Lotgrenzen",recipe_lot_material_scale:"Lotmaterialen"};
+const SNAPSHOT_FIELDS:Record<string,string>={name:"Naam",description:"Beschrijving",revision:"Revisie",kind:"Soort",production_mode:"Hoe ontstaat het lot",position:"Volgorde",
+  unit:"Eenheid",data_type:"Gegevenstype",frequency:"Frequentie",required:"Verplicht",critical:"Kritisch",responsible_activity:"Wie meet",no_limit_reason:"Waarom geen grens",
   category:"Soort grens",target_value:"Doelwaarde",lower_value:"Ondergrens",upper_value:"Bovengrens",scaling:"Schaling",
   reference_quantity:"Referentiehoeveelheid",reference_unit:"Referentie-eenheid",direction:"Richting",quantity:"Hoeveelheid",
   equipment_class_code:"Middelklasse",required_count:"Aantal",minimum_capacity:"Minimale capaciteit",qualification_code:"Kwalificatie",
@@ -131,7 +132,7 @@ function parseExact(text:string):unknown{
 const SNAPSHOT_VALUES:Record<string,string>={procedure:"procedure",unit_procedure:"deelprocedure",operation:"bewerking",phase:"receptfase",
   target:"doelwaarde",operating_tolerance:"tolerantie",process_limit:"procesgrens",specification_limit:"specificatiegrens",
   statistical_control_limit:"regelkaartgrens",decimal:"getal",integer:"geheel getal",text:"tekst",boolean:"ja/nee",
-  input:"invoer",output:"uitvoer",fixed:"vast",linear:"lineair",batch:"batch",lot:"lot",batch_count:"per aantal batches",
+  input:"invoer",output:"uitvoer",fixed:"vast",linear:"lineair",batch:"batch",lot:"lot",batch_count:"per aantal batches",direct_lot:"rechtstreeks een lot",lot_quantity:"met de lothoeveelheid mee",
   measured_mass:"naar gemeten massa",initial:"initiële definitie",revision:"nieuwe revisie",sum_participating_batches:"som van de batches",single_lot_attempt:"weging tijdens het lot"};
 function fieldValue(v:unknown):string{
   if(typeof v==="string"&&SNAPSHOT_VALUES[v])return SNAPSHOT_VALUES[v];

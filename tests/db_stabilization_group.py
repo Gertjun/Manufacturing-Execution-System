@@ -156,7 +156,7 @@ def run_db_stabilization(con, one, val, faalt, check):
         check("WP5.2b expliciet niveau in MOC snapshot",val("SELECT recipe_review_snapshot(%s)",(ver,))["recipe_step_binding"][0]["execution_level"]==niveau195)
         ander195="lot" if niveau195=="batch" else "batch"
         con.execute("UPDATE recipe_step_binding SET execution_level=%s WHERE id=%s",(ander195,b1))
-        check("WP5.2b afwijkend niveau voorlopig niet vrijgeven",val("SELECT count(*) FROM recipe_release_blockers(%s) WHERE code='binding_step_changed' AND record_id=%s",(ver,b1))==1)
+        check("WP5.2b afwijkend niveau is een keuze van de engineer (D200)",val("SELECT count(*) FROM recipe_release_blockers(%s) WHERE code='binding_step_changed' AND record_id=%s",(ver,b1))==0)
         con.execute("UPDATE recipe_step_binding SET execution_level=%s WHERE id=%s",(niveau195,b1))
 
         check("WP5.2a enkelvoudige toepassing niet geblokkeerd",val("SELECT count(*) FROM recipe_release_blockers(%s) WHERE code='binding_step_repeated_unsupported'",(ver,))==0)

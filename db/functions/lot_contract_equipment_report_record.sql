@@ -1,10 +1,12 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- Eén vaste uitkomst per melding: gekozen, of ter beoordeling. Een herhaling met hetzelfde ID geeft dezelfde uitkomst.
-CREATE FUNCTION lot_contract_equipment_report_record(p_id uuid,p_reg uuid,p_requirement text,p_equipment_code text,
-    p_device_at timestamptz,p_operator uuid,p_pc uuid) RETURNS jsonb
-LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+CREATE OR REPLACE FUNCTION fabriek.lot_contract_equipment_report_record(p_id uuid, p_reg uuid, p_requirement text, p_equipment_code text, p_device_at timestamp with time zone, p_operator uuid, p_pc uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
 DECLARE actor uuid; r stapregistratie%ROWTYPE; prev lot_contract_equipment_report%ROWTYPE; q record; eq uuid;
     existing lot_contract_equipment_use%ROWTYPE; problem text; case_ uuid; use_ uuid;
     at_ timestamptz:=CASE WHEN p_device_at IS NULL OR NOT isfinite(p_device_at) THEN NULL ELSE p_device_at END;
@@ -18,7 +20,7 @@ BEGIN
     IF NOT FOUND OR NOT EXISTS (SELECT 1 FROM lot_contract_attempt WHERE registration_id=p_reg) THEN
         RAISE EXCEPTION 'Een gebruikt middel melden kan alleen in een lotstap volgens het lotcontract' USING ERRCODE='55000';
     END IF;
-    IF NOT EXISTS (SELECT 1 FROM batch b WHERE b.lot_id=r.lot_id) OR EXISTS (SELECT 1 FROM batch b WHERE b.lot_id=r.lot_id
+    IF NOT EXISTS (SELECT 1 FROM lot_scope_products(r.lot_id) b WHERE true) OR EXISTS (SELECT 1 FROM lot_scope_products(r.lot_id) b WHERE true
                AND authorization_permits(actor,'execution.record',NULL,b.product_id,NULL) IS NOT TRUE) THEN
         RAISE EXCEPTION 'Geen actuele bevoegdheid om dit lot uit te voeren' USING ERRCODE='42501';
     END IF;
@@ -71,7 +73,7 @@ BEGIN
     VALUES (p_id,p_reg,p_requirement,p_equipment_code,eq,actor,p_operator,p_pc,at_,CASE WHEN problem IS NULL THEN 'chosen' ELSE 'review' END,
         problem,case_,CASE WHEN problem IS NULL THEN use_ END);
     RETURN jsonb_build_object('status',CASE WHEN problem IS NULL THEN 'chosen' ELSE 'review' END,'id',p_id,'case_id',case_);
-END $$;
+END $function$;
 
 REVOKE ALL ON FUNCTION lot_contract_equipment_report_record(uuid,uuid,text,text,timestamptz,uuid,uuid) FROM PUBLIC;
 COMMENT ON FUNCTION lot_contract_equipment_report_record(uuid,uuid,text,text,timestamptz,uuid,uuid) IS

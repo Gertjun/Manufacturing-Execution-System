@@ -51,7 +51,7 @@ Vraagt minstens twee apparaten aan dezelfde laptop of server (A5, of later S2).
 | V5 | Persoonswissel met wachtrij | Offline invoeren als `mes.operator`, afmelden (de vraag over wachtende acties bevestigen), inloggen als `mes.supervisor` met verbinding. | Acties van de andere identiteit blijven bewaard voor gecontroleerde beoordeling; worden niet namens de vorige gebruiker verstuurd (D94/D101). |
 | V6 | Lab-pc offline | Kwaliteit meet op de lab-pc zonder verbinding en geeft vrij. Daarna verbinden. | Meting en vrijgave komen aan; de batch gaat daarna pas door (D58). |
 | V7 | Scherm vergeten | Een pc een nacht laten staan met het invoerscherm open en ingelogd. | De volgende ochtend vraagt hij om opnieuw in te loggen; er gaat geen invoer verloren. |
-| V8 | Ploegwissel: stap overnemen | Operator A start een stap op PC-01 en meldt af. Operator B logt in op PC-02, kiest de stap bij Bezig ("Afmaken") en rondt af. Daarna hetzelfde, maar PC-01 is offline als A start; B start dezelfde batch op PC-02. | Eerste keer: "gestart door A, afgerond door B op PC-02". Tweede keer: bij het versturen van PC-01 een melding wie de stap al startte; de ploegleider ziet dat in de wachtrij. |
+| V8 | Ploegwissel: stap overnemen | Operator A start een stap op PC-01 en meldt af. Operator B logt in op PC-02, kiest de stap bij Bezig ("Verder invullen") en rondt af. Daarna hetzelfde, maar PC-01 is offline als A start; B start dezelfde batch op PC-02. | Eerste keer: "gestart door A, afgerond door B op PC-02". Tweede keer: bij het versturen van PC-01 een melding wie de stap al startte; de ploegleider ziet dat in de wachtrij. |
 | V9 | Terugval op papier | Lege formulieren afdrukken (Nainvoeren (papier), Lege formulieren). Een paar stappen en een lot op papier bijhouden alsof de invoer stilligt, daarna als ploegleider nainvoeren. | Formulieren leesbaar en goed in te vullen op A4; alles staat daarna in het systeem met de tijden van het papier en "van papier". Hoe lang het nainvoeren duurde, noteren. |
 
 ## T – Tijd
@@ -168,7 +168,7 @@ Nieuw sinds de vorige kandidaat; toets naast W46-01–14 met hetzelfde registrat
 | W61-06 | Ploegleider/operator: lot van PRD-B door PS17 en daarna PS17-NA; let op "(2e)" (D151). | Tweede keer heet "PS17 (2e)" en volgt automatisch; volgorde volgens recept; geen dubbele registratie op dezelfde toepassing. |
 | W61-07 | Process Engineer: Lotmaterialen bij een lotrecept (bijvoorbeeld HS-C-LOT, GS-B-LOT) bekijken en wijzigen in een concept (D151). | Grondslag vast, per aantal batches of naar gemeten massa; ontbrekende of ongeldige instelling blokkeert vrijgave. |
 | W61-08 | Elke rol: lok een bevestiging, een informatiemelding en een fout uit (bijvoorbeeld fout wachtwoord bij een besluit) (D153). | Sluitknop werkt met muis en toetsenbord; melding blijft staan zolang de muis erop staat; daarna verdwijnt hij na ongeveer 5 / 10 / 15 s. |
-| W61-09 | Operator en ploegleider: hulp (vraagteken) openen en afdrukken. | Operator ziet receptmaat, Middelen en "(2e)"; ploegleider "(2e)"; elk blad op één A4. |
+| W61-09 | Operator en ploegleider: **Hulp** openen (invoerscherm: Hulp in de bovenbalk; portaal: Hulp linksonder) en afdrukken. | Operator ziet receptmaat, Middelen en "(2e)"; ploegleider "(2e)"; elk blad op één A4. |
 
 ### Aanvulling hertest fase 6.1, ronde 2 (D164–D174, 22 december 2026)
 
@@ -187,6 +187,143 @@ Nieuw sinds de kandidaat van W61. Toets naast W46-01–14 en W61-01–09, met he
 | W62-09 | Ploegleider: een zaak van een collega afhandelen terwijl die collega is uitgelogd; daarna als Kwaliteit een keuringsbesluit nemen op die registratie (#177). | Na afhandelen houdt de invoer van de collega het besluit niet meer tegen; staat de zaak nog open, dan zegt de melding dat de invoer bij de ploegleider ligt. |
 
 Niet fysiek te testen zonder hulpmiddelen en daarom alleen in de geautomatiseerde tests: een volle schijf of half werkende opslag (#171, #172, #175, #176) een onleesbaar antwoord van een tussenstation (#173), en een afronding waarvan het antwoord onderweg verloren gaat (#180).
+
+### W64 – Testlijst voor één Windows-laptop (schema 0305, hele fase 6.1)
+
+Vervangt W63, die niet is uitgevoerd. Reken op anderhalf uur; je mag tussen de tests stoppen. Alleen fictieve gegevens. Elk wachtwoord is `demo`. W64-01 tot en met W64-14 zijn op 26 december 2026 vooraf doorlopen met Chrome op het Linux-pakket van dezelfde bron. Op Windows is dat nog niet gebeurd; dat doet deze lijst.
+
+**Klaarzetten**
+
+1. Sluit een oudere testversie, als die nog draait. Bewaar de oude map.
+2. Pak de zip `batch-gui-laptop-0.64.0-windows.zip` uit naar een **nieuwe** korte map, bijvoorbeeld `C:\MES64`. Niet in OneDrive.
+3. Dubbelklik op `START.bat`. Er opent een zwart venster en daarna de browser.
+4. Maak twee "pc's" op je laptop. **Pc A** is je gewone browservenster. **Pc B** is een InPrivate-venster (Edge) of incognitovenster (Chrome): Ctrl+Shift+N. Ga in beide naar `http://localhost:3000/invoer/`, kies in A PC-01 en in B PC-02.
+
+**Goed om te weten**
+
+- **Zonder verbinding** maak je zo: sluit het zwarte venster en wacht tot bovenin "Geen verbinding" staat (tot een halve minuut). Weer verbinden: `START.bat`, en wacht op "Verbonden". Er opent dan een extra tabblad; dat mag dicht. Wifi uitzetten heeft op één laptop geen effect.
+- Laat venster B open staan tot je klaar bent met een test. Sluit je het, dan is niet-verstuurde invoer van B weg. Dat hoort bij een privévenster.
+- Inloggen als iemand anders doe je met **Afmelden**. Je komt dan op de startpagina; het invoerscherm open je daar met **Production Execution**.
+- Doe de tests op volgorde: ze gebruiken elkaars batches. Staat een genoemde batch er niet, kies dan een andere bij dezelfde stap en noteer dat.
+- Noteer per test **Goed**, **Fout** of **Niet gedaan**. Bij Fout: wat je deed, wat je zag en een foto van het scherm.
+
+**Deel 1: invoerscherm**
+
+| Nr | Wat je doet | Goed als |
+|---|---|---|
+| W64-01 Start | Log in het portaal in als `mes.system` en open Beheer → Server. | Versie 0.64.0 en schemaversie 305. |
+| W64-02 Zonder verbinding | Pc A, `mes.operator`: open stap 3, batch B-2026-0541, **Verder invullen**. Verbreek de verbinding. Vul in: temperatuur 80 en 80,5, gewicht 400, druk 5 en 5,02. **Opslaan**, dan **Stap afronden**. Verbind weer. | Zonder verbinding staat er bovenin hoeveel er wacht. Na verbinden wordt alles vanzelf verstuurd en staat de batch bij stap 4 klaar. |
+| W64-03 Twee pc's, één start | Pc B: log in als `mes.operator.b`. Open op A en B stap 4. Verbreek de verbinding. Klik op A én op B **Start** bij B-2026-0541. Verbind weer. | Eén start is aangenomen. De andere pc zegt "Start geweigerd" en noemt wie er al bezig is. |
+| W64-04 Zelfde veld door twee mensen | Log op A in als `mes.supervisor`. Open op A en B stap 4, B-2026-0541. Vul op A temperatuur 80 en 79 in en sla op. Typ op A gewicht 410, **niet opslaan**. Vul op B gewicht 400 in en sla op. Klik op A **Corrigeer** bij de temperatuur, vul 80 en 81 en een reden in en sla op. | A meldt dat jouw 410 niet is opgeslagen. Het scherm toont 81 en 400. |
+| W64-05 Van persoon wisselen | Pc A, `mes.operator`: open stap 1, B-2026-0550, en typ gewicht 402, **niet opslaan**. Open in hetzelfde venster een tweede tabblad met het invoerscherm. Meld je daar af, log in als `mes.operator.c` en kies **Production Execution**. Ga terug naar het eerste tabblad en klik **Opslaan**. | Het eerste tabblad zegt dat iemand anders is ingelogd en slaat niets op. De 402 blijft staan. |
+| W64-06 Starten terwijl de batch vaststaat | Rond op B stap 4 van B-2026-0541 af en open op B stap 5. Verbreek de verbinding, klik op B **Start** en verbind weer. Laat B openstaan. Log op A in het portaal in als `mes.supervisor`: Manufacturing Operations → Batchuitvoering, **Vasthouden** bij B-2026-0541. Vul op B stap 5 in (80, 80 en 400) en rond af. Kijk op B bij stap 6. Klik daarna op A **Vrijgeven** en open op B stap 6 opnieuw. | De stap die al was gestart, mag je afronden. Stap 6 toont **Vastgehouden** en start pas na het vrijgeven. |
+| W64-07 Opnieuw starten | Pc B: open stap 6 en druk op F12. Kies in het paneel **Netwerk** en zet "Geen beperking" op **Offline** (paneel open laten). Houd op A B-2026-0541 weer vast. Klik op B **Start**, vul gewicht 400 in en sla op. Zet het netwerk op B terug op "Geen beperking". Geef de batch op A vrij en open op B stap 6 opnieuw. Klik **Opnieuw starten**. | Eerst "Start geweigerd" met de reden. Na het vrijgeven staat er **Opnieuw starten**; dat geeft één nieuwe start. |
+| W64-08 Ploegleider ruimt op | Portaal als `mes.supervisor`: Manufacturing Operations → Invoer ter beoordeling. Wijs de twee geweigerde starts van B-2026-0541 af met een reden. Kijk op B bij Verzenden en vouw "Afgehandeld op de server" open. | De starts staan daar, met de meting: "Ingevoerd: S6.2: 400", "Niet verstuurd". Bovenin staat niets meer in het rood. |
+| W64-09 Herbewerking | Portaal als `mes.quality.approver`: Kwaliteit → Te beoordelen, **OK** bij B-2026-0539. Bekijk de batch als `mes.supervisor` bij Batchuitvoering. Rond daarna op A als `mes.operator` stap 5 van B-2026-0539 af (80, 80,4 en 405). | Er staat "Herbewerking open" met stap en reden. Afronden lukt. |
+| W64-10 Lotstap zonder verbinding | Pc A, `mes.operator`: open stap 17. Verbreek de verbinding. Klik **Start** bij L-2026-0133, vul 80, 81 en 1600 in, sla op en rond af. Verbind weer. | De receptgrenzen staan er ook zonder verbinding. Daarna staat bij Verzenden "Alles is verstuurd". |
+
+**Deel 2: planning en lots zonder batches**
+
+| Nr | Wat je doet | Goed als |
+|---|---|---|
+| W64-11 Werk uitgeven en naar voren halen | Portaal als `mes.supervisor`: Planning → Productieorders en werkuitgifte. Zoek JO-2026-0553, vink hem aan, kies **Gekozen batches controleren**, dan **Bevestig uitgifte van 1 batch**. Kijk als `mes.operator` bij stap 1. Klik daarna als `mes.supervisor` bij dezelfde opdracht op **Naar voren halen**. Kijk weer als `mes.operator` bij stap 1 en klik **Start**. | De opdracht krijgt een batchnummer. De operator kan de batch eerst niet starten, want hij is voor een latere dag. Na het naar voren halen wel. |
+| W64-12 Batch in een ander lot | Als `mes.supervisor` op hetzelfde scherm: zoek JO-2026-0556, kies **Ander lot**, lot WR-2026-0147 (3 van 4 batches), met een reden. | De opdracht staat onder WR-2026-0147. |
+| W64-13 Lot zonder batches | Pc A, `mes.operator`: open stap 1. Verbreek de verbinding, **ververs de pagina (F5)** en klik **Start** bij D-00003. Verbind weer. | De lijst staat er ook na het verversen. Het scherm toont het lot, het recept en de grenzen. Na verbinden is de start aangenomen. |
+| W64-14 Lot vasthouden | Portaal als `mes.supervisor`: Manufacturing Operations → Batchuitvoering, Lots zonder batches, **Vasthouden** bij D-00002. Kijk als `mes.operator` bij stap 3. Geef het lot daarna weer vrij. | Het lot staat bij "Kan nu niet starten" als **Vastgehouden**, zonder startknop. Na vrijgeven kan het starten. |
+
+**Deel 3: kijken en oordelen**
+
+Deze verbeteringen zijn alleen op schermbeeld nagekeken en hebben geen eigen vaste proef. Jouw oordeel telt hier het zwaarst. Het nummer tussen haakjes is je eigen bevinding.
+
+| Nr | Waar | Goed als |
+|---|---|---|
+| W64-15 Invoerscherm | Een open registratie, bijvoorbeeld stap 1, B-2026-0550. | Instructies, metingen en grondstoffen staan duidelijk apart (44). "Optioneel" staat er hooguit eenmaal en liter is L (76). In de lijst van stap 1 staan product, recept en order bij elke batch (60). |
+| W64-16 Verbinding en kleur | Tijdens W64-02 en W64-08. | De verbindingsstatus staat altijd links bovenin (58). Geel betekent: er is iets nodig of de verbinding is weg. Een afgehandelde zaak is niet opvallend gekleurd (56, 75). |
+| W64-17 Werkuitgifte | Het scherm van W64-11. | Kolommen staan recht onder elkaar (69). Een waarschuwing is geel, een blokkade rood, allebei met tekst (21). "1 batch" en "4 batches" kloppen (112). |
+| W64-18 Uitklappers en tijden | Batchuitvoering en Invoer ter beoordeling. | Je ziet aan elke uitklapper dat hij open kan, en technische gegevens zitten daaronder (51). Datums en tijden zien er overal hetzelfde uit (67). |
+| W64-19 Onderhoud | `mes.maintenance`: Maintenance → Middelkaart, kies M-01; ook Middelenbeheer. | Van een middel kom je zo bij de klasse en de capaciteit (10). |
+| W64-20 Recepteenheden | `mes.engineer`: Process Engineering → Eenhedencatalogus. | Eenheden staan als kg·m⁻³ en getallen met een komma (118). |
+| W64-21 Kwaliteit | `mes.quality`: Kwaliteit → Overzicht, Te beoordelen, en een lotpaspoort. | De indeling past bij het werk van Kwaliteit (90). Kan een herbewerking niet, dan zegt het scherm waarom (106). |
+
+**Deel 4: alleen op jouw laptop te bewijzen**
+
+| Nr | Wat je doet | Goed als |
+|---|---|---|
+| W64-22 Afdrukken | Druk een etiket af (invoerscherm, **Etiket printen**) en een lotpaspoort. Een PDF mag ook. | Alles staat op het papier en is leesbaar. |
+| W64-23 Upgrade | Bewaar je een map van een eerdere testversie? Kopieer dan `data` en `instellingen.json` daaruit naar een derde map met de nieuwe versie en start die. Laat maar één versie tegelijk draaien. | Je eerdere batches zijn er nog. |
+| W64-24 Handscanner | Als je er een hebt: scan een batchnummer in het veld bij Zoeken. | De batch opent. |
+| W64-25 Tweede apparaat | Zie "Laten meekijken vanaf een tablet of andere pc" in het README.md van het pakket. | Invoeren werkt. Zonder verbinding werken kan daar nog niet; dat vraagt een beveiligd adres. |
+
+**Bekend, hoeft niet gemeld:** werk dat naar voren is gehaald, start alleen met verbinding. Blokkade melden en Doorgaan op papier zijn er voor batches, niet voor lots.
+
+<!-- einde W64 -->
+
+### W65 – Tweede testlijst: de overige bevindingen (schema 0305)
+
+Vult W64 aan met de bevindingen die daar niet in zitten. Reken op anderhalf uur; je mag stoppen wanneer je wilt en de delen los doen. Doe W65 **na** W64. Sluit eerst het zwarte venster en dubbelklik op `TESTDATA OPNIEUW.bat`: dan begin je met verse fictieve gegevens en kloppen de nummers hieronder. Elk wachtwoord is `demo`. Het nummer tussen haakjes is je eigen bevinding. Noteer Goed, Fout of Niet gedaan.
+
+De schermen en knoppen zijn op 26 december 2026 vooraf nagelopen met Chrome op Linux. Niet vooraf doorlopen: het openen in Excel, de afdruk, de back-up en alles met een los apparaat.
+
+**Deel 1: recepten** (`mes.engineer`)
+
+| Nr | Wat je doet | Goed als |
+|---|---|---|
+| W65-01 Overzicht | Process Engineering → Master Recipes, product REF-PRD, revisie 1, **Receptinhoud laden / vernieuwen**. | Acht genummerde onderdelen met een korte samenvatting; elk klapt apart open (3, 117). Bij onderdeel 8 staat de rekenregel DOSERING met formule en eenheid (4, 5). |
+| W65-02 Afgewezen recept | Zelfde scherm, product PRD-B, revisie 2 (concept). Daarna Receptbeoordelingen, product PRD-B. | Bij de revisie staat dat Kwaliteit ronde 1 afwees, met de reden (12, 14). Bij de beoordeling staat wie nu aan de beurt is (15). |
+| W65-03 Getal met komma | PRD-B, revisie 2, Receptinhoud laden. Onderdeel 1, GS-A, **Materiaalvereiste wijzigen**: maak van 120 eerst `honderd` en sla op, dan `120,5` en sla op. Zet het terug op 120. | Bij `honderd` staat de melding bij het veld, in gewoon Nederlands (131). 120,5 wordt aangenomen en zo getoond (125). Liter staat als L (76). |
+| W65-04 Meldingen | Open Meldingen als `mes.engineer` en als `mes.supervisor`. | Ieder ziet meldingen voor zijn eigen werk en producten (13, 40). |
+
+**Deel 2: planning**
+
+| Nr | Wat je doet | Goed als |
+|---|---|---|
+| W65-05 Planner controleert | `mes.planner`: Planning → Productieorders en werkuitgifte. Zoek JO-2026-0517, vink hem aan, **Gekozen batches controleren**. | Er staat dat de ploegleider het werk uitgeeft; de planner krijgt geen knop om uit te geven (16, 23, 25). |
+| W65-06 Tijd en bezetting | Zelfde opdracht: **Tijd wijzigen**, een uur later, opslaan. Dan **Bezetting**; haal het middel weg met × en kies een ander. | Na de tijd blijven middel en personeel staan (27). Bij een middel dat al ander werk heeft, staat dat in de keuzelijst (20). In het overzicht zie je of de bezetting rond is (19, 22). |
+| W65-07 Leeg lot | Zoek PO-2026-0041, **Lot toevoegen**, kies gebied en lotnorm, opslaan. Dan **Lot annuleren** met een reden. | Alleen dat lot vervalt; de rest van de order blijft staan (17). |
+| W65-08 Lotnummers | `mes.engineer`: Planning → Producten, PRD-A, **Lotnummers**. Kies beginletters `TST`, 4 cijfers, volgend nummer 1. | Open lots van PRD-A krijgen meteen een nummer, elk een ander (81, 83). De route staat in de echte volgorde (114). |
+| W65-09 Weekplanning en capaciteit | `mes.planner`: Weekplanning, en Capaciteit met product PRD-A. | Je begrijpt hoeveel er past en waarom een dag te vol is (121). Er is geen oude knop meer om lots voor te stellen (79). |
+
+**Deel 3: invoerscherm** (`mes.operator`, PC-01)
+
+| Nr | Wat je doet | Goed als |
+|---|---|---|
+| W65-10 Stappen | Bekijk Kies een stap en open stap 1. | Tegels zeggen "bezig" en "beschikbaar" (129). Bij stap 16 staat apart wat nog niet compleet is (80). Bij werk van een collega staat "Overname van een andere medewerker" (126). |
+| W65-11 Registratie | Start B-2026-0551 in stap 1. | Bovenaan staan recept, revisie, fase en middel (45, 47). De grondstof heeft de hoeveelheid uit het recept (62). De stap is rustig en past goed op het scherm (46, 55). |
+| W65-12 Afmelden met wachtende invoer | Sluit het zwarte venster. Vul bij B-2026-0541, stap 3, gewicht 400 in en sla op. Klik **Afmelden**. | Het venster noemt wat er nog wacht en wat het veiligst is (63). Kies Ingelogd blijven en start het pakket weer. |
+| W65-13 Stilstand | Stap 2: **Stilstand melden**, Schoonmaken. Beëindig hem weer. | Je ziet de lopende stilstand met tijd (8). Er staat ook of er een middel aan deze pc hangt (7). |
+| W65-14 Pc met één middel | `mes.maintenance`: Maintenance → Werkstationkoppelingen, koppel M-01 aan PC-01. Meld daarna als operator in stap 1 stilstand voor dat middel, ook een keer zonder verbinding. | Met verbinding kun je het middel kiezen. Zonder verbinding zegt het scherm dat dit niet kan (57). |
+| W65-15 Hulp | Open **Hulp** en **Uitleg**, ook zonder verbinding. | Je vindt ze zonder zoeken en ze passen bij je werk (120, 132). |
+| W65-16 Toetsenbord | Doe een stap zonder muis: Tab, pijltjes, Enter, Escape. | Je ziet steeds waar je bent en komt overal bij (115). |
+
+**Deel 4: kwaliteit**
+
+| Nr | Wat je doet | Goed als |
+|---|---|---|
+| W65-17 Meten | `mes.quality` in het invoerscherm: L-2026-0134, **Meten**, vochtgehalte 3,2, opslaan. | Meten en besluiten zijn duidelijk gescheiden; er staat wie nu aan de beurt is (89, 91, 93). |
+| W65-18 Besluiten | `mes.quality.approver`: zelfde lot, **Vrijgeven**. Typ eerst een fout wachtwoord, daarna het goede. | De melding over het wachtwoord is duidelijk; daarna staat er wie wanneer vrijgaf (88, 94). |
+| W65-19 Afwijking naar regelkaart | `mes.quality`: Kwaliteit → Afwijkingen, bij B-2026-0534 **Regelkaart**. Wissel bij Weergave. Loop met Tab en de pijltjes langs de punten. | Je komt bij het juiste veld (43, 95). Verschil en gemeten waarde zijn duidelijk (41, 103, 104). Trend per veld bestaat niet meer (35, 39). |
+| W65-20 Batch | Kwaliteit → batch B-2026-0539. | Keuring, besluit, herbewerking en metingen staan apart en zijn te volgen (92, 96). |
+| W65-21 Lotpaspoort en Excel | Lotpaspoort L-2026-0131: bekijk Lotgenealogie, open het certificaat en klik **Naar Excel** bij de afwijkingen. Filter een tabel een paar keer. | Samenstelling, recept, keuringen en wie wat wanneer mat kloppen met elkaar (82, 97, 98, 101). Het certificaat heet concept (102). In Excel zijn getallen echte getallen (105). Er blijft één stel knoppen (100). Grenzen zijn overal gelijk geschreven (99). |
+
+**Deel 5: productieleiding, onderhoud en beheer**
+
+| Nr | Wat je doet | Goed als |
+|---|---|---|
+| W65-22 Batchuitvoering | `mes.supervisor`: Manufacturing Operations → Batchuitvoering, B-2026-0541, klap de receptfasen open. Bekijk Doorlooptijden en Stilstand. | De fasen staan in volgorde (32, 127). Duur staat overal als dagen, uren en minuten (37, 113). |
+| W65-23 Uitgifte intrekken | `mes.manager`: Productieorders en werkuitgifte, zoek PO-2026-0041, bij B-2026-0545 **Intrekken** met reden. | De reden, wie en wanneer staan in de historie bij Bezetting (71). De tabel leest rustig (72). |
+| W65-24 Startpagina | Log in als `mes.supervisor`, `mes.quality` en `mes.security.b`. | Bij Te doen staat wat voor die rol telt (66). `mes.security.b` leest waarom er geen portaal is (36). |
+| W65-25 Middel met onbekende status | `mes.maintenance`: Technische middelenstatus, zet M-05 op geblokkeerd. Controleer als `mes.supervisor` JO-2026-0553. Zet M-05 terug. | De controle houdt de uitgifte tegen en zegt waarom (6). Op de middelkaart staat de historie (11). |
+| W65-26 Back-up | `mes.system`: Beheer → Server. Kijk vóór en na een back-up volgens het README.md van het pakket. | Vooraf staat er "nog nooit"; daarna naam, tijd en grootte (108, 109). De tabel is leesbaar (111). Een hersteltest staat nooit op groen zonder bewijs. |
+| W65-27 Handleiding | Volg voor één rol de handleiding uit `docs/manuals`. | Elke stap klopt met wat je ziet (9, 116). |
+
+**Niet op het scherm te testen, of al gedaan**
+
+- Al in W64: 10, 21, 28, 29, 44, 48, 49, 51, 52, 53, 54, 56, 58, 59, 60, 64, 65, 67, 69, 70, 73, 74, 75, 77, 84, 85, 90, 106, 107, 112, 118, 122, 128, 130.
+- Installeren, bijwerken en terugzetten (1, 2, 30, 38, 110, 123): bij W64-23 en met het README.md van het pakket.
+- Alleen met de automatische proeven: 18, 24, 26, 31, 33, 34, 50, 61, 68, 78, 86, 87, 119, 124. Zie je er onderweg iets van dat niet klopt, meld het dan.
+- Engels (42): na de pilot.
+
+<!-- einde W65 -->
 
 De vergelijkingshulp `vergelijk.ts` vereist een ontwikkelomgeving met broncode en databaseverbinding; het zelfstandige laptoppakket bevat die niet. Vergelijk daarom tijdens de Windows-test via de schermen; eventuele technische vergelijking alleen in een afzonderlijke gecontroleerde fictieve omgeving. Geen database-eigenaarcredentials delen. Fysieke scanner, wandscherm, 4K en fabrieksnetwerk die ontbreken blijven niet uitgevoerd. Geen functionele acceptatie, release of pilotvrijgave zonder expliciet besluit.
 

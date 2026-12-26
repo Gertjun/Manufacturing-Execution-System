@@ -331,6 +331,7 @@ Testscenario's na besluit: batch volgt zijn Control Recipe ook na routewijziging
 | Waarom de eigenaar | De applicatie kan nooit als eigenaar draaien: de API weigert bij het starten een login met eigendom of extra rollen (D24, `controleerRuntimeRechten`). Directe tabelrechten op `batch`, `lot_voorstel` en `lot_voorstel_batch` heeft `mes_app` niet (0077/0084). Testfixtures, `tools/genereer_testdata.py` en `db/seed_demo.sql` draaien als eigenaar en blijven werken. Omdat ook `SET ROLE mes_app` binnen een eigenaarsessie geweigerd wordt, is de weigering ook in `tests/test_regels.py` aantoonbaar. |
 | Batches plannen | `POST /planning/batches` blijft bestaan voor oudere schermen (D18) maar geeft altijd 409 met uitleg. Bestaande plannerbatches: verschuiven, andere dag, opmerking, laten vervallen, starten en afronden blijven zoals ze waren. De werkvrijgave maakt haar batches zelf (0165/0175) en raakt deze regel niet. |
 | Lotvoorstellen | `POST` en `PUT /planning/lotvoorstellen` geven 409: geen nieuw voorstel en ook geen andere samenstelling van een open voorstel. Een open voorstel kan nog in Stappen plannen (lotstap), in de lotstap worden gebruikt (exact of met reden afwijkend) of laten vervallen. De historie blijft zichtbaar. |
+| Later | Sinds D191 (schema 0298) zijn lotvoorstellen en de lotvorming zonder recept helemaal weg; de tabel hierboven en hieronder beschrijft de stand van 0186. Goedkeuren met twee personen: D190 (0297). |
 | Blijft | Stappen plannen (ook de lotstap voor bestaande voorstellen), Dagoverzicht, Batchroute, capaciteit per stap en afwijkende dagen, etiketten. PoC-lotvorming met precies 4 batches alleen nog voor batches zonder Control Recipe (al in 0185). |
 | Schermen | Portaal Planning: knoppen "Batches plannen" (kop en per dag) en "Nieuw lotvoorstel" en "Aanpassen" weg; uitleg verwijst naar Productieorders en werkvrijgave en naar de lotstap. Menunaam "Batches plannen" blijft (D68); hernoemen is een open voorstel. Hulpteksten bijgewerkt. |
 | Tests | API- en Chrome-tests die plannerbatches of lotvoorstellen via API of scherm maakten, maken ze nu als eigenaarfixture; per pad blijft een weigeringstest (planner 409, operator/kwaliteit/engineer 403). De bedrijfsregels van bestaande plannerbatches en voorstellen (nummering, volgorde, vervallen, vrijgave voor PS1, afwijken met reden, gebruikt, capaciteit) blijven getest. |
@@ -352,4 +353,27 @@ Test-ID's: F6-148-K01–K12 (API) en F6-148-C1/C2 (Chrome). Bestaande regressies
 
 ## D161 – recepttoepassing bepaalt uitvoeringsniveau (K7)
 
+**Gebouwd voor lots zonder batches (D199, migratie 0302).** De receptversie legt vast dat ze rechtstreeks een lot maakt (`recipe_direct_lot`); het lot gebruikt hetzelfde vastgezette lotcontract als een gevormd lot, zonder batchleden. Per receptfase kiezen tussen batch en lot is gebouwd in D200 (migratie 0303): `recipe_step_binding.execution_level` is leidend, `batch_execution_route` geeft de stappen die een batch zelf doorloopt. Proeven: `api/test/step-level.test.ts` en `portaal/e2e/step-level.mjs`.
+
 De eerdere globale stap-/lotvormingsaannames gelden niet voor toekomstige directe lots zonder batches. De vrijgegeven recepttoepassing bepaalt batch/lot; dezelfde fysieke processtap mag verschillende producten op beide niveaus uitvoeren. Direct lot heeft één bevroren uitvoeringscontract bij geldige werkuitgifte en geen batchleden; batchafhankelijke grondslag is niet toegestaan. Bestaande batch→lotcontracten, exacte toepassingsidentiteit, D151, 0188/0201 en D129 blijven. Zie [herstelcontract §7](../project/RECOVERY-6.1.md#7-k7--receptgebonden-uitvoeringsniveau-en-directe-lots-d161). Nog geen schema- of API-activering; historische contracten niet wijzigen.
+
+## Startcontroles en waar ze eerder worden gemeld
+
+Nagelopen op schema 0304 (#157, D201). Een instelling die een start zeker tegenhoudt, moet al bij de receptvrijgave of de werkuitgifte worden gemeld.
+
+| Wat de start tegenhoudt | Waar het eerder wordt gemeld |
+| --- | --- |
+| Fase niet eenduidig aan een stap gekoppeld, geen niveau, geen fase per batch, verkeerde volgorde van batch en lot | Receptvrijgave (0242, D200) |
+| Stap niet in de productroute, stap of invoerveld gewijzigd sinds het koppelen | Receptvrijgave en werkuitgifte |
+| Dezelfde stap meer dan eens per batch | Receptvrijgave |
+| Materiaal niet vast te leggen, grens niet vastgelegd, lotgrondslag ontbreekt | Receptvrijgave (D184, D185, D148) |
+| Berekening voor deze hoeveelheid lukt niet | Werkuitgifte |
+| Middel ontbreekt, is geblokkeerd, heeft geen technische status of te weinig capaciteit (batchfasen en lots zonder batches) | Werkuitgifte (D196) |
+| Geplande medewerker mist de kwalificatie (batchfasen en lots zonder batches) | Werkuitgifte |
+| Niemand heeft de kwalificatie voor een lotfase | Werkuitgifte (nieuw in 0304) |
+| Recept ingetrokken, uitgifte verlopen of ingetrokken, werk van een latere dag | Niet startbaar in de werklijst; de server zegt waarom |
+| Batch of lot vastgehouden, keuring of herbewerking open | Apart in de werklijst of als melding; hoort bij het moment zelf |
+| Middel geblokkeerd na de uitgifte, middel voor een lotstap bezet | Pas op het moment zelf bekend; melding noemt het middel |
+| Persoon niet bevoegd of niet gekwalificeerd, verkeerde batch, dubbele invoer | Blijft altijd een harde controle bij de start |
+
+Blokkade melden en Doorgaan op papier (D146) gelden voor batches. Een processtap kan niet uit de app worden uitgezet, dus dat kan een uitgegeven batch niet laten vastlopen.

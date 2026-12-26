@@ -1,7 +1,8 @@
 name: Windows-kandidaat fasen 4-6
 on:
   push:
-    branches: [feature/windows-acceptance-4-6]
+    # Ook op een kandidaatbranch: dan is het pakket er vóór de samenvoeging.
+    branches: [feature/windows-acceptance-4-6, 'feature/windows-kandidaat-*']
     paths: ['.github/workflows/windows-acceptance-4-6.yml', 'tools/maak_laptoppakket.sh', 'tools/controleer_windows_zip.py']
 permissions:
   contents: read
@@ -17,7 +18,7 @@ jobs:
       - name: Bron en dataset verifiëren
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          echo '755972c951c03b4f038794c33a3da5388cfa9bcfd7e0d1bf119bb68f239587a4  tools/pakket/testdata.sql' | sha256sum -c -
+          echo '1ee0f9ca6a07c748a55a80408a3ae51dda929ce3fdff89bd9b59501b8ef0dc6e  tools/pakket/testdata.sql' | sha256sum -c -
       - name: Afhankelijkheden en kandidaat bouwen
         run: |
           for m in api invoer portaal; do (cd "$m" && npm ci --no-audit --no-fund); done
@@ -31,13 +32,17 @@ jobs:
           unzip -tq "$z"
           unzip -Z1 "$z" > lijst.txt
           for f in START.bat runtime/node.exe postgres/bin/postgres.exe db/testdata.sql db/naar_nu.sql db/schema.sql; do grep -Fx "batch-gui-laptop/$f" lijst.txt; done
-          unzip -p "$z" batch-gui-laptop/db/testdata.sql | sha256sum | grep '^755972c951c03b4f038794c33a3da5388cfa9bcfd7e0d1bf119bb68f239587a4 '
+          unzip -p "$z" batch-gui-laptop/db/testdata.sql | sha256sum | grep '^1ee0f9ca6a07c748a55a80408a3ae51dda929ce3fdff89bd9b59501b8ef0dc6e '
           rm lijst.txt
           sha256sum "$z" > SHA256SUMS.txt
-          printf 'Geaccepteerde applicatiebasis: b290b08b142b6f02a253eb7c9082850c3d89df17 (PR #35, #36 en #37, fase 6.1 met bundel D174)\nBron: %s\nSchema: 0286\nTestlijst: docs/PRAKTIJKTESTS.md W46, W61 en W62\nUitsluitend fictief; geen release.\n' "$GITHUB_SHA" > HERKOMST.txt
+          sed -n '/^### W64 /,/^<!-- einde W64 -->/p' "$GITHUB_WORKSPACE/docs/PRAKTIJKTESTS.md" | sed '$d' > TESTLIJST-W64.md
+          grep -q 'W64-25' TESTLIJST-W64.md
+          sed -n '/^### W65 /,/^<!-- einde W65 -->/p' "$GITHUB_WORKSPACE/docs/PRAKTIJKTESTS.md" | sed '$d' > TESTLIJST-W65.md
+          grep -q 'W65-27' TESTLIJST-W65.md
+          printf 'Applicatiebasis: 68ee634697e7f49c2ff3daf02562306d88d8b07f (PR #48, hele fase 6.1; nog niet samengevoegd)\nBron: %s\nSchema: 0305\nTestlijsten: TESTLIJST-W64.md en TESTLIJST-W65.md (uit docs/PRAKTIJKTESTS.md)\nUitsluitend fictief; geen release.\n' "$GITHUB_SHA" > HERKOMST.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: MES-Windows-fase6-1-hertest-0286
+          name: MES-Windows-fase6-1-eindtest-0305
           path: ${{ runner.temp }}/kandidaat/
           if-no-files-found: error
           retention-days: 14
@@ -48,7 +53,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: MES-Windows-fase6-1-hertest-0286
+          name: MES-Windows-fase6-1-eindtest-0305
           path: ${{ runner.temp }}/kandidaat
       - name: Hash en uitpakken op Windows
         shell: pwsh

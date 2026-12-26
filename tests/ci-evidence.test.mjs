@@ -156,7 +156,7 @@ test("Integrale acceptatie behoudt beide werkelijke suites, en autorisatie wordt
  assert.match(baseline,/if: always\(\) && steps\.npm\.outcome == 'success' && steps\.schema\.outcome != 'success'[\s\S]{0,300}run: npm run test:authorization/);
  assert.match(baseline,/name: API-regressies met beperkte rechten[\s\S]{0,500}run: npm test/);
  const pkg=JSON.parse(readFileSync(new URL("../api/package.json",import.meta.url),"utf8"));
- assert.equal(pkg.scripts.test,"tsx --test test/*.test.ts");
+ assert.equal(pkg.scripts.test,"tsx --test --test-concurrency=1 test/*.test.ts");
  assert.equal(pkg.scripts["test:authorization"],"tsx --test test/authorization.test.ts");
  const full=ci.slice(ci.indexOf("  full-tests:"),ci.indexOf("  screen-regression:"));
  assert.ok(full.includes("github.event.label.name == 'acceptatie-test'"));

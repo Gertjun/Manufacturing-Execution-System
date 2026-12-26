@@ -1,7 +1,6 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- fabriek.control_recipe_occurrence_start(uuid,uuid,uuid,uuid,uuid,uuid)
 CREATE OR REPLACE FUNCTION fabriek.control_recipe_occurrence_start(p_batch uuid, p_revision uuid, p_step uuid, p_pc uuid, p_operator uuid, p_id uuid)
  RETURNS uuid
  LANGUAGE plpgsql
@@ -17,8 +16,8 @@ BEGIN
         RAISE EXCEPTION 'Persoonlijke operator en actief werkstation vereist' USING ERRCODE='42501';
     END IF;
     SELECT s.* INTO v_step FROM processtap s JOIN control_recipe_step x ON x.processtap_id=s.id
-     WHERE x.id=p_step AND s.actief AND NOT s.is_lot_stap;
-    IF NOT FOUND OR v_step.niveau IS DISTINCT FROM 'batch' THEN
+     WHERE x.id=p_step AND x.execution_level='batch' AND s.actief AND NOT s.is_lot_stap;
+    IF NOT FOUND THEN
         RAISE EXCEPTION 'Geen geldige batchprocesstap' USING ERRCODE='23514';
     END IF;
     -- Zelfde slotvolgorde als de bestaande persoonlijke route: batch vóór CR.

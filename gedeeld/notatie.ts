@@ -31,6 +31,12 @@ export function formatDurationMinutes(minutes: number | null | undefined, langua
   return `${hours} ${u} ${String(rest).padStart(2, "0")} ${m}`;
 }
 
+/** Een eenheid zoals mensen haar lezen (bevinding 76): liter is L. Alleen weergave; de opgeslagen eenheid verandert niet. */
+export const readableUnit = (unit: string | null | undefined): string => (unit ?? "").replace(/(^|\/)l$/, "$1L");
+
+/** Het juiste woord bij een aantal (bevinding 112): 1 batch, 2 batches. */
+export const wordFor = (n: number | null | undefined, one: string, many: string): string => (n === 1 ? one : many);
+
 /** Herleiding mag identieke invoerfeiten éénmaal tonen. Verschillende bronrevisies of conversies blijven afzonderlijk.
  * Uitsluitend weergave: behoud tokenvolgorde, originele audit en alle opgeslagen waarden. */
 export function distinctCalculationInputs<T extends object>(inputs: readonly T[]): T[] {

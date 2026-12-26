@@ -177,7 +177,7 @@ try {
   // Geïsoleerd schermbewijs voor Process Engineering, zonder mutaties of database.
   await page.goto(origin + "/portaal/#/engineering/recepten");
   await page.getByRole("heading",{name:"Master Recipes",exact:true}).waitFor();
-  await page.getByText("Geen producten met actuele receptbeheerbevoegdheid.",{exact:true}).waitFor();
+  await page.getByText("Er zijn geen producten waarvan jij de recepten mag beheren.",{exact:true}).waitFor();
   console.log("OK 139.3c: receptscherm met beperkte productscope en lege API-respons");
   // #114.6: native middelenbeheer en onafhankelijke securitybediening.
   projection = {...personal(),resourceCatalog:true};
@@ -230,7 +230,7 @@ try {
   const refsBefore=referenceRequests;
   await page.goto(origin+"/portaal/#/maintenance/capaciteiten");
   await page.getByRole("heading",{name:"Eigenschappen en capaciteit",exact:true}).waitFor();
-  await page.getByText(exact,{exact:true}).waitFor();
+  await page.getByText("9.007.199.254.740.993,123456789",{exact:true}).waitFor();
   assert.equal(referenceRequests,refsBefore);
   assert.equal(await page.getByText("Eigenschap definiëren",{exact:true}).count(),0);
   const revision=page.locator("details").filter({has:page.getByText("Revisie toevoegen",{exact:true})});
@@ -238,7 +238,7 @@ try {
   await revision.getByLabel("Exacte waarde").fill("9007199254740993.123456790");
   await revision.getByLabel("Reden").fill("Precisie");
   await revision.getByRole("button",{name:"Opslaan"}).click();
-  await page.getByText("9007199254740993.123456790",{exact:true}).waitFor();
+  await page.getByText("9.007.199.254.740.993,12345679",{exact:true}).waitFor();
   assert.equal(capWrites,1);
   const noStatus=statusRequests;
   await page.goto(origin+"/portaal/#/maintenance/status");
@@ -367,7 +367,11 @@ try {
   assert.equal(await stored(page,"invoer.operatornaam"), null);
   await checkAanmeldkaart();
   assert.equal(await page.locator("#balk .mes-merk").innerText(), "MES");
-  assert.ok((await page.locator("#balk .mes-versie").textContent()).startsWith("Versie "));
+  // Bevinding 58 (H4): de versie staat bij Hulp, zodat de verbindingsstatus een vaste plek in de bovenbalk heeft.
+  const helpUrl = page.url();
+  await page.goto(helpUrl.split("#")[0] + "#/hulp");
+  assert.match(await page.locator(".hulp-voet").first().innerText(), /versie \d+\.\d+\.\d+/);
+  await page.goto(helpUrl); await page.getByLabel("Gebruikersnaam").waitFor();
   assert.equal(await page.locator("#balk .mes-gebruiker").count(), 0);
   assert.ok((await page.locator(".mes-aanmeldcontext").innerText()).includes("PC-01"));
   console.log("OK 139.3a: gedeelde aanmeldkaart op beide frontends");

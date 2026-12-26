@@ -1,13 +1,12 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- Leesprojectie voor planning: berekeningen per revisie (zelfde inzage als de Control Recipe).
-CREATE FUNCTION control_recipe_calculations_read(p_job uuid) RETURNS jsonb
+CREATE OR REPLACE FUNCTION control_recipe_calculations_read(p_job uuid) RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
-DECLARE actor uuid; w work_request%ROWTYPE; product uuid;
+DECLARE actor uuid; w job_order%ROWTYPE; product uuid;
 BEGIN
     actor:=execution_transaction_actor();
-    SELECT x.* INTO w FROM job_order j JOIN work_request x ON x.id=j.work_request_id WHERE j.id=p_job;
+    SELECT * INTO w FROM job_order WHERE id=p_job;
     SELECT product_id INTO product FROM production_order WHERE id=w.production_order_id;
     IF w.id IS NULL OR NOT planning_can_read(actor,w.hierarchy_id,product) THEN
         RAISE EXCEPTION 'Geen actuele planningsinzage voor deze batch' USING ERRCODE='42501';

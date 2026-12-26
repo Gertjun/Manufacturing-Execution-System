@@ -1,14 +1,18 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
-CREATE FUNCTION job_order_personnel_plan_guard() RETURNS trigger
-LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+CREATE OR REPLACE FUNCTION fabriek.job_order_personnel_plan_guard()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
 DECLARE j job_order%ROWTYPE; ctx record; req recipe_personnel_requirement%ROWTYPE; active integer;
 BEGIN
     IF TG_OP='DELETE' THEN RAISE EXCEPTION 'Personeelsplanning wordt niet verwijderd; markeer als verwijderd' USING ERRCODE='55000'; END IF;
     SELECT * INTO j FROM job_order WHERE id=coalesce(NEW.job_order_id,OLD.job_order_id) FOR UPDATE;
     IF j.status<>'planned' THEN
-        RAISE EXCEPTION 'Personeel van vrijgegeven werk wijzigt alleen na intrekking' USING ERRCODE='55000';
+        RAISE EXCEPTION 'Personeel van uitgegeven werk wijzigt alleen na intrekking' USING ERRCODE='55000';
     END IF;
     IF TG_OP='UPDATE' THEN
         IF (NEW.id,NEW.job_order_id,NEW.recipe_personnel_requirement_id,NEW.user_id,NEW.created_by,NEW.created_at)
@@ -33,4 +37,4 @@ BEGIN
         RAISE EXCEPTION 'Vereist aantal personen is al gepland' USING ERRCODE='23514';
     END IF;
     RETURN NEW;
-END $$;
+END $function$;
