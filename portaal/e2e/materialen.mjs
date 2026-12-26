@@ -283,12 +283,13 @@ try {
     user_id: await one("SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam = 'mes.operator'") });
   const out = await plan("/releases", { request_id: crypto.randomUUID(), job_order_ids: [job.id], expected_released_ids: [job.id], rush: false, reason: null, valid_until: null, password: "demo" }, supervisor);
   const batch = out.items[0].batchnummer;
-  // D201: werk van een latere dag start nog niet. De menger is nu bezet, dus naar voren halen kan niet; de proef zet de plandag zelf op vandaag.
-  await q("SET session_replication_role = replica");
-  await q("UPDATE fabriek.batch SET geplande_dag = current_date WHERE batchnummer = $1", [batch]);
-  await q("SET session_replication_role = DEFAULT");
+  // D201: werk van een latere dag start nog niet. De menger is nu bezet, dus naar voren halen kan niet;
+  // de proef zet de plandag alleen voor deze start op vandaag en daarna terug (latere proeven gebruiken dezelfde database).
+  const setDay = async (sql) => { await q("SET session_replication_role = replica"); await q(`UPDATE fabriek.batch b SET geplande_dag = ${sql} WHERE batchnummer = $1`, [batch]); await q("SET session_replication_role = DEFAULT"); };
+  await setDay("current_date");
   const operator = await session("mes.operator", "PC-01");
   const started = await call("POST", "/registraties", operator, { stapcode: "PS1", batchnummer: batch });
+  await setDay("(SELECT (j.planned_start AT TIME ZONE fabriek.fabriekstijdzone())::date FROM fabriek.job_order j WHERE j.batch_id = b.id)");
   const weight = (await call("GET", `/registraties/${started.id}`, operator)).velden.find((f) => f.code === "S1.2");
   check("De operator krijgt 760 tot 880 kg, niet de stapgrens 380 tot 440", weight.grens_min === 760 && weight.grens_max === 880 && weight.recept?.procesgrens_min === 760, JSON.stringify(weight));
   await call("POST", `/registraties/${started.id}/waarden`, operator, { waarden: [{ id: crypto.randomUUID(), veldcode: "S1.2", setting: null, gemeten: 800 }] });

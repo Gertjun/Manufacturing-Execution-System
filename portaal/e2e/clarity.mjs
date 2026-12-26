@@ -91,7 +91,9 @@ try {
   await issuedRow.getByRole("button", { name: "Annuleren uitgegeven werk" }).waitFor();
   const outside = await issuedRow.evaluate((tr) => { const edge = tr.closest(".tabel-kader").getBoundingClientRect().right; return [...tr.querySelectorAll(".knop")].filter((b) => b.getBoundingClientRect().right > edge).map((b) => b.textContent); });
   check("69 alle knoppen bij uitgegeven werk vallen binnen de tabel", outside.length === 0, outside.join());
-  await issuedCard.screenshot({ path: "/tmp/uitgegeven-werk.png" });
+  const crowded = await issuedCard.locator(".job-table").first().evaluate((table) => [...table.querySelectorAll("th, td")].filter((c) => c.scrollWidth > c.clientWidth + 1).map((c) => c.textContent));
+  check("69 tekst en koppen lopen niet in de volgende kolom", crowded.length === 0, crowded.join(" | "));
+  await issuedCard.screenshot({ path: `${process.env.SHOTS ?? "/tmp"}/uitgegeven-werk.png` });
   await signIn("mes.planner");
   await page.goto(`${BASIS}/portaal/#/planning/batch/${other.id}`); await page.getByRole("heading", { name: `Bezetting ${other.code}` }).waitFor();
   const options = await page.locator("main select").first().locator("option").allInnerTexts();
