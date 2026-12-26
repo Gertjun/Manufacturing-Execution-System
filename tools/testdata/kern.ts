@@ -128,6 +128,9 @@ export async function zetTijdenTerug(k: Kern, extra: (c: { query: Db["query"] })
         ),'{}'::jsonb) ELSE l.nieuw END
       WHERE l.tabel IN ('gebruiker','operator','pc','processtap','veld')
     `);
+    // Een plandag is een datum en valt buiten de omzetting hierboven; hij volgt het geplande begin van de job order.
+    await c.query(`UPDATE fabriek.batch b SET geplande_dag = (j.planned_start AT TIME ZONE fabriek.fabriekstijdzone())::date
+      FROM fabriek.job_order j WHERE j.batch_id = b.id AND b.geplande_dag IS NOT NULL`);
     await extra(c);
     await c.query("COMMIT");
   } catch (e) {

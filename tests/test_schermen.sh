@@ -105,13 +105,25 @@ draai invoer flow.mjs
 
 # Portalen op maanden testdata. Deze tests veranderen de gegevens; in deze volgorde passen ze bij elkaar.
 testdata
-for t in formaten portaal productie wandscherm grondstoffen meldingen certificaat regelkaarten excel hulp nalevering specificaties lotvorming materialen; do
+for t in formaten portaal productie wandscherm grondstoffen meldingen certificaat regelkaarten excel hulp nalevering specificaties lotvorming materialen clarity direct-lot step-level hold-race; do
   draai portaal "$t.mjs"
 done
 # Beheer gebruikt de voorgaande fictieve dataset; planning en sjabloon initialiseren zelf.
 draai portaal beheer.mjs
 draai portaal planning.mjs
 draai portaal sjabloon.mjs
+
+# Lotgeschiedenis op ongewijzigde testdata: elk lot, met tegenspraken die binnen de proef worden teruggedraaid.
+testdata
+echo "== tests/h3a/dataset.py"
+if python3 tests/h3a/dataset.py "$DATABASE_URL" > /tmp/schermtest-dataset.log 2>&1; then
+  tail -1 /tmp/schermtest-dataset.log
+else
+  grep FAIL /tmp/schermtest-dataset.log || tail -20 /tmp/schermtest-dataset.log
+  FOUT=$((FOUT + 1))
+fi
+export TEST_OWNER_DATABASE_URL="$DATABASE_URL"
+draai portaal genealogy_dataset.mjs
 
 # Process Engineering gebruikt een eigen schone fictieve dataset.
 leeg

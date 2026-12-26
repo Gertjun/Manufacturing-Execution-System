@@ -1,8 +1,6 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- A paper entry preserves the original operator as historical evidence. The
--- authenticated transcriber remains responsible for authorization and audit.
 CREATE OR REPLACE FUNCTION fabriek.lever_stap_na(p_stapcode text, p_nummer text, p_batches text[], p_pc uuid, p_operator uuid, p_begin timestamp with time zone, p_eind timestamp with time zone, p_reden text, p_gebruiker uuid, p_waarden jsonb, p_grondstoffen jsonb)
  RETURNS uuid
  LANGUAGE plpgsql
@@ -54,7 +52,7 @@ BEGIN
             RAISE EXCEPTION 'Onbekend batchnummer: %',
                 (SELECT string_agg(x, ', ') FROM unnest(p_batches) x WHERE NOT EXISTS (SELECT 1 FROM batch WHERE batchnummer = x));
         END IF;
-    ELSIF v_stap.niveau = 'batch' THEN
+    ELSIF (EXISTS (SELECT 1 FROM batch WHERE batchnummer=p_nummer) OR v_stap.niveau='batch' AND NOT EXISTS (SELECT 1 FROM lot WHERE lotnummer=p_nummer)) THEN
         SELECT id INTO v_batch FROM batch WHERE batchnummer = p_nummer;
         IF NOT FOUND THEN RAISE EXCEPTION 'Onbekend batchnummer %', p_nummer; END IF;
         SELECT max(afgerond_op) INTO v_vorige FROM stapregistratie WHERE batch_id = v_batch;

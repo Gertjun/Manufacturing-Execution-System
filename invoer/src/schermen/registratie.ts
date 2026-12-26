@@ -3,7 +3,7 @@
 import { GeenVerbinding, stuur } from "../api";
 import { leesGetal, markeringTekst, markeringVoorVeld, toonGetal } from "../markering";
 import { drukEtikettenAf, FORMATEN, type EtiketInfo, type Formaat } from "../../../gedeeld/etiket";
-import { acknowledgeStartContext, beslisKeuring, bevestigInstructie, chooseEquipment, corrigeer, reportEquipmentUse, EQUIPMENT_ONLINE_ONLY, makeEquipmentException, mayMakeEquipmentException, corrigeerGrondstof, losConflictOp, registratie, rondAf, slaGrondstoffenOp, slaWaardenOp, stappen, type GrondstofInvoer, type Invoer, uncertainEquipment } from "../registraties";
+import { addMeasurementNote, decideTypingError, reportTypingError, withdrawTypingError, acknowledgeStartContext, beslisKeuring, bevestigInstructie, chooseEquipment, corrigeer, reportEquipmentUse, EQUIPMENT_ONLINE_ONLY, makeEquipmentException, mayMakeEquipmentException, corrigeerGrondstof, losConflictOp, registratie, rondAf, slaGrondstoffenOp, slaWaardenOp, stappen, type GrondstofInvoer, type Invoer, uncertainEquipment } from "../registraties";
 import { currentPerson, isCurrentPerson, sessie } from "../sessie";
 import { heeftProductRecht, rechten, rechtenOnline } from "../rechten";
 import { acties, blockedRegistration, earlierValues, heldInput, isRestartableStart, opStatus, ownPendingFor, queueStatus, startRefusalMessage, type Status } from "../wachtrij";
@@ -12,7 +12,14 @@ import { keepScreen, unsavedWork } from "../unsaved";
 import { bevestig, bezigBij, h, laden, melding, tijd, toon, vastHouden, vraag } from "../ui";
 import { formatExactDecimal } from "../../../gedeeld/notatie";
 import { lotComposition } from "./lot-composition";
-import { completionSummary, displayUnit } from "./registration-presentation";
+import { completionBlockText, completionSummary, displayUnit } from "./registration-presentation";
+
+/** D185: is er voor dit meetveld een grens om aan te toetsen? Zonder grens zegt het scherm niet "Binnen grenzen". */
+function hasLimits(v: VeldMetWaarde): boolean {
+  const r = v.recept;
+  return (r ? [r.procesgrens_min, r.procesgrens_max, r.bediening_min, r.bediening_max, r.specificatie_min, r.specificatie_max]
+    : [v.grens_min, v.grens_max, v.tolerantie]).some((x) => x !== null);
+}
 
 /** Receptwaarden (Control Recipe, #120.7): wat moest; apart van wat de operator registreert. */
 function receptTekst(v: VeldMetWaarde): string {
@@ -22,11 +29,12 @@ function receptTekst(v: VeldMetWaarde): string {
   const bereik = (naam: string, min: number | null, max: number | null) =>
     min !== null && max !== null ? `${naam} ${getal(min)} tot ${getal(max)}${e}` : max !== null ? `${naam} maximaal ${getal(max)}${e}` : min !== null ? `${naam} minimaal ${getal(min)}${e}` : null;
   return ["Recept:", [r.doelwaarde !== null ? `doel ${getal(r.doelwaarde)}${e}` : null, bereik("procesgrens", r.procesgrens_min, r.procesgrens_max),
-    bereik("tolerantie", r.bediening_min, r.bediening_max), bereik("specificatie", r.specificatie_min, r.specificatie_max)].filter(Boolean).join(", ")].join(" ");
+    bereik("tolerantie", r.bediening_min, r.bediening_max), bereik("specificatie", r.specificatie_min, r.specificatie_max), hasLimits(v) ? null : "geen grens vastgelegd"].filter(Boolean).join(", ")].join(" ");
 }
 
-function grensTekst(v: VeldMetWaarde): string {
+function grensTekst(v: VeldMetWaarde, byRecipe: boolean): string {
   if (v.recept) return receptTekst(v);
+  if (byRecipe && !hasLimits(v)) return "Geen grens in het recept";
   const e = v.eenheid ? ` ${v.eenheid}` : "";
   const delen: string[] = [];
   if (v.grens_min !== null && v.grens_max !== null) delen.push(`Grens ${toonGetal(v.grens_min, v.decimalen)} tot ${toonGetal(v.grens_max, v.decimalen)}${e}`);
@@ -36,7 +44,8 @@ function grensTekst(v: VeldMetWaarde): string {
   return delen.join(", ");
 }
 
-const markeringLabel = (m: Markering) => h("span", { class: `label label-${m}` }, markeringTekst[m]);
+const markeringLabel = (m: Markering, limited = true) => m === "ok" && !limited
+  ? h("span", { class: "label label-afgerond" }, "Geen grens") : h("span", { class: `label label-${m}` }, markeringTekst[m]);
 
 function showRefusedStart(message: string, restart?: string) {
   toon(h("h1", {}, "Start geweigerd"), h("p", { role: "alert" }, message),
@@ -197,6 +206,60 @@ function conflictBlok(reg: Registratie, c: Conflict): HTMLElement {
       : h("p", { class: "sub" }, c.wie_kiest === "kwaliteit" ? "Kwaliteit kiest welke blijft." : "Een ploegleider kiest welke blijft."));
 }
 
+/** Een korte handeling bij een meting (D192, D193): vraag eerst, stuur dan rechtstreeks, en teken de nieuwe stand. */
+const measurementStep = (title: string, fields: Parameters<typeof vraag>[1], confirmText: string, done: string, send: (answer: Record<string, string>) => Promise<Registratie>) => bezigBij(async () => {
+  const drawAnswer = keepAnswer();
+  const r = await vraag(title, fields, confirmText);
+  if (!r) return;
+  try {
+    const updated = await send(r);
+    melding(done, "ok");
+    await drawAnswer(updated, done);
+  } catch (e) {
+    melding(e instanceof GeenVerbinding ? "Dit kan alleen met verbinding" : (e as Error).message, "fout");
+  }
+});
+
+/** D192: een gemelde tikfout; iemand anders van Kwaliteit keurt hem goed of wijst hem af. */
+function correctionBlock(reg: Registratie, v: VeldMetWaarde): HTMLElement | null {
+  const c = v.correction;
+  if (!c) return null;
+  const online = !reg.lokaal && rechtenOnline(), own = c.requested_by === sessie.inhoud()?.naam;
+  const mayDecide = online && !own && heeftProductRecht(reg.product, "inspection.decide");
+  const value = (setting: number | null, measured: number) => `${setting !== null ? `instelling ${toonGetal(setting, v.decimalen)}, gemeten ` : ""}${toonGetal(measured, v.decimalen)}${v.eenheid ? ` ${v.eenheid}` : ""}`;
+  const password = { naam: "wachtwoord", label: "Je eigen wachtwoord", type: "password" };
+  const decided = reg.keuring && reg.keuring.status !== "open";
+  return h("div", { class: "conflict", role: "group", "aria-label": `Tikfout gemeld bij ${v.code}` },
+    h("p", { class: "conflict-kop" }, "⚠ Tikfout gemeld"),
+    h("dl", { class: "conflict-lijst" },
+      h("dt", {}, "Staat nu"), h("dd", {}, h("strong", { class: "getal" }, v.waarde ? value(v.waarde.setting, v.waarde.gemeten) : "")),
+      h("dt", {}, "Moet zijn"), h("dd", {}, h("strong", { class: "getal" }, value(c.setting, c.measured)), ` volgens ${c.requested_by}, ${tijd(c.requested_at)}: ${c.reason}`)),
+    decided ? h("p", { class: "sub" }, "Over deze stap is al beslist. De waarde verandert niet meer; de melding kan alleen worden afgewezen.") : null,
+    mayDecide ? h("div", { class: "conflict-knoppen" },
+      decided ? null : h("button", { class: "knop knop-klein", onclick: measurementStep(`${v.code}: ${value(c.setting, c.measured)} overnemen`, [password], "Goedkeuren", `${v.code}: tikfout hersteld`, (r) => decideTypingError(reg, c.id, true, undefined, r.wachtwoord)) }, "Goedkeuren"),
+      h("button", { class: "knop knop-klein", onclick: measurementStep(`${v.code}: melding afwijzen`, [{ naam: "reden", label: "Reden", maxLengte: 500 }, password], "Afwijzen", `${v.code}: melding afgewezen`, (r) => decideTypingError(reg, c.id, false, r.reden.trim(), r.wachtwoord)) }, "Afwijzen"))
+      : h("p", { class: "sub" }, own ? "Iemand anders van Kwaliteit beoordeelt je melding." : "Kwaliteit beoordeelt deze melding."),
+    own && online ? h("div", { class: "conflict-knoppen" }, h("button", { class: "knop knop-klein", onclick: bezigBij(async () => {
+      const drawAnswer = keepAnswer();
+      if (!await bevestig(`${v.code}: melding intrekken?`, "De waarde blijft zoals zij is.", "Intrekken")) return;
+      try { const updated = await withdrawTypingError(reg, c.id); melding(`${v.code}: melding ingetrokken`, "ok"); await drawAnswer(updated, `${v.code}: melding ingetrokken`); }
+      catch (e) { melding(e instanceof GeenVerbinding ? "Dit kan alleen met verbinding" : (e as Error).message, "fout"); }
+    }) }, "Melding intrekken")) : null);
+}
+
+/** D193: vrijwillige toelichting bij een waarde buiten de grens. */
+function noteBlock(reg: Registratie, v: VeldMetWaarde): HTMLElement | null {
+  const w = v.waarde, quality = v.gemeten_door === "kwaliteit", notes = v.notes ?? [];
+  const mayAdd = !!w && !w.wacht && w.markering !== "ok" && !reg.lokaal && rechtenOnline()
+    && heeftProductRecht(reg.product, ...(quality ? ["inspection.record", "inspection.decide"] : ["execution.record", "execution.correct"]));
+  if (!notes.length && !mayAdd) return null;
+  return h("div", { class: "measurement-notes" },
+    notes.map((n) => h("p", { class: "sub" }, h("strong", {}, "Toelichting: "), `${n.note} (${n.written_by}, ${tijd(n.written_at)}${n.current ? "" : "; bij de vorige waarde"})`)),
+    mayAdd ? h("button", { class: "knop knop-klein", onclick: measurementStep(`Toelichting bij ${v.code}`,
+      [{ naam: "tekst", label: "Wat is er aan de hand?", type: "tekstvak", maxLengte: 500, hint: "De meting en de beoordeling veranderen hierdoor niet.", controle: (t) => t.trim().length < 3 ? "Schrijf minstens 3 tekens" : null }],
+      "Opslaan", `Toelichting bij ${v.code} opgeslagen`, (r) => addMeasurementNote(reg, v.code, w!.id, r.tekst.trim())) }, notes.length ? "Nog een toelichting" : "Toelichting geven") : null);
+}
+
 /** Elke keer dat een registratie wordt getekend; zo is te zien of er tijdens een verzoek iets anders is opgeslagen. */
 let drawCount = 0;
 /** Een getypte waarde waarvoor na het tekenen geen invoerveld meer is. */
@@ -287,7 +350,7 @@ function drawContextPending(reg: Registratie) {
     h("div", { class: "kop" }, h("div", {}, h("p", { class: "sub" }, h("a", { href: `#/stap/${reg.stapcode}` }, reg.stapnaam)),
       h("h1", { class: "getal" }, reg.lotnummer ?? reg.batchnummer),
       h("p", { class: "sub" }, `Lot${reg.product ? ` ${reg.product}` : ""}, gestart ${tijd(reg.gestart_op)} door ${reg.operator} op ${reg.pc}`)),
-      h("div", { class: "kop-rechts" }, h("span", { class: "label label-wacht" }, "Nog niet verstuurd"))),
+      h("div", { class: "kop-rechts" }, h("span", { class: "label label-info" }, "Nog niet verstuurd"))),
     h("p", { class: "waarschuwing", role: "status" }, "Je start is bewaard op deze pc. De receptgegevens van deze lotstap komen van de server; zodra de start is bevestigd, " +
       "verschijnen ze hier vanzelf en kun je invoeren."),
     h("p", {}, "Geen verbinding en kan het werk niet wachten? Schrijf de waarden op het lege formulier van deze stap en voer ze in zodra er weer verbinding is."));
@@ -334,6 +397,8 @@ function teken(reg: Registratie) {
   const magAfronden = heeftProductRecht(reg.product, "execution.complete");
   // Keuring (#64): velden die Kwaliteit meet, vult Kwaliteit in; ook nog als de stap afgerond is en op Kwaliteit wacht.
   const keuringOpen = reg.keuring?.status === "open";
+  // D192: geen vrijgave zolang een dubbele invoer of gemelde tikfout openstaat; de server weigert het ook.
+  const reviewOpen = !!reg.conflicten?.length || !!reg.velden?.some((v) => v.correction);
   const vanKwaliteit = (v: VeldMetWaarde) => v.gemeten_door === "kwaliteit";
   const magVeld = (v: VeldMetWaarde) => (vanKwaliteit(v) ? isKwaliteit && (reg.status === "open" || keuringOpen) : opVloer && reg.status === "open");
   const metKwaliteit = reg.velden!.some(vanKwaliteit);
@@ -369,7 +434,7 @@ function teken(reg: Registratie) {
   const middelkeuze = reg.control_recipe?.middelkeuze ?? [];
   const nogKiezen = middelkeuze.filter((k) => k.gekozen.length < k.aantal).length;
   const REASON_TEXT: Record<string, string> = { class: "andere soort", area: "ander gebied", capacity: "te weinig capaciteit",
-    capacity_unknown: "capaciteit onbekend", blocked: "geblokkeerd", in_use: "bezet" };
+    capacity_unknown: "capaciteit onbekend", blocked: "geblokkeerd", status_unknown: "technische status onbekend", in_use: "bezet" };
   // #163 (D165): kiezen kan alleen met verbinding; zonder verbinding staat de reden erbij en is de knop uit.
   const equipmentButtons: HTMLButtonElement[] = [];
   // #169 pakket 3 (D172): zonder verbinding meldt de operator na het werk welk middel hij gebruikte; geen keuze vooraf.
@@ -421,7 +486,7 @@ function teken(reg: Registratie) {
     const vrij = k.kandidaten.filter((c) => !c.reden);
     const keuze = h("select", { id: `m-${k.eis}` },
       h("option", { value: "" }, vrij.length ? "Maak een keuze" : "Geen middel beschikbaar"),
-      k.kandidaten.map((c) => h("option", { value: c.middel, disabled: !!c.reden }, `${c.middel} ${c.naam}${c.reden ? ` (${REASON_TEXT[c.reden] ?? "niet beschikbaar"})` : ""}`))) as HTMLSelectElement;
+      k.kandidaten.map((c) => h("option", { value: c.middel, disabled: !!c.reden }, `${c.middel} ${c.naam}${c.gepland ? " · gepland" : ""}${c.reden ? ` (${REASON_TEXT[c.reden] ?? "niet beschikbaar"})` : ""}`))) as HTMLSelectElement;
     // D172: een gemeld middel dat nog wacht of wordt beoordeeld, houdt zijn plaats vast; pas na "geen akkoord" weer kiezen.
     const kan = k.gekozen.length + pendingReports(k).length < k.aantal && opVloer && reg.status === "open";
     const canReport = kan;
@@ -475,6 +540,8 @@ function teken(reg: Registratie) {
         choose, reportWrap));
   };
 
+  // #185: de server weigert afronden bij een batch in beoordeling of afgekeurd en bij een geblokkeerd lot; zeg dat vooraf.
+  const completionBlock = reg.status === "open" ? completionBlockText(reg.subject_status) : null;
   const opslaan = h("button", { class: "knop knop-hoofd", disabled: true }, "Opslaan") as HTMLButtonElement;
   const afronden = h("button", { class: "knop" }, "Stap afronden") as HTMLButtonElement;
   const vrijgeven = h("button", { class: "knop knop-hoofd" }, "Vrijgeven") as HTMLButtonElement;
@@ -535,7 +602,7 @@ function teken(reg: Registratie) {
       if (r.invoer) {
         klaar++;
         const m = markeringVoorVeld(v, r.invoer.setting, r.invoer.gemeten);
-        i.label.replaceChildren(markeringLabel(m));
+        i.label.replaceChildren(markeringLabel(m, hasLimits(v)));
         i.rij.dataset.markering = m;
       } else {
         if (!r.leeg) half++;
@@ -551,16 +618,18 @@ function teken(reg: Registratie) {
       : reg.velden!.filter((v) => !vanKwaliteit(v) && v.verplicht && !v.waarde).length + (reg.grondstoffen ?? []).filter((g) => g.verplicht && !g.gebruik).length;
     opslaan.disabled = klaar === 0 || half > 0;
     afronden.disabled = !magAfronden || reg.velden!.some(v => !vanKwaliteit(v) && v.verplicht && !v.waarde) || (reg.grondstoffen ?? []).some(g => g.verplicht && !g.gebruik)
-      || teBevestigen > 0 || nogKiezen > 0 || reg.status !== "open";
-    vrijgeven.disabled = !magBeslissen || reg.velden!.some(v => vanKwaliteit(v) && v.verplicht && !v.waarde) || !keuringOpen;
+      || teBevestigen > 0 || nogKiezen > 0 || reg.status !== "open" || !!completionBlock;
+    vrijgeven.disabled = !magBeslissen || reg.velden!.some(v => vanKwaliteit(v) && v.verplicht && !v.waarde) || !keuringOpen || reviewOpen;
     hint.textContent = isKwaliteit
       ? (half > 0 ? "Vul een geldig getal in" :
          klaar > 0 ? `${klaar} ${klaar === 1 ? "meting" : "metingen"} klaar om op te slaan` :
          ontbreekt > 0 ? `Nog ${ontbreekt} ${ontbreekt === 1 ? "meting" : "metingen"} van Kwaliteit; daarna volgt de beoordeling` :
+         keuringOpen && reviewOpen ? "Vrijgeven kan pas als de dubbele invoer of de gemelde tikfout is afgehandeld." :
          keuringOpen ? (magBeslissen ? "Alle verplichte metingen zijn ingevuld: beoordeel de stap." : "Alle verplichte metingen zijn ingevuld. De bevoegde kwaliteitsbeoordelaar beslist.")
            : reg.lokaal ? "Nog niet bij de server; de beoordeling volgt na bevestiging door de server." : reg.keuring && reg.keuring.status !== "open" ? "De beoordeling is afgerond." : "De operator rondt de stap nog af; daarna volgt de beoordeling.")
       : half > 0 ? (gs.fout ? "Vul bij een grondstof het partijnummer in, en een geldige hoeveelheid" : "Vul bij een procesparameter zowel instelling als gemeten waarde in") :
-      klaar > 0 ? `${klaar} ${klaar === 1 ? "invoer" : "invoeren"} klaar om op te slaan${ontbreekt > 0 ? "; de stap afronden kan als alle verplichte velden zijn opgeslagen" : ""}` :
+      klaar > 0 ? `${klaar} ${klaar === 1 ? "invoer" : "invoeren"} klaar om op te slaan${ontbreekt > 0 && !completionBlock ? "; de stap afronden kan als alle verplichte velden zijn opgeslagen" : ""}` :
+      completionBlock ? "Afronden kan nu niet" :
       ontbreekt > 0 ? `Nog ${ontbreekt} ${ontbreekt === 1 ? "veld" : "velden"} in te vullen; daarna kun je de stap afronden` :
       teBevestigen > 0 && reg.status === "open" ? `Nog ${teBevestigen} ${teBevestigen === 1 ? "instructie" : "instructies"} te bevestigen; daarna kun je de stap afronden` :
       nogKiezen > 0 && reg.status === "open" && middelkeuze.some((k) => pendingReports(k).length) ?
@@ -571,7 +640,7 @@ function teken(reg: Registratie) {
 
   const velden = reg.velden!.map((v) => {
     const rij = h("div", { class: "veld" });
-    const links = h("div", {}, h("div", { class: "veld-code" }, `${v.code} ${v.naam}`), h("div", { class: "veld-grens" }, grensTekst(v) || " "));
+    const links = h("div", {}, h("div", { class: "veld-code" }, `${v.code} ${v.naam}`), h("div", { class: "veld-grens" }, grensTekst(v, !!reg.control_recipe) || " "));
     let midden: HTMLElement;
     const rechts = h("div", { class: "veld-rechts" });
 
@@ -579,13 +648,15 @@ function teken(reg: Registratie) {
       rij.dataset.markering = v.waarde.markering;
       midden = h(
         "div",
-        { class: "veld-waarde getal" },
-        v.waarde.setting !== null ? h("span", { class: "eenheid" }, `instelling ${toonGetal(v.waarde.setting, v.decimalen)}, gemeten `) : null,
-        toonGetal(v.waarde.gemeten, v.decimalen),
-        v.eenheid ? h("span", { class: "eenheid" }, ` ${v.eenheid}`) : null,
+        { class: "veld-waarde value-columns getal" },
+        // Bevinding 55: instelling en gemeten in vaste kolommen, met even grote getallen.
+        v.soort === "procesparameter" ? h("span", { class: "value-column" }, h("small", {}, "Instelling"),
+          h("span", {}, v.waarde.setting !== null ? toonGetal(v.waarde.setting, v.decimalen) : "—", v.waarde.setting !== null && v.eenheid ? h("span", { class: "eenheid" }, ` ${v.eenheid}`) : null)) : null,
+        h("span", { class: "value-column" }, h("small", {}, v.soort === "gewicht" ? "Gewicht" : "Gemeten"),
+          h("span", {}, toonGetal(v.waarde.gemeten, v.decimalen), v.eenheid ? h("span", { class: "eenheid" }, ` ${v.eenheid}`) : null)),
       );
-      rechts.append(markeringLabel(v.waarde.markering));
-      if (v.waarde.wacht) rechts.append(h("span", { class: "label label-wacht" }, "Nog niet verstuurd"));
+      rechts.append(markeringLabel(v.waarde.markering, hasLimits(v)));
+      if (v.waarde.wacht) rechts.append(h("span", { class: "label label-info" }, "Nog niet verstuurd"));
       if (v.waarde.gecorrigeerd) rechts.append(h("span", { class: "label label-afgerond" }, "Gecorrigeerd"));
       if (magCorrigeren && !v.waarde.wacht && !vanKwaliteit(v)) {
         rechts.append(
@@ -614,7 +685,20 @@ function teken(reg: Registratie) {
           }, "Corrigeer"),
         );
       }
-      if (vanKwaliteit(v) && !v.waarde.wacht) rechts.append(h("span", { class: "sub" }, "Kwaliteitsmeting: geen directe correctie."));
+      // D192: een waarde van Kwaliteit verandert alleen via een melding die iemand anders goedkeurt, en niet meer na het besluit.
+      if (vanKwaliteit(v) && !v.waarde.wacht && !v.correction && (reg.keuring ? keuringOpen : reg.status === "open")
+        && !reg.lokaal && rechtenOnline() && heeftProductRecht(reg.product, "inspection.record", "inspection.decide") && !(reg.conflicten ?? []).some((c) => c.code === v.code)) {
+        const w = v.waarde;
+        rechts.append(h("button", { class: "knop knop-klein", onclick: measurementStep(`Tikfout melden bij ${v.code}`, [
+          ...(v.soort === "procesparameter" ? [{ naam: "setting", label: `Juiste instelling${v.eenheid ? ` (${v.eenheid})` : ""}`, type: "getal" }] : []),
+          { naam: "gemeten", label: `Juiste waarde${v.eenheid ? ` (${v.eenheid})` : ""}`, type: "getal", hint: "De waarde verandert pas als iemand anders van Kwaliteit de melding goedkeurt." },
+          { naam: "reden", label: "Wat ging er mis?", maxLengte: 500 },
+        ], "Melden", `Tikfout bij ${v.code} gemeld`, async (r) => {
+          const measured = leesGetal(r.gemeten), setting = r.setting === undefined ? undefined : leesGetal(r.setting);
+          if (measured === null || setting === null) throw new Error("Vul geldige getallen in");
+          return reportTypingError(reg, v.code, w.id, measured, setting, r.reden.trim());
+        }) }, "Tikfout melden"));
+      }
     } else if (magVeld(v)) {
       const gemeten = h("input", { type: "text", inputmode: "decimal", autocomplete: "off", id: `g-${v.code}`, "aria-describedby": `f-${v.code}`, oninput: werkBij }) as HTMLInputElement;
       const setting =
@@ -644,14 +728,24 @@ function teken(reg: Registratie) {
     }
     rij.append(links, midden, rechts);
     for (const c of (reg.conflicten ?? []).filter((x) => x.soort === "waarde" && x.code === v.code)) rij.append(conflictBlok(reg, c));
+    const correction = correctionBlock(reg, v), note = noteBlock(reg, v);
+    if (correction) rij.append(correction);
+    if (note) rij.append(note);
     return rij;
   });
 
   // D149: toon álle bevroren receptmaterialen, ook zonder grondstofveld en uitgaande materialen.
   // Geen nieuwe registratie-identiteit, koppeling of hoeveelheid afleiden uit deze weergave.
   const recipeMaterials = reg.control_recipe?.materialen ?? [];
-  const materialOverview = recipeMaterials.length ? h("section", { class: "formulier" },
-    ...recipeMaterials.map(m => {
+  // Bevinding 46: staat het voorschrift al volledig bij de grondstof zelf, dan niet nog een keer in een eigen blok.
+  const shownWithInput = (m: (typeof recipeMaterials)[number]) => {
+    const rows = m.richting === "input" && m.grondstof ? (reg.grondstoffen ?? []).filter(g => g.code === m.grondstof) : [];
+    return rows.length === 1 && !!rows[0].recept && rows[0].recept.hoeveelheid !== null && rows[0].eenheid === m.eenheid
+      && recipeMaterials.filter(x => x.richting === "input" && x.grondstof === m.grondstof).length === 1;
+  };
+  const separateMaterials = recipeMaterials.filter(m => !shownWithInput(m));
+  const materialOverview = separateMaterials.length ? h("section", { class: "formulier" },
+    ...separateMaterials.map(m => {
       const linked = m.grondstof ? (reg.grondstoffen ?? []).filter(g => g.code === m.grondstof) : [];
       const matching = m.grondstof ? recipeMaterials.filter(x => x.richting === "input" && x.grondstof === m.grondstof) : [];
       const problem = m.richting === "input" && (!m.grondstof || linked.length !== 1 || matching.length !== 1)
@@ -681,7 +775,7 @@ function teken(reg: Registratie) {
     if (g.gebruik) {
       midden = h("div", { class: "veld-waarde" }, g.gebruik.partij,
         g.gebruik.hoeveelheid !== null ? h("span", { class: "eenheid" }, `, ${toonGetal(g.gebruik.hoeveelheid)}${unit ? ` ${unit}` : ""}`) : null);
-      if (g.gebruik.wacht) rechts.append(h("span", { class: "label label-wacht" }, "Nog niet verstuurd"));
+      if (g.gebruik.wacht) rechts.append(h("span", { class: "label label-info" }, "Nog niet verstuurd"));
       if (g.gebruik.gecorrigeerd) rechts.append(h("span", { class: "label label-afgerond" }, "Gecorrigeerd"));
       if (magCorrigeren && !g.gebruik.wacht) {
         rechts.append(h("button", {
@@ -750,7 +844,7 @@ function teken(reg: Registratie) {
           { class: "samenvatting" },
           regels.map(({ i, v, m }) =>
             h("li", {}, h("span", {}, `${v.code} ${v.naam}`),
-              h("span", { class: "getal" }, i.setting !== null ? `${toonGetal(i.setting, v.decimalen)} / ` : "", `${toonGetal(i.gemeten, v.decimalen)}${v.eenheid ? ` ${v.eenheid}` : ""} `, markeringLabel(m))),
+              h("span", { class: "getal" }, i.setting !== null ? `${toonGetal(i.setting, v.decimalen)} / ` : "", `${toonGetal(i.gemeten, v.decimalen)}${v.eenheid ? ` ${v.eenheid}` : ""} `, markeringLabel(m, hasLimits(v)))),
           ),
           gsKlaar.map((g) => {
             const gg = reg.grondstoffen!.find((x) => x.code === g.code)!;
@@ -759,7 +853,7 @@ function teken(reg: Registratie) {
           }),
         ),
         afwijkend ? h("p", { class: "waarschuwing" }, `${afwijkend} ${afwijkend === 1 ? "waarde wijkt" : "waarden wijken"} af. Controleer of je goed hebt afgelezen.`) : null,
-        regels.some(({ v }) => vanKwaliteit(v)) ? h("p", { class: "sub" }, "Een opgeslagen kwaliteitsmeting kan niet rechtstreeks worden gecorrigeerd. Meld een invoerfout bij Kwaliteit voor gecontroleerde afhandeling.") : null,
+        regels.some(({ v }) => vanKwaliteit(v)) ? h("p", { class: "sub" }, "Een opgeslagen kwaliteitsmeting kan niet rechtstreeks worden gecorrigeerd. Een tikfout meld je bij de meting; iemand anders van Kwaliteit keurt de juiste waarde goed.") : null,
         regels.some(({ v }) => !vanKwaliteit(v)) || gsKlaar.length ? h("p", { class: "sub" }, "Een opgeslagen productie-invoer kan alleen worden gecorrigeerd met de daarvoor geldende bevoegdheid.") : null,
       ),
       "Opslaan",
@@ -838,7 +932,7 @@ function teken(reg: Registratie) {
   const afkeuren = h("button", { class: "knop knop-gevaar", onclick: bezigBij(async () => {
     const drawAnswer = keepAnswer();
     const r = await vraag(`${nummer} afkeuren`, [{ naam: "reden", label: "Reden van afkeur" }], "Afkeuren",
-      reg.niveau === "batch" ? "Dit is het keurresultaat NOK: de batch wordt afgevoerd." : "Het lot wordt geblokkeerd.");
+      reg.batchnummer ? "Dit is het keurresultaat NOK: de batch wordt afgevoerd." : "Het lot wordt geblokkeerd.");
     if (r) await besluit("afgekeurd", r.reden, drawAnswer);
   }) }, "Afkeuren");
   const KEURING: Record<string, string> = { open: "Wacht op Kwaliteit", vrijgegeven: "Vrijgegeven", herbewerken: "Herbewerken", afgekeurd: "Afgekeurd" };
@@ -848,15 +942,15 @@ function teken(reg: Registratie) {
     : null;
 
   const statusLabel = reg.lokaal
-    ? h("span", { class: "label label-wacht" }, "Nog niet verstuurd")
+    ? h("span", { class: "label label-info" }, "Nog niet verstuurd")
     : reg.status === "afgebroken"
       ? h("span", { class: "label label-buiten_grens" }, `Afgebroken ${tijd(reg.afgerond_op)}`)
-      : h("span", { class: `label label-${reg.status}` }, reg.status === "open" ? "Open" : `Afgerond ${tijd(reg.afgerond_op)}`);
+      : h("span", { class: `label label-${reg.status}` }, reg.status === "open" ? "Open" : `Afgerond ${tijd(reg.afgerond_op)}${reg.afgerond_door ? ` door ${reg.afgerond_door}` : ""}`);
 
   toon(
     h(
       "div",
-      { class: "kop" },
+      { class: "kop registration-head" },
       h(
         "div",
         {},
@@ -873,7 +967,7 @@ function teken(reg: Registratie) {
         h(
           "p",
           { class: "sub" },
-          `${reg.niveau === "batch" ? "Batch" : "Lot"}${reg.product ? ` ${reg.product}` : ""}, gestart ${tijd(reg.gestart_op)} door ${reg.operator} op ${reg.pc}`,
+          `${reg.batchnummer ? "Batch" : "Lot"}${reg.product ? ` ${reg.product}` : ""}, gestart ${tijd(reg.gestart_op)} door ${reg.operator} op ${reg.pc}`,
           reg.poging && reg.poging > 1 ? `, poging ${reg.poging}` : "",
           // Afgerond door een ander of op een andere pc (ploegwissel, #55).
           reg.afgerond_door && (reg.afgerond_door !== reg.operator || reg.afgerond_pc !== reg.pc)
@@ -883,7 +977,8 @@ function teken(reg: Registratie) {
           ? h("p", { class: "overname" }, `Je maakt de stap af die ${reg.operator} startte. Wat jij invult en het afronden staan op jouw naam.`)
           : null,
         reg.herbewerking_start ? h("p", { class: "waarschuwing" }, `Herbewerking: ${reg.reden}`) : null,
-        reg.control_recipe?.vastgehouden ? h("p", { class: "waarschuwing" }, "De ploegleider houdt deze batch vast. Deze stap kun je afronden; een volgende stap start pas na vrijgeven.") : null,
+        completionBlock ? h("p", { class: "waarschuwing" }, completionBlock) : null,
+        reg.control_recipe?.vastgehouden ? h("p", { class: "waarschuwing" }, `De ploegleider houdt ${reg.batchnummer ? "deze batch" : "dit lot"} vast. Deze stap kun je afronden; een volgende stap start pas na vrijgeven.`) : null,
         reg.nageleverd_door ? h("p", { class: "sub" }, `Nageleverd van papier door ${reg.nageleverd_door}: ${reg.nageleverd_reden ?? ""}`) : null,
         reg.status === "afgebroken" ? h("p", { class: "waarschuwing" }, reg.reden ?? "Afgebroken") : null,
         reg.conflicten?.length
@@ -892,9 +987,9 @@ function teken(reg: Registratie) {
         reg.keuring && reg.keuring.status !== "open" && reg.keuring.reden ? h("p", { class: "sub" }, `Kwaliteit: ${reg.keuring.reden}`) : null,
       ),
       h("div", { class: "kop-rechts" }, statusLabel, keuringLabel,
-        h("button", { class: "knop knop-klein", onclick: () => etiketPrinten(reg.batchnummer ?? reg.lotnummer!, reg.niveau === "batch" ? "batch" : "lot") }, "Etiket printen")),
+        h("button", { class: "knop knop-klein", onclick: () => etiketPrinten(reg.batchnummer ?? reg.lotnummer!, reg.batchnummer ? "batch" : "lot") }, "Etiket printen")),
     ),
-    !reg.batchnummer && reg.lotnummer ? lotComposition(reg.lotnummer) : null,
+    !reg.batchnummer && reg.lotnummer && !reg.work_context ? lotComposition(reg.lotnummer) : null,
     startContextNotice(reg, opVloer),
     middelkeuze.length ? h("h2", { class: "tussenkop-invoer" }, "Middelen") : null,
     middelkeuze.length ? equipmentNotice : null,

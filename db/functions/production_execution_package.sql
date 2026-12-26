@@ -1,8 +1,12 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
-CREATE OR REPLACE FUNCTION production_execution_package() RETURNS jsonb
-LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,fabriek,public,pg_temp AS $$
+CREATE OR REPLACE FUNCTION fabriek.production_execution_package()
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'fabriek', 'public', 'pg_temp'
+AS $function$
 DECLARE actor uuid; lots_ jsonb; issued timestamptz:=clock_timestamp(); until_ timestamptz; session_end timestamptz; ready jsonb;
 BEGIN
     actor:=execution_transaction_actor();
@@ -10,14 +14,17 @@ BEGIN
     SELECT jsonb_object_agg(x.nummer,x.codes) INTO ready FROM (
         SELECT w.nummer,jsonb_agg(ps.code ORDER BY ps.volgorde) AS codes
           FROM processtap ps CROSS JOIN LATERAL werkvoorraad(ps.code) w
-         WHERE ps.actief AND ps.niveau='batch' AND w.soort='batch' GROUP BY w.nummer) x;
+         WHERE ps.actief AND NOT ps.is_lot_stap AND w.soort='batch'
+           -- D186: naar voren gehaald werk start alleen met verbinding.
+           AND NOT EXISTS (SELECT 1 FROM batch ab WHERE ab.batchnummer=w.nummer AND ab.status='gepland' AND ab.geplande_dag>current_date)
+         GROUP BY w.nummer) x;
     -- #182 (D176): lots die nu op een lotstap wachten, met de receptgegevens van precies die toepassing. Alleen binnen het startrecht
     -- voor alle batches van het lot. Is de toepassing bij een herbewerking niet eenduidig, dan ontbreekt het lot (alleen met verbinding).
     SELECT coalesce(jsonb_agg(jsonb_build_object('lot_id',l.id,'lotnummer',l.lotnummer,'product',(SELECT code FROM product WHERE id=lot_product(l.id)),
             'step_code',w.step_code,'application_id',a.id,'expectation',execution_start_expectation(NULL,l.id,w.step_code),'context',lot_contract_application_context(a.id),
             'rework',(SELECT h.reden FROM herbewerking h WHERE h.lot_id=l.id AND h.status='open')) ORDER BY l.lotnummer),'[]'::jsonb) INTO lots_
       FROM (SELECT ps.id AS step_id,ps.code AS step_code,x.nummer FROM processtap ps CROSS JOIN LATERAL werkvoorraad(ps.code) x
-             WHERE ps.actief AND ps.niveau='lot' AND NOT ps.is_lot_stap AND x.soort='lot') w
+             WHERE ps.actief AND NOT ps.is_lot_stap AND x.soort='lot') w
       JOIN lot l ON l.lotnummer=w.nummer
       CROSS JOIN LATERAL (SELECT CASE WHEN EXISTS (SELECT 1 FROM herbewerking h WHERE h.lot_id=l.id AND h.status='open')
               THEN (SELECT CASE WHEN count(*)=1 THEN (array_agg(c.id))[1] END FROM lot_contract_application c WHERE c.lot_id=l.id AND c.application->>'step_id'=w.step_id::text)
@@ -60,4 +67,4 @@ BEGIN
                AND EXISTS (SELECT 1 FROM herbewerking h WHERE h.batch_id=b.id) THEN batch_rework(b.id) IS NOT NULL OR batch_held_after_completion(b.id)
               ELSE false END AND b.status IN ('gepland','in_productie','in_beoordeling')
            AND (control_recipe_change_permits(actor,'execution.start',j.id) OR control_recipe_change_permits(actor,'execution.record',j.id))) q),'[]'::jsonb));
-END $$;
+END $function$;

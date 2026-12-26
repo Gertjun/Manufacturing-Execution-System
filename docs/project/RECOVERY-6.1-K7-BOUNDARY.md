@@ -1,5 +1,7 @@
 # K7 · slotketen en databaseleesgrens voor gerichte herreview
 
+> **Stand 25 december 2026:** lots zonder batches zijn gebouwd volgens [D199](../../DECISIONS.md). Dat besluit gaat voor: er zijn geen aparte tabellen voor lots, registraties en keuringen gekomen. De rest van dit ontwerp blijft als achtergrond staan.
+
 Aanvulling op K7-F02/F03 en Inventaris-F02 na [herreview](https://github.com/Gertjun/Manufacturing-Execution-System/pull/35#issuecomment-7623352645). Bron `070f58c` voor bestaande productiehelpers, met H1-proefmigraties 0260/0262 voor het gedeelde verzoekslot. Alleen ontwerp. De eerder beoordeelde typed status- en mutatiecontracten blijven de basis. De onderstaande namen van directe helpers en relaties zijn ontwerpnamen.
 
 ## F02 · eerste verticale keten

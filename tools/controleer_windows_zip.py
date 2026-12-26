@@ -26,8 +26,9 @@ def controleer(pad):
                 raise ValueError(f"Ongeldig Windows-pad: {naam!r}")
             if stat.S_ISLNK(item.external_attr >> 16):
                 raise ValueError(f"Symbolische koppeling: {naam}")
-            # Reserveer ruimte voor een korte lokale uitpakmap (bijv. C:\\MES).
-            if len(naam.encode("utf-16-le")) // 2 > 240:
+            # Bevinding 1: Windows Verkenner stopt bij 260 tekens. Met hoogstens 130 in het pakket is er ruim 125 over voor
+            # de map waarin iemand uitpakt, ook als Verkenner daar nog een map met de naam van de zip bij maakt.
+            if len(naam.encode("utf-16-le")) // 2 > 130:
                 raise ValueError(f"Te lang relatief Windows-pad: {naam}")
             sleutel = naam.casefold()
             if sleutel in gezien:

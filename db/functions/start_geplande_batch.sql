@@ -1,7 +1,6 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- fabriek.start_geplande_batch()
 CREATE OR REPLACE FUNCTION fabriek.start_geplande_batch()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -10,7 +9,7 @@ CREATE OR REPLACE FUNCTION fabriek.start_geplande_batch()
 AS $function$
 DECLARE v_batch batch%ROWTYPE; v_revision uuid; v_step control_recipe_step%ROWTYPE; v_eerste uuid; v_eerste_snapshot uuid;
 BEGIN
-    IF NEW.batch_id IS NULL THEN RETURN NEW; END IF;
+    IF NEW.batch_id IS NULL THEN PERFORM direct_lot_start(NEW.lot_id); RETURN NEW; END IF;
     -- Een wachtend rijslot vernieuwt een vaste transactiesnapshot niet.
     IF current_setting('transaction_isolation') <> 'read committed' THEN
         RAISE EXCEPTION 'Batchregistratie vereist READ COMMITTED' USING ERRCODE='25001';

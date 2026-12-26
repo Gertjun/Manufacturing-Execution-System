@@ -4,14 +4,17 @@ import { assertScreenOwner, isCurrentPerson, isSamePerson, otherPersonMessage, c
 import { keepScreen, unsavedWork } from "../unsaved";
 import { ensureRights, heeftRecht, heeftProductRecht, rechten } from "../rechten";
 const enigRecht = (...codes: string[]) => heeftRecht(...codes) || !!rechten()?.products.some(p => codes.includes(p.permission));
-import { lokaleRegistraties, maakLot, restartStep, startStap, stappen } from "../registraties";
+import { lokaleRegistraties, restartStep, startStap, stappen } from "../registraties";
 import type { Overzicht, Registratie, Stap, Werkvoorraad } from "../types";
 import { bevestig, bezigBij, h, laden, melding, tijd, toon, vastHouden, vraag } from "../ui";
 import { acties, isArchived, isRestartableStart, voegToe, type Actie } from "../wachtrij";
 import { vorigeOverdrachtBlok } from "./overdracht";
 import { lotComposition } from "./lot-composition";
+import { phaseDiffers } from "../../../gedeeld/input-case";
+import { workContextText } from "../../../gedeeld/work-context";
+import { completionBlockText } from "./registration-presentation";
 import { zetScanActie } from "../scan";
-import { currentWork, geldig, isBlockedInPackage, leesWerkpakket, storedPcSteps, storePcSteps, vernieuwWerkpakket, toepassingsStart, type ApplicationSelection, type PakketBatch } from "../werkpakket";
+import { confirmedSince, withConfirmedWork, currentWork, geldig, isBlockedInPackage, leesWerkpakket, storedPcSteps, storePcSteps, vernieuwWerkpakket, toepassingsStart, type ApplicationSelection, type PakketBatch } from "../werkpakket";
 
 /** Wat er lokaal al gebeurd is maar nog niet in de werkvoorraad van de server staat. */
 async function lokaleAanpassingen() {
@@ -58,7 +61,7 @@ function keuringLijst(lijst: KeuringRij[], metStap: boolean) {
       h("div", {},
         h("div", { class: "rij-hoofd" }, k.nummer, h("span", { class: "label label-keuring-open" }, k.te_meten > 0 ? "Meten" : "Besluit nemen")),
         h("div", { class: "rij-info" }, [metStap ? `${k.stap} ${k.stapnaam}` : null,
-          k.recipe_phase ? `Receptfase ${k.recipe_phase.element_code} — ${k.recipe_phase.element_name}` : null, k.product, `afgerond ${tijd(k.sinds)}`,
+          k.recipe_phase && phaseDiffers(k.recipe_phase, k.stap, k.stapnaam) ? `Receptfase ${k.recipe_phase.element_code} — ${k.recipe_phase.element_name}` : null, k.product, `afgerond ${tijd(k.sinds)}`,
           k.te_meten ? `${k.te_meten} ${k.te_meten === 1 ? "meting" : "metingen"} te doen` : "alles gemeten",
           k.afwijkingen ? `${k.afwijkingen} afwijkend` : null].filter(Boolean).join(" · "))),
       h("span", { class: "knop knop-klein" }, k.te_meten > 0 && heeftProductRecht(k.product,"inspection.record") ? "Meten" : k.te_meten === 0 && heeftProductRecht(k.product,"inspection.decide") ? "Beoordelen" : "Bekijken")))));
@@ -79,12 +82,12 @@ async function kwaliteitScherm() {
     const open = o?.open ?? 0, wachtend = o?.wachtend ?? 0;
     return h("a", { class: open > 0 ? "tegel bezig" : wachtend > 0 ? "tegel" : "tegel leeg", href: `#/stap/${s.code}` },
       h("span", { class: "tegel-nr" }, s.code), h("span", { class: "tegel-naam" }, s.naam),
-      h("span", { class: "tegel-werk" }, wachtend > 0 ? `${wachtend} klaar` : "Niets klaar"));
+      h("span", { class: "tegel-werk" }, wachtend > 0 ? `${wachtend} beschikbaar` : "Geen werk beschikbaar"));
   });
   toon(
     h("div", { class: "kop" }, h("div", {}, h("h1", {}, "Keuringen"),
       h("p", { class: "sub" }, "Openstaande metingen en besluiten. Kies een keuringsstap voor batches of lots die klaarstaan.")),
-      overzicht.vers ? null : h("span", { class: "label label-wacht" }, "Laatst bekende stand")),
+      overzicht.vers ? null : h("span", { class: "label label-info" }, "Laatst bekende stand")),
     h("section", { class: "keuring-blok" }, h("h2", {}, `Nu te doen (${teKeuren.length})`),
       teKeuren.length ? keuringLijst(teKeuren, true) : h("p", { class: "leeg" }, "Geen openstaande metingen of besluiten.")),
     keuringTegels.length ? h("h2", {}, "Keuringsstappen") : null,
@@ -98,6 +101,12 @@ async function lotFormationCounts(): Promise<{ formable: number; notReady: numbe
   const list = await stuur<WrLot[]>("GET", "/lots/work-requests").catch(() => null);
   return Array.isArray(list) ? { formable: list.filter((wr) => !wr.blockers.length).length, notReady: list.filter((wr) => wr.blockers.length).length } : null;
 }
+
+/** D200: het recept bepaalt of een stap per batch of per lot loopt; staat er ander werk dan gewoon, dan zegt de kop dat. */
+const levelText = (usual: string, w: Werkvoorraad) => {
+  const lots = w.wachtend.some((x) => x.soort === "lot") || w.open.some((r) => !r.batchnummer), batches = w.wachtend.some((x) => x.soort === "batch") || w.open.some((r) => !!r.batchnummer);
+  return lots && batches ? "Per batch of per lot, volgens het recept" : lots ? "Per lot" : batches ? "Per batch" : usual === "batch" ? "Per batch" : "Per lot";
+};
 
 export async function stappenScherm() {
   // Kwaliteit heeft een eigen startscherm (#88): zonder de aantallen per processtap.
@@ -134,17 +143,22 @@ export async function stappenScherm() {
     return;
   }
   const [{ data: alle }, overzicht, l, overdracht, pakket, lots] = geladen;
+  // #184: de aantallen zonder verbinding, met wat de server daarna op deze pc nog bevestigde.
+  const countedAt = Math.max((overzicht as { requestedAt?: number }).requestedAt ?? 0, pakket?.requestedAt ?? 0);
+  const confirmed = overzicht.vers ? [] : await confirmedSince(countedAt);
   if (!actueel()) return;
 
   const tegel = (s: Stap) => {
+    const here = confirmed.filter((r) => r.stapcode === s.code), startedSince = here.filter((r) => Date.parse(r.gestart_op) > countedAt);
+    const finishedSince = here.filter((r) => r.status !== "open" && !startedSince.includes(r)).length;
     const o = overzicht.data.find((x) => x.stapcode === s.code);
     const lokaalOpen = l.lokaal.filter((r) => r.stapcode === s.code && r.status === "open").length;
-    const open = (o?.open ?? 0) + lokaalOpen;
+    const open = Math.max(0, (o?.open ?? 0) - finishedSince) + startedSince.filter((r) => r.status === "open" && !l.lokaal.some((x) => x.id === r.id)).length + lokaalOpen;
     // #160/122 en 59 (D175): dezelfde grens als in de stap zelf. Wat klaarstaat maar nu niet kan starten, telt apart; zonder
     // overzicht van de server komt het aantal uit het werkpakket.
     const ready = pakket?.batches.filter((b) => b.ready_steps?.includes(s.code) && !l.gestart.has(`${s.code}|${b.batchnummer}`)) ?? [];
     const readyLots = pakket?.lots?.filter((x) => x.step_code === s.code && !l.gestart.has(`${s.code}|${x.lotnummer}`)).length ?? 0;
-    const waiting = o?.wachtend ?? (s.is_lot_stap ? 0 : ready.length + readyLots);
+    const waiting = Math.max(0, (o?.wachtend ?? (s.is_lot_stap ? 0 : ready.length + readyLots)) - startedSince.length);
     const blocked = s.is_lot_stap ? 0 : Math.min(waiting, ready.filter((b) => isBlockedInPackage(b, s.code, pakket!.version, !overzicht.vers)).length);
     const formable = s.is_lot_stap ? lots?.formable ?? 0 : 0;
     const wachtend = waiting - blocked + formable;
@@ -159,8 +173,8 @@ export async function stappenScherm() {
         { class: "tegel-werk" },
         open > 0 ? h("b", {}, `${open} bezig`) : null,
         open > 0 && wachtend > 0 ? ", " : null,
-        wachtend > 0 ? `${wachtend} klaar` : null,
-        open === 0 && wachtend === 0 ? "Niets klaar" : null,
+        wachtend > 0 ? `${wachtend} beschikbaar` : null,
+        open === 0 && wachtend === 0 ? "Geen werk beschikbaar" : null,
         notYet > 0 ? h("span", { class: "tile-blocked" }, s.is_lot_stap ? `${notYet} nog niet compleet` : `${notYet} kan nu niet starten`) : null,
       ),
     );
@@ -171,7 +185,7 @@ export async function stappenScherm() {
   const batch = proces.filter((s) => s.niveau === "batch");
   const lot = proces.filter((s) => s.niveau === "lot");
   toon(
-    h("div", { class: "kop" }, h("h1", {}, "Kies een stap"), overzicht.vers ? null : h("span", { class: "label label-wacht" }, "Laatst bekende stand")),
+    h("div", { class: "kop" }, h("h1", {}, "Kies een stap"), overzicht.vers ? null : h("span", { class: "label label-info" }, "Laatst bekende stand")),
     overdracht,
     batch.length ? h("h2", {}, "Per batch") : null,
     batch.length ? h("div", { class: "route" }, batch.map(tegel)) : null,
@@ -199,17 +213,37 @@ async function lopendeStilstand(code: string): Promise<Stilstand | null> {
   return lijst.find((x) => x.stap === code && !beeindigd.has(x.id)) ?? null;
 }
 
-async function stilstandMelden(s: Stap, opnieuw: () => void) {
+/**
+ * D187 (D160/K4, bevinding 8): één ingang voor stilstand. De stap kan ook zonder verbinding; een middel alleen met verbinding.
+ * `stepDown`: voor de stap loopt al een stilstand, dan is alleen nog een middel te melden.
+ */
+export async function stilstandMelden(s: Stap, stepDown: boolean, opnieuw: () => void) {
   const stillOpen = keepScreen();
+  if (pendingMiddel) return melding("Een eerdere middelmelding heeft nog geen bevestigd antwoord; probeer die eerst opnieuw", "info");
+  // Zijn de middelen van deze pc nog onderweg, dan even wachten: anders ontbreekt de keuze voor een middel zonder uitleg.
+  if (navigator.onLine && equipmentLoad?.step === s.code) await Promise.race([equipmentLoad.done, new Promise((r) => setTimeout(r, 4000))]);
+  if (!stillOpen()) return;
+  const targets = navigator.onLine ? equipmentTargets(s.code) : [];
+  if (stepDown && !targets.length) return melding("Voor deze stap is al een stilstand gemeld", "info");
+  const about = !navigator.onLine ? " Een middel melden kan alleen met verbinding."
+    : equipment?.step === s.code && equipment.state === "unknown" ? " De middelen van deze pc zijn nu niet op te halen; een middel melden kan zo niet."
+    : equipment?.step === s.code && equipment.state === "none" ? " Voor deze pc is geen middel gekoppeld; dat doet Maintenance (Werkstationkoppelingen)." : "";
   let oorzaken: Oorzaak[];
   try { oorzaken = (await haal<Oorzaak[]>("/stilstand/oorzaken")).data; } catch { return melding("De lijst met oorzaken is niet beschikbaar zonder verbinding", "fout"); }
   const groep: Record<string, string> = { storing: "Storing", wachten: "Wachten", gepland: "Gepland", overig: "Overig" };
   if (!stillOpen()) return; // nog niets bevestigd: geen venster over een ander scherm (G-H1-B5-02, D181)
   const r = await vraag(`Stilstand in ${s.naam}`, [
+    ...(targets.length ? [{ naam: "wat", label: "Wat staat stil?", opties: [...(stepDown ? [] : [["step", `De hele stap ${s.naam}`] as [string, string]]),
+      ...targets.map((t): [string, string] => [t.id, `Middel ${t.label}`])], waarde: stepDown ? targets[0].id : "step" }] : []),
     { naam: "oorzaak", label: "Oorzaak", opties: oorzaken.map((o): [string, string] => [o.code, `${groep[o.categorie] ?? o.categorie}: ${o.naam}`]) },
     { naam: "toelichting", label: "Toelichting", optioneel: true, hint: "Bijvoorbeeld welke machine of wat er gebeurt" },
-  ], "Stilstand melden", "De stilstand loopt vanaf nu tot je hem beëindigt. Bij een storing krijgt de ploegleider een melding.");
+  ], "Stilstand melden", "De stilstand loopt vanaf nu tot je hem beëindigt. Bij een storing krijgt de ploegleider een melding." + about);
   if (!r) return;
+  if (r.wat && r.wat !== "step") {
+    const target = targets.find((t) => t.id === r.wat)!;
+    try { await target.report(r.oorzaak, r.toelichting?.trim() || null); } catch (e) { melding((e as Error).message, "fout"); }
+    return;
+  }
   const o = oorzaken.find((x) => x.code === r.oorzaak)!;
   await voegToe({
     omschrijving: `Stilstand ${s.code}: ${o.naam}`,
@@ -227,7 +261,7 @@ function stilstandBlok(st: Stilstand, s: Stap, magMelden: boolean, opnieuw: () =
     h("div", {},
       h("h2", {}, `⛔ Stilstand: ${st.oorzaaknaam}`),
       h("p", {}, `Sinds ${tijd(st.begin_op)} (${minuten < 60 ? `${minuten} min` : `${Math.floor(minuten / 60)} u ${minuten % 60} min`})`, st.toelichting ? `. ${st.toelichting}` : ""),
-      st.wacht ? h("span", { class: "label label-wacht" }, "Nog niet verstuurd") : null),
+      st.wacht ? h("span", { class: "label label-info" }, "Nog niet verstuurd") : null),
     magMelden
       ? h("button", { class: "knop knop-hoofd", onclick: async () => {
           // D118 (#116.4): geen nieuwe eindnotitie bij processtapstilstand; herstelnotities horen bij de middelstilstand.
@@ -250,8 +284,14 @@ type MiddelMelding={id:string;stapcode:string;equipmentId:string;oorzaak:string;
 // Alleen in geheugen, uitsluitend bij exact dezelfde persoonlijke sessie.
 let pendingMiddel:{token:string|null;body:MiddelMelding}|null=null;
 let middelVerzoekBezig=false;
+// D187: de middelen die op deze pc nu te melden zijn, voor de ene knop Stilstand melden. Alleen in geheugen, per persoon en stap.
+interface EquipmentTarget { id: string; label: string; report: (cause: string, note: string | null) => Promise<void> }
+let equipment: { step: string; token: string | null; state: "none" | "ready" | "unknown"; targets: EquipmentTarget[] } | null = null;
+let equipmentLoad: { step: string; done: Promise<unknown> } | null = null;
+const equipmentTargets = (step: string): EquipmentTarget[] => equipment?.step === step && isSamePerson(equipment.token) ? equipment.targets : [];
 export async function middelstilstandBlok(s:Stap, opnieuw:()=>void, actueel:()=>boolean):Promise<Node|null>{
   const token=sessie.token;
+  equipment={step:s.code,token,state:"unknown",targets:[]};
   const geldig=()=>actueel()&&isSamePerson(token)&&heeftRecht("downtime.record");
   if(!geldig()||s.soort!=="proces")return null;
   if(pendingMiddel&&!isSamePerson(pendingMiddel.token))pendingMiddel=null;
@@ -267,12 +307,10 @@ export async function middelstilstandBlok(s:Stap, opnieuw:()=>void, actueel:()=>
   const show=(text:string)=>{if(actueel())error.textContent=text;else melding(text,"fout");};
   const pad="/stilstand/middelen";
   const error=h("p",{class:"foutmelding",role:"alert"});
-  const section=h("section",{class:"plan"},h("h2",{},"Middelstilstand (online)"),
-    h("p",{class:"sub"},"Afzonderlijk van stapstilstand en technische vrijgave."),error);
+  const section=h("section",{class:"plan"},h("h2",{},"Middelen met stilstand"),
+    h("p",{class:"sub"},"Beëindigen kan alleen met verbinding en is geen technische vrijgave."),error);
   const retry=()=>h("button",{class:"knop",onclick:opnieuw},"Vernieuwen");
-  const unavailableNotice=()=>h("section",{class:"plan"},h("h2",{},"Middelstilstand (online)"),
-    h("p",{class:"sub"},"Hier kun je geen middelstilstand melden: er is geen middel aan deze pc gekoppeld. "+
-      "Maintenance koppelt het middel aan de pc (Maintenance → Werkstationkoppelingen)."));
+  const noEquipment=()=>{equipment={step:s.code,token,state:"none",targets:[]};return null;};
   async function send(body:MiddelMelding){
     if(middelVerzoekBezig)return melding("Er loopt al een melding; wacht op het antwoord","info");
     const headers=await authorized();
@@ -306,17 +344,21 @@ export async function middelstilstandBlok(s:Stap, opnieuw:()=>void, actueel:()=>
     if(!geldig())return null;
     // 403: geen middelencontext voor dit werkstation. Verwacht, geen fout voor de operator;
     // de server blijft weigeren. Geen verbinding en andere fouten blijven zichtbaar.
-    // Windows-hertest 6.1, bevinding 7 en D156: niet stil verbergen; het middel aan de pc bepaalt, niet de stap.
-    if(e instanceof ApiFout&&e.status===403)return unavailableNotice();
+    // Bevinding 7 en D156: niet stil verbergen; het venster Stilstand melden zegt dat er geen middel is gekoppeld.
+    if(e instanceof ApiFout&&e.status===403)return noEquipment();
     error.textContent=(e as Error).message;
     section.append(retry());return section;
   }
   if(!geldig())return null;
-  if(!choices.length)return unavailableNotice();
-  const list=h("ul",{class:"lijst"},choices.map(m=>h("li",{class:"rij"},
+  if(!choices.length)return noEquipment();
+  equipment={step:s.code,token,state:"ready",targets:choices.filter(m=>!m.open_downtime_id).map(m=>({id:m.id,label:m.code+" — "+m.name,
+    report:(cause,note)=>send({id:nieuwId(),stapcode:s.code,equipmentId:m.id,oorzaak:cause,toelichting:note})}))};
+  const down=choices.filter(m=>m.open_downtime_id);
+  if(!down.length)return null;
+  const list=h("ul",{class:"lijst"},down.map(m=>h("li",{class:"rij"},
     h("div",{},h("div",{class:"rij-hoofd"},m.code+" — "+m.name),
-      h("div",{class:"rij-info"},m.open_downtime_id?"Actieve middelstilstand":"Geen actieve middelstilstand geregistreerd")),
-    m.open_downtime_id?h("button",{class:"knop",onclick:async()=>{
+      h("div",{class:"rij-info"},"Actieve middelstilstand")),
+    h("button",{class:"knop",onclick:async()=>{
       const r=await vraag("Middelstilstand beëindigen",[{naam:"notitie",label:"Wat is er gedaan?",type:"tekstvak",optioneel:true,maxLengte:500}],"Beëindigen",m.name+" — dit is geen technische vrijgave.");
       if(!r)return;
       if(!navigator.onLine){show("Geen verbinding; niets in de offlinewachtrij geplaatst.");return;}
@@ -326,34 +368,17 @@ export async function middelstilstandBlok(s:Stap, opnieuw:()=>void, actueel:()=>
         melding("Middelstilstand beëindigd","ok");
         if(actueel())opnieuw();
       }catch(e){show((e as Error).message+" — vernieuw om de actuele stand te controleren.");}
-    }},"Beëindigen"):h("button",{class:"knop",onclick:async()=>{
-      if(pendingMiddel)return melding("Een eerdere melding heeft nog geen bevestigd antwoord; vernieuw de lijst","info");
-      let causes:Oorzaak[];
-      try{causes=await stuur<Oorzaak[]>("GET","/stilstand/oorzaken",undefined,await authorized());}
-      catch(e){return show((e as Error).message);}
-      if(!actueel())return; // nog niets bevestigd: het scherm is intussen verlaten
-      const r=await vraag("Middelstilstand melden",[
-        {naam:"oorzaak",label:"Oorzaak",opties:causes.map((o):[string,string]=>[o.code,o.naam])},
-        {naam:"toelichting",label:"Toelichting",optioneel:true,maxLengte:500}
-      ],"Melden",m.code+" — "+m.name);
-      if(!r)return;
-      if(pendingMiddel)return melding("Een eerdere melding heeft nog geen bevestigd antwoord; vernieuw de lijst","info");
-      await send({id:nieuwId(),stapcode:s.code,equipmentId:m.id,oorzaak:r.oorzaak,toelichting:r.toelichting?.trim()||null});
-    }},"Melden"))));
+    }},"Beëindigen"))));
   section.append(list,retry());
   return section;
 }
 
 // ---------- Planning ----------
-interface PlanItem { soort: "batch" | "lot" | "voorstel"; nummer: string; volgorde: number; opmerking: string | null; status: "gepland" | "bezig" | "gedaan"; batches: string[] }
-interface Voorstel { nummer: number; opmerking: string | null; batches: { batchnummer: string }[] }
+interface PlanItem { soort: "batch" | "lot"; nummer: string; volgorde: number; opmerking: string | null; status: "gepland" | "bezig" | "gedaan"; batches: string[] }
 
 /** Planning van vandaag voor deze stap; zonder verbinding de laatst bekende, en anders niets. */
 async function planVandaag(code: string): Promise<PlanItem[]> {
   try { return (await haal<PlanItem[]>(`/planning/vandaag?stap=${code}`)).data; } catch { return []; }
-}
-async function openVoorstellen(): Promise<Voorstel[]> {
-  try { return (await haal<Voorstel[]>("/planning/lotvoorstellen")).data; } catch { return []; }
 }
 const STAND: Record<PlanItem["status"], string> = { gepland: "Nog doen", bezig: "Bezig", gedaan: "Gedaan" };
 
@@ -364,7 +389,7 @@ function planBlok(plan: PlanItem[]): Node | null {
     h("ol", { class: "planlijst" }, plan.map((p) =>
       h("li", { class: `plan-${p.status}` },
         h("span", { class: "plan-nr" }, p.volgorde),
-        h("span", { class: "plan-naam" }, p.soort === "voorstel" ? `Lotvoorstel ${p.nummer}` : p.nummer,
+        h("span", { class: "plan-naam" }, p.nummer,
           p.batches.length ? h("span", { class: "rij-info" }, ` ${p.batches.join(", ")}`) : null,
           p.opmerking ? h("span", { class: "rij-info plan-opmerking" }, p.opmerking) : null),
         h("span", { class: "plan-stand" }, STAND[p.status])))));
@@ -381,6 +406,7 @@ function regRij(r: Registratie) {
         "div",
         {},
         h("div", { class: "rij-hoofd" }, r.batchnummer ?? r.lotnummer),
+        workContextText(r.work_context, { product: true }) ? h("div", { class: "row-context" }, workContextText(r.work_context, { product: true })) : null,
         h(
           "div",
           { class: "rij-info" },
@@ -388,13 +414,14 @@ function regRij(r: Registratie) {
           r.poging && r.poging > 1 ? `, poging ${r.poging}` : "",
           r.herbewerking_start ? `, herbewerking: ${r.reden}` : "",
         ),
+        completionBlockText(r.subject_status) ? h("p", { class: "sub" }, completionBlockText(r.subject_status)) : null,
         !r.lokaal && sessie.operatornaam && r.operator !== sessie.operatornaam ? h("p", { class: "sub" }, "Overname van een andere medewerker") : null,
       ),
-      r.lokaal ? h("span", { class: "label label-wacht" }, "Nog niet verstuurd")
+      r.lokaal ? h("span", { class: "label label-info" }, "Nog niet verstuurd")
         // Zelfde actie en maat, ook bij overname (#55). De persoonlijke registratie blijft ongewijzigd.
         : h("span", { class: "knop knop-klein" }, "Verder invullen"),
     ),
-    !r.batchnummer && r.lotnummer ? lotComposition(r.lotnummer) : null,
+    !r.batchnummer && r.lotnummer && !r.work_context ? lotComposition(r.lotnummer) : null,
   );
 }
 
@@ -510,10 +537,11 @@ async function drawStep(code: string, isLatest: () => boolean) {
   const pakket = (vers ? await vernieuwWerkpakket() : null) ?? await leesWerkpakket();
   const pakketVan = (nummer: string) => pakket?.batches.find((b) => b.batchnummer === nummer);
   // G-H1-B2-01 (D178): per batch of lot de nieuwste van lijst en pakket.
-  if (!vers) w = currentWork(w, listRequestedAt, pakket, s);
+  // #184: wat de server daarna op deze pc nog bevestigde, gaat voor.
+  if (!vers) w = withConfirmedWork(currentWork(w, listRequestedAt, pakket, s), await confirmedSince(Math.max(listRequestedAt, pakket?.requestedAt ?? 0)), s);
   const localState = await lokaleAanpassingen();
   w = pasAan(s, w, localState);
-  const [plan, voorstellen, stil, teKeuren, keuzes] = await Promise.all([planVandaag(code), s.is_lot_stap ? openVoorstellen() : Promise.resolve([]), lopendeStilstand(code),
+  const [plan, stil, teKeuren, keuzes] = await Promise.all([planVandaag(code), lopendeStilstand(code),
     s.velden.some((v) => v.gemeten_door === "kwaliteit") ? keuringen(code) : Promise.resolve([] as KeuringRij[]),
     s.soort === "proces" && !s.is_lot_stap && vers ? uitvoeringskeuzes(code) : Promise.resolve([] as KeuzeBatch[])]);
   // Wat vandaag gepland is eerst, in de volgorde van de planning.
@@ -525,16 +553,18 @@ async function drawStep(code: string, isLatest: () => boolean) {
   const isKeuring = s.soort === "keuring";
   const opVloer = heeftRecht("downtime.record") && !isKeuring;
   const opnieuw = () => void stapScherm(code);
+  // D187: loopt er al een stilstand voor de stap, dan blijft de knop alleen staan als er nog een middel te melden is.
+  const reportButton = opVloer ? h("button", { class: "knop", hidden: !!stil, onclick: () => stilstandMelden(s, !!stil, opnieuw) }, "Stilstand melden") : null;
   const kop = h(
     "div",
     { class: "kop" },
     h("div", {}, h("h1", {}, s.naam), h("p", { class: "sub" },
       isKeuring ? `Keuring door Kwaliteit, per ${s.niveau === "batch" ? "batch" : "lot"}. Start de keuring, meet en geef vrij, laat herbewerken of keur af.`
-        : s.is_lot_stap ? "Hier worden batches één lot. Hoeveel staat bij het work request; bij oudere batches zonder recept zijn het er 4." : s.niveau === "batch" ? "Per batch" : "Per lot")),
+        : s.is_lot_stap ? "Hier worden batches één lot. De planner of de ploegleider bepaalt welke batches in een lot gaan." : levelText(s.niveau, w))),
     h("div", { class: "kop-rechts" },
-      vers ? null : h("span", { class: "label label-wacht" }, "Laatst bekende stand"),
+      vers ? null : h("span", { class: "label label-info" }, "Laatst bekende stand"),
       pakket && (pakket.batches.length || pakket.lots?.length) ? h("span", { class: "label werkpakket-geldig" }, `Offline geldig tot ${tijd(pakket.offline_valid_until)}`) : null,
-      opVloer && !stil ? h("button", { class: "knop", onclick: () => stilstandMelden(s, opnieuw) }, "Stilstand melden") : null),
+      reportButton),
   );
 
   const bezig = [
@@ -554,7 +584,7 @@ async function drawStep(code: string, isLatest: () => boolean) {
   // De uitkomst van een start hoort bij wie startte; een ander krijgt uitleg, niet de uitkomst zelf (D180, D181).
   const explainToOther = (person: ReturnType<typeof currentPerson>, action: string, nr: string) => {
     if (isCurrentPerson(person)) return false;
-    melding(`${action} van ${s.code} voor ${nr} hoorde bij wie hiervoor was ingelogd. Kijk in de lijst van deze stap hoe ${s.niveau === "batch" ? "de batch" : "het lot"} er nu voor staat.`, "info");
+    melding(`${action} van ${s.code} voor ${nr} hoorde bij wie hiervoor was ingelogd. Kijk in de lijst van deze stap hoe het werk er nu voor staat.`, "info");
     return true;
   };
   const startWaiting = async (x: Werkvoorraad["wachtend"][number], context: ReturnType<typeof recepttoepassingContext>) => {
@@ -599,8 +629,10 @@ async function drawStep(code: string, isLatest: () => boolean) {
   };
   const lotRecht = enigRecht("execution.lot.create");
   let klaar: Node[];
-  if (s.is_lot_stap && lotRecht) klaar = [...(vers ? await werkRequestLots() : []),
-    ...lotSamenstellen(s, { ...w, wachtend: w.wachtend.filter(x => heeftProductRecht(x.product,"execution.lot.create")) }, voorstellen)];
+  if (s.is_lot_stap && lotRecht) {
+    const formable = vers ? await werkRequestLots() : [];
+    klaar = formable.length ? formable : [h("p", { class: "leeg" }, vers ? "Er is nu geen lot om te vormen." : "Een lot vormen kan alleen met verbinding.")];
+  } else if (s.is_lot_stap) klaar = [h("p", { class: "leeg" }, "Een lot vormen hoort niet bij je taken.")];
   else {
     const eerste = eersteBatchStap === s.code;
     const expired = (x: Werkvoorraad["wachtend"][number]) => !vers && !!pakketVan(x.nummer) && !geldig(pakketVan(x.nummer)!);
@@ -624,12 +656,13 @@ async function drawStep(code: string, isLatest: () => boolean) {
                     held && heeftProductRecht(x.product, "execution.hold")
                       ? h("a", { class: "knop knop-klein", href: `../portaal/index.html#/productie/uitvoering/${encodeURIComponent(x.nummer)}` }, "Naar Batchuitvoering") : null,
                     expired(x) ? h("span", { class: "label label-wacht" }, "Werkpakket verlopen") : null),
+                  workContextText(x.work_context) ? h("div", { class: "row-context" }, workContextText(x.work_context)) : null,
                   h("div", { class: "rij-info" }, x.herbewerking
                     ? [x.product, `Terug naar deze stap: ${x.herbewerking}`].filter(Boolean).join(" · ")
-                    : [x.product, eerste ? "Nog niet gestart" : x.sinds ? `Klaar sinds ${tijd(x.sinds)}` : ""].filter(Boolean).join(" · ")), context.label ? h("div", { class: "rij-info recepttoepassing" }, context.label) : null,
+                    : [x.product, eerste ? "Nog niet gestart" : x.sinds ? `Beschikbaar sinds ${tijd(x.sinds)}` : ""].filter(Boolean).join(" · ")), context.label ? h("div", { class: "rij-info recepttoepassing" }, context.label) : null,
                   held ? h("p", { class: "sub" }, "De ploegleider houdt deze batch vast. Starten kan pas na vrijgeven.") : null,
                   refused ? h("p", { class: "sub" }, refusedText(refused)) : null,
-                  x.soort === "lot" ? lotComposition(x.nummer) : null),
+                  x.soort === "lot" && !x.work_context ? lotComposition(x.nummer) : null),
                 (() => {
                   const k = keuzes.find(b => b.batchnummer === x.nummer);
                   if (!k || !kanStarten(x.product)) return null;
@@ -658,10 +691,10 @@ async function drawStep(code: string, isLatest: () => boolean) {
           );
     const startable = w.wachtend.filter((x) => !cannotStart(x)), blocked = w.wachtend.filter(cannotStart);
     klaar = [
-      h("h2", {}, s.is_lot_stap ? "Batches klaar voor een lot" : "Klaar om te starten"),
+      h("h2", {}, "Klaar om te starten"),
       startable.length ? rows(startable)
         : blocked.length ? h("p", { class: "leeg" }, "Er is nu niets dat kan starten.")
-        : h("p", { class: "leeg" }, eerste ? "Er staat vandaag geen uitgegeven werk klaar in deze stap. Werk dat voor een latere dag is gepland, verschijnt op die dag. Moet er vandaag iets gebeuren? Vraag de ploegleider om werkuitgifte (ook voor spoedwerk)." : "Nog niets klaar voor deze stap."),
+        : h("p", { class: "leeg" }, eerste ? "Er staat vandaag geen uitgegeven werk klaar in deze stap. Werk dat voor een latere dag is gepland, verschijnt op die dag, of als de ploegleider het naar voren haalt. Moet er vandaag iets gebeuren? Vraag de ploegleider om werkuitgifte (ook voor spoedwerk)." : "Nog niets klaar voor deze stap."),
       blocked.length ? h("h2", {}, `Kan nu niet starten (${blocked.length})`) : null,
       blocked.length ? rows(blocked) : null,
     ].filter(Boolean) as Node[];
@@ -673,23 +706,21 @@ async function drawStep(code: string, isLatest: () => boolean) {
   const middelContainer=h("div",{});
   toon(kop, stil ? stilstandBlok(stil, s, opVloer, opnieuw) : null, middelContainer, startNotices(w.start_notices), planBlok(plan), ...bezig, ...wachtKwaliteit, ...klaar);
   if(opVloer&&s.soort==="proces"){
-    void middelstilstandBlok(s,opnieuw,()=>actueel()&&middelContainer.isConnected).then(blok=>{
+    const load=middelstilstandBlok(s,opnieuw,()=>actueel()&&middelContainer.isConnected);
+    equipmentLoad={step:s.code,done:load.catch(()=>null)};
+    void load.then(blok=>{
+      if(stil&&reportButton&&actueel())reportButton.hidden=!equipmentTargets(s.code).length;
       if(blok&&actueel()&&middelContainer.isConnected)middelContainer.replaceChildren(blok);
     }).catch(()=>{if(actueel()&&middelContainer.isConnected)middelContainer.replaceChildren(h("p",{class:"sub"},"Middelstilstand niet beschikbaar."));});
   }
 
-  // Handscanner: een batch die bezig is openen, een batch die klaarstaat starten (of in de lot-stap aanvinken).
+  // Handscanner: een batch die bezig is openen, een batch die klaarstaat starten.
   zetScanActie(async (code) => {
     const open = w.open.find((r) => (r.batchnummer ?? r.lotnummer) === code);
     if (open) { location.hash = `#/reg/${open.id}`; return; }
     const x = w.wachtend.find((y) => y.nummer === code);
     if (!x) { melding(`${code} staat niet klaar in ${s.naam}`, "fout"); return; }
-    if (!(s.is_lot_stap ? heeftProductRecht(x.product,"execution.lot.create") : kanStarten(x.product))) { melding(`${code} staat klaar in ${s.naam}`, "info"); return; }
-    if (s.is_lot_stap) {
-      const vink = document.querySelector<HTMLInputElement>(`input[type=checkbox][value="${CSS.escape(code)}"]`);
-      if (vink) { vink.checked = !vink.checked; vink.dispatchEvent(new Event("change")); melding(`${code} ${vink.checked ? "gekozen" : "niet meer gekozen"}`, "info"); }
-      return;
-    }
+    if (!kanStarten(x.product)) { melding(`${code} staat klaar in ${s.naam}`, "info"); return; }
     // G-169-B4 P01: een batch met een eigen geweigerde start gaat via Opnieuw starten (alleen met verbinding, D171).
     const refused = refusedStartFor(x);
     if (refused) { await restartWaiting(x, refused, waitingContext(x)); return; }
@@ -755,147 +786,49 @@ async function bestaatAl(pad: string): Promise<boolean> {
 // D98/D124 (C4): ongeplande batches aanmaken is gesloten; het aanmaakformulier is verwijderd.
 
 // #104/#105 (D130): lot uit een work request (batches met Control Recipe). Alleen met verbinding.
-interface WrLot { work_request_id: string; code: string; product: string | null; nominal_batch_count: number; approval_required: boolean;
+interface WrLot { work_request_id: string; code: string; lot_number?: string | null; product: string | null; nominal_batch_count: number; approval_required: boolean;
   batches: { batchnummer: string | null; job_order_code: string; job_status: string; ready: boolean }[]; blockers: string[] }
 const WR_BLOKKADE: Record<string, string> = { job_orders_open: "Er lopen nog job orders; die moeten eerst voltooid of geannuleerd zijn.",
-  no_completed_batch: "Nog geen voltooide batch.", batch_not_ready: "Een voltooide batch is nog niet klaar voor een lot.", not_open: "Al gevormd of geannuleerd." };
+  no_completed_batch: "Nog geen voltooide batch.", batch_not_ready: "Een voltooide batch is nog niet klaar voor een lot.", not_open: "Al gevormd of geannuleerd.",
+  rejected_batch: "Er zit een afgekeurde batch in dit lot; de planner of de ploegleider haalt die er eerst uit." };
 async function werkRequestLots(): Promise<Node[]> {
   const lijst = await stuur<WrLot[]>("GET", "/lots/work-requests").catch(() => null);
-  if (!lijst?.length) return [];
+  // D188: klaar, maar nog in geen lot. Een oudere server kent dit niet; dan staat er niets.
+  const loose = await stuur<{ batchnummer: string; product: string; production_order_code: string }[]>("GET", "/lots/unassigned-batches").catch(() => []);
+  const looseBlok = loose.length ? [h("h2", {}, "Klaar, nog geen lot gekozen"),
+    h("p", { class: "sub" }, "De planner of de ploegleider kiest in welk lot deze batches gaan."),
+    h("ul", { class: "lijst" }, loose.map((b) => h("li", { class: "rij" }, h("div", {}, h("div", { class: "rij-hoofd" }, b.batchnummer),
+      h("div", { class: "rij-info" }, `${b.product} · order ${b.production_order_code}`)))))] : [];
+  if (!lijst?.length) return looseBlok;
   const vorm = async (wr: WrLot) => {
     const stillOpen = keepScreen();
     const klaar = wr.batches.filter((b) => b.ready);
     const afwijkend = klaar.length !== wr.nominal_batch_count;
-    const r = await vraag(`Lot vormen uit ${wr.code}`, [
-      { naam: "lotnummer", label: "Lotnummer", controle: (v) => (/^L-[0-9]{4}-[0-9]{4}$/.test(v.trim().toUpperCase()) ? null : "Formaat: L-jaar-volgnummer, bv. L-2026-0001") },
+    // D190: wie zelf niet mag goedkeuren, vormt het lot met naam en wachtwoord van de ploegleider in hetzelfde venster.
+    const needsApproval = afwijkend && wr.approval_required, selfApproves = heeftProductRecht(wr.product, "execution.correct");
+    const r = await vraag(wr.lot_number ? `Lot ${wr.lot_number} vormen` : `Lot vormen uit ${wr.code}`, [
+      // D189: meestal hoort het nummer al bij het lot; alleen zonder instelling typt de operator het.
+      ...(wr.lot_number ? [] : [{ naam: "lotnummer", label: "Lotnummer", controle: (v: string) => (/^L-[0-9]{4}-[0-9]{4}$/.test(v.trim().toUpperCase()) ? null : "Formaat: L-jaar-volgnummer, bv. L-2026-0001") }]),
       ...(afwijkend ? [{ naam: "reden", label: `Reden: ${klaar.length} in plaats van ${wr.nominal_batch_count} batches`, controle: (v: string) => (v.trim().length < 3 ? "Geef een korte reden" : null) }] : []),
-      ...(afwijkend && wr.approval_required ? [{ naam: "wachtwoord", label: "Goedkeuring ploegleider: je eigen wachtwoord", type: "password" as const }] : []),
-    ], "Lot vormen", `Batches: ${klaar.map((b) => b.batchnummer).join(", ")}.${afwijkend && wr.approval_required ? " Het recept eist goedkeuring van een afwijkend aantal door de ploegleider." : ""}`);
+      ...(needsApproval && !selfApproves ? [{ naam: "goedkeurder", label: "Gebruikersnaam van de ploegleider" }] : []),
+      ...(needsApproval ? [{ naam: "wachtwoord", label: selfApproves ? "Goedkeuren: je eigen wachtwoord" : "Wachtwoord van de ploegleider", type: "password" as const }] : []),
+    ], "Lot vormen", `Batches: ${klaar.map((b) => b.batchnummer).join(", ")}.${needsApproval ? " Het recept vraagt akkoord van de ploegleider voor dit aantal. " + (selfApproves ? "Je keurt het goed op je eigen naam." : "Laat de ploegleider hier zelf naam en wachtwoord invullen. Jij vormt het lot, de ploegleider keurt goed.") : ""}`);
     if (!r) return;
-    const registratieId = nieuwId();
+    const registratieId = nieuwId(), number = wr.lot_number ?? r.lotnummer.trim().toUpperCase();
     try {
-      await stuur("POST", `/lots/work-requests/${wr.work_request_id}`, { id: nieuwId(), registratieId, lotnummer: r.lotnummer.trim().toUpperCase(),
-        reden: afwijkend ? r.reden.trim() : null, wachtwoord: r.wachtwoord ?? null });
+      await stuur("POST", `/lots/work-requests/${wr.work_request_id}`, { id: nieuwId(), registratieId, lotnummer: number,
+        reden: afwijkend ? r.reden.trim() : null, wachtwoord: r.wachtwoord ?? null, ...(r.goedkeurder ? { goedkeurder: r.goedkeurder } : {}) });
     } catch (e) {
       return melding(e instanceof GeenVerbinding ? "Geen verbinding; een lot uit een work request vorm je met verbinding." : (e as Error).message, "fout");
     }
-    melding(`Lot ${r.lotnummer.trim().toUpperCase()} gevormd`, "ok");
+    melding(`Lot ${number} gevormd`, "ok");
     if (stillOpen()) location.hash = `#/reg/${registratieId}`; // niet weg van een ander scherm (G-H1-B5-01, D181)
   };
   return [h("h2", {}, "Lots uit een work request"),
     h("ul", { class: "lijst" }, lijst.map((wr) => h("li", { class: "rij" },
-      h("div", {}, h("div", { class: "rij-hoofd" }, wr.code),
+      h("div", {}, h("div", { class: "rij-hoofd" }, wr.lot_number ? `${wr.lot_number} (${wr.code})` : wr.code),
         h("div", { class: "rij-info" }, [wr.product, `norm ${wr.nominal_batch_count} batches`,
           `klaar: ${wr.batches.filter((b) => b.ready).map((b) => b.batchnummer).join(", ") || "geen"}`].filter(Boolean).join(" · ")),
         wr.blockers.length ? h("div", { class: "rij-info" }, wr.blockers.map((b) => WR_BLOKKADE[b] ?? b).join(" ")) : null),
-      wr.blockers.length ? null : h("button", { class: "knop knop-hoofd", onclick: bezigBij(() => vorm(wr)) }, "Lot vormen"))))];
-}
-
-function lotSamenstellen(s: Stap, w: Werkvoorraad, voorstellen: Voorstel[]): Node[] {
-  const gekozen = new Set<string>();
-  const lotnr = h("input", {
-    id: "nieuw-lot", type: "text", class: "breed", placeholder: "L-2026-0001", autocomplete: "off",
-    pattern: "L-[0-9]{4}-[0-9]{4}", required: true, title: "Formaat: L-jaar-volgnummer, bv. L-2026-0001",
-  }) as HTMLInputElement;
-  const teller = h("span", { class: "hint" }, "Kies 4 batches");
-  const knop = h("button", { class: "knop knop-hoofd", disabled: true, type: "button" }, "Lot samenstellen") as HTMLButtonElement;
-
-  const werkBij = () => {
-    teller.textContent = gekozen.size === 4 ? "4 batches gekozen" : `${gekozen.size} van 4 batches gekozen`;
-    knop.disabled = gekozen.size !== 4;
-  };
-
-  knop.addEventListener("click", bezigBij(async () => {
-    lotnr.value = lotnr.value.trim().toUpperCase();
-    if (!lotnr.reportValidity()) return;
-    const stillOpen = keepScreen();
-    if (await bestaatAl(`/lots/${lotnr.value}`)) return melding(`Lot ${lotnr.value} bestaat al`, "fout");
-    if (!stillOpen()) return; // nog niets bevestigd: geen venster over een ander scherm (D181)
-    const batches = [...gekozen].sort();
-    // Wijkt de keuze af van een lotvoorstel? Dan een reden vragen (de planner ziet die).
-    const afwijkend = voorstellen.find((v) => v.batches.some((b) => gekozen.has(b.batchnummer)) &&
-      v.batches.map((b) => b.batchnummer).sort().join() !== batches.join());
-    let reden: string | undefined;
-    if (afwijkend) {
-      const r = await vraag(`Afwijken van lotvoorstel ${afwijkend.nummer}?`, [{ naam: "reden", label: "Reden", controle: (v) => (v.length < 3 ? "Geef een korte reden" : null) }],
-        "Verder", `De planner stelde voor: ${afwijkend.batches.map((b) => b.batchnummer).join(", ")}. Je kiest een andere samenstelling; geef aan waarom.`);
-      if (!r) return;
-      reden = r.reden;
-    }
-    const ok = await bevestig(
-      `Lot ${lotnr.value} samenstellen?`,
-      h("div", {}, h("p", {}, "Deze batches worden samengevoegd:"), h("ul", { class: "samenvatting" }, batches.map((b) => h("li", {}, b))),
-        h("p", { class: "waarschuwing" }, "Dit kan niet ongedaan worden gemaakt.")),
-      "Samenstellen",
-    );
-    if (!ok) return;
-    if (!batches.every(n => w.wachtend.some(x => x.nummer === n && heeftProductRecht(x.product,"execution.lot.create")))) return melding("Geen lotvormingsbevoegdheid voor alle batches", "fout");
-    try {
-      const reg = await maakLot(lotnr.value, batches, reden, w.wachtend.find((y) => y.nummer === batches[0])?.product);
-      if (stillOpen()) location.hash = `#/reg/${reg.id}`; else melding(`Lot ${lotnr.value} samengesteld`, "ok");
-    } catch (e) {
-      melding((e as Error).message || "Opslaan mislukt", "fout"); // altijd de reden (G-H1-B7-07, D183)
-    }
-  }));
-
-  const vinken = new Map<string, HTMLInputElement>();
-  const klaarSet = new Set(w.wachtend.map((x) => x.nummer));
-  const kiesVoorstel = (v: Voorstel) => {
-    gekozen.clear();
-    for (const [nr, vink] of vinken) {
-      vink.checked = v.batches.some((b) => b.batchnummer === nr);
-      if (vink.checked) gekozen.add(nr);
-      vink.closest(".rij")?.classList.toggle("gekozen", vink.checked);
-    }
-    werkBij();
-    lotnr.focus();
-  };
-  const voorstelBlok = voorstellen.length
-    ? h("section", { class: "plan" },
-        h("h2", {}, "Lotvoorstellen van de planner"),
-        h("ul", { class: "lijst" }, voorstellen.map((v) => {
-          const klaar = v.batches.every((b) => klaarSet.has(b.batchnummer));
-          return h("li", { class: "rij" },
-            h("div", {}, h("div", { class: "rij-hoofd" }, `Lotvoorstel ${v.nummer}`),
-              h("div", { class: "rij-info" }, v.batches.flatMap((b, i) => [i ? ", " : "", h("span", { class: "nummer" }, b.batchnummer), klaarSet.has(b.batchnummer) ? "" : " (nog niet klaar)"])),
-              v.opmerking ? h("div", { class: "rij-info" }, v.opmerking) : null),
-            klaar ? h("button", { class: "knop knop-hoofd", type: "button", onclick: () => kiesVoorstel(v) }, "Dit voorstel kiezen") : h("span", { class: "label label-wacht" }, "Nog niet klaar"));
-        })))
-    : null;
-
-  return [
-    voorstelBlok,
-    h("h2", {}, "Batches klaar voor een lot"),
-    w.wachtend.length
-      ? h(
-          "ul",
-          { class: "lijst" },
-          w.wachtend.map((x) => {
-            const vink = h("input", { type: "checkbox", value: x.nummer }) as HTMLInputElement;
-            vinken.set(x.nummer, vink);
-            const rij = h("label", { class: "rij" }, h("div", {}, h("div", { class: "rij-hoofd" }, x.nummer),
-              h("div", { class: "rij-info" }, [x.product, x.sinds ? `Klaar sinds ${tijd(x.sinds)}` : ""].filter(Boolean).join(" · "))), vink);
-            vink.addEventListener("change", () => {
-              if (vink.checked && gekozen.size >= 4) {
-                vink.checked = false;
-                melding("Een lot bestaat uit precies 4 batches");
-                return;
-              }
-              // Eén product per lot (D55).
-              const ander = [...gekozen].map((nr) => w.wachtend.find((y) => y.nummer === nr)).find((y) => (y?.product ?? null) !== (x.product ?? null));
-              if (vink.checked && ander) {
-                vink.checked = false;
-                melding(`Een lot bestaat uit batches van hetzelfde product. ${ander.nummer} is ${ander.product ?? "zonder product"}, ${x.nummer} is ${x.product ?? "zonder product"}.`);
-                return;
-              }
-              vink.checked ? gekozen.add(x.nummer) : gekozen.delete(x.nummer);
-              rij.classList.toggle("gekozen", vink.checked);
-              werkBij();
-            });
-            return h("li", {}, rij);
-          }),
-        )
-      : h("p", { class: "leeg" }, "Er zijn nog geen batches die alle stappen hebben doorlopen."),
-    w.wachtend.length >= 4 ? h("div", { class: "nieuw", style: "margin-top:16px" }, h("label", { for: "nieuw-lot" }, "Lotnummer", lotnr), teller, knop) : null,
-  ].filter(Boolean) as Node[];
+      wr.blockers.length ? null : h("button", { class: "knop knop-hoofd", onclick: bezigBij(() => vorm(wr)) }, "Lot vormen")))), ...looseBlok];
 }

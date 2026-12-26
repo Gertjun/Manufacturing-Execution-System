@@ -1,5 +1,7 @@
 // Afzonderlijke fictieve uitzonderingsorders (#151-B); uitsluitend echte MES-API's.
-import { api, sessie, nieuwId, uren, dagen, v } from "./kern.js";
+import { api, sessie, nieuwId, uren, dagen, minuten, op, v } from "./kern.js";
+import { issueDirectLot, planDirectLot, runDirectStep, type DirectRecipe } from "./direct.js";
+import { formLevelLot, planLevelLot, runLevelStep, type LevelRecipe } from "./levels.js";
 import { planWeek, geefVrij, type Context } from "./productie.js";
 
 export async function planUitzonderingen(c: Context) {
@@ -79,6 +81,67 @@ export async function uitvoeringUitzonderingen(c: Context) {
   if (goed.status !== "activated" || !cr.revisions.some((x: any) => x.baseline === "change" && x.change?.id === id))
     throw new Error("Geactiveerde Control Recipe-wijziging ontbreekt");
   c.stats.uitvoeringsscenarioBatches = 2;
+}
+
+
+// Bevindingen 5 en 34 (H5): uitgegeven maar nog niet gestarte referentiebatches, met een berekende hoeveelheid en een uitvoeringskeuze.
+export async function referenceChoices(c: Context) {
+  const jobs = await planWeek(c, [{ product: "REF-PRD", slots: [2, 3, 20, 21].map(u => uren(c.stop, u)), eerste: 0, middelen: c.stam.referentie.choice }], "SCN-KEUZE");
+  await geefVrij(c, jobs.slice(0, 2), "mes.supervisor");
+  const { rows: [r] } = await c.k.eigenaar.query(`SELECT count(DISTINCT k.id)::int AS calculated FROM fabriek.control_recipe_calculation k
+    JOIN fabriek.control_recipe_revision v ON v.id=k.revision_id JOIN fabriek.control_recipe cr ON cr.id=v.control_recipe_id WHERE cr.job_order_id=ANY($1::uuid[])`, [jobs.slice(0, 2).map(j => j.id)]);
+  if (r.calculated !== 2) throw new Error("Berekende hoeveelheid ontbreekt in de Control Recipes van SCN-KEUZE");
+}
+
+
+// SCN-DIRECT (D199): drie lots van REF-DIR zonder batches: één gereed, één bezig en één uitgegeven voor vandaag.
+// De start hoort bij de echte klok (een lot start niet vóór zijn geplande dag); bij het terugzetten gaan alle tijden mee.
+export async function directLots(c: Context, recipe: DirectRecipe) {
+  const { k, stam } = c, stop = c.stop;
+  const plan = (at: Date, mixer: number, person: string) => op(at, () => planDirectLot(k, stam, recipe, at, stam.referentie.direct[mixer], person, "SCN-DIRECT", undefined,
+    { start: new Date().toISOString(), end: v(uren(at, 8)) }));
+  const values = (dryness: number): Record<string, [number | null, number]> => ({ "S1.1": [80, 80.4], "S1.2": [null, 1496], "S3.1": [80, 79.8], "S3.2": [null, 1503], "S3.3": [5, 5.1],
+    "S17.1": [95, 94.6], "S17.2": [null, 1498], "S18.1": [80, 80.2], "S18.2": [null, 1501], "S18.3": [null, dryness] });
+  const pcs: Record<string, string> = { PS1: "PC-01", PS3: "PC-03", PS17: "PC-17", PS18: "PC-18" };
+  const step = (at: Date, number: string, code: string, equipment?: string, by = "mes.operator") => op(at, () => runDirectStep(k, number, code, pcs[code], values(3), equipment, by));
+
+  const done = await plan(dagen(stop, -2), 0, "mes.operator");
+  await op(minuten(dagen(stop, -2), 5), () => issueDirectLot(k, done.job));
+  await step(minuten(dagen(stop, -2), 20), done.number, "PS1", "REF-MIX-5");
+  await step(minuten(dagen(stop, -2), 90), done.number, "PS3");
+  await step(minuten(dagen(stop, -2), 150), done.number, "PS17");
+  const last = await step(minuten(dagen(stop, -2), 210), done.number, "PS18");
+  await op(minuten(dagen(stop, -2), 260), async () => {
+    await api(k, "POST", `/registraties/${last.id}/waarden`, await sessie(k, "mes.quality", "PC-20"), { waarden: [{ id: nieuwId(), veldcode: "S18.3", setting: null, gemeten: 3 }] });
+    const { rows: [inspection] } = await k.eigenaar.query("SELECT id FROM fabriek.keuring WHERE stapregistratie_id=$1", [last.id]);
+    await api(k, "POST", `/keuringen/${inspection.id}/besluit`, await sessie(k, "mes.quality.approver"), { besluit: "vrijgegeven", wachtwoord: "demo" });
+  });
+  const running = await plan(minuten(stop, -120), 1, "mes.operator");
+  await op(minuten(stop, -115), () => issueDirectLot(k, running.job));
+  await step(minuten(stop, -100), running.number, "PS1", "REF-MIX-6");
+  const ready = await plan(minuten(stop, -20), 2, "mes.operator");
+  await op(minuten(stop, -10), () => issueDirectLot(k, ready.job));
+  const { rows } = await k.eigenaar.query("SELECT l.status, j.status AS job FROM fabriek.lot l JOIN fabriek.job_order j ON j.lot_id=l.id WHERE l.direct_product_id=$1 ORDER BY l.lotnummer", [recipe.product]);
+  if (JSON.stringify(rows.map(r => [r.status, r.job])) !== JSON.stringify([["gereed", "completed"], ["in_productie", "in_execution"], ["in_productie", "dispatched"]]))
+    throw new Error("SCN-DIRECT onvolledig: " + JSON.stringify(rows));
+}
+
+
+// SCN-NIVEAU (D200): product REF-NIV met PS17 per batch en PS9 per lot. Eén lot wacht op PS18, twee batches lopen nog.
+export async function stepLevels(c: Context, recipe: LevelRecipe) {
+  const { k, stam } = c, at = (hours: number) => uren(c.stop, hours);
+  const first = await op(at(-30), () => planLevelLot(k, stam, recipe, at(-29), "SCN-NIVEAU"));
+  for (const [i, b] of first.batches.entries()) {
+    await op(at(-29 + i), () => runLevelStep(k, "PS1", { batchnummer: b }));
+    await op(at(-26 + i), () => runLevelStep(k, "PS17", { batchnummer: b }));
+  }
+  const lot = await op(at(-23), () => formLevelLot(k, first.request));
+  await op(at(-21), () => runLevelStep(k, "PS9", { lotnummer: lot }));
+  const second = await op(at(-4), () => planLevelLot(k, stam, recipe, at(-3), "SCN-NIVEAU"));
+  await op(at(-3), () => runLevelStep(k, "PS1", { batchnummer: second.batches[0] }));
+  const { rows: [state] } = await k.eigenaar.query(`SELECT (SELECT string_agg(soort || nummer, ',') FROM fabriek.werkvoorraad('PS17') WHERE nummer = $1) AS batch,
+    (SELECT string_agg(soort || nummer, ',') FROM fabriek.werkvoorraad('PS18') WHERE nummer = $2) AS lot`, [second.batches[0], lot]);
+  if (state.batch !== "batch" + second.batches[0] || state.lot !== "lot" + lot) throw new Error("SCN-NIVEAU onvolledig: " + JSON.stringify(state));
 }
 
 

@@ -187,7 +187,7 @@ export async function beoordelingen(){
       }catch(e){if(active())area.replaceChildren(h("p",{class:"foutmelding",role:"alert"},(e as Error).message));}
     }
     picker.addEventListener("change",()=>void load());
-    toon(h("div",{class:"kop"},h("div",{},h("h1",{},"Receptbeoordelingen"),h("p",{class:"sub"},"Persoonlijke productscope, vastgezette dossiers en onafhankelijke besluiten.")),h("button",{type:"button",class:"knop",onclick:load},"Vernieuwen")),
-      products.length?field("Product",picker):h("p",{class:"leeg"},"Geen producten met actuele beoordelingsleestoegang."),area);
+    toon(h("div",{class:"kop"},h("div",{},h("h1",{},"Receptbeoordelingen"),h("p",{class:"sub"},"Recepten die een beoordeling of vrijgave nodig hebben, voor de producten waar jij over gaat.")),h("button",{type:"button",class:"knop",onclick:load},"Vernieuwen")),
+      products.length?h("div",{class:"filters recipe-filters"},h("label",{class:"filter"},"Product",picker)):h("p",{class:"leeg"},"Geen producten met actuele beoordelingsleestoegang."),area);
   }catch(e){if(current())toon(h("p",{class:"foutmelding",role:"alert"},(e as Error).message));}
 }

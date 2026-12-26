@@ -1,5 +1,6 @@
 // Nainvoeren na papier (#75, D60): lag de invoer stil, dan registreerde de ploeg op papier. De ploegleider of
 // beheerder voert de stap hier later in met de tijden van het papier. Ook: lege formulieren per stap om af te drukken.
+import { isBatchNumber, isLotNumber } from "../../gedeeld/nummers";
 import { VERSIE } from "../../gedeeld/versie";
 import { bezigTijdens, h, melding, toon, vastHouden } from "../../gedeeld/ui";
 import { haal, stuur } from "./basis";
@@ -23,7 +24,6 @@ const getal = (tekst: string) => {
 };
 const lokaal = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 
-const NUMMER = /^[BL]-[0-9]{4}-[0-9]{4}$/;
 
 export async function nalevering() {
   const actueel = vastHouden();
@@ -31,7 +31,7 @@ export async function nalevering() {
   try {
     [stappen, keuzes] = await Promise.all([haal<Stap[]>("/config/stappen"), haal<Keuzes>("/nalevering/keuzes")]);
     // Een keuring voer je niet na van papier; die doet Kwaliteit in het invoerscherm (#80).
-    stappen = stappen.filter((s) => s.soort !== "keuring");
+    stappen = stappen.filter((s) => s.soort !== "keuring" && !s.is_lot_stap); // een lot vormen kan niet van papier (D191)
   } catch (e) { return fout(e); }
   if (!actueel()) return;
 
@@ -50,7 +50,7 @@ export async function nalevering() {
 
   // Per stap: nummer(s), velden en grondstoffen.
   let invoer: {
-    nummer: HTMLInputElement; batches: HTMLInputElement[];
+    nummer: HTMLInputElement;
     velden: { veld: Veld; setting?: HTMLInputElement; gemeten: HTMLInputElement }[];
     grondstoffen: { gs: Grondstof; partij: HTMLInputElement; hoeveelheid: HTMLInputElement }[];
   } | null = null;
@@ -62,9 +62,6 @@ export async function nalevering() {
     if (!s) return;
     const nummer = h("input", { id: "na-nummer", type: "text", autocomplete: "off",
       placeholder: s.niveau === "batch" ? "B-2026-0001" : "L-2026-0001" }) as HTMLInputElement;
-    const batches = s.is_lot_stap
-      ? [1, 2, 3, 4].map((i) => h("input", { id: `na-batch-${i}`, type: "text", autocomplete: "off", placeholder: "B-2026-0001" }) as HTMLInputElement)
-      : [];
     const velden = vloerVelden(s).map((v) => ({
       veld: v,
       setting: v.soort === "procesparameter" ? h("input", { id: `na-s-${v.code}`, type: "text", inputmode: "decimal", autocomplete: "off" }) as HTMLInputElement : undefined,
@@ -75,12 +72,11 @@ export async function nalevering() {
       partij: h("input", { id: `na-p-${gs.code}`, type: "text", autocomplete: "off" }) as HTMLInputElement,
       hoeveelheid: h("input", { id: `na-h-${gs.code}`, type: "text", inputmode: "decimal", autocomplete: "off" }) as HTMLInputElement,
     }));
-    invoer = { nummer, batches, velden, grondstoffen };
+    invoer = { nummer, velden, grondstoffen };
     const eenheid = (v: Veld) => (v.eenheid ? ` (${v.eenheid})` : "");
     stapDeel.append(...([
       h("div", { class: "nalevering-rij" },
-        h("label", { for: "na-nummer" }, s.niveau === "batch" ? "Batchnummer" : s.is_lot_stap ? "Nieuw lotnummer" : "Lotnummer", nummer),
-        ...batches.map((b, i) => h("label", { for: b.id }, `Batch ${i + 1}`, b))),
+        h("label", { for: "na-nummer" }, "Batch- of lotnummer", nummer)),
       velden.length ? h("h2", {}, "Waarden") : null,
       ...velden.map((x) => h("div", { class: "nalevering-rij" },
         h("div", { class: "nalevering-veld" }, h("strong", {}, `${x.veld.code} ${x.veld.naam}`), x.veld.verplicht ? null : h("span", { class: "sub" }, " (niet verplicht)")),
@@ -100,9 +96,7 @@ export async function nalevering() {
     const s = stappen.find((x) => x.code === stapSel.value);
     if (!s || !invoer) return melding("Kies een stap", "fout");
     const nummer = invoer.nummer.value.trim().toUpperCase();
-    if (!NUMMER.test(nummer)) return melding(`Vul een geldig ${s.niveau === "batch" ? "batchnummer" : "lotnummer"} in`, "fout");
-    const batches = invoer.batches.map((b) => b.value.trim().toUpperCase());
-    if (s.is_lot_stap && batches.some((b) => !/^B-[0-9]{4}-[0-9]{4}$/.test(b))) return melding("Vul de 4 batchnummers van het lot in", "fout");
+    if (!isBatchNumber(nummer) && !isLotNumber(nummer)) return melding("Vul een geldig batch- of lotnummer in", "fout"); // D200: het recept bepaalt welke van de twee past
     if (!wie.value) return melding("Kies wie het deed", "fout");
     if (!pc.value) return melding("Kies de pc", "fout");
     if (!begin.value || !eind.value) return melding("Vul het begin en het einde in", "fout");
@@ -124,14 +118,14 @@ export async function nalevering() {
     }
     try {
       await bezigTijdens(knop, stuur("POST", "/nalevering", {
-        stapcode: s.code, nummer, batches: s.is_lot_stap ? batches : undefined, pc: pc.value, operator: wie.value,
+        stapcode: s.code, nummer, pc: pc.value, operator: wie.value,
         begin: new Date(begin.value).toISOString(), eind: new Date(eind.value).toISOString(), reden: reden.value.trim(), waarden, grondstoffen,
       }));
       melding(`${s.code} van ${nummer} is nageleverd`, "ok");
       // Volgende stap van dezelfde batch: nummer, naam, pc en reden blijven staan.
       const volgende = stappen[stappen.findIndex((x) => x.code === s.code) + 1];
       const bewaar = { nummer, wie: wie.value, pc: pc.value, eind: eind.value };
-      if (volgende && !s.is_lot_stap) {
+      if (volgende) {
         stapSel.value = volgende.code;
         tekenStap();
         if (invoer) (invoer as { nummer: HTMLInputElement }).nummer.value = volgende.niveau === s.niveau ? bewaar.nummer : "";
@@ -182,10 +176,7 @@ function formulierVoor(s: Stap, datum: string): HTMLElement {
     h("p", { class: "sub" }, "Alleen als de invoer niet werkt. Later invoeren via de startpagina, Nainvoeren (papier). Eén formulier per ",
       s.niveau === "batch" ? "batch." : "lot."),
     h("table", { class: "papier-kop" }, h("tbody", {},
-      s.is_lot_stap
-        ? [h("tr", {}, h("th", {}, "Nieuw lotnummer"), h("td", { colspan: 3 }, lijn())),
-           h("tr", {}, h("th", {}, "Batches"), h("td", { colspan: 3 }, h("div", { class: "papier-vier" }, [1, 2, 3, 4].map((i) => h("span", {}, `${i}. `, lijn())))))]
-        : h("tr", {}, h("th", {}, s.niveau === "batch" ? "Batchnummer" : "Lotnummer"), h("td", { colspan: 3 }, lijn())),
+      h("tr", {}, h("th", {}, s.niveau === "batch" ? "Batchnummer" : "Lotnummer"), h("td", { colspan: 3 }, lijn())),
       h("tr", {}, h("th", {}, "Datum"), h("td", {}, lijn()), h("th", {}, "Pc"), h("td", {}, lijn())),
       h("tr", {}, h("th", {}, "Begin (uu:mm)"), h("td", {}, lijn()), h("th", {}, "Einde (uu:mm)"), h("td", {}, lijn())),
       h("tr", {}, h("th", {}, "Naam"), h("td", { colspan: 3 }, lijn())))),
@@ -208,7 +199,7 @@ function formulierVoor(s: Stap, datum: string): HTMLElement {
 export async function formulieren(gekozen?: string) {
   const actueel = vastHouden();
   let stappen: Stap[];
-  try { stappen = (await haal<Stap[]>("/config/stappen")).filter((s) => s.soort !== "keuring"); } catch (e) { return fout(e); }  // keuringen niet op papier (#80)
+  try { stappen = (await haal<Stap[]>("/config/stappen")).filter((s) => s.soort !== "keuring" && !s.is_lot_stap); } catch (e) { return fout(e); }  // keuringen niet op papier (#80)
   if (!actueel()) return;
   const keuze = gekozen && stappen.some((s) => s.code === gekozen) ? gekozen : "alle";
   const sel = h("select", { id: "form-stap", onchange: (e: Event) => { location.hash = `#/nainvoeren/formulier/${(e.target as HTMLSelectElement).value}`; } },

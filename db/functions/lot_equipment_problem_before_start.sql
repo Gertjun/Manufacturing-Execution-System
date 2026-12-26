@@ -2,7 +2,7 @@
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
 -- Zelfde redenen en volgorde als lot_contract_equipment_problem, voor een lotstap die nog geen registratie heeft.
-CREATE FUNCTION lot_equipment_problem_before_start(p_equipment uuid,p_area uuid,p_requirement jsonb) RETURNS text
+CREATE OR REPLACE FUNCTION lot_equipment_problem_before_start(p_equipment uuid,p_area uuid,p_requirement jsonb) RETURNS text
 LANGUAGE plpgsql STABLE SET search_path=pg_catalog,fabriek,pg_temp AS $$
 DECLARE s jsonb;
 BEGIN
@@ -15,6 +15,7 @@ BEGIN
         IF s->>'status'<>'suitable' THEN RETURN 'capacity_unknown'; END IF;
     END IF;
     IF (SELECT h.status FROM equipment_status_history h WHERE h.equipment_id=p_equipment ORDER BY h.revision DESC LIMIT 1)='blocked' THEN RETURN 'blocked'; END IF;
+    IF NOT EXISTS (SELECT 1 FROM equipment_status_history h WHERE h.equipment_id=p_equipment) THEN RETURN 'status_unknown'; END IF;
     IF EXISTS (SELECT 1 FROM lot_contract_equipment_use u JOIN stapregistratie r ON r.id=u.registration_id WHERE u.equipment_id=p_equipment AND r.status='open')
        OR EXISTS (SELECT 1 FROM job_order_equipment_plan p JOIN job_order j ON j.id=p.job_order_id
                WHERE p.equipment_id=p_equipment AND p.removed_at IS NULL AND j.status='in_execution') THEN RETURN 'in_use'; END IF;

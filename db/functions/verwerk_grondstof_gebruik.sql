@@ -1,8 +1,11 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
--- D149: met materialen in het recept bepaalt de receptfase welke grondstof hoort, met verplichte hoeveelheid.
-CREATE OR REPLACE FUNCTION verwerk_grondstof_gebruik() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,fabriek,public,pg_temp AS $$
+CREATE OR REPLACE FUNCTION fabriek.verwerk_grondstof_gebruik()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO 'pg_catalog', 'fabriek', 'public', 'pg_temp'
+AS $function$
 DECLARE
     v_reg  stapregistratie%ROWTYPE;
     v_oud  grondstof_gebruik%ROWTYPE;
@@ -38,7 +41,7 @@ BEGIN
         END IF;
         IF NOT authorization_permits(NEW.gecorrigeerd_door,'execution.correct',NULL,v_reg.product_id,NULL)
            OR (v_reg.lot_id IS NOT NULL AND EXISTS (
-               SELECT 1 FROM batch b WHERE b.lot_id=v_reg.lot_id
+               SELECT 1 FROM lot_scope_products(v_reg.lot_id) b WHERE true
                  AND NOT authorization_permits(NEW.gecorrigeerd_door,'execution.correct',NULL,b.product_id,NULL))) THEN
             RAISE EXCEPTION 'Geen actuele MES-correctiebevoegdheid' USING ERRCODE='42501';
         END IF;
@@ -47,4 +50,4 @@ BEGIN
         END IF;
     END IF;
     RETURN NEW;
-END $$;
+END $function$;
