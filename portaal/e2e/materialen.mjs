@@ -283,9 +283,10 @@ try {
     user_id: await one("SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam = 'mes.operator'") });
   const out = await plan("/releases", { request_id: crypto.randomUUID(), job_order_ids: [job.id], expected_released_ids: [job.id], rush: false, reason: null, valid_until: null, password: "demo" }, supervisor);
   const batch = out.items[0].batchnummer;
-  // D201: werk van een latere dag start pas als de ploegleider het naar voren haalt.
-  const released = (await call("GET", `/work-planning/jobs/${job.id}`, supervisor)).job;
-  await plan(`/jobs/${job.id}/advance`, { request_id: crypto.randomUUID(), expected_change_no: released.change_no, reason: "Fictief: gat in het plan", password: "demo" }, supervisor);
+  // D201: werk van een latere dag start nog niet. De menger is nu bezet, dus naar voren halen kan niet; de proef zet de plandag zelf op vandaag.
+  await q("SET session_replication_role = replica");
+  await q("UPDATE fabriek.batch SET geplande_dag = current_date WHERE batchnummer = $1", [batch]);
+  await q("SET session_replication_role = DEFAULT");
   const operator = await session("mes.operator", "PC-01");
   const started = await call("POST", "/registraties", operator, { stapcode: "PS1", batchnummer: batch });
   const weight = (await call("GET", `/registraties/${started.id}`, operator)).velden.find((f) => f.code === "S1.2");
