@@ -1,6 +1,7 @@
 // Portaal Planning: bestaande batches per dag (nieuwe batches ontstaan bij de werkvrijgave, D130/L4),
 // per stap vastleggen wat er die dag gebeurt, en producten.
 // Operators zien de planning in het invoerscherm; daar mogen ze afwijken.
+import { wordFor } from "../../../gedeeld/notatie";
 import { bevestig, h, laden, melding, toon, vastHouden, vraag } from "../../../gedeeld/ui";
 import { haal, heeftRecht, magWerkplanning, stuur } from "../basis";
 import { fout, kop, tabel } from "../kwaliteit/schermen";
@@ -144,7 +145,7 @@ export async function week(van?: string) {
     return h("li", { class: `startrij${te ? " te-vol" : ""}` },
       h("span", { class: "startrij-naam" }, naam),
       p.max !== null
-        ? h("span", { class: "bezetbalk", role: "img", "aria-label": p.max === 0 ? `${naam}: ${p.aantal} batches, deze dag geen productie` : `${naam}: ${p.aantal} van ${p.max} batches` },
+        ? h("span", { class: "bezetbalk", role: "img", "aria-label": p.max === 0 ? `${naam}: ${p.aantal} ${wordFor(p.aantal, "batch", "batches")}, deze dag geen productie` : `${naam}: ${p.aantal} van ${p.max} ${wordFor(p.max!, "batch", "batches")}` },
             h("span", { style: `width:${Math.round(vol * 100)}%` }))
         : h("span", { class: "label-nog-invullen" }, "capaciteit nog invullen"),
       h("span", { class: te ? "bezetting te-vol-tekst" : "bezetting" }, te ? "⚠ " : "", getal));
@@ -493,7 +494,7 @@ function routeSamenvatting(route: string[] | null | undefined, alle: StapKort[])
     const last = runs[runs.length - 1], at = natural.indexOf(code);
     if (last && at > 0 && natural[at - 1] === last[last.length - 1]) last.push(code); else runs.push([code]);
   }
-  return `${route.length} stappen: ` + runs.map((r) => r.length > 2 ? `${r[0]} t/m ${r[r.length - 1]}` : r.join(" → ")).join(" → ");
+  return `${route.length} ${wordFor(route.length, "stap", "stappen")}: ` + runs.map((r) => r.length > 2 ? `${r[0]} t/m ${r[r.length - 1]}` : r.join(" → ")).join(" → ");
 }
 
 interface LotNumbering { product_id: string; prefix: string; digits: number; next_number: number; change_no: number; example: string }

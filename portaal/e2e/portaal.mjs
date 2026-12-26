@@ -233,7 +233,7 @@ try {
   await page.getByRole("heading", { name: /Lopende herbewerkingen/ }).waitFor();
   const [hs] = await q(`SELECT count(*) FILTER (WHERE stand = 'te_plannen')::int AS t, count(*) FILTER (WHERE stand = 'gepland')::int AS g FROM fabriek.herbewerking_stand`);
   const tegelGetal = async (t) => Number(await page.locator(".tegel", { hasText: t }).locator(".tegel-getal").innerText());
-  check("Tegels: nog te plannen en gepland zoals in de database", (await tegelGetal("nog te plannen")) === hs.t && (await tegelGetal("herbewerkingen gepland")) === hs.g && hs.t >= 1 && hs.g >= 1, JSON.stringify(hs));
+  check("Tegels: nog te plannen en gepland zoals in de database", (await tegelGetal("nog te plannen")) === hs.t && (await tegelGetal(/herbewerking(en)? gepland/)) === hs.g && hs.t >= 1 && hs.g >= 1, JSON.stringify(hs));
   check("Lopende herbewerking met stand en wie hem aanmaakte",
     (await page.locator("section", { hasText: "Lopende herbewerkingen" }).innerText()).includes("mes.manager")
     && (await page.locator(".label-stand-te_plannen").count()) >= 1);

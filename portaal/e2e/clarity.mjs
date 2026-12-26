@@ -104,6 +104,38 @@ try {
   console.log("\nRecepten, materialen en middelen");
   await signIn("mes.engineer");
   await open("#/engineering/recepten", "Master Recipes");
+  // 125/131 (D202): getallen met een komma, en een fout bij het veld in gewoon Nederlands (de proefbrowser zelf staat in het Engels).
+  await page.getByLabel("Product", { exact: true }).selectOption({ label: "PRD-B — Product B fijn" });
+  await page.getByText(/^Revisie 2 — .* · Concept$/).click();
+  await page.getByRole("button", { name: "Receptinhoud laden / vernieuwen" }).first().click();
+  const formula = page.locator("details", { has: page.locator("summary", { hasText: /^1\. Formule en materialen/ }) }).last();
+  await formula.locator("summary", { hasText: /^1\. Formule en materialen/ }).click();
+  await formula.getByText("Referentieformule wijzigen").click();
+  const amount = formula.getByLabel("Referentiehoeveelheid"), message = () => amount.evaluate((e) => e.validationMessage);
+  const saveFormula = formula.getByRole("button", { name: "Opslaan", exact: true }).first();
+  await amount.fill("vierhonderd"); await saveFormula.click();
+  check("131 geen getal: melding bij het veld, in het Nederlands", (await message()) === "Vul een getal in, bijvoorbeeld 82,5", await message());
+  await amount.fill(""); await saveFormula.click();
+  check("131 leeg: melding bij het veld, in het Nederlands", (await message()) === "Vul dit veld in", await message());
+  await amount.pressSequentially("1.500"); await saveFormula.click();
+  check("125 1.500 kan twee dingen betekenen en wordt geweigerd, met uitleg", (await message()).startsWith("Gebruik geen punt voor duizendtallen"), await message());
+  const material = formula.locator("details", { has: page.locator("summary", { hasText: /^GS-A · Gaat erin/ }) }).last();
+  const setMaterial = async (value, shown) => {
+    if (!(await material.evaluate((d) => d.open))) await material.locator("summary").first().click();
+    const edit = material.locator("summary", { hasText: /wijzigen/i }).first();
+    if (!(await edit.evaluate((e) => e.parentElement.open))) await edit.click();
+    const quantity = material.getByLabel(/hoeveelheid/i).first();
+    const before = await quantity.evaluate((e) => Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").get.call(e));
+    await quantity.fill(""); await quantity.pressSequentially(value);
+    await material.getByRole("button", { name: "Opslaan", exact: true }).first().click();
+    await formula.getByText(`GS-A · Gaat erin · ${shown} kg`, { exact: true }).waitFor();
+    return before;
+  };
+  await setMaterial("120,5", "120,5");
+  check("125 een concept neemt 120,5 met een komma aan en toont het zo", true);
+  const shownBefore = await setMaterial("120", "120");
+  check("125 het invoerveld toont de komma", shownBefore === "120,5", shownBefore);
+  check("76 liter staat als L in het recept", /HS-C · Gaat erin · 2 L/.test(await text(formula)), (await text(formula)).slice(0, 400));
   await page.getByRole("button", { name: "Uitleg", exact: true }).click();
   const explanation = page.locator("#explain-panel");
   check("120 uitleg van de begrippen op deze pagina", await explanation.isVisible() && (await explanation.innerText()).includes("Control Recipe"));

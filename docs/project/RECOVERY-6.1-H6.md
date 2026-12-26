@@ -1,6 +1,6 @@
 # H6 – Integrale controle van fase 6.1
 
-Stand 26 december 2026, schema 0304, testdata 0304, taakbranch `feature/phase-6-1-remainder` (eerst gedaan op schema 0303, `feature/h6-eindcontrole`). Alleen fictieve gegevens. Dit is technisch bewijs, geen acceptatie: de Windows-test en het akkoord van Geert komen hierna.
+Stand 26 december 2026, schema 0305, testdata 0305, taakbranch `feature/phase-6-1-remainder` (eerst gedaan op schema 0303, `feature/h6-eindcontrole`). Alleen fictieve gegevens. Dit is technisch bewijs, geen acceptatie: de Windows-test en het akkoord van Geert komen hierna.
 
 De controles zijn door Claude zelf gedaan. Er is geen onafhankelijke beoordeling geweest; Geert heeft daar toestemming voor gegeven (24 december 2026).
 
@@ -32,6 +32,12 @@ Los uit te voeren, omdat ze een eigen database nodig hebben: `tests/h3a/guard025
 ## Laatste bouwpunten (D201, schema 0304)
 
 Op verzoek van Geert zijn vóór de Windows-test ook deze punten gebouwd: #157, #188, #190, #193, #194 en #195. Proeven: `api/test/direct-lot.test.ts`, `api/test/step-level.test.ts`, `portaal/e2e/direct-lot.mjs`, `portaal/e2e/hold-race.mjs` en `invoer/e2e/execution-context.mjs`. Daarna is de volledige reeks herhaald; zie het taakrapport op de PR.
+
+## Nacontrole (D202, schema 0305)
+
+De eerste ronde van H6 vond per bevinding een proef of een bekeken scherm. Bij de nacontrole bleek dat dit voor acht bevindingen te dun was: 37, 51, 67, 76, 112, 115, 125 en 131 waren niet overal opgelost. Dat is hersteld en staat nu onder een vaste proef per scherm (`portaal/e2e/keyboard.mjs`) of in `clarity.mjs`. Ook K1 (werkuitgifte) is nu in de servermeldingen doorgevoerd. Nagegaan en in orde: een gewijzigde productroute laat uitgegeven batches en lots ongemoeid (W46-02-B).
+
+De testlijsten W64 en W65 noemen samen alle 132 nummers: op het scherm te toetsen, of met de reden waarom niet.
 
 ## K7: batches en lots
 

@@ -1,4 +1,5 @@
 // D101: concept raadplegen en historische certificaten herdrukken; geen nieuwe uitgifte.
+import { wordFor } from "../../../gedeeld/notatie";
 import { h, laden, toon, vastHouden } from "../../../gedeeld/ui";
 import { toonGetal } from "../../../gedeeld/markering";
 import { haal } from "../basis";
@@ -30,7 +31,7 @@ function resultaat(k: Kenmerk, isConcept: boolean) {
   // Only collapse exactly equal source numbers, not values that merely round to the same text.
   if (isConcept && k.min !== null && k.min === k.max && k.resultaten.every(r => r.waarde === k.min))
     return `${toonGetal(k.min, k.decimalen)}${e(k)} (${k.resultaten.length} metingen, alle gelijk)`;
-  return `${toonGetal(k.min!, k.decimalen)} – ${toonGetal(k.max!, k.decimalen)}${e(k)} (gem. ${toonGetal(k.gemiddelde!, k.decimalen)}, ${k.resultaten.length} batches)`;
+  return `${toonGetal(k.min!, k.decimalen)} – ${toonGetal(k.max!, k.decimalen)}${e(k)} (gem. ${toonGetal(k.gemiddelde!, k.decimalen)}, ${k.resultaten.length} ${wordFor(k.resultaten.length, "batch", "batches")})`;
 }
 
 function document_(c: Inhoud, uit: Uitgegeven | null) {

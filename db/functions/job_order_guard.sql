@@ -74,11 +74,11 @@ BEGIN
            AND coalesce(current_setting('fabriek.execution_end',true),'') <> 'on' THEN
             RAISE EXCEPTION 'Een gestarte job order eindigt alleen via de uitvoering van de batch' USING ERRCODE='55000';
         END IF;
-        -- D121: materiële wijziging van vrijgegeven werk alleen na intrekking (terug naar planned).
+        -- D121: materiële wijziging van uitgegeven werk alleen na intrekking (terug naar planned).
         IF (NEW.recipe_release_id, NEW.planned_quantity, NEW.measurement_unit_id, NEW.planned_start, NEW.planned_end, NEW.sequence)
            IS DISTINCT FROM (OLD.recipe_release_id, OLD.planned_quantity, OLD.measurement_unit_id, OLD.planned_start, OLD.planned_end, OLD.sequence)
            AND (OLD.status <> 'planned' OR NEW.status <> 'planned') THEN
-            RAISE EXCEPTION 'Vrijgegeven werk wijzigt alleen na intrekking van de vrijgave' USING ERRCODE='55000';
+            RAISE EXCEPTION 'Uitgegeven werk wijzigt alleen na intrekking van de uitgifte' USING ERRCODE='55000';
         END IF;
         -- D199: het lotcontract ligt vast vanaf de eerste uitgifte; een andere hoeveelheid is een nieuwe planning.
         IF OLD.lot_id IS NOT NULL AND (NEW.recipe_release_id, NEW.planned_quantity, NEW.measurement_unit_id)

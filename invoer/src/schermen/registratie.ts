@@ -24,7 +24,7 @@ function hasLimits(v: VeldMetWaarde): boolean {
 /** Receptwaarden (Control Recipe, #120.7): wat moest; apart van wat de operator registreert. */
 function receptTekst(v: VeldMetWaarde): string {
   const r = v.recept!;
-  const e = v.eenheid ? ` ${v.eenheid}` : "";
+  const e = v.eenheid ? ` ${displayUnit(v.eenheid)}` : "";
   const getal = (n: number | null) => toonGetal(n, v.decimalen);
   const bereik = (naam: string, min: number | null, max: number | null) =>
     min !== null && max !== null ? `${naam} ${getal(min)} tot ${getal(max)}${e}` : max !== null ? `${naam} maximaal ${getal(max)}${e}` : min !== null ? `${naam} minimaal ${getal(min)}${e}` : null;
@@ -35,7 +35,7 @@ function receptTekst(v: VeldMetWaarde): string {
 function grensTekst(v: VeldMetWaarde, byRecipe: boolean): string {
   if (v.recept) return receptTekst(v);
   if (byRecipe && !hasLimits(v)) return "Geen grens in het recept";
-  const e = v.eenheid ? ` ${v.eenheid}` : "";
+  const e = v.eenheid ? ` ${displayUnit(v.eenheid)}` : "";
   const delen: string[] = [];
   if (v.grens_min !== null && v.grens_max !== null) delen.push(`Grens ${toonGetal(v.grens_min, v.decimalen)} tot ${toonGetal(v.grens_max, v.decimalen)}${e}`);
   else if (v.grens_max !== null) delen.push(`Maximaal ${toonGetal(v.grens_max, v.decimalen)}${e}`);
@@ -226,7 +226,7 @@ function correctionBlock(reg: Registratie, v: VeldMetWaarde): HTMLElement | null
   if (!c) return null;
   const online = !reg.lokaal && rechtenOnline(), own = c.requested_by === sessie.inhoud()?.naam;
   const mayDecide = online && !own && heeftProductRecht(reg.product, "inspection.decide");
-  const value = (setting: number | null, measured: number) => `${setting !== null ? `instelling ${toonGetal(setting, v.decimalen)}, gemeten ` : ""}${toonGetal(measured, v.decimalen)}${v.eenheid ? ` ${v.eenheid}` : ""}`;
+  const value = (setting: number | null, measured: number) => `${setting !== null ? `instelling ${toonGetal(setting, v.decimalen)}, gemeten ` : ""}${toonGetal(measured, v.decimalen)}${v.eenheid ? ` ${displayUnit(v.eenheid)}` : ""}`;
   const password = { naam: "wachtwoord", label: "Je eigen wachtwoord", type: "password" };
   const decided = reg.keuring && reg.keuring.status !== "open";
   return h("div", { class: "conflict", role: "group", "aria-label": `Tikfout gemeld bij ${v.code}` },
@@ -844,7 +844,7 @@ function teken(reg: Registratie) {
           { class: "samenvatting" },
           regels.map(({ i, v, m }) =>
             h("li", {}, h("span", {}, `${v.code} ${v.naam}`),
-              h("span", { class: "getal" }, i.setting !== null ? `${toonGetal(i.setting, v.decimalen)} / ` : "", `${toonGetal(i.gemeten, v.decimalen)}${v.eenheid ? ` ${v.eenheid}` : ""} `, markeringLabel(m, hasLimits(v)))),
+              h("span", { class: "getal" }, i.setting !== null ? `${toonGetal(i.setting, v.decimalen)} / ` : "", `${toonGetal(i.gemeten, v.decimalen)}${v.eenheid ? ` ${displayUnit(v.eenheid)}` : ""} `, markeringLabel(m, hasLimits(v)))),
           ),
           gsKlaar.map((g) => {
             const gg = reg.grondstoffen!.find((x) => x.code === g.code)!;

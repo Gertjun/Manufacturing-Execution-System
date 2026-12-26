@@ -1,4 +1,5 @@
 // Stappenoverzicht en het werk binnen één stap.
+import { wordFor } from "../../../gedeeld/notatie";
 import { ApiFout, GeenVerbinding, haal, nieuwId, stuur } from "../api";
 import { assertScreenOwner, isCurrentPerson, isSamePerson, otherPersonMessage, currentPerson, sessie } from "../sessie";
 import { keepScreen, unsavedWork } from "../unsaved";
@@ -816,7 +817,7 @@ async function werkRequestLots(): Promise<Node[]> {
     const r = await vraag(wr.lot_number ? `Lot ${wr.lot_number} vormen` : `Lot vormen uit ${wr.code}`, [
       // D189: meestal hoort het nummer al bij het lot; alleen zonder instelling typt de operator het.
       ...(wr.lot_number ? [] : [{ naam: "lotnummer", label: "Lotnummer", controle: (v: string) => (/^L-[0-9]{4}-[0-9]{4}$/.test(v.trim().toUpperCase()) ? null : "Formaat: L-jaar-volgnummer, bv. L-2026-0001") }]),
-      ...(afwijkend ? [{ naam: "reden", label: `Reden: ${klaar.length} in plaats van ${wr.nominal_batch_count} batches`, controle: (v: string) => (v.trim().length < 3 ? "Geef een korte reden" : null) }] : []),
+      ...(afwijkend ? [{ naam: "reden", label: `Reden: ${klaar.length} in plaats van ${wr.nominal_batch_count} ${wordFor(wr.nominal_batch_count, "batch", "batches")}`, controle: (v: string) => (v.trim().length < 3 ? "Geef een korte reden" : null) }] : []),
       ...(needsApproval && !selfApproves ? [{ naam: "goedkeurder", label: "Gebruikersnaam van de ploegleider" }] : []),
       ...(needsApproval ? [{ naam: "wachtwoord", label: selfApproves ? "Goedkeuren: je eigen wachtwoord" : "Wachtwoord van de ploegleider", type: "password" as const }] : []),
     ], "Lot vormen", `Batches: ${klaar.map((b) => b.batchnummer).join(", ")}.${needsApproval ? " Het recept vraagt akkoord van de ploegleider voor dit aantal. " + (selfApproves ? "Je keurt het goed op je eigen naam." : "Laat de ploegleider hier zelf naam en wachtwoord invullen. Jij vormt het lot, de ploegleider keurt goed.") : ""}`);
@@ -834,7 +835,7 @@ async function werkRequestLots(): Promise<Node[]> {
   return [h("h2", {}, "Lots uit een work request"),
     h("ul", { class: "lijst" }, lijst.map((wr) => h("li", { class: "rij" },
       h("div", {}, h("div", { class: "rij-hoofd" }, wr.lot_number ? `${wr.lot_number} (${wr.code})` : wr.code),
-        h("div", { class: "rij-info" }, [wr.product, `norm ${wr.nominal_batch_count} batches`,
+        h("div", { class: "rij-info" }, [wr.product, `norm ${wr.nominal_batch_count} ${wordFor(wr.nominal_batch_count, "batch", "batches")}`,
           `klaar: ${wr.batches.filter((b) => b.ready).map((b) => b.batchnummer).join(", ") || "geen"}`].filter(Boolean).join(" · ")),
         wr.blockers.length ? h("div", { class: "rij-info" }, wr.blockers.map((b) => WR_BLOKKADE[b] ?? b).join(" ")) : null),
       wr.blockers.length ? null : h("button", { class: "knop knop-hoofd", onclick: bezigBij(() => vorm(wr)) }, "Lot vormen")))), ...looseBlok];

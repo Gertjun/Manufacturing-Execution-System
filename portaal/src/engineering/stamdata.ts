@@ -1,6 +1,7 @@
 // #113.2: native materiaal- en eenhedencatalogus. Geen vrije eenheidstekst
 // bij nieuwe materiaalversies, geen bewerking van historische definities.
-import { h, toon, vastHouden, melding, formatDateTime } from "../../../gedeeld/ui";
+import { readableUnit, formatExactDecimal } from "../../../gedeeld/notatie";
+import { h, toon, vastHouden, melding, formatDateTime, decimalField } from "../../../gedeeld/ui";
 import { haal, stuur, sessie, magMateriaalstamdata } from "../basis";
 
 type Id = string;
@@ -24,14 +25,14 @@ interface Catalog { dimensions:Dimension[]; quantity_kinds:QuantityKind[]; units
 type Field = {label:string; input:HTMLInputElement|HTMLSelectElement};
 type Cell = string|number|Node|null;
 const text = (label:string,value="",max=250):Field => ({label,input:h("input",{type:"text",required:true,maxlength:max,value})});
-const decimal = (label:string,value:string):Field => ({label,input:h("input",{type:"text",inputmode:"decimal",required:true,maxlength:100,pattern:"-?[0-9]+(\\.[0-9]+)?",value})});
+const decimal = (label:string,value:string):Field => ({label,input:decimalField(h("input",{type:"text",required:true,maxlength:100,value}))});
 function select(label:string,choices:{id:string;label:string}[],value="",optional=false):Field {
   return {label,input:h("select",{required:!optional},h("option",{value:"",selected:!value},optional?"Geen":"Maak een keuze"),choices.map(x=>h("option",{value:x.id,selected:x.id===value},x.label)))};
 }
 function opts(xs:Class[]) { return xs.map(x=>({id:x.id,label:x.code+" — "+x.name})); }
 const value = (f:Field) => f.input.value.trim();
 const nullable = (f:Field) => value(f)||null;
-const unitOpts = (c:Catalog) => c.units.map(u=>({id:u.id,label:u.code+" — "+u.symbol+" ("+u.name+")"}));
+const unitOpts = (c:Catalog) => c.units.map(u=>({id:u.id,label:u.code+" — "+readableUnit(u.symbol)+" ("+u.name+")"}));
 const EXP_SYMBOL = ["m","kg","s","A","K","mol","cd"];
 const superscript = (n:number) => String(n).replace(/[-0-9]/g,c=>c==="-"?"⁻":"⁰¹²³⁴⁵⁶⁷⁸⁹"[Number(c)]);
 /** 118: gewone notatie, eerst de positieve machten: kg·m⁻³. Zonder machten: een verhouding. */
@@ -90,7 +91,7 @@ export async function materialen() {
     const raw=m.raw_materials??[];
     const rawName=(id:Id|null)=>{const g=raw.find(x=>x.id===id);return g?g.code+" — "+g.naam:id??"";};
     const linked=new Set(m.definitions.map(d=>d.raw_material_id).filter(Boolean));
-    const rawSel=select("Gekoppelde grondstof",raw.filter(g=>!linked.has(g.id)).map(g=>({id:g.id,label:g.code+" — "+g.naam+(g.eenheid?" ("+g.eenheid+")":"")})),"",true);
+    const rawSel=select("Gekoppelde grondstof",raw.filter(g=>!linked.has(g.id)).map(g=>({id:g.id,label:g.code+" — "+g.naam+(g.eenheid?" ("+readableUnit(g.eenheid)+")":"")})),"",true);
     const unitName=(v:MaterialVersion)=>v.measurement_unit_id?c.units.find(u=>u.id===v.measurement_unit_id)?.code+" ("+v.unit+")":(v.unit??"—")+" — nog niet gekoppeld";
     const className=(id:Id|null)=>m.classes.find(x=>x.id===id)?.name??"—";
     const eigenschappen=(v:MaterialVersion)=>{
@@ -100,7 +101,7 @@ export async function materialen() {
       return h("div",{},h("h3",{},"Dichtheid en molmassa (revisie "+v.revision+")"),
         h("p",{class:"sub"},"Voor receptberekeningen die massa omzetten naar volume of stofhoeveelheid. Een nieuwe waarde is een nieuwe revisie; bestaande Control Recipes rekenen niet opnieuw."),
         eigen.length?table(["Eigenschap","Revisie","Waarde","Condities","Bron","Aangemaakt"],[...eigen].sort((a,b)=>a.property_kind.localeCompare(b.property_kind)||b.revision-a.revision)
-          .map(x=>[SOORT_EIGENSCHAP[x.property_kind],x.revision,x.value+" "+x.symbol,x.conditions,x.source_reference,formatDateTime(x.created_at)])):h("p",{class:"leeg"},"Nog geen dichtheid of molmassa."),
+          .map(x=>[SOORT_EIGENSCHAP[x.property_kind],x.revision,formatExactDecimal(x.value)+" "+readableUnit(x.symbol),x.conditions,x.source_reference,formatDateTime(x.created_at)])):h("p",{class:"leeg"},"Nog geen dichtheid of molmassa."),
         form("Nieuwe dichtheid of molmassa",[soort,waarde,eh,cond,bron],"/materials/versions/"+v.id+"/properties",()=>({property_kind:value(soort),
           expected_revision:Math.max(0,...eigen.filter(x=>x.property_kind===value(soort)).map(x=>x.revision)),value:value(waarde),unit_id:value(eh),conditions:value(cond),source_reference:value(bron)}),
           current,materialen,"Eigenschap opslaan"));
@@ -175,7 +176,7 @@ export async function eenheden() {
         form("Nieuwe dimensie",exps,"/units/dimensions",()=>Object.fromEntries(EXP.map((k,i)=>[k,Number(value(exps[i]))])),current,eenheden)),
       block("Fysische grootheden",table(["Code","Naam","Opbouw","Betekenis"],c.quantity_kinds.map(k=>[k.code,k.name,c.dimensions.find(d=>d.id===k.dimension_id)?dimensionLabel(c.dimensions.find(d=>d.id===k.dimension_id)!):k.dimension_id,SEMANTICS[k.value_semantics]??k.value_semantics])),
         c.dimensions.length?form("Nieuwe grootheid",[dim,kcode,kn,sem],"/units/quantity-kinds",()=>({dimension_id:value(dim),code:value(kcode),name:value(kn),value_semantics:value(sem)}),current,eenheden):h("p",{class:"sub"},"Maak eerst een dimensie aan.")),
-      block("Eenheden",table(["Code","Symbool","Naam","Grootheid"],c.units.map(u=>[u.code,u.symbol,u.name,qn(u.quantity_kind_id)])),
+      block("Eenheden",table(["Code","Symbool","Naam","Grootheid"],c.units.map(u=>[u.code,readableUnit(u.symbol),u.name,qn(u.quantity_kind_id)])),
         c.quantity_kinds.length?form("Nieuwe eenheid",[kind,ucode,symbol,uname],"/units/units",()=>({quantity_kind_id:value(kind),code:value(ucode),symbol:value(symbol),name:value(uname)}),current,eenheden):h("p",{class:"sub"},"Maak eerst een grootheid aan.")),
       block("Conversie definiëren",h("p",{class:"sub"},"Doelwaarde = bronwaarde × teller / noemer + offset. Alleen dezelfde fysische grootheid; de database valideert de betekenis en factoren."),
         c.units.length>=2?form("Nieuwe conversie",[from,to,...f.fields],"/units/conversions",()=>({from_unit_id:value(from),to_unit_id:value(to),...f.body()}),current,eenheden):h("p",{class:"sub"},"Minstens twee eenheden nodig.")),

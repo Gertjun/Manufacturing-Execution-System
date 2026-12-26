@@ -37,3 +37,4 @@ Tijdens de ontwikkeling alleen functioneel noodzakelijke aanpassingen (D116). Ve
 | 25 december 2026 | Lots zonder batches toegevoegd bij Process Engineer en Production Planner (D199, schema 0302) |
 | 26 december 2026 | Per receptfase batch of lot toegevoegd bij Process Engineer (D200, schema 0303) |
 | 26 december 2026 | Planner: capaciteit volgens het recept en de melding over kwalificaties voor een lotfase (D201, schema 0304) |
+| 26 december 2026 | Getallen met een komma en werkuitgifte in alle handleidingen (D202, schema 0305) |

@@ -218,7 +218,7 @@ Schema 0226 vergelijkt de bevroren Control Recipes voor een expliciete D141-kand
 | H4 (64) | #183, #184 en #185; de schermpunten (D195, schema 0300) | Alles gebouwd; Engels (42) komt na de pilot. Wacht op beoordeling en de Windows-hertest. |
 | H5 (15) | Pakket en back-up (1, 30, 38, 108–110, 123), dataset (5, 6, 34, 68), handleidingen (9, 36, 116, 132) (D196, D197, schema 0301) | Gebouwd. Rollenbeheer (K3) is als proef gebouwd en staat uit; blijft uit tot de echte server wordt ingericht (#192, D198). Wacht op beoordeling en de Windows-hertest. |
 | K7 | Lots zonder batches, van recept tot lotpaspoort (D199, schema 0302); per receptfase batch of lot (D200, schema 0303) | Alles gebouwd, ook de vervolgpunten (D201, schema 0304). Wacht op beoordeling en de Windows-hertest. |
-| H6 | Technische eindcontrole op schema 0303, herhaald op 0304 na de laatste bouwpunten (D201), zie [H6](docs/project/RECOVERY-6.1-H6.md) | Windows-test met een nieuw pakket en akkoord van Geert. |
+| H6 | Technische eindcontrole op schema 0303, herhaald op 0304 na de laatste bouwpunten (D201) en op 0305 na de nacontrole (D202), zie [H6](docs/project/RECOVERY-6.1-H6.md) | Windows-test met een nieuw pakket en akkoord van Geert. |
 
 
 [Herstelregister](https://github.com/Gertjun/Manufacturing-Execution-System/pull/35#issuecomment-7620704944) met primaire toewijzing: 10 gebouwd maar niet gevalideerd, 16 gedeeltelijk aangepakt, 89 open/onbewezen, 15 ontwerp/afbakening, 2 eerdere uitzonderingen. Voorlopig, geen gesloten bevindingen op grond van deze indeling. [Beslisvoorbereiding](https://github.com/Gertjun/Manufacturing-Execution-System/pull/35#issuecomment-7620732177). Alle nieuwe ontwerpkeuzes eerst eigenaarakkoord.

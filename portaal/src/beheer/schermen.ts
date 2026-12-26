@@ -819,7 +819,23 @@ const ONDERDEEL: Record<string, string> = { processtap: "Stap", veld: "Veld", ge
   product: "Product", product_stap: "Productroute", veld_product: "Grenzen per product", grondstof: "Grondstof", stap_grondstof: "Grondstof bij stap",
   capaciteit: "Capaciteit per weekdag (vervallen)", capaciteit_dag: "Afwijkende dag (vervallen)", capaciteit_stap: "Capaciteit per stap",
   capaciteit_afwijking: "Afwijkende capaciteit",
-  ploeg: "Dienst", rooster: "Rooster", rooster_ploeg: "Ploeg", stilstand_oorzaak: "Stilstandoorzaak", instelling: "Instelling" };
+  ploeg: "Dienst", rooster: "Rooster", rooster_ploeg: "Ploeg", stilstand_oorzaak: "Stilstandoorzaak", instelling: "Instelling",
+  control_recipe_change: "Wijziging Control Recipe", control_recipe_change_approval: "Goedkeuring wijziging Control Recipe",
+  equipment: "Middel", equipment_asset_assignment: "Machine bij middel", equipment_capability: "Eigenschap van middel", equipment_capability_revision: "Eigenschap van middel, revisie",
+  equipment_capacity: "Capaciteit van middel", equipment_class: "Middelklasse", equipment_class_assignment: "Klasse van middel", equipment_hierarchy: "Locatie of gebied",
+  equipment_property_definition: "Middeleigenschap", equipment_status_history: "Technische status van middel", equipment_workstation: "Middel bij werkstation",
+  execution_input_case: "Invoer ter beoordeling", job_dispatch: "Werkuitgifte", job_dispatch_revocation: "Werkuitgifte ingetrokken", job_order: "Batchopdracht",
+  job_order_advance: "Werk naar voren gehaald", job_order_equipment_plan: "Middel bij opdracht", job_order_lot_assignment: "Batch in lot ingedeeld", job_order_personnel_plan: "Personeel bij opdracht",
+  lot_execution_hold: "Lot vastgehouden", master_recipe: "Recept", master_recipe_version: "Receptrevisie", material_property_value: "Materiaaleigenschap", measurement_unit: "Eenheid",
+  measurement_unit_coherent_factor: "Omrekenfactor eenheid", physical_asset: "Machine", product_lot_numbering: "Lotnummering", production_order: "Productieorder", quantity_dimension: "Dimensie",
+  quantity_kind: "Grootheid", recipe_change_impact: "Impact receptwijziging", recipe_change_request: "Receptwijziging", recipe_compatibility_rule: "Receptregel voor middelen",
+  recipe_dependency: "Volgorde in recept", recipe_direct_lot: "Recept zonder batches", recipe_equipment_requirement: "Middelenvereiste", recipe_execution_option: "Uitvoeringskeuze",
+  recipe_formula: "Receptformule", recipe_instruction: "Werkinstructie", recipe_instruction_adjustment: "Toegestane instructiewijziging", recipe_lot_formation: "Lotvorming in recept",
+  recipe_lot_material_scale: "Lotmateriaal", recipe_lot_parameter_scale: "Lotgrens", recipe_lot_rule: "Lotnorm", recipe_material_requirement: "Receptmateriaal", recipe_parameter: "Receptparameter",
+  recipe_parameter_binding: "Parameter bij fase", recipe_parameter_limit: "Receptgrens", recipe_personnel_requirement: "Personeelsvereiste", recipe_procedural_element: "Receptfase",
+  recipe_scaling_binding: "Schaalregel bij materiaal", recipe_scaling_expression: "Schaalformule", recipe_scaling_input: "Invoer schaalregel", recipe_scaling_rule: "Schaalregel",
+  recipe_specification_link: "Specificatie bij recept", recipe_step_binding: "Fase bij processtap", resource_area_scope: "Rechten per gebied", resource_equipment_scope: "Rechten per middel",
+  stilstand: "Stilstand", unit_conversion: "Omrekening", unit_conversion_version: "Omrekening, revisie", work_request: "Lotopdracht", work_schedule: "Productieplan" };
 const KOLOM: Record<string, string> = {
   gemeten_door: "wie meet", measurement_purpose: "doel van de meting", naam: "naam", eenheid: "eenheid", grens_min: "ondergrens", grens_max: "bovengrens", tolerantie: "tolerantie", tolerantie_soort: "tolerantie in", decimalen: "decimalen",
   verplicht: "verplicht", actief: "actief", rol: "rol", locatie: "locatie", volgnummer: "volgorde", soort: "soort",
@@ -860,7 +876,7 @@ export async function logboek() {
   try { regels = await haal<Regel[]>(`/beheer/logboek${qs({ tabel: logFilter, limiet: 300 })}`); } catch (e) { return fout(e); }
   if (!actueel()) return;
   const sel = h("select", { id: "f-onderdeel", onchange: (e: Event) => { logFilter = (e.target as HTMLSelectElement).value; logboek(); } },
-    h("option", { value: "" }, "Alles"), Object.entries(ONDERDEEL).map(([k, v]) => h("option", { value: k, selected: k === logFilter }, v)));
+    h("option", { value: "" }, "Alles"), Object.entries(ONDERDEEL).sort((x, y) => x[1].localeCompare(y[1], "nl")).map(([k, v]) => h("option", { value: k, selected: k === logFilter }, v)));
   toon(
     kop("Logboek", "Elke wijziging in de instellingen: wie, wat en wanneer. Wachtwoorden staan er nooit in, alleen dat ze opnieuw zijn ingesteld."),
     h("div", { class: "filters" }, h("label", { for: "f-onderdeel", class: "filter" }, "Onderdeel", sel)),

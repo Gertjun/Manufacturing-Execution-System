@@ -230,7 +230,7 @@ try {
   const refsBefore=referenceRequests;
   await page.goto(origin+"/portaal/#/maintenance/capaciteiten");
   await page.getByRole("heading",{name:"Eigenschappen en capaciteit",exact:true}).waitFor();
-  await page.getByText(exact,{exact:true}).waitFor();
+  await page.getByText("9.007.199.254.740.993,123456789",{exact:true}).waitFor();
   assert.equal(referenceRequests,refsBefore);
   assert.equal(await page.getByText("Eigenschap definiëren",{exact:true}).count(),0);
   const revision=page.locator("details").filter({has:page.getByText("Revisie toevoegen",{exact:true})});
@@ -238,7 +238,7 @@ try {
   await revision.getByLabel("Exacte waarde").fill("9007199254740993.123456790");
   await revision.getByLabel("Reden").fill("Precisie");
   await revision.getByRole("button",{name:"Opslaan"}).click();
-  await page.getByText("9007199254740993.123456790",{exact:true}).waitFor();
+  await page.getByText("9.007.199.254.740.993,12345679",{exact:true}).waitFor();
   assert.equal(capWrites,1);
   const noStatus=statusRequests;
   await page.goto(origin+"/portaal/#/maintenance/status");

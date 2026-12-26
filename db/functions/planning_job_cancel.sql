@@ -12,7 +12,7 @@ BEGIN
     j:=planning_job_lock(p_id,p_expected);
     actor:=execution_transaction_actor();
     IF j.status<>'planned' OR j.batch_id IS NOT NULL OR j.lot_id IS NOT NULL THEN
-        RAISE EXCEPTION 'Vrijgegeven werk eerst intrekken of annuleren via de werkvrijgave' USING ERRCODE='55000';
+        RAISE EXCEPTION 'Uitgegeven werk eerst intrekken of annuleren via de werkuitgifte' USING ERRCODE='55000';
     END IF;
     IF btrim(coalesce(p_reason,''))='' THEN RAISE EXCEPTION 'Annuleren vereist een reden' USING ERRCODE='23514'; END IF;
     UPDATE job_order SET status='cancelled',change_no=j.change_no+1 WHERE id=p_id RETURNING change_no INTO result_no;

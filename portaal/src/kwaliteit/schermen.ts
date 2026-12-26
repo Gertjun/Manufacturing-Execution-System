@@ -1,3 +1,4 @@
+import { wordFor, readableUnit } from "../../../gedeeld/notatie";
 import { lotDispatches, lotHoldButton, lotHoldText, lotSource, lotSteps, type DirectLot } from "../productie/direct-lot";
 import { phaseDiffers } from "../../../gedeeld/input-case";
 import { workContextText, type WorkContext } from "../../../gedeeld/work-context";
@@ -19,7 +20,7 @@ import { aanvullen, perTekst, perWoord, resolutie, RESOLUTIES, volgende, type Pe
 export const label = (m: Markering) => h("span", { class: `label label-${m}` }, markeringTekst[m]);
 export const datum = (iso: string | null) => (iso ? new Date(iso).toLocaleString("nl-NL", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "");
 /** Korte datum voor in tabellen: "4 okt 07:58". */
-export const kort = (iso: string | null) => (iso ? new Date(iso).toLocaleString("nl-NL", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).replace(",", "") : "");
+export const kort = (iso: string | null) => (iso ? new Date(iso).toLocaleString("nl-NL", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "");
 
 export function kop(titel: string, sub?: string | Node | null, ...rechts: (Node | null)[]) {
   return h("div", { class: "kop" }, h("div", {}, h("h1", {}, titel), sub ? h("p", { class: "sub" }, sub) : null), h("div", { class: "kop-rechts" }, ...rechts));
@@ -284,10 +285,10 @@ export async function overzicht() {
     kop("Kwaliteit", `Afwijkingen, beoordelingen en herbewerkingen, ${PERIODES.find((p) => p.id === periode.id)!.naam.toLowerCase()}.`, periodeKeuze(overzicht, true, true)),
     h("div", { class: "tegels" },
       tegel(d.te_beoordelen, d.te_beoordelen === 1 ? "batch wacht op keurresultaat" : "batches wachten op keurresultaat", "#/kwaliteit/beoordelen", d.te_beoordelen > 0),
-      tegel(afwijkend, `afwijkende metingen (${pct.toLocaleString("nl-NL", { maximumFractionDigits: 1 })}%)`, "#/kwaliteit/afwijkingen"),
-      tegel(d.herbewerkingen, "herbewerkingen", "#/kwaliteit/herbewerkingen"),
-      tegel(d.afgekeurd, "batches afgekeurd", "#/kwaliteit/herbewerkingen"),
-      tegel(d.lots, "lots gemaakt", "#/kwaliteit/lotpaspoort"),
+      tegel(afwijkend, `${wordFor(afwijkend, "afwijkende meting", "afwijkende metingen")} (${pct.toLocaleString("nl-NL", { maximumFractionDigits: 1 })}%)`, "#/kwaliteit/afwijkingen"),
+      tegel(d.herbewerkingen, wordFor(d.herbewerkingen, "herbewerking", "herbewerkingen"), "#/kwaliteit/herbewerkingen"),
+      tegel(d.afgekeurd, wordFor(d.afgekeurd, "batch afgekeurd", "batches afgekeurd"), "#/kwaliteit/herbewerkingen"),
+      tegel(d.lots, wordFor(d.lots, "lot gemaakt", "lots gemaakt"), "#/kwaliteit/lotpaspoort"),
     ),
     h("section", { class: "blok kwaliteit-kaart" },
       h("h2", {}, `Afwijkingen ${perWoord(per)}`),
@@ -392,7 +393,7 @@ function regelsTabel(regels: Regel[], metBatch: boolean, lotnummer?: string, sel
       ...(metBatch ? [r.batch_of_lot] : []),
       `${r.veld} ${r.veldnaam}`,
       h("span", { class: "getal" }, r.setting !== null ? toonGetal(r.setting, r.decimalen) : ""),
-      h("span", { class: "getal" }, `${toonGetal(r.gemeten, r.decimalen)}${r.eenheid ? ` ${r.eenheid}` : ""}`, r.gecorrigeerd ? h("span", { class: "noot" }, " gecorrigeerd") : ""),
+      h("span", { class: "getal" }, `${toonGetal(r.gemeten, r.decimalen)}${r.eenheid ? ` ${readableUnit(r.eenheid)}` : ""}`, r.gecorrigeerd ? h("span", { class: "noot" }, " gecorrigeerd") : ""),
       grenzen(r), detailLot && r.markering !== "ok" ? metingKnop(detailLot, r, koppen.length) : label(r.markering), recordedBy(r.original_recorded_by) + (r.nageleverd ? " (papier)" : ""), recordedAt(r.original_recorded_at),
       r.gecorrigeerd ? recordedBy(r.effective_recorded_by) : "", r.gecorrigeerd ? recordedAt(r.effective_recorded_at) : "",
     ]),
@@ -576,7 +577,7 @@ async function toonLotpaspoort(nummer: string) {
           tabel(["Stap", "Batch of lot", "Grondstof", "Partij", "Hoeveelheid"], pas.grondstoffen.map((g) => [
             g.stap, g.batch_of_lot, `${g.grondstof} ${g.grondstofnaam}`,
             h("span", {}, h("a", { href: `#/kwaliteit/grondstoffen/${encodeURIComponent(g.partij)}`, class: "sterk" }, g.partij), g.gecorrigeerd ? " (gecorrigeerd)" : ""),
-            g.hoeveelheid !== null ? `${toonGetal(g.hoeveelheid)}${g.eenheid ? ` ${g.eenheid}` : ""}` : h("span", { class: "sub" }, "Niet vastgelegd")]), "compact"))
+            g.hoeveelheid !== null ? `${toonGetal(g.hoeveelheid)}${g.eenheid ? ` ${readableUnit(g.eenheid)}` : ""}` : h("span", { class: "sub" }, "Niet vastgelegd")]), "compact"))
       : null,
     h("section", { class: "blok kwaliteit-kaart" }, h("h2", {}, "Metingen binnen grenzen"),
       h("details", { class: "meer" }, h("summary", {}, pas.regels.length - afw.length === 1 ? "Eén meting binnen de grenzen tonen" : `Alle ${pas.regels.length - afw.length} metingen binnen de grenzen tonen`),
@@ -692,7 +693,7 @@ function afwijkingTabel(rijen: Afwijking[], context: [string, ExportCell][]) {
             h("span", {}, gekozenProduct.code ? null : r.product ?? "", r.recipe ? h("span", { class: "sub" }, ` ${r.recipe.code} · revisie ${r.recipe.revision}`) : null),
             `${r.stap}${r.poging > 1 ? ` (${r.poging})` : ""}`, `${r.veld} ${r.veldnaam}`,
             h("span", { class: "getal" }, r.setting !== null ? toonGetal(r.setting, r.decimalen) : ""),
-            h("span", { class: "getal" }, `${toonGetal(r.gemeten, r.decimalen)}${r.eenheid ? ` ${r.eenheid}` : ""}`),
+            h("span", { class: "getal" }, `${toonGetal(r.gemeten, r.decimalen)}${r.eenheid ? ` ${readableUnit(r.eenheid)}` : ""}`),
             grenzen(r), label(r.markering), h("span", { class: "deviation-state" }, deviationState(r), deviationNotes(r) ? h("span", { class: "sub" }, `. Toelichting: ${deviationNotes(r)}`) : null), recordedBy(r.original_recorded_by) + (r.nageleverd ? " (papier)" : ""), recordedAt(r.original_recorded_at),
             r.gecorrigeerd ? recordedBy(r.effective_recorded_by) : "", controlChartLink(r.veld, "Regelkaart"),
           ]), "compact", measurementExport(rijen, "Afwijkingen - " + String(context.find(([key]) => key === "Product")?.[1] ?? "Alle producten"), context, undefined,
@@ -731,7 +732,7 @@ export async function herbewerkingen() {
       periodeKeuze(herbewerkingen)),
     h("div", { class: "tegels" },
       ...([["te_plannen", "nog te plannen"], ["gepland", "gepland"], ["bezig", "bezig"]] as [Herbewerking["stand"], string][])
-        .map(([st, t]) => h("div", { class: `tegel kwaliteit-cijfer${st === "te_plannen" && telStand(st) ? " let-op" : ""}` }, h("span", { class: "tegel-getal" }, telStand(st)), h("span", { class: "tegel-tekst" }, `herbewerkingen ${t}`)))),
+        .map(([st, t]) => h("div", { class: `tegel kwaliteit-cijfer${st === "te_plannen" && telStand(st) ? " let-op" : ""}` }, h("span", { class: "tegel-getal" }, telStand(st)), h("span", { class: "tegel-tekst" }, `${wordFor(telStand(st), "herbewerking", "herbewerkingen")} ${t}`)))),
     h("section", { class: `blok kwaliteit-kaart${lopend.length ? " action-needed" : ""}` }, h("h2", {}, `Lopende herbewerkingen (${lopend.length})`),
       lopend.length ? herbewerkingTabel(lopend, herbewerkingen) : h("p", { class: "leeg goed" }, "Er loopt geen herbewerking.")),
     h("section", { class: "blok kwaliteit-kaart" }, h("h2", {}, `Afgeronde en ingetrokken herbewerkingen (${afgerond.length})`),
@@ -784,13 +785,13 @@ export async function grondstoffen(partij?: string) {
               h("div", { class: "tegels" },
                 h("div", { class: "tegel kwaliteit-cijfer" }, h("span", { class: "tegel-getal" }, batches.length), h("span", { class: "tegel-tekst" }, batches.length === 1 ? "batch" : "batches")),
                 h("div", { class: "tegel kwaliteit-cijfer" }, h("span", { class: "tegel-getal" }, lots.length), h("span", { class: "tegel-tekst" }, lots.length === 1 ? "lot" : "lots")),
-                h("div", { class: "tegel kwaliteit-cijfer" }, h("span", { class: "tegel-getal" }, new Set(r.map((x) => x.partij)).size), h("span", { class: "tegel-tekst" }, "partijen gevonden"))),
+                h("div", { class: "tegel kwaliteit-cijfer" }, h("span", { class: "tegel-getal" }, new Set(r.map((x) => x.partij)).size), h("span", { class: "tegel-tekst" }, wordFor(new Set(r.map((x) => x.partij)).size, "partij gevonden", "partijen gevonden")))),
               lots.length ? h("p", { class: "sub", style: "margin-top:12px" }, "Lots: ", lots.flatMap((l, i) => [i ? ", " : "", h("a", { href: `#/kwaliteit/lotpaspoort/${l}` }, l)])) : null,
               tabel(["Partij", "Grondstof", "Batch", "Stap", "Lot", "Ingevoerd", "Hoeveelheid"], r.map((x) => [
                 h("span", { class: "sterk" }, x.partij, x.gecorrigeerd ? h("span", { class: "noot" }, " (gecorrigeerd)") : null), `${x.grondstof} ${x.grondstofnaam}`,
                 x.batchnummer ? h("a", { href: `#/kwaliteit/batch/${x.batchnummer}` }, x.batchnummer) : "", x.stap,
                 x.lotnummer ? h("a", { href: `#/kwaliteit/lotpaspoort/${x.lotnummer}` }, x.lotnummer) : h("span", { class: "sub" }, "nog geen lot"),
-                datum(x.ingevoerd_op), x.hoeveelheid !== null ? `${toonGetal(x.hoeveelheid)}${x.eenheid ? ` ${x.eenheid}` : ""}` : ""]), "compact"))
+                datum(x.ingevoerd_op), x.hoeveelheid !== null ? `${toonGetal(x.hoeveelheid)}${x.eenheid ? ` ${readableUnit(x.eenheid)}` : ""}` : ""]), "compact"))
           : h("p", { class: "leeg" }, `Geen batches met een partijnummer dat "${t}" bevat.`));
     } catch (e) { uitkomst.replaceChildren(h("p", { class: "leeg" }, (e as Error).message)); }
   };
@@ -981,13 +982,13 @@ async function regelkaartDetail(code: string, portal: SpcPortal) {
         : h("p", { class: "leeg" }, "Geen metingen in deze periode voor een regelkaart.")
       : h("div", {},
           h("div", { class: "tegels" },
-            h("div", { class: "tegel kwaliteit-cijfer" }, h("span", { class: "tegel-getal" }, r.punten.length), h("span", { class: "tegel-tekst" }, "metingen")),
+            h("div", { class: "tegel kwaliteit-cijfer" }, h("span", { class: "tegel-getal" }, r.punten.length), h("span", { class: "tegel-tekst" }, wordFor(r.punten.length, "meting", "metingen"))),
             h("div", { class: "tegel kwaliteit-cijfer" }, h("span", { class: "tegel-getal" }, toonGetal(r.gemiddelde!, statD)), h("span", { class: "tegel-tekst" }, isDifference ? `gemiddeld verschil met instelling${e}` : `gemiddelde${e}`)),
             h("div", { class: "tegel kwaliteit-cijfer" }, h("span", { class: "tegel-getal" }, toonGetal(r.sigma ?? 0, statD)), h("span", { class: "tegel-tekst" }, `spreiding (sigma)${e}`)),
-            h("div", { class: `tegel kwaliteit-cijfer${signalen.length ? " let-op" : ""}` }, h("span", { class: "tegel-getal" }, signalen.length), h("span", { class: "tegel-tekst" }, "signalen")),
+            h("div", { class: `tegel kwaliteit-cijfer${signalen.length ? " let-op" : ""}` }, h("span", { class: "tegel-getal" }, signalen.length), h("span", { class: "tegel-tekst" }, wordFor(signalen.length, "signaal", "signalen"))),
             r.cpk !== null ? h("div", { class: "tegel kwaliteit-cijfer" }, h("span", { class: "tegel-getal" }, toonGetal(r.cpk)), h("span", { class: "tegel-tekst" }, "Cpk")) : null),
           r.voorlopig
-            ? h("p", { class: "blok let-op-blok voorlopig" }, `Voorlopig: nog maar ${r.punten.length} metingen in deze periode. Vanaf ${r.min_metingen} metingen vervalt de voorlopige aanduiding; tot die tijd zijn signalen een eerste indruk en staat er geen Cpk. Kies eventueel een langere periode.`)
+            ? h("p", { class: "blok let-op-blok voorlopig" }, `Voorlopig: nog maar ${r.punten.length} ${wordFor(r.punten.length, "meting", "metingen")} in deze periode. Vanaf ${r.min_metingen} metingen vervalt de voorlopige aanduiding; tot die tijd zijn signalen een eerste indruk en staat er geen Cpk. Kies eventueel een langere periode.`)
             : null,
           h("section", { class: "blok kwaliteit-kaart" }, h("h2", {}, "Metingen"), ...grafiek()),
           signalen.length

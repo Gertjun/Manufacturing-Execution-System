@@ -184,6 +184,9 @@ input[aria-invalid="true"] { border-color: var(--grens); border-width: 3px; }
   position: fixed; left: 0; right: 0; bottom: 0; background: var(--vlak); border-top: 2px solid var(--lijn);
   padding: var(--space-3) var(--ruimte) max(var(--space-3), env(safe-area-inset-bottom)); display: flex; justify-content: center;
 }
+/* Een veld dat je met Tab bereikt, komt niet achter de knoppenbalk of de bovenbalk te staan (D202). */
+html { scroll-padding-top: 5rem; }
+html:has(.balk-onder) { scroll-padding-bottom: 7rem; }
 .balk-onder > div { width: 100%; max-width: 1100px; display: flex; gap: var(--space-3); justify-content: flex-end; align-items: center; }
 .balk-onder .hint { margin-right: auto; color: var(--inkt-zacht); }
 
@@ -328,6 +331,8 @@ a.balk-wie { text-decoration: none; display: inline-flex; align-items: center; }
   h1 { font-size: var(--text-xl); }
   #scherm { padding-top: var(--space-4); }
 
+  html { scroll-padding-bottom: calc(var(--onderbalk-hoogte) + var(--space-4)); }
+  html:has(.balk-onder) { scroll-padding-bottom: calc(var(--onderbalk-hoogte) + 9rem); }
   #onderbalk {
     display: grid; grid-auto-flow: column; grid-auto-columns: 1fr;
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;

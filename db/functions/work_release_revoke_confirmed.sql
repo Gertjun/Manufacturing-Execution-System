@@ -11,7 +11,7 @@ DECLARE j job_order%ROWTYPE; actor uuid; auth text; d job_dispatch%ROWTYPE; n in
 BEGIN
     j:=work_release_revoke_lock(p_job,p_expected);
     actor:=execution_transaction_actor();
-    IF j.status<>'dispatched' THEN RAISE EXCEPTION 'Alleen vrijgegeven werk wordt ingetrokken' USING ERRCODE='55000'; END IF;
+    IF j.status<>'dispatched' THEN RAISE EXCEPTION 'Alleen uitgegeven werk wordt ingetrokken' USING ERRCODE='55000'; END IF;
     IF btrim(coalesce(p_reason,''))='' THEN RAISE EXCEPTION 'Intrekking vereist een reden' USING ERRCODE='23514'; END IF;
     auth:=work_release_authenticate(actor,p_password);
     IF auth<>'ok' THEN RETURN jsonb_build_object('status',auth); END IF;

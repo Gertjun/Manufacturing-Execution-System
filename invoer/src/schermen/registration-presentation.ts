@@ -1,9 +1,7 @@
 // Display only: never recalculate or change a stored assessment or a unit identity.
 import type { Registratie } from "../types";
 
-export function displayUnit(unit: string | null | undefined): string {
-  return unit === "l" ? "L" : unit ?? "";
-}
+export { readableUnit as displayUnit } from "../../../gedeeld/notatie";
 
 export function completionSummary(reg: Registratie, waitsForQuality: boolean) {
   const subject = reg.batchnummer ? `batch ${reg.batchnummer}`

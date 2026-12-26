@@ -1,7 +1,7 @@
-import { formatDateTime, formatPeriod, h, toon, vastHouden, melding, vraag, laden } from "../../../gedeeld/ui";
+import { formatDateTime, formatPeriod, h, toon, vastHouden, melding, vraag, laden, decimalField } from "../../../gedeeld/ui";
 import { haal, stuur, sessie, magWerkplanning, gekozenProduct, heeftProductRecht } from "../basis";
 import { productKeuze } from "../kwaliteit/schermen";
-import { formatExactDecimal as dec, distinctCalculationInputs } from "../../../gedeeld/notatie";
+import { formatExactDecimal as dec, distinctCalculationInputs, wordFor, readableUnit } from "../../../gedeeld/notatie";
 
 // Fase 5 (#117.5): productieorders, lots (work requests), batches (job orders) en werkvrijgave.
 // De UI is geen beveiligingsgrens: iedere handeling wordt in API en database opnieuw getoetst.
@@ -42,7 +42,7 @@ export const BEVINDING: Record<string, string> = {
   lot_qualification_unavailable: "Niemand heeft een geldige kwalificatie voor een lotfase van dit recept; regel die eerst",
   personnel_missing: "Niet alle personeel gepland", equipment_blocked: "Middel technisch geblokkeerd", equipment_status_unknown: "Technische status van een middel onbekend; Maintenance legt die eerst vast",
   capacity_insufficient: "Capaciteit middel te klein", capacity_unknown: "Capaciteit middel onbekend",
-  equipment_overlap: "Middel ook gepland voor ander werk", equipment_conflict: "Middel al in gebruik door vrijgegeven werk",
+  equipment_overlap: "Middel ook gepland voor ander werk", equipment_conflict: "Middel al in gebruik door uitgegeven werk",
   qualification_missing: "Persoon mist geldige kwalificatie", unknown_job: "Onbekende batch",
   // D184: deze blokkades stonden als "Onbekende blokkade" op het scherm.
   not_dispatched: "Werk is niet (meer) uitgegeven", already_started: "Werk is al gestart", not_later: "Werk staat al voor vandaag klaar",
@@ -65,7 +65,7 @@ const iso = (local: string) => new Date(local).toISOString();
 const localInput = (value: string) => { const d = new Date(value); return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16); };
 const veld = (label: string, input: HTMLInputElement | HTMLSelectElement): Field => ({ label, input });
 const tekst = (label: string, required = true, max = 2000) => veld(label, h("input", { type: "text", required, maxlength: max }));
-const decimaal = (label: string) => { const f = tekst(label, true, 256); f.input.setAttribute("inputmode", "decimal"); f.input.setAttribute("pattern", "[0-9]+(?:[.][0-9]+)?"); return f; };
+const decimaal = (label: string) => { const f = tekst(label, true, 256); decimalField(f.input as HTMLInputElement, false); return f; };
 const moment = (label: string) => veld(label, h("input", { type: "datetime-local", required: true }));
 const keuze = (label: string, items: { id: string; label: string }[]) =>
   veld(label, h("select", { required: true }, h("option", { value: "" }, "Maak een keuze"), items.map(x => h("option", { value: x.id }, x.label))));
@@ -230,7 +230,7 @@ export async function werkvrijgave() {
           await handeling(() => stuur("POST", `/work-planning/jobs/${j.id}/cancel-released`, { expected_change_no: j.change_no, reason: r.reden, password: r.wachtwoord }), j.direct_lot ? "Werk geannuleerd; lot vervallen" : "Werk geannuleerd; batch vervallen");
         } }, "Annuleren uitgegeven werk"));
       return h("tr", {}, h("td", {}, j.status === "planned" ? kies : ""), h("td", { class: "code-cell" }, j.code, j.production_order_id !== o.id ? h("span", { class: "sub" }, ` van order ${j.production_order_code}`) : ""), h("td", {}, issuedNumber(j) ?? "Nog geen nummer"),
-        h("td", {}, j.recipe_code + " r" + j.recipe_revision), h("td", {}, dec(j.planned_quantity) + " " + j.unit),
+        h("td", {}, j.recipe_code + " r" + j.recipe_revision), h("td", {}, dec(j.planned_quantity) + " " + readableUnit(j.unit)),
         h("td", {}, formatPeriod(j.planned_start, j.planned_end)), h("td", {}, h("span", { class: "label" }, STATUS[j.status] ?? j.status),
           staffingNote(j), overdueNote(j),
           j.dispatch ? h("span", { class: "sub" }, " " + (j.dispatch.rush ? "Spoed · " : "") + j.dispatch.released_by_name + " " + datum(j.dispatch.released_at)) : "",
@@ -279,7 +279,7 @@ export async function werkvrijgave() {
     /** Lot plannen met een recept dat rechtstreeks een lot maakt (D199). */
     const directLotFormulier = (o: Order, refs: () => Promise<References>, releases: Release[]) => {
       const gebied = keuze("Gebied", []), recept = keuze("Receptrevisie", releases.map(x => ({ id: x.id, label: `${x.recipe_code} revisie ${x.revision} (vanaf ${datum(x.effective_from)})` })));
-      const qty = decimaal(`Hoeveelheid van het lot (${o.unit})`), start = moment("Begin (lokale tijd)"), eind = moment("Eind (lokale tijd)");
+      const qty = decimaal(`Hoeveelheid van het lot (${readableUnit(o.unit)})`), start = moment("Begin (lokale tijd)"), eind = moment("Eind (lokale tijd)");
       void refs().then(r => gebied.input.append(...r.areas.map(a => h("option", { value: a.id }, a.code + " — " + a.name))));
       return formulier("Lot zonder batches toevoegen", [gebied, recept, qty, start, eind], () => stuur("POST", "/work-planning/direct-lots", {
         production_order_id: o.id, hierarchy_id: waarde(gebied), recipe_release_id: waarde(recept), planned_quantity: waarde(qty), measurement_unit_id: o.measurement_unit_id,
@@ -298,7 +298,7 @@ export async function werkvrijgave() {
       return h("section", { class: "blok mes-kaart-uitvoering" },
         h("h3", {}, `Lot ${lotName(w.code, w.lot_number)} · ${w.hierarchy_code}`, w.status === "cancelled" ? h("span", { class: "label" }, STATUS.cancelled) : ""),
         !w.lot_number && w.status === "planned" ? h("p", { class: "sub" }, "Nog geen lotnummer: stel de lotnummers van dit product in bij Producten, anders typt de operator een nummer.") : null,
-        h("p", { class: "sub" }, `Lotnorm ${w.nominal_batch_count} batches · gepland ${open}` + (open !== w.nominal_batch_count ? " · afwijking" + (w.deviation_reason ? ": " + w.deviation_reason : " zonder reden") : "")),
+        h("p", { class: "sub" }, `Lotnorm ${w.nominal_batch_count} ${wordFor(w.nominal_batch_count, "batch", "batches")} · gepland ${open}` + (open !== w.nominal_batch_count ? " · afwijking" + (w.deviation_reason ? ": " + w.deviation_reason : " zonder reden") : "")),
         w.jobs.length ? jobTable(o, w.jobs) : h("p", { class: "leeg" }, "Nog geen batches."),
         formBatch, cancelLot,
         o.can_manage && w.status === "planned" && open !== w.nominal_batch_count && (() => {
@@ -320,7 +320,7 @@ export async function werkvrijgave() {
         if (!(lotForm as HTMLDetailsElement).open) return; const r = await refs();
         gebied.input.replaceChildren(h("option", { value: "" }, "Maak een keuze"), ...r.areas.map(a => h("option", { value: a.id }, a.code + " — " + a.name)));
         norm.input.replaceChildren(h("option", { value: "" }, "Maak een keuze"), ...r.releases.filter(x => !x.withdrawn && x.nominal_batch_count)
-          .map(x => h("option", { value: x.id }, `${x.recipe_code} revisie ${x.revision}: ${x.nominal_batch_count} batches`)));
+          .map(x => h("option", { value: x.id }, `${x.recipe_code} revisie ${x.revision}: ${x.nominal_batch_count} ${wordFor(x.nominal_batch_count, "batch", "batches")}`)));
       });
       const loose = o.jobs.filter(j => !j.work_request_id), elsewhere = o.jobs.filter(j => j.work_request_id);
       const waiting = loose.filter(waitsForLot).length;
@@ -355,7 +355,7 @@ export async function werkvrijgave() {
       void askDirect();
       const card = h("section", { class: "blok mes-kaart-structuur engineering-kaart order-card" },
         h("div", { class: "kop" }, h("h2", {}, `${o.code} · ${o.product_code}`), h("span", { class: "label" }, STATUS[o.status] ?? o.status)),
-        h("p", { class: "sub" }, `${dec(o.requested_quantity)} ${o.unit} · gereed ${datum(o.due_at)} · prioriteit ${o.priority}` + (o.external_reference ? " · " + o.external_reference : "")),
+        h("p", { class: "sub" }, `${dec(o.requested_quantity)} ${readableUnit(o.unit)} · gereed ${datum(o.due_at)} · prioriteit ${o.priority}` + (o.external_reference ? " · " + o.external_reference : "")),
         o.can_manage && h("div", { class: "knoppen" },
           o.status === "draft" && h("button", { class: "knop knop-hoofd", onclick: () => { openOrders.add(o.id); return handeling(() => stuur("POST", `/work-planning/orders/${o.id}/release`, { expected_change_no: o.change_no }), "Order vrij voor planning"); } }, "Vrijgeven voor planning"),
           ["draft", "released"].includes(o.status) && h("button", { class: "knop", onclick: async () => {
@@ -550,13 +550,13 @@ function controlRecipeBlok(cr: ControlRecipe, tabel: (koppen: string[], rijen: N
   const bron = (l: CrLimit) => l.category === "target" ? dec(l.source_target) : `${dec(l.source_lower)} tot ${dec(l.source_upper)}`;
   return h("section", { class: "blok mes-kaart-structuur" }, h("h2", {}, "Control Recipe " + cr.control_recipe.code),
     cr.revisions.map(r => h("details", { class: "engineering-details", open: r === cr.revisions[cr.revisions.length - 1] },
-      h("summary", {}, `Revisie ${r.revision} · ${BASELINE[r.baseline] ?? r.baseline} · ${dec(r.planned_quantity)} ${r.unit} (referentie ${dec(r.reference_quantity)} ${r.unit}) · ${r.created_by_name} ${datum(r.created_at)}`),
+      h("summary", {}, `Revisie ${r.revision} · ${BASELINE[r.baseline] ?? r.baseline} · ${dec(r.planned_quantity)} ${readableUnit(r.unit)} (referentie ${dec(r.reference_quantity)} ${readableUnit(r.unit)}) · ${r.created_by_name} ${datum(r.created_at)}`),
       tabel(["Receptfase", "Processtap", "Per", "Verplicht"], r.steps.map(s => h("tr", {}, h("td", {}, `${s.element_code} — ${s.element_name}`), h("td", {}, s.processtap_code ? `${s.processtap_code} ${s.processtap_naam}` : "Niet gekoppeld"),
         h("td", {}, s.execution_level === "lot" ? h("span", { class: "label" }, "Lot") : s.execution_level === "batch" ? "Batch" : "—"), h("td", {}, s.required ? "Ja" : "Nee"))), "Geen receptfasen."),
       tabel(["Parameter", "Invoerveld", "Voorwaarde", "Waarde", "Bron in recept", "Omrekening"], r.parameters.flatMap(p => p.limits.map(l => h("tr", {}, h("td", {}, `${p.code} — ${p.name}`),
-        h("td", {}, p.veld_code ?? "—"), h("td", {}, CATEGORIE[l.category] ?? l.category), h("td", {}, waarde(l) + (p.unit ? " " + p.unit : "")), h("td", {}, bron(l)), h("td", {}, OMREKENING[l.scaling] ?? l.scaling)))), "Geen procesparameters in dit recept."),
+        h("td", {}, p.veld_code ?? "—"), h("td", {}, CATEGORIE[l.category] ?? l.category), h("td", {}, waarde(l) + (p.unit ? " " + readableUnit(p.unit) : "")), h("td", {}, bron(l)), h("td", {}, OMREKENING[l.scaling] ?? l.scaling)))), "Geen procesparameters in dit recept."),
       tabel(["Materiaal", "Richting", "Gepland", "Bron in recept", "Omrekening"], r.materials.map(m => h("tr", {}, h("td", {}, m.code), h("td", {}, m.direction === "output" ? "Uit" : "In"),
-        h("td", {}, `${dec(m.quantity)} ${m.unit}`), h("td", {}, `${dec(m.source_quantity)} ${m.unit}`), h("td", {}, OMREKENING[m.scaling] ?? m.scaling))), "Geen materialen in dit recept."))));
+        h("td", {}, `${dec(m.quantity)} ${readableUnit(m.unit)}`), h("td", {}, `${dec(m.source_quantity)} ${readableUnit(m.unit)}`), h("td", {}, OMREKENING[m.scaling] ?? m.scaling))), "Geen materialen in dit recept."))));
 }
 
 // #142 (D127): herleiding van berekende waarden; vóór de vrijgave een proefberekening met uitkomst of reden.
@@ -570,12 +570,12 @@ const BRON: Record<string, string> = { batch_quantity: "Batchhoeveelheid", const
 function invoerTekst(i: Invoer) {
   const extra = i.parameter_code ?? (i.equipment_code ? `${i.equipment_code} r${i.capability_revision}` : i.material_requirement_code
     ? `${i.material_requirement_code} ${i.property_kind === "density" ? "dichtheid" : "molmassa"} r${i.property_revision}, ${i.conditions}` : "");
-  return `${i.code}: ${BRON[i.source_kind] ?? i.source_kind}${extra ? " (" + extra + ")" : ""} ${dec(i.source_value)} ${i.unit}`;
+  return `${i.code}: ${BRON[i.source_kind] ?? i.source_kind}${extra ? " (" + extra + ")" : ""} ${dec(i.source_value)} ${readableUnit(i.unit)}`;
 }
 function berekeningBlok(b: Berekeningen, tabel: (koppen: string[], rijen: Node[]) => Node) {
   const rijen = (xs: Resultaat[]) => xs.map(x => h("tr", {}, ...(x.revision !== undefined ? [h("td", {}, String(x.revision))] : []), h("td", {}, x.rule_code),
     h("td", {}, (x.target_kind === "material_requirement" ? "Materiaal " : "Doelwaarde ") + x.target_code), h("td", {}, distinctCalculationInputs(x.inputs).map(invoerTekst).join(" · ")),
-    h("td", {}, `${dec(x.result ?? x.value)} ${x.output_unit}`), h("td", { class: "sub" }, dec(x.unrounded))));
+    h("td", {}, `${dec(x.result ?? x.value)} ${readableUnit(x.output_unit)}`), h("td", { class: "sub" }, dec(x.unrounded))));
   if (!b.preview && !b.calculations.length) return null;
   return h("section", { class: "blok mes-kaart-structuur" }, h("h2", {}, "Berekeningen"),
     h("p", { class: "sub" }, "De uitkomst wordt bij de werkuitgifte vastgelegd en daarna niet meer opnieuw berekend."),

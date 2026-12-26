@@ -1,8 +1,12 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
-CREATE OR REPLACE FUNCTION work_release_preview(p_jobs uuid[]) RETURNS jsonb
-LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+CREATE OR REPLACE FUNCTION fabriek.work_release_preview(p_jobs uuid[])
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
 DECLARE actor uuid; result jsonb:='[]'; jid uuid; b text[]; area text; product uuid; may_release boolean;
 BEGIN
     actor:=execution_transaction_actor();
@@ -12,7 +16,7 @@ BEGIN
     IF NOT EXISTS (SELECT 1 FROM unnest(p_jobs) x JOIN job_order j ON j.id=x JOIN production_order o ON o.id=j.production_order_id
                     WHERE authorization_permits(actor,'dispatch.release',planning_area_code(j.hierarchy_id),o.product_id,NULL)
                        OR authorization_permits(actor,'dispatch.preview',planning_area_code(j.hierarchy_id),o.product_id,NULL)) THEN
-        RAISE EXCEPTION 'Geen bevoegdheid om de werkvrijgave te controleren; vrijgeven doet de ploegleider' USING ERRCODE='42501';
+        RAISE EXCEPTION 'Geen bevoegdheid om de werkuitgifte te controleren; uitgeven doet de ploegleider' USING ERRCODE='42501';
     END IF;
     FOREACH jid IN ARRAY p_jobs LOOP
         SELECT planning_area_code(j.hierarchy_id),o.product_id INTO area,product
@@ -35,4 +39,4 @@ BEGIN
             'releasable',cardinality(b)=0,'blockers',to_jsonb(b),'may_release',may_release);
     END LOOP;
     RETURN jsonb_build_object('items',result);
-END $$;
+END $function$;

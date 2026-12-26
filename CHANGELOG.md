@@ -7,6 +7,12 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- Nacontrole fase 6.1 (D202, migratie 0305, alleen teksten):
+  - Toetsenbord: je houdt je plek als een scherm ververst of een venster sluit; velden verdwijnen niet achter de knoppenbalk; regelkaarten zijn met de pijltjes te lezen.
+  - Getallen in recept, eenheden, middelen en planning typ je met een komma; "1.500" wordt geweigerd met uitleg.
+  - Foutmeldingen bij velden altijd in het Nederlands.
+  - Werkuitgifte in alle meldingen, liter als L, juiste enkel- en meervouden, duur in dagen, uren en minuten, gewone namen in het logboek, leesbare lotgenealogie.
+  - Vaste proef voor elk scherm op toetsenbord en tekst; meer schermen in de controle op schermformaten.
 - Laatste bouwpunten van fase 6.1 (D201, migratie 0304):
   - Metingen op een geweigerde start gaan na afhandeling mee naar "Afgehandeld op de server"; bovenin blijft niets meer rood staan (#195).
   - De server start werk van een latere dag alleen als de ploegleider het naar voren haalde (#188).

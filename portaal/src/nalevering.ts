@@ -1,5 +1,6 @@
 // Nainvoeren na papier (#75, D60): lag de invoer stil, dan registreerde de ploeg op papier. De ploegleider of
 // beheerder voert de stap hier later in met de tijden van het papier. Ook: lege formulieren per stap om af te drukken.
+import { readableUnit } from "../../gedeeld/notatie";
 import { isBatchNumber, isLotNumber } from "../../gedeeld/nummers";
 import { VERSIE } from "../../gedeeld/versie";
 import { bezigTijdens, h, melding, toon, vastHouden } from "../../gedeeld/ui";
@@ -73,7 +74,7 @@ export async function nalevering() {
       hoeveelheid: h("input", { id: `na-h-${gs.code}`, type: "text", inputmode: "decimal", autocomplete: "off" }) as HTMLInputElement,
     }));
     invoer = { nummer, velden, grondstoffen };
-    const eenheid = (v: Veld) => (v.eenheid ? ` (${v.eenheid})` : "");
+    const eenheid = (v: Veld) => (v.eenheid ? ` (${readableUnit(v.eenheid)})` : "");
     stapDeel.append(...([
       h("div", { class: "nalevering-rij" },
         h("label", { for: "na-nummer" }, "Batch- of lotnummer", nummer)),
@@ -86,7 +87,7 @@ export async function nalevering() {
       ...grondstoffen.map((x) => h("div", { class: "nalevering-rij" },
         h("div", { class: "nalevering-veld" }, h("strong", {}, `${x.gs.code} ${x.gs.naam}`)),
         h("label", { for: x.partij.id }, "Partijnummer", x.partij),
-        h("label", { for: x.hoeveelheid.id }, `Hoeveelheid${x.gs.eenheid ? ` (${x.gs.eenheid})` : ""}`, x.hoeveelheid))),
+        h("label", { for: x.hoeveelheid.id }, `Hoeveelheid${x.gs.eenheid ? ` (${readableUnit(x.gs.eenheid)})` : ""}`, x.hoeveelheid))),
     ] as (HTMLElement | null)[]).filter((x): x is HTMLElement => x !== null));
   };
   stapSel.addEventListener("change", tekenStap);
@@ -184,7 +185,7 @@ function formulierVoor(s: Stap, datum: string): HTMLElement {
       ? h("table", { class: "papier-tabel" },
           h("thead", {}, h("tr", {}, h("th", {}, "Veld"), h("th", {}, "Eenheid"), h("th", {}, "Grens"), h("th", {}, "Instelling"), h("th", {}, "Gemeten"))),
           h("tbody", {}, velden.map((v) => h("tr", {},
-            h("td", {}, `${v.code} ${v.naam}${v.verplicht ? "" : " (niet verplicht)"}`), h("td", {}, v.eenheid ?? ""), h("td", {}, grensTekst(v)),
+            h("td", {}, `${v.code} ${v.naam}${v.verplicht ? "" : " (niet verplicht)"}`), h("td", {}, readableUnit(v.eenheid)), h("td", {}, grensTekst(v)),
             h("td", { class: v.soort === "procesparameter" ? "vak" : "vak leeg" }), h("td", { class: "vak" })))))
       : null,
     s.grondstoffen.length

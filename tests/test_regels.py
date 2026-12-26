@@ -4614,7 +4614,7 @@ def main(group="full"):
               and as_owner("SELECT max(dispatch_no) FROM job_dispatch WHERE job_order_id=%s",(jobs[0],))[0]==2)
         # D120: bestaande routes kunnen de werkvrijgave niet omzeilen.
         bind("planner")
-        d119("F5-119-N15 legacy laten vervallen van vrijgegeven batch geweigerd","SELECT execution_cancel_planned_batch(%s,'Legacy poging')",(nr0,),"55000","werkvrijgave")
+        d119("F5-119-N15 legacy laten vervallen van vrijgegeven batch geweigerd","SELECT execution_cancel_planned_batch(%s,'Legacy poging')",(nr0,),"55000","werkuitgifte")
         con.execute("RESET ROLE")
         d119("F5-119-N15 dag buiten job order om wijzigen geweigerd","UPDATE batch SET geplande_dag='2027-04-09' WHERE id=%s",(b0[0],),"55000")
         d119("F5-119-N15 product wijzigen geweigerd","UPDATE batch SET product_id=(SELECT id FROM product WHERE id<>%s LIMIT 1) WHERE id=%s",(prod,b0[0]),"55000")
@@ -4622,7 +4622,7 @@ def main(group="full"):
         con.execute("SET LOCAL ROLE mes_app"); bind("manager")
         con.execute("SELECT work_release_revoke_confirmed(%s,4,'Fictief stop','fictief-f119')",(jobs[0],))
         con.execute("RESET ROLE")
-        d119("F5-119-N16 start van ingetrokken batch geweigerd","UPDATE batch SET status='in_productie' WHERE id=%s",(b0[0],),"55000","niet (meer) vrijgegeven")
+        d119("F5-119-N16 start van ingetrokken batch geweigerd","UPDATE batch SET status='in_productie' WHERE id=%s",(b0[0],),"55000","niet (meer) uitgegeven")
         legacy=val("SELECT id FROM batch WHERE NOT EXISTS (SELECT 1 FROM job_order j WHERE j.batch_id=batch.id) AND status='gepland' LIMIT 1")
         if legacy:
             con.execute("SAVEPOINT f119l")
@@ -6905,7 +6905,7 @@ def main(group="full"):
               jstat(jg[0])=="completed" and state(ba)["state"]=="complete",(jstat(jg[0]),state(ba)["state"]))
         hist=con.execute("SELECT from_status,to_status,changed_by FROM job_order_status_history WHERE job_order_id=%s ORDER BY change_no DESC LIMIT 1",(jg[0],)).fetchone()
         check("F6-121-D02 overgang in de historie op naam van wie afrondde",hist==("in_execution","completed",u["op1"]),str(hist))
-        d121("op1","F6-121-D03 na voltooiing geen uitvoeringskeuze of wijziging meer","SELECT control_recipe_option_select(%s,%s,'X','Y',NULL)",(gid(),ba),"vrijgegeven of gestarte","55000")
+        d121("op1","F6-121-D03 na voltooiing geen uitvoeringskeuze of wijziging meer","SELECT control_recipe_option_select(%s,%s,'X','Y',NULL)",(gid(),ba),"uitgegeven of gestarte","55000")
         reg_b=start(st1,bb)
         d121(None,"F6-121-D04 gestarte job order eindigt alleen via de uitvoering","UPDATE job_order SET status='completed',change_no=change_no+1 WHERE id=%s",(jg[1],),"alleen via de uitvoering","55000")
         # Afgebroken: afkeur door Kwaliteit annuleert de job order met reden
@@ -9379,7 +9379,7 @@ def main(group="full"):
         con.execute("SELECT set_config('fabriek.execution_proof',%s,false)",(proof,))
         try:
             f147("F6-147-B01 planner plant geen nieuwe batches meer (alleen werkvrijgave)",
-                  "SELECT execution_plan_legacy_batches(1,current_date+3,%s,NULL)",(prd_a,),bevat="alleen bij de werkvrijgave",sqlstate="55000")
+                  "SELECT execution_plan_legacy_batches(1,current_date+3,%s,NULL)",(prd_a,),bevat="alleen bij de werkuitgifte",sqlstate="55000")
             f147("F6-147-B05 basisfunctie blijft eigenaar-only","SELECT plan_batches(1,current_date,NULL,NULL,NULL)",bevat="permission denied")
             check("F6-147-B04 niets aangemaakt of gewijzigd",aantal()==voor
                   and val("SELECT array_agg(batch_id ORDER BY batch_id) FROM lot_voorstel_batch WHERE voorstel_id=%s",(vid,))==sorted(ids[:4]))

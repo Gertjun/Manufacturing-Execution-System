@@ -1534,3 +1534,14 @@ Akkoord van Geert op 26 december 2026: eerst deze punten afmaken, daarna pas het
 - **Verversen van een stap (#190).** De lijst blijft staan tot de nieuwe er is. Voorheen was het scherm dan even leeg; dat verklaart de wisselvallige proef B4-04.
 
 Migratie 0304. Geen nieuwe rollen of rechten.
+
+## D202 – Nacontrole van fase 6.1: toetsenbord, notatie en woorden (26 december 2026)
+
+Op de vraag van Geert of alles uit fase 6.1 er is, zijn de bevindingen nog eens langs alle schermen gelegd. Geen enkele werkregel, bevoegdheid of opgeslagen gegeven verandert.
+
+- **Toetsenbord (H4-T08).** Tekent een scherm zichzelf opnieuw, dan houdt wie met het toetsenbord werkt zijn plek; ook na het sluiten van een venster. Voor muis en scanner verandert er niets. Een veld komt niet achter de knoppenbalk te staan. Langs de punten van een regelkaart loop je met de pijltjes.
+- **Getallen (125).** Elk getalveld in het recept, de eenheden, de middelen en de planning toont een komma en neemt komma of punt aan. "1.500" kan twee dingen betekenen en wordt geweigerd, met uitleg.
+- **Fouten bij het veld (131)** staan altijd in het Nederlands, ook als de browser in een andere taal staat.
+- **Woorden.** Werkuitgifte heet nu ook in de meldingen van de server zo (K1; migratie 0305, alleen teksten). Liter staat overal als L (76). Aantallen kloppen met het woord (112). Doorlooptijden staan in dagen, uren en minuten (37). Het logboek gebruikt gewone namen.
+- **Lotgenealogie (51, 67).** Tijden zijn plaatselijk en leesbaar; kenmerken die alleen het systeem gebruikt, staan achter een uitklapper. Op papier en in Excel blijven alle gegevens staan.
+- **Bewaking.** `portaal/e2e/keyboard.mjs` loopt elk scherm na op bediening zonder muis en op zulke teksten. Alle schermen staan één keer in `tests/screen-routes.mjs`; de controle op schermformaten gebruikt dezelfde lijst en neemt nu ook registratie, Bezetting, Meldingen, middelkaart en etiketten mee.

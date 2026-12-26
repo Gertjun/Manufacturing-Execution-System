@@ -12,7 +12,7 @@ BEGIN
     j:=work_release_revoke_lock(p_job,p_expected);
     actor:=execution_transaction_actor();
     IF num_nonnulls(j.batch_id,j.lot_id)=0 OR j.status NOT IN ('planned','dispatched') THEN
-        RAISE EXCEPTION 'Alleen vrijgegeven of eerder vrijgegeven werk wordt zo geannuleerd' USING ERRCODE='55000';
+        RAISE EXCEPTION 'Alleen uitgegeven of eerder uitgegeven werk wordt zo geannuleerd' USING ERRCODE='55000';
     END IF;
     IF length(btrim(coalesce(p_reason,''))) NOT BETWEEN 3 AND 500 THEN
         RAISE EXCEPTION 'Annulering vereist een reden van 3 tot 500 tekens' USING ERRCODE='23514';

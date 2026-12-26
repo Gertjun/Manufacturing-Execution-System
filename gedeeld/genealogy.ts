@@ -1,5 +1,5 @@
 import schema from "./genealogy-schema.json";
-import { h } from "./ui";
+import { disclosure, h } from "./ui";
 
 // Browser subset of the generated, closed TypeBox contract. Unknown types fail closed.
 interface Shape {
@@ -203,28 +203,36 @@ export function tables(data: Projection) {
     return { key, title, status, rows, headers, kinds };
   });
 }
+const SYSTEM_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Tijd op het scherm: plaatselijke tijd met seconden (bevinding 67); de exacte UTC-tijd staat in Excel en bij aanwijzen. */
+const preciseTime = (iso: string) => new Date(iso).toLocaleString("nl-NL", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" });
 function render(data: Projection) {
   const panel = h("article", { class: "formation-evidence" },
     h("h2", {}, "Lotgenealogie " + data.lot.number),
-    h("p", {}, "Lot-ID " + data.lot.id + " · Schema 1 · Gelezen op " + data.read_at),
+    h("p", {}, "Gelezen op " + preciseTime(data.read_at)),
     h("p", { class: "sub" }, "De samenstelling bij vorming staat los van de actuele batches. Het vormingsmoment is niet automatisch het afzonderlijke goedkeuringsmoment."));
-  for (const { key, title, status, rows } of tables(data)) {
+  for (const { key, title, status, rows, kinds } of tables(data)) {
     const summary = key === "legacy_membership_reconciliation" && status === "unavailable"
       ? "De volledigheid van de historische samenstelling is niet vast te stellen." : messages[status];
     const group = h("details", { open: ["formation", "current_members", "legacy_membership_reconciliation"].includes(key) },
       h("summary", {}, title + " — " + summary));
     if (key === "current_members") group.append(h("ul", {}, rows.map(row => h("li", {}, row.Batch))));
     for (const row of rows) {
-      const fields = h("dl", { class: "feiten" });
+      // Bevinding 51: kenmerken die alleen het systeem gebruikt, staan achter een uitklapper; op papier staan ze er gewoon bij.
+      const fields = h("dl", { class: "feiten" }), technical = h("dl", { class: "feiten" });
       for (const [label, value] of Object.entries(row)) {
         if (value === null || (key === "current_members" && label === "Batch")) continue;
         const caption = /(^| · )(Status|Resultaat|Soort identificatie)$/.test(label) ? messages[String(value)] : null;
-        fields.append(h("div", {}, h("dt", {}, label), h("dd", {}, caption ?? value)));
+        const time = kinds[label] === "time" && typeof value === "string";
+        (typeof value === "string" && SYSTEM_ID.test(value) ? technical : fields).append(h("div", {}, h("dt", {}, time ? label.replace(" (UTC)", "") : label),
+          h("dd", time ? { title: value } : {}, caption ?? (time ? preciseTime(value) : value))));
       }
-      group.append(fields);
+      if (fields.childElementCount) group.append(fields);
+      if (technical.childElementCount) group.append(disclosure("Technische kenmerken", technical));
     }
     panel.append(group);
   }
+  panel.append(disclosure("Technische kenmerken van het lot", h("p", {}, "Lot-ID " + data.lot.id + " · Schema 1 · Gelezen op " + data.read_at)));
   return panel;
 }
 function canonical(value: unknown): string {

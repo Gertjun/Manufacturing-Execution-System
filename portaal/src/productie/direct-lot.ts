@@ -1,5 +1,5 @@
 import { formatDateTime, h, melding, vraag } from "../../../gedeeld/ui";
-import { formatExactDecimal as dec } from "../../../gedeeld/notatie";
+import { formatExactDecimal as dec, readableUnit } from "../../../gedeeld/notatie";
 import { stuur } from "../basis";
 
 // D199 (K7): een lot dat zonder batches is gemaakt: recept, uitgifte, stappen en vasthouden. Gebruikt in Batchuitvoering en het lotpaspoort.
@@ -35,7 +35,7 @@ export function lotHoldButton(lot: DirectLot, refresh: () => unknown, active: ()
   } }, held ? "Vrijgeven" : "Vasthouden");
 }
 
-export const lotSource = (lot: DirectLot) => `Order ${lot.production_order_code} · opdracht ${lot.job_order_code} · recept ${lot.recipe_code} revisie ${lot.recipe_revision} · ${dec(lot.planned_quantity)} ${lot.unit}`;
+export const lotSource = (lot: DirectLot) => `Order ${lot.production_order_code} · opdracht ${lot.job_order_code} · recept ${lot.recipe_code} revisie ${lot.recipe_revision} · ${dec(lot.planned_quantity)} ${readableUnit(lot.unit)}`;
 export const lotHoldText = (lot: DirectLot) => lot.hold ? h("p", { class: "waarschuwing" }, `Vastgehouden door ${lot.hold.held_by} op ${formatDateTime(lot.hold.held_at)}: ${lot.hold.reason}`) : null;
 export const lotSteps = (lot: DirectLot, table: Table) => table(["Receptfase", "Processtap", "Stand", "Poging"], (lot.steps ?? []).map(s => [
   `${s.element_code} ${s.element_name}`, `${s.step_code} ${s.step_name}`, STEP_STATE[s.state] ?? s.state, s.attempt_no ? String(s.attempt_no) : "–"]), "compact");

@@ -20,6 +20,50 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Attrs = 
   return el;
 }
 
+/** Een getalveld in Nederlandse notatie (bevinding 125): het toont een komma en neemt komma of punt aan. `value` blijft de exacte tekst
+ *  met een punt, zoals de server haar verwacht; lezen en vullen gaat dus gewoon via `value`.
+ *  "1.500" kan duizendvijfhonderd of anderhalf zijn: dat weigert het veld, met uitleg. */
+export function decimalField<T extends HTMLInputElement>(input: T, negative = true): T {
+  const native = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!;
+  const start = native.get!.call(input) as string;
+  Object.defineProperty(input, "value", {
+    configurable: true,
+    get: () => (native.get!.call(input) as string).trim().replace(",", "."),
+    set: (v: string) => native.set!.call(input, String(v).replace(".", ",")),
+  });
+  input.setAttribute("inputmode", "decimal");
+  input.setAttribute("pattern", `(?![+\\-]?[1-9]\\d{0,2}(?:\\.\\d{3})+$)${negative ? "[+\\-]?" : ""}\\d+(?:[.,]\\d+)?`);
+  input.setAttribute("value", start.replace(".", ","));
+  input.dataset.decimal = "";
+  return input;
+}
+
+/** Bevinding 131: een veld dat niet klopt, zegt dat bij het veld en in gewoon Nederlands, in welke taal de browser ook staat. */
+const flagged = new Set<HTMLInputElement>();
+const clearFlags = () => { for (const el of flagged) el.setCustomValidity(""); flagged.clear(); };
+function invalidMessage(el: HTMLInputElement): string {
+  const v = el.validity, typed = (el.value ?? "").trim(), number = el.dataset.decimal !== undefined || ["decimal", "numeric"].includes(el.inputMode) || el.type === "number";
+  if (v.valueMissing) return el.tagName === "SELECT" || el.type === "radio" ? "Maak een keuze" : el.type === "checkbox" ? "Vink dit aan om verder te gaan" : /^(date|time|datetime-local)$/.test(el.type) ? "Kies een datum of tijd" : "Vul dit veld in";
+  if (v.rangeUnderflow) return `Minimaal ${el.min}`;
+  if (v.rangeOverflow) return `Hoogstens ${el.max}`;
+  if (v.tooLong) return `Gebruik hoogstens ${el.maxLength} tekens`;
+  if (v.tooShort) return `Gebruik minstens ${el.minLength} tekens`;
+  if (number && /\.\d{3}$/.test(typed)) return "Gebruik geen punt voor duizendtallen: typ 1500, of 1,5 voor anderhalf";
+  if (number) return "Vul een getal in, bijvoorbeeld 82,5";
+  return el.title || "Dit klopt nog niet; kijk na wat je hebt ingevuld";
+}
+if (typeof document !== "undefined") {
+  document.addEventListener("invalid", (e) => {
+    const el = e.target as HTMLInputElement;
+    if (el.validity.customError) return;
+    const message = invalidMessage(el);
+    el.setCustomValidity(message);
+    flagged.add(el);
+  }, true);
+  for (const type of ["input", "change", "click"]) document.addEventListener(type, clearFlags, true);
+  document.addEventListener("keydown", (e) => { if (e.key === "Enter") clearFlags(); }, true);
+}
+
 /** Herkenbare, native uitklapbediening; toetsenbord en toegankelijkheidsstatus blijven browsergestuurd. */
 export function disclosure(label: string, ...content: (Kind | Kind[])[]): HTMLDetailsElement {
   return h("details", { class: "mes-disclosure" },
@@ -92,6 +136,7 @@ function blokkeerBezig() {
 let routeTeller = 0;
 export function nieuweRoute() {
   routeTeller++;
+  focusSpot = null;
 }
 /** Aan het begin van een scherm aanroepen; geeft een controle "ben ik nog actueel?". */
 export function vastHouden(): () => boolean {
@@ -103,12 +148,55 @@ let afterShow: ((screen: HTMLElement) => void) | undefined;
 /** Wordt aangeroepen nadat een scherm is getekend (uitleg van begrippen, bevinding 120). */
 export function setAfterShow(fn: (screen: HTMLElement) => void) { afterShow = fn; }
 
+/** Plek van de toetsenbordmarkering: welk onderdeel, in welke regel, en het hoeveelste als er meer gelijke zijn. */
+interface FocusSpot { key: string; index: number }
+let focusSpot: FocusSpot | null = null;
+if (typeof document !== "undefined") document.addEventListener("pointerdown", () => { focusSpot = null; }, true);
+const FOCUSABLE = "a[href],button,input,select,textarea,summary";
+const spotKey = (el: Element) => [el.tagName, el.id, el.getAttribute("aria-label") ?? "", el.matches("input,select,textarea") ? el.getAttribute("name") ?? "" : (el.textContent ?? "").trim(),
+  (el.closest("li,tr")?.textContent ?? "").trim().slice(0, 24)].join("|");
+/** Alleen wie met het toetsenbord werkt houdt zijn plek (D202); voor muis en scanner verandert er niets. */
+function currentSpot(): FocusSpot | null {
+  const el = document.activeElement, screen = document.getElementById("scherm");
+  if (!el || !screen?.contains(el) || !el.matches(FOCUSABLE) || !el.matches(":focus-visible")) return null;
+  const key = spotKey(el);
+  return { key, index: [...screen.querySelectorAll(FOCUSABLE)].filter((x) => spotKey(x) === key).indexOf(el) };
+}
+function returnToSpot(spot: FocusSpot): boolean {
+  const same = [...document.querySelectorAll<HTMLElement>("#scherm :is(" + FOCUSABLE + ")")].filter((x) => spotKey(x) === spot.key);
+  const el = same[spot.index] ?? same[0];
+  if (!el) return false;
+  el.focus({ preventScroll: true });
+  return document.activeElement === el;
+}
+
 export function toon(...inhoud: (Node | null | undefined | false)[]) {
   const scherm = document.getElementById("scherm")!;
+  // Tekent hetzelfde scherm zich opnieuw, dan blijft de markering staan waar iemand met het toetsenbord was.
+  focusSpot = currentSpot() ?? focusSpot;
+  const top = window.scrollY;
   scherm.replaceChildren(...(inhoud.filter(Boolean) as Node[]));
   afterShow?.(scherm);
+  if (focusSpot && returnToSpot(focusSpot)) {
+    focusSpot = null;
+    window.scrollTo(0, top);
+    return;
+  }
   scherm.focus({ preventScroll: true });
   window.scrollTo(0, 0);
+}
+
+/** Opent een venster; na sluiten staat de markering weer op de knop, ook als het scherm intussen opnieuw is getekend. */
+function openDialog(d: HTMLDialogElement) {
+  const spot = currentSpot() ?? focusSpot;
+  document.body.append(d);
+  if (spot) d.addEventListener("close", () => {
+    const at = document.activeElement;
+    if (at && at !== document.body && at.id !== "scherm") return;
+    // Is het scherm nog aan het laden, dan zet het volgende tekenen de markering terug.
+    if (!returnToSpot(spot)) focusSpot = spot;
+  });
+  d.showModal();
 }
 
 let toastTimer: number | undefined;
@@ -173,8 +261,7 @@ export function bevestig(titel: string, inhoud: Node | string, knop: string, gev
       ok(confirmed(d, refusal));
       d.remove();
     });
-    document.body.append(d);
-    d.showModal();
+    openDialog(d);
   });
 }
 
@@ -251,8 +338,7 @@ export function vraag(titel: string, velden: VraagVeld[], knop: string, uitleg?:
       ok(confirmed(d, refusal) ? Object.fromEntries(Object.entries(invoer).map(([k, el]) => [k, el.value.trim()])) : null);
       d.remove();
     });
-    document.body.append(d);
-    d.showModal();
+    openDialog(d);
   });
 }
 

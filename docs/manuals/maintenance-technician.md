@@ -11,7 +11,7 @@ Je houdt de middelen van de fabriek bij in het portaal **Maintenance**: de hiër
 | Mag | Mag niet |
 |---|---|
 | Middelen, klassen, assets en hun koppelingen beheren binnen je scope (globaal of per gebied, via scopemapping door security) | Scopes zelf toekennen (Security Administrator, Beheer → Scopemapping middelen) |
-| Eigenschappen definiëren, waarden vastleggen en een eigenschap als technische capaciteit aanwijzen | Recepten, planning of werkvrijgave wijzigen |
+| Eigenschappen definiëren, waarden vastleggen en een eigenschap als technische capaciteit aanwijzen | Recepten, planning of werkuitgifte wijzigen |
 | Technische status vastleggen (beschikbaar / geblokkeerd) en middelstilstand bekijken; melden en beëindigen gebeurt in het invoerscherm | Een geblokkeerd middel "even" vrijgeven zonder technische reden |
 
 De primaire rol Maintenance Technician alleen is niet voldoende voor catalogus- en statusbeheer. Daarvoor zijn de afzonderlijke rollen Resource Catalog Manager en Resource Status Manager nodig, met passende scope. De nieuwe fictieve bootstrap bevat deze voor mes.maintenance (W46-03-A). Scopemapping geeft geen recht op middelenbeheer; technisch accountbeheer staat hier los van.

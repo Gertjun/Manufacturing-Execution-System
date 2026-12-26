@@ -1202,7 +1202,7 @@ describe("Portaal Planning", () => {
     const voor = await tel();
     const nieuw = await verzoek("POST", "/planning/batches", planner, { dag: planningDay, aantal: 1 });
     assert.equal(nieuw.status, 409, JSON.stringify(nieuw.body));
-    assert.match(nieuw.body.fout, /alleen bij de werkvrijgave/);
+    assert.match(nieuw.body.fout, /alleen bij de werkuitgifte/);
     assert.equal(await tel(), voor, "geweigerd verzoek maakt geen batch");
     assert.equal((await verzoek("POST", "/planning/producten", op, { code: "X", naam: "x" })).status, 403);
     assert.equal((await verzoek("GET", "/planning/vandaag?stap=PS1", op)).status, 200);
@@ -3635,7 +3635,7 @@ describe("#117.4/#118/#119 werkplanning en werkvrijgave API", () => {
     const {rows:[{code:eerste}]}=await beheerDb.query("SELECT code FROM fabriek.processtap WHERE id=fabriek.route_eerste($1,'batch')",[product]);
     const opa=await login("operator.a","PC-01");
     const geweigerd=await verzoek("POST","/registraties",opa,{stapcode:eerste,batchnummer:nrs[0]});
-    assert.equal(geweigerd.status,409,JSON.stringify(geweigerd.body)); assert.match(geweigerd.body.fout,/niet \(meer\) vrijgegeven/);
+    assert.equal(geweigerd.status,409,JSON.stringify(geweigerd.body)); assert.match(geweigerd.body.fout,/niet \(meer\) uitgegeven/);
     const opnieuw=await call("POST","/releases",sv,{request_id:randomUUID(),job_order_ids:[j1.id],expected_released_ids:[j1.id],rush:false,reason:null,valid_until:null,password:"demo"});
     assert.equal(opnieuw.items[0].batchnummer,nrs[0]);
     // #188 (D201): werk van een latere dag start pas als de ploegleider het naar voren haalt.

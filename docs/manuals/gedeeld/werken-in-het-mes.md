@@ -11,7 +11,7 @@ Gedeeld hoofdstuk voor alle handleidingen.
 
 ## Bevestigen met je wachtwoord
 
-Belangrijke besluiten vragen je wachtwoord opnieuw ("Je wachtwoord (bevestiging)"): formeel indienen, beoordelen, vrijgeven, werkvrijgave, intrekken, annuleren, vasthouden, een wijziging van een gestarte Control Recipe aanvragen of goedkeuren, en de goedkeuring van een afwijkend lot.
+Belangrijke besluiten vragen je wachtwoord opnieuw ("Je wachtwoord (bevestiging)"): formeel indienen, beoordelen, vrijgeven, werkuitgifte, intrekken, annuleren, vasthouden, een wijziging van een gestarte Control Recipe aanvragen of goedkeuren, en de goedkeuring van een afwijkend lot.
 
 | Melding | Betekenis | Wat te doen |
 |---|---|---|

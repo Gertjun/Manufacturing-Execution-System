@@ -1,7 +1,7 @@
 import { formatDateTime, h, toon, vastHouden, melding, vraag, laden } from "../../../gedeeld/ui";
 import { haal, stuur, heeftProductRecht } from "../basis";
 import { tabel } from "../kwaliteit/schermen";
-import { formatExactDecimal as dec } from "../../../gedeeld/notatie";
+import { formatExactDecimal as dec, readableUnit } from "../../../gedeeld/notatie";
 
 // #120.6 (D124/C7): gecontroleerde wijzigingen van een gestarte Control Recipe. Eén scherm voor
 // aanvragers (Manufacturing Operations) en goedkeurders (Process Engineering, Kwaliteit). Alles wat
@@ -39,7 +39,7 @@ const onderdeelNaam = (kind: string, code: string, cat: string | null) =>
   kind === "parameter_limit" ? `${code} · ${SOORT[cat ?? ""] ?? cat}` : kind === "material_quantity" ? `${code} · geplande hoeveelheid`
   : kind === "instruction" ? `${code} · instructietekst` : kind === "execution_option" ? `${code} · uitvoeringskeuze` : `${code} · materiaal`;
 function waardeTekst(kind: string, w: Waarde, eenheid: string | null, kandidaten?: Kandidaat[] | null): string {
-  const e = eenheid ? " " + eenheid : "";
+  const e = eenheid ? " " + readableUnit(eenheid) : "";
   if (kind === "instruction") return w.text ?? "";
   if (kind === "execution_option") {
     const grenzen = (w.limits ?? w) as unknown as Record<string, Waarde>;
@@ -60,7 +60,7 @@ function waardeTekst(kind: string, w: Waarde, eenheid: string | null, kandidaten
 async function nieuweWaarde(o: Pick<Onderdeel, "item_kind" | "item_code" | "limit_category" | "unit" | "old_value" | "candidates" | "change_class">,
   titel: string, reden?: string): Promise<{ waarde: Waarde; reden: string; klasse: number; wachtwoord: string } | null> {
   const getal = (naam: string, label: string, oud: string | null | undefined) => oud == null ? [] :
-    [{ naam, label: `${label} (nu ${oud}${o.unit ? " " + o.unit : ""})`, type: "getal" }];
+    [{ naam, label: `${label} (nu ${oud}${o.unit ? " " + readableUnit(o.unit) : ""})`, type: "getal" }];
   const velden = o.item_kind === "instruction"
     ? [{ naam: "text", label: "Nieuwe instructietekst", type: "tekstvak", maxLengte: 10000, waarde: o.old_value.text ?? "" }]
     : o.item_kind === "parameter_limit"

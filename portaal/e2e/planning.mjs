@@ -79,7 +79,7 @@ try {
   const batchesVoor = (await q("SELECT count(*)::int AS n FROM fabriek.batch"))[0].n;
   const geweigerd = await write("POST", "/planning/batches", await tokenVan(), { dag: new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Amsterdam" }), aantal: 1 });
   const gw = await geweigerd.json();
-  check("Planner kan via de API geen batch meer plannen (409 met uitleg)", geweigerd.status === 409 && /alleen bij de werkvrijgave/.test(gw.fout), JSON.stringify(gw));
+  check("Planner kan via de API geen batch meer plannen (409 met uitleg)", geweigerd.status === 409 && /alleen bij de werkuitgifte/.test(gw.fout), JSON.stringify(gw));
   check("Geweigerd verzoek maakt geen batch", (await q("SELECT count(*)::int AS n FROM fabriek.batch"))[0].n === batchesVoor);
 
   await page.getByRole("button", { name: `${nummers[1]} eerder` }).click();

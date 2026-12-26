@@ -103,7 +103,7 @@ export async function batchuitvoering(batchnummer?: string): Promise<void> {
     };
     stateFilter.addEventListener("change", render);
     toon(h("div", { class: "kop" }, h("div", {}, h("h1", {}, "Batchuitvoering"),
-        h("p", { class: "sub" }, "Vrijgegeven en lopende batches met Control Recipe. Na de laatste verplichte receptfase is de batch voltooid; bij een herbewerking pas als alles opnieuw is gedaan en gekeurd."))),
+        h("p", { class: "sub" }, "Uitgegeven en lopende batches met Control Recipe. Na de laatste verplichte receptfase is de batch voltooid; bij een herbewerking pas als alles opnieuw is gedaan en gekeurd."))),
       batchnummer ? h("p", { class: "sub" }, `Alleen batch ${batchnummer}. `, h("a", { href: "#/productie/uitvoering" }, "Alle batches tonen")) : null,
       lijst.length && !batchnummer ? h("div", { class: "filters" }, h("label", {}, "Toon ", stateFilter)) : null,
       lijst.length ? cards : h("p", { class: "leeg" }, "Geen vrijgegeven of lopende batches met Control Recipe binnen je bevoegdheid."),

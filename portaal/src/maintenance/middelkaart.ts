@@ -1,6 +1,6 @@
 // Middelkaart (D187, D160/K5): alles over één middel op één plek. Alleen lezen; geen werkorders of onderhoudsplanning.
 import { formatDateTime, h, toon, vastHouden } from "../../../gedeeld/ui";
-import { formatExactDecimal as dec } from "../../../gedeeld/notatie";
+import { formatExactDecimal as dec, readableUnit } from "../../../gedeeld/notatie";
 import { haal, sessie } from "../basis";
 import { kop, tabel } from "../kwaliteit/schermen";
 
@@ -59,7 +59,7 @@ export async function equipmentCard(id?: string) {
         running.length ? h("p", { class: "waarschuwing" }, running.map((d) => `Stilstand sinds ${when(d.started_at)}: ${d.reason_name}`).join(" · ")) : null,
         c.classes ? h("p", {}, "Middelklasse: ", c.classes.length ? c.classes.map((x) => `${x.code} — ${x.name}`).join(", ") : "geen") : null),
       section("Eigenschappen en capaciteit", list(c.properties, "Geen eigenschappen vastgelegd.", (rows) => tabel(["Eigenschap", "Waarde", "Eenheid", "Capaciteit", "Vastgelegd", "Reden"],
-        rows.map((p) => [`${p.code} — ${p.name}`, p.value === null ? "Onbekend" : dec(p.value), p.unit, p.capacity ? "Ja" : "Nee", when(p.created_at), p.reason])))),
+        rows.map((p) => [`${p.code} — ${p.name}`, p.value === null ? "Onbekend" : dec(p.value), readableUnit(p.unit), p.capacity ? "Ja" : "Nee", when(p.created_at), p.reason])))),
       section("Stilstand", cut(c.downtime), list(c.downtime, "Geen stilstand geregistreerd in deze periode.", (rows) => tabel(["Begin", "Einde", "Duur", "Stap", "Oorzaak", "Toelichting", "Wat is er gedaan", "Gemeld door"],
         rows.map((d) => [when(d.started_at), when(d.ended_at), duration(d.minutes), d.step_code, d.reason_name, d.note, d.end_note, d.operator])))),
       section("Statushistorie", cut(c.status_history), list(c.status_history, "Geen statuswijzigingen in deze periode.", (rows) => tabel(["Tijd", "Status", "Reden", "Medewerker"],

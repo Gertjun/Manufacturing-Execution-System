@@ -2,6 +2,7 @@
 // en de trend van één veld door de tijd. Kleur betekent status: oranje = buiten
 // tolerantie, rood = buiten grens. Elke status heeft ook een eigen vorm en een
 // legenda, zodat kleur nooit de enige drager is.
+import { wordFor } from "../../gedeeld/notatie";
 import { h } from "../../gedeeld/ui";
 import { perAs, perTekst, type Per } from "./resolutie";
 
@@ -103,7 +104,7 @@ export function afwijkingenPerWeek(weken: Week[], kies?: (week: string) => void,
       const kader = kaderEl.getBoundingClientRect();
       const px = ev instanceof MouseEvent ? ev.clientX - kader.left : ((x + breedte) / B) * kader.width;
       const py = ev instanceof MouseEvent ? ev.clientY - kader.top : (y(gr + tol) / H) * kader.height;
-      tip.toon(px, py, [h("strong", {}, perTekst(w.week, per)), `${tol} buiten tolerantie`, `${gr} buiten grens`, `${w.waarden} metingen`], kader);
+      tip.toon(px, py, [h("strong", {}, perTekst(w.week, per)), `${tol} buiten tolerantie`, `${gr} buiten grens`, `${w.waarden} ${wordFor(w.waarden, "meting", "metingen")}`], kader);
     };
     vlak.addEventListener("mousemove", toon);
     vlak.addEventListener("focus", toon);
@@ -334,6 +335,7 @@ export function regelkaartGrafiek(
   }
   if (punten.length > 1) svg.append(s("path", { d: punten.map((p, i) => `${i ? "L" : "M"}${X(i).toFixed(1)},${Y(p.waarde).toFixed(1)}`).join(""), class: "rk-lijn" }));
   const tip = tooltip();
+  const points: SVGElement[] = [];
   punten.forEach((p, i) => {
     const x = X(i), y = Y(p.waarde);
     const vorm = p.signaal ? s("path", { d: `M${x},${y - 6}L${x + 6},${y}L${x},${y + 6}L${x - 6},${y}Z`, class: "rk-signaal" }) : s("circle", { cx: x, cy: y, r: 3, class: "rk-punt" });
@@ -344,15 +346,28 @@ export function regelkaartGrafiek(
         class: p.markering === "buiten_grens" ? "rk-assessment-limit" : "rk-assessment-tolerance",
         "aria-hidden": "true" }));
     }
-    const raak = s("circle", { cx: x, cy: y, r: 9, class: "raakvlak" });
-    raak.addEventListener("mouseenter", (e) => {
-      const kader = houder.getBoundingClientRect();
-      tip.toon((e as MouseEvent).clientX - kader.left, (e as MouseEvent).clientY - kader.top,
-        [h("strong", {}, p.nummer), `${new Date(p.tijd).toLocaleString("nl-NL", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`,
-          `${getal(p.waarde)}${eenheid}`, ...limitTip(recorded?.[punten.indexOf(p)], eenheid), ...(p.signaal ? [h("strong", { class: "tip-signaal" }, `Statistisch signaal regel ${p.signaal}`)] : []),
-          ...(opties.storedAssessment ? ["Vastgelegde beoordeling: " + (p.markering === "buiten_grens" ? "Buiten grens" : p.markering === "buiten_tolerantie" ? "Buiten tolerantie" : p.markering === "ok" ? "Binnen grenzen" : "Onbekend")] : [])], kader);
-    });
+    const lines: (string | Node)[] = [h("strong", {}, p.nummer), `${new Date(p.tijd).toLocaleString("nl-NL", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`,
+      `${getal(p.waarde)}${eenheid}`, ...limitTip(recorded?.[i], eenheid), ...(p.signaal ? [h("strong", { class: "tip-signaal" }, `Statistisch signaal regel ${p.signaal}`)] : []),
+      ...(opties.storedAssessment ? ["Vastgelegde beoordeling: " + (p.markering === "buiten_grens" ? "Buiten grens" : p.markering === "buiten_tolerantie" ? "Buiten tolerantie" : p.markering === "ok" ? "Binnen grenzen" : "Onbekend")] : [])];
+    // Eén stop met Tab voor de hele kaart; de pijltjes lopen langs de metingen (D202).
+    const raak = s("circle", { cx: x, cy: y, r: 9, class: "raakvlak", role: "img", tabindex: i === punten.length - 1 ? 0 : -1,
+      "aria-label": lines.map((l) => (typeof l === "string" ? l : l.textContent)).join(", ") });
+    const showTip = (e: MouseEvent | FocusEvent) => {
+      const kader = houder.getBoundingClientRect(), own = raak.getBoundingClientRect();
+      const [px, py] = e instanceof MouseEvent ? [e.clientX, e.clientY] : [own.right, own.top];
+      tip.toon(px - kader.left, py - kader.top, lines, kader);
+    };
+    raak.addEventListener("mouseenter", showTip);
+    raak.addEventListener("focus", showTip);
     raak.addEventListener("mouseleave", () => tip.verberg());
+    raak.addEventListener("blur", () => tip.verberg());
+    raak.addEventListener("keydown", (e) => {
+      const key = (e as KeyboardEvent).key, to = key === "ArrowLeft" ? i - 1 : key === "ArrowRight" ? i + 1 : key === "Home" ? 0 : key === "End" ? punten.length - 1 : null;
+      if (to === null || !points[to]) return;
+      e.preventDefault();
+      raak.setAttribute("tabindex", "-1"); points[to].setAttribute("tabindex", "0"); points[to].focus();
+    });
+    points.push(raak);
     svg.append(raak);
   });
   const houder = h("div", { class: "grafiek" }, svg, tip.el,
@@ -365,7 +380,7 @@ export function regelkaartGrafiek(
       gaps.length ? h("span", {}, h("span", { class: "rk-leg-gap", "aria-hidden": "true" }), `${GAP_DAYS} dagen of langer geen meting`) : null,
       limitsDrawn ? h("span", {}, h("span", { class: "rk-leg-spec", "aria-hidden": "true" }), "Grens die bij de meting is vastgelegd") : null),
     limitsOutside ? h("p", { class: "sub" }, "Een of meer vastgelegde grenzen liggen zo ver van de metingen dat ze buiten deze kaart vallen.") : null,
-    h("p", { class: "sub" }, "De punten staan op volgorde van meten; de afstand ertussen zegt niets over de tijd."
+    h("p", { class: "sub" }, "De punten staan op volgorde van meten; de afstand ertussen zegt niets over de tijd. Wijs een punt aan voor de waarde, of ga er met Tab heen en gebruik de pijltjes."
       + (k.sigma ? " De achtergrondkleur toont de afstand tot het gemiddelde: rood betekent hier niet afgekeurd." : "")));
   return houder;
 }

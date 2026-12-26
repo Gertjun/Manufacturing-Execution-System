@@ -21,7 +21,7 @@ BEGIN
     SELECT * INTO prev FROM work_release_request WHERE id=p_request;
     IF FOUND THEN
         IF prev.requested_by<>actor OR NOT (prev.job_order_ids @> p_jobs AND prev.job_order_ids <@ p_jobs) THEN
-            RAISE EXCEPTION 'Verzoek-ID hoort bij een ander vrijgaveverzoek' USING ERRCODE='23505';
+            RAISE EXCEPTION 'Verzoek-ID hoort bij een ander uitgifteverzoek' USING ERRCODE='23505';
         END IF;
         auth:=work_release_authenticate(actor,p_password);
         IF auth<>'ok' THEN RETURN jsonb_build_object('status',auth); END IF;
@@ -33,7 +33,7 @@ BEGIN
         RETURN jsonb_build_object('status','replayed','items',items);
     END IF;
     IF p_rush AND btrim(coalesce(p_reason,''))='' THEN
-        RAISE EXCEPTION 'Spoedvrijgave vereist een reden' USING ERRCODE='23514';
+        RAISE EXCEPTION 'Spoeduitgifte vereist een reden' USING ERRCODE='23514';
     END IF;
     IF p_valid_until IS NOT NULL AND (NOT isfinite(p_valid_until) OR p_valid_until<=clock_timestamp()) THEN
         RAISE EXCEPTION 'Geldig tot moet in de toekomst liggen' USING ERRCODE='22023';
@@ -48,7 +48,7 @@ BEGIN
     PERFORM 1 FROM job_order WHERE id=ANY(p_jobs) ORDER BY id FOR UPDATE;
     IF NOT EXISTS (SELECT 1 FROM unnest(p_jobs) x JOIN job_order j2 ON j2.id=x JOIN production_order o2 ON o2.id=j2.production_order_id
                     WHERE authorization_permits(actor,'dispatch.release',planning_area_code(j2.hierarchy_id),o2.product_id,NULL)) THEN
-        RAISE EXCEPTION 'Geen actuele werkvrijgavebevoegdheid' USING ERRCODE='42501';
+        RAISE EXCEPTION 'Geen actuele bevoegdheid voor werkuitgifte' USING ERRCODE='42501';
     END IF;
     FOREACH jid IN ARRAY p_jobs LOOP
         IF cardinality(work_release_blockers(jid,actor))=0 THEN ok:=ok||jid; END IF;
@@ -77,7 +77,7 @@ BEGIN
         ELSIF j.batch_id IS NULL THEN
             num:=work_release_next_batchnumber();
             INSERT INTO batch(batchnummer,bron,status,geplande_dag,product_id,opmerking,gepland_door)
-            VALUES (num,'planner','gepland',(j.planned_start AT TIME ZONE fabriekstijdzone())::date,o.product_id,'Werkvrijgave '||j.code,actor)
+            VALUES (num,'planner','gepland',(j.planned_start AT TIME ZONE fabriekstijdzone())::date,o.product_id,'Werkuitgifte '||j.code,actor)
             RETURNING id INTO bid;
         ELSE
             bid:=j.batch_id;

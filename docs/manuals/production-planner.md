@@ -1,6 +1,6 @@
 # Handleiding Production Planner
 
-DOC6 · concept, bijgewerkt op schema 0304 · nog niet praktijkgevalideerd (zie [README](README.md)). Lees eerst [Begrippen](gedeeld/begrippen.md) en [Werken in het MES](gedeeld/werken-in-het-mes.md).
+DOC6 · concept, bijgewerkt op schema 0305 · nog niet praktijkgevalideerd (zie [README](README.md)). Lees eerst [Begrippen](gedeeld/begrippen.md) en [Werken in het MES](gedeeld/werken-in-het-mes.md).
 
 ## Doel en toepassingsgebied
 
@@ -24,7 +24,7 @@ Een vrijgegeven receptrevisie voor het product (zie [Process Engineer](process-e
 
 | Stap | Wat je doet | Klaar als |
 |---|---|---|
-| 1 | **Nieuwe productieorder**: product, gevraagde hoeveelheid (exact, als tekst), eenheid, gereed op, prioriteit. Daarna **Vrijgeven voor planning**. | De order staat als "Vrij voor planning". |
+| 1 | **Nieuwe productieorder**: product, gevraagde hoeveelheid (met een komma, bijvoorbeeld 82,5), eenheid, gereed op, prioriteit. Daarna **Vrijgeven voor planning**. | De order staat als "Vrij voor planning". |
 | 2 | Weet je al welke batches samen een lot worden? **Lot toevoegen**: gebied en lotnorm (receptrevisie met het normale aantal batches). | Het lot (WR-…) toont "Lotnorm … batches · gepland 0". Zijn de lotnummers van het product ingesteld (Planning → Producten), dan staat het lotnummer er meteen bij. |
 | 3 | **Batch toevoegen** bij het lot, of **Batch toevoegen zonder lot** als het lot nog niet bekend is (kies dan zelf het gebied). Per batch: receptrevisie, hoeveelheid, begin en eind. Het recept moet op het geplande begin de effectieve vrijgave zijn. | De batch (JO-…) staat met "Nog geen nummer · Gepland". |
 | 3a | Heeft het product een recept zonder batches (D199)? Kies **Lot zonder batches toevoegen**: gebied, receptrevisie, hoeveelheid van het lot, begin en eind. Bezetting, controle en uitgifte gaan daarna net als bij een batch. Na de eerste uitgifte staan recept en hoeveelheid vast; de tijd kan nog wijzigen na intrekken. | Het lot staat er meteen met zijn lotnummer. |

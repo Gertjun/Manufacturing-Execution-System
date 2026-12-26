@@ -1,5 +1,6 @@
 // Ploegoverdracht: wat de vorige ploeg heeft achtergelaten, en zelf een overdracht schrijven.
 // Schrijven werkt ook zonder verbinding (wachtrij); de server bepaalt de ploeg aan de hand van het tijdstip.
+import { readableUnit } from "../../../gedeeld/notatie";
 import { haal, nieuwId } from "../api";
 import { sessie } from "../sessie";
 import { heeftRecht } from "../rechten";
@@ -119,7 +120,7 @@ export async function overdrachtScherm() {
           s.afwijkingen?.length
             ? h("div", {}, h("h3", {}, `Afwijkingen (${s.afwijkingen.length})`),
                 h("ul", { class: "lijst-klein" }, s.afwijkingen.map((a) => h("li", {},
-                  `${a.nummer}, ${a.stap} ${a.veld} ${a.veldnaam}: ${a.gemeten.toLocaleString("nl-NL")}${a.eenheid ? ` ${a.eenheid}` : ""}, `,
+                  `${a.nummer}, ${a.stap} ${a.veld} ${a.veldnaam}: ${a.gemeten.toLocaleString("nl-NL")}${a.eenheid ? ` ${readableUnit(a.eenheid)}` : ""}, `,
                   h("strong", {}, a.markering === "buiten_grens" ? "buiten grens" : "buiten tolerantie"), `, ${tijd(a.tijd)}`))))
             : null,
           s.nog_open.length
