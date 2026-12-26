@@ -76,7 +76,7 @@ test("K7-A: terug naar zo'n stap met een herbewerking, en papier nainvoeren per 
   // Papier: het nummer zegt dat het een batch is, ook al is PS17 in Beheer een lotstap.
   const { rows: fields } = await k.eigenaar.query("SELECT v.code, v.soort FROM fabriek.veld v JOIN fabriek.processtap s ON s.id=v.processtap_id WHERE s.code='PS17' AND v.actief AND v.gemeten_door<>'kwaliteit'");
   const pc = (await one("SELECT id FROM fabriek.pc WHERE naam='PC-17'")).id, operator = (await one("SELECT o.id FROM fabriek.operator o JOIN fabriek.gebruiker g ON g.id=o.gebruiker_id WHERE g.gebruikersnaam='mes.operator'")).id;
-  const begin = new Date(), paper = { stapcode: "PS17", pc, operator, begin: begin.toISOString(), reden: "Fictief: storing", grondstoffen: [],
+  const startedAt = new Date(), paper = { stapcode: "PS17", pc, operator, begin: startedAt.toISOString(), reden: "Fictief: storing", grondstoffen: [],
     waarden: fields.map((f: any) => ({ veldcode: f.code, setting: f.soort === "procesparameter" ? 80 : null, gemeten: f.soort === "gewicht" ? 400 : 80 })) };
   await new Promise(r => setTimeout(r, 30));
   const supervisor = await sessie(k, "mes.supervisor");
