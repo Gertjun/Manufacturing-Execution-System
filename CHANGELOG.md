@@ -15,6 +15,7 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
   - Knop Herbewerken bij een keuring weggehaald; dat gaat via het portaal Kwaliteit (#194).
   - Werkuitgifte meldt het als niemand gekwalificeerd is voor een lotfase (#157).
   - De lijst van een stap blijft staan tijdens het verversen (#190).
+  - Werkuitgifte op laptopbreedte: alle knoppen vallen binnen de tabel.
 
 - Eindcontrole fase 6.1 (H6, #160): doorlopende proef voor een geweigerde start met de echte server, proeven voor de lotgeschiedenis in de vaste reeks, en de knop Uitleg naast de titel op Verzenden.
 

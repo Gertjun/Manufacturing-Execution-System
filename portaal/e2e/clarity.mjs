@@ -82,6 +82,16 @@ try {
   const otherCard = page.locator(".order-card:visible");
   if (!(await otherCard.locator("details.order-lots").evaluate((d) => d.open))) await otherCard.locator("details.order-lots > summary").click();
   check("22 rij noemt wat nog gekozen moet worden", (await otherCard.locator("tr", { hasText: other.code }).innerText()).includes("Nog kiezen: middelen"));
+  // Uitgegeven werk van een latere dag heeft de meeste knoppen; op laptopbreedte mag er geen buiten de tabel vallen.
+  const [issued] = (await db.query("SELECT j.code, o.code AS order_code FROM job_order j JOIN production_order o ON o.id=j.production_order_id WHERE j.status='dispatched' AND o.external_reference='SCN-WERKVRIJGAVE' ORDER BY j.code LIMIT 1")).rows;
+  await page.locator("#order-search").fill(issued.order_code);
+  const issuedCard = page.locator(".order-card:visible");
+  if (!(await issuedCard.locator("details.order-lots").evaluate((d) => d.open))) await issuedCard.locator("details.order-lots > summary").click();
+  const issuedRow = issuedCard.locator("tr", { hasText: issued.code });
+  await issuedRow.getByRole("button", { name: "Annuleren uitgegeven werk" }).waitFor();
+  const outside = await issuedRow.evaluate((tr) => { const edge = tr.closest(".tabel-kader").getBoundingClientRect().right; return [...tr.querySelectorAll(".knop")].filter((b) => b.getBoundingClientRect().right > edge).map((b) => b.textContent); });
+  check("69 alle knoppen bij uitgegeven werk vallen binnen de tabel", outside.length === 0, outside.join());
+  await issuedCard.screenshot({ path: "/tmp/uitgegeven-werk.png" });
   await signIn("mes.planner");
   await page.goto(`${BASIS}/portaal/#/planning/batch/${other.id}`); await page.getByRole("heading", { name: `Bezetting ${other.code}` }).waitFor();
   const options = await page.locator("main select").first().locator("option").allInnerTexts();
