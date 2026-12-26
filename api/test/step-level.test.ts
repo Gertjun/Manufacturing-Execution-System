@@ -129,16 +129,16 @@ test("K7-A: planning, lotgenealogie en paspoort volgen het recept", async () => 
 
 test("D201: de server start geen batch van een latere dag, tenzij de ploegleider hem naar voren haalde", async () => {
   const later = await planLevelLot(k, stam, recipe, new Date(Date.now() + 30 * 3600e3)), supervisor = await sessie(k, "mes.supervisor"), operator = await sessie(k, "mes.operator", "PC-01");
-  const pack = async () => (await api(k, "GET", "/werkvoorraad/werkpakket", operator)).batches.find((x: any) => x.batchnummer === later.batches[0]);
-  const recipePack = await pack(), start = () => ({ id: nieuwId(), stapcode: "PS1", batchnummer: later.batches[0], control_recipe_revisie_id: recipePack.control_recipe.revision_id,
-    control_recipe_stap_id: recipePack.steps.find((x: any) => x.processtap_code === "PS1").control_recipe_stap_id });
+  const packs = (await api(k, "GET", "/werkvoorraad/werkpakket", operator)).batches, recipePack = packs.find((x: any) => x.batchnummer === later.batches[0]);
+  const start = (i = 0) => { const p = packs.find((x: any) => x.batchnummer === later.batches[i]); return { id: nieuwId(), stapcode: "PS1", batchnummer: later.batches[i],
+    control_recipe_revisie_id: p.control_recipe.revision_id, control_recipe_stap_id: p.steps.find((x: any) => x.processtap_code === "PS1").control_recipe_stap_id }; };
   assert.deepEqual(recipePack.ready_steps, []);
   assert.match((await refused("POST", "/registraties", operator, start(), [409, 422])).fout, /staat pas op .* gepland.*ploegleider/);
   assert.equal((await one("SELECT status FROM fabriek.batch WHERE batchnummer=$1", [later.batches[0]])).status, "gepland");
   const job = (await api(k, "GET", `/work-planning/jobs/${later.jobs[0]}`, supervisor)).job;
   await api(k, "POST", `/work-planning/jobs/${later.jobs[0]}/advance`, supervisor, { request_id: nieuwId(), expected_change_no: job.change_no, reason: "Fictief: gat in het plan", password: "demo" });
   // De ene batch is naar voren gehaald, de andere niet.
-  await assert.rejects(k.eigenaar.query("SELECT 1 FROM fabriek.start_stap('PS1',(SELECT id FROM fabriek.batch WHERE batchnummer=$1),NULL,(SELECT id FROM fabriek.pc LIMIT 1),(SELECT id FROM fabriek.operator LIMIT 1))", [later.batches[1]]), /gepland/);
+  assert.match((await refused("POST", "/registraties", operator, start(1), [409, 422])).fout, /staat pas op .* gepland/);
   await api(k, "POST", "/registraties", operator, start());
 });
 
