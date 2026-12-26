@@ -188,6 +188,76 @@ Nieuw sinds de kandidaat van W61. Toets naast W46-01–14 en W61-01–09, met he
 
 Niet fysiek te testen zonder hulpmiddelen en daarom alleen in de geautomatiseerde tests: een volle schijf of half werkende opslag (#171, #172, #175, #176) een onleesbaar antwoord van een tussenstation (#173), en een afronding waarvan het antwoord onderweg verloren gaat (#180).
 
+### W64 – Testlijst voor één Windows-laptop (schema 0304, hele fase 6.1)
+
+Vervangt W63, die niet is uitgevoerd. Reken op anderhalf uur; je mag tussen de tests stoppen. Alleen fictieve gegevens. Elk wachtwoord is `demo`. W64-01 tot en met W64-14 zijn op 26 december 2026 vooraf doorlopen met Chrome op het Linux-pakket van dezelfde bron. Op Windows is dat nog niet gebeurd; dat doet deze lijst.
+
+**Klaarzetten**
+
+1. Sluit een oudere testversie, als die nog draait. Bewaar de oude map.
+2. Pak de zip `batch-gui-laptop-0.64.0-windows.zip` uit naar een **nieuwe** korte map, bijvoorbeeld `C:\MES64`. Niet in OneDrive.
+3. Dubbelklik op `START.bat`. Er opent een zwart venster en daarna de browser.
+4. Maak twee "pc's" op je laptop. **Pc A** is je gewone browservenster. **Pc B** is een InPrivate-venster (Edge) of incognitovenster (Chrome): Ctrl+Shift+N. Ga in beide naar `http://localhost:3000/invoer/`, kies in A PC-01 en in B PC-02.
+
+**Goed om te weten**
+
+- **Zonder verbinding** maak je zo: sluit het zwarte venster en wacht tot bovenin "Geen verbinding" staat (tot een halve minuut). Weer verbinden: `START.bat`, en wacht op "Verbonden". Er opent dan een extra tabblad; dat mag dicht. Wifi uitzetten heeft op één laptop geen effect.
+- Laat venster B open staan tot je klaar bent met een test. Sluit je het, dan is niet-verstuurde invoer van B weg. Dat hoort bij een privévenster.
+- Inloggen als iemand anders doe je met **Afmelden**. Je komt dan op de startpagina; het invoerscherm open je daar met **Production Execution**.
+- Doe de tests op volgorde: ze gebruiken elkaars batches. Staat een genoemde batch er niet, kies dan een andere bij dezelfde stap en noteer dat.
+- Noteer per test **Goed**, **Fout** of **Niet gedaan**. Bij Fout: wat je deed, wat je zag en een foto van het scherm.
+
+**Deel 1: invoerscherm**
+
+| Nr | Wat je doet | Goed als |
+|---|---|---|
+| W64-01 Start | Log in het portaal in als `mes.system` en open Beheer → Server. | Versie 0.64.0 en schemaversie 304. |
+| W64-02 Zonder verbinding | Pc A, `mes.operator`: open stap 3, batch B-2026-0541, **Verder invullen**. Verbreek de verbinding. Vul in: temperatuur 80 en 80,5, gewicht 400, druk 5 en 5,02. **Opslaan**, dan **Stap afronden**. Verbind weer. | Zonder verbinding staat er bovenin hoeveel er wacht. Na verbinden wordt alles vanzelf verstuurd en staat de batch bij stap 4 klaar. |
+| W64-03 Twee pc's, één start | Pc B: log in als `mes.operator.b`. Open op A en B stap 4. Verbreek de verbinding. Klik op A én op B **Start** bij B-2026-0541. Verbind weer. | Eén start is aangenomen. De andere pc zegt "Start geweigerd" en noemt wie er al bezig is. |
+| W64-04 Zelfde veld door twee mensen | Log op A in als `mes.supervisor`. Open op A en B stap 4, B-2026-0541. Vul op A temperatuur 80 en 79 in en sla op. Typ op A gewicht 410, **niet opslaan**. Vul op B gewicht 400 in en sla op. Klik op A **Corrigeer** bij de temperatuur, vul 80 en 81 en een reden in en sla op. | A meldt dat jouw 410 niet is opgeslagen. Het scherm toont 81 en 400. |
+| W64-05 Van persoon wisselen | Pc A, `mes.operator`: open stap 1, B-2026-0550, en typ gewicht 402, **niet opslaan**. Open in hetzelfde venster een tweede tabblad met het invoerscherm. Meld je daar af, log in als `mes.operator.c` en kies **Production Execution**. Ga terug naar het eerste tabblad en klik **Opslaan**. | Het eerste tabblad zegt dat iemand anders is ingelogd en slaat niets op. De 402 blijft staan. |
+| W64-06 Starten terwijl de batch vaststaat | Rond op B stap 4 van B-2026-0541 af en open op B stap 5. Verbreek de verbinding, klik op B **Start** en verbind weer. Laat B openstaan. Log op A in het portaal in als `mes.supervisor`: Manufacturing Operations → Batchuitvoering, **Vasthouden** bij B-2026-0541. Vul op B stap 5 in (80, 80 en 400) en rond af. Kijk op B bij stap 6. Klik daarna op A **Vrijgeven** en open op B stap 6 opnieuw. | De stap die al was gestart, mag je afronden. Stap 6 toont **Vastgehouden** en start pas na het vrijgeven. |
+| W64-07 Opnieuw starten | Pc B: open stap 6 en druk op F12. Kies in het paneel **Netwerk** en zet "Geen beperking" op **Offline** (paneel open laten). Houd op A B-2026-0541 weer vast. Klik op B **Start**, vul gewicht 400 in en sla op. Zet het netwerk op B terug op "Geen beperking". Geef de batch op A vrij en open op B stap 6 opnieuw. Klik **Opnieuw starten**. | Eerst "Start geweigerd" met de reden. Na het vrijgeven staat er **Opnieuw starten**; dat geeft één nieuwe start. |
+| W64-08 Ploegleider ruimt op | Portaal als `mes.supervisor`: Manufacturing Operations → Invoer ter beoordeling. Wijs de twee geweigerde starts van B-2026-0541 af met een reden. Kijk op B bij Verzenden en vouw "Afgehandeld op de server" open. | De starts staan daar, met de meting: "Ingevoerd: S6.2: 400", "Niet verstuurd". Bovenin staat niets meer in het rood. |
+| W64-09 Herbewerking | Portaal als `mes.quality.approver`: Kwaliteit → Te beoordelen, **OK** bij B-2026-0539. Bekijk de batch als `mes.supervisor` bij Batchuitvoering. Rond daarna op A als `mes.operator` stap 5 van B-2026-0539 af (80, 80,4 en 405). | Er staat "Herbewerking open" met stap en reden. Afronden lukt. |
+| W64-10 Lotstap zonder verbinding | Pc A, `mes.operator`: open stap 17. Verbreek de verbinding. Klik **Start** bij L-2026-0133, vul 80, 81 en 1600 in, sla op en rond af. Verbind weer. | De receptgrenzen staan er ook zonder verbinding. Daarna staat bij Verzenden "Alles is verstuurd". |
+
+**Deel 2: planning en lots zonder batches**
+
+| Nr | Wat je doet | Goed als |
+|---|---|---|
+| W64-11 Werk uitgeven en naar voren halen | Portaal als `mes.supervisor`: Planning → Productieorders en werkuitgifte. Zoek JO-2026-0553, vink hem aan, kies **Gekozen batches controleren**, dan **Bevestig uitgifte van 1 batch**. Kijk als `mes.operator` bij stap 1. Klik daarna als `mes.supervisor` bij dezelfde opdracht op **Naar voren halen**. Kijk weer als `mes.operator` bij stap 1 en klik **Start**. | De opdracht krijgt een batchnummer. De operator kan de batch eerst niet starten, want hij is voor een latere dag. Na het naar voren halen wel. |
+| W64-12 Batch in een ander lot | Als `mes.supervisor` op hetzelfde scherm: zoek JO-2026-0556, kies **Ander lot**, lot WR-2026-0147 (3 van 4 batches), met een reden. | De opdracht staat onder WR-2026-0147. |
+| W64-13 Lot zonder batches | Pc A, `mes.operator`: open stap 1. Verbreek de verbinding, **ververs de pagina (F5)** en klik **Start** bij D-00003. Verbind weer. | De lijst staat er ook na het verversen. Het scherm toont het lot, het recept en de grenzen. Na verbinden is de start aangenomen. |
+| W64-14 Lot vasthouden | Portaal als `mes.supervisor`: Manufacturing Operations → Batchuitvoering, Lots zonder batches, **Vasthouden** bij D-00002. Kijk als `mes.operator` bij stap 3. Geef het lot daarna weer vrij. | Het lot staat bij "Kan nu niet starten" als **Vastgehouden**, zonder startknop. Na vrijgeven kan het starten. |
+
+**Deel 3: kijken en oordelen**
+
+Deze verbeteringen zijn alleen op schermbeeld nagekeken en hebben geen eigen vaste proef. Jouw oordeel telt hier het zwaarst. Het nummer tussen haakjes is je eigen bevinding.
+
+| Nr | Waar | Goed als |
+|---|---|---|
+| W64-15 Invoerscherm | Een open registratie, bijvoorbeeld stap 1, B-2026-0550. | Instructies, metingen en grondstoffen staan duidelijk apart (44). "Optioneel" staat er hooguit eenmaal en liter is L (76). In de lijst van stap 1 staan product, recept en order bij elke batch (60). |
+| W64-16 Verbinding en kleur | Tijdens W64-02 en W64-08. | De verbindingsstatus staat altijd links bovenin (58). Geel betekent: er is iets nodig of de verbinding is weg. Een afgehandelde zaak is niet opvallend gekleurd (56, 75). |
+| W64-17 Werkuitgifte | Het scherm van W64-11. | Kolommen staan recht onder elkaar (69). Een waarschuwing is geel, een blokkade rood, allebei met tekst (21). "1 batch" en "4 batches" kloppen (112). |
+| W64-18 Uitklappers en tijden | Batchuitvoering en Invoer ter beoordeling. | Je ziet aan elke uitklapper dat hij open kan, en technische gegevens zitten daaronder (51). Datums en tijden zien er overal hetzelfde uit (67). |
+| W64-19 Onderhoud | `mes.maintenance`: Maintenance → Middelkaart, kies M-01; ook Middelenbeheer. | Van een middel kom je zo bij de klasse en de capaciteit (10). |
+| W64-20 Recepteenheden | `mes.engineer`: Process Engineering → Eenhedencatalogus. | Eenheden staan als kg·m⁻³ en getallen met een komma (118). |
+| W64-21 Kwaliteit | `mes.quality`: Kwaliteit → Overzicht, Te beoordelen, en een lotpaspoort. | De indeling past bij het werk van Kwaliteit (90). Kan een herbewerking niet, dan zegt het scherm waarom (106). |
+
+**Deel 4: alleen op jouw laptop te bewijzen**
+
+| Nr | Wat je doet | Goed als |
+|---|---|---|
+| W64-22 Afdrukken | Druk een etiket af (invoerscherm, **Etiket printen**) en een lotpaspoort. Een PDF mag ook. | Alles staat op het papier en is leesbaar. |
+| W64-23 Upgrade | Bewaar je een map van een eerdere testversie? Kopieer dan `data` en `instellingen.json` daaruit naar een derde map met de nieuwe versie en start die. Laat maar één versie tegelijk draaien. | Je eerdere batches zijn er nog. |
+| W64-24 Handscanner | Als je er een hebt: scan een batchnummer in het veld bij Zoeken. | De batch opent. |
+| W64-25 Tweede apparaat | Zie "Laten meekijken vanaf een tablet of andere pc" in het README.md van het pakket. | Invoeren werkt. Zonder verbinding werken kan daar nog niet; dat vraagt een beveiligd adres. |
+
+**Bekend, hoeft niet gemeld:** werk dat naar voren is gehaald, start alleen met verbinding. Blokkade melden en Doorgaan op papier zijn er voor batches, niet voor lots.
+
+<!-- einde W64 -->
+
 De vergelijkingshulp `vergelijk.ts` vereist een ontwikkelomgeving met broncode en databaseverbinding; het zelfstandige laptoppakket bevat die niet. Vergelijk daarom tijdens de Windows-test via de schermen; eventuele technische vergelijking alleen in een afzonderlijke gecontroleerde fictieve omgeving. Geen database-eigenaarcredentials delen. Fysieke scanner, wandscherm, 4K en fabrieksnetwerk die ontbreken blijven niet uitgevoerd. Geen functionele acceptatie, release of pilotvrijgave zonder expliciet besluit.
 
 ### W46-01 eerste poging (30 november 2026)
