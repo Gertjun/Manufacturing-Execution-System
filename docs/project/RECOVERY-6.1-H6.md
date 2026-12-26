@@ -1,6 +1,6 @@
 # H6 – Integrale controle van fase 6.1
 
-Stand 26 december 2026, schema 0303, testdata 0303, taakbranch `feature/h6-eindcontrole`. Alleen fictieve gegevens. Dit is technisch bewijs, geen acceptatie: de Windows-test en het akkoord van Geert komen hierna.
+Stand 26 december 2026, schema 0304, testdata 0304, taakbranch `feature/phase-6-1-remainder` (eerst gedaan op schema 0303, `feature/h6-eindcontrole`). Alleen fictieve gegevens. Dit is technisch bewijs, geen acceptatie: de Windows-test en het akkoord van Geert komen hierna.
 
 De controles zijn door Claude zelf gedaan. Er is geen onafhankelijke beoordeling geweest; Geert heeft daar toestemming voor gegeven (24 december 2026).
 
@@ -10,7 +10,7 @@ De controles zijn door Claude zelf gedaan. Er is geen onafhankelijke beoordeling
 | --- | --- |
 | 132 bevindingen en 12 voorstellen | Per nummer een proef of een bekeken scherm genoemd in de [matrix](RECOVERY-6.1-MATRIX.md) |
 | Databaseregels | 3456 van 3456 |
-| Servertests | 167 van 167 |
+| Servertests | 170 van 170 |
 | Schermproeven, met drie nieuwe onderdelen (zie hieronder) | Alle geslaagd |
 | Acht schermformaten, van telefoon tot 4K | Geslaagd |
 | Lotgeschiedenis: testdata, oude databasevormen en scherm | Geslaagd (zie hieronder) |
