@@ -7,6 +7,7 @@ import { assertScreenOwner, assertStillPerson, isSamePerson, notRecordedMessage,
 import type { Registratie } from "./types";
 import { bewaarEigenRegistratie, CONTEXT_PENDING_MESSAGE, copyRevision, nextCacheRevision, registrationCachePrefix, registratieIdentiteit, STALE_COPY_MESSAGE, type CachedCopy } from "./registratieopslag";
 import { ensureRights, rechten, heeftProductRecht } from "./rechten";
+import { rememberConfirmedWork } from "./werkpakket";
 
 export interface Actie {
   volgnr?: number;
@@ -864,6 +865,7 @@ async function bewaarAntwoord(antwoord: unknown, volgnr: number, identiteit: str
   // #165 (D175): de toets op nieuwere invoer en het schrijven in één opslagtransactie. Komt er tijdens het antwoord nieuwe
   // invoer bij, dan blijft die staan; het antwoord op de laatste invoer brengt de volledige serverstand.
   if (reg) await bewaarEigenRegistratie({ ...reg, lokaal: false }, identiteit, baseRevision, pendingFor(reg.id, volgnr));
+  if (reg) await rememberConfirmedWork(reg); // #184
 }
 
 /** Wie en wanneer: het moment van invoer en van versturen (zelfde klok), en de operator. */

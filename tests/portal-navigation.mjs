@@ -177,7 +177,7 @@ try {
   // Geïsoleerd schermbewijs voor Process Engineering, zonder mutaties of database.
   await page.goto(origin + "/portaal/#/engineering/recepten");
   await page.getByRole("heading",{name:"Master Recipes",exact:true}).waitFor();
-  await page.getByText("Geen producten met actuele receptbeheerbevoegdheid.",{exact:true}).waitFor();
+  await page.getByText("Er zijn geen producten waarvan jij de recepten mag beheren.",{exact:true}).waitFor();
   console.log("OK 139.3c: receptscherm met beperkte productscope en lege API-respons");
   // #114.6: native middelenbeheer en onafhankelijke securitybediening.
   projection = {...personal(),resourceCatalog:true};
@@ -367,7 +367,11 @@ try {
   assert.equal(await stored(page,"invoer.operatornaam"), null);
   await checkAanmeldkaart();
   assert.equal(await page.locator("#balk .mes-merk").innerText(), "MES");
-  assert.ok((await page.locator("#balk .mes-versie").textContent()).startsWith("Versie "));
+  // Bevinding 58 (H4): de versie staat bij Hulp, zodat de verbindingsstatus een vaste plek in de bovenbalk heeft.
+  const helpUrl = page.url();
+  await page.goto(helpUrl.split("#")[0] + "#/hulp");
+  assert.match(await page.locator(".hulp-voet").first().innerText(), /versie \d+\.\d+\.\d+/);
+  await page.goto(helpUrl); await page.getByLabel("Gebruikersnaam").waitFor();
   assert.equal(await page.locator("#balk .mes-gebruiker").count(), 0);
   assert.ok((await page.locator(".mes-aanmeldcontext").innerText()).includes("PC-01"));
   console.log("OK 139.3a: gedeelde aanmeldkaart op beide frontends");

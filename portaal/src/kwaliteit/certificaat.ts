@@ -42,7 +42,7 @@ function document_(c: Inhoud, uit: Uitgegeven | null) {
     h("dl", { class: "cert-feiten" },
       h("div", {}, h("dt", {}, "Lot"), h("dd", {}, c.lotnummer)),
       h("div", {}, h("dt", {}, "Product"), h("dd", {}, c.producten.join(", ") || "–")),
-      h("div", {}, h("dt", {}, "Batches"), h("dd", {}, c.batches.join(", "))),
+      h("div", {}, h("dt", {}, "Batches"), h("dd", {}, c.batches.join(", ") || "Zonder batches gemaakt")),
       h("div", {}, h("dt", {}, "Gereed op"), h("dd", {}, c.gereed_op ? dt(c.gereed_op) : "nog niet gereed"))),
     !uit ? h("p", { class: "cert-verklaring" }, c.bedrijf.verklaring) : null,
     !uit ? h("p", { class: "cert-klein" }, "Een productspecificatie is niet hetzelfde als een procesgrens uit het recept. De getoonde grens kan een actuele referentie zijn als geen vastgelegde specificatie beschikbaar is; de beoordeling hieronder volgt de opgeslagen meetmarkeringen, niet een nieuwe toets aan deze getoonde grenzen. Dit concept is geen vrijgave.") : null,

@@ -30,12 +30,12 @@ const ROUTES = {
     "#/kwaliteit/regelkaarten/S18.3", "#/kwaliteit/afwijkingen", "#/kwaliteit/herbewerkingen", "#/kwaliteit/specificaties/PRD-C"],
   ploegleider1: ["#/", "#/productie/overzicht", "#/productie/stap/PS3", "#/productie/doorlooptijden", "#/productie/week", "#/productie/correcties", "#/productie/offline-invoer", "#/productie/receptwijzigingen", "#/productie/uitvoering",
     "#/productie/overdracht", "#/productie/stilstand", "#/nainvoeren", "#/nainvoeren/formulier/PS3", "#/hulp", "#/wachtwoord"],
-  planner1: ["#/planning/week", "#/planning/dag", "#/planning/overzicht", "#/planning/route", "#/planning/lots", "#/planning/producten", "#/planning/capaciteit", "#/planning/werkvrijgave"],
+  planner1: ["#/planning/week", "#/planning/dag", "#/planning/overzicht", "#/planning/route", "#/planning/producten", "#/planning/capaciteit", "#/planning/werkvrijgave"],
   beheerder1: ["#/beheer/accounts", "#/beheer/pcs", "#/beheer/logboek", "#/beheer/startblokkades", "#/beheer/server"],
   "mes.engineer": ["#/engineering/overzicht", "#/engineering/materialen", "#/engineering/eenheden", "#/engineering/recepten", "#/engineering/beoordelingen", "#/engineering/regelkaarten", "#/engineering/regelkaarten/S3.2", "#/beheer/stappen", "#/beheer/grondstoffen"],
   productiemanager1: ["#/beheer/operators", "#/beheer/ploegen", "#/beheer/oorzaken", "#/kwaliteit/herbewerkingen"],
   // Phase 4 (#114-#116): Maintenance screens and security scope mapping against the real backend.
-  "mes.maintenance": ["#/maintenance/middelen", "#/maintenance/capaciteiten", "#/maintenance/status", "#/maintenance/werkstations", "#/maintenance/middelstilstand"],
+  "mes.maintenance": ["#/maintenance/middelkaart", "#/maintenance/middelen", "#/maintenance/capaciteiten", "#/maintenance/status", "#/maintenance/werkstations", "#/maintenance/middelstilstand"],
   "mes.security.a": ["#/beheer/scopemapping"],
   // #120.6: wijzigingen Control Recipe voor goedkeurders (aanvrager: ploegleider1 hierboven).
   "mes.eng.approver": ["#/engineering/receptwijzigingen"],
@@ -127,13 +127,13 @@ try {
     // Hashwijziging alleen bewijst geen nieuwe render: wacht op de inhoud van de bedoelde route.
     const invoerKoppen = {
       "#/stappen": /^Kies een stap$/,
-      "#/stap/PS3": /^Process Step 3$/,
+      "#/stap/PS3": /^Processtap 3$/,
       "#/zoek": /^Zoeken$/,
       "#/zoek/B-2026-0235": /^B-2026-0235$/,
       "#/overdracht": /^Overdracht(?: .+)?$/,
       "#/wachtrij": /^Verzenden$/,
       "#/hulp": /^Hulp voor operators$/,
-      "#/stap/PS16": /^Process Step 16$/,
+      "#/stap/PS16": /^Processtap 16$/,
     };
     for (const r of INVOER) {
       await page.goto(`${BASIS}/invoer/${r}`);

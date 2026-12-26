@@ -47,7 +47,7 @@ export function foutAfhandeling(err: FastifyError | ApiFout | PgFout, req: Fasti
     case "23514": { // CHECK; een databaseregel zonder constraint heeft een eigen Nederlandse uitleg
       const c = (err as PgFout).constraint;
       if (!c) return reply.status(422).send({ fout: err.message });
-      return reply.status(422).send({ fout: CONTROLE[c] ?? `Ongeldige invoer (${c})` });
+      return reply.status(422).send({ fout: CONTROLE[c] ?? invalidInput(c) });
     }
     case "23505": { // UNIQUE
       const c = (err as PgFout).constraint ?? "";
@@ -86,7 +86,12 @@ export function foutAfhandeling(err: FastifyError | ApiFout | PgFout, req: Fasti
 export const niet = (wat: string) => new ApiFout(404, `${wat} niet gevonden`);
 
 /** Leesbare controles die de database doet (CHECK), voor meldingen per regel. */
+/** Bevinding 131: gewone uitleg voorop; de code staat er alleen bij om het te kunnen nazoeken. */
+const invalidInput = (constraint: string) => `Een van de waarden mag hier niet. Controleer wat je hebt ingevuld. (Ongeldige invoer, code ${constraint})`;
+
 const CONTROLE: Record<string, string> = {
+  recipe_lot_material_scale_check: "Deze grondslag klopt niet. Bij gemeten massa zijn de massa, de eenheid en een referentiemassa groter dan nul nodig",
+  recipe_lot_limit_scale_check: "Deze grondslag klopt niet. Bij gemeten massa zijn de massa, de eenheid en een referentiemassa groter dan nul nodig",
   veld_check: "De ondergrens is hoger dan de bovengrens",
   veld_check1: "Alleen een procesparameter heeft een tolerantie",
   veld_tolerantie_check: "De tolerantie kan niet negatief zijn",
@@ -100,7 +105,7 @@ export function leesbaar(e: unknown): string {
   if (e instanceof ApiFout) return e.message;
   const f = e as PgFout;
   if (f.code === "P0001") return f.message;
-  if (f.code === "23514") return CONTROLE[f.constraint ?? ""] ?? `Ongeldige invoer (${f.constraint ?? "controle"})`;
+  if (f.code === "23514") return CONTROLE[f.constraint ?? ""] ?? invalidInput(f.constraint ?? "controle");
   if (f.code === "23505") return UNIEK[f.constraint ?? ""] ?? "Bestaat al";
   if (f.code === "22P02" || f.code === "22003") return "Ongeldige waarde";
   return (e as Error).message ?? "Onbekende fout";

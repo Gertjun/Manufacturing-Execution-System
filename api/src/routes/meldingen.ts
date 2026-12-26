@@ -19,16 +19,16 @@ const Melding = Type.Object({
   gelezen: Type.Boolean(),
 });
 
-// Historische ontvangersmetadata, actuele globale MES-permissions.
-const VOOR_MIJ = `notification_recipient($1,m.voor_rollen) AND m.aangemaakt_op > now() - interval '${BEWAARTERMIJN}'`;
+// D186: actueel recht op de taak én op het product van de melding.
+const VOOR_MIJ = `notification_permits($1,m.voor_rollen,m.product_id) AND m.aangemaakt_op > now() - interval '${BEWAARTERMIJN}'`;
 
 const routes: FastifyPluginAsyncTypebox = async (app) => {
   const meldingsrecht = async (req: Parameters<typeof personalSession>[0]) => {
     await personalSession(req);
     const [r] = await lees<{allowed:boolean}>(app.db,
-      "SELECT notification_recipient($1,ARRAY['ploegleider','kwaliteit','planner','productiemanager']) AS allowed",
+      "SELECT notification_reader($1) AS allowed",
       [req.user.sub]);
-    if (!r?.allowed) throw new ApiFout(403,"Geen globale MES-meldingsbevoegdheid");
+    if (!r?.allowed) throw new ApiFout(403,"Geen MES-meldingsbevoegdheid");
   };
   app.get(
     "/",

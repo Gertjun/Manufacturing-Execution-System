@@ -34,6 +34,15 @@ const VERSIE = existsSync(join(MAP, "VERSIE")) ? readFileSync(join(MAP, "VERSIE"
 const major = Number(process.versions.node.split(".")[0]);
 if (major < 20) stop(`Node.js ${process.versions.node} is te oud. Gebruik START.bat, of installeer Node.js 26 LTS (nodejs.org).`);
 
+// Bevinding 1: een half uitgepakt pakket geeft anders pas later een onbegrijpelijke fout.
+const contents = join(MAP, "inhoud.txt");
+if (existsSync(contents)) {
+  const missing = readFileSync(contents, "utf8").split(/\r?\n/).filter((f) => f && !existsSync(join(MAP, f)));
+  if (missing.length) stop(`Het pakket is niet volledig uitgepakt: ${missing.length === 1 ? "1 bestand ontbreekt" : `${missing.length} bestanden ontbreken`} (bijvoorbeeld ${missing[0]}).
+Pak de zip opnieuw uit naar een lege, korte map, bijvoorbeeld C:\\MES. Meldt Windows dat een pad te lang is, kies dan een kortere map.
+Je gegevens staan in de map data en het bestand instellingen.json; laat die staan of kopieer ze mee.`);
+}
+
 const require = createRequire(join(MAP, "server", "package.json"));
 const pg = require("pg");
 

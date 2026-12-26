@@ -261,15 +261,20 @@ export function staven(punten: { week: string; waarde: number; tip: string[] }[]
 // ---------------------------------------------------------------------------
 // Regelkaart: punten in volgorde, middenlijn, regelgrenzen (3 sigma) en zones van 1 en 2 sigma.
 // Een signaal is een rood ruitje met het nummer van de regel; normaal is een blauw rondje.
-export interface RkPunt { tijd: string; nummer: string; waarde: number; signaal: number | null; gemeten?: number; setting?: number | null; markering?: string }
+const GAP_DAYS = 7;
+export interface RkPunt { tijd: string; nummer: string; waarde: number; signaal: number | null; gemeten?: number; setting?: number | null; markering?: string; limit_min?: number | null; limit_max?: number | null }
+function limitTip(r: { min: number | null; max: number | null } | undefined, unit: string): string[] {
+  if (!r || (r.min === null && r.max === null)) return [];
+  return ["Vastgelegde grens: " + (r.min !== null && r.max !== null ? `${getal(r.min)} tot ${getal(r.max)}` : r.min !== null ? `minimaal ${getal(r.min)}` : `maximaal ${getal(r.max!)}`) + unit];
+}
 export function regelkaartGrafiek(
   punten: RkPunt[], k: { gemiddelde: number | null; sigma: number | null; bovengrens: number | null; ondergrens: number | null },
-  eenheid: string, spec?: { min: number | null; max: number | null }, titel = "Regelkaart",
+  eenheid: string, recorded?: { min: number | null; max: number | null }[], titel = "Regelkaart",
   opties: { middenLabel?: string; storedAssessment?: boolean; measuredOnly?: boolean } = {},
 ): HTMLElement {
-  const B = 900, H = 340, m = { l: 64, r: 120, t: 12, b: 34 };
+  const B = 900, H = 340, m = { l: 64, r: 150, t: 12, b: 34 };
   const waarden = punten.map((p) => p.waarde);
-  const extra = [k.bovengrens, k.ondergrens, spec?.min ?? null, spec?.max ?? null].filter((x): x is number => x !== null && Number.isFinite(x));
+  const extra = [k.bovengrens, k.ondergrens, ...(recorded ?? []).flatMap((r) => [r.min, r.max])].filter((x): x is number => x !== null && Number.isFinite(x));
   // Specificatiegrenzen alleen meenemen als ze in de buurt liggen; anders wordt de kaart plat.
   const sp = k.sigma ? extra.filter((x) => Math.abs(x - (k.gemiddelde ?? 0)) < 8 * k.sigma!) : extra;
   const lo = Math.min(...waarden, ...sp), hi = Math.max(...waarden, ...sp);
@@ -295,13 +300,38 @@ export function regelkaartGrafiek(
     svg.append(s("line", { x1: m.l, x2: B - m.r, y1: Y(v), y2: Y(v), class: kl }));
     svg.append(s("text", { x: B - m.r + 6, y: Y(v) + 4, class: "as-tekst rk-label" }, `${label} ${getal(v)}`));
   };
-  lijn(k.bovengrens, "rk-grens", "BRG");
-  lijn(k.ondergrens, "rk-grens", "ORG");
+  lijn(k.bovengrens, "rk-grens", "regelgrens hoog");
+  lijn(k.ondergrens, "rk-grens", "regelgrens laag");
   lijn(k.gemiddelde, "rk-midden", opties.middenLabel ?? "gem.");
-  if (spec) { lijn(spec.max, "rk-spec", "spec. max"); lijn(spec.min, "rk-spec", "spec. min"); }
+  // D194: per meting de grens die toen is vastgelegd; gelijke grenzen achter elkaar vormen één lijn.
+  let limitsDrawn = false, limitsOutside = false;
+  for (const side of ["max", "min"] as const) {
+    const values = (recorded ?? []).map((r) => r[side]), same = values.length > 0 && values.every((v) => v !== null && v === values[0]);
+    if (same && values[0]! >= y0 && values[0]! <= y1) { lijn(values[0], "rk-spec", side === "max" ? "grens max" : "grens min"); limitsDrawn = true; continue; }
+    for (let i = 0; i < values.length;) {
+      let j = i; while (j + 1 < values.length && values[j + 1] === values[i]) j++;
+      const v = values[i];
+      if (v !== null && v >= y0 && v <= y1) {
+        const left = i ? (X(i - 1) + X(i)) / 2 : m.l, right = j < values.length - 1 ? (X(j) + X(j + 1)) / 2 : B - m.r;
+        svg.append(s("line", { x1: left, x2: right, y1: Y(v), y2: Y(v), class: "rk-spec" })); limitsDrawn = true;
+      } else if (v !== null) limitsOutside = true;
+      i = j + 1;
+    }
+  }
   // datums onder de as: ongeveer 6
   const stapD = Math.max(1, Math.ceil(punten.length / 6));
   for (let i = 0; i < punten.length; i += stapD) svg.append(s("text", { x: X(i), y: H - 10, "text-anchor": "middle", class: "as-tekst" }, datumKort(new Date(punten[i].tijd))));
+  // De punten staan op volgorde, niet op schaal van tijd (103): een lange onderbreking krijgt daarom een eigen streep.
+  const gaps = punten.flatMap((p, i) => {
+    const days = i ? Math.floor((Date.parse(p.tijd) - Date.parse(punten[i - 1].tijd)) / 86_400_000) : 0;
+    return days >= GAP_DAYS ? [{ i, days }] : [];
+  });
+  for (const { i, days } of gaps) {
+    const x = (X(i - 1) + X(i)) / 2;
+    const mark = s("line", { x1: x, x2: x, y1: m.t, y2: H - m.b, class: "rk-gap" });
+    mark.append(s("title", {}, `${days} dagen zonder meting`));
+    svg.append(mark);
+  }
   if (punten.length > 1) svg.append(s("path", { d: punten.map((p, i) => `${i ? "L" : "M"}${X(i).toFixed(1)},${Y(p.waarde).toFixed(1)}`).join(""), class: "rk-lijn" }));
   const tip = tooltip();
   punten.forEach((p, i) => {
@@ -319,7 +349,7 @@ export function regelkaartGrafiek(
       const kader = houder.getBoundingClientRect();
       tip.toon((e as MouseEvent).clientX - kader.left, (e as MouseEvent).clientY - kader.top,
         [h("strong", {}, p.nummer), `${new Date(p.tijd).toLocaleString("nl-NL", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`,
-          `${getal(p.waarde)}${eenheid}`, ...(p.signaal ? [h("strong", { class: "tip-signaal" }, `Statistisch signaal regel ${p.signaal}`)] : []),
+          `${getal(p.waarde)}${eenheid}`, ...limitTip(recorded?.[punten.indexOf(p)], eenheid), ...(p.signaal ? [h("strong", { class: "tip-signaal" }, `Statistisch signaal regel ${p.signaal}`)] : []),
           ...(opties.storedAssessment ? ["Vastgelegde beoordeling: " + (p.markering === "buiten_grens" ? "Buiten grens" : p.markering === "buiten_tolerantie" ? "Buiten tolerantie" : p.markering === "ok" ? "Binnen grenzen" : "Onbekend")] : [])], kader);
     });
     raak.addEventListener("mouseleave", () => tip.verberg());
@@ -332,6 +362,10 @@ export function regelkaartGrafiek(
       !opties.measuredOnly ? h("span", {}, h("span", { class: "rk-leg-grens", "aria-hidden": "true" }), "Regelgrens (3 sigma)") : null,
       opties.storedAssessment ? h("span", {}, h("span", { class: "rk-leg-assessment-limit", "aria-hidden": "true" }), "Vastgelegd: buiten grens") : null,
       opties.storedAssessment ? h("span", {}, h("span", { class: "rk-leg-assessment-tolerance", "aria-hidden": "true" }), "Vastgelegd: buiten tolerantie") : null,
-      spec ? h("span", {}, h("span", { class: "rk-leg-spec", "aria-hidden": "true" }), "Specificatie") : null));
+      gaps.length ? h("span", {}, h("span", { class: "rk-leg-gap", "aria-hidden": "true" }), `${GAP_DAYS} dagen of langer geen meting`) : null,
+      limitsDrawn ? h("span", {}, h("span", { class: "rk-leg-spec", "aria-hidden": "true" }), "Grens die bij de meting is vastgelegd") : null),
+    limitsOutside ? h("p", { class: "sub" }, "Een of meer vastgelegde grenzen liggen zo ver van de metingen dat ze buiten deze kaart vallen.") : null,
+    h("p", { class: "sub" }, "De punten staan op volgorde van meten; de afstand ertussen zegt niets over de tijd."
+      + (k.sigma ? " De achtergrondkleur toont de afstand tot het gemiddelde: rood betekent hier niet afgekeurd." : "")));
   return houder;
 }

@@ -16,10 +16,11 @@ const Lot = Type.Object({
   status: Type.String(),
   aangemaakt_op: Type.String({ format: "date-time" }),
   batches: Type.Array(Type.String()),
+  direct_lot: Type.Optional(Type.Boolean({ description: "Rechtstreeks gemaakt, zonder batches (D199)" })),
 });
 
 const LOT_SQL = `
-  SELECT l.lotnummer, l.status, l.aangemaakt_op,
+  SELECT l.lotnummer, l.status, l.aangemaakt_op, l.direct_product_id IS NOT NULL AS direct_lot,
          coalesce(array_agg(b.batchnummer ORDER BY b.batchnummer) FILTER (WHERE b.id IS NOT NULL), '{}') AS batches
     FROM lot l LEFT JOIN batch b ON b.lot_id = l.id`;
 
@@ -33,6 +34,13 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
   }, async (req) => persoonlijkeTransactie(app.db, req, async (tx) =>
     (await tx.query("SELECT fabriek.work_request_lot_candidates() AS data")).rows[0].data));
 
+  // D188: voltooide batches zonder lot; de planner of de ploegleider deelt ze in.
+  app.get("/unassigned-batches", {
+    preHandler: personalSession,
+    schema: { tags: ["lots"], response: { 200: Type.Array(Type.Object({ batchnummer: Type.String(), product: Type.String(), production_order_code: Type.String() })) } },
+  }, async (req) => persoonlijkeTransactie(app.db, req, async (tx) =>
+    (await tx.query("SELECT fabriek.unassigned_lot_batches() AS data")).rows[0].data));
+
   app.post("/work-requests/:id", {
     preHandler: personalSession,
     schema: { tags: ["lots"], params: Type.Object({ id: Type.String({ format: "uuid" }) }),
@@ -40,22 +48,29 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       body: Type.Object({
         id: Type.String({ format: "uuid", description: "Id voor het lot, door het apparaat gemaakt" }),
         registratieId: Type.String({ format: "uuid", description: "Id voor de registratie van de lotstap" }),
-        lotnummer: LotNummer,
+        lotnummer: Type.Optional(Type.Union([Type.Null(), LotNummer], { description: "Alleen nodig als er nog geen lotnummer is uitgegeven (D189)" })),
         reden: Type.Union([Type.Null(), Type.String({ minLength: 3, maxLength: 2000 })]),
         wachtwoord: Type.Union([Type.Null(), Type.String({ minLength: 1, maxLength: 200 })]),
+        goedkeurder: Type.Optional(Type.Union([Type.Null(), Type.String({ minLength: 1, maxLength: 100, description: "Gebruikersnaam van de ploegleider die een afwijkend aantal goedkeurt; het wachtwoord is dan van die persoon (D190)" })])),
       }, { additionalProperties: false }),
       response: { 200: Type.Object({ status: Type.String(), registratie: Type.Optional(RegistratieDetail) }) } },
   }, async (req) => {
     const { pcId, operatorId } = await invoerContext(app.db, req);
     const r = await invoerTransactie(app.db, req, async (tx) =>
-      (await tx.query<{ data: { status: string } }>("SELECT fabriek.work_request_form_lot($1,$2,$3,$4,$5,$6,$7,$8) AS data",
-        [req.body.id, req.params.id, req.body.lotnummer, req.body.reden, req.body.wachtwoord, pcId, operatorId, req.body.registratieId])).rows[0].data);
+      (req.body.goedkeurder
+        ? await tx.query<{ data: { status: string } }>("SELECT fabriek.work_request_form_lot_approved($1,$2,$3,$4,$5,$6,$7,$8,$9) AS data",
+          [req.body.id, req.params.id, req.body.lotnummer ?? null, req.body.reden, req.body.goedkeurder, req.body.wachtwoord, pcId, operatorId, req.body.registratieId])
+        : await tx.query<{ data: { status: string } }>("SELECT fabriek.work_request_form_lot($1,$2,$3,$4,$5,$6,$7,$8) AS data",
+        [req.body.id, req.params.id, req.body.lotnummer ?? null, req.body.reden, req.body.wachtwoord, pcId, operatorId, req.body.registratieId])).rows[0].data);
     if (r.status === "locked") throw new ApiFout(429, "Wachtwoordbevestiging tijdelijk geblokkeerd");
-    if (r.status === "denied") throw new ApiFout(403, "Wachtwoordbevestiging geweigerd");
+    if (r.status === "not_permitted") throw new ApiFout(403, `${req.body.goedkeurder} mag dit niet goedkeuren; dat doet de ploegleider`);
+    if (r.status === "denied" && req.body.goedkeurder) throw new ApiFout(403, "Goedkeuring geweigerd: controleer de naam en het wachtwoord van de ploegleider");
+    if (r.status === "denied") throw new ApiFout(403, "Wachtwoordbevestiging geweigerd: controleer je wachtwoord");
     return { status: r.status, registratie: await registratieDetail(app.db, req.body.registratieId) } as never;
   });
 
-  // PS16: 4 batches samenvoegen tot een lot. Opent meteen de PS16-registratie.
+  // D191: de oude lotvorming (4 losse batches) is weg. Alleen een herhaald verzoek uit een oudere wachtrij krijgt nog zijn
+  // vastgelegde lot terug; al het andere weigert de database met uitleg en gaat naar de ploegleider (D18).
   app.post(
     "/",
     {
@@ -138,16 +153,16 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       const zoek = req.query.zoek ? `%${req.query.zoek.toUpperCase()}%` : null;
       return lees(
         app.db,
-        `SELECT l.lotnummer, l.status, l.aangemaakt_op,
+        `SELECT l.lotnummer, l.status, l.aangemaakt_op, l.direct_product_id IS NOT NULL AS direct_lot,
                 (SELECT coalesce(array_agg(b.batchnummer ORDER BY b.batchnummer), '{}') FROM batch b WHERE b.lot_id = l.id) AS batches,
                 (SELECT count(*) FROM lotpaspoort p WHERE p.lotnummer = l.lotnummer AND p.markering <> 'ok') AS afwijkingen,
                 (SELECT count(*) FROM stapregistratie r WHERE r.lot_id = l.id AND r.herbewerking_start) AS herbewerkingen,
-                (SELECT min(pr.code) FROM batch b JOIN product pr ON pr.id = b.product_id WHERE b.lot_id = l.id) AS product
+                (SELECT min(pr.code) FROM lot_scope_products(l.id) b JOIN product pr ON pr.id = b.product_id) AS product
            FROM lot l
           WHERE ($1::text IS NULL OR l.lotnummer LIKE $1
              OR EXISTS (SELECT 1 FROM batch b WHERE b.lot_id = l.id AND b.batchnummer LIKE $1))
-            AND ($3::text IS NULL OR EXISTS (SELECT 1 FROM batch b JOIN product pr ON pr.id = b.product_id
-                                              WHERE b.lot_id = l.id AND pr.code = $3))
+            AND ($3::text IS NULL OR EXISTS (SELECT 1 FROM lot_scope_products(l.id) b JOIN product pr ON pr.id = b.product_id
+                                              WHERE pr.code = $3))
             AND authorization_read_lot($4,l.id)
           ORDER BY l.aangemaakt_op DESC LIMIT $2`,
         [zoek, req.query.limiet ?? 50, req.query.product || null,req.user.sub],
@@ -162,7 +177,9 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       schema: {
         tags: ["lots"],
         params: Type.Object({ lotnummer: LotNummer }),
-        response: { 200: Type.Intersect([Lot, Type.Object({ registraties: Type.Array(RegistratieKort) })]) },
+        response: { 200: Type.Intersect([Lot, Type.Object({ registraties: Type.Array(RegistratieKort),
+          rework: Type.Optional(Type.Union([Type.Null(), Type.Object({ processtap_code: Type.String(), processtap_name: Type.String(), reason: Type.String(), ordered_at: Type.String(), status: Type.String() })],
+            { description: "Lopende herbewerking van het lot (#183)" })) })]) },
       },
     },
     async (req) => {
@@ -172,7 +189,17 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       const registraties = await withRecipePhases(app.db, await lees(app.db, `${REGISTRATIE_SQL} WHERE l.lotnummer = $1 ORDER BY r.gestart_op, s.volgorde`, [
         req.params.lotnummer,
       ]));
-      return { ...lot, registraties } as never;
+      // #183: een bestelde herbewerking telt ook als het lot zelf nog op gereed staat; een gestarte tot het lot weer gereed is.
+      const [rework] = await lees(app.db, `
+        SELECT s.code AS processtap_code, s.naam AS processtap_name, h.reden AS reason, h.aangemaakt_op AS ordered_at,
+               CASE WHEN h.status = 'open' THEN 'open'
+                    WHEN NOT EXISTS (SELECT 1 FROM stapregistratie r WHERE r.lot_id = l.id AND r.status = 'open')
+                     AND EXISTS (SELECT 1 FROM keuring k JOIN stapregistratie r ON r.id = k.stapregistratie_id WHERE r.lot_id = l.id AND k.status = 'open') THEN 'quality'
+                    ELSE 'running' END AS status
+          FROM lot l JOIN herbewerking h ON h.lot_id = l.id JOIN processtap s ON s.id = h.processtap_id
+         WHERE l.lotnummer = $1 AND l.status <> 'geblokkeerd' AND (h.status = 'open' OR (h.status = 'gestart' AND l.status = 'in_productie'))
+         ORDER BY (h.status = 'open') DESC, h.aangemaakt_op DESC, h.id LIMIT 1`, [req.params.lotnummer]);
+      return { ...lot, registraties, rework: rework ? { ...rework, ordered_at: new Date((rework as { ordered_at: string }).ordered_at).toISOString() } : null } as never;
     },
   );
 
@@ -199,7 +226,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
         // De app-rol heeft bewust geen UPDATE-recht op lot.
         const { rows } = await tx.query("SELECT id FROM lot WHERE lotnummer = $1", [req.params.lotnummer]);
         if (!rows[0]) throw niet("Lot");
-        const { rows: members } = await tx.query<{product_id:string|null}>("SELECT product_id FROM batch WHERE lot_id=$1", [rows[0].id]);
+        const { rows: members } = await tx.query<{product_id:string|null}>("SELECT product_id FROM lot_scope_products($1)", [rows[0].id]);
         for (const member of members.length ? members : [{product_id:null}]) await requireTransactionPermission(tx,req.user.sub,"execution.rework",{product:member.product_id ?? undefined});
         const r = await tx.query("SELECT execution_step_rework($1, $2, $3, $4, $5, $6) AS id", [
           rows[0].id,
@@ -315,6 +342,11 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
     if (!result?.data) throw niet("Lot");
     return result.data;
   }));
+
+  // D199: uitgifte, recept en voortgang van een rechtstreeks lot; null bij een lot uit batches.
+  app.get("/:lotnummer/direct", { preHandler: personalSession, schema: { tags: ["lots"], params: Type.Object({ lotnummer: LotNummer }),
+      response: { 200: Type.Union([Type.Object({}, { additionalProperties: true }), Type.Null()]) } } },
+    async req => persoonlijkeTransactie(app.db, req, async tx => (await tx.query("SELECT direct_lot_read($1) AS data", [req.params.lotnummer])).rows[0].data));
 
   // H3a: immutable formation evidence, not the current recipe or planning state.
   // The existing SECURITY DEFINER reader verifies the personal proof and all lot member scopes.

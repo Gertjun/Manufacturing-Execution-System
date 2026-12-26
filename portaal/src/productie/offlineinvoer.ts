@@ -1,4 +1,4 @@
-import { h, toon, vastHouden, melding, vraag, laden, disclosure } from "../../../gedeeld/ui";
+import { formatDateTime, h, toon, vastHouden, melding, vraag, laden, disclosure } from "../../../gedeeld/ui";
 import { haal, stuur } from "../basis";
 import { caseAction, caseSubject, type InputCaseContext } from "../../../gedeeld/input-case";
 
@@ -9,7 +9,7 @@ interface Zaak { id: string; source_path: string; payload: unknown; pc: string |
   stapcode: string | null; registered_at: string | null; received_at: string; http_status: number; reason_code: string; reason: string | null; status: string;
   context?: InputCaseContext | null; resolved_by: string | null; resolved_at: string | null; resolution_note: string | null; submitted_by?: string | null; origin_verified?: boolean | null }
 
-const tijd = (t: string | null) => t ? new Date(t).toLocaleString("nl-NL", { timeZone: "Europe/Amsterdam" }) : "onbekend";
+const tijd = (t: string | null) => formatDateTime(t) || "onbekend";
 const REDEN: Record<string, string> = { legacy_unplanned_batch_closed: "Ongeplande batch (route gesloten)", rejected_input: "Geweigerd door de server",
   held_input_exception: "Uitzondering: middel kiezen met niet-verzonden invoer", leftover_input: "Achtergebleven invoer, doorgestuurd door een ploegleider",
   equipment_reported: "Gebruikt middel gemeld zonder verbinding" };

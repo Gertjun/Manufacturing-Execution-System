@@ -17,6 +17,12 @@ start() { node opstarten.mjs --geen-browser "$@" > /tmp/laptoptest.log 2>&1 & fo
 stopApp() { pkill -INT -f "node opstarten.mjs"; for i in $(seq 1 30); do pgrep -f "node opstarten.mjs" >/dev/null || break; sleep 1; done; }
 pgDraait() { postgres/bin/pg_ctl status -D data/pgdata >/dev/null 2>&1; }
 
+# Bevinding 1: een half uitgepakt pakket start niet en zegt wat te doen; er ontstaat nog geen database.
+mv server/dist/index.js /tmp/pakket-index.js
+if node opstarten.mjs --geen-browser > /tmp/laptoptest.log 2>&1; then fout "onvolledig pakket gestart"; fi
+grep -q "niet volledig uitgepakt: 1 bestand ontbreekt (bijvoorbeeld server/dist/index.js)" /tmp/laptoptest.log || fout "geen duidelijke melding bij onvolledig pakket"
+[ ! -e data/pgdata ] || fout "database gemaakt bij onvolledig pakket"
+mv /tmp/pakket-index.js server/dist/index.js
 start
 grep -q "Eerste keer" /tmp/laptoptest.log || fout "eerste start herkent geen nieuwe installatie"
 grep -q '"ingebouwd": true' instellingen.json || fout "instellingen zonder ingebouwde database"
@@ -147,12 +153,13 @@ const extra=["resource_catalog_manager","resource_status_manager","resource_scop
    const {rows:[r]}=await c.query(`
      SELECT NOT EXISTS (SELECT 1 FROM fabriek.stapregistratie
                          WHERE control_recipe_step_id IS NOT NULL OR procedural_element_id IS NOT NULL)
-        AND NOT EXISTS (SELECT 1 FROM fabriek.control_recipe_step WHERE execution_level IS NOT NULL) AS zonder_backfill
+        AND NOT EXISTS (SELECT 1 FROM fabriek.control_recipe_step WHERE execution_level IS NOT NULL)
+        AND NOT EXISTS (SELECT 1 FROM fabriek.lot WHERE direct_product_id IS NOT NULL) AS zonder_backfill
    `);
    assert.equal(r.zonder_backfill,true,"0186-feiten krijgen geen afgeleide identiteit of niveau");
   }
   for(const [t,nieuweKolommen] of Object.entries({
-   batch:[],lot:[],master_recipe:[],master_recipe_version:[],gebruiker:[],operator:[],...historischeFeiten
+   batch:[],lot:["direct_product_id"],master_recipe:[],master_recipe_version:[],gebruiker:[],operator:[],...historischeFeiten
   })){
    const {rows:[r]}=await c.query(
      "SELECT count(*)::int AS n,md5(string_agg(feit::text,',' ORDER BY feit::text)) AS hash "+

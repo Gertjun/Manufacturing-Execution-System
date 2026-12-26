@@ -1,3 +1,4 @@
+import { WorkContext, withWorkContext } from "./work-context.js";
 import { Type } from "@fastify/type-provider-typebox";
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import { personalSession, requiresGlobalExecutionRead } from "../modules/authorization/access.js";
@@ -76,6 +77,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
                 recipe_application_required: Type.Optional(Type.Boolean()),
                 lot_contract_required: Type.Optional(Type.Boolean({ description: "Lot met bevroren lotcontract: de pc toont de invoer pas na bevestiging van de start (D175)" })),
                 product: Type.Optional(Type.Union([Type.Null(), Type.String()], { description: "Productcode (D55)" })),
+                work_context: Type.Optional(WorkContext),
                 herbewerking: Type.Optional(Type.Union([Type.Null(), Type.String()], { description: "Reden, als dit een herbewerking is die hier start (#61)" })),
               }),
             ),
@@ -105,7 +107,10 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
         [req.params.stapcode],
       );
       const start_notices = await lees(app.db, "SELECT id, lotnummer FROM lot_start_context_notices($1)", [req.params.stapcode]);
-      return { open, wachtend, ...(start_notices.length ? { start_notices } : {}) } as never;
+      const [openRows, waitingRows] = await Promise.all([
+        withWorkContext(app.db, open as { batchnummer?: string | null; lotnummer?: string | null }[], (r) => r.batchnummer ?? r.lotnummer),
+        withWorkContext(app.db, wachtend as { soort: string; nummer: string }[], (w) => w.nummer)]);
+      return { open: openRows, wachtend: waitingRows, ...(start_notices.length ? { start_notices } : {}) } as never;
     },
   );
 };

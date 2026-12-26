@@ -1,9 +1,12 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
-CREATE FUNCTION execution_paper_entry(p_stapcode text,p_nummer text,p_batches text[],p_pc uuid,p_operator uuid,
- p_begin timestamptz,p_eind timestamptz,p_reden text,p_waarden jsonb,p_grondstoffen jsonb)
-RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+CREATE OR REPLACE FUNCTION fabriek.execution_paper_entry(p_stapcode text, p_nummer text, p_batches text[], p_pc uuid, p_operator uuid, p_begin timestamp with time zone, p_eind timestamp with time zone, p_reden text, p_waarden jsonb, p_grondstoffen jsonb)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'pg_catalog', 'fabriek', 'pg_temp'
+AS $function$
 DECLARE v_actor uuid; v_stap processtap%ROWTYPE; v_batch batch%ROWTYPE; v_lot uuid;
  v_products uuid[]; v_product uuid; v_id uuid; v_old_actor text;
 BEGIN
@@ -20,13 +23,17 @@ BEGIN
    JOIN veld f ON f.processtap_id=v_stap.id AND f.code=w->>'veldcode' WHERE f.gemeten_door='kwaliteit') THEN
    RAISE EXCEPTION 'Kwaliteitsmetingen niet via papieren productienalevering';
  END IF;
- IF v_stap.is_lot_stap THEN
-   PERFORM 1 FROM batch WHERE batchnummer=ANY(p_batches) ORDER BY id FOR UPDATE;
-   SELECT array_agg(product_id) INTO v_products FROM batch WHERE batchnummer=ANY(p_batches);
-   IF coalesce(cardinality(v_products),0)=0 OR cardinality(v_products)<>cardinality(p_batches) THEN
-      RAISE EXCEPTION 'Alle oorspronkelijke batches moeten bestaan';
-   END IF;
- ELSIF v_stap.niveau='batch' THEN
+ -- D191: van papier kwam alleen de oude lotvorming binnen; een lot vorm je nu altijd in de lotstap.
+ IF v_stap.is_lot_stap THEN PERFORM legacy_lot_formation_retired(); END IF;
+ IF EXISTS (SELECT 1 FROM lot WHERE lotnummer=p_nummer AND direct_product_id IS NOT NULL) THEN
+   RAISE EXCEPTION 'Nainvoeren van papier kan nog niet voor een lot zonder batches' USING ERRCODE='55000';
+ END IF;
+ -- D200: het nummer zegt of het een batch of een lot is; het recept bepaalt of de stap daarbij hoort.
+ IF EXISTS (SELECT 1 FROM batch b WHERE b.batchnummer=p_nummer AND batch_in_route(b.id,v_stap.id)
+            AND NOT EXISTS (SELECT 1 FROM batch_execution_route(b.id) r WHERE r.processtap_id=v_stap.id)) THEN
+   RAISE EXCEPTION 'Stap % loopt volgens het recept van deze batch per lot',v_stap.code USING ERRCODE='55000';
+ END IF;
+ IF (EXISTS (SELECT 1 FROM batch WHERE batchnummer=p_nummer) OR v_stap.niveau='batch' AND NOT EXISTS (SELECT 1 FROM lot WHERE lotnummer=p_nummer)) THEN
    SELECT * INTO v_batch FROM batch WHERE batchnummer=p_nummer FOR UPDATE;
    IF NOT FOUND THEN RAISE EXCEPTION 'Onbekende batch'; END IF;
    v_products:=ARRAY[v_batch.product_id];
@@ -56,7 +63,7 @@ BEGIN
  END IF;
  PERFORM set_config('fabriek.gebruiker',coalesce(v_old_actor,''),true);
  RETURN v_id;
-END $$;
+END $function$;
 
 REVOKE ALL ON FUNCTION execution_paper_entry(text,text,text[],uuid,uuid,timestamptz,timestamptz,text,jsonb,jsonb),
  execution_paper_metadata_guard(),lever_stap_na(text,text,text[],uuid,uuid,timestamptz,timestamptz,text,uuid,jsonb,jsonb) FROM PUBLIC;
