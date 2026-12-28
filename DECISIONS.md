@@ -1545,3 +1545,16 @@ Op de vraag van Geert of alles uit fase 6.1 er is, zijn de bevindingen nog eens 
 - **Woorden.** Werkuitgifte heet nu ook in de meldingen van de server zo (K1; migratie 0305, alleen teksten). Liter staat overal als L (76). Aantallen kloppen met het woord (112). Doorlooptijden staan in dagen, uren en minuten (37). Het logboek gebruikt gewone namen.
 - **Lotgenealogie (51, 67).** Tijden zijn plaatselijk en leesbaar; kenmerken die alleen het systeem gebruikt, staan achter een uitklapper. Op papier en in Excel blijven alle gegevens staan.
 - **Bewaking.** `portaal/e2e/keyboard.mjs` loopt elk scherm na op bediening zonder muis en op zulke teksten. Alle schermen staan één keer in `tests/screen-routes.mjs`; de controle op schermformaten gebruikt dezelfde lijst en neemt nu ook registratie, Bezetting, Meldingen, middelkaart en etiketten mee.
+
+## D203 – Windows-eindtest fase 6.1: schermstijl en vervolgkeuzes (28 december 2026)
+
+Besluit van Geert na de Windows-eindtest op schema 0305 (40 goed, 10 fout, 2 niet gedaan; [overzicht](https://github.com/Gertjun/Manufacturing-Execution-System/pull/49#issuecomment-8152032829)). Nog niet gebouwd; zie ROADMAP #196 t/m #199.
+
+- **Schermen.** De voorbeelden van Weekplanning, invulscherm, meten en besluiten, regelkaart en lotpaspoort zijn goedgekeurd als norm voor alle schermen, iedere gebruiker en ieder onderdeel. Ze staan in [docs/mes/voorbeelden](docs/mes/voorbeelden/README.md); de regels staan in [VISUAL-STYLE.md](docs/mes/VISUAL-STYLE.md#schermregels-na-de-windows-eindtest-d203).
+- **Vaste balk bovenaan** in alle portalen, met naam, Meldingen, Hulp en Afmelden.
+- **Regelkaart (wijzigt D114).** De gekleurde zones vervallen; de achtergrond is grijs. Rood betekent alleen: buiten de grens.
+- **Te beoordelen.** De knoppen heten Vrijgeven en Afkeuren. Groen is alleen voor een uitslag.
+- **Stilstand.** Een stap start niet terwijl er voor die stap een stilstand loopt. Eén knop beëindigt de stilstand en start.
+- **Certificaat.** Afwijkingen in het proces komen niet standaard op het certificaat voor de klant. Kwaliteit ziet ze en geeft bewust akkoord vóór de uitgifte (fase 7).
+- **Afwijkingen (#158).** Eén pagina met de keuze Proces, Product of Alles; rechten blijven gelijk. Filters per receptrevisie en middel volgen in fase 11.
+- **Offline invoer (#162).** Afgehandelde regels gaan na 90 dagen van de pc, na bevestiging door de server. Browsers zonder Web Locks blijven niet ondersteund. De server herkent ook geslaagde verzoeken die dubbel binnenkomen, vóór de pilot.

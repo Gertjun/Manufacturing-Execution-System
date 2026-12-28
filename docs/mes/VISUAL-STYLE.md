@@ -105,3 +105,20 @@ Reguliere documentatie-CI controleert broncontracten en SVG-links en signaleert 
 ## Integrale herstelronde fase 6.1 (D160)
 
 Toepassing van dit bestaande B+-contract op alle routes, rollen en schermtoestanden (niet alleen de gemelde afwijkingen), inclusief afzonderlijke securitybediening. Zie [herstelcontract §4](../project/RECOVERY-6.1.md) voor de voorgestelde concrete component- en verificatiecontracten. Geen nieuwe parallelle ontwerpstandaard. De definitieve statussemantiek blijft tekst/symbool én betekenisvolle kleur; beschikbaar is niet automatisch groen, en bevestigd succes is niet hetzelfde als startbaar werk. Geen acceptatie op basis van conceptvoorbeelden.
+
+## Schermregels na de Windows-eindtest (D203)
+
+Norm voor elk scherm, met de [goedgekeurde voorbeelden](voorbeelden/README.md). Bij tegenspraak met een eerdere regel in dit document gaan deze regels voor.
+
+- **Belangrijkste eerst.** Bovenaan staat wat de gebruiker nu moet doen of weten, daaronder de rest. Technische gegevens zitten achter één uitklapper.
+- **Eén scherm.** Invulschermen, keuzeschermen en overzichten passen op 1920 × 945 zonder scrollen. Lange lijsten en rapporten mogen scrollen; de titel en de knoppen blijven dan in beeld. Letters en knoppen worden daarvoor niet kleiner. Op tablet en telefoon blijft stapelen en scrollen toegestaan.
+- **Breedte gebruiken.** Zet onderdelen naast elkaar in plaats van velden uit te rekken.
+- **Weinig kaders.** Hoogstens één kader om een onderdeel, nooit een kader in een kader. Scheid met witruimte of één dunne lijn.
+- **Vaste balk bovenaan** met Meldingen, Hulp, naam en Afmelden; het menu links bevat alleen onderdelen van het gekozen portaal.
+- **Knoppen.** Een knop doet iets, een link brengt je ergens naartoe. Alle knoppen hebben dezelfde hoogte; onder elkaar ook dezelfde breedte. Een knop verandert niet van maat als hij bezig is. Zelden gebruikte handelingen staan na het openklikken of onder Meer.
+- **Niets verspringt.** De plek voor een uitslag of melding is vooraf vrij. Een melding bedekt geen invoer.
+- **Kleur.** Rood is buiten de grens of een blokkade. Geel of oranje: iemand moet iets doen. Groen is alleen een uitslag. Geen gekleurde rand zonder betekenis.
+- **Regelkaart.** Eén teken per punt: stip of ruit (signaal), rood als de meting buiten de grens ligt. Grijze achtergrond, labels nooit over elkaar.
+- **Tabellen.** Eigen kolommen Ondergrens en Bovengrens, getallen rechts, eenheid in de kop of naam. Lege kolommen verdwijnen. De belangrijkste handeling staat altijd in beeld.
+- **Woorden.** Eerst nummer en product, dan de order. "Door jou" bij eigen werk; op bewijs (lotpaspoort, afdruk) altijd de volledige naam. Een blokkade noemt wat, waarom en wie het kan oplossen.
+
