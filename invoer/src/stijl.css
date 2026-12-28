@@ -299,7 +299,7 @@ html:has(.balk-onder) { scroll-padding-bottom: 7rem; }
 @media screen and (max-width: 1099px) {
   /* De naam wordt als eerste korter; een storingsmelding blijft leesbaar. */
   #balk { flex-wrap: nowrap; }
-  #balk .account { flex: 0 100 auto; min-width: 72px; }
+  #balk .account { flex: 1 1 72px; min-width: 72px; max-width: max-content; }
   #balk:has(.uit, .probleem) .balk-pc { display: none; }
   #balk .only-wide { display: none !important; }
   #balk .only-narrow { display: flex !important; }
