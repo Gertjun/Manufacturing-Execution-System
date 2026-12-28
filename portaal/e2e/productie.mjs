@@ -333,7 +333,7 @@ try {
   await page.locator(".startpagina").waitFor();
   const tegels = await page.locator(".starttegel strong").allInnerTexts();
   const portalIds = selector => page.locator(selector).evaluateAll(nodes => nodes.map(n => n.getAttribute("data-portaal")));
-  check("Ploegleider: gelijke portalsets", JSON.stringify(await portalIds(".starttegel[data-portaal]")) === JSON.stringify(await portalIds("#menu .menu-portaal[data-portaal]")));
+  check("Startpagina: de tegels zijn de keuze, geen tweede lijst links (D203)", await page.locator("#menu").isHidden() && (await portalIds(".starttegel[data-portaal]")).length > 1);
   // W46-12-A (D147): de ploegleider leest regelkaarten, dus ook Process Engineering en Kwaliteit (alleen regelkaarten).
   check("Ploegleider: invoer, productie en planning; geen display of technisch beheer",
     tegels[0] === "Production Execution" && tegels.includes("Manufacturing Operations") && tegels.includes("Planning") && !tegels.includes("Beheer") && await page.locator(".starttegel-wandscherm").count() === 0, tegels.join(", "));
@@ -349,7 +349,8 @@ try {
   check("Invoerscherm zonder opnieuw in te loggen, met de eigen naam", (await page.locator(".balk-eigen-naam").innerText()) === "ploegleider1");
   const [pcInlog] = await q("SELECT count(*)::int AS n FROM fabriek.inlogpoging WHERE gebruikersnaam = 'ploegleider1' AND pc = 'PC-03' AND uitkomst = 'gelukt'");
   check("Werkstationbinding telt niet als wachtwoordlogin", pcInlog.n === voorPc.n);
-  await page.getByRole("link", { name: "Portalen" }).click();
+  await page.locator("#balk .account-button").click();
+  await page.getByRole("link", { name: "Alle portalen" }).click();
   await page.locator(".startpagina").waitFor();
   await page.getByRole("button", { name: "Afmelden" }).click();
   await page.getByLabel("Gebruikersnaam").waitFor();
@@ -368,13 +369,12 @@ try {
   check("Zonder de tegel neemt het invoerscherm de inlog van Kwaliteit niet over", true);
   await page.goto(`${BASIS}/`);
   await page.locator(".startpagina").waitFor();
-  check("Kwaliteit: gelijke portalsets", JSON.stringify(await portalIds(".starttegel[data-portaal]")) === JSON.stringify(await portalIds("#menu .menu-portaal[data-portaal]")));
-  await page.locator("#menu [data-portaal=invoer]").click();
+  await page.locator(".starttegel-invoer").click();
   const pcKeuze = page.getByRole("button", { name: /^PC-03/ });
   await Promise.race([pcKeuze.waitFor(), page.locator(".balk-eigen-naam").waitFor()]);
   if (await pcKeuze.isVisible()) await pcKeuze.click();
   await page.locator(".balk-eigen-naam").waitFor();
-  check("Via linkernavigatie: invoerscherm als kwaliteit1", (await page.locator(".balk-eigen-naam").innerText()) === "kwaliteit1");
+  check("Via de tegel: invoerscherm als kwaliteit1", (await page.locator(".balk-eigen-naam").innerText()) === "kwaliteit1");
 
   console.log("\nMES-identiteiten: portalsets en centrale afmelding (D113)");
   await page.locator("button:visible").filter({hasText:/^Afmelden$/}).click();
@@ -386,10 +386,9 @@ try {
   await page.getByRole("button",{name:"Inloggen",exact:true}).click();
   check("mes.quality persoonlijke aanmelding", (await qualityLogin).status() === 200);
   await page.getByRole("heading",{name:"Welkom, mes.quality",exact:true}).waitFor();
-  check("mes.quality exacte portalsets", JSON.stringify(await portalIds(".starttegel[data-portaal]")) === JSON.stringify(["invoer","engineering","kwaliteit"]) &&
-    JSON.stringify(await portalIds("#menu .menu-portaal[data-portaal]")) === JSON.stringify(["invoer","engineering","kwaliteit"]));
+  check("mes.quality exacte portalsets", JSON.stringify(await portalIds(".starttegel[data-portaal]")) === JSON.stringify(["invoer","engineering","kwaliteit"]));
   const qualityBinding = page.waitForResponse(r => new URL(r.url()).pathname === "/auth/pc" && r.request().method() === "POST");
-  await page.locator("#menu [data-portaal=invoer]").click();
+  await page.locator(".starttegel-invoer").click();
   check("mes.quality werkstationbinding", (await qualityBinding).status() === 200);
   await page.locator(".balk-eigen-naam").waitFor();
   check("mes.quality persoonlijke invoeridentiteit", (await page.locator(".balk-eigen-naam").innerText()) === "mes.quality");
@@ -440,8 +439,7 @@ try {
         JSON.stringify(await portalIds("#menu .menu-portaal[data-portaal]"))===JSON.stringify(verwacht));
     } else {
       await page.getByRole("heading",{name:"Welkom, "+naam,exact:true}).waitFor();
-      check(naam+" exacte portalsets",JSON.stringify(await portalIds(".starttegel[data-portaal]"))===JSON.stringify(verwacht) &&
-        JSON.stringify(await portalIds("#menu .menu-portaal[data-portaal]"))===JSON.stringify(verwacht),JSON.stringify(await portalIds(".starttegel[data-portaal]")));
+      check(naam+" exacte portalsets",JSON.stringify(await portalIds(".starttegel[data-portaal]"))===JSON.stringify(verwacht),JSON.stringify(await portalIds(".starttegel[data-portaal]")));
     }
     if (naam === "mes.maintenance") {
       for (const [pad,label] of [["middelkaart","Middelkaart"],["middelen","Middelenbeheer"],["capaciteiten","Eigenschappen en capaciteit"],["status","Technische middelenstatus"],["werkstations","Werkstationkoppelingen"]]) {

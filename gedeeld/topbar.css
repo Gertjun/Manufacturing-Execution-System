@@ -1,0 +1,56 @@
+/* Vaste balk bovenaan (D203), gedeeld door de portalen en het invoerscherm. */
+@media screen {
+  .topbar {
+    position: sticky; top: 0; z-index: 20; min-height: var(--bar-height);
+    display: flex; align-items: center; gap: var(--space-3);
+    background: var(--mes-structuur); color: var(--op-kleur);
+    padding: env(safe-area-inset-top) max(var(--bar-margin-end, var(--bar-margin)), env(safe-area-inset-right)) 0 max(var(--bar-margin), env(safe-area-inset-left));
+  }
+  .topbar :focus-visible { outline-color: var(--mes-focus-donker); }
+  .topbar .mes-merk { font-size: 1.125rem; letter-spacing: 0; }
+  .bar-end { margin-left: auto; }
+  /* Links: vet met een oranje streep als je er bent; geen vlak of kader. */
+  .bar-link {
+    position: relative; display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--doel-min);
+    padding: 0 var(--space-3); color: var(--op-kleur); text-decoration: none; white-space: nowrap;
+    background: none; border: 0; border-radius: var(--radius-xs); font: inherit; cursor: pointer;
+  }
+  .bar-link:hover { background: var(--menu-hover); }
+  .bar-link[aria-current="page"] { font-weight: 700; }
+  .bar-link[aria-current="page"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--mes-uitvoering); }
+  .bar-messages { font-weight: 700; }
+  .bar-icon { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  .bar-button {
+    min-height: var(--doel-min); padding: 0 var(--space-4); font: inherit; white-space: nowrap; cursor: pointer;
+    color: var(--op-kleur); background: none; border: 1px solid var(--op-donker-zacht); border-radius: var(--radius-xs);
+  }
+  .bar-button:hover { background: var(--menu-hover); }
+
+  .account { position: relative; min-width: 0; border-left: 1px solid var(--lijn-op-donker); padding-left: var(--space-1); }
+  .account-button { max-width: 100%; }
+  .account-button .mes-gebruiker { font-weight: 400; overflow: hidden; text-overflow: ellipsis; }
+  .account-button::before { content: ""; order: 2; width: 7px; height: 7px; flex: none; margin-top: -4px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+  .account-button[aria-expanded="true"]::before { margin-top: 4px; transform: rotate(225deg); }
+  .account-panel:not([hidden]) {
+    position: absolute; top: calc(100% + var(--space-1)); right: 0; min-width: 15rem; display: grid;
+    padding: var(--space-2); background: var(--vlak); color: var(--inkt);
+    border: 1px solid var(--lijn); border-radius: var(--mes-kaart-radius); box-shadow: var(--schaduw);
+  }
+  .account-panel :is(a, button) {
+    display: flex; align-items: center; min-height: var(--doel-min); padding: 0 var(--space-3); font: inherit; text-align: left;
+    color: var(--inkt); text-decoration: none; background: none; border: 0; border-radius: var(--radius-xs); cursor: pointer;
+  }
+  .account-panel :is(a, button):hover { background: var(--mes-structuur-vlak); }
+  .account-panel :focus-visible { outline-color: var(--focus); }
+  .account-panel .mes-versie { color: var(--inkt-zacht); padding: var(--space-2) var(--space-3); margin-top: var(--space-1); border-top: 1px solid var(--lijn-zacht); }
+  .only-narrow { display: none !important; }
+}
+/* Telefoon staand: het woord Meldingen valt weg, Hulp en Afmelden staan onder de naam. */
+@media screen and (max-width: 599px) {
+  .topbar { gap: var(--space-2); }
+  .only-wide { display: none !important; }
+  .only-narrow { display: flex !important; }
+  .bar-messages .bar-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .bar-link { padding: 0 var(--space-2); }
+}
+@media print { .topbar { display: none !important; } }

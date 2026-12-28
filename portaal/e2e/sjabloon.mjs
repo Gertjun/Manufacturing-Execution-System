@@ -183,6 +183,7 @@ g.append(["S3.1", "PRD-A", 20, 120, "4", "absoluut"])`);
   check("Inloggen met het eigen wachtwoord", true);
 
   console.log("\nZelf het wachtwoord wijzigen");
+  await page.locator("#topbar .account-button").click();
   await page.getByRole("link", { name: "Wachtwoord wijzigen" }).click();
   await page.getByRole("heading", { name: "Wachtwoord wijzigen" }).waitFor();
   await page.locator("#ww-huidig").fill("fout-wachtwoord");

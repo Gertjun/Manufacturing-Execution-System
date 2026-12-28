@@ -67,9 +67,7 @@ if (typeof document !== "undefined") {
 /** Herkenbare, native uitklapbediening; toetsenbord en toegankelijkheidsstatus blijven browsergestuurd. */
 export function disclosure(label: string, ...content: (Kind | Kind[])[]): HTMLDetailsElement {
   return h("details", { class: "mes-disclosure" },
-    h("summary", {}, h("span", { class: "mes-disclosure-label" }, label),
-      h("span", { class: "mes-disclosure-show", "aria-hidden": "true" }, "Tonen"),
-      h("span", { class: "mes-disclosure-hide", "aria-hidden": "true" }, "Verbergen")),
+    h("summary", {}, h("span", { class: "mes-disclosure-label" }, label)),
     h("div", { class: "mes-disclosure-content" }, ...content));
 }
 
@@ -91,7 +89,7 @@ export function setFailureHandler(fn: typeof failureHandler) { failureHandler = 
 function reportFailure(work: Promise<unknown>) { if (failureHandler) work.catch((e) => failureHandler?.(e)); }
 
 /** Zet een knop op "bezig" zolang het werk loopt: niet nogmaals te klikken of te verzenden (geen dubbele invoer),
- *  na 0,4 s een draaiend rondje (gedeeld/knoppen.css), en voor schermlezers aria-busy en aria-disabled.
+ *  na 0,4 s een lopende streep onderin (gedeeld/knoppen.css), en voor schermlezers aria-busy en aria-disabled.
  *  De knop wordt niet "disabled" gemaakt, zodat een scherm dat zelf bepaalt of een knop uit staat, niet in de war raakt. */
 export function bezigTijdens<T>(knop: HTMLButtonElement, werk: Promise<T>): Promise<T> {
   if (knop.classList.contains("knop-bezig")) return werk;
@@ -134,9 +132,12 @@ function blokkeerBezig() {
 // Elke navigatie krijgt een volgnummer. Een scherm dat nog aan het laden was
 // toen er verder werd geklikt, mag het nieuwe scherm niet overschrijven.
 let routeTeller = 0;
+/** Tot het eerste tekenen na een navigatie: dan gaat de markering naar het nieuwe scherm. */
+let freshRoute = true;
 export function nieuweRoute() {
   routeTeller++;
   focusSpot = null;
+  freshRoute = true;
 }
 /** Aan het begin van een scherm aanroepen; geeft een controle "ben ik nog actueel?". */
 export function vastHouden(): () => boolean {
@@ -177,6 +178,10 @@ export function toon(...inhoud: (Node | null | undefined | false)[]) {
   const top = window.scrollY;
   scherm.replaceChildren(...(inhoud.filter(Boolean) as Node[]));
   afterShow?.(scherm);
+  // Wie met het toetsenbord in de vaste balk of het menu staat, blijft daar als alleen het scherm ververst (D203).
+  const inBar = !freshRoute && !!document.activeElement?.closest(".topbar, #menu");
+  freshRoute = false;
+  if (inBar) return window.scrollTo(0, top);
   if (focusSpot && returnToSpot(focusSpot)) {
     focusSpot = null;
     window.scrollTo(0, top);

@@ -44,7 +44,7 @@ const shot = (n) => page.screenshot({ path: `${SHOTS}/${n}.png` });
 const signIn = async (name) => {
   await page.goto(`${BASIS}/portaal/#/`); await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); }); await page.reload();
   await page.getByLabel("Gebruikersnaam").fill(name); await page.getByLabel("Wachtwoord").fill("demo");
-  await page.getByRole("button", { name: "Inloggen" }).click(); await page.locator("#menu").getByText(name, { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Inloggen" }).click(); await page.locator("#topbar").getByText(name, { exact: true }).waitFor();
 };
 const text = async (locator) => (await locator.innerText()).replace(/\s+/g, " ").trim();
 

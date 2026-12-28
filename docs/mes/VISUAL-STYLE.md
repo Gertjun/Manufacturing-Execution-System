@@ -115,6 +115,7 @@ Norm voor elk scherm, met de [goedgekeurde voorbeelden](voorbeelden/README.md). 
 - **Breedte gebruiken.** Zet onderdelen naast elkaar in plaats van velden uit te rekken.
 - **Weinig kaders.** Hoogstens één kader om een onderdeel, nooit een kader in een kader. Scheid met witruimte of één dunne lijn.
 - **Vaste balk bovenaan** met Meldingen, Hulp, naam en Afmelden; het menu links bevat alleen onderdelen van het gekozen portaal.
+- **Onder de naam** in de balk staan Wachtwoord wijzigen en de versie, op het invoerscherm ook Alle portalen. Op een smal scherm komen Hulp en Afmelden daarbij. De balk staat in `gedeeld/topbar.ts` en `gedeeld/topbar.css`; de overige bouwstenen in `gedeeld/componenten.css` en `gedeeld/knoppen.css`.
 - **Knoppen.** Een knop doet iets, een link brengt je ergens naartoe. Alle knoppen hebben dezelfde hoogte; onder elkaar ook dezelfde breedte. Een knop verandert niet van maat als hij bezig is. Zelden gebruikte handelingen staan na het openklikken of onder Meer.
 - **Niets verspringt.** De plek voor een uitslag of melding is vooraf vrij. Een melding bedekt geen invoer.
 - **Kleur.** Rood is buiten de grens of een blokkade. Geel of oranje: iemand moet iets doen. Groen is alleen een uitslag. Geen gekleurde rand zonder betekenis.

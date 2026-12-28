@@ -7,6 +7,15 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- Schermen volgens het goedgekeurde voorbeeld, deel 1 (D203, #196):
+  - Vaste balk bovenaan in alle portalen en op het invoerscherm, met Meldingen, Hulp, je naam en Afmelden steeds op dezelfde plek. Onder je naam staan Wachtwoord wijzigen en de versie, op het invoerscherm ook Alle portalen.
+  - Het menu links toont alleen de onderdelen van het gekozen portaal. Een ander portaal kies je op de startpagina, via "Alle portalen".
+  - Rustiger opmaak op alle schermen: geen gekleurde randen zonder betekenis, geen kader in een kader, een status is tekst met een teken.
+  - In de portalen zijn alle knoppen even hoog met dezelfde letter; een knop verandert nergens meer van maat als hij bezig is.
+  - Een korte melding staat in de portalen op een breed scherm in de balk en bedekt niets.
+  - "Geen verbinding" en "ter beoordeling" zijn weer goed leesbaar: donkere letters op geel.
+  - Wie met het toetsenbord in de balk staat, blijft daar als het scherm ververst.
+
 - Nacontrole fase 6.1 (D202, migratie 0305, alleen teksten):
   - Toetsenbord: je houdt je plek als een scherm ververst of een venster sluit; velden verdwijnen niet achter de knoppenbalk; regelkaarten zijn met de pijltjes te lezen.
   - Getallen in recept, eenheden, middelen en planning typ je met een komma; "1.500" wordt geweigerd met uitleg.

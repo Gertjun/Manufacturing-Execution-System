@@ -1,5 +1,6 @@
 import { VERSIE } from "../../gedeeld/versie";
-import { mesMerk, mesVersie, mesGebruiker } from "../../gedeeld/mes-identiteit";
+import { mesMerk } from "../../gedeeld/mes-identiteit";
+import { accountMenu, messagesLink } from "../../gedeeld/topbar";
 import "./stijl.css";
 import { h, melding, nieuweRoute, toon } from "../../gedeeld/ui";
 import { wachtwoordFormulier } from "../../gedeeld/wachtwoord";
@@ -22,7 +23,7 @@ import { stopWandscherm } from "./wandscherm";
 import { volgExcelKnoppen } from "./excelplaats";
 import { volgStappenlijsten } from "./stappenkeuze";
 import { volgNummers } from "../../gedeeld/nummers";
-import { heeftMeldingen, meldingenScherm, meldingTeller, stopMeldingen } from "./meldingen";
+import { heeftMeldingen, meldingenScherm, messageCounter, refreshMessages, stopMeldingen } from "./meldingen";
 import { etikettenScherm } from "./etiketten";
 import { certificaat } from "./kwaliteit/certificaat";
 import { specificaties } from "./kwaliteit/specificaties";
@@ -59,54 +60,81 @@ const EXPLAIN: Record<string, Parameters<typeof explainPage>[1]> = {
   "planning/batch": ["Bezetting", "Middelklasse", "Control Recipe", "Werkuitgifte"],
 };
 
-// ---------- Menu ----------
-async function tekenMenu(actiefPortaal: string, actiefOnderdeel: string) {
-  const menu = document.getElementById("menu")!;
-  if (!sessie.geldig()) {
-    menu.replaceChildren(h("div", { class: "merk" }, mesMerk()));
-    return;
+// ---------- Vaste balk en menu (D203) ----------
+/** Het portaal waar iemand het laatst was: bij Meldingen, Hulp en Wachtwoord blijft dat menu staan. */
+let lastPortal = "", barKey = "", menuKey = "", menuCounts: (() => void)[] = [];
+const menuButton = h("button", { class: "menu-knop bar-button", type: "button", "aria-expanded": "false", "aria-controls": "menu", onclick: () => openMenu(!document.body.classList.contains("menu-open")) }, "Menu");
+/** Op een tablet en telefoon staat het menu dicht achter een knop, zodat de inhoud meteen zichtbaar is (#44). */
+function openMenu(open: boolean) {
+  document.body.classList.toggle("menu-open", open);
+  menuButton.setAttribute("aria-expanded", String(open));
+  menuButton.textContent = open ? "Menu sluiten" : "Menu";
+}
+document.addEventListener("click", (e) => {
+  const el = e.target as Element;
+  if (!menuButton.contains(el) && (!el.closest("#menu") || el.closest("a"))) openMenu(false);
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && document.body.classList.contains("menu-open")) { openMenu(false); menuButton.focus(); }
+});
+const logOut = () => { sessie.afmelden(); location.hash = "#/login"; };
+
+/** Naam, Meldingen, Hulp en Afmelden staan op elke pagina op dezelfde plek. */
+function drawBar(active: string) {
+  const bar = document.getElementById("topbar")!, person = sessie.geldig();
+  const key = person ? `${sessie.token}|${heeftMeldingen()}|${!!rechten()?.personal}` : "";
+  const brand = h("a", { class: "merk", href: "#/", title: "Startpagina" }, mesMerk());
+  if (key !== barKey || !bar.childNodes.length) {
+    barKey = key;
+    if (!person) bar.replaceChildren(h("span", { class: "merk" }, mesMerk()));
+    else bar.replaceChildren(menuButton, brand, h("span", { class: "bar-end" }),
+      ...(heeftMeldingen() ? [messagesLink(messageCounter(), false)] : []),
+      h("a", { class: "bar-link only-wide", href: "#/hulp" }, "Hulp"),
+      accountMenu(sessie.naam, "", [
+        h("a", { class: "only-narrow", href: "#/hulp" }, "Hulp"),
+        ...(rechten()?.personal ? [h("a", { href: "#/wachtwoord" }, "Wachtwoord wijzigen")] : []),
+        h("button", { type: "button", class: "only-narrow", onclick: logOut }, "Afmelden")]),
+      h("button", { type: "button", class: "bar-button only-wide", onclick: logOut }, "Afmelden"));
   }
-  const portalen = bestemmingenVoor();
-  // Op een smal scherm (tablet) staat het menu dicht achter een knop, zodat de inhoud meteen zichtbaar is (#44).
-  const huidig = portalen.find((p) => p.id === actiefPortaal);
-  const onderdeel = huidig?.onderdelen.find((o) => o.pad === actiefOnderdeel);
-  const inhoud = h("div", { id: "menu-inhoud", "data-dicht": "" });
-  const knop = h("button", {
-    class: "menu-knop", type: "button", "aria-expanded": "false", "aria-controls": "menu-inhoud",
-    onclick: () => {
-      const open = inhoud.hasAttribute("data-dicht");
-      inhoud.toggleAttribute("data-dicht", !open);
-      knop.setAttribute("aria-expanded", String(open));
-      knop.firstChild!.textContent = open ? "Menu sluiten" : "Menu";
-    },
-  }, "Menu", h("span", { class: "menu-knop-waar" }, [huidig?.naam, onderdeel?.naam].filter(Boolean).join(" · ") || (actiefPortaal === "meldingen" ? "Meldingen" : "")));
-  // Meldingen staan buiten het inklapbare deel: de teller blijft ook op een smal scherm zichtbaar.
-  menu.replaceChildren(
-    h("div", { class: "menu-kop" }, h("a", { class: "merk", href: "#/", title: "Startpagina" }, mesMerk()), knop),
-    ...(heeftMeldingen()
-      ? [h("a", { class: "menu-portaal menu-meldingen", href: "#/meldingen", "aria-current": actiefPortaal === "meldingen" ? "page" : undefined }, "Meldingen", meldingTeller())]
-      : []),
-    inhoud);
-  inhoud.replaceChildren(
-    ...portalen.map((p) =>
-      h("div", { class: "menu-groep" },
-        h("a", { class: "menu-portaal", href: p.href, "data-portaal": p.id, onclick: () => markeerPortalkeuze(p.id), "aria-current": p.id === actiefPortaal && !actiefOnderdeel ? "page" : undefined }, p.naam,
-          p.klaar ? null : h("span", { class: "binnenkort" }, "volgt")),
-        p.id === actiefPortaal && zichtbareOnderdelen(p).length
-          ? h("ul", {}, zichtbareOnderdelen(p).map((o) => {
-              const teller = h("span", { class: "teller" });
-              o.teller?.().then((n) => { if (n > 0) teller.textContent = String(n); }).catch(() => {});
-              return h("li", {}, h("a", { href: `#/${p.id}/${o.pad}`, "aria-current": o.pad === actiefOnderdeel ? "page" : undefined }, o.naam, teller));
-            }))
-          : null)),
-    h("div", { class: "menu-voet" },
-      mesGebruiker(sessie.naam),
-      h("button", { class: "knop-link", onclick: () => { sessie.afmelden(); location.hash = "#/login"; } }, "Afmelden"),
-      h("a", { href: "#/" }, "Startpagina"),
-      h("a", { href: "#/hulp" }, "Hulp"),
-      h("a", { href: "#/wachtwoord" }, "Wachtwoord wijzigen"),
-      h("div", { class: "sub versie" }, mesVersie())),
-  );
+  for (const a of bar.querySelectorAll(".bar-link[href]")) {
+    if (a.getAttribute("href") === `#/${active}`) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+  }
+  if (person) void refreshMessages();
+}
+
+/** Links staan alleen de onderdelen van het gekozen portaal; een ander portaal kies je op de startpagina. */
+async function tekenMenu(actiefPortaal: string, actiefOnderdeel: string) {
+  drawBar(actiefPortaal);
+  const menu = document.getElementById("menu")!;
+  const known = bestemmingenVoor();
+  const chosen = known.find((p) => p.id === actiefPortaal);
+  if (chosen) lastPortal = chosen.id;
+  if (actiefPortaal === "start") lastPortal = "";
+  const p = chosen ?? known.find((x) => x.id === lastPortal);
+  const visible = sessie.geldig() && !!rechten() && actiefPortaal !== "start";
+  menu.hidden = !visible;
+  document.body.classList.toggle("has-menu", visible);
+  if (!visible) { menuKey = ""; menuCounts = []; return menu.replaceChildren(); }
+  const parts = p ? zichtbareOnderdelen(p) : [];
+  const key = [sessie.token, p?.id, ...parts.map((o) => o.pad)].join("|");
+  if (key !== menuKey) {
+    menuKey = key;
+    menuCounts = [];
+    menu.replaceChildren(
+      ...(rechten()?.personal ? [h("a", { class: "menu-all", href: "#/" }, "← Alle portalen")] : []),
+      ...(p ? [h("div", { class: "menu-groep" },
+        h("a", { class: "menu-portaal", href: p.href, "data-portaal": p.id }, p.naam),
+        parts.length ? h("ul", {}, parts.map((o) => {
+          const teller = h("span", { class: "teller" });
+          if (o.teller) menuCounts.push(() => void o.teller!().then((n) => { teller.textContent = n > 0 ? String(n) : ""; }).catch(() => {}));
+          return h("li", {}, h("a", { href: `#/${p.id}/${o.pad}`, "data-part": o.pad }, h("span", {}, o.naam), teller));
+        })) : null)] : []));
+  }
+  for (const a of menu.querySelectorAll<HTMLElement>(".menu-groep a")) {
+    const here = !!chosen && (a.dataset.part ? a.dataset.part === actiefOnderdeel : !actiefOnderdeel);
+    if (here) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+  }
+  for (const count of menuCounts) count();
 }
 
 // ---------- Inloggen ----------
@@ -259,7 +287,8 @@ async function route() {
   const routeHash = location.hash;
   const routeToken = sessie.token;
   const actueel = () => location.hash === routeHash && sessie.token === routeToken;
-  document.getElementById("menu")!.replaceChildren(h("div", { class: "merk" }, mesMerk()));
+  // Balk en menu blijven staan terwijl de bevoegdheden worden opgehaald; bij een andere persoon gaan ze eerst weg.
+  if (!barKey.startsWith(`${sessie.token}|`)) { lastPortal = ""; document.getElementById("topbar")!.replaceChildren(h("span", { class: "merk" }, mesMerk())); barKey = ""; menuKey = ""; document.getElementById("menu")!.replaceChildren(); }
   toon(h("p", { class: "sub" }, "Bevoegdheden ophalen…"));
   try {
     if (!(await vernieuwRechten()) || !actueel()) return;
@@ -298,11 +327,11 @@ async function route() {
     return wachtwoordScherm();
   }
   if (portaal === "hulp") {
-    await tekenMenu("", "");
+    await tekenMenu("hulp", "");
     return hulpScherm(onderdeel);
   }
   if (!portaal || portaal === "start") {
-    await tekenMenu("", "");
+    await tekenMenu("start", "");
     return startScherm();
   }
   const toegestaan = portalenVoor(sessie.rol);

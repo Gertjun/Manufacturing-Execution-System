@@ -76,7 +76,7 @@ const HULP: Partial<Record<Rol, Hulp>> = {
           "Corrigeren: open de stap, druk bij de waarde of het partijnummer op Corrigeer, geef de nieuwe waarde en een reden (alleen met verbinding).",
           "In beoordeling zetten: Zoeken, batchnummer, In beoordeling zetten, met reden; Kwaliteit beslist.",
           "Meldingen (buiten grens, storing) staan in de balk bovenaan.",
-          "Wachtrij: klik rechtsboven op de verbinding voor wat wacht of geweigerd is; Nu versturen probeert opnieuw.",
+          "Wachtrij: klik linksboven op de verbinding voor wat wacht of geweigerd is; Nu versturen probeert opnieuw.",
           "Portalen: Planning (batches in een lot indelen), Productieanalyse, wandscherm en Nainvoeren. Blokkade door het recept: Blokkade melden, Doorgaan op papier; nainvoeren na receptherstel.",
         ],
       },

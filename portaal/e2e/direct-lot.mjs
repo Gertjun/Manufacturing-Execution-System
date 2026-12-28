@@ -43,7 +43,7 @@ const shot = (n, target = page) => target.screenshot({ path: `${SHOTS}/${n}.png`
 const signIn = async (name) => {
   await page.goto(`${BASIS}/portaal/#/`); await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); }); await page.reload();
   await page.getByLabel("Gebruikersnaam").fill(name); await page.getByLabel("Wachtwoord").fill("demo");
-  await page.getByRole("button", { name: "Inloggen" }).click(); await page.locator("#menu").getByText(name, { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Inloggen" }).click(); await page.locator("#topbar").getByText(name, { exact: true }).waitFor();
 };
 const token = async (name) => (await (await fetch(`${BASIS}/auth/login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ gebruikersnaam: name, wachtwoord: "demo" }) })).json()).token;
 const call = async (name, method, path, body) => {

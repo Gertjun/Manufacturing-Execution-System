@@ -93,11 +93,22 @@ try {
     if (f.width < 600) check("Tabel als kaartjes, met de kolomnaam bij elke waarde", weergave === "block" && kop.includes("Laatste vastlegging"), `${weergave} ${kop}`);
     else check("Tabel als gewone tabel", weergave === "table-row", weergave);
 
+    // D203: de vaste balk past in elk formaat; naam, Meldingen, Hulp en Afmelden zijn altijd te bereiken.
+    const topbar = page.locator("#topbar");
+    const outside = () => page.evaluate((w) => [...document.querySelectorAll(".topbar :is(a, button)")].filter((x) => x.getClientRects().length && (x.getBoundingClientRect().right > w + 1 || x.getBoundingClientRect().left < 0)).map((x) => x.textContent.trim()), f.width);
+    check("Vaste balk: alles binnen beeld", (await outside()).length === 0, (await outside()).join(", "));
+    await topbar.locator(".account-button").click();
+    check("Onder de naam: Wachtwoord wijzigen, en Hulp en Afmelden zijn bereikbaar", await topbar.getByRole("link", { name: "Wachtwoord wijzigen" }).isVisible()
+      && await topbar.getByRole("link", { name: "Hulp" }).isVisible() && await topbar.getByRole("button", { name: "Afmelden" }).isVisible());
+    await page.keyboard.press("Escape");
+    check("Escape sluit het menu onder de naam", await topbar.locator(".account-panel").isHidden());
+
     // Menu: op een staande telefoon een paneel over het hele scherm.
     if (f.width < 600) {
       await page.locator(".menu-knop").click();
       const vlak = await page.locator("#menu").boundingBox();
-      check("Open menu bedekt het hele scherm", !!vlak && vlak.width >= f.width - 1 && vlak.height >= f.height - 1, JSON.stringify(vlak));
+      const balk = await page.locator("#topbar").boundingBox();
+      check("Open menu vult alles onder de vaste balk", !!vlak && !!balk && vlak.width >= f.width - 1 && Math.abs(vlak.y - balk.height) <= 1 && balk.height + vlak.height >= f.height - 1, JSON.stringify({ vlak, balk }));
       await page.locator(".menu-knop").click();
     }
 
@@ -128,6 +139,7 @@ try {
       if (b) invoerBreed.push(`${r} ${b}`);
     }
     check(`Invoerscherm: geen pagina breder dan het scherm (${INVOER.length} pagina's)`, invoerBreed.length === 0, invoerBreed.slice(0, 3).join(" ; "));
+    check("Invoerscherm: vaste balk binnen beeld", (await outside()).length === 0, (await outside()).join(", "));
     const onder = await page.locator("#onderbalk").isVisible();
     const boven = await page.locator(".balk-nav").isVisible();
     if (f.width < 600) {

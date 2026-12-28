@@ -36,22 +36,29 @@ try {
         await page.keyboard.press("Tab");
         assert.ok(await page.locator("#primary").evaluate(e => e.matches(":focus-visible")));
         await eq("#primary", "outlineColor", "rgb(23, 74, 149)");
-        await eq(".mes-kaart", "borderTopColor", "rgb(242, 140, 40)");
+        await eq(".mes-kaart", "borderTopWidth", "1px"); // D203: geen gekleurde rand zonder betekenis
         await eq(".mes-kaart", "backgroundColor", "rgb(255, 255, 255)");
         await eq(".label-ok", "color", "rgb(46, 125, 79)");
-        await eq(".label-buiten_grens", "backgroundColor", "rgb(251, 236, 235)");
+        await eq(".label-buiten_grens", "color", "rgb(179, 38, 30)");
+        await eq(".label-buiten_grens", "borderTopWidth", "0px"); // D203: status is tekst met een teken, geen kader
+        // D203: een knop verandert niet van maat als hij bezig is.
+        const size = () => page.locator("#primary").evaluate(e => [e.offsetWidth, e.offsetHeight].join());
+        const idle = await size();
+        await page.locator("#primary").evaluate(e => e.classList.add("knop-bezig"));
+        assert.equal(await size(), idle, frontend + " " + width + " bezige knop");
+        await page.locator("#primary").evaluate(e => e.classList.remove("knop-bezig"));
         await page.locator("dialog").evaluate(e => e.showModal());
         await eq(".venster", "borderTopLeftRadius", "8px");
         await eq(".vraag input", "borderTopLeftRadius", "4px");
         if (frontend === "portaal") {
           await page.locator("dialog").evaluate(e => e.close());
           await page.locator("#scherm").evaluate(el => { el.innerHTML = '<section class="blok operations-kaart"><div class="tegel operations-cijfer"><span class="tegel-getal">12</span></div><a class="staptegel open-acties">1 bezig</a><a class="staptegel knelpunt open-acties">5 klaar</a><a class="staptegel leeg-stap">Niets klaar</a></section>'; });
-          await eq(".operations-kaart", "borderTopColor", "rgb(242, 140, 40)");
-          await eq(".operations-cijfer", "borderTopWidth", "3px");
+          await eq(".operations-kaart", "borderTopWidth", "1px");
+          await eq(".operations-cijfer", "borderTopWidth", "1px");
           await eq(".operations-cijfer .tegel-getal", "color", "rgb(11, 46, 89)");
           await eq(".staptegel.open-acties:not(.knelpunt)", "borderLeftWidth", "6px");
           await eq(".staptegel.open-acties:not(.knelpunt)", "borderLeftColor", "rgb(31, 95, 191)");
-          await eq(".staptegel.knelpunt", "borderTopColor", "rgb(242, 140, 40)");
+          await eq(".staptegel.knelpunt", "borderTopColor", "rgb(27, 36, 48)");
           assert.match(await style(".staptegel.knelpunt","boxShadow"), /rgb\(242, 194, 0\) 6px 0px 0px 0px inset/);
           await eq(".staptegel.leeg-stap", "backgroundColor", "rgba(0, 0, 0, 0)");
           console.log("OK 139.3e: operationele kaarten en knelpunten", width);
@@ -60,15 +67,15 @@ try {
           await eq(".quality-calm", "borderTopWidth", "1px"); // bevinding 99: oranje alleen bij open werk
           await eq(".kwaliteit-open", "borderLeftWidth", "6px");
           await eq(".kwaliteit-open", "borderLeftColor", "rgb(31, 95, 191)");
-          await eq(".kwaliteit-definitie", "borderTopColor", "rgb(11, 46, 89)");
+          await eq(".kwaliteit-definitie", "borderTopWidth", "1px");
           await eq(".kwaliteit-cijfer .tegel-getal", "color", "rgb(163, 95, 0)");
           await eq(".rk-spec", "stroke", "rgb(179, 38, 30)");
           await eq(".rk-grens", "strokeDasharray", "6px, 4px");
           console.log("OK 139.3f: kwaliteitskaarten, specificaties en regelgrenzen", width);
           await page.locator("#scherm").evaluate(el => { el.innerHTML = '<section class="blok planning-kaart planning-open">Lotvoorstel</section><section class="blok planning-definitie">Capaciteit</section><section class="dagkaart te-vol">Te vol</section><div class="legenda"><i class="blokje reeks-tol"></i></div><svg class="regelkaart" xmlns="http://www.w3.org/2000/svg"><rect class="rk-zone-1"/><rect class="rk-zone-2"/><rect class="rk-zone-3"/><path class="reeks-1"/><path class="tolerantielijn"/></svg><i class="leg-lijn leg-tol"></i><i class="leg-lijn leg-setting"></i>'; });
           await eq(".planning-open", "borderLeftWidth", "6px");
-          await eq(".planning-open", "borderTopColor", "rgb(242, 140, 40)");
-          await eq(".planning-definitie", "borderTopColor", "rgb(11, 46, 89)");
+          await eq(".planning-open", "borderTopWidth", "1px");
+          await eq(".planning-definitie", "borderTopWidth", "1px");
           await eq(".dagkaart.te-vol", "borderLeftWidth", "6px");
           await eq(".blokje.reeks-tol", "backgroundColor", "rgb(212, 154, 69)");
           await eq(".rk-zone-1", "fill", "rgb(241, 248, 244)");
@@ -80,8 +87,8 @@ try {
           await eq(".leg-lijn.leg-setting", "borderTopColor", "rgb(107, 119, 133)");
           console.log("OK 139.3g: planning en grafiekpalet C", width);
           await page.locator("#scherm").evaluate(el => { el.innerHTML = '<div class="beheer-indeling"><nav class="stappenlijst"><a aria-current="page">Stap</a></nav><section class="blok formulier-blok beheer-definitie"><label>Naam<input type="text"></label></section></div><div class="tegel beheer-gebeurtenis nadruk"><span class="tegel-getal">Back-up</span></div><ul class="serverstatus"><li class="status-fout">Actie nodig</li><li class="status-let_op">Let op</li></ul>'; });
-          await eq(".beheer-definitie", "borderTopColor", "rgb(11, 46, 89)");
-          await eq(".beheer-gebeurtenis", "borderTopColor", "rgb(242, 140, 40)");
+          await eq(".beheer-definitie", "borderTopWidth", "1px");
+          await eq(".beheer-gebeurtenis", "borderTopColor", "rgb(27, 36, 48)");
           await eq(".beheer-definitie input", "borderTopLeftRadius", "4px");
           assert.ok(await page.locator(".beheer-definitie input").evaluate(e => e.getBoundingClientRect().height >= 44));
           await eq(".serverstatus .status-fout", "borderLeftWidth", "6px");
@@ -93,10 +100,9 @@ try {
         if (frontend === "invoer") {
           await page.locator("dialog").evaluate(e => e.close());
           await page.locator("#scherm").evaluate(el => { el.innerHTML = '<a class="tegel bezig">Stap 1 · bezig</a><a class="tegel leeg">Stap 2 · niets klaar</a><div class="veld" data-markering="buiten_tolerantie"><div class="veld-code">Temperatuur</div><div class="veld-invoer"><label>Gemeten<input type="text"></label></div><span class="label label-buiten_tolerantie">Buiten tolerantie</span></div><div class="veld" data-markering="buiten_grens">Buiten grens</div><div class="rij wachtrij-fout">Geweigerd</div>'; });
-          await eq(".tegel.bezig", "borderTopColor", "rgb(242, 140, 40)");
-          await eq(".tegel.bezig", "borderLeftColor", "rgb(31, 95, 191)");
+                    await eq(".tegel.bezig", "borderLeftColor", "rgb(31, 95, 191)");
           await eq(".tegel.bezig", "borderLeftWidth", "6px");
-          await eq(".tegel.bezig", "borderTopWidth", "3px");
+          await eq(".tegel.bezig", "borderTopWidth", "1px");
           await eq(".tegel.bezig", "borderTopLeftRadius", "8px");
           await eq('.veld[data-markering="buiten_tolerantie"]', "borderTopStyle", "dashed");
           await eq('.veld[data-markering="buiten_grens"]', "borderTopStyle", "solid");

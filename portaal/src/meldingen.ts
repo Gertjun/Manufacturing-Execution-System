@@ -1,5 +1,5 @@
 // Meldingen: wat iemand in deze rol moet weten (waarde buiten de grens, beoordeling, keurresultaat, afwijkend lot).
-// De teller in het menu ververst elke minuut; een nieuwe melding verschijnt ook even onderin beeld.
+// De teller in de vaste balk ververst elke minuut; een nieuwe melding verschijnt ook even onderin beeld.
 import { h, laden, melding as toast, toon, vastHouden } from "../../gedeeld/ui";
 import { haal, sessie, stuur, magMeldingen } from "./basis";
 import { afgekapt, fout, kop } from "./kwaliteit/schermen";
@@ -23,14 +23,12 @@ let gezien = new Set<string>();
 let timer: number | undefined;
 let eersteKeer = true;
 
-/** Teller voor in het menu; ververst zichzelf. */
-export function meldingTeller(): HTMLElement {
-  teller = h("span", { class: "teller", "aria-label": "ongelezen meldingen" });
-  void ververs();
-  return teller;
+/** Teller voor in de vaste balk; refreshMessages vult hem en herhaalt dat elke minuut. */
+export function messageCounter(): HTMLElement {
+  return teller = h("span", { class: "teller", "aria-label": "ongelezen meldingen" });
 }
 
-async function ververs() {
+export async function refreshMessages() {
   clearTimeout(timer);
   if (!heeftMeldingen() || !sessie.geldig()) return;
   const token = sessie.token;
@@ -43,7 +41,7 @@ async function ververs() {
     r.meldingen.forEach((m) => gezien.add(m.id));
     eersteKeer = false;
   } catch { /* volgende keer opnieuw */ }
-  timer = window.setTimeout(ververs, 60_000);
+  timer = window.setTimeout(refreshMessages, 60_000);
 }
 
 export function stopMeldingen() {

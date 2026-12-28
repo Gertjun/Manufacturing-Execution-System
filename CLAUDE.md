@@ -105,6 +105,7 @@ Let op: deze skills willen vaak connectors (ERP, CMMS, Microsoft 365) of bedrijf
 - Plandag (D201): een batch met een `geplande_dag` in de toekomst start alleen na naar voren halen. Een fixture plant op vandaag, of zet `geplande_dag` als eigenaar terug. De generator doet dat zelf na elke uitgifte (`makeDue` in `kern.ts`).
 - Werkpakket (D201): vastgehouden lots staan in `held_lots`, nooit in `lots`; oudere schermen lezen alles in `lots` als startbaar.
 - Getalveld (D202): een veld uit `decimalField` toont een komma, maar `value` geeft de tekst met een punt. Lees en vul dus gewoon via `value`; wat er echt staat, lees je in een proef via de setter van `HTMLInputElement.prototype`.
+- Vaste balk (D203): naam, Meldingen, Hulp en Afmelden staan in `#topbar` (portalen) en `#balk` (invoerscherm), niet meer in `#menu`. Het menu bevat alleen het gekozen portaal; een proef kiest een ander portaal met een tegel of rechtstreeks adres. "Wachtwoord wijzigen" en "Alle portalen" zitten achter `.account-button`. Balk en menu blijven staan tijdens het laden: wacht op de inhoud van `#scherm`.
 - Nieuw scherm (D202): zet de route in `tests/screen-routes.mjs`. `keyboard.mjs` keurt ook teksten af als "1 batches", "3 l", een ruwe computertijd of "werkvrijgave". Gebruik `wordFor` en `readableUnit` uit `gedeeld/notatie.ts`.
 - Start met verwachting (D177): `expected_attempt` telt alle registraties van die stap voor de batch of het lot, niet de kolom `poging` (die telt soms per receptfase).
 ## MES-architectuur (D89)

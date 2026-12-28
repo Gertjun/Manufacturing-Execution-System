@@ -46,7 +46,7 @@ try {
   await page.getByRole("link", { name: "Hulp voor jouw rol" }).click();
   await page.locator(".hulp h1").waitFor();
   check("Vanaf de startpagina: hulp voor de eigen rol", (await page.locator(".hulp h1").innerText()) === "Hulp voor de beheerder");
-  check("Hulp staat ook in het menu", (await page.locator("#menu a", { hasText: "Hulp" }).count()) === 1);
+  check("Hulp staat in de vaste balk en is daar de huidige pagina", (await page.locator("#topbar").getByRole("link", { name: "Hulp" }).getAttribute("aria-current")) === "page");
   const rollen = await page.locator("#hulp-rol option").evaluateAll((os) => os.map((o) => o.value));
   check("Keuze uit alle rollen met hulp", rollen.join(",") === "operator,ploegleider,kwaliteit,productiemanager,planner,beheerder,analist", rollen.join(","));
   await page.selectOption("#hulp-rol", "planner");

@@ -169,7 +169,8 @@ try {
   await page.waitForTimeout(300);
   await shot("04b-regelkaart-S9.2-PRD-C", false);
   // W46-12-A (D147, herzien in D154): S9.2 is een procesmeting; die staat in Process Engineering, zonder keuze Soort.
-  await page.locator("#menu").getByRole("link", { name: "Procesregelkaarten" }).click();
+  await page.goto(`${BASIS}/portaal/#/engineering/regelkaarten`);
+  check("Menu toont alleen het gekozen portaal (D203)", (await page.locator("#menu .menu-portaal").allInnerTexts()).join() === "Process Engineering");
   await page.getByRole("heading", { name: "Procesregelkaarten" }).waitFor();
   await page.locator(".tabel tbody tr", { hasText: "S9.2 Gewicht" }).waitFor();
   check("Geen keuze Soort meer", (await page.getByLabel("Soort").count()) === 0);

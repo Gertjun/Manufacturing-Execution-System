@@ -144,10 +144,16 @@ try {
     await page.reload();
     await page.getByRole("heading", { name: /^Welkom/ }).waitFor();
     assert.deepEqual(await ids(".starttegel[data-portaal]"), expected);
-    assert.deepEqual(await ids("#menu .menu-portaal[data-portaal]"), expected);
-    assert.equal(await page.locator("#menu .mes-merk").innerText(), "MES");
-    assert.ok((await page.locator("#menu .mes-versie").innerText()).startsWith("Versie "));
-    assert.ok((await page.locator("#menu .mes-gebruiker").innerText()).length > 0);
+    // D203: de tegels zijn de keuze; links staat geen tweede lijst met portalen.
+    assert.equal(await page.locator("#menu").isVisible(), false);
+    assert.equal(await page.locator("#topbar .mes-merk").innerText(), "MES");
+    assert.ok((await page.locator("#topbar .mes-gebruiker").innerText()).length > 0);
+    assert.ok(await page.locator("#topbar").getByRole("button", { name: "Afmelden" }).isVisible());
+    await page.locator(".account-button").press("Enter");
+    assert.ok((await page.locator(".account-panel .mes-versie").innerText()).startsWith("Versie "));
+    await page.keyboard.press("Escape");
+    assert.equal(await page.locator(".account-panel").isVisible(), false);
+    assert.equal(await page.locator(".account-button").evaluate(el => document.activeElement === el), true);
   };
   const checkAanmeldkaart = async () => {
     const card = page.locator(".mes-aanmeldkaart");
@@ -156,7 +162,7 @@ try {
     assert.equal(await card.locator(".mes-aanmeldmerk").innerText(), "MES · Manufacturing Execution System");
     const css = await card.evaluate(el => ({ bg: getComputedStyle(el).backgroundColor, top: getComputedStyle(el).borderTopColor, radius: getComputedStyle(el).borderTopLeftRadius, width: el.getBoundingClientRect().width }));
     assert.equal(css.bg, "rgb(255, 255, 255)");
-    assert.equal(css.top, "rgb(11, 46, 89)");
+    assert.equal(css.top, "rgb(201, 208, 215)"); // D203: geen gekleurde rand
     assert.equal(css.radius, "8px");
     assert.ok(css.width <= 440);
     assert.equal(await card.locator("input[type=password]").getAttribute("autocomplete"), "current-password");
@@ -165,14 +171,25 @@ try {
   await checkAanmeldkaart();
   await set(page, { "portaal.token": A, "invoer.pc": "PC-01" });
   await landing(["invoer", "kwaliteit"]);
-  console.log("OK P01/P02: kwaliteitsprojectie, identieke portalsets");
+  console.log("OK P01/P02: kwaliteitsprojectie, vaste balk zonder tweede portaallijst");
   projection = personal(["inspection.read"]);
   await landing(["kwaliteit"]);
   projection = personal(["inspection.read"], [{ product: "P1", permission: "inspection.record" }], false);
   await landing(["kwaliteit"]);
   projection = personal([], [{ product: "P1", permission: "recipe.draft.manage" }]);
   await landing(["engineering"]);
-  assert.equal(await page.locator("#menu [data-portaal=beheer]").count(), 0);
+  assert.equal(await page.locator(".starttegel-beheer").count(), 0);
+  // D203: in een portaal alleen de eigen onderdelen; bij Hulp blijft dat menu staan, de balk verandert niet van plek.
+  await page.locator(".starttegel-engineering").click();
+  await page.locator("#menu [aria-current=page]").waitFor();
+  assert.deepEqual(await ids("#menu .menu-portaal"), ["engineering"]);
+  const barLeft = () => page.locator("#topbar .account").evaluate(el => el.getBoundingClientRect().left);
+  const before203 = await barLeft();
+  await page.locator("#topbar").getByRole("link", { name: "Hulp" }).click();
+  await page.locator(".hulp h1").waitFor();
+  assert.deepEqual(await ids("#menu .menu-portaal"), ["engineering"]);
+  assert.equal(await page.locator("#menu [aria-current=page]").count(), 0);
+  assert.equal(await barLeft(), before203);
   console.log("OK P03/P04: beperkte rechten, gekoppelde persoon, geen globaal materiaalbeheer");
   // Geïsoleerd schermbewijs voor Process Engineering, zonder mutaties of database.
   await page.goto(origin + "/portaal/#/engineering/recepten");
@@ -360,7 +377,7 @@ try {
   await set(page, { "invoer.token": OLD, "invoer.operatornaam": "ander" });
   binding = "deny";
   const before = exchanges;
-  await page.locator("#menu [data-portaal=invoer]").click();
+  await page.locator(".starttegel-invoer").click();
   await page.getByLabel("Gebruikersnaam").waitFor();
   assert.equal(exchanges, before+1);
   assert.equal(await stored(page,"invoer.token"), null);

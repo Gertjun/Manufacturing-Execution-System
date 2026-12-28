@@ -17,10 +17,25 @@ import { startScanner, wisScanActie } from "./scan";
 import { hulpScherm, wachtwoordWijzigen } from "./schermen/hulp";
 import { volgNummers } from "../../gedeeld/nummers";
 import { explainPage } from "../../gedeeld/explain";
-import { mesMerk, mesVersie, mesGebruiker } from "../../gedeeld/mes-identiteit";
+import { mesMerk, mesVersie } from "../../gedeeld/mes-identiteit";
+import { accountMenu, messagesLink, updateBar } from "../../gedeeld/topbar";
 
 // ---------- Statusbalk ----------
 let laatsteStatus: Status | null = null;
+
+/** Hetzelfde accountmenu blijft staan zolang dezelfde persoon is ingelogd; een statusverversing sluit het dus niet. */
+let accountFor = "", accountBox: HTMLElement | null = null;
+function account(name: string): HTMLElement {
+  if (!accountBox || accountFor !== `${sessie.token}|${name}`) {
+    accountFor = `${sessie.token}|${name}`;
+    accountBox = accountMenu(name, "balk-eigen-naam", [
+      h("a", { class: "only-narrow", href: "#/hulp" }, "Hulp"),
+      h("a", { href: "../portaal/index.html#/" }, "Alle portalen"),
+      h("a", { href: "#/wachtwoord" }, "Wachtwoord wijzigen"),
+      h("button", { type: "button", class: "only-narrow", onclick: () => void afmelden() }, "Afmelden")]);
+  }
+  return accountBox;
+}
 
 function tekenBalk() {
   const balk = document.getElementById("balk")!;
@@ -57,46 +72,35 @@ function tekenBalk() {
   }
 
   const actief = (r: string) => (route === r || (r === "stappen" && route === "stap") ? "page" : undefined);
-  const naam = () => ingelogd && sessie.operatornaam
-    ? mesGebruiker(sessie.operatornaam, "balk-wie balk-eigen-naam")
-    : null;
-  const meldingenLink = (klasse?: string) => heeftMeldingen()
-    ? h("a", { href: "#/meldingen", class: klasse, "aria-current": actief("meldingen") },
-        "Meldingen", ongelezen() ? h("span", { class: "balk-teller" }, ongelezen()) : null)
-    : null;
+  const unread = () => ongelezen() ? h("span", { class: "balk-teller" }, ongelezen()) : null;
 
   // Breed scherm (pc, tablet, liggende telefoon): alles in de balk bovenaan. Telefoon staand (D64): bovenaan
   // alleen pc, naam en verbinding; de navigatie staat onderaan binnen duimbereik, de rest onder "Meer".
-  const delen: (Node | null)[] = [
-    h("div", { class: "balk-naam" }, mesMerk(), h("span", { class: sessie.pc ? "alleen-breed" : undefined }, "Production Execution"), sessie.pc ? h("span", { class: "balk-pc" }, sessie.pc) : null),
+  const link = (href: string, name: string, key: string, extra = "") => h("a", { class: `bar-link ${extra}`.trim(), href, "aria-current": actief(key) }, name);
+  updateBar(balk, [
+    h("div", { class: "balk-naam" }, mesMerk(), sessie.pc ? h("span", { class: "balk-pc" }, sessie.pc) : null),
     // 58: de verbindingsstatus staat altijd op dezelfde plek, direct na de pc.
     verbinding,
+    h("span", { class: "bar-end" }),
     ingelogd
       ? h("nav", { class: "balk-nav alleen-breed", "aria-label": "Hoofdmenu" },
-          h("a", { href: "#/stappen", "aria-current": actief("stappen") }, "Stappen"),
-          h("a", { href: "#/zoek", "aria-current": actief("zoek") }, "Zoeken"),
-          heeftRecht("handover.read") ? h("a", { href: "#/overdracht", "aria-current": actief("overdracht") }, "Overdracht") : null,
-          h("a", { href: "#/hulp", "aria-current": actief("hulp") }, "Hulp"),
-          meldingenLink())
+          link("#/stappen", "Stappen", "stappen"),
+          link("#/zoek", "Zoeken", "zoek"),
+          heeftRecht("handover.read") ? link("#/overdracht", "Overdracht", "overdracht") : null,
+          heeftMeldingen() ? messagesLink(unread(), route === "meldingen") : null,
+          link("#/hulp", "Hulp", "hulp", "only-wide"))
       : null,
-    naam(),
-    // Ploegleiders gebruiken ook de portalen: terug naar de startpagina (D54).
-    ingelogd
-      ? h("a", { class: "balk-wie alleen-breed", href: "../portaal/index.html#/" }, "Portalen")
-      : null,
-    ingelogd
-      ? h("button", { class: "balk-wie alleen-breed", onclick: () => void afmelden() }, "Afmelden")
-      : null,
-  ];
-  balk.replaceChildren(...(delen.filter(Boolean) as Node[]));
+    ingelogd && sessie.operatornaam ? account(sessie.operatornaam) : null,
+    ingelogd ? h("button", { type: "button", class: "bar-button only-wide", onclick: () => void afmelden() }, "Afmelden") : null,
+  ]);
   tekenOnderbalk(ingelogd ? [
     h("a", { href: "#/stappen", "aria-current": actief("stappen") }, "Stappen"),
     h("a", { href: "#/zoek", "aria-current": actief("zoek") }, "Zoeken"),
     heeftRecht("handover.read") ? h("a", { href: "#/overdracht", "aria-current": actief("overdracht") }, "Overdracht") : null,
-    meldingenLink(),
+    heeftMeldingen() ? h("a", { href: "#/meldingen", "aria-current": actief("meldingen") }, "Meldingen", unread()) : null,
   ] : null, [
     h("a", { href: "#/hulp" }, "Hulp"),
-    h("a", { href: "../portaal/index.html#/" }, "Portalen"),
+    h("a", { href: "../portaal/index.html#/" }, "Alle portalen"),
     h("button", { type: "button", onclick: () => void afmelden() }, "Afmelden"),
     mesVersie(),
   ]);

@@ -5,6 +5,7 @@
 @import "../../gedeeld/tokens.css";
 @import "../../gedeeld/knoppen.css";
 @import "../../gedeeld/componenten.css";
+@import "../../gedeeld/topbar.css";
 
 :root {
   --ruimte: var(--space-4);
@@ -27,34 +28,13 @@ a { color: var(--actie); }
 /* Een batch- of lotnummer breekt nooit af bij het streepje (D64). */
 .nummer { white-space: nowrap; }
 
-/* ---------- Statusbalk ---------- */
-#balk {
-  position: sticky; top: 0; z-index: 10;
-  background: var(--mes-structuur); color: var(--op-kleur);
-  display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap;
-  /* Ruimte voor de notch en afgeronde hoeken van een telefoon (safe-area, D64). */
-  padding: max(var(--space-2), env(safe-area-inset-top)) max(var(--ruimte), env(safe-area-inset-right)) var(--space-2) max(var(--ruimte), env(safe-area-inset-left));
-}
-#balk a { color: var(--op-kleur); }
-.balk-naam { font-weight: 700; display: flex; gap: var(--space-2); align-items: baseline; min-width: 0; flex-wrap: wrap; }
-.balk-naam .mes-merk { border-right: 1px solid var(--lijn-op-donker); padding-right: var(--space-2); }
-.balk-versie { align-self: center; }
-#balk .balk-nav { flex-wrap: wrap; }
-#balk .balk-eigen-naam { max-width: 100%; }
-.balk-pc { font-weight: 400; color: var(--op-donker-zacht); }
+/* ---------- Statusbalk (vaste balk: gedeeld/topbar.css) ---------- */
+#balk { --bar-height: 60px; --bar-margin: var(--ruimte); flex-wrap: wrap; } /* een lange storingsmelding mag een tweede regel maken */
+.balk-naam { display: flex; gap: var(--space-3); align-items: baseline; }
+.balk-pc { color: var(--op-donker-zacht); white-space: nowrap; }
 .balk-nav { display: flex; gap: var(--space-1); }
-.balk-nav a { text-decoration: none; padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); }
-.balk-nav a:hover { background: var(--menu-hover); }
-.balk-nav a[aria-current="page"] { background: var(--mes-menu-actief); box-shadow: inset 0 -3px var(--mes-uitvoering); }
-#balk :focus-visible, #onderbalk :focus-visible { outline-color: var(--mes-focus-donker); }
-.balk-knop { font: inherit; color: var(--op-kleur); background: transparent; border: 1px solid var(--lijn-sterk); border-radius: var(--radius-sm); padding: var(--space-2) var(--space-3); cursor: pointer; }
-.balk-knop:hover { background: var(--menu-actief); }
-.balk-wie { background: transparent; color: var(--op-kleur); border: 1px solid var(--lijn-sterk); border-radius: var(--radius-sm); padding: var(--space-2) var(--space-3); font: inherit; cursor: pointer; }
-.verbinding { display: inline-flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); text-decoration: none; font-weight: 700; }
+.verbinding { color: var(--op-kleur); display: inline-flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); text-decoration: none; font-weight: 700; }
 .verbinding::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--ok-op-donker); }
-@media screen { .balk-naam + .verbinding { margin-right: auto; } }
-/* 58: op een smallere pc verdwijnt de naam van het onderdeel; de balk blijft één regel. */
-@media screen and (max-width: 1400px) { .balk-naam .alleen-breed { display: none; } }
 .verbinding.uit { background: repeating-linear-gradient(-45deg, var(--signaal) 0 12px, var(--inkt) 12px 24px); color: var(--inkt); }
 .verbinding.uit span { background: var(--signaal); padding: var(--space-1) var(--space-2); border-radius: var(--radius-xs); }
 .verbinding.uit::before { background: var(--grens); box-shadow: 0 0 0 2px var(--signaal); }
@@ -75,7 +55,7 @@ a { color: var(--actie); }
   font: inherit; font-weight: 700; min-height: calc(var(--doel-min) + var(--space-2)); padding: 0 var(--space-5);
   cursor: pointer; white-space: nowrap;
 }
-.knop-klein { display: inline-flex; align-items: center; justify-content: center; min-height: var(--doel-min); padding: 0 var(--space-3); font-size: var(--text-sm); }
+.knop-klein { display: inline-flex; align-items: center; justify-content: center; min-height: var(--doel-min); padding: 0 var(--space-3); }
 .knoppen { display: flex; gap: var(--space-3); justify-content: flex-end; flex-wrap: wrap; margin-top: var(--space-4); }
 
 /* ---------- Keuzerasters (pc, namen) ---------- */
@@ -92,7 +72,7 @@ a { color: var(--actie); }
 .route.lot { grid-template-columns: repeat(3, 1fr); max-width: 60%; }
 .tegel {
   display: grid; grid-template-columns: 1fr; row-gap: var(--space-1);
-  text-decoration: none; color: var(--inkt); background: var(--vlak); border: 2px solid var(--lijn);
+  text-decoration: none; color: var(--inkt); background: var(--vlak); border: 1px solid var(--lijn);
   border-radius: var(--radius-sm); padding: var(--space-3) var(--space-3); min-height: 92px;
 }
 .tegel:hover { border-color: var(--actie); }
@@ -115,7 +95,7 @@ a { color: var(--actie); }
 .lijst { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
 .rij {
   display: flex; align-items: center; justify-content: space-between; gap: var(--space-4);
-  background: var(--vlak); border: 2px solid var(--lijn); border-radius: var(--radius-sm); padding: var(--space-2) var(--space-4); min-height: var(--space-8);
+  background: var(--vlak); border: 1px solid var(--lijn); border-radius: var(--radius-sm); padding: var(--space-2) var(--space-4); min-height: var(--space-8);
 }
 .rij a, a.rij { color: inherit; text-decoration: none; }
 a.rij:hover { border-color: var(--actie); }
@@ -127,17 +107,17 @@ label.rij input[type="checkbox"] { width: 28px; height: 28px; accent-color: var(
 .rij.gekozen { border-color: var(--actie); background: var(--actie-vlak); }
 
 /* ---------- Labels voor status en markering ---------- */
-.label { display: inline-block; font-size: var(--text-sm); font-weight: 700; padding: var(--space-1) var(--space-2); border: 2px solid currentColor; white-space: nowrap; }
+.label { display: inline-block; font-weight: 700; white-space: nowrap; }
 .label-ok { color: var(--ok); }
 .label-buiten_tolerantie { color: var(--tol); }
-.label-buiten_grens { color: var(--grens); background: var(--grens-vlak); }
-.label-wacht { color: var(--inkt); background: var(--signaal); border-color: var(--signaal); }
+.label-buiten_grens { color: var(--grens); }
+.label-wacht { color: var(--inkt); background: var(--signaal); }
 /* Bevinding 56: geel alleen als iemand iets moet doen; gewoon wachten of een oudere stand is neutraal. */
-.label-info { color: var(--inkt); background: var(--lijn-zacht); border-color: transparent; }
+.label-info { color: var(--inkt); background: var(--lijn-zacht); }
 .label-open { color: var(--actie); }
 .label-afgerond { color: var(--inkt-zacht); }
 /* #169 pakket 2 (D171): eigen start die de server weigerde; opnieuw starten kan. */
-.label-refused { color: var(--grens); background: var(--grens-vlak); }
+.label-refused { color: var(--grens); }
 .label-earlier { color: var(--inkt); background: var(--signaal-vlak); }
 .notice-earlier { padding: var(--space-3); border-left: var(--mes-linkeraccent) solid var(--signaal); background: var(--signaal-vlak); margin: var(--space-3) 0; }
 
@@ -145,7 +125,7 @@ label.rij input[type="checkbox"] { width: 28px; height: 28px; accent-color: var(
 .formulier { display: grid; gap: var(--space-2); margin-top: var(--space-4); }
 .veld {
   display: grid; grid-template-columns: minmax(220px, 1.2fr) 2fr auto; gap: var(--space-4); align-items: center;
-  background: var(--vlak); border: 2px solid var(--lijn); border-radius: var(--radius-sm); padding: var(--space-3) var(--space-4);
+  background: var(--vlak); border: 1px solid var(--lijn); border-radius: var(--radius-sm); padding: var(--space-3) var(--space-4);
 }
 .veld[data-markering="buiten_tolerantie"] { border-color: var(--tol); }
 .veld[data-markering="buiten_grens"] { border-color: var(--grens); }
@@ -194,7 +174,7 @@ html:has(.balk-onder) { scroll-padding-bottom: 7rem; }
 .inlog label, .wachtwoord-kiezen label { display: grid; gap: var(--space-1); }
 .inlog input, .wachtwoord-kiezen input { width: 100%; }
 .nieuw + .lijst, .nieuw + .leeg { margin-top: var(--space-3); }
-.nieuw { display: flex; gap: var(--space-3); align-items: end; flex-wrap: wrap; background: var(--vlak); border: 2px solid var(--lijn); border-radius: var(--radius-sm); padding: var(--space-4); }
+.nieuw { display: flex; gap: var(--space-3); align-items: end; flex-wrap: wrap; background: var(--vlak); border: 1px solid var(--lijn); border-radius: var(--radius-sm); padding: var(--space-4); }
 .nieuw label { display: grid; gap: var(--space-1); }
 
 /* ---------- Vensters en meldingen ---------- */
@@ -291,16 +271,12 @@ html:has(.balk-onder) { scroll-padding-bottom: 7rem; }
 .stilstand-blok p { margin: 0; }
 .kop-rechts { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
 
-/* Eigen account (D53): de naam is geen knop. */
-.balk-eigen-naam { cursor: default; border-color: transparent; font-weight: 700; }
-a.balk-wie { text-decoration: none; display: inline-flex; align-items: center; }
-
 /* Keuring door Kwaliteit (#64): tekst draagt de betekenis, kleur helpt */
 .label-kwaliteit { color: var(--actie); font-size: var(--text-sm); }
 .label-keuring-open { color: var(--tol); margin-left: var(--space-2); }
 .label-keuring-vrijgegeven { color: var(--ok); }
 .label-keuring-herbewerken { color: var(--tol); }
-.label-keuring-afgekeurd { color: var(--grens); background: var(--grens-vlak); }
+.label-keuring-afgekeurd { color: var(--grens); }
 .keuring-blok { margin-bottom: var(--space-5); }
 /* Startscherm Kwaliteit (#88): per dag wat eraan komt. */
 .verwacht-dag { font-size: var(--text-md); margin: var(--space-3) 0 var(--space-2); }
@@ -319,15 +295,25 @@ a.balk-wie { text-decoration: none; display: inline-flex; align-items: center; }
    Smal (telefoon staand): compacte balk bovenaan, navigatie onderaan binnen duimbereik.
    Laag (telefoon liggend): de balk scrolt mee weg, zodat er hoogte overblijft voor de invoer. */
 #onderbalk { display: none; }
+/* Tablet: Hulp en Afmelden staan onder de naam en van Meldingen blijft de bel met het aantal, zodat alles op één regel past. */
+@media screen and (max-width: 1099px) {
+  /* De naam wordt als eerste korter; een storingsmelding blijft leesbaar. */
+  #balk { flex-wrap: nowrap; }
+  #balk .account { flex: 0 100 auto; min-width: 72px; }
+  #balk:has(.uit, .probleem) .balk-pc { display: none; }
+  #balk .only-wide { display: none !important; }
+  #balk .only-narrow { display: flex !important; }
+  #balk .bar-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+}
 @media screen and (max-width: 839px) {
   :root { --ruimte: var(--marge-middel); }
 }
 @media screen and (max-width: 599px) {
   :root { --ruimte: var(--marge-smal); }
   .alleen-breed { display: none !important; }
-  #balk { gap: var(--space-2); padding-bottom: var(--space-1); padding-top: max(var(--space-1), env(safe-area-inset-top)); }
+  #balk { --bar-height: 52px; }
   .balk-naam { font-size: var(--text-sm); }
-  .balk-wie, .verbinding { padding: var(--space-1) var(--space-2); font-size: var(--text-sm); }
+  .verbinding { padding: var(--space-1) var(--space-2); font-size: var(--text-sm); }
   h1 { font-size: var(--text-xl); }
   #scherm { padding-top: var(--space-4); }
 
@@ -362,9 +348,8 @@ a.balk-wie { text-decoration: none; display: inline-flex; align-items: center; }
   .balk-onder .knop { flex: 1 1 auto; }
 }
 @media screen and (max-height: 500px) and (orientation: landscape) {
-  #balk { position: static; gap: var(--space-1) var(--space-2); padding-block: var(--space-1); font-size: var(--text-sm); }
-  .balk-naam .alleen-breed { display: none; }
-  .balk-nav a, .balk-knop, .balk-wie, .verbinding { padding: var(--space-1) var(--space-2); }
+  #balk { position: static; gap: var(--space-2); font-size: var(--text-sm); }
+  .bar-link, .bar-button, .verbinding { padding-inline: var(--space-2); }
   h1 { font-size: var(--text-xl); }
   #scherm { padding-top: var(--space-3); }
   .balk-onder { padding-block: var(--space-1); }
@@ -373,11 +358,9 @@ a.balk-wie { text-decoration: none; display: inline-flex; align-items: center; }
 
 /* 139.3d: B+ voor uitvoering. Actieve selectie, meetstatus en alarmen behouden hun eigen betekenis. */
 @media screen {
-  .tegel:not(.leeg) { border-top: 3px solid var(--mes-uitvoering); }
-  .tegel:not(.leeg):hover { border-top-color: var(--mes-uitvoering); }
   .tegel-nr, .rij-hoofd, .veld-code { color: var(--mes-structuur); }
   .tegel.leeg .tegel-nr { color: var(--inkt-zacht); }
-  .plan, .nieuw, .overdracht-cijfers { border-radius: var(--mes-kaart-radius); border-top: 3px solid var(--mes-uitvoering); }
+  .plan, .nieuw, .overdracht-cijfers { border-radius: var(--mes-kaart-radius); }
   .veld-invoer :is(input[type="text"],select,textarea) { border-radius: var(--radius-xs); max-width: 100%; }
   .veld-invoer > label { min-width: 0; max-width: 100%; font-weight: 700; }
   .veld-invoer label input { font-weight: 400; }
@@ -419,7 +402,7 @@ a.balk-wie { text-decoration: none; display: inline-flex; align-items: center; }
   .registration-head { grid-template-columns: minmax(0, 1fr); }
   .registration-head > .kop-rechts { grid-column: 1; grid-row: auto; justify-content: flex-start; }
 }
-.registration-context { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-5); padding: var(--space-2) var(--space-3); margin-block: var(--space-2); border-inline-start: var(--mes-linkeraccent) solid var(--mes-uitvoering); background: var(--vlak); overflow-wrap: anywhere; min-width: 0; }
+.registration-context { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-5); padding: var(--space-2) var(--space-3); margin-block: var(--space-2); background: var(--vlak); overflow-wrap: anywhere; min-width: 0; }
 .registration-context p { margin: 0; }
 /* #169 pakket 1 (D167): inhoud van achtergebleven invoer, alleen voor een ploegleider. */
 pre.code { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-sm); margin: var(--space-2) 0 0; }
