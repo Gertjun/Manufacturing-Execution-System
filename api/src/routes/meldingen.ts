@@ -20,7 +20,12 @@ const Melding = Type.Object({
 });
 
 // D186: actueel recht op de taak én op het product van de melding.
-const VOOR_MIJ = `notification_permits($1,m.voor_rollen,m.product_id) AND m.aangemaakt_op > now() - interval '${BEWAARTERMIJN}'`;
+// D204: een melding over werk voor Kwaliteit is een taak; die staat er zolang het werk open is, ook na 30 dagen, en niet langer.
+const VOOR_MIJ = `notification_permits($1,m.voor_rollen,m.product_id)
+  AND coalesce(notification_task_open($1,m.soort,m.bron_id,m.product_id), m.aangemaakt_op > now() - interval '${BEWAARTERMIJN}')`;
+// Gelezen zetten mag ook als het werk net is gedaan; anders krijgt iemand een fout op een knop die er nog stond.
+const TE_LEZEN = `notification_permits($1,m.voor_rollen,m.product_id) AND (m.aangemaakt_op > now() - interval '${BEWAARTERMIJN}'
+  OR notification_task_open($1,m.soort,m.bron_id,m.product_id))`;
 
 const routes: FastifyPluginAsyncTypebox = async (app) => {
   const meldingsrecht = async (req: Parameters<typeof personalSession>[0]) => {
@@ -36,7 +41,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       preHandler: meldingsrecht,
       schema: {
         tags: ["meldingen"],
-        description: `Meldingen voor mijn actuele bevoegdheden van de laatste ${BEWAARTERMIJN.replace(" days", " dagen")}, nieuwste eerst.`,
+        description: `Meldingen voor mijn actuele bevoegdheden van de laatste ${BEWAARTERMIJN.replace(" days", " dagen")}, nieuwste eerst. Open werk voor Kwaliteit blijft staan tot het is gedaan.`,
         querystring: Type.Object({
           ongelezen: Type.Optional(Type.Boolean()),
           limiet: Type.Optional(Type.Integer({ minimum: 1, maximum: 500, default: 100 })),
@@ -46,6 +51,8 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
     },
     async (req) => {
       const p = [req.user.sub];
+      // Wat door de tijd een taak wordt (een meting die te lang wacht), ontstaat hier; elke pc vraagt dit elke minuut op.
+      await lees(app.db, "SELECT quality_notifications_refresh()");
       const [{ n }] = await lees<{ n: number }>(
         app.db,
         `SELECT count(*)::int AS n FROM melding m
@@ -73,7 +80,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
     },
     async (req, reply) => {
       await persoonlijkeTransactie(app.db, req, async (tx) => {
-        const { rowCount } = await tx.query(`SELECT 1 FROM melding m WHERE id = $2 AND ${VOOR_MIJ}`, [req.user.sub,req.params.id]);
+        const { rowCount } = await tx.query(`SELECT 1 FROM melding m WHERE id = $2 AND ${TE_LEZEN}`, [req.user.sub,req.params.id]);
         if (!rowCount) throw niet("Melding");
         await tx.query("INSERT INTO melding_gelezen (melding_id, gebruiker_id) VALUES ($1, $2) ON CONFLICT DO NOTHING", [req.params.id, req.user.sub]);
       });

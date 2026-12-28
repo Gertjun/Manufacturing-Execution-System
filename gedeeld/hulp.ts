@@ -18,7 +18,7 @@ const inloggen: HulpDeel = {
 const zonderVerbinding: HulpDeel = {
   kop: "Zonder verbinding",
   punten: [
-    "Werk gewoon door. Rechtsboven staat \"Geen verbinding\" en hoeveel acties wachten. Ze gaan later mee, met het tijdstip van invoer en jouw naam.",
+    "Werk gewoon door. Linksboven staat \"Geen verbinding\" en hoeveel acties wachten. Ze gaan later mee, met het tijdstip van invoer en jouw naam.",
     "Wis de browsergegevens niet en gebruik geen privévenster: dan gaat wat wacht verloren.",
     "Zoeken, correcties en inloggen vragen wel verbinding.",
     "Staat er \"geweigerd\"? Klik erop en laat het de ploegleider zien. Is je start geweigerd, druk dan met verbinding in de stap op Opnieuw starten.",
@@ -31,7 +31,7 @@ const RECIPE_EQUIPMENT_HINT = "Bij \"Recept: …\" vul je ook de gebruikte hoeve
 const stapDoen: HulpDeel = {
   kop: "Een stap doen",
   punten: [
-    "Kies bij Stappen jouw stap: bovenaan wat bezig is (ook van de vorige ploeg: Verder invullen), daaronder wat klaar is om te starten.",
+    "Kies bij Stappen jouw stap: links wat bezig is (ook van een collega: Overnemen), rechts wat klaar is om te starten.",
     "Druk bij de batch op Start. Vul de waarden en de partijnummers van de grondstoffen in. Tijdens het typen zie je of een waarde buiten tolerantie (oranje) of buiten grens (rood) valt.",
     RECIPE_EQUIPMENT_HINT,
     "Druk op Opslaan, en als alles is ingevuld op Stap afronden. Een opgeslagen waarde wijzigt alleen de ploegleider (correctie).",
@@ -45,16 +45,16 @@ const eersteEnLot: HulpDeel = {
   kop: "Stap 1 en het lot",
   punten: [
     "In stap 1 start je een uitgegeven of geplande batch. Zelf een batch aanmaken kan niet meer; ook spoedwerk loopt via de ploegleider (werkuitgifte).",
-    "In de lotstap worden batches van één product één lot; welke en hoeveel staat bij het lot (afwijken vraagt een reden). Nog geen lot? De planner of ploegleider deelt in. Niet ongedaan te maken. \"PS17 (2e)\": het lot doet die stap voor de tweede keer.",
+    "In de lotstap worden batches van één product één lot; welke en hoeveel staat bij het lot (afwijken vraagt een reden). Nog geen lot? De planner of ploegleider deelt in. Niet ongedaan te maken. \"2e van 2\": het lot doet die stap voor de tweede keer.",
   ],
 };
 
 const scannenEnMeer: HulpDeel = {
   kop: "Scannen, etiket, stilstand, overdracht",
   punten: [
-    "Handscanner: scan in een stap, buiten een invoerveld. Een batch die bezig is, opent; die klaarstaat, start; in stap 16 wordt hij aangevinkt.",
-    "Etiket: open de batch en druk op Etiket printen.",
-    "Stilstand: druk in de stap op Stilstand melden en kies de stap of een middel (alleen met verbinding) en de oorzaak. Loopt het weer: Beëindigen. Schrijf bij een middel op wat er is hersteld.",
+    "Handscanner: scan in een stap, buiten een invoerveld. Een batch die bezig is, opent; die klaarstaat, start.",
+    "Etiket: open de batch en druk op Etiket.",
+    "Stilstand: druk in de stap op Stilstand melden en kies de stap of een middel (alleen met verbinding) en de oorzaak. Tot je de stilstand beëindigt, start er niets. Schrijf bij een middel op wat er is hersteld.",
     "Begin van de dienst: lees de overdracht van de vorige ploeg bovenaan Stappen en druk op Gelezen. Eind van de dienst: Overdracht, vul bijzonderheden en aandachtspunten in, Overdracht opslaan. Daarna Afmelden.",
   ],
 };

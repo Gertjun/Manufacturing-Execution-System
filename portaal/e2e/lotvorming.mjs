@@ -179,6 +179,7 @@ try {
   if (await pc.isVisible()) await pc.click();
   await done.waitFor();
   await page.goto(`${BASIS}/invoer/#/reg/${reg.id}`);
+  await page.locator(".step-more > summary").click(); // het recept staat achter Meer over deze stap (D203)
   await page.getByText(`Lot-Control Recipe van lot ${reg.lotnummer}`).waitFor();
   const screenText = await page.locator("main").innerText();
   check("Het invoerscherm noemt het lotcontract", screenText.includes(`Lot-Control Recipe van lot ${reg.lotnummer}`));
@@ -229,6 +230,8 @@ try {
   const [na] = await q(`SELECT r.id FROM fabriek.stapregistratie r JOIN fabriek.recipe_procedural_element e ON e.id = r.procedural_element_id
       WHERE r.lot_id = $1 AND e.code = 'PS17-NA'`, [repeat.lot]);
   await page.goto(`${BASIS}/invoer/#/reg/${na.id}`);
+  await page.getByRole("heading", { name: repeat.lotnummer }).waitFor();
+  await page.locator(".step-more > summary").click();
   await page.getByText(/Receptfase PS17-NA/).waitFor();
   const naText = await page.locator("main").innerText();
   check("Het invoerscherm toont de tweede PS17", naText.includes("PS17 (2e)"), naText.slice(0, 400));
@@ -239,7 +242,7 @@ try {
   check("De testdata bevat verpakken met een gekozen lijn", !!packed);
   await page.goto(`${BASIS}/invoer/#/reg/${packed.id}`);
   await page.getByRole("heading", { name: "Middelen" }).waitFor();
-  const lineRow = await page.locator(".veld").filter({ hasText: "LIJN Verpakkingslijn" }).innerText();
+  const lineRow = await page.locator('.veld[data-code="LIJN"]').innerText();
   check("Het invoerscherm toont de gekozen lijn", lineRow.includes(packed.code), lineRow);
   await shot("03-verpakken");
 
@@ -263,7 +266,7 @@ try {
     request.onerror = () => fail(request.error);
     request.onsuccess = () => { const all = request.result.transaction("wachtrij").objectStore("wachtrij").getAll(); all.onsuccess = () => { ok(all.result.length); request.result.close(); }; };
   }));
-  const row = page.locator(".veld").filter({ hasText: "LIJN Verpakkingslijn" });
+  const row = page.locator('.veld[data-code="LIJN"]');
   const chooseButton = row.getByRole("button", { name: "Kiezen", exact: true });
   const notice = page.getByText("Een middel kiezen kan alleen met verbinding.");
   const reopen = async () => {

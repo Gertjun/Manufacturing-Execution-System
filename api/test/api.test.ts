@@ -1637,9 +1637,16 @@ describe("Meldingen", () => {
     const pl = await login("ploegleider2");
     const kw = await login("kwaliteit1");
     const pn = await login("planner1");
-    for (const t of [pl, kw, pn]) await verzoek("POST", "/meldingen/alles-gelezen", t);
+    for (const t of [pl, kw, pn]) {
+      await verzoek("GET", "/meldingen", t); // D204: bij het openen komen ook de taken erbij die nu klaarstaan
+      await verzoek("POST", "/meldingen/alles-gelezen", t);
+    }
     assert.equal((await verzoek("GET", "/meldingen", op)).status, 403);
-    for (const name of ["mes.system","mes.security.a","mes.quality"]) {
+    const meter = await login("mes.quality");
+    const own = await verzoek("GET", "/meldingen", meter); // D204: wie meet, krijgt meldingen over metingen
+    assert.equal(own.status, 200);
+    assert.ok(own.body.meldingen.every((x: any) => ["keuring", "keuring_klaar", "meting_te_laat", "wacht_kwaliteit"].includes(x.soort)));
+    for (const name of ["mes.system","mes.security.a"]) {
       const t = await login(name);
       assert.equal((await verzoek("GET", "/meldingen", t)).status, 403);
       assert.equal((await verzoek("POST", "/meldingen/alles-gelezen", t)).status, 403);

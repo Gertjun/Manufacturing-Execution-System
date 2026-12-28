@@ -121,6 +121,7 @@ try {
       const open=document.querySelector("dialog[open]");
       const what=open.querySelector("#v-wat");
       if(what)what.value=eq.id;
+      open.querySelector("#v-oorzaak").value="STOR"; // bevinding 108: de oorzaak staat niet meer vooraf ingevuld
       return open;
     };
     try{
@@ -161,7 +162,7 @@ try {
       fresh=false;
       await render();
       const offline=await openDialog();
-      check("F4-115-G geen gecachete middelkeuze offline",!offline.querySelector("#v-wat")&&offline.textContent.includes("Een middel melden kan alleen met verbinding")&&screen.textContent.includes("Geen verbinding"));
+      check("F4-115-G geen gecachete middelkeuze offline",!offline.querySelector("#v-wat")&&offline.textContent.includes("Een middel melden kan alleen met verbinding")&&!screen.querySelector("section")); // bevinding 5: zonder verbinding geen blok over machines
       button(offline,"Terug").click();
       check("F4-115-G geen middelactie in IndexedDB",(await opslag.alle("wachtrij")).length===0);
       // Phase 4 review: no resource context for this workstation (403) is not an operator error.
@@ -170,7 +171,7 @@ try {
       const reads=choiceReads;
       await render();
       const none=await openDialog();
-      check("F4-116.5 geen middelencontext: uitleg zonder foutmelding",choiceReads===reads+1&&!screen.querySelector(".foutmelding")&&none.textContent.includes("geen middel gekoppeld")&&!none.querySelector("#v-wat"));
+      check("F4-116.5 geen middelencontext: uitleg zonder foutmelding",choiceReads===reads+1&&!screen.querySelector(".foutmelding")&&none.textContent.includes("geen machine gekoppeld")&&!none.querySelector("#v-wat"));
       button(none,"Terug").click();
       noContext=false;
     }finally{
@@ -563,7 +564,7 @@ try {
       const { registratieScherm } = await import("/invoer/src/schermen/registratie.ts");
       await registratieScherm(reg.id);
       check("H1-T02 detail toont weigering en uitweg zonder invoervelden",
-        screen.querySelector("h1")?.textContent === "Start geweigerd" &&
+        screen.querySelector("h1")?.textContent.startsWith("Start geweigerd") &&
         screen.querySelector('[role="alert"]')?.textContent.includes("Revisie gewijzigd") &&
         screen.querySelector('a[href="#/wachtrij"]') !== null && !screen.querySelector("input"));
       for (const action of pending) await opslag.weg("wachtrij", action.volgnr);

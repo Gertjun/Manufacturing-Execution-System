@@ -87,7 +87,7 @@ try {
   await input.fill("400");
   await page.getByRole("button", { name: "Opslaan", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Opslaan", exact: true }).click();
-  await page.getByText(/2 wachten/).waitFor();
+  await page.getByText(/2 nog te versturen/).waitFor();
   const registrationUrl = page.url();
   await page.goto(`${BASIS}/invoer/#/wachtrij`);
   await page.getByRole("heading", { name: "Verzenden" }).waitFor();
@@ -109,8 +109,7 @@ try {
     (await page.locator("#scherm input").count()) === 0 && /vastgehouden/i.test(await text(page.locator("main"))) && (await page.getByRole("link", { name: /Opnieuw starten/ }).count()) === 1, await text(page.locator("main")));
   await shot("02-geweigerd");
   await page.goto(`${BASIS}/invoer/#/stap/PS17`);
-  await page.getByText(batch.batchnummer).first().waitFor();
-  await page.waitForTimeout(1500);
+  await page.getByRole("heading", { name: /^Kan nu niet starten/ }).waitFor();
   const held = page.locator("li", { hasText: batch.batchnummer });
   check("48 vastgehouden batch zonder startknop, met de reden", (await held.getByRole("button", { name: /^(Start|Opnieuw)/ }).count()) === 0 && /weegschaal|vastgehouden/i.test(await text(page.locator("main"))), await text(page.locator("main")));
   await shot("03-vastgehouden");
@@ -124,7 +123,7 @@ try {
   await shot("04-opnieuw");
   await again.click();
   await page.getByRole("heading", { name: batch.batchnummer }).waitFor();
-  await page.getByText("Metingen en procesparameters").waitFor();
+  await page.getByRole("heading", { name: "Metingen", exact: true }).waitFor();
   let started = [];
   for (let i = 0; i < 40 && !started.length; i++) { await page.waitForTimeout(500);
     started = await q("SELECT r.id FROM stapregistratie r JOIN processtap s ON s.id=r.processtap_id WHERE r.batch_id=$1 AND s.code='PS17'", [batch.id]); }

@@ -124,6 +124,8 @@ export async function registratieDetail(db: Db, id: string) {
       }
     }
   }
+  const holdReason = projectie?.held ? (await lees<{ reason: string | null }>(db, "SELECT execution_hold_reason($1) AS reason",
+    [(reg as { batchnummer?: string | null }).batchnummer ?? (reg as { lotnummer?: string | null }).lotnummer]))[0]?.reason : null;
   const control_recipe = projectie ? { code: projectie.code, revisie: projectie.revision, baseline: projectie.baseline, actuele_revisie: projectie.current_revision,
     // D151: bij een herhaalde lotstap ook het hoeveelste voorkomen; anders zoals voorheen.
     receptfase: projectie.occurrence ? { element_code: projectie.occurrence.element_code, element_name: projectie.occurrence.element_name,
@@ -139,6 +141,7 @@ export async function registratieDetail(db: Db, id: string) {
         ? { gemeld: gemeld.filter(g => g.eis === q.requirement_code).map(({ middel, status, reden, gemeld_op }) => ({ middel, status, reden, gemeld_op })) } : {}),
       kandidaten: q.candidates.map(c => ({ middel: c.equipment_code, naam: c.equipment_name, reden: c.problem, ...(c.planned ? { gepland: true } : {}) })) })) } : {}),
     vastgehouden: projectie.held ?? false,
+    ...(holdReason ? { hold_reason: holdReason } : {}),
     // Alleen als het recept materialen bevat; zonder materialen blijft het antwoord zoals voorheen.
     ...(recept ? { materialen: recept.map(m => ({ code: m.code, materiaal: m.material_code, naam: m.material_name, revisie: m.material_revision,
       richting: m.direction, hoeveelheid: m.quantity, eenheid: m.unit, grondstof: m.raw_material_code })) } : {}) } : null;

@@ -68,6 +68,8 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
             open: Type.Array(RegistratieKort),
             // G-H1-B1-01 (D177): lots waarvan de grenzen bij de start afweken van wat de medewerker zag, tot hij dat bevestigt.
             start_notices: Type.Optional(Type.Array(Type.Object({ id: Type.String({ format: "uuid" }), lotnummer: Type.String() }))),
+            planned_later: Type.Optional(Type.Array(Type.Object({ batch_number: Type.String(), product_code: Type.Union([Type.Null(), Type.String()]),
+              product_name: Type.Union([Type.Null(), Type.String()]), planned_day: Type.String({ format: "date" }) }), { description: "Uitgegeven werk voor een latere dag dat in deze stap begint (D204)" })),
             wachtend: Type.Array(
               Type.Object({
                 start_expectation: Type.Optional(Type.Union([Type.Null(), Type.Object({ attempt: Type.Integer(), rework_id: Type.Union([Type.Null(), Type.String({ format: "uuid" })]) })],
@@ -78,6 +80,8 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
                 recipe_application_required: Type.Optional(Type.Boolean()),
                 lot_contract_required: Type.Optional(Type.Boolean({ description: "Lot met bevroren lotcontract: de pc toont de invoer pas na bevestiging van de start (D175)" })),
                 product: Type.Optional(Type.Union([Type.Null(), Type.String()], { description: "Productcode (D55)" })),
+                product_name: Type.Optional(Type.Union([Type.Null(), Type.String()], { description: "Productnaam, om te tonen (D203)" })),
+                hold_reason: Type.Optional(Type.Union([Type.Null(), Type.String()], { description: "Reden van vasthouden (D204)" })),
                 work_context: Type.Optional(WorkContext),
                 herbewerking: Type.Optional(Type.Union([Type.Null(), Type.String()], { description: "Reden, als dit een herbewerking is die hier start (#61)" })),
               }),
@@ -92,7 +96,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       ]);
       const wachtend = await lees(
         app.db,
-        `SELECT w.soort, w.nummer, w.sinds, coalesce(pb.code, pl.code) AS product,
+        `SELECT w.soort, w.nummer, w.sinds, coalesce(pb.code, pl.code) AS product, coalesce(pb.naam, pl.naam) AS product_name, execution_hold_reason(w.nummer) AS hold_reason,
                 b.id IS NOT NULL AND batch_has_control_recipe(b.id) AS recipe_application_required,
                 -- Eigen veld: een ouder invoerscherm leest recipe_application_required bij een lot als blokkade (D18).
                 l.id IS NOT NULL AND EXISTS (SELECT 1 FROM lot_contract_progress(l.id)) AS lot_contract_required,
@@ -108,10 +112,11 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
         [req.params.stapcode],
       );
       const start_notices = await lees(app.db, "SELECT id, lotnummer FROM lot_start_context_notices($1)", [req.params.stapcode]);
+      const planned_later = await lees(app.db, "SELECT batch_number, product_code, product_name, planned_day::text FROM work_planned_later($1)", [req.params.stapcode]);
       const [openRows, waitingRows] = await Promise.all([
         withWorkContext(app.db, open as { batchnummer?: string | null; lotnummer?: string | null }[], (r) => r.batchnummer ?? r.lotnummer),
         withWorkContext(app.db, wachtend as { soort: string; nummer: string }[], (w) => w.nummer)]);
-      return { open: openRows, wachtend: waitingRows, ...(start_notices.length ? { start_notices } : {}) } as never;
+      return { open: openRows, wachtend: waitingRows, ...(planned_later.length ? { planned_later } : {}), ...(start_notices.length ? { start_notices } : {}) } as never;
     },
   );
 };

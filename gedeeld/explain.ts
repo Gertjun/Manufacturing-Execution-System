@@ -26,6 +26,15 @@ export const TERMS = {
   "Herbewerken": "Een batch of lot doet een stap en alles daarna opnieuw. De eerste registraties blijven bewaard.",
   "Afwijking": "Een meting buiten de grens of de tolerantie die toen gold.",
   "Vasthouden": "De ploegleider zet een batch stil. Een stap die loopt mag je afronden; een nieuwe stap start pas na opheffen.",
+  "Doel en grenzen": "Het doel is de waarde die je instelt. Tussen de twee grenzen is de meting goed; daarbuiten is het een afwijking.",
+  "Binnen grenzen": "De meting is goed.",
+  "Buiten tolerantie": "De meting ligt te ver van de instelling, maar nog binnen de grens. Kijk of je goed hebt afgelezen en of de instelling klopt.",
+  "Buiten grens": "De meting is een afwijking. Je kunt haar opslaan; de ploegleider en Kwaliteit krijgen dan een melding.",
+  "Opslaan": "Bewaart wat je hebt ingevuld. Je kunt tussendoor opslaan en later verdergaan.",
+  "Stap afronden": "Sluit deze stap af. Dat kan zodra alles onder Nog te doen is ingevuld en opgeslagen.",
+  "Bezig": "Werk dat in deze stap is gestart en nog niet is afgerond. Jouw eigen werk staat bovenaan.",
+  "Overnemen": "Een collega is gestart en jij gaat verder. Wat jij invult, komt op jouw naam.",
+  "Klaar om te starten": "Werk waarvan de vorige stap klaar is. Tik op Start om te beginnen.",
   "Nog niet verstuurd": "De invoer staat veilig op deze pc en gaat vanzelf naar de server zodra er verbinding is.",
   "Geweigerd": "De server heeft de invoer niet verwerkt; de reden staat erbij. Niet wissen: opnieuw starten of laten beoordelen.",
   "Invoer ter beoordeling": "Invoer die niet zomaar verwerkt kon worden. Een bevoegde collega bekijkt haar; tot die tijd telt ze niet mee.",
@@ -47,7 +56,7 @@ setAfterShow((screen) => {
     h("dl", {}, current.flatMap((t) => [h("dt", {}, t), h("dd", {}, TERMS[t])])));
   const button = h("button", { type: "button", class: "knop knop-klein knop-stil explain-button", "aria-expanded": String(open), "aria-controls": "explain-panel",
     onclick: () => { open = !open; panel.hidden = !open; button.setAttribute("aria-expanded", String(open)); } }, "Uitleg");
-  const side = title.closest(".registration-head")?.querySelector(".kop-rechts");
+  const side = title.closest(".registration-head, [data-step-list]")?.querySelector(".kop-rechts");
   if (side) side.append(button); else title.after(button);
   (title.closest(".kop") ?? button).after(panel);
 });

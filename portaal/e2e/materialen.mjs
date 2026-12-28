@@ -186,11 +186,11 @@ try {
   if (await pc.isVisible()) await pc.click();
   await stepHeading.waitFor();
   await page.goto(`${BASIS}/invoer/#/reg/${reg.id}`);
-  const row = page.locator(".veld-grondstof").filter({ hasText: "GS-A" });
+  const row = page.locator('.veld-grondstof[data-code="GS-A"]');
   await row.waitFor();
   const text = await row.innerText();
-  check("De grondstofregel toont de receptmaat", text.includes("Recept: 120 kg (materiaal MAT-GS-A, revisie 1)"), text);
-  check("De gebruikte hoeveelheid staat erbij", /LEV-GS-A-.*, 1\d\d([.,]\d)? kg/.test(text), text);
+  check("De grondstofregel toont de receptmaat", text.includes("Recept: 120 kg") && (await page.locator(".step-facts").textContent()).includes("materiaal MAT-GS-A, revisie 1"), text);
+  check("De gebruikte hoeveelheid staat erbij", /LEV-GS-A-[\s\S]*1\d\d([.,]\d)? kg/.test(text), text);
   await shot("01-grondstof-recept");
   await page.getByRole("button", { name: "Afmelden", exact: true }).first().click();
 

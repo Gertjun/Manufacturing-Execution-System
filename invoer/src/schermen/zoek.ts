@@ -92,7 +92,7 @@ function regLijst(regs: Registratie[]) {
           ),
           r.status === "afgebroken"
             ? h("span", { class: "label label-buiten_grens" }, "Afgebroken")
-            : h("span", { class: `label label-${r.status}` }, r.status === "open" ? "Open" : "Afgerond"),
+            : h("span", { class: `label label-${r.status}` }, r.status === "open" ? "Bezig" : "Afgerond"),
         ),
       ),
     ),
@@ -132,7 +132,7 @@ function toonLot(lot: LotDetail, lotStappen: Awaited<ReturnType<typeof stappen>>
   const kanInvoeren = heeftProductRecht(lot.product,"execution.start");
 
   toon(
-    h("div", { class: "kop" }, h("div", {}, h("p", { class: "sub" }, "Lot"), h("h1", { class: "getal" }, lot.lotnummer),
+    h("div", { class: "kop" }, h("div", {}, h("p", { class: "sub" }, "Lot"), h("h1", { class: "getal" }, [lot.lotnummer, lot.registraties[0]?.product_name ?? lot.product].filter(Boolean).join(" · ")),
       h("p", { class: "sub" }, lot.batches.length ? `Batches: ${lot.batches.join(", ")}` : "Zonder batches gemaakt")), h("span", { class: `label ${lot.rework ? "label-wacht" : "label-open"}` }, lot.rework ? "Herbewerking open" : statusTekst[lot.status] ?? lot.status)),
     lot.rework ? h("p", { class: "waarschuwing", style: "margin-top:16px" }, reworkText(lot.rework)) : null,
     zoekVorm(lot.lotnummer),
@@ -170,7 +170,7 @@ function toonBatch(b: BatchDetail) {
     }
   };
   toon(
-    h("div", { class: "kop" }, h("div", {}, h("p", { class: "sub" }, "Batch"), h("h1", { class: "getal" }, b.batchnummer),
+    h("div", { class: "kop" }, h("div", {}, h("p", { class: "sub" }, "Batch"), h("h1", { class: "getal" }, [b.batchnummer, b.registraties[0]?.product_name ?? b.product].filter(Boolean).join(" · ")),
       b.lotnummer ? h("p", { class: "sub" }, "In lot ", h("a", { href: `#/zoek/${b.lotnummer}` }, b.lotnummer)) : null),
       h("span", { class: `label ${b.status === "afgekeurd" ? "label-buiten_grens" : b.status === "in_beoordeling" ? "label-wacht" : "label-open"}` }, statusTekst[b.status] ?? b.status)),
     b.rework ? h("p", { class: "waarschuwing", style: "margin-top:16px" }, reworkText(b.rework)) : null,
@@ -272,9 +272,10 @@ async function renderQueueScreen(reconcile: boolean) {
     const voorBeoordeling = bevestigd || archived || beoordelingNodig(a);
     return h(
       "li",
-      { class: `rij wachtrij-${voorBeoordeling ? "beoordeling" : a.status}` },
+      // Bevinding 26: afgehandeld is klaar; dan geen gele rand en geen rode tekst meer.
+      { class: `rij${archived ? "" : ` wachtrij-${voorBeoordeling ? "beoordeling" : a.status}`}` },
       h("div", {}, h("div", { class: "rij-hoofd" }, a.omschrijving), h("div", { class: "rij-info" }, tijd(a.aangemaakt), a.operatornaam ? ` · ${a.operatornaam}` : ""),
-        a.fout && !archivedWithStart(a) ? h("div", { class: "label-buiten_grens", style: "font-weight:700" }, a.fout) : null,
+        a.fout && !archivedWithStart(a) ? h("div", archived ? { class: "rij-info" } : { class: "label-buiten_grens", style: "font-weight:700" }, a.fout) : null,
         bevestigd ? h("div", { class: "rij-info" }, "Centraal bewaard voor beoordeling; gaat na afhandeling naar Afgehandeld.")
           : archivedWithStart(a) ? h("div", { class: "rij-info" }, `Hoorde bij een geweigerde start die is afgehandeld. Bewaard op deze pc; is nooit verstuurd.${enteredValues(a)}`)
           : archived ? h("div", { class: "rij-info" }, "Centraal beoordeeld. Bewaard op deze pc; wordt niet opnieuw verstuurd.")
@@ -305,7 +306,7 @@ async function renderQueueScreen(reconcile: boolean) {
   const wacht = lijst.filter((a) => a.status === "wacht");
   toon(
     h("div", { class: "kop" }, h("h1", {}, "Verzenden"),
-      h("button", { class: "knop", onclick: async () => { const stillOpen = keepScreen(); await verwerk(); if (stillOpen()) void wachtrijScherm(); } }, "Nu versturen")),
+      h("button", { class: "knop knop-klein", onclick: async () => { const stillOpen = keepScreen(); await verwerk(); if (stillOpen()) void wachtrijScherm(); } }, "Nu versturen")),
     h("p", { class: "sub" }, "Invoer wordt eerst op deze pc bewaard en daarna automatisch naar de server gestuurd."),
     // #174 (D174): een verouderd tabblad verstuurt niets meer.
     queueStatus().verouderd ? h("p", { class: "waarschuwing" }, STALE_TAB_MESSAGE) : null,

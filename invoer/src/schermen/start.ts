@@ -44,6 +44,11 @@ export async function pcScherm() {
   }
 }
 
+const NO_PERSON = "Dit account hoort niet bij een medewerker en kan hier niets invoeren. Gebruik een ander account, of open met dit account de portalen.";
+let noPerson = false;
+/** Bij het volgende inlogscherm staat waarom deze aanmelding hier niet werkt. */
+export function explainNoPerson() { noPerson = true; }
+
 export function loginScherm() {
   const naam = h("input", { id: "gebruikersnaam", type: "text", autocomplete: "username", required: true, class: "breed" }) as HTMLInputElement;
   const ww = h("input", { id: "wachtwoord", type: "password", autocomplete: "current-password", required: true, class: "breed" }) as HTMLInputElement;
@@ -72,6 +77,8 @@ export function loginScherm() {
           // Tijdelijk wachtwoord (#76): eerst een eigen wachtwoord. Het tijdelijke token wordt niet bewaard, zodat de
           // wachtrij er niets mee verstuurt (de server weigert dat token voor al het andere).
           if (takenOver(r.token)) return;
+          // Bevinding 1: een account zonder medewerker (bijvoorbeeld voor beheer) kan hier niets invoeren; zeg dat, in plaats van stil terug te keren.
+          if (!r.operator && !r.naamKiezen && !r.wachtwoordWijzigen) { fout.textContent = NO_PERSON; return; }
           if (r.wachtwoordWijzigen) {
             r = await eigenWachtwoord(r.token, ww.value);
             if (takenOver(r.token, " Het eigen wachtwoord is wel opgeslagen.")) return;
@@ -101,6 +108,7 @@ export function loginScherm() {
     vorm,
     h("p", { class: "sub mes-aanmeldvoet" }, h("a", { href: "#/hulp" }, "Hulp")),
   ));
+  if (noPerson) { fout.textContent = NO_PERSON; noPerson = false; }
   naam.focus();
 }
 

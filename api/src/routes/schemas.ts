@@ -40,6 +40,7 @@ export const RegistratieKort = Type.Object({
   gestart_op: Tijd,
   afgerond_op: OptTijd,
   product: Type.Optional(Type.Union([Type.Null(), Type.String()], { description: "Productcode van de batch of het lot (D55)" })),
+  product_name: Type.Optional(Type.Union([Type.Null(), Type.String()], { description: "Productnaam, om te tonen (D203)" })),
   afgerond_door: Type.Optional(Type.Union([Type.Null(), Type.String()], { description: "Wie de stap afrondde; kan een ander zijn dan wie startte (#55). Leeg vóór 0.39.0." })),
   afgerond_pc: Type.Optional(Type.Union([Type.Null(), Type.String()], { description: "Pc waarop de stap werd afgerond (#55)" })),
   nageleverd_door: Type.Optional(Type.Union([Type.Null(), Type.String()], { description: "Gebruiker die de stap van papier nainvoerde (#75); leeg als hij gewoon is ingevoerd" })),
@@ -155,6 +156,7 @@ export const RegistratieDetail = Type.Intersect([
       }), { description: "Instructies van deze stap uit de geldende revisie (#121/U1); bevestigingsplichtige moeten vóór het afronden bevestigd zijn" })),
       middelen: Type.Optional(Type.Array(Type.Object({ eis: Type.String(), middel: Type.String(), status: Type.String() }),
         { description: "Toegewezen middelen voor deze receptfase met actuele status (#121/U2)" })),
+      hold_reason: Type.Optional(Type.String({ description: "Reden van vasthouden (D204)" })),
       vastgehouden: Type.Optional(Type.Boolean({ description: "De ploegleider houdt de batch vast; geen nieuwe stap (#121/U3)" })),
       middelkeuze: Type.Optional(Type.Array(Type.Object({
         eis: Type.String(), omschrijving: Type.String(), aantal: Type.Integer(), gekozen: Type.Array(Type.String()),
@@ -226,7 +228,7 @@ export const PaspoortRegel = Type.Object({
 export const REGISTRATIE_SQL = `
   SELECT r.id, s.code AS stapcode, s.naam AS stapnaam, s.niveau, b.batchnummer, l.lotnummer,
          r.poging, r.herbewerking_start, r.reden, r.status, o.naam AS operator, p.naam AS pc,
-         r.gestart_op, r.afgerond_op, pr.code AS product, ao.naam AS afgerond_door, ap.naam AS afgerond_pc,
+         r.gestart_op, r.afgerond_op, pr.code AS product, pr.naam AS product_name, ao.naam AS afgerond_door, ap.naam AS afgerond_pc,
          ng.gebruikersnaam AS nageleverd_door, r.nageleverd_reden, coalesce(b.status, l.status) AS subject_status
     FROM stapregistratie r
     LEFT JOIN gebruiker ng ON ng.id = r.nageleverd_door

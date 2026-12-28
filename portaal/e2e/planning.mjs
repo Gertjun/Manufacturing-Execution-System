@@ -848,12 +848,12 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   await page.getByRole("heading", { name: "Kies een stap" }).waitFor();
   await page.goto(`${BASIS}/invoer/#/reg/${wzReg.id}`);
   const crKop = page.locator(".control-recipe");
-  await crKop.waitFor();
+  await crKop.waitFor({ state: "attached" });
   check("Invoerscherm toont de geldende en de actuele Control Recipe-revisie",
-    (await crKop.innerText()) === `Control Recipe CR-${wzNr} · revisie 2 · actuele revisie 3`, await crKop.innerText());
-  const tempRij = page.locator(".veld", { hasText: "WZ-TEMP" });
+    (await crKop.textContent()) === `Control Recipe CR-${wzNr} · revisie 2 · actuele revisie 3`, await crKop.textContent());
+  const tempRij = page.locator('.veld[data-code="WZ-TEMP"]');
   check("Veld toont receptwaarden apart: doelwaarde en procesgrens uit de Control Recipe",
-    (await tempRij.locator(".veld-grens").first().innerText()).includes("Recept: doel 65,0 °C, procesgrens 60,0 tot 70,0 °C"), await tempRij.locator(".veld-grens").first().innerText());
+    (await tempRij.locator(".veld-grens").first().innerText()).includes("Doel 65 °C, tussen 60 en 70"), await tempRij.locator(".veld-grens").first().innerText());
   await tempRij.getByLabel(/^Instelling/).fill("65");
   await tempRij.getByLabel(/^Gemeten/).fill("75");
   await tempRij.locator(".label", { hasText: "Buiten grens" }).waitFor();
@@ -928,14 +928,14 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   await page.getByRole("button", { name: "Inloggen" }).click();
   await page.getByRole("heading", { name: "Kies een stap" }).waitFor();
   await page.goto(`${BASIS}/invoer/#/reg/${wzReg.id}`);
-  const instr = page.locator(".instructie", { hasText: "Fictief: weegschaal nulstellen" });
+  const instr = page.locator(".instructie", { hasText: /Fictief: weegschaal nulstellen/i });
   await instr.waitFor();
   check("Invoerscherm toont de instructie van de receptfase met bevestigingsknop", (await instr.getByRole("button", { name: "Gelezen en uitgevoerd" }).count()) === 1);
   const bevAntwoord = page.waitForResponse((r) => r.url().includes(`/registraties/${wzReg.id}/instructies`) && r.request().method() === "POST");
   await instr.getByRole("button", { name: "Gelezen en uitgevoerd" }).click();
-  await page.locator("#melding", { hasText: "Instructie I1 bevestigd" }).waitFor();
+  await page.locator("#melding", { hasText: "Instructie bevestigd" }).waitFor();
   check("Bevestiging verstuurd (API)", (await bevAntwoord).status() === 200);
-  await page.locator(".instructie", { hasText: "bevestigd door Operator A" }).waitFor();
+  await page.locator(".instructie", { hasText: "Gelezen en uitgevoerd" }).waitFor();
   const [bv] = await q(`SELECT k.instruction_code,k.shown_text,g.gebruikersnaam FROM fabriek.control_recipe_instruction_confirmation k
       JOIN fabriek.gebruiker g ON g.id=k.confirmed_by WHERE k.stapregistratie_id=$1`, [wzReg.id]);
   check("Database: bevestiging met getoonde tekst op naam van de operator",
@@ -981,7 +981,7 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   await page.goto(`${BASIS}/invoer/#/stap/${encodeURIComponent(s1.code)}`);
   await page.locator("li.rij", { hasText: wzNr2 }).waitFor();
   await page.locator(".werkpakket-geldig").waitFor();
-  check("Stapscherm toont tot wanneer offline werken geldig is", /^Offline geldig tot /.test(await page.locator(".werkpakket-geldig").innerText()));
+  check("Stapscherm toont tot wanneer offline werken geldig is", /Zonder verbinding verder werken kan tot \d/.test(await page.locator(".werkpakket-geldig").innerText()));
   await context.setOffline(true);
   await page.reload();
   await page.locator(".verbinding.uit").waitFor({ timeout: 8000 });
@@ -991,10 +991,10 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   check("Na herladen zonder verbinding staat de vrijgegeven batch uit het werkpakket klaar", (await offRij.getByRole("button", { name: "Start" }).count()) === 1);
   await offRij.getByRole("button", { name: "Start" }).click();
   await page.getByRole("heading", { name: wzNr2 }).waitFor();
-  const offTemp = page.locator(".veld", { hasText: "WZ-TEMP" });
+  const offTemp = page.locator('.veld[data-code="WZ-TEMP"]');
   check("Offline gestarte stap toont de receptwaarden uit het werkpakket (gekozen uitvoeringskeuze)",
-    (await offTemp.locator(".veld-grens").first().innerText()).includes("Recept: doel 68,0 °C, procesgrens 63,0 tot 72,0 °C"), await offTemp.locator(".veld-grens").first().innerText());
-  const offInstr = page.locator(".instructie", { hasText: "Fictief: weegschaal nulstellen" });
+    (await offTemp.locator(".veld-grens").first().innerText()).includes("Doel 68 °C, tussen 63 en 72"), await offTemp.locator(".veld-grens").first().innerText());
+  const offInstr = page.locator(".instructie", { hasText: /Fictief: weegschaal nulstellen/i });
   await offInstr.getByRole("button", { name: "Gelezen en uitgevoerd" }).click();
   await page.locator(".instructie", { hasText: "nog niet verstuurd" }).waitFor();
   await shot("17-offline-werkpakket");
@@ -1139,7 +1139,7 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
     await page.getByRole("button", { name: "Inloggen" }).click();
     await page.getByRole("heading", { name: "Kies een stap" }).waitFor();
     await page.goto(`${BASIS}/invoer/#/stap/${encodeURIComponent(lotstap.code)}`);
-    await page.getByRole("heading", { name: "Lots uit een work request" }).waitFor();
+    await page.getByRole("heading", { name: "Lots om te vormen" }).waitFor();
   };
   const vormLot = async (wachtwoord) => {
     const kaart = page.locator("li.rij", { hasText: kcWr.code });
@@ -1228,7 +1228,7 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   const wrKaart = page.locator("li.rij", { hasText: kcWr.code });
   await wrKaart.waitFor();
   const wrTekst = await wrKaart.innerText();
-  await inFormaten("Lotstap met de kaart Lots uit een work request", page.url(), async (p) => {
+  await inFormaten("Lotstap met de kaart Lots om te vormen", page.url(), async (p) => {
     await p.locator("li.rij", { hasText: kcWr.code }).getByRole("button", { name: "Lot vormen" }).waitFor();
   });
   check("F6-148-C1 lotstap toont het work request met norm en de klaarstaande batches",
@@ -1261,7 +1261,7 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
       WHERE l.lotnummer='${number189}'`);
   check("F6-148-C1 lot gevormd met reden en goedkeuring van de ploegleider, work request gevormd",
     kcLot && kcLot.nominal_batch_count === 3 && kcLot.actual_batch_count === 2 && kcLot.deviation_reason === "Fictief: derde batch niet gepland" && kcLot.door === "ploegleider1" && kcLot.gevormd === "operator.a" && kcLot.status === "lot_formed", JSON.stringify(kcLot));
-  await page.locator(".control-recipe, h1, h2", { hasText: number189 }).first().waitFor();
+  await page.locator("h1, h2", { hasText: number189 }).first().waitFor();
   check("F6-148-C1 de registratie van de lotstap is geopend", page.url().includes("#/reg/"));
   await shot("19-lot-uit-work-request");
 } catch (e) {

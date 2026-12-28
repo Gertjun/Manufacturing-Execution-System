@@ -205,8 +205,10 @@ try {
   await page.goto(`${BASIS}/invoer/#/reg/${step.id}`); await page.getByRole("heading", { name: step.batchnummer }).waitFor();
   const columns = await page.locator(".veld-waarde").first().locator("small").allInnerTexts();
   check("55 instelling en gemeten staan in kolommen", columns.join() === "Instelling,Gemeten", columns.join());
-  check("55 de kop zegt wie heeft afgerond", /Afgerond .* door /.test(await text(page.locator(".kop-rechts"))));
-  check("46 een eenvoudige stap past op één scherm", await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight));
+  check("55 de kop zegt wie heeft afgerond", /afgerond door \S+ /.test(await text(page.locator(".registration-head"))));
+  const height = await page.evaluate(() => [document.documentElement.scrollHeight, window.innerHeight]);
+  check("46 een eenvoudige stap past op één scherm", height[0] <= height[1], height.join());
+  await page.screenshot({ path: "/tmp/c46.png" });
   await shot("invoer-afgerond");
 } catch (e) {
   console.log("  AFGEBROKEN", e.message.split("\n")[0]);

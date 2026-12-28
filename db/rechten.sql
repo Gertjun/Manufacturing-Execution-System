@@ -1479,3 +1479,19 @@ BEGIN
    GRANT EXECUTE ON FUNCTION fabriek.product_recipe_version(uuid),fabriek.product_step_level(uuid,uuid),fabriek.product_lot_batches(uuid) TO mes_app;
  END IF;
 END $$;
+
+-- 0306 (D204): meldingen voor wie meet bij Kwaliteit. De app schrijft geen melding zelf; alleen deze vaste functie doet dat.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=306) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.notification_task_open(uuid,text,uuid,uuid),fabriek.quality_notifications_refresh() TO mes_app;
+ END IF;
+END $$;
+
+-- 0307 (D204): de reden van vasthouden en uitgegeven werk voor een latere dag, alleen lezen.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=307) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.execution_hold_reason(text),fabriek.work_planned_later(text) TO mes_app;
+ END IF;
+END $$;

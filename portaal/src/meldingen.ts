@@ -53,6 +53,8 @@ export function stopMeldingen() {
 function link(m: Melding): string | null {
   if (m.soort === "recept_afgewezen") return "#/engineering/recepten";
   if (m.soort === "vervroegd") return "#/planning/werkvrijgave";
+  // D204: werk voor Kwaliteit opent de lijst waar het te doen staat.
+  if (["keuring", "keuring_klaar", "meting_te_laat", "wacht_kwaliteit"].includes(m.soort)) return "#/kwaliteit/beoordelen";
   if (m.lotnummer) return `#/kwaliteit/lotpaspoort/${m.lotnummer}`;
   if (m.batchnummer) return `#/kwaliteit/batch/${m.batchnummer}`;
   return null;
@@ -72,7 +74,7 @@ export async function meldingenScherm(alle = false) {
   const tijd = (iso: string) => new Date(iso).toLocaleString("nl-NL", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   toon(
     kop("Meldingen",
-      "Alleen meldingen voor jouw taken en producten, bijvoorbeeld een waarde buiten de grens, een keurresultaat of een afgewezen recept. Na 30 dagen verdwijnen ze uit deze lijst.",
+      "Alleen meldingen voor jouw taken en producten, bijvoorbeeld een waarde buiten de grens, een keurresultaat of een afgewezen recept. Na 30 dagen verdwijnen ze uit deze lijst; een meting of keuring die nog open is, blijft staan.",
       h("div", { class: "knoppen-klein" },
         h("a", { class: `knop ${alle ? "knop-stil" : ""}`, href: "#/meldingen", "aria-current": alle ? undefined : "page" }, `Ongelezen (${r.ongelezen})`),
         h("a", { class: `knop ${alle ? "" : "knop-stil"}`, href: "#/meldingen/alle", "aria-current": alle ? "page" : undefined }, "Alle"),

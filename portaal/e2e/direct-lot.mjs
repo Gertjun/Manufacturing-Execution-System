@@ -188,8 +188,8 @@ try {
   t = await text(row);
   check("Zonder verbinding na opnieuw laden: het lot staat klaar, met recept en order", /Recept REF-DIR-RECEPT revisie 1/.test(t) && !/Lotsamenstelling/.test(t), t);
   await row.getByRole("button", { name: "Start", exact: true }).click();
-  await page.getByText("Metingen en procesparameters").waitFor();
-  t = await text(page.locator("main"));
+  await page.getByRole("heading", { name: "Metingen", exact: true }).waitFor();
+  t = await page.locator("main").textContent();
   check("Zonder verbinding gestart, met de grens voor 1200 kg", /1[.]?140/.test(t) && /1[.]?260/.test(t) && t.includes(`Lot-Control Recipe van lot ${job.number}`), t.slice(0, 500));
   await shot("06c-zonder-verbinding");
   await context.setOffline(false);
@@ -198,8 +198,8 @@ try {
   check("De server neemt de start aan na het herstel van de verbinding", received.length === 1);
   await page.reload();
   await page.getByRole("heading", { name: "Middelen", exact: true }).waitFor();
-  const screen = await text(page.locator("main"));
-  check("Het invoerscherm noemt het lot en het lotrecept", screen.includes(`Lot-Control Recipe van lot ${job.number}`) && screen.includes("Lot REF-DIR"), screen.slice(0, 400));
+  const screen = await page.locator("main").textContent();
+  check("Het invoerscherm noemt het lot en het lotrecept", screen.includes(`Lot-Control Recipe van lot ${job.number}`) && screen.includes(`${job.number} · `), screen.slice(0, 400));
   check("De gewichtsgrens is omgerekend naar 1200 kg (1140 tot 1260)", /1[.]?140/.test(screen) && /1[.]?260/.test(screen));
   check("Het geplande middel is herkenbaar", (await page.locator(".veld option").allInnerTexts()).filter((x) => /gepland/.test(x)).join() === "REF-MIX-5 Referentiemenger 5 · gepland");
   await shot("07-registratie");

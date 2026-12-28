@@ -4,9 +4,9 @@ import { heeftRecht, magInvoer, rechtenOnline, vernieuwRechten } from "./rechten
 import { bevestig, h, laden, melding, nieuweRoute, setDialogGuard, setFailureHandler, toon, vastHouden } from "./ui";
 import { unsavedWork } from "./unsaved";
 import { acties, inloggenGelukt, opStatus, startWachtrij, type Status } from "./wachtrij";
-import { stuur } from "./api";
+import { clearWorkLists, stuur } from "./api";
 import { vergeetConfig } from "./registraties";
-import { loginScherm, pcScherm } from "./schermen/start";
+import { explainNoPerson, loginScherm, pcScherm } from "./schermen/start";
 import { stapScherm, stappenScherm } from "./schermen/werk";
 import { registrationOnlineAgain, registratieScherm } from "./schermen/registratie";
 import { wisWerkpakket } from "./werkpakket";
@@ -62,7 +62,7 @@ function tekenBalk() {
       : s.fout > 0
         ? `${s.fout} geweigerd`
         : !s.verbonden
-          ? s.wacht > 0 ? `Geen verbinding, ${s.wacht} wachten` : "Geen verbinding"
+          ? s.wacht > 0 ? `Geen verbinding, ${s.wacht} nog te versturen` : "Geen verbinding"
           : s.wacht > 0 ? `Versturen (${s.wacht})`
             // #161: centraal bewaard, wacht op beoordeling; geen storing, dus geen rode melding.
             : underReview ? `Verbonden · ${s.beoordeling} ter beoordeling` : "Verbonden";
@@ -173,12 +173,13 @@ async function afmelden() {
   const waiting = (await acties()).filter((a) => a.status === "wacht"), n = waiting.length;
   if (n > 0 && !(await bevestig(
     "Toch afmelden?",
-    h("div", {}, h("p", {}, `${n === 1 ? "Eén regel van deze pc is" : `${n} regels van deze pc zijn`} nog niet verstuurd:`),
+    h("div", {}, h("p", {}, `Nog niet verstuurd (${n}):`),
       h("ul", {}, waiting.slice(0, 5).map((a) => h("li", {}, a.omschrijving)), n > 5 ? h("li", {}, `en nog ${n - 5}`) : null),
-      h("p", {}, "Wacht liever tot alles is verstuurd; dat gaat vanzelf zodra er verbinding is. Meld je nu toch af, dan blijft de invoer op deze pc staan. Log later op deze pc weer in om haar te versturen.")),
+      h("p", {}, "Je invoer blijft op deze pc staan. Log later hier weer in om haar te versturen.")),
     "Toch afmelden", false, "Ingelogd blijven",
   ))) return;
   await wisWerkpakket();
+  await clearWorkLists();
   sessie.afmelden();
   naarStartpagina();
 }
@@ -225,8 +226,8 @@ async function route(rightsFresh = false) {
   wisScanActie();
   const [, scherm, arg] = location.hash.split("/");
   explainPage(scherm ?? "", scherm === "wachtrij" ? ["Nog niet verstuurd", "Geweigerd", "Invoer ter beoordeling"]
-    : scherm === "stap" ? ["Werkuitgifte", "Vasthouden", "Herbewerken", "Geweigerd"]
-    : scherm === "reg" ? ["Control Recipe", "Procesgrens", "Bedieningstolerantie", "Nog niet verstuurd"] : []);
+    : scherm === "stap" ? ["Bezig", "Overnemen", "Klaar om te starten", "Vasthouden", "Herbewerken", "Stilstand"]
+    : scherm === "reg" ? ["Doel en grenzen", "Binnen grenzen", "Buiten tolerantie", "Buiten grens", "Opslaan", "Stap afronden", "Nog niet verstuurd"] : []);
   // Expliciete overstap: nooit op een oude invoersessie terugvallen, ook zonder geldige marker.
   if (scherm === "overstap") {
     sessie.wisInvoersessie();
@@ -251,6 +252,7 @@ async function route(rightsFresh = false) {
     return loginScherm();
   }
   if (sessie.inhoud()?.gedeeld || !sessie.heeftNaam()) {
+    if (!sessie.inhoud()?.gedeeld) explainNoPerson(); // bevinding 1
     sessie.afmelden(); return void (location.hash = "#/login");
   }
   const actueel = vastHouden();
@@ -335,6 +337,14 @@ async function refreshRegistrationRights(connected: boolean) {
   } catch (e) { rightsAskedAt = Date.now() + 60_000; melding((e as Error).message, "fout"); } // geweigerd: niet elke 10 seconden herhalen
   finally { askingRights = false; tekenBalk(); }
 }
+/**
+ * Bevinding 18: een openstaande lijst haalt elke minuut de stand van de server op, als er verbinding is en er niets is gekozen of getypt.
+ * De lijst blijft daarbij staan tot de nieuwe er is.
+ */
+const LIST_REFRESH_MS = 60_000;
+window.setInterval(() => {
+  if (onList() && document.visibilityState === "visible" && laatsteStatus?.verbonden && !unsavedWork() && !screenBelongsToOther()) void refreshList();
+}, LIST_REFRESH_MS);
 const onList = () => location.hash === "#/stappen" || location.hash.startsWith("#/stap/");
 
 window.addEventListener("hashchange", () => { refreshDue = false; void route(); });
@@ -353,6 +363,14 @@ opStatus((s) => {
   if (wasUit || allSent) refreshDue = true;
   if (refreshDue && s.verbonden && !unsavedWork()) void refreshList();
 });
+/** Bevinding 12: de waarschuwing blijft staan zolang dit scherm van een ander is, en opslaan kan zichtbaar niet. */
+function showOtherPersonNotice() {
+  if (document.getElementById("other-person")) return;
+  document.querySelector("#scherm .kop, #scherm h1")?.before(h("p", { id: "other-person", class: "waarschuwing", role: "alert" },
+    "Dit scherm is van wie hiervoor was ingelogd. Opslaan kan niet meer. Schrijf op wat je nog nodig hebt. ",
+    h("button", { type: "button", class: "knop knop-klein", onclick: () => { if (location.hash === "#/stappen") void route(); else location.hash = "#/stappen"; } }, "Naar mijn werk")));
+  document.querySelectorAll<HTMLButtonElement>("#scherm .balk-onder button").forEach((b) => { b.disabled = true; });
+}
 // Bij een expliciete overstap wist route() de oude sessie synchroon vóór achtergrondverwerking.
 void route();
 startWachtrij();
@@ -366,7 +384,9 @@ onLoginElsewhere(() => {
     if (screenBelongsToOther()) toon(h("h1", {}, "Even geduld"), laden());
     return void route();
   }
-  if (screenBelongsToOther()) { tekenBalk(); return melding(otherPersonMessage(), "fout"); }
+  if (screenBelongsToOther()) { tekenBalk(); showOtherPersonNotice(); return melding(otherPersonMessage(), "fout"); }
+  document.getElementById("other-person")?.remove(); // dezelfde persoon is terug
+  document.querySelectorAll<HTMLInputElement>("#scherm input").forEach((i) => i.dispatchEvent(new Event("input")));
   // G-H1-B1-03 (D177): zelfde persoon, nieuwe aanmelding: bevoegdheden opnieuw ophalen zonder het scherm te wissen.
   // Een registratie die zonder verbinding is geopend, volgt meteen (G-H1-B3-01, D179).
   void vernieuwRechten().then(() => { if (rechtenOnline()) { staleSince = null; registrationOnlineAgain(); } })

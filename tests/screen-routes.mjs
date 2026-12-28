@@ -26,12 +26,12 @@ const INPUT = {
   "#/stappen": /^Kies een stap$/,
   "#/stap/PS3": /^Processtap 3$/,
   "#/zoek": /^Zoeken$/,
-  "#/zoek/B-2026-0235": /^B-2026-0235$/,
+  "#/zoek/B-2026-0235": /^B-2026-0235 · /,
   "#/overdracht": /^Overdracht(?: .+)?$/,
   "#/wachtrij": /^Verzenden$/,
   "#/hulp": /^Hulp voor operators$/,
-  "#/reg/OPEN": /^B-2026-0549$/,
-  "#/reg/LOT": /^L-2026-0134$/,
+  "#/reg/OPEN": /^B-2026-0549 · /,
+  "#/reg/LOT": /^L-2026-0134 · /,
   "#/stap/PS16": /^Processtap 16$/,
 };
 

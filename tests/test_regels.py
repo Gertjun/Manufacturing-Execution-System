@@ -358,6 +358,29 @@ def main(group="full"):
               (ps5, mach, pc, op, pl))
     check("Storing geeft een melding voor de ploegleider",
           val("SELECT voor_rollen FROM melding WHERE bron_id = %s", (sid,)) == ["ploegleider"])
+    # D204: "Wachten op Kwaliteit" gaat naar wie meet en wie beslist, en is een taak zolang de stilstand loopt.
+    con.execute("BEGIN")
+    wait204 = val("INSERT INTO stilstand (processtap_id, oorzaak_id, pc_id, operator_id, gemeld_door) SELECT s.id, o.id, %s, %s, %s FROM processtap s, stilstand_oorzaak o WHERE s.code='PS6' AND o.code='WACHT-KW' RETURNING id", (pc, op, pl))
+    check("D204 stilstand door Kwaliteit geeft een melding voor meten en beslissen",
+          one("SELECT soort, ernst, voor_rollen FROM melding WHERE bron_id = %s", (wait204,)) == ("wacht_kwaliteit", "kritiek", ["kwaliteit", "kwaliteit_meten"]))
+    open204 = lambda: val("SELECT notification_task_open(%s,'wacht_kwaliteit',%s,NULL)", (pl, wait204))
+    check("D204 melding staat er zolang de stilstand loopt", open204() is True)
+    con.execute("UPDATE stilstand SET eind_op = now() WHERE id = %s", (wait204,))
+    check("D204 daarna is de melding weg", open204() is False)
+    # D203: tijdens een stilstand van de stap start er niets; een start van eerder of van papier wel (D18).
+    down203 = lambda: con.execute("INSERT INTO stilstand (processtap_id, oorzaak_id, pc_id, operator_id, gemeld_door) SELECT s.id, o.id, %s, %s, %s FROM processtap s, stilstand_oorzaak o WHERE s.code='PS1' AND o.code='SCHOON'", (pc, op, pl))
+    batch203 = val("INSERT INTO batch (batchnummer, product_id) SELECT 'B-2026-0203', id FROM product WHERE code='PRD-A' RETURNING id")
+    insert203 = "INSERT INTO stapregistratie (processtap_id,batch_id,poging,pc_id,operator_id,gestart_op) SELECT id,%s,1,%s,%s,now()+%s::interval FROM processtap WHERE code='PS1' RETURNING id"
+    down203()
+    con.execute("SAVEPOINT s203")
+    faalt("D203 geen start tijdens een stilstand van deze stap", insert203, (batch203, pc, op, "0"), "staat stil", "55000")
+    con.execute("ROLLBACK TO SAVEPOINT s203")
+    check("D203 een start van vóór de stilstand komt nog binnen", val(insert203, (batch203, pc, op, "-10 minutes")) is not None)
+    con.execute("ROLLBACK TO SAVEPOINT s203")
+    con.execute("UPDATE stilstand SET eind_op=now() WHERE eind_op IS NULL AND processtap_id=(SELECT id FROM processtap WHERE code='PS1')")
+    check("D203 na het einde start de stap", val(insert203, (batch203, pc, op, "0")) is not None)
+    check("D204 een gewone melding is geen taak", val("SELECT notification_task_open(%s,'storing',%s,NULL)", (pl, sid)) is None)
+    con.execute("ROLLBACK")
     faalt("Tweede lopende stilstand in dezelfde stap",
           "INSERT INTO stilstand (processtap_id, oorzaak_id, gemeld_door) VALUES (%s,%s,%s)", (ps5, mach, pl), "stilstand_een_lopend")
     faalt("Oorzaak achteraf wijzigen kan niet", "UPDATE stilstand SET toelichting = 'x' WHERE id = %s", (sid,), "alleen het einde")
@@ -751,6 +774,24 @@ def main(group="full"):
     k5 = val("SELECT id FROM keuring WHERE stapregistratie_id = %s", (r5,))
     check("Na afronden wacht de stap op Kwaliteit, met een melding", k5 is not None
           and val("SELECT count(*) FROM melding WHERE bron_id = %s AND 'kwaliteit' = ANY(voor_rollen)", (k5,)) == 1)
+    # D204: wie meet krijgt de melding ook, ziet haar tot er is gemeten, en krijgt na een uur een dringende.
+    con.execute("BEGIN")
+    meter204 = val("SELECT id FROM gebruiker WHERE gebruikersnaam='mes.quality'")
+    task204 = lambda who, kind="keuring": val("SELECT notification_task_open(%s,%s,%s,%s)", (who, kind, k5, prd["PRD-A"]))
+    late204 = lambda: val("SELECT count(*) FROM melding WHERE soort='meting_te_laat' AND bron_id=%s", (k5,))
+    check("D204 melding ook voor wie meet, zonder beslisrecht", val("SELECT voor_rollen FROM melding WHERE bron_id=%s", (k5,)) == ["kwaliteit", "kwaliteit_meten"]
+          and val("SELECT notification_permits(%s,ARRAY['kwaliteit_meten'],NULL) AND NOT notification_permits(%s,ARRAY['kwaliteit'],NULL)", (meter204, meter204)))
+    con.execute("SELECT quality_notifications_refresh()")
+    check("D204 binnen het uur nog geen dringende melding", late204() == 0 and task204(meter204))
+    con.execute("SET LOCAL session_replication_role = replica")
+    con.execute("UPDATE keuring SET aangemaakt_op=now()-interval '61 minutes' WHERE id=%s", (k5,))
+    con.execute("SET LOCAL session_replication_role = origin")
+    con.execute("SELECT quality_notifications_refresh()"); con.execute("SELECT quality_notifications_refresh()")
+    check("D204 na een uur precies één dringende melding", late204() == 1 and val("SELECT ernst FROM melding WHERE soort='meting_te_laat' AND bron_id=%s", (k5,)) == "kritiek")
+    con.execute("INSERT INTO waarde (stapregistratie_id, veld_id, gemeten, ingevoerd_door) VALUES (%s,%s,410,%s)", (r5, veld["S5.2"], kw_op))
+    check("D204 na het meten is de taak weg voor wie meet, en blijft het besluit over",
+          not task204(meter204) and not task204(meter204, "meting_te_laat") and task204(mes_quality_decider))
+    con.execute("ROLLBACK")
     check("Volgende stap nog niet in de werkvoorraad", "B-2026-0971" not in voorraad("PS6"))
     check("... en PS5 ook niet opnieuw", "B-2026-0971" not in voorraad("PS5"))
     faalt("PS6 starten kan niet", "SELECT start_stap('PS6', %s, NULL, %s, %s)", (kb, pc, op), "Wacht op Kwaliteit")

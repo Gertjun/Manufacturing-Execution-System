@@ -122,9 +122,9 @@ try {
   await context.setOffline(true);
   await row.getByRole("button", { name: "Start", exact: true }).click();
   await page.getByRole("heading", { name: batch.batchnummer }).waitFor();
-  await page.getByText("Metingen en procesparameters").waitFor();
+  await page.getByRole("heading", { name: "Metingen", exact: true }).waitFor();
   t = await text(page.locator("main"));
-  check("Zonder verbinding gestart, met de receptgrens per batch (380 tot 420)", /Batch REF-NIV/.test(t) && /380/.test(t) && /420/.test(t), t.slice(0, 500));
+  check("Zonder verbinding gestart, met de receptgrens per batch (380 tot 420)", /Recept REF-NIV/.test(t) && /380/.test(t) && /420/.test(t), t.slice(0, 500));
   await shot("04-registratie");
   await context.setOffline(false);
   let registered = [];

@@ -7,6 +7,17 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- Schermen volgens het goedgekeurde voorbeeld, deel 2: het invoerscherm (D203, D204, #196, #197, migratie 0307):
+  - Invullen: nummer en product groot bovenaan, metingen en grondstoffen naast elkaar, de instructie eerst. Onderin staat precies wat er nog te doen is. Technische gegevens staan achter "Meer over deze stap".
+  - De uitslag en een foutmelding hebben een vaste plek; niets verspringt. Een korte melding bedekt geen invoervak.
+  - Kwaliteit ziet rechtsboven wie aan de beurt is (meten, daarna besluiten) en alle metingen in één tabel met ondergrens en bovengrens. "Nu te doen" telt alleen wat je zelf kunt doen.
+  - De lijst van een stap: links wat loopt (eigen werk bovenaan, werk van een ander met de knop Overnemen), rechts wat kan starten, en daaronder wat later is gepland.
+  - Een stap start niet tijdens een stilstand van die stap. Eén knop beëindigt de stilstand en start. Invoer die al eerder gedaan was en later binnenkomt, wordt nog aangenomen.
+  - Na verversen zonder verbinding blijft de lijst met lopend werk staan. Een openstaande lijst ververst elke minuut.
+  - Stilstand is te zien op de tegels, de oorzaak is niet meer vooraf ingevuld en alleen een storing is rood.
+  - De reden van vasthouden staat erbij, een geweigerde start noemt de batch, en een account zonder medewerker krijgt uitleg bij het inloggen.
+- Meldingen voor wie meet bij Kwaliteit (D204, migratie 0306): er staat een keuring klaar, een meting wacht langer dan een uur, of de productie staat stil en wacht op Kwaliteit. Zo'n melding blijft staan tot het werk is gedaan.
+
 - Schermen volgens het goedgekeurde voorbeeld, deel 1 (D203, #196):
   - Vaste balk bovenaan in alle portalen en op het invoerscherm, met Meldingen, Hulp, je naam en Afmelden steeds op dezelfde plek. Onder je naam staan Wachtwoord wijzigen en de versie, op het invoerscherm ook Alle portalen.
   - Het menu links toont alleen de onderdelen van het gekozen portaal. Een ander portaal kies je op de startpagina, via "Alle portalen".

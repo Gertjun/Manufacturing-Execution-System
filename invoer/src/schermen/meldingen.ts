@@ -1,14 +1,18 @@
-// Meldingen voor de ploegleider op de vloer (zelfde meldingen als in het portaal).
+// Meldingen op de vloer (zelfde meldingen als in het portaal).
 import { stuur } from "../api";
 import { sessie } from "../sessie";
 import { heeftRecht, rechten } from "../rechten";
 import { h, laden, melding as toast, tijd, toon, vastHouden } from "../ui";
 import { keepScreen } from "../unsaved";
 
-interface Melding { id: string; ernst: "info" | "let_op" | "kritiek"; tekst: string; batchnummer: string | null; lotnummer: string | null; aangemaakt_op: string; gelezen: boolean }
+interface Melding { id: string; soort?: string; ernst: "info" | "let_op" | "kritiek"; tekst: string; batchnummer: string | null; lotnummer: string | null; aangemaakt_op: string; gelezen: boolean }
 interface Antwoord { ongelezen: number; meldingen: Melding[] }
 
-export const heeftMeldingen = () => ["execution.correct","inspection.decide","planning.manage","operations.rework.order"].some((c) => heeftRecht(c) || !!rechten()?.products.some((p) => p.permission === c));
+/** D204: werk voor Kwaliteit opent de lijst Keuringen; de rest de batch of het lot. */
+const QUALITY_TASKS = ["keuring", "keuring_klaar", "meting_te_laat", "wacht_kwaliteit"];
+const target = (m: Melding) => m.soort && QUALITY_TASKS.includes(m.soort) && !heeftRecht("execution.start") ? "#/stappen"
+  : m.batchnummer || m.lotnummer ? `#/zoek/${m.lotnummer ?? m.batchnummer}` : null;
+export const heeftMeldingen = () => ["execution.correct","inspection.decide","inspection.record","planning.manage","operations.rework.order"].some((c) => heeftRecht(c) || !!rechten()?.products.some((p) => p.permission === c));
 let aantal = 0;
 let meldingToken: string | null = null;
 let gezien: Set<string> | null = null;
@@ -17,7 +21,7 @@ let bijwerken: (() => void) | null = null;
 
 export const ongelezen = () => meldingToken === sessie.token && heeftMeldingen() ? aantal : 0;
 
-/** Elke minuut het aantal ongelezen meldingen ophalen (alleen voor de ploegleider, alleen met verbinding). */
+/** Elke minuut het aantal ongelezen meldingen ophalen (alleen met verbinding). */
 export function startMeldingen(opNieuw: () => void) {
   bijwerken = opNieuw;
   clearTimeout(timer);
@@ -57,13 +61,13 @@ export async function meldingenScherm() {
   const gelezen = async (id: string) => { const stillOpen = keepScreen(); try { await stuur("POST", `/meldingen/${id}/gelezen`); if (stillOpen()) void meldingenScherm(); } catch (e) { toast((e as Error).message, "fout"); } };
   toon(
     h("div", { class: "kop" }, h("h1", {}, "Meldingen"),
-      r.ongelezen ? h("button", { class: "knop", onclick: async () => { const stillOpen = keepScreen(); await stuur("POST", "/meldingen/alles-gelezen").catch(() => {}); if (stillOpen()) void meldingenScherm(); } }, "Alles gelezen") : null),
+      r.ongelezen ? h("button", { class: "knop knop-klein knop-stil", onclick: async () => { const stillOpen = keepScreen(); await stuur("POST", "/meldingen/alles-gelezen").catch(() => {}); if (stillOpen()) void meldingenScherm(); } }, "Alles gelezen") : null),
     r.meldingen.length
       ? h("ul", { class: "lijst" }, r.meldingen.map((m) =>
           h("li", { class: `rij melding-${m.ernst}${m.gelezen ? " gelezen" : ""}` },
             h("div", {}, h("div", { class: "rij-hoofd" }, m.tekst), h("div", { class: "rij-info" }, tijd(m.aangemaakt_op))),
             h("div", { class: "knoppen-rij" },
-              m.batchnummer || m.lotnummer ? h("a", { class: "knop knop-klein", href: `#/zoek/${m.lotnummer ?? m.batchnummer}`, onclick: () => { if (!m.gelezen) void stuur("POST", `/meldingen/${m.id}/gelezen`).catch(() => {}); } }, "Bekijken") : null,
+              target(m) ? h("a", { class: "knop knop-klein", href: target(m)!, onclick: () => { if (!m.gelezen) void stuur("POST", `/meldingen/${m.id}/gelezen`).catch(() => {}); } }, "Bekijken") : null,
               m.gelezen ? null : h("button", { class: "knop knop-klein", onclick: () => gelezen(m.id) }, "Gelezen")))))
       : h("p", { class: "leeg" }, "Geen meldingen in de laatste 30 dagen."),
   );

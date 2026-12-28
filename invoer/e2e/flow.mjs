@@ -77,12 +77,12 @@ try {
 
   console.log("\nEen gestarte stap overnemen (#55)");
   const bezigRij = page.locator(".rij", { hasText: "B-2026-0005" });
-  check("Bij Bezig: wie startte en op welke pc", (await bezigRij.innerText()).includes("Operator C op PC-05"), await bezigRij.innerText());
-  check("H6-126: zelfde actie bij overname met context", (await bezigRij.locator(".knop", { hasText: "Verder invullen" }).count()) === 1 && (await bezigRij.getByText("Overname van een andere medewerker").count()) === 1);
+  check("Bij Bezig: wie startte en op welke pc", (await bezigRij.innerText()).includes("Gestart door Operator C") && (await bezigRij.innerText()).includes("op PC-05"), await bezigRij.innerText());
+  check("Bevinding 100: werk van een ander neem je over", (await bezigRij.locator(".knop", { hasText: "Overnemen" }).count()) === 1);
   await bezigRij.click();
   await page.locator(".overname").waitFor();
   await shot("04b-stap-overnemen");
-  check("In de stap: je maakt de stap af die Operator C startte", (await page.locator(".overname").innerText()).includes("Operator C startte"));
+  check("In de stap: je maakt de stap af die Operator C startte", (await page.locator(".overname").innerText()).includes("Operator C is deze stap gestart"));
   // Afronden door een ander staat in de API-test; deze PS7 blijft open voor het keurresultaat verderop.
   await page.getByRole("link", { name: "Stappen" }).click();
   await page.getByRole("heading", { name: "Kies een stap" }).waitFor();
@@ -93,7 +93,7 @@ try {
   const plan = await page.locator(".plan .planlijst li").allInnerTexts();
   check("Planning van vandaag in volgorde, met opmerking", plan.length === 2 && plan[0].includes("B-2026-0008") && plan[0].includes("Spoed"), plan.join(" | "));
   const klaar = await page.locator("ul.lijst .rij-hoofd").allInnerTexts();
-  check("Geplande batches staan klaar, in de volgorde van de planning", klaar[0]?.startsWith("B-2026-0008") && klaar[1]?.startsWith("B-2026-0007"), klaar.join(" | "));
+  check("Geplande batches staan klaar, in de volgorde van de planning", klaar[0]?.startsWith("Batch B-2026-0008") && klaar[1]?.startsWith("Batch B-2026-0007"), klaar.join(" | "));
   check("Ongeplande batch aanmaken wordt niet meer aangeboden (D98/D124 C4)", (await page.getByText("Ongeplande batch").count()) === 0 && (await page.getByLabel("Nieuwe batch").count()) === 0);
   await shot("04b-ps1-planning");
   await page.locator(".rij", { hasText: "B-2026-0008" }).getByRole("button", { name: "Start" }).click();
@@ -118,7 +118,7 @@ try {
   await page.getByRole("heading", { name: "B-2026-0007" }).waitFor();
   check("Scannen van een batch die bezig is opent hem", true);
   await page.evaluate(() => { window.print = () => { window.__geprint = document.querySelectorAll("#print-etiketten .etiket").length; }; });
-  await page.getByRole("button", { name: "Etiket printen" }).click();
+  await page.getByRole("button", { name: "Etiket" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Printen" }).click();
   await page.waitForFunction(() => window.__geprint !== undefined);
   check("Etiket printen maakt één etiket", (await page.evaluate(() => window.__geprint)) === 1);
@@ -211,7 +211,7 @@ try {
   check("Lot met 4 batches in de database", Number(lot.n) === 4);
   const lotMembers = ["B-2026-0001", "B-2026-0002", "B-2026-0003", "B-2026-0004"];
   const lotPanel = page.locator("details.lot-composition");
-  await lotPanel.locator(":scope > summary").click();
+  await page.locator(".step-more > summary").click(); // D203: de samenstelling staat achter Meer over deze stap en is dan meteen open
   await lotPanel.getByText(lotMembers[0], { exact: true }).waitFor();
   check("H6-082: lotregistratie toont alle actuele leden", JSON.stringify(await lotPanel.locator("li").allTextContents()) === JSON.stringify(lotMembers));
   await lotPanel.locator(":scope > summary").click();
@@ -249,9 +249,9 @@ try {
   check("Geen pilotfeedbackknop", await page.getByRole("button", { name: "Iets melden" }).count() === 0);
   // Wacht op de asynchrone opslag én statuspublicatie; screenshot is geen synchronisatie.
   const offlineStatus = page.locator(".verbinding.uit");
-  await page.waitForFunction(() => document.querySelector(".verbinding.uit")?.textContent?.trim() === "Geen verbinding, 3 wachten", null, {timeout: 10000}).catch(() => {});
+  await page.waitForFunction(() => document.querySelector(".verbinding.uit")?.textContent?.trim() === "Geen verbinding, 3 nog te versturen", null, {timeout: 10000}).catch(() => {});
   const statusTekst = await offlineStatus.innerText();
-  check("Statusbalk meldt drie wachtende productieacties", statusTekst.trim() === "Geen verbinding, 3 wachten", statusTekst);
+  check("Statusbalk meldt drie wachtende productieacties", statusTekst.trim() === "Geen verbinding, 3 nog te versturen", statusTekst);
   await shot("08-offline-wachtrij");
   const [voor] = await q("SELECT count(*) AS n FROM fabriek.stapregistratie r JOIN fabriek.processtap s ON s.id = r.processtap_id JOIN fabriek.batch b ON b.id = r.batch_id WHERE b.batchnummer = 'B-2026-0100' AND s.code = 'PS2'");
   check("Zonder verbinding nog niets in de database", Number(voor.n) === 0);
@@ -358,11 +358,16 @@ try {
   await page.getByRole("dialog").getByLabel("Oorzaak").selectOption("STOR-MACH");
   await page.getByRole("dialog").getByLabel(/Toelichting/).fill("transportband loopt vast");
   await page.getByRole("dialog").getByRole("button", { name: "Stilstand melden" }).click();
-  await page.getByRole("heading", { name: "⛔ Stilstand: Machinestoring" }).waitFor();
+  await page.getByRole("heading", { name: "Stilstand: Machinestoring" }).waitFor();
   await page.waitForTimeout(1200);
   const [stil1] = await q("SELECT x.eind_op, o.code FROM fabriek.stilstand x JOIN fabriek.stilstand_oorzaak o ON o.id = x.oorzaak_id JOIN fabriek.processtap s ON s.id = x.processtap_id WHERE s.code = 'PS4'");
   check("Stilstand loopt in de database", stil1?.code === "STOR-MACH" && stil1.eind_op === null, JSON.stringify(stil1));
   await shot("10b-stilstand");
+  await page.goto(`${BASIS}/invoer/#/stappen`);
+  await page.locator(".tegel.tile-down", { hasText: "Staat stil: Machinestoring" }).waitFor();
+  check("Bevinding 45: de tegel meldt de stilstand", true);
+  await page.goto(`${BASIS}/invoer/#/stap/PS4`);
+  await page.getByRole("heading", { name: "Stilstand: Machinestoring" }).waitFor();
   await page.getByRole("button", { name: "Stilstand beëindigen" }).click();
   // D118 (#116.4): no new end note for process-step downtime; repair notes belong to resource downtime.
   const endDialog = page.getByRole("dialog");
@@ -373,6 +378,44 @@ try {
   await page.waitForTimeout(1200);
   const [stil2] = await q("SELECT x.eind_op, x.eind_notitie FROM fabriek.stilstand x JOIN fabriek.processtap s ON s.id = x.processtap_id WHERE s.code = 'PS4'");
   check("Stilstand beëindigd zonder nieuwe eindnotitie (D118)", stil2?.eind_op !== null && stil2.eind_notitie === null, JSON.stringify(stil2));
+
+  console.log("\nStarten tijdens een stilstand (D203)");
+  await q("INSERT INTO fabriek.batch(batchnummer,bron,status,geplande_dag,gepland_door) VALUES ('B-2026-0203','planner','gepland',(now() AT TIME ZONE 'Europe/Amsterdam')::date,(SELECT id FROM fabriek.gebruiker WHERE gebruikersnaam='planner1'))");
+  await page.goto(`${BASIS}/invoer/#/stap/PS1`);
+  await page.locator(".rij", { hasText: "B-2026-0203" }).waitFor();
+  await page.getByRole("button", { name: "Stilstand melden" }).click();
+  check("Bevinding 108: geen oorzaak vooraf ingevuld", (await page.getByRole("dialog").getByLabel("Oorzaak").inputValue()) === "");
+  await page.getByRole("dialog").getByLabel("Oorzaak").selectOption("SCHOON");
+  await page.getByRole("dialog").getByRole("button", { name: "Stilstand melden" }).click();
+  await page.getByRole("heading", { name: "Stilstand: Schoonmaken" }).waitFor();
+  check("Bevinding 109: schoonmaken is geen rode storing", (await page.locator(".stilstand-blok.downtime-fault").count()) === 0);
+  await page.waitForTimeout(1200);
+  const login203 = await (await fetch(`${BASIS}/auth/login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ gebruikersnaam: "operator.b", wachtwoord: "demo", pc: "PC-02" }) })).json();
+  const start203 = await fetch(`${BASIS}/registraties`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${login203.token}` }, body: JSON.stringify({ stapcode: "PS1", batchnummer: "B-2026-0203" }) });
+  const body203 = await start203.json();
+  check("De server start niets tijdens een stilstand en zegt waarom", start203.status >= 400 && start203.status < 500 && /staat stil \(Schoonmaken\)/.test(body203.fout), `${start203.status} ${body203.fout}`);
+  const row203 = page.locator(".rij", { hasText: "B-2026-0203" });
+  check("Geen gewone startknop tijdens de stilstand", (await row203.getByRole("button", { name: "Start", exact: true }).count()) === 0);
+  await shot("10c-stilstand-starten");
+  await row203.getByRole("button", { name: "Stilstand beëindigen en starten" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Beëindigen en starten" }).click();
+  await page.getByRole("heading", { name: "B-2026-0203" }).waitFor();
+  await page.waitForTimeout(1500);
+  const [after203] = await q(`SELECT x.eind_op, r.status, r.gestart_op >= x.eind_op AS later FROM fabriek.stilstand x JOIN fabriek.processtap s ON s.id=x.processtap_id
+      LEFT JOIN fabriek.batch b ON b.batchnummer='B-2026-0203' LEFT JOIN fabriek.stapregistratie r ON r.batch_id=b.id WHERE s.code='PS1' ORDER BY x.begin_op DESC LIMIT 1`);
+  check("Eén knop beëindigt de stilstand en start", after203?.eind_op !== null && after203?.status === "open" && after203.later, JSON.stringify(after203));
+
+  console.log("\nLijst blijft staan na verversen zonder verbinding (bevinding 41)");
+  await page.goto(`${BASIS}/invoer/#/stap/PS1`);
+  await page.locator(".rij", { hasText: "B-2026-0203" }).getByText("Verder invullen").waitFor();
+  await page.waitForTimeout(500);
+  await context.setOffline(true);
+  await page.reload();
+  await page.locator(".rij", { hasText: "B-2026-0203" }).getByText("Verder invullen").waitFor({ timeout: 15000 });
+  check("Na verversen zonder verbinding staat lopend werk er nog, met Laatst bekende stand", (await page.getByText("Laatst bekende stand").count()) === 1 && (await page.getByText("Er staat niets open").count()) === 0);
+  await context.setOffline(false);
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await page.locator(".verbinding", { hasText: "Verbonden" }).waitFor({ timeout: 15000 });
 
   console.log("\nF4-115-G: middelstilstand via het volledige operatorstapscherm");
   const [resourceActor] = await q("SELECT id FROM gebruiker WHERE gebruikersnaam='operator.a'");
@@ -394,7 +437,7 @@ try {
   const choicesBody=await choicesResponse.json();
   if(choicesResponse.status()!==200||!Array.isArray(choicesBody)||!choicesBody.some(x=>x.id===resourceEquipment.id))
     throw new Error("F4-115-G actuele middelkeuze: "+choicesResponse.status()+" "+JSON.stringify(choicesBody));
-  const resourceSection = page.locator("section").filter({has:page.getByRole("heading",{name:"Middelen met stilstand",exact:true})});
+  const resourceSection = page.locator("section").filter({has:page.getByRole("heading",{name:"Machines die stilstaan",exact:true})});
   const resourceRow = resourceSection.locator(".rij").filter({hasText:"F115-FLOW-E"});
   // D187 (D160/K4): one entry for step and equipment downtime.
   // A slow answer: the button waits for the equipment of this workstation instead of silently leaving it out.
@@ -462,7 +505,7 @@ try {
   await page.locator(".rij", { hasText: "B-2026-0100" }).getByRole("button", { name: "Start" }).click();
   await page.getByRole("heading", { name: "B-2026-0100" }).waitFor();
   await page.getByRole("button", { name: "Afmelden" }).click();
-  await page.getByRole("dialog").getByText("Eén regel van deze pc is nog niet verstuurd").waitFor();
+  await page.getByRole("dialog").getByText("Nog niet verstuurd (1):").waitFor();
   check("Afmelden met een wachtende actie vraagt eerst om bevestiging", true);
   await shot("10b-afmelden-met-wachtrij");
   await page.getByRole("dialog").getByRole("button", { name: "Afmelden" }).click();
@@ -510,7 +553,7 @@ try {
   await page.getByRole("heading", { name: "Geschiedenis van de batch" }).waitFor();
   await shot("11-batch-zoeken");
   await page.locator("a.rij", { hasText: "Processtap 1" }).click();
-  await page.locator(".veld", { hasText: "S1.1" }).getByRole("button", { name: "Corrigeer" }).click();
+  await page.locator('.veld[data-code="S1.1"]').getByRole("button", { name: "Corrigeer" }).click();
   await page.getByLabel(/Instelling/).fill("80");
   await page.getByLabel(/Gemeten/).fill("82");
   await page.getByLabel("Reden van de correctie").fill("verkeerd afgelezen");
@@ -528,10 +571,10 @@ try {
              JOIN fabriek.veld v ON v.processtap_id = s.id
             WHERE b.batchnummer = 'B-2026-0100' AND s.code = 'PS1' AND v.code = 'S1.2'`);
   await page.reload();
-  const conflict = page.locator(".veld", { hasText: "S1.2" }).locator(".conflict");
+  const conflict = page.locator('.veld[data-code="S1.2"]').locator(".conflict");
   await conflict.waitFor();
   check("Conflict bij het veld: wat er staat en wat Operator B invulde", (await conflict.innerText()).includes("999") && (await conflict.innerText()).includes("Operator B"));
-  check("Bovenaan: twee keer ingevuld", (await page.locator(".waarschuwing", { hasText: "Twee keer ingevuld: S1.2" }).count()) === 1);
+  check("Bovenaan: twee keer ingevuld", (await page.locator(".waarschuwing", { hasText: "Twee keer ingevuld: " }).count()) === 1);
   await shot("12b-conflict");
   await conflict.getByRole("button", { name: "999 nemen" }).click();
   await page.getByRole("dialog").getByLabel("Reden van de keuze").fill("Tweede meting Operator B gecontroleerd");
@@ -612,10 +655,10 @@ try {
   check("Vrijgeven kan pas als alles gemeten is", await page.getByRole("button", { name: "Vrijgeven" }).isDisabled());
   await page.getByRole("button", { name: "Opslaan" }).click();
   const qualitySaveDialog = page.getByRole("dialog");
-  check("H6-092: kwaliteitsinvoer belooft geen directe correctie", (await qualitySaveDialog.innerText()).includes("Een opgeslagen kwaliteitsmeting kan niet rechtstreeks worden gecorrigeerd") && !(await qualitySaveDialog.innerText()).includes("alleen een ploegleider"));
+  check("H6-092: kwaliteitsinvoer belooft geen directe correctie", (await qualitySaveDialog.innerText()).includes("Na opslaan kun je de meting niet meer zelf aanpassen") && !(await qualitySaveDialog.innerText()).includes("alleen de ploegleider"));
   await qualitySaveDialog.getByRole("button", { name: "Opslaan" }).click();
   await page.getByRole("button", { name: "Vrijgeven" }).and(page.locator(":not([disabled])")).waitFor();
-  const qualityField = page.locator(".veld", { hasText: "S2.2" });
+  const qualityField = page.locator(".entry-card", { hasText: "Alle metingen" }); // D203: Kwaliteit ziet alle metingen in één tabel
   check("H6-092: opgeslagen kwaliteitsmeting heeft geen directe correctieknop", (await qualityField.getByRole("button", { name: "Corrigeer", exact: true }).count()) === 0);
   await shot("14d-meting-kwaliteit");
   // D192: tikfout melden; de waarde verandert pas als iemand anders van Kwaliteit de melding goedkeurt.
@@ -635,7 +678,7 @@ try {
   check("D192 een tweede persoon keurt goed", approved.status === 200, JSON.stringify(approved.body));
   await page.reload();
   await qualityField.getByText("Gecorrigeerd", { exact: true }).waitFor();
-  check("D192 de juiste waarde geldt nu, en vrijgeven kan weer", (await qualityField.locator(".veld-waarde").innerText()).includes("415") && (await qualityField.getByText("Tikfout gemeld").count()) === 0
+  check("D192 de juiste waarde geldt nu, en vrijgeven kan weer", (await qualityField.locator('tr[data-code="S2.2"] .veld-waarde').innerText()).includes("415") && (await qualityField.getByText("Tikfout gemeld").count()) === 0
     && await page.getByRole("button", { name: "Vrijgeven", exact: true }).isEnabled());
   await page.getByRole("button", { name: "Vrijgeven" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Vrijgeven" }).click();

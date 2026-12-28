@@ -1,7 +1,7 @@
 // Acties op registraties. Lokale kopie en wachtrij worden samen opgeslagen,
 // na controle van de persoonlijke MES-permissions. Zo werkt invoer ook offline.
 import { ApiFout, GeenVerbinding, haal, nieuwId, stuur } from "./api";
-import { markeringVoorVeld } from "./markering";
+import { markeringVoorVeld, toonGetal } from "./markering";
 import { assertScreenOwner, assertStillPerson, isSamePerson, notRecordedMessage, sessie } from "./sessie";
 import type { Registratie, Stap, StartExpectation, VeldMetWaarde } from "./types";
 import { acties, blockedRegistration, eigenActie, finishRestart, isRestartableStart, claimRestart, restartableStarts, dropEquipmentExceptions, heeftWachtende, heldInput, isArchived, markEquipmentException, refusedStart, registrationOf, queuedActions, startRefusalMessage, unsentInput, verwerk, voegToe, voegActiesToe, withQueueLock, assertCurrentTab, waitingOnlyForReview, ownPendingFor, type Actie } from "./wachtrij";
@@ -94,7 +94,7 @@ function lokaal(s: Stap, id: string, nummer: { batchnummer?: string; lotnummer?:
  *  maakt van deze start de herbewerking die Kwaliteit of de productiemanager heeft aangemaakt (#61). */
 export async function startStap(stapcode: string, nummer: { batchnummer?: string; lotnummer?: string },
   application: { selection: ApplicationSelection | null; packageRequired: boolean }, product?: string | null, herbewerking?: string | null,
-  lotContract = false, expectation?: StartExpectation | null) {
+  lotContract = false, expectation?: StartExpectation | null, shown?: { work_context?: Registratie["work_context"]; product_name?: string | null }) {
   assertScreenOwner();
   const token = sessie.token;
   // G-169-B4 P01: is je eigen start van deze batch geweigerd, dan kan dat alleen via Opnieuw starten (D171), nooit als
@@ -108,6 +108,8 @@ export async function startStap(stapcode: string, nummer: { batchnummer?: string
   // #160/128 (D175) en #182 (D176): staan de receptgegevens van deze lotstap in het werkpakket, dan kan de invoer meteen. Anders is
   // er geen invoer op algemene grenzen: de pc wacht tot de server de start bevestigt.
   let applicationField = {};
+  if (shown?.work_context) reg.work_context = shown.work_context;
+  if (shown?.product_name) reg.product_name = shown.product_name; // product, recept en order staan zo ook zonder verbinding bovenaan
   const expected = expectationFields(expectation);
   if (lotContract && nummer.lotnummer) {
     // G-H1-B2-01 (D178): alleen receptgegevens die bij de getoonde opdracht horen; anders wachten op de server.
@@ -309,7 +311,8 @@ export async function slaWaardenOp(reg: Registratie, invoer: Invoer[], token = s
   reg = change(reg);
   const context = { registratie: reg, applyTo: change };
   await voegToe({
-    omschrijving: `${reg.stapcode} ${reg.batchnummer ?? reg.lotnummer}: ${invoer.map((i) => i.code).join(", ")} opslaan`,
+    // Bevinding 105: naam en waarde, geen veldcode.
+    omschrijving: `${reg.stapnaam}, ${reg.batchnummer ?? reg.lotnummer}: ${invoer.map((i) => { const v = reg.velden?.find((x) => x.code === i.code); return `${v?.naam ?? i.code} ${toonGetal(i.gemeten, v?.decimalen)}${v?.eenheid ? ` ${v.eenheid}` : ""}`; }).join(", ")}`,
     methode: "POST",
     pad: `/registraties/${reg.id}/waarden`,
     body: { waarden },
@@ -354,7 +357,7 @@ export async function slaGrondstoffenOp(reg: Registratie, invoer: GrondstofInvoe
   reg = change(reg);
   const context = { registratie: reg, applyTo: change };
   await voegToe({
-    omschrijving: `${reg.stapcode} ${reg.batchnummer ?? reg.lotnummer}: grondstof ${invoer.map((g) => `${g.code} ${g.partij}`).join(", ")}`,
+    omschrijving: `${reg.stapnaam}, ${reg.batchnummer ?? reg.lotnummer}: ${invoer.map((g) => `${reg.grondstoffen?.find((x) => x.code === g.code)?.naam ?? g.code} partij ${g.partij}`).join(", ")}`,
     methode: "POST",
     pad: `/registraties/${reg.id}/grondstoffen`,
     body: { grondstoffen: regels },

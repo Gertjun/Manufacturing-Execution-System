@@ -50,8 +50,11 @@ const inloggen = async (naam) => {
 try {
   console.log("\nKwaliteit");
   await inloggen("kwaliteit1");
-  await page.locator(".bar-messages").waitFor();
-  const [{ n }] = await q(`SELECT count(*)::int AS n FROM fabriek.melding m WHERE m.voor_rollen @> ARRAY['kwaliteit'] AND m.aangemaakt_op > now() - interval '30 days'
+  // Wacht op de eerste telling: die zet ook de taken klaar die nu openstaan (D204).
+  await page.waitForFunction(() => !!document.querySelector(".bar-messages .teller")?.textContent);
+  const [{ n }] = await q(`SELECT count(*)::int AS n FROM fabriek.melding m CROSS JOIN fabriek.gebruiker ik WHERE ik.gebruikersnaam = 'kwaliteit1' AND m.voor_rollen && ARRAY['kwaliteit','kwaliteit_meten']
+                             -- D204: een taak telt zolang het werk openstaat; een gewone melding 30 dagen.
+                             AND coalesce(fabriek.notification_task_open(ik.id, m.soort, m.bron_id, m.product_id), m.aangemaakt_op > now() - interval '30 days')
                              AND NOT EXISTS (SELECT 1 FROM fabriek.melding_gelezen g JOIN fabriek.gebruiker u ON u.id = g.gebruiker_id WHERE g.melding_id = m.id AND u.gebruikersnaam = 'kwaliteit1')`);
   await page.waitForFunction((x) => document.querySelector(".bar-messages .teller")?.textContent === String(x), n);
   check(`Teller in het menu toont ${n} ongelezen`, n > 0, String(n));

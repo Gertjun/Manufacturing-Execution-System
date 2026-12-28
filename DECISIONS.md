@@ -1558,3 +1558,13 @@ Besluit van Geert na de Windows-eindtest op schema 0305 (40 goed, 10 fout, 2 nie
 - **Certificaat.** Afwijkingen in het proces komen niet standaard op het certificaat voor de klant. Kwaliteit ziet ze en geeft bewust akkoord vóór de uitgifte (fase 7).
 - **Afwijkingen (#158).** Eén pagina met de keuze Proces, Product of Alles; rechten blijven gelijk. Filters per receptrevisie en middel volgen in fase 11.
 - **Offline invoer (#162).** Afgehandelde regels gaan na 90 dagen van de pc, na bevestiging door de server. Browsers zonder Web Locks blijven niet ondersteund. De server herkent ook geslaagde verzoeken die dubbel binnenkomen, vóór de pilot.
+
+## D204 – Akkoord op deel 1, meldingen voor Kwaliteit en het invoerscherm (28 december 2026)
+
+- **Akkoord Geert (28 december 2026):** deel 1 van de schermen (vaste balk en bouwstenen) is goed. Deel 2 is het invoerscherm; de weekplanning is deel 3.
+- **Meldingen voor `mes.quality` (besluit Geert).** Wie mag meten (`inspection.record`) krijgt meldingen over metingen, zonder extra rechten: een keuring staat klaar, een meting wacht te lang, of de productie staat stil met de oorzaak "Wachten op Kwaliteit". Zo'n melding is een taak: zij blijft staan zolang het werk openstaat, ook na 30 dagen, en verdwijnt als het is gedaan (migratie 0306).
+- **Gekozen bij het bouwen, nog aan te passen:** een meting is te laat na één uur.
+- **Starten tijdens een stilstand (D203, migratie 0307).** De database weigert een start zolang er voor die stap een stilstand loopt. Uitzonderingen: een start van meer dan twee minuten geleden die nu pas binnenkomt, en nainvoer van papier; dat werk is al gedaan (D18). Een stilstand van alleen een machine houdt de stap niet tegen.
+- **Werklijsten op de pc.** Lijsten met werk blijven na verversen zonder verbinding staan: alleen voor dezelfde aanmelding, hoogstens 12 uur, gewist bij afmelden.
+- **Getoonde grens.** Staan er twee harde grenzen in het recept, dan toont het scherm de strengste; alle grenzen staan bij "Meer over deze stap". De beoordeling zelf verandert niet.
+

@@ -164,6 +164,8 @@ export interface Registratie {
   grondstoffen?: GrondstofMetGebruik[];
   /** Productcode van de batch of het lot (sinds 0.29.0, D55). */
   product?: string | null;
+  /** Productnaam (D203); ontbreekt bij een oudere kopie. */
+  product_name?: string | null;
   /** Keuring door Kwaliteit (sinds 0.37.0, #64). */
   keuring?: Keuring | null;
   /** Control Recipe-revisie die voor deze registratie geldt (#120.7); ontbreekt bij oudere servers en lokale registraties. */
@@ -176,6 +178,8 @@ export interface Registratie {
     middelen?: { eis: string; middel: string; status: string }[];
     /** De ploegleider houdt de batch vast: geen nieuwe stap (#121/U3). */
     vastgehouden?: boolean;
+    /** Waarom (D204). */
+    hold_reason?: string;
     /** Lotstap: per middelenvereiste de gekozen middelen en de kandidaten (D151). */
     middelkeuze?: EquipmentChoice[];
     /** Materialen van deze receptfase (D149). */
@@ -206,7 +210,9 @@ export interface Instructie {
 
 export interface Werkvoorraad {
   open: Registratie[];
-  wachtend: { soort: "batch" | "lot"; work_context?: import("./work-context").WorkContext; nummer: string; sinds: string | null; product?: string | null; herbewerking?: string | null; recipe_application_required?: boolean;
+  /** Uitgegeven werk voor een latere dag dat in deze stap begint (D204); ontbreekt bij een oudere server. */
+  planned_later?: { batch_number: string; product_code: string | null; product_name: string | null; planned_day: string }[];
+  wachtend: { soort: "batch" | "lot"; work_context?: import("./work-context").WorkContext; nummer: string; sinds: string | null; product?: string | null; product_name?: string | null; hold_reason?: string | null; herbewerking?: string | null; recipe_application_required?: boolean;
     /** Lot met lotcontract (D175): invoer pas na bevestiging van de start. */
     lot_contract_required?: boolean;
     /** Wat er te starten was toen de lijst werd opgehaald (D177); gaat mee met de start. */
