@@ -161,10 +161,19 @@ const hoeveelheid = (g: any, c: Context) => {
   return g.eenheid === "kg" ? Math.round(c.rnd.normaal(120, 4) * 10) / 10 : null;
 };
 
+/** Loopt er nu een stilstand voor de hele stap? */
+export const stepIsDown = async (c: Context, step: string): Promise<boolean> => (await c.k.eigenaar.query(
+  "SELECT 1 FROM fabriek.stilstand x JOIN fabriek.processtap s ON s.id=x.processtap_id WHERE s.code=$1 AND x.equipment_id IS NULL AND x.eind_op IS NULL", [step])).rows.length > 0;
+
 /** Eén stap: starten (instructies, grondstoffen), meten en afronden als aparte handelingen in de tijd. */
 async function doeStap(c: Context, stap: string, doel: { batchnummer?: string; lotnummer?: string; registratie?: string }, operator: string,
   product: string, nat: boolean, klaar: (eind: Date, reg: any) => Promise<void>, geblokkeerd: () => boolean = () => false) {
   const keuring = /^(TK|EK)/.test(stap);
+  // D204: tijdens een stilstand van de stap start er niets; de batch wacht tot de stilstand voorbij is.
+  if (!doel.registratie && await stepIsDown(c, stap)) {
+    c.agenda.plan(minuten(huidig(), 10), async () => { if (!geblokkeerd()) await doeStap(c, stap, doel, operator, product, nat, klaar, geblokkeerd); });
+    return;
+  }
   const wie = keuring ? "mes.quality" : operator;
   const token = await sessie(c.k, wie, keuring ? LAB : pcVoor(stap));
   const reg = doel.registratie

@@ -14,6 +14,7 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
   - De lijst van een stap: links wat loopt (eigen werk bovenaan, werk van een ander met de knop Overnemen), rechts wat kan starten, en daaronder wat later is gepland.
   - Een stap start niet tijdens een stilstand van die stap. Eén knop beëindigt de stilstand en start. Invoer die al eerder gedaan was en later binnenkomt, wordt nog aangenomen.
   - Na verversen zonder verbinding blijft de lijst met lopend werk staan. Een openstaande lijst ververst elke minuut.
+  - De vaste fictieve testgegevens zijn opnieuw gemaakt; ook daarin start geen stap tijdens een stilstand.
   - Stilstand is te zien op de tegels, de oorzaak is niet meer vooraf ingevuld en alleen een storing is rood.
   - De reden van vasthouden staat erbij, een geweigerde start noemt de batch, en een account zonder medewerker krijgt uitleg bij het inloggen.
 - Meldingen voor wie meet bij Kwaliteit (D204, migratie 0306): er staat een keuring klaar, een meting wacht langer dan een uur, of de productie staat stil en wacht op Kwaliteit. Zo'n melding blijft staan tot het werk is gedaan.
