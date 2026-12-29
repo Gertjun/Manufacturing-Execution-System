@@ -128,6 +128,8 @@ select, textarea, input[type="text"], input[type="password"], input[type="number
 .release-bar { margin-top: 0; padding-block: var(--space-3); }
 .release-line { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-2) var(--space-4); }
 .release-text { margin: 0; max-width: none; flex: 1 1 20rem; }
+.tabel-kader:has(.more-menu[open]) { overflow: visible; }
+@media screen and (min-width: 600px) and (max-width: 1099px) { .job-table .row-actions { flex-direction: column; align-items: stretch; } .job-table .row-actions > * { text-align: center; } .job-table .more-menu > summary { width: 100%; justify-content: center; } }
 .row-actions { display: flex; gap: var(--space-2); justify-content: flex-end; align-items: center; }
 .job-code { display: block; font-size: var(--text-sm); }
 .job-state { font-weight: 700; }
@@ -140,7 +142,6 @@ select, textarea, input[type="text"], input[type="password"], input[type="number
 }
 @media screen and (min-width: 901px) {
   .order-rows { max-height: calc(100vh - var(--bar-height) - 25rem); min-height: 16rem; overflow-y: auto; }
-  .order-lots .tabel-kader { overflow: visible; }
   .release-bar { position: sticky; top: calc(var(--bar-height) + var(--space-2)); z-index: 6; }
 }
 @media screen and (max-width: 1500px) {
