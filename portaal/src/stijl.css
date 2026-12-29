@@ -102,11 +102,6 @@ select, textarea, input[type="text"], input[type="password"], input[type="number
 .start-taken { max-width: 960px; margin-bottom: var(--space-5); }
 .taken { list-style: none; margin: 0; padding: 0; }
 .taken a { display: flex; gap: var(--space-2); align-items: center; min-height: var(--doel-min); }
-/* 121: balk en aantallen per product; geel alleen als het te vol is. */
-.capacity-use { display: grid; gap: var(--space-1); max-width: 28rem; }
-.capacity-use > * { margin: 0; }
-.capacity-use.te-vol .bezetbalk span { background: var(--status-waarschuwing); }
-.capacity-products { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 0 var(--space-4); }
 /* 115: een lang formulier staat in twee kolommen; titel en knoppen blijven in beeld. */
 .venster-lang { width: min(820px, 94vw); padding-top: 0; padding-bottom: 0; }
 .venster-lang > h2 { position: sticky; top: 0; z-index: 1; margin: 0; padding: var(--space-4) 0 var(--space-3); background: var(--vlak); }
@@ -116,20 +111,73 @@ select, textarea, input[type="text"], input[type="password"], input[type="number
   .venster-lang .vraag > :is(p, .wide) { grid-column: 1 / -1; }
 }
 .recipe-filters { align-items: end; }
-/* 69: dezelfde kolombreedtes in elk lot, zodat de tabellen onder elkaar kloppen. */
+/* Productieorders (D206): links de lijst, rechts één order; dezelfde kolombreedtes in elk lot (69). */
+.order-layout { display: grid; grid-template-columns: minmax(18rem, 24rem) minmax(0, 1fr); gap: var(--space-4); align-items: start; margin-top: var(--space-4); }
+.order-layout .blok { margin-top: 0; }
+.order-list .filters { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-3); margin-bottom: var(--space-2); }
+.order-list .filters > * { min-width: 0; }
+.order-list .filters .breed { grid-column: 1 / -1; }
+.order-list .filters :is(select, input) { width: 100%; }
+.order-rows { display: grid; gap: 0; }
+.order-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--space-2); padding: var(--space-2) var(--space-3); min-height: var(--doel-min); text-align: left; font: inherit; color: var(--inkt); background: none; border: 0; border-bottom: 1px solid var(--lijn-zacht); cursor: pointer; }
+.order-row[hidden], .order-card[hidden], .new-order[hidden] { display: none; }
+.order-row:hover { background: var(--vlak-2); }
+.order-row[aria-current] { background: var(--mes-structuur-vlak); box-shadow: inset var(--mes-linkeraccent) 0 0 var(--mes-structuur); }
+.order-row:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
+.order-row-due { grid-column: 1 / -1; font-size: var(--text-sm); }
+.release-bar { margin-top: 0; padding-block: var(--space-3); }
+.release-line { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-2) var(--space-4); }
+.release-text { margin: 0; max-width: none; flex: 1 1 20rem; }
+.row-actions { display: flex; gap: var(--space-2); justify-content: flex-end; align-items: center; }
+.job-code { display: block; font-size: var(--text-sm); }
+.job-state { font-weight: 700; }
+.job-table tr.found td { background: var(--mes-structuur-vlak); }
+.order-lots > section, .order-lots > details { margin-top: var(--space-3); }
 @media screen and (min-width: 1100px) {
-  .job-table { table-layout: fixed; } .job-table .knoppen { justify-content: flex-start; flex-wrap: wrap; margin-top: 0; } .job-table .knop { white-space: normal; max-width: 100%; }
-  .job-table th:nth-child(1) { width: 5%; } .job-table th:nth-child(2) { width: 15%; } .job-table th:nth-child(3) { width: 14%; } .job-table th:nth-child(4) { width: 9%; }
-  .job-table th:nth-child(5) { width: 11%; } .job-table th:nth-child(6) { width: 12%; } .job-table th:nth-child(7) { width: 15%; } .job-table th:nth-child(8) { width: 19%; }
+  .job-table { table-layout: fixed; }
+  .job-table th:nth-child(1) { width: 4rem; } .job-table th:nth-child(2) { width: 9.5rem; } .job-table th:nth-child(3) { width: 9rem; } .job-table th:nth-child(4) { width: 7rem; }
+  .job-table th:nth-child(7) { width: 14rem; }
 }
+@media screen and (min-width: 901px) {
+  .order-rows { max-height: calc(100vh - var(--bar-height) - 25rem); min-height: 16rem; overflow-y: auto; }
+  .order-lots .tabel-kader { overflow: visible; }
+  .release-bar { position: sticky; top: calc(var(--bar-height) + var(--space-2)); z-index: 6; }
+}
+@media screen and (max-width: 1500px) {
+  .order-layout { grid-template-columns: minmax(0, 1fr); }
+  .order-rows { max-height: 14rem; min-height: 0; overflow-y: auto; }
+}
+@media screen and (min-width: 700px) and (max-width: 1500px) {
+  .order-list .filters { grid-template-columns: 14rem 12rem minmax(0, 1fr); }
+  .order-list .filters .breed { grid-column: auto; }
+  .order-row { grid-template-columns: 9rem minmax(0, 1fr) auto; align-items: center; }
+  .order-row-due { grid-column: 2; grid-row: 1; }
+}
+.order-lots .blok { padding-block: var(--space-3) 0; }
+.order-lots h3 { margin: 0 0 var(--space-1); }
+.order-lots .sub, .order-card .kop p { margin: 0 0 var(--space-2); max-width: none; }
+.route-now { max-width: none; }
+.route-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: var(--space-4); align-items: start; }
+.route-columns .blok { margin-top: 0; }
+.route-columns > div { display: grid; gap: var(--space-4); }
+/* Bezetting (D206): kiezen links, gegevens en historie rechts. */
+.staffing-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(20rem, 28rem); gap: var(--space-4); align-items: start; margin-top: var(--space-4); }
+.staffing-layout > .blok { margin-top: 0; min-width: 0; }
+.staffing-recipe { margin-top: var(--space-5); }
+.staffing-warnings { margin-top: var(--space-3); }
+.staffing-warnings h2 { margin: 0; font-size: var(--text-md); }
+.staffing-warnings ul { margin: var(--space-1) 0 0; padding-left: var(--space-5); }
+.choose-line { display: inline-flex; flex-wrap: wrap; gap: var(--space-2); max-width: 100%; }
+.choose-line select { max-width: min(26rem, 100%); }
+.timeline { list-style: none; margin: 0; padding: 0; max-height: 26rem; overflow-y: auto; }
+.timeline li { display: grid; padding: var(--space-2) 0; border-top: 1px solid var(--lijn-zacht); }
+@media screen and (max-width: 1100px) { .staffing-layout { grid-template-columns: minmax(0, 1fr); } }
 .code-cell { white-space: nowrap; }
 .code-cell > .sub { white-space: normal; }
 .release-check { margin: var(--space-3) 0; }
 .job-note { display: block; width: fit-content; white-space: normal; margin-top: var(--space-1); }
 .assigned { display: inline-flex; align-items: center; gap: var(--space-2); margin: 0 var(--space-2) var(--space-1) 0; padding: 0 0 0 var(--space-3); border: 1px solid var(--lijn-sterk); border-radius: var(--radius-xs); font-weight: 700; }
 .assigned > .knop { border: 0; border-left: 1px solid var(--lijn); border-radius: 0; }
-/* 23: de knop naar de controle blijft in beeld zolang er batches zijn gekozen. */
-.release-shortcut:not([hidden]) { position: sticky; bottom: var(--space-3); z-index: 5; box-shadow: var(--schaduw); }
 .batch-choice { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .button-with-reason { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .work-context { margin: 0; font-weight: 700; }
@@ -283,22 +331,63 @@ h2:not(:first-child) { margin-top: var(--space-5); }
 .server-tegels .tegel-getal { font-size: var(--text-xl); }
 
 /* ---------- Planning ---------- */
-/* Per week: de dagen onder elkaar, één dag per rij (op verzoek van Geert, 0.47.1). */
-.weekraster { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); margin-top: var(--space-4); }
-.dagkaart { background: var(--vlak); border: 1px solid var(--lijn); border-radius: var(--radius-md); padding: var(--space-3) var(--space-4); display: grid; gap: var(--space-2); align-content: start; }
-.dagkaart.vandaag { border: 2px solid var(--inkt); }
-.dagkaart.voorbij { background: var(--vlak-3); }
-.dagkaart-kop { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); }
-.dagkaart-kop h2 { margin: 0 !important; font-size: var(--text-md); }
-.dagkaart-kop h2::first-letter { text-transform: uppercase; }
-.planlijst { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
-.planrij { border-left: var(--mes-linkeraccent) solid var(--actie); padding: var(--space-1) 0 var(--space-1) var(--space-2); display: grid; gap: var(--space-1); }
-.planrij.ongepland { border-left-color: var(--status-waarschuwing); }
-.planrij.vervallen { border-left-color: var(--lijn); color: var(--inkt-zacht); }
-.planrij.vervallen .sterk { text-decoration: line-through; }
-.planrij-hoofd { display: flex; gap: var(--space-2); align-items: baseline; flex-wrap: wrap; }
-.planrij-info { color: var(--inkt-zacht); font-size: var(--text-sm); }
-.planrij .knoppen-klein { margin-top: var(--space-1); flex-wrap: wrap; }
+/* Weekplanning (D203, D206): de week in één rij, daaronder één dag open met rechts de uitleg. */
+.week-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--space-2); }
+.week-day { display: grid; gap: var(--space-2); align-content: start; padding: var(--space-3) var(--space-4); background: var(--vlak); border: 1px solid var(--lijn); border-radius: var(--mes-kaart-radius, var(--radius-md)); color: var(--inkt); text-decoration: none; min-width: 0; }
+.week-day:hover { border-color: var(--mes-structuur); }
+.week-day[aria-current="date"] { box-shadow: inset 0 0 0 2px var(--mes-structuur); border-color: var(--mes-structuur); }
+.week-day.past { background: var(--vlak-3); }
+.week-day-name { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0 var(--space-2); }
+.week-day-count { font-size: var(--text-lg); font-weight: 700; }
+.week-day-count.empty { font-weight: 400; color: var(--inkt-zacht); }
+.week-day-state:not(.te-vol-tekst) { color: var(--inkt-zacht); }
+.week-day.too-full .bezetbalk span { background: var(--status-waarschuwing); }
+.week-overdue { margin: var(--space-3) 0 0; }
+.week-open { display: grid; grid-template-columns: minmax(0, 1fr) minmax(20rem, 30rem); gap: var(--space-5); align-items: start; }
+.week-main, .week-side { min-width: 0; }
+.week-main > .kop { margin-bottom: var(--space-3); }
+.week-main > .kop h2, .week-side h3, .week-main h3 { margin: 0; }
+.week-side h3 { font-size: var(--text-lg); color: var(--mes-structuur); }
+.week-side h3.te-vol-tekst { color: var(--tol); }
+.week-side p { margin: var(--space-3) 0; }
+@media screen and (min-width: 600px) { .week-table td { padding-block: 0; height: 40px; } }
+.week-table .week-choose { width: 4rem; }
+.week-table .week-choose input { width: 20px; height: 20px; vertical-align: middle; accent-color: var(--actie); }
+.week-table tr.chosen td, .week-table tr.open td { background: var(--mes-structuur-vlak); }
+.week-table tr.cancelled { color: var(--inkt-zacht); }
+.week-table tr.cancelled a { text-decoration: line-through; }
+.week-note { display: block; }
+.week-starts { margin-bottom: var(--space-4); }
+.capacity-table { margin-top: var(--space-3); }
+.capacity-table tfoot :is(th, td) { border-top: 2px solid var(--mes-structuur); border-bottom: 0; font-size: var(--text-md); font-weight: 700; }
+.facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-2) var(--space-4); margin: var(--space-3) 0; }
+.facts dt { color: var(--inkt-zacht); }
+.facts dd { margin: 0; overflow-wrap: anywhere; }
+.stacked-buttons { display: grid; gap: var(--space-2); max-width: 18rem; }
+.stacked-buttons .knop { justify-content: center; }
+.number-preview { margin: 0; }
+.list-note { display: block; color: var(--inkt-zacht); }
+.stappenlijst a[aria-current="page"] :is(.list-note, .plan-waarschuwing) { color: inherit; }
+.idle-steps { max-width: none; margin-top: var(--space-4); display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); margin-bottom: 0; }
+.dagoverzicht .dag-items { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-5); list-style: none; padding: 0; margin: 0; }
+.step-planning, .capacity-layout { grid-template-columns: 270px minmax(0, 1fr); }
+.step-planning .stappenlijst .code { min-width: 2.6em; }
+.capacity-layout > div > .blok:first-child { margin-top: 0; }
+.route-legenda { flex-wrap: wrap; max-width: none; }
+.knop-chosen { background: var(--mes-structuur-vlak); }
+@media screen and (min-width: 901px) {
+  .step-planning .stappenlijst { max-height: calc(100vh - var(--bar-height) - 9rem); overflow-y: auto; }
+}
+@media screen and (max-width: 900px) { .step-planning, .capacity-layout { grid-template-columns: minmax(0, 1fr); } }
+@media screen and (max-width: 1250px) { .week-open { grid-template-columns: minmax(0, 1fr); } .week-side { max-width: 34rem; } }
+@media screen and (max-width: 1100px) { .week-days { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media screen and (max-width: 599px) {
+  .week-days { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }
+  .week-day { grid-template-columns: minmax(0, 1fr) auto; padding: var(--space-2) var(--space-3); }
+  .week-day .bezetbalk { display: none; }
+  .week-day-count { font-size: var(--text-md); }
+  .week-day-state { grid-column: 1 / -1; }
+}
 .etiket { font-size: var(--text-xs); font-weight: 700; padding: var(--space-1) var(--space-2); border-radius: var(--radius-xs); background: var(--vlak-3); color: var(--inkt); text-decoration: none; }
 .let-op-blok { border-left: var(--mes-linkeraccent) solid var(--status-waarschuwing); }
 .stappenlijst .groei { flex: 1; }
@@ -321,11 +410,8 @@ h2:not(:first-child) { margin-top: var(--space-5); }
 .voorstel-batches li.klaar .vink { background: var(--ok); border-color: var(--ok); color: var(--op-kleur); }
 a.knop { display: inline-flex; align-items: center; text-decoration: none; }
 .knop-mini { padding: 0 var(--space-3); }
-.dagkaart-kop .sub { white-space: nowrap; }
-.planrij .knoppen-klein { gap: var(--space-2); }
 .vink { border-radius: 50%; }
 .voorstel-batches li.klaar .vink { border-radius: 50%; }
-.weekraster { align-items: start; }
 
 /* ---------- Wandscherm (tv in de hal) ----------
    Donker vlak, grote letters, op 5 meter leesbaar. Kleur betekent altijd ook een teken:
@@ -433,14 +519,6 @@ body.wand .wand-stap { min-height: 0; overflow: hidden; }
 .bezetting { font-variant-numeric: tabular-nums; font-weight: 700; white-space: nowrap; }
 .bezetbalk { height: 6px; background: var(--lijn-zacht); border-radius: var(--radius-xs); overflow: hidden; }
 .bezetbalk span { display: block; height: 100%; background: var(--actie); border-radius: var(--radius-xs); }
-.dagkaart.te-vol { border-color: var(--status-waarschuwing); border-width: 2px; }
-.dagkaart.te-vol .bezetbalk span { background: var(--status-waarschuwing); }
-/* Batches plannen: per product de starts tegen de capaciteit van de eerste stap van de route (D69). */
-.startlijst { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
-.startrij { display: grid; grid-template-columns: minmax(4.5rem, max-content) minmax(0, 1fr) max-content; gap: var(--space-2); align-items: center; font-size: var(--text-sm); }
-.startrij-naam { font-weight: 700; }
-.dagkaart.te-vol .startrij:not(.te-vol) .bezetbalk span { background: var(--actie); }
-.startrij.te-vol .bezetbalk span { background: var(--status-waarschuwing); }
 .afwijking-tekst { margin: 0; font-size: var(--text-sm); }
 .te-vol-tekst { color: var(--tol); font-weight: 700; margin: 0; }
 
@@ -891,12 +969,10 @@ label.knop:has(+ .verborgen:focus-visible) { outline: 3px solid var(--focus, var
 .leg-lijn.leg-tol { border-top-color: var(--tol); }
 .leg-lijn.leg-setting { border-top-color: var(--mes-grafiek-setting); }
 @media screen {
-  .planning-kaart, .planning-definitie, .dagkaart { border-radius: var(--mes-kaart-radius); min-width: 0; overflow-wrap: anywhere; }
-  .dagkaart.te-vol { border-left: var(--mes-linkeraccent) solid var(--status-waarschuwing); }
+  .planning-kaart, .planning-definitie { border-radius: var(--mes-kaart-radius); min-width: 0; overflow-wrap: anywhere; }
   .planning-kaart.planning-open { border-left: var(--mes-linkeraccent) solid var(--actie); }
-  .planrij { border-radius: var(--radius-xs); }
-  .bezetbalk span, .dagkaart.te-vol .startrij:not(.te-vol) .bezetbalk span { background: var(--mes-grafiek-reeks); }
-  .dagkaart.te-vol .bezetbalk span, .startrij.te-vol .bezetbalk span { background: var(--mes-grafiek-tol); box-shadow: inset 0 0 0 1px var(--tol); }
+  .bezetbalk span { background: var(--mes-grafiek-reeks); }
+  .week-day.too-full .bezetbalk span { background: var(--status-waarschuwing); }
 }
 
 /* 139.3h: beheerdefinities, technische gebeurtenissen en bestaande statussemantiek. */
@@ -912,8 +988,6 @@ label.knop:has(+ .verborgen:focus-visible) { outline: 3px solid var(--focus, var
 }
 
 /* W46-01-A: productieorders filteren; een verborgen orderkaart blijft echt weg, lots en batches inklapbaar. */
-.order-card[hidden] { display: none; }
-.order-card > .order-lots { margin-top: var(--space-3); }
 
 /* W46-02-H: receptinhoud in genummerde secties met overzicht. */
 @media screen {

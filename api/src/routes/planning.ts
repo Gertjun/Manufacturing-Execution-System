@@ -37,6 +37,7 @@ const BatchPlan = Type.Object({
   opmerking: OptTekst,
   vervallen_reden: OptTekst,
   laatste_stap: OptTekst,
+  open_step: Type.Optional(Type.Union([Type.Null(), Type.String()], { description: "Stap waar de batch nu mee bezig is" })),
   lotnummer: OptTekst,
   voorstel: NulGeheel(),
 });
@@ -47,6 +48,8 @@ const BATCH_PLAN_SQL = `
          b.volgorde, b.product_id::text, p.code || ' – ' || p.naam AS product, b.opmerking, b.vervallen_reden,
          (SELECT s.code FROM stapregistratie r JOIN processtap s ON s.id = r.processtap_id
            WHERE r.batch_id = b.id ORDER BY r.gestart_op DESC LIMIT 1) AS laatste_stap,
+         (SELECT s.code FROM stapregistratie r JOIN processtap s ON s.id = r.processtap_id
+           WHERE r.batch_id = b.id AND r.status = 'open' ORDER BY r.gestart_op DESC LIMIT 1) AS open_step,
          l.lotnummer,
          (SELECT v.nummer FROM lot_voorstel_batch x JOIN lot_voorstel v ON v.id = x.voorstel_id
            WHERE x.batch_id = b.id AND v.status = 'open' LIMIT 1) AS voorstel
@@ -213,6 +216,34 @@ function startWaarschuwing(rijen: StartRij[]): string | null {
   }).join(". ");
 }
 
+const StapCapaciteit = Type.Union([
+  Type.Null(),
+  Type.Object({
+    procent: Type.Integer({ description: "Hoe vol de stap is: de som van aantal/max per product, in procenten (producten met max 0 tellen niet mee)" }),
+    dicht: Type.Boolean({ description: "Er is iets gepland voor een product waarvoor de stap deze dag dicht is (0 %, D69)" }),
+    regels: Type.Array(Type.Object({
+      product: OptTekst,
+      aantal: Type.Integer(),
+      van_week: Type.Integer({ description: "Batches die deze dag starten volgens de weekplanning (alleen bij hun eerste stap)" }),
+      max: NulGeheel({ description: "Capaciteit op deze dag voor dit product, met een afwijking verrekend (D69); 0 = dicht; null = nog niet ingevuld (telt niet mee, #81)" }),
+      reden: Type.Union([Type.Null(), Type.String()], { description: "Reden van een afwijkende capaciteit op deze dag" }),
+    })),
+  }),
+], { description: "Capaciteit van de stap op deze dag; null als er voor de stap geen capaciteit is ingevuld en niets gepland is" });
+/** Per actieve stap de belasting op dag $1 (zie stap_belasting). */
+const STAP_CAPACITEIT_SQL = `
+  SELECT s.code,
+         CASE WHEN EXISTS (SELECT 1 FROM capaciteit_stap c WHERE c.processtap_id = s.id)
+                OR EXISTS (SELECT 1 FROM stap_belasting(s.id, $1::date) b) THEN json_build_object(
+           'procent', coalesce((SELECT round(100 * sum(b.aantal::numeric / nullif(b.max_per_dag, 0))) FROM stap_belasting(s.id, $1::date) b
+                                 WHERE b.max_per_dag IS NOT NULL), 0)::int,
+           'dicht', coalesce((SELECT bool_or(b.max_per_dag = 0) FROM stap_belasting(s.id, $1::date) b), false),
+           'regels', coalesce((SELECT json_agg(json_build_object('product', p.code, 'aantal', b.aantal, 'van_week', b.van_week, 'max', b.max_per_dag, 'reden', b.reden)
+                                               ORDER BY p.code NULLS LAST)
+                                 FROM stap_belasting(s.id, $1::date) b LEFT JOIN product p ON p.id = b.product_id), '[]'))
+         END AS capaciteit
+    FROM processtap s WHERE s.actief`;
+
 /** Gemiddeld aantal dagen per maand; de fabriek werkt elke dag even lang (D69, D80). */
 const DAGEN_PER_MAAND = 365 / 12;
 
@@ -261,6 +292,9 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
   const Numbering = Type.Object({ product_id: Type.String(), prefix: Type.String(), digits: Type.Integer(), next_number: Type.Integer(), change_no: Type.Integer() }, { additionalProperties: true });
   app.get("/producten/lotnummering", { schema: { tags: ["planning"], response: { 200: Type.Array(Numbering) } } },
     async () => (await lees<{ data: never }>(app.db, "SELECT product_lot_numbering_list() AS data"))[0].data);
+  app.get("/producten/lotnummering/zonder-nummer", { preHandler: requiresGlobalExecutionRead, schema: { tags: ["planning"], description: "Per product hoeveel open lots nog geen nummer hebben (D206).",
+    response: { 200: Type.Record(Type.String(), Type.Integer()) } } },
+    async () => (await lees<{ data: never }>(app.db, "SELECT product_lots_without_number() AS data"))[0].data);
   app.put("/producten/:id/lotnummering", { preHandler: requiresPermission("engineering.product.manage"), schema: { tags: ["planning"], params: Type.Object({ id: Type.String({ format: "uuid" }) }),
     body: Type.Object({ expected_change_no: Type.Union([Type.Null(), Type.Integer({ minimum: 0 })]), prefix: Type.String({ minLength: 1, maxLength: 12 }),
       digits: Type.Integer({ minimum: 3, maximum: 10 }), next_number: Type.Integer({ minimum: 1, maximum: 9999999999 }) }, { additionalProperties: false }), response: { 200: Numbering } } },
@@ -339,6 +373,8 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
                 procent: Type.Integer(),
                 dicht: Type.Boolean({ description: "Er is iets gepland in een stap die deze dag dicht is (0 %)" }),
               }), { description: "Stappen die deze dag boven hun capaciteit per stap en product zitten (D55)" })),
+              load: Type.Optional(Type.Array(Type.Object({ stap: Type.String(), naam: Type.String(), capaciteit: StapCapaciteit }),
+                { description: "Per stap met werk op deze dag hoe vol hij is, met de aantallen per product; volste stap eerst (D206)" })),
             })),
             achterstand: Type.Array(BatchPlan),
             ruimte: Type.Array(Type.Object({ product: Type.String(), aantal: Type.Integer() }), {
@@ -365,20 +401,26 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       const starts = await lees<StartRij>(app.db, STARTS_SQL, [req.query.van, dagen]);
       const afwijkingen = await lees<{ van: string; tot: string } & Record<string, unknown>>(app.db,
         `${AFWIJKING_SQL} AND a.tot >= $1::date AND a.van <= $1::date + ($2::int - 1) ORDER BY a.procent, a.van`, [req.query.van, dagen]);
-      const vol = await lees<{ dag: string; stap: string; procent: number; dicht: boolean }>(
+      // Eén keer rekenen per dag en stap (D206): hieruit volgen zowel de stappen die te vol zijn als de uitleg per product.
+      const load = await lees<{ day: string; stap: string; naam: string; capaciteit: { procent: number; ratio: number; dicht: boolean; regels: { max: number | null }[] } }>(
         app.db,
-        `SELECT to_char(d, 'YYYY-MM-DD') AS dag, s.code AS stap,
-                coalesce(round(100 * sum(b.aantal::numeric / nullif(b.max_per_dag, 0))), 0)::int AS procent,
-                bool_or(b.max_per_dag = 0) AS dicht
+        `SELECT to_char(d, 'YYYY-MM-DD') AS day, s.code AS stap, s.naam, json_build_object(
+                'procent', coalesce(round(100 * sum(b.aantal::numeric / nullif(b.max_per_dag, 0))), 0)::int,
+                'ratio', coalesce(sum(b.aantal::numeric / nullif(b.max_per_dag, 0)), 0),
+                'dicht', coalesce(bool_or(b.max_per_dag = 0), false),
+                'regels', json_agg(json_build_object('product', p.code, 'aantal', b.aantal, 'van_week', b.van_week, 'max', b.max_per_dag, 'reden', b.reden) ORDER BY p.code NULLS LAST)) AS capaciteit
            FROM generate_series($1::date, $1::date + ($2 - 1), interval '1 day') d
            CROSS JOIN processtap s
            CROSS JOIN LATERAL stap_belasting(s.id, d::date) b
-          WHERE s.actief AND b.max_per_dag IS NOT NULL
-          GROUP BY d, s.code, s.volgorde
-         HAVING bool_or(b.max_per_dag = 0) OR sum(b.aantal::numeric / nullif(b.max_per_dag, 0)) > 1
+           LEFT JOIN product p ON p.id = b.product_id
+          WHERE s.actief
+          GROUP BY d, s.code, s.naam, s.volgorde
           ORDER BY d, s.volgorde`,
         [req.query.van, dagen],
       );
+      const vol = load.filter((x) => x.capaciteit.dicht || x.capaciteit.ratio > 1);
+      const fullestFirst = (a: (typeof load)[number], b: (typeof load)[number]) =>
+        Number(b.capaciteit.dicht) - Number(a.capaciteit.dicht) || b.capaciteit.procent - a.capaciteit.procent;
       const lijst = Array.from({ length: dagen }, (_, i) => {
         const dag = plusDagenIso(req.query.van, i);
         const batches = rijen.filter((r) => r.dag === dag);
@@ -386,7 +428,8 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
           dag, batches, bezet: batches.filter((b) => b.status !== "vervallen").length,
           producten: starts.filter((r) => r.dag === dag).map(({ product, naam, aantal, max, reden }) => ({ product, naam, aantal, max, reden })),
           afwijkingen: afwijkingen.filter((a) => a.van <= dag && a.tot >= dag),
-          stappen_vol: vol.filter((v) => v.dag === dag).map(({ stap, procent, dicht }) => ({ stap, procent, dicht })),
+          stappen_vol: vol.filter((v) => v.day === dag).map(({ stap, capaciteit: { procent, dicht } }) => ({ stap, procent, dicht })),
+          load: load.filter((x) => x.day === dag).sort(fullestFirst).map(({ stap, naam, capaciteit }) => ({ stap, naam, capaciteit })),
         };
       });
       const ruimte = new Map<string, number>();
@@ -537,34 +580,6 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
   );
 
   // ---------- Capaciteit per stap en product (D55) ----------
-  const StapCapaciteit = Type.Union([
-    Type.Null(),
-    Type.Object({
-      procent: Type.Integer({ description: "Hoe vol de stap is: de som van aantal/max per product, in procenten (producten met max 0 tellen niet mee)" }),
-      dicht: Type.Boolean({ description: "Er is iets gepland voor een product waarvoor de stap deze dag dicht is (0 %, D69)" }),
-      regels: Type.Array(Type.Object({
-        product: OptTekst,
-        aantal: Type.Integer(),
-        van_week: Type.Integer({ description: "Batches die deze dag starten volgens de weekplanning (alleen bij hun eerste stap)" }),
-        max: NulGeheel({ description: "Capaciteit op deze dag voor dit product, met een afwijking verrekend (D69); 0 = dicht; null = nog niet ingevuld (telt niet mee, #81)" }),
-        reden: Type.Union([Type.Null(), Type.String()], { description: "Reden van een afwijkende capaciteit op deze dag" }),
-      })),
-    }),
-  ], { description: "Capaciteit van de stap op deze dag; null als er voor de stap geen capaciteit is ingevuld en niets gepland is" });
-  /** Per actieve stap de belasting op dag $1 (zie stap_belasting). */
-  const STAP_CAPACITEIT_SQL = `
-    SELECT s.code,
-           CASE WHEN EXISTS (SELECT 1 FROM capaciteit_stap c WHERE c.processtap_id = s.id)
-                  OR EXISTS (SELECT 1 FROM stap_belasting(s.id, $1::date) b) THEN json_build_object(
-             'procent', coalesce((SELECT round(100 * sum(b.aantal::numeric / nullif(b.max_per_dag, 0))) FROM stap_belasting(s.id, $1::date) b
-                                   WHERE b.max_per_dag IS NOT NULL), 0)::int,
-             'dicht', coalesce((SELECT bool_or(b.max_per_dag = 0) FROM stap_belasting(s.id, $1::date) b), false),
-             'regels', coalesce((SELECT json_agg(json_build_object('product', p.code, 'aantal', b.aantal, 'van_week', b.van_week, 'max', b.max_per_dag, 'reden', b.reden)
-                                                 ORDER BY p.code NULLS LAST)
-                                   FROM stap_belasting(s.id, $1::date) b LEFT JOIN product p ON p.id = b.product_id), '[]'))
-           END AS capaciteit
-      FROM processtap s WHERE s.actief`;
-
   // ---------- Dagplanning per stap ----------
   app.get(
     "/stappen",
@@ -579,6 +594,8 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
             Type.Object({
               code: Type.String(), naam: Type.String(), niveau: Type.String(), is_lot_stap: Type.Boolean(), items: Type.Array(PlanItem),
               capaciteit: Type.Optional(StapCapaciteit),
+              week_starts: Type.Optional(Type.Array(Type.Object({ nummer: Type.String(), product: OptTekst, status: Type.String() }),
+                { description: "Batches die deze dag volgens de Weekplanning in deze stap beginnen en hier niet apart staan (D206)" })),
             }),
           ),
         },
@@ -588,7 +605,14 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       const stappen = await lees<{ code: string }>(app.db, "SELECT code, naam, niveau, is_lot_stap FROM processtap WHERE actief ORDER BY volgorde");
       const items = await lees<{ stap: string }>(app.db, `${PLAN_ITEMS_SQL} WHERE sp.dag = $1 ORDER BY s.volgorde, sp.volgorde`, [req.query.dag]);
       const cap = new Map((await lees<{ code: string; capaciteit: unknown }>(app.db, STAP_CAPACITEIT_SQL, [req.query.dag])).map((c) => [c.code, c.capaciteit]));
-      return stappen.map((s) => ({ ...s, items: items.filter((i) => i.stap === s.code), capaciteit: cap.get(s.code) ?? null })) as never;
+      const starts = await lees<{ stap: string; nummer: string; product: string | null; status: string }>(app.db,
+        `SELECT s.code AS stap, b.batchnummer AS nummer, p.code || ' – ' || p.naam AS product,
+                CASE WHEN b.status = 'gepland' THEN 'gepland' WHEN batch_stap_gedaan(b.id, s.id) THEN 'gedaan' ELSE 'bezig' END AS status
+           FROM batch b JOIN processtap s ON s.id = batch_route_eerste(b.id) LEFT JOIN product p ON p.id = b.product_id
+          WHERE b.geplande_dag = $1 AND b.status <> 'vervallen' AND NOT EXISTS (SELECT 1 FROM stapplanning sp WHERE sp.batch_id = b.id AND sp.processtap_id = s.id)
+          ORDER BY b.volgorde NULLS LAST, b.batchnummer`, [req.query.dag]);
+      return stappen.map((s) => ({ ...s, items: items.filter((i) => i.stap === s.code), capaciteit: cap.get(s.code) ?? null,
+        week_starts: starts.filter((x) => x.stap === s.code).map(({ stap: _, ...x }) => x) })) as never;
     },
   );
 

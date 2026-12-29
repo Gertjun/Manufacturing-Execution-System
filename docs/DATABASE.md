@@ -4,9 +4,9 @@
 > `tools/schema_plaatje.py` (#100, D84). Niet met de hand wijzigen: `tests/test_schema_plaatje.sh` faalt als het niet bij is.
 > Opnieuw maken: `python3 tools/schema_plaatje.py "host=localhost user=postgres"`.
 > **Niet hier:** de regels in de database en waarom → `db/schema.sql` en [`DECISIONS.md`](../DECISIONS.md).
-> **Momentopname schema 0307:** tijdens conceptontwikkeling kan het actuele SQL-schema voorlopen; bij faseacceptatie en release wordt dit overzicht geverifieerd.
+> **Momentopname schema 0309:** tijdens conceptontwikkeling kan het actuele SQL-schema voorlopen; bij faseacceptatie en release wordt dit overzicht geverifieerd.
 
-Schema `fabriek`: 185 tabellen en 484 verbanden.
+Schema `fabriek`: 186 tabellen en 486 verbanden.
 
 ## Overzicht
 
@@ -96,6 +96,7 @@ erDiagram
     grondstof_gebruik
     herbewerking
     inlogpoging
+    inspection_wait_limit
     instelling
     invoerconflict
     job_dispatch
@@ -561,6 +562,7 @@ erDiagram
     processtap |o--o{ control_recipe_parameter : "veld_processtap_id"
     processtap |o--o{ control_recipe_step : "processtap_id"
     processtap ||--o{ herbewerking : "processtap_id"
+    processtap ||--o{ inspection_wait_limit : "processtap_id"
     processtap ||--o{ pc_stap : "processtap_id"
     processtap ||--o{ product_stap : "processtap_id"
     processtap ||--o{ recipe_parameter_binding : "veld_processtap_id"
@@ -577,6 +579,7 @@ erDiagram
     product |o--o{ batch : "product_id"
     product |o--o{ capaciteit_afwijking : "product_id"
     product ||--o{ capaciteit_stap : "product_id"
+    product ||--o{ inspection_wait_limit : "product_id"
     product |o--o{ lot : "direct_product_id"
     product ||--o{ lot_number : "product_id"
     product ||--o{ master_recipe : "product_id"
@@ -705,7 +708,7 @@ erDiagram
     classDef structuur fill:#E7EEF6,stroke:#0B2E59,color:#0B2E59
     classDef uitvoering fill:#FDEBD9,stroke:#B45309,color:#1B2430
     classDef ondersteuning fill:#F4F7F9,stroke:#6B7785,color:#1B2430
-    class activity_qualification,authorization_permission,authorization_role,authorization_role_permission,capaciteit_stap,custom_role_family,custom_role_version,equipment,equipment_asset_assignment,equipment_capability,equipment_capability_revision,equipment_capacity,equipment_class,equipment_class_assignment,equipment_hierarchy,equipment_property_definition,equipment_workstation,gebruiker,grondstof,instelling,master_recipe,master_recipe_version,material_class,material_definition,material_definition_version,material_property_value,measurement_unit,measurement_unit_coherent_factor,operator,pc,pc_stap,physical_asset,ploeg,processtap,product,product_lot_numbering,product_stap,qualification,quantity_dimension,quantity_kind,recipe_compatibility_rule,recipe_dependency,recipe_direct_lot,recipe_duplication_origin,recipe_equipment_requirement,recipe_execution_option,recipe_formula,recipe_instruction,recipe_instruction_adjustment,recipe_lot_formation,recipe_lot_material_scale,recipe_lot_parameter_scale,recipe_lot_rule,recipe_material_requirement,recipe_parameter,recipe_parameter_binding,recipe_parameter_limit,recipe_personnel_requirement,recipe_procedural_element,recipe_scaling_binding,recipe_scaling_expression,recipe_scaling_input,recipe_scaling_rule,recipe_specification_link,recipe_step_binding,resource_area_scope,resource_equipment_scope,rooster,rooster_ploeg,specificatie,specificatie_regel,stap_grondstof,stilstand_oorzaak,unit_conversion,unit_conversion_version,veld,veld_product structuur
+    class activity_qualification,authorization_permission,authorization_role,authorization_role_permission,capaciteit_stap,custom_role_family,custom_role_version,equipment,equipment_asset_assignment,equipment_capability,equipment_capability_revision,equipment_capacity,equipment_class,equipment_class_assignment,equipment_hierarchy,equipment_property_definition,equipment_workstation,gebruiker,grondstof,inspection_wait_limit,instelling,master_recipe,master_recipe_version,material_class,material_definition,material_definition_version,material_property_value,measurement_unit,measurement_unit_coherent_factor,operator,pc,pc_stap,physical_asset,ploeg,processtap,product,product_lot_numbering,product_stap,qualification,quantity_dimension,quantity_kind,recipe_compatibility_rule,recipe_dependency,recipe_direct_lot,recipe_duplication_origin,recipe_equipment_requirement,recipe_execution_option,recipe_formula,recipe_instruction,recipe_instruction_adjustment,recipe_lot_formation,recipe_lot_material_scale,recipe_lot_parameter_scale,recipe_lot_rule,recipe_material_requirement,recipe_parameter,recipe_parameter_binding,recipe_parameter_limit,recipe_personnel_requirement,recipe_procedural_element,recipe_scaling_binding,recipe_scaling_expression,recipe_scaling_input,recipe_scaling_rule,recipe_specification_link,recipe_step_binding,resource_area_scope,resource_equipment_scope,rooster,rooster_ploeg,specificatie,specificatie_regel,stap_grondstof,stilstand_oorzaak,unit_conversion,unit_conversion_version,veld,veld_product structuur
     class authorization_decision,authorization_grant,authorization_personnel_link,authorization_request,authorization_revocation,batch,batch_besluit,batch_execution_hold,capaciteit_afwijking,certificaat,control_recipe,control_recipe_calculation,control_recipe_change,control_recipe_change_approval,control_recipe_execution_link,control_recipe_execution_option,control_recipe_execution_step,control_recipe_instruction_confirmation,control_recipe_material,control_recipe_measurement,control_recipe_parameter,control_recipe_parameter_limit,control_recipe_personnel_requirement,control_recipe_qualification_check,control_recipe_revision,control_recipe_step,custom_role_command,custom_role_grant_request,custom_role_state,equipment_status_history,execution_input_case,execution_occurrence_request,execution_session,geweigerde_invoer,grondstof_gebruik,herbewerking,invoerconflict,job_dispatch,job_dispatch_revocation,job_order,job_order_advance,job_order_equipment_plan,job_order_lot_assignment,job_order_personnel_plan,job_order_status_history,keuring,lot,lot_contract_application,lot_contract_applied_scale,lot_contract_attempt,lot_contract_equipment_refusal,lot_contract_equipment_report,lot_contract_equipment_use,lot_contract_instruction_confirmation,lot_contract_qualification_check,lot_contract_snapshot,lot_control_recipe,lot_execution_hold,lot_number,lot_start_context_notice,lot_voorstel,lot_voorstel_batch,measurement_correction_decision,measurement_correction_request,measurement_note,melding,melding_gelezen,overdracht,paper_fallback,personnel_qualification,production_order,production_order_status_history,qualification_issue,qualification_revocation,recipe_change_impact,recipe_change_request,recipe_release,recipe_release_withdrawal,recipe_review_decision,recipe_review_round,rework_order_application,rework_order_check,stapplanning,stapregistratie,start_block_report,start_request_outcome,stilstand,terugmelding,waarde,work_release_request,work_release_request_item,work_request,work_request_lot_activation,work_request_status_history,work_schedule,work_schedule_status_history uitvoering
     class authorization_bootstrap,authorization_channel_identity,authorization_channel_identity_revocation,authorization_legacy_snapshot,authorization_recovery,config_log,custom_role_test_channel,inlogpoging,onderhoud_log,planning_code_counter,schema_versie,start_request_test_workstation ondersteuning
 ```
@@ -779,6 +782,7 @@ erDiagram
 | [`grondstof_gebruik`](#grondstof_gebruik) | 11 | `gebruiker`, `grondstof`, `operator`, `stapregistratie` | Gebruik: per registratie en grondstof één oorspronkelijke regel; correcties vervangen hem (zoals bij waarden). |
 | [`herbewerking`](#herbewerking) | 12 | `batch`, `gebruiker`, `lot`, `processtap`, `stapregistratie` | Herbewerkingen (sinds migratie 0021, #61): Kwaliteit of de productiemanager besluit dat een batch of lot terug moet naar een eerdere stap. |
 | [`inlogpoging`](#inlogpoging) | 5 |  |  |
+| [`inspection_wait_limit`](#inspection_wait_limit) | 5 | `processtap`, `product` |  |
 | [`instelling`](#instelling) | 3 |  | Certificaat per lot (sinds migratie 0010, versie 0.17.0) |
 | [`invoerconflict`](#invoerconflict) | 19 | `gebruiker`, `grondstof`, `grondstof_gebruik`, `operator`, `pc`, `stapregistratie`, `veld`, `waarde` | Conflicten bij gelijktijdige invoer (sinds 0032, #85, D75): vullen twee mensen hetzelfde veld of dezelfde grondstof van een stap in, dan blijft de eerste… |
 | [`job_dispatch`](#job_dispatch) | 17 | `batch`, `gebruiker`, `job_order`, `lot`, `measurement_unit`, `recipe_release`, `work_release_request` |  |
@@ -1686,6 +1690,16 @@ PK = sleutel, FK = verwijst naar een andere tabel, UK = uniek. Zonder "leeg" is 
 | `pc` | text | leeg |  |
 | `uitkomst` | text |  |  |
 | `op` | timestamptz |  |  |
+
+### inspection_wait_limit
+
+| Kolom | Type | | Verwijst naar |
+| --- | --- | --- | --- |
+| `id` | uuid | PK |  |
+| `product_id` | uuid | FK | `product` |
+| `processtap_id` | uuid | FK | `processtap` |
+| `wait_minutes` | int |  |  |
+| `change_no` | int |  |  |
 
 ### instelling
 

@@ -2,80 +2,17 @@
 // per stap vastleggen wat er die dag gebeurt, en producten.
 // Operators zien de planning in het invoerscherm; daar mogen ze afwijken.
 import { wordFor } from "../../../gedeeld/notatie";
-import { bevestig, h, laden, melding, toon, vastHouden, vraag } from "../../../gedeeld/ui";
-import { haal, heeftRecht, magWerkplanning, stuur } from "../basis";
+import { bevestig, h, laden, melding, moreMenu, toon, vastHouden, vraag } from "../../../gedeeld/ui";
+import { gekozenProduct, haal, heeftRecht, stuur } from "../basis";
 import { fout, kop, tabel } from "../kwaliteit/schermen";
-import { etikettenLink } from "../etiketten";
+import { capacityPanel, capital, dagNaam, geldigeDag, isoDag, isTooFull, magPlannen, plusDagen, wijzig, type StapCapaciteit } from "./shared";
+import type { Afwijking } from "./week";
+export { week } from "./week";
+export { isoDag } from "./shared";
 
-// ---------- Datums ----------
-/** Datum als JJJJ-MM-DD in de tijdzone van deze computer. */
-export function isoDag(d = new Date()): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-function plusDagen(dag: string, n: number): string {
-  const d = new Date(`${dag}T12:00:00`);
-  d.setDate(d.getDate() + n);
-  return isoDag(d);
-}
-function maandagVan(dag: string): string {
-  const d = new Date(`${dag}T12:00:00`);
-  return plusDagen(dag, -((d.getDay() + 6) % 7));
-}
-const dagNaam = (dag: string, lang = true) =>
-  new Date(`${dag}T12:00:00`).toLocaleDateString("nl-NL", lang ? { weekday: "long", day: "numeric", month: "long" } : { weekday: "short", day: "numeric", month: "short" });
-const geldigeDag = (d?: string) => (d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : undefined);
-
-const magPlannen = () => heeftRecht("planning.manage");
 const magProductBeheren = () => heeftRecht("engineering.product.manage");
 
-/** Voert een wijziging uit, meldt het resultaat en tekent het scherm opnieuw. */
-async function wijzig(actie: () => Promise<unknown>, gelukt: string, opnieuw: () => void) {
-  try {
-    await actie();
-    if (gelukt) melding(gelukt, "ok");
-    opnieuw();
-  } catch (e) {
-    melding((e as Error).message, "fout");
-  }
-}
-
 interface Product { id: string; code: string; naam: string; actief: boolean; route?: string[] | null }
-interface BatchPlan {
-  batchnummer: string; status: string; gepland: boolean; dag: string | null; volgorde: number | null;
-  product_id: string | null; product: string | null; opmerking: string | null; vervallen_reden: string | null;
-  laatste_stap: string | null; lotnummer: string | null;
-}
-
-const STATUS: Record<string, string> = {
-  gepland: "Nog niet gestart",
-  in_productie: "In productie",
-  in_beoordeling: "In beoordeling",
-  in_lot: "In lot",
-  afgekeurd: "Afgekeurd",
-  vervallen: "Vervallen",
-};
-function stand(b: BatchPlan): string {
-  if (b.status === "in_lot") return `In lot ${b.lotnummer ?? ""}`.trim();
-  if (b.status === "in_productie" && b.laatste_stap) return `In productie, laatst ${b.laatste_stap}`;
-  if (b.status === "vervallen") return `Vervallen: ${b.vervallen_reden ?? ""}`;
-  return STATUS[b.status] ?? b.status;
-}
-
-async function productOpties(): Promise<[string, string][]> {
-  const p = await haal<Product[]>("/planning/producten");
-  return [["", "Geen product"], ...p.map((x): [string, string] => [x.id, `${x.code} – ${x.naam}`])];
-}
-
-// ---------- Week ----------
-interface ProductStart { product: string | null; naam: string | null; aantal: number; max: number | null; reden: string | null }
-interface Afwijking { id: string; van: string; tot: string; stap: string | null; product: string | null; procent: number; reden: string }
-interface Dag { dag: string; batches: BatchPlan[]; bezet: number; producten: ProductStart[]; afwijkingen: Afwijking[]; stappen_vol?: { stap: string; procent: number; dicht?: boolean }[] }
-interface Week { dagen: Dag[]; achterstand: BatchPlan[]; ruimte: { product: string; aantal: number }[] }
-const teVolStart = (p: ProductStart) => p.max !== null && p.aantal > p.max;
-/** "PRD-B, alle stappen: geen productie (onderhoud lijn 2)" (D69). */
-const afwijkingTekst = (a: Afwijking) =>
-  `${a.product ?? "Alle producten"}, ${a.stap ?? "alle stappen"}: ${a.procent === 0 ? "geen productie" : `${a.procent} %`} (${a.reden})`;
-
 /** Naar een dag springen met de kalender van de browser (#97). */
 function dagKiezer(d: string, naar: (dag: string) => string) {
   return h("label", { class: "dag-kiezer" }, h("span", { class: "verborgen-label" }, "Naar dag"),
@@ -83,147 +20,11 @@ function dagKiezer(d: string, naar: (dag: string) => string) {
       onchange: (e: Event) => { const v = (e.target as HTMLInputElement).value; if (/^\d{4}-\d{2}-\d{2}$/.test(v)) location.hash = naar(v); } }));
 }
 
-export async function week(van?: string) {
-  const actueel = vastHouden();
-  const maandag = maandagVan(geldigeDag(van) ?? isoDag());
-  toon(kop("Weekplanning"), laden());
-  let w: Week, producten: [string, string][];
-  try { [w, producten] = await Promise.all([haal<Week>(`/planning/week?van=${maandag}&dagen=7`), productOpties()]); } catch (e) { return fout(e); }
-  if (!actueel()) return;
-  const opnieuw = () => week(maandag);
-  const vandaag = isoDag();
-
-  const wijzigBatch = async (b: BatchPlan) => {
-    const gestart = b.status !== "gepland";
-    const r = await vraag(`${b.batchnummer} wijzigen`, [
-      ...(gestart ? [] : [
-        { naam: "dag", label: "Dag", type: "date", waarde: b.dag ?? undefined },
-        { naam: "product", label: "Product", opties: producten, waarde: b.product_id ?? "", optioneel: true },
-      ]),
-      { naam: "opmerking", label: "Opmerking", waarde: b.opmerking ?? "", optioneel: true },
-    ], "Opslaan", gestart ? "Deze batch is gestart: dag en product liggen vast. Alleen de opmerking kun je nog aanpassen." : "Kies je een andere dag, dan komt de batch daar achteraan.");
-    if (!r) return;
-    const body: Record<string, unknown> = { opmerking: r.opmerking || null };
-    if (!gestart) { body.dag = r.dag; body.productId = r.product || null; }
-    await wijzig(() => stuur("PATCH", `/planning/batches/${b.batchnummer}`, body), `${b.batchnummer} opgeslagen`, opnieuw);
-  };
-
-  const vervallen = async (b: BatchPlan) => {
-    const r = await vraag(`${b.batchnummer} laten vervallen?`, [{ naam: "reden", label: "Reden", controle: (v) => (v.length < 3 ? "Geef een korte reden" : null) }],
-      "Laten vervallen", "De batch wordt niet gemaakt. Het nummer blijft bewaard en wordt niet opnieuw gebruikt.");
-    if (!r) return;
-    await wijzig(() => stuur("POST", `/planning/batches/${b.batchnummer}/vervallen`, { reden: r.reden }), `${b.batchnummer} vervallen`, opnieuw);
-  };
-
-  const schuif = (b: BatchPlan, richting: "eerder" | "later") =>
-    wijzig(() => stuur("POST", `/planning/batches/${b.batchnummer}/volgorde`, { richting }), `${b.batchnummer} ${richting}`, opnieuw);
-
-  const rij = (b: BatchPlan, i: number, lijst: BatchPlan[]) => {
-    const geplandOpen = b.gepland && b.status === "gepland";
-    const vorige = lijst[i - 1], volgende = lijst[i + 1];
-    return h("li", { class: `planrij${b.gepland ? "" : " ongepland"}${b.status === "vervallen" ? " vervallen" : ""}` },
-      h("div", { class: "planrij-hoofd" },
-        h("a", { class: "sterk", href: `#/productie/batch/${b.batchnummer}` }, b.batchnummer),
-        b.gepland ? null : h("span", { class: "etiket" }, "Niet gepland")),
-      h("div", { class: "planrij-info" }, [b.product, stand(b)].filter(Boolean).join(". ")),
-      b.opmerking ? h("div", { class: "planrij-info" }, b.opmerking) : null,
-      magPlannen() && b.gepland && ["gepland", "in_productie", "in_beoordeling"].includes(b.status)
-        ? h("div", { class: "knoppen-klein" },
-            geplandOpen ? h("button", { class: "knop knop-mini knop-stil", title: "Eerder op de dag", "aria-label": `${b.batchnummer} eerder`, disabled: !(vorige?.gepland && vorige.status === "gepland"), onclick: () => schuif(b, "eerder") }, "↑") : null,
-            geplandOpen ? h("button", { class: "knop knop-mini knop-stil", title: "Later op de dag", "aria-label": `${b.batchnummer} later`, disabled: !(volgende?.gepland && volgende.status === "gepland"), onclick: () => schuif(b, "later") }, "↓") : null,
-            h("button", { class: "knop knop-mini knop-stil", onclick: () => wijzigBatch(b) }, "Wijzigen"),
-            geplandOpen ? h("button", { class: "knop knop-mini knop-stil", onclick: () => vervallen(b) }, "Vervallen") : null)
-        : null);
-  };
-
-  /** Per product: starts en de capaciteit van de eerste stap van zijn route (D69). Alleen producten met batches. */
-  const productRij = (p: ProductStart) => {
-    const te = teVolStart(p);
-    const naam = p.product ?? "Zonder product";
-    const getal = p.max === null ? `${p.aantal}` : p.max === 0 ? `${p.aantal} / dicht` : `${p.aantal} / ${p.max}`;
-    const vol = p.max ? Math.min(1, p.aantal / p.max) : te ? 1 : 0;
-    return h("li", { class: `startrij${te ? " te-vol" : ""}` },
-      h("span", { class: "startrij-naam" }, naam),
-      p.max !== null
-        ? h("span", { class: "bezetbalk", role: "img", "aria-label": p.max === 0 ? `${naam}: ${p.aantal} ${wordFor(p.aantal, "batch", "batches")}, deze dag geen productie` : `${naam}: ${p.aantal} van ${p.max} ${wordFor(p.max!, "batch", "batches")}` },
-            h("span", { style: `width:${Math.round(vol * 100)}%` }))
-        : h("span", { class: "label-nog-invullen" }, "capaciteit nog invullen"),
-      h("span", { class: te ? "bezetting te-vol-tekst" : "bezetting" }, te ? "⚠ " : "", getal));
-  };
-
-  const dagKaart = (d: Dag) => {
-    const geplandeLijst = d.batches.filter((b) => b.gepland);
-    const ongepland = d.batches.filter((b) => !b.gepland);
-    const metBatches = d.producten.filter((p) => p.aantal > 0);
-    const teVol = metBatches.some(teVolStart);
-    return h("section", { class: `dagkaart${d.dag === vandaag ? " vandaag" : ""}${d.dag < vandaag ? " voorbij" : ""}${teVol ? " te-vol" : ""}` },
-      h("div", { class: "dagkaart-kop" },
-        h("h2", {}, dagNaam(d.dag), d.dag === vandaag ? h("span", { class: "sub" }, " (vandaag)") : null),
-        h("span", { class: teVol ? "bezetting te-vol-tekst" : "bezetting" }, `${teVol ? "⚠ " : ""}${d.bezet} ${d.bezet === 1 ? "batch" : "batches"}`)),
-      metBatches.length ? h("ul", { class: "startlijst" }, metBatches.map(productRij)) : null,
-      // Capaciteit per stap en product (D55): stappen die deze dag te vol of dicht zijn, met een link naar die stap.
-      d.stappen_vol?.length
-        ? h("p", { class: "te-vol-tekst stap-vol" }, h("span", { "aria-hidden": "true" }, "⚠ "), "Te vol: ",
-            d.stappen_vol.flatMap((v, i) => [i ? ", " : "", h("a", { href: `#/planning/dag/${d.dag}/${v.stap}` }, v.dicht ? `${v.stap} dicht` : `${v.stap} ${v.procent} %`)]))
-        : null,
-      d.afwijkingen.length
-        ? h("p", { class: "sub afwijking-tekst" }, "Afwijkend: ", d.afwijkingen.map(afwijkingTekst).join("; "))
-        : null,
-      d.batches.length
-        ? h("ol", { class: "planlijst" }, geplandeLijst.map(rij), ongepland.map(rij))
-        : h("p", { class: "sub" }, "Niets gepland."),
-      h("div", { class: "knoppen-klein" },
-        h("a", { class: "knop knop-klein knop-stil", href: `#/planning/dag/${d.dag}` }, "Stappen plannen"),
-        geplandeLijst.some((b) => b.status !== "vervallen")
-          ? h("a", { class: "knop knop-klein knop-stil", href: etikettenLink(geplandeLijst.filter((b) => b.status !== "vervallen").map((b) => b.batchnummer)) }, "Etiketten")
-          : null));
-  };
-
-  toon(
-    kop(`Week van ${new Date(`${maandag}T12:00:00`).toLocaleDateString("nl-NL", { day: "numeric", month: "long", year: "numeric" })}`,
-      `Welke batches op welke dag. Nieuwe batches ontstaan bij de werkuitgifte (Productieorders en werkuitgifte); hier verschuif je bestaande batches of laat je ze vervallen. Een operator start een geplande batch in de eerste stap van de route; daarna liggen dag en product vast.${
-        w.ruimte.length ? ` Deze week nog ruimte voor ${w.ruimte.map((r) => `${r.aantal} van ${r.product}`).join(", ")}.` : ""}`,
-      h("div", { class: "knoppen-klein" },
-        h("a", { class: "knop knop-stil", href: `#/planning/week/${plusDagen(maandag, -7)}` }, "Vorige week"),
-        h("a", { class: "knop knop-stil", href: "#/planning/week" }, "Deze week"),
-        h("a", { class: "knop knop-stil", href: `#/planning/week/${plusDagen(maandag, 7)}` }, "Volgende week"),
-        magWerkplanning() ? h("a", { class: "knop knop-hoofd", href: "#/planning/werkvrijgave" }, "Naar werkuitgifte") : null)),
-    w.achterstand.length
-      ? h("section", { class: "blok let-op-blok" },
-          h("h2", {}, `Nog niet gestart (${w.achterstand.length})`),
-          h("p", { class: "sub" }, "Gepland op een eerdere dag, maar nog niet begonnen. Ze staan nog wel klaar in de eerste stap. Zet ze op een nieuwe dag of laat ze vervallen."),
-          h("ol", { class: "planlijst" }, w.achterstand.map((b) =>
-            h("li", { class: "planrij" },
-              h("div", { class: "planrij-hoofd" }, h("span", { class: "sterk" }, b.batchnummer), h("span", { class: "sub" }, `gepland voor ${dagNaam(b.dag!, false)}`)),
-              b.product ? h("div", { class: "planrij-info" }, b.product) : null,
-              magPlannen() ? h("div", { class: "knoppen-klein" },
-                h("button", { class: "knop knop-klein knop-stil", onclick: () => wijzigBatch(b) }, "Andere dag"),
-                h("button", { class: "knop knop-klein knop-stil", onclick: () => vervallen(b) }, "Laten vervallen")) : null))))
-      : null,
-    h("div", { class: "weekraster" }, w.dagen.map(dagKaart)),
-  );
-}
-
 // ---------- Dag per stap ----------
 interface PlanItem { id: string; soort: "batch" | "lot"; nummer: string; volgorde: number; opmerking: string | null; status: "gepland" | "bezig" | "gedaan"; batches: string[]; vorige?: Vorige | null }
-interface StapCapaciteit { procent: number; dicht?: boolean; regels: { product: string | null; aantal: number; van_week: number; max: number | null; reden?: string | null }[] }
-interface StapPlan { code: string; naam: string; niveau: string; is_lot_stap: boolean; items: PlanItem[]; capaciteit?: StapCapaciteit | null }
+interface StapPlan { code: string; naam: string; niveau: string; is_lot_stap: boolean; items: PlanItem[]; capaciteit?: StapCapaciteit | null;
+  /** Batches die hier volgens de Weekplanning beginnen en niet apart staan (D206). */ week_starts?: { nummer: string; product: string | null; status: PlanItem["status"] }[] }
 
-/** Bevinding 121: balk met percentage en per product aantal en maximum. Boven de 100 % met ⚠ (D55). */
-function capaciteitRegel(c: StapCapaciteit | null | undefined, eenheid: string): Node | null {
-  if (!c) return null;
-  const teVol = c.procent > 100 || !!c.dicht;
-  const week = c.regels.reduce((n, r) => n + r.van_week, 0);
-  return h("div", { class: teVol ? "capaciteit-stap capacity-use te-vol" : "capaciteit-stap capacity-use" },
-    c.regels.length
-      ? [c.regels.every((r) => r.max === null) ? h("p", {}, "Capaciteit nog niet ingevuld") : h("div", {}, h("p", { class: teVol ? "te-vol-tekst" : "" }, teVol ? h("span", { "aria-hidden": "true" }, "⚠ ") : null,
-            `${c.procent} % van de capaciteit${teVol ? (c.dicht ? ": gepland op een dag dat de stap dicht is" : ": te vol") : ""}`),
-          h("div", { class: "bezetbalk", "aria-hidden": "true" }, h("span", { style: `width:${Math.min(100, Math.max(0, c.procent))}%` }))),
-          h("ul", { class: "capacity-products sub" }, c.regels.map((r) => h("li", {}, `${r.product ?? "Zonder product"}: ${r.aantal}${
-            r.max === 0 ? ", deze dag dicht" : r.max ? ` van maximaal ${r.max}` : ", capaciteit nog invullen"}${r.reden ? ` (${r.reden})` : ""}`)))]
-      : h("p", { class: "sub" }, `Nog niets gepland; de capaciteit is ingesteld per ${eenheid}.`),
-    week ? h("p", { class: "sub" }, `Hiervan ${week === 1 ? "start 1 batch" : `starten ${week} batches`} deze dag volgens de Weekplanning.`) : null);
-}
 interface Kandidaat { soort: string; nummer: string; klaar: boolean; toelichting: string | null; vorige?: Vorige | null }
 
 // ---------- Stand van de vorige stap (D52) ----------
@@ -260,7 +61,8 @@ export async function dag(datum?: string, stapcode?: string) {
   let stappen: StapPlan[];
   try { stappen = await haal<StapPlan[]>(`/planning/stappen?dag=${d}`); } catch (e) { return fout(e); }
   if (!actueel()) return;
-  const s = stappen.find((x) => x.code === stapcode) ?? stappen.find((x) => x.items.length) ?? stappen[0];
+  const hasWork = (x: StapPlan) => x.items.length + (x.week_starts?.length ?? 0) > 0;
+  const s = stappen.find((x) => x.code === stapcode) ?? stappen.find((x) => isTooFull(x.capaciteit)) ?? stappen.find(hasWork) ?? stappen[0];
   const opnieuw = () => dag(d, s.code);
   const kanWijzigen = magPlannen() && d >= isoDag();
 
@@ -310,47 +112,58 @@ export async function dag(datum?: string, stapcode?: string) {
   };
 
   const metWaarschuwingIn = (x: StapPlan) => x.items.filter((i) => i.status === "gepland" && nietOpTijd(i.vorige)).length;
-  const lijstLink = (x: StapPlan) =>
-    h("a", { href: `#/planning/dag/${d}/${x.code}`, "aria-current": x.code === s.code ? "page" : undefined },
+  const lijstLink = (x: StapPlan) => {
+    const work = x.items.length + (x.week_starts?.length ?? 0), full = isTooFull(x.capaciteit);
+    return h("a", { href: `#/planning/dag/${d}/${x.code}`, "aria-current": x.code === s.code ? "page" : undefined },
       h("span", { class: "code" }, x.code), h("span", { class: "groei" }, x.naam),
       metWaarschuwingIn(x) ? h("span", { class: "plan-waarschuwing", title: "Vorige stap niet op tijd", "aria-label": `${metWaarschuwingIn(x)} met waarschuwing` }, "⚠") : null,
-      (x.capaciteit?.procent ?? 0) > 100 ? h("span", { class: "plan-waarschuwing", title: "Boven de capaciteit", "aria-label": `${x.capaciteit!.procent} % van de capaciteit` }, `${x.capaciteit!.procent} %`) : null,
-      x.items.length ? h("span", { class: "teller-licht" }, x.items.length) : null);
+      full ? h("span", { class: "plan-waarschuwing", title: "Boven de capaciteit", "aria-label": x.capaciteit!.dicht ? "dicht" : `${x.capaciteit!.procent}% van de capaciteit` }, x.capaciteit!.dicht ? "dicht" : `${x.capaciteit!.procent}%`) : null,
+      work ? h("span", { class: "teller-licht", title: "Aantal op deze dag" }, work) : null);
+  };
+  const starts = s.week_starts ?? [];
+  const unit = s.niveau === "lot" ? "lot" : "batch";
+  const stateCell = (status: PlanItem["status"]) => h("span", { class: `stand stand-${status}` }, STAND[status]);
 
   toon(
-    kop(dagNaam(d).replace(/^./, (c) => c.toUpperCase()),
-      "Per stap wat er die dag moet gebeuren, in volgorde. Operators zien dit bovenaan in het invoerscherm.",
+    kop(capital(dagNaam(d)), null,
       h("div", { class: "knoppen-klein" },
-        h("a", { class: "knop knop-stil", href: `#/planning/dag/${plusDagen(d, -1)}/${s.code}` }, "Vorige dag"),
-        h("a", { class: "knop knop-stil", href: `#/planning/dag/${isoDag()}/${s.code}` }, "Vandaag"),
-        h("a", { class: "knop knop-stil", href: `#/planning/dag/${plusDagen(d, 1)}/${s.code}` }, "Volgende dag"),
-        dagKiezer(d, (dag) => `#/planning/dag/${dag}/${s.code}`),
-        h("a", { class: "knop knop-stil", href: `#/planning/week/${d}` }, "Naar Weekplanning"))),
-    h("div", { class: "beheer-indeling" },
+        h("a", { class: "knop", href: `#/planning/dag/${plusDagen(d, -1)}/${s.code}` }, "Vorige dag"),
+        d === isoDag() ? null : h("a", { class: "knop", href: `#/planning/dag/${isoDag()}/${s.code}` }, "Vandaag"),
+        h("a", { class: "knop", href: `#/planning/dag/${plusDagen(d, 1)}/${s.code}` }, "Volgende dag"),
+        dagKiezer(d, (dag) => `#/planning/dag/${dag}/${s.code}`))),
+    h("div", { class: "beheer-indeling step-planning" },
       h("nav", { class: "stappenlijst", "aria-label": "Stappen" },
         h("div", { class: "lijstkop" }, "Per batch"), stappen.filter((x) => x.niveau === "batch").map(lijstLink),
         h("div", { class: "lijstkop" }, "Per lot"), stappen.filter((x) => x.niveau === "lot").map(lijstLink)),
-      h("section", { class: "blok planning-kaart", style: "margin-top:0" },
-        h("div", { class: "kop" },
-          h("div", {}, h("h2", { style: "margin:0" }, `${s.code} ${s.naam}`),
-            h("p", { class: "sub" }, s.is_lot_stap ? "Hier worden batches één lot. Welke batches bij elkaar horen, kies je bij Productieorders en werkuitgifte." : `Meestal per ${s.niveau === "lot" ? "lot" : "batch"}; het recept bepaalt het`),
-            capaciteitRegel(s.capaciteit, s.niveau === "lot" ? "lot" : "batch")),
-          kanWijzigen && !s.is_lot_stap ? h("button", { class: "knop knop-hoofd", onclick: toevoegen }, "Toevoegen") : null),
-        s.items.length
-          ? tabel(["", s.items.every((i) => i.soort === "lot") ? "Lot" : s.items.every((i) => i.soort === "batch") ? "Batch" : "Batch of lot", "Stand", "Opmerking", ""], s.items.map((i, n) => [
-              h("span", { class: "getal sub" }, n + 1),
-              h("span", {}, h("strong", {}, itemNaam(i)), i.batches.length ? h("div", { class: "sub" }, i.batches.join(", ")) : null),
-              h("span", {}, h("span", { class: `stand stand-${i.status}` }, STAND[i.status]),
-                i.status === "gepland" && nietOpTijd(i.vorige) ? h("div", {}, waarschuwing(vorigeTekst(i.vorige))) : null),
-              i.opmerking ?? "",
-              kanWijzigen
-                ? h("div", { class: "knoppen-klein" },
-                    h("button", { class: "knop knop-klein knop-stil", "aria-label": `${itemNaam(i)} eerder`, disabled: n === 0, onclick: () => verplaats(n, -1) }, "↑"),
-                    h("button", { class: "knop knop-klein knop-stil", "aria-label": `${itemNaam(i)} later`, disabled: n === s.items.length - 1, onclick: () => verplaats(n, 1) }, "↓"),
-                    h("button", { class: "knop knop-klein knop-stil", onclick: () => opmerking(n) }, "Opmerking"),
-                    h("button", { class: "knop knop-klein knop-stil", onclick: () => haalWeg(n) }, "Weghalen"))
-                : null]), "compact")
-          : h("p", { class: "leeg" }, kanWijzigen ? "Voor deze stap is op deze dag niets gepland. Kies Toevoegen." : "Voor deze stap is op deze dag niets gepland."))),
+      h("section", { class: "blok week-open", style: "margin-top:0" },
+        h("div", { class: "week-main" },
+          h("div", { class: "kop" },
+            h("div", {}, h("h2", { style: "margin:0" }, `${s.code} ${s.naam}`),
+              s.is_lot_stap ? h("p", { class: "sub" }, "Hier worden batches één lot. Welke batches bij elkaar horen, kies je bij Productieorders en werkuitgifte.") : null),
+            kanWijzigen && !s.is_lot_stap ? h("button", { class: "knop knop-hoofd", onclick: toevoegen }, "Toevoegen") : null),
+          starts.length
+            ? h("div", { class: "week-starts" }, h("h3", {}, "Begint hier volgens de Weekplanning"),
+                h("table", { class: "tabel kaartjes week-start-table" }, h("thead", {}, h("tr", {}, ["Batch", "Product", "Stand"].map((x) => h("th", { scope: "col" }, x)))),
+                  h("tbody", {}, starts.map((x) => h("tr", {},
+                    h("td", { "data-kop": "Batch" }, h("a", { class: "sterk", href: `#/planning/week/${d}/${x.nummer}` }, x.nummer)),
+                    h("td", { "data-kop": "Product" }, (x.product ?? "Zonder product").replace(" – ", " ")), h("td", { "data-kop": "Stand" }, stateCell(x.status)))))))
+            : null,
+          s.items.length
+            ? h("div", {}, starts.length ? h("h3", {}, "Apart gepland") : null, tabel(["", s.items.every((i) => i.soort === "lot") ? "Lot" : s.items.every((i) => i.soort === "batch") ? "Batch" : "Batch of lot", "Stand", "Opmerking", ""], s.items.map((i, n) => [
+                h("span", { class: "getal sub" }, n + 1),
+                h("span", {}, h("strong", {}, itemNaam(i)), i.batches.length ? h("div", { class: "sub" }, i.batches.join(", ")) : null),
+                h("span", {}, stateCell(i.status),
+                  i.status === "gepland" && nietOpTijd(i.vorige) ? h("div", {}, waarschuwing(vorigeTekst(i.vorige))) : null),
+                i.opmerking ?? "",
+                kanWijzigen
+                  ? h("div", { class: "knoppen-klein" },
+                      h("button", { class: "knop knop-klein", "aria-label": `${itemNaam(i)} eerder`, disabled: n === 0, onclick: () => verplaats(n, -1) }, "↑"),
+                      h("button", { class: "knop knop-klein", "aria-label": `${itemNaam(i)} later`, disabled: n === s.items.length - 1, onclick: () => verplaats(n, 1) }, "↓"),
+                      h("button", { class: "knop knop-klein", onclick: () => opmerking(n) }, "Opmerking"),
+                      h("button", { class: "knop knop-klein", onclick: () => haalWeg(n) }, "Weghalen"))
+                  : null]), "compact"))
+            : starts.length ? null : h("p", { class: "sub" }, kanWijzigen && !s.is_lot_stap ? "Voor deze stap is op deze dag niets gepland. Kies Toevoegen." : "Voor deze stap is op deze dag niets gepland.")),
+        h("aside", { class: "week-side capaciteit-stap" }, capacityPanel(s.code, s.capaciteit, unit, starts.length ? "Verplaats batches naar een andere dag in de Weekplanning." : "Plan een deel op een andere dag.")))),
   );
 }
 
@@ -365,34 +178,33 @@ export async function overzicht(datum?: string) {
   try { stappen = await haal<StapPlan[]>(`/planning/stappen?dag=${d}`); } catch (e) { return fout(e); }
   if (!actueel()) return;
   const letOp = (i: PlanItem) => i.status === "gepland" && nietOpTijd(i.vorige);
-  const aantal = stappen.reduce((n, s) => n + s.items.length, 0);
+  const busy = stappen.filter((s) => s.items.length || s.week_starts?.length), idle = stappen.filter((s) => !busy.includes(s));
   const metWaarschuwing = stappen.reduce((n, s) => n + s.items.filter(letOp).length, 0);
+  const load = (s: StapPlan) => {
+    const c = s.capaciteit;
+    if (!c?.regels.length || c.regels.every((r) => r.max === null)) return h("span", { class: "sub" }, "Capaciteit onbekend");
+    const full = isTooFull(c), least = c.regels.some((r) => r.max === null) ? "minstens " : "";
+    return h("span", { class: full ? "te-vol-tekst" : undefined }, full ? h("span", { "aria-hidden": "true" }, "⚠ ") : null, c.dicht ? "Dicht voor wat er gepland is" : `${full ? "Te vol: " : ""}${least}${c.procent}%`);
+  };
+  const work = (nummer: string, status: PlanItem["status"], warning?: string) => h("li", {}, h("strong", {}, nummer), " ", h("span", { class: `stand stand-${status}` }, STAND[status]), warning ? h("div", {}, waarschuwing(warning)) : null);
   toon(
-    kop(dagNaam(d).replace(/^./, (c) => c.toUpperCase()),
-      "Alle stappen van één dag onder elkaar, met wat er gepland is, in volgorde.",
+    kop(capital(dagNaam(d)), null,
       h("div", { class: "knoppen-klein" },
-        h("a", { class: "knop knop-stil", href: `#/planning/overzicht/${plusDagen(d, -1)}` }, "Vorige dag"),
-        h("a", { class: "knop knop-stil", href: `#/planning/overzicht/${isoDag()}` }, "Vandaag"),
-        h("a", { class: "knop knop-stil", href: `#/planning/overzicht/${plusDagen(d, 1)}` }, "Volgende dag"),
+        h("a", { class: "knop", href: `#/planning/overzicht/${plusDagen(d, -1)}` }, "Vorige dag"),
+        d === isoDag() ? null : h("a", { class: "knop", href: `#/planning/overzicht/${isoDag()}` }, "Vandaag"),
+        h("a", { class: "knop", href: `#/planning/overzicht/${plusDagen(d, 1)}` }, "Volgende dag"),
         dagKiezer(d, (dag) => `#/planning/overzicht/${dag}`))),
-    h("p", {}, `${aantal} gepland in ${stappen.filter((s) => s.items.length).length} van ${stappen.length} stappen`,
-      metWaarschuwing ? [". ", waarschuwing(`${metWaarschuwing} met een vorige stap die niet op tijd is`)] : "."),
+    metWaarschuwing ? h("p", {}, waarschuwing(`${metWaarschuwing} gepland met een vorige stap die niet op tijd is`)) : null,
     h("section", { class: "blok planning-kaart" },
-      h("table", { class: "tabel dagoverzicht" },
-        h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Stap (klik om te wijzigen)"), h("th", { scope: "col" }, "Gepland, in volgorde"))),
-        h("tbody", {}, stappen.map((s) =>
-          h("tr", { class: s.items.length ? undefined : "leeg-rij" },
-            h("th", { scope: "row" }, h("a", { href: `#/planning/dag/${d}/${s.code}` }, h("span", { class: "code" }, s.code), " ", s.naam),
-              s.capaciteit && s.capaciteit.regels.length
-                ? h("div", { class: s.capaciteit.procent > 100 || s.capaciteit.dicht ? "te-vol-tekst" : "sub" },
-                    s.capaciteit.dicht ? "⚠ Dicht voor wat er gepland is" : `${s.capaciteit.procent > 100 ? "⚠ " : ""}${s.capaciteit.procent} % van de capaciteit`)
-                : null),
-            h("td", {}, s.items.length
-              ? h("ol", { class: "dag-items" }, s.items.map((i) =>
-                  h("li", {}, h("strong", {}, itemNaam(i)), " ", h("span", { class: `stand stand-${i.status}` }, STAND[i.status]),
-                    letOp(i) ? h("div", {}, waarschuwing(vorigeTekst(i.vorige))) : null)))
-              : h("span", { class: "sub" }, "Niets gepland")))))),
-    ),
+      busy.length
+        ? h("table", { class: "tabel kaartjes dagoverzicht" },
+            h("thead", {}, h("tr", {}, ["Stap", "Capaciteit", "Werk op deze dag, in volgorde"].map((x) => h("th", { scope: "col" }, x)))),
+            h("tbody", {}, busy.map((s) => h("tr", {},
+              h("th", { scope: "row" }, h("a", { href: `#/planning/dag/${d}/${s.code}` }, s.code, " ", s.naam)),
+              h("td", { "data-kop": "Capaciteit" }, load(s)),
+              h("td", { "data-kop": "Werk" }, h("ol", { class: "dag-items" }, (s.week_starts ?? []).map((x) => work(x.nummer, x.status)), s.items.map((i) => work(itemNaam(i), i.status, letOp(i) ? vorigeTekst(i.vorige) : undefined))))))))
+        : h("p", { class: "sub" }, "Op deze dag is niets gepland."),
+      idle.length ? h("p", { class: "idle-steps" }, h("span", { class: "sub" }, busy.length ? "Niets gepland in: " : "Stappen: "), idle.map((s) => h("a", { href: `#/planning/dag/${d}/${s.code}`, title: s.naam }, s.code))) : null),
   );
 }
 
@@ -411,24 +223,25 @@ export async function route(filter?: string) {
   const alleenLetOp = filter === "let-op";
   const letOp = r.batches.filter((b) => b.cellen.some((c) => c.waarschuwing));
   const batches = alleenLetOp ? letOp : r.batches;
+  const cellDay = (dag: string) => new Date(`${dag}T12:00:00`).toLocaleDateString("nl-NL", { day: "numeric", month: "numeric" });
   const cel = (c: RouteCel) => {
     if (!c.stand) return h("td", { class: "route-leeg" }, h("span", { "aria-hidden": "true" }, "–"), h("span", { class: "verborgen" }, "niet gepland"));
     if (c.stand === "niet_in_route") return h("td", { class: "route-buiten" }, h("span", { class: "verborgen" }, "hoort niet bij de route"));
-    if (c.stand === "klaar") return h("td", { class: "route-klaar" }, h("span", { "aria-hidden": "true" }, "✓ "), c.dag ? korteDag(c.dag) : "klaar", h("span", { class: "verborgen" }, " klaar"));
+    if (c.stand === "klaar") return h("td", { class: "route-klaar" }, h("span", { "aria-hidden": "true" }, "✓ "), c.dag ? cellDay(c.dag) : "klaar", h("span", { class: "verborgen" }, " klaar"));
     if (c.stand === "bezig") return h("td", { class: "route-bezig" }, h("span", { "aria-hidden": "true" }, "▶ "), "bezig");
     return h("td", { class: c.waarschuwing ? "route-let-op" : "route-gepland", title: c.waarschuwing ?? undefined },
       h("a", { href: `#/planning/dag/${c.dag}/${c.stap}` },
-        c.waarschuwing ? h("span", { "aria-hidden": "true" }, "⚠ ") : null, korteDag(c.dag!),
+        c.waarschuwing ? h("span", { "aria-hidden": "true" }, "⚠ ") : null, cellDay(c.dag!),
         h("span", { class: "verborgen" }, c.waarschuwing ? ` gepland, let op: ${c.waarschuwing}` : " gepland")));
   };
   const batchStappen = r.stappen.filter((s) => !s.is_lot_stap);
   toon(
-    kop("Batchroute", "Per batch die nog niet in een lot zit: welke stap klaar is, welke bezig is en wanneer de rest gepland staat. Klik op een geplande dag om die stap te wijzigen."),
-    h("div", { class: "filters" },
-      h("a", { class: `knop knop-klein ${alleenLetOp ? "knop-stil" : "knop-hoofd"}`, href: "#/planning/route", "aria-current": alleenLetOp ? undefined : "page" }, `Alle batches (${r.batches.length})`),
-      h("a", { class: `knop knop-klein ${alleenLetOp ? "knop-hoofd" : "knop-stil"}`, href: "#/planning/route/let-op", "aria-current": alleenLetOp ? "page" : undefined }, `Met waarschuwing (${letOp.length})`)),
+    kop("Batchroute", "Batches die nog niet in een lot zitten. Klik op een geplande dag om die stap te wijzigen.",
+      h("div", { class: "knoppen-klein" },
+      h("a", { class: `knop${alleenLetOp ? "" : " knop-chosen"}`, href: "#/planning/route", "aria-current": alleenLetOp ? undefined : "page" }, `Alle batches (${r.batches.length})`),
+      h("a", { class: `knop${alleenLetOp ? " knop-chosen" : ""}`, href: "#/planning/route/let-op", "aria-current": alleenLetOp ? "page" : undefined }, `Met waarschuwing (${letOp.length})`))),
     h("p", { class: "legenda route-legenda" },
-      h("span", {}, "✓ klaar"), h("span", {}, "▶ bezig"), h("span", {}, "ma 23-11 gepland"),
+      h("span", {}, "✓ klaar"), h("span", {}, "▶ bezig"), h("span", {}, "23-11 gepland"),
       h("span", { class: "plan-waarschuwing" }, "⚠ vorige stap niet op tijd"), h("span", {}, "– niet gepland"),
       h("span", {}, h("span", { class: "route-buiten route-buiten-staal", "aria-hidden": "true" }), " niet in de route van het product")),
     batches.length
@@ -439,7 +252,7 @@ export async function route(filter?: string) {
               batchStappen.map((s) => h("th", { scope: "col", title: s.naam }, s.code)))),
             h("tbody", {}, batches.map((b) =>
               h("tr", {},
-                h("th", { scope: "row" }, h("strong", {}, b.batchnummer), h("div", { class: "sub" }, [b.product, b.status === "gepland" && b.startdag ? `start ${korteDag(b.startdag)}` : null].filter(Boolean).join(" · "))),
+                h("th", { scope: "row" }, h("a", { href: `#/productie/batch/${b.batchnummer}` }, b.batchnummer), h("span", { class: "sub" }, ` ${[b.product, b.status === "gepland" && b.startdag ? `start ${cellDay(b.startdag)}` : null].filter(Boolean).join(" · ")}`)),
                 batchStappen.map((s) => cel(b.cellen.find((c) => c.stap === s.code) ?? { stap: s.code, stand: null, dag: null, waarschuwing: null })))))))
       : h("p", { class: "leeg" }, alleenLetOp ? "Geen batches met een waarschuwing." : "Er zijn geen batches die nog niet in een lot zitten."),
   );
@@ -486,7 +299,8 @@ interface StapKort { code: string; naam: string; volgorde: number; niveau: "batc
 /** Korte beschrijving van een route ten opzichte van alle processtappen: "Alle stappen" of
  *  "15 stappen, zonder PS6 en PS14, met keuringen TK1 en EK". Keuringsstappen (#80) staan apart. */
 function routeSamenvatting(route: string[] | null | undefined, alle: StapKort[]): string {
-  if (!route) return "Alle stappen";
+  // Punt 86: ook de standaardroute staat uitgeschreven.
+  route ??= alle.filter((s) => s.soort !== "keuring").map((s) => s.code);
   // Bevinding 114: de stappen die het product wél doorloopt, in de echte volgorde. Wat in de gewone volgorde op elkaar volgt, staat als "t/m".
   const natural = alle.filter((s) => s.soort !== "keuring").map((s) => s.code);
   const runs: string[][] = [];
@@ -497,7 +311,7 @@ function routeSamenvatting(route: string[] | null | undefined, alle: StapKort[])
   return `${route.length} ${wordFor(route.length, "stap", "stappen")}: ` + runs.map((r) => r.length > 2 ? `${r[0]} t/m ${r[r.length - 1]}` : r.join(" → ")).join(" → ");
 }
 
-interface LotNumbering { product_id: string; prefix: string; digits: number; next_number: number; change_no: number; example: string }
+interface LotNumbering { product_id: string; prefix: string; digits: number; next_number: number; change_no: number; example: string; issued?: number }
 export async function producten(code?: string) {
   if (code) return routeBewerken(code);
   const actueel = vastHouden();
@@ -522,14 +336,30 @@ export async function producten(code?: string) {
   // D189: de vorm van de lotnummers is een instelling per product en staat los van de productcode.
   const setNumbering = async (x: Product) => {
     const now = numbering.find((n) => n.product_id === x.id);
+    const waiting = now ? 0 : (await haal<Record<string, number>>("/planning/producten/lotnummering/zonder-nummer").catch(() => ({} as Record<string, number>)))[x.id] ?? 0;
     const whole = (min: number, max: number) => (v: string) => (/^\d+$/.test(v.trim()) && Number(v) >= min && Number(v) <= max ? null : `Vul een heel getal in van ${min} tot ${max}`);
-    const r = await vraag(`Lotnummers van ${x.code}`, [
+    const answer = vraag(`Lotnummers van ${x.code}`, [
       { naam: "prefix", label: "Beginletters", waarde: now?.prefix, hint: "Bijvoorbeeld XTZ. Eindig niet op een cijfer.",
         controle: (v) => (/^[A-Z]([A-Z0-9-]{0,10}[A-Z-])?$/.test(v.trim().toUpperCase()) ? null : "Hoogstens 12 letters, cijfers of streepjes; begin met een letter en eindig niet op een cijfer") },
       { naam: "digits", label: "Aantal cijfers", waarde: String(now?.digits ?? 6), controle: whole(3, 10) },
       { naam: "next", label: "Volgend nummer", waarde: String(now?.next_number ?? 1), controle: whole(1, 9999999999) },
-    ], "Opslaan", now ? `Het volgende lot krijgt nu ${now.example}. Een wijziging geldt alleen voor nieuwe lots; uitgegeven nummers blijven.`
-      : "Elk nieuw lot krijgt dan bij het aanmaken een nummer. Open lots zonder nummer krijgen er meteen een.");
+    ], "Opslaan", now ? `Het volgende lot krijgt nu ${now.example}. ${now.issued ?? 0} ${wordFor(now.issued ?? 0, "lot heeft", "lots hebben")} al een nummer; dat blijft zo. Een wijziging geldt alleen voor nieuwe lots.`
+      : `Elk nieuw lot krijgt dan bij het aanmaken een nummer.${waiting ? ` ${waiting} open ${wordFor(waiting, "lot", "lots")} zonder nummer ${waiting === 1 ? "krijgt" : "krijgen"} er meteen een.` : ""}`);
+    // Punt 87: tijdens het invullen staat het voorbeeld er al.
+    const form = document.querySelector<HTMLElement>("dialog[open] form.vraag");
+    if (form) {
+      const preview = h("p", { class: "number-preview", "aria-live": "polite" });
+      const value = (id: string) => (form.querySelector<HTMLInputElement>(`#v-${id}`)?.value ?? "").trim();
+      const update = () => {
+        const digits = Number(value("digits")), next = value("next"), prefix = value("prefix").toUpperCase();
+        const ok = /^[A-Z][A-Z0-9-]*$/.test(prefix) && digits >= 3 && digits <= 10 && /^[1-9][0-9]*$/.test(next) && next.length <= digits;
+        preview.replaceChildren(ok ? "Het volgende lot wordt dan " : "Vul alles in om het volgende lotnummer te zien.", ok ? h("strong", {}, prefix + next.padStart(digits, "0")) : "");
+      };
+      form.addEventListener("input", update);
+      form.append(preview);
+      update();
+    }
+    const r = await answer;
     if (!r) return;
     await wijzig(() => stuur("PUT", `/planning/producten/${x.id}/lotnummering`, { expected_change_no: now?.change_no ?? null, prefix: r.prefix.trim().toUpperCase(),
       digits: Number(r.digits), next_number: Number(r.next) }), "Lotnummers opgeslagen", producten);
@@ -537,7 +367,7 @@ export async function producten(code?: string) {
   const zetActief = (x: Product, actief: boolean) =>
     wijzig(() => stuur("PATCH", `/planning/producten/${x.id}`, { actief }), actief ? `${x.code} weer actief` : `${x.code} uitgezet`, producten);
   toon(
-    kop("Producten", "De producten die je kunt plannen, met de stappen die ze doorlopen in de echte volgorde. Hoe een product precies wordt gemaakt, staat in het recept. Een uitgezet product kun je niet meer kiezen; eerdere batches houden het.",
+    kop("Producten", "De stappen staan in de echte volgorde. Hoe een product precies wordt gemaakt, staat in het recept.",
       magProductBeheren() ? h("button", { class: "knop knop-hoofd", onclick: toevoegen }, "Product toevoegen") : null),
     p.length
       ? tabel(["Code", "Naam", "Route", "Volgend lotnummer", ""], p.map((x) => [
@@ -547,9 +377,10 @@ export async function producten(code?: string) {
           numbering.find((n) => n.product_id === x.id)?.example ?? h("span", { class: "sub" }, "Niet ingesteld"),
           h("div", { class: "knoppen-klein" },
             x.actief ? h("a", { class: "knop knop-klein", href: `#/planning/producten/${encodeURIComponent(x.code)}` }, magProductBeheren() ? "Route wijzigen" : "Route bekijken") : null,
-            magProductBeheren() && x.actief ? h("button", { class: "knop knop-klein", onclick: () => hernoem(x) }, "Naam wijzigen") : null,
-            magProductBeheren() && x.actief ? h("button", { class: "knop knop-klein", onclick: () => setNumbering(x) }, "Lotnummers") : null,
-            magProductBeheren() ? h("button", { class: "knop knop-klein knop-stil", onclick: () => zetActief(x, !x.actief) }, x.actief ? "Uitzetten" : "Weer aanzetten") : null)]), "compact")
+            magProductBeheren() ? moreMenu(x.code, [
+              x.actief && h("button", { class: "knop", onclick: () => hernoem(x) }, "Naam wijzigen"),
+              x.actief && h("button", { class: "knop", onclick: () => setNumbering(x) }, "Lotnummers"),
+              h("button", { class: "knop", onclick: () => zetActief(x, !x.actief) }, x.actief ? "Uitzetten" : "Weer aanzetten")]) : null)]), "compact")
       : h("p", { class: "leeg" }, "Nog geen producten. Voeg er een toe."),
   );
 }
@@ -625,13 +456,13 @@ async function routeBewerken(code: string) {
     const buiten = alle.filter((s) => !route.includes(s.code));
     toon(
       kop(`Route van ${code}`,
-        `${product!.naam}. Welke stappen dit product doorloopt en in welke volgorde. Eerst de batchstappen, dan ${lotstap?.code ?? "de lotstap"} (batches worden één lot; hoeveel staat in het recept), dan de lotstappen. ` +
-        "Batches met een Control Recipe volgen de stappen van hun eigen recept; een gewijzigde route verandert die niet. Alleen oudere batches zonder Control Recipe volgen een gewijzigde route meteen; wat al gedaan is, blijft staan.",
+        `${product!.naam}. Een batch met een recept volgt de stappen van dat recept; deze route geldt voor de planning en voor oudere batches zonder recept.`,
         h("a", { class: "knop knop-stil", href: "#/planning/producten" }, "Terug naar producten")),
-      h("p", { class: "sub" }, isStandaard() ? "Nu: alle processtappen (de standaardroute), zonder keuringen." : `Nu: ${routeSamenvatting(route, alle)}.`),
+      h("p", { class: "sub route-now" }, isStandaard() ? "Nu: alle processtappen (de standaardroute), zonder keuringen." : `Nu: ${routeSamenvatting(route, alle)}.`),
+      h("div", { class: "route-columns" },
       h("section", { class: "blok planning-definitie" }, h("h2", {}, `Batchstappen (${batch.length})`),
         batch.length ? h("ol", { class: "routelijst" }, batch.map((c, i) => rij(c, i + 1))) : h("p", { class: "leeg" }, "Kies minstens één batchstap.")),
-      h("section", { class: "blok planning-definitie" }, h("h2", {}, "Lot samenstellen"),
+      h("div", {}, h("section", { class: "blok planning-definitie" }, h("h2", {}, "Lot samenstellen"),
         h("ol", { class: "routelijst", start: batch.length + 1 }, route.filter((c) => groep(c) === 1).map((c) => rij(c, batch.length + 1)))),
       h("section", { class: "blok planning-definitie" }, h("h2", {}, `Lotstappen (${lot.length})`),
         lot.length ? h("ol", { class: "routelijst", start: batch.length + 2 }, lot.map((c, i) => rij(c, batch.length + 2 + i))) : h("p", { class: "leeg" }, "Geen lotstappen na het samenstellen.")),
@@ -641,7 +472,7 @@ async function routeBewerken(code: string) {
               h("span", { class: "route-stap" }, h("strong", {}, s.code), ` ${s.naam}`,
                 s.soort === "keuring" ? h("span", { class: "sub" }, " · keuring door Kwaliteit; komt achteraan, zet hem met Eerder op zijn plek") : null),
               bewerken ? h("button", { class: "knop knop-klein", "aria-label": `${s.code} toevoegen aan de route`, onclick: () => erbij(s.code) }, "Toevoegen") : null))))
-        : null,
+        : null)),
       bewerken
         ? h("div", { class: "knoppen knoppen-links" },
             h("button", { class: "knop knop-hoofd", disabled: !gewijzigd, onclick: opslaan }, "Route opslaan"),
@@ -681,34 +512,24 @@ export async function capaciteit(productCode = "") {
   let c: Capaciteit;
   try { c = await haal<Capaciteit>("/planning/capaciteit"); } catch (e) { return fout(e); }
   if (!actueel()) return;
-  const producten=c.producten??[];
-  const keuze=h("select",{"aria-label":"Product"},h("option",{value:""},"Kies een product"),producten.map(p=>h("option",{value:p.code},p.code+" — "+p.naam)));
-  const zoek=h("input",{type:"search","aria-label":"Zoek product",placeholder:"Zoek op code of naam"});
-  const inhoud=h("div",{});
-  keuze.value=producten.some(p=>p.code===productCode)?productCode:"";
-  function teken(){
-    if(!actueel())return;
-    const gekozen=keuze.value;
-    if(!gekozen){inhoud.replaceChildren(h("p",{class:"blok leeg"},producten.length?"Kies een product om capaciteit en afwijkende dagen te bekijken.":"Geen actieve producten."));return;}
-    const regels=c.per_stap.filter(x=>x.product===gekozen);
-    const stappen=new Set(regels.map(x=>x.stap));
-    const refresh=()=>capaciteit(gekozen);
-    inhoud.replaceChildren(...capaciteitPerStap(regels,regels.filter(x=>x.max_per_dag===null).length,c.uren_per_dag??24,c.dagen_per_maand??365/12,producten.filter(p=>p.code===gekozen),refresh).filter((n):n is Node=>n!==null),
-      afwijkendeDagen(c.afwijkingen.filter(a=>(a.product===null||a.product===gekozen)&&(a.stap===null||stappen.has(a.stap))),gekozen,refresh));
-  }
-  keuze.addEventListener("change",teken);
-  zoek.addEventListener("input",()=>{
-    const vorige=keuze.value,term=zoek.value.trim().toLocaleLowerCase("nl-NL");
-    const passend=producten.filter(p=>(p.code+" "+p.naam).toLocaleLowerCase("nl-NL").includes(term));
-    keuze.replaceChildren(h("option",{value:""},"Kies een product"),...passend.map(p=>h("option",{value:p.code},p.code+" — "+p.naam)));
-    keuze.value=passend.some(p=>p.code===vorige)?vorige:"";
-    teken();
-  });
+  const producten = c.producten ?? [];
+  const missing = (code: string) => c.per_stap.filter((x) => x.product === code && x.max_per_dag === null).length;
+  const chosen = producten.find((p) => p.code === productCode)?.code ?? producten.find((p) => p.code === gekozenProduct.code)?.code ?? producten.find((p) => missing(p.code))?.code ?? producten[0]?.code;
+  if (!chosen) return toon(kop("Capaciteit"), h("p", { class: "leeg" }, "Geen actieve producten."));
+  const regels = c.per_stap.filter((x) => x.product === chosen), stappen = new Set(regels.map((x) => x.stap));
+  const refresh = () => capaciteit(chosen);
+  // Punt 93: per product staat er hoeveel stappen nog een capaciteit missen, in plaats van één los getal in het menu.
   toon(
-    kop("Capaciteit", `Indicatief: dit helpt bij het plannen van stappen. Of werk echt kan worden uitgegeven, bepalen het recept en de middelen. Wat elke stap aankan in kilogram, per product, elke dag van de week, in de volgorde van de route. Vul per uur, per dag of per maand in; de andere twee rekent het systeem uit (${kgGetal(c.uren_per_dag ?? 24)} productie-uren per dag, de diensten samen, en ${kgGetal(c.dagen_per_maand ?? 365 / 12, 1)} dagen per maand). Met het gewicht per batch volgt hoeveel batches of lots dat per dag zijn; de eerste stap bepaalt hoeveel batches per dag kunnen starten. Plannen boven de capaciteit kan, maar je krijgt een waarschuwing.`),
-    h("label",{class:"filter"},"Zoek product",zoek),h("label",{class:"filter"},"Product",keuze),inhoud,
+    kop("Capaciteit", "Hulpmiddel bij het plannen: het waarschuwt als een dag te vol is en houdt geen werk tegen."),
+    h("div", { class: "beheer-indeling capacity-layout" },
+      h("nav", { class: "stappenlijst", "aria-label": "Producten" }, producten.map((p) => {
+        const n = missing(p.code);
+        return h("a", { href: `#/planning/capaciteit/${encodeURIComponent(p.code)}`, "aria-current": p.code === chosen ? "page" : undefined },
+          h("span", { class: "groei" }, h("strong", {}, p.code), h("small", { class: "list-note" }, n ? `${n} ${wordFor(n, "stap", "stappen")} nog invullen` : "Alles ingevuld")));
+      })),
+      h("div", {}, ...capaciteitPerStap(regels, c.uren_per_dag ?? 24, c.dagen_per_maand ?? 365 / 12, producten.filter((p) => p.code === chosen), refresh).filter((n): n is Node => n !== null),
+        afwijkendeDagen(c.afwijkingen.filter((a) => (a.product === null || a.product === chosen) && (a.stap === null || stappen.has(a.stap))), chosen, refresh))),
   );
-  teken();
 }
 
 /** Afwijkende dagen (D69): in een periode kan een product en/of stap minder aan, als percentage; 0 % = geen productie. */
@@ -757,7 +578,7 @@ const leesKg = (v: string) => { const t = v.trim().replace(/\s/g, ""); const n =
  * Capaciteit per product in kilogram (D55, D71, D80): elke stap van de route vanzelf in de lijst; ontbreekt de
  * capaciteit, dan "nog invullen" (#81). Per uur, dag en maand naast elkaar, plus hoeveel batches of lots per dag dat zijn.
  */
-function capaciteitPerStap(regels: CapRegel[], nogInvullen: number, uren: number, dagenPerMaand: number, producten: CapProduct[], refresh: () => void): (Node | null)[] {
+function capaciteitPerStap(regels: CapRegel[], uren: number, dagenPerMaand: number, producten: CapProduct[], refresh: () => void): (Node | null)[] {
   const per = { uur: 1 / uren, dag: 1, maand: dagenPerMaand };
   const kgCheck = (v: string) => (leesKg(v) !== null ? null : "Vul een aantal kilogram in, groter dan 0");
   const opslaan = (x: CapRegel, kg: number | null, eenheid: "uur" | "dag" | "maand" = "dag") =>
@@ -792,10 +613,6 @@ function capaciteitPerStap(regels: CapRegel[], nogInvullen: number, uren: number
   const codes = [...new Set(regels.map((x) => x.product))];
   // Eén blok per product, zodat "Naar Excel" en "Invullen" in de kopregel van dat product staan (D63).
   return [
-    nogInvullen
-      ? h("p", { class: "blok let-op-blok", role: "status" }, h("span", { "aria-hidden": "true" }, "⚠ "),
-          `${nogInvullen === 1 ? "1 stap heeft" : `${nogInvullen} stappen hebben`} nog geen capaciteit (of het product nog geen gewicht per batch). Zonder capaciteit kan de planning niet waarschuwen als een stap te vol zit.`)
-      : null,
     ...(codes.length
       ? codes.map((code) => {
           const rijen = regels.filter((x) => x.product === code);
@@ -809,7 +626,7 @@ function capaciteitPerStap(regels: CapRegel[], nogInvullen: number, uren: number
                   ? h("p", { class: "label-nog-invullen" }, "Gewicht per batch nog invullen")
                   : p ? h("p", { class: "sub" }, p.lot_batches === 1 ? `Gewicht per batch of lot ${kgTekst(p.batchgewicht_kg!, 3)} (schatting)`
                     : `Gewicht per batch ${kgTekst(p.batchgewicht_kg!, 3)}, een lot van ${p.lot_batches ?? 4} batches ${kgTekst(p.batchgewicht_kg! * (p.lot_batches ?? 4), 3)} (schatting)`) : null,
-                h("p", { class: open.length ? "label-nog-invullen" : "sub" }, open.length ? `${open.length === 1 ? "1 stap" : `${open.length} stappen`} nog invullen` : "Alle stappen van de route ingevuld")),
+                h("p", { class: open.length ? "label-nog-invullen" : "sub" }, open.length ? `${open.length === 1 ? "1 stap" : `${open.length} stappen`} nog invullen; zolang dat ontbreekt, waarschuwt de planning daar niet` : "Alle stappen van de route ingevuld")),
               (magPlannen() || magProductBeheren())
                 ? h("div", { class: "knoppen-klein" },
                     p && magProductBeheren() ? h("button", { class: "knop", onclick: () => gewichtZetten(p) }, zonderGewicht ? "Gewicht invullen" : "Gewicht per batch") : null,

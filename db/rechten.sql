@@ -1495,3 +1495,21 @@ BEGIN
    GRANT EXECUTE ON FUNCTION fabriek.execution_hold_reason(text),fabriek.work_planned_later(text) TO mes_app;
  END IF;
 END $$;
+
+-- 0308 (D205): wachttijd per product en keuring. Schrijven gaat alleen via de vaste functie, die het recht zelf controleert.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=308) THEN
+   REVOKE ALL ON TABLE fabriek.inspection_wait_limit FROM mes_app;
+   GRANT EXECUTE ON FUNCTION fabriek.inspection_wait_limit_list(uuid),fabriek.inspection_wait_limit_set(uuid,uuid,integer,integer) TO mes_app;
+ END IF;
+END $$;
+
+-- 0309 (D206): uitleg bij blokkades in de planning, alleen lezen.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=309) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.planning_finding_details(uuid[]),fabriek.planning_candidate_status(uuid),
+     fabriek.product_lots_without_number() TO mes_app;
+ END IF;
+END $$;

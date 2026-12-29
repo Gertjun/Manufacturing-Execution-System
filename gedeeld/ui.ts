@@ -270,6 +270,18 @@ export function bevestig(titel: string, inhoud: Node | string, knop: string, gev
   });
 }
 
+/** Minder gebruikte handelingen van een regel achter één knop Meer (D203). Sluit met Escape, na een keuze of bij een klik ernaast. */
+export function moreMenu(about: string, items: (Node | string | null | undefined | false)[]): HTMLElement | null {
+  const shown = items.filter(Boolean) as Node[];
+  if (!shown.length) return null;
+  const menu = h("details", { class: "more-menu" }, h("summary", { class: "knop knop-klein", "aria-label": `Meer voor ${about}` }, "Meer"),
+    h("div", { class: "more-menu-items", onclick: () => { menu.open = false; } }, shown)) as HTMLDetailsElement;
+  const outside = (e: Event) => { if (!menu.isConnected || !menu.contains(e.target as Node)) menu.open = false; };
+  menu.addEventListener("toggle", () => menu.open ? document.addEventListener("pointerdown", outside) : document.removeEventListener("pointerdown", outside));
+  menu.addEventListener("keydown", (e) => { if ((e as KeyboardEvent).key === "Escape" && menu.open) { menu.open = false; menu.querySelector("summary")!.focus(); } });
+  return menu;
+}
+
 /** Venster met invoervelden; geeft de ingevulde waarden terug, of null. */
 export interface VraagVeld {
   naam: string;

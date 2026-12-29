@@ -75,7 +75,10 @@ const routes: FastifyPluginAsyncTypebox = async app => {
     // Bevinding 20 (H4): middelen en personen die in deze tijd al ander werk hebben.
     async req => persoonlijkeTransactie(app.db, req, async tx => ({
       ...(await tx.query("SELECT planning_job_detail($1) AS data", [req.params.id])).rows[0].data,
-      occupancy: (await tx.query("SELECT planning_occupancy($1) AS data", [req.params.id])).rows[0].data })));
+      occupancy: (await tx.query("SELECT planning_occupancy($1) AS data", [req.params.id])).rows[0].data,
+      // D206: om welk middel, welke persoon en welk ander werk een waarschuwing gaat; en welke middelen nu niet kunnen.
+      finding_details: (await tx.query("SELECT planning_finding_details(ARRAY[$1::uuid]) AS data", [req.params.id])).rows[0].data,
+      candidate_status: (await tx.query("SELECT planning_candidate_status($1) AS data", [req.params.id])).rows[0].data })));
   // #120.3 (D124/C1): Control Recipe met alle baselines; dezelfde scope als het batchdetail.
   app.get("/jobs/:id/control-recipe/calculations", { preHandler: personalSession, schema: { tags, params: Params, response: { 200: Data },
     description: "Herleiding van berekende waarden per revisie (#142) en, vóór de vrijgave, een proefberekening met uitkomst of reden." } },
@@ -201,7 +204,9 @@ const routes: FastifyPluginAsyncTypebox = async app => {
   // ---- Werkvrijgave (D121/D122): wachtwoord bij vrijgave, intrekking en annulering ----
   const Jobs = Type.Array(Id, { minItems: 1, maxItems: 100, uniqueItems: true });
   app.post("/release-preview", { preHandler: personalSession, schema: { tags, body: Type.Object({ job_order_ids: Jobs }, strict), response: { 200: Data } } },
-    async req => fn(req, "SELECT work_release_preview($1::uuid[]) AS data", [req.body.job_order_ids]));
+    async req => persoonlijkeTransactie(app.db, req, async tx => ({
+      ...(await tx.query("SELECT work_release_preview($1::uuid[]) AS data", [req.body.job_order_ids])).rows[0].data,
+      details: (await tx.query("SELECT planning_finding_details($1::uuid[]) AS data", [req.body.job_order_ids])).rows[0].data })));
   app.post("/releases", { preHandler: personalSession, schema: { tags, body: Type.Object({
       request_id: Id, job_order_ids: Jobs, expected_released_ids: Type.Array(Id, { maxItems: 100, uniqueItems: true }),
       rush: Type.Boolean(), reason: NullReason, valid_until: NullTime, password: Password }, strict), response: { 200: Data } } },

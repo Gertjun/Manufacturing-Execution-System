@@ -111,6 +111,8 @@ Let op: deze skills willen vaak connectors (ERP, CMMS, Microsoft 365) of bedrijf
 - Stilstand en starten (0307): een fixture die een stap start terwijl er voor die stap een stilstand loopt, krijgt "staat stil". Beëindig de stilstand eerst, of leg een eerdere starttijd vast. Het venster Stilstand melden vraagt nu altijd een oorzaak te kiezen.
 - Meldingen van Kwaliteit (0306): `GET /meldingen` maakt eerst de taken aan die nu openstaan; tel in een proef pas daarna.
 - Start met verwachting (D177): `expected_attempt` telt alle registraties van die stap voor de batch of het lot, niet de kolom `poging` (die telt soms per receptfase).
+- Planning (D206): een order staat in `.order-row`; alleen de gekozen `.order-card` is zichtbaar. Handelingen achter Meer zijn pas zichtbaar na `.more-menu > summary`. Recept en berekeningen bij Bezetting zitten in `.staffing-recipe`. De Weekplanning toont eerst de vorige stand: wacht in een proef op de nieuwe inhoud, niet op de tabel.
+- Wachttijd keuring (D205): `meting_te_laat` kan ook horen bij een keuring die nog niet is gestart; `bron_id` is dan `inspection_ready_key`, geen `keuring.id`.
 ## MES-architectuur (D89)
 Lees vóór wijzigingen docs/mes/BLUEPRINT.md en de gekoppelde ontwerpen; toets aan de 69 besluiten en ISA-matrix. De actuele overeengekomen integratiebranch is uitgangspunt; PR #1 uitsluitend historische referentie. Nieuwe domeinen Engels, bestaande Nederlandse namen behouden. Werk per beheersbare PR; testverwachtingen vooraf vastleggen, kritische databaseconstraints, historische gegevens niet gokken. Actualiseer normmapping en bewijs per fase. Geen release of merge zonder afgesproken toestemming. ROADMAP is enige takenlijst.
 ## MES-migratie: bestaande functionaliteit kritisch beoordelen

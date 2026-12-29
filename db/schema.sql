@@ -6429,7 +6429,7 @@ END $$;
 
 REVOKE EXECUTE ON FUNCTION verwerk_batch_besluit(),beslis_keuring(uuid,text,text,uuid,text),maak_herbewerking(text,text,text,uuid,uuid),trek_herbewerking_in(uuid,text,uuid) FROM PUBLIC;
 
-INSERT INTO schema_versie (nummer, naam) VALUES (1, 'basis'), (2, 'onderhoud'), (3, 'planning'), (4, 'wandscherm'), (5, 'grondstoffen'), (6, 'ploegoverdracht'), (7, 'meldingen'), (8, 'stilstand'), (9, 'capaciteit'), (10, 'certificaat'), (11, 'apparaattijd'), (12, 'tijdzone'), (13, 'inloggen'), (14, 'opruimen'), (15, 'decimalen'), (16, 'planningvolgorde'), (17, 'eigen_inlog'), (18, 'route_per_product'), (19, 'grenzen_per_product'), (20, 'capaciteit_per_stap'), (21, 'herbewerking'), (22, 'keuring'), (23, 'afgerond_door'), (24, 'nalevering'), (25, 'tijdelijk_wachtwoord'), (26, 'iets_melden'), (27, 'stilstand_notitie'), (28, 'pilotoverzicht'), (29, 'capaciteit_afwijking'), (30, 'capaciteit_route'), (31, 'keuringsstap'), (32, 'invoerconflict'), (33, 'ploegrooster'), (34, 'medewerker_ploeg'), (35, 'capaciteit_kg'), (36, 'authorization'), (37, 'personal_execution'), (38, 'authorization_approval'), (39, 'authorization_identity'), (40, 'credential_visibility'), (41, 'authorization_revocation'), (42, 'operator_identity_projection'), (43, 'mes_role_catalog'), (44, 'management_permissions'), (45, 'execution_permissions'), (46, 'execution_read_permissions'), (47, 'planning_permissions'), (48, 'operations_permissions'), (49, 'batch_lot_permissions'), (50, 'authentication_hardening'), (51, 'administrative_separation'), (52, 'legacy_role_guard'), (53, 'identity_reset_guard'), (54, 'controlled_bootstrap'), (55, 'controlled_recovery'), (56, 'session_version'), (57, 'recovery_readiness'), (58, 'personnel_separation'), (59, 'security_channel'), (60, 'security_identity_binding'), (61, 'security_binding_lifecycle'), (62, 'quality_confirmation'), (63, 'rework_order_required'), (64, 'rework_order_authorization'), (65, 'rework_execution_permission'), (66, 'execution_session_proof'), (67, 'execution_session_api'), (68, 'execution_transaction_identity'), (69, 'execution_measurement_identity'), (70, 'execution_conflict_identity'), (71, 'execution_paper_entry'), (72, 'execution_object_status'), (73, 'execution_legacy_batch_creation'), (74, 'execution_step_lifecycle'), (75, 'function_search_path_hardening'), (76, 'function_execute_allowlist'), (77, 'table_write_allowlist'), (78, 'table_read_allowlist'), (79, 'config_audit_write_guard'), (80, 'config_audit_actor'), (81, 'config_audit_identity'), (82, 'notification_authorization'), (83, 'configuration_authorization'), (84, 'operations_authorization'), (85, 'personnel_link'), (86, 'qualification_lifecycle'), (87, 'legacy_admin_retirement'), (88, 'inspection_permission_guards'), (89, 'correction_permission_guards'), (90, 'paper_entry_permissions'), (91, 'quality_rework_permissions'), (92, 'rework_search_path'), (93, 'security_channel_privileges'), (94, 'existing_identity_bootstrap'), (95, 'mes_demo_accounts'), (96, 'material_master'), (97, 'material_management'), (98, 'master_recipe'), (99, 'recipe_draft_edit'), (100, 'recipe_procedure'), (101, 'recipe_procedure_manage'), (102, 'recipe_parameters'), (103, 'recipe_formula'), (104, 'unit_catalog'), (105, 'recipe_scaling_rules'), (106, 'recipe_requirements'), (107, 'recipe_lot_rules'), (108, 'recipe_content_manage'), (109, 'recipe_requirements_manage'), (110, 'unit_catalog_manage'), (111, 'recipe_scaling_manage'), (112, 'recipe_scaling_expression'), (113, 'recipe_scaling_physical_validation'), (114, 'material_unit_mapping'), (115, 'recipe_lifecycle'), (116, 'recipe_change_request'), (117, 'recipe_comparison'), (118, 'recipe_review_matrix'), (119, 'recipe_review_round'), (120, 'recipe_review_workflow'), (121, 'recipe_release_validation'), (122, 'recipe_release_evidence'), (123, 'recipe_release_workflow'), (124, 'recipe_review_read'), (125, 'recipe_release_read'), (126, 'recipe_products'), (127, 'recipe_reference_catalog'), (128, 'recipe_review_history'), (129, 'personal_transaction_lock'), (130, 'equipment_hierarchy'), (131, 'equipment_catalog'), (132, 'physical_assets'), (133, 'resource_catalog_authorization'), (134, 'resource_catalog_objects'), (135, 'resource_catalog_assignments'), (136, 'resource_catalog_scopes'), (137, 'resource_scope_management'), (138, 'resource_catalog_read'), (139, 'equipment_capability'), (140, 'equipment_capability_manage'), (141, 'equipment_capacity'), (142, 'equipment_capacity_manage'), (143, 'equipment_suitability'), (144, 'equipment_status_history'), (145, 'equipment_status_manage'), (146, 'equipment_workstation'), (147, 'equipment_workstation_manage'), (148, 'downtime_equipment_context'), (149, 'resource_downtime'), (150, 'execution_session_workstation'), (151, 'resource_read_projections'), (152, 'resource_workstation_downtime_projections'), (153, 'resource_property_references'), (154, 'resource_downtime_replay_guard'), (155, 'resource_status_read'), (156, 'recipe_equipment_class_reference'), (157, 'recipe_equipment_property_reference'), (158, 'recipe_equipment_release_validation'), (159, 'recipe_equipment_linked_mutations'), (160, 'recipe_equipment_reference_catalog'), (161, 'recipe_equipment_unit_guard'), (162, 'planning_orders_schedules'), (163, 'planning_order_schedule_manage'), (164, 'planning_work_requests_job_orders'), (165, 'work_release'), (166, 'job_order_resources'), (167, 'planning_read'), (168, 'planning_access'), (169, 'work_release_worklist'), (170, 'work_release_scope_audit'), (171, 'work_release_batchnumber_independent'), (172, 'recipe_execution_binding'), (173, 'recipe_execution_binding_route'), (174, 'recipe_execution_binding_release'), (175, 'control_recipe'), (176, 'control_recipe_start'), (177, 'execution_input_case'), (178, 'legacy_batch_route_closed'), (179, 'control_recipe_change'), (180, 'control_recipe_measurement'), (181, 'control_recipe_execution_options'), (182, 'control_recipe_calculation'), (183, 'control_recipe_procedure_execution'), (184, 'production_execution_offline'), (185, 'control_recipe_route_lot'), (186, 'legacy_planning_retired'), (187, 'recipe_duplication'), (188, 'recipe_occurrence_guard'), (189, 'execution_occurrence_identity'), (190, 'execution_step_snapshot'), (191, 'execution_occurrence_parameters'), (192, 'recipe_field_occurrence_binding'), (193, 'execution_occurrence_scope'), (194, 'execution_occurrence_route_attempts'), (195, 'execution_occurrence_level'), (196, 'execution_occurrence_start_selection'), (197, 'execution_occurrence_start'), (198, 'execution_occurrence_interface'), (199, 'execution_occurrence_request'), (200, 'offline_occurrence_package'), (201, 'offline_occurrence_labels'), (202, 'registration_occurrence_label'), (203, 'batch_occurrence_attempt_identity'), (204, 'batch_attempt_replay_locking'), (205, 'personal_account_fk_lock'), (206, 'occurrence_completion'), (207, 'occurrence_rework_progress'), (208, 'registration_occurrence_identity'), (209, 'paper_and_passport_identity'), (210, 'occurrence_rework_order_identity'), (211, 'historical_execution_phase_projection'), (212, 'frozen_lot_execution_route'), (213, 'lot_formation_evidence'), (214, 'lot_procedure_structure'), (215, 'lot_transition_evidence'), (216, 'lot_transition_candidate_status'), (217, 'lot_procedure_requirements'), (218, 'lot_procedure_parameters'), (219, 'lot_procedure_materials'), (220, 'lot_procedure_comparison'), (221, 'lot_participant_compatibility'), (222, 'recipe_lot_contract'), (223, 'lot_transition_batch_projection'), (224, 'lot_formation_scaling'), (225, 'lot_contract_locked_check'), (226, 'lot_transition_control_recipe_content'), (227, 'lot_contract_candidate'), (228, 'lot_contract_snapshot'), (229, 'lot_contract_application'), (230, 'lot_contract_attempt'), (231, 'atomic_lot_contract_formation'), (232, 'lot_contract_legacy_boundary'), (233, 'work_request_lot_activation'), (234, 'lot_contract_execution_conditions'), (235, 'lot_contract_formation_interface'), (236, 'lot_contract_final_execution_guard'), (237, 'lot_contract_parameter_identities'), (238, 'lot_contract_registration_parameters'), (239, 'lot_contract_count_limits'), (240, 'lot_batch_mass_evidence'), (241, 'function_source_consolidation'), (242, 'start_blockers_shift_left'), (243, 'start_block_reports'), (244, 'scaling_trial'), (245, 'spc_measurement_purpose'), (246, 'lot_contract_execution'), (247, 'lot_mass_limits'), (248, 'lot_instructions_personnel'), (249, 'recipe_material_execution'), (250, 'remove_lot_transition'), (251, 'lot_equipment_dependencies'), (252, 'lot_material_scales'), (253, 'lot_measurement_scaling'), (254, 'repeated_lot_phases'), (255, 'recipe_duplicate_lot_settings'), (256, 'readable_release_blockers'), (257, 'review_inbox_round_outcome'), (258, 'procedure_order_projection'), (259, 'planner_release_check_equipment_downtime'), (260, 'start_request_outcome'), (261, 'custom_role_channel'), (262, 'start_request_hold_lock'), (263, 'lot_genealogy'), (264, 'genealogy_candidate_closure'), (265, 'genealogy_closure_completion'), (266, 'genealogy_closure_sources'), (267, 'genealogy_source_regime'), (268, 'genealogy_writer_sources'), (269, 'genealogy_exact_writer_context'), (270, 'genealogy_frozen_rule_attempt_bounds'), (271, 'genealogy_attempt_receipt_bounds'), (272, 'rework_order_check_moments'), (273, 'genealogy_done_at_check_moments'), (274, 'genealogy_source_receipt_order'), (275, 'execution_input_case_mine_request_key'), (276, 'execution_input_case_lookup'), (277, 'execution_input_case_lookup_moment'), (278, 'execution_input_case_lookup_payload'), (279, 'held_input_exception'), (280, 'equipment_request_outcome'), (281, 'leftover_input'), (282, 'equipment_use_report'), (283, 'equipment_report_received_time'), (284, 'equipment_report_time_unusable'), (285, 'input_case_pc_status'), (286, 'step_complete_replay'), (287, 'execution_context_projection'), (288, 'rework_state_lot_package'), (289, 'execution_recheck_corrections'), (290, 'hold_until_release'), (291, 'recipe_material_release_checks'), (292, 'explicit_recipe_limits'), (293, 'advance_work_and_scoped_notifications'), (294, 'equipment_card'), (295, 'batches_before_lot'), (296, 'lot_numbers_per_product'), (297, 'lot_two_person_approval'), (298, 'retire_legacy_lot_formation'), (299, 'quality_measurement_correction'), (300, 'batch_work_context'), (301, 'unknown_equipment_status'), (302, 'direct_lots'), (303, 'recipe_step_level'), (304, 'start_day_and_direct_lots'), (305, 'work_issue_wording'), (306, 'quality_notifications'), (307, 'downtime_start_and_hold_reason');
+INSERT INTO schema_versie (nummer, naam) VALUES (1, 'basis'), (2, 'onderhoud'), (3, 'planning'), (4, 'wandscherm'), (5, 'grondstoffen'), (6, 'ploegoverdracht'), (7, 'meldingen'), (8, 'stilstand'), (9, 'capaciteit'), (10, 'certificaat'), (11, 'apparaattijd'), (12, 'tijdzone'), (13, 'inloggen'), (14, 'opruimen'), (15, 'decimalen'), (16, 'planningvolgorde'), (17, 'eigen_inlog'), (18, 'route_per_product'), (19, 'grenzen_per_product'), (20, 'capaciteit_per_stap'), (21, 'herbewerking'), (22, 'keuring'), (23, 'afgerond_door'), (24, 'nalevering'), (25, 'tijdelijk_wachtwoord'), (26, 'iets_melden'), (27, 'stilstand_notitie'), (28, 'pilotoverzicht'), (29, 'capaciteit_afwijking'), (30, 'capaciteit_route'), (31, 'keuringsstap'), (32, 'invoerconflict'), (33, 'ploegrooster'), (34, 'medewerker_ploeg'), (35, 'capaciteit_kg'), (36, 'authorization'), (37, 'personal_execution'), (38, 'authorization_approval'), (39, 'authorization_identity'), (40, 'credential_visibility'), (41, 'authorization_revocation'), (42, 'operator_identity_projection'), (43, 'mes_role_catalog'), (44, 'management_permissions'), (45, 'execution_permissions'), (46, 'execution_read_permissions'), (47, 'planning_permissions'), (48, 'operations_permissions'), (49, 'batch_lot_permissions'), (50, 'authentication_hardening'), (51, 'administrative_separation'), (52, 'legacy_role_guard'), (53, 'identity_reset_guard'), (54, 'controlled_bootstrap'), (55, 'controlled_recovery'), (56, 'session_version'), (57, 'recovery_readiness'), (58, 'personnel_separation'), (59, 'security_channel'), (60, 'security_identity_binding'), (61, 'security_binding_lifecycle'), (62, 'quality_confirmation'), (63, 'rework_order_required'), (64, 'rework_order_authorization'), (65, 'rework_execution_permission'), (66, 'execution_session_proof'), (67, 'execution_session_api'), (68, 'execution_transaction_identity'), (69, 'execution_measurement_identity'), (70, 'execution_conflict_identity'), (71, 'execution_paper_entry'), (72, 'execution_object_status'), (73, 'execution_legacy_batch_creation'), (74, 'execution_step_lifecycle'), (75, 'function_search_path_hardening'), (76, 'function_execute_allowlist'), (77, 'table_write_allowlist'), (78, 'table_read_allowlist'), (79, 'config_audit_write_guard'), (80, 'config_audit_actor'), (81, 'config_audit_identity'), (82, 'notification_authorization'), (83, 'configuration_authorization'), (84, 'operations_authorization'), (85, 'personnel_link'), (86, 'qualification_lifecycle'), (87, 'legacy_admin_retirement'), (88, 'inspection_permission_guards'), (89, 'correction_permission_guards'), (90, 'paper_entry_permissions'), (91, 'quality_rework_permissions'), (92, 'rework_search_path'), (93, 'security_channel_privileges'), (94, 'existing_identity_bootstrap'), (95, 'mes_demo_accounts'), (96, 'material_master'), (97, 'material_management'), (98, 'master_recipe'), (99, 'recipe_draft_edit'), (100, 'recipe_procedure'), (101, 'recipe_procedure_manage'), (102, 'recipe_parameters'), (103, 'recipe_formula'), (104, 'unit_catalog'), (105, 'recipe_scaling_rules'), (106, 'recipe_requirements'), (107, 'recipe_lot_rules'), (108, 'recipe_content_manage'), (109, 'recipe_requirements_manage'), (110, 'unit_catalog_manage'), (111, 'recipe_scaling_manage'), (112, 'recipe_scaling_expression'), (113, 'recipe_scaling_physical_validation'), (114, 'material_unit_mapping'), (115, 'recipe_lifecycle'), (116, 'recipe_change_request'), (117, 'recipe_comparison'), (118, 'recipe_review_matrix'), (119, 'recipe_review_round'), (120, 'recipe_review_workflow'), (121, 'recipe_release_validation'), (122, 'recipe_release_evidence'), (123, 'recipe_release_workflow'), (124, 'recipe_review_read'), (125, 'recipe_release_read'), (126, 'recipe_products'), (127, 'recipe_reference_catalog'), (128, 'recipe_review_history'), (129, 'personal_transaction_lock'), (130, 'equipment_hierarchy'), (131, 'equipment_catalog'), (132, 'physical_assets'), (133, 'resource_catalog_authorization'), (134, 'resource_catalog_objects'), (135, 'resource_catalog_assignments'), (136, 'resource_catalog_scopes'), (137, 'resource_scope_management'), (138, 'resource_catalog_read'), (139, 'equipment_capability'), (140, 'equipment_capability_manage'), (141, 'equipment_capacity'), (142, 'equipment_capacity_manage'), (143, 'equipment_suitability'), (144, 'equipment_status_history'), (145, 'equipment_status_manage'), (146, 'equipment_workstation'), (147, 'equipment_workstation_manage'), (148, 'downtime_equipment_context'), (149, 'resource_downtime'), (150, 'execution_session_workstation'), (151, 'resource_read_projections'), (152, 'resource_workstation_downtime_projections'), (153, 'resource_property_references'), (154, 'resource_downtime_replay_guard'), (155, 'resource_status_read'), (156, 'recipe_equipment_class_reference'), (157, 'recipe_equipment_property_reference'), (158, 'recipe_equipment_release_validation'), (159, 'recipe_equipment_linked_mutations'), (160, 'recipe_equipment_reference_catalog'), (161, 'recipe_equipment_unit_guard'), (162, 'planning_orders_schedules'), (163, 'planning_order_schedule_manage'), (164, 'planning_work_requests_job_orders'), (165, 'work_release'), (166, 'job_order_resources'), (167, 'planning_read'), (168, 'planning_access'), (169, 'work_release_worklist'), (170, 'work_release_scope_audit'), (171, 'work_release_batchnumber_independent'), (172, 'recipe_execution_binding'), (173, 'recipe_execution_binding_route'), (174, 'recipe_execution_binding_release'), (175, 'control_recipe'), (176, 'control_recipe_start'), (177, 'execution_input_case'), (178, 'legacy_batch_route_closed'), (179, 'control_recipe_change'), (180, 'control_recipe_measurement'), (181, 'control_recipe_execution_options'), (182, 'control_recipe_calculation'), (183, 'control_recipe_procedure_execution'), (184, 'production_execution_offline'), (185, 'control_recipe_route_lot'), (186, 'legacy_planning_retired'), (187, 'recipe_duplication'), (188, 'recipe_occurrence_guard'), (189, 'execution_occurrence_identity'), (190, 'execution_step_snapshot'), (191, 'execution_occurrence_parameters'), (192, 'recipe_field_occurrence_binding'), (193, 'execution_occurrence_scope'), (194, 'execution_occurrence_route_attempts'), (195, 'execution_occurrence_level'), (196, 'execution_occurrence_start_selection'), (197, 'execution_occurrence_start'), (198, 'execution_occurrence_interface'), (199, 'execution_occurrence_request'), (200, 'offline_occurrence_package'), (201, 'offline_occurrence_labels'), (202, 'registration_occurrence_label'), (203, 'batch_occurrence_attempt_identity'), (204, 'batch_attempt_replay_locking'), (205, 'personal_account_fk_lock'), (206, 'occurrence_completion'), (207, 'occurrence_rework_progress'), (208, 'registration_occurrence_identity'), (209, 'paper_and_passport_identity'), (210, 'occurrence_rework_order_identity'), (211, 'historical_execution_phase_projection'), (212, 'frozen_lot_execution_route'), (213, 'lot_formation_evidence'), (214, 'lot_procedure_structure'), (215, 'lot_transition_evidence'), (216, 'lot_transition_candidate_status'), (217, 'lot_procedure_requirements'), (218, 'lot_procedure_parameters'), (219, 'lot_procedure_materials'), (220, 'lot_procedure_comparison'), (221, 'lot_participant_compatibility'), (222, 'recipe_lot_contract'), (223, 'lot_transition_batch_projection'), (224, 'lot_formation_scaling'), (225, 'lot_contract_locked_check'), (226, 'lot_transition_control_recipe_content'), (227, 'lot_contract_candidate'), (228, 'lot_contract_snapshot'), (229, 'lot_contract_application'), (230, 'lot_contract_attempt'), (231, 'atomic_lot_contract_formation'), (232, 'lot_contract_legacy_boundary'), (233, 'work_request_lot_activation'), (234, 'lot_contract_execution_conditions'), (235, 'lot_contract_formation_interface'), (236, 'lot_contract_final_execution_guard'), (237, 'lot_contract_parameter_identities'), (238, 'lot_contract_registration_parameters'), (239, 'lot_contract_count_limits'), (240, 'lot_batch_mass_evidence'), (241, 'function_source_consolidation'), (242, 'start_blockers_shift_left'), (243, 'start_block_reports'), (244, 'scaling_trial'), (245, 'spc_measurement_purpose'), (246, 'lot_contract_execution'), (247, 'lot_mass_limits'), (248, 'lot_instructions_personnel'), (249, 'recipe_material_execution'), (250, 'remove_lot_transition'), (251, 'lot_equipment_dependencies'), (252, 'lot_material_scales'), (253, 'lot_measurement_scaling'), (254, 'repeated_lot_phases'), (255, 'recipe_duplicate_lot_settings'), (256, 'readable_release_blockers'), (257, 'review_inbox_round_outcome'), (258, 'procedure_order_projection'), (259, 'planner_release_check_equipment_downtime'), (260, 'start_request_outcome'), (261, 'custom_role_channel'), (262, 'start_request_hold_lock'), (263, 'lot_genealogy'), (264, 'genealogy_candidate_closure'), (265, 'genealogy_closure_completion'), (266, 'genealogy_closure_sources'), (267, 'genealogy_source_regime'), (268, 'genealogy_writer_sources'), (269, 'genealogy_exact_writer_context'), (270, 'genealogy_frozen_rule_attempt_bounds'), (271, 'genealogy_attempt_receipt_bounds'), (272, 'rework_order_check_moments'), (273, 'genealogy_done_at_check_moments'), (274, 'genealogy_source_receipt_order'), (275, 'execution_input_case_mine_request_key'), (276, 'execution_input_case_lookup'), (277, 'execution_input_case_lookup_moment'), (278, 'execution_input_case_lookup_payload'), (279, 'held_input_exception'), (280, 'equipment_request_outcome'), (281, 'leftover_input'), (282, 'equipment_use_report'), (283, 'equipment_report_received_time'), (284, 'equipment_report_time_unusable'), (285, 'input_case_pc_status'), (286, 'step_complete_replay'), (287, 'execution_context_projection'), (288, 'rework_state_lot_package'), (289, 'execution_recheck_corrections'), (290, 'hold_until_release'), (291, 'recipe_material_release_checks'), (292, 'explicit_recipe_limits'), (293, 'advance_work_and_scoped_notifications'), (294, 'equipment_card'), (295, 'batches_before_lot'), (296, 'lot_numbers_per_product'), (297, 'lot_two_person_approval'), (298, 'retire_legacy_lot_formation'), (299, 'quality_measurement_correction'), (300, 'batch_work_context'), (301, 'unknown_equipment_status'), (302, 'direct_lots'), (303, 'recipe_step_level'), (304, 'start_day_and_direct_lots'), (305, 'work_issue_wording'), (306, 'quality_notifications'), (307, 'downtime_start_and_hold_reason'), (308, 'inspection_wait_limit'), (309, 'planning_reasons');
 
 -- ---------------------------------------------------------------------
 -- Elke functie werkt in schema fabriek, ongeacht de instelling van wie hem aanroept.
@@ -51752,5 +51752,234 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp 
 $$;
 COMMENT ON FUNCTION work_planned_later(text) IS 'D204: uitgegeven werk voor een latere dag dat in deze stap begint; alleen om te tonen.';
 REVOKE ALL ON FUNCTION work_planned_later(text) FROM PUBLIC;
+
+-- Per product en keuring instelbaar na hoeveel tijd een meting van Kwaliteit te laat is (D205, 28 december 2026). D145: volledige CREATE OR REPLACE.
+-- 1. Zonder eigen regel geldt 60 minuten. Wie over keuringen van een product mag besluiten, stelt de tijd in.
+-- 2. De tijd telt ook voor een keuring die klaarstaat en nog door niemand is gestart.
+SET search_path=fabriek,public;
+
+CREATE TABLE inspection_wait_limit (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    product_id uuid NOT NULL REFERENCES product(id),
+    processtap_id uuid NOT NULL REFERENCES processtap(id),
+    wait_minutes integer NOT NULL CHECK (wait_minutes BETWEEN 5 AND 10080),
+    change_no integer NOT NULL DEFAULT 0 CHECK (change_no >= 0),
+    UNIQUE (product_id,processtap_id)
+);
+COMMENT ON TABLE inspection_wait_limit IS 'D205: na hoeveel minuten een meting van Kwaliteit te laat is, per product en keuring. Zonder regel geldt 60 minuten.';
+CREATE INDEX inspection_wait_limit_step_idx ON inspection_wait_limit(processtap_id);
+CREATE TRIGGER inspection_wait_limit_audit AFTER INSERT OR UPDATE ON inspection_wait_limit FOR EACH ROW EXECUTE FUNCTION log_config();
+
+CREATE FUNCTION inspection_wait_minutes(p_product uuid,p_step uuid) RETURNS integer
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+ SELECT coalesce((SELECT wait_minutes FROM inspection_wait_limit WHERE product_id=p_product AND processtap_id=p_step),60)
+$$;
+CREATE FUNCTION inspection_wait_text(p_minutes integer) RETURNS text
+LANGUAGE sql IMMUTABLE SET search_path=pg_catalog,pg_temp AS $$
+ SELECT CASE WHEN p_minutes%1440=0 THEN p_minutes/1440||CASE WHEN p_minutes=1440 THEN ' dag' ELSE ' dagen' END
+             WHEN p_minutes%60=0 THEN p_minutes/60||' uur' ELSE p_minutes||' minuten' END
+$$;
+
+-- Keuringen die klaarstaan en nog niet zijn gestart, met het product.
+CREATE FUNCTION inspection_ready() RETURNS TABLE(source_id uuid,step_id uuid,step_code text,step_name text,kind text,number text,product_id uuid,since timestamptz)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+ SELECT inspection_ready_key(w.nummer,s.code,w.sinds),s.id,s.code,s.naam,w.soort,w.nummer,
+        CASE WHEN w.soort='batch' THEN (SELECT b.product_id FROM batch b WHERE b.batchnummer=w.nummer)
+             ELSE (SELECT lot_product(l.id) FROM lot l WHERE l.lotnummer=w.nummer) END,w.sinds
+   FROM processtap s CROSS JOIN LATERAL werkvoorraad(s.code) w WHERE s.actief AND s.soort='keuring'
+$$;
+
+-- Alle keuringen per product: volgens de route, het geldende recept, of met een eerder ingestelde tijd.
+CREATE FUNCTION inspection_wait_limit_list(p_user uuid) RETURNS jsonb
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+ WITH combination AS (
+   SELECT p.id AS product_id,r.processtap_id FROM product p CROSS JOIN LATERAL route(p.id) r WHERE p.actief
+   UNION SELECT p.id,b.processtap_id FROM product p JOIN recipe_step_binding b ON b.recipe_version_id=product_recipe_version(p.id) WHERE p.actief
+   UNION SELECT product_id,processtap_id FROM inspection_wait_limit)
+ SELECT coalesce(jsonb_agg(jsonb_build_object('product_id',p.id,'product',p.code,'product_name',p.naam,'step_id',s.id,'step',s.code,'step_name',s.naam,
+        'inspection_step',s.soort='keuring','wait_minutes',coalesce(l.wait_minutes,60),'change_no',l.change_no,
+        'can_change',authorization_permits(p_user,'inspection.decide',NULL,p.id,NULL)) ORDER BY p.code,s.volgorde),'[]'::jsonb)
+   FROM combination c JOIN product p ON p.id=c.product_id JOIN processtap s ON s.id=c.processtap_id
+   LEFT JOIN inspection_wait_limit l ON l.product_id=p.id AND l.processtap_id=s.id
+  WHERE s.actief AND stap_meet_kwaliteit(s.id) AND authorization_read_execution(p_user,p.id)
+$$;
+
+CREATE FUNCTION inspection_wait_limit_set(p_product uuid,p_step uuid,p_expected integer,p_minutes integer) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE actor uuid; old inspection_wait_limit%ROWTYPE;
+BEGIN
+    actor:=execution_transaction_actor();
+    IF authorization_permits(actor,'inspection.decide',NULL,p_product,NULL) IS NOT TRUE THEN
+        RAISE EXCEPTION 'Alleen wie over keuringen van dit product besluit, stelt de wachttijd in' USING ERRCODE='42501';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM product WHERE id=p_product) THEN RAISE EXCEPTION 'Onbekend product' USING ERRCODE='23503'; END IF;
+    IF stap_meet_kwaliteit(p_step) IS NOT TRUE THEN RAISE EXCEPTION 'In deze stap meet Kwaliteit niets' USING ERRCODE='22023'; END IF;
+    IF p_minutes IS NULL OR p_minutes NOT BETWEEN 5 AND 10080 THEN
+        RAISE EXCEPTION 'Kies een tijd van 5 minuten tot 7 dagen' USING ERRCODE='22023';
+    END IF;
+    -- Eén wijziging tegelijk, ook als er nog geen regel is.
+    PERFORM pg_advisory_xact_lock(84020,hashtext(p_product::text||p_step::text));
+    SELECT * INTO old FROM inspection_wait_limit WHERE product_id=p_product AND processtap_id=p_step FOR UPDATE;
+    IF old.change_no IS DISTINCT FROM p_expected THEN
+        RAISE EXCEPTION 'De wachttijd is intussen gewijzigd; laad het scherm opnieuw' USING ERRCODE='40001';
+    END IF;
+    IF old.wait_minutes IS DISTINCT FROM p_minutes THEN
+        INSERT INTO inspection_wait_limit(product_id,processtap_id,wait_minutes) VALUES (p_product,p_step,p_minutes)
+        ON CONFLICT (product_id,processtap_id) DO UPDATE SET wait_minutes=EXCLUDED.wait_minutes,change_no=inspection_wait_limit.change_no+1;
+    END IF;
+    RETURN (SELECT jsonb_build_object('wait_minutes',wait_minutes,'change_no',change_no) FROM inspection_wait_limit WHERE product_id=p_product AND processtap_id=p_step);
+END $$;
+
+-- Wordt de tijd langer gezet, dan verdwijnt een melding die nu nog niet te laat is en komt zij later terug.
+CREATE OR REPLACE FUNCTION notification_task_open(p_user uuid,p_kind text,p_source uuid,p_product uuid) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+ SELECT CASE p_kind
+  WHEN 'keuring' THEN EXISTS (SELECT 1 FROM keuring k WHERE k.id=p_source AND k.status='open'
+        AND (inspection_measurement_missing(k.stapregistratie_id) OR authorization_permits(p_user,'inspection.decide',NULL,p_product,NULL)))
+  WHEN 'meting_te_laat' THEN EXISTS (SELECT 1 FROM keuring k JOIN stapregistratie r ON r.id=k.stapregistratie_id WHERE k.id=p_source AND k.status='open'
+        AND inspection_measurement_missing(r.id) AND k.aangemaakt_op<now()-make_interval(mins=>inspection_wait_minutes(r.product_id,r.processtap_id)))
+     OR EXISTS (SELECT 1 FROM inspection_ready() w WHERE w.source_id=p_source AND w.since<now()-make_interval(mins=>inspection_wait_minutes(w.product_id,w.step_id)))
+  WHEN 'wacht_kwaliteit' THEN EXISTS (SELECT 1 FROM stilstand s WHERE s.id=p_source AND s.eind_op IS NULL)
+  WHEN 'keuring_klaar' THEN EXISTS (SELECT 1 FROM inspection_ready() w WHERE w.source_id=p_source)
+ END
+$$;
+
+CREATE OR REPLACE FUNCTION quality_notifications_refresh() RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+BEGIN
+    IF NOT pg_try_advisory_xact_lock(hashtext('quality_notifications_refresh')) THEN RETURN; END IF;
+    INSERT INTO melding (soort, ernst, tekst, batchnummer, lotnummer, hal, voor_rollen, bron_id)
+    SELECT 'meting_te_laat', 'kritiek', format('%s %s wacht al meer dan %s op de meting van Kwaliteit en kan niet verder', coalesce(b.batchnummer,l.lotnummer), s.code, inspection_wait_text(x.minutes)),
+           b.batchnummer, l.lotnummer, pc.locatie, ARRAY['kwaliteit','kwaliteit_meten'], k.id
+      FROM keuring k JOIN stapregistratie r ON r.id=k.stapregistratie_id JOIN processtap s ON s.id=r.processtap_id JOIN pc ON pc.id=r.pc_id
+      CROSS JOIN LATERAL (SELECT inspection_wait_minutes(r.product_id,r.processtap_id) AS minutes) x
+      LEFT JOIN batch b ON b.id=r.batch_id LEFT JOIN lot l ON l.id=r.lot_id
+     WHERE k.status='open' AND k.aangemaakt_op<now()-make_interval(mins=>x.minutes) AND inspection_measurement_missing(r.id)
+       AND NOT EXISTS (SELECT 1 FROM melding m WHERE m.soort='meting_te_laat' AND m.bron_id=k.id)
+    ON CONFLICT DO NOTHING;
+    INSERT INTO melding (soort, ernst, tekst, batchnummer, lotnummer, voor_rollen, bron_id)
+    SELECT v.soort, v.ernst, v.tekst, CASE WHEN w.kind='batch' THEN w.number END, CASE WHEN w.kind='lot' THEN w.number END, v.rollen, w.source_id
+      FROM inspection_ready() w
+      CROSS JOIN LATERAL (SELECT inspection_wait_minutes(w.product_id,w.step_id) AS minutes) x
+      CROSS JOIN LATERAL (VALUES
+        ('keuring_klaar','let_op',format('%s staat klaar voor %s',w.number,w.step_name),ARRAY['kwaliteit_meten'],true),
+        ('meting_te_laat','kritiek',format('%s wacht al meer dan %s op %s en kan niet verder',w.number,inspection_wait_text(x.minutes),w.step_name),
+           ARRAY['kwaliteit','kwaliteit_meten'],w.since<now()-make_interval(mins=>x.minutes))) v(soort,ernst,tekst,rollen,nodig)
+     WHERE v.nodig AND NOT EXISTS (SELECT 1 FROM melding m WHERE m.soort=v.soort AND m.bron_id=w.source_id)
+    ON CONFLICT DO NOTHING;
+END $$;
+
+REVOKE ALL ON TABLE inspection_wait_limit FROM PUBLIC;
+REVOKE ALL ON FUNCTION inspection_wait_minutes(uuid,uuid),inspection_wait_text(integer),inspection_ready(),
+    inspection_wait_limit_list(uuid),inspection_wait_limit_set(uuid,uuid,integer,integer) FROM PUBLIC;
+
+-- Planning zegt bij een blokkade welk middel, welke persoon en welk ander werk (D206, 28 december 2026). Alleen lezen; geen regel verandert.
+-- D145: volledige CREATE OR REPLACE.
+SET search_path=fabriek,public;
+
+-- Bevinding 20 en punt 152: ook het nummer van het andere werk, als de persoon dat mag zien.
+CREATE OR REPLACE FUNCTION planning_occupancy(p_job uuid) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE actor uuid:=execution_transaction_actor(); j job_order%ROWTYPE; product uuid;
+BEGIN
+    SELECT * INTO j FROM job_order WHERE id=p_job;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Onbekende job order' USING ERRCODE='23503'; END IF;
+    SELECT product_id INTO product FROM production_order WHERE id=j.production_order_id;
+    IF NOT planning_can_read(actor,j.hierarchy_id,product) THEN
+        RAISE EXCEPTION 'Geen actuele planningsinzage voor deze batch' USING ERRCODE='42501';
+    END IF;
+    RETURN coalesce((SELECT jsonb_agg(jsonb_build_object('id',x.id,'planned_start',x.planned_start,'planned_end',x.planned_end,
+             'number',CASE WHEN planning_can_read(actor,x.hierarchy_id,(SELECT product_id FROM production_order WHERE id=x.production_order_id)) THEN planning_work_number(x.job) END) ORDER BY x.planned_start,x.id)
+      FROM (SELECT p.equipment_id AS id,o.planned_start,o.planned_end,o.id AS job,o.hierarchy_id,o.production_order_id FROM job_order_equipment_plan p JOIN job_order o ON o.id=p.job_order_id
+             WHERE p.removed_at IS NULL AND o.id<>j.id AND o.status IN ('planned','dispatched','in_execution')
+               AND tstzrange(o.planned_start,o.planned_end,'[)') && tstzrange(j.planned_start,j.planned_end,'[)')
+            UNION
+            SELECT p.user_id,o.planned_start,o.planned_end,o.id,o.hierarchy_id,o.production_order_id FROM job_order_personnel_plan p JOIN job_order o ON o.id=p.job_order_id
+             WHERE p.removed_at IS NULL AND p.user_id IS NOT NULL AND o.id<>j.id AND o.status IN ('planned','dispatched','in_execution')
+               AND tstzrange(o.planned_start,o.planned_end,'[)') && tstzrange(j.planned_start,j.planned_end,'[)')) x),'[]'::jsonb);
+END $$;
+
+-- Het nummer waaronder de vloer dit werk kent; zonder nummer de opdracht.
+CREATE FUNCTION planning_work_number(p_job uuid) RETURNS text
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+ SELECT coalesce((SELECT b.batchnummer FROM batch b WHERE b.id=j.batch_id),(SELECT l.lotnummer FROM lot l WHERE l.id=j.lot_id),j.code) FROM job_order j WHERE j.id=p_job
+$$;
+
+-- Bij elke waarschuwing of blokkade: om welk middel, welke persoon, welke vereiste of welk ander werk het gaat.
+-- Dezelfde voorwaarden als planning_resource_findings; die blijft beslissen, dit legt alleen uit.
+CREATE FUNCTION planning_finding_details(p_jobs uuid[]) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE actor uuid:=execution_transaction_actor();
+BEGIN
+    RETURN coalesce((WITH job AS (
+        SELECT j.*,ctx.recipe_version_id AS version FROM job_order j JOIN production_order o ON o.id=j.production_order_id
+          CROSS JOIN LATERAL planning_release_context(j.recipe_release_id) ctx
+         WHERE j.id=ANY(p_jobs) AND planning_can_read(actor,j.hierarchy_id,o.product_id)),
+      used AS (SELECT DISTINCT j.id AS job,j.planned_start,j.planned_end,e.id,e.code,e.name,q.equipment_class_id,q.minimum_capacity,q.capacity_unit_id,q.capacity_property_definition_id
+          FROM job j JOIN job_order_equipment_plan p ON p.job_order_id=j.id AND p.removed_at IS NULL
+          JOIN equipment e ON e.id=p.equipment_id JOIN recipe_equipment_requirement q ON q.id=p.recipe_equipment_requirement_id),
+      state AS (SELECT u.*,(SELECT s.status FROM equipment_status_history s WHERE s.equipment_id=u.id ORDER BY s.revision DESC LIMIT 1) AS status FROM used u),
+      detail AS (
+        SELECT job,CASE WHEN status IS NULL THEN 'equipment_status_unknown' ELSE 'equipment_blocked' END AS finding,code AS subject,name AS subject_name,NULL::uuid AS other
+          FROM state WHERE status IS NULL OR status='blocked'
+        UNION
+        SELECT s.job,CASE WHEN o.status='planned' THEN 'equipment_overlap' ELSE 'equipment_conflict' END,s.code,s.name,o.id
+          FROM state s JOIN job_order_equipment_plan p ON p.equipment_id=s.id AND p.removed_at IS NULL JOIN job_order o ON o.id=p.job_order_id AND o.id<>s.job
+         WHERE o.status IN ('planned','dispatched','in_execution') AND tstzrange(o.planned_start,o.planned_end,'[)') && tstzrange(s.planned_start,s.planned_end,'[)')
+        UNION
+        SELECT s.job,CASE x.status WHEN 'unsuitable' THEN 'capacity_insufficient' ELSE 'capacity_unknown' END,s.code,s.name,NULL
+          FROM state s CROSS JOIN LATERAL (SELECT CASE WHEN s.capacity_property_definition_id IS NULL THEN 'unknown'
+                 ELSE equipment_suitability(s.id,s.equipment_class_id,s.capacity_property_definition_id,s.capacity_unit_id,'minimum',s.minimum_capacity,true)->>'status' END AS status) x
+         WHERE s.minimum_capacity IS NOT NULL AND x.status IN ('unsuitable','unknown')
+        UNION
+        SELECT j.id,'equipment_missing',q.code,q.description,NULL FROM job j JOIN recipe_equipment_requirement q ON q.recipe_version_id=j.version
+         WHERE NOT recipe_element_lot_only(q.procedural_element_id) AND q.required_count>(SELECT count(*) FROM job_order_equipment_plan p
+                  WHERE p.job_order_id=j.id AND p.recipe_equipment_requirement_id=q.id AND p.removed_at IS NULL)
+        UNION
+        SELECT j.id,'personnel_missing',q.code,q.qualification_description,NULL FROM job j JOIN recipe_personnel_requirement q ON q.recipe_version_id=j.version
+         WHERE NOT recipe_element_lot_only(q.procedural_element_id) AND q.required_count>(SELECT count(*) FROM job_order_personnel_plan p
+                  WHERE p.job_order_id=j.id AND p.recipe_personnel_requirement_id=q.id AND p.removed_at IS NULL)
+        UNION
+        SELECT j.id,'qualification_missing',g.gebruikersnaam,q.qualification_description,NULL FROM job j JOIN job_order_personnel_plan p ON p.job_order_id=j.id AND p.removed_at IS NULL
+          JOIN gebruiker g ON g.id=p.user_id JOIN recipe_personnel_requirement q ON q.id=p.recipe_personnel_requirement_id
+         WHERE NOT planning_qualified(p.user_id,q.qualification_code,greatest(j.planned_start,clock_timestamp())))
+      SELECT jsonb_agg(jsonb_build_object('job_order_id',d.job,'finding',d.finding,'subject',d.subject,'subject_name',d.subject_name,
+               'number',CASE WHEN planning_can_read(actor,o.hierarchy_id,po.product_id) THEN planning_work_number(o.id) END,
+               'planned_start',o.planned_start,'planned_end',o.planned_end) ORDER BY d.job,d.finding,d.subject,o.planned_start)
+        FROM detail d LEFT JOIN job_order o ON o.id=d.other LEFT JOIN production_order po ON po.id=o.production_order_id),'[]'::jsonb);
+END $$;
+
+-- Punt 161: van alle middelen die je kunt kiezen, welke nu geblokkeerd zijn of nog geen technische status hebben.
+CREATE FUNCTION planning_candidate_status(p_job uuid) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+DECLARE actor uuid:=execution_transaction_actor(); j job_order%ROWTYPE;
+BEGIN
+    SELECT * INTO j FROM job_order WHERE id=p_job;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Onbekende job order' USING ERRCODE='23503'; END IF;
+    IF NOT planning_can_read(actor,j.hierarchy_id,(SELECT product_id FROM production_order WHERE id=j.production_order_id)) THEN
+        RAISE EXCEPTION 'Geen actuele planningsinzage voor deze batch' USING ERRCODE='42501';
+    END IF;
+    RETURN coalesce((SELECT jsonb_object_agg(e.id,coalesce(s.status,'unknown')) FROM equipment e
+        LEFT JOIN LATERAL (SELECT h.status FROM equipment_status_history h WHERE h.equipment_id=e.id ORDER BY h.revision DESC LIMIT 1) s ON true
+       WHERE (s.status IS NULL OR s.status='blocked') AND planning_equipment_in_area(e.id,j.hierarchy_id)
+         AND EXISTS (SELECT 1 FROM equipment_class_assignment a JOIN recipe_equipment_requirement q ON q.equipment_class_id=a.equipment_class_id
+              JOIN LATERAL planning_release_context(j.recipe_release_id) ctx ON q.recipe_version_id=ctx.recipe_version_id WHERE a.equipment_id=e.id)),'{}'::jsonb);
+END $$;
+
+-- Punt 87: hoeveel lots al een nummer uit de reeks hebben, en hoeveel open lots er nog geen hebben (die krijgen het bij het instellen).
+CREATE OR REPLACE FUNCTION product_lot_numbering_list() RETURNS jsonb
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    SELECT coalesce(jsonb_agg(jsonb_build_object('product_id',n.product_id,'prefix',n.prefix,'digits',n.digits,'next_number',n.next_number,'change_no',n.change_no,
+        'example',n.prefix||lpad(n.next_number::text,greatest(n.digits,length(n.next_number::text)),'0'),
+        'issued',(SELECT count(*) FROM lot_number x WHERE x.product_id=n.product_id))),'[]'::jsonb) FROM product_lot_numbering n
+$$;
+CREATE FUNCTION product_lots_without_number() RETURNS jsonb
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,fabriek,pg_temp AS $$
+    SELECT coalesce(jsonb_object_agg(x.product_id,x.lots),'{}'::jsonb) FROM (SELECT o.product_id,count(*) AS lots
+      FROM work_request w JOIN production_order o ON o.id=w.production_order_id
+     WHERE w.status='planned' AND NOT EXISTS (SELECT 1 FROM lot_number n WHERE n.work_request_id=w.id) GROUP BY o.product_id) x
+$$;
+
+REVOKE ALL ON FUNCTION product_lots_without_number(),planning_work_number(uuid),planning_finding_details(uuid[]),planning_candidate_status(uuid) FROM PUBLIC;
 
 COMMIT;

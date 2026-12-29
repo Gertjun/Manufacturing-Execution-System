@@ -3,7 +3,7 @@
 const PORTAL = {
   kwaliteit1: ["#/", "#/kwaliteit/overzicht", "#/kwaliteit/beoordelen", "#/kwaliteit/lotpaspoort", "#/kwaliteit/lotpaspoort/L-2026-0131",
     "#/kwaliteit/certificaat/L-2026-0131", "#/kwaliteit/batch/B-2026-0235", "#/kwaliteit/grondstoffen", "#/kwaliteit/regelkaarten",
-    "#/kwaliteit/regelkaarten/S18.3", "#/kwaliteit/afwijkingen", "#/kwaliteit/herbewerkingen", "#/kwaliteit/specificaties/PRD-C"],
+    "#/kwaliteit/regelkaarten/S18.3", "#/kwaliteit/afwijkingen", "#/kwaliteit/herbewerkingen", "#/kwaliteit/specificaties/PRD-C", "#/kwaliteit/wachttijden"],
   ploegleider1: ["#/", "#/productie/overzicht", "#/productie/stap/PS3", "#/productie/doorlooptijden", "#/productie/week", "#/productie/correcties", "#/productie/offline-invoer", "#/productie/receptwijzigingen", "#/productie/uitvoering",
     "#/productie/overdracht", "#/productie/stilstand", "#/nainvoeren", "#/nainvoeren/formulier/PS3", "#/hulp", "#/wachtwoord"],
   planner1: ["#/planning/week", "#/planning/dag", "#/planning/overzicht", "#/planning/route", "#/planning/producten", "#/planning/capaciteit", "#/planning/werkvrijgave"],

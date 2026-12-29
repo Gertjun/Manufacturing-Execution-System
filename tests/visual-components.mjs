@@ -72,11 +72,11 @@ try {
           await eq(".rk-spec", "stroke", "rgb(179, 38, 30)");
           await eq(".rk-grens", "strokeDasharray", "6px, 4px");
           console.log("OK 139.3f: kwaliteitskaarten, specificaties en regelgrenzen", width);
-          await page.locator("#scherm").evaluate(el => { el.innerHTML = '<section class="blok planning-kaart planning-open">Lotvoorstel</section><section class="blok planning-definitie">Capaciteit</section><section class="dagkaart te-vol">Te vol</section><div class="legenda"><i class="blokje reeks-tol"></i></div><svg class="regelkaart" xmlns="http://www.w3.org/2000/svg"><rect class="rk-zone-1"/><rect class="rk-zone-2"/><rect class="rk-zone-3"/><path class="reeks-1"/><path class="tolerantielijn"/></svg><i class="leg-lijn leg-tol"></i><i class="leg-lijn leg-setting"></i>'; });
+          await page.locator("#scherm").evaluate(el => { el.innerHTML = '<section class="blok planning-kaart planning-open">Lotvoorstel</section><section class="blok planning-definitie">Capaciteit</section><a class="week-day too-full"><span class="bezetbalk"><span>Te vol</span></span></a><div class="legenda"><i class="blokje reeks-tol"></i></div><svg class="regelkaart" xmlns="http://www.w3.org/2000/svg"><rect class="rk-zone-1"/><rect class="rk-zone-2"/><rect class="rk-zone-3"/><path class="reeks-1"/><path class="tolerantielijn"/></svg><i class="leg-lijn leg-tol"></i><i class="leg-lijn leg-setting"></i>'; });
           await eq(".planning-open", "borderLeftWidth", "6px");
           await eq(".planning-open", "borderTopWidth", "1px");
           await eq(".planning-definitie", "borderTopWidth", "1px");
-          await eq(".dagkaart.te-vol", "borderLeftWidth", "6px");
+          await eq(".week-day.too-full", "borderTopWidth", "1px");
           await eq(".blokje.reeks-tol", "backgroundColor", "rgb(212, 154, 69)");
           await eq(".rk-zone-1", "fill", "rgb(241, 248, 244)");
           await eq(".rk-zone-2", "fill", "rgb(252, 241, 223)");

@@ -27,6 +27,7 @@ import { heeftMeldingen, meldingenScherm, messageCounter, refreshMessages, stopM
 import { etikettenScherm } from "./etiketten";
 import { certificaat } from "./kwaliteit/certificaat";
 import { specificaties } from "./kwaliteit/specificaties";
+import { inspectionWaitTimes } from "./kwaliteit/wait-times";
 import { formulieren, nalevering } from "./nalevering";
 import { HULP_ROLLEN, hulpBlad, hulpVoor } from "../../gedeeld/hulp";
 import "../../gedeeld/hulp.css";
@@ -391,12 +392,12 @@ async function route() {
     await tekenMenu(p.id, stuk === "batch" ? "werkvrijgave" : stuk);
     const [, , , a1, a2] = location.hash.split("/").map(decodeURIComponent);
     switch (stuk) {
-      case "week": return planning.week(a1);
+      case "week": return planning.week(a1, a2);
       case "dag": return planning.dag(a1, a2);
       case "overzicht": return planning.overzicht(a1);
       case "route": return planning.route(a1);
       case "producten": return planning.producten(a1);
-      case "capaciteit": return planning.capaciteit();
+      case "capaciteit": return planning.capaciteit(a1);
       case "werkvrijgave": return werkvrijgave();
       case "batch": return batchBezetting(a1);
       default: return void (location.hash = "#/planning");
@@ -432,6 +433,7 @@ async function route() {
     case "batch": return a ? kwaliteit.batch(a) : kwaliteit.beoordelen();
     case "afwijkingen": return kwaliteit.afwijkingen();
     case "herbewerkingen": return kwaliteit.herbewerkingen();
+    case "wachttijden": return inspectionWaitTimes();
     case "specificaties": return specificaties(a);
     case "receptwijzigingen": return receptwijzigingen();
     default: location.hash = `#/${p.id}`;

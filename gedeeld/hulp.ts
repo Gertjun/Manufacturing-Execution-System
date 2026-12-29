@@ -111,9 +111,9 @@ const HULP: Partial<Record<Rol, Hulp>> = {
         ],
       },
       {
-        kop: "Specificaties",
+        kop: "Wachttijd en specificaties",
         punten: [
-          "Per product en keuring waar het product aan moet voldoen. Nieuwe versie: pas de grenzen aan en kies Vaststellen; de vorige vervalt, eerdere metingen houden hun versie.",
+          "Wachttijd keuringen: per product en keuring na hoeveel tijd een meting te laat is (anders 1 uur). Wie besluit, wijzigt dit. Specificaties kun je alleen bekijken.",
         ],
       },
       {
@@ -170,9 +170,10 @@ const HULP: Partial<Record<Rol, Hulp>> = {
       {
         kop: "Plannen",
         punten: [
-          "Nieuwe batches: via Productieorders en werkuitgifte; daar krijgt een batch zijn nummer. Weekplanning toont per dag per product hoeveel er starten tegen wat de eerste stap aankan.",
-          "Batches wijzigen: Eerder, Later of Andere dag, of Laten vervallen met een reden.",
+          "Nieuwe batches: via Productieorders en werkuitgifte; daar krijgt een batch zijn nummer. Weekplanning toont de week in één rij; klik op een dag voor zijn batches. Rechts staat hoe vol de dag is en waarom.",
+          "Batches verplaatsen: vink ze aan en kies Naar een andere dag. Klik op een batchnummer voor Wijzigen, Eerder, Later of Laten vervallen (met een reden).",
           "Stappen plannen: per dag en stap Toevoegen. Een ⚠ betekent dat de vorige stap niet op tijd is, niet bij de route hoort of de stap te vol zit. Plannen mag dan toch.",
+          "Productieorders: links de orders, rechts de gekozen order. Minder gebruikte handelingen staan achter Meer. Vink gepland werk aan en kies Gekozen batches controleren; je ziet per batch wat er nog ontbreekt.",
           "Lots: bij Productieorders en werkuitgifte plan je een batch in een lot of zonder lot. Met Lot kiezen of Ander lot deel je later in, tot de operator het lot vormt.",
         ],
       },

@@ -1563,8 +1563,25 @@ Besluit van Geert na de Windows-eindtest op schema 0305 (40 goed, 10 fout, 2 nie
 
 - **Akkoord Geert (28 december 2026):** deel 1 van de schermen (vaste balk en bouwstenen) is goed. Deel 2 is het invoerscherm; de weekplanning is deel 3.
 - **Meldingen voor `mes.quality` (besluit Geert).** Wie mag meten (`inspection.record`) krijgt meldingen over metingen, zonder extra rechten: een keuring staat klaar, een meting wacht te lang, of de productie staat stil met de oorzaak "Wachten op Kwaliteit". Zo'n melding is een taak: zij blijft staan zolang het werk openstaat, ook na 30 dagen, en verdwijnt als het is gedaan (migratie 0306).
-- **Gekozen bij het bouwen, nog aan te passen:** een meting is te laat na één uur.
+- **Te laat na één uur** was een keuze bij het bouwen; vervangen door D205.
 - **Starten tijdens een stilstand (D203, migratie 0307).** De database weigert een start zolang er voor die stap een stilstand loopt. Uitzonderingen: een start van meer dan twee minuten geleden die nu pas binnenkomt, en nainvoer van papier; dat werk is al gedaan (D18). Een stilstand van alleen een machine houdt de stap niet tegen.
 - **Werklijsten op de pc.** Lijsten met werk blijven na verversen zonder verbinding staan: alleen voor dezelfde aanmelding, hoogstens 12 uur, gewist bij afmelden.
 - **Getoonde grens.** Staan er twee harde grenzen in het recept, dan toont het scherm de strengste; alle grenzen staan bij "Meer over deze stap". De beoordeling zelf verandert niet.
 
+## D205 – Akkoord op deel 2, en de wachttijd van een keuring is instelbaar (28 december 2026)
+
+- **Akkoord Geert (28 december 2026):** deel 2 van de schermen (invoerscherm) is goed. Daarna volgt deel 3, Planning.
+- **Wachttijd (besluit Geert).** Na hoeveel tijd een meting van Kwaliteit te laat is, verschilt per product en soort keuring en is daarom een instelling van de keuring (tabel `inspection_wait_limit`, migratie 0308). Dit vervangt het vaste uur uit D204.
+- **Gekozen bij het bouwen:** wie over keuringen van het product mag besluiten (`inspection.decide`), stelt de tijd in; er komt geen recht bij. Zonder eigen instelling geldt 1 uur. Toegestaan is 5 minuten tot 7 dagen. De tijd geldt ook voor een productiestap waarin Kwaliteit meet.
+- **Vanaf wanneer de tijd telt:** een keuring die klaarstaat, vanaf het klaarstaan; is de meting al aan Kwaliteit gegeven, vanaf dat moment. Wordt de tijd langer gezet, dan verdwijnt een melding die nog niet te laat is.
+
+## D206 – Planning volgens het voorbeeld (deel 3; 29 december 2026)
+
+Gebouwd volgens D203; wacht op akkoord van Geert. Geen werkregel of bevoegdheid verandert. Migratie 0309 voegt alleen leesfuncties toe.
+
+- **Weekplanning.** Het adres bevat de open dag en eventueel de batch (`#/planning/week/<dag>/<batch>`). Het scherm toont eerst de laatst opgehaalde week en ververst die meteen. De volste stap bepaalt hoe vol een dag heet.
+- **Te vol.** De berekening blijft die van D55 en D69. Nieuw is de uitleg: het deel van de dag per product, en welke producten niet meetellen omdat hun capaciteit ontbreekt. De tekst "nog ruimte voor" is weg: die telde elk product alsof de andere er niet waren.
+- **Verplaatsen van meer batches** gaat één voor één. Lukt er een niet, dan stopt het en meldt het scherm wat wel en niet is verplaatst.
+- **Productieorders.** Orders met werk dat nog moet gebeuren staan bovenaan, daarna op gereeddatum. Een uitgegeven en weer ingetrokken batch heet op het scherm Ingetrokken; in de database blijft de status gepland.
+- **Uitleg bij blokkades** (`planning_finding_details`) beslist niets; dat blijft `planning_resource_findings`. Het nummer van ander werk staat er alleen als de persoon dat werk mag zien.
+- **Knop Meer** (`moreMenu` in `gedeeld/ui.ts`) is de vaste vorm voor minder gebruikte handelingen op een regel.

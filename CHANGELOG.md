@@ -7,6 +7,14 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- Schermen volgens het goedgekeurde voorbeeld, deel 3: Planning (D206, #196, #197, migratie 0309):
+  - Weekplanning: de week in één rij, één dag open, en rechts waarom een dag te vol is, met het deel van de dag per product. Producten zonder capaciteit worden genoemd; het percentage heet dan "minstens".
+  - Meer batches tegelijk naar een andere dag. Klik op een batchnummer voor opmerking, volgorde en laten vervallen. Een vervallen batch houdt de volgorde niet meer tegen.
+  - Stappen plannen en Dagoverzicht tonen ook welke batches volgens de Weekplanning in een stap beginnen, met dezelfde uitleg over de capaciteit. Stappen zonder werk staan op één regel.
+  - Productieorders: links de lijst, rechts één order. Klare en geannuleerde lots staan ingeklapt, zoeken wijst de batch aan, en minder gebruikte handelingen staan achter Meer. Ingetrokken werk heet Ingetrokken.
+  - Een blokkade bij de uitgifte noemt het middel, de persoon of het andere werk met de tijd.
+  - Bezetting: vrije middelen en personen bovenaan, bezet en geblokkeerd apart. Gegevens en één historie staan ernaast; recept en berekeningen zijn ingeklapt.
+  - Capaciteit: per product hoeveel stappen nog ontbreken, in plaats van één getal in het menu. Lotnummers: een voorbeeld tijdens het invullen.
 - Schermen volgens het goedgekeurde voorbeeld, deel 2: het invoerscherm (D203, D204, #196, #197, migratie 0307):
   - Invullen: nummer en product groot bovenaan, metingen en grondstoffen naast elkaar, de instructie eerst. Onderin staat precies wat er nog te doen is. Technische gegevens staan achter "Meer over deze stap".
   - De uitslag en een foutmelding hebben een vaste plek; niets verspringt. Een korte melding bedekt geen invoervak.
@@ -17,7 +25,8 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
   - De vaste fictieve testgegevens zijn opnieuw gemaakt; ook daarin start geen stap tijdens een stilstand.
   - Stilstand is te zien op de tegels, de oorzaak is niet meer vooraf ingevuld en alleen een storing is rood.
   - De reden van vasthouden staat erbij, een geweigerde start noemt de batch, en een account zonder medewerker krijgt uitleg bij het inloggen.
-- Meldingen voor wie meet bij Kwaliteit (D204, migratie 0306): er staat een keuring klaar, een meting wacht langer dan een uur, of de productie staat stil en wacht op Kwaliteit. Zo'n melding blijft staan tot het werk is gedaan.
+- Meldingen voor wie meet bij Kwaliteit (D204, migratie 0306): er staat een keuring klaar, een meting wacht te lang, of de productie staat stil en wacht op Kwaliteit. Zo'n melding blijft staan tot het werk is gedaan.
+- Wachttijd keuringen (D205, migratie 0308): nieuw scherm bij Kwaliteit. Per product en keuring stel je in na hoeveel tijd een meting te laat is; zonder eigen instelling is dat 1 uur. Een keuring die klaarstaat en nog niet is gestart, telt nu ook mee.
 
 - Schermen volgens het goedgekeurde voorbeeld, deel 1 (D203, #196):
   - Vaste balk bovenaan in alle portalen en op het invoerscherm, met Meldingen, Hulp, je naam en Afmelden steeds op dezelfde plek. Onder je naam staan Wachtwoord wijzigen en de versie, op het invoerscherm ook Alle portalen.

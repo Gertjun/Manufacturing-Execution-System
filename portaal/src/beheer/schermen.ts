@@ -821,7 +821,7 @@ const ONDERDEEL: Record<string, string> = { processtap: "Stap", veld: "Veld", ge
   capaciteit_afwijking: "Afwijkende capaciteit",
   ploeg: "Dienst", rooster: "Rooster", rooster_ploeg: "Ploeg", stilstand_oorzaak: "Stilstandoorzaak", instelling: "Instelling",
   control_recipe_change: "Wijziging Control Recipe", control_recipe_change_approval: "Goedkeuring wijziging Control Recipe",
-  equipment: "Middel", equipment_asset_assignment: "Machine bij middel", equipment_capability: "Eigenschap van middel", equipment_capability_revision: "Eigenschap van middel, revisie",
+  inspection_wait_limit: "Wachttijd keuring", equipment: "Middel", equipment_asset_assignment: "Machine bij middel", equipment_capability: "Eigenschap van middel", equipment_capability_revision: "Eigenschap van middel, revisie",
   equipment_capacity: "Capaciteit van middel", equipment_class: "Middelklasse", equipment_class_assignment: "Klasse van middel", equipment_hierarchy: "Locatie of gebied",
   equipment_property_definition: "Middeleigenschap", equipment_status_history: "Technische status van middel", equipment_workstation: "Middel bij werkstation",
   execution_input_case: "Invoer ter beoordeling", job_dispatch: "Werkuitgifte", job_dispatch_revocation: "Werkuitgifte ingetrokken", job_order: "Batchopdracht",
@@ -839,7 +839,7 @@ const ONDERDEEL: Record<string, string> = { processtap: "Stap", veld: "Veld", ge
 const KOLOM: Record<string, string> = {
   gemeten_door: "wie meet", measurement_purpose: "doel van de meting", naam: "naam", eenheid: "eenheid", grens_min: "ondergrens", grens_max: "bovengrens", tolerantie: "tolerantie", tolerantie_soort: "tolerantie in", decimalen: "decimalen",
   verplicht: "verplicht", actief: "actief", rol: "rol", locatie: "locatie", volgnummer: "volgorde", soort: "soort",
-  wachtwoord_wijzigen: "tijdelijk wachtwoord", max_batches: "batches per dag", max_per_dag: "per dag", reden: "reden", procent: "capaciteit (%)", van: "van", tot: "tot en met",
+  wait_minutes: "te laat na (minuten)", wachtwoord_wijzigen: "tijdelijk wachtwoord", max_batches: "batches per dag", max_per_dag: "per dag", reden: "reden", procent: "capaciteit (%)", van: "van", tot: "tot en met",
 };
 const WEEKDAG = ["maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag", "zondag"];
 const toonWaarde = (v: unknown) => (v === null || v === undefined || v === "" ? "leeg" : typeof v === "boolean" ? jaNee(v) : v === "process" ? "proces" : String(v));

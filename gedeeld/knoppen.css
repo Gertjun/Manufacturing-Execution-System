@@ -35,3 +35,15 @@ body:has(dialog[open]) .knop.knop-bezig::after { visibility: hidden; }
   background: var(--grens-vlak); color: var(--grens-donker); border-color: var(--grens-donker);
 }
 .knop:disabled { opacity: .45; cursor: not-allowed; }
+
+/* Meer: minder gebruikte handelingen van een regel (D203); de lijst opent over de inhoud, niets verspringt. */
+.more-menu { position: relative; display: inline-block; }
+.more-menu > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; min-height: var(--doel-min); }
+.more-menu > summary::-webkit-details-marker { display: none; }
+.more-menu > summary::after { content: "▾" / ""; margin-left: var(--space-2); }
+.more-menu-items {
+  position: absolute; right: 0; top: calc(100% + var(--space-1)); z-index: 20; display: grid; gap: var(--space-2); width: max-content; max-width: min(20rem, 80vw);
+  padding: var(--space-3); background: var(--vlak); border: 1px solid var(--lijn-sterk); border-radius: var(--radius-sm); box-shadow: var(--schaduw);
+}
+.more-menu-items > .knop { width: 100%; justify-content: flex-start; text-align: left; }
+@media print { .more-menu { display: none; } }

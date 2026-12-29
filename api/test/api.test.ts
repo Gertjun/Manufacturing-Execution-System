@@ -1632,6 +1632,35 @@ describe("Ploegoverdracht", () => {
 });
 
 describe("Meldingen", () => {
+  test("D206 weekplanning legt uit hoe vol een stap is; blokkades en lots zonder nummer zijn leesbaar voor de planner", async () => {
+    const planner = await login("planner1"), today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Amsterdam" });
+    const week = await verzoek("GET", `/planning/week?van=${today}&dagen=2`, planner);
+    assert.equal(week.status, 200, JSON.stringify(week.body));
+    for (const day of week.body.dagen) {
+      assert.ok(Array.isArray(day.load));
+      for (const x of day.load) assert.equal(day.stappen_vol.some((v: any) => v.stap === x.stap), x.capaciteit.dicht || x.capaciteit.regels.reduce((n: number, r: any) => n + (r.max ? r.aantal / r.max : 0), 0) > 1);
+    }
+    const steps = await verzoek("GET", `/planning/stappen?dag=${today}`, planner);
+    assert.ok(steps.body.every((s: any) => Array.isArray(s.week_starts)));
+    assert.equal((await verzoek("GET", "/planning/producten/lotnummering/zonder-nummer", planner)).status, 200);
+  });
+  test("D205 wachttijd per product en keuring: alleen wie besluit wijzigt, met controle op gelijktijdig wijzigen", async () => {
+    const approver = await login("mes.quality.approver"), meter = await login("mes.quality");
+    const list = await verzoek("GET", "/keuringen/wachttijden", approver);
+    assert.equal(list.status, 200, JSON.stringify(list.body));
+    const row = (l: any, step: string) => l.body.find((x: any) => x.product === "PRD-C" && x.step === step);
+    assert.deepEqual(["TK1", "TK2", "EK"].map((step) => [row(list, step).wait_minutes, row(list, step).change_no, row(list, step).can_change]), Array(3).fill([60, null, true]));
+    const own = await verzoek("GET", "/keuringen/wachttijden", meter);
+    assert.equal(row(own, "TK1").can_change, false);
+    const path = `/keuringen/wachttijden/${row(list, "TK1").product_id}/${row(list, "TK1").step_id}`;
+    assert.equal((await verzoek("PUT", path, meter, { expected_change_no: null, wait_minutes: 30 })).status, 403);
+    assert.equal((await verzoek("PUT", path, approver, { expected_change_no: null, wait_minutes: 4 })).status, 400);
+    const set = await verzoek("PUT", path, approver, { expected_change_no: null, wait_minutes: 30 });
+    assert.deepEqual([set.status, set.body], [200, { wait_minutes: 30, change_no: 0 }]);
+    assert.equal((await verzoek("PUT", path, approver, { expected_change_no: null, wait_minutes: 45 })).status, 409);
+    const after = await verzoek("GET", "/keuringen/wachttijden", approver);
+    assert.deepEqual(["TK1", "TK2"].map((step) => row(after, step).wait_minutes), [30, 60], "andere keuring blijft gelijk");
+  });
   test("buiten grens, beoordeling en keurresultaat komen bij de juiste rollen; gelezen per persoon", async () => {
     const op = await login("operator.c", "PC-06");
     const pl = await login("ploegleider2");

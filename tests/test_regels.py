@@ -788,6 +788,27 @@ def main(group="full"):
     con.execute("SET LOCAL session_replication_role = origin")
     con.execute("SELECT quality_notifications_refresh()"); con.execute("SELECT quality_notifications_refresh()")
     check("D204 na een uur precies één dringende melding", late204() == 1 and val("SELECT ernst FROM melding WHERE soort='meting_te_laat' AND bron_id=%s", (k5,)) == "kritiek")
+    # D205: de tijd is per product en keuring in te stellen; langer zetten haalt een melding weg die nog niet te laat is.
+    limit205 = "INSERT INTO inspection_wait_limit(product_id,processtap_id,wait_minutes) SELECT %s,id,%s FROM processtap WHERE code='PS5' ON CONFLICT (product_id,processtap_id) DO UPDATE SET wait_minutes=EXCLUDED.wait_minutes"
+    con.execute(limit205, (prd["PRD-B"], 240))
+    check("D205 de tijd van een ander product telt niet", task204(meter204, "meting_te_laat"))
+    con.execute(limit205, (prd["PRD-A"], 90))
+    check("D205 langere tijd: na 61 minuten nog niet te laat", not task204(meter204, "meting_te_laat"))
+    con.execute(limit205, (prd["PRD-A"], 45))
+    con.execute("SET LOCAL session_replication_role = replica")
+    con.execute("DELETE FROM melding WHERE soort='meting_te_laat' AND bron_id=%s", (k5,))
+    con.execute("UPDATE keuring SET aangemaakt_op=now()-interval '44 minutes' WHERE id=%s", (k5,))
+    con.execute("SET LOCAL session_replication_role = origin")
+    con.execute("SELECT quality_notifications_refresh()")
+    before205 = late204()
+    con.execute("SET LOCAL session_replication_role = replica")
+    con.execute("UPDATE keuring SET aangemaakt_op=now()-interval '46 minutes' WHERE id=%s", (k5,))
+    con.execute("SET LOCAL session_replication_role = origin")
+    con.execute("SELECT quality_notifications_refresh()")
+    check("D205 kortere tijd: na 45 minuten te laat, met die tijd in de melding", before205 == 0 and late204() == 1
+          and "meer dan 45 minuten" in val("SELECT tekst FROM melding WHERE soort='meting_te_laat' AND bron_id=%s", (k5,)))
+    check("D205 tijd in gewone woorden", val("SELECT ARRAY[inspection_wait_text(60),inspection_wait_text(90),inspection_wait_text(240),inspection_wait_text(1440),inspection_wait_text(2880)]")
+          == ["1 uur", "90 minuten", "4 uur", "1 dag", "2 dagen"])
     con.execute("INSERT INTO waarde (stapregistratie_id, veld_id, gemeten, ingevoerd_door) VALUES (%s,%s,410,%s)", (r5, veld["S5.2"], kw_op))
     check("D204 na het meten is de taak weg voor wie meet, en blijft het besluit over",
           not task204(meter204) and not task204(meter204, "meting_te_laat") and task204(mes_quality_decider))

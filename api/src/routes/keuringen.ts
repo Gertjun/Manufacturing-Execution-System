@@ -1,3 +1,4 @@
+import { persoonlijkeTransactie } from "../auth.js";
 import { Type } from "@fastify/type-provider-typebox";
 import type { FastifyPluginAsyncTypebox } from "@fastify/type-provider-typebox";
 import { personalSession, requireTransactionPermission } from "../modules/authorization/access.js";
@@ -96,6 +97,19 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       return (await registratieDetail(app.db, k.stapregistratie_id)) as never;
     },
   );
+
+  // D205: na hoeveel tijd een meting te laat is, per product en keuring. De database toetst het recht (inspection.decide).
+  const WaitLimit = Type.Object({ product_id: Type.String(), product: Type.String(), product_name: Type.String(), step_id: Type.String(), step: Type.String(), step_name: Type.String(),
+    inspection_step: Type.Boolean(), wait_minutes: Type.Integer(), change_no: Type.Union([Type.Null(), Type.Integer()]), can_change: Type.Boolean() });
+  app.get("/wachttijden", { preHandler: personalSession, schema: { tags: ["keuringen"],
+    description: "Per product en keuring na hoeveel minuten een meting van Kwaliteit te laat is; change_no null = de standaardtijd geldt.", response: { 200: Type.Array(WaitLimit) } } },
+    async (req) => (await lees<{ data: never }>(app.db, "SELECT inspection_wait_limit_list($1) AS data", [req.user.sub]))[0].data);
+  app.put("/wachttijden/:product/:step", { preHandler: personalSession, schema: { tags: ["keuringen"],
+    params: Type.Object({ product: Type.String({ format: "uuid" }), step: Type.String({ format: "uuid" }) }),
+    body: Type.Object({ expected_change_no: Type.Union([Type.Null(), Type.Integer({ minimum: 0 })]), wait_minutes: Type.Integer({ minimum: 5, maximum: 10080 }) }, { additionalProperties: false }),
+    response: { 200: Type.Object({ wait_minutes: Type.Integer(), change_no: Type.Integer() }) } } },
+    async (req) => persoonlijkeTransactie(app.db, req, async (tx) => (await tx.query("SELECT inspection_wait_limit_set($1,$2,$3,$4) AS data",
+      [req.params.product, req.params.step, req.body.expected_change_no, req.body.wait_minutes])).rows[0].data));
 };
 
 export default routes;

@@ -121,13 +121,13 @@ try {
   const [job] = await q(`SELECT j.id, j.code, n.number FROM job_order j JOIN lot_number n ON n.work_request_id=j.work_request_id WHERE j.production_order_id=$1`, [order.id]);
   t = await text(block);
   check("Het lot heeft meteen een lotnummer en geen lotnorm", t.includes(`Lot ${job.number}`) && /Zonder batches/.test(t) && !/Lotnorm|norm/.test(t), t.slice(0, 300));
-  check("Telt als lot, niet als batch; geen formulieren voor batches", /\(1 lot, 0 batches\)/.test(await text(card)) && !await card.getByText("Lot toevoegen", { exact: true }).isVisible() && !await card.getByText("Batches zonder lot").isVisible());
-  check("Geen knop om te wisselen van lot", await block.getByRole("button", { name: /Ander lot|Lot kiezen/ }).count() === 0);
+  check("Telt als lot, niet als batch; geen formulieren voor batches", /1 lot, 0 batches/.test(await text(card)) && !await card.getByText("Lot toevoegen", { exact: true }).isVisible() && !await card.getByText("Batches zonder lot").isVisible());
+  check("Geen knop om te wisselen van lot", await block.locator("button", { hasText: /Ander lot|Lot kiezen/ }).count() === 0);
   check("Opdracht en nummer lopen niet in elkaar over", await block.locator("tbody tr").first().evaluate((tr) => [...tr.cells].every((c) => c.scrollWidth <= c.clientWidth + 1)));
   await block.scrollIntoViewIfNeeded(); await shot("04-gepland");
   await block.getByRole("link", { name: "Bezetting" }).click();
-  await page.getByRole("heading", { name: `Bezetting ${job.code}` }).waitFor();
-  check("Bezetting: recept van dit lot in plaats van een Control Recipe", /Recept van dit lot/.test(await text(page.locator("main"))) && !/Control Recipe/.test(await text(page.locator("main"))));
+  await page.getByRole("heading", { name: `Bezetting ${job.number}` }).waitFor();
+  check("Bezetting: recept van dit lot in plaats van een Control Recipe", /Recept van dit lot/.test(await page.locator(".staffing-recipe").textContent()) && !/Control Recipe/.test(await text(page.locator("main"))));
   await page.getByLabel("Kies voor MENGER").selectOption({ label: await page.getByLabel("Kies voor MENGER").locator("option").filter({ hasText: "REF-MIX-5" }).innerText() });
   await page.getByRole("button", { name: "Toevoegen" }).first().click();
   await page.getByText("Opgeslagen").first().waitFor();

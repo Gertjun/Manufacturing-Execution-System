@@ -227,7 +227,7 @@ PHYSICAL_DOMAINS = {
         execution_input_case lot_control_recipe lot_contract_snapshot lot_contract_application lot_contract_attempt lot_contract_equipment_use lot_contract_equipment_refusal lot_contract_equipment_report lot_contract_applied_scale lot_start_context_notice lot_contract_instruction_confirmation lot_contract_qualification_check paper_fallback start_block_report control_recipe_calculation control_recipe_instruction_confirmation batch_execution_hold control_recipe_execution_link control_recipe_qualification_check control_recipe control_recipe_revision control_recipe_step control_recipe_parameter control_recipe_parameter_limit control_recipe_material control_recipe_personnel_requirement control_recipe_change control_recipe_change_approval control_recipe_measurement control_recipe_execution_option
         job_dispatch job_dispatch_revocation job_order_advance lot_execution_hold job_order_lot_assignment lot_number product_lot_numbering job_order_equipment_plan job_order_personnel_plan
     """.split(),
-    "quality": "certificaat keuring specificatie specificatie_regel waarde".split(),
+    "quality": "certificaat inspection_wait_limit keuring specificatie specificatie_regel waarde".split(),
     "support": "config_log instelling melding melding_gelezen onderhoud_log pc pc_stap schema_versie custom_role_test_channel start_request_test_workstation".split(),
 }
 ACTOR_TABLES = {"gebruiker", "operator", "pc"}

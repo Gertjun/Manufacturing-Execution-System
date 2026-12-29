@@ -163,6 +163,7 @@ export const PORTALEN: Portaal[] = [
     { pad: "regelkaarten", naam: "Productregelkaarten", toegestaan: magProductregelkaarten },
     { pad: "afwijkingen", naam: "Afwijkingen", toegestaan: kwaliteitLees },
     { pad: "herbewerkingen", naam: "Herbewerkingen en afkeur", toegestaan: () => lees() && heeftRecht("inspection.read","operations.rework.order") },
+    { pad: "wachttijden", naam: "Wachttijd keuringen", toegestaan: () => !!rechten()?.personal && kwaliteitLees() },
     { pad: "specificaties", naam: "Historische specificaties", toegestaan: kwaliteitLees },
     { pad: "receptwijzigingen", naam: "Wijzigingen Control Recipe", toegestaan: () => !!rechten()?.personal && heeftProductRecht("control_recipe.change.approve.quality") },
   ]},
@@ -184,7 +185,7 @@ export const PORTALEN: Portaal[] = [
     { pad: "overzicht", naam: "Dagoverzicht", toegestaan: planningLees },
     { pad: "route", naam: "Batchroute", toegestaan: planningLees },
     { pad: "producten", naam: "Producten", toegestaan: planningLees },
-    { pad: "capaciteit", naam: "Capaciteit", toegestaan: planningLees, teller: async () => heeftRecht("planning.manage") ? (await haal<{ nog_invullen: number }>("/planning/capaciteit")).nog_invullen : 0 },
+    { pad: "capaciteit", naam: "Capaciteit", toegestaan: planningLees },
     { pad: "werkvrijgave", naam: "Productieorders en werkuitgifte", toegestaan: magWerkplanning },
   ]},
   { id: "beheer", naam: "Beheer", klaar: true, onderdelen: [
