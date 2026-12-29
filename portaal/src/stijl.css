@@ -100,7 +100,7 @@ select, textarea, input[type="text"], input[type="password"], input[type="number
 .tree-node[data-depth="3"] { padding-left: calc(var(--space-5) * 3); }
 .tree-node[data-depth="4"] { padding-left: calc(var(--space-5) * 4); }
 .tree-node:not([data-depth="0"])::before { content: "└ "; color: var(--inkt-zacht); }
-.start-taken { max-width: 960px; margin-bottom: var(--space-5); }
+.start-taken { margin: 0; }
 .taken { list-style: none; margin: 0; padding: 0; }
 .taken a { display: flex; gap: var(--space-2); align-items: center; min-height: var(--doel-min); }
 /* 115: een lang formulier staat in twee kolommen; titel en knoppen blijven in beeld. */
@@ -603,7 +603,7 @@ label.knop:has(+ .verborgen:focus-visible) { outline: 3px solid var(--focus, var
 .route-legenda { display: flex; flex-wrap: wrap; gap: var(--space-4); }
 
 /* Startpagina (D54): tegels voor het invoerscherm, de portalen en het wandscherm. */
-.startpagina { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); grid-auto-rows: 1fr; max-width: 960px; }
+.startpagina { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); grid-auto-rows: 1fr; max-width: 1240px; }
 .startpagina > li { display: flex; }
 .startpagina > li > .starttegel { flex: 1; }
 .starttegel { display: grid; gap: var(--space-2); min-height: 120px; padding: var(--space-5); background: var(--vlak); border: 1px solid var(--lijn-sterk); border-radius: var(--radius-md); color: var(--inkt); text-decoration: none; align-content: start; }
@@ -1135,3 +1135,33 @@ label.knop:has(+ .verborgen:focus-visible) { outline: 3px solid var(--focus, var
 @media screen and (min-width: 1101px) { .recipe-nav { position: sticky; top: calc(var(--bar-height) + var(--space-3)); } }
 @media screen and (max-width: 839px) { .engineering-kaart :is(.lot-scale, .lot-material-scale) { grid-template-columns: minmax(0, 1fr); } .engineering-kaart :is(.lot-scale, .lot-material-scale) > .lot-mass { grid-row: auto; } }
 @media screen and (max-width: 1100px) { .kop > .kop-rechts:has(> .filter) { flex: 0 1 auto; min-width: 0; } }
+
+/* Maintenance, Beheer en startpagina (D209). */
+.start-layout { display: grid; grid-template-columns: minmax(18rem, 26rem) minmax(0, 1fr); gap: var(--space-5); align-items: start; }
+.start-layout.tiles-only { grid-template-columns: minmax(0, 1fr); }
+.start-layout h2 { margin-top: 0; }
+.start-help { margin-top: var(--space-5); }
+.taken li + li { border-top: 1px solid var(--lijn-zacht); }
+.taken .getal { min-width: 2ch; text-align: right; flex: none; }
+/* Een lange lijst schuift in haar eigen vak: titel, knoppen en kolomkoppen blijven in beeld. */
+@media screen and (min-width: 600px) and (min-height: 600px) {
+  .long-list .tabel-kader { max-height: var(--list-height, 70vh); overflow: auto; }
+  .long-list .tabel-kader:has(.more-menu[open]) { overflow: auto; }
+  .long-list .tabel thead th { position: sticky; top: 0; z-index: 1; }
+}
+.tabel.compact td:has(> .row-actions), .tabel.compact td:has(> .more-menu), .tabel.compact td:last-child:has(> .knop), .tabel.compact td.row-end { text-align: right; padding-block: var(--space-1); }
+.stappenlijst .part-name { flex: 1; }
+.stappenlijst .part-count { font-variant-numeric: tabular-nums; }
+.check-label { grid-template-columns: auto 1fr; align-items: center; }
+.vraag .check-label input { width: 20px; height: 20px; }
+.card-history > section > h3 { margin-top: 0; }
+.beheer-indeling > .blok { margin-top: 0; }
+.server-tegels, .tegels + .long-list { margin-top: var(--space-4); }
+.card-tag { margin-left: var(--space-2); }
+.explain-about { margin: 0 0 var(--space-3); max-width: 90ch; }
+.explain-about:last-child { margin-bottom: 0; }
+@media screen and (min-width: 1700px) {
+  .with-steps { grid-template-columns: 27rem minmax(0, 1fr); }
+  .step-menu .step-links { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-1); }
+}
+@media screen and (max-width: 1100px) { .start-layout { grid-template-columns: minmax(0, 1fr); } }

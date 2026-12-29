@@ -10,7 +10,7 @@
 
 import { mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { argumenten, leesInstellingen, logOnderhoud, pgProgramma, stop, tijdstempel, verbind, verbindingArgs, VERSIE, voerUit } from "./lib.mjs";
+import { argumenten, leesInstellingen, logOnderhoud, markRemovedBackups, pgProgramma, stop, tijdstempel, verbind, verbindingArgs, VERSIE, voerUit } from "./lib.mjs";
 import { teBewaren } from "./rotatie.mjs";
 
 const PATROON = /^batchgui_.*\.dump$/;
@@ -36,6 +36,7 @@ renameSync(tijdelijk, doel);
 const grootte = statSync(doel).size;
 
 let opgeruimd = 0;
+const removed = [];
 if (!opties["niet-opruimen"]) {
   const bestanden = readdirSync(map)
     .filter((f) => PATROON.test(f))
@@ -44,6 +45,7 @@ if (!opties["niet-opruimen"]) {
   for (const b of bestanden) {
     if (!blijft.has(b.naam)) {
       rmSync(join(map, b.naam));
+      removed.push(b.naam);
       opgeruimd++;
     }
   }
@@ -55,6 +57,7 @@ let weigeringen = 0;
 if (!opties["niet-opruimen"]) {
   const c = await verbind(inst.beheerDb);
   try {
+    await markRemovedBackups(c, removed);
     const { rows } = await c.query(
       "SELECT CASE WHEN to_regprocedure('fabriek.ruim_inlogpogingen_op(integer)') IS NULL THEN 0 ELSE fabriek.ruim_inlogpogingen_op() END AS n");
     pogingen = rows[0].n;

@@ -2314,6 +2314,7 @@ describe("Startpagina en testaccounts (0.22.1)", () => {
     const r = await verzoek("GET", "/beheer/server", await login("beheerder1"));
     assert.equal(r.status, 200);
     assert.ok(r.body.testaccounts.includes("mes.system"), JSON.stringify(r.body.testaccounts));
+    assert.ok(["mes.operator.b", "mes.supervisor.b"].every((n) => r.body.testaccounts.includes(n)), "punt 2 (D209): ook de extra accounts: " + JSON.stringify(r.body.testaccounts));
     assert.ok(!r.body.waarschuwingen.some((w: { tekst: string }) => /testaccount/.test(w.tekst)), "geen waarschuwing: met testdata is dit normaal");
   });
 });

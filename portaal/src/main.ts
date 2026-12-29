@@ -2,10 +2,11 @@ import { VERSIE } from "../../gedeeld/versie";
 import { mesMerk } from "../../gedeeld/mes-identiteit";
 import { accountMenu, messagesLink } from "../../gedeeld/topbar";
 import "./stijl.css";
-import { h, melding, nieuweRoute, toon } from "../../gedeeld/ui";
+import { h, melding, nieuweRoute, setKeepScroll, toon } from "../../gedeeld/ui";
 import { wachtwoordFormulier } from "../../gedeeld/wachtwoord";
 import { formatDurationMinutes } from "../../gedeeld/notatie";
-import { openTasks, ApiFout, haal, portalenVoor, PORTALEN, zichtbareOnderdelen,  sessie, stuur, tegelsVoor, vernieuwRechten, rechten, magDisplay, magEtiketten, magNalevering, bestemmingenVoor, markeerPortalkeuze, heeftRecht } from "./basis";
+import { ApiFout, haal, portalenVoor, PORTALEN, zichtbareOnderdelen,  sessie, stuur, tegelsVoor, vernieuwRechten, rechten, magDisplay, magEtiketten, magNalevering, bestemmingenVoor, markeerPortalkeuze, heeftRecht, heeftProductRecht, magMiddelenbeheer, magReceptconcept } from "./basis";
+import { openTasks } from "./start-tasks";
 import * as kwaliteit from "./kwaliteit/schermen";
 import * as productie from "./productie/schermen";
 import * as beheer from "./beheer/schermen";
@@ -16,8 +17,8 @@ import { receptwijzigingen } from "./productie/receptwijzigingen";
 import { batchuitvoering } from "./productie/batchuitvoering";
 import * as engineering from "./engineering/schermen";
 import { middelen } from "./maintenance/middelen";
-import { equipmentCard } from "./maintenance/middelkaart";
-import { capaciteiten, middelenstatus, werkstationkoppelingen, middelstilstand } from "./maintenance/inzetbaarheid";
+import { equipmentCard, equipmentList } from "./maintenance/middelkaart";
+import { capaciteiten, werkstationkoppelingen, middelstilstand } from "./maintenance/inzetbaarheid";
 import { scopemapping } from "./beheer/scopemapping";
 import { stopWandscherm } from "./wandscherm";
 import { volgExcelKnoppen } from "./excelplaats";
@@ -29,18 +30,17 @@ import { certificaat } from "./kwaliteit/certificaat";
 import { specificaties } from "./kwaliteit/specificaties";
 import { inspectionWaitTimes } from "./kwaliteit/wait-times";
 import { formulieren, nalevering } from "./nalevering";
-import { HULP_ROLLEN, hulpBlad, hulpVoor } from "../../gedeeld/hulp";
+import { HULP_ROLLEN, hulpBlad, hulpVoor, type HelpKey } from "../../gedeeld/hulp";
 import "../../gedeeld/hulp.css";
-import type { Rol } from "../../gedeeld/types";
 
 import { explainPage } from "../../gedeeld/explain";
+import { PAGE_ABOUT } from "./page-about";
 
 /** Bevinding 120: welke begrippen op welke pagina uitleg krijgen. Alleen woorden die daar niet vanzelf spreken. */
 const EXPLAIN: Record<string, Parameters<typeof explainPage>[1]> = {
-  "maintenance/middelen": ["Functioneel middel", "Fysieke asset", "Middelklasse"],
+  "maintenance/middelen": ["Middel", "Machine", "Middelklasse"],
   "maintenance/capaciteiten": ["Capaciteit", "Middelklasse"],
-  "maintenance/status": ["Technische status", "Stilstand"],
-  "maintenance/middelkaart": ["Functioneel middel", "Technische status", "Stilstand"],
+  "maintenance/middelkaart": ["Middel", "Technische status", "Stilstand"],
   "maintenance/middelstilstand": ["Stilstand", "Technische status"],
   "engineering/recepten": ["Master Recipe", "Control Recipe", "Revisie", "Procesgrens", "Bedieningstolerantie", "Specificatiegrens", "Lotnorm", "Middelklasse"],
   "engineering/beoordelingen": ["Master Recipe", "Revisie"],
@@ -214,37 +214,50 @@ function startScherm() {
     markeerPortalkeuze("invoer");
     return void location.assign(tegels[0].href);
   }
-  const todo = h("section", { class: "blok start-taken", hidden: true });
-  void openTasks().then((tasks) => {
-    if (!tasks.length || !todo.isConnected) return;
-    todo.replaceChildren(h("h2", {}, "Te doen"), h("ul", { class: "taken" }, tasks.map((t) => h("li", {}, h("a", { href: t.href }, h("strong", { class: "getal" }, t.count), " ", t.text)))));
-    todo.hidden = false;
+  const todo = h("section", { class: "blok start-taken", "aria-busy": "true" }, h("h2", {}, "Te doen"), h("p", { class: "sub" }, "Ophalen…"));
+  void openTasks().then(({ tasks, complete, any }) => {
+    if (!todo.isConnected) return;
+    if (!any) { todo.closest(".start-layout")?.classList.add("tiles-only"); return todo.remove(); }
+    todo.removeAttribute("aria-busy");
+    // 156: ook zeggen als er niets te doen is; een lijst die niet compleet is, zegt dat er eerlijk bij.
+    todo.replaceChildren(h("h2", {}, "Te doen"),
+      tasks.length ? h("ul", { class: "taken" }, tasks.map((t) => h("li", {}, h("a", { href: t.href }, h("strong", { class: "getal" }, t.count), h("span", {}, t.text))))) : complete ? h("p", {}, "Er wacht nu niets op jou.") : "",
+      complete ? "" : h("p", { class: "sub", role: "status" }, "Een deel van de lijst kon niet worden opgehaald. ", h("button", { class: "knop knop-klein", type: "button", onclick: startScherm }, "Opnieuw proberen")));
   });
   toon(
-    h("div", { class: "kop" }, h("div", {}, h("h1", {}, `Welkom, ${sessie.naam}`), h("p", { class: "sub" }, "Kies waar je wilt werken."))),
-    todo,
+    h("div", { class: "kop" }, h("div", {}, h("h1", {}, `Welkom, ${sessie.naam}`))),
     tegels.length
-      ? h("ul", { class: "startpagina" }, tegels.map((t) =>
+      ? h("div", { class: "start-layout" }, todo, h("section", {}, h("h2", {}, "Kies waar je wilt werken"), h("ul", { class: "startpagina" }, tegels.map((t) =>
           h("li", {}, h("a", {
             class: `starttegel starttegel-${t.id}`, href: t.href, "data-portaal": t.id,
             // Kwaliteit neemt de inlog alleen mee als ze zelf voor het invoerscherm kiest (lab-pc, D58); zie invoer/src/sessie.ts.
             onclick: () => markeerPortalkeuze(t.id),
-          }, h("strong", {}, t.naam), h("span", {}, t.uitleg)))))
-      : h("p", { class: "leeg" }, "Er is geen portaal beschikbaar met je actuele MES-bevoegdheden. ",
-          // Windows-hertest 6.1, bevinding 36: een autorisatiebeheerder hoeft geen autorisatiebeheerder te bellen.
-          heeftRecht("authorization.request", "authorization.approve", "authorization.revoke")
-            ? "Autorisaties beheer je via het afzonderlijk ingerichte, beveiligde beheerkanaal (zie docs/SERVER.md); dat zit niet in het laptoppakket."
-            : "Neem contact op met de bevoegde autorisatiebeheerder."),
-    h("p", { class: "sub", style: "margin-top:24px" }, h("a", { href: "#/hulp" }, "Hulp voor jouw rol"), ", ook om af te drukken."),
+          }, h("strong", {}, t.naam), h("span", {}, t.uitleg)))))))
+      // Windows-hertest 6.1, bevinding 36 en 155: een autorisatiebeheerder hoeft geen autorisatiebeheerder te bellen.
+      : heeftRecht("authorization.request", "authorization.approve", "authorization.revoke")
+        ? h("section", { class: "blok" }, h("h2", {}, "Rechten geef je niet in dit scherm"),
+            h("p", {}, "Jij bepaalt mee wie wat mag in het MES. Dat werk zit bewust niet in de portalen: het gebeurt in een apart, afgeschermd programma dat IT voor je klaarzet. Een aanvraag en de goedkeuring komen altijd van twee verschillende personen."),
+            h("p", {}, "Heb je dat programma nog niet, of werkt het niet? Vraag IT om toegang tot het rechtenbeheer. In de testversie op een laptop zit het niet."))
+        : h("p", { class: "leeg" }, "Je account heeft nog geen rechten in het MES. Vraag de autorisatiebeheerder om rechten voor jouw werk."),
+    h("p", { class: "sub start-help" }, h("a", { href: "#/hulp" }, "Hulp bij jouw werk"), ", ook om af te drukken."),
   );
 }
 
 // ---------- Hulp per rol (D59) ----------
+/** De hulp die past bij wat iemand mag; de oude rol van een account zegt daar te weinig over (D209). */
+function ownHelp(): HelpKey {
+  const r = sessie.rol as HelpKey;
+  // "analist" is ook de oude rol van MES-accounts die later een eigen soort werk kregen.
+  if (r !== "analist" && HULP_ROLLEN.includes(r)) return r;
+  if (heeftRecht("authorization.request", "authorization.approve", "authorization.revoke")) return "autorisatie";
+  if (magMiddelenbeheer() || heeftProductRecht("resource.status.manage")) return "onderhoud";
+  if (magReceptconcept() || heeftProductRecht("recipe.review.engineering", "recipe.release")) return "engineer";
+  return HULP_ROLLEN.includes(r) ? r : "operator";
+}
 function hulpScherm(gekozen?: string) {
-  const eigen = sessie.rol && HULP_ROLLEN.includes(sessie.rol) ? sessie.rol : "operator";
-  const rol = (gekozen && HULP_ROLLEN.includes(gekozen as Rol) ? gekozen : eigen) as Rol;
+  const rol = gekozen && HULP_ROLLEN.includes(gekozen as HelpKey) ? gekozen as HelpKey : ownHelp();
   const keuze = h("select", { id: "hulp-rol", onchange: (e: Event) => { location.hash = `#/hulp/${(e.target as HTMLSelectElement).value}`; } },
-    HULP_ROLLEN.map((r) => h("option", { value: r, selected: r === rol }, ((t) => t[0].toUpperCase() + t.slice(1))(hulpVoor(r).titel.replace(/^Hulp voor (de )?/, "")))));
+    HULP_ROLLEN.map((r) => h("option", { value: r, selected: r === rol }, ((t) => t[0].toUpperCase() + t.slice(1))(hulpVoor(r).titel.replace(/^Hulp voor (de |het )?/, "")))));
   toon(hulpBlad(rol, VERSIE, h("div", { class: "hulp-keuze" },
     h("label", { class: "filter", for: "hulp-rol" }, "Hulp voor", keuze),
     h("button", { class: "knop", type: "button", onclick: () => window.print() }, "Afdrukken"))));
@@ -282,7 +295,8 @@ async function route() {
     await tekenMenu("", "");
     return loginScherm();
   }
-  explainPage(`${portaal}/${onderdeel ?? ""}`, EXPLAIN[`${portaal}/${onderdeel ?? ""}`]);
+  const pageKey = `${portaal}/${onderdeel ?? ""}`;
+  explainPage(pageKey, EXPLAIN[pageKey], (arg ? PAGE_ABOUT[`${pageKey}/*`] : undefined) ?? PAGE_ABOUT[pageKey]);
   stopWandscherm();
   stopMeldingen();
   const routeHash = location.hash;
@@ -346,6 +360,8 @@ async function route() {
     : p.id === "kwaliteit" && deel === "certificaat" ? "lotpaspoort"
     : p.id === "kwaliteit" && deel === "batch" ? "beoordelen"
     : p.id === "planning" && deel === "batch" ? "werkvrijgave" : deel;
+  // De technische status staat sinds D209 bij de lijst van middelen.
+  if (p.id === "maintenance" && deel === "status") return void location.replace("#/maintenance/middelkaart");
   // "Trend per veld" is vervangen door de regelkaart (D154); oude bladwijzers komen daar uit.
   if (p.id === "kwaliteit" && deel === "trend") return void location.replace(arg ? `#/kwaliteit/regelkaarten/${arg}` : "#/kwaliteit/regelkaarten");
   if (!zichtbaar.some(o => o.pad === alias)) return void (location.hash = "#/"+p.id);
@@ -354,10 +370,9 @@ async function route() {
     await tekenMenu(p.id, deel);
     if (!actueel()) return;
     switch (deel) {
-      case "middelkaart": return equipmentCard(a);
-      case "middelen": return middelen();
+      case "middelkaart": return a ? equipmentCard(a) : equipmentList();
+      case "middelen": return middelen(a);
       case "capaciteiten": return capaciteiten();
-      case "status": return middelenstatus();
       case "werkstations": return werkstationkoppelingen();
       case "middelstilstand": return middelstilstand();
       default: return void (location.hash = "#/maintenance");
@@ -440,6 +455,7 @@ async function route() {
   }
 }
 
+setKeepScroll();
 volgExcelKnoppen(document.getElementById("scherm")!);
 volgStappenlijsten(document.getElementById("scherm")!);
 volgNummers(document.getElementById("scherm")!);

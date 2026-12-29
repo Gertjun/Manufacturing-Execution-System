@@ -65,7 +65,7 @@ De ingebouwde PostgreSQL gebruikt afzonderlijke willekeurige wachtwoorden voor `
 
 ## Back-ups
 
-- De allereerste start maakt de database aan; dan is er nog niets om te bewaren en dus nog geen back-up. Bij **elke volgende start** maakt het pakket eerst een back-up van de database in `data\backups`. De laatste 5 blijven bewaard (samen ongeveer 400 MB).
+- De allereerste start maakt de database aan; dan is er nog niets om te bewaren en dus nog geen back-up. Bij **elke volgende start** maakt het pakket eerst een back-up van de database in `data\backups`. De laatste 5 blijven bewaard, en daarnaast één per dag van de laatste 7 dagen waarop je hebt gestart (samen hoogstens 12, ongeveer 1 GB).
 - **Terugzetten:** dubbelklik op **`BACKUP TERUGZETTEN.bat`** en kies een nummer. De database van daarvoor blijft bewaard in de map `data`.
 - Wil je de gegevens veilig stellen of meenemen? Stop de applicatie en kopieer de hele map `data` én het bijbehorende bestand `instellingen.json` naar een afgeschermde locatie.
 

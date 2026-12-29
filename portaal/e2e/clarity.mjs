@@ -61,7 +61,7 @@ try {
 
   console.log("\nPlanning");
   await signIn("mes.supervisor");
-  check("66 startpagina noemt wat er te doen is, met een link", await page.locator(".start-taken a").first().waitFor().then(() => true));
+  check("66 en 157 startpagina noemt wat er te doen is, met een link", await page.locator(".start-taken a").first().waitFor().then(() => true));
   await open("#/planning/werkvrijgave", "Productieorders en werkuitgifte");
   const release = page.locator(".werkvrijgave-controle");
   await page.getByRole("button", { name: "Gekozen batches controleren", exact: true }).click();
@@ -163,11 +163,35 @@ try {
   await page.locator("#material-search").fill("Grondstof A");
   check("117 materialen zijn te doorzoeken", (await page.locator("main").innerText()).includes("MAT-GS-A") && !(await page.getByText("MAT-HS-C", { exact: false }).first().isVisible().catch(() => false)));
   await signIn("mes.maintenance");
-  await open("#/maintenance/middelen", "Middelenbeheer");
+  await open("#/maintenance/middelen/locaties", "Middelen beheren"); await page.locator(".tree-node").first().waitFor();
   check("119 locaties als boom, met Nederlandse niveaus", await page.locator('.tree-node[data-depth="2"]').count() > 0 && /Gebied/.test(await page.locator("main").innerText()));
 
+  // 82 en 166 (D209): een weigering blijft in het venster staan, en na opslaan staat de lijst nog op dezelfde plek.
+  await page.setViewportSize({ width: 1400, height: 700 });
+  await open("#/maintenance/middelen", "Middelen beheren");
+  const lastRow = page.locator("tr", { hasText: "V-03" }), listTop = () => page.locator(".long-list .tabel-kader").evaluate((el) => el.scrollTop);
+  await lastRow.scrollIntoViewIfNeeded();
+  const topBefore = await listTop();
+  await lastRow.locator(".more-menu > summary").click(); await lastRow.getByRole("button", { name: "Naam wijzigen" }).click();
+  await page.locator("dialog[open]").getByLabel("Naam").fill("Verpakkingslijn drie"); await page.locator("dialog[open]").getByRole("button", { name: "Opslaan" }).click();
+  await page.getByText("Verpakkingslijn drie").waitFor(); await page.waitForFunction((top) => document.querySelector(".long-list .tabel-kader")?.scrollTop === top, topBefore).catch(() => {});
+  check("82 na opslaan staat de lijst nog op dezelfde plek", topBefore > 0 && (await listTop()) === topBefore, `${topBefore} / ${await listTop()}`);
+  await page.getByRole("button", { name: "Middel toevoegen" }).click();
+  const addDialog = page.locator("dialog[open]");
+  await addDialog.getByLabel("Code").fill("V-03"); await addDialog.getByLabel("Naam").fill("Dubbel"); await addDialog.getByLabel("Locatie").selectOption({ index: 1 });
+  await addDialog.getByRole("button", { name: "Opslaan" }).click(); await addDialog.getByText("Dit bestaat al.", { exact: false }).waitFor();
+  check("Weigering staat in het venster en de invoer blijft staan", (await addDialog.getByLabel("Naam").inputValue()) === "Dubbel");
+  await addDialog.getByRole("button", { name: "Terug" }).click();
+  await open("#/maintenance/capaciteiten", "Eigenschappen en capaciteit");
+  const capacityRow = page.locator("tr", { hasText: "V-01" });
+  await capacityRow.getByRole("button", { name: "Toevoegen" }).click();
+  await addDialog.getByLabel("Eigenschap").selectOption({ index: 1 }); await addDialog.getByLabel("Waarde").fill("250,5"); await addDialog.getByLabel("Reden").fill("Fictief"); await addDialog.getByLabel("Is dit de capaciteit").selectOption("yes");
+  await addDialog.getByRole("button", { name: "Opslaan" }).click(); await capacityRow.getByText("250,5").waitFor();
+  check("166 de waarde is meteen als capaciteit aangewezen", (await db.query("SELECT count(*)::int AS n FROM equipment_capacity x JOIN equipment_capability c ON c.id=x.capability_id JOIN equipment e ON e.id=c.equipment_id WHERE e.code='V-01'")).rows[0].n === 1);
+  await page.setViewportSize({ width: 1280, height: 900 });
+
   // H5: onbekende status (6, D196), berekende hoeveelheid (5), uitvoeringskeuze (34) en uitleg voor autorisatiebeheer (36).
-  await open("#/maintenance/status", "Technische middelenstatus");
+  await open("#/maintenance/status", "Middelen en status");
   check("6 geen waarschuwing als elk middel een status heeft", !(await page.locator("main").innerText()).includes("nog geen technische status"));
   await db.query("INSERT INTO equipment(code,name,hierarchy_id) SELECT 'E2E-NIEUW','Fictief nieuw middel',hierarchy_id FROM equipment WHERE code='REF-MIX-1'");
   await page.getByRole("button", { name: "Vernieuwen", exact: true }).click();
@@ -182,7 +206,7 @@ try {
   const calculation = await text(page.locator("section", { has: page.getByRole("heading", { name: "Berekeningen" }) }).last());
   check("5 berekende hoeveelheid met herleiding", calculation.includes("DOSERING") && calculation.includes("120 kg"), calculation.slice(0, 400));
   await signIn("mes.security.b");
-  check("36 autorisatiebeheer krijgt uitleg over het aparte beheerkanaal", await page.getByText("beveiligde beheerkanaal", { exact: false }).isVisible());
+  check("36 autorisatiebeheer krijgt uitleg over het aparte beheerkanaal", await page.getByRole("heading", { name: "Rechten geef je niet in dit scherm" }).isVisible());
 
   console.log("\nKwaliteit en invoerscherm");
   const [batch] = (await db.query(`SELECT b.batchnummer FROM batch b JOIN keuring k ON k.stapregistratie_id IN (SELECT id FROM stapregistratie WHERE batch_id=b.id) JOIN job_order j ON j.batch_id=b.id ORDER BY b.batchnummer DESC LIMIT 1`)).rows;

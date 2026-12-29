@@ -44,8 +44,8 @@ function exactDecimal(...fields: string[]) {
 
 /** Herauthenticatie: denied/locked zijn retourwaarden; de transactie is gecommit (inlogpogingen blijven bewaard). */
 function confirmed<T extends { status: string }>(result: T): T {
-  if (result.status === "locked") throw new ApiFout(429, "Wachtwoordbevestiging tijdelijk geblokkeerd");
-  if (result.status === "denied") throw new ApiFout(403, "Wachtwoordbevestiging geweigerd: controleer je wachtwoord");
+  if (result.status === "locked") throw new ApiFout(429, "Te vaak een verkeerd wachtwoord. Wacht een minuut en probeer het opnieuw; er is niets vastgelegd.");
+  if (result.status === "denied") throw new ApiFout(403, "Het wachtwoord klopt niet. Er is niets vastgelegd.");
   return result;
 }
 

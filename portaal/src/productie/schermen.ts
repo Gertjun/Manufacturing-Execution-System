@@ -328,7 +328,7 @@ export async function stilstand() {
   const slechtst = [...metB].sort((x, y) => x.beschikbaarheid! - y.beschikbaarheid!)[0];
   const lopend = a.lijst.filter((x) => !x.eind_op);
   toon(
-    kop("Stilstand", h("span", {}, "Stilstand van een machine staat apart, bij ", h("a", { href: "#/productie/middelstilstand" }, "Actuele middelstilstand"), "."), periodeKeuze(stilstand, false)),
+    kop("Stilstand", h("span", {}, "Stilstand van een machine staat apart, bij ", h("a", { href: "#/productie/middelstilstand" }, "Stilstand van middelen"), "."), periodeKeuze(stilstand, false)),
     lopend.length
       ? h("section", { class: "blok stil-blok" }, h("h2", {}, h("span", { class: "standstill-symbol", "aria-hidden": "true" }, "■"), `Nu stil (${lopend.length})`),
           tabel(["Stap", "Oorzaak", "Sinds", "Duur", "Toelichting", "Gemeld door"], lopend.map((x) => [stepName(x.stap, x.stapnaam), x.oorzaaknaam, kort(x.begin_op), durationCell(x.minuten), x.toelichting ?? "", x.operator ?? ""]), "compact"))

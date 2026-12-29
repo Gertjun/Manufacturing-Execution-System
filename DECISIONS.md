@@ -1602,7 +1602,7 @@ Akkoord van Geert op deel 3 en, na het terugzetten van de tegels, op deel 4 (29 
 
 ## D208 – Manufacturing Operations en Process Engineering volgens het voorbeeld (deel 5; 29 december 2026)
 
-Akkoord van Geert op deel 4 (29 december 2026). Deel 5 is gebouwd volgens D203 en wacht op zijn akkoord. Geen migratie, geen andere bevoegdheden en geen andere werkregels.
+Akkoord van Geert op deel 4 en op deel 5 (29 december 2026). Deel 5 is gebouwd volgens D203. Geen migratie, geen andere bevoegdheden en geen andere werkregels.
 
 - **Eén woord per stand** (`WORK_STATE` in `portaal/src/productie/direct-lot.ts`), voor batches en lots. Een batch die Kwaliteit beoordeelt heet "In beoordeling bij Kwaliteit", ook als het werk is uitgegeven. De stand in de database verandert niet.
 - **Batchuitvoering** is een lijst; het adres `#/productie/uitvoering/<batch>` toont één batch met de stappen. Tijd en persoon per stap komen van de laatste registratie van die stap en alleen voor batches die de persoon al mocht zien.
@@ -1612,3 +1612,20 @@ Akkoord van Geert op deel 4 (29 december 2026). Deel 5 is gebouwd volgens D203 e
 - **Controle vóór indienen** en de verschillen met de vorige revisie laden vanzelf. Een punt dat de vrijgave tegenhoudt, verhindert het indienen nog steeds niet; de vrijgave wel.
 - **Receptbeoordelingen.** Eén pagina per ronde: `#/engineering/beoordelingen/<ronde-ID>`. Afgeronde rondes staan pas in de lijst na "Ook afgeronde tonen". Het ingangsmoment van een vrijgave kies je nu in plaatselijke tijd in plaats van UTC; de server krijgt nog steeds het exacte tijdstip.
 - **Woorden.** Meting (parameter), rekenregel (schaalregel), middel (equipment), referentiehoeveelheid (referentieformule), samenvoegen (lotvorming), aantal batches (lotnorm). De namen in de database en de ISA-88-begrippen Master Recipe, Control Recipe en receptfase blijven.
+
+## D209 – Maintenance, Beheer, startpagina en hulp volgens het voorbeeld (deel 6; 29 december 2026)
+
+Deel 6 is gebouwd volgens D203 en wacht op akkoord van Geert. Migratie 0312. Geen andere bevoegdheden en geen andere werkregels.
+
+- **Middelen en status** vervangt de aparte onderdelen Technische middelenstatus en Middelkaart: één lijst, wat aandacht vraagt bovenaan, en één pagina per middel waar je de status ook wijzigt. Het oude adres `#/maintenance/status` komt op de lijst uit. Wie alleen de middelen beheert en de status niet mag zien, krijgt de lijst zonder status.
+- **Woorden.** Middel (functioneel middel), machine (fysieke asset), locatie (knooppunt), pc bij een middel (werkstationkoppeling), rechten per gebied en middel (scopemapping). De namen in de database en de ISA-95-niveaus blijven.
+- **Capaciteit aanwijzen (166).** Bij het toevoegen van een waarde moet je zeggen of het de capaciteit is. Middelen zonder capaciteit staan bovenaan met een melding. De regel in de database is gelijk gebleven: niets wordt vanzelf aangewezen.
+- **Formulier in een venster** (`formDialog` in `gedeeld/ui.ts`): sluit pas als het opslaan is gelukt; bij een weigering blijft staan wat is ingevuld, met de reden erbij.
+- **Lange lijst** (`longList` in `portaal/src/long-list.ts`): schuift in haar eigen vak, zodat titel, knoppen en kolomkoppen in beeld blijven. Niet op een telefoon en niet op papier.
+- **Startpagina.** Te doen staat links en zegt ook als er niets te doen is. Lukt een bron niet, dan staat erbij dat de lijst niet compleet is. De telling van nog uit te geven werk is het geplande werk van vandaag of eerder in vrijgegeven orders.
+- **Hulp** kiest het blad op wat iemand mag, niet alleen op de oude rol. Nieuw: onderhoud, recepten en autorisatiebeheer. Dit vervangt niet de rolhandleidingen van fase 9 (D99).
+- **Uitleg (29, 115).** De knop Uitleg begint op elke pagina van de portalen met wat je daar ziet en doet (`portaal/src/page-about.ts`); de begrippen staan eronder.
+- **Server.** Een opgeruimde back-up verdwijnt uit de lijst (`onderhoud_log.removed_at`); de regel zelf blijft in de database. Alle testaccounts worden genoemd: `demo_account_names` heeft geen eigen vaste lijst meer.
+- **Back-ups op de laptop (162).** De laatste 5 en daarnaast de nieuwste van elke dag van de laatste 7 dagen met een back-up. De server bewaarde al één per dag (`tools/rotatie.mjs`).
+- **Verkeerd wachtwoord bij een bevestiging (132)** zegt overal "Het wachtwoord klopt niet. Er is niets vastgelegd."
+- **Geannuleerd lot (85).** `planning_overview` geeft wie, wanneer en waarom mee; een extra veld (D18).

@@ -1,5 +1,12 @@
 /* Hulp per rol (gedeeld/hulp.ts, D59). Op het scherm een leesbare kolom; afgedrukt één A4. */
 .hulp { max-width: 70ch; }
+/* Op een breed scherm staan de onderdelen naast elkaar (116, D209). */
+@media screen and (min-width: 1100px) {
+  .hulp:has(.hulp-delen) { max-width: 150ch; }
+  .hulp-delen { columns: 2; column-gap: var(--space-6); }
+  .hulp-deel { break-inside: avoid; }
+  .hulp-deel:first-child h2 { margin-top: 0; }
+}
 .hulp-kop { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-4); flex-wrap: wrap; }
 .hulp h1 { margin-bottom: var(--space-1); }
 .hulp-voor { color: var(--inkt-zacht); margin: 0 0 var(--space-4); }

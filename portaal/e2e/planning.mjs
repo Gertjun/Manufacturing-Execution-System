@@ -477,6 +477,7 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   await page.locator("#melding", { hasText: /Lot WR-\S+ geannuleerd/ }).waitFor();
   await kaart2.locator(".folded-lots", { hasText: "1 lot geannuleerd" }).locator("summary").first().click();
   await extraLot.locator(".label", { hasText: "Geannuleerd" }).waitFor();
+  check("85 bij het geannuleerde lot staat wie het deed en waarom", /Geannuleerd door \S+, .+: Fictief: per ongeluk toegevoegd/.test(await extraLot.innerText()), await extraLot.innerText());
   check("D184 leeg lot geannuleerd; het andere lot en de order blijven open", (await extraLot.getByRole("button").count()) === 0
     && (await kaart2.locator(".order-summary").innerText()).includes("1 lot, 0 batches")
     && (await lotBlok.locator("details", { hasText: "Batch toevoegen" }).count()) === 1, await kaart2.locator(".order-lots").innerText());
@@ -541,7 +542,7 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   await page.getByRole("button", { name: /^Bevestig uitgifte van 1/ }).click();
   await dialoog().getByLabel("Je wachtwoord (bevestiging)").fill("fout");
   await dialoog().getByRole("button", { name: "Werk uitgeven" }).click();
-  await page.locator("#melding", { hasText: "Wachtwoordbevestiging geweigerd" }).waitFor();
+  await page.locator("#melding", { hasText: "Het wachtwoord klopt niet" }).waitFor();
   const [{ n: geenBatch }] = await q("SELECT count(*)::int AS n FROM fabriek.job_order WHERE batch_id IS NOT NULL");
   check("Verkeerd wachtwoord geeft geen batchnummer", geenBatch === 0);
   await page.getByRole("button", { name: /^Bevestig uitgifte van 1/ }).click();
@@ -1312,7 +1313,7 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   // Wie zelf mag goedkeuren, houdt het korte venster met alleen het eigen wachtwoord.
   await naarLotstap("ploegleider1");
   await vormLot("fout");
-  await page.locator("#melding", { hasText: "Wachtwoordbevestiging geweigerd" }).waitFor();
+  await page.locator("#melding", { hasText: "Het wachtwoord klopt niet" }).waitFor();
   check("F6-148-C1 verkeerd wachtwoord: geen lot", (await q(`SELECT count(*)::int AS n FROM fabriek.lot WHERE lotnummer='${number189}'`))[0].n === 0);
   await naarLotstap("operator.a");
   await twoPersons("ploegleider1", "demo");

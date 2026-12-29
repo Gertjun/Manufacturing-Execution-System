@@ -65,10 +65,10 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
           [req.body.id, req.params.id, req.body.lotnummer ?? null, req.body.reden, req.body.goedkeurder, req.body.wachtwoord, pcId, operatorId, req.body.registratieId])
         : await tx.query<{ data: { status: string } }>("SELECT fabriek.work_request_form_lot($1,$2,$3,$4,$5,$6,$7,$8) AS data",
         [req.body.id, req.params.id, req.body.lotnummer ?? null, req.body.reden, req.body.wachtwoord, pcId, operatorId, req.body.registratieId])).rows[0].data);
-    if (r.status === "locked") throw new ApiFout(429, "Wachtwoordbevestiging tijdelijk geblokkeerd");
+    if (r.status === "locked") throw new ApiFout(429, "Te vaak een verkeerd wachtwoord. Wacht een minuut en probeer het opnieuw; er is niets vastgelegd.");
     if (r.status === "not_permitted") throw new ApiFout(403, `${req.body.goedkeurder} mag dit niet goedkeuren; dat doet de ploegleider`);
     if (r.status === "denied" && req.body.goedkeurder) throw new ApiFout(403, "Goedkeuring geweigerd: controleer de naam en het wachtwoord van de ploegleider");
-    if (r.status === "denied") throw new ApiFout(403, "Wachtwoordbevestiging geweigerd: controleer je wachtwoord");
+    if (r.status === "denied") throw new ApiFout(403, "Het wachtwoord klopt niet. Er is niets vastgelegd.");
     return { status: r.status, registratie: await registratieDetail(app.db, req.body.registratieId) } as never;
   });
 

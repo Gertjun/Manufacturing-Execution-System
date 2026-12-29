@@ -11,8 +11,9 @@ const PORTAL = {
   "mes.engineer": ["#/engineering/overzicht", "#/engineering/materialen", "#/engineering/eenheden", "#/engineering/recepten", "#/engineering/recepten/DRAFT", "#/engineering/recepten/RELEASED", "#/engineering/beoordelingen", "#/engineering/regelkaarten", "#/engineering/regelkaarten/S3.2", "#/beheer/stappen", "#/beheer/grondstoffen"],
   productiemanager1: ["#/beheer/operators", "#/beheer/ploegen", "#/beheer/oorzaken", "#/kwaliteit/herbewerkingen"],
   // Fase 4 (#114-#116): Maintenance en scopemapping, tegen de echte server.
-  "mes.maintenance": ["#/maintenance/middelkaart", "#/maintenance/middelkaart/EQUIPMENT", "#/maintenance/middelen", "#/maintenance/capaciteiten", "#/maintenance/status", "#/maintenance/werkstations", "#/maintenance/middelstilstand"],
+  "mes.maintenance": ["#/maintenance/middelkaart", "#/maintenance/middelkaart/EQUIPMENT", "#/maintenance/middelen", "#/maintenance/middelen/locaties", "#/maintenance/middelen/klassen", "#/maintenance/middelen/machines", "#/maintenance/capaciteiten", "#/maintenance/werkstations", "#/maintenance/middelstilstand"],
   "mes.security.a": ["#/beheer/scopemapping"],
+  "mes.security.b": ["#/", "#/hulp"],
   // #120.6: wijzigingen Control Recipe voor goedkeurders (aanvrager: ploegleider1 hierboven).
   "mes.eng.approver": ["#/engineering/overzicht", "#/engineering/beoordelingen", "#/engineering/beoordelingen/ROUND", "#/engineering/receptwijzigingen"],
   "mes.quality.approver": ["#/kwaliteit/receptwijzigingen"],

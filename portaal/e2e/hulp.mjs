@@ -43,12 +43,12 @@ try {
   await page.getByLabel("Wachtwoord").fill("demo");
   await page.getByRole("button", { name: "Inloggen" }).click();
   await page.locator(".startpagina").waitFor();
-  await page.getByRole("link", { name: "Hulp voor jouw rol" }).click();
+  await page.getByRole("link", { name: "Hulp bij jouw werk" }).click();
   await page.locator(".hulp h1").waitFor();
   check("Vanaf de startpagina: hulp voor de eigen rol", (await page.locator(".hulp h1").innerText()) === "Hulp voor de beheerder");
   check("Hulp staat in de vaste balk en is daar de huidige pagina", (await page.locator("#topbar").getByRole("link", { name: "Hulp" }).getAttribute("aria-current")) === "page");
   const rollen = await page.locator("#hulp-rol option").evaluateAll((os) => os.map((o) => o.value));
-  check("Keuze uit alle rollen met hulp", rollen.join(",") === "operator,ploegleider,kwaliteit,productiemanager,planner,beheerder,analist", rollen.join(","));
+  check("Keuze uit alle rollen met hulp", rollen.join(",") === "operator,ploegleider,kwaliteit,productiemanager,planner,beheerder,onderhoud,engineer,autorisatie,analist", rollen.join(","));
   await page.selectOption("#hulp-rol", "planner");
   await page.waitForFunction(() => location.hash === "#/hulp/planner");
   check("Andere rol kiezen", (await page.locator(".hulp h1").innerText()) === "Hulp voor de planner");
@@ -59,6 +59,14 @@ try {
     writeFileSync(`${SHOTS}/hulp-${rol}.pdf`, pdf);
     const n = paginas(pdf);
     check(`Afgedrukt: hulp voor ${rol} past op één A4`, n === 1, `${n} pagina's`);
+  }
+  // 114 en 116 (D209): geen knoppen of namen die er niet meer zijn.
+  for (const rol of rollen) {
+    await page.selectOption("#hulp-rol", rol);
+    await page.waitForFunction((r) => location.hash === `#/hulp/${r}` && document.querySelector("#hulp-rol")?.value === r, rol);
+    const helpText = await page.locator(".hulp").innerText();
+    const stale = ["Iets melden", "Batch input GUI", "Productieanalyse", "Opmerkingen", "Medewerkers", "Middelkaart", "wandscherm"].filter((x) => helpText.includes(x));
+    check(`Hulp voor ${rol} noemt geen oude knoppen of namen`, stale.length === 0, stale.join(", "));
   }
   if (process.env.MES_SCREENSHOTS === "review") await page.screenshot({ path: `${SHOTS}/portaal-hulp.png`, fullPage: true });
 

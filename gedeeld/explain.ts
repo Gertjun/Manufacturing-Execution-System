@@ -4,8 +4,8 @@ import { h, setAfterShow } from "./ui";
 
 /** Eén omschrijving per begrip: wat het is en waarvoor je het gebruikt. */
 export const TERMS = {
-  "Functioneel middel": "Een vaste plek in de productie, bijvoorbeeld Menger 3. Recepten en planning gebruiken het middel; het blijft bestaan als het apparaat wordt vervangen.",
-  "Fysieke asset": "Het echte apparaat met een eigen nummer dat nu op die plek staat. Vervang je het apparaat, dan sluit je de oude koppeling af en maak je een nieuwe. Zo weet je later welk apparaat er toen stond.",
+  "Middel": "Een vaste plek in de productie, bijvoorbeeld Menger 3. Recepten en planning gebruiken het middel; het blijft bestaan als de machine wordt vervangen.",
+  "Machine": "Het echte apparaat met een eigen nummer dat nu op die plek staat. Vervang je het apparaat, dan koppel je het oude los en het nieuwe vast. Zo weet je later welk apparaat er toen stond.",
   "Middelklasse": "Een soort middel, bijvoorbeeld Menger. Een recept vraagt om een klasse; de planner of operator kiest het middel zelf.",
   "Technische status": "Of een middel volgens de technische dienst gebruikt mag worden. Onbekend telt als niet beschikbaar. Het is iets anders dan stilstand.",
   "Stilstand": "Een middel of stap die op dit moment niet draait, met de oorzaak en het begin.",
@@ -41,19 +41,23 @@ export const TERMS = {
 } as const;
 type Term = keyof typeof TERMS;
 
-let current: Term[] = [], open = false, page = "";
+let current: Term[] = [], open = false, page = "", about = "";
 
-/** Zet de uitleg voor deze pagina klaar; `toon` plaatst de knop daarna naast de titel. Zonder begrippen komt er geen knop. */
-export function explainPage(id: string, terms: Term[] = []) {
+/**
+ * Zet de uitleg voor deze pagina klaar; `toon` plaatst de knop daarna naast de titel. `text` zegt wat je hier ziet en doet
+ * (115, D209), de begrippen staan eronder. Zonder allebei komt er geen knop.
+ */
+export function explainPage(id: string, terms: Term[] = [], text = "") {
   if (id !== page) open = false;
-  page = id; current = terms;
+  page = id; current = terms; about = text;
 }
 
 setAfterShow((screen) => {
   const title = screen.querySelector("h1");
-  if (!current.length || !title) return;
+  if ((!current.length && !about) || !title) return;
   const panel = h("section", { id: "explain-panel", class: "explain-panel", hidden: !open, "aria-label": "Uitleg bij deze pagina" },
-    h("dl", {}, current.flatMap((t) => [h("dt", {}, t), h("dd", {}, TERMS[t])])));
+    about ? h("p", { class: "explain-about" }, about) : null,
+    current.length ? h("dl", {}, current.flatMap((t) => [h("dt", {}, t), h("dd", {}, TERMS[t])])) : null);
   const button = h("button", { type: "button", class: "knop knop-klein knop-stil explain-button", "aria-expanded": String(open), "aria-controls": "explain-panel",
     onclick: () => { open = !open; panel.hidden = !open; button.setAttribute("aria-expanded", String(open)); } }, "Uitleg");
   const side = title.closest(".registration-head, [data-step-list]")?.querySelector(".kop-rechts");

@@ -7,6 +7,21 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- Schermen volgens het goedgekeurde voorbeeld, deel 6: Maintenance, Beheer, startpagina en hulp (D209, #196, #197, migratie 0312):
+  - Middelen en status: één lijst met wat aandacht vraagt bovenaan. Klik op een middel voor alles over dat middel; daar wijzig je ook de status.
+  - Middelen beheren: links kies je Middelen, Locaties, Klassen of Machines, in plaats van zes blokken onder elkaar. Handelingen staan onder Meer.
+  - Eigenschappen en capaciteit: bij het toevoegen zeg je of de waarde de capaciteit is. Middelen zonder capaciteit staan bovenaan.
+  - Gewone woorden: machine in plaats van fysieke asset, locatie in plaats van knooppunt, Pc's bij middelen in plaats van Werkstationkoppelingen, Rechten per gebied en middel in plaats van Scopemapping.
+  - Een formulier in een venster blijft open als het opslaan niet lukt, met de reden en wat je had ingevuld.
+  - Beheer: per regel één of twee knoppen, de rest onder Meer. Lange lijsten schuiven in hun eigen vak, zodat titel en knoppen in beeld blijven.
+  - Diensten en ploegen: de vier onderdelen staan naast elkaar.
+  - Server: rustiger. Testaccounts en technische gegevens zijn ingeklapt, alle testaccounts worden genoemd, en opgeruimde back-ups staan niet meer in de lijst.
+  - Startpagina: Te doen is uitgebreid (vastgehouden batches, werk om uit te geven, afgewezen recepten, middelen zonder status, waarschuwingen van de server) en zegt ook als er niets wacht.
+  - Autorisatiebeheerders lezen in gewone woorden waar ze rechten geven.
+  - Hulp: in twee kolommen, zonder knoppen die niet bestaan, met nieuwe bladen voor onderhoud, recepten en autorisatiebeheer. De knop Uitleg zegt op elke pagina wat je er ziet en doet.
+  - Planning: bij een geannuleerd lot staat wie het annuleerde, wanneer en waarom.
+  - Verkeerd wachtwoord bij een bevestiging: "Het wachtwoord klopt niet. Er is niets vastgelegd."
+  - Laptoppakket: naast de laatste 5 back-ups blijft er één per dag bewaard van de laatste 7 dagen; bij het bijwerken van de database staat er één regel op het scherm.
 - Schermen volgens het goedgekeurde voorbeeld, deel 5: Manufacturing Operations en Process Engineering (D208, #196, #197, geen databasewijziging):
   - Batchuitvoering: één lijst met al het uitgegeven werk, wat aandacht vraagt bovenaan. Klik op een batch voor alle stappen met tijden en personen.
   - Eén woord per stand: Klaar om te starten, Loopt, Vastgehouden door de ploegleider, In beoordeling bij Kwaliteit, Herbewerking open.

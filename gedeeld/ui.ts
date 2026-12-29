@@ -171,11 +171,23 @@ function returnToSpot(spot: FocusSpot): boolean {
   return document.activeElement === el;
 }
 
+/**
+ * Punt 82 (D209): na opslaan tekent een pagina zichzelf opnieuw; wie naar beneden was geschoven, blijft dan op die plek.
+ * Alleen voor dezelfde pagina met dezelfde titel, en alleen als een app dit instelt (de portalen).
+ */
+let keepsScroll = false, scrollSpot: { title: string; top: number } | null = null;
+export function setKeepScroll() {
+  keepsScroll = true;
+  for (const type of ["wheel", "touchstart", "keydown"]) document.addEventListener(type, () => { scrollSpot = null; }, { capture: true, passive: true });
+}
+
 export function toon(...inhoud: (Node | null | undefined | false)[]) {
   const scherm = document.getElementById("scherm")!;
   // Tekent hetzelfde scherm zich opnieuw, dan blijft de markering staan waar iemand met het toetsenbord was.
   focusSpot = currentSpot() ?? focusSpot;
-  const top = window.scrollY;
+  const top = window.scrollY, title = () => scherm.querySelector("h1")?.textContent ?? "";
+  if (freshRoute) scrollSpot = null;
+  else if (keepsScroll && top > 0 && !scrollSpot) scrollSpot = { title: title(), top };
   scherm.replaceChildren(...(inhoud.filter(Boolean) as Node[]));
   afterShow?.(scherm);
   // Wie met het toetsenbord in de vaste balk of het menu staat, blijft daar als alleen het scherm ververst (D203).
@@ -188,7 +200,10 @@ export function toon(...inhoud: (Node | null | undefined | false)[]) {
     return;
   }
   scherm.focus({ preventScroll: true });
-  window.scrollTo(0, 0);
+  const spot = scrollSpot?.title === title() ? scrollSpot : null;
+  window.scrollTo(0, spot?.top ?? 0);
+  // Tijdens het laden is de pagina nog te kort; het volgende tekenen probeert het opnieuw.
+  if (spot && window.scrollY >= spot.top) scrollSpot = null;
 }
 
 /** Opent een venster; na sluiten staat de markering weer op de knop, ook als het scherm intussen opnieuw is getekend. */
@@ -277,9 +292,36 @@ export function moreMenu(about: string, items: (Node | string | null | undefined
   const menu = h("details", { class: "more-menu" }, h("summary", { class: "knop knop-klein", "aria-label": `Meer voor ${about}` }, "Meer"),
     h("div", { class: "more-menu-items", onclick: () => { menu.open = false; } }, shown)) as HTMLDetailsElement;
   const outside = (e: Event) => { if (!menu.isConnected || !menu.contains(e.target as Node)) menu.open = false; };
+  // In een lijst die zelf schuift, komt het geopende menu in beeld.
+  menu.addEventListener("toggle", () => { if (menu.open) menu.querySelector(".more-menu-items")!.scrollIntoView({ block: "nearest" }); });
   menu.addEventListener("toggle", () => menu.open ? document.addEventListener("pointerdown", outside) : document.removeEventListener("pointerdown", outside));
   menu.addEventListener("keydown", (e) => { if ((e as KeyboardEvent).key === "Escape" && menu.open) { menu.open = false; menu.querySelector("summary")!.focus(); } });
   return menu;
+}
+
+/**
+ * Formulier in een venster dat pas sluit als het opslaan is gelukt (D209). Lukt het niet, dan staat de reden in het venster
+ * en blijft staan wat er is ingevuld. Geeft true na opslaan.
+ */
+export interface FormField { label: string; input: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement; hint?: string }
+export function formDialog(title: string, fields: FormField[], button: string, save: () => Promise<unknown>, explain?: Node | string): Promise<boolean> {
+  return new Promise((done) => {
+    const error = h("p", { class: "foutmelding", role: "alert" });
+    let saved = false;
+    const submit = h("button", { class: "knop knop-hoofd", type: "submit" }, button);
+    const form = h("form", { class: "vraag", onsubmit: async (e: Event) => {
+      e.preventDefault();
+      error.textContent = "";
+      try { await save(); saved = true; d.close(); } catch (x) { error.textContent = (x as Error).message; }
+    } }, explain ? h("p", { class: "sub wide" }, explain) : null, fields.map((f) => {
+      f.input.setAttribute("aria-label", f.label);
+      const box = f.input instanceof HTMLInputElement && f.input.type === "checkbox";
+      return h("label", { class: box ? "check-label" : undefined }, box ? [f.input, h("span", {}, f.label)] : [h("span", {}, f.label), f.input], f.hint ? h("small", { class: "noot" }, f.hint) : null);
+    }), error, h("div", { class: "knoppen" }, h("button", { class: "knop knop-stil", type: "button", onclick: () => d.close() }, "Terug"), submit)) as HTMLFormElement;
+    const d = h("dialog", { class: "venster" }, h("h2", {}, title), form);
+    d.addEventListener("close", () => { d.remove(); done(saved); });
+    openDialog(d);
+  });
 }
 
 /** Venster met invoervelden; geeft de ingevulde waarden terug, of null. */

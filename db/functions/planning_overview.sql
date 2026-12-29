@@ -1,7 +1,8 @@
 -- Derived by tools/function_sources.py from db/schema.sql (D145); DO NOT EDIT.
 -- Change a function only with a complete CREATE OR REPLACE FUNCTION in a new migration.
 
-CREATE OR REPLACE FUNCTION fabriek.planning_overview(p_include_closed boolean)
+-- Punt 85: wie het lot annuleerde, wanneer en waarom. Alleen een extra veld; oudere schermen negeren het.
+CREATE OR REPLACE FUNCTION planning_overview(p_include_closed boolean)
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -21,7 +22,10 @@ BEGIN
                 FROM job_order j LEFT JOIN work_request w ON w.id=j.work_request_id
                WHERE j.production_order_id=o.id AND w.production_order_id IS DISTINCT FROM o.id
                  AND planning_can_read(actor,j.hierarchy_id,o.product_id)),'[]'),
-            'requests',coalesce((SELECT jsonb_agg(jsonb_build_object('id',w.id,'code',w.code,'lot_number',(SELECT n.number FROM lot_number n WHERE n.work_request_id=w.id),'hierarchy_id',w.hierarchy_id,
+            'requests',coalesce((SELECT jsonb_agg(jsonb_build_object('id',w.id,'code',w.code,
+                    'cancelled',CASE WHEN w.status='cancelled' THEN (SELECT jsonb_build_object('reason',s.reason,'by',g.gebruikersnaam,'at',s.changed_at)
+                        FROM work_request_status_history s JOIN gebruiker g ON g.id=s.changed_by WHERE s.work_request_id=w.id AND s.to_status='cancelled' ORDER BY s.change_no DESC LIMIT 1) END,
+                    'lot_number',(SELECT n.number FROM lot_number n WHERE n.work_request_id=w.id),'hierarchy_id',w.hierarchy_id,
                     'hierarchy_code',h.code,'norm_recipe_release_id',w.norm_recipe_release_id,'nominal_batch_count',w.nominal_batch_count,'production_mode',w.production_mode,
                     'deviation_reason',w.deviation_reason,'description',w.description,'status',w.status,'change_no',w.change_no,
                     'jobs',coalesce((SELECT jsonb_agg(planning_job_json(j.id) ORDER BY j.sequence,j.code) FROM job_order j WHERE j.work_request_id=w.id),'[]'))
@@ -37,3 +41,5 @@ BEGIN
     ) x;
     RETURN jsonb_build_object('orders',result);
 END $function$;
+
+REVOKE ALL ON FUNCTION planning_overview(boolean) FROM PUBLIC;

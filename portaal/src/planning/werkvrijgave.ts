@@ -18,7 +18,8 @@ type Job = { id: string; code: string; recipe_release_id: string; recipe_code: s
   /** D199: rechtstreeks een lot, zonder batches; het lotnummer staat al bij de planning vast. */ direct_lot?: boolean; lot_status?: string | null;
   can_advance?: boolean; advance?: { advanced_at: string; advanced_by_name: string; reason: string; valid_until: string; shift_name: string } | null };
 type Request = { id: string; code: string; lot_number?: string | null; hierarchy_id: string; hierarchy_code: string; norm_recipe_release_id: string; nominal_batch_count: number | null; production_mode?: "batches" | "direct_lot";
-  deviation_reason: string | null; description: string; status: string; change_no: number; jobs: Job[] };
+  deviation_reason: string | null; description: string; status: string; change_no: number; jobs: Job[];
+  /** Punt 85: ontbreekt bij een oudere server. */ cancelled?: { reason: string; by: string; at: string } | null };
 type Order = { id: string; code: string; product_id: string; product_code: string; requested_quantity: string; measurement_unit_id: string; unit: string;
   due_at: string; priority: number; external_reference: string | null; description: string; status: string; change_no: number; can_manage: boolean; requests: Request[];
   /** Batches zonder lot, of in een lot van een andere order. */ jobs: Job[] };
@@ -302,9 +303,10 @@ export async function werkvrijgave() {
       return formBatch;
     };
 
+    const cancelledBy = (w: Request) => w.cancelled ? h("p", {}, `Geannuleerd door ${w.cancelled.by}, ${datum(w.cancelled.at)}: ${w.cancelled.reason}`) : null;
     /** D199: lot en opdracht zijn één; geen batches, geen lotnorm en geen indeling. */
     const directLotBlok = (o: Order, w: Request) => h("section", { class: "blok mes-kaart-uitvoering direct-lot" },
-      h("h3", {}, `Lot ${lotName(w.code, w.lot_number)} · ${w.hierarchy_code}`, w.status === "cancelled" ? h("span", { class: "label" }, STATUS.cancelled) : ""),
+      h("h3", {}, `Lot ${lotName(w.code, w.lot_number)} · ${w.hierarchy_code}`, w.status === "cancelled" ? h("span", { class: "label" }, STATUS.cancelled) : ""), cancelledBy(w),
       h("p", { class: "sub" }, "Zonder batches: het recept maakt rechtstreeks een lot. Het lotnummer staat vast."),
       w.jobs.length ? jobTable(o, w.jobs, "Lot") : null);
 
@@ -328,7 +330,7 @@ export async function werkvrijgave() {
         await handeling(() => stuur("POST", `/work-planning/requests/${w.id}/cancel`, { expected_change_no: w.change_no, reason: r.reden }), `Lot ${w.code} geannuleerd`);
       } }, "Lot annuleren"));
       return h("section", { class: "blok mes-kaart-uitvoering" },
-        h("h3", {}, `Lot ${lotName(w.code, w.lot_number)} · ${w.hierarchy_code}`, w.status === "cancelled" ? h("span", { class: "label" }, STATUS.cancelled) : ""),
+        h("h3", {}, `Lot ${lotName(w.code, w.lot_number)} · ${w.hierarchy_code}`, w.status === "cancelled" ? h("span", { class: "label" }, STATUS.cancelled) : ""), cancelledBy(w),
         h("p", { class: "sub" }, `Lotnorm ${w.nominal_batch_count} ${wordFor(w.nominal_batch_count, "batch", "batches")} · gepland ${open}`,
           open !== w.nominal_batch_count ? w.deviation_reason ? ` · afwijking: ${w.deviation_reason}` : [" · ", h("span", { class: "te-vol-tekst" }, h("span", { "aria-hidden": "true" }, "⚠ "), "afwijking zonder reden")] : null,
           !w.lot_number && w.status === "planned" ? [" · nog geen lotnummer (", h("a", { href: "#/planning/producten" }, "instellen bij Producten"), ")"] : null),

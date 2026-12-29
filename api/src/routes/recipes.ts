@@ -265,8 +265,8 @@ const DecideResult = Type.Object({ status: Type.Literal("decided"), decision_id:
 // Called only AFTER persoonlijkeTransactie has committed. Otherwise a
 // failed password attempt would be rolled back with the HTTP error.
 function confirmedReviewResult(result: { status: string }) {
-  if (result.status === "locked") throw new ApiFout(429,"Wachtwoordbevestiging tijdelijk geblokkeerd");
-  if (result.status === "denied") throw new ApiFout(403,"Wachtwoordbevestiging geweigerd: controleer je wachtwoord");
+  if (result.status === "locked") throw new ApiFout(429,"Te vaak een verkeerd wachtwoord. Wacht een minuut en probeer het opnieuw; er is niets vastgelegd.");
+  if (result.status === "denied") throw new ApiFout(403,"Het wachtwoord klopt niet. Er is niets vastgelegd.");
 }
 
 
