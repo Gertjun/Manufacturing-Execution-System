@@ -7,7 +7,7 @@ import { ApiFout, gekozenProduct, haal, heeftRecht, magProcesregelkaarten, magPr
 import type { ExportCell } from "../excel";
 import { isBatchNumber } from "../../../gedeeld/nummers";
 import { regelkaartGrafiek, type RkPunt } from "../grafiek";
-import { figureStrip, fout, kop, kort, periodeKeuze, tabel } from "./schermen";
+import { figureStrip, figureTiles, fout, kop, kort, periodeKeuze, tabel } from "./schermen";
 
 type SpcPurpose = "process" | "product";
 type SpcPortal = "kwaliteit" | "engineering";
@@ -95,7 +95,7 @@ export async function controlCharts(veld?: string, portal: SpcPortal = "kwalitei
   const hidden = o.length - shown.length;
   toon(
     kop(title, purpose === "process" ? "Verandert het proces, ook als alles nog binnen de grens ligt?" : "Verandert het product, ook als alles nog binnen de grens ligt?", periodeKeuze(reload)),
-    figureStrip([
+    figureTiles([
       { value: met.length, text: met.length === 1 ? "meting met signalen" : "metingen met signalen", tone: met.length ? "attention" : undefined },
       { value: o.filter((x) => x.cpk !== null && x.cpk < 1).length, text: "met te weinig marge (Cpk onder 1)" }]),
     shown.length

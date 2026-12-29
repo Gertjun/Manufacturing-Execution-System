@@ -154,10 +154,13 @@ export function fout(e: unknown, titel = "Kon de gegevens niet laden") {
   toon(kop(titel), h("p", { class: "leeg" }, (e as Error).message));
 }
 
-/** Kerncijfers op één regel (D203): getal met uitleg erachter, met één kader eromheen. */
+/** Kerncijfers. Op een overzicht als tegels (wens van Geert, D207); op één regelkaart op één regel, zoals in het goedgekeurde voorbeeld. */
 export interface Figure { value: number | string; text: string; href?: string; tone?: "alert" | "attention" }
-export const figureStrip = (figures: (Figure | null | false)[]) => h("div", { class: "figure-strip" }, figures.filter((f): f is Figure => !!f).map((f) =>
-  h(f.href ? "a" : "div", { class: `tegel${f.tone ? ` ${f.tone}` : ""}`, href: f.href }, h("span", { class: "tegel-getal" }, f.value), " ", h("span", { class: "tegel-tekst" }, f.text))));
+const figure = (f: Figure, cls: string) => h(f.href ? "a" : "div", { class: cls, href: f.href }, h("span", { class: "tegel-getal" }, f.value), " ", h("span", { class: "tegel-tekst" }, f.text));
+const present = (figures: (Figure | null | false)[]) => figures.filter((f): f is Figure => !!f);
+export const figureStrip = (figures: (Figure | null | false)[]) => h("div", { class: "figure-strip" }, present(figures).map((f) => figure(f, `tegel${f.tone ? ` ${f.tone}` : ""}`)));
+/** Een tegel met nadruk: hier wacht werk op iemand. */
+export const figureTiles = (figures: (Figure | null | false)[]) => h("div", { class: "tegels" }, present(figures).map((f) => figure(f, `tegel kwaliteit-cijfer${f.tone ? " nadruk" : ""}`)));
 
 // ---------- Overzicht ----------
 interface Samenvatting {
@@ -202,7 +205,7 @@ export async function overzicht() {
   };
   toon(
     kop("Kwaliteit", null, periodeKeuze(overzicht, true, true)),
-    figureStrip([
+    figureTiles([
       { value: d.te_beoordelen, text: wordFor(d.te_beoordelen, "batch wacht op een besluit", "batches wachten op een besluit"), href: "#/kwaliteit/beoordelen", tone: d.te_beoordelen ? "attention" : undefined },
       { value: afwijkend, text: `${wordFor(afwijkend, "afwijkende meting", "afwijkende metingen")} (${pct.toLocaleString("nl-NL", { maximumFractionDigits: 1 })}%)`, href: "#/kwaliteit/afwijkingen" },
       { value: d.herbewerkingen, text: wordFor(d.herbewerkingen, "herbewerking", "herbewerkingen"), href: "#/kwaliteit/herbewerkingen" },
@@ -262,7 +265,7 @@ export async function grondstoffen(partij?: string) {
         r.length
           ? h("div", {},
               teVeel,
-              figureStrip([{ value: batches.length, text: wordFor(batches.length, "batch", "batches") }, { value: lots.length, text: wordFor(lots.length, "lot", "lots") },
+              figureTiles([{ value: batches.length, text: wordFor(batches.length, "batch", "batches") }, { value: lots.length, text: wordFor(lots.length, "lot", "lots") },
                 { value: new Set(r.map((x) => x.partij)).size, text: wordFor(new Set(r.map((x) => x.partij)).size, "partij gevonden", "partijen gevonden") }]),
               lots.length ? h("p", { class: "sub", style: "margin-top:12px" }, "Lots: ", lots.flatMap((l, i) => [i ? ", " : "", h("a", { href: `#/kwaliteit/lotpaspoort/${l}` }, l)])) : null,
               tabel(["Partij", "Grondstof", "Batch", "Stap", "Lot", "Ingevoerd", "Hoeveelheid"], r.map((x) => [

@@ -1591,6 +1591,7 @@ Gebouwd volgens D203; akkoord van Geert op 29 december 2026. Geen werkregel of b
 Akkoord van Geert op deel 3 (29 december 2026). Deel 4 is gebouwd volgens D203 en wacht op zijn akkoord.
 
 - **Lotpaspoort (besluit Geert).** Het bovenste blok heet "Waar bestaat dit lot uit?", niet "Waar komt dit lot uit?" zoals in het voorbeeld. Eén regel per batch, met recept, afwijkingen en per grondstof de hoeveelheid en de partij.
+- **Kentallen (besluit Geert).** Op Overzicht en Herbewerkingen en afkeur staan de kentallen als tegels, niet als regel met links. Voor één stijl geldt dit ook voor de lijst met regelkaarten en Grondstoffen terugzoeken (keuze bij de bouw). Alleen op één regelkaart staan ze op één regel, zoals in het goedgekeurde voorbeeld.
 - **Een lot met een open herbewerking** heet op het scherm "Gereed, maar herbewerking open". De status in de database verandert niet.
 - **Technische gegevens** (de lotgenealogie) staan achter één uitklapper en komen niet mee op papier; daarvoor is er een eigen knop. Het bewijs zelf verandert niet.
 - **Regelkaart.** Kleur zegt hoe de meting is beoordeeld (rood buiten de grens, oranje buiten de tolerantie), vorm zegt of er een signaal is. Wisselt de grens vaak, bijvoorbeeld met alle producten samen, dan staat zij niet op de kaart. Het adres kan product en registratie bevatten (`#/engineering/regelkaarten/S5.1/PRD-C/<registratie>`); de periode wordt zo nodig langer tot die meting erop staat.

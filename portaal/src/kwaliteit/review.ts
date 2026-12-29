@@ -4,7 +4,7 @@ import { stepText } from "../../../gedeeld/notatie";
 import { disclosure, h, laden, toon, vastHouden } from "../../../gedeeld/ui";
 import { haal, heeftRecht, magInvoer, periode, qs } from "../basis";
 import { decisionButtons, reworkTable, mayOrderRework, mayDecide, mayDecideRework, type Rework } from "./quality-decisions";
-import { datum, figureStrip, fout, kop, kort, periodeKeuze, tabel } from "./schermen";
+import { datum, figureTiles, fout, kop, kort, periodeKeuze, tabel } from "./schermen";
 
 interface ReviewRow { batchnummer: string; sinds: string; reden: string; door: string; laatst_afgeronde_stap: string | null; afwijkingen: number; product?: string | null; product_name?: string | null }
 interface InspectionRow { id: string; registratie_id: string; soort: "batch" | "lot"; nummer: string; product: string | null; product_name?: string | null; stap: string; stapnaam: string; sinds: string; te_meten: number; afwijkingen: number; recipe_phase?: { element_code: string; element_name: string } | null }
@@ -77,7 +77,7 @@ export async function reworkPage() {
     kop("Herbewerkingen en afkeur",
       mayOrderRework() ? "Een herbewerking maak je aan bij de batch of in het lotpaspoort, of als besluit bij Te beoordelen." : "Kwaliteit en de productiemanager maken herbewerkingen aan.",
       periodeKeuze(reworkPage)),
-    figureStrip([
+    figureTiles([
       { value: countState("te_plannen"), text: "nog te plannen", tone: countState("te_plannen") ? "attention" : undefined },
       { value: countState("gepland"), text: "gepland" }, { value: countState("bezig"), text: "bezig" },
       { value: rejected.length, text: rejected.length === 1 ? "batch afgekeurd" : "batches afgekeurd" }]),
