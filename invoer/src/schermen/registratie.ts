@@ -6,7 +6,7 @@ import { drukEtikettenAf, FORMATEN, type EtiketInfo, type Formaat } from "../../
 import { addMeasurementNote, decideTypingError, reportTypingError, withdrawTypingError, acknowledgeStartContext, beslisKeuring, bevestigInstructie, chooseEquipment, corrigeer, reportEquipmentUse, EQUIPMENT_ONLINE_ONLY, makeEquipmentException, mayMakeEquipmentException, corrigeerGrondstof, losConflictOp, registratie, rondAf, slaGrondstoffenOp, slaWaardenOp, stappen, type GrondstofInvoer, type Invoer, uncertainEquipment } from "../registraties";
 import { currentPerson, isCurrentPerson, screenBelongsToOther, sessie } from "../sessie";
 import { heeftProductRecht, rechten, rechtenOnline } from "../rechten";
-import { acties, blockedRegistration, earlierValues, heldInput, type Actie, isRestartableStart, opStatus, ownPendingFor, queueStatus, startRefusalMessage, type Status } from "../wachtrij";
+import { acties, blockedRegistration, earlierValues, eigenActie, heldInput, type Actie, isRestartableStart, opStatus, ownPendingFor, queueStatus, startRefusalMessage, type Status } from "../wachtrij";
 import type { Conflict, Instructie, Markering, EquipmentChoice, Registratie, StartContextChange, VeldMetWaarde } from "../types";
 import { keepScreen, unsavedWork } from "../unsaved";
 import { bevestig, bezigBij, disclosure, h, laden, melding, tijd, toon, vastHouden, vraag } from "../ui";
@@ -77,7 +77,7 @@ const markeringLabel = (m: Markering, limited = true) => m === "ok" && !limited
 function showRefusedStart(refusal: Actie) {
   const body = refusal.body as { stapcode?: string; batchnummer?: string; lotnummer?: string } | undefined;
   const restart = isRestartableStart(refusal) ? body?.stapcode : undefined, number = body?.batchnummer ?? body?.lotnummer;
-  toon(h("h1", {}, `Start geweigerd${number ? `: ${number}` : ""}`), h("p", { role: "alert" }, startRefusalMessage(refusal)),
+  toon(h("h1", {}, `Start geweigerd${number ? `: ${number}` : ""}`), h("p", { role: "alert" }, eigenActie(refusal) && refusal.fout ? refusal.fout : startRefusalMessage(refusal)),
     h("p", { class: "sub" }, `Gestart ${tijd(refusal.aangemaakt)}. Wat je daarna hebt ingevuld, blijft op deze pc bewaard.`),
     h("div", { class: "knoppen-rij" },
       // #169 pakket 2 (D171): de eigen geweigerde start kan opnieuw, vanuit de stap.

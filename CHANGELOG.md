@@ -7,6 +7,9 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- Gevonden bij het vooraf doorlopen van de Windows-hertest (#196):
+  - Start een collega net eerder dezelfde stap, dan zegt "Start geweigerd" nu wie er al bezig is, in plaats van "Gegevens zijn ondertussen gewijzigd; laad opnieuw". Ook de ploegleider leest dat bij Invoer om na te kijken.
+  - De uitleg bij het laptoppakket klopt weer: op een ander apparaat werken alleen de portalen. Het invoerscherm verstuurt daar niets, omdat de browser dat zonder beveiligd adres niet veilig toestaat.
 - Schermen volgens het goedgekeurde voorbeeld, deel 6: Maintenance, Beheer, startpagina en hulp (D209, #196, #197, migratie 0312):
   - Middelen en status: één lijst met wat aandacht vraagt bovenaan. Klik op een middel voor alles over dat middel; daar wijzig je ook de status.
   - Middelen beheren: links kies je Middelen, Locaties, Klassen of Machines, in plaats van zes blokken onder elkaar. Handelingen staan onder Meer.

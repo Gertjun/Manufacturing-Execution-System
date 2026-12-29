@@ -80,7 +80,7 @@ Bij beide wordt eerst een back-up gemaakt van wat er nu in staat.
 
 Pak de nieuwe zip uit naar een **nieuwe map** en kopieer uit de oude map de map **`data`** en het bestand **`instellingen.json`** mee. Bij het starten wordt de database automatisch bijgewerkt; je gegevens blijven staan. Bewaar de oude map totdat de upgrade en het gegevensbehoud zijn gecontroleerd. Recepten waarvan de stapkoppelingen zijn gemaakt vóór databaseversie 0195 moet je na de upgrade opnieuw koppelen in Process Engineering; lopende batches met zo'n oud recept kunnen niet verder (alleen oude fictieve testgegevens, D97, D154).
 
-**Middelen na de upgrade:** had een middel nog geen technische status, dan heet het "Onbekend" en kan er geen nieuw werk mee worden uitgegeven. Dat herstelt het pakket nooit vanzelf. Log in als `mes.maintenance`, open Maintenance → Technische middelenstatus en leg per middel vast of het beschikbaar is, met een reden. Verse testdata heeft al een status. Staat er nog een oude stilstand open die niet meer klopt, beëindig die dan in het invoerscherm in de stap waar hij is gemeld; hij blijft in de historie.
+**Middelen na de upgrade:** had een middel nog geen technische status, dan heet het "Onbekend" en kan er geen nieuw werk mee worden uitgegeven. Dat herstelt het pakket nooit vanzelf. Log in als `mes.maintenance`, open Maintenance → Middelen en status en leg per middel vast of het beschikbaar is, met een reden. Verse testdata heeft al een status. Staat er nog een oude stilstand open die niet meer klopt, beëindig die dan in het invoerscherm in de stap waar hij is gemeld; hij blijft in de historie.
 
 Oude trust-back-ups worden bij herstel opnieuw beveiligd. Een al beveiligde back-up met andere beheercredentials vereist de bijbehorende instellingen; bij een mismatch stopt de starter zonder trust-fallback.
 
@@ -92,7 +92,7 @@ Standaard is alles alleen op de laptop zelf bereikbaar. Om in hetzelfde netwerk 
 2. Start opnieuw. Het venster toont het adres voor andere apparaten, bijvoorbeeld `http://192.168.1.23:3000/`.
 3. Windows vraagt of Node.js het netwerk mag gebruiken: kies alleen **Privénetwerken**. Mag dat op een bedrijfslaptop niet, dan blijft het bij de laptop zelf.
 
-Offline werken kan de browser alleen toestaan op de laptop zelf of via https. Op een ander apparaat werkt het invoerscherm dus wel, maar niet offline. Dat regelen we bij de echte server.
+Op een ander apparaat kun je de **portalen** gebruiken. Het **invoerscherm** opent daar wel, maar verstuurt niets: er staat dan "Browser niet ondersteund: niets verstuurd". De browser staat veilig versturen alleen toe op de laptop zelf of via een beveiligd adres (https). Dat regelen we bij de echte server.
 
 ## Problemen
 

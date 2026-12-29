@@ -272,7 +272,7 @@ const routes: FastifyPluginAsyncTypebox<{ startRequestTestRoutes?: boolean }> = 
       const checkExpectation = async (tx: Tx, registration: string) => {
         if (expected_attempt !== undefined) await tx.query("SELECT execution_start_expectation_check($1,$2,$3)", [registration, expected_attempt, expected_rework_id]);
       };
-      let opnieuw = false;
+      let opnieuw = false, permitted = false;
       const nieuwId = await invoerTransactie(app.db, req, async (tx) => {
         if (id) await tx.query("SELECT legacy_start_request_lock($1)", [id]);
         let batchId: string | null = null;
@@ -294,6 +294,7 @@ const routes: FastifyPluginAsyncTypebox<{ startRequestTestRoutes?: boolean }> = 
           [batchId ?? lotId]);
         const permission = st.soort === "keuring" ? "inspection.start" : "execution.start";
         await requireTransactionPermission(tx, req.user.sub, permission, { product: target?.product_id ?? undefined });
+        permitted = true;
         if (id) {
           const { rows: [existing] } = await tx.query("SELECT r.batch_id,r.lot_id,s.code FROM stapregistratie r JOIN processtap s ON s.id=r.processtap_id WHERE r.id=$1", [id]);
           if (existing) {
@@ -328,6 +329,16 @@ const routes: FastifyPluginAsyncTypebox<{ startRequestTestRoutes?: boolean }> = 
         // G-H1-B1-01 (D177): de start blijft staan; verschillen met wat de medewerker zag, worden een melding op de registratie.
         if (weighing_basis?.length) await tx.query("SELECT lot_start_context_compare($1,$2::uuid[])", [rows[0].id, weighing_basis]);
         return rows[0].id as string;
+      }).catch(async (error: { code?: string }) => {
+        // Hertest W66: was een collega net eerder, zeg dan wie; "laad opnieuw" helpt de operator niet. Status 409 blijft gelijk (D18).
+        if (error?.code !== "40001" || !permitted) throw error;
+        const [other] = await lees<{ step: string; person: string }>(app.db,
+          `SELECT s.naam AS step, o.naam AS person FROM stapregistratie r JOIN processtap s ON s.id=r.processtap_id JOIN operator o ON o.id=r.operator_id
+             LEFT JOIN batch b ON b.id=r.batch_id LEFT JOIN lot l ON l.id=r.lot_id
+            WHERE s.code=$1 AND r.status='open' AND ($2::text IS NULL OR b.batchnummer=$2) AND ($3::text IS NULL OR l.lotnummer=$3)
+            ORDER BY r.gestart_op DESC LIMIT 1`, [stapcode, batchnummer ?? null, lotnummer ?? null]);
+        if (!other) throw error;
+        throw new ApiFout(409, `${other.person} is al bezig met ${other.step} van ${batchnummer ?? lotnummer}`);
       });
       return reply.status(opnieuw ? 200 : 201).send((await registratieDetail(app.db, nieuwId)) as never);
     },

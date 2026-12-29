@@ -4592,6 +4592,10 @@ describe("#121 procedure-uitvoering API (instructies, vasthouden, ISA-88-status,
     assert.deepEqual([s1.body.id,s1.body.poging],[startverzoek.id,1]);
     const herhaald=await verzoek("POST","/registraties",opa,startverzoek);
     assert.deepEqual([herhaald.status,herhaald.body.id],[200,startverzoek.id]);
+    // W66: een collega was net eerder; de melding zegt wie, met dezelfde status als voorheen.
+    const teLaat=await verzoek("POST","/registraties",opa,{...startverzoek,id:randomUUID()});
+    assert.equal(teLaat.status,409,JSON.stringify(teLaat.body));
+    assert.match(teLaat.body.fout,new RegExp(`^.+ is al bezig met .+ van ${startverzoek.batchnummer}$`));
     const {rows:[bewijs]}=await beheerDb.query(`SELECT s.id AS stap_id,s.revision_id,s.procedural_element_id,
           a.procedural_element_id=s.procedural_element_id AND a.procedural_element_id=o.procedural_element_id AS toepassing_klopt
         FROM fabriek.stapregistratie a JOIN fabriek.control_recipe_step s ON s.id=a.control_recipe_step_id
