@@ -1615,7 +1615,7 @@ Akkoord van Geert op deel 4 en op deel 5 (29 december 2026). Deel 5 is gebouwd v
 
 ## D209 – Maintenance, Beheer, startpagina en hulp volgens het voorbeeld (deel 6; 29 december 2026)
 
-Deel 6 is gebouwd volgens D203 en wacht op akkoord van Geert. Migratie 0312. Geen andere bevoegdheden en geen andere werkregels.
+Deel 6 is gebouwd volgens D203. Akkoord van Geert op 29 december 2026; daarmee zijn alle zes delen akkoord. Migratie 0312. Geen andere bevoegdheden en geen andere werkregels.
 
 - **Middelen en status** vervangt de aparte onderdelen Technische middelenstatus en Middelkaart: één lijst, wat aandacht vraagt bovenaan, en één pagina per middel waar je de status ook wijzigt. Het oude adres `#/maintenance/status` komt op de lijst uit. Wie alleen de middelen beheert en de status niet mag zien, krijgt de lijst zonder status.
 - **Woorden.** Middel (functioneel middel), machine (fysieke asset), locatie (knooppunt), pc bij een middel (werkstationkoppeling), rechten per gebied en middel (scopemapping). De namen in de database en de ISA-95-niveaus blijven.
