@@ -62,15 +62,16 @@ try {
           assert.match(await style(".staptegel.knelpunt","boxShadow"), /rgb\(242, 194, 0\) 6px 0px 0px 0px inset/);
           await eq(".staptegel.leeg-stap", "backgroundColor", "rgba(0, 0, 0, 0)");
           console.log("OK 139.3e: operationele kaarten en knelpunten", width);
-          await page.locator("#scherm").evaluate(el => { el.innerHTML = '<section class="blok kwaliteit-kaart kwaliteit-open action-needed">Wacht op meting</section><section class="blok kwaliteit-kaart quality-calm">Metingen</section><section class="blok kwaliteit-definitie">Specificatie</section><div class="tegel kwaliteit-cijfer let-op"><span class="tegel-getal">2</span></div><div class="regelkaart"><svg xmlns="http://www.w3.org/2000/svg"><line class="rk-spec"/><line class="rk-grens"/></svg></div>'; });
-          await eq(".kwaliteit-open", "borderTopColor", "rgb(242, 140, 40)");
-          await eq(".quality-calm", "borderTopWidth", "1px"); // bevinding 99: oranje alleen bij open werk
-          await eq(".kwaliteit-open", "borderLeftWidth", "6px");
-          await eq(".kwaliteit-open", "borderLeftColor", "rgb(31, 95, 191)");
+          await page.locator("#scherm").evaluate(el => { el.innerHTML = '<section class="blok kwaliteit-kaart quality-calm">Metingen</section><section class="blok kwaliteit-definitie">Specificatie</section><div class="tegel kwaliteit-cijfer let-op"><span class="tegel-getal">2</span></div><div class="regelkaart"><svg xmlns="http://www.w3.org/2000/svg"><rect class="rk-band"/><circle class="rk-punt rk-out"/><path class="rk-signaal"/><line class="rk-spec"/><line class="rk-grens"/></svg></div>'; });
+          await eq(".quality-calm", "borderTopWidth", "1px"); // D207 (143): geen gekleurde rand zonder betekenis
+          await eq(".quality-calm", "borderLeftWidth", "1px");
           await eq(".kwaliteit-definitie", "borderTopWidth", "1px");
           await eq(".kwaliteit-cijfer .tegel-getal", "color", "rgb(163, 95, 0)");
           await eq(".rk-spec", "stroke", "rgb(179, 38, 30)");
           await eq(".rk-grens", "strokeDasharray", "6px, 4px");
+          await eq(".rk-band", "fill", "rgb(243, 245, 247)"); // D203: grijs, geen gekleurde zones
+          await eq(".rk-out", "fill", "rgb(179, 38, 30)");
+          await eq(".rk-signaal", "fill", "rgb(194, 120, 3)");
           console.log("OK 139.3f: kwaliteitskaarten, specificaties en regelgrenzen", width);
           await page.locator("#scherm").evaluate(el => { el.innerHTML = '<section class="blok planning-kaart planning-open">Lotvoorstel</section><section class="blok planning-definitie">Capaciteit</section><a class="week-day too-full"><span class="bezetbalk"><span>Te vol</span></span></a><div class="legenda"><i class="blokje reeks-tol"></i></div><svg class="regelkaart" xmlns="http://www.w3.org/2000/svg"><rect class="rk-zone-1"/><rect class="rk-zone-2"/><rect class="rk-zone-3"/><path class="reeks-1"/><path class="tolerantielijn"/></svg><i class="leg-lijn leg-tol"></i><i class="leg-lijn leg-setting"></i>'; });
           await eq(".planning-open", "borderLeftWidth", "6px");
@@ -78,9 +79,6 @@ try {
           await eq(".planning-definitie", "borderTopWidth", "1px");
           await eq(".week-day.too-full", "borderTopWidth", "1px");
           await eq(".blokje.reeks-tol", "backgroundColor", "rgb(212, 154, 69)");
-          await eq(".rk-zone-1", "fill", "rgb(241, 248, 244)");
-          await eq(".rk-zone-2", "fill", "rgb(252, 241, 223)");
-          await eq(".rk-zone-3", "fill", "rgb(251, 236, 236)");
           await eq(".reeks-1", "fill", "rgb(101, 136, 178)");
           await eq(".tolerantielijn", "stroke", "rgb(163, 95, 0)");
           await eq(".leg-lijn.leg-tol", "borderTopColor", "rgb(163, 95, 0)");
@@ -104,9 +102,7 @@ try {
           await eq(".tegel.bezig", "borderLeftWidth", "6px");
           await eq(".tegel.bezig", "borderTopWidth", "1px");
           await eq(".tegel.bezig", "borderTopLeftRadius", "8px");
-          await eq('.veld[data-markering="buiten_tolerantie"]', "borderTopStyle", "dashed");
-          await eq('.veld[data-markering="buiten_grens"]', "borderTopStyle", "solid");
-          await eq('.veld[data-markering="buiten_grens"]', "borderTopColor", "rgb(179, 38, 30)");
+          await eq(".label-buiten_tolerantie", "color", "rgb(163, 95, 0)"); // D204: de uitslag is tekst met een teken, geen rand om het veld
           await eq(".veld-invoer input", "borderTopLeftRadius", "4px");
           assert.ok(await page.locator(".veld-invoer input").evaluate(e => e.getBoundingClientRect().height >= 52));
           await eq(".rij.wachtrij-fout", "borderLeftColor", "rgb(179, 38, 30)");

@@ -61,9 +61,11 @@ try {
   await page.locator(".bar-messages").click();
   await page.getByRole("heading", { name: "Meldingen" }).waitFor();
   await page.locator(".melding-rij").first().waitFor();
-  check("Lijst met ongelezen meldingen", (await page.locator(".melding-rij").count()) === Math.min(n, 200));
+  const shown = await page.locator(".melding-rij").count(), earlier = await page.locator(".melding-rij .sub", { hasText: /^Eerder,/ }).count();
+  check("Lijst met ongelezen meldingen; dezelfde soort over hetzelfde werk staat samen (78)", shown + earlier === Math.min(n, 200) && shown <= n, `${shown} + ${earlier} van ${n}`);
+  check("32 een beoordelaar ziet alleen wat nog speelt", n < 40, String(n));
   if (process.env.MES_SCREENSHOTS === "review") await page.screenshot({ path: `${SHOTS}/01-meldingen.png`, fullPage: true });
-  await page.locator(".melding-rij").first().getByRole("button", { name: "Gelezen" }).click();
+  await page.locator(".melding-rij").filter({ hasNotText: "Eerder," }).first().getByRole("button", { name: "Gelezen" }).click();
   await page.waitForFunction((x) => document.querySelector(".bar-messages .teller")?.textContent === String(x - 1) || (x === 1 && document.querySelector(".bar-messages .teller")?.textContent === ""), n);
   check("Gelezen: teller één lager", true);
 

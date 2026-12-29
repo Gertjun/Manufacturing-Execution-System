@@ -51,6 +51,8 @@ export function stopMeldingen() {
 }
 
 function link(m: Melding): string | null {
+  // 79: een stilstand heeft geen batch of lot; de lijst met stilstanden toont haar.
+  if (m.soort === "storing") return "#/productie/stilstand";
   if (m.soort === "recept_afgewezen") return "#/engineering/recepten";
   if (m.soort === "vervroegd") return "#/planning/werkvrijgave";
   // D204: werk voor Kwaliteit opent de lijst waar het te doen staat.
@@ -68,31 +70,37 @@ export async function meldingenScherm(alle = false) {
   if (!actueel()) return;
   if (teller) teller.textContent = r.ongelezen ? String(r.ongelezen) : "";
   const opnieuw = () => meldingenScherm(alle);
-  const gelezen = async (m: Melding) => {
-    try { await stuur("POST", `/meldingen/${m.id}/gelezen`); opnieuw(); } catch (e) { toast((e as Error).message, "fout"); }
+  const gelezen = async (group: Melding[]) => {
+    try { for (const m of group.filter((x) => !x.gelezen)) await stuur("POST", `/meldingen/${m.id}/gelezen`); opnieuw(); } catch (e) { toast((e as Error).message, "fout"); }
   };
   const tijd = (iso: string) => new Date(iso).toLocaleString("nl-NL", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  // 78: meldingen van dezelfde soort over dezelfde batch of hetzelfde lot staan samen op één regel, met de nieuwste voorop.
+  const groups = new Map<string, Melding[]>();
+  for (const m of r.meldingen) {
+    const about = m.batchnummer ?? m.lotnummer, key = about ? `${m.soort} ${about}` : m.id;
+    groups.set(key, [...(groups.get(key) ?? []), m]);
+  }
   toon(
-    kop("Meldingen",
-      "Alleen meldingen voor jouw taken en producten, bijvoorbeeld een waarde buiten de grens, een keurresultaat of een afgewezen recept. Na 30 dagen verdwijnen ze uit deze lijst; een meting of keuring die nog open is, blijft staan.",
+    kop("Meldingen", "Alleen wat voor jou van belang is. Een melding over open werk verdwijnt vanzelf als het werk is gedaan.",
       h("div", { class: "knoppen-klein" },
-        h("a", { class: `knop ${alle ? "knop-stil" : ""}`, href: "#/meldingen", "aria-current": alle ? undefined : "page" }, `Ongelezen (${r.ongelezen})`),
-        h("a", { class: `knop ${alle ? "" : "knop-stil"}`, href: "#/meldingen/alle", "aria-current": alle ? "page" : undefined }, "Alle"),
-        r.ongelezen ? h("button", { class: "knop knop-hoofd", onclick: async () => {
+        h("a", { class: `knop ${alle ? "knop-stil" : "knop-chosen"}`, href: "#/meldingen", "aria-current": alle ? undefined : "page" }, `Ongelezen (${r.ongelezen})`),
+        h("a", { class: `knop ${alle ? "knop-chosen" : "knop-stil"}`, href: "#/meldingen/alle", "aria-current": alle ? "page" : undefined }, "Alle"),
+        r.ongelezen ? h("button", { class: "knop knop-stil", type: "button", onclick: async () => {
           try { const x = await stuur<{ gelezen: number }>("POST", "/meldingen/alles-gelezen"); toast(`${x.gelezen} gelezen`, "ok"); opnieuw(); } catch (e) { toast((e as Error).message, "fout"); }
         } }, "Alles gelezen") : null)),
     afgekapt(r.meldingen.length, 200, "meldingen", alle ? "Bekijk de ongelezen meldingen apart." : "Zet meldingen die je gezien hebt op gelezen."),
     r.meldingen.length
-      ? h("ul", { class: "meldingen" }, r.meldingen.map((m) => {
-          const l = link(m);
-          return h("li", { class: `melding-rij ernst-${m.ernst}${m.gelezen ? " gelezen" : ""}` },
+      ? h("ul", { class: "meldingen" }, [...groups.values()].map((group) => {
+          const m = group[0], l = link(m), read = group.every((x) => x.gelezen);
+          return h("li", { class: `melding-rij ernst-${m.ernst}${read ? " gelezen" : ""}` },
             h("span", { class: "melding-teken", "aria-hidden": "true" }, ERNST[m.ernst].teken),
             h("div", {},
               h("p", { class: "melding-tekst" }, h("span", { class: "melding-ernst" }, `${ERNST[m.ernst].tekst}: `), m.tekst),
-              h("p", { class: "sub" }, tijd(m.aangemaakt_op), m.hal ? `, ${m.hal}` : "")),
+              h("p", { class: "sub" }, tijd(m.aangemaakt_op), m.hal ? `, ${m.hal}` : ""),
+              group.slice(1).map((x) => h("p", { class: "sub" }, `Eerder, ${tijd(x.aangemaakt_op)}: ${x.tekst}`))),
             h("div", { class: "knoppen-klein" },
-              l ? h("a", { class: "knop knop-klein", href: l, onclick: () => { if (!m.gelezen) void stuur("POST", `/meldingen/${m.id}/gelezen`).catch(() => {}); } }, "Bekijken") : null,
-              m.gelezen ? null : h("button", { class: "knop knop-klein knop-stil", onclick: () => gelezen(m) }, "Gelezen")));
+              l ? h("a", { class: "knop knop-klein", href: l, onclick: () => { for (const x of group) if (!x.gelezen) void stuur("POST", `/meldingen/${x.id}/gelezen`).catch(() => {}); } }, "Bekijken") : null,
+              read ? null : h("button", { class: "knop knop-klein knop-stil", type: "button", onclick: () => gelezen(group) }, "Gelezen")));
         }))
       : h("p", { class: "leeg" }, alle ? "Geen meldingen in de laatste 30 dagen." : "Geen ongelezen meldingen."),
   );

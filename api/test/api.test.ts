@@ -848,6 +848,10 @@ describe("analyses voor Kwaliteit", () => {
     assert.equal(sam.status, 200, JSON.stringify(sam.body));
     assert.ok(sam.body.waarden > 0 && sam.body.lots >= 1 && sam.body.per_week.length >= 1);
     const afw = await verzoek("GET", "/analyse/afwijkingen?veld=S18.3", t);
+    // D207 (#158): keuze Proces, Product of Alles; samen precies alles.
+    const [every, process207, product207] = await Promise.all(["", "&purpose=process", "&purpose=product"].map(async (x) => (await verzoek("GET", `/analyse/afwijkingen?limiet=2000${x}`, t)).body));
+    assert.ok(every.length > 0 && process207.every((x: any) => x.purpose === "process") && product207.every((x: any) => x.purpose === "product"));
+    assert.equal(process207.length + product207.length, every.length);
     assert.ok(afw.body.length >= 1 && afw.body.every((a: any) => a.veld === "S18.3"));
     const trend = await verzoek("GET", "/analyse/trend?veld=S1.1", t);
     assert.equal(trend.body.veld.tolerantie, 5);
@@ -1704,11 +1708,14 @@ describe("Meldingen", () => {
     await verzoek("POST", "/batches/B-2026-0710/besluiten", kw, { besluit: "afgekeurd", reden: "te zwaar", wachtwoord: "demo" });
     const pnM = await verzoek("GET", "/meldingen?ongelezen=true", pn);
     assert.deepEqual(pnM.body.meldingen.map((x: any) => x.soort), ["afgekeurd"]);
-    assert.match(pnM.body.meldingen[0].tekst, /B-2026-0710 afgekeurd \(keurresultaat NOK\) door kwaliteit1: te zwaar/);
+    assert.match(pnM.body.meldingen[0].tekst, /B-2026-0710 afgekeurd door kwaliteit1: te zwaar/);
     const kwM2 = await verzoek("GET", "/meldingen?ongelezen=true", kw);
-    assert.deepEqual(kwM2.body.meldingen.map((x: any) => x.soort), ["beoordeling"]);
+    assert.deepEqual(kwM2.body.meldingen.map((x: any) => x.soort), [], "D207: na het besluit is de vraag om te beoordelen weg, en je eigen besluit is geen nieuws");
+    assert.equal((await verzoek("GET", "/meldingen", kw)).body.meldingen.some((x: any) => x.id === m.id), false, "D207: een grenswaarde van een afgekeurde batch vraagt niets meer");
+    const plM = await verzoek("GET", "/meldingen?ongelezen=true", pl);
+    assert.deepEqual(plM.body.meldingen.map((x: any) => x.soort), ["afgekeurd"], "D207: geen melding van je eigen handeling, wel het besluit van een ander");
     const alles = await verzoek("POST", "/meldingen/alles-gelezen", pl);
-    assert.equal(alles.body.gelezen, 3);
+    assert.equal(alles.body.gelezen, 1);
     assert.equal((await verzoek("GET", "/meldingen", pl)).body.ongelezen, 0);
   });
 });
@@ -1967,6 +1974,7 @@ describe("Regelkaarten", () => {
     assert.equal(o.status, 200, JSON.stringify(o.body));
     assert.ok(o.body.length >= 36);
     const r = await verzoek("GET", "/analyse/regelkaart?veld=S1.1", kw);
+    assert.ok(r.body.punten.every((x: any) => x.registration_id), "D207: elk punt weet bij welke registratie het hoort");
     assert.equal(r.status, 200, JSON.stringify(r.body));
     assert.equal(r.body.getekend, "afwijking_van_setting");
     assert.ok(r.body.punten.length > 0);
@@ -5225,6 +5233,10 @@ describe("#148 ketenregressie MBR → productie-uitvoering (A02)", () => {
     assert.deepEqual(actualMaterials.map(m=>[m.batchnummer,m.partij,Number(m.quantity)]),
       [...nrs].sort().map(number=>[number,"LEV-GS-A-KET",120]),"WP5.4 explicit material mapping keeps actual usage distinct from planned quantity");
     const pas=await verzoek("GET","/lots/L-2026-8301/paspoort",await login("kwaliteit1"));
+    // D207: kop van het paspoort en het recept per batch, zonder extra rechten.
+    assert.ok(pas.body.product && pas.body.product_name && /^PO-/.test(pas.body.order) && pas.body.formed_by && pas.body.formed_at,"D207 product, order en vormer: "+JSON.stringify({...pas.body,regels:0}));
+    assert.deepEqual(pas.body.members.map((m:any)=>m.batch),pas.body.batches);
+    assert.ok(pas.body.members.every((m:any)=>m.recipe&&m.recipe_revision>=1)&&pas.body.planned_batches===3&&pas.body.regels.every((r:any)=>r.stapnaam));
     assert.equal(pas.status,200,JSON.stringify(pas.body));
     assert.deepEqual([...pas.body.batches].sort(),[...nrs].sort());
     assert.ok(pas.body.regels.some((r:any)=>r.veld==="KET-DRUK"),"F6-148-K10 meting van de gekoppelde parameter in het lotpaspoort");

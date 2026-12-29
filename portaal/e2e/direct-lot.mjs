@@ -236,8 +236,8 @@ try {
   await shot("10-paspoort");
   await signIn("mes.quality");
   await page.goto(`${BASIS}/portaal/#/kwaliteit/lotpaspoort`);
-  await page.getByLabel("Zoeken").fill(lots.completed);
-  await page.locator("tr", { hasText: lots.completed }).getByText("Zonder batches").waitFor();
+  await page.getByLabel("Zoeken op lot of batch").fill(lots.completed);
+  await page.locator("tr", { hasText: lots.completed }).getByText("Zonder batches", { exact: true }).waitFor();
   check("De lotlijst noemt het lot zonder batches", true);
 } catch (e) {
   console.log("  FOUT Onverwacht:", e.message.split("\n").slice(0, 6).join(" | ")); failures++;

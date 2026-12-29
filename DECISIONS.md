@@ -1577,7 +1577,7 @@ Besluit van Geert na de Windows-eindtest op schema 0305 (40 goed, 10 fout, 2 nie
 
 ## D206 – Planning volgens het voorbeeld (deel 3; 29 december 2026)
 
-Gebouwd volgens D203; wacht op akkoord van Geert. Geen werkregel of bevoegdheid verandert. Migratie 0309 voegt alleen leesfuncties toe.
+Gebouwd volgens D203; akkoord van Geert op 29 december 2026. Geen werkregel of bevoegdheid verandert. Migratie 0309 voegt alleen leesfuncties toe.
 
 - **Weekplanning.** Het adres bevat de open dag en eventueel de batch (`#/planning/week/<dag>/<batch>`). Het scherm toont eerst de laatst opgehaalde week en ververst die meteen. De volste stap bepaalt hoe vol een dag heet.
 - **Te vol.** De berekening blijft die van D55 en D69. Nieuw is de uitleg: het deel van de dag per product, en welke producten niet meetellen omdat hun capaciteit ontbreekt. De tekst "nog ruimte voor" is weg: die telde elk product alsof de andere er niet waren.
@@ -1585,3 +1585,16 @@ Gebouwd volgens D203; wacht op akkoord van Geert. Geen werkregel of bevoegdheid 
 - **Productieorders.** Orders met werk dat nog moet gebeuren staan bovenaan, daarna op gereeddatum. Een uitgegeven en weer ingetrokken batch heet op het scherm Ingetrokken; in de database blijft de status gepland.
 - **Uitleg bij blokkades** (`planning_finding_details`) beslist niets; dat blijft `planning_resource_findings`. Het nummer van ander werk staat er alleen als de persoon dat werk mag zien.
 - **Knop Meer** (`moreMenu` in `gedeeld/ui.ts`) is de vaste vorm voor minder gebruikte handelingen op een regel.
+
+## D207 – Kwaliteit en regelkaarten volgens het voorbeeld (deel 4; 29 december 2026)
+
+Akkoord van Geert op deel 3 (29 december 2026). Deel 4 is gebouwd volgens D203 en wacht op zijn akkoord.
+
+- **Lotpaspoort (besluit Geert).** Het bovenste blok heet "Waar bestaat dit lot uit?", niet "Waar komt dit lot uit?" zoals in het voorbeeld. Eén regel per batch, met recept, afwijkingen en per grondstof de hoeveelheid en de partij.
+- **Een lot met een open herbewerking** heet op het scherm "Gereed, maar herbewerking open". De status in de database verandert niet.
+- **Technische gegevens** (de lotgenealogie) staan achter één uitklapper en komen niet mee op papier; daarvoor is er een eigen knop. Het bewijs zelf verandert niet.
+- **Regelkaart.** Kleur zegt hoe de meting is beoordeeld (rood buiten de grens, oranje buiten de tolerantie), vorm zegt of er een signaal is. Wisselt de grens vaak, bijvoorbeeld met alle producten samen, dan staat zij niet op de kaart. Het adres kan product en registratie bevatten (`#/engineering/regelkaarten/S5.1/PRD-C/<registratie>`); de periode wordt zo nodig langer tot die meting erop staat.
+- **Te beoordelen.** Een batch in beoordeling met een open keuring is één zaak en telt één keer.
+- **Meldingen (migratie 0310, vult D204 aan).** Een melding over open werk verdwijnt als het werk is gedaan en blijft tot die tijd staan, ook na 30 dagen. Dat geldt nu ook voor: in beoordeling, herbewerking, waarde buiten de grens (zolang de batch of het lot loopt en de waarde geldt) en een afgewezen recept (tot het opnieuw is ingediend). Niemand krijgt een melding van zijn eigen besluit of herbewerking. Oude afwijkingen staan bij Afwijkingen.
+- **Tijden in Excel** zijn plaatselijke tijd, zoals op het scherm. In het genealogiebestand staat de exacte tijd (UTC) er als tekst naast. Lange codes staan in de laatste kolom.
+- **Afwijkingen (#158A).** Keuze Alles, Proces of Product; de rechten zijn gelijk gebleven.

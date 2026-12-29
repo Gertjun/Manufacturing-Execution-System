@@ -152,7 +152,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       if (!batch) throw niet("Batch");
       const regels = await lees<{ markering: string }>(
         app.db,
-        `SELECT b.batchnummer AS batch_of_lot, s.code AS stap, r.poging, r.reden AS herbewerking_reden,
+        `SELECT b.batchnummer AS batch_of_lot, s.code AS stap, s.naam AS stapnaam, r.poging, r.reden AS herbewerking_reden,
                 v.code AS veld, v.naam AS veldnaam, v.eenheid, w.setting, w.gemeten, w.grens_min, w.grens_max,
                 w.tolerantie, w.tolerantie_soort, w.markering, (w.vervangt_waarde_id IS NOT NULL) AS gecorrigeerd,
                 o.naam AS operator, p.naam AS pc, r.afgerond_op, r.id AS registration_id, v.decimalen,

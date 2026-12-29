@@ -210,7 +210,7 @@ function render(data: Projection) {
   const panel = h("article", { class: "formation-evidence" },
     h("h2", {}, "Lotgenealogie " + data.lot.number),
     h("p", {}, "Gelezen op " + preciseTime(data.read_at)),
-    h("p", { class: "sub" }, "De samenstelling bij vorming staat los van de actuele batches. Het vormingsmoment is niet automatisch het afzonderlijke goedkeuringsmoment."));
+    h("p", { class: "sub" }, "Dit is het bewijs van het samenvoegen, zoals het toen is vastgelegd. De tabel bovenaan het lotpaspoort toont dezelfde batches. Het moment van samenvoegen is niet automatisch het moment van goedkeuring."));
   for (const { key, title, status, rows, kinds } of tables(data)) {
     const summary = key === "legacy_membership_reconciliation" && status === "unavailable"
       ? "De volledigheid van de historische samenstelling is niet vast te stellen." : messages[status];

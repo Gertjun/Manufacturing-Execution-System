@@ -156,7 +156,9 @@ export const PORTALEN: Portaal[] = [
   { id: "kwaliteit", naam: "Kwaliteit", klaar: true, onderdelen: [
     { pad: "overzicht", naam: "Overzicht", toegestaan: kwaliteitLees },
     { pad: "beoordelen", naam: "Te beoordelen", toegestaan: () => heeftRecht("inspection.read"), teller: async () => {
-      const [a,b] = await Promise.all([haal<unknown[]>("/analyse/te-beoordelen"),haal<unknown[]>("/keuringen")]); return a.length+b.length;
+      // 30: een batch in beoordeling met een open keuring telt één keer.
+      const [a,b] = await Promise.all([haal<{ batchnummer: string }[]>("/analyse/te-beoordelen"),haal<{ nummer: string }[]>("/keuringen")]);
+      return new Set([...a.map((x) => x.batchnummer), ...b.map((x) => x.nummer)]).size;
     } },
     { pad: "lotpaspoort", naam: "Lotpaspoort", toegestaan: kwaliteitLees },
     { pad: "grondstoffen", naam: "Grondstoffen terugzoeken", toegestaan: kwaliteitLees },
@@ -218,7 +220,7 @@ export async function openTasks(): Promise<{ text: string; count: number; href: 
     if (personal && allowed) tasks.push(count().then((n) => n > 0 ? { count: n, text: n === 1 ? one : more, href } : null).catch(() => null));
   };
   const inspections = () => haal<{ te_meten: number }[]>("/keuringen");
-  add(heeftRecht("inspection.batch.decide"), async () => (await haal<unknown[]>("/analyse/te-beoordelen")).length, "batch wacht op een keurresultaat", "batches wachten op een keurresultaat", "#/kwaliteit/beoordelen");
+  add(heeftRecht("inspection.batch.decide"), async () => (await haal<unknown[]>("/analyse/te-beoordelen")).length, "batch wacht op een besluit van Kwaliteit", "batches wachten op een besluit van Kwaliteit", "#/kwaliteit/beoordelen");
   add(heeftRecht("inspection.record"), async () => (await inspections()).filter((k) => k.te_meten > 0).length, "stap wacht op een meting van Kwaliteit", "stappen wachten op een meting van Kwaliteit", "#/kwaliteit/beoordelen");
   add(heeftRecht("inspection.decide"), async () => (await inspections()).filter((k) => k.te_meten === 0).length, "stap wacht op een keuringsbesluit", "stappen wachten op een keuringsbesluit", "#/kwaliteit/beoordelen");
   add(heeftRecht("execution.correct"), async () => (await haal<unknown[]>("/conflicten/offline-invoer?open=true")).length, "geweigerde invoer te beoordelen", "keer geweigerde invoer te beoordelen", "#/productie/offline-invoer");

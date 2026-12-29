@@ -138,8 +138,9 @@ try {
   console.log("\nLotpaspoort en genealogie");
   await signIn("mes.quality");
   await page.goto(`${BASIS}/portaal/#/kwaliteit/lotpaspoort/${lot.lotnummer}`);
-  await page.getByRole("heading", { name: `Lotpaspoort ${lot.lotnummer}` }).waitFor();
-  await page.getByText("Lotgenealogie ophalen…").waitFor({ state: "detached" });
+  await page.locator("h1", { hasText: lot.lotnummer }).waitFor();
+  await page.getByText("Technische gegevens", { exact: true }).click();
+  await page.locator(".formation-evidence").waitFor();
   t = await text(page.locator("main"));
   check("Lotpaspoort met genealogie, zonder tegenspraak", !/niet beschikbaar|kan niet worden opgehaald|tegenspraak/i.test(t), t.slice(0, 600));
   await shot("05-paspoort");

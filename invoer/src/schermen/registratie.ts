@@ -960,7 +960,7 @@ function teken(reg: Registratie) {
   const afkeuren = h("button", { class: "knop knop-gevaar", onclick: bezigBij(async () => {
     const drawAnswer = keepAnswer();
     const r = await vraag(`${nummer} afkeuren`, [{ naam: "reden", label: "Reden van afkeur" }], "Afkeuren",
-      reg.batchnummer ? "Dit is het keurresultaat NOK: de batch wordt afgevoerd." : "Het lot wordt geblokkeerd.");
+      reg.batchnummer ? "De batch wordt afgevoerd." : "Het lot wordt geblokkeerd.");
     if (r) await besluit("afgekeurd", r.reden, drawAnswer);
   }) }, "Afkeuren");
   const heldSubject = reg.batchnummer ? "deze batch" : "dit lot";

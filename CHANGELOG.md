@@ -7,6 +7,16 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- Schermen volgens het goedgekeurde voorbeeld, deel 4: Kwaliteit en regelkaarten (D207, #158, #196, #197, migraties 0310 en 0311):
+  - Lotpaspoort: product en order bovenaan, "Waar bestaat dit lot uit?" in één tabel, daaronder de afwijkingen naast de eindkeuring. Een lot met een open herbewerking heet niet meer zomaar gereed.
+  - Lotpaspoort op papier: alle kolommen passen op het blad en de kolomkoppen staan op elke bladzijde.
+  - Batchpagina: bovenaan wat er nu moet gebeuren, daarnaast één tijdlijn met alles wat er met de batch gebeurde, en een weg terug.
+  - Regelkaart: grijs vlak in plaats van gekleurde zones, rood alleen voor buiten de grens, labels nooit over elkaar, cijfers bovenaan en de lijst ernaast. Vanuit een afwijking opent de kaart op dat product, met een cirkel om die meting.
+  - Te beoordelen: knoppen Afkeuren, Herbewerken en Vrijgeven; een batch staat en telt er één keer.
+  - Afwijkingen: past op het scherm, met eigen kolommen voor ondergrens en bovengrens en de keuze Alles, Proces of Product.
+  - Meldingen: alleen wat nog speelt. Dezelfde soort melding over dezelfde batch staat samen, en je krijgt geen melding van je eigen besluit.
+  - De knop Herbewerking blijft zichtbaar en zegt waarom hij niet kan.
+  - Excel: tijden zoals op het scherm (was een uur vroeger), bredere kolommen en lange codes achteraan.
 - Schermen volgens het goedgekeurde voorbeeld, deel 3: Planning (D206, #196, #197, migratie 0309):
   - Weekplanning: de week in één rij, één dag open, en rechts waarom een dag te vol is, met het deel van de dag per product. Producten zonder capaciteit worden genoemd; het percentage heet dan "minstens".
   - Meer batches tegelijk naar een andere dag. Klik op een batchnummer voor opmerking, volgorde en laten vervallen. Een vervallen batch houdt de volgorde niet meer tegen.

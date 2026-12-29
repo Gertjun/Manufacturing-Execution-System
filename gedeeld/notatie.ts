@@ -51,3 +51,12 @@ export function distinctCalculationInputs<T extends object>(inputs: readonly T[]
   const seen = new Set<string>();
   return inputs.filter(input => { const key = canonical(input); if (seen.has(key)) return false; seen.add(key); return true; });
 }
+
+/** Een stap in gewone woorden: "Processtap 5" wordt "stap 5", "Eindkeuring" wordt "eindkeuring" (D207). */
+export function stepText(name: string | null | undefined, code = ""): string {
+  const n = /^Processtap (\d+)$/.exec(name ?? "");
+  return n ? `stap ${n[1]}` : name ? name[0].toLocaleLowerCase("nl") + name.slice(1) : code;
+}
+/** "Temperatuur in stap 5" of "Vochtgehalte bij eindkeuring". */
+export const measurementText = (field: string, name: string | null | undefined, code = ""): string =>
+  `${field} ${/^Processtap /.test(name ?? "") || !name ? "in" : "bij"} ${stepText(name, code)}`;

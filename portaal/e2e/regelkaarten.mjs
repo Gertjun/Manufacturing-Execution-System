@@ -70,35 +70,53 @@ try {
     && (await page.locator("tbody tr a").first().getAttribute("href")).startsWith("#/engineering/regelkaarten/"));
   if (process.env.MES_SCREENSHOTS === "review") await page.screenshot({ path: `${SHOTS}/01-overzicht.png`, fullPage: true });
   // #57: uitleg bij de regelkaarten op het scherm.
-  await page.locator("details.uitleg summary").click();
+  const explain = page.locator("details", { hasText: "Wat is een meting" });
+  await explain.locator("summary").click();
   check("Uitleg bij de regelkaarten: wat een signaal is en de vier regels (#57)",
-    (await page.locator("details.uitleg[open]").innerText()).includes("Signaal") && (await page.locator("details.uitleg .uitleg-regels li").count()) === 4);
-  await page.locator("details.uitleg summary").click();
+    (await explain.innerText()).includes("Signaal") && (await explain.locator(".uitleg-regels li").count()) === 4);
+  await explain.locator("summary").click();
   const eerste = page.locator("tbody tr").first();
-  const signalen = Number(await eerste.locator("td").nth(3).innerText());
+  const signalen = Number(await eerste.locator("td").nth(2).innerText());
   check("Velden met signalen staan bovenaan", signalen > 0, String(signalen));
 
   console.log("\nEén regelkaart");
   await eerste.locator("a").click();
-  await page.getByRole("heading", { name: /^Regelkaart S/ }).waitFor();
+  await page.locator(".kop[data-field]").waitFor();
   await page.locator("svg.regelkaart").waitFor();
-  const ruitjes = await page.locator("svg.regelkaart .rk-signaal").count();
+  const ruitjes = await page.locator("svg.regelkaart").first().locator(".rk-signaal").count();
   check("Signalen op de kaart als ruitjes", ruitjes === signalen, `${ruitjes} / ${signalen}`);
-  check("Regelkaartzonegeometrie en kleuren", await page.locator("svg.regelkaart").evaluate(svg => {
-    const zones = [...svg.querySelectorAll("rect[class^=rk-zone-]")];
-    const kleuren = {"rk-zone-1":"rgb(241, 248, 244)","rk-zone-2":"rgb(252, 241, 223)","rk-zone-3":"rgb(251, 236, 236)"};
-    return zones.length === 6 && zones.every(z=>{const b=z.getBBox();return b.width>0 && b.height>0 && [b.x,b.y,b.width,b.height].every(Number.isFinite) && getComputedStyle(z).fill===kleuren[z.getAttribute("class")];});
-  }));
-  check("Tabel met signalen", (await page.locator("section", { hasText: "Signalen" }).locator("tbody tr").count()) === Math.min(50, signalen));
+  // 127, D203: grijs vlak zonder gekleurde zones; één teken per punt; rood is precies wat buiten de grens ligt; labels nooit over elkaar.
+  const field = await page.locator(".kop[data-field]").getAttribute("data-field");
+  const drawn = await page.locator("svg.regelkaart").first().evaluate((svg) => {
+    const labels = [...svg.querySelectorAll(".rk-label")].map((t) => t.getBBox()).sort((a, b) => a.y - b.y), view = svg.viewBox.baseVal;
+    return { zones: svg.querySelectorAll("[class^=rk-zone]").length, band: getComputedStyle(svg.querySelector(".rk-band")).fill, points: svg.querySelectorAll(".rk-punt, .rk-signaal").length,
+      out: svg.querySelectorAll(".rk-out").length, red: [...svg.querySelectorAll(".rk-punt, .rk-signaal")].filter((x) => getComputedStyle(x).fill === "rgb(179, 38, 30)").length,
+      targets: svg.querySelectorAll(".raakvlak").length, overlap: labels.some((l, i) => i > 0 && labels[i - 1].y + labels[i - 1].height > l.y + 1), fits: labels.every((l) => l.x + l.width <= view.width && l.y >= 0) };
+  });
+  const [{ n: outInDb }] = await q(`SELECT count(*)::int AS n FROM fabriek.waarde_actueel w JOIN fabriek.veld v ON v.id=w.veld_id JOIN fabriek.stapregistratie r ON r.id=w.stapregistratie_id
+    WHERE v.code=$1 AND r.status='afgerond' AND w.markering='buiten_grens' AND w.ingevoerd_op >= (now() AT TIME ZONE 'Europe/Amsterdam')::date - 29`, [field]);
+  check("127 grijs vlak, geen gekleurde zones", drawn.zones === 0 && drawn.band === "rgb(243, 245, 247)", JSON.stringify(drawn));
+  check("127 één teken per meting", drawn.points === drawn.targets);
+  check("127 rood is precies wat buiten de grens ligt", drawn.out === outInDb && drawn.red === outInDb, `${drawn.out} / ${outInDb}`);
+  check("127 labels staan niet over elkaar en passen in de tekening", !drawn.overlap && drawn.fits);
+  // 128: eerst de cijfers en de kaart, dan pas de lijst; de lijst toont er acht.
+  const order = await page.evaluate(() => ["figure-strip", "regelkaart", "chart-list"].map((c) => document.querySelector("." + c).getBoundingClientRect()));
+  check("128 cijfers boven de kaart, lijst ernaast", order[0].bottom <= order[1].top && order[2].left >= order[1].right - 1, JSON.stringify(order.map((r) => [r.left, r.top])));
+  if (outInDb > 8) {
+    const shown = () => page.locator(".chart-list > .tabel-met-acties tbody tr").evaluateAll((rows) => rows.filter((r) => r.getClientRects().length).length);
+    const before = await shown(); await page.getByRole("button", { name: `Alle ${outInDb} tonen` }).click();
+    check("128 lijst toont acht regels en daarna alles", before === 8 && (await shown()) === outInDb, `${before} / ${await shown()}`);
+  }
+  check("Tabel met signalen", (await page.locator(".chart-list details", { hasText: "Signalen (" }).locator("tbody tr").count()) === signalen);
   // Punten liggen soms dicht op elkaar; het raakvlak van de buurman mag erover liggen.
   await page.locator("svg.regelkaart .raakvlak").nth(0).hover({ force: true });
   if (process.env.MES_SCREENSHOTS === "review") await page.screenshot({ path: `${SHOTS}/02-regelkaart.png`, fullPage: true });
   await page.goto(`${BASIS}/portaal/#/kwaliteit/regelkaarten/S18.3`);
-  await page.getByRole("heading", { name: /^Regelkaart S18\.3/ }).waitFor();
+  await page.locator('.kop[data-field="S18.3"]').waitFor();
   await page.locator("svg.regelkaart").waitFor();
   // S18.3 heeft eigen grenzen voor PRD-B (D55): met alle producten geen eenduidige specificatie, dus geen Cpk.
   check("Vochtgehalte, alle producten: geen Cpk, wel uitleg", (await page.locator(".tegel", { hasText: "Cpk" }).count()) === 0
-    && (await page.locator("main p", { hasText: "vastgelegde grenzen verschillen binnen deze metingen; kies bovenin een product" }).count()) === 1);
+    && (await page.locator("main p", { hasText: "De grenzen verschillen per product. Kies rechtsboven een product om de grens en de Cpk te zien." }).count()) === 1);
   let oud = await page.$(".filter-product");
   await page.selectOption("#product-keuze", "PRD-A");
   await page.waitForFunction((el) => !el.isConnected, oud);
@@ -113,11 +131,11 @@ try {
   // 103: gewone woorden bij de grenslijnen en uitleg bij volgorde en achtergrondkleur.
   const chartText = await page.locator(".grafiek").first().innerText();
   const chartLabels = await page.locator("svg.regelkaart .rk-label").allTextContents();
-  check("103 grenslijnen in gewone woorden, geen BRG/ORG", chartLabels.some((t) => t.startsWith("regelgrens hoog")) && chartLabels.some((t) => t.startsWith("regelgrens laag"))
+  check("103 grenslijnen in gewone woorden, geen BRG/ORG", chartLabels.filter((t) => t.startsWith("Regelgrens")).length === 2 && chartLabels.some((t) => t.startsWith("Gemiddeld"))
     && !chartLabels.some((t) => /BRG|ORG/.test(t)), chartLabels.join("|"));
-  check("103 grenslijnlabels passen in de tekening", await page.locator("svg.regelkaart").evaluate((svg) => [...svg.querySelectorAll(".rk-label")].every((t) => { const b = t.getBBox(); return b.x + b.width <= 900; })));
-  check("103 uitleg: volgorde van meten, en rood is hier niet afgekeurd", chartText.includes("volgorde van meten") && chartText.includes("niet afgekeurd"));
-  check("D194 alle producten: de kop zegt dat de grenzen verschillen", (await page.locator("main").innerText()).includes("De grenzen verschillen per meting"));
+  check("103 grenslijnlabels passen in de tekening", await page.locator("svg.regelkaart").evaluate((svg) => [...svg.querySelectorAll(".rk-label")].every((t) => { const b = t.getBBox(); return b.x + b.width <= svg.viewBox.baseVal.width; })));
+  check("103 uitleg: volgorde van meten, en wat het grijze vlak is", chartText.includes("volgorde van meten") && chartText.includes("Grijs vlak: normale spreiding"));
+  check("127 alle producten: geen losse streepjes voor de wisselende grens", (await page.locator("svg.regelkaart .rk-spec").count()) === 0 && chartText.includes("De grens verschilt per meting"));
   await page.getByLabel("Periode").selectOption("7");
   await page.getByText(/^Voorlopig: nog maar \d+ metingen/).waitFor();
   check("Weinig metingen (7 dagen): kaart is voorlopig en zonder Cpk", (await page.locator(".tegel", { hasText: "Cpk" }).count()) === 0);
@@ -151,11 +169,11 @@ try {
   await page.selectOption("#product-keuze", "PRD-A");
   await page.waitForFunction((el) => !el.isConnected, before);
   await page.locator("tbody tr").first().waitFor();
-  const rows = await page.locator("tbody tr").evaluateAll((trs) => trs.map((tr) => Number(tr.children[2].textContent)));
+  const rows = await page.locator("tbody tr").evaluateAll((trs) => trs.map((tr) => Number(tr.children[1].textContent)));
   check("103 gekozen product: geen velden zonder metingen", rows.length > 0 && rows.length < nProduct && rows.every((n) => n > 0), rows.join());
   check("103 gekozen product: het aantal weggelaten velden klopt", (await page.locator("main").innerText()).includes(`${nProduct - rows.length} ${nProduct - rows.length === 1 ? "veld" : "velden"} zonder meting voor dit product`));
   await page.locator("tbody tr a").first().click();
-  await page.getByRole("heading", { name: /^Regelkaart / }).waitFor();
+  await page.locator(".kop[data-field]").waitFor();
   check("43 het gekozen product blijft gekozen op de regelkaart", (await page.locator("#product-keuze").inputValue()) === "PRD-A");
 
   console.log("\nWie ziet welke regelkaarten (W46-12-A)");
@@ -210,20 +228,35 @@ try {
   }}));
   try {
     await eng.goto(BASIS+"/portaal/#/engineering/regelkaarten/S9.1");
-    await eng.locator(".stored-assessments").waitFor();
-    check("H6-104: grensafwijking zichtbaar zonder statistisch signaal", (await eng.locator(".stored-assessments tbody tr").filter({hasText:"FICTIEF-B"}).innerText()).includes("Geen"));
-    check("H6-104: afwijkingskader en statistische ruit onafhankelijk", await eng.locator("svg .rk-assessment-limit").count()===1
-      && await eng.locator("svg .rk-assessment-tolerance").count()===1 && await eng.locator("svg .rk-signaal").count()===1);
+    await eng.locator(".chart-list").waitFor();
+    const chart = eng.locator(".chart-plot svg.regelkaart");
+    check("H6-104: meting buiten de grens in de lijst zonder signaal", await eng.locator(".chart-list > .tabel-met-acties tbody tr").count()===1
+      && !(await eng.locator(".chart-list > .tabel-met-acties tbody tr").innerText()).includes("Ja") && (await eng.locator(".chart-list > .tabel-met-acties tbody tr").innerText()).includes("FICTIEF-B"));
+    check("H6-104: kleur zegt de beoordeling, vorm het signaal", await chart.locator("circle.rk-out").count()===1
+      && await chart.locator("path.rk-signaal.rk-tol").count()===1 && await chart.locator(".rk-signaal").count()===1);
     // D194: de grens die bij de meting is vastgelegd, in "verschil" min de instelling; nooit de veldgrens van nu (380 tot 440).
     const steps = () => eng.locator("svg.regelkaart .rk-spec").evaluateAll((els) => els.map((e) => [Math.round(e.x1.baseVal.value), Math.round(e.y1.baseVal.value), Math.round(e.x2.baseVal.value)]));
     const difference = await steps();
     check("D194 vastgelegde grens per meting als trap: 2 stukken boven en 2 onder", difference.length === 4 && new Set(difference.map((x) => x[1])).size === 4, JSON.stringify(difference));
-    check("D194 uitleg dat de grenzen verschillen en er geen Cpk is", (await eng.locator("main").innerText()).includes("vastgelegde grenzen verschillen binnen deze metingen"));
+    check("D194 uitleg dat de grenzen verschillen", (await eng.locator("main").innerText()).includes("De grenzen verschillen per product. Kies rechtsboven een product om de grens te zien."));
     await eng.getByLabel("Weergave").selectOption("gemeten");
     await eng.locator("svg[aria-label='Gemeten waarde S9.1']").waitFor();
-    check("H6-041: gemeten weergave behoudt beoordeling, geen statistische ruit; wel de vastgelegde grens", await eng.locator("svg .rk-assessment-limit").count()===1
-      && await eng.locator("svg .rk-assessment-tolerance").count()===1 && await eng.locator("svg .rk-signaal").count()===0 && (await steps()).length===4 && !(await eng.locator("svg.regelkaart").innerHTML()).includes("440"));
+    check("H6-041: gemeten weergave behoudt beoordeling, geen statistische ruit; wel de vastgelegde grens", await chart.locator(".rk-out").count()===1
+      && await chart.locator(".rk-tol").count()===1 && await chart.locator(".rk-signaal").count()===0 && (await steps()).length===4 && !(await chart.innerHTML()).includes("440"));
   } finally { await eng.unroute(spcPath); }
+  // 126: vanuit een afwijking opent de kaart op dat product en die meting, ook als zij ouder is dan de gekozen periode.
+  const [old] = await q(`SELECT coalesce(b.batchnummer,l.lotnummer) AS number, p.code AS product, r.id, v.code AS field FROM fabriek.waarde_actueel w JOIN fabriek.veld v ON v.id=w.veld_id
+    JOIN fabriek.stapregistratie r ON r.id=w.stapregistratie_id JOIN fabriek.product p ON p.id=r.product_id LEFT JOIN fabriek.batch b ON b.id=r.batch_id LEFT JOIN fabriek.lot l ON l.id=r.lot_id
+    WHERE v.code='S5.1' AND w.markering='buiten_grens' AND r.status='afgerond' AND w.ingevoerd_op BETWEEN now()-interval '25 days' AND now()-interval '10 days' ORDER BY w.ingevoerd_op LIMIT 1`);
+  await eng.locator("#periode").selectOption("7").catch(() => {});
+  await eng.goto(`${BASIS}/portaal/#/kwaliteit/regelkaarten/${old.field}/${old.product}/${old.id}`);
+  await eng.locator(".rk-origin").waitFor();
+  check("126 kaart opent in Process Engineering op het product en de meting", eng.url().includes("#/engineering/regelkaarten/") && (await eng.locator("#product-keuze").inputValue()) === old.product
+    && (await eng.locator("main").innerText()).includes(`De blauwe cirkel is de meting waar je vandaan kwam: ${old.number}.`) && (await eng.locator("#periode").inputValue()) !== "7");
+  check("126 de regel in de lijst is gemarkeerd, met een weg terug naar Afwijkingen", (await eng.locator(".chart-list .chosen-row").count()) === 1 && (await eng.locator(".terug a").innerText()).includes("Afwijkingen"));
+  await eng.locator("#product-keuze").selectOption("");
+  await eng.locator("h1", { hasText: "alle producten" }).waitFor();
+  check("126 daarna kiest de gebruiker zelf een ander product", (await eng.locator("#product-keuze").inputValue()) === "");
   await eng.context().close();
   const mt = await asUser("mes.maintenance");
   const maintenance = await menuLinks(mt, "engineering");

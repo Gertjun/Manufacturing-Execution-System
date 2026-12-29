@@ -46,10 +46,12 @@ export function volgExcelKnoppen(scherm: HTMLElement) {
 
 /** De kopregel waar de knop in hoort, of null als hij beter boven zijn tabel blijft. */
 function kopVoor(table: HTMLElement, scherm: HTMLElement): HTMLElement | null {
+  // Een tabel achter een uitklapper houdt zijn knoppen bij zich en telt niet mee voor de kop erboven (D207).
+  if (table.closest("details")) return null;
   const blok = table.closest<HTMLElement>(".blok");
   const bereik = blok ?? scherm;
   // Eén tabel per blok (of per pagina buiten blokken); anders weet je niet bij welke tabel de knop hoort.
-  const tabellen = Array.from(bereik.querySelectorAll(".tabel-met-acties")).filter((t) => (t.closest(".blok") ?? scherm) === bereik);
+  const tabellen = Array.from(bereik.querySelectorAll(".tabel-met-acties")).filter((t) => !t.closest("details") && (t.closest(".blok") ?? scherm) === bereik);
   if (tabellen.length !== 1) return null;
   if (blok) {
     const eerste = blok.firstElementChild as HTMLElement | null;

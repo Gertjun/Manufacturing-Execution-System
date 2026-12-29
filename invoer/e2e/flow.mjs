@@ -587,14 +587,18 @@ try {
   await page.getByRole("button", { name: "In beoordeling zetten" }).click();
   await page.getByLabel("Reden").fill("kleur wijkt af");
   await page.getByRole("dialog").getByRole("button", { name: "In beoordeling zetten" }).click();
-  await page.getByText("wacht op het keurresultaat van Kwaliteit").waitFor();
+  await page.getByText("wacht op het besluit van Kwaliteit").waitFor();
   await shot("13-in-beoordeling");
   const [st] = await q("SELECT status FROM fabriek.batch WHERE batchnummer = 'B-2026-0005'");
   check("Batch staat in beoordeling", st.status === "in_beoordeling");
-  check("Ploegleider ziet geen knoppen voor het keurresultaat", (await page.getByRole("button", { name: /Keurresultaat/ }).count()) === 0);
+  check("Ploegleider ziet geen knoppen voor het besluit", (await page.getByRole("button", { name: /^(Vrijgeven|Afkeuren)$/ }).count()) === 0);
   await page.getByRole("link", { name: /^Meldingen/ }).click();
-  await page.locator(".rij", { hasText: "B-2026-0005 in beoordeling gezet" }).waitFor();
-  check("Ploegleider ziet de melding van de beoordeling", true);
+  await page.getByRole("heading", { name: "Meldingen", level: 1 }).waitFor();
+  await page.waitForFunction(() => !document.querySelector("#scherm .laden"));
+  // D207 (77): wat je zelf deed, is geen nieuws; Kwaliteit krijgt de melding wel.
+  const [told] = await q(`SELECT fabriek.notification_permits(k.id, m.voor_rollen, m.product_id) AS quality, m.actor_id = p.id AS own FROM fabriek.melding m, fabriek.gebruiker k, fabriek.gebruiker p
+    WHERE m.batchnummer = 'B-2026-0005' AND m.soort = 'beoordeling' AND k.gebruikersnaam = 'kwaliteit1' AND p.gebruikersnaam = 'ploegleider1'`);
+  check("Geen melding van je eigen handeling, wel voor Kwaliteit", told.quality && told.own && (await page.locator(".rij", { hasText: "B-2026-0005 in beoordeling gezet" }).count()) === 0, JSON.stringify(told));
 
   console.log("\nKwaliteit: keurresultaat");
   await page.getByRole("button", { name: "Afmelden" }).click();
@@ -614,14 +618,14 @@ try {
   await page.getByRole("heading", { name: "Processtap 1" }).waitFor();
   check("Kwaliteit kan geen batch aanmaken", (await page.getByLabel("Nieuwe batch").count()) === 0);
   await page.goto(`${BASIS}/invoer/#/zoek/B-2026-0005`);
-  await page.getByRole("button", { name: "Keurresultaat NOK" }).click();
+  await page.getByRole("button", { name: "Afkeuren", exact: true }).click();
   await page.getByLabel("Reden").fill("kleur buiten specificatie");
   await page.getByLabel("Bevestig met je eigen wachtwoord").fill("demo");
-  await page.getByRole("dialog").getByRole("button", { name: "NOK: afkeuren" }).click();
-  await page.getByText("Keurresultaat NOK, afgekeurd").waitFor();
+  await page.getByRole("dialog").getByRole("button", { name: "Afkeuren", exact: true }).click();
+  await page.locator(".rij-hoofd", { hasText: /^Afgekeurd$/ }).waitFor();
   await shot("14-keurresultaat-nok");
   const [st2] = await q("SELECT status FROM fabriek.batch WHERE batchnummer = 'B-2026-0005'");
-  check("Keurresultaat NOK: batch afgekeurd", st2.status === "afgekeurd");
+  check("Afkeuren: batch afgekeurd", st2.status === "afgekeurd");
   const [ps7] = await q("SELECT r.status, r.reden FROM fabriek.stapregistratie r JOIN fabriek.processtap s ON s.id = r.processtap_id JOIN fabriek.batch b ON b.id = r.batch_id WHERE b.batchnummer = 'B-2026-0005' AND s.code = 'PS7'");
   check("Open PS7 is afgebroken met de reden", ps7.status === "afgebroken" && ps7.reden === "Batch afgekeurd: kleur buiten specificatie", JSON.stringify(ps7));
   check("Geschiedenis toont 'Afgebroken'", (await page.locator(".rij", { hasText: "Processtap 7" }).getByText("Afgebroken").count()) === 1);

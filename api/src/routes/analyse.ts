@@ -39,7 +39,7 @@ const WAARDEN_SQL = `
          w.setting, w.gemeten, w.grens_min, w.grens_max, w.tolerantie, w.tolerantie_soort,
          w.markering, w.ingevoerd_op, o.naam AS operator, p.naam AS pc,
          (w.vervangt_waarde_id IS NOT NULL) AS gecorrigeerd,
-         r.product_id, pr.code AS product
+         r.product_id, pr.code AS product, pr.naam AS product_name, s.naam AS stapnaam, v.measurement_purpose AS purpose
     FROM waarde_actueel w
     JOIN stapregistratie r ON r.id = w.stapregistratie_id
     LEFT JOIN product pr ON pr.id = r.product_id
@@ -146,6 +146,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
               door: Type.String(),
               laatst_afgeronde_stap: OptTekst,
               afwijkingen: Type.Integer(),
+              product: Type.Optional(OptTekst), product_name: Type.Optional(OptTekst),
             }),
           ),
         },
@@ -154,7 +155,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
     async () =>
       lees(
         app.db,
-        `SELECT b.batchnummer, d.besloten_op AS sinds, d.reden, g.gebruikersnaam AS door,
+        `SELECT b.batchnummer, d.besloten_op AS sinds, d.reden, g.gebruikersnaam AS door, pr.code AS product, pr.naam AS product_name,
                 (SELECT s.code FROM stapregistratie r JOIN processtap s ON s.id = r.processtap_id
                   WHERE r.batch_id = b.id AND r.status = 'afgerond' ORDER BY s.volgorde DESC LIMIT 1) AS laatst_afgeronde_stap,
                 (SELECT count(*) FROM waarde_actueel w JOIN stapregistratie r ON r.id = w.stapregistratie_id
@@ -162,6 +163,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
            FROM batch b
            JOIN LATERAL (SELECT * FROM batch_besluit x WHERE x.batch_id = b.id ORDER BY x.besloten_op DESC LIMIT 1) d ON true
            JOIN gebruiker g ON g.id = d.besloten_door
+           LEFT JOIN product pr ON pr.id = b.product_id
           WHERE b.status = 'in_beoordeling'
           ORDER BY d.besloten_op`,
       ) as never,
@@ -180,6 +182,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
           stapcode: Type.Optional(StapCode),
           veld: Type.Optional(Type.String({ examples: ["S5.1"] })),
           markering: Type.Optional(Type.Union([Type.Literal("buiten_tolerantie"), Type.Literal("buiten_grens")])),
+          purpose: Type.Optional(Type.Union([Type.Literal("process"), Type.Literal("product")], { description: "Alleen procesmetingen of alleen productmetingen (#158); leeg = alles" })),
           limiet: Type.Optional(Type.Integer({ minimum: 1, maximum: 2000, default: 500 })),
         }),
         response: {
@@ -205,6 +208,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
               gecorrigeerd: Type.Boolean(),
               ingevoerd_op: Tijd,
               product: Type.Optional(OptTekst),
+              product_name: Type.Optional(OptTekst), stapnaam: Type.Optional(Type.String()), purpose: Type.Optional(Type.String()),
               nageleverd: Type.Optional(Type.Boolean()),
               ...MeasurementEvidence,
               // D193 (95): recept, toelichtingen en de stand van de beoordeling.
@@ -226,11 +230,11 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
         `SELECT x.*, ${measurementEvidenceColumns} FROM (SELECT * FROM (${WAARDEN_SQL}) x
           WHERE markering <> 'ok' AND ${PERIODE_SQL("ingevoerd_op", 1, 2)}
             AND ($3::text IS NULL OR stap = $3) AND ($4::text IS NULL OR veld = $4) AND ($5::text IS NULL OR markering = $5)
-            AND ${PRODUCT_SQL("product_id", 7)}
+            AND ${PRODUCT_SQL("product_id", 7)} AND ($8::text IS NULL OR purpose = $8)
           ORDER BY ingevoerd_op DESC, id LIMIT $6) x
           ${measurementEvidenceJoin("x.registration_id", "x.field_id")}
           ORDER BY x.ingevoerd_op DESC, x.id`,
-        [q.van ?? null, q.tot ?? null, q.stapcode ?? null, q.veld ?? null, q.markering ?? null, q.limiet ?? 500, q.product ?? null],
+        [q.van ?? null, q.tot ?? null, q.stapcode ?? null, q.veld ?? null, q.markering ?? null, q.limiet ?? 500, q.product ?? null, q.purpose ?? null],
       );
       const ids = [...new Set(rows.map((x) => x.registration_id))];
       const [review, context] = await Promise.all([
@@ -789,7 +793,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
   // bij andere velden de gemeten waarde zelf.
   const REEKS_SQL = `
     SELECT v.code AS veld, w.gemeten::float AS gemeten, w.setting::float AS setting, w.ingevoerd_op AS tijd,
-           coalesce(b.batchnummer, l.lotnummer) AS nummer, w.markering, w.grens_min::float AS limit_min, w.grens_max::float AS limit_max
+           coalesce(b.batchnummer, l.lotnummer) AS nummer, w.markering, w.grens_min::float AS limit_min, w.grens_max::float AS limit_max, r.id AS registration_id
       FROM waarde_actueel w
       JOIN veld v ON v.id = w.veld_id
       JOIN stapregistratie r ON r.id = w.stapregistratie_id
@@ -798,7 +802,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
      WHERE v.actief AND r.status = 'afgerond' AND ($1::text IS NULL OR v.code = $1)
        AND ${PERIODE_SQL("w.ingevoerd_op", 2, 3)} AND ${PRODUCT_SQL("r.product_id", 4)}
      ORDER BY v.code, w.ingevoerd_op`;
-  type Rij = { veld: string; gemeten: number; setting: number | null; tijd: string; nummer: string; markering: string; limit_min: number | null; limit_max: number | null };
+  type Rij = { veld: string; gemeten: number; setting: number | null; tijd: string; nummer: string; markering: string; limit_min: number | null; limit_max: number | null; registration_id: string };
   // W46-12-A (D147): leesrecht per doel van de meting. Procesregelkaarten (proces sturen) en productregelkaarten
   // (product beoordelen) hebben elk een eigen recht; zonder product is een recht voor alle producten nodig.
   type Purpose = "process" | "product";
@@ -837,7 +841,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
         querystring: Type.Object({ ...Filter, purpose: Type.Optional(PurposeSchema) }),
         response: {
           200: Type.Array(Type.Object({
-            veld: Type.String(), naam: Type.String(), stap: Type.String(), soort: Type.String(), eenheid: OptTekst,
+            veld: Type.String(), naam: Type.String(), stap: Type.String(), stapnaam: Type.Optional(Type.String()), soort: Type.String(), eenheid: OptTekst,
             purpose: PurposeSchema,
             n: Type.Integer(), voorlopig: Type.Boolean({ description: "Minder dan 20 metingen: nog geen betrouwbare grenzen, geen Cpk" }),
             signalen: Type.Integer(), laatste_signaal: Type.Union([Type.Null(), Tijd]), cpk: OptGetal,
@@ -849,9 +853,9 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
     },
     async (req) => {
       const purposes = await spcScope(req, req.query.product, req.query.purpose);
-      const velden = await lees<{ code: string; naam: string; stap: string; soort: string; eenheid: string | null; purpose: Purpose; grens_min: number | null; grens_max: number | null; grenzen_per_product: boolean }>(
+      const velden = await lees<{ code: string; naam: string; stap: string; stapnaam: string; soort: string; eenheid: string | null; purpose: Purpose; grens_min: number | null; grens_max: number | null; grenzen_per_product: boolean }>(
         app.db,
-        `SELECT v.code, v.naam, s.code AS stap, v.soort, v.eenheid, v.measurement_purpose AS purpose, g.grens_min::float AS grens_min, g.grens_max::float AS grens_max,
+        `SELECT v.code, v.naam, s.code AS stap, s.naam AS stapnaam, v.soort, v.eenheid, v.measurement_purpose AS purpose, g.grens_min::float AS grens_min, g.grens_max::float AS grens_max,
                 EXISTS (SELECT 1 FROM veld_product vp WHERE vp.veld_id = v.id) AS grenzen_per_product
            FROM veld v JOIN processtap s ON s.id = v.processtap_id
            CROSS JOIN LATERAL grenzen_van(v.id, (SELECT id FROM product WHERE code = $1)) g
@@ -871,7 +875,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
         // Alleen als alle metingen dezelfde vastgelegde grenzen hebben (D194, eerder per product: D55).
         const limits = recordedLimits(p);
         const c = v.soort === "procesparameter" || k.voorlopig ? null : cpk(k.gemiddelde, k.sigma, limits.min, limits.max);
-        return { veld: v.code, naam: v.naam, stap: v.stap, soort: v.soort, eenheid: v.eenheid, purpose: v.purpose, n: k.n, voorlopig: k.voorlopig, signalen: k.signalen.length,
+        return { veld: v.code, naam: v.naam, stap: v.stap, stapnaam: v.stapnaam, soort: v.soort, eenheid: v.eenheid, purpose: v.purpose, n: k.n, voorlopig: k.voorlopig, signalen: k.signalen.length,
           laatste_signaal: laatste ? new Date(p[laatste.index].tijd).toISOString() : null, cpk: c, limits: limits.kind, grenzen_per_product: v.grenzen_per_product };
       });
       uit.sort((a, b) => (b.signalen > 0 ? 1 : 0) - (a.signalen > 0 ? 1 : 0) || (b.laatste_signaal ?? "").localeCompare(a.laatste_signaal ?? ""));
@@ -888,13 +892,14 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
         querystring: Type.Object({ ...Filter, veld: Type.String({ examples: ["S5.1"] }) }),
         response: {
           200: Type.Object({
-            veld: Type.Object({ code: Type.String(), naam: Type.String(), stap: Type.String(), soort: Type.String(), eenheid: OptTekst, purpose: PurposeSchema, grens_min: OptGetal, grens_max: OptGetal, decimalen: NulGeheel(),
+            veld: Type.Object({ code: Type.String(), naam: Type.String(), stap: Type.String(), stapnaam: Type.Optional(Type.String()), soort: Type.String(), eenheid: OptTekst, purpose: PurposeSchema, grens_min: OptGetal, grens_max: OptGetal, decimalen: NulGeheel(),
               grenzen_per_product: Type.Optional(Type.Boolean()) }),
             getekend: Type.Union([Type.Literal("gemeten"), Type.Literal("afwijking_van_setting")]),
             punten: Type.Array(Type.Object({ tijd: Tijd, nummer: Type.String(), waarde: Type.Number(), signaal: NulGeheel(),
               // Voorstel 8 (W46-12): ook de gemeten waarde en de instelling, zodat het scherm kan wisselen tussen
               // "verschil met instelling" en "gemeten waarde". Optioneel: oudere schermen negeren ze.
               gemeten: Type.Optional(Type.Number()), setting: Type.Optional(OptGetal), markering: Type.Optional(Type.String()),
+              registration_id: Type.Optional(Type.String()),
               limit_min: Type.Optional(OptGetal), limit_max: Type.Optional(OptGetal) }), { description: "limit_min en limit_max: de grens die bij de meting is vastgelegd, in de gemeten waarde (D194)" }),
             limits: Type.Optional(Type.Union([Type.Literal("none"), Type.Literal("same"), Type.Literal("different")])),
             gemiddelde: OptGetal, sigma: OptGetal, bovengrens: OptGetal, ondergrens: OptGetal,
@@ -908,9 +913,9 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
     },
     async (req) => {
       const purposes = await spcScope(req, req.query.product);
-      const [v] = await lees<{ code: string; naam: string; stap: string; soort: string; eenheid: string | null; purpose: Purpose; grens_min: number | null; grens_max: number | null; decimalen: number | null; grenzen_per_product: boolean }>(
+      const [v] = await lees<{ code: string; naam: string; stap: string; stapnaam: string; soort: string; eenheid: string | null; purpose: Purpose; grens_min: number | null; grens_max: number | null; decimalen: number | null; grenzen_per_product: boolean }>(
         app.db,
-        `SELECT v.code, v.naam, s.code AS stap, v.soort, v.eenheid, v.measurement_purpose AS purpose, g.grens_min::float AS grens_min, g.grens_max::float AS grens_max, v.decimalen,
+        `SELECT v.code, v.naam, s.code AS stap, s.naam AS stapnaam, v.soort, v.eenheid, v.measurement_purpose AS purpose, g.grens_min::float AS grens_min, g.grens_max::float AS grens_max, v.decimalen,
                 EXISTS (SELECT 1 FROM veld_product vp WHERE vp.veld_id = v.id) AS grenzen_per_product
            FROM veld v JOIN processtap s ON s.id = v.processtap_id
            CROSS JOIN LATERAL grenzen_van(v.id, (SELECT id FROM product WHERE code = $2)) g
@@ -926,7 +931,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       return {
         veld: v,
         getekend: v.soort === "procesparameter" ? "afwijking_van_setting" : "gemeten",
-        punten: p.map((x, i) => ({ tijd: new Date(x.tijd).toISOString(), nummer: x.nummer, waarde: x.waarde, signaal: sig.get(i) ?? null, gemeten: x.gemeten, setting: x.setting, markering: x.markering, limit_min: x.limit_min, limit_max: x.limit_max })),
+        punten: p.map((x, i) => ({ registration_id: x.registration_id, tijd: new Date(x.tijd).toISOString(), nummer: x.nummer, waarde: x.waarde, signaal: sig.get(i) ?? null, gemeten: x.gemeten, setting: x.setting, markering: x.markering, limit_min: x.limit_min, limit_max: x.limit_max })),
         gemiddelde: k.gemiddelde, sigma: k.sigma, bovengrens: k.bovengrens, ondergrens: k.ondergrens,
         mr_gemiddeld: k.mr_gemiddeld, mr_bovengrens: k.mr_bovengrens,
         cpk: v.soort === "procesparameter" || k.voorlopig ? null : cpk(k.gemiddelde, k.sigma, limits.min, limits.max), limits: limits.kind,

@@ -198,7 +198,7 @@ try {
   check("API bevestigt nieuwe blokkade", antwoord.status() === 201 && resultaat.status === "in_beoordeling",
     JSON.stringify({ http: antwoord.status(), status: resultaat.status, fout: resultaat.fout }));
   // De reden staat in de tijdlijn; een gelijktijdige melding (toast) met dezelfde tekst telt niet mee.
-  await page.locator("main").getByText(/^afwijkende kleur bij stap 4,/).first().waitFor();
+  await page.locator(".timeline li", { hasText: "afwijkende kleur bij stap 4" }).first().waitFor();
   const [st] = await q("SELECT status FROM fabriek.batch WHERE batchnummer = $1", [b.batchnummer]);
   check("Batch staat in beoordeling", st.status === "in_beoordeling", `${b.batchnummer}: ${st.status}`);
   check("Menu blijft op Productie", (await page.locator("#menu a[aria-current='page']").innerText()).includes("Werkvoorraad"));

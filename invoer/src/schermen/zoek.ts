@@ -149,12 +149,12 @@ function toonLot(lot: LotDetail, lotStappen: Awaited<ReturnType<typeof stappen>>
 
 const besluitTekst: Record<string, string> = {
   in_beoordeling: "In beoordeling gezet",
-  vrijgegeven: "Keurresultaat OK, vrijgegeven",
-  afgekeurd: "Keurresultaat NOK, afgekeurd",
+  vrijgegeven: "Vrijgegeven",
+  afgekeurd: "Afgekeurd",
 };
 
 function toonBatch(b: BatchDetail) {
-  // In beoordeling zetten: ploegleider of Kwaliteit. Keurresultaat OK/NOK: alleen Kwaliteit.
+  // In beoordeling zetten: ploegleider of Kwaliteit. Vrijgeven of afkeuren: alleen Kwaliteit.
   const magBeoordeling = rechtenOnline() && heeftProductRecht(b.product,"execution.hold","inspection.hold");
   const magKeuren = rechtenOnline() && heeftProductRecht(b.product,"inspection.batch.decide");
   const besluit = async (soort: string, titel: string, knop: string) => {
@@ -180,11 +180,11 @@ function toonBatch(b: BatchDetail) {
       : null,
     magKeuren && b.status === "in_beoordeling"
       ? h("div", { class: "knoppen" },
-          h("button", { class: "knop", onclick: () => besluit("vrijgegeven", `Keurresultaat OK voor ${b.batchnummer}`, "OK: vrijgeven") }, "Keurresultaat OK"),
-          h("button", { class: "knop knop-gevaar", onclick: () => besluit("afgekeurd", `Keurresultaat NOK voor ${b.batchnummer}`, "NOK: afkeuren") }, "Keurresultaat NOK"))
+          h("button", { class: "knop knop-gevaar", onclick: () => besluit("afgekeurd", `${b.batchnummer} afkeuren`, "Afkeuren") }, "Afkeuren"),
+          h("button", { class: "knop", onclick: () => besluit("vrijgegeven", `${b.batchnummer} vrijgeven`, "Vrijgeven") }, "Vrijgeven"))
       : null,
     !magKeuren && b.status === "in_beoordeling"
-      ? h("p", { class: "waarschuwing", style: "margin-top:16px" }, "Deze batch wacht op het keurresultaat van Kwaliteit. OK geeft de batch vrij, NOK keurt hem af.")
+      ? h("p", { class: "waarschuwing", style: "margin-top:16px" }, "Deze batch wacht op het besluit van Kwaliteit: vrijgeven of afkeuren.")
       : null,
     b.besluiten.length ? h("h2", {}, "Besluiten") : null,
     b.besluiten.length

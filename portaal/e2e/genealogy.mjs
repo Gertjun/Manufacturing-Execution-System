@@ -25,6 +25,9 @@ try {
   const path = "/lots/L-2026-8301/genealogy";
   let reads = 0;
   page.on("response",response=>{ if(response.url().endsWith(path)) reads++; });
+  // D207: het bewijs zit achter "Technische gegevens"; de proef klapt dat onderdeel steeds open.
+  await page.addInitScript(() => new MutationObserver(() => document.querySelectorAll("details.mes-disclosure:not([open])").forEach((d) => {
+    if (d.textContent.startsWith("Technische gegevens")) d.open = true; })).observe(document, { childList: true, subtree: true }));
   await page.goto(url+"/portaal/#/login");
   await page.getByLabel("Gebruikersnaam").fill("kwaliteit1");
   await page.getByLabel("Wachtwoord").fill("demo");
@@ -49,8 +52,8 @@ assert len(book.sheetnames)==10
 headers,row=list(book["Lotvorming"].values)
 data=dict(zip(headers,row))
 assert data["Werkelijk bij vorming"]==2 and data["Lotnorm (batches)"]==3
-assert isinstance(data["Vormingsmoment (UTC) (Excel UTC)"],datetime.datetime)
-assert isinstance(data["Vormingsmoment (UTC)"],str)
+assert isinstance(data["Vormingsmoment"],datetime.datetime)
+assert isinstance(data["Vormingsmoment (exacte tijd, UTC)"],str)
 assert data["Goedkeuringsmoment · Status"]=="unknown"
 assert book["Gekozen lotcontract"]["A2"].value=="unavailable"
 `,await download.path()]);
@@ -237,11 +240,11 @@ import openpyxl,sys,datetime
 book=openpyxl.load_workbook(open(sys.argv[1],"rb"))
 headers,row=list(book["Batchbesluiten"].values)[:2]
 data=dict(zip(headers,row))
-assert data["Besluitmoment"]=="2026-12-12T09:15:30.123456Z", data
-assert isinstance(data["Besluitmoment (Excel UTC)"],datetime.datetime), data
+assert data["Besluitmoment (exacte tijd, UTC)"]=="2026-12-12T09:15:30.123456Z", data
+assert isinstance(data["Besluitmoment"],datetime.datetime) and data["Besluitmoment"].hour==10, data
 assert data["Sectiestatus"]=="recorded"
 selection=dict(list(book["Selectie"].values)[1:])
-assert isinstance(selection["Gelezen op (Excel UTC)"],datetime.datetime) and isinstance(selection["Gelezen op (UTC)"],str)
+assert isinstance(selection["Gelezen op"],datetime.datetime) and isinstance(selection["Gelezen op (exacte tijd, UTC)"],str)
 `,await typed.path()]);
   await page.unroute("**"+path);
   // B1-F06: leaving the selection really aborts the pending request; the late answer is never shown.

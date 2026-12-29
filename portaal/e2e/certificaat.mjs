@@ -71,7 +71,7 @@ try {
   check("H6-102: conceptaanduiding blijft bij afdrukken zichtbaar", await page.locator(".certificaat.concept .cert-nummer").isVisible());
   await page.emulateMedia({ media: "screen" });
   check("Geen uitgifteknop in fase 1", await page.getByRole("button", { name: "Uitgeven", exact: true }).count() === 0);
-  await page.getByText("Nieuwe certificaatuitgifte wacht op de MES-kwaliteitsvrijgave in fase 7.", { exact: false }).waitFor();
+  await page.getByText("Dit is een concept. Een certificaat uitgeven kan nog niet", { exact: false }).waitFor();
   const token = await page.evaluate(() => localStorage.getItem("portaal.token"));
   const headers = { authorization: "Bearer "+token };
   const pad = "/certificaten/lots/"+lot.lotnummer;

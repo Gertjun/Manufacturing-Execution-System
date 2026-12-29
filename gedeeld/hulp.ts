@@ -95,8 +95,8 @@ const HULP: Partial<Record<Rol, Hulp>> = {
       {
         kop: "Te beoordelen",
         punten: [
-          "Batches die de ploegleider of het systeem in beoordeling zette: kies OK of NOK (met reden), of Herbewerken.",
-          "Daaronder: batches en lots die op een meting van Kwaliteit wachten. Het getal in het menu telt beide.",
+          "Batches die de ploegleider of het systeem in beoordeling zette: kies Vrijgeven, Afkeuren (met reden) of Herbewerken.",
+          "Daaronder: batches en lots die op een meting of keuring wachten. Het getal in het menu telt elke batch en elk lot één keer.",
         ],
       },
       {
@@ -105,7 +105,7 @@ const HULP: Partial<Record<Rol, Hulp>> = {
           "Kies op de startpagina de tegel Invoerscherm, of log in het invoerscherm zelf in. Alleen via die tegel neemt het invoerscherm je inlog uit de portalen over.",
           "Het invoerscherm opent op Keuringen: bij Nu te doen wat op een meting wacht (Meten) en wat klaarstaat voor een keuring (Keuring starten); bij Verwacht per dag wat eraan komt, met een geschatte tijd. Na het meten kies je:",
           "Vrijgeven: kan pas als alle verplichte metingen er zijn; daarna gaat de batch of het lot verder.",
-          "Afkeuren: met een reden; een batch krijgt NOK, een lot wordt geblokkeerd. Moet hij een stap opnieuw doen? Maak dan eerst een herbewerking in het portaal Kwaliteit en geef daarna de keuring vrij; hij gaat dan eerst terug naar die stap.",
+          "Afkeuren: met een reden; een batch wordt afgevoerd, een lot wordt geblokkeerd. Moet hij een stap opnieuw doen? Maak dan eerst een herbewerking in het portaal Kwaliteit en geef daarna de keuring vrij; hij gaat dan eerst terug naar die stap.",
           "Keuringen (TK, EK) kun je ook via de tegels onderaan starten; meet en beslis daarna zoals hierboven.",
           "Tikfout melden kan tot het besluit; iemand anders keurt de juiste waarde goed. Alleen meten kan zonder verbinding.",
         ],
@@ -126,15 +126,15 @@ const HULP: Partial<Record<Rol, Hulp>> = {
       {
         kop: "Lotpaspoort en certificaat",
         punten: [
-          "Lotpaspoort: vul het lotnummer in. Afwijkingen staan bovenaan; klik op een resultaat voor de meting en de correcties. Afdrukken kan.",
-          "Certificaat: vanuit het lotpaspoort. Uitgeven kan als het lot gereed is en voldoet; daarna Afdrukken of pdf.",
+          "Lotpaspoort: vul het lotnummer in. Bovenaan staat waar het lot uit bestaat; daaronder de afwijkingen (Details toont de meting en correcties) en de keuring.",
+          "Certificaat: vanuit het lotpaspoort het concept bekijken of een eerder certificaat afdrukken. Uitgeven kan nog niet.",
         ],
       },
       {
         kop: "Analyses",
         punten: [
-          "Kies boven de grafiek of tabel een product (het blauwe vak), of alle producten. Die keuze blijft op deze computer staan, ook in het lotpaspoort.",
-          "Productregelkaarten (onder 20 metingen voorlopig; de procesregelkaarten staan in Process Engineering), Afwijkingen en Grondstoffen terugzoeken. Bij een afwijking opent de link Regelkaart de kaart van dat veld. Elke tabel kan Naar Excel.",
+          "Kies boven de grafiek of tabel een product (rechtsboven), of alle producten. Die keuze blijft op deze computer staan, ook in het lotpaspoort.",
+          "Productregelkaarten (onder 20 metingen voorlopig; de procesregelkaarten staan in Process Engineering), Afwijkingen en Grondstoffen terugzoeken. Klik bij een afwijking op de meting: de regelkaart opent op dat product, met een cirkel om die meting. Elke tabel kan Naar Excel.",
         ],
       },
     ],
@@ -149,7 +149,7 @@ const HULP: Partial<Record<Rol, Hulp>> = {
         punten: [
           "Een herbewerking maak je bij de batch, in het lotpaspoort of bij Te beoordelen (portaal Kwaliteit). Een batch kan alleen terug zolang hij nog niet in een lot zit.",
           "Bij Herbewerkingen en afkeur zie je de stand en kun je een herbewerking intrekken.",
-          "Een batch in beoordeling zetten kan op de pagina van de batch. Het keurresultaat (OK of NOK) geeft Kwaliteit.",
+          "Een batch in beoordeling zetten kan op de pagina van de batch. Het besluit (vrijgeven of afkeuren) neemt Kwaliteit.",
         ],
       },
       {

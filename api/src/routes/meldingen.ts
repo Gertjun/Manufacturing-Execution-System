@@ -21,7 +21,8 @@ const Melding = Type.Object({
 
 // D186: actueel recht op de taak én op het product van de melding.
 // D204: een melding over werk voor Kwaliteit is een taak; die staat er zolang het werk open is, ook na 30 dagen, en niet langer.
-const VOOR_MIJ = `notification_permits($1,m.voor_rollen,m.product_id)
+// D207: niemand krijgt een melding van zijn eigen besluit.
+const VOOR_MIJ = `notification_permits($1,m.voor_rollen,m.product_id) AND m.actor_id IS DISTINCT FROM $1
   AND coalesce(notification_task_open($1,m.soort,m.bron_id,m.product_id), m.aangemaakt_op > now() - interval '${BEWAARTERMIJN}')`;
 // Gelezen zetten mag ook als het werk net is gedaan; anders krijgt iemand een fout op een knop die er nog stond.
 const TE_LEZEN = `notification_permits($1,m.voor_rollen,m.product_id) AND (m.aangemaakt_op > now() - interval '${BEWAARTERMIJN}'
@@ -41,7 +42,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       preHandler: meldingsrecht,
       schema: {
         tags: ["meldingen"],
-        description: `Meldingen voor mijn actuele bevoegdheden van de laatste ${BEWAARTERMIJN.replace(" days", " dagen")}, nieuwste eerst. Open werk voor Kwaliteit blijft staan tot het is gedaan.`,
+        description: `Meldingen voor mijn actuele bevoegdheden van de laatste ${BEWAARTERMIJN.replace(" days", " dagen")}, nieuwste eerst. Een melding over open werk staat er zolang het werk openstaat (D207).`,
         querystring: Type.Object({
           ongelezen: Type.Optional(Type.Boolean()),
           limiet: Type.Optional(Type.Integer({ minimum: 1, maximum: 500, default: 100 })),

@@ -116,6 +116,9 @@ try {
   });
   page.setDefaultTimeout(15000);
   page.on("pageerror",error=>console.error(error.message));
+  // D207: het bewijs zit achter "Technische gegevens"; de proef klapt dat onderdeel steeds open.
+  await page.addInitScript(() => new MutationObserver(() => document.querySelectorAll("details.mes-disclosure:not([open])").forEach((d) => {
+    if (d.textContent.startsWith("Technische gegevens")) d.open = true; })).observe(document, { childList: true, subtree: true }));
   await page.goto(url+"/portaal/#/login");
   await page.getByLabel("Gebruikersnaam").fill("kwaliteit1");
   await page.getByLabel("Wachtwoord").fill("demo");
@@ -144,7 +147,7 @@ contract=dict(zip(rows[0],rows[1]))
 assert contract["formation registration id"]==sys.argv[2], contract
 assert contract["formation binding id"]==sys.argv[3], contract
 assert contract["Vormingspoging"]==1, contract
-assert isinstance(contract["Meetgrens (Excel UTC)"],datetime.datetime), contract
+assert isinstance(contract["Meetgrens"],datetime.datetime), contract
 formation=dict(zip(*list(book["Lotvorming"].values)[:2]))
 assert formation["Werkopdracht"]==sys.argv[4], formation
 `,await download.path(),contract.formation_registration_id,contract.formation_binding_id,data.sections.formation.data.work_request_code]);

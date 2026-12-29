@@ -205,6 +205,7 @@ export const PaspoortRegel = Type.Object({
   registration_id: Type.Optional(Type.String({ format: "uuid" })),
   batch_of_lot: Type.String(),
   stap: Type.String(),
+  stapnaam: Type.Optional(Type.String()),
   poging: Type.Integer(),
   herbewerking_reden: OptTekst,
   veld: Type.String(),

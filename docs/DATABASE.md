@@ -4,9 +4,9 @@
 > `tools/schema_plaatje.py` (#100, D84). Niet met de hand wijzigen: `tests/test_schema_plaatje.sh` faalt als het niet bij is.
 > Opnieuw maken: `python3 tools/schema_plaatje.py "host=localhost user=postgres"`.
 > **Niet hier:** de regels in de database en waarom → `db/schema.sql` en [`DECISIONS.md`](../DECISIONS.md).
-> **Momentopname schema 0309:** tijdens conceptontwikkeling kan het actuele SQL-schema voorlopen; bij faseacceptatie en release wordt dit overzicht geverifieerd.
+> **Momentopname schema 0311:** tijdens conceptontwikkeling kan het actuele SQL-schema voorlopen; bij faseacceptatie en release wordt dit overzicht geverifieerd.
 
-Schema `fabriek`: 186 tabellen en 486 verbanden.
+Schema `fabriek`: 186 tabellen en 487 verbanden.
 
 ## Overzicht
 
@@ -372,6 +372,7 @@ erDiagram
     gebruiker ||--o{ measurement_correction_request : "requested_by"
     gebruiker ||--o{ measurement_note : "written_by"
     gebruiker ||--o{ measurement_unit_coherent_factor : "created_by"
+    gebruiker |o--o{ melding : "actor_id"
     gebruiker ||--o{ melding_gelezen : "gebruiker_id"
     gebruiker |o--o| operator : "gebruiker_id"
     gebruiker ||--o{ overdracht : "gebruiker_id"
@@ -821,7 +822,7 @@ erDiagram
 | [`measurement_note`](#measurement_note) | 5 | `gebruiker`, `waarde` |  |
 | [`measurement_unit`](#measurement_unit) | 5 | `quantity_kind` |  |
 | [`measurement_unit_coherent_factor`](#measurement_unit_coherent_factor) | 8 | `gebruiker`, `measurement_unit` | Migratie 0182: gecontroleerde receptberekeningen bij de werkvrijgave (#142, D106/D127). |
-| [`melding`](#melding) | 11 | `product` | Meldingen (sinds migratie 0007, versie 0.13.0) |
+| [`melding`](#melding) | 12 | `gebruiker`, `product` | Meldingen (sinds migratie 0007, versie 0.13.0) |
 | [`melding_gelezen`](#melding_gelezen) | 3 | `gebruiker`, `melding` |  |
 | [`onderhoud_log`](#onderhoud_log) | 9 |  |  |
 | [`operator`](#operator) | 5 | `gebruiker`, `rooster_ploeg` | Namenlijst waaruit operators na het inloggen kiezen. |
@@ -2227,6 +2228,7 @@ PK = sleutel, FK = verwijst naar een andere tabel, UK = uniek. Zonder "leeg" is 
 | `bron_id` | uuid | leeg |  |
 | `aangemaakt_op` | timestamptz |  |  |
 | `product_id` | uuid | FK leeg | `product` |
+| `actor_id` | uuid | FK leeg | `gebruiker` |
 
 ### melding_gelezen
 

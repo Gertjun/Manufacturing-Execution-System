@@ -10,6 +10,7 @@ import { BatchNummer, LotNummer, PaspoortRegel, RegistratieDetail, RegistratieKo
 
 import { measurementEvidenceColumns, measurementEvidenceJoin } from "./measurement-evidence.js";
 import { MeasurementEvidence } from "./schemas.js";
+import { withWorkContext } from "./work-context.js";
 
 const Lot = Type.Object({
   lotnummer: Type.String(),
@@ -23,6 +24,8 @@ const LOT_SQL = `
   SELECT l.lotnummer, l.status, l.aangemaakt_op, l.direct_product_id IS NOT NULL AS direct_lot,
          coalesce(array_agg(b.batchnummer ORDER BY b.batchnummer) FILTER (WHERE b.id IS NOT NULL), '{}') AS batches
     FROM lot l LEFT JOIN batch b ON b.lot_id = l.id`;
+
+const OptT = Type.Union([Type.Null(), Type.String()]);
 
 const routes: FastifyPluginAsyncTypebox = async (app) => {
   // #104/#105 (D130): lot uit een work request. Alleen met verbinding; de database toetst voltooide batches,
@@ -145,7 +148,8 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
           limiet: Type.Optional(Type.Integer({ minimum: 1, maximum: 500, default: 50 })),
         }),
         response: {
-          200: Type.Array(Type.Intersect([Lot, Type.Object({ afwijkingen: Type.Integer(), herbewerkingen: Type.Integer(), product: Type.Union([Type.String(), Type.Null()]) })])),
+          200: Type.Array(Type.Intersect([Lot, Type.Object({ afwijkingen: Type.Integer(), herbewerkingen: Type.Integer(), product: Type.Union([Type.String(), Type.Null()]),
+            product_name: Type.Optional(Type.Union([Type.String(), Type.Null()])), rework_open: Type.Optional(Type.Boolean()) })])),
         },
       },
     },
@@ -157,7 +161,9 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
                 (SELECT coalesce(array_agg(b.batchnummer ORDER BY b.batchnummer), '{}') FROM batch b WHERE b.lot_id = l.id) AS batches,
                 (SELECT count(*) FROM lotpaspoort p WHERE p.lotnummer = l.lotnummer AND p.markering <> 'ok') AS afwijkingen,
                 (SELECT count(*) FROM stapregistratie r WHERE r.lot_id = l.id AND r.herbewerking_start) AS herbewerkingen,
-                (SELECT min(pr.code) FROM lot_scope_products(l.id) b JOIN product pr ON pr.id = b.product_id) AS product
+                (SELECT min(pr.code) FROM lot_scope_products(l.id) b JOIN product pr ON pr.id = b.product_id) AS product,
+                (SELECT min(pr.naam) FROM lot_scope_products(l.id) b JOIN product pr ON pr.id = b.product_id) AS product_name,
+                EXISTS (SELECT 1 FROM herbewerking h WHERE h.lot_id = l.id AND h.status = 'open') AS rework_open
            FROM lot l
           WHERE ($1::text IS NULL OR l.lotnummer LIKE $1
              OR EXISTS (SELECT 1 FROM batch b WHERE b.lot_id = l.id AND b.batchnummer LIKE $1))
@@ -244,7 +250,6 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
 
   // Eén meting uit het lotpaspoort met alles eromheen (0.32.0, #56): de versies (met correcties), wie wat deed,
   // en het keurresultaat van de batch of de herbewerkingen van het lot.
-  const OptT = Type.Union([Type.Null(), Type.String()]);
   const OptN = Type.Union([Type.Null(), Type.Number()]);
   app.get(
     "/:lotnummer/meting",
@@ -406,6 +411,11 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
               partij: Type.String(), hoeveelheid: NulGetal(), eenheid: Type.Union([Type.Null(), Type.String()]),
               gecorrigeerd: Type.Boolean(),
             }), { description: "Gebruikte grondstofpartijen van het lot en zijn batches" }),
+            product: Type.Optional(OptT), product_name: Type.Optional(OptT), order: Type.Optional(OptT),
+            formed_by: Type.Optional(OptT), formed_at: Type.Optional(OptT), planned_batches: Type.Optional(Type.Union([Type.Null(), Type.Integer()])),
+            members: Type.Optional(Type.Array(Type.Object({ batch: Type.String(), recipe: OptT, recipe_revision: Type.Union([Type.Null(), Type.Integer()]) }),
+              { description: "Batches van het lot met hun recept (D207)" })),
+            inspections: Type.Optional(Type.Array(Type.Object({ registration_id: Type.String(), number: Type.String(), step: Type.String(), step_name: Type.String(), attempt: Type.Integer(), status: Type.String(), decided_by: OptT, decided_at: OptT }))),
           }),
         },
       },
@@ -417,7 +427,8 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
       if (!lot) throw niet("Lot");
       const regels = await lees<{ markering: string }>(
         app.db,
-        `SELECT lp.*, ${measurementEvidenceColumns} FROM lotpaspoort lp
+        `SELECT lp.*, ps.naam AS stapnaam, ${measurementEvidenceColumns} FROM lotpaspoort lp
+          LEFT JOIN processtap ps ON ps.code=lp.stap
           LEFT JOIN veld v ON v.code=lp.veld
           ${measurementEvidenceJoin("lp.registration_id", "v.id")}
           WHERE lp.lotnummer = $1 AND (NOT $2 OR lp.markering <> 'ok')
@@ -443,7 +454,19 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
           ORDER BY s.volgorde, 1, g.code`,
         [req.params.lotnummer],
       );
-      return { lotnummer: req.params.lotnummer, batches: lot.batches, aantal_afwijkingen: n, regels, grondstoffen } as never;
+      // D207: kop van het paspoort (product, order, wie het lot vormde) en het recept per batch; alleen om te tonen.
+      const [head] = await lees<{ product: string | null; product_name: string | null; order_code: string | null; planned_batches: number | null; formed_by: string | null; formed_at: Date | null }>(
+        app.db, "SELECT * FROM lot_passport_head($1)", [req.params.lotnummer]);
+      const inspections = await lees(app.db, `
+        SELECT r.id AS registration_id, coalesce(b.batchnummer, l.lotnummer) AS number, s.code AS step, s.naam AS step_name, r.poging AS attempt, k.status,
+               g.gebruikersnaam AS decided_by, to_char(k.besloten_op AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS decided_at
+          FROM keuring k JOIN stapregistratie r ON r.id = k.stapregistratie_id JOIN processtap s ON s.id = r.processtap_id
+          LEFT JOIN batch b ON b.id = r.batch_id JOIN lot l ON l.id = coalesce(r.lot_id, b.lot_id)
+          LEFT JOIN gebruiker g ON g.id = k.besloten_door WHERE l.lotnummer = $1 ORDER BY r.gestart_op, r.id`, [req.params.lotnummer]);
+      const members = (await withWorkContext(app.db, lot.batches.map((batch) => ({ batch }) as { batch: string; work_context?: { recipe: string | null; recipe_revision: number | null } }), (x) => x.batch))
+        .map((x) => ({ batch: x.batch, recipe: x.work_context?.recipe ?? null, recipe_revision: x.work_context?.recipe_revision ?? null }));
+      return { lotnummer: req.params.lotnummer, batches: lot.batches, aantal_afwijkingen: n, regels, grondstoffen, product: head?.product ?? null, product_name: head?.product_name ?? null, order: head?.order_code ?? null,
+        planned_batches: head?.planned_batches ?? null, formed_by: head?.formed_by ?? null, formed_at: head?.formed_at ? new Date(head.formed_at).toISOString() : null, inspections, members } as never;
     },
   );
 };

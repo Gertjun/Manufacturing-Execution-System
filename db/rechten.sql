@@ -1513,3 +1513,11 @@ BEGIN
      fabriek.product_lots_without_number() TO mes_app;
  END IF;
 END $$;
+
+-- 0311 (D207): kop van het lotpaspoort, alleen lezen; de API toetst eerst het leesrecht op het lot.
+DO $$
+BEGIN
+ IF EXISTS (SELECT 1 FROM fabriek.schema_versie WHERE nummer=311) THEN
+   GRANT EXECUTE ON FUNCTION fabriek.lot_passport_head(text) TO mes_app;
+ END IF;
+END $$;

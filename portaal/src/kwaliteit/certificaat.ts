@@ -93,7 +93,7 @@ export async function certificaat(lotnummer: string, nummer?: string) {
       h("div", { class: "knoppen-klein" },
         uit ? h("a", { class: "knop knop-stil", href: `#/kwaliteit/certificaat/${lotnummer}` }, "Concept") : null,
         h("button", { class: "knop", onclick: () => window.print() }, "Afdrukken of pdf"))),
-    !uit ? h("p", { class: "melding-inline geen-print" }, "Alleen-lezen. Nieuwe certificaatuitgifte wacht op de MES-kwaliteitsvrijgave in fase 7.") : null,
+    !uit ? h("p", { class: "melding-inline geen-print" }, "Dit is een concept. Een certificaat uitgeven kan nog niet; dat komt samen met de vrijgave van een lot door Kwaliteit.") : null,
     document_(c, uit),
   );
 }

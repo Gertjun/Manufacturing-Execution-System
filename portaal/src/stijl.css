@@ -58,6 +58,7 @@ body.wand #scherm h1, body.wand #scherm h2 { color: var(--wand-tekst); }
 .kop-rechts { display: flex; gap: var(--space-3); align-items: flex-end; flex-wrap: wrap; justify-content: flex-end; }
 .blok-kop { align-items: center; margin-bottom: var(--space-3); }
 .blok-kop > h2 { margin: 0; }
+.blok-kop.kop > :first-child { flex-basis: 8rem; }
 .terug { margin-bottom: var(--space-1); }
 .terug a::before { content: "← " / ""; }
 .blok { background: var(--vlak); border: 1px solid var(--lijn); border-radius: var(--radius-md); padding: 20px var(--space-5); margin-top: var(--space-4); }
@@ -555,21 +556,8 @@ body.wand .wand-stap { min-height: 0; overflow: hidden; }
 }
 
 /* Regelkaart */
-.regelkaart .rk-zone-2 { fill: var(--actie-vlak); }
-.regelkaart .rk-zone-3 { fill: var(--band-2); }
-.regelkaart .rk-lijn { fill: none; stroke: var(--reeks-1); stroke-width: 1.5; opacity: .6; }
-.regelkaart .rk-punt { fill: var(--reeks-1); }
-.regelkaart .rk-signaal { fill: var(--status-kritiek); stroke: var(--op-kleur); stroke-width: 1.5; }
-.regelkaart .rk-midden { stroke: var(--inkt); stroke-width: 1.5; }
-.regelkaart .rk-grens { stroke: var(--inkt-zacht); stroke-width: 1.5; stroke-dasharray: 6 4; }
-.regelkaart .rk-spec { stroke: var(--status-kritiek); stroke-width: 2; }
-.regelkaart .rk-label { font-size: var(--text-xs); }
 .regelkaart .raakvlak { fill: transparent; cursor: pointer; }
 .tip-signaal { color: var(--status-kritiek); }
-.rk-leg-punt, .rk-leg-signaal { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--reeks-1); margin-right: var(--space-1); vertical-align: middle; }
-.rk-leg-signaal { border-radius: 0; transform: rotate(45deg); background: var(--status-kritiek); }
-.rk-leg-grens, .rk-leg-spec { display: inline-block; width: 18px; border-top: 2px dashed var(--inkt-zacht); margin-right: var(--space-1); vertical-align: middle; }
-.rk-leg-spec { border-top: 2px solid var(--status-kritiek); }
 .tegel.let-op { border-left: var(--mes-linkeraccent) solid var(--status-waarschuwing); }
 
 /* Naar Excel */
@@ -645,11 +633,9 @@ label.knop:has(+ .verborgen:focus-visible) { outline: 3px solid var(--focus, var
 
 /* Periode met het gekozen product erachter (D55) */
 .filter-groep { display: flex; align-items: flex-end; gap: var(--space-3); flex-wrap: wrap; }
-/* Productkeuze (#93, D82, aangevuld D143 / W46-02-E): structuurblauw, zodat je ziet over welk product de cijfers gaan
-   zonder de gele betekenis "wacht of knelpunt"; voller blauw als er één product gekozen is. */
-.filter-product { background: var(--mes-structuur-vlak); border: 2px solid var(--mes-structuur); border-radius: var(--radius-sm); padding: var(--space-1) var(--space-2) var(--space-2); color: var(--mes-structuur); font-weight: 700; }
-.filter-product.gekozen { background: var(--mes-structuur); color: var(--vlak); }
-.filter-product select { font-weight: 400; }
+/* Productkeuze (#93, D82, D203): een donkere rand, zodat je ziet over welk product de cijfers gaan. */
+.filter-product select { border: 2px solid var(--mes-structuur); max-width: 16rem; }
+.filter-product.gekozen select { background: var(--mes-structuur-vlak); font-weight: 700; }
 
 /* Lotpaspoort: afwijking openklappen (#56) */
 .label-knop { display: inline-flex; align-items: center; gap: var(--space-1); background: none; border: 1px solid transparent; border-radius: var(--radius-sm); padding: var(--space-1); min-height: var(--doel-min); cursor: pointer; font: inherit; color: inherit; }
@@ -778,12 +764,14 @@ label.knop:has(+ .verborgen:focus-visible) { outline: 3px solid var(--focus, var
   .kop-rechts { justify-content: flex-start; }
   .blok { padding: var(--space-3); }
   .blok-kop { flex-wrap: nowrap; }
+  .blok-kop > .kop-rechts { flex: 0 0 auto; }
   .tegels { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tegel-getal { font-size: var(--text-xl); }
   .filters { gap: var(--space-3); }
   .filters select, .filter select { max-width: 100%; }
   .kiezer select { min-width: 0; }
   .filter.breed input { width: 100%; }
+  .filter-groep:has(.breed), .filter-groep > .filter.breed { width: 100%; }
 
   /* Tabellen als kaartjes: elke regel een kaart, elke cel "kop: waarde". */
   .stappenkeuze { display: grid; margin-bottom: var(--space-3); }
@@ -801,6 +789,7 @@ label.knop:has(+ .verborgen:focus-visible) { outline: 3px solid var(--focus, var
   .tabel.kaartjes td:not([data-kop])::before { content: none; }
   .tabel.kaartjes td:empty { display: none; }
   .tabel.kaartjes td .getal { text-align: left; }
+  .tabel.kaartjes :is(.label, a.sterk) { white-space: normal; }
   .tabel.kaartjes td:first-child { font-weight: 700; }
   .tabel.kaartjes td:last-child { padding-right: 0; }
   .tabel.kaartjes .knoppen-klein { justify-content: flex-start; }
@@ -935,11 +924,8 @@ label.knop:has(+ .verborgen:focus-visible) { outline: 3px solid var(--focus, var
 /* 139.3f: kwaliteitsgegevens versus specificatiedefinities; D114 accentbreedte. */
 @media screen {
   .kwaliteit-kaart, .kwaliteit-cijfer, .kwaliteit-definitie { border-radius: var(--mes-kaart-radius); min-width: 0; overflow-wrap: anywhere; }
-  /* 99: oranje alleen bij werk dat openstaat; een gewoon blok heeft geen accent. */
-  .kwaliteit-kaart.action-needed, .kwaliteit-cijfer.let-op { border-top: 3px solid var(--mes-uitvoering); }
   .kwaliteit-cijfer .tegel-getal { color: var(--mes-structuur); }
   .kwaliteit-cijfer.let-op .tegel-getal { color: var(--tol); }
-  .kwaliteit-kaart.kwaliteit-open { border-left: var(--mes-linkeraccent) solid var(--actie); }
   .kwaliteit-kaart .meer > summary { min-height: var(--doel-min); }
   .kwaliteit-kaart .feiten > div { min-width: 0; }
   .kwaliteit-kaart .feiten a { white-space: normal; overflow-wrap: anywhere; }
@@ -955,18 +941,8 @@ label.knop:has(+ .verborgen:focus-visible) { outline: 3px solid var(--focus, var
 .deel-storing { stroke: var(--grens); stroke-width: 1; }
 .blokje.deel-wacht, .blokje.reeks-tol { background: var(--mes-grafiek-tol); border: 1px solid var(--tol); }
 .blokje.deel-storing, .blokje.arcering-kritiek { background: repeating-linear-gradient(-45deg, var(--mes-grafiek-grens) 0 3px, var(--op-kleur) 3px 4.5px); border: 1px solid var(--grens); }
-.regelkaart .rk-zone-1 { fill: var(--mes-zone-1); }
-.regelkaart .rk-zone-2 { fill: var(--mes-zone-2); }
-.regelkaart .rk-zone-3 { fill: var(--mes-zone-3); }
-.regelkaart .rk-lijn { stroke: var(--mes-structuur); opacity: 1; }
-.regelkaart .rk-punt { fill: var(--mes-structuur); }
-.regelkaart .rk-signaal { fill: var(--grens); }
-.regelkaart .rk-spec, .grenslijn { stroke: var(--grens); fill: none; }
 .tolerantielijn { stroke: var(--tol); }
 .setting { stroke: var(--mes-grafiek-setting); }
-.rk-leg-punt { background: var(--mes-structuur); }
-.rk-leg-signaal { background: var(--grens); }
-.rk-leg-spec, .leg-lijn { border-top-color: var(--grens); }
 .leg-lijn.leg-tol { border-top-color: var(--tol); }
 .leg-lijn.leg-setting { border-top-color: var(--mes-grafiek-setting); }
 @media screen {
@@ -1020,13 +996,6 @@ label.knop:has(+ .verborgen:focus-visible) { outline: 3px solid var(--focus, var
   .engineering-revisiestatus.engineering-afgewezen::before { content: "⚠ " / ""; }
 }
 
-/* H3/H4: a stored assessment uses a frame, separate from the statistical diamond. */
-.regelkaart .rk-assessment-limit, .regelkaart .rk-assessment-tolerance { fill: none; stroke-width: 2; pointer-events: none; }
-.regelkaart .rk-assessment-limit { stroke: var(--grens); }
-.regelkaart .rk-assessment-tolerance { stroke: var(--tol); stroke-dasharray: 3 2; }
-.rk-leg-assessment-limit, .rk-leg-assessment-tolerance { display: inline-block; width: 12px; height: 12px; margin-right: var(--space-1); vertical-align: middle; border: 2px solid var(--grens); }
-.rk-leg-assessment-tolerance { border-color: var(--tol); border-style: dashed; }
-.deviation-state { display: inline-block; min-width: 14rem; }
 .regelkaart .rk-gap { stroke: var(--lijn-sterk); stroke-width: 1.5; stroke-dasharray: 2 4; }
 .rk-leg-gap { display: inline-block; height: 12px; border-left: 2px dotted var(--lijn-sterk); margin-right: var(--space-1); vertical-align: middle; }
 
@@ -1038,4 +1007,76 @@ label.knop:has(+ .verborgen:focus-visible) { outline: 3px solid var(--focus, var
 @media screen and (min-width: 600px) {
   .maintenance-log .tabel-kader { max-height: 28rem; overflow: auto; }
   .maintenance-log .tabel thead th { position: sticky; top: 0; z-index: 1; }
+}
+
+/* Kwaliteit volgens de goedgekeurde voorbeelden (D203, D207). */
+.figure-strip { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-7); padding: var(--space-3) var(--space-5); background: var(--vlak); border: 1px solid var(--lijn); border-radius: var(--mes-kaart-radius); }
+.figure-strip + .tabel-met-acties, .tabel-met-acties + .sub { margin-top: var(--space-4); }
+.figure-strip .tegel { display: inline-flex; align-items: baseline; gap: var(--space-2); padding: 0; border: 0; border-radius: 0; background: none; min-height: 0; }
+.figure-strip .tegel-getal { color: var(--mes-structuur); }
+.figure-strip .tegel-tekst { color: var(--inkt); }
+.figure-strip .alert .tegel-getal { color: var(--grens); }
+.figure-strip .attention .tegel-getal, .attention-text { color: var(--tol); }
+.figure-strip a.tegel .tegel-tekst { color: var(--actie); text-decoration: underline; }
+.split-main, .split-even { display: grid; gap: var(--space-4); margin-top: var(--space-4); align-items: stretch; }
+.split-main { grid-template-columns: minmax(0, 7fr) minmax(0, 3fr); }
+.split-even { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+:is(.split-main, .split-even) > .blok { margin-top: 0; min-width: 0; }
+.link-button { min-height: var(--doel-min); padding: 0 var(--space-3); border: 0; background: none; color: var(--actie); font: inherit; text-decoration: underline; cursor: pointer; }
+.sub-line { display: block; }
+.moment > span { white-space: nowrap; }
+.fact-line { display: flex; flex-wrap: wrap; max-width: none; margin: var(--space-1) 0 0; }
+.fact-line > span:not(:last-child)::after { content: "·"; margin: 0 var(--space-2); }
+.next-action { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3) var(--space-5); }
+.next-action > p { margin: 0; max-width: none; }
+.decision-buttons .knop { min-width: 8rem; }
+.origin-table a.sub-line { white-space: nowrap; }
+.kop:has(.fact-line) > div:first-child { flex: 1 1 0; min-width: 0; }
+.kop > .kop-rechts:has(.filter-groep) { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; }
+@media screen and (max-width: 1500px) { .deviations th .sorteer, .deviations th { white-space: normal; } .deviations :is(th, td) { padding-inline: var(--space-1); } .deviations .label { white-space: normal; } }
+.origin-table .material-use { display: block; }
+.origin-table a.sub-line { color: var(--inkt-zacht); }
+.origin-table a.sub-line { white-space: nowrap; }
+.kop:has(.fact-line) > div:first-child { flex: 1 1 0; min-width: 0; }
+.kop > .kop-rechts:has(.filter-groep) { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; }
+@media screen and (max-width: 1500px) { .deviations th .sorteer, .deviations th { white-space: normal; } .deviations :is(th, td) { padding-inline: var(--space-1); } .deviations .label { white-space: normal; } }
+.origin-table .material-use { line-height: 1.35; }
+.sub-section { margin-top: var(--space-5); }
+/* Uitklappers als laatste blok: geen dubbele lijn boven de eerste. */
+@media screen { .blok > .mes-disclosure:first-child { margin-top: 0; } .blok > .mes-disclosure:first-child > summary { border-top: 0; } .blok > .mes-disclosure:last-child { margin-bottom: 0; } }
+.chosen-row { background: var(--actie-vlak); }
+.chart-list .filter-knop { display: none; }
+.first-rows > .tabel-met-acties tbody tr:nth-child(n+9) { display: none; }
+.chart-list:not(.first-rows) > .tabel-met-acties .tabel-kader { max-height: 30rem; overflow-y: auto; }
+.regelkaart .rk-band { fill: var(--vlak-2); }
+.regelkaart .rk-lijn { fill: none; stroke: var(--mes-grafiek-reeks); stroke-width: 1.5; }
+.regelkaart .rk-punt { fill: var(--mes-structuur); }
+.regelkaart .rk-signaal, .regelkaart .rk-tol { fill: var(--status-waarschuwing); }
+.regelkaart .rk-out { fill: var(--grens); }
+.regelkaart .rk-midden { stroke: var(--inkt); stroke-width: 2; }
+.regelkaart .rk-grens { stroke: var(--lijn-sterk); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.regelkaart .rk-spec { stroke: var(--grens); stroke-width: 2; }
+.regelkaart .rk-origin { fill: none; stroke: var(--actie); stroke-width: 3; }
+.regelkaart .as-tekst, .regelkaart .rk-label { font-size: var(--text-sm); fill: var(--inkt-zacht); }
+.regelkaart .rk-midden-label { fill: var(--inkt); font-weight: 700; }
+.regelkaart .rk-spec-label { fill: var(--grens); font-weight: 700; }
+.chart-plot > svg { width: 100%; height: auto; display: block; }
+.chart-legend { flex-wrap: wrap; color: var(--inkt); margin-block: var(--space-2); }
+@media screen and (max-width: 1100px) { .split-main, .split-even { grid-template-columns: minmax(0, 1fr); } .figure-strip { gap: var(--space-2) var(--space-5); padding: var(--space-3); } }
+@media screen and (max-width: 599px) { .origin-table td:nth-child(2) { min-height: 3em; } .decision-buttons, .decision-buttons > * { width: 100%; } .decision-buttons .knop { width: 100%; } }
+
+/* Papier (58, 59): alle kolommen passen op de breedte van het blad en de koppen staan op elke bladzijde. */
+@media print {
+  .split-even, .split-main { display: block; }
+  :is(.split-main, .split-even) > .blok { margin-top: var(--space-4); }
+  .tabel.tabel :is(th, td) { font-size: 8.5pt; }
+  .tabel thead { display: table-header-group; break-inside: avoid; }
+  .tabel :is(th, td), .tabel td.kort { white-space: normal; overflow-wrap: break-word; padding: var(--space-1); }
+  /* Een knop in de kop houdt de browser tegen om de koppen te herhalen; op papier is het gewone tekst. */
+  .tabel th .sorteer { display: contents; }
+  .tabel :is(.label, a.sterk) { white-space: normal; }
+  .tabel :is(th, td):is(:first-child, :last-child) { padding-inline: var(--space-1); }
+  .label-knop, .link-button, .excel-knop, .filter-knop { display: none !important; }
+  .first-rows tbody tr { display: table-row !important; }
+  summary, h2 { break-after: avoid; }
 }

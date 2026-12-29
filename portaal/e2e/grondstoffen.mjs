@@ -92,12 +92,12 @@ try {
       LEFT JOIN fabriek.batch b ON b.id = r.batch_id
       JOIN fabriek.lot l ON l.id = coalesce(r.lot_id, b.lot_id) WHERE l.lotnummer = $1`, [lotnummer]);
   await lotLink.click();
-  await page.getByRole("heading", { name: "Grondstoffen" }).waitFor();
-  const gsBlok = page.locator("section, .blok", { has: page.getByRole("heading", { name: "Grondstoffen", exact: true }) }).last();
+  await page.getByRole("heading", { name: "Waar bestaat dit lot uit?" }).waitFor();
+  const gsBlok = page.locator("#lot-origin");
   await gsBlok.locator("tbody tr").first().waitFor({ timeout: 10000 }).catch(() => {});
-  const gsRijen = await gsBlok.locator("tbody tr").count();
+  const gsRijen = await gsBlok.locator(".material-use").count();
   check(`Lotpaspoort ${lotnummer} toont alle grondstoffen van het lot en zijn batches`, gsRijen === gsLot.n && gsRijen >= 12, `${gsRijen} / ${gsLot.n}`);
-  if (process.env.MES_SCREENSHOTS === "review") await page.locator("section", { hasText: "Grondstoffen" }).screenshot({ path: `${SHOTS}/03-lotpaspoort.png` });
+  if (process.env.MES_SCREENSHOTS === "review") await gsBlok.screenshot({ path: `${SHOTS}/03-lotpaspoort.png` });
 } catch (e) {
   console.log("  AFGEBROKEN", e.message.split("\n")[0]);
   await shot("fout").catch(() => {});
