@@ -50,7 +50,7 @@ try {
   await page.getByLabel("Wachtwoord").fill("demo");
   await page.getByRole("button", { name: "Inloggen" }).click();
   await page.locator(".starttegel-productie").click();
-  await page.getByRole("heading", { name: "Productie", exact: true }).waitFor();
+  await page.getByRole("heading", { name: "Werkvoorraad", exact: true }).waitFor();
   await page.locator(".staptegel").first().waitFor();
   await shot("01-werkvoorraad");
   check("Ploegleider komt in het Portaal Productie", page.url().includes("#/productie"));
@@ -80,13 +80,13 @@ try {
     await route.fulfill({ json: onlyOpen ? [caseFixture] : [caseFixture, closedCase, handledCase] });
   });
   try {
-    await page.getByRole("link", { name: "Invoer ter beoordeling", exact: true }).click();
-    await page.getByRole("heading", { name: "Invoer ter beoordeling", exact: true }).waitFor();
+    await page.getByRole("link", { name: "Invoer om na te kijken", exact: true }).click();
+    await page.getByRole("heading", { name: "Invoer om na te kijken", exact: true }).waitFor();
     const caseCard = page.locator(".offline-zaak").first();
     await caseCard.waitFor();
     const summary = caseCard.locator("summary");
     const detail = caseCard.locator("pre");
-    check("H4-T03: neutrale titel en expliciet onbekend online/offline", (await page.locator("#scherm").innerText()).includes("niet betrouwbaar geregistreerd"));
+    check("H4-T03: neutrale titel, met wat er is gebeurd en waarom", /Stap starten door Testoperator op TEST-PC/.test(await caseCard.innerText()) && (await caseCard.innerText()).includes("Fictieve weigering"));
     check("H4-T04: technische route en payload standaard ingeklapt", !(await detail.isVisible()));
     await summary.focus();
     await page.keyboard.press("Enter");
@@ -99,7 +99,7 @@ try {
     await page.getByRole("button", { name: "Ook afgehandelde tonen" }).click();
     await page.locator(".case-state-rejected").waitFor();
     check("H4-T03: open, afgewezen en afgehandeld tekstueel onderscheiden",
-      (await page.locator(".case-state-open").innerText()).includes("Open – beoordeling nodig")
+      (await page.locator(".case-state-open").innerText()).includes("Nog na te kijken")
       && (await page.locator(".case-state-rejected").innerText()).includes("Afgewezen")
       && (await page.locator(".case-state-handled").innerText()).includes("Afgehandeld"));
     const closedCard = page.locator(".offline-zaak").nth(1);
@@ -122,11 +122,11 @@ try {
   await page.locator(".tip:not([hidden])").waitFor();
   await shot("03-doorlooptijden");
   check("Tooltip toont wachten en bewerking", /Wachten: .*Bewerking:/s.test(await page.locator(".tip").innerText()));
-  check("Tabel per stap heeft 21 rijen", (await page.locator(".blok").nth(1).locator("tbody tr").count()) === 21);
+  check("Tabel per stap heeft 21 rijen", (await page.locator("details", { hasText: "Per stap in cijfers" }).locator("tbody tr").count()) === 21);
   // #99: wachten op het lot en het totaal per lot in de tabel per week.
   const perWeek = page.locator("section", { has: page.getByRole("heading", { name: /^Doorlooptijd per/ }) });
   const weekKoppen = await perWeek.locator("thead th").allInnerTexts();
-  check("Doorlooptijd per week: wachten op het lot en totaal per lot", weekKoppen.includes("Wachten op het lot") && weekKoppen.includes("Totaal per lot"), weekKoppen.join(" | "));
+  check("Doorlooptijd per week: wachten op het lot en totaal per lot", weekKoppen.includes("Wachten op lot") && weekKoppen.includes("Totaal per lot"), weekKoppen.join(" | "));
 
   console.log("\nProductie per week");
   await page.getByRole("link", { name: "Productie per week" }).click();
@@ -237,12 +237,15 @@ try {
   const antwoordStilstand = page.waitForResponse(r => new URL(r.url()).pathname === "/analyse/stilstand" && r.ok());
   await page.goto(`${BASIS}/portaal/#/productie/stilstand`);
   const analyseStilstand = await (await antwoordStilstand).json();
-  await page.getByRole("heading", { name: "Stilstand per stap" }).waitFor();
+  await page.getByRole("heading", { name: "Hoe lang stond een stap stil?" }).waitFor();
   const openStilstand = analyseStilstand.lijst.filter(x => !x.eind_op).map(x => x.stap).sort();
-  const nuStil = await page.locator("section.stil-blok tbody tr").evaluateAll(rs => rs.map(r => r.cells[0].innerText.trim().split(/\s+/)[0]).sort());
+  // Het scherm noemt de naam van de stap; terug naar de code via de analyse.
+  const stepCode = text => analyseStilstand.per_stap.find(x => text.trim() === x.stapnaam || text.trim() === `${x.stapnaam} (${x.stap})`)?.stap ?? text;
+  const nuStil = await page.locator("section.stil-blok tbody tr").evaluateAll(rs => rs.map(r => r.cells[0].innerText));
+  nuStil.splice(0, nuStil.length, ...nuStil.map(stepCode).sort());
   check("Nu stil: lopende stilstanden komen overeen met de analyse", openStilstand.length > 0 && JSON.stringify(nuStil) === JSON.stringify(openStilstand), JSON.stringify({ nuStil, openStilstand }));
-  const rijen = await page.locator("section", { has: page.getByRole("heading", { name: "Stilstand per stap", exact: true }) }).locator("tbody tr").evaluateAll(rows => rows.map(r => ({
-    stap: r.cells[0].innerText.trim().split(/\s+/)[0], percentage: r.cells[6].innerText.trim()
+  const rijen = await page.locator("details", { hasText: "Per stap in cijfers" }).locator("tbody tr").evaluateAll(rows => rows.map(r => ({
+    stap: r.cells[0].textContent, percentage: r.cells[6].textContent.trim()
   })));
   const geldig = analyseStilstand.per_stap.filter(x => x.beschikbaarheid !== null);
   const minimum = Math.min(...geldig.map(x => x.beschikbaarheid));
@@ -250,12 +253,12 @@ try {
   const kandidaten = geldig.filter(x => x.beschikbaarheid === minimum);
   const verwachtPercentage = x => Math.round(x * 1000) / 10;
   check("Tabel toont alle beschikbare percentages", geldig.length > 1 && geldig.every(x => {
-    const rij = rijen.find(r => r.stap === x.stap);
+    const rij = rijen.find(r => stepCode(r.stap) === x.stap);
     return rij && Number(rij.percentage.replace("%", "").replace(",", ".").trim()) === verwachtPercentage(x.beschikbaarheid);
   }));
   if (minimum < 1) {
-    const stapLaagste = (await tegel.locator(".tegel-getal").innerText()).trim();
-    const tekst = (await tegel.locator(".tegel-tekst").innerText()).split(":").at(-1).trim();
+    const stapLaagste = stepCode((await tegel.locator(".tegel-tekst").innerText()).split(":").at(-1));
+    const tekst = (await tegel.locator(".tegel-getal").innerText()).trim();
     check("Laagste beschikbaarheid op onafgeronde waarden", kandidaten.some(x => x.stap === stapLaagste) && Number(tekst.replace("%", "").replace(",", ".").trim()) === verwachtPercentage(minimum));
   } else {
     check("Geen laagste-beschikbaarheidstegel bij volledige beschikbaarheid", await tegel.count() === 0);
@@ -268,18 +271,19 @@ try {
     const p = /^(?:(\d+) d)?\s*(?:(\d+) u)?\s*(?:(\d+) min)?$/.exec(t);
     return p && t ? Number(p[1] ?? 0) * 1440 + Number(p[2] ?? 0) * 60 + Number(p[3] ?? 0) : null;
   };
-  const durationCells = await page.locator("main .duration-value").evaluateAll(els => els.map(e => ({ text: e.innerText.trim(), sort: e.dataset.sort ?? null })));
+  const durationCells = await page.locator("main .duration-value").evaluateAll(els => els.map(e => ({ text: e.textContent.trim(), sort: e.dataset.sort ?? null })));
   check("Duur: elke duurcel heeft een ruwe sorteersleutel en leesbare d/u/min-tekst",
     durationCells.length > 0 && durationCells.every(c => c.sort !== null && (c.sort === "" ? c.text === "—" : durationTextToMinutes(c.text) === Math.max(0, Math.round(Number(c.sort))))),
     JSON.stringify(durationCells.filter(c => c.sort === null || (c.sort !== "" && durationTextToMinutes(c.text) !== Math.max(0, Math.round(Number(c.sort))))).slice(0, 5)));
   const perStepRaw = analyseStilstand.per_stap.flatMap(x => [x.storing, x.wachten, x.overig, x.gepland].map(String)).sort();
-  const perStepDom = (await page.locator("section", { has: page.getByRole("heading", { name: "Stilstand per stap", exact: true }) }).locator("tbody .duration-value").evaluateAll(els => els.map(e => e.dataset.sort))).sort();
+  const perStepDom = (await page.locator("details", { hasText: "Per stap in cijfers" }).locator("tbody .duration-value").evaluateAll(els => els.map(e => e.dataset.sort))).sort();
   check("Duur per stap: sorteersleutels gelijk aan de API-minuten", JSON.stringify(perStepDom) === JSON.stringify(perStepRaw));
   const openRaw = analyseStilstand.lijst.filter(x => !x.eind_op).map(x => String(x.minuten)).sort();
   const openDom = (await page.locator("section.stil-blok tbody .duration-value").evaluateAll(els => els.map(e => e.dataset.sort))).sort();
   check("Nu stil: lopende duur uit dezelfde ruwe minuten, met symbool naast de kop",
     JSON.stringify(openDom) === JSON.stringify(openRaw) && (await page.locator("section.stil-blok h2 .standstill-symbol[aria-hidden='true']").count()) === 1, JSON.stringify({ openDom, openRaw }));
-  const laatste = page.locator("section", { hasText: "Laatste 50 keer stilstand" });
+  const laatste = page.locator("details", { hasText: /^Laatste \d+ keer stilstand/ });
+  await laatste.locator("summary").click();
   await laatste.locator("thead th button.sorteer", { hasText: "Duur" }).click();
   const durationSortKeys = await laatste.locator("tbody tr").evaluateAll(rows => rows.map(r => r.cells[3].querySelector("[data-sort]")?.dataset.sort ?? null));
   const numericKeys = durationSortKeys.filter(k => k !== null && k !== "").map(Number);
@@ -305,8 +309,8 @@ try {
   longStandstill.per_stap[0].storing = 16494;
   await page.route("**/analyse/stilstand*", route => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(longStandstill) }));
   await page.reload();
-  await page.getByRole("heading", { name: "Stilstand per stap" }).waitFor();
-  const longCells = await page.locator("main .duration-value").evaluateAll(els => els.map(e => ({ text: e.innerText.trim(), sort: e.dataset.sort })));
+  await page.getByRole("heading", { name: "Hoe lang stond een stap stil?" }).waitFor();
+  const longCells = await page.locator("main .duration-value").evaluateAll(els => els.map(e => ({ text: e.textContent.trim(), sort: e.dataset.sort })));
   const findCell = minutes => longCells.find(c => c.sort === String(minutes))?.text;
   check("Meerdaagse duur toont dagen, uren en minuten (14527, 15566 lopend, 16494)",
     findCell(14527) === "10 d 2 u 7 min" && findCell(16494) === "11 d 10 u 54 min"

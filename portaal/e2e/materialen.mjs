@@ -165,9 +165,8 @@ try {
   await login("mes.engineer");
   await page.locator(".startpagina").waitFor();
   await page.goto(`${BASIS}/portaal/#/engineering/materialen`);
-  await page.getByRole("heading", { name: "MAT-GS-A — Grondstof A" }).waitFor();
-  const blok = await page.locator("section.blok").filter({ has: page.getByRole("heading", { name: "MAT-GS-A — Grondstof A" }) }).innerText();
-  check("Het materiaal toont zijn grondstof", blok.includes("grondstof GS-A — Grondstof A") && !/[0-9a-f]{8}-[0-9a-f]{4}-/.test(blok), blok.slice(0, 300));
+  const blok = await page.locator("tbody tr", { hasText: "MAT-GS-A" }).innerText();
+  check("Het materiaal toont zijn grondstof", blok.includes("GS-A — Grondstof A") && !/[0-9a-f]{8}-[0-9a-f]{4}-/.test(blok), blok.slice(0, 300));
   const keuzes = await page.getByLabel("Gekoppelde grondstof").evaluate((s) => [...s.options].map((o) => o.textContent));
   check("Een al gekoppelde grondstof is niet opnieuw te kiezen", keuzes[0] === "Geen" && !keuzes.some((k) => /^(GS-A|GS-B|HS-C) /.test(k)), keuzes.join("|") || "geen opties");
   await page.getByRole("button", { name: "Afmelden", exact: true }).first().click();
@@ -225,15 +224,14 @@ try {
   await login("mes.engineer");
   await page.locator(".startpagina").waitFor();
   await page.goto(`${BASIS}/portaal/#/engineering/recepten`);
-  await page.getByLabel("Product", { exact: true }).selectOption(source.product_id);
-  const card = page.locator("section.blok").filter({ has: page.getByRole("heading", { name: "E2E-GRENZEN", exact: true }) });
-  await card.getByText(/^Revisie 1 — Grenzen/).click();
-  await card.getByRole("button", { name: "Receptinhoud laden / vernieuwen", exact: true }).click();
-  await card.locator("details[data-record-key='section:parameters'] > summary").click();
+  await page.getByRole("link", { name: "E2E-GRENZEN revisie 1", exact: true }).click();
+  const card = page.locator(".recipe-page");
+  await card.locator(".recipe-nav [data-part='moc']").waitFor();
+  await card.locator(".recipe-nav [data-part='parameters']").click();
   const line = card.locator("[data-field='S1.2']");
   await line.waitFor();
-  const pane = await card.locator("details[data-record-key='section:parameters']").innerText();
-  check("Het recept wijst het meetveld zonder grens aan", pane.includes("1 meetveld zonder vastgelegde grens") && (await line.innerText()).includes("nog geen keuze gemaakt"), pane.slice(0, 300));
+  const pane = await card.locator("[data-part-view='parameters']").innerText();
+  check("Het recept wijst het meetveld zonder grens aan", pane.includes("1 meting zonder gekozen grens") && (await line.innerText()).includes("nog geen keuze gemaakt"), pane.slice(0, 300));
   await shot("02-grens-ontbreekt");
   await line.getByText("Grens kiezen voor S1.2").click();
   const how = line.getByLabel(/^Grens/).first();
@@ -251,10 +249,11 @@ try {
   await how.selectOption("own");
   await line.getByLabel("Ondergrens").fill("380");
   await line.getByLabel("Bovengrens").fill("440");
-  await line.getByLabel(/^Schaling/).selectOption("linear");
+  await line.getByLabel(/^Bij een andere grootte/).selectOption("linear");
   await line.getByRole("button", { name: "Vastleggen" }).click();
-  await card.locator("[data-field='S1.2'][data-limit-state='limit']").waitFor();
-  check("Een eigen meeschalende grens staat er en vervangt de reden", (await line.innerText()).includes("procesgrens 380 tot 440 kg, schaalt mee") && (await blockers()).length === 0, await line.innerText());
+  await line.waitFor({ state: "detached" });
+  const own = card.locator("[data-part-view='parameters'] summary", { hasText: "veld S1.2" });
+  check("Een eigen meeschalende grens staat er en vervangt de reden", (await own.innerText()).includes("procesgrens 380 tot 440 kg, schaalt mee") && (await blockers()).length === 0, await own.innerText());
   await shot("03-grens-vastgelegd");
   await page.getByRole("button", { name: "Afmelden", exact: true }).first().click();
 

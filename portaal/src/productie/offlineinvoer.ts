@@ -1,5 +1,6 @@
 import { formatDateTime, h, toon, vastHouden, melding, vraag, laden, disclosure } from "../../../gedeeld/ui";
 import { haal, stuur } from "../basis";
+import { kop } from "../kwaliteit/schermen";
 import { caseAction, caseSubject, type InputCaseContext } from "../../../gedeeld/input-case";
 
 // #120.5 (D124/C4): geweigerde handelingen uit de offline wachtrij, met oorspronkelijke inhoud en herkomst.
@@ -10,10 +11,10 @@ interface Zaak { id: string; source_path: string; payload: unknown; pc: string |
   context?: InputCaseContext | null; resolved_by: string | null; resolved_at: string | null; resolution_note: string | null; submitted_by?: string | null; origin_verified?: boolean | null }
 
 const tijd = (t: string | null) => formatDateTime(t) || "onbekend";
-const REDEN: Record<string, string> = { legacy_unplanned_batch_closed: "Ongeplande batch (route gesloten)", rejected_input: "Geweigerd door de server",
-  held_input_exception: "Uitzondering: middel kiezen met niet-verzonden invoer", leftover_input: "Achtergebleven invoer, doorgestuurd door een ploegleider",
+const REDEN: Record<string, string> = { legacy_unplanned_batch_closed: "Batch zonder opdracht", rejected_input: "Kon niet worden verwerkt",
+  held_input_exception: "Middel gekozen terwijl er nog invoer op de pc stond", leftover_input: "Achtergebleven invoer van een collega",
   equipment_reported: "Gebruikt middel gemeld zonder verbinding" };
-const STATUS: Record<string, string> = { open: "Open – beoordeling nodig", rejected: "Afgewezen", handled: "Afgehandeld" };
+const STATUS: Record<string, string> = { open: "Nog na te kijken", rejected: "Afgewezen", handled: "Afgehandeld" };
 // D166: geen weigering maar een uitzondering van een ploegleider; alleen nakijken en sluiten.
 const isException = (z: Zaak) => z.reason_code === "held_input_exception";
 // #169 pakket 1 (D167): niet verstuurde invoer van een afwezige collega; telt niet vanzelf mee.
@@ -33,13 +34,13 @@ const caseState = (status: string) => {
 
 export async function offlineInvoer(alleen_open = true): Promise<void> {
   const actueel = vastHouden();
-  toon(h("div", { class: "kop" }, h("h1", {}, "Invoer ter beoordeling")), laden());
+  toon(kop("Invoer om na te kijken"), laden());
   try {
     const zaken = await haal<Zaak[]>("/conflicten/offline-invoer?open=" + String(alleen_open));
     if (!actueel()) return;
     const afhandelen = async (z: Zaak, besluit: "rejected" | "handled") => {
       const r = await vraag(isReport(z) ? (besluit === "handled" ? "Akkoord: middel vastleggen" : "Niet akkoord")
-        : besluit === "rejected" ? "Afwijzen" : isException(z) ? "Uitzondering nagekeken" : "Afgehandeld buiten deze route", [
+        : besluit === "rejected" ? "Afwijzen" : isException(z) ? "Uitzondering nagekeken" : "Is al op een andere manier geregeld", [
         { naam: "reden", label: "Reden", type: "tekstvak", maxLengte: 500 },
         { naam: "wachtwoord", label: "Je wachtwoord (bevestiging)", type: "password" },
       ], isReport(z) ? (besluit === "handled" ? "Akkoord" : "Niet akkoord") : besluit === "rejected" ? "Afwijzen" : "Afgehandeld");
@@ -51,41 +52,45 @@ export async function offlineInvoer(alleen_open = true): Promise<void> {
         if (actueel()) await offlineInvoer(alleen_open);
       } catch (e) { if (actueel()) melding((e as Error).message, "fout"); }
     };
-    toon(h("div", { class: "kop" }, h("div", {}, h("h1", {}, "Invoer ter beoordeling"),
-        h("p", { class: "sub" }, "Handelingen van pc's die de server niet kon verwerken. Ook een weigering tijdens online werken kan hier staan. Online of offline ontstaan is bij bestaande zaken niet betrouwbaar geregistreerd. De oorspronkelijke invoer blijft bewaard; niets wordt automatisch verwerkt.")),
+    /** Wat er is gebeurd, per soort zaak. */
+    const story = (z: Zaak): (Node | null)[] => isException(z)
+      ? [h("p", {}, "Reden van de ploegleider: " + (z.reason ?? "geen uitleg")),
+          h("p", {}, `Op deze pc staat nog ${heldCount(z)} keer invoer die niet is verstuurd. Ga na wat dat was en of alles alsnog is vastgelegd.`)]
+      : isReport(z)
+      ? [h("p", {}, `Gemeld: ${reportOf(z).middel ?? "onbekend middel"} gebruikt voor ${reportOf(z).eis ?? "onbekende eis"}.`),
+          h("p", {}, "Waarom dit niet vanzelf is vastgelegd: " + (z.reason ?? "geen uitleg")),
+          reportFinal(z)
+            ? h("p", { class: "attention-text" }, "Dit middel kan niet worden vastgelegd, ook niet met akkoord. Kies Niet akkoord en laat de stap met verbinding afmaken.")
+            : h("p", {}, "Akkoord: het middel staat vast als gebruikt, op naam van de melder. Niet akkoord: er wordt niets vastgelegd en de stap blijft open.")]
+      : isLeftover(z)
+      ? [h("p", {}, `Doorgestuurd door ${z.submitted_by ?? "onbekend"}. Reden: ${z.reason ?? "geen uitleg"}`),
+          // G-169-B1 V03, G-169-B2 N01 en G-169-B3 N04: de persoon komt van de pc. Bevestigd betekent alleen dat de server rond dat
+          // tijdstip een inlog of sessie van die persoon op deze pc zag, zonder inlog van een ander ertussen; de inhoud blijft van de pc.
+          z.origin_verified
+            ? h("p", {}, "Deze persoon was rond dat tijdstip als laatste op deze pc ingelogd (tijd volgens de pc).")
+            : h("p", { class: "attention-text" }, "Niet zeker is dat deze persoon rond dat tijdstip op deze pc werkte."),
+          h("p", {}, "Deze invoer telt niet mee. Laat de collega de waarden zo nodig zelf opnieuw invoeren.")]
+      : [h("p", {}, "Waarom niet verwerkt: " + (z.reason ?? "geen uitleg"))];
+    const buttons = (z: Zaak) => isReport(z)
+      ? [reportFinal(z) ? null : h("button", { class: "knop knop-hoofd", onclick: () => afhandelen(z, "handled") }, "Akkoord"),
+          h("button", { class: "knop", onclick: () => afhandelen(z, "rejected") }, "Niet akkoord")]
+      : [h("button", { class: isException(z) ? "knop knop-hoofd" : "knop", onclick: () => afhandelen(z, "handled") }, isException(z) ? "Nagekeken" : "Is al geregeld"),
+          isException(z) ? null : h("button", { class: "knop", onclick: () => afhandelen(z, "rejected") }, "Afwijzen")];
+    toon(kop("Invoer om na te kijken", "Invoer die niet vanzelf kon worden verwerkt en nu niet meetelt. Je eigen invoer kijkt een ander na.",
         h("button", { class: "knop", onclick: () => offlineInvoer(!alleen_open) }, alleen_open ? "Ook afgehandelde tonen" : "Alleen open tonen")),
-      zaken.length ? h("div", {}, zaken.map(z => h("section", { class: "blok mes-kaart-uitvoering offline-zaak" },
-        h("h2", {}, caseSubject(z)),
-        h("p", {}, h("strong", {}, caseAction(z)), ` · ${REDEN[z.reason_code] ?? "Onbekende reden"}`),
-        h("p", {}, caseState(z.status)),
-        h("p", { class: "sub" }, `${z.user ?? "onbekende gebruiker"} (${z.operator ?? "onbekende naam"}) op ${z.pc ?? "onbekende pc"}`),
-        ...(isException(z) ? [h("p", {}, `Vastgelegd: ${tijd(z.received_at)}`), h("p", {}, "Reden van de ploegleider: " + (z.reason ?? "geen uitleg")),
-          h("p", {}, `Op deze pc staat nog ${heldCount(z)} keer invoer die niet is verstuurd. Laat nagaan wat dat was en of alles alsnog is vastgelegd. Een ander dan de ploegleider die de uitzondering maakte, sluit deze zaak.`)]
-          : isReport(z) ? [h("p", {}, `Gemeld: ${reportOf(z).middel ?? "onbekend middel"} gebruikt voor ${reportOf(z).eis ?? "onbekende eis"} · tijd van de melding (volgens de pc): ${tijd(z.registered_at)} · ontvangen: ${tijd(z.received_at)}`),
-            h("p", {}, "Waarom de server het niet vanzelf vastlegde: " + (z.reason ?? "geen uitleg")),
-            reportFinal(z)
-              ? h("p", { class: "waarschuwing" }, "Dit middel kan niet worden vastgelegd, ook niet met akkoord. Sluit de zaak met Niet akkoord en laat de stap met verbinding afmaken.")
-              : h("p", {}, "Akkoord: het middel staat vast als gebruikt, op naam van de melder en met de tijd van de melding; daarna kan de stap worden afgerond. Niet akkoord: er wordt niets vastgelegd en de stap blijft open. Een ander dan de melder beslist.")]
-          : isLeftover(z) ? [h("p", {}, `Ingevoerd op het apparaat: ${tijd(z.registered_at)} · doorgestuurd: ${tijd(z.received_at)}`),
-            h("p", {}, `Doorgestuurd door ${z.submitted_by ?? "onbekend"}. Reden: ${z.reason ?? "geen uitleg"}`),
-            // G-169-B1 V03, G-169-B2 N01 en G-169-B3 N04: de persoon komt van de pc. Bevestigd betekent alleen dat de server rond dat
-            // tijdstip een inlog of sessie van die persoon op deze pc zag, zonder inlog van een ander ertussen; de inhoud blijft van de pc.
-            z.origin_verified
-              ? h("p", {}, "Herkomst: deze persoon was rond het tijdstip van de invoer (tijd volgens de pc) als laatste op deze pc ingelogd. De inhoud komt van de pc.")
-              : h("p", { class: "waarschuwing" }, "Herkomst volgens de pc. De server kan niet bevestigen dat deze persoon rond dit tijdstip op deze pc werkte."),
-            h("p", {}, "Deze invoer is nooit verstuurd en telt niet mee. Laat de collega de waarden zo nodig zelf opnieuw invoeren, of leg ze vast via de gewone correctieroute. Een ander dan wie haar doorstuurde, sluit deze zaak.")]
-          : [h("p", {}, `Ingevoerd op het apparaat: ${tijd(z.registered_at)} · ontvangen: ${tijd(z.received_at)}`), h("p", {}, "Reden van de server: " + (z.reason ?? "geen uitleg"))]),
-        disclosure("Oorspronkelijke invoer – technische details",
-          h("p", {}, `Technische route: ${z.source_path} · HTTP ${z.http_status} · ${z.reason_code}`),
-          h("pre", { class: "code" }, JSON.stringify(z.payload, null, 2))),
-        z.status === "open"
-          ? isReport(z)
-            ? h("div", { class: "knoppen" }, reportFinal(z) ? null : h("button", { class: "knop knop-hoofd", onclick: () => afhandelen(z, "handled") }, "Akkoord"),
-                h("button", { class: "knop", onclick: () => afhandelen(z, "rejected") }, "Niet akkoord"))
-            : h("div", { class: "knoppen" }, isException(z) ? null : h("button", { class: "knop", onclick: () => afhandelen(z, "rejected") }, "Afwijzen"),
-              h("button", { class: "knop", onclick: () => afhandelen(z, "handled") }, isException(z) ? "Nagekeken" : "Afgehandeld buiten deze route"))
-          : h("p", { class: "sub" }, `${isReport(z) ? (z.status === "handled" ? "Akkoord" : "Niet akkoord") : STATUS[z.status]} door ${z.resolved_by} op ${tijd(z.resolved_at)}: ${z.resolution_note}`))))
-        : h("p", { class: "leeg" }, alleen_open ? "Geen open zaken." : "Geen zaken."));
+      zaken.length ? h("div", { class: "case-list" }, zaken.map(z => h("section", { class: "blok offline-zaak" },
+        h("div", { class: "case-main" },
+          h("h2", {}, caseSubject(z)),
+          h("p", {}, h("strong", {}, caseAction(z)), ` door ${z.operator ?? z.user ?? "onbekend"} op ${z.pc ?? "onbekende pc"}, ${tijd(z.registered_at ?? z.received_at)}`),
+          h("p", { class: "sub" }, REDEN[z.reason_code] ?? "Onbekende reden"),
+          story(z),
+          disclosure("Technische gegevens",
+            h("p", {}, `Account ${z.user ?? "onbekend"} · ontvangen ${tijd(z.received_at)} · ${z.source_path} · HTTP ${z.http_status} · ${z.reason_code}`),
+            h("pre", { class: "code" }, JSON.stringify(z.payload, null, 2)))),
+        h("div", { class: "case-side" }, h("p", {}, caseState(z.status)),
+          z.status === "open" ? h("div", { class: "case-buttons" }, buttons(z))
+            : h("p", { class: "sub" }, `${isReport(z) ? (z.status === "handled" ? "Akkoord" : "Niet akkoord") : STATUS[z.status]} door ${z.resolved_by} op ${tijd(z.resolved_at)}: ${z.resolution_note}`)))))
+        : h("p", { class: "leeg" }, alleen_open ? "Er is niets om na te kijken." : "Er is nog nooit iets nagekeken."));
   } catch (e) {
     if (actueel()) toon(h("p", { class: "foutmelding", role: "alert" }, (e as Error).message));
   }

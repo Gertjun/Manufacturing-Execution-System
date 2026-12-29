@@ -829,14 +829,15 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   await inloggen("ploegleider1");
   await page.goto(`${BASIS}/portaal/#/productie/receptwijzigingen`);
   await page.getByRole("heading", { name: "Wijzigingen Control Recipe" }).waitFor();
-  const batchKnop = page.getByRole("button", { name: new RegExp("^" + wzNr) });
-  await batchKnop.waitFor();
-  check("Ploegleider ziet de gestarte batch met revisie 2 (startbaseline)", (await batchKnop.innerText()).includes("revisie 2"));
-  await batchKnop.click();
+  const batchPicker = page.getByLabel("Lopende batch");
+  await batchPicker.waitFor();
+  const wzOption = await batchPicker.locator("option", { hasText: wzNr }).getAttribute("value");
+  check("Ploegleider kan de gestarte batch kiezen", !!wzOption);
+  await batchPicker.selectOption(wzOption);
   const ctxBlok = page.locator("#wijziging-context");
-  await ctxBlok.getByRole("heading", { name: `CR-${wzNr} · actuele revisie 2` }).waitFor();
+  await ctxBlok.getByRole("heading", { name: `Wat wil je wijzigen in ${wzNr}?` }).waitFor();
   const drukRij = ctxBlok.locator("tr", { hasText: "DRUK · Procesgrens" });
-  check("Context toont huidige grens, klasse 3 en goedkeuring door Process Engineering",
+  check("Context toont huidige grens en goedkeuring door Process Engineering",
     (await drukRij.innerText()).includes("70 tot 90 bar") && (await drukRij.innerText()).includes("Process Engineering"));
   await drukRij.getByRole("button", { name: "Wijzigen" }).click();
   await dialoog().getByLabel(/^Nieuwe ondergrens/).fill("72");
@@ -858,8 +859,8 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   const aanvraagKaart = page.locator(".receptwijziging", { hasText: wzNr });
   await aanvraagKaart.waitFor();
   check("Aanvraag toont oude en nieuwe waarde met eenheid, klasse en processtap",
-    /Van 70 tot 90 bar naar 72 tot 88.5 bar/.test((await aanvraagKaart.innerText()).replace(/\s+/g, " ")) && (await aanvraagKaart.innerText()).includes("klasse 3")
-    && (await aanvraagKaart.innerText()).includes("processtap " + s2.code));
+    /Van 70 tot 90 bar naar 72 tot 88.5 bar/.test((await aanvraagKaart.innerText()).replace(/\s+/g, " ")) && (await aanvraagKaart.textContent()).includes("klasse 3")
+    && (await aanvraagKaart.textContent()).includes("processtap " + s2.code));
   check("Aanvrager ziet geen goedkeurknop op de eigen aanvraag", (await aanvraagKaart.getByRole("button", { name: /^Goedkeuren/ }).count()) === 0);
   await shot("12-receptwijziging-aanvraag");
 
@@ -873,7 +874,7 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   await page.getByRole("heading", { name: "Wijzigingen Control Recipe" }).waitFor();
   const teBeoordelen = page.locator(".receptwijziging", { hasText: wzNr });
   await teBeoordelen.waitFor();
-  check("Engineering Approver ziet geen aanvraagbare batches", (await page.getByRole("heading", { name: "Gestarte batches" }).count()) === 0);
+  check("Engineering Approver ziet geen aanvraagbare batches", (await page.getByLabel("Lopende batch").count()) === 0);
   await teBeoordelen.getByRole("button", { name: "Goedkeuren (Process Engineering)" }).click();
   await dialoog().getByLabel("Je wachtwoord (bevestiging)").fill("demo");
   await dialoog().getByRole("button", { name: "Goedkeuren" }).click();
@@ -887,7 +888,7 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   check("Goedkeuring activeert een nieuwe revisie; baselines blijven, Master Recipe ongewijzigd",
     wz && wz.baselines.join(",") === "release,start,change" && wz.grens === "72-88.5" && wz.mbr === "70", JSON.stringify(wz));
   await page.getByRole("button", { name: "Ook gesloten tonen" }).click();
-  await page.locator(".receptwijziging", { hasText: "Geactiveerd" }).waitFor();
+  await page.locator(".receptwijziging", { hasText: "Doorgevoerd" }).waitFor();
   check("Historie toont de geactiveerde aanvraag met besluit en nieuwe revisie",
     (await page.locator(".receptwijziging", { hasText: wzNr }).innerText()).includes("nieuwe revisie 3"));
 
@@ -954,10 +955,10 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   await inloggen("ploegleider1");
   await page.goto(`${BASIS}/portaal/#/productie/receptwijzigingen`);
   await page.getByRole("heading", { name: "Wijzigingen Control Recipe" }).waitFor();
-  await page.getByRole("button", { name: new RegExp("^" + wzNr) }).click();
-  await ctxBlok.getByRole("heading", { name: `CR-${wzNr} · actuele revisie 3` }).waitFor();
+  await page.getByLabel("Lopende batch").selectOption(wzOption);
+  await ctxBlok.getByRole("heading", { name: `Wat wil je wijzigen in ${wzNr}?` }).waitFor();
   const insRij = ctxBlok.locator("tr", { hasText: "I2 · instructietekst" });
-  check("Aanpasbare instructie als klasse 2 zonder goedkeuring", (await insRij.innerText()).includes("Geen (recept staat het toe)") && (await insRij.innerText()).includes("Fictief: matrijs voorverwarmen"));
+  check("Aanpasbare instructie als klasse 2 zonder goedkeuring", (await insRij.innerText()).includes("Niet nodig") && (await insRij.innerText()).includes("Fictief: matrijs voorverwarmen"));
   await insRij.getByRole("button", { name: "Wijzigen" }).click();
   check("Dialoog toont de huidige instructietekst", (await dialoog().getByLabel("Nieuwe instructietekst").inputValue()) === "Fictief: matrijs voorverwarmen");
   await dialoog().getByLabel("Nieuwe instructietekst").fill("Fictief: matrijs 10 minuten voorverwarmen");
@@ -1000,26 +1001,26 @@ print(",".join(d.data.decode() for d in decode(img)))`, `${SHOTS}/04-etiket.png`
   await inloggen("ploegleider1");
   await page.goto(`${BASIS}/portaal/#/productie/uitvoering`);
   await page.getByRole("heading", { name: "Batchuitvoering" }).waitFor();
-  const uitKaart = page.locator(`section[data-batch="${wzNr}"]`);
-  await uitKaart.locator(".label", { hasText: "Actief" }).waitFor();
-  check("Batchuitvoering toont de lopende batch met receptfasen", (await uitKaart.locator("tbody tr").count()) === 2);
+  const uitKaart = page.locator(`tr[data-batch="${wzNr}"]`);
+  await uitKaart.locator(".label", { hasText: "Loopt" }).waitFor();
+  check("Batchuitvoering toont de lopende batch met hoeveel stappen klaar zijn", /\d van 2/.test(await uitKaart.innerText()), await uitKaart.innerText());
   await uitKaart.getByRole("button", { name: "Vasthouden" }).click();
   await dialoog().getByLabel("Reden").fill("Fictief: lekkage controleren");
   await dialoog().getByLabel("Je wachtwoord (bevestiging)").fill("demo");
   await dialoog().getByRole("button", { name: "Vasthouden" }).click();
   await page.locator("#melding", { hasText: `${wzNr} wordt vastgehouden` }).waitFor();
-  await page.locator(`section[data-batch="${wzNr}"]`).locator(".label", { hasText: "Vastgehouden" }).waitFor();
+  await page.locator(`tr[data-batch="${wzNr}"]`).locator(".label", { hasText: "Vastgehouden" }).waitFor();
   const [hold] = await q(`SELECT h.reason,g.gebruikersnaam,h.released_at FROM fabriek.batch_execution_hold h JOIN fabriek.batch b ON b.id=h.batch_id
       JOIN fabriek.gebruiker g ON g.id=h.held_by WHERE b.batchnummer=$1`, [wzNr]);
   check("Database: batch vastgehouden met reden op naam van de ploegleider",
     hold && hold.reason === "Fictief: lekkage controleren" && hold.gebruikersnaam === "ploegleider1" && hold.released_at === null, JSON.stringify(hold));
   await shot("16-batch-vastgehouden");
-  await page.locator(`section[data-batch="${wzNr}"]`).getByRole("button", { name: "Vrijgeven" }).click();
+  await page.locator(`tr[data-batch="${wzNr}"]`).getByRole("button", { name: "Vrijgeven" }).click();
   await dialoog().getByLabel("Reden").fill("Fictief: geen lekkage");
   await dialoog().getByLabel("Je wachtwoord (bevestiging)").fill("demo");
   await dialoog().getByRole("button", { name: "Vrijgeven", exact: true }).click();
   await page.locator("#melding", { hasText: `${wzNr} vrijgegeven` }).waitFor();
-  await page.locator(`section[data-batch="${wzNr}"]`).locator(".label", { hasText: "Actief" }).waitFor();
+  await page.locator(`tr[data-batch="${wzNr}"]`).locator(".label", { hasText: "Loopt" }).waitFor();
   const [vrijH] = await q(`SELECT h.release_reason FROM fabriek.batch_execution_hold h JOIN fabriek.batch b ON b.id=h.batch_id WHERE b.batchnummer=$1`, [wzNr]);
   check("Database: vrijgegeven met reden", vrijH && vrijH.release_reason === "Fictief: geen lekkage", JSON.stringify(vrijH));
 

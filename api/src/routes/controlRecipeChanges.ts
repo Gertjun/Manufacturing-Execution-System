@@ -4,6 +4,7 @@ import type { FastifyRequest } from "fastify";
 import { persoonlijkeTransactie } from "../auth.js";
 import { personalSession } from "../modules/authorization/access.js";
 import { ApiFout } from "../fouten.js";
+import { lees } from "../db.js";
 
 // #120.6 (D124/C7): gecontroleerde wijzigingen van een gestarte Control Recipe. Matrix en regels in
 // docs/mes/CONTROL-RECIPE-EXECUTION.md §15. Geen actor, rol of scope uit de body: de persoonlijke
@@ -22,6 +23,9 @@ const Role = Type.Union([Type.Literal("engineering"), Type.Literal("quality")]);
 // Nieuwe waarde als object met exacte decimalen als tekst (null waar het recept geen grens kent);
 // de database controleert vorm, getallen, eenheid en gelijkheid (geen tweede validatielaag hier).
 const NewValue = Type.Object({}, { additionalProperties: true, maxProperties: 3 });
+
+interface Execution { batchnummer: string; phases: ({ last_registration_id?: string | null } & Partial<Omit<Moment, "id">>)[] }
+interface Moment { id: string; started_at: string; completed_at: string | null; performed_by: string }
 
 /** Herauthenticatie: denied/locked zijn retourwaarden; de transactie is gecommit (inlogpogingen blijven bewaard). */
 function confirmed<T extends { status: string }>(result: T): T {
@@ -79,7 +83,15 @@ const routes: FastifyPluginAsyncTypebox = async app => {
   app.get("/execution", { preHandler: personalSession, schema: { tags,
     description: "Vrijgegeven en lopende batches met Control Recipe: status (klaar, actief, vastgehouden, voltooid, afgebroken), fasen en vasthouden.",
     response: { 200: Type.Array(Data) } } },
-    async req => withWorkContext(app.db, await fn<{ batchnummer: string }[]>(req, "SELECT control_recipe_execution_overview() AS data", []), (b) => b.batchnummer));
+    async req => {
+      const batches = await fn<Execution[]>(req, "SELECT control_recipe_execution_overview() AS data", []);
+      // Punt 47: per fase wanneer en door wie. Alleen van registraties die de functie hierboven al aan deze persoon geeft.
+      const ids = batches.flatMap((b) => b.phases.flatMap((x) => x.last_registration_id ?? []));
+      const moments = new Map((ids.length ? await lees<Moment>(app.db, `SELECT r.id, r.gestart_op AS started_at, r.afgerond_op AS completed_at, o.naam AS performed_by
+          FROM stapregistratie r JOIN operator o ON o.id = r.operator_id WHERE r.id = ANY($1::uuid[])`, [ids]) : []).map(({ id, ...moment }) => [id, moment]));
+      for (const b of batches) for (const x of b.phases) if (x.last_registration_id) Object.assign(x, moments.get(x.last_registration_id));
+      return withWorkContext(app.db, batches, (b) => b.batchnummer);
+    });
   app.get("/execution/jobs/:id", { preHandler: personalSession, schema: { tags, params: Params,
     description: "Uitvoeringsstatus van één job order met Control Recipe (leeg zonder Control Recipe).", response: { 200: Type.Union([Data, Type.Null()]) } } },
     async req => fn(req, "SELECT control_recipe_execution_state($1) AS data", [req.params.id]));

@@ -52,12 +52,12 @@ try {
         await eq(".vraag input", "borderTopLeftRadius", "4px");
         if (frontend === "portaal") {
           await page.locator("dialog").evaluate(e => e.close());
-          await page.locator("#scherm").evaluate(el => { el.innerHTML = '<section class="blok operations-kaart"><div class="tegel operations-cijfer"><span class="tegel-getal">12</span></div><a class="staptegel open-acties">1 bezig</a><a class="staptegel knelpunt open-acties">5 klaar</a><a class="staptegel leeg-stap">Niets klaar</a></section>'; });
+          await page.locator("#scherm").evaluate(el => { el.innerHTML = '<section class="blok operations-kaart"><div class="tegel operations-cijfer"><span class="tegel-getal">12</span></div><a class="staptegel">1 bezig</a><a class="staptegel knelpunt">5 klaar</a><a class="staptegel leeg-stap">Niets klaar</a></section>'; });
           await eq(".operations-kaart", "borderTopWidth", "1px");
           await eq(".operations-cijfer", "borderTopWidth", "1px");
           await eq(".operations-cijfer .tegel-getal", "color", "rgb(11, 46, 89)");
-          await eq(".staptegel.open-acties:not(.knelpunt)", "borderLeftWidth", "6px");
-          await eq(".staptegel.open-acties:not(.knelpunt)", "borderLeftColor", "rgb(31, 95, 191)");
+          // Punt 143 (D208): alleen de drukste stap heeft een gekleurde rand.
+          await eq(".staptegel:not(.knelpunt, .leeg-stap)", "borderLeftWidth", "1px");
           await eq(".staptegel.knelpunt", "borderTopColor", "rgb(27, 36, 48)");
           assert.match(await style(".staptegel.knelpunt","boxShadow"), /rgb\(242, 194, 0\) 6px 0px 0px 0px inset/);
           await eq(".staptegel.leeg-stap", "backgroundColor", "rgba(0, 0, 0, 0)");

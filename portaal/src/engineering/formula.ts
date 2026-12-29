@@ -31,7 +31,7 @@ export function parseFormula(text: string, inputs: FormulaInput[]): ParseResult 
     if (c === "(") { lexemes.push({ kind: "open", at: i }); i++; continue; }
     if (c === ")") { lexemes.push({ kind: "close", at: i }); i++; continue; }
     if (CHARACTER[c]) { lexemes.push({ kind: "op", op: CHARACTER[c], at: i }); i++; continue; }
-    if (/[0-9]/.test(c)) return { ok: false, error: `Getal op positie ${i + 1}: een vast getal is een invoer van het soort Constante. Maak daar eerst een invoer voor en gebruik de code.` };
+    if (/[0-9]/.test(c)) return { ok: false, error: `Getal op positie ${i + 1}: een vast getal voeg je eerst toe bij deze regel. Gebruik daarna de code.` };
     const word = /^[A-Za-z0-9_-]+/.exec(text.slice(i))?.[0] ?? c;
     return { ok: false, error: `Onbekende invoer "${word}" op positie ${i + 1}. Gebruik een van: ${inputs.map(x => x.code).join(", ") || "(nog geen invoer)"}.` };
   }

@@ -824,7 +824,7 @@ const ONDERDEEL: Record<string, string> = { processtap: "Stap", veld: "Veld", ge
   inspection_wait_limit: "Wachttijd keuring", equipment: "Middel", equipment_asset_assignment: "Machine bij middel", equipment_capability: "Eigenschap van middel", equipment_capability_revision: "Eigenschap van middel, revisie",
   equipment_capacity: "Capaciteit van middel", equipment_class: "Middelklasse", equipment_class_assignment: "Klasse van middel", equipment_hierarchy: "Locatie of gebied",
   equipment_property_definition: "Middeleigenschap", equipment_status_history: "Technische status van middel", equipment_workstation: "Middel bij werkstation",
-  execution_input_case: "Invoer ter beoordeling", job_dispatch: "Werkuitgifte", job_dispatch_revocation: "Werkuitgifte ingetrokken", job_order: "Batchopdracht",
+  execution_input_case: "Invoer om na te kijken", job_dispatch: "Werkuitgifte", job_dispatch_revocation: "Werkuitgifte ingetrokken", job_order: "Batchopdracht",
   job_order_advance: "Werk naar voren gehaald", job_order_equipment_plan: "Middel bij opdracht", job_order_lot_assignment: "Batch in lot ingedeeld", job_order_personnel_plan: "Personeel bij opdracht",
   lot_execution_hold: "Lot vastgehouden", master_recipe: "Recept", master_recipe_version: "Receptrevisie", material_property_value: "Materiaaleigenschap", measurement_unit: "Eenheid",
   measurement_unit_coherent_factor: "Omrekenfactor eenheid", physical_asset: "Machine", product_lot_numbering: "Lotnummering", production_order: "Productieorder", quantity_dimension: "Dimensie",

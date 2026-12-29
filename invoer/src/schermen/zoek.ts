@@ -333,7 +333,7 @@ async function renderQueueScreen(reconcile: boolean) {
     }) }, "Bevestigen en versturen")) : null,
     // D167: alleen een ploegleider ziet hier inhoud en naam van een collega, om die invoer naar beoordeling te sturen.
     vanCollegas.length ? h("h2", {}, "Achtergebleven invoer van collega's") : null,
-    vanCollegas.length ? h("p", {}, "Deze invoer is niet verstuurd. Is de collega er zelf, laat hem dan inloggen en bevestigen. Is hij er niet, stuur de invoer dan met een reden naar Invoer ter beoordeling. De waarden tellen dan niet vanzelf mee en komen nooit op een andere naam.") : null,
+    vanCollegas.length ? h("p", {}, "Deze invoer is niet verstuurd. Is de collega er zelf, laat hem dan inloggen en bevestigen. Is hij er niet, stuur de invoer dan met een reden naar Invoer om na te kijken. De waarden tellen dan niet vanzelf mee en komen nooit op een andere naam.") : null,
     ...perCollega(vanCollegas).flatMap(([naam, rows]) => [
       h("h3", {}, `${naam} · ${rows.length === 1 ? "1 regel" : `${rows.length} regels`}`),
       h("ul", { class: "lijst achtergebleven" }, rows.map((a) => h("li", { class: "rij wachtrij-beoordeling" },
@@ -344,12 +344,12 @@ async function renderQueueScreen(reconcile: boolean) {
         const r = await vraag(`Invoer van ${naam} naar beoordeling`, [
           { naam: "reden", label: "Reden", type: "tekstvak", maxLengte: 500 },
           { naam: "wachtwoord", label: "Je wachtwoord (bevestiging)", type: "password" },
-        ], "Doorsturen", `De invoer van ${naam} wordt niet verwerkt en komt niet op een andere naam. Een ander dan jij beoordeelt hem bij Invoer ter beoordeling.`);
+        ], "Doorsturen", `De invoer van ${naam} wordt niet verwerkt en komt niet op een andere naam. Een ander dan jij beoordeelt hem bij Invoer om na te kijken.`);
         if (!r) return;
         try {
           const n = await forwardLeftover(rows, r.reden, r.wachtwoord);
-          if (!n) melding("Er is op deze pc geen regel bijgewerkt. Kijk in de lijst en bij Invoer ter beoordeling.", "info");
-          else melding(n === 1 ? "1 regel naar Invoer ter beoordeling gestuurd." : `${n} regels naar Invoer ter beoordeling gestuurd.`, "ok");
+          if (!n) melding("Er is op deze pc geen regel bijgewerkt. Kijk in de lijst en bij Invoer om na te kijken.", "info");
+          else melding(n === 1 ? "1 regel naar Invoer om na te kijken gestuurd." : `${n} regels naar Invoer om na te kijken gestuurd.`, "ok");
           if (current()) void wachtrijScherm();
         } catch (e) { melding((e as Error).message, "fout"); }
       }) }, `Invoer van ${naam} doorsturen`)),

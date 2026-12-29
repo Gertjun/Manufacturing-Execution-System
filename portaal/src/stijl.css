@@ -111,7 +111,6 @@ select, textarea, input[type="text"], input[type="password"], input[type="number
   .venster-lang .vraag { grid-template-columns: 1fr 1fr; align-items: start; }
   .venster-lang .vraag > :is(p, .wide) { grid-column: 1 / -1; }
 }
-.recipe-filters { align-items: end; }
 /* Productieorders (D206): links de lijst, rechts één order; dezelfde kolombreedtes in elk lot (69). */
 .order-layout { display: grid; grid-template-columns: minmax(18rem, 24rem) minmax(0, 1fr); gap: var(--space-4); align-items: start; margin-top: var(--space-4); }
 .order-layout .blok { margin-top: 0; }
@@ -180,7 +179,6 @@ select, textarea, input[type="text"], input[type="password"], input[type="number
 .job-note { display: block; width: fit-content; white-space: normal; margin-top: var(--space-1); }
 .assigned { display: inline-flex; align-items: center; gap: var(--space-2); margin: 0 var(--space-2) var(--space-1) 0; padding: 0 0 0 var(--space-3); border: 1px solid var(--lijn-sterk); border-radius: var(--radius-xs); font-weight: 700; }
 .assigned > .knop { border: 0; border-left: 1px solid var(--lijn); border-radius: 0; }
-.batch-choice { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .button-with-reason { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .work-context { margin: 0; font-weight: 700; }
 .tabel tbody tr:hover { background: var(--vlak-2); }
@@ -289,18 +287,16 @@ details.meer > summary { cursor: pointer; font-weight: 700; color: var(--actie);
 .blokje.deel-bewerking { background: var(--reeks-1); }
 .blokje.deel-wachten { background: var(--grafiek-grijs); }
 .rij-label { fill: var(--inkt); }
-.stappen-raster { display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--space-2); }
-.stappen-raster.lot { grid-template-columns: repeat(3, 1fr); max-width: 60%; }
+.stappen-raster { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: var(--space-2); }
 .staptegel { display: grid; gap: var(--space-1); background: var(--vlak); border: 1px solid var(--lijn); border-radius: var(--radius-md); padding: var(--space-3) var(--space-3); color: var(--inkt); text-decoration: none; min-height: 104px; }
 .staptegel:hover { border-color: var(--actie); }
-.staptegel .nr { font-size: var(--text-xl); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
 .staptegel .naam { font-weight: 700; }
 .staptegel .werk { color: var(--inkt-zacht); font-size: var(--text-sm); }
 .staptegel.knelpunt { border: 2px solid var(--inkt); box-shadow: inset var(--mes-linkeraccent) 0 0 var(--signaal); }
 .staptegel.leeg-stap { color: var(--inkt-zacht); background: transparent; }
 .staptegel.leeg-stap .naam { font-weight: 400; }
 .tussenkop { margin: var(--space-5) 0 var(--space-2); font-size: var(--text-md); color: var(--inkt-zacht); }
-@media (max-width: 900px) { .stappen-raster, .stappen-raster.lot { grid-template-columns: repeat(2, 1fr); max-width: none; } }
+@media (max-width: 599px) { .stappen-raster { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .getal-inline { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tabel a.sterk { white-space: nowrap; }
 
@@ -883,14 +879,10 @@ label.knop:has(+ .verborgen:focus-visible) { outline: 3px solid var(--focus, var
   .engineering-kaart .formulier-blok label:has(input[type=checkbox]) { display: flex; align-items: center; gap: var(--space-2); min-height: var(--doel-min); }
   .engineering-kaart .formulier-blok input[type=checkbox] { flex: none; width: 20px; height: 20px; accent-color: var(--actie); }
   .engineering-kaart .formulier-blok button { white-space: normal; max-width: 100%; }
-  .engineering-revisiestatus { background: var(--mes-structuur-vlak); border-radius: var(--radius-xs); padding: var(--space-2); color: var(--mes-structuur); }
   .engineering-boom { padding-inline-start: var(--space-4); }
   .engineering-boom > li { margin-block: var(--space-2); }
   .engineering-kaart pre { max-width: 100%; overflow-wrap: anywhere; }
   /* W07-UX09/10/11: leesbaar dossier, actuele status en review-matrix. */
-  .dossier-status { display: grid; gap: var(--space-1); padding: var(--space-3); border-radius: var(--radius-xs); background: var(--mes-structuur-vlak); }
-  .dossier-status.dossier-historical { background: var(--vlak-2); }
-  .dossier-status strong { font-size: var(--text-lg); color: var(--mes-structuur); }
   .snapshot-overview > details, .technical-details { margin-block: var(--space-2); }
   .snapshot-overview summary, .technical-details > summary { cursor: pointer; min-height: var(--doel-min); padding-block: var(--space-2); font-weight: 700; }
   .snapshot-overview ul { padding-inline-start: var(--space-4); }
@@ -913,8 +905,6 @@ label.knop:has(+ .verborgen:focus-visible) { outline: 3px solid var(--focus, var
   .operations-kaart, .operations-cijfer { border-radius: var(--mes-kaart-radius); min-width: 0; overflow-wrap: anywhere; }
   .operations-cijfer .tegel-getal { color: var(--mes-structuur); }
   .staptegel { border-radius: var(--mes-kaart-radius); min-width: 0; overflow-wrap: anywhere; }
-  .staptegel.open-acties:not(.knelpunt) { border-left: var(--mes-linkeraccent) solid var(--actie); }
-  .staptegel:not(.leeg-stap) .nr { color: var(--mes-structuur); }
   .route-scroll { border-radius: var(--mes-kaart-radius); }
   .route-tabel thead th { background: var(--mes-structuur-vlak); }
   .operations-kaart .tabel-kader { max-width: 100%; }
@@ -968,12 +958,7 @@ label.knop:has(+ .verborgen:focus-visible) { outline: 3px solid var(--focus, var
 
 /* W46-02-H: receptinhoud in genummerde secties met overzicht. */
 @media screen {
-  .content-overview { border: 1px solid var(--lijn); border-radius: var(--radius-xs); padding: var(--space-3); margin-block: var(--space-3); }
-  .content-steps { margin: var(--space-2) 0; padding-left: var(--space-5); }
-  .content-steps li { margin-block: var(--space-1); overflow-wrap: anywhere; }
-  .content-goto { background: none; border: 0; padding: var(--space-1) 0; font: inherit; font-weight: 700; color: var(--mes-structuur); text-decoration: underline; cursor: pointer; min-height: var(--doel-min); text-align: left; }
-  .content-goto:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
-  .content-warning-short, .content-warnings { color: var(--inkt); }
+  .content-warnings { color: var(--inkt); }
   .content-warnings { list-style: none; padding: var(--space-2) var(--space-3); margin: 0 0 var(--space-3); background: var(--signaal-vlak); border-left: var(--mes-linkeraccent) solid var(--status-waarschuwing); border-radius: var(--radius-xs); }
   .content-section > summary .content-short, .engineering-details summary .content-short { font-weight: 400; color: var(--inkt-zacht); }
   .content-group { margin-block: var(--space-3); }
@@ -990,11 +975,6 @@ label.knop:has(+ .verborgen:focus-visible) { outline: 3px solid var(--focus, var
   .formula-trial input { max-width: 14rem; min-height: var(--doel-min); }
 }
 
-/* Windows-hertest 6.1, bevinding 12: afgewezen ronde valt op (amber, teken en tekst). */
-@media screen {
-  .engineering-revisiestatus.engineering-afgewezen { color: var(--tol); background: var(--signaal-vlak); font-weight: 700; }
-  .engineering-revisiestatus.engineering-afgewezen::before { content: "⚠ " / ""; }
-}
 
 .regelkaart .rk-gap { stroke: var(--lijn-sterk); stroke-width: 1.5; stroke-dasharray: 2 4; }
 .rk-leg-gap { display: inline-block; height: 12px; border-left: 2px dotted var(--lijn-sterk); margin-right: var(--space-1); vertical-align: middle; }
@@ -1018,10 +998,11 @@ label.knop:has(+ .verborgen:focus-visible) { outline: 3px solid var(--focus, var
 .figure-strip .alert .tegel-getal { color: var(--grens); }
 .figure-strip .attention .tegel-getal, .attention-text { color: var(--tol); }
 .figure-strip a.tegel .tegel-tekst { color: var(--actie); text-decoration: underline; }
-.split-main, .split-even { display: grid; gap: var(--space-4); margin-top: var(--space-4); align-items: stretch; }
+.split-main, .split-even, .split-chart { display: grid; gap: var(--space-4); margin-top: var(--space-4); align-items: stretch; }
 .split-main { grid-template-columns: minmax(0, 7fr) minmax(0, 3fr); }
 .split-even { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-:is(.split-main, .split-even) > .blok { margin-top: 0; min-width: 0; }
+.split-chart { grid-template-columns: minmax(0, 4fr) minmax(0, 5fr); }
+:is(.split-main, .split-even, .split-chart) > .blok { margin-top: 0; min-width: 0; }
 .link-button { min-height: var(--doel-min); padding: 0 var(--space-3); border: 0; background: none; color: var(--actie); font: inherit; text-decoration: underline; cursor: pointer; }
 .sub-line { display: block; }
 .moment > span { white-space: nowrap; }
@@ -1062,13 +1043,13 @@ label.knop:has(+ .verborgen:focus-visible) { outline: 3px solid var(--focus, var
 .regelkaart .rk-spec-label { fill: var(--grens); font-weight: 700; }
 .chart-plot > svg { width: 100%; height: auto; display: block; }
 .chart-legend { flex-wrap: wrap; color: var(--inkt); margin-block: var(--space-2); }
-@media screen and (max-width: 1100px) { .split-main, .split-even { grid-template-columns: minmax(0, 1fr); } .figure-strip { gap: var(--space-2) var(--space-5); padding: var(--space-3); } }
+@media screen and (max-width: 1100px) { .split-main, .split-even, .split-chart { grid-template-columns: minmax(0, 1fr); } .figure-strip { gap: var(--space-2) var(--space-5); padding: var(--space-3); } }
 @media screen and (max-width: 599px) { .origin-table td:nth-child(2) { min-height: 3em; } .decision-buttons, .decision-buttons > * { width: 100%; } .decision-buttons .knop { width: 100%; } }
 
 /* Papier (58, 59): alle kolommen passen op de breedte van het blad en de koppen staan op elke bladzijde. */
 @media print {
-  .split-even, .split-main { display: block; }
-  :is(.split-main, .split-even) > .blok { margin-top: var(--space-4); }
+  .split-even, .split-main, .split-chart { display: block; }
+  :is(.split-main, .split-even, .split-chart) > .blok { margin-top: var(--space-4); }
   .tabel.tabel :is(th, td) { font-size: 8.5pt; }
   .tabel thead { display: table-header-group; break-inside: avoid; }
   .tabel :is(th, td), .tabel td.kort { white-space: normal; overflow-wrap: break-word; padding: var(--space-1); }
@@ -1080,3 +1061,77 @@ label.knop:has(+ .verborgen:focus-visible) { outline: 3px solid var(--focus, var
   .first-rows tbody tr { display: table-row !important; }
   summary, h2 { break-after: avoid; }
 }
+
+/* Manufacturing Operations volgens de goedgekeurde voorbeelden (D203, D208). */
+.staptegel .busiest { color: var(--inkt); font-weight: 700; }
+.current-work { margin: 0; }
+.work-table td p { margin: 0; max-width: 60ch; }
+.work-table td .attention-text { margin-top: var(--space-1); }
+.label-uitvoering-review { color: var(--tol); } /* naam-ok: bestaand voorvoegsel label-uitvoering- met de status */
+.batchuitvoering > .blok { margin-top: var(--space-4); }
+.batchuitvoering .fact-line .label { padding: 0; }
+.case-list { display: grid; gap: var(--space-4); }
+.case-list > .blok { margin: 0; }
+.offline-zaak { display: grid; grid-template-columns: minmax(0, 1fr) 14rem; gap: var(--space-3) var(--space-5); }
+.case-main > :is(h2, p) { margin: 0 0 var(--space-2); max-width: 90ch; }
+.case-side { display: grid; align-content: start; gap: var(--space-3); }
+.case-side > p { margin: 0; }
+.case-buttons { display: grid; gap: var(--space-2); }
+.paper-submit { align-items: center; margin-top: var(--space-4); }
+.paper-submit p { margin: 0; }
+.nalevering > h2 { margin-top: 0; }
+@media screen and (max-width: 839px) { .offline-zaak { grid-template-columns: minmax(0, 1fr); } .paper-submit { flex-wrap: wrap; } }
+.stil-blok + .tegels { margin-top: var(--space-4); }
+.nalevering { align-content: start; }
+
+/* Process Engineering volgens de goedgekeurde voorbeelden (D203, D208): onderdelen links, inhoud rechts. */
+.recipe-status-released { color: var(--ok); }
+.recipe-status-rejected { color: var(--grens); }
+:is(.recipe-status-draft, .recipe-status-in_review, .recipe-status-approved) { color: var(--tol); }
+:is(.recipe-status-superseded, .recipe-status-withdrawn) { color: var(--inkt-zacht); }
+.recipe-description { max-width: 90ch; }
+.recipe-rejection { margin-bottom: var(--space-3); padding-block: var(--space-3); }
+.recipe-rejection h2 { color: var(--grens); font-size: var(--text-md); margin: 0; }
+.recipe-rejection ul { margin: 0; }
+.recipe-layout { display: grid; grid-template-columns: 17rem minmax(0, 1fr); gap: var(--space-4); align-items: start; margin-top: var(--space-3); }
+.recipe-nav { display: grid; background: var(--vlak); border: 1px solid var(--lijn); border-radius: var(--mes-kaart-radius); overflow: hidden; }
+.recipe-nav button { display: grid; gap: 0 var(--space-2); min-height: var(--doel-min); padding: var(--space-1) var(--space-3); border: 0; border-bottom: 1px solid var(--lijn-zacht); background: none; color: var(--inkt); font: inherit; text-align: left; cursor: pointer; }
+.recipe-nav button:last-child { border-bottom: 0; }
+.recipe-nav button:hover { background: var(--vlak-2); }
+.recipe-nav button[aria-current] { background: var(--mes-structuur-vlak); color: var(--mes-structuur); }
+.recipe-nav button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.recipe-nav span { color: var(--inkt-zacht); font-size: var(--text-sm); }
+.recipe-nav .part-warning { color: var(--tol); }
+.recipe-content { margin: 0; }
+.recipe-section > h2 { margin-top: 0; outline: none; }
+.recipe-technical { margin-top: var(--space-3); }
+.recipe-instruction, .unit-conversion { padding-block: var(--space-3); border-bottom: 1px solid var(--lijn-zacht); }
+:is(.recipe-instruction, .unit-conversion) > p { margin: 0 0 var(--space-1); max-width: 90ch; }
+.recipe-rule { padding-bottom: var(--space-4); margin-bottom: var(--space-4); border-bottom: 1px solid var(--lijn); }
+.rule-formula { font-size: var(--text-lg); max-width: none; overflow-wrap: anywhere; }
+.release-blocker { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-4); padding-block: var(--space-2); border-bottom: 1px solid var(--lijn-zacht); }
+.release-blocker > p { margin: 0; }
+.check-filter { display: flex; align-items: center; gap: var(--space-2); min-height: var(--doel-min); }
+.check-filter input { width: 20px; height: 20px; }
+.recipe-snapshot-heading { margin-top: var(--space-5); }
+.engineering-boom, .engineering-boom ul { list-style: none; }
+.engineering-boom > li { margin-block: 0; }
+.link-button[aria-pressed="true"] { font-weight: 700; }
+@media screen and (max-width: 1100px) { .recipe-layout { grid-template-columns: minmax(0, 1fr); } .recipe-nav { grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); } }
+.snapshot-overview { display: grid; grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); gap: 0 var(--space-5); align-items: start; }
+.snapshot-overview > details[open] { grid-column: 1 / -1; }
+@media screen { .engineering-kaart > .engineering-details:last-child { margin-bottom: 0; } }
+@media screen {
+  /* Eén soort uitklapper binnen een recept (punt 24). */
+  .recipe-content details:not(.mes-disclosure) > summary { min-height: var(--doel-min); padding-block: var(--space-2); font-weight: 700; color: var(--mes-structuur); cursor: pointer; }
+  .recipe-content details > summary .content-short { font-weight: 400; color: var(--inkt-zacht); }
+  .recipe-content .engineering-details { margin-block: 0; }
+  .recipe-content h3 { margin-block: var(--space-4) 0; }
+  /* Meeschalen met het lot: één regel per grens of materiaal. */
+  .engineering-kaart :is(.lot-scale, .lot-material-scale) { display: grid; grid-template-columns: minmax(0, 1fr) 16rem 7rem; gap: var(--space-2) var(--space-4); align-items: end; max-width: none; margin: 0; padding-block: var(--space-2); border-bottom: 1px solid var(--lijn-zacht); }
+  .engineering-kaart :is(.lot-scale, .lot-material-scale) > p { margin: 0; align-self: center; }
+  .engineering-kaart :is(.lot-scale, .lot-material-scale) > .lot-mass:not([hidden]) { grid-column: 1 / -1; grid-row: 2; display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: var(--space-2) var(--space-4); align-items: end; }
+}
+@media screen and (min-width: 1101px) { .recipe-nav { position: sticky; top: calc(var(--bar-height) + var(--space-3)); } }
+@media screen and (max-width: 839px) { .engineering-kaart :is(.lot-scale, .lot-material-scale) { grid-template-columns: minmax(0, 1fr); } .engineering-kaart :is(.lot-scale, .lot-material-scale) > .lot-mass { grid-row: auto; } }
+@media screen and (max-width: 1100px) { .kop > .kop-rechts:has(> .filter) { flex: 0 1 auto; min-width: 0; } }

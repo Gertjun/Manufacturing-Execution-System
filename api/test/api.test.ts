@@ -889,6 +889,9 @@ describe("analyses voor Productie", () => {
     const metLot = dl.body.per_week.find((w: any) => w.lots >= 1);
     assert.ok(metLot.totaal_uren_mediaan !== null && metLot.wacht_op_lot_uren_mediaan !== null, JSON.stringify(metLot));
     assert.ok(metLot.totaal_uren_mediaan >= metLot.lot_uren_mediaan, JSON.stringify(metLot));
+    // D208 (punt 145): dezelfde medianen in hele minuten, op een tiende uur na gelijk aan de oude velden.
+    for (const [minutes, hours] of [["lot_minutes", "lot_uren_mediaan"], ["waiting_minutes", "wacht_op_lot_uren_mediaan"], ["total_minutes", "totaal_uren_mediaan"]])
+      assert.ok(Number.isInteger(metLot[minutes]) && Math.abs(metLot[minutes] - metLot[hours] * 60) <= 3.5, JSON.stringify([minutes, metLot]));
     const pr = await verzoek("GET", "/analyse/productie", t);
     assert.ok(pr.body.reduce((a: number, w: any) => a + w.batches_gestart, 0) >= 5);
     // #58: per dag, week of maand geeft andere groepen, maar dezelfde totalen; elk begin is een maandag of de eerste van de maand.
@@ -4835,6 +4838,8 @@ describe("#121 procedure-uitvoering API (instructies, vasthouden, ISA-88-status,
       const {rows:[{id:rework}]}=await beheerDb.query("INSERT INTO fabriek.herbewerking(batch_id,processtap_id,reden,aangemaakt_door) VALUES ($1,$2,'Fictief: opnieuw drogen',$3) RETURNING id",[b.id,laatste.id,kw?.id??(await beheerDb.query("SELECT id FROM fabriek.gebruiker LIMIT 1")).rows[0].id]);
       const u=await uitvoering();
       assert.deepEqual([u?.state,u?.rework?.status,u?.rework?.processtap_code,u?.rework?.reason,u?.job_status],["rework","open",laatste.code,"Fictief: opnieuw drogen","completed"],JSON.stringify(u));
+      // D208 (punt 47): per afgeronde fase wanneer en door wie; een fase zonder registratie heeft dat niet.
+      assert.ok(u.phases.some((x:any)=>x.status==="done")&&u.phases.every((x:any)=>x.last_registration_id?!!x.performed_by&&!!x.started_at&&(x.status!=="done"||!!x.completed_at):x.performed_by===undefined),JSON.stringify(u.phases));
       const p=await inPackage();
       assert.deepEqual([p?.rework,p?.ready_steps,p?.state],[{id:rework,processtap_code:laatste.code,reason:"Fictief: opnieuw drogen"},[laatste.code],"rework"]);
       assert.ok(Date.parse(p.valid_until)>Date.now(),"het einde van de werkvrijgave telt niet voor een herbewerking");

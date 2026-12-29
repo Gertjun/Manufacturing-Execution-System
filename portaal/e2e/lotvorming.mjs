@@ -54,19 +54,19 @@ try {
   await page.locator(".startpagina").waitFor();
   const [prdA] = await q("SELECT id FROM fabriek.product WHERE code = 'PRD-A'");
   await page.goto(`${BASIS}/portaal/#/engineering/recepten`);
-  await page.getByLabel("Product", { exact: true }).selectOption(prdA.id);
-  const recipe = page.locator("section.blok").filter({ has: page.getByRole("heading", { name: "MR-PRD-A", exact: true }) });
-  await recipe.getByText(/^Revisie \d+ — .* · Formeel vrijgegeven$/).first().click();
-  await recipe.getByRole("button", { name: "Receptinhoud laden / vernieuwen", exact: true }).first().click();
-  await recipe.getByRole("button", { name: /openklappen$/ }).first().click();
-  const lot = recipe.locator("details.content-section[data-record-key='section:lot']").first();
-  await lot.getByText("Vormingsfase: PS16", { exact: true }).waitFor();
-  const text = await lot.innerText();
-  check("Vormingsfase PS16 aangewezen", text.includes("Vormingsfase: PS16"));
-  check("Lotgewicht bij vorming schaalt op de gemeten batchmassa", /S16_2 · Procesgrens: Per gemeten massa/.test(text), text.slice(0, 300));
-  check("Lotgewicht in PS17 schaalt per aantal batches", /S17_2 · Procesgrens: Per aantal batches/.test(text));
-  check("Temperatuur blijft vast", /S16_1 · Doelwaarde: Vast/.test(text));
-  check("Geen ontbrekende grondslag of vormingsfase", !/zonder grondslag|Vormingsfase ontbreekt/.test(text));
+  await page.locator("#recipe-product").selectOption(prdA.id);
+  await page.locator("tbody tr", { hasText: "MR-PRD-A" }).filter({ hasText: "Vrijgegeven" }).first().getByRole("link").click();
+  await page.locator(".recipe-nav [data-part='moc']").waitFor();
+  const part = async (key) => { await page.locator(`.recipe-nav [data-part='${key}']`).click(); return page.locator(`[data-part-view='${key}']`); };
+  const lot = await part("lot");
+  await lot.getByText("De batches worden samengevoegd in: Processtap 16", { exact: true }).waitFor();
+  const lotText = await lot.innerText();
+  check("Geen ontbrekende keuze of stap van samenvoegen", !/zonder keuze|ontbreekt/.test(lotText), lotText.slice(0, 300));
+  const limits = await part("parameters");
+  const limitRow = (step, name) => limits.locator("tbody tr", { hasText: new RegExp(`^${step}\\s*${name}`) }).innerText();
+  check("Lotgewicht bij vorming schaalt op de gemeten batchmassa", /Per gemeten massa/.test(await limitRow("Processtap 16", "Gewicht")), await limitRow("Processtap 16", "Gewicht"));
+  check("Lotgewicht in PS17 schaalt per aantal batches", /Per aantal batches/.test(await limitRow("Processtap 17", "Gewicht")));
+  check("Temperatuur blijft vast", /Vast/.test(await limitRow("Processtap 16", "Temperatuur")));
   if (process.env.MES_SCREENSHOTS === "review") await lot.screenshot({ path: `${SHOTS}/01-receptinhoud-lot.png` });
 
   // #182 (D176): de receptgegevens vóór de start (werkpakket) zijn precies die van de registratie erna, voor elke lotstap in de testdata.
@@ -470,7 +470,7 @@ try {
   await row.locator(".veld-waarde").waitFor({ timeout: 20000 });
   check("Na herladen: de keuze staat er en er is niets meer te controleren", (await row.locator(".veld-waarde").innerText()).trim() === lateLine && (await verify.count()) === 0);
   await page.goto(`${BASIS}/portaal/#/productie/offline-invoer`);
-  const card = page.locator(".offline-zaak").filter({ hasText: "Uitzondering: middel kiezen met niet-verzonden invoer" });
+  const card = page.locator(".offline-zaak").filter({ hasText: "Middel gekozen terwijl er nog invoer op de pc stond" });
   await card.waitFor();
   const cardText = await card.innerText();
   check("Portaal: uitzondering zichtbaar met reden en alleen Nagekeken", cardText.includes("Reden van de ploegleider: Fictief: collega naar huis") && cardText.includes("mes.supervisor") &&
@@ -858,12 +858,12 @@ try {
   await reworkPage.getByRole("button", { name: "Inloggen" }).click();
   await reworkPage.locator(".startpagina").waitFor();
   await reworkPage.goto(`${BASIS}/portaal/#/productie/uitvoering`);
-  await reworkPage.getByLabel("Toon batches").selectOption("rework");
-  const reworkCard = reworkPage.locator(`section[data-batch="${reworked.batchnummer}"]`);
+  await reworkPage.getByLabel("Toon").selectOption("rework");
+  const reworkCard = reworkPage.locator(`tr[data-batch="${reworked.batchnummer}"]`);
   await reworkCard.waitFor();
   const reworkText = await reworkCard.innerText();
   check("Kaart toont Herbewerking open met stap en reden, niet Voltooid", reworkText.includes("Herbewerking open") && !reworkText.includes("Voltooid")
-    && reworkText.includes(`Herbewerking vanaf ${reworked.rework.processtap_code}`) && reworkText.includes(reworked.rework.reason), reworkText.slice(0, 300));
+    && reworkText.includes(`Herbewerking vanaf ${reworked.rework.processtap_name}`) && reworkText.includes(reworked.rework.reason), reworkText.slice(0, 300));
   // G-H1-B1-07 (D177): ook na een eerder kwaliteitsbesluit kan de ploegleider de herbewerking vasthouden en vrijgeven.
   const [finished] = await q(`SELECT b.id, b.batchnummer FROM fabriek.batch b JOIN fabriek.job_order j ON j.batch_id=b.id WHERE j.status='completed' AND b.status='in_productie' AND fabriek.batch_rework(b.id) IS NULL
     AND NOT EXISTS (SELECT 1 FROM fabriek.stapregistratie r WHERE r.batch_id=b.id AND r.status='open') AND NOT EXISTS (SELECT 1 FROM fabriek.batch_execution_hold h WHERE h.batch_id=b.id) ORDER BY b.batchnummer DESC LIMIT 1`);
@@ -873,7 +873,7 @@ try {
   check("07 voltooide batch zonder herbewerking blijft niet vast te houden", withoutRework.status === 409, JSON.stringify(withoutRework));
   await q("INSERT INTO fabriek.herbewerking(batch_id,processtap_id,reden,aangemaakt_door) SELECT $1,(SELECT processtap_id FROM fabriek.stapregistratie WHERE batch_id=$1 ORDER BY gestart_op DESC LIMIT 1),'Fictief: nakijken',id FROM fabriek.gebruiker WHERE gebruikersnaam='mes.quality.approver'", [finished.id]);
   await reworkPage.goto(`${BASIS}/portaal/#/`); await reworkPage.goto(`${BASIS}/portaal/#/productie/uitvoering/${finished.batchnummer}`);
-  const heldCard = reworkPage.locator(`section[data-batch="${finished.batchnummer}"]`);
+  const heldCard = reworkPage.locator(`[data-batch="${finished.batchnummer}"]`);
   for (const [button, confirm, after] of [["Vasthouden", "Vasthouden", "Vrijgeven"], ["Vrijgeven", "Vrijgeven", "Vasthouden"]]) {
     await heldCard.getByRole("button", { name: button, exact: true }).click();
     const box = reworkPage.getByRole("dialog"); await box.locator("textarea").fill("Fictief: navraag"); await box.locator("input[type=password]").fill("demo");

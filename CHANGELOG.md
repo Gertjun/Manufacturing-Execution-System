@@ -7,6 +7,19 @@ Eén versienummer voor het hele platform (`MAJOR.MINOR.PATCH`, D88). Nog niet ui
 
 ## Unreleased
 
+- Schermen volgens het goedgekeurde voorbeeld, deel 5: Manufacturing Operations en Process Engineering (D208, #196, #197, geen databasewijziging):
+  - Batchuitvoering: één lijst met al het uitgegeven werk, wat aandacht vraagt bovenaan. Klik op een batch voor alle stappen met tijden en personen.
+  - Eén woord per stand: Klaar om te starten, Loopt, Vastgehouden door de ploegleider, In beoordeling bij Kwaliteit, Herbewerking open.
+  - Werkvoorraad past op één scherm. Doorlooptijden, Productie per week en Stilstand staan naast elkaar in plaats van onder elkaar; lange tabellen zijn ingeklapt.
+  - Doorlooptijd per week rekent met minuten in plaats van tienden van uren. Overal "6 min" in plaats van "06 min".
+  - Ploegoverdracht: de nieuwste ploeg bovenaan, en bij open werk staat van welk moment die lijst is.
+  - "Invoer ter beoordeling" heet "Invoer om na te kijken": per regel wat er gebeurde, waarom het niet verwerkt is en rechts de knoppen.
+  - Wijzigingen Control Recipe: open aanvragen eerst, de batch kies je uit een lijst.
+  - Process Engineering, Overzicht: welke recepten nog iets nodig hebben en wie aan de beurt is, in plaats van het menu nog eens.
+  - Master Recipes: één lijst met alle recepten, en één pagina per revisie met links de onderdelen. Alles laadt vanzelf; Indienen ter beoordeling staat bovenaan. Een vrijgegeven recept staat in tabellen.
+  - Een rekenregel staat als één blok: de formule en wat elke code betekent.
+  - Receptbeoordelingen: bovenaan wat jij moet doen; per ronde één tabel met wie wat besloot en waarom.
+  - Materialen en Eenheden: een lijst met de gegevens van het gekozen materiaal, en omrekeningen als leesbare zin.
 - Schermen volgens het goedgekeurde voorbeeld, deel 4: Kwaliteit en regelkaarten (D207, #158, #196, #197, migraties 0310 en 0311):
   - Lotpaspoort: product en order bovenaan, "Waar bestaat dit lot uit?" in één tabel, daaronder de afwijkingen naast de eindkeuring. Een lot met een open herbewerking heet niet meer zomaar gereed.
   - Lotpaspoort op papier: alle kolommen passen op het blad en de kolomkoppen staan op elke bladzijde.

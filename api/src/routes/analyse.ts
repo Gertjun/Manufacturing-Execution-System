@@ -427,6 +427,8 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
                 lots: Type.Integer(),
                 lot_uren_mediaan: NulGetal(),
                 wacht_op_lot_uren_mediaan: Type.Optional(NulGetal({ description: "Gemiddeld per lot hoe lang de batches na hun laatste batchstap op het samenstellen wachtten; mediaan over de lots (#99)" })),
+                ...Object.fromEntries(["batch_minutes", "lot_minutes", "waiting_minutes", "total_minutes"].map((name) =>
+                  [name, Type.Optional(Type.Union([Type.Null(), Type.Integer()], { description: "Dezelfde mediaan in hele minuten" }))])),
                 totaal_uren_mediaan: Type.Optional(NulGetal({ description: "Eerste batch gestart tot lot gereed; mediaan over de lots (#99). Niet de som van de andere medianen." })),
               }),
             ),
@@ -494,10 +496,14 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
          SELECT w.week,
                 (SELECT count(*) FROM b WHERE b.week = w.week) AS batches,
                 (SELECT round(percentile_cont(0.5) WITHIN GROUP (ORDER BY uren)::numeric, 1) FROM b WHERE b.week = w.week) AS batch_uren_mediaan,
+                (SELECT round(60 * percentile_cont(0.5) WITHIN GROUP (ORDER BY uren))::int FROM b WHERE b.week = w.week) AS batch_minutes,
                 (SELECT count(*) FROM l WHERE l.week = w.week) AS lots,
                 (SELECT round(percentile_cont(0.5) WITHIN GROUP (ORDER BY uren)::numeric, 1) FROM l WHERE l.week = w.week) AS lot_uren_mediaan,
+                (SELECT round(60 * percentile_cont(0.5) WITHIN GROUP (ORDER BY uren))::int FROM l WHERE l.week = w.week) AS lot_minutes,
                 (SELECT round(percentile_cont(0.5) WITHIN GROUP (ORDER BY wacht_uren)::numeric, 1) FROM l WHERE l.week = w.week) AS wacht_op_lot_uren_mediaan,
-                (SELECT round(percentile_cont(0.5) WITHIN GROUP (ORDER BY totaal_uren)::numeric, 1) FROM l WHERE l.week = w.week) AS totaal_uren_mediaan
+                (SELECT round(60 * percentile_cont(0.5) WITHIN GROUP (ORDER BY wacht_uren))::int FROM l WHERE l.week = w.week) AS waiting_minutes,
+                (SELECT round(percentile_cont(0.5) WITHIN GROUP (ORDER BY totaal_uren)::numeric, 1) FROM l WHERE l.week = w.week) AS totaal_uren_mediaan,
+                (SELECT round(60 * percentile_cont(0.5) WITHIN GROUP (ORDER BY totaal_uren))::int FROM l WHERE l.week = w.week) AS total_minutes
            FROM weken w ORDER BY w.week`,
         p,
       );
@@ -588,6 +594,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
               reden: Type.String(),
               door: Type.String(),
               ingevoerd_door: OptTekst,
+              step_name: Type.Optional(Type.String()),
             }),
           ),
         },
@@ -600,7 +607,7 @@ const routes: FastifyPluginAsyncTypebox = async (app) => {
                 s.code AS stap, r.poging, v.code AS veld, v.naam AS veldnaam, v.eenheid,
                 o.setting AS oud_setting, o.gemeten AS oud_gemeten, o.markering AS oud_markering,
                 n.setting AS nieuw_setting, n.gemeten AS nieuw_gemeten, n.markering AS nieuw_markering,
-                n.correctie_reden AS reden, g.gebruikersnaam AS door, op.naam AS ingevoerd_door
+                n.correctie_reden AS reden, g.gebruikersnaam AS door, op.naam AS ingevoerd_door, s.naam AS step_name
            FROM waarde n
            JOIN waarde o ON o.id = n.vervangt_waarde_id
            JOIN stapregistratie r ON r.id = n.stapregistratie_id

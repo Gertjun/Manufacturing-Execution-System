@@ -63,32 +63,28 @@ try {
 
   console.log("\nProcess Engineering: met batches of rechtstreeks een lot");
   await signIn("mes.engineer");
-  const recipeCard = async () => {
+  const openLot = async (state) => {
     await page.goto(`${BASIS}/portaal/#/start`);
     await page.goto(`${BASIS}/portaal/#/engineering/recepten`);
-    await page.getByLabel("Product", { exact: true }).selectOption(ctx.product);
-    const card = page.locator("section.blok").filter({ has: page.getByRole("heading", { name: "REF-DIR-RECEPT", exact: true }) });
-    await card.waitFor();
-    return card;
-  };
-  const openLot = async (card, state) => {
-    await card.getByText(new RegExp(`^Revisie \\d+ — .* · ${state}$`)).first().click();
-    const revision = card.locator("details").filter({ has: page.getByText(new RegExp(`^Revisie \\d+ — .* · ${state}$`)) }).last();
-    await revision.getByRole("button", { name: "Receptinhoud laden / vernieuwen", exact: true }).first().click();
-    const lot = revision.locator("details.content-section[data-record-key='section:lot']").first();
-    await lot.locator("summary").first().click();
+    await page.locator("tbody tr", { hasText: "REF-DIR-RECEPT" }).filter({ hasText: state }).first().getByRole("link").click();
+    await page.locator(".recipe-nav [data-part='moc']").waitFor();
+    await page.locator(".recipe-nav [data-part='lot']").click();
+    const lot = page.locator("[data-part-view='lot']");
     await lot.getByText("Hoe ontstaat het lot?").waitFor();
     return lot;
   };
-  let lot = await openLot(await recipeCard(), "Formeel vrijgegeven");
+  let lot = await openLot("Vrijgegeven");
   let t = await text(lot);
-  check("Vrijgegeven recept: rechtstreeks een lot, geen lotnorm of vormingsfase", /maakt rechtstreeks een lot, zonder batches/.test(t) && !/Lotnorm ontbreekt|Vormingsfase|Nog geen lotnorm/.test(t), t.slice(0, 500));
-  check("Gewichten schalen met de lothoeveelheid of met een weging van dit lot", /Procesgrens: Met de lothoeveelheid mee/.test(t) && /Procesgrens: Per gemeten massa/.test(t));
+  check("Vrijgegeven recept: rechtstreeks een lot, geen aantal batches of samenvoegen", /maakt rechtstreeks een lot, zonder batches/.test(t) && !/Aantal batches|samengevoegd|ontbreekt/.test(t), t.slice(0, 500));
+  await page.locator(".recipe-nav [data-part='parameters']").click();
+  const limits = await text(page.locator("[data-part-view='parameters']"));
+  await page.locator(".recipe-nav [data-part='lot']").click();
+  check("Gewichten schalen met de lothoeveelheid of met een weging van dit lot", /Schaalt mee met de lothoeveelheid/.test(limits) && /Per gemeten massa/.test(limits), limits.slice(0, 400));
   check("In een vrijgegeven recept is wisselen niet mogelijk", await lot.getByRole("button", { name: "Terug naar batches" }).count() === 0);
   await lot.scrollIntoViewIfNeeded(); await shot("01-recept");
 
   const made = await call("mes.engineer", "POST", `/recipes/${ctx.recipe}/versions`, { expected_revision: ctx.revision, name: "Recept zonder batches", description: "Fictief: proef" });
-  lot = await openLot(await recipeCard(), "Concept");
+  lot = await openLot("Concept");
   const change = lot.getByRole("button", { name: /^(Zonder batches: rechtstreeks een lot|Terug naar batches)$/ });
   const before = await change.innerText();
   await change.click();
@@ -212,7 +208,7 @@ try {
   await page.goto(`${BASIS}/portaal/#/productie/uitvoering`);
   const running = page.locator(`[data-lot='${job.number}']`);
   await running.waitFor();
-  check("Het lopende lot staat onder Lots zonder batches", /Actief/.test(await text(running)) && /Bezig: PS1/.test(await text(running)), await text(running));
+  check("Het lopende lot staat in de lijst als lot zonder batches", /Loopt/.test(await text(running)) && /Lot zonder batches/.test(await text(running)) && /Bezig met Processtap 1/.test(await text(running)), await text(running));
   const confirm = async (button) => {
     await running.getByRole("button", { name: button, exact: true }).click();
     const d = page.getByRole("dialog");

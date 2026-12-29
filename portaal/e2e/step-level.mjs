@@ -61,30 +61,20 @@ try {
   console.log("\nProcess Engineering: per receptfase batch of lot");
   await signIn("mes.engineer");
   await page.goto(`${BASIS}/portaal/#/engineering/recepten`);
-  await page.getByLabel("Product", { exact: true }).selectOption(ctx.product);
-  const card = page.locator("section.blok").filter({ has: page.getByRole("heading", { name: "REF-NIV-RECEPT", exact: true }) });
-  const openProcedure = async (state) => {
-    await card.getByText(new RegExp(`^Revisie \\d+ — .* · ${state}$`)).first().click();
-    const revision = card.locator("details").filter({ has: page.getByText(new RegExp(`^Revisie \\d+ — .* · ${state}$`)) }).last();
-    const pane = revision.locator("section.engineering-paneel").filter({ has: page.getByRole("heading", { name: "Procedure en afhankelijkheden" }) });
-    await pane.getByRole("button").first().click();
-    await pane.locator(".procedure-branch").first().waitFor();
-    return { revision, pane };
-  };
-  let { pane } = await openProcedure("Formeel vrijgegeven");
-  let t = await text(pane);
-  check("De boom toont per fase batch of lot", /PS17 per batch/.test(t) && /PS9 per lot/.test(t) && /PS16 per lot/.test(t), t.slice(0, 500));
-  const open = async (p, code) => { const b = p.locator(".procedure-branch").filter({ has: page.locator("summary", { hasText: new RegExp(`Phase · ${code} `) }) }).last(); if (!await b.evaluate((e) => e.open)) await b.locator("summary").first().click(); return b; };
-  let phase = await open(pane, "PS17");
-  check("Afwijking van Beheer is zichtbaar en niet te wijzigen na vrijgave", /Loopt per batch \(voorstel uit Beheer: per lot\)/.test(await text(phase)) && await phase.getByRole("button", { name: /laten lopen/ }).count() === 0, await text(phase));
+  await page.getByRole("link", { name: "REF-NIV-RECEPT revisie 1", exact: true }).click();
+  const recipe = page.locator(".recipe-page"), pane = page.locator("[data-part-view='procedure']");
+  await page.locator(".recipe-nav [data-part='moc']").waitFor();
+  const level1 = async (code) => (await pane.locator("tbody tr", { hasText: new RegExp(`^${code}`) }).innerText()).replace(/\s+/g, " ");
+  check("De tabel toont per fase batch of lot", / batch/.test(await level1("PS17")) && / lot/.test(await level1("PS9")) && / lot/.test(await level1("PS16")), await text(pane));
+  check("Afwijking van Beheer is zichtbaar en niet te wijzigen na vrijgave", /batch \(voorstel uit Beheer: lot\)/.test(await level1("PS17")) && await pane.getByRole("button", { name: /laten lopen/ }).count() === 0, await level1("PS17"));
+  const open = async (p, code) => { const b = p.locator(".procedure-branch").filter({ has: page.locator("summary", { hasText: new RegExp(`\\(${code}\\)`) }) }).last(); if (!await b.evaluate((e) => e.open)) await b.locator("summary").first().click(); return b; };
 
-  const copy = card.locator("details").filter({ has: page.locator("summary", { hasText: "Kopiëren als nieuwe revisie van REF-NIV-RECEPT" }) }).last();
-  await copy.locator("summary").click();
-  await copy.getByLabel("Naam", { exact: true }).fill("Fictieve kopie");
-  await copy.getByRole("button", { name: "Kopie maken", exact: true }).click();
-  await card.getByText(/^Revisie 2 — .* · Concept$/).first().waitFor();
-  ({ pane } = await openProcedure("Concept"));
-  phase = await open(pane, "PS16");
+  await recipe.getByRole("button", { name: "Kopiëren om te wijzigen", exact: true }).click();
+  await page.getByRole("dialog").getByLabel("Naam", { exact: true }).fill("Fictieve kopie");
+  await page.getByRole("dialog").getByRole("button", { name: "Kopie maken", exact: true }).click();
+  await page.getByRole("heading", { name: "REF-NIV-RECEPT · revisie 2", exact: true }).waitFor();
+  await pane.locator(".procedure-branch").first().waitFor();
+  let phase = await open(pane, "PS16");
   check("De stap die het lot maakt loopt altijd per lot", /loopt altijd per lot/.test(await text(phase)) && await phase.getByRole("button", { name: /laten lopen/ }).count() === 0, await text(phase));
   phase = await open(pane, "PS9");
   await phase.scrollIntoViewIfNeeded(); await shot("01-receptfase");
@@ -92,7 +82,7 @@ try {
   await pane.locator("[data-level='batch']").nth(2).waitFor({ state: "attached" });
   const [level] = await q(`SELECT b.execution_level, (SELECT count(*)::int FROM recipe_lot_parameter_scale s JOIN recipe_parameter p ON p.id=s.parameter_id WHERE s.recipe_version_id=v.id AND p.procedural_element_id=b.procedural_element_id) AS scales
     FROM recipe_step_binding b JOIN master_recipe_version v ON v.id=b.recipe_version_id WHERE v.master_recipe_id=$1 AND v.revision=2 AND b.processtap_code='PS9'`, [ctx.recipe]);
-  check("Wisselen na een vraag; de lotgrondslagen vervallen", level.execution_level === "batch" && level.scales === 0 && questions.some((x) => /lotgrondslagen/.test(x)), JSON.stringify([level, questions]));
+  check("Wisselen na een vraag; de lotgrondslagen vervallen", level.execution_level === "batch" && level.scales === 0 && questions.some((x) => /Wat bij Lot voor deze receptfase is gekozen, vervalt/.test(x)), JSON.stringify([level, questions]));
 
   console.log("\nPlanning: de stap toont batches en lots door elkaar");
   await signIn("mes.planner");
@@ -114,7 +104,7 @@ try {
   await page.goto(`${BASIS}/invoer/#/stap/PS17`);
   const row = page.locator("li.rij", { hasText: batch.batchnummer });
   await row.getByRole("button", { name: "Start", exact: true }).waitFor();
-  t = await text(page.locator("main"));
+  let t = await text(page.locator("main"));
   check("De stap zegt per batch, en de batch kan starten", /Per batch/.test(t), t.slice(0, 200));
   await shot("03-werklijst");
   // Ook zonder verbinding: de gegevens komen uit het werkpakket.

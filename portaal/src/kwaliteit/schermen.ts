@@ -103,7 +103,10 @@ export function tabel(koppen: string[], rijen: (Node | string | number | null)[]
     class: "knop knop-klein knop-stil excel-knop", type: "button",
     onclick: () => {
       const blok = knop.closest("section, .blok");
-      const kopTekst = (blok?.querySelector("h2")?.textContent ?? document.querySelector("#scherm h1")?.textContent ?? "Tabel").trim();
+      const pageTitle = document.querySelector("#scherm h1")?.textContent?.trim();
+      // Achter een uitklapper zegt het opschrift daarvan wat er in de tabel staat (D208).
+      const part = knop.closest("details.mes-disclosure")?.querySelector("summary")?.textContent?.trim();
+      const kopTekst = (part ? `${pageTitle ?? ""} ${part.charAt(0).toLocaleLowerCase("nl")}${part.slice(1)}` : blok?.querySelector("h2")?.textContent ?? pageTitle ?? "Tabel").trim();
       if (!typedExport) { tabelNaarExcel(t, kopTekst); return; }
       // Preserve current DOM sort/filter order but never read the measurement values from formatted text.
       const visible = Array.from(t.tBodies[0].rows).filter(row => !row.hidden && !row.classList.contains("meting-detail"));

@@ -863,7 +863,7 @@ export async function executionContextTests({ browser, origin, check }) {
       const CASE = "66666666-1790-4179-8179-000000000001"; await login("a", 62); await resetTo("#/hulp"); await queueRow("c", UNCONFIRMED);
       server.onPost = (path, body) => path.endsWith("/achtergebleven") ? { status: "recorded", cases: body.regels.map((r) => ({ path: r.path, request_key: r.request_key, case_id: CASE })) } : { ok: true };
       await go(page, "#/wachtrij"); await page.getByRole("button", { name: /^Invoer van .* doorsturen$/ }).click(); await dialog.locator("textarea").fill("Fictief: collega afwezig"); await dialog.locator("input[type=password]").fill("fictief");
-      await loginDuring("/conflicten/offline-invoer/achtergebleven", 63, () => dialog.getByRole("button", { name: "Doorsturen" }).click()); await toast("1 regel naar Invoer ter beoordeling gestuurd").waitFor({ timeout: 6000 });
+      await loginDuring("/conflicten/offline-invoer/achtergebleven", 63, () => dialog.getByRole("button", { name: "Doorsturen" }).click()); await toast("1 regel naar Invoer om na te kijken gestuurd").waitFor({ timeout: 6000 });
       check("B3-02 invoer van een collega doorsturen terwijl de aanmelding wisselt: regel hoort bij de zaak", (await queue()).some((a) => a.caseId === CASE));
     });
     await step2("B3-02 uitzondering", async () => {

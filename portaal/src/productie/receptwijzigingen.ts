@@ -1,6 +1,6 @@
-import { formatDateTime, h, toon, vastHouden, melding, vraag, laden } from "../../../gedeeld/ui";
+import { disclosure, formatDateTime, h, toon, vastHouden, melding, vraag, laden } from "../../../gedeeld/ui";
 import { haal, stuur, heeftProductRecht } from "../basis";
-import { tabel } from "../kwaliteit/schermen";
+import { kop as pageHeading, tabel } from "../kwaliteit/schermen";
 import { formatExactDecimal as dec, readableUnit } from "../../../gedeeld/notatie";
 
 // #120.6 (D124/C7): gecontroleerde wijzigingen van een gestarte Control Recipe. Eén scherm voor
@@ -29,11 +29,11 @@ interface Context { batch_id: string; control_recipe_code: string; revision: num
 const tijd = (t: string | null) => formatDateTime(t);
 const SOORT: Record<string, string> = { target: "Doelwaarde", operating_tolerance: "Bedieningstolerantie", process_limit: "Procesgrens",
   specification_limit: "Specificatiegrens", statistical_control_limit: "Statistische regelgrens" };
-const ROL: Record<Rol, string> = { engineering: "Process Engineering", quality: "Quality" };
-const STATUS: Record<string, string> = { requested: "Wacht op goedkeuring", activated: "Geactiveerd", rejected: "Afgewezen",
-  withdrawn: "Ingetrokken", superseded: "Vervangen door aangepaste aanvraag", expired: "Vervallen bij hercontrole" };
-const KLASSE: Record<number, string> = { 1: "1 · uitvoeringskeuze binnen het recept", 2: "2 · niet-kritische instructie",
-  3: "3 · procesparameter of geplande hoeveelheid", 4: "4 · kwaliteitsimpact of materiaalvervanging", 5: "5 · niet wijzigbaar of veiligheidsgrens" };
+const ROL: Record<Rol, string> = { engineering: "Process Engineering", quality: "Kwaliteit" };
+const STATUS: Record<string, string> = { requested: "Wacht op goedkeuring", activated: "Doorgevoerd", rejected: "Afgewezen",
+  withdrawn: "Ingetrokken", superseded: "Vervangen door aangepaste aanvraag", expired: "Vervallen: het recept was intussen veranderd" };
+const KLASSE: Record<number, string> = { 1: "1, keuze binnen het recept", 2: "2, instructietekst zonder gevolg voor het product",
+  3: "3, proceswaarde of geplande hoeveelheid", 4: "4, gevolg voor de kwaliteit of ander materiaal", 5: "5, niet te wijzigen" };
 
 const onderdeelNaam = (kind: string, code: string, cat: string | null) =>
   kind === "parameter_limit" ? `${code} · ${SOORT[cat ?? ""] ?? cat}` : kind === "material_quantity" ? `${code} · geplande hoeveelheid`
@@ -72,7 +72,7 @@ async function nieuweWaarde(o: Pick<Onderdeel, "item_kind" | "item_code" | "limi
          opties: [["", "Maak een keuze"] as [string, string], ...(o.candidates ?? []).map(k => [k.id, `${k.code} rev. ${k.revision} · ${k.name}`] as [string, string])] }];
   const r = await vraag(titel, [...velden,
     { naam: "klasse", label: "Klasse van de wijziging", opties: [["", "Maak een keuze"], ...[2, 3, 4].map(k => [String(k), KLASSE[k]] as [string, string])],
-      waarde: String(o.change_class), hint: "De database toetst de klasse; bij een afwijking wordt niets aangevraagd." },
+      waarde: String(o.change_class), hint: "Past de klasse niet bij de wijziging, dan wordt er niets aangevraagd." },
     { naam: "reden", label: "Reden", type: "tekstvak", maxLengte: 2000, waarde: reden },
     { naam: "wachtwoord", label: "Je wachtwoord (bevestiging)", type: "password" }], "Aanvragen",
     "Een afwijkende meting of ander materiaalgebruik leg je gewoon vast bij de uitvoering; dat is geen receptwijziging.");
@@ -86,7 +86,7 @@ async function nieuweWaarde(o: Pick<Onderdeel, "item_kind" | "item_code" | "limi
 
 export async function receptwijzigingen(alleen_open = true, batch_id?: string): Promise<void> {
   const actueel = vastHouden();
-  const kop = h("div", { class: "kop" }, h("h1", {}, "Wijzigingen Control Recipe"));
+  const kop = pageHeading("Wijzigingen Control Recipe");
   toon(kop, laden());
   const aanvrager = heeftProductRecht("control_recipe.change.request");
   try {
@@ -138,47 +138,49 @@ export async function receptwijzigingen(alleen_open = true, batch_id?: string): 
       } catch (e) { fout(e); }
     };
 
-    const kaart = (a: Aanvraag) => h("section", { class: "blok mes-kaart-uitvoering receptwijziging", "data-id": a.id },
-      h("h2", {}, `${a.batchnummer} · ${onderdeelNaam(a.item_kind, a.item_code, a.limit_category)}`),
-      h("p", { class: "sub" }, `${STATUS[a.status] ?? a.status} · klasse ${a.change_class} · ${a.control_recipe_code} revisie ${a.base_revision} · MBR-revisie ${a.mbr_revision}`
-        + `${a.element_code ? " · receptfase " + a.element_code : ""}${a.processtap_code ? " · processtap " + a.processtap_code : ""}`),
-      h("p", { class: "wijziging-waarden" }, h("strong", {}, "Van "), waardeTekst(a.item_kind, a.old_value, a.unit), h("strong", {}, " naar "), waardeTekst(a.item_kind, a.new_value, a.unit)),
-      h("p", {}, `Reden: ${a.reason}`),
-      h("p", { class: "sub" }, `Aangevraagd door ${a.requested_by} op ${tijd(a.requested_at)} · goedkeuring nodig: ${a.required_approvals.length ? a.required_approvals.map(r => ROL[r]).join(" en ") : "geen (vooraf toegestaan in het recept)"}`),
-      a.decisions.length ? h("ul", { class: "besluiten" }, a.decisions.map(d =>
-        h("li", {}, `${ROL[d.role]}: ${d.decision === "approved" ? "goedgekeurd" : "afgewezen"} door ${d.by} op ${tijd(d.at)}${d.reason ? " · " + d.reason : ""}`))) : null,
-      a.status !== "requested" ? h("p", { class: "sub" }, `${STATUS[a.status]}${a.closed_by ? " door " + a.closed_by : ""} op ${tijd(a.closed_at)}`
-        + `${a.result_revision ? " · nieuwe revisie " + a.result_revision : ""}${a.closed_reason ? " · " + a.closed_reason : ""}`) : null,
-      a.status === "requested" && (a.can_decide.length || a.own) ? h("div", { class: "knoppen" },
-        a.can_decide.flatMap(rol => [
-          h("button", { class: "knop knop-hoofd", onclick: () => beslis(a, rol, true) }, `Goedkeuren (${ROL[rol]})`),
-          h("button", { class: "knop", onclick: () => beslis(a, rol, false) }, `Afwijzen (${ROL[rol]})`)]),
-        a.own ? [h("button", { class: "knop", onclick: () => aanpassen(a) }, "Aanpassen"),
-                 h("button", { class: "knop knop-stil", onclick: () => intrekken(a) }, "Intrekken")] : []) : null);
+    const roles = (list: Rol[]) => list.map(r => ROL[r]).join(" en ");
+    const kaart = (a: Aanvraag) => h("section", { class: "blok receptwijziging offline-zaak", "data-id": a.id },
+      h("div", { class: "case-main" },
+        h("h2", {}, `${a.batchnummer} · ${onderdeelNaam(a.item_kind, a.item_code, a.limit_category)}`),
+        h("p", { class: "wijziging-waarden" }, h("strong", {}, "Van "), waardeTekst(a.item_kind, a.old_value, a.unit), h("strong", {}, " naar "), waardeTekst(a.item_kind, a.new_value, a.unit)),
+        h("p", {}, `Reden: ${a.reason}`),
+        h("p", { class: "sub" }, `Aangevraagd door ${a.requested_by} op ${tijd(a.requested_at)}. Goedkeuring nodig: ${a.required_approvals.length ? roles(a.required_approvals) : "geen, het recept staat dit toe"}.`),
+        a.decisions.length ? h("ul", { class: "besluiten" }, a.decisions.map(d =>
+          h("li", {}, `${ROL[d.role]}: ${d.decision === "approved" ? "goedgekeurd" : "afgewezen"} door ${d.by} op ${tijd(d.at)}${d.reason ? `. Reden: ${d.reason}` : ""}`))) : null,
+        a.status !== "requested" ? h("p", { class: "sub" }, `${STATUS[a.status]}${a.closed_by ? " door " + a.closed_by : ""} op ${tijd(a.closed_at)}`
+          + `${a.result_revision ? `, nieuwe revisie ${a.result_revision}` : ""}${a.closed_reason ? `. ${a.closed_reason}` : ""}`) : null,
+        disclosure("Technische gegevens", h("p", {}, `${a.control_recipe_code} revisie ${a.base_revision} · Master Recipe revisie ${a.mbr_revision} · klasse ${a.change_class}`
+          + `${a.element_code ? " · receptfase " + a.element_code : ""}${a.processtap_code ? " · processtap " + a.processtap_code : ""}`))),
+      h("div", { class: "case-side" }, h("p", {}, h("strong", { class: a.status === "requested" ? "attention-text" : undefined }, STATUS[a.status] ?? a.status)),
+        a.status === "requested" && (a.can_decide.length || a.own) ? h("div", { class: "case-buttons" },
+          a.can_decide.flatMap(rol => [
+            h("button", { class: "knop knop-hoofd", onclick: () => beslis(a, rol, true) }, `Goedkeuren (${ROL[rol]})`),
+            h("button", { class: "knop", onclick: () => beslis(a, rol, false) }, `Afwijzen (${ROL[rol]})`)]),
+          a.own ? [h("button", { class: "knop", onclick: () => aanpassen(a) }, "Aanpassen"),
+                   h("button", { class: "knop", onclick: () => intrekken(a) }, "Intrekken")] : []) : null));
 
-    const contextBlok = (c: Context) => h("section", { class: "blok", id: "wijziging-context" },
-      h("h2", {}, `${c.control_recipe_code} · actuele revisie ${c.revision}`),
-      c.open_change_id ? h("p", { class: "sub", role: "status" }, "Er loopt al een aanvraag voor deze batch; pas die aan of trek haar in.") : null,
-      tabel(["Onderdeel", "Nu", "Klasse", "Goedkeuring", "Processtap", ""], c.items.map(o => [
+    const contextBlok = (c: Context, b?: Batch) => h("section", { class: "blok", id: "wijziging-context" },
+      h("h2", {}, `Wat wil je wijzigen in ${b?.batchnummer ?? c.control_recipe_code}?`),
+      c.open_change_id ? h("p", { class: "attention-text", role: "status" }, "Er loopt al een aanvraag voor deze batch. Pas die aan of trek haar in.") : null,
+      tabel(["Onderdeel", "Nu", "Stap", "Goedkeuring door", ""], c.items.map(o => [
         onderdeelNaam(o.item_kind, o.item_code, o.limit_category),
         waardeTekst(o.item_kind, o.old_value, o.unit, o.candidates),
-        String(o.change_class),
-        o.required_approvals.length ? o.required_approvals.map(r => ROL[r]).join(" + ") : "Geen (recept staat het toe)",
-        o.processtap_code ?? "hele batch",
-        o.executed ? h("span", { class: "sub" }, "Al in uitvoering")
+        o.processtap_code ?? "Hele batch",
+        o.required_approvals.length ? roles(o.required_approvals) : "Niet nodig",
+        o.executed ? h("span", { class: "sub" }, "Al uitgevoerd of bezig")
           : c.open_change_id ? "" : h("button", { class: "knop", onclick: () => aanvragenVoor(c, o) }, "Wijzigen")])));
 
-    toon(h("div", { class: "kop" }, h("div", {}, h("h1", {}, "Wijzigingen Control Recipe"),
-        h("p", { class: "sub" }, "Gecontroleerde wijziging van een gestarte batch. Vrijgave- en startbaseline blijven; de Master Recipe verandert niet.")),
+    const picker = h("select", { id: "change-batch", onchange: () => receptwijzigingen(alleen_open, picker.value || undefined) },
+      h("option", { value: "" }, "Kies een batch"), batches.map(b => h("option", { value: b.batch_id, selected: b.batch_id === batch_id },
+        `${b.batchnummer} · ${b.product_code}${b.open_change_id ? " · aanvraag loopt" : ""}`))) as HTMLSelectElement;
+    toon(pageHeading("Wijzigingen Control Recipe", "Het recept van een batch die al loopt wijzigen. Het Master Recipe verandert niet.",
         h("button", { class: "knop", onclick: () => receptwijzigingen(!alleen_open, batch_id) }, alleen_open ? "Ook gesloten tonen" : "Alleen open tonen")),
-      aanvrager ? h("section", { class: "blok" }, h("h2", {}, "Gestarte batches"),
-        batches.length ? h("div", { class: "batch-choice" }, batches.map(b =>
-          h("button", { class: "knop" + (b.batch_id === batch_id ? " knop-hoofd" : ""), "aria-pressed": b.batch_id === batch_id, onclick: () => receptwijzigingen(alleen_open, b.batch_id) },
-            `${b.batchnummer} · ${b.product_code} · revisie ${b.current_revision}${b.open_change_id ? " · aanvraag loopt" : ""}`)))
-          : h("p", { class: "leeg" }, "Geen gestarte batches met Control Recipe binnen je bevoegdheid.")) : null,
-      ctx ? contextBlok(ctx) : null,
-      h("h2", {}, alleen_open ? "Open aanvragen" : "Alle aanvragen"),
-      aanvragen.length ? h("div", {}, aanvragen.map(kaart)) : h("p", { class: "leeg" }, alleen_open ? "Geen open aanvragen." : "Geen aanvragen."));
+      h("h2", { class: "tussenkop" }, alleen_open ? "Open aanvragen" : "Alle aanvragen"),
+      aanvragen.length ? h("div", { class: "case-list" }, aanvragen.map(kaart)) : h("p", { class: "leeg" }, alleen_open ? "Er zijn geen open aanvragen." : "Er zijn geen aanvragen."),
+      aanvrager ? h("div", {}, h("h2", { class: "tussenkop" }, "Nieuwe aanvraag"),
+        batches.length ? h("div", { class: "filters" }, h("label", { class: "filter", for: "change-batch" }, "Lopende batch", picker))
+          : h("p", { class: "leeg" }, "Er loopt geen batch waarvan je het recept mag wijzigen.")) : null,
+      ctx ? contextBlok(ctx, batches.find(b => b.batch_id === batch_id)) : null);
   } catch (e) {
     if (actueel()) toon(kop, h("p", { class: "foutmelding", role: "alert" }, (e as Error).message));
   }

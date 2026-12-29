@@ -823,7 +823,7 @@ try {
           const { beslisKeuring, REVIEW_PENDING_MESSAGE } = await import("/invoer/src/registraties.ts");
           const regY = "eeeeeeee-eeee-4eee-8eee-000000001771", caseOpen = "aaaaaaaa-1777-4177-8177-000000000001", caseClosed = "aaaaaaaa-1777-4177-8177-000000000002";
           const colleague = (caseIdValue, n) => addRow({ pad: "/registraties/"+regY+"/waarden", registratieId: regY, body: { waarden: [{ veldcode: "P", gemeten: n }] },
-            status: "beoordeling", fout: "Door een ploegleider naar Invoer ter beoordeling gestuurd; wordt niet verstuurd", userId: "b", operatorId: "persoon-b",
+            status: "beoordeling", fout: "Door een ploegleider naar Invoer om na te kijken gestuurd; wordt niet verstuurd", userId: "b", operatorId: "persoon-b",
             operatornaam: "Fictieve collega", requestKey: "eeeeeeee-eeee-4eee-8eee-00000000177" + n, caseId: caseIdValue, caseStatus: "open" });
           const rOpen = await colleague(caseOpen, 1), rClosed = await colleague(caseClosed, 2);
           // G-170-B1 V04: de optimistische kopie van de collega moet na het archiveren ongeldig zijn.

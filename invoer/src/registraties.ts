@@ -13,7 +13,7 @@ let stappenCache: Stap[] | null = null;
 let stappenToken: string | null = null;
 
 /** #177 (D174): alle nog lopende invoer voor deze registratie ligt ter beoordeling bij de ploegleider. */
-export const REVIEW_PENDING_MESSAGE = "Er ligt nog invoer voor deze registratie ter beoordeling bij de ploegleider (Invoer ter beoordeling). Het besluit kan pas daarna.";
+export const REVIEW_PENDING_MESSAGE = "Er ligt nog invoer voor deze registratie ter beoordeling bij de ploegleider (Invoer om na te kijken). Het besluit kan pas daarna.";
 /** Alle stappen met hun velden (laatst bekende versie als er geen verbinding is). */
 export async function stappen(): Promise<Stap[]> {
   const token = sessie.token;

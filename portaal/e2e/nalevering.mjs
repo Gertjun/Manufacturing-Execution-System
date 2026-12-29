@@ -83,7 +83,7 @@ try {
   check("Zonder reden: melding, niets opgeslagen", true);
   await page.locator("#na-reden").fill("server en pc uit door stroomstoring");
   await page.getByRole("button", { name: "Nainvoeren" }).click();
-  await page.getByText("PS1 van B-2026-9075 is nageleverd").waitFor();
+  await page.getByText("PS1 van B-2026-9075 is ingevoerd").waitFor();
   const { rows: [r] } = await db.query(`
     SELECT r.status, o.naam AS operator, p.naam AS pc, g.gebruikersnaam AS door, r.nageleverd_reden AS reden,
            to_char(r.gestart_op AT TIME ZONE 'Europe/Amsterdam', 'YYYY-MM-DD"T"HH24:MI') AS begin,

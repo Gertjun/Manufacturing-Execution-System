@@ -37,7 +37,7 @@ export const TERMS = {
   "Klaar om te starten": "Werk waarvan de vorige stap klaar is. Tik op Start om te beginnen.",
   "Nog niet verstuurd": "De invoer staat veilig op deze pc en gaat vanzelf naar de server zodra er verbinding is.",
   "Geweigerd": "De server heeft de invoer niet verwerkt; de reden staat erbij. Niet wissen: opnieuw starten of laten beoordelen.",
-  "Invoer ter beoordeling": "Invoer die niet zomaar verwerkt kon worden. Een bevoegde collega bekijkt haar; tot die tijd telt ze niet mee.",
+  "Invoer om na te kijken": "Invoer die niet zomaar verwerkt kon worden. Een bevoegde collega bekijkt haar; tot die tijd telt ze niet mee.",
 } as const;
 type Term = keyof typeof TERMS;
 

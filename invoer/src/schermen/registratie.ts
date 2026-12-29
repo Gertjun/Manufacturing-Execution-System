@@ -503,7 +503,7 @@ function teken(reg: Registratie) {
     const r = await vraag("Uitzondering maken", [
       { naam: "reden", label: "Reden", type: "tekstvak", maxLengte: 500 },
       { naam: "wachtwoord", label: "Je wachtwoord (bevestiging)", type: "password" },
-    ], "Uitzondering vastleggen", "Daarna kan voor deze stap weer een middel worden gekozen. De tegengehouden invoer wordt niet verstuurd: voer die waarden zo nodig opnieuw in. De uitzondering staat op jouw naam en komt bij Invoer ter beoordeling.");
+    ], "Uitzondering vastleggen", "Daarna kan voor deze stap weer een middel worden gekozen. De tegengehouden invoer wordt niet verstuurd: voer die waarden zo nodig opnieuw in. De uitzondering staat op jouw naam en komt bij Invoer om na te kijken.");
     if (!r) return;
     try {
       await makeEquipmentException(reg, r.reden, r.wachtwoord);

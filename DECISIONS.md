@@ -1588,7 +1588,7 @@ Gebouwd volgens D203; akkoord van Geert op 29 december 2026. Geen werkregel of b
 
 ## D207 – Kwaliteit en regelkaarten volgens het voorbeeld (deel 4; 29 december 2026)
 
-Akkoord van Geert op deel 3 (29 december 2026). Deel 4 is gebouwd volgens D203 en wacht op zijn akkoord.
+Akkoord van Geert op deel 3 en, na het terugzetten van de tegels, op deel 4 (29 december 2026).
 
 - **Lotpaspoort (besluit Geert).** Het bovenste blok heet "Waar bestaat dit lot uit?", niet "Waar komt dit lot uit?" zoals in het voorbeeld. Eén regel per batch, met recept, afwijkingen en per grondstof de hoeveelheid en de partij.
 - **Kentallen (besluit Geert).** Op Overzicht en Herbewerkingen en afkeur staan de kentallen als tegels, niet als regel met links. Voor één stijl geldt dit ook voor de lijst met regelkaarten en Grondstoffen terugzoeken (keuze bij de bouw). Alleen op één regelkaart staan ze op één regel, zoals in het goedgekeurde voorbeeld.
@@ -1599,3 +1599,16 @@ Akkoord van Geert op deel 3 (29 december 2026). Deel 4 is gebouwd volgens D203 e
 - **Meldingen (migratie 0310, vult D204 aan).** Een melding over open werk verdwijnt als het werk is gedaan en blijft tot die tijd staan, ook na 30 dagen. Dat geldt nu ook voor: in beoordeling, herbewerking, waarde buiten de grens (zolang de batch of het lot loopt en de waarde geldt) en een afgewezen recept (tot het opnieuw is ingediend). Niemand krijgt een melding van zijn eigen besluit of herbewerking. Oude afwijkingen staan bij Afwijkingen.
 - **Tijden in Excel** zijn plaatselijke tijd, zoals op het scherm. In het genealogiebestand staat de exacte tijd (UTC) er als tekst naast. Lange codes staan in de laatste kolom.
 - **Afwijkingen (#158A).** Keuze Alles, Proces of Product; de rechten zijn gelijk gebleven.
+
+## D208 – Manufacturing Operations en Process Engineering volgens het voorbeeld (deel 5; 29 december 2026)
+
+Akkoord van Geert op deel 4 (29 december 2026). Deel 5 is gebouwd volgens D203 en wacht op zijn akkoord. Geen migratie, geen andere bevoegdheden en geen andere werkregels.
+
+- **Eén woord per stand** (`WORK_STATE` in `portaal/src/productie/direct-lot.ts`), voor batches en lots. Een batch die Kwaliteit beoordeelt heet "In beoordeling bij Kwaliteit", ook als het werk is uitgegeven. De stand in de database verandert niet.
+- **Batchuitvoering** is een lijst; het adres `#/productie/uitvoering/<batch>` toont één batch met de stappen. Tijd en persoon per stap komen van de laatste registratie van die stap en alleen voor batches die de persoon al mocht zien.
+- **Invoer om na te kijken** is de nieuwe naam van Invoer ter beoordeling. De regels voor wie wat mag afhandelen zijn gelijk gebleven.
+- **Doorlooptijd per week** komt ook in hele minuten van de server. De oude velden in uren blijven bestaan (D18).
+- **Recepten.** Eén pagina per revisie: `#/engineering/recepten/<revisie-ID>`. Onderdelen links, het gekozen onderdeel rechts; na opslaan blijft hetzelfde onderdeel staan. Een vrijgegeven recept staat in tabellen, een concept houdt per regel zijn formulier.
+- **Controle vóór indienen** en de verschillen met de vorige revisie laden vanzelf. Een punt dat de vrijgave tegenhoudt, verhindert het indienen nog steeds niet; de vrijgave wel.
+- **Receptbeoordelingen.** Eén pagina per ronde: `#/engineering/beoordelingen/<ronde-ID>`. Afgeronde rondes staan pas in de lijst na "Ook afgeronde tonen". Het ingangsmoment van een vrijgave kies je nu in plaatselijke tijd in plaats van UTC; de server krijgt nog steeds het exacte tijdstip.
+- **Woorden.** Meting (parameter), rekenregel (schaalregel), middel (equipment), referentiehoeveelheid (referentieformule), samenvoegen (lotvorming), aantal batches (lotnorm). De namen in de database en de ISA-88-begrippen Master Recipe, Control Recipe en receptfase blijven.

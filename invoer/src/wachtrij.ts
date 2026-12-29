@@ -589,7 +589,7 @@ export async function afgeschermdeActies(): Promise<number> {
 export const UNCONFIRMED_ORIGIN = "Persoonlijke herkomst niet bevestigd";
 const isUnconfirmedOrigin = (a: Actie) => a.status === "beoordeling" && !hasCaseLink(a) && !a.serverRejected &&
   !!a.fout?.startsWith(UNCONFIRMED_ORIGIN);
-/** Nooit verstuurd en nog niet doorgestuurd: alleen zulke regels kunnen naar Invoer ter beoordeling. */
+/** Nooit verstuurd en nog niet doorgestuurd: alleen zulke regels kunnen naar Invoer om na te kijken. */
 const isLeftover = (a: Actie) => !hasCaseLink(a) && !a.serverRejected && !isArchived(a) && toegestaanOffline(a.pad) && !bevatGeheim(a.body) &&
   // G-169-B1 V01: wat de server al aannam of weigerde (#171, #172), is geen achtergebleven invoer.
   !hasSettledOutcome(a) && (a.status === "wacht" || isUnconfirmedOrigin(a));
@@ -649,7 +649,7 @@ export async function leftoverOfOthers(): Promise<Actie[]> {
   return isSamePerson(token) && mayForwardLeftover() ? alle.filter((a) => !eigenActie(a) && isLeftover(a)) : [];
 }
 /**
- * De ploegleider stuurt achtergebleven invoer van een collega met reden en wachtwoord naar Invoer ter beoordeling. De
+ * De ploegleider stuurt achtergebleven invoer van een collega met reden en wachtwoord naar Invoer om na te kijken. De
  * regels blijven op deze pc, worden nooit verstuurd en komen nooit op een andere naam; ze krijgen de koppeling met hun
  * zaak. Alleen met verbinding. Geeft het aantal doorgestuurde regels terug.
  */
@@ -684,7 +684,7 @@ export async function forwardLeftover(rows: Actie[], reden: string, wachtwoord: 
       // De status van de zaak zoals de server die geeft; een eerder afgesloten zaak blijft afgesloten (G-169-B1 V09).
       const caseStatus = found.case_status === "handled" || found.case_status === "rejected" ? found.case_status : "open";
       return { ...current, status: "beoordeling", caseId: found.case_id, caseStatus,
-        fout: "Door een ploegleider naar Invoer ter beoordeling gestuurd; wordt niet verstuurd" };
+        fout: "Door een ploegleider naar Invoer om na te kijken gestuurd; wordt niet verstuurd" };
     });
     if (outcome !== "unchanged") linked++;
   }

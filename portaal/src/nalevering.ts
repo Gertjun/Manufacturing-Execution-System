@@ -56,11 +56,12 @@ export async function nalevering() {
     grondstoffen: { gs: Grondstof; partij: HTMLInputElement; hoeveelheid: HTMLInputElement }[];
   } | null = null;
 
+  const choose = () => h("p", { class: "sub" }, "Kies eerst een stap.");
   const tekenStap = () => {
     const s = stappen.find((x) => x.code === stapSel.value);
     stapDeel.replaceChildren();
     invoer = null;
-    if (!s) return;
+    if (!s) { stapDeel.append(choose()); return; }
     const nummer = h("input", { id: "na-nummer", type: "text", autocomplete: "off",
       placeholder: s.niveau === "batch" ? "B-2026-0001" : "L-2026-0001" }) as HTMLInputElement;
     const velden = vloerVelden(s).map((v) => ({
@@ -78,19 +79,20 @@ export async function nalevering() {
     stapDeel.append(...([
       h("div", { class: "nalevering-rij" },
         h("label", { for: "na-nummer" }, "Batch- of lotnummer", nummer)),
-      velden.length ? h("h2", {}, "Waarden") : null,
+      velden.length ? h("h3", {}, "Waarden") : null,
       ...velden.map((x) => h("div", { class: "nalevering-rij" },
-        h("div", { class: "nalevering-veld" }, h("strong", {}, `${x.veld.code} ${x.veld.naam}`), x.veld.verplicht ? null : h("span", { class: "sub" }, " (niet verplicht)")),
+        h("div", { class: "nalevering-veld" }, h("strong", {}, x.veld.naam), x.veld.verplicht ? null : h("span", { class: "sub" }, " (niet verplicht)")),
         x.setting ? h("label", { for: x.setting.id }, `Instelling${eenheid(x.veld)}`, x.setting) : null,
-        h("label", { for: x.gemeten.id }, `${x.veld.soort === "procesparameter" ? "Gemeten" : x.veld.naam}${eenheid(x.veld)}`, x.gemeten))),
-      grondstoffen.length ? h("h2", {}, "Grondstoffen") : null,
+        h("label", { for: x.gemeten.id }, `Gemeten${eenheid(x.veld)}`, x.gemeten))),
+      grondstoffen.length ? h("h3", {}, "Grondstoffen") : null,
       ...grondstoffen.map((x) => h("div", { class: "nalevering-rij" },
-        h("div", { class: "nalevering-veld" }, h("strong", {}, `${x.gs.code} ${x.gs.naam}`)),
+        h("div", { class: "nalevering-veld" }, h("strong", {}, x.gs.naam)),
         h("label", { for: x.partij.id }, "Partijnummer", x.partij),
         h("label", { for: x.hoeveelheid.id }, `Hoeveelheid${x.gs.eenheid ? ` (${readableUnit(x.gs.eenheid)})` : ""}`, x.hoeveelheid))),
     ] as (HTMLElement | null)[]).filter((x): x is HTMLElement => x !== null));
   };
   stapSel.addEventListener("change", tekenStap);
+  tekenStap();
 
   const knop = h("button", { class: "knop knop-hoofd", type: "button" }, "Nainvoeren") as HTMLButtonElement;
   knop.addEventListener("click", async () => {
@@ -122,7 +124,7 @@ export async function nalevering() {
         stapcode: s.code, nummer, pc: pc.value, operator: wie.value,
         begin: new Date(begin.value).toISOString(), eind: new Date(eind.value).toISOString(), reden: reden.value.trim(), waarden, grondstoffen,
       }));
-      melding(`${s.code} van ${nummer} is nageleverd`, "ok");
+      melding(`${s.code} van ${nummer} is ingevoerd`, "ok");
       // Volgende stap van dezelfde batch: nummer, naam, pc en reden blijven staan.
       const volgende = stappen[stappen.findIndex((x) => x.code === s.code) + 1];
       const bewaar = { nummer, wie: wie.value, pc: pc.value, eind: eind.value };
@@ -142,21 +144,21 @@ export async function nalevering() {
   });
 
   toon(
-    kop("Nainvoeren van papier", "Voor stappen die op papier zijn bijgehouden toen de invoer niet werkte. Tot 7 dagen terug, alleen met verbinding.",
+    kop("Nainvoeren van papier", "Voor stappen die op papier zijn bijgehouden toen de invoer niet werkte. Dat kan tot 7 dagen terug.",
       h("a", { class: "knop knop-stil", href: "#/nainvoeren/formulier" }, "Lege formulieren afdrukken")),
-    h("section", { class: "blok nalevering" },
-      h("div", { class: "nalevering-rij" }, h("label", { for: "na-stap" }, "Stap", stapSel)),
-      stapDeel,
-      h("h2", {}, "Van het papier"),
-      h("div", { class: "nalevering-rij" },
-        h("label", { for: "na-wie" }, "Wie deed het", wie),
-        h("label", { for: "na-pc" }, "Pc", pc)),
-      h("div", { class: "nalevering-rij" },
-        h("label", { for: "na-begin" }, "Begin", begin),
-        h("label", { for: "na-eind" }, "Einde", eind)),
-      h("label", { for: "na-reden", class: "nalevering-reden" }, "Reden", reden),
-      h("p", { class: "sub" }, "De stap komt op naam van wie het deed, met de tijden van het papier. Er staat bij dat hij is nageleverd en door wie; ook in het logboek."),
-      h("div", { class: "knoppen knoppen-links" }, knop)),
+    h("div", { class: "split-even" },
+      h("section", { class: "blok nalevering" }, h("h2", {}, "Wie, waar en wanneer"),
+        h("div", { class: "nalevering-rij" }, h("label", { for: "na-stap" }, "Stap", stapSel)),
+        h("div", { class: "nalevering-rij" },
+          h("label", { for: "na-wie" }, "Wie deed het", wie),
+          h("label", { for: "na-pc" }, "Pc", pc)),
+        h("div", { class: "nalevering-rij" },
+          h("label", { for: "na-begin" }, "Begin", begin),
+          h("label", { for: "na-eind" }, "Einde", eind)),
+        h("label", { for: "na-reden", class: "nalevering-reden" }, "Reden", reden)),
+      h("section", { class: "blok nalevering" }, h("h2", {}, "Wat er op het papier staat"), stapDeel)),
+    h("div", { class: "knoppen knoppen-links paper-submit" }, knop,
+      h("p", { class: "sub" }, "De stap komt op naam van wie het deed, met de tijden van het papier. Erbij staat dat jij hem later hebt ingevoerd.")),
   );
 }
 

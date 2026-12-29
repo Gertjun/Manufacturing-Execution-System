@@ -10,8 +10,9 @@ export interface DirectLot {
   dispatches: { dispatch_no: number; released_at: string; released_by: string; revoked_at: string | null; revoke_reason: string | null }[] | null;
   steps: { position: number; step_code: string; step_name: string; element_code: string; element_name: string; state: string; attempt_no: number | null }[] | null;
 }
-export const LOT_STATE: Record<string, string> = { ready: "Klaar voor start", running: "Actief", held: "Vastgehouden", rework: "Herbewerking open",
-  complete: "Voltooid", aborted: "Geblokkeerd door Kwaliteit", cancelled: "Vervallen", not_released: "Niet uitgegeven" };
+/** Eén woord per stand, voor batches en lots op elk scherm (punten 16 en 31). */
+export const WORK_STATE: Record<string, string> = { ready: "Klaar om te starten", running: "Loopt", held: "Vastgehouden door de ploegleider", review: "In beoordeling bij Kwaliteit",
+  rework: "Herbewerking open", complete: "Voltooid", aborted: "Geblokkeerd door Kwaliteit", cancelled: "Vervallen", not_released: "Niet uitgegeven" };
 const STEP_STATE: Record<string, string> = { todo: "Nog te doen", open: "Bezig", quality: "Wacht op Kwaliteit", done: "Afgerond" };
 type Table = (headings: string[], rows: (Node | string | null)[][], cls?: string) => Node;
 
@@ -37,18 +38,13 @@ export function lotHoldButton(lot: DirectLot, refresh: () => unknown, active: ()
 
 export const lotSource = (lot: DirectLot) => `Order ${lot.production_order_code} · opdracht ${lot.job_order_code} · recept ${lot.recipe_code} revisie ${lot.recipe_revision} · ${dec(lot.planned_quantity)} ${readableUnit(lot.unit)}`;
 export const lotHoldText = (lot: DirectLot) => lot.hold ? h("p", { class: "waarschuwing" }, `Vastgehouden door ${lot.hold.held_by} op ${formatDateTime(lot.hold.held_at)}: ${lot.hold.reason}`) : null;
-export const lotSteps = (lot: DirectLot, table: Table) => table(["Receptfase", "Processtap", "Stand", "Poging"], (lot.steps ?? []).map(s => [
-  `${s.element_code} ${s.element_name}`, `${s.step_code} ${s.step_name}`, STEP_STATE[s.state] ?? s.state, s.attempt_no ? String(s.attempt_no) : "–"]), "compact");
+export const lotSteps = (lot: DirectLot, table: Table) => table(["Stap", "Stand", "Keer uitgevoerd"], (lot.steps ?? []).map(s => [
+  `${s.step_name}${s.element_code === s.step_code ? "" : ` (${s.element_code})`}`, STEP_STATE[s.state] ?? s.state, s.attempt_no ? String(s.attempt_no) : "–"]), "compact");
 export const lotDispatches = (lot: DirectLot, table: Table) => table(["Uitgifte", "Moment", "Door", "Ingetrokken"], (lot.dispatches ?? []).map(d => [
   String(d.dispatch_no), formatDateTime(d.released_at), d.released_by, d.revoked_at ? `${formatDateTime(d.revoked_at)}: ${d.revoke_reason ?? ""}` : "–"]), "compact");
 
-export function lotCard(lot: DirectLot, table: Table, refresh: () => unknown, active: () => boolean) {
-  const steps = lot.steps ?? [], done = steps.filter(s => s.state === "done").length, busy = steps.find(s => s.state === "open" || s.state === "quality"), next = steps.find(s => s.state === "todo");
-  return h("section", { class: "blok mes-kaart-uitvoering batchuitvoering", "data-lot": lot.lot_number },
-    h("div", { class: "blok-kop" },
-      h("h2", {}, h("a", { href: `#/productie/lot/${encodeURIComponent(lot.lot_number)}` }, lot.lot_number), " ", h("span", { class: `label label-uitvoering-${lot.state}` }, LOT_STATE[lot.state] ?? lot.state)),
-      lotHoldButton(lot, refresh, active)),
-    h("p", { class: "sub" }, lotSource(lot)), lotHoldText(lot),
-    h("p", {}, `${busy ? `Bezig: ${busy.step_code}` : next ? `Volgende: ${next.step_code}` : "Alle stappen afgerond"} · ${done} van ${steps.length} stappen afgerond`),
-    h("details", { class: "engineering-details batchuitvoering-fasen" }, h("summary", {}, `Stappen (${done} van ${steps.length} afgerond)`), lotSteps(lot, table)));
+export function lotProgress(lot: DirectLot) {
+  const steps = lot.steps ?? [], busy = steps.find(s => s.state === "open" || s.state === "quality"), next = steps.find(s => s.state === "todo");
+  return { done: steps.filter(s => s.state === "done").length, total: steps.length,
+    text: busy ? (busy.state === "quality" ? `${busy.step_name} wacht op Kwaliteit` : `Bezig met ${busy.step_name}`) : next ? `Hierna: ${next.step_name}` : "Alle stappen afgerond" };
 }

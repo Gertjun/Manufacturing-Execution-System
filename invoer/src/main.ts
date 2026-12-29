@@ -225,7 +225,7 @@ async function route(rightsFresh = false) {
   nieuweRoute();
   wisScanActie();
   const [, scherm, arg] = location.hash.split("/");
-  explainPage(scherm ?? "", scherm === "wachtrij" ? ["Nog niet verstuurd", "Geweigerd", "Invoer ter beoordeling"]
+  explainPage(scherm ?? "", scherm === "wachtrij" ? ["Nog niet verstuurd", "Geweigerd", "Invoer om na te kijken"]
     : scherm === "stap" ? ["Bezig", "Overnemen", "Klaar om te starten", "Vasthouden", "Herbewerken", "Stilstand"]
     : scherm === "reg" ? ["Doel en grenzen", "Binnen grenzen", "Buiten tolerantie", "Buiten grens", "Opslaan", "Stap afronden", "Nog niet verstuurd"] : []);
   // Expliciete overstap: nooit op een oude invoersessie terugvallen, ook zonder geldige marker.

@@ -53,7 +53,7 @@ const EXPLAIN: Record<string, Parameters<typeof explainPage>[1]> = {
   "kwaliteit/receptwijzigingen": ["Control Recipe", "Revisie"],
   "productie/receptwijzigingen": ["Control Recipe", "Revisie"],
   "productie/uitvoering": ["Control Recipe", "Vasthouden", "Bezetting"],
-  "productie/offline-invoer": ["Invoer ter beoordeling", "Geweigerd"],
+  "productie/offline-invoer": ["Invoer om na te kijken", "Geweigerd"],
   "productie/middelstilstand": ["Stilstand", "Technische status"],
   "planning/producten": ["Control Recipe", "Lot"],
   "planning/capaciteit": ["Capaciteit"],
