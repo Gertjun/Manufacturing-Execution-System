@@ -188,6 +188,81 @@ Nieuw sinds de kandidaat van W61. Toets naast W46-01–14 en W61-01–09, met he
 
 Niet fysiek te testen zonder hulpmiddelen en daarom alleen in de geautomatiseerde tests: een volle schijf of half werkende opslag (#171, #172, #175, #176) een onleesbaar antwoord van een tussenstation (#173), en een afronding waarvan het antwoord onderweg verloren gaat (#180).
 
+### W66 – Hertest op Windows: de nieuwe schermen (schema 0312)
+
+Controleert wat bij W64 en W65 fout ging of niet kon, en wat er sindsdien nieuw is. Reken op anderhalf uur; je mag tussen de delen stoppen. Alleen fictieve gegevens. Elk wachtwoord is `demo`. De stappen zijn op 29 december 2026 vooraf doorlopen met Chrome op het Linux-pakket van dezelfde bron, behalve waar "alleen op jouw laptop" staat.
+
+**Klaarzetten**
+
+1. Sluit een oudere testversie, als die nog draait. Bewaar de oude map: die gebruik je bij W66-24.
+2. Pak `batch-gui-laptop-0.64.0-windows.zip` uit naar een **nieuwe** korte map, bijvoorbeeld `C:\MES66`. Niet in OneDrive.
+3. Dubbelklik op `START.bat`. Er opent een zwart venster en daarna de browser.
+4. **Pc A** is een **nieuw Chrome-profiel** (rechtsboven op je profielfoto, Toevoegen). Dat is nodig: in je gewone profiel kan nog invoer van de vorige test staan. **Pc B** is een incognitovenster (Ctrl+Shift+N). Ga in beide naar `http://localhost:3000/invoer/` en kies in A PC-01 en in B PC-02.
+
+**Goed om te weten**
+
+- **Zonder verbinding** maak je zo: sluit het zwarte venster en wacht tot linksboven "Geen verbinding" staat (tot een halve minuut). Weer verbinden: `START.bat`, en wacht op "Verbonden". Het extra tabblad dat opent, mag dicht.
+- Laat venster B open tot je klaar bent met een test. Sluit je het, dan is niet-verstuurde invoer van B weg.
+- "Portaal als …" betekent: afmelden, op de startpagina inloggen met die naam en het portaal kiezen.
+- Doe de tests op volgorde. Staat een genoemde batch er niet, kies dan een andere bij dezelfde stap en noteer dat.
+- Noteer per test **Goed**, **Fout** of **Niet gedaan**. Bij Fout: wat je deed, wat je zag en een foto van het scherm.
+- Achter het nummer staat tussen haakjes de oude test die je hiermee overdoet.
+
+**Deel 1: invoerscherm**
+
+| Nr | Wat je doet | Goed als |
+|---|---|---|
+| W66-01 Start | Portaal als `mes.system`: Beheer → Server. Klap onderaan Technische gegevens open. | Versie 0.64.0 en schemaversie 312. Er zijn 21 testaccounts. |
+| W66-02 Eén scherm (W65-11) | Pc A, `mes.operator`: stap 1, **Start** bij B-2026-0543. | Instructie, metingen, grondstof en de knoppen onderaan staan samen in beeld, zonder scrollen. Onderaan staat wat je nog moet doen. |
+| W66-03 Stilstand | Ga terug naar stap 1. **Stilstand melden**, eerst zonder oorzaak, dan met Schoonmaken. Klik daarna bij B-2026-0544 op **Stilstand beëindigen en starten**. | Zonder oorzaak kun je niet verder. Tijdens de stilstand staat nergens een gewone startknop. De ene knop beëindigt de stilstand en start de batch. |
+| W66-04 Verversen zonder verbinding (W64-16) | Pc A, stap 1: verbreek de verbinding en druk op F5. | "Geen verbinding" is goed leesbaar: donkere letters op geel. De lijst met lopende batches staat er nog. Bij de stap staat geen stilstand die er niet is. |
+| W66-05 Start geweigerd (W64-16) | Open op B stap 1 als `mes.operator.b`. Verbreek de verbinding. Klik eerst op B op **Start** bij B-2026-0552 en daarna op A ook. Verbind weer. | Op één van de twee staat "Start geweigerd: B-2026-0552" met wie er al bezig is. Bovenin staat geel "1 ter beoordeling". |
+| W66-06 Opruimen (W64-16) | Portaal als `mes.supervisor`: Manufacturing Operations → Invoer om na te kijken. **Afwijzen** bij de start van B-2026-0552, met reden en wachtwoord. Kijk op de geweigerde pc bij Verzenden. | Binnen een halve minuut verdwijnt het geel. De regel staat bij Afgehandeld, zonder opvallende kleur. |
+| W66-07 Hulp en uitleg (W65-15) | Pc A: open **Hulp** en, bij stap 1, **Uitleg**. Doe het ook zonder verbinding. | De knoppen in de hulp bestaan echt en staan waar de hulp zegt. Je begrijpt de tekst zonder navraag. |
+
+**Deel 2: planning**
+
+| Nr | Wat je doet | Goed als |
+|---|---|---|
+| W66-08 Te volle dag (W65-09) | Portaal als `mes.planner`: Planning → Weekplanning, dag van vandaag. | Je ziet waarom de dag te vol is: welke stap, welke producten en hoeveel elk vraagt. Er staat ook welke batches nog niet meetellen en waarom. |
+| W66-09 Blokkade | Portaal als `mes.maintenance`: Maintenance → Middelen en status, klik op M-05, **Status wijzigen** naar Geblokkeerd. Dan als `mes.supervisor`: Planning → Productieorders en werkuitgifte, zoek JO-2026-0553, vink hem aan en kies **Gekozen batches controleren**. Zet M-05 daarna weer op Beschikbaar. | De controle noemt M-05 en zegt dat het geblokkeerd is. |
+| W66-10 Uitgeven en intrekken | Als `mes.supervisor`: controleer JO-2026-0553 opnieuw en geef hem uit. Klik bij die regel op **Meer**. Zoek dan PO-2026-0041 en kies bij B-2026-0545 **Meer → Uitgifte intrekken**. | De batch krijgt een nummer. Na het intrekken staat er "Ingetrokken" en dat hij opnieuw moet worden uitgegeven. Handelingen die je zelden gebruikt, zitten onder Meer. |
+
+**Deel 3: kwaliteit**
+
+| Nr | Wat je doet | Goed als |
+|---|---|---|
+| W66-11 Herbewerking (W64-21) | Portaal als `mes.quality.approver`: Kwaliteit → Te beoordelen, open B-2026-0539. Klik **Herbewerken** en daarna **Terug**. | Je ziet in één oogopslag waarom de batch wacht, wat er afwijkt en dat er al een herbewerking loopt. De drie besluiten hebben duidelijke woorden. |
+| W66-12 Wachttijd en melding | Zelfde gebruiker: Kwaliteit → Wachttijd keuringen, **Wijzigen** bij PRD-A. Maak er 2 uur van. Kijk daarna als `mes.quality` bij Meldingen. | De nieuwe tijd staat er. `mes.quality` heeft een melding over L-2026-0134, dat op een meting wacht. Die melding kan nog "meer dan 1 uur" zeggen: ze is gemaakt vóór je de tijd wijzigde. |
+| W66-13 Meten en vrijgeven | Pc B als `mes.quality`: stap 18, L-2026-0134, **Meten**, vochtgehalte 3,2, opslaan. Dan als `mes.quality.approver`: **Beoordelen**, **Vrijgeven** en bevestigen met je wachtwoord. | Bovenaan staat steeds wie aan de beurt is. Na de meting is de melding van W66-12 weg. |
+| W66-14 Regelkaart (W65-19) | Portaal als `mes.quality`: Kwaliteit → Afwijkingen, klik bij B-2026-0539 op de meting. Wissel bij Weergave. | De kaart opent op dit product en deze batch, met een blauwe cirkel om de meting. Cijfers en grafiek staan bovenaan. Je begrijpt de grafiek. |
+| W66-15 Lotpaspoort | Kwaliteit → Lotpaspoort, L-2026-0131. | Product en stand staan bovenaan. "Waar bestaat dit lot uit?" laat per batch het recept en de grondstoffen zien. |
+| W66-16 Afdrukken (W64-22), alleen op jouw laptop | Druk dit lotpaspoort af, het liefst op papier. | Rechts valt niets weg. De kolomkoppen staan op elke bladzijde. |
+| W66-17 Excel | Kwaliteit → Afwijkingen, **Naar Excel**. Open het bestand. | De tijden zijn gelijk aan die op het scherm (eerst scheelde het een uur). |
+
+**Deel 4: productie, recepten, onderhoud en beheer**
+
+| Nr | Wat je doet | Goed als |
+|---|---|---|
+| W66-18 Batchuitvoering (W64-18) | Portaal als `mes.supervisor`: Manufacturing Operations → Batchuitvoering. Klik op B-2026-0541. | Wat aandacht vraagt, staat bovenaan met de reden. Uitklappers zien er overal hetzelfde uit, net als datums en tijden. |
+| W66-19 Recept | Portaal als `mes.engineer`: Process Engineering → Master Recipes, revisie 2 van MR-PRD-B. | Alles laadt vanzelf. Je ziet wie het recept afwees, waarom, en waar je het opnieuw indient. |
+| W66-20 Onderhoud en handleiding (W65-27) | Portaal als `mes.maintenance`: volg stap 4 en 5 uit `HANDLEIDING-onderhoud.md`. Voeg bij V-01 de eigenschap Capaciteit toe, 500 kg. Zet daarna een middel op geblokkeerd en weer terug. | De woorden in de handleiding zijn die op het scherm. Het venster vraagt of de waarde de capaciteit is. |
+| W66-21 Startpagina (W65-24) | Log in als `mes.supervisor`, `mes.maintenance` en `mes.security.b`. | Te doen laat zien wat op die persoon wacht, of zegt dat er niets is. `mes.security.b` begrijpt waar hij rechten geeft. |
+| W66-22 Rustig en gelijk | Kijk terug op alle schermen van deze test. | Dezelfde balk bovenaan en dezelfde knoppen. Geen gekleurde randen zonder betekenis. De meeste schermen passen zonder scrollen. Noteer welk scherm nog onrustig is. |
+
+**Deel 5: alleen op jouw laptop**
+
+| Nr | Wat je doet | Goed als |
+|---|---|---|
+| W66-23 Back-up terugzetten | Portaal als `mes.maintenance`: zet M-06 op Geblokkeerd. Stop de applicatie, dubbelklik op `BACKUP TERUGZETTEN.bat` en kies de nieuwste back-up (nummer 1). De applicatie start daarna vanzelf. | M-06 is weer Beschikbaar. De rest staat er nog. |
+| W66-24 Bijwerken | Stop de applicatie. Pak de zip nog eens uit, naar een derde map. Kopieer daarheen `data` en `instellingen.json` uit de map van de vorige test. Start die. | Het zwarte venster meldt een back-up en "bijgewerkt van versie 305 naar 312". Je eerdere batches staan er nog. |
+| W66-25 Handscanner (W64-24) | Als je er een hebt: open stap 1 en scan het etiket van een batch die daar bezig is. | De batch opent vanzelf. |
+| W66-26 Tweede apparaat (W64-25) | Alleen als IT het goedvindt. Zie "Laten meekijken vanaf een tablet of andere pc" in het README.md van het pakket. | De portalen werken op het andere apparaat. Het invoerscherm zegt daar dat het niets verstuurt; dat klopt. |
+
+**Bekend, hoeft niet gemeld:** Diensten en ploegen, Stilstand, Doorlooptijden en de pagina van één batch in de uitvoering passen niet helemaal op één scherm. Op het invoerscherm legt Uitleg alleen begrippen uit. Bij de zaak van B-2026-0547 staat een oude datum; dat komt door de testgegevens. Wijzigen van de opbouw van regelkaarten volgt in fase 7.
+
+<!-- einde W66 -->
+
 De vergelijkingshulp `vergelijk.ts` vereist een ontwikkelomgeving met broncode en databaseverbinding; het zelfstandige laptoppakket bevat die niet. Vergelijk daarom tijdens de Windows-test via de schermen; eventuele technische vergelijking alleen in een afzonderlijke gecontroleerde fictieve omgeving. Geen database-eigenaarcredentials delen. Fysieke scanner, wandscherm, 4K en fabrieksnetwerk die ontbreken blijven niet uitgevoerd. Geen functionele acceptatie, release of pilotvrijgave zonder expliciet besluit.
 
 ### W46-01 eerste poging (30 november 2026)
